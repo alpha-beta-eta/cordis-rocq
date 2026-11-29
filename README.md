@@ -14,6 +14,9 @@ of dsh plugins; plugins' business logic is out of scope.
   dsh plugins, graded against the four guarantee tiers of the summary theorem, and what
   the model lacks, and re-graded under the three formalized extensions; per-plugin evidence in
   [docs/plugin-audit/](docs/plugin-audit/).
+- [docs/PRIMITIVES.md](docs/PRIMITIVES.md): the external resources the audited plugins touch, split
+  into those whose inverse is a contribution (candidate host primitives for the EDSL's `resource`) and
+  those whose inverse overwrites state (left to host interface changes).
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
   which the core never imports): optional dependencies (formalized: rules, correspondence with the
   core, safety, no deadlock, recovery, termination, confluence with spawn and under orchestration), orchestrator obligations and intersection lifetimes (formalized).

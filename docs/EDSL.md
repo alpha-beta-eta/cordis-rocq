@@ -721,3 +721,6 @@ edsl-wmcp-web           inject wmcp webServer,optional tools connection   ['webS
 要求整个卸载都等。上表各行要进对拍,需要相应的演算实例:失败按视图记录要从 `errors/ViewFail.v` 抽取,
 键卫生要从 `keys/Scoped.v` 抽取,贡献键要以 `Services/Contrib.v` 为服务。restart 已补上,含 restart 的用例
 已进对拍;失败按视图记录已按 `ViewFail.v` 对拍(difftest/README.md "rt.js 对拍")。
+
+资源的逆(5.2 的载荷义务)打算缩到原语上:`resource` 由宿主提供的成对原语顺序组合而成,义务只剩"每个原语的逆
+是真的逆"。插件实际碰到的外部资源与哪些能做成原语,统计在 [PRIMITIVES.md](PRIMITIVES.md)。
