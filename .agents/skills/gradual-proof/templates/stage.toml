@@ -1,0 +1,32 @@
+# stage-check configuration for templates/stage.rs.
+# Copy it next to your stage, then change `file`, `require`, and the negatives.
+profile = "verus"
+file = "stage.rs"
+# tool = "path/to/verus"        # default: $STAGE_TOOL or $VERUS, then the profile's `verus`
+require = ["run_trace", "construction_control", "reference_closed", "Mailbox::new", "Mailbox::put", "Mailbox::take"]
+
+# Any profile key can be replaced here, for example:
+# [override]
+# expect = ["postcondition not satisfied"]
+
+# Wrong result: take loses the value. Its postcondition must fail.
+[[negative]]
+name = "wrong-result"
+old = "        let out = self.slot;"
+new = "        let out = None;"
+site = "out == old(self)@.slot"
+expect = "postcondition not satisfied"
+
+# Missing call: the driver skips take. The result assertion must fail.
+[[negative]]
+name = "missing-call"
+old = "            let out = m.take();"
+new = "            let out: Option<u64> = None;"
+site = "assert(out == batch)"
+
+# Contradiction control: required.
+[[negative]]
+name = "contradiction"
+old = "    // @contradiction-control"
+new = "    assert(false);"
+site = "assert(false)"

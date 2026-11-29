@@ -1,0 +1,26 @@
+# Copy this file, stage.v, and rocq-witness.ml into one stage directory.
+profile = "rocq"
+file = "stage.v"
+require = ["construction_control", "step_correct", "run_trace", "from_initial", "witness_correct"]
+# For the legacy command: tool = "coqc" and args = "".
+
+[override]
+witness = "ocamlc -c -o {out}/stage.cmi {out}/stage.mli && ocamlc -I {out} -c -o {out}/stage.cmo {out}/stage.ml && ocamlc -I {out} -c -o {out}/rocq_witness.cmo {dir}/rocq-witness.ml && ocamlc -I {out} -o {out}/witness {out}/stage.cmo {out}/rocq_witness.cmo && {out}/witness"
+
+[[negative]]
+name = "wrong-result"
+old = "Add => S (count s) | Clear => 0 end;"
+new = "Add => count s | Clear => 0 end;"
+site = 'S (replay (history s))'
+
+[[negative]]
+name = "missing-call"
+old = "| op :: rest => run rest (step s op)"
+new = "| op :: rest => run rest s"
+site = 'reference_run rest (op :: history s)'
+
+[[negative]]
+name = "contradiction"
+old = "Lemma construction_control : invariant initial.\nProof. reflexivity. Qed."
+new = "Lemma construction_control : False.\nProof. exact (eq_refl initial). Qed."
+site = 'expected to have type "False"'

@@ -1,0 +1,17 @@
+# Kani (https://github.com/model-checking/kani). BOUNDED: a harness covers inputs up to its unwind bound.
+# Record the bound and every `kani::assume` as the stage's D2 condition. Kani alone does not give
+# obligation 4 (every finite length) without loop contracts.
+#   summary: "Complete - 3 successfully verified harnesses, 1 failures, 4 total."
+status = "UNTESTED; calibrate with --positive-only"
+tool = "kani"
+verify = "{tool} {args} {file}"
+report = "text"
+verified = 'Complete - (\d+) successfully verified'
+errors = 'verified harnesses, (\d+) failures'
+expect = ["VERIFICATION:- FAILED"]
+# An unwinding failure means the bound is too small, not a logical rejection.
+forbid = ["unwinding assertion", "error[E"]
+comment = ["//"]
+cheat = ['#\[kani::stub', '#\[kani::should_panic\]']
+contradiction = ["assert!(false);"]
+copy = "out-rust"
