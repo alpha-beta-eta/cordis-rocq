@@ -90,6 +90,9 @@ module type S = sig
   val on : string -> (value -> ('a, 'o, no_provide) prog) -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   (* 续延收到资源句柄 (rt.js 的 handle), 只能交给载荷 *)
   val resource : string -> value list -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 运行时的原语 (rt.js 的 prims, docs/PRIMITIVES.md), 逆由运行时给出: 毫秒数, 回调 (通常是载荷闭包) *)
+  val interval : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  val timeout : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 

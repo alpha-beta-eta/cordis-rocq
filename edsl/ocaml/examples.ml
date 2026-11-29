@@ -49,11 +49,19 @@ module Make (S : Sym.S) = struct
                    (spawn pet_helper done_)))
         : ([ `Tools ], [ `Config ], _) prog)
 
+  let ticker =
+    plugin ~name:"ticker" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (interval (int 1000) (js "payload/tick.js" [ str "beat" ]) (fun _ ->
+           timeout (int 50) (js "payload/tick.js" [ str "once" ]) (fun _ ->
+               put tools (record [ ("name", str "ticker"); ("prio", int 0); ("exec", js "payload/echo.js" [ str "ticker" ]) ])
+                 done_))
+        : ([ `Tools ], _, _) prog)
+
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools (record [ ("name", str "ls"); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; shell_plus ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; shell_plus ]
 end

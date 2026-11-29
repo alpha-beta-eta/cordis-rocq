@@ -170,6 +170,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
    provide 的值里的函数都包上可撤销的包装(`seal`),撤销对应的操作时作废,之后调用即抛 `revoked`。
    重新加载产生新的闭包,旧的不会复活。经别的插件转手贡献的函数会再包一层,任一层作废即作废。
 
+`resource` 也可以是运行时的原语(10.11,如计时器),这时逆由运行时给出,不在这条义务之内。
 `resource` 的载荷模块在加载时 `require`,模块顶层代码会运行;这属于 `acquire` 的一部分,由同一条义务覆盖。
 可信基于是成为:垫片 + 生成器 + 载荷,载荷的义务是**工厂与模块顶层无外部效应、`release` 逆 `acquire`**。
 `release` 失败时的语义已在 `errors/Resource.v` 中定下:受管状态照常撤销,外部资源记为泄漏,只作诊断,
@@ -690,6 +691,38 @@ edsl-wmcp-web           inject wmcp webServer,optional tools connection   ['webS
   等键卫生(第 12 节)。
 - 不在 EDSL 里的:安装器改写补丁文件(配置编排,不是生命周期)、后台的版本检查(载荷在调用期之外发起的异步
   工作,5.2 的"闭包作用域"之外)、对已有 agent 的补做(由 pre-step 兜住)。
+
+### 10.11 运行时的原语:计时器(2026-11-29)
+
+`resource` 原来只接载荷模块,`release` 是不是 `acquire` 的逆整块是载荷义务(5.2)。现在它也接**原语**:以名字
+写,逆由运行时给出、审一次(清单与判据见 [PRIMITIVES.md](PRIMITIVES.md))。先做的是计时器:
+
+```
+(resource interval 1000 (js "payload/tick.js" "beat"))   ; 每秒一次,卸载即停
+(resource timeout 50 (js "payload/tick.js" "once"))      ; 50 毫秒后一次,卸载时没到就取消
+```
+
+OCaml 里是 `interval ms f k`、`timeout ms f k`。两种写法生成同一行 `I.resource(prim("interval"), [1000, …])`,
+与载荷模块的 resource 走同一条路:入撤销栈、交回不透明句柄、释放失败记为泄漏。所以**组合不需要新东西**:程序里
+相继的几个 resource 就是顺序组合,撤销栈逆序释放,中途获取失败时已获取的前缀照常释放,这些都是撤销栈已有的
+性质(#11 证明了每次获取恰好一个结局)。新增的只是"原语的逆是真的逆"这一条,由 `rt.js` 的 `prims` 一处承担。
+
+- **实现**:`rt.js` 的 `prims`,rt 与 Cordis 适配层共用(适配层不用改:它本来就调 `mod.acquire`/`mod.release`)。
+  没有用 dsh 的 `TimerService`(`ctx.interval` 等):那样插件要 inject `timer`,而计时器与宿主无关。两者语义
+  相同,只差一处:dsh 的 `ctx.timeout` 到时即从 fiber 上摘下,这里到时后撤销栈上那一项照旧留着,release 什么也
+  不做。回调抛错不捕获,与 `TimerService` 相同。
+- **回调随释放作废**:release 先作废、再清除计时器,所以宿主已经排进队列的回调在 release 之后也不会运行。回调
+  通常是载荷闭包,第一次到时才构造,加载期间载荷效应仍然为零。
+- **检查**:原语名与参数个数在展开期(Racket)或类型上(OCaml)检查;毫秒数写成字面量时展开期检查
+  (interval 要大于 0,timeout 不小于 0),不是字面量的由 acquire 在运行时检查,不合法即获取失败。
+  反例:`racket/bad/prim-unknown.rkt`、`prim-arity.rkt`、`prim-delay.rkt`,`ocaml/bad/prim_arity.ml`。
+- **测试**:`examples` 加了插件 `ticker`(两版前端输出逐字相同)。`test/prim.js` 在 rt.js 上用假时钟查 7 项:
+  装上时载荷未构造、按时调用、卸载即清除且不再调用、已排进队列的回调在释放后不运行、restart 换新计时器、
+  获取失败时前缀照常释放、未知原语。`test/prim.mjs` 在真实 Cordis 上查 3 项,含依赖离开时计时器随插件撤回、
+  回来后重新排上。都已接进 `check.sh`。
+
+计时器属于贡献式的逆:每次获取一个新的计时器,释放只清它自己,与别人做什么无关。按 `Services/Tiers.v`,这样的
+服务既可撤销又可合流;合流仍只覆盖启动时获取的计时器,反应里获取的只有恢复精确。
 
 ## 11. 待定问题
 

@@ -10,6 +10,9 @@
 ;;; 端口能 read (得到宿主服务本身); put 的值必须写成 record 字面量, 字段要符合端口的某一种形状.
 ;;; 没有 #:host 的插件, 同名的键仍是普通的 EDSL 键.
 ;;;
+;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
+;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (docs/PRIMITIVES.md).
+;;;
 ;;; 宿主的作用域 (交集生命期, docs/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
 ;;; 的实例 e (e 可以用 x), 实例与插件任一方结束即撤销. 作用域 s 在端口表的 scopes 中声明, 它的端口只能在
 ;;; 这样的反应里 put (形状检查同上), 别处一律报错.
@@ -44,6 +47,22 @@
     (for/first ([(name sc) (in-hash (list-ref d 4))]
                 #:when (hash-ref (hash-ref sc 'ports) (syntax-e k) #f))
       name))
+  ;; 原语 (runtime/rt.js 的 prims, docs/PRIMITIVES.md): 名字 -> 参数个数. 两个计时器的第一个参数是毫秒数,
+  ;; 写成字面量时在展开期检查 (interval 要大于 0, timeout 不小于 0); 不是字面量的, 由 acquire 在运行时检查.
+  (define prims '((interval . 2) (timeout . 2)))
+  (define (check-prim! p args)
+    (define n (assq (syntax-e p) prims))
+    (unless n
+      (raise-syntax-error 'resource
+        (format "没有原语 ~a (有: ~a); 载荷模块写成路径字符串" (syntax-e p)
+                (string-join (map (λ (x) (symbol->string (car x))) prims) ", "))
+        p))
+    (define as (syntax->list args))
+    (unless (= (length as) (cdr n))
+      (raise-syntax-error 'resource (format "原语 ~a 要 ~a 个参数, 给了 ~a 个" (syntax-e p) (cdr n) (length as)) p))
+    (define ms (syntax-e (car as)))
+    (when (and (exact-integer? ms) (or (< ms 0) (and (eq? (syntax-e p) 'interval) (= ms 0))))
+      (raise-syntax-error 'resource (format "原语 ~a 的毫秒数不能是 ~a" (syntax-e p) ms) (car as))))
   (define (port-read! who k)
     (define spec (port-spec k))
     (when (and spec (not (hash-ref spec 'read #f)))
@@ -163,6 +182,12 @@
      #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope #f]) (stmts body ...)))
              (stmts rest ...)
              #f)]
+    [(_ (x:id <- resource p:id e ...) rest ...)
+     (check-prim! #'p #'(e ...))
+     #'(resource/r 'p (list (expr e) ...) (λ (x) (stmts rest ...)))]
+    [(_ (resource p:id e ...) rest ...)
+     (check-prim! #'p #'(e ...))
+     #'(resource/r 'p (list (expr e) ...) (λ (_) (stmts rest ...)))]
     [(_ (x:id <- resource path:str e ...) rest ...)
      #'(resource/r 'path (list (expr e) ...) (λ (x) (stmts rest ...)))]
     [(_ (resource path:str e ...) rest ...)

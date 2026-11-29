@@ -39,6 +39,14 @@
     (put tools (record [restrict (field ev agent)] [deny "rm"])))
   (spawn pet-helper))
 
+;; 运行时的原语 (docs/PRIMITIVES.md): 一个周期计时器, 一个单次计时器. 逆由运行时给出, 不是载荷义务;
+;; 回调是载荷闭包, 第一次到时才构造. 插件卸载即停.
+(define-plugin ticker
+  #:inject (tools)
+  (resource interval 1000 (js "payload/tick.js" "beat"))
+  (resource timeout 50 (js "payload/tick.js" "once"))
+  (put tools (record [name "ticker"] [prio 0] [exec (js "payload/echo.js" "ticker")])))
+
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus
   #:inject (tools)

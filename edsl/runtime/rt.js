@@ -61,6 +61,50 @@ function unwrap(a) {
 const root = path.resolve(__dirname, "..");
 const payload = (p) => require(path.resolve(root, p));
 
+// 原语(docs/PRIMITIVES.md):成对的 acquire/release,写在程序里是 (resource interval ms f)。与载荷模块的
+// resource 走同一条路(入撤销栈、交回不透明句柄、释放失败记为泄漏),区别在逆由这里给出、审一次,不再是
+// 载荷义务。原语的逆都是贡献式的:acquire 造出一个只属于自己的新东西,release 只销毁它,与别人同时做什么
+// 无关(Services/Tiers.v:这样的服务既可撤销又可合流)。前端在展开期/类型上检查原语名与参数个数。
+//
+//   interval ms f   每 ms 毫秒调用一次 f;release 停止。
+//   timeout  ms f   ms 毫秒后调用一次 f;release 时若还没到就取消。到了之后撤销栈上的这一项照旧留着,
+//                   release 什么也不做(与 Cordis 的 ctx.timeout 不同,它到时即从 fiber 上摘下)。
+//
+// f 通常是载荷闭包(I.lazy),第一次到时才构造。release 先作废、再清除计时器,所以即使宿主已把这次回调
+// 排进队列,release 之后它也不会运行。回调抛错不捕获,与 dsh 的 TimerService 相同。
+// clock 是计时器的来源,测试可以换成假的(useClock)。
+let clock = { setTimeout, clearTimeout, setInterval, clearInterval };
+function useClock(c) { const old = clock; clock = c; return () => { clock = old; }; }
+function timerArgs(name, ms, f) {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) throw new Error(`${name}: bad delay ${ms}`);
+  if (name === "interval" && ms === 0) throw new Error("interval: delay must be positive");
+  if (typeof f !== "function") throw new Error(`${name}: handler is not a function`);
+}
+const prims = {
+  interval: {
+    acquire(ms, f) {
+      timerArgs("interval", ms, f);
+      const h = { live: true, clock };
+      h.id = clock.setInterval(() => { if (h.live) f(); }, ms);
+      return h;
+    },
+    release(h) { h.live = false; h.clock.clearInterval(h.id); },
+  },
+  timeout: {
+    acquire(ms, f) {
+      timerArgs("timeout", ms, f);
+      const h = { live: true, clock };
+      h.id = clock.setTimeout(() => { if (h.live) { h.live = false; f(); } }, ms);
+      return h;
+    },
+    release(h) { h.live = false; h.clock.clearTimeout(h.id); },
+  },
+};
+function prim(name) {
+  if (!Object.hasOwn(prims, name)) throw new Error(`unknown primitive ${name}`);
+  return prims[name];
+}
+
 // ---------------------------------------------------------------- 工具
 function freeze(x) {
   if (x && typeof x === "object" && !Object.isFrozen(x)) {
@@ -391,4 +435,4 @@ class Manager {
   }
 }
 
-module.exports = { I, payload, Manager, freeze, seal, handle, release, unwrap };
+module.exports = { I, payload, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap };
