@@ -100,6 +100,18 @@ const ticker = {
   },
 };
 
+const daemon = {
+  name: "daemon",
+  inject: ["tools"],
+  optional: [],
+  provide: [],
+  body: function* () {
+    const x1 = yield I.resource(prim("process"), ["node", ["-e", "process.stdout.write(String(process.env.EDSL_TAG));process.stdin.pipe(process.stdout)"], {"env": {"EDSL_TAG": "daemon:"}}]);
+    yield I.put("tools", {"name": "daemon", "prio": 0, "exec": I.lazy("payload/pipe.js", [x1])});
+    return;
+  },
+};
+
 const shell_plus = {
   name: "shell-plus",
   inject: ["tools"],
@@ -111,4 +123,4 @@ const shell_plus = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, shell_plus };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, shell_plus };

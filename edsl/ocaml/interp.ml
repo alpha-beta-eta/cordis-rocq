@@ -50,6 +50,7 @@ module Ast = struct
   let resource path = resource_ (S path)
   let interval ms f = resource_ (A "interval") [ ms; f ]
   let timeout ms f = resource_ (A "timeout") [ ms; f ]
+  let process ?opts cmd args = resource_ (A "process") (cmd :: args :: Option.to_list opts)
   let if_ c a b g = let c = c g in let a = a g in let b = b g in L [ A "if"; c; a; b ]
   let seq a b g = let a = a g in let b = b g in L [ A "seq"; a; b ]
   let str s _ = L [ A "lit"; S s ]
@@ -138,6 +139,7 @@ module Js = struct
   let resource path = resource_ (Printf.sprintf "payload(%s)" (json_str path))
   let interval ms f = resource_ "prim(\"interval\")" [ ms; f ]
   let timeout ms f = resource_ "prim(\"timeout\")" [ ms; f ]
+  let process ?opts cmd args = resource_ "prim(\"process\")" (cmd :: args :: Option.to_list opts)
   let if_ c a b g ind d =
     let cs = c g in
     let a = a g (ind + 1) d in
@@ -238,6 +240,7 @@ module Ana = struct
   let resource path _ kont = prefix (Resource path) (kont ())
   let interval () () kont = prefix (Resource "interval") (kont ())
   let timeout () () kont = prefix (Resource "timeout") (kont ())
+  let process ?opts:_ () () kont = prefix (Resource "process") (kont ())
   let if_ () a b = a @ b
   let seq a b =
     List.concat_map (fun (ea, da) -> if da then List.map (fun (eb, db) -> (ea @ eb, db)) b

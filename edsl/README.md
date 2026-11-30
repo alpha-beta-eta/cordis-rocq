@@ -8,7 +8,7 @@
 | `racket/` | `lang.rkt`(模块语言,展开期检查键与宿主端口)、`sym.rkt`(签名与三个解释)、`examples.rkt`、`dsh.rkt`(用 dsh 端口写的演示插件与 whale)、`bad/`(反例) |
 | `ocaml/` | `sym.ml`(签名,键带多态变体幻影类型,端口带能力)、`interp.ml`(三个解释)、`examples.ml`(functor)、`dsh.ml`(dsh 端口与形状构造子)、`dsh_plugins.ml`(同 `dsh.rkt`)、`bad/` 与 `negative.ml`(反例) |
 | `hosts/dsh.json` | dsh 端口表:服务名、能否 read、put 值的形状;前端与 `runtime/dsh.js` 共用(见 docs/EDSL.md 10.8) |
-| `runtime/rt.js` | 演算语义的 JS 运行时:LIFO 撤销、按令牌撤回、生成器逐步执行、可选依赖、资源、失败按视图记录、restart |
+| `runtime/rt.js` | 演算语义的 JS 运行时:LIFO 撤销、按令牌撤回、生成器逐步执行、可选依赖、资源与原语(计时器、子进程)、失败按视图记录、restart |
 | `runtime/cordis.js` | 适配层:把生成的插件变成真实 Cordis 的插件(见 docs/EDSL.md 10.5) |
 | `runtime/dsh.js` | dsh 服务端口:`tools`、`webServer`、`events` 上的 put 落到宿主的登记 API,只读端口交出服务本身(见 docs/EDSL.md 10.6) |
 | `dsh/whale/` | dsh-whale-widget 0.4.2 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`,装的是生成的 `out/racket/dsh.js`(见 docs/EDSL.md 10.7);在真实宿主上运行:`checker/real/run.sh edsl-whale scenarios/edsl-whale.json link:<本目录的绝对路径>` |
@@ -18,6 +18,7 @@
 | `payload/` | 测试用的载荷 |
 | `test/run.js` | 在 rt.js 上跑生成的插件:合流、恢复、可选依赖、反应、撤走提供者、资源不泄漏 |
 | `test/prim.js`、`test/prim.mjs` | 运行时的原语(计时器)在 rt.js 与真实 Cordis 上,假时钟:按时调用,卸载即停,释放后排队的回调不运行 |
+| `test/proc.js`、`test/proc.mjs` | 原语 `process`(长寿子进程)在 rt.js 与真实 Cordis 上,起真实的进程:卸载即终止整棵进程树,自行退出,获取失败,只在 POSIX 上跑 |
 | `test/scope.js` | 带作用域的反应(交集生命期)在 rt.js 上:两个方向的撤销与守卫 |
 | `test/scope.mjs` | 同上,经适配层在真实 Cordis 上(agent 是桩),含前端生成的 gate |
 | `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致 |

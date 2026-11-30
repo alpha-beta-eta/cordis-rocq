@@ -93,6 +93,8 @@ module type S = sig
   (* 运行时的原语 (rt.js 的 prims, docs/PRIMITIVES.md), 逆由运行时给出: 毫秒数, 回调 (通常是载荷闭包) *)
   val interval : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val timeout : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 长寿子进程: 命令, 参数列表, 可省的选项 (record: cwd, env); 释放即终止整棵进程树 *)
+  val process : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 

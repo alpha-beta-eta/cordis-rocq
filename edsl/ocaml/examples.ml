@@ -57,11 +57,20 @@ module Make (S : Sym.S) = struct
                  done_))
         : ([ `Tools ], _, _) prog)
 
+  let daemon =
+    plugin ~name:"daemon" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (process (str "node")
+         (list [ str "-e"; str "process.stdout.write(String(process.env.EDSL_TAG));process.stdin.pipe(process.stdout)" ])
+         ~opts:(record [ ("env", record [ ("EDSL_TAG", str "daemon:") ]) ])
+         (fun p ->
+           put tools (record [ ("name", str "daemon"); ("prio", int 0); ("exec", js "payload/pipe.js" [ p ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools (record [ ("name", str "ls"); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; shell_plus ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; shell_plus ]
 end

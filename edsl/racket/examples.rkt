@@ -47,6 +47,15 @@
   (resource timeout 50 (js "payload/tick.js" "once"))
   (put tools (record [name "ticker"] [prio 0] [exec (js "payload/echo.js" "ticker")])))
 
+;; 长寿子进程 (docs/PRIMITIVES.md): 获取即启动, 卸载即终止整棵进程树. 环境只进子进程; 载荷经句柄拿到
+;; 它的管道, 工具第一次被调用时才构造.
+(define-plugin daemon
+  #:inject (tools)
+  (p <- resource process "node"
+       (list "-e" "process.stdout.write(String(process.env.EDSL_TAG));process.stdin.pipe(process.stdout)")
+       (record [env (record [EDSL_TAG "daemon:"])]))
+  (put tools (record [name "daemon"] [prio 0] [exec (js "payload/pipe.js" p)])))
+
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus
   #:inject (tools)

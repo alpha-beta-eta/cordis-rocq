@@ -49,7 +49,9 @@
       name))
   ;; 原语 (runtime/rt.js 的 prims, docs/PRIMITIVES.md): 名字 -> 参数个数. 两个计时器的第一个参数是毫秒数,
   ;; 写成字面量时在展开期检查 (interval 要大于 0, timeout 不小于 0); 不是字面量的, 由 acquire 在运行时检查.
-  (define prims '((interval . 2) (timeout . 2)))
+  ;; process 要命令与参数列表, 选项可省: 命令写成字面量时必须是非空字符串, 参数写成 (list ...) 时其中的字面量
+  ;; 必须是字符串, 选项写成 (record ...) 时字段只能是 cwd 与 env. 别的写法由 acquire 在运行时检查.
+  (define prims '((interval 2) (timeout 2) (process 2 3)))
   (define (check-prim! p args)
     (define n (assq (syntax-e p) prims))
     (unless n
@@ -58,11 +60,36 @@
                 (string-join (map (λ (x) (symbol->string (car x))) prims) ", "))
         p))
     (define as (syntax->list args))
-    (unless (= (length as) (cdr n))
-      (raise-syntax-error 'resource (format "原语 ~a 要 ~a 个参数, 给了 ~a 个" (syntax-e p) (cdr n) (length as)) p))
-    (define ms (syntax-e (car as)))
-    (when (and (exact-integer? ms) (or (< ms 0) (and (eq? (syntax-e p) 'interval) (= ms 0))))
-      (raise-syntax-error 'resource (format "原语 ~a 的毫秒数不能是 ~a" (syntax-e p) ms) (car as))))
+    (unless (memv (length as) (cdr n))
+      (raise-syntax-error 'resource
+        (format "原语 ~a 要 ~a 个参数, 给了 ~a 个" (syntax-e p)
+                (string-join (map number->string (cdr n)) " 或 ") (length as))
+        p))
+    (case (syntax-e p)
+      [(interval timeout)
+       (define ms (syntax-e (car as)))
+       (when (and (exact-integer? ms) (or (< ms 0) (and (eq? (syntax-e p) 'interval) (= ms 0))))
+         (raise-syntax-error 'resource (format "原语 ~a 的毫秒数不能是 ~a" (syntax-e p) ms) (car as)))]
+      [(process)
+       (define cmd (syntax-e (car as)))
+       (when (and (not (pair? cmd)) (not (symbol? cmd)) (not (and (string? cmd) (> (string-length cmd) 0))))
+         (raise-syntax-error 'resource "process 的命令要是非空字符串" (car as)))
+       (syntax-parse (cadr as)
+         #:datum-literals (list)
+         [(list e ...)
+          (for ([e (syntax->list #'(e ...))])
+            (define v (syntax-e e))
+            (when (and (not (pair? v)) (not (symbol? v)) (not (string? v)))
+              (raise-syntax-error 'resource "process 的参数要是字符串" e)))]
+         [_ (void)])
+       (when (= (length as) 3)
+         (syntax-parse (caddr as)
+           #:datum-literals (record)
+           [(record [f:id _] ...)
+            (for ([f (syntax->list #'(f ...))])
+              (unless (memq (syntax-e f) '(cwd env))
+                (raise-syntax-error 'resource (format "process 没有选项 ~a (有: cwd, env)" (syntax-e f)) f)))]
+           [_ (void)]))]))
   (define (port-read! who k)
     (define spec (port-spec k))
     (when (and spec (not (hash-ref spec 'read #f)))

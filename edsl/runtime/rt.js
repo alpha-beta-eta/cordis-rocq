@@ -99,9 +99,77 @@ const prims = {
     },
     release(h) { h.live = false; h.clock.clearTimeout(h.id); },
   },
+  process: {
+    acquire(cmd, args, opts) { return spawnOwned(cmd, args, opts); },
+    release(p) { killOwned(p); },
+  },
 };
+
+// 长寿子进程:(p <- resource process cmd args [opts])。获取即启动 cmd args,释放即终止它的整棵进程树,
+// 同一个所有者(撤销栈上的这一项)负责启动与终止,与审计里"由外壳或模块级对象持有"(PRIMITIVES.md 第 1 节)
+// 相对。opts 只有 cwd 与 env(env 叠在宿主的环境之上,只进子进程,不写 process.env)。
+//
+// 载荷经句柄拿到的是 { pid, stdin, stdout, stderr, exited }:三个管道与一个在进程退出时兑现的
+// { code, signal }。拿不到 ChildProcess 本身,所以载荷 kill 不了、unref 不了它,也不会让它脱离所有者。
+// 管道在载荷取用之前不流动;子进程写满管道缓冲区就会阻塞,这是 Node 管道的常态。
+//
+// 逆:
+//   - 获取失败(命令不存在、没有权限)时 Node 同步给出 pid === undefined,acquire 即抛错,撤销栈照常
+//     释放已获取的前缀;
+//   - POSIX:子进程以 detached 启动,自成进程组,release 向整组发 SIGKILL。组长先退出、孙进程还在时组仍在,
+//     照样杀掉;组已空(ESRCH)即已经没有要终止的。主动 setsid 脱离进程组的孙进程不在逆之内;
+//   - Windows:没有进程组,release 用 `taskkill /T /F` 按父子关系终止进程树;子进程已经退出时什么也不做
+//     (父子关系已断,pid 也可能被重用)。父进程先死的孙进程不在逆之内。Node 在收尸之前一直持有进程句柄,
+//     pid 不会在 taskkill 之前被重用;
+//   - 强制终止,没有"先请求退出、超时再杀"的体面关闭:那要异步的 release,演算里释放是一个原子步。
+//     要体面关闭,由载荷在调用期自己关(例如向 stdin 写退出命令);release 是兜底。
+//   - 子进程自己退出时撤销栈上的这一项照旧留着(与 timeout 到时相同),release 在 POSIX 上只清理组里的
+//     残余。退出不是演算里的事件,不触发重载;载荷经 exited 得知。
+const childProcess = require("child_process");
+const owned = new WeakMap(); // 交给载荷的对象 -> { child, exited }
+function spawnOwned(cmd, args = [], opts = {}) {
+  if (typeof cmd !== "string" || cmd === "") throw new Error(`process: bad command ${JSON.stringify(cmd)}`);
+  if (!Array.isArray(args) || !args.every((a) => typeof a === "string"))
+    throw new Error("process: arguments must be a list of strings");
+  if (opts === null || typeof opts !== "object") throw new Error("process: options must be a record");
+  for (const k of Object.keys(opts))
+    if (k !== "cwd" && k !== "env") throw new Error(`process: unknown option ${k}`);
+  if (opts.cwd !== undefined && typeof opts.cwd !== "string") throw new Error("process: cwd must be a string");
+  const env = opts.env ?? {};
+  if (env === null || typeof env !== "object" || !Object.values(env).every((v) => typeof v === "string"))
+    throw new Error("process: env must be a record of strings");
+  const child = childProcess.spawn(cmd, [...args], {
+    cwd: opts.cwd, env: { ...process.env, ...env }, stdio: "pipe",
+    detached: process.platform !== "win32", windowsHide: true,
+  });
+  const st = { child, exited: false };
+  const exited = new Promise((resolve) => {
+    child.on("exit", (code, signal) => { st.exited = true; resolve(Object.freeze({ code, signal })); });
+  });
+  child.on("error", () => {}); // 启动失败由下面同步报告;之后的错误(如 kill 失败)由 release 报告
+  if (child.pid === undefined) throw new Error(`process: cannot start ${cmd}`);
+  const pub = Object.freeze({ pid: child.pid, stdin: child.stdin, stdout: child.stdout, stderr: child.stderr, exited });
+  owned.set(pub, st);
+  return pub;
+}
+function killOwned(pub) {
+  const st = owned.get(pub);
+  if (!st || st.done) return;
+  st.done = true;
+  const pid = st.child.pid;
+  if (process.platform === "win32") {
+    if (st.exited) return;
+    try {
+      childProcess.execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    } catch (e) {
+      if (e.status !== 128) throw new Error(`process: taskkill ${pid} failed (${e.status ?? e.code})`); // 128:进程已不在
+    }
+    return;
+  }
+  try { process.kill(-pid, "SIGKILL"); } catch (e) { if (e.code !== "ESRCH") throw e; }
+}
 function prim(name) {
-  if (!Object.hasOwn(prims, name)) throw new Error(`unknown primitive ${name}`);
+  if (!Object.hasOwn(prims, name)) throw new Error(`unknown primitive ${name}`); // 名字与参数个数由前端检查
   return prims[name];
 }
 
