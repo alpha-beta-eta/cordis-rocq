@@ -353,3 +353,68 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
 下一步：
 
 - 与 `errors/` 的失败合起来。
+
+## 7. 与其他扩展的组合（2026-11-30）
+
+键卫生、外部读取（`errors/Async.v`）、可选依赖（`theories/Ext/Optional.v`）、交集生命期（`theories/Ext/Intersect.v`）
+都不是新演算：各自造一张核心组件表，扩展的每一步都归约为核心的一步。所以组合就是把造表的方式组合起来，各自的
+定理经同一张表搬过来。三个文件在 `keys/theories/`，要 `errors/` 先编译（`build.sh` 加了 `-Q ../errors/theories CordisErr`）。
+规格取自 docs/DIRECT-SEMANTICS.md 第 6 节：组合的次序无关；小语言的程序在大语言里意义不变。
+
+**`KeysAsync.v`（键 × 外部读取）**。组件的程序是名字上的扩展程序（可以问世界）。两种次序都给出核心表：先按世界
+展开（`Async.unfold`）得到键的组件表，再用键的构造；或者先把扩展程序提升到带作用域的键（`elift`，即
+`Scoped.lift` 对读取原样保留），得到键上的外部读取组件表，再按基组件的世界展开。
+
+| 定理 | 内容 |
+|---|---|
+| `ka_tables` | 两种次序给出同一张核心表（逐组件 `ka_component`，归结为 `unfold_elift`：展开与提升可交换） |
+| `ka_step` | 于是两边的核心步相同；键的全部定理（对任意组件表陈述）与外部读取的全部定理（同样）对组合都成立 |
+| `ka_stable` | 不读世界的程序（`embed`）在任何世界下展开为自身：键的组件表原样是组合的组件表 |
+| `ka_bounded`、`ka_alldoneprov` | 组件义务对任意世界成立，读取不计步 |
+
+唯一的公理是函数外延性（`POp` 的续延按点相等），与 `kstep_conservative` 相同。
+
+**`KeysOptional.v`（键 × 可选依赖）**。可选依赖是导出名上的：名字的解析有唯一胜出者即在场，没有候选或并列都读作
+缺席（rt.js 的读法）。两个扩展都把一个选择放进 fiber 的组件、再检查它仍是当前的；组合把两个选择都放进去。fiber
+的基组件是对 `(c, S)`，`S` 是上次 begin 时在场的可选名字；键的组件表 `xprog'` 把它读成 `c` 加上对 `S` 中每个名字的
+`Global` 依赖，程序取变体 `obody c (∈ S)`。在场名字的选择放在键扩展放所有选择的地方（`sel`）。
+
+- `X-Begin`：重新选择 `S`（`orecomp`）。子 fiber 只继承了必需导出依赖的选择，所以同时去掉上次为可选名字取的项、
+  换上它们现在的解析；然后是键的 `X-Begin`（根 fiber 选择全部，子 fiber 检查是当前的）。
+- `X-Step`、`X-Divert`、`X-Leave`：在场集合当前（`ofresh`）时是键的规则，否则强制卸载，同可选依赖扩展。
+
+| 定理 | 内容 |
+|---|---|
+| `kostep_cases` | 每一步是键的一步、重新选择在场集合之后键的 `X-Begin`，或强制卸载（它是核心的一步） |
+| `kopreservation`、`kowf_reachable` | 沿每次执行保持核心不变式 `WF`（经键扩展的安全性，不用任何公理） |
+| `kostep_conservative` | 没有可选依赖时，组合的一步就是 `xprog'` 上键的一步，`xprog'` 即这些组件的键组件表（`xprog'_noopt`） |
+
+写的时候发现一处：子 fiber 重新加载后再 begin，若只是把可选名字的选择追加上去，选择列表每次变长，键的 `fresh` 永远
+不成立，子 fiber 再也不 begin。所以 `orecomp` 先去掉旧的可选项。假设：可选名字不同时是必需依赖（同时声明的子 fiber
+不会 begin，这是安全的）。
+
+**`KeysIntersect.v`（键 × 交集生命期）**。处理器族 `E -> C`，反应 `K-React n i e` 是键的 `X-React`，在处理器按 `e`
+实例化的表上（`tableE (Some e)`）；其余标签在没有处理器的表上。
+
+键扩展里子 fiber 不选择导出依赖，而是继承父 fiber 的；父 fiber 声明不了一个还不存在的 agent 的条目，反应子 fiber
+因此继承不到它，永远不 begin。组合让反应子 fiber 自己选它没继承到的：作用域是反应作用域（`Re i t :: s`）的 fiber 在
+begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`）。spawn 出的子 fiber 照旧继承；继承到的项从不重选，
+反应的效应看到的仍是父 fiber 为它声明的那些名字的选择。
+
+| 定理 | 内容 |
+|---|---|
+| `kistep_cases` | 每一步是某张表上键的一步，可能在 `own` 之后 |
+| `kstep_tablesE` | 反应以外的规则不读处理器：两张表上的键步相同（按定义展开即得） |
+| `kipreservation`、`kiwf_reachable` | 沿每次执行保持 `WF`（不用任何公理） |
+| `kistep_conservative` | 没有未解析的继承项（父 fiber 为反应子 fiber 声明了它用到的一切，即 `kSub`）、处理器不看载荷时，键的每一步都是组合的一步 |
+
+**与 rt.js 的对照**（docs/EDSL.md 10.18 说"还没有形式化的组合"的两条）：
+
+- 可选依赖：rt.js 按导出名解析，没有唯一候选时读作缺席，与 `present` 相同。子 fiber：rt.js 取父 fiber 视图里的
+  选择（再检查它仍是当前的），这里子 fiber 在自己 begin 时取当前的解析；父 fiber 当前时两者相同。
+- 交集生命期：rt.js 只让作用域实例键由反应子 fiber 自己选，这里放宽为反应子 fiber 没继承到的任何导出依赖；多出来的
+  那些在 rt.js 里解析不了（fiber 不 begin），链接期的 kSub 检查本来就禁止。
+
+**没有做的**：组合的终止、进展与合流（各扩展分别有，组合上没有重证；交集生命期本来就不覆盖合流）；可选依赖一侧的
+保守性（没有导出依赖的组合就是可选依赖扩展，需要 `ScopedCons.v` 那样的对应关系）；三者同时组合；rt.js 的组合模式与
+这里的步进函数的逐步对拍（`difftest/keys/` 现在只抽取 `Scoped.kstep`）。
