@@ -22,6 +22,8 @@
 | `test/calls.js`、`test/calls.mjs` | 调用期作用域(原语 `calls`)在 rt.js 与真实 Cordis 上,起真实的进程:调用结束即释放,卸载时先作废闭包再终止在途调用,子作用域,只在 POSIX 上跑 |
 | `test/net.js`、`test/net.mjs` | 原语 `listen`(HTTP 服务器)与 `connect`(WebSocket)在 rt.js 与真实 Cordis 上,起真实的套接字:端口冲突被拒、释放时销毁连接、异步获取与补偿;`link` 要用 127.0.0.1:18644 |
 | `test/wsserver.js` | 测试用的最小 WebSocket 服务器,不引外部库 |
+| `lint.js` | 载荷 lint(见 docs/EDSL.md 10.15):从生成的插件找载荷,闭包载荷守全部纪律,资源模块(逃生口)不查效应;`node lint.js out/racket/examples.js out/racket/dsh.js` |
+| `test/lint.js`、`test/lint/` | lint 的反例(文件头写明角色与期望的规则)与对现有载荷的检查 |
 | `test/scope.js` | 带作用域的反应(交集生命期)在 rt.js 上:两个方向的撤销与守卫 |
 | `test/scope.mjs` | 同上,经适配层在真实 Cordis 上(agent 是桩),含前端生成的 gate |
 | `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致 |
@@ -29,7 +31,7 @@
 | `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 自带的版本,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
 | `out/` | 生成结果 |
 
-在 WSL 中运行全部检查(需要 racket、opam 的 OCaml 与 dune、node;真实 Cordis 那一步需要 `checker/setup.sh` 准备的源码):
+在 WSL 中运行全部检查(需要 racket、opam 的 OCaml 与 dune、node;载荷 lint 与真实 Cordis 那两步需要 `checker/setup.sh` 准备的 TypeScript 与源码):
 
 ```sh
 sh check.sh

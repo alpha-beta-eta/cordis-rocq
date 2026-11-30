@@ -5,5 +5,5 @@ const run = (c) => {
   run.made++;
   return (script) => c.within((k) => k.run(process.execPath, ["-e", script]));
 };
-run.made = 0;
+run.made = 0; // payload-lint-allow module-state: 测试计数, 只供测试检查
 module.exports = run;

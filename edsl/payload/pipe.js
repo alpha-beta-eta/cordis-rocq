@@ -12,5 +12,5 @@ const pipe = (p) => {
   });
   return (s) => new Promise((resolve) => { waiting.push({ s, resolve }); p.stdin.write(s); });
 };
-pipe.made = 0;
+pipe.made = 0; // payload-lint-allow module-state: 测试计数, 只供测试检查
 module.exports = pipe;

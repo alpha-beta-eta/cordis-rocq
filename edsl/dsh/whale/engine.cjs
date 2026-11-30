@@ -19,8 +19,9 @@
 const path = require("path");
 const dnsMod = require("dns");
 
+// payload-lint-allow global: 只用来定位原插件的发布包 (测试配置), 不写
 const original = () => process.env.WHALE_ORIG
-  ?? path.join(process.env.PLUGINS_ROOT ?? "/mnt/d/dsh-plugins", "dsh-whale-widget", "0.4.2", "package", "lib", "index.js");
+  ?? path.join(process.env.PLUGINS_ROOT ?? "/mnt/d/dsh-plugins", "dsh-whale-widget", "0.4.2", "package", "lib", "index.js"); // payload-lint-allow global: 同上
 
 const noop = () => {};
 const add = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
@@ -37,18 +38,18 @@ function same(what, got, want) {
     throw new Error(`whale ${what} differ from the program: got ${got.join(" ")}`);
 }
 
-const dns = {
+const dns = Object.freeze({
   acquire(order) {
     const prev = dnsMod.getDefaultResultOrder();
     dnsMod.setDefaultResultOrder(order);
     return prev;
   },
   release(prev) { dnsMod.setDefaultResultOrder(prev); },
-};
+});
 
 // 在假 root 上运行原插件的 apply
 function runRoot() {
-  const mod = require(original());
+  const mod = require(original()); // payload-lint-allow dynamic: 原插件的代码, lint 看不到; 它的效应由所在资源的释放兜底
   const plugin = mod.default ?? mod;
   const rec = { listeners: new Map(), cleanups: [], injects: [] };
   plugin.apply({
@@ -60,16 +61,16 @@ function runRoot() {
   return rec;
 }
 
-const root = {
+const root = Object.freeze({
   acquire(events) {
     const rec = runRoot();
     same("root events", [...rec.listeners.keys()], events);
     return rec;
   },
   release(rec) { runCleanups(rec.cleanups); },
-};
+});
 
-const core = {
+const core = Object.freeze({
   acquire(services, paths, events) {
     const rootRec = runRoot();
     const rec = { routes: new Map(), taps: [], listeners: new Map(), cleanups: rootRec.cleanups };
@@ -95,6 +96,6 @@ const core = {
     return rec;
   },
   release(rec) { runCleanups(rec.cleanups); },
-};
+});
 
 module.exports = { dns, root, core };

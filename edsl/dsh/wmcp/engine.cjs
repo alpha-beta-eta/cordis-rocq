@@ -20,8 +20,9 @@
 
 const path = require("path");
 
+// payload-lint-allow global: 只用来定位原插件的发布包 (测试配置), 不写
 const original = () => process.env.WMCP_ORIG
-  ?? path.join(process.env.PLUGINS_ROOT ?? "/mnt/d/dsh-plugins", "dsh-windows-mcp", "0.2.11", "package", "lib", "index.js");
+  ?? path.join(process.env.PLUGINS_ROOT ?? "/mnt/d/dsh-plugins", "dsh-windows-mcp", "0.2.11", "package", "lib", "index.js"); // payload-lint-allow global: 同上
 
 const noop = () => {};
 const add = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
@@ -49,9 +50,9 @@ function recording(real, overrides) {
   });
 }
 
-const root = {
+const root = Object.freeze({
   acquire(services, events) {
-    const mod = require(original());
+    const mod = require(original()); // payload-lint-allow dynamic: 原插件的代码, lint 看不到; 它的效应由所在资源的释放兜底
     const plugin = mod.apply ? mod : mod.default;
     const rec = { listeners: new Map(), injects: [], cleanups: [], seen: new Set(), services };
     const get = (name) => services[name] ?? undefined;
@@ -71,9 +72,9 @@ const root = {
     rec.seen.clear();
     runCleanups(rec.cleanups);
   },
-};
+});
 
-const part = {
+const part = Object.freeze({
   // deps:这一组回调的依赖(如 "tools");tools/routes:程序声明的工具名与路由
   acquire(rootRec, services, deps, tools, routes) {
     const rec = { tools: new Map(), guards: [], routes: new Map(), cleanups: [] };
@@ -110,9 +111,9 @@ const part = {
     return rec;
   },
   release(rec) { runCleanups(rec.cleanups); },
-};
+});
 
-const agent = {
+const agent = Object.freeze({
   acquire(rootRec, agentObj) {
     rootRec.seen.add(agentObj);
     for (const f of rootRec.listeners.get("agent/created") ?? []) f({ agent: agentObj });
@@ -122,6 +123,6 @@ const agent = {
     for (const f of rootRec.listeners.get("agent/disposed") ?? []) f({ agent: agentObj });
     rootRec.seen.delete(agentObj);
   },
-};
+});
 
 module.exports = { root, part, agent };

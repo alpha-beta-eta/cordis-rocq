@@ -4,6 +4,6 @@ const hello = (msg) => {
   hello.made++;
   return (req, res) => { hello.hits++; res.end(`${msg} ${req.url}`); };
 };
-hello.made = 0;
-hello.hits = 0;
+hello.made = 0; // payload-lint-allow module-state: 测试计数, 只供测试检查
+hello.hits = 0; // payload-lint-allow module-state: 测试计数, 只供测试检查
 module.exports = hello;
