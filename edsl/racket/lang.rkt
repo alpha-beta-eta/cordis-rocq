@@ -52,7 +52,9 @@
   ;; process 要命令与参数列表, 选项可省: 命令写成字面量时必须是非空字符串, 参数写成 (list ...) 时其中的字面量
   ;; 必须是字符串, 选项写成 (record ...) 时字段只能是 cwd 与 env. 别的写法由 acquire 在运行时检查.
   ;; calls 不要参数: 调用期作用域, 句柄交给载荷 (runtime/rt.js 的 openScope)
-  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0)))
+  ;; listen 要端口与处理器, 选项可省: 端口写成字面量时要在 0..65535 (0 由系统选), 选项写成 (record ...) 时
+  ;; 字段只能是 host. connect 要 URL: 写成字面量时要以 ws:// 或 wss:// 开头.
+  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1)))
   (define (check-prim! p args)
     (define n (assq (syntax-e p) prims))
     (unless n
@@ -90,7 +92,23 @@
             (for ([f (syntax->list #'(f ...))])
               (unless (memq (syntax-e f) '(cwd env))
                 (raise-syntax-error 'resource (format "process 没有选项 ~a (有: cwd, env)" (syntax-e f)) f)))]
-           [_ (void)]))]))
+           [_ (void)]))]
+      [(listen)
+       (define port (syntax-e (car as)))
+       (when (and (not (pair? port)) (not (symbol? port)) (not (and (exact-integer? port) (<= 0 port 65535))))
+         (raise-syntax-error 'resource (format "listen 的端口要是 0 到 65535 的整数, 给了 ~a" port) (car as)))
+       (when (= (length as) 3)
+         (syntax-parse (caddr as)
+           #:datum-literals (record)
+           [(record [f:id _] ...)
+            (for ([f (syntax->list #'(f ...))])
+              (unless (eq? (syntax-e f) 'host)
+                (raise-syntax-error 'resource (format "listen 没有选项 ~a (有: host)" (syntax-e f)) f)))]
+           [_ (void)]))]
+      [(connect)
+       (define url (syntax-e (car as)))
+       (when (and (not (pair? url)) (not (symbol? url)) (not (and (string? url) (regexp-match? #rx"^wss?://" url))))
+         (raise-syntax-error 'resource "connect 的 URL 要以 ws:// 或 wss:// 开头" (car as)))]))
   (define (port-read! who k)
     (define spec (port-spec k))
     (when (and spec (not (hash-ref spec 'read #f)))

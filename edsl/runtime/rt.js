@@ -107,7 +107,123 @@ const prims = {
     acquire() { return openScope(); },
     release(c) { closeScope(c); },
   },
+  // 下面两个是异步获取:acquire 交回 promise,Manager 与适配层等回答再提交(见 Manager._run 的 resource)
+  listen: {
+    acquire(port, handler, opts) { return listenOwned(port, handler, opts); },
+    release(s) { closeListen(s); },
+  },
+  connect: {
+    acquire(url) { return connectOwned(url); },
+    release(w) { closeConnect(w); },
+  },
 };
+
+// 监听端口的 HTTP 服务器:(s <- resource listen port handler [opts])。获取 = 在 host:port 上监听(port 为 0 时
+// 由系统选),handler 是请求处理器(通常是载荷闭包,第一个请求到来时才构造);释放 = 停止监听,并销毁所有
+// 还开着的连接(keep-alive 的、升级过的)。只 server.close() 不够:它只停止接受新连接,旧连接照样把请求交给
+// 已经卸载的插件。
+//
+// 端口号是登记名(PRIMITIVES.md 第 1 节):两个插件要同一个固定端口时,由操作系统裁决,后来的获取被拒
+// (EADDRINUSE),即演算里被拒的操作:fiber 失败,已获取的前缀照常释放。为此获取必须等绑定的结果,
+// 是异步的:Node 的 listen 带 host 时先走 dns.lookup,同步时还不知道绑没绑上。
+//
+// opts 只有 host,只收 IP 字面量,默认 127.0.0.1:不经 DNS,默认不对局域网开放。载荷经句柄拿到
+// { port, host, upgrade(fn) }:实际端口(回调 URL 要用)与登记升级处理器的入口(WebSocket 之类,只能登记一次)。
+// 释放之后来的请求不再交给处理器,连接直接销毁。
+const http = require("http");
+const net = require("net");
+const listens = new WeakMap(); // 交给载荷的对象 -> { server, sockets, live, upgrade }
+function listenOwned(port, handler, opts = {}) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`listen: bad port ${port}`);
+  if (typeof handler !== "function") throw new Error("listen: handler is not a function");
+  if (opts === null || typeof opts !== "object") throw new Error("listen: options must be a record");
+  for (const k of Object.keys(opts)) if (k !== "host") throw new Error(`listen: unknown option ${k}`);
+  const host = opts.host ?? "127.0.0.1";
+  if (typeof host !== "string" || net.isIP(host) === 0) throw new Error(`listen: host must be an IP literal, got ${host}`);
+  const server = http.createServer();
+  const st = { server, sockets: new Set(), live: true, upgrade: null };
+  server.on("connection", (s) => { st.sockets.add(s); s.on("close", () => st.sockets.delete(s)); });
+  server.on("request", (req, res) => { if (st.live) handler(req, res); else res.destroy(); });
+  server.on("upgrade", (req, sock, head) => { if (st.live && st.upgrade) st.upgrade(req, sock, head); else sock.destroy(); });
+  return new Promise((resolve, reject) => {
+    const fail = (e) => reject(new Error(`listen: ${host}:${port} ${e.code ?? e.message}`));
+    server.once("error", fail);
+    server.listen(port, host, () => {
+      server.removeListener("error", fail);
+      server.on("error", () => {});
+      const pub = Object.freeze({
+        port: server.address().port, host,
+        upgrade(fn) {
+          if (typeof fn !== "function") throw new Error("listen: upgrade handler is not a function");
+          if (st.upgrade) throw new Error("listen: upgrade handler already set");
+          st.upgrade = fn;
+        },
+      });
+      listens.set(pub, st);
+      resolve(pub);
+    });
+  });
+}
+function closeListen(pub) {
+  const st = listens.get(pub);
+  if (!st || !st.live) return;
+  st.live = false;
+  st.server.close();
+  for (const s of st.sockets) s.destroy();
+  st.sockets.clear();
+}
+
+// 出站的 WebSocket 连接:(w <- resource connect url)。获取 = 连上(open 之后才兑现;连不上即获取被拒,
+// fiber 失败);释放 = 关闭连接。用运行时自带的 WebSocket(Node 22 起是全局的),没有它的运行时获取即失败。
+// 载荷经句柄拿到 { url, protocol, send(data), on(event, f), closed }:event 是 "message"(f 收到字符串或
+// Buffer)或 "close";closed 在连接关闭时兑现 { code, reason }。拿不到 WebSocket 对象本身。
+// 释放之后不再有消息交给载荷,send 即抛错;底层套接字在关闭握手完成(或超时)后释放。
+// 对端断开时撤销栈上的那一项照旧留着(与子进程自行退出相同),不触发重载;重连是载荷的事,在调用期作用域里
+// 用 c.connect 与 c.timeout 写(断开即移出作用域)。
+const conns = new WeakMap();
+function connectOwned(url) {
+  if (typeof url !== "string" || !/^wss?:\/\//.test(url)) throw new Error(`connect: bad url ${url}`);
+  if (typeof globalThis.WebSocket !== "function") throw new Error("connect: this runtime has no WebSocket");
+  const ws = new globalThis.WebSocket(url);
+  ws.binaryType = "arraybuffer";
+  const st = { ws, live: true, listeners: { message: [], close: [] } };
+  let opened = false;
+  const closed = new Promise((resolve) => {
+    ws.addEventListener("close", (ev) => {
+      const r = Object.freeze({ code: ev.code, reason: ev.reason });
+      if (st.live && opened) for (const f of st.listeners.close) f(r);
+      resolve(r);
+    });
+  });
+  ws.addEventListener("message", (ev) => {
+    if (!st.live) return;
+    const d = typeof ev.data === "string" ? ev.data : Buffer.from(ev.data);
+    for (const f of st.listeners.message) f(d);
+  });
+  return new Promise((resolve, reject) => {
+    ws.addEventListener("open", () => {
+      opened = true;
+      const pub = Object.freeze({
+        url, protocol: ws.protocol, closed,
+        send(data) { if (!st.live) throw new Error("connect: connection released"); ws.send(data); },
+        on(event, f) {
+          if (!(event in st.listeners)) throw new Error(`connect: unknown event ${event}`);
+          if (typeof f !== "function") throw new Error("connect: listener is not a function");
+          st.listeners[event].push(f);
+        },
+      });
+      conns.set(pub, st);
+      resolve(pub);
+    });
+    ws.addEventListener("error", () => { if (!opened) reject(new Error(`connect: cannot connect to ${url}`)); });
+  });
+}
+function closeConnect(pub) {
+  const st = conns.get(pub);
+  if (!st || !st.live) return;
+  st.live = false;
+  try { st.ws.close(1000); } catch (_) { /* 已经在关闭 */ }
+}
 
 // 调用期作用域:(c <- resource calls)。载荷闭包在调用期(工具执行、路由处理器)发起的工作,原先不归任何人:
 // 插件卸载后子进程照跑、计时器照响、请求照发(EDSL.md 5.2 末尾)。现在程序获取一个作用域,把句柄交给载荷,
@@ -116,6 +232,7 @@ const prims = {
 //   c.process(cmd, args, opts)   同 process 原语;进程退出时即运行它的逆(POSIX 上清理组里的残余)并移出作用域
 //   c.run(cmd, args, opts)       短命子进程:关掉 stdin,收集输出,兑现 { code, signal, stdout, stderr }
 //   c.timeout(ms, f)、c.interval(ms, f)   同计时器原语;单次的到时即移出作用域
+//   c.listen(port, handler, opts)、c.connect(url)   同 listen、connect 原语,兑现获取到的东西;连接断开即移出
 //   c.release(x)                 提前释放上面任一项获取的东西
 //   c.within(async (k) => ...)   开一个子作用域,函数兑现或拒绝时关闭:一次调用里获取的东西随调用结束释放
 //   c.signal                     作用域关闭时中止的 AbortSignal,交给 fetch 之类
@@ -138,6 +255,15 @@ function openScope() {
     const e = { release };
     st.entries.add(e);
     return () => { if (st.entries.delete(e)) e.release(); };
+  };
+  const later = (pr, pending) => {
+    return pending.then((x) => {
+      if (st.closed) { pr.release(x); throw new Error("calls: scope closed"); }
+      const drop = add(() => pr.release(x));
+      drops.set(x, drop);
+      if (x.closed) x.closed.then(drop);
+      return x;
+    });
   };
   const api = {
     signal: st.ctl.signal,
@@ -176,6 +302,9 @@ function openScope() {
       drops.set(t, add(() => prims.interval.release(h)));
       return t;
     },
+    // 异步获取:兑现时作用域已经关闭,就立即释放并拒绝调用者(补偿);否则登记。连接断开即移出作用域。
+    listen(port, handler, opts) { live(); return later(prims.listen, prims.listen.acquire(port, handler, opts)); },
+    connect(url) { live(); return later(prims.connect, prims.connect.acquire(url)); },
     release(x) {
       const drop = drops.get(x);
       if (!drop) throw new Error("calls: not acquired in this scope");
@@ -323,6 +452,9 @@ class Manager {
     // 要么已释放,要么释放失败而记为泄漏。泄漏只作诊断,不标在 fiber 上,卸载照常进行。
     this.released = [];
     this.leaked = [];
+    // 异步获取被放弃后的补偿(见 _compensate);compensating 是还在等兑现的补偿
+    this.compensated = [];
+    this.compensating = new Set();
   }
   fresh() { return this.next++; }
 
@@ -338,7 +470,7 @@ class Manager {
     const id = this.fresh();
     this.fibers.set(id, {
       id, plugin, parent, phase: "inactive", gen: null, last: undefined,
-      acc: [], view: null, fview: null, error: null, disposed: false,
+      acc: [], view: null, fview: null, error: null, disposed: false, pending: null,
     });
     return id;
   }
@@ -423,6 +555,14 @@ class Manager {
         return null;
       case "loading":
         if (!sameView(t, f.view)) { this._abandon(f); f.phase = "unloading"; return "divert"; }
+        if (f.pending) {
+          // 在等异步获取的回答:回答到来之前 fiber 不能走;到来后在这一步里提交或失败
+          const p = f.pending;
+          if (!p.settled) return null;
+          f.pending = null;
+          if (!p.ok) return this._fail(f, `acquire: ${p.err?.message ?? p.err}`);
+          return this._commit(f, p.mod, p.value);
+        }
         return this._run(f);
       case "active":
         if (!sameView(t, f.view)) { f.phase = "unloading"; return "leave"; }
@@ -431,7 +571,38 @@ class Manager {
         return this._undo(f);
     }
   }
-  _abandon(f) { if (f.gen) { try { f.gen.return(); } catch (_) {} f.gen = null; } }
+  _abandon(f) {
+    if (f.gen) { try { f.gen.return(); } catch (_) {} f.gen = null; }
+    if (f.pending) { this._compensate(f.pending, f.plugin.name); f.pending = null; }
+  }
+  // 补偿(docs/RESOURCE-EXACTNESS.md 末段所说的另一条义务):放弃的加载里还没提交的物理获取,兑现即释放。
+  // 它从未进入撤销栈,所以不占令牌;释放失败时记入 leaked,token 为 null。
+  _compensate(p, who) {
+    const done = p.done.then(() => {
+      this.compensating.delete(done);
+      if (!p.ok) return;
+      try { p.mod.release(p.value); this.compensated.push({ who }); }
+      catch (e) { this.leaked.push({ token: null, who, why: `compensation: ${String(e?.message ?? e)}` }); }
+    });
+    this.compensating.add(done);
+  }
+  _commit(f, mod, h) {
+    const token = this.fresh();
+    const hd = handle(h);
+    f.acc.unshift({ kind: "resource", mod, handle: h, hd, token, who: f.plugin.name });
+    f.last = hd;
+    return `resource #${token}`;
+  }
+  // 测试与宿主用:反复 settle,直到没有 fiber 在等异步获取、也没有在等的补偿
+  async idle(opts) {
+    for (;;) {
+      this.settle(opts);
+      const ps = [...this.compensating];
+      for (const f of this.fibers.values()) if (f.pending && !f.pending.settled) ps.push(f.pending.done);
+      if (ps.length === 0) return;
+      await Promise.race(ps);
+    }
+  }
   _fail(f, why) { this._abandon(f); f.error = why; f.phase = "unloading"; return `fail: ${why}`; }
 
   _resolve(f, key) {
@@ -501,11 +672,16 @@ class Manager {
       case "resource": {
         let h;
         try { h = ins.mod.acquire(...ins.args.map(unwrap)); } catch (e) { return this._fail(f, `acquire: ${e.message}`); }
-        const token = this.fresh();
-        const hd = handle(h);
-        f.acc.unshift({ kind: "resource", mod: ins.mod, handle: h, hd, token, who: f.plugin.name });
-        f.last = hd;
-        return `resource #${token}`;
+        if (h !== null && typeof h === "object" && typeof h.then === "function") {
+          // 异步获取:这一步只发出请求(演算的外部读取),回答到来后的那一步才提交或失败
+          // (errors/DESIGN.md D6 的 prepare/commit)。等回答期间加载被放弃,获取兑现后即补偿(_compensate)。
+          const p = { mod: ins.mod, settled: false, ok: false, value: undefined, err: undefined };
+          p.done = Promise.resolve(h).then((v) => { p.ok = true; p.value = v; }, (e) => { p.err = e; })
+            .then(() => { p.settled = true; });
+          f.pending = p;
+          return "acquire (pending)";
+        }
+        return this._commit(f, ins.mod, h);
       }
       case "fail":
         return this._fail(f, ins.why);
@@ -580,7 +756,8 @@ class Manager {
     const held = [];
     for (const f of this.fibers.values())
       for (const u of f.acc) if (u.kind === "resource") held.push(u.token);
-    return { held: held.sort((a, b) => a - b), released: [...this.released], leaked: this.leaked.map((l) => ({ ...l })) };
+    return { held: held.sort((a, b) => a - b), released: [...this.released], leaked: this.leaked.map((l) => ({ ...l })),
+             compensated: this.compensated.map((c) => ({ ...c })) };
   }
 
   // 观察:每个键的 F 与贡献多重集(去掉令牌,排序),以及失败的 fiber

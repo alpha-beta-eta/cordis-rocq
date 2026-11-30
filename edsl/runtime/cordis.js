@@ -89,7 +89,13 @@ function checkShape(key, shapes, value) {
 const hooks = { observe: () => {} };
 
 // 外部资源的去向,与 rt.js 的 Manager.resources() 相同(errors/Resource.v)
-const resources = { next: 0, held: new Set(), released: [], leaked: [] };
+const resources = { next: 0, held: new Set(), released: [], leaked: [], compensated: [] };
+// 异步获取的标记(exec 交回 { [PENDING]: promise, mod }),与补偿:加载已经放弃时兑现的获取立即释放
+const PENDING = Symbol("edsl.pending");
+function compensate(mod, value, who) {
+  try { mod.release(value); resources.compensated.push({ who }); }
+  catch (e) { resources.leaked.push({ token: null, who, why: `compensation: ${String(e?.message ?? e)}` }); }
+}
 
 // ctx.provide/ctx.plugin/ctx.on 返回的 disposer 已登记在 fiber 上;摘下来,由 acc 负责
 function detach(ctx, dispose) {
@@ -252,26 +258,31 @@ function makeApply(plugin, present) {
           }
           case "resource": {
             const h = ins.mod.acquire(...ins.args.map(unwrap));
-            const token = resources.next++;
-            const hd = handle(h); // 交回程序的是不透明句柄(rt.js 的 handle)
-            resources.held.add(token);
-            acc.unshift(() => {
-              release(hd);
-              resources.held.delete(token);
-              try {
-                ins.mod.release(h);
-                resources.released.push(token);
-              } catch (e) {
-                resources.leaked.push({ token, who: plugin.name, why: String(e?.message ?? e) });
-              }
-            });
-            return hd;
+            if (h !== null && typeof h === "object" && typeof h.then === "function") return { [PENDING]: h, mod: ins.mod };
+            return commit(ins.mod, h);
           }
           case "fail":
             throw new Error(ins.why);
           default:
             throw new Error(`bad instruction ${ins.op}`);
         }
+      };
+      // 获取入撤销栈,交回程序的是不透明句柄(rt.js 的 handle)
+      const commit = (mod, h) => {
+        const token = resources.next++;
+        const hd = handle(h);
+        resources.held.add(token);
+        acc.unshift(() => {
+          release(hd);
+          resources.held.delete(token);
+          try {
+            mod.release(h);
+            resources.released.push(token);
+          } catch (e) {
+            resources.leaked.push({ token, who: plugin.name, why: String(e?.message ?? e) });
+          }
+        });
+        return hd;
       };
 
       const gen = plugin.body();
@@ -280,6 +291,15 @@ function makeApply(plugin, present) {
         const r = gen.next(last);
         if (r.done) return;
         last = exec(r.value);
+        if (last !== null && typeof last === "object" && PENDING in last) {
+          // 异步获取(rt.js 的 _run 同一处):等回答,到来后提交;拒绝即加载失败。等的期间 fiber 已经卸载
+          // (disposer 跑过,dead),这次获取不进撤销栈,兑现后立即释放(补偿)
+          const { mod } = last;
+          let value;
+          try { value = await last[PENDING]; } catch (e) { throw new Error(`acquire: ${e?.message ?? e}`); }
+          if (dead) { compensate(mod, value, plugin.name); return; }
+          last = commit(mod, value);
+        }
         yield; // 一条指令一次迭代,Cordis 在下一次 next 之前检查 epoch
       }
     })();

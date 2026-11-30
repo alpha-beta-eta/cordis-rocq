@@ -21,3 +21,9 @@ The result covers acquisitions committed to the Core journal. The host
 supplies the release or leak outcome. A physical acquisition that never
 committed after a loading episode was diverted requires a separate
 compensation obligation.
+
+The EDSL runtime discharges this obligation operationally for asynchronous
+acquisitions (`listen`, `connect`; [EDSL.md](EDSL.md) 10.14): an acquisition
+whose loading episode was abandoned before its answer arrived is released as
+soon as it resolves and is recorded as compensated, outside the journal. This
+is tested, not proved.

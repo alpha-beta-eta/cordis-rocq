@@ -73,6 +73,8 @@ deepseek-harness 源码。
    释放即终止整棵进程树(POSIX 进程组 / Windows `taskkill /T`)。没有在 `subprocess` 之上包,
    而是由运行时直接起:那个服务的进程跟提供者走,还要 inject 宿主服务。
 3. **监听端口的服务器、出站连接、Worker**:各 3 到 5 个插件,都要新原语。服务器还要把端口号纳入相遇受控。
+   服务器与出站连接**已完成**(EDSL.md 10.14):`(resource listen port handler [opts])`,端口被占即获取被拒;
+   `(resource connect url)`,WebSocket。两者都是异步获取,放弃的加载里兑现的获取立即补偿。Worker 还没有。
 4. **客户端的 DOM 节点、全局监听、监视器**:等 EDSL 覆盖客户端时再做。
 
 第 2 节的覆盖式写法不进原语库,作为对宿主的建议,与 PLUGIN-AUDIT.md 末尾的建议合并。

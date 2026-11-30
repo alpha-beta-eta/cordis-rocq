@@ -7,7 +7,7 @@ export DUNE_BUILD_DIR=${DUNE_BUILD_DIR:-/tmp/edsl-ocaml-build}   # /mnt 上 dune
 
 echo "### Racket"
 ( cd racket && raco make examples.rkt dsh.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null )
-for f in key escape react port-read port-provide port-shape port-literal scope-outside scope-unknown scope-shape prim-unknown prim-arity prim-delay prim-process prim-args prim-calls; do
+for f in key escape react port-read port-provide port-shape port-literal scope-outside scope-unknown scope-shape prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect; do
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
@@ -39,6 +39,8 @@ node test/proc.js out/racket/examples.js
 node test/proc.js out/ocaml/examples.js
 node test/calls.js out/racket/examples.js
 node test/calls.js out/ocaml/examples.js
+node test/net.js out/racket/examples.js
+node test/net.js out/ocaml/examples.js
 
 echo "### 真实的 Cordis (经 runtime/cordis.js)"
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
@@ -47,6 +49,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/proc.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/calls.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/net.mjs edsl/out/racket/examples.js )
 
 echo "### dsh-whale-widget 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WHALE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-whale-widget/0.4.2/package/lib/index.js}" ]; then

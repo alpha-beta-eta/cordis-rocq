@@ -63,6 +63,19 @@
   (c <- resource calls)
   (put tools (record [name "run"] [prio 0] [exec (js "payload/run.js" c)])))
 
+;; 监听端口的 HTTP 服务器: 端口 0 由系统选; 处理器是载荷闭包, 第一个请求到来时才构造. 卸载即停止监听,
+;; 还开着的连接一并销毁. 工具交出实际的地址.
+(define-plugin web
+  #:inject (tools)
+  (s <- resource listen 0 (js "payload/hello.js" "hello"))
+  (put tools (record [name "web"] [prio 0] [exec (js "payload/url.js" s)])))
+
+;; 出站的 WebSocket 连接: 连上才算获取到, 连不上即加载失败; 卸载即关闭.
+(define-plugin link
+  #:inject (tools)
+  (w <- resource connect "ws://127.0.0.1:18644/edsl")
+  (put tools (record [name "link"] [prio 0] [exec (js "payload/wsend.js" w)])))
+
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus
   #:inject (tools)

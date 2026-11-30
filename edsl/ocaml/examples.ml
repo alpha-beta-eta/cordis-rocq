@@ -72,11 +72,23 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "run"); ("prio", int 0); ("exec", js "payload/run.js" [ c ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
+  let web =
+    plugin ~name:"web" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (listen (int 0) (js "payload/hello.js" [ str "hello" ]) (fun s ->
+           put tools (record [ ("name", str "web"); ("prio", int 0); ("exec", js "payload/url.js" [ s ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
+  let link =
+    plugin ~name:"link" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (connect (str "ws://127.0.0.1:18644/edsl") (fun w ->
+           put tools (record [ ("name", str "link"); ("prio", int 0); ("exec", js "payload/wsend.js" [ w ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools (record [ ("name", str "ls"); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; shell_plus ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; shell_plus ]
 end

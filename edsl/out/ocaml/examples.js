@@ -124,6 +124,30 @@ const runner = {
   },
 };
 
+const web = {
+  name: "web",
+  inject: ["tools"],
+  optional: [],
+  provide: [],
+  body: function* () {
+    const x1 = yield I.resource(prim("listen"), [0, I.lazy("payload/hello.js", ["hello"])]);
+    yield I.put("tools", {"name": "web", "prio": 0, "exec": I.lazy("payload/url.js", [x1])});
+    return;
+  },
+};
+
+const link = {
+  name: "link",
+  inject: ["tools"],
+  optional: [],
+  provide: [],
+  body: function* () {
+    const x1 = yield I.resource(prim("connect"), ["ws://127.0.0.1:18644/edsl"]);
+    yield I.put("tools", {"name": "link", "prio": 0, "exec": I.lazy("payload/wsend.js", [x1])});
+    return;
+  },
+};
+
 const shell_plus = {
   name: "shell-plus",
   inject: ["tools"],
@@ -135,4 +159,4 @@ const shell_plus = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, shell_plus };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, shell_plus };
