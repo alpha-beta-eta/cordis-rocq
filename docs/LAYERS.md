@@ -1,6 +1,6 @@
 # 分层:把覆盖式改写成贡献(设计草案)
 
-2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3、L4 未做。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 未做。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
 (外部资源原语清单)。
 
 ## 0. 问题
@@ -201,7 +201,7 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 |---|---|
 | L1 | `Layer.v`:值层与包装层的 `eff`,`eff_perm`,三个汇总推论,`layer_vs_store`。**已完成** |
 | L2 | `rt.js`:所有者(值层、包装层的蹦床、漂移检查),端口表的 `layer` 描述,两版前端的形状检查。**已完成** |
-| L3 | 对拍:随机调度下所有者的不变式,与从 `Layer.v` 抽取的 `eff` 比较;两个插件交错设同一个目标,对照资源写法的错误终态 |
+| L3 | 对拍:随机调度下所有者的不变式,与从 `Layer.v` 抽取的 `eff` 比较;两个插件交错设同一个目标,对照资源写法的错误终态。**已完成**:20 000 次运行、635 996 个快照全部一致,覆盖式写法 1 333 次终态错误 |
 | L4 | whale 的 `dns` 换成值层,在真实宿主上重跑 `edsl-whale` 场景;另做一个两插件都改 `dns` 的场景,对照原插件 |
 
 ## 9. 未决问题

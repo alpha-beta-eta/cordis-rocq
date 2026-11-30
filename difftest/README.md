@@ -42,6 +42,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `ExtractRt.v`、`rt/` | 对 EDSL 的运行时 `edsl/runtime/rt.js` 做同样的事，比较粒度是单个标签，见下文"rt.js 对拍" |
 | `ExtractKeys.v`、`keys/` | rt.js 的键卫生模式对 `keys/theories/Scoped.v` 的 `kstep`，见下文"rt.js 键卫生对拍" |
 | `ExtractContrib.v`、`contrib/` | rt.js 的贡献键推导 (`resolveContrib`、`chainContrib`) 对 `Contrib.v`、`ContribOrder.v` 的 `resolve`、`parties`、`chain`，见下文"贡献键推导的对拍" |
+| `ExtractLayer.v`、`layers/` | rt.js 的分层所有者 (`edsl/runtime/layers.js`) 在随机调度下的每一步，对 `Layer.v` 的 `eff_val`、`lparties`、`eff_wrap`，见下文"分层的对拍" |
 
 ## 怎样对应
 
@@ -349,6 +350,30 @@ JS 一侧的标记写成一位数的 `t0`…`t3`、值写成 `{ id }`，字符�
 
 结果：20 000 个多重集、720 000 次查询全部一致。变异检查（5 000 个多重集）：私有名不隔离 26 093 处不一致，top 不去重
 757 处，决胜时标记倒序 5 246 处，冲突各方不排序 2 431 处。
+
+## 分层的对拍（2026-11-30）
+
+```sh
+sh layers/run.sh 20000 1      # 随机运行次数, 种子
+```
+
+分层的所有者（docs/LAYERS.md 第 3 节，stage L3）不在演算里，它的正确性是一个不变式：没有漂移时，任何时刻真实对象等于存活层的
+`eff`。这里在随机调度下逐步检查它。`ExtractLayer.v` 的实例：标记、目标是自然数（knob 是 0，greet 是 1），层的值是
+`(prio, seq, v)`，`v` 是值层设的值或包装层的标签；全序是 `prio_le` 加（标记、seq、目标、v）决胜，即 layers.js 在一个目标上的
+次序；包装层的效应是把标签压进列表，所以以 `[]` 为 base 的 `eff_wrap` 是从外到内的标签。抽取到 `layers/layercalc.ml`
+（Windows 的 `coqc -Q theories Cordis difftest/ExtractLayer.v`）。
+
+`layers/run.mjs` 每次运行抽 2–5 个插件（宿主 lab，每个插件 1–3 个 put，值层或包装层，优先级 0–2，约七分之一在最后失败），
+随机交错安装、dispose、restart、reset 与单步，最后落定。每走一步记下累加器里存活的层（rt.js 的层项带 `info`，只供观察）、
+所有者写到 `lab.state.knob` 的值、`lab.state.greet("")` 的包装链与所有者报告的冲突各方；`layers/replay.ml` 用抽取的
+`eff_val`（base 99）、`lparties'`、`eff_wrap` 逐一核对。每次运行结束全部卸载，检查所有者写回 base 并卸下。
+
+同一调度下，每个值层的 put 后面还跟一个覆盖式写法的资源（acquire 记下旧值再写，release 写回旧值），写一个普通变量。落定时它应当
+是某个存活写者的值，没有存活写者时是 base；不是即错误终态（Layer.v 的 `layer_vs_store` 是其中最短的一种）。
+
+结果：20 000 次运行、635 996 个快照（有冲突的 64 237 个，两层以上包装的 188 967 个）全部一致；同一批调度下覆盖式写法有
+1 333 次运行终态错误。变异检查（300 次运行，9 554 个快照）：seq 倒序 1 250 处不一致，标记不参与排序 1 018 处，冲突时后写者胜
+2 380 处，撤层后不重新推导 541 处，冲突各方不排序 449 处，top 不看优先级 3 648 处。
 
 ## 下一步
 

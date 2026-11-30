@@ -1,0 +1,98 @@
+
+val fst : ('a1 * 'a2) -> 'a1
+
+val snd : ('a1 * 'a2) -> 'a2
+
+
+
+module Nat :
+ sig
+  val ltb : int -> int -> bool
+ end
+
+val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
+
+val in_dec : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> bool
+
+val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1
+
+val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list
+
+val nodup : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list
+
+val list_max : int list -> int
+
+type ('tag, 'name, 'v) entry = ('tag * 'name) * 'v
+
+val ename : ('a1, 'a2, 'a3) entry -> 'a2
+
+val eval : ('a1, 'a2, 'a3) entry -> 'a3
+
+val entry_eq_dec :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  ('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool
+
+val neqb : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 -> bool
+
+val top :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  ('a3 -> int) -> ('a1, 'a2, 'a3) entry list -> ('a1, 'a2, 'a3) entry list
+
+val insert : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> 'a1 list
+
+val isort : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list
+
+val prio_le : ('a1 -> int) -> ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 -> bool
+
+val chain :
+  ('a2 -> 'a2 -> bool) -> (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry ->
+  bool) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a1, 'a2, 'a3) entry list
+
+val on :
+  ('a2 -> 'a2 -> bool) -> 'a2 -> ('a1, 'a2, 'a3) entry list -> ('a1, 'a2,
+  'a3) entry list
+
+val vals :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  ('a3 -> int) -> ('a4 -> 'a4 -> bool) -> ('a3 -> 'a4) -> ('a1, 'a2, 'a3)
+  entry list -> 'a2 -> 'a4 list
+
+val pick : 'a1 -> 'a1 list -> 'a1
+
+val eff_val :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  ('a3 -> int) -> ('a4 -> 'a4 -> bool) -> ('a3 -> 'a4) -> ('a1, 'a2, 'a3)
+  entry list -> 'a2 -> 'a4 -> 'a4
+
+val lparties :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  ('a3 -> int) -> (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) ->
+  ('a4 -> 'a4 -> bool) -> ('a3 -> 'a4) -> ('a1, 'a2, 'a3) entry list -> 'a2
+  -> ('a1, 'a2, 'a3) entry list
+
+val eff_wrap :
+  ('a2 -> 'a2 -> bool) -> (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry ->
+  bool) -> ('a3 -> 'a4 -> 'a4) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> 'a4 ->
+  'a4
+
+type lV = (int * int) * int
+
+val lv_eq_dec : lV -> lV -> bool
+
+type lEntry = (int, int, lV) entry
+
+val lprio : lV -> int
+
+val lvalue : lV -> int
+
+val lpush : lV -> int list -> int list
+
+val ltie : lEntry -> lEntry -> bool
+
+val lele : lEntry -> lEntry -> bool
+
+val leff_val : lEntry list -> int -> int -> int
+
+val lparties' : lEntry list -> int -> lEntry list
+
+val leff_wrap : lEntry list -> int -> int list

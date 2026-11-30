@@ -967,7 +967,8 @@ class Manager {
           let undo;
           try { undo = layers.putLayer(lt, { tag: f.scope, seq, value: seal(ins.value, cell) }); }
           catch (e) { return this._fail(f, `put ${ins.key}: ${e.message}`); }
-          f.acc.unshift({ kind: "layer", undo, cell });
+          // info 只供观察(difftest/layers 的对拍按累加器里的层重算 eff)
+          f.acc.unshift({ kind: "layer", undo, cell, info: { key: ins.key, tag: f.scope, seq, prio: ins.value.prio ?? 0, value: ins.value } });
           f.last = undefined;
           return `layer ${ins.key}#${token}`;
         }

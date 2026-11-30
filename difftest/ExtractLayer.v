@@ -1,0 +1,56 @@
+(** * Layer derivations as a reference for edsl/runtime/layers.js
+
+    [eff_val], [lparties] and [eff_wrap] ([Services/Layer.v]) at an
+    instance the JS side can mirror. Tags are natural numbers (rt.js's
+    fiber scopes p0..p9, whose string order is the numeric order); a name
+    is a target (0 is the value target [knob], 1 the wrap target
+    [greet]); a layer's value is [(prio, seq, v)], where [v] is the value
+    a value layer sets or the label a wrap layer writes. The order is
+    [prio_le] on [prio]: greater priority first, ties broken by (tag,
+    seq), then by name and [v] to make it total, which is how
+    layers.js orders the layers of one target.
+
+    A wrap layer's effect is to push its label, so [eff_wrap] with base
+    [[]] lists the labels from the outermost layer in. [layers/run.mjs]
+    drives rt.js's owners under random schedules and records, after every
+    step, the live layers and what the real objects hold;
+    [layers/replay.ml] checks them against these. Nothing here is
+    proved. Compile from the repository root with [-Q theories Cordis]. *)
+
+From Stdlib Require Import List PeanoNat Bool.
+From Cordis Require Import Services.Contrib Services.ContribOrder Services.Layer.
+Import ListNotations.
+
+Definition LV := (nat * nat * nat)%type.
+Definition lv_eq_dec : forall x y : LV, {x = y} + {x <> y}.
+Proof. decide equality; [apply Nat.eq_dec|]; decide equality; apply Nat.eq_dec. Defined.
+
+Definition LEntry := Entry nat nat LV.
+
+Definition lprio (v : LV) : nat := let '(p, _, _) := v in p.
+Definition lvalue (v : LV) : nat := let '(_, _, x) := v in x.
+Definition lpush (v : LV) (d : list nat) : list nat := lvalue v :: d.
+
+(** Ties: (tag, seq, name, v), non-strict. *)
+Definition ltie (a b : LEntry) : bool :=
+  let '(ta, na, (_, sa, va)) := a in
+  let '(tb, nb, (_, sb, vb)) := b in
+  Nat.ltb ta tb ||
+  (Nat.eqb ta tb && (Nat.ltb sa sb ||
+    (Nat.eqb sa sb && (Nat.ltb na nb || (Nat.eqb na nb && Nat.leb va vb))))).
+
+Definition lele : LEntry -> LEntry -> bool := prio_le (fun e : LEntry => lprio (snd e)) ltie.
+
+Definition leff_val (s : list LEntry) (x : nat) (base : nat) : nat :=
+  eff_val nat nat LV Nat.eq_dec Nat.eq_dec lv_eq_dec lprio nat Nat.eq_dec lvalue s x base.
+
+Definition lparties' (s : list LEntry) (x : nat) : list LEntry :=
+  lparties nat nat LV Nat.eq_dec Nat.eq_dec lv_eq_dec lprio lele nat Nat.eq_dec lvalue s x.
+
+Definition leff_wrap (s : list LEntry) (x : nat) : list nat :=
+  eff_wrap nat nat LV Nat.eq_dec lele (list nat) lpush s x [].
+
+From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
+Extraction Language OCaml.
+Set Extraction Output Directory "difftest/layers".
+Extraction "layercalc.ml" leff_val lparties' leff_wrap.
