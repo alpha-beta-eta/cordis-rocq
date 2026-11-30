@@ -57,7 +57,9 @@
   ;; 时字段只能是 timeout (获取超时的毫秒数, 写成字面量时要是正整数).
   ;; watch 要路径与处理器, 选项可省: 路径写成字面量时要是非空字符串, 选项写成 (record ...) 时字段只能是
   ;; recursive, 写成字面量时要是布尔.
-  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3)))
+  ;; worker 要脚本路径 (相对 edsl/), 选项可省: 路径写成字面量时要是非空字符串, 选项写成 (record ...) 时字段
+  ;; 只能是 data (交给线程的 workerData).
+  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2)))
   (define (check-prim! p args)
     (define n (assq (syntax-e p) prims))
     (unless n
@@ -137,6 +139,18 @@
               (define b (syntax-e v))
               (when (and (not (pair? b)) (not (symbol? b)) (not (boolean? b)))
                 (raise-syntax-error 'resource (format "watch 的 recursive 要是布尔, 给了 ~a" b) v)))]
+           [_ (void)]))]
+      [(worker)
+       (define p (syntax-e (car as)))
+       (when (and (not (pair? p)) (not (symbol? p)) (not (and (string? p) (> (string-length p) 0))))
+         (raise-syntax-error 'resource "worker 的脚本要是非空字符串 (相对 edsl/ 的路径)" (car as)))
+       (when (= (length as) 2)
+         (syntax-parse (cadr as)
+           #:datum-literals (record)
+           [(record [f:id _] ...)
+            (for ([f (syntax->list #'(f ...))])
+              (unless (eq? (syntax-e f) 'data)
+                (raise-syntax-error 'resource (format "worker 没有选项 ~a (有: data)" (syntax-e f)) f)))]
            [_ (void)]))]))
   (define (port-read! who k)
     (define spec (port-spec k))

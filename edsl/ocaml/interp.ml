@@ -55,6 +55,7 @@ module Ast = struct
   let listen ?opts port h = resource_ (A "listen") (port :: h :: Option.to_list opts)
   let connect ?opts url = resource_ (A "connect") (url :: Option.to_list opts)
   let watch ?opts p h = resource_ (A "watch") (p :: h :: Option.to_list opts)
+  let worker ?opts p = resource_ (A "worker") (p :: Option.to_list opts)
   let if_ c a b g = let c = c g in let a = a g in let b = b g in L [ A "if"; c; a; b ]
   let seq a b g = let a = a g in let b = b g in L [ A "seq"; a; b ]
   let str s _ = L [ A "lit"; S s ]
@@ -148,6 +149,7 @@ module Js = struct
   let listen ?opts port h = resource_ "prim(\"listen\")" (port :: h :: Option.to_list opts)
   let connect ?opts url = resource_ "prim(\"connect\")" (url :: Option.to_list opts)
   let watch ?opts p h = resource_ "prim(\"watch\")" (p :: h :: Option.to_list opts)
+  let worker ?opts p = resource_ "prim(\"worker\")" (p :: Option.to_list opts)
   let if_ c a b g ind d =
     let cs = c g in
     let a = a g (ind + 1) d in
@@ -253,6 +255,7 @@ module Ana = struct
   let listen ?opts:_ () () kont = prefix (Resource "listen") (kont ())
   let connect ?opts:_ () kont = prefix (Resource "connect") (kont ())
   let watch ?opts:_ () () kont = prefix (Resource "watch") (kont ())
+  let worker ?opts:_ () kont = prefix (Resource "worker") (kont ())
   let if_ () a b = a @ b
   let seq a b =
     List.concat_map (fun (ea, da) -> if da then List.map (fun (eb, db) -> (ea @ eb, db)) b

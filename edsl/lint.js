@@ -5,7 +5,8 @@
 //
 // EDSL 的保证有一部分是"载荷满足纪律时成立"(5.1):载荷是不透明的 JS,演算看不见。这里静态检查那条纪律。
 // 从生成的插件出发找载荷:I.lazy("p", …) 引用的是闭包载荷,payload("p") 引用的是资源模块;顺着相对的
-// require 传递,被引用的模块继承引用者的角色(两种都有时按闭包算)。
+// require 传递,被引用的模块继承引用者的角色(角色不一时按最严的闭包算)。worker 原语的脚本
+// (prim("worker"), ["p", …])是 Worker 脚本,见下。
 //
 // 规则(id 用在报告与 allow 注释里):
 //   effect-module  require 会直接作用于外部世界的模块(child_process、net、http、worker_threads、timers…):
@@ -19,6 +20,10 @@
 //   unresolved     相对的 require 找不到文件
 // 资源模块是逃生口(5.2):它的 acquire/release 本来就直接作用于外部世界,逆是载荷义务,所以不查前两条;
 // 其余照查(模块顶层仍不能有效应,模块级状态仍是跨实例共享的)。
+// Worker 脚本跑在自己的线程里,线程 terminate 时它的事件循环上的句柄一并关掉(rt.js 的 worker 原语):
+// 计时器、全局(线程自己的)、模块级状态(每个线程一份)、顶层效应都随线程拆除,所以 effect-api、global、
+// module-state、top-level 不查;effect-module 只查会逃出线程的(child_process、cluster:起的是操作系统进程,
+// terminate 管不到;vm、inspector:lint 追不到)。其余照查。
 //
 // 例外:在那一行行尾,或单独一行写在它上面:
 //   // payload-lint-allow 规则[,规则]: 理由
@@ -42,6 +47,8 @@ const FS_WATCH = new Set(["watch", "watchFile"]);
 const PROCESS_READ = new Set(["execPath", "platform", "arch", "version", "versions", "release"]);
 const TOP_CALL_OK = new Set(["require", "Symbol"]);
 const RESOURCE_SKIPS = new Set(["effect-module", "effect-api"]);
+const WORKER_SKIPS = new Set(["effect-api", "global", "module-state", "top-level"]);
+const WORKER_ESCAPES = new Set(["child_process", "cluster", "vm", "inspector"]);
 const RULES = ["effect-module", "effect-api", "global", "module-state", "top-level", "dynamic", "opaque-module", "unresolved"];
 const ALLOW = /\/\/\s*payload-lint-allow\s+([\w,-]+)\s*(?::\s*(.*))?$/;
 
@@ -60,6 +67,7 @@ function lintModule(file, role) {
   const fsNames = new Set(); // 绑定到 require("fs") 的名字
   const report = (node, rule, msg) => {
     if (role === "resource" && RESOURCE_SKIPS.has(rule)) return;
+    if (role === "worker" && WORKER_SKIPS.has(rule)) return;
     const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
     findings.push({ file, line: line + 1, col: character + 1, rule, msg });
   };
@@ -93,6 +101,10 @@ function lintModule(file, role) {
     if (spec.startsWith(".") || spec.startsWith("/")) { requires.push({ node, spec }); return; }
     const b = builtin(spec);
     if (b === null) return report(node, "opaque-module", `require("${spec}"):npm 包,lint 看不到里面`);
+    if (role === "worker") {
+      if (WORKER_ESCAPES.has(b)) report(node, "effect-module", `require("${spec}"):逃出 Worker 线程,terminate 管不到`);
+      return;
+    }
     if (EFFECT_MODULES.has(b)) report(node, "effect-module", `require("${spec}"):直接作用于外部世界,要经句柄或调用期作用域获取`);
   }
 
@@ -217,7 +229,7 @@ function lint(entries) {
   const want = (file, role) => {
     const old = roles.get(file);
     if (old === "closure" || old === role) return;
-    roles.set(file, role); // 闭包优先
+    roles.set(file, old === undefined ? role : "closure"); // 角色不一时按最严的闭包算
     if (old === undefined) order.push(file);
     queue.push(file);
   };
@@ -256,7 +268,14 @@ function entriesOf(genFiles) {
   for (const g of genFiles) {
     const s = fs.readFileSync(g, "utf8");
     for (const m of s.matchAll(/I\.lazy\("([^"]+)"/g)) entries.set(m[1], "closure");
-    for (const m of s.matchAll(/\bpayload\("([^"]+)"\)/g)) if (entries.get(m[1]) !== "closure") entries.set(m[1], "resource");
+    for (const m of s.matchAll(/\bpayload\("([^"]+)"\)/g)) {
+      const old = entries.get(m[1]);
+      entries.set(m[1], old === undefined || old === "resource" ? "resource" : "closure");
+    }
+    for (const m of s.matchAll(/prim\("worker"\), \["([^"]+)"/g)) {
+      const old = entries.get(m[1]);
+      entries.set(m[1], old === undefined || old === "worker" ? "worker" : "closure");
+    }
   }
   return entries;
 }
@@ -270,7 +289,7 @@ if (require.main === module) {
   const rel = (f) => path.relative(root, f).split(path.sep).join("/");
   for (const f of findings) console.log(`${rel(f.file)}:${f.line}:${f.col}: ${f.rule}: ${f.msg}`);
   const count = (r) => order.filter((f) => roles.get(f) === r).length;
-  console.log(`\n载荷模块 ${order.length} 个: 闭包 ${count("closure")}, 资源 (逃生口) ${count("resource")}`);
+  console.log(`\n载荷模块 ${order.length} 个: 闭包 ${count("closure")}, 资源 (逃生口) ${count("resource")}, Worker 脚本 ${count("worker")}`);
   const hatches = order.filter((f) => roles.get(f) === "resource").map(rel);
   if (hatches.length) console.log(`逃生口 (release 逆 acquire 是载荷义务, lint 不担保):\n  ${hatches.join("\n  ")}`);
   if (allows.length) {

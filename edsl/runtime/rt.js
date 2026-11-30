@@ -120,6 +120,10 @@ const prims = {
     acquire(p, handler, opts) { return watchOwned(p, handler, opts); },
     release(w) { closeWatch(w); },
   },
+  worker: {
+    acquire(p, opts) { return workerOwned(p, opts); },
+    release(w) { stopWorker(w); },
+  },
 };
 
 // 监听端口的 HTTP 服务器:(s <- resource listen port handler [opts])。获取 = 在 host:port 上监听(port 为 0 时
@@ -284,6 +288,56 @@ function closeWatch(pub) {
   st.watcher.close();
 }
 
+// Worker 线程:(w <- resource worker path [opts])。获取 = 在新线程里运行脚本 path(与载荷一样相对 edsl/ 解析);
+// 释放 = terminate()。opts 只有 data:交给线程的 workerData(程序里的数据,结构化克隆)。
+//
+// 获取是同步的:脚本不存在时当场被拒。不等 online:脚本不存在时 Node 也先发 online、再报 MODULE_NOT_FOUND,
+// online 当不了"获取成功"的信号。脚本顶层抛错(线程起来之后才知道)时线程退出,撤销栈上的那一项照旧留着,
+// 与子进程自行退出相同,不触发重载;载荷经 on("error") 与 exited 得知。
+//
+// 逆:terminate() 让线程尽快停下;线程拆除时,它自己的事件循环上的句柄(计时器、服务器与套接字、监视器、
+// 嵌套的 Worker)一并关掉,所以线程里的效应不需要逐个登记。终止是请求:线程在下一个机会停下,句柄在拆除时关掉,
+// 通常几十毫秒(与 process 原语的 SIGKILL 同理,release 不等)。逃出线程的不在逆之内:线程里起的子进程是操作系统
+// 进程,terminate 之后照样活着。所以载荷 lint 对 Worker 脚本放行计时器、全局、模块级状态与顶层效应(它们都随线程
+// 拆除),禁 child_process 与 cluster(lint.js 的 worker 角色)。
+//
+// 载荷经句柄拿到 { postMessage(v), on(event, f), exited }:event 是 "message"、"error"(f 收到错误信息)或
+// "exit";exited 在线程退出时兑现退出码。拿不到 Worker 对象本身。释放之后不再有消息交给载荷,postMessage 即抛错。
+const workerThreads = require("worker_threads"); // 调用时才取 Worker,测试可以换掉它
+const workers = new WeakMap();
+function workerOwned(p, opts = {}) {
+  if (typeof p !== "string" || p === "") throw new Error(`worker: bad script ${JSON.stringify(p)}`);
+  if (opts === null || typeof opts !== "object") throw new Error("worker: options must be a record");
+  for (const k of Object.keys(opts)) if (k !== "data") throw new Error(`worker: unknown option ${k}`);
+  const file = path.resolve(root, p);
+  if (!fsMod.existsSync(file) || !fsMod.statSync(file).isFile()) throw new Error(`worker: no script ${p}`);
+  const w = new workerThreads.Worker(file, { workerData: opts.data });
+  const st = { w, live: true, listeners: { message: [], error: [], exit: [] } };
+  const exited = new Promise((resolve) => w.on("exit", (code) => {
+    if (st.live) for (const f of st.listeners.exit) f(code);
+    resolve(code);
+  }));
+  w.on("message", (m) => { if (st.live) for (const f of st.listeners.message) f(m); });
+  w.on("error", (e) => { if (st.live) for (const f of st.listeners.error) f(String(e?.message ?? e)); });
+  const pub = Object.freeze({
+    exited,
+    postMessage(v) { if (!st.live) throw new Error("worker: worker released"); w.postMessage(v); },
+    on(event, f) {
+      if (!(event in st.listeners)) throw new Error(`worker: unknown event ${event}`);
+      if (typeof f !== "function") throw new Error("worker: listener is not a function");
+      st.listeners[event].push(f);
+    },
+  });
+  workers.set(pub, st);
+  return pub;
+}
+function stopWorker(pub) {
+  const st = workers.get(pub);
+  if (!st || !st.live) return;
+  st.live = false;
+  st.w.terminate().catch(() => {});
+}
+
 // 调用期作用域:(c <- resource calls)。载荷闭包在调用期(工具执行、路由处理器)发起的工作,原先不归任何人:
 // 插件卸载后子进程照跑、计时器照响、请求照发(EDSL.md 5.2 末尾)。现在程序获取一个作用域,把句柄交给载荷,
 // 载荷在调用期经它获取:
@@ -293,6 +347,7 @@ function closeWatch(pub) {
 //   c.timeout(ms, f)、c.interval(ms, f)   同计时器原语;单次的到时即移出作用域
 //   c.listen(port, handler, opts)、c.connect(url, opts)   同 listen、connect 原语,兑现获取到的东西;连接断开即移出
 //   c.watch(path, handler, opts)  同 watch 原语
+//   c.worker(path, opts)          同 worker 原语;线程退出即移出
 //   c.release(x)                 提前释放上面任一项获取的东西
 //   c.within(async (k) => ...)   开一个子作用域,函数兑现或拒绝时关闭:一次调用里获取的东西随调用结束释放
 //   c.signal                     作用域关闭时中止的 AbortSignal,交给 fetch 之类
@@ -366,6 +421,14 @@ function openScope() {
     // 作用域关闭是撤销栈上的一个原子步,等不了回答);否则登记。连接断开即移出作用域。
     listen(port, handler, opts) { live(); return later(prims.listen, prims.listen.acquire(port, handler, opts)); },
     connect(url, opts) { live(); return later(prims.connect, prims.connect.acquire(url, opts)); },
+    worker(p, opts) {
+      live();
+      const w = prims.worker.acquire(p, opts);
+      const drop = add(() => prims.worker.release(w));
+      drops.set(w, drop);
+      w.exited.then(drop);
+      return w;
+    },
     watch(p, handler, opts) {
       live();
       const w = prims.watch.acquire(p, handler, opts);

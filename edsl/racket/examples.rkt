@@ -82,6 +82,12 @@
   (resource watch "/tmp/edsl-watch" (js "payload/seen.js" "watcher") (record [recursive #t]))
   (put tools (record [name "watched"] [prio 0] [exec (js "payload/echo.js" "watched")])))
 
+;; Worker 线程: 脚本相对 edsl/, data 交给线程的 workerData. 卸载即 terminate, 线程里的句柄随线程拆除关掉.
+(define-plugin pool
+  #:inject (tools)
+  (w <- resource worker "payload/square.js" (record [data (record [factor 3])]))
+  (put tools (record [name "square"] [prio 0] [exec (js "payload/ask.js" w)])))
+
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus
   #:inject (tools)

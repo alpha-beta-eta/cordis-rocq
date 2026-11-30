@@ -103,6 +103,8 @@ module type S = sig
   val connect : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 文件监视器: 路径, 事件处理器, 可省的选项 (record: recursive); 路径不存在即获取被拒 *)
   val watch : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* Worker 线程: 脚本路径 (相对 edsl/), 可省的选项 (record: data); 释放即 terminate *)
+  val worker : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 

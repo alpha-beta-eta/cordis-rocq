@@ -160,6 +160,18 @@ const watcher = {
   },
 };
 
+const pool = {
+  name: "pool",
+  inject: ["tools"],
+  optional: [],
+  provide: [],
+  body: function* () {
+    const x1 = yield I.resource(prim("worker"), ["payload/square.js", {"data": {"factor": 3}}]);
+    yield I.put("tools", {"name": "square", "prio": 0, "exec": I.lazy("payload/ask.js", [x1])});
+    return;
+  },
+};
+
 const shell_plus = {
   name: "shell-plus",
   inject: ["tools"],
@@ -171,4 +183,4 @@ const shell_plus = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, shell_plus };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, shell_plus };

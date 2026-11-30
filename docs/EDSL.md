@@ -170,7 +170,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
    provide 的值里的函数都包上可撤销的包装(`seal`),撤销对应的操作时作废,之后调用即抛 `revoked`。
    重新加载产生新的闭包,旧的不会复活。经别的插件转手贡献的函数会再包一层,任一层作废即作废。
 
-`resource` 也可以是运行时的原语(10.11 计时器、10.12 子进程、10.13 调用期作用域、10.14 服务器与连接、10.16 文件监视器),这时逆由运行时给出,不在这条义务之内。
+`resource` 也可以是运行时的原语(10.11 计时器、10.12 子进程、10.13 调用期作用域、10.14 服务器与连接、10.16 文件监视器、10.17 Worker),这时逆由运行时给出,不在这条义务之内。
 `resource` 的载荷模块在加载时 `require`,模块顶层代码会运行;这属于 `acquire` 的一部分,由同一条义务覆盖。
 可信基于是成为:垫片 + 生成器 + 载荷,载荷的义务是**工厂与模块顶层无外部效应、`release` 逆 `acquire`**。
 `release` 失败时的语义已在 `errors/Resource.v` 中定下:受管状态照常撤销,外部资源记为泄漏,只作诊断,
@@ -928,7 +928,7 @@ Windows 上用一次性脚本跑过:端口冲突被拒、释放后立刻重新�
    套接字没有读数据,处于暂停状态,读不到对端的 FIN,也就永远不会触发 `close`。服务端加上 `resume()` 之后,
    超时那一刻连接就关掉了。
 
-还没有做的:Worker;`listen` 只有 HTTP,没有裸 TCP;连接没有内置的重连策略;`listen` 没有获取超时(绑定不经
+还没有做的:~~Worker~~(已有,10.17);`listen` 只有 HTTP,没有裸 TCP;连接没有内置的重连策略;`listen` 没有获取超时(绑定不经
 DNS,几乎是瞬时的)。
 
 ### 10.15 载荷 lint(2026-11-30)
@@ -962,6 +962,11 @@ node lint.js out/racket/examples.js out/racket/dsh.js
 **资源模块是逃生口。** 它的 acquire/release 本来就直接作用于外部世界,逆是载荷义务(5.2),所以不查前两条。
 其余照查:模块顶层仍不能有效应,模块级状态仍是跨实例共享的。汇总里把逃生口逐个列出:它们是可信基里 lint
 不担保的部分。原语(10.11–10.14)出现之后,大部分资源都能写成原语,逃生口应当越来越少。
+
+**Worker 脚本是第三种角色**(10.17 加的):`prim("worker"), ["p", …]` 引用的脚本跑在自己的线程里,线程
+terminate 时它的句柄一并关掉。所以计时器、线程自己的全局、模块级状态、顶层效应都不查;`effect-module` 只查
+逃出线程的(`child_process`、`cluster`,以及追不到的 `vm`、`inspector`)。同一个模块被不同角色引用时,按最严的
+闭包查。
 
 **例外。** 在那一行行尾,或者单独一行写在它上面:`// payload-lint-allow 规则[,规则]: 理由`。理由必填,规则名要
 存在,没用上的 allow 也报错,免得例外清单烂掉。汇总列出全部例外。现有的 14 条例外是两类:
@@ -1043,6 +1048,57 @@ OCaml 里是 `watch ?opts path handler k`,调用期作用域里是 `c.watch(path
 Windows 上用一次性脚本跑过:路径不存在被拒,递归事件收到,释放后没有新事件、监视器句柄归零。
 
 还没有做的:客户端(DOM)的监视器,等 EDSL 覆盖客户端时再做。
+
+### 10.17 运行时的原语:Worker 线程(2026-11-30)
+
+```racket
+(w <- resource worker "payload/square.js" (record [data (record [factor 3])]))
+(put tools (record [name "square"] [prio 0] [exec (js "payload/ask.js" w)]))
+```
+
+OCaml 里是 `worker ?opts path k`,调用期作用域里是 `c.worker(path, opts)`。脚本与载荷一样相对 `edsl/` 解析;
+`data` 交给线程的 `workerData`(程序里的数据,结构化克隆)。
+
+- **获取是同步的**:脚本不存在时当场被拒,fiber 失败,前缀照常释放。不等 `online`:实测脚本不存在时 Node 也先发
+  `online`、再报 MODULE_NOT_FOUND,`online` 当不了"获取成功"的信号。
+- **脚本顶层抛错**(线程起来之后才知道):线程退出,撤销栈上的那一项照旧留着,与子进程自行退出相同,不触发重载。
+  载荷经 `on("error")` 与 `exited` 得知。
+- **逆是 `terminate()`**:线程尽快停下。线程拆除时,它自己的事件循环上的句柄(计时器、服务器与套接字、监视器、
+  嵌套的 Worker)一并关掉,所以线程里的效应不需要逐个登记。实测线程里起的 HTTP 服务器在 terminate 之后即
+  ECONNREFUSED。终止是请求,线程在下一个机会停下、句柄在拆除时关掉,通常几十毫秒。这与 `process` 原语的 SIGKILL
+  同理,release 不等。
+- **逃出线程的不在逆之内**:线程里起的子进程是操作系统进程,terminate 之后照样活着(实测,测试里有这一项)。
+  所以载荷 lint 给 Worker 脚本单独一个角色(10.15):随线程拆除的东西都放行,`child_process`、`cluster` 照禁。
+- **载荷拿到什么**:`{ postMessage, on, exited }`,`on` 的事件是 `message`、`error`、`exit`。拿不到 Worker 对象本身。
+  释放之后不再有消息交给载荷,`postMessage` 即抛错。
+
+审计里的 Worker(dsh-context 的 worker 池、cost-meter 的账本写入、prime-memory 的 `stores.backend`)问题在于登记
+延后。这里获取即入撤销栈,没有"先起线程、后登记"的窗口。
+
+**检查**:路径写成字面量时要是非空字符串,选项字段只能是 `data`。反例:`racket/bad/prim-worker.rkt`(想设
+`resourceLimits`)。lint 的反例:`test/lint/worker-ok.js`(随线程拆除的都不报)、`worker-escape.js`(子进程、
+cluster、动态 require 照报)。
+
+**测试**:`examples` 加了插件 `pool`(线程脚本 `payload/square.js`,两版前端输出逐字相同)。
+
+`test/worker.js` 在 rt.js 上查 10 项,测试用的线程脚本在 `test/workers/`:
+- 装上时 `data` 交到线程里,工具经消息往返;卸载即 terminate,之后 `postMessage` 抛错;
+- terminate 拆掉线程里的句柄:线程起的 HTTP 服务器随之关闭,释放之后线程的消息不再交给载荷;
+- 宿主已把消息排进队列、随后释放,载荷收不到(测试临时换掉 `worker_threads.Worker`,记下实例,释放后直接 emit);
+- 逃出线程的子进程在 terminate 之后还活着;
+- 脚本不存在时获取被拒、前缀照常释放;脚本顶层抛错时错误交给载荷、不触发重载、不记泄漏;
+- restart 换新线程;运行时的参数检查;
+- 调用期作用域里的 `c.worker`:线程自己退出即移出,关闭作用域即 terminate。
+
+`test/worker.mjs` 在真实 Cordis 上查 3 项,含依赖离开时 terminate、回来后起新线程、没有泄漏。
+
+变异检查:释放时不 terminate、释放后照交消息、不查脚本是否存在、`c.worker` 退出不移出,都会失败。"释放后照交
+消息"起初没被抓到:Node 在 terminate 之后本来就不再投递排队的消息,闸门的作用被遮住了。所以 rt.js 改为调用时才取
+`worker_threads.Worker`,让测试能换成记下实例的子类,释放后直接 emit。
+
+Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、terminate 后退出、线程里的服务器随之关闭。
+
+还没有做的:`resourceLimits` 等其余 Worker 选项;线程里的子进程只能靠 lint 拦。
 
 ## 11. 待定问题
 

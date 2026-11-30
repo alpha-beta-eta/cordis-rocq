@@ -75,7 +75,8 @@ deepseek-harness 源码。
 3. **监听端口的服务器、出站连接、Worker**:各 3 到 5 个插件,都要新原语。服务器还要把端口号纳入相遇受控。
    服务器与出站连接**已完成**(EDSL.md 10.14):`(resource listen port handler [opts])`,端口被占即获取被拒;
    `(resource connect url [opts])`,WebSocket,有获取超时。两者都是异步获取:加载要被放弃时先让在途的获取
-   落地、提交进撤销栈,再照常卸载,所以每个物理获取都由撤销栈释放。Worker 还没有。
+   落地、提交进撤销栈,再照常卸载,所以每个物理获取都由撤销栈释放。Worker **已完成**(EDSL.md 10.17):
+   `(resource worker path [opts])`,释放即 terminate,线程里的句柄随线程拆除;线程里起的子进程逃得出去,lint 禁止。
 4. **客户端的 DOM 节点、全局监听、监视器**:等 EDSL 覆盖客户端时再做。服务端的文件监视器**已完成**
    (EDSL.md 10.16):`(resource watch path handler [opts])`,释放即关闭,每个监视器各是撤销栈上的一项。
 

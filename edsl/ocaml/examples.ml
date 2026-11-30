@@ -93,11 +93,17 @@ module Make (S : Sym.S) = struct
              done_)
         : ([ `Tools ], _, _) prog)
 
+  let pool =
+    plugin ~name:"pool" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (worker (str "payload/square.js") ~opts:(record [ ("data", record [ ("factor", int 3) ]) ]) (fun w ->
+           put tools (record [ ("name", str "square"); ("prio", int 0); ("exec", js "payload/ask.js" [ w ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools (record [ ("name", str "ls"); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; shell_plus ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; shell_plus ]
 end
