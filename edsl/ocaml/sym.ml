@@ -135,9 +135,12 @@ module type S = sig
 
   (* inject 列表是 inject 的键接着 ports, optional 列表是 optional 的键接着 optional_ports *)
   (* ?host: 只用作用域、不用端口的插件要写明宿主; 写了就要与端口的宿主一致 *)
+  (* 键卫生 (docs/EDSL.md 10.18): provide 是私有的名字, export 是导出的名字与优先级; local 是私有依赖 (祖先私有地
+     提供的名字), 与 inject 的键共用 'a *)
   val plugin :
-    name:string -> ?host:string -> inject:'a Key.t list -> ?ports:'a Port.decl list -> optional:'o Key.t list ->
-    ?optional_ports:'o Port.decl list -> provide:'p Key.t list -> ('a, 'o, 'p) prog -> plugin
+    name:string -> ?host:string -> inject:'a Key.t list -> ?ports:'a Port.decl list -> ?local:'a Key.t list ->
+    optional:'o Key.t list -> ?optional_ports:'o Port.decl list -> provide:'p Key.t list ->
+    ?export:('p Key.t * int) list -> ('a, 'o, 'p) prog -> plugin
 end
 
 (* 与 Racket 版的 when 展开方式相同, 以便两边的 AST 逐字一致 *)

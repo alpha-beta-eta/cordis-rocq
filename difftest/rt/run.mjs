@@ -45,7 +45,7 @@ function mulberry32(seed) {
 }
 
 function runCase(tc, seed) {
-  const m = new Manager()
+  const m = new Manager({ keys: "core" }) // 对拍的是核心演算: 键是全局名字 (键卫生的模式另对 keys/Scoped.v)
   const rnd = seed === null ? null : mulberry32(seed)
   const lines = []
   const seen = []          // rt 的 fiber 编号, 按创建顺序

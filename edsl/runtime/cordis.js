@@ -47,6 +47,23 @@ const { I, payload, freeze, seal, handle, release, unwrap } = require("./rt.js")
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
 
+// 键卫生(docs/EDSL.md 10.18):导出名还是 svc(k),在 Cordis 里一个名字只能有一个提供者,所以导出名有多个
+// 提供者时仍按 Cordis 的方式冲突(K4 还没有做,见那一节)。私有名按作用域区分:fiber 的作用域是规范路径(根是
+// 实例 id,默认插件名;第 j 次 spawn 是 `${scope}/${j}`;反应子 fiber 是 `${scope}/on:${事件}#${n}`),它私有地
+// 提供的名字 k 落到服务 svcPrivate(scope, k) 上,两个实例互不相干(K1、K3)。子 fiber 在 spawn 时拿到祖先私有名
+// 的环境 env(名字 -> 服务名,近者覆盖远者),它的 #:local 依赖就 inject 那个服务;环境里没有的名字 inject 一个
+// 永远不会出现的服务名,fiber 停在 PENDING(target 为 ⊥)。没有 exports 字段的手写程序对象按全部导出读。
+const enc = (s) => String(s).replace(/[^A-Za-z0-9]/g, (c) => `_${c.codePointAt(0).toString(16)}_`);
+const svcPrivate = (scope, k) => `edsl_p_${enc(scope)}__${enc(k)}`;
+const unresolvedLocal = (k) => `edsl_unresolved_local_${enc(k)}`;
+const isExported = (plugin, k) => !plugin.exports || Object.hasOwn(plugin.exports, k);
+// 子 fiber 的私有名环境:本 fiber 私有地提供的名字覆盖继承来的
+function childEnv(plugin, kx) {
+  const env = new Map(kx.env);
+  for (const k of plugin.provide) if (!isExported(plugin, k)) env.set(k, svcPrivate(kx.scope, k));
+  return env;
+}
+
 class Binding {
   constructor(F) { this.F = F; this.C = []; }
 }
@@ -135,8 +152,10 @@ function viewFail(fiber) {
 }
 
 // 一次加载:按顺序执行指令,撤销项压入 acc(表头是最近的一项)
-function makeApply(plugin, present) {
+function makeApply(plugin, present, kx) {
   const inject = [...plugin.inject, ...present];
+  const local = plugin.local ?? [];
+  const localName = (k) => kx.env.get(k) ?? unresolvedLocal(k);
   // 箭头函数:普通 function 会被 Cordis 当成类(isConstructor),用 new 调用
   return (ctx) => {
     viewFail(ctx.fiber);
@@ -160,11 +179,13 @@ function makeApply(plugin, present) {
           if (!port) return ctx[svc(key)];
           return { port, service: port.service === null ? null : ctx[port.service] };
         }
+        if (local.includes(key)) return ctx[localName(key)]; // 私有依赖: 祖先的私有服务
         if (plugin.optional.includes(key)) return undefined; // 不在场的可选依赖
         if (plugin.provide.includes(key)) return own;
         throw new Error(`undeclared key ${key}`);
       };
       const owned = new Map(); // 本 fiber 提供的键 -> Binding
+      let spawns = 0, reacts = 0;
 
       const exec = (ins) => {
         switch (ins.op) {
@@ -211,22 +232,23 @@ function makeApply(plugin, present) {
             if (!plugin.provide.includes(ins.key) || portOf(plugin, ins.key)) throw new Error(`EConflict ${ins.key}`);
             const cell = { revoked: false, who: `${plugin.name} provide ${ins.key}` };
             const b = new Binding(seal(ins.value, cell));
-            const withdraw = detach(ctx, ctx.provide(svc(ins.key), b)); // 键已被占用时抛错,即 EConflict
+            const name = isExported(plugin, ins.key) ? svc(ins.key) : svcPrivate(kx.scope, ins.key);
+            const withdraw = detach(ctx, ctx.provide(name, b)); // 键已被占用时抛错,即 EConflict
             owned.set(ins.key, b);
             hooks.observe("provide", ctx, ins.key, b);
             acc.unshift(async () => { await withdraw(); cell.revoked = true; owned.delete(ins.key); });
             return undefined;
           }
           case "spawn": {
-            const child = ctx.plugin(toCordis(ins.plugin));
+            const child = ctx.plugin(toCordis(ins.plugin, { scope: `${kx.scope}/${spawns++}`, env: childEnv(plugin, kx) }));
             const dispose = detach(ctx, child.dispose);
             acc.unshift(() => dispose());
             return undefined;
           }
           case "on": {
             const react = {
-              name: `${plugin.name}/on:${String(ins.event)}`, host: plugin.host, inject, optional: [], provide: [],
-              body: null,
+              name: `${plugin.name}/on:${String(ins.event)}`, host: plugin.host, inject, local, optional: [], provide: [],
+              exports: {}, body: null,
             };
             const sc = ins.scope ? scopeOf(plugin, ins.scope.name) : null;
             if (ins.scope && !sc) throw new Error(`unknown scope ${ins.scope.name}`);
@@ -241,7 +263,7 @@ function makeApply(plugin, present) {
                 if (!sc.alive(v)) return; // 作用域实例已经不在:目标为 ⊥,不加载
                 child = { ...child, scope: { def: sc, value: v, ports: ins.scope.ports } };
               }
-              const fib = ctx.plugin(toCordis(child));
+              const fib = ctx.plugin(toCordis(child, { scope: `${kx.scope}/on:${String(ins.event)}#${reacts++}`, env: childEnv(plugin, kx) }));
               const dispose = once(detach(ctx, fib.dispose));
               acc.unshift(() => dispose());
               if (sc) {
@@ -304,7 +326,7 @@ function makeApply(plugin, present) {
 }
 
 // 有可选依赖的插件:外壳按在场集 spawn 内层
-function makeShell(plugin) {
+function makeShell(plugin, kx) {
   return (ctx) => {
     let cur = null, curSet = null, queue = Promise.resolve(), dead = false;
     const presentSet = () => plugin.optional.filter((k) => ambient(plugin, k) || ctx.get(cname(plugin, k)) !== undefined);
@@ -319,7 +341,7 @@ function makeShell(plugin) {
         if (cur) { const c = cur; cur = null; await c(); }
         if (dead) return;
         curSet = s;
-        const inner = ctx.plugin({ name: plugin.name, inject: cinject(plugin, [...plugin.inject, ...s]), apply: makeApply(plugin, s) });
+        const inner = ctx.plugin({ name: plugin.name, inject: [...cinject(plugin, [...plugin.inject, ...s]), ...localInject(plugin, kx)], apply: makeApply(plugin, s, kx) });
         cur = detach(ctx, inner.dispose);
       }).catch((e) => ctx.logger.error(e));
     };
@@ -334,21 +356,30 @@ function makeShell(plugin) {
   };
 }
 
+// 私有依赖交给 Cordis 的 inject:祖先私有服务的名字
+const localInject = (plugin, kx) => (plugin.local ?? []).map((k) => kx.env.get(k) ?? unresolvedLocal(k));
+
+// toCordis(plugin, { instance }):根插件,实例 id 默认插件名;spawn 与反应时适配层自己传 { scope, env }。
+// 不带选项的调用按插件对象缓存(同一个对象交给 Cordis 两次是同一个插件)。
 const cache = new WeakMap();
-function toCordis(plugin) {
-  let p = cache.get(plugin);
-  if (!p) {
-    p = plugin.optional.length
-      ? { name: plugin.name, inject: cinject(plugin, plugin.inject), apply: makeShell(plugin) }
-      : { name: plugin.name, inject: cinject(plugin, plugin.inject), apply: makeApply(plugin, []) };
-    cache.set(plugin, p);
+function toCordis(plugin, opts) {
+  if (!opts) {
+    let p = cache.get(plugin);
+    if (!p) { p = build(plugin, { scope: plugin.name, env: new Map() }); cache.set(plugin, p); }
+    return p;
   }
-  return p;
+  return build(plugin, { scope: String(opts.scope ?? opts.instance ?? plugin.name), env: opts.env ?? new Map() });
+}
+function build(plugin, kx) {
+  const inject = [...cinject(plugin, plugin.inject), ...localInject(plugin, kx)];
+  const apply = plugin.optional.length ? makeShell(plugin, kx) : makeApply(plugin, [], kx);
+  apply.edsl = plugin; // spawn 时每次新建插件对象 (作用域不同); 观察者经它认出是哪个 EDSL 程序
+  return { name: plugin.name, inject, apply };
 }
 
-// 观察:键 k 当前的贡献(提供者 Active 时),与 rt.js 的 Manager.contributions 相同
-function contributions(ctx, key) {
-  const b = ctx.get(svc(key));
+// 观察:键 k 当前的贡献(提供者 Active 时),与 rt.js 的 Manager.contributions 相同;给了 scope 就看那个作用域的私有名
+function contributions(ctx, key, scope) {
+  const b = ctx.get(scope === undefined ? svc(key) : svcPrivate(scope, key));
   return b ? b.C.map((e) => e.value) : null;
 }
 

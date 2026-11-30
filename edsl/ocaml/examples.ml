@@ -7,11 +7,11 @@ module Make (S : Sym.S) = struct
   open Sym.Sugar (S)
 
   let tools_host =
-    plugin ~name:"tools-host" ~inject:[] ~optional:[] ~provide:[ tools ]
+    plugin ~name:"tools-host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ]
       (provide tools (record [ ("kind", str "tools") ]) done_ : ([ `Tools ], _, [ `Tools ]) prog)
 
   let config =
-    plugin ~name:"config" ~inject:[] ~optional:[] ~provide:[ config ]
+    plugin ~name:"config" ~inject:[] ~optional:[] ~provide:[] ~export:[ (config, 0) ]
       (provide config (record [ ("enabled", bool true); ("prefix", str "pet") ]) done_
         : ([ `Config ], _, [ `Config ]) prog)
 
@@ -99,11 +99,24 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "square"); ("prio", int 0); ("exec", js "payload/ask.js" [ w ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
+  (* 键卫生: 私有名与私有依赖, 导出名的优先级 (与 examples.rkt 相同) *)
+  let vault_reader =
+    plugin ~name:"vault-reader" ~inject:[] ~local:[ secret ] ~optional:[] ~provide:[]
+      (read secret (fun s -> put secret (record [ ("reader", field s "kind") ]) done_) : ([ `Secret ], _, _) prog)
+
+  let vault =
+    plugin ~name:"vault" ~inject:[] ~optional:[] ~provide:[ secret ]
+      (provide secret (record [ ("kind", str "vault") ]) (spawn vault_reader done_) : ([ `Secret ], _, [ `Secret ]) prog)
+
+  let tools_mirror =
+    plugin ~name:"tools-mirror" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 1) ]
+      (provide tools (record [ ("kind", str "mirror") ]) done_ : ([ `Tools ], _, [ `Tools ]) prog)
+
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools (record [ ("name", str "ls"); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; shell_plus ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; shell_plus ]
 end

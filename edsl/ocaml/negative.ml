@@ -1,4 +1,4 @@
-(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,cycle}.rkt 相同) *)
+(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,cycle,local-root,ksub}.rkt 相同) *)
 open Keys
 
 module Partial (S : Sym.S) = struct
@@ -15,9 +15,26 @@ end
 module Cycle (S : Sym.S) = struct
   open S
   (* 依赖成环 *)
-  let a = plugin ~name:"a" ~inject:[ y ] ~optional:[] ~provide:[ x ]
+  let a = plugin ~name:"a" ~inject:[ y ] ~optional:[] ~provide:[] ~export:[ (x, 0) ]
             (provide x (record []) done_ : ([ `X | `Y ], _, [ `X ]) prog)
-  let b = plugin ~name:"b" ~inject:[ x ] ~optional:[] ~provide:[ y ]
+  let b = plugin ~name:"b" ~inject:[ x ] ~optional:[] ~provide:[] ~export:[ (y, 0) ]
             (provide y (record []) done_ : ([ `X | `Y ], _, [ `Y ]) prog)
   let plugins = [ a; b ]
+end
+
+module Local_root (S : Sym.S) = struct
+  open S
+  (* 私有依赖没有祖先提供 *)
+  let orphan = plugin ~name:"orphan" ~inject:[] ~local:[ secret ] ~optional:[] ~provide:[]
+                 (read secret (fun _ -> done_) : ([ `Secret ], _, _) prog)
+  let plugins = [ orphan ]
+end
+
+module Ksub (S : Sym.S) = struct
+  open S
+  (* 子插件依赖的导出名父插件没有声明 *)
+  let child = plugin ~name:"child" ~inject:[ tools ] ~optional:[] ~provide:[]
+                (put tools (record [ ("name", str "x") ]) done_ : ([ `Tools ], _, _) prog)
+  let parent = plugin ~name:"parent" ~inject:[] ~optional:[] ~provide:[] (spawn child done_ : (_, _, _) prog)
+  let plugins = [ child; parent ]
 end

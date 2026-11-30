@@ -5,8 +5,10 @@ const { I, payload, prim } = require("../../runtime/rt.js");
 const tools_host = {
   name: "tools-host",
   inject: [],
+  local: [],
   optional: [],
   provide: ["tools"],
+  exports: {"tools": 0},
   body: function* () {
     yield I.provide("tools", {"kind": "tools"});
     return;
@@ -16,8 +18,10 @@ const tools_host = {
 const config = {
   name: "config",
   inject: [],
+  local: [],
   optional: [],
   provide: ["config"],
+  exports: {"config": 0},
   body: function* () {
     yield I.provide("config", {"enabled": true, "prefix": "pet"});
     return;
@@ -27,8 +31,10 @@ const config = {
 const shell = {
   name: "shell",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     yield I.put("tools", {"name": "ls", "prio": 0, "exec": I.lazy("payload/echo.js", ["ls"])});
     yield I.put("tools", {"name": "cat", "prio": 0, "exec": I.lazy("payload/echo.js", ["cat"])});
@@ -39,8 +45,10 @@ const shell = {
 const alias = {
   name: "alias",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     yield I.put("tools", {"name": "dir", "prio": 0, "alias": "ls", "when": "ls"});
     return;
@@ -50,8 +58,10 @@ const alias = {
 const pet_helper = {
   name: "pet-helper",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     yield I.put("tools", {"name": "pet-help", "prio": 0, "exec": I.lazy("payload/echo.js", ["pet-help"])});
     return;
@@ -61,8 +71,10 @@ const pet_helper = {
 const pet = {
   name: "pet",
   inject: ["tools"],
+  local: [],
   optional: ["config"],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.readOpt("config");
     L1: {
@@ -90,8 +102,10 @@ const pet = {
 const ticker = {
   name: "ticker",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("interval"), [1000, I.lazy("payload/tick.js", ["beat"])]);
     const x2 = yield I.resource(prim("timeout"), [50, I.lazy("payload/tick.js", ["once"])]);
@@ -103,8 +117,10 @@ const ticker = {
 const daemon = {
   name: "daemon",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("process"), ["node", ["-e", "process.stdout.write(String(process.env.EDSL_TAG));process.stdin.pipe(process.stdout)"], {"env": {"EDSL_TAG": "daemon:"}}]);
     yield I.put("tools", {"name": "daemon", "prio": 0, "exec": I.lazy("payload/pipe.js", [x1])});
@@ -115,8 +131,10 @@ const daemon = {
 const runner = {
   name: "runner",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("calls"), []);
     yield I.put("tools", {"name": "run", "prio": 0, "exec": I.lazy("payload/run.js", [x1])});
@@ -127,8 +145,10 @@ const runner = {
 const web = {
   name: "web",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("listen"), [0, I.lazy("payload/hello.js", ["hello"])]);
     yield I.put("tools", {"name": "web", "prio": 0, "exec": I.lazy("payload/url.js", [x1])});
@@ -139,8 +159,10 @@ const web = {
 const link = {
   name: "link",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("connect"), ["ws://127.0.0.1:18644/edsl"]);
     yield I.put("tools", {"name": "link", "prio": 0, "exec": I.lazy("payload/wsend.js", [x1])});
@@ -151,8 +173,10 @@ const link = {
 const watcher = {
   name: "watcher",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("watch"), ["/tmp/edsl-watch", I.lazy("payload/seen.js", ["watcher"]), {"recursive": true}]);
     yield I.put("tools", {"name": "watched", "prio": 0, "exec": I.lazy("payload/echo.js", ["watched"])});
@@ -163,8 +187,10 @@ const watcher = {
 const pool = {
   name: "pool",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("worker"), ["payload/square.js", {"data": {"factor": 3}}]);
     yield I.put("tools", {"name": "square", "prio": 0, "exec": I.lazy("payload/ask.js", [x1])});
@@ -172,15 +198,58 @@ const pool = {
   },
 };
 
+const vault_reader = {
+  name: "vault-reader",
+  inject: [],
+  local: ["secret"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("secret");
+    yield I.put("secret", {"reader": x1["kind"]});
+    return;
+  },
+};
+
+const vault = {
+  name: "vault",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: ["secret"],
+  exports: {},
+  body: function* () {
+    yield I.provide("secret", {"kind": "vault"});
+    yield I.spawn(vault_reader);
+    return;
+  },
+};
+
+const tools_mirror = {
+  name: "tools-mirror",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: ["tools"],
+  exports: {"tools": 1},
+  body: function* () {
+    yield I.provide("tools", {"kind": "mirror"});
+    return;
+  },
+};
+
 const shell_plus = {
   name: "shell-plus",
   inject: ["tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     yield I.put("tools", {"name": "ls", "prio": 5, "exec": I.lazy("payload/echo.js", ["ls --color"])});
     return;
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, shell_plus };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, shell_plus };

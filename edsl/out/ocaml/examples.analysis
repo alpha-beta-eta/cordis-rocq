@@ -11,6 +11,9 @@ web: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 link: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 watcher: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 pool: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+vault-reader: paths=1 maxlen=2 read=(secret) read?=() put=(secret) provide=() spawn=() OK
+vault: paths=1 maxlen=2 read=() read?=() put=() provide=(secret) spawn=(vault-reader) OK
+tools-mirror: paths=1 maxlen=1 read=() read?=() put=() provide=(tools) spawn=() OK
 shell-plus: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
 rank alias = 2
 rank config = 0
@@ -24,5 +27,9 @@ rank shell = 2
 rank shell-plus = 2
 rank ticker = 2
 rank tools-host = 0
+rank tools-mirror = 0
+rank vault = 1
+rank vault-reader = 2
 rank watcher = 2
 rank web = 2
+export tools: tools-host 0, tools-mirror 1

@@ -17,7 +17,8 @@
 (define current-sym (make-parameter #f))
 
 ;; name: 字符串; host: 宿主名 (字符串) 或 #f; inject/optional/provide: 字符串列表; body: (-> repr)
-(struct plugin (name host inject optional provide body))
+;; provide: 私有与导出的全部名字; exports: 导出名 . 优先级; ports: inject 与 optional 里的宿主端口 (只给链接期检查用)
+(struct plugin (name host inject local optional provide exports ports body))
 
 (define-syntax-rule (define-methods [name acc] ...)
   (begin (define (name . args) (apply (acc (current-sym)) args)) ...))
@@ -92,8 +93,10 @@
 (define (render-ast p)
   (sx->string
    `(plugin ,(plugin-name p) ,@(if (plugin-host p) `((host ,(plugin-host p))) '())
-            (inject ,@(plugin-inject p)) (optional ,@(plugin-optional p))
-            (provide ,@(plugin-provide p)) ,(run-under ast-sym p (new-gen)))))
+            (inject ,@(plugin-inject p)) (local ,@(plugin-local p)) (optional ,@(plugin-optional p))
+            (provide ,@(plugin-provide p))
+            (export ,@(for/list ([e (plugin-exports p)]) (list (car e) (cdr e))))
+            ,(run-under ast-sym p (new-gen)))))
 
 ;;; ------------------------------------------------------------------
 ;;; 解释 2: JS 生成 (目标是 runtime/rt.js 的指令)
@@ -175,8 +178,10 @@
          (ln 1 (format "name: ~a," (json-str (plugin-name p)))))
    (if (plugin-host p) (list (ln 1 (format "host: ~a," (json-str (plugin-host p))))) '())
    (list (ln 1 (format "inject: ~a," (js-array (plugin-inject p))))
+         (ln 1 (format "local: ~a," (js-array (plugin-local p))))
          (ln 1 (format "optional: ~a," (js-array (plugin-optional p))))
          (ln 1 (format "provide: ~a," (js-array (plugin-provide p))))
+         (ln 1 (format "exports: {~a}," (string-join (for/list ([e (plugin-exports p)]) (format "~a: ~a" (json-str (car e)) (cdr e))) ", ")))
          (ln 1 "body: function* () {"))
    body
    (list (ln 1 "},") "};" "")))
@@ -221,7 +226,7 @@
 ;; 返回 (values 报告行 错误列表 spawn的名字)
 (define (analyze p)
   (define paths (run-under ana-sym p))
-  (define inj (plugin-inject p)) (define opt (plugin-optional p)) (define prv (plugin-provide p))
+  (define inj (append (plugin-inject p) (plugin-local p))) (define opt (plugin-optional p)) (define prv (plugin-provide p))
   (define errors '())
   (define (err! fmt . xs) (set! errors (cons (apply format fmt xs) errors)))
   (define seen (make-hash)) ; 种类 -> 键集合
@@ -263,19 +268,46 @@
   (values line errs (keys 'spawn)))
 
 ;;; ------------------------------------------------------------------
-;;; 链接期: 有秩 (依赖与 spawn 无环), 以及提供冲突
+;;; 链接期 (键卫生, docs/EDSL.md 10.18):
+;;; - 有秩: 依赖与 spawn 无环. 名字带来的边只有"导出者 -> 依赖这个导出名的插件"; 私有依赖只能指向祖先, 秩由
+;;;   spawn 边给出 (keys/theories/ScopedLexicalRank.v: 只按原始名字匹配会在同名私有提供者分属不同分支时造出假环);
+;;; - 私有依赖有祖先: 每条 spawn 路径上都有祖先私有地提供它 (keys/DESIGN.md 1.4);
+;;; - kSub: 子插件依赖的导出名 (端口除外), 父插件也要声明 (keys/theories/ScopedSpawn.v);
+;;; - 导出名有多个导出者时列出来作为诊断: 冲突是值, 按优先级选, 最高优先级并列时谁都不生效.
 (define (link-check ps)
   (define by-name (for/hash ([p ps]) (values (plugin-name p) p)))
   (define spawns (for/hash ([p ps]) (let-values ([(l e s) (analyze p)]) (values (plugin-name p) s))))
-  ;; c -> c' 当 c 提供 c' 依赖 (含可选依赖) 的键, 或 c 可能 spawn c'
+  (define (exported p) (map car (plugin-exports p)))
+  (define (private p) (filter (λ (k) (not (member k (exported p)))) (plugin-provide p)))
+  (define (globals q) (filter (λ (k) (not (member k (plugin-ports q)))) (append (plugin-inject q) (plugin-optional q))))
+  ;; c -> c' 当 c 导出 c' 依赖 (含可选依赖) 的名字, 或 c 可能 spawn c'
   (define (succ p)
     (sort (remove-duplicates
            (append (for/list ([q ps]
-                              #:when (for/or ([k (plugin-provide p)])
-                                       (member k (append (plugin-inject q) (plugin-optional q)))))
+                              #:when (for/or ([k (exported p)]) (member k (globals q))))
                      (plugin-name q))
                    (hash-ref spawns (plugin-name p))))
           string<?))
+  (define (parents q) (sort (for/list ([p ps] #:when (member (plugin-name q) (hash-ref spawns (plugin-name p))))
+                              (plugin-name p))
+                            string<?))
+  ;; 私有依赖 x 在 q 的每条 spawn 路径上都有祖先私有地提供 (seen 防环; 环由秩检查报)
+  (define (local-ok? q x [seen '()])
+    (define ps* (parents q))
+    (and (pair? ps*)
+         (for/and ([pn ps*])
+           (define p (hash-ref by-name pn))
+           (or (member x (private p))
+               (and (not (member pn seen)) (local-ok? p x (cons pn seen)))))))
+  (define local-errors
+    (for*/list ([q (sort ps string<? #:key plugin-name)] [x (plugin-local q)] #:unless (local-ok? q x))
+      (format "local ~a of ~a: not provided privately by an ancestor on every spawn path" x (plugin-name q))))
+  (define ksub-errors
+    (for*/list ([p (sort ps string<? #:key plugin-name)]
+                [cn (hash-ref spawns (plugin-name p))]
+                [x (globals (hash-ref by-name cn))]
+                #:unless (member x (append (plugin-inject p) (plugin-optional p))))
+      (format "ksub ~a: parent ~a does not declare exported ~a" cn (plugin-name p) x)))
   (define rank (make-hash))
   (define cycle #f)
   (define (visit n stack)
@@ -291,15 +323,19 @@
   ;; 高度 h = 到最远后继的距离; 秩取 H - h, 于是 c ≺ c' 蕴涵 rank c < rank c'
   (for ([p ps]) (visit (plugin-name p) '()))
   (define H (apply max 0 (hash-values rank)))
-  (define conflicts
-    (for*/list ([k (sort (remove-duplicates (append-map plugin-provide ps)) string<?)]
-                [owners (in-value (sort (for/list ([p ps] #:when (member k (plugin-provide p)))
-                                          (plugin-name p)) string<?))]
+  (define shared
+    (for*/list ([k (sort (remove-duplicates (append-map exported ps)) string<?)]
+                [owners (in-value (sort (for/list ([p ps] #:when (member k (exported p)))
+                                          (cons (plugin-name p) (cdr (assoc k (plugin-exports p)))))
+                                        string<? #:key car))]
                 #:when (> (length owners) 1))
-      (format "conflict ~a: ~a" k (string-join owners " "))))
+      (define top (apply max (map cdr owners)))
+      (format "export ~a: ~a~a" k
+              (string-join (for/list ([o owners]) (format "~a ~a" (car o) (cdr o))) ", ")
+              (if (> (count (λ (o) (= (cdr o) top)) owners) 1) " (tie at top priority)" ""))))
   (append
    (if cycle
        (list (format "cycle: ~a" (string-join cycle " -> ")))
        (for/list ([n (sort (hash-keys rank) string<?)])
          (format "rank ~a = ~a" n (- H (hash-ref rank n)))))
-   conflicts))
+   local-errors ksub-errors shared))

@@ -112,7 +112,8 @@
 ;; 子 fiber: 原插件三次 ctx.inject(['tools']) 的部分 -- 诊断工具, 展开工具, 调度守卫.
 (define-plugin edsl-wmcp-tools
   #:host dsh
-  #:inject (wmcp tools)
+  #:local (wmcp)
+  #:inject (tools)
   (r <- read wmcp)
   (t <- read tools)
   (h <- resource "dsh/wmcp/part.cjs" (field r engine) (record [tools t]) "tools"
@@ -168,7 +169,8 @@
 ;; 子 fiber: 原插件 ctx.inject(['webServer']) 的部分 -- 6 条路由 (原插件丢弃了全部 6 个 disposer, checker A' 类).
 (define-plugin edsl-wmcp-web
   #:host dsh
-  #:inject (wmcp webServer)
+  #:local (wmcp)
+  #:inject (webServer)
   #:optional (tools connection)
   (r <- read wmcp)
   (w <- read webServer)

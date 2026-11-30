@@ -1,14 +1,14 @@
 #lang s-exp "lang.rkt"
 ;;; 示例插件. 同一组插件在 ../ocaml/examples.ml 中用 OCaml 版写了一遍, 两边生成的 AST 与 JS 应逐字相同.
 
-;; 提供工具注册表. F 是冻结的元数据; 工具本身是贡献.
+;; 提供工具注册表. F 是冻结的元数据; 工具本身是贡献. 导出 tools, 别的插件才看得见 (键卫生: 默认私有).
 (define-plugin tools-host
-  #:provide (tools)
+  #:export (tools)
   (provide tools (record [kind "tools"])))
 
 ;; 提供配置. 别的插件以可选依赖读取它.
 (define-plugin config
-  #:provide (config)
+  #:export (config)
   (provide config (record [enabled #t] [prefix "pet"])))
 
 (define-plugin shell
@@ -87,6 +87,23 @@
   #:inject (tools)
   (w <- resource worker "payload/square.js" (record [data (record [factor 3])]))
   (put tools (record [name "square"] [prio 0] [exec (js "payload/ask.js" w)])))
+
+;; 键卫生 (docs/EDSL.md 10.18): vault 私有地提供 secret, 只有它 spawn 的 vault-reader 看得见 (#:local);
+;; 两个 vault 实例各有各的 secret, 互不相干.
+(define-plugin vault-reader
+  #:local (secret)
+  (s <- read secret)
+  (put secret (record [reader (field s kind)])))
+
+(define-plugin vault
+  #:provide (secret)
+  (provide secret (record [kind "vault"]))
+  (spawn vault-reader))
+
+;; 也导出 tools, 优先级 1 高于 tools-host 的 0: 它在场时导出名 tools 解析到它, 依赖者改绑.
+(define-plugin tools-mirror
+  #:export ([tools 1])
+  (provide tools (record [kind "mirror"])))
 
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus

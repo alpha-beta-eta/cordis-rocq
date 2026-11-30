@@ -83,7 +83,7 @@ module Make (S : Sym.S) = struct
   let wp = "dsh/wmcp/payload.cjs"
 
   let wmcp_tools =
-    plugin ~name:"edsl-wmcp-tools" ~inject:[ wmcp ] ~ports:[ Port.decl tools ] ~optional:[] ~provide:[]
+    plugin ~name:"edsl-wmcp-tools" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ wmcp ] ~optional:[] ~provide:[]
       (read wmcp (fun r ->
            read_port tools_view (fun t ->
                resource "dsh/wmcp/part.cjs"
@@ -142,7 +142,7 @@ module Make (S : Sym.S) = struct
   let wmcp_routes = [ "/dsh-windows-mcp/state"; "/dsh-windows-mcp/prepare"; "/dsh-windows-mcp/prepare/cancel"; "/dsh-windows-mcp/bridge"; "/dsh-windows-mcp/update"; "/dsh-windows-mcp/settings" ]
 
   let wmcp_web =
-    plugin ~name:"edsl-wmcp-web" ~inject:[ wmcp ] ~ports:[ Port.decl webServer ] ~optional:[]
+    plugin ~name:"edsl-wmcp-web" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ wmcp ] ~optional:[]
       ~optional_ports:[ Port.decl tools_view; Port.decl connection ] ~provide:[]
       (read wmcp (fun r ->
            read_port webServer_view (fun w ->

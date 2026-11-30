@@ -688,7 +688,7 @@ edsl-wmcp-web           inject wmcp webServer,optional tools connection   ['webS
 - 交集生命期在真实插件上可用,但限制的内容是状态相关的,语言只能把它包成资源。要把它也放进语言,需要
   "随外部状态变化的贡献"(如以工具表为依赖,变化即重载反应子 fiber),还没有设计。
 - 业务状态在模块顶层的插件,`apply` 只能跑一次;spawn 不带参数,经提供的键交句柄可行,但这个键是全局的,
-  等键卫生(第 12 节)。
+  等键卫生(第 12 节)。(已解决,10.18:`wmcp` 改为私有名,两个子插件用 `#:local`。)
 - 不在 EDSL 里的:安装器改写补丁文件(配置编排,不是生命周期)、后台的版本检查(载荷在调用期之外发起的异步
   工作,5.2 的"闭包作用域"之外)、对已有 agent 的补做(由 pre-step 兜住)。
 
@@ -1100,6 +1100,99 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 
 还没有做的:`resourceLimits` 等其余 Worker 选项;线程里的子进程只能靠 lint 拦。
 
+### 10.18 键卫生(2026-11-30)
+
+跟上 keys/(K1–K6,`keys/theories/Scoped.v` 及其后各文件):插件提供的名字默认只给自己的子树用,要给别的插件用
+必须显式导出;导出名有多个提供者时,冲突是一个确定的值,不是失败。
+
+**语言。**
+
+```racket
+(define-plugin vault                 ; 私有地提供 secret:只有它 spawn 出的子孙看得见
+  #:provide (secret)
+  (provide secret (record [kind "vault"]))
+  (spawn vault-reader))
+
+(define-plugin vault-reader          ; 私有依赖:沿父链找最近的、私有地提供 secret 的祖先
+  #:local (secret)
+  (s <- read secret)
+  (put secret (record [reader (field s kind)])))
+
+(define-plugin tools-mirror          ; 导出 tools,优先级 1
+  #:export ([tools 1])
+  (provide tools (record [kind "mirror"])))
+```
+
+- `#:provide` 里的名字是私有的(K1),`#:export` 里的是导出的(K2),可以写 `[名字 n]` 带优先级(默认 0)。一个名字
+  只能是私有或导出之一(keys/DESIGN.md 待定问题 4 倾向的那种)。
+- 依赖分两种:`#:inject`、`#:optional` 是导出名(`Global`),`#:local` 是祖先私有地提供的名字(`Local`)。一个名字
+  只能是一种依赖。端口不能写进 `#:local`、`#:export`。
+- OCaml 版:`~provide` 是私有的名字,`?export:[(tools, 1)]`,`?local:[secret]`(与 `~inject` 共用键集 `'a`)。
+- 生成的插件对象多了 `local` 与 `exports`(导出名 → 优先级);`provide` 仍是全部提供的名字。
+
+示例里 `tools-host`、`config` 改为 `#:export`;wmcp 外层私有地提供 `wmcp`,两个子插件改用 `#:local`,10.10 说的
+"这个键是全局的"就此解决。新加的示例:`vault`、`vault-reader`、`tools-mirror`。
+
+**链接期检查。**
+- 有秩:名字带来的边只有"导出者 → 依赖这个导出名的插件"。私有依赖只能指向祖先,秩由 spawn 边给出。只按原始
+  名字匹配,会在同名私有提供者分属不同分支时造出假环(`ScopedLexicalRank.v` 指出的问题)。
+- 私有依赖有祖先(keys/DESIGN.md 1.4):每条 spawn 路径上都有祖先私有地提供它。报 `local x of q: ...`。
+- kSub(`ScopedSpawn.v`):子插件依赖的导出名(端口除外),父插件也要声明。子 fiber 不自己选,继承父 fiber 的选择,
+  父插件没声明的话子 fiber 永远加载不了。报 `ksub q: ...`。
+- 导出名有多个导出者时列出来作为诊断(`export tools: tools-host 0, tools-mirror 1`),最高优先级并列时加注
+  "(tie at top priority)"。不是错误。
+
+两版前端的输出(AST、JS、分析报告)仍逐字相同。反例:`racket/bad/local-root.rkt`、`ksub.rkt`(链接期拒绝,OCaml
+版是 `negative.ml` 的 `Local_root`、`Ksub`,`check.sh` 现在也检查 OCaml 版的分析反例)、`export-port.rkt`、
+`dup-dep.rkt`(展开期拒绝)。`cycle.rkt` 改为经导出名成环:私有名不再产生名字边。
+
+**rt.js**(默认 `keys: "scoped"`,照 `Scoped.v`):
+- 键带作用域:fiber 提供名字 `x` 写的是键 `${scope}::${x}`,绑定永远不冲突。作用域是规范路径:根是安装时给的实例 id
+  (`install(plugin, { instance })`,默认插件名),同一实例在旧 fiber 移除之前再装即拒绝;第 j 次 spawn 是
+  `${scope}/${j}`;反应子 fiber 是 `${scope}/on:${事件}#${名字}`。插入、spawn 不再检查冲突,provide 只剩"同一 fiber
+  重复提供"。
+- `Local x`:沿父链找最近的、私有地提供 `x` 的祖先。`Global x`:根 fiber 选,候选是导出 `x` 且键可见的 fiber,
+  优先级唯一最高者胜出,没有或并列都未解析;`conflicts()` 报告并列。子 fiber 继承父 fiber 当前视图里的选择。
+- 选择变了,target 就变,fiber 经 divert / leave 重新加载,即 `X-Divert` / `X-Leave`。
+- 没有 `exports` 字段的手写程序对象按"全部导出、优先级 0"读(K6 的保守读法),原有的测试与对拍程序因此不用改。
+- `keys: "core"` 保留原来的核心语义(键是全局名字,插入、spawn、provide 时检查冲突),只给与核心演算的逐步对拍用
+  (`difftest/rt/run.mjs`)。两种模式在核心报冲突处分开,正是 `ScopedCons.v` 的三处。
+
+**还没有形式化的组合**,rt.js 先按最直接的读法做了,文档与代码注释里都标明:
+- 可选依赖与键卫生:可选依赖按导出名解析,没有唯一候选时读作缺席;
+- 交集生命期与键卫生:带作用域的反应依赖的作用域实例键,由反应子 fiber 自己选,不继承。
+
+**适配层**(Cordis):私有名落到按作用域区分的服务名上(`svcPrivate(scope, k)`,逐字符编码,不会撞名),每个实例
+一个。子 fiber 在 spawn 时拿到祖先私有名的环境,`#:local` 依赖就 inject 那个服务;环境里没有的,inject 一个永远不会
+出现的服务名,fiber 停在 PENDING。Cordis 本来就让提供者等依赖者卸载,私有依赖在依赖者集合里,所以差异 e 在私有依赖上
+自然消失。根插件的实例 id 由 `toCordis(plugin, { instance })` 给出。
+
+**适配层还没做 K4**:导出名仍是一个 Cordis 服务名,只能有一个提供者,第二个导出者照 Cordis 的方式冲突(FAILED),
+不是按优先级选。要做,得像可选依赖那样用外壳:监视候选、按选择 spawn 内层 fiber,选择变了就换。`test/keys.mjs`
+的最后一项把现状钉住。
+
+**对拍。**
+- rt.js 与核心演算的逐步对拍改用 `keys: "core"`,核心库与交集库(长度 3)仍然 0 分歧。
+- Cordis 一侧的 edsl 写法:适配层 spawn 时每次新建插件对象(作用域不同),对拍框架原来按 `apply` 的身份认子 fiber,
+  认不出来了。现在 `apply.edsl` 指回 EDSL 程序,框架按程序认。改完之后长度 4 的 269 799 个用例里,分歧仍只有差异 c
+  的 1 452 个,与改动前的数字相同。
+- rt.js 键卫生模式与 `keys/Scoped.v` 的逐步对拍还没有做:要从 `Scoped.v` 抽取 `kstep`,像 `ExtractRt.v` 那样接回放。
+
+**测试**:`test/keys.js` 在 rt.js 上查 10 项:
+- 两个 vault 实例各有各的 secret;同一实例再装被拒;
+- vault-reader 单独装上不加载;最近的祖先遮蔽更远的;
+- 父 fiber 卸载时等子 fiber 退出才撤销私有服务(差异 e);
+- tools-mirror 出现后依赖者改绑、离开后改回;同优先级并列时双方都装得上、依赖者等待、`conflicts()` 报告;
+- 子 fiber 继承父 fiber 的选择;父插件没声明时子 fiber 不加载;
+- `keys: "core"` 仍是原来的语义。
+
+`test/keys.mjs` 在真实 Cordis 上查 4 项:两个实例、私有依赖只能由祖先满足、私有服务撤销时 reader 已经退出、K4 的现状。
+
+变异检查(rt.js):键不带作用域、并列时随便挑一个、子 fiber 自己选不继承、私有依赖取最远的祖先,都会失败。
+
+还没有做的:适配层的 K4;rt.js 键卫生模式与 `Scoped.v` 的对拍;可选依赖、交集生命期与键卫生的组合的形式化;
+真实宿主上的 wmcp 场景没有用新版重跑(本地的桩测试 `test/wmcp.mjs` 照过)。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -1108,7 +1201,7 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 4. ~~**可选依赖的重载语义**:可选提供者出现时是否一定重载依赖者?不重载则合流取决于时机。~~
    已定为出现与消失都重载(EXTENSIONS.md 1.2);"出现时不重载"的写法不建模,运行期才读的服务放进反应。
 5. **载荷隔离的强度**:只靠 lint,还是在运行时用 `vm`/Realm 之类加一层隔离?(lint 已有,10.15;运行时隔离仍未定。)
-6. **键卫生进语言的方式**(新增):`#:provide` 拆成私有与导出两个列表,还是每个 `provide` 带可见性?
+6. ~~**键卫生进语言的方式**~~ 已定(10.18):`#:provide` 是私有的,`#:export` 列导出名与优先级,`#:local` 是私有依赖;OCaml 版用 `~provide`、`?export`、`?local`。原来的问题:`#:provide` 拆成私有与导出两个列表,还是每个 `provide` 带可见性?
    私有键按实例区分(K3),OCaml 版的多态变体键集怎样表达"实例"?
 
 ## 12. 演算之后的进展对语言的要求(2026-11-29)
@@ -1121,7 +1214,7 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 | **失败按视图记录**(errors/DESIGN.md 第 1 节,`ViewFail.v`):target 不再是失败时的视图,失败自动清除,fiber 重新加载 | **已完成**:`rt.js` 在 `L-Unloaded` 时记下视图,Inactive 时按 `VClear` 清除失败;对拍的演算实例换成 `ViewFail.v`。Cordis 适配层也已跟上(10.5),difftest 的 edsl 写法按 `ViewFail.v` 重放 | — |
 | **资源释放失败**(`Resource.v`):S 照常撤销,记入 `leaked`,只作诊断 | **已完成**:`rt.js` 维护 `released`/`leaked`,`edsl/test/run.js` 检查释放失败时其余资源照常释放、每个获取都已释放或记为泄漏 | — |
 | **外部读取 `EExt`**(`Async.v`、`AsyncKind.v`) | 没有 | 签名加 `ext/r`;分析器对任意世界检查有界与完整提供(`ebounded_unfold`、`eadp_unfold`);失败报告区分外部拒绝、程序失败、操作失败 |
-| **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | 键是全局名字;安装时同时提供即抛错,`provide` 冲突即 `EConflict` 失败 | 签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查改为按作用域;垫片实现名字解析与 `X-Divert`/`X-Leave` 的改绑 |
+| **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | **已完成**(10.18):签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查私有依赖有祖先、kSub;`rt.js` 实现名字解析、导出名选择与改绑;适配层支持私有名与私有依赖 | 适配层的导出名多提供者(K4);rt.js 键卫生模式与 `keys/Scoped.v` 的对拍 |
 | **贡献键**(CONTRIB.md,E6a–E6d):贡献带宿主填写的标记;私有名按 `(tag, name)` 区分,公开名冲突是确定的值;中间件链按规范次序 | `put` 往无标记的多重集里加;次序与冲突由 view 自己处理 | `put` 由垫片打标记;区分私有名与公开名;链式贡献按 `chain_perm` 的规范次序。谓词贡献(6.2 第 3 条)放进推导函数 |
 | **带参数的反应**(`Ext/Intersect.v`) | **已完成**(10.9):`on` 带作用域时按事件载荷实例化,子 fiber 依赖作用域实例的条目键;rt.js 已与 `Intersect.v` 对拍(长度 4 全部一致) | Cordis 一侧的 difftest 还没有带载荷的事件 |
 

@@ -7,8 +7,10 @@ const edsl_dsh_demo = {
   name: "edsl-dsh-demo",
   host: "dsh",
   inject: ["webServer", "tools"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     yield I.put("webServer", {"path": "/edsl-demo/a", "handler": I.lazy("dsh/demo/payload.cjs", ["route", "a"])});
     yield I.put("webServer", {"path": "/edsl-demo/b", "handler": I.lazy("dsh/demo/payload.cjs", ["route", "b"])});
@@ -21,8 +23,10 @@ const edsl_dsh_gate = {
   name: "edsl-dsh-gate",
   host: "dsh",
   inject: [],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     yield I.on("agent/created", function* (x1) {
       yield I.put("restrict", {"deny": ["edsl_demo_echo"]});
@@ -36,8 +40,10 @@ const edsl_whale_core = {
   name: "edsl-whale-core",
   host: "dsh",
   inject: ["webServer", "credentials", "connection", "events"],
+  local: [],
   optional: ["deepseekAccount", "sessionTitle"],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.read("credentials");
     const x2 = yield I.read("connection");
@@ -83,8 +89,10 @@ const edsl_whale = {
   name: "edsl-whale",
   host: "dsh",
   inject: ["events"],
+  local: [],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.resource(payload("dsh/whale/dns.cjs"), ["ipv4first"]);
     const x2 = yield I.resource(payload("dsh/whale/root.cjs"), [["webserver/index-inject"]]);
@@ -97,9 +105,11 @@ const edsl_whale = {
 const edsl_wmcp_tools = {
   name: "edsl-wmcp-tools",
   host: "dsh",
-  inject: ["wmcp", "tools"],
+  inject: ["tools"],
+  local: ["wmcp"],
   optional: [],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.read("wmcp");
     const x2 = yield I.read("tools");
@@ -114,9 +124,11 @@ const edsl_wmcp_tools = {
 const edsl_wmcp_web = {
   name: "edsl-wmcp-web",
   host: "dsh",
-  inject: ["wmcp", "webServer"],
+  inject: ["webServer"],
+  local: ["wmcp"],
   optional: ["tools", "connection"],
   provide: [],
+  exports: {},
   body: function* () {
     const x1 = yield I.read("wmcp");
     const x2 = yield I.read("webServer");
@@ -137,8 +149,10 @@ const edsl_wmcp = {
   name: "edsl-wmcp",
   host: "dsh",
   inject: ["events"],
+  local: [],
   optional: ["sessions", "agents"],
   provide: ["wmcp"],
+  exports: {},
   body: function* () {
     const x1 = yield I.readOpt("sessions");
     const x2 = yield I.readOpt("agents");

@@ -14,21 +14,35 @@ let rec sx_to_string = function
   | B b -> if b then "true" else "false"
   | L l -> "(" ^ String.concat " " (List.map sx_to_string l) ^ ")"
 
-(* 插件声明: 键与端口的名字, 宿主由端口决定 *)
-let decl_names ?host ~inject ~ports ~optional ~optional_ports ~provide () =
+(* 插件声明: 键与端口的名字, 宿主由端口决定. 键卫生 (docs/EDSL.md 10.18): provide 是私有的名字接着导出的名字,
+   exports 是导出名与优先级, local 是私有依赖; ports 是 inject 与 optional 里的宿主端口 (只给链接期检查用). *)
+type decl = { host : string option; inject : string list; local : string list; optional : string list;
+              provide : string list; exports : (string * int) list; ports : string list }
+
+let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export () =
   let hosts = List.map Port.decl_host ports @ List.map Port.decl_host optional_ports in
   let host = host_of (match host with Some h -> h :: hosts | None -> hosts) in
-  ( host,
-    List.map Key.name inject @ List.map Port.decl_name ports,
-    List.map Key.name optional @ List.map Port.decl_name optional_ports,
-    List.map Key.name provide )
+  let exports = List.map (fun (k, n) -> (Key.name k, n)) export in
+  let names l = List.map Key.name l in
+  let dup what l =
+    let rec go = function [] -> () | x :: r -> if List.mem x r then invalid_arg (what ^ " " ^ x ^ " twice") else go r in
+    go l
+  in
+  dup "dependency" (names inject @ names local @ names optional);
+  dup "provided name" (names provide @ List.map fst exports);
+  { host;
+    inject = names inject @ List.map Port.decl_name ports;
+    local = names local;
+    optional = names optional @ List.map Port.decl_name optional_ports;
+    provide = names provide @ List.map fst exports;
+    exports;
+    ports = List.map Port.decl_name ports @ List.map Port.decl_name optional_ports }
 
 module Ast = struct
   type ('a, 'o, 'p) prog = gen -> sx
   type value = gen -> sx
   type 'sh arg = value
-  type plugin = { name : string; host : string option; inject : string list; optional : string list;
-                  provide : string list; body : gen -> sx }
+  type plugin = { name : string; d : decl; body : gen -> sx }
 
   let bind g k =
     let x = fresh_var g in
@@ -84,17 +98,18 @@ module Ast = struct
     L [ A "on"; S ev; A x; sco; h; rest ]
   let put_scoped () k e p g = let e = e g in let p = p g in L [ A "put"; S (Scope.port_name k); e; p ]
 
-  let plugin ~name ?host ~inject ?(ports = []) ~optional ?(optional_ports = []) ~provide body =
-    let host, inject, optional, provide = decl_names ?host ~inject ~ports ~optional ~optional_ports ~provide () in
-    { name; host; inject; optional; provide; body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); body }
 
   let render p =
     sx_to_string
       (L ([ A "plugin"; S p.name ]
-          @ (match p.host with Some h -> [ L [ A "host"; S h ] ] | None -> [])
-          @ [ L (A "inject" :: List.map (fun s -> S s) p.inject);
-           L (A "optional" :: List.map (fun s -> S s) p.optional);
-           L (A "provide" :: List.map (fun s -> S s) p.provide); p.body (new_gen ()) ]))
+          @ (match p.d.host with Some h -> [ L [ A "host"; S h ] ] | None -> [])
+          @ [ L (A "inject" :: List.map (fun s -> S s) p.d.inject);
+           L (A "local" :: List.map (fun s -> S s) p.d.local);
+           L (A "optional" :: List.map (fun s -> S s) p.d.optional);
+           L (A "provide" :: List.map (fun s -> S s) p.d.provide);
+           L (A "export" :: List.map (fun (s, n) -> L [ S s; I n ]) p.d.exports); p.body (new_gen ()) ]))
 end
 
 (* ------------------------------------------------------------------ *)
@@ -108,8 +123,7 @@ module Js = struct
   type ('a, 'o, 'p) prog = gen -> int -> string -> string list
   type value = gen -> string
   type 'sh arg = value
-  type plugin = { name : string; host : string option; inject : string list; optional : string list;
-                  provide : string list; body : gen -> int -> string -> string list }
+  type plugin = { name : string; d : decl; body : gen -> int -> string -> string list }
 
   let done_ _ ind d = [ ln ind d ]
   let fail m _ ind _ =
@@ -196,17 +210,19 @@ module Js = struct
     let s = ln ind (Printf.sprintf "yield I.put(%s, %s);" (json_str (Scope.port_name k)) (e g)) in
     s :: p g ind d
 
-  let plugin ~name ?host ~inject ?(ports = []) ~optional ?(optional_ports = []) ~provide body =
-    let host, inject, optional, provide = decl_names ?host ~inject ~ports ~optional ~optional_ports ~provide () in
-    { name; host; inject; optional; provide; body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); body }
 
   let render_plugin p =
     [ Printf.sprintf "const %s = {" (js_ident p.name);
       ln 1 (Printf.sprintf "name: %s," (json_str p.name)) ]
-    @ (match p.host with Some h -> [ ln 1 (Printf.sprintf "host: %s," (json_str h)) ] | None -> [])
-    @ [ ln 1 (Printf.sprintf "inject: %s," (js_array p.inject));
-      ln 1 (Printf.sprintf "optional: %s," (js_array p.optional));
-      ln 1 (Printf.sprintf "provide: %s," (js_array p.provide));
+    @ (match p.d.host with Some h -> [ ln 1 (Printf.sprintf "host: %s," (json_str h)) ] | None -> [])
+    @ [ ln 1 (Printf.sprintf "inject: %s," (js_array p.d.inject));
+      ln 1 (Printf.sprintf "local: %s," (js_array p.d.local));
+      ln 1 (Printf.sprintf "optional: %s," (js_array p.d.optional));
+      ln 1 (Printf.sprintf "provide: %s," (js_array p.d.provide));
+      ln 1 (Printf.sprintf "exports: {%s},"
+              (String.concat ", " (List.map (fun (s, n) -> Printf.sprintf "%s: %d" (json_str s) n) p.d.exports)));
       ln 1 "body: function* () {" ]
     @ p.body (new_gen ()) 2 "return;"
     @ [ ln 1 "},"; "};"; "" ]
@@ -216,7 +232,7 @@ module Js = struct
       ([ "\"use strict\";"; "// generated by cordis-edsl; do not edit";
          "const { I, payload, prim } = require(\"../../runtime/rt.js\");" ]
        @ List.map (fun h -> Printf.sprintf "require(\"../../runtime/%s.js\");" h)
-           (List.sort_uniq compare (List.filter_map (fun (p : plugin) -> p.host) ps))
+           (List.sort_uniq compare (List.filter_map (fun (p : plugin) -> p.d.host) ps))
        @ [ "" ]
        @ List.concat_map render_plugin ps
        @ [ Printf.sprintf "module.exports = { %s };"
@@ -235,8 +251,7 @@ module Ana = struct
   type ('a, 'o, 'p) prog = path list
   type value = unit
   type 'sh arg = unit
-  type plugin = { name : string; host : string option; inject : string list; optional : string list;
-                  provide : string list; paths : path list }
+  type plugin = { name : string; d : decl; paths : path list }
 
   let prefix e ps = List.map (fun (es, d) -> (e :: es, d)) ps
   let done_ = [ ([], true) ]
@@ -273,9 +288,8 @@ module Ana = struct
   let on_scoped ev sc _ kont p = prefix (On (ev, kont () (), Scope.ports sc)) p
   let put_scoped () k () p = prefix (Put (Scope.port_name k)) p
 
-  let plugin ~name ?host ~inject ?(ports = []) ~optional ?(optional_ports = []) ~provide paths =
-    let host, inject, optional, provide = decl_names ?host ~inject ~ports ~optional ~optional_ports ~provide () in
-    { name; host; inject; optional; provide; paths }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) paths =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); paths }
 
   let uniq_sorted l = List.sort_uniq compare l
 
@@ -289,13 +303,13 @@ module Ana = struct
     let rec walk reacting scoped (es, _) =
       List.iter
         (function
-          | Read k -> see "read" k; if not (mem k (p.inject @ p.provide)) then err ("undeclared key " ^ k)
-          | ReadOpt k -> see "read?" k; if not (mem k p.optional) then err ("undeclared optional key " ^ k)
-          | Put k -> see "put" k; if not (mem k (p.inject @ p.provide @ scoped)) then err ("undeclared key " ^ k)
+          | Read k -> see "read" k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
+          | ReadOpt k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
+          | Put k -> see "put" k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped)) then err ("undeclared key " ^ k)
           | Provide k ->
               see "provide" k;
               if reacting then err ("provide in reaction " ^ k);
-              if not (mem k p.provide) then err ("undeclared provide " ^ k)
+              if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
           | Spawn n -> see "spawn" n
           | Resource _ -> ()
           | On (_, hs, ports) -> List.iter (walk true ports) hs)
@@ -311,7 +325,7 @@ module Ana = struct
               let n = List.length (List.filter (( = ) k) provided) in
               if n = 0 then err ("a path to done misses provide " ^ k)
               else if n > 1 then err ("a path to done provides " ^ k ^ " twice"))
-            p.provide)
+            p.d.provide)
       p.paths;
     let errs = uniq_sorted !errors in
     let keys kind = uniq_sorted (try Hashtbl.find seen kind with Not_found -> []) in
@@ -325,18 +339,58 @@ module Ana = struct
     in
     (line, errs, keys "spawn")
 
-  (* 链接期: 有秩 (依赖与 spawn 无环) 与提供冲突 *)
+  (* 链接期 (与 Racket 版的 link-check 逐行相同, 见那里的注释): 有秩 (名字的边只从导出者出发), 私有依赖有祖先,
+     kSub, 导出名的多个导出者作为诊断 *)
   let link_check ps =
     let by_name n = List.find_opt (fun p -> p.name = n) ps in
     let spawns p = let _, _, s = analyze p in s in
+    let exported p = List.map fst p.d.exports in
+    let private_ p = List.filter (fun k -> not (List.mem k (exported p))) p.d.provide in
+    let globals q = List.filter (fun k -> not (List.mem k q.d.ports)) (q.d.inject @ q.d.optional) in
     let succ p =
       uniq_sorted
         (List.filter_map
-           (fun q ->
-             if List.exists (fun k -> List.mem k (q.inject @ q.optional)) p.provide then Some q.name
-             else None)
+           (fun q -> if List.exists (fun k -> List.mem k (globals q)) (exported p) then Some q.name else None)
            ps
         @ spawns p)
+    in
+    let parents q = uniq_sorted (List.filter_map (fun p -> if List.mem q.name (spawns p) then Some p.name else None) ps) in
+    let rec local_ok q x seen =
+      let ps' = parents q in
+      ps' <> []
+      && List.for_all
+           (fun pn ->
+             match by_name pn with
+             | None -> false
+             | Some p -> List.mem x (private_ p) || ((not (List.mem pn seen)) && local_ok p x (pn :: seen)))
+           ps'
+    in
+    let sorted = List.sort (fun a b -> compare a.name b.name) ps in
+    let local_errors =
+      List.concat_map
+        (fun q ->
+          List.filter_map
+            (fun x ->
+              if local_ok q x [] then None
+              else Some (Printf.sprintf "local %s of %s: not provided privately by an ancestor on every spawn path" x q.name))
+            q.d.local)
+        sorted
+    in
+    let ksub_errors =
+      List.concat_map
+        (fun p ->
+          List.concat_map
+            (fun cn ->
+              match by_name cn with
+              | None -> []
+              | Some c ->
+                  List.filter_map
+                    (fun x ->
+                      if List.mem x (p.d.inject @ p.d.optional) then None
+                      else Some (Printf.sprintf "ksub %s: parent %s does not declare exported %s" cn p.name x))
+                    (globals c))
+            (spawns p))
+        sorted
     in
     let rank = Hashtbl.create 8 and cycle = ref None in
     let rec take_until n = function [] -> [] | m :: r -> if m = n then [] else m :: take_until n r in
@@ -359,18 +413,26 @@ module Ana = struct
     in
     List.iter (fun p -> ignore (visit p.name [])) ps;
     let h = Hashtbl.fold (fun _ r m -> max r m) rank 0 in
-    let conflicts =
+    let shared =
       List.filter_map
         (fun k ->
-          let owners = uniq_sorted (List.filter_map (fun p -> if List.mem k p.provide then Some p.name else None) ps) in
-          if List.length owners > 1 then Some (Printf.sprintf "conflict %s: %s" k (String.concat " " owners))
-          else None)
-        (uniq_sorted (List.concat_map (fun p -> p.provide) ps))
+          let owners =
+            List.sort (fun (a, _) (b, _) -> compare a b)
+              (List.filter_map (fun p -> Option.map (fun n -> (p.name, n)) (List.assoc_opt k p.d.exports)) ps)
+          in
+          if List.length owners <= 1 then None
+          else
+            let top = List.fold_left (fun m (_, n) -> max m n) min_int owners in
+            let tie = List.length (List.filter (fun (_, n) -> n = top) owners) > 1 in
+            Some (Printf.sprintf "export %s: %s%s" k
+                    (String.concat ", " (List.map (fun (o, n) -> Printf.sprintf "%s %d" o n) owners))
+                    (if tie then " (tie at top priority)" else "")))
+        (uniq_sorted (List.concat_map exported ps))
     in
     (match !cycle with
      | Some c -> [ "cycle: " ^ String.concat " -> " c ]
      | None ->
          List.map (fun n -> Printf.sprintf "rank %s = %d" n (h - Hashtbl.find rank n))
            (uniq_sorted (Hashtbl.fold (fun n _ acc -> n :: acc) rank [])))
-    @ conflicts
+    @ local_errors @ ksub_errors @ shared
 end

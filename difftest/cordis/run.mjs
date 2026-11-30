@@ -166,7 +166,7 @@ async function runCase(tc) {
     })
     progs.forEach((p, c) => {
       const def = edsl.toCordis(p)
-      compOf.set(def.apply, c)
+      compOf.set(p, c) // 适配层 spawn 时新建插件对象 (键卫生: 作用域不同), apply.edsl 指回 EDSL 程序
       defs.push(def)
     })
   }
@@ -216,7 +216,8 @@ async function runCase(tc) {
 
   root.on('internal/plugin', (fiber) => {
     if (ids.has(fiber)) return // 卸载时也发这个事件
-    const c = compOf.get(fiber.runtime?.callback)
+    const cb = fiber.runtime?.callback
+    const c = compOf.get(cb?.edsl ?? cb)
     if (c === undefined) return
     ids.set(fiber, fibers.length)
     fibers.push(fiber)

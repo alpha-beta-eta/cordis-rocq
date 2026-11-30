@@ -572,11 +572,31 @@ function mulberry32(seed) {
 }
 
 // ---------------------------------------------------------------- 管理器
+//
+// 键卫生(keys/,docs/EDSL.md 10.18):默认的 keys: "scoped" 照 keys/theories/Scoped.v 实现。
+//   - 运行时的键带作用域:fiber 提供名字 x 写的是键 `${scope}::${x}`,所以绑定永远不冲突(K1、K3)。作用域是
+//     规范路径:根是安装时给的实例 id(默认插件名),同一实例在旧 fiber 移除之前再装即拒绝;第 j 次 spawn 的
+//     子 fiber 是 `${scope}/${j}`(j 按本次加载计数);反应子 fiber 是 `${scope}/on:${事件}#${名字}`。
+//   - 插件声明 provide(全部提供的名字)与 exports(导出的名字 -> 优先级),其余是私有的(K2);依赖分 inject
+//     (导出名,Global)、local(私有名,Local)与 optional(可选的导出名)。没有 exports 字段的手写程序对象按
+//     "全部导出、优先级 0"读(K6 的保守读法)。
+//   - Local x:沿父链找最近的、私有地提供 x 的祖先,解析为它的键。
+//   - Global x:根 fiber 在导出名空间里选——候选是导出 x 且键可见(已绑定、提供者 Active)的 fiber,优先级唯一
+//     最高者胜出;没有或并列都未解析(target 为 ⊥),并列作为诊断报告(K4,conflicts())。子 fiber 不选,继承
+//     父 fiber 当前视图里的选择(Scoped.inherit;父插件要声明子插件的导出依赖,即 kSub,由链接期检查)。带作用域
+//     的反应依赖的作用域实例键例外,由子 fiber 自己选(Intersect 与键卫生的组合还没有形式化)。
+//   - 选择变了(更好的候选 Active、出现并列)target 就变,fiber 经 divert / leave 重新加载,即 X-Divert / X-Leave。
+//   - 可选依赖按导出名解析,没有唯一候选时读作缺席(Optional 与键卫生的组合同样还没有形式化)。
+// keys: "core" 是原来的核心语义(键是全局名字,插入、spawn、provide 时检查冲突),只给与核心演算的逐步对拍用
+// (difftest/rt/)。两者在核心报冲突处分开(keys/theories/ScopedCons.v 的三处)。
 class Manager {
-  constructor() {
+  constructor({ keys = "scoped" } = {}) {
+    if (keys !== "scoped" && keys !== "core") throw new Error(`unknown keys mode ${keys}`);
+    this.scoped = keys === "scoped";
     this.next = 0;
     this.fibers = new Map();   // id -> fiber
-    this.bindings = new Map(); // key -> { pid, owner, F, C: [{token, value}] }
+    this.bindings = new Map(); // 键 -> { pid, owner, F, C: [{token, value}] };scoped 时键是 `${scope}::${name}`
+    this.byPid = new Map();    // pid -> 键
     this.log = [];
     // 外部资源的去向(errors/Resource.v):每个获取过的资源要么仍由某个 fiber 持有(在累加器里),
     // 要么已释放,要么释放失败而记为泄漏。泄漏只作诊断,不标在 fiber 上,卸载照常进行。
@@ -585,21 +605,70 @@ class Manager {
   }
   fresh() { return this.next++; }
 
-  // O-Insert
-  install(plugin, parent = null) {
-    for (const f of this.fibers.values())
-      for (const k of plugin.provide)
-        if (f.plugin.provide.includes(k))
-          throw new Error(`${plugin.name} 与 ${f.plugin.name} 都提供 ${k}`);
-    return this._add(plugin, parent);
+  // O-Insert(scoped 时是 X-Insert:根的作用域是实例 id,已被在场的 fiber 占用即拒绝)
+  install(plugin, { instance = plugin.name } = {}) {
+    if (this.scoped) {
+      for (const f of this.fibers.values())
+        if (f.parent === null && f.scope === instance) throw new Error(`instance ${instance} is taken`);
+    } else {
+      for (const f of this.fibers.values())
+        for (const k of plugin.provide)
+          if (f.plugin.provide.includes(k))
+            throw new Error(`${plugin.name} 与 ${f.plugin.name} 都提供 ${k}`);
+    }
+    return this._add(plugin, null, String(instance));
   }
-  _add(plugin, parent) {
+  _add(plugin, parent, scope) {
     const id = this.fresh();
     this.fibers.set(id, {
-      id, plugin, parent, phase: "inactive", gen: null, last: undefined,
+      id, plugin, parent, scope, spawns: 0, phase: "inactive", gen: null, last: undefined,
       acc: [], view: null, fview: null, error: null, disposed: false, pending: null, restartAfter: false,
     });
     return id;
+  }
+
+  // ---- 键卫生
+  exportsOf(plugin) { return plugin.exports ?? Object.fromEntries(plugin.provide.map((k) => [k, 0])); }
+  isPrivate(plugin, name) { return plugin.provide.includes(name) && !Object.hasOwn(this.exportsOf(plugin), name); }
+  ownKey(f, name) { return this.scoped ? `${f.scope}::${name}` : name; }
+  // 导出名 name 的解析:候选是导出它且键可见的 fiber,优先级唯一最高者胜出(Scoped.select)
+  select(name) {
+    const cands = [];
+    for (const m of this.fibers.values()) {
+      const ex = this.exportsOf(m.plugin);
+      if (!Object.hasOwn(ex, name)) continue;
+      const pid = this.visible(this.ownKey(m, name));
+      if (pid !== null) cands.push({ fiber: m.id, prio: ex[name], pid });
+    }
+    if (cands.length === 0) return { pid: null, tie: false, cands };
+    const top = Math.max(...cands.map((c) => c.prio));
+    const best = cands.filter((c) => c.prio === top);
+    return best.length === 1 ? { pid: best[0].pid, tie: false, cands } : { pid: null, tie: true, cands };
+  }
+  // 诊断:当前并列的导出名(K4:冲突是值,不让任何 fiber 失败)
+  conflicts() {
+    const names = new Set();
+    for (const m of this.fibers.values()) for (const n of Object.keys(this.exportsOf(m.plugin))) names.add(n);
+    return [...names].filter((n) => this.select(n).tie).sort();
+  }
+  resolveGlobal(f, name) {
+    if (!this.scoped) return this.visible(name);
+    const sc = f.plugin.scope;
+    if (f.parent === null || (sc && sc.key === name)) return this.select(name).pid;
+    // 子 fiber 继承父 fiber 的选择(Scoped.inherit);父插件没有声明这个导出依赖时解析不了
+    const p = this.fibers.get(f.parent);
+    if (!p || !p.view) return null;
+    const pid = Object.hasOwn(p.view, name) ? p.view[name] : p.view["?" + name];
+    if (pid === null || pid === undefined) return null;
+    const key = this.byPid.get(pid);
+    return key !== undefined && this.visible(key) === pid ? pid : null;
+  }
+  // 私有依赖:沿父链找最近的、私有地提供 name 的祖先(Scoped 的 env)
+  resolveLocal(f, name) {
+    if (!this.scoped) return this.visible(name);
+    for (let a = this.fibers.get(f.parent); a; a = this.fibers.get(a.parent))
+      if (this.isPrivate(a.plugin, name)) return this.visible(this.ownKey(a, name));
+    return null;
   }
   dispose(id) { const f = this.fibers.get(id); if (f) f.disposed = true; }
   reset(id) { const f = this.fibers.get(id); if (f && f.phase === "inactive") f.error = null; }
@@ -624,14 +693,14 @@ class Manager {
         const p = f.plugin;
         const a = freeze(arg);
         let child = {
-          name: `${p.name}/on:${event}`, inject: p.inject, optional: p.optional,
-          provide: [], body: () => u.handler(a),
+          name: `${p.name}/on:${event}`, inject: p.inject, local: p.local ?? [], optional: p.optional,
+          provide: [], exports: {}, body: () => u.handler(a),
         };
         if (u.scope) {
           const key = `${u.scope.name}#${u.scope.of(a)}`;
           child = { ...child, inject: [...p.inject, key], scope: { key, ports: u.scope.ports } };
         }
-        const m = this._add(child, f.id);
+        const m = this._add(child, f.id, `${f.scope}/on:${event}#${this.next}`);
         f.acc.unshift({ kind: "spawn", child: m });
       }
     }
@@ -647,11 +716,16 @@ class Manager {
     if (f.disposed) return null;
     const w = {};
     for (const k of f.plugin.inject) {
-      const p = this.visible(k);
+      const p = this.resolveGlobal(f, k);
       if (p === null) return null;
       w[k] = p;
     }
-    for (const k of f.plugin.optional) w["?" + k] = this.visible(k); // 可能为 null
+    for (const k of f.plugin.local ?? []) {
+      const p = this.resolveLocal(f, k);
+      if (p === null) return null;
+      w[k] = p;
+    }
+    for (const k of f.plugin.optional) w["?" + k] = this.resolveGlobal(f, k); // 可能为 null
     return w;
   }
   installed(f) { return f.phase !== "inactive"; }
@@ -677,7 +751,7 @@ class Manager {
         // (某个依赖换了提供者、消失,或 fiber 已 dispose)就清除失败,之后照常加载。
         if (f.error !== null && !sameView(t, f.fview)) { f.error = null; return "clear"; }
         if (!f.disposed && f.error === null && t !== null) {
-          f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined;
+          f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; f.spawns = 0;
           f.gen = f.plugin.body();
           return "begin";
         }
@@ -727,14 +801,18 @@ class Manager {
   }
   _fail(f, why) { this._abandon(f); f.error = why; f.phase = "unloading"; return `fail: ${why}`; }
 
-  _resolve(f, key) {
-    // 依赖查视图;自己提供的键查绑定(owner 必须是自己)
-    const b = this.bindings.get(key);
-    if (f.plugin.inject.includes(key) || f.plugin.optional.includes(key)) {
-      const want = f.view[key] ?? f.view["?" + key];
-      return b && want !== null && want !== undefined && b.pid === want ? b : null;
+  // 名字 -> 绑定:依赖查视图里的 pid(Scoped.keyof 的 dkey);自己提供的名字查自己的键(owner 必须是自己)
+  _resolve(f, name) {
+    if (f.plugin.inject.includes(name) || f.plugin.optional.includes(name) || (f.plugin.local ?? []).includes(name)) {
+      const want = f.view[name] ?? f.view["?" + name];
+      if (want === null || want === undefined) return null;
+      const b = this.bindings.get(this.byPid.get(want));
+      return b && b.pid === want ? b : null;
     }
-    if (f.plugin.provide.includes(key)) return b && b.owner === f.id ? b : null;
+    if (f.plugin.provide.includes(name)) {
+      const b = this.bindings.get(this.ownKey(f, name));
+      return b && b.owner === f.id ? b : null;
+    }
     return undefined; // 未声明
   }
 
@@ -763,25 +841,30 @@ class Manager {
         const token = this.fresh();
         const cell = { revoked: false, who: `${f.plugin.name} put ${ins.key}#${token}` };
         b.C.push({ token, value: seal(sc ? { port: ins.key, value: ins.value } : ins.value, cell) });
-        f.acc.unshift({ kind: "put", key, pid: b.pid, token, cell });
+        f.acc.unshift({ kind: "put", key: this.byPid.get(b.pid), pid: b.pid, token, cell });
         f.last = undefined;
         return `put ${ins.key}#${token}`;
       }
       case "provide": {
-        if (!f.plugin.provide.includes(ins.key) || this.bindings.has(ins.key))
+        // scoped:写自己的键,别的 fiber 碰不到,只剩"同一 fiber 重复提供"(核心的 HProv)
+        const key = this.ownKey(f, ins.key);
+        if (!f.plugin.provide.includes(ins.key) || this.bindings.has(key))
           return this._fail(f, `EConflict ${ins.key}`);
         const pid = this.fresh();
         const cell = { revoked: false, who: `${f.plugin.name} provide ${ins.key}@${pid}` };
-        this.bindings.set(ins.key, { pid, owner: f.id, F: seal(ins.value, cell), C: [] });
-        f.acc.unshift({ kind: "provide", key: ins.key, pid, cell });
+        this.bindings.set(key, { pid, owner: f.id, F: seal(ins.value, cell), C: [] });
+        this.byPid.set(pid, key);
+        f.acc.unshift({ kind: "provide", key, pid, cell });
         f.last = undefined;
         return `provide ${ins.key}@${pid}`;
       }
       case "spawn": {
-        for (const g of this.fibers.values())
-          for (const k of ins.plugin.provide)
-            if (g.plugin.provide.includes(k)) return this._fail(f, `EConflict spawn ${k}`);
-        const m = this._add(ins.plugin, f.id);
+        // scoped:子 fiber 的作用域是新的,spawn 从不冲突(ScopedSafety.spawn_ok)
+        if (!this.scoped)
+          for (const g of this.fibers.values())
+            for (const k of ins.plugin.provide)
+              if (g.plugin.provide.includes(k)) return this._fail(f, `EConflict spawn ${k}`);
+        const m = this._add(ins.plugin, f.id, `${f.scope}/${f.spawns++}`);
         f.acc.unshift({ kind: "spawn", child: m });
         f.last = undefined;
         return `spawn ${ins.plugin.name}#${m}`;
@@ -828,6 +911,7 @@ class Manager {
       case "provide":
         if (this.resolvedBy(u.pid, f.id)) return null; // 守卫:等依赖者卸载
         this.bindings.delete(u.key);
+        this.byPid.delete(u.pid);
         u.cell.revoked = true;
         break;
       case "spawn": {
@@ -881,9 +965,17 @@ class Manager {
     return { held: held.sort((a, b) => a - b), released: [...this.released], leaked: this.leaked.map((l) => ({ ...l })) };
   }
 
-  // 观察:每个键的 F 与贡献多重集(去掉令牌,排序),以及失败的 fiber
-  contributions(key) {
-    const b = this.bindings.get(key);
+  // 观察:一个名字上的贡献。参数可以是完整的键,也可以是名字:导出名按 select 取胜出者,否则取唯一一个这个名字的绑定
+  binding(name) {
+    if (this.bindings.has(name)) return this.bindings.get(name);
+    if (!this.scoped) return undefined;
+    const { pid } = this.select(name);
+    if (pid !== null) return this.bindings.get(this.byPid.get(pid));
+    const hits = [...this.bindings.keys()].filter((k) => k.endsWith(`::${name}`));
+    return hits.length === 1 ? this.bindings.get(hits[0]) : undefined;
+  }
+  contributions(name) {
+    const b = this.binding(name);
     return b ? b.C.map((c) => c.value) : null;
   }
   snapshot() {

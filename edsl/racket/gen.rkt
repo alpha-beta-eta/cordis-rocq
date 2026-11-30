@@ -13,7 +13,7 @@
   (define lines+errs (for/list ([p ps]) (let-values ([(l e s) (analyze p)]) (cons l e))))
   (define link (link-check ps))
   (define bad? (or (ormap (λ (le) (pair? (cdr le))) lines+errs)
-                   (ormap (λ (l) (regexp-match? #rx"^cycle" l)) link)))
+                   (ormap (λ (l) (regexp-match? #rx"^(cycle:|local |ksub )" l)) link)))
   (define (write! ext s) (display-to-file s (build-path out (string-append base ext)) #:exists 'replace))
   (write! ".analysis" (string-append (string-join (append (map car lines+errs) link) "\n") "\n"))
   (write! ".ast" (string-append (string-join (map render-ast ps) "\n") "\n"))

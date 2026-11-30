@@ -80,7 +80,7 @@ check("agent 不在时反应: 子 fiber 停在 Inactive, 不登记; agent 出现
   m.settle();
   m.emit("agent/created", { agent: "a2" });
   m.settle();
-  assert.strictEqual(m.bindings.has("agent#a2"), false);
+  assert.strictEqual(m.binding("agent#a2"), undefined); // 键带作用域 (键卫生), 按名字查
   const a = agent("a2", seen);
   a.m = m;
   m.install(a);

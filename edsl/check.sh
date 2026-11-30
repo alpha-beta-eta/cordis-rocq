@@ -7,11 +7,11 @@ export DUNE_BUILD_DIR=${DUNE_BUILD_DIR:-/tmp/edsl-ocaml-build}   # /mnt 上 dune
 
 echo "### Racket"
 ( cd racket && raco make examples.rkt dsh.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null )
-for f in key escape react port-read port-provide port-shape port-literal scope-outside scope-unknown scope-shape prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker; do
+for f in key escape react port-read port-provide port-shape port-literal scope-outside scope-unknown scope-shape export-port dup-dep prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker; do
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
-for f in partial cycle; do
+for f in partial cycle local-root ksub; do
   if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>&1); then
     echo "bad/$f.rkt 不应通过"; exit 1; fi
   rm -f "out/racket/$f.analysis" "out/racket/$f.ast"
@@ -21,6 +21,10 @@ done
 echo "### OCaml"
 ( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null )
 sh ocaml/check-bad.sh >/dev/null 2>&1 || true
+for s in partial cycle local-root ksub; do
+  if "$DUNE_BUILD_DIR/default/gen.exe" "$s" /tmp >/dev/null 2>&1; then echo "ocaml $s 不应通过"; exit 1; fi
+  echo "rejected ocaml $s by analysis"
+done
 
 echo "### 两版输出比较"
 for set in examples dsh; do
@@ -39,6 +43,8 @@ echo "### 生命周期测试"
 node test/run.js out/racket/examples.js
 node test/run.js out/ocaml/examples.js
 node test/scope.js
+node test/keys.js out/racket/examples.js
+node test/keys.js out/ocaml/examples.js
 node test/prim.js out/racket/examples.js
 node test/prim.js out/ocaml/examples.js
 node test/proc.js out/racket/examples.js
@@ -56,6 +62,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/cordis.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/scope.mjs )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/proc.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/calls.mjs edsl/out/racket/examples.js )

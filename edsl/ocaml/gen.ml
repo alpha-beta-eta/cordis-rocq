@@ -19,7 +19,7 @@ let run (module M : SET) base out =
   write ".ast" (String.concat "\n" (List.map Ast.render A.plugins) ^ "\n");
   print_string analysis;
   let bad = List.exists (fun (_, e, _) -> e <> []) results
-            || List.exists (fun l -> String.length l >= 5 && String.sub l 0 5 = "cycle") link in
+            || List.exists (fun l -> List.exists (fun pre -> String.length l >= String.length pre && String.sub l 0 (String.length pre) = pre) [ "cycle:"; "local "; "ksub " ]) link in
   if bad then (prerr_endline "分析未通过, 不生成 JS"; exit 1)
   else write ".js" (Js.render_module J.plugins)
 
@@ -30,6 +30,8 @@ let () =
     | "examples" -> (module Examples.Make)
     | "partial" -> (module Negative.Partial)
     | "cycle" -> (module Negative.Cycle)
+    | "local-root" -> (module Negative.Local_root)
+    | "ksub" -> (module Negative.Ksub)
     | "dsh" -> (module Dsh_plugins.Make)
     | s -> failwith ("unknown set " ^ s)
   in

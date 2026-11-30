@@ -16,12 +16,17 @@
 ;;; 宿主的作用域 (交集生命期, docs/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
 ;;; 的实例 e (e 可以用 x), 实例与插件任一方结束即撤销. 作用域 s 在端口表的 scopes 中声明, 它的端口只能在
 ;;; 这样的反应里 put (形状检查同上), 别处一律报错.
+;;;
+;;; 键卫生 (keys/, docs/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
+;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
+;;; 依赖分两种: #:inject 与 #:optional 是导出名; #:local 是祖先私有地提供的名字. 一个名字只能是一种依赖,
+;;; 也只能是私有或导出之一; 端口不能写进 #:local、#:export.
 
 (require (for-syntax racket/base racket/list racket/string syntax/parse json racket/runtime-path)
          racket/stxparam "sym.rkt")
 
-;; (list inject optional provide ports scopes), 前三项是符号列表, ports 与 scopes 是端口表的两部分
-;; (无宿主时为空表); 在 define-plugin 外为 #f
+;; (list inject optional provide ports scopes local), inject optional provide local 是符号列表 (provide 是私有
+;; 与导出的全部名字), ports 与 scopes 是端口表的两部分 (无宿主时为空表); 在 define-plugin 外为 #f
 (define-syntax-parameter declared #f)
 (define-syntax-parameter reacting? #f)
 ;; 带作用域的反应里: 该作用域的端口表 (符号 -> jsexpr); 别处为 #f
@@ -183,7 +188,8 @@
 (define-for-syntax (check-key! who k kinds)
   (define d (syntax-parameter-value #'declared))
   (define names (append* (for/list ([kind kinds])
-                           (case kind [(inject) (car d)] [(optional) (cadr d)] [(provide) (caddr d)]))))
+                           (case kind [(inject) (car d)] [(optional) (cadr d)] [(provide) (caddr d)]
+                             [(local) (list-ref d 5)]))))
   (unless (memq (syntax-e k) names)
     (raise-syntax-error who (format "键 ~a 没有在 ~a 中声明" (syntax-e k)
                                     (string-join (for/list ([x kinds]) (format "#:~a" x)) " 或 "))
@@ -200,29 +206,53 @@
     [(_ name:id
         (~alt (~optional (~seq #:host h:id))
               (~optional (~seq #:inject (i:id ...)))
+              (~optional (~seq #:local (l:id ...)))
               (~optional (~seq #:optional (o:id ...)))
-              (~optional (~seq #:provide (p:id ...))))
+              (~optional (~seq #:provide (p:id ...)))
+              (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...))))
         ...
         body ...)
      (define table (if (attribute h) (load-host 'define-plugin #'h) (hasheq)))
      (define ports (hash-ref table 'ports (hasheq)))
      (define scopes (hash-ref table 'scopes (hasheq)))
-     (for ([k (or (attribute p) '())] #:when (hash-ref ports (syntax-e k) #f))
-       (raise-syntax-error 'define-plugin (format "端口 ~a 由宿主提供, 不能写进 #:provide" (syntax-e k)) k))
-     (with-syntax ([(i ...) (or (attribute i) '())]
-                   [(o ...) (or (attribute o) '())]
-                   [(p ...) (or (attribute p) '())]
+     (define ids-i (or (attribute i) '())) (define ids-l (or (attribute l) '()))
+     (define ids-o (or (attribute o) '())) (define ids-p (or (attribute p) '())) (define ids-x (or (attribute x) '()))
+     (define (ids which) (case which [(i) ids-i] [(l) ids-l] [(o) ids-o] [(p) ids-p] [(x) ids-x]))
+     (for ([k (append (ids 'p) (ids 'x))] #:when (hash-ref ports (syntax-e k) #f))
+       (raise-syntax-error 'define-plugin (format "端口 ~a 由宿主提供, 不能写进 #:provide 或 #:export" (syntax-e k)) k))
+     (for ([k (ids 'l)] #:when (hash-ref ports (syntax-e k) #f))
+       (raise-syntax-error 'define-plugin (format "端口 ~a 由宿主提供, 不能写进 #:local" (syntax-e k)) k))
+     ;; 一个名字只能是一种依赖, 也只能是私有或导出之一; 各列表里不能重复
+     (define (dup-check! who groups)
+       (define seen (make-hasheq))
+       (for* ([g groups] [k g])
+         (when (hash-ref seen (syntax-e k) #f)
+           (raise-syntax-error 'define-plugin (format "~a ~a 写了两次" who (syntax-e k)) k))
+         (hash-set! seen (syntax-e k) #t)))
+     (dup-check! "依赖" (list (ids 'i) (ids 'l) (ids 'o)))
+     (dup-check! "提供的名字" (list (ids 'p) (ids 'x)))
+     (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
+     (with-syntax ([(i ...) (ids 'i)]
+                   [(l ...) (ids 'l)]
+                   [(o ...) (ids 'o)]
+                   [(p ...) (ids 'p)]
+                   [(x ...) (ids 'x)]
+                   [(xn ...) (map (λ (n) (or n 0)) prios)]
                    [host (and (attribute h) (symbol->string (syntax-e #'h)))]
+                   [(port ...) (for/list ([k (append (ids 'i) (ids 'o))] #:when (hash-ref ports (syntax-e k) #f)) k)]
                    [ports ports]
                    [scopes scopes])
        #'(define name
            (plugin (symbol->string 'name)
                    host
                    (list (symbol->string 'i) ...)
+                   (list (symbol->string 'l) ...)
                    (list (symbol->string 'o) ...)
-                   (list (symbol->string 'p) ...)
+                   (list (symbol->string 'p) ... (symbol->string 'x) ...)
+                   (list (cons (symbol->string 'x) xn) ...)
+                   (list (symbol->string 'port) ...)
                    (λ ()
-                     (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ...) 'ports 'scopes)])
+                     (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))])
                        (stmts body ...))))))]))
 
 ;; 语句序列 -> 程序
@@ -231,7 +261,7 @@
     #:datum-literals (<- read read? put provide spawn on resource when if fail)
     [(_) #'(done/r)]
     [(_ (x:id <- read k:id) rest ...)
-     (check-key! 'read #'k '(inject provide))
+     (check-key! 'read #'k '(inject local provide))
      (port-read! 'read #'k)
      #'(read/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
     [(_ (x:id <- read? k:id) rest ...)
@@ -246,7 +276,7 @@
      (define sc (scope-port-elsewhere #'k))
      (when sc
        (raise-syntax-error 'put (format "端口 ~a 只能在 #:scope ~a 的反应里 put" (syntax-e #'k) sc) #'k))
-     (check-key! 'put #'k '(inject provide))
+     (check-key! 'put #'k '(inject local provide))
      (port-put! #'k #'e)
      #'(put/r (symbol->string 'k) (expr e) (stmts rest ...))]
     [(_ (provide k:id e) rest ...)
