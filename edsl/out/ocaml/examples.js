@@ -112,6 +112,18 @@ const daemon = {
   },
 };
 
+const runner = {
+  name: "runner",
+  inject: ["tools"],
+  optional: [],
+  provide: [],
+  body: function* () {
+    const x1 = yield I.resource(prim("calls"), []);
+    yield I.put("tools", {"name": "run", "prio": 0, "exec": I.lazy("payload/run.js", [x1])});
+    return;
+  },
+};
+
 const shell_plus = {
   name: "shell-plus",
   inject: ["tools"],
@@ -123,4 +135,4 @@ const shell_plus = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, shell_plus };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, shell_plus };

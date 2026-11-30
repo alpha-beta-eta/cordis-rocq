@@ -103,7 +103,106 @@ const prims = {
     acquire(cmd, args, opts) { return spawnOwned(cmd, args, opts); },
     release(p) { killOwned(p); },
   },
+  calls: {
+    acquire() { return openScope(); },
+    release(c) { closeScope(c); },
+  },
 };
+
+// 调用期作用域:(c <- resource calls)。载荷闭包在调用期(工具执行、路由处理器)发起的工作,原先不归任何人:
+// 插件卸载后子进程照跑、计时器照响、请求照发(EDSL.md 5.2 末尾)。现在程序获取一个作用域,把句柄交给载荷,
+// 载荷在调用期经它获取:
+//
+//   c.process(cmd, args, opts)   同 process 原语;进程退出时即运行它的逆(POSIX 上清理组里的残余)并移出作用域
+//   c.run(cmd, args, opts)       短命子进程:关掉 stdin,收集输出,兑现 { code, signal, stdout, stderr }
+//   c.timeout(ms, f)、c.interval(ms, f)   同计时器原语;单次的到时即移出作用域
+//   c.release(x)                 提前释放上面任一项获取的东西
+//   c.within(async (k) => ...)   开一个子作用域,函数兑现或拒绝时关闭:一次调用里获取的东西随调用结束释放
+//   c.signal                     作用域关闭时中止的 AbortSignal,交给 fetch 之类
+//   c.active                     作用域里还持有的项数(诊断与测试用)
+//
+// 逆:关闭作用域 = 中止 signal,再把仍持有的项按获取的逆序各自释放,用的是上面已经审过的原语的逆;
+// 子作用域是父作用域里的一项,随父关闭。关闭之后再获取即抛错。所以新的东西只有"作用域"这一层簿记,
+// 不新增外部世界的逆。
+//
+// 次序:闭包要用句柄,把闭包贡献出去的 put 必然在 resource calls 之后入栈、先撤销。于是卸载时先作废闭包
+// (不再有新调用),再关作用域(在途调用获取的东西全部释放)。两步之间在途调用还能获取,关闭时一并释放。
+// 某一项释放失败时其余照常释放,关闭最后抛出汇总的错误,由撤销栈记为泄漏(errors/Resource.v)。
+const scopes = new WeakMap(); // 交给载荷的对象 -> 内部状态
+function openScope() {
+  const st = { entries: new Set(), ctl: new AbortController(), closed: false };
+  const live = () => { if (st.closed) throw new Error("calls: scope closed"); };
+  const drops = new WeakMap(); // 获取的东西 -> 释放它并移出作用域
+  // 登记一项;返回的 drop 幂等:已经移出(释放过或作用域已关)时什么也不做
+  const add = (release) => {
+    const e = { release };
+    st.entries.add(e);
+    return () => { if (st.entries.delete(e)) e.release(); };
+  };
+  const api = {
+    signal: st.ctl.signal,
+    get active() { return st.entries.size; },
+    process(cmd, args, opts) {
+      live();
+      const p = spawnOwned(cmd, args, opts);
+      const drop = add(() => killOwned(p));
+      p.exited.then(drop);
+      drops.set(p, drop);
+      return p;
+    },
+    run(cmd, args, opts) {
+      const p = api.process(cmd, args, opts);
+      let stdout = "", stderr = "";
+      p.stdin.end();
+      p.stdout.setEncoding("utf8");
+      p.stderr.setEncoding("utf8");
+      const ended = (s, onData) => new Promise((r) => { s.on("data", onData); s.on("end", r); s.on("close", r); });
+      return Promise.all([p.exited, ended(p.stdout, (d) => (stdout += d)), ended(p.stderr, (d) => (stderr += d))])
+        .then(([{ code, signal }]) => Object.freeze({ code, signal, stdout, stderr }));
+    },
+    timeout(ms, f) {
+      live();
+      let drop = null;
+      const h = prims.timeout.acquire(ms, () => { drop(); f(); });
+      drop = add(() => prims.timeout.release(h));
+      const t = Object.freeze(Object.create(null));
+      drops.set(t, drop);
+      return t;
+    },
+    interval(ms, f) {
+      live();
+      const h = prims.interval.acquire(ms, f);
+      const t = Object.freeze(Object.create(null));
+      drops.set(t, add(() => prims.interval.release(h)));
+      return t;
+    },
+    release(x) {
+      const drop = drops.get(x);
+      if (!drop) throw new Error("calls: not acquired in this scope");
+      drop();
+    },
+    async within(fn) {
+      live();
+      const k = openScope();
+      const drop = add(() => closeScope(k));
+      try { return await fn(k); } finally { drop(); }
+    },
+  };
+  Object.freeze(api);
+  scopes.set(api, st);
+  return api;
+}
+function closeScope(api) {
+  const st = scopes.get(api);
+  if (!st || st.closed) return;
+  st.closed = true;
+  st.ctl.abort(new Error("calls: scope closed"));
+  const es = [...st.entries].reverse();
+  st.entries.clear();
+  const errs = [];
+  for (const e of es) { try { e.release(); } catch (err) { errs.push(String(err?.message ?? err)); } }
+  if (errs.length) throw new Error(`calls: ${errs.length} release(s) failed: ${errs.join("; ")}`);
+}
 
 // 长寿子进程:(p <- resource process cmd args [opts])。获取即启动 cmd args,释放即终止它的整棵进程树,
 // 同一个所有者(撤销栈上的这一项)负责启动与终止,与审计里"由外壳或模块级对象持有"(PRIMITIVES.md 第 1 节)

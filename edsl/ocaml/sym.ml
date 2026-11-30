@@ -95,6 +95,8 @@ module type S = sig
   val timeout : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 长寿子进程: 命令, 参数列表, 可省的选项 (record: cwd, env); 释放即终止整棵进程树 *)
   val process : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 调用期作用域: 句柄交给载荷, 载荷在调用期经它获取子进程与计时器; 释放即关闭, 逆序释放其中仍持有的项 *)
+  val calls : (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 

@@ -66,11 +66,17 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "daemon"); ("prio", int 0); ("exec", js "payload/pipe.js" [ p ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
+  let runner =
+    plugin ~name:"runner" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (calls (fun c ->
+           put tools (record [ ("name", str "run"); ("prio", int 0); ("exec", js "payload/run.js" [ c ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools (record [ ("name", str "ls"); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; shell_plus ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; shell_plus ]
 end

@@ -37,7 +37,7 @@ deepseek-harness 源码。
   `spawn`。Cordis 核心不给 fiber 一个 abort signal(`vendor/cordis/src` 里没有),只能这样拼。
 - 监听端口的原语有登记名问题:端口号由插件选,与工具名、provider id 一样需要相遇受控,冲突应在获取时拒绝。
 - 短命子进程的逆是"终止",但它通常是工具或路由**调用期**的效应,属于 5.2 所说"闭包的作用域"那一类:要的是
-  调用期也有一个随插件卸载而关闭的作用域,原语在那里获取。
+  调用期也有一个随插件卸载而关闭的作用域,原语在那里获取。现在有了:原语 `calls`(EDSL.md 10.13)。
 
 ## 2. 覆盖式:不收进原语库,要宿主换成贡献式接口
 
@@ -68,7 +68,8 @@ deepseek-harness 源码。
 1. **计时器**:宿主已有,影响面最大。接成 `resource` 可用的原语即可,不需要宿主改动。**已完成**(EDSL.md 10.11):
    `(resource interval ms f)`、`(resource timeout ms f)`。
 2. **随所有者撤销的子进程**:长寿和短命两种都在用,影响 16 个插件左右。
-   短命的那种要先有"调用期作用域"。长寿的**已完成**(EDSL.md 10.12):`(resource process cmd args [opts])`,
+   短命的那种要先有"调用期作用域",**已完成**(EDSL.md 10.13):`(c <- resource calls)`,载荷在调用期经
+   `c.within((k) => k.run(cmd, args))` 起,调用结束或插件卸载即终止。长寿的**已完成**(EDSL.md 10.12):`(resource process cmd args [opts])`,
    释放即终止整棵进程树(POSIX 进程组 / Windows `taskkill /T`)。没有在 `subprocess` 之上包,
    而是由运行时直接起:那个服务的进程跟提供者走,还要 inject 宿主服务。
 3. **监听端口的服务器、出站连接、Worker**:各 3 到 5 个插件,都要新原语。服务器还要把端口号纳入相遇受控。

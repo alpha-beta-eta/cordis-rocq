@@ -51,7 +51,8 @@
   ;; 写成字面量时在展开期检查 (interval 要大于 0, timeout 不小于 0); 不是字面量的, 由 acquire 在运行时检查.
   ;; process 要命令与参数列表, 选项可省: 命令写成字面量时必须是非空字符串, 参数写成 (list ...) 时其中的字面量
   ;; 必须是字符串, 选项写成 (record ...) 时字段只能是 cwd 与 env. 别的写法由 acquire 在运行时检查.
-  (define prims '((interval 2) (timeout 2) (process 2 3)))
+  ;; calls 不要参数: 调用期作用域, 句柄交给载荷 (runtime/rt.js 的 openScope)
+  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0)))
   (define (check-prim! p args)
     (define n (assq (syntax-e p) prims))
     (unless n

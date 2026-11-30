@@ -56,6 +56,13 @@
        (record [env (record [EDSL_TAG "daemon:"])]))
   (put tools (record [name "daemon"] [prio 0] [exec (js "payload/pipe.js" p)])))
 
+;; 调用期作用域: 工具在调用期起的短命子进程归作用域所有, 调用结束即释放; 插件卸载时作用域关闭,
+;; 在途调用的子进程随之终止. put 用到句柄, 所以先作废工具, 再关作用域.
+(define-plugin runner
+  #:inject (tools)
+  (c <- resource calls)
+  (put tools (record [name "run"] [prio 0] [exec (js "payload/run.js" c)])))
+
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus
   #:inject (tools)
