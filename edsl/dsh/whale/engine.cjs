@@ -5,10 +5,13 @@
 // 在回调里登记 4 个监听器、26 条路由、一个 tapIndex,最后用一个 ctx.effect 统一撤销。这里把它放在一个
 // 只记录的假 ctx 上运行:登记一律只记下来(返回空的 disposer),真正的登记由 EDSL 程序(../../racket/dsh.rkt,
 // 生成到 out/racket/dsh.js)经端口逐项完成。记录下来的只是业务闭包与它们共享的状态,生命周期全归 EDSL。
-// 三个资源各有一个入口文件(dns.cjs、root.cjs、core.cjs),程序按路径引用。
+// 两个资源各有一个入口文件(root.cjs、core.cjs),程序按路径引用。
 //
-//   dns    原插件在模块顶层把 dns 解析序改成 ipv4first,卸载后不恢复(checker B 类)。这里作为资源:
-//          acquire 记下原值再设置,release 恢复。它在 root 之前获取,所以模块顶层那一次设置也被它覆盖。
+// 原插件在模块顶层把 dns 解析序改成 ipv4first,卸载后不恢复(checker B 类)。这一项不在这里:程序在 root 之前
+// 往层目标 dnsOrder 加一层 ipv4first(docs/LAYERS.md),所有者在第一层到来时记下原值,最后一层撤掉时写回。
+// 原插件模块顶层那一次设置是外人的写:所有者已经装上时(别的插件的层先到),它会把实际值改掉,所有者记为漂移、
+// 从此不再写(真实宿主上 L4 的第一次运行即如此)。所以 import 原插件时把解析序原样还回去:import 是 acquire 的一部分,
+// 它在 dns 上的效应已经由那一层表达,这里只去掉它的覆盖式副本。require 有缓存,模块顶层只运行一次。
 //   root   import 原插件,在假 root 上运行 apply:记下 root 上的监听器(index-inject 行)。
 //   core   自己再在假 root 上运行一次 apply,取 root.inject 的回调,再用宿主服务在假 ctx 上运行回调:记下路由、
 //          监听器、tapIndex 与 ctx.effect 的清理(清理里有原插件自己的计时器)。spawn 不能带参数,所以内层
@@ -38,18 +41,11 @@ function same(what, got, want) {
     throw new Error(`whale ${what} differ from the program: got ${got.join(" ")}`);
 }
 
-const dns = Object.freeze({
-  acquire(order) {
-    const prev = dnsMod.getDefaultResultOrder();
-    dnsMod.setDefaultResultOrder(order);
-    return prev;
-  },
-  release(prev) { dnsMod.setDefaultResultOrder(prev); },
-});
-
 // 在假 root 上运行原插件的 apply
 function runRoot() {
+  const order = dnsMod.getDefaultResultOrder();
   const mod = require(original()); // payload-lint-allow dynamic: 原插件的代码, lint 看不到; 它的效应由所在资源的释放兜底
+  dnsMod.setDefaultResultOrder(order); // 去掉原插件模块顶层对 dns 的覆盖 (见文件头)
   const plugin = mod.default ?? mod;
   const rec = { listeners: new Map(), cleanups: [], injects: [] };
   plugin.apply({
@@ -98,4 +94,4 @@ const core = Object.freeze({
   release(rec) { runCleanups(rec.cleanups); },
 });
 
-module.exports = { dns, root, core };
+module.exports = { root, core };

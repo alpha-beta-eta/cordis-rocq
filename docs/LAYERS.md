@@ -1,6 +1,6 @@
 # 分层:把覆盖式改写成贡献(设计草案)
 
-2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 未做。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾)。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
 (外部资源原语清单)。
 
 ## 0. 问题
@@ -202,7 +202,31 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 | L1 | `Layer.v`:值层与包装层的 `eff`,`eff_perm`,三个汇总推论,`layer_vs_store`。**已完成** |
 | L2 | `rt.js`:所有者(值层、包装层的蹦床、漂移检查),端口表的 `layer` 描述,两版前端的形状检查。**已完成** |
 | L3 | 对拍:随机调度下所有者的不变式,与从 `Layer.v` 抽取的 `eff` 比较;两个插件交错设同一个目标,对照资源写法的错误终态。**已完成**:20 000 次运行、635 996 个快照全部一致,覆盖式写法 1 333 次终态错误 |
-| L4 | whale 的 `dns` 换成值层,在真实宿主上重跑 `edsl-whale` 场景;另做一个两插件都改 `dns` 的场景,对照原插件 |
+| L4 | whale 的 `dns` 换成值层,在真实宿主上重跑 `edsl-whale` 场景;另做一个两插件都改 `dns` 的场景,对照原插件。**已完成**,见下 |
+
+**L4 的结果(2026-11-30,npm 发布版 dsh 0.2.2-rc.5,`checker/real/run-l4.sh`)。** whale 改写的外层把 dns 资源换成
+`(put dnsOrder (record [set "ipv4first"]))`,资源模块 `dns.cjs` 删掉。`edsl-whale` 场景重跑,与之前相同(装上 ipv4first,
+停用后 verbatim,撞名回滚、P2 恢复、26 条路由照旧)。另一个改 dns 的插件有两种写法:`edsl-dns6` 是层(ipv6first,优先级 1),
+`edsl-dns4-ow`、`edsl-dns6-ow` 是覆盖式(资源记下旧值再写、释放写回,即原先的 dns 资源)。同一序列(两者装上、都停用、
+启用 X、再启用 Y、先停 X、再停 Y),每步读进程的 dns 解析序(宿主启动时是 verbatim):
+
+| 步骤 | 层:whale 改写 + dns6 | 覆盖式:dns4-ow + dns6-ow | 原插件 + dns6-ow |
+|---|---|---|---|
+| 两者装上 | ipv6first | ipv6first | ipv6first |
+| 都停用 | **verbatim** | ipv4first | ipv4first |
+| 启用 X | ipv4first | ipv4first | ipv4first |
+| 再启用 Y | ipv6first | ipv6first | ipv6first |
+| 先停 X | ipv6first | **ipv4first**(Y 还在) | ipv6first |
+| 再停 Y | **verbatim** | ipv4first | ipv4first(原插件已停) |
+
+层的一列每一步都等于存活层的 eff。覆盖式的一列正是 `layer_vs_store`:先停 X 时 X 写回它装上前的值,把还在的 Y 的值换掉;
+都停之后留下的是某个已卸载插件的值。原插件一列的错误来自两处:它从不恢复(B 类),dns6-ow 又写回了它的值。
+
+**发现:装上之前的漂移(9.1)在真实宿主上出现了。** 第一次运行时层的一列在"两者装上"是 ipv4first、之后一直不动:原插件在
+模块顶层调 `setDefaultResultOrder("ipv4first")`,whale 改写的资源 import 它时,dns6 的层已经到了,这次调用把所有者写的值改掉,
+所有者记为漂移,从此不再写(按第 3 节,不覆盖外人的值)。修法在载荷一侧:`engine.cjs` import 原插件之后把解析序原样还回去。
+import 是 acquire 的一部分,它在 dns 上的效应已经由那一层表达,去掉的只是覆盖式的副本。这说明"进程里别的代码不直接写目标"
+这条假设对改写的插件要由改写者兑现:原插件里的覆盖式写法要一处不剩地换成层。
 
 ## 9. 未决问题
 

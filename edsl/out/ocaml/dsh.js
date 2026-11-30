@@ -88,15 +88,15 @@ const edsl_whale_core = {
 const edsl_whale = {
   name: "edsl-whale",
   host: "dsh",
-  inject: ["events"],
+  inject: ["events", "dnsOrder"],
   local: [],
   optional: [],
   provide: [],
   exports: {},
   body: function* () {
-    const x1 = yield I.resource(payload("dsh/whale/dns.cjs"), ["ipv4first"]);
-    const x2 = yield I.resource(payload("dsh/whale/root.cjs"), [["webserver/index-inject"]]);
-    yield I.put("events", {"event": "webserver/index-inject", "handler": I.lazy("dsh/whale/payload.cjs", ["listener", x2, "webserver/index-inject"])});
+    yield I.put("dnsOrder", {"set": "ipv4first"});
+    const x1 = yield I.resource(payload("dsh/whale/root.cjs"), [["webserver/index-inject"]]);
+    yield I.put("events", {"event": "webserver/index-inject", "handler": I.lazy("dsh/whale/payload.cjs", ["listener", x1, "webserver/index-inject"])});
     yield I.spawn(edsl_whale_core);
     return;
   },
@@ -170,4 +170,46 @@ const edsl_wmcp = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp };
+const edsl_dns6 = {
+  name: "edsl-dns6",
+  host: "dsh",
+  inject: ["dnsOrder"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("dnsOrder", {"set": "ipv6first", "prio": 1});
+    return;
+  },
+};
+
+const edsl_dns4_ow = {
+  name: "edsl-dns4-ow",
+  host: "dsh",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(payload("dsh/overwrite-dns.cjs"), ["ipv4first"]);
+    return;
+  },
+};
+
+const edsl_dns6_ow = {
+  name: "edsl-dns6-ow",
+  host: "dsh",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(payload("dsh/overwrite-dns.cjs"), ["ipv6first"]);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow };

@@ -1,0 +1,71 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "proc",
+  "label": "两者装上"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-dns4-ow"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-dns6-ow"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "proc",
+  "label": "都停用"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-dns4-ow"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "proc",
+  "label": "启用 edsl-dns4-ow"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-dns6-ow"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "proc",
+  "label": "再启用 edsl-dns6-ow"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-dns4-ow"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "proc",
+  "label": "先停 edsl-dns4-ow"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-dns6-ow"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "proc",
+  "label": "再停 edsl-dns6-ow"
+ },
+ {
+  "op": "done"
+ }
+]

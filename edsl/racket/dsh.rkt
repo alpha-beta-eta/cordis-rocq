@@ -94,11 +94,11 @@
   (put webServer (record [tapIndex (js "dsh/whale/payload.cjs" "tap" h)])))
 
 ;; 外层: dns 解析序 (原插件在模块顶层设置, 从不恢复), 原插件 root 上的 index-inject 行 (不等服务),
-;; 再 spawn 内层.
+;; 再 spawn 内层. dns 解析序是层目标 dnsOrder 上的一层 (docs/LAYERS.md): 不写回旧值, 所有者从存活的层推导.
 (define-plugin edsl-whale
   #:host dsh
-  #:inject (events)
-  (resource "dsh/whale/dns.cjs" "ipv4first")
+  #:inject (events dnsOrder)
+  (put dnsOrder (record [set "ipv4first"]))
   (root <- resource "dsh/whale/root.cjs" (list "webserver/index-inject"))
   (put events (record [event "webserver/index-inject"]
                       [handler (js "dsh/whale/payload.cjs" "listener" root "webserver/index-inject")]))
@@ -209,3 +209,19 @@
     (resource "dsh/wmcp/agent.cjs" e (field ev agent)))
   (spawn edsl-wmcp-tools)
   (spawn edsl-wmcp-web))
+
+;; 分层在真实宿主上的对照 (docs/LAYERS.md stage L4): 另一个改 dns 解析序的插件.
+;; edsl-dns6 用层, 优先级 1, 高于 whale 的那一层; 两个 -ow 是覆盖式写法 (资源: acquire 记下旧值再写, release 写回旧值,
+;; 即 whale 改写原先的 dns 资源), 只用来对照.
+(define-plugin edsl-dns6
+  #:host dsh
+  #:inject (dnsOrder)
+  (put dnsOrder (record [set "ipv6first"] [prio 1])))
+
+(define-plugin edsl-dns4-ow
+  #:host dsh
+  (resource "dsh/overwrite-dns.cjs" "ipv4first"))
+
+(define-plugin edsl-dns6-ow
+  #:host dsh
+  (resource "dsh/overwrite-dns.cjs" "ipv6first"))

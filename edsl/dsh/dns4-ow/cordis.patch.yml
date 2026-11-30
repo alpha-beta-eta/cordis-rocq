@@ -1,0 +1,4 @@
+# 改 dns 解析序的 EDSL 插件 (覆盖式写法, ipv4first (对照用)), docs/LAYERS.md stage L4 的真实宿主对照.
+- insert:
+    - id: edsl-dns4-ow
+      name: edsl-dns4-ow

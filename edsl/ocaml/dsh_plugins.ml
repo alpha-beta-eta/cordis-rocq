@@ -68,16 +68,28 @@ module Make (S : Sym.S) = struct
                                 (put_port webServer (D.tap_index (js w [ str "tap"; h ])) done_)))))))
         : ([ `WebServer | `Credentials | `Connection | `Events ], [ `DeepseekAccount | `SessionTitle ], _) prog)
 
-  (* 外层: dns 解析序, 原插件 root 上的 index-inject 行, 再 spawn 内层 *)
+  (* 外层: dns 解析序 (层目标 dnsOrder 上的一层), 原插件 root 上的 index-inject 行, 再 spawn 内层 *)
   let whale =
-    plugin ~name:"edsl-whale" ~inject:[] ~ports:[ Port.decl events ] ~optional:[] ~provide:[]
-      (resource "dsh/whale/dns.cjs" [ str "ipv4first" ] (fun _ ->
-           resource "dsh/whale/root.cjs" [ list [ str "webserver/index-inject" ] ] (fun root ->
-               put_port events
-                 (D.listener ~event:(str "webserver/index-inject")
-                    ~handler:(js w [ str "listener"; root; str "webserver/index-inject" ]))
-                 (spawn whale_core done_)))
-        : ([ `Events ], _, _) prog)
+    plugin ~name:"edsl-whale" ~inject:[] ~ports:[ Port.decl events; Port.decl dnsOrder ] ~optional:[] ~provide:[]
+      (put_port dnsOrder (D.dns_order `Ipv4first)
+         (resource "dsh/whale/root.cjs" [ list [ str "webserver/index-inject" ] ] (fun root ->
+              put_port events
+                (D.listener ~event:(str "webserver/index-inject")
+                   ~handler:(js w [ str "listener"; root; str "webserver/index-inject" ]))
+                (spawn whale_core done_)))
+        : ([ `Events | `DnsOrder ], _, _) prog)
+
+  (* 分层在真实宿主上的对照 (同 ../racket/dsh.rkt): 层写法的 edsl-dns6, 覆盖式写法的两个 -ow *)
+  let dns6 =
+    plugin ~name:"edsl-dns6" ~inject:[] ~ports:[ Port.decl dnsOrder ] ~optional:[] ~provide:[]
+      (put_port dnsOrder (D.dns_order ~prio:1 `Ipv6first) done_ : ([ `DnsOrder ], _, _) prog)
+
+  let dns_ow name order =
+    plugin ~name ~host:Dsh.host ~inject:[] ~optional:[] ~provide:[]
+      (resource "dsh/overwrite-dns.cjs" [ str order ] (fun _ -> done_) : ([ `None ], _, _) prog)
+
+  let dns4_ow = dns_ow "edsl-dns4-ow" "ipv4first"
+  let dns6_ow = dns_ow "edsl-dns6-ow" "ipv6first"
 
   (* dsh-windows-mcp 0.2.11 的改写 (同 ../racket/dsh.rkt). 子 fiber: 原插件三次 ctx.inject(['tools']) 的部分 *)
   let wp = "dsh/wmcp/payload.cjs"
@@ -174,5 +186,5 @@ module Make (S : Sym.S) = struct
                               (spawn wmcp_tools (spawn wmcp_web done_))))))))
         : ([ `Wmcp | `Events ], [ `Sessions | `Agents ], [ `Wmcp ]) prog)
 
-  let plugins = [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin ]
+  let plugins = [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow ]
 end
