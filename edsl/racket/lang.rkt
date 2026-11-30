@@ -55,7 +55,9 @@
   ;; listen 要端口与处理器, 选项可省: 端口写成字面量时要在 0..65535 (0 由系统选), 选项写成 (record ...) 时
   ;; 字段只能是 host. connect 要 URL, 选项可省: URL 写成字面量时要以 ws:// 或 wss:// 开头, 选项写成 (record ...)
   ;; 时字段只能是 timeout (获取超时的毫秒数, 写成字面量时要是正整数).
-  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2)))
+  ;; watch 要路径与处理器, 选项可省: 路径写成字面量时要是非空字符串, 选项写成 (record ...) 时字段只能是
+  ;; recursive, 写成字面量时要是布尔.
+  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3)))
   (define (check-prim! p args)
     (define n (assq (syntax-e p) prims))
     (unless n
@@ -120,6 +122,21 @@
               (define ms (syntax-e v))
               (when (and (not (pair? ms)) (not (symbol? ms)) (not (and (exact-integer? ms) (> ms 0))))
                 (raise-syntax-error 'resource (format "connect 的超时要是正整数毫秒, 给了 ~a" ms) v)))]
+           [_ (void)]))]
+      [(watch)
+       (define p (syntax-e (car as)))
+       (when (and (not (pair? p)) (not (symbol? p)) (not (and (string? p) (> (string-length p) 0))))
+         (raise-syntax-error 'resource "watch 的路径要是非空字符串" (car as)))
+       (when (= (length as) 3)
+         (syntax-parse (caddr as)
+           #:datum-literals (record)
+           [(record [f:id v] ...)
+            (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))])
+              (unless (eq? (syntax-e f) 'recursive)
+                (raise-syntax-error 'resource (format "watch 没有选项 ~a (有: recursive)" (syntax-e f)) f))
+              (define b (syntax-e v))
+              (when (and (not (pair? b)) (not (symbol? b)) (not (boolean? b)))
+                (raise-syntax-error 'resource (format "watch 的 recursive 要是布尔, 给了 ~a" b) v)))]
            [_ (void)]))]))
   (define (port-read! who k)
     (define spec (port-spec k))

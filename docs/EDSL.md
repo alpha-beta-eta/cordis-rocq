@@ -170,7 +170,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
    provide 的值里的函数都包上可撤销的包装(`seal`),撤销对应的操作时作废,之后调用即抛 `revoked`。
    重新加载产生新的闭包,旧的不会复活。经别的插件转手贡献的函数会再包一层,任一层作废即作废。
 
-`resource` 也可以是运行时的原语(10.11 计时器、10.12 子进程、10.13 调用期作用域、10.14 服务器与连接),这时逆由运行时给出,不在这条义务之内。
+`resource` 也可以是运行时的原语(10.11 计时器、10.12 子进程、10.13 调用期作用域、10.14 服务器与连接、10.16 文件监视器),这时逆由运行时给出,不在这条义务之内。
 `resource` 的载荷模块在加载时 `require`,模块顶层代码会运行;这属于 `acquire` 的一部分,由同一条义务覆盖。
 可信基于是成为:垫片 + 生成器 + 载荷,载荷的义务是**工厂与模块顶层无外部效应、`release` 逆 `acquire`**。
 `release` 失败时的语义已在 `errors/Resource.v` 中定下:受管状态照常撤销,外部资源记为泄漏,只作诊断,
@@ -951,7 +951,7 @@ node lint.js out/racket/examples.js out/racket/dsh.js
 | id | 查什么 | 该怎么写 |
 |---|---|---|
 | `effect-module` | `require` 会直接作用于外部世界的模块:`child_process`、`net`、`http(s)`、`worker_threads`、`timers`、`vm`… | 经句柄或调用期作用域获取(`c.run`、`c.listen`…) |
-| `effect-api` | 引用 `setTimeout`/`setInterval`/`setImmediate`、`WebSocket`、`Worker`(起别名也算),`fs.watch`/`watchFile` | `c.timeout`、`connect` 原语;监视器还没有原语 |
+| `effect-api` | 引用 `setTimeout`/`setInterval`/`setImmediate`、`WebSocket`、`Worker`(起别名也算),`fs.watch`/`watchFile` | `c.timeout`、`connect` 原语、`watch` 原语(`c.watch`) |
 | `global` | `globalThis`、`global`、`window`;`process` 上除只读常量(`execPath`、`platform`…)以外的东西,包括 `process.env` | 跨实例的共享改为服务,环境放进子进程的 `env` |
 | `module-state` | 顶层的 `let`/`var`、顶层的可变容器(`new …`、数组或对象字面量)、顶层给属性赋值 | 状态放进资源(10.7 的资源句柄);不可变的用 `Object.freeze` |
 | `top-level` | 模块顶层的调用与语句(`require`、`Object.freeze`、`Symbol` 除外) | 模块顶层不能有外部效应(5.2) |
@@ -993,8 +993,56 @@ node lint.js out/racket/examples.js out/racket/dsh.js
 - dsh-whale-widget 0.4.2 报 60 处:模块级状态 30、全局 13、计时器等 9、顶层效应 6、效应模块 2;
 - dsh-windows-mcp 0.2.11 报 13 处。
 
-还没有做的:没有数据流,见上;监视器(`fs.watch`)还没有原语,只能报;lint 只覆盖服务端的载荷,客户端
+还没有做的:没有数据流,见上;~~监视器(`fs.watch`)还没有原语~~(已有,10.16);lint 只覆盖服务端的载荷,客户端
 (DOM)还没有 EDSL。
+
+### 10.16 运行时的原语:文件监视器(2026-11-30)
+
+```racket
+(resource watch "/tmp/edsl-watch" (js "payload/seen.js" "watcher") (record [recursive #t]))
+```
+
+OCaml 里是 `watch ?opts path handler k`,调用期作用域里是 `c.watch(path, handler, opts)`。
+
+- **获取**:`fs.watch(path)`。路径不存在时 Node 同步抛 ENOENT,即获取被拒:fiber 失败,已获取的前缀照常释放。
+  获取是同步的,不需要 10.14 的异步那一套。
+- **释放**:先作废、再关闭监视器。所以宿主已经排进队列的事件在释放之后也不交给处理器,与计时器(10.11)相同。
+- **处理器**:收到 `(eventType, filename)`,`eventType` 是 `"rename"` 或 `"change"`,`filename` 是相对被监视
+  路径的相对路径,用平台的分隔符(Windows 上是 `sub\b.txt`)。处理器通常是载荷闭包,第一个事件到来时才构造。
+- **选项**:只有 `recursive`(布尔,默认 false),连子目录一起监视。
+- **被监视的路径消失**(目录删掉):监视器只是不再有事件。撤销栈上的那一项照旧留着,与子进程自行退出相同,
+  不触发重载。监视器自己的错误被吞掉(Node 不挂 error 监听会抛)。
+- **不收 `fs.watchFile`**:它按间隔 stat 轮询,同样的事可以用 `watch` 或计时器写。
+
+审计里的监视器问题(PRIMITIVES.md 第 1 节,dsh-remote 的 auto-push)是"放在私有 Map 里统一回收,不能单独撤"。
+这里每个监视器各是撤销栈上的一项,随所在 fiber 撤销;在调用期作用域里获取的,可以用 `c.release` 单独撤。
+监视器的逆是贡献式的:每次获取一个新的监视器,释放只关它自己。
+
+载荷 lint(10.15)的 `effect-api` 对 `fs.watch` 的提示改为指向这个原语。
+
+**检查**:路径写成字面量时要是非空字符串,选项字段只能是 `recursive`,写成字面量时要是布尔。反例:
+`racket/bad/prim-watch.rkt`(想用轮询的 `interval`)、`prim-watch-recursive.rkt`。
+
+**测试**:`examples` 加了插件 `watcher`(监视 `/tmp/edsl-watch`,两版前端输出逐字相同)。
+
+`test/watch.js` 在 rt.js 上,用真实的文件系统,查 9 项:
+- 装上时处理器未构造;文件变化交给处理器,递归时子目录里的也算;
+- 卸载后不再有事件,而且操作系统里的监视器真的关了:用 `process.getActiveResourcesInfo()` 数 `FSEventWrap`,
+  不只是不交事件;
+- 宿主已把事件排进队列、随后释放,处理器收不到:临时截住 `fs.watch` 收到的回调,释放后再调用它;
+- 依赖离开时随插件关闭,回来后重新获取;
+- 路径不存在时获取被拒、前缀照常释放;被监视的目录消失不触发重载、不记泄漏;
+- 运行时的参数检查;
+- 调用期作用域里的 `c.watch`:可以提前释放,关闭作用域即关闭(监视器同样数到零)。
+
+`test/watch.mjs` 在真实 Cordis 上查 3 项,含依赖离开、插件卸载后不再有事件、没有泄漏。
+
+变异检查:不作废(排进队列的事件照交)、释放时只作废不关闭、`c.watch` 不登记进作用域,都会失败。第二个变异
+起初看不出来:只作废不关闭时事件同样收不到,监视器却还开着。所以才加了数 `FSEventWrap` 那一条。
+
+Windows 上用一次性脚本跑过:路径不存在被拒,递归事件收到,释放后没有新事件、监视器句柄归零。
+
+还没有做的:客户端(DOM)的监视器,等 EDSL 覆盖客户端时再做。
 
 ## 11. 待定问题
 

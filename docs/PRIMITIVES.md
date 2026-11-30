@@ -76,7 +76,8 @@ deepseek-harness 源码。
    服务器与出站连接**已完成**(EDSL.md 10.14):`(resource listen port handler [opts])`,端口被占即获取被拒;
    `(resource connect url [opts])`,WebSocket,有获取超时。两者都是异步获取:加载要被放弃时先让在途的获取
    落地、提交进撤销栈,再照常卸载,所以每个物理获取都由撤销栈释放。Worker 还没有。
-4. **客户端的 DOM 节点、全局监听、监视器**:等 EDSL 覆盖客户端时再做。
+4. **客户端的 DOM 节点、全局监听、监视器**:等 EDSL 覆盖客户端时再做。服务端的文件监视器**已完成**
+   (EDSL.md 10.16):`(resource watch path handler [opts])`,释放即关闭,每个监视器各是撤销栈上的一项。
 
 第 2 节的覆盖式写法不进原语库,作为对宿主的建议,与 PLUGIN-AUDIT.md 末尾的建议合并。
 

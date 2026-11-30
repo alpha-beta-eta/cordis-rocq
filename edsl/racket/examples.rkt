@@ -76,6 +76,12 @@
   (w <- resource connect "ws://127.0.0.1:18644/edsl")
   (put tools (record [name "link"] [prio 0] [exec (js "payload/wsend.js" w)])))
 
+;; 文件监视器: 路径不存在即加载失败; 处理器是载荷闭包, 第一个事件到来时才构造. 卸载即关闭, 之后不再有事件.
+(define-plugin watcher
+  #:inject (tools)
+  (resource watch "/tmp/edsl-watch" (js "payload/seen.js" "watcher") (record [recursive #t]))
+  (put tools (record [name "watched"] [prio 0] [exec (js "payload/echo.js" "watched")])))
+
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus
   #:inject (tools)

@@ -9,6 +9,7 @@ daemon: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 runner: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 web: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 link: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+watcher: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 shell-plus: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
 rank alias = 2
 rank config = 0
@@ -21,4 +22,5 @@ rank shell = 2
 rank shell-plus = 2
 rank ticker = 2
 rank tools-host = 0
+rank watcher = 2
 rank web = 2

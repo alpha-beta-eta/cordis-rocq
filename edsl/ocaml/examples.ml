@@ -84,11 +84,20 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "link"); ("prio", int 0); ("exec", js "payload/wsend.js" [ w ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
+  let watcher =
+    plugin ~name:"watcher" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (watch (str "/tmp/edsl-watch") (js "payload/seen.js" [ str "watcher" ])
+         ~opts:(record [ ("recursive", bool true) ])
+         (fun _ ->
+           put tools (record [ ("name", str "watched"); ("prio", int 0); ("exec", js "payload/echo.js" [ str "watched" ]) ])
+             done_)
+        : ([ `Tools ], _, _) prog)
+
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools (record [ ("name", str "ls"); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; shell_plus ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; shell_plus ]
 end

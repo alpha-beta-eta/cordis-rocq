@@ -10,7 +10,7 @@
 // 规则(id 用在报告与 allow 注释里):
 //   effect-module  require 会直接作用于外部世界的模块(child_process、net、http、worker_threads、timers…):
 //                  要经句柄或调用期作用域获取(c.process、c.listen…)
-//   effect-api     直接起计时器(setTimeout…)、new WebSocket / Worker、fs.watch:同上
+//   effect-api     直接起计时器(setTimeout…)、new WebSocket / Worker、fs.watch / watchFile:同上
 //   global         碰 globalThis / global / window,或 process 上除只读常量(execPath、platform…)以外的东西
 //   module-state   模块级可变状态:顶层的 let/var、顶层可变容器、顶层给属性赋值。状态要放在资源里,随卸载释放
 //   top-level      模块顶层的调用(require、Object.freeze、Symbol 除外):模块顶层不能有外部效应(5.2)
@@ -114,7 +114,7 @@ function lintModule(file, role) {
         else if (ts.isObjectBindingPattern(node.name))
           for (const e of node.name.elements) {
             const prop = e.propertyName ? e.propertyName.getText(sf) : e.name.getText(sf);
-            if (FS_WATCH.has(prop)) report(e, "effect-api", `fs.${prop}:监视器要随卸载关闭,还没有原语`);
+            if (FS_WATCH.has(prop)) report(e, "effect-api", `fs.${prop}:监视器要随卸载关闭,用 watch 原语或 c.watch`);
           }
       }
     }
@@ -125,7 +125,7 @@ function lintModule(file, role) {
       if (name === "eval" || name === "Function") report(node, "dynamic", `${name}:lint 追不到`);
       if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression)) {
         if (fsNames.has(e.expression.text) && FS_WATCH.has(e.name.text))
-          report(node, "effect-api", `fs.${e.name.text}:监视器要随卸载关闭,还没有原语`);
+          report(node, "effect-api", `fs.${e.name.text}:监视器要随卸载关闭,用 watch 原语或 c.watch`);
       }
     }
     if (ts.isNewExpression(node)) {

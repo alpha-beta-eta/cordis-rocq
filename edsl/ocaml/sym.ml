@@ -101,6 +101,8 @@ module type S = sig
   val listen : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 出站的 WebSocket 连接: URL, 可省的选项 (record: timeout, 获取超时的毫秒数); 异步获取, 连上才算获取到 *)
   val connect : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 文件监视器: 路径, 事件处理器, 可省的选项 (record: recursive); 路径不存在即获取被拒 *)
+  val watch : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 

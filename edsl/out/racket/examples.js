@@ -148,6 +148,18 @@ const link = {
   },
 };
 
+const watcher = {
+  name: "watcher",
+  inject: ["tools"],
+  optional: [],
+  provide: [],
+  body: function* () {
+    const x1 = yield I.resource(prim("watch"), ["/tmp/edsl-watch", I.lazy("payload/seen.js", ["watcher"]), {"recursive": true}]);
+    yield I.put("tools", {"name": "watched", "prio": 0, "exec": I.lazy("payload/echo.js", ["watched"])});
+    return;
+  },
+};
+
 const shell_plus = {
   name: "shell-plus",
   inject: ["tools"],
@@ -159,4 +171,4 @@ const shell_plus = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, shell_plus };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, shell_plus };

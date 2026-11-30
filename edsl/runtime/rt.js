@@ -116,6 +116,10 @@ const prims = {
     acquire(url, opts) { return connectOwned(url, opts); },
     release(w) { closeConnect(w); },
   },
+  watch: {
+    acquire(p, handler, opts) { return watchOwned(p, handler, opts); },
+    release(w) { closeWatch(w); },
+  },
 };
 
 // 监听端口的 HTTP 服务器:(s <- resource listen port handler [opts])。获取 = 在 host:port 上监听(port 为 0 时
@@ -246,6 +250,40 @@ function closeConnect(pub) {
   try { st.ws.close(1000); } catch (_) { /* 已经在关闭 */ }
 }
 
+// 文件监视器:(w <- resource watch path handler [opts])。获取 = fs.watch(path),路径不存在时同步失败(ENOENT),
+// 即获取被拒;释放 = 关闭监视器。handler 收到 (eventType, filename),eventType 是 "rename" 或 "change",
+// 通常是载荷闭包,第一个事件到来时才构造。release 先作废、再关闭,所以宿主已经排进队列的事件在释放之后也不交给
+// 处理器(与计时器相同)。opts 只有 recursive(布尔,默认 false):连子目录一起监视。
+//
+// 审计里的监视器问题(PRIMITIVES.md 第 1 节,dsh-remote 的 auto-push)是"放在私有 Map 里统一回收,不能单独撤":
+// 这里每个监视器各是撤销栈上的一项,随所在 fiber 撤销。被监视的路径消失时(目录删掉),监视器只是不再有事件,
+// 撤销栈上的那一项照旧留着,与子进程自行退出相同,不触发重载;监视器自己的错误吞掉(Node 不挂 error 监听会抛)。
+// fs.watchFile(按间隔 stat 轮询)不收:同样的事可以用 watch 或计时器写。
+const fsMod = require("fs");
+const watchers = new WeakMap();
+function watchOwned(p, handler, opts = {}) {
+  if (typeof p !== "string" || p === "") throw new Error(`watch: bad path ${JSON.stringify(p)}`);
+  if (typeof handler !== "function") throw new Error("watch: handler is not a function");
+  if (opts === null || typeof opts !== "object") throw new Error("watch: options must be a record");
+  for (const k of Object.keys(opts)) if (k !== "recursive") throw new Error(`watch: unknown option ${k}`);
+  const recursive = opts.recursive ?? false;
+  if (typeof recursive !== "boolean") throw new Error("watch: recursive must be a boolean");
+  const st = { live: true, watcher: null };
+  st.watcher = fsMod.watch(p, { recursive }, (eventType, filename) => {
+    if (st.live) handler(eventType, filename === null ? null : String(filename));
+  });
+  st.watcher.on("error", () => {});
+  const pub = Object.freeze({ path: p, recursive });
+  watchers.set(pub, st);
+  return pub;
+}
+function closeWatch(pub) {
+  const st = watchers.get(pub);
+  if (!st || !st.live) return;
+  st.live = false;
+  st.watcher.close();
+}
+
 // 调用期作用域:(c <- resource calls)。载荷闭包在调用期(工具执行、路由处理器)发起的工作,原先不归任何人:
 // 插件卸载后子进程照跑、计时器照响、请求照发(EDSL.md 5.2 末尾)。现在程序获取一个作用域,把句柄交给载荷,
 // 载荷在调用期经它获取:
@@ -254,6 +292,7 @@ function closeConnect(pub) {
 //   c.run(cmd, args, opts)       短命子进程:关掉 stdin,收集输出,兑现 { code, signal, stdout, stderr }
 //   c.timeout(ms, f)、c.interval(ms, f)   同计时器原语;单次的到时即移出作用域
 //   c.listen(port, handler, opts)、c.connect(url, opts)   同 listen、connect 原语,兑现获取到的东西;连接断开即移出
+//   c.watch(path, handler, opts)  同 watch 原语
 //   c.release(x)                 提前释放上面任一项获取的东西
 //   c.within(async (k) => ...)   开一个子作用域,函数兑现或拒绝时关闭:一次调用里获取的东西随调用结束释放
 //   c.signal                     作用域关闭时中止的 AbortSignal,交给 fetch 之类
@@ -327,6 +366,12 @@ function openScope() {
     // 作用域关闭是撤销栈上的一个原子步,等不了回答);否则登记。连接断开即移出作用域。
     listen(port, handler, opts) { live(); return later(prims.listen, prims.listen.acquire(port, handler, opts)); },
     connect(url, opts) { live(); return later(prims.connect, prims.connect.acquire(url, opts)); },
+    watch(p, handler, opts) {
+      live();
+      const w = prims.watch.acquire(p, handler, opts);
+      drops.set(w, add(() => prims.watch.release(w)));
+      return w;
+    },
     release(x) {
       const drop = drops.get(x);
       if (!drop) throw new Error("calls: not acquired in this scope");
