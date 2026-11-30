@@ -735,6 +735,16 @@ class Manager {
     if (pid === null || pid === undefined) return null;
     return this.select(name).pid === pid ? pid : null;
   }
+  // 子 fiber 继承来的选择已经过时:父 fiber 的视图里这个名字有解析,而现在选出的不是它
+  staleInherited(f, name) {
+    if (!this.scoped || f.parent === null) return false;
+    const sc = f.plugin.scope;
+    if (sc && sc.key === name) return false;
+    const p = this.fibers.get(f.parent);
+    if (!p || !p.view) return false;
+    const pid = Object.hasOwn(p.view, name) ? p.view[name] : p.view["?" + name];
+    return pid !== null && pid !== undefined && this.select(name).pid !== pid;
+  }
   // 私有依赖:沿父链找最近的、私有地提供 name 的祖先(Scoped 的 env)
   resolveLocal(f, name) {
     if (!this.scoped) return this.visible(name);
@@ -798,7 +808,13 @@ class Manager {
       if (p === null) return null;
       w[k] = p;
     }
-    for (const k of f.plugin.optional) w["?" + k] = this.resolveGlobal(f, k); // 可能为 null
+    for (const k of f.plugin.optional) {
+      const p = this.resolveGlobal(f, k); // 可能为 null:不在场
+      // 子 fiber 的可选名同样继承父 fiber 的选择(keys/theories/KeysOptional.v 的 expected):父 fiber 选了的、现在已过时的,
+      // 是过时而不是不在场,target 为 ⊥,与必需的导出依赖相同(起初读作不在场,子 fiber 照样开始;与 KeysOptional.v 的对拍查出)
+      if (p === null && this.staleInherited(f, k)) return null;
+      w["?" + k] = p;
+    }
     return w;
   }
   installed(f) { return f.phase !== "inactive"; }

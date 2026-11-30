@@ -379,8 +379,13 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
 的基组件是对 `(c, S)`，`S` 是上次 begin 时在场的可选名字；键的组件表 `xprog'` 把它读成 `c` 加上对 `S` 中每个名字的
 `Global` 依赖，程序取变体 `obody c (∈ S)`。在场名字的选择放在键扩展放所有选择的地方（`sel`）。
 
-- `X-Begin`：重新选择 `S`（`orecomp`）。子 fiber 只继承了必需导出依赖的选择，所以同时去掉上次为可选名字取的项、
-  换上它们现在的解析；然后是键的 `X-Begin`（根 fiber 选择全部，子 fiber 检查是当前的）。
+- `X-Begin`：重新选择 `S`（`orecomp`）。根 fiber 取现在的解析；子 fiber 不选择（键的规则，可选名也一样）：在场与否、
+  解析到哪里都取父 fiber 的选择（`expected`、`parent_sel`），去掉上次为可选名字取的项、换上这些；然后是键的
+  `X-Begin`（根 fiber 选择全部，子 fiber 检查是当前的）。父 fiber 没解析的名字读作不在场；静态义务 kSub 本来就把
+  可选名算在内。
+- 起初子 fiber 自己取现在的解析。与 rt.js 的逐步对拍（difftest/README.md "键卫生组合的对拍"）查出两者在"父 fiber
+  不声明子 fiber 的可选名"时分开：rt.js 读作不在场，起初的演算让子 fiber 自己选。按键的原则（子 fiber 从不选择）
+  改了演算。
 - `X-Step`、`X-Divert`、`X-Leave`：在场集合当前（`ofresh`）时是键的规则，否则强制卸载，同可选依赖扩展。
 
 | 定理 | 内容 |
@@ -410,11 +415,15 @@ begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`�
 
 **与 rt.js 的对照**（docs/EDSL.md 10.18 说"还没有形式化的组合"的两条）：
 
-- 可选依赖：rt.js 按导出名解析，没有唯一候选时读作缺席，与 `present` 相同。子 fiber：rt.js 取父 fiber 视图里的
-  选择（再检查它仍是当前的），这里子 fiber 在自己 begin 时取当前的解析；父 fiber 当前时两者相同。
+- 可选依赖：rt.js 按导出名解析，没有唯一候选时读作缺席，与 `present` 相同；子 fiber 取父 fiber 视图里的选择，与
+  `expected` 相同。对拍还查出 rt.js 一处：继承来的可选名的选择过时之后，rt.js 读作不在场、子 fiber 照样开始，演算要它
+  等（父 fiber 也过时，带着子树重来），与必需的导出依赖相同；已改 rt.js（`staleInherited`）。
 - 交集生命期：rt.js 只让作用域实例键由反应子 fiber 自己选，这里放宽为反应子 fiber 没继承到的任何导出依赖；多出来的
   那些在 rt.js 里解析不了（fiber 不 begin），链接期的 kSub 检查本来就禁止。
 
 **没有做的**：组合的终止、进展与合流（各扩展分别有，组合上没有重证；交集生命期本来就不覆盖合流）；可选依赖一侧的
-保守性（没有导出依赖的组合就是可选依赖扩展，需要 `ScopedCons.v` 那样的对应关系）；三者同时组合；rt.js 的组合模式与
-这里的步进函数的逐步对拍（`difftest/keys/` 现在只抽取 `Scoped.kstep`）。
+保守性（没有导出依赖的组合就是可选依赖扩展，需要 `ScopedCons.v` 那样的对应关系）；三者同时组合；Cordis 适配层一侧的
+组合（对拍只驱动 rt.js）。
+
+**与 rt.js 逐步对拍**（`difftest/ExtractKeysExt.v`、`difftest/keysext/`，见 difftest/README.md "键卫生组合的对拍"）：
+`kostep` 与 `kistep` 各一个组件库，长度 4 的 268 600 次与 72 424 次运行全部一致。

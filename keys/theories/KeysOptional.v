@@ -106,27 +106,50 @@ Section KeysOptional.
   (** The optional names of [c] that resolve now, in declared order. *)
   Definition present (γ : State) (c : C) : list N := filter (selected γ) (oopt (oprog c)).
 
-  (** The presence chosen at the last begin is the presence now. *)
+  (** A child never chooses, for optional names as for required ones (the
+      keys rule): it takes what its parent's selection says. The parent's
+      selection does not change while it is installed, so neither does
+      this. A name the parent does not resolve reads as absent; the static
+      obligation [kSub], which counts optional names, asks the parent to
+      declare every exported name its children depend on. *)
+  Definition parent_sel (γ : State) (f : Fiber) : Scoped.Env :=
+    match fparent f with
+    | Some p => match fibers γ p with Some fp => sel (fcomp fp) | None => [] end
+    | None => []
+    end.
+
+  Definition resolved_in (e : Scoped.Env) (y : N) : bool :=
+    match Scoped.assoc N_eq_dec y e with Some (_ :: _) => true | _ => false end.
+
+  (** The presence fiber [f] should have: the current resolution for a root,
+      its parent's for a child. *)
+  Definition expected (γ : State) (f : Fiber) : list N :=
+    let c := fst (base (fcomp f)) in
+    match fparent f with
+    | Some _ => filter (resolved_in (parent_sel γ f)) (oopt (oprog c))
+    | None => present γ c
+    end.
+
+  (** The presence chosen at the last begin is still the expected one. *)
   Definition ofresh (γ : State) (f : Fiber) : bool :=
-    let x := base (fcomp f) in
-    if list_eq_dec N_eq_dec (present γ (fst x)) (snd x) then true else false.
+    if list_eq_dec N_eq_dec (expected γ f) (snd (base (fcomp f))) then true else false.
 
   Definition scope_of (γ : State) (y : N) : Scoped.Scope := match select γ y with Some s => s | None => [] end.
 
   (** Re-choose the presence of fiber [n]. A child keeps the selection it
       inherited for its required exported dependencies, drops what it took
-      for optional names at an earlier begin, and takes the current
-      resolution of its present optional names; a root's whole selection
+      for optional names at an earlier begin, and takes its parent's
+      selection for its present optional names; a root's whole selection
       is chosen by the keys rule right after. (Optional names are assumed
       not to be required dependencies too; a child declaring both would
       not begin, which is safe.) *)
   Definition orecomp (γ : State) (n : nat) (f : Fiber) : State :=
     let x := fcomp f in
     let c := fst (base x) in
-    let S := present γ c in
+    let S := expected γ f in
     let sel' := match fparent f with
                 | Some _ => filter (fun p => negb (nmem N_eq_dec (fst p) (oopt (oprog c)))) (sel x)
-                            ++ map (fun y => (y, scope_of γ y)) (chosen c S)
+                            ++ map (fun y => (y, Scoped.assoc_or N_eq_dec y (parent_sel γ f))) (chosen c S)
                 | None => sel x
                 end in
     set_fiber Σ γ n (mkFiber Σ (mkXC (c, S) (scope x) (env x) sel' (tick x))
@@ -291,10 +314,13 @@ Section KeysOptional.
   Lemma present_noopt (γ : State) c : NoOptional -> present γ c = [].
   Proof. intros H; unfold present; rewrite H; reflexivity. Qed.
 
+  Lemma expected_noopt (γ : State) f : NoOptional -> expected γ f = [].
+  Proof. intros H; unfold expected, present; rewrite H; destruct (fparent f); reflexivity. Qed.
+
   Lemma ofresh_noopt (γ : State) n f :
     NoOptional -> Unchosen γ -> fibers γ n = Some f -> ofresh γ f = true.
   Proof.
-    intros H U Hn; unfold ofresh; rewrite present_noopt by exact H; rewrite (U n f Hn).
+    intros H U Hn; unfold ofresh; rewrite expected_noopt by exact H; rewrite (U n f Hn).
     destruct (list_eq_dec N_eq_dec [] []) as [_|Q]; [reflexivity | contradiction Q; reflexivity].
   Qed.
 
@@ -305,7 +331,7 @@ Section KeysOptional.
   Lemma orecomp_noopt (γ : State) n f :
     NoOptional -> Unchosen γ -> fibers γ n = Some f -> orecomp γ n f = γ.
   Proof.
-    intros H U Hn; unfold orecomp; rewrite present_noopt by exact H.
+    intros H U Hn; unfold orecomp; rewrite expected_noopt by exact H.
     assert (E : base (fcomp f) = (fst (base (fcomp f)), [])).
     { rewrite <- (U n f Hn); destruct (base (fcomp f)); reflexivity. }
     destruct γ as [nx F B ol il]; cbn in *; unfold set_fiber, with_fibers; cbn.

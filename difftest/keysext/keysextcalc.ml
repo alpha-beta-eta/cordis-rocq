@@ -1,0 +1,1603 @@
+
+type __ = Obj.t
+
+(** val negb : bool -> bool **)
+
+let negb = function
+| true -> false
+| false -> true
+
+(** val fst : ('a1 * 'a2) -> 'a1 **)
+
+let fst = function
+| (x, _) -> x
+
+(** val snd : ('a1 * 'a2) -> 'a2 **)
+
+let snd = function
+| (_, y) -> y
+
+(** val app : 'a1 list -> 'a1 list -> 'a1 list **)
+
+let rec app l m =
+  match l with
+  | [] -> m
+  | a :: l1 -> a :: (app l1 m)
+
+(** val add : int -> int -> int **)
+
+let rec add = (+)
+
+module Nat =
+ struct
+  (** val max : int -> int -> int **)
+
+  let rec max n m =
+    (fun fO fS n -> if n=0 then fO () else fS (n-1))
+      (fun _ -> m)
+      (fun n' ->
+      (fun fO fS n -> if n=0 then fO () else fS (n-1))
+        (fun _ -> n)
+        (fun m' -> Stdlib.Int.succ (max n' m'))
+        m)
+      n
+ end
+
+(** val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list **)
+
+let rec map f = function
+| [] -> []
+| a :: l0 -> (f a) :: (map f l0)
+
+(** val seq : int -> int -> int list **)
+
+let rec seq start len =
+  (fun fO fS n -> if n=0 then fO () else fS (n-1))
+    (fun _ -> [])
+    (fun len0 -> start :: (seq (Stdlib.Int.succ start) len0))
+    len
+
+(** val nth_error : 'a1 list -> int -> 'a1 option **)
+
+let rec nth_error l n =
+  (fun fO fS n -> if n=0 then fO () else fS (n-1))
+    (fun _ -> match l with
+              | [] -> None
+              | x :: _ -> Some x)
+    (fun n0 -> match l with
+               | [] -> None
+               | _ :: l' -> nth_error l' n0)
+    n
+
+(** val list_eq_dec : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list -> bool **)
+
+let rec list_eq_dec eq_dec l l' =
+  match l with
+  | [] -> (match l' with
+           | [] -> true
+           | _ :: _ -> false)
+  | y :: l0 ->
+    (match l' with
+     | [] -> false
+     | a :: l1 -> if eq_dec y a then list_eq_dec eq_dec l0 l1 else false)
+
+(** val flat_map : ('a1 -> 'a2 list) -> 'a1 list -> 'a2 list **)
+
+let rec flat_map f = function
+| [] -> []
+| x :: l0 -> app (f x) (flat_map f l0)
+
+(** val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1 **)
+
+let rec fold_right f a0 = function
+| [] -> a0
+| b :: l0 -> f b (fold_right f a0 l0)
+
+(** val existsb : ('a1 -> bool) -> 'a1 list -> bool **)
+
+let rec existsb f = function
+| [] -> false
+| a :: l0 -> (||) (f a) (existsb f l0)
+
+(** val forallb : ('a1 -> bool) -> 'a1 list -> bool **)
+
+let rec forallb f = function
+| [] -> true
+| a :: l0 -> (&&) (f a) (forallb f l0)
+
+(** val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list **)
+
+let rec filter f = function
+| [] -> []
+| x :: l0 -> if f x then x :: (filter f l0) else filter f l0
+
+(** val find : ('a1 -> bool) -> 'a1 list -> 'a1 option **)
+
+let rec find f = function
+| [] -> None
+| x :: tl -> if f x then Some x else find f tl
+
+type service =
+  __ -> int -> __ -> ((__ * (__ -> __)) * __) option
+  (* singleton inductive, whose constructor was Build_Service *)
+
+type st = __
+
+type op = __
+
+type out = __
+
+type ('k, 'c) prog =
+| PDone
+| PFail
+| POp of 'k * op * (out -> ('k, 'c) prog)
+| PProvide of 'k * st * ('k, 'c) prog
+| PSpawn of 'c * ('k, 'c) prog
+
+type ('k, 'c) component = { deps : 'k list; provs : 'k list;
+                            body : ('k, 'c) prog; reacts : 'c list }
+
+type err =
+| EUser
+| EOp
+| EUnresolved
+| EConflict
+
+type 'k undo =
+| UOp of 'k * int * int * (st -> st)
+| UProv of 'k * int
+| USpawn of int
+
+type 'k view = ('k * int) list
+
+type ('k, 'c) life =
+| Inactive of err option
+| Loading of ('k, 'c) prog * 'k undo list * 'k view
+| Active of 'k undo list * 'k view
+| Unloading of 'k undo list * 'k view * err option
+
+type ('k, 'c) fiber = { comp : 'c; parent : int option; disposed : bool;
+                        life0 : ('k, 'c) life }
+
+(** val comp : service -> ('a1, 'a2) fiber -> 'a2 **)
+
+let comp _ f =
+  f.comp
+
+(** val parent : service -> ('a1, 'a2) fiber -> int option **)
+
+let parent _ f =
+  f.parent
+
+(** val disposed : service -> ('a1, 'a2) fiber -> bool **)
+
+let disposed _ f =
+  f.disposed
+
+(** val life0 : service -> ('a1, 'a2) fiber -> ('a1, 'a2) life **)
+
+let life0 _ f =
+  f.life0
+
+type binding = { pid : int; owner : int; bst : st }
+
+type ('k, 'c) state = { next : int; fibers : (int -> ('k, 'c) fiber option);
+                        binds : ('k -> binding option);
+                        oplog : (int -> op option);
+                        inilog : (int -> st option) }
+
+(** val next : service -> ('a1, 'a2) state -> int **)
+
+let next _ s =
+  s.next
+
+(** val fibers :
+    service -> ('a1, 'a2) state -> int -> ('a1, 'a2) fiber option **)
+
+let fibers _ s =
+  s.fibers
+
+(** val binds : service -> ('a1, 'a2) state -> 'a1 -> binding option **)
+
+let binds _ s =
+  s.binds
+
+(** val init : service -> ('a1, 'a2) state **)
+
+let init _ =
+  { next = 0; fibers = (fun _ -> None); binds = (fun _ -> None); oplog =
+    (fun _ -> None); inilog = (fun _ -> None) }
+
+(** val keqb : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 -> bool **)
+
+let keqb k_eq_dec x y =
+  if k_eq_dec x y then true else false
+
+(** val kmem : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> bool **)
+
+let kmem k_eq_dec k ks =
+  existsb (keqb k_eq_dec k) ks
+
+(** val overlaps : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list -> bool **)
+
+let overlaps k_eq_dec ks1 ks2 =
+  existsb (fun k -> kmem k_eq_dec k ks2) ks1
+
+(** val fupd :
+    service -> (int -> ('a1, 'a2) fiber option) -> int -> ('a1, 'a2) fiber
+    option -> int -> ('a1, 'a2) fiber option **)
+
+let fupd _ f n o m =
+  if (=) m n then o else f m
+
+(** val bupd :
+    ('a1 -> 'a1 -> bool) -> service -> ('a1 -> binding option) -> 'a1 ->
+    binding option -> 'a1 -> binding option **)
+
+let bupd k_eq_dec _ b k o k' =
+  if keqb k_eq_dec k' k then o else b k'
+
+(** val names : service -> ('a1, 'a2) state -> int list **)
+
+let names _ _UU03b3_ =
+  seq 0 _UU03b3_.next
+
+(** val is_active : service -> ('a1, 'a2) life -> bool **)
+
+let is_active _ = function
+| Active (_, _) -> true
+| _ -> false
+
+(** val is_installed : service -> ('a1, 'a2) life -> bool **)
+
+let is_installed _ = function
+| Inactive _ -> false
+| _ -> true
+
+(** val view_of : service -> ('a1, 'a2) life -> 'a1 view **)
+
+let view_of _ = function
+| Inactive _ -> []
+| Loading (_, _, w) -> w
+| Active (_, w) -> w
+| Unloading (_, w, _) -> w
+
+(** val view_eq_dec : ('a1 -> 'a1 -> bool) -> 'a1 view -> 'a1 view -> bool **)
+
+let view_eq_dec k_eq_dec =
+  list_eq_dec (fun x y ->
+    let (k, n) = x in
+    let (k0, n0) = y in let s = k_eq_dec k k0 in if s then (=) n n0 else false)
+
+(** val lookup_view :
+    ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 view -> int option **)
+
+let rec lookup_view k_eq_dec k = function
+| [] -> None
+| p0 :: w' ->
+  let (k', p) = p0 in
+  if keqb k_eq_dec k k' then Some p else lookup_view k_eq_dec k w'
+
+(** val visible : service -> ('a1, 'a2) state -> 'a1 -> int option **)
+
+let visible _UU03a3_ _UU03b3_ k =
+  match _UU03b3_.binds k with
+  | Some b ->
+    (match _UU03b3_.fibers b.owner with
+     | Some f -> if is_active _UU03a3_ f.life0 then Some b.pid else None
+     | None -> None)
+  | None -> None
+
+(** val resolve :
+    service -> ('a1, 'a2) state -> 'a1 list -> 'a1 view option **)
+
+let rec resolve _UU03a3_ _UU03b3_ = function
+| [] -> Some []
+| k :: ks' ->
+  (match visible _UU03a3_ _UU03b3_ k with
+   | Some p ->
+     (match resolve _UU03a3_ _UU03b3_ ks' with
+      | Some w -> Some ((k, p) :: w)
+      | None -> None)
+   | None -> None)
+
+(** val target :
+    service -> ('a2 -> ('a1, 'a2) component) -> ('a1, 'a2) state -> int ->
+    'a1 view option **)
+
+let target _UU03a3_ prog0 _UU03b3_ n =
+  match _UU03b3_.fibers n with
+  | Some f ->
+    if f.disposed then None else resolve _UU03a3_ _UU03b3_ (prog0 f.comp).deps
+  | None -> None
+
+(** val target_is :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) component) -> ('a1,
+    'a2) state -> int -> 'a1 view -> bool **)
+
+let target_is k_eq_dec _UU03a3_ prog0 _UU03b3_ n w =
+  match target _UU03a3_ prog0 _UU03b3_ n with
+  | Some w' -> if view_eq_dec k_eq_dec w w' then true else false
+  | None -> false
+
+(** val may_step :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) component) -> ('a1,
+    'a2) state -> int -> ('a1, 'a2) prog -> 'a1 view -> bool **)
+
+let may_step k_eq_dec _UU03a3_ prog0 _UU03b3_ n p w =
+  match p with
+  | PDone -> target_is k_eq_dec _UU03a3_ prog0 _UU03b3_ n w
+  | _ -> true
+
+(** val resolves : service -> ('a1, 'a2) state -> int -> int -> bool **)
+
+let resolves _UU03a3_ _UU03b3_ m p =
+  match _UU03b3_.fibers m with
+  | Some f ->
+    (&&) (is_installed _UU03a3_ f.life0)
+      (existsb (fun kp -> (=) (snd kp) p) (view_of _UU03a3_ f.life0))
+  | None -> false
+
+(** val relied : service -> ('a1, 'a2) state -> int -> int -> bool **)
+
+let relied _UU03a3_ _UU03b3_ n p =
+  existsb (fun m -> (&&) (negb ((=) m n)) (resolves _UU03a3_ _UU03b3_ m p))
+    (names _UU03a3_ _UU03b3_)
+
+(** val held : service -> ('a1, 'a2) state -> int -> 'a1 undo list -> bool **)
+
+let held _UU03a3_ _UU03b3_ n acc =
+  existsb (fun u ->
+    match u with
+    | UProv (_, p) -> relied _UU03a3_ _UU03b3_ n p
+    | _ -> false) acc
+
+(** val has_child : service -> ('a1, 'a2) state -> int -> bool **)
+
+let has_child _UU03a3_ _UU03b3_ n =
+  existsb (fun m ->
+    match _UU03b3_.fibers m with
+    | Some f -> (match f.parent with
+                 | Some q -> (=) q n
+                 | None -> false)
+    | None -> false) (names _UU03a3_ _UU03b3_)
+
+(** val conflict :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) component) -> ('a1,
+    'a2) state -> 'a2 -> bool **)
+
+let conflict k_eq_dec _UU03a3_ prog0 _UU03b3_ c =
+  existsb (fun m ->
+    match _UU03b3_.fibers m with
+    | Some f -> overlaps k_eq_dec (prog0 c).provs (prog0 f.comp).provs
+    | None -> false) (names _UU03a3_ _UU03b3_)
+
+(** val with_fibers :
+    service -> ('a1, 'a2) state -> (int -> ('a1, 'a2) fiber option) -> ('a1,
+    'a2) state **)
+
+let with_fibers _ _UU03b3_ f =
+  { next = _UU03b3_.next; fibers = f; binds = _UU03b3_.binds; oplog =
+    _UU03b3_.oplog; inilog = _UU03b3_.inilog }
+
+(** val with_binds :
+    service -> ('a1, 'a2) state -> ('a1 -> binding option) -> ('a1, 'a2) state **)
+
+let with_binds _ _UU03b3_ b =
+  { next = _UU03b3_.next; fibers = _UU03b3_.fibers; binds = b; oplog =
+    _UU03b3_.oplog; inilog = _UU03b3_.inilog }
+
+(** val bump : service -> ('a1, 'a2) state -> ('a1, 'a2) state **)
+
+let bump _ _UU03b3_ =
+  { next = (Stdlib.Int.succ _UU03b3_.next); fibers = _UU03b3_.fibers; binds =
+    _UU03b3_.binds; oplog = _UU03b3_.oplog; inilog = _UU03b3_.inilog }
+
+(** val log_op :
+    service -> ('a1, 'a2) state -> int -> op -> ('a1, 'a2) state **)
+
+let log_op _ _UU03b3_ t a =
+  { next = _UU03b3_.next; fibers = _UU03b3_.fibers; binds = _UU03b3_.binds;
+    oplog = (fun t' -> if (=) t' t then Some a else _UU03b3_.oplog t');
+    inilog = _UU03b3_.inilog }
+
+(** val log_ini :
+    service -> ('a1, 'a2) state -> int -> st -> ('a1, 'a2) state **)
+
+let log_ini _ _UU03b3_ p s =
+  { next = _UU03b3_.next; fibers = _UU03b3_.fibers; binds = _UU03b3_.binds;
+    oplog = _UU03b3_.oplog; inilog = (fun p' ->
+    if (=) p' p then Some s else _UU03b3_.inilog p') }
+
+(** val set_fiber :
+    service -> ('a1, 'a2) state -> int -> ('a1, 'a2) fiber -> ('a1, 'a2) state **)
+
+let set_fiber _UU03a3_ _UU03b3_ n f =
+  with_fibers _UU03a3_ _UU03b3_ (fupd _UU03a3_ _UU03b3_.fibers n (Some f))
+
+(** val set_life :
+    service -> ('a1, 'a2) state -> int -> ('a1, 'a2) fiber -> ('a1, 'a2) life
+    -> ('a1, 'a2) state **)
+
+let set_life _UU03a3_ _UU03b3_ n f l =
+  set_fiber _UU03a3_ _UU03b3_ n { comp = f.comp; parent = f.parent;
+    disposed = f.disposed; life0 = l }
+
+type 'c label =
+| OInsert of 'c
+| ODispose of int
+| OReset of int
+| LBegin of int
+| LStep of int
+| LDivert of int
+| LLeave of int
+| LUndo of int
+| LRetireChild of int
+| LUnloaded of int
+| LRemove of int
+| OReact of int * int
+| ORestart of int
+
+(** val load_step :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) component) -> ('a1,
+    'a2) state -> int -> ('a1, 'a2) fiber -> ('a1, 'a2) prog -> 'a1 undo list
+    -> 'a1 view -> ('a1, 'a2) state **)
+
+let load_step k_eq_dec _UU03a3_ prog0 _UU03b3_ n f p acc w =
+  let fail = fun z ->
+    set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, (Some z)))
+  in
+  (match p with
+   | PDone -> set_life _UU03a3_ _UU03b3_ n f (Active (acc, w))
+   | PFail -> fail EUser
+   | POp (k, a, _UU03ba_) ->
+     let rp =
+       if kmem k_eq_dec k (prog0 f.comp).deps
+       then lookup_view k_eq_dec k w
+       else (match _UU03b3_.binds k with
+             | Some b -> if (=) b.owner n then Some b.pid else None
+             | None -> None)
+     in
+     (match rp with
+      | Some p0 ->
+        (match _UU03b3_.binds k with
+         | Some b ->
+           if (=) b.pid p0
+           then (match _UU03a3_ a _UU03b3_.next b.bst with
+                 | Some p1 ->
+                   let (p2, o) = p1 in
+                   let (s', g) = p2 in
+                   let _UU03b3_1 =
+                     bump _UU03a3_
+                       (log_op _UU03a3_
+                         (with_binds _UU03a3_ _UU03b3_
+                           (bupd k_eq_dec _UU03a3_ _UU03b3_.binds k (Some
+                             { pid = b.pid; owner = b.owner; bst = s' })))
+                         _UU03b3_.next a)
+                   in
+                   set_life _UU03a3_ _UU03b3_1 n f (Loading ((_UU03ba_ o),
+                     ((UOp (k, p0, _UU03b3_.next, g)) :: acc), w))
+                 | None ->
+                   set_life _UU03a3_ (bump _UU03a3_ _UU03b3_) n f (Unloading
+                     (acc, w, (Some EOp))))
+           else fail EUnresolved
+         | None -> fail EUnresolved)
+      | None -> fail EUnresolved)
+   | PProvide (k, s, p') ->
+     if kmem k_eq_dec k (prog0 f.comp).provs
+     then (match _UU03b3_.binds k with
+           | Some _ -> fail EConflict
+           | None ->
+             let p0 = _UU03b3_.next in
+             let _UU03b3_1 =
+               bump _UU03a3_
+                 (log_ini _UU03a3_
+                   (with_binds _UU03a3_ _UU03b3_
+                     (bupd k_eq_dec _UU03a3_ _UU03b3_.binds k (Some { pid =
+                       p0; owner = n; bst = s })))
+                   p0 s)
+             in
+             set_life _UU03a3_ _UU03b3_1 n f (Loading (p', ((UProv (k,
+               p0)) :: acc), w)))
+     else fail EConflict
+   | PSpawn (c, p') ->
+     if conflict k_eq_dec _UU03a3_ prog0 _UU03b3_ c
+     then fail EConflict
+     else let m = _UU03b3_.next in
+          let _UU03b3_1 =
+            bump _UU03a3_
+              (with_fibers _UU03a3_ _UU03b3_
+                (fupd _UU03a3_ _UU03b3_.fibers m (Some { comp = c; parent =
+                  (Some n); disposed = false; life0 = (Inactive None) })))
+          in
+          set_life _UU03a3_ _UU03b3_1 n f (Loading (p', ((USpawn m) :: acc),
+            w)))
+
+(** val undo_step :
+    ('a1 -> 'a1 -> bool) -> service -> ('a1, 'a2) state -> int -> ('a1, 'a2)
+    fiber -> 'a1 undo -> 'a1 undo list -> 'a1 view -> err option -> ('a1,
+    'a2) state option **)
+
+let undo_step k_eq_dec _UU03a3_ _UU03b3_ n f u acc w z =
+  let continue = fun _UU03b3_' -> Some
+    (set_life _UU03a3_ _UU03b3_' n f (Unloading (acc, w, z)))
+  in
+  (match u with
+   | UOp (k, p, _, g) ->
+     (match _UU03b3_.binds k with
+      | Some b ->
+        if (=) b.pid p
+        then continue
+               (with_binds _UU03a3_ _UU03b3_
+                 (bupd k_eq_dec _UU03a3_ _UU03b3_.binds k (Some { pid =
+                   b.pid; owner = b.owner; bst = (g b.bst) })))
+        else continue _UU03b3_
+      | None -> continue _UU03b3_)
+   | UProv (k, p) ->
+     if relied _UU03a3_ _UU03b3_ n p
+     then None
+     else (match _UU03b3_.binds k with
+           | Some b ->
+             if (=) b.pid p
+             then continue
+                    (with_binds _UU03a3_ _UU03b3_
+                      (bupd k_eq_dec _UU03a3_ _UU03b3_.binds k None))
+             else continue _UU03b3_
+           | None -> continue _UU03b3_)
+   | USpawn m ->
+     (match _UU03b3_.fibers m with
+      | Some _ -> None
+      | None -> continue _UU03b3_))
+
+(** val step :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) component) -> ('a1,
+    'a2) state -> 'a2 label -> ('a1, 'a2) state option **)
+
+let step k_eq_dec _UU03a3_ prog0 _UU03b3_ = function
+| OInsert c ->
+  if conflict k_eq_dec _UU03a3_ prog0 _UU03b3_ c
+  then None
+  else Some
+         (bump _UU03a3_
+           (with_fibers _UU03a3_ _UU03b3_
+             (fupd _UU03a3_ _UU03b3_.fibers _UU03b3_.next (Some { comp = c;
+               parent = None; disposed = false; life0 = (Inactive None) }))))
+| ODispose n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     Some
+       (set_fiber _UU03a3_ _UU03b3_ n { comp = f.comp; parent = f.parent;
+         disposed = true; life0 = f.life0 })
+   | None -> None)
+| OReset n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Inactive z ->
+        (match z with
+         | Some _ -> Some (set_life _UU03a3_ _UU03b3_ n f (Inactive None))
+         | None -> None)
+      | _ -> None)
+   | None -> None)
+| LBegin n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Inactive z ->
+        (match z with
+         | Some _ -> None
+         | None ->
+           (match target _UU03a3_ prog0 _UU03b3_ n with
+            | Some w ->
+              Some
+                (set_life _UU03a3_ _UU03b3_ n f (Loading
+                  ((prog0 f.comp).body, [], w)))
+            | None -> None))
+      | _ -> None)
+   | None -> None)
+| LStep n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Loading (p, acc, w) ->
+        if may_step k_eq_dec _UU03a3_ prog0 _UU03b3_ n p w
+        then Some (load_step k_eq_dec _UU03a3_ prog0 _UU03b3_ n f p acc w)
+        else None
+      | _ -> None)
+   | None -> None)
+| LDivert n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Loading (_, acc, w) ->
+        if target_is k_eq_dec _UU03a3_ prog0 _UU03b3_ n w
+        then None
+        else Some (set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, None)))
+      | _ -> None)
+   | None -> None)
+| LLeave n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Active (acc, w) ->
+        if target_is k_eq_dec _UU03a3_ prog0 _UU03b3_ n w
+        then None
+        else Some (set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, None)))
+      | _ -> None)
+   | None -> None)
+| LUndo n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Unloading (acc0, w, z) ->
+        (match acc0 with
+         | [] -> None
+         | u :: acc ->
+           if held _UU03a3_ _UU03b3_ n (u :: acc)
+           then None
+           else undo_step k_eq_dec _UU03a3_ _UU03b3_ n f u acc w z)
+      | _ -> None)
+   | None -> None)
+| LRetireChild n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Unloading (acc0, _, _) ->
+        (match acc0 with
+         | [] -> None
+         | u :: acc ->
+           (match u with
+            | USpawn m ->
+              (match _UU03b3_.fibers m with
+               | Some g ->
+                 if (||) (held _UU03a3_ _UU03b3_ n ((USpawn m) :: acc))
+                      g.disposed
+                 then None
+                 else Some
+                        (set_fiber _UU03a3_ _UU03b3_ m { comp = g.comp;
+                          parent = g.parent; disposed = true; life0 =
+                          g.life0 })
+               | None -> None)
+            | _ -> None))
+      | _ -> None)
+   | None -> None)
+| LUnloaded n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Unloading (acc, _, z) ->
+        (match acc with
+         | [] -> Some (set_life _UU03a3_ _UU03b3_ n f (Inactive z))
+         | _ :: _ -> None)
+      | _ -> None)
+   | None -> None)
+| LRemove n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Inactive _ ->
+        if (&&) f.disposed (negb (has_child _UU03a3_ _UU03b3_ n))
+        then Some
+               (with_fibers _UU03a3_ _UU03b3_
+                 (fupd _UU03a3_ _UU03b3_.fibers n None))
+        else None
+      | _ -> None)
+   | None -> None)
+| OReact (n, i) ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Active (acc, w) ->
+        (match nth_error (prog0 f.comp).reacts i with
+         | Some c ->
+           if (||) f.disposed (conflict k_eq_dec _UU03a3_ prog0 _UU03b3_ c)
+           then None
+           else let m = _UU03b3_.next in
+                let _UU03b3_1 =
+                  bump _UU03a3_
+                    (with_fibers _UU03a3_ _UU03b3_
+                      (fupd _UU03a3_ _UU03b3_.fibers m (Some { comp = c;
+                        parent = (Some n); disposed = false; life0 =
+                        (Inactive None) })))
+                in
+                Some
+                (set_life _UU03a3_ _UU03b3_1 n f (Active (((USpawn
+                  m) :: acc), w)))
+         | None -> None)
+      | _ -> None)
+   | None -> None)
+| ORestart n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     if f.disposed
+     then None
+     else (match f.life0 with
+           | Loading (_, acc, w) ->
+             Some (set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, None)))
+           | Active (acc, w) ->
+             Some (set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, None)))
+           | _ -> None)
+   | None -> None)
+
+(** val lifecycle_labels : int -> 'a1 label list **)
+
+let lifecycle_labels n =
+  (LBegin n) :: ((LStep n) :: ((LDivert n) :: ((LLeave n) :: ((LUndo
+    n) :: ((LRetireChild n) :: ((LUnloaded n) :: ((LRemove n) :: [])))))))
+
+type 'cb lOp =
+| LOn of 'cb
+| LPrepend of 'cb
+
+(** val remove_first : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> 'a1 list **)
+
+let rec remove_first cb_eq_dec cb = function
+| [] -> []
+| x :: s' ->
+  if cb_eq_dec x cb then s' else x :: (remove_first cb_eq_dec cb s')
+
+(** val lrun :
+    ('a1 -> 'a1 -> bool) -> 'a1 lOp -> int -> 'a1 list -> (('a1 list * ('a1
+    list -> 'a1 list)) * unit) option **)
+
+let lrun cb_eq_dec a _ s =
+  match a with
+  | LOn cb -> Some (((app s (cb :: [])), (remove_first cb_eq_dec cb)), ())
+  | LPrepend cb -> Some (((cb :: s), (remove_first cb_eq_dec cb)), ())
+
+(** val listeners : ('a1 -> 'a1 -> bool) -> service **)
+
+let listeners cb_eq_dec =
+  Obj.magic lrun cb_eq_dec
+
+type seg =
+| Rt of int
+| Sp of int
+| Re of int * int
+
+type scope = seg list
+
+(** val seg_eq_dec : seg -> seg -> bool **)
+
+let seg_eq_dec a b =
+  match a with
+  | Rt n -> (match b with
+             | Rt n0 -> (=) n n0
+             | _ -> false)
+  | Sp j -> (match b with
+             | Sp j0 -> (=) j j0
+             | _ -> false)
+  | Re (i, t) ->
+    (match b with
+     | Re (i0, t0) -> if (=) i i0 then (=) t t0 else false
+     | _ -> false)
+
+(** val scope_eq_dec : scope -> scope -> bool **)
+
+let scope_eq_dec =
+  list_eq_dec seg_eq_dec
+
+type 'n key = scope * 'n
+
+(** val key_eq_dec : ('a1 -> 'a1 -> bool) -> 'a1 key -> 'a1 key -> bool **)
+
+let key_eq_dec n_eq_dec a b =
+  let (a0, b0) = a in
+  let (s, n) = b in if scope_eq_dec a0 s then n_eq_dec b0 n else false
+
+(** val neqb : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 -> bool **)
+
+let neqb n_eq_dec x y =
+  if n_eq_dec x y then true else false
+
+(** val nmem : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> bool **)
+
+let nmem n_eq_dec x xs =
+  existsb (neqb n_eq_dec x) xs
+
+(** val scope_eqb : scope -> scope -> bool **)
+
+let scope_eqb a b =
+  if scope_eq_dec a b then true else false
+
+type 'n dep =
+| Local of 'n
+| Global of 'n
+
+(** val dname : 'a1 dep -> 'a1 **)
+
+let dname = function
+| Local x -> x
+| Global x -> x
+
+type ('n, 'c) xComponent = { xdeps : 'n dep list; xprivs : 'n list;
+                             xexports : 'n list; xprio : ('n -> int);
+                             xbody : ('n, 'c) prog; xreacts : 'c list;
+                             xinst : int }
+
+type 'n env = ('n * scope) list
+
+(** val assoc : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 env -> scope option **)
+
+let rec assoc n_eq_dec x = function
+| [] -> None
+| p :: e' ->
+  let (y, s) = p in if neqb n_eq_dec x y then Some s else assoc n_eq_dec x e'
+
+(** val assoc_or : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 env -> scope **)
+
+let assoc_or n_eq_dec x e =
+  match assoc n_eq_dec x e with
+  | Some s -> s
+  | None -> []
+
+type ('n, 'c) xC = { base : 'c; scope0 : scope; env0 : 'n env; sel : 
+                     'n env; tick : int }
+
+(** val base : ('a1, 'a2) xC -> 'a2 **)
+
+let base x =
+  x.base
+
+(** val scope0 : ('a1, 'a2) xC -> scope **)
+
+let scope0 x =
+  x.scope0
+
+(** val sel : ('a1, 'a2) xC -> 'a1 env **)
+
+let sel x =
+  x.sel
+
+(** val xprovs :
+    service -> ('a2 -> ('a1, 'a2) xComponent) -> 'a2 -> 'a1 list **)
+
+let xprovs _ xprog c =
+  app (xprog c).xprivs (xprog c).xexports
+
+(** val dkey : ('a1 -> 'a1 -> bool) -> ('a1, 'a2) xC -> 'a1 dep -> 'a1 key **)
+
+let dkey n_eq_dec x = function
+| Local y -> ((assoc_or n_eq_dec y x.env0), y)
+| Global y -> ((assoc_or n_eq_dec y x.sel), y)
+
+(** val keyof :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) ->
+    ('a1, 'a2) xC -> 'a1 -> 'a1 key **)
+
+let keyof n_eq_dec _ xprog x y =
+  match find (fun d -> neqb n_eq_dec (dname d) y) (xprog x.base).xdeps with
+  | Some d -> dkey n_eq_dec x d
+  | None -> (x.scope0, y)
+
+(** val child_env :
+    service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1, 'a2) xC -> 'a1 env **)
+
+let child_env _ xprog x =
+  app (map (fun y -> (y, x.scope0)) (xprog x.base).xprivs) x.env0
+
+(** val omap : ('a1 -> 'a2 option) -> 'a1 list -> 'a2 list **)
+
+let rec omap g = function
+| [] -> []
+| a :: l' -> (match g a with
+              | Some b -> b :: (omap g l')
+              | None -> omap g l')
+
+(** val globals :
+    service -> ('a2 -> ('a1, 'a2) xComponent) -> 'a2 -> 'a1 list **)
+
+let globals _ xprog c =
+  omap (fun d -> match d with
+                 | Local _ -> None
+                 | Global y -> Some y)
+    (xprog c).xdeps
+
+(** val inherit0 :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) ->
+    ('a1, 'a2) xC -> 'a2 -> 'a1 env **)
+
+let inherit0 n_eq_dec _UU03a3_ xprog x c =
+  map (fun y -> (y, (assoc_or n_eq_dec y x.sel))) (globals _UU03a3_ xprog c)
+
+(** val child :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) ->
+    ('a1, 'a2) xC -> seg -> 'a2 -> ('a1, 'a2) xC **)
+
+let child n_eq_dec _UU03a3_ xprog x s c =
+  { base = c; scope0 = (s :: x.scope0); env0 = (child_env _UU03a3_ xprog x);
+    sel = (inherit0 n_eq_dec _UU03a3_ xprog x c); tick = 0 }
+
+(** val lift :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) ->
+    ('a1, 'a2) xC -> int -> ('a1, 'a2) prog -> ('a1 key, ('a1, 'a2) xC) prog **)
+
+let rec lift n_eq_dec _UU03a3_ xprog x j = function
+| PDone -> PDone
+| PFail -> PFail
+| POp (y, a, _UU03ba_) ->
+  POp ((keyof n_eq_dec _UU03a3_ xprog x y), a, (fun o ->
+    lift n_eq_dec _UU03a3_ xprog x j (_UU03ba_ o)))
+| PProvide (y, st0, q) ->
+  PProvide ((x.scope0, y), st0, (lift n_eq_dec _UU03a3_ xprog x j q))
+| PSpawn (c, q) ->
+  PSpawn ((child n_eq_dec _UU03a3_ xprog x (Sp j) c),
+    (lift n_eq_dec _UU03a3_ xprog x (Stdlib.Int.succ j) q))
+
+(** val handlers :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) ->
+    ('a1, 'a2) xC -> int -> 'a2 list -> ('a1, 'a2) xC list **)
+
+let rec handlers n_eq_dec _UU03a3_ xprog x i = function
+| [] -> []
+| c :: cs' ->
+  (child n_eq_dec _UU03a3_ xprog x (Re (i, x.tick)) c) :: (handlers n_eq_dec
+                                                            _UU03a3_ xprog x
+                                                            (Stdlib.Int.succ
+                                                            i) cs')
+
+(** val prog' :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) ->
+    ('a1, 'a2) xC -> ('a1 key, ('a1, 'a2) xC) component **)
+
+let prog' n_eq_dec _UU03a3_ xprog x =
+  let xc = xprog x.base in
+  { deps = (map (dkey n_eq_dec x) xc.xdeps); provs =
+  (map (fun x0 -> (x.scope0, x0)) (xprovs _UU03a3_ xprog x.base)); body =
+  (lift n_eq_dec _UU03a3_ xprog x 0 xc.xbody); reacts =
+  (handlers n_eq_dec _UU03a3_ xprog x 0 xc.xreacts) }
+
+(** val candidate :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> 'a1 -> int -> (scope * int) option **)
+
+let candidate n_eq_dec _UU03a3_ xprog _UU03b3_ y m =
+  match _UU03b3_.fibers m with
+  | Some f ->
+    let x = f.comp in
+    if nmem n_eq_dec y (xprog x.base).xexports
+    then (match visible _UU03a3_ _UU03b3_ (x.scope0, y) with
+          | Some _ -> Some (x.scope0, ((xprog x.base).xprio y))
+          | None -> None)
+    else None
+  | None -> None
+
+(** val candidates :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> 'a1 -> (scope * int) list **)
+
+let candidates n_eq_dec _UU03a3_ xprog _UU03b3_ y =
+  omap (candidate n_eq_dec _UU03a3_ xprog _UU03b3_ y)
+    (names _UU03a3_ _UU03b3_)
+
+(** val select :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> 'a1 -> scope option **)
+
+let select n_eq_dec _UU03a3_ xprog _UU03b3_ y =
+  let cs = candidates n_eq_dec _UU03a3_ xprog _UU03b3_ y in
+  let top = fold_right (fun c m -> Nat.max (snd c) m) 0 cs in
+  (match filter (fun c -> (=) (snd c) top) cs with
+   | [] -> None
+   | p :: l -> let (s, _) = p in (match l with
+                                  | [] -> Some s
+                                  | _ :: _ -> None))
+
+(** val selected :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> 'a1 -> bool **)
+
+let selected n_eq_dec _UU03a3_ xprog _UU03b3_ y =
+  match select n_eq_dec _UU03a3_ xprog _UU03b3_ y with
+  | Some _ -> true
+  | None -> false
+
+(** val all_selected :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> 'a2 -> bool **)
+
+let all_selected n_eq_dec _UU03a3_ xprog _UU03b3_ c =
+  forallb (selected n_eq_dec _UU03a3_ xprog _UU03b3_)
+    (globals _UU03a3_ xprog c)
+
+(** val choose :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> 'a2 -> 'a1 env **)
+
+let choose n_eq_dec _UU03a3_ xprog _UU03b3_ c =
+  map (fun y -> (y,
+    (match select n_eq_dec _UU03a3_ xprog _UU03b3_ y with
+     | Some s -> s
+     | None -> [])))
+    (globals _UU03a3_ xprog c)
+
+(** val ns_eq_dec :
+    ('a1 -> 'a1 -> bool) -> ('a1 * scope) -> ('a1 * scope) -> bool **)
+
+let ns_eq_dec n_eq_dec a b =
+  let (a0, b0) = a in
+  let (n, s) = b in if n_eq_dec a0 n then scope_eq_dec b0 s else false
+
+(** val fresh :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> ('a1 key, ('a1, 'a2) xC) fiber -> bool **)
+
+let fresh n_eq_dec _UU03a3_ xprog _UU03b3_ f =
+  (&&) (all_selected n_eq_dec _UU03a3_ xprog _UU03b3_ f.comp.base)
+    (if list_eq_dec (ns_eq_dec n_eq_dec) f.comp.sel
+          (choose n_eq_dec _UU03a3_ xprog _UU03b3_ f.comp.base)
+     then true
+     else false)
+
+(** val recomp :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> int -> ('a1 key, ('a1, 'a2) xC) fiber ->
+    ('a1 key, ('a1, 'a2) xC) state **)
+
+let recomp n_eq_dec _UU03a3_ xprog _UU03b3_ n f =
+  let x = f.comp in
+  set_fiber _UU03a3_ _UU03b3_ n { comp = { base = x.base; scope0 = x.scope0;
+    env0 = x.env0; sel = (choose n_eq_dec _UU03a3_ xprog _UU03b3_ x.base);
+    tick = x.tick }; parent = f.parent; disposed = f.disposed; life0 =
+    f.life0 }
+
+(** val retick :
+    service -> ('a1 key, ('a1, 'a2) xC) state -> int -> ('a1 key, ('a1, 'a2)
+    xC) fiber -> ('a1 key, ('a1, 'a2) xC) state **)
+
+let retick _UU03a3_ _UU03b3_ n f =
+  let x = f.comp in
+  set_fiber _UU03a3_ _UU03b3_ n { comp = { base = x.base; scope0 = x.scope0;
+    env0 = x.env0; sel = x.sel; tick = _UU03b3_.next }; parent = f.parent;
+    disposed = f.disposed; life0 = f.life0 }
+
+(** val taken : service -> ('a1 key, ('a1, 'a2) xC) state -> int -> bool **)
+
+let taken _UU03a3_ _UU03b3_ i =
+  existsb (fun m ->
+    match _UU03b3_.fibers m with
+    | Some f -> scope_eqb f.comp.scope0 ((Rt i) :: [])
+    | None -> false) (names _UU03a3_ _UU03b3_)
+
+(** val klab :
+    service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1 key, ('a1, 'a2) xC)
+    state -> 'a2 label -> ('a1, 'a2) xC label **)
+
+let klab _ xprog _ = function
+| OInsert c ->
+  OInsert { base = c; scope0 = ((Rt (xprog c).xinst) :: []); env0 = []; sel =
+    []; tick = 0 }
+| ODispose n -> ODispose n
+| OReset n -> OReset n
+| LBegin n -> LBegin n
+| LStep n -> LStep n
+| LDivert n -> LDivert n
+| LLeave n -> LLeave n
+| LUndo n -> LUndo n
+| LRetireChild n -> LRetireChild n
+| LUnloaded n -> LUnloaded n
+| LRemove n -> LRemove n
+| OReact (n, i) -> OReact (n, i)
+| ORestart n -> ORestart n
+
+(** val kstep :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) xComponent) -> ('a1
+    key, ('a1, 'a2) xC) state -> 'a2 label -> ('a1 key, ('a1, 'a2) xC) state
+    option **)
+
+let kstep n_eq_dec _UU03a3_ xprog _UU03b3_ _UU2113_ = match _UU2113_ with
+| OInsert c ->
+  if taken _UU03a3_ _UU03b3_ (xprog c).xinst
+  then None
+  else step (key_eq_dec n_eq_dec) _UU03a3_ (prog' n_eq_dec _UU03a3_ xprog)
+         _UU03b3_ (klab _UU03a3_ xprog _UU03b3_ _UU2113_)
+| LBegin n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Inactive z ->
+        (match z with
+         | Some _ -> None
+         | None ->
+           (match f.parent with
+            | Some _ ->
+              if fresh n_eq_dec _UU03a3_ xprog _UU03b3_ f
+              then step (key_eq_dec n_eq_dec) _UU03a3_
+                     (prog' n_eq_dec _UU03a3_ xprog) _UU03b3_ (LBegin n)
+              else None
+            | None ->
+              if all_selected n_eq_dec _UU03a3_ xprog _UU03b3_ f.comp.base
+              then step (key_eq_dec n_eq_dec) _UU03a3_
+                     (prog' n_eq_dec _UU03a3_ xprog)
+                     (recomp n_eq_dec _UU03a3_ xprog _UU03b3_ n f) (LBegin n)
+              else None))
+      | _ -> None)
+   | None -> None)
+| LStep n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     if fresh n_eq_dec _UU03a3_ xprog _UU03b3_ f
+     then step (key_eq_dec n_eq_dec) _UU03a3_ (prog' n_eq_dec _UU03a3_ xprog)
+            _UU03b3_ (LStep n)
+     else None
+   | None -> None)
+| LDivert n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     if fresh n_eq_dec _UU03a3_ xprog _UU03b3_ f
+     then step (key_eq_dec n_eq_dec) _UU03a3_ (prog' n_eq_dec _UU03a3_ xprog)
+            _UU03b3_ (LDivert n)
+     else (match f.life0 with
+           | Loading (_, acc, w) ->
+             Some (set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, None)))
+           | _ -> None)
+   | None -> None)
+| LLeave n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     if fresh n_eq_dec _UU03a3_ xprog _UU03b3_ f
+     then step (key_eq_dec n_eq_dec) _UU03a3_ (prog' n_eq_dec _UU03a3_ xprog)
+            _UU03b3_ (LLeave n)
+     else (match f.life0 with
+           | Active (acc, w) ->
+             Some (set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, None)))
+           | _ -> None)
+   | None -> None)
+| OReact (n, i) ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Active (_, _) ->
+        step (key_eq_dec n_eq_dec) _UU03a3_ (prog' n_eq_dec _UU03a3_ xprog)
+          (retick _UU03a3_ _UU03b3_ n f) (OReact (n, i))
+      | _ -> None)
+   | None -> None)
+| _ ->
+  step (key_eq_dec n_eq_dec) _UU03a3_ (prog' n_eq_dec _UU03a3_ xprog)
+    _UU03b3_ (klab _UU03a3_ xprog _UU03b3_ _UU2113_)
+
+type ('n, 'c) oComponent = { odeps : 'n dep list; oopt : 'n list;
+                             oprivs : 'n list; oexports : 'n list;
+                             oprio : ('n -> int);
+                             obody : (('n -> bool) -> ('n, 'c) prog);
+                             oreacts : 'c list; oinst : int }
+
+type ('n, 'c) c' = 'c * 'n list
+
+(** val olift : service -> ('a1, 'a2) prog -> ('a1, ('a1, 'a2) c') prog **)
+
+let rec olift _UU03a3_ = function
+| PDone -> PDone
+| PFail -> PFail
+| POp (y, a, _UU03ba_) -> POp (y, a, (fun o -> olift _UU03a3_ (_UU03ba_ o)))
+| PProvide (y, st0, q) -> PProvide (y, st0, (olift _UU03a3_ q))
+| PSpawn (c, q) -> PSpawn ((c, []), (olift _UU03a3_ q))
+
+(** val chosen :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) oComponent) -> 'a2
+    -> 'a1 list -> 'a1 list **)
+
+let chosen n_eq_dec _ oprog c s =
+  filter (fun y -> nmem n_eq_dec y (oprog c).oopt) s
+
+(** val xprog' :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) oComponent) ->
+    ('a1, 'a2) c' -> ('a1, ('a1, 'a2) c') xComponent **)
+
+let xprog' n_eq_dec _UU03a3_ oprog x =
+  let o = oprog (fst x) in
+  { xdeps =
+  (app o.odeps
+    (map (fun x0 -> Global x0)
+      (chosen n_eq_dec _UU03a3_ oprog (fst x) (snd x))));
+  xprivs = o.oprivs; xexports = o.oexports; xprio = o.oprio; xbody =
+  (olift _UU03a3_ (o.obody (fun y -> nmem n_eq_dec y (snd x)))); xreacts =
+  (map (fun c -> (c, [])) o.oreacts); xinst = o.oinst }
+
+(** val present :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) oComponent) -> ('a1
+    key, ('a1, ('a1, 'a2) c') xC) state -> 'a2 -> 'a1 list **)
+
+let present n_eq_dec _UU03a3_ oprog _UU03b3_ c =
+  filter
+    (selected n_eq_dec _UU03a3_ (xprog' n_eq_dec _UU03a3_ oprog) _UU03b3_)
+    (oprog c).oopt
+
+(** val parent_sel :
+    service -> ('a1 key, ('a1, ('a1, 'a2) c') xC) state -> ('a1 key, ('a1,
+    ('a1, 'a2) c') xC) fiber -> 'a1 env **)
+
+let parent_sel _ _UU03b3_ f =
+  match f.parent with
+  | Some p ->
+    (match _UU03b3_.fibers p with
+     | Some fp -> fp.comp.sel
+     | None -> [])
+  | None -> []
+
+(** val resolved_in : ('a1 -> 'a1 -> bool) -> 'a1 env -> 'a1 -> bool **)
+
+let resolved_in n_eq_dec e y =
+  match assoc n_eq_dec y e with
+  | Some s -> (match s with
+               | [] -> false
+               | _ :: _ -> true)
+  | None -> false
+
+(** val expected :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) oComponent) -> ('a1
+    key, ('a1, ('a1, 'a2) c') xC) state -> ('a1 key, ('a1, ('a1, 'a2) c') xC)
+    fiber -> 'a1 list **)
+
+let expected n_eq_dec _UU03a3_ oprog _UU03b3_ f =
+  let c = fst f.comp.base in
+  (match f.parent with
+   | Some _ ->
+     filter (resolved_in n_eq_dec (parent_sel _UU03a3_ _UU03b3_ f))
+       (oprog c).oopt
+   | None -> present n_eq_dec _UU03a3_ oprog _UU03b3_ c)
+
+(** val ofresh :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) oComponent) -> ('a1
+    key, ('a1, ('a1, 'a2) c') xC) state -> ('a1 key, ('a1, ('a1, 'a2) c') xC)
+    fiber -> bool **)
+
+let ofresh n_eq_dec _UU03a3_ oprog _UU03b3_ f =
+  if list_eq_dec n_eq_dec (expected n_eq_dec _UU03a3_ oprog _UU03b3_ f)
+       (snd f.comp.base)
+  then true
+  else false
+
+(** val orecomp :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) oComponent) -> ('a1
+    key, ('a1, ('a1, 'a2) c') xC) state -> int -> ('a1 key, ('a1, ('a1, 'a2)
+    c') xC) fiber -> ('a1 key, ('a1, ('a1, 'a2) c') xC) state **)
+
+let orecomp n_eq_dec _UU03a3_ oprog _UU03b3_ n f =
+  let x = f.comp in
+  let c = fst x.base in
+  let s = expected n_eq_dec _UU03a3_ oprog _UU03b3_ f in
+  let sel' =
+    match f.parent with
+    | Some _ ->
+      app
+        (filter (fun p -> negb (nmem n_eq_dec (fst p) (oprog c).oopt)) x.sel)
+        (map (fun y -> (y,
+          (assoc_or n_eq_dec y (parent_sel _UU03a3_ _UU03b3_ f))))
+          (chosen n_eq_dec _UU03a3_ oprog c s))
+    | None -> x.sel
+  in
+  set_fiber _UU03a3_ _UU03b3_ n { comp = { base = (c, s); scope0 = x.scope0;
+    env0 = x.env0; sel = sel'; tick = x.tick }; parent = f.parent; disposed =
+    f.disposed; life0 = f.life0 }
+
+(** val olab : 'a2 label -> ('a1, 'a2) c' label **)
+
+let olab = function
+| OInsert c -> OInsert (c, [])
+| ODispose n -> ODispose n
+| OReset n -> OReset n
+| LBegin n -> LBegin n
+| LStep n -> LStep n
+| LDivert n -> LDivert n
+| LLeave n -> LLeave n
+| LUndo n -> LUndo n
+| LRetireChild n -> LRetireChild n
+| LUnloaded n -> LUnloaded n
+| LRemove n -> LRemove n
+| OReact (n, i) -> OReact (n, i)
+| ORestart n -> ORestart n
+
+(** val kostep :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) oComponent) -> ('a1
+    key, ('a1, ('a1, 'a2) c') xC) state -> 'a2 label -> ('a1 key, ('a1, ('a1,
+    'a2) c') xC) state option **)
+
+let kostep n_eq_dec _UU03a3_ oprog _UU03b3_ _UU2113_ = match _UU2113_ with
+| LBegin n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     (match f.life0 with
+      | Inactive z ->
+        (match z with
+         | Some _ -> None
+         | None ->
+           kstep n_eq_dec _UU03a3_ (xprog' n_eq_dec _UU03a3_ oprog)
+             (orecomp n_eq_dec _UU03a3_ oprog _UU03b3_ n f) (LBegin n))
+      | _ -> None)
+   | None -> None)
+| LStep n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     if ofresh n_eq_dec _UU03a3_ oprog _UU03b3_ f
+     then kstep n_eq_dec _UU03a3_ (xprog' n_eq_dec _UU03a3_ oprog) _UU03b3_
+            (LStep n)
+     else None
+   | None -> None)
+| LDivert n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     if ofresh n_eq_dec _UU03a3_ oprog _UU03b3_ f
+     then kstep n_eq_dec _UU03a3_ (xprog' n_eq_dec _UU03a3_ oprog) _UU03b3_
+            (LDivert n)
+     else (match f.life0 with
+           | Loading (_, acc, w) ->
+             Some (set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, None)))
+           | _ -> None)
+   | None -> None)
+| LLeave n ->
+  (match _UU03b3_.fibers n with
+   | Some f ->
+     if ofresh n_eq_dec _UU03a3_ oprog _UU03b3_ f
+     then kstep n_eq_dec _UU03a3_ (xprog' n_eq_dec _UU03a3_ oprog) _UU03b3_
+            (LLeave n)
+     else (match f.life0 with
+           | Active (acc, w) ->
+             Some (set_life _UU03a3_ _UU03b3_ n f (Unloading (acc, w, None)))
+           | _ -> None)
+   | None -> None)
+| _ ->
+  kstep n_eq_dec _UU03a3_ (xprog' n_eq_dec _UU03a3_ oprog) _UU03b3_
+    (olab _UU2113_)
+
+type ('n, 'c, 'e) iComponent = { ideps : 'n dep list; iprivs : 'n list;
+                                 iexports : 'n list; iprio : ('n -> int);
+                                 ibody : ('n, 'c) prog;
+                                 ireacts : ('e -> 'c) list; iinst : int }
+
+(** val tableE :
+    service -> ('a2 -> ('a1, 'a2, 'a3) iComponent) -> 'a3 option -> 'a2 ->
+    ('a1, 'a2) xComponent **)
+
+let tableE _ iprog x c =
+  let ic = iprog c in
+  { xdeps = ic.ideps; xprivs = ic.iprivs; xexports = ic.iexports; xprio =
+  ic.iprio; xbody = ic.ibody; xreacts =
+  (match x with
+   | Some e -> map (fun h -> h e) ic.ireacts
+   | None -> []);
+  xinst = ic.iinst }
+
+(** val reaction_scope : scope -> bool **)
+
+let reaction_scope = function
+| [] -> false
+| s0 :: _ -> (match s0 with
+              | Re (_, _) -> true
+              | _ -> false)
+
+(** val unresolved : ('a1 * scope) -> bool **)
+
+let unresolved p =
+  match snd p with
+  | [] -> true
+  | _ :: _ -> false
+
+(** val own_sel :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2, 'a3) iComponent) ->
+    ('a1 key, ('a1, 'a2) xC) state -> 'a1 env -> 'a1 env **)
+
+let own_sel n_eq_dec _UU03a3_ iprog _UU03b3_ s =
+  map (fun p ->
+    if unresolved p
+    then ((fst p),
+           (match select n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None)
+                    _UU03b3_ (fst p) with
+            | Some sc -> sc
+            | None -> []))
+    else p) s
+
+(** val own :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2, 'a3) iComponent) ->
+    ('a1 key, ('a1, 'a2) xC) state -> int -> ('a1 key, ('a1, 'a2) xC) fiber
+    -> ('a1 key, ('a1, 'a2) xC) state **)
+
+let own n_eq_dec _UU03a3_ iprog _UU03b3_ n f =
+  let x = f.comp in
+  if reaction_scope x.scope0
+  then set_fiber _UU03a3_ _UU03b3_ n { comp = { base = x.base; scope0 =
+         x.scope0; env0 = x.env0; sel =
+         (own_sel n_eq_dec _UU03a3_ iprog _UU03b3_ x.sel); tick = x.tick };
+         parent = f.parent; disposed = f.disposed; life0 = f.life0 }
+  else _UU03b3_
+
+type ('c, 'e) kILabel =
+| KCore of 'c label
+| KReact of int * int * 'e
+
+(** val kistep :
+    ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2, 'a3) iComponent) ->
+    ('a1 key, ('a1, 'a2) xC) state -> ('a2, 'a3) kILabel -> ('a1 key, ('a1,
+    'a2) xC) state option **)
+
+let kistep n_eq_dec _UU03a3_ iprog _UU03b3_ = function
+| KCore _UU2113_0 ->
+  (match _UU2113_0 with
+   | OInsert _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | ODispose _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | OReset _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | LBegin n ->
+     (match _UU03b3_.fibers n with
+      | Some f ->
+        (match f.life0 with
+         | Inactive z ->
+           (match z with
+            | Some _ -> None
+            | None ->
+              kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None)
+                (own n_eq_dec _UU03a3_ iprog _UU03b3_ n f) (LBegin n))
+         | _ -> None)
+      | None -> None)
+   | LStep _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | LDivert _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | LLeave _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | LUndo _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | LRetireChild _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | LUnloaded _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | LRemove _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | OReact (_, _) ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0
+   | ORestart _ ->
+     kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog None) _UU03b3_ _UU2113_0)
+| KReact (n, i, e) ->
+  kstep n_eq_dec _UU03a3_ (tableE _UU03a3_ iprog (Some e)) _UU03b3_ (OReact
+    (n, i))
+
+(** val _UU03a3_L : service **)
+
+let _UU03a3_L =
+  listeners (=)
+
+type kProg = (int, int) prog
+
+type kKey = scope * int
+
+(** val kput : int -> int -> kProg -> kProg **)
+
+let kput k v p =
+  POp (k, (Obj.magic (LOn v)), (fun _ -> p))
+
+(** val kprovide : int -> kProg -> kProg **)
+
+let kprovide k p =
+  PProvide (k, (Obj.magic []), p)
+
+(** val kspawn : int -> kProg -> kProg **)
+
+let kspawn c p =
+  PSpawn (c, p)
+
+(** val kdone : kProg **)
+
+let kdone =
+  PDone
+
+(** val klocal : int -> int dep **)
+
+let klocal x =
+  Local x
+
+(** val kglobal : int -> int dep **)
+
+let kglobal x =
+  Global x
+
+(** val kprio : (int * int) list -> int -> int **)
+
+let kprio ps y =
+  match find (fun p -> (=) (fst p) y) ps with
+  | Some p -> let (_, n) = p in n
+  | None -> 0
+
+(** val xinstr : (kKey, 'a1) prog -> (int * kKey option) * int list **)
+
+let xinstr = function
+| PDone -> ((0, None), [])
+| PFail -> (((Stdlib.Int.succ 0), None), [])
+| POp (k, a, _) ->
+  (match Obj.magic a with
+   | LOn v -> (((Stdlib.Int.succ (Stdlib.Int.succ 0)), (Some k)), (v :: []))
+   | LPrepend v ->
+     (((Stdlib.Int.succ (Stdlib.Int.succ 0)), (Some k)), (v :: [])))
+| PProvide (k, _, _) ->
+  (((Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ 0))), (Some k)), [])
+| PSpawn (_, _) ->
+  (((Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    0)))), None), [])
+
+(** val xbinding :
+    (kKey, 'a1) state -> scope -> int -> (int * int list) option **)
+
+let xbinding _UU03b3_ s y =
+  match _UU03b3_.binds (s, y) with
+  | Some b -> Some (b.owner, (Obj.magic b.bst))
+  | None -> None
+
+type oComp = (int, int) oComponent
+
+type oXC = (int, (int, int) c') xC
+
+type oState = (kKey, oXC) state
+
+(** val kocomp :
+    int dep list -> int list -> int list -> int list -> (int * int) list ->
+    kProg -> kProg -> int -> oComp **)
+
+let kocomp deps0 opt privs exports prios b_absent b_present inst =
+  { odeps = deps0; oopt = opt; oprivs = privs; oexports = exports; oprio =
+    (kprio prios); obody = (fun pres ->
+    match opt with
+    | [] -> b_absent
+    | y :: _ -> if pres y then b_present else b_absent); oreacts = [];
+    oinst = inst }
+
+(** val koinit : oState **)
+
+let koinit =
+  init _UU03a3_L
+
+(** val kostep' : (int -> oComp) -> oState -> int label -> oState option **)
+
+let kostep' oprog _UU03b3_ _UU2113_ =
+  kostep (=) _UU03a3_L oprog _UU03b3_ _UU2113_
+
+(** val koenabled : (int -> oComp) -> oState -> int label list **)
+
+let koenabled oprog _UU03b3_ =
+  filter (fun _UU2113_ ->
+    match kostep' oprog _UU03b3_ _UU2113_ with
+    | Some _ -> true
+    | None -> false) (flat_map lifecycle_labels (names _UU03a3_L _UU03b3_))
+
+type iComp = (int, int, int) iComponent
+
+type iXC = (int, int) xC
+
+type iState = (kKey, iXC) state
+
+(** val kicomp :
+    int dep list -> int list -> int list -> (int * int) list -> kProg -> int
+    list -> int -> iComp **)
+
+let kicomp deps0 privs exports prios body0 offs inst =
+  { ideps = deps0; iprivs = privs; iexports = exports; iprio = (kprio prios);
+    ibody = body0; ireacts = (map add offs); iinst = inst }
+
+(** val kiinit : iState **)
+
+let kiinit =
+  init _UU03a3_L
+
+(** val kistep' :
+    (int -> iComp) -> iState -> (int, int) kILabel -> iState option **)
+
+let kistep' iprog _UU03b3_ _UU2113_ =
+  kistep (=) _UU03a3_L iprog _UU03b3_ _UU2113_
+
+(** val kicore : int label -> (int, int) kILabel **)
+
+let kicore _UU2113_ =
+  KCore _UU2113_
+
+(** val kireact : int -> int -> int -> (int, int) kILabel **)
+
+let kireact n i e =
+  KReact (n, i, e)
+
+(** val kienabled : (int -> iComp) -> iState -> int label list **)
+
+let kienabled iprog _UU03b3_ =
+  filter (fun _UU2113_ ->
+    match kistep' iprog _UU03b3_ (KCore _UU2113_) with
+    | Some _ -> true
+    | None -> false) (flat_map lifecycle_labels (names _UU03a3_L _UU03b3_))

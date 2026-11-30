@@ -42,6 +42,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `ExtractRt.v`、`rt/` | 对 EDSL 的运行时 `edsl/runtime/rt.js` 做同样的事，比较粒度是单个标签，见下文"rt.js 对拍" |
 | `ExtractKeys.v`、`keys/` | rt.js 的键卫生模式对 `keys/theories/Scoped.v` 的 `kstep`，见下文"rt.js 键卫生对拍" |
 | `ExtractContrib.v`、`contrib/` | rt.js 的贡献键推导 (`resolveContrib`、`chainContrib`) 对 `Contrib.v`、`ContribOrder.v` 的 `resolve`、`parties`、`chain`，见下文"贡献键推导的对拍" |
+| `ExtractKeysExt.v`、`keysext/` | rt.js 的键卫生与可选依赖、交集生命期的组合，对 `keys/theories/KeysOptional.v` 的 `kostep` 与 `KeysIntersect.v` 的 `kistep`，见下文"键卫生组合的对拍" |
 | `ExtractLayer.v`、`layers/` | rt.js 的分层所有者 (`edsl/runtime/layers.js`) 在随机调度下的每一步，对 `Layer.v` 的 `eff_val`、`lparties`、`eff_wrap`，见下文"分层的对拍" |
 
 ## 怎样对应
@@ -335,6 +336,40 @@ provide 的事件带完整的键，必须与演算下一条指令的键相同，
 10 576 次；卸载时不等依赖者 4 344 次。
 
 长度 4：1 325 588 次运行全部一致（约 11 分钟；轨迹超过 512 MB，`rt/summarize.mjs` 因此改为流式读，只留各组见证）。
+
+## 键卫生组合的对拍（2026-11-30）
+
+```sh
+KEYSEXT_LIB=optional sh keysext/run.sh 3     # 可选依赖, 长度 3, 4 个调度
+KEYSEXT_LIB=intersect sh keysext/run.sh 3    # 带作用域的反应
+```
+
+rt.js 的键卫生模式里，可选依赖与带作用域的反应是先按最直接的读法做的；之后在 `keys/theories/KeysOptional.v`、
+`KeysIntersect.v` 形式化（keys/DESIGN.md 第 7 节）。这里把两者逐步对照，做法与上一节相同。`ExtractKeysExt.v` 在同一个实例上
+抽取 `kostep`、`kistep`，指令与绑定的读取对组件类型泛化，replay 是按模式实例化的函子（`keysext/replay.ml`）。
+
+- **可选依赖**（10 个组件）：导出者 X、Y（更高）、Z（与 X 并列），按在场与否走不同程序的 O、O2，可选名的父子 P → Q，父 fiber
+  不声明可选名的 Pn → Q，既有必需依赖又有可选依赖的 R。rt.js 的程序先 `readOpt` 再分支；`readOpt` 不是演算的一步，replay 核对
+  它读到的在场与否等于演算 begin 时选定的。
+- **交集生命期**（10 个组件）：agent A0、A1、与 A0 并列的 A0b，处理器族 W（处理器在 e 处是 E0/E1）与 W2（父 fiber 有导出依赖，
+  反应子 fiber 继承它、自己选 agent 的条目），导出者 G。名字 10 + e 是 agent e 的条目，rt.js 写成 `a#e`。脚本多一种动作 `emit e`，
+  每个新建的反应子 fiber 是一次 `K-React`。rt.js 把 `on` 记在撤销栈上，演算里处理器是组件的一部分，这一项的撤销不是演算的一步。
+
+**结果。** 第一次运行（长度 2）可选依赖有 93 次分歧，都在 Pn → Q：父 fiber 不声明子 fiber 的可选名时，rt.js 读作不在场，演算
+（起初）让子 fiber 自己选。按键的原则（子 fiber 从不选择）改了演算（`expected`）。之后长度 3 还有 76 次分歧，一组：
+
+```
+insert X, insert P, dispose #0 @P:0
+   P 选了 X 的可选名 2 并 spawn Q, 随后 X 开始卸载
+>> ev begin Q        rt 让 Q 以"不在场"开始; 演算不让: 继承来的选择已过时
+```
+
+rt.js 把"继承来的选择过时"当成"不在场"。改为与必需的导出依赖相同、target 为 ⊥（`staleInherited`）之后，长度 3 的 29 612 次
+（可选依赖）与 9 552 次（交集生命期）运行全部一致；长度 4、两个调度的 268 600 次与 72 424 次也全部一致（约 3 分钟）。原有的键卫生
+对拍（长度 3，62 804 次）与 EDSL 的全部检查照过。
+
+变异检查（长度 3）：去掉 `staleInherited` 76 次分歧；反应子 fiber 继承 agent 的条目而不是自己选 72 次；子 fiber 自己选可选名
+4 654 次。
 
 ## 贡献键推导的对拍（2026-11-30）
 
