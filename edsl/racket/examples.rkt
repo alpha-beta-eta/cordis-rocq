@@ -105,6 +105,15 @@
   #:export ([tools 1])
   (provide tools (record [kind "mirror"])))
 
+;; 外部读取 (errors/Async.v 的 EExt, docs/EDSL.md 10.20): 向外部世界问一次, 按回答走不同的分支. 回答由运行时的
+;; 世界给出, 一次运行里同一个请求同一个回答; 外部拒绝即加载失败, 报告为外部失败, 与程序自己失败分开.
+(define-plugin greeter
+  #:inject (tools)
+  (g <- ext (record [kind "setting"] [key "greeting"]))
+  (if (eq? (field g mode) "loud")
+      ((put tools (record [name "greet"] [public #t] [prio 0] [exec (js "payload/echo.js" "HELLO")])))
+      ((put tools (record [name "greet"] [public #t] [prio 0] [exec (js "payload/echo.js" "hello")])))))
+
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus
   #:inject (tools)

@@ -43,7 +43,7 @@
 //     一项也不撤销(held);作用域实例不是 EDSL 的 fiber,Cordis 上做不到这一点,见 docs/EDSL.md 10.9。
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
-const { I, payload, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib } = require("./rt.js");
+const { I, payload, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon } = require("./rt.js");
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
 
@@ -188,6 +188,46 @@ const hooks = { observe: () => {} };
 const resources = { next: 0, held: new Set(), released: [], leaked: [] };
 // 异步获取的标记:exec 交回 { [PENDING]: promise, mod },加载循环等回答再提交
 const PENDING = Symbol("edsl.pending");
+
+// 外部读取 (errors/Async.v 的 EExt, docs/EDSL.md 10.20): 与 rt.js 相同, 世界 world(组件名, 请求) 给回答 (可以是 promise),
+// undefined 或抛错是拒绝; 按 (组件, 请求的规范序列化) 记住回答, 一次运行里同一个请求同一个回答. useWorld 换世界
+// (连同记住的回答一起清掉), forgetWorld(组件名) 让这个组件下次重新问 (编排者替换组件时用).
+const EXT = Symbol("edsl.ext");
+const worldState = { world: null, answers: new Map() };
+function useWorld(world) {
+  const old = { ...worldState };
+  worldState.world = world; worldState.answers = new Map();
+  return () => { worldState.world = old.world; worldState.answers = old.answers; };
+}
+function forgetWorld(name) {
+  for (const k of [...worldState.answers.keys()]) if (k.startsWith(name + "0000")) worldState.answers.delete(k);
+}
+function askWorld(name, req) {
+  const key = name + "0000" + canon(req);
+  if (worldState.answers.has(key)) return worldState.answers.get(key);
+  const a = { settled: false, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
+  worldState.answers.set(key, a);
+  const settle = (v) => {
+    if (v === undefined) a.why = "refused";
+    else { try { a.value = freeze(structuredClone(v)); a.ok = true; } catch (e) { a.why = `answer is not data (${e.message})`; } }
+    a.settled = true;
+  };
+  const refuse = (e) => { a.why = String(e?.message ?? e); a.settled = true; };
+  if (!worldState.world) { refuse("no world"); return a; }
+  let r;
+  try { r = worldState.world(name, req); } catch (e) { refuse(e); return a; }
+  if (r !== null && typeof r === "object" && typeof r.then === "function") a.done = Promise.resolve(r).then(settle, refuse);
+  else settle(r);
+  return a;
+}
+// 失败的种类 (errors/AsyncKind.v): external 外部拒绝, program 程序自己失败, operation 操作失败; 记在 Error 上,
+// Cordis 把它存进 fiber._error, failureKind(fiber) 读出来. 已经带种类的不改 (最里面的那次分类算数).
+function kinded(e, kind) {
+  const err = e instanceof Error ? e : new Error(String(e));
+  err.kind ??= kind;
+  return err;
+}
+const failureKind = (fiber) => fiber._error ? (fiber._error.kind ?? "operation") : null;
 
 // ctx.provide/ctx.plugin/ctx.on 返回的 disposer 已登记在 fiber 上;摘下来,由 acc 负责
 function detach(ctx, dispose) {
@@ -371,8 +411,14 @@ function makeApply(plugin, present, kx) {
             if (h !== null && typeof h === "object" && typeof h.then === "function") return { [PENDING]: h, mod: ins.mod };
             return commit(ins.mod, h);
           }
+          case "ext": {
+            const a = askWorld(plugin.name, structuredClone(ins.req));
+            if (!a.settled) return { [EXT]: a };
+            if (!a.ok) throw kinded(new Error(`external: ${a.why}`), "external");
+            return a.value;
+          }
           case "fail":
-            throw new Error(ins.why);
+            throw kinded(new Error(ins.why), "program");
           default:
             throw new Error(`bad instruction ${ins.op}`);
         }
@@ -398,16 +444,24 @@ function makeApply(plugin, present, kx) {
       const gen = plugin.body();
       let last;
       while (true) {
-        const r = gen.next(last);
+        let r;
+        try { r = gen.next(last); } catch (e) { throw kinded(e, "program"); }
         if (r.done) return;
-        last = exec(r.value);
+        try { last = exec(r.value); } catch (e) { throw kinded(e, "operation"); }
+        if (last !== null && typeof last === "object" && EXT in last) {
+          // 外部读取在等回答 (rt.js 同一处): 回答到来后继续, 拒绝即加载失败 (种类 external)
+          const a = last[EXT];
+          await a.done;
+          if (!a.ok) throw kinded(new Error(`external: ${a.why}`), "external");
+          last = a.value;
+        }
         if (last !== null && typeof last === "object" && PENDING in last) {
           // 异步获取(rt.js 的 Manager.step 同一处):等回答,到来后提交;拒绝即加载失败。这次迭代落地之前
           // Cordis 不会跑 disposer(卸载先等在途的迭代),所以获取总是先进撤销栈,再由卸载释放,不需要补偿。
           // 万一这个前提不成立(disposer 已经跑过),就大声报错,而不是悄悄兜底。
           const { mod } = last;
           let value;
-          try { value = await last[PENDING]; } catch (e) { throw new Error(`acquire: ${e?.message ?? e}`); }
+          try { value = await last[PENDING]; } catch (e) { throw kinded(new Error(`acquire: ${e?.message ?? e}`), "operation"); }
           if (dead) throw new Error(`${plugin.name}: the undo stack ran while an acquisition was in flight`);
           last = commit(mod, value);
         }
@@ -476,4 +530,4 @@ function contributions(ctx, key, scope) {
   return b ? b.C.map((e) => e.value) : null;
 }
 
-module.exports = { I, payload, toCordis, contributions, conflicts, useKeys, resources, svc, hooks, Binding, definePort, defineScope };
+module.exports = { I, payload, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, failureKind, resources, svc, hooks, Binding, definePort, defineScope };

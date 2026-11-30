@@ -239,6 +239,25 @@ const tools_mirror = {
   },
 };
 
+const greeter = {
+  name: "greeter",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.ext({"kind": "setting", "key": "greeting"});
+    if ((x1["mode"] === "loud")) {
+      yield I.put("tools", {"name": "greet", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["HELLO"])});
+      return;
+    } else {
+      yield I.put("tools", {"name": "greet", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["hello"])});
+      return;
+    }
+  },
+};
+
 const shell_plus = {
   name: "shell-plus",
   inject: ["tools"],
@@ -252,4 +271,4 @@ const shell_plus = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, shell_plus };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, greeter, shell_plus };

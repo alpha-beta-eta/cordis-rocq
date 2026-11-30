@@ -14,4 +14,5 @@
 (plugin "vault-reader" (inject) (local "secret") (optional) (provide) (export) (read "secret" x1 (put "secret" (record ("reader" (field (var x1) "kind"))) (done))))
 (plugin "vault" (inject) (local) (optional) (provide "secret") (export) (provide "secret" (record ("kind" (lit "vault"))) (spawn "vault-reader" (done))))
 (plugin "tools-mirror" (inject) (local) (optional) (provide "tools") (export ("tools" 1)) (provide "tools" (record ("kind" (lit "mirror"))) (done)))
+(plugin "greeter" (inject "tools") (local) (optional) (provide) (export) (ext (record ("kind" (lit "setting")) ("key" (lit "greeting"))) x1 (if (eq (field (var x1) "mode") (lit "loud")) (put "tools" (record ("name" (lit "greet")) ("public" (lit true)) ("prio" (lit 0)) ("exec" (js "payload/echo.js" (lit "HELLO")))) (done)) (put "tools" (record ("name" (lit "greet")) ("public" (lit true)) ("prio" (lit 0)) ("exec" (js "payload/echo.js" (lit "hello")))) (done)))))
 (plugin "shell-plus" (inject "tools") (local) (optional) (provide) (export) (put "tools" (record ("name" (lit "ls")) ("public" (lit true)) ("prio" (lit 5)) ("exec" (js "payload/echo.js" (lit "ls --color")))) (done)))

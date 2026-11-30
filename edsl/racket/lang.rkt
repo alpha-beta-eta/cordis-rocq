@@ -10,6 +10,8 @@
 ;;; 端口能 read (得到宿主服务本身); put 的值必须写成 record 字面量, 字段要符合端口的某一种形状.
 ;;; 没有 #:host 的插件, 同名的键仍是普通的 EDSL 键.
 ;;;
+;;; 外部读取: (x <- ext e) 向外部世界问请求 e, 按回答继续; 一次运行里同一个请求同一个回答, 外部拒绝即加载失败.
+;;;
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
 ;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (docs/PRIMITIVES.md).
 ;;;
@@ -275,12 +277,15 @@
 ;; 语句序列 -> 程序
 (define-syntax (stmts stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? put provide spawn on resource when if fail)
+    #:datum-literals (<- read read? ext put provide spawn on resource when if fail)
     [(_) #'(done/r)]
     [(_ (x:id <- read k:id) rest ...)
      (check-key! 'read #'k '(inject local provide))
      (port-read! 'read #'k)
      #'(read/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
+    ;; 外部读取 (errors/Async.v 的 EExt, docs/EDSL.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
+    [(_ (x:id <- ext e) rest ...)
+     #'(ext/r (expr e) (λ (x) (stmts rest ...)))]
     [(_ (x:id <- read? k:id) rest ...)
      (check-key! 'read? #'k '(optional))
      (port-read! 'read? #'k)

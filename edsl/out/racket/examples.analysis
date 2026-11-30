@@ -14,10 +14,12 @@ pool: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 vault-reader: paths=1 maxlen=2 read=(secret) read?=() put=(secret) provide=() spawn=() OK
 vault: paths=1 maxlen=2 read=() read?=() put=() provide=(secret) spawn=(vault-reader) OK
 tools-mirror: paths=1 maxlen=1 read=() read?=() put=() provide=(tools) spawn=() OK
+greeter: paths=3 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 shell-plus: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
 rank alias = 2
 rank config = 0
 rank daemon = 2
+rank greeter = 2
 rank link = 2
 rank pet = 1
 rank pet-helper = 2

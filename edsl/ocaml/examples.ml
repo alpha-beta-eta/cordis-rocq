@@ -112,11 +112,21 @@ module Make (S : Sym.S) = struct
     plugin ~name:"tools-mirror" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 1) ]
       (provide tools (record [ ("kind", str "mirror") ]) done_ : ([ `Tools ], _, [ `Tools ]) prog)
 
+  let greeter =
+    plugin ~name:"greeter" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (ext (record [ ("kind", str "setting"); ("key", str "greeting") ]) (fun g ->
+           if_ (eq (field g "mode") (str "loud"))
+             (put tools (record [ ("name", str "greet"); ("public", bool true); ("prio", int 0);
+                                  ("exec", js "payload/echo.js" [ str "HELLO" ]) ]) done_)
+             (put tools (record [ ("name", str "greet"); ("public", bool true); ("prio", int 0);
+                                  ("exec", js "payload/echo.js" [ str "hello" ]) ]) done_))
+        : ([ `Tools ], _, _) prog)
+
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools (record [ ("name", str "ls"); ("public", bool true); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; shell_plus ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; greeter; shell_plus ]
 end

@@ -47,6 +47,8 @@ node test/keys.js out/racket/examples.js
 node test/keys.js out/ocaml/examples.js
 node test/contrib.js out/racket/examples.js
 node test/contrib.js out/ocaml/examples.js
+node test/ext.js out/racket/examples.js
+node test/ext.js out/ocaml/examples.js
 node test/prim.js out/racket/examples.js
 node test/prim.js out/ocaml/examples.js
 node test/proc.js out/racket/examples.js
@@ -66,6 +68,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/scope.mjs )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/contrib.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ext.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/proc.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/calls.mjs edsl/out/racket/examples.js )

@@ -27,6 +27,8 @@ const I = {
   // 与插件任一方结束,效应都撤销;且守卫 held 保证效应撤销之前,作用域实例一项也不撤销。
   on: (event, handler, scope = null) => ({ op: "on", event, handler, scope }),
   resource: (mod, args) => ({ op: "resource", mod, args }),
+  // 外部读取(errors/Async.v 的 EExt):向外部世界问请求 req,按回答继续;外部拒绝时加载失败(种类 external)
+  ext: (req) => ({ op: "ext", req }),
   fail: (why) => ({ op: "fail", why }),
   // 载荷闭包:加载时不运行任何载荷代码(连 require 也不做),宿主第一次调用时才构造。
   // 所以加载过程中载荷的效应为零,外部世界影响不了控制流;对它做条件判断只能得到常量
@@ -652,7 +654,10 @@ function mulberry32(seed) {
 // keys: "core" 是原来的核心语义(键是全局名字,插入、spawn、provide 时检查冲突),只给与核心演算的逐步对拍用
 // (difftest/rt/)。两者在核心报冲突处分开(keys/theories/ScopedCons.v 的三处)。
 class Manager {
-  constructor({ keys = "scoped" } = {}) {
+  // world(组件名, 请求) -> 回答 | undefined(拒绝) | promise;抛错也是拒绝。见 ask。
+  constructor({ keys = "scoped", world = null } = {}) {
+    this.world = world;
+    this.answers = new Map(); // 组件名、\0、请求的规范序列化 -> 回答
     if (keys !== "scoped" && keys !== "core") throw new Error(`unknown keys mode ${keys}`);
     this.scoped = keys === "scoped";
     this.next = 0;
@@ -821,6 +826,16 @@ class Manager {
         }
         return null;
       case "loading":
+        if (f.pending?.ext) {
+          // 在等外部读取的回答:同下面的异步获取,回答到来之前 fiber 什么也不做,到来后在这一步里继续或失败
+          const a = f.pending.ext;
+          if (!a.settled) return null;
+          f.pending = null;
+          const r = this._answer(f, a);
+          if (f.restartAfter && f.phase === "loading") { f.restartAfter = false; this._abandon(f); f.phase = "unloading"; return `${r}, restart`; }
+          f.restartAfter = false;
+          return r;
+        }
         if (f.pending) {
           // 在等异步获取的回答:回答到来之前 fiber 什么也不做,转去卸载(divert)与 restart 也等着;
           // 到来后在这一步里提交或失败。这一步就是演算里那一个原子的 LStep,只是它在宿主里要花时间:
@@ -858,12 +873,52 @@ class Manager {
     for (;;) {
       this.settle(opts);
       const ps = [];
-      for (const f of this.fibers.values()) if (f.pending && !f.pending.settled) ps.push(f.pending.done);
+      for (const f of this.fibers.values()) {
+        if (f.pending?.ext && !f.pending.ext.settled) ps.push(f.pending.ext.done);
+        else if (f.pending && !f.pending.ext && !f.pending.settled) ps.push(f.pending.done);
+      }
       if (ps.length === 0) return;
       await Promise.race(ps);
     }
   }
-  _fail(f, why) { this._abandon(f); f.error = why; f.phase = "unloading"; return `fail: ${why}`; }
+  // 失败的种类(errors/AsyncKind.v):external 外部拒绝,program 程序自己失败(fail、抛错),operation 操作失败
+  // (操作被拒、获取失败、解析不了)。同一个世界下每个失败的 fiber 恰好一种,failure(id) 报告它。
+  _fail(f, why, kind = "operation") {
+    this._abandon(f); f.error = why; f.failKind = kind; f.phase = "unloading"; return `fail: ${why}`;
+  }
+  failure(id) {
+    const f = this.fibers.get(id);
+    return f && f.error !== null ? { kind: f.failKind ?? "operation", why: f.error } : null;
+  }
+  // 外部世界(errors/Async.v):world c : E -> option R 是确定的输入,一次运行里同一个请求同一个回答。运行时按
+  // (组件, 请求的规范序列化)记住回答,拒绝也记住,所以这一点按构造成立;重新读世界是编排者替换组件的事:
+  // forgetWorld(组件名) 之后 restart。回答经结构化克隆后深冻结,程序只能交给对象语言的组合子(如 if 的条件)。
+  ask(name, req) {
+    const key = `${name}\u0000${canon(req)}`;
+    if (this.answers.has(key)) return this.answers.get(key);
+    const a = { settled: false, ok: false, value: undefined, why: undefined, done: null };
+    this.answers.set(key, a);
+    const settle = (v) => {
+      if (v === undefined) { a.why = "refused"; a.settled = true; return; }
+      try { a.value = freeze(structuredClone(v)); a.ok = true; } catch (e) { a.why = `answer is not data (${e.message})`; }
+      a.settled = true;
+    };
+    const refuse = (e) => { a.why = String(e?.message ?? e); a.settled = true; };
+    if (!this.world) { refuse("no world"); return a; }
+    let r;
+    try { r = this.world(name, req); } catch (e) { refuse(e); return a; }
+    if (r !== null && typeof r === "object" && typeof r.then === "function") a.done = Promise.resolve(r).then(settle, refuse);
+    else settle(r);
+    return a;
+  }
+  _answer(f, a) {
+    if (!a.ok) return this._fail(f, `external: ${a.why}`, "external");
+    f.last = a.value;
+    return "ext answered";
+  }
+  forgetWorld(name) {
+    for (const k of [...this.answers.keys()]) if (k.startsWith(`${name}\u0000`)) this.answers.delete(k);
+  }
 
   // 名字 -> 绑定:依赖查视图里的 pid(Scoped.keyof 的 dkey);自己提供的名字查自己的键(owner 必须是自己)
   _resolve(f, name) {
@@ -882,7 +937,7 @@ class Manager {
 
   _run(f) {
     let r;
-    try { r = f.gen.next(f.last); } catch (e) { return this._fail(f, `exception: ${e.message}`); }
+    try { r = f.gen.next(f.last); } catch (e) { return this._fail(f, `exception: ${e.message}`, "program"); }
     if (r.done) { f.gen = null; f.phase = "active"; return "active"; }
     const ins = r.value;
     switch (ins.op) {
@@ -954,8 +1009,15 @@ class Manager {
         }
         return this._commit(f, ins.mod, h);
       }
+      case "ext": {
+        let req;
+        try { req = structuredClone(ins.req); } catch (e) { return this._fail(f, `ext: request is not data (${e.message})`, "program"); }
+        const a = this.ask(f.plugin.name, req);
+        if (!a.settled) { f.pending = { ext: a }; return "ext (pending)"; }
+        return this._answer(f, a);
+      }
       case "fail":
-        return this._fail(f, ins.why);
+        return this._fail(f, ins.why, "program");
       default:
         return this._fail(f, `bad instruction ${ins.op}`);
     }

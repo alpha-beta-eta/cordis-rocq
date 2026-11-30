@@ -84,6 +84,8 @@ module type S = sig
   val fail : string -> ('a, 'o, 'p) prog
   val read : 'a Key.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val read_opt : 'o Key.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 外部读取 (errors/Async.v 的 EExt): 请求是值, 续延收到回答 *)
+  val ext : value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val put : 'a Key.t -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val provide : 'p Key.t -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val spawn : plugin -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog

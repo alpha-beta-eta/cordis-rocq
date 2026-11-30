@@ -53,6 +53,7 @@ module Ast = struct
   let fail m _ = L [ A "fail"; S m ]
   let read k kont g = let x, b = bind g kont in L [ A "read"; S (Key.name k); A x; b ]
   let read_opt k kont g = let x, b = bind g kont in L [ A "read?"; S (Key.name k); A x; b ]
+  let ext e kont g = let e = e g in let x, b = bind g kont in L [ A "ext"; e; A x; b ]
   let put k e p g = let e = e g in let p = p g in L [ A "put"; S (Key.name k); e; p ]
   let provide k e p g = let e = e g in let p = p g in L [ A "provide"; S (Key.name k); e; p ]
   let spawn c p g = L [ A "spawn"; S c.name; p g ]
@@ -134,6 +135,9 @@ module Js = struct
     :: kont (fun _ -> x) g ind d
   let read k = read_gen "read" (Key.name k)
   let read_opt k = read_gen "readOpt" (Key.name k)
+  let ext e kont g ind d =
+    let x = fresh_var g in
+    ln ind (Printf.sprintf "const %s = yield I.ext(%s);" x (e g)) :: kont (fun _ -> x) g ind d
   let put k e p g ind d =
     let s = ln ind (Printf.sprintf "yield I.put(%s, %s);" (json_str (Key.name k)) (e g)) in
     s :: p g ind d
@@ -246,7 +250,7 @@ end
 type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string * aval) list | Aother
 
 type ev =
-  | Read of string | ReadOpt of string | Put of string * aval | Provide of string
+  | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext
   | Spawn of string | On of string * path list * string list | Resource of string
 and path = ev list * bool
 
@@ -261,6 +265,8 @@ module Ana = struct
   let fail _ = [ ([], false) ]
   let read k kont = prefix (Read (Key.name k)) (kont Aother)
   let read_opt k kont = prefix (ReadOpt (Key.name k)) (kont Aother)
+  (* 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 *)
+  let ext _ kont = prefix Ext (kont Aother) @ [ ([ Ext ], false) ]
   let put k e p = prefix (Put (Key.name k, e)) p
   let provide k _ p = prefix (Provide (Key.name k)) p
   let spawn (c : plugin) p = prefix (Spawn c.name) p
@@ -314,6 +320,7 @@ module Ana = struct
               if reacting then err ("provide in reaction " ^ k);
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
           | Spawn n -> see "spawn" n
+          | Ext -> ()
           | Resource _ -> ()
           | On (_, hs, ports) -> List.iter (walk true ports) hs)
         es

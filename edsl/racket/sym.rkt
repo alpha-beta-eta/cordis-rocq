@@ -6,13 +6,14 @@
 
 (require racket/string racket/list)
 (provide (struct-out plugin) current-sym
-         done/r fail/r read/r read?/r put/r provide/r spawn/r on/r resource/r if/r seq/r
+         done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r resource/r if/r seq/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string)
 
 ;;; ------------------------------------------------------------------
 ;;; 签名
-(struct sym (done fail read read? put provide spawn on resource if seq
+;; ext: 外部读取 (errors/Async.v 的 EExt), 请求是值, 续延收到回答
+(struct sym (done fail read read? ext put provide spawn on resource if seq
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
 
@@ -23,7 +24,7 @@
 (define-syntax-rule (define-methods [name acc] ...)
   (begin (define (name . args) (apply (acc (current-sym)) args)) ...))
 (define-methods
-  [done/r sym-done] [fail/r sym-fail] [read/r sym-read] [read?/r sym-read?]
+  [done/r sym-done] [fail/r sym-fail] [read/r sym-read] [read?/r sym-read?] [ext/r sym-ext]
   [put/r sym-put] [provide/r sym-provide] [spawn/r sym-spawn] [on/r sym-on]
   [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq]
   [lit/r sym-lit] [field/r sym-field] [record/r sym-record] [list/r sym-list] [present/r sym-present]
@@ -66,6 +67,7 @@
        (λ (m) (λ (g) `(fail ,m)))
        (λ (k κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(read ,k ,x ,b))))
        (λ (k κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(read? ,k ,x ,b))))
+       (λ (e κ) (λ (g) (let ([ev (e g)]) (let-values ([(x b) (bind-var g κ)]) `(ext ,ev ,x ,b)))))
        (λ (k e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(put ,k ,e ,p))))
        (λ (k e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(provide ,k ,e ,p))))
        (λ (c p) (λ (g) `(spawn ,(plugin-name c) ,(p g))))
@@ -122,6 +124,10 @@
        (λ (k κ) (λ (g ind d)
                   (define x (fresh-var! g))
                   (cons (ln ind (format "const ~a = yield I.readOpt(~a);" x (json-str k)))
+                        ((κ (λ (g) x)) g ind d))))
+       (λ (e κ) (λ (g ind d)
+                  (define x (fresh-var! g))
+                  (cons (ln ind (format "const ~a = yield I.ext(~a);" x (e g)))
                         ((κ (λ (g) x)) g ind d))))
        (λ (k e p) (λ (g ind d)
                     (define s (ln ind (format "yield I.put(~a, ~a);" (json-str k) (e g))))
@@ -210,6 +216,8 @@
        (λ (m) '((fail)))
        (λ (k κ) (prefix `(read ,k) (κ 'sym)))
        (λ (k κ) (prefix `(read? ,k) (κ 'sym)))
+       ;; 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 (Async.unfold 把拒绝读成 PFail)
+       (λ (e κ) (append (prefix '(ext) (κ 'sym)) (list (list '(ext) 'fail))))
        (λ (k e p) (prefix `(put ,k ,e) p))
        (λ (k e p) (prefix `(provide ,k) p))
        (λ (c p) (prefix `(spawn ,(plugin-name c)) p))
