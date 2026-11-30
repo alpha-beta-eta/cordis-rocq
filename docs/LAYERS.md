@@ -1,6 +1,6 @@
 # 分层:把覆盖式改写成贡献(设计草案)
 
-2026-11-30。状态:设计。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理),L2–L4 未做。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
 (外部资源原语清单)。
 
 ## 0. 问题
@@ -119,6 +119,19 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 启动期不读目标的实际值:读 `eff` 就是对贡献键的 `Read`,与别人的层不可交换(`contribute_read_not_commute`),
 所以落在 `contrib_meet` 的排除里。运行期经蹦床的调用是分派,不在启动程序中。
 
+**已证(L1,2026-11-30)。** `Layer.v` 与上表的出入:
+
+- 目标由所有者读,看得到全部层,所以 `eff` 只按名字筛选(`on x s`),不经 `visible_to`。值层取 `top` 之后按值去重,
+  恰好一个值即生效,否则用 base;`lparties` 只在冲突时非空,是 `top` 按 `ele` 排好的结果。`eff_perm` 一次给出值层、
+  包装层与冲突各方三者对置换不变,值层直接由 `top_perm` 得到,不经 `parties_perm`。
+- 另有四条刻画值层的引理:没有层时是 base(`eff_val_absent`),单独一层即其值(`eff_val_single`),最高优先级的层都要
+  同一个值时不算冲突(`eff_val_agree`,两个插件都要 `ipv4first`),要不同的值时用 base 并报告各方(`eff_val_conflict`)。
+- 汇总推论读到 `LayersAgree`(三者同时相同)上:`layer_confluence`、`layer_static` 在 `contrib_meet` 下,
+  `layer_recovery` 在 `contrib_rev` 下,即 E6d 的标记让两个组件的层互不相同。
+- `layer_vs_store` 为了用 `Tiers.v` 的变量存储,多 import 了 `Tiers`。写法:A 设 x,B 设 x,先撤销 A。变量存储
+  写回 A 之前的值,即两者都没装时的值,与只有 B 的影子执行不同(前提 `s0 x ≠ b`);层的写法剩下 `[eB]`,
+  值层得 B 的值,包装层得 B 包住 base,都与影子执行相同。
+
 所有者本身(第 3 节)不在演算里,它是服务的实现。它的正确性是一个不变式:**任何时刻,真实对象等于当前存活层的
 `eff`**(没有漂移时)。这一条不证,用对拍检查:`rt.js` 的所有者在随机调度下每一步核对真实对象与从
 `Layer.v` 抽取的 `eff`。
@@ -168,7 +181,7 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 
 | 阶段 | 内容 |
 |---|---|
-| L1 | `Layer.v`:值层与包装层的 `eff`,`eff_perm`,三个汇总推论,`layer_vs_store` |
+| L1 | `Layer.v`:值层与包装层的 `eff`,`eff_perm`,三个汇总推论,`layer_vs_store`。**已完成** |
 | L2 | `rt.js`:所有者(值层、包装层的蹦床、漂移检查),端口表的 `layer` 描述,两版前端的形状检查 |
 | L3 | 对拍:随机调度下所有者的不变式,与从 `Layer.v` 抽取的 `eff` 比较;两个插件交错设同一个目标,对照资源写法的错误终态 |
 | L4 | whale 的 `dns` 换成值层,在真实宿主上重跑 `edsl-whale` 场景;另做一个两插件都改 `dns` 的场景,对照原插件 |
