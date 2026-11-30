@@ -17,6 +17,9 @@ of dsh plugins; plugins' business logic is out of scope.
 - [docs/PRIMITIVES.md](docs/PRIMITIVES.md): the external resources the audited plugins touch, split
   into those whose inverse is a contribution (candidate host primitives for the EDSL's `resource`) and
   those whose inverse overwrites state (left to host interface changes).
+- [docs/LAYERS.md](docs/LAYERS.md): design for overwrites as layers: each target has one owner,
+  plugins contribute layers (a value or a function wrapper), and the effective value is a fold over
+  the canonically ordered layers, so it depends on the set of live layers alone.
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
   which the core never imports): optional dependencies (formalized: rules, correspondence with the
   core, safety, no deadlock, recovery, termination, confluence with spawn and under orchestration), orchestrator obligations and intersection lifetimes (formalized).

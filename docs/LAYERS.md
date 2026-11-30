@@ -1,0 +1,184 @@
+# 分层:把覆盖式改写成贡献(设计草案)
+
+2026-11-30。状态:设计。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+(外部资源原语清单)。
+
+## 0. 问题
+
+覆盖式的写法是"读旧值、写新值、撤销时写回旧值"。`Services/Tiers.v` 的变量存储正是它:变量不同时可撤销
+(`store_revertible`),对任何相遇关系都不可合流(`store_not_confluent`),因为逆依赖于状态。真实插件里它到处都是
+(PRIMITIVES.md 第 2 节):猴补丁服务方法与进程全局、`dns`/undici 这类进程级设置、写 `process.env`、"设为 v"
+的配置写入。
+
+我们自己的 whale 改写里就有一个:`edsl/dsh/whale/engine.cjs` 的 `dns` 资源,acquire 记下旧的解析序再设成
+`ipv4first`,release 写回旧值。只有它一个人改时没事;两个插件都这样改,先装的后卸,就会把后装的那个
+的值写回去,或者把已经卸掉的那个的值留下来。资源的 LIFO 只在一个 fiber 内成立,管不到两个插件之间。
+
+## 1. 思路:谁也不直接写,只往层栈里加一层
+
+对每个要被覆盖的对象(**目标**),由唯一的**所有者**持有它,别人不直接写。插件要覆盖,就往这个目标贡献一层;
+目标的实际值由所有者从当前全部层**推导**出来,写到真实对象上。撤销只删自己那一层,所有者重新推导、重新写。
+没有人写回旧值,所以逆与状态无关。
+
+这就是贡献键(CONTRIB.md)加上一个折叠:层是贡献,推导是对 `chain`(按全序排好的贡献)的折叠。
+`ContribOrder.v` 的 `chain_perm` 已经给出"链只取决于多重集",折叠是链的函数,所以实际值也只取决于存活层的
+多重集:
+
+```
+eff(s) = fold (chain s) base        chain_perm  ⇒  Permutation s s' → eff(s) = eff(s')
+```
+
+合流与恢复都从已有的定理直接读出(`chain_confluence`、`chain_static`、`contrib_recovery`):两次调度、静态组装、
+卸载一方之后与影子执行,在每个目标上得到同一个实际值。要新证的只是推论与第 4 节的所有者不变式。
+
+类比:Nix 模块系统的 `mkOverride`(按优先级取值)、Emacs 的 advice(函数上的包装链)、Racket 的 parameterize
+(绑定随作用域结束而消失,不靠写回)。
+
+## 2. 两种层
+
+从审计里的覆盖式写法看,只有两种形状。
+
+### 2.1 值层:设成某个值
+
+```
+Layer := { tag, prio, set: v }          tag 由运行时或宿主填写(CONTRIB.md H3)
+eff(s) := 优先级最高的那些层,值去重后:
+            没有     → base(所有者装上时记下的原值)
+            恰好一个 → 这个值
+            多于一个 → 冲突:按目标的策略(下面)
+```
+
+值去重:两个插件都要 `ipv4first`,不算冲突。去重要求值可比较,put 的值是数据,按结构比较即可。
+
+冲突时用 base,并报告冲突各方(`parties`,对置换不变)。这对应 CONTRIB.md 公开名的"都不生效并报告";
+要让某一方生效,就给它更高的优先级,冲突随之消失。不提供"先到者生效"或"让后来者的获取失败":谁先谁后
+取决于调度,实际值就不再只取决于层的集合。
+
+能用值层的:`dns.setDefaultResultOrder`(whale)、undici `globalDispatcher`(dshmarket)、单个环境变量
+(dsh-pet 的 `DSH_PET_PETS`;qqbot 的 `delete process.env.QQBOT_*` 是值层 `unset`)、genui 的提示档位、
+free-search 的 `web.searchProviderId`。
+
+### 2.2 包装层:包一层函数
+
+```
+Layer := { tag, prio, wrap: (next, ...args) => ... }
+eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
+```
+
+能用包装层的就是猴补丁:`tools.register`(dsh-context 用来归因)、`userQuestions.ask`(qqbot)、
+`webServer.register`(mobile-plugin)、`ChildProcess.prototype.spawn`(cost-meter)、`window.fetch`
+(ds-harness-remote 客户端)、`commandUi.candidates`(dsh-pet 客户端)、`sidebarRight.openTab`(dsh-remote 客户端)。
+
+链的次序是语义:外层先看到调用。`chain_perm` 保证次序只取决于层的集合,不取决于谁先装;但两个互不交换的包装
+谁在外,仍要由优先级决定(与 CONTRIB.md 的中间件链相同)。
+
+**排序的全序。** `chain` 要求条目上的全序,而包装函数不可比较(CONTRIB.md 第 8 节第 3 条)。用
+`(prio 降序, tag, seq)`:`seq` 是这一层在该插件程序里的位置(第几个对这个目标的 put)。程序是确定的,所以同一个
+组件的 `seq` 在两次调度里相同,全序与调度无关。
+
+**蹦床。** 所有者在真实对象上只装一次一个固定的函数(蹦床),之后不再改写。每次调用时,蹦床按当时的链调用。
+这样做有两个好处:
+
+1. 真实对象的身份不变。别人在所有者装上之后取到的引用(`const reg = tools.register`)也走链,层的增删对它
+   照样生效。
+2. 增删层只改链,不碰真实对象,所以链的更新与正在进行的调用互不干扰。
+
+调用期的规则:一次调用在进入蹦床时取链的快照,沿快照往里调;途中到达一个已经撤掉的层时,跳过它直接调下一层
+(而不是抛 `revoked`),所以撤掉一层不会打断别人正在进行的调用,也不会让 base 调不到。
+
+## 3. 所有者
+
+目标的所有者是唯一直接写真实对象的人。按目标归谁,分两类:
+
+| 目标 | 所有者 | 独占靠什么 |
+|---|---|---|
+| 宿主服务上的方法与字段(`tools.register`、`userQuestions.ask`、`webServer.register`、`web.searchProviderId`、`commandUi.candidates`) | 宿主:由服务自己实现层(像 `tools.guard` 那样提供 `layer` 接口) | 按构造:服务不再暴露可写的方法 |
+| 进程全局(`dns` 解析序、undici dispatcher、`ChildProcess.prototype.spawn`、`process.env` 的某个变量、`window.fetch`) | 运行时:`rt.js` 在第一次有人往这个目标加层时装上所有者 | **假设**:进程里别的代码不直接写它 |
+
+第二类的独占是假设,与服务规格是同一种前提:我们管不住任意 npm 代码。所有者可以把它变成可观察的:每次重新
+推导、写真实对象之前,先核对真实对象仍是自己上次写的值(或仍是自己的蹦床);不是,就说明有外人写过,报告
+**漂移**,不覆盖外人的值。
+
+所有者的生命期:
+
+- **装上**时记下 base(真实对象的原值),装上蹦床或写入 `eff`。
+- **最后一层撤掉**时写回 base。这一次"写回"是安全的:所有者是唯一的写者,base 是它自己记下的,中间没有别人
+  写过(有就报告漂移,不写)。覆盖式的问题恰恰出在多个写者各自写回;单写者写回没有这个问题。
+- 蹦床在没有层时等于 base。是否把蹦床摘掉换回原函数:只在真实对象仍是蹦床时摘(没人在它外面又包一层)。
+
+## 4. 要证的命题
+
+在 `theories/Services/` 下加 `Layer.v`,只 import `Contrib`、`ContribConf`、`ContribOrder`:
+
+| 命题 | 内容 |
+|---|---|
+| `eff_perm` | 值层与包装层的 `eff` 都只取决于层的多重集。值层由 `parties_perm` 加去重得到;包装层由 `chain_perm` 得到 |
+| `layer_confluence`、`layer_static`、`layer_recovery` | 汇总定理读到 `eff` 上:两次调度、静态组装、卸载后与影子执行,每个目标的实际值相同。都是 `ContribOrder`/`ContribConf` 定理的推论 |
+| `layer_vs_store` | 对照:同样的操作序列,变量存储(`Tiers.v` 第 3 节)在两个写者交错撤销时终态不同,`Layer` 相同。这是本文的动机写成定理 |
+
+启动期不读目标的实际值:读 `eff` 就是对贡献键的 `Read`,与别人的层不可交换(`contribute_read_not_commute`),
+所以落在 `contrib_meet` 的排除里。运行期经蹦床的调用是分派,不在启动程序中。
+
+所有者本身(第 3 节)不在演算里,它是服务的实现。它的正确性是一个不变式:**任何时刻,真实对象等于当前存活层的
+`eff`**(没有漂移时)。这一条不证,用对拍检查:`rt.js` 的所有者在随机调度下每一步核对真实对象与从
+`Layer.v` 抽取的 `eff`。
+
+## 5. 在 EDSL 里的样子
+
+目标作为端口进宿主表(`hosts/*.json`),多一个 `layer` 描述:
+
+```json
+"dnsOrder": { "layer": { "kind": "value", "values": ["ipv4first", "verbatim"] } },
+"spawn":    { "layer": { "kind": "wrap" } }
+```
+
+程序里仍是 put:
+
+```racket
+(put dnsOrder (record [set "ipv4first"]))                         ; 值层
+(put spawn (record [wrap (js "p/meter.cjs" "wrapSpawn")] [prio 5])) ; 包装层,prio 可省
+```
+
+- 形状在展开期或类型上检查(值层要 `set`,包装层要 `wrap`,`prio` 可选);`values` 给出时,字面量还要在其中。
+- 运行时把 put 改写成带 `(tag, prio, seq)` 的层,交给目标的所有者。撤销 put 就是删这一层,与别的 put 同一条路
+  (撤销栈、令牌、`seal`)。
+- whale 改写里的 `dns` 资源换成 `(put dnsOrder (record [set "ipv4first"]))`,资源模块删掉,真实宿主上的对照
+  照旧应当通过。这是第一个落地的例子。
+
+## 6. 降档:目标没有所有者时
+
+不是每个被覆盖的东西都能找到所有者:配置文件、别的进程、外部服务上的设置。这些仍按覆盖式处理,作为"只可撤销"
+的资源(PRIMITIVES.md 第 2 节的兜底):
+
+- 可撤销的前提是同一个目标只有一个写者(`store_revertible` 要求变量不同),插件侧读作相遇受控;
+- 分析器把用到它的插件标为拿不到合流,与审计的分层一致。
+
+分层与降档不冲突:有所有者的目标走分层,拿到合流;没有的降档,只拿到恢复。
+
+## 7. 不覆盖的
+
+- **`globalThis` 槽、跨实例共享的表**(session-superagent、ds-harness-remote):它们不是覆盖,是新旧实例之间
+  共享状态。应当改成一个提供出去的键或服务,不是分层的问题。
+- **模块级 setter**(onebot-qq 的 `configureSendSegments` 等):状态应当留在插件的闭包里。
+- **集合式的模块级注册表**(dsh-pet 的语音实现表):这是贡献,不是覆盖,直接用贡献键。
+- **包装语义本身**:分层保证链与调度无关,不保证两个包装放在一起是对的。一个不调 `next` 的包装会遮住它里面的
+  所有层,这是插件的语义,不是生命周期。
+
+## 8. 计划
+
+| 阶段 | 内容 |
+|---|---|
+| L1 | `Layer.v`:值层与包装层的 `eff`,`eff_perm`,三个汇总推论,`layer_vs_store` |
+| L2 | `rt.js`:所有者(值层、包装层的蹦床、漂移检查),端口表的 `layer` 描述,两版前端的形状检查 |
+| L3 | 对拍:随机调度下所有者的不变式,与从 `Layer.v` 抽取的 `eff` 比较;两个插件交错设同一个目标,对照资源写法的错误终态 |
+| L4 | whale 的 `dns` 换成值层,在真实宿主上重跑 `edsl-whale` 场景;另做一个两插件都改 `dns` 的场景,对照原插件 |
+
+## 9. 未决问题
+
+1. **base 何时取。** 所有者在第一层到来时记下 base。如果真实对象此前已被外人改过(比如原插件在模块顶层就改了
+   `dns`),base 就是被改过的值。这是漂移检查管不到的"装上之前的漂移",只能由宿主在启动早期装上所有者来缩小。
+2. **值层的值域。** `values` 让展开期能查字面量,但值从配置读来时只能运行时查。不在值域里的 put 应当是获取失败,
+   而不是冲突。
+3. **包装层与调用期作用域。** 包装函数是载荷闭包,在调用期运行;它若在调用期获取资源,需要 5.2 的调用期作用域。
+4. **宿主服务的分层接口长什么样。** 第 3 节第一类要宿主改 API(`tools.layer('register', wrap)` 之类)。这是对
+   dsh 的建议,与 CONTRIB.md 第 5 节的 H1–H3 一起提。

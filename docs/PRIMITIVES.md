@@ -50,6 +50,7 @@ deepseek-harness 源码。
 | `globalThis` 槽、模块级 setter | session-superagent、ds-harness-remote、cost-meter、mobile-plugin、dshmarket、archive-manager、genui (`__dshGenuiCss`);onebot-qq (`configureSendSegments`)、dsh-im (`setImTranslator`)、dsh-pet (`setDefaultLogger`)、dshmarket (`setModelAccess`) | 跨实例共享改为服务;模块级配置改为闭包内状态 |
 | "设为 v" 的配置写 | free-search (`settings.mutate("web")`、`web.searchProviderId = id`)、genui (提示档位) | 贡献一个带标记的候选,由宿主按规则选 (CONTRIB.md 的贡献键);genui 改为登记固定名的提示段、按档位惰性求值 |
 
+有所有者的目标可以用分层改写成贡献,拿回合流,设计见 [LAYERS.md](LAYERS.md)。
 这些都是审计里 S3 或 C3 的项。它们的逆依赖当时的状态,原语库收不进来;问题要靠宿主换接口解决,不是插件侧
 能组合好的。
 
