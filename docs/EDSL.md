@@ -1191,14 +1191,17 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 - Cordis 一侧的 edsl 写法:适配层 spawn 时每次新建插件对象(作用域不同),对拍框架原来按 `apply` 的身份认子 fiber,
   认不出来了。现在 `apply.edsl` 指回 EDSL 程序,框架按程序认。改完之后长度 4 的 269 799 个用例里,分歧仍只有差异 c
   的 1 452 个,与改动前的数字相同。
-- rt.js 键卫生模式与 `keys/Scoped.v` 的逐步对拍还没有做:要从 `Scoped.v` 抽取 `kstep`,像 `ExtractRt.v` 那样接回放。
+- rt.js 键卫生模式与 `keys/Scoped.v` 的逐步对拍(同日,`difftest/keys/`,difftest/README.md "rt.js 键卫生对拍"):从 `Scoped.v` 抽取
+  `kstep`,每个 rt 步对一个 `kstep`,put 与 provide 的完整键也要对上。起初长度 3 有 56 次分歧,都是同一处:更好的导出者
+  出现之后,子 fiber 继承来的选择已经过时,`Scoped.v` 不让它开始、不让它走(`fresh`),rt.js 却只查继承来的键仍可见,
+  照走。rt.js 改为继承来的选择要等于现在选会选出的那个,之后长度 3 的 62 804 次运行全部一致。变异检查见那一节。
 
-**测试**:`test/keys.js` 在 rt.js 上查 10 项:
+**测试**:`test/keys.js` 在 rt.js 上查 11 项:
 - 两个 vault 实例各有各的 secret;同一实例再装被拒;
 - vault-reader 单独装上不加载;最近的祖先遮蔽更远的;
 - 父 fiber 卸载时等子 fiber 退出才撤销私有服务(差异 e);
 - tools-mirror 出现后依赖者改绑、离开后改回;同优先级并列时双方都装得上、依赖者等待、`conflicts()` 报告;
-- 子 fiber 继承父 fiber 的选择;父插件没声明时子 fiber 不加载;
+- 子 fiber 继承父 fiber 的选择;继承来的选择过时时子 fiber 的 target 即为 ⊥(对拍查出的那一处);父插件没声明时子 fiber 不加载;
 - `keys: "core"` 仍是原来的语义。
 
 `test/keys.mjs` 在真实 Cordis 上查 7 项:
@@ -1214,7 +1217,7 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 适配层其余的测试(`cordis.mjs` 的 50 个随机安装顺序、whale、wmcp 等)经选择器链照过。Cordis 一侧的对拍用
 `useKeys("core")`,长度 4 的 269 799 个用例里分歧仍只有差异 c 的 1 452 个,与改动前相同。
 
-还没有做的:rt.js 键卫生模式与 `Scoped.v` 的对拍;可选依赖、交集生命期与键卫生的组合的形式化;真实宿主上的 wmcp
+还没有做的:可选依赖、交集生命期与键卫生的组合的形式化;真实宿主上的 wmcp
 场景没有用新版重跑(本地的桩测试 `test/wmcp.mjs` 照过)。
 
 ## 11. 待定问题
@@ -1238,7 +1241,7 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 | **失败按视图记录**(errors/DESIGN.md 第 1 节,`ViewFail.v`):target 不再是失败时的视图,失败自动清除,fiber 重新加载 | **已完成**:`rt.js` 在 `L-Unloaded` 时记下视图,Inactive 时按 `VClear` 清除失败;对拍的演算实例换成 `ViewFail.v`。Cordis 适配层也已跟上(10.5),difftest 的 edsl 写法按 `ViewFail.v` 重放 | — |
 | **资源释放失败**(`Resource.v`):S 照常撤销,记入 `leaked`,只作诊断 | **已完成**:`rt.js` 维护 `released`/`leaked`,`edsl/test/run.js` 检查释放失败时其余资源照常释放、每个获取都已释放或记为泄漏 | — |
 | **外部读取 `EExt`**(`Async.v`、`AsyncKind.v`) | 没有 | 签名加 `ext/r`;分析器对任意世界检查有界与完整提供(`ebounded_unfold`、`eadp_unfold`);失败报告区分外部拒绝、程序失败、操作失败 |
-| **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | **已完成**(10.18):签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查私有依赖有祖先、kSub;`rt.js` 实现名字解析、导出名选择与改绑;适配层支持私有名、私有依赖与导出名多提供者(选择器与别名 fiber) | rt.js 键卫生模式与 `keys/Scoped.v` 的对拍 |
+| **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | **已完成**(10.18):签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查私有依赖有祖先、kSub;`rt.js` 实现名字解析、导出名选择与改绑;适配层支持私有名、私有依赖与导出名多提供者(选择器与别名 fiber);rt.js 键卫生模式已与 `keys/Scoped.v` 逐步对拍 | 与 errors/、可选依赖、交集生命期的组合 |
 | **贡献键**(CONTRIB.md,E6a–E6d):贡献带宿主填写的标记;私有名按 `(tag, name)` 区分,公开名冲突是确定的值;中间件链按规范次序 | `put` 往无标记的多重集里加;次序与冲突由 view 自己处理 | `put` 由垫片打标记;区分私有名与公开名;链式贡献按 `chain_perm` 的规范次序。谓词贡献(6.2 第 3 条)放进推导函数 |
 | **带参数的反应**(`Ext/Intersect.v`) | **已完成**(10.9):`on` 带作用域时按事件载荷实例化,子 fiber 依赖作用域实例的条目键;rt.js 已与 `Intersect.v` 对拍(长度 4 全部一致) | Cordis 一侧的 difftest 还没有带载荷的事件 |
 

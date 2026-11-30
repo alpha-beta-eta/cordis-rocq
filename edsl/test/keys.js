@@ -123,6 +123,20 @@ check("子 fiber 继承父 fiber 的选择 (kSub): 更好的导出者出现时�
   assert.strictEqual(phase(m, helper().id), "active");
 });
 
+check("子 fiber 继承来的选择要新鲜 (Scoped.fresh): 更好的导出者一出现, 子 fiber 的 target 就是 ⊥, 不等父 fiber 先重来", () => {
+  const m = new Manager();
+  m.install(P.tools_host);
+  const pet = m.install(P.pet);
+  m.settle();
+  const helper = childOf(m, pet);
+  assert.notStrictEqual(m.target(helper), null);
+  const mir = m.install(P.tools_mirror);
+  for (let i = 0; i < 3 && phase(m, mir) !== "active"; i++) m.step(mir); // 只让 mirror 走到 Active
+  assert.strictEqual(phase(m, mir), "active");
+  assert.strictEqual(phase(m, pet), "active"); // 父 fiber 还没离开
+  assert.strictEqual(m.target(helper), null);  // 子 fiber 已经过时 (与 keys/Scoped.v 逐步对拍查出的那一处)
+});
+
 check("父插件没有声明子插件的导出依赖: 子 fiber 继承不到选择, 一直不加载 (链接期的 kSub 检查拦的就是这个)", () => {
   const m = new Manager();
   const kid = prog("kid", { inject: ["tools"] }, function* () { yield I.put("tools", { name: "kid" }); });

@@ -40,6 +40,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `cordis/run.mjs` | 在 Cordis 上运行用例，记下事件和快照 |
 | `cordis/summarize.mjs` | 归组，挑最短见证 |
 | `ExtractRt.v`、`rt/` | 对 EDSL 的运行时 `edsl/runtime/rt.js` 做同样的事，比较粒度是单个标签，见下文"rt.js 对拍" |
+| `ExtractKeys.v`、`keys/` | rt.js 的键卫生模式对 `keys/theories/Scoped.v` 的 `kstep`，见下文"rt.js 键卫生对拍" |
 
 ## 怎样对应
 
@@ -205,7 +206,7 @@ FAILED，Cordis 原来的行为），长度 3 多出 27 个 `not-quiet` 分歧�
 
 ## rt.js 对拍（2026-11-29）
 
-（2026-11-30）rt.js 默认按键卫生（keys/）运行；这里的对拍对照的是核心演算，所以 `rt/run.mjs` 用 `new Manager({ keys: "core" })`，即原来的语义。键卫生模式要对照 `keys/theories/Scoped.v`，还没有做。
+（2026-11-30）rt.js 默认按键卫生（keys/）运行；这里的对拍对照的是核心演算，所以 `rt/run.mjs` 用 `new Manager({ keys: "core" })`，即原来的语义。键卫生模式对照 `keys/theories/Scoped.v`，见下文"rt.js 键卫生对拍"。
 
 EDSL 生成的插件不跑在 Cordis 上，而是跑在手写的垫片 `edsl/runtime/rt.js` 上（[EDSL.md](../docs/EDSL.md)
 第 2 节）。这一节检查垫片本身：同样的组件库与编排脚本在 rt.js 上运行，轨迹在抽取的演算上重放。
@@ -278,6 +279,41 @@ rt.js 只在撤到 provide 那一项时才查守卫，在那之前照样撤销�
 原组件库长度 3 的 53 240 次照样一致。变异检查（长度 3）：反应子 fiber 不依赖作用域键时 1 080 次分歧
 （`LBegin` 不可走：agent 不在，子 fiber 却加载了）；去掉 rt.js 的守卫 `held` 时 58 次分歧，都是 `guard`
 （R1 还解析 A1 的条目，rt 却开始撤 A1）。
+
+## rt.js 键卫生对拍（2026-11-30）
+
+rt.js 默认按键卫生运行（docs/EDSL.md 10.18）。这里把它逐步对照 `keys/theories/Scoped.v` 的扩展步 `kstep`，做法与上一节
+相同，只是对照物换了：
+
+```sh
+sh keys/run.sh 3            # 长度不超过 3, 每个用例 4 个调度
+```
+
+`ExtractKeys.v` 把 `Scoped.v` 实例化：名字是自然数，服务仍是贡献多重集（`Services/Listeners.v`），组件表由轨迹里的
+`comp` 行建出，抽取 `kstep`、`kenabled`（`kstep` 当前接受的生命周期标签）等到 `keys/keyscalc.ml`。Rocq 装在 Windows 上，
+在仓库根目录用 Windows 的 `coqc` 重新抽取：
+
+```sh
+coqc -Q theories Cordis -Q keys/theories CordisKeys difftest/ExtractKeys.v   # 要先构建 keys/
+```
+
+**对应。** 标签的映射同上一节，`begin`、`step`、`divert`、`leave`、`insert` 换成 `X-Begin`（根选择，子 fiber 要新鲜）、
+`X-Step`（只在选择新鲜时）、`X-Divert` / `X-Leave`（核心规则，或选择过时时直接转去卸载）、`X-Insert`（实例 id 被占用时
+拒绝，即 rt 的 `refuse`）。键按串比较：演算的键 `([Sp j; …; Rt i], y)` 读成 `i/…/j::y`，正是 rt.js 的写法。put 与
+provide 的事件带完整的键，必须与演算下一条指令的键相同，所以名字解析（私有依赖、导出名的选择）也在对照之内。每个事件
+之后比较 fiber 的状态、dispose 标记，以及全部绑定（所有者与贡献多重集，两个方向都查）。
+
+**组件库**（`keys/gen.mjs`，13 个组件）：三个导出者（H 与 T 同优先级、M 更高）、依赖导出名的 C 与 C2（中途改绑）、
+私有提供者 V 与它的第二个实例 V2、只能由祖先满足的 R、继承选择的 PS → K、遮蔽的 S → S2 → R、与 H 同一个实例 id 的 D。
+`Scoped.v` 没有与 errors/ 合起来（失败一直留到 `O-Reset`，rt.js 按视图清除），所以组件库里没有失败的组件；也没有
+可选依赖与反应（`Re` 作用域在 `Scoped.v` 里有，组件库没有用到）。
+
+**结果。** 起初长度 3 的 62 804 次运行里有 56 次分歧，三组，都是同一处：更好的导出者出现之后，子 fiber 继承来的选择
+已经过时，`Scoped.v` 不让它开始、不让它走（`fresh`），rt.js 却只查继承来的键仍可见，照走。rt.js 改为继承来的选择要等于
+现在选会选出的那个（`resolveGlobal`），之后长度 3 全部一致（长度 4 的结果见 docs/EDSL.md 10.18）。
+
+变异检查（长度 3）：撤掉这处修正 56 次分歧；并列时随便挑一个 848 次；私有依赖取最远的祖先 18 952 次；不查实例 id
+10 576 次；卸载时不等依赖者 4 344 次。
 
 ## 下一步
 

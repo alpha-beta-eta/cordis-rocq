@@ -655,13 +655,15 @@ class Manager {
     if (!this.scoped) return this.visible(name);
     const sc = f.plugin.scope;
     if (f.parent === null || (sc && sc.key === name)) return this.select(name).pid;
-    // 子 fiber 继承父 fiber 的选择(Scoped.inherit);父插件没有声明这个导出依赖时解析不了
+    // 子 fiber 继承父 fiber 的选择(Scoped.inherit);父插件没有声明这个导出依赖时解析不了。继承来的选择还要是
+    // 新鲜的(Scoped.fresh):等于现在选会选出的那个。更好的候选出现、出现并列之后它就过时了,target 为 ⊥,子 fiber
+    // 不再开始、不再走,而是转去卸载(X-Divert / X-Leave),父 fiber 也一样过时,带着子树重来。
+    // (起初只查继承来的键仍可见,子 fiber 在选择过时之后照走;与 Scoped.v 的逐步对拍查出了这一处。)
     const p = this.fibers.get(f.parent);
     if (!p || !p.view) return null;
     const pid = Object.hasOwn(p.view, name) ? p.view[name] : p.view["?" + name];
     if (pid === null || pid === undefined) return null;
-    const key = this.byPid.get(pid);
-    return key !== undefined && this.visible(key) === pid ? pid : null;
+    return this.select(name).pid === pid ? pid : null;
   }
   // 私有依赖:沿父链找最近的、私有地提供 name 的祖先(Scoped 的 env)
   resolveLocal(f, name) {
