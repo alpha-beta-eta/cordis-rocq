@@ -30,7 +30,7 @@
 \begin{abstract}
 Plugins of DSH (DeepSeek Harness) run on the Cordis runtime, whose lifecycle calculus has been mechanized in Rocq with a summary theorem: if services and plugins meet stated premises, the system is safe, live, recovers exactly on unload, and is confluent. We ask what happens to real plugins that do not meet those premises. We built cordis-check, which runs published plugins on the real Cordis against host stubs, enumerates lifecycle call sequences (install, dispose, fault injection, late or restarted services, install order), and reports the shortest sequence that breaks a tier of the theorem.
 
-On the 26 most downloaded third-party DSH plugins, cordis-check found 50 replayable witnesses in 16 plugins. Every class of witness was then driven on an unmodified DSH host (release 0.2.2-rc.5); the main findings all reproduced, and 3 witnesses were ruled out as stub artifacts. The failures concentrate in three idioms, each a premise of the theorem: performing effects before registering their inverses, reading an uninjected service once at startup, and tolerating name conflicts. Two host-side changes that the calculus suggests remove every route leak: 50 witnesses drop to 39 with no plugin code changed.
+On the 26 most downloaded third-party DSH plugins, cordis-check found 50 replayable witnesses in 16 plugins. Every class of witness was then driven on an unmodified DSH host (release 0.2.2-rc.5); the main findings all reproduced. 3 of the 50 witnesses did not reproduce and are judged stub artifacts; they stay in the count, marked as such. The failures concentrate in three idioms, each a premise of the theorem: performing effects before registering their inverses, reading an uninjected service once at startup, and tolerating name conflicts. Two host-side changes that the calculus suggests remove every route leak: 50 witnesses drop to 39 with no plugin code changed.
 \end{abstract}
 
 \section{Introduction}
@@ -189,7 +189,7 @@ Network on the real host & A network namespace with only the loopback interface 
 
 \section{Results overview}
 
-cordis-check found 50 witnesses in 16 plugins, plus one for a pair of plugins (Table~\ref{tab:classes}, Figure~\ref{fig:witnesses}). Fault injection and provider restarts produce 37 of them, and 5 plugins (dshmarket, dsh-free-search, dsh-connect-workbuddy, dsh-ops, dsh-qqbot) fail only under those two scenarios, which a plain install-and-dispose test never exercises.
+cordis-check found 50 witnesses: 49 for single plugins, covering 16 plugins, and one for a pair of plugins (Table~\ref{tab:classes}, Figure~\ref{fig:witnesses}). Fault injection and provider restarts produce 37 of them, and 5 plugins (dshmarket, dsh-free-search, dsh-connect-workbuddy, dsh-ops, dsh-qqbot) fail only under those two scenarios, which a plain install-and-dispose test never exercises.
 
 \begin{table}[ht]
 \centering\small
@@ -202,7 +202,7 @@ Class & Tier (premise) & Witn. & Plugins & Real host \\
 A. A mid-way fault leaks what was already registered & 2 (R1) & 13 & 9 & route leaks reproduced in 5 plugins; dsh-free-search yields the route instead; dsh-ops's prompt section reproduced \\
 \Ap. A normal unload leaves routes behind & 2 (R1) & 2 & 2 & both reproduced \\
 B. Process-level state is not restored & 0 (S3) or 2 (R2, R4) & 19 & 8 & 7 reproduced; dsh-pet's timer not \\
-C. The result depends on service timing or install order & 3 (C2, R3) & 16 & 6 + 1 pair & all 6 plugins confirmed; dsh-mobile-plugin's restarts and the \code{dshRemote} order dependence not reproduced \\
+C. The result depends on service timing or install order & 3 (C2, R3) & 16 & 6 + 1 pair & 5 of 6 plugins confirmed; dsh-mobile-plugin's 2 restart witnesses not reproduced; the \code{dshRemote} conflict reproduced, its order dependence did not \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -341,7 +341,7 @@ dsh-cost-meter & 1 Symbol slot on \code{globalThis} & S3 & reproduced \\
 ds-harness-remote & 1 Symbol slot on \code{globalThis} & S3 & reproduced \\
 dsh-mobile-plugin & 3 slots on \code{globalThis} & S3 & reproduced \\
 @xmanrui/dsh-im & a \code{process.on('exit')} listener, registered at module load & R2 & reproduced; does not accumulate \\
-dsh-pet & a timer & R2 & not reproduced: a stub artifact \\
+dsh-pet & a timer & R2 & not reproduced: judged a stub artifact \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -404,7 +404,7 @@ Tolerate a name conflict & R3 (registered names never collide) and S2 (conflict-
 \end{table}
 
 \paragraph{Plugin-side fix for class A.} Register every route through the caller's fiber:
-\begin{lstlisting}[language=Java]
+\begin{lstlisting}
 for (const route of routes) ctx.effect(() => ctx.webServer.register(route))
 \end{lstlisting}
 Each route's disposer is then on the fiber when the next registration runs. The checker's tidy fixture uses this form and is judged clean at every fault site. One correction from upstream review: an effect created inside another effect's body is collected by the fiber, not by the outer effect, so after a mid-way failure the registered routes stay until the plugin is disabled. They no longer outlive the plugin, and the next install no longer collides with them.
@@ -450,7 +450,7 @@ On the Cordis core, \href{https://github.com/cordiverse/cordis/issues/358}{cordi
 \section{Limitations and threats to validity}
 
 \begin{itemize}
-  \item \textbf{Results are relative to the stubs.} Only 7 host services have dedicated stubs. A generic stub changes which branches a plugin takes and its async timing, so tier-3 witnesses count only after real-host confirmation. Three stub artifacts were caught this way: two late-service witnesses for dsh-im (a missing \code{fetch} on the connection stub), a doubled listener in dsh-image-gen (fixed by cascading restarts along the dependency graph), and two restart witnesses for dsh-mobile-plugin (flaky in the checker, not reproduced).
+  \item \textbf{Results are relative to the stubs.} Only 7 host services have dedicated stubs. A generic stub changes which branches a plugin takes and its async timing, so tier-3 witnesses count only after real-host confirmation. Stub artifacts were caught at two points. Before the final run, 3 witnesses disappeared once the stubs were corrected and are not among the 50: two late-service witnesses for dsh-im (a missing \code{fetch} on the connection stub) and a doubled listener in dsh-image-gen (fixed by cascading restarts along the dependency graph). After the final run, 3 of the 50 did not reproduce on the real host and are judged stub artifacts: dsh-mobile-plugin's two restart witnesses (flaky in the checker) and dsh-pet's timer. They are kept in the 50 and marked in Tables~\ref{tab:classes}, \ref{tab:classB} and \ref{tab:classC}. The \code{dshRemote} pair witness reproduced only in part: the conflict is real, but on the real host I/O latency, not install order, decides the winner.
   \item \textbf{Cascades change conclusions.} Without cascading restarts, dsh-image-gen shows a real coding error (an inner \code{inject} callback using the outer \code{ctx}) that cannot trigger under DSH's current service graph. The graph comes from one host release and must be regenerated when the host changes.
   \item \textbf{Under-approximation.} Fault sites are exhausted by call count, but late and restarted services are tried one at a time and install orders only pairwise. dsh-cost-meter and dsh-free-search activate only partly, dsh-mnemon not at all, and dsh-archive-manager does not load.
   \item \textbf{Settling has a bound.} Each step waits at most 2\,s; slower fibers make the comparison inconclusive. Under a full parallel pool dsh-mobile-plugin's results jitter, so its witnesses are taken from single runs.
@@ -478,7 +478,7 @@ Next steps for the checker are dedicated stubs for the services that generic stu
 
 \section*{Artifact availability}
 
-The checker, the 50 witnesses, per-plugin reports and the real-host driver are in cordis-rocq~\cite{cordisrocq} under \code{checker/} (unchanged since commit \code{39a227c}); the source of this report is in \code{checker-report/}. Each witness replays with \code{sh check.sh replay witnesses/<name>.json}; a full run takes about 10 minutes. The Rocq development builds with Rocq 9.1 (\code{sh build.sh}).
+The checker, the 50 witnesses, per-plugin reports and the real-host driver are in cordis-rocq~\cite{cordisrocq} under \code{checker/}, cited at commit \code{149e023}; the witnesses, the per-plugin reports and the existing checker code are unchanged since commit \code{39a227c}, and later commits only add real-host scenarios, documentation and new tools that this report does not use (a static scan, \code{scan.mjs}; logical-atomicity tests, \code{linear.mjs}; start-up prediction, \code{predict.mjs}, with its helper \code{lib/declared.mjs}; and an opt-in \code{CHECK\_REAL\_DEPS} switch in \code{hooks.mjs}, off by default); the source of this report is in \code{checker-report/}. Each witness replays with \code{sh check.sh replay witnesses/<name>.json}; a full run takes about 10 minutes. The Rocq development builds with Rocq 9.1 (\code{sh build.sh}).
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
