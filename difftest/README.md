@@ -216,6 +216,7 @@ EDSL 生成的插件不跑在 Cordis 上，而是跑在手写的垫片 `edsl/run
 sh rt/run.sh 3            # 长度不超过 3 的脚本, 每个用例按 4 个调度 (顺序与种子 1-3) 各跑一遍
 sh rt/run.sh 4 o,1        # 长度 4, 两个调度
 RT_LIB=intersect sh rt/run.sh 4   # 带载荷的反应 (交集生命期), 见本节末尾
+RT_LIB=ext sh rt/run.sh 3         # 带外部读取 (errors/Async.v 的 EExt), 每个脚本配四种世界, 见下文"外部读取"
 ```
 
 改了演算之后在仓库根目录重新抽取（要先构建 `errors/`）：`coqc -Q theories Cordis -Q errors/theories CordisErr difftest/ExtractRt.v`。
@@ -280,6 +281,22 @@ rt.js 只在撤到 provide 那一项时才查守卫，在那之前照样撤销�
 原组件库长度 3 的 53 240 次照样一致。变异检查（长度 3）：反应子 fiber 不依赖作用域键时 1 080 次分歧
 （`LBegin` 不可走：agent 不在，子 fiber 却加载了）；去掉 rt.js 的守卫 `held` 时 58 次分歧，都是 `guard`
 （R1 还解析 A1 的条目，rt 却开始撤 A1）。
+
+**外部读取（2026-11-30）。** `RT_LIB=ext sh rt/run.sh 3` 换用第三个组件库（`rt/gen-ext.mjs`），对拍 rt.js 的外部读取
+（docs/EDSL.md 10.20）与 `errors/theories/Async.v`：
+
+- `ExtractRt.v` 多抽取了扩展程序（`leext e P0 P1`：回答 0 走 `P0`，其他回答走 `P1`）与 `lunfold`。`Async.v` 说按世界展开每个
+  `EExt` 就是核心程序，所以回放用的组件表就是用例的世界展开之后的核心表，每个 rt 步仍对一个核心标签；
+- 回答了的读取在核心里没有标签（展开没了），rt 记作 `step i ext`，回放检查这一步核心状态不变；被拒的读取展开后是 `PFail`；
+- 回放另为每个加载中的 fiber 维护扩展程序上的游标，核对 rt 报的失败种类（`AsyncKind.v`）：停在被拒的读取上是 external，停在
+  `EFail` 上是 program，提供与 spawn 的冲突是 operation。这一条对所有组件库都生效：原组件库的 F、PF 是 program，插入冲突之外
+  的提供冲突是 operation；
+- 组件库 8 个组件：按回答登记不同东西的 XC、由世界决定提供与否的 XP（与 P 争 k0）、读取在中途的 XM、按回答 spawn 的 XS、
+  两次读取的 XX；每个脚本配四种世界（全答 0、全答 1、全拒、按 (组件 + 请求) mod 3 混合）。
+
+结果：长度 3 的 74 352 次运行全部一致（长度 2 的 4 544 次里有 202 次回答了的读取、67 次外部拒绝）。原组件库与交集库在新的回放
+（含失败种类的核对）下照样全部一致。变异检查（长度 3）：拒绝报成程序失败 7 708 次分歧（fail-kind），不看回答 6 854 次（instr），
+拒绝时不失败 7 708 次（ext）。
 
 ## rt.js 键卫生对拍（2026-11-30）
 

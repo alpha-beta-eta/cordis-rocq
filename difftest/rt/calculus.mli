@@ -241,6 +241,18 @@ val vstep :
   ('a1 -> 'a1 -> bool) -> service -> ('a2 -> ('a1, 'a2) component) -> ('a1,
   'a2) vState -> 'a2 vLabel -> ('a1, 'a2) vState option
 
+type ('k, 'c, 'e, 'r) eProg =
+| EDone
+| EFail
+| EOp0 of 'k * op * (out -> ('k, 'c, 'e, 'r) eProg)
+| EProvide of 'k * st * ('k, 'c, 'e, 'r) eProg
+| ESpawn of 'c * ('k, 'c, 'e, 'r) eProg
+| EExt of 'e * ('r -> ('k, 'c, 'e, 'r) eProg)
+
+val unfold :
+  service -> ('a3 -> 'a4 option) -> ('a1, 'a2, 'a3, 'a4) eProg -> ('a1, 'a2)
+  prog
+
 val _UU03a3_L : service
 
 type lComp = (int, int) component
@@ -282,3 +294,19 @@ val lreact : (int -> lIComp) -> lState -> int -> int -> int -> lState option
 val lbinding : lCore -> int -> (int * int list) option
 
 val linstr : lProg -> int * int list
+
+type lEProg = (int, int, int, int) eProg
+
+val leput : int -> int -> lEProg -> lEProg
+
+val leprovide : int -> lEProg -> lEProg
+
+val lespawn : int -> lEProg -> lEProg
+
+val ledone : lEProg
+
+val lefail : lEProg
+
+val leext : int -> lEProg -> lEProg -> lEProg
+
+val lunfold : (int -> int option) -> lEProg -> lProg

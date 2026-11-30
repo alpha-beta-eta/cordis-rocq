@@ -26,12 +26,18 @@
     no theorem covers the combination, the replay only checks rt.js
     against it.
 
+    External reads follow [errors/theories/Async.v]: a component's body may
+    be an extended program with [EExt e κ] (requests and answers are natural
+    numbers), and the table the replay steps is its unfolding against the
+    case's world ([lunfold]), an ordinary core table. A read that is answered
+    has no label of its own; a refused one unfolds to [PFail].
+
     Nothing here is proved; see [Extract.v]. Compile from the repository
     root with [-Q theories Cordis -Q errors/theories CordisErr]. *)
 
 From Stdlib Require Import List PeanoNat.
 From Cordis Require Import Prelude Service Calculus Services.Listeners Ext.Intersect.
-From CordisErr Require Import ViewFail.
+From CordisErr Require Import ViewFail Async.
 Import ListNotations.
 
 Definition ΣL : Service := Listeners nat Nat.eq_dec.
@@ -95,10 +101,22 @@ Definition linstr (P : LProg) : nat * list nat :=
   | PSpawn c _ => (4, [c])
   end.
 
+(** Extended programs ([Async.v]): requests and answers are natural numbers;
+    [leext e P0 P1] continues with [P0] on answer 0 and [P1] on any other answer. *)
+Definition LEProg := @EProg nat ΣL nat nat nat.
+Definition leput (k v : nat) (P : LEProg) : LEProg := @EOp nat ΣL nat nat nat k (@LOn nat v) (fun _ => P).
+Definition leprovide (k : nat) (P : LEProg) : LEProg := @EProvide nat ΣL nat nat nat k (@nil nat) P.
+Definition lespawn (c : nat) (P : LEProg) : LEProg := @ESpawn nat ΣL nat nat nat c P.
+Definition ledone : LEProg := @EDone nat ΣL nat nat nat.
+Definition lefail : LEProg := @EFail nat ΣL nat nat nat.
+Definition leext (e : nat) (P0 P1 : LEProg) : LEProg :=
+  @EExt nat ΣL nat nat nat e (fun r => match r with 0 => P0 | _ => P1 end).
+Definition lunfold (w : nat -> option nat) (P : LEProg) : LProg := @unfold nat ΣL nat nat nat w P.
+
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
 Extraction Language OCaml.
 Set Extraction Output Directory "difftest/rt".
 Extraction "calculus.ml"
   linit lstep lenabled lput lprovide lspawn ldone lfail lcomp lbinding linstr
-  licomp lprogN lreact
+  licomp lprogN lreact leput leprovide lespawn ledone lefail leext lunfold
   vcore fibers binds next life comp parent disposed held.

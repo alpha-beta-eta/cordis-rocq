@@ -810,6 +810,30 @@ let vstep k_eq_dec _UU03a3_ prog0 vs = function
         | None -> None)
   else None
 
+type ('k, 'c, 'e, 'r) eProg =
+| EDone
+| EFail
+| EOp0 of 'k * op * (out -> ('k, 'c, 'e, 'r) eProg)
+| EProvide of 'k * st * ('k, 'c, 'e, 'r) eProg
+| ESpawn of 'c * ('k, 'c, 'e, 'r) eProg
+| EExt of 'e * ('r -> ('k, 'c, 'e, 'r) eProg)
+
+(** val unfold :
+    service -> ('a3 -> 'a4 option) -> ('a1, 'a2, 'a3, 'a4) eProg -> ('a1,
+    'a2) prog **)
+
+let rec unfold _UU03a3_ _UU03c1_ = function
+| EDone -> PDone
+| EFail -> PFail
+| EOp0 (k, a, _UU03ba_) ->
+  POp (k, a, (fun o -> unfold _UU03a3_ _UU03c1_ (_UU03ba_ o)))
+| EProvide (k, s, p0) -> PProvide (k, s, (unfold _UU03a3_ _UU03c1_ p0))
+| ESpawn (c, p0) -> PSpawn (c, (unfold _UU03a3_ _UU03c1_ p0))
+| EExt (e, _UU03ba_) ->
+  (match _UU03c1_ e with
+   | Some r -> unfold _UU03a3_ _UU03c1_ (_UU03ba_ r)
+   | None -> PFail)
+
 (** val _UU03a3_L : service **)
 
 let _UU03a3_L =
@@ -916,3 +940,44 @@ let linstr = function
 | PSpawn (c, _) ->
   ((Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ 0)))),
     (c :: []))
+
+type lEProg = (int, int, int, int) eProg
+
+(** val leput : int -> int -> lEProg -> lEProg **)
+
+let leput k v p =
+  EOp0 (k, (Obj.magic (LOn v)), (fun _ -> p))
+
+(** val leprovide : int -> lEProg -> lEProg **)
+
+let leprovide k p =
+  EProvide (k, (Obj.magic []), p)
+
+(** val lespawn : int -> lEProg -> lEProg **)
+
+let lespawn c p =
+  ESpawn (c, p)
+
+(** val ledone : lEProg **)
+
+let ledone =
+  EDone
+
+(** val lefail : lEProg **)
+
+let lefail =
+  EFail
+
+(** val leext : int -> lEProg -> lEProg -> lEProg **)
+
+let leext e p0 p1 =
+  EExt (e, (fun r ->
+    (fun fO fS n -> if n=0 then fO () else fS (n-1))
+      (fun _ -> p0)
+      (fun _ -> p1)
+      r))
+
+(** val lunfold : (int -> int option) -> lEProg -> lProg **)
+
+let lunfold w p =
+  unfold _UU03a3_L w p

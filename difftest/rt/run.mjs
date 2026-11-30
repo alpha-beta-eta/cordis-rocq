@@ -19,7 +19,9 @@
 //   end
 
 import { createRequire } from 'node:module'
-const { LIB, cases, SCOPE } = await import(process.env.RT_LIB === 'intersect' ? './gen-intersect.mjs' : '../cordis/gen.mjs')
+// RT_LIB=ext: 带外部读取的组件库 (gen-ext.mjs), 每个用例带一个世界 (WORLDS[tc.world])
+const LIBS = { intersect: './gen-intersect.mjs', ext: './gen-ext.mjs' }
+const { LIB, cases, SCOPE, WORLDS } = await import(LIBS[process.env.RT_LIB] ?? '../cordis/gen.mjs')
 
 const require = createRequire(import.meta.url)
 const { I, Manager } = require('../../edsl/runtime/rt.js')
@@ -34,6 +36,8 @@ const ck = (key) => (SCOPE && key.startsWith(`${SCOPE.name}#`) ? SCOPE.base + Nu
 // 贡献的值: 作用域端口的贡献记着端口名 ({ port, value })
 const cv = (v) => (v !== null && typeof v === 'object' ? v.value : v)
 const out = []
+// 组件体的序列化: 指令以 ; 分隔, 字段以 . 分隔, 外部读取写成 ext.e[分支 0][分支 1]
+const ser = (instrs) => instrs.map(i => (i[0] === 'ext' ? `ext.${i[1]}[${ser(i[2])}][${ser(i[3])}]` : i.join('.'))).join(';')
 
 function mulberry32(seed) {
   return function () {
@@ -45,7 +49,11 @@ function mulberry32(seed) {
 }
 
 function runCase(tc, seed) {
-  const m = new Manager({ keys: "core" }) // 对拍的是核心演算: 键是全局名字 (键卫生的模式另对 keys/Scoped.v)
+  // 世界 (errors/Async.v): 组件 c 对请求 { e } 的回答是 { r }, 拒绝是 undefined
+  const world = WORLDS && tc.world !== undefined
+    ? (name, req) => { const r = WORLDS[tc.world](Number(name.slice(1)), req.e); return r === null ? undefined : { r } }
+    : null
+  const m = new Manager({ keys: "core", world }) // 对拍的是核心演算: 键是全局名字 (键卫生的模式另对 keys/Scoped.v)
   const rnd = seed === null ? null : mulberry32(seed)
   const lines = []
   const seen = []          // rt 的 fiber 编号, 按创建顺序
@@ -90,15 +98,19 @@ function runCase(tc, seed) {
           // 处理器族 e ↦ b + e: 带作用域的反应, 作用域实例是载荷 e
           for (const b of comp.reacts ?? [])
             yield I.on('agent', (ev) => reaction(b + ev.agent)(), { name: SCOPE.name, of: (ev) => ev.agent, ports: [SCOPE.port] })
-          for (let j = 0; j < comp.body.length; j++) {
-            const [kind, ...args] = comp.body[j]
-            st.next = j + 1
-            if (kind === 'op') yield I.put(rk(args[0]), args[1])
-            else if (kind === 'provide') yield I.provide(rk(args[0]), {})
-            else if (kind === 'spawn') yield I.spawn(defs[args[0]])
-            else if (kind === 'fail') yield I.fail('PFail')
+          // st.next: 已交出的指令数 (中途动作挂在"第 j 条之前"); 外部读取按回答走进一个分支, 分支就是余下的程序
+          const walk = function* (instrs) {
+            for (const [kind, ...args] of instrs) {
+              st.next++
+              if (kind === 'op') yield I.put(rk(args[0]), args[1])
+              else if (kind === 'provide') yield I.provide(rk(args[0]), {})
+              else if (kind === 'spawn') yield I.spawn(defs[args[0]])
+              else if (kind === 'fail') yield I.fail('PFail')
+              else if (kind === 'ext') { const a = yield I.ext({ e: args[0] }); yield* walk(a.r === 0 ? args[1] : args[2]); return }
+            }
           }
-          st.next = comp.body.length + 1
+          yield* walk(comp.body)
+          st.next = Infinity
         })()
         g.st = st
         return g
@@ -151,7 +163,8 @@ function runCase(tc, seed) {
     if (/^on /.test(msg) || msg === 'undo on') return null
     if (msg === 'clear' || msg === 'begin' || msg === 'divert' || msg === 'leave' || msg === 'unloaded' || msg === 'remove') return `${msg} ${id}`
     if (msg === 'active') return `step ${id} done`
-    if (msg.startsWith('fail:')) return `step ${id} fail`
+    if (msg === 'ext answered') return `step ${id} ext`
+    if (msg.startsWith('fail:')) return `step ${id} fail ${m.failure(id).kind}`
     if (msg.startsWith('undo ')) return `undo ${id}`
     let r
     if ((r = /^retire #(\d+)$/.exec(msg))) return `retire ${id} ${r[1]}`
@@ -194,11 +207,11 @@ function runCase(tc, seed) {
   }
 
   const comps = LIB.map((comp, c) => {
-    const body = comp.body.map(i => i.join('.')).join(';') || '-'
+    const body = ser(comp.body) || '-'
     const reacts = comp.reacts ? ` ${comp.reacts.join(',')}` : ''
     return `comp ${c} ${comp.deps.join(',') || '-'} ${comp.provs.join(',') || '-'} ${body}${reacts}`
   })
-  out.push(`case ${tc.id}/${seed ?? 'o'}`, ...comps, `keys ${keys.join(',')}`, ...lines, 'end')
+  out.push(`case ${tc.id}/${seed ?? 'o'}`, ...(world ? [`world ${tc.world}`] : []), ...comps, `keys ${keys.join(',')}`, ...lines, 'end')
 }
 
 for (const tc of cases(maxLen)) {
