@@ -13,6 +13,7 @@ type tool = Tool
 type listener = Listener
 type agent = Agent
 type restriction = Restriction
+type dns_layer = Dns_layer
 
 let host = "dsh"
 let webServer : ([> `WebServer ], web put_cap) Port.t = Port.v ~host "webServer"
@@ -24,6 +25,9 @@ let deepseekAccount : ([> `DeepseekAccount ], read_cap) Port.t = Port.v ~host "d
 let sessionTitle : ([> `SessionTitle ], read_cap) Port.t = Port.v ~host "sessionTitle"
 let sessions : ([> `Sessions ], read_cap) Port.t = Port.v ~host "sessions"
 let agents : ([> `Agents ], read_cap) Port.t = Port.v ~host "agents"
+
+(* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
+let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
 
 (* tools 与 webServer 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
    名字与标签相同, 能力是 read_cap. *)
@@ -57,6 +61,12 @@ module Make (S : Sym.S) = struct
   (* agent.restrict: { deny, allow? } 或 { allow } *)
   let deny ?allow deny : restriction arg = shaped ([ ("deny", deny) ] @ opt "allow" allow)
   let allow allow : restriction arg = shaped [ ("allow", allow) ]
+
+  (* dnsOrder: { set, prio? }, 值域 ipv4first ipv6first verbatim *)
+  let dns_order ?prio (v : [ `Ipv4first | `Ipv6first | `Verbatim ]) : dns_layer arg =
+    shaped
+      (("set", str (match v with `Ipv4first -> "ipv4first" | `Ipv6first -> "ipv6first" | `Verbatim -> "verbatim"))
+      :: (match prio with Some n -> [ ("prio", int n) ] | None -> []))
 
   (* events: { event, handler } *)
   let listener ~event ~handler : listener arg = shaped [ ("event", event); ("handler", handler) ]

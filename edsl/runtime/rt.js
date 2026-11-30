@@ -11,8 +11,11 @@
 // 运行时扩展了核心演算之外的几样东西:可选依赖(Ext/Optional.v)、资源(errors/Resource.v)、
 // 失败按视图记录(errors/ViewFail.v)、restart(O-Restart)。
 // 与外部世界的边界(EDSL.md 5.2):载荷闭包惰性构造(I.lazy),贡献出去的闭包随撤销作废(seal)。
+// 分层(docs/LAYERS.md,layers.js):声明了宿主的插件,put 到宿主声明的层目标(端口表里带 layer 的端口)时,
+// 往目标的所有者加一层,撤销即删这一层;层目标不是服务,不进 target。
 
 const path = require("path");
+const layers = require("./layers.js");
 
 // ---------------------------------------------------------------- 指令
 const I = {
@@ -689,7 +692,7 @@ class Manager {
     const id = this.fresh();
     this.fibers.set(id, {
       id, plugin, parent, scope, spawns: 0, phase: "inactive", gen: null, last: undefined,
-      acc: [], view: null, fview: null, error: null, disposed: false, pending: null, restartAfter: false,
+      acc: [], view: null, fview: null, error: null, disposed: false, pending: null, restartAfter: false, lseq: null,
     });
     return id;
   }
@@ -785,6 +788,7 @@ class Manager {
     if (f.disposed) return null;
     const w = {};
     for (const k of f.plugin.inject) {
+      if (layers.targetOf(f.plugin.host, k)) continue; // 层目标:由所有者持有,总在场
       const p = this.resolveGlobal(f, k);
       if (p === null) return null;
       w[k] = p;
@@ -820,7 +824,7 @@ class Manager {
         // (某个依赖换了提供者、消失,或 fiber 已 dispose)就清除失败,之后照常加载。
         if (f.error !== null && !sameView(t, f.fview)) { f.error = null; return "clear"; }
         if (!f.disposed && f.error === null && t !== null) {
-          f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; f.spawns = 0;
+          f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; f.spawns = 0; f.lseq = new Map();
           f.gen = f.plugin.body();
           return "begin";
         }
@@ -952,6 +956,21 @@ class Manager {
         return `read ${ins.key}`;
       }
       case "put": {
+        // 层目标:往所有者加一层。标记是本 fiber 的作用域,seq 是本次加载里对这个目标的第几个 put(全序的决胜)
+        const lt = layers.targetOf(f.plugin.host, ins.key);
+        if (lt) {
+          if (!f.plugin.inject.includes(ins.key)) return this._fail(f, `undeclared key ${ins.key}`);
+          const token = this.fresh();
+          const cell = { revoked: false, who: `${f.plugin.name} put ${ins.key}#${token}` };
+          const seq = f.lseq.get(ins.key) ?? 0;
+          f.lseq.set(ins.key, seq + 1);
+          let undo;
+          try { undo = layers.putLayer(lt, { tag: f.scope, seq, value: seal(ins.value, cell) }); }
+          catch (e) { return this._fail(f, `put ${ins.key}: ${e.message}`); }
+          f.acc.unshift({ kind: "layer", undo, cell });
+          f.last = undefined;
+          return `layer ${ins.key}#${token}`;
+        }
         // 作用域端口:落到作用域实例的条目上,贡献记下端口名
         const sc = f.plugin.scope && f.plugin.scope.ports.includes(ins.key) ? f.plugin.scope : null;
         const key = sc ? sc.key : ins.key;
@@ -1051,6 +1070,7 @@ class Manager {
         break;
       }
       case "on": break;
+      case "layer": u.undo(); u.cell.revoked = true; break;
       case "resource":
         release(u.hd);
         try {

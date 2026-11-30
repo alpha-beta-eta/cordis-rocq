@@ -87,6 +87,27 @@
     "agents": {
       "service": "agents",
       "read": true
+    },
+    "dnsOrder": {
+      "service": null,
+      "layer": {
+        "kind": "value",
+        "values": [
+          "ipv4first",
+          "ipv6first",
+          "verbatim"
+        ]
+      },
+      "put": [
+        {
+          "required": [
+            "set"
+          ],
+          "optional": [
+            "prio"
+          ]
+        }
+      ]
     }
   },
   "scopes": {

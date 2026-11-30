@@ -33,6 +33,7 @@ let () =
     | "local-root" -> (module Negative.Local_root)
     | "ksub" -> (module Negative.Ksub)
     | "dsh" -> (module Dsh_plugins.Make)
+    | "layers" -> (module Layer_plugins.Make)
     | s -> failwith ("unknown set " ^ s)
   in
   run m set out

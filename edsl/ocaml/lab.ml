@@ -1,0 +1,27 @@
+(* lab.ml —— 测试用的宿主 lab 的层目标 (docs/LAYERS.md), 与 ../hosts/lab.json 及 ../runtime/lab.js 是同一张表.
+
+   层目标是可 put 的端口, 形状由层的种类决定: 值层 { set, prio? }, 包装层 { wrap, prio? }.
+   knob 是值层, 值域 a b c: set 只收这三个多态变体之一, 所以值域外的值是类型错误 (Racket 版在展开期查字面量).
+   greet 是包装层: wrap 收一个值 (通常是载荷闭包 js ...). 层目标只能写进 ?ports (总在场); 写进 ?optional_ports
+   类型上拦不住, 运行时 put 即失败. *)
+open Sym
+
+type knob_layer = Knob_layer
+type greet_layer = Greet_layer
+
+let host = "lab"
+let knob : ([> `Knob ], knob_layer put_cap) Port.t = Port.v ~host "knob"
+let greet : ([> `Greet ], greet_layer put_cap) Port.t = Port.v ~host "greet"
+
+module Make (S : Sym.S) = struct
+  open S
+
+  let prio_of = function Some n -> [ ("prio", int n) ] | None -> []
+
+  (* knob: { set, prio? } *)
+  let set ?prio (v : [ `A | `B | `C ]) : knob_layer arg =
+    shaped ((("set", str (match v with `A -> "a" | `B -> "b" | `C -> "c")) :: prio_of prio))
+
+  (* greet: { wrap, prio? } *)
+  let wrap ?prio f : greet_layer arg = shaped (("wrap", f) :: prio_of prio)
+end

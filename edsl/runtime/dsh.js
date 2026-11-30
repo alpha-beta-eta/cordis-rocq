@@ -18,6 +18,9 @@
 //   events     环境端口(不是服务,总在场)。put({ event, handler }) → ctx.on(event, handler),owned。
 //              监听器是对事件总线的贡献(OPLIB 第 5 节):随卸载撤销,卸载后宿主缓存的 handler 调用即抛错。
 //              与 I.on 不同:I.on 的反应是子 fiber,效应入栈;这里的 handler 是载荷,只在调用期运行。
+//   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
+//              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
+//              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
 //   credentials / connection / deepseekAccount / sessionTitle / sessions / agents
 //              只读端口:read 得到宿主服务本身,作为能力交给载荷(载荷在调用期用它)。服务换了实例,
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
@@ -30,7 +33,13 @@
 //              全局工具;返回的 disposer 收进反应子 fiber 的撤销栈。空的过滤器、未登记的工具名都会抛错。
 
 const { definePort, defineScope } = require("./cordis.js");
+const { defineTargets } = require("./layers.js");
+const dns = require("dns");
 const table = require("../hosts/dsh.json");
+
+defineTargets("dsh", table, {
+  dnsOrder: { get: () => dns.getDefaultResultOrder(), set: (v) => dns.setDefaultResultOrder(v) },
+});
 
 const puts = {
   tools(tools, value) {
@@ -49,6 +58,7 @@ const puts = {
 };
 
 for (const [key, meta] of Object.entries(table.ports)) {
+  if (meta.layer) continue; // 层目标,见上
   if (meta.put && !puts[key]) throw new Error(`dsh.js: port ${key} has put shapes but no register API`);
   definePort("dsh", key, {
     service: meta.service,

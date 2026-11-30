@@ -1,0 +1,38 @@
+(* 分层 (docs/LAYERS.md) 的示例插件, 与 ../racket/layers.rkt 是同一组, 两边生成的 AST 与 JS 应逐字相同. *)
+open Sym
+open Lab
+
+module Make (S : Sym.S) = struct
+  open S
+  module L = Lab.Make (S)
+
+  let g label = js "payload/greet.js" [ str label ]
+  let both = [ Port.decl knob; Port.decl greet ]
+
+  let a =
+    plugin ~name:"layer-a" ~inject:[] ~ports:both ~optional:[] ~provide:[]
+      (put_port knob (L.set `A) (put_port greet (L.wrap (g "A")) done_) : ([ `Knob | `Greet ], _, _) prog)
+
+  let b =
+    plugin ~name:"layer-b" ~inject:[] ~ports:both ~optional:[] ~provide:[]
+      (put_port knob (L.set `B) (put_port greet (L.wrap (g "B")) done_) : ([ `Knob | `Greet ], _, _) prog)
+
+  let a2 =
+    plugin ~name:"layer-a2" ~inject:[] ~ports:[ Port.decl knob ] ~optional:[] ~provide:[]
+      (put_port knob (L.set `A) done_ : ([ `Knob ], _, _) prog)
+
+  let hi =
+    plugin ~name:"layer-hi" ~inject:[] ~ports:both ~optional:[] ~provide:[]
+      (put_port knob (L.set ~prio:5 `C) (put_port greet (L.wrap ~prio:5 (g "H")) done_)
+        : ([ `Knob | `Greet ], _, _) prog)
+
+  let twice =
+    plugin ~name:"layer-twice" ~inject:[] ~ports:[ Port.decl greet ] ~optional:[] ~provide:[]
+      (put_port greet (L.wrap (g "T1")) (put_port greet (L.wrap (g "T2")) done_) : ([ `Greet ], _, _) prog)
+
+  let c =
+    plugin ~name:"layer-c" ~inject:[] ~ports:[ Port.decl knob ] ~optional:[] ~provide:[]
+      (put_port knob (L.set `C) done_ : ([ `Knob ], _, _) prog)
+
+  let plugins = [ a; b; a2; hi; twice; c ]
+end

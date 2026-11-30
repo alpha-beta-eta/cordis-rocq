@@ -1,0 +1,42 @@
+{
+  "ports": {
+    "knob": {
+      "service": null,
+      "layer": {
+        "kind": "value",
+        "values": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "put": [
+        {
+          "required": [
+            "set"
+          ],
+          "optional": [
+            "prio"
+          ]
+        }
+      ]
+    },
+    "greet": {
+      "service": null,
+      "layer": {
+        "kind": "wrap"
+      },
+      "put": [
+        {
+          "required": [
+            "wrap"
+          ],
+          "optional": [
+            "prio"
+          ]
+        }
+      ]
+    }
+  },
+  "scopes": {}
+}

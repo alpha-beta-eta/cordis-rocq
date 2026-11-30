@@ -1,0 +1,6 @@
+(plugin "layer-a" (host "lab") (inject "knob" "greet") (local) (optional) (provide) (export) (put "knob" (record ("set" (lit "a"))) (put "greet" (record ("wrap" (js "payload/greet.js" (lit "A")))) (done))))
+(plugin "layer-b" (host "lab") (inject "knob" "greet") (local) (optional) (provide) (export) (put "knob" (record ("set" (lit "b"))) (put "greet" (record ("wrap" (js "payload/greet.js" (lit "B")))) (done))))
+(plugin "layer-a2" (host "lab") (inject "knob") (local) (optional) (provide) (export) (put "knob" (record ("set" (lit "a"))) (done)))
+(plugin "layer-hi" (host "lab") (inject "knob" "greet") (local) (optional) (provide) (export) (put "knob" (record ("set" (lit "c")) ("prio" (lit 5))) (put "greet" (record ("wrap" (js "payload/greet.js" (lit "H"))) ("prio" (lit 5))) (done))))
+(plugin "layer-twice" (host "lab") (inject "greet") (local) (optional) (provide) (export) (put "greet" (record ("wrap" (js "payload/greet.js" (lit "T1")))) (put "greet" (record ("wrap" (js "payload/greet.js" (lit "T2")))) (done))))
+(plugin "layer-c" (host "lab") (inject "knob") (local) (optional) (provide) (export) (put "knob" (record ("set" (lit "c"))) (done)))

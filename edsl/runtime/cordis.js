@@ -44,6 +44,7 @@
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
 const { I, payload, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon } = require("./rt.js");
+const layers = require("./layers.js");
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
 
@@ -163,8 +164,16 @@ function defineScope(host, name, scope) {
 const scopeOf = (plugin, name) => (plugin.host ? scopes.get(plugin.host)?.get(name) : undefined);
 const once = (f) => { let done = false; return () => { if (done) return; done = true; return f(); }; };
 
-// 插件 plugin 的键 k 是不是端口
-const portOf = (plugin, k) => (plugin.host ? hosts.get(plugin.host)?.get(k) : undefined);
+// 插件 plugin 的键 k 是不是端口。层目标(docs/LAYERS.md,layers.js)也是端口:环境端口(不进 inject),put 往目标的
+// 所有者加一层,撤销即删这一层;与 rt.js 共用同一个所有者
+const layerPorts = new Map();
+function layerPort(host, k) {
+  const t = layers.targetOf(host, k);
+  if (!t) return undefined;
+  if (!layerPorts.has(t)) layerPorts.set(t, { service: null, shapes: t.shapes, layer: t });
+  return layerPorts.get(t);
+}
+const portOf = (plugin, k) => (plugin.host ? hosts.get(plugin.host)?.get(k) ?? layerPort(plugin.host, k) : undefined);
 const ambient = (plugin, k) => portOf(plugin, k)?.service === null;
 // 键在 Cordis 中的服务名
 const cname = (plugin, k) => { const p = portOf(plugin, k); return p ? p.service : svc(k); };
@@ -304,6 +313,7 @@ function makeApply(plugin, present, kx) {
         throw new Error(`undeclared key ${key}`);
       };
       const owned = new Map(); // 本 fiber 提供的键 -> Binding
+      const lseq = new Map();  // 层目标 -> 本次加载里已有几个 put(全序的决胜)
       let spawns = 0, reacts = 0;
 
       const exec = (ins) => {
@@ -324,6 +334,18 @@ function makeApply(plugin, present, kx) {
             const b = binding(ins.key, owned.get(ins.key));
             if (!b) throw new Error(`cannot resolve ${ins.key}`);
             const cell = { revoked: false, who: `${plugin.name} put ${ins.key}` };
+            if (b.port?.layer) {
+              const seq = lseq.get(ins.key) ?? 0;
+              lseq.set(ins.key, seq + 1);
+              const undo = layers.putLayer(b.port.layer, { tag: kx.scope, seq, value: seal(ins.value, cell) });
+              hooks.observe("put", ctx, ins.key, ins.value);
+              acc.unshift(() => {
+                undo();
+                cell.revoked = true;
+                hooks.observe("unput", ctx, ins.key, ins.value);
+              });
+              return undefined;
+            }
             if (b.port) {
               if (!b.port.put) throw new Error(`host port ${ins.key} takes no put`);
               checkShape(ins.key, b.port.shapes, ins.value);

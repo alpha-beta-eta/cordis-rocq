@@ -1,6 +1,6 @@
 # 分层:把覆盖式改写成贡献(设计草案)
 
-2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理),L2–L4 未做。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3、L4 未做。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
 (外部资源原语清单)。
 
 ## 0. 问题
@@ -158,6 +158,24 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 - whale 改写里的 `dns` 资源换成 `(put dnsOrder (record [set "ipv4first"]))`,资源模块删掉,真实宿主上的对照
   照旧应当通过。这是第一个落地的例子。
 
+**已实现(L2,2026-11-30)。** 所有者在 `edsl/runtime/layers.js`,rt.js 与 Cordis 适配层共用(目标属于进程,所有者
+在进程里只有一个)。与上面的出入与补充:
+
+- 端口表里层目标除了 `layer`,还照常写 `put` 形状(值层 `{set, prio?}`,包装层 `{wrap, prio?}`),于是前端与适配层原有的
+  形状检查不用改;宿主模块登记目标时(`defineTargets`)核对两者一致,且 `service` 为 null(层目标是环境端口,不进 inject)。
+- 宿主给出真实对象的读写 `{get, set}`。dsh 只有一个目标 `dnsOrder`(`dns.setDefaultResultOrder`,值域
+  ipv4first ipv6first verbatim),留给 L4;`spawn` 之类的包装目标没有加,包装层由测试宿主 `lab`(`hosts/lab.json`、
+  `runtime/lab.js`,目标落在一个普通对象上)检验。
+- 全序的决胜 seq 由运行时数:本 fiber 本次加载里对这个目标的第几个 put。
+- 前端:Racket 在展开期查形状、值层字面量在值域里、wrap 不是字面量、prio 是非负整数、层目标只能写进 `#:inject`、
+  不能 read;OCaml 版每个目标是一个 put 端口,形状类型分开(值层与包装层的值互不能交换),值层的 `set` 只收值域里的多态变体,
+  写进 `?optional_ports` 类型上拦不住,运行时 put 即失败。两版输出逐字相同(`racket/layers.rkt`、`ocaml/layer_plugins.ml`)。
+- 测试:`edsl/test/layers.js`(rt.js,12 项)与 `layers.mjs`(真实 Cordis,5 项):单层、同值不冲突、冲突用 base 并按全序
+  报告各方、优先级、`layer_vs_store` 的那个序列(覆盖式写回 base,层的写法剩下 B 的值,与影子执行相同)、链的次序、随机安装
+  次序与调度与中途卸载下终态只取决于存活集合、`effVal`/`effWrap` 对置换不变、蹦床的身份与旧引用、调用途中撤层被跳过、漂移
+  不覆盖也不写回、被拒的 put 让加载失败并撤掉已加的层、dsh 的 `dnsOrder`。变异检查:seq 倒序、标记不参与排序、蹦床不跳过
+  撤掉的层、不查漂移、冲突时后写者胜、不查值域,各自至少让一项失败。
+
 ## 6. 降档:目标没有所有者时
 
 不是每个被覆盖的东西都能找到所有者:配置文件、别的进程、外部服务上的设置。这些仍按覆盖式处理,作为"只可撤销"
@@ -182,7 +200,7 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 | 阶段 | 内容 |
 |---|---|
 | L1 | `Layer.v`:值层与包装层的 `eff`,`eff_perm`,三个汇总推论,`layer_vs_store`。**已完成** |
-| L2 | `rt.js`:所有者(值层、包装层的蹦床、漂移检查),端口表的 `layer` 描述,两版前端的形状检查 |
+| L2 | `rt.js`:所有者(值层、包装层的蹦床、漂移检查),端口表的 `layer` 描述,两版前端的形状检查。**已完成** |
 | L3 | 对拍:随机调度下所有者的不变式,与从 `Layer.v` 抽取的 `eff` 比较;两个插件交错设同一个目标,对照资源写法的错误终态 |
 | L4 | whale 的 `dns` 换成值层,在真实宿主上重跑 `edsl-whale` 场景;另做一个两插件都改 `dns` 的场景,对照原插件 |
 

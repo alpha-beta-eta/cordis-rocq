@@ -1,0 +1,228 @@
+"use strict";
+// 用法: node test/layers.js out/racket/layers.js
+// 分层 (docs/LAYERS.md, stage L2) 在 runtime/rt.js 上: 目标的实际值由所有者 (runtime/layers.js) 从存活的层推导,
+// 与安装次序、调度、谁先卸载无关 (Layer.v 的 eff_perm、layer_confluence、layer_recovery); 对照覆盖式写法 (layer_vs_store).
+// 宿主是测试用的 lab (runtime/lab.js): knob 是值层目标, greet 是包装层目标, 都落在 lab.state 上.
+
+const path = require("path");
+const assert = require("assert");
+const { Manager, I, seal } = require("../runtime/rt.js");
+const layers = require("../runtime/layers.js");
+
+const P = require(path.resolve(process.argv[2]));
+const { state } = require("../runtime/lab.js");
+const original = state.greet;
+
+let checks = 0;
+function check(name, f) {
+  f();
+  // 每项结束时所有层都已撤掉: 目标回到原样, 所有者已卸下
+  assert.strictEqual(state.knob, "base", `${name}: knob left at ${state.knob}`);
+  assert.strictEqual(state.greet, original, `${name}: greet still wrapped`);
+  checks++;
+  console.log(`ok - ${name}`);
+}
+const prog = (name, fields, body) =>
+  ({ name, host: "lab", inject: [], local: [], optional: [], provide: [], exports: {}, ...fields, body });
+const knobState = () => layers.layerState("lab", "knob");
+const all = (m) => { for (const id of [...m.fibers.keys()]) m.dispose(id); m.settle(); };
+
+check("值层: 单独一层即其值 (eff_val_single); 卸载后所有者写回 base 并卸下", () => {
+  const m = new Manager();
+  m.install(P.layer_a);
+  m.settle();
+  assert.strictEqual(state.knob, "a");
+  assert.strictEqual(knobState().installed, true);
+  assert.strictEqual(state.greet("x"), "A(hello x)");
+  all(m);
+  assert.strictEqual(knobState().installed, false);
+});
+
+check("两层要同一个值不算冲突 (eff_val_agree); 要不同的值时用 base 并报告各方, 按标记排好 (eff_val_conflict)", () => {
+  const m = new Manager();
+  m.install(P.layer_a2); m.install(P.layer_a);
+  m.settle();
+  assert.strictEqual(state.knob, "a");
+  assert.strictEqual(knobState().conflict, false);
+  const c = m.install(P.layer_c);
+  m.settle();
+  assert.strictEqual(state.knob, "base");
+  const st = knobState();
+  assert.strictEqual(st.conflict, true);
+  assert.deepStrictEqual(st.parties.map((p) => [p.tag, p.set]), [["layer-a", "a"], ["layer-a2", "a"], ["layer-c", "c"]]);
+  for (const id of [...m.fibers.keys()]) assert.strictEqual(m.fibers.get(id).phase, "active"); // 冲突不让 fiber 失败
+  m.dispose(c);
+  m.settle();
+  assert.strictEqual(state.knob, "a");
+  all(m);
+});
+
+check("优先级高者胜出; 冲突随之消失", () => {
+  const m = new Manager();
+  for (const p of [P.layer_a, P.layer_b, P.layer_hi]) m.install(p);
+  m.settle();
+  assert.strictEqual(state.knob, "c");
+  assert.strictEqual(knobState().conflict, false);
+  all(m);
+});
+
+check("layer_vs_store: A 设、B 设、先撤销 A。覆盖式写回 A 之前的值; 层的写法剩下 B 的值, 与没装过 A 相同", () => {
+  // 覆盖式: 资源 acquire 记下旧值再写, release 写回旧值 (whale 改写里 dns 的写法)
+  const store = { knob: "base" };
+  const overwrite = (v) => { const old = store.knob; store.knob = v; return () => { store.knob = old; }; };
+  const undoA = overwrite("a"); overwrite("c");
+  undoA();
+  assert.strictEqual(store.knob, "base"); // 只剩 B 却不是 B 的值
+
+  const m = new Manager();
+  const a = m.install(P.layer_a); m.settle();
+  m.install(P.layer_hi); m.settle();
+  m.dispose(a); m.settle();
+  assert.strictEqual(state.knob, "c");
+  assert.strictEqual(state.greet("x"), "H(hello x)");
+  const shadow = new Manager(); // 影子执行: 没有 A
+  all(m);
+  shadow.install(P.layer_hi); shadow.settle();
+  assert.strictEqual(state.knob, "c");
+  assert.strictEqual(state.greet("x"), "H(hello x)");
+  all(shadow);
+});
+
+check("包装层: 链按 (优先级降序, 标记, seq) 从外到内; 同一插件的两层先写的在外", () => {
+  const m = new Manager();
+  for (const p of [P.layer_b, P.layer_twice, P.layer_a, P.layer_hi]) m.install(p);
+  m.settle();
+  assert.strictEqual(state.greet("x"), "H(A(B(T1(T2(hello x)))))");
+  all(m);
+});
+
+check("合流: 随机安装次序、随机调度、中途随机卸载, 终态的 knob 与 greet 只取决于存活的插件", () => {
+  const ps = [P.layer_a, P.layer_b, P.layer_a2, P.layer_hi, P.layer_twice, P.layer_c];
+  const seen = new Map(); // 存活集合 -> 终态
+  for (let seed = 1; seed <= 300; seed++) {
+    let r = seed;
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x80000000; };
+    const m = new Manager();
+    const ids = new Map();
+    const order = [...ps].sort(() => rnd() - 0.5);
+    for (const p of order) {
+      ids.set(p.name, m.install(p));
+      // 安装之间随机走几步 (不一定落定), 让加载与卸载交错
+      for (let k = Math.floor(rnd() * 6); k > 0; k--) {
+        const fs = [...m.fibers.keys()];
+        m.step(fs[Math.floor(rnd() * fs.length)]);
+      }
+    }
+    const gone = order.filter(() => rnd() < 0.4);
+    for (const p of gone) {
+      m.dispose(ids.get(p.name));
+      for (let k = Math.floor(rnd() * 4); k > 0; k--) {
+        const fs = [...m.fibers.keys()];
+        if (fs.length) m.step(fs[Math.floor(rnd() * fs.length)]);
+      }
+    }
+    m.settle({ seed: seed + 1000 });
+    const live = ps.filter((p) => !gone.includes(p)).map((p) => p.name).sort().join(",");
+    const out = JSON.stringify([state.knob, state.greet("x"), knobState()?.parties?.map((p) => p.tag) ?? []]);
+    if (seen.has(live)) assert.strictEqual(out, seen.get(live), `live ${live}`);
+    else seen.set(live, out);
+    all(m);
+  }
+  assert.ok(seen.size > 10, `only ${seen.size} live sets`);
+});
+
+check("推导只取决于层的集合 (eff_perm): 随机置换下 effVal 与 effWrap 相同", () => {
+  const ls = [
+    { tag: "p", prio: 0, seq: 0, set: "a", wrap: (n, x) => `p(${n(x)})` },
+    { tag: "q", prio: 0, seq: 0, set: "b", wrap: (n, x) => `q(${n(x)})` },
+    { tag: "q", prio: 0, seq: 1, set: "b", wrap: (n, x) => `q1(${n(x)})` },
+    { tag: "r", prio: 2, seq: 0, set: "c", wrap: (n, x) => `r(${n(x)})` },
+    { tag: "s", prio: 2, seq: 0, set: "c", wrap: (n, x) => `s(${n(x)})` },
+  ];
+  const ref = JSON.stringify([layers.effVal(ls, "base"), layers.effWrap(ls, (x) => x)("x")]);
+  assert.strictEqual(ref, JSON.stringify([{ value: "c", conflict: false, parties: [] }, "r(s(p(q(q1(x)))))"]));
+  for (let i = 0; i < 200; i++) {
+    const perm = [...ls].sort(() => Math.random() - 0.5);
+    const sub = perm.slice(0, 1 + (i % ls.length));
+    assert.strictEqual(JSON.stringify([layers.effVal(perm, "base"), layers.effWrap(perm, (x) => x)("x")]), ref);
+    const subRef = JSON.stringify(layers.effVal([...sub].reverse(), "base"));
+    assert.strictEqual(JSON.stringify(layers.effVal(sub, "base")), subRef);
+  }
+});
+
+check("蹦床: 真实对象的身份不变, 之前取到的引用照样走链; 最后一层撤掉后它调到 base", () => {
+  const m = new Manager();
+  const a = m.install(P.layer_a); m.settle();
+  const ref = state.greet; // 装上之后取到的引用
+  m.install(P.layer_hi); m.settle();
+  assert.strictEqual(state.greet, ref);
+  assert.strictEqual(ref("x"), "H(A(hello x))");
+  m.dispose(a); m.settle();
+  assert.strictEqual(ref("x"), "H(hello x)");
+  all(m);
+  assert.strictEqual(ref("x"), "hello x");
+});
+
+check("调用途中撤掉一层: 跳过它, 不抛 revoked, 也不打断这次调用", () => {
+  const t = layers.targetOf("lab", "greet");
+  const cell = { revoked: false, who: "inner" };
+  let undoInner = null;
+  const undoOuter = layers.putLayer(t, { tag: "o", seq: 0, value: { prio: 1, wrap: (next, x) => { undoInner(); cell.revoked = true; return `O(${next(x)})`; } } });
+  undoInner = layers.putLayer(t, { tag: "i", seq: 0, value: seal({ wrap: (next, x) => `I(${next(x)})` }, cell) });
+  assert.strictEqual(state.greet("x"), "O(hello x)");
+  assert.strictEqual(state.greet("y"), "O(hello y)");
+  undoOuter();
+});
+
+check("漂移: 外人写过目标, 所有者记下并且不覆盖外人的值, 卸载时也不写回", () => {
+  const m = new Manager();
+  m.install(P.layer_a); m.settle();
+  state.knob = "outsider";
+  const c = m.install(P.layer_hi); m.settle();
+  assert.strictEqual(state.knob, "outsider");
+  assert.deepStrictEqual(knobState().drift.map((d) => d.saw), ["outsider"]);
+  m.dispose(c);
+  all(m);
+  assert.strictEqual(state.knob, "outsider");
+  state.knob = "base"; // 收拾测试现场
+});
+
+check("被拒的 put (值域外、形状不对、wrap 不是函数) 是这次加载失败, 已加的层随撤销栈撤掉, 别人的层不受影响", () => {
+  const m = new Manager();
+  m.install(P.layer_c); m.settle();
+  const bad = [
+    prog("bad-value", { inject: ["greet", "knob"] }, function* () { yield I.put("greet", { wrap: (n, x) => `Z(${n(x)})` }); yield I.put("knob", { set: "z" }); }),
+    prog("bad-shape", { inject: ["knob"] }, function* () { yield I.put("knob", { wrap: () => 1 }); }),
+    prog("bad-wrap", { inject: ["greet"] }, function* () { yield I.put("greet", { wrap: "x" }); }),
+    prog("bad-prio", { inject: ["knob"] }, function* () { yield I.put("knob", { set: "a", prio: -1 }); }),
+    prog("undeclared", { inject: [] }, function* () { yield I.put("knob", { set: "a" }); }),
+  ];
+  for (const p of bad) {
+    const id = m.install(p);
+    m.settle();
+    assert.ok(m.failure(id), `${p.name} should fail`);
+    assert.strictEqual(m.failure(id).kind, "operation");
+    assert.strictEqual(state.knob, "c");
+    assert.strictEqual(state.greet("x"), "hello x");
+  }
+  all(m);
+});
+
+check("dsh 的层目标 dnsOrder 落在进程的 dns 解析序上: 两层同值不冲突, 卸载后恢复装上时的值", () => {
+  require("../runtime/dsh.js");
+  const dns = require("dns");
+  const before = dns.getDefaultResultOrder();
+  const want = before === "ipv4first" ? "verbatim" : "ipv4first";
+  const dshProg = (name) => ({ ...prog(name, { inject: ["dnsOrder"] }, function* () { yield I.put("dnsOrder", { set: want }); }), host: "dsh" });
+  const m = new Manager();
+  const a = m.install(dshProg("dns-a"));
+  m.install(dshProg("dns-b"));
+  m.settle();
+  assert.strictEqual(dns.getDefaultResultOrder(), want);
+  m.dispose(a); m.settle();
+  assert.strictEqual(dns.getDefaultResultOrder(), want);
+  all(m);
+  assert.strictEqual(dns.getDefaultResultOrder(), before);
+});
+
+console.log(`${checks} checks passed`);

@@ -15,6 +15,10 @@
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
 ;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (docs/PRIMITIVES.md).
 ;;;
+;;; 层目标 (docs/LAYERS.md): 端口表里带 layer 的端口是宿主声明的层目标, 只能写进 #:inject. put 的值是一层:
+;;; 值层 (record [set v] [prio n]), v 写成字面量时要在端口表的 values 里; 包装层 (record [wrap (js ...)] [prio n]),
+;;; wrap 不能是字面量. prio 写成字面量时要是非负整数. 实际值由所有者从全部层推导 (runtime/layers.js).
+;;;
 ;;; 宿主的作用域 (交集生命期, docs/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
 ;;; 的实例 e (e 可以用 x), 实例与插件任一方结束即撤销. 作用域 s 在端口表的 scopes 中声明, 它的端口只能在
 ;;; 这样的反应里 put (形状检查同上), 别处一律报错.
@@ -182,8 +186,30 @@
                                    (format "(~a~a)" (string-join (hash-ref sh 'required) " ")
                                            (string-append* (for/list ([o (hash-ref sh 'optional)]) (format " [~a]" o)))))
                                  " 或 "))
-            e))]
+            e))
+         (define layer (hash-ref spec 'layer #f))
+         (when layer (layer-check! k layer e))]
         [_ (raise-syntax-error 'put (format "端口 ~a 的 put 值要写成 record 字面量" (syntax-e k)) e)]))))
+
+;; 层目标的 put: 值层的 set 写成字面量时要在值域里, 包装层的 wrap 不能是字面量, prio 写成字面量时要是非负整数
+(define-for-syntax (layer-check! k layer e)
+  (syntax-parse e
+    #:datum-literals (record)
+    [(record [f:id v] ...)
+     (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))])
+       (define d (syntax-e v))
+       (define lit? (not (or (pair? d) (symbol? d))))
+       (case (syntax-e f)
+         [(set)
+          (define vals (hash-ref layer 'values #f))
+          (when (and lit? vals (not (member d vals)))
+            (raise-syntax-error 'put (format "层目标 ~a 的值 ~s 不在值域里 (有: ~a)" (syntax-e k) d
+                                             (string-join (map (λ (x) (format "~s" x)) vals) " "))
+                                v))]
+         [(wrap) (when lit? (raise-syntax-error 'put (format "层目标 ~a 的 wrap 要是载荷闭包 (js ...)" (syntax-e k)) v))]
+         [(prio) (when (and lit? (not (exact-nonnegative-integer? d)))
+                   (raise-syntax-error 'put "层的 prio 要是非负整数" v))]
+         [else (void)]))]))
 
 (provide (rename-out [module-begin #%module-begin]) define-plugin)
 
@@ -239,6 +265,8 @@
      (define (ids which) (case which [(i) ids-i] [(l) ids-l] [(o) ids-o] [(p) ids-p] [(x) ids-x]))
      (for ([k (append (ids 'p) (ids 'x))] #:when (hash-ref ports (syntax-e k) #f))
        (raise-syntax-error 'define-plugin (format "端口 ~a 由宿主提供, 不能写进 #:provide 或 #:export" (syntax-e k)) k))
+     (for ([k (ids 'o)] #:when (hash-ref (hash-ref ports (syntax-e k) (hasheq)) 'layer #f))
+       (raise-syntax-error 'define-plugin (format "层目标 ~a 由所有者持有, 总在场, 只能写进 #:inject" (syntax-e k)) k))
      (for ([k (ids 'l)] #:when (hash-ref ports (syntax-e k) #f))
        (raise-syntax-error 'define-plugin (format "端口 ~a 由宿主提供, 不能写进 #:local" (syntax-e k)) k))
      ;; 一个名字只能是一种依赖, 也只能是私有或导出之一; 各列表里不能重复
