@@ -89,13 +89,9 @@ function checkShape(key, shapes, value) {
 const hooks = { observe: () => {} };
 
 // 外部资源的去向,与 rt.js 的 Manager.resources() 相同(errors/Resource.v)
-const resources = { next: 0, held: new Set(), released: [], leaked: [], compensated: [] };
-// 异步获取的标记(exec 交回 { [PENDING]: promise, mod }),与补偿:加载已经放弃时兑现的获取立即释放
+const resources = { next: 0, held: new Set(), released: [], leaked: [] };
+// 异步获取的标记:exec 交回 { [PENDING]: promise, mod },加载循环等回答再提交
 const PENDING = Symbol("edsl.pending");
-function compensate(mod, value, who) {
-  try { mod.release(value); resources.compensated.push({ who }); }
-  catch (e) { resources.leaked.push({ token: null, who, why: `compensation: ${String(e?.message ?? e)}` }); }
-}
 
 // ctx.provide/ctx.plugin/ctx.on 返回的 disposer 已登记在 fiber 上;摘下来,由 acc 负责
 function detach(ctx, dispose) {
@@ -292,12 +288,13 @@ function makeApply(plugin, present) {
         if (r.done) return;
         last = exec(r.value);
         if (last !== null && typeof last === "object" && PENDING in last) {
-          // 异步获取(rt.js 的 _run 同一处):等回答,到来后提交;拒绝即加载失败。等的期间 fiber 已经卸载
-          // (disposer 跑过,dead),这次获取不进撤销栈,兑现后立即释放(补偿)
+          // 异步获取(rt.js 的 Manager.step 同一处):等回答,到来后提交;拒绝即加载失败。这次迭代落地之前
+          // Cordis 不会跑 disposer(卸载先等在途的迭代),所以获取总是先进撤销栈,再由卸载释放,不需要补偿。
+          // 万一这个前提不成立(disposer 已经跑过),就大声报错,而不是悄悄兜底。
           const { mod } = last;
           let value;
           try { value = await last[PENDING]; } catch (e) { throw new Error(`acquire: ${e?.message ?? e}`); }
-          if (dead) { compensate(mod, value, plugin.name); return; }
+          if (dead) throw new Error(`${plugin.name}: the undo stack ran while an acquisition was in flight`);
           last = commit(mod, value);
         }
         yield; // 一条指令一次迭代,Cordis 在下一次 next 之前检查 epoch

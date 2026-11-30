@@ -1,7 +1,8 @@
 "use strict";
 // 用法: node test/net.js out/racket/examples.js
 // 原语 listen (监听端口的 HTTP 服务器) 与 connect (出站的 WebSocket 连接) 在 runtime/rt.js 上, 都是异步获取:
-// 生成的 web、link 插件, 外加手写的程序检查端口冲突、等回答时放弃加载 (补偿)、对端断开, 以及调用期作用域里的
+// 生成的 web、link 插件, 外加手写的程序检查端口冲突、等回答时 dispose 与 restart (在途的获取先落地)、connect
+// 的获取超时、对端断开, 以及调用期作用域里的
 // 这两个原语. 起的是真实的套接字; link 要用 127.0.0.1:18644.
 
 const path = require("path");
@@ -139,16 +140,35 @@ const fixed = (name, port, pre = false) => ({
     await m.idle();
   });
 
-  await check("等绑定的回答时放弃加载: 绑上之后立即释放 (补偿), 不进撤销栈, 端口空出", async () => {
+  await check("等绑定的回答时 dispose: 在途的获取先落地 (提交进撤销栈), 再照常卸载、由撤销栈释放; 端口空出", async () => {
+    const before = m.resources().released.length;
     const a = m.install(fixed("a", port));
     m.settle();
     assert.ok(m.fibers.get(a).pending);
     m.dispose(a);
+    m.settle();
+    // 回答到来之前不转去卸载: fiber 还在加载, 等着
+    assert.strictEqual(m.fibers.get(a).phase, "loading");
     await m.idle();
     assert.ok(!m.fibers.has(a));
-    assert.deepStrictEqual(m.resources().compensated, [{ who: "a" }]);
+    assert.strictEqual(m.resources().released.length, before + 1); // 经撤销栈释放, 有令牌
     assert.deepStrictEqual(m.resources().held, []);
     assert.ok(await bindable(port));
+  });
+
+  await check("等绑定的回答时 restart: 推迟到提交之后; 旧服务器经撤销栈释放, 新的起来", async () => {
+    const before = m.resources().released.length;
+    const a = m.install(fixed("a", port));
+    m.settle();
+    assert.ok(m.fibers.get(a).pending);
+    assert.strictEqual(m.restart(a), true);
+    assert.strictEqual(m.fibers.get(a).phase, "loading");
+    await m.idle();
+    assert.strictEqual(m.fibers.get(a).phase, "active", String(m.fibers.get(a).error));
+    assert.strictEqual(m.resources().released.length, before + 1);
+    assert.strictEqual((await get(`http://127.0.0.1:${port}/`)).body, "a");
+    m.dispose(a);
+    await m.idle();
   });
 
   await check("参数在运行时才知道, 不合法: 同步拒绝 (host 只收 IP 字面量, 不经 DNS)", async () => {
@@ -208,6 +228,55 @@ const fixed = (name, port, pre = false) => ({
     await m.idle();
   });
 
+  // 接受 TCP 连接但从不回 WebSocket 握手的对端
+  // 要 resume: 不读数据的套接字读不到对端的 FIN, 永远不会 close, 看起来就像客户端没关
+  const mute = net.createServer((s) => { s.resume(); mute.socks.add(s); s.on("close", () => mute.socks.delete(s)); s.on("error", () => {}); });
+  mute.socks = new Set();
+  await new Promise((r) => mute.listen(0, "127.0.0.1", r));
+  const muteUrl = `ws://127.0.0.1:${mute.address().port}/`;
+  const hang = (name, timeout) => ({ name, inject: [], optional: [], provide: [],
+    *body() { yield I.resource(prim("connect"), [muteUrl, { timeout }]); } });
+
+  await check("对端不回握手: 获取超时即被拒, fiber 失败, 半开的连接关掉", async () => {
+    const t0 = Date.now();
+    const b = m.install(hang("mute", 200));
+    await m.idle();
+    assert.match(String(m.fibers.get(b).error), /timed out after 200 ms/);
+    assert.ok(Date.now() - t0 < 2000);
+    for (let i = 0; i < 100 && mute.socks.size; i++) await sleep(10);
+    assert.strictEqual(mute.socks.size, 0);
+    m.dispose(b);
+    await m.idle();
+  });
+
+  await check("等握手时 dispose: 卸载等到获取超时为止 (等待有上界), 之后照常移除, 没有残留", async () => {
+    const b = m.install(hang("mute2", 300));
+    m.settle();
+    m.dispose(b);
+    m.settle();
+    assert.strictEqual(m.fibers.get(b).phase, "loading");
+    const t0 = Date.now();
+    await m.idle();
+    const waited = Date.now() - t0;
+    assert.ok(waited >= 200 && waited < 2000, `waited ${waited} ms`);
+    assert.ok(!m.fibers.has(b));
+    assert.deepStrictEqual(m.resources().held, []);
+  });
+
+  await check("connect 的选项在运行时才知道, 不合法: 同步拒绝", async () => {
+    for (const [args, re] of [
+      [[muteUrl, { retry: 1 }], /unknown option retry/],
+      [[muteUrl, { timeout: 0 }], /bad timeout 0/],
+      [["http://x/"], /bad url/],
+    ]) {
+      const b = m.install({ name: "bad-c", inject: [], optional: [], provide: [], *body() { yield I.resource(prim("connect"), args); } });
+      await m.idle();
+      assert.match(String(m.fibers.get(b).error), re);
+      m.dispose(b);
+      await m.idle();
+    }
+  });
+
   // ------------------------------------------------ 调用期作用域里的 listen 与 connect
   await check("调用期作用域: listen 与 connect 登记在作用域里; 断开即移出; 关闭作用域即停止监听、关闭连接", async () => {
     const s = prims.calls.acquire();
@@ -234,6 +303,8 @@ const fixed = (name, port, pre = false) => ({
   });
 
   await srv.close();
+  for (const s of mute.socks) s.destroy();
+  await new Promise((r) => mute.close(r));
   m.dispose(host);
   await m.idle();
   console.log(`${checks} checks passed`);

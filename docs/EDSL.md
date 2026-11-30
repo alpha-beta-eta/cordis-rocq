@@ -840,7 +840,7 @@ PRIMITIVES.md 第 4 节第 3 项里的前两样。
 (w <- resource connect "ws://127.0.0.1:18644/edsl")          ; 连上才算获取到
 ```
 
-OCaml 里是 `listen ?opts port handler k` 与 `connect url k`。调用期作用域里对应 `c.listen`、`c.connect`。
+OCaml 里是 `listen ?opts port handler k` 与 `connect ?opts url k`。调用期作用域里对应 `c.listen`、`c.connect`。
 
 **listen**:在 `host:port` 上起一个 HTTP 服务器。`host` 只收 IP 字面量,默认 127.0.0.1,不经 DNS,默认也不对
 局域网开放。释放时停止监听,并销毁所有还开着的连接,包括在途的请求和升级过的连接。只调 `server.close()` 不够:
@@ -859,46 +859,62 @@ OCaml 里是 `listen ?opts port handler k` 与 `connect url k`。调用期作用
 即移出作用域。只做了 WebSocket:审计里的出站连接(onebot-qq 正向 WS、dsh-im 的各通道、ds-harness-remote 中转)
 多半是它;裸 TCP 没有插件直接用,官方 SDK 内部建的连接(qqbot)碰不到。
 
+`connect` 有获取超时:`(resource connect url (record [timeout 5000]))`,默认 10 000 毫秒。超时之内没连上,
+就放弃这次连接,获取被拒。下面会看到,在途的获取会挡住卸载,超时给这段等待一个上界。
+
 **异步获取。** 这两个原语都得等外部世界的回答:绑没绑上,连没连上。Node 的 `listen` 带 host 时先走 `dns.lookup`,
-同步时还不知道结果。原来的 `resource` 是一个原子步,于是把它拆成两步,对应演算里"外部请求,按回答提交"
-(errors/DESIGN.md D6 的 prepare/commit,`EExt` 之后跟一个操作):
-- `acquire` 交回 promise 时,这一步只发出请求,fiber 记下 `pending`;
-- 回答到来之前 fiber 不能走(`step` 返回 null);
+同步时还不知道结果。所以 `acquire` 可以交回 promise:
+- 这时 fiber 记下 `pending`,回答到来之前什么也不做;
 - 回答到来后的那一步提交(入撤销栈,交回句柄)或失败(与同步获取失败相同)。
 
-等回答期间加载可能被放弃:依赖离开、dispose、restart。这正是 docs/RESOURCE-EXACTNESS.md 末段说的缺口:
-"放弃的加载里从未提交的物理获取,需要另一条补偿义务"。运行时承担这条义务:获取一兑现就立即释放,不进撤销栈,
-不占令牌,记在 `resources().compensated`;补偿时释放失败,记入 `leaked`,token 为 null。这条义务没有证明;
-#11 的精确结局只覆盖已提交的获取。
-- rt.js 上补偿这条路由测试走到(`Manager.idle()` 等回答与补偿)。
-- dsh 自带的 Cordis 卸载时先等在途的那次迭代,所以等回答期间卸载时,获取照常提交、再按撤销栈释放。适配层的
-  补偿分支在这里走不到,只作防御。两条路的结果相同:获取过的东西都已释放。
+这就是演算里那一个原子的 `LStep`,只是它在宿主里要花时间。
 
-调用期作用域里的 `c.listen`、`c.connect` 也一样:兑现时作用域已经关了,就立即释放,并拒绝调用者。
+**等回答期间加载要被放弃时(依赖离开、dispose、restart),先让在途的获取落地,再照常卸载。** 转去卸载(divert)
+和 restart 都等回答:获取成功就照常提交进撤销栈,接着由卸载按 LIFO 释放;失败就什么也没有。这正是核心演算本来
+的规定:`may_step` 让在途的一步在目标变了之后落地(论文的 inertial host)。dsh 自带的 Cordis 也是这样做的,它卸载
+时先等在途的那次迭代。于是每个物理获取都进过撤销栈,#11 的精确结局(`all_unloaded_exact`)直接适用,
+docs/RESOURCE-EXACTNESS.md 末段说的"放弃的加载里从未提交的物理获取"在我们的运行时里不会出现。
+- rt.js:`Manager.step` 在 loading 时先看 `pending`,再看要不要转去卸载;restart 遇到在途的获取时推迟到提交之后
+  (`restartAfter`)。
+- 适配层:Cordis 在这次迭代落地之前不跑 disposer。假如这个前提不成立,适配层就大声报错,而不是悄悄兜底。
+
+代价是卸载要等外部世界回答。`listen` 绑定几乎是瞬时的;`connect` 遇到不回握手的对端时,卸载最多等到获取超时。
+
+这一版起初用的是补偿:等回答时就转去卸载,回答晚到时由运行时立即释放,不进撤销栈。这多了一样机制,也多了一条
+没有证明的义务(#11 只覆盖已提交的获取),而且在 Cordis 上那条路根本走不到。所以同日改成了现在的做法,补偿已经删掉。
+
+调用期作用域里的 `c.listen`、`c.connect` 不同:作用域关闭(释放)是撤销栈上的一个原子步,等不了回答。所以作用域
+关闭后才兑现的请求立即释放,并拒绝调用者。这是作用域这个资源自己的逆的一部分(它要释放经它获取的一切,包括在途
+的),不涉及演算的撤销栈。
 
 改 `step` 之后重跑了 rt.js 与抽取的 `step` 的对拍(`difftest/rt/run.sh 3`,核心库与交集库),仍然 0 分歧。
 对拍的组件库里没有异步获取,所以这只说明同步的那部分没有变,没有覆盖异步获取本身。
 
-**检查**:端口写成字面量时要在 0..65535,选项字段只能是 `host`;URL 写成字面量时要以 `ws://` 或 `wss://` 开头。
-反例:`racket/bad/prim-listen.rkt`、`prim-connect.rkt`。
+**检查**:端口写成字面量时要在 0..65535,选项字段只能是 `host`;URL 写成字面量时要以 `ws://` 或 `wss://` 开头,
+选项字段只能是 `timeout`,写成字面量时要是正整数。反例:`racket/bad/prim-listen.rkt`、`prim-connect.rkt`、
+`prim-connect-timeout.rkt`。
 
 **测试**:`examples` 加了插件 `web`、`link`(两版前端输出逐字相同)。
 
-`test/net.js` 在 rt.js 上查 13 项(WebSocket 对端由 `test/wsserver.js` 提供,不引外部库):
+`test/net.js` 在 rt.js 上查 17 项(WebSocket 对端由 `test/wsserver.js` 提供,不引外部库):
 - 等回答时 fiber 不走、回答到来后提交;
 - 处理器第一个请求到来时才构造;
 - 卸载时 keep-alive 的连接销毁;卸载时在途的请求和升级过的连接也销毁;
 - 固定端口被占时后来的获取被拒、前缀照常释放;固定端口上 restart 立刻能重新绑定;
-- 等回答时放弃加载走补偿;
+- 等回答时 dispose:回答到来之前还在加载,之后先提交、再经撤销栈释放;等回答时 restart:推迟到提交之后;
 - 运行时的参数检查;
 - connect:收发,卸载时由客户端发起关闭,之后 `send` 抛错;对端断开不触发重载;连不上即获取被拒;
-- 调用期作用域里的两个原语:断开即移出,关闭作用域时停止监听、关闭连接;`listen` 等回答时作用域关闭,补偿并拒绝。
+- connect 的超时:对端不回握手时超时即被拒,半开的连接关掉;等握手时 dispose,卸载等到超时为止;选项检查;
+- 调用期作用域里的两个原语:断开即移出,关闭作用域时停止监听、关闭连接;`listen` 等回答时作用域关闭,兑现即释放并拒绝。
 
-`test/net.mjs` 在真实 Cordis 上查 7 项,含依赖离开、端口冲突时 FAILED、连不上时 FAILED、等回答时卸载。
+`test/net.mjs` 在真实 Cordis 上查 7 项,含依赖离开、端口冲突时 FAILED、连不上时 FAILED、等回答时卸载(先提交、
+再经撤销栈释放)。
 
 变异检查:
 - 释放时不销毁连接:起初没被抓到,因为 Node 自己会关空闲的 keep-alive 连接,所以补了在途请求与升级连接那一项;
-- 放弃时不补偿、等回答期间 fiber 照走、释放时不关 WebSocket:都会失败。
+- 等回答期间 fiber 照走、释放时不关 WebSocket:都会失败;
+- 先转去卸载、丢下在途的获取(没有补偿时就是泄漏)、restart 不等在途的获取、`connect` 不设超时:都会失败
+  (最后一个表现为测试挂住)。
 
 Windows 上用一次性脚本跑过:端口冲突被拒、释放后立刻重新绑定、在途请求被重置、WebSocket 收发与由客户端关闭、
 连不上被拒,都与 POSIX 一致。
@@ -908,8 +924,12 @@ Windows 上用一次性脚本跑过:端口冲突被拒、释放后立刻重新�
    其间到达的连接会被内核重置。两种情况下处理器都收不到请求。
 2. 全局 http agent 默认 keep-alive,复用已被我们销毁的连接时会 "socket hang up"。这正是释放的效果,测试里的
    请求因此不复用连接。
+3. 测 `connect` 超时时,不回握手的那个对端起初像是留着一个半开的连接,8 秒后还在。其实客户端早关了:服务端的
+   套接字没有读数据,处于暂停状态,读不到对端的 FIN,也就永远不会触发 `close`。服务端加上 `resume()` 之后,
+   超时那一刻连接就关掉了。
 
-还没有做的:Worker;`listen` 只有 HTTP,没有裸 TCP;连接没有内置的重连策略。异步获取的补偿还没有进演算。
+还没有做的:Worker;`listen` 只有 HTTP,没有裸 TCP;连接没有内置的重连策略;`listen` 没有获取超时(绑定不经
+DNS,几乎是瞬时的)。
 
 ### 10.15 载荷 lint(2026-11-30)
 

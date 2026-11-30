@@ -53,8 +53,9 @@
   ;; 必须是字符串, 选项写成 (record ...) 时字段只能是 cwd 与 env. 别的写法由 acquire 在运行时检查.
   ;; calls 不要参数: 调用期作用域, 句柄交给载荷 (runtime/rt.js 的 openScope)
   ;; listen 要端口与处理器, 选项可省: 端口写成字面量时要在 0..65535 (0 由系统选), 选项写成 (record ...) 时
-  ;; 字段只能是 host. connect 要 URL: 写成字面量时要以 ws:// 或 wss:// 开头.
-  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1)))
+  ;; 字段只能是 host. connect 要 URL, 选项可省: URL 写成字面量时要以 ws:// 或 wss:// 开头, 选项写成 (record ...)
+  ;; 时字段只能是 timeout (获取超时的毫秒数, 写成字面量时要是正整数).
+  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2)))
   (define (check-prim! p args)
     (define n (assq (syntax-e p) prims))
     (unless n
@@ -108,7 +109,18 @@
       [(connect)
        (define url (syntax-e (car as)))
        (when (and (not (pair? url)) (not (symbol? url)) (not (and (string? url) (regexp-match? #rx"^wss?://" url))))
-         (raise-syntax-error 'resource "connect 的 URL 要以 ws:// 或 wss:// 开头" (car as)))]))
+         (raise-syntax-error 'resource "connect 的 URL 要以 ws:// 或 wss:// 开头" (car as)))
+       (when (= (length as) 2)
+         (syntax-parse (cadr as)
+           #:datum-literals (record)
+           [(record [f:id v] ...)
+            (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))])
+              (unless (eq? (syntax-e f) 'timeout)
+                (raise-syntax-error 'resource (format "connect 没有选项 ~a (有: timeout)" (syntax-e f)) f))
+              (define ms (syntax-e v))
+              (when (and (not (pair? ms)) (not (symbol? ms)) (not (and (exact-integer? ms) (> ms 0))))
+                (raise-syntax-error 'resource (format "connect 的超时要是正整数毫秒, 给了 ~a" ms) v)))]
+           [_ (void)]))]))
   (define (port-read! who k)
     (define spec (port-spec k))
     (when (and spec (not (hash-ref spec 'read #f)))

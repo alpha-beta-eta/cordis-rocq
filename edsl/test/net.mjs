@@ -54,18 +54,18 @@ await check('依赖 (tools) 离开: 插件撤回, 服务器停止; 依赖回来,
   assert.strictEqual(await get(tool('web').exec() + 'y'), 'hello /y')
 })
 
-// rt.js 在这里走补偿 (test/net.js); dsh 自带的 Cordis 卸载时先等在途的那次迭代, 所以获取照常提交、再按
-// 撤销栈释放, 适配层的补偿分支走不到. 两条路的结果相同: 获取过的端口都已释放.
+// 与 rt.js (test/net.js) 相同: 在途的获取先落地、提交进撤销栈, 再照常卸载、由撤销栈释放. dsh 自带的 Cordis
+// 卸载时本来就先等在途的那次迭代.
 await check('等绑定的回答时卸载: Cordis 先等这次获取提交, 再按撤销栈释放; 端口空出, 没有残留', async () => {
   const port = await freePort()
-  const before = resources.released.length + resources.compensated.length, held = resources.held.size
+  const before = resources.released.length, held = resources.held.size
   let issued = false
   const f = root.plugin(toCordis({ name: 'late', inject: [], optional: [], provide: [],
     *body() { issued = true; yield I.resource(prim('listen'), [port, (req, res) => res.end('late')]) } }))
   while (!issued) await sleep(1) // 获取已经发出, 回答还没有到
   f.dispose()
   await settle()
-  assert.strictEqual(resources.released.length + resources.compensated.length, before + 1)
+  assert.strictEqual(resources.released.length, before + 1)
   assert.strictEqual(resources.held.size, held)
   assert.ok(await bindable(port))
 })

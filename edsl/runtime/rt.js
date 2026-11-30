@@ -113,7 +113,7 @@ const prims = {
     release(s) { closeListen(s); },
   },
   connect: {
-    acquire(url) { return connectOwned(url); },
+    acquire(url, opts) { return connectOwned(url, opts); },
     release(w) { closeConnect(w); },
   },
 };
@@ -180,8 +180,15 @@ function closeListen(pub) {
 // 释放之后不再有消息交给载荷,send 即抛错;底层套接字在关闭握手完成(或超时)后释放。
 // 对端断开时撤销栈上的那一项照旧留着(与子进程自行退出相同),不触发重载;重连是载荷的事,在调用期作用域里
 // 用 c.connect 与 c.timeout 写(断开即移出作用域)。
+// 获取超时:opts.timeout 毫秒(默认 10000)之内没连上,就放弃这次连接,获取被拒。在途的获取会挡住 fiber 的
+// 卸载(Manager.step 的 loading),超时给这段等待一个上界。
 const conns = new WeakMap();
-function connectOwned(url) {
+const CONNECT_TIMEOUT = 10000;
+function connectOwned(url, opts = {}) {
+  if (opts === null || typeof opts !== "object") throw new Error("connect: options must be a record");
+  for (const k of Object.keys(opts)) if (k !== "timeout") throw new Error(`connect: unknown option ${k}`);
+  const ms = opts.timeout ?? CONNECT_TIMEOUT;
+  if (!Number.isInteger(ms) || ms <= 0) throw new Error(`connect: bad timeout ${ms}`);
   if (typeof url !== "string" || !/^wss?:\/\//.test(url)) throw new Error(`connect: bad url ${url}`);
   if (typeof globalThis.WebSocket !== "function") throw new Error("connect: this runtime has no WebSocket");
   const ws = new globalThis.WebSocket(url);
@@ -201,7 +208,17 @@ function connectOwned(url) {
     for (const f of st.listeners.message) f(d);
   });
   return new Promise((resolve, reject) => {
+    const c = clock;
+    let timedOut = false;
+    const timer = c.setTimeout(() => {
+      if (opened) return;
+      timedOut = true;
+      try { ws.close(); } catch (_) { /* 已经在关闭 */ }
+      reject(new Error(`connect: ${url} timed out after ${ms} ms`));
+    }, ms);
     ws.addEventListener("open", () => {
+      c.clearTimeout(timer);
+      if (timedOut) { try { ws.close(1000); } catch (_) { /* 已经在关闭 */ } return; }
       opened = true;
       const pub = Object.freeze({
         url, protocol: ws.protocol, closed,
@@ -215,7 +232,11 @@ function connectOwned(url) {
       conns.set(pub, st);
       resolve(pub);
     });
-    ws.addEventListener("error", () => { if (!opened) reject(new Error(`connect: cannot connect to ${url}`)); });
+    ws.addEventListener("error", () => {
+      if (opened || timedOut) return;
+      c.clearTimeout(timer);
+      reject(new Error(`connect: cannot connect to ${url}`));
+    });
   });
 }
 function closeConnect(pub) {
@@ -232,7 +253,7 @@ function closeConnect(pub) {
 //   c.process(cmd, args, opts)   同 process 原语;进程退出时即运行它的逆(POSIX 上清理组里的残余)并移出作用域
 //   c.run(cmd, args, opts)       短命子进程:关掉 stdin,收集输出,兑现 { code, signal, stdout, stderr }
 //   c.timeout(ms, f)、c.interval(ms, f)   同计时器原语;单次的到时即移出作用域
-//   c.listen(port, handler, opts)、c.connect(url)   同 listen、connect 原语,兑现获取到的东西;连接断开即移出
+//   c.listen(port, handler, opts)、c.connect(url, opts)   同 listen、connect 原语,兑现获取到的东西;连接断开即移出
 //   c.release(x)                 提前释放上面任一项获取的东西
 //   c.within(async (k) => ...)   开一个子作用域,函数兑现或拒绝时关闭:一次调用里获取的东西随调用结束释放
 //   c.signal                     作用域关闭时中止的 AbortSignal,交给 fetch 之类
@@ -302,9 +323,10 @@ function openScope() {
       drops.set(t, add(() => prims.interval.release(h)));
       return t;
     },
-    // 异步获取:兑现时作用域已经关闭,就立即释放并拒绝调用者(补偿);否则登记。连接断开即移出作用域。
+    // 异步获取:兑现时作用域已经关闭,就立即释放并拒绝调用者(作用域的逆要释放经它获取的一切,包括在途的;
+    // 作用域关闭是撤销栈上的一个原子步,等不了回答);否则登记。连接断开即移出作用域。
     listen(port, handler, opts) { live(); return later(prims.listen, prims.listen.acquire(port, handler, opts)); },
-    connect(url) { live(); return later(prims.connect, prims.connect.acquire(url)); },
+    connect(url, opts) { live(); return later(prims.connect, prims.connect.acquire(url, opts)); },
     release(x) {
       const drop = drops.get(x);
       if (!drop) throw new Error("calls: not acquired in this scope");
@@ -452,9 +474,6 @@ class Manager {
     // 要么已释放,要么释放失败而记为泄漏。泄漏只作诊断,不标在 fiber 上,卸载照常进行。
     this.released = [];
     this.leaked = [];
-    // 异步获取被放弃后的补偿(见 _compensate);compensating 是还在等兑现的补偿
-    this.compensated = [];
-    this.compensating = new Set();
   }
   fresh() { return this.next++; }
 
@@ -470,7 +489,7 @@ class Manager {
     const id = this.fresh();
     this.fibers.set(id, {
       id, plugin, parent, phase: "inactive", gen: null, last: undefined,
-      acc: [], view: null, fview: null, error: null, disposed: false, pending: null,
+      acc: [], view: null, fview: null, error: null, disposed: false, pending: null, restartAfter: false,
     });
     return id;
   }
@@ -478,9 +497,11 @@ class Manager {
   reset(id) { const f = this.fibers.get(id); if (f && f.phase === "inactive") f.error = null; }
   // O-Restart:强制重新加载。加载中的放弃在途的程序,Active 的离开;之后照常卸载,target 在时再加载。
   // 返回是否生效(已 dispose、不在加载或 Active 时不生效)。
+  // 在等异步获取的回答时,restart 推迟到获取提交(或失败)之后:在途的获取先落地(见 step)。
   restart(id) {
     const f = this.fibers.get(id);
     if (!f || f.disposed || (f.phase !== "loading" && f.phase !== "active")) return false;
+    if (f.pending) { f.restartAfter = true; return true; }
     if (f.phase === "loading") this._abandon(f);
     f.phase = "unloading";
     return true;
@@ -554,15 +575,21 @@ class Manager {
         }
         return null;
       case "loading":
-        if (!sameView(t, f.view)) { this._abandon(f); f.phase = "unloading"; return "divert"; }
         if (f.pending) {
-          // 在等异步获取的回答:回答到来之前 fiber 不能走;到来后在这一步里提交或失败
+          // 在等异步获取的回答:回答到来之前 fiber 什么也不做,转去卸载(divert)与 restart 也等着;
+          // 到来后在这一步里提交或失败。这一步就是演算里那一个原子的 LStep,只是它在宿主里要花时间:
+          // 在途的获取先落地,之后照常转去卸载,由撤销栈释放(核心的 may_step 本来就让在途的一步在目标
+          // 变了之后落地,Cordis 也这样做)。所以每个物理获取都进过撤销栈,#11 的精确结局直接适用,
+          // 不需要另外的补偿。代价是卸载要等回答;connect 有获取超时,等待有上界。
           const p = f.pending;
           if (!p.settled) return null;
           f.pending = null;
-          if (!p.ok) return this._fail(f, `acquire: ${p.err?.message ?? p.err}`);
-          return this._commit(f, p.mod, p.value);
+          if (!p.ok) { f.restartAfter = false; return this._fail(f, `acquire: ${p.err?.message ?? p.err}`); }
+          const r = this._commit(f, p.mod, p.value);
+          if (f.restartAfter) { f.restartAfter = false; this._abandon(f); f.phase = "unloading"; return `${r}, restart`; }
+          return r;
         }
+        if (!sameView(t, f.view)) { this._abandon(f); f.phase = "unloading"; return "divert"; }
         return this._run(f);
       case "active":
         if (!sameView(t, f.view)) { f.phase = "unloading"; return "leave"; }
@@ -571,21 +598,8 @@ class Manager {
         return this._undo(f);
     }
   }
-  _abandon(f) {
-    if (f.gen) { try { f.gen.return(); } catch (_) {} f.gen = null; }
-    if (f.pending) { this._compensate(f.pending, f.plugin.name); f.pending = null; }
-  }
-  // 补偿(docs/RESOURCE-EXACTNESS.md 末段所说的另一条义务):放弃的加载里还没提交的物理获取,兑现即释放。
-  // 它从未进入撤销栈,所以不占令牌;释放失败时记入 leaked,token 为 null。
-  _compensate(p, who) {
-    const done = p.done.then(() => {
-      this.compensating.delete(done);
-      if (!p.ok) return;
-      try { p.mod.release(p.value); this.compensated.push({ who }); }
-      catch (e) { this.leaked.push({ token: null, who, why: `compensation: ${String(e?.message ?? e)}` }); }
-    });
-    this.compensating.add(done);
-  }
+  // 放弃加载只在没有在途获取时发生(step 先让它落地),所以这里不会丢下物理获取
+  _abandon(f) { if (f.gen) { try { f.gen.return(); } catch (_) {} f.gen = null; } }
   _commit(f, mod, h) {
     const token = this.fresh();
     const hd = handle(h);
@@ -593,11 +607,11 @@ class Manager {
     f.last = hd;
     return `resource #${token}`;
   }
-  // 测试与宿主用:反复 settle,直到没有 fiber 在等异步获取、也没有在等的补偿
+  // 测试与宿主用:反复 settle,直到没有 fiber 在等异步获取
   async idle(opts) {
     for (;;) {
       this.settle(opts);
-      const ps = [...this.compensating];
+      const ps = [];
       for (const f of this.fibers.values()) if (f.pending && !f.pending.settled) ps.push(f.pending.done);
       if (ps.length === 0) return;
       await Promise.race(ps);
@@ -674,7 +688,7 @@ class Manager {
         try { h = ins.mod.acquire(...ins.args.map(unwrap)); } catch (e) { return this._fail(f, `acquire: ${e.message}`); }
         if (h !== null && typeof h === "object" && typeof h.then === "function") {
           // 异步获取:这一步只发出请求(演算的外部读取),回答到来后的那一步才提交或失败
-          // (errors/DESIGN.md D6 的 prepare/commit)。等回答期间加载被放弃,获取兑现后即补偿(_compensate)。
+          // (errors/DESIGN.md D6 的 prepare/commit)。等回答期间 fiber 不走,见 step 的 loading。
           const p = { mod: ins.mod, settled: false, ok: false, value: undefined, err: undefined };
           p.done = Promise.resolve(h).then((v) => { p.ok = true; p.value = v; }, (e) => { p.err = e; })
             .then(() => { p.settled = true; });
@@ -756,8 +770,7 @@ class Manager {
     const held = [];
     for (const f of this.fibers.values())
       for (const u of f.acc) if (u.kind === "resource") held.push(u.token);
-    return { held: held.sort((a, b) => a - b), released: [...this.released], leaked: this.leaked.map((l) => ({ ...l })),
-             compensated: this.compensated.map((c) => ({ ...c })) };
+    return { held: held.sort((a, b) => a - b), released: [...this.released], leaked: this.leaked.map((l) => ({ ...l })) };
   }
 
   // 观察:每个键的 F 与贡献多重集(去掉令牌,排序),以及失败的 fiber

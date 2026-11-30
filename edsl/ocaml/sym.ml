@@ -99,8 +99,8 @@ module type S = sig
   val calls : (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 监听端口的 HTTP 服务器: 端口 (0 由系统选), 请求处理器, 可省的选项 (record: host); 异步获取, 端口被占即获取被拒 *)
   val listen : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
-  (* 出站的 WebSocket 连接: URL; 异步获取, 连上才算获取到 *)
-  val connect : value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 出站的 WebSocket 连接: URL, 可省的选项 (record: timeout, 获取超时的毫秒数); 异步获取, 连上才算获取到 *)
+  val connect : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 

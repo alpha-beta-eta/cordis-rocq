@@ -22,8 +22,12 @@ supplies the release or leak outcome. A physical acquisition that never
 committed after a loading episode was diverted requires a separate
 compensation obligation.
 
-The EDSL runtime discharges this obligation operationally for asynchronous
-acquisitions (`listen`, `connect`; [EDSL.md](EDSL.md) 10.14): an acquisition
-whose loading episode was abandoned before its answer arrived is released as
-soon as it resolves and is recorded as compensated, outside the journal. This
-is tested, not proved.
+The EDSL runtime avoids that case rather than compensating for it. Its
+asynchronous acquisitions (`listen`, `connect`; [EDSL.md](EDSL.md) 10.14)
+are one `LStep` that takes time in the host: while the answer is pending, the
+fiber neither diverts nor restarts. The acquisition lands first, as the core's
+`may_step` lets an in-flight step land after the target has turned, and is
+committed to the journal; unloading then releases it from the undo stack. So
+every physical acquisition is a journaled one, and `all_unloaded_exact`
+applies as it is. `connect` has an acquisition timeout, which bounds how long
+unloading waits.
