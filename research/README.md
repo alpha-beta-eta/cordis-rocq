@@ -13,6 +13,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | [components-dsu.md](components-dsu.md) 动态组件与 DSU | `quiet` 与 Kramer–Magee 的 quiescence 只是名字相近,真正对应 quiescence 的是 `¬held`,而且要求更强。OSGi DS 的 static 策略就是 target 驱动的重载,默认的 reluctant 策略会破坏合流。核心演算卸载时没有状态可迁移,要做 DSU 式的状态迁移,得先引入持久状态。合流在这些文献里基本没有对应物。 |
 | [incremental.md](incremental.md) 增量计算与协调 | target 驱动的收敛加合流,就是以静态组装为期望状态的 ESR(Anvil, OSDI 2024),而且对每个调度都成立,不需要公平性。服务状态共享且可变,所以一般做不到"提前截断"。 |
 | [concurrency.md](concurrency.md) 结构化并发与监督 | `wf_parent` 加 `parent_waits_child` 就是"子任务不逃出作用域"的不变量。它和结构化并发有三点不同:子 fiber 失败不传给父 fiber,相当于 SupervisorJob;生命期还沿依赖边嵌套,构成一个 DAG;依赖者自动重启,相当于按依赖关系做的 rest_for_one。落地(差异 h)不等于 `mask`。 |
+| [retractable-folds.md](retractable-folds.md) 可撤回的折叠(单篇论文对照:Rewind, POPL 2027) | 该文与 `layer_vs_store` 是同一个问题,解法方向相反:贡献模型保留全部贡献的多重集,值由折叠推导,这正是 Rewind 搜索空间里最大的"完整历史"lifting;因为本仓库的值只依赖多重集,该文的规范化在这里是平凡的。可借用的是值层所有者的增量推导,以及用预算规约 ρ 在"合流"与"只可撤销"之间加一档。 |
 | [verification.md](verification.md) 验证与测试 | lockstep 模型测试适合测**运行时**,不适合测插件:插件是不透明的 TS,所以 checker 现有的自身比较判据要保留。合流定理保证无失败时落定状态唯一,因此抽取出的 `step` 在"落定"这个粒度上可以直接当 oracle。证明 Cordis 精化演算有四档路线,Iris 一档没有现成地基。 |
 
 ## 总体结论
