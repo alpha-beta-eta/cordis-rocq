@@ -15,16 +15,25 @@
 //              put({ upgrade, handler })       → webServer.registerUpgrade({ path: upgrade, handler });bare;重名抛错
 //              put({ tapIndex })               → webServer.tapIndex(tapIndex);bare
 //              read 得到 webServer 服务本身(载荷查询用,如 protocol)
+//   commands   put({ name, description, handler, input? }) → commands.register(def),owned(返回 effect 的 disposer),
+//              同层重名抛错
 //   events     环境端口(不是服务,总在场)。put({ event, handler }) → ctx.on(event, handler),owned。
 //              监听器是对事件总线的贡献(OPLIB 第 5 节):随卸载撤销,卸载后宿主缓存的 handler 调用即抛错。
 //              与 I.on 不同:I.on 的反应是子 fiber,效应入栈;这里的 handler 是载荷,只在调用期运行。
 //   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
-//   credentials / connection / deepseekAccount / sessionTitle / sessions / agents
+//   credentials / connection / deepseekAccount / sessionTitle / sessions / agents / agentDefaultModel / llm /
+//   speechToText / attachments
 //              只读端口:read 得到宿主服务本身,作为能力交给载荷(载荷在调用期用它)。服务换了实例,
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。
+//
+// 世界(外部读取 ext,errors/Async.v,docs/EDSL.md 10.20):dsh 宿主给的外部世界只回答两种请求,都是进程环境的事实,
+// 一次运行里不变(运行时另按组件与请求记住回答):
+//   { kind: "display" }          这台机器有没有图形显示:非 Linux 恒为 true,Linux 看 DISPLAY 或 WAYLAND_DISPLAY
+//   { kind: "env", name }        环境变量 name 的值,没有时是 null
+// 别的请求一律拒绝(外部拒绝,加载失败)。require 本模块即装上这个世界。
 //
 // 作用域 agent(交集生命期,EXTENSIONS.md 第 3 节;docs/EDSL.md 10.9):
 //   作用域实例是 agent/created 载荷里的 agent 对象,它的上下文是 agent.ctx。agent/disposed(载荷的 agent
@@ -32,7 +41,7 @@
 //   restrict   put({ deny, allow? } 或 { allow }) → agent.ctx 上的 tools.restrict(filter),限制 agent 能看到的
 //              全局工具;返回的 disposer 收进反应子 fiber 的撤销栈。空的过滤器、未登记的工具名都会抛错。
 
-const { definePort, defineScope } = require("./cordis.js");
+const { definePort, defineScope, useWorld } = require("./cordis.js");
 const { defineTargets } = require("./layers.js");
 const dns = require("dns");
 const table = require("../hosts/dsh.json");
@@ -51,6 +60,9 @@ const puts = {
     if (value.upgrade !== undefined) return ws.registerUpgrade({ path: value.upgrade, handler: value.handler });
     if (value.tapIndex !== undefined) return ws.tapIndex(value.tapIndex);
     return ws.register({ kind: value.kind ?? "exact", path: value.path, handler: value.handler });
+  },
+  commands(commands, value) {
+    return commands.register(value);
   },
   events(_, value, ctx) {
     return ctx.on(value.event, value.handler);
@@ -92,4 +104,13 @@ for (const [name, meta] of Object.entries(table.scopes)) {
   defineScope("dsh", name, { ...scopeLife[name], ports });
 }
 
-module.exports = {};
+function dshWorld(_component, req) {
+  if (req === null || typeof req !== "object") return undefined;
+  if (req.kind === "display")
+    return process.platform !== "linux" || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+  if (req.kind === "env" && typeof req.name === "string") return process.env[req.name] ?? null;
+  return undefined;
+}
+useWorld(dshWorld);
+
+module.exports = { dshWorld };

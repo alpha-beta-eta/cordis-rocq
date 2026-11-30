@@ -31,6 +31,8 @@
 //   { op: 'agentDispose', id }            dispose 属主 fiber: agent 随之注销, 发 agent/disposed
 //   { op: 'squatTool', name } / { op: 'unsquatTool', name }  驱动自己在全局层登记 / 撤销一个同名工具;
 //                                         用来看插件卸载后 agent 上是否还留着对这个名字的限制
+//   { op: 'commands', names, label }      这些名字的斜杠命令在全局层上登记了没有 (commands.find 不带 agent)
+//   { op: 'squatCommand', name } / { op: 'unsquatCommand', name }  驱动自己登记 / 撤销一个同名斜杠命令, 占住别的插件要用的名字
 //   { op: 'agentTool', id, name, label }  工具 name 在 agent id 的作用域里看不看得见 (tools.get(name, agent)),
 //                                         以及全局层上在不在
 //   { op: 'done' }                        写出结果
@@ -309,6 +311,20 @@ export function apply(ctx) {
             record({ op: 'squatTool', name: step.name })
             break
           }
+          case 'commands': {
+            const commands = serviceItems('commands')[0]?.value
+            let present = [], error
+            try { present = commands ? step.names.filter(n => commands.find(undefined, n)) : [] } catch (e) { error = String(e?.message ?? e) }
+            record({ op: 'commands', label: step.label, present: present.length, of: step.names.length, missing: step.names.filter(n => !present.includes(n)), ...(error ? { error } : {}) })
+            break
+          }
+          case 'squatCommand': {
+            const dispose = ctx.get('commands').register({ name: step.name, description: 'cordis-check-driver squat', handler: () => ({ kind: 'success', text: 'squat' }) })
+            squats.set(`command:${step.name}`, dispose)
+            record({ op: 'squatCommand', name: step.name })
+            break
+          }
+          case 'unsquatCommand': squats.get(`command:${step.name}`)?.(); squats.delete(`command:${step.name}`); record({ op: 'unsquatCommand', name: step.name }); break
           case 'unsquatTool': squats.get(`tool:${step.name}`)?.(); squats.delete(`tool:${step.name}`); record({ op: 'unsquatTool', name: step.name }); break
           case 'agentTool': {
             const tools = ctx.get('tools')

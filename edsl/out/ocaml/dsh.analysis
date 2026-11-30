@@ -8,11 +8,13 @@ edsl-wmcp: paths=1 maxlen=9 read=() read?=(agents sessions) put=(events) provide
 edsl-dns6: paths=1 maxlen=1 read=() read?=() put=(dnsOrder) provide=() spawn=() OK
 edsl-dns4-ow: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
 edsl-dns6-ow: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
+edsl-pet: paths=5 maxlen=21 read=(agentDefaultModel connection credentials llm webServer) read?=(attachments deepseekAccount speechToText) put=(commands events webServer) provide=(petApi7340) spawn=() OK
 rank edsl-dns4-ow = 1
 rank edsl-dns6 = 1
 rank edsl-dns6-ow = 1
 rank edsl-dsh-demo = 1
 rank edsl-dsh-gate = 1
+rank edsl-pet = 1
 rank edsl-whale = 0
 rank edsl-whale-core = 1
 rank edsl-wmcp = 0

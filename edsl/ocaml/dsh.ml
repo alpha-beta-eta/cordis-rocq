@@ -14,6 +14,7 @@ type listener = Listener
 type agent = Agent
 type restriction = Restriction
 type dns_layer = Dns_layer
+type command = Command
 
 let host = "dsh"
 let webServer : ([> `WebServer ], web put_cap) Port.t = Port.v ~host "webServer"
@@ -25,6 +26,11 @@ let deepseekAccount : ([> `DeepseekAccount ], read_cap) Port.t = Port.v ~host "d
 let sessionTitle : ([> `SessionTitle ], read_cap) Port.t = Port.v ~host "sessionTitle"
 let sessions : ([> `Sessions ], read_cap) Port.t = Port.v ~host "sessions"
 let agents : ([> `Agents ], read_cap) Port.t = Port.v ~host "agents"
+let commands : ([> `Commands ], command put_cap) Port.t = Port.v ~host "commands"
+let agentDefaultModel : ([> `AgentDefaultModel ], read_cap) Port.t = Port.v ~host "agentDefaultModel"
+let llm : ([> `Llm ], read_cap) Port.t = Port.v ~host "llm"
+let speechToText : ([> `SpeechToText ], read_cap) Port.t = Port.v ~host "speechToText"
+let attachments : ([> `Attachments ], read_cap) Port.t = Port.v ~host "attachments"
 
 (* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
@@ -67,6 +73,10 @@ module Make (S : Sym.S) = struct
     shaped
       (("set", str (match v with `Ipv4first -> "ipv4first" | `Ipv6first -> "ipv6first" | `Verbatim -> "verbatim"))
       :: (match prio with Some n -> [ ("prio", int n) ] | None -> []))
+
+  (* commands: { name, description, handler, input? } *)
+  let command ~name ~description ?input ~handler () : command arg =
+    shaped ([ ("name", name); ("description", description) ] @ opt "input" input @ [ ("handler", handler) ])
 
   (* events: { event, handler } *)
   let listener ~event ~handler : listener arg = shaped [ ("event", event); ("handler", handler) ]

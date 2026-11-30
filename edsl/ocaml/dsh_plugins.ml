@@ -16,6 +16,9 @@ let whale_routes =
 
 let whale_events = [ "subagent/start"; "subagent/end"; "session/event"; "session/disposed" ]
 
+(* edsl-pet 提供的键: 原插件的服务 petApi7340 *)
+let petApi7340 : [> `PetApi7340 ] Key.t = Key.v "petApi7340"
+
 module Make (S : Sym.S) = struct
   open S
   module D = Dsh.Make (S)
@@ -90,6 +93,66 @@ module Make (S : Sym.S) = struct
 
   let dns4_ow = dns_ow "edsl-dns4-ow" "ipv4first"
   let dns6_ow = dns_ow "edsl-dns6-ow" "ipv6first"
+
+  (* dsh-pet 0.4.9 的改写 (同 ../racket/dsh.rkt): 宿主服务交给 core 资源, petApi7340 由程序提供, 路由, 三个会话监听,
+     三个斜杠命令经端口登记, 轮询是另一个资源, 最后按外部读取的回答决定拉不拉起桌面 Helper *)
+  let pp = "dsh/pet/payload.cjs"
+
+  let pet =
+    let api h g = record [ ("register", js pp [ str "api"; h; str g; str "register" ]); ("list", js pp [ str "api"; h; str g; str "list" ]) ] in
+    let helper h = resource "dsh/pet/helper.cjs" [ h ] (fun _ -> done_) in
+    plugin ~name:"edsl-pet" ~inject:[]
+      ~ports:[ Port.decl webServer; Port.decl agentDefaultModel; Port.decl credentials; Port.decl llm; Port.decl commands;
+               Port.decl connection; Port.decl events ]
+      ~optional:[] ~optional_ports:[ Port.decl deepseekAccount; Port.decl speechToText; Port.decl attachments ]
+      ~provide:[] ~export:[ (petApi7340, 0) ]
+      (read_port webServer_view (fun w ->
+           read_port agentDefaultModel (fun m ->
+               read_port credentials (fun c ->
+                   read_port llm (fun l ->
+                       read_port connection (fun n ->
+                           read_port_opt deepseekAccount (fun a ->
+                               read_port_opt speechToText (fun s ->
+                                   read_port_opt attachments (fun t ->
+                                       resource "dsh/pet/core.cjs"
+                                         [ record [ ("webServer", w); ("agentDefaultModel", m); ("credentials", c); ("llm", l);
+                                                    ("connection", n); ("deepseekAccount", a); ("speechToText", s);
+                                                    ("attachments", t) ];
+                                           record [ ("routes", list [ str "prefix /dsh-pet-7340" ]);
+                                                    ("commands", list [ str "balance"; str "pet"; str "chat" ]);
+                                                    ("events", list [ str "session/event"; str "session/event"; str "agent/error" ]);
+                                                    ("provides", list [ str "petApi7340" ]) ] ]
+                                         (fun h ->
+                                           provide petApi7340
+                                             (record [ ("balance", api h "balance"); ("voice", api h "voice");
+                                                       ("speech", api h "speech"); ("memory", api h "memory") ])
+                                             (put_port webServer
+                                                (D.route ~kind:(str "prefix") ~path:(str "/dsh-pet-7340") ~handler:(js pp [ str "route"; h ]) ())
+                                                (put_port events
+                                                   (D.listener ~event:(str "session/event") ~handler:(js pp [ str "listener"; h; str "session/event"; int 0 ]))
+                                                   (put_port events
+                                                      (D.listener ~event:(str "session/event") ~handler:(js pp [ str "listener"; h; str "session/event"; int 1 ]))
+                                                      (put_port events
+                                                         (D.listener ~event:(str "agent/error") ~handler:(js pp [ str "listener"; h; str "agent/error"; int 0 ]))
+                                                         (put_port commands
+                                                            (D.command ~name:(str "balance") ~description:(str "手动触发桌宠余额显示（立即弹出余额气泡）")
+                                                               ~handler:(js pp [ str "command"; h; str "balance" ]) ())
+                                                            (put_port commands
+                                                               (D.command ~name:(str "pet") ~description:(str "选择桌宠（/chat 对话的目标；支持选择框或手输 id/名字）")
+                                                                  ~input:(record [ ("hint", str "[宠物 id 或名字]（留空查看当前）") ])
+                                                                  ~handler:(js pp [ str "command"; h; str "pet" ]) ())
+                                                               (put_port commands
+                                                                  (D.command ~name:(str "chat") ~description:(str "与桌宠对话：留空 = 碎碎念一句；输入消息 = 正常对话")
+                                                                     ~input:(record [ ("hint", str "[消息]（留空 = 碎碎念）") ])
+                                                                     ~handler:(js pp [ str "command"; h; str "chat" ]) ())
+                                                                  (resource "dsh/pet/loops.cjs" [ h ] (fun _ ->
+                                                                       ext (record [ ("kind", str "display") ]) (fun g ->
+                                                                           ext (record [ ("kind", str "env"); ("name", str "DSH_PET_DESKTOP_FORCE") ]) (fun f ->
+                                                                               if_ g (helper h) (if_ (eq f (str "1")) (helper h) done_)))))))))))))))))))))
+        : ( [ `WebServer | `AgentDefaultModel | `Credentials | `Llm | `Commands | `Connection | `Events ],
+            [ `DeepseekAccount | `SpeechToText | `Attachments ],
+            [ `PetApi7340 ] )
+          prog)
 
   (* dsh-windows-mcp 0.2.11 的改写 (同 ../racket/dsh.rkt). 子 fiber: 原插件三次 ctx.inject(['tools']) 的部分 *)
   let wp = "dsh/wmcp/payload.cjs"
@@ -186,5 +249,5 @@ module Make (S : Sym.S) = struct
                               (spawn wmcp_tools (spawn wmcp_web done_))))))))
         : ([ `Wmcp | `Events ], [ `Sessions | `Agents ], [ `Wmcp ]) prog)
 
-  let plugins = [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow ]
+  let plugins = [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
 end

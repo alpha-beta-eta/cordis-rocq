@@ -10,6 +10,7 @@ for (const e of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) {
   if (e.op === 'skillProviders') bits.push(e.names ? e.names.join(', ') || '(空)' : '(没有 skills 服务)')
   if (e.counts) bits.push(`${e.event}: ${Object.entries(e.counts).map(([k, n]) => `${k}×${n}`).join(', ') || '(无)'}`)
   if (e.op === 'routes' && !e.note) bits.push(`${e.prefix}* 路由 ${e.http} 条 (处理器 ${e.httpHandlers} 个), 升级 ${e.upgrades} 条${e.sample.length ? `; 例: ${e.sample.join(', ')}` : ''}`)
+  if (e.op === 'commands') bits.push(`命令 ${e.present}/${e.of}${e.missing.length ? `, 缺 ${e.missing.join(' ')}` : ''}${e.error ? `, 读不到: ${e.error}` : ''}`)
   if (e.op === 'tools') bits.push(`工具 ${e.present}/${e.of}${e.missing.length ? `, 缺 ${e.missing.length} 个` : ''}`)
   if (e.op === 'proc') bits.push(`globalThis ${e.globals.length} 个键, dns ${e.dns}, exit×${e.listeners.exit} beforeExit×${e.listeners.beforeExit}, Timeout×${e.handles.Timeout ?? 0} (对照用 out.json)`)
   if (e.op === 'sections') bits.push(e.names.join(', ') || '(无)')

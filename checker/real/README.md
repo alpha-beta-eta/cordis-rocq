@@ -69,6 +69,8 @@ sh run.sh wmcp-lifecycle scenarios/wmcp-lifecycle.json dsh-windows-mcp@0.2.11
 sh run.sh edsl-whale scenarios/edsl-whale.json link:/mnt/d/cordis-rocq/edsl/dsh/whale
 # 分层 (docs/LAYERS.md stage L4): whale 改写的 dns 是层; 两个插件改 dns 解析序的三种写法对照 (层, 覆盖式, 原插件)
 sh run-l4.sh
+# dsh-pet 0.4.9 与它的 EDSL 改写 (edsl/dsh/pet), 同一个场景: 装上, 停用, /chat 被占时启用, 撤掉占位, webServer 重启, 停用
+sh run-pet.sh
 # P5 非默认配置: 热更新打开 prime-memory 的封印工具组, 再带配置重启, 最后停用
 sh run.sh memory-tool-groups scenarios/memory-tool-groups.json dsh-prime-memory@0.26.72
 

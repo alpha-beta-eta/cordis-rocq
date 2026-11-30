@@ -242,7 +242,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 |---|---|---|
 | dsh-windows-mcp | 差资源与可选依赖 | 基本能写,`restrict` 走 view;已改写(10.10),`restrict` 走带作用域的反应里的资源 |
 | dsh-whale-widget | 差资源 | 能写 |
-| dsh-pet | 差可选依赖、子进程、异步下载 | 能写 |
+| dsh-pet | 差可选依赖、子进程、异步下载 | 能写;宿主半侧已改写(10.21) |
 | dsh-context | 可选依赖过多 | 大部分能写,猴补丁除外 |
 | dsh-ops | 交集生命周期、运行期设置 | 一部分 |
 | dshmarket | 编排者 | 不在范围内 |
@@ -1285,7 +1285,7 @@ dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)还没有放�
 不一致。这查的是推导函数本身;贡献随 fiber 存亡的部分由原有的两个逐步对拍(核心与键卫生)覆盖,加了标记之后两者仍然
 全部一致。
 
-还没有做的:谓词贡献;分层;OCaml 版对贡献字段的静态检查。
+还没有做的:谓词贡献;~~分层~~(已做,LAYERS.md L1–L4);OCaml 版对贡献字段的静态检查。
 
 ### 10.20 外部读取(2026-11-30)
 
@@ -1346,8 +1346,87 @@ rt.js 是 `failure(id)`,返回 `{ kind, why }`;适配层把种类记在 Error �
 核对 rt 报的失败种类。带读取的组件库(8 个组件,每个脚本四种世界)长度 3 的 74 352 次、长度 4 的 1 147 280 次运行全部一致;三个变异(拒绝报成程序
 失败、不看回答、拒绝时不失败)都会被查出。失败种类的核对对原组件库与交集库同样生效,两者照样全部一致。
 
-**没有做的。** dsh 宿主上还没有现成的世界(读设置、读文件之类);世界由谁给、给什么,是宿主的设计。外部读取没有进键卫生的
-对拍(`Scoped.v` 与 `Async.v` 还没有合起来)。6.2 第 4 条的 dsh-pet(下载、读文件后再登记)现在写得出来了,还没有改写。
+**没有做的。** ~~dsh 宿主上还没有现成的世界~~ 已有一个最小的(显示环境与环境变量,10.21);读设置、读文件之类还没有,世界由谁给、给什么,是宿主的设计。外部读取没有进键卫生的
+对拍(`Scoped.v` 与 `Async.v` 还没有合起来)。6.2 第 4 条的 dsh-pet 已改写(10.21),外部读取决定拉不拉起桌面 Helper。
+
+### 10.21 改写 dsh-pet(2026-11-30)
+
+`edsl/dsh/pet/` 是 dsh-pet 0.4.9 宿主半侧的改写。与 whale、windows-mcp 不同,业务逻辑取的不是打包后的 `lib/index.js`,而是
+包里随附的 TypeScript 源码(`src/host/`),原样、不改动。原因:whale 的写法是在假 ctx 上跑整个 `apply`,而 pet 的桌面 Helper
+要不要拉起(有没有图形显示、有没有桌面宠物、Electron 在不在)全在 `apply` 里面决定,打包后的模块只导出 `apply`,外部读取没有
+位置。按源码逐步装配,`createDesktopHelper` 交出的 `startHelper` 就到了程序手里。
+
+**程序**(`racket/dsh.rkt` 的 `edsl-pet`,OCaml 版 `ocaml/dsh_plugins.ml`,两版输出逐字相同)照 `src/host/index.ts` 的 `apply`:
+
+```
+edsl-pet  inject webServer agentDefaultModel credentials llm commands connection events
+          optional deepseekAccount speechToText attachments      原插件在调用期软读,这里是可选依赖
+          export petApi7340
+  read 五个服务,read? 三个可选服务
+  h <- resource core [服务, 清单]       各工厂、四个内置语音实现、两个模块级设定;路由、监听、命令在只记录的假 ctx 上记下
+  provide petApi7340 {balance, voice, speech, memory 各 register/list}
+  put webServer {kind prefix, path /dsh-pet-7340}
+  put events ×3(session/event ×2,agent/error)
+  put commands ×3(balance、pet、chat,描述与输入提示照源码重述)
+  resource loops h                       余额、碎碎念、梦话、待办的轮询
+  g <- ext {kind display};f <- ext {kind env, name DSH_PET_DESKTOP_FORCE}
+  if g 或 f = "1":resource helper h     startHelper / stopHelper
+```
+
+分析报告 5 条路径:两次外部读取的两个分支,外加各自的"拒绝即失败"。
+
+**宿主一侧补的东西**:端口 `commands`(put `{name, description, handler, input?}` 落到 `commands.register`,owned)与四个只读端口
+(`agentDefaultModel`、`llm`、`speechToText`、`attachments`);以及 dsh 的**世界**(`runtime/dsh.js`,10.20 说还没有的那个):只回答
+`{kind: "display"}`(非 Linux 恒为真,Linux 看 `DISPLAY`/`WAYLAND_DISPLAY`)与 `{kind: "env", name}`,别的请求一律拒绝。
+
+**与原插件的差别都在生命周期上**:
+
+- 四个内置语音实现,原插件用 `ensure*Provider` 写进模块级注册表,不留 disposer,同 id 已有就跳过,闭包捕获第一次激活的 ctx
+  (审计 R1 ✗)。改写直接 `register*Provider`,拿 disposer,随卸载注销;再装时登记的是这次激活的闭包。
+- `setCityProvider`、`setDefaultLogger` 是模块级设定。获取时设定、释放时复位成模块的初始值(覆盖式;进程里只有这一个写者)。
+  没有做成层:值是函数,层的值域与去重都按数据算(LAYERS.md 第 7 节也把模块级 setter 排除在分层之外)。
+- Helper 的启动从 `apply` 末尾的裸调用变成撤销栈上的一项;要不要获取由外部读取决定,分支在分析里看得见。
+- 路由、监听、命令中途撞名时,已登记的部分按 LIFO 撤销;core 资源随之释放(语音实现注销、轮询未起)。
+
+**加载源码遇到的三处**(都在 `engine.cjs` 的加载钩子里,`module.registerHooks`):
+1. 真实宿主把原插件装在 `node_modules` 下,Node 不对那里的 `.ts` 剥类型(`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`):钩子对这份
+   源码调 `stripTypeScriptTypes`。
+2. 宿主只为原插件解析它的宿主包(`@deepseek-ai/dsh-credentials`):engine 自己 import 时找不到,在同步钩子里改 parentURL 也不行
+   (`next` 直接到默认解析器,绕过宿主的解析)。改为 import 一个"位于"原插件源码目录的虚拟模块,由它转出 `credentialRef`。
+3. `paths.ts` 按"构建产物位于 `lib/`,其上一级即包根"算包根(它自己的注释);源码在 `src/host/` 下,算出来的是 `src/`,素材全部
+   找不到(路由照样答 200,体是 `{ok: false}`;第一次真实宿主运行即如此,本地测试只看状态码而漏过)。改为把它原样加载在 `lib/` 下
+   的一个虚拟路径上,与发布的构建一致。
+
+**测试**:`edsl/test/pet.mjs`(真实 Cordis,宿主服务是桩,7 项,`check.sh` 在找得到原插件源码时跑):装上(路由、命令的元数据与
+源码登记的相同、监听、petApi7340、语音实现)、业务照常(`/config` 的体、命令 handler)、卸载无残留(路由、命令、监听、语音实现、
+计时器;旧处理器调用即抛 revoked)、再装时语音实现是新的闭包、中途撞名回滚、外部读取决定 Helper 资源、可选依赖出现与消失时重载。
+测试设 `DSH_PET_IN_PROCESS=1`,让 `startHelper` 不探测也不下载 Electron(默认配置有一只 `display: both` 的宠物)。变异检查:
+轮询不清理、语音实现改回 `ensure*`,都让"卸载"一项失败。
+
+**在真实宿主上**(`checker/real/run-pet.sh`,dsh 0.2.2-rc.5;改写要原插件装着,它的条目由改写的补丁停用;驱动新增 `commands`、
+`squatCommand`、`unsquatCommand`):
+
+| 步骤 | 原插件 | 改写 |
+|---|---|---|
+| 装上 | ACTIVE;路由 1 条;命令 3;session/event ×2、agent/error ×1;`/config` 200;Timeout×5 | 同(外壳与内层都 ACTIVE) |
+| 停用 | 路由、命令、监听 0;404;Timeout×1 | 同 |
+| `/chat` 被占时启用 | FAILED;路由 0,命令只剩占位,监听 0 | 内层 FAILED;同 |
+| 撤掉占位,停用再启用 | ACTIVE,全部回来 | 同 |
+| webServer 重启 | ACTIVE,路由重新登记,`/config` 200 | 同 |
+| 最后停用 | 无残留;Timeout×0 | 同 |
+| `petApi7340` 服务 | 由 pet 提供 | **没有**:EDSL 键在 Cordis 里叫 `edsl_petApi7340` |
+
+原插件的登记都经 `ctx.effect`,所以 Cordis 能看到的这些在两边一样;改写改掉的是驱动看不到的部分(模块级注册表与设定、Helper 的
+所有权、显示环境的判断),由本地测试检查。
+
+**没有覆盖的**:
+- `petApi7340` 只以 EDSL 的服务名提供,第三方插件按 `petApi7340` 找不到它。要么端口表加"提供到宿主服务名"的写法,要么第三方也写成
+  EDSL 插件。
+- Electron 下载(最长 10 分钟)在 `startHelper` 里异步发起,卸载中止不了(原插件同样,审计记过);Helper 资源的释放只保证下载完后
+  不再拉起。
+- 浏览器半侧(猴补丁 `commandUi.candidates`)不在范围内。
+- 原插件 `apply` 里 `ctx.emit` 收集入口 URL(只在拉起 Helper 时用)在假 ctx 上什么也收不到,Helper 的"打开"菜单退回已鉴权的站点地址。
+- 每个模块级设定的复位是覆盖式的,只在进程里没有别的写者时正确。
 
 ## 11. 待定问题
 

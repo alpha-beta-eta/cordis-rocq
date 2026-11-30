@@ -52,6 +52,21 @@
       ],
       "read": true
     },
+    "commands": {
+      "service": "commands",
+      "put": [
+        {
+          "required": [
+            "name",
+            "description",
+            "handler"
+          ],
+          "optional": [
+            "input"
+          ]
+        }
+      ]
+    },
     "events": {
       "service": null,
       "put": [
@@ -108,6 +123,22 @@
           ]
         }
       ]
+    },
+    "agentDefaultModel": {
+      "service": "agentDefaultModel",
+      "read": true
+    },
+    "llm": {
+      "service": "llm",
+      "read": true
+    },
+    "speechToText": {
+      "service": "speechToText",
+      "read": true
+    },
+    "attachments": {
+      "service": "attachments",
+      "read": true
     }
   },
   "scopes": {

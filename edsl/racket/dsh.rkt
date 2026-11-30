@@ -225,3 +225,59 @@
 (define-plugin edsl-dns6-ow
   #:host dsh
   (resource "dsh/overwrite-dns.cjs" "ipv6first"))
+
+;; dsh-pet 0.4.9 的改写 (docs/EDSL.md 10.21). 业务逻辑原样取自发布包随附的 TypeScript 源码, 见 ../dsh/pet/engine.cjs.
+;; 结构照 src/host/index.ts 的 apply: 宿主服务交给 core 资源 (装配各工厂, 在只记录的假 ctx 上跑各 register*),
+;; 原插件的服务 petApi7340 由程序提供, 路由, 三个会话监听, 三个斜杠命令经端口逐项登记; 轮询是另一个资源;
+;; 最后按外部读取的回答决定拉不拉起桌面 Helper (原插件在 startHelper 里自己查环境变量).
+;; 原插件在调用期软读的三个服务这里是可选依赖.
+(define-plugin edsl-pet
+  #:host dsh
+  #:inject (webServer agentDefaultModel credentials llm commands connection events)
+  #:optional (deepseekAccount speechToText attachments)
+  #:export (petApi7340)
+  (w <- read webServer)
+  (m <- read agentDefaultModel)
+  (c <- read credentials)
+  (l <- read llm)
+  (n <- read connection)
+  (a <- read? deepseekAccount)
+  (s <- read? speechToText)
+  (t <- read? attachments)
+  (h <- resource "dsh/pet/core.cjs"
+       (record [webServer w] [agentDefaultModel m] [credentials c] [llm l] [connection n]
+               [deepseekAccount a] [speechToText s] [attachments t])
+       (record [routes (list "prefix /dsh-pet-7340")]
+               [commands (list "balance" "pet" "chat")]
+               [events (list "session/event" "session/event" "agent/error")]
+               [provides (list "petApi7340")]))
+  (provide petApi7340
+           (record [balance (record [register (js "dsh/pet/payload.cjs" "api" h "balance" "register")]
+                                    [list (js "dsh/pet/payload.cjs" "api" h "balance" "list")])]
+                   [voice (record [register (js "dsh/pet/payload.cjs" "api" h "voice" "register")]
+                                  [list (js "dsh/pet/payload.cjs" "api" h "voice" "list")])]
+                   [speech (record [register (js "dsh/pet/payload.cjs" "api" h "speech" "register")]
+                                   [list (js "dsh/pet/payload.cjs" "api" h "speech" "list")])]
+                   [memory (record [register (js "dsh/pet/payload.cjs" "api" h "memory" "register")]
+                                   [list (js "dsh/pet/payload.cjs" "api" h "memory" "list")])]))
+  (put webServer (record [kind "prefix"] [path "/dsh-pet-7340"] [handler (js "dsh/pet/payload.cjs" "route" h)]))
+  (put events (record [event "session/event"] [handler (js "dsh/pet/payload.cjs" "listener" h "session/event" 0)]))
+  (put events (record [event "session/event"] [handler (js "dsh/pet/payload.cjs" "listener" h "session/event" 1)]))
+  (put events (record [event "agent/error"] [handler (js "dsh/pet/payload.cjs" "listener" h "agent/error" 0)]))
+  (put commands (record [name "balance"]
+                        [description "手动触发桌宠余额显示（立即弹出余额气泡）"]
+                        [handler (js "dsh/pet/payload.cjs" "command" h "balance")]))
+  (put commands (record [name "pet"]
+                        [description "选择桌宠（/chat 对话的目标；支持选择框或手输 id/名字）"]
+                        [input (record [hint "[宠物 id 或名字]（留空查看当前）"])]
+                        [handler (js "dsh/pet/payload.cjs" "command" h "pet")]))
+  (put commands (record [name "chat"]
+                        [description "与桌宠对话：留空 = 碎碎念一句；输入消息 = 正常对话"]
+                        [input (record [hint "[消息]（留空 = 碎碎念）"])]
+                        [handler (js "dsh/pet/payload.cjs" "command" h "chat")]))
+  (resource "dsh/pet/loops.cjs" h)
+  (g <- ext (record [kind "display"]))
+  (f <- ext (record [kind "env"] [name "DSH_PET_DESKTOP_FORCE"]))
+  (if g
+      ((resource "dsh/pet/helper.cjs" h))
+      ((when (eq? f "1") (resource "dsh/pet/helper.cjs" h)))))

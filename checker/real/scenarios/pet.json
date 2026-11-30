@@ -1,0 +1,280 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-pet",
+  "label": "装上后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-pet-7340",
+  "label": "装上后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "balance",
+   "pet",
+   "chat"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/error",
+  "label": "装上后"
+ },
+ {
+  "op": "get",
+  "path": "/dsh-pet-7340/config",
+  "label": "装上后"
+ },
+ {
+  "op": "services",
+  "name": "petApi7340",
+  "label": "装上后"
+ },
+ {
+  "op": "proc",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-pet"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-pet",
+  "label": "停用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-pet-7340",
+  "label": "停用后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "balance",
+   "pet",
+   "chat"
+  ],
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/error",
+  "label": "停用后"
+ },
+ {
+  "op": "get",
+  "path": "/dsh-pet-7340/config",
+  "label": "停用后"
+ },
+ {
+  "op": "proc",
+  "label": "停用后"
+ },
+ {
+  "op": "squatCommand",
+  "name": "chat"
+ },
+ {
+  "op": "enable",
+  "id": "dsh-pet"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-pet",
+  "label": "chat 被占时启用"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-pet-7340",
+  "label": "chat 被占时启用"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "balance",
+   "pet",
+   "chat"
+  ],
+  "label": "chat 被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "chat 被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/error",
+  "label": "chat 被占时启用"
+ },
+ {
+  "op": "get",
+  "path": "/dsh-pet-7340/config",
+  "label": "chat 被占时启用"
+ },
+ {
+  "op": "unsquatCommand",
+  "name": "chat"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-pet"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "dsh-pet"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-pet",
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-pet-7340",
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "balance",
+   "pet",
+   "chat"
+  ],
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/error",
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "disable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-pet",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-pet-7340",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "balance",
+   "pet",
+   "chat"
+  ],
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/error",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "get",
+  "path": "/dsh-pet-7340/config",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-pet"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-pet",
+  "label": "最后停用"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-pet-7340",
+  "label": "最后停用"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "balance",
+   "pet",
+   "chat"
+  ],
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/error",
+  "label": "最后停用"
+ },
+ {
+  "op": "proc",
+  "label": "最后停用"
+ },
+ {
+  "op": "done"
+ }
+]

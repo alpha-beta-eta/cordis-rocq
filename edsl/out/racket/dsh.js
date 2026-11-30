@@ -212,4 +212,47 @@ const edsl_dns6_ow = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow };
+const edsl_pet = {
+  name: "edsl-pet",
+  host: "dsh",
+  inject: ["webServer", "agentDefaultModel", "credentials", "llm", "commands", "connection", "events"],
+  local: [],
+  optional: ["deepseekAccount", "speechToText", "attachments"],
+  provide: ["petApi7340"],
+  exports: {"petApi7340": 0},
+  body: function* () {
+    const x1 = yield I.read("webServer");
+    const x2 = yield I.read("agentDefaultModel");
+    const x3 = yield I.read("credentials");
+    const x4 = yield I.read("llm");
+    const x5 = yield I.read("connection");
+    const x6 = yield I.readOpt("deepseekAccount");
+    const x7 = yield I.readOpt("speechToText");
+    const x8 = yield I.readOpt("attachments");
+    const x9 = yield I.resource(payload("dsh/pet/core.cjs"), [{"webServer": x1, "agentDefaultModel": x2, "credentials": x3, "llm": x4, "connection": x5, "deepseekAccount": x6, "speechToText": x7, "attachments": x8}, {"routes": ["prefix /dsh-pet-7340"], "commands": ["balance", "pet", "chat"], "events": ["session/event", "session/event", "agent/error"], "provides": ["petApi7340"]}]);
+    yield I.provide("petApi7340", {"balance": {"register": I.lazy("dsh/pet/payload.cjs", ["api", x9, "balance", "register"]), "list": I.lazy("dsh/pet/payload.cjs", ["api", x9, "balance", "list"])}, "voice": {"register": I.lazy("dsh/pet/payload.cjs", ["api", x9, "voice", "register"]), "list": I.lazy("dsh/pet/payload.cjs", ["api", x9, "voice", "list"])}, "speech": {"register": I.lazy("dsh/pet/payload.cjs", ["api", x9, "speech", "register"]), "list": I.lazy("dsh/pet/payload.cjs", ["api", x9, "speech", "list"])}, "memory": {"register": I.lazy("dsh/pet/payload.cjs", ["api", x9, "memory", "register"]), "list": I.lazy("dsh/pet/payload.cjs", ["api", x9, "memory", "list"])}});
+    yield I.put("webServer", {"kind": "prefix", "path": "/dsh-pet-7340", "handler": I.lazy("dsh/pet/payload.cjs", ["route", x9])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/pet/payload.cjs", ["listener", x9, "session/event", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/pet/payload.cjs", ["listener", x9, "session/event", 1])});
+    yield I.put("events", {"event": "agent/error", "handler": I.lazy("dsh/pet/payload.cjs", ["listener", x9, "agent/error", 0])});
+    yield I.put("commands", {"name": "balance", "description": "手动触发桌宠余额显示（立即弹出余额气泡）", "handler": I.lazy("dsh/pet/payload.cjs", ["command", x9, "balance"])});
+    yield I.put("commands", {"name": "pet", "description": "选择桌宠（/chat 对话的目标；支持选择框或手输 id/名字）", "input": {"hint": "[宠物 id 或名字]（留空查看当前）"}, "handler": I.lazy("dsh/pet/payload.cjs", ["command", x9, "pet"])});
+    yield I.put("commands", {"name": "chat", "description": "与桌宠对话：留空 = 碎碎念一句；输入消息 = 正常对话", "input": {"hint": "[消息]（留空 = 碎碎念）"}, "handler": I.lazy("dsh/pet/payload.cjs", ["command", x9, "chat"])});
+    const x10 = yield I.resource(payload("dsh/pet/loops.cjs"), [x9]);
+    const x11 = yield I.ext({"kind": "display"});
+    const x12 = yield I.ext({"kind": "env", "name": "DSH_PET_DESKTOP_FORCE"});
+    if (x11) {
+      const x13 = yield I.resource(payload("dsh/pet/helper.cjs"), [x9]);
+      return;
+    } else {
+      if ((x12 === "1")) {
+        const x14 = yield I.resource(payload("dsh/pet/helper.cjs"), [x9]);
+        return;
+      } else {
+        return;
+      }
+    }
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet };
