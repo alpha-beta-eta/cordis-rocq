@@ -22,6 +22,7 @@ import { Context, Fiber, DisposableList } from '@deepseek-ai/cordis'
 
 // edsl 写法: 插件写成 EDSL 的程序, 经 edsl/runtime/cordis.js (适配层) 变成 Cordis 插件.
 const edsl = createRequire(import.meta.url)('../../edsl/runtime/cordis.js')
+edsl.useKeys('core') // 对拍的是核心演算: 导出名直接提供在 svc(k) 上 (适配层的键卫生另见 edsl/test/keys.mjs)
 
 // 变异 (检查测试本身): DIFFTEST_MUTANT 给出时, 往 Cordis 或测试服务里种一个已知的错误,
 // 用来确认 replay 能发现它. 正常运行时不设.

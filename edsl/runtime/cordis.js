@@ -55,6 +55,81 @@ const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
 // 永远不会出现的服务名,fiber 停在 PENDING(target 为 ⊥)。没有 exports 字段的手写程序对象按全部导出读。
 const enc = (s) => String(s).replace(/[^A-Za-z0-9]/g, (c) => `_${c.codePointAt(0).toString(16)}_`);
 const svcPrivate = (scope, k) => `edsl_p_${enc(scope)}__${enc(k)}`;
+const svcExport = (scope, k) => `edsl_x_${enc(scope)}__${enc(k)}`;
+
+// 导出名的多个提供者(K4,keys/theories/Scoped.v 的 select):
+//   - 每个导出者把服务提供在自己作用域的服务名 svcExport(scope, k) 上,互不冲突,并在登记表里记下优先级;
+//   - 每个导出名一个选择器(根上下文下的插件,第一次有人导出这个名字时建):监视候选,选出优先级唯一最高的
+//     可见候选(Cordis 只在提供者 ACTIVE 之后才让 ctx.get 看到服务,正是演算的可见性);
+//   - 选择器 spawn 一个别名 fiber:它 inject 胜出者的服务,把同一个 Binding 以 svc(k) 提供出去。依赖者照旧 inject
+//     svc(k),贡献落在胜出者的 Binding 上。选择变了(更好的候选出现、并列、胜出者离开)就先撤掉旧别名、再按新的
+//     胜出者起一个,依赖者随之卸载、重新加载,即 X-Divert / X-Leave。没有候选或最高优先级并列时不起别名,依赖者
+//     停在 PENDING(target 为 ⊥);并列记进 conflicts(root)。
+//   - 守卫顺着这条链:胜出者卸载时 Cordis 先等别名 fiber(它 inject 了胜出者的服务),别名 fiber 又先等依赖者,
+//     与演算的 held 相同。子 fiber 也 inject svc(k),拿到的是同一个选择,即 Scoped.inherit。
+// useKeys("core") 换回原来的做法(导出名直接提供在 svc(k) 上,第二个提供者照 Cordis 的方式冲突),
+// 只给与核心演算的对拍用(difftest 的 edsl 写法)。
+const keys = { mode: "scoped" };
+function useKeys(mode) {
+  if (mode !== "scoped" && mode !== "core") throw new Error(`unknown keys mode ${mode}`);
+  const old = keys.mode; keys.mode = mode;
+  return () => { keys.mode = old; };
+}
+const exportsByRoot = new WeakMap(); // 根上下文 -> 名字 -> (服务名 -> 优先级)
+const selectorsByRoot = new WeakMap(); // 根上下文 -> 名字 -> { tie }
+function candidates(root, k) {
+  if (!exportsByRoot.has(root)) exportsByRoot.set(root, new Map());
+  const m = exportsByRoot.get(root);
+  if (!m.has(k)) m.set(k, new Map());
+  return m.get(k);
+}
+function ensureSelector(root, k) {
+  if (!selectorsByRoot.has(root)) selectorsByRoot.set(root, new Map());
+  const sels = selectorsByRoot.get(root);
+  if (sels.has(k)) return;
+  const st = { tie: false };
+  sels.set(k, st);
+  root.plugin({ name: `edsl-select:${k}`, apply: selectorApply(k, st) });
+}
+function selectorApply(k, st) {
+  return (ctx) => {
+    let cur = null, winner = null, queue = Promise.resolve(), dead = false;
+    const pick = () => {
+      const vis = [...candidates(ctx.root, k)].filter(([s]) => ctx.get(s) !== undefined);
+      if (vis.length === 0) { st.tie = false; return null; }
+      const top = Math.max(...vis.map(([, p]) => p));
+      const best = vis.filter(([, p]) => p === top);
+      st.tie = best.length > 1;
+      return best.length === 1 ? best[0][0] : null;
+    };
+    const sync = () => {
+      queue = queue.then(async () => {
+        if (dead) return;
+        const w = pick();
+        if (w === winner) return;
+        if (cur) { const c = cur; cur = null; await c(); }
+        if (dead) return;
+        winner = w;
+        if (w === null) return;
+        const alias = ctx.plugin({ name: `edsl-alias:${k}`, inject: [w], apply: (c) => { c.provide(svc(k), c.get(w)); } });
+        cur = detach(ctx, alias.dispose);
+      }).catch((e) => ctx.logger.error(e));
+    };
+    ctx.on("internal/service", sync);
+    ctx.on("internal/status", sync);
+    sync();
+    return async () => {
+      dead = true;
+      await queue;
+      if (cur) { const c = cur; cur = null; await c(); }
+    };
+  };
+}
+// 诊断:当前最高优先级并列的导出名(K4:冲突是值,不让任何 fiber 失败)
+function conflicts(root) {
+  const sels = selectorsByRoot.get(root);
+  return sels ? [...sels].filter(([, st]) => st.tie).map(([k]) => k).sort() : [];
+}
 const unresolvedLocal = (k) => `edsl_unresolved_local_${enc(k)}`;
 const isExported = (plugin, k) => !plugin.exports || Object.hasOwn(plugin.exports, k);
 // 子 fiber 的私有名环境:本 fiber 私有地提供的名字覆盖继承来的
@@ -232,11 +307,23 @@ function makeApply(plugin, present, kx) {
             if (!plugin.provide.includes(ins.key) || portOf(plugin, ins.key)) throw new Error(`EConflict ${ins.key}`);
             const cell = { revoked: false, who: `${plugin.name} provide ${ins.key}` };
             const b = new Binding(seal(ins.value, cell));
-            const name = isExported(plugin, ins.key) ? svc(ins.key) : svcPrivate(kx.scope, ins.key);
+            const exported = isExported(plugin, ins.key);
+            const scoped = keys.mode === "scoped";
+            // scoped:导出名提供在自己作用域的服务名上,经选择器以 svc(k) 交给依赖者;私有名同样按作用域
+            const name = !exported ? svcPrivate(kx.scope, ins.key) : scoped ? svcExport(kx.scope, ins.key) : svc(ins.key);
             const withdraw = detach(ctx, ctx.provide(name, b)); // 键已被占用时抛错,即 EConflict
             owned.set(ins.key, b);
+            if (exported && scoped) {
+              candidates(ctx.root, ins.key).set(name, plugin.exports?.[ins.key] ?? 0);
+              ensureSelector(ctx.root, ins.key);
+            }
             hooks.observe("provide", ctx, ins.key, b);
-            acc.unshift(async () => { await withdraw(); cell.revoked = true; owned.delete(ins.key); });
+            acc.unshift(async () => {
+              await withdraw();
+              if (exported && scoped) candidates(ctx.root, ins.key).delete(name);
+              cell.revoked = true;
+              owned.delete(ins.key);
+            });
             return undefined;
           }
           case "spawn": {
@@ -377,10 +464,11 @@ function build(plugin, kx) {
   return { name: plugin.name, inject, apply };
 }
 
-// 观察:键 k 当前的贡献(提供者 Active 时),与 rt.js 的 Manager.contributions 相同;给了 scope 就看那个作用域的私有名
+// 观察:键 k 当前的贡献(提供者 Active 时),与 rt.js 的 Manager.contributions 相同。不给 scope 是导出名当前的解析
+// (选择器的别名);给了 scope 就看那个作用域自己提供的(私有名或导出名)
 function contributions(ctx, key, scope) {
-  const b = ctx.get(scope === undefined ? svc(key) : svcPrivate(scope, key));
+  const b = scope === undefined ? ctx.get(svc(key)) : ctx.get(svcPrivate(scope, key)) ?? ctx.get(svcExport(scope, key));
   return b ? b.C.map((e) => e.value) : null;
 }
 
-module.exports = { I, payload, toCordis, contributions, resources, svc, hooks, Binding, definePort, defineScope };
+module.exports = { I, payload, toCordis, contributions, conflicts, useKeys, resources, svc, hooks, Binding, definePort, defineScope };
