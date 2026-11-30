@@ -557,6 +557,68 @@ function seal(x, cell) {
   }
   return x;
 }
+// ---------------------------------------------------------------- 贡献键
+// docs/CONTRIB.md 与 theories/Services/Contrib.v、ContribOrder.v、Ext/Hygiene.v(docs/EDSL.md 10.19)。
+// 一份贡献是 (标记, 名字, 值):
+//   - 标记由运行时填,是贡献者 fiber 的作用域(键卫生的规范路径,不随调度变化,同一组件的两个实例也不同),
+//     插件伪造不了(H3):值里不许有 tag 字段;
+//   - 名字写在值里:name(字符串),public(布尔,默认 false,即私有),prio(非负整数,默认 0)。公开与否是名字的
+//     一部分,私有的 "ls" 与公开的 "ls" 是两个名字,所以 public 真是名字的函数(Contrib.v 的 public : Name -> bool);
+//     没有 name 的贡献只进多重集与链,不参与表的解析。
+// 推导(都只取决于存活贡献的多重集,与贡献的先后无关):
+//   - resolve(读者标记 q, 名字):私有名只看标记为 q 的贡献,公开名看全部;取优先级最高的那些条目,去重后没有即
+//     absent,恰好一个即 one,否则 conflict(冲突是值,不让任何 fiber 失败),冲突各方按全序排好(parties);
+//   - chain(名字):这个名字下的全部贡献按全序排好:优先级高者在前,同优先级按标记、再按值的规范序列化决胜
+//     (ContribOrder.prio_order;值里的函数序列化成同一个占位,所以只差函数体的两份贡献次序不定,见 10.19)。
+// 启动程序读不到贡献(语言里的 read 只读冻结部分 F),所以 contrib_meet 的覆盖条件按构造成立(covers_no_read)。
+function checkContribution(v) {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return;
+  if (Object.hasOwn(v, "tag")) throw new Error("a contribution cannot carry a tag (the runtime fills it in)");
+  if (Object.hasOwn(v, "name") && typeof v.name !== "string") throw new Error("contribution name must be a string");
+  if (Object.hasOwn(v, "public") && typeof v.public !== "boolean") throw new Error("contribution public must be a boolean");
+  if (Object.hasOwn(v, "prio") && !(Number.isInteger(v.prio) && v.prio >= 0))
+    throw new Error("contribution prio must be a non-negative integer");
+}
+// 值的规范序列化:键排序,函数一律 "<fn>"
+function canon(x) {
+  if (typeof x === "function") return '"<fn>"';
+  if (x === null || typeof x !== "object") return JSON.stringify(x) ?? "null";
+  if (Array.isArray(x)) return `[${x.map(canon).join(",")}]`;
+  return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canon(x[k])}`).join(",")}}`;
+}
+// 存活贡献 { tag, value } -> 条目
+function entryOf(c) {
+  const v = c.value;
+  const rec = v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
+  return { tag: c.tag, name: typeof rec.name === "string" ? rec.name : null, public: rec.public === true,
+           prio: Number.isInteger(rec.prio) ? rec.prio : 0, value: v, vkey: canon(v) };
+}
+// 全序:优先级高者在前,再按标记、值的规范序列化
+const ecmp = (a, b) => b.prio - a.prio || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0)
+  || (a.vkey < b.vkey ? -1 : a.vkey > b.vkey ? 1 : 0);
+function topEntries(es) {
+  if (es.length === 0) return [];
+  const m = Math.max(...es.map((e) => e.prio));
+  const seen = new Set();
+  return es.filter((e) => e.prio === m).filter((e) => {
+    const k = `${e.tag}\u0000${e.vkey}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+function resolveContrib(cs, q, name, pub) {
+  const es = cs.map(entryOf).filter((e) => e.name === name && e.public === pub && (pub || e.tag === q));
+  const top = topEntries(es);
+  if (top.length === 0) return { kind: "absent" };
+  if (top.length === 1) return { kind: "one", tag: top[0].tag, value: top[0].value };
+  return { kind: "conflict", parties: top.sort(ecmp).map((e) => ({ tag: e.tag, value: e.value })) };
+}
+function chainContrib(cs, name, pub) {
+  return cs.map(entryOf).filter((e) => e.name === name && e.public === pub).sort(ecmp)
+    .map((e) => ({ tag: e.tag, value: e.value }));
+}
+
 const sameView =(a, b) => {
   if (a === null || b === null) return a === b;
   const ka = Object.keys(a), kb = Object.keys(b);
@@ -842,7 +904,9 @@ class Manager {
         if (!b) return this._fail(f, `cannot resolve ${key}`);
         const token = this.fresh();
         const cell = { revoked: false, who: `${f.plugin.name} put ${ins.key}#${token}` };
-        b.C.push({ token, value: seal(sc ? { port: ins.key, value: ins.value } : ins.value, cell) });
+        if (!sc) { try { checkContribution(ins.value); } catch (e) { return this._fail(f, `put ${ins.key}: ${e.message}`); } }
+        // 标记由运行时填:贡献者 fiber 的作用域(贡献键的 H3)
+        b.C.push({ token, tag: f.scope, value: seal(sc ? { port: ins.key, value: ins.value } : ins.value, cell) });
         f.acc.unshift({ kind: "put", key: this.byPid.get(b.pid), pid: b.pid, token, cell });
         f.last = undefined;
         return `put ${ins.key}#${token}`;
@@ -980,6 +1044,15 @@ class Manager {
     const b = this.binding(name);
     return b ? b.C.map((c) => c.value) : null;
   }
+  // 贡献键的推导(见文件中"贡献键"一段):键可以是完整的键或名字(同 binding);tag 是读者(读私有名时要给)
+  resolve(key, name, { public: pub = false, tag = null } = {}) {
+    const b = this.binding(key);
+    return b ? resolveContrib(b.C, tag, name, pub) : null;
+  }
+  chain(key, name, { public: pub = false } = {}) {
+    const b = this.binding(key);
+    return b ? chainContrib(b.C, name, pub) : null;
+  }
   snapshot() {
     const ser = (v) => JSON.stringify(v, (_, x) => (typeof x === "function" ? "<fn>" : x));
     const keys = [...this.bindings.keys()].sort();
@@ -994,4 +1067,5 @@ class Manager {
   }
 }
 
-module.exports = { I, payload, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap };
+module.exports = { I, payload, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap,
+  checkContribution, resolveContrib, chainContrib, canon };

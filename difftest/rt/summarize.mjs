@@ -24,11 +24,15 @@ for (const r of results) {
   groups.set(key, g)
 }
 
+// 每组的最短见证; 轨迹只留这些用例 (长度 4 的轨迹超过 512 MB, 整份读进一个字符串会超出 Node 的上限, 所以流式读)
+for (const g of groups.values()) g.sort((a, b) => script(a.id).length - script(b.id).length || a.ev - b.ev)
+const wanted = new Set([...groups.values()].map(g => g[0].id))
 const trace = new Map()
-{
+if (wanted.size > 0) {
+  const { createInterface } = await import('node:readline')
   let cur = null
-  for (const line of fs.readFileSync(traceFile, 'utf8').split('\n')) {
-    if (line.startsWith('case ')) { cur = line.slice(5); trace.set(cur, []) }
+  for await (const line of createInterface({ input: fs.createReadStream(traceFile), crlfDelay: Infinity })) {
+    if (line.startsWith('case ')) { cur = line.slice(5); if (wanted.has(cur)) trace.set(cur, []); else cur = null }
     else if (cur && (line.startsWith('ev ') || line === 'settled' || line === 'stuck')) trace.get(cur).push(line)
   }
 }
@@ -41,7 +45,7 @@ const lines = [
   '',
 ]
 for (const [key, g] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
-  g.sort((a, b) => script(a.id).length - script(b.id).length || a.ev - b.ev)
+
   const w = g[0]
   lines.push(`## ${key}`, '', `${g.length} 次. 最短见证 ${w.id}: \`${describe(script(w.id))}\``, '', '```')
   for (const [i, l] of (trace.get(w.id) ?? []).slice(0, w.ev).entries()) lines.push(`${i + 1 === w.ev ? '>>' : '  '} ${l}`)

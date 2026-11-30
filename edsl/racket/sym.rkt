@@ -210,7 +210,7 @@
        (λ (m) '((fail)))
        (λ (k κ) (prefix `(read ,k) (κ 'sym)))
        (λ (k κ) (prefix `(read? ,k) (κ 'sym)))
-       (λ (k e p) (prefix `(put ,k) p))
+       (λ (k e p) (prefix `(put ,k ,e) p))
        (λ (k e p) (prefix `(provide ,k) p))
        (λ (c p) (prefix `(spawn ,(plugin-name c)) p))
        (λ (ev κ p sc) (prefix `(on ,ev ,(κ 'sym) ,(if sc (caddr sc) '())) p))
@@ -220,7 +220,8 @@
                            (if (eq? (last pa) 'done)
                                (for/list ([pb b]) (append (drop-right pa 1) pb))
                                (list pa)))))
-       (λ (v) 'sym) (λ (e f) 'sym) (λ (kvs) 'sym) (λ (es) 'sym) (λ (e) 'sym)
+       ;; 值: 字面量与 record 保留结构 (链接期看贡献的 name、public、prio), 其余是不透明的 'sym
+       (λ (v) `(lit ,v)) (λ (e f) 'sym) (λ (kvs) `(record ,@kvs)) (λ (es) 'sym) (λ (e) 'sym)
        (λ (path args) 'sym) (λ (a b) 'sym) (λ (a) 'sym)))
 
 ;; 返回 (values 报告行 错误列表 spawn的名字)
@@ -333,9 +334,45 @@
       (format "export ~a: ~a~a" k
               (string-join (for/list ([o owners]) (format "~a ~a" (car o) (cdr o))) ", ")
               (if (> (count (λ (o) (= (cdr o) top)) owners) 1) " (tie at top priority)" ""))))
+  ;; 贡献键 (docs/EDSL.md 10.19): 同一个公开名有多个插件贡献时列出来作为诊断 (冲突是值, 按优先级解析).
+  ;; 只看 put 的值写成 record 字面量、name 是字面量的; prio 不是字面量的记作 ?. 端口与作用域端口不是 EDSL 键.
+  (define (contribs p)
+    (define out '())
+    (define (walk path scoped)
+      (for ([ev path] #:unless (symbol? ev))
+        (case (car ev)
+          [(put)
+           (define k (cadr ev)) (define e (caddr ev))
+           (when (and (pair? e) (eq? (car e) 'record)
+                      (not (member k (plugin-ports p))) (not (member k scoped)))
+             (define (lit f) (let ([kv (assoc f (cdr e))]) (and kv (pair? (cdr kv)) (eq? (cadr kv) 'lit) (caddr kv))))
+             (define has? (λ (f) (assoc f (cdr e))))
+             (define nm (lit "name"))
+             (when (and (string? nm) (eq? (lit "public") #t))
+               (define pr (cond [(not (has? "prio")) 0] [(exact-integer? (lit "prio")) (lit "prio")] [else #f]))
+               (set! out (cons (list k nm pr) out))))]
+          [(on) (for ([h (caddr ev)]) (walk h (cadddr ev)))])))
+    (for ([path (run-under ana-sym p)]) (walk path '()))
+    (remove-duplicates out))
+  (define all-contribs (for*/list ([p ps] [c (contribs p)]) (cons (plugin-name p) c)))
+  (define public-shared
+    (for*/list ([kn (sort (remove-duplicates (map (λ (c) (list (cadr c) (caddr c))) all-contribs))
+                          (λ (a b) (or (string<? (car a) (car b))
+                                       (and (string=? (car a) (car b)) (string<? (cadr a) (cadr b))))))]
+                [owners (in-value (sort (remove-duplicates
+                                         (for/list ([c all-contribs] #:when (equal? (list (cadr c) (caddr c)) kn))
+                                           (cons (car c) (cadddr c))))
+                                        (λ (a b) (string<? (format "~a ~a" (car a) (cdr a)) (format "~a ~a" (car b) (cdr b))))))]
+                #:when (> (length (remove-duplicates (map car owners))) 1))
+      (define known (filter values (map cdr owners)))
+      (define top (if (null? known) #f (apply max known)))
+      (format "contrib ~a ~a (public): ~a~a" (car kn) (cadr kn)
+              (string-join (for/list ([o owners]) (format "~a ~a" (car o) (or (cdr o) "?"))) ", ")
+              (if (and top (= (length known) (length owners)) (> (count (λ (n) (= n top)) known) 1))
+                  " (tie at top priority)" ""))))
   (append
    (if cycle
        (list (format "cycle: ~a" (string-join cycle " -> ")))
        (for/list ([n (sort (hash-keys rank) string<?)])
          (format "rank ~a = ~a" n (- H (hash-ref rank n)))))
-   local-errors ksub-errors shared))
+   local-errors ksub-errors shared public-shared))

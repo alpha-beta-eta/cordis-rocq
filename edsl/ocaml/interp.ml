@@ -242,51 +242,54 @@ end
 (* ------------------------------------------------------------------ *)
 (* 解释 3: 静态分析. 路径 = 事件列表 * 是否到达 done *)
 
+(* 分析里的值: 字面量与 record 保留结构 (链接期看贡献的 name、public、prio), 其余不透明 *)
+type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string * aval) list | Aother
+
 type ev =
-  | Read of string | ReadOpt of string | Put of string | Provide of string
+  | Read of string | ReadOpt of string | Put of string * aval | Provide of string
   | Spawn of string | On of string * path list * string list | Resource of string
 and path = ev list * bool
 
 module Ana = struct
   type ('a, 'o, 'p) prog = path list
-  type value = unit
+  type value = aval
   type 'sh arg = unit
   type plugin = { name : string; d : decl; paths : path list }
 
   let prefix e ps = List.map (fun (es, d) -> (e :: es, d)) ps
   let done_ = [ ([], true) ]
   let fail _ = [ ([], false) ]
-  let read k kont = prefix (Read (Key.name k)) (kont ())
-  let read_opt k kont = prefix (ReadOpt (Key.name k)) (kont ())
-  let put k () p = prefix (Put (Key.name k)) p
-  let provide k () p = prefix (Provide (Key.name k)) p
+  let read k kont = prefix (Read (Key.name k)) (kont Aother)
+  let read_opt k kont = prefix (ReadOpt (Key.name k)) (kont Aother)
+  let put k e p = prefix (Put (Key.name k, e)) p
+  let provide k _ p = prefix (Provide (Key.name k)) p
   let spawn (c : plugin) p = prefix (Spawn c.name) p
-  let on ev kont p = prefix (On (ev, kont (), [])) p
-  let resource path _ kont = prefix (Resource path) (kont ())
-  let interval () () kont = prefix (Resource "interval") (kont ())
-  let timeout () () kont = prefix (Resource "timeout") (kont ())
-  let process ?opts:_ () () kont = prefix (Resource "process") (kont ())
-  let calls kont = prefix (Resource "calls") (kont ())
-  let listen ?opts:_ () () kont = prefix (Resource "listen") (kont ())
-  let connect ?opts:_ () kont = prefix (Resource "connect") (kont ())
-  let watch ?opts:_ () () kont = prefix (Resource "watch") (kont ())
-  let worker ?opts:_ () kont = prefix (Resource "worker") (kont ())
-  let if_ () a b = a @ b
+  let on ev kont p = prefix (On (ev, kont Aother, [])) p
+  let resource path _ kont = prefix (Resource path) (kont Aother)
+  let interval _ _ kont = prefix (Resource "interval") (kont Aother)
+  let timeout _ _ kont = prefix (Resource "timeout") (kont Aother)
+  let process ?opts:_ _ _ kont = prefix (Resource "process") (kont Aother)
+  let calls kont = prefix (Resource "calls") (kont Aother)
+  let listen ?opts:_ _ _ kont = prefix (Resource "listen") (kont Aother)
+  let connect ?opts:_ _ kont = prefix (Resource "connect") (kont Aother)
+  let watch ?opts:_ _ _ kont = prefix (Resource "watch") (kont Aother)
+  let worker ?opts:_ _ kont = prefix (Resource "worker") (kont Aother)
+  let if_ _ a b = a @ b
   let seq a b =
     List.concat_map (fun (ea, da) -> if da then List.map (fun (eb, db) -> (ea @ eb, db)) b
                                      else [ (ea, da) ]) a
-  let str _ = () let int _ = () let bool _ = ()
-  let field () _ = () let record _ = () let list _ = () let present () = ()
-  let js _ _ = () let eq () () = () let not_ () = ()
+  let str s = Alit_s s let int n = Alit_i n let bool b = Alit_b b
+  let field _ _ = Aother let record kvs = Arec kvs let list _ = Aother let present _ = Aother
+  let js _ _ = Aother let eq _ _ = Aother let not_ _ = Aother
 
   let shaped _ = ()
-  let put_port k () p = prefix (Put (Port.name k)) p
-  let read_port k kont = prefix (Read (Port.name k)) (kont ())
-  let read_port_opt k kont = prefix (ReadOpt (Port.name k)) (kont ())
+  let put_port k () p = prefix (Put (Port.name k, Aother)) p
+  let read_port k kont = prefix (Read (Port.name k)) (kont Aother)
+  let read_port_opt k kont = prefix (ReadOpt (Port.name k)) (kont Aother)
 
   type 's here = unit
-  let on_scoped ev sc _ kont p = prefix (On (ev, kont () (), Scope.ports sc)) p
-  let put_scoped () k () p = prefix (Put (Scope.port_name k)) p
+  let on_scoped ev sc _ kont p = prefix (On (ev, kont Aother (), Scope.ports sc)) p
+  let put_scoped () k () p = prefix (Put (Scope.port_name k, Aother)) p
 
   let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) paths =
     { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); paths }
@@ -305,7 +308,7 @@ module Ana = struct
         (function
           | Read k -> see "read" k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
           | ReadOpt k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
-          | Put k -> see "put" k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped)) then err ("undeclared key " ^ k)
+          | Put (k, _) -> see "put" k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped)) then err ("undeclared key " ^ k)
           | Provide k ->
               see "provide" k;
               if reacting then err ("provide in reaction " ^ k);
@@ -429,10 +432,52 @@ module Ana = struct
                     (if tie then " (tie at top priority)" else "")))
         (uniq_sorted (List.concat_map exported ps))
     in
+    (* 贡献键: 同一个公开名有多个插件贡献时列出来 (与 Racket 版的 public-shared 相同, 含排序与 ? 的写法) *)
+    let contribs p =
+      let out = ref [] in
+      let rec walk scoped (es, _) =
+        List.iter
+          (function
+            | Put (k, Arec kvs) when (not (List.mem k p.d.ports)) && not (List.mem k scoped) -> (
+                let lit f = List.assoc_opt f kvs in
+                match (lit "name", lit "public") with
+                | Some (Alit_s nm), Some (Alit_b true) ->
+                    let pr = match lit "prio" with None -> Some 0 | Some (Alit_i n) -> Some n | Some _ -> None in
+                    if not (List.mem (k, nm, pr) !out) then out := !out @ [ (k, nm, pr) ]
+                | _ -> ())
+            | On (_, hs, ports) -> List.iter (walk ports) hs
+            | _ -> ())
+          es
+      in
+      List.iter (walk []) p.paths;
+      !out
+    in
+    let all_contribs = List.concat_map (fun p -> List.map (fun (k, nm, pr) -> (p.name, k, nm, pr)) (contribs p)) ps in
+    let prio_key = function Some n -> string_of_int n | None -> "#f" in
+    let public_shared =
+      List.filter_map
+        (fun (k, nm) ->
+          let owners =
+            List.sort_uniq
+              (fun (a, pa) (b, pb) -> compare (a ^ " " ^ prio_key pa) (b ^ " " ^ prio_key pb))
+              (List.filter_map (fun (o, k', nm', pr) -> if k' = k && nm' = nm then Some (o, pr) else None) all_contribs)
+          in
+          if List.length (uniq_sorted (List.map fst owners)) <= 1 then None
+          else
+            let known = List.filter_map snd owners in
+            let tie =
+              known <> [] && List.length known = List.length owners
+              && (let top = List.fold_left max min_int known in List.length (List.filter (( = ) top) known) > 1)
+            in
+            Some (Printf.sprintf "contrib %s %s (public): %s%s" k nm
+                    (String.concat ", " (List.map (fun (o, pr) -> o ^ " " ^ (match pr with Some n -> string_of_int n | None -> "?")) owners))
+                    (if tie then " (tie at top priority)" else "")))
+        (uniq_sorted (List.map (fun (_, k, nm, _) -> (k, nm)) all_contribs))
+    in
     (match !cycle with
      | Some c -> [ "cycle: " ^ String.concat " -> " c ]
      | None ->
          List.map (fun n -> Printf.sprintf "rank %s = %d" n (h - Hashtbl.find rank n))
            (uniq_sorted (Hashtbl.fold (fun n _ acc -> n :: acc) rank [])))
-    @ local_errors @ ksub_errors @ shared
+    @ local_errors @ ksub_errors @ shared @ public_shared
 end

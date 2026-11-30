@@ -17,20 +17,20 @@ module Make (S : Sym.S) = struct
 
   let shell =
     plugin ~name:"shell" ~inject:[ tools ] ~optional:[] ~provide:[]
-      (put tools (record [ ("name", str "ls"); ("prio", int 0); ("exec", js "payload/echo.js" [ str "ls" ]) ])
-         (put tools (record [ ("name", str "cat"); ("prio", int 0); ("exec", js "payload/echo.js" [ str "cat" ]) ])
+      (put tools (record [ ("name", str "ls"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "ls" ]) ])
+         (put tools (record [ ("name", str "cat"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "cat" ]) ])
             done_)
         : ([ `Tools ], _, _) prog)
 
   let alias =
     plugin ~name:"alias" ~inject:[ tools ] ~optional:[] ~provide:[]
-      (put tools (record [ ("name", str "dir"); ("prio", int 0); ("alias", str "ls"); ("when", str "ls") ]) done_
+      (put tools (record [ ("name", str "dir"); ("public", bool true); ("prio", int 0); ("alias", str "ls"); ("when", str "ls") ]) done_
         : ([ `Tools ], _, _) prog)
 
   let pet_helper =
     plugin ~name:"pet-helper" ~inject:[ tools ] ~optional:[] ~provide:[]
       (put tools
-         (record [ ("name", str "pet-help"); ("prio", int 0); ("exec", js "payload/echo.js" [ str "pet-help" ]) ])
+         (record [ ("name", str "pet-help"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "pet-help" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 
@@ -40,7 +40,7 @@ module Make (S : Sym.S) = struct
            when_ (present cfg)
              (when_ (field cfg "enabled")
                 (put tools
-                   (record [ ("name", field cfg "prefix"); ("prio", int 1);
+                   (record [ ("name", field cfg "prefix"); ("public", bool true); ("prio", int 1);
                              ("exec", js "payload/echo.js" [ field cfg "prefix" ]) ])
                    done_))
            >> resource "payload/timer.js" [ str "pet" ] (fun _ ->
@@ -53,7 +53,7 @@ module Make (S : Sym.S) = struct
     plugin ~name:"ticker" ~inject:[ tools ] ~optional:[] ~provide:[]
       (interval (int 1000) (js "payload/tick.js" [ str "beat" ]) (fun _ ->
            timeout (int 50) (js "payload/tick.js" [ str "once" ]) (fun _ ->
-               put tools (record [ ("name", str "ticker"); ("prio", int 0); ("exec", js "payload/echo.js" [ str "ticker" ]) ])
+               put tools (record [ ("name", str "ticker"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "ticker" ]) ])
                  done_))
         : ([ `Tools ], _, _) prog)
 
@@ -63,25 +63,25 @@ module Make (S : Sym.S) = struct
          (list [ str "-e"; str "process.stdout.write(String(process.env.EDSL_TAG));process.stdin.pipe(process.stdout)" ])
          ~opts:(record [ ("env", record [ ("EDSL_TAG", str "daemon:") ]) ])
          (fun p ->
-           put tools (record [ ("name", str "daemon"); ("prio", int 0); ("exec", js "payload/pipe.js" [ p ]) ]) done_)
+           put tools (record [ ("name", str "daemon"); ("public", bool true); ("prio", int 0); ("exec", js "payload/pipe.js" [ p ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
   let runner =
     plugin ~name:"runner" ~inject:[ tools ] ~optional:[] ~provide:[]
       (calls (fun c ->
-           put tools (record [ ("name", str "run"); ("prio", int 0); ("exec", js "payload/run.js" [ c ]) ]) done_)
+           put tools (record [ ("name", str "run"); ("public", bool true); ("prio", int 0); ("exec", js "payload/run.js" [ c ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
   let web =
     plugin ~name:"web" ~inject:[ tools ] ~optional:[] ~provide:[]
       (listen (int 0) (js "payload/hello.js" [ str "hello" ]) (fun s ->
-           put tools (record [ ("name", str "web"); ("prio", int 0); ("exec", js "payload/url.js" [ s ]) ]) done_)
+           put tools (record [ ("name", str "web"); ("public", bool true); ("prio", int 0); ("exec", js "payload/url.js" [ s ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
   let link =
     plugin ~name:"link" ~inject:[ tools ] ~optional:[] ~provide:[]
       (connect (str "ws://127.0.0.1:18644/edsl") (fun w ->
-           put tools (record [ ("name", str "link"); ("prio", int 0); ("exec", js "payload/wsend.js" [ w ]) ]) done_)
+           put tools (record [ ("name", str "link"); ("public", bool true); ("prio", int 0); ("exec", js "payload/wsend.js" [ w ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
   let watcher =
@@ -89,14 +89,14 @@ module Make (S : Sym.S) = struct
       (watch (str "/tmp/edsl-watch") (js "payload/seen.js" [ str "watcher" ])
          ~opts:(record [ ("recursive", bool true) ])
          (fun _ ->
-           put tools (record [ ("name", str "watched"); ("prio", int 0); ("exec", js "payload/echo.js" [ str "watched" ]) ])
+           put tools (record [ ("name", str "watched"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "watched" ]) ])
              done_)
         : ([ `Tools ], _, _) prog)
 
   let pool =
     plugin ~name:"pool" ~inject:[ tools ] ~optional:[] ~provide:[]
       (worker (str "payload/square.js") ~opts:(record [ ("data", record [ ("factor", int 3) ]) ]) (fun w ->
-           put tools (record [ ("name", str "square"); ("prio", int 0); ("exec", js "payload/ask.js" [ w ]) ]) done_)
+           put tools (record [ ("name", str "square"); ("public", bool true); ("prio", int 0); ("exec", js "payload/ask.js" [ w ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
   (* 键卫生: 私有名与私有依赖, 导出名的优先级 (与 examples.rkt 相同) *)
@@ -114,7 +114,7 @@ module Make (S : Sym.S) = struct
 
   let shell_plus =
     plugin ~name:"shell-plus" ~inject:[ tools ] ~optional:[] ~provide:[]
-      (put tools (record [ ("name", str "ls"); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
+      (put tools (record [ ("name", str "ls"); ("public", bool true); ("prio", int 5); ("exec", js "payload/echo.js" [ str "ls --color" ]) ])
          done_
         : ([ `Tools ], _, _) prog)
 

@@ -13,17 +13,17 @@
 
 (define-plugin shell
   #:inject (tools)
-  (put tools (record [name "ls"] [prio 0] [exec (js "payload/echo.js" "ls")]))
-  (put tools (record [name "cat"] [prio 0] [exec (js "payload/echo.js" "cat")])))
+  (put tools (record [name "ls"] [public #t] [prio 0] [exec (js "payload/echo.js" "ls")]))
+  (put tools (record [name "cat"] [public #t] [prio 0] [exec (js "payload/echo.js" "cat")])))
 
 ;; 有条件生效的贡献: 由宿主的 view 判断 ls 是否存在, 启动程序本身不去查.
 (define-plugin alias
   #:inject (tools)
-  (put tools (record [name "dir"] [prio 0] [alias "ls"] [when "ls"])))
+  (put tools (record [name "dir"] [public #t] [prio 0] [alias "ls"] [when "ls"])))
 
 (define-plugin pet-helper
   #:inject (tools)
-  (put tools (record [name "pet-help"] [prio 0] [exec (js "payload/echo.js" "pet-help")])))
+  (put tools (record [name "pet-help"] [public #t] [prio 0] [exec (js "payload/echo.js" "pet-help")])))
 
 ;; 可选依赖, 资源, 运行期反应, spawn.
 (define-plugin pet
@@ -32,7 +32,7 @@
   (cfg <- read? config)
   (when (present? cfg)
     (when (field cfg enabled)
-      (put tools (record [name (field cfg prefix)] [prio 1]
+      (put tools (record [name (field cfg prefix)] [public #t] [prio 1]
                          [exec (js "payload/echo.js" (field cfg prefix))]))))
   (resource "payload/timer.js" "pet")
   (on "agent/created" (ev)
@@ -45,7 +45,7 @@
   #:inject (tools)
   (resource interval 1000 (js "payload/tick.js" "beat"))
   (resource timeout 50 (js "payload/tick.js" "once"))
-  (put tools (record [name "ticker"] [prio 0] [exec (js "payload/echo.js" "ticker")])))
+  (put tools (record [name "ticker"] [public #t] [prio 0] [exec (js "payload/echo.js" "ticker")])))
 
 ;; 长寿子进程 (docs/PRIMITIVES.md): 获取即启动, 卸载即终止整棵进程树. 环境只进子进程; 载荷经句柄拿到
 ;; 它的管道, 工具第一次被调用时才构造.
@@ -54,39 +54,39 @@
   (p <- resource process "node"
        (list "-e" "process.stdout.write(String(process.env.EDSL_TAG));process.stdin.pipe(process.stdout)")
        (record [env (record [EDSL_TAG "daemon:"])]))
-  (put tools (record [name "daemon"] [prio 0] [exec (js "payload/pipe.js" p)])))
+  (put tools (record [name "daemon"] [public #t] [prio 0] [exec (js "payload/pipe.js" p)])))
 
 ;; 调用期作用域: 工具在调用期起的短命子进程归作用域所有, 调用结束即释放; 插件卸载时作用域关闭,
 ;; 在途调用的子进程随之终止. put 用到句柄, 所以先作废工具, 再关作用域.
 (define-plugin runner
   #:inject (tools)
   (c <- resource calls)
-  (put tools (record [name "run"] [prio 0] [exec (js "payload/run.js" c)])))
+  (put tools (record [name "run"] [public #t] [prio 0] [exec (js "payload/run.js" c)])))
 
 ;; 监听端口的 HTTP 服务器: 端口 0 由系统选; 处理器是载荷闭包, 第一个请求到来时才构造. 卸载即停止监听,
 ;; 还开着的连接一并销毁. 工具交出实际的地址.
 (define-plugin web
   #:inject (tools)
   (s <- resource listen 0 (js "payload/hello.js" "hello"))
-  (put tools (record [name "web"] [prio 0] [exec (js "payload/url.js" s)])))
+  (put tools (record [name "web"] [public #t] [prio 0] [exec (js "payload/url.js" s)])))
 
 ;; 出站的 WebSocket 连接: 连上才算获取到, 连不上即加载失败; 卸载即关闭.
 (define-plugin link
   #:inject (tools)
   (w <- resource connect "ws://127.0.0.1:18644/edsl")
-  (put tools (record [name "link"] [prio 0] [exec (js "payload/wsend.js" w)])))
+  (put tools (record [name "link"] [public #t] [prio 0] [exec (js "payload/wsend.js" w)])))
 
 ;; 文件监视器: 路径不存在即加载失败; 处理器是载荷闭包, 第一个事件到来时才构造. 卸载即关闭, 之后不再有事件.
 (define-plugin watcher
   #:inject (tools)
   (resource watch "/tmp/edsl-watch" (js "payload/seen.js" "watcher") (record [recursive #t]))
-  (put tools (record [name "watched"] [prio 0] [exec (js "payload/echo.js" "watched")])))
+  (put tools (record [name "watched"] [public #t] [prio 0] [exec (js "payload/echo.js" "watched")])))
 
 ;; Worker 线程: 脚本相对 edsl/, data 交给线程的 workerData. 卸载即 terminate, 线程里的句柄随线程拆除关掉.
 (define-plugin pool
   #:inject (tools)
   (w <- resource worker "payload/square.js" (record [data (record [factor 3])]))
-  (put tools (record [name "square"] [prio 0] [exec (js "payload/ask.js" w)])))
+  (put tools (record [name "square"] [public #t] [prio 0] [exec (js "payload/ask.js" w)])))
 
 ;; 键卫生 (docs/EDSL.md 10.18): vault 私有地提供 secret, 只有它 spawn 的 vault-reader 看得见 (#:local);
 ;; 两个 vault 实例各有各的 secret, 互不相干.
@@ -108,4 +108,4 @@
 ;; 与 shell 抢同一个名字: 冲突由 view 按优先级解决, 登记本身不会失败.
 (define-plugin shell-plus
   #:inject (tools)
-  (put tools (record [name "ls"] [prio 5] [exec (js "payload/echo.js" "ls --color")])))
+  (put tools (record [name "ls"] [public #t] [prio 5] [exec (js "payload/echo.js" "ls --color")])))

@@ -43,7 +43,7 @@
 //     一项也不撤销(held);作用域实例不是 EDSL 的 fiber,Cordis 上做不到这一点,见 docs/EDSL.md 10.9。
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
-const { I, payload, freeze, seal, handle, release, unwrap } = require("./rt.js");
+const { I, payload, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib } = require("./rt.js");
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
 
@@ -139,8 +139,12 @@ function childEnv(plugin, kx) {
   return env;
 }
 
+// EDSL 键的服务值:冻结部分 F 与贡献多重集 C(每项 { tag, value },tag 是贡献者 fiber 的作用域)。resolve 与 chain 是
+// 贡献键的推导(与 rt.js 的 Manager.resolve、chain 是同一份实现,docs/EDSL.md 10.19)。
 class Binding {
   constructor(F) { this.F = F; this.C = []; }
+  resolve(name, { public: pub = false, tag = null } = {}) { return resolveContrib(this.C, tag, name, pub); }
+  chain(name, { public: pub = false } = {}) { return chainContrib(this.C, name, pub); }
 }
 
 // 宿主端口:host -> key -> { service: 宿主的服务名或 null(环境端口), shapes: put 值的形状或 null,
@@ -293,7 +297,8 @@ function makeApply(plugin, present, kx) {
               });
               return undefined;
             }
-            const entry = { value: seal(ins.value, cell) };
+            checkContribution(ins.value); // 不合格的贡献 (带 tag、字段类型不对) 即被拒的操作, 加载失败
+            const entry = { tag: kx.scope, value: seal(ins.value, cell) }; // 标记由适配层填 (H3)
             b.C.push(entry);
             hooks.observe("put", ctx, ins.key, ins.value);
             acc.unshift(() => {

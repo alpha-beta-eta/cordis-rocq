@@ -185,6 +185,23 @@
 
 (provide (rename-out [module-begin #%module-begin]) define-plugin)
 
+;; 贡献键 (docs/EDSL.md 10.19): 对 EDSL 键的 put 写成 record 字面量时, 检查贡献的字段. tag 由运行时填, 不能写;
+;; name 是字符串, public 是布尔, prio 是非负整数 (写成字面量时在这里查, 不是字面量的由运行时查).
+(define-for-syntax (contrib-check! e)
+  (syntax-parse e
+    #:datum-literals (record)
+    [(record [f:id v] ...)
+     (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))])
+       (define d (syntax-e v))
+       (define lit? (not (or (pair? d) (symbol? d))))
+       (case (syntax-e f)
+         [(tag) (raise-syntax-error 'put "贡献不能带 tag: 标记由运行时按贡献者填" f)]
+         [(name) (when (and lit? (not (string? d))) (raise-syntax-error 'put "贡献的 name 要是字符串" v))]
+         [(public) (when (and lit? (not (boolean? d))) (raise-syntax-error 'put "贡献的 public 要是布尔" v))]
+         [(prio) (when (and lit? (not (exact-nonnegative-integer? d))) (raise-syntax-error 'put "贡献的 prio 要是非负整数" v))]
+         [else (void)]))]
+    [_ (void)]))
+
 (define-for-syntax (check-key! who k kinds)
   (define d (syntax-parameter-value #'declared))
   (define names (append* (for/list ([kind kinds])
@@ -278,6 +295,7 @@
        (raise-syntax-error 'put (format "端口 ~a 只能在 #:scope ~a 的反应里 put" (syntax-e #'k) sc) #'k))
      (check-key! 'put #'k '(inject local provide))
      (port-put! #'k #'e)
+     (unless (port-spec #'k) (contrib-check! #'e))
      #'(put/r (symbol->string 'k) (expr e) (stmts rest ...))]
     [(_ (provide k:id e) rest ...)
      (when (syntax-parameter-value #'reacting?)

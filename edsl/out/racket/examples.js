@@ -36,8 +36,8 @@ const shell = {
   provide: [],
   exports: {},
   body: function* () {
-    yield I.put("tools", {"name": "ls", "prio": 0, "exec": I.lazy("payload/echo.js", ["ls"])});
-    yield I.put("tools", {"name": "cat", "prio": 0, "exec": I.lazy("payload/echo.js", ["cat"])});
+    yield I.put("tools", {"name": "ls", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["ls"])});
+    yield I.put("tools", {"name": "cat", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["cat"])});
     return;
   },
 };
@@ -50,7 +50,7 @@ const alias = {
   provide: [],
   exports: {},
   body: function* () {
-    yield I.put("tools", {"name": "dir", "prio": 0, "alias": "ls", "when": "ls"});
+    yield I.put("tools", {"name": "dir", "public": true, "prio": 0, "alias": "ls", "when": "ls"});
     return;
   },
 };
@@ -63,7 +63,7 @@ const pet_helper = {
   provide: [],
   exports: {},
   body: function* () {
-    yield I.put("tools", {"name": "pet-help", "prio": 0, "exec": I.lazy("payload/echo.js", ["pet-help"])});
+    yield I.put("tools", {"name": "pet-help", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["pet-help"])});
     return;
   },
 };
@@ -80,7 +80,7 @@ const pet = {
     L1: {
       if ((x1 !== null)) {
         if (x1["enabled"]) {
-          yield I.put("tools", {"name": x1["prefix"], "prio": 1, "exec": I.lazy("payload/echo.js", [x1["prefix"]])});
+          yield I.put("tools", {"name": x1["prefix"], "public": true, "prio": 1, "exec": I.lazy("payload/echo.js", [x1["prefix"]])});
           break L1;
         } else {
           break L1;
@@ -109,7 +109,7 @@ const ticker = {
   body: function* () {
     const x1 = yield I.resource(prim("interval"), [1000, I.lazy("payload/tick.js", ["beat"])]);
     const x2 = yield I.resource(prim("timeout"), [50, I.lazy("payload/tick.js", ["once"])]);
-    yield I.put("tools", {"name": "ticker", "prio": 0, "exec": I.lazy("payload/echo.js", ["ticker"])});
+    yield I.put("tools", {"name": "ticker", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["ticker"])});
     return;
   },
 };
@@ -123,7 +123,7 @@ const daemon = {
   exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("process"), ["node", ["-e", "process.stdout.write(String(process.env.EDSL_TAG));process.stdin.pipe(process.stdout)"], {"env": {"EDSL_TAG": "daemon:"}}]);
-    yield I.put("tools", {"name": "daemon", "prio": 0, "exec": I.lazy("payload/pipe.js", [x1])});
+    yield I.put("tools", {"name": "daemon", "public": true, "prio": 0, "exec": I.lazy("payload/pipe.js", [x1])});
     return;
   },
 };
@@ -137,7 +137,7 @@ const runner = {
   exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("calls"), []);
-    yield I.put("tools", {"name": "run", "prio": 0, "exec": I.lazy("payload/run.js", [x1])});
+    yield I.put("tools", {"name": "run", "public": true, "prio": 0, "exec": I.lazy("payload/run.js", [x1])});
     return;
   },
 };
@@ -151,7 +151,7 @@ const web = {
   exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("listen"), [0, I.lazy("payload/hello.js", ["hello"])]);
-    yield I.put("tools", {"name": "web", "prio": 0, "exec": I.lazy("payload/url.js", [x1])});
+    yield I.put("tools", {"name": "web", "public": true, "prio": 0, "exec": I.lazy("payload/url.js", [x1])});
     return;
   },
 };
@@ -165,7 +165,7 @@ const link = {
   exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("connect"), ["ws://127.0.0.1:18644/edsl"]);
-    yield I.put("tools", {"name": "link", "prio": 0, "exec": I.lazy("payload/wsend.js", [x1])});
+    yield I.put("tools", {"name": "link", "public": true, "prio": 0, "exec": I.lazy("payload/wsend.js", [x1])});
     return;
   },
 };
@@ -179,7 +179,7 @@ const watcher = {
   exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("watch"), ["/tmp/edsl-watch", I.lazy("payload/seen.js", ["watcher"]), {"recursive": true}]);
-    yield I.put("tools", {"name": "watched", "prio": 0, "exec": I.lazy("payload/echo.js", ["watched"])});
+    yield I.put("tools", {"name": "watched", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["watched"])});
     return;
   },
 };
@@ -193,7 +193,7 @@ const pool = {
   exports: {},
   body: function* () {
     const x1 = yield I.resource(prim("worker"), ["payload/square.js", {"data": {"factor": 3}}]);
-    yield I.put("tools", {"name": "square", "prio": 0, "exec": I.lazy("payload/ask.js", [x1])});
+    yield I.put("tools", {"name": "square", "public": true, "prio": 0, "exec": I.lazy("payload/ask.js", [x1])});
     return;
   },
 };
@@ -247,7 +247,7 @@ const shell_plus = {
   provide: [],
   exports: {},
   body: function* () {
-    yield I.put("tools", {"name": "ls", "prio": 5, "exec": I.lazy("payload/echo.js", ["ls --color"])});
+    yield I.put("tools", {"name": "ls", "public": true, "prio": 5, "exec": I.lazy("payload/echo.js", ["ls --color"])});
     return;
   },
 };

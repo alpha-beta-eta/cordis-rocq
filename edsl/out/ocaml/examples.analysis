@@ -33,3 +33,4 @@ rank vault-reader = 2
 rank watcher = 2
 rank web = 2
 export tools: tools-host 0, tools-mirror 1
+contrib tools ls (public): shell 0, shell-plus 5

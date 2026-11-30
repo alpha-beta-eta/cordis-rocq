@@ -1,6 +1,6 @@
 # 贡献键：让登记按构造合流 (设计草案)
 
-2026-11-26。状态：E6a–E6d 已形式化 (`theories/Services/Contrib.v`、`ContribConf.v`、`ContribOrder.v`，`theories/Ext/Hygiene.v`)；E6e (checker) 与 E6f (真实宿主) 两个实验都已完成。
+2026-11-26。状态：E6a–E6d 已形式化 (`theories/Services/Contrib.v`、`ContribConf.v`、`ContribOrder.v`，`theories/Ext/Hygiene.v`)；E6e (checker) 与 E6f (真实宿主) 两个实验都已完成。EDSL 的运行时与语言已跟上 (2026-11-30，[EDSL.md](EDSL.md) 10.19)：标记是贡献者 fiber 的作用域。
 
 ## 0. 动机
 

@@ -41,6 +41,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `cordis/summarize.mjs` | 归组，挑最短见证 |
 | `ExtractRt.v`、`rt/` | 对 EDSL 的运行时 `edsl/runtime/rt.js` 做同样的事，比较粒度是单个标签，见下文"rt.js 对拍" |
 | `ExtractKeys.v`、`keys/` | rt.js 的键卫生模式对 `keys/theories/Scoped.v` 的 `kstep`，见下文"rt.js 键卫生对拍" |
+| `ExtractContrib.v`、`contrib/` | rt.js 的贡献键推导 (`resolveContrib`、`chainContrib`) 对 `Contrib.v`、`ContribOrder.v` 的 `resolve`、`parties`、`chain`，见下文"贡献键推导的对拍" |
 
 ## 怎样对应
 
@@ -314,6 +315,23 @@ provide 的事件带完整的键，必须与演算下一条指令的键相同，
 
 变异检查（长度 3）：撤掉这处修正 56 次分歧；并列时随便挑一个 848 次；私有依赖取最远的祖先 18 952 次；不查实例 id
 10 576 次；卸载时不等依赖者 4 344 次。
+
+长度 4：1 325 588 次运行全部一致（约 11 分钟；轨迹超过 512 MB，`rt/summarize.mjs` 因此改为流式读，只留各组见证）。
+
+## 贡献键推导的对拍（2026-11-30）
+
+```sh
+sh contrib/run.sh 20000 1     # 随机多重集个数, 种子
+```
+
+rt.js 的贡献键推导（docs/EDSL.md 10.19）对照 `Services/Contrib.v` 的 `resolve` 与 `ContribOrder.v` 的 `parties`、`chain`。
+`ExtractContrib.v` 的实例：标记、值是自然数，名字是 `(公开?, 编号)`（`public` 即第一分量），优先级是值的函数，全序是
+`prio_le` 加（标记、名字、值）字典序决胜；抽取到 `contrib/contribcalc.ml`（Windows 的 `coqc -Q theories Cordis difftest/ExtractContrib.v`）。
+`contrib/run.mjs` 抽随机多重集，问 rt.js 每个名字、每个读者标记的 `resolve`（冲突时连同各方的次序）与每个名字的 `chain`；
+JS 一侧的标记写成一位数的 `t0`…`t3`、值写成 `{ id }`，字符串序即数的序。
+
+结果：20 000 个多重集、720 000 次查询全部一致。变异检查（5 000 个多重集）：私有名不隔离 26 093 处不一致，top 不去重
+757 处，决胜时标记倒序 5 246 处，冲突各方不排序 2 431 处。
 
 ## 下一步
 
