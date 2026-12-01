@@ -16,6 +16,9 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | [retractable-folds.md](retractable-folds.md) 可撤回的折叠(单篇论文对照:Rewind, POPL 2027) | 该文与 `layer_vs_store` 是同一个问题,解法方向相反:贡献模型保留全部贡献的多重集,值由折叠推导,这正是 Rewind 搜索空间里最大的"完整历史"lifting;因为本仓库的值只依赖多重集,该文的规范化在这里是平凡的。可借用的是值层所有者的增量推导,以及用预算规约 ρ 在"合流"与"只可撤销"之间加一档。 |
 | [hygiene.md](hygiene.md) 键卫生(2026-11-30,对照 keys/) | 按实例改名与宏卫生精确对应;`Local x` 在 fiber 树上是词法的,对组件代码却是动态作用域,只是上下文可以静态枚举(`ScopedLexicalRank.v` 正是展开成词法)。OSGi 服务查找并列时按注册次序(`service.id`)决胜,依赖调度,违反 K4;"并列即等待"在检索到的系统里没有先例。 |
 | [failures.md](failures.md) 失败进模型(2026-11-30,对照 errors/) | 按 provision id 让失败失效,属于构建系统"按输入缓存失败"一类;长期运行的运行时若不缓存失败,终止就不成立。合流包含失败与 LVars 的 quasi-determinism 不是同类保证:后者的失败是整体的、吸收的,前者是 fiber 级的、可清除的,代价是按组件的义务。 |
+| [layers-advice.md](layers-advice.md) 分层与 advice(2026-12-01,对照 LAYERS) | 多数 advice 机制(Emacs nadvice 同 depth、AspectJ/Spring 跨切面、Nix `mkOrder`)的次序依赖定义历史,只有 CLOS 的标准方法组合与分层同类。猴补丁式撤销有两种不精确:写回旧值(`mock.patch`,即 `layer_vs_store`)和只在自己仍在最外层时才撤(shimmer)。与 DOP 相比,分层不要求可交换,而是加全序;包装层的同优先级并列目前不报告,可以补上。 |
+| [extension-points.md](extension-points.md) 扩展点与可交换累加(2026-12-01,对照贡献模型) | Eclipse、VS Code、IntelliJ 的贡献都是声明式数据,但由扩展点所有者(一个插件)读全部贡献,所以卸载时的撤回是所有者的义务;贡献模型把 view 交给宿主,这条义务消失。各系统并列时多按注册次序决胜。`TokenContrib` 精确对应 (令牌, 条目) 上的 U-Set,不是 OR-Set。CmRDT 只在可达状态上要求交换,正是 `RevAfter` 的形状。 |
+| [isolation.md](isolation.md) 载荷的运行时隔离(2026-12-01,回答 EDSL.md 第 11 节待定问题 5) | 能按载荷隔离的只有同线程的 Compartment(SES、LavaMoat)和"每个载荷一个 Worker 加权限模型";`vm` 不是安全机制,ShadowRealm 仍在 Stage 2.7。推荐:lint 保留为纪律的定义,先加 `module.registerHooks` 模块闸门(实测有效,`process.getBuiltinModule` 可绕过),再在测试进程里试 SES 能否与宿主共存。 |
 | [recheck.md](recheck.md) 复核(2026-11-30) | 冻结读取的贡献服务对依赖者不再是共享可变状态,所以提前截断、就地重绑、局部回卷的主要障碍对这类服务不成立;守卫可能只需管 `UProv`(推测)。收窄 `Hind` 宜先做 `RevAfter` 一路。 |
 | [verification.md](verification.md) 验证与测试 | lockstep 模型测试适合测**运行时**,不适合测插件:插件是不透明的 TS,所以 checker 现有的自身比较判据要保留。合流定理保证无失败时落定状态唯一,因此抽取出的 `step` 在"落定"这个粒度上可以直接当 oracle。证明 Cordis 精化演算有四档路线,Iris 一档没有现成地基。 |
 
