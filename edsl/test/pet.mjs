@@ -16,6 +16,12 @@ import { Context } from '@deepseek-ai/cordis'
 // 这里只看 Helper 资源获取了没有
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-pet-'))
 process.env.DSH_PET_IN_PROCESS = '1'
+// 不连外网: 原插件的轮询在装上时就按 IP 定位并请求天气 (loops.ts -> environment.ts; ip-api.com, ipwho.is, uapis.cn).
+// 真去请求时, 卸载那一刻连接可能还在,
+// undici 的连接超时时钟就被算成残留的计时器, 结果取决于网络快慢. 这里一律答 503: 原插件对 4xx/5xx 不重试
+// (fetch-json.ts), 所以也不会留下重试的等待. 请求在卸载后是否停止不在 EDSL 的保证里 (docs/EDSL.md 5.2).
+const fetched = []
+globalThis.fetch = async (url) => { fetched.push(String(url)); return new Response('', { status: 503 }) }
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 
@@ -225,5 +231,5 @@ const heldBefore = resources.held.size
   })
 }
 
-out(`${checks} checks passed`)
+out(`${checks} checks passed (外网请求 ${fetched.length} 次, 都由桩答 503: ${[...new Set(fetched.map((u) => new URL(u).host))].join(" ") || "无"})`)
 process.exit(0)
