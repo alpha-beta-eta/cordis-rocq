@@ -11,11 +11,13 @@
 // 运行时扩展了核心演算之外的几样东西:可选依赖(Ext/Optional.v)、资源(errors/Resource.v)、
 // 失败按视图记录(errors/ViewFail.v)、restart(O-Restart)。
 // 与外部世界的边界(EDSL.md 5.2):载荷闭包惰性构造(I.lazy),贡献出去的闭包随撤销作废(seal)。
+// 可选的模块闸门(gate.js,EDSL.md 10.22)在运行时按载荷 lint 的同一张表拒绝载荷 require 效应模块。
 // 分层(docs/LAYERS.md,layers.js):声明了宿主的插件,put 到宿主声明的层目标(端口表里带 layer 的端口)时,
 // 往目标的所有者加一层,撤销即删这一层;层目标不是服务,不进 target。
 
 const path = require("path");
 const layers = require("./layers.js");
+const gate = require("./gate.js");
 
 // ---------------------------------------------------------------- 指令
 const I = {
@@ -39,7 +41,7 @@ const I = {
   // 参数中的资源句柄(见 handle)在构造时换成资源本身。
   lazy: (p, args) => {
     let f = null;
-    return (...a) => (f ??= payload(p)(...args.map(unwrap)))(...a);
+    return (...a) => (f ??= load(p, "closure")(...args.map(unwrap)))(...a);
   },
 };
 
@@ -62,9 +64,18 @@ function unwrap(a) {
   return e.value;
 }
 
-// 载荷:相对 edsl/ 目录解析。载荷只拿到参数,拿不到运行时。
+// 载荷:相对 edsl/ 目录解析。载荷只拿到参数,拿不到运行时。payload("p") 是生成的代码引用资源模块的写法
+// (resource 指令的模块),I.lazy 引用的是闭包载荷;加载前把角色告诉模块闸门(gate.js,docs/EDSL.md 10.22)。
+// 闸门默认不开:useGate() 打开,或环境变量 EDSL_GATE=1 在这里打开。
 const root = path.resolve(__dirname, "..");
-const payload = (p) => require(path.resolve(root, p));
+function load(p, role) {
+  const file = path.resolve(root, p);
+  gate.enter(file, role);
+  return require(file);
+}
+const payload = (p) => load(p, "resource");
+const useGate = () => gate.useGate();
+if (process.env.EDSL_GATE === "1") useGate();
 
 // 原语(docs/PRIMITIVES.md):成对的 acquire/release,写在程序里是 (resource interval ms f)。与载荷模块的
 // resource 走同一条路(入撤销栈、交回不透明句柄、释放失败记为泄漏),区别在逆由这里给出、审一次,不再是
@@ -304,7 +315,8 @@ function closeWatch(pub) {
 // 嵌套的 Worker)一并关掉,所以线程里的效应不需要逐个登记。终止是请求:线程在下一个机会停下,句柄在拆除时关掉,
 // 通常几十毫秒(与 process 原语的 SIGKILL 同理,release 不等)。逃出线程的不在逆之内:线程里起的子进程是操作系统
 // 进程,terminate 之后照样活着。所以载荷 lint 对 Worker 脚本放行计时器、全局、模块级状态与顶层效应(它们都随线程
-// 拆除),禁 child_process 与 cluster(lint.js 的 worker 角色)。
+// 拆除),禁 child_process 与 cluster(lint.js 的 worker 角色);模块闸门开着时,线程里的这类 require 在运行时被拒
+// (gate.js,线程以 --require 预加载 gate-worker.js)。
 //
 // 载荷经句柄拿到 { postMessage(v), on(event, f), exited }:event 是 "message"、"error"(f 收到错误信息)或
 // "exit";exited 在线程退出时兑现退出码。拿不到 Worker 对象本身。释放之后不再有消息交给载荷,postMessage 即抛错。
@@ -316,7 +328,7 @@ function workerOwned(p, opts = {}) {
   for (const k of Object.keys(opts)) if (k !== "data") throw new Error(`worker: unknown option ${k}`);
   const file = path.resolve(root, p);
   if (!fsMod.existsSync(file) || !fsMod.statSync(file).isFile()) throw new Error(`worker: no script ${p}`);
-  const w = new workerThreads.Worker(file, { workerData: opts.data });
+  const w = new workerThreads.Worker(file, { workerData: opts.data, ...gate.workerOptions() });
   const st = { w, live: true, listeners: { message: [], error: [], exit: [] } };
   const exited = new Promise((resolve) => w.on("exit", (code) => {
     if (st.live) for (const f of st.listeners.exit) f(code);
@@ -1167,5 +1179,5 @@ class Manager {
   }
 }
 
-module.exports = { I, payload, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap,
+module.exports = { I, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap,
   checkContribution, resolveContrib, chainContrib, canon };

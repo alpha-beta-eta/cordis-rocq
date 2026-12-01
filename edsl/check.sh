@@ -39,6 +39,12 @@ node test/lint.js out/racket/examples.js out/racket/dsh.js
 node lint.js out/racket/examples.js out/racket/dsh.js out/racket/layers.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
+echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
+node test/gate.js
+[ -d ../checker/.vendor ] || sh ../checker/setup.sh
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/gate.mjs edsl/out/racket/examples.js )
+export EDSL_GATE=1   # 之后的运行时测试 (rt.js 与真实的 Cordis) 都在闸门下跑
+
 echo "### 生命周期测试"
 node test/run.js out/racket/examples.js
 node test/run.js out/ocaml/examples.js

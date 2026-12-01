@@ -204,6 +204,13 @@ SES 一列指"lockdown + 每个插件实例一个 Compartment,构造参数作为
   与载荷共用时归属不清。`registerHooks` 在 v25.4/v24.13.1 才到 release candidate(1.2),22 上是更早的阶段。
   只管模块,不管全局(计时器、`WebSocket`)。
 - **工作量**:小。
+- **状态**(2026-12-01):已做,见 EDSL.md 10.22。闸门在 `edsl/runtime/gate.js`(Worker 线程里经 `gate-worker.js` 预加载),
+  表移到 `edsl/runtime/roles.js` 与 lint 共用;可选,`useGate()` 或 `EDSL_GATE=1` 打开,`check.sh` 的全部运行时测试都在闸门下跑。
+  与上面预想不同的几处(Node 22.22.1 实测):`import()` 也经同一个钩子,能拒;除 `getBuiltinModule` 外,`require.main.require`、
+  `module.parent.require`、`process.mainModule.require`、`Module._load`、`createRequire(宿主路径)` 借宿主的 `require` 绕过;Node 的
+  相对解析缓存(同一目录、同一请求字符串)命中时钩子不运行,角色变严的重查因此只在换了目录或写法时起作用;线程里同时有
+  `module.register` 的异步钩子与同步钩子时 `import` 全部失败,所以闸门开着时线程不继承 `--import`。宿主已缓存的模块不给角色,
+  宿主因此不受影响,代价即上面"风险"里的模块缓存一条。
 
 ### 课题 2:每个插件实例一个 SES Compartment(实验)
 

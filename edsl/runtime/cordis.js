@@ -43,7 +43,7 @@
 //     一项也不撤销(held);作用域实例不是 EDSL 的 fiber,Cordis 上做不到这一点,见 docs/EDSL.md 10.9。
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
-const { I, payload, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon } = require("./rt.js");
+const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon } = require("./rt.js");
 const layers = require("./layers.js");
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
@@ -552,4 +552,4 @@ function contributions(ctx, key, scope) {
   return b ? b.C.map((e) => e.value) : null;
 }
 
-module.exports = { I, payload, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, failureKind, resources, svc, hooks, Binding, definePort, defineScope };
+module.exports = { I, payload, useGate, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, failureKind, resources, svc, hooks, Binding, definePort, defineScope };

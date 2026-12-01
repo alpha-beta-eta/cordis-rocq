@@ -34,13 +34,11 @@
 
 const fs = require("fs");
 const path = require("path");
-const { builtinModules } = require("module");
+const { builtin, effectModule, combine } = require("./runtime/roles.js"); // 与运行时的模块闸门共用
 
 const root = __dirname; // 载荷路径相对 edsl/(rt.js 的 payload 同)
 const ts = require(path.resolve(root, "../checker/.tools/typescript/lib/typescript.js"));
 
-const EFFECT_MODULES = new Set(["child_process", "net", "dgram", "http", "https", "http2", "tls", "worker_threads",
-  "cluster", "timers", "timers/promises", "inspector", "vm"]);
 const EFFECT_CALLS = new Set(["setTimeout", "setInterval", "setImmediate"]);
 const EFFECT_NEW = new Set(["WebSocket", "Worker", "SharedWorker", "EventSource"]);
 const FS_WATCH = new Set(["watch", "watchFile"]);
@@ -48,14 +46,8 @@ const PROCESS_READ = new Set(["execPath", "platform", "arch", "version", "versio
 const TOP_CALL_OK = new Set(["require", "Symbol"]);
 const RESOURCE_SKIPS = new Set(["effect-module", "effect-api"]);
 const WORKER_SKIPS = new Set(["effect-api", "global", "module-state", "top-level"]);
-const WORKER_ESCAPES = new Set(["child_process", "cluster", "vm", "inspector"]);
 const RULES = ["effect-module", "effect-api", "global", "module-state", "top-level", "dynamic", "opaque-module", "unresolved"];
 const ALLOW = /\/\/\s*payload-lint-allow\s+([\w,-]+)\s*(?::\s*(.*))?$/;
-
-const builtin = (m) => {
-  const n = m.startsWith("node:") ? m.slice(5) : m;
-  return builtinModules.includes(n) || builtinModules.includes(n.split("/")[0]) ? n : null;
-};
 
 // 一个模块的检查:返回 { findings, allows, requires }
 function lintModule(file, role) {
@@ -101,11 +93,9 @@ function lintModule(file, role) {
     if (spec.startsWith(".") || spec.startsWith("/")) { requires.push({ node, spec }); return; }
     const b = builtin(spec);
     if (b === null) return report(node, "opaque-module", `require("${spec}"):npm 包,lint 看不到里面`);
-    if (role === "worker") {
-      if (WORKER_ESCAPES.has(b)) report(node, "effect-module", `require("${spec}"):逃出 Worker 线程,terminate 管不到`);
-      return;
-    }
-    if (EFFECT_MODULES.has(b)) report(node, "effect-module", `require("${spec}"):直接作用于外部世界,要经句柄或调用期作用域获取`);
+    if (!effectModule(role, b)) return;
+    report(node, "effect-module", role === "worker" ? `require("${spec}"):逃出 Worker 线程,terminate 管不到`
+      : `require("${spec}"):直接作用于外部世界,要经句柄或调用期作用域获取`);
   }
 
   function visit(node) {
@@ -229,7 +219,7 @@ function lint(entries) {
   const want = (file, role) => {
     const old = roles.get(file);
     if (old === "closure" || old === role) return;
-    roles.set(file, old === undefined ? role : "closure"); // 角色不一时按最严的闭包算
+    roles.set(file, combine(old, role)); // 角色不一时按最严的闭包算
     if (old === undefined) order.push(file);
     queue.push(file);
   };

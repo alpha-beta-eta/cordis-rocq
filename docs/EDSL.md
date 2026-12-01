@@ -983,7 +983,7 @@ terminate 时它的句柄一并关掉。所以计时器、线程自己的全局�
 - 经第三方库间接起进程、经参数传进来的 `setTimeout`、把可变状态藏在闭包外层的函数里,都看不出来;
 - 同名的局部变量会被当成全局的计时器而误报,这种保守的误报用 allow 说明。
 
-运行时隔离(`vm`/Realm,第 11 节第 5 条)仍是更强的另一条路,没有做。
+运行时隔离(`vm`/Realm,第 11 节第 5 条)仍是更强的另一条路,没有做。`effect-module` 一条在运行时的对应见 10.22。
 
 **测试**(`test/lint.js`,接进 `check.sh`,14 项):
 - `test/lint/` 下 13 个反例:每条规则一个、例外的写法(没写理由、规则名写错、没用上)、写对了的例外、守纪律的
@@ -1431,6 +1431,72 @@ edsl-pet  inject webServer agentDefaultModel credentials llm commands connection
 - 原插件 `apply` 里 `ctx.emit` 收集入口 URL(只在拉起 Helper 时用)在假 ctx 上什么也收不到,Helper 的"打开"菜单退回已鉴权的站点地址。
 - 每个模块级设定的复位是覆盖式的,只在进程里没有别的写者时正确。
 
+### 10.22 运行时的模块闸门(2026-12-01)
+
+lint 只看得到写在载荷里的 `require`(10.15 "是近似"):npm 包里面、运行时才发生的 `require` 都看不到。`edsl/runtime/gate.js`
+在 Node 的模块解析上装一个同步钩子(`module.registerHooks` 的 `resolve`),导入者是载荷时按它的角色拒绝 `effect-module` 禁止的
+内建模块。这是 research/isolation.md 课题 1 的做法,那里比较过的其余机制(SES、Worker 加权限模型等)都没有做。
+
+**查什么。** 表与 lint 是同一张(`runtime/roles.js`,lint.js 与闸门都从这里取):
+
+| 角色 | 被拒的模块 |
+|---|---|
+| 闭包载荷(`I.lazy`) | 整张效应模块表:`child_process`、`net`、`dgram`、`http(s)`、`http2`、`tls`、`worker_threads`、`cluster`、`timers`(含 `timers/promises`)、`inspector`、`vm`,带不带 `node:` 前缀都算 |
+| 资源模块(`payload("p")`) | 不拒绝(逃生口,5.2) |
+| Worker 脚本(`prim("worker")`) | 只拒逃出线程的:`child_process`、`cluster`、`vm`、`inspector` |
+
+角色怎样来也与 lint 相同:rt.js 加载载荷前告诉闸门入口的角色;被载荷 `require` 的模块(相对路径的帮手模块、npm 包,以及它们再
+`require` 的)继承导入者的角色,两种角色都引用时按闭包算。和 lint 不同的是这里跟到 npm 包里面:载荷 `require("lib")`,`lib`
+里 `require("child_process")` 同样被拒。角色变严时(资源模块先加载的帮手模块又被闭包载荷引用)重查它此前 `require` 过的东西:
+模块缓存里的模块不再运行顶层,不重查就漏了。`import()` 与 `require` 经同一个钩子,一样拒绝(Node 22.22.1 实测;研究报告原以为
+管不到)。被拒的 `require` 抛 `code` 为 `ERR_EDSL_GATE` 的错误,载荷闭包的构造或调用随之失败,和别的载荷错误一样处理。
+
+Worker 脚本在自己的线程里查:同步钩子不被线程继承,闸门开着时 worker 原语开线程以 `--require runtime/gate-worker.js` 预加载,
+线程的入口脚本按 Worker 脚本的角色查。线程不继承 `--import`/`--loader` 一类预加载:Node 22 上线程里同时有 `module.register` 的
+异步钩子与同步钩子时,之后的每个 `import` 都抛 `ERR_METHOD_NOT_IMPLEMENTED`(实测,主线程没有这个问题;`checker/register.mjs`
+就是这样一个预加载,`test/gate.mjs` 的 Worker 一项查的正是它)。
+
+**宿主不受影响。** 导入者不是载荷时钩子什么也不做:rt.js、cordis.js、dsh.js、Cordis、测试自己照样 `require("child_process")`
+(真实的 dsh 宿主上没有跑过)。
+载荷 `require` 到宿主已经加载过的模块(在 `require.cache` 里、没有角色)时不给它角色,宿主的模块不会因为载荷碰过它而被拒。
+
+**开关。** 默认不开。`useGate()` 打开(rt.js 与 cordis.js 都转出它),环境变量 `EDSL_GATE=1` 让 rt.js 加载时就打开。钩子是整个
+进程的,而且每次解析都多一次函数调用,所以留给宿主选择,不做成总开着;`check.sh` 在闸门测试之后 `export EDSL_GATE=1`,其后的
+全部运行时测试(rt.js 与真实的 Cordis,包括 whale、wmcp、pet 的改写)都在闸门下跑,照过。唯一要改的是 `test/worker.js`
+"逃出线程的子进程"一项:它演示的正是闸门要挡的东西,这一项里暂时关掉闸门。
+
+**管不到的**(都实测过,测试里作为已知漏洞断言它们照样拿到 `child_process`):
+- `process.getBuiltinModule("child_process")`:不经模块解析。lint 的 `global` 报(碰了 `process`)。
+- 借宿主的 `require`:`process.mainModule.require`(lint 报 `global`)、`require.main.require`、`module.parent.require`、
+  `require("module")._load`、`createRequire(宿主的路径)`。导入者是宿主模块。后四种 lint 也看不到,见下面"还没有做的"。
+- Node 的相对解析缓存:同一目录、同一请求字符串再 `require` 时,`Module._load` 直接命中缓存,不再解析,钩子不运行。所以与资源
+  模块同一目录的闭包载荷 `require` 同一个帮手模块时,闸门看不到这次引用,角色不会变严(lint 在这种情况下按闭包查,会报)。
+- 宿主已缓存的模块里的 `require`(见上,这是"宿主不受影响"的另一面)。
+- 原生插件里的代码,以及一切不经模块的效应:全局的 `setTimeout`、`WebSocket`、`fetch`、`fs.watch`。这些是 lint 的 `effect-api`。
+- lint 其余几条(`global`、`module-state`、`top-level`、`dynamic` 里的 `eval`)闸门都不管,仍只靠 lint。
+
+**保证的措辞。** 前提仍是"载荷通过 lint"(其余规则只有 lint 查)。闸门开着时,`effect-module` 一条从"lint 看到的写法"扩到
+"运行时真的发生的 `require`":载荷及其依赖(npm 包在内)真的 `require` 了被禁的模块,得到的是一次失败,而不是悄悄生效。
+措辞写成"载荷通过 lint,且运行时闸门没有拒绝时成立",除去上面的漏洞清单。仍是"诚实但出错的作者"级,不是安全边界:
+漏洞清单里每一条都是有意绕开时一行就做得到的。
+
+**测试**(都接进 `check.sh`,紧跟 lint):
+- `test/gate.js`(rt.js 上,13 项):闸门默认不开;闭包载荷直接 `require`(含 `node:` 前缀)、经帮手模块、模块顶层、`import()`
+  都被拒;效应模块表逐个核对(运行时与 lint 同一张表),`fs`、`path`、`crypto` 放行;资源模块直接与经帮手模块都放行;角色变严时
+  重查;Worker 脚本 `worker_threads`、计时器放行,`child_process` 在线程里被拒,顶层起子进程的 `test/workers/spawn.js` 报错退出;
+  宿主(测试自己、process 原语、宿主先加载的模块)不受影响;已知漏洞两项(`getBuiltinModule` 等四种写法、相对解析缓存)。
+- `test/gate.mjs`(真实的 Cordis,经适配层,4 项):适配层加载载荷用的是同一份 `I.lazy`/`payload`,不同的是环境(checker 的异步
+  钩子、打过补丁的 `Module._resolveFilename`、线程里的两种钩子)。闭包载荷被拒、资源模块放行、Worker 脚本在线程里查、卸载无泄漏。
+- 夹具在 `test/gate/`,不进 lint(它们故意违规)。
+
+变异检查,都让测试失败:不拒绝(两个测试都失败)、角色不沿 `require` 传递、角色变严不重查、宿主已缓存的模块也给角色("宿主不受
+影响"一项失败)、线程不预加载闸门、线程照传 `--import`(只有 `gate.mjs` 失败,`gate.js` 不带 `--import` 跑)、`roles.js` 的 Worker
+表去掉 `child_process`(闸门两个测试与 `test/lint.js` 一起失败,说明两边确实共用一张表)、`I.lazy` 按资源模块登记。
+
+**还没有做的**:`require.main`、`module.parent`、`require("module")` 这几种借宿主 `require` 的写法 lint 也报不出来,可以加进
+`dynamic`;相对解析缓存那一条要么接受,要么在 rt.js 里按载荷目录检查(把资源模块与闭包载荷放在不同目录就不会碰上);SES
+Compartment(isolation.md 课题 2)才能把全局一类也管起来。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -1438,7 +1504,9 @@ edsl-pet  inject webServer agentDefaultModel credentials llm commands connection
 3. ~~**异步初始化**:外部读取操作,还是一律移到反应中?~~ 已定为确定的外部读取(`errors/Async.v`,6.2 第 4 条)。
 4. ~~**可选依赖的重载语义**:可选提供者出现时是否一定重载依赖者?不重载则合流取决于时机。~~
    已定为出现与消失都重载(EXTENSIONS.md 1.2);"出现时不重载"的写法不建模,运行期才读的服务放进反应。
-5. **载荷隔离的强度**:只靠 lint,还是在运行时用 `vm`/Realm 之类加一层隔离?(lint 已有,10.15;运行时隔离仍未定。)
+5. **载荷隔离的强度**:只靠 lint,还是在运行时用 `vm`/Realm 之类加一层隔离?(lint 已有,10.15;运行时的模块闸门已有,10.22,
+   只管 `effect-module` 一条,可选;research/isolation.md 的结论是不用 `vm`、ShadowRealm 与进程级权限模型,SES Compartment
+   是否与宿主共存仍未定。)
 6. ~~**键卫生进语言的方式**~~ 已定(10.18):`#:provide` 是私有的,`#:export` 列导出名与优先级,`#:local` 是私有依赖;OCaml 版用 `~provide`、`?export`、`?local`。原来的问题:`#:provide` 拆成私有与导出两个列表,还是每个 `provide` 带可见性?
    私有键按实例区分(K3),OCaml 版的多态变体键集怎样表达"实例"?
 

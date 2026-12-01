@@ -7,6 +7,7 @@ const path = require("path");
 const http = require("http");
 const assert = require("assert");
 const { Manager, I, prim, prims } = require("../runtime/rt.js");
+const gate = require("../runtime/gate.js");
 const timer = require("../payload/timer.js");
 
 const P = require(path.resolve(process.argv[2]));
@@ -88,15 +89,20 @@ const first = (w, event) => new Promise((r) => w.on(event, r));
   });
 
   await check("逃出线程的不在逆之内: 线程里起的子进程在 terminate 之后还活着 (所以 lint 禁 child_process)", async () => {
-    const b = m.install(program("spawn", ["test/workers/spawn.js"]));
-    m.settle();
-    const [w] = handles(m, b);
-    const { child } = await within(first(w, "message"));
-    m.dispose(b);
-    m.settle();
-    await within(w.exited);
-    assert.ok(alive(child));
-    process.kill(child, "SIGKILL");
+    // 模块闸门 (EDSL_GATE=1) 会在线程里拒绝这个 require (test/gate.js 查); 这里演示的正是它要挡的, 暂时关掉
+    const off = gate.active() ? gate.useGate() : null;
+    if (off) off();
+    try {
+      const b = m.install(program("spawn", ["test/workers/spawn.js"]));
+      m.settle();
+      const [w] = handles(m, b);
+      const { child } = await within(first(w, "message"));
+      m.dispose(b);
+      m.settle();
+      await within(w.exited);
+      assert.ok(alive(child));
+      process.kill(child, "SIGKILL");
+    } finally { if (off) gate.useGate(); }
   });
 
   await check("脚本不存在: 获取同步被拒 (不等 online), fiber 失败, 已获取的前缀照常释放", () => {
