@@ -17,8 +17,8 @@ import { Context } from '@deepseek-ai/cordis'
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-pet-'))
 process.env.DSH_PET_IN_PROCESS = '1'
 // 不连外网: 原插件的轮询在装上时就按 IP 定位并请求天气 (loops.ts -> environment.ts; ip-api.com, ipwho.is, uapis.cn).
-// 真去请求时, 卸载那一刻连接可能还在,
-// undici 的连接超时时钟就被算成残留的计时器, 结果取决于网络快慢. 这里一律答 503: 原插件对 4xx/5xx 不重试
+// 真去请求时, 卸载那一刻连接可能还在, undici 的连接超时时钟就被算成残留的计时器, 结果取决于网络快慢.
+// 这里一律答 503: 原插件对 4xx/5xx 不重试
 // (fetch-json.ts), 所以也不会留下重试的等待. 请求在卸载后是否停止不在 EDSL 的保证里 (docs/EDSL.md 5.2).
 const fetched = []
 globalThis.fetch = async (url) => { fetched.push(String(url)); return new Response('', { status: 503 }) }
