@@ -380,7 +380,59 @@ Racket 的类是一等值,mixin 是"以超类为参数的类",trait 是可以逐
 ### 排序建议
 
 先做 A(含接口检查):几乎零成本,补上 3.2 第 3 条,也能用现有对拍检验。C 有现成的动机(L4 的发现),可以只写设计说明。
-B 等真实宿主上出现更多包装目标再定。E(含 D)与 F 都先在审计的包装目标上做分类与统计,两者可以一起统计,再决定是否形式化。
+B 等真实宿主上出现更多包装目标再定。E(含 D)与 F 的统计已经做了(见下面的统计一节):E 值得形式化,角色定为观察、改参数、
+改结果、认领、包住动态范围的观察五种;F 缩小为"对象目标的原子 put",不做 mixin 式整体组合。
+
+### 统计:审计插件里的包装目标(2026-12-01)
+
+课题 E、F 的第一步。来源:PRIMITIVES.md 第 2 节、LAYERS.md 2.2 节的清单,与 docs/plugin-audit/ 中所有提到猴补丁、替换方法的条目;
+每一条都回到 `D:\dsh-plugins` 下的插件源码核对(版本见表)。只统计"把函数换成自己的函数"的目标;进程级设置
+(whale-widget 的 `dns` 解析序、dshmarket 的 undici dispatcher)是值层,不在表内。
+
+| # | 插件(版本) | 目标 | 成组 | 调原函数 | 改参数 | 改结果 | 截住调用 | 源码 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | dsh-context 0.87.1 | `tools.register`,每个经 `internal/get` 拿到的 `tools` 实例 | 否 | 总是 | 否 | 是:把返回的 disposer 再包一层,用于清掉归因记录 | 否 | `lib/index.js` 函数 `qo` |
+| 2 | qqbot 0.5.5 | `userQuestions.ask` | 否 | 非 QQ 会话时 | 否 | 否 | QQ 会话的提问被截走 | `lib/features/question-channel.js:33-50` |
+| 3 | mobile-plugin 0.5.97 | `webServer.register`、`registerUpgrade` | 是,2 个 | 不在自己换代时 | 是:每个插件的 handler 都包上在途计数 | 否 | 自己换代期间的登记转进自己的分发表 | `lib/index.js:152-180`,`lib/shell/runtime.js:149-164` |
+| 4 | cost-meter 1.9.85 | `ChildProcess.prototype.spawn`(进程全局) | 否 | 总是 | 启动 billion-context 时加 `--import` 与环境变量 | 否 | 否 | `lib/bootstrap.js` 函数 `Ot` |
+| 5 | cost-meter 1.9.85 | `web.search`、`web.fetch`,每个 `web` 实例 | 是,2 个 | 总是 | 否 | 否 | 否:`monitor.run` 包住调用的动态范围,只做计量 | `lib/native-search-billing.js:395-420` |
+| 6 | cost-meter 1.9.85 | undici 请求对象的 `onData`,每个请求一次 | 否 | 总是 | 否 | 否 | 否:调用前抓取数据 | `lib/native-search-billing.js:206-219` |
+| 7 | archive-manager 1.4.1 | `workspaceRegistry` 实例 | 是:36 个方法,外加原型上的 typert 描述符与 `typertRemote` 字段 | 仅 `unarchiveSession` 调原函数 | 否 | `unarchiveSession` 改返回值 | 否 | `lib/workspace.js:1236-1281` |
+| 8 | ds-harness-remote 0.6.7 客户端 | `window.fetch` | 否 | 是,改写路由后调用 | 是 | 有响应前检查(`beforeResponse`) | 否 | `dist/client.js:7570-7579` |
+| 9 | ds-harness-remote 0.6.7 客户端 | `fileUpload.post` | 否 | 从不 | — | — | 整个换掉 | `dist/client.js:7782-7797` |
+| 10 | dsh-pet 0.4.9 客户端 | `commandUi.candidates` | 否 | 总是 | 否 | 是:给菜单行补标题与图标,已有图标时不覆盖 | 否 | `src/client/command-faces.ts:31-64` |
+
+说明:
+
+- 第 7 条的 36 个方法里,对照宿主源码(`D:\deepseek-harness\packages\workspace\workspace\src\index.ts`)只有 `unarchiveSession`
+  是覆盖,其余 35 个是**新增**的方法。这正是"把一个子类(mixin)应用到一个现成实例上"。
+- 第 3 条对**所有**插件的路由登记都包上计数,源码注释说明原因是"webServer 没有中间件机制"。
+- **清单更正。** PRIMITIVES.md 与 LAYERS.md 2.2 节把"dsh-remote 客户端 `sidebarRight.openTab`"列为猴补丁。
+  在 dsh-remote 1.3.1 的源码中只找到对 `openTab` 的调用,审计 `dsh-remote.md` 也没有这一条,所以本表不计。
+- cost-meter 客户端会绕过另一个插件装在 `window.__ModuleLoader__` 上的 `load` 包装(审计 `dsh-cost-meter.md` 第 30 行)。
+  装这层包装的插件不在 26 个审计对象里,本表不计。
+
+**按角色归类**(一条可以落进多类):
+
+| 角色 | 条目 | 个数 | 在课题 E 中的形式 |
+|---|---|---|---|
+| 只观察,不改任何东西 | 5、6 | 2 | before/after;第 5 条要包住动态范围,需要一个"环绕但必须调原函数"的观察角色 |
+| 改返回值 | 1、7(`unarchiveSession`)、8、10 | 4 | 对结果的变换,按全序依次作用 |
+| 改参数 | 3、4、8 | 3 | 对参数的变换,按全序依次作用 |
+| 有条件地截住调用 | 2、3 | 2 | "认领"角色:按全序问每层是否认领,第一个认领者处理,都不认领才走基函数;对应 CLOS 的 `or` 组合 |
+| 整个换掉 | 9 | 1 | 不是包装,是函数值上的值层(同优先级的两个替换就是值层冲突) |
+| 新增成员 | 7 | 1 | 不是层;审计的升级路径是另 provide 一个服务 |
+
+**对课题 E 的结论。** 10 个目标里,没有一个需要不受限的 around(可以不调原函数,又可以任意改参数和结果)。
+除了第 9 条(值层)和第 7 条的新增成员(另立服务)之外,其余都能落进五个角色:观察、改参数、改结果、认领、包住动态范围的观察。
+这比初稿估计的乐观:初稿说"审计里的包装多数要改参数或返回值",这一点属实,但改参数和改结果都可以做成所有者控制的变换角色,
+不必把 `next` 交给层。真正会截住调用的只有"认领",它有明确的语义(第一个认领者),冲突也可以报告(同一请求被两层认领)。
+变换角色不可交换,所以全序仍然必要;课题 E 保证的是"基函数总会运行(认领除外),层不能截住别的层",不是可交换。
+
+**对课题 F 的结论。** 成组的有 3 条(3、5、7)。第 3、5 条各是 2 个方法,组内不互相调用,拆成各方法链上同 `tag` 的层即可,
+成组只影响 put 的原子性。第 7 条是唯一真正的 mixin 式成组(大量新增方法加一个覆盖,方法之间经 `this` 互调),
+但它的主体是"新增成员",不该做成层。所以课题 F 的收益比预想的小:做成"对象目标 = 若干方法链的原子 put"就够了,
+不必引入 mixin 式的整体组合。
 
 ## 5. 与其余报告的关系
 
