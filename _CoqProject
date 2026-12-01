@@ -15,6 +15,7 @@ theories/Ordering.v
 theories/Recovery.v
 theories/Runtime.v
 theories/Progress.v
+theories/Waits.v
 theories/CatalogExtension.v
 theories/Termination.v
 theories/Confluence.v
@@ -49,6 +50,7 @@ theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v
 theories/Ext/OptTermination.v
 theories/Ext/Orchestrator.v
+theories/Ext/ESR.v
 theories/Ext/Intersect.v
 theories/Ext/IntersectLive.v
 theories/Ext/ExtOrdering.v

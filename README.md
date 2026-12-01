@@ -79,6 +79,7 @@ sh build.sh
 | `Calculus.v` | the lifecycle calculus: programs, fibers, bindings, the step function |
 | `Examples/Basic.v` | computed runs |
 | `Preservation.v` … `Termination.v` | well-formedness, ordering, recovery, progress, termination |
+| `Waits.v` | waiting and rank: deadlock freedom as one rule-independent lemma (`WaitsOn`, `client_above`, `waits_above`, `blocked_waits`, `rank_progress`, `quiet_settled_by_waits`) |
 | `Confluence.v` | confluence of control states (no spawn) |
 | `ServiceSeq.v` | replaying operations on one service: removal, permutation |
 | `StateInv.v`, `Episode.v` | confluence parts 1–2: the single-run invariant; ideal traces |
@@ -97,6 +98,7 @@ sh build.sh
 | `Ext/OptSpawn.v` | optional dependencies: confluence with spawn, children without optional dependencies (`xspawn_confluence`) |
 | `Ext/OptRecovery.v`, `Ext/OptTermination.v` | optional dependencies: recovery exactness and termination (`xrecovery_exact`, `xrecovery_from_init`, `xtermination`, `xtermination_reachable`) |
 | `Ext/Orchestrator.v` | extension: orchestrators as input sources; tiers 0–2 for orchestrated runs; confluence up to a permutation of the survivors (`orch_wf`, `orch_live`, `orch_recovery`, `dynamic_agree_perm`, `install_order`) |
+| `Ext/ESR.v` | eventually stable reconciliation in Anvil's shape: after the last input, every schedule terminates, the quiet end is settled and matches the static assembly (`esr`, `esr_unique`, `drun_lrun`) |
 | `Ext/Intersect.v`, `Ext/IntersectLive.v` | extension: payload-indexed reactions; an effect lives within its parent and its providers; safety, recovery, termination, no deadlock (`effect_within`, `ieffect_exact`, `itermination`, `iquiet_settled`) |
 | `Ext/ExtOrdering.v` | who may move a value, on extended runs (`xvalue_moves`, `ivalue_moves`) |
 | `Ext/Examples.v` | worked examples: an optional dependency under two schedules; an agent with an attached effect |
@@ -113,6 +115,8 @@ sh build.sh
 | Disposing a runtime effect is exact, whatever other fibers did | `Runtime.v`: `effect_exact`, `effect_exact_inactive` |
 | Isolation keeps every component-level hypothesis | `Derived.v`: `scoped_bounded`, `scoped_total`, `scoped_rank`, `scoped_ind` |
 | Progress (quiet states are settled) | `Progress.v`: `quiet_settled`, `progress`, `progress_reachable` |
+| No deadlock as an instance of one lemma: waiting climbs `Above`, and a set where everyone waits on someone higher in a well-founded order is empty | `Waits.v`: `waits_above`, `client_above`, `blocked_waits`, `rank_progress`, `quiet_settled_by_waits` |
+| Eventually stable reconciliation (Anvil's ESR) with static assembly as the desired state, no fairness needed | `Ext/ESR.v`: `esr` |
 | Termination of lifecycle runs | `Termination.v`: `termination`, `no_infinite_run`, `termination_reachable` |
 | Confluence, control states, no spawn | `Confluence.v`: `control_confluence`, `exists_quiet` |
 | Confluence, service states, no spawn | `StateConf.v`: `state_confluence` |

@@ -291,6 +291,12 @@ acquire/release 加上 Jacobs、Balzer 的拥有者回收纪律。
 
 ### 课题 A:等待关系与按秩无死锁的抽象
 
+**状态(2026-12-01):已完成**,`theories/Waits.v`。与下面的设想相比:`WaitsOn` 把客户引用与 `USpawn` 子 fiber 两种等待放在一起;
+`blocked_waits` 在 quiet 状态下陈述(还要求子 fiber 不能 `LRemove`,这由 quiet 给出);`rank_progress` 写成与演算无关的一般引理
+(集合里每个元素都等一个良基序上更高的元素,则集合为空);`client_above` 是 Principle 5 的读法(客户引用来自更高的 fiber)。
+`quiet_settled_by_waits` 用这几条重证了 `Progress.quiet_settled`。`Ext/OptProgress.v` 的 `xquiet_settled` 没有改用,要看它经过的
+转换再定。
+
 - **目标**:把 `Progress.quiet_settled` 中沿 `Above` 的归纳抽成一条与具体规则无关的引理,让"卸载无死锁"
   成为两条局部条件的推论:(1)等待只指向秩更高的 fiber;(2)没被挡住的未稳定 fiber 总能走。这样与优先级类型的
   对应从"证明形状相同"变成"同一条引理的实例",并把拥有者/客户引用的结构(2.3)显式写出。
