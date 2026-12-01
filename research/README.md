@@ -110,7 +110,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 |---|---|---|---|---|
 | 6 | 抽取 `step`,对 `edsl/runtime/rt.js` 和真实 Cordis 做落定粒度的 lockstep 测试 | 验证 T1 | 复用 checker;检查的是运行时这一环的信任假设 | 完成,超出计划:逐步对拍,覆盖到各扩展 |
 | 7 | 监督者作为编排扩展 | 结构化并发 C2 | `scomps` 不看 `IReset`/`IRestart`,所以"重启的次数与时机不影响合流"几乎可以直接由 `dynamic_agree` 得到 | 未做;动机因 errors/ 而减弱 |
-| 8 | 沿依赖边收窄 `Hind`,证明多个 fiber 整体撤销的恢复精确性 | 可逆 2 | 减弱服务义务;依赖第 2 项的嵌套引理 | 未做;按令牌撤回的 `TokenContrib` 已满足原有恢复定理,收益主要在贡献模型之外的服务。CONTRIB.md 待定问题 6(把恢复前提从 `RevertIndep` 弱化到 `RevAfter`)是另一个收窄 `Hind` 的方向,可以一起考虑 |
+| 8 | 沿依赖边收窄 `Hind`,证明多个 fiber 整体撤销的恢复精确性 | 可逆 2 | 减弱服务义务;依赖第 2 项的嵌套引理 | 未做;按令牌撤回的 `TokenContrib` 已满足原有恢复定理,收益主要在贡献模型之外的服务。CONTRIB.md 待定问题 6(把恢复前提从 `RevertIndep` 弱化到 `RevAfter`)是另一个收窄 `Hind` 的方向,可以一起考虑。按值的 `Contrib` 已经经令牌版精化得到 `contrib_meet` 下的恢复(2026-12-01,`Services/TokenRefine.v`),一般的 `RevAfter` 版仍未做 |
 | 9 | 能力化的 EDSL 运行时;余效应推断与跨插件相遇检查 | 效应 B、C | 让审计中的 S3 写法写不出来;把 `Covers G` 变成链接期检查 | 部分:能力对象、载荷 lint、`seal`;运行时隔离与 TS 扫描未做 |
 | 10 | TLA+ 有界精化;服务操作的线性一致性测试 | 验证 T4、T3 | 回答"放宽某个原子性假设会不会坏"这类在 Rocq 里改起来很贵的问题 | 未做 |
 

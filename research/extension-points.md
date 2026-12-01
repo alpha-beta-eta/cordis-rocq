@@ -253,8 +253,10 @@ CRDT 给出收敛;本仓库还要"撤回等于影子执行",这在 CRDT 文献�
 
 ### 课题 1:`RevAfter` 版恢复定理,借用 CRDT 收敛证明的骨架
 
-**状态(2026-12-01):未完成,难度上调。** 直接换成 `RevAfter` 不够:恢复的证明在部分撤过的中间状态上挪动待撤逆,还要求逆与外来撤销
-可交换,`RevAfter` 两样都不提供。两条可行的路见 [recheck.md](recheck.md) 第 3 节的补记。
+**状态(2026-12-01):对 `Contrib` 经精化完成,一般形式未做。** 直接换成 `RevAfter` 不够:恢复的证明在部分撤过的中间状态上挪动待撤逆,
+还要求逆与外来撤销可交换,`RevAfter` 两样都不提供。两条可行的路见 [recheck.md](recheck.md) 第 3 节的补记。按值的 `Contrib` 走了第二条:
+`Services/TokenRefine.v` 的 `contrib_meet_recovery`,不改 `Recovery.v`,前提是提供的初始状态为空。`FrozenContrib` 与 `Listeners`
+仍没有恢复推论,下面的做法仍是它们的路。
 
 - **目标。** 把 `recovery_exact` 的服务前提从 `RevertIndep`(任意状态)换成 `RevAfter`(操作发生之后的状态),
   使 `FrozenContrib`、`Listeners` 这类按值撤回的服务直接适用。这是 recheck.md 第 3 节已排进第二梯队的课题,本节补方法。

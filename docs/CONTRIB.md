@@ -123,10 +123,11 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 | `contrib_revertible` | 恢复层的服务假设对 `contrib_rev` 成立：`contrib_meet` 再要求两次贡献的条目不同 |
 | `covers_rev_no_read` | 不读，且没有两个 fiber 会贡献同一个条目时，`Covers contrib_rev` 成立 |
 | `contrib_recovery` | 汇总定理的恢复层读到 `resolve` 上：fiber 卸载后，每个名字的解析结果与略去它全部操作的影子执行相同 |
+| `contrib_meet_recovery` | ([`TokenRefine.v`](../theories/Services/TokenRefine.v)) 恢复在 `contrib_meet` 下也成立，两个 fiber 可以贡献同一条目：`Contrib` 上的运行与 `TokenContrib` 上的同一串标签逐步相关，令牌版的恢复擦除令牌后就是按值的恢复，且精确到排列。前提是提供的初始状态为空 |
 
 原计划的 `contrib_no_fail` 不单独陈述：`contribute_total` (E6a) 已经说明 `Contribute` 从不失败，撞名因此不会让 fiber 失败，合流定理的 `NoFailed` 前提不会因撞名而落空。
 
-**恢复层为什么要求条目不同。** 汇总定理的恢复层要求逆在**任意**状态上都与对方的操作独立 (`RevertIndep`)，而不只是在操作发生之后的状态上 (合流层的 `RevAfter`)。从一个不含 `e` 的状态里删一个 `e` 什么也不做，再补上一个 `e` 就多出来了，所以两次相同的贡献在这样的状态上不独立。这些状态在真实执行中到不了，但定理的陈述覆盖它们。E6d 的标记让不同组件的条目天然不同；剩下的情形是同一个组件的两个副本 (不提供键、可以有多个 fiber 的组件) 贡献同一条目，需要单独排除，或者把恢复定理的前提也弱化到"操作发生之后"。后者是对核心的改进，留作未决问题。
+**恢复层为什么要求条目不同。** 汇总定理的恢复层要求逆在**任意**状态上都与对方的操作独立 (`RevertIndep`)，而不只是在操作发生之后的状态上 (合流层的 `RevAfter`)。从一个不含 `e` 的状态里删一个 `e` 什么也不做，再补上一个 `e` 就多出来了，所以两次相同的贡献在这样的状态上不独立。这些状态在真实执行中到不了，但定理的陈述覆盖它们。E6d 的标记让不同组件的条目天然不同；剩下的情形是同一个组件的两个副本 (不提供键、可以有多个 fiber 的组件) 贡献同一条目，需要单独排除，或者把恢复定理的前提也弱化到"操作发生之后"。后者是对核心的改进，留作未决问题。对 `Contrib` 本身另有一条不改核心的路，已经走通：`TokenRefine.v` 的 `contrib_meet_recovery` 经令牌版得到 `contrib_meet` 下的恢复 (见待定问题 6)。
 
 `Services/ContribOrder.v` (E6c，已完成，不依赖任何公理)：
 
@@ -279,4 +280,4 @@ DSH_HOST=dsh-host-contrib sh run.sh whale-contrib scenarios/whale.json dsh-whale
 3. **`chain_perm` 要求全序。** 两个条目在 (优先级, 标记, 值的键) 上完全相同时，它们是同一个组件的两次相同贡献，排序结果仍唯一。但"值的键"在宿主里要能比较，处理器函数本身不可比较，需要用登记时给的名字。
 4. **与 `Registry` 的关系。** `Registry` 的"先到者生效"不是置换不变的，所以 `Registry` 不是贡献键的特例。两者会长期并存：现有的 owned 登记 (`tools.register`) 满足 `Registry` 的前提即可，贡献键给想要"按构造合流"的宿主一个更强的选项。
 5. **键层面的推广。** 若把 `PProvide` 的冲突也改成"候选都挂着，按优先级确定一个"，`dshRemote` 一类问题也能按构造合流。这需要改演算的绑定规则，与本文分开做。
-6. **其他服务的恢复前提能否弱化到"操作发生之后"。** 合流层用的 `RevAfter` 只在操作已经发生的状态上要求独立。恢复层的 `RevertIndep` 要求在任意状态上独立，所以按值撤回的抽象 `Contrib` 使用 `contrib_rev`。按令牌撤回的 `TokenContrib` 已经在 `contrib_meet` 下满足原有恢复定理。核心恢复定理能否改用 `RevAfter`，以及这是否足以支持 `Listeners`，仍待单独评估。
+6. **其他服务的恢复前提能否弱化到"操作发生之后"。** 合流层用的 `RevAfter` 只在操作已经发生的状态上要求独立。恢复层的 `RevertIndep` 要求在任意状态上独立，所以按值撤回的抽象 `Contrib` 使用 `contrib_rev`。按令牌撤回的 `TokenContrib` 已经在 `contrib_meet` 下满足原有恢复定理。[`TokenRefine.v`](../theories/Services/TokenRefine.v) 把这个结论搬回 `Contrib`：两边的运行逐步模拟 (`sim_step`、`sim_run`)，由 `token_contrib_recovery` 擦除令牌得到 `contrib_meet_recovery`，前提是提供的初始状态为空 (初始条目没有令牌)。核心恢复定理能否改用 `RevAfter`，以及这是否足以支持 `Listeners`，仍待单独评估；[research/recheck.md](../research/recheck.md) 第 3 节的补记说明直接替换不够。

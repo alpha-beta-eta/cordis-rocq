@@ -40,6 +40,7 @@ theories/Services/ContribConf.v
 theories/Examples/LiveReadSchedules.v
 theories/Services/ContribOrder.v
 theories/Services/TokenContrib.v
+theories/Services/TokenRefine.v
 theories/Services/Layer.v
 theories/Ext/Optional.v
 theories/Ext/OptProgress.v

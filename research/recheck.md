@@ -168,6 +168,13 @@ README 总体结论第 1 条说,没有哪个领域同时具备"共享可变服�
 
 两条都是大改动,工作量从"中"上调为"大"。
 
+**补记(2026-12-01,第二条已做)**:`theories/Services/TokenRefine.v`。`Sim` 按擦除把 `Contrib` 上的状态与 `TokenContrib` 上的状态
+相关:绑定与影子存储差一个排列,撤销项经共享的操作日志一一对应(`rf e` 对 `wtok t`,日志在 t 处记着 `Contribute e`)。`sim_step` 证明
+同一个标签在两边都走得通并保持 `Sim`,影子存储一起走;`contrib_meet_recovery` 由 `token_contrib_recovery` 擦除得到。起作用的不变式是
+`sm_pend`:每个待撤的贡献 (t, e) 仍在它的绑定里,若它不属于被跳过的 fiber,也仍在影子存储里。于是按令牌撤回擦除之后恰好删掉一个 e,
+相同条目的问题不再出现。限制:提供的初始状态必须为空(`EmptyP`),初始条目没有令牌;`FrozenContrib`、`Listeners` 不受益,第一条路
+仍未做。
+
 ## 4. 仍然成立的判断
 
 逐份看过之后,下面这些判断不受后来工作的影响:
