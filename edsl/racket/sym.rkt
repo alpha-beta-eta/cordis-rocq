@@ -242,16 +242,23 @@
   (define (see! kind k) (hash-update! seen kind (λ (s) (cons k s)) '()))
   ;; 走一条路径 (反应中的路径 reacting? = #t)
   ;; scoped: 当前反应的作用域端口 (可以 put, 不必声明)
+  ;; 启动路径上, 对自己提供的键 (不是依赖) 的读写要在同一路径上的 provide 之后 (theories/ProvCheck.v 的 ProvOK:
+  ;; 否则演算以 EUnresolved 失败). 反应在 Active 之后运行, 自己的键都已提供, 不查.
   (define (walk path reacting? [scoped '()])
+    (define provided '())
+    (define (own! k)
+      (when (and (not reacting?) (member k prv) (not (member k inj)) (not (member k provided)))
+        (err! "use of ~a before provide" k)))
     (for ([ev path] #:unless (symbol? ev))
       (case (car ev)
-        [(read) (see! 'read (cadr ev))
+        [(read) (see! 'read (cadr ev)) (own! (cadr ev))
                 (unless (member (cadr ev) (append inj prv)) (err! "undeclared key ~a" (cadr ev)))]
         [(read?) (see! 'read? (cadr ev))
                  (unless (member (cadr ev) opt) (err! "undeclared optional key ~a" (cadr ev)))]
-        [(put) (see! 'put (cadr ev))
+        [(put) (see! 'put (cadr ev)) (own! (cadr ev))
                (unless (member (cadr ev) (append inj prv scoped)) (err! "undeclared key ~a" (cadr ev)))]
         [(provide) (see! 'provide (cadr ev))
+                   (set! provided (cons (cadr ev) provided))
                    (when reacting? (err! "provide in reaction ~a" (cadr ev)))
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
         [(spawn) (see! 'spawn (cadr ev))]

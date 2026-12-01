@@ -92,6 +92,9 @@ sh build.sh
 | `Examples/Composed.v` | a registry and listeners side by side |
 | `Derived.v` | derived forms: isolation as a key renaming of the table; the availability check |
 | `Summary.v` | the summary theorem: service specification (two tiers) and component obligations |
+| `ProvCheck.v` | a per-component check on what programs provide (`ProvOK`): it gives `TotalProv`, and a checked program never fails by itself with `EConflict` or `EUnresolved` (`provok_total`, `checked_no_self_fail`, `summary_confluence_checked`) |
+| `Structured.v` | structure of executions: lifetimes nest along parent and dependency edges; a failure changes no other fiber's target except through retired children; every fiber resting Inactive at a settled state has a blame chain (`installed_closed`, `gone_forever`, `fail_step_local`, `unload_local`, `retire_local`, `blame_chain`) |
+| `Predict.v` | the final Active set computed from the component table, by recursion on rank (`predict_settled`, `predict_static`) |
 | `Services/Tiers.v` | the two tiers on three services: registry, listeners, a variable store |
 | `Ext/Optional.v`, `Ext/OptProgress.v` | extension: optional dependencies, by reduction to the core (`xstep_core`, `xstep_conservative`, `xwf_reachable`, `xquiet_settled`) |
 | `Ext/OptConfluence.v`, `Ext/OptState.v` | optional dependencies: confluence without spawn, control states and service states (`xcontrol_confluence`, `xstate_confluence`) |
@@ -104,6 +107,7 @@ sh build.sh
 | `Ext/Examples.v` | worked examples: an optional dependency under two schedules; an agent with an attached effect |
 | `Ext/ExtSummary.v` | the summary theorem for the three extensions: obligations bundled, four tiers each (`xsum_*`, `osum_confluence`, `isum_*`) |
 | `Ext/OptDynamic.v` | optional dependencies: confluence under interleaved orchestration; static assembly (`xdynamic_agree`, `xdynamic_confluence`, `xstatic_assembly`) |
+| `Ext/Reluctant.v` | a counterexample: with OSGi DS's reluctant policy (reload only when an optional key goes, not when it appears) two schedules from the same inputs end quiet in different states (`reluctant_not_confluent`) |
 
 ## Metatheory map
 
@@ -133,6 +137,12 @@ sh build.sh
 | A fiber loading by itself to Active reaches the store `denote` gives; its new undo items compose to `denote`'s inverse | `Bridge.v`: `lone_denote` |
 | Dispatch on the ordered bus admits no equivalence under which registrations commute | `Observe.v`: `bus_no_commute` |
 | Summary: specification + obligations give safety, liveness, recovery, confluence | `Summary.v`: `summary_wf`, `summary_live`, `summary_recovery`, `summary_confluence`, `summary_static` |
+| `TotalProv` and no self-caused `EConflict`/`EUnresolved` follow from a syntactic check of each program | `ProvCheck.v`: `provok_total`, `provinv_reachable`, `provok_no_self_fail`, `checked_no_self_fail`, `summary_confluence_checked`, `summary_static_checked` |
+| Lifetimes nest along parent and dependency edges; a freed name stays free | `Structured.v`: `installed_closed`, `gone_forever`, `popped_child_gone` |
+| Failure is local: the failing step and the unload after it move no target but those of retired children | `Structured.v`: `fail_step_local`, `unload_local`, `retire_local` |
+| Why a fiber is not running: a finite chain ending at a key nobody provides or a failed provider | `Structured.v`: `blame_chain`, `blame_chain_reachable` |
+| The final Active set is predicted from the table before running | `Predict.v`: `predict_settled`, `predict_static` |
+| Reluctant optional references are not confluent | `Ext/Reluctant.v`: `reluctant_not_confluent` |
 
 ## Service coverage
 

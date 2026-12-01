@@ -309,14 +309,21 @@ module Ana = struct
     let see kind k = Hashtbl.replace seen kind (k :: (try Hashtbl.find seen kind with Not_found -> [])) in
     let mem k l = List.mem k l in
     (* scoped: 当前反应的作用域端口 (可以 put, 不必声明) *)
+    (* 启动路径上, 对自己提供的键 (不是依赖) 的读写要在同一路径上的 provide 之后 (theories/ProvCheck.v 的 ProvOK) *)
     let rec walk reacting scoped (es, _) =
+      let provided = ref [] in
+      let own k =
+        if (not reacting) && mem k p.d.provide && not (mem k (p.d.inject @ p.d.local)) && not (mem k !provided)
+        then err ("use of " ^ k ^ " before provide")
+      in
       List.iter
         (function
-          | Read k -> see "read" k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
+          | Read k -> see "read" k; own k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
           | ReadOpt k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
-          | Put (k, _) -> see "put" k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped)) then err ("undeclared key " ^ k)
+          | Put (k, _) -> see "put" k; own k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped)) then err ("undeclared key " ^ k)
           | Provide k ->
               see "provide" k;
+              provided := k :: !provided;
               if reacting then err ("provide in reaction " ^ k);
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
           | Spawn n -> see "spawn" n

@@ -64,6 +64,7 @@ if (llm) { ... 登记 A ... } else { ... 登记 B ... }
 - 出现和消失两个方向都重载。
 - 否则 S 取决于提供者恰好何时激活,终态与调度有关,合流必然失败。
 - "可选依赖出现时不重载"的写法不建模。它只能保住第 0–2 层;运行期才去读的服务应放进反应 (`O-React`)。
+  这样写合流就不成立:`theories/Ext/Reluctant.v` 把它写成 `rstep` (只在选中的可选键消失时重载,即 OSGi DS 默认的 reluctant 策略),在 `Ext/Examples.v` 的系统上,同样的输入、两种调度都停在无失败的 quiet 状态,B 的在场集与登记的工具却不同 (`reluctant_not_confluent`)。
 
 **可选依赖不阻止激活。** fiber 是否 Active 只取决于必需依赖。
 

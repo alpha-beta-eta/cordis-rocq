@@ -309,7 +309,7 @@ EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行
 | 未声明的键 | 展开期报错,中文信息,指向源码位置 | 类型错误:"does not allow tag(s) `Agents" |
 | 反应中 provide | 展开期报错 | 类型错误:反应的 `'p` 是 `no_provide` |
 | 宿主层面检查结果 | 写不出来,但报错是 syntax-parse 的通用信息 | 模式匹配写不出来;**多态相等 `=` 能通过类型检查**,只在生成时因比较函数值而抛异常 |
-| 完整提供、有秩 | 分析器 | 分析器(与 Racket 相同的报告) |
+| 完整提供、有秩、provide 之前不用自己的键 | 分析器 | 分析器(与 Racket 相同的报告) |
 | 声明列表 ⊆ 键集 | 展开期 | 类型(列表中的键必须在标注里) |
 | 键集 ⊆ 声明列表 | 展开期 | 只能靠分析器 |
 | 作者的负担 | 无标注 | 每个插件要写键集标注;插件名与键名会互相遮蔽 |
@@ -1496,6 +1496,17 @@ Worker 脚本在自己的线程里查:同步钩子不被线程继承,闸门开�
 **还没有做的**:`require.main`、`module.parent`、`require("module")` 这几种借宿主 `require` 的写法 lint 也报不出来,可以加进
 `dynamic`;相对解析缓存那一条要么接受,要么在 rt.js 里按载荷目录检查(把资源模块与闭包载荷放在不同目录就不会碰上);SES
 Compartment(isolation.md 课题 2)才能把全局一类也管起来。
+
+### 10.23 provide 之前不用自己的键(2026-12-01)
+
+分析器原来查三项与提供有关的事:未声明的 provide、反应中的 provide、每条到 `done` 的路径恰好提供每个声明的键一次。
+`theories/ProvCheck.v` 的 `ProvOK` 还要求第四项:启动路径上对自己提供的键(不是依赖)的 `read`/`put` 要在同一路径上的
+`provide` 之后,否则演算里这一步以 `EUnresolved` 失败。两版分析器都补上了这一项(报告为 `use of k before provide`),
+反应不查(反应在 Active 之后运行,自己的键都已提供)。反例 `racket/bad/early.rkt` 与 OCaml 的 `Negative.Early`
+由分析器拒绝;examples、dsh、layers 三组的分析输出不变,两版仍逐字相同。
+
+分析器对续延取符号值、对 `if` 取两支,是 `ProvOK` 对全部操作结果量化的保守近似:展开得到的每条路径都过了检查,
+Rocq 一侧的判断就成立。`ProvOK` 带来的结论(`provok_total`、`checked_no_self_fail`)见 README 的 Metatheory map。
 
 ## 11. 待定问题
 

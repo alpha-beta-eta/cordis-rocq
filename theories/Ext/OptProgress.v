@@ -14,13 +14,15 @@
       the children present in [γ]; no lifecycle rule reads handler lists, so
       [progG γ] and [prog'] take the same lifecycle steps.
     - The core asks that the relation "provides a key the other declares,
-      or may spawn it" have no infinite ascending chain. Here a rank on base
+      or may spawn it" have no infinite ascending chain; the core theorem
+      used is [Waits.quiet_settled_by_waits], so waiting climbs that
+      relation by [waits_above]. Here a rank on base
       components rises along required and optional dependencies and along
       spawns ([XAbove]); optional edges are needed, or two components each
       optional on the other could reload each other forever. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Wf_nat.
-From Cordis Require Import Prelude Service Calculus Preservation Recovery Progress.
+From Cordis Require Import Prelude Service Calculus Preservation Recovery Progress Waits.
 From Cordis Require Import Ext.Optional.
 Import ListNotations.
 
@@ -392,7 +394,7 @@ Section OptProgress.
     (forall n f acc w, fibers γ n = Some f -> life f = Active Σ acc w -> fresh γ f = true).
   Proof.
     intros [W P U X] Q; split.
-    - exact (quiet_settled K_eq_dec Σ (progG γ) (wf_G_above γ X) γ (wf_G γ γ W)
+    - exact (quiet_settled_by_waits K_eq_dec Σ (progG γ) (wf_G_above γ X) γ (wf_G γ γ W)
                (inv2_G γ W U) (core_quiet γ Q)).
     - intros n f acc w Hn Hl.
       destruct (fresh γ f) eqn:E; [reflexivity|exfalso].

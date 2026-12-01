@@ -13,7 +13,7 @@
     instance ([IAbove]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Wf_nat.
-From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress Termination.
+From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress Waits Termination.
 From Cordis Require Import Ext.Intersect.
 Import ListNotations.
 
@@ -225,7 +225,7 @@ Section IntersectLive.
     assert (Q' : quiet K_eq_dec Σ (tbl γ None) γ).
     { intros n ℓ Hin; pose proof (Q n ℓ Hin) as Qn.
       destruct ℓ; try exact Qn; cbn in Hin; intuition discriminate. }
-    exact (quiet_settled K_eq_dec Σ (tbl γ None) Hwf γ (wf_tbl γ None γ (ii_wf _ I))
+    exact (quiet_settled_by_waits K_eq_dec Σ (tbl γ None) Hwf γ (wf_tbl γ None γ (ii_wf _ I))
              (inv2_tbl γ None (ii_wf _ I) (ii_pid _ I)) Q').
   Qed.
 End IntersectLive.

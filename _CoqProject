@@ -35,6 +35,9 @@ theories/Examples/CatalogSwitch.v
 theories/Examples/Composed.v
 theories/Derived.v
 theories/Summary.v
+theories/ProvCheck.v
+theories/Structured.v
+theories/Predict.v
 theories/Services/Tiers.v
 theories/Services/ContribConf.v
 theories/Examples/LiveReadSchedules.v
@@ -56,5 +59,6 @@ theories/Ext/Intersect.v
 theories/Ext/IntersectLive.v
 theories/Ext/ExtOrdering.v
 theories/Ext/Examples.v
+theories/Ext/Reluctant.v
 theories/Ext/ExtSummary.v
 theories/Ext/Hygiene.v

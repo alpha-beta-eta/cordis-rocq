@@ -29,6 +29,7 @@ let () =
     match set with
     | "examples" -> (module Examples.Make)
     | "partial" -> (module Negative.Partial)
+    | "early" -> (module Negative.Early)
     | "cycle" -> (module Negative.Cycle)
     | "local-root" -> (module Negative.Local_root)
     | "ksub" -> (module Negative.Ksub)
