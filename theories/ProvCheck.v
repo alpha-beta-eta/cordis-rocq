@@ -144,7 +144,7 @@ Section ProvCheck.
     WF γ -> step γ ℓ = Some γ' -> fibers γ' m = Some fm' -> life fm' = Loading Σ P' acc' w' ->
     exists fm, fibers γ m = Some fm /\ fcomp fm' = fcomp fm /\
       (life fm' = life fm \/
-       (P' = cbody (fcomp fm) /\ acc' = []) \/
+       (P' = cbody (fcomp fm) /\ acc' = [] /\ ℓ = LBegin m /\ target γ m = Some w') \/
        (exists P acc w, life fm = Loading Σ P acc w /\
                         γ' = load_step K_eq_dec Σ prog γ m fm P acc w)).
   Proof.
@@ -174,7 +174,7 @@ Section ProvCheck.
       + left; exact (Keep γ n f _ eq_refl Hne Hm').
     - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
       destruct (life f) as [[z|]| | |] eqn:Hl; try discriminate.
-      destruct (target γ n); [|discriminate]; injection H as <-.
+      destruct (target γ n) as [w0|] eqn:Ht0; [|discriminate]; injection H as <-.
       destruct (Nat.eqb_spec m n) as [->|Hne].
       + apply fibers_at in Hm'; subst fm'; cbn in Hl' |- *.
         injection Hl' as <- <- <-; rewrite Hn in Hm; injection Hm as <-; right; left; auto.
@@ -247,7 +247,7 @@ Section ProvCheck.
   Proof.
     intros Ck W PI H m fm' P' acc' w' Hm' Hl'.
     destruct (loading_origin γ γ' ℓ m fm' P' acc' w' W H Hm' Hl')
-      as (fm & Hm & Hc & [E|[[-> ->]|(P & acc & w & Hl & ->)]]).
+      as (fm & Hm & Hc & [E|[(-> & -> & _ & _)|(P & acc & w & Hl & ->)]]).
     - rewrite Hl' in E; unfold fdeps, fprovs, Preservation.fdeps, Preservation.fprovs; rewrite Hc.
       exact (PI m fm P' acc' w' Hm (eq_sym E)).
     - unfold fdeps, fprovs, Preservation.fdeps, Preservation.fprovs; rewrite Hc; exact (Ck _).

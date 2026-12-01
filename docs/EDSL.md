@@ -1508,6 +1508,35 @@ Compartment(isolation.md 课题 2)才能把全局一类也管起来。
 分析器对续延取符号值、对 `if` 取两支,是 `ProvOK` 对全部操作结果量化的保守近似:展开得到的每条路径都过了检查,
 Rocq 一侧的判断就成立。`ProvOK` 带来的结论(`provok_total`、`checked_no_self_fail`)见 README 的 Metatheory map。
 
+### 10.24 SES:lockdown 与 Compartment 里的闭包载荷(2026-12-01)
+
+research/isolation.md 课题 2。`test/ses/trial.sh` 对 check.sh 的 29 条运行时测试(rt.js 14 条、真实的 Cordis 12 条,以及 whale、
+wmcp、pet 三个改写)各跑三遍,装 ses 1.15.0:
+
+| 运行方式 | 结果 |
+|---|---|
+| 原样 | 全部通过 |
+| 先 `lockdown()`(`test/ses/lockdown.cjs`:`errorTaming: "unsafe"` 保留 `error.stack`,`errorTrapping`、`unhandledRejectionTrapping` 设为 `"none"`;`overrideTaming` 取 `moderate` 或 `severe` 结果相同) | 全部通过,代码不改。默认的 `errorTrapping` 会把 Worker 里的未捕获异常变成线程退出,三条等 `error` 事件的测试因此失败,关掉它即可 |
+| 再加 `EDSL_SES=1`:闭包载荷(`I.lazy`)在 Compartment 里加载(`runtime/compartment.js`) | 18 条通过,其中有三个 dsh 插件的改写与 Cordis 一侧的 cordis、keys、contrib、ext、proc、net、worker、scope、layers;11 条失败,原因见下 |
+
+失败的 11 条:
+- prim、watch(rt.js 与 Cordis 各一)、proc、net、layers(rt.js)共 7 条:测试自己 `require` 载荷模块,读它的计数(如
+  `tick.calls`);Compartment 另起一份模块实例,测试读到的那份没有动。是测试的观察方式,不是载荷的问题;
+- calls 2 条(rt.js、Cordis 各一):`payload/run.js` 在闭包里读 `process.execPath`。Compartment 里没有 `process`,这个载荷
+  要改成从参数或作用域拿到;
+- gate 2 条(rt.js、Cordis 各一):闸门的反例是闭包载荷 `require("child_process")`,Compartment 先以自己的错误拒绝,
+  测试等的是闸门的错误信息。
+
+Compartment 里给什么:全局只有 harden 过的 `console` 包装;`require` 只给 lint 允许闭包用的内建模块,给的是 harden 过的
+浅包装,宿主的模块对象不被冻结;相对路径的帮手模块在同一个 Compartment 里求值;npm 包拒绝(课题 2 第 5 步没有做)。
+反例 `test/ses/compartment.js` 的 8 项都成立:改 `Object.prototype` 抛 TypeError;`require("child_process")` 被拒;
+`process.getBuiltinModule`(闸门补不上的口子)与 `setTimeout` 读到 `undefined`;写 `globalThis` 只写到自己的全局;间接 `eval`
+与 `Function` 也看不到宿主的全局;帮手模块与包装后的 `path` 照常可用,给包装赋值抛错,宿主的 `path.join` 不变。
+
+没有做的:交给载荷的对象(`c`、句柄、`seal` 出的函数)还没有 harden(第 3 步);npm 依赖的策略(第 5 步);资源模块与 Worker
+脚本仍由 Node 加载;dsh 宿主本身在 lockdown 下能否运行。所以 5.1 的措辞只能升到"闭包载荷在 `EDSL_SES=1` 下拿不到宿主的
+全局与被禁的内建模块,前提是 realm 已 lockdown";默认仍是 lint 加闸门。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -1516,8 +1545,9 @@ Rocq 一侧的判断就成立。`ProvOK` 带来的结论(`provok_total`、`check
 4. ~~**可选依赖的重载语义**:可选提供者出现时是否一定重载依赖者?不重载则合流取决于时机。~~
    已定为出现与消失都重载(EXTENSIONS.md 1.2);"出现时不重载"的写法不建模,运行期才读的服务放进反应。
 5. **载荷隔离的强度**:只靠 lint,还是在运行时用 `vm`/Realm 之类加一层隔离?(lint 已有,10.15;运行时的模块闸门已有,10.22,
-   只管 `effect-module` 一条,可选;research/isolation.md 的结论是不用 `vm`、ShadowRealm 与进程级权限模型,SES Compartment
-   是否与宿主共存仍未定。)
+   只管 `effect-module` 一条,可选;research/isolation.md 的结论是不用 `vm`、ShadowRealm 与进程级权限模型。SES 的试验见 10.24:
+   lockdown 与 rt.js、真实的 Cordis、三个改写的 dsh 插件共存;闭包载荷可以选择在 Compartment 里加载。仍未定的是 dsh 宿主与
+   非 EDSL 插件能否接受整个 realm 冻结,这一步在本仓库里测不了。)
 6. ~~**键卫生进语言的方式**~~ 已定(10.18):`#:provide` 是私有的,`#:export` 列导出名与优先级,`#:local` 是私有依赖;OCaml 版用 `~provide`、`?export`、`?local`。原来的问题:`#:provide` 拆成私有与导出两个列表,还是每个 `provide` 带可见性?
    私有键按实例区分(K3),OCaml 版的多态变体键集怎样表达"实例"?
 

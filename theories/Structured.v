@@ -361,6 +361,22 @@ Section Structured.
     Qed.
   End Chain.
 
+  (** [Confluence.CInv0] holds at every reachable state of a bounded table
+      meeting [TotalProv]. *)
+  Lemma cinv0_reachable Kb ls (γ : State) :
+    (forall c, Bounded Σ Kb (body Σ (prog c))) -> TotalProv Σ prog ->
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> CInv0 K_eq_dec Σ prog Kb γ.
+  Proof.
+    intros HK Total R.
+    assert (G : forall γ0 ls, CInv0 K_eq_dec Σ prog Kb γ0 ->
+              run_labels K_eq_dec Σ prog γ0 ls = Some γ -> CInv0 K_eq_dec Σ prog Kb γ).
+    { intros γ0 ls0; revert γ0; induction ls0 as [|ℓ ls0 IH]; intros γ0 I H; cbn in H.
+      - injection H as <-; exact I.
+      - destruct (step γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
+        exact (IH γ1 (cinv0_step K_eq_dec Σ prog Kb HK Total γ0 γ1 ℓ I Hs) H). }
+    exact (G _ ls (cinv_0 K_eq_dec Σ prog Kb _ (cinv_init K_eq_dec Σ prog Kb)) R).
+  Qed.
+
   (** At a quiet reachable state of a table meeting the obligations and
       [TotalProv], every fiber resting Inactive without failure has a
       blame chain. *)
@@ -371,14 +387,7 @@ Section Structured.
   Proof.
     intros HO Total R Q Hn Hl.
     pose proof HO as (HK & Hrank & _).
-    assert (CI : CInv0 K_eq_dec Σ prog Kb γ).
-    { assert (G : forall γ0 ls, CInv0 K_eq_dec Σ prog Kb γ0 ->
-                run_labels K_eq_dec Σ prog γ0 ls = Some γ -> CInv0 K_eq_dec Σ prog Kb γ).
-      { intros γ0 ls0; revert γ0; induction ls0 as [|ℓ ls0 IH]; intros γ0 I H; cbn in H.
-        - injection H as <-; exact I.
-        - destruct (step γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
-          exact (IH γ1 (cinv0_step K_eq_dec Σ prog Kb HK Total γ0 γ1 ℓ I Hs) H). }
-      exact (G _ ls (cinv_0 K_eq_dec Σ prog Kb _ (cinv_init K_eq_dec Σ prog Kb)) R). }
+    pose proof (cinv0_reachable Kb ls γ HK Total R) as CI.
     apply (blame_chain rank Hrank γ n f (wf_reachable K_eq_dec Σ prog γ ls R)
              (proj2 (summary_live K_eq_dec Σ prog Kb rank Rb γ HO (ex_intro _ ls R)) Q)).
     - intros o fo k Ho Ha Hk Hb.

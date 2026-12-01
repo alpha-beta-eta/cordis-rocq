@@ -22,7 +22,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | [recheck.md](recheck.md) 复核(2026-11-30) | 冻结读取的贡献服务对依赖者不再是共享可变状态,所以提前截断、就地重绑、局部回卷的主要障碍对这类服务不成立;守卫可能只需管 `UProv`(推测)。收窄 `Hind` 宜先做 `RevAfter` 一路。 |
 | [verification.md](verification.md) 验证与测试 | lockstep 模型测试适合测**运行时**,不适合测插件:插件是不透明的 TS,所以 checker 现有的自身比较判据要保留。合流定理保证无失败时落定状态唯一,因此抽取出的 `step` 在"落定"这个粒度上可以直接当 oracle。证明 Cordis 精化演算有四档路线,Iris 一档没有现成地基。 |
 
-## 现状(2026-11-30 核对;第一梯队状态 12-01 更新)
+## 现状(2026-11-30 核对;第一、二梯队状态 12-01 更新)
 
 调研写于 11-25。此后几天的工作没有照下面的课题排序做,包括 errors/、keys/、贡献键与 OPLIB、`Layer.v`、
 `CatalogExtension.v`、EDSL 的原语与 lint、difftest 的各组对拍。但其中有几项落在了课题上,也让报告里的几处说法过时。
@@ -109,10 +109,10 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | # | 课题 | 来源 | 说明 | 状态 |
 |---|---|---|---|---|
 | 6 | 抽取 `step`,对 `edsl/runtime/rt.js` 和真实 Cordis 做落定粒度的 lockstep 测试 | 验证 T1 | 复用 checker;检查的是运行时这一环的信任假设 | 完成,超出计划:逐步对拍,覆盖到各扩展 |
-| 7 | 监督者作为编排扩展 | 结构化并发 C2 | `scomps` 不看 `IReset`/`IRestart`,所以"重启的次数与时机不影响合流"几乎可以直接由 `dynamic_agree` 得到 | 未做;动机因 errors/ 而减弱 |
-| 8 | 沿依赖边收窄 `Hind`,证明多个 fiber 整体撤销的恢复精确性 | 可逆 2 | 减弱服务义务;依赖第 2 项的嵌套引理 | 未做;按令牌撤回的 `TokenContrib` 已满足原有恢复定理,收益主要在贡献模型之外的服务。CONTRIB.md 待定问题 6(把恢复前提从 `RevertIndep` 弱化到 `RevAfter`)是另一个收窄 `Hind` 的方向,可以一起考虑。按值的 `Contrib` 已经经令牌版精化得到 `contrib_meet` 下的恢复(2026-12-01,`Services/TokenRefine.v`),一般的 `RevAfter` 版仍未做 |
-| 9 | 能力化的 EDSL 运行时;余效应推断与跨插件相遇检查 | 效应 B、C | 让审计中的 S3 写法写不出来;把 `Covers G` 变成链接期检查 | 部分:能力对象、载荷 lint、`seal`;运行时隔离与 TS 扫描未做 |
-| 10 | TLA+ 有界精化;服务操作的线性一致性测试 | 验证 T4、T3 | 回答"放宽某个原子性假设会不会坏"这类在 Rocq 里改起来很贵的问题 | 未做 |
+| 7 | 监督者作为编排扩展 | 结构化并发 C2 | `scomps` 不看 `IReset`/`IRestart`,所以"重启的次数与时机不影响合流"几乎可以直接由 `dynamic_agree` 得到 | 完成(2026-12-01,`theories/Ext/Supervisor.v`):预算内的重置与重启是编排输入(`srun_drun`),终态与重试的次数、时机无关并等于静态组装(`sup_agree`、`sup_static`),rest_for_one 由目标完成(`sup_rest_for_one`)。升级(预算用完时 dispose)与监督非根 fiber 未做 |
+| 8 | 沿依赖边收窄 `Hind`,证明多个 fiber 整体撤销的恢复精确性 | 可逆 2 | 减弱服务义务;依赖第 2 项的嵌套引理 | 部分(2026-12-01,`theories/RecoveryDep.v`):按操作对收窄了一个方向:依赖者待撤的逆对提供者自己的操作不必撤销独立(`CoPairD`;新不变式 `LoadFree`:Loading 的 fiber 的 provision 没有人解析)。反方向仍要 `Hind`:影子存储保留依赖者的操作而跳过提供者的,提供者的逆要挪过它们。`Recovery.v` 改成只在 `ShiftOK`、`CommOK` 两处用独立性,原有定理签名不变。按状态的一条(`RevAfter`)与多个 fiber 整体撤销仍未做 |
+| 9 | 能力化的 EDSL 运行时;余效应推断与跨插件相遇检查 | 效应 B、C | 让审计中的 S3 写法写不出来;把 `Covers G` 变成链接期检查 | 部分,又进一步(2026-12-01):SES 试验(EDSL.md 10.24)——lockdown 下 29 条运行时测试全过,闭包载荷可选在 Compartment 里加载,反例 8 项成立;交给载荷的对象 harden、npm 依赖、dsh 宿主在 lockdown 下能否运行未做。TS 静态扫描 `checker/scan.mjs`:未注入读取与撞名,与审计的 S1 判定 24/26 一致。EDSL 一侧的 `Covers G` 在贡献模型下由构造满足,未另做链接期检查 |
+| 10 | TLA+ 有界精化;服务操作的线性一致性测试 | 验证 T4、T3 | 回答"放宽某个原子性假设会不会坏"这类在 Rocq 里改起来很贵的问题 | 部分(2026-12-01):`tla/`——演算与 Cordis 式实现的有界模型,TLC 检查拆开的 Begin 加 epoch 复查精化演算、不复查即违反 `ViewBound`(D6 的 TOCTOU)、并发撤销违反恢复(差异 e);M7 的活锁未做。`checker/linear.mjs`——Wing–Gong 线性一致性检查,对照组上找到 4 个操作的丢写;对 dsh 真实的 credentials-local 还没跑(缺 `yaml`、`chokidar`) |
 
 ### 第三梯队:大,或者研究性质
 

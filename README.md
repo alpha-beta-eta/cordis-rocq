@@ -29,7 +29,12 @@ of dsh plugins; plugins' business logic is out of scope.
 - [checker/](checker/): cordis-check, which runs real dsh plugins on the real Cordis, enumerates
   lifecycle call sequences, and reports the shortest sequences that break a tier of the summary
   theorem; first-round report on the 26 audited plugins in [checker/REPORT.md](checker/REPORT.md),
-  per-plugin details in [checker/FINDINGS.md](checker/FINDINGS.md).
+  per-plugin details in [checker/FINDINGS.md](checker/FINDINGS.md). It also holds a static scan of the plugins for
+  uninjected reads and name collisions (`scan.mjs`, agreeing with the audit on 24 of 26 plugins) and a linearizability
+  test for service operations with awaits (`linear.mjs`).
+- [tla/](tla/): a bounded TLA+ model of the calculus and of Cordis-like implementations, checked with TLC: a
+  two-phase `L-Begin` refines the calculus only with an epoch recheck at commit (without it, the stale-view TOCTOU of
+  DESIGN D6), and concurrent disposers break recovery once a fiber's undo items do not commute (difference e).
 - [difftest/](difftest/): differential testing of the calculus against Cordis. Plugins generated from
   one specification run on the real Cordis (dsh's vendored copy and upstream); every lifecycle event is
   replayed on `step` extracted from `Calculus.v`, and the states are compared. About 270 000 orchestration
@@ -93,6 +98,7 @@ sh build.sh
 | `Derived.v` | derived forms: isolation as a key renaming of the table; the availability check |
 | `Summary.v` | the summary theorem: service specification (two tiers) and component obligations |
 | `ProvCheck.v` | a per-component check on what programs provide (`ProvOK`): it gives `TotalProv`, and a checked program never fails by itself with `EConflict` or `EUnresolved` (`provok_total`, `checked_no_self_fail`, `summary_confluence_checked`) |
+| `RecoveryDep.v` | recovery with a narrower service obligation: a dependent's operations on a provider's provision need not be revert-independent of the provider's own (`CoPairD`, `LoadFree`, `recovery_from_init_dep`, `summary_recovery_dep`); `Recovery.v` now names the two places its invariant uses independence (`ShiftOK`, `CommOK`) |
 | `Structured.v` | structure of executions: lifetimes nest along parent and dependency edges; a failure changes no other fiber's target except through retired children; every fiber resting Inactive at a settled state has a blame chain (`installed_closed`, `gone_forever`, `fail_step_local`, `unload_local`, `retire_local`, `blame_chain`) |
 | `Predict.v` | the final Active set computed from the component table, by recursion on rank (`predict_settled`, `predict_static`) |
 | `Services/Tiers.v` | the two tiers on three services: registry, listeners, a variable store |
@@ -101,6 +107,7 @@ sh build.sh
 | `Ext/OptSpawn.v` | optional dependencies: confluence with spawn, children without optional dependencies (`xspawn_confluence`) |
 | `Ext/OptRecovery.v`, `Ext/OptTermination.v` | optional dependencies: recovery exactness and termination (`xrecovery_exact`, `xrecovery_from_init`, `xtermination`, `xtermination_reachable`) |
 | `Ext/Orchestrator.v` | extension: orchestrators as input sources; tiers 0–2 for orchestrated runs; confluence up to a permutation of the survivors (`orch_wf`, `orch_live`, `orch_recovery`, `dynamic_agree_perm`, `install_order`) |
+| `Ext/Supervisor.v` | supervisors as orchestration: resets and restarts within a budget per root; retries leave the outcome unchanged, and a restarted provider brings its dependents back (`srun_drun`, `sup_agree`, `sup_static`, `sup_rest_for_one`) |
 | `Ext/ESR.v` | eventually stable reconciliation in Anvil's shape: after the last input, every schedule terminates, the quiet end is settled and matches the static assembly (`esr`, `esr_unique`, `drun_lrun`) |
 | `Ext/Intersect.v`, `Ext/IntersectLive.v` | extension: payload-indexed reactions; an effect lives within its parent and its providers; safety, recovery, termination, no deadlock (`effect_within`, `ieffect_exact`, `itermination`, `iquiet_settled`) |
 | `Ext/ExtOrdering.v` | who may move a value, on extended runs (`xvalue_moves`, `ivalue_moves`) |
@@ -116,6 +123,7 @@ sh build.sh
 | Well-formedness is preserved | `Preservation.v`: `preservation`, `wf_reachable` |
 | Steps keep dependency order; resolution stays coherent; a binding's value moves only by fibers declaring or providing its key | `Ordering.v`: `begin_requires_deps`, `provider_outlives`, `withdraw_waits`, `unload_waits`, `parent_waits_child`, `step_coherent`, `value_moves`, `decl_reachable` |
 | Recovery is exact (unloading undoes a fiber's effects) | `Recovery.v`: `recovery_exact`, `recovery_from_init` |
+| Recovery without independence from a dependent's operations towards its provider's | `RecoveryDep.v`: `loadfree_step`, `shift_ok_dep`, `comm_ok_dep`, `recovery_from_init_dep` |
 | Disposing a runtime effect is exact, whatever other fibers did | `Runtime.v`: `effect_exact`, `effect_exact_inactive` |
 | Isolation keeps every component-level hypothesis | `Derived.v`: `scoped_bounded`, `scoped_total`, `scoped_rank`, `scoped_ind` |
 | Progress (quiet states are settled) | `Progress.v`: `quiet_settled`, `progress`, `progress_reachable` |
@@ -143,6 +151,7 @@ sh build.sh
 | Why a fiber is not running: a finite chain ending at a key nobody provides or a failed provider | `Structured.v`: `blame_chain`, `blame_chain_reachable` |
 | The final Active set is predicted from the table before running | `Predict.v`: `predict_settled`, `predict_static` |
 | Reluctant optional references are not confluent | `Ext/Reluctant.v`: `reluctant_not_confluent` |
+| A supervisor's retries do not change the outcome; rest_for_one along dependency edges | `Ext/Supervisor.v`: `sup_agree`, `sup_static`, `sup_rest_for_one` |
 
 ## Service coverage
 

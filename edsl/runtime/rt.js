@@ -67,10 +67,13 @@ function unwrap(a) {
 // 载荷:相对 edsl/ 目录解析。载荷只拿到参数,拿不到运行时。payload("p") 是生成的代码引用资源模块的写法
 // (resource 指令的模块),I.lazy 引用的是闭包载荷;加载前把角色告诉模块闸门(gate.js,docs/EDSL.md 10.22)。
 // 闸门默认不开:useGate() 打开,或环境变量 EDSL_GATE=1 在这里打开。
+// EDSL_SES=1(要先 lockdown,见 test/ses/lockdown.cjs):闭包载荷改在 SES Compartment 里加载(compartment.js,10.24)。
 const root = path.resolve(__dirname, "..");
+const ses = process.env.EDSL_SES === "1" ? require("./compartment.js") : null;
 function load(p, role) {
   const file = path.resolve(root, p);
   gate.enter(file, role);
+  if (ses && role === "closure") return ses.loadClosure(file);
   return require(file);
 }
 const payload = (p) => load(p, "resource");
