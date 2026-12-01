@@ -676,4 +676,92 @@ check("被拒的相对声明: outside 不是标记的列表; 值层没有 outsid
   all(m);
 });
 
+// ---------------------------------------------------------------- 所有者的增量推导 (research/retractable-folds.md 课题 1)
+// 所有者不再每次从全部层重算: 值层维护按优先级分格、按值计重数的索引, 包装层与组合层缓存排好的链.
+// 这里逐步核对它与纯的参照 (effVal、orderOf、effWrap、effComb) 在存活层上相同, 包括实际值的身份与冲突各方的次序.
+check("增量推导: 随机增删层, 每步所有者的实际值、冲突、各方等于 effVal; 缓存的链等于 orderOf; 调用等于 effWrap、effComb", () => {
+  const box = { v: "base", w: (x) => `w ${x}`, c: (...a) => ["base", ...a] };
+  const base = { v: box.v, w: box.w, c: box.c };
+  for (const k of ["v", "w", "c"])
+    layers.defineTarget("lab-inc", k, { kind: { v: "value", w: "wrap", c: "combine" }[k], get: () => box[k], set: (x) => { box[k] = x; } });
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pick = (n) => Math.floor(rnd() * n);
+  const who = (l) => [l.tag, l.prio, l.seq];
+  let conflicts = 0, agree = 0, topEmptied = 0, steps = 0;
+  for (let run = 0; run < 60; run++) {
+    const live = { v: [], w: [], c: [] }; // 按加入的次序, 与所有者的 Set 相同
+    const undo = new Map();
+    const seq = new Map();
+    for (let op = 0; op < 120; op++) {
+      const k = "vwc"[pick(3)];
+      const t = layers.targetOf("lab-inc", k);
+      if (live[k].length && pick(5) < 2) {
+        const i = pick(live[k].length);
+        const l = live[k][i];
+        const before = k === "v" ? Math.max(...live.v.map((m) => m.prio)) : 0;
+        undo.get(l)();
+        live[k].splice(i, 1);
+        if (k === "v" && live.v.length && Math.max(...live.v.map((m) => m.prio)) < before) topEmptied++;
+      } else {
+        const tag = `t${pick(4)}`, prio = pick(3);
+        const s = seq.get(`${k}${tag}`) ?? 0;
+        seq.set(`${k}${tag}`, s + 1);
+        const n = pick(3);
+        // 同一个规范序列化可以是不同的对象: 所有者写出的必须是 effVal 取的那一个 (最早加入的)
+        const value = k === "v" ? { set: [n, `s${n}`, { n }][pick(3)], prio }
+          : k === "w" ? { wrap: (next, x) => `${tag}.${s}(${next(x)})`, prio, ...(pick(3) === 0 ? { outside: [`t${pick(4)}`] } : {}) }
+          : [{ args: (...a) => [...a, `${tag}.${s}`] }, { result: (r) => [`${tag}.${s}`, ...r] }, { claim: (a) => a === n, run: () => [`${tag}.${s}`] }][pick(3)];
+        if (k === "c") Object.assign(value, { prio, ...(pick(3) === 0 ? { outside: [`t${pick(4)}`] } : {}) });
+        const u = layers.putLayer(t, { tag, seq: s, value });
+        undo.set(u.layers[0].layer, u);
+        live[k].push(u.layers[0].layer);
+      }
+      steps++;
+      // 值层
+      const sv = layers.layerState("lab-inc", "v");
+      const ev = layers.effVal(live.v, base.v);
+      if (live.v.length === 0) assert.strictEqual(box.v, base.v);
+      else {
+        assert.strictEqual(sv.value, ev.value);
+        assert.strictEqual(box.v, ev.value);
+        assert.strictEqual(sv.conflict, ev.conflict);
+        assert.deepStrictEqual(sv.parties, ev.parties);
+        assert.deepStrictEqual(sv.layers.map(who), layers.chainOf(live.v).map(who));
+        if (ev.conflict) conflicts++;
+        const top = live.v.filter((l) => l.prio === Math.max(...live.v.map((m) => m.prio)));
+        if (!ev.conflict && top.length > 1) agree++;
+      }
+      // 包装层与组合层: 缓存的链与 orderOf 相同, 调用与参照相同
+      for (const kk of ["w", "c"]) {
+        const st = layers.layerState("lab-inc", kk);
+        if (live[kk].length === 0) { assert.strictEqual(box[kk], base[kk]); continue; }
+        const o = layers.orderOf(live[kk]);
+        assert.deepStrictEqual(st.layers.map(who), o.order.map(who));
+        assert.deepStrictEqual(st.cycle.map(who), o.broken.map(who));
+      }
+      if (live.w.length) assert.strictEqual(box.w("x"), layers.effWrap(live.w, base.w)("x"));
+      if (live.c.length) for (const a of [0, 1, 2]) assert.deepStrictEqual(box.c(a), layers.effComb(live.c, base.c)(a));
+    }
+    for (const k of ["v", "w", "c"]) for (const l of [...live[k]]) undo.get(l)();
+    for (const k of ["v", "w", "c"]) assert.strictEqual(box[k], base[k]);
+  }
+  assert.ok(conflicts > 100 && agree > 100 && topEmptied > 50, `coverage: conflicts ${conflicts}, agree ${agree}, top emptied ${topEmptied}`);
+});
+
+check("缓存的链与进行中的调用: 调用途中加的层这次看不到, 下次调用才看到; 途中撤掉的层跳过, 别的层次序照旧", () => {
+  const t = layers.targetOf("lab", "greet");
+  const w = (l) => (n, x) => `${l}(${n(x)})`;
+  let added = null;
+  const uB = layers.putLayer(t, { tag: "b", seq: 0, value: { wrap: w("B") } });
+  const uC = layers.putLayer(t, { tag: "c", seq: 0, value: { wrap: w("C") } });
+  const uA = layers.putLayer(t, { tag: "a", seq: 0, value: { wrap: (n, x) => {
+    if (!added) { added = layers.putLayer(t, { tag: "d", seq: 0, value: { wrap: w("D"), outside: ["a"] } }); uB(); }
+    return `A(${n(x)})`;
+  } } });
+  assert.strictEqual(state.greet("x"), "A(C(hello x))");
+  assert.strictEqual(state.greet("x"), "D(A(C(hello x)))");
+  uA(); uC(); added();
+});
+
 console.log(`${checks} checks passed`);

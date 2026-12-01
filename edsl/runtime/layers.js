@@ -21,7 +21,9 @@
 //
 // 所有者(LAYERS.md 第 3 节,不在演算里,是服务的实现):
 //   - 第一层到来时装上:记下 base(真实对象此刻的值);包装层装上蹦床。
-//   - 每次增删层后重新推导;值层写真实对象,包装层什么也不写(蹦床在调用时按当时的链走)。
+//   - 每次增删层后重新推导;值层写真实对象,包装层什么也不写(蹦床在调用时按当时的链走)。推导是增量的:值层维护
+//     按优先级分格、按值计重数的索引(ValIndex),增删一层只动一格;包装层与组合层缓存排好的链,增删层时作废。
+//     effVal、effWrap、effComb 仍是纯的参照,测试逐步核对两边相同。
 //   - 写之前先核对真实对象仍是自己上次写的值(或仍是自己的蹦床);不是,就是有外人写过:记下漂移,不覆盖外人的值。
 //   - 最后一层撤掉时写回 base(单写者写回 base 是安全的,有漂移时同样不写);蹦床只在真实对象仍是它时摘掉。
 //   - 不变式(没有漂移时):任何时刻真实对象等于当前存活层的 eff。stage L3 用对拍检查它。
@@ -223,11 +225,60 @@ function shapesOf(kind) {
   return [sh("observe"), sh("args"), sh("claim", "run"), sh("result"), sh("around")];
 }
 
+// 值层的增量推导(research/retractable-folds.md 课题 1):eff_val 是"取最高优先级、按值去重"的折叠,维护
+// 优先级 -> (规范序列化 -> 要这个值的层,按加入的次序) 两级映射与当前最高优先级,增删一层只动它那一格,不扫全部层。
+// 实际值:最高那一格里恰好一个值就是它(代表取那一格里最早加入的层的 set,与 effVal 在 [...layers] 上取的相同),
+// 没有层或多于一个值就是 base。冲突各方只在 state() 时从最高那一格按全序排出来。结果与 effVal 逐项相同(测试核对)。
+class ValIndex {
+  constructor() {
+    this.buckets = new Map(); // prio -> Map(canon -> Set(层))
+    this.key = new Map();     // 层 -> canon(加入时算好,值以后被改也按加入时的删)
+    this.max = -1;            // 当前最高优先级;没有层时为 -1(优先级是非负整数)
+  }
+  add(l) {
+    const k = canon(l.set);
+    this.key.set(l, k);
+    let b = this.buckets.get(l.prio);
+    if (!b) this.buckets.set(l.prio, (b = new Map()));
+    let s = b.get(k);
+    if (!s) b.set(k, (s = new Set()));
+    s.add(l);
+    if (l.prio > this.max) this.max = l.prio;
+  }
+  remove(l) {
+    const k = this.key.get(l);
+    this.key.delete(l);
+    const b = this.buckets.get(l.prio), s = b.get(k);
+    s.delete(l);
+    if (s.size > 0) return;
+    b.delete(k);
+    if (b.size > 0) return;
+    this.buckets.delete(l.prio);
+    // 最高那一格空了:在剩下的优先级里重新取最大(不同优先级的个数,通常很少)
+    if (l.prio === this.max) { this.max = -1; for (const p of this.buckets.keys()) if (p > this.max) this.max = p; }
+  }
+  eff(base) {
+    const b = this.buckets.get(this.max);
+    if (!b) return { value: base, conflict: false };
+    if (b.size === 1) return { value: b.values().next().value.values().next().value.set, conflict: false };
+    return { value: base, conflict: true };
+  }
+  parties() {
+    const b = this.buckets.get(this.max);
+    if (!b || b.size < 2) return [];
+    const top = [];
+    for (const s of b.values()) for (const l of s) top.push(l);
+    return chainOf(top).map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq, set: l.set }));
+  }
+}
+
 const owners = new Map(); // 目标 -> Owner
 class Owner {
   constructor(t) {
     this.t = t;
     this.layers = new Set();
+    this.val = t.kind === "value" ? new ValIndex() : null;
+    this.ord = null;        // 排好的链的缓存({ order, broken }),增删层时作废(AMOP 的"整体重算加缓存")
     this.installed = false;
     this.base = undefined;
     this.last = undefined;  // 值层:上次写的值;包装层:蹦床
@@ -249,10 +300,11 @@ class Owner {
       const owner = this;
       if (typeof this.base !== "function") throw new Error(`layer ${this.t.name}: base is not a function`);
       // base 在调用时读:外部写入成为 base 的策略下,base 会换(像 Emacs 重新定义函数时保留 advice、只换最内层)
+      // 快照是缓存的链:增删层时换一个新数组,旧数组不再改动,进行中的调用拿着的快照照旧
       const tramp = this.t.kind === "combine"
-        ? function (...args) { return combine(orderOf([...owner.layers]).order, owner.base, this, args, owner.diag); }
+        ? function (...args) { return combine(owner._order().order, owner.base, this, args, owner.diag); }
         : function (...args) {
-          const snap = orderOf([...owner.layers]).order;
+          const snap = owner._order().order;
           const self = this, base = owner.base;
           const call = (i, a) => {
             let j = i;
@@ -276,15 +328,23 @@ class Owner {
     this.external.push({ saw: typeof v === "function" ? "<fn>" : v });
     if (this.external.length > 100) this.external.shift();
     if (this.t.kind === "value" && !this._drifted("external")) {
-      const { value } = effVal([...this.layers], this.base);
+      const { value } = this.val.eff(this.base);
       if (value !== this.last) { this.t.set(value); this.last = value; }
     }
+  }
+  // 排好的链:值层按全序(只供 state),包装层与组合层按相对声明(orderOf);没作废就用缓存
+  _order() {
+    if (this.ord === null) {
+      const ls = [...this.layers];
+      this.ord = this.t.kind === "value" ? { order: chainOf(ls), broken: [] } : orderOf(ls);
+    }
+    return this.ord;
   }
   _sync(at) {
     if (this.layers.size === 0) return this._uninstall(at);
     if (this._drifted(at)) return;
     if (this.t.kind === "value") {
-      const { value } = effVal([...this.layers], this.base);
+      const { value } = this.val.eff(this.base);
       if (value !== this.last) { this.t.set(value); this.last = value; }
     }
   }
@@ -296,24 +356,29 @@ class Owner {
   }
   add(layer) {
     if (!this.installed) this._install();
+    if (this.layers.has(layer)) return;
     this.layers.add(layer);
+    if (this.val) this.val.add(layer);
+    this.ord = null;
     this._sync("add");
   }
   remove(layer) {
     if (!this.layers.delete(layer)) return;
     layer.live = false;
+    if (this.val) this.val.remove(layer);
+    this.ord = null;
     this._sync("remove");
   }
   state() {
     const ls = [...this.layers];
-    const ord = this.t.kind === "value" ? { order: chainOf(ls), broken: [] } : orderOf(ls);
+    const ord = this._order();
     const out = { target: `${this.t.host}.${this.t.name}`, installed: this.installed, layers: ord.order.map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq, ...(l.role ? { role: l.role } : {}) })), drift: [...this.drift], external: [...this.external] };
     if (this.t.kind === "combine") out.diag = [...this.diag];
     if (this.t.kind !== "value") out.ties = this.t.commute ? [] : tiesOf(this.t.kind, ls).map(who);
     if (this.t.kind !== "value") out.cycle = ord.broken.map(who); // 打破环时取出的层(没有环时为空)
     if (this.t.kind === "value") {
-      const e = effVal(ls, this.base);
-      Object.assign(out, { base: this.base, value: e.value, conflict: e.conflict, parties: e.parties });
+      const e = this.val.eff(this.base);
+      Object.assign(out, { base: this.base, value: e.value, conflict: e.conflict, parties: this.val.parties() });
     }
     return out;
   }
