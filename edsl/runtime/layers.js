@@ -124,6 +124,27 @@ function combine(snap, base, self, args, diag) {
   };
   return run(0);
 }
+// 并列(Layer.v 的 wparties、cparties):链上与另一个标记的层同优先级的层,按链的次序。它们之间的次序由标记决定,
+// 没有人选过,所以作为诊断报告。包装目标看整条链;组合目标只看次序有影响的两组角色(改参数、改结果),各自在组内看,
+// 认领者同优先级本来就是冲突。目标在端口表里声明 commute: true(层两两可交换,次序无所谓)时不报告。
+function ties(ls) {
+  return ls.filter((l) => ls.some((m) => m.prio === l.prio && m.tag !== l.tag));
+}
+function tiesOf(kind, layers) {
+  const c = chainOf(layers);
+  if (kind === "wrap") return ties(c);
+  return [...ties(c.filter((l) => l.role === "args")), ...ties(c.filter((l) => l.role === "result"))];
+}
+
+// 接口检查(借 mixin 的定义域):目标在端口表里声明 sig(例如 { arity: 1 }),一层可以在 put 时带上它要求的 sig,
+// 每个字段都要与目标的相同,否则这次 put 被拒。目标没有声明 sig 时,带 sig 的层也被拒:无从核对。
+function checkSig(t, sig) {
+  if (sig === null || typeof sig !== "object" || Array.isArray(sig)) throw new Error(`layer ${t.name}: sig must be a record`);
+  if (!t.sig) throw new Error(`layer ${t.name}: the target declares no sig`);
+  for (const [k, v] of Object.entries(sig))
+    if (canon(v) !== canon(t.sig[k])) throw new Error(`layer ${t.name}: sig.${k} is ${canon(v)}, the target has ${canon(t.sig[k])}`);
+}
+
 // 组合层的实际函数(只用于对拍与诊断;真实对象上走蹦床)
 function effComb(layers, base, diag) {
   const snap = chainOf(layers);
@@ -147,15 +168,16 @@ function defineTargets(host, table, impls) {
     if (meta.service !== null) throw new Error(`${host}: layer target ${name} must have service null`);
     if (canon(meta.put) !== canon(shapesOf(meta.layer.kind)))
       throw new Error(`${host}: layer target ${name}: put must be ${canon(shapesOf(meta.layer.kind))}`);
-    defineTarget(host, name, { kind: meta.layer.kind, values: meta.layer.values, ...impls[name] });
+    defineTarget(host, name, { kind: meta.layer.kind, values: meta.layer.values, sig: meta.layer.sig, commute: meta.layer.commute, ...impls[name] });
   }
   for (const name of Object.keys(impls))
     if (!table.ports[name]?.layer) throw new Error(`${host}: ${name} is not a layer target in the port table`);
 }
 const targetOf = (host, name) => (host ? targets.get(host)?.get(name) : undefined);
 // put 的形状:值层一种,包装层一种,组合层每个角色一种(认领要 claim 与 run 两个函数)
+// 包装层与组合层的一层还可以带 sig:它对目标接口的要求(研究报告 layers-advice.md 课题 A,借 mixin 的定义域检查)
 function shapesOf(kind) {
-  const sh = (...required) => ({ required, optional: ["prio"] });
+  const sh = (...required) => ({ required, optional: kind === "value" ? ["prio"] : ["prio", "sig"] });
   if (kind === "value") return [sh("set")];
   if (kind === "wrap") return [sh("wrap")];
   return [sh("observe"), sh("args"), sh("claim", "run"), sh("result"), sh("around")];
@@ -230,6 +252,7 @@ class Owner {
     const ls = [...this.layers];
     const out = { target: `${this.t.host}.${this.t.name}`, installed: this.installed, layers: chainOf(ls).map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq, ...(l.role ? { role: l.role } : {}) })), drift: [...this.drift] };
     if (this.t.kind === "combine") out.diag = [...this.diag];
+    if (this.t.kind !== "value") out.ties = this.t.commute ? [] : tiesOf(this.t.kind, ls).map(who);
     if (this.t.kind === "value") {
       const e = effVal(ls, this.base);
       Object.assign(out, { base: this.base, value: e.value, conflict: e.conflict, parties: e.parties });
@@ -250,6 +273,7 @@ function putLayer(t, { tag, seq, value }) {
     throw new Error(`layer ${t.name}: fields ${fields.join(",")} do not fit ${t.shapes.map((s) => `(${s.required.join(" ")}${s.optional.map((o) => ` [${o}]`).join("")})`).join(" or ")}`);
   const prio = value.prio ?? 0;
   if (!(Number.isInteger(prio) && prio >= 0)) throw new Error(`layer ${t.name}: prio must be a non-negative integer`);
+  if (value.sig !== undefined) checkSig(t, value.sig);
   const layer = { tag: String(tag), prio, seq, live: true };
   if (t.kind === "value") {
     if (t.values && !t.values.some((v) => canon(v) === canon(value.set)))
@@ -277,4 +301,4 @@ function layerState(host, name) {
   return o ? o.state() : null;
 }
 
-module.exports = { defineTarget, defineTargets, targetOf, putLayer, layerState, effVal, effWrap, effComb, combine, ROLES, chainOf, lcmp, canon };
+module.exports = { defineTarget, defineTargets, targetOf, putLayer, layerState, effVal, effWrap, effComb, combine, ROLES, tiesOf, chainOf, lcmp, canon };

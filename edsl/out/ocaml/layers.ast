@@ -8,3 +8,4 @@
 (plugin "mix-b" (host "lab") (inject "mix") (local) (optional) (provide) (export) (put "mix" (record ("claim" (js "payload/mix.js" (lit "claim") (lit "B"))) ("run" (js "payload/mix.js" (lit "run") (lit "B"))) ("prio" (lit 1))) (done)))
 (plugin "mix-b2" (host "lab") (inject "mix") (local) (optional) (provide) (export) (put "mix" (record ("claim" (js "payload/mix.js" (lit "claim") (lit "B"))) ("run" (js "payload/mix.js" (lit "run") (lit "B2"))) ("prio" (lit 1))) (done)))
 (plugin "mix-o" (host "lab") (inject "mix") (local) (optional) (provide) (export) (put "mix" (record ("observe" (js "payload/mix.js" (lit "observe") (lit "O")))) (put "mix" (record ("around" (js "payload/mix.js" (lit "around") (lit "O")))) (done))))
+(plugin "layer-sig" (host "lab") (inject "greet") (local) (optional) (provide) (export) (put "greet" (record ("wrap" (js "payload/greet.js" (lit "S"))) ("sig" (record ("arity" (lit 1))))) (done)))

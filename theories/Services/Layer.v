@@ -30,7 +30,10 @@
     - [layer_vs_store]: the motivating case. Two writers set one target,
       and the first one is undone first. The store ends at the value
       before both, not the second writer's; the layers end at the second
-      writer's, as if the first had never run.
+      writer's, as if the first had never run;
+    - [wparties], [wparties_perm], [ties_nil]: the layers whose order
+      the tags decide, reported as a diagnostic (and [cparties] on a
+      combine target, see L5).
 
     The owner that writes the derived value to the real object is the
     service's implementation, not part of the calculus; its invariant (the
@@ -318,6 +321,63 @@ Section Layer.
         change (filter _ [eB]) with (on x [eB]); rewrite (on_single eB x Hx); reflexivity.
   Qed.
 
+  (** ** Ties: layers whose order the tags decide (research/layers-advice.md, topic A)
+
+      [chain] breaks ties in priority by tag, so between layers of two
+      plugins at the same priority, the order is fixed but nobody chose
+      it. [wparties] lists the layers of the chain tied in priority with a
+      layer of another tag, in chain order: what the owner reports, as
+      [lparties] reports a value conflict. [ties_nil]: when nothing is
+      reported, layers of different tags are ordered by priority alone. *)
+  Local Notation etag := (etag Tag Name V).
+
+  Definition tied_with (cs : list Entry) (e : Entry) : bool :=
+    existsb (fun e' => Nat.eqb (prio (eval e')) (prio (eval e))
+                       && (if tag_eq_dec (etag e') (etag e) then false else true)) cs.
+
+  Definition ties (cs : list Entry) : list Entry := filter (tied_with cs) cs.
+
+  Definition wparties (s : list Entry) (x : Name) : list Entry := ties (chain s x).
+
+  Theorem wparties_perm s s' x : Permutation s s' -> wparties s x = wparties s' x.
+  Proof.
+    intros P; unfold wparties.
+    rewrite (chain_perm Tag Name V name_eq_dec ele ele_total ele_trans ele_antisym s s' x P);
+      reflexivity.
+  Qed.
+
+  Lemma ties_in cs e :
+    In e (ties cs) <->
+    In e cs /\ exists e', In e' cs /\ prio (eval e') = prio (eval e) /\ etag e' <> etag e.
+  Proof.
+    unfold ties; rewrite filter_In; unfold tied_with; rewrite existsb_exists.
+    split.
+    - intros (Hin & e' & Hin' & H); apply andb_true_iff in H; destruct H as (Hp & Ht).
+      split; [exact Hin|]; exists e'; split; [exact Hin'|]; split; [exact (proj1 (Nat.eqb_eq _ _) Hp)|].
+      destruct (tag_eq_dec (etag e') (etag e)); [discriminate | assumption].
+    - intros (Hin & e' & Hin' & Hp & Ht); split; [exact Hin|]; exists e'; split; [exact Hin'|].
+      apply andb_true_iff; split; [apply Nat.eqb_eq; exact Hp|].
+      destruct (tag_eq_dec (etag e') (etag e)); [contradiction | reflexivity].
+  Qed.
+
+  (** Nothing reported: two layers of different tags differ in priority,
+      so their order is the one their priorities give. *)
+  Theorem ties_nil cs :
+    ties cs = [] ->
+    forall e1 e2, In e1 cs -> In e2 cs -> etag e1 <> etag e2 -> prio (eval e1) <> prio (eval e2).
+  Proof.
+    intros H e1 e2 H1 H2 Ht Hp.
+    assert (I : In e1 (ties cs)) by (apply ties_in; split; [exact H1|]; exists e2; split; [exact H2|];
+                                     split; [symmetry; exact Hp | intros E; exact (Ht (eq_sym E))]).
+    rewrite H in I; exact I.
+  Qed.
+
+  Corollary wparties_nil s x :
+    wparties s x = [] ->
+    forall e1 e2, In e1 (chain s x) -> In e2 (chain s x) -> etag e1 <> etag e2 ->
+      prio (eval e1) <> prio (eval e2).
+  Proof. exact (ties_nil (chain s x)). Qed.
+
   (** ** L5: combination controlled by the owner (docs/LAYERS.md 2.3)
 
       A wrap layer holds [next] and may never call it, hiding every layer
@@ -443,6 +503,22 @@ Section Layer.
     Proof.
       intros H1 H2 Hne; apply comb_base_reached; intros e E; rewrite E in H1, H2.
       destruct H1 as [<-|[]], H2 as [<-|[]]; exact (Hne eq_refl).
+    Qed.
+
+    (** Ties on a combine target: only the roles whose order matters, the
+        argument rewriters and the result rewriters, each among
+        themselves. Claimers tied in priority are already a conflict. *)
+    Definition is_args (e : Entry) : bool := match lrole (eval e) with RArgs _ => true | _ => false end.
+    Definition is_result (e : Entry) : bool := match lrole (eval e) with RResult _ => true | _ => false end.
+
+    Definition cparties (s : list Entry) (x : Name) : list Entry :=
+      ties (filter is_args (chain s x)) ++ ties (filter is_result (chain s x)).
+
+    Theorem cparties_perm s s' x : Permutation s s' -> cparties s x = cparties s' x.
+    Proof.
+      intros P; unfold cparties.
+      rewrite (chain_perm Tag Name V name_eq_dec ele ele_total ele_trans ele_antisym s s' x P);
+        reflexivity.
     Qed.
 
     (** ** Observers are inert *)

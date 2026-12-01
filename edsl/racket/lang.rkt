@@ -212,7 +212,25 @@
           (when lit? (raise-syntax-error 'put (format "层目标 ~a 的 ~a 要是载荷闭包 (js ...)" (syntax-e k) (syntax-e f)) v))]
          [(prio) (when (and lit? (not (exact-nonnegative-integer? d)))
                    (raise-syntax-error 'put "层的 prio 要是非负整数" v))]
+         [(sig) (sig-check! k layer v)]
          [else (void)]))]))
+
+;; 层的 sig (接口要求, research/layers-advice.md 课题 A): 写成 record 字面量时, 目标要声明了 sig, 且字面量字段与之相同.
+;; 不是字面量的由运行时查 (runtime/layers.js 的 checkSig).
+(define-for-syntax (sig-check! k layer v)
+  (define tsig (hash-ref layer 'sig #f))
+  (syntax-parse v
+    #:datum-literals (record)
+    [(record [g:id w] ...)
+     (unless tsig (raise-syntax-error 'put (format "层目标 ~a 没有声明 sig, 层的 sig 无从核对" (syntax-e k)) v))
+     (for ([g (syntax->list #'(g ...))] [w (syntax->list #'(w ...))])
+       (define d (syntax-e w))
+       (when (and (not (or (pair? d) (symbol? d))) (not (equal? d (hash-ref tsig (syntax-e g) (void)))))
+         (raise-syntax-error 'put (format "层目标 ~a 的 sig.~a 是 ~s, 层要求 ~s" (syntax-e k) (syntax-e g)
+                                          (hash-ref tsig (syntax-e g) "(没有)") d)
+                             w)))]
+    [_ (when (not (or (pair? (syntax-e v)) (symbol? (syntax-e v))))
+         (raise-syntax-error 'put "层的 sig 要写成 record" v))]))
 
 (provide (rename-out [module-begin #%module-begin]) define-plugin)
 

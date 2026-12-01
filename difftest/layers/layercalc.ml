@@ -9,7 +9,12 @@ let fst = function
 let snd = function
 | (_, y) -> y
 
+(** val app : 'a1 list -> 'a1 list -> 'a1 list **)
 
+let rec app l m =
+  match l with
+  | [] -> m
+  | a :: l1 -> a :: (app l1 m)
 
 (** val add : int -> int -> int **)
 
@@ -86,6 +91,12 @@ let rec fold_right f a0 = function
 | [] -> a0
 | b :: l0 -> f b (fold_right f a0 l0)
 
+(** val existsb : ('a1 -> bool) -> 'a1 list -> bool **)
+
+let rec existsb f = function
+| [] -> false
+| a :: l0 -> (||) (f a) (existsb f l0)
+
 (** val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list **)
 
 let rec filter f = function
@@ -104,6 +115,11 @@ let list_max l =
   fold_right Stdlib.max 0 l
 
 type ('tag, 'name, 'v) entry = ('tag * 'name) * 'v
+
+(** val etag : ('a1, 'a2, 'a3) entry -> 'a1 **)
+
+let etag e =
+  fst (fst e)
 
 (** val ename : ('a1, 'a2, 'a3) entry -> 'a2 **)
 
@@ -227,6 +243,31 @@ let eff_wrap name_eq_dec ele lwrap s x base =
   fold_right (fun e acc -> lwrap (eval e) acc) base
     (chain name_eq_dec ele s x)
 
+(** val tied_with :
+    ('a1 -> 'a1 -> bool) -> ('a3 -> int) -> ('a1, 'a2, 'a3) entry list ->
+    ('a1, 'a2, 'a3) entry -> bool **)
+
+let tied_with tag_eq_dec prio cs e =
+  existsb (fun e' ->
+    (&&) ((=) (prio (eval e')) (prio (eval e)))
+      (if tag_eq_dec (etag e') (etag e) then false else true))
+    cs
+
+(** val ties :
+    ('a1 -> 'a1 -> bool) -> ('a3 -> int) -> ('a1, 'a2, 'a3) entry list ->
+    ('a1, 'a2, 'a3) entry list **)
+
+let ties tag_eq_dec prio cs =
+  filter (tied_with tag_eq_dec prio cs) cs
+
+(** val wparties :
+    ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> int) -> (('a1,
+    'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a1, 'a2, 'a3)
+    entry list -> 'a2 -> ('a1, 'a2, 'a3) entry list **)
+
+let wparties tag_eq_dec name_eq_dec prio ele s x =
+  ties tag_eq_dec prio (chain name_eq_dec ele s x)
+
 type ('a, 'rs) role =
 | RObserve
 | RArgs of ('a -> 'a)
@@ -310,6 +351,34 @@ let eff_comb tag_eq_dec name_eq_dec v_eq_dec prio ele lrole0 s x base a =
   let a' = args_of lrole0 cs a in
   res_of lrole0 cs a'
     (pick_run tag_eq_dec name_eq_dec v_eq_dec prio lrole0 cs base a')
+
+(** val is_args :
+    ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> bool **)
+
+let is_args lrole0 e =
+  match lrole0 (eval e) with
+  | RArgs _ -> true
+  | _ -> false
+
+(** val is_result :
+    ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> bool **)
+
+let is_result lrole0 e =
+  match lrole0 (eval e) with
+  | RResult _ -> true
+  | _ -> false
+
+(** val cparties :
+    ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> int) -> (('a1,
+    'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a3 -> ('a4, 'a5)
+    role) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a1, 'a2, 'a3) entry list **)
+
+let cparties tag_eq_dec name_eq_dec prio ele lrole0 s x =
+  app
+    (ties tag_eq_dec prio
+      (filter (is_args lrole0) (chain name_eq_dec ele s x)))
+    (ties tag_eq_dec prio
+      (filter (is_result lrole0) (chain name_eq_dec ele s x)))
 
 type lV = (int * int) * int
 
@@ -405,6 +474,16 @@ let lrole v =
        n)
      (Nat.modulo x (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
        (Stdlib.Int.succ (Stdlib.Int.succ 0)))))))
+
+(** val lwparties : lEntry list -> int -> lEntry list **)
+
+let lwparties s x =
+  wparties (=) (=) lprio lele s x
+
+(** val lcparties : lEntry list -> int -> lEntry list **)
+
+let lcparties s x =
+  cparties (=) (=) lprio lele lrole s x
 
 (** val leff_comb : lEntry list -> int -> int -> int list **)
 

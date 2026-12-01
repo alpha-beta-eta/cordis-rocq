@@ -20,12 +20,15 @@ module Make (S : Sym.S) = struct
 
   let prio_of = function Some n -> [ ("prio", int n) ] | None -> []
 
+  (* 接口要求: ?arity 给出层要求的 sig.arity, 与端口表里目标的 sig 核对 (运行时 put 时查) *)
+  let sig_of = function Some n -> [ ("sig", record [ ("arity", int n) ]) ] | None -> []
+
   (* knob: { set, prio? } *)
   let set ?prio (v : [ `A | `B | `C ]) : knob_layer arg =
     shaped ((("set", str (match v with `A -> "a" | `B -> "b" | `C -> "c")) :: prio_of prio))
 
   (* greet: { wrap, prio? } *)
-  let wrap ?prio f : greet_layer arg = shaped (("wrap", f) :: prio_of prio)
+  let wrap ?prio ?arity f : greet_layer arg = shaped ((("wrap", f) :: prio_of prio) @ sig_of arity)
 
   (* mix: 组合层 (docs/LAYERS.md 2.3), 五种角色各一个构造子, 都收载荷闭包 *)
   let observe ?prio f : mix_layer arg = shaped (("observe", f) :: prio_of prio)

@@ -24,7 +24,10 @@
     "greet": {
       "service": null,
       "layer": {
-        "kind": "wrap"
+        "kind": "wrap",
+        "sig": {
+          "arity": 1
+        }
       },
       "put": [
         {
@@ -32,7 +35,8 @@
             "wrap"
           ],
           "optional": [
-            "prio"
+            "prio",
+            "sig"
           ]
         }
       ]
@@ -40,7 +44,10 @@
     "mix": {
       "service": null,
       "layer": {
-        "kind": "combine"
+        "kind": "combine",
+        "sig": {
+          "arity": 1
+        }
       },
       "put": [
         {
@@ -48,7 +55,8 @@
             "observe"
           ],
           "optional": [
-            "prio"
+            "prio",
+            "sig"
           ]
         },
         {
@@ -56,7 +64,8 @@
             "args"
           ],
           "optional": [
-            "prio"
+            "prio",
+            "sig"
           ]
         },
         {
@@ -65,7 +74,8 @@
             "run"
           ],
           "optional": [
-            "prio"
+            "prio",
+            "sig"
           ]
         },
         {
@@ -73,7 +83,8 @@
             "result"
           ],
           "optional": [
-            "prio"
+            "prio",
+            "sig"
           ]
         },
         {
@@ -81,7 +92,8 @@
             "around"
           ],
           "optional": [
-            "prio"
+            "prio",
+            "sig"
           ]
         }
       ]

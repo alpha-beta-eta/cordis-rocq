@@ -3,7 +3,7 @@ val fst : ('a1 * 'a2) -> 'a1
 
 val snd : ('a1 * 'a2) -> 'a2
 
-
+val app : 'a1 list -> 'a1 list -> 'a1 list
 
 val add : int -> int -> int
 
@@ -30,6 +30,8 @@ val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
 val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1
 
+val existsb : ('a1 -> bool) -> 'a1 list -> bool
+
 val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list
 
 val nodup : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list
@@ -37,6 +39,8 @@ val nodup : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list
 val list_max : int list -> int
 
 type ('tag, 'name, 'v) entry = ('tag * 'name) * 'v
+
+val etag : ('a1, 'a2, 'a3) entry -> 'a1
 
 val ename : ('a1, 'a2, 'a3) entry -> 'a2
 
@@ -89,6 +93,19 @@ val eff_wrap :
   bool) -> ('a3 -> 'a4 -> 'a4) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> 'a4 ->
   'a4
 
+val tied_with :
+  ('a1 -> 'a1 -> bool) -> ('a3 -> int) -> ('a1, 'a2, 'a3) entry list -> ('a1,
+  'a2, 'a3) entry -> bool
+
+val ties :
+  ('a1 -> 'a1 -> bool) -> ('a3 -> int) -> ('a1, 'a2, 'a3) entry list -> ('a1,
+  'a2, 'a3) entry list
+
+val wparties :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> int) -> (('a1, 'a2,
+  'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a1, 'a2, 'a3) entry list
+  -> 'a2 -> ('a1, 'a2, 'a3) entry list
+
 type ('a, 'rs) role =
 | RObserve
 | RArgs of ('a -> 'a)
@@ -127,6 +144,15 @@ val eff_comb :
   ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a4 ->
   'a5) -> 'a4 -> 'a5
 
+val is_args : ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> bool
+
+val is_result : ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> bool
+
+val cparties :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> int) -> (('a1, 'a2,
+  'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a3 -> ('a4, 'a5) role) ->
+  ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a1, 'a2, 'a3) entry list
+
 type lV = (int * int) * int
 
 val lv_eq_dec : lV -> lV -> bool
@@ -150,5 +176,9 @@ val lparties' : lEntry list -> int -> lEntry list
 val leff_wrap : lEntry list -> int -> int list
 
 val lrole : lV -> (int, int list) role
+
+val lwparties : lEntry list -> int -> lEntry list
+
+val lcparties : lEntry list -> int -> lEntry list
 
 val leff_comb : lEntry list -> int -> int -> int list

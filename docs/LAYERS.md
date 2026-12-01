@@ -1,6 +1,6 @@
 # 分层:把覆盖式改写成贡献(设计草案)
 
-2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾);L5(2.3 节的组合层)已完成。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾);L5(2.3 节的组合层)已完成;L6(2.4 节的并列报告与接口检查)已完成。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
 (外部资源原语清单)。
 
 ## 0. 问题
@@ -115,6 +115,20 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 不是所有包装目标都能改成组合目标。审计里有一处放不下:dsh-remote 的 `openTab` 要先异步取镜像列表,推迟期间同一会话的新调用
 会让旧调用作废。这样的目标仍声明为包装目标,在汇总里看得见它是逃生口。整个换掉一个函数(ds-harness-remote 的
 `fileUpload.post`)是函数值上的值层,不是组合层。
+
+### 2.4 并列报告与接口检查(L6)
+
+两件小事,来自 research/layers-advice.md 课题 A:
+
+- **并列报告。** `chain` 在优先级相同时按标记决胜,所以两个插件的包装层落在同一个优先级上,谁在外由标记的字典序决定,
+  次序固定,但没有人选过。所有者把这样的层列出来(`layerState(...).ties`):链上与**另一个标记**的层同优先级的层,按链的次序。
+  这是诊断,不是错误,与值层冲突时报告各方(`parties`)是同一种做法。同一个插件的几层同优先级不算:它们按 `seq` 排,是作者写下的次序。
+  组合目标只看次序有影响的两组角色(改参数、改结果),各自在组内看;认领者同优先级本来就是冲突。目标在端口表里写
+  `commute: true`(层两两可交换,次序无所谓)时不报告。`Layer.v`:`wparties`、`cparties` 与 `ties_nil`(没有报告时,不同标记的层
+  只按优先级排)。
+- **接口检查。** 借 mixin 的定义域检查:目标在端口表里声明 `sig`(例如 `{ "arity": 1 }`),包装层与组合层的一层可以在 put 时带上
+  它要求的 `sig`,每个字段都要与目标的相同,否则这次 put 被拒(加载失败,与值域外的值同一条路)。目标没有声明 `sig` 时,带 `sig` 的层
+  也被拒:无从核对。Racket 前端在展开期查字面量的 `sig`。值层没有 `sig`。
 
 ## 3. 所有者
 
@@ -234,6 +248,7 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 | L3 | 对拍:随机调度下所有者的不变式,与从 `Layer.v` 抽取的 `eff` 比较;两个插件交错设同一个目标,对照资源写法的错误终态。**已完成**:20 000 次运行、635 996 个快照全部一致,覆盖式写法 1 333 次终态错误 |
 | L4 | whale 的 `dns` 换成值层,在真实宿主上重跑 `edsl-whale` 场景;另做一个两插件都改 `dns` 的场景,对照原插件。**已完成**,见下 |
 | L5 | 组合层(2.3):`Layer.v` 的 `eff_comb` 与定理,`layers.js` 的组合目标,两版前端,测试与对拍。**已完成**,见下 |
+| L6 | 并列报告与接口检查(2.4)。**已完成**,见下 |
 
 **L4 的结果(2026-11-30,npm 发布版 dsh 0.2.2-rc.5,`checker/real/run-l4.sh`)。** whale 改写的外层把 dns 资源换成
 `(put dnsOrder (record [set "ipv4first"]))`,资源模块 `dns.cjs` 删掉。`edsl-whale` 场景重跑,与之前相同(装上 ipv4first,
@@ -275,6 +290,18 @@ import 是 acquire 的一部分,它在 dns 上的效应已经由那一层表达,
 - 对拍(`difftest/layers`):`ExtractLayer.v` 加 `leff_comb`,层的值按 `v mod 5` 取角色,改参数是 `2a + v`(不可交换,才看得出次序)。
   20 000 次运行、609 236 个快照(两层以上组合层的 108 918 个),每个快照对 a = 0..5 各调一次,全部一致。变异检查(300 次运行):
   改结果次序反过来 1 260 处不一致,改参数次序反过来 588 处,认领冲突取第一个 14 处,认领不看优先级 16 处。
+
+**L6 的结果(2026-12-01)。**
+
+- `Layer.v`(不依赖任何公理):`ties` 是链上与另一个标记同优先级的条目,`wparties s x = ties (chain s x)`;`wparties_perm`、
+  `cparties_perm` 由 `chain_perm` 得到;`ties_in` 刻画成员;`ties_nil`、`wparties_nil`:没有报告时,不同标记的两层优先级不同。
+- `layers.js`:`state().ties`(包装目标与组合目标),端口表的 `commute`、`sig`,put 时的 `checkSig`;lab 的 greet 与 mix 声明
+  `sig: { arity: 1 }`。两版前端各加一个带 `sig` 的示例插件(OCaml 版是 `L.wrap ~arity:1`),输出逐字相同;Racket 版在展开期拒绝
+  与目标不符的字面量 `sig`(`bad/layer-sig.rkt`),值层带 `sig` 是形状错误(`bad/layer-sig-value.rkt`)。
+- 测试:`test/layers.js` 加 5 项,共 27 项。对拍加两项比较(所有者报告的 greet 与 mix 的并列各方对 `lwparties`、`lcparties`):
+  20 000 次运行、609 236 个快照(有并列的 38 185 个)全部一致。变异检查:并列不看标记、并列不看优先级、组合目标看整条链、
+  不查 `sig`、目标没有 `sig` 也接受,各自至少让一项测试失败;前三个在对拍里分别有 342、798、326 处不一致(300 次运行)。
+  `sig` 不在对拍里,只由测试覆盖。
 
 ## 9. 未决问题
 

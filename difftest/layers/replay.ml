@@ -3,7 +3,8 @@
 
    After every step of every random run: the value target holds eff_val of the live layers (base 99),
    the conflict parties the owner reports are lparties in order, the wrap target's chain of labels,
-   outermost first, is eff_wrap, and the combine target called at a = 0..5 gives eff_comb.
+   outermost first, is eff_wrap, the combine target called at a = 0..5 gives eff_comb, and the ties the
+   owner reports on the wrap and combine targets are wparties and cparties.
    Prints the number of runs and snapshots, then the first mismatches. *)
 
 open Layercalc
@@ -12,11 +13,12 @@ let split_on c s = List.filter (fun x -> x <> "") (String.split_on_char c s)
 let ints s = if s = "-" then [] else List.map int_of_string (split_on ',' s)
 let field s = match String.index_opt s '=' with Some i -> String.sub s (i + 1) (String.length s - i - 1) | None -> failwith s
 let show_party (((t, _), ((p, sq), v)) : lEntry) = Printf.sprintf "%d:%d:%d:%d" t p sq v
+let show_tie (((t, _), ((p, sq), _)) : lEntry) = Printf.sprintf "%d:%d:%d" t p sq
 let shows f l = match l with [] -> "-" | _ -> String.concat "," (List.map f l)
 
 let () =
   let ic = open_in Sys.argv.(1) in
-  let runs = ref 0 and snaps = ref 0 and bad = ref 0 and cid = ref "" and conflicts = ref 0 and wraps = ref 0 and mixes = ref 0 in
+  let runs = ref 0 and snaps = ref 0 and bad = ref 0 and cid = ref "" and conflicts = ref 0 and wraps = ref 0 and mixes = ref 0 and tied = ref 0 in
   let fail what js calc =
     incr bad;
     if !bad <= 20 then Printf.printf "case %s %s: rt %s, calculus %s\n" !cid what js calc
@@ -25,7 +27,7 @@ let () =
      while true do
        match split_on ' ' (input_line ic) with
        | [ "case"; i ] -> cid := i; incr runs
-       | [ "S"; k; g; p; m; l ] ->
+       | [ "S"; k; g; p; m; t; u; l ] ->
            incr snaps;
            let live =
              List.map
@@ -49,11 +51,15 @@ let () =
              (fun a r ->
                let cm = leff_comb live 2 a in
                if ints r <> cm then fail (Printf.sprintf "mix(%d)" a) r (shows string_of_int cm))
-             (String.split_on_char '/' (field m))
+             (String.split_on_char '/' (field m));
+           let ct = shows show_tie (lwparties live 1) and cu = shows show_tie (lcparties live 2) in
+           if ct <> "-" || cu <> "-" then incr tied;
+           if field t <> ct then fail "greet ties" (field t) ct;
+           if field u <> cu then fail "mix ties" (field u) cu
        | [ "end" ] -> ()
        | l -> failwith ("bad line " ^ String.concat " " l)
      done
    with End_of_file -> ());
   close_in ic;
-  Printf.printf "runs %d, snapshots %d (with a conflict %d, with 2+ wraps %d, with 2+ combine layers %d), mismatches %d\n"
-    !runs !snaps !conflicts !wraps !mixes !bad
+  Printf.printf "runs %d, snapshots %d (with a conflict %d, with 2+ wraps %d, with 2+ combine layers %d, with ties %d), mismatches %d\n"
+    !runs !snaps !conflicts !wraps !mixes !tied !bad

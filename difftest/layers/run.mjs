@@ -9,7 +9,8 @@
 // 包装层的标签是全局唯一的编号, 包装写成 (next, x) => `${id}(${next(x)})`.
 // 组合层 mix -> 2: 层的值 v = 5 * 编号 + 角色, 角色与 ExtractLayer.v 的 lrole 相同 (0 观察, 1 参数变成 2a + v (不可交换, 才看得出次序), 2 认领 a mod 3 = v mod 3
 // 并返回 [v, a], 3 结果前面加 v, 4 环绕观察); base 返回 ["base", a], "base" 记作 99. 每步对 a = 0..5 各调一次.
-// 输出: case <i> | S k=<n> g=<id,...|-> p=<t:p:s:v,...|-> m=<r0/r1/.../r5> L=<t:n:p:s:v,...|-> | end
+// 并列 (课题 A): 所有者报告的 greet 与 mix 的并列各方, 记作 t:p:s, 与 Layer.v 的 wparties、cparties 比较.
+// 输出: case <i> | S k=<n> g=<id,...|-> p=<t:p:s:v,...|-> m=<r0/r1/.../r5> t=<t:p:s,...|-> u=<t:p:s,...|-> L=<t:n:p:s:v,...|-> | end
 
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
@@ -58,7 +59,8 @@ function snapshot(m) {
   const g = [...state.greet('').matchAll(/(\d+)\(/g)].map((x) => x[1])
   const st = layers.layerState('lab', 'knob')
   const p = st ? st.parties.map((q) => `${q.tag.slice(1)}:${q.prio}:${q.seq}:${VAL[q.set]}`) : []
-  out.push(`S k=${VAL[state.knob]} g=${g.join(',') || '-'} p=${p.join(',') || '-'} m=${mres.join('/')} L=${L.join(',') || '-'}`)
+  const tie = (name) => (layers.layerState('lab', name)?.ties ?? []).map((q) => `${q.tag.slice(1)}:${q.prio}:${q.seq}`).join(',') || '-'
+  out.push(`S k=${VAL[state.knob]} g=${g.join(',') || '-'} p=${p.join(',') || '-'} m=${mres.join('/')} t=${tie('greet')} u=${tie('mix')} L=${L.join(',') || '-'}`)
   steps++
 }
 

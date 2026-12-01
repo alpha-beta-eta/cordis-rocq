@@ -68,6 +68,12 @@ Definition lrole (v : LV) : Role nat (list nat) :=
   | _ => RAround nat (list nat)
   end.
 
+Definition lwparties (s : list LEntry) (x : nat) : list LEntry :=
+  wparties nat nat LV Nat.eq_dec Nat.eq_dec lprio lele s x.
+
+Definition lcparties (s : list LEntry) (x : nat) : list LEntry :=
+  cparties nat nat LV Nat.eq_dec Nat.eq_dec lprio lele nat (list nat) lrole s x.
+
 Definition leff_comb (s : list LEntry) (x : nat) (a : nat) : list nat :=
   eff_comb nat nat LV Nat.eq_dec Nat.eq_dec lv_eq_dec lprio lele nat (list nat) lrole s x
     (fun a => [99; a]) a.
@@ -75,4 +81,4 @@ Definition leff_comb (s : list LEntry) (x : nat) (a : nat) : list nat :=
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
 Extraction Language OCaml.
 Set Extraction Output Directory "difftest/layers".
-Extraction "layercalc.ml" leff_val lparties' leff_wrap leff_comb.
+Extraction "layercalc.ml" leff_val lparties' leff_wrap leff_comb lwparties lcparties.

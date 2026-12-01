@@ -363,4 +363,83 @@ check("被拒的组合层 put: 一层取两种角色、认领缺 run、角色不
   all(m);
 });
 
+// ---------------------------------------------------------------- 课题 A: 并列报告与接口检查 (research/layers-advice.md)
+const greetState = () => layers.layerState("lab", "greet");
+
+check("并列 (wparties): 链上与别的插件同优先级的包装层被报告, 次序由标记决定; 只剩一个插件在该优先级时不报 (ties_nil)", () => {
+  const m = new Manager();
+  const only = m.install(P.layer_twice);
+  m.settle();
+  assert.deepStrictEqual(greetState().ties, []); // 同一插件的两层: 次序由 seq 定, 是作者写下的
+  m.dispose(only); m.settle();
+  m.install(P.layer_a); m.install(P.layer_b); m.install(P.layer_hi);
+  const tw = m.install(P.layer_twice);
+  m.settle();
+  assert.deepStrictEqual(greetState().ties.map((l) => [l.tag, l.seq]),
+    [["layer-a", 0], ["layer-b", 0], ["layer-twice", 0], ["layer-twice", 1]]);
+  m.dispose(tw); m.settle();
+  assert.deepStrictEqual(greetState().ties.map((l) => l.tag), ["layer-a", "layer-b"]);
+  for (const id of [...m.fibers.keys()]) if (m.fibers.get(id).plugin.name === "layer-b") m.dispose(id);
+  m.settle();
+  assert.deepStrictEqual(greetState().ties, []); // layer-a 在 0, layer-hi 在 5: 次序由优先级定
+  all(m);
+});
+
+check("并列 (cparties): 组合目标只看改参数与改结果两组, 各在组内看; 观察者与认领者不算", () => {
+  const undo = [
+    L("a", 0, { args: (...a) => a }), L("b", 0, { args: (...a) => a }),
+    L("a", 1, { result: (r) => r }), L("b", 1, { result: (r) => r, prio: 1 }),
+    L("c", 0, { observe: () => {} }), L("d", 0, { claim: () => false, run: () => [] }),
+  ];
+  assert.deepStrictEqual(mixState().ties.map((l) => [l.tag, l.seq]), [["a", 0], ["b", 0]]);
+  for (const u of undo) u();
+});
+
+check("并列只取决于层的集合 (wparties_perm, cparties_perm): 随机置换下 tiesOf 相同", () => {
+  let seed = 11;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let run = 0; run < 200; run++) {
+    const ls = [];
+    for (let i = 0, n = 1 + Math.floor(rnd() * 7); i < n; i++)
+      ls.push({ tag: `t${Math.floor(rnd() * 3)}`, seq: i, prio: Math.floor(rnd() * 2), role: ["args", "result", "observe"][Math.floor(rnd() * 3)] });
+    for (const kind of ["wrap", "combine"]) {
+      const want = JSON.stringify(layers.tiesOf(kind, ls));
+      for (let k = 0; k < 5; k++) assert.strictEqual(JSON.stringify(layers.tiesOf(kind, [...ls].sort(() => rnd() - 0.5))), want);
+    }
+  }
+});
+
+check("目标声明 commute: true 时不报并列", () => {
+  const box = { f: (x) => x };
+  layers.defineTarget("lab-commute", "f", { kind: "wrap", commute: true, get: () => box.f, set: (g) => { box.f = g; } });
+  const t = layers.targetOf("lab-commute", "f");
+  const undo = [layers.putLayer(t, { tag: "a", seq: 0, value: { wrap: (n, x) => n(x) } }), layers.putLayer(t, { tag: "b", seq: 0, value: { wrap: (n, x) => n(x) } })];
+  assert.deepStrictEqual(layers.layerState("lab-commute", "f").ties, []);
+  // 目标没有声明 sig: 带 sig 的层无从核对, 也被拒
+  assert.throws(() => layers.putLayer(t, { tag: "c", seq: 0, value: { wrap: (n, x) => n(x), sig: { arity: 1 } } }), /declares no sig/);
+  for (const u of undo) u();
+});
+
+check("接口检查 (sig): 与端口表里目标的 sig 相同即接受; 不同、目标没有的字段、不是 record, 都是这次加载失败", () => {
+  const m = new Manager();
+  const ok = m.install(P.layer_sig);
+  m.settle();
+  assert.ok(!m.failure(ok));
+  assert.strictEqual(state.greet("x"), "S(hello x)");
+  const bad = [
+    prog("sig-arity", { inject: ["greet"] }, function* () { yield I.put("greet", { wrap: (n, x) => n(x), sig: { arity: 2 } }); }),
+    prog("sig-extra", { inject: ["greet"] }, function* () { yield I.put("greet", { wrap: (n, x) => n(x), sig: { returns: "string" } }); }),
+    prog("sig-shape", { inject: ["greet"] }, function* () { yield I.put("greet", { wrap: (n, x) => n(x), sig: 1 }); }),
+    prog("sig-combine", { inject: ["mix"] }, function* () { yield I.put("mix", { observe: () => {}, sig: { arity: 3 } }); }),
+    prog("sig-value", { inject: ["knob"] }, function* () { yield I.put("knob", { set: "a", sig: { arity: 1 } }); }),
+  ];
+  for (const p of bad) {
+    const id = m.install(p);
+    m.settle();
+    assert.ok(m.failure(id), `${p.name} should fail`);
+    assert.strictEqual(state.greet("x"), "S(hello x)");
+  }
+  all(m);
+});
+
 console.log(`${checks} checks passed`);

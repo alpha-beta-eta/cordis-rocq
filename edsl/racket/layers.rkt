@@ -68,3 +68,9 @@
   #:inject (mix)
   (put mix (record [observe (js "payload/mix.js" "observe" "O")]))
   (put mix (record [around (js "payload/mix.js" "around" "O")])))
+
+;; 接口要求 (sig): 层声明它对目标的要求, 与端口表里目标的 sig 核对, 不符则展开期 (字面量) 或 put 时被拒
+(define-plugin layer-sig
+  #:host lab
+  #:inject (greet)
+  (put greet (record [wrap (js "payload/greet.js" "S")] [sig (record [arity 1])])))
