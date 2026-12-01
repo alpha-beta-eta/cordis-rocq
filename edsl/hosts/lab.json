@@ -117,6 +117,28 @@
           ]
         }
       ]
+    },
+    "dial": {
+      "service": null,
+      "layer": {
+        "kind": "value",
+        "values": [
+          "a",
+          "b",
+          "c"
+        ],
+        "external": "base"
+      },
+      "put": [
+        {
+          "required": [
+            "set"
+          ],
+          "optional": [
+            "prio"
+          ]
+        }
+      ]
     }
   },
   "scopes": {}

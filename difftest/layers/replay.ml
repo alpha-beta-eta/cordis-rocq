@@ -4,7 +4,8 @@
    After every step of every random run: the value target holds eff_val of the live layers (base 99),
    the conflict parties the owner reports are lparties in order, the wrap target's chain of labels,
    outermost first, is eff_wrap, the combine target called at a = 0..5 gives eff_comb, and the ties the
-   owner reports on the wrap and combine targets are wparties and cparties.
+   owner reports on the wrap and combine targets are wparties and cparties; the dial target, whose external
+   writes become its base, holds eff_val of its layers over the last external write.
    Prints the number of runs and snapshots, then the first mismatches. *)
 
 open Layercalc
@@ -27,7 +28,7 @@ let () =
      while true do
        match split_on ' ' (input_line ic) with
        | [ "case"; i ] -> cid := i; incr runs
-       | [ "S"; k; g; p; m; t; u; l ] ->
+       | [ "S"; k; g; p; m; t; u; d; b; l ] ->
            incr snaps;
            let live =
              List.map
@@ -55,7 +56,9 @@ let () =
            let ct = shows show_tie (lwparties live 1) and cu = shows show_tie (lcparties live 2) in
            if ct <> "-" || cu <> "-" then incr tied;
            if field t <> ct then fail "greet ties" (field t) ct;
-           if field u <> cu then fail "mix ties" (field u) cu
+           if field u <> cu then fail "mix ties" (field u) cu;
+           let cd = leff_val live 3 (int_of_string (field b)) in
+           if int_of_string (field d) <> cd then fail "dial" (field d) (string_of_int cd)
        | [ "end" ] -> ()
        | l -> failwith ("bad line " ^ String.concat " " l)
      done

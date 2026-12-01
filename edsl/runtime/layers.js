@@ -10,7 +10,7 @@
 //   { kind: "wrap" }                    包装层:put { wrap: (next, ...args) => ..., prio? }
 //   { kind: "combine" }                 组合层(2.3):put 取五种角色之一,{ observe | args | claim+run | result | around, prio? }
 //   { kind: "object", methods: [...] }  对象目标(2.5):put { methods: { 成员名: 那个成员的一层(不带 prio) }, prio? },原子地落到这些成员上
-// 宿主给出真实对象的读写:{ get() -> 当前值, set(v) }。
+// 宿主给出真实对象的读写:{ get() -> 当前值, set(v) };端口表写 external: "base" 的目标还要给出 intercept(LAYERS.md 3.1)。
 //
 // 推导(与 Layer.v 一一对应,都只取决于存活层的集合,与谁先装无关,eff_perm):
 //   - 全序:优先级高者在前,再按标记(贡献者 fiber 的作用域)、再按 seq(这一层是该 fiber 本次加载里对这个目标的
@@ -164,6 +164,11 @@ function defineTarget(host, name, t) {
       if (!mt || mt.kind === "object") throw new Error(`target ${host}.${name}: method ${m} is not a declared value, wrap or combine target`);
     }
   } else if (typeof t.get !== "function" || typeof t.set !== "function") throw new Error(`target ${host}.${name}: needs get and set`);
+  // 外部写入的策略(LAYERS.md 3.1):缺省是漂移(外部写入胜过层,所有者停手);"base" 要宿主给出 intercept(onWrite) -> 恢复函数,
+  // 它把目标的写入口换成 onWrite,宿主的 set 绕过它直接写
+  if (t.external !== undefined && t.external !== "base") throw new Error(`target ${host}.${name}: external must be "base" or absent`);
+  if (t.external === "base" && (t.kind === "object" || typeof t.intercept !== "function"))
+    throw new Error(`target ${host}.${name}: external "base" needs an intercept`);
   if (!targets.has(host)) targets.set(host, new Map());
   targets.get(host).set(name, { ...t, host, name, shapes: shapesOf(t.kind) });
 }
@@ -184,7 +189,7 @@ function defineTargets(host, table, impls) {
     if (meta.service !== null) throw new Error(`${host}: layer target ${name} must have service null`);
     if (canon(meta.put) !== canon(shapesOf(meta.layer.kind)))
       throw new Error(`${host}: layer target ${name}: put must be ${canon(shapesOf(meta.layer.kind))}`);
-    defineTarget(host, name, { kind: meta.layer.kind, values: meta.layer.values, sig: meta.layer.sig, commute: meta.layer.commute, ...impls[name] });
+    defineTarget(host, name, { kind: meta.layer.kind, values: meta.layer.values, sig: meta.layer.sig, commute: meta.layer.commute, external: meta.layer.external, ...impls[name] });
   }
   for (const name of Object.keys(impls))
     if (!table.ports[name]?.layer || table.ports[name].layer.kind === "object")
@@ -211,6 +216,8 @@ class Owner {
     this.last = undefined;  // 值层:上次写的值;包装层:蹦床
     this.drift = [];        // 漂移的记录:{ at, saw }
     this.diag = [];         // 组合层的诊断:认领冲突、观察者抛错、环绕观察漏调 go(最近 100 条)
+    this.external = [];     // 被拦下的外部写入(外部写入成为 base 的策略):{ saw }
+    this.unintercept = null;
   }
   _drifted(at) {
     const saw = this.t.get();
@@ -222,13 +229,14 @@ class Owner {
     this.base = this.t.get();
     this.installed = true;
     if (this.t.kind === "wrap" || this.t.kind === "combine") {
-      const owner = this, base = this.base;
-      if (typeof base !== "function") throw new Error(`layer ${this.t.name}: base is not a function`);
+      const owner = this;
+      if (typeof this.base !== "function") throw new Error(`layer ${this.t.name}: base is not a function`);
+      // base 在调用时读:外部写入成为 base 的策略下,base 会换(像 Emacs 重新定义函数时保留 advice、只换最内层)
       const tramp = this.t.kind === "combine"
-        ? function (...args) { return combine(chainOf([...owner.layers]), base, this, args, owner.diag); }
+        ? function (...args) { return combine(chainOf([...owner.layers]), owner.base, this, args, owner.diag); }
         : function (...args) {
           const snap = chainOf([...owner.layers]);
-          const self = this;
+          const self = this, base = owner.base;
           const call = (i, a) => {
             let j = i;
             while (j < snap.length && !snap[j].live) j++; // 途中撤掉的层跳过
@@ -242,6 +250,18 @@ class Owner {
     } else {
       this.last = this.base;
     }
+    // 外部写入成为 base(LAYERS.md 3.1):把目标的写入口换成所有者的,外部写入只换 base,实际值照旧由层推导
+    if (this.t.external === "base") this.unintercept = this.t.intercept((v) => this._externalWrite(v));
+  }
+  _externalWrite(v) {
+    if (this.t.kind !== "value" && typeof v !== "function") throw new TypeError(`layer ${this.t.name}: the base must be a function`);
+    this.base = v;
+    this.external.push({ saw: typeof v === "function" ? "<fn>" : v });
+    if (this.external.length > 100) this.external.shift();
+    if (this.t.kind === "value" && !this._drifted("external")) {
+      const { value } = effVal([...this.layers], this.base);
+      if (value !== this.last) { this.t.set(value); this.last = value; }
+    }
   }
   _sync(at) {
     if (this.layers.size === 0) return this._uninstall(at);
@@ -253,6 +273,7 @@ class Owner {
   }
   _uninstall(at) {
     if (!this._drifted(at)) this.t.set(this.base); // 包装层:真实对象仍是蹦床才摘
+    if (this.unintercept) { this.unintercept(); this.unintercept = null; }
     this.installed = false;
     this.last = undefined;
   }
@@ -268,7 +289,7 @@ class Owner {
   }
   state() {
     const ls = [...this.layers];
-    const out = { target: `${this.t.host}.${this.t.name}`, installed: this.installed, layers: chainOf(ls).map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq, ...(l.role ? { role: l.role } : {}) })), drift: [...this.drift] };
+    const out = { target: `${this.t.host}.${this.t.name}`, installed: this.installed, layers: chainOf(ls).map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq, ...(l.role ? { role: l.role } : {}) })), drift: [...this.drift], external: [...this.external] };
     if (this.t.kind === "combine") out.diag = [...this.diag];
     if (this.t.kind !== "value") out.ties = this.t.commute ? [] : tiesOf(this.t.kind, ls).map(who);
     if (this.t.kind === "value") {

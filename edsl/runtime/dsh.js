@@ -46,8 +46,21 @@ const { defineTargets } = require("./layers.js");
 const dns = require("dns");
 const table = require("../hosts/dsh.json");
 
+// 写 dns 解析序的原函数。端口表给 dnsOrder 写 external: "base" 时(docs/LAYERS.md 3.1;现在没有开,理由见 L8 的结果),所有者装上期间把
+// dns.setDefaultResultOrder 换成拦截函数:合法的值只换 base,不合法的照旧交给原函数(它会抛错);所有者的 set 绕过拦截。
+const setOrder = dns.setDefaultResultOrder;
+const ORDERS = ["ipv4first", "ipv6first", "verbatim"];
 defineTargets("dsh", table, {
-  dnsOrder: { get: () => dns.getDefaultResultOrder(), set: (v) => dns.setDefaultResultOrder(v) },
+  dnsOrder: {
+    get: () => dns.getDefaultResultOrder(),
+    set: (v) => setOrder.call(dns, v),
+    intercept(onWrite) {
+      const prev = dns.setDefaultResultOrder;
+      const ours = function setDefaultResultOrder(v) { if (ORDERS.includes(v)) onWrite(v); else setOrder.call(dns, v); };
+      dns.setDefaultResultOrder = ours;
+      return () => { if (dns.setDefaultResultOrder === ours) dns.setDefaultResultOrder = prev; };
+    },
+  },
 });
 
 const puts = {

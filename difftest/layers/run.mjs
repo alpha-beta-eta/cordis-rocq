@@ -10,8 +10,10 @@
 // 组合层 mix -> 2: 层的值 v = 5 * 编号 + 角色, 角色与 ExtractLayer.v 的 lrole 相同 (0 观察, 1 参数变成 2a + v (不可交换, 才看得出次序), 2 认领 a mod 3 = v mod 3
 // 并返回 [v, a], 3 结果前面加 v, 4 环绕观察); base 返回 ["base", a], "base" 记作 99. 每步对 a = 0..5 各调一次.
 // 对象目标 obj (课题 F): 一次 put 落到 greet 与 mix 中的一个或两个上; 快照里按 rt.js 层项的 members 展开成各成员上的层.
+// 外部写入 (课题 C): dial (目标 3) 是值层, 外部写入成为 base; 随机插入外人对 lab.state.dial 的赋值, 记下最新的一次 (b),
+// 每步核对 dial 的真实值 (d) 等于存活层以 b 为 base 的 eff_val.
 // 并列 (课题 A): 所有者报告的 greet 与 mix 的并列各方, 记作 t:p:s, 与 Layer.v 的 wparties、cparties 比较.
-// 输出: case <i> | S k=<n> g=<id,...|-> p=<t:p:s:v,...|-> m=<r0/r1/.../r5> t=<t:p:s,...|-> u=<t:p:s,...|-> L=<t:n:p:s:v,...|-> | end
+// 输出: case <i> | S k=<n> g=<id,...|-> p=<t:p:s:v,...|-> m=<r0/r1/.../r5> t=<t:p:s,...|-> u=<t:p:s,...|-> d=<n> b=<n> L=<t:n:p:s:v,...|-> | end
 
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
@@ -32,7 +34,8 @@ const VAL = { a: 0, b: 1, c: 2, base: 99 }
 const out = []
 const labels = new WeakMap() // 包装函数 -> 标签
 const mixV = new WeakMap()   // 组合层的 put 值 -> v
-const NAME = { knob: 0, greet: 1, mix: 2 }
+const NAME = { knob: 0, greet: 1, mix: 2, dial: 3 }
+let extBase = 'base' // 最近一次外部写入 (没有时是初值)
 function mixLayer(v, prio) {
   switch (v % 5) {
     case 0: return { observe: () => {}, prio }
@@ -58,14 +61,14 @@ function snapshot(m) {
       if (u.info.key !== 'obj') { live.push(u.info); continue }
       for (const mb of u.info.members) live.push({ key: mb.key, tag: u.info.tag, prio: mb.prio, seq: mb.seq, value: u.info.value.methods[mb.key] })
     }
-  const lv = (l) => (l.key === 'knob' ? VAL[l.value.set] : l.key === 'greet' ? labels.get(l.value.wrap) : mixV.get(l.value))
+  const lv = (l) => (l.key === 'knob' || l.key === 'dial' ? VAL[l.value.set] : l.key === 'greet' ? labels.get(l.value.wrap) : mixV.get(l.value))
   const L = live.map((l) => `${l.tag.slice(1)}:${NAME[l.key]}:${l.prio}:${l.seq}:${lv(l)}`)
   const mres = [0, 1, 2, 3, 4, 5].map((a) => state.mix(a).map((x) => (x === 'base' ? 99 : x)).join(','))
   const g = [...state.greet('').matchAll(/(\d+)\(/g)].map((x) => x[1])
   const st = layers.layerState('lab', 'knob')
   const p = st ? st.parties.map((q) => `${q.tag.slice(1)}:${q.prio}:${q.seq}:${VAL[q.set]}`) : []
   const tie = (name) => (layers.layerState('lab', name)?.ties ?? []).map((q) => `${q.tag.slice(1)}:${q.prio}:${q.seq}`).join(',') || '-'
-  out.push(`S k=${VAL[state.knob]} g=${g.join(',') || '-'} p=${p.join(',') || '-'} m=${mres.join('/')} t=${tie('greet')} u=${tie('mix')} L=${L.join(',') || '-'}`)
+  out.push(`S k=${VAL[state.knob]} g=${g.join(',') || '-'} p=${p.join(',') || '-'} m=${mres.join('/')} t=${tie('greet')} u=${tie('mix')} d=${VAL[state.dial]} b=${VAL[extBase]} L=${L.join(',') || '-'}`)
   steps++
 }
 
@@ -76,8 +79,9 @@ for (let run = 0; run < N; run++) {
   for (let i = 0; i < K; i++) {
     const ops = []
     for (let j = 0, n = 1 + pick(3); j < n; j++) {
-      const c = pick(4)
-      if (c === 3) {
+      const c = pick(5)
+      if (c === 4) ops.push({ key: 'dial', set: 'abc'[pick(3)], prio: pick(3) })
+      else if (c === 3) {
         const o = { key: 'obj', prio: pick(3) }
         if (pick(2) === 0) o.id = i * 10 + j
         if (o.id === undefined || pick(2) === 0) o.v = 5 * (i * 10 + j) + pick(5)
@@ -88,10 +92,12 @@ for (let run = 0; run < N; run++) {
     }
     const fails = pick(7) === 0
     plugins.push({
-      name: `p${i}`, host: 'lab', inject: ['knob', 'greet', 'mix', 'obj'], local: [], optional: [], provide: [], exports: {},
+      name: `p${i}`, host: 'lab', inject: ['knob', 'greet', 'mix', 'obj', 'dial'], local: [], optional: [], provide: [], exports: {},
       *body() {
         for (const o of ops) {
-          if (o.key === 'knob') {
+          if (o.key === 'dial') {
+            yield I.put('dial', { set: o.set, prio: o.prio })
+          } else if (o.key === 'knob') {
             yield I.put('knob', { set: o.set, prio: o.prio })
             yield I.resource(storeMod, [o.set])
           } else if (o.key === 'obj') {
@@ -132,6 +138,7 @@ for (let run = 0; run < N; run++) {
     else if (c === 1) { const id = ids.get(p.name); if (id !== undefined) { m.dispose(id); ids.delete(p.name) } }
     else if (c === 2) { const id = ids.get(p.name); if (id !== undefined) m.restart(id) }
     else if (c === 3) { const id = ids.get(p.name); if (id !== undefined) m.reset(id) }
+    else if (c === 4 && pick(2) === 0) { extBase = 'abc'[pick(3)]; state.dial = extBase; snapshot(m) } // 外人写 dial
     else {
       const fs = [...m.fibers.keys()]
       if (fs.length && m.step(fs[pick(fs.length)])) snapshot(m)
@@ -151,6 +158,8 @@ for (let run = 0; run < N; run++) {
   if (held.length === 0 ? store.x !== 'base' : !held.includes(store.x)) storeWrong++
   for (const id of [...m.fibers.keys()]) m.dispose(id)
   m.settle()
+  if (state.dial !== extBase || layers.layerState('lab', 'dial')?.installed) throw new Error(`run ${run}: dial not back to the last external write`)
+  state.dial = 'base'; extBase = 'base'
   if (state.knob !== 'base' || layers.layerState('lab', 'knob')?.installed || layers.layerState('lab', 'greet')?.installed || layers.layerState('lab', 'mix')?.installed)
     throw new Error(`run ${run}: owner not back to base`)
   store.x = 'base'

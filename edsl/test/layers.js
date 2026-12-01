@@ -20,6 +20,7 @@ function check(name, f) {
   f();
   // 每项结束时所有层都已撤掉: 目标回到原样, 所有者已卸下
   assert.strictEqual(state.knob, "base", `${name}: knob left at ${state.knob}`);
+  assert.strictEqual(state.dial, "base", `${name}: dial left at ${state.dial}`);
   assert.strictEqual(state.greet, original, `${name}: greet still wrapped`);
   assert.strictEqual(state.mix, originalMix, `${name}: mix still combined`);
   checks++;
@@ -501,6 +502,86 @@ check("对象目标与直接 put 共用成员的 seq: 同一插件在 greet 上�
   assert.strictEqual(state.greet("x"), "D(O(hello x))");
   assert.deepStrictEqual(layers.layerState("lab", "greet").ties, []);
   all(m);
+});
+
+// ---------------------------------------------------------------- 课题 C: 外部写入成为 base (LAYERS.md 3.1)
+const dialState = () => layers.layerState("lab", "dial");
+const dialProg = (name, set, prio = 0) => prog(name, { inject: ["dial"] }, function* () { yield I.put("dial", { set, prio }); });
+
+check("外部写入成为 base: 层装着时外人的赋值只换 base 并记下, 层照旧胜出 (eff_val_base); 最后一层撤掉后留下最新的 base", () => {
+  const m = new Manager();
+  const a = m.install(dialProg("dial-a", "a"));
+  m.settle();
+  assert.strictEqual(state.dial, "a");
+  state.dial = "c"; // 外人写
+  assert.strictEqual(state.dial, "a");
+  assert.deepStrictEqual(dialState().external.map((e) => e.saw), ["c"]);
+  assert.deepStrictEqual(dialState().drift, []);
+  assert.strictEqual(dialState().base, "c");
+  m.dispose(a); m.settle();
+  assert.strictEqual(state.dial, "c");
+  state.dial = "b"; // 所有者已卸下: 普通赋值
+  assert.strictEqual(state.dial, "b");
+  assert.strictEqual(Object.getOwnPropertyDescriptor(state, "dial").writable, true);
+  state.dial = "base";
+  all(m);
+});
+
+check("冲突时实际值就是 base (eff_val_base_shows): 外人的写入立刻生效; 冲突消失后层再胜出", () => {
+  const m = new Manager();
+  m.install(dialProg("dial-a", "a"));
+  const b = m.install(dialProg("dial-b", "b"));
+  m.settle();
+  assert.strictEqual(state.dial, "base");
+  state.dial = "c";
+  assert.strictEqual(state.dial, "c");
+  m.dispose(b); m.settle();
+  assert.strictEqual(state.dial, "a");
+  all(m);
+  assert.strictEqual(state.dial, "c");
+  state.dial = "base";
+});
+
+check("绕过写入口的外部写入仍是漂移: 所有者记下并停手", () => {
+  const m = new Manager();
+  m.install(dialProg("dial-a", "a"));
+  m.settle();
+  Object.defineProperty(state, "dial", { configurable: true, enumerable: true, writable: true, value: "b" }); // 拆掉了访问器
+  m.install(dialProg("dial-hi", "c", 3));
+  m.settle();
+  assert.strictEqual(state.dial, "b");
+  assert.deepStrictEqual(dialState().drift.map((d) => d.saw), ["b"]);
+  all(m);
+  assert.strictEqual(state.dial, "b"); // 卸下时既不写回, 也不把访问器装回去盖掉外人的值
+  state.dial = "base";
+});
+
+check("包装目标也可以: 外人重新定义函数, 换的是 base, 层照旧包在外面 (Emacs 重新定义函数时保留 advice)", () => {
+  const box = { f: (x) => `f ${x}` };
+  let raw, on = false;
+  layers.defineTarget("lab-ext", "f", {
+    kind: "wrap", external: "base",
+    get: () => box.f, set: (g) => { if (on) raw = g; else box.f = g; },
+    intercept(onWrite) {
+      raw = box.f; on = true;
+      Object.defineProperty(box, "f", { configurable: true, get: () => raw, set: onWrite });
+      return () => { on = false; Object.defineProperty(box, "f", { configurable: true, writable: true, value: raw }); };
+    },
+  });
+  const t = layers.targetOf("lab-ext", "f");
+  const undo = layers.putLayer(t, { tag: "w", seq: 0, value: { wrap: (n, x) => `W(${n(x)})` } });
+  assert.strictEqual(box.f("x"), "W(f x)");
+  box.f = (x) => `g ${x}`;
+  assert.strictEqual(box.f("x"), "W(g x)");
+  assert.throws(() => { box.f = 1; }, /must be a function/);
+  undo();
+  assert.strictEqual(box.f("x"), "g x");
+});
+
+check("外部写入的策略要宿主给出 intercept; 只接受 \"base\"", () => {
+  const impl = { get: () => 1, set: () => {} };
+  assert.throws(() => layers.defineTarget("lab-bad", "x", { kind: "value", external: "base", ...impl }), /needs an intercept/);
+  assert.throws(() => layers.defineTarget("lab-bad", "y", { kind: "value", external: "drift", ...impl }), /must be "base"/);
 });
 
 console.log(`${checks} checks passed`);

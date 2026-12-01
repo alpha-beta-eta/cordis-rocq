@@ -31,6 +31,9 @@
       and the first one is undone first. The store ends at the value
       before both, not the second writer's; the layers end at the second
       writer's, as if the first had never run;
+    - [eff_val_base], [eff_val_base_shows]: the base shows only when no single
+      value is asked for, so external writes taken as the base never beat
+      the layers;
     - [eff_local], [eff_other]: a target sees its own layers alone, so an
       object put on several targets does to each exactly its own layer;
     - [wparties], [wparties_perm], [ties_nil]: the layers whose order
@@ -174,6 +177,21 @@ Section Layer.
     - reflexivity.
     - intros y Hy; apply in_map_iff in Hy; destruct Hy as (e & <- & He); exact (Hv e He).
     - destruct (top (on x s)); [contradiction | discriminate].
+  Qed.
+
+  (** The base matters only when no value is set: with one value asked
+      for, the effective value is that value whatever the base. An owner
+      that takes external writes as the new base (docs/LAYERS.md 3.1) thus
+      lets the layers keep winning over them. *)
+  Theorem eff_val_base s x b1 b2 v :
+    vals s x = [v] -> eff_val s x b1 = v /\ eff_val s x b2 = v.
+  Proof. intros H; unfold eff_val; rewrite H; split; reflexivity. Qed.
+
+  Theorem eff_val_base_shows s x b :
+    (forall v, vals s x <> [v]) -> eff_val s x b = b.
+  Proof.
+    intros H; unfold eff_val, pick.
+    destruct (vals s x) as [|v [|v2 r]]; [reflexivity | exfalso; exact (H v eq_refl) | reflexivity].
   Qed.
 
   Lemma on_single e x : ename e = x -> on x [e] = [e].

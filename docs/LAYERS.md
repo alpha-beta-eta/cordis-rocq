@@ -1,6 +1,6 @@
 # 分层:把覆盖式改写成贡献(设计草案)
 
-2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾);L5(2.3 节的组合层)已完成;L6(2.4 节的并列报告与接口检查)已完成;L7(2.5 节的对象目标)已完成。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾);L5(2.3 节的组合层)已完成;L6(2.4 节的并列报告与接口检查)已完成;L7(2.5 节的对象目标)已完成;L8(3.1 节的外部写入策略)已完成。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
 (外部资源原语清单)。
 
 ## 0. 问题
@@ -172,6 +172,26 @@ archive-manager 往 `workspaceRegistry` 上新增 35 个方法,那应当另 prov
   写过(有就报告漂移,不写)。覆盖式的问题恰恰出在多个写者各自写回;单写者写回没有这个问题。
 - 蹦床在没有层时等于 base。是否把蹦床摘掉换回原函数:只在真实对象仍是蹦床时摘(没人在它外面又包一层)。
 
+### 3.1 外部写入:漂移,或者成为 base(L8)
+
+所有者之外的代码写目标,有两种处理:
+
+| 策略 | 外部写入之后 | 层装着时谁胜出 | 最后一层撤掉时 |
+|---|---|---|---|
+| **漂移**(缺省) | 所有者记下漂移,从此不再写 | 外部写入 | 不写回,外人的值留着 |
+| **成为 base**(`external: "base"`) | 所有者装上时把目标的写入口换成自己的:外部写入只换 base 并记下(`layerState(...).external`),实际值照旧由层推导 | 层(`eff_val_base`);没有唯一的值时实际值就是 base,外部写入立刻生效(`eff_val_base_shows`) | 写回最新的 base,换回写入口 |
+
+第二种借自 Emacs:重新定义一个带 advice 的函数时,advice 保留,换的只是最内层(research/layers-advice.md 课题 C)。它要求宿主能拦截写入口,
+在宿主的目标实现里给出 `intercept(onWrite) -> 恢复函数`,宿主的 `set` 绕过拦截直接写:
+
+- lab 的 `dial` 用访问器拦截对 `state.dial` 的赋值;包装目标同理,外人重新定义函数就是换 base,层照旧包在外面(测试里的 `lab-ext`)。
+- dsh 的 `dnsOrder` 能拦截:把 `dns.setDefaultResultOrder` 换成拦截函数(`runtime/dsh.js`),但端口表里**不**开,理由见下面 L8 的结果。
+
+绕过写入口的写入(拆掉访问器、直接写底层)仍按漂移处理;所有者卸下时只在写入口还是自己装的那个时才换回,不去盖外人的值。
+
+两种策略各有代价:漂移让一次外部写入就使层全部失效;成为 base 让外部写入在层装着时悄悄不生效(所以要记下并报告),而且外部写入一旦成为 base,
+最后一层撤掉后留下的就是它。
+
 ## 4. 要证的命题
 
 在 `theories/Services/` 下加 `Layer.v`,只 import `Contrib`、`ContribConf`、`ContribOrder`:
@@ -272,6 +292,7 @@ archive-manager 往 `workspaceRegistry` 上新增 35 个方法,那应当另 prov
 | L5 | 组合层(2.3):`Layer.v` 的 `eff_comb` 与定理,`layers.js` 的组合目标,两版前端,测试与对拍。**已完成**,见下 |
 | L6 | 并列报告与接口检查(2.4)。**已完成**,见下 |
 | L7 | 对象目标(2.5)。**已完成**,见下 |
+| L8 | 外部写入成为 base 的策略(3.1)。**已完成**,见下 |
 
 **L4 的结果(2026-11-30,npm 发布版 dsh 0.2.2-rc.5,`checker/real/run-l4.sh`)。** whale 改写的外层把 dns 资源换成
 `(put dnsOrder (record [set "ipv4first"]))`,资源模块 `dns.cjs` 删掉。`edsl-whale` 场景重跑,与之前相同(装上 ipv4first,
@@ -339,6 +360,32 @@ import 是 acquire 的一部分,它在 dns 上的效应已经由那一层表达,
   成员可带 prio,各自至少让一项测试失败。
 - 对拍:`run.mjs` 的 put 四选一,对象 put 落到 greet、mix 之一或两者,快照里按 rt.js 层项的 `members` 展开。20 000 次运行、594 893 个快照
   全部一致。对拍用的是 rt.js 报告的 seq,所以"成员共用对象的 seq"在对拍里看不出来,只由测试覆盖。
+
+**L8 的结果(2026-12-01)。**
+
+- `Layer.v`:`eff_val_base`(只要一个值,实际值与 base 无关)、`eff_val_base_shows`(没有唯一的值时实际值就是 base)。所有者把外部写入当作新的
+  base,这两条说明层照旧胜出、冲突时外部写入立刻生效。
+- `layers.js`:端口表的 `external`(缺省漂移,或 `"base"`),宿主实现的 `intercept`;蹦床与组合在调用时读 base;外部写入的记录。
+- 测试:`test/layers.js` 加 5 项,共 35 项(层胜出、冲突时外部写入生效、绕过写入口仍是漂移且卸下时不盖外人的值、包装目标换 base、策略的校验)。
+  对拍:lab 加 `dial`,随机插入外人对它的赋值,每步核对真实值等于存活层以最近一次外部写入为 base 的 `eff_val`;每次运行结束核对它回到最近一次
+  外部写入。20 000 次运行全部一致。变异检查:外部写入不换 base、不拦截、卸下时不换回写入口,测试与对拍都抓住;蹦床固定用装上时的 base,
+  测试抓住(对拍里没有带外部写入的包装目标)。`difftest/layers/run.sh` 顺带改成 `run.mjs` 抛错时打印错误,原先 `set -e` 让它悄悄退出。
+- **真实宿主上的对照(L4 的 `dns-layer` 场景,同一序列)。** 课题 C 原先设想的验收是"开了拦截就可以去掉 whale 改写里 `engine.cjs` 手工写回解析序
+  的那一步"。实测不对:
+
+  | 步骤 | 漂移 + 写回(现状) | 拦截,不写回 | 拦截 + 写回 |
+  |---|---|---|---|
+  | 两者装上 | ipv6first | ipv6first | ipv6first |
+  | 都停用 | **verbatim** | ipv4first | ipv6first |
+  | 启用 whale | ipv4first | ipv4first | ipv4first |
+  | 再启用 dns6 | ipv6first | ipv6first | ipv6first |
+  | 先停 whale | ipv6first | ipv6first | ipv6first |
+  | 再停 dns6 | **verbatim** | ipv4first | ipv4first |
+
+  三列在层装着时都等于存活层的 eff。区别在卸载之后:拦截而不写回时,原插件模块顶层那一次 `ipv4first`(它从不恢复,checker B 类)成为 base,
+  全部停用后留下的是它;拦截而照旧写回时,写回先读到的是层的实际值,这一读一写把层的值记成了 base。只有现状那一列在卸载后回到宿主启动时的
+  verbatim。所以 `dnsOrder` 留在漂移策略,`engine.cjs` 的写回保留:原插件那次写入的效应已经由 whale 的那一层表达,写回去掉的是它的覆盖式副本,
+  这不是外部写入,不该成为 base。成为 base 的策略适合"外人的写入确实是新的基线"的目标,例如宿主自己的配置在运行中被用户改了。
 
 ## 9. 未决问题
 
