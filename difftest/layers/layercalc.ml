@@ -1,4 +1,10 @@
 
+(** val negb : bool -> bool **)
+
+let negb = function
+| true -> false
+| false -> true
+
 (** val fst : ('a1 * 'a2) -> 'a1 **)
 
 let fst = function
@@ -8,6 +14,12 @@ let fst = function
 
 let snd = function
 | (_, y) -> y
+
+(** val length : 'a1 list -> int **)
+
+let rec length = function
+| [] -> 0
+| _ :: l' -> Stdlib.Int.succ (length l')
 
 (** val app : 'a1 list -> 'a1 list -> 'a1 list **)
 
@@ -57,6 +69,14 @@ module Nat =
         u)
       x
 
+  (** val div : int -> int -> int **)
+
+  let div x y =
+    (fun fO fS n -> if n=0 then fO () else fS (n-1))
+      (fun _ -> y)
+      (fun y' -> fst (divmod x y' 0 y'))
+      y
+
   (** val modulo : int -> int -> int **)
 
   let modulo x y =
@@ -77,6 +97,12 @@ let rec map f = function
 let rec in_dec h a = function
 | [] -> false
 | y :: l0 -> let s = h y a in if s then true else in_dec h a l0
+
+(** val rev : 'a1 list -> 'a1 list **)
+
+let rec rev = function
+| [] -> []
+| x :: l' -> app (rev l') (x :: [])
 
 (** val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1 **)
 
@@ -171,6 +197,67 @@ let rec isort le = function
 | [] -> []
 | x :: r -> insert le x (isort le r)
 
+(** val rm : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> 'a1 list **)
+
+let rec rm eq_dec e = function
+| [] -> []
+| x :: r -> if eq_dec x e then r else x :: (rm eq_dec e r)
+
+(** val minb : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 -> 'a1 **)
+
+let minb le x y =
+  if le x y then x else y
+
+(** val pick : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 option **)
+
+let pick le = function
+| [] -> None
+| x :: r -> Some (fold_left (minb le) r x)
+
+(** val blocked : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 -> bool **)
+
+let blocked before rs e =
+  existsb (fun e' -> before e' e) rs
+
+(** val cands : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list **)
+
+let cands before rs =
+  filter (fun e -> negb (blocked before rs e)) rs
+
+(** val go :
+    ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) ->
+    int -> 'a1 list -> 'a1 list * bool **)
+
+let rec go le eq_dec before n rs =
+  (fun fO fS n -> if n=0 then fO () else fS (n-1))
+    (fun _ -> ([], false))
+    (fun n' ->
+    match pick le (cands before rs) with
+    | Some e ->
+      let r = go le eq_dec before n' (rm eq_dec e rs) in
+      ((e :: (fst r)), (snd r))
+    | None ->
+      (match pick le rs with
+       | Some e ->
+         let r = go le eq_dec before n' (rm eq_dec e rs) in
+         ((e :: (fst r)), true)
+       | None -> ([], false)))
+    n
+
+(** val csort :
+    ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) ->
+    'a1 list -> 'a1 list **)
+
+let csort le eq_dec before l =
+  fst (go le eq_dec before (length l) l)
+
+(** val cbroken :
+    ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) ->
+    'a1 list -> bool **)
+
+let cbroken le eq_dec before l =
+  snd (go le eq_dec before (length l) l)
+
 (** val prio_le :
     ('a1 -> int) -> ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 -> bool **)
 
@@ -202,9 +289,9 @@ let vals tag_eq_dec name_eq_dec v_eq_dec prio val_eq_dec lval s x =
     (map (fun e -> lval (eval e))
       (top tag_eq_dec name_eq_dec v_eq_dec prio (on name_eq_dec x s)))
 
-(** val pick : 'a1 -> 'a1 list -> 'a1 **)
+(** val pick0 : 'a1 -> 'a1 list -> 'a1 **)
 
-let pick base = function
+let pick0 base = function
 | [] -> base
 | v :: l0 -> (match l0 with
               | [] -> v
@@ -216,7 +303,7 @@ let pick base = function
     entry list -> 'a2 -> 'a4 -> 'a4 **)
 
 let eff_val tag_eq_dec name_eq_dec v_eq_dec prio val_eq_dec lval s x base =
-  pick base (vals tag_eq_dec name_eq_dec v_eq_dec prio val_eq_dec lval s x)
+  pick0 base (vals tag_eq_dec name_eq_dec v_eq_dec prio val_eq_dec lval s x)
 
 (** val lparties :
     ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
@@ -267,6 +354,62 @@ let ties tag_eq_dec prio cs =
 
 let wparties tag_eq_dec name_eq_dec prio ele s x =
   ties tag_eq_dec prio (chain name_eq_dec ele s x)
+
+(** val tmem : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> bool **)
+
+let tmem tag_eq_dec t l =
+  existsb (fun t' -> if tag_eq_dec t' t then true else false) l
+
+(** val lbefore :
+    ('a1 -> 'a1 -> bool) -> ('a3 -> 'a1 list) -> ('a1, 'a2, 'a3) entry ->
+    ('a1, 'a2, 'a3) entry -> bool **)
+
+let lbefore tag_eq_dec louter0 e1 e2 =
+  (&&) (if tag_eq_dec (etag e1) (etag e2) then false else true)
+    (tmem tag_eq_dec (etag e2) (louter0 (eval e1)))
+
+(** val rle :
+    (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a1, 'a2,
+    'a3) entry -> ('a1, 'a2, 'a3) entry -> bool **)
+
+let rle ele a b =
+  ele b a
+
+(** val rbefore :
+    ('a1 -> 'a1 -> bool) -> ('a3 -> 'a1 list) -> ('a1, 'a2, 'a3) entry ->
+    ('a1, 'a2, 'a3) entry -> bool **)
+
+let rbefore tag_eq_dec louter0 a b =
+  lbefore tag_eq_dec louter0 b a
+
+(** val cchain :
+    ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+    (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a3 -> 'a1
+    list) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a1, 'a2, 'a3) entry list **)
+
+let cchain tag_eq_dec name_eq_dec v_eq_dec ele louter0 s x =
+  rev
+    (csort (rle ele) (entry_eq_dec tag_eq_dec name_eq_dec v_eq_dec)
+      (rbefore tag_eq_dec louter0) (on name_eq_dec x s))
+
+(** val cbroken_at :
+    ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+    (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a3 -> 'a1
+    list) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> bool **)
+
+let cbroken_at tag_eq_dec name_eq_dec v_eq_dec ele louter0 s x =
+  cbroken (rle ele) (entry_eq_dec tag_eq_dec name_eq_dec v_eq_dec)
+    (rbefore tag_eq_dec louter0) (on name_eq_dec x s)
+
+(** val eff_wrap_c :
+    ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+    (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a3 -> 'a4
+    -> 'a4) -> ('a3 -> 'a1 list) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> 'a4
+    -> 'a4 **)
+
+let eff_wrap_c tag_eq_dec name_eq_dec v_eq_dec ele lwrap louter0 s x base =
+  fold_right (fun e acc -> lwrap (eval e) acc) base
+    (cchain tag_eq_dec name_eq_dec v_eq_dec ele louter0 s x)
 
 type ('a, 'rs) role =
 | RObserve
@@ -348,6 +491,18 @@ let res_of lrole0 cs a r =
 
 let eff_comb tag_eq_dec name_eq_dec v_eq_dec prio ele lrole0 s x base a =
   let cs = chain name_eq_dec ele s x in
+  let a' = args_of lrole0 cs a in
+  res_of lrole0 cs a'
+    (pick_run tag_eq_dec name_eq_dec v_eq_dec prio lrole0 cs base a')
+
+(** val eff_comb_c :
+    ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+    ('a3 -> int) -> (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool)
+    -> ('a3 -> 'a1 list) -> ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry
+    list -> 'a2 -> ('a4 -> 'a5) -> 'a4 -> 'a5 **)
+
+let eff_comb_c tag_eq_dec name_eq_dec v_eq_dec prio ele louter0 lrole0 s x base a =
+  let cs = cchain tag_eq_dec name_eq_dec v_eq_dec ele louter0 s x in
   let a' = args_of lrole0 cs a in
   res_of lrole0 cs a'
     (pick_run tag_eq_dec name_eq_dec v_eq_dec prio lrole0 cs base a')
@@ -475,6 +630,36 @@ let lrole v =
      (Nat.modulo x (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
        (Stdlib.Int.succ (Stdlib.Int.succ 0)))))))
 
+(** val louter : lV -> int list **)
+
+let louter v =
+  let id =
+    Nat.div (lvalue v) (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+      (Stdlib.Int.succ (Stdlib.Int.succ 0)))))
+  in
+  if (=)
+       (Nat.modulo id (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ 0))))
+       0
+  then (Nat.modulo
+         (add
+           (Nat.div id (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+             (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+             (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+             (Stdlib.Int.succ 0)))))))))))
+           (Stdlib.Int.succ 0))
+         (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ 0)))) :: []
+  else []
+
+(** val leff_wrap_c : lEntry list -> int -> int list **)
+
+let leff_wrap_c s x =
+  eff_wrap_c (=) (=) lv_eq_dec lele lpush louter s x []
+
+(** val lcbroken : lEntry list -> int -> bool **)
+
+let lcbroken s x =
+  cbroken_at (=) (=) lv_eq_dec lele louter s x
+
 (** val lwparties : lEntry list -> int -> lEntry list **)
 
 let lwparties s x =
@@ -484,6 +669,38 @@ let lwparties s x =
 
 let lcparties s x =
   cparties (=) (=) lprio lele lrole s x
+
+(** val leff_comb_c : lEntry list -> int -> int -> int list **)
+
+let leff_comb_c s x a =
+  eff_comb_c (=) (=) lv_eq_dec lprio lele louter lrole s x (fun a0 ->
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) :: (a0 :: []))
+    a
 
 (** val leff_comb : lEntry list -> int -> int -> int list **)
 

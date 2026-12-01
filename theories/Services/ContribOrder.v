@@ -113,6 +113,277 @@ Section Sort.
   Qed.
 End Sort.
 
+(** ** Sorting under relative constraints (docs/LAYERS.md 2.6)
+
+    [before a b] asks [a] to come before [b]. [csort] repeatedly takes,
+    among the elements left that nothing left asks to come before, the
+    least in the total order [le]; when every element left is asked to
+    wait (a cycle), it takes the least of all and records the break.
+    Results: [csort_perm] (the multiset alone decides the order and
+    whether a cycle was broken), [csort_permutation], [csort_plain]
+    (without constraints it is [isort]), [csort_respects] (with no cycle
+    broken, every constraint holds). *)
+Section CSort.
+  Context {A : Type} (le : A -> A -> bool) (eq_dec : forall x y : A, {x = y} + {x <> y}).
+  Hypothesis le_total : forall a b, le a b = true \/ le b a = true.
+  Hypothesis le_trans : forall a b c, le a b = true -> le b c = true -> le a c = true.
+  Hypothesis le_antisym : forall a b, le a b = true -> le b a = true -> a = b.
+  Context (before : A -> A -> bool).
+
+  Fixpoint rm (e : A) (l : list A) : list A :=
+    match l with
+    | [] => []
+    | x :: r => if eq_dec x e then r else x :: rm e r
+    end.
+
+  Lemma rm_perm e l : In e l -> Permutation l (e :: rm e l).
+  Proof.
+    induction l as [|x r IH]; intros H; [destruct H|]; cbn.
+    destruct (eq_dec x e) as [->|N]; [reflexivity|].
+    destruct H as [E|H]; [exfalso; exact (N E)|].
+    transitivity (x :: e :: rm e r); [apply perm_skip, IH, H | apply perm_swap].
+  Qed.
+
+  Lemma rm_notin e l : ~ In e l -> rm e l = l.
+  Proof.
+    induction l as [|x r IH]; intros H; [reflexivity|]; cbn.
+    destruct (eq_dec x e) as [->|N]; [exfalso; apply H; left; reflexivity|].
+    rewrite IH; [reflexivity | intros I; apply H; right; exact I].
+  Qed.
+
+  Lemma rm_perm2 e l l' : Permutation l l' -> Permutation (rm e l) (rm e l').
+  Proof.
+    intros P; destruct (in_dec eq_dec e l) as [I|N].
+    - apply (Permutation_cons_inv (a := e)).
+      transitivity l; [symmetry; apply rm_perm, I|].
+      transitivity l'; [exact P | apply rm_perm, (Permutation_in _ P I)].
+    - rewrite (rm_notin e l N), (rm_notin e l'); [exact P|].
+      intros I; apply N, (Permutation_in _ (Permutation_sym P) I).
+  Qed.
+
+  Lemma rm_in x e l : x <> e -> In x l -> In x (rm e l).
+  Proof.
+    induction l as [|y r IH]; intros Hn H; [destruct H|]; cbn.
+    destruct (eq_dec y e) as [->|N].
+    - destruct H as [E|H]; [exfalso; exact (Hn (eq_sym E)) | exact H].
+    - destruct H as [E|H]; [left; exact E | right; exact (IH Hn H)].
+  Qed.
+
+  Lemma in_rm x e l : In x (rm e l) -> In x l.
+  Proof.
+    induction l as [|y r IH]; intros H; [destruct H|]; cbn in H.
+    destruct (eq_dec y e); [right; exact H|].
+    destruct H as [E|H]; [left; exact E | right; exact (IH H)].
+  Qed.
+
+  Lemma rm_length e l : In e l -> length l = S (length (rm e l)).
+  Proof. intros I; exact (Permutation_length (rm_perm e l I)). Qed.
+
+  (** The least element *)
+  Definition minb (x y : A) : A := if le x y then x else y.
+
+  Definition pick (l : list A) : option A :=
+    match l with [] => None | x :: r => Some (fold_left minb r x) end.
+
+  Lemma le_refl x : le x x = true.
+  Proof. destruct (le_total x x); assumption. Qed.
+
+  Lemma fold_min r x :
+    (fold_left minb r x = x \/ In (fold_left minb r x) r) /\
+    le (fold_left minb r x) x = true /\ forall y, In y r -> le (fold_left minb r x) y = true.
+  Proof.
+    revert x; induction r as [|a r IH]; intros x; cbn.
+    - split; [left; reflexivity | split; [apply le_refl | intros y []]].
+    - destruct (IH (minb x a)) as (Hin & Hle & Hall).
+      unfold minb in *; destruct (le x a) eqn:E.
+      + split; [destruct Hin as [H|H]; [left; exact H | right; right; exact H]|].
+        split; [exact Hle|].
+        intros y [<-|Hy]; [exact (le_trans _ _ _ Hle E) | exact (Hall y Hy)].
+      + assert (Eax : le a x = true) by (destruct (le_total x a); [congruence | assumption]).
+        split; [destruct Hin as [H|H]; [right; left; exact (eq_sym H) | right; right; exact H]|].
+        split; [exact (le_trans _ _ _ Hle Eax)|].
+        intros y [<-|Hy]; [exact Hle | exact (Hall y Hy)].
+  Qed.
+
+  Lemma pick_spec l m : pick l = Some m -> In m l /\ forall y, In y l -> le m y = true.
+  Proof.
+    destruct l as [|x r]; intros H; [discriminate|]; injection H as <-.
+    destruct (fold_min r x) as (Hin & Hle & Hall).
+    split; [destruct Hin as [H|H]; [left; exact (eq_sym H) | right; exact H]|].
+    intros y [<-|Hy]; [exact Hle | exact (Hall y Hy)].
+  Qed.
+
+  Lemma pick_nil l : pick l = None -> l = [].
+  Proof. destruct l; [reflexivity | discriminate]. Qed.
+
+  Lemma pick_perm l l' : Permutation l l' -> pick l = pick l'.
+  Proof.
+    intros P; destruct l as [|x r].
+    - rewrite (Permutation_nil P); reflexivity.
+    - destruct l' as [|x' r']; [exfalso; exact (Permutation_nil_cons (Permutation_sym P))|].
+      destruct (pick_spec (x :: r) _ eq_refl) as (I1 & H1).
+      destruct (pick_spec (x' :: r') _ eq_refl) as (I2 & H2).
+      cbn; f_equal; apply le_antisym.
+      + apply H1, (Permutation_in _ (Permutation_sym P)); exact I2.
+      + apply H2, (Permutation_in _ P); exact I1.
+  Qed.
+
+  (** The candidates: nothing left asks to come before them. *)
+  Definition blocked (rs : list A) (e : A) : bool := existsb (fun e' => before e' e) rs.
+  Definition cands (rs : list A) : list A := filter (fun e => negb (blocked rs e)) rs.
+
+  Lemma blocked_perm rs rs' e : Permutation rs rs' -> blocked rs e = blocked rs' e.
+  Proof.
+    intros P; unfold blocked.
+    destruct (existsb (fun e' => before e' e) rs) eqn:E1, (existsb (fun e' => before e' e) rs') eqn:E2;
+      try reflexivity.
+    - apply existsb_exists in E1; destruct E1 as (y & Hy & Hb).
+      assert (C : existsb (fun e' => before e' e) rs' = true)
+        by (apply existsb_exists; exists y; split; [exact (Permutation_in _ P Hy) | exact Hb]).
+      congruence.
+    - apply existsb_exists in E2; destruct E2 as (y & Hy & Hb).
+      assert (C : existsb (fun e' => before e' e) rs = true)
+        by (apply existsb_exists; exists y; split; [exact (Permutation_in _ (Permutation_sym P) Hy) | exact Hb]).
+      congruence.
+  Qed.
+
+  Lemma filter_perm_any (f : A -> bool) l l' : Permutation l l' -> Permutation (filter f l) (filter f l').
+  Proof.
+    induction 1 as [|x l l' _ IH|x y l|l l' l'' _ IH1 _ IH2]; cbn.
+    - constructor.
+    - destruct (f x); [apply perm_skip|]; exact IH.
+    - destruct (f x), (f y); try reflexivity; apply perm_swap.
+    - transitivity (filter f l'); assumption.
+  Qed.
+
+  Lemma cands_perm rs rs' : Permutation rs rs' -> Permutation (cands rs) (cands rs').
+  Proof.
+    intros P; unfold cands.
+    rewrite (filter_ext (fun e => negb (blocked rs e)) (fun e => negb (blocked rs' e))
+               (fun e => f_equal negb (blocked_perm rs rs' e P))).
+    apply filter_perm_any, P.
+  Qed.
+
+  Fixpoint go (n : nat) (rs : list A) : list A * bool :=
+    match n with
+    | 0 => ([], false)
+    | S n' =>
+        match pick (cands rs) with
+        | Some e => let r := go n' (rm e rs) in (e :: fst r, snd r)
+        | None =>
+            match pick rs with
+            | Some e => let r := go n' (rm e rs) in (e :: fst r, true)
+            | None => ([], false)
+            end
+        end
+    end.
+
+  Definition csort (l : list A) : list A := fst (go (length l) l).
+  Definition cbroken (l : list A) : bool := snd (go (length l) l).
+
+  Lemma go_perm n rs rs' : Permutation rs rs' -> go n rs = go n rs'.
+  Proof.
+    revert rs rs'; induction n as [|n IH]; intros rs rs' P; [reflexivity|]; cbn.
+    rewrite (pick_perm _ _ (cands_perm _ _ P)).
+    destruct (pick (cands rs')) as [e|].
+    - rewrite (IH (rm e rs) (rm e rs') (rm_perm2 e _ _ P)); reflexivity.
+    - rewrite (pick_perm _ _ P).
+      destruct (pick rs') as [e|]; [|reflexivity].
+      rewrite (IH (rm e rs) (rm e rs') (rm_perm2 e _ _ P)); reflexivity.
+  Qed.
+
+  Theorem csort_perm l l' : Permutation l l' -> csort l = csort l' /\ cbroken l = cbroken l'.
+  Proof.
+    intros P; unfold csort, cbroken.
+    rewrite (Permutation_length P), (go_perm _ _ _ P); split; reflexivity.
+  Qed.
+
+  Lemma cands_in rs e : In e (cands rs) -> In e rs.
+  Proof. unfold cands; rewrite filter_In; intros [H _]; exact H. Qed.
+
+  Lemma go_permutation n rs : length rs <= n -> Permutation (fst (go n rs)) rs.
+  Proof.
+    revert rs; induction n as [|n IH]; intros rs Hl; cbn.
+    - destruct rs; [reflexivity | cbn in Hl; exfalso; apply (Nat.nle_succ_0 _ Hl)].
+    - destruct (pick (cands rs)) as [e|] eqn:E.
+      + pose proof (cands_in _ _ (proj1 (pick_spec _ _ E))) as I.
+        cbn [fst]; transitivity (e :: rm e rs); [|symmetry; apply rm_perm, I].
+        apply perm_skip, IH; rewrite (rm_length e rs I) in Hl; apply le_S_n, Hl.
+      + destruct (pick rs) as [e|] eqn:E2.
+        * pose proof (proj1 (pick_spec _ _ E2)) as I.
+          cbn [fst]; transitivity (e :: rm e rs); [|symmetry; apply rm_perm, I].
+          apply perm_skip, IH; rewrite (rm_length e rs I) in Hl; apply le_S_n, Hl.
+        * rewrite (pick_nil _ E2); reflexivity.
+  Qed.
+
+  Theorem csort_permutation l : Permutation (csort l) l.
+  Proof. apply go_permutation; reflexivity. Qed.
+
+  (** Without constraints: the selection sort, which is [isort]. *)
+  Lemma cands_plain rs : (forall x y, before x y = false) -> cands rs = rs.
+  Proof.
+    intros H; unfold cands, blocked.
+    assert (Z : forall l e, existsb (fun e' => before e' e) l = false)
+      by (intros l e; induction l as [|y l IHl]; [reflexivity | cbn; rewrite H, IHl; reflexivity]).
+    rewrite (filter_ext _ (fun _ => true)); [|intros e; rewrite Z; reflexivity].
+    induction rs as [|x r IH]; [reflexivity | cbn; rewrite IH; reflexivity].
+  Qed.
+
+  Lemma go_sorted n rs :
+    (forall x y, before x y = false) -> length rs <= n ->
+    StronglySorted (R le) (fst (go n rs)).
+  Proof.
+    intros H; revert rs; induction n as [|n IH]; intros rs Hl; cbn; [constructor|].
+    rewrite (cands_plain rs H).
+    destruct (pick rs) as [e|] eqn:E; [|constructor].
+    destruct (pick_spec _ _ E) as (I & Hmin).
+    rewrite (rm_length e rs I) in Hl; apply le_S_n in Hl.
+    cbn [fst]; constructor; [apply IH, Hl|].
+    apply Forall_forall; intros y Hy.
+    apply Hmin, (in_rm y e), (Permutation_in _ (go_permutation n _ Hl)), Hy.
+  Qed.
+
+  Theorem csort_plain l : (forall x y, before x y = false) -> csort l = isort le l.
+  Proof.
+    intros H; apply (sort_unique le le_antisym).
+    - apply go_sorted; [exact H | reflexivity].
+    - apply Sorted_StronglySorted; [exact (R_trans le le_trans) | apply isort_sorted, le_total].
+    - transitivity l; [apply csort_permutation | symmetry; apply isort_perm].
+  Qed.
+
+  (** No cycle broken: every constraint holds. *)
+  Lemma go_respects n rs :
+    length rs <= n -> snd (go n rs) = false ->
+    forall e1 e2 pre post,
+      before e1 e2 = true -> e1 <> e2 -> In e1 rs ->
+      fst (go n rs) = pre ++ e2 :: post -> In e1 pre.
+  Proof.
+    revert rs; induction n as [|n IH]; intros rs Hl Hb e1 e2 pre post Hbe Hne Hin Ho; cbn in *.
+    - destruct pre; discriminate.
+    - destruct (pick (cands rs)) as [e|] eqn:E.
+      + destruct (pick_spec _ _ E) as (Ic & _).
+        pose proof (cands_in _ _ Ic) as I.
+        rewrite (rm_length e rs I) in Hl; apply le_S_n in Hl.
+        cbn [fst snd] in Ho, Hb.
+        destruct pre as [|p pre'].
+        * injection Ho as Ee _; subst e2.
+          unfold cands in Ic; apply filter_In in Ic; destruct Ic as (_ & Nb).
+          unfold blocked in Nb; apply negb_true_iff in Nb.
+          assert (C : existsb (fun e' => before e' e) rs = true)
+            by (apply existsb_exists; exists e1; split; [exact Hin | exact Hbe]).
+          congruence.
+        * injection Ho as Ep Ho; subst p.
+          destruct (eq_dec e1 e) as [->|N]; [left; reflexivity|].
+          right; exact (IH (rm e rs) Hl Hb e1 e2 pre' post Hbe Hne (rm_in e1 e rs N Hin) Ho).
+      + destruct (pick rs) as [e|]; cbn [snd fst] in Hb, Ho; [discriminate | destruct pre; discriminate].
+  Qed.
+
+  Theorem csort_respects l e1 e2 pre post :
+    cbroken l = false -> before e1 e2 = true -> e1 <> e2 -> In e1 l ->
+    csort l = pre ++ e2 :: post -> In e1 pre.
+  Proof. intros Hb; apply (go_respects (length l) l (le_n _) Hb). Qed.
+End CSort.
+
 (** ** Priority first, then a tie-break *)
 Section Prio.
   Context {A : Type} (key : A -> nat) (tie : A -> A -> bool).

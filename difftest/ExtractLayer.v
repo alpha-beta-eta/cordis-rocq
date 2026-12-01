@@ -23,7 +23,15 @@
     the argument [a] to [2 * a + v] (not commutative, so the order shows),
     2 claims the calls with [a mod 3 = v mod 3] and returns [[v; a]], 3
     puts [v] in front of the result, 4 is an around observer.
-    [layers/run.mjs] builds the same functions on the JS side. *)
+    [layers/run.mjs] builds the same functions on the JS side.
+
+    Relative constraints (docs/LAYERS.md 2.6): a wrap or combine layer's
+    value encodes its plugin, [v / 50] (wrap labels and combine values are
+    both [5 * (10 * plugin + j) + r]); a layer whose [v / 5] is a multiple
+    of 3 asks to sit outside the layers of plugin (plugin + 1) mod 3, so
+    plugins 0, 1 and 2 can form a cycle. The wrap and
+    combine targets are checked through [eff_wrap_c] and [eff_comb_c], and
+    whether a cycle was broken through [cbroken_at]. *)
 
 From Stdlib Require Import List PeanoNat Bool.
 From Cordis Require Import Services.Contrib Services.ContribOrder Services.Layer.
@@ -68,11 +76,25 @@ Definition lrole (v : LV) : Role nat (list nat) :=
   | _ => RAround nat (list nat)
   end.
 
+Definition louter (v : LV) : list nat :=
+  let id := lvalue v / 5 in
+  if Nat.eqb (id mod 3) 0 then [(id / 10 + 1) mod 3] else [].
+
+Definition leff_wrap_c (s : list LEntry) (x : nat) : list nat :=
+  eff_wrap_c nat nat LV Nat.eq_dec Nat.eq_dec lv_eq_dec lele (list nat) lpush louter s x [].
+
+Definition lcbroken (s : list LEntry) (x : nat) : bool :=
+  cbroken_at nat nat LV Nat.eq_dec Nat.eq_dec lv_eq_dec lele louter s x.
+
 Definition lwparties (s : list LEntry) (x : nat) : list LEntry :=
   wparties nat nat LV Nat.eq_dec Nat.eq_dec lprio lele s x.
 
 Definition lcparties (s : list LEntry) (x : nat) : list LEntry :=
   cparties nat nat LV Nat.eq_dec Nat.eq_dec lprio lele nat (list nat) lrole s x.
+
+Definition leff_comb_c (s : list LEntry) (x : nat) (a : nat) : list nat :=
+  eff_comb_c nat nat LV Nat.eq_dec Nat.eq_dec lv_eq_dec lprio lele louter nat (list nat) lrole s x
+    (fun a => [99; a]) a.
 
 Definition leff_comb (s : list LEntry) (x : nat) (a : nat) : list nat :=
   eff_comb nat nat LV Nat.eq_dec Nat.eq_dec lv_eq_dec lprio lele nat (list nat) lrole s x
@@ -81,4 +103,4 @@ Definition leff_comb (s : list LEntry) (x : nat) (a : nat) : list nat :=
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
 Extraction Language OCaml.
 Set Extraction Output Directory "difftest/layers".
-Extraction "layercalc.ml" leff_val lparties' leff_wrap leff_comb lwparties lcparties.
+Extraction "layercalc.ml" leff_val lparties' leff_wrap leff_comb lwparties lcparties leff_wrap_c leff_comb_c lcbroken.

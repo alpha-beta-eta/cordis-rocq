@@ -43,6 +43,23 @@ function canon(x) {
 // 层:{ tag: 字符串, prio: 非负整数, seq: 非负整数, set?: 值, wrap?: 函数 }
 const lcmp = (a, b) => b.prio - a.prio || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0) || a.seq - b.seq;
 function chainOf(layers) { return [...layers].sort(lcmp); }
+
+// 相对声明(LAYERS.md 2.6,Layer.v 的 cchain):一层可以写 outside: [标记...],要求排在这些标记的层之外。只在不同标记的
+// 层之间起作用;同一插件的几层照旧按 seq。链从里往外搭:每一步在剩下的层里,取没有被要求排在别的剩下的层之外的那些层中
+// 全序最大的放到最里面;全都被挡住(成环)时取剩下的最大者,记下打破的环。这样只有声明的层往外挪,没有声明的层之间保持
+// 原来的次序;结果只取决于存活层的集合。
+const before = (a, b) => a.tag !== b.tag && (a.outside ?? []).includes(b.tag);
+function orderOf(layers) {
+  const rest = chainOf(layers);
+  const inner = [], broken = [];
+  while (rest.length) {
+    let i = rest.length - 1;
+    while (i >= 0 && rest.some((e2) => before(rest[i], e2))) i--;
+    if (i < 0) { i = rest.length - 1; broken.push(rest[i]); }
+    inner.push(rest.splice(i, 1)[0]);
+  }
+  return { order: inner.reverse(), broken };
+}
 function topOf(layers) {
   if (layers.length === 0) return [];
   const m = Math.max(...layers.map((l) => l.prio));
@@ -59,7 +76,7 @@ function effVal(layers, base) {
 }
 // 包装层:链从外到内包住 base(只用于对拍与诊断;真实对象上走蹦床)
 function effWrap(layers, base) {
-  return chainOf(layers).reduceRight((acc, l) => function (...args) { return l.wrap.call(this, acc, ...args); }, base);
+  return orderOf(layers).order.reduceRight((acc, l) => function (...args) { return l.wrap.call(this, acc, ...args); }, base);
 }
 
 // 组合层(LAYERS.md 2.3,Layer.v 的 eff_comb):层拿不到 next,只能取五种角色之一,组合由所有者控制。
@@ -148,7 +165,7 @@ function checkSig(t, sig) {
 
 // 组合层的实际函数(只用于对拍与诊断;真实对象上走蹦床)
 function effComb(layers, base, diag) {
-  const snap = chainOf(layers);
+  const snap = orderOf(layers).order;
   return function (...args) { return combine(snap, base, this, args, diag); };
 }
 
@@ -199,7 +216,7 @@ const targetOf = (host, name) => (host ? targets.get(host)?.get(name) : undefine
 // put 的形状:值层一种,包装层一种,组合层每个角色一种(认领要 claim 与 run 两个函数)
 // 包装层与组合层的一层还可以带 sig:它对目标接口的要求(研究报告 layers-advice.md 课题 A,借 mixin 的定义域检查)
 function shapesOf(kind) {
-  const sh = (...required) => ({ required, optional: kind === "value" ? ["prio"] : ["prio", "sig"] });
+  const sh = (...required) => ({ required, optional: kind === "value" ? ["prio"] : ["prio", "sig", "outside"] });
   if (kind === "value") return [sh("set")];
   if (kind === "wrap") return [sh("wrap")];
   if (kind === "object") return [{ required: ["methods"], optional: ["prio"] }];
@@ -233,9 +250,9 @@ class Owner {
       if (typeof this.base !== "function") throw new Error(`layer ${this.t.name}: base is not a function`);
       // base 在调用时读:外部写入成为 base 的策略下,base 会换(像 Emacs 重新定义函数时保留 advice、只换最内层)
       const tramp = this.t.kind === "combine"
-        ? function (...args) { return combine(chainOf([...owner.layers]), owner.base, this, args, owner.diag); }
+        ? function (...args) { return combine(orderOf([...owner.layers]).order, owner.base, this, args, owner.diag); }
         : function (...args) {
-          const snap = chainOf([...owner.layers]);
+          const snap = orderOf([...owner.layers]).order;
           const self = this, base = owner.base;
           const call = (i, a) => {
             let j = i;
@@ -289,9 +306,11 @@ class Owner {
   }
   state() {
     const ls = [...this.layers];
-    const out = { target: `${this.t.host}.${this.t.name}`, installed: this.installed, layers: chainOf(ls).map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq, ...(l.role ? { role: l.role } : {}) })), drift: [...this.drift], external: [...this.external] };
+    const ord = this.t.kind === "value" ? { order: chainOf(ls), broken: [] } : orderOf(ls);
+    const out = { target: `${this.t.host}.${this.t.name}`, installed: this.installed, layers: ord.order.map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq, ...(l.role ? { role: l.role } : {}) })), drift: [...this.drift], external: [...this.external] };
     if (this.t.kind === "combine") out.diag = [...this.diag];
     if (this.t.kind !== "value") out.ties = this.t.commute ? [] : tiesOf(this.t.kind, ls).map(who);
+    if (this.t.kind !== "value") out.cycle = ord.broken.map(who); // 打破环时取出的层(没有环时为空)
     if (this.t.kind === "value") {
       const e = effVal(ls, this.base);
       Object.assign(out, { base: this.base, value: e.value, conflict: e.conflict, parties: e.parties });
@@ -315,6 +334,12 @@ function prepare(t, value, objPrio) {
   if (!(Number.isInteger(prio) && prio >= 0)) throw new Error(`layer ${t.name}: prio must be a non-negative integer`);
   if (value.sig !== undefined) checkSig(t, value.sig);
   const layer = { prio, live: true };
+  for (const f of ["outside"]) {
+    if (value[f] === undefined) continue;
+    if (!Array.isArray(value[f]) || !value[f].every((x) => typeof x === "string"))
+      throw new Error(`layer ${t.name}: ${f} must be a list of tags`);
+    layer[f] = [...value[f]];
+  }
   if (t.kind === "value") {
     if (t.values && !t.values.some((v) => canon(v) === canon(value.set)))
       throw new Error(`layer ${t.name}: ${canon(value.set)} is not one of ${t.values.map(canon).join(", ")}`);
@@ -374,4 +399,4 @@ function layerState(host, name) {
   return o ? o.state() : null;
 }
 
-module.exports = { defineTarget, defineTargets, targetOf, putLayer, layerState, effVal, effWrap, effComb, combine, ROLES, tiesOf, chainOf, lcmp, canon };
+module.exports = { defineTarget, defineTargets, targetOf, putLayer, layerState, effVal, effWrap, effComb, combine, ROLES, tiesOf, orderOf, chainOf, lcmp, canon };

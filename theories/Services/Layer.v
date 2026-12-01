@@ -31,6 +31,8 @@
       and the first one is undone first. The store ends at the value
       before both, not the second writer's; the layers end at the second
       writer's, as if the first had never run;
+    - [cchain], [cchain_perm], [cchain_plain], [cchain_respects]: layers may
+      ask to sit outside other plugins' layers (relative constraints);
     - [eff_val_base], [eff_val_base_shows]: the base shows only when no single
       value is asked for, so external writes taken as the base never beat
       the layers;
@@ -45,7 +47,7 @@
     real object equals [eff] of the live layers) is checked by lockstep
     testing (stage L3). *)
 
-From Stdlib Require Import RelationClasses List PeanoNat Bool Permutation.
+From Stdlib Require Import RelationClasses List PeanoNat Bool Permutation Sorting.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Recovery Compose
   Confluence SpawnConf Dynamic Summary Listeners Contrib ContribConf ContribOrder Tiers.
 Import ListNotations.
@@ -398,6 +400,129 @@ Section Layer.
       prio (eval e1) <> prio (eval e2).
   Proof. exact (ties_nil (chain s x)). Qed.
 
+  (** ** Relative constraints (docs/LAYERS.md 2.6, research/layers-advice.md topic B)
+
+      A layer may ask to sit outside the layers of some tags ([louter]),
+      as AspectJ's [declare precedence] does, instead of picking a number.
+      The chain is built from the inside out: each time, among the layers
+      left that no layer left asks to sit inside of, the greatest in the
+      total order goes innermost; when every layer left is asked to wait (a
+      cycle), the greatest of all goes and the break is reported
+      ([cbroken_at]). Built this way only the declaring layers move,
+      outward, and the layers that declare nothing keep the order of
+      [chain] among themselves. It is [csort] on the reversed order and
+      constraints, reversed. The order depends on the live layers alone and
+      nobody fails. Constraints between layers of one tag are ignored:
+      those are ordered by their sequence numbers, as the author wrote
+      them. *)
+  Context (louter : V -> list Tag).
+
+  Definition tmem (t : Tag) (l : list Tag) : bool :=
+    existsb (fun t' => if tag_eq_dec t' t then true else false) l.
+
+  Definition lbefore (e1 e2 : Entry) : bool :=
+    (if tag_eq_dec (etag e1) (etag e2) then false else true) && tmem (etag e2) (louter (eval e1)).
+
+  Definition rle (a b : Entry) : bool := ele b a.
+  Definition rbefore (a b : Entry) : bool := lbefore b a.
+
+  Lemma rle_total a b : rle a b = true \/ rle b a = true.
+  Proof. unfold rle; destruct (ele_total b a); [left | right]; assumption. Qed.
+  Lemma rle_trans a b c : rle a b = true -> rle b c = true -> rle a c = true.
+  Proof. unfold rle; intros H1 H2; exact (ele_trans c b a H2 H1). Qed.
+  Lemma rle_antisym a b : rle a b = true -> rle b a = true -> a = b.
+  Proof. unfold rle; intros H1 H2; exact (ele_antisym a b H2 H1). Qed.
+
+  Definition cchain (s : list Entry) (x : Name) : list Entry := rev (csort rle edec rbefore (on x s)).
+  Definition cbroken_at (s : list Entry) (x : Name) : bool := cbroken rle edec rbefore (on x s).
+
+  Definition eff_wrap_c (s : list Entry) (x : Name) (base : D) : D :=
+    fold_right (fun e acc => lwrap (eval e) acc) base (cchain s x).
+
+  Theorem cchain_perm s s' x :
+    Permutation s s' -> cchain s x = cchain s' x /\ cbroken_at s x = cbroken_at s' x.
+  Proof.
+    intros P; unfold cchain, cbroken_at.
+    destruct (csort_perm rle edec rle_total rle_trans rle_antisym rbefore
+                (on x s) (on x s') (filter_perm Tag Name V _ s s' P)) as [E1 E2].
+    rewrite E1, E2; split; reflexivity.
+  Qed.
+
+  Corollary eff_wrap_c_perm s s' x base :
+    Permutation s s' -> eff_wrap_c s x base = eff_wrap_c s' x base.
+  Proof. intros P; unfold eff_wrap_c; rewrite (proj1 (cchain_perm s s' x P)); reflexivity. Qed.
+
+  Lemma ss_app1 (Rr : Entry -> Entry -> Prop) l x :
+    StronglySorted Rr l -> (forall y, In y l -> Rr y x) -> StronglySorted Rr (l ++ [x]).
+  Proof.
+    induction l as [|a l IH]; intros S H; cbn.
+    - constructor; [constructor | constructor].
+    - destruct (StronglySorted_inv S) as [S' F].
+      constructor; [apply IH; [exact S' | intros y Hy; exact (H y (or_intror Hy))]|].
+      apply Forall_app; split; [exact F | constructor; [exact (H a (or_introl eq_refl)) | constructor]].
+  Qed.
+
+  Lemma ss_rev l :
+    StronglySorted (fun a b => ele b a = true) l -> StronglySorted (fun a b => ele a b = true) (rev l).
+  Proof.
+    induction l as [|a l IH]; intros S; cbn; [constructor|].
+    destruct (StronglySorted_inv S) as [S' F].
+    apply ss_app1; [exact (IH S')|].
+    intros y Hy; apply in_rev in Hy; exact (proj1 (Forall_forall _ _) F y Hy).
+  Qed.
+
+  (** Nobody declares anything: the chain of before. *)
+  Theorem cchain_plain s x :
+    (forall v, louter v = []) -> cchain s x = chain s x /\ eff_wrap_c s x = eff_wrap s x.
+  Proof.
+    intros H.
+    assert (B : forall e1 e2, rbefore e1 e2 = false).
+    { intros e1 e2; unfold rbefore, lbefore; rewrite (H (eval e2)); cbn.
+      destruct (tag_eq_dec (etag e2) (etag e1)); reflexivity. }
+    assert (C : cchain s x = chain s x).
+    { unfold cchain; rewrite (csort_plain rle edec rle_total rle_trans rle_antisym rbefore (on x s) B).
+      unfold ContribOrder.chain; change (filter _ s) with (on x s).
+      apply (sort_unique ele ele_antisym).
+      - apply ss_rev.
+        apply (Sorted_StronglySorted (R_trans rle rle_trans)), (isort_sorted rle rle_total).
+      - apply Sorted_StronglySorted; [exact (R_trans ele ele_trans) | apply isort_sorted, ele_total].
+      - transitivity (isort rle (on x s)); [apply Permutation_sym, Permutation_rev|].
+        transitivity (on x s); [apply isort_perm | symmetry; apply isort_perm]. }
+    split; [exact C | unfold eff_wrap_c, eff_wrap; rewrite C; reflexivity].
+  Qed.
+
+  (** No cycle broken and no two equal layers: a layer that asks to sit
+      outside another does. *)
+  Theorem cchain_respects s x e1 e2 pre post :
+    NoDup (on x s) -> cbroken_at s x = false -> lbefore e1 e2 = true -> In e1 (on x s) ->
+    cchain s x = pre ++ e2 :: post -> In e1 pre.
+  Proof.
+    intros Nd Hb Hbe Hin Ho.
+    assert (Hne : e1 <> e2).
+    { intros <-; unfold lbefore in Hbe; destruct (tag_eq_dec (etag e1) (etag e1)); [discriminate | contradiction]. }
+    set (c := csort rle edec rbefore (on x s)) in *.
+    assert (Pc : Permutation c (on x s)) by exact (csort_permutation rle edec rle_total rle_trans rbefore (on x s)).
+    assert (Ec : c = rev post ++ e2 :: rev pre).
+    { unfold cchain in Ho; fold c in Ho.
+      rewrite <- (rev_involutive c), Ho, rev_app_distr; cbn; rewrite <- app_assoc; reflexivity. }
+    assert (Ic : In e1 c) by exact (Permutation_in _ (Permutation_sym Pc) Hin).
+    rewrite Ec in Ic; apply in_app_or in Ic; destruct Ic as [I|[E|I]].
+    - exfalso.
+      destruct (in_split _ _ I) as (P & Q & EPQ).
+      assert (E2 : In e2 P).
+      { apply (csort_respects rle edec rle_total rle_trans rbefore (on x s) e2 e1 P (Q ++ e2 :: rev pre) Hb).
+        - unfold rbefore; exact Hbe.
+        - intros E; exact (Hne (eq_sym E)).
+        - apply (Permutation_in _ Pc); fold c; rewrite Ec; apply in_or_app; right; left; reflexivity.
+        - fold c; rewrite Ec, EPQ, <- app_assoc; reflexivity. }
+      assert (Nc : NoDup c) by exact (Permutation_NoDup (Permutation_sym Pc) Nd).
+      rewrite Ec, EPQ in Nc.
+      replace ((P ++ e1 :: Q) ++ e2 :: rev pre) with ((P ++ e1 :: Q) ++ e2 :: rev pre) in Nc by reflexivity.
+      apply NoDup_remove_2 in Nc; apply Nc, in_or_app; left; apply in_or_app; left; exact E2.
+    - exfalso; exact (Hne (eq_sym E)).
+    - apply in_rev; exact I.
+  Qed.
+
   (** ** Locality: a target sees its own layers alone (docs/LAYERS.md 2.5)
 
       An object target puts layers on several targets at once, all with
@@ -506,6 +631,25 @@ Section Layer.
       intros P x base a; unfold eff_comb.
       rewrite (chain_perm Tag Name V name_eq_dec ele ele_total ele_trans ele_antisym s s' x P);
         reflexivity.
+    Qed.
+
+    (** Under relative constraints (2.6): the same combination over
+        [cchain]. *)
+    Definition eff_comb_c (s : list Entry) (x : Name) (base : A -> Rs) (a : A) : Rs :=
+      let cs := cchain s x in
+      let a' := args_of cs a in
+      res_of cs a' (pick_run cs base a').
+
+    Theorem comb_c_perm s s' :
+      Permutation s s' -> forall x base a, eff_comb_c s x base a = eff_comb_c s' x base a.
+    Proof.
+      intros P x base a; unfold eff_comb_c; rewrite (proj1 (cchain_perm s s' x P)); reflexivity.
+    Qed.
+
+    Theorem comb_c_plain s x :
+      (forall v, louter v = []) -> forall base a, eff_comb_c s x base a = eff_comb s x base a.
+    Proof.
+      intros H base a; unfold eff_comb_c, eff_comb; rewrite (proj1 (cchain_plain s x H)); reflexivity.
     Qed.
 
     (** Unless exactly one claimer is taken, the base runs on the rewritten

@@ -237,6 +237,16 @@
          [(prio) (when (and lit? (not (exact-nonnegative-integer? d)))
                    (raise-syntax-error 'put "层的 prio 要是非负整数" v))]
          [(sig) (sig-check! k layer v)]
+         [(outside)
+          ;; 相对声明 (docs/LAYERS.md 2.6): 标记的列表; 写成字面量时每一项都要是字符串
+          (syntax-parse v
+            #:datum-literals (list)
+            [(list t ...)
+             (for ([t (syntax->list #'(t ...))])
+               (define d (syntax-e t))
+               (unless (or (string? d) (pair? d) (symbol? d))
+                 (raise-syntax-error 'put (format "层目标 ~a 的 ~a 要是标记 (字符串) 的列表" (syntax-e k) (syntax-e f)) t)))]
+            [_ (when lit? (raise-syntax-error 'put (format "层目标 ~a 的 ~a 要写成 (list ...)" (syntax-e k) (syntax-e f)) v))])]
          [else (void)]))]))
 
 ;; 层的 sig (接口要求, research/layers-advice.md 课题 A): 写成 record 字面量时, 目标要声明了 sig, 且字面量字段与之相同.

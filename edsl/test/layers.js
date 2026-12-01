@@ -584,4 +584,96 @@ check("外部写入的策略要宿主给出 intercept; 只接受 \"base\"", () =
   assert.throws(() => layers.defineTarget("lab-bad", "y", { kind: "value", external: "drift", ...impl }), /must be "base"/);
 });
 
+// ---------------------------------------------------------------- 课题 B: 相对声明 (LAYERS.md 2.6)
+check("相对声明: layer-out (优先级 0) 声明在 layer-hi 之外, 就排在优先级 5 的 layer-hi 外面; 只有它往外挪, layer-a 仍在 layer-hi 之内", () => {
+  const m = new Manager();
+  m.install(P.layer_a);
+  const out = m.install(P.layer_out);
+  m.settle();
+  assert.strictEqual(state.greet("x"), "A(K(hello x))"); // layer-hi 不在场: 声明不起作用, 按全序
+  const hi = m.install(P.layer_hi);
+  m.settle();
+  assert.strictEqual(state.greet("x"), "K(H(A(hello x)))");
+  assert.deepStrictEqual(greetState().cycle, []);
+  m.dispose(hi); m.settle();
+  assert.strictEqual(state.greet("x"), "A(K(hello x))");
+  m.dispose(out);
+  all(m);
+});
+
+check("成环: 两层互相声明在对方之外, 环在全序最大的那一层处打破并报告; 次序只取决于集合", () => {
+  const t = layers.targetOf("lab", "greet");
+  const w = (l) => (n, x) => `${l}(${n(x)})`;
+  const u1 = layers.putLayer(t, { tag: "p", seq: 0, value: { wrap: w("P"), outside: ["q"] } });
+  const u2 = layers.putLayer(t, { tag: "q", seq: 0, value: { wrap: w("Q"), outside: ["p"] } });
+  const got = state.greet("x");
+  assert.deepStrictEqual(greetState().cycle.map((l) => l.tag), ["q"]);
+  u1(); u2();
+  const v2 = layers.putLayer(t, { tag: "q", seq: 0, value: { wrap: w("Q"), outside: ["p"] } });
+  const v1 = layers.putLayer(t, { tag: "p", seq: 0, value: { wrap: w("P"), outside: ["q"] } });
+  assert.strictEqual(state.greet("x"), got);
+  v1(); v2();
+});
+
+check("相对声明的排序 (cchain_perm, cchain_plain, cchain_respects): 随机置换不变; 没有声明的层保持全序; 没打破环时声明都满足", () => {
+  let seed = 23;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let run = 0; run < 300; run++) {
+    const ls = [];
+    for (let i = 0, n = 1 + Math.floor(rnd() * 7); i < n; i++) {
+      const l = { tag: `t${Math.floor(rnd() * 4)}`, seq: i, prio: Math.floor(rnd() * 3) };
+      if (rnd() < 0.4) l.outside = [`t${Math.floor(rnd() * 4)}`];
+      ls.push(l);
+    }
+    const { order, broken } = layers.orderOf(ls);
+    for (let k = 0; k < 5; k++) {
+      const o = layers.orderOf([...ls].sort(() => rnd() - 0.5));
+      assert.deepStrictEqual(o.order, order);
+      assert.deepStrictEqual(o.broken, broken);
+    }
+    const plain = (xs) => xs.filter((l) => !l.outside);
+    assert.deepStrictEqual(plain(order), plain(layers.chainOf(ls)));
+    if (broken.length === 0)
+      for (const a of ls) for (const b of ls)
+        if (a.tag !== b.tag && (a.outside ?? []).includes(b.tag)) assert.ok(order.indexOf(a) < order.indexOf(b));
+    if (ls.every((l) => !l.outside)) assert.deepStrictEqual(order, layers.chainOf(ls));
+  }
+});
+
+check("同一插件的层之间不看相对声明: 照旧按 seq, 先写的在外", () => {
+  const t = layers.targetOf("lab", "greet");
+  const w = (l) => (n, x) => `${l}(${n(x)})`;
+  const u = [
+    layers.putLayer(t, { tag: "p", seq: 0, value: { wrap: w("P0") } }),
+    layers.putLayer(t, { tag: "p", seq: 1, value: { wrap: w("P1"), outside: ["p"] } }),
+  ];
+  assert.strictEqual(state.greet("x"), "P0(P1(hello x))");
+  for (const f of u) f();
+});
+
+check("组合目标也按相对声明排: 声明在外的改参数层先改", () => {
+  const undo = [
+    L("a", 0, { args: (...a) => [...a, "A"], prio: 2 }),
+    L("b", 0, { args: (...a) => [...a, "B"], outside: ["a"] }),
+  ];
+  assert.deepStrictEqual(state.mix("x"), ["base", "x", "B", "A"]);
+  for (const u of undo) u();
+});
+
+check("被拒的相对声明: outside 不是标记的列表; 值层没有 outside; inside 不提供", () => {
+  const m = new Manager();
+  const bad = [
+    prog("out-str", { inject: ["greet"] }, function* () { yield I.put("greet", { wrap: (n, x) => n(x), outside: "layer-a" }); }),
+    prog("out-num", { inject: ["greet"] }, function* () { yield I.put("greet", { wrap: (n, x) => n(x), outside: [1] }); }),
+    prog("out-value", { inject: ["knob"] }, function* () { yield I.put("knob", { set: "a", outside: ["x"] }); }),
+    prog("inside", { inject: ["greet"] }, function* () { yield I.put("greet", { wrap: (n, x) => n(x), inside: ["x"] }); }),
+  ];
+  for (const p of bad) {
+    const id = m.install(p);
+    m.settle();
+    assert.ok(m.failure(id), `${p.name} should fail`);
+  }
+  all(m);
+});
+
 console.log(`${checks} checks passed`);

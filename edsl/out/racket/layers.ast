@@ -9,4 +9,5 @@
 (plugin "mix-b2" (host "lab") (inject "mix") (local) (optional) (provide) (export) (put "mix" (record ("claim" (js "payload/mix.js" (lit "claim") (lit "B"))) ("run" (js "payload/mix.js" (lit "run") (lit "B2"))) ("prio" (lit 1))) (done)))
 (plugin "mix-o" (host "lab") (inject "mix") (local) (optional) (provide) (export) (put "mix" (record ("observe" (js "payload/mix.js" (lit "observe") (lit "O")))) (put "mix" (record ("around" (js "payload/mix.js" (lit "around") (lit "O")))) (done))))
 (plugin "layer-obj" (host "lab") (inject "obj") (local) (optional) (provide) (export) (put "obj" (record ("methods" (record ("greet" (record ("wrap" (js "payload/greet.js" (lit "J"))))) ("mix" (record ("result" (js "payload/mix.js" (lit "result") (lit "J"))))))) ("prio" (lit 2))) (done)))
+(plugin "layer-out" (host "lab") (inject "greet") (local) (optional) (provide) (export) (put "greet" (record ("wrap" (js "payload/greet.js" (lit "K"))) ("outside" (list (lit "layer-hi")))) (done)))
 (plugin "layer-sig" (host "lab") (inject "greet") (local) (optional) (provide) (export) (put "greet" (record ("wrap" (js "payload/greet.js" (lit "S"))) ("sig" (record ("arity" (lit 1))))) (done)))

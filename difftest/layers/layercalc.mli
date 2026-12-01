@@ -1,7 +1,11 @@
 
+val negb : bool -> bool
+
 val fst : ('a1 * 'a2) -> 'a1
 
 val snd : ('a1 * 'a2) -> 'a2
+
+val length : 'a1 list -> int
 
 val app : 'a1 list -> 'a1 list -> 'a1 list
 
@@ -19,12 +23,16 @@ module Nat :
 
   val divmod : int -> int -> int -> int -> int * int
 
+  val div : int -> int -> int
+
   val modulo : int -> int -> int
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 
 val in_dec : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> bool
+
+val rev : 'a1 list -> 'a1 list
 
 val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
@@ -60,6 +68,28 @@ val insert : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> 'a1 list
 
 val isort : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list
 
+val rm : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> 'a1 list
+
+val minb : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 -> 'a1
+
+val pick : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 option
+
+val blocked : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 -> bool
+
+val cands : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list
+
+val go :
+  ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> int
+  -> 'a1 list -> 'a1 list * bool
+
+val csort :
+  ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> 'a1
+  list -> 'a1 list
+
+val cbroken :
+  ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> ('a1 -> 'a1 -> bool) -> 'a1
+  list -> bool
+
 val prio_le : ('a1 -> int) -> ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 -> bool
 
 val chain :
@@ -75,7 +105,7 @@ val vals :
   ('a3 -> int) -> ('a4 -> 'a4 -> bool) -> ('a3 -> 'a4) -> ('a1, 'a2, 'a3)
   entry list -> 'a2 -> 'a4 list
 
-val pick : 'a1 -> 'a1 list -> 'a1
+val pick0 : 'a1 -> 'a1 list -> 'a1
 
 val eff_val :
   ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
@@ -105,6 +135,35 @@ val wparties :
   ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> int) -> (('a1, 'a2,
   'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a1, 'a2, 'a3) entry list
   -> 'a2 -> ('a1, 'a2, 'a3) entry list
+
+val tmem : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> bool
+
+val lbefore :
+  ('a1 -> 'a1 -> bool) -> ('a3 -> 'a1 list) -> ('a1, 'a2, 'a3) entry -> ('a1,
+  'a2, 'a3) entry -> bool
+
+val rle :
+  (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a1, 'a2, 'a3)
+  entry -> ('a1, 'a2, 'a3) entry -> bool
+
+val rbefore :
+  ('a1 -> 'a1 -> bool) -> ('a3 -> 'a1 list) -> ('a1, 'a2, 'a3) entry -> ('a1,
+  'a2, 'a3) entry -> bool
+
+val cchain :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a3 -> 'a1
+  list) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a1, 'a2, 'a3) entry list
+
+val cbroken_at :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a3 -> 'a1
+  list) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> bool
+
+val eff_wrap_c :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) -> ('a3 -> 'a4 ->
+  'a4) -> ('a3 -> 'a1 list) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> 'a4 -> 'a4
 
 type ('a, 'rs) role =
 | RObserve
@@ -144,6 +203,12 @@ val eff_comb :
   ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a4 ->
   'a5) -> 'a4 -> 'a5
 
+val eff_comb_c :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  ('a3 -> int) -> (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) ->
+  ('a3 -> 'a1 list) -> ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list
+  -> 'a2 -> ('a4 -> 'a5) -> 'a4 -> 'a5
+
 val is_args : ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> bool
 
 val is_result : ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> bool
@@ -177,8 +242,16 @@ val leff_wrap : lEntry list -> int -> int list
 
 val lrole : lV -> (int, int list) role
 
+val louter : lV -> int list
+
+val leff_wrap_c : lEntry list -> int -> int list
+
+val lcbroken : lEntry list -> int -> bool
+
 val lwparties : lEntry list -> int -> lEntry list
 
 val lcparties : lEntry list -> int -> lEntry list
+
+val leff_comb_c : lEntry list -> int -> int -> int list
 
 val leff_comb : lEntry list -> int -> int -> int list

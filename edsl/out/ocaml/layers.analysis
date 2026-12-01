@@ -9,6 +9,7 @@ mix-b: paths=1 maxlen=1 read=() read?=() put=(mix) provide=() spawn=() OK
 mix-b2: paths=1 maxlen=1 read=() read?=() put=(mix) provide=() spawn=() OK
 mix-o: paths=1 maxlen=2 read=() read?=() put=(mix) provide=() spawn=() OK
 layer-obj: paths=1 maxlen=1 read=() read?=() put=(obj) provide=() spawn=() OK
+layer-out: paths=1 maxlen=1 read=() read?=() put=(greet) provide=() spawn=() OK
 layer-sig: paths=1 maxlen=1 read=() read?=() put=(greet) provide=() spawn=() OK
 rank layer-a = 0
 rank layer-a2 = 0
@@ -16,6 +17,7 @@ rank layer-b = 0
 rank layer-c = 0
 rank layer-hi = 0
 rank layer-obj = 0
+rank layer-out = 0
 rank layer-sig = 0
 rank layer-twice = 0
 rank mix-a = 0

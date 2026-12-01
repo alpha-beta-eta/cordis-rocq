@@ -78,6 +78,12 @@
                                     [mix (record [result (js "payload/mix.js" "result" "J")])])]
                    [prio 2])))
 
+;; 相对声明: 优先级是 0, 但声明在 layer-hi 之外, 所以排在优先级 5 的 layer-hi 外面
+(define-plugin layer-out
+  #:host lab
+  #:inject (greet)
+  (put greet (record [wrap (js "payload/greet.js" "K")] [outside (list "layer-hi")])))
+
 (define-plugin layer-sig
   #:host lab
   #:inject (greet)

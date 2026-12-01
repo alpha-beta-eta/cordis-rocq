@@ -58,9 +58,13 @@ module Make (S : Sym.S) = struct
       (put_port obj (L.obj ~prio:2 ~greet:(L.wrap_m (g "J")) ~mix:(L.result_m (m "result" "J")) ()) done_
         : ([ `Obj ], _, _) prog)
 
+  let out_ =
+    plugin ~name:"layer-out" ~inject:[] ~ports:[ Port.decl greet ] ~optional:[] ~provide:[]
+      (put_port greet (L.wrap ~outside:[ "layer-hi" ] (g "K")) done_ : ([ `Greet ], _, _) prog)
+
   let sig_ =
     plugin ~name:"layer-sig" ~inject:[] ~ports:[ Port.decl greet ] ~optional:[] ~provide:[]
       (put_port greet (L.wrap ~arity:1 (g "S")) done_ : ([ `Greet ], _, _) prog)
 
-  let plugins = [ a; b; a2; hi; twice; c; mix_a; mix_b; mix_b2; mix_o; obj_; sig_ ]
+  let plugins = [ a; b; a2; hi; twice; c; mix_a; mix_b; mix_b2; mix_o; obj_; out_; sig_ ]
 end

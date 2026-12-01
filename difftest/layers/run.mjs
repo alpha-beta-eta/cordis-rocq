@@ -10,10 +10,12 @@
 // 组合层 mix -> 2: 层的值 v = 5 * 编号 + 角色, 角色与 ExtractLayer.v 的 lrole 相同 (0 观察, 1 参数变成 2a + v (不可交换, 才看得出次序), 2 认领 a mod 3 = v mod 3
 // 并返回 [v, a], 3 结果前面加 v, 4 环绕观察); base 返回 ["base", a], "base" 记作 99. 每步对 a = 0..5 各调一次.
 // 对象目标 obj (课题 F): 一次 put 落到 greet 与 mix 中的一个或两个上; 快照里按 rt.js 层项的 members 展开成各成员上的层.
+// 相对声明 (课题 B): greet 与 mix 的层值都是 5 * (10 * 插件 + j) + 角色 (greet 的角色位是 0); v / 5 是 3 的倍数的层声明
+// outside: [插件 (插件号 + 1) mod 3] (插件 0、1、2 可以成环), 与 ExtractLayer.v 的 louter 相同. 每步核对是否打破了环 (c=greet,mix).
 // 外部写入 (课题 C): dial (目标 3) 是值层, 外部写入成为 base; 随机插入外人对 lab.state.dial 的赋值, 记下最新的一次 (b),
 // 每步核对 dial 的真实值 (d) 等于存活层以 b 为 base 的 eff_val.
 // 并列 (课题 A): 所有者报告的 greet 与 mix 的并列各方, 记作 t:p:s, 与 Layer.v 的 wparties、cparties 比较.
-// 输出: case <i> | S k=<n> g=<id,...|-> p=<t:p:s:v,...|-> m=<r0/r1/.../r5> t=<t:p:s,...|-> u=<t:p:s,...|-> d=<n> b=<n> L=<t:n:p:s:v,...|-> | end
+// 输出: case <i> | S k=<n> g=<id,...|-> p=<t:p:s:v,...|-> m=<r0/r1/.../r5> t=<t:p:s,...|-> u=<t:p:s,...|-> d=<n> b=<n> c=<0|1>,<0|1> L=<t:n:p:s:v,...|-> | end
 
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
@@ -36,13 +38,14 @@ const labels = new WeakMap() // 包装函数 -> 标签
 const mixV = new WeakMap()   // 组合层的 put 值 -> v
 const NAME = { knob: 0, greet: 1, mix: 2, dial: 3 }
 let extBase = 'base' // 最近一次外部写入 (没有时是初值)
+const outsideOf = (v) => (Math.floor(v / 5) % 3 === 0 ? { outside: [`p${(Math.floor(v / 50) + 1) % 3}`] } : {})
 function mixLayer(v, prio) {
   switch (v % 5) {
-    case 0: return { observe: () => {}, prio }
-    case 1: return { args: (a) => [2 * a + v], prio }
-    case 2: return { claim: (a) => a % 3 === v % 3, run: (a) => [v, a], prio }
-    case 3: return { result: (r) => [v, ...r], prio }
-    default: return { around: (go) => go(), prio }
+    case 0: return { observe: () => {}, prio, ...outsideOf(v) }
+    case 1: return { args: (a) => [2 * a + v], prio, ...outsideOf(v) }
+    case 2: return { claim: (a) => a % 3 === v % 3, run: (a) => [v, a], prio, ...outsideOf(v) }
+    case 3: return { result: (r) => [v, ...r], prio, ...outsideOf(v) }
+    default: return { around: (go) => go(), prio, ...outsideOf(v) }
   }
 }
 let steps = 0, storeWrong = 0, storeRuns = 0
@@ -67,8 +70,9 @@ function snapshot(m) {
   const g = [...state.greet('').matchAll(/(\d+)\(/g)].map((x) => x[1])
   const st = layers.layerState('lab', 'knob')
   const p = st ? st.parties.map((q) => `${q.tag.slice(1)}:${q.prio}:${q.seq}:${VAL[q.set]}`) : []
+  const broke = (name) => ((layers.layerState('lab', name)?.cycle ?? []).length ? 1 : 0)
   const tie = (name) => (layers.layerState('lab', name)?.ties ?? []).map((q) => `${q.tag.slice(1)}:${q.prio}:${q.seq}`).join(',') || '-'
-  out.push(`S k=${VAL[state.knob]} g=${g.join(',') || '-'} p=${p.join(',') || '-'} m=${mres.join('/')} t=${tie('greet')} u=${tie('mix')} d=${VAL[state.dial]} b=${VAL[extBase]} L=${L.join(',') || '-'}`)
+  out.push(`S k=${VAL[state.knob]} g=${g.join(',') || '-'} p=${p.join(',') || '-'} m=${mres.join('/')} t=${tie('greet')} u=${tie('mix')} d=${VAL[state.dial]} b=${VAL[extBase]} c=${broke('greet')},${broke('mix')} L=${L.join(',') || '-'}`)
   steps++
 }
 
@@ -83,11 +87,11 @@ for (let run = 0; run < N; run++) {
       if (c === 4) ops.push({ key: 'dial', set: 'abc'[pick(3)], prio: pick(3) })
       else if (c === 3) {
         const o = { key: 'obj', prio: pick(3) }
-        if (pick(2) === 0) o.id = i * 10 + j
+        if (pick(2) === 0) o.id = 5 * (i * 10 + j)
         if (o.id === undefined || pick(2) === 0) o.v = 5 * (i * 10 + j) + pick(5)
         ops.push(o)
       } else if (c === 0) ops.push({ key: 'knob', set: 'abc'[pick(3)], prio: pick(3) })
-      else if (c === 1) ops.push({ key: 'greet', id: i * 10 + j, prio: pick(3) })
+      else if (c === 1) ops.push({ key: 'greet', id: 5 * (i * 10 + j), prio: pick(3) })
       else ops.push({ key: 'mix', v: 5 * (i * 10 + j) + pick(5), prio: pick(3) })
     }
     const fails = pick(7) === 0
@@ -106,7 +110,7 @@ for (let run = 0; run < N; run++) {
               const id = o.id
               const wrap = (next, x) => `${id}(${next(x)})`
               labels.set(wrap, id)
-              methods.greet = { wrap }
+              methods.greet = { wrap, ...outsideOf(id) }
             }
             if (o.v !== undefined) {
               const { prio: _, ...val } = mixLayer(o.v, 0)
@@ -122,7 +126,7 @@ for (let run = 0; run < N; run++) {
             const id = o.id
             const wrap = (next, x) => `${id}(${next(x)})`
             labels.set(wrap, id)
-            yield I.put('greet', { wrap, prio: o.prio })
+            yield I.put('greet', { wrap, prio: o.prio, ...outsideOf(id) })
           }
         }
         if (fails) yield I.fail('planned')
