@@ -14,8 +14,10 @@ Erlang 热加载与 DSU 见 [components-dsu.md](components-dsu.md) 1.6 节。
    Spring AOP 对互不相关的切面规定次序"未定义";Nix `mkOrder` 并列时按定义次序(稳定排序)。分层用 `(prio, tag, seq)`
    全序,`chain_perm` 保证链只取决于层的多重集。三者里只有 CLOS 的标准方法组合与分层同类:次序由特化子与类优先
    列表决定,与定义先后无关。
-2. **撤掉中间一层:Emacs 与 CLOS 精确,猴补丁不精确,而且有两种不精确。** `remove-function` 在链上任意位置删掉
-   一项再重建链,`remove-method` 删一个方法,都与分层撤层同类。猴补丁的两种工程实现正好落在 `layer_vs_store` 的两侧:
+2. **撤掉中间一层:Emacs 精确,CLOS 只在键不同时精确,猴补丁不精确,而且有两种不精确。** `remove-function` 在链上
+   任意位置删掉一项再重建链,与分层撤层同类。CLOS 的 `remove-method` 删一个方法也精确,但特化子与限定词都相同的两个方法
+   会**互相替换**(`defmethod`、AMOP `add-method`),撤掉后来者不会恢复先来者,这正是 `layer_vs_store` 的变量存储
+   (1.5.2 节,复核时更正)。猴补丁的两种工程实现正好落在 `layer_vs_store` 的两侧:
    `unittest.mock.patch` 退出时写回自己保存的原值,乱序退出就写错;shimmer(OpenTelemetry JS 内置了一份)只在真实对象
    仍是自己的包装时才摘,否则什么也不做,被卸载插件的包装留在链里继续生效。
 3. **猴补丁:没有找到专门的经验研究。** 能支撑"分层取代猴补丁"的是三类旁证:Smalltalk 动态特性的大规模统计
@@ -28,6 +30,9 @@ Erlang 热加载与 DSU 见 [components-dsu.md](components-dsu.md) 1.6 节。
 5. **可借用之处。** AspectJ "同一切面内按词法次序" 正是 `seq` 的做法;`declare precedence` 的相对声明可以作为 `prio`
    的另一种来源;Emacs 在函数被重新定义时保留 advice、只换掉最内层(`advice--defalias-fset`),对应 LAYERS 9.1 的
    "装上之前的漂移",提示所有者可以拦截对 base 的外部写入而不是只报告漂移。
+6. **方法组合、MOP 与 Racket(1.5 节,补充)。** 值层就是一种用户定义的方法组合:对全序链折叠,可交换运算时与次序无关。
+   AMOP 的增删方法协议是"整体重算判别函数加缓存",是所有者重算的先例,不是增量推导的先例。Racket 的 mixin 次序由作者
+   写定,trait 同名即报错;最值得借的是 Beta 式 `inner`:由所有者控制何时调用各层,层遮不住基函数(课题 E)。
 
 ## 1. 领域概览
 
@@ -102,6 +107,95 @@ Smalltalk 的方法替换就是改方法字典(1.2 的 `compile:`、`removeSelec
 另存再编译新方法,与猴补丁同形。Emacs 是少见的例外:advice 属于符号而不属于函数值,重新定义函数时 advice 保留
 (1.1)。Erlang 的模块替换一次换整个模块,至多两个版本并存,没有叠加的包装,见 components-dsu.md 1.6 节,这里不再展开。
 
+### 1.5 方法组合、MOP 与 Racket 的类系统(补充)
+
+本节在初稿之后补写。初稿对 CLOS 只读到 HyperSpec 的标准方法组合,没有涉及 MOP 与 Racket。材料:CLHS 与 AMOP 的在线
+版本;本地的 Racket 9.3 文档(Guide 第 13 章,Reference 6.1–6.12)、Swindle 的 `tiny-clos.rkt` 源码、Flatt 等的
+APLAS 2006 教程 [FFF06]、Rideau 的书稿 [Rid26] 第 9.2 节。
+
+#### 1.5.1 方法组合是"共赢"的贡献
+
+Rideau 把 Flavors 的方法组合概括为:各处声明的方法各自贡献一部分,由组合把它们合起来,而不是胜者抹掉败者 [Rid26 9.2.1]。
+这正是贡献模型和分层的立场。CLHS 7.6.6.4 的内建组合类型有 `+`、`and`、`append`、`list`、`max`、`min`、`nconc`、`or`、
+`progn` 与 `standard` [CLHS-7.6.6.4]:前九种都是"把排好序的方法结果用一个运算合起来",`:order` 只能取
+`:most-specific-first` 或 `:most-specific-last` [CLHS-dmc]。
+
+与值层对照:
+
+- 值层的有效值是在全序链上的折叠(`eff`),所以值层就是一种用户定义的方法组合:取最高优先级,同值去重,不同值报冲突。
+  这用 `define-method-combination` 的长形式可以写出来。
+- 运算可交换(`+`、`max`、`min`)时,组合结果与方法次序无关,对应 `eff_perm`;不可交换(`progn`、`append`、`list`)时,
+  结果依赖特化程度的次序。分层的做法是对不可交换的情形(包装层)也给出规范全序。
+- 长形式里,特化子相同、扮演同一角色、而次序又有影响的两个方法,CLHS 规定报错 [CLHS-dmc]。这与 Racket `trait-sum`
+  的做法(同名即报错,1.5.5)同类,都是"并列即错误";分层的值层把并列作为值(依赖者看到冲突,所有者报告各方)。
+
+#### 1.5.2 同键替换就是变量存储
+
+CLHS 的 `defmethod`:已有特化子与限定词都相同的方法时,新方法替换它 [CLHS-defmethod]。AMOP 的 `add-method` 写得更直接:
+这样的旧方法先经 `remove-method` 删掉,再加新方法 [AMOP-6]。`remove-method` 只删给定的方法,方法不在其中也不报错,
+没有任何恢复的动作 [CLHS-rm; AMOP-6]。Swindle 的 `add-method` 同样先滤掉特化子(按 `eq?`)与限定词都相同的方法,
+而且根本没有 `remove-method`(`tiny-clos.rkt`,本地源码)。
+
+于是,两个插件对同一个广义函数定义了同键的方法,就落回变量存储:
+
+- 后加者替换先加者;先卸载后加者,广义函数上就没有这个键的方法了,先加者的贡献丢失;
+- 先卸载先加者,`remove-method` 删一个已经不在的方法,什么也不做,结果碰巧正确。
+
+这是 `layer_vs_store` 的同一个现象,只是发生在方法表里。分层不出现它,原因是层的身份含组件标记 `tag`
+(以及 `seq`),不同组件的层永远不同键。CLOS 里要得到同样的效果,得让每个插件特化在自己的类或用自己的限定词上,
+等于手工把 `tag` 放进键里。所以初稿"`remove-method` 与分层撤层同类"一句只在键不同时成立。
+
+#### 1.5.3 MOP 的重算协议
+
+AMOP 第 6 章规定 `add-method` 与 `remove-method` 的步骤:更新方法集合;对每个特化子调用 `add-direct-method`/
+`remove-direct-method`;调用 `compute-discriminating-function`,用 `set-funcallable-instance-function` 装上结果;
+通知广义函数的依赖者 [AMOP-6]。`compute-effective-method` 从排好序的方法列表算出有效方法 [AMOP-6]。缓存方面,
+AMOP 允许记住 `compute-applicable-methods-using-classes` 的结果,条件是参数的类相同、没有增删方法、类优先列表不变
+[AMOP-6]。Swindle 的做法更粗:每次 `add-method` 清空这个广义函数的应用缓存;若改的是调用协议本身的广义函数,
+就换一个全局标记,清掉所有缓存(`tiny-clos.rkt` 733–751 行的注释)。
+
+与分层对照:
+
+- 所有者对应广义函数,蹦床对应装进去的判别函数,"层变化后重算有效值"对应"增删方法后重算判别函数"。两边都是整体重算,
+  再按"没有增删"的条件缓存,没有对单个方法做增量推导。所以 MOP 给 retractable-folds 课题 1(所有者的增量推导)提供的是
+  "整体重算加缓存"的先例,而不是增量的先例。
+- 依赖维护协议(`add-dependent`、`remove-dependent`、`map-dependents`、`update-dependent`)让关心广义函数变化的对象
+  在每次增删方法后得到通知 [AMOP-6]。分层的所有者目前只记漂移,没有对外的变化通知;宿主侧若要缓存有效值,
+  这是一个现成的接口形状。
+- MOP 允许元层改写这些协议本身(例如另写 `compute-effective-method`)。这对分层是反面的提醒:所有者的折叠是定理的
+  对象,不能让插件改,插件能动的只有层。
+
+#### 1.5.4 ContextL 的层
+
+ContextL 是 CLOS 上的上下文导向编程扩展,层可以在动态作用域内激活 [CH05]。按 Igarashi 等的转述,多个层同时激活时,
+最后激活的层里的部分方法覆盖先激活的 [IHM12]。我没有读到 DLS 2005 原文中这一点的措辞,标为部分核实。若属实,
+ContextL 层的次序依赖激活历史,与 `chain_perm` 相反;它与 Emacs nadvice 同类。
+
+#### 1.5.5 Racket 的类系统
+
+Racket 的类是一等值,mixin 是"以超类为参数的类",trait 是可以逐个方法操作的 mixin 集合 [Racket-Guide-13; FFF06]。
+与分层相关的有五点:
+
+1. **mixin 的次序是作者写下的应用次序。** `(hungry-mixin (picky-mixin fish%))` 与反过来写是不同的类。Flatt 等引
+   Bracha–Cook:只用 mixin 就能同时表达 Smalltalk 式覆盖与 Beta 式增强,但这取决于选定的组合次序 [FFF06 3.3 节]。
+   Scala 的 trait 也一样,组合次序决定 `super` 调用的链 [FFF06 第 6 节]。分层的链与它形似,区别在于次序由层的属性
+   决定,不由谁先装决定。
+2. **Beta 式的 `inner`/`augment`。** `pubment` 声明的方法不能被子类覆盖,只能增强;方法体自己用 `inner` 调用增强,
+   子类用 `augment` 提供增强 [Racket-Guide-13.5]。这是 Goldberg 等的设计 [GFF04],Flatt 等说加入它是为了得到 Beta 那样的
+   安全保证:只靠 mixin 的次序表达 Beta 式增强时,这种保证会丢 [FFF06 3.3 节]。Rideau 认为 `inner` 在一般 OO 中是死路,
+   因为 Smalltalk 之后的语言都让子类控制何时调用超类 [Rid26 9.2.8]。对插件宿主,控制权的归属恰好要反过来:
+   LAYERS 第 7 节的问题是"不调 `next` 的包装遮住里面全部的层",而 `inner` 式的组合由所有者(基函数)决定何时调用各层,
+   层遮不住基函数,也遮不住彼此。这给初稿的课题 D 一个更实在的理由,见 4 节课题 E。
+3. **trait 的组合与冲突。** `trait-sum` 合并方法;任一方法或字段同名,`trait-sum` 就抛 `exn:fail:contract`,
+   要作者用 `trait-exclude`、`trait-alias` 显式消解 [Racket-Ref-6.6]。这比 Schärli 的 trait 更严:后者把冲突留成冲突方法,
+   要求类来覆盖。两者都与次序无关;分层的值层同样与次序无关,但把冲突留到运行期,作为值报告。
+4. **代理(`racket/surrogate`)。** 宿主对象把方法调用委托给一个动态指定的代理;`set-surrogate` 换代理时先调旧代理的
+   `on-disable-surrogate`,再调新代理的 `on-enable-surrogate` [Racket-Ref-6.12]。一次只有一个代理,换代理就是覆盖,
+   是变量存储的形状;它有启用、停用的钩子,但多个插件各自换代理时,撤销的问题与 `mock.patch` 相同。
+5. **成员名的作用域。** 类成员的外部名默认是全局的;用 `define-member-name` 绑定到 `generate-member-key` 生成的键,
+   外部名就只在一个词法范围内可见 [Racket-Guide-13.6]。这与 keys/ 的方向相反(那里默认私有、显式导出),
+   但手段相同:名字解析到一个可以私有生成的键。已在 [hygiene.md](hygiene.md) 补注。
+
 ## 2. 对照表
 
 | 领域概念 | 演算或实现 | 对应 | 说明 |
@@ -116,8 +210,14 @@ Smalltalk 的方法替换就是改方法字典(1.2 的 `compile:`、`removeSelec
 | Emacs 重复添加同一 advice:先删再加 | 无 | — | 层按 `(tag, seq)` 区分,同一函数 put 两次是两层 |
 | Emacs 重新定义函数时保留 advice、替换最内层 | 所有者的 base,蹦床的身份不变 | 近似 | Emacs 拦截了 `defalias`,外部的重新定义变成"换 base";分层把外部写入记为漂移,不覆盖也不再写(第 3 节) |
 | CLOS 按特化子与类优先列表排序 | `chain`、`chain_perm` | 近似 | 都与定义先后无关。CLOS 的序来自实参的类型,对每次调用可能不同;分层的序来自层自身的属性,对一个目标固定 |
-| CLOS `defmethod` 同键替换 | 无 | — | 分层没有"同键覆盖";同一组件对同一目标的多次 put 都保留 |
-| CLOS `remove-method` | 撤层 | 精确 | 删掉一个方法后,有效方法从剩下的方法重新计算 |
+| CLOS `defmethod` 同键替换(AMOP `add-method` 先 `remove-method` 旧方法再加) | 变量存储;`layer_vs_store` | 精确(作为反例) | 两个插件定义特化子与限定词都相同的方法,后者替换前者;撤掉后者不恢复前者。分层把组件标记 `tag` 放进层的身份,不同组件的层不会同键 |
+| CLOS `remove-method` | 撤层 | 键不同时精确 | 删掉一个方法后,有效方法从剩下的方法重新计算;但被替换掉的方法已经不在了 |
+| CLOS 简单方法组合(`+`、`max`、`min`、`append`、`progn`…)与 `define-method-combination` | 值层的折叠 `eff`;`eff_perm` | 近似 | 都是对排好序的贡献做折叠;运算可交换时结果与次序无关。见 1.5.1 |
+| AMOP:增删方法后重算并安装判别函数,通知依赖者 | 所有者在层变化后重算有效值(`effVal`/`effWrap`、蹦床) | 近似 | 都是整体重算加缓存,不是增量推导。见 1.5.3 |
+| Beta 式 `inner`/`augment`(Racket) | 无 | — | 由所有者决定何时调用扩展,扩展遮不住基函数。见 1.5.5 |
+| Racket mixin 组合、Scala trait 线性化 | `chain` | 形似 | 次序是作者写下的应用次序,不是规范全序 |
+| Racket `trait-sum` 遇同名方法报错 | 值层并列冲突 `eff_val_conflict` | 近似 | 都与次序无关;trait 在组合时报错,值层把冲突作为运行期的值 |
+| Racket `surrogate`:宿主把调用委托给一个可替换的代理 | 变量存储 | 形似 | 只有一个槽,换代理即覆盖;分层是多重集 |
 | CLOS before/after 方法 | 无 | — | 都可以写成包装层;分层只有一种包装 |
 | COP 层按激活历史排序,`with`/`without` 动态范围 | `parameterize`(LAYERS 第 0 节的类比) | 形似 | 撤销按 LIFO,与 fiber 内资源的 LIFO 同类,管不到两个插件之间(LAYERS 第 0 节) |
 | `mock.patch` 退出时写回进入时读到的值 | `Tiers.v` 的 `SetVar`;`store_revertible`、`store_not_confluent` | 精确 | 同一个机制;乱序退出即 `layer_vs_store` 的前半 |
@@ -139,7 +239,8 @@ Smalltalk 的方法替换就是改方法字典(1.2 的 `compile:`、`removeSelec
    或把并列留为未定义(AspectJ、Spring)。分层的 `chain_perm`、`eff_perm` 把"只取决于层的集合"证成定理,并通过
    `layer_confluence`、`layer_static`、`layer_recovery` 接到整个生命周期上。检索到的 advice 文献讲的是一次织入或一次
    调用里的次序,不讲加载、卸载交错之后的终态。
-2. **乱序撤销的精确性有对照定理。** Emacs、CLOS 的删除也精确,但没有人把它与"写回旧值"并列陈述。`layer_vs_store`
+2. **乱序撤销的精确性有对照定理。** Emacs 的删除也精确,CLOS 的删除在键不同时精确(同键时是替换,见 1.5.2 节),
+   但没有人把它与"写回旧值"并列陈述。`layer_vs_store`
    把 `mock.patch` 一类机制的错误写成了定理,L4 在真实宿主上复现(LAYERS 第 8 节的表)。
 3. **值层与冲突。** advice 只有包装一种形状。值层(设成某个值、同值去重、不同值即冲突并报告)在 AOP 里没有对应,
    最接近的是 Nix 的 `mkOverride`(hygiene.md 已讲)。
@@ -213,10 +314,23 @@ Smalltalk 的方法替换就是改方法字典(1.2 的 `compile:`、`removeSelec
   不多,收益可能很小。
 - **工作量。** 小。
 
+### 课题 E:所有者控制的组合(Beta 式 `inner`,补充)
+
+- **目标。** 给包装目标一种由所有者控制的组合:基函数总会运行,每层只能在规定的位置(之前、之后、对结果的折叠)
+  插入,不能截住调用。这样"不调 `next` 遮住内层"在这类目标上按构造不出现,而不只是一种写法上的便利(课题 D)。
+- **做法。** 所有者声明目标的组合方式,类似 `define-method-combination`:例如 `before`/`after` 两个角色按全序依次调用,
+  主体只有基函数;或者对各层返回值用一个可交换运算折叠(1.5.1)。可截流的 around 层仍保留,但要求声明,并在汇总里
+  逐个列出,与载荷 lint 的"逃生口"同样处理。`Layer.v` 里对应的是把 `eff_wrap` 换成按角色分组的折叠,`eff_perm`
+  的证明照搬到每一组。
+- **预期产出。** LAYERS 的一节设计;`Layer.v` 中按角色的有效函数及其排列不变;`layers.js` 的对应实现与对拍。
+- **风险。** 审计里的包装多数要改参数或返回值(课题 D 的风险),纯 before/after 的少;"对结果折叠"能覆盖一部分
+  (例如工具列表的追加)。要先在审计的包装目标上数一数各类各有多少。
+- **工作量。** 中。课题 D 并入本课题。
+
 ### 排序建议
 
-先做 A:几乎零成本,补上 3.2 第 3 条,也能用现有对拍检验。C 有现成的动机(L4 的发现),可以只写设计说明。B、D
-都等真实宿主上出现更多包装目标再定。
+先做 A:几乎零成本,补上 3.2 第 3 条,也能用现有对拍检验。C 有现成的动机(L4 的发现),可以只写设计说明。B 等真实宿主上
+出现更多包装目标再定。E(含 D)先做审计包装目标的分类,再决定是否形式化。
 
 ## 5. 与其余报告的关系
 
@@ -276,6 +390,31 @@ Smalltalk 的方法替换就是改方法字典(1.2 的 `compile:`、`removeSelec
 - **[Nix-modules]** nixpkgs `lib/modules.nix`(master,2026-12-01 读):`mkOrder`、`mkBefore`、`mkAfter`、`defaultOrderPriority`、
   `sortProperties`。
 - **[Nix-sort]** Nix 参考手册 2.24, Built-in Functions, `builtins.sort`("稳定排序")。
+
+1.5 节补充的条目(2026-12-01):
+
+- **[CLHS-7.6.6.4]** ANSI Common Lisp HyperSpec, 7.6.6.4 "Built-in Method Combination Types"。
+  http://www.lispworks.com/documentation/HyperSpec/Body/07_ffd.htm 。已读。
+- **[CLHS-dmc]** HyperSpec, Macro `define-method-combination`(`:operator`、`:identity-with-one-argument`、`:order`;
+  同角色同特化子且次序有影响时报错)。https://www.lispworks.com/documentation/HyperSpec/Body/m_defi_4.htm 。已读。
+- **[CLHS-rm]** HyperSpec, Standard Generic Function `remove-method`。已读。[CLHS-defmethod] 见上,已读"替换"一句。
+- **[AMOP]** Gregor Kiczales, Jim des Rivières, Daniel G. Bobrow. *The Art of the Metaobject Protocol*. MIT Press, 1991。
+  ISBN-10 0262610744 见于镜像站的链接;出版社与年份未在所读页面上核对。
+- **[AMOP-6]** AMOP 第 5、6 章的在线镜像:https://clos-mop.hexstreamsoft.com/generic-functions-and-methods/ 与
+  https://clos-mop.hexstreamsoft.com/concepts/ 。已读 `add-method`、`remove-method`、`compute-discriminating-function`、
+  `compute-effective-method` 与依赖维护协议的条文;`update-dependent` 本身的条文没有逐字读到。镜像中 Strandh 的评注不算规范正文。
+- **[FFF06]** Matthew Flatt, Robert Bruce Findler, Matthias Felleisen. Scheme with Classes, Mixins, and Traits
+  (invited tutorial). APLAS 2006。书目据本地 Racket 9.3 Guide 的参考文献;正文读本地 PDF。
+- **[GFF04]** David S. Goldberg, Robert Bruce Findler, Matthew Flatt. Super and Inner—Together at Last! OOPSLA 2004,
+  pp. 116–129, ISBN 1-58113-831-8。DOI 未核对;正文未读,依据 Racket 文档与 [FFF06] 的转述。
+- **[Racket-Guide-13]**、**[Racket-Ref-6.6]**、**[Racket-Ref-6.12]** Racket 9.3 本地文档:Guide 第 13 章 "Classes and Objects",
+  Reference 6.6 "Traits"、6.12 "Surrogates"。已读。Swindle 的 `tiny-clos.rkt` 同为本地 9.3 发行版中的源码。
+- **[Rid26]** François-René Rideau. *Lambda: the Ultimate Object — Object Orientation Elucidated*. 书稿,2026-09-04 版,
+  作者注明仍在写作中。读本地 PDF 第 9.2 节。
+- **[CH05]** Pascal Costanza, Robert Hirschfeld. Language Constructs for Context-oriented Programming: An Overview of ContextL.
+  DLS 2005。作者版 PDF 见 HPI 网站;只核对了题目与会议,正文中层次序的措辞未读,DOI 未核对。
+- **[IHM12]** Atsushi Igarashi, Robert Hirschfeld, Hidehiko Masuhara. 关于动态层组合的 FOOL 2012 论文
+  (https://prg.is.titech.ac.jp/papers/pdf/fool2012.pdf)。题目未逐字核对;"最后激活的层覆盖先激活的"依据检索摘要。
 
 未核实条目:无整条未核实。只核对了书目、正文未读的:[KHHKPG01]、[SBS23]、[SBBDT10]、[CKMR03]、[DFS02]、[BSR04]、
 [ALMK08];[Smoosh] 依据检索摘要。"没有找到专门的猴补丁经验研究"是检索结果的陈述,不是文献不存在的证明。
