@@ -20,7 +20,9 @@ of dsh plugins; plugins' business logic is out of scope.
 - [docs/LAYERS.md](docs/LAYERS.md): design for overwrites as layers: each target has one owner,
   plugins contribute layers (a value or a function wrapper), and the effective value is a fold over
   the canonically ordered layers, so it depends on the set of live layers alone. Stage L1 (the
-  effective values and their corollaries) is formalized in `theories/Services/Layer.v`.
+  effective values and their corollaries) is formalized in `theories/Services/Layer.v`; so is stage L5,
+  combine targets on which the owner, not the layer, controls the call (layers take one of five roles
+  and cannot keep the base from running).
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
   which the core never imports): optional dependencies (formalized: rules, correspondence with the
   core, safety, no deadlock, recovery, termination, confluence with spawn and under orchestration), orchestrator obligations and intersection lifetimes (formalized).
@@ -136,7 +138,7 @@ sh build.sh
 | Listener registration, up to order | `Services/Listeners.v`: `listeners_hyps`, `listeners_confluence` |
 | Ordered event bus: registrations do not commute; unregister-by-callback is not an inverse | `Services/EventBus.v`: `on_not_commute`, `on_by_callback_not_witnessed` |
 | Exact contribution ownership and recovery with equal contributions, plus operation-level refinement of the logical bag | `Services/TokenContrib.v`: `token_contrib_recovery`, `accepted_run_erases_to_contrib`, `live_undo_refines_yielded_logical_inverse` |
-| Overwrites as layers: the effective value (value layer or wrapper chain) and the conflict parties depend on the live layers alone, through confluence, static assembly and recovery; the variable store undone out of order ends at the wrong value, the layers do not | `Services/Layer.v`: `eff_perm`, `eff_val_agree`, `eff_val_conflict`, `layer_confluence`, `layer_static`, `layer_recovery`, `layer_vs_store` |
+| Overwrites as layers: the effective value (value layer or wrapper chain) and the conflict parties depend on the live layers alone, through confluence, static assembly and recovery; the variable store undone out of order ends at the wrong value, the layers do not; on a combine target nothing but a unique claimer keeps the base from running, and observers do not change the effective function | `Services/Layer.v`: `eff_perm`, `eff_val_agree`, `eff_val_conflict`, `layer_confluence`, `layer_static`, `layer_recovery`, `layer_vs_store`; combine targets: `comb_perm`, `comb_base_reached`, `comb_no_claim`, `comb_claim_conflict`, `comb_inert`, `comb_confluence`, `comb_static`, `comb_recovery` |
 | Registry and listeners together | `Examples/Composed.v`: `composed_confluence` |
 | The two tiers are independent: registry meets both; listeners are confluent but revertible only for distinct callbacks; a variable store is revertible but confluent for no relation | `Services/Tiers.v`: `registry_revertible`, `registry_confluent`, `listeners_not_revertible`, `listeners_revertible`, `listeners_confluent`, `store_revertible`, `store_not_confluent` |
 

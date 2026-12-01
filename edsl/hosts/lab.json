@@ -36,6 +36,55 @@
           ]
         }
       ]
+    },
+    "mix": {
+      "service": null,
+      "layer": {
+        "kind": "combine"
+      },
+      "put": [
+        {
+          "required": [
+            "observe"
+          ],
+          "optional": [
+            "prio"
+          ]
+        },
+        {
+          "required": [
+            "args"
+          ],
+          "optional": [
+            "prio"
+          ]
+        },
+        {
+          "required": [
+            "claim",
+            "run"
+          ],
+          "optional": [
+            "prio"
+          ]
+        },
+        {
+          "required": [
+            "result"
+          ],
+          "optional": [
+            "prio"
+          ]
+        },
+        {
+          "required": [
+            "around"
+          ],
+          "optional": [
+            "prio"
+          ]
+        }
+      ]
     }
   },
   "scopes": {}

@@ -12,6 +12,8 @@ const layers = require("../runtime/layers.js");
 const P = require(path.resolve(process.argv[2]));
 const { state } = require("../runtime/lab.js");
 const original = state.greet;
+const originalMix = state.mix;
+const mixPayload = require("../payload/mix.js");
 
 let checks = 0;
 function check(name, f) {
@@ -19,6 +21,7 @@ function check(name, f) {
   // 每项结束时所有层都已撤掉: 目标回到原样, 所有者已卸下
   assert.strictEqual(state.knob, "base", `${name}: knob left at ${state.knob}`);
   assert.strictEqual(state.greet, original, `${name}: greet still wrapped`);
+  assert.strictEqual(state.mix, originalMix, `${name}: mix still combined`);
   checks++;
   console.log(`ok - ${name}`);
 }
@@ -223,6 +226,141 @@ check("dsh 的层目标 dnsOrder 落在进程的 dns 解析序上: 两层同值�
   assert.strictEqual(dns.getDefaultResultOrder(), want);
   all(m);
   assert.strictEqual(dns.getDefaultResultOrder(), before);
+});
+
+// ---------------------------------------------------------------- 组合层 (LAYERS.md 2.3, Layer.v 的 L5)
+const mixState = () => layers.layerState("lab", "mix");
+const mixT = () => layers.targetOf("lab", "mix");
+const L = (tag, seq, value) => layers.putLayer(mixT(), { tag, seq, value });
+
+check("组合层: 改参数从外到内, 改结果从内到外, 都按全序; 基函数照常被调用", () => {
+  const undo = [
+    L("a", 0, { args: (...a) => [...a, "A"], prio: 1 }),
+    L("b", 0, { args: (...a) => [...a, "B"] }),
+    L("a", 1, { result: (r) => ["ra", ...r], prio: 1 }),
+    L("b", 1, { result: (r) => ["rb", ...r] }),
+  ];
+  // 参数: A 层在外先改, B 后改; 结果: B 在内先改, A 在外最后改
+  assert.deepStrictEqual(state.mix("x"), ["ra", "rb", "base", "x", "A", "B"]);
+  for (const u of undo) u();
+});
+
+check("EDSL 插件: 认领只截走认领的调用 (comb_claim_unique); 两个同优先级认领者是冲突, 调基函数并记诊断 (comb_claim_conflict)", () => {
+  const m = new Manager();
+  m.install(P.mix_a);
+  const b = m.install(P.mix_b);
+  m.settle();
+  assert.deepStrictEqual(state.mix("x"), ["A", "base", "x", "A"]);
+  assert.deepStrictEqual(state.mix("B"), ["A", "B!", "B", "A"]);
+  const b2 = m.install(P.mix_b2);
+  m.settle();
+  assert.deepStrictEqual(state.mix("B"), ["A", "base", "B", "A"]);
+  const d = mixState().diag.filter((x) => x.kind === "claim-conflict");
+  assert.deepStrictEqual(d[d.length - 1].parties.map((p) => p.tag), ["mix-b", "mix-b2"]);
+  m.dispose(b); m.settle();
+  assert.deepStrictEqual(state.mix("B"), ["A", "B2!", "B", "A"]);
+  m.dispose(b2);
+  all(m);
+});
+
+check("认领者中取优先级最高的: 高者截走调用, 不算冲突", () => {
+  const undo = [
+    L("lo", 0, { claim: (x) => x === "q", run: () => ["lo"] }),
+    L("hi", 0, { claim: (x) => x === "q", run: () => ["hi"], prio: 2 }),
+  ];
+  const before = mixState().diag.length;
+  assert.deepStrictEqual(state.mix("q"), ["hi"]);
+  assert.deepStrictEqual(state.mix("r"), ["base", "r"]);
+  assert.strictEqual(mixState().diag.length, before);
+  for (const u of undo) u();
+});
+
+check("观察与环绕观察不改变结果 (comb_inert); 它们看到的参数分别是变换后的与原始的", () => {
+  const m = new Manager();
+  m.install(P.mix_a); m.settle();
+  const before = state.mix("x");
+  m.install(P.mix_o); m.settle();
+  mixPayload.seen.length = 0;
+  assert.deepStrictEqual(state.mix("x"), before);
+  assert.deepStrictEqual(mixPayload.seen, ["O:x,A", "~O:x"]);
+  all(m);
+});
+
+check("层截不住调用: 观察者抛错被吞下并记诊断; 环绕观察不调 go 时所有者补调, 它的返回值与异常都不算数", () => {
+  const undo = [
+    L("o", 0, { observe: () => { throw new Error("boom"); } }),
+    L("w", 0, { around: () => "hijacked" }),
+    L("v", 0, { around: (go) => { go(); throw new Error("after"); } }),
+  ];
+  assert.deepStrictEqual(state.mix("x"), ["base", "x"]);
+  const kinds = mixState().diag.slice(-3).map((d) => d.kind).sort();
+  assert.deepStrictEqual(kinds, ["around-missed-go", "around-threw", "observe-threw"]);
+  for (const u of undo) u();
+});
+
+check("基函数抛错: 环绕观察吞不掉它, 异常照原样传给调用者", () => {
+  const saved = state.mix;
+  state.mix = () => { throw new Error("base failed"); }; // 所有者装上时记下的 base 就是它
+  const undo = L("w", 0, { around: (go) => { try { return go(); } catch (_) { return "swallowed"; } } });
+  assert.throws(() => state.mix("x"), /base failed/);
+  undo();
+  state.mix = saved;
+});
+
+check("基函数返回 thenable 时, 改结果在它完成之后作用", () => {
+  const saved = state.mix;
+  state.mix = (...a) => ({ then: (k) => k(["base", ...a]) }); // 同步兑现的 thenable, 免得测试要等
+  const undo = [L("a", 0, { result: (r) => ["ra", ...r] }), L("b", 0, { result: (r) => ["rb", ...r] })];
+  assert.deepStrictEqual(state.mix("x"), ["ra", "rb", "base", "x"]);
+  for (const u of undo) u();
+  state.mix = saved;
+});
+
+check("调用途中撤掉一层: 之后的角色跳过它", () => {
+  let undoArgs = null;
+  const undo = L("o", 0, { prio: 1, observe: () => { undoArgs(); } });
+  undoArgs = L("a", 0, { result: (r) => ["late", ...r] });
+  assert.deepStrictEqual(state.mix("x"), ["base", "x"]);
+  undo();
+});
+
+check("组合层只取决于层的集合 (comb_perm): 随机置换下 effComb 相同", () => {
+  const mk = (tag, seq, prio, v) => {
+    const roles = [
+      { role: "args", args: (...a) => [...a, v] },
+      { role: "result", result: (r) => [v, ...r] },
+      { role: "claim", claim: (x) => x === v % 3, run: (...a) => [`c${v}`, ...a] },
+      { role: "observe", observe: () => {} },
+    ];
+    return { tag, seq, prio, live: true, ...roles[v % 4] };
+  };
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let run = 0; run < 200; run++) {
+    const ls = [];
+    for (let i = 0, n = 1 + Math.floor(rnd() * 6); i < n; i++) ls.push(mk(`t${Math.floor(rnd() * 3)}`, i, Math.floor(rnd() * 2), Math.floor(rnd() * 12)));
+    const base = (...a) => ["base", ...a];
+    const want = [0, 1, 2].map((x) => JSON.stringify(layers.effComb(ls, base)(x)));
+    for (let k = 0; k < 5; k++) {
+      const sh = [...ls].sort(() => rnd() - 0.5);
+      assert.deepStrictEqual([0, 1, 2].map((x) => JSON.stringify(layers.effComb(sh, base)(x))), want);
+    }
+  }
+});
+
+check("被拒的组合层 put: 一层取两种角色、认领缺 run、角色不是函数, 都是这次加载失败", () => {
+  const m = new Manager();
+  const bad = [
+    prog("two-roles", { inject: ["mix"] }, function* () { yield I.put("mix", { args: (...a) => a, result: (r) => r }); }),
+    prog("claim-no-run", { inject: ["mix"] }, function* () { yield I.put("mix", { claim: () => true }); }),
+    prog("not-fn", { inject: ["mix"] }, function* () { yield I.put("mix", { observe: 1 }); }),
+  ];
+  for (const p of bad) {
+    const id = m.install(p);
+    m.settle();
+    assert.ok(m.failure(id), `${p.name} should fail`);
+  }
+  all(m);
 });
 
 console.log(`${checks} checks passed`);

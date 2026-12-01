@@ -91,4 +91,62 @@ const layer_c = {
   },
 };
 
-module.exports = { layer_a, layer_b, layer_a2, layer_hi, layer_twice, layer_c };
+const mix_a = {
+  name: "mix-a",
+  host: "lab",
+  inject: ["mix"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("mix", {"args": I.lazy("payload/mix.js", ["args", "A"])});
+    yield I.put("mix", {"result": I.lazy("payload/mix.js", ["result", "A"])});
+    return;
+  },
+};
+
+const mix_b = {
+  name: "mix-b",
+  host: "lab",
+  inject: ["mix"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("mix", {"claim": I.lazy("payload/mix.js", ["claim", "B"]), "run": I.lazy("payload/mix.js", ["run", "B"]), "prio": 1});
+    return;
+  },
+};
+
+const mix_b2 = {
+  name: "mix-b2",
+  host: "lab",
+  inject: ["mix"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("mix", {"claim": I.lazy("payload/mix.js", ["claim", "B"]), "run": I.lazy("payload/mix.js", ["run", "B2"]), "prio": 1});
+    return;
+  },
+};
+
+const mix_o = {
+  name: "mix-o",
+  host: "lab",
+  inject: ["mix"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("mix", {"observe": I.lazy("payload/mix.js", ["observe", "O"])});
+    yield I.put("mix", {"around": I.lazy("payload/mix.js", ["around", "O"])});
+    return;
+  },
+};
+
+module.exports = { layer_a, layer_b, layer_a2, layer_hi, layer_twice, layer_c, mix_a, mix_b, mix_b2, mix_o };

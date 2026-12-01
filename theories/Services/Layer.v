@@ -317,4 +317,243 @@ Section Layer.
       + unfold eff_wrap, ContribOrder.chain.
         change (filter _ [eB]) with (on x [eB]); rewrite (on_single eB x Hx); reflexivity.
   Qed.
+
+  (** ** L5: combination controlled by the owner (docs/LAYERS.md 2.3)
+
+      A wrap layer holds [next] and may never call it, hiding every layer
+      inside it and the base. On a combine target a layer takes one of five
+      roles fixed by the owner and never sees [next]:
+
+      - [RObserve] and [RAround] watch the call; they do not change it;
+      - [RArgs f] rewrites the arguments, outermost layer first;
+      - [RClaim p h] claims the calls for which [p] holds; among the
+        claimers, those of greatest priority are taken, and exactly one of
+        them runs [h] in place of the base; otherwise the base runs;
+      - [RResult g] rewrites the result, innermost layer first.
+
+      Results: [comb_perm] (the multiset alone), [comb_base_reached] and
+      [comb_no_claim] (nothing but a unique claimer keeps the base from
+      running; without claimers the effective function factors through the
+      base), [comb_claim_unique], [comb_claim_conflict] (two claimers of
+      greatest priority: the base runs, as a value-layer conflict keeps the
+      base), [comb_inert] (observers do not change the effective function),
+      and the summary corollaries [comb_confluence], [comb_static],
+      [comb_recovery]. *)
+  Section Combine.
+    Context (A Rs : Type).
+
+    Inductive Role : Type :=
+    | RObserve
+    | RArgs (f : A -> A)
+    | RClaim (p : A -> bool) (h : A -> Rs)
+    | RResult (g : A -> Rs -> Rs)
+    | RAround.
+
+    Context (lrole : V -> Role).
+
+    Definition targ (e : Entry) (a : A) : A :=
+      match lrole (eval e) with RArgs f => f a | _ => a end.
+
+    (** Outermost first: the first layer of the chain rewrites first. *)
+    Definition args_of (cs : list Entry) (a : A) : A := fold_left (fun acc e => targ e acc) cs a.
+
+    Definition claims (a : A) (e : Entry) : bool :=
+      match lrole (eval e) with RClaim p _ => p a | _ => false end.
+
+    Definition claimers (cs : list Entry) (a : A) : list Entry := filter (claims a) cs.
+
+    Definition run_claim (e : Entry) (a : A) (dflt : Rs) : Rs :=
+      match lrole (eval e) with RClaim _ h => h a | _ => dflt end.
+
+    Definition pick_run (cs : list Entry) (base : A -> Rs) (a : A) : Rs :=
+      match top (claimers cs a) with
+      | [e] => run_claim e a (base a)
+      | _ => base a
+      end.
+
+    Definition tres (a : A) (e : Entry) (r : Rs) : Rs :=
+      match lrole (eval e) with RResult g => g a r | _ => r end.
+
+    (** Innermost first: the outermost layer sees the result last. *)
+    Definition res_of (cs : list Entry) (a : A) (r : Rs) : Rs := fold_right (tres a) r cs.
+
+    Definition eff_comb (s : list Entry) (x : Name) (base : A -> Rs) (a : A) : Rs :=
+      let cs := chain s x in
+      let a' := args_of cs a in
+      res_of cs a' (pick_run cs base a').
+
+    Theorem comb_perm s s' :
+      Permutation s s' -> forall x base a, eff_comb s x base a = eff_comb s' x base a.
+    Proof.
+      intros P x base a; unfold eff_comb.
+      rewrite (chain_perm Tag Name V name_eq_dec ele ele_total ele_trans ele_antisym s s' x P);
+        reflexivity.
+    Qed.
+
+    (** Unless exactly one claimer is taken, the base runs on the rewritten
+        arguments. *)
+    Theorem comb_base_reached s x base a :
+      (forall e, top (claimers (chain s x) (args_of (chain s x) a)) <> [e]) ->
+      eff_comb s x base a
+      = res_of (chain s x) (args_of (chain s x) a) (base (args_of (chain s x) a)).
+    Proof.
+      intros H; unfold eff_comb, pick_run.
+      destruct (top (claimers (chain s x) (args_of (chain s x) a))) as [|e [|e2 r]] eqn:E;
+        try reflexivity.
+      exfalso; exact (H e eq_refl).
+    Qed.
+
+    Lemma chain_in s x e : In e (chain s x) -> In e (on x s).
+    Proof. intros H; exact (Permutation_in _ (isort_perm ele _) H). Qed.
+
+    (** No layer on the target claims: the effective function factors
+        through the base. The rewriting of arguments and results does not
+        depend on the base, so no layer can keep it from running. *)
+    Theorem comb_no_claim s x :
+      (forall e, In e (on x s) -> forall p h, lrole (eval e) <> RClaim p h) ->
+      forall base a,
+        eff_comb s x base a
+        = res_of (chain s x) (args_of (chain s x) a) (base (args_of (chain s x) a)).
+    Proof.
+      intros Hn base a; apply comb_base_reached; intros e.
+      enough (Ec : claimers (chain s x) (args_of (chain s x) a) = []) by (rewrite Ec; discriminate).
+      set (a' := args_of (chain s x) a).
+      assert (Hall : forall e', In e' (chain s x) -> claims a' e' = false).
+      { intros e' Hin; unfold claims.
+        destruct (lrole (eval e')) eqn:R; try reflexivity.
+        exfalso; exact (Hn e' (chain_in s x e' Hin) p h R). }
+      clearbody a'; unfold claimers; induction (chain s x) as [|y r IH]; [reflexivity|].
+      cbn; rewrite (Hall y (or_introl eq_refl)).
+      apply IH; intros e' Hin; exact (Hall e' (or_intror Hin)).
+    Qed.
+
+    Theorem comb_claim_unique s x base a e p h :
+      top (claimers (chain s x) (args_of (chain s x) a)) = [e] -> lrole (eval e) = RClaim p h ->
+      eff_comb s x base a = res_of (chain s x) (args_of (chain s x) a) (h (args_of (chain s x) a)).
+    Proof.
+      intros T R; unfold eff_comb, pick_run; rewrite T; unfold run_claim; rewrite R; reflexivity.
+    Qed.
+
+    (** Two claimers of greatest priority: neither takes the call. *)
+    Theorem comb_claim_conflict s x base a e1 e2 :
+      In e1 (top (claimers (chain s x) (args_of (chain s x) a))) ->
+      In e2 (top (claimers (chain s x) (args_of (chain s x) a))) -> e1 <> e2 ->
+      eff_comb s x base a
+      = res_of (chain s x) (args_of (chain s x) a) (base (args_of (chain s x) a)).
+    Proof.
+      intros H1 H2 Hne; apply comb_base_reached; intros e E; rewrite E in H1, H2.
+      destruct H1 as [<-|[]], H2 as [<-|[]]; exact (Hne eq_refl).
+    Qed.
+
+    (** ** Observers are inert *)
+    Lemma filter_insert (p : Entry -> bool) e l :
+      p e = false -> filter p (insert ele e l) = filter p l.
+    Proof.
+      intros He; induction l as [|y r IH]; cbn; [rewrite He; reflexivity|].
+      destruct (ele e y); cbn; [rewrite He; reflexivity|].
+      destruct (p y); [rewrite IH; reflexivity | exact IH].
+    Qed.
+
+    Lemma fold_left_insert {B} (f : B -> Entry -> B) e l b :
+      (forall c, f c e = c) -> fold_left f (insert ele e l) b = fold_left f l b.
+    Proof.
+      intros He; revert b; induction l as [|y r IH]; intros b; cbn; [rewrite He; reflexivity|].
+      destruct (ele e y); cbn; [rewrite He; reflexivity | apply IH].
+    Qed.
+
+    Lemma fold_right_insert {B} (f : Entry -> B -> B) e l b :
+      (forall c, f e c = c) -> fold_right f b (insert ele e l) = fold_right f b l.
+    Proof.
+      intros He; induction l as [|y r IH]; cbn; [rewrite He; reflexivity|].
+      destruct (ele e y); cbn; [rewrite He; reflexivity | rewrite IH; reflexivity].
+    Qed.
+
+    Theorem comb_inert e s :
+      lrole (eval e) = RObserve \/ lrole (eval e) = RAround ->
+      forall x base a, eff_comb (e :: s) x base a = eff_comb s x base a.
+    Proof.
+      intros Hr x base a.
+      assert (Ta : forall c, targ e c = c) by (intros c; unfold targ; destruct Hr as [R|R]; rewrite R; reflexivity).
+      assert (Tc : forall c, claims c e = false) by (intros c; unfold claims; destruct Hr as [R|R]; rewrite R; reflexivity).
+      assert (Tr : forall c r, tres c e r = r) by (intros c r; unfold tres; destruct Hr as [R|R]; rewrite R; reflexivity).
+      unfold eff_comb, ContribOrder.chain; cbn [filter].
+      destruct (neqb Name name_eq_dec (ename e) x); [|reflexivity].
+      cbn [isort].
+      set (l := isort ele (filter (fun e0 => neqb Name name_eq_dec (ename e0) x) s)).
+      unfold args_of; rewrite (fold_left_insert _ e l a Ta).
+      set (a' := fold_left (fun acc e0 => targ e0 acc) l a).
+      unfold pick_run, claimers; rewrite (filter_insert _ e l (Tc a')).
+      unfold res_of; rewrite (fold_right_insert _ e l _ (Tr a')).
+      reflexivity.
+    Qed.
+
+    (** ** Through the summary theorems *)
+    Section CombSummaries.
+      Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+      Context {C : Type} (prog : C -> @Component K CS C).
+
+      Definition CombAgree (s1 s2 : list Entry) : Prop :=
+        forall x base a, eff_comb s1 x base a = eff_comb s2 x base a.
+
+      Lemma agree_comb l1 l2 (γ1 γ2 : @State K CS C) :
+        AgreeL CS l1 l2 γ1 γ2 ->
+        forall k b1 b2, binds CS γ1 k = Some b1 -> binds CS γ2 k = Some b2 ->
+          CombAgree (bst CS b1) (bst CS b2).
+      Proof.
+        intros Ag k b1 b2 H1 H2.
+        destruct Ag as (_ & _ & _ & _ & _ & _ & _ & _ & St).
+        exact (comb_perm _ _ (St k b1 b2 H1 H2)).
+      Qed.
+
+      Theorem comb_confluence Kb rank Rb ins (γ1 γ2 : @State K CS C) rs1 rs2 :
+        Covers CS prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+        Obligations CS prog Kb rank Rb -> TotalProv CS prog ->
+        DRun K_eq_dec CS prog (@init K CS C) [] ins γ1 rs1 ->
+        DRun K_eq_dec CS prog (@init K CS C) [] ins γ2 rs2 ->
+        quiet K_eq_dec CS prog γ1 -> quiet K_eq_dec CS prog γ2 -> NoFailed CS γ1 -> NoFailed CS γ2 ->
+        forall k b1 b2, binds CS γ1 k = Some b1 -> binds CS γ2 k = Some b2 ->
+          CombAgree (bst CS b1) (bst CS b2).
+      Proof.
+        intros HG HO HT R1 R2 Q1 Q2 N1 N2.
+        exact (agree_comb _ _ γ1 γ2
+                 (summary_confluence K_eq_dec CS prog _ Kb rank Rb ins γ1 γ2 rs1 rs2
+                    (contrib_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
+                    HG HO HT R1 R2 Q1 Q2 N1 N2)).
+      Qed.
+
+      Theorem comb_static Kb rank Rb ins (γ γs : @State K CS C) rs rss :
+        Covers CS prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+        Obligations CS prog Kb rank Rb -> TotalProv CS prog ->
+        DRun K_eq_dec CS prog (@init K CS C) [] ins γ rs ->
+        DRun K_eq_dec CS prog (@init K CS C) [] (map IIns (scomps ins)) γs rss ->
+        quiet K_eq_dec CS prog γ -> quiet K_eq_dec CS prog γs -> NoFailed CS γ -> NoFailed CS γs ->
+        forall k b bs, binds CS γ k = Some b -> binds CS γs k = Some bs ->
+          CombAgree (bst CS b) (bst CS bs).
+      Proof.
+        intros HG HO HT R1 R2 Q1 Q2 N1 N2.
+        exact (agree_comb _ _ γ γs
+                 (summary_static K_eq_dec CS prog _ Kb rank Rb ins γ γs rs rss
+                    (contrib_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
+                    HG HO HT R1 R2 Q1 Q2 N1 N2)).
+      Qed.
+
+      Theorem comb_recovery n ls (γ : @State K CS C) σ :
+        Covers CS prog (contrib_rev Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+        shadow_run K_eq_dec CS prog n (@init K CS C) ls (fun _ => None) = Some (γ, σ) ->
+        match fibers CS γ n with Some f => is_installed CS (life CS f) = false | None => True end ->
+        forall k, match binds CS γ k, σ k with
+                  | Some b, Some s => CombAgree (bst CS b) s
+                  | None, None => True
+                  | _, _ => False
+                  end.
+      Proof.
+        intros HG HS Hn k.
+        pose proof (summary_recovery K_eq_dec CS prog _ n ls γ σ
+                      (contrib_revertible Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
+                      HG HS Hn k) as H.
+        destruct (binds CS γ k), (σ k); try exact H.
+        exact (comb_perm _ _ H).
+      Qed.
+    End CombSummaries.
+  End Combine.
 End Layer.

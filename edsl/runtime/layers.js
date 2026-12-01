@@ -8,6 +8,7 @@
 // 目标由宿主声明(defineTarget),元数据在宿主的端口表(hosts/<宿主>.json 的 ports.<名字>.layer)里,与前端共用:
 //   { kind: "value", values?: [...] }   值层:put { set: v, prio? }
 //   { kind: "wrap" }                    包装层:put { wrap: (next, ...args) => ..., prio? }
+//   { kind: "combine" }                 组合层(2.3):put 取五种角色之一,{ observe | args | claim+run | result | around, prio? }
 // 宿主给出真实对象的读写:{ get() -> 当前值, set(v) }。
 //
 // 推导(与 Layer.v 一一对应,都只取决于存活层的集合,与谁先装无关,eff_perm):
@@ -60,13 +61,82 @@ function effWrap(layers, base) {
   return chainOf(layers).reduceRight((acc, l) => function (...args) { return l.wrap.call(this, acc, ...args); }, base);
 }
 
+// 组合层(LAYERS.md 2.3,Layer.v 的 eff_comb):层拿不到 next,只能取五种角色之一,组合由所有者控制。
+//   observe(...a)         观察:看到变换后的参数,返回值与异常都丢弃(异常记入诊断)
+//   args(...a) -> 数组    改参数:按链的次序从外到内依次作用
+//   claim(...a) -> 真假,run(...a)   认领:认领者中取优先级最高的,恰好一个就由它的 run 代替 base;多于一个是冲突,调 base 并记入诊断
+//   result(r, ...a) -> r  改结果:从内到外依次作用;r 是 thenable 时在它完成之后作用
+//   around(go, ...a)      环绕观察:看到原始参数,同步调用 go() 恰好一次;所有者返回 go 的结果或抛出它的异常,
+//                         around 的返回值与异常都丢弃;没调 go 时所有者补调并记入诊断
+// snap 是按全序排好的层(调用开始时的快照);途中撤掉的层(live 为假)跳过。diag 是诊断记录(数组,可省)。
+const ROLES = ["observe", "args", "claim", "result", "around"];
+const isThenable = (r) => r !== null && (typeof r === "object" || typeof r === "function") && typeof r.then === "function";
+const who = (l) => ({ tag: l.tag, prio: l.prio, seq: l.seq });
+function combine(snap, base, self, args, diag) {
+  const note = (d) => { if (diag) { diag.push(d); if (diag.length > 100) diag.shift(); } };
+  const core = () => {
+    let a = args;
+    for (const l of snap) {
+      if (l.role !== "args" || !l.live) continue;
+      const n = l.args.apply(self, a);
+      if (!Array.isArray(n)) throw new TypeError(`layer ${l.tag}#${l.seq}: args must return an array`);
+      a = n;
+    }
+    for (const l of snap) {
+      if (l.role !== "observe" || !l.live) continue;
+      try { l.observe.apply(self, a); } catch (e) { note({ kind: "observe-threw", ...who(l), error: String(e) }); }
+    }
+    const claimers = snap.filter((l) => l.role === "claim" && l.live && l.claim.apply(self, a) === true);
+    const top = topOf(claimers);
+    let r;
+    if (top.length === 1) r = top[0].run.apply(self, a);
+    else {
+      if (top.length > 1) note({ kind: "claim-conflict", parties: chainOf(top).map(who) });
+      r = base.apply(self, a);
+    }
+    const res = snap.filter((l) => l.role === "result");
+    for (let i = res.length - 1; i >= 0; i--) {
+      const l = res[i];
+      if (!l.live) continue;
+      r = isThenable(r) ? r.then((v) => (l.live ? l.result.call(self, v, ...a) : v)) : l.result.call(self, r, ...a);
+    }
+    return r;
+  };
+  const arounds = snap.filter((l) => l.role === "around");
+  const run = (i) => {
+    if (i === arounds.length) return core();
+    const l = arounds[i];
+    if (!l.live) return run(i + 1);
+    let called = false, out;
+    const go = () => {
+      if (called) throw new Error(`layer ${l.tag}#${l.seq}: go called twice`);
+      called = true;
+      try { out = { ok: true, v: run(i + 1) }; } catch (e) { out = { ok: false, e }; }
+      if (out.ok) return out.v;
+      throw out.e;
+    };
+    try { l.around.call(self, go, ...args); } catch (e) {
+      if (!(out && !out.ok && e === out.e)) note({ kind: "around-threw", ...who(l), error: String(e) });
+    }
+    if (!called) { note({ kind: "around-missed-go", ...who(l) }); try { go(); } catch (_) { /* 结果在 out 里 */ } }
+    if (out.ok) return out.v;
+    throw out.e;
+  };
+  return run(0);
+}
+// 组合层的实际函数(只用于对拍与诊断;真实对象上走蹦床)
+function effComb(layers, base, diag) {
+  const snap = chainOf(layers);
+  return function (...args) { return combine(snap, base, this, args, diag); };
+}
+
 // ---------------------------------------------------------------- 目标与所有者
 const targets = new Map(); // 宿主 -> 名字 -> { kind, values, get, set, shapes }
 function defineTarget(host, name, t) {
-  if (t.kind !== "value" && t.kind !== "wrap") throw new Error(`target ${host}.${name}: bad kind ${t.kind}`);
+  if (!["value", "wrap", "combine"].includes(t.kind)) throw new Error(`target ${host}.${name}: bad kind ${t.kind}`);
   if (typeof t.get !== "function" || typeof t.set !== "function") throw new Error(`target ${host}.${name}: needs get and set`);
   if (!targets.has(host)) targets.set(host, new Map());
-  targets.get(host).set(name, { ...t, host, name, shapes: [shapeOf(t.kind)] });
+  targets.get(host).set(name, { ...t, host, name, shapes: shapesOf(t.kind) });
 }
 // 按端口表登记一个宿主的全部层目标:table 是 hosts/<宿主>.json,impls 给出每个目标的 { get, set }。
 // 核对两边列出的目标相同,且端口表里 put 的形状就是这一种层的形状(前端按 put 查形状,运行时按 layer 查)。
@@ -75,15 +145,21 @@ function defineTargets(host, table, impls) {
     if (!meta.layer) continue;
     if (!impls[name]) throw new Error(`${host}: layer target ${name} has no implementation`);
     if (meta.service !== null) throw new Error(`${host}: layer target ${name} must have service null`);
-    if (canon(meta.put) !== canon([shapeOf(meta.layer.kind)]))
-      throw new Error(`${host}: layer target ${name}: put must be ${canon([shapeOf(meta.layer.kind)])}`);
+    if (canon(meta.put) !== canon(shapesOf(meta.layer.kind)))
+      throw new Error(`${host}: layer target ${name}: put must be ${canon(shapesOf(meta.layer.kind))}`);
     defineTarget(host, name, { kind: meta.layer.kind, values: meta.layer.values, ...impls[name] });
   }
   for (const name of Object.keys(impls))
     if (!table.ports[name]?.layer) throw new Error(`${host}: ${name} is not a layer target in the port table`);
 }
 const targetOf = (host, name) => (host ? targets.get(host)?.get(name) : undefined);
-function shapeOf(kind) { return kind === "value" ? { required: ["set"], optional: ["prio"] } : { required: ["wrap"], optional: ["prio"] }; }
+// put 的形状:值层一种,包装层一种,组合层每个角色一种(认领要 claim 与 run 两个函数)
+function shapesOf(kind) {
+  const sh = (...required) => ({ required, optional: ["prio"] });
+  if (kind === "value") return [sh("set")];
+  if (kind === "wrap") return [sh("wrap")];
+  return [sh("observe"), sh("args"), sh("claim", "run"), sh("result"), sh("around")];
+}
 
 const owners = new Map(); // 目标 -> Owner
 class Owner {
@@ -94,6 +170,7 @@ class Owner {
     this.base = undefined;
     this.last = undefined;  // 值层:上次写的值;包装层:蹦床
     this.drift = [];        // 漂移的记录:{ at, saw }
+    this.diag = [];         // 组合层的诊断:认领冲突、观察者抛错、环绕观察漏调 go(最近 100 条)
   }
   _drifted(at) {
     const saw = this.t.get();
@@ -104,20 +181,22 @@ class Owner {
   _install() {
     this.base = this.t.get();
     this.installed = true;
-    if (this.t.kind === "wrap") {
+    if (this.t.kind === "wrap" || this.t.kind === "combine") {
       const owner = this, base = this.base;
       if (typeof base !== "function") throw new Error(`layer ${this.t.name}: base is not a function`);
-      const tramp = function (...args) {
-        const snap = chainOf([...owner.layers]);
-        const self = this;
-        const call = (i, a) => {
-          let j = i;
-          while (j < snap.length && !snap[j].live) j++; // 途中撤掉的层跳过
-          if (j === snap.length) return base.apply(self, a);
-          return snap[j].wrap.call(self, (...b) => call(j + 1, b), ...a);
+      const tramp = this.t.kind === "combine"
+        ? function (...args) { return combine(chainOf([...owner.layers]), base, this, args, owner.diag); }
+        : function (...args) {
+          const snap = chainOf([...owner.layers]);
+          const self = this;
+          const call = (i, a) => {
+            let j = i;
+            while (j < snap.length && !snap[j].live) j++; // 途中撤掉的层跳过
+            if (j === snap.length) return base.apply(self, a);
+            return snap[j].wrap.call(self, (...b) => call(j + 1, b), ...a);
+          };
+          return call(0, args);
         };
-        return call(0, args);
-      };
       this.t.set(tramp);
       this.last = tramp;
     } else {
@@ -149,7 +228,8 @@ class Owner {
   }
   state() {
     const ls = [...this.layers];
-    const out = { target: `${this.t.host}.${this.t.name}`, installed: this.installed, layers: chainOf(ls).map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq })), drift: [...this.drift] };
+    const out = { target: `${this.t.host}.${this.t.name}`, installed: this.installed, layers: chainOf(ls).map((l) => ({ tag: l.tag, prio: l.prio, seq: l.seq, ...(l.role ? { role: l.role } : {}) })), drift: [...this.drift] };
+    if (this.t.kind === "combine") out.diag = [...this.diag];
     if (this.t.kind === "value") {
       const e = effVal(ls, this.base);
       Object.assign(out, { base: this.base, value: e.value, conflict: e.conflict, parties: e.parties });
@@ -164,9 +244,10 @@ const ownerOf = (t) => { if (!owners.has(t)) owners.set(t, new Owner(t)); return
 function putLayer(t, { tag, seq, value }) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`layer ${t.name}: put value must be a record`);
   const fields = Object.keys(value);
-  const sh = t.shapes[0];
-  if (!sh.required.every((f) => fields.includes(f)) || !fields.every((f) => sh.required.includes(f) || sh.optional.includes(f)))
-    throw new Error(`layer ${t.name}: fields ${fields.join(",")} do not fit (${sh.required.join(" ")}${sh.optional.map((o) => ` [${o}]`).join("")})`);
+  const fits = (sh) => sh.required.every((f) => fields.includes(f)) && fields.every((f) => sh.required.includes(f) || sh.optional.includes(f));
+  const sh = t.shapes.find(fits);
+  if (!sh)
+    throw new Error(`layer ${t.name}: fields ${fields.join(",")} do not fit ${t.shapes.map((s) => `(${s.required.join(" ")}${s.optional.map((o) => ` [${o}]`).join("")})`).join(" or ")}`);
   const prio = value.prio ?? 0;
   if (!(Number.isInteger(prio) && prio >= 0)) throw new Error(`layer ${t.name}: prio must be a non-negative integer`);
   const layer = { tag: String(tag), prio, seq, live: true };
@@ -174,9 +255,15 @@ function putLayer(t, { tag, seq, value }) {
     if (t.values && !t.values.some((v) => canon(v) === canon(value.set)))
       throw new Error(`layer ${t.name}: ${canon(value.set)} is not one of ${t.values.map(canon).join(", ")}`);
     layer.set = value.set;
-  } else {
+  } else if (t.kind === "wrap") {
     if (typeof value.wrap !== "function") throw new Error(`layer ${t.name}: wrap is not a function`);
     layer.wrap = value.wrap;
+  } else {
+    layer.role = sh.required[0];
+    for (const f of sh.required) {
+      if (typeof value[f] !== "function") throw new Error(`layer ${t.name}: ${f} is not a function`);
+      layer[f] = value[f];
+    }
   }
   const owner = ownerOf(t);
   owner.add(layer);
@@ -190,4 +277,4 @@ function layerState(host, name) {
   return o ? o.state() : null;
 }
 
-module.exports = { defineTarget, defineTargets, targetOf, putLayer, layerState, effVal, effWrap, chainOf, lcmp, canon };
+module.exports = { defineTarget, defineTargets, targetOf, putLayer, layerState, effVal, effWrap, effComb, combine, ROLES, chainOf, lcmp, canon };

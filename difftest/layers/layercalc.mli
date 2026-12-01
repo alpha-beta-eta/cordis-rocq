@@ -5,14 +5,28 @@ val snd : ('a1 * 'a2) -> 'a2
 
 
 
+val add : int -> int -> int
+
+val mul : int -> int -> int
+
+
+
 module Nat :
  sig
+  val sub : int -> int -> int
+
   val ltb : int -> int -> bool
+
+  val divmod : int -> int -> int -> int -> int * int
+
+  val modulo : int -> int -> int
  end
 
 val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 
 val in_dec : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> bool
+
+val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1
 
 val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1
 
@@ -75,6 +89,44 @@ val eff_wrap :
   bool) -> ('a3 -> 'a4 -> 'a4) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> 'a4 ->
   'a4
 
+type ('a, 'rs) role =
+| RObserve
+| RArgs of ('a -> 'a)
+| RClaim of ('a -> bool) * ('a -> 'rs)
+| RResult of ('a -> 'rs -> 'rs)
+| RAround
+
+val targ : ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> 'a4 -> 'a4
+
+val args_of :
+  ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a4 -> 'a4
+
+val claims : ('a3 -> ('a4, 'a5) role) -> 'a4 -> ('a1, 'a2, 'a3) entry -> bool
+
+val claimers :
+  ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a4 -> ('a1, 'a2,
+  'a3) entry list
+
+val run_claim :
+  ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> 'a4 -> 'a5 -> 'a5
+
+val pick_run :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  ('a3 -> int) -> ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list ->
+  ('a4 -> 'a5) -> 'a4 -> 'a5
+
+val tres :
+  ('a3 -> ('a4, 'a5) role) -> 'a4 -> ('a1, 'a2, 'a3) entry -> 'a5 -> 'a5
+
+val res_of :
+  ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a4 -> 'a5 -> 'a5
+
+val eff_comb :
+  ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+  ('a3 -> int) -> (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool) ->
+  ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a4 ->
+  'a5) -> 'a4 -> 'a5
+
 type lV = (int * int) * int
 
 val lv_eq_dec : lV -> lV -> bool
@@ -96,3 +148,7 @@ val leff_val : lEntry list -> int -> int -> int
 val lparties' : lEntry list -> int -> lEntry list
 
 val leff_wrap : lEntry list -> int -> int list
+
+val lrole : lV -> (int, int list) role
+
+val leff_comb : lEntry list -> int -> int -> int list

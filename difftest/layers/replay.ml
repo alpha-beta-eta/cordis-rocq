@@ -1,9 +1,10 @@
-(* Check rt.js's layer owners against the extracted eff_val, lparties and eff_wrap (ExtractLayer.v).
-   Usage: replay <answers.txt>   (the output of layers/run.mjs)
+(* Check rt.js's layer owners against the extracted eff_val, lparties, eff_wrap and eff_comb
+   (ExtractLayer.v). Usage: replay <answers.txt>   (the output of layers/run.mjs)
 
    After every step of every random run: the value target holds eff_val of the live layers (base 99),
-   the conflict parties the owner reports are lparties in order, and the wrap target's chain of labels,
-   outermost first, is eff_wrap. Prints the number of runs and snapshots, then the first mismatches. *)
+   the conflict parties the owner reports are lparties in order, the wrap target's chain of labels,
+   outermost first, is eff_wrap, and the combine target called at a = 0..5 gives eff_comb.
+   Prints the number of runs and snapshots, then the first mismatches. *)
 
 open Layercalc
 
@@ -15,7 +16,7 @@ let shows f l = match l with [] -> "-" | _ -> String.concat "," (List.map f l)
 
 let () =
   let ic = open_in Sys.argv.(1) in
-  let runs = ref 0 and snaps = ref 0 and bad = ref 0 and cid = ref "" and conflicts = ref 0 and wraps = ref 0 in
+  let runs = ref 0 and snaps = ref 0 and bad = ref 0 and cid = ref "" and conflicts = ref 0 and wraps = ref 0 and mixes = ref 0 in
   let fail what js calc =
     incr bad;
     if !bad <= 20 then Printf.printf "case %s %s: rt %s, calculus %s\n" !cid what js calc
@@ -24,7 +25,7 @@ let () =
      while true do
        match split_on ' ' (input_line ic) with
        | [ "case"; i ] -> cid := i; incr runs
-       | [ "S"; k; g; p; l ] ->
+       | [ "S"; k; g; p; m; l ] ->
            incr snaps;
            let live =
              List.map
@@ -42,10 +43,17 @@ let () =
            if field p <> cp then fail "parties" (field p) cp;
            let cg = leff_wrap live 1 in
            if List.length cg > 1 then incr wraps;
-           if ints (field g) <> cg then fail "greet" (field g) (shows string_of_int cg)
+           if ints (field g) <> cg then fail "greet" (field g) (shows string_of_int cg);
+           if List.length (List.filter (fun (((_, n), _) : lEntry) -> n = 2) live) > 1 then incr mixes;
+           List.iteri
+             (fun a r ->
+               let cm = leff_comb live 2 a in
+               if ints r <> cm then fail (Printf.sprintf "mix(%d)" a) r (shows string_of_int cm))
+             (String.split_on_char '/' (field m))
        | [ "end" ] -> ()
        | l -> failwith ("bad line " ^ String.concat " " l)
      done
    with End_of_file -> ());
   close_in ic;
-  Printf.printf "runs %d, snapshots %d (with a conflict %d, with 2+ wraps %d), mismatches %d\n" !runs !snaps !conflicts !wraps !bad
+  Printf.printf "runs %d, snapshots %d (with a conflict %d, with 2+ wraps %d, with 2+ combine layers %d), mismatches %d\n"
+    !runs !snaps !conflicts !wraps !mixes !bad

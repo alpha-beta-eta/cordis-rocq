@@ -41,3 +41,30 @@
   #:host lab
   #:inject (knob)
   (put knob (record [set "c"])))
+
+;; 组合层 (docs/LAYERS.md 2.3): mix 是组合目标, 每层只取一种角色, 拿不到 next.
+;; 改参数与改结果: 参数后面追加 A, 结果前面加上 A
+(define-plugin mix-a
+  #:host lab
+  #:inject (mix)
+  (put mix (record [args (js "payload/mix.js" "args" "A")]))
+  (put mix (record [result (js "payload/mix.js" "result" "A")])))
+
+;; 认领第一个参数为 "B" 的调用, 优先级 1
+(define-plugin mix-b
+  #:host lab
+  #:inject (mix)
+  (put mix (record [claim (js "payload/mix.js" "claim" "B")] [run (js "payload/mix.js" "run" "B")] [prio 1])))
+
+;; 认领同样的调用, 同优先级: 与 mix-b 同时在场是冲突, 两者都不截走调用
+(define-plugin mix-b2
+  #:host lab
+  #:inject (mix)
+  (put mix (record [claim (js "payload/mix.js" "claim" "B")] [run (js "payload/mix.js" "run" "B2")] [prio 1])))
+
+;; 观察与环绕观察: 不改变结果
+(define-plugin mix-o
+  #:host lab
+  #:inject (mix)
+  (put mix (record [observe (js "payload/mix.js" "observe" "O")]))
+  (put mix (record [around (js "payload/mix.js" "around" "O")])))

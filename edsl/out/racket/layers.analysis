@@ -4,9 +4,17 @@ layer-a2: paths=1 maxlen=1 read=() read?=() put=(knob) provide=() spawn=() OK
 layer-hi: paths=1 maxlen=2 read=() read?=() put=(greet knob) provide=() spawn=() OK
 layer-twice: paths=1 maxlen=2 read=() read?=() put=(greet) provide=() spawn=() OK
 layer-c: paths=1 maxlen=1 read=() read?=() put=(knob) provide=() spawn=() OK
+mix-a: paths=1 maxlen=2 read=() read?=() put=(mix) provide=() spawn=() OK
+mix-b: paths=1 maxlen=1 read=() read?=() put=(mix) provide=() spawn=() OK
+mix-b2: paths=1 maxlen=1 read=() read?=() put=(mix) provide=() spawn=() OK
+mix-o: paths=1 maxlen=2 read=() read?=() put=(mix) provide=() spawn=() OK
 rank layer-a = 0
 rank layer-a2 = 0
 rank layer-b = 0
 rank layer-c = 0
 rank layer-hi = 0
 rank layer-twice = 0
+rank mix-a = 0
+rank mix-b = 0
+rank mix-b2 = 0
+rank mix-o = 0

@@ -15,7 +15,15 @@
     drives rt.js's owners under random schedules and records, after every
     step, the live layers and what the real objects hold;
     [layers/replay.ml] checks them against these. Nothing here is
-    proved. Compile from the repository root with [-Q theories Cordis]. *)
+    proved. Compile from the repository root with [-Q theories Cordis].
+
+    Target 2 is the combine target [mix] (docs/LAYERS.md 2.3). Its
+    effective function takes one argument [a] and returns a list; the
+    base gives [[99; a]]. A layer's role is [v mod 5]: 0 observes, 1 maps
+    the argument [a] to [2 * a + v] (not commutative, so the order shows),
+    2 claims the calls with [a mod 3 = v mod 3] and returns [[v; a]], 3
+    puts [v] in front of the result, 4 is an around observer.
+    [layers/run.mjs] builds the same functions on the JS side. *)
 
 From Stdlib Require Import List PeanoNat Bool.
 From Cordis Require Import Services.Contrib Services.ContribOrder Services.Layer.
@@ -50,7 +58,21 @@ Definition lparties' (s : list LEntry) (x : nat) : list LEntry :=
 Definition leff_wrap (s : list LEntry) (x : nat) : list nat :=
   eff_wrap nat nat LV Nat.eq_dec lele (list nat) lpush s x [].
 
+Definition lrole (v : LV) : Role nat (list nat) :=
+  let x := lvalue v in
+  match x mod 5 with
+  | 0 => RObserve nat (list nat)
+  | 1 => RArgs nat (list nat) (fun a => 2 * a + x)
+  | 2 => RClaim nat (list nat) (fun a => Nat.eqb (a mod 3) (x mod 3)) (fun a => [x; a])
+  | 3 => RResult nat (list nat) (fun _ r => x :: r)
+  | _ => RAround nat (list nat)
+  end.
+
+Definition leff_comb (s : list LEntry) (x : nat) (a : nat) : list nat :=
+  eff_comb nat nat LV Nat.eq_dec Nat.eq_dec lv_eq_dec lprio lele nat (list nat) lrole s x
+    (fun a => [99; a]) a.
+
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
 Extraction Language OCaml.
 Set Extraction Output Directory "difftest/layers".
-Extraction "layercalc.ml" leff_val lparties' leff_wrap.
+Extraction "layercalc.ml" leff_val lparties' leff_wrap leff_comb.

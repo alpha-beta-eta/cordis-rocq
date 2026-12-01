@@ -34,5 +34,24 @@ module Make (S : Sym.S) = struct
     plugin ~name:"layer-c" ~inject:[] ~ports:[ Port.decl knob ] ~optional:[] ~provide:[]
       (put_port knob (L.set `C) done_ : ([ `Knob ], _, _) prog)
 
-  let plugins = [ a; b; a2; hi; twice; c ]
+  (* 组合层 (docs/LAYERS.md 2.3) *)
+  let m role label = js "payload/mix.js" [ str role; str label ]
+
+  let mix_a =
+    plugin ~name:"mix-a" ~inject:[] ~ports:[ Port.decl mix ] ~optional:[] ~provide:[]
+      (put_port mix (L.args (m "args" "A")) (put_port mix (L.result (m "result" "A")) done_) : ([ `Mix ], _, _) prog)
+
+  let mix_b =
+    plugin ~name:"mix-b" ~inject:[] ~ports:[ Port.decl mix ] ~optional:[] ~provide:[]
+      (put_port mix (L.claim ~prio:1 (m "claim" "B") ~run:(m "run" "B")) done_ : ([ `Mix ], _, _) prog)
+
+  let mix_b2 =
+    plugin ~name:"mix-b2" ~inject:[] ~ports:[ Port.decl mix ] ~optional:[] ~provide:[]
+      (put_port mix (L.claim ~prio:1 (m "claim" "B") ~run:(m "run" "B2")) done_ : ([ `Mix ], _, _) prog)
+
+  let mix_o =
+    plugin ~name:"mix-o" ~inject:[] ~ports:[ Port.decl mix ] ~optional:[] ~provide:[]
+      (put_port mix (L.observe (m "observe" "O")) (put_port mix (L.around (m "around" "O")) done_) : ([ `Mix ], _, _) prog)
+
+  let plugins = [ a; b; a2; hi; twice; c; mix_a; mix_b; mix_b2; mix_o ]
 end

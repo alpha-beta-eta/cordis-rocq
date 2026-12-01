@@ -11,12 +11,54 @@ let snd = function
 
 
 
+(** val add : int -> int -> int **)
+
+let rec add = (+)
+
+(** val mul : int -> int -> int **)
+
+let rec mul = ( * )
+
+
+
 module Nat =
  struct
+  (** val sub : int -> int -> int **)
+
+  let rec sub n m =
+    (fun fO fS n -> if n=0 then fO () else fS (n-1))
+      (fun _ -> n)
+      (fun k ->
+      (fun fO fS n -> if n=0 then fO () else fS (n-1))
+        (fun _ -> n)
+        (fun l -> sub k l)
+        m)
+      n
+
   (** val ltb : int -> int -> bool **)
 
   let ltb n m =
     (<=) (Stdlib.Int.succ n) m
+
+  (** val divmod : int -> int -> int -> int -> int * int **)
+
+  let rec divmod x y q u =
+    (fun fO fS n -> if n=0 then fO () else fS (n-1))
+      (fun _ -> (q, u))
+      (fun x' ->
+      (fun fO fS n -> if n=0 then fO () else fS (n-1))
+        (fun _ -> divmod x' y (Stdlib.Int.succ q) y)
+        (fun u' -> divmod x' y q u')
+        u)
+      x
+
+  (** val modulo : int -> int -> int **)
+
+  let modulo x y =
+    (fun fO fS n -> if n=0 then fO () else fS (n-1))
+      (fun _ -> x)
+      (fun y' -> sub y' (snd (divmod x y' 0 y')))
+      y
  end
 
 (** val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list **)
@@ -30,6 +72,13 @@ let rec map f = function
 let rec in_dec h a = function
 | [] -> false
 | y :: l0 -> let s = h y a in if s then true else in_dec h a l0
+
+(** val fold_left : ('a1 -> 'a2 -> 'a1) -> 'a2 list -> 'a1 -> 'a1 **)
+
+let rec fold_left f l a0 =
+  match l with
+  | [] -> a0
+  | b :: l0 -> fold_left f l0 (f a0 b)
 
 (** val fold_right : ('a2 -> 'a1 -> 'a1) -> 'a1 -> 'a2 list -> 'a1 **)
 
@@ -178,6 +227,90 @@ let eff_wrap name_eq_dec ele lwrap s x base =
   fold_right (fun e acc -> lwrap (eval e) acc) base
     (chain name_eq_dec ele s x)
 
+type ('a, 'rs) role =
+| RObserve
+| RArgs of ('a -> 'a)
+| RClaim of ('a -> bool) * ('a -> 'rs)
+| RResult of ('a -> 'rs -> 'rs)
+| RAround
+
+(** val targ :
+    ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> 'a4 -> 'a4 **)
+
+let targ lrole0 e a =
+  match lrole0 (eval e) with
+  | RArgs f -> f a
+  | _ -> a
+
+(** val args_of :
+    ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a4 -> 'a4 **)
+
+let args_of lrole0 cs a =
+  fold_left (fun acc e -> targ lrole0 e acc) cs a
+
+(** val claims :
+    ('a3 -> ('a4, 'a5) role) -> 'a4 -> ('a1, 'a2, 'a3) entry -> bool **)
+
+let claims lrole0 a e =
+  match lrole0 (eval e) with
+  | RClaim (p, _) -> p a
+  | _ -> false
+
+(** val claimers :
+    ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a4 -> ('a1,
+    'a2, 'a3) entry list **)
+
+let claimers lrole0 cs a =
+  filter (claims lrole0 a) cs
+
+(** val run_claim :
+    ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry -> 'a4 -> 'a5 -> 'a5 **)
+
+let run_claim lrole0 e a dflt =
+  match lrole0 (eval e) with
+  | RClaim (_, h) -> h a
+  | _ -> dflt
+
+(** val pick_run :
+    ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+    ('a3 -> int) -> ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list ->
+    ('a4 -> 'a5) -> 'a4 -> 'a5 **)
+
+let pick_run tag_eq_dec name_eq_dec v_eq_dec prio lrole0 cs base a =
+  match top tag_eq_dec name_eq_dec v_eq_dec prio (claimers lrole0 cs a) with
+  | [] -> base a
+  | e :: l ->
+    (match l with
+     | [] -> run_claim lrole0 e a (base a)
+     | _ :: _ -> base a)
+
+(** val tres :
+    ('a3 -> ('a4, 'a5) role) -> 'a4 -> ('a1, 'a2, 'a3) entry -> 'a5 -> 'a5 **)
+
+let tres lrole0 a e r =
+  match lrole0 (eval e) with
+  | RResult g -> g a r
+  | _ -> r
+
+(** val res_of :
+    ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a4 -> 'a5 ->
+    'a5 **)
+
+let res_of lrole0 cs a r =
+  fold_right (tres lrole0 a) r cs
+
+(** val eff_comb :
+    ('a1 -> 'a1 -> bool) -> ('a2 -> 'a2 -> bool) -> ('a3 -> 'a3 -> bool) ->
+    ('a3 -> int) -> (('a1, 'a2, 'a3) entry -> ('a1, 'a2, 'a3) entry -> bool)
+    -> ('a3 -> ('a4, 'a5) role) -> ('a1, 'a2, 'a3) entry list -> 'a2 -> ('a4
+    -> 'a5) -> 'a4 -> 'a5 **)
+
+let eff_comb tag_eq_dec name_eq_dec v_eq_dec prio ele lrole0 s x base a =
+  let cs = chain name_eq_dec ele s x in
+  let a' = args_of lrole0 cs a in
+  res_of lrole0 cs a'
+    (pick_run tag_eq_dec name_eq_dec v_eq_dec prio lrole0 cs base a')
+
 type lV = (int * int) * int
 
 (** val lv_eq_dec : lV -> lV -> bool **)
@@ -243,3 +376,64 @@ let lparties' s x =
 
 let leff_wrap s x =
   eff_wrap (=) lele lpush s x []
+
+(** val lrole : lV -> (int, int list) role **)
+
+let lrole v =
+  let x = lvalue v in
+  ((fun fO fS n -> if n=0 then fO () else fS (n-1))
+     (fun _ -> RObserve)
+     (fun n ->
+     (fun fO fS n -> if n=0 then fO () else fS (n-1))
+       (fun _ -> RArgs (fun a ->
+       add (mul (Stdlib.Int.succ (Stdlib.Int.succ 0)) a) x))
+       (fun n0 ->
+       (fun fO fS n -> if n=0 then fO () else fS (n-1))
+         (fun _ -> RClaim ((fun a ->
+         (=)
+           (Nat.modulo a (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+             0))))
+           (Nat.modulo x (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+             0))))),
+         (fun a -> x :: (a :: []))))
+         (fun n1 ->
+         (fun fO fS n -> if n=0 then fO () else fS (n-1))
+           (fun _ -> RResult (fun _ r -> x :: r))
+           (fun _ -> RAround)
+           n1)
+         n0)
+       n)
+     (Nat.modulo x (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+       (Stdlib.Int.succ (Stdlib.Int.succ 0)))))))
+
+(** val leff_comb : lEntry list -> int -> int -> int list **)
+
+let leff_comb s x a =
+  eff_comb (=) (=) lv_eq_dec lprio lele lrole s x (fun a0 -> (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
+    (Stdlib.Int.succ (Stdlib.Int.succ
+    0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) :: (a0 :: []))
+    a

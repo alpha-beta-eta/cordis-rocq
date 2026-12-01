@@ -17,7 +17,9 @@
 ;;;
 ;;; 层目标 (docs/LAYERS.md): 端口表里带 layer 的端口是宿主声明的层目标, 只能写进 #:inject. put 的值是一层:
 ;;; 值层 (record [set v] [prio n]), v 写成字面量时要在端口表的 values 里; 包装层 (record [wrap (js ...)] [prio n]),
-;;; wrap 不能是字面量. prio 写成字面量时要是非负整数. 实际值由所有者从全部层推导 (runtime/layers.js).
+;;; wrap 不能是字面量; 组合层每层取一种角色 (record [observe|args|result|around (js ...)] [prio n]) 或
+;;; (record [claim (js ...)] [run (js ...)] [prio n]), 函数都不能是字面量 (docs/LAYERS.md 2.3).
+;;; prio 写成字面量时要是非负整数. 实际值由所有者从全部层推导 (runtime/layers.js).
 ;;;
 ;;; 宿主的作用域 (交集生命期, docs/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
 ;;; 的实例 e (e 可以用 x), 实例与插件任一方结束即撤销. 作用域 s 在端口表的 scopes 中声明, 它的端口只能在
@@ -191,7 +193,7 @@
          (when layer (layer-check! k layer e))]
         [_ (raise-syntax-error 'put (format "端口 ~a 的 put 值要写成 record 字面量" (syntax-e k)) e)]))))
 
-;; 层目标的 put: 值层的 set 写成字面量时要在值域里, 包装层的 wrap 不能是字面量, prio 写成字面量时要是非负整数
+;; 层目标的 put: 值层的 set 写成字面量时要在值域里, 包装层的 wrap 与组合层各角色的函数不能是字面量, prio 写成字面量时要是非负整数
 (define-for-syntax (layer-check! k layer e)
   (syntax-parse e
     #:datum-literals (record)
@@ -206,7 +208,8 @@
             (raise-syntax-error 'put (format "层目标 ~a 的值 ~s 不在值域里 (有: ~a)" (syntax-e k) d
                                              (string-join (map (λ (x) (format "~s" x)) vals) " "))
                                 v))]
-         [(wrap) (when lit? (raise-syntax-error 'put (format "层目标 ~a 的 wrap 要是载荷闭包 (js ...)" (syntax-e k)) v))]
+         [(wrap observe args claim run result around)
+          (when lit? (raise-syntax-error 'put (format "层目标 ~a 的 ~a 要是载荷闭包 (js ...)" (syntax-e k) (syntax-e f)) v))]
          [(prio) (when (and lit? (not (exact-nonnegative-integer? d)))
                    (raise-syntax-error 'put "层的 prio 要是非负整数" v))]
          [else (void)]))]))

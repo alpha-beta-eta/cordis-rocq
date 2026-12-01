@@ -15,6 +15,7 @@ const layers = require('../runtime/layers.js')
 const P = require(path.resolve(process.argv[2]))
 const { state } = require('../runtime/lab.js')
 const original = state.greet
+const originalMix = state.mix
 
 const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const turn = () => new Promise((r) => setImmediate(r))
@@ -26,6 +27,7 @@ async function check(name, f) {
   await f()
   assert.strictEqual(state.knob, 'base', `${name}: knob left at ${state.knob}`)
   assert.strictEqual(state.greet, original, `${name}: greet still wrapped`)
+  assert.strictEqual(state.mix, originalMix, `${name}: mix still combined`)
   checks++
   console.log(`ok - ${name}`)
 }
@@ -110,6 +112,24 @@ await check('漂移: 外人写过目标, 所有者不覆盖, 卸载时也不写�
   await settle()
   assert.strictEqual(state.knob, 'outsider')
   state.knob = 'base'
+})
+
+await check('组合层 (LAYERS.md 2.3) 在 Cordis 上: 改参数与改结果按全序, 认领的冲突调基函数, 观察不改结果', async () => {
+  const a = root.plugin(toCordis(P.mix_a))
+  const b = root.plugin(toCordis(P.mix_b))
+  const o = root.plugin(toCordis(P.mix_o))
+  await settle()
+  for (const f of [a, b, o]) assert.strictEqual(STATES[f.state], 'ACTIVE')
+  assert.deepStrictEqual(state.mix('x'), ['A', 'base', 'x', 'A'])
+  assert.deepStrictEqual(state.mix('B'), ['A', 'B!', 'B', 'A'])
+  const b2 = root.plugin(toCordis(P.mix_b2))
+  await settle()
+  assert.deepStrictEqual(state.mix('B'), ['A', 'base', 'B', 'A'])
+  b.dispose()
+  await settle()
+  assert.deepStrictEqual(state.mix('B'), ['A', 'B2!', 'B', 'A'])
+  for (const f of [a, b2, o]) f.dispose()
+  await settle()
 })
 
 console.log(`${checks} checks passed`)
