@@ -9,6 +9,7 @@
 //   { kind: "value", values?: [...] }   值层:put { set: v, prio? }
 //   { kind: "wrap" }                    包装层:put { wrap: (next, ...args) => ..., prio? }
 //   { kind: "combine" }                 组合层(2.3):put 取五种角色之一,{ observe | args | claim+run | result | around, prio? }
+//   { kind: "object", methods: [...] }  对象目标(2.5):put { methods: { 成员名: 那个成员的一层(不带 prio) }, prio? },原子地落到这些成员上
 // 宿主给出真实对象的读写:{ get() -> 当前值, set(v) }。
 //
 // 推导(与 Layer.v 一一对应,都只取决于存活层的集合,与谁先装无关,eff_perm):
@@ -154,16 +155,31 @@ function effComb(layers, base, diag) {
 // ---------------------------------------------------------------- 目标与所有者
 const targets = new Map(); // 宿主 -> 名字 -> { kind, values, get, set, shapes }
 function defineTarget(host, name, t) {
-  if (!["value", "wrap", "combine"].includes(t.kind)) throw new Error(`target ${host}.${name}: bad kind ${t.kind}`);
-  if (typeof t.get !== "function" || typeof t.set !== "function") throw new Error(`target ${host}.${name}: needs get and set`);
+  if (!["value", "wrap", "combine", "object"].includes(t.kind)) throw new Error(`target ${host}.${name}: bad kind ${t.kind}`);
+  if (t.kind === "object") {
+    // 对象目标(LAYERS.md 2.5):几个已声明的目标(通常是同一个对象上的几个方法)组成一组,一次 put 原子地落到其中若干个上
+    if (!Array.isArray(t.methods) || t.methods.length === 0) throw new Error(`target ${host}.${name}: an object target needs methods`);
+    for (const m of t.methods) {
+      const mt = targets.get(host)?.get(m);
+      if (!mt || mt.kind === "object") throw new Error(`target ${host}.${name}: method ${m} is not a declared value, wrap or combine target`);
+    }
+  } else if (typeof t.get !== "function" || typeof t.set !== "function") throw new Error(`target ${host}.${name}: needs get and set`);
   if (!targets.has(host)) targets.set(host, new Map());
   targets.get(host).set(name, { ...t, host, name, shapes: shapesOf(t.kind) });
 }
 // 按端口表登记一个宿主的全部层目标:table 是 hosts/<宿主>.json,impls 给出每个目标的 { get, set }。
 // 核对两边列出的目标相同,且端口表里 put 的形状就是这一种层的形状(前端按 put 查形状,运行时按 layer 查)。
 function defineTargets(host, table, impls) {
-  for (const [name, meta] of Object.entries(table.ports)) {
-    if (!meta.layer) continue;
+  // 对象目标引用别的目标,放在最后登记
+  const entries = Object.entries(table.ports).filter(([, m]) => m.layer)
+    .sort(([, a], [, b]) => (a.layer.kind === "object") - (b.layer.kind === "object"));
+  for (const [name, meta] of entries) {
+    if (meta.layer.kind === "object") {
+      if (meta.service !== null) throw new Error(`${host}: layer target ${name} must have service null`);
+      if (canon(meta.put) !== canon(shapesOf("object"))) throw new Error(`${host}: layer target ${name}: put must be ${canon(shapesOf("object"))}`);
+      defineTarget(host, name, { kind: "object", methods: meta.layer.methods });
+      continue;
+    }
     if (!impls[name]) throw new Error(`${host}: layer target ${name} has no implementation`);
     if (meta.service !== null) throw new Error(`${host}: layer target ${name} must have service null`);
     if (canon(meta.put) !== canon(shapesOf(meta.layer.kind)))
@@ -171,7 +187,8 @@ function defineTargets(host, table, impls) {
     defineTarget(host, name, { kind: meta.layer.kind, values: meta.layer.values, sig: meta.layer.sig, commute: meta.layer.commute, ...impls[name] });
   }
   for (const name of Object.keys(impls))
-    if (!table.ports[name]?.layer) throw new Error(`${host}: ${name} is not a layer target in the port table`);
+    if (!table.ports[name]?.layer || table.ports[name].layer.kind === "object")
+      throw new Error(`${host}: ${name} is not a value, wrap or combine target in the port table`);
 }
 const targetOf = (host, name) => (host ? targets.get(host)?.get(name) : undefined);
 // put 的形状:值层一种,包装层一种,组合层每个角色一种(认领要 claim 与 run 两个函数)
@@ -180,6 +197,7 @@ function shapesOf(kind) {
   const sh = (...required) => ({ required, optional: kind === "value" ? ["prio"] : ["prio", "sig"] });
   if (kind === "value") return [sh("set")];
   if (kind === "wrap") return [sh("wrap")];
+  if (kind === "object") return [{ required: ["methods"], optional: ["prio"] }];
   return [sh("observe"), sh("args"), sh("claim", "run"), sh("result"), sh("around")];
 }
 
@@ -262,19 +280,20 @@ class Owner {
 }
 const ownerOf = (t) => { if (!owners.has(t)) owners.set(t, new Owner(t)); return owners.get(t); };
 
-// 一次 put:检查形状与值域,登记一层,返回撤销它的函数。被拒时抛错(调用者让 fiber 失败)。
-// value 是程序给的 { set, prio? } 或 { wrap, prio? }(包装函数已经 seal 过,卸载后作废;蹦床在作废之前就跳过它)。
-function putLayer(t, { tag, seq, value }) {
+// 一层的检查:形状、优先级、值域、sig、角色。不登记,只返回这一层(不带 tag 与 seq)。被拒时抛错。
+// objPrio 给出时(对象目标的成员),值里不能再写 prio:成员的优先级是整个对象的。
+function prepare(t, value, objPrio) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`layer ${t.name}: put value must be a record`);
+  if (objPrio !== undefined && "prio" in value) throw new Error(`layer ${t.name}: a member of an object put takes the object's prio`);
   const fields = Object.keys(value);
   const fits = (sh) => sh.required.every((f) => fields.includes(f)) && fields.every((f) => sh.required.includes(f) || sh.optional.includes(f));
   const sh = t.shapes.find(fits);
   if (!sh)
     throw new Error(`layer ${t.name}: fields ${fields.join(",")} do not fit ${t.shapes.map((s) => `(${s.required.join(" ")}${s.optional.map((o) => ` [${o}]`).join("")})`).join(" or ")}`);
-  const prio = value.prio ?? 0;
+  const prio = objPrio ?? value.prio ?? 0;
   if (!(Number.isInteger(prio) && prio >= 0)) throw new Error(`layer ${t.name}: prio must be a non-negative integer`);
   if (value.sig !== undefined) checkSig(t, value.sig);
-  const layer = { tag: String(tag), prio, seq, live: true };
+  const layer = { prio, live: true };
   if (t.kind === "value") {
     if (t.values && !t.values.some((v) => canon(v) === canon(value.set)))
       throw new Error(`layer ${t.name}: ${canon(value.set)} is not one of ${t.values.map(canon).join(", ")}`);
@@ -289,14 +308,47 @@ function putLayer(t, { tag, seq, value }) {
       layer[f] = value[f];
     }
   }
-  const owner = ownerOf(t);
-  owner.add(layer);
-  return () => owner.remove(layer);
+  return layer;
+}
+
+// 一次 put:检查,登记,返回撤销它的函数。被拒时抛错(调用者让 fiber 失败),什么也没登记。
+// value 是程序给的一层(函数已经 seal 过,卸载后作废;蹦床在作废之前就跳过它)。
+// seq 是数,或者按目标名给出 seq 的函数:对象目标的一次 put 落到几个成员上,每个成员的 seq 与本 fiber 对这个成员的
+// 直接 put 一起数,否则同一插件在一个成员上的两层会在全序里打平。返回的撤销函数带 layers:登记了哪些层(只供观察)。
+function putLayer(t, { tag, seq, value }) {
+  const seqOf = (name) => (typeof seq === "function" ? seq(name) : seq);
+  let parts;
+  if (t.kind === "object") {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`layer ${t.name}: put value must be a record`);
+    const fields = Object.keys(value);
+    if (!fields.includes("methods") || !fields.every((f) => f === "methods" || f === "prio"))
+      throw new Error(`layer ${t.name}: fields ${fields.join(",")} do not fit (methods [prio])`);
+    const prio = value.prio ?? 0;
+    if (!(Number.isInteger(prio) && prio >= 0)) throw new Error(`layer ${t.name}: prio must be a non-negative integer`);
+    const ms = value.methods;
+    if (ms === null || typeof ms !== "object" || Array.isArray(ms) || Object.keys(ms).length === 0)
+      throw new Error(`layer ${t.name}: methods must be a non-empty record`);
+    // 先检查全部成员,再登记:一个成员被拒,整个 put 被拒,哪个成员上都没有这一层(原子)
+    parts = Object.keys(ms).sort().map((name) => {
+      if (!t.methods.includes(name)) throw new Error(`layer ${t.name}: ${name} is not one of its methods (${t.methods.join(", ")})`);
+      const mt = targetOf(t.host, name);
+      return { t: mt, layer: prepare(mt, ms[name], prio) };
+    });
+  } else {
+    parts = [{ t, layer: prepare(t, value) }];
+  }
+  for (const p of parts) Object.assign(p.layer, { tag: String(tag), seq: seqOf(p.t.name) });
+  for (const p of parts) ownerOf(p.t).add(p.layer);
+  const undo = () => { for (const p of parts) ownerOf(p.t).remove(p.layer); };
+  undo.layers = parts.map((p) => ({ target: p.t.name, seq: p.layer.seq, prio: p.layer.prio, layer: p.layer }));
+  return undo;
 }
 
 // 诊断:目标的所有者状态(没有所有者时为 null)
+// 对象目标没有自己的所有者:给出各成员的状态
 function layerState(host, name) {
   const t = targetOf(host, name);
+  if (t?.kind === "object") return { target: `${host}.${name}`, kind: "object", methods: Object.fromEntries(t.methods.map((m) => [m, layerState(host, m)])) };
   const o = t && owners.get(t);
   return o ? o.state() : null;
 }

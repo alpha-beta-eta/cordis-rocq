@@ -149,6 +149,20 @@ const mix_o = {
   },
 };
 
+const layer_obj = {
+  name: "layer-obj",
+  host: "lab",
+  inject: ["obj"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("obj", {"methods": {"greet": {"wrap": I.lazy("payload/greet.js", ["J"])}, "mix": {"result": I.lazy("payload/mix.js", ["result", "J"])}}, "prio": 2});
+    return;
+  },
+};
+
 const layer_sig = {
   name: "layer-sig",
   host: "lab",
@@ -163,4 +177,4 @@ const layer_sig = {
   },
 };
 
-module.exports = { layer_a, layer_b, layer_a2, layer_hi, layer_twice, layer_c, mix_a, mix_b, mix_b2, mix_o, layer_sig };
+module.exports = { layer_a, layer_b, layer_a2, layer_hi, layer_twice, layer_c, mix_a, mix_b, mix_b2, mix_o, layer_obj, layer_sig };

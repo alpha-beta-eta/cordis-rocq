@@ -972,19 +972,20 @@ class Manager {
         return `read ${ins.key}`;
       }
       case "put": {
-        // 层目标:往所有者加一层。标记是本 fiber 的作用域,seq 是本次加载里对这个目标的第几个 put(全序的决胜)
+        // 层目标:往所有者加一层。标记是本 fiber 的作用域,seq 是本次加载里对这个目标的第几个 put(全序的决胜);
+        // 对象目标的 put 落到几个成员上,每个成员按自己的计数取 seq(layers.js 的 putLayer),只在 put 被接受时计数
         const lt = layers.targetOf(f.plugin.host, ins.key);
         if (lt) {
           if (!f.plugin.inject.includes(ins.key)) return this._fail(f, `undeclared key ${ins.key}`);
           const token = this.fresh();
           const cell = { revoked: false, who: `${f.plugin.name} put ${ins.key}#${token}` };
-          const seq = f.lseq.get(ins.key) ?? 0;
-          f.lseq.set(ins.key, seq + 1);
+          const seq = (name) => { const s = f.lseq.get(name) ?? 0; f.lseq.set(name, s + 1); return s; };
           let undo;
           try { undo = layers.putLayer(lt, { tag: f.scope, seq, value: seal(ins.value, cell) }); }
           catch (e) { return this._fail(f, `put ${ins.key}: ${e.message}`); }
-          // info 只供观察(difftest/layers 的对拍按累加器里的层重算 eff)
-          f.acc.unshift({ kind: "layer", undo, cell, info: { key: ins.key, tag: f.scope, seq, prio: ins.value.prio ?? 0, value: ins.value } });
+          // info 只供观察(difftest/layers 的对拍按累加器里的层重算 eff);members 是这次 put 落到的各个目标
+          const members = undo.layers.map((l) => ({ key: l.target, seq: l.seq, prio: l.prio }));
+          f.acc.unshift({ kind: "layer", undo, cell, info: { key: ins.key, tag: f.scope, seq: members[0].seq, prio: ins.value.prio ?? 0, value: ins.value, members } });
           f.last = undefined;
           return `layer ${ins.key}#${token}`;
         }

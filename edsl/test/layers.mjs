@@ -132,5 +132,19 @@ await check('组合层 (LAYERS.md 2.3) 在 Cordis 上: 改参数与改结果按�
   await settle()
 })
 
+await check('对象目标 (LAYERS.md 2.5) 在 Cordis 上: 一次 put 落到两个成员上, 卸载时一起撤掉', async () => {
+  const a = root.plugin(toCordis(P.layer_a))
+  const o = root.plugin(toCordis(P.layer_obj))
+  await settle()
+  assert.strictEqual(state.greet('x'), 'J(A(hello x))')
+  assert.deepStrictEqual(state.mix('x'), ['J', 'base', 'x'])
+  o.dispose()
+  await settle()
+  assert.strictEqual(state.greet('x'), 'A(hello x)')
+  assert.deepStrictEqual(state.mix('x'), ['base', 'x'])
+  a.dispose()
+  await settle()
+})
+
 console.log(`${checks} checks passed`)
 process.exit(0)

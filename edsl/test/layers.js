@@ -442,4 +442,65 @@ check("接口检查 (sig): 与端口表里目标的 sig 相同即接受; 不同�
   all(m);
 });
 
+// ---------------------------------------------------------------- 课题 F: 对象目标 (LAYERS.md 2.5)
+check("对象目标: 一次 put 落到 greet 与 mix 两个成员上, 标记与优先级相同; 卸载时一起撤掉 (eff_other: 别的成员不受影响)", () => {
+  const m = new Manager();
+  m.install(P.layer_a);
+  const o = m.install(P.layer_obj);
+  m.settle();
+  assert.strictEqual(state.greet("x"), "J(A(hello x))"); // 优先级 2 在最外
+  assert.deepStrictEqual(state.mix("x"), ["J", "base", "x"]);
+  const st = layers.layerState("lab", "obj");
+  assert.strictEqual(st.kind, "object");
+  assert.deepStrictEqual(st.methods.greet.layers.find((l) => l.tag === "layer-obj"), { tag: "layer-obj", prio: 2, seq: 0 });
+  assert.deepStrictEqual(st.methods.mix.layers, [{ tag: "layer-obj", prio: 2, seq: 0, role: "result" }]);
+  m.dispose(o); m.settle();
+  assert.strictEqual(state.greet("x"), "A(hello x)");
+  assert.deepStrictEqual(state.mix("x"), ["base", "x"]);
+  all(m);
+});
+
+check("对象目标的 put 是原子的: 一个成员被拒, 哪个成员上都没有这一层, 加载失败", () => {
+  const m = new Manager();
+  const seen = [];
+  const bad = [
+    { mix: { args: (...a) => a, result: (r) => r } },            // 一层两种角色
+    { mix: { observe: 1 } },                                     // 角色不是函数
+    { mix: { observe: () => {}, sig: { arity: 2 } } },           // sig 不符
+    { mix: { observe: () => {}, prio: 1 } },                     // 成员带 prio
+    { knob: { set: "a" } },                                      // 不是成员
+  ];
+  for (const [i, methods] of bad.entries()) {
+    const p = prog(`obj-bad-${i}`, { inject: ["obj"] }, function* () {
+      yield I.put("obj", { methods: { greet: { wrap: (n, x) => { seen.push(i); return n(x); } }, ...methods } });
+    });
+    const id = m.install(p);
+    m.settle();
+    assert.ok(m.failure(id), `bad ${i} should fail`);
+    assert.strictEqual(state.greet("x"), "hello x");
+    const gs = layers.layerState("lab", "greet");
+    assert.ok(!gs || gs.layers.length === 0, `bad ${i}: greet still has a layer`);
+  }
+  assert.deepStrictEqual(seen, []); // 被拒的 greet 成员从来没有进链
+  for (const [k, v] of [{ methods: {} }, { methods: { greet: { wrap: (n, x) => n(x) } }, extra: 1 }, { methods: 1 }].entries()) {
+    const id = m.install(prog(`obj-shape-${k}`, { inject: ["obj"] }, function* () { yield I.put("obj", v); }));
+    m.settle();
+    assert.ok(m.failure(id));
+  }
+  all(m);
+});
+
+check("对象目标与直接 put 共用成员的 seq: 同一插件在 greet 上的两层不打平, 也不算并列", () => {
+  const m = new Manager();
+  m.install(prog("both", { inject: ["greet", "obj"] }, function* () {
+    yield I.put("greet", { wrap: (n, x) => `D(${n(x)})` });
+    yield I.put("obj", { methods: { greet: { wrap: (n, x) => `O(${n(x)})` } } });
+  }));
+  m.settle();
+  assert.deepStrictEqual(layers.layerState("lab", "greet").layers.map((l) => l.seq), [0, 1]);
+  assert.strictEqual(state.greet("x"), "D(O(hello x))");
+  assert.deepStrictEqual(layers.layerState("lab", "greet").ties, []);
+  all(m);
+});
+
 console.log(`${checks} checks passed`);

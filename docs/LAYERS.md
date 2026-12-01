@@ -1,6 +1,6 @@
 # 分层:把覆盖式改写成贡献(设计草案)
 
-2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾);L5(2.3 节的组合层)已完成;L6(2.4 节的并列报告与接口检查)已完成。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾);L5(2.3 节的组合层)已完成;L6(2.4 节的并列报告与接口检查)已完成;L7(2.5 节的对象目标)已完成。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
 (外部资源原语清单)。
 
 ## 0. 问题
@@ -130,6 +130,28 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
   它要求的 `sig`,每个字段都要与目标的相同,否则这次 put 被拒(加载失败,与值域外的值同一条路)。目标没有声明 `sig` 时,带 `sig` 的层
   也被拒:无从核对。Racket 前端在展开期查字面量的 `sig`。值层没有 `sig`。
 
+### 2.5 对象目标(L7)
+
+审计里有插件成组地改同一个服务对象上的几个方法:mobile-plugin 的 `webServer.register` 与 `registerUpgrade`,cost-meter 的
+`web.search` 与 `web.fetch`,dsh-remote 的 `openTab` 与 `openTabIn`(research/layers-advice.md 课题 F 与"统计"一节)。它们是一个单位:
+要么都装上,要么都不装。对象目标把几个已声明的目标(值层、包装或组合目标)组成一组:
+
+```json
+"obj": { "layer": { "kind": "object", "methods": ["greet", "mix"] } }
+```
+
+一次 put 写成 `{ methods: { 成员名: 那个成员的一层 }, prio? }`,原子地落到其中若干个成员上:
+
+- **拆开。** 所有者把它拆成各成员上的层,标记相同,优先级是整个对象的(成员的一层里不能再写 `prio`)。成员的 `seq` 与本 fiber 对这个
+  成员的直接 put 一起数,所以同一插件在一个成员上的几层不会在全序里打平。
+- **原子。** 先按每个成员自己的端口检查全部成员(形状、角色、值域、`sig`),都通过了才登记;一个成员被拒,整个 put 被拒,哪个成员上都没有
+  这一层。撤销时一起撤。
+- **不改演算。** 每个目标的实际值只看它自己名下的层(`Layer.v` 的 `eff_local`、`comb_local`),别的成员上的层什么也不改
+  (`eff_other`、`comb_other`)。所以对象 put 对一个成员的作用,就是它在那个成员上的那一层;成组只关乎原子性,那是所有者的事。
+
+不做 mixin 式的整体组合(成员之间经 `this` 互调):蹦床装在真实对象上,`this.a` 本来就走整条链。审计里唯一真正 mixin 式的成组是
+archive-manager 往 `workspaceRegistry` 上新增 35 个方法,那应当另 provide 一个服务,不是层。
+
 ## 3. 所有者
 
 目标的所有者是唯一直接写真实对象的人。按目标归谁,分两类:
@@ -249,6 +271,7 @@ eff(s) := chain s 从外到内依次包住 base:  l1(l2(...(base)))
 | L4 | whale 的 `dns` 换成值层,在真实宿主上重跑 `edsl-whale` 场景;另做一个两插件都改 `dns` 的场景,对照原插件。**已完成**,见下 |
 | L5 | 组合层(2.3):`Layer.v` 的 `eff_comb` 与定理,`layers.js` 的组合目标,两版前端,测试与对拍。**已完成**,见下 |
 | L6 | 并列报告与接口检查(2.4)。**已完成**,见下 |
+| L7 | 对象目标(2.5)。**已完成**,见下 |
 
 **L4 的结果(2026-11-30,npm 发布版 dsh 0.2.2-rc.5,`checker/real/run-l4.sh`)。** whale 改写的外层把 dns 资源换成
 `(put dnsOrder (record [set "ipv4first"]))`,资源模块 `dns.cjs` 删掉。`edsl-whale` 场景重跑,与之前相同(装上 ipv4first,
@@ -302,6 +325,20 @@ import 是 acquire 的一部分,它在 dns 上的效应已经由那一层表达,
   20 000 次运行、609 236 个快照(有并列的 38 185 个)全部一致。变异检查:并列不看标记、并列不看优先级、组合目标看整条链、
   不查 `sig`、目标没有 `sig` 也接受,各自至少让一项测试失败;前三个在对拍里分别有 342、798、326 处不一致(300 次运行)。
   `sig` 不在对拍里,只由测试覆盖。
+
+**L7 的结果(2026-12-01)。**
+
+- `Layer.v`(不依赖任何公理):`eff_local`、`comb_local`(实际值、冲突各方、并列只看 `on x s`),`on_other`、`eff_other`、`comb_other`
+  (名字不是 x 的层加进来,x 的一切不变)。
+- `layers.js`:`kind: "object"`,`putLayer` 拆成"检查"(`prepare`)与"登记"两步,对象 put 先检查全部成员再登记;`seq` 可以是按目标名
+  取号的函数,rt.js 与 Cordis 适配层按成员各自计数,只在 put 被接受时计数。`layerState` 对对象目标给出各成员的状态。
+- lab 加对象目标 `obj`(成员 greet 与 mix)。两版前端各加一个示例插件:Racket 写 `(put obj (record [methods (record [greet ...] [mix ...])] [prio 2]))`,
+  展开期按成员各自的端口检查,成员带 `prio`、不是成员、成员形状不对都拒绝(三个反例);OCaml 版用带类型的成员构造子
+  (`L.obj ~greet:(L.wrap_m ...) ~mix:(L.result_m ...)`,greet 只收包装成员,mix 只收组合成员,成员上写不出 `prio`)。输出逐字相同。
+- 测试:`test/layers.js` 加 3 项,共 30 项;`test/layers.mjs` 在真实 Cordis 上加 1 项,共 7 项。变异检查:成员共用对象的 seq、put 不原子、
+  成员可带 prio,各自至少让一项测试失败。
+- 对拍:`run.mjs` 的 put 四选一,对象 put 落到 greet、mix 之一或两者,快照里按 rt.js 层项的 `members` 展开。20 000 次运行、594 893 个快照
+  全部一致。对拍用的是 rt.js 报告的 seq,所以"成员共用对象的 seq"在对拍里看不出来,只由测试覆盖。
 
 ## 9. 未决问题
 

@@ -169,6 +169,29 @@
     (define spec (port-spec k))
     (when (and spec (not (hash-ref spec 'read #f)))
       (raise-syntax-error who (format "端口 ~a 不能 read" (syntax-e k)) k)))
+  ;; 对象目标 (docs/LAYERS.md 2.5): methods 写成 record 字面量, 每个字段是对象的一个成员, 值是那个成员的一层,
+  ;; 不能带 prio (成员的优先级是整个对象的); 成员的一层再按成员自己的端口检查.
+  (define (object-check! k layer e)
+    (syntax-parse e
+      #:datum-literals (record)
+      [(record [f:id v] ...)
+       (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))] #:when (eq? (syntax-e f) 'methods))
+         (syntax-parse v
+           #:datum-literals (record)
+           [(record [m:id mv] ...)
+            (for ([m (syntax->list #'(m ...))] [mv (syntax->list #'(mv ...))])
+              (unless (member (symbol->string (syntax-e m)) (hash-ref layer 'methods))
+                (raise-syntax-error 'put (format "对象目标 ~a 没有成员 ~a (有: ~a)" (syntax-e k) (syntax-e m)
+                                                 (string-join (hash-ref layer 'methods) " "))
+                                    m))
+              (syntax-parse mv
+                #:datum-literals (record)
+                [(record [g:id _] ...)
+                 (when (memq 'prio (syntax->datum #'(g ...)))
+                   (raise-syntax-error 'put (format "对象目标 ~a 的成员 ~a 不能带 prio: 优先级是整个对象的" (syntax-e k) (syntax-e m)) mv))]
+                [_ (raise-syntax-error 'put (format "对象目标 ~a 的成员 ~a 要写成 record 字面量" (syntax-e k) (syntax-e m)) mv)])
+              (port-put! m mv))]
+           [_ (raise-syntax-error 'put (format "对象目标 ~a 的 methods 要写成 record 字面量" (syntax-e k)) v)]))]))
   (define (port-put! k e [spec (port-spec k)])
     (when spec
       (define shapes (hash-ref spec 'put #f))
@@ -190,7 +213,8 @@
                                  " 或 "))
             e))
          (define layer (hash-ref spec 'layer #f))
-         (when layer (layer-check! k layer e))]
+         (when layer (layer-check! k layer e))
+         (when (and layer (equal? (hash-ref layer 'kind #f) "object")) (object-check! k layer e))]
         [_ (raise-syntax-error 'put (format "端口 ~a 的 put 值要写成 record 字面量" (syntax-e k)) e)]))))
 
 ;; 层目标的 put: 值层的 set 写成字面量时要在值域里, 包装层的 wrap 与组合层各角色的函数不能是字面量, prio 写成字面量时要是非负整数

@@ -31,6 +31,8 @@
       and the first one is undone first. The store ends at the value
       before both, not the second writer's; the layers end at the second
       writer's, as if the first had never run;
+    - [eff_local], [eff_other]: a target sees its own layers alone, so an
+      object put on several targets does to each exactly its own layer;
     - [wparties], [wparties_perm], [ties_nil]: the layers whose order
       the tags decide, reported as a diagnostic (and [cparties] on a
       combine target, see L5).
@@ -378,6 +380,44 @@ Section Layer.
       prio (eval e1) <> prio (eval e2).
   Proof. exact (ties_nil (chain s x)). Qed.
 
+  (** ** Locality: a target sees its own layers alone (docs/LAYERS.md 2.5)
+
+      An object target puts layers on several targets at once, all with
+      the same tag, priority and sequence number. The effective values of
+      a target depend on the layers under its name only ([eff_local]), so
+      what such a put does to one member is exactly its layer there, and
+      layers put on other members change nothing ([eff_other]). Grouping
+      only makes the put atomic, which is the owner's business. *)
+  Lemma chain_on s s' x : on x s = on x s' -> chain s x = chain s' x.
+  Proof. intros H; unfold ContribOrder.chain; unfold on in H; rewrite H; reflexivity. Qed.
+
+  Theorem eff_local s s' x :
+    on x s = on x s' ->
+    (forall base, eff_val s x base = eff_val s' x base) /\ lparties s x = lparties s' x /\
+    (forall base, eff_wrap s x base = eff_wrap s' x base) /\ wparties s x = wparties s' x.
+  Proof.
+    intros H.
+    pose proof (chain_on s s' x H) as Hc.
+    assert (Hv : vals s x = vals s' x) by (unfold vals; rewrite H; reflexivity).
+    unfold eff_val, lparties, eff_wrap, wparties; rewrite Hv, H, Hc.
+    split; [|split; [|split]]; reflexivity.
+  Qed.
+
+  Lemma on_other s es x :
+    (forall e, In e es -> ename e <> x) -> on x (es ++ s) = on x s.
+  Proof.
+    intros Hn; induction es as [|e r IH]; [reflexivity|].
+    cbn [app]; unfold on; cbn [filter]; unfold neqb.
+    destruct (name_eq_dec (ename e) x) as [E|_]; [exfalso; exact (Hn e (or_introl eq_refl) E)|].
+    apply IH; intros e' He'; exact (Hn e' (or_intror He')).
+  Qed.
+
+  Corollary eff_other s es x :
+    (forall e, In e es -> ename e <> x) ->
+    (forall base, eff_val (es ++ s) x base = eff_val s x base) /\ lparties (es ++ s) x = lparties s x /\
+    (forall base, eff_wrap (es ++ s) x base = eff_wrap s x base) /\ wparties (es ++ s) x = wparties s x.
+  Proof. intros Hn; exact (eff_local (es ++ s) s x (on_other s es x Hn)). Qed.
+
   (** ** L5: combination controlled by the owner (docs/LAYERS.md 2.3)
 
       A wrap layer holds [next] and may never call it, hiding every layer
@@ -520,6 +560,19 @@ Section Layer.
       rewrite (chain_perm Tag Name V name_eq_dec ele ele_total ele_trans ele_antisym s s' x P);
         reflexivity.
     Qed.
+
+    Theorem comb_local s s' x :
+      on x s = on x s' ->
+      (forall base a, eff_comb s x base a = eff_comb s' x base a) /\ cparties s x = cparties s' x.
+    Proof.
+      intros H; pose proof (chain_on s s' x H) as Hc.
+      unfold eff_comb, cparties; rewrite Hc; split; [intros; reflexivity | reflexivity].
+    Qed.
+
+    Corollary comb_other s es x :
+      (forall e, In e es -> ename e <> x) ->
+      (forall base a, eff_comb (es ++ s) x base a = eff_comb s x base a) /\ cparties (es ++ s) x = cparties s x.
+    Proof. intros Hn; exact (comb_local (es ++ s) s x (on_other s es x Hn)). Qed.
 
     (** ** Observers are inert *)
     Lemma filter_insert (p : Entry -> bool) e l :

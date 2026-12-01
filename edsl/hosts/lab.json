@@ -97,6 +97,26 @@
           ]
         }
       ]
+    },
+    "obj": {
+      "service": null,
+      "layer": {
+        "kind": "object",
+        "methods": [
+          "greet",
+          "mix"
+        ]
+      },
+      "put": [
+        {
+          "required": [
+            "methods"
+          ],
+          "optional": [
+            "prio"
+          ]
+        }
+      ]
     }
   },
   "scopes": {}

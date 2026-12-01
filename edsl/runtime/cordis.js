@@ -335,8 +335,8 @@ function makeApply(plugin, present, kx) {
             if (!b) throw new Error(`cannot resolve ${ins.key}`);
             const cell = { revoked: false, who: `${plugin.name} put ${ins.key}` };
             if (b.port?.layer) {
-              const seq = lseq.get(ins.key) ?? 0;
-              lseq.set(ins.key, seq + 1);
+              // 对象目标的 put 落到几个成员上,每个成员按自己的计数取 seq(与 rt.js 相同)
+              const seq = (name) => { const s = lseq.get(name) ?? 0; lseq.set(name, s + 1); return s; };
               const undo = layers.putLayer(b.port.layer, { tag: kx.scope, seq, value: seal(ins.value, cell) });
               hooks.observe("put", ctx, ins.key, ins.value);
               acc.unshift(() => {

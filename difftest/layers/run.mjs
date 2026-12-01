@@ -9,6 +9,7 @@
 // 包装层的标签是全局唯一的编号, 包装写成 (next, x) => `${id}(${next(x)})`.
 // 组合层 mix -> 2: 层的值 v = 5 * 编号 + 角色, 角色与 ExtractLayer.v 的 lrole 相同 (0 观察, 1 参数变成 2a + v (不可交换, 才看得出次序), 2 认领 a mod 3 = v mod 3
 // 并返回 [v, a], 3 结果前面加 v, 4 环绕观察); base 返回 ["base", a], "base" 记作 99. 每步对 a = 0..5 各调一次.
+// 对象目标 obj (课题 F): 一次 put 落到 greet 与 mix 中的一个或两个上; 快照里按 rt.js 层项的 members 展开成各成员上的层.
 // 并列 (课题 A): 所有者报告的 greet 与 mix 的并列各方, 记作 t:p:s, 与 Layer.v 的 wparties、cparties 比较.
 // 输出: case <i> | S k=<n> g=<id,...|-> p=<t:p:s:v,...|-> m=<r0/r1/.../r5> t=<t:p:s,...|-> u=<t:p:s,...|-> L=<t:n:p:s:v,...|-> | end
 
@@ -52,7 +53,11 @@ const storeMod = {
 function snapshot(m) {
   const live = []
   for (const f of m.fibers.values())
-    for (const u of f.acc) if (u.kind === 'layer') live.push(u.info)
+    for (const u of f.acc) {
+      if (u.kind !== 'layer') continue
+      if (u.info.key !== 'obj') { live.push(u.info); continue }
+      for (const mb of u.info.members) live.push({ key: mb.key, tag: u.info.tag, prio: mb.prio, seq: mb.seq, value: u.info.value.methods[mb.key] })
+    }
   const lv = (l) => (l.key === 'knob' ? VAL[l.value.set] : l.key === 'greet' ? labels.get(l.value.wrap) : mixV.get(l.value))
   const L = live.map((l) => `${l.tag.slice(1)}:${NAME[l.key]}:${l.prio}:${l.seq}:${lv(l)}`)
   const mres = [0, 1, 2, 3, 4, 5].map((a) => state.mix(a).map((x) => (x === 'base' ? 99 : x)).join(','))
@@ -71,19 +76,38 @@ for (let run = 0; run < N; run++) {
   for (let i = 0; i < K; i++) {
     const ops = []
     for (let j = 0, n = 1 + pick(3); j < n; j++) {
-      const c = pick(3)
-      if (c === 0) ops.push({ key: 'knob', set: 'abc'[pick(3)], prio: pick(3) })
+      const c = pick(4)
+      if (c === 3) {
+        const o = { key: 'obj', prio: pick(3) }
+        if (pick(2) === 0) o.id = i * 10 + j
+        if (o.id === undefined || pick(2) === 0) o.v = 5 * (i * 10 + j) + pick(5)
+        ops.push(o)
+      } else if (c === 0) ops.push({ key: 'knob', set: 'abc'[pick(3)], prio: pick(3) })
       else if (c === 1) ops.push({ key: 'greet', id: i * 10 + j, prio: pick(3) })
       else ops.push({ key: 'mix', v: 5 * (i * 10 + j) + pick(5), prio: pick(3) })
     }
     const fails = pick(7) === 0
     plugins.push({
-      name: `p${i}`, host: 'lab', inject: ['knob', 'greet', 'mix'], local: [], optional: [], provide: [], exports: {},
+      name: `p${i}`, host: 'lab', inject: ['knob', 'greet', 'mix', 'obj'], local: [], optional: [], provide: [], exports: {},
       *body() {
         for (const o of ops) {
           if (o.key === 'knob') {
             yield I.put('knob', { set: o.set, prio: o.prio })
             yield I.resource(storeMod, [o.set])
+          } else if (o.key === 'obj') {
+            const methods = {}
+            if (o.id !== undefined) {
+              const id = o.id
+              const wrap = (next, x) => `${id}(${next(x)})`
+              labels.set(wrap, id)
+              methods.greet = { wrap }
+            }
+            if (o.v !== undefined) {
+              const { prio: _, ...val } = mixLayer(o.v, 0)
+              mixV.set(val, o.v)
+              methods.mix = val
+            }
+            yield I.put('obj', { methods, prio: o.prio })
           } else if (o.key === 'mix') {
             const val = mixLayer(o.v, o.prio)
             mixV.set(val, o.v)

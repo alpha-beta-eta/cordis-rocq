@@ -70,6 +70,14 @@
   (put mix (record [around (js "payload/mix.js" "around" "O")])))
 
 ;; 接口要求 (sig): 层声明它对目标的要求, 与端口表里目标的 sig 核对, 不符则展开期 (字面量) 或 put 时被拒
+;; 对象目标 obj (成员 greet 与 mix): 一次 put 原子地落到两个成员上, 两层的标记、优先级相同
+(define-plugin layer-obj
+  #:host lab
+  #:inject (obj)
+  (put obj (record [methods (record [greet (record [wrap (js "payload/greet.js" "J")])]
+                                    [mix (record [result (js "payload/mix.js" "result" "J")])])]
+                   [prio 2])))
+
 (define-plugin layer-sig
   #:host lab
   #:inject (greet)
