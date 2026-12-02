@@ -106,7 +106,7 @@
 
 ### D6 并发与原子性(设计;两段式运行时已形式化)
 
-**形式化的部分(2026-12-02)。** `prepare`/`commit` 形状的运行时对演算的模拟已证([`theories/TwoPhase.v`](../theories/TwoPhase.v)):落地即 `L-Step`,放弃即 `L-Divert`,准备与丢弃过期的标记不动演算状态,所以汇总定理的安全、活性、恢复各层对两种策略都成立。有界模型 [tla/](../tla/README.md) 给出两个反例:`L-Begin` 拆成读与提交而提交前不复查目标,违反良构性第 4 条(下文的 TOCTOU);并发撤销同一 fiber 的项,违反恢复(差异 e)。服务操作本身的可线性化在 [checker/linear.mjs](../checker/README.md) 里测(dsh 的 credentials-local 通过);守卫在有堆、有并发的实现里的安全性在 [iris/Guard.v](../iris/README.md) 里证。Iris 中的原子三元组与对 Cordis 本身的精化仍未做。
+**形式化的部分(2026-12-02)。** `prepare`/`commit` 形状的运行时对演算的模拟已证([`theories/TwoPhase.v`](../theories/TwoPhase.v)):落地即 `L-Step`,放弃即 `L-Divert`,准备与丢弃过期的标记不动演算状态,所以汇总定理的安全、活性、恢复各层对两种策略都成立。有界模型 [tla/](../tla/README.md) 给出两个反例:`L-Begin` 拆成读与提交而提交前不复查目标,违反良构性第 4 条(下文的 TOCTOU);并发撤销同一 fiber 的项,违反恢复(差异 e)。服务一侧的逻辑原子性(下文的三条)在 [checker/linear.mjs](../checker/README.md) 里测:并发历史里混入提交时监听器与回调的重入读写、介质写失败,判定可线性化;对照组分别抓到违反第 1 条与第 2 条的实现,dsh 的 storage-domain 表与 credentials-local 都通过;守卫在有堆、有并发的实现里的安全性在 [iris/Guard.v](../iris/README.md) 里证。Iris 中的原子三元组与对 Cordis 本身的精化仍未做。
 
 精化之前的第一步是差分测试([difftest/](../difftest/README.md)):在真实 Cordis 上记下事件,在抽取出的 `step` 上重放并比较状态;
 那里的事件到标签的映射表就是精化关系的草稿。目前只在差异 c 与 e 处对不上。

@@ -18,7 +18,8 @@ sh check.sh sweep                                  # 全部插件各装上卸载
 sh check.sh replay witnesses/*.json                # 重放见证 (全部复现时退出码为 1)
 node --no-warnings --import ./register.mjs beyond.mjs [P2]   # 模板之外的序列 (读源码提出), 结果写到 reports/beyond.json
 node scan.mjs                                      # 静态扫描: 未注入读取与撞名, 写到 reports/scan.md
-node linear.mjs                                    # 线性一致性测试的对照组, 写到 reports/linear.md
+node linear.mjs                                    # 逻辑原子性测试的对照组, 写到 reports/linear.md
+node --no-warnings --import ./register.mjs linear.mjs --storage 300           # dsh 的 storage-domain 表
 CHECK_REAL_DEPS=1 node --no-warnings --import ./register.mjs linear.mjs --credentials 200   # dsh 的 credentials-local
 node predict.mjs --check [--without 服务,服务]          # 启动前预测哪些插件会停下及原因, 再装到 Cordis 上对照
 ```
@@ -49,7 +50,7 @@ node predict.mjs --check [--without 服务,服务]          # 启动前预测哪
 | `require-hooks.mjs` | 对 CJS 的 `require` 做同样的事：补丁 `Module._resolveFilename`，桩是 `.cache/require-stubs/` 下的真实文件；dsh 包经一层薄壳给出 tsdown CJS 构建的形状 (只有 default 导出时是 default 本身) |
 | `beyond.mjs` | 模板之外的序列：读插件源码提出的组合 (服务交接、故障后重启、连续重启、事件分发、非默认配置)，各带预测与对照，用同一套判据判三次 |
 | `scan.mjs` | 静态扫描 (research/effects-coeffects.md 课题 C)：用 TypeScript 解析插件源码，收集 inject、对宿主服务的读取、provide 与字面的登记名，报告未注入读取 (S1) 与跨插件撞名 (R3)，并与审计的 S1 判定逐个比较。结果在 `reports/scan.md`：26 个审计过的插件中 24 个与审计一致，dsh-genui、dsh-image-gen 是误报 (bundle 里 vendored 的 dsh 库代码，或 Vue 组件)；语料内没有撞名 (审计找到的撞名都涉及宿主或语料外的插件)；slots 是扩展点，同一个槽有多个登记是预期的，单列。只认字面的键，是 lint，不是证明 |
-| `linear.mjs` | 服务操作的线性一致性测试 (research/verification.md T3)：并发客户端对带 await 的 key-value 服务发随机操作，用 Wing–Gong 回溯判定历史能否线性化。对照组 (`fixtures/linear/stores.mjs`)：先读快照、await、再写回的存储被抓到 (最短违例 4 个操作，丢写)，按 credentials-local 的纪律排成一条操作链的存储 300 段历史全部通过。`--credentials` 针对 dsh 真实的 credentials-local (文件锁加原子写，操作排成一条链)：200 段历史全部可线性化，其中 189 个 get 读到了写入的值。它要真的 `yaml` 与 `chokidar`：装到 `.tools/` (`cd .tools && npm install yaml@2 chokidar@5.0.0`)，再设 `CHECK_REAL_DEPS=1`，钩子会先到 `.tools/node_modules` 找、找不到才换成桩；不设时别的检查照旧用桩 |
+| `linear.mjs` | 服务操作的逻辑原子性测试 (DESIGN D6; research/verification.md T3)。D6 把逻辑原子性归结为三条:修改集中在一个同步片段;操作中途不调用会重入并看到中间状态的回调;逆同样如此。测法:并发客户端对带 await 的 key-value 服务发随机的写 (set、unset、update、deleteMany) 与读;提交时同步调用的监听器与 update 的回调里重入读两个键、有时再写,这些操作记进同一段历史;介质随机延迟、随机写失败 (失败的写必须没有效果);用 Wing–Gong 回溯判定整段历史能否线性化。逆在这类服务上就是同一组操作,随第 1、2 条一起测。对照组 (`fixtures/linear/stores.mjs`):先读快照、await、再写回的存储违反第 1 条 (最短违例 5 个操作),批量删除做到一半就通知监听器的存储违反第 2 条 (监听器先读到已删的键、再读到未删的键),按 dsh 纪律排成一条链、先提交后通知的存储 300 段历史全部通过。dsh 真实的服务:`--storage` 测 storage-domain 的表 (`DomainFacility` 打开的 `KvTable`,介质是带延迟与 10% 写失败的内存实现),300 段历史全部可线性化,其中重入 2396 个、失败的写 414 个;`--credentials` 测 credentials-local (监听 `credentials/reference-updated`),200 段历史全部可线性化,重入 1354 个。credentials-local 要真的 `yaml` 与 `chokidar`:装到 `.tools/` (`cd .tools && npm install yaml@2 chokidar@5.0.0`),再设 `CHECK_REAL_DEPS=1`;不设时别的检查照旧用桩。两个服务都把写排成一条跨 await 的链 (D6 不建议的"跨 await 持有的锁"),但链上只等存储介质,监听器又不能等,所以 D6 担心的与生命周期等待的死锁在这里不会出现;这一点测试看不到,是读代码得出的 |
 | `predict.mjs` | 启动之前预测哪些插件会停下,并给出原因链 (theories/Predict.v 的 `predict`、Structured.v 的 `blame_chain`)。依赖取插件对象声明的 inject (`lib/declared.mjs` 在子进程里 import 入口读出),提供取声明的 provide (确定) 与源码扫描推出的 provide/set/super (可能有误,如 bundle 里 vendored 的库代码);于是算两个解:只用声明的 (一定运行) 与加上推出的 (可能运行),介于两者之间的报为"取决于推出的提供",并指出靠的是谁。`--check` 再把插件装到真实 Cordis 上 (宿主服务是桩) 对照。结果在 `reports/predict.md`:真实宿主的服务图上,28 个插件中 25 个预测运行;可比的 25 个全部与实际一致,dsh-mnemon 在宿主桩上因配置失败 (不在预测之内),cc-safety-net 不是 Cordis 插件,dsh-archive-manager 加载不了;dsh-codex-ui 预测停下,因为宿主没有 `profileContext`,实际也停在 PENDING。去掉 webServer、llm、agents 的反事实对照同样全部一致 |
 | `fixtures/` | 自测用的小插件：leaky (故障注入下泄漏)、stale (提供者重启后丢登记) 应被抓到，tidy 应判干净 |
 
