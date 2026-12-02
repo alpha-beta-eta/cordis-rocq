@@ -12,7 +12,7 @@
     | 0 safety | no hypothesis | no hypothesis | no hypothesis; containment |
     | 1 liveness | [XObligations] | [Obligations] | [IObligations] |
     | 2 recovery | revertible tier | revertible tier | revertible tier |
-    | 3 confluence | confluent tier, [XObligations], [XTotal], [NoOptChild] | confluent tier, [Obligations], [TotalProv], same outcome up to order | not covered |
+    | 3 confluence | confluent tier, [XObligations], [XTotal] | confluent tier, [Obligations], [TotalProv], same outcome up to order | not covered |
 
     Every statement is a corollary of a theorem proved in the extension's
     own files; this file only bundles the hypotheses and checks that they
@@ -46,11 +46,6 @@ Section OptSummary.
   Definition XTotal : Prop :=
     forall c T k, In k (xprovs Σ (xprog c)) -> AllDoneProv Σ k (xbody Σ (xprog c) T).
 
-  (** Components that may be spawned or run as handlers declare no
-      optional dependency (asked by confluence only). *)
-  Definition NoOptChild : Prop :=
-    forall c c', XSpawns Σ xprog c c' -> xopt Σ (xprog c') = [].
-
   Theorem xsum_wf (γ : State) : XReachable K_eq_dec Σ xprog γ -> WF K_eq_dec Σ prog' γ.
   Proof. exact (xwf_reachable K_eq_dec Σ xprog γ). Qed.
 
@@ -83,15 +78,15 @@ Section OptSummary.
   Qed.
 
   Theorem xsum_confluence G Kb xrank Rb ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
-    ConfHyps Σ G -> Covers Σ prog' G -> XObligations Kb xrank Rb -> XTotal -> NoOptChild ->
+    ConfHyps Σ G -> Covers Σ prog' G -> XObligations Kb xrank Rb -> XTotal ->
     XDRun K_eq_dec Σ xprog (@init K Σ CC) [] ins1 γ1 rs1 ->
     XDRun K_eq_dec Σ xprog (@init K Σ CC) [] ins2 γ2 rs2 ->
     xscomps ins1 = xscomps ins2 ->
     xquiet K_eq_dec Σ xprog γ1 -> xquiet K_eq_dec Σ xprog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     AgreeL Σ (slab rs1 ins1) (slab rs2 ins2) (norm Σ xprog γ1) (norm Σ xprog γ2).
   Proof.
-    intros H HG (HK & Hrank & Hbnd) Total NOC.
-    exact (xdynamic_agree K_eq_dec Σ C_eq_dec xprog Kb HK xrank Rb Hrank Hbnd Total NOC
+    intros H HG (HK & Hrank & Hbnd) Total.
+    exact (xdynamic_agree K_eq_dec Σ C_eq_dec xprog Kb HK xrank Rb Hrank Hbnd Total
              (ch_wb _ _ H) (ch_ui _ _ H) (ch_ti _ _ H)
              (fun k a b ta tb g Cab Ht Hy x Hx =>
                 ch_ri _ _ H a b ta tb g (HG k a b Cab) Ht Hy x

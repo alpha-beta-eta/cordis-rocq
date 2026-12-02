@@ -53,6 +53,7 @@ theories/Ext/Optional.v
 theories/Ext/OptProgress.v
 theories/Ext/OptConfluence.v
 theories/Ext/OptState.v
+theories/Ext/ProjEpisode.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v

@@ -158,12 +158,6 @@ Module OptEx.
   Proof.
     destruct c; cbn; intros [<-|[]]; [apply adp_here|]; unfold bodyB; apply adp_here.
   Qed.
-
-  Lemma no_opt_child c c' : XSpawns ΣR xprogO c c' -> xopt ΣR (xprogO c') = [].
-  Proof.
-    intros [(T & Hs)|Hr]; [exfalso; exact (no_spawn c T c' Hs)|].
-    destruct c; cbn in Hr; destruct Hr.
-  Qed.
 End OptEx.
 
 (** ** 2. Intersection lifetime *)

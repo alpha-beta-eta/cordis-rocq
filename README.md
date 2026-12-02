@@ -115,7 +115,8 @@ sh build.sh
 | `Services/Tiers.v` | the two tiers on three services: registry, listeners, a variable store |
 | `Ext/Optional.v`, `Ext/OptProgress.v` | extension: optional dependencies, by reduction to the core (`xstep_core`, `xstep_conservative`, `xwf_reachable`, `xquiet_settled`) |
 | `Ext/OptConfluence.v`, `Ext/OptState.v` | optional dependencies: confluence without spawn, control states and service states (`xcontrol_confluence`, `xstate_confluence`) |
-| `Ext/OptSpawn.v` | optional dependencies: confluence with spawn, children without optional dependencies (`xspawn_confluence`) |
+| `Ext/ProjEpisode.v` | the core's episode invariant and the confluence proof that uses it, with the trace invariant read on base components, so that an Inactive fiber's component may change without changing its base (`PInvB`, `pinv_stepB`, `final_agreeB`) |
+| `Ext/OptSpawn.v` | optional dependencies: confluence with spawn, children and handlers with optional dependencies too (`xspawn_confluence`) |
 | `Ext/OptRecovery.v`, `Ext/OptTermination.v` | optional dependencies: recovery exactness and termination (`xrecovery_exact`, `xrecovery_from_init`, `xtermination`, `xtermination_reachable`) |
 | `Ext/Orchestrator.v` | extension: orchestrators as input sources; tiers 0–2 for orchestrated runs; confluence up to a permutation of the survivors (`orch_wf`, `orch_live`, `orch_recovery`, `dynamic_agree_perm`, `install_order`) |
 | `Ext/Supervisor.v` | supervisors as orchestration: resets and restarts within a budget per root; retries leave the outcome unchanged, and a restarted provider brings its dependents back (`srun_drun`, `sup_agree`, `sup_static`, `sup_rest_for_one`) |

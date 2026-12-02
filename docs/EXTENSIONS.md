@@ -109,12 +109,12 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 |---|---|---|
 | 0 安全 | **保守**。`WF` 只在 fiber 已安装时读依赖,且提供集合与 S 无关,所以给 Inactive 的 fiber 换组件保持 `WF` (`wf_recomp`)。其余步由核心 `preservation` 保持。于是核心 `Ordering` 的单步定理 (`provider_outlives`、`withdraw_waits`、`unload_waits`、`parent_waits_child` 等) 在每个扩展可达状态上成立,对其中的核心步直接适用 | `wf_recomp`、`xpreservation`、`xwf_reachable` |
 | 1 活性:不死锁 | **保守**,经过一处转换,见下文 | `xquiet_settled`、`xquiet_settled_reachable` |
-| 1 活性:终止 | **推广**,已证,不需要子组件限制。见 1.4.1 | `xtermination`、`xno_infinite_run`、`xtermination_reachable` |
-| 2 恢复 | **保守**,已证,不需要子组件限制。重选在场集不碰存储和累加器,保持核心的不变式 `R` (`R_transfer`) 与 `Prov` (`prov_recomp`);其余步就是核心步,用核心的 `R_step`。覆盖任意扩展执行 (含编排与 `O-React`) | `xrecovery_exact`、`xrecovery_from_init` (`Ext/OptRecovery.v`) |
+| 1 活性:终止 | **推广**,已证。见 1.4.1 | `xtermination`、`xno_infinite_run`、`xtermination_reachable` |
+| 2 恢复 | **保守**,已证。重选在场集不碰存储和累加器,保持核心的不变式 `R` (`R_transfer`) 与 `Prov` (`prov_recomp`);其余步就是核心步,用核心的 `R_step`。覆盖任意扩展执行 (含编排与 `O-React`) | `xrecovery_exact`、`xrecovery_from_init` (`Ext/OptRecovery.v`) |
 | 3 合流:控制状态,不含 spawn | **推广**,已证。见 1.5 | `xcontrol_confluence` |
 | 3 合流:服务状态,不含 spawn | **推广**,已证。见 1.5 | `xstate_confluence` |
-| 3 合流:含 spawn | **推广**,已证,限子组件无可选依赖。见 1.5 | `xspawn_confluence` |
-| 3 合流:与编排交错 (论文定理 80) | **推广**,已证,限子组件无可选依赖。见 1.5 | `xdynamic_agree`、`xdynamic_confluence`、`xstatic_assembly` |
+| 3 合流:含 spawn | **推广**,已证,子组件也可以有可选依赖。见 1.5 | `xspawn_confluence` |
+| 3 合流:与编排交错 (论文定理 80) | **推广**,已证,子组件也可以有可选依赖。见 1.5 | `xdynamic_agree`、`xdynamic_confluence`、`xstatic_assembly` |
 
 #### 1.4.1 终止 (`Ext/OptTermination.v`)
 
@@ -136,7 +136,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 - `xno_infinite_run`:不存在无限的扩展生命周期步序列。
 - `xtermination_reachable`:任意扩展执行 (含编排与反应) 到达的状态都是如此。
 
-不需要子组件限制,不依赖任何公理。
+不依赖任何公理。
 
 **不死锁定理的转换。** 核心 `quiet_settled` 要求 `Inv2`,其中一条是"子 fiber 的组件是父组件可能创建的"。X-Begin 会把子 fiber 的组件从 (c, []) 换成 (c, S),这条不再字面成立;按基组件 c 来说仍然成立 (`XSpawnProv`)。
 
@@ -180,7 +180,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 `xstate_confluence` 不依赖任何公理 (`Print Assumptions`:Closed under the global context)。
 
-**含 spawn** (`Ext/OptSpawn.v`,`xspawn_confluence`)。对应核心的 `SpawnConf.spawn_confluence`:从同一个满足 `PInv`、`SLInv` 的状态出发,两次扩展生命周期执行终于静止且没有失败时,在重命名意义下一致 (核心的 `Agree`)。
+**含 spawn** (`Ext/OptSpawn.v`,`xspawn_confluence`)。对应核心的 `SpawnConf.spawn_confluence`:从同一个满足 `XP`、`SLInv` 的状态出发 (初始状态满足,`xp_init`、`xspawn_confluence_init`),两次扩展生命周期执行终于静止且没有失败时,在重命名意义下一致 (核心的 `Agree`)。
 - 规范名给每个 fiber 恰好一个名字。
 - 同名的 fiber 组件相同 (Active 的 fiber 连在场集也相同)、活跃性相同。
 - 对应的 fiber 提供每个键。
@@ -188,34 +188,31 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 比较的是两个**规范化**的终态 `norm γ1`、`norm γ2`:Inactive fiber 过时的在场集换成终态的在场集,其余一概不变 (绑定、父指针、生命期、基组件)。
 
-**限制:子组件没有可选依赖** (`NoOptChild`)。可能被 spawn 或作为处理器运行的组件不声明可选依赖,只有插入的根组件可以声明。
-- 原因:核心的轨迹不变式 (`Episode.Corr`) 按组件的**完整**值检查父 fiber spawn 出的子 fiber,而子 fiber 的组件总是 (c', [])。给子 fiber 重选在场集会破坏它。
-- 只影响第 3 层。安全、不死锁、终止、恢复对任意组件成立,不需要这条限制。审计中读可选服务的多是顶层插件,不是被 spawn 的子插件。
-- 不能靠换编码绕过。子 fiber 的组件必须记下它的在场集,因为在场集决定它运行哪个变体、依赖哪些键。而 `Corr` 要求这个组件等于父程序里写死的 spawn 目标。两者不可兼得。
-- 去掉这条限制的路线 (估计 1500–2500 行,暂不做):
-  1. 在 `Ext` 中把 `Corr` 读在按基组件投影的状态上 (每个组件的在场集清空),spawn 检查就只比较基组件。照抄 `Episode` 中保持它的部分 (`ep_keep` … `ep_op` … `pinv_step`),把 `Corr` 的状态参数换成投影状态。
-  2. 核心的 `Inv2` (子 fiber 的组件出现在父组件程序的 spawn 中) 同样会被破坏,而核心的 `sinv_step`、`sl_step` 依赖它。改用 `OptProgress.progG` 作为 `SInv` 的表,需要 `Tr`、`Corr` 在两张只差处理器列表的表之间转换的引理。
-  3. 终态一层照抄 `StateConf` 的 `final_fiber`、`final_items`、`final_blocks` 与 `SpawnConf` 的 `corr_pair`、`final_agree`。子 fiber 的情形改为和根相同的论证:基组件由 spawn 事件给出,在场集由更低秩上的对应给出 (`present_corr`)。
-  4. 在此之上重做 `OptSpawn.v`、`OptDynamic.v`。
+**子组件也可以有可选依赖。** 被 spawn 的组件、作为处理器运行的组件都可以声明可选依赖。这时 `X-Begin` 给子 fiber 重选在场集,把它的组件从父程序里写死的 spawn 目标 (c', []) 改成 (c', S)。核心有两处按组件的**完整**值检查子 fiber,都不再成立:
+- `Progress.SpawnProv`:子 fiber 的组件出现在父组件程序的 spawn 中 (属于 `Inv2`,在 `TInv`、`SInv` 里);
+- `Episode.Corr` 的 `co_spawn` 情形:子 fiber 的组件等于父 fiber 轨迹中的 spawn 事件 (属于 `EPInv`)。
 
-  核心仍然不改,新文件都在 `theories/Ext/` 下。
+不能靠换编码绕过:子 fiber 的组件必须记下在场集,因为在场集决定它运行哪个变体、依赖哪些键。证明把这两处检查都换成只比较基组件的检查,核心不改。结构是:
 
-在这个限制下,证明的结构是:
+1. **按基组件读的轨迹不变式** (`Ext/ProjEpisode.v`)。把核心中 `EPInv`、`PInv` 及用到它们的合流部分照抄一份,唯一的改动是把 `Corr` 读在投影状态上 (`proj`:每个 fiber 的组件换成它的基 `bse c`,这里 bse (c, S) = (c, [])),spawn 事件于是只和子 fiber 的基组件比较。这份照抄对任意组件类型与 `bse` 成立,只要 spawn 目标是它自己的基 (`Hbse`)、`bse` 不改变秩 (`Hbse_rank`);`bse` 取恒等时它就是核心。内容:
+   - `PInvB` 沿表的每一步保持 (`pinv_stepB`),证明是核心的;名字保留基组件 (`NamesFixedB`)。
+   - 核心的 `SpawnConf.sl_step`、`rk_step`、`Dynamic.sl_insert`、`sl_dispose` 要求 `PInv`,实际只用 `SInv`,这里改成只要 `SInv` (`sl_stepS`、`rk_stepS`、`sl_insertS`、`sl_disposeS`)。
+   - 终态 (`final_fiberB`、`final_itemsB`、`final_blocksB`) 与秩归纳 (`corr_pairB`、`corr_stepB`、`final_agreeB`)。两个对应的 fiber 起初只知道基组件相同;它们的组件相同,由调用者在每个秩上、凭更低秩上的对应给出 (`FillAt`)。
+2. **只差处理器列表的表。** 在状态 γ 上,核心引理用于表 `TG [γ]`:它就是 `prog'`,只在处理器列表里加上 γ 中现有子 fiber 的组件 (同 `OptProgress.progG`)。这张表满足核心的 `Inv2`。
+   - 除 `O-React` 外没有规则读处理器列表,所以它与 `prog'` 走相同的步 (`step_tbl`)。
+   - 不变式也不读处理器列表,两张这样的表之间可以转换 (`sinv_conv`、`tr_conv`、`corr_conv`)。
+   - 秩沿这张表仍然递增,因为子 fiber 的基组件是父 fiber 的基组件可能 spawn 的 (`XSpawnProv`、`above_TG`)。
+3. **不变式 `XP`**:`XSpawnProv`,加上表 `TG [γ]` 上的 `PInvB`。
+   - 除反应外的每个核心步保持它 (`xp_core`)。
+   - 给任一 Inactive fiber (根或子) 换组件,只要基组件不变 (`RF`),保持它 (`xp_rf`)。重选在场集与规范化都是这样的改动。
+   - 于是 `XP`、`SLInv` 与"根按基组件保留"(`XRootKeep`) 沿扩展执行保持 (`xlrun_inv`)。
+4. **规范化终态。** `norm γ` 满足 `XP`、`SLInv`,是稳定的,没有失败 (`final_norm`);其中每个 fiber 的在场集都是当前的 (`Fresh`、`fresh_norm`)。
+5. **终态比较** (`final_agreeX`)。两个终态 γ1、γ2 共用表 `TG [γ1; γ2]`,套用 `final_agreeB`。所需的 `FillAt` 由 `fill` 给出,根与子 fiber 的论证相同:
+   - 两个对应的 fiber 基组件相同:根由 `RootsMatchX` 给出,子 fiber 由父 fiber 轨迹中的 spawn 事件给出;
+   - 在场集相同,由更低秩上的对应得到 (`present_corr`):每个可选键的提供者秩更低,在两边对应、同为 Active,所以同为可见;
+   - 由 `Fresh`,两者的完整组件相同。
 
-1. **不变式。**
-   - 由 `Inv2` 和 `NoOptChild`,子 fiber 的组件总是 (c', []),且 c' 没有可选依赖 (`child_plain`),所以给子 fiber 重选在场集什么也不改变 (`recomp_child`)。
-   - 给 Inactive 的根换组件 (`RF2`:被改的只有根) 保持 `PInv` 与 `SLInv` (`rf2_pinv`、`rf2_sl`)。根不出现在任何 spawn 项中,所以 `Corr` 不受影响。
-   - 于是 `PInv`、`SLInv` 与"根按基组件保留"(`XRootKeep`) 沿扩展执行保持 (`xlrun_inv`)。核心步用核心的 `pinv_step`、`sl_step`、`rk_step`;`O-Restart` 用 `Dynamic.sl_restart`。
-2. **规范化终态。**
-   - `norm γ` 满足核心的 `FinalS` (`final_norm2`)。
-   - 其中每个 fiber 的在场集都是当前的 (`Fresh`、`fresh_norm`)。
-3. **秩归纳。** 重做核心的 `corr_step` (`corr_stepX`),只改根的情形:两个对应的根起初只知道基组件相同 (`RootsMatchX`)。
-   - 在场集相同,由更低秩上的对应得到 (`present_corr`):每个可选键的提供者秩更低,在两边对应、同为 Active,所以同为可见。
-   - 由 `Fresh`,两个根的完整组件相同。
-   - 子 fiber 的情形和 `corr_pair` 原样取自核心。
-4. **终态比较。** `final_agreeX` 是核心 `final_agree` 的照抄,只换成 `corresp_allX`。
-
-唯一的公理是函数外延性 (核心的 `Prelude` 已引入)。
+`xspawn_confluence` 不依赖任何公理 (`Print Assumptions`:Closed under the global context)。旧版限定子组件无可选依赖,还用到函数外延性;新版两者都不需要。
 
 **与编排交错** (`Ext/OptDynamic.v`)。对应核心的 `Dynamic.v`,即论文定理 80。
 
@@ -237,13 +234,12 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
   - 父指针不变;
   - 根按基组件保留 (`XRootKeep`)。
 
-  这四条对核心步由核心的 `step_next`、`new_fiber`、`fiber_step`、`rk_step` 给出;对重选在场集的那一步另证 (`xstep_frame`)。
+  这四条对核心步由核心的 `step_next`、`new_fiber`、`fiber_step` 与 `rk_stepS` 给出;对重选在场集的那一步另证 (`xstep_frame`)。
+- **不变式** 是 `XP`。编排步是核心步,由 `xp_core` 保持;`SLInv` 由 `sl_insertS`、`sl_disposeS` 与核心的 `sl_restart`、`sl_reset` 保持。
 - **编排步。** 证明照抄核心的 `ledger_orch`,只把组件换成基组件 (`xledger_orch`)。
 - **终态比较。** 用 `final_agreeX`。规范化保持台账 (`xledger_rf`)。
 
-唯一的公理是函数外延性。
-
-**剩下的限制:子组件没有可选依赖** (`NoOptChild`),原因见上。
+`xdynamic_agree`、`xdynamic_confluence`、`xstatic_assembly` 不依赖任何公理。
 
 ### 1.6 对审计的影响
 
@@ -252,7 +248,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 - S1 中"读未注入的服务"只要声明为 `xopt`,就成为 ✓;
 - C2 中"按服务在不在决定登记什么",只要分支写成 `xbody` 的变体、且依赖出现时重载,就成为 ✓。
 
-审计中卡在 C2 上的 dsh-token-diet (按 `connection`、`sessionPersistence` 是否在场选传输) 即属此类。按 [PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 的估计,多数这类插件能升一层,但前提是合流的推广 (1.5) 完成。
+审计中卡在 C2 上的 dsh-token-diet (按 `connection`、`sessionPersistence` 是否在场选传输) 即属此类。按 [PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 的估计,多数这类插件能升一层;合流的推广 (1.5) 已经完成,被 spawn 的子插件也可以这样写。
 
 ## 2. 编排者义务 (`Ext/Orchestrator.v`,已形式化)
 
@@ -446,7 +442,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 - `a_first`:A 先激活,B 一开始就选"有 `llm`"的变体。
 - `b_first`:B 先激活,选了"没有 `llm`"的变体。A 随后激活时,B 的核心目标没变 (核心的 `L-Leave` 不适用),但扩展的 `X-Leave` 适用 (`b_must_reload`)。B 卸载、撤销登记、按新的在场集重新加载。
 
-两者终于同一个可观察状态 (`schedules_agree`),此时没有生命周期规则可走。义务:`rank_ok` (秩沿可选边递增)、`bounded`、`total` (每个变体都完整提供)、`no_opt_child`。
+两者终于同一个可观察状态 (`schedules_agree`),此时没有生命周期规则可走。义务:`rank_ok` (秩沿可选边递增)、`bounded`、`total` (每个变体都完整提供)。
 
 **交集生命期 (`AgentEx`)。** 插件对 agent 3 的事件反应,以载荷 3 实例化处理器,挂上一个限制 (在 agent 的注册表里登记一项)。
 - agent 结束时:它的卸载被守卫停住 (`agent_held`),限制先离开、撤销登记 (`effect_gone`),agent 才拆除自己 (`agent_gone`)。
@@ -476,16 +472,15 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | 0 安全 | 无假设 (`xsum_wf`) | 无假设 (`orch_wf`) | 无假设,另有包含性质 (`isum_wf`) |
 | 1 活性 | `XObligations` (`xsum_live`) | `Obligations` (`orch_live`) | `IObligations` (`isum_live`) |
 | 2 恢复 | 可撤销档 (`xsum_recovery`) | 可撤销档 (`orch_recovery`) | 可撤销档 (`isum_recovery`) |
-| 3 合流 | 可合流档、`XObligations`、`XTotal`、`NoOptChild` (`xsum_confluence`) | 可合流档、`Obligations`、`TotalProv`、`SameOutcome` (`osum_confluence`) | 不覆盖 |
+| 3 合流 | 可合流档、`XObligations`、`XTotal` (`xsum_confluence`) | 可合流档、`Obligations`、`TotalProv`、`SameOutcome` (`osum_confluence`) | 不覆盖 |
 
 各项义务的含义:
 - `XObligations`:每个变体有界;秩有界,并沿提供、spawn、处理器与可选依赖递增。
 - `XTotal`:每个变体都完整提供。
-- `NoOptChild`:子组件没有可选依赖 (只合流需要)。
 - `IObligations`:程序有界;秩有界,并沿提供、spawn 与每个处理器实例递增。
 - 编排者的义务就是核心的 `Obligations`、`TotalProv`,外加 O3 (`SameOutcome`:存活组件是同一个多重集)。
 
-每条都是扩展文件中已证定理的推论,这个文件只负责打包假设、检查它们拼得起来。`xsum_confluence` 用到函数外延性 (核心的 `Prelude` 已引入),其余不依赖任何公理。
+每条都是扩展文件中已证定理的推论,这个文件只负责打包假设、检查它们拼得起来。它们都不依赖任何公理。
 
 这张表就是将来插件检查器对准的目标:对一个插件 (或一组插件) 逐项检查表中的义务,就知道它落在哪一层。
 
@@ -511,9 +506,9 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E1a | 可选依赖:规则,与核心的对应,保守性,安全,不死锁 | 已完成 (`Ext/Optional.v`、`Ext/OptProgress.v`) |
 | E1b | 可选依赖:终止、恢复 | 已完成 (`Ext/OptTermination.v`、`Ext/OptRecovery.v`) |
 | E1c | 可选依赖:合流,不含 spawn:控制状态与服务状态 (1.5) | 已完成 (`Ext/OptConfluence.v`、`Ext/OptState.v`) |
-| E1d | 可选依赖:合流,含 spawn (子组件无可选依赖) | 已完成 (`Ext/OptSpawn.v`) |
-| E1e | 可选依赖:合流,与编排交错 (子组件无可选依赖) | 已完成 (`Ext/OptDynamic.v`) |
-| E1f | 可选依赖:去掉子组件的限制 (路线见 1.5 "限制") | 暂不做 |
+| E1d | 可选依赖:合流,含 spawn | 已完成 (`Ext/OptSpawn.v`) |
+| E1e | 可选依赖:合流,与编排交错 | 已完成 (`Ext/OptDynamic.v`) |
+| E1f | 可选依赖:去掉子组件的限制,子组件与处理器也可以有可选依赖 (1.5) | 已完成 (`Ext/ProjEpisode.v`,重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`) |
 | E2 | 编排者义务与四层打包;置换版 `dynamic_agree` | 已完成 (`Ext/Orchestrator.v`) |
 | E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (2.5) | 已完成 (`Ext/Emit.v`) |
 | E2b | group 的对账,扁平读法 (2.6) | 已完成 (`Ext/Reconcile.v`) |
