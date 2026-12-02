@@ -92,15 +92,23 @@ Section Recovery.
   Qed.
 
   (** Two operations at one key that two fibers may perform: from two
-      components, or from one component that may run in several fibers
-      (it provides nothing, so nothing keeps it to one fiber). *)
+      components whose provided keys are disjoint. Two components whose
+      provided keys overlap are never installed together (the conflict
+      check), so a provider does not meet itself, nor another component
+      that provides one of the same keys (a variant of itself, say); a
+      component that provides nothing may run in several fibers and meets
+      itself. *)
   Definition CoPair (k : K) (a b : Op Σ) : Prop :=
-    exists c c', OpAt k a (cbody c) /\ OpAt k b (cbody c') /\ (c = c' -> provs Σ (prog c) = []).
+    exists c c', OpAt k a (cbody c) /\ OpAt k b (cbody c') /\
+                 (forall k', In k' (provs Σ (prog c)) -> ~ In k' (provs Σ (prog c'))).
 
-  Lemma CoPair_sym k a b : CoPair k a b -> CoPair k b a.
+  Lemma disjoint_overlaps (l l' : list K) :
+    overlaps K_eq_dec l l' = false -> forall k', In k' l -> ~ In k' l'.
   Proof.
-    intros (c & c' & H1 & H2 & H3); exists c', c; split; [exact H2|]; split; [exact H1|].
-    intros E; subst c'; exact (H3 eq_refl).
+    unfold overlaps, kmem, keqb; intros H k' H1 H2.
+    apply (proj2 (not_true_iff_false _) H), existsb_exists; exists k'; split; [exact H1|].
+    apply existsb_exists; exists k'; split; [exact H2|].
+    destruct (K_eq_dec k' k'); [reflexivity | contradiction].
   Qed.
 
   Lemma overlaps_self (l : list K) : overlaps K_eq_dec l l = false -> l = [].
@@ -110,15 +118,34 @@ Section Recovery.
     destruct (K_eq_dec k k); [cbn in H; discriminate | contradiction].
   Qed.
 
+  Lemma CoPair_sym k a b : CoPair k a b -> CoPair k b a.
+  Proof.
+    intros (c & c' & H1 & H2 & H3); exists c', c; split; [exact H2|]; split; [exact H1|].
+    intros k' H H'; exact (H3 k' H' H).
+  Qed.
+
+  (** The earlier, larger relation: only a component with itself was exempt. *)
+  Lemma copair_exempt k a b : CoPair k a b ->
+    exists c c', OpAt k a (cbody c) /\ OpAt k b (cbody c') /\ (c = c' -> provs Σ (prog c) = []).
+  Proof.
+    intros (c & c' & H1 & H2 & H3); exists c, c'; split; [exact H1|]; split; [exact H2|].
+    intros E; subst c'; destruct (provs Σ (prog c)) as [|k' l]; [reflexivity|].
+    exfalso; exact (H3 k' (or_introl eq_refl) (or_introl eq_refl)).
+  Qed.
+
+  (** Two components that provide nothing always may meet. *)
+  Lemma copair_noprov k a b c c' : OpAt k a (cbody c) -> OpAt k b (cbody c') ->
+    provs Σ (prog c) = [] -> CoPair k a b.
+  Proof. intros H1 H2 E; exists c, c'; split; [exact H1|]; split; [exact H2|]; rewrite E; intros _ []. Qed.
+
   (** Operations of two present fibers at one key may meet. *)
   Lemma copair_wf (γ : State) m fm m' fm' k a b :
     WF γ -> m <> m' -> fibers γ m = Some fm -> fibers γ m' = Some fm' ->
     OpAt k a (cbody (fcomp fm)) -> OpAt k b (cbody (fcomp fm')) -> CoPair k a b.
   Proof.
     intros W Hne Hm Hm' Ha Hb; exists (fcomp fm), (fcomp fm'); split; [exact Ha|]; split; [exact Hb|].
-    intros E; apply overlaps_self.
     pose proof (wf_disjoint K_eq_dec Σ prog γ W m m' fm fm' Hne Hm Hm') as D.
-    unfold fprovs in D; rewrite <- E in D; exact D.
+    unfold fprovs in D; exact (disjoint_overlaps _ _ D).
   Qed.
 
   Lemma OpIn_Sub a P Q : Sub P Q -> OpIn a P -> OpIn a Q.

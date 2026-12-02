@@ -95,7 +95,7 @@
    路径都提供声明的键）本来就允许程序在某些路径上失败，不用改。
 
    **第 2 层（已完成）：两次执行的失败集合相同。** `IdealFail.v`（约 120 行）与 `FailCrux.v`（约 900 行），
-   没有新公理。主定理 `vconfluence_failures`：从可达状态出发、只走生命周期步（含 `VClear`）、终于 quiet 的
+   没有新公理。主定理 `vconfluence_failures`：从不经 `O-React` 可达的状态出发、只走生命周期步（含 `VClear`）、终于 quiet 的
    两次执行，失败的 fiber 相同，fiber 集合、组件、Active 集合、每个键的提供者也相同。
 
    | 步骤 | 内容 | 名字 |
@@ -147,8 +147,9 @@
      无 target、Active（理想轨迹走到 `Done`）、失败（理想轨迹失败）三类，两次执行中它看到同样的初始状态，
      所以类别相同；
    - `final_agree`：根对应的两个终态在重命名意义下一致，失败的 fiber 也对应（`AgreeL` 多一项）；
-   - `vspawn_confluence`：从可达状态出发、只走生命周期步（含 `VClear`）、终于 quiet 的两次执行在重命名意义下
-     一致。`VClear` 即 `O-Reset`，补证了它保持 `SLInv` 与根 fiber（`sl_oreset`、`rk_oreset`）。
+   - `vspawn_confluence`：从不经 `O-React` 可达、且满足 `SLInv` 的状态出发、只走生命周期步（含 `VClear`）、终于
+     quiet 的两次执行在重命名意义下一致。`SLInv` 与核心 `spawn_confluence` 的前提相同，不能由可达性卸下：处置一个
+     spawn 出的子 fiber（`O-Dispose` 不限根）会使它不成立；只处置根的编排（`DynamicF.v`）保持它。`VClear` 即 `O-Reset`，补证了它保持 `SLInv` 与根 fiber（`sl_oreset`、`rk_oreset`）。
 
    **与编排交错（已完成，`DynamicF.v`）。** 对应核心 `Dynamic.v`（论文定理 80）。执行 `DRunV` 允许生命周期步与
    `VClear` 出现在任何位置，编排输入（插入、dispose、restart、reset）按顺序出现。核心的根账本 `Ledger` 与各条

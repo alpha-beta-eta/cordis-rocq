@@ -21,7 +21,7 @@ DESIGN、EXTENSIONS、ROUTES 中每一处描述;对可疑的前提写小证明�
 | E1 | `dynamic_agree_perm` 等 4 条 | 夸大 | 结论 `exists π` 没写 π 单射,`AgreeL` 本身不排除把两个根粘成一个 | 已改:结论加上 π 单射 |
 | M1 | `NoMigration.v` | 夸大 | "没有可迁移的状态"需要 `UniformInv`、`RevAfter`;没有它们时有反例 | 已改 |
 | E2 | `Ext/Emit.v` | 夸大 | "O1、O4、O5 按构造成立"没有形式内容;O2 无定义;O3 只比较历史 | 已改 |
-| O1 | 可选依赖的服务假设 | 前提偏强 | 同一提供者的两个变体被当作两个可能相遇的组件 | 已改(文档注明);定义待议 |
+| O1 | 可选依赖的服务假设 | 前提偏强 | 同一提供者的两个变体被当作两个可能相遇的组件 | 已改:`CoPair` 豁免提供集合相交的一对(第 6 节) |
 | O2 | 可选依赖 E1f | 夸大 | "处理器也可以有可选依赖"对合流是空的(合流不含 `O-React`) | 已改 |
 | 其他 | 见下 | 夸大 / 文档不一致 | 二十余处较小的问题 | 多数已改 |
 
@@ -262,7 +262,7 @@ README:"最后一个输入之后,每种调度都终止,quiet 的终点 settled �
 
 没有发现错误的定理。
 
-**O1. 同一提供者的两个变体被当作两个组件。严重程度:前提偏强。[已验](文档已注明)**
+**O1. 同一提供者的两个变体被当作两个组件。严重程度:前提偏强。[已验](已改,见第 6 节)**
 - 位置:所有对 `Recovery.CoPair Σ prog'` 陈述服务假设的定理:`xstate_confluence`、`xspawn_confluence`、
   `xdynamic_*`、`xrecovery_*`,以及经 `Covers Σ prog' G` 的 `xsum_confluence`、`xsum_recovery`。
 - `CoPair` 的豁免是 `c = c' -> provs (prog c) = []`。`prog'` 的组件是 `(c, S)`,所以同一个提供键的 `c` 的两个变体
@@ -331,12 +331,12 @@ EXTENSIONS 一致;`xsum_*` 的打包与节前提一致。`xspawn_confluence`、`
 |---|---|---|---|
 | — | errors 的失败合流 | 无问题 | 前提不矛盾、不空真:构造了 fiber 确实失败、全部前提成立的实例 **[已验]** |
 | — | keys 的 `kdynamic_confluence` | 无问题 | 对 `Examples.v` 的表证明了全部前提,代入一对调度不同、有并列与优先级、有私有键的真实执行 **[已验]** |
-| K1 | keys `HRI`、`HCom` | 前提偏强;DESIGN 2.3/2.4 夸大 | 相遇关系按名字、对全部 `XC` 记录计,私有键上的操作也算相遇,有程序满足核心版却不满足 keys 版 **[已验]** |
+| K1 | keys `HRI`、`HCom` | 前提偏强(已改,见第 6 节);DESIGN 2.3/2.4 夸大 | 相遇关系按名字、对全部 `XC` 记录计,私有键上的操作也算相遇,有程序满足核心版却不满足 keys 版 **[已验]** |
 | K2 | keys `kSub` + `Hrank` | 前提偏强(未写明) | 导出者与它的 Global 消费者不能有公共祖先:插件包内部不能用子插件导出的服务 **[已验]** |
 | K3 | keys `KAbove` | 前提偏强;README 夸大 | 秩按原始名字算,两个分支各有同名私有提供者的程序被进展与合流排除;词法证书只救了改名表的终止 **[已验]** |
 | F1 | errors 失败合流 | 夸大 | DESIGN 说一致"包括失败的标记与视图",定理只比较是否失败 |
 | F5 | `Queue.v`、ROUTES、errors/README | 文档不一致 | "#358 排队后只有一种结局"只有一条执行;穷举确认在该前缀后确实只有一种结局 **[已验]** |
-| F6 | errors 合流定理 | 前提偏强(未写明) | "从可达状态出发"要求前缀无 `O-React`;`vspawn_confluence` 多一个未卸下的 `SLInv vs0` |
+| F6 | errors 合流定理 | 文档不一致 | "从可达状态出发"要求前缀无 `O-React`,`vspawn_confluence` 还要 `SLInv vs0`(与核心相同,不可卸下) |
 | 其他 | 见下 | 夸大 / 文档不一致 | 十余处较小的问题 |
 
 两个目录的主定理都 `Closed under the global context`(errors 38 条;keys 除下面 K4 所列外)。文档中出现的 Rocq 名字都存在。
@@ -365,8 +365,9 @@ errors/README:32、DESIGN:291、ROUTES:83 说 `Queue.v` 证明了排队后只有
 
 **F6. "从可达状态出发"的未写明限制。前提偏强。**
 `FailConf.v:396`、`StateConfF.v:469`、`SpawnConfF.v:1197` 的前缀都要求 `NoReact ls0`;这与核心一致(见 O2),但 errors 的文档写的是
-"从可达状态出发"。`vspawn_confluence` 还要 `SLInv (vcore vs0)`,它沿执行保持(`DynamicF.drunv_inv` 就这样用),这里却没有卸下。
-**提议**:文档注明"不经 `O-React` 可达";仿 `drunv_inv` 卸下 `SLInv`。
+"从可达状态出发"。`vspawn_confluence` 还要 `SLInv (vcore vs0)`。(更正:审查时以为它沿执行保持、可以卸下;实际上
+`O-Dispose` 不限于根,处置一个 spawn 出的子 fiber 就破坏它,`DynamicF.drunv_inv` 能保持它是因为编排只处置根。它与核心
+`spawn_confluence` 的前提相同,不是多余的。)**处理**:见第 6 节。
 
 **其余:**
 
@@ -438,3 +439,44 @@ errors/README:32、DESIGN:291、ROUTES:83 说 `Queue.v` 证明了排队后只有
 
 cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resource`、`Queue`、`Async`、`SpawnConfF`、`DynamicF` 等与
 `CordisKeys`。上面没有让这些定理空真或错误的发现;K1–K3 是前提偏强,lint 用到这些定理时继承同样的限制。
+
+## 6. 修正前提偏强的几处(2026-12-02)
+
+本节处理第 2、5 节中严重程度为"前提偏强"的发现。
+
+### 6.1 `CoPair`:豁免提供集合相交的一对(修正 K1、O1)
+
+- **改动**(`Recovery.v`):原先 `CoPair k a b := exists c c', OpAt k a (cbody c) /\ OpAt k b (cbody c') /\ (c = c' -> provs c = [])`,
+  只豁免"同一个组件"。现在第三个合取项是 `forall k', In k' (provs c) -> ~ In k' (provs c')`:提供集合不相交。
+- **为什么是对的**:核心证明里 `CoPair` 都由状态良好时两个不同 fiber 的操作引入(`copair_wf`,`RecoveryDep` 的
+  `not_both_copaird` 同理);那里由 `wf_disjoint` 得到的恰好是两者的提供集合不相交,原先的定义只用了它的一个特例。新关系是旧关系的子集(`copair_exempt`),所以每条以服务假设为前提
+  的定理(合流档的 `HRI`、`HCom`、`HNoRej`,恢复档的 `Covers`、`Hind`)前提都变弱,结论不变。
+- **效果**:
+  - O1:可选依赖的表 `prog'` 中,同一提供者的两个变体 `(c, S1)`、`(c, S2)` 提供同样的键,不再算相遇。
+  - K1:keys 的 `prog'` 中,两条作用域相同、都提供名字的记录(同一 fiber 先后的两条)不再相遇;私有键上提供者不与自己相遇。
+    第 5 节 K1 的反例(私有地提供名字 1,先注册再查询)现在一对相遇的操作也没有,`HRI`、`HCom` 平凡成立 **[已验]**。
+  - 仍然按名字计的部分:keys 中任何以 `Local y` 依赖的组件都算可能读到任何作用域上的私有键 `y`(记录的 `env` 任意),见
+    keys/DESIGN.md 2.5。要去掉它,需要只对可实现的记录量化,见 6.3。
+- **改到的证明**:`Recovery.v`(定义、`CoPair_sym`、`copair_wf`,新增 `disjoint_overlaps`、`copair_exempt`、`copair_noprov`)、
+  `RecoveryDep.v`(`CoPairD` 同样改,`not_both_copaird`)、`Ext/Hygiene.v`(两处经 `copair_exempt` 取旧形式)。核心、
+  `errors/`、`keys/` 全部重新构建通过。
+- **对 cordis-lint**:它钉住的旧版本不受影响;升级 submodule 后,它的证明中按旧形式拆 `CoPair` 的地方要改用 `copair_exempt`,
+  构造 `CoPair` 的地方要给出不相交。陈述只会变弱。
+
+### 6.2 只需写明的几处
+
+- **F6**(errors):`NoReact` 与核心一致(合流不含 `O-React`);`SLInv` 与核心 `spawn_confluence` 的前提相同,处置子 fiber 会破坏它。
+  两者都不是多余的。errors/DESIGN.md 第 2 层与 `vspawn_confluence` 一条已写明。
+- **K2**(keys):"导出者与它的 Global 消费者不能有公共祖先"大概不是证明上的限制:若 p 以 `Global y` 依赖、又 spawn 一个导出 y
+  且优先级更高的 e,e 一旦 Active,p 的选择就过时,p 重新加载撤掉 e,选择又回到原来的导出者,如此往复;秩排除的正是这种
+  执行 **[推断]**。keys/DESIGN.md 2.5 与 README 已写明这条限制及其对 Cordis 写法的影响。
+
+### 6.3 没有修的
+
+- **K3**(keys,按名字的秩)。`KAbove` 来自核心对 `prog'` 的秩义务,而核心的义务对全部组件量化;`prog'` 的组件包括 `env`、`sel`
+  任意的记录,所以秩只能按名字算:两个分支的同名私有提供者,在任意 `env` 下都可能互为提供者与依赖者。要改成按作用域的秩,
+  需要核心的秩义务只对可实现的组件成立(或者让 `prog'` 把不可实现的记录变成空组件,而"可实现"要能判定,`env` 由祖先组件
+  决定,作用域里没有记下祖先的组件),再沿可达状态带着这个性质。这是 keys 的设计改动,不是局部修正;词法证书
+  (`ScopedLexicalRank.v`)是另一条路,还差回到源表的模拟。已在 keys/README 与 DESIGN 2.5 写明。
+- 第 2 节的几处较小的前提偏强(`nested_reachable` 带着多余的前提、`xHK`/`xTotal` 对所有 `T` 量化、`NoMigration` 的
+  `UniformInv` 可能强于需要)本次没有动。

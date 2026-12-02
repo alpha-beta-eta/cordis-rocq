@@ -56,7 +56,8 @@ Section RecoveryDep.
 
   (** ** The narrower set of pairs *)
   Definition CoPairD (k : K) (a b : Op Σ) : Prop :=
-    exists c c', OpAt Σ k a (cbody c) /\ OpAt Σ k b (cbody c') /\ (c = c' -> cprovs c = []) /\
+    exists c c', OpAt Σ k a (cbody c) /\ OpAt Σ k b (cbody c') /\
+                 (forall k', In k' (cprovs c) -> ~ In k' (cprovs c')) /\
                  ~ (In k (cdeps c) /\ In k (cprovs c')).
 
   Lemma copaird_copair k a b : CoPairD k a b -> CoPair Σ prog k a b.
@@ -183,9 +184,8 @@ Section RecoveryDep.
   Proof.
     intros W Hxn Hn Hx Hai Ha Hnot.
     exists (fcomp fn), (fcomp f); split; [exact Hai|]; split; [exact Ha|]; split; [|exact Hnot].
-    intros E; apply (overlaps_self K_eq_dec).
     pose proof (wf_disjoint K_eq_dec Σ prog γ W n x fn f (fun E' => Hxn (eq_sym E')) Hn Hx) as D.
-    unfold fprovs in D; rewrite <- E in D; exact D.
+    unfold fprovs in D; exact (disjoint_overlaps K_eq_dec _ _ D).
   Qed.
 
   Theorem shift_ok_dep (γ : State) :

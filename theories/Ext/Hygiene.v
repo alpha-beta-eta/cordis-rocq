@@ -234,7 +234,7 @@ Section Hygiene.
 
   Theorem hyg_covers : ReadsOwn -> Covers CS hprog hyg_meet.
   Proof.
-    intros RO k a b (c & c' & Ha & Hb & Hp).
+    intros RO k a b Hcp; destruct (copair_exempt _ _ _ _ _ Hcp) as (c & c' & Ha & Hb & Hp).
     destruct a as [e|q x], b as [e'|q' x']; cbn; try exact I.
     - destruct (read_shape c' k q' x' RO Hb) as (-> & Hpub & Hprov).
       pose proof (proj1 (hprog_tagged c k _ Ha)) as Ht; cbn in Ht.
@@ -248,7 +248,7 @@ Section Hygiene.
   Proof.
     intros RO CSg k a b Hcp.
     pose proof (hyg_covers RO k a b Hcp) as Hm.
-    destruct Hcp as (c & c' & Ha & Hb & Hp).
+    destruct (copair_exempt _ _ _ _ _ Hcp) as (c & c' & Ha & Hb & Hp).
     destruct a as [e|q x], b as [e'|q' x']; cbn in Hm |- *; try exact Hm.
     intros ->.
     destruct (hprog_tagged c k _ Ha) as [Ht (a0 & Ha0 & Ea0)].
