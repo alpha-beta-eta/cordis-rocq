@@ -5,6 +5,7 @@ theories/Twisted.v
 theories/EffectFun.v
 theories/Independence.v
 theories/Service.v
+theories/Reversible.v
 theories/Services/Registry.v
 theories/Services/EventBus.v
 theories/Observe.v
@@ -39,6 +40,8 @@ theories/ProvCheck.v
 theories/RecoveryDep.v
 theories/Structured.v
 theories/Predict.v
+theories/TwoPhase.v
+theories/NoMigration.v
 theories/Services/Tiers.v
 theories/Services/ContribConf.v
 theories/Examples/LiveReadSchedules.v

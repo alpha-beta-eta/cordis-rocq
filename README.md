@@ -34,7 +34,12 @@ of dsh plugins; plugins' business logic is out of scope.
   test for service operations with awaits (`linear.mjs`).
 - [tla/](tla/): a bounded TLA+ model of the calculus and of Cordis-like implementations, checked with TLC: a
   two-phase `L-Begin` refines the calculus only with an epoch recheck at commit (without it, the stale-view TOCTOU of
-  DESIGN D6), and concurrent disposers break recovery once a fiber's undo items do not commute (difference e).
+  DESIGN D6), and concurrent disposers break recovery once a fiber's undo items do not commute (difference e). A
+  local-rollback variant (`Rewind.tla`) stays safe and reaches the same final state as a full reload, provided a
+  rewinding fiber may always fall back to a full unload.
+- [iris/](iris/): the unloading guard implemented in HeapLang (reference count, CAS, explicit free) and proved safe in
+  Iris: a client reference keeps the state allocated, and a client running in parallel with the withdrawing owner never
+  gets stuck (`client_and_owner_safe`). Own build; the core does not depend on Iris.
 - [difftest/](difftest/): differential testing of the calculus against Cordis. Plugins generated from
   one specification run on the real Cordis (dsh's vendored copy and upstream); every lifecycle event is
   replayed on `step` extracted from `Calculus.v`, and the states are compared. About 270 000 orchestration
@@ -76,6 +81,7 @@ sh build.sh
 | `Prelude.v` | composition, monoids |
 | `Twisted.v`, `EffectFun.v`, `Independence.v` | §3.1 and §3.4.1 (map below) |
 | `Service.v` | service specifications: well-behaved operations, revert-independence, commutation, omission |
+| `Reversible.v` | recovery as causal consistency (Lanese–Phillips–Ulidowski): from the Loop Lemma and the Square Property, rewriting a trace by swaps of independent steps and cancellations keeps it runnable and its end ≃; on a service store, `Witnessed` is the Loop Lemma and `RevertIndep` the Square Property, and `omission` is an instance (`rews_cofinal`, `store_loop`, `store_square`, `omission_lpu`) |
 | `Observe.v` | observational equivalence: indistinguishability is the coarsest admissible equivalence (§3.3.2) |
 | `Services/Registry.v`, `Services/EventBus.v` | a name-keyed registry; an ordered event bus with tokens |
 | `Services/RegistryConf.v`, `Services/Listeners.v` | the registry under the confluence hypotheses; listener registration up to order |
@@ -101,6 +107,8 @@ sh build.sh
 | `RecoveryDep.v` | recovery with a narrower service obligation: a dependent's operations on a provider's provision need not be revert-independent of the provider's own (`CoPairD`, `LoadFree`, `recovery_from_init_dep`, `summary_recovery_dep`); `Recovery.v` now names the two places its invariant uses independence (`ShiftOK`, `CommOK`) |
 | `Structured.v` | structure of executions: lifetimes nest along parent and dependency edges; a failure changes no other fiber's target except through retired children; every fiber resting Inactive at a settled state has a blame chain (`installed_closed`, `gone_forever`, `fail_step_local`, `unload_local`, `retire_local`, `blame_chain`) |
 | `Predict.v` | the final Active set computed from the component table, by recursion on rank (`predict_settled`, `predict_static`) |
+| `TwoPhase.v` | a runtime that prepares an operation and later commits it, landing (`L-Step`) or aborting (`L-Divert`), simulates the calculus, so the summary theorem's safety, liveness and recovery tiers hold of it (`rstep_sim`, `rrun_reachable`, `rt_wf`, `rt_live`, `rt_recovery`) |
+| `NoMigration.v` | when a provision is withdrawn its state is back at its initial value: unloading leaves nothing to migrate (`OpSrc`, `acc_step`, `withdraw_no_items`, `withdraw_initial`) |
 | `Services/Tiers.v` | the two tiers on three services: registry, listeners, a variable store |
 | `Ext/Optional.v`, `Ext/OptProgress.v` | extension: optional dependencies, by reduction to the core (`xstep_core`, `xstep_conservative`, `xwf_reachable`, `xquiet_settled`) |
 | `Ext/OptConfluence.v`, `Ext/OptState.v` | optional dependencies: confluence without spawn, control states and service states (`xcontrol_confluence`, `xstate_confluence`) |
@@ -151,6 +159,9 @@ sh build.sh
 | Why a fiber is not running: a finite chain ending at a key nobody provides or a failed provider | `Structured.v`: `blame_chain`, `blame_chain_reachable` |
 | The final Active set is predicted from the table before running | `Predict.v`: `predict_settled`, `predict_static` |
 | Reluctant optional references are not confluent | `Ext/Reluctant.v`: `reluctant_not_confluent` |
+| Causal consistency: rewriting by independent swaps and inverse cancellations keeps the end ≃ | `Reversible.v`: `rews_cofinal`, `omission_lpu` |
+| A two-phase runtime (land or abort) simulates the calculus | `TwoPhase.v`: `rstep_sim`, `rt_wf`, `rt_live`, `rt_recovery` |
+| Nothing to migrate at withdrawal | `NoMigration.v`: `withdraw_initial`, `withdraw_initial_reachable` |
 | A supervisor's retries do not change the outcome; rest_for_one along dependency edges | `Ext/Supervisor.v`: `sup_agree`, `sup_static`, `sup_rest_for_one` |
 
 ## Service coverage

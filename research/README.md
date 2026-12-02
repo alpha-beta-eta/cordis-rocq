@@ -22,7 +22,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | [recheck.md](recheck.md) 复核(2026-11-30) | 冻结读取的贡献服务对依赖者不再是共享可变状态,所以提前截断、就地重绑、局部回卷的主要障碍对这类服务不成立;守卫可能只需管 `UProv`(推测)。收窄 `Hind` 宜先做 `RevAfter` 一路。 |
 | [verification.md](verification.md) 验证与测试 | lockstep 模型测试适合测**运行时**,不适合测插件:插件是不透明的 TS,所以 checker 现有的自身比较判据要保留。合流定理保证无失败时落定状态唯一,因此抽取出的 `step` 在"落定"这个粒度上可以直接当 oracle。证明 Cordis 精化演算有四档路线,Iris 一档没有现成地基。 |
 
-## 现状(2026-11-30 核对;第一、二梯队状态 12-01 更新)
+## 现状(2026-11-30 核对;第一、二梯队状态 12-01 更新,第三梯队 12-02)
 
 调研写于 11-25。此后几天的工作没有照下面的课题排序做,包括 errors/、keys/、贡献键与 OPLIB、`Layer.v`、
 `CatalogExtension.v`、EDSL 的原语与 lint、difftest 的各组对拍。但其中有几项落在了课题上,也让报告里的几处说法过时。
@@ -122,7 +122,15 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 - 两段式运行时对演算的模拟(结构化并发 C3)。
 - Iris 精化证明(验证 T6);用连通图方法重证无死锁(会话 E)。
 
-截至 2026-11-30,这一梯队都未做。两段式运行时一项,EDSL 已经选定"落地"策略(见"现状"一节),但模拟定理没有。
+截至 2026-11-30,这一梯队都未做。2026-12-02 的状态:
+
+| 课题 | 状态 |
+|---|---|
+| LPU 公理框架(可逆 1) | 完成第 1–3 步:`theories/Reversible.v`。抽象的带独立关系的 LTS,由 Loop Lemma 与 Square Property 推出"按 ≍ 改写后的轨迹照样能跑,终点 ≃"(`rews_cofinal`);在服务存储上实例化,`Witnessed` 是 Loop Lemma(`store_loop`),`RevertIndep` 的两半是 Square Property(`store_square`);`Service.omission` 成为它的推论(`omission_lpu`)。第 4 步(演算的 `L-Step`/`L-Undo` 投影到这个 LTS,得到 `recovery_exact` 的第二个证明)未做 |
+| 局部回卷(增量 B) | 有界模型检测:`tla/Rewind.tla`。只对不提供键的 fiber 开放;撤到变化的键上的操作之下,保留其余,等这些键重新可见后从回卷点继续。TLC 在预算 6 上查出:安全、恢复、无死锁、收敛都成立,终态与整体重载相同(`Canonical`)。也查出一个设计上的必要条件:等待中的 fiber 必须随时可以退回整体卸载,否则它等的键若永不回来(提供者被 dispose),它永远停在 Loading。Rocq 里的扩展与合流证明未做 |
+| 持久状态与迁移(组件 C2) | 完成第 1 步:`theories/NoMigration.v`。撤回 provision 的那一步,它的状态 ≃ 创建时的初始状态(`withdraw_initial`、`withdraw_initial_reachable`),即核心演算卸载时没有可迁移的状态;用到一条新不变式 `OpSrc`(操作项指向视图里解析的 provision,或下方有自己的 `UProv`)。持久部分与 `O-Upgrade` 未做 |
+| 两段式运行时(结构化并发 C3) | 完成:`theories/TwoPhase.v`。prepare 之后 commit:落地即 `L-Step`,放弃即 `L-Divert`(只在目标离开承诺视图时),prepare 与丢弃过期的标记不动演算状态(`rstep_sim`);于是运行时的每个执行投影为演算的执行,汇总定理的安全、活性、恢复各层对两种策略都成立(`rt_wf`、`rt_live`、`rt_recovery`)。TLA+ 一侧的 `ImplRecheck` 是同一件事在有界模型上的版本 |
+| Iris(验证 T6、会话 E) | 第一步:`iris/Guard.v`。守卫在 HeapLang 里的实现(引用计数、CAS、`Free`),Iris 证明持有客户引用时状态未释放,充分性定理给出客户与撤回的拥有者并行时任何交错都不卡住(`client_and_owner_safe`)。与 `Calculus.step` 的精化、连通图方法未做 |
 
 ### 不建议做
 

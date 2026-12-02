@@ -15,6 +15,8 @@ expect() { # 模块 配置 期望 (pass 或要违反的性质名)
   case "$3" in pass) [ "$got" = pass ] || status=1 ;; *) echo "$got" | grep -q "$3" || status=1 ;; esac
 }
 expect MCCalc MCCalc.cfg pass
+expect MCRewind Rewind.cfg pass
+expect MCRewind RewindVacuity.cfg NeverKeeps
 expect MCImpl ImplRecheck.cfg pass
 expect MCImpl ImplNoRecheck.cfg IViewBound
 expect MCImpl ImplNoRecheckRefines.cfg "Action property"
