@@ -371,10 +371,23 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 
 最后一条就是论文"a reconciliation is complete once its instantiations and retirements have been issued"在扁平读法下的证明。
 
-**不覆盖:嵌套读法。** 实现里成员是 group fiber 的效应 (论文定义 52,#369 的三层 fiber):group 因依赖丢失而停下时,
-成员随之卸载。扁平读法里成员是持久的根,不会跟着停。嵌套读法要在扩展里加一个按子项对账的标签,难点在合流:
-对账会从累加器中间撤掉 `USpawn` 项 (`SLInv` 排除的情形,差异 q),存活成员保持旧顺序而新成员压在栈顶,
-所以终点只能在"重排彼此独立的 `USpawn` 项"之后与从头加载一致。
+**嵌套读法,按依赖编码 (已形式化)。** 实现里成员是 group fiber 的效应 (论文定义 52,#369 的三层 fiber):group 停下时
+成员随之卸载,group 回来时成员也回来。这里不用父子边,而用依赖边表达同样的嵌套:group 提供一个键 `gk`,每个成员都声明依赖它
+(`Hmem`)。成员仍是根,所以上面三条结论原样成立,而成员的生命期沿依赖边嵌在 group 之内 (`Structured.v` 的 `installed_closed`
+说的就是生命期沿父子边和依赖边嵌套)。
+
+| 结论 | 内容 | Rocq |
+|---|---|---|
+| 成员在 group 之内 | 任一良构状态 (所以发出执行到达的任一状态) 下,已安装的成员把 `gk` 解析到一个绑定,它的所有者 (group) 已安装,并且还持有撤回它的项。核心的 `unload_waits` 于是保证:还有成员解析它时,group 不撤销任何一项,成员在 group 的全部效应都还在时卸载 | `member_within_group` |
+| 随 group 停、随 group 回 | 发出执行的终态 (quiet、无失败) 里,成员 Active 当且仅当有 Active 的 fiber 提供 `gk`,且它声明的其他键都由 Active 的 fiber 提供。group 停下,成员就停;group 回来,成员也回来,不需要任何输入点名它们 | `group_scope` |
+
+与 spawn 子 fiber 的差别只在卸载次序:这里所有成员先停,group 才开始撤销;spawn 的子 fiber 则在父 fiber 按 LIFO 撤到对应的
+`USpawn` 项时逐个退出。两者的终点相同。
+
+**不覆盖:按 spawn 嵌套的严格版本。** 成员是 group 累加器里的 `USpawn` 项时,按 id 对账会从累加器中间撤掉子 fiber、
+在栈顶加入新的子 fiber,恰好破坏核心的三个不变式:`WF` 要求子 fiber 在父累加器里有对应的 `USpawn` 项,`SLInv` 要求
+Active fiber 的 spawn 项都活着 (差异 q),`EPInv` 要求累加器对得上 body 的轨迹。`SpawnConf.v` 的合流证明因此用不上,
+要在新的不变式下重证,终点也只能在"重排彼此独立的 `USpawn` 项"之后与从头加载一致。这是单独的大课题,暂不做。
 
 ## 3. 交集生命期的效应 (`Ext/Intersect.v`、`Ext/IntersectLive.v`,已形式化)
 
@@ -485,7 +498,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | §5.2.1 Reconciliation:由定理 80,加载器"whatever instantiations and retirements … and in whatever order"都停在从头加载最终配置的状态 | 编排者扩展的 `dynamic_agree_perm`、`install_order` | **补上证明**。核心的 `dynamic_agree` 要求存活组件顺序相同,覆盖不到"任意顺序";`dynamic_agree_perm` 只要求存活组件是同一个多重集 |
 | §4.4 Configuration:修订是退役、卸载、移除、重新插入的组合,终点等于从头加载修订后的配置 | `self_update` (即核心的 `static_assembly`) | **一致**。论文在同一名字上重新插入,这里用新名字,按插入序号标号;合流本来就在重命名意义下成立 |
 | §5.2.1:组件修改自己的配置或禁用自己时,改动写回它的条目 | 编排者 O4:自更新走持久配置,不在自己的启动程序里自我重启 | **一致**。论文覆盖了作为效应的实例化 (定义 52:迭代取 O-Insert,逆是 O-Retire,group 与 include 是建立在它之上的普通组件),即本仓库的 spawn;没有覆盖比创建者活得久的持久安装 (插件市场),也没有对"一个插件改别的插件的条目"提出义务。O1–O5 与 2.5 节是本文按审计加的 |
-| §5.2.1:loader 按字段挑最不打扰的做法 (group 按 id 差分成员),只按终点衡量 | group 的对账 (2.6 节) | **补上证明 (扁平读法)**。`reconcile_complete`;嵌套读法未做 |
+| §5.2.1:loader 按字段挑最不打扰的做法 (group 按 id 差分成员),只按终点衡量 | group 的对账 (2.6 节) | **补上证明**。`reconcile_complete`;嵌套读法按依赖编码 (`member_within_group`、`group_scope`),按 spawn 嵌套的严格版本未做 |
 | §4.4 Configuration:"one such component bound to two payloads is two components" | 交集生命期:处理器族的实例 `h e` 各是一个组件 | **同一想法,用在别处**。论文把载荷绑定在插入时 (配置),这里绑定在反应时 (事件载荷)。论文没有 `O-React`,交集生命期是新的 |
 | §4.4 Configuration、定理 70:L-Unload 的守卫让撤回排在它引起的停用之后 | 核心的 `held`,交集生命期的 `unload_blocked_i` | **依赖它**。效应在 agent 上下文的任何部分拆除之前撤销,正是因为整个卸载被守卫停住 |
 | §5.1.4 Algorithm 6:经代理读未声明的键抛 `UNDECLARED_ACCESS`,而 `ctx.get` "never fails" | 可选依赖 | **论文未覆盖**。审计中的 S1/C2 写法正是绕道 `ctx.get`;可选依赖给它一个有保证的形式 |
@@ -504,7 +517,8 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E2 | 编排者义务与四层打包;置换版 `dynamic_agree` | 已完成 (`Ext/Orchestrator.v`) |
 | E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (2.5) | 已完成 (`Ext/Emit.v`) |
 | E2b | group 的对账,扁平读法 (2.6) | 已完成 (`Ext/Reconcile.v`) |
-| E2c | group 的对账,嵌套读法 (2.6 "不覆盖") | 未做 |
+| E2c | group 的对账,嵌套读法按依赖编码 (2.6) | 已完成 (`Ext/Reconcile.v`) |
+| E2d | group 的对账,按 spawn 嵌套的严格版本 (2.6 "不覆盖") | 暂不做 |
 | E3 | 带参数的反应与交集生命期 | 已完成 (`Ext/Intersect.v`、`Ext/IntersectLive.v`) |
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |

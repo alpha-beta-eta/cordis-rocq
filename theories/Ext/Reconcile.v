@@ -27,13 +27,18 @@
       survivors and [L] from scratch. This is the paper's claim (§5.2.1,
       after Theorem 80) for the group's keyed diff, in the flat reading.
 
-    Not covered: the nested reading, where members are effects of the
-    group's fiber (a group stopping for a lost dependency stops its
-    members); see docs/EXTENSIONS.md, section 2.6. *)
+    The nested reading by a key ([member_within_group], [group_scope]):
+    the group provides a key every member declares, so members stop with
+    the group and come back with it, while staying roots.
+
+    Not covered: members as spawned children of the group's fiber, where
+    the keyed diff removes [USpawn] items from the middle of an
+    accumulator; see docs/EXTENSIONS.md, section 2.6. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
-  Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic Compose Summary.
+  Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic Compose Summary
+  Structured.
 From Cordis Require Import Ext.Orchestrator Ext.Emit.
 Import ListNotations.
 
@@ -459,3 +464,76 @@ Section Complete.
     exact (reconcile_outcome C_eq_dec mem R L (bdis_prefix R _ γ rs D) NL).
   Qed.
 End Complete.
+
+(** ** Members nested in the group by a key
+
+    The nested reading by dependency: the group provides a key [gk] and
+    every member declares it. Members stay roots, so everything above
+    holds unchanged, and their lifetimes nest in the group's along the
+    dependency edge:
+    - [member_within_group]: at every well-formed state (so every state an
+      emitting execution reaches, [emit_wf]), an installed member resolves
+      [gk] to a binding whose owner, the group, is installed and still
+      holds the item that withdraws it. The core's [unload_waits] then
+      keeps the group from undoing anything while a member still resolves
+      it: members tear down against all of the group's effects.
+    - [group_scope]: at a final state of an emitting execution, a member
+      is Active exactly when an Active fiber provides [gk] and its other
+      declared keys are provided by Active fibers. A group that stops
+      stops its members; when it is back, they are back, with no input
+      naming them.
+    The teardown order differs from spawned children: every member stops
+    before the group undoes anything, instead of one by one in LIFO
+    order. *)
+Section GroupKey.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation Input := (@Input C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation life := (life Σ).
+  Local Notation fcomp := (Calculus.comp Σ).
+  Local Notation cdeps c := (deps Σ (prog c)).
+  Local Notation cprovs c := (provs Σ (prog c)).
+
+  Variable gk : K.
+  Variable mem : C -> bool.
+  Hypothesis Hmem : forall c, mem c = true -> In gk (cdeps c).
+
+  Theorem member_within_group (γ : State) m fm :
+    WF K_eq_dec Σ prog γ -> fibers γ m = Some fm -> mem (fcomp fm) = true ->
+    is_installed Σ (life fm) = true ->
+    exists b fo, binds Σ γ gk = Some b /\ In (gk, pid Σ b) (view_of Σ (life fm)) /\
+      owner Σ b <> m /\ fibers γ (owner Σ b) = Some fo /\ is_installed Σ (life fo) = true /\
+      In (UProv Σ gk (pid Σ b)) (acc_of Σ (life fo)).
+  Proof.
+    intros W Hm Mm Ii.
+    pose proof (wf_view_keys K_eq_dec Σ prog γ W m fm Hm Ii) as Hk.
+    assert (Hin : In gk (map fst (view_of Σ (life fm))))
+      by (rewrite Hk; unfold fdeps; exact (Hmem _ Mm)).
+    apply in_map_iff in Hin as ([k p] & Ek & Hkp); cbn in Ek; subst k.
+    destruct (proj2 (installed_closed K_eq_dec Σ prog γ m fm W Hm Ii) gk p Hkp)
+      as (b & fo & Hb & Hp & Ho & Hfo & Hio & Hu).
+    subst p; exists b, fo; repeat split; assumption.
+  Qed.
+
+  Theorem group_scope E (emit : C -> E -> list Input -> list Input) Kb rank Rb
+      (γ : State) rs h p n f :
+    Obligations Σ prog Kb rank Rb -> TotalProv Σ prog ->
+    ERun K_eq_dec Σ prog E emit (@init K Σ C) [] [] [] γ rs h p ->
+    quiet K_eq_dec Σ prog γ -> NoFailed Σ γ -> fibers γ n = Some f -> mem (fcomp f) = true ->
+    (is_active Σ (life f) = true <->
+     (exists g fg, fibers γ g = Some fg /\ is_active Σ (life fg) = true /\ In gk (cprovs (fcomp fg))) /\
+     (forall k, In k (cdeps (fcomp f)) -> k <> gk ->
+        exists m fm, fibers γ m = Some fm /\ is_active Σ (life fm) = true /\ In k (cprovs (fcomp fm)))).
+  Proof.
+    intros O Tot R Q NF Hn Mf.
+    destruct (drun_labels K_eq_dec Σ prog _ _ _ _ _ (erun_init K_eq_dec Σ prog E emit _ _ _ _ R)) as (ls & Hls).
+    pose proof (cinv0_reachable K_eq_dec Σ prog Kb ls γ (proj1 O) Tot Hls) as CI.
+    pose proof (proj2 (summary_live K_eq_dec Σ prog Kb rank Rb γ O (ex_intro _ ls Hls)) Q) as St.
+    rewrite (active_iff K_eq_dec Σ prog Kb γ n f CI St NF Hn); split.
+    - intros H; split; [exact (H gk (Hmem _ Mf))|]; intros k Hk _; exact (H k Hk).
+    - intros [Hg Ho] k Hk; destruct (K_eq_dec k gk) as [->|Hne]; [exact Hg | exact (Ho k Hk Hne)].
+  Qed.
+End GroupKey.
