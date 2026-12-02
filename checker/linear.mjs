@@ -71,17 +71,19 @@ function linearizable(h) {
 }
 
 async function trial(name, make) {
-  let bad = null, ran = 0
+  let bad = null, ran = 0, hits = 0, ops = 0
   for (let r = 0; r < ROUNDS; r++) {
     const rnd = mulberry(1000 + r)
     const clients = 2 + (r % 2), perClient = 2 + (r % 3)
     const store = await make(rnd)
     const h = await history(store, rnd, clients, perClient, ['a', 'b'])
     ran++
+    ops += h.length
+    hits += h.filter((e) => e.f === 'get' && e.out !== undefined).length
     if (store.dispose) await store.dispose()
     if (!linearizable(h) && (bad === null || h.length < bad.length)) bad = h
   }
-  return { name, ran, bad }
+  return { name, ran, bad, hits, ops }
 }
 
 const show = (h) => h.slice().sort((x, y) => x.inv - y.inv)
@@ -110,11 +112,11 @@ async function credentials() {
 const results = real ? [await credentials()]
   : [await trial('SnapshotStore (read, await, write back)', async (rnd) => new SnapshotStore(rnd)),
      await trial('QueuedStore (one operation chain)', async (rnd) => new QueuedStore(rnd))]
-const md = ['# 线性一致性测试 (checker/linear.mjs)', '', `每个对象 ${ROUNDS} 段随机历史, 2–3 个并发客户端, 每个 2–4 个操作, 两个键。`, '']
+const md = ['# 线性一致性测试 (checker/linear.mjs)', '', `每个对象 ${ROUNDS} 段随机历史, 2–3 个并发客户端, 每个 2–4 个操作, 两个键。读到值的 get 个数一并列出, 说明历史确实观察到了写。`, '']
 for (const r of results) {
   if (r.skip) { md.push(`- ${r.skip}`); console.log(r.skip); continue }
-  const line = r.bad ? `${r.name}: NOT linearizable (shortest violating history: ${r.bad.length} operations)` : `${r.name}: linearizable in all ${r.ran} histories`
-  console.log(line); md.push(`## ${r.name}`, '', r.bad ? `不可线性化。最短的违例历史 (${r.bad.length} 个操作, [调用, 返回] 为逻辑时刻):` : `${r.ran} 段历史全部可线性化。`, '')
+  const line = (r.bad ? `${r.name}: NOT linearizable (shortest violating history: ${r.bad.length} operations)` : `${r.name}: linearizable in all ${r.ran} histories`) + ` (${r.ops} operations, ${r.hits} gets saw a value)`
+  console.log(line); md.push(`## ${r.name}`, '', (r.bad ? `不可线性化。最短的违例历史 (${r.bad.length} 个操作, [调用, 返回] 为逻辑时刻):` : `${r.ran} 段历史全部可线性化。`) + ` 共 ${r.ops} 个操作, ${r.hits} 个 get 读到了值。`, '')
   if (r.bad) md.push('```', show(r.bad), '```', '')
   if (r.bad) console.log(show(r.bad))
 }

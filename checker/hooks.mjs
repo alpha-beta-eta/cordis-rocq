@@ -202,6 +202,13 @@ export async function resolve(specifier, context, next) {
       if (existsSync(fileURLToPath(alt))) return { url: alt.href, shortCircuit: true }
     }
     if (specifier.startsWith('.') || specifier.startsWith('/') || specifier.startsWith('node:')) throw e
+    // CHECK_REAL_DEPS=1: dsh 仓库没装依赖时, 先到 .tools/node_modules 找, 再退到桩 (linear.mjs --credentials 要真的
+    // yaml 与 chokidar). 默认不开, 别的检查照旧用桩, 结果不变.
+    if (process.env.CHECK_REAL_DEPS === '1') {
+      try {
+        return await next(specifier, { ...context, parentURL: pathToFileURL(path.join(here, '.tools/package.json')).href })
+      } catch {}
+    }
     const { names, hasDefault } = importedNames(context.parentURL, specifier)
     const q = new URLSearchParams({ names: names.join(','), d: hasDefault ? '1' : '0', from: context.parentURL ?? '' })
     return { url: `cordis-check-stub:${specifier}?${q}`, shortCircuit: true }

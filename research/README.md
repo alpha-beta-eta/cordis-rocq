@@ -112,7 +112,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | 7 | 监督者作为编排扩展 | 结构化并发 C2 | `scomps` 不看 `IReset`/`IRestart`,所以"重启的次数与时机不影响合流"几乎可以直接由 `dynamic_agree` 得到 | 完成(2026-12-01,`theories/Ext/Supervisor.v`):预算内的重置与重启是编排输入(`srun_drun`),终态与重试的次数、时机无关并等于静态组装(`sup_agree`、`sup_static`),rest_for_one 由目标完成(`sup_rest_for_one`)。升级(预算用完时 dispose)与监督非根 fiber 未做 |
 | 8 | 沿依赖边收窄 `Hind`,证明多个 fiber 整体撤销的恢复精确性 | 可逆 2 | 减弱服务义务;依赖第 2 项的嵌套引理 | 部分(2026-12-01,`theories/RecoveryDep.v`):按操作对收窄了一个方向:依赖者待撤的逆对提供者自己的操作不必撤销独立(`CoPairD`;新不变式 `LoadFree`:Loading 的 fiber 的 provision 没有人解析)。反方向仍要 `Hind`:影子存储保留依赖者的操作而跳过提供者的,提供者的逆要挪过它们。`Recovery.v` 改成只在 `ShiftOK`、`CommOK` 两处用独立性,原有定理签名不变。按状态的一条(`RevAfter`)与多个 fiber 整体撤销仍未做 |
 | 9 | 能力化的 EDSL 运行时;余效应推断与跨插件相遇检查 | 效应 B、C | 让审计中的 S3 写法写不出来;把 `Covers G` 变成链接期检查 | 部分,又进一步(2026-12-01):SES 试验(EDSL.md 10.24)——lockdown 下 29 条运行时测试全过,闭包载荷可选在 Compartment 里加载,反例 8 项成立;交给载荷的对象 harden、npm 依赖、dsh 宿主在 lockdown 下能否运行未做。TS 静态扫描 `checker/scan.mjs`:未注入读取与撞名,与审计的 S1 判定 24/26 一致。EDSL 一侧的 `Covers G` 在贡献模型下由构造满足,未另做链接期检查 |
-| 10 | TLA+ 有界精化;服务操作的线性一致性测试 | 验证 T4、T3 | 回答"放宽某个原子性假设会不会坏"这类在 Rocq 里改起来很贵的问题 | 部分(2026-12-01):`tla/`——演算与 Cordis 式实现的有界模型,TLC 检查拆开的 Begin 加 epoch 复查精化演算、不复查即违反 `ViewBound`(D6 的 TOCTOU)、并发撤销违反恢复(差异 e);M7 的活锁未做。`checker/linear.mjs`——Wing–Gong 线性一致性检查,对照组上找到 4 个操作的丢写;对 dsh 真实的 credentials-local 还没跑(缺 `yaml`、`chokidar`) |
+| 10 | TLA+ 有界精化;服务操作的线性一致性测试 | 验证 T4、T3 | 回答"放宽某个原子性假设会不会坏"这类在 Rocq 里改起来很贵的问题 | 部分(2026-12-01):`tla/`——演算与 Cordis 式实现的有界模型,TLC 检查拆开的 Begin 加 epoch 复查精化演算、不复查即违反 `ViewBound`(D6 的 TOCTOU)、并发撤销违反恢复(差异 e);M7 的活锁未做。`checker/linear.mjs`——Wing–Gong 线性一致性检查,对照组上找到 4 个操作的丢写;dsh 真实的 credentials-local 200 段并发历史全部可线性化(webServer、tools、settings 等其余宿主服务未测) |
 
 ### 第三梯队:大,或者研究性质
 

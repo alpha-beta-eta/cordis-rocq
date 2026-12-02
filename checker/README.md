@@ -19,6 +19,7 @@ sh check.sh replay witnesses/*.json                # 重放见证 (全部复现�
 node --no-warnings --import ./register.mjs beyond.mjs [P2]   # 模板之外的序列 (读源码提出), 结果写到 reports/beyond.json
 node scan.mjs                                      # 静态扫描: 未注入读取与撞名, 写到 reports/scan.md
 node linear.mjs                                    # 线性一致性测试的对照组, 写到 reports/linear.md
+CHECK_REAL_DEPS=1 node --no-warnings --import ./register.mjs linear.mjs --credentials 200   # dsh 的 credentials-local
 ```
 
 并行度默认是 CPU 数的一半，可以用 `CHECK_JOBS` 改。`CHECK_CONTRIB=1` 打开贡献模式 ([../docs/CONTRIB.md](../docs/CONTRIB.md) 的 E6e)：所有登记都经调用者的 fiber，撞名不抛错而按多重集记下。`CHECK_OUT=<目录>` 把见证与报告写到别处，不碰 `witnesses/` 与 `reports/`。转译结果和 dsh 包索引缓存在 `.cache/` 下，删掉即可重建。
@@ -47,7 +48,7 @@ node linear.mjs                                    # 线性一致性测试的对
 | `require-hooks.mjs` | 对 CJS 的 `require` 做同样的事：补丁 `Module._resolveFilename`，桩是 `.cache/require-stubs/` 下的真实文件；dsh 包经一层薄壳给出 tsdown CJS 构建的形状 (只有 default 导出时是 default 本身) |
 | `beyond.mjs` | 模板之外的序列：读插件源码提出的组合 (服务交接、故障后重启、连续重启、事件分发、非默认配置)，各带预测与对照，用同一套判据判三次 |
 | `scan.mjs` | 静态扫描 (research/effects-coeffects.md 课题 C)：用 TypeScript 解析插件源码，收集 inject、对宿主服务的读取、provide 与字面的登记名，报告未注入读取 (S1) 与跨插件撞名 (R3)，并与审计的 S1 判定逐个比较。结果在 `reports/scan.md`：26 个审计过的插件中 24 个与审计一致，dsh-genui、dsh-image-gen 是误报 (bundle 里 vendored 的 dsh 库代码，或 Vue 组件)；语料内没有撞名 (审计找到的撞名都涉及宿主或语料外的插件)；slots 是扩展点，同一个槽有多个登记是预期的，单列。只认字面的键，是 lint，不是证明 |
-| `linear.mjs` | 服务操作的线性一致性测试 (research/verification.md T3)：并发客户端对带 await 的 key-value 服务发随机操作，用 Wing–Gong 回溯判定历史能否线性化。对照组 (`fixtures/linear/stores.mjs`)：先读快照、await、再写回的存储被抓到 (最短违例 4 个操作，丢写)，按 credentials-local 的纪律排成一条操作链的存储 300 段历史全部通过。`--credentials` 针对 dsh 真实的 credentials-local，需要 deepseek-harness 装好 `yaml` 与 `chokidar` (没装时 yaml 被换成吸收型桩，文档解析失败) |
+| `linear.mjs` | 服务操作的线性一致性测试 (research/verification.md T3)：并发客户端对带 await 的 key-value 服务发随机操作，用 Wing–Gong 回溯判定历史能否线性化。对照组 (`fixtures/linear/stores.mjs`)：先读快照、await、再写回的存储被抓到 (最短违例 4 个操作，丢写)，按 credentials-local 的纪律排成一条操作链的存储 300 段历史全部通过。`--credentials` 针对 dsh 真实的 credentials-local (文件锁加原子写，操作排成一条链)：200 段历史全部可线性化，其中 189 个 get 读到了写入的值。它要真的 `yaml` 与 `chokidar`：装到 `.tools/` (`cd .tools && npm install yaml@2 chokidar@5.0.0`)，再设 `CHECK_REAL_DEPS=1`，钩子会先到 `.tools/node_modules` 找、找不到才换成桩；不设时别的检查照旧用桩 |
 | `fixtures/` | 自测用的小插件：leaky (故障注入下泄漏)、stale (提供者重启后丢登记) 应被抓到，tidy 应判干净 |
 
 ## 动作与观察
