@@ -119,6 +119,8 @@ sh build.sh
 | `Ext/OptRecovery.v`, `Ext/OptTermination.v` | optional dependencies: recovery exactness and termination (`xrecovery_exact`, `xrecovery_from_init`, `xtermination`, `xtermination_reachable`) |
 | `Ext/Orchestrator.v` | extension: orchestrators as input sources; tiers 0–2 for orchestrated runs; confluence up to a permutation of the survivors (`orch_wf`, `orch_live`, `orch_recovery`, `dynamic_agree_perm`, `install_order`) |
 | `Ext/Supervisor.v` | supervisors as orchestration: resets and restarts within a budget per root; retries leave the outcome unchanged, and a restarted provider brings its dependents back (`srun_drun`, `sup_agree`, `sup_static`, `sup_rest_for_one`) |
+| `Ext/Emit.v` | orchestration from inside the calculus: an Active fiber reacts by writing inputs to a persistent record (history plus a FIFO queue); O1, O4, O5 hold by construction; tiers 0–2 and confluence up to a permutation carry over (`erun_drun`, `emit_wf`, `emit_live`, `emit_recovery`, `emit_agree`) |
+| `Ext/Reconcile.v` | a group's keyed diff of its members, read flat: the survivors after it are the non-members followed by the new list; reconciling again writes nothing; once issued, the end agrees with loading from scratch (`reconcile_outcome`, `reconcile_fix`, `reconcile_complete`) |
 | `Ext/ESR.v` | eventually stable reconciliation in Anvil's shape: after the last input, every schedule terminates, the quiet end is settled and matches the static assembly (`esr`, `esr_unique`, `drun_lrun`) |
 | `Ext/Intersect.v`, `Ext/IntersectLive.v` | extension: payload-indexed reactions; an effect lives within its parent and its providers; safety, recovery, termination, no deadlock (`effect_within`, `ieffect_exact`, `itermination`, `iquiet_settled`) |
 | `Ext/ExtOrdering.v` | who may move a value, on extended runs (`xvalue_moves`, `ivalue_moves`) |
@@ -166,6 +168,7 @@ sh build.sh
 | A two-phase runtime (land or abort) simulates the calculus | `TwoPhase.v`: `rstep_sim`, `rt_wf`, `rt_live`, `rt_recovery` |
 | Nothing to migrate at withdrawal | `NoMigration.v`: `withdraw_initial`, `withdraw_initial_reachable` |
 | A supervisor's retries do not change the outcome; rest_for_one along dependency edges | `Ext/Supervisor.v`: `sup_agree`, `sup_static`, `sup_rest_for_one` |
+| A group's reconciliation is complete once issued, and idempotent | `Ext/Reconcile.v`: `reconcile_complete`, `reconcile_fix` |
 
 ## Service coverage
 

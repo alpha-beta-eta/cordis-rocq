@@ -64,6 +64,7 @@
 
 **做了什么。**
 - 核心之外的扩展（`theories/Ext/`，[EXTENSIONS.md](EXTENSIONS.md)）：可选依赖（E1a–E1e）、编排者（E2）、交集生命期（E3），以及扩展版汇总定理（E4）。
+- 12-02：编排输入改由 fiber 发出（E2a，`Ext/Emit.v`），O1、O4、O5 按构造成立；group 按 id 对账成员，扁平读法（E2b，`Ext/Reconcile.v`），补上论文 §5.2.1 只断言的那条捷径。
 - keys/：键卫生。
 - errors/：失败进模型，包括按视图记录失败、准入队列、外部读取、资源释放失败。
 - 贡献模型与操作库 [OPLIB.md](OPLIB.md)、[CONTRIB.md](CONTRIB.md)。
@@ -97,6 +98,7 @@
 - 把建议 e、m、p 反馈给 Cordis，时间和形式待定（DESIGN.md 待定问题 3）。
 - 核对 Cordis 的 `emit` 是否在操作内部调用监听器（DESIGN.md 待定问题 4）。
 - 确认问题 p 是不是 Cordis 的问题，要写测试（DESIGN.md 待定问题 2）。
+- group 对账的嵌套读法（E2c）：成员是 group 的效应，要证按子项对账后在重排独立 `USpawn` 项的意义下与从头加载一致（EXTENSIONS.md 2.6）。
 - 暂不做的：
   - E1f：去掉"子组件不能有可选依赖"的限制；
   - 分层所有者的增量推导（LAYERS.md 3.2）。
