@@ -391,27 +391,33 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
   的效应当即离开所有者的列表 (cordis#305)。#305 的漏洞在这里不出现:守卫 `held` 看的是所有还解析某个 provision 的已安装
   fiber,不是所有者的列表,孤儿卸载完之前,它依赖的提供者不撤回。
 - **Adopt** (加入新成员 `c`):像 `O-React` 那样在未退役、Active 的 group 的累加器栈顶 spawn `c`,组件改为 `G (l ++ [c])`。
+- **成员也可以是 group,任意深度。** 嵌套的 group 改了组件,它的父 group 的成员列表里记的还是旧组件。所以 group 步在 Detach
+  或 Adopt 之后,沿祖先链一直往上 **retag** 到根 (`Up`):每个祖先换成"把这个子 fiber 所在位置换成它的新组件"的列表。嵌套
+  group 的配置本来就写在父 group 的配置里,这一步就是把改动写回去。要求每个祖先都是 Active 的 group。
 
-两步之后,group 的累加器仍是它当前 body 的理想轨迹,三个不变式都保持。核心的 `PInv` 就够用,不需要 `ProjEpisode.v` 的基组件
-读法:一个 fiber 的组件只被它父 fiber 的 episode 不变式读到 (`CompAt`),而 group 没有父 fiber。为此要求 group 不是任何组件
-可能 spawn 的子 fiber (`Hnest`:成员、成员的子 fiber、处理器都不是 group)。
+两步之后,每个 group 的累加器都仍是它当前 body 的理想轨迹。证明经过一个"带洞"的不变式 `PInvH γ x c`:除了父 fiber 对子 fiber
+`x` 的两项检查 (`SpawnProv` 和父 fiber episode 不变式里的 `CompAt`) 把 `x` 看成组件 `c` 之外,就是 `PInv`。Detach、Adopt 得到
+洞在 group 处的 `PInvH` (`detach_invH`、`adopt_invH`),retag 父 group 把洞上移一层 (`retag_inv`),到了根洞就没了
+(`pinvh_root`)。所以始终是核心的 `PInv`:父 fiber 检查的组件每一层都对得上,不需要 `Ext/OptSpawn.v` 那样把现存子 fiber 加为
+处理器的表,也不需要 `Ext/ProjEpisode.v` 的基组件读法。后者其实用不上:它要求被 spawn 的组件就是自己的基组件,而所有 `G l`
+共用一个基组件时,被 spawn 的 `G l0` 做不到这一点;何况从头加载时 spawn 的本来就是对账后的组件,父 group 的配置必须跟着改。
 
 孤儿不在记录里,所以把核心的根账本 (`Dynamic.Ledger`) 推广为 `GLedger`:每个插入序号记录根的**当前**组件 (group 步会改它),
 并允许多出已退役的根。quiet 且无失败的终态里没有退役的 fiber (`settled_shape`),孤儿已经移除 (`quiet_no_orphan`)。
 
 | 结论 | 内容 | Rocq |
 |---|---|---|
-| 不变式 | Detach、Adopt 保持 `PInv` (`SInv`:TInv 的 WF、Prov、Inv2、LoadBound、SpawnOwn,ProvideInv,GF,INV;以及 `EPInv`) 和 `SLInv`。父指针变 `None` 的风险:`WF` 只对有父的 fiber 要求父累加器里有它的项;别的 fiber 不持有 `m` 的项,由 `SpawnOwn` 保证 | `detach_inv`、`adopt_inv`、`nested_reachable` |
+| 不变式 | Detach、Adopt 加上沿祖先链的 retag 保持 `PInv` (`SInv`:TInv 的 WF、Prov、Inv2、LoadBound、SpawnOwn,ProvideInv,GF,INV;以及 `EPInv`) 和 `SLInv`。父指针变 `None` 的风险:`WF` 只对有父的 fiber 要求父累加器里有它的项;别的 fiber 不持有 `m` 的项,由 `SpawnOwn` 保证 | `detach_inv`、`adopt_inv`、`retag_inv`、`nested_reachable` |
 | 合流 | 编排输入、group 步、生命周期步任意交错的两次执行,终态 quiet 且无失败,存活根的当前组件依次相同时,在重命名意义下一致 | `nested_agree` |
 | 静态组装 | 这样的终态与从头依次插入存活根的当前组件一致 | `nested_static` |
-| 对账发出即完成 | `greconcile i l L`:走插入序号 `i` 的 group 的成员 `l`,`L` 中每个组件保留第一个成员,其余在当前位置 Detach;再按 `L` 的次序 Adopt 没有保留下来的组件。记录以它结尾的执行,终态 quiet 且无失败时,与从头加载一致,其中 group 是 `G (kept ++ N)`:留下的成员按原来的次序,接上新成员 | `nested_complete` |
+| 对账发出即完成 | `greconcile i anc l L`:group 在插入序号 `i` 的根之下,沿路径 `anc` (各祖先的成员列表与子 fiber 的位置;group 就是根时为空)。走它的成员 `l`,`L` 中每个组件保留第一个成员,其余在当前位置 Detach;再按 `L` 的次序 Adopt 没有保留下来的组件。记录以它结尾的执行,终态 quiet 且无失败时,与从头加载一致,其中 group 是 `G (kept ++ N)`:留下的成员按原来的次序,接上新成员;它上面的各层 group 的列表里也换成这个组件 | `nested_complete` |
 | 新列表 | `kept ++ N` 是 `L` 的一个排列 (只要求 `L` 没有重复),`kept` 取自 `l` | `reconcile_perm`、`kept_sub` |
 
 终点是 `G (kept ++ N)`,不是 `G L`。两者 spawn 次序不同,把它们联系起来要重排彼此独立的 `USpawn` 项,是另一条定理,这里不做。
 
 不覆盖:
-- **group 作为成员**。成员 group 对账时组件会变,而核心的 `SpawnProv` 要求子 fiber 的组件是父组件能 spawn 的。要像
-  `Ext/OptProgress.v` 的 `progG`、`Ext/OptSpawn.v` 那样换一张把现存子 fiber 加为处理器的表,这里用 `Hnest` 排除。
+- **祖先不全是 Active group 的 group**。例如被普通组件 spawn 的 group:父组件的 body 不会变,这个 group 不能对账。祖先正在
+  卸载或加载时,group 步要等它回到 Active。
 - **在 group 之间转移活着的 fiber** (上游的 `fiber.leak()`,cordis#370)。Detach 之后 Adopt 不能表达它:Detach 让成员退役、
   卸载,Adopt 只 spawn 新 fiber,合起来是"卸了再装"。转移要一步"换父指针、不退役",新父的名字可能比它大,破坏 `SLInv` 的
   `sl_par`;新父的 body 轨迹也要接上一个不是自己 spawn 的子 fiber。这里不做。
@@ -544,7 +550,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (2.5) | 已完成 (`Ext/Emit.v`) |
 | E2b | group 的对账,扁平读法 (2.6) | 已完成 (`Ext/Reconcile.v`) |
 | E2c | group 的对账,嵌套读法按依赖编码 (2.6) | 已完成 (`Ext/Reconcile.v`) |
-| E2d | group 的对账,按 spawn 嵌套的严格版本 (2.6) | 已完成 (`Ext/Nested.v`) |
+| E2d | group 的对账,按 spawn 嵌套的严格版本,成员也可以是 group (2.6) | 已完成 (`Ext/Nested.v`) |
 | E3 | 带参数的反应与交集生命期 | 已完成 (`Ext/Intersect.v`、`Ext/IntersectLive.v`) |
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |
