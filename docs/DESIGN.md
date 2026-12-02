@@ -310,7 +310,7 @@ T 是玫瑰树,每项要么是 Σ 上的逆,要么是子上下文;Σ 不参与�
 | R5 | 运行期效应 k(已完成):`Calculus.v` 的 `O-React`,各元理论文件的对应情形,`Runtime.v` |
 | R6 | 其余暂缓项(已完成):重启 `O-Restart`(`Calculus.v` 及各元理论文件);派生形式 `Derived.v`(isolate、check);r 用"条目即键"编码;o 定为范围外 |
 | R7 | §3 与 §4 的衔接(已完成,`Bridge.v`):§3.1 的 setoid 与部分函数读法;`⟦·⟧` 及其与步骤的对应;定理 45;定义 44 推出演算的独立性假设 |
-| 以后 | 插件模型的抽取与自动检查;先按 [PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 扩充模型:可选依赖、交集生命周期的效应(这两项已做,EXTENSIONS.md)、外部持久世界(未做;`NoMigration.v` 证了核心演算卸载时没有可迁移的状态) |
+| 以后 | 插件模型的抽取与自动检查;先按 [PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 扩充模型:可选依赖、交集生命周期的效应(这两项已做,EXTENSIONS.md)、外部持久世界(未做;`NoMigration.v` 证了核心演算卸载时没有可迁移的状态,前提是服务的逆与状态无关 (`UniformInv`)、满足 `RevAfter`、组件完整提供) |
 | 调研课题 | [research/README.md](../research/README.md) 的课题排序:第一、二梯队大部分已做,第三梯队各做了第一步,状态以那里为准 |
 
 ## 5. 待定问题

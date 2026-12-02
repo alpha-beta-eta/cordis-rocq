@@ -6,7 +6,7 @@
 2. 编排者义务;
 3. 交集生命期的效应。
 
-第四项"外部持久世界"不在本文范围内。它的起点是 [`NoMigration.v`](../theories/NoMigration.v):核心演算撤回 provision 时状态 ≃ 初始状态,卸载之后能留下来的东西只能在演算跟踪的效应状态之外。
+第四项"外部持久世界"不在本文范围内。它的起点是 [`NoMigration.v`](../theories/NoMigration.v):在服务的逆与状态无关 (`UniformInv`)、满足 `RevAfter`、组件完整提供时,核心演算撤回 provision 时状态 ≃ 初始状态,卸载之后能留下来的东西只能在演算跟踪的效应状态之外。
 
 第 2.4 节的监督者是编排者的一种,也在本文。第 2.5 节让编排输入由 fiber 发出,第 2.6 节的 group 对账是这样的一个发出者。
 
@@ -154,6 +154,9 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 - 秩沿可选依赖边也递增 (`XAbove`)。
 
 服务假设 (`HRI`、`HCom` 等) 对表 `prog'` 的 `CoPair` 陈述,即对两个可能相遇的组件的任意变体中的操作陈述。
+注意这比"可能相遇"多要求了一点:`prog'` 的组件是 `(c, S)`,同一个提供键的组件 `c` 的两个变体 `(c, S1)`、`(c, S2)`
+算两个组件,核心对"同一组件自己的操作"的豁免 (`c = c' -> provs = []`) 不适用于它们,尽管这两个变体永远不会同时
+存在 (见 [REVIEW.md](REVIEW.md) O1)。
 
 **控制状态** (`Ext/OptConfluence.v`,`xcontrol_confluence`)。从同一个满足核心不变式 `CInv` 的状态出发,两次只含扩展生命周期步 (`XLRun`)、终于静止且没有失败的执行,得到:
 
@@ -188,7 +191,8 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 比较的是两个**规范化**的终态 `norm γ1`、`norm γ2`:Inactive fiber 过时的在场集换成终态的在场集,其余一概不变 (绑定、父指针、生命期、基组件)。
 
-**子组件也可以有可选依赖。** 被 spawn 的组件、作为处理器运行的组件都可以声明可选依赖。这时 `X-Begin` 给子 fiber 重选在场集,把它的组件从父程序里写死的 spawn 目标 (c', []) 改成 (c', S)。核心有两处按组件的**完整**值检查子 fiber,都不再成立:
+**子组件也可以有可选依赖。** 被 spawn 的组件、作为处理器运行的组件都可以声明可选依赖 (对处理器只是"组件表允许、
+秩的义务覆盖它":与核心一样,合流的执行不含 `O-React`,处理器在这些定理覆盖的执行里从不运行)。这时 `X-Begin` 给子 fiber 重选在场集,把它的组件从父程序里写死的 spawn 目标 (c', []) 改成 (c', S)。核心有两处按组件的**完整**值检查子 fiber,都不再成立:
 - `Progress.SpawnProv`:子 fiber 的组件出现在父组件程序的 spawn 中 (属于 `Inv2`,在 `TInv`、`SInv` 里);
 - `Episode.Corr` 的 `co_spawn` 情形:子 fiber 的组件等于父 fiber 轨迹中的 spawn 事件 (属于 `EPInv`)。
 
@@ -271,7 +275,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 | O1 只编排根 | 只对自己 (或宿主) 插入的根 fiber 发 `IDis`/`IRestart`/`IReset`,从不 dispose 启动时 spawn 的子 fiber | 合流 (`SLInv`) |
 | O2 有限 | 在一次会话中只发出有限多个输入;或者说,最后一个输入之后不再发出 | 活性 |
 | O3 结果确定 | 存活的组件 (按多重集) 只由配置决定,不由调度决定 | 合流 |
-| O4 不在启动中自我重启 | 自己的启动程序中不发 `IRestart self`/`IDis self`;自更新放在反应或外部进程中 | 活性 |
+| O4 不在启动中自我重启 | 自己的启动程序中不发 `IRestart self`/`IDis self`;自更新放在反应或外部进程中 | 活性 (模型外;模型里自我重启的循环是违反 O2 的一种,没有定理用到 O4) |
 | O5 走受控原语 | 不改 loader 条目、不用 `internal/*` 钩子、不自我 SIGTERM | 第 0 层 (否则不在模型内) |
 
 ### 2.3 哪些定理成立
@@ -292,7 +296,9 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 **第 3 层:存活组件相差一个排列。**
 - `O3` 读作 `SameOutcome`:两次编排留下的存活组件是同一个多重集,顺序可以不同。
-- `dynamic_agree_perm`:两次编排满足 `SameOutcome` 时,终态在重命名意义下一致。
+- `dynamic_agree_perm`:两次编排满足 `SameOutcome` 时,终态在重命名意义下一致。(陈述是 `exists π, AgreeL ...`,
+  没有写出 π 是单射;`AgreeL` 本身不排除把两个根粘成一个名字,所以单看陈述保证不了副本数相同。证明里的 π 是单射,
+  见 REVIEW.md E1。)
   - 第二次执行的根按排列重新标号:标准库的 `Permutation_nth_error_bis` 给出一个单射 π,有界单射即满射 (`bInjective_bSurjective`)。
   - 其余交给核心的 `SpawnConf.final_agree`。
   - 核心的 `dynamic_agree` 要求存活组件顺序相同,这里去掉了这个要求。
@@ -303,8 +309,9 @@ O1 内建在 `Input` 中:输入只能按插入序号指称根。O4、O5 在模�
 
 ### 2.4 监督者 (`Ext/Supervisor.v`,已形式化)
 
-监督者是编排者的一种:看到它监督的根失败,就在预算内发 `IReset` 或 `IRestart` (预算按根计,对应 OTP 的重启强度,
-只计次数,不计时间窗口)。
+监督者是编排者的一种:在预算内对它监督的根发 `IReset` 或 `IRestart` (预算按根计,对应 OTP 的重启强度,
+只计次数,不计时间窗口)。失败的根只能用 `IReset` 重试:核心的 `O-Restart` 只作用于 Loading 或 Active 的根;
+`IRestart` 用于重启正在运行的根。策略 `pol` 是任意的,不要求只在失败时出手。
 
 - `SRun`:生命周期步、用户的输入 (按序)、监督者按任意策略在当前状态上挑的重置与重启,三者任意交错;每次重置或
   重启从被指称的根的预算里扣。
@@ -324,12 +331,14 @@ O1 内建在 `Input` 中:输入只能按插入序号指称根。O4、O5 在模�
 
 - **持久配置是一份输入记录**:已经执行的 (`h`,历史) 加上已经写下、还没执行的 (`p`,待执行队列)。队列先进先出,
   队首在它的规则可用时执行,与生命周期步任意交错。暂时执行不了的输入停在队首等待,不丢弃。例如提供集合还与正在
-  卸载的旧实例相交的插入 (cordis#358):旧实例被移除之后它才执行。
+  卸载的旧实例相交的插入 (cordis#358):旧实例被移除之后它才执行。没有跳过的规则,所以永远执行不了的输入
+  (dispose 已移除的根、序号越界、`IRestart` 失败的根) 会永远堵住它后面的输入。
 - **用户**向队列写任意输入 (`er_write`)。
 - **fiber 发出**:Active 且未退役的 fiber 可以对事件 `e` 作出反应,把 `emit c e (h ++ p)` 写进队列 (`er_emit`),
   `c` 是它的组件。`emit` 读的是记录,也就是插件市场或 group 读自己的配置文件时读到的东西。
 
-由此按构造成立的:
+由此按构造成立的 (这是对 fiber 怎样发出的语法性说明,没有定理以它们为前提;用户的 `er_write` 可以写任意输入,
+所以去掉 `er_emit` 的 Active 条件,本节的定理照样成立):
 
 | 义务 | 怎样成立 |
 |---|---|
@@ -337,7 +346,10 @@ O1 内建在 `Input` 中:输入只能按插入序号指称根。O4、O5 在模�
 | O4 不在启动中自我重启 | 发出是 Active fiber 的反应;启动程序里没有发出的原语 |
 | O5 走受控原语 | 编排手段只有四种输入 |
 
-仍是义务的,现在是对 `emit` 的陈述:O2 (发出有限次) 与 O3 (最终记录留下的存活组件)。
+仍是义务的,现在是对 `emit` 的陈述:O2 (发出有限次) 与 O3 (留下的存活组件)。两者都只是非形式的义务:Rocq 中没有
+O2 的定义,也没有 `ERun` 终止的定理 (`emit_live` 只说生命周期步终止);`emit_agree` 的 O3 比较的是**历史** `h`
+(已执行的输入),不约束待执行队列。O4 的本意 (不在启动中自我重启以免打转) 也没有因此得到:Active 的 fiber 每次激活
+都可以发出重启自己的输入,这样的循环现在算违反 O2。
 
 | 结论 | Rocq |
 |---|---|
@@ -362,7 +374,7 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 | 结论 | 内容 | Rocq |
 |---|---|---|
 | 结果确定 (O3) | 对账之后,存活组件是 `R` 中不属于本 group 的存活组件,接上 `L`,相差一个排列。只要求 `L` 没有重复 | `reconcile_outcome` |
-| 不打转 (O2) | 对同一个 `L` 再对账一次,什么也不写。group 收到它已经实现的配置时不编排;dsh-free-search 的写回循环 (PLUGIN-AUDIT.md) 正是缺这一条 | `reconcile_fix` |
+| 不打转 (O2) | 对同一个 `L` 再对账一次,什么也不写。group 收到它已经实现的配置时不编排;dsh-free-search 的写回循环 (PLUGIN-AUDIT.md) 正是缺这一条。要求 `L` 没有重复且只含成员 (非成员不会被保留,每次都会重新插入) | `reconcile_fix` |
 | 对账发出即完成 | 记录以这次对账结尾的执行,队列清空、终态 quiet 且无失败时,与从头加载"非成员的存活组件加 `L`"在重命名意义下一致 | `reconcile_complete` |
 
 最后一条就是论文"a reconciliation is complete once its instantiations and retirements have been issued"在扁平读法下的证明。
@@ -375,17 +387,26 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 | 结论 | 内容 | Rocq |
 |---|---|---|
 | 成员在 group 之内 | 任一良构状态 (所以发出执行到达的任一状态) 下,已安装的成员把 `gk` 解析到一个绑定,它的所有者 (group) 已安装,并且还持有撤回它的项。核心的 `unload_waits` 于是保证:还有成员解析它时,group 不撤销任何一项,成员在 group 的全部效应都还在时卸载 | `member_within_group` |
-| 随 group 停、随 group 回 | 发出执行的终态 (quiet、无失败) 里,成员 Active 当且仅当有 Active 的 fiber 提供 `gk`,且它声明的其他键都由 Active 的 fiber 提供。group 停下,成员就停;group 回来,成员也回来,不需要任何输入点名它们 | `group_scope` |
+| 随 group 停、随 group 回 | 发出执行的终态 (quiet、无失败) 里,成员 Active 当且仅当有 Active 的 fiber 提供 `gk`,且它声明的其他键都由 Active 的 fiber 提供。group 停下,成员就停;group 回来,成员也回来,不需要任何输入点名它们。(定理只刻画终态,"停""回"是把它用在两个终态上的读法;"group"指提供 `gk` 的 fiber,只有 `gk` 只由 group 提供时才是 group,定理不假设这一点) | `group_scope` |
 
 与 spawn 子 fiber 的差别只在卸载次序:这里所有成员先停,group 才开始撤销;spawn 的子 fiber 则在父 fiber 按 LIFO 撤到对应的
 `USpawn` 项时逐个退出。两者的终点相同。
 
-**按 spawn 嵌套的严格版本 (`Ext/Nested.v`,已形式化)。** 成员是 group fiber 的 spawn 子 fiber。障碍在于:按 id 对账要从
+**按 spawn 嵌套的严格版本 (`Ext/Nested.v`,已形式化,但端到端定理目前空真)。** 
+
+> **审查发现 (2026-12-02,[REVIEW.md](REVIEW.md) N1、N2)。** `HG` 对每个长度不超过 `Kb` 的列表都要求 `G l` 是 group,
+> 于是 `G []`、`G [G []]`、`G [G [G []]]`… 都在组件表里,`G [x]` spawn `x`,核心的 `Hrank` 要求秩沿这条链无限下降。
+> `Kb >= 1` 时 `HG` 与 `Hrank` 矛盾 (已在 Rocq 中推出 `False`),所以 `nested_agree`、`nested_static`、`nested_complete`、
+> `quiet_no_orphan`、`nested_reachable` 目前空真;`Kb = 0` 时没有 group 步能走,它们退化为核心定理。`detach_inv`、
+> `adopt_inv`、`retag_inv`、`reconcile_perm` 不受影响。另外 `greconcile` 对每一步都用同一条路径 `anc`,嵌套 group
+> 的第二步就对不上已经 retag 过的父组件。下文按原设计描述,修正方案见 REVIEW.md。
+
+成员是 group fiber 的 spawn 子 fiber。障碍在于:按 id 对账要从
 累加器中间撤掉子 fiber,而 `WF` 要求子 fiber 在父累加器里有对应的 `USpawn` 项,`SLInv` 要求 Active fiber 的 spawn 项都活着
 (差异 q),`EPInv` 要求累加器对得上 body 的轨迹。办法是让 group 的组件随成员列表一起变,并让撤下的子 fiber 当场离开 group:
 
 - group 组件是一族 `G l`:`G l` 的 body 依次 spawn `l` 中的成员,然后结束;它们的依赖、提供、处理器都相同 (`HG`,只对
-  `length l <= Kb` 要求,这样每个 body 都有界)。
+  `length l <= Kb` 要求,这样每个 body 都有界;但它没有顾到秩的良基性,见上面的审查发现)。
 - **Detach** (撤下 Active 的 group `n` 中位置 `j` 的成员 `m`),一步完成:`m` 退役;它的 `USpawn` 项从累加器中删去;`m` 的
   父指针改为 `None`,成为已退役的孤儿根,自己卸载,没有谁等它;group 的组件改为 `G (remn j l)`。这与上游一致:手动 dispose
   的效应当即离开所有者的列表 (cordis#305)。#305 的漏洞在这里不出现:守卫 `held` 看的是所有还解析某个 provision 的已安装
@@ -457,7 +478,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 以上定理都不依赖任何公理。
 
-**agent 的编码** (未单独写成 Rocq 例子,上面的定理对任意组件表成立):
+**agent 的编码** (上面的定理对任意组件表成立;这一编码写成了 `Ext/Examples.v` 的 `AgentEx`):
 - agent a 的上下文提供键 `entry a`;
 - 插件 P 的处理器族是 `fun a => Restrict a`;
 - `Restrict a` 依赖 `entry a`。
@@ -469,7 +490,9 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 ### 4.1 例子 (`Ext/Examples.v`)
 
-两个用按名注册表搭的小系统,用计算检查结果,做法同核心的 `Examples/Basic.v`。每个例子还证明了它所在扩展对组件表的义务,说明这些假设能同时满足,定理不是空真。
+两个用按名注册表搭的小系统,用计算检查结果,做法同核心的 `Examples/Basic.v`。每个例子还分别证明了它所在扩展对组件表的活性义务 (有界、秩),说明这些假设能同时满足 (仓库里没有把它们拼成
+`XObligations`/`IObligations` 的引理,审查时另行检查过能拼起来)。恢复档与合流档的服务假设、编排者、Emit、监督者、
+`Nested.v` 都没有例子。
 
 **可选依赖 (`OptEx`)。** 插件 B 可选依赖 A 提供的 `llm`:
 - 有 `llm` 时,B 往自己的注册表登记 7 ↦ 1,并往 `llm` 写一项;
@@ -517,7 +540,10 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 - `IObligations`:程序有界;秩有界,并沿提供、spawn 与每个处理器实例递增。
 - 编排者的义务就是核心的 `Obligations`、`TotalProv`,外加 O3 (`SameOutcome`:存活组件是同一个多重集)。
 
-每条都是扩展文件中已证定理的推论,这个文件只负责打包假设、检查它们拼得起来。它们都不依赖任何公理。
+每条都是扩展文件中已证定理的推论,这个文件只负责打包假设、检查它们拼得起来 (指与定理的前提拼得起来;文件中没有
+具体实例)。它们都不依赖任何公理。与核心 `Summary.v` 的差别:可选依赖的第 3 层比较的是规范化的终态 `norm γ`,
+前提是两次执行的存活基组件相同 (推广了"输入相同"),且没有 `summary_static` 的对应;编排者的第 3 层结论是
+`exists π, AgreeL ...`,陈述中没有写出 π 是单射 (证明里有),见 REVIEW.md E1。
 
 这张表就是将来插件检查器对准的目标:对一个插件 (或一组插件) 逐项检查表中的义务,就知道它落在哪一层。
 
@@ -547,10 +573,10 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E1e | 可选依赖:合流,与编排交错 | 已完成 (`Ext/OptDynamic.v`) |
 | E1f | 可选依赖:去掉子组件的限制,子组件与处理器也可以有可选依赖 (1.5) | 已完成 (`Ext/ProjEpisode.v`,重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`) |
 | E2 | 编排者义务与四层打包;置换版 `dynamic_agree` | 已完成 (`Ext/Orchestrator.v`) |
-| E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (2.5) | 已完成 (`Ext/Emit.v`) |
+| E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (语法性的,没有定理依赖它们,2.5) | 已完成 (`Ext/Emit.v`) |
 | E2b | group 的对账,扁平读法 (2.6) | 已完成 (`Ext/Reconcile.v`) |
 | E2c | group 的对账,嵌套读法按依赖编码 (2.6) | 已完成 (`Ext/Reconcile.v`) |
-| E2d | group 的对账,按 spawn 嵌套的严格版本,成员也可以是 group (2.6) | 已完成 (`Ext/Nested.v`) |
+| E2d | group 的对账,按 spawn 嵌套的严格版本,成员也可以是 group (2.6) | 不变式已完成;端到端定理的前提矛盾 (`Kb >= 1`),待修 (`Ext/Nested.v`,REVIEW.md N1、N2) |
 | E3 | 带参数的反应与交集生命期 | 已完成 (`Ext/Intersect.v`、`Ext/IntersectLive.v`) |
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |

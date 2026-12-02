@@ -43,8 +43,8 @@ Component := { d : finset K        (* 依赖 *)
              ; reacts : list C }  (* 事件处理器 *)
 
 Prog := Done
-      | Fail (ξ : Ξ)
-      | Op (k : K) (a : Opₖ) (x : Arg) (κ : Out → Prog)
+      | Fail                              (* Rocq 的 PFail 不带错误;失败记为 EUser *)
+      | Op (k : K) (a : Opₖ) (κ : Out → Prog)   (* 参数在 a 里 *)
       | Provide (k : K) (s : Sₖ) (P : Prog)
       | Spawn (c : C) (P : Prog)
 ```
@@ -94,16 +94,19 @@ visible k      := B k = ⟨pid, o, _⟩ ∧ θₒ = Active _ _      ⇒ Some pid
 target n       := ⊥                    若 τₙ
                   ⊥                    若 ∃ k ∈ d(cₙ). visible k = None
                   (k ∈ d ↦ visible k)  否则
-quiet          := ∀ n. 下列之一成立:
-                    θₙ = Inactive (Some _)
-                    θₙ = Inactive None ∧ target n = ⊥
+quiet          := 任何 fiber 上都没有可以执行的生命周期规则(L-*)
+settled        := ∀ n. 下列之一成立:
+                    θₙ = Inactive (Some _) ∧ ¬τₙ
+                    θₙ = Inactive None ∧ ¬τₙ ∧ target n = ⊥
                     θₙ = Active _ ω    ∧ target n = ω
-                  且不存在可以执行的 L-Remove
 resolves m pid := installed m ∧ ∃ k ∈ d(cₘ). ωₘ k = pid
 held n acc     := ∃ UProv k pid ∈ acc. ∃ m ≠ n. resolves m pid
 ```
 
 `held n acc`:`n` 尚未撤回的某个 provision 仍被别的已安装 fiber 解析。它是卸载的守卫,见 4.2。
+
+`quiet` 是 Rocq 的定义(`Calculus.quiet`),`settled` 是它的逐个 fiber 的刻画(`Progress.settled`):
+在不变式下 quiet 的状态都 settled(`quiet_settled`),反过来 settled 的状态没有生命周期规则可走(由规则直接可见,Rocq 中没有单列成引理)。
 
 `visible` 只计入 Active 的 provider,所以 provider 一进入 Unloading,它的服务就对新解析不可见;
 而已经解析到它的依赖者仍持有 ω,可以继续读写,直到自己卸载完毕。
@@ -331,7 +334,7 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
        归纳(`corr_step`、`corresp_all`),秩沿提供依赖和 spawn 都递增(`Above` 本来就包含两者)。
        每个秩较低的规范名在两边都存在、组件相同、活跃性相同,Active 时理想轨迹相同。子 fiber 的
        对应由父 fiber 轨迹中第 j 个 spawn 事件给出(`Corr` 的 `co_spawn` 记录子 fiber 的组件)。
-       待定操作的多重集沿规范名的双射对应(`perm_bij`)。
+       待定操作的多重集沿规范名的双射对应(`perm_bij_blocks`)。
      - 新不变式(出发状态需满足,生命周期步保持,`sl_step`):`SLInv`。Loading 或 Active 的 fiber
        的每个 spawn 项指向一个存在且未 dispose 的子 fiber,唯一例外是 Unloading 累积器顶上的那一项;
        同一累积器的 spawn 项互不相同;父的名字小于子的名字。直接 dispose 启动时 spawn 的子 fiber
@@ -422,7 +425,7 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
    - `paper_confhyps`:对"可能相遇"的关系 `G` 内、令牌不同的操作对满足定义 44,再加上良好性、
      `UniformInv`、`TokIrr`,就得到 `ConfHyps Σ G`,于是 `service_confluence` 适用。
      `paper_hind`:同理得到恢复精确性的假设 `Hind`。
-   - 所以 §4 的定理在论文自己的假设下成立(定义 46 让每个键都可交换)。反过来,演算要求的更少:只针对可能相遇的操作对和不同
+   - 所以 §4 的定理在论文自己的假设,加上良好性、`UniformInv`、`TokIrr` 之下成立(定义 46 让每个键都可交换)。反过来,演算要求的更少:只针对可能相遇的操作对和不同
      的令牌,不要求一个操作与自己独立。`UniformInv` 与 `TokIrr` 不由定义 44 推出,是额外的服务假设。
 4. **`⟦·⟧` 与步骤的对应**。通过存储投影 `cstore`(每个已绑定键上的服务状态)看:
    - `op_stage`:`L-Step` 执行一个操作,就是对存储施加 `oplift`,并把它产出的逆的底层函数记为
@@ -453,9 +456,9 @@ R1(`theories/Service.v`)把论文的"独立性"拆成了两个层次。
 | 服务 | 结论 |
 |---|---|
 | 按名注册表(`Registry.v`) | 操作都良好;不同名字的注册撤销独立且可交换;同名注册不撤销独立;读取别人注册的条目不撤销独立 |
-| 注册表,合流假设(`RegistryConf.v`) | 以全部注册操作(任意名字)为 `G`,合流所需的全部服务假设成立(`registry_hyps`);查询不在 `G` 内 |
+| 注册表,合流假设(`RegistryConf.v`) | 以 `reg_meet` 为 `G`(任意两个注册、任意两个查询、注册与不同名字的查询),合流所需的全部服务假设成立(`registry_hyps`);只有注册与同名查询不在 `G` 内 |
 | 有序事件总线(`EventBus.v`) | 注册与分发都良好;不同令牌的注册撤销独立,但**不可交换**(钩子顺序不同);分发能观察到注册;Cordis 现行的"按回调注销"不是逆操作(差异 p) |
-| 监听器注册,忽略顺序(`Listeners.v`) | 状态是回调列表,≃ 为互为排列;操作为追加与前插,逆为 Cordis 现行的"按回调删除第一个";全部服务假设成立;`listeners_confluence`:两次调度后每个键上的回调多重集相同 |
+| 监听器注册,忽略顺序(`Listeners.v`) | 状态是回调列表,≃ 为互为排列;操作为追加与前插,逆为 Cordis 现行的"按回调删除第一个";合流档的全部服务假设成立(恢复档只对不同回调的注册成立,`Tiers.v`:`listeners_not_revertible`、`listeners_revertible`);`listeners_confluence`:两次调度后,两边都有绑定的键上回调互为排列 |
 
 由此对合流的影响:事件监听器的顺序取决于各插件的激活顺序。所以合流只能在
 "忽略监听器顺序"的意义下成立;如果某个事件的分发依赖顺序(`waterfall`、`bail`),

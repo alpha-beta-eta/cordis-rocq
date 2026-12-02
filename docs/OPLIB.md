@@ -6,8 +6,8 @@
 **Rocq 进度。** 第 7 节的第 2 项和第 4 项由 [FrozenContrib.v](../theories/Services/FrozenContrib.v)
 完成。`frozen_contrib_hyps` 建立全操作相遇关系下的 `ConfHyps`。
 `frozen_host_view_respects` 表明，宿主观察对贡献置换不变时，服务状态等价推出观察结果相同。
-第 1 项从 `RevAfter` 推出恢复精确性，以及第 3 项将 `Listeners` 和 `Registry` 恢复为统一代数的实例，
-都仍待完成。第 1 项的令牌化撤销备选路线由 [TokenContrib.v](../theories/Services/TokenContrib.v) 实现，`token_contrib_recovery` 在完整的 `contrib_meet` 下直接满足原有恢复定理。
+第 1 项从 `RevAfter` 推出一般的恢复精确性，以及第 3 项将 `Listeners` 和 `Registry` 恢复为统一代数的实例，
+都仍待完成。第 1 项的令牌化撤销备选路线由 [TokenContrib.v](../theories/Services/TokenContrib.v) 实现，`token_contrib_recovery` 在完整的 `contrib_meet` 下直接满足原有恢复定理；[TokenRefine.v](../theories/Services/TokenRefine.v) 的 `contrib_meet_recovery` 又把它搬回按值撤回的 `Contrib`（要求 provision 初始为空），所以按值贡献的恢复已有，缺的只是一般的核心定理（以及非空冻结部分的 `FrozenContrib`）。
 
 冻结读取与 E6 实时读取的取舍见 [CONTRIB.md](CONTRIB.md#冻结读取与实时读取)。
 [LiveReadSchedules.v](../theories/Examples/LiveReadSchedules.v) 中的两条已检查调度在同一提供者代际读取
