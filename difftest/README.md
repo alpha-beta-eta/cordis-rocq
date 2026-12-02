@@ -160,6 +160,16 @@ DESIGN 第 2 节 e 条与 2.1 节记的正是这一点，上游的约定是"互�
 
 三个都被发现，而且都有两三步的见证。
 
+
+**2026-12-02 重跑**（async 函数写法，长度不超过 4）：上游 `1d10b98`、dsh 当前 vendored 的 4.2.0-alpha.2
+（dsh `841f76d`，经 `CORDIS_ENTRY` 指向 `vendor/cordis/src/index.ts`）、dsh `fcc0ad4` 的快照，三者结果与上表的
+第一行相同：262 582 个一致，分歧只在差异 c（1 452）与 e（5 765）。上游 #401 把 `fiber._error` 改名为
+`_failure`，#398 加了 UPDATING 状态，`cordis/run.mjs` 与 `calc/replay.ml` 已兼容两边：UPDATING 算 Active，
+UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
+
+同一目录下另有两个单独的见证脚本，用同样的加载钩子运行：`cordis/teardown-order.mjs`（差异 e：子 fiber 的
+异步清理读不到父 fiber 提供的服务）与 `cordis/effect-inflight.mjs`（cordis#305）。结果见 DESIGN.md 2.1 节。
+
 ## 范围与局限
 
 - 只有一个服务（登记表），只用 `Register`；没有 `O-React`（运行期反应）、可选依赖、isolate、`ctx.get`

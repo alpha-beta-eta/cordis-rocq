@@ -21,6 +21,8 @@
      LOADING -> UNLOADING    LStep n if the load failed, else ORestart n if a
                              restart or reset is pending, else LDivert n
      ACTIVE -> UNLOADING     ORestart n if pending, else LLeave n
+     ACTIVE <-> UPDATING     nothing (upstream's update phase, still Active);
+                             UPDATING -> UNLOADING as ACTIVE -> UNLOADING
      undo / withdraw         LUndo n          (head of n's accumulator is that item)
      UNLOADING -> X          LUnloaded n, then LBegin n (X = LOADING) or
                              LRemove n (X = DISPOSED)
@@ -244,6 +246,7 @@ let compare_state r snap =
       let calc = tag (life_of r n) in
       let ok =
         calc = st
+        || (st = "UPDATING" && calc = "ACTIVE")
         (* Cordis passes a disposed fiber that never loaded through UNLOADING
            (draining effects registered before activation); the calculus
            removes it straight from Inactive (see sync_disposal). *)
@@ -365,7 +368,8 @@ let event r words snap =
             consume ();
             step r (ORestart n) "restart while loading")
           else step r (LDivert n) "load abandoned"
-      | "ACTIVE", "UNLOADING" ->
+      | "ACTIVE", "UPDATING" | "UPDATING", "ACTIVE" -> () (* upstream's update phase: still Active *)
+      | ("ACTIVE" | "UPDATING"), "UNLOADING" ->
           if pending then (
             consume ();
             step r (ORestart n) "restart")

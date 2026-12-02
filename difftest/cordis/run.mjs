@@ -49,7 +49,10 @@ if (MUTANT === 'fifo') {
   throw new Error(`unknown mutant ${MUTANT}`)
 }
 
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+// UPDATING (上游 #398 起): 已加载的 fiber 正在处理一次 update, 演算里它仍是 Active.
+const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING', 'UPDATING']
+// 失败记录: dsh 分支是 _error, 上游 #401 起是 _failure.
+const failed = (fiber) => (fiber._error ?? fiber._failure) ? 1 : 0
 const [casesFile, outFile, shard] = process.argv.slice(2)
 const [si, sn] = (shard ?? '0/1').split('/').map(Number)
 const { lib, cases: all } = JSON.parse(fs.readFileSync(casesFile, 'utf8'))
@@ -228,7 +231,7 @@ async function runCase(tc) {
   })
   root.on('internal/status', (fiber, old) => {
     if (!ids.has(fiber)) return
-    log(`status ${ids.get(fiber)} ${STATES[old]} ${STATES[fiber.state]} ${fiber._error ? 1 : 0}`)
+    log(`status ${ids.get(fiber)} ${STATES[old]} ${STATES[fiber.state]} ${failed(fiber)}`)
   })
 
   function act(a) {
