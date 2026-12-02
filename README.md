@@ -5,6 +5,8 @@ A Rocq formalization of *A Programming Paradigm for Spatiotemporal Composability
 its use in dsh (DeepSeek Harness). The aim is to verify the lifecycle properties
 of dsh plugins; plugins' business logic is out of scope.
 
+- [docs/ROUTES.md](docs/ROUTES.md): the project's routes (formalization, notes, extensions, audit, EDSL,
+  lint, popularization, implementation verification), what each has done and what is left.
 - [docs/DESIGN.md](docs/DESIGN.md): principles, differences from the paper and
   from Cordis (with proposals for Cordis), roadmap.
 - [docs/RULES.md](docs/RULES.md): the calculus and its proved properties.

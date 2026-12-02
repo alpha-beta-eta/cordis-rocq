@@ -1,0 +1,234 @@
+# 路线
+
+本文记录项目原定的八条路线，以及另外两条调研线。每条都写明目标、做了什么、还要做什么，状态截至 2026-12-02。
+细节以各条后面列出的文档为准，本文只做索引和汇总。
+
+| # | 路线 | 当前取舍 | 状态 |
+|---|---|---|---|
+| 1 | 形式化 Cordis 论文 | 主线 | 核心完成，后续投入在调研课题上 |
+| 2 | 重构 Cordis 论文 | 进行中 | 笔记停在 R7 与三项扩展，落后于第 1 条 |
+| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；差异 c 的一部分已提为 cordis#358，其余建议未反馈 |
+| 4 | 插件审计 | 进行中 | 枚举与插桩都已做，另加静态扫描、线性一致性、预测 |
+| 5 | 按构造保证插件性质（EDSL） | 进行中 | 语言、运行时、三个改写插件都有 |
+| 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
+| 7 | Cordis 科普 | 进行中 | `manager/` 的程序已写完，文章未写 |
+| 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
+| — | Rust 版 Cordis | 将来要做，现在只调研 | 调研已有 |
+| — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 一、二梯队大部分完成，三梯队各做了第一步 |
+
+## 1. 形式化 Cordis 论文
+
+**目标。** 形式化论文（arXiv:2608.25512v1）第 3–4 章。论文和 Cordis 都不是权威，所以实际做成的是一个自足的演算及其 Rocq 形式化。
+
+**做了什么。**
+- 主线 R0–R7 全部完成（[DESIGN.md](DESIGN.md) 第 4 节）：
+  - 服务规格；
+  - 演算 `Calculus.v`；
+  - 元理论：保持性、顺序、恢复精确性、进展、终止，以及合流（控制状态、服务状态、含 spawn、与编排交错并与静态组装一致）；
+  - 服务覆盖；
+  - 按键放宽独立性假设；
+  - 运行期效应、restart、派生形式；
+  - 论文 §3 与 §4 的衔接 `Bridge.v`。
+- 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层。
+- 核心不用公理（[README](../README.md) "Axioms"）。
+
+**还要做什么。** 核心没有缺口。后续结果都记在调研课题一节。
+
+## 2. 重构 Cordis 论文
+
+**目标。** 把论文重写成以自足演算为对象的笔记。
+
+**做了什么。**
+- 博客仓库 alpha-beta-eta.github.io 的 `source/dsh0.rkt` 是核心笔记，内容与 R0–R7 和汇总定理相同：
+  - 正文：服务、程序、fiber、派生概念、规则、元理论；
+  - 附录 A：单组件语义；
+  - 附录 B：服务的等价；
+  - 附录 C：逐条对照论文；
+  - 附录 D：Rocq 定理对应表。
+- `dsh1.rkt`：三项扩展，以及按扩展给插件重新分层。
+- `dsh.rkt`：更早的一版，只有"可撤销效应"和"反应式余效应"两节。
+- 仓库里的 [RULES.md](RULES.md) 与 `dsh0.rkt` 讲的是同一套内容；`layers/` 是演算的七层 Racket 讲解。
+
+**还要做什么。**
+- 补上 11-30 以后的成果：
+  - `ProvCheck`、`Waits`、`Structured`（含 `blame_chain`）、`Predict`、`ESR`；
+  - `Supervisor`、`RecoveryDep`、`TwoPhase`、`NoMigration`、`Reversible`；
+  - keys/、errors/、贡献模型、`Layer.v`。
+  
+  其中哪些进笔记，哪些只留在仓库，要先定。
+- 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
+
+## 3. 扩展或修改 Cordis 的设计
+
+**目标。** 扩展或修改 Cordis 的既有设计。按"演算自足"的方针，目前的做法是扩展演算，再把与 Cordis 的差别整理成建议。
+
+**做了什么。**
+- 核心之外的扩展（`theories/Ext/`，[EXTENSIONS.md](EXTENSIONS.md)）：可选依赖（E1a–E1e）、编排者（E2）、交集生命期（E3），以及扩展版汇总定理（E4）。
+- keys/：键卫生。
+- errors/：失败进模型，包括按视图记录失败、准入队列、外部读取、资源释放失败。
+- 贡献模型与操作库 [OPLIB.md](OPLIB.md)、[CONTRIB.md](CONTRIB.md)。
+- 分层 L1–L9（[LAYERS.md](LAYERS.md)）。
+- 对 Cordis 的差异与建议记在 [DESIGN.md](DESIGN.md) 第 2 节：
+  - 差异 c、e 有 TLA+ 最短反例（[tla/](../tla/)）；
+  - 建议 m 有 `checker/scan.mjs` 的未注入读取清单。
+- 相关的实验在私有仓库 cordis-lab（从 manager M11 起步）。
+
+**已反馈的。**
+- [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)（2026-11-17，open，尚无回复）：
+  重载提供者时，旧实例还在卸载，新实例永久 FAILED。
+  - 这是差异 c 的一个实例：插入时不检查提供冲突，到 `provide` 时才抛错，而且不重试。
+  - issue 提的修法是与正在卸载的 fiber 冲突时等待，而不是失败。这与 errors/ 的准入队列一致：`Admit.v` 算出两次执行，`Queue.v` 证明排队后只有一种结局（`q358_queued`）。
+
+**别人提的、与本仓库相关的。**
+- [cordiverse/cordis#305](https://github.com/cordiverse/cordis/issues/305)（2026-11-10，Nada Amin，open，尚无回复）：
+  手动调用 `ctx.effect` 返回的 disposer 之后，清理还在途，它依赖的提供者就可能先被卸载。
+  - 原因：effect 在调用用户的清理函数之前，就把自己从所有者列表里摘掉了，之后的卸载看不到这件在途任务。
+  - 这是 Cordis 守卫（差异 g）的一个漏洞，出在单独撤销效应（差异 k、q）的路径上。
+  - 演算里到不了这个状态：单独撤销一个效应就是 `O-Dispose` 它的子 fiber，子 fiber 被移除之前仍解析提供者的 provision，所以守卫 `held` 成立，提供者不撤回。`iris/Guard.v` 证的也是这件事：客户还持有引用时，状态不会被释放。
+  - DESIGN.md 2.1 节还没有记这一条。
+
+**还要做什么。**
+- 在 DESIGN.md 2.1 节的 g 行下记上 #305。
+- 差异 c 的其余部分还没提：
+  - 一般情形下在插入时就检查冲突（强制执行 `Plugin.provide` 元数据）；
+  - 依赖成环时永远 PENDING、不报错。
+
+  这些可以等 #358 有回复再跟进，并附上 `Queue.v` 的结论。
+- 把建议 e、m、p 反馈给 Cordis，时间和形式待定（DESIGN.md 待定问题 3）。
+- 核对 Cordis 的 `emit` 是否在操作内部调用监听器（DESIGN.md 待定问题 4）。
+- 确认问题 p 是不是 Cordis 的问题，要写测试（DESIGN.md 待定问题 2）。
+- 暂不做的：
+  - E1f：去掉"子组件不能有可选依赖"的限制；
+  - 分层所有者的增量推导（LAYERS.md 3.2）。
+
+## 4. 插件审计
+
+**目标。** 枚举调用序列，并给 Cordis 本体插桩，检查真实 dsh 插件。
+
+**做了什么。**
+- 人工审计：[PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 审了 26 个插件，[EMIT-AUDIT.md](EMIT-AUDIT.md) 审了 dsh 的事件分发，[PRIMITIVES.md](PRIMITIVES.md) 统计插件碰到的外部资源。
+- `checker/`：在真实 Cordis 上跑插件，枚举调用序列，报出破坏各层保证的最短序列（[REPORT.md](../checker/REPORT.md)、[FINDINGS.md](../checker/FINDINGS.md)）。
+- `difftest/`：给 Cordis 插桩，把事件逐步重放到抽取的 `step` 上，约 27 万个编排脚本，只分歧于差异 c、e。
+- 原计划之外加了三样：
+  - `checker/scan.mjs`：静态扫描，与审计的判定 24/26 一致；
+  - `checker/linear.mjs`：按 D6 测逻辑原子性，dsh 的 storage-domain 和 credentials-local 都通过；
+  - `checker/predict.mjs`：启动前预测哪些插件会卡住，在真实 Cordis 上对照，可比的 25 个全部一致。
+
+**还要做什么。**
+- difftest 的 T2：由测试控制服务操作的完成时机。
+- Cordis 一侧的 difftest 加上带载荷的事件。
+- 线性一致性还没测的：webServer、tools 的第 2 条（通知时机）；settings/config-editor。
+- 和第 6 条划清 `scan.mjs` 的边界。
+
+## 5. 按构造保证插件性质（EDSL）
+
+**目标。** 用 EDSL 写插件，让义务按构造成立。设计见 [EDSL.md](EDSL.md)，原型在 `edsl/`。
+
+**做了什么。**
+- **前端**：Racket 和 OCaml 两版，共用同一个 tagless final 签名，生成结果逐字相同。
+  - 签名覆盖：`Read`/`Put`、`provide`、`spawn`、`on`、`resource`、`ext`、键卫生、可选依赖、带作用域的反应。
+- **静态分析**：未声明的键、完整提供、有秩、有界、provide 之前不用自己的键、私有依赖必须有祖先。
+- **运行时**：
+  - `rt.js` 实现演算语义：LIFO 撤销、按令牌撤回、失败按视图记录、键卫生、贡献键、外部读取；
+  - 资源原语：计时器、子进程、调用期作用域、服务器与连接、文件监视器、Worker；
+  - `layers.js`：分层的所有者；
+  - `cordis.js`：接到真实 Cordis 的适配层；
+  - `dsh.js`：dsh 的服务端口；
+  - `Manager.why`/`explain`：输出"为什么没在运行"的诊断。
+- **改写的真实插件**：dsh-whale-widget、dsh-windows-mcp、dsh-pet（宿主半侧），都在真实宿主上与原插件对照过。
+- **验证**：
+  - rt.js 与抽取的 `step` 逐步对拍，覆盖到各扩展；
+  - EDSL 程序经适配层在 Cordis 上对拍，只剩差异 c。
+- **载荷纪律**：`lint.js` 只查 EDSL 生成物里的载荷；运行时有模块闸门；SES 试验通过。
+
+**还要做什么**（EDSL.md 6.2、11、12）。
+- 带谓词的贡献，以及其中的否定怎么处理。
+- 运行期可变设置。
+- 演算执行这个解释。
+- 键卫生与 errors/、可选依赖、交集生命期的组合。
+- 把子插件挂进别人上下文的端口。
+- 改写 dsh-context、dsh-ops。
+- SES 下交给载荷的对象要 harden；npm 依赖在 lockdown 下能否运行。dsh 宿主与非 EDSL 插件能否接受 lockdown，本仓库测不了。
+- 宿主语言用哪一个，原本看抽取路线。抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。
+
+## 6. 静态分析与 lint 辅助写插件
+
+**目标。** 对现有的 TS 插件做静态分析和 lint，帮作者写出满足义务的插件。这条由另一个人负责。
+
+**本仓库相关的部分。**
+- `checker/scan.mjs`：扫描 TS 插件里的未注入读取与撞名，这正是本条的范围。
+- `edsl/lint.js`：只查 EDSL 生成物里的载荷，属于第 5 条，不算本条。
+
+**还要做什么。** 和负责人对一下 `scan.mjs`：交给对方、作为对方的测试材料，或者只留作审计证据。
+
+## 7. Cordis 科普
+
+**目标。** 在知乎上写面向读者的科普。
+
+**做了什么。**
+- `manager/` 的 M0–M12（[manager/README.md](../manager/README.md)）是科普的起点：
+  - 每层都是一个能用的插件管理器，比上一层多一个用户看得见的功能；
+  - 分层依据是"用户在上一层会碰到什么问题"；
+  - 从头到尾用同一套例子插件；
+  - M12 放开纪律，每一处失效配一个反例，接到插件审计。
+
+**还要做什么。**
+- 按 M0–M12 写文章，先定分几篇。
+- README 和各层注释里的内部术语（provision、视图、held 等）要换成读者能懂的说法；README 的定位也补上科普用途。
+
+## 8. Cordis 实现的完全形式化
+
+**目标。** 证明 Cordis 的实现精化演算，或者改做实现抽取（Rocq → OCaml → JS）。
+
+**当前取舍。** 远期目标，暂时完全不做。
+
+**已有的、与它相邻的工作。**
+- 停在现状，不再往下推：
+  - `iris/Guard.v`：守卫在 HeapLang 里的 Iris 证明；
+  - `tla/`：有界模型。
+- 不属于本条：
+  - `theories/TwoPhase.v` 证的是演算层面的模拟，归第 1 条；
+  - `difftest/Extract*.v` 的抽取只用作测试 oracle，归第 4 条。
+- 一并冻结：EDSL.md 第 9 节第 7 项"评估运行时抽取"，以及调研课题里的 Iris 精化。
+
+**外部的相关工作。**
+- Nada Amin（Harvard）在准备用 [LemmaScript](https://lemmascript.org/) 验证 Cordis 的生命周期，依据是 cordis#305 开头的说明。
+  - LemmaScript 出自 Midspiral 团队，做法是在 TypeScript 代码里用 `//@` 注释写 `requires`、`ensures`、`invariant`，再由 `lsc check` 检查。
+  - 这是直接验证 TS 实现，与本条同类，与本仓库的演算互补：演算给出实现应当满足的规格与定理。
+  - 截至 2026-12-02 没找到公开的成果或仓库，她在 cordis 下也只提过 #305 一个 issue。
+  - 本条解冻之前，至少要先看她做到了哪一步。
+
+## Rust 版 Cordis
+
+**当前取舍。** 将来要做，现在只调研。
+
+**做了什么。** [research/rust/](../research/rust/README.md) 有三份报告：
+- 语言机制：撤销日志不交给 `Drop`；结构由注册表维持；取消 future 对应 `L-Divert`。
+- 插件形态。
+- 保证手段：四条路线及推荐顺序。
+
+**还要做什么。** 开工前重新核对快变的事实，如 async drop 的状态（报告按 2026-11-25 写）。
+
+## PL 调研课题
+
+**目标。** 原计划之外。给演算一个理论定位，并找可以动手的课题（[research/README.md](../research/README.md)）。
+
+**做了什么。**
+- 第一梯队全部完成：`ProvCheck`、`Waits`、`Structured`、`ESR`、`Predict` 与 `Reluctant`。
+- 第二梯队：
+  - 对拍、监督者：完成；
+  - `RecoveryDep`、能力化 EDSL、TLA+ 与线性一致性：部分完成。
+- 第三梯队：
+  - 两段式运行时：完成；
+  - LPU 框架：做了第 1–3 步；
+  - 局部回卷：只有 TLA+ 版；
+  - 持久状态：做了第 1 步；
+  - Iris：只证了守卫。
+
+**还要做什么。**
+- `RecoveryDep`：反方向，`RevAfter` 一路，多个 fiber 整体撤销。
+- 监督者：预算用完后的升级处理，监督非根 fiber。
+- LPU 第 4 步：把演算投影到这个 LTS，得到 `recovery_exact` 的第二个证明。
+- 局部回卷：Rocq 里的扩展与合流证明。
+- 持久状态与 `O-Upgrade`。
+- Iris 精化随第 8 条冻结。
