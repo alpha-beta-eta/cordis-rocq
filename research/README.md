@@ -35,13 +35,13 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 |---|---|---|
 | difftest/:Cordis 的每个生命周期事件在抽取出的 `step` 上重放;rt.js 逐步对拍(`difftest/rt/`),后来扩到 `Intersect.v`、`Scoped.v`、`Async.v`、`Layer.v`、贡献键,以及键卫生的组合 | 第 6 项(验证 T1),验证 T2 与精化路线第 1 档 | T1 做了,方式与报告不同:有界枚举编排脚本,不用 fast-check 状态机;粒度是每一步,比报告设想的"落定"细。对 Cordis 的事件重放就是第 1 档的"轨迹检查"。T2 还剩由测试控制服务操作的完成时机 |
 | errors/:失败按视图记录,合流包含失败(`vconfluence_failures`、`vstate_confluence`、`vspawn_confluence`、`vdynamic_agree`、`vstatic_assembly`) | 结构化并发 C2、C5,验证 T1 第 6 步 | 见下面"过时的说法"第 1 条 |
-| errors/`AsyncKind.v`:每个理想失败恰好是被拒的读取、程序失败、操作失败之一 | 会话 D(`blame_chain`) | 只回答"这个 fiber 为什么失败",不回答"依赖者为什么没运行"。后者的归因链仍未做 |
+| errors/`AsyncKind.v`:每个理想失败恰好是被拒的读取、程序失败、操作失败之一 | 会话 D(`blame_chain`) | 只回答"这个 fiber 为什么失败"。"依赖者为什么没运行"的归因链已于 12-01 补上(`theories/Structured.v` 的 `blame_chain`);Cordis 或 rt.js 据此输出诊断仍未做 |
 | EDSL 分析器(`edsl/racket/sym.rkt`):未声明的键、未声明的 provide、反应中的 provide、每条到 `done` 的路径恰好提供每个声明的键一次、有秩 | 第 1 项(效应 A、会话 B) | 课题 1 的 EDSL 一半大部分有了。"同一路径上先对自己的键操作、后 provide"的检查与 Rocq 一侧的 `ProvOK`、`provok_total` 已于 12-01 补上(见课题排序表第 1 项) |
 | keys/:导出名有多个提供者时按优先级解析,冲突是值,不是失败 | 第 1 项 | 在 keys 扩展里,`EConflict` 的一部分来源变成了值 |
-| 贡献模型与 OPLIB:只有 `Read`/`Put`,服务义务按构造成立;EDSL 中 G 取全关系 | 第 9 项(效应 C) | 对 EDSL 插件,`Covers G` 由构造满足,链接期相遇检查的必要性下降。TS 一侧的静态扫描没做 |
-| 载荷 lint(`edsl/lint.js`,EDSL.md 10.15);载荷只收到受限的能力对象;`seal` 让卸载后的闭包作废 | 第 9 项(效应 B) | 能力化做了"能力对象 + 静态纪律"这一半;运行时隔离(冻结全局对象、`vm`/Realm)没做 |
+| 贡献模型与 OPLIB:只有 `Read`/`Put`,服务义务按构造成立;EDSL 中 G 取全关系 | 第 9 项(效应 C) | 对 EDSL 插件,`Covers G` 由构造满足,链接期相遇检查的必要性下降。TS 一侧的静态扫描已于 12-01 做了(`checker/scan.mjs`,与审计的 S1 判定 24/26 一致) |
+| 载荷 lint(`edsl/lint.js`,EDSL.md 10.15);载荷只收到受限的能力对象;`seal` 让卸载后的闭包作废 | 第 9 项(效应 B) | 能力化做了"能力对象 + 静态纪律"这一半。运行时一侧 12-01 加了模块闸门(EDSL.md 10.22)与 SES 试验(10.24):lockdown 与运行时、Cordis 共存,闭包载荷可选在 Compartment 里加载;交给载荷的对象 harden、npm 依赖、dsh 宿主在 lockdown 下能否运行未做 |
 | 交集生命期(`Ext/Intersect.v`)、调用期作用域、资源原语 | 效应 E(`effect`/`bracket`) | 作用域内的效应已经以另一种形式进了模型(带载荷的反应、`calls`),没有走 Hefty 式展开。课题 E 基本被取代 |
-| 异步获取先落地再卸载(137e800,[RESOURCE-EXACTNESS.md](../docs/RESOURCE-EXACTNESS.md)) | 结构化并发 C3;rust 结论 3 | 对外部资源,EDSL 选了"落地"策略,与核心的 `may_step` 一致。两段式运行时的模拟定理没做 |
+| 异步获取先落地再卸载(137e800,[RESOURCE-EXACTNESS.md](../docs/RESOURCE-EXACTNESS.md)) | 结构化并发 C3;rust 结论 3 | 对外部资源,EDSL 选了"落地"策略,与核心的 `may_step` 一致。两段式运行时的模拟定理已于 12-02 证了(`theories/TwoPhase.v`,落地与放弃两种策略) |
 | `Layer.v`、`edsl/runtime/layers.js` | retractable-folds 课题 1 | 所有者仍每次从全部层重算(`effVal`),增量推导没做 |
 
 ### 过时的说法
@@ -50,7 +50,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
    rust/assurance.md 第 6 条与对照表。errors/ 的扩展把失败按视图记录,另加义务 `HNoRej`、`HProv` 和 spawn 义务 B;
    在这些前提下合流包含失败,两次执行的失败集合相同。核心演算没变,`Summary.v` 仍以终态无失败为前提。由此:
    - concurrency C2 的主要动机("重试是否影响合流")弱了。依赖换了提供者时清除失败,已经是 errors/ 的一条规则;
-     剩下的是同一视图下由监督者发 `O-Reset` 的部分。
+     剩下的是同一视图下由监督者发 `O-Reset` 的部分,12-01 已由 `Ext/Supervisor.v` 补上(`sup_agree`)。
    - verification T1 第 6 步"有失败时给出可达 quiet 状态的集合",在 errors/ 的规则下可以退回单一 oracle。
 2. **"dsh 是否需要 `Try`/补偿结构"**(本文件可靠性说明)**仍然未查证**。137e800 去掉的是 EDSL 运行时对
    "放弃加载时在途获取"的补偿,和 reversibility 课题 4 的 `Try P Q`(失败后撤销一段、改走替代分支)不是一回事。
@@ -92,7 +92,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 ## 课题排序
 
 按三条标准排序:与现有成果的贴合度、预期收益、工作量。
-课题号指向对应报告中的编号,下文提到的 `waits_above` 等名字都是报告提议的新引理,仓库里还没有。
+课题号指向对应报告中的编号。表中提到的定理名原是报告提议的新引理;做了的课题,"状态"一列给出仓库里实际的名字(多数照提议,如 `waits_above`、`blame_chain`、`sup_agree`;也有改了名的,如提议的 `dag_scoped` 实际是 `installed_closed`)。
 
 ### 第一梯队:小,贴合度高,能直接引用
 
@@ -142,6 +142,6 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 
 - **参考文献。** 各报告的参考文献都经检索核对过。完全未核实的有几条,如 Korth 等的 VLDB 1990、quickcheck-state-machine;另有几条只核实了部分字段,如作者名或卷号。这些在各报告中都已逐条标出。
 - **转述依据。** 少数条目的内容转述只依据摘要或二手材料,文中也已注明。
-- **定理名。** 报告里被当作已有定理引用的 Rocq 名字,都在仓库中检索确认过存在。候选课题里出现的新名字(如 `waits_above`、`blame_chain`、`sup_agree`)是提议,仓库里还没有。
+- **定理名。** 报告里被当作已有定理引用的 Rocq 名字,都在仓库中检索确认过存在。候选课题里出现的新名字是提议;其中做了的(如 `waits_above`、`blame_chain`、`sup_agree`)现在仓库里已有,没做的仍只是提议,以"课题排序"一节的状态列为准。
 - **未查证的工程事实。** 有几项报告没有查证,例如 QuickChick 是否支持 Rocq 9.1,以及 dsh 是否真的需要 `Try`/补偿结构,开工前需要先确认。
   截至 2026-11-30 两项都仍未查证;137e800 去掉的补偿是另一回事,见"现状"一节。
