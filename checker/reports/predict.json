@@ -1,0 +1,611 @@
+{
+ "host": [
+  "agentDefaultModel",
+  "agentLoop",
+  "agentPresets",
+  "agentTeams",
+  "agents",
+  "approval",
+  "attachments",
+  "authorization",
+  "clientModules",
+  "commands",
+  "compaction",
+  "configEditor",
+  "connection",
+  "cordisInspect",
+  "credentials",
+  "credentialsController",
+  "deepseekAccount",
+  "deepseekLlmApiExtensions",
+  "directoryPicker",
+  "directoryPickerController",
+  "dynamicCordisRunner",
+  "fileReferences",
+  "fileUploads",
+  "fs",
+  "goals",
+  "hmr",
+  "jobController",
+  "jobs",
+  "llm",
+  "mcpManager",
+  "mcpResources",
+  "messageFeedback",
+  "officeKit",
+  "otel",
+  "permissionPresets",
+  "planMode",
+  "pluginInventory",
+  "pluginManager",
+  "pluginRegistryProbe",
+  "ptcRuntime",
+  "remoteAccess",
+  "sandbox",
+  "sandboxPolicy",
+  "schedule",
+  "sessionController",
+  "sessionFeedback",
+  "sessionFileReferences",
+  "sessionLogDeepSeek",
+  "sessionPersistence",
+  "sessionProjectionCache",
+  "sessionProjections",
+  "sessionQuery",
+  "sessionReferenceResolver",
+  "sessionSkillCatalog",
+  "sessionTelemetry",
+  "sessionTitle",
+  "sessionToolResults",
+  "sessions",
+  "settings",
+  "settingsController",
+  "shell",
+  "shellEnv",
+  "skills",
+  "spillStore",
+  "storage",
+  "storage.backend.json",
+  "storageDomain",
+  "subagentModelSelection",
+  "subagents",
+  "subprocess",
+  "systemPrompt",
+  "terminalController",
+  "terminals",
+  "timer",
+  "tokenMeter",
+  "toolResultPruner",
+  "tools",
+  "typert",
+  "typertGateway",
+  "userQuestions",
+  "web",
+  "webApp",
+  "webServer",
+  "webStartup",
+  "workflowEngine",
+  "workingDirectory",
+  "workspaceChanges",
+  "workspaceController",
+  "workspaceFiles",
+  "workspaceRegistry"
+ ],
+ "plugins": [
+  {
+   "name": "cc-safety-net",
+   "version": "2.8.2",
+   "error": "not a Cordis plugin (no apply method)",
+   "inject": [],
+   "declared": [],
+   "inferred": [],
+   "predicted": "unloadable",
+   "why": {
+    "plugin": "cc-safety-net",
+    "status": "unloadable",
+    "error": "not a Cordis plugin (no apply method)"
+   },
+   "observed": "not installed"
+  },
+  {
+   "name": "deep-view",
+   "version": "0.1.2",
+   "error": null,
+   "inject": [
+    "tools",
+    "connection",
+    "sessionController",
+    "sessions"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "deep-view",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "ds-harness-remote",
+   "version": "0.6.7",
+   "error": null,
+   "inject": [],
+   "declared": [],
+   "inferred": [
+    "dshRemote",
+    "dshRemoteClient"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "ds-harness-remote",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-agent-compare",
+   "version": "3.3.0",
+   "error": null,
+   "inject": [
+    "tools",
+    "agents"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-agent-compare",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-connect-workbuddy",
+   "version": "5.31.0",
+   "error": null,
+   "inject": [
+    "llm",
+    "settings"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-connect-workbuddy",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-context",
+   "version": "0.87.1",
+   "error": null,
+   "inject": [
+    "sessionProjections"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-context",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-cost-meter",
+   "version": "1.9.85",
+   "error": null,
+   "inject": [],
+   "declared": [],
+   "inferred": [
+    "costMeter"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-cost-meter",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-free-search",
+   "version": "0.9.82",
+   "error": null,
+   "inject": [
+    "web",
+    "settings",
+    "tools",
+    "systemPrompt"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-free-search",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-genui",
+   "version": "0.3.4",
+   "error": null,
+   "inject": [
+    "systemPrompt",
+    "webServer"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-genui",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-image-gen",
+   "version": "0.11.4",
+   "error": null,
+   "inject": [
+    "tools",
+    "attachments",
+    "credentials"
+   ],
+   "declared": [],
+   "inferred": [
+    "CODE_RUN_FAILED",
+    "INVALID_ARGS",
+    "INVALID_TOOL_OUTPUT",
+    "UNKNOWN_TOOL",
+    "UNSUPPORTED_SCHEMA",
+    "llm",
+    "tools"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-image-gen",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-mnemon",
+   "version": "0.5.53",
+   "error": null,
+   "inject": [
+    "tools",
+    "settings",
+    "commands",
+    "agents",
+    "subagents"
+   ],
+   "declared": [
+    "mnemonMemory"
+   ],
+   "inferred": [
+    "loader",
+    "mnemonRemote",
+    "mnemonStarterReady"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-mnemon",
+    "status": "runs"
+   },
+   "observed": "FAILED",
+   "failure": "FAILED: invalid config:\n  - dsh-mnemon: Runtime MEMORY.md limit must be an integer within 1..[stub dsh-mnemon-source-runtime/con"
+  },
+  {
+   "name": "dsh-mobile-plugin",
+   "version": "0.5.97",
+   "error": null,
+   "inject": [
+    "webServer"
+   ],
+   "declared": [],
+   "inferred": [
+    "mobileChatEmbed"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-mobile-plugin",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-onebot-qq",
+   "version": "0.11.0",
+   "error": null,
+   "inject": [
+    "tools",
+    "systemPrompt",
+    "agents",
+    "sessions",
+    "agentDefaultModel",
+    "agentPresets",
+    "sessionPersistence",
+    "workspaceRegistry",
+    "commands",
+    "llm"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-onebot-qq",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-ops",
+   "version": "0.5.5",
+   "error": null,
+   "inject": [],
+   "declared": [],
+   "inferred": [
+    "opsSettings"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-ops",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-pet",
+   "version": "0.4.9",
+   "error": null,
+   "inject": [
+    "webServer",
+    "agentDefaultModel",
+    "credentials",
+    "llm",
+    "commands",
+    "connection"
+   ],
+   "declared": [],
+   "inferred": [
+    "petApi7340"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-pet",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-plugin-wallpaper-engine",
+   "version": "1.4.3",
+   "error": null,
+   "inject": [
+    "webServer"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-plugin-wallpaper-engine",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-prime-memory",
+   "version": "0.26.72",
+   "error": null,
+   "inject": [
+    "llm",
+    "tools",
+    "systemPrompt",
+    "connection",
+    "webServer"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-prime-memory",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-remote",
+   "version": "1.3.1",
+   "error": null,
+   "inject": [
+    "tools",
+    "systemPrompt"
+   ],
+   "declared": [],
+   "inferred": [
+    "dshRemote"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-remote",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-session-superagent",
+   "version": "0.10.12",
+   "error": null,
+   "inject": [
+    "tools",
+    "agents",
+    "webServer"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-session-superagent",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-token-diet",
+   "version": "0.1.0",
+   "error": null,
+   "inject": [],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-token-diet",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-whale-widget",
+   "version": "0.4.2",
+   "error": null,
+   "inject": [],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-whale-widget",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dsh-windows-mcp",
+   "version": "0.2.11",
+   "error": null,
+   "inject": [],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dsh-windows-mcp",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "dshmarket",
+   "version": "1.80.0",
+   "error": null,
+   "inject": [],
+   "declared": [],
+   "inferred": [
+    "market"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "dshmarket",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "michengai__dsh-archive-manager",
+   "version": "1.4.1",
+   "error": "domain 'workspace' global schema must not accept null: null is the medium's \"never written\" sentinel, so a stored null could not round-trip",
+   "inject": [],
+   "declared": [],
+   "inferred": [],
+   "predicted": "unloadable",
+   "why": {
+    "plugin": "michengai__dsh-archive-manager",
+    "status": "unloadable",
+    "error": "domain 'workspace' global schema must not accept null: null is the medium's \"never written\" sentinel, so a stored null could not round-trip"
+   },
+   "observed": "not installed"
+  },
+  {
+   "name": "michengai__dsh-codex-ui",
+   "version": "2.4.3",
+   "error": null,
+   "inject": [
+    "webServer",
+    "profileContext",
+    "pluginManager"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "stops",
+   "why": {
+    "plugin": "michengai__dsh-codex-ui",
+    "status": "stops",
+    "reasons": [
+     {
+      "kind": "missing",
+      "key": "profileContext"
+     }
+    ]
+   },
+   "observed": "PENDING"
+  },
+  {
+   "name": "michengai__dsh-skills-manager",
+   "version": "1.5.0",
+   "error": null,
+   "inject": [
+    "connection",
+    "skills",
+    "tools",
+    "sessions"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "michengai__dsh-skills-manager",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "tencent-connect__dsh-qqbot",
+   "version": "0.5.5",
+   "error": null,
+   "inject": [
+    "agents"
+   ],
+   "declared": [],
+   "inferred": [],
+   "predicted": "runs",
+   "why": {
+    "plugin": "tencent-connect__dsh-qqbot",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  },
+  {
+   "name": "xmanrui__dsh-im",
+   "version": "5.10.0",
+   "error": null,
+   "inject": [
+    "connection",
+    "credentials",
+    "typertGateway"
+   ],
+   "declared": [],
+   "inferred": [
+    "dshIm",
+    "dshImClient",
+    "windows-1252"
+   ],
+   "predicted": "runs",
+   "why": {
+    "plugin": "xmanrui__dsh-im",
+    "status": "runs"
+   },
+   "observed": "ACTIVE"
+  }
+ ]
+}

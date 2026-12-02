@@ -35,7 +35,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 |---|---|---|
 | difftest/:Cordis 的每个生命周期事件在抽取出的 `step` 上重放;rt.js 逐步对拍(`difftest/rt/`),后来扩到 `Intersect.v`、`Scoped.v`、`Async.v`、`Layer.v`、贡献键,以及键卫生的组合 | 第 6 项(验证 T1),验证 T2 与精化路线第 1 档 | T1 做了,方式与报告不同:有界枚举编排脚本,不用 fast-check 状态机;粒度是每一步,比报告设想的"落定"细。对 Cordis 的事件重放就是第 1 档的"轨迹检查"。T2 还剩由测试控制服务操作的完成时机 |
 | errors/:失败按视图记录,合流包含失败(`vconfluence_failures`、`vstate_confluence`、`vspawn_confluence`、`vdynamic_agree`、`vstatic_assembly`) | 结构化并发 C2、C5,验证 T1 第 6 步 | 见下面"过时的说法"第 1 条 |
-| errors/`AsyncKind.v`:每个理想失败恰好是被拒的读取、程序失败、操作失败之一 | 会话 D(`blame_chain`) | 只回答"这个 fiber 为什么失败"。"依赖者为什么没运行"的归因链已于 12-01 补上(`theories/Structured.v` 的 `blame_chain`);Cordis 或 rt.js 据此输出诊断仍未做 |
+| errors/`AsyncKind.v`:每个理想失败恰好是被拒的读取、程序失败、操作失败之一 | 会话 D(`blame_chain`) | 只回答"这个 fiber 为什么失败"。"依赖者为什么没运行"的归因链已于 12-01 补上(`theories/Structured.v` 的 `blame_chain`);rt.js 据此输出诊断已于 12-02 做了(`Manager.why`/`explain`);Cordis 上的插件由 `checker/predict.mjs` 静态给出同样的原因链 |
 | EDSL 分析器(`edsl/racket/sym.rkt`):未声明的键、未声明的 provide、反应中的 provide、每条到 `done` 的路径恰好提供每个声明的键一次、有秩 | 第 1 项(效应 A、会话 B) | 课题 1 的 EDSL 一半大部分有了。"同一路径上先对自己的键操作、后 provide"的检查与 Rocq 一侧的 `ProvOK`、`provok_total` 已于 12-01 补上(见课题排序表第 1 项) |
 | keys/:导出名有多个提供者时按优先级解析,冲突是值,不是失败 | 第 1 项 | 在 keys 扩展里,`EConflict` 的一部分来源变成了值 |
 | 贡献模型与 OPLIB:只有 `Read`/`Put`,服务义务按构造成立;EDSL 中 G 取全关系 | 第 9 项(效应 C) | 对 EDSL 插件,`Covers G` 由构造满足,链接期相遇检查的必要性下降。TS 一侧的静态扫描已于 12-01 做了(`checker/scan.mjs`,与审计的 S1 判定 24/26 一致) |
@@ -100,9 +100,9 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 |---|---|---|---|---|---|
 | 1 | **提供状态的静态判断**。由检查推出 `Total`/`TotalProv`,排除插件自己造成的 `EConflict` 和 `EUnresolved` | 效应 A + 会话 B(两份报告独立提出) | `Summary.v` 的组件义务从假设变成检查结果;EDSL 分析器多两项检查 | 小到中 | 完成(2026-12-01):Rocq 一侧 `theories/ProvCheck.v`(`ProvOK`、`provok_total`、`checked_no_self_fail`,汇总定理以检查代替 `TotalProv`);EDSL 两版分析器补上"provide 之前使用自己的键"一项,反例 `bad/early.rkt` |
 | 2 | **等待关系与嵌套的公共引理**:`waits_above`、`rank_progress`,用它们重证 `quiet_settled` | 会话 A,结构化并发 C1 | 无死锁与优先级类型的对应变成"同一条引理的实例";后面三个课题的地基 | 小 | 完成(2026-12-01,`theories/Waits.v`);`OptProgress`、`IntersectLive` 已改用 `quiet_settled_by_waits` |
-| 3 | **执行级结构定理**:结构化生命期、失败局部性、"为什么没运行"的归因链 | 结构化并发 C1、C4,会话 D | 对外可引用的陈述;Cordis 可以据此输出诊断 | 小到中 | 完成(2026-12-01,`theories/Structured.v`):`installed_closed`、`gone_forever`;失败局部性 `fail_step_local`、`unload_local`、`retire_local`;归因链 `blame_chain`、`blame_chain_reachable`。Cordis/rt.js 输出诊断未做 |
+| 3 | **执行级结构定理**:结构化生命期、失败局部性、"为什么没运行"的归因链 | 结构化并发 C1、C4,会话 D | 对外可引用的陈述;Cordis 可以据此输出诊断 | 小到中 | 完成(2026-12-01,`theories/Structured.v`):`installed_closed`、`gone_forever`;失败局部性 `fail_step_local`、`unload_local`、`retire_local`;归因链 `blame_chain`、`blame_chain_reachable`。rt.js 的诊断输出已做(12-02,`Manager.why`/`explain`,`edsl/test/why.js`);对真实 Cordis 上的 dsh 插件由 `checker/predict.mjs` 静态给出 |
 | 4 | **ESR 定理**:把收敛、保持、期望状态写成一条与 Anvil 同形的陈述 | 增量 A | 演算在声明式协调工作中的定位 | 小 | 完成(2026-12-01,`theories/Ext/ESR.v`);含失败的匹配就是 errors/ 的 `vstatic_assembly`,不另打包 |
-| 5 | **静态预测终态**,外加 reluctant 策略的反例 | 组件 C4、C1 | 对插件清单运行的检查工具;对 Cordis 的设计依据 | 小到中 | 完成(2026-12-01):`theories/Predict.v`(`predict_settled`,含 spawn;`predict_static`,无 spawn 时由初态算出)、`theories/Ext/Reluctant.v`(`reluctant_not_confluent`)。抽取到 checker/ 的工具未做 |
+| 5 | **静态预测终态**,外加 reluctant 策略的反例 | 组件 C4、C1 | 对插件清单运行的检查工具;对 Cordis 的设计依据 | 小到中 | 完成(2026-12-01):`theories/Predict.v`(`predict_settled`,含 spawn;`predict_static`,无 spawn 时由初态算出)、`theories/Ext/Reluctant.v`(`reluctant_not_confluent`)。对插件清单运行的工具已做(12-02,`checker/predict.mjs`):在真实宿主的服务图上预测 28 个插件,装到真实 Cordis 上对照,可比的 25 个全部一致 |
 
 ### 第二梯队:中,带来新的保证或工具
 

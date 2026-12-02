@@ -832,6 +832,96 @@ class Manager {
     }
     return w;
   }
+  // ---- 诊断:为什么没在运行(theories/Structured.v 的 blame_chain)
+  //
+  // why(id) 给出一棵原因树:fiber 停在 Inactive 而没有失败时,它声明的某个依赖没有可见的提供者,原因只有几种——
+  // 没有任何 fiber 提供它(missing)、提供者失败了、提供者自己也停着(递归,沿秩向下,所以有限)。键卫生之下还多
+  // 三种:导出名的最高优先级并列(tie,K4)、子 fiber 继承的选择过时(stale)、父 fiber 不在运行(parent)。
+  // 定理在落定的状态上说这些原因是完整的;状态还在变时,提供者可能正在加载或卸载(transient)。
+  why(id, seen = new Set()) {
+    const f = this.fibers.get(id);
+    if (!f) return { fiber: id, status: "gone" };
+    const node = { fiber: id, name: f.plugin.name, scope: f.scope };
+    if (seen.has(id)) return { ...node, status: "cycle" };
+    seen = new Set(seen).add(id);
+    if (f.phase === "active") return { ...node, status: "active" };
+    if (f.phase !== "inactive") return { ...node, status: "transient", phase: f.phase };
+    if (f.error !== null) return { ...node, status: "failed", failure: this.failure(id) };
+    if (f.disposed) return { ...node, status: "disposed" };
+    if (this.target(f) !== null) return { ...node, status: "ready" }; // 可以开始,只是还没走到
+    return { ...node, status: "blocked", reasons: this._blockers(f, seen) };
+  }
+  _exporters(name) {
+    return [...this.fibers.values()].filter((m) =>
+      this.scoped ? Object.hasOwn(this.exportsOf(m.plugin), name) : m.plugin.provide.includes(name));
+  }
+  _blockers(f, seen) {
+    const rs = [];
+    for (const k of f.plugin.inject) {
+      if (layers.targetOf(f.plugin.host, k)) continue;
+      if (this.resolveGlobal(f, k) === null) rs.push(this._globalReason(f, k, seen));
+    }
+    for (const k of f.plugin.local ?? []) {
+      if (this.resolveLocal(f, k) !== null) continue;
+      let a = this.fibers.get(f.parent);
+      while (a && !this.isPrivate(a.plugin, k)) a = this.fibers.get(a.parent);
+      rs.push(a ? { kind: "providers", key: k, local: true, providers: [this.why(a.id, seen)] }
+                : { kind: "missing", key: k, local: true });
+    }
+    for (const k of f.plugin.optional)
+      if (this.resolveGlobal(f, k) === null && this.staleInherited(f, k)) rs.push({ kind: "stale", key: k });
+    return rs;
+  }
+  _globalReason(f, k, seen) {
+    const sc = f.plugin.scope;
+    if (this.scoped && f.parent !== null && !(sc && sc.key === k)) {
+      const p = this.fibers.get(f.parent);
+      if (!p || !p.view) return { kind: "parent", key: k, parent: p ? this.why(p.id, seen) : { fiber: f.parent, status: "gone" } };
+      if (!Object.hasOwn(p.view, k) && !Object.hasOwn(p.view, "?" + k)) return { kind: "undeclared", key: k };
+      return { kind: "stale", key: k };
+    }
+    const sel = this.scoped ? this.select(k) : { tie: false, cands: [] };
+    if (sel.tie) {
+      const top = Math.max(...sel.cands.map((c) => c.prio));
+      return { kind: "tie", key: k, prio: top,
+               candidates: sel.cands.filter((c) => c.prio === top).map((c) => this.fibers.get(c.fiber).plugin.name) };
+    }
+    const ex = this._exporters(k);
+    if (ex.length === 0) return { kind: "missing", key: k };
+    return { kind: "providers", key: k, providers: ex.map((m) => this.why(m.id, seen)) };
+  }
+  // why 的文字形式,一行一个原因,按层缩进
+  explain(id) {
+    const lines = [];
+    const show = (n, ind) => {
+      const who = n.name ?? `#${n.fiber}`;
+      const head = {
+        active: `${who} is running`,
+        transient: `${who} is ${n.phase}`,
+        failed: `${who} failed (${n.failure?.kind}: ${n.failure?.why})`,
+        disposed: `${who} was disposed`,
+        ready: `${who} can start (not settled yet)`,
+        gone: `${who} is gone`,
+        cycle: `${who} (already shown above)`,
+        blocked: `${who} is not running`,
+      }[n.status];
+      lines.push(" ".repeat(ind) + head);
+      for (const r of n.reasons ?? []) {
+        const pad = " ".repeat(ind + 2), key = r.local ? `private ${r.key}` : r.key;
+        if (r.kind === "missing") lines.push(`${pad}needs ${key}: no fiber provides it`);
+        else if (r.kind === "tie") lines.push(`${pad}needs ${key}: ${r.candidates.join(", ")} tie at priority ${r.prio}, so none is chosen`);
+        else if (r.kind === "stale") lines.push(`${pad}needs ${key}: the parent's choice is stale; it reloads with its parent`);
+        else if (r.kind === "undeclared") lines.push(`${pad}needs ${key}: the parent does not declare it`);
+        else if (r.kind === "parent") { lines.push(`${pad}needs ${key} through its parent:`); show(r.parent, ind + 4); }
+        else if (r.kind === "providers") {
+          lines.push(`${pad}needs ${key}, provided by:`);
+          for (const p of r.providers) show(p, ind + 4);
+        }
+      }
+    };
+    show(this.why(id), 0);
+    return lines.join("\n");
+  }
   installed(f) { return f.phase !== "inactive"; }
   resolvedBy(pid, except) {
     for (const f of this.fibers.values())

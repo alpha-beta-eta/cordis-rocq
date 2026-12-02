@@ -20,6 +20,7 @@ node --no-warnings --import ./register.mjs beyond.mjs [P2]   # 模板之外的�
 node scan.mjs                                      # 静态扫描: 未注入读取与撞名, 写到 reports/scan.md
 node linear.mjs                                    # 线性一致性测试的对照组, 写到 reports/linear.md
 CHECK_REAL_DEPS=1 node --no-warnings --import ./register.mjs linear.mjs --credentials 200   # dsh 的 credentials-local
+node predict.mjs --check [--without 服务,服务]          # 启动前预测哪些插件会停下及原因, 再装到 Cordis 上对照
 ```
 
 并行度默认是 CPU 数的一半，可以用 `CHECK_JOBS` 改。`CHECK_CONTRIB=1` 打开贡献模式 ([../docs/CONTRIB.md](../docs/CONTRIB.md) 的 E6e)：所有登记都经调用者的 fiber，撞名不抛错而按多重集记下。`CHECK_OUT=<目录>` 把见证与报告写到别处，不碰 `witnesses/` 与 `reports/`。转译结果和 dsh 包索引缓存在 `.cache/` 下，删掉即可重建。
@@ -49,6 +50,7 @@ CHECK_REAL_DEPS=1 node --no-warnings --import ./register.mjs linear.mjs --creden
 | `beyond.mjs` | 模板之外的序列：读插件源码提出的组合 (服务交接、故障后重启、连续重启、事件分发、非默认配置)，各带预测与对照，用同一套判据判三次 |
 | `scan.mjs` | 静态扫描 (research/effects-coeffects.md 课题 C)：用 TypeScript 解析插件源码，收集 inject、对宿主服务的读取、provide 与字面的登记名，报告未注入读取 (S1) 与跨插件撞名 (R3)，并与审计的 S1 判定逐个比较。结果在 `reports/scan.md`：26 个审计过的插件中 24 个与审计一致，dsh-genui、dsh-image-gen 是误报 (bundle 里 vendored 的 dsh 库代码，或 Vue 组件)；语料内没有撞名 (审计找到的撞名都涉及宿主或语料外的插件)；slots 是扩展点，同一个槽有多个登记是预期的，单列。只认字面的键，是 lint，不是证明 |
 | `linear.mjs` | 服务操作的线性一致性测试 (research/verification.md T3)：并发客户端对带 await 的 key-value 服务发随机操作，用 Wing–Gong 回溯判定历史能否线性化。对照组 (`fixtures/linear/stores.mjs`)：先读快照、await、再写回的存储被抓到 (最短违例 4 个操作，丢写)，按 credentials-local 的纪律排成一条操作链的存储 300 段历史全部通过。`--credentials` 针对 dsh 真实的 credentials-local (文件锁加原子写，操作排成一条链)：200 段历史全部可线性化，其中 189 个 get 读到了写入的值。它要真的 `yaml` 与 `chokidar`：装到 `.tools/` (`cd .tools && npm install yaml@2 chokidar@5.0.0`)，再设 `CHECK_REAL_DEPS=1`，钩子会先到 `.tools/node_modules` 找、找不到才换成桩；不设时别的检查照旧用桩 |
+| `predict.mjs` | 启动之前预测哪些插件会停下,并给出原因链 (theories/Predict.v 的 `predict`、Structured.v 的 `blame_chain`)。依赖取插件对象声明的 inject (`lib/declared.mjs` 在子进程里 import 入口读出),提供取声明的 provide (确定) 与源码扫描推出的 provide/set/super (可能有误,如 bundle 里 vendored 的库代码);于是算两个解:只用声明的 (一定运行) 与加上推出的 (可能运行),介于两者之间的报为"取决于推出的提供",并指出靠的是谁。`--check` 再把插件装到真实 Cordis 上 (宿主服务是桩) 对照。结果在 `reports/predict.md`:真实宿主的服务图上,28 个插件中 25 个预测运行;可比的 25 个全部与实际一致,dsh-mnemon 在宿主桩上因配置失败 (不在预测之内),cc-safety-net 不是 Cordis 插件,dsh-archive-manager 加载不了;dsh-codex-ui 预测停下,因为宿主没有 `profileContext`,实际也停在 PENDING。去掉 webServer、llm、agents 的反事实对照同样全部一致 |
 | `fixtures/` | 自测用的小插件：leaky (故障注入下泄漏)、stale (提供者重启后丢登记) 应被抓到，tidy 应判干净 |
 
 ## 动作与观察

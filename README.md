@@ -30,8 +30,9 @@ of dsh plugins; plugins' business logic is out of scope.
   lifecycle call sequences, and reports the shortest sequences that break a tier of the summary
   theorem; first-round report on the 26 audited plugins in [checker/REPORT.md](checker/REPORT.md),
   per-plugin details in [checker/FINDINGS.md](checker/FINDINGS.md). It also holds a static scan of the plugins for
-  uninjected reads and name collisions (`scan.mjs`, agreeing with the audit on 24 of 26 plugins) and a linearizability
-  test for service operations with awaits (`linear.mjs`).
+  uninjected reads and name collisions (`scan.mjs`, agreeing with the audit on 24 of 26 plugins) a linearizability
+  test for service operations with awaits (`linear.mjs`), and a prediction, before start-up, of which plugins will
+  stay pending and why (`predict.mjs`, checked against a real Cordis run).
 - [tla/](tla/): a bounded TLA+ model of the calculus and of Cordis-like implementations, checked with TLC: a
   two-phase `L-Begin` refines the calculus only with an epoch recheck at commit (without it, the stale-view TOCTOU of
   DESIGN D6), and concurrent disposers break recovery once a fiber's undo items do not commute (difference e). A

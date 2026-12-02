@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -26,7 +26,7 @@ const REG = new Set(["register", "registerTool", "registerProvider", "addProvide
 const CTXLIKE = /^(ctx|context|root|_ctx|parentCtx|pluginCtx|hostCtx)$/i;
 
 // 每个插件取最新版本的 package 目录
-function pluginDirs(names) {
+export function pluginDirs(names) {
   const all = fs.readdirSync(ROOT).filter((d) => fs.existsSync(path.join(ROOT, d)) && fs.statSync(path.join(ROOT, d)).isDirectory());
   const out = [];
   for (const name of names.length ? names : all) {
@@ -137,7 +137,7 @@ function scanFile(file, acc) {
   visit(sf);
 }
 
-function scanPlugin(p) {
+export function scanPlugin(p) {
   const acc = { dir: p.dir, inject: new Set(), scoped: new Set(), provide: new Set(), gets: [], props: [], regs: [] };
   for (const f of sourceFiles(p.dir)) {
     try { scanFile(f, acc); } catch (e) { acc.error = `${path.relative(p.dir, f)}: ${e.message}`; }
@@ -154,60 +154,65 @@ function auditS1(name) {
   return m ? m[1] : null;
 }
 
-const plugins = pluginDirs(process.argv.slice(2));
-const scans = plugins.map((p) => ({ ...p, s: scanPlugin(p) }));
-const known = new Set(hostServices);
-for (const { s } of scans) for (const x of [...s.inject, ...s.scoped, ...s.provide]) known.add(x);
+export { hostServices };
 
-const rows = [];
-const regIndex = new Map(); // "svc\tm\tname" -> [{plugin, at}]
-for (const { name, version, s } of scans) {
-  const declared = new Set([...s.inject, ...s.scoped, ...s.provide]);
-  const reads = [...s.gets.filter((g) => known.has(g.svc)), ...s.props.filter((r) => known.has(r.svc))];
-  const unin = new Map();
-  for (const r of reads) if (!declared.has(r.svc)) { if (!unin.has(r.svc)) unin.set(r.svc, []); unin.get(r.svc).push(r.at); }
-  for (const r of s.regs) {
-    const k = `${r.svc}\t${r.m}\t${r.name}`;
-    if (!regIndex.has(k)) regIndex.set(k, []);
-    regIndex.get(k).push({ plugin: name, at: r.at });
+// 作为脚本运行时才扫描并写报告 (predict.mjs 只借用上面的函数)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const plugins = pluginDirs(process.argv.slice(2));
+  const scans = plugins.map((p) => ({ ...p, s: scanPlugin(p) }));
+  const known = new Set(hostServices);
+  for (const { s } of scans) for (const x of [...s.inject, ...s.scoped, ...s.provide]) known.add(x);
+
+  const rows = [];
+  const regIndex = new Map(); // "svc\tm\tname" -> [{plugin, at}]
+  for (const { name, version, s } of scans) {
+    const declared = new Set([...s.inject, ...s.scoped, ...s.provide]);
+    const reads = [...s.gets.filter((g) => known.has(g.svc)), ...s.props.filter((r) => known.has(r.svc))];
+    const unin = new Map();
+    for (const r of reads) if (!declared.has(r.svc)) { if (!unin.has(r.svc)) unin.set(r.svc, []); unin.get(r.svc).push(r.at); }
+    for (const r of s.regs) {
+      const k = `${r.svc}\t${r.m}\t${r.name}`;
+      if (!regIndex.has(k)) regIndex.set(k, []);
+      regIndex.get(k).push({ plugin: name, at: r.at });
+    }
+    const audit = auditS1(name);
+    rows.push({ plugin: name, version, inject: [...s.inject].sort(), scoped: [...s.scoped].sort(), provide: [...s.provide].sort(),
+      uninjected: Object.fromEntries([...unin].sort().map(([k, v]) => [k, v.slice(0, 3)])), registrations: s.regs.length,
+      audit, error: s.error });
   }
-  const audit = auditS1(name);
-  rows.push({ plugin: name, version, inject: [...s.inject].sort(), scoped: [...s.scoped].sort(), provide: [...s.provide].sort(),
-    uninjected: Object.fromEntries([...unin].sort().map(([k, v]) => [k, v.slice(0, 3)])), registrations: s.regs.length,
-    audit, error: s.error });
-}
-// slots 是扩展点: 本来就允许多个插件登记到同一个槽, 单列, 不算撞名
-const MULTI = new Set(["slots"]);
-const shared = [...regIndex].filter(([, v]) => new Set(v.map((x) => x.plugin)).size > 1)
-  .map(([k, v]) => { const [svc, m, name] = k.split("\t"); return { svc, m, name, by: v }; });
-const collisions = shared.filter((c) => !MULTI.has(c.svc));
-const points = shared.filter((c) => MULTI.has(c.svc));
+  // slots 是扩展点: 本来就允许多个插件登记到同一个槽, 单列, 不算撞名
+  const MULTI = new Set(["slots"]);
+  const shared = [...regIndex].filter(([, v]) => new Set(v.map((x) => x.plugin)).size > 1)
+    .map(([k, v]) => { const [svc, m, name] = k.split("\t"); return { svc, m, name, by: v }; });
+  const collisions = shared.filter((c) => !MULTI.has(c.svc));
+  const points = shared.filter((c) => MULTI.has(c.svc));
 
-// 与审计比较: 扫描报出未注入读取 ↔ 审计 S1 为 △ 或 ✗
-const cmp = rows.filter((r) => r.audit).map((r) => {
-  const scanBad = Object.keys(r.uninjected).length > 0, auditBad = r.audit !== "✓";
-  return { plugin: r.plugin, audit: r.audit, scan: scanBad ? "reads" : "clean",
-    verdict: scanBad === auditBad ? "agree" : scanBad ? "scan only" : "audit only" };
-});
+  // 与审计比较: 扫描报出未注入读取 ↔ 审计 S1 为 △ 或 ✗
+  const cmp = rows.filter((r) => r.audit).map((r) => {
+    const scanBad = Object.keys(r.uninjected).length > 0, auditBad = r.audit !== "✓";
+    return { plugin: r.plugin, audit: r.audit, scan: scanBad ? "reads" : "clean",
+      verdict: scanBad === auditBad ? "agree" : scanBad ? "scan only" : "audit only" };
+  });
 
-fs.mkdirSync(OUT, { recursive: true });
-fs.writeFileSync(path.join(OUT, "scan.json"), JSON.stringify({ rows, collisions, points, compare: cmp }, null, 1) + "\n");
-const md = [];
-md.push("# 静态扫描 (checker/scan.mjs)", "", "由 `node scan.mjs` 生成。只认字面的键与名字, 是 lint, 不是证明。", "");
-md.push("## 未注入读取 (S1)", "", "| 插件 | 审计 S1 | 扫描 | 未注入读取的服务 (首处) |", "|---|---|---|---|");
-for (const r of rows) {
-  const c = cmp.find((x) => x.plugin === r.plugin);
-  const u = Object.entries(r.uninjected).map(([k, v]) => `\`${k}\` (${v[0]})`).join(", ") || "—";
-  md.push(`| ${r.plugin} | ${r.audit ?? "—"} | ${c ? c.verdict : "—"} | ${u} |`);
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, "scan.json"), JSON.stringify({ rows, collisions, points, compare: cmp }, null, 1) + "\n");
+  const md = [];
+  md.push("# 静态扫描 (checker/scan.mjs)", "", "由 `node scan.mjs` 生成。只认字面的键与名字, 是 lint, 不是证明。", "");
+  md.push("## 未注入读取 (S1)", "", "| 插件 | 审计 S1 | 扫描 | 未注入读取的服务 (首处) |", "|---|---|---|---|");
+  for (const r of rows) {
+    const c = cmp.find((x) => x.plugin === r.plugin);
+    const u = Object.entries(r.uninjected).map(([k, v]) => `\`${k}\` (${v[0]})`).join(", ") || "—";
+    md.push(`| ${r.plugin} | ${r.audit ?? "—"} | ${c ? c.verdict : "—"} | ${u} |`);
+  }
+  const agree = cmp.filter((c) => c.verdict === "agree").length;
+  md.push("", `与审计一致 ${agree}/${cmp.length}; 只有扫描报的 ${cmp.filter((c) => c.verdict === "scan only").length}, 只有审计报的 ${cmp.filter((c) => c.verdict === "audit only").length}。`, "");
+  md.push("## 跨插件撞名 (R3)", "", "| 服务 | 方法 | 名字 | 插件 |", "|---|---|---|---|");
+  for (const c of collisions) md.push(`| ${c.svc} | ${c.m} | \`${c.name}\` | ${c.by.map((b) => `${b.plugin} (${b.at})`).join("; ")} |`);
+  if (!collisions.length) md.push("| — | — | — | — |");
+  md.push("", "## 多个插件登记到同一个扩展点 (slots: 预期如此, 不算撞名)", "", "| 名字 | 插件 |", "|---|---|");
+  for (const c of points) md.push(`| \`${c.name}\` | ${[...new Set(c.by.map((b) => b.plugin))].join(", ")} |`);
+  md.push("", "## 每个插件扫到的字面登记名个数", "", "| 插件 | 个数 |", "|---|---|");
+  for (const r of rows) md.push(`| ${r.plugin} | ${r.registrations} |`);
+  fs.writeFileSync(path.join(OUT, "scan.md"), md.join("\n") + "\n");
+  console.log(`scanned ${rows.length} plugins; agree with audit on S1: ${agree}/${cmp.length}; collisions: ${collisions.length}`);
 }
-const agree = cmp.filter((c) => c.verdict === "agree").length;
-md.push("", `与审计一致 ${agree}/${cmp.length}; 只有扫描报的 ${cmp.filter((c) => c.verdict === "scan only").length}, 只有审计报的 ${cmp.filter((c) => c.verdict === "audit only").length}。`, "");
-md.push("## 跨插件撞名 (R3)", "", "| 服务 | 方法 | 名字 | 插件 |", "|---|---|---|---|");
-for (const c of collisions) md.push(`| ${c.svc} | ${c.m} | \`${c.name}\` | ${c.by.map((b) => `${b.plugin} (${b.at})`).join("; ")} |`);
-if (!collisions.length) md.push("| — | — | — | — |");
-md.push("", "## 多个插件登记到同一个扩展点 (slots: 预期如此, 不算撞名)", "", "| 名字 | 插件 |", "|---|---|");
-for (const c of points) md.push(`| \`${c.name}\` | ${[...new Set(c.by.map((b) => b.plugin))].join(", ")} |`);
-md.push("", "## 每个插件扫到的字面登记名个数", "", "| 插件 | 个数 |", "|---|---|");
-for (const r of rows) md.push(`| ${r.plugin} | ${r.registrations} |`);
-fs.writeFileSync(path.join(OUT, "scan.md"), md.join("\n") + "\n");
-console.log(`scanned ${rows.length} plugins; agree with audit on S1: ${agree}/${cmp.length}; collisions: ${collisions.length}`);

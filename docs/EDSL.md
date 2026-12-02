@@ -1537,6 +1537,28 @@ Compartment 里给什么:全局只有 harden 过的 `console` 包装;`require` �
 脚本仍由 Node 加载;dsh 宿主本身在 lockdown 下能否运行。所以 5.1 的措辞只能升到"闭包载荷在 `EDSL_SES=1` 下拿不到宿主的
 全局与被禁的内建模块,前提是 realm 已 lockdown";默认仍是 lint 加闸门。
 
+### 10.25 诊断:为什么没在运行(2026-12-02)
+
+`theories/Structured.v` 的 `blame_chain` 证明:落定的状态里,每个停在 Inactive 而没有失败的 fiber 都有一条有限的原因链,
+末端是没有提供者的键或失败的提供者,中间是同样停着、秩更低的提供者。rt.js 的 `Manager.why(id)` 按这个形状给出原因树,
+`explain(id)` 给出文字:
+
+```
+C is not running
+  needs k2, provided by:
+    B is not running
+      needs k0: no fiber provides it
+```
+
+状态有 `active`、`failed` (带失败的种类与原因,errors/AsyncKind.v)、`disposed`、`blocked` (带原因)、`ready` (可以开始,
+只是还没走到)、`transient` (正在加载或卸载)。键卫生之下原因多三种:导出名的最高优先级并列 (`tie`,K4,列出并列的各方)、
+子 fiber 继承的选择过时 (`stale`)、父 fiber 没有声明 (`undeclared`);私有依赖没有祖先提供时是 `missing`,标为 private。
+`test/why.js` 逐种检查,另对 300 个随机插件表检查完整性:落定之后每个停着的 fiber 都是 `blocked`,原因链的末端只有上面
+几种,即定理在运行时上的样子。
+
+真实 Cordis 上的插件没有静态的提供声明 (PENDING 的 fiber 还没提供过任何东西),同样的原因链由 `checker/predict.mjs`
+在启动之前静态给出 (checker/README.md)。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
