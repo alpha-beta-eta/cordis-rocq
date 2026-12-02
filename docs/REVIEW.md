@@ -316,6 +316,125 @@ EXTENSIONS 一致;`xsum_*` 的打包与节前提一致。`xspawn_confluence`、`
 
 ## 4. 没有审查的部分
 
-`keys/theories`、`errors/theories`、`iris/`、`difftest/Extract*.v` 不在本次范围内,没有看。`docs/` 中其余文档
+`keys/theories`、`errors/theories` 在第二轮审查了,见第 5 节。`iris/`、`difftest/Extract*.v` 不在范围内,没有看。`docs/` 中其余文档
 (PLUGIN-AUDIT、EMIT-AUDIT、PRIMITIVES、LAYERS 除个别交叉核对外、CONTRIB、EDSL、RESOURCE-EXACTNESS)只在交叉引用
 处核对,没有通读。证明体本身没有逐行读;判断依据是陈述、定义与 `About` 给出的前提。
+
+## 5. 第二轮:`errors/` 与 `keys/`
+
+2026-12-02,针对提交 `5c64341`,方法同上。两个目录都先对当前核心重新构建(本地的 `.vo` 已经过期,`build.sh` 重跑后全部通过)。
+下文的临时证明都不在仓库里;本节只记录发现,**没有改任何文档或定理**,处理都列为提议。
+
+### 5.1 总结
+
+| 编号 | 位置 | 严重程度 | 一句话 |
+|---|---|---|---|
+| — | errors 的失败合流 | 无问题 | 前提不矛盾、不空真:构造了 fiber 确实失败、全部前提成立的实例 **[已验]** |
+| — | keys 的 `kdynamic_confluence` | 无问题 | 对 `Examples.v` 的表证明了全部前提,代入一对调度不同、有并列与优先级、有私有键的真实执行 **[已验]** |
+| K1 | keys `HRI`、`HCom` | 前提偏强;DESIGN 2.3/2.4 夸大 | 相遇关系按名字、对全部 `XC` 记录计,私有键上的操作也算相遇,有程序满足核心版却不满足 keys 版 **[已验]** |
+| K2 | keys `kSub` + `Hrank` | 前提偏强(未写明) | 导出者与它的 Global 消费者不能有公共祖先:插件包内部不能用子插件导出的服务 **[已验]** |
+| K3 | keys `KAbove` | 前提偏强;README 夸大 | 秩按原始名字算,两个分支各有同名私有提供者的程序被进展与合流排除;词法证书只救了改名表的终止 **[已验]** |
+| F1 | errors 失败合流 | 夸大 | DESIGN 说一致"包括失败的标记与视图",定理只比较是否失败 |
+| F5 | `Queue.v`、ROUTES、errors/README | 文档不一致 | "#358 排队后只有一种结局"只有一条执行;穷举确认在该前缀后确实只有一种结局 **[已验]** |
+| F6 | errors 合流定理 | 前提偏强(未写明) | "从可达状态出发"要求前缀无 `O-React`;`vspawn_confluence` 多一个未卸下的 `SLInv vs0` |
+| 其他 | 见下 | 夸大 / 文档不一致 | 十余处较小的问题 |
+
+两个目录的主定理都 `Closed under the global context`(errors 38 条;keys 除下面 K4 所列外)。文档中出现的 Rocq 名字都存在。
+
+### 5.2 `errors/`
+
+**失败合流不空真 [已验]。** 这是最要紧的检查:`HNoRej`(相遇的操作不互相拒绝)与 spawn 的义务 B 会不会逼出"没有失败"。不会。
+
+- 实例 A(`vconfluence_failures`):服务状态是 bool,唯一的操作只读;提供者 `PProvide 0 true PDone`,依赖者
+  `POp 0 tt (fun o => if o then PFail else PDone)`。十四条前提逐条证明,结论推出依赖者在**每一个**到达 quiet 的调度中失败。
+- 实例 B(`vspawn_confluence`):父组件提供键后 spawn 一个 body 为 `PFail`、也提供键的子组件;义务 B 的五条和 `SLInv` 都证明了,
+  子 fiber 停在 `Inactive (Some EUser)`。`DynamicF` 的前提与 `SpawnConfF` 相同,因此同样不空真 **[推断]**。
+- 说明:仓库现有的服务里,登记表违反 `HNoRej`,贡献模型从不拒绝。所以失败合流实际覆盖的是"程序按读到的值失败"与 Async 的外部拒绝;
+  仓库里原先没有失败合流的具体实例。**提议**:把这两个实例加进 errors。
+
+**F1. 失败的标记与视图没有比较。夸大。**
+DESIGN 第 3 节的目标定理说一致"包括哪些 fiber 失败、带什么标记、在什么视图下失败";`Classify.Failed`(`Classify.v:114`)只是
+`exists f e, ... Inactive (Some e)`,`SpawnConfF.failedb` 只是 bool,结论里没有 ξ 和 `fview`。标记大概能由 `load_fail_ideal`
+与 AsyncKind 推出 **[推断]**,但没有陈述。**提议**:改文档为"失败与否相同",或在 `AgreeL` 里加"错误标记相同"。
+
+**F5. #358 "只有一种结局"。文档不一致。[已验]**
+errors/README:32、DESIGN:291、ROUTES:83 说 `Queue.v` 证明了排队后只有一种结局(`q358_queued`)。`q358_queued` 只说队列长度为 1,
+`q358_obs` 是一条手写调度的结果,Queue 没有关于全部调度的定理。从 `q_requested` 出发穷举全部 `QAdmit` 与生命周期标签(深度 20),
+只有一个叶子,就是 `q358_obs` 的观察值,所以结论对这个前缀成立;前缀本身是固定的一种交错。ROUTES 打算把这个结论附到上游 issue,
+措辞应准确。**提议**:改引 `q358_blocked`、`q358_obs`,写明"在给定前缀之后穷举只有一条路径",并把穷举作为 `Example` 放进 `Queue.v`。
+
+**F6. "从可达状态出发"的未写明限制。前提偏强。**
+`FailConf.v:396`、`StateConfF.v:469`、`SpawnConfF.v:1197` 的前缀都要求 `NoReact ls0`;这与核心一致(见 O2),但 errors 的文档写的是
+"从可达状态出发"。`vspawn_confluence` 还要 `SLInv (vcore vs0)`,它沿执行保持(`DynamicF.drunv_inv` 就这样用),这里却没有卸下。
+**提议**:文档注明"不经 `O-React` 可达";仿 `drunv_inv` 卸下 `SLInv`。
+
+**其余:**
+
+| 编号 | 位置 | 严重程度 | 文档说 | 实际 | 提议 |
+|---|---|---|---|---|---|
+| F2 | `Async.v:9–19`、DESIGN 5.2 | 轻微夸大 | 每条定理对扩展程序原样成立,唯一的工作是把义务写在扩展程序上 | 只提升了有界、Total、秩;失败合流的 `HProv`、`HKidOnce`、`HNoRej`、`HRI`、`HCom` 没有提升,后三条随世界变化 | 改措辞,或补 `HProv` 的提升 |
+| F3 | `AsyncKind.v:20`、DESIGN 5.2 | 轻微夸大 | 失败种类在相同输入的每次运行中相同 | 只有 `kind_ext`(种类只看 ρ 在依赖上的取值);两次运行 ρ 相同只在 `failed_same` 的证明内部 | 导出该引理,或改措辞 |
+| F4 | `Resource.v:16`、DESIGN 5.3 | 文档不一致 | 安全、进展、终止、恢复精确性照核心成立 | 只陈述了安全(`rrun_core`、`rwf_reachable`) | 补 `rtermination`、`rprogress` 两行,或改为"可经 `rrun_core` 套用" |
+| F7 | DESIGN:222 | 文档不一致(无害) | 相遇的操作"不返回 None" | `HNoRej`(`FailCrux.v:181`)更弱;DESIGN 第 1 节的说法是对的 | 照第 1 节改 |
+| F8 | DESIGN 第 6、9 节 | 文档不一致 | — | `CoreLiveTokenFrame.v`、`ResourceExactness.v` 在构建里且能编译,表里没列;说明在 `docs/RESOURCE-EXACTNESS.md`,与 DESIGN 0.3"文档只放在本目录"冲突 | 补表;移动文档或改 0.3 |
+
+查过没问题:`Superseded` 的精化方向(每个 `sstep` 是同标签或以 `LDivert` 代 `LStep` 的核心步,quiet 相同);`ViewFail`
+(`VClear` 就是 `O-Reset`);`VTermination` 的 `TInv` 守卫读法同 1.1;`Classify`;`FailConf`、`StateConfF`;`SpawnConfF`、
+`DynamicF` 的 `AgreeL`(标号来自 `pos`,E1 不适用);`Admit`;`Queue` 的 `qrun_core`、`qquiet_empty`;`Resource` 的
+`rinv_reachable`、`all_unloaded`;`ResourceExactness`;`AsyncKind` 的"恰好一种";`OptionalViewFail`(README 明说组合的终止与
+合流需要独立证明;Examples 的"可达"其实是 `xrun` 可达的核心状态配上手给的 `fview`,轻微)。
+
+### 5.3 `keys/`
+
+**全部前提可同时成立 [已验]。** 对 `Examples.v` 的 `xprogEx` 与登记表证明了 `kdynamic_confluence` 的全部前提(`Kb = 2`,秩取 0–2,
+`Rb = 2`),输入 `[IIns 0; IIns 1; IIns 3; IIns 2; IIns 4]` 用两种交错执行:一边先加载两个优先级 10 并列的导出者,消费者在并列期间
+等待,再插入优先级 20 的导出者;另一边先加载优先级 20 的导出者和消费者。两边 quiet、无失败,fiber 名字不同,终态都选中同一导出者,
+插件的私有键上有子 fiber 的注册。HRI/HCom 能成立,是因为表里的操作都是同一个 `Register`(见 K1)。
+
+**K1. HRI/HCom 的相遇关系不认卫生。前提偏强;DESIGN 夸大。[已验]**
+- 位置:`ScopedSpawn.v:103–107`、`ScopedDynamic.v:77–81`,都以核心的 `CoPair Σ prog' k a b` 为前提。
+- 文档:DESIGN:152"两个 fiber 的私有键上的操作不会相遇",DESIGN:160"相遇缩小到解析到同一个导出键的依赖者之间"。
+- 实际:`CoPair` 的 `c`、`c'` 取遍全部 `XC` 记录,`env`、`sel`、`tick` 都任意,所以两个只差 `tick` 的记录就是"两个组件",核心
+  "同一提供者自身不相遇"的豁免失效;任意 `env`/`sel` 又能把依赖指到任意作用域。这与 O1 同源,但更强:任何名字上任何两个操作
+  (包括一个操作和它自己)都要满足 HRI/HCom,尽管 `provide_self` 已经证明私有键只有自己碰得到。
+- 证据:一个组件私有地提供名字 1,先 `Register 7 42` 再 `Lookup 7`。keys 的 HRI 不成立(`hri_fails`);同一程序作为一个组件的
+  核心表,`CoPair` 为空,核心的 HRI 平凡成立。
+- **提议**:在 keys 自己的相遇关系上陈述 HRI/HCom,例如豁免改为 `scope c = scope c' -> provs (prog' c) = []`(由 `si_uniq`),
+  并且只让经 Local 依赖指向某提供者作用域的记录与它相遇;或改为对可达状态中的记录量化。在此之前 DESIGN 2.3/2.4 应写"假设仍按
+  名字计相遇"。
+
+**K2. `kSub` 加 `Hrank`:同一棵树里不能共享导出的服务。前提偏强(未写明)。[已验]**
+- 位置:`kSub`(`ScopedDynamic.v:67` 等四处)与 `Hrank`,`KAbove` 定义在 `ScopedTerm.v:315`。
+- 设 p spawn e 与 u,e 导出 y,u 以 Global 依赖 y。由 `kSub`,y 也在 p 的 `globals` 里,于是 `KAbove e p`;又 `KSpawns p e`,得
+  `rank p < rank e < rank p`(`no_sibling_export`)。沿 `kSub` 往上推:导出者与它这个名字的 Global 消费者不能有公共祖先,子 fiber
+  导出的服务只能给别的根树用。原因是子 fiber 继承父 fiber 的选择,父 fiber 必须在导出者出现之前就选好。
+- 文档:README:52"unless exported"读作"导出后谁都能用";DESIGN:297"导出者可以是子 fiber"。
+- **提议**:DESIGN 第 6 节写明这条限制;它与 Cordis 中"一个插件包加载服务插件和使用它的插件"的写法不同,应列为已知差异。
+
+**K3. 按名字的秩。前提偏强;README 夸大。[已验]**
+`ScopedLexicalExamples.unqualified_rank_is_impossible` 已经证明:两个分支各有同名私有提供者时,不存在满足 `KAbove` 的秩。所以对
+这样的程序,`kquiet_settled`、`kcontrol_confluence`、`kspawn_confluence`、`kdynamic_*` 都不适用;DESIGN:94 只就终止承认了这个近似。
+`contextual_clones_terminate` 的结论讲的是改名后那张克隆表的执行,没有回到源表的模拟,而 keys/README:15 说词法证书"导出既有的
+`KAbove` 和终止结论"。另外,同一组件既依赖 `Local y` 又私有地提供 y("包装后再遮蔽")会得到 `KAbove c c`,`Hrank` 不可满足
+**[推断]**;纯遮蔽不受影响。**提议**:README 的 ScopedTerm、ScopedProgress、ScopedConf/Spawn/Dynamic 几行注明秩按名字算;词法
+证书一行改为"改名表的终止"。
+
+**其余:**
+
+| 编号 | 位置 | 严重程度 | 文档说 | 实际 | 提议 |
+|---|---|---|---|---|---|
+| K4 | README:55 | 文档不一致 | 函数外延性只被保守性用到 | 还有 `ka_tables`、`ka_stable`(两张表相等,不是保守性) **[已验]** | 改为"保守性与组合时的表相等" |
+| K5 | keys/DESIGN:161 | 文档不一致 | 新增的静态义务只有"私有依赖有祖先提供" | 没有这条假设(缺祖先时 Local 依赖永远不可见,安全地等待);实际新增的是 `kSub` 与按名字的 `KAbove` | 改写 |
+| K6 | `Scoped.v:370` `kstep_core` | 轻微夸大 | 选择变了即核心的 `O-Restart` | 第三个析取项是 `exists n, step γ (ORestart n) = Some γ'`,没把 n 与 `ℓ = LDivert n \/ LLeave n` 联系起来 | 结论加上这条 |
+| K7 | `kostep_conservative`、`kistep_conservative`;DESIGN:414 | 轻微夸大 | `Resolved` 即 `kSub` | 两条都是单步、带状态前提 `Unchosen γ`/`Resolved γ`,没有保持引理 | 补保持引理,或删"即 kSub" |
+| K8 | README:58 | 文档遗漏 | 保守性前提是全部导出、无私有依赖 | `sim`、`sim_fwd`、`back_run`、`fwd_run` 还要求 `kSub` **[已验]** | 补上 |
+
+查过没问题:`select` 取唯一最高优先级、并列与无候选都是 `None`;Local 依赖只看到祖先的 `xprivs`,Global 只选到导出者;
+`select_perm`;"冲突是值"由 `tied` 的一致性陈述;`insert_enabled`、`spawn_ok`、`react_enabled`、`provide_self`;
+`ktermination_reachable` 从可达状态出发;`ksettled` 的四种情形;`kcontrol_confluence`;`kspawn_confluence` 用恒等标号,
+`kdynamic_agree` 的从头加载一边是全称量化的真实执行,没有 E1 那种弱化;保守性的 `excluded` 恰是三处例外;`ka_tables`、`ka_step`。
+
+### 5.4 对 cordis-lint 的影响
+
+cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resource`、`Queue`、`Async`、`SpawnConfF`、`DynamicF` 等与
+`CordisKeys`。上面没有让这些定理空真或错误的发现;K1–K3 是前提偏强,lint 用到这些定理时继承同样的限制。
