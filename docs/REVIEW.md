@@ -16,17 +16,17 @@ DESIGN、EXTENSIONS、ROUTES 中每一处描述;对可疑的前提写小证明�
 
 | 编号 | 位置 | 严重程度 | 一句话 | 处理 |
 |---|---|---|---|---|
-| N1 | `Ext/Nested.v` | **错误(空真)** | `HG` 与 `Hrank` 在 `Kb >= 1` 时矛盾,E2d 的端到端定理全部空真 | 文档已标注;定理待修(提议) |
-| N2 | `Ext/Nested.v` `greconcile` | **错误** | 嵌套 group 的多步对账,第二步的 `Up` 必然走不通 | 文档已标注;定义待修(提议) |
-| E1 | `dynamic_agree_perm` 等 4 条 | 夸大 | 结论 `exists π` 没写 π 单射,`AgreeL` 本身不排除把两个根粘成一个 | 文档已标注;陈述待加强(提议) |
+| N1 | `Ext/Nested.v` | **错误(空真)** | `HG` 与 `Hrank` 在 `Kb >= 1` 时矛盾,E2d 的端到端定理全部空真 | 已改:`HG` 只对可容许列表 `Adm` 成立,具体实例 `Ext/NestedEx.v` |
+| N2 | `Ext/Nested.v` `greconcile` | **错误** | 嵌套 group 的多步对账,第二步的 `Up` 必然走不通 | 已改:每步带着 retag 后的路径,实例中两步执行到底 |
+| E1 | `dynamic_agree_perm` 等 4 条 | 夸大 | 结论 `exists π` 没写 π 单射,`AgreeL` 本身不排除把两个根粘成一个 | 已改:结论加上 π 单射 |
 | M1 | `NoMigration.v` | 夸大 | "没有可迁移的状态"需要 `UniformInv`、`RevAfter`;没有它们时有反例 | 已改 |
 | E2 | `Ext/Emit.v` | 夸大 | "O1、O4、O5 按构造成立"没有形式内容;O2 无定义;O3 只比较历史 | 已改 |
 | O1 | 可选依赖的服务假设 | 前提偏强 | 同一提供者的两个变体被当作两个可能相遇的组件 | 已改(文档注明);定义待议 |
 | O2 | 可选依赖 E1f | 夸大 | "处理器也可以有可选依赖"对合流是空的(合流不含 `O-React`) | 已改 |
 | 其他 | 见下 | 夸大 / 文档不一致 | 二十余处较小的问题 | 多数已改 |
 
-最重要的是 N1:今天写的 E2d(`Ext/Nested.v`)的三条端到端定理目前什么也没说。不变式部分(`detach_inv`、
-`adopt_inv`、`retag_inv`)和 `Reconcile.v` 全部不受影响。
+最重要的是 N1:E2d(`Ext/Nested.v`)的三条端到端定理原先什么也没说。不变式部分(`detach_inv`、
+`adopt_inv`、`retag_inv`)和 `Reconcile.v` 全部不受影响。N1、N2、E1 已改,见各节末尾的"修正"。
 
 ## 1. 核心
 
@@ -144,7 +144,10 @@ DESIGN、EXTENSIONS、ROUTES 中每一处描述;对可疑的前提写小证明�
 
   这样"任意深度"就变成"分层允许的深度",这是诚实的说法。然后在 `Ext/Examples.v` 中加一个 `Kb >= 1`、深度为 2 的
   具体实例,同时满足 `Hrank`、`Hbnd`。现在 `Nested.v` 在任何地方都没有实例,有一个就会发现这个问题。
-
+- **修正 (2026-12-02)**:`HG : forall l, Adm l -> prog (G l) = ...`,可容许列表 `Adm` 由使用者给出;Detach、Adopt、`Up`
+  都要求新列表可容许。`Ext/NestedEx.v` 给出一个 `Kb = 2`、深度 2 的实例 (`Adm l`:至多两个成员、深度至多 2;秩取
+  `2 - depth`),所有假设都满足,并把一次真实执行代入 `nested_complete` (`ex_complete`)。文档里"任意深度"改为
+  "深度由 `Adm` 限定"。
 **N2. `greconcile` 每一步都用同一条 `anc`。严重程度:错误(定义)。[推断]**
 
 - 位置:`Nested.v:1708–1723`(`rdets`、`radds`、`greconcile`),`Nested.v:1080–1086`(`up_step`)。
@@ -156,7 +159,9 @@ DESIGN、EXTENSIONS、ROUTES 中每一处描述;对可疑的前提写小证明�
   这个组件"、`Nested.v:1781` 的注释相矛盾。账本算术(`gupd`、`upd_nth_twice`)没问题,问题只是执行不存在。
 - **提议**:每一步之后更新路径,`retag ((lp,k)::a) c = (upd_nth k c lp, k) :: retag a (G (upd_nth k c lp))`,对更新后的
   路径证明 `gcomps_greconcile`;在例子中加一个深度 2、两步的执行。
-
+- **修正 (2026-12-02)**:`rdets`、`radds` 每发出一个 group 输入,就把路径换成 `retag anc (G 新列表)`;`lift_retag`
+  说明根组件的算术不变,`gcomps_greconcile` 照旧成立。实例中内层 group 的对账发出 Detach、Adopt 两个输入,第二个带着
+  第一个 retag 之后的路径,由计算执行到底 (`ex_script`、`ex_run`)。
 **其余 E2d 发现:**
 
 - `nested_reachable` 带着 `HK`、`Hrank`、`Total` 和全部服务假设,所以也落在 N1 的空真里;EXTENSIONS 把它和
@@ -195,6 +200,9 @@ DESIGN、EXTENSIONS、ROUTES 中每一处描述;对可疑的前提写小证明�
   `bInjective (length (scomps ins1)) π` 与 `forall p, nth_error (scomps ins2) p = nth_error (scomps ins1) (π p)`,
   再传到 `install_order`、`emit_agree`、`osum_confluence`。以 `slab` 标号的定理(`dynamic_agree`、`sup_agree`、
   `esr`、`esr_unique`)不受影响:它们的标号来自无重复列表上的 `pos`。
+- **修正 (2026-12-02)**:`dynamic_agree_perm`、`install_order`、`emit_agree`、`osum_confluence` 以及
+  `reconcile_complete` 的结论都改为 `exists π, (forall x y, π x = π y -> x = y) /\ AgreeL ...`;单射取自
+  `Permutation_nth_error_bis`。
 
 **E2. Emit:"O1、O4、O5 按构造成立"没有形式内容。严重程度:夸大。[已验](已改)**
 

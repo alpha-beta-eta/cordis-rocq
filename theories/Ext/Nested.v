@@ -3,12 +3,15 @@
     The strict nested reading of a group: the members are spawned
     children of the group's fiber, and the group's keyed diff removes a
     member from the middle of the accumulator and spawns new ones on top.
-    A member may itself be a group, at any depth.
+    A member may itself be a group, to the depth the admissible lists allow.
 
     - A family of group components [G l]: the body of [G l] spawns the
       members [l] in order, then is done. All of them share deps, provs
-      and handlers ([HG], for [length l <= Kb], so that every body is
-      bounded).
+      and handlers ([HG], for the admissible lists [Adm l] only). [Adm] is
+      the caller's, and must be stratified: the rank obligation [Hrank]
+      puts a group below its members, so [G] cannot be a group on every
+      list ([G []], [G [G []]], ... would descend forever). Every group
+      step lands on admissible lists.
     - [Detach] (member at position [j] of an Active group fiber [n]): the
       child is disposed and leaves the group in one step. Its [USpawn]
       item is removed from the accumulator, its parent becomes [None] (an
@@ -45,11 +48,14 @@
       surviving roots have the same current components in the same
       order; in particular with loading those components from scratch.
     - [greconcile], [nested_complete]: the keyed diff of a group to a new
-      list [L] (keep the first member of each wanted component, detach
+      list [L], each input carrying the path as the previous one left it, (keep the first member of each wanted component, detach
       the others, adopt what is missing) is complete once issued: the
       final state agrees with loading from scratch, where the group is
       [G (kept ++ N)]: its surviving members in their old order, then the
       new ones ([reconcile_perm]: a permutation of [L]).
+    - [grun], [grun_sound]: concrete executions checked by computation;
+      [Ext/NestedEx.v] runs a two-step reconciliation of a group nested in
+      a group and applies [nested_complete] to it.
 
     Not covered: relating [G (kept ++ N)] to [G L] (different spawn
     orders); reconciling a group with an ancestor that is not an Active
@@ -226,16 +232,21 @@ Section Nested.
 
   Variable Kb : nat.
   Variable G : list C -> C.
+  (** The member lists a group may have: [HG] speaks only of them, and
+      every group step must land in one. Closing it under detaching,
+      adopting and retagging is the caller's choice; [Hrank] forces it to
+      be stratified (a group's members rank above it). *)
+  Variable Adm : list C -> Prop.
   Variables (gdeps gprovs : list K) (greacts : list C).
-  Hypothesis HG : forall l, length l <= Kb -> prog (G l) = mkComponent gdeps gprovs (gbody l) greacts.
+  Hypothesis HG : forall l, Adm l -> prog (G l) = mkComponent gdeps gprovs (gbody l) greacts.
 
-  Lemma G_body l : length l <= Kb -> cbody (G l) = gbody l.
+  Lemma G_body l : Adm l -> cbody (G l) = gbody l.
   Proof. intros H; rewrite (HG l H); reflexivity. Qed.
 
-  Lemma G_provs l : length l <= Kb -> cprovs (G l) = gprovs.
+  Lemma G_provs l : Adm l -> cprovs (G l) = gprovs.
   Proof. intros H; rewrite (HG l H); reflexivity. Qed.
 
-  Lemma G_deps l : length l <= Kb -> cdeps (G l) = gdeps.
+  Lemma G_deps l : Adm l -> cdeps (G l) = gdeps.
   Proof. intros H; rewrite (HG l H); reflexivity. Qed.
 
   Lemma gbody_spawnin c l : In c l -> SpawnIn Σ c (gbody l).
@@ -244,7 +255,7 @@ Section Nested.
     destruct H as [<-|H]; [apply spi_here | apply spi_spawn; exact (IH H)].
   Qed.
 
-  Lemma member_spawns l c : length l <= Kb -> In c l -> Spawns (G l) c.
+  Lemma member_spawns l c : Adm l -> In c l -> Spawns (G l) c.
   Proof. intros Hl H; left; rewrite (G_body l Hl); exact (gbody_spawnin c l H). Qed.
 
 
@@ -294,7 +305,7 @@ Section Nested.
   (** An Active group's accumulator holds one spawn item per member,
       newest first. *)
   Lemma grp_acc (γ : State) n f acc w l :
-    PInv γ -> fibers γ n = Some f -> life f = Active Σ acc w -> fcomp f = G l -> length l <= Kb ->
+    PInv γ -> fibers γ n = Some f -> life f = Active Σ acc w -> fcomp f = G l -> Adm l ->
     exists ms, acc = map USpawn ms /\ Forall2 (CompAt γ) ms (rev l).
   Proof.
     intros P Hn Hl Hc Hk.
@@ -514,14 +525,14 @@ Section Nested.
       member at position [j] of [l] (oldest first). *)
   Inductive Detach (γ : State) (n j : nat) (l : list C) : State -> Prop :=
   | dt_intro f acc w m fm :
-      fibers γ n = Some f -> life f = Active Σ acc w -> fcomp f = G l -> length l <= Kb ->
+      fibers γ n = Some f -> life f = Active Σ acc w -> fcomp f = G l -> Adm l -> Adm (remn j l) ->
       nth_error (rev acc) j = Some (USpawn m) -> fibers γ m = Some fm ->
       Detach γ n j l (detach_st γ n f m fm (remn j l) (rev (remn j (rev acc))) w).
 
   Theorem detach_invH (γ γ' : State) n j l :
     PInv γ -> SLInv γ -> Detach γ n j l γ' -> PInvH γ' n (G l) /\ SLInv γ'.
   Proof.
-    intros P SL D; destruct D as [f acc w m fm Hn Hl Hc Hk Hj Hm].
+    intros P SL D; destruct D as [f acc w m fm Hn Hl Hc Hk Hk2 Hj Hm].
     pose proof (p_s _ _ _ _ _ P) as SI; pose proof (p_e _ _ _ _ _ P) as EP.
     pose proof (sinv_wf _ _ _ _ _ SI) as W.
     pose proof (c0_t _ _ _ _ _ (s_c _ _ _ _ _ SI)) as TI.
@@ -533,8 +544,7 @@ Section Nested.
     assert (Eacc : rev (remn j (rev (map USpawn ms))) = map USpawn ms')
       by (unfold ms'; rewrite <- map_rev, remn_map, map_rev; reflexivity).
     rewrite Eacc.
-    assert (Hk' : length l' <= Kb).
-    { unfold l'; pose proof (remn_le j l); lia. }
+    assert (Hk' : Adm l') by exact Hk2.
     assert (Hmin : In (USpawn m) (acc_of (life f))).
     { rewrite Hl; apply in_uspawns; apply in_rev; exact (nth_error_In _ _ Hjm). }
     assert (Pm : parent fm = Some n) by exact (child_parent γ n f m fm SI Hn Hmin Hm).
@@ -731,17 +741,16 @@ Section Nested.
   Inductive Adopt (γ : State) (n : nat) (l : list C) (c : C) : State -> Prop :=
   | ad_intro f acc w :
       fibers γ n = Some f -> life f = Active Σ acc w -> disposed f = false -> fcomp f = G l ->
-      length (l ++ [c]) <= Kb -> conflict K_eq_dec Σ prog γ c = false ->
+      Adm l -> Adm (l ++ [c]) -> conflict K_eq_dec Σ prog γ c = false ->
       Adopt γ n l c (adopt_st γ n f c (l ++ [c]) acc w).
 
   Theorem adopt_invH (γ γ' : State) n l c :
     PInv γ -> SLInv γ -> Adopt γ n l c γ' -> PInvH γ' n (G l) /\ SLInv γ'.
   Proof.
-    intros P SL D; destruct D as [f acc w Hn Hl Hd Hc Hk' Hcf].
+    intros P SL D; destruct D as [f acc w Hn Hl Hd Hc Hk Hk' Hcf].
     pose proof (p_s _ _ _ _ _ P) as SI; pose proof (p_e _ _ _ _ _ P) as EP.
     pose proof (sinv_wf _ _ _ _ _ SI) as W.
     pose proof (c0_t _ _ _ _ _ (s_c _ _ _ _ _ SI)) as TI.
-    assert (Hk : length l <= Kb) by (rewrite length_app in Hk'; lia).
     destruct (grp_acc γ n f acc w l P Hn Hl Hc Hk) as (ms & -> & F).
     set (l' := l ++ [c]) in *.
     set (N := next γ).
@@ -933,13 +942,13 @@ Section Nested.
       hole from [x] to [p]. *)
   Theorem retag_inv (γ : State) x c fx p fp acc w lp k :
     PInvH γ x c -> SLInv γ -> fibers γ x = Some fx -> parent fx = Some p -> fibers γ p = Some fp ->
-    life fp = Active Σ acc w -> fcomp fp = G lp -> length lp <= Kb -> nth_error (rev acc) k = Some (USpawn x) ->
+    life fp = Active Σ acc w -> fcomp fp = G lp -> Adm lp -> Adm (upd_nth k (fcomp fx) lp) -> nth_error (rev acc) k = Some (USpawn x) ->
     PInvH (setc γ p fp (G (upd_nth k (fcomp fx) lp))) p (G lp) /\ SLInv (setc γ p fp (G (upd_nth k (fcomp fx) lp))).
   Proof.
-    intros H SL Hx Px Hp Hl Hc Hk Hj.
+    intros H SL Hx Px Hp Hl Hc Hk Hk2 Hj.
     pose proof (h_wf _ _ _ H) as W.
     set (lp' := upd_nth k (fcomp fx) lp).
-    assert (Hk' : length lp' <= Kb) by (unfold lp'; rewrite upd_nth_len; exact Hk).
+    assert (Hk' : Adm lp') by exact Hk2.
     set (fp' := mkFiber Σ (G lp') (parent fp) (disposed fp) (life fp)).
     set (γ' := setc γ p fp (G lp')).
     assert (Lk : forall y, fibers γ' y = if Nat.eqb y p then Some fp' else fibers γ y) by (intros; reflexivity).
@@ -1081,7 +1090,7 @@ Section Nested.
   | up_root γ x fx : fibers γ x = Some fx -> parent fx = None -> Up γ x [] x γ
   | up_step γ x fx p fp acc w lp k anc r γ' :
       fibers γ x = Some fx -> parent fx = Some p -> fibers γ p = Some fp -> life fp = Active Σ acc w ->
-      fcomp fp = G lp -> length lp <= Kb -> nth_error (rev acc) k = Some (USpawn x) ->
+      fcomp fp = G lp -> Adm lp -> Adm (upd_nth k (fcomp fx) lp) -> nth_error (rev acc) k = Some (USpawn x) ->
       Up (setc γ p fp (G (upd_nth k (fcomp fx) lp))) p anc r γ' ->
       Up γ x ((lp, k) :: anc) r γ'.
 
@@ -1092,9 +1101,9 @@ Section Nested.
   Lemma up_inv (γ γ' : State) x anc r :
     Up γ x anc r γ' -> forall c, PInvH γ x c -> SLInv γ -> PInv γ' /\ SLInv γ'.
   Proof.
-    induction 1 as [γ x fx Hx Px|γ x fx p fp acc w lp k anc r γ' Hx Px Hp Hl Hc Hk Hj U IH]; intros c H SL.
+    induction 1 as [γ x fx Hx Px|γ x fx p fp acc w lp k anc r γ' Hx Px Hp Hl Hc Hk Hk2 Hj U IH]; intros c H SL.
     - split; [exact (pinvh_root γ x c fx H Hx Px) | exact SL].
-    - destruct (retag_inv γ x c fx p fp acc w lp k H SL Hx Px Hp Hl Hc Hk Hj) as [H1 SL1].
+    - destruct (retag_inv γ x c fx p fp acc w lp k H SL Hx Px Hp Hl Hc Hk Hk2 Hj) as [H1 SL1].
       exact (IH (G lp) H1 SL1).
   Qed.
 
@@ -1105,7 +1114,7 @@ Section Nested.
   Lemma up_le (γ γ' : State) x anc r :
     Up γ x anc r γ' -> (forall y fy q, fibers γ y = Some fy -> parent fy = Some q -> q < y) -> r <= x.
   Proof.
-    induction 1 as [γ x fx Hx Px|γ x fx p fp acc w lp k anc r γ' Hx Px Hp Hl Hc Hk Hj U IH]; intros Hpar; [lia|].
+    induction 1 as [γ x fx Hx Px|γ x fx p fp acc w lp k anc r γ' Hx Px Hp Hl Hc Hk Hk2 Hj U IH]; intros Hpar; [lia|].
     pose proof (Hpar x fx p Hx Px).
     assert (Hpar' : forall y fy q, fibers (setc γ p fp (G (upd_nth k (fcomp fx) lp))) y = Some fy -> parent fy = Some q -> q < y).
     { intros y fy q Hy Hq; cbn in Hy; unfold fupd in Hy; destruct (Nat.eqb_spec y p) as [->|].
@@ -1127,7 +1136,7 @@ Section Nested.
     (forall y fy, fibers γ' y = Some fy -> parent fy = None -> y <> r -> fibers γ y = Some fy).
   Proof.
     intros U; revert fx.
-    induction U as [γ x fx Hx Px|γ x fx p fp acc w lp k anc r γ' Hx Px Hp Hl Hc Hk Hj U IH]; intros fx0 Hx0.
+    induction U as [γ x fx Hx Px|γ x fx p fp acc w lp k anc r γ' Hx Px Hp Hl Hc Hk Hk2 Hj U IH]; intros fx0 Hx0.
     - rewrite Hx in Hx0; injection Hx0 as <-.
       split; [reflexivity|]; split; [reflexivity|]; split; [tauto|]; split.
       + exists fx, fx; repeat split; auto.
@@ -1497,7 +1506,7 @@ Section Nested.
       destruct (detach_inv γ γ1 γ2 n j l anc r P SL D U) as [P2 SL2].
       apply IH; [|exact P2 | exact SL2].
       destruct (detach_invH γ γ1 n j l P SL D) as [_ SL1].
-      destruct D as [f acc w m fm Hf Hl Hc Hk Hj Hm].
+      destruct D as [f acc w m fm Hf Hl Hc Hk Hk2 Hj Hm].
       set (f1 := mkFiber Σ (G (remn j l)) (parent f) (disposed f) (Active Σ (rev (remn j (rev acc))) w)) in *.
       set (γ1 := detach_st γ n f m fm (remn j l) (rev (remn j (rev acc))) w) in *.
       assert (L1 : forall y, fibers γ1 y = if Nat.eqb y n then Some f1 else if Nat.eqb y m then Some (orphan fm) else fibers γ y)
@@ -1536,7 +1545,7 @@ Section Nested.
       apply IH; [|exact P2 | exact SL2].
       destruct (adopt_invH γ γ1 n l c P SL A) as [_ SL1].
       pose proof (sinv_wf _ _ _ _ _ (p_s _ _ _ _ _ P)) as W.
-      destruct A as [f acc w Hf Hl Hd Hc Hk Hcf].
+      destruct A as [f acc w Hf Hl Hd Hc Hk Hk2 Hcf].
       set (f1 := mkFiber Σ (G (l ++ [c])) (parent f) (disposed f) (Active Σ (USpawn (next γ) :: acc) w)) in *.
       set (γ1 := adopt_st γ n f c (l ++ [c]) acc w) in *.
       set (child := (mkFiber Σ c (Some n) false (Inactive Σ None) : Fiber)).
@@ -1705,22 +1714,43 @@ Section Nested.
     | c :: r => if wanted L kept c then rkeep L (kept ++ [c]) r else rkeep L kept r
     end.
 
+  (** The path after a step: each ancestor's list as [Up] left it, once
+      the group's component is [c]. *)
+  Fixpoint retag (anc : list (list C * nat)) (c : C) : list (list C * nat) :=
+    match anc with
+    | [] => []
+    | (lp, k) :: a => (upd_nth k c lp, k) :: retag a (G (upd_nth k c lp))
+    end.
+
+  Lemma lift_retag anc : forall c c0, lift c (retag anc c0) = lift c anc.
+  Proof.
+    induction anc as [|[lp k] a IH]; intros c c0; cbn [retag lift]; [reflexivity|].
+    rewrite IH, upd_nth_twice; reflexivity.
+  Qed.
+
+  (** Each step carries the path as the previous step left it. *)
   Fixpoint rdets (i : nat) anc (L kept rest : list C) : list GInput :=
     match rest with
     | [] => []
     | c :: r => if wanted L kept c then rdets i anc L (kept ++ [c]) r
-                else GDet i anc (length kept) (kept ++ c :: r) :: rdets i anc L kept r
+                else GDet i anc (length kept) (kept ++ c :: r) :: rdets i (retag anc (G (kept ++ r))) L kept r
+    end.
+
+  Fixpoint rpath anc (L kept rest : list C) : list (list C * nat) :=
+    match rest with
+    | [] => anc
+    | c :: r => if wanted L kept c then rpath anc L (kept ++ [c]) r else rpath (retag anc (G (kept ++ r))) L kept r
     end.
 
   Fixpoint radds (i : nat) anc (cur N : list C) : list GInput :=
-    match N with [] => [] | c :: N' => GAdo i anc cur c :: radds i anc (cur ++ [c]) N' end.
+    match N with [] => [] | c :: N' => GAdo i anc cur c :: radds i (retag anc (G (cur ++ [c]))) (cur ++ [c]) N' end.
 
   (** The surviving members, in their old order, and the new ones. *)
   Definition kept_of (l L : list C) : list C := rkeep L [] l.
   Definition new_of (l L : list C) : list C := filter (fun c => negb (inC c (kept_of l L))) L.
 
   Definition greconcile (i : nat) anc (l L : list C) : list GInput :=
-    rdets i anc L [] l ++ radds i anc (kept_of l L) (new_of l L).
+    rdets i anc L [] l ++ radds i (rpath anc L [] l) (kept_of l L) (new_of l L).
 
   Lemma upd_nth_id {A} i (x : A) l : nth_error l i = Some x -> upd_nth i x l = l.
   Proof.
@@ -1729,33 +1759,41 @@ Section Nested.
     - f_equal; exact (IH i E).
   Qed.
 
-  Lemma rdets_gcomps i anc L r : forall kept cs,
+  Lemma lift_rpath L r : forall anc kept c, lift c (rpath anc L kept r) = lift c anc.
+  Proof.
+    induction r as [|x r IH]; intros anc kept c; cbn [rpath]; [reflexivity|].
+    destruct (wanted L kept x); rewrite IH; [reflexivity | apply lift_retag].
+  Qed.
+
+  Lemma rdets_gcomps i L r : forall anc kept cs,
     fold_left gupd (rdets i anc L kept r) (upd_nth i (lift (G (kept ++ r)) anc) cs) =
     upd_nth i (lift (G (rkeep L kept r)) anc) cs.
   Proof.
-    induction r as [|c r IH]; intros kept cs; cbn [rdets rkeep].
+    induction r as [|c r IH]; intros anc kept cs; cbn [rdets rkeep].
     - rewrite app_nil_r; reflexivity.
     - destruct (wanted L kept c).
       + replace (kept ++ c :: r) with ((kept ++ [c]) ++ r) by (rewrite <- app_assoc; reflexivity); apply IH.
-      + cbn [fold_left gupd]; rewrite upd_nth_twice, remn_mid; apply IH.
+      + cbn [fold_left gupd]; rewrite upd_nth_twice, remn_mid.
+        rewrite <- (lift_retag anc (G (kept ++ r)) (G (kept ++ r))), IH, lift_retag; reflexivity.
   Qed.
 
-  Lemma radds_gcomps i anc N : forall cur cs,
+  Lemma radds_gcomps i N : forall anc cur cs,
     fold_left gupd (radds i anc cur N) (upd_nth i (lift (G cur) anc) cs) = upd_nth i (lift (G (cur ++ N)) anc) cs.
   Proof.
-    induction N as [|c N IH]; intros cur cs; cbn [radds fold_left].
+    induction N as [|c N IH]; intros anc cur cs; cbn [radds fold_left].
     - rewrite app_nil_r; reflexivity.
-    - cbn [gupd]; rewrite upd_nth_twice, IH, <- app_assoc; reflexivity.
+    - cbn [gupd]; rewrite upd_nth_twice.
+      rewrite <- (lift_retag anc (G (cur ++ [c])) (G (cur ++ [c]))), IH, lift_retag, <- app_assoc; reflexivity.
   Qed.
 
   Lemma gins_greconcile i anc l L : gins (greconcile i anc l L) = [].
   Proof.
     unfold greconcile, gins; rewrite flat_map_app.
-    assert (A : forall kept r, flat_map gin1 (rdets i anc L kept r) = []).
-    { intros kept r; revert kept; induction r as [|c r IH]; intros kept; cbn; [reflexivity|].
+    assert (A : forall r anc kept, flat_map gin1 (rdets i anc L kept r) = []).
+    { intros r; induction r as [|c r IH]; intros anc' kept; cbn; [reflexivity|].
       destruct (wanted L kept c); cbn; apply IH. }
-    assert (B : forall cur N, flat_map gin1 (radds i anc cur N) = []).
-    { intros cur N; revert cur; induction N as [|c N IH]; intros cur; cbn; [reflexivity | apply IH]. }
+    assert (B : forall N anc cur, flat_map gin1 (radds i anc cur N) = []).
+    { intros N; induction N as [|c N IH]; intros anc' cur; cbn; [reflexivity | apply IH]. }
     rewrite A, B; reflexivity.
   Qed.
 
@@ -1766,7 +1804,8 @@ Section Nested.
     intros E; unfold gcomps at 1; rewrite fold_left_app; fold (gcomps pre).
     rewrite <- (upd_nth_id i _ (gcomps pre) E) at 1.
     unfold greconcile; rewrite fold_left_app.
-    change l with ([] ++ l) at 1; rewrite rdets_gcomps; apply radds_gcomps.
+    change l with ([] ++ l) at 1; rewrite rdets_gcomps.
+    fold (kept_of l L); rewrite <- (lift_rpath L l anc [] (G (kept_of l L))), radds_gcomps, lift_rpath; reflexivity.
   Qed.
 
   (** What loading the reconciled configuration from scratch inserts: the
@@ -1830,5 +1869,226 @@ Section Nested.
     apply Permutation_app_tail.
     apply NoDup_Permutation; [exact Nk | apply NoDup_filter; exact NL|].
     intros x; rewrite filter_In, inC_spec; split; [intros Hx; split; [exact (Ik x Hx) | exact Hx] | tauto].
+  Qed.
+
+  (** ** Running group steps by computation
+
+      A checker for concrete executions: [grun] performs a script of
+      lifecycle steps, orchestration inputs and group inputs (each group
+      input with the name of the group's fiber), and [grun_sound] turns a
+      successful run into a [GDRun]. [adm_b] decides admissibility. *)
+  Variable adm_b : list C -> bool.
+  Hypothesis Hadm : forall l, adm_b l = true -> Adm l.
+
+  Inductive GLabel : Type := GL (ℓ : Label) | GX (n : nat) (x : GInput).
+
+  Definition gl_ins (s : list GLabel) : list GInput := flat_map (fun g => match g with GL _ => [] | GX _ x => [x] end) s.
+
+  Definition lc_b (ℓ : Label) : bool :=
+    match ℓ with
+    | LBegin _ | LStep _ | LDivert _ | LLeave _ | LUndo _ | LRetireChild _ | LUnloaded _ | LRemove _ => true
+    | _ => false
+    end.
+
+  Lemma lc_b_spec ℓ : lc_b ℓ = true -> is_lifecycle ℓ.
+  Proof. destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x]; cbn; intros H; try discriminate; exists x; cbn; tauto. Qed.
+
+  Definition ceqb (a b : C) : bool := if C_eq_dec a b then true else false.
+
+  Lemma ceqb_spec a b : ceqb a b = true -> a = b.
+  Proof. unfold ceqb; destruct (C_eq_dec a b); [auto | discriminate]. Qed.
+
+  Definition spawn_at (acc : list Undo) (k x : nat) : bool :=
+    match nth_error (rev acc) k with Some (Calculus.USpawn _ y) => Nat.eqb y x | _ => false end.
+
+  Lemma spawn_at_spec acc k x : spawn_at acc k x = true -> nth_error (rev acc) k = Some (USpawn x).
+  Proof.
+    unfold spawn_at; destruct (nth_error (rev acc) k) as [[| |y]|]; try discriminate.
+    intros E; apply Nat.eqb_eq in E; subst; reflexivity.
+  Qed.
+
+  Definition detach_f (γ : State) n j l : option State :=
+    match fibers γ n with
+    | Some f =>
+        match life f with
+        | Active _ acc w =>
+            if ceqb (fcomp f) (G l) && adm_b l && adm_b (remn j l) then
+              match nth_error (rev acc) j with
+              | Some (Calculus.USpawn _ m) =>
+                  match fibers γ m with
+                  | Some fm => Some (detach_st γ n f m fm (remn j l) (rev (remn j (rev acc))) w)
+                  | None => None
+                  end
+              | _ => None
+              end
+            else None
+        | _ => None
+        end
+    | None => None
+    end.
+
+  Lemma detach_f_sound γ n j l γ' : detach_f γ n j l = Some γ' -> Detach γ n j l γ'.
+  Proof.
+    unfold detach_f; destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+    destruct (life f) as [|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
+    destruct (ceqb (fcomp f) (G l)) eqn:E1; [|discriminate]; destruct (adm_b l) eqn:E2; [|discriminate];
+      destruct (adm_b (remn j l)) eqn:E3; [|discriminate]; cbn [andb].
+    destruct (nth_error (rev acc) j) as [[| |m]|] eqn:Hj; try discriminate.
+    destruct (fibers γ m) as [fm|] eqn:Hm; [|discriminate]; intros [= <-].
+    exact (dt_intro γ n j l f acc w m fm Hn Hl (ceqb_spec _ _ E1) (Hadm _ E2) (Hadm _ E3) Hj Hm).
+  Qed.
+
+  Definition adopt_f (γ : State) n l c : option State :=
+    match fibers γ n with
+    | Some f =>
+        match life f with
+        | Active _ acc w =>
+            if negb (disposed f) && ceqb (fcomp f) (G l) && adm_b l && adm_b (l ++ [c])
+               && negb (conflict K_eq_dec Σ prog γ c)
+            then Some (adopt_st γ n f c (l ++ [c]) acc w) else None
+        | _ => None
+        end
+    | None => None
+    end.
+
+  Lemma adopt_f_sound γ n l c γ' : adopt_f γ n l c = Some γ' -> Adopt γ n l c γ'.
+  Proof.
+    unfold adopt_f; destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+    destruct (life f) as [|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
+    destruct (disposed f) eqn:E0; [discriminate|]; destruct (ceqb (fcomp f) (G l)) eqn:E1; [|discriminate];
+      destruct (adm_b l) eqn:E2; [|discriminate]; destruct (adm_b (l ++ [c])) eqn:E3; [|discriminate];
+      destruct (conflict K_eq_dec Σ prog γ c) eqn:E4; [discriminate|]; intros [= <-].
+    exact (ad_intro γ n l c f acc w Hn Hl E0 (ceqb_spec _ _ E1) (Hadm _ E2) (Hadm _ E3) E4).
+  Qed.
+
+  Fixpoint up_f (γ : State) x anc : option (State * nat) :=
+    match fibers γ x with
+    | Some fx =>
+        match anc, parent fx with
+        | [], None => Some (γ, x)
+        | (lp, k) :: a, Some p =>
+            match fibers γ p with
+            | Some fp =>
+                match life fp with
+                | Active _ acc w =>
+                    if ceqb (fcomp fp) (G lp) && adm_b lp && adm_b (upd_nth k (fcomp fx) lp) && spawn_at acc k x
+                    then up_f (setc γ p fp (G (upd_nth k (fcomp fx) lp))) p a else None
+                | _ => None
+                end
+            | None => None
+            end
+        | _, _ => None
+        end
+    | None => None
+    end.
+
+  Lemma up_f_sound anc : forall γ x γ' r, up_f γ x anc = Some (γ', r) -> Up γ x anc r γ'.
+  Proof.
+    induction anc as [|[lp k] a IH]; intros γ x γ' r; cbn [up_f].
+    - destruct (fibers γ x) as [fx|] eqn:Hx; [|discriminate].
+      destruct (parent fx) eqn:Px; [discriminate|]; intros [= <- <-]; exact (up_root γ x fx Hx Px).
+    - destruct (fibers γ x) as [fx|] eqn:Hx; [|discriminate].
+      destruct (parent fx) as [p|] eqn:Px; [|discriminate].
+      destruct (fibers γ p) as [fp|] eqn:Hp; [|discriminate].
+      destruct (life fp) as [|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
+      destruct (ceqb (fcomp fp) (G lp)) eqn:E1; [|discriminate]; destruct (adm_b lp) eqn:E2; [|discriminate];
+        destruct (adm_b (upd_nth k (fcomp fx) lp)) eqn:E3; [|discriminate];
+        destruct (spawn_at acc k x) eqn:E4; [|discriminate]; cbn [andb]; intros U.
+      exact (up_step γ x fx p fp acc w lp k a r γ' Hx Px Hp Hl (ceqb_spec _ _ E1) (Hadm _ E2) (Hadm _ E3)
+               (spawn_at_spec _ _ _ E4) (IH _ _ _ _ U)).
+  Qed.
+
+  Fixpoint grun (γ : State) (rs : list nat) (s : list GLabel) : option (State * list nat) :=
+    match s with
+    | [] => Some (γ, rs)
+    | GL ℓ :: t => if lc_b ℓ then match step γ ℓ with Some γ1 => grun γ1 rs t | None => None end else None
+    | GX _ (GIn x) :: t =>
+        match olabel rs x with
+        | Some ℓ => match step γ ℓ with Some γ1 => grun γ1 (radd Σ rs γ x) t | None => None end
+        | None => None
+        end
+    | GX n (GDet i anc j l) :: t =>
+        match nth_error rs i, detach_f γ n j l with
+        | Some r, Some γ1 =>
+            match up_f γ1 n anc with
+            | Some (γ2, r') => if Nat.eqb r' r then grun γ2 rs t else None
+            | None => None
+            end
+        | _, _ => None
+        end
+    | GX n (GAdo i anc l c) :: t =>
+        match nth_error rs i, adopt_f γ n l c with
+        | Some r, Some γ1 =>
+            match up_f γ1 n anc with
+            | Some (γ2, r') => if Nat.eqb r' r then grun γ2 rs t else None
+            | None => None
+            end
+        | _, _ => None
+        end
+    end.
+
+  Theorem grun_sound s : forall γ rs γ' rs', grun γ rs s = Some (γ', rs') -> GDRun γ rs (gl_ins s) γ' rs'.
+  Proof.
+    induction s as [|[ℓ|n [x|i anc j l|i anc l c]] t IH]; intros γ rs γ' rs' H; cbn [grun gl_ins flat_map] in H |- *.
+    - injection H as <- <-; apply gr_nil.
+    - destruct (lc_b ℓ) eqn:E; [|discriminate]; destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
+      exact (gr_life _ _ _ _ _ _ _ (lc_b_spec ℓ E) Hs (IH _ _ _ _ H)).
+    - destruct (olabel rs x) as [ℓ|] eqn:Ho; [|discriminate]; destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
+      exact (gr_orch _ _ _ _ _ _ _ _ Ho Hs (IH _ _ _ _ H)).
+    - destruct (nth_error rs i) as [r|] eqn:Hr; [|discriminate].
+      destruct (detach_f γ n j l) as [γ1|] eqn:Hd; [|discriminate].
+      destruct (up_f γ1 n anc) as [[γ2 r']|] eqn:Hu; [|discriminate].
+      destruct (Nat.eqb_spec r' r) as [->|]; [|discriminate].
+      exact (gr_det _ _ _ _ _ _ _ _ _ _ _ _ _ Hr (detach_f_sound _ _ _ _ _ Hd) (up_f_sound _ _ _ _ _ Hu) (IH _ _ _ _ H)).
+    - destruct (nth_error rs i) as [r|] eqn:Hr; [|discriminate].
+      destruct (adopt_f γ n l c) as [γ1|] eqn:Hd; [|discriminate].
+      destruct (up_f γ1 n anc) as [[γ2 r']|] eqn:Hu; [|discriminate].
+      destruct (Nat.eqb_spec r' r) as [->|]; [|discriminate].
+      exact (gr_ado _ _ _ _ _ _ _ _ _ _ _ _ _ Hr (adopt_f_sound _ _ _ _ _ Hd) (up_f_sound _ _ _ _ _ Hu) (IH _ _ _ _ H)).
+  Qed.
+
+  (** A [GDRun] of orchestration inputs only is a [DRun]. *)
+  Lemma gdrun_drun (γ γ' : State) rs ins rs' :
+    GDRun γ rs (map GIn ins) γ' rs' -> DRun K_eq_dec Σ prog γ rs ins γ' rs'.
+  Proof.
+    intros R; remember (map GIn ins) as gi eqn:E; revert ins E.
+    induction R as [γ rs|γ rs gi ℓ γ1 γ2 rs2 Hl Hs R IH|γ rs x gi ℓ γ1 γ2 rs2 Ho Hs R IH
+                   |γ rs i anc j l n r gi γ1 γ2 γ3 rs2 Hn D U R IH|γ rs i anc l c n r gi γ1 γ2 γ3 rs2 Hn A U R IH];
+      intros ins E.
+    - destruct ins; [apply dr_nil | discriminate].
+    - exact (dr_life _ _ _ _ _ _ _ _ _ _ Hl Hs (IH ins E)).
+    - destruct ins as [|y ins]; [discriminate|]; injection E as -> E.
+      exact (dr_orch _ _ _ _ _ _ _ _ _ _ _ Ho Hs (IH ins E)).
+    - destruct ins; discriminate.
+    - destruct ins; discriminate.
+  Qed.
+
+  (** Quiet and failure-free states, checked by computation. *)
+  Definition quiet_b (γ : State) : bool :=
+    forallb (fun n => forallb (fun ℓ => match step γ ℓ with Some _ => false | None => true end) (lifecycle_labels n))
+            (seq 0 (next γ)).
+
+  Lemma quiet_b_spec (γ : State) : WF γ -> quiet_b γ = true -> quiet K_eq_dec Σ prog γ.
+  Proof.
+    intros W Q n ℓ Hin.
+    destruct (Nat.lt_ge_cases n (next γ)) as [Hn|Hn].
+    - unfold quiet_b in Q; rewrite forallb_forall in Q.
+      specialize (Q n ltac:(apply in_seq; lia)); rewrite forallb_forall in Q; specialize (Q ℓ Hin).
+      destruct (step γ ℓ); [discriminate | reflexivity].
+    - assert (N : fibers γ n = None).
+      { destruct (fibers γ n) as [f|] eqn:E; [|reflexivity]; pose proof (wf_names _ _ _ _ W n f E); lia. }
+      exact (step_absent K_eq_dec Σ prog γ n ℓ N Hin).
+  Qed.
+
+  Definition nofail_b (γ : State) : bool :=
+    forallb (fun n => match fibers γ n with Some f => match life f with Inactive _ (Some _) => false | _ => true end | None => true end)
+            (seq 0 (next γ)).
+
+  Lemma nofail_b_spec (γ : State) : WF γ -> nofail_b γ = true -> NoFailed Σ γ.
+  Proof.
+    intros W Q n f e Hn Hl.
+    pose proof (wf_names _ _ _ _ W n f Hn) as Hlt.
+    unfold nofail_b in Q; rewrite forallb_forall in Q; specialize (Q n ltac:(apply in_seq; lia)).
+    rewrite Hn, Hl in Q; discriminate.
   Qed.
 End Nested.

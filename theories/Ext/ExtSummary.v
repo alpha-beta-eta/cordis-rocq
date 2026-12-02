@@ -113,7 +113,7 @@ Section OrchSummary.
     DRun (@init K Σ C) [] ins1 γ1 rs1 -> DRun (@init K Σ C) [] ins2 γ2 rs2 ->
     SameOutcome ins1 ins2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
-    exists π, AgreeL Σ (slab rs1 ins1) (fun n => π (slab rs2 ins2 n)) γ1 γ2.
+    exists π, (forall x y, π x = π y -> x = y) /\ AgreeL Σ (slab rs1 ins1) (fun n => π (slab rs2 ins2 n)) γ1 γ2.
   Proof.
     intros H HG (HK & Hrank & Hbnd) Total.
     exact (dynamic_agree_perm K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total

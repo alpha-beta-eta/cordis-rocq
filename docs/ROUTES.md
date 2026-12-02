@@ -66,7 +66,7 @@
 - 核心之外的扩展（`theories/Ext/`，[EXTENSIONS.md](EXTENSIONS.md)）：可选依赖（E1a–E1f）、编排者（E2）、交集生命期（E3），以及扩展版汇总定理（E4）。
 - 12-02：编排输入改由 fiber 发出（E2a，`Ext/Emit.v`），O1、O4、O5 按构造成立（语法性的，没有定理依赖它们）；group 按 id 对账成员（E2b，`Ext/Reconcile.v`），补上论文 §5.2.1 只断言的那条捷径；嵌套读法按依赖编码（E2c），成员随 group 停、随 group 回。
 - 12-02：去掉可选依赖合流的子组件限制（E1f）：被 spawn 的组件和处理器也可以声明可选依赖（处理器只是组件表允许：与核心一样，合流不含 `O-React`）。核心按子 fiber 的完整组件做的两处检查改为只比较基组件，核心不改（`Ext/ProjEpisode.v`，重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`）；合流定理不再用到函数外延性。
-- 12-02：group 对账按 spawn 嵌套的严格版本（E2d，`Ext/Nested.v`）：成员是 group fiber 的子 fiber，撤下的成员当场离开 group，成为自己卸载的孤儿根（同上游，cordis#305），group 的组件随成员列表一起变。两步都保持核心不变式；对账发出即完成，终点是"留下的成员按原次序，接上新成员"。随后去掉"group 不能作成员"的限制：嵌套 group 的改动沿祖先链写回到根，每层都保持核心不变式，深度不限，只要求祖先都是 Active 的 group。**审查（[REVIEW.md](REVIEW.md) N1、N2）发现端到端定理的前提在 `Kb >= 1` 时矛盾，`nested_agree`、`nested_static`、`nested_complete` 目前空真；`greconcile` 对嵌套 group 的多步对账也走不通。不变式（`detach_inv`、`adopt_inv`、`retag_inv`）不受影响。待修。**
+- 12-02：group 对账按 spawn 嵌套的严格版本（E2d，`Ext/Nested.v`）：成员是 group fiber 的子 fiber，撤下的成员当场离开 group，成为自己卸载的孤儿根（同上游，cordis#305），group 的组件随成员列表一起变。两步都保持核心不变式；对账发出即完成，终点是"留下的成员按原次序，接上新成员"。随后去掉"group 不能作成员"的限制：嵌套 group 的改动沿祖先链写回到根，每层都保持核心不变式，要求祖先都是 Active 的 group。审查（[REVIEW.md](REVIEW.md) N1、N2）发现两处错误，已改：group 族原先对所有短列表都给出 group，与秩的良基性矛盾，端到端定理空真，现在只对可容许列表（`Adm`，须分层）给出，深度由它限定；`greconcile` 原先每步用同一条路径，现在每步带着上一步 retag 后的路径。`Ext/NestedEx.v` 给出深度 2 的具体实例，两步对账由计算执行到底，`nested_complete` 适用。
 - keys/：键卫生。
 - errors/：失败进模型，包括按视图记录失败、准入队列、外部读取、资源释放失败。
 - 贡献模型与操作库 [OPLIB.md](OPLIB.md)、[CONTRIB.md](CONTRIB.md)。

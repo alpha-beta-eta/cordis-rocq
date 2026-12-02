@@ -146,11 +146,11 @@ Section Orchestrator.
     DRun (@init K Σ C) [] ins1 γ1 rs1 -> DRun (@init K Σ C) [] ins2 γ2 rs2 ->
     SameOutcome ins1 ins2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
-    exists π : nat -> nat, AgreeL Σ (slab rs1 ins1) (fun n => π (slab rs2 ins2 n)) γ1 γ2.
+    exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\ AgreeL Σ (slab rs1 ins1) (fun n => π (slab rs2 ins2 n)) γ1 γ2.
   Proof.
     intros R1 R2 SO Q1 Q2 NF1 NF2.
     apply Permutation_nth_error_bis in SO as (π & Inj & Bf & Hπ).
-    exists π.
+    exists π; split; [exact Inj|].
     assert (SL0 : SLInv Σ (@init K Σ C)) by (split; intros; discriminate).
     pose proof (pinv_init K_eq_dec Σ prog Kb) as P0.
     destruct (drun_inv K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ _ _ _ []
@@ -189,7 +189,7 @@ Section Orchestrator.
     Permutation cs1 cs2 ->
     DRun (@init K Σ C) [] (map IIns cs1) γ1 rs1 -> DRun (@init K Σ C) [] (map IIns cs2) γ2 rs2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
-    exists π, AgreeL Σ (slab rs1 (map IIns cs1)) (fun n => π (slab rs2 (map IIns cs2) n)) γ1 γ2.
+    exists π, (forall x y, π x = π y -> x = y) /\ AgreeL Σ (slab rs1 (map IIns cs1)) (fun n => π (slab rs2 (map IIns cs2) n)) γ1 γ2.
   Proof.
     intros Pm R1 R2; apply (dynamic_agree_perm _ _ γ1 γ2 rs1 rs2 R1 R2).
     unfold SameOutcome; rewrite !scomps_static; exact Pm.

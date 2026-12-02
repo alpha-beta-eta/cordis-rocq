@@ -453,7 +453,7 @@ Section Complete.
     NoDup L ->
     DRun (@init K Σ C) [] (scratch R L) γs rss ->
     quiet K_eq_dec Σ prog γ -> quiet K_eq_dec Σ prog γs -> NoFailed Σ γ -> NoFailed Σ γs ->
-    exists π : nat -> nat,
+    exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
       AgreeL Σ (slab rs (R ++ reconcile R L)) (fun n => π (slab rss (scratch R L) n)) γ γs.
   Proof.
     intros Er NL Ds Q Qs NF NFs.

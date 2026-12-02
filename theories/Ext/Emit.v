@@ -158,7 +158,7 @@ Section Emit.
       ERun (@init K Σ C) [] [] [] γ1 rs1 h1 p1 -> ERun (@init K Σ C) [] [] [] γ2 rs2 h2 p2 ->
       SameOutcome h1 h2 ->
       quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
-      exists π : nat -> nat, AgreeL Σ (slab rs1 h1) (fun n => π (slab rs2 h2 n)) γ1 γ2.
+      exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\ AgreeL Σ (slab rs1 h1) (fun n => π (slab rs2 h2 n)) γ1 γ2.
     Proof.
       intros R1 R2 SO.
       exact (dynamic_agree_perm K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom

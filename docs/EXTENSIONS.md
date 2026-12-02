@@ -296,9 +296,8 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 **第 3 层:存活组件相差一个排列。**
 - `O3` 读作 `SameOutcome`:两次编排留下的存活组件是同一个多重集,顺序可以不同。
-- `dynamic_agree_perm`:两次编排满足 `SameOutcome` 时,终态在重命名意义下一致。(陈述是 `exists π, AgreeL ...`,
-  没有写出 π 是单射;`AgreeL` 本身不排除把两个根粘成一个名字,所以单看陈述保证不了副本数相同。证明里的 π 是单射,
-  见 REVIEW.md E1。)
+- `dynamic_agree_perm`:两次编排满足 `SameOutcome` 时,终态在重命名意义下一致。陈述是"存在单射 π 使 `AgreeL ...`";
+  单射要写进结论,因为 `AgreeL` 本身不排除把两个根粘成一个名字 (REVIEW.md E1,已改)。
   - 第二次执行的根按排列重新标号:标准库的 `Permutation_nth_error_bis` 给出一个单射 π,有界单射即满射 (`bInjective_bSurjective`)。
   - 其余交给核心的 `SpawnConf.final_agree`。
   - 核心的 `dynamic_agree` 要求存活组件顺序相同,这里去掉了这个要求。
@@ -392,29 +391,24 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 与 spawn 子 fiber 的差别只在卸载次序:这里所有成员先停,group 才开始撤销;spawn 的子 fiber 则在父 fiber 按 LIFO 撤到对应的
 `USpawn` 项时逐个退出。两者的终点相同。
 
-**按 spawn 嵌套的严格版本 (`Ext/Nested.v`,已形式化,但端到端定理目前空真)。** 
-
-> **审查发现 (2026-12-02,[REVIEW.md](REVIEW.md) N1、N2)。** `HG` 对每个长度不超过 `Kb` 的列表都要求 `G l` 是 group,
-> 于是 `G []`、`G [G []]`、`G [G [G []]]`… 都在组件表里,`G [x]` spawn `x`,核心的 `Hrank` 要求秩沿这条链无限下降。
-> `Kb >= 1` 时 `HG` 与 `Hrank` 矛盾 (已在 Rocq 中推出 `False`),所以 `nested_agree`、`nested_static`、`nested_complete`、
-> `quiet_no_orphan`、`nested_reachable` 目前空真;`Kb = 0` 时没有 group 步能走,它们退化为核心定理。`detach_inv`、
-> `adopt_inv`、`retag_inv`、`reconcile_perm` 不受影响。另外 `greconcile` 对每一步都用同一条路径 `anc`,嵌套 group
-> 的第二步就对不上已经 retag 过的父组件。下文按原设计描述,修正方案见 REVIEW.md。
-
-成员是 group fiber 的 spawn 子 fiber。障碍在于:按 id 对账要从
+**按 spawn 嵌套的严格版本 (`Ext/Nested.v`、`Ext/NestedEx.v`,已形式化)。** 成员是 group fiber 的 spawn 子 fiber。障碍在于:按 id 对账要从
 累加器中间撤掉子 fiber,而 `WF` 要求子 fiber 在父累加器里有对应的 `USpawn` 项,`SLInv` 要求 Active fiber 的 spawn 项都活着
 (差异 q),`EPInv` 要求累加器对得上 body 的轨迹。办法是让 group 的组件随成员列表一起变,并让撤下的子 fiber 当场离开 group:
 
-- group 组件是一族 `G l`:`G l` 的 body 依次 spawn `l` 中的成员,然后结束;它们的依赖、提供、处理器都相同 (`HG`,只对
-  `length l <= Kb` 要求,这样每个 body 都有界;但它没有顾到秩的良基性,见上面的审查发现)。
+- group 组件是一族 `G l`:`G l` 的 body 依次 spawn `l` 中的成员,然后结束;它们的依赖、提供、处理器都相同。`HG` 只对
+  **可容许**的列表 (`Adm l`) 这样要求,每个 group 步都要落到可容许的列表上。`Adm` 由使用者给出,它必须分层:核心的
+  `Hrank` 要求成员的秩高于 group,所以 `G` 不能对所有列表都是 group,否则 `G []`、`G [G []]`… 会让秩无限下降
+  (原先用的 `length l <= Kb` 正是这样,端到端定理因此空真,REVIEW.md N1,已改)。例如按深度分层:成员深度不超过
+  某个上界的列表才可容许,秩取"上界减深度"。
 - **Detach** (撤下 Active 的 group `n` 中位置 `j` 的成员 `m`),一步完成:`m` 退役;它的 `USpawn` 项从累加器中删去;`m` 的
   父指针改为 `None`,成为已退役的孤儿根,自己卸载,没有谁等它;group 的组件改为 `G (remn j l)`。这与上游一致:手动 dispose
   的效应当即离开所有者的列表 (cordis#305)。#305 的漏洞在这里不出现:守卫 `held` 看的是所有还解析某个 provision 的已安装
   fiber,不是所有者的列表,孤儿卸载完之前,它依赖的提供者不撤回。
 - **Adopt** (加入新成员 `c`):像 `O-React` 那样在未退役、Active 的 group 的累加器栈顶 spawn `c`,组件改为 `G (l ++ [c])`。
-- **成员也可以是 group,任意深度。** 嵌套的 group 改了组件,它的父 group 的成员列表里记的还是旧组件。所以 group 步在 Detach
-  或 Adopt 之后,沿祖先链一直往上 **retag** 到根 (`Up`):每个祖先换成"把这个子 fiber 所在位置换成它的新组件"的列表。嵌套
-  group 的配置本来就写在父 group 的配置里,这一步就是把改动写回去。要求每个祖先都是 Active 的 group。
+- **成员也可以是 group,深度不超过 `Adm` 允许的上界。** 嵌套的 group 改了组件,它的父 group 的成员列表里记的还是旧组件。
+  所以 group 步在 Detach 或 Adopt 之后,沿祖先链一直往上 **retag** 到根 (`Up`):每个祖先换成"把这个子 fiber 所在位置换成它
+  的新组件"的列表。嵌套 group 的配置本来就写在父 group 的配置里,这一步就是把改动写回去。要求每个祖先都是 Active 的 group,
+  retag 前后的列表都可容许。
 
 两步之后,每个 group 的累加器都仍是它当前 body 的理想轨迹。证明经过一个"带洞"的不变式 `PInvH γ x c`:除了父 fiber 对子 fiber
 `x` 的两项检查 (`SpawnProv` 和父 fiber episode 不变式里的 `CompAt`) 把 `x` 看成组件 `c` 之外,就是 `PInv`。Detach、Adopt 得到
@@ -428,10 +422,11 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 
 | 结论 | 内容 | Rocq |
 |---|---|---|
-| 不变式 | Detach、Adopt 加上沿祖先链的 retag 保持 `PInv` (`SInv`:TInv 的 WF、Prov、Inv2、LoadBound、SpawnOwn,ProvideInv,GF,INV;以及 `EPInv`) 和 `SLInv`。父指针变 `None` 的风险:`WF` 只对有父的 fiber 要求父累加器里有它的项;别的 fiber 不持有 `m` 的项,由 `SpawnOwn` 保证 | `detach_inv`、`adopt_inv`、`retag_inv`、`nested_reachable` |
+| 不变式 | Detach、Adopt 加上沿祖先链的 retag 保持 `PInv` (`SInv`:TInv 的 WF、Prov、Inv2、LoadBound、SpawnOwn,ProvideInv,GF,INV;以及 `EPInv`) 和 `SLInv`。父指针变 `None` 的风险:`WF` 只对有父的 fiber 要求父累加器里有它的项;别的 fiber 不持有 `m` 的项,由 `SpawnOwn` 保证。`nested_reachable` (执行到达的状态都满足不变式) 还带着核心 `pinv_step` 对生命周期步要的假设 (`HK`、`Hrank`、`Total` 与服务假设),`detach_inv` 等只要 `HG` | `detach_inv`、`adopt_inv`、`retag_inv`、`nested_reachable` |
 | 合流 | 编排输入、group 步、生命周期步任意交错的两次执行,终态 quiet 且无失败,存活根的当前组件依次相同时,在重命名意义下一致 | `nested_agree` |
 | 静态组装 | 这样的终态与从头依次插入存活根的当前组件一致 | `nested_static` |
-| 对账发出即完成 | `greconcile i anc l L`:group 在插入序号 `i` 的根之下,沿路径 `anc` (各祖先的成员列表与子 fiber 的位置;group 就是根时为空)。走它的成员 `l`,`L` 中每个组件保留第一个成员,其余在当前位置 Detach;再按 `L` 的次序 Adopt 没有保留下来的组件。记录以它结尾的执行,终态 quiet 且无失败时,与从头加载一致,其中 group 是 `G (kept ++ N)`:留下的成员按原来的次序,接上新成员;它上面的各层 group 的列表里也换成这个组件 | `nested_complete` |
+| 对账发出即完成 | `greconcile i anc l L`:group 在插入序号 `i` 的根之下,沿路径 `anc` (各祖先的成员列表与子 fiber 的位置;group 就是根时为空)。走它的成员 `l`,`L` 中每个组件保留第一个成员,其余在当前位置 Detach;再按 `L` 的次序 Adopt 没有保留下来的组件。每一步带着上一步 retag 之后的路径 (`retag`;原先每步都用同一条 `anc`,嵌套 group 的第二步走不通,REVIEW.md N2,已改)。记录以它结尾的执行,终态 quiet 且无失败时,与从头加载一致,其中 group 是 `G (kept ++ N)`:留下的成员按原来的次序,接上新成员;它上面的各层 group 的列表里也换成这个组件 | `nested_complete` |
+| 不是空真 | 一个具体实例 (`Kb = 2`,深度 2):根 group `G [G [a; b]]`,内层 group 从 `[a; b]` 对账到 `[b; c]`,发出两个 group 输入 (Detach `a`、Adopt `c`),各自爬到根。脚本由计算执行 (`grun`,`grun_sound` 把它变成 `GDRun`),终态 quiet 且无失败;从头加载 `G [G [b; c]]` 也执行到底;两者代入 `nested_complete`。所有假设 (`HG`、`HK`、`Hrank`、`Hbnd`、`Total`、服务假设) 都满足,服务没有操作 | `ex_complete` (`Ext/NestedEx.v`) |
 | 新列表 | `kept ++ N` 是 `L` 的一个排列 (只要求 `L` 没有重复),`kept` 取自 `l` | `reconcile_perm`、`kept_sub` |
 
 终点是 `G (kept ++ N)`,不是 `G L`。两者 spawn 次序不同,把它们联系起来要重排彼此独立的 `USpawn` 项,是另一条定理,这里不做。
@@ -543,7 +538,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 每条都是扩展文件中已证定理的推论,这个文件只负责打包假设、检查它们拼得起来 (指与定理的前提拼得起来;文件中没有
 具体实例)。它们都不依赖任何公理。与核心 `Summary.v` 的差别:可选依赖的第 3 层比较的是规范化的终态 `norm γ`,
 前提是两次执行的存活基组件相同 (推广了"输入相同"),且没有 `summary_static` 的对应;编排者的第 3 层结论是
-`exists π, AgreeL ...`,陈述中没有写出 π 是单射 (证明里有),见 REVIEW.md E1。
+"存在单射 π 使 `AgreeL ...`" (REVIEW.md E1,已改)。
 
 这张表就是将来插件检查器对准的目标:对一个插件 (或一组插件) 逐项检查表中的义务,就知道它落在哪一层。
 
@@ -576,7 +571,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (语法性的,没有定理依赖它们,2.5) | 已完成 (`Ext/Emit.v`) |
 | E2b | group 的对账,扁平读法 (2.6) | 已完成 (`Ext/Reconcile.v`) |
 | E2c | group 的对账,嵌套读法按依赖编码 (2.6) | 已完成 (`Ext/Reconcile.v`) |
-| E2d | group 的对账,按 spawn 嵌套的严格版本,成员也可以是 group (2.6) | 不变式已完成;端到端定理的前提矛盾 (`Kb >= 1`),待修 (`Ext/Nested.v`,REVIEW.md N1、N2) |
+| E2d | group 的对账,按 spawn 嵌套的严格版本,成员也可以是 group,深度由可容许列表 `Adm` 分层 (2.6) | 已完成 (`Ext/Nested.v`,具体实例 `Ext/NestedEx.v`;REVIEW.md N1、N2 已改) |
 | E3 | 带参数的反应与交集生命期 | 已完成 (`Ext/Intersect.v`、`Ext/IntersectLive.v`) |
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |
