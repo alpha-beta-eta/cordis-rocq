@@ -31,9 +31,9 @@
     the group provides a key every member declares, so members stop with
     the group and come back with it, while staying roots.
 
-    Not covered: members as spawned children of the group's fiber, where
-    the keyed diff removes [USpawn] items from the middle of an
-    accumulator; see docs/EXTENSIONS.md, section 2.6. *)
+    Members as spawned children of the group's fiber, where the keyed
+    diff removes [USpawn] items from the middle of an accumulator, are in
+    [Ext/Nested.v]. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering

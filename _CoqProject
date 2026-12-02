@@ -62,6 +62,7 @@ theories/Ext/Orchestrator.v
 theories/Ext/Supervisor.v
 theories/Ext/Emit.v
 theories/Ext/Reconcile.v
+theories/Ext/Nested.v
 theories/Ext/ESR.v
 theories/Ext/Intersect.v
 theories/Ext/IntersectLive.v

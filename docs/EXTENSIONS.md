@@ -349,7 +349,7 @@ O1 内建在 `Input` 中:输入只能按插入序号指称根。O4、O5 在模�
 给自己发 SIGTERM。按本节的形状改写之后 (发出只在反应里,手段只有四种输入),它们就在模型内,只剩 O2、O3 要检查。
 插件本身没有变,所以 PLUGIN-AUDIT.md 的分层不变。
 
-### 2.6 group 的对账 (`Ext/Reconcile.v`,已形式化)
+### 2.6 group 的对账 (`Ext/Reconcile.v`、`Ext/Nested.v`,已形式化)
 
 group 改配置时,Cordis 按 id 对成员列表做差分:还要的成员留下,其余的卸载,缺的插入 (论文 §5.2.1)。
 论文说这条捷径只按终点衡量,终点由定理 80 保证,但没有单独证明它。这里在**扁平读法**下证明:成员是经记录插入的根,
@@ -380,10 +380,41 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 与 spawn 子 fiber 的差别只在卸载次序:这里所有成员先停,group 才开始撤销;spawn 的子 fiber 则在父 fiber 按 LIFO 撤到对应的
 `USpawn` 项时逐个退出。两者的终点相同。
 
-**不覆盖:按 spawn 嵌套的严格版本。** 成员是 group 累加器里的 `USpawn` 项时,按 id 对账会从累加器中间撤掉子 fiber、
-在栈顶加入新的子 fiber,恰好破坏核心的三个不变式:`WF` 要求子 fiber 在父累加器里有对应的 `USpawn` 项,`SLInv` 要求
-Active fiber 的 spawn 项都活着 (差异 q),`EPInv` 要求累加器对得上 body 的轨迹。`SpawnConf.v` 的合流证明因此用不上,
-要在新的不变式下重证,终点也只能在"重排彼此独立的 `USpawn` 项"之后与从头加载一致。这是单独的大课题,暂不做。
+**按 spawn 嵌套的严格版本 (`Ext/Nested.v`,已形式化)。** 成员是 group fiber 的 spawn 子 fiber。障碍在于:按 id 对账要从
+累加器中间撤掉子 fiber,而 `WF` 要求子 fiber 在父累加器里有对应的 `USpawn` 项,`SLInv` 要求 Active fiber 的 spawn 项都活着
+(差异 q),`EPInv` 要求累加器对得上 body 的轨迹。办法是让 group 的组件随成员列表一起变,并让撤下的子 fiber 当场离开 group:
+
+- group 组件是一族 `G l`:`G l` 的 body 依次 spawn `l` 中的成员,然后结束;它们的依赖、提供、处理器都相同 (`HG`,只对
+  `length l <= Kb` 要求,这样每个 body 都有界)。
+- **Detach** (撤下 Active 的 group `n` 中位置 `j` 的成员 `m`),一步完成:`m` 退役;它的 `USpawn` 项从累加器中删去;`m` 的
+  父指针改为 `None`,成为已退役的孤儿根,自己卸载,没有谁等它;group 的组件改为 `G (remn j l)`。这与上游一致:手动 dispose
+  的效应当即离开所有者的列表 (cordis#305)。#305 的漏洞在这里不出现:守卫 `held` 看的是所有还解析某个 provision 的已安装
+  fiber,不是所有者的列表,孤儿卸载完之前,它依赖的提供者不撤回。
+- **Adopt** (加入新成员 `c`):像 `O-React` 那样在未退役、Active 的 group 的累加器栈顶 spawn `c`,组件改为 `G (l ++ [c])`。
+
+两步之后,group 的累加器仍是它当前 body 的理想轨迹,三个不变式都保持。核心的 `PInv` 就够用,不需要 `ProjEpisode.v` 的基组件
+读法:一个 fiber 的组件只被它父 fiber 的 episode 不变式读到 (`CompAt`),而 group 没有父 fiber。为此要求 group 不是任何组件
+可能 spawn 的子 fiber (`Hnest`:成员、成员的子 fiber、处理器都不是 group)。
+
+孤儿不在记录里,所以把核心的根账本 (`Dynamic.Ledger`) 推广为 `GLedger`:每个插入序号记录根的**当前**组件 (group 步会改它),
+并允许多出已退役的根。quiet 且无失败的终态里没有退役的 fiber (`settled_shape`),孤儿已经移除 (`quiet_no_orphan`)。
+
+| 结论 | 内容 | Rocq |
+|---|---|---|
+| 不变式 | Detach、Adopt 保持 `PInv` (`SInv`:TInv 的 WF、Prov、Inv2、LoadBound、SpawnOwn,ProvideInv,GF,INV;以及 `EPInv`) 和 `SLInv`。父指针变 `None` 的风险:`WF` 只对有父的 fiber 要求父累加器里有它的项;别的 fiber 不持有 `m` 的项,由 `SpawnOwn` 保证 | `detach_inv`、`adopt_inv`、`nested_reachable` |
+| 合流 | 编排输入、group 步、生命周期步任意交错的两次执行,终态 quiet 且无失败,存活根的当前组件依次相同时,在重命名意义下一致 | `nested_agree` |
+| 静态组装 | 这样的终态与从头依次插入存活根的当前组件一致 | `nested_static` |
+| 对账发出即完成 | `greconcile i l L`:走插入序号 `i` 的 group 的成员 `l`,`L` 中每个组件保留第一个成员,其余在当前位置 Detach;再按 `L` 的次序 Adopt 没有保留下来的组件。记录以它结尾的执行,终态 quiet 且无失败时,与从头加载一致,其中 group 是 `G (kept ++ N)`:留下的成员按原来的次序,接上新成员 | `nested_complete` |
+| 新列表 | `kept ++ N` 是 `L` 的一个排列 (只要求 `L` 没有重复),`kept` 取自 `l` | `reconcile_perm`、`kept_sub` |
+
+终点是 `G (kept ++ N)`,不是 `G L`。两者 spawn 次序不同,把它们联系起来要重排彼此独立的 `USpawn` 项,是另一条定理,这里不做。
+
+不覆盖:
+- **group 作为成员**。成员 group 对账时组件会变,而核心的 `SpawnProv` 要求子 fiber 的组件是父组件能 spawn 的。要像
+  `Ext/OptProgress.v` 的 `progG`、`Ext/OptSpawn.v` 那样换一张把现存子 fiber 加为处理器的表,这里用 `Hnest` 排除。
+- **在 group 之间转移活着的 fiber** (上游的 `fiber.leak()`,cordis#370)。Detach 之后 Adopt 不能表达它:Detach 让成员退役、
+  卸载,Adopt 只 spawn 新 fiber,合起来是"卸了再装"。转移要一步"换父指针、不退役",新父的名字可能比它大,破坏 `SLInv` 的
+  `sl_par`;新父的 body 轨迹也要接上一个不是自己 spawn 的子 fiber。这里不做。
 
 ## 3. 交集生命期的效应 (`Ext/Intersect.v`、`Ext/IntersectLive.v`,已形式化)
 
@@ -493,7 +524,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | §5.2.1 Reconciliation:由定理 80,加载器"whatever instantiations and retirements … and in whatever order"都停在从头加载最终配置的状态 | 编排者扩展的 `dynamic_agree_perm`、`install_order` | **补上证明**。核心的 `dynamic_agree` 要求存活组件顺序相同,覆盖不到"任意顺序";`dynamic_agree_perm` 只要求存活组件是同一个多重集 |
 | §4.4 Configuration:修订是退役、卸载、移除、重新插入的组合,终点等于从头加载修订后的配置 | `self_update` (即核心的 `static_assembly`) | **一致**。论文在同一名字上重新插入,这里用新名字,按插入序号标号;合流本来就在重命名意义下成立 |
 | §5.2.1:组件修改自己的配置或禁用自己时,改动写回它的条目 | 编排者 O4:自更新走持久配置,不在自己的启动程序里自我重启 | **一致**。论文覆盖了作为效应的实例化 (定义 52:迭代取 O-Insert,逆是 O-Retire,group 与 include 是建立在它之上的普通组件),即本仓库的 spawn;没有覆盖比创建者活得久的持久安装 (插件市场),也没有对"一个插件改别的插件的条目"提出义务。O1–O5 与 2.5 节是本文按审计加的 |
-| §5.2.1:loader 按字段挑最不打扰的做法 (group 按 id 差分成员),只按终点衡量 | group 的对账 (2.6 节) | **补上证明**。`reconcile_complete`;嵌套读法按依赖编码 (`member_within_group`、`group_scope`),按 spawn 嵌套的严格版本未做 |
+| §5.2.1:loader 按字段挑最不打扰的做法 (group 按 id 差分成员),只按终点衡量 | group 的对账 (2.6 节) | **补上证明**。`reconcile_complete`;嵌套读法按依赖编码 (`member_within_group`、`group_scope`);按 spawn 嵌套的严格版本 `nested_complete`,终点是 `G (kept ++ N)` |
 | §4.4 Configuration:"one such component bound to two payloads is two components" | 交集生命期:处理器族的实例 `h e` 各是一个组件 | **同一想法,用在别处**。论文把载荷绑定在插入时 (配置),这里绑定在反应时 (事件载荷)。论文没有 `O-React`,交集生命期是新的 |
 | §4.4 Configuration、定理 70:L-Unload 的守卫让撤回排在它引起的停用之后 | 核心的 `held`,交集生命期的 `unload_blocked_i` | **依赖它**。效应在 agent 上下文的任何部分拆除之前撤销,正是因为整个卸载被守卫停住 |
 | §5.1.4 Algorithm 6:经代理读未声明的键抛 `UNDECLARED_ACCESS`,而 `ctx.get` "never fails" | 可选依赖 | **论文未覆盖**。审计中的 S1/C2 写法正是绕道 `ctx.get`;可选依赖给它一个有保证的形式 |
@@ -513,7 +544,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (2.5) | 已完成 (`Ext/Emit.v`) |
 | E2b | group 的对账,扁平读法 (2.6) | 已完成 (`Ext/Reconcile.v`) |
 | E2c | group 的对账,嵌套读法按依赖编码 (2.6) | 已完成 (`Ext/Reconcile.v`) |
-| E2d | group 的对账,按 spawn 嵌套的严格版本 (2.6 "不覆盖") | 暂不做 |
+| E2d | group 的对账,按 spawn 嵌套的严格版本 (2.6) | 已完成 (`Ext/Nested.v`) |
 | E3 | 带参数的反应与交集生命期 | 已完成 (`Ext/Intersect.v`、`Ext/IntersectLive.v`) |
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |
