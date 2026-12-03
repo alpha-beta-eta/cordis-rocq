@@ -20,8 +20,9 @@
     With [FailCrux.quiet_failed_ideal] for the unfolded table, every failed
     fiber of a quiet state has exactly one kind. A runtime can report it.
     That the kind is the same in every run with the same inputs needs the
-    two runs' [ρ] to agree at the declared keys; that fact is inside the
-    proof of [failed_same] and is not exported.
+    two runs' [ρ] to agree at the declared keys; without spawn,
+    [FailConf.failed_agree] states it for the views the fibers failed
+    under, and with [kind_ext] the kinds agree (not stated separately).
 
     Nothing in the core imports this file. *)
 

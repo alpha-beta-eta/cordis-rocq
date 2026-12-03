@@ -15,11 +15,13 @@
     keys, each at most once on a path; obligation B on spawn, so that a
     spawn never conflicts, with the invariant that root fibers run
     insertable components, [RootInv]), every way a load step fails is an
-    ideal failure ([load_fail_ideal]). Hence the failure
+    ideal failure with the same mark ([load_fail_ideal],
+    [IdealFail.IdealFailsAs]). Hence the failure
     invariant [FailInv]: an Unloading fiber with an error, and a failed
-    fiber under its recorded view, fail ideally; every step keeps it
-    ([finv_step], [finv_reachable]). At a quiet reachable state a failed
-    fiber fails ideally under its current target ([quiet_failed_ideal]) and
+    fiber under its recorded view, fail ideally with that mark; every step
+    keeps it ([finv_step], [finv_reachable]). At a quiet reachable state a
+    failed fiber's recorded view is its current target, under which it
+    fails ideally with its mark ([quiet_failed_mark], [quiet_failed_ideal]) and
     an Active fiber reaches [Done] ideally under it ([quiet_active_done]);
     by [IdealFail.ideal_excl] the two exclude each other.
 
@@ -175,6 +177,7 @@ Section FailCrux.
   Local Notation rho := (rho K_eq_dec Σ).
   Local Notation EPInv := (EPInv K_eq_dec Σ prog).
   Local Notation IdealFails := (IdealFails K_eq_dec Σ prog).
+  Local Notation IdealFailsAs := (IdealFailsAs K_eq_dec Σ prog).
 
   (** The new obligation: an operation that succeeds at [x] still succeeds
       after an operation it may meet. *)
@@ -197,7 +200,7 @@ Section FailCrux.
     SInv γ -> EPInv γ ->
     fibers γ n = Some f -> life f = Loading Σ (POp k a κ) acc w ->
     op_binding K_eq_dec Σ prog γ n f k w = Some b -> run a (next γ) (bst b) = None ->
-    IdealFails (fcomp f) (rho γ w).
+    IdealFailsAs (fcomp f) (rho γ w) EOp.
   Proof.
     intros SI EP Hn Hl Hob Hr.
     pose proof (sinv_wf γ SI) as W.
@@ -272,7 +275,7 @@ Section FailCrux.
     pose proof (wb_respects a 0 (Hwb a 0) sO s1i Ei) as Hrs'; rewrite Hr3 in Hrs'.
     destruct (run a 0 s1i) as [[[s4 g4] o4]|] eqn:Hr4; [destruct Hrs'|].
     exists evs, (POp k a κ); split; [exact T|]; cbn; right.
-    exists s0, s1i; auto.
+    exists s0, s1i; auto 6.
   Qed.
 
   (** ** Every way a load step fails is an ideal failure *)
@@ -361,7 +364,7 @@ Section FailCrux.
     SInv γ -> EPInv γ -> RootInv γ -> fibers γ n = Some f -> life f = Loading Σ P acc w ->
     fibers (load_step K_eq_dec Σ prog γ n f P acc w) n =
       Some (mkFiber Σ (fcomp f) (parent f) (disposed f) (Unloading Σ acc' w' (Some z))) ->
-    IdealFails (fcomp f) (rho γ w).
+    IdealFailsAs (fcomp f) (rho γ w) z.
   Proof.
     intros SI EP RI Hn Hl H.
     pose proof (sinv_wf γ SI) as W.
@@ -371,13 +374,16 @@ Section FailCrux.
       by (intros; rewrite fibers_set_life, Nat.eqb_refl; reflexivity).
     destruct P as [| |k a κ|k s P'|c' P'].
     - cbn [load_step] in H; rewrite Rl in H; discriminate.
-    - exists evs, PFail; split; [exact T | exact Logic.I].
+    - cbn [load_step] in H; rewrite Rl in H; injection H as _ _ <-.
+      exists evs, PFail; split; [exact T | reflexivity].
     - rewrite load_step_op in H.
       destruct (op_binding K_eq_dec Σ prog γ n f k w) as [b|] eqn:Hob.
       + destruct (run a (next γ) (bst b)) as [[[s' g] o]|] eqn:Hr;
           [rewrite Rl in H; discriminate|].
+        rewrite Rl in H; injection H as _ _ <-.
         exact (op_fail_ideal γ n f k a κ acc w b SI EP Hn Hl Hob Hr).
-      + exists evs, (POp k a κ); split; [exact T|]; cbn; left.
+      + rewrite Rl in H; injection H as _ _ <-.
+        exists evs, (POp k a κ); split; [exact T|]; cbn; left; split; [|reflexivity].
         unfold Episode.resolveI.
         destruct (kmem K_eq_dec k (cdeps (fcomp f))) eqn:Hk.
         * exfalso.
@@ -556,9 +562,9 @@ Section FailCrux.
 
   Definition FailInv (vs : VState) : Prop :=
     (forall n f acc w e, fibers (vcore vs) n = Some f -> life f = Unloading Σ acc w (Some e) ->
-       IdealFails (fcomp f) (rho (vcore vs) w)) /\
+       IdealFailsAs (fcomp f) (rho (vcore vs) w) e) /\
     (forall n f e, fibers (vcore vs) n = Some f -> life f = Inactive Σ (Some e) ->
-       exists w, fview vs n = Some w /\ IdealFails (fcomp f) (rho (vcore vs) w)) /\
+       exists w, fview vs n = Some w /\ IdealFailsAs (fcomp f) (rho (vcore vs) w) e) /\
     (forall n w, fview vs n = Some w -> forall k p, In (k, p) w -> p < next (vcore vs)).
 
   Lemma rho_keep (γ γ' : State) w :
@@ -727,8 +733,8 @@ Section FailCrux.
     pose proof (sinv_wf _ SI) as W.
     set (γ := vcore vs) in *; set (γ' := vcore vs') in *.
     assert (Keep : forall w, (forall k p, In (k, p) w -> p < next γ) ->
-              forall c, IdealFails c (rho γ w) -> IdealFails c (rho γ' w)).
-    { intros w Hw c; apply ideal_fails_ext; intros k _; exact (eq_sym (rho_keep γ γ' w Hw Hini k)). }
+              forall c e, IdealFailsAs c (rho γ w) e -> IdealFailsAs c (rho γ' w) e).
+    { intros w Hw c e; apply ideal_fails_as_ext; intros k _; exact (eq_sym (rho_keep γ γ' w Hw Hini k)). }
     assert (VP : forall m f, fibers γ m = Some f -> forall k p, In (k, p) (view_of Σ (life f)) -> p < next γ)
       by (intros m f Hf k p Hin; exact (view_pids γ m f k p W Hf Hin)).
     (* recorded views name provisions below the old counter *)
@@ -758,7 +764,7 @@ Section FailCrux.
           unfold vupd; destruct (Nat.eqb_spec m n0) as [->|]; [|exact Hw].
           exfalso; cbn [vlabel Calculus.step] in Hs; fold γ in Hs; rewrite Hf, Hlf in Hs; discriminate.
         * rewrite (same_comp γ γ' _ m f fm' SI Hs Hf Hm).
-          exact (Keep w (F3 m w Hw) _ Hid).
+          exact (Keep w (F3 m w Hw) _ _ Hid).
       + destruct ℓ as [ℓ0|n0]; cbn [vlabel] in HU; [|discriminate]; subst ℓ0.
         pose proof Hs as Hs0; cbn [vlabel Calculus.step] in Hs0.
         destruct (fibers γ m) as [f0|] eqn:Hf0; [|discriminate].
@@ -807,11 +813,15 @@ Section FailCrux.
     intros n w Hw; discriminate.
   Qed.
 
-  (** ** Quiet states: failed fibers fail ideally, Active ones reach [Done] *)
-  Theorem quiet_failed_ideal (vs : VState) ls :
+  (** ** Quiet states: failed fibers fail ideally, Active ones reach [Done]
+
+      A failed fiber's recorded view is its current target, and it fails
+      ideally under it with the mark it carries ([quiet_failed_mark]). *)
+  Theorem quiet_failed_mark (vs : VState) ls :
     vrun_labels K_eq_dec Σ prog (vinit Σ) ls = Some vs -> NoReact ls -> RootOK ls -> vquiet K_eq_dec Σ prog vs ->
     forall n f e, fibers (vcore vs) n = Some f -> life f = Inactive Σ (Some e) ->
-      exists w, target Σ prog (vcore vs) n = Some w /\ IdealFails (fcomp f) (rho (vcore vs) w).
+      exists w, target Σ prog (vcore vs) n = Some w /\ fview vs n = Some w /\
+                IdealFailsAs (fcomp f) (rho (vcore vs) w) e.
   Proof.
     intros H NR RO Q n f e Hn Hl.
     destruct (vquiet_current K_eq_dec Σ prog (Confluence.Hwf Σ prog rank Rb Hrank Hbnd) vs ls H Q)
@@ -820,6 +830,16 @@ Section FailCrux.
     destruct (finv_reachable vs ls H NR RO) as [_ (_ & F2 & _)].
     destruct (F2 n f e Hn Hl) as (w' & Hw' & Hid).
     rewrite Hw in Hw'; injection Hw' as <-; eauto.
+  Qed.
+
+  Theorem quiet_failed_ideal (vs : VState) ls :
+    vrun_labels K_eq_dec Σ prog (vinit Σ) ls = Some vs -> NoReact ls -> RootOK ls -> vquiet K_eq_dec Σ prog vs ->
+    forall n f e, fibers (vcore vs) n = Some f -> life f = Inactive Σ (Some e) ->
+      exists w, target Σ prog (vcore vs) n = Some w /\ IdealFails (fcomp f) (rho (vcore vs) w).
+  Proof.
+    intros H NR RO Q n f e Hn Hl.
+    destruct (quiet_failed_mark vs ls H NR RO Q n f e Hn Hl) as (w & Hw & _ & Hid).
+    exists w; split; [exact Hw | exact (ideal_fails_as _ _ _ _ _ _ Hid)].
   Qed.
 
   Theorem quiet_active_done (vs : VState) ls :

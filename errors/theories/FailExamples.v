@@ -167,7 +167,7 @@ Module ReadFail.
   Proof.
     intros R2 Q2.
     destruct (vconfluence_failures Nat.eq_dec RS prg 1 hK rk 1 hrank ltac:(intros []; cbn; lia) hTotal
-                hWb hUI hTI hRI hCom hNoRej hNoSpawn hProv V0 V1 vs2 ls0 H0 NR R1 R2 Q1 Q2) as [FF _].
+                hWb hUI hTI hRI hCom hNoRej hNoSpawn hProv V0 V1 vs2 ls0 H0 NR R1 R2 Q1 Q2) as [[FF _] _].
     apply FF; exact F1.
   Qed.
 End ReadFail.

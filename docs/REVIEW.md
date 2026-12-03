@@ -334,7 +334,7 @@ EXTENSIONS 一致;`xsum_*` 的打包与节前提一致。`xspawn_confluence`、`
 | K1 | keys `HRI`、`HCom` | 前提偏强(已改,见第 6 节);DESIGN 2.3/2.4 夸大 | 相遇关系按名字、对全部 `XC` 记录计,私有键上的操作也算相遇,有程序满足核心版却不满足 keys 版 **[已验]** |
 | K2 | keys `kSub` + `Hrank` | 前提偏强(未写明) | 导出者与它的 Global 消费者不能有公共祖先:插件包内部不能用子插件导出的服务 **[已验]** |
 | K3 | keys `KAbove` | 前提偏强;README 夸大 | 秩按原始名字算,两个分支各有同名私有提供者的程序被进展与合流排除;词法证书只救了改名表的终止 **[已验]** |
-| F1 | errors 失败合流 | 夸大 | DESIGN 说一致"包括失败的标记与视图",定理只比较是否失败 |
+| F1 | errors 失败合流 | 夸大(已改,见第 9 节) | DESIGN 说一致"包括失败的标记与视图",定理只比较是否失败 |
 | F5 | `Queue.v`、ROUTES、errors/README | 文档不一致 | "#358 排队后只有一种结局"只有一条执行;穷举确认在该前缀后确实只有一种结局 **[已验]** |
 | F6 | errors 合流定理 | 文档不一致 | "从可达状态出发"要求前缀无 `O-React`,`vspawn_confluence` 还要 `SLInv vs0`(与核心相同,不可卸下) |
 | 其他 | 见下 | 夸大 / 文档不一致 | 十余处较小的问题 |
@@ -498,7 +498,7 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
 
 | 编号 | 处理 |
 |---|---|
-| F1 | errors/DESIGN 第 3 节目标定理后加注:证出来的只比较哪些 fiber 失败;第 6 节表同样注明。定理未改 |
+| F1 | errors/DESIGN 第 3 节目标定理后加注:证出来的只比较哪些 fiber 失败;第 6 节表同样注明。定理后来补上,见第 9 节 |
 | F2 | `Async.v` 头注释、errors/DESIGN 5.2:列出已提升的义务,注明失败合流的 `HProv`、`HKidOnce`、`HNoRej`、`HRI`、`HCom` 要对展开后的表逐个世界验证 |
 | F3 | `AsyncKind.v` 头注释、errors/DESIGN 5.2:"每次运行中相同"改为注明它没有导出成定理 |
 | F4 | `Resource.v` 头注释、errors/DESIGN 5.3 与第 6 节表:只陈述了安全性,其余可经 `rrun_core` 套用 |
@@ -511,7 +511,7 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
 | K6 | keys/DESIGN 定理表注明 `O-Restart` 一支没有写出是哪个 fiber。定理未改(改它要动六处 `destruct`,收益小) |
 | K7 | keys/DESIGN 定理表注明 `kistep_conservative`、`kostep_conservative` 是单步结论,状态前提 `Resolved γ`、`Unchosen γ` 没有保持引理 |
 
-仍未处理:K3(第 6.3 节)、F1 的定理形式(把错误标记加进 `AgreeL`)、第 1、2 节中列为提议而未改的几处(`Acc LStepRel`
+仍未处理:K3(第 6.3 节)、F1 的定理形式(把错误标记加进 `AgreeL`;后来见第 9 节)、第 1、2 节中列为提议而未改的几处(`Acc LStepRel`
 的读法、`emit_agree` 不要求队列清空、`orch_recovery` 的存在形式、`Hygiene` 丢掉 `AgreeL` 等;后来见第 8 节)。
 
 ## 8. 第一轮偏弱的陈述(2026-12-03)
@@ -530,3 +530,33 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
   那已在 E3 改过。
 
 全部无公理;核心、`errors/`、`keys/` 重新构建通过。
+
+## 9. F1:失败的标记与视图(2026-12-03)
+
+**标记由理想轨迹决定。** `IdealFail.FailMark` 给每个理想失败点一个标记:`PFail` 是 `EUser`,键解析不到是 `EUnresolved`,
+操作被拒是 `EOp`;`EConflict` 不是理想失败点,由 `HProv` 与义务 B 排除。`IdealFailsAs c ρ e` 是带标记的理想失败。
+一条理想轨迹只有一个失败点(`fail_unique`,与 AsyncKind 的 `efail_unique` 同法),所以标记只取决于组件与 ρ
+(`ideal_mark_det`),也只取决于 ρ 在依赖上的取值(`ideal_fails_as_ext`)。
+
+**实际的标记就是理想的标记。** `op_fail_ideal`、`load_fail_ideal` 的结论改为带标记:加载一步以标记 z 失败,则以 z
+理想失败。`FailInv` 的两项随之带上标记,`finv_step` 的证明只改了保持引理的形式。新增 `quiet_failed_mark`:quiet 时
+失败 fiber 的 `fview` 就是当前 target,它在下面以所带的标记理想失败;`quiet_failed_ideal` 保留,由它推出。
+
+**结论。**
+
+- 不含 spawn:`FailConf.failed_agree` 给出失败的 fiber 相同,两边都失败的 fiber 标记相同,且两个 `fview` 在依赖上解析到
+  相同的初始状态(`rho γ1 w1 k = rho γ2 w2 k`)。视图里的 pid 随调度不同,字面相等不成立,这是"相同视图"在重命名意义下
+  的形式。`failed_same` 改为它的推论;`vconfluence_failures` 的第一项改为这两部分的合取。
+- 含 spawn 与编排交错:`SpawnConfF.failmark`(失败时为 `Some e`,否则 `None`)取代 `AgreeL`、`Corresp`、`corr_pair` 中的
+  `failedb`;`failmark_failedb` 推回原来的形式。`vspawn_confluence`、`vdynamic_agree`、`vdynamic_confluence`、
+  `vstatic_assembly` 的结论因此包含标记相同。`AgreeL` 不比较视图:spawn 出的 fiber 的视图要沿规范名对应,
+  没有做。
+
+**顺带:F3。** `failed_agree` 导出了两次运行中失败 fiber 的 ρ 在依赖上相同(不含 spawn),配合 `kind_ext` 即得失败种类
+相同;`AsyncKind.v` 头注释与 errors/DESIGN 5.2 已改。这一步没有单独陈述成定理。
+
+**对 cordis-lint 的影响。** `AgreeL` 仍是九项,只是第五、六项里 `failedb` 换成 `failmark`;lint 的
+`managed_host_observation` 只取第九项,按原样解构仍能通过。lint 没有用到 `failedb`、`FailInv`、`FailChar`、
+`vconfluence_failures`、`failed_same`。lint 钉住的子模块不变,更新时无需改动(未在 lint 中实际构建验证)。
+
+全部无公理;`errors/` 重新构建通过(核心、`keys/` 未改)。

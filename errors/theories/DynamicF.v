@@ -253,8 +253,11 @@ Section DynamicF.
       split; [exact L|]; split; [exact St|]; split.
       - split; [split; [exact P | exact St]|].
         destruct SL as [a b c]; exact (SpawnConfF.Build_SLInv Σ _ a b c).
-      - exact (quiet_failed_ideal K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
-                 HNoRej HProv rootb HKidDisj HKidRoot HKidUnique HKidParent HKidOnce vs ls H N (O Ri) Q). }
+      - intros n f e Hf Hl.
+        destruct (quiet_failed_mark K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+                    HNoRej HProv rootb HKidDisj HKidRoot HKidUnique HKidParent HKidOnce vs ls H N (O Ri) Q
+                    n f e Hf Hl) as (w & Ht & _ & Hi).
+        exists w; split; [exact Ht | exact Hi]. }
     destruct (Fin ins1 vs1 rs1 R1 RI1 Q1) as (L1 & St1 & F1 & FC1).
     destruct (Fin ins2 vs2 rs2 R2 RI2 Q2) as (L2 & St2 & F2 & FC2).
     exact (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd Hwb HTI HCom _ _ _ _ F1 F2 FC1 FC2

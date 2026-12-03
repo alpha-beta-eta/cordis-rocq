@@ -116,4 +116,78 @@ Section IdealFail.
   Lemma ideal_done_ext c ρ1 ρ2 :
     (forall k, In k (cdeps c) -> ρ1 k = ρ2 k) -> IdealDone c ρ1 -> IdealDone c ρ2.
   Proof. intros E [evs T]; exists evs; exact (tr_ext_deps c ρ1 ρ2 evs PDone E T). Qed.
+  (** ** The error mark of an ideal failure
+
+      [FailMark] names the mark the calculus gives each failure point:
+      [PFail] is a user failure, an operation whose key does not resolve
+      is [EUnresolved], one that is rejected is [EOp]. Spawn and provide
+      conflicts ([EConflict]) are no ideal failure points: the static
+      obligations of [FailCrux] rule them out. *)
+  Definition FailMark (c : C) (ρ : K -> option S) (evs : list Ev) (P : Prog) (e : Err) : Prop :=
+    match P with
+    | PFail => e = EUser
+    | POp k a _ =>
+        (resolveI c ρ evs k = None /\ e = EUnresolved) \/
+        exists s0 s1, resolveI c ρ evs k = Some s0 /\ Replay (ownIt k evs) s0 s1 /\
+                      run a 0 s1 = None /\ e = EOp
+    | _ => False
+    end.
+
+  Definition IdealFailsAs (c : C) (ρ : K -> option S) (e : Err) : Prop :=
+    exists evs P, Tr c ρ evs P /\ FailMark c ρ evs P e.
+
+  Lemma failmark_pt c ρ evs P e : FailMark c ρ evs P e -> FailPt c ρ evs P.
+  Proof.
+    destruct P as [| |k a κ| |]; cbn; try tauto.
+    intros [[R _]|(s0 & s1 & R & Rp & X & _)]; [left; exact R | right; eauto].
+  Qed.
+
+  Lemma ideal_fails_as c ρ e : IdealFailsAs c ρ e -> IdealFails c ρ.
+  Proof. intros (evs & P & T & F); exists evs, P; split; [exact T | exact (failmark_pt c ρ evs P e F)]. Qed.
+
+  (** An ideal trace has one failure point. *)
+  Lemma fail_unique c ρ evs1 evs2 P1 P2 :
+    Tr c ρ evs1 P1 -> FailPt c ρ evs1 P1 -> Tr c ρ evs2 P2 -> FailPt c ρ evs2 P2 ->
+    evs1 = evs2 /\ P1 = P2.
+  Proof.
+    assert (G : forall ys1 ys2 Q1 Q2, Tr c ρ ys1 Q1 -> FailPt c ρ ys1 Q1 -> Tr c ρ ys2 Q2 ->
+                length ys1 <= length ys2 -> ys1 = ys2 /\ Q1 = Q2).
+    { intros ys1 ys2 Q1 Q2 T1 F1 T2 Hle.
+      destruct (Nat.eq_dec (length ys1) (length ys2)) as [Heq|Hne].
+      - exact (tr_det K_eq_dec Σ prog Hwb c ρ ρ ys1 ys2 Q1 Q2 (fun _ _ => eq_refl) T1 T2 Heq).
+      - exfalso.
+        set (d := length ys2 - Datatypes.S (length ys1)).
+        assert (Hsk : length (skipn d ys2) = Datatypes.S (length ys1))
+          by (rewrite length_skipn; unfold d; lia).
+        rewrite <- (firstn_skipn d ys2) in T2.
+        destruct (skipn d ys2) as [|x r] eqn:Es; [discriminate|]; cbn in Hsk; injection Hsk as Hsk.
+        destruct (tr_drop K_eq_dec Σ prog c ρ _ _ _ T2) as (Q & T3).
+        assert (T4 : exists P', Tr c ρ r P') by (inversion T3; subst; eauto).
+        destruct T4 as (P' & T4).
+        destruct (tr_det K_eq_dec Σ prog Hwb c ρ ρ r ys1 P' Q1 (fun _ _ => eq_refl) T4 T1 Hsk) as [-> _].
+        exact (fail_no_step c ρ ys1 Q1 x Q T1 F1 T3). }
+    intros T1 F1 T2 F2.
+    destruct (Nat.le_ge_cases (length evs1) (length evs2)) as [Hle|Hge].
+    - exact (G evs1 evs2 P1 P2 T1 F1 T2 Hle).
+    - destruct (G evs2 evs1 P2 P1 T2 F2 T1 Hge) as [-> ->]; auto.
+  Qed.
+
+  (** The mark is determined by the component and [ρ]. *)
+  Lemma ideal_mark_det c ρ e1 e2 : IdealFailsAs c ρ e1 -> IdealFailsAs c ρ e2 -> e1 = e2.
+  Proof.
+    intros (evs1 & P1 & T1 & F1) (evs2 & P2 & T2 & F2).
+    destruct (fail_unique c ρ evs1 evs2 P1 P2 T1 (failmark_pt _ _ _ _ _ F1) T2 (failmark_pt _ _ _ _ _ F2))
+      as [<- <-].
+    destruct P1 as [| |k a κ| |]; cbn in F1, F2; try contradiction; [congruence|].
+    destruct F1 as [[R1 E1]|(s0 & s1 & R1 & Rp1 & X1 & E1)];
+      destruct F2 as [[R2 E2]|(s0' & s1' & R2 & Rp2 & X2 & E2)]; congruence.
+  Qed.
+
+  Lemma ideal_fails_as_ext c ρ1 ρ2 e :
+    (forall k, In k (cdeps c) -> ρ1 k = ρ2 k) -> IdealFailsAs c ρ1 e -> IdealFailsAs c ρ2 e.
+  Proof.
+    intros E (evs & P & T & F); exists evs, P; split; [exact (tr_ext_deps c ρ1 ρ2 evs P E T)|].
+    destruct P as [| |k a κ| |]; cbn in *; try exact F.
+    rewrite <- (resolveI_ext c ρ1 ρ2 evs k E); exact F.
+  Qed.
 End IdealFail.

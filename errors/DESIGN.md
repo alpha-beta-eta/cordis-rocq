@@ -103,10 +103,10 @@
    |---|---|---|
    | 理想失败 | 程序 c 在 ρ 下理想失败：某条理想轨迹停在失败点（`PFail`；操作的键解析不到；操作在理想状态上被拒）。与理想走到 `Done` 互斥，且只取决于 ρ 在依赖上的取值 | `IdealFails`、`ideal_excl`、`ideal_fails_ext` |
    | 实际被拒即理想被拒 | 照核心 `Episode.ep_op` 的证明：实际状态是初始状态、本 fiber 的操作、再加别的 fiber 可能相遇的操作；新义务 `HNoRej` 保证理想上成功的操作在相遇的操作之后仍成功 | `outcome_before`、`op_fail_ideal` |
-   | 每种失败都是理想失败 | 加上两条静态义务：不 spawn；程序只 provide 声明过的键、每条路径上每个键至多一次（`HProv`） | `load_fail_ideal` |
-   | 不变式 `FailInv` | 带错误卸载中的 fiber、以及失败的 fiber 在它记录的视图下，都理想失败；每一步保持 | `finv_step`、`finv_reachable` |
-   | quiet 状态的刻画 | 失败的 fiber 在当前 target 下理想失败；Active 的 fiber 在当前 target 下理想走到 `Done` | `quiet_failed_ideal`、`quiet_active_done` |
-   | 跨两次执行 | 沿秩归纳：依赖由同样的 Active fiber 以同样的理想轨迹提供，于是看到同样的初始状态，理想失败与否相同 | `failed_same` |
+   | 每种失败都是理想失败 | 加上两条静态义务：不 spawn；程序只 provide 声明过的键、每条路径上每个键至多一次（`HProv`）。理想失败点还决定标记：`PFail` 是 `EUser`，键解析不到是 `EUnresolved`，操作被拒是 `EOp`（`IdealFail.FailMark`） | `load_fail_ideal`（带标记） |
+   | 不变式 `FailInv` | 带错误卸载中的 fiber、以及失败的 fiber 在它记录的视图下，都以它带的标记理想失败；每一步保持 | `finv_step`、`finv_reachable` |
+   | quiet 状态的刻画 | 失败的 fiber 记录的视图就是当前 target，在它下面以所带的标记理想失败；Active 的 fiber 在当前 target 下理想走到 `Done` | `quiet_failed_mark`、`quiet_active_done` |
+   | 跨两次执行 | 沿秩归纳：依赖由同样的 Active fiber 以同样的理想轨迹提供，于是看到同样的初始状态，理想失败与否相同；一条理想轨迹只有一个失败点（`fail_unique`），所以标记也相同（`ideal_mark_det`） | `failed_agree`、`failed_same` |
    | 合流 | 由第 1 层 | `vconfluence_failures` |
 
    **新增的义务。** 与核心的合流相比，前提多三条：
@@ -144,10 +144,10 @@
    `SpawnConfF.v` 复制核心 `SpawnConf.v`：
 
    - `Final` 取自 `StateConfF.v`（不要求 `NoFailed`）；
-   - 沿规范名的对应（`Corresp`）多一项"失败与否相同"；归纳步 `corr_pair` 按 `failed_same` 的办法把 fiber 分成
+   - 沿规范名的对应（`Corresp`）多一项"失败标记相同"（`failmark`，没有失败时为 `None`）；归纳步 `corr_pair` 按 `failed_same` 的办法把 fiber 分成
      无 target、Active（理想轨迹走到 `Done`）、失败（理想轨迹失败）三类，两次执行中它看到同样的初始状态，
      所以类别相同；
-   - `final_agree`：根对应的两个终态在重命名意义下一致，失败的 fiber 也对应（`AgreeL` 多一项）；
+   - `final_agree`：根对应的两个终态在重命名意义下一致，失败的 fiber 也对应，标记相同（`AgreeL` 多一项）；
    - `vspawn_confluence`：从不经 `O-React` 可达、且满足 `SLInv` 的状态出发、只走生命周期步（含 `VClear`）、终于
      quiet 的两次执行在重命名意义下一致。`SLInv` 与核心 `spawn_confluence` 的前提相同，不能由可达性卸下：处置一个
      spawn 出的子 fiber（`O-Dispose` 不限根）会使它不成立；只处置根的编排（`DynamicF.v`）保持它。`VClear` 即 `O-Reset`，补证了它保持 `SLInv` 与根 fiber（`sl_oreset`、`rk_oreset`）。
@@ -231,9 +231,10 @@ epoch ≠ INACTIVE → ACTIVE、否则 PENDING 的顺序算出（`fiber.ts:365-3
 **目标定理。** 在核心的服务假设与组件义务、加上这两条义务之下，相同编排输入（含 `O-Reset`）的两次执行，
 quiet 终态在重命名意义下一致，**包括哪些 fiber 失败、带什么标记、在什么视图下失败**。
 
-（审查后注：证出来的定理 `vconfluence_failures`、`vspawn_confluence`、`vdynamic_*` 只比较**哪些** fiber 失败
-（`Classify.Failed`、`SpawnConfF.failedb`），不比较错误标记与 `fview`。标记大概能由 `load_fail_ideal` 与
-AsyncKind 推出，但没有陈述。见 [../docs/REVIEW.md](../docs/REVIEW.md) F1。）
+（审查后补证，见 [../docs/REVIEW.md](../docs/REVIEW.md) F1 与第 9 节：`vconfluence_failures`、`vspawn_confluence`、
+`vdynamic_*` 都比较错误标记；视图在不含 spawn 的情形比较，即 `vconfluence_failures` 与 `failed_agree`：对应的失败 fiber
+的 `fview` 在依赖上解析到相同的初始状态。视图里的 pid 本身随调度不同，所以"相同视图"只能这样陈述。含 spawn 的
+`AgreeL` 不比较视图。）
 
 **做法。** 沿用 `Episode.v` 的理想轨迹：一次加载是否失败、带什么标记，由程序、视图（以及第 5.2 节的
 外部结果）决定。第 1 节的规则保证 quiet 终态中失败的 fiber 都是在终态的 target 下失败的；于是
@@ -347,7 +348,8 @@ target 从未改变，所以第 1 节的规则救不了它：这是接纳的问�
 仅当它的扩展轨迹停在被拒的读取、程序失败或操作失败上（`kinds_cover`），而且恰好是其中一种
 （`kinds_exclusive`）；种类只取决于 ρ 在依赖上的取值（`kind_ext`）。配合 `FailCrux.quiet_failed_ideal`，
 quiet 状态中每个失败的 fiber 都有唯一的失败种类，运行时可以据此报告。"相同输入的每次运行中种类相同"还要两次
-运行中失败 fiber 看到的 ρ 在依赖上相同；这一点只在 `failed_same` 的证明内部，没有导出成定理。
+运行中失败 fiber 看到的 ρ 在依赖上相同；不含 spawn 时 `FailConf.failed_agree` 导出了这一点，配合 `kind_ext` 即得
+（这一步没有单独陈述）；含 spawn 时只导出了标记相同。
 
 ### 5.3 外部资源的释放失败（`Resource.v`，已完成）
 
@@ -381,7 +383,7 @@ quiet 状态中每个失败的 fiber 都有唯一的失败种类，运行时可�
 | 4.0 过时的加载不记失败 | 核心的子集（已证） | 核心的子集 | 核心的子集（已证） | 第 3 节的一块 |
 | 4.1 Cordis 的接纳做法 | — | — | — | 反例（已完成） |
 | 5.1 接纳队列 | 对应核心执行（已证） | 同 | 字典序；quiet 时队列为空（已证） | 同输入同插入顺序 |
-| 第 1、3 节 失败按视图记录 | 对应核心执行（已证） | 同核心 | 进展、终止（新度量）已证 | 包含失败（已证：控制状态、服务状态、spawn、与编排交错；比较的是哪些 fiber 失败，不含标记与视图） |
+| 第 1、3 节 失败按视图记录 | 对应核心执行（已证） | 同核心 | 进展、终止（新度量）已证 | 包含失败（已证：控制状态、服务状态、spawn、与编排交错；比较哪些 fiber 失败与错误标记；视图只在不含 spawn 时比较） |
 | 5.2 确定的外部读取 | 核心的实例（已证） | 核心的实例 | 核心的实例（终止已示范） | 核心的实例（控制合流已示范） |
 | 5.3 资源释放失败 | 核心的一步（已证） | 可经 `rrun_core` 套用核心；没有静默的泄漏、全部卸载后恰好入账一次（已证） | 可经 `rrun_core` 套用（未单独陈述） | 同左 |
 

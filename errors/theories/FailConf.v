@@ -4,8 +4,11 @@
     fibers ([failed_same]): by induction on rank, a fiber's dependencies
     are provided by the same Active fibers with the same ideal traces in
     both runs, so it sees the same initial states, and fails ideally in
-    one run iff in the other. With layer 1 ([Classify.vcontrol_confluence])
-    this gives confluence with failures ([vconfluence_failures]).
+    one run iff in the other. An ideal trace has one failure point, which
+    fixes the mark, so a fiber failed in both runs carries the same mark,
+    and the views it failed under name the same initial states
+    ([failed_agree]). With layer 1 ([Classify.vcontrol_confluence]) this
+    gives confluence with failures ([vconfluence_failures]).
 
     The failure invariant and the description of quiet states come from
     [FailCrux.v], whose spawn obligation (spawned components provide
@@ -143,6 +146,7 @@ Section FailConf.
   Local Notation rho := (rho K_eq_dec Σ).
   Local Notation EPInv := (EPInv K_eq_dec Σ prog).
   Local Notation IdealFails := (IdealFails K_eq_dec Σ prog).
+  Local Notation IdealFailsAs := (IdealFailsAs K_eq_dec Σ prog).
   Local Notation IdealDone := (IdealDone K_eq_dec Σ prog).
   Local Notation VState := (@ViewFail.VState K Σ C).
   Local Notation vcore := (ViewFail.vcore Σ).
@@ -184,8 +188,8 @@ Section FailConf.
   Local Notation finv_reachable :=
     (FailCrux.finv_reachable K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom HNoRej HProv
        rb HKD HKR HKU HKP HKO).
-  Local Notation quiet_failed_ideal :=
-    (FailCrux.quiet_failed_ideal K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+  Local Notation quiet_failed_mark :=
+    (FailCrux.quiet_failed_mark K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
        HNoRej HProv rb HKD HKR HKU HKP HKO).
   Local Notation quiet_active_done :=
     (FailCrux.quiet_active_done K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
@@ -207,11 +211,18 @@ Section FailConf.
     intros H NR; exact (G (vinit Σ) ls vs (cinv_init K_eq_dec Σ prog Kb) H NR).
   Qed.
 
-  Theorem failed_same (vs0 vs1 vs2 : VState) ls0 :
+  (** The same fibers fail, with the same mark, and the views they failed
+      under name the same initial states of their dependencies (the
+      provision ids themselves may differ between the runs). *)
+  Theorem failed_agree (vs0 vs1 vs2 : VState) ls0 :
     vrun_labels K_eq_dec Σ prog (vinit Σ) ls0 = Some vs0 -> NoReact ls0 ->
     VLRun vs0 vs1 -> VLRun vs0 vs2 ->
     vquiet K_eq_dec Σ prog vs1 -> vquiet K_eq_dec Σ prog vs2 ->
-    forall n, Failed (vcore vs1) n <-> Failed (vcore vs2) n.
+    (forall n, Failed (vcore vs1) n <-> Failed (vcore vs2) n) /\
+    (forall n f1 f2 e1 e2, fibers (vcore vs1) n = Some f1 -> life f1 = Inactive Σ (Some e1) ->
+       fibers (vcore vs2) n = Some f2 -> life f2 = Inactive Σ (Some e2) ->
+       e1 = e2 /\ exists w1 w2, fview Σ vs1 n = Some w1 /\ fview Σ vs2 n = Some w2 /\
+         forall k, In k (cdeps (fcomp f1)) -> rho (vcore vs1) w1 k = rho (vcore vs2) w2 k).
   Proof.
     intros H0 N0 R1 R2 Q1 Q2.
     pose proof (cinv_vreach vs0 ls0 H0 N0) as I0.
@@ -225,8 +236,14 @@ Section FailConf.
     pose proof (vquiet_settled K_eq_dec Σ prog Kb rank Rb Hrank Hbnd vs1 C1 Q1) as St1.
     pose proof (vquiet_settled K_eq_dec Σ prog Kb rank Rb Hrank Hbnd vs2 C2 Q2) as St2.
     pose proof (sinv_wf _ SI1) as W1; pose proof (sinv_wf _ SI2) as W2.
-    pose proof (QF1 := quiet_failed_ideal vs1 ls1 H1 N1 O1 Q1).
-    pose proof (QF2 := quiet_failed_ideal vs2 ls2 H2 N2 O2 Q2).
+    pose proof (QM1 := quiet_failed_mark vs1 ls1 H1 N1 O1 Q1).
+    pose proof (QM2 := quiet_failed_mark vs2 ls2 H2 N2 O2 Q2).
+    assert (QF1 : forall n f e, fibers (vcore vs1) n = Some f -> life f = Inactive Σ (Some e) ->
+              exists w, target Σ prog (vcore vs1) n = Some w /\ IdealFailsAs (fcomp f) (rho (vcore vs1) w) e)
+      by (intros n f e Hf Hl; destruct (QM1 n f e Hf Hl) as (w & Ht & _ & Hi); eauto).
+    assert (QF2 : forall n f e, fibers (vcore vs2) n = Some f -> life f = Inactive Σ (Some e) ->
+              exists w, target Σ prog (vcore vs2) n = Some w /\ IdealFailsAs (fcomp f) (rho (vcore vs2) w) e)
+      by (intros n f e Hf Hl; destruct (QM2 n f e Hf Hl) as (w & Ht & _ & Hi); eauto).
     pose proof (QA1 := quiet_active_done vs1 ls1 H1 N1 O1 Q1).
     pose proof (QA2 := quiet_active_done vs2 ls2 H2 N2 O2 Q2).
     set (γ0 := vcore vs0) in *; set (γ1 := vcore vs1) in *; set (γ2 := vcore vs2) in *.
@@ -237,12 +254,15 @@ Section FailConf.
       exists f0; split; [exact H0'|]; split; [exact Hc|].
       rewrite <- Hd; exact (proj1 (vsettled_shape Σ prog γ n f St Hf)). }
     set (Cl := fun (γ : State) (f : Fiber) =>
-                 (is_active Σ (life f), match life f with Inactive _ (Some _) => true | _ => false end)).
+                 (is_active Σ (life f), match life f with Inactive _ (Some e) => Some e | _ => None end)).
     assert (P : forall r n f0, fibers γ0 n = Some f0 -> disposed f0 = false -> rank (fcomp f0) < r ->
               forall f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
-                Cl γ1 f1 = Cl γ2 f2 /\
-                (forall acc1 w1 acc2 w2 evs1 evs2, life f1 = Active Σ acc1 w1 -> life f2 = Active Σ acc2 w2 ->
-                   Tr (fcomp f1) (rho γ1 w1) evs1 PDone -> Tr (fcomp f2) (rho γ2 w2) evs2 PDone -> evs1 = evs2)).
+                (Cl γ1 f1 = Cl γ2 f2 /\
+                 (forall acc1 w1 acc2 w2 evs1 evs2, life f1 = Active Σ acc1 w1 -> life f2 = Active Σ acc2 w2 ->
+                    Tr (fcomp f1) (rho γ1 w1) evs1 PDone -> Tr (fcomp f2) (rho γ2 w2) evs2 PDone -> evs1 = evs2)) /\
+                (forall w1, target Σ prog γ1 n = Some w1 ->
+                   exists w2, target Σ prog γ2 n = Some w2 /\
+                     forall k, In k (cdeps (fcomp f0)) -> rho γ1 w1 k = rho γ2 w2 k)).
     { induction r as [|r IH]; intros n f0 Hn0 Hd0 Hr f1 f2 Hf1 Hf2; [lia|].
       destruct (T1 n f1 Hf1) as (g1 & Hg1 & Hc1 & _); rewrite Hn0 in Hg1; injection Hg1 as <-.
       destruct (T2 n f2 Hf2) as (g2 & Hg2 & Hc2 & _); rewrite Hn0 in Hg2; injection Hg2 as <-.
@@ -298,11 +318,11 @@ Section FailConf.
           rewrite <- Hpa, Hia, Hib; congruence. }
         split.
         - exact (Side γ1 γ2 SI1 SI2 EP1 EP2 (conj T1 U1) (conj T2 U2) St1 St2
-                   (fun m fa fb Ha Hb f0' H0' Hd' Hr' => IH m f0' H0' Hd' Hr' fa fb Ha Hb)).
+                   (fun m fa fb Ha Hb f0' H0' Hd' Hr' => proj1 (IH m f0' H0' Hd' Hr' fa fb Ha Hb))).
         - intros p2 Hv2.
           destruct (Side γ2 γ1 SI2 SI1 EP2 EP1 (conj T2 U2) (conj T1 U1) St2 St1
                       (fun m fa fb Ha Hb f0' H0' Hd' Hr' =>
-                         let '(conj E1 E2) := IH m f0' H0' Hd' Hr' fb fa Hb Ha in
+                         let '(conj E1 E2) := proj1 (IH m f0' H0' Hd' Hr' fb fa Hb Ha) in
                          conj (eq_sym E1) (fun a1 b1 a2 b2 e1 e2 L1 L2 X1 X2 => eq_sym (E2 a2 b2 a1 b1 e2 e1 L2 L1 X2 X1)))
                       p2 Hv2) as (p1 & Hv1 & _).
           exists p1; exact Hv1. }
@@ -346,15 +366,16 @@ Section FailConf.
         assert (Hd1 : disposed f1 = false) by exact (proj1 (vsettled_shape Σ prog γ1 n f1 St1 Hf1)).
         destruct (resolve_some Σ γ1 _ Hv1) as [w1 Hw1].
         exists w1; unfold target; rewrite Hf1, Hd1; exact Hw1. }
+      split; [|exact Tgt].
       (* the three shapes of a settled fiber *)
       assert (Shape : forall γ (QF : forall n f e, fibers γ n = Some f -> life f = Inactive Σ (Some e) ->
-                         exists w, target Σ prog γ n = Some w /\ IdealFails (fcomp f) (rho γ w))
+                         exists w, target Σ prog γ n = Some w /\ IdealFailsAs (fcomp f) (rho γ w) e)
                          (QA : forall n f acc w, fibers γ n = Some f -> life f = Active Σ acc w ->
                          target Σ prog γ n = Some w /\ IdealDone (fcomp f) (rho γ w))
                          f, settled Σ prog γ -> fibers γ n = Some f ->
                 (life f = Inactive Σ None /\ target Σ prog γ n = None) \/
                 (exists acc w, life f = Active Σ acc w /\ target Σ prog γ n = Some w /\ IdealDone (fcomp f) (rho γ w)) \/
-                (exists e w, life f = Inactive Σ (Some e) /\ target Σ prog γ n = Some w /\ IdealFails (fcomp f) (rho γ w))).
+                (exists e w, life f = Inactive Σ (Some e) /\ target Σ prog γ n = Some w /\ IdealFailsAs (fcomp f) (rho γ w) e)).
       { intros γ QF QA f St Hf.
         destruct (vsettled_shape Σ prog γ n f St Hf) as [_ [[Hl Ht]|[(acc & w & Hl & Ht)|(e & Hl)]]].
         - left; auto.
@@ -372,39 +393,66 @@ Section FailConf.
         rewrite Hc1, Hc2 in *.
         exact (tr_done_eq K_eq_dec Σ prog Hwb _ _ _ e1' e2' E Xa Xb).
       + exfalso; rewrite Hc1 in D1; rewrite Hc2 in F2.
-        exact (ideal_excl K_eq_dec Σ prog Hwb _ _ (ideal_done_ext K_eq_dec Σ prog _ _ _ E D1) F2).
+        exact (ideal_excl K_eq_dec Σ prog Hwb _ _ (ideal_done_ext K_eq_dec Σ prog _ _ _ E D1)
+                 (ideal_fails_as K_eq_dec Σ prog _ _ _ F2)).
       + exfalso; rewrite Hc1 in F1; rewrite Hc2 in D2.
-        exact (ideal_excl K_eq_dec Σ prog Hwb _ _ D2 (ideal_fails_ext K_eq_dec Σ prog _ _ _ E F1)).
-      + split; [unfold Cl; rewrite L1, L2; reflexivity | intros; rewrite L1 in *; discriminate]. }
-    intros n; split.
+        exact (ideal_excl K_eq_dec Σ prog Hwb _ _ D2
+                 (ideal_fails_ext K_eq_dec Σ prog _ _ _ E (ideal_fails_as K_eq_dec Σ prog _ _ _ F1))).
+      + rewrite Hc1 in F1; rewrite Hc2 in F2.
+        pose proof (ideal_mark_det K_eq_dec Σ prog Hwb _ _ _ _
+                      (ideal_fails_as_ext K_eq_dec Σ prog _ _ _ _ E F1) F2) as <-.
+        split; [unfold Cl; rewrite L1, L2; reflexivity | intros; rewrite L1 in *; discriminate]. }
+    split; [intros n; split|].
     - intros (f1 & e & Hf1 & Hl1).
       destruct (Pr γ1 (conj T1 U1) St1 n f1 Hf1) as (f0 & Hn0 & _ & Hd0).
       destruct (U2 n f0 Hn0 Hd0) as [f2 Hf2].
-      destruct (P _ n f0 Hn0 Hd0 (Nat.lt_succ_diag_r _) f1 f2 Hf1 Hf2) as [E _].
+      destruct (P _ n f0 Hn0 Hd0 (Nat.lt_succ_diag_r _) f1 f2 Hf1 Hf2) as [[E _] _].
       unfold Cl in E; rewrite Hl1 in E; injection E as _ E.
       destruct (life f2) as [[e2|]| | |] eqn:Hl2; try discriminate; exists f2, e2; auto.
     - intros (f2 & e & Hf2 & Hl2).
       destruct (Pr γ2 (conj T2 U2) St2 n f2 Hf2) as (f0 & Hn0 & _ & Hd0).
       destruct (U1 n f0 Hn0 Hd0) as [f1 Hf1].
-      destruct (P _ n f0 Hn0 Hd0 (Nat.lt_succ_diag_r _) f1 f2 Hf1 Hf2) as [E _].
+      destruct (P _ n f0 Hn0 Hd0 (Nat.lt_succ_diag_r _) f1 f2 Hf1 Hf2) as [[E _] _].
       unfold Cl in E; rewrite Hl2 in E; injection E as _ E.
       destruct (life f1) as [[e1|]| | |] eqn:Hl1; try discriminate; exists f1, e1; auto.
+    - intros n f1 f2 e1 e2 Hf1 Hl1 Hf2 Hl2.
+      destruct (Pr γ1 (conj T1 U1) St1 n f1 Hf1) as (f0 & Hn0 & Hc & Hd0).
+      destruct (P _ n f0 Hn0 Hd0 (Nat.lt_succ_diag_r _) f1 f2 Hf1 Hf2) as [[E _] Tg].
+      unfold Cl in E; rewrite Hl1, Hl2 in E; injection E as <-.
+      split; [reflexivity|].
+      destruct (QM1 n f1 e1 Hf1 Hl1) as (w1 & Ht1 & Hv1 & _).
+      destruct (QM2 n f2 e1 Hf2 Hl2) as (w2 & Ht2 & Hv2 & _).
+      destruct (Tg w1 Ht1) as (w2' & Ht2' & Er).
+      rewrite Ht2 in Ht2'; injection Ht2' as <-.
+      exists w1, w2; split; [exact Hv1|]; split; [exact Hv2|].
+      rewrite Hc; exact Er.
   Qed.
+
+  Corollary failed_same (vs0 vs1 vs2 : VState) ls0 :
+    vrun_labels K_eq_dec Σ prog (vinit Σ) ls0 = Some vs0 -> NoReact ls0 ->
+    VLRun vs0 vs1 -> VLRun vs0 vs2 ->
+    vquiet K_eq_dec Σ prog vs1 -> vquiet K_eq_dec Σ prog vs2 ->
+    forall n, Failed (vcore vs1) n <-> Failed (vcore vs2) n.
+  Proof. intros H0 N0 R1 R2 Q1 Q2; exact (proj1 (failed_agree vs0 vs1 vs2 ls0 H0 N0 R1 R2 Q1 Q2)). Qed.
 
   (** ** Confluence with failures, without spawn *)
   Theorem vconfluence_failures (vs0 vs1 vs2 : VState) ls0 :
     vrun_labels K_eq_dec Σ prog (vinit Σ) ls0 = Some vs0 -> NoReact ls0 ->
     VLRun vs0 vs1 -> VLRun vs0 vs2 ->
     vquiet K_eq_dec Σ prog vs1 -> vquiet K_eq_dec Σ prog vs2 ->
-    (forall n, Failed (vcore vs1) n <-> Failed (vcore vs2) n) /\
+    ((forall n, Failed (vcore vs1) n <-> Failed (vcore vs2) n) /\
+     (forall n f1 f2 e1 e2, fibers (vcore vs1) n = Some f1 -> life f1 = Inactive Σ (Some e1) ->
+        fibers (vcore vs2) n = Some f2 -> life f2 = Inactive Σ (Some e2) ->
+        e1 = e2 /\ exists w1 w2, fview Σ vs1 n = Some w1 /\ fview Σ vs2 n = Some w2 /\
+          forall k, In k (cdeps (fcomp f1)) -> rho (vcore vs1) w1 k = rho (vcore vs2) w2 k)) /\
     (forall n, (exists f, fibers (vcore vs1) n = Some f) <-> (exists f, fibers (vcore vs2) n = Some f)) /\
     (forall n f1 f2, fibers (vcore vs1) n = Some f1 -> fibers (vcore vs2) n = Some f2 ->
        fcomp f1 = fcomp f2 /\ is_active Σ (life f1) = is_active Σ (life f2)) /\
     (forall k, option_map owner (binds (vcore vs1) k) = option_map owner (binds (vcore vs2) k)).
   Proof.
     intros H0 N0 R1 R2 Q1 Q2.
-    pose proof (failed_same vs0 vs1 vs2 ls0 H0 N0 R1 R2 Q1 Q2) as FF.
-    split; [exact FF|].
+    pose proof (failed_agree vs0 vs1 vs2 ls0 H0 N0 R1 R2 Q1 Q2) as [FF FM].
+    split; [exact (conj FF FM)|].
     exact (vcontrol_confluence K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd NoSpawn Total vs0 vs1 vs2
              (cinv_vreach vs0 ls0 H0 N0) (vinv_reachable K_eq_dec Σ prog vs0 ls0 H0) R1 R2 Q1 Q2 FF).
   Qed.

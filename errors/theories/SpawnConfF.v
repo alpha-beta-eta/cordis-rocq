@@ -580,16 +580,23 @@ Section SpawnConfF.
   Definition failedb (l : Life) : bool :=
     match l with Inactive _ (Some _) => true | _ => false end.
 
-  (** A failed fiber of a final state fails ideally under its target
-      ([FailCrux.quiet_failed_ideal]). *)
+  (** The error mark of a failed fiber; [None] for every other life. *)
+  Definition failmark (l : Life) : option Err :=
+    match l with Inactive _ (Some e) => Some e | _ => None end.
+
+  Lemma failmark_failedb l1 l2 : failmark l1 = failmark l2 -> failedb l1 = failedb l2.
+  Proof. destruct l1 as [[|]| | |], l2 as [[|]| | |]; cbn; congruence. Qed.
+
+  (** A failed fiber of a final state fails ideally under its target, with
+      its mark ([FailCrux.quiet_failed_mark]). *)
   Definition FailChar (γ : State) : Prop :=
     forall n f e, fibers γ n = Some f -> life f = Inactive Σ (Some e) ->
-      exists w, Calculus.target Σ prog γ n = Some w /\ IdealFails K_eq_dec Σ prog (fcomp f) (rho γ w).
+      exists w, Calculus.target Σ prog γ n = Some w /\ IdealFailsAs K_eq_dec Σ prog (fcomp f) (rho γ w) e.
 
   Definition Corresp (la lb : nat -> nat) (γa γb : State) (r : nat) : Prop :=
     forall x na fa, CN la γa na x -> fibers γa na = Some fa -> rank (fcomp fa) < r ->
       exists nb fb, CN lb γb nb x /\ fibers γb nb = Some fb /\ fcomp fb = fcomp fa /\
-        is_active Σ (life fb) = is_active Σ (life fa) /\ failedb (life fb) = failedb (life fa) /\
+        is_active Σ (life fb) = is_active Σ (life fa) /\ failmark (life fb) = failmark (life fa) /\
         forall acca wa evsa accb wb evsb, life fa = Active Σ acca wa -> life fb = Active Σ accb wb ->
           Tr (fcomp fa) (rho γa wa) evsa PDone -> Corr γa (fcomp fa) wa acca evsa ->
           Tr (fcomp fb) (rho γb wb) evsb PDone -> Corr γb (fcomp fb) wb accb evsb -> evsa = evsb.
@@ -638,7 +645,7 @@ Section SpawnConfF.
     FinalS γa -> FinalS γb -> FailChar γa -> FailChar γb ->
     Corresp la lb γa γb r -> Corresp lb la γb γa r ->
     fibers γa na = Some fa -> fibers γb nb = Some fb -> fcomp fb = fcomp fa -> rank (fcomp fa) <= r ->
-    is_active Σ (life fb) = is_active Σ (life fa) /\ failedb (life fb) = failedb (life fa) /\
+    is_active Σ (life fb) = is_active Σ (life fa) /\ failmark (life fb) = failmark (life fa) /\
     forall acca wa evsa accb wb evsb, life fa = Active Σ acca wa -> life fb = Active Σ accb wb ->
       Tr (fcomp fa) (rho γa wa) evsa PDone -> Corr γa (fcomp fa) wa acca evsa ->
       Tr (fcomp fb) (rho γb wb) evsb PDone -> Corr γb (fcomp fb) wb accb evsb -> evsa = evsb.
@@ -705,7 +712,7 @@ Section SpawnConfF.
               (exists acc w evs, life f = Active Σ acc w /\ Calculus.target Σ prog γ n = Some w /\
                  Tr (fcomp f) (rho γ w) evs PDone) \/
               (exists e w, life f = Inactive Σ (Some e) /\ Calculus.target Σ prog γ n = Some w /\
-                 IdealFails K_eq_dec Σ prog (fcomp f) (rho γ w))).
+                 IdealFailsAs K_eq_dec Σ prog (fcomp f) (rho γ w) e)).
     { intros γ n f F FC Hf.
       destruct (vsettled_shape Σ prog γ n f (proj2 (proj1 F)) Hf) as [_ [[Hl Ht]|[(acc & w & Hl & Ht)|(e & Hl)]]].
       - left; auto.
@@ -730,11 +737,15 @@ Section SpawnConfF.
       exact (tr_done_eq (fcomp fa) (rho γa wa) (rho γb wb) e1 e2 E T1 T2).
     - exfalso; rewrite Hc in Ib.
       exact (ideal_excl K_eq_dec Σ prog Hwb _ _
-               (ideal_done_ext K_eq_dec Σ prog _ _ _ E (ex_intro _ evsa Ta)) Ib).
+               (ideal_done_ext K_eq_dec Σ prog _ _ _ E (ex_intro _ evsa Ta))
+               (ideal_fails_as K_eq_dec Σ prog _ _ _ Ib)).
     - exfalso; rewrite Hc in Tb.
       exact (ideal_excl K_eq_dec Σ prog Hwb _ _ (ex_intro _ evsb Tb)
-               (ideal_fails_ext K_eq_dec Σ prog _ _ _ E Ia)).
-    - split; [rewrite La, Lb; reflexivity|]; split; [rewrite La, Lb; reflexivity|].
+               (ideal_fails_ext K_eq_dec Σ prog _ _ _ E (ideal_fails_as K_eq_dec Σ prog _ _ _ Ia))).
+    - rewrite Hc in Ib.
+      pose proof (ideal_mark_det K_eq_dec Σ prog Hwb _ _ _ _
+                    (ideal_fails_as_ext K_eq_dec Σ prog _ _ _ _ E Ia) Ib) as <-.
+      split; [rewrite La, Lb; reflexivity|]; split; [rewrite La, Lb; reflexivity|].
       intros a1 v1 e1 a2 v2 e2 X; rewrite La in X; discriminate.
   Qed.
 
@@ -1000,10 +1011,10 @@ Section SpawnConfF.
     (forall n x x', CN l2 γ2 n x -> CN l2 γ2 n x' -> x = x') /\
     (forall x n1 f1, CN l1 γ1 n1 x -> fibers γ1 n1 = Some f1 ->
        exists n2 f2, CN l2 γ2 n2 x /\ fibers γ2 n2 = Some f2 /\ fcomp f2 = fcomp f1 /\
-                     is_active Σ (life f2) = is_active Σ (life f1) /\ failedb (life f2) = failedb (life f1)) /\
+                     is_active Σ (life f2) = is_active Σ (life f1) /\ failmark (life f2) = failmark (life f1)) /\
     (forall x n2 f2, CN l2 γ2 n2 x -> fibers γ2 n2 = Some f2 ->
        exists n1 f1, CN l1 γ1 n1 x /\ fibers γ1 n1 = Some f1 /\ fcomp f1 = fcomp f2 /\
-                     is_active Σ (life f1) = is_active Σ (life f2) /\ failedb (life f1) = failedb (life f2)) /\
+                     is_active Σ (life f1) = is_active Σ (life f2) /\ failmark (life f1) = failmark (life f2)) /\
     (forall k b1 x, binds γ1 k = Some b1 -> CN l1 γ1 (owner b1) x ->
        exists b2, binds γ2 k = Some b2 /\ CN l2 γ2 (owner b2) x) /\
     (forall k b2 x, binds γ2 k = Some b2 -> CN l2 γ2 (owner b2) x ->
@@ -1212,8 +1223,11 @@ Section SpawnConfF.
       destruct (vlrun_slrk vs0 vs P0 S0 R) as (P & SL & RK).
       destruct (vquiet_current K_eq_dec Σ prog (Hwf Σ prog rank Rb Hrank Hbnd) vs ls H Q) as [St _].
       split; [split; [split; [exact P | exact St] | exact SL]|]; split; [|exact RK].
-      exact (quiet_failed_ideal K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
-               HNoRej HProv rootb HKidDisj HKidRoot HKidUnique HKidParent HKidOnce vs ls H N O Q). }
+      intros n f e Hf Hl.
+      destruct (quiet_failed_mark K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+                  HNoRej HProv rootb HKidDisj HKidRoot HKidUnique HKidParent HKidOnce vs ls H N O Q n f e Hf Hl)
+        as (w & Ht & _ & Hi).
+      exists w; split; [exact Ht | exact Hi]. }
     destruct (Fin vs1 R1 Q1) as (F1 & FC1 & K1).
     destruct (Fin vs2 R2 Q2) as (F2 & FC2 & K2).
     assert (RI : forall γ, RootInj (fun n => n) γ) by (intros γ n n' f f' _ _ _ _ E; exact E).
