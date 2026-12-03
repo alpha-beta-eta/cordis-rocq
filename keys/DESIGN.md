@@ -185,6 +185,12 @@ select x := 候选中优先级最高者；
   克隆表的 `prog'` 陈述，在那里同名的私有提供分属不同的键。`ScopedLexicalSimExamples.v` 对那张两分支的表证明了
   全部前提（`two_branch_progress`、`two_branch_termination`、`two_branch_confluence`）。不含编排的 `kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表，
   `lexical_static_assembly` 覆盖从头加载的情形。
+- **`roots` 只能取全体；克隆结构可以自动给出。** 模拟要求每个组件有一个祖先为空的根克隆，又要求每个克隆的祖先是
+  合法上下文，两者合起来推出每个组件都在 `roots` 里（`roots_total`）：定理看上去对任意 `roots` 成立，实际只能取全体。
+  `ScopedLexicalPaths.v` 把 `roots` 固定为全体，并一次给出克隆结构：克隆是"组件加祖先列表"，祖先列表不是真实的
+  spawn 路径时取空，所以每个克隆都有合法上下文；使用者只要给出每个组件的子组件列表（与 `KSpawns` 等价）。
+  组件不对同一个名字既私有提供又导出时，`Local` 依赖不会解析到导出者，`LexicalAbove` 就只剩 spawn 边与
+  "导出者到 `Global` 消费者"的边 `GlobalAbove`，与 `roots` 无关（`lexical_above_disjoint`、`path_rank`）。
 - **同一棵树里不能导出给自己用。** 由 `kSub` 与秩：一个组件导出 y，与它这个名字的任何 `Global y` 消费者不能有公共
   祖先（例如兄弟）。这不只是证明上的限制：若 p 以 `Global y` 依赖、又 spawn 一个导出 y 且优先级更高的 e，e 一旦
   Active，p 的选择就过时，p 重新加载会撤掉 e，选择又回到原来的导出者，如此往复（推理，没有机械检查）。所以一个插件包内部的服务只能由

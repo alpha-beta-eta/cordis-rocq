@@ -113,6 +113,32 @@ Section LexicalRank.
       + exists (Scoped.Local name). auto.
   Qed.
 
+  (** When no component both privately provides and exports a name, a
+      Local dependency never resolves to an exporter, and [LexicalAbove]
+      is the spawn graph together with exporter-to-Global-consumer edges.
+      It then does not depend on [roots]. *)
+  Definition GlobalAbove (provider consumer : C) : Prop :=
+    creates provider consumer \/
+    exists name, In name (exports provider) /\ In (Scoped.Global name) (deps consumer).
+
+  Lemma lexical_above_disjoint roots provider consumer :
+    (forall c name, In name (privs c) -> ~ In name (exports c)) ->
+    LexicalAbove roots provider consumer -> GlobalAbove provider consumer.
+  Proof.
+    intros Disjoint [Spawn|(name & Export & [Global|(_ & ancestry & owner & _ & Nearest & Exported)])].
+    - now left.
+    - right. now exists name.
+    - exfalso. apply nearest_private_declares_name in Nearest as [_ Private].
+      exact (Disjoint owner name Private Exported).
+  Qed.
+
+  Lemma global_above_lexical roots provider consumer :
+    GlobalAbove provider consumer -> LexicalAbove roots provider consumer.
+  Proof.
+    intros [Spawn|(name & Export & Global)]; [now left|].
+    right. exists name. split; [exact Export|now left].
+  Qed.
+
   Definition rekey_dependency (ancestry : list C) (dep : @Scoped.Dep N) : @Scoped.Dep Name :=
     match dep with
     | Scoped.Local name => Scoped.Local (local_name ancestry name)

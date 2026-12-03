@@ -605,3 +605,32 @@ spawn;没有全局依赖,`kSub` 平凡;表里没有操作,`HRI`、`HCom` 空真�
 `lexical_dynamic_agree`(未在 lint 中实际改动或构建)。
 
 全部无公理;核心、`errors/`、`keys/` 重新构建通过。
+
+## 11. 词法模拟的易用性与陈述(2026-12-03)
+
+第 10 节的模拟要使用者自己写出克隆结构(`Clone`、`source`、`ancestry`、`child`、`slot`、`root`、五个等式、每个克隆的合法上下文),
+`ScopedLexicalSimExamples` 是对两个分支逐个分情况写的。核对 cordis-lint 的 Realm 秩证明能否接上这些定理时,看到三处可以在上游做的事。
+
+**`roots` 只能取全体。前提偏强(陈述看似更一般)。[已验]** `ScopedLexicalSim` 的节前提里,`root c` 对每个 `c` 存在、
+`ancestry (root c) = []`,`valid_contexts` 又对每个克隆成立,合起来推出 `roots c` 对每个 `c` 成立(`roots_total`)。
+所以 `lexical_*` 看上去对任意 `roots` 成立,实际只能取全体。处理:加 `roots_total` 把这一点写成引理,头注释与 keys/DESIGN 2.5
+写明;`ScopedLexicalRank` 里的 `roots` 不受影响(那里没有根克隆的前提,它是真参数)。
+
+**通用的路径克隆(`keys/theories/ScopedLexicalPaths.v`)。** 克隆是"组件加祖先列表";祖先列表不是真实的 spawn 路径时
+`pancestry` 取空,所以每个克隆都有合法上下文;`pchild a b` 把 `psource a` 放到祖先最前,只在 `psource a` 确实创建 `b` 时
+是真实路径,而模拟只在这种情况下问。使用者只给出每个组件的子组件列表(`In b (children a) <-> KSpawns a b`)。定理
+`path_quiet_settled`、`path_termination`、`path_no_infinite_run`、`path_dynamic_agree`、`path_dynamic_confluence`、
+`path_static_assembly` 只剩秩、有界、`kSub`、程序长度与服务义务(`HRI`、`HCom` 对路径克隆表 `ptab` 的 `prog'` 陈述)。
+
+**提供与导出不相交时的秩(`ScopedLexicalRank.lexical_above_disjoint`)。** 若没有组件对同一个名字既私有提供又导出,
+`Local` 依赖不会解析到导出者,`LexicalAbove` 就是 `GlobalAbove`:spawn 边加"导出者到 `Global` 消费者"的边,与 `roots` 无关
+(反方向 `global_above_lexical` 无条件成立)。`path_rank` 把它接到路径克隆上。
+
+**实例。** `ScopedLexicalSimExamples.TwoBranchPaths`:同一张两分支的表,只给子组件列表 `0 ↦ [2]`、`1 ↦ [3]`,秩由
+`GlobalAbove` 经 `path_rank` 得到,`paths_progress`、`paths_no_infinite_run`、`paths_confluence` 都 `Closed under the global context`。
+
+**对 cordis-lint 的影响。** 只新增定义与定理,已有陈述不变。lint 的 Realm 要接上源表的定理,剩下的是 Realm 自己的部分:
+从声明构造源表(含程序体)、子组件列表、编译出的克隆体与 `rekey_program` 的对应;秩可以直接从 admission 的可行次序沿
+`GlobalAbove` 得到(`cordis-safe` 已要求提供与导出不相交)。
+
+全部无公理;`keys/` 重新构建通过(核心、`errors/` 未改)。

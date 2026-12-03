@@ -30,7 +30,9 @@
     The rank obligation is [LexicalAbove] on base components, which
     imposes nothing between a private provider and a Local consumer that
     is not its descendant. The service obligations [HRI] and [HCom] are
-    stated on the renamed table.
+    stated on the renamed table. The clone hypotheses force [roots] to be
+    every component ([roots_total]); [ScopedLexicalPaths.v] fixes it so
+    and builds the clone structure from a list of children.
 
     Nothing in the core imports this file. *)
 
@@ -1866,6 +1868,17 @@ Section LexicalSim.
     Hypothesis valid_contexts : forall a, ContextOf Σ source_table roots (source a) (ancestry a).
     Hypothesis kSub : forall c c', creates c c' ->
       forall y, In y (globals Σ source_table c') -> In y (globals Σ source_table c).
+
+    (** Every component has a root clone with empty ancestry, so
+        [valid_contexts] forces every component to be a root: [roots] can
+        only be the whole of [C]. The parameter is kept so that the rank
+        obligation reads as in [ScopedLexicalRank.v]; see
+        [ScopedLexicalPaths.v] for the form with [roots] fixed. *)
+    Lemma roots_total c : roots c.
+    Proof.
+      pose proof (valid_contexts (root c)) as V.
+      rewrite root_source, root_ancestry in V. now inversion V.
+    Qed.
 
     Lemma rHrank a b : KAbove Σ rtab a b -> rank (source a) < rank (source b).
     Proof.

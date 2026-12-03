@@ -13,7 +13,8 @@
 | `theories/ScopedSafety.v` | 作用域唯一的不变式；插入、spawn、反应永不冲突；自己作用域上的绑定属于自己 |
 | `theories/ScopedTerm.v` | 终止：扩展的生命周期步单独不能无限进行，含改绑带来的重新加载 |
 | `theories/ScopedLexicalRank.v` | 词法秩证书：保留私有并导出的一次提供，保持局部与全局寻址、提供完备性及对应状态的候选选择，给出改名后那张表的 `KAbove` 与终止 |
-| `theories/ScopedLexicalSim.v` | 词法克隆表模拟源表（审查 K3）：锁步执行（`sim_kstep`），由此按 `LexicalAbove` 的秩得到源表的进展（`lexical_quiet_settled`）、终止（`lexical_termination`）与编排交错的合流（`lexical_dynamic_agree` 等）；服务义务对克隆表陈述 |
+| `theories/ScopedLexicalSim.v` | 词法克隆表模拟源表（审查 K3）：锁步执行（`sim_kstep`），由此按 `LexicalAbove` 的秩得到源表的进展（`lexical_quiet_settled`）、终止（`lexical_termination`）与编排交错的合流（`lexical_dynamic_agree` 等）；服务义务对克隆表陈述；克隆结构的前提迫使 `roots` 取全体（`roots_total`） |
+| `theories/ScopedLexicalPaths.v` | 通用的路径克隆：只要给出每个组件的子组件列表，克隆结构、它的五个等式与合法上下文都由此给出，`ScopedLexicalSim.v` 的定理只剩秩、有界、`kSub` 与服务义务（`path_quiet_settled`、`path_termination`、`path_no_infinite_run`、`path_dynamic_agree` 等）；提供与导出不相交时，秩只需沿 `GlobalAbove`（`path_rank`） |
 | `theories/ScopedProgress.v` | 没有死锁（秩按原始名字算；按词法秩的版本见 `ScopedLexicalSim.v`、DESIGN 2.5）：quiet 的状态都 settled；Inactive fiber 等待的原因只有没有候选、并列、键不可见 |
 | `theories/ScopedConf.v` | 控制层合流（组件不 spawn）：同样的 fiber 与活跃性、同样的键所有者、同样的候选与解析、同样的选择 |
 | `theories/ScopedSpawn.v` | 带 spawn 与服务状态的合流（子 fiber 继承父 fiber 的选择；前提见 DESIGN 2.5）：按规范名对应，组件、活跃性、键所有者、服务状态、解析与并列都一致 |
@@ -25,4 +26,4 @@
 | `theories/Examples.v` | 两个实例、导出名并列、更高优先级者胜出、改绑、同一处理器并发触发，均为计算验证 |
 | `theories/ExamplesConf.v` | 端到端实例：对 `Examples.v` 的表证明 `kdynamic_confluence` 的全部前提，代入两种交错的真实执行（并列、优先级、私有键）；私有地提供名字的组件不与自己相遇（`no_copair`） |
 | `theories/ScopedLexicalExamples.v` | 两个不相交的私有子树、原始按名秩的反例、遮蔽、私有并导出的单次提供、局部捕获与公开优先级的实际读取 |
-| `theories/ScopedLexicalSimExamples.v` | 两个分支各私有地提供对方所读的名字：按名秩不存在，但 `ScopedLexicalSim.v` 的全部前提成立，得到进展、终止与合流（`two_branch_progress`、`two_branch_termination`、`two_branch_confluence`） |
+| `theories/ScopedLexicalSimExamples.v` | 两个分支各私有地提供对方所读的名字：按名秩不存在，但 `ScopedLexicalSim.v` 的全部前提成立，得到进展、终止与合流（`two_branch_progress`、`two_branch_termination`、`two_branch_confluence`）；同一张表经 `ScopedLexicalPaths.v` 只给出子组件列表（`TwoBranchPaths`） |

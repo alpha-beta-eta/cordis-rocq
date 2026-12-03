@@ -20,7 +20,7 @@ From Stdlib Require Import List PeanoNat Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Progress Termination Confluence Recovery
   Dynamic SpawnConf Services.Registry.
 From CordisKeys Require Import Scoped ScopedTerm ScopedLexicalRank ScopedProgress ScopedSpawn ScopedDynamic
-  ScopedLexicalSim ScopedLexicalExamples.
+  ScopedLexicalSim ScopedLexicalPaths ScopedLexicalExamples.
 Import ListNotations.
 
 Module TwoBranches.
@@ -165,6 +165,90 @@ Module TwoBranches.
   Qed.
 End TwoBranches.
 
+(** The same table through the generic path clones of [ScopedLexicalPaths.v]:
+    only the list of children is given; the clone structure, its
+    equations and the valid contexts come from there. The rank is
+    obtained from [GlobalAbove] by [path_rank]: no component exports a
+    name, so provisions and exports are disjoint. *)
+Module TwoBranchPaths.
+  Import LexicalExamples.
+  Import TwoBranches.
+
+  Definition children (c : nat) : list nat :=
+    match c with 0 => [2] | 1 => [3] | _ => [] end.
+
+  Lemma children_spec a b : In b (children a) <-> KSpawns Σ source_table a b.
+  Proof.
+    split.
+    - intros H; destruct a as [|[|a]]; cbn in H; try contradiction;
+        destruct H as [<-|[]]; left; apply spi_prov, spi_here.
+    - intros H; apply creates_cases in H as [[-> ->]|[-> ->]]; cbn; auto.
+  Qed.
+
+  Lemma disjoint c y : In y (xprivs Σ (source_table c)) -> ~ In y (xexports Σ (source_table c)).
+  Proof. intros _; destruct c as [|[|[|[|c]]]]; cbn; tauto. Qed.
+
+  Lemma global_increases a b : GlobalAbove Σ source_table a b -> branch_rank a < branch_rank b.
+  Proof.
+    intros [Spawn|(name & Export & _)].
+    - apply creates_cases in Spawn as [[-> ->]|[-> ->]]; vm_compute; lia.
+    - destruct a as [|[|[|[|a]]]]; inversion Export.
+  Qed.
+
+  Local Notation name_eq := (lexical_name_eq_dec Nat.eq_dec Nat.eq_dec).
+  Local Notation path_table := (ptab Nat.eq_dec Nat.eq_dec Σ source_table children).
+
+  Lemma no_op x k a : ~ OpAt Σ k a (body Σ (prog' name_eq Σ path_table x)).
+  Proof.
+    destruct x as [[[|[|[|[|c]]]] anc] s e l t]; cbn; intros H;
+      repeat match goal with Ho : OpAt _ _ _ _ |- _ => inversion Ho; subst; clear Ho end.
+  Qed.
+
+  Lemma no_copair k a b : ~ CoPair Σ (prog' name_eq Σ path_table) k a b.
+  Proof. intros (x & _ & H & _); exact (no_op x k a H). Qed.
+
+  Local Notation rank_ok := (path_rank Nat.eq_dec Σ source_table branch_rank disjoint global_increases).
+
+  Theorem paths_progress γ :
+    KReachable Nat.eq_dec Σ source_table γ -> kquiet Nat.eq_dec Σ source_table γ ->
+    ksettled Nat.eq_dec Σ source_table γ.
+  Proof.
+    exact (path_quiet_settled Nat.eq_dec Nat.eq_dec Σ source_table children children_spec
+             branch_rank 1 rank_ok rank_bounded sub γ).
+  Qed.
+
+  Theorem paths_no_infinite_run γ :
+    KReachable Nat.eq_dec Σ source_table γ ->
+    ~ exists g : nat -> _, g 0 = γ /\
+        forall i, exists n ℓ, In ℓ (@lifecycle_labels nat n) /\
+          kstep Nat.eq_dec Σ source_table (g i) ℓ = Some (g (S i)).
+  Proof.
+    exact (path_no_infinite_run Nat.eq_dec Nat.eq_dec Σ source_table children children_spec
+             branch_rank 1 rank_ok rank_bounded 2 bounded_bodies γ).
+  Qed.
+
+  Theorem paths_confluence ins1 ins2 γ1 γ2 rs1 rs2 :
+    KDRun Nat.eq_dec Σ source_table initial [] ins1 γ1 rs1 ->
+    KDRun Nat.eq_dec Σ source_table initial [] ins2 γ2 rs2 ->
+    scomps ins1 = scomps ins2 ->
+    kquiet Nat.eq_dec Σ source_table γ1 -> kquiet Nat.eq_dec Σ source_table γ2 ->
+    Confluence.NoFailed Σ γ1 -> Confluence.NoFailed Σ γ2 ->
+    AgreeL Σ (slab rs1 ins1) (slab rs2 ins2) (norm Nat.eq_dec Σ source_table γ1) (norm Nat.eq_dec Σ source_table γ2) /\
+    (forall y, select Nat.eq_dec Σ source_table γ1 y = select Nat.eq_dec Σ source_table γ2 y /\
+               tied Nat.eq_dec Σ source_table γ1 y = tied Nat.eq_dec Σ source_table γ2 y).
+  Proof.
+    exact (path_dynamic_agree Nat.eq_dec Nat.eq_dec Σ source_table children children_spec
+             branch_rank 1 rank_ok rank_bounded sub
+             2 bounded_bodies total well_behaved undo_independent token_independent
+             (fun k a b _ _ _ C => match no_copair k a b C with end)
+             (fun k a b _ _ C => match no_copair k a b C with end)
+             ins1 ins2 γ1 γ2 rs1 rs2).
+  Qed.
+End TwoBranchPaths.
+
 Print Assumptions TwoBranches.two_branch_progress.
 Print Assumptions TwoBranches.two_branch_termination.
 Print Assumptions TwoBranches.two_branch_confluence.
+Print Assumptions TwoBranchPaths.paths_progress.
+Print Assumptions TwoBranchPaths.paths_no_infinite_run.
+Print Assumptions TwoBranchPaths.paths_confluence.
