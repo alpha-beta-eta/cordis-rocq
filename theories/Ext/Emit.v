@@ -115,14 +115,15 @@ Section Emit.
 
   Theorem emit_live Kb rank Rb (γ : State) rs h p :
     Obligations Σ prog Kb rank Rb -> ERun (@init K Σ C) [] [] [] γ rs h p ->
-    Acc (LStepRel K_eq_dec Σ prog Kb) γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
+    NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
   Proof. intros O R; exact (orch_live K_eq_dec Σ prog Kb rank Rb h γ rs O (erun_init γ rs h p R)). Qed.
 
   Theorem emit_recovery G n (γ : State) rs h p :
     Revertible Σ G -> Covers Σ prog G -> ERun (@init K Σ C) [] [] [] γ rs h p ->
     match fibers γ n with Some f => is_installed Σ (life f) = false | None => True end ->
-    exists ls σ,
-      shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) /\
+    (exists ls σ, shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ)) /\
+    forall ls σ,
+      shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
       forall k, match binds Σ γ k, σ k with
                 | Some b, Some s => bst Σ b ≃ s
                 | None, None => True

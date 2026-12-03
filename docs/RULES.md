@@ -275,7 +275,8 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
    - **终止**(**已证**,`theories/Termination.v`):只执行生命周期规则时步数有限。
      `termination`:满足不变式的状态在生命周期步关系下可及(Acc);`no_infinite_run`:不存在
      无限的生命周期步序列;`termination_reachable`:从初始状态经任意执行(含编排步)到达的
-     状态也是如此。
+     状态也是如此。`Acc` 的关系带着不变式 `TInv`,在不满足它的状态上 `Acc` 平凡成立,所以汇总定理用的是
+     不带不变式的形式 `NoInfiniteRun`(`no_infinite_run_reachable`:可达状态出发没有无限的生命周期步序列)。
      - 假设:组件上有一个秩,沿 `Above` 严格递增,且有上界 `Rb`(组件有限时就是一个拓扑序);
        每个组件程序任一路径的步数不超过 `Kb`(`Bounded`,对应论文的 len ≤ K)。
      - 证明:给每个 fiber 一个度量 μ(在 target 不变时它还能走的步数的上界),状态的度量是

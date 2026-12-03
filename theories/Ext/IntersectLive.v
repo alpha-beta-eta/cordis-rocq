@@ -214,6 +214,28 @@ Section IntersectLive.
   Corollary itermination_reachable (γ : State) : IReachable K_eq_dec Σ iprog γ -> Acc ILStepRel γ.
   Proof. intros R; exact (itermination γ (iinv_reachable γ R)). Qed.
 
+  (** No infinite sequence of lifecycle steps from [γ], with no invariant
+      attached (unlike [Acc ILStepRel γ]). *)
+  Definition INoInfiniteRun (γ : State) : Prop :=
+    ~ exists g : nat -> State, g 0 = γ /\
+        forall i, exists n ℓ, In ℓ (@lifecycle_labels C n) /\ step K_eq_dec Σ progN (g i) ℓ = Some (g (S i)).
+
+  Corollary ino_infinite_run (γ : State) : IInv γ -> INoInfiniteRun γ.
+  Proof.
+    intros I (g & G0 & Gs).
+    assert (Inv : forall i, IInv (g i)).
+    { induction i as [|i IH]; [rewrite G0; exact I|].
+      destruct (Gs i) as (n & ℓ & _ & H); exact (iinv_step _ _ (ICore ℓ) IH H). }
+    assert (A : forall x, Acc ILStepRel x -> forall i, g i = x -> False).
+    { intros x Hx; induction Hx as [x _ IHx]; intros i Ei.
+      refine (IHx (g (S i)) _ (S i) eq_refl).
+      rewrite <- Ei; split; [exact (Inv i) | exact (Gs i)]. }
+    exact (A γ (itermination γ I) 0 G0).
+  Qed.
+
+  Corollary ino_infinite_run_reachable (γ : State) : IReachable K_eq_dec Σ iprog γ -> INoInfiniteRun γ.
+  Proof. intros R; exact (ino_infinite_run γ (iinv_reachable γ R)). Qed.
+
   (** ** No deadlock *)
   Theorem iquiet_settled (γ : State) :
     IInv γ -> quiet K_eq_dec Σ progN γ -> settled Σ progN γ.

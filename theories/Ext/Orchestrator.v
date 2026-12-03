@@ -73,26 +73,30 @@ Section Orchestrator.
       state where none applies is settled *)
   Theorem orch_live Kb rank Rb ins (γ : State) rs :
     Obligations Σ prog Kb rank Rb -> DRun (@init K Σ C) [] ins γ rs ->
-    Acc (LStepRel K_eq_dec Σ prog Kb) γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
+    NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
   Proof. intros O R; exact (summary_live K_eq_dec Σ prog Kb rank Rb γ O (drun_reachable ins γ rs R)). Qed.
 
-  (** ** Tier 2: a fiber that is not installed has left no trace *)
+  (** ** Tier 2: a fiber that is not installed has left no trace
+
+      A shadow store for [n] exists, and every shadow run that reaches [γ]
+      (in particular the one this execution gives) agrees with [γ]. *)
   Theorem orch_recovery G n ins (γ : State) rs :
     Revertible Σ G -> Covers Σ prog G -> DRun (@init K Σ C) [] ins γ rs ->
     match fibers γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
-    exists ls σ,
-      shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) /\
+    (exists ls σ, shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ)) /\
+    forall ls σ,
+      shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
       forall k, match binds Σ γ k, σ k with
                 | Some b, Some s => bst Σ b ≃ s
                 | None, None => True
                 | _, _ => False
                 end.
   Proof.
-    intros Rv Cv R Hn.
-    destruct (drun_labels _ _ _ _ _ R) as (ls & Hls).
-    destruct (shadow_run_total K_eq_dec Σ prog n _ ls (fun _ => None) γ Hls) as (σ & Hs).
-    exists ls, σ; split; [exact Hs|].
-    exact (summary_recovery K_eq_dec Σ prog G n ls γ σ Rv Cv Hs Hn).
+    intros Rv Cv R Hn; split.
+    - destruct (drun_labels _ _ _ _ _ R) as (ls & Hls).
+      destruct (shadow_run_total K_eq_dec Σ prog n _ ls (fun _ => None) γ Hls) as (σ & Hs).
+      exists ls, σ; exact Hs.
+    - intros ls σ Hs; exact (summary_recovery K_eq_dec Σ prog G n ls γ σ Rv Cv Hs Hn).
   Qed.
 
   (** ** Tier 3: confluence up to a permutation of the survivors *)

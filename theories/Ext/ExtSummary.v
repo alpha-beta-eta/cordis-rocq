@@ -51,14 +51,14 @@ Section OptSummary.
 
   Theorem xsum_live Kb xrank Rb (γ : State) :
     XObligations Kb xrank Rb -> XReachable K_eq_dec Σ xprog γ ->
-    Acc (XLStepRel K_eq_dec Σ xprog Kb) γ /\
+    XNoInfiniteRun K_eq_dec Σ xprog γ /\
     (xquiet K_eq_dec Σ xprog γ ->
      settled Σ prog' γ /\
      forall n f acc w, fibers Σ γ n = Some f -> life Σ f = Active Σ acc w ->
                        fresh K_eq_dec Σ xprog γ f = true).
   Proof.
     intros (HK & Hrank & Hbnd) R; split.
-    - exact (xtermination_reachable K_eq_dec Σ C_eq_dec xprog Kb HK xrank Rb Hrank Hbnd γ R).
+    - exact (xno_infinite_run_reachable K_eq_dec Σ C_eq_dec xprog Kb HK xrank Rb Hrank Hbnd γ R).
     - exact (xquiet_settled_reachable K_eq_dec Σ C_eq_dec xprog xrank Rb Hrank Hbnd γ R).
   Qed.
 
@@ -170,10 +170,10 @@ Section ISummary.
 
   Theorem isum_live Kb rank Rb (γ : State) :
     IObligations Kb rank Rb -> IReachable K_eq_dec Σ iprog γ ->
-    Acc (ILStepRel K_eq_dec Σ iprog Kb) γ /\ (quiet K_eq_dec Σ progN γ -> settled Σ progN γ).
+    INoInfiniteRun K_eq_dec Σ iprog γ /\ (quiet K_eq_dec Σ progN γ -> settled Σ progN γ).
   Proof.
     intros (HK & Hrank & Hbnd) R; split.
-    - exact (itermination_reachable K_eq_dec Σ C_eq_dec iprog Kb HK rank Rb Hrank Hbnd γ R).
+    - exact (ino_infinite_run_reachable K_eq_dec Σ C_eq_dec iprog Kb HK rank Rb Hrank Hbnd γ R).
     - exact (iquiet_settled K_eq_dec Σ C_eq_dec iprog Kb rank Rb Hrank Hbnd γ
                (iinv_reachable K_eq_dec Σ C_eq_dec iprog Kb HK γ R)).
   Qed.

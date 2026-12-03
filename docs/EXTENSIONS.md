@@ -134,7 +134,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 **结论。**
 - `xtermination`:满足 `XTInv` 的状态在扩展生命周期步下可及 (Acc)。
 - `xno_infinite_run`:不存在无限的扩展生命周期步序列。
-- `xtermination_reachable`:任意扩展执行 (含编排与反应) 到达的状态都是如此。
+- `xtermination_reachable`:任意扩展执行 (含编排与反应) 到达的状态都是如此;不带不变式的形式是 `xno_infinite_run_reachable`,汇总定理 `xsum_live` 用它。
 
 不依赖任何公理。
 
@@ -291,7 +291,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 **第 0–2 层。** 编排执行 (`DRun`:编排输入与生命周期步任意交错) 本身就是演算的一次执行 (`drun_labels`),所以汇总定理的前三层直接适用:
 - `orch_wf`:可达状态良构。
 - `orch_live`:最后一个输入之后,生命周期步终止,静止即稳定。
-- `orch_recovery`:未安装的 fiber 不留痕迹,影子存储由执行给出。
+- `orch_recovery`:未安装的 fiber 不留痕迹:影子存储存在,且每个到达该状态的影子执行(包括这次执行给出的)都与它一致。
 
 **第 3 层:存活组件相差一个排列。**
 - `O3` 读作 `SameOutcome`:两次编排留下的存活组件是同一个多重集,顺序可以不同。

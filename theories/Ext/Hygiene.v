@@ -267,13 +267,14 @@ Section Hygiene.
     DRun K_eq_dec CS hprog (@init K CS C) [] ins γ1 rs1 ->
     DRun K_eq_dec CS hprog (@init K CS C) [] ins γ2 rs2 ->
     quiet K_eq_dec CS hprog γ1 -> quiet K_eq_dec CS hprog γ2 -> NoFailed CS γ1 -> NoFailed CS γ2 ->
+    AgreeL CS (slab rs1 ins) (slab rs2 ins) γ1 γ2 /\
     forall k b1 b2, binds CS γ1 k = Some b1 -> binds CS γ2 k = Some b2 ->
       forall q x, resolve (bst CS b1) q x = resolve (bst CS b2) q x.
   Proof.
     intros RO HO HT R1 R2 Q1 Q2 N1 N2.
-    exact (agree_resolve _ _ γ1 γ2
-             (summary_confluence K_eq_dec CS hprog hyg_meet Kb rank Rb ins γ1 γ2 rs1 rs2
-                hyg_hyps (hyg_covers RO) HO HT R1 R2 Q1 Q2 N1 N2)).
+    pose proof (summary_confluence K_eq_dec CS hprog hyg_meet Kb rank Rb ins γ1 γ2 rs1 rs2
+                  hyg_hyps (hyg_covers RO) HO HT R1 R2 Q1 Q2 N1 N2) as Ag.
+    split; [exact Ag | exact (agree_resolve _ _ γ1 γ2 Ag)].
   Qed.
 
   Theorem hyg_static Kb rank Rb ins (γ γs : @State K CS C) rs rss :
@@ -281,13 +282,14 @@ Section Hygiene.
     DRun K_eq_dec CS hprog (@init K CS C) [] ins γ rs ->
     DRun K_eq_dec CS hprog (@init K CS C) [] (map IIns (scomps ins)) γs rss ->
     quiet K_eq_dec CS hprog γ -> quiet K_eq_dec CS hprog γs -> NoFailed CS γ -> NoFailed CS γs ->
+    AgreeL CS (slab rs ins) (slab rss (map IIns (scomps ins))) γ γs /\
     forall k b bs, binds CS γ k = Some b -> binds CS γs k = Some bs ->
       forall q x, resolve (bst CS b) q x = resolve (bst CS bs) q x.
   Proof.
     intros RO HO HT R1 R2 Q1 Q2 N1 N2.
-    exact (agree_resolve _ _ γ γs
-             (summary_static K_eq_dec CS hprog hyg_meet Kb rank Rb ins γ γs rs rss
-                hyg_hyps (hyg_covers RO) HO HT R1 R2 Q1 Q2 N1 N2)).
+    pose proof (summary_static K_eq_dec CS hprog hyg_meet Kb rank Rb ins γ γs rs rss
+                  hyg_hyps (hyg_covers RO) HO HT R1 R2 Q1 Q2 N1 N2) as Ag.
+    split; [exact Ag | exact (agree_resolve _ _ γ γs Ag)].
   Qed.
 
   Theorem hyg_recovery n ls (γ : @State K CS C) σ :

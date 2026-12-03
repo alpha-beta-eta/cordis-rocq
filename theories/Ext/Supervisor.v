@@ -152,7 +152,7 @@ Section Supervisor.
 
   Theorem sup_live pol user B Kb rank Rb (γ : State) rs :
     Obligations Σ prog Kb rank Rb -> SRun pol (@init K Σ C) [] user B γ rs ->
-    Acc (LStepRel K_eq_dec Σ prog Kb) γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
+    NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
   Proof.
     intros O R; destruct (srun_drun pol _ _ _ _ _ _ R) as (ins & D & _).
     exact (orch_live K_eq_dec Σ prog Kb rank Rb ins γ rs O D).

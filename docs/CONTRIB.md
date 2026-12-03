@@ -150,7 +150,7 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 | `hyg_revertible` | 恢复层的服务假设对 `hyg_rev` 成立 (`hyg_meet` 再要求两次贡献的条目不同) |
 | `hyg_covers` | 只看程序形状就能得到覆盖条件：启动期只读私有名 (`ReadsOwn`)，且读取的组件提供某个键、因而同一时刻只有一个 fiber |
 | `hyg_covers_rev` | 再加上贡献的组件同一时刻只有一个 fiber (`ContribSingle`)，恢复层的覆盖条件也成立：不同组件的条目标记不同，自然不同 |
-| `hyg_confluence`、`hyg_static`、`hyg_recovery` | 汇总定理对改写后的组件表读到 `resolve` 上 |
+| `hyg_confluence`、`hyg_static`、`hyg_recovery` | 汇总定理对改写后的组件表读到 `resolve` 上;合流两条同时给出 `AgreeL`(同一组键有绑定、所有者对应) |
 
 这一层解决了原来的未决问题 1：组件在启动期读自己的私有名是允许的，它与别的组件的贡献可交换 (`read_other_cons`)。代价是读取的组件要单实例：同一个组件的两个 fiber 标记相同，彼此的贡献会出现在对方的私有名里。
 

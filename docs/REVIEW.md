@@ -512,4 +512,21 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
 | K7 | keys/DESIGN 定理表注明 `kistep_conservative`、`kostep_conservative` 是单步结论,状态前提 `Resolved γ`、`Unchosen γ` 没有保持引理 |
 
 仍未处理:K3(第 6.3 节)、F1 的定理形式(把错误标记加进 `AgreeL`)、第 1、2 节中列为提议而未改的几处(`Acc LStepRel`
-的读法、`emit_agree` 不要求队列清空、`orch_recovery` 的存在形式、`Hygiene` 丢掉 `AgreeL` 等)。
+的读法、`emit_agree` 不要求队列清空、`orch_recovery` 的存在形式、`Hygiene` 丢掉 `AgreeL` 等;后来见第 8 节)。
+
+## 8. 第一轮偏弱的陈述(2026-12-03)
+
+- **`Acc LStepRel` 的读法(1.1、E6)。** 新增 `Termination.NoInfiniteRun γ`:不存在从 γ 出发的无限生命周期步序列,不带
+  不变式,在任何状态上都是字面意思;`tinv_reachable`、`no_infinite_run_reachable` 从可达性得到它。可选依赖与交集生命期
+  各有对应的 `XNoInfiniteRun`(`xtinv_reachable`、`xno_infinite_run_reachable`)与 `INoInfiniteRun`(`ino_infinite_run`、
+  `ino_infinite_run_reachable`)。汇总定理的终止部分都改用它:`summary_live`、`orch_live`、`emit_live`、`sup_live`、`esr`、
+  `rt_live`、`xsum_live`、`isum_live`。`Acc` 形式的 `termination`、`termination_reachable` 等保留,供证明使用。
+- **恢复的存在形式(2.3)。** `orch_recovery`、`emit_recovery`,以及同样形式的 `TwoPhase.rt_recovery`,结论改为两部分:
+  影子执行存在;**每个**到达 γ 的影子执行都与 γ 一致(与 `summary_recovery` 同形)。
+- **`Hygiene` 丢掉 `AgreeL`(2.3)。** `hyg_confluence`、`hyg_static` 的结论加上 `AgreeL`(同一组键有绑定、所有者对应),
+  再加原来的 `resolve` 相同。
+- **`emit_agree` 不要求队列清空(E3):没有改,它并不偏弱。** 定理只假设两边历史 `SameOutcome`,对队列不加约束,得出
+  两个 quiet 终态一致;加上 `p1 = []`、`p2 = []` 只会让它更窄。原来的问题在文档把它读成"最终记录(历史加队列)相同",
+  那已在 E3 改过。
+
+全部无公理;核心、`errors/`、`keys/` 重新构建通过。

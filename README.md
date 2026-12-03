@@ -149,7 +149,7 @@ sh build.sh
 | Progress (quiet states are settled) | `Progress.v`: `quiet_settled`, `progress`, `progress_reachable` |
 | No deadlock as an instance of one lemma: waiting climbs `Above`, and a set where everyone waits on someone higher in a well-founded order is empty | `Waits.v`: `waits_above`, `client_above`, `blocked_waits`, `rank_progress`, `quiet_settled_by_waits` |
 | Eventually stable reconciliation (Anvil's ESR) with static assembly as the desired state, no fairness needed | `Ext/ESR.v`: `esr` |
-| Termination of lifecycle runs | `Termination.v`: `termination`, `no_infinite_run`, `termination_reachable` |
+| Termination of lifecycle runs | `Termination.v`: `termination`, `no_infinite_run`, `termination_reachable`, `no_infinite_run_reachable` (the form the summary theorems use: no invariant attached) |
 | Confluence, control states, no spawn | `Confluence.v`: `control_confluence`, `exists_quiet` |
 | Confluence, service states, no spawn | `StateConf.v`: `state_confluence` |
 | Confluence with spawn, up to renaming | `SpawnConf.v`: `spawn_confluence` (conclusion `Agree`) |

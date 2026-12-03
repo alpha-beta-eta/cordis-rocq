@@ -1061,6 +1061,13 @@ Section Termination.
     intros I; exact (G (Phi γ) (lexR_wf Rb _) γ I (fun _ => eq_refl)).
   Qed.
 
+  (** There is no infinite sequence of lifecycle steps from [γ]. Unlike
+      [Acc LStepRel γ], which holds trivially where [TInv] fails, this
+      says what it says at every state. *)
+  Definition NoInfiniteRun (γ : State) : Prop :=
+    ~ exists g : nat -> State, g 0 = γ /\
+        forall i, exists n ℓ, In ℓ (lifecycle_labels n) /\ step (g i) ℓ = Some (g (S i)).
+
   (** Equivalently: there is no infinite sequence of lifecycle steps. *)
   Corollary no_infinite_run (γ : State) :
     TInv γ ->
@@ -1079,8 +1086,8 @@ Section Termination.
   Qed.
 
   (** From the initial state, after any orchestrated execution. *)
-  Corollary termination_reachable ls (γ : State) :
-    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> Acc LStepRel γ.
+  Corollary tinv_reachable ls (γ : State) :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> TInv γ.
   Proof.
     assert (G : forall γ0 ls γ, TInv γ0 ->
                 run_labels K_eq_dec Σ prog γ0 ls = Some γ -> TInv γ).
@@ -1088,6 +1095,14 @@ Section Termination.
       - injection H as <-; exact I0.
       - destruct (step γ0 ℓ) as [γ0'|] eqn:Hs; [|discriminate].
         exact (IH γ0' γ1 (tinv_step γ0 γ0' ℓ I0 Hs) H). }
-    intros H; apply termination; exact (G _ ls γ tinv_init H).
+    intros H; exact (G _ ls γ tinv_init H).
   Qed.
+
+  Corollary termination_reachable ls (γ : State) :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> Acc LStepRel γ.
+  Proof. intros H; apply termination; exact (tinv_reachable ls γ H). Qed.
+
+  Corollary no_infinite_run_reachable ls (γ : State) :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> NoInfiniteRun γ.
+  Proof. intros H; exact (no_infinite_run γ (tinv_reachable ls γ H)). Qed.
 End Termination.

@@ -69,11 +69,11 @@ Section Summary.
   (** ** 2. Liveness: the obligations *)
   Theorem summary_live Kb rank Rb (γ : State) :
     Obligations Kb rank Rb -> Reachable γ ->
-    Acc (LStepRel K_eq_dec Σ prog Kb) γ /\
+    NoInfiniteRun K_eq_dec Σ prog γ /\
     (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
   Proof.
     intros (HK & Hrank & Hbnd) [ls H]; split.
-    - exact (termination_reachable K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd ls γ H).
+    - exact (no_infinite_run_reachable K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd ls γ H).
     - assert (Hwf : well_founded (fun c' c => Above Σ prog c c')).
       { apply (well_founded_lt_compat C (fun c => Rb - rank c)).
         intros c' c HA; pose proof (Hrank c c' HA); pose proof (Hbnd c'); lia. }

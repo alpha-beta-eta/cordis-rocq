@@ -796,4 +796,25 @@ Section OptTermination.
         exact (IH γ1 (xtinv_step γ0 γ1 ℓ I0 Hs) H0). }
     exact (G _ xtinv_init H).
   Qed.
+
+  Corollary xtinv_reachable (γ : State) : XReachable K_eq_dec Σ xprog γ -> XTInv γ.
+  Proof.
+    intros [ls H].
+    assert (G : forall γ0, XTInv γ0 -> xrun K_eq_dec Σ xprog γ0 ls = Some γ -> XTInv γ).
+    { clear H; induction ls as [|ℓ ls IH]; cbn; intros γ0 I0 H0.
+      - injection H0 as <-; exact I0.
+      - destruct (xstep γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
+        exact (IH γ1 (xtinv_step γ0 γ1 ℓ I0 Hs) H0). }
+    exact (G _ xtinv_init H).
+  Qed.
+
+  (** No infinite sequence of extended lifecycle steps from [γ], with no
+      invariant attached (unlike [Acc XLStepRel γ]). *)
+  Definition XNoInfiniteRun (γ : State) : Prop :=
+    ~ exists g : nat -> State, g 0 = γ /\
+        forall i, exists n ℓ, In ℓ (@lifecycle_labels C n) /\ xstep (g i) ℓ = Some (g (S i)).
+
+  Corollary xno_infinite_run_reachable (γ : State) :
+    XReachable K_eq_dec Σ xprog γ -> XNoInfiniteRun γ.
+  Proof. intros R; exact (xno_infinite_run γ (xtinv_reachable γ R)). Qed.
 End OptTermination.

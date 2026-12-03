@@ -11,7 +11,7 @@
       defines it as the state static assembly reaches, inserting the
       surviving components in their order ([scomps ins]);
     - "eventually": lifecycle steps from [γ] terminate whatever the
-      schedule ([Acc LStepRel]), with no fairness assumption, because the
+      schedule ([NoInfiniteRun]), with no fairness assumption, because the
       model has no environment that keeps disturbing it;
     - "stays": a run that cannot go on ends in a quiet state, where no
       lifecycle rule applies, so nothing changes until the next input;
@@ -63,7 +63,7 @@ Section ESR.
     ConfHyps Σ G -> Covers Σ prog G -> Obligations Σ prog Kb rank Rb -> TotalProv Σ prog ->
     DRun (@init K Σ C) [] ins γ rs ->
     (* eventually: every schedule of lifecycle steps from [γ] is finite *)
-    Acc (LStepRel K_eq_dec Σ prog Kb) γ /\
+    NoInfiniteRun K_eq_dec Σ prog γ /\
     forall γ', LRun γ γ' -> quiet K_eq_dec Σ prog γ' ->
       (* stays: no lifecycle rule applies, and the state is settled *)
       settled Σ prog γ' /\
