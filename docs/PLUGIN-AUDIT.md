@@ -215,7 +215,7 @@ C2 的主体是"读未注入的服务，按它在不在决定登记什么"，与
 
 | 扩展 | 插件要做的 | 运行时或宿主要提供的 | 换来的层 |
 |---|---|---|---|
-| 可选依赖 (`xsum_*`) | 把"按服务在不在分支"的启动写成按在场集选变体；每个变体都完整提供 (`XTotal`)；秩沿可选依赖边也递增 | 声明式可选依赖，并在依赖出现或消失时重载 fiber。Cordis 现在没有，这是对它的建议 (差异 m) | 0–3。第 3 层要求子组件 (被 spawn 的、处理器) 不声明可选依赖 |
+| 可选依赖 (`xsum_*`) | 把"按服务在不在分支"的启动写成按在场集选变体；每个变体都完整提供 (`XTotal`)；秩沿可选依赖边也递增 | 声明式可选依赖，并在依赖出现或消失时重载 fiber。Cordis 现在没有，这是对它的建议 (差异 m) | 0–3。子组件 (被 spawn 的、处理器) 也可以声明可选依赖 (E1f) |
 | 编排者 (`orch_*`、`osum_confluence`) | 只经 loader 条目编排 (写条目，由 loader 协调)；输入有限；存活组件只由配置决定 (O3)；不在自己的启动程序里自我重启 | loader 的条目接口 (已有)；包的安装与下载属于外部世界，不在模型内 | 0–3。第 3 层只要求存活组件相同，顺序可以不同 |
 | 交集生命期 (`isum_*`) | 挂在 agent 上的效应写成插件的反应子 fiber，依赖该 agent 的条目键 | 每个 agent 的上下文暴露成一个键 ("条目即键")；`agent/created` 这类事件带上 agent id，能按载荷运行处理器 | 0–2，另有包含性质：效应在插件与 agent 两者的生命期之内，agent 卸载被守卫停住直到效应撤销。合流与核心一样不含运行期反应 |
 
@@ -245,7 +245,7 @@ C2 的主体是"读未注入的服务，按它在不在决定登记什么"，与
 | ds-harness-remote | 编排者、可选依赖 | `disableLegacyLoaderEntries` 经 loader 条目 (113193-113201)；自更新 `pluginManager.updateBundle(self)` (112266) 经宿主重组 profile，也在模型内；按 `connection`/`subprocess`/`schedule`/`webApp` 分支用可选依赖。但 `dshRemoteClient` 只在有 `connection` 时 provide (112870-112898)，违反"每个变体完整提供" (`XTotal`)，要改为无条件 provide 或放进 inject 子 fiber；换服务器时 dispose 启动期效应 (112804) 仍违反 C4 | 2 | 2 |
 | dsh-ops | 交集生命期 | 五处 `agent.ctx.plugin` 与每个 agent 的 `tools.restrict` 改为依赖 agent 条目键的反应子 fiber；仍需宿主提供 `tools/change` 事件取代 `internal/dispatch`。客户端的 `installBundle('dsh-win-pwsh7')` 经宿主重组 profile，在模型内 | 2 | 2，扩展部分已证 |
 | dsh-windows-mcp | 交集生命期 | 每个 agent 的 `restrict` (515-524) 现在只在 `agent/disposed` 时释放，插件卸载时泄漏 (566)；改为反应子 fiber 后两个方向都撤销。deny 集合随当时的工具集变 (459-485)，是状态相关的逆，但合流本来就不覆盖反应。另需修 6 处丢弃的路由 disposer。安装器直接改写 `cordis.patch.yml` (dependency.js:617-675) 是配置改动，由 loader 在下次启动 (或下次 `reconcileProfile`) 执行，在模型内；但它绕过 plugin-manager 的文件锁 | 2 | 2，扩展部分已证 |
-| dsh-mobile-plugin | 可选依赖 (只到第 2 层) | 唯一真正依赖时机的分支在被 spawn 的"代"里 (impl.js:254-268)，子组件不能声明可选依赖，第 3 层要改成静态 inject 子 fiber；外壳换代时 dispose 自己 spawn 的子 fiber (runtime.js:304,453,465,605) 仍违反 C4；仍需宿主的路由分发原语取代对 `webServer.register` 的猴补丁。手机端触发的 `installBundle`/`updateBundle` 经宿主重组 profile，在模型内 | 1 到 2 | 1 到 2，不变 |
+| dsh-mobile-plugin | 可选依赖 | 唯一真正依赖时机的分支在被 spawn 的"代"里 (impl.js:254-268)。原先子组件不能声明可选依赖，E1f 之后可以，这一处不再挡第 3 层；外壳换代时 dispose 自己 spawn 的子 fiber (runtime.js:304,453,465,605) 仍违反 C4；仍需宿主的路由分发原语取代对 `webServer.register` 的猴补丁。手机端触发的 `installBundle`/`updateBundle` 经宿主重组 profile，在模型内 | 1 到 2 | 1 到 2，不变 |
 | dsh-prime-memory | 可选依赖 | `settings` 挂载取决于它此刻在不在、是哪一代接口 (settings.js:199-247)，可选依赖的重载正好取代现在靠 `internal/service` 补救的做法；数据目录仍属外部世界 | 2 | 2，但不再需要 `internal/service` |
 | dsh-image-gen | 可选依赖 (客户端) | 客户端按 `configForms` 在不在选设置作用域 (client.js:132092-132094)，用可选依赖或两个静态 inject 子 fiber；宿主不需要 | 2 | 2 |
 | dsh-whale-widget、dsh-plugin-wallpaper-engine | 可选依赖 (可选) | 为了不在旧宿主上停在 PENDING 而软读 (`deepseekAccount`、客户端的 `locale`/`theme` 等)，声明成可选依赖即可让 S1 成为 ✓；第 3 层的障碍 (配置文件、跨 profile 自检) 属外部世界 | 2 / 3 | 不变 |

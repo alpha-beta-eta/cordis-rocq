@@ -388,7 +388,7 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 | 随 group 停、随 group 回 | 发出执行的终态 (quiet、无失败) 里,成员 Active 当且仅当有 Active 的 fiber 提供 `gk`,且它声明的其他键都由 Active 的 fiber 提供。group 停下,成员就停;group 回来,成员也回来,不需要任何输入点名它们。(定理只刻画终态,"停""回"是把它用在两个终态上的读法;"group"指提供 `gk` 的 fiber,只有 `gk` 只由 group 提供时才是 group,定理不假设这一点) | `group_scope` |
 
 与 spawn 子 fiber 的差别只在卸载次序:这里所有成员先停,group 才开始撤销;spawn 的子 fiber 则在父 fiber 按 LIFO 撤到对应的
-`USpawn` 项时逐个退出。两者的终点相同。
+`USpawn` 项时逐个退出。两者的终点应当相同，但这是推理，没有定理把两种读法联系起来。
 
 **按 spawn 嵌套的严格版本 (`Ext/Nested.v`、`Ext/NestedEx.v`,已形式化)。** 成员是 group fiber 的 spawn 子 fiber。障碍在于:按 id 对账要从
 累加器中间撤掉子 fiber,而 `WF` 要求子 fiber 在父累加器里有对应的 `USpawn` 项,`SLInv` 要求 Active fiber 的 spawn 项都活着

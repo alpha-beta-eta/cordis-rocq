@@ -6,7 +6,7 @@
 | # | 路线 | 当前取舍 | 状态 |
 |---|---|---|---|
 | 1 | 形式化 Cordis 论文 | 主线 | 核心完成，后续投入在调研课题上 |
-| 2 | 重构 Cordis 论文 | 进行中 | 笔记停在 R7 与三项扩展，落后于第 1 条 |
+| 2 | 重构 Cordis 论文 | 进行中 | 笔记到 R7、三项扩展（含 E1f、E2a–E2d）、键的卫生、错误处理、贡献与分层；调研课题未写 |
 | 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；差异 c 的一部分已提为 cordis#358，其余建议未反馈 |
 | 4 | 插件审计 | 进行中 | 枚举与插桩都已做，另加静态扫描、线性一致性、预测 |
 | 5 | 按构造保证插件性质（EDSL） | 进行中 | 语言、运行时、三个改写插件都有 |
@@ -45,7 +45,10 @@
   - 附录 B：服务的等价；
   - 附录 C：逐条对照论文；
   - 附录 D：Rocq 定理对应表。
-- `dsh1.rkt`：三项扩展，以及按扩展给插件重新分层。
+- `dsh1.rkt`：三项扩展，以及按扩展给插件重新分层；12-03 补上 E1f、监督者、发出编排的 fiber、group 的对账。
+- `dsh2.rkt`（12-03）：键的卫生（keys/），含词法模拟与组合。
+- `dsh3.rkt`（12-03）：错误处理（errors/）：失败按视图记录、合流包含失败、接纳队列、外部读取、资源释放失败。
+- `dsh4.rkt`（12-03）：贡献键、受限的操作库、分层（CONTRIB.md、OPLIB.md、LAYERS.md）。
 - `dsh.rkt`：更早的一版，只有"可撤销效应"和"反应式余效应"两节。
 - 仓库里的 [RULES.md](RULES.md) 与 `dsh0.rkt` 讲的是同一套内容；`layers/` 是演算的七层 Racket 讲解。
 
@@ -53,7 +56,7 @@
 - 补上 11-30 以后的成果：
   - `ProvCheck`、`Waits`、`Structured`（含 `blame_chain`）、`Predict`、`ESR`；
   - `Supervisor`、`RecoveryDep`、`TwoPhase`、`NoMigration`、`Reversible`；
-  - keys/、errors/、贡献模型、`Layer.v`。
+  - keys/、errors/、贡献模型与 `Layer.v` 已分别进 dsh2、dsh3、dsh4。
   
   其中哪些进笔记，哪些只留在仓库，要先定。
 - 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
