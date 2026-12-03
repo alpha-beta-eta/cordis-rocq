@@ -180,11 +180,10 @@ select x := 候选中优先级最高者；
   成功，并到达相关的状态（`sim_kstep`）。克隆表的秩只要求 `LexicalAbove`：c spawn c'，或 c 导出某个名字而 c'
   公开地使用它。私有提供者与不是它后代的 `Local` 消费者之间没有边，"包装后再遮蔽"（同一组件依赖 `Local y` 又私有地
   提供 y）也不产生 `KAbove c c`。前提是这个秩递增、有界，每个克隆的祖先是合法上下文，加上 `kSub`；得到源表的
-  进展（`lexical_quiet_settled`）与编排交错的合流（`lexical_dynamic_agree`、`lexical_dynamic_confluence`、
+  进展（`lexical_quiet_settled`）、生命周期步的终止（`lexical_termination`、`lexical_no_infinite_run`）与编排交错的合流（`lexical_dynamic_agree`、`lexical_dynamic_confluence`、
   `lexical_static_assembly`，结论是源表 `norm` 上的 `AgreeL` 与 `select`、`tied` 相同）。服务义务 `HRI`、`HCom` 对
   克隆表的 `prog'` 陈述，在那里同名的私有提供分属不同的键。`ScopedLexicalSimExamples.v` 对那张两分支的表证明了
-  全部前提（`two_branch_progress`、`two_branch_confluence`）。终止仍只对克隆表陈述
-  （`contextual_clones_terminate`）；不含编排的 `kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表，
+  全部前提（`two_branch_progress`、`two_branch_termination`、`two_branch_confluence`）。不含编排的 `kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表，
   `lexical_static_assembly` 覆盖从头加载的情形。
 - **同一棵树里不能导出给自己用。** 由 `kSub` 与秩：一个组件导出 y，与它这个名字的任何 `Global y` 消费者不能有公共
   祖先（例如兄弟）。这不只是证明上的限制：若 p 以 `Global y` 依赖、又 spawn 一个导出 y 且优先级更高的 e，e 一旦

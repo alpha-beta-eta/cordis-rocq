@@ -5,7 +5,7 @@
     children each privately provide the name the other reads from its own
     ancestor. Here every hypothesis of [lexical_quiet_settled] and
     [lexical_dynamic_agree] ([ScopedLexicalSim.v]) is proved for that
-    table, so keys progress and keys confluence hold for it.
+    table, so keys progress, termination and confluence hold for it.
 
     The clones: [Root c] for every component inserted at the top, and the
     two children [Left] (component 2 under 0) and [Right] (component 3
@@ -135,6 +135,15 @@ Module TwoBranches.
              clone_eq_dec branch_rank 1 every rank_increases rank_bounded contexts sub γ).
   Qed.
 
+  (** Termination of lifecycle steps for the two branches. *)
+  Theorem two_branch_termination γ :
+    KReachable Nat.eq_dec Σ source_table γ -> Acc (KLStepRel Nat.eq_dec Σ source_table 2) γ.
+  Proof.
+    exact (lexical_termination Nat.eq_dec Nat.eq_dec Σ source_table source clone_ancestry child slot Root
+             child_source child_ancestry (fun _ => eq_refl) (fun _ => eq_refl) root_slot
+             clone_eq_dec branch_rank 1 every rank_increases rank_bounded contexts 2 bounded_bodies γ).
+  Qed.
+
   (** Keys confluence under interleaved orchestration for the two branches. *)
   Theorem two_branch_confluence ins1 ins2 γ1 γ2 rs1 rs2 :
     KDRun Nat.eq_dec Σ source_table initial [] ins1 γ1 rs1 ->
@@ -157,4 +166,5 @@ Module TwoBranches.
 End TwoBranches.
 
 Print Assumptions TwoBranches.two_branch_progress.
+Print Assumptions TwoBranches.two_branch_termination.
 Print Assumptions TwoBranches.two_branch_confluence.

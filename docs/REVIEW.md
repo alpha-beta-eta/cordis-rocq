@@ -584,16 +584,20 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
 | 定理 | 结论 |
 |---|---|
 | `lexical_quiet_settled` | 源表可达且 quiet 的状态 settled |
+| `lexical_termination`、`lexical_no_infinite_run` | 从源表的可达状态出发,生命周期步单独不能无限进行(源表的 `KLStepRel` 上 `Acc`;不存在无限序列) |
 | `lexical_dynamic_agree` | 源表上两次编排交错的执行,存活组件次序相同、都 quiet 且无失败,则终态 `norm` 上 `AgreeL`,`select`、`tied` 相同 |
 | `lexical_dynamic_confluence`、`lexical_static_assembly` | 同一输入的两次执行;与从头加载的执行比较 |
 
 **实例(`keys/theories/ScopedLexicalSimExamples.v`)。** `ScopedLexicalExamples` 中两个分支的表:组件 2 私有地提供 1、读祖先 0
 的 0;组件 3 私有地提供 0、读祖先 1 的 1。按名秩不存在(`unqualified_rank_is_impossible`)。克隆取 `Root c`(顶层插入的每个组件)、
 `Left`(0 之下的 2)、`Right`(1 之下的 3),`roots` 取全体,秩取 `branch_rank`。全部前提都证了:没有导出名,`LexicalAbove` 只沿
-spawn;没有全局依赖,`kSub` 平凡;表里没有操作,`HRI`、`HCom` 空真。`two_branch_progress`、`two_branch_confluence` 是
+spawn;没有全局依赖,`kSub` 平凡;表里没有操作,`HRI`、`HCom` 空真。`two_branch_progress`、`two_branch_termination`、`two_branch_confluence` 是
 `Closed under the global context`。
 
-**没有做的。** 终止仍只对克隆表陈述(`contextual_clones_terminate`;模拟是逐步的,转回源表不难,没有写)。不含编排的
+**终止。** 源表的一个生命周期步对应克隆表的一个生命周期步(`lifecycle_map`),克隆表的 `Acc` 沿 `R` 回到源表(`acc_back`),
+不需要 `kSub`。
+
+**没有做的。** 不含编排的
 `kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表。实例的表没有操作,`HRI`、`HCom` 在有操作的表上要另证。
 
 **对 cordis-lint 的影响。** 只新增了两个文件,已有定理的陈述都没变,lint 引用的 `ScopedLexicalRank` 等不受影响。lint 的

@@ -23,6 +23,8 @@
     from related reachable states, the two extended steps both fail or
     both succeed into related states. Then:
     - [lexical_quiet_settled]: progress for the source table;
+    - [lexical_termination], [lexical_no_infinite_run]: termination of
+      lifecycle steps for the source table;
     - [lexical_dynamic_agree] and its corollaries: confluence under
       interleaved orchestration for the source table.
     The rank obligation is [LexicalAbove] on base components, which
@@ -1918,6 +1920,71 @@ Section LexicalSim.
 
     Lemma rkTotal a y : In y (xprovs Σ rtab a) -> AllDoneProv Σ y (xbody Σ (rtab a)).
     Proof. exact (rekey_table_preserves_total_provision N_eq_dec Σ source_table source ancestry child slot kTotal a y). Qed.
+
+    (** Termination for the source table: a lifecycle step of the source
+        is matched by one of the renamed table, which terminates. *)
+    Lemma rktinv_reachable (δ : RState) : KReachable name_eq Σ rtab δ -> KTInv name_eq Σ rtab Kb δ.
+    Proof.
+      intros [ls H].
+      assert (G : forall δ0, KTInv name_eq Σ rtab Kb δ0 -> krun name_eq Σ rtab δ0 ls = Some δ ->
+                             KTInv name_eq Σ rtab Kb δ).
+      { clear H; induction ls as [|ℓ ls IH]; cbn; intros δ0 I0 H0.
+        - injection H0 as <-; exact I0.
+        - destruct (rkstep δ0 ℓ) as [δ1|] eqn:Hs; [|discriminate].
+          exact (IH δ1 (ktinv_step name_eq Σ clone_eq_dec rtab Kb rkHK δ0 δ1 ℓ I0 Hs) H0). }
+      exact (G _ (ktinv_init name_eq Σ rtab Kb) H).
+    Qed.
+
+    Lemma acc_back (δ : RState) :
+      Acc (KLStepRel name_eq Σ rtab Kb) δ -> KTInv name_eq Σ rtab Kb δ ->
+      forall γ : SState, Bundle γ δ -> Acc (KLStepRel N_eq_dec Σ source_table Kb) γ.
+    Proof.
+      intros A; induction A as [δ _ IH]; intros I γ B.
+      constructor; intros γ1 (_ & n & ℓ & Hin & H).
+      pose proof (sim_kstep γ δ ℓ B) as S; rewrite H in S.
+      destruct (rkstep δ (mapl ℓ)) as [δ1|] eqn:E; cbn in S; [|contradiction].
+      apply (IH δ1); [| exact (ktinv_step name_eq Σ clone_eq_dec rtab Kb rkHK δ δ1 _ I E) | exact S].
+      exact (conj I (ex_intro _ n (ex_intro _ (mapl ℓ) (conj (lifecycle_map n ℓ Hin) E)))).
+    Qed.
+
+    Theorem lexical_termination (γ : SState) :
+      KReachable N_eq_dec Σ source_table γ -> Acc (KLStepRel N_eq_dec Σ source_table Kb) γ.
+    Proof.
+      intros Rg; destruct (sim_reachable γ Rg) as (δ & Rd & B).
+      apply (acc_back δ); [| exact (rktinv_reachable δ Rd) | exact B].
+      exact (ktermination_reachable name_eq Σ clone_eq_dec rtab Kb rkHK (fun a => rank (source a)) Rb rHrank
+               (fun a => bounded (source a)) δ Rd).
+    Qed.
+
+    (** No infinite sequence of lifecycle steps of the source table. *)
+    Corollary lexical_no_infinite_run (γ : SState) :
+      KReachable N_eq_dec Σ source_table γ ->
+      ~ exists g : nat -> SState, g 0 = γ /\
+          forall i, exists n ℓ, In ℓ (@lifecycle_labels C n) /\ skstep (g i) ℓ = Some (g (S i)).
+    Proof.
+      intros Rg (g & G0 & Gs).
+      assert (Rch : forall i, KReachable N_eq_dec Σ source_table (g i)).
+      { induction i as [|i IH]; [rewrite G0; exact Rg|].
+        destruct IH as [ls Hl], (Gs i) as (n & ℓ & _ & H).
+        exists (ls ++ [ℓ]); revert Hl; generalize (@init SK Σ SX) as γ0.
+        induction ls as [|ℓ0 ls IHl]; cbn; intros γ0 Hl.
+        - injection Hl as ->; rewrite H; reflexivity.
+        - destruct (skstep γ0 ℓ0); [exact (IHl _ Hl) | discriminate]. }
+      assert (A : forall x, Acc (KLStepRel N_eq_dec Σ source_table Kb) x -> forall i, g i = x -> False).
+      { intros x Hx; induction Hx as [x _ IHx]; intros i Ei.
+        refine (IHx (g (S i)) _ (S i) eq_refl).
+        rewrite <- Ei; split; [|exact (Gs i)].
+        destruct (Rch i) as [ls Hl].
+        assert (G : forall γ0, KTInv N_eq_dec Σ source_table Kb γ0 ->
+                               krun N_eq_dec Σ source_table γ0 ls = Some (g i) ->
+                               KTInv N_eq_dec Σ source_table Kb (g i)).
+        { clear Hl; induction ls as [|ℓ ls IH]; cbn; intros γ0 I0 H0.
+          - injection H0 as <-; exact I0.
+          - destruct (skstep γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
+            exact (IH γ1 (ktinv_step N_eq_dec Σ C_eq_dec source_table Kb kHK γ0 γ1 ℓ I0 Hs) H0). }
+        exact (G _ (ktinv_init N_eq_dec Σ source_table Kb) Hl). }
+      exact (A γ (lexical_termination γ Rg) 0 G0).
+    Qed.
 
     (** Confluence under interleaved orchestration, for the source table. *)
     Theorem lexical_dynamic_agree ins1 ins2 (γ1 γ2 : SState) rs1 rs2 :
