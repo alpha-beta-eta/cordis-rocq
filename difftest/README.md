@@ -43,6 +43,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `ExtractKeys.v`、`keys/` | rt.js 的键卫生模式对 `keys/theories/Scoped.v` 的 `kstep`，见下文"rt.js 键卫生对拍" |
 | `ExtractContrib.v`、`contrib/` | rt.js 的贡献键推导 (`resolveContrib`、`chainContrib`) 对 `Contrib.v`、`ContribOrder.v` 的 `resolve`、`parties`、`chain`，见下文"贡献键推导的对拍" |
 | `ExtractKeysExt.v`、`keysext/` | rt.js 的键卫生与可选依赖、交集生命期的组合，对 `keys/theories/KeysOptional.v` 的 `kostep` 与 `KeysIntersect.v` 的 `kistep`，见下文"键卫生组合的对拍" |
+| `ExtractCompose.v`、`compose/` | 不经 rt.js：每种小语言（核心、键、可选依赖、交集生命期）的程序与它所在的组合（`kstep`、`kostep`、`kistep`）锁步走遍有界的全部交错，见下文"小语言在组合里" |
 | `ExtractLayer.v`、`layers/` | rt.js 的分层所有者 (`edsl/runtime/layers.js`) 在随机调度下的每一步，对 `Layer.v` 的 `eff_val`、`lparties`、`eff_wrap`，见下文"分层的对拍" |
 
 ## 怎样对应
@@ -445,6 +446,75 @@ sh layers/run.sh 20000 1      # 随机运行次数, 种子
 `outside: [插件（插件号 + 1）mod 3]`，所以插件 0、1、2 可以成环；`ExtractLayer.v` 的 `louter` 用同一个编码。greet 与 mix 改用 `eff_wrap_c`、
 `eff_comb_c` 核对，每步再核对是否打破了环（`cbroken_at`）。20 000 次运行、631 121 个快照（打破环的 142 个）全部一致。变异检查（300 次运行）：
 忽略声明 217 处不一致，改成从外往里搭 103 处。
+
+## 小语言在组合里（2026-12-03）
+
+```sh
+sh compose/run.sh 3                        # 编排预算 3, 约 15 秒
+COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试本身 (swap / react / undo)
+```
+
+这一节不碰 rt.js，只对拍演算自己。DIRECT-SEMANTICS.md 第 6 节借了扩展直接语义的两条检验：片段的组合次序无关；小语言的
+程序在大语言里意义不变（稳定指称）。我们只有 `KeysAsync.v` 有两种次序可比，已证相等（`ka_tables`）。第二条只证了单步
+（`kostep_conservative`、`kistep_conservative`，前提 `Unchosen`、`Resolved` 没有证明沿执行保持）和一对（`ScopedCons.v`：核心
+在键里）。这里把涉及的每个步进函数抽取到同一个实例上（`ExtractCompose.v`），让每种小语言的程序与它的组合锁步执行：
+
+| 小语言 | 组合 | 组件库 |
+|---|---|---|
+| 核心 `step` | 键 `kstep`；键 × 可选依赖 `kostep`；键 × 交集生命期 `kistep` | 核心库（P、C、C2、F、Pw、Q → R、Sp → Ch） |
+| 键 `kstep` | `kostep`；`kistep`（无处理器） | 键库（私有名 V → K、并列与更高的导出者 H、M、D 与 H 同实例 id、继承选择的 PS → KS） |
+| 键 `kstep`，带处理器、不带 `own` | `kistep` | Wd 声明 agent 0 的条目，反应子 fiber 在 0 处继承得到、在 1 处继承不到 |
+| 可选依赖 `Optional.xstep` | `kostep` | O、O2、Po → Qo（父 fiber 声明可选名）、Pn → Qo（不声明） |
+| 交集生命期 `Intersect.istep` | `kistep` | agent A0、A1，处理器族 W，A1 的依赖者 Q |
+
+小语言的组件在组合里读作：提供的名字全部导出，依赖全部是 `Global`，与 `ScopedCons.v` 相同。
+
+**怎样走。** `compose/check.ml` 从两边的初始状态出发宽度优先地走遍所有交错：每个状态上把每个 fiber 的每个生命周期标签，
+以及预算之内的编排标签（insert、dispose、restart、reset、在载荷 0 或 1 处 react）同时交给两边。两边都拒绝，什么也不做；
+一边拒绝，记一次分歧；两边都走，比较投影，相同才从那里继续。投影读每个 fiber（基组件、父 fiber、dispose 标记、生命的种类、
+错误、撤销栈的长度、下一条指令及其名字、视图里的名字与 pid）与每个绑定（名字、所有者、排序后的贡献），键 `(s, y)` 读作名字 `y`。
+走过的状态按（投影，剩余预算）去重。分歧按（种类，标签，组件）归类，每类给出最短见证。
+
+**已知的差别。** 分歧按原因认出来，不靠名单（共六种，own 见结果）：
+
+- conflict：核心拒绝第二个提供同一名字的组件，键给每个 fiber 自己的键（cordis#358 一族；`ScopedCons.v` 的第一处）；
+- taken：键拒绝已被占用的实例 id（第二处）；
+- displaced：视图里有提供者已不可见时，键不走它的惰性步（第三处）；
+- parent undeclared：父 fiber 不声明子 fiber 的可选名时，`kostep` 的子 fiber 读作缺席（键的原则：子 fiber 从不选择，
+  11-30 对拍 rt.js 后定下的），`Optional.xstep` 的子 fiber 自己选；
+- child waits：继承来的选择过时之后，`kostep` 的子 fiber 等父 fiber 带着子树重来，`Optional.xstep` 的子 fiber 重新选择。
+
+**结果。** 预算 3，8 组对拍，没有无法解释的分歧：
+
+| 对拍 | 状态 | 交给两边的步 | 已知的差别 |
+|---|---|---|---|
+| 核心 ⊂ 键 / 键 × 可选依赖 / 键 × 交集生命期 | 各 33 613 | 各 66 186 | 各 1 037（conflict 390、taken 367、displaced 280） |
+| 键 ⊂ 键 × 可选依赖 / 键 × 交集生命期（无处理器） | 各 58 978 | 各 117 106 | 0 |
+| 带处理器的键 ⊂ 键 × 交集生命期 | 926 | 1 757 | 0 |
+| 可选依赖 ⊂ 键 × 可选依赖 | 76 471 | 192 899 | 18 562（parent undeclared 16 128、taken 1 508、conflict 878、child waits 42、displaced 6） |
+| 交集生命期 ⊂ 键 × 交集生命期 | 3 789 | 7 564 | 147（taken 139、displaced 8） |
+
+预算 4 同样没有无法解释的分歧：核心各 3 277 233 个状态、9 074 705 步（已知 212 151）；键各 5 826 137 个状态、
+14 843 964 步（0）；带处理器的键 5 859 个状态、13 757 步（own 39）；可选依赖 4 183 839 个状态、13 280 729 步（已知 1 740 192，
+种类与预算 3 相同）；交集生命期 50 316 个状态、122 752 步（已知 4 122）。
+
+带处理器的那一组到预算 4 才出现第六种已知差别：
+
+- own：反应子 fiber 依赖父 fiber 没有声明的导出名（Wd 在 1 处的处理器依赖 agent 1 的条目）。`kistep` 让它自己选（`own`），
+  只按键的规则走的一边让它等。要先插入 A0、Wd、A1 三个组件再反应，预算 3 够不着。没有这一条解释时，同样的运行报 39 次
+  无法解释的分歧，所以它也顺带检查了测试能看见 `own`。
+
+读法：
+
+- 键的程序在两个组合里沿每条执行都与键一样走（0 处分歧），即 `kostep_conservative`、`kistep_conservative` 的单步结论在这些
+  执行上连成了整段，`Unchosen`、`Resolved` 在这里实际保持住了。带处理器时，两边只在 `own` 上分开，也就是反应子 fiber 继承不到的时候。
+- 核心程序在三个组合里的分歧完全相同，都是 `ScopedCons.v` 列出的三处：组合没有在键之外再改变核心程序的意义。
+- 可选依赖与交集生命期的程序进组合之后，只差在键本来就有的三处，加上可选依赖子 fiber 的两处（不选择、过时就等）。这两处是
+  键的原则带来的，不是组合引入的新行为；要在定理里陈述"可选依赖的程序在组合里不变"，前提就得排除它们，例如要求子 fiber 的
+  可选名由父 fiber 声明，并像 `ScopedCons.v` 那样把 child waits 当作一种允许的差别。
+
+变异检查（预算 3）：组合按相反的在场与否选程序体（swap）4 469 次无法解释的分歧，都在可选依赖一组；反应在另一个载荷处实例化
+（react）64 次，在两组带处理器的对拍里；组合丢掉程序体末尾的那个操作（undo）17 262 次，在所有用到组合的对拍里。
 
 ## 下一步
 
