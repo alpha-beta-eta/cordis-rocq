@@ -1,0 +1,160 @@
+(** * Progress and confluence for two branches with the same private names (review K3)
+
+    [ScopedLexicalExamples.unqualified_rank_is_impossible] shows that the
+    table [LexicalExamples.source_table] has no rank for [KAbove]: the two
+    children each privately provide the name the other reads from its own
+    ancestor. Here every hypothesis of [lexical_quiet_settled] and
+    [lexical_dynamic_agree] ([ScopedLexicalSim.v]) is proved for that
+    table, so keys progress and keys confluence hold for it.
+
+    The clones: [Root c] for every component inserted at the top, and the
+    two children [Left] (component 2 under 0) and [Right] (component 3
+    under 1). Every clone has a valid context with [roots] the whole
+    table (a top-level 2 reads no ancestor; its Local dependency stays
+    vacant). The rank is [branch_rank]: [LexicalAbove] holds only along
+    spawns, because no component exports a name. The table has no
+    operation, so no two operations meet and [HRI], [HCom] hold
+    vacuously. *)
+
+From Stdlib Require Import List PeanoNat Lia.
+From Cordis Require Import Prelude Service ServiceSeq Calculus Progress Termination Confluence Recovery
+  Dynamic SpawnConf Services.Registry.
+From CordisKeys Require Import Scoped ScopedTerm ScopedLexicalRank ScopedProgress ScopedSpawn ScopedDynamic
+  ScopedLexicalSim ScopedLexicalExamples.
+Import ListNotations.
+
+Module TwoBranches.
+  Import LexicalExamples.
+
+  Inductive Clone := Root (c : nat) | Left | Right.
+
+  Definition clone_eq_dec (a b : Clone) : {a = b} + {a <> b}.
+  Proof. decide equality; apply Nat.eq_dec. Defined.
+
+  Definition source a := match a with Root c => c | Left => 2 | Right => 3 end.
+  Definition clone_ancestry a := match a with Root _ => [] | Left => [0] | Right => [1] end.
+  Definition child a b :=
+    match source a, b with 0, 2 => Left | 1, 3 => Right | _, _ => Root b end.
+  Definition slot := source.
+  Definition every (_ : nat) := True.
+
+  Lemma creates_cases a b : KSpawns Σ source_table a b -> (a = 0 /\ b = 2) \/ (a = 1 /\ b = 3).
+  Proof.
+    intros [Spawn|Reaction].
+    - destruct a as [|[|[|[|a]]]]; cbn [source_table component xbody put] in Spawn;
+        repeat match goal with Here : SpawnIn _ _ _ |- _ => inversion Here; subst; clear Here end; auto.
+    - destruct a as [|[|[|[|a]]]]; inversion Reaction.
+  Qed.
+
+  Lemma child_source a b : KSpawns Σ source_table (source a) b -> source (child a b) = b.
+  Proof. intros H; apply creates_cases in H as [[E ->]|[E ->]]; unfold child; rewrite E; reflexivity. Qed.
+
+  Lemma child_ancestry a b : KSpawns Σ source_table (source a) b ->
+    clone_ancestry (child a b) = source a :: clone_ancestry a.
+  Proof.
+    intros H; apply creates_cases in H as [[E ->]|[E ->]]; unfold child; rewrite E;
+      destruct a as [c| |]; cbn in E |- *; subst; reflexivity || discriminate.
+  Qed.
+
+  Lemma root_slot c : slot (Root c) = xinst Σ (source_table c).
+  Proof. destruct c as [|[|[|[|c]]]]; reflexivity. Qed.
+
+  Lemma rank_increases a b :
+    LexicalAbove Nat.eq_dec Σ source_table every a b -> branch_rank a < branch_rank b.
+  Proof.
+    intros [Spawn|(name & Export & _)].
+    - apply creates_cases in Spawn as [[-> ->]|[-> ->]]; vm_compute; lia.
+    - destruct a as [|[|[|[|a]]]]; inversion Export.
+  Qed.
+
+  Lemma rank_bounded c : branch_rank c <= 1.
+  Proof. unfold branch_rank; destruct (c <? 2); lia. Qed.
+
+  Lemma contexts a : ContextOf Σ source_table every (source a) (clone_ancestry a).
+  Proof.
+    destruct a as [c| |]; cbn [source clone_ancestry].
+    - apply RootContext; exact I.
+    - apply ChildContext; [apply RootContext; exact I|]. left; apply spi_prov, spi_here.
+    - apply ChildContext; [apply RootContext; exact I|]. left; apply spi_prov, spi_here.
+  Qed.
+
+  Lemma no_globals c y : ~ In y (globals Σ source_table c).
+  Proof. destruct c as [|[|[|[|c]]]]; cbn; tauto. Qed.
+
+  Lemma sub c c' : KSpawns Σ source_table c c' ->
+    forall y, In y (globals Σ source_table c') -> In y (globals Σ source_table c).
+  Proof. intros _ y H; destruct (no_globals c' y H). Qed.
+
+  Lemma bounded_bodies c : Termination.Bounded Σ 2 (xbody Σ (source_table c)).
+  Proof. destruct c as [|[|[|[|c]]]]; cbn; repeat constructor. Qed.
+
+  Lemma total c y : In y (xprovs Σ source_table c) -> AllDoneProv Σ y (xbody Σ (source_table c)).
+  Proof. destruct c as [|[|[|[|c]]]]; cbn; intros H; intuition (subst; constructor). Qed.
+
+  Lemma well_behaved : forall a t, WellBehaved (Σ := Σ) a t.
+  Proof. exact (registry_well_behaved nat nat Nat.eq_dec). Qed.
+
+  Lemma undo_independent : forall (a : Op Σ) (t : nat) s1 s2 s1' s2' (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
+    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq g1 g2.
+  Proof.
+    intros [x v|x] t s1 s2 s1' s2' g1 g2 o1 o2; cbn.
+    - destruct (s1 x), (s2 x); try discriminate; intros [= _ <- _] [= _ <- _] z w; reflexivity.
+    - intros [= _ <- _] [= _ <- _] z w; reflexivity.
+  Qed.
+
+  Lemma token_independent : forall (a : Op Σ) (t t' : nat) (s : St Σ),
+    match run a t s, run a t' s with
+    | None, None => True
+    | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
+    | _, _ => False
+    end.
+  Proof.
+    intros [x v|x] t t' s; cbn; [destruct (s x)|]; cbn; try exact I; split; try reflexivity; intros z; reflexivity.
+  Qed.
+
+  Local Notation name_eq := (lexical_name_eq_dec Nat.eq_dec Nat.eq_dec).
+  Local Notation clone_table := (rekey_table Nat.eq_dec Σ source_table source clone_ancestry child slot).
+
+  (** The renamed table has no operation. *)
+  Lemma no_op x k a : ~ OpAt Σ k a (body Σ (prog' name_eq Σ clone_table x)).
+  Proof.
+    destruct x as [[[|[|[|[|c]]]]| |] s e l t]; cbn; intros H;
+      repeat match goal with Ho : OpAt _ _ _ _ |- _ => inversion Ho; subst; clear Ho end.
+  Qed.
+
+  Lemma no_copair k a b : ~ CoPair Σ (prog' name_eq Σ clone_table) k a b.
+  Proof. intros (x & _ & H & _); exact (no_op x k a H). Qed.
+
+  (** Keys progress for the two branches. *)
+  Theorem two_branch_progress γ :
+    KReachable Nat.eq_dec Σ source_table γ -> kquiet Nat.eq_dec Σ source_table γ ->
+    ksettled Nat.eq_dec Σ source_table γ.
+  Proof.
+    exact (lexical_quiet_settled Nat.eq_dec Nat.eq_dec Σ source_table source clone_ancestry child slot Root
+             child_source child_ancestry (fun _ => eq_refl) (fun _ => eq_refl) root_slot
+             clone_eq_dec branch_rank 1 every rank_increases rank_bounded contexts sub γ).
+  Qed.
+
+  (** Keys confluence under interleaved orchestration for the two branches. *)
+  Theorem two_branch_confluence ins1 ins2 γ1 γ2 rs1 rs2 :
+    KDRun Nat.eq_dec Σ source_table initial [] ins1 γ1 rs1 ->
+    KDRun Nat.eq_dec Σ source_table initial [] ins2 γ2 rs2 ->
+    scomps ins1 = scomps ins2 ->
+    kquiet Nat.eq_dec Σ source_table γ1 -> kquiet Nat.eq_dec Σ source_table γ2 ->
+    Confluence.NoFailed Σ γ1 -> Confluence.NoFailed Σ γ2 ->
+    AgreeL Σ (slab rs1 ins1) (slab rs2 ins2) (norm Nat.eq_dec Σ source_table γ1) (norm Nat.eq_dec Σ source_table γ2) /\
+    (forall y, select Nat.eq_dec Σ source_table γ1 y = select Nat.eq_dec Σ source_table γ2 y /\
+               tied Nat.eq_dec Σ source_table γ1 y = tied Nat.eq_dec Σ source_table γ2 y).
+  Proof.
+    exact (lexical_dynamic_agree Nat.eq_dec Nat.eq_dec Σ source_table source clone_ancestry child slot Root
+             child_source child_ancestry (fun _ => eq_refl) (fun _ => eq_refl) root_slot
+             branch_rank 1 every rank_increases rank_bounded contexts sub
+             2 bounded_bodies total well_behaved undo_independent token_independent
+             (fun k a b _ _ _ C => match no_copair k a b C with end)
+             (fun k a b _ _ C => match no_copair k a b C with end)
+             ins1 ins2 γ1 γ2 rs1 rs2).
+  Qed.
+End TwoBranches.
+
+Print Assumptions TwoBranches.two_branch_progress.
+Print Assumptions TwoBranches.two_branch_confluence.

@@ -109,8 +109,8 @@ select x := 候选中优先级最高者；
 重命名保持最近祖先、物理作用域、源名字、程序长度约束和 `AllDoneProv`。已满足加载守卫且目标键空闲时，
 导出的 `PProvide` 执行一次上游 `LStep`，在实际作用域下写入唯一的公开键，其余绑定不变。公开候选证明要求
 一对状态具有相同的 fiber 枚举、对应的源组件与实际作用域，以及对应键上的可见 PID。由此保持候选、优先级、
-并列和选择，子组件保持词法环境与继承的全局选择。使用这些定理建立源执行的模拟仍需证明根和子上下文的
-实际生成，以及每一步对相关状态关系的保持。
+并列和选择，子组件保持词法环境与继承的全局选择。源执行的模拟在
+[`ScopedLexicalSim.v`](theories/ScopedLexicalSim.v)：两张表锁步执行，进展与合流由此回到源表（见 2.5）。
 
 ### 1.5 卸载
 
@@ -172,9 +172,20 @@ select x := 候选中优先级最高者；
   可以任意。相遇因此是"同名的依赖者与提供者、同名的依赖者之间"，比 2.3 说的"解析到同一个导出键的依赖者"大。
 - **新增的静态义务**是 `kSub`（子组件的导出依赖父组件也声明，因为子 fiber 继承父 fiber 的选择）和按名字的秩
   `KAbove`。"私有依赖有祖先提供"不是前提：缺祖先时 `Local` 依赖读作永远不可见的 `([], y)`，安全地等待。
-- **秩按原始名字算。** `KAbove c c'`：c 提供（私有或导出）某个 c' 依赖的名字，或 c spawn c'。两个分支各有同名的
-  私有提供者时可能不存在秩（`ScopedLexicalExamples.unqualified_rank_is_impossible`），这时进展与全部合流定理都用
-  不上。词法证书（`ScopedLexicalRank.v`）只给出改名后那张表的终止，没有回到源表，也不覆盖进展与合流。
+- **秩按原始名字算；词法秩经模拟回到源表（2026-12-03）。** `KAbove c c'`：c 提供（私有或导出）某个 c' 依赖的
+  名字，或 c spawn c'。两个分支各有同名的私有提供者时可能不存在秩
+  （`ScopedLexicalExamples.unqualified_rank_is_impossible`），这时 `ScopedProgress`、`ScopedSpawn`、`ScopedDynamic`
+  的定理直接用不上。`ScopedLexicalSim.v` 补上了从词法克隆表回到源表的模拟：源状态与克隆表状态之间有关系 `R`
+  （fiber 一一对应，记录经 `psi` 对应，规范键上的绑定一致），从相关的可达状态出发，两边的扩展步同时失败或同时
+  成功，并到达相关的状态（`sim_kstep`）。克隆表的秩只要求 `LexicalAbove`：c spawn c'，或 c 导出某个名字而 c'
+  公开地使用它。私有提供者与不是它后代的 `Local` 消费者之间没有边，"包装后再遮蔽"（同一组件依赖 `Local y` 又私有地
+  提供 y）也不产生 `KAbove c c`。前提是这个秩递增、有界，每个克隆的祖先是合法上下文，加上 `kSub`；得到源表的
+  进展（`lexical_quiet_settled`）与编排交错的合流（`lexical_dynamic_agree`、`lexical_dynamic_confluence`、
+  `lexical_static_assembly`，结论是源表 `norm` 上的 `AgreeL` 与 `select`、`tied` 相同）。服务义务 `HRI`、`HCom` 对
+  克隆表的 `prog'` 陈述，在那里同名的私有提供分属不同的键。`ScopedLexicalSimExamples.v` 对那张两分支的表证明了
+  全部前提（`two_branch_progress`、`two_branch_confluence`）。终止仍只对克隆表陈述
+  （`contextual_clones_terminate`）；不含编排的 `kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表，
+  `lexical_static_assembly` 覆盖从头加载的情形。
 - **同一棵树里不能导出给自己用。** 由 `kSub` 与秩：一个组件导出 y，与它这个名字的任何 `Global y` 消费者不能有公共
   祖先（例如兄弟）。这不只是证明上的限制：若 p 以 `Global y` 依赖、又 spawn 一个导出 y 且优先级更高的 e，e 一旦
   Active，p 的选择就过时，p 重新加载会撤掉 e，选择又回到原来的导出者，如此往复（推理，没有机械检查）。所以一个插件包内部的服务只能由

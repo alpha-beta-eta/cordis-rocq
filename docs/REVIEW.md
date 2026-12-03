@@ -333,7 +333,7 @@ EXTENSIONS 一致;`xsum_*` 的打包与节前提一致。`xspawn_confluence`、`
 | — | keys 的 `kdynamic_confluence` | 无问题 | 对 `Examples.v` 的表证明了全部前提,代入一对调度不同、有并列与优先级、有私有键的真实执行 **[已验]** |
 | K1 | keys `HRI`、`HCom` | 前提偏强(已改,见第 6 节);DESIGN 2.3/2.4 夸大 | 相遇关系按名字、对全部 `XC` 记录计,私有键上的操作也算相遇,有程序满足核心版却不满足 keys 版 **[已验]** |
 | K2 | keys `kSub` + `Hrank` | 前提偏强(未写明) | 导出者与它的 Global 消费者不能有公共祖先:插件包内部不能用子插件导出的服务 **[已验]** |
-| K3 | keys `KAbove` | 前提偏强;README 夸大 | 秩按原始名字算,两个分支各有同名私有提供者的程序被进展与合流排除;词法证书只救了改名表的终止 **[已验]** |
+| K3 | keys `KAbove` | 前提偏强(已改,见第 10 节);README 夸大 | 秩按原始名字算,两个分支各有同名私有提供者的程序被进展与合流排除;词法证书只救了改名表的终止 **[已验]** |
 | F1 | errors 失败合流 | 夸大(已改,见第 9 节) | DESIGN 说一致"包括失败的标记与视图",定理只比较是否失败 |
 | F5 | `Queue.v`、ROUTES、errors/README | 文档不一致 | "#358 排队后只有一种结局"只有一条执行;穷举确认在该前缀后确实只有一种结局 **[已验]** |
 | F6 | errors 合流定理 | 文档不一致 | "从可达状态出发"要求前缀无 `O-React`,`vspawn_confluence` 还要 `SLInv vs0`(与核心相同,不可卸下) |
@@ -477,7 +477,8 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
   任意的记录,所以秩只能按名字算:两个分支的同名私有提供者,在任意 `env` 下都可能互为提供者与依赖者。要改成按作用域的秩,
   需要核心的秩义务只对可实现的组件成立(或者让 `prog'` 把不可实现的记录变成空组件,而"可实现"要能判定,`env` 由祖先组件
   决定,作用域里没有记下祖先的组件),再沿可达状态带着这个性质。这是 keys 的设计改动,不是局部修正;词法证书
-  (`ScopedLexicalRank.v`)是另一条路,还差回到源表的模拟。已在 keys/README 与 DESIGN 2.5 写明。
+  (`ScopedLexicalRank.v`)是另一条路,还差回到源表的模拟。已在 keys/README 与 DESIGN 2.5 写明。后来走了词法证书这条路,
+  补上了模拟,见第 10 节。
 - 第 2 节的几处较小的前提偏强(`nested_reachable` 带着多余的前提、`xHK`/`xTotal` 对所有 `T` 量化、`NoMigration` 的
   `UniformInv` 可能强于需要)本次没有动。
 
@@ -511,7 +512,7 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
 | K6 | keys/DESIGN 定理表注明 `O-Restart` 一支没有写出是哪个 fiber。定理未改(改它要动六处 `destruct`,收益小) |
 | K7 | keys/DESIGN 定理表注明 `kistep_conservative`、`kostep_conservative` 是单步结论,状态前提 `Resolved γ`、`Unchosen γ` 没有保持引理 |
 
-仍未处理:K3(第 6.3 节)、F1 的定理形式(把错误标记加进 `AgreeL`;后来见第 9 节)、第 1、2 节中列为提议而未改的几处(`Acc LStepRel`
+仍未处理:K3(第 6.3 节;后来见第 10 节)、F1 的定理形式(把错误标记加进 `AgreeL`;后来见第 9 节)、第 1、2 节中列为提议而未改的几处(`Acc LStepRel`
 的读法、`emit_agree` 不要求队列清空、`orch_recovery` 的存在形式、`Hygiene` 丢掉 `AgreeL` 等;后来见第 8 节)。
 
 ## 8. 第一轮偏弱的陈述(2026-12-03)
@@ -560,3 +561,43 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
 `vconfluence_failures`、`failed_same`。lint 钉住的子模块不变,更新时无需改动(未在 lint 中实际构建验证)。
 
 全部无公理;`errors/` 重新构建通过(核心、`keys/` 未改)。
+
+## 10. K3:词法秩回到源表(2026-12-03)
+
+**走的路。** 第 6.3 节列了两条路:让核心的秩义务只对可实现的组件成立,或者补词法克隆表到源表的模拟。这里补的是模拟,
+核心与已有的 keys 定理都没有改。
+
+**模拟(`keys/theories/ScopedLexicalSim.v`)。** 源表的状态 γ 与克隆表(`rekey_table`)的状态 δ 之间的关系 `R`:
+
+- fiber 在同样的名字下一一对应;源记录是克隆记录的像 `psi x`(基组件取 `source`,名字取 `original_name`);生命周期对应,
+  `Loading` 的程序是源子程序与它的改名各自的提升。
+- 克隆表的键 `(s, n')` 是规范的(`KeyOK`),指作用域为 s 的 fiber(若有)给 `original_name n'` 起的名字就是 n'。绑定对应
+  只在规范键上要求,与 fiber 无关(`r_bind1`、`r_bind2`)。
+
+扩展规则比较的键在可达状态中都是规范的:视图里的键有绑定(`wf_view`),自己作用域上的键由作用域唯一得到,新选的依赖指向在场
+的导出者。`sim_kstep`:从 `R` 相关、两边都满足 `WF` 与 `SI` 的状态出发,两边的扩展步同时失败或同时成功,并到达同样相关的状态。
+由此有 `sim_reachable`、`sim_kdrun`(带编排的执行),quiet、settled、无失败、终态的 `norm` 与 `AgreeL` 都沿 `R` 对应。
+
+**回到源表的结论。** 前提:秩在 `LexicalAbove` 上递增且有界,每个克隆的祖先是合法上下文(`ContextOf`),`kSub`;合流另要
+程序长度有界、提供完备与服务假设,其中 `HRI`、`HCom` 对克隆表的 `prog'` 陈述(同名的私有提供在那里是不同的键)。
+
+| 定理 | 结论 |
+|---|---|
+| `lexical_quiet_settled` | 源表可达且 quiet 的状态 settled |
+| `lexical_dynamic_agree` | 源表上两次编排交错的执行,存活组件次序相同、都 quiet 且无失败,则终态 `norm` 上 `AgreeL`,`select`、`tied` 相同 |
+| `lexical_dynamic_confluence`、`lexical_static_assembly` | 同一输入的两次执行;与从头加载的执行比较 |
+
+**实例(`keys/theories/ScopedLexicalSimExamples.v`)。** `ScopedLexicalExamples` 中两个分支的表:组件 2 私有地提供 1、读祖先 0
+的 0;组件 3 私有地提供 0、读祖先 1 的 1。按名秩不存在(`unqualified_rank_is_impossible`)。克隆取 `Root c`(顶层插入的每个组件)、
+`Left`(0 之下的 2)、`Right`(1 之下的 3),`roots` 取全体,秩取 `branch_rank`。全部前提都证了:没有导出名,`LexicalAbove` 只沿
+spawn;没有全局依赖,`kSub` 平凡;表里没有操作,`HRI`、`HCom` 空真。`two_branch_progress`、`two_branch_confluence` 是
+`Closed under the global context`。
+
+**没有做的。** 终止仍只对克隆表陈述(`contextual_clones_terminate`;模拟是逐步的,转回源表不难,没有写)。不含编排的
+`kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表。实例的表没有操作,`HRI`、`HCom` 在有操作的表上要另证。
+
+**对 cordis-lint 的影响。** 只新增了两个文件,已有定理的陈述都没变,lint 引用的 `ScopedLexicalRank` 等不受影响。lint 的
+`RealmRankBoundary.v` 用一张手工拆名的表 `lexical_split` 恢复秩;现在可以改为直接对源表引用 `lexical_quiet_settled`、
+`lexical_dynamic_agree`(未在 lint 中实际改动或构建)。
+
+全部无公理;核心、`errors/`、`keys/` 重新构建通过。

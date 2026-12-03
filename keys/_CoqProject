@@ -13,6 +13,8 @@ theories/ScopedDynamic.v
 theories/ScopedCons.v
 theories/Examples.v
 theories/ScopedLexicalExamples.v
+theories/ScopedLexicalSim.v
+theories/ScopedLexicalSimExamples.v
 theories/KeysAsync.v
 theories/KeysOptional.v
 theories/KeysIntersect.v
