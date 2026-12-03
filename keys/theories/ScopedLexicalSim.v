@@ -26,7 +26,10 @@
     - [lexical_termination], [lexical_no_infinite_run]: termination of
       lifecycle steps for the source table;
     - [lexical_dynamic_agree] and its corollaries: confluence under
-      interleaved orchestration for the source table.
+      interleaved orchestration for the source table;
+    - [lexical_spawn_confluence], [lexical_control_confluence]: two
+      lifecycle-only completions of an orchestrated start agree, with
+      spawns and service state, or at the control level without spawn.
     The rank obligation is [LexicalAbove] on base components, which
     imposes nothing between a private provider and a Local consumer that
     is not its descendant. The service obligations [HRI] and [HCom] are
@@ -38,10 +41,44 @@
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Progress Termination
-  Confluence Recovery SpawnConf Dynamic.
+  Confluence Recovery SpawnConf Dynamic Episode.
 From CordisKeys Require Import Scoped ScopedSafety ScopedTerm ScopedLexicalRank ScopedProgress
-  ScopedSpawn ScopedDynamic.
+  ScopedConf ScopedSpawn ScopedDynamic.
 Import ListNotations.
+
+(** The control invariant of [ScopedConf.v] holds along an orchestrated
+    execution of a table without spawn: lifecycle steps keep it
+    ([kstep_cinv]), and an orchestration input is a core step that is not
+    a reaction ([korch_core]). *)
+Section KDRunControl.
+  Context {N C : Type} (N_eq_dec : forall a b : N, {a = b} + {a <> b}).
+  Context (Σ : Service) (xprog : C -> @XComponent N Σ C).
+  Variable Kb : nat.
+  Hypothesis kHK : forall c, Termination.Bounded Σ Kb (xbody Σ (xprog c)).
+  Variable xrank : C -> nat.
+  Hypothesis Hrank : forall c c', KAbove Σ xprog c c' -> xrank c < xrank c'.
+  Hypothesis kNoSpawn : forall c c', ~ SpawnIn Σ c' (xbody Σ (xprog c)).
+  Hypothesis kTotal : forall c y, In y (xprovs Σ xprog c) -> AllDoneProv Σ y (xbody Σ (xprog c)).
+
+  Lemma kdrun_kcinv γ rs ins γ' rs' :
+    KDRun N_eq_dec Σ xprog γ rs ins γ' rs' -> KCInv N_eq_dec Σ xprog Kb γ -> KCInv N_eq_dec Σ xprog Kb γ'.
+  Proof.
+    induction 1 as [γ rs|γ rs ins n ℓ γ1 γ2 rs2 Hl Hs Rn IH|γ rs x ins ℓ γ1 γ2 rs2 Ho Hs Rn IH]; intros I.
+    - exact I.
+    - exact (IH (proj1 (kstep_cinv N_eq_dec Σ xprog Kb kHK xrank Hrank kNoSpawn kTotal γ γ1 n ℓ I Hl Hs))).
+    - apply IH. destruct I as [CI S0]. split.
+      + exact (cinv_step (key_eq_dec N_eq_dec) Σ (prog' N_eq_dec Σ xprog) Kb
+                 (HK' N_eq_dec Σ xprog Kb kHK) (NoSpawn' N_eq_dec Σ xprog kNoSpawn)
+                 (Total' N_eq_dec Σ xprog kTotal) γ γ1 _ (klab_not_react Σ xprog rs x ℓ γ Ho) CI
+                 (korch_core N_eq_dec Σ xprog γ γ1 rs x ℓ Ho Hs)).
+      + exact (si_kstep N_eq_dec Σ xprog γ γ1 ℓ (t_wf _ _ _ _ _ (c_t _ _ _ _ _ CI)) S0 Hs).
+  Qed.
+
+  Lemma kcinv_init : KCInv N_eq_dec Σ xprog Kb (@init (@Key N) Σ (@XC N C)).
+  Proof.
+    split; [exact (cinv_init (key_eq_dec N_eq_dec) Σ (prog' N_eq_dec Σ xprog) Kb)|exact (si_init N_eq_dec Σ xprog)].
+  Qed.
+End KDRunControl.
 
 Section LexicalSim.
   Context {N C : Type} (N_eq_dec : forall a b : N, {a = b} + {a <> b})
@@ -2049,6 +2086,130 @@ Section LexicalSim.
     Proof.
       intros R Rs; apply (lexical_dynamic_agree ins _ γ γs rs rss R Rs).
       rewrite scomps_static; reflexivity.
+    Qed.
+
+    (** ** Lifecycle-only completions of an orchestrated start
+
+        [kspawn_confluence] and [kcontrol_confluence] compare two
+        lifecycle-only runs from a common start that satisfies an
+        invariant. Here the start is the end of an orchestrated execution
+        of the source table (for example a prefix that only inserts
+        roots); the invariant then holds on the renamed side. *)
+    Lemma klrun_sim (γ γ' : SState) :
+      KLRun N_eq_dec Σ source_table γ γ' ->
+      forall δ, Bundle γ δ -> exists δ', KLRun name_eq Σ rtab δ δ' /\ Bundle γ' δ'.
+    Proof.
+      induction 1 as [γ|γ n ℓ γ1 γ2 Hl Hs Rn IH]; intros δ B.
+      - exists δ; split; [constructor|exact B].
+      - pose proof (sim_kstep γ δ ℓ B) as S; rewrite Hs in S.
+        destruct (rkstep δ (mapl ℓ)) as [δ1|] eqn:E; cbn in S; [|contradiction].
+        destruct (IH δ1 S) as (δ2 & Rn2 & B2).
+        exists δ2; split; [econstructor; [exact (lifecycle_map n ℓ Hl)|exact E|exact Rn2]|exact B2].
+    Qed.
+
+    (** Confluence with startup spawns and service state, for the source table. *)
+    Theorem lexical_spawn_confluence ins rs (γ0 γ1 γ2 : SState) :
+      KDRun N_eq_dec Σ source_table (@init SK Σ SX) [] ins γ0 rs ->
+      KLRun N_eq_dec Σ source_table γ0 γ1 -> KLRun N_eq_dec Σ source_table γ0 γ2 ->
+      kquiet N_eq_dec Σ source_table γ1 -> kquiet N_eq_dec Σ source_table γ2 ->
+      Confluence.NoFailed Σ γ1 -> Confluence.NoFailed Σ γ2 ->
+      Agree Σ (norm N_eq_dec Σ source_table γ1) (norm N_eq_dec Σ source_table γ2) /\
+      (forall y, select N_eq_dec Σ source_table γ1 y = select N_eq_dec Σ source_table γ2 y /\
+                 tied N_eq_dec Σ source_table γ1 y = tied N_eq_dec Σ source_table γ2 y).
+    Proof.
+      intros D L1 L2 Q1 Q2 NF1 NF2.
+      destruct (sim_kdrun _ _ _ _ _ D _ bundle_init) as (δ0 & D0 & B0).
+      assert (SL0 : SLInv Σ (@init RK Σ RX)) by (split; intros; discriminate).
+      destruct (kdrun_inv name_eq Σ rtab Kb rkHK (fun a => rank (source a)) rHrank rkTotal Hwb HUI HTI HRI HCom
+                  _ _ _ _ _ [] D0 (kledger_init Σ rtab) (pinv_init rdec Σ rprog' Kb) SL0 (si_init name_eq Σ rtab))
+        as (_ & P0 & S0 & I0).
+      destruct (klrun_sim γ0 γ1 L1 δ0 B0) as (δ1 & Rn1 & B1).
+      destruct (klrun_sim γ0 γ2 L2 δ0 B0) as (δ2 & Rn2 & B2).
+      destruct (kspawn_confluence name_eq Σ rtab Kb rkHK (fun a => rank (source a)) Rb rHrank
+                  (fun a => bounded (source a)) rkTotal rkSub Hwb HUI HTI HRI HCom
+                  δ0 δ1 δ2 P0 S0 I0 Rn1 Rn2 (kquiet_R γ1 δ1 B1 Q1) (kquiet_R γ2 δ2 B2 Q2)
+                  (nofailed_R γ1 δ1 (proj2 (proj2 (proj2 (proj2 B1)))) NF1)
+                  (nofailed_R γ2 δ2 (proj2 (proj2 (proj2 (proj2 B2)))) NF2)) as [A Sel].
+      split; [exact (agree_R _ _ γ1 γ2 δ1 δ2 B1 B2 A)|].
+      intros y; destruct B1 as (_ & _ & Wd1 & Sd1 & Rl1), B2 as (_ & _ & Wd2 & Sd2 & Rl2).
+      destruct (select_R γ1 δ1 y Rl1 Wd1 Sd1) as [E1 T1], (select_R γ2 δ2 y Rl2 Wd2 Sd2) as [E2 T2].
+      destruct (Sel (PublicName y)) as [E T]; rewrite <- E1, <- E2, <- T1, <- T2; auto.
+    Qed.
+
+    (** Control confluence, for a source table without spawn. It needs no
+        service obligation. *)
+    Hypothesis kNoSpawn : forall c c', ~ SpawnIn Σ c' (xbody Σ (source_table c)).
+
+    Lemma rkNoSpawn a b : ~ SpawnIn Σ b (xbody Σ (rtab a)).
+    Proof.
+      intros H; cbn [rekey_table xbody] in H.
+      destruct (rekey_program_spawns_from_source N_eq_dec Σ source_table source ancestry child a _ b H)
+        as (o & Ho & _).
+      exact (kNoSpawn _ _ Ho).
+    Qed.
+
+    Lemma dom_R (γ : SState) (δ : RState) n :
+      R γ δ -> ((exists f, fibers γ n = Some f) <-> (exists f, fibers δ n = Some f)).
+    Proof.
+      intros Rl; pose proof (r_fib _ _ Rl n) as F.
+      destruct (fibers γ n), (fibers δ n); cbn in F; try contradiction;
+        split; intros [x E]; first [discriminate | eexists; reflexivity].
+    Qed.
+
+    Theorem lexical_control_confluence ins rs (γ0 γ1 γ2 : SState) :
+      KDRun N_eq_dec Σ source_table (@init SK Σ SX) [] ins γ0 rs ->
+      KLRun N_eq_dec Σ source_table γ0 γ1 -> KLRun N_eq_dec Σ source_table γ0 γ2 ->
+      kquiet N_eq_dec Σ source_table γ1 -> kquiet N_eq_dec Σ source_table γ2 ->
+      Confluence.NoFailed Σ γ1 -> Confluence.NoFailed Σ γ2 ->
+      (forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)) /\
+      (forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
+         base (fcomp f1) = base (fcomp f2) /\ scope (fcomp f1) = scope (fcomp f2) /\
+         env (fcomp f1) = env (fcomp f2) /\ Calculus.is_active Σ (life f1) = Calculus.is_active Σ (life f2) /\
+         (Calculus.is_active Σ (life f1) = true -> sel (fcomp f1) = sel (fcomp f2))) /\
+      (forall k, option_map (Calculus.owner Σ) (binds γ1 k) = option_map (Calculus.owner Σ) (binds γ2 k)) /\
+      (forall y, candidates N_eq_dec Σ source_table γ1 y = candidates N_eq_dec Σ source_table γ2 y).
+    Proof.
+      intros D L1 L2 Q1 Q2 NF1 NF2.
+      destruct (sim_kdrun _ _ _ _ _ D _ bundle_init) as (δ0 & D0 & B0).
+      assert (I0 : KCInv name_eq Σ rtab Kb δ0)
+        by exact (kdrun_kcinv name_eq Σ rtab Kb rkHK (fun a => rank (source a)) rHrank rkNoSpawn rkTotal
+                    _ _ _ _ _ D0 (kcinv_init name_eq Σ rtab Kb)).
+      destruct (klrun_sim γ0 γ1 L1 δ0 B0) as (δ1 & Rn1 & B1).
+      destruct (klrun_sim γ0 γ2 L2 δ0 B0) as (δ2 & Rn2 & B2).
+      destruct (kcontrol_confluence name_eq Σ rtab Kb rkHK (fun a => rank (source a)) Rb rHrank
+                  (fun a => bounded (source a)) rkNoSpawn rkTotal rkSub
+                  δ0 δ1 δ2 I0 Rn1 Rn2 (kquiet_R γ1 δ1 B1 Q1) (kquiet_R γ2 δ2 B2 Q2)
+                  (nofailed_R γ1 δ1 (proj2 (proj2 (proj2 (proj2 B1)))) NF1)
+                  (nofailed_R γ2 δ2 (proj2 (proj2 (proj2 (proj2 B2)))) NF2))
+        as (Dom & Fib & Own & Cand).
+      destruct B1 as (_ & _ & Wd1 & Sd1 & Rl1), B2 as (_ & _ & Wd2 & Sd2 & Rl2).
+      split; [|split; [|split]].
+      - intros n. rewrite (dom_R γ1 δ1 n Rl1), (dom_R γ2 δ2 n Rl2). exact (Dom n).
+      - intros n f1 f2 H1 H2.
+        destruct (fib_r γ1 δ1 n f1 Rl1 H1) as (g1 & G1 & (C1 & _ & _ & LR1 & _)).
+        destruct (fib_r γ2 δ2 n f2 Rl2 H2) as (g2 & G2 & (C2 & _ & _ & LR2 & _)).
+        destruct (Fib n g1 g2 G1 G2) as (Eb & Es & Ee & Ea & Esel).
+        destruct (lifeR_props _ _ _ LR1) as (A1 & _), (lifeR_props _ _ _ LR2) as (A2 & _).
+        rewrite C1, C2; cbn [psi base scope env sel]. rewrite A1, A2.
+        split; [now rewrite Eb|]. split; [exact Es|]. split; [now rewrite Ee|]. split; [exact Ea|].
+        intros Act; now rewrite (Esel Act).
+      - intros k1.
+        destruct (binds γ1 k1) as [b1|] eqn:H1.
+        + destruct (r_bind2 _ _ Rl1 k1 b1 H1) as (k & <- & K1).
+          pose proof (Own k) as O; rewrite K1 in O.
+          destruct (binds δ2 k) as [b2|] eqn:K2; cbn in O; [|discriminate].
+          rewrite (r_bind1 _ _ Rl2 k b2 K2). exact O.
+        + destruct (binds γ2 k1) as [b2|] eqn:H2; [|reflexivity].
+          destruct (r_bind2 _ _ Rl2 k1 b2 H2) as (k & <- & K2).
+          pose proof (Own k) as O; rewrite K2 in O.
+          destruct (binds δ1 k) as [b1|] eqn:K1; cbn in O; [|discriminate].
+          rewrite (r_bind1 _ _ Rl1 k b1 K1) in H1; discriminate.
+      - intros y.
+        destruct (rekey_candidates_keep_selection N_eq_dec Σ source_table source ancestry child slot
+                    C_eq_dec γ1 δ1 y (visible_providers γ1 δ1 Rl1 Wd1 Sd1)) as (E1 & _).
+        destruct (rekey_candidates_keep_selection N_eq_dec Σ source_table source ancestry child slot
+                    C_eq_dec γ2 δ2 y (visible_providers γ2 δ2 Rl2 Wd2 Sd2)) as (E2 & _).
+        rewrite <- E1, <- E2. exact (Cand (PublicName y)).
     Qed.
   End Inherit.
 End LexicalSim.

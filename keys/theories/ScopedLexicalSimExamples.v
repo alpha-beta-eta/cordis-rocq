@@ -20,7 +20,7 @@ From Stdlib Require Import List PeanoNat Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Progress Termination Confluence Recovery
   Dynamic SpawnConf Services.Registry.
 From CordisKeys Require Import Scoped ScopedTerm ScopedLexicalRank ScopedProgress ScopedSpawn ScopedDynamic
-  ScopedLexicalSim ScopedLexicalPaths ScopedLexicalExamples.
+  ScopedConf ScopedLexicalSim ScopedLexicalPaths ScopedLexicalExamples.
 Import ListNotations.
 
 Module TwoBranches.
@@ -244,7 +244,107 @@ Module TwoBranchPaths.
              (fun k a b _ _ C => match no_copair k a b C with end)
              ins1 ins2 γ1 γ2 rs1 rs2).
   Qed.
+
+  (** Lifecycle-only completions of an orchestrated start, with spawns. *)
+  Theorem paths_spawn_confluence ins rs γ0 γ1 γ2 :
+    KDRun Nat.eq_dec Σ source_table initial [] ins γ0 rs ->
+    KLRun Nat.eq_dec Σ source_table γ0 γ1 -> KLRun Nat.eq_dec Σ source_table γ0 γ2 ->
+    kquiet Nat.eq_dec Σ source_table γ1 -> kquiet Nat.eq_dec Σ source_table γ2 ->
+    Confluence.NoFailed Σ γ1 -> Confluence.NoFailed Σ γ2 ->
+    Agree Σ (norm Nat.eq_dec Σ source_table γ1) (norm Nat.eq_dec Σ source_table γ2) /\
+    (forall y, select Nat.eq_dec Σ source_table γ1 y = select Nat.eq_dec Σ source_table γ2 y /\
+               tied Nat.eq_dec Σ source_table γ1 y = tied Nat.eq_dec Σ source_table γ2 y).
+  Proof.
+    exact (path_spawn_confluence Nat.eq_dec Nat.eq_dec Σ source_table children children_spec
+             branch_rank 1 rank_ok rank_bounded sub
+             2 bounded_bodies total well_behaved undo_independent token_independent
+             (fun k a b _ _ _ C => match no_copair k a b C with end)
+             (fun k a b _ _ C => match no_copair k a b C with end)
+             ins rs γ0 γ1 γ2).
+  Qed.
 End TwoBranchPaths.
+
+(** Control confluence without spawn. Two roots: 0 privately provides
+    name 0 and reads [Local 1]; 1 privately provides name 1 and reads
+    [Local 0]. By name each provides what the other reads, so [KAbove]
+    has a cycle and no rank exists ([name_rank_impossible]). A root has
+    no ancestor, so both Local reads stay vacant and [LexicalAbove] is
+    empty: [path_control_confluence] applies with rank 0. *)
+Module TwoRoots.
+  Import LexicalExamples.
+
+  Definition table c :=
+    match c with
+    | 0 => component [Scoped.Local 1] [0] (put 0 PDone) 0
+    | 1 => component [Scoped.Local 0] [1] (put 1 PDone) 1
+    | _ => component [] [] PDone c
+    end.
+
+  Definition children (_ : nat) : list nat := [].
+
+  Lemma no_spawn c c' : ~ SpawnIn Σ c' (xbody Σ (table c)).
+  Proof.
+    destruct c as [|[|c]]; cbn [table component xbody put]; intros H;
+      repeat match goal with Here : SpawnIn _ _ _ |- _ => inversion Here; subst; clear Here end.
+  Qed.
+
+  Lemma no_creates a b : ~ KSpawns Σ table a b.
+  Proof. intros [Spawn|Reaction]; [exact (no_spawn _ _ Spawn)|destruct a as [|[|a]]; inversion Reaction]. Qed.
+
+  Lemma children_spec a b : In b (children a) <-> KSpawns Σ table a b.
+  Proof. split; [intros []|intros H; destruct (no_creates _ _ H)]. Qed.
+
+  Theorem name_rank_impossible :
+    ~ exists rank : nat -> nat, forall a b, KAbove Σ table a b -> rank a < rank b.
+  Proof.
+    intros (rank & H).
+    assert (H01 : rank 0 < rank 1) by (apply H; left; exists 0; split; cbn; tauto).
+    assert (H10 : rank 1 < rank 0) by (apply H; left; exists 1; split; cbn; tauto).
+    lia.
+  Qed.
+
+  Lemma disjoint c y : In y (xprivs Σ (table c)) -> ~ In y (xexports Σ (table c)).
+  Proof. intros _; destruct c as [|[|c]]; cbn; tauto. Qed.
+
+  Lemma global_increases a b : GlobalAbove Σ table a b -> 0 < 0.
+  Proof.
+    intros [Spawn|(name & Export & _)]; [destruct (no_creates _ _ Spawn)|].
+    destruct a as [|[|a]]; inversion Export.
+  Qed.
+
+  Lemma rank_bounded (c : nat) : (fun _ : nat => 0) c <= 0.
+  Proof. reflexivity. Qed.
+
+  Lemma sub c c' : KSpawns Σ table c c' ->
+    forall y, In y (globals Σ table c') -> In y (globals Σ table c).
+  Proof. intros H; destruct (no_creates _ _ H). Qed.
+
+  Lemma bounded_bodies c : Termination.Bounded Σ 2 (xbody Σ (table c)).
+  Proof. destruct c as [|[|c]]; cbn; repeat constructor. Qed.
+
+  Lemma total c y : In y (xprovs Σ table c) -> AllDoneProv Σ y (xbody Σ (table c)).
+  Proof. destruct c as [|[|c]]; cbn; intros H; intuition (subst; constructor). Qed.
+
+  Theorem two_roots_control ins rs γ0 γ1 γ2 :
+    KDRun Nat.eq_dec Σ table initial [] ins γ0 rs ->
+    KLRun Nat.eq_dec Σ table γ0 γ1 -> KLRun Nat.eq_dec Σ table γ0 γ2 ->
+    kquiet Nat.eq_dec Σ table γ1 -> kquiet Nat.eq_dec Σ table γ2 ->
+    Confluence.NoFailed Σ γ1 -> Confluence.NoFailed Σ γ2 ->
+    (forall n, (exists f, fibers Σ γ1 n = Some f) <-> (exists f, fibers Σ γ2 n = Some f)) /\
+    (forall n f1 f2, fibers Σ γ1 n = Some f1 -> fibers Σ γ2 n = Some f2 ->
+       base (Calculus.comp Σ f1) = base (Calculus.comp Σ f2) /\
+       scope (Calculus.comp Σ f1) = scope (Calculus.comp Σ f2) /\
+       env (Calculus.comp Σ f1) = env (Calculus.comp Σ f2) /\
+       is_active Σ (life Σ f1) = is_active Σ (life Σ f2) /\
+       (is_active Σ (life Σ f1) = true -> sel (Calculus.comp Σ f1) = sel (Calculus.comp Σ f2))) /\
+    (forall k, option_map (owner Σ) (binds Σ γ1 k) = option_map (owner Σ) (binds Σ γ2 k)) /\
+    (forall y, candidates Nat.eq_dec Σ table γ1 y = candidates Nat.eq_dec Σ table γ2 y).
+  Proof.
+    exact (path_control_confluence Nat.eq_dec Nat.eq_dec Σ table children children_spec
+             (fun _ => 0) 0 (path_rank Nat.eq_dec Σ table (fun _ => 0) disjoint global_increases)
+             rank_bounded sub 2 bounded_bodies total no_spawn ins rs γ0 γ1 γ2).
+  Qed.
+End TwoRoots.
 
 Print Assumptions TwoBranches.two_branch_progress.
 Print Assumptions TwoBranches.two_branch_termination.
@@ -252,3 +352,6 @@ Print Assumptions TwoBranches.two_branch_confluence.
 Print Assumptions TwoBranchPaths.paths_progress.
 Print Assumptions TwoBranchPaths.paths_no_infinite_run.
 Print Assumptions TwoBranchPaths.paths_confluence.
+Print Assumptions TwoBranchPaths.paths_spawn_confluence.
+Print Assumptions TwoRoots.name_rank_impossible.
+Print Assumptions TwoRoots.two_roots_control.

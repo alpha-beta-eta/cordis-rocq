@@ -23,14 +23,15 @@
     The theorems are those of [ScopedLexicalSim.v] with the clone
     structure discharged: [path_quiet_settled], [path_termination],
     [path_no_infinite_run], [path_dynamic_agree],
-    [path_dynamic_confluence], [path_static_assembly]. [HRI] and [HCom]
+    [path_dynamic_confluence], [path_static_assembly],
+    [path_spawn_confluence], [path_control_confluence]. [HRI] and [HCom]
     remain stated on the renamed table [ptab]. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Progress Termination Confluence
   Recovery SpawnConf Dynamic.
 From CordisKeys Require Import Scoped ScopedTerm ScopedLexicalRank ScopedProgress ScopedSpawn
-  ScopedDynamic ScopedLexicalSim.
+  ScopedConf ScopedDynamic ScopedLexicalSim.
 Import ListNotations.
 
 Section Paths.
@@ -225,6 +226,45 @@ Section Paths.
       intros R Rs; apply (path_dynamic_agree ins _ γ γs rs rss R Rs).
       rewrite scomps_static; reflexivity.
     Qed.
+
+    (** Two lifecycle-only completions of an orchestrated start. *)
+    Theorem path_spawn_confluence ins rs (γ0 γ1 γ2 : SState) :
+      KDRun N_eq_dec Σ source_table (@init SK Σ SX) [] ins γ0 rs ->
+      KLRun N_eq_dec Σ source_table γ0 γ1 -> KLRun N_eq_dec Σ source_table γ0 γ2 ->
+      kquiet N_eq_dec Σ source_table γ1 -> kquiet N_eq_dec Σ source_table γ2 ->
+      Confluence.NoFailed Σ γ1 -> Confluence.NoFailed Σ γ2 ->
+      Agree Σ (norm N_eq_dec Σ source_table γ1) (norm N_eq_dec Σ source_table γ2) /\
+      (forall y, select N_eq_dec Σ source_table γ1 y = select N_eq_dec Σ source_table γ2 y /\
+                 tied N_eq_dec Σ source_table γ1 y = tied N_eq_dec Σ source_table γ2 y).
+    Proof.
+      exact (lexical_spawn_confluence N_eq_dec C_eq_dec Σ source_table psource pancestry pchild pslot proot
+               pchild_source pchild_ancestry proot_source proot_ancestry proot_slot
+               rank Rb every increases bounded pcontexts kSub Kb kHK kTotal Hwb HUI HTI HRI HCom
+               ins rs γ0 γ1 γ2).
+    Qed.
+
+    Hypothesis kNoSpawn : forall c c', ~ SpawnIn Σ c' (xbody Σ (source_table c)).
+
+    Theorem path_control_confluence ins rs (γ0 γ1 γ2 : SState) :
+      KDRun N_eq_dec Σ source_table (@init SK Σ SX) [] ins γ0 rs ->
+      KLRun N_eq_dec Σ source_table γ0 γ1 -> KLRun N_eq_dec Σ source_table γ0 γ2 ->
+      kquiet N_eq_dec Σ source_table γ1 -> kquiet N_eq_dec Σ source_table γ2 ->
+      Confluence.NoFailed Σ γ1 -> Confluence.NoFailed Σ γ2 ->
+      (forall n, (exists f, fibers Σ γ1 n = Some f) <-> (exists f, fibers Σ γ2 n = Some f)) /\
+      (forall n f1 f2, fibers Σ γ1 n = Some f1 -> fibers Σ γ2 n = Some f2 ->
+         base (Calculus.comp Σ f1) = base (Calculus.comp Σ f2) /\
+         scope (Calculus.comp Σ f1) = scope (Calculus.comp Σ f2) /\
+         env (Calculus.comp Σ f1) = env (Calculus.comp Σ f2) /\
+         is_active Σ (life Σ f1) = is_active Σ (life Σ f2) /\
+         (is_active Σ (life Σ f1) = true -> sel (Calculus.comp Σ f1) = sel (Calculus.comp Σ f2))) /\
+      (forall k, option_map (owner Σ) (binds Σ γ1 k) = option_map (owner Σ) (binds Σ γ2 k)) /\
+      (forall y, candidates N_eq_dec Σ source_table γ1 y = candidates N_eq_dec Σ source_table γ2 y).
+    Proof.
+      exact (lexical_control_confluence N_eq_dec C_eq_dec Σ source_table psource pancestry pchild pslot proot
+               pchild_source pchild_ancestry proot_source proot_ancestry proot_slot
+               rank Rb every increases bounded pcontexts kSub Kb kHK kTotal kNoSpawn
+               ins rs γ0 γ1 γ2).
+    Qed.
   End Inherit.
 End Paths.
 
@@ -233,3 +273,5 @@ Print Assumptions path_termination.
 Print Assumptions path_no_infinite_run.
 Print Assumptions path_dynamic_agree.
 Print Assumptions path_static_assembly.
+Print Assumptions path_spawn_confluence.
+Print Assumptions path_control_confluence.

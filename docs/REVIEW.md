@@ -598,7 +598,7 @@ spawn;没有全局依赖,`kSub` 平凡;表里没有操作,`HRI`、`HCom` 空真�
 不需要 `kSub`。
 
 **没有做的。** 不含编排的
-`kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表。实例的表没有操作,`HRI`、`HCom` 在有操作的表上要另证。
+`kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表(后来补上,见第 12 节)。实例的表没有操作,`HRI`、`HCom` 在有操作的表上要另证。
 
 **对 cordis-lint 的影响。** 只新增了两个文件,已有定理的陈述都没变,lint 引用的 `ScopedLexicalRank` 等不受影响。lint 的
 `RealmRankBoundary.v` 用一张手工拆名的表 `lexical_split` 恢复秩;现在可以改为直接对源表引用 `lexical_quiet_settled`、
@@ -632,5 +632,32 @@ spawn;没有全局依赖,`kSub` 平凡;表里没有操作,`HRI`、`HCom` 空真�
 **对 cordis-lint 的影响。** 只新增定义与定理,已有陈述不变。lint 的 Realm 要接上源表的定理,剩下的是 Realm 自己的部分:
 从声明构造源表(含程序体)、子组件列表、编译出的克隆体与 `rekey_program` 的对应;秩可以直接从 admission 的可行次序沿
 `GlobalAbove` 得到(`cordis-safe` 已要求提供与导出不相交)。
+
+全部无公理;`keys/` 重新构建通过(核心、`errors/` 未改)。
+
+## 12. 不含编排的合流回到源表(2026-12-03)
+
+第 10 节没有做的两条:`kspawn_confluence`(带 spawn 与服务状态)与 `kcontrol_confluence`(不 spawn,控制层)。它们比较从同一个
+起点出发、只走生命周期步的两次执行,起点要满足不变式(前者 `PInv`、`SLInv`、`SI`,后者 `KCInv`)。
+
+**起点。** 源表上的不变式不容易直接搬到克隆表,所以起点取源表一次编排执行(`KDRun`,从 `init` 出发)的终点,例如只插入根的前缀。
+模拟把它搬到克隆表(`sim_kdrun`),克隆表一侧的不变式由编排执行给出:`kdrun_inv` 给 `PInv`、`SLInv`、`SI`;`KCInv` 由新的
+`kdrun_kcinv` 给出(生命周期步用 `kstep_cinv`,编排输入是不带反应的核心步,用核心的 `cinv_step`)。之后的生命周期执行由
+`klrun_sim` 逐步搬到克隆表。
+
+**结论。** `lexical_spawn_confluence`:两边 quiet、无失败,则终态 `norm` 上 `Agree`,`select`、`tied` 相同(经 `agree_R`、
+`select_R`)。`lexical_control_confluence`:源表不 spawn 时,同样的 fiber;对应 fiber 的 base、scope、env、活跃性相同,Active
+时选择相同;每个源键的所有者相同;每个名字的候选相同。fiber 记录经 `psi` 对应,所有者经 `r_bind1`/`r_bind2`(不需要规范键),
+候选经 `rekey_candidates_keep_selection`。控制层这一条不需要服务义务。路径克隆的版本是 `path_spawn_confluence`、
+`path_control_confluence`。
+
+**实例。** `TwoBranchPaths.paths_spawn_confluence`(第 10 节的两分支表)。`TwoRoots`:两个不 spawn 的根,0 私有地提供 0、读
+`Local 1`,1 私有地提供 1、读 `Local 0`;按名 `KAbove` 有环,秩不存在(`name_rank_impossible`);根没有祖先,两个 `Local` 读都
+落空,`LexicalAbove` 为空,`two_roots_control` 以秩 0 成立。全部 `Closed under the global context`。
+
+**范围。** 起点限于编排执行的终点,不是任意可达状态(核心与 keys 原定理的起点同样要求不变式,`O-React` 之后的状态不在内)。
+
+**对 cordis-lint 的影响。** 只新增定义与定理。lint 在 scoped 表上用 `kspawn_confluence`、`kcontrol_confluence` 时,起点由
+"只插入根的前缀"给出,与这里的形式一致;Realm 表接上源表后可以直接用 `path_spawn_confluence`、`path_control_confluence`。
 
 全部无公理;`keys/` 重新构建通过(核心、`errors/` 未改)。

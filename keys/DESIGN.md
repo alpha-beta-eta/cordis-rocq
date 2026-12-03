@@ -183,8 +183,13 @@ select x := 候选中优先级最高者；
   进展（`lexical_quiet_settled`）、生命周期步的终止（`lexical_termination`、`lexical_no_infinite_run`）与编排交错的合流（`lexical_dynamic_agree`、`lexical_dynamic_confluence`、
   `lexical_static_assembly`，结论是源表 `norm` 上的 `AgreeL` 与 `select`、`tied` 相同）。服务义务 `HRI`、`HCom` 对
   克隆表的 `prog'` 陈述，在那里同名的私有提供分属不同的键。`ScopedLexicalSimExamples.v` 对那张两分支的表证明了
-  全部前提（`two_branch_progress`、`two_branch_termination`、`two_branch_confluence`）。不含编排的 `kcontrol_confluence`、`kspawn_confluence` 没有单独转回源表，
-  `lexical_static_assembly` 覆盖从头加载的情形。
+  全部前提（`two_branch_progress`、`two_branch_termination`、`two_branch_confluence`）。`lexical_static_assembly` 覆盖从头加载的情形。
+  不含编排的两条也转回了源表（2026-12-03）：起点是源表一次编排执行的终点（例如只插入根的前缀），之后两次只走生命周期步。
+  `lexical_spawn_confluence` 对应 `kspawn_confluence`（终态 `norm` 上 `Agree`，`select`、`tied` 相同）；
+  `lexical_control_confluence` 对应 `kcontrol_confluence`（不 spawn 的表；同样的 fiber 与 base、scope、env、活跃性、
+  Active 时的选择，同一个键的所有者，同样的候选），不需要服务义务。起点的不变式在克隆表一侧由编排执行给出：
+  `kdrun_inv` 给 `PInv`、`SLInv`、`SI`，`kdrun_kcinv` 给 `KCInv`（编排输入是不带反应的核心步，`cinv_step` 适用）。
+  生命周期执行由 `klrun_sim` 搬到克隆表。
 - **`roots` 只能取全体；克隆结构可以自动给出。** 模拟要求每个组件有一个祖先为空的根克隆，又要求每个克隆的祖先是
   合法上下文，两者合起来推出每个组件都在 `roots` 里（`roots_total`）：定理看上去对任意 `roots` 成立，实际只能取全体。
   `ScopedLexicalPaths.v` 把 `roots` 固定为全体，并一次给出克隆结构：克隆是"组件加祖先列表"，祖先列表不是真实的
