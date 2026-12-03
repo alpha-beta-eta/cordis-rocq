@@ -12,14 +12,19 @@
     against the world ([unfold]) gives a core program, and the component
     table [prog'] is an ordinary core table. Every theorem of the core,
     and of the other files of this directory (they are stated for any
-    table), holds for [prog'] as it is. The only work is to state the
-    component obligations on extended programs, so that they hold for
-    every world:
+    table), holds for [prog'] as it is. The component obligations stated
+    here on extended programs, so that they hold for every world, are:
 
     - [ebounded_unfold]: bounded, counting a read as free;
     - [eadp_unfold]: every path to [Done] provides a declared key;
     - [spawn_unfold], [above_eabove]: spawns, hence ranks, are read off the
       extended program.
+
+    The further obligations of failure confluence ([HProv], [HKidOnce])
+    and the service hypotheses [HNoRej], [HRI], [HCom] are not lifted:
+    the last three are stated over [CoPair], which reads the operations
+    of the unfolded program and so depends on the world. They are checked
+    on the unfolded table, world by world.
 
     [atermination] and [acontrol_confluence] show two core theorems used
     this way. Confluence speaks of runs with the same inputs, and the

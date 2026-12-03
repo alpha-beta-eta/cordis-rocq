@@ -29,7 +29,7 @@ sh errors/build.sh
 |---|---|---|
 | `theories/Superseded.v` | 4.0：过时的加载不记失败；核心的精化，安全性、进展、终止直接搬过来 | 完成 |
 | `theories/Admit.v` | 4.1：Cordis 接纳做法的反例（`O-Insert` 不检查冲突）下 #358 的两次执行 | 完成 |
-| `theories/Queue.v` | 5.1：与已退役 fiber 冲突时排队；对应核心执行，终止，quiet 时队列为空（spawn 的静态义务之下），#358 只有一种结局 | 完成 |
+| `theories/Queue.v` | 5.1：与已退役 fiber 冲突时排队；对应核心执行，终止，quiet 时队列为空（spawn 的静态义务之下），#358 排队后只有一种结局（`q358_one_outcome`，从固定前缀之后穷举） | 完成 |
 | `theories/ViewFail.v` | 失败按视图记录：对应核心执行，安全性，quiet 时失败都在当前视图下，计算的对比例子 | 完成 |
 | `theories/OptionalViewFail.v` | 可选依赖下的失败视图：加载失败按当前完整视图归因，清除失败按下一次启动的完整视图判断；复用原生转移并保持状态良构性 | 完成 |
 | `theories/OptionalViewFailExamples.v` | 可选提供者出现后，旧的失败可被清除，正在加载的过时失败转为无错误卸载并保留撤销记录 | 完成 |
@@ -42,6 +42,7 @@ sh errors/build.sh
 | `theories/Async.v` | 确定的外部读取：按世界展开即核心组件表，核心定理原样适用；组件义务写在扩展程序上 | 完成 |
 | `theories/AsyncKind.v` | 外部失败的归因：每个理想失败恰好是被拒的读取、程序失败、操作失败之一，只取决于依赖的初始状态 | 完成 |
 | `theories/Resource.v` | 外部资源的释放失败：每一步都是核心的一步；没有静默的泄漏；全部卸载后每个获取都已释放或记为泄漏 | 完成 |
+| `theories/FailExamples.v` | 失败合流的具体实例：前提全部成立，且确有 fiber 失败；依赖者在每个 quiet 调度中失败（`read_fails_every_schedule`），spawn 出的子组件失败、每个 quiet 调度都与算出的一致（`spawn_fail_agree`） | 完成 |
 | `theories/CoreLiveTokenFrame.v`, `theories/ResourceExactness.v` | 全部卸载后，每个已入账的获取操作令牌在释放与泄漏日志中恰好出现一次（[证明与条件](../docs/RESOURCE-EXACTNESS.md)） | 完成 |
 
 ### 可选依赖下的失败视图

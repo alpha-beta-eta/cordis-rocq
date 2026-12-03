@@ -20,3 +20,4 @@ theories/AsyncKind.v
 theories/StateConfF.v
 theories/SpawnConfF.v
 theories/DynamicF.v
+theories/FailExamples.v

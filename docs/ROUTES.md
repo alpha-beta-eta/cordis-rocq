@@ -80,7 +80,7 @@
 - [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)（2026-11-17，open，尚无回复）：
   重载提供者时，旧实例还在卸载，新实例永久 FAILED。
   - 这是差异 c 的一个实例：插入时不检查提供冲突，到 `provide` 时才抛错，而且不重试。
-  - issue 提的修法是与正在卸载的 fiber 冲突时等待，而不是失败。这与 errors/ 的准入队列一致：`Admit.v` 算出两次执行，`Queue.v` 证明排队后只有一种结局（`q358_queued`）。
+  - issue 提的修法是与正在卸载的 fiber 冲突时等待，而不是失败。这与 errors/ 的准入队列一致：`Admit.v` 算出两次执行，`Queue.v` 证明排队后只有一种结局（`q358_one_outcome`：从请求新提供者的状态出发穷举全部调度，只有一个终点，即 `q358_obs`；之前的步骤是固定的一种交错）。
 
 **别人提的、与本仓库相关的。**
 - [cordiverse/cordis#305](https://github.com/cordiverse/cordis/issues/305)（2026-11-10，Nada Amin，open，尚无回复）：

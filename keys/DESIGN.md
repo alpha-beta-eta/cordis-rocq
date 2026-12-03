@@ -159,6 +159,7 @@ select x := 候选中优先级最高者；
   spawn 与插入永远不冲突。
 - `HNoRej`（相遇的操作不拒绝）仍然需要，但相遇的范围缩小到"解析到同一个导出键的依赖者"之间。
 - 插件义务"有秩、相遇受控、完整提供"不变；新增的静态义务只有 1.4 的"私有依赖有祖先提供"。
+  （这是计划；实际新增的是 `kSub` 与按名字的秩，见 2.5。）
 
 ### 2.5 证出来的前提与上面的计划有何不同（2026-12-02 审查后）
 
@@ -235,7 +236,7 @@ export const inject = ['webServer', 'local:state']   // 导出依赖与私有依
 
 | 定理 | 内容 |
 |---|---|
-| `kstep_core` | 每一步是 `prog'` 的核心一步、选定选择后的核心 `L-Begin`、核心 `O-Restart`，或盖戳后的核心 `O-React` |
+| `kstep_core` | 每一步是 `prog'` 的核心一步、选定选择后的核心 `L-Begin`、某个 fiber 的核心 `O-Restart`，或盖戳后的核心 `O-React`（`O-Restart` 一支只说存在这样的 fiber，没有写出它就是 `X-Divert`/`X-Leave` 所指的 fiber；证明里是） |
 | `kstep_fresh` | 选择未变时，扩展步就是核心步 |
 | `conflict_scope` | 没有在场 fiber 与之同作用域的组件不会冲突：核心的冲突检查归结为作用域唯一 |
 | `wf_recomp`、`kpreservation`、`kwf_reachable` | 扩展执行保持核心 `WF`，核心的次序定理全部成立 |
@@ -412,7 +413,7 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
 |---|---|
 | `kostep_cases` | 每一步是键的一步、重新选择在场集合之后键的 `X-Begin`，或强制卸载（它是核心的一步） |
 | `kopreservation`、`kowf_reachable` | 沿每次执行保持核心不变式 `WF`（经键扩展的安全性，不用任何公理） |
-| `kostep_conservative` | 没有可选依赖时，组合的一步就是 `xprog'` 上键的一步，`xprog'` 即这些组件的键组件表（`xprog'_noopt`） |
+| `kostep_conservative` | 没有可选依赖、且状态满足 `Unchosen γ` 时，组合的这一步就是 `xprog'` 上键的一步，`xprog'` 即这些组件的键组件表（`xprog'_noopt`）。单步结论，没有证明 `Unchosen` 沿执行保持 |
 
 写的时候发现一处：子 fiber 重新加载后再 begin，若只是把可选名字的选择追加上去，选择列表每次变长，键的 `fresh` 永远
 不成立，子 fiber 再也不 begin。所以 `orecomp` 先去掉旧的可选项。假设：可选名字不同时是必需依赖（同时声明的子 fiber
@@ -431,7 +432,7 @@ begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`�
 | `kistep_cases` | 每一步是某张表上键的一步，可能在 `own` 之后 |
 | `kstep_tablesE` | 反应以外的规则不读处理器：两张表上的键步相同（按定义展开即得） |
 | `kipreservation`、`kiwf_reachable` | 沿每次执行保持 `WF`（不用任何公理） |
-| `kistep_conservative` | 没有未解析的继承项（父 fiber 为反应子 fiber 声明了它用到的一切，即 `kSub`）、处理器不看载荷时，键的每一步都是组合的一步 |
+| `kistep_conservative` | 状态中没有未解析的继承项（`Resolved γ`：反应子 fiber 用到的导出依赖都从父 fiber 继承到了）、处理器不看载荷时，键的这一步是组合的一步。单步结论：`Resolved` 是状态谓词，没有证明它沿执行保持，也没有证明它由 `kSub` 推出 |
 
 **与 rt.js 的对照**（docs/EDSL.md 10.18 说"还没有形式化的组合"的两条）：
 

@@ -517,3 +517,27 @@ Definition q_done :=
 
 Example q358_obs : qobs q_done = Some (None, Some 2, Some 2, Some (Some 42), 0).
 Proof. reflexivity. Qed.
+
+(** Every schedule from [q_requested] ends the same way. [explore] tries
+    [QAdmit] and every lifecycle label of fibers 0–5 in every reachable
+    state, to depth 20; a leaf is a state where none applies, and it
+    reports whether the leaf has the observation of [q358_obs]. Running out
+    of fuel reports [false]. The result is a single [true]: from this state
+    on there is one way through and it ends as [q358_obs] says. *)
+Definition q_labels : list (@QLabel nat) :=
+  QAdmit :: flat_map (fun n => map QCore (lifecycle_labels n)) (seq 0 6).
+
+Fixpoint q_explore (fuel : nat) (qs : @QState nat ΣR nat) : list bool :=
+  match fuel with
+  | 0 => [false]
+  | S f =>
+      let nexts := flat_map (fun l => match qstepEx qs l with Some q => [q] | None => [] end) q_labels in
+      match nexts with
+      | [] => [match qobs (Some qs) with Some (None, Some 2, Some 2, Some (Some 42), 0) => true | _ => false end]
+      | _ => flat_map (q_explore f) nexts
+      end
+  end.
+
+Example q358_one_outcome :
+  match q_requested with Some qs => q_explore 20 qs | None => [] end = [true].
+Proof. vm_compute; reflexivity. Qed.

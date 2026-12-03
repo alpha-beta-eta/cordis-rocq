@@ -350,7 +350,7 @@ EXTENSIONS 一致;`xsum_*` 的打包与节前提一致。`xspawn_confluence`、`
 - 实例 B(`vspawn_confluence`):父组件提供键后 spawn 一个 body 为 `PFail`、也提供键的子组件;义务 B 的五条和 `SLInv` 都证明了,
   子 fiber 停在 `Inactive (Some EUser)`。`DynamicF` 的前提与 `SpawnConfF` 相同,因此同样不空真 **[推断]**。
 - 说明:仓库现有的服务里,登记表违反 `HNoRej`,贡献模型从不拒绝。所以失败合流实际覆盖的是"程序按读到的值失败"与 Async 的外部拒绝;
-  仓库里原先没有失败合流的具体实例。**提议**:把这两个实例加进 errors。
+  仓库里原先没有失败合流的具体实例。**处理**:两个实例已加进 `errors/theories/FailExamples.v`(见第 7 节)。
 
 **F1. 失败的标记与视图没有比较。夸大。**
 DESIGN 第 3 节的目标定理说一致"包括哪些 fiber 失败、带什么标记、在什么视图下失败";`Classify.Failed`(`Classify.v:114`)只是
@@ -480,3 +480,36 @@ cordis-lint 的证明引用 `CordisErr` 的 `ViewFail`、`Superseded`、`Resourc
   (`ScopedLexicalRank.v`)是另一条路,还差回到源表的模拟。已在 keys/README 与 DESIGN 2.5 写明。
 - 第 2 节的几处较小的前提偏强(`nested_reachable` 带着多余的前提、`xHK`/`xTotal` 对所有 `T` 量化、`NoMigration` 的
   `UniformInv` 可能强于需要)本次没有动。
+
+## 7. 第二轮提议的落实(2026-12-03)
+
+### 7.1 实例进了仓库
+
+审查中构造的实例原先只在临时目录,现在随构建检查,都 `Closed under the global context`:
+
+- `errors/theories/FailExamples.v`:`ReadFail.read_fails_every_schedule`(依赖者在每个到达 quiet 的调度中失败,
+  经 `vconfluence_failures`)、`SpawnFail.spawn_fail_agree`(spawn 出的子组件失败,每个 quiet 调度都与算出的一致,
+  经 `vspawn_confluence`)。
+- `errors/theories/Queue.v`:`q358_one_outcome`,即 F5 的穷举。
+- `keys/theories/ExamplesConf.v`:`kdynamic_confluence` 在 `Examples.v` 的表上的全部前提与两次真实执行(`e2e`);
+  `PrivateSelf.no_copair`(第 6 节 K1 修正之后,私有地提供名字的组件不与自己相遇)。
+
+### 7.2 文档与注释
+
+| 编号 | 处理 |
+|---|---|
+| F1 | errors/DESIGN 第 3 节目标定理后加注:证出来的只比较哪些 fiber 失败;第 6 节表同样注明。定理未改 |
+| F2 | `Async.v` 头注释、errors/DESIGN 5.2:列出已提升的义务,注明失败合流的 `HProv`、`HKidOnce`、`HNoRej`、`HRI`、`HCom` 要对展开后的表逐个世界验证 |
+| F3 | `AsyncKind.v` 头注释、errors/DESIGN 5.2:"每次运行中相同"改为注明它没有导出成定理 |
+| F4 | `Resource.v` 头注释、errors/DESIGN 5.3 与第 6 节表:只陈述了安全性,其余可经 `rrun_core` 套用 |
+| F5 | 有了 `q358_one_outcome`;errors/README、DESIGN 5.1、ROUTES 改引它,并写明之前的步骤是固定的一种交错 |
+| F6 | 第 6 节已处理 |
+| F7 | errors/DESIGN 第 3 节的义务改为 `HNoRej` 的实际形式 |
+| F8 | errors/DESIGN 第 9 节表补 `CoreLiveTokenFrame.v`、`ResourceExactness.v`、`FailExamples.v`;0.3 注明 `docs/RESOURCE-EXACTNESS.md` 是例外 |
+| K4、K8 | 第 6 节时已改 README |
+| K5 | keys/DESIGN 2.4 注明那是计划,实际见 2.5 |
+| K6 | keys/DESIGN 定理表注明 `O-Restart` 一支没有写出是哪个 fiber。定理未改(改它要动六处 `destruct`,收益小) |
+| K7 | keys/DESIGN 定理表注明 `kistep_conservative`、`kostep_conservative` 是单步结论,状态前提 `Resolved γ`、`Unchosen γ` 没有保持引理 |
+
+仍未处理:K3(第 6.3 节)、F1 的定理形式(把错误标记加进 `AgreeL`)、第 1、2 节中列为提议而未改的几处(`Acc LStepRel`
+的读法、`emit_agree` 不要求队列清空、`orch_recovery` 的存在形式、`Hygiene` 丢掉 `AgreeL` 等)。

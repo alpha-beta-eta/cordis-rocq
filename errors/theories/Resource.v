@@ -14,8 +14,9 @@
     undoes it in the managed state too, but logs it leaked.
 
     - [rstep_core], [rrun_core]: every step is a core step ([RFail n] is
-      [LUndo n]); so safety, progress, termination and recovery exactness
-      on the managed state hold as in the core, whatever releases fail.
+      [LUndo n]); so the core theorems apply to the managed state through
+      [rrun_core], whatever releases fail. Only safety is stated here
+      ([rwf_reachable]).
     - [rinv_step], [rinv_reachable]: every acquire ever performed is still
       held by a fiber (its undo item is in an accumulator), or was
       released, or is logged as leaked. Nothing leaks silently.

@@ -16,3 +16,4 @@ theories/ScopedLexicalExamples.v
 theories/KeysAsync.v
 theories/KeysOptional.v
 theories/KeysIntersect.v
+theories/ExamplesConf.v

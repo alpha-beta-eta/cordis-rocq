@@ -18,8 +18,10 @@
     - [kind_ext]: the kind depends only on [ρ] at the declared keys.
 
     With [FailCrux.quiet_failed_ideal] for the unfolded table, every failed
-    fiber of a quiet state has exactly one kind, the same in every run with
-    the same inputs. A runtime can report it.
+    fiber of a quiet state has exactly one kind. A runtime can report it.
+    That the kind is the same in every run with the same inputs needs the
+    two runs' [ρ] to agree at the declared keys; that fact is inside the
+    proof of [failed_same] and is not exported.
 
     Nothing in the core imports this file. *)
 
