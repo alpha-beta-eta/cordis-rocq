@@ -3,7 +3,7 @@
 const [id, engine] = process.argv.slice(2)
 const s = []
 const look = (label, agents) => {
-  s.push({ op: 'fibers', id, label }, { op: 'hooksOf', id, label }, { op: 'sections', prefix: 'dsh-ops:', label })
+  s.push({ op: 'fibers', id, label, errorChars: 4000 }, { op: 'hooksOf', id, label }, { op: 'sections', prefix: 'dsh-ops:', label })
   for (const a of agents) s.push({ op: 'toolNames', agent: a, pattern: '^ops_', label })
 }
 const diag = (label) => engine && s.push({ op: 'diag', module: engine, fns: ['undeclared', 'stray'], label })

@@ -45,6 +45,11 @@ sh run.sh ops-section scenarios/ops-section.json dsh-ops@0.5.5
 node make-ops-life.mjs dsh-ops > scenarios/ops-life.json
 node make-ops-life.mjs edsl-ops /mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs > scenarios/edsl-ops-life.json
 sh run-ops.sh life
+# 同一对照在原生 Windows 宿主上 (PowerShell, 本目录下, Node 在 PATH 上). 场景文件经 cmd 重定向写, 不带 BOM; 引擎写 Windows 路径:
+#   cmd /c "node make-ops-life.mjs dsh-ops > %TEMP%\ops-life.json"
+#   cmd /c "node make-ops-life.mjs edsl-ops D:\cordis-rocq\edsl\dsh\ops\engine.cjs > %TEMP%\edsl-ops-life.json"
+#   powershell -File run.ps1 ops-life-win $env:TEMP\ops-life.json dsh-ops@0.5.5
+#   powershell -File run.ps1 edsl-ops-life-win $env:TEMP\edsl-ops-life.json dsh-ops@0.5.5 link:D:\cordis-rocq\edsl\dsh\ops
 
 # 模板之外的序列 (P1, P2)
 # P1 dshRemote 交接: 同装落定后停用赢家 dsh-remote, 看 ds-harness-remote 是否接手; 再重启它作对照

@@ -244,7 +244,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-whale-widget | 差资源 | 能写 |
 | dsh-pet | 差可选依赖、子进程、异步下载 | 能写;宿主半侧已改写(10.21) |
 | dsh-context | 可选依赖过多 | 大部分能写,猴补丁除外;宿主半侧已改写(10.26),工具归因不运行 |
-| dsh-ops | 交集生命周期、运行期设置 | 一部分;宿主半侧已改写(10.27),agent 上的子 fiber 是载荷,只覆盖默认配置在 Linux 上的结构 |
+| dsh-ops | 交集生命周期、运行期设置 | 一部分;宿主半侧已改写(10.27、10.28),agent 上的子 fiber 是载荷,覆盖默认配置在 Linux 与 Windows 上的结构 |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -1734,17 +1734,16 @@ provide、typert、dispatch 个数)与程序写的不同即获取失败。监听
 - consumer 的门在调用期从 consumer 自己的 ctx 读 `agentPresets`、`sessionProjections`(判断 agent 的预设),它们是外层的可选依赖;
   出现或消失时外层重载,连同十一个子插件。原插件不重载。第一次在真实宿主上跑时没有声明它们,门读到缺席,没有预设的 agent
   也拿到了工具、standard 的 agent 少了一半;诊断 `undeclared()` 报出这两个名字之后补上。
-- 程序是默认配置在 Linux 上的那一张图。配置改了模式的开关会多出或少掉回调;这时清单不同,获取失败,而不是按旧清单登记。
-  Windows 上的结构在原生 Windows 宿主上量过(`checker/real/run.ps1`,同一个 ops-life 场景):五个 consumer 各多一个提示段
+- 程序是默认配置下的图,Linux 与 Windows 各一张(10.28)。配置改了模式的开关会多出或少掉回调;这时清单不同,获取失败,
+  而不是按旧清单登记。Windows 上的结构在原生 Windows 宿主上量过(`checker/real/run.ps1`,同一个 ops-life 场景):五个 consumer 各多一个提示段
   `dsh-ops:tool-bash:<模式>`(共 12 段),每个 agent 多一个 `ops_bash`(standard、cordis、minimal 18 个,ptc、ops-ptc 19 个);
   每个 consumer 多出三组 inject:工作区 ACL 准备(`workspace-preparation.js`,`[sandboxPolicy tools]`,听 `tools/execute`,
   两个 ptc 各两个)、任务等待的提示(`job-wait-guidance.js`,听 `tools/post-execute`)、会话 Bash(`session-shells.js`
-  的 `mountSessionBash`,听 `session/event`、`agent/created`、`agent/disposed`)。会话 Bash 的回调里又依次 inject
-  `[sandbox]`、`[jobs]`、`[sandboxPolicy subprocess]`,是三层嵌套的 fiber;它挂到 agent 上的子 fiber 自己也 inject `[tools]`。
+  的 `mountSessionBash`,听 `session/event`、`agent/created`、`agent/disposed`)。会话 Bash 的回调里又并列地 inject
+  `[sandbox]`、`[jobs]`、`[sandboxPolicy subprocess]`,是嵌套一层的 fiber;它挂到 agent 上的子 fiber 自己也 inject `[tools]`。
   隐藏 pwsh 的 `[tools]` 回调(听 `internal/dispatch`)五个 consumer 都有,Linux 上只有 standard、cordis 两个。停用后什么都不剩;
   段名被占时那个泄漏(失败 consumer 的 ownership 行留下,序号爬到 `:3`、`:4`)在 Windows 上一样复现。
-  要支持 Windows,一是程序按平台与配置分支,语言里还没有这种写法(C2 的探测要做成外部读取);二是回调里再 inject,
-  现在的部件是平的一层,引擎与程序都还表达不了。
+  支持 Windows 要两样东西:程序按平台生成,回调里再 inject 的嵌套部件。两样都在 10.28 里补上了。
 
 **测试**:真实的 dsh-ops 在桩上跑不起来,`edsl/test/ops.mjs`(真实 Cordis,宿主服务是桩,9 项,进了 `check.sh`)用的"原插件"
 是 `test/fixtures/ops-shape.mjs`:与 dsh-ops 0.5.5 同形(同样的六个子插件、11 个回调与依赖、监听器、族名加序号的段、provide、
@@ -1784,6 +1783,67 @@ FAILED 的 consumer 还在给 a5 发布工具,而且没有监听器再维护它�
 - 程序是一张静态的图,原插件的结构却随平台与配置变;改写只能覆盖一种,其余在获取时拒绝。
 - 引擎要借真实的 Cordis 根给原插件当 WeakMap 的键,这是改写第一次需要越过声明的依赖拿到宿主对象(只当身份用)。
 
+### 10.28 嵌套部件与平台参数(2026-12-04)
+
+10.27 的改写只覆盖默认配置在 Linux 上的那一张图。原生 Windows 宿主上量出来的结构(`checker/real/run.ps1`)多出两样
+现在表达不了的东西:回调里再 inject(会话 Bash 的 `[tools]` 回调里并列地 inject `[sandbox]`、`[jobs]`、
+`[sandboxPolicy subprocess]`),以及随平台变的图(Bash 一组只在 Windows 上挂)。两件事分开做,先嵌套,再平台。
+
+**嵌套部件。** 语言里已经能写:部件可以私有地 `provide` 自己的句柄,再 `spawn` 孙插件,孙插件把它写进 `#:local`、
+把嵌套的依赖写进 `#:inject`。孙插件是部件的子 fiber,只在部件活着且自己的依赖在场时运行,正是原插件里嵌套 fiber
+的生命期(外层回调的依赖与内层依赖的交集)。缺的是引擎:回调里的 `inject` 现在被追加到 root 的全局清单上,之后
+没有人运行它,也没有人核对它。改成:
+
+- 每个节点(root 或部件)有自己的 inject 清单;回调运行期间的 `inject` 记在这个回调的节点上,回调结束之后的
+  inject 记进诊断 `stray()`。
+- 部件的资源多一个参数:父资源。父是 root 时取 root 的清单,父是部件时取那个部件的清单;序号在父的清单里计。
+  部件的 `want` 多一项 `injects`,记下的嵌套 inject 的依赖要与它逐项相同,否则获取失败,同 root。
+- 嵌套部件的清理在它自己的释放里运行;父部件释放之前,孙插件先卸载(子 fiber 先于父),次序由运行时保证,
+  引擎不用管。
+
+挂进别人上下文的那一层(`agent.ctx.plugin` 建的子 fiber 里的 `inject(['tools'])`)仍是载荷,不在此列:它的父
+不是本插件的 fiber。
+
+**平台参数。** 平台在进程启动时就定了,整个生命期不变,所以不进演算,放在生成那一层:程序是"给定平台,产出一张图"。
+
+- Racket 版加语句 `(platform-case [(win32) s ...] ... [else s ...])`。选择在解释运行时做(生成器把平台设好再跑三个解释),
+  输出里没有分支节点:每张图仍是静态的,分析、两版逐字比较照旧逐张做。
+- 生成器多一个平台参数:`racket gen.rkt dsh.rkt win32` 写出 `out/racket/dsh.win32.{ast,analysis,js}`;
+  不给平台时是 `linux`,输出文件名不变。
+- 加载时按 `process.platform` 选对应的那份;没有生成过的平台(例如 darwin,没量过)加载失败,而不是套用别的平台的图。
+- 引擎本来就按程序的清单核对原插件实际做的事,图选错了也会在获取时失败;选择只是让失败更早、更明白。
+
+不在这里解决的:运行期会改的配置(模式开关)。它改了要重载,属于重载的粒度,不能当生成参数(那等于整体重载)。
+原插件在 apply 时探测的环境事实(pwsh7 伴侣插件装没装)介于两者之间,先当配置看,出现了再说。
+
+**实现。**
+
+- 语言:Racket 版多了 `platform-case` 与 `define-plugin` 的 `#:platform (平台 ...)`(插件只在列出的平台上生成),
+  平台名只能是 linux、win32、darwin;没有匹配的子句也没有 else 时生成失败。OCaml 版没有新语法:平台是宿主层面的
+  常量 `Sym.platform`(不是 value),插件用普通的 OCaml 条件选语句、选进 `plugins` 的插件,同样只有选中的进入输出。
+- 链接期:spawn 了这个平台上没有生成的插件是错误(`spawn X of P: not generated for this platform`),两版逐行相同。
+  反例 `bad/platform-name.rkt`(展开期)、`bad/platform-absent.rkt`(链接期,OCaml 版 `Negative.Platform_absent`)、
+  `bad/platform-none.rkt`(生成失败)进了 `check.sh`。
+- 引擎:每个部件有自己的 inject 清单;部件按"所在子插件、依赖、第几个"认领回调,不再按全局序号(Windows 上序号整体
+  错位,同一个部件在两个平台上应该写成同一个)。替换官方工具的 `[tools]` 回调在 Linux 上是该 consumer 的第 0 个 `[tools]`,
+  在 Windows 上是第 1 个(第 0 个是会话 Bash),这一处在程序里写成 `platform-case`。核对失败时,报错带上记下的全部清单,
+  换版本或平台时照它改程序;量 Windows 结构就是这样做的。
+- 程序:Linux 11 个部件,Windows 46 个(多出每个 consumer 的工作区准备、会话 Bash 与它的三个嵌套部件、Bash 提示,
+  ptc 的第二个工作区准备,三个只在 Windows 上替换官方工具的部件)。会话 Bash 在调用期读 `sandboxPolicy`、`sandbox`、
+  `subprocess`,第一次在 Windows 宿主上跑时没声明,`ops_bash` 没发布,诊断 `undeclared()` 报出名字之后补成可选依赖。
+  加载时 `edsl/dsh/ops/index.mjs` 按 `process.platform` 选 `dsh.js` 或 `dsh.win32.js`。
+
+**对照。** 原生 Windows 宿主上(`checker/real/run.ps1`,同一个 ops-life 场景)原插件与改写:每个 agent 的工具逐个相同
+(18 或 19 个,含 `ops_bash`);各事件的监听器数相同(模式表的总线、元层 `internal/dispatch` 换成 `tools/change` 的差别同
+Linux);12 个提示段相同;停用后什么都不剩;诊断为空。段名被占时原插件的 a5 仍有 19 个工具(泄漏),改写的 a5 只剩
+`ops_bash`(独立的会话 Bash 部件照常,失败的 ptc 部件看得见地缺席),与 Linux 上的结论一致。Linux 宿主上重跑,结果与
+10.27 相同。
+
+**测试**:`edsl/test/ops-win.mjs`(4 项,进了 `check.sh`)在真实 Cordis 上装 Windows 图,"原插件"是
+`test/fixtures/ops-shape.mjs` 的 Windows 形状(`OPS_SHAPE=win32`)。各项:46 个部件 ACTIVE、12 个段、十五个嵌套回调都在
+运行;读到的服务都声明了;`jobs` 换实例只有五个 `[jobs]` 嵌套部件重载,外层的会话 Bash 与别的部件不动;卸载时嵌套部件
+先于外层清理,无残留。两个测试共用的桩宿主抽到 `test/fixtures/ops-host.mjs`。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -1797,6 +1857,7 @@ FAILED 的 consumer 还在给 a5 发布工具,而且没有监听器再维护它�
    非 EDSL 插件能否接受整个 realm 冻结,这一步在本仓库里测不了。)
 6. ~~**键卫生进语言的方式**~~ 已定(10.18):`#:provide` 是私有的,`#:export` 列导出名与优先级,`#:local` 是私有依赖;OCaml 版用 `~provide`、`?export`、`?local`。原来的问题:`#:provide` 拆成私有与导出两个列表,还是每个 `provide` 带可见性?
    私有键按实例区分(K3),OCaml 版的多态变体键集怎样表达"实例"?
+7. **随平台与配置变的图**:平台已定为生成参数(10.28);运行期会改的配置(dsh-ops 的模式开关)怎样表达还没定。
 
 ## 12. 演算之后的进展对语言的要求(2026-11-29)
 

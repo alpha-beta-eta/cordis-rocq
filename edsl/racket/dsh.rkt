@@ -610,13 +610,15 @@
   (spawn edsl-context-overview)
   (spawn edsl-context-prompt))
 
-;; dsh-ops 0.5.5 宿主半侧的改写 (docs/EDSL.md 10.27). 业务逻辑原样取自发布包, 见 ../dsh/ops/engine.cjs.
+;; dsh-ops 0.5.5 宿主半侧的改写 (docs/EDSL.md 10.27, 10.28). 业务逻辑原样取自发布包, 见 ../dsh/ops/engine.cjs.
 ;; 原插件的 apply 与它挂的六个子插件 (runtime-settings、五个 consumer) 的 apply 只跑一次 (共享模块状态与模式表),
-;; 外层获取它们 (root 资源), 经私有键 opsctx 把句柄交给子 fiber; 原插件的 11 次 ctx.inject 各对应一个子 fiber
-;; (依赖相同), 各自调用对应的那个回调 (part 资源) 再逐项登记: 提示段、监听器、服务、typert、预设.
+;; 外层获取它们 (root 资源), 经私有键 opsctx 把句柄交给子 fiber; 原插件的每次 ctx.inject 对应一个部件 (依赖相同),
+;; 各自调用对应的那个回调 (part 资源) 再逐项登记: 提示段、监听器、服务、typert、预设. 回调里再 inject 的
+;; (Windows 上的会话 Bash) 是部件的子部件, 经私有键 opspart 拿到外层部件. 图按平台生成: Windows 上 consumer 多出
+;; Bash 一组 (#:platform (win32) 的部件), root 记下的 inject 次序也不同 (platform-case).
 ;; 每个 agent 的工具在原插件 agent.ctx.plugin 建的子 fiber 里, 是载荷, 由 part 的释放兜住 (见 engine.cjs 的文件头).
 
-;; 子 fiber: 原插件第 0 个 inject 回调 (root) -- ops-ptc 预设 (读宿主的补丁片段之后异步登记).
+;; 部件: root:agentPresets#0 -- ops-ptc 预设 (读宿主的补丁片段之后异步登记).
 (define-plugin edsl-ops-preset
   #:host dsh
   #:local (opsctx)
@@ -625,12 +627,13 @@
   (r <- read opsctx)
   (s0 <- read agentPresets)
   (o0 <- read? settings)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [agentPresets s0] [settings o0]) 0 "agentPresets"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [agentPresets s0] [settings o0]) "root" "agentPresets" 0
        (record [events (list)]
-               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]))
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
   (put agentPresets (record [id "ops-ptc"] [define (js "dsh/ops/payload.cjs" "preset" h)])))
 
-;; 子 fiber: 原插件第 1 个 inject 回调 (runtime-settings) -- 运行时设置的动作: 服务 opsSettings (浏览器半侧用) 与 typert 的描述.
+;; 部件: runtime-settings:typert,subprocess#0 -- 运行时设置的动作: 服务 opsSettings (浏览器半侧用) 与 typert 的描述.
 (define-plugin edsl-ops-settings
   #:host dsh
   #:local (opsctx)
@@ -638,13 +641,14 @@
   (r <- read opsctx)
   (s0 <- read typert)
   (s1 <- read subprocess)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [typert s0] [subprocess s1]) 1 "typert,subprocess"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [typert s0] [subprocess s1]) "runtime-settings" "typert,subprocess" 0
        (record [events (list)]
-               [sections (list)] [provides (list "opsSettings")] [typert (list "dsh-ops/host")] [dispatch 0]))
+               [sections (list)] [provides (list "opsSettings")] [typert (list "dsh-ops/host")] [dispatch 0]
+               [injects (list)]))
   (put hostServices (record [name "opsSettings"] [define (js "dsh/ops/payload.cjs" "service" h "opsSettings")]))
   (put typert (record [package "dsh-ops"] [face "host"] [define (js "dsh/ops/payload.cjs" "typert" h 0)])))
 
-;; 子 fiber: 原插件第 2 个 inject 回调 (consumer-minimal) -- minimal 模式的文件工具.
+;; 部件: consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess#0 -- minimal 模式的文件工具.
 (define-plugin edsl-ops-minimal
   #:host dsh
   #:local (opsctx)
@@ -656,9 +660,10 @@
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) 2 "tools,systemPrompt,sandboxPolicy,subprocess"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) "consumer-minimal" "tools,systemPrompt,sandboxPolicy,subprocess" 0
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble")]
-               [sections (list "dsh-ops:discovery-tools")] [provides (list)] [typert (list)] [dispatch 0]))
+               [sections (list "dsh-ops:discovery-tools")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
   (put systemPrompt (record [name "dsh-ops:discovery-tools"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
   (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
@@ -667,7 +672,7 @@
   (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 1)]))
   (put events (record [event "system-prompt/assemble"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/assemble" 0)])))
 
-;; 子 fiber: 原插件第 3 个 inject 回调 (consumer-standard) -- standard 模式的文件工具.
+;; 部件: consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess#0 -- standard 模式的文件工具.
 (define-plugin edsl-ops-standard
   #:host dsh
   #:local (opsctx)
@@ -679,9 +684,10 @@
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) 3 "tools,systemPrompt,sandboxPolicy,subprocess"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) "consumer-standard" "tools,systemPrompt,sandboxPolicy,subprocess" 0
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble")]
-               [sections (list "dsh-ops:repository-tooling:mode-standard")] [provides (list)] [typert (list)] [dispatch 0]))
+               [sections (list "dsh-ops:repository-tooling:mode-standard")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
   (put systemPrompt (record [name "dsh-ops:repository-tooling:mode-standard"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
   (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
@@ -690,7 +696,7 @@
   (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 1)]))
   (put events (record [event "system-prompt/assemble"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/assemble" 0)])))
 
-;; 子 fiber: 原插件第 4 个 inject 回调 (consumer-standard) -- standard 模式的工具发现.
+;; 部件: consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess#1 -- standard 模式的工具发现.
 (define-plugin edsl-ops-standard-discovery
   #:host dsh
   #:local (opsctx)
@@ -702,9 +708,10 @@
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) 4 "tools,systemPrompt,sandboxPolicy,subprocess"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) "consumer-standard" "tools,systemPrompt,sandboxPolicy,subprocess" 1
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble")]
-               [sections (list "dsh-ops:discovery-tools")] [provides (list)] [typert (list)] [dispatch 0]))
+               [sections (list "dsh-ops:discovery-tools")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
   (put systemPrompt (record [name "dsh-ops:discovery-tools"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
   (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
@@ -713,7 +720,7 @@
   (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 1)]))
   (put events (record [event "system-prompt/assemble"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/assemble" 0)])))
 
-;; 子 fiber: 原插件第 5 个 inject 回调 (consumer-standard) -- standard 模式替换官方工具.
+;; 部件: consumer-standard:tools#linux:0/win32:1 -- standard 模式替换官方工具.
 (define-plugin edsl-ops-standard-replace
   #:host dsh
   #:local (opsctx)
@@ -722,14 +729,25 @@
   (r <- read opsctx)
   (s0 <- read tools)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) 5 "tools"
-       (record [events (list "agent/created" "agent/disposed" "session/event")]
-               [sections (list)] [provides (list)] [typert (list)] [dispatch 1]))
-  (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
-  (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
-  (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)])))
+  (platform-case
+   [(linux)
+    (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) "consumer-standard" "tools" 0
+         (record [events (list "agent/created" "agent/disposed" "session/event")]
+                 [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
+                 [injects (list)]))
+    (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+    (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+    (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))]
+   [(win32)
+    (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) "consumer-standard" "tools" 1
+         (record [events (list "agent/created" "agent/disposed" "session/event")]
+                 [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
+                 [injects (list)]))
+    (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+    (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+    (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))]))
 
-;; 子 fiber: 原插件第 6 个 inject 回调 (consumer-ptc) -- ptc 模式.
+;; 部件: consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess#0 -- ptc 模式.
 (define-plugin edsl-ops-ptc
   #:host dsh
   #:local (opsctx)
@@ -742,9 +760,10 @@
   (s3 <- read subprocess)
   (o0 <- read? agents)
   (o1 <- read? ptcRuntime)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0] [ptcRuntime o1]) 6 "tools,systemPrompt,sandboxPolicy,subprocess"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0] [ptcRuntime o1]) "consumer-ptc" "tools,systemPrompt,sandboxPolicy,subprocess" 0
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble" "system-prompt/change")]
-               [sections (list "dsh-ops:repository-tooling:mode-ptc")] [provides (list)] [typert (list)] [dispatch 0]))
+               [sections (list "dsh-ops:repository-tooling:mode-ptc")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
   (put systemPrompt (record [name "dsh-ops:repository-tooling:mode-ptc"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
   (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
@@ -754,7 +773,7 @@
   (put events (record [event "system-prompt/assemble"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/assemble" 0)]))
   (put events (record [event "system-prompt/change"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/change" 0)])))
 
-;; 子 fiber: 原插件第 7 个 inject 回调 (consumer-ops-ptc) -- ops-ptc 模式.
+;; 部件: consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess#0 -- ops-ptc 模式.
 (define-plugin edsl-ops-ops-ptc
   #:host dsh
   #:local (opsctx)
@@ -767,9 +786,10 @@
   (s3 <- read subprocess)
   (o0 <- read? agents)
   (o1 <- read? ptcRuntime)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0] [ptcRuntime o1]) 7 "tools,systemPrompt,sandboxPolicy,subprocess"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0] [ptcRuntime o1]) "consumer-ops-ptc" "tools,systemPrompt,sandboxPolicy,subprocess" 0
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble" "system-prompt/change")]
-               [sections (list "dsh-ops:repository-tooling:mode-ptc")] [provides (list)] [typert (list)] [dispatch 0]))
+               [sections (list "dsh-ops:repository-tooling:mode-ptc")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
   (put systemPrompt (record [name "dsh-ops:repository-tooling:mode-ptc"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
   (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
@@ -779,7 +799,7 @@
   (put events (record [event "system-prompt/assemble"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/assemble" 0)]))
   (put events (record [event "system-prompt/change"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/change" 0)])))
 
-;; 子 fiber: 原插件第 8 个 inject 回调 (consumer-cordis) -- cordis 模式的文件工具.
+;; 部件: consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess#0 -- cordis 模式的文件工具.
 (define-plugin edsl-ops-cordis
   #:host dsh
   #:local (opsctx)
@@ -791,9 +811,10 @@
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) 8 "tools,systemPrompt,sandboxPolicy,subprocess"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) "consumer-cordis" "tools,systemPrompt,sandboxPolicy,subprocess" 0
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble")]
-               [sections (list "dsh-ops:repository-tooling:mode-cordis")] [provides (list)] [typert (list)] [dispatch 0]))
+               [sections (list "dsh-ops:repository-tooling:mode-cordis")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
   (put systemPrompt (record [name "dsh-ops:repository-tooling:mode-cordis"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
   (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
@@ -802,7 +823,7 @@
   (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 1)]))
   (put events (record [event "system-prompt/assemble"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/assemble" 0)])))
 
-;; 子 fiber: 原插件第 9 个 inject 回调 (consumer-cordis) -- cordis 模式的工具发现.
+;; 部件: consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess#1 -- cordis 模式的工具发现.
 (define-plugin edsl-ops-cordis-discovery
   #:host dsh
   #:local (opsctx)
@@ -814,9 +835,10 @@
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) 9 "tools,systemPrompt,sandboxPolicy,subprocess"
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0]) "consumer-cordis" "tools,systemPrompt,sandboxPolicy,subprocess" 1
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble")]
-               [sections (list "dsh-ops:discovery-tools")] [provides (list)] [typert (list)] [dispatch 0]))
+               [sections (list "dsh-ops:discovery-tools")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
   (put systemPrompt (record [name "dsh-ops:discovery-tools"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
   (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
@@ -825,7 +847,7 @@
   (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 1)]))
   (put events (record [event "system-prompt/assemble"] [handler (js "dsh/ops/payload.cjs" "listener" h "system-prompt/assemble" 0)])))
 
-;; 子 fiber: 原插件第 10 个 inject 回调 (consumer-cordis) -- cordis 模式替换官方工具.
+;; 部件: consumer-cordis:tools#linux:0/win32:1 -- cordis 模式替换官方工具.
 (define-plugin edsl-ops-cordis-replace
   #:host dsh
   #:local (opsctx)
@@ -834,15 +856,595 @@
   (r <- read opsctx)
   (s0 <- read tools)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) 10 "tools"
+  (platform-case
+   [(linux)
+    (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) "consumer-cordis" "tools" 0
+         (record [events (list "agent/created" "agent/disposed" "session/event")]
+                 [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
+                 [injects (list)]))
+    (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+    (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+    (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))]
+   [(win32)
+    (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) "consumer-cordis" "tools" 1
+         (record [events (list "agent/created" "agent/disposed" "session/event")]
+                 [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
+                 [injects (list)]))
+    (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+    (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+    (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))]))
+
+;; 部件: consumer-minimal:tools#1 -- minimal 模式隐藏官方的 Windows shell.
+(define-plugin edsl-ops-minimal-replace
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools events)
+  #:optional (agents)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (o0 <- read? agents)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) "consumer-minimal" "tools" 1
        (record [events (list "agent/created" "agent/disposed" "session/event")]
-               [sections (list)] [provides (list)] [typert (list)] [dispatch 1]))
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
+               [injects (list)]))
   (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
   (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)])))
 
+;; 部件: consumer-ptc:tools#1 -- ptc 模式隐藏官方的 Windows shell.
+(define-plugin edsl-ops-ptc-replace
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools events)
+  #:optional (agents)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (o0 <- read? agents)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) "consumer-ptc" "tools" 1
+       (record [events (list "agent/created" "agent/disposed" "session/event")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
+               [injects (list)]))
+  (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+  (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)])))
+
+;; 部件: consumer-ops-ptc:tools#1 -- ops-ptc 模式隐藏官方的 Windows shell.
+(define-plugin edsl-ops-ops-ptc-replace
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools events)
+  #:optional (agents)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (o0 <- read? agents)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) "consumer-ops-ptc" "tools" 1
+       (record [events (list "agent/created" "agent/disposed" "session/event")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
+               [injects (list)]))
+  (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+  (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)])))
+
+;; 部件: consumer-minimal:sandboxPolicy,tools#0 -- minimal 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js).
+(define-plugin edsl-ops-minimal-workspace
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (sandboxPolicy tools events)
+  (r <- read opsctx)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read tools)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [sandboxPolicy s0] [tools s1]) "consumer-minimal" "sandboxPolicy,tools" 0
+       (record [events (list "tools/execute")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put events (record [event "tools/execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/execute" 0)])))
+
+;; 部件: consumer-minimal:tools#0 -- minimal 模式的会话 Bash (session-shells.js 的 mountSessionBash).
+(define-plugin edsl-ops-minimal-bash
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools events)
+  #:optional (agents sandboxPolicy sandbox subprocess)
+  #:provide (opspart)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (o0 <- read? agents)
+  (o1 <- read? sandboxPolicy)
+  (o2 <- read? sandbox)
+  (o3 <- read? subprocess)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0] [sandboxPolicy o1] [sandbox o2] [subprocess o3]) "consumer-minimal" "tools" 0
+       (record [events (list "agent/created" "agent/disposed" "session/event")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list "sandbox" "jobs" "sandboxPolicy,subprocess")]))
+  (provide opspart (record [part h]))
+  (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+  (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))
+  (spawn edsl-ops-minimal-bash-sandbox)
+  (spawn edsl-ops-minimal-bash-jobs)
+  (spawn edsl-ops-minimal-bash-authority))
+
+;; 部件: consumer-minimal:tools#0 / sandbox#0 -- 沙箱在场时重新协调.
+(define-plugin edsl-ops-minimal-bash-sandbox
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandbox)
+  (r <- read opspart)
+  (s0 <- read sandbox)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandbox s0]) "" "sandbox" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-minimal:tools#0 / jobs#0 -- 任务服务在场时记下它.
+(define-plugin edsl-ops-minimal-bash-jobs
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (jobs)
+  (r <- read opspart)
+  (s0 <- read jobs)
+  (resource "dsh/ops/part.cjs" (field r part) (record [jobs s0]) "" "jobs" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-minimal:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash.
+(define-plugin edsl-ops-minimal-bash-authority
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandboxPolicy subprocess)
+  (r <- read opspart)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read subprocess)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandboxPolicy s0] [subprocess s1]) "" "sandboxPolicy,subprocess" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-minimal:tools,systemPrompt#0 -- minimal 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js).
+(define-plugin edsl-ops-minimal-guidance
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools systemPrompt events)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (s1 <- read systemPrompt)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1]) "consumer-minimal" "tools,systemPrompt" 0
+       (record [events (list "tools/post-execute")]
+               [sections (list "dsh-ops:tool-bash:minimal")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put systemPrompt (record [name "dsh-ops:tool-bash:minimal"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
+  (put events (record [event "tools/post-execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/post-execute" 0)])))
+
+;; 部件: consumer-standard:sandboxPolicy,tools#0 -- standard 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js).
+(define-plugin edsl-ops-standard-workspace
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (sandboxPolicy tools events)
+  (r <- read opsctx)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read tools)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [sandboxPolicy s0] [tools s1]) "consumer-standard" "sandboxPolicy,tools" 0
+       (record [events (list "tools/execute")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put events (record [event "tools/execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/execute" 0)])))
+
+;; 部件: consumer-standard:tools#0 -- standard 模式的会话 Bash (session-shells.js 的 mountSessionBash).
+(define-plugin edsl-ops-standard-bash
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools events)
+  #:optional (agents sandboxPolicy sandbox subprocess)
+  #:provide (opspart)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (o0 <- read? agents)
+  (o1 <- read? sandboxPolicy)
+  (o2 <- read? sandbox)
+  (o3 <- read? subprocess)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0] [sandboxPolicy o1] [sandbox o2] [subprocess o3]) "consumer-standard" "tools" 0
+       (record [events (list "agent/created" "agent/disposed" "session/event")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list "sandbox" "jobs" "sandboxPolicy,subprocess")]))
+  (provide opspart (record [part h]))
+  (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+  (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))
+  (spawn edsl-ops-standard-bash-sandbox)
+  (spawn edsl-ops-standard-bash-jobs)
+  (spawn edsl-ops-standard-bash-authority))
+
+;; 部件: consumer-standard:tools#0 / sandbox#0 -- 沙箱在场时重新协调.
+(define-plugin edsl-ops-standard-bash-sandbox
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandbox)
+  (r <- read opspart)
+  (s0 <- read sandbox)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandbox s0]) "" "sandbox" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-standard:tools#0 / jobs#0 -- 任务服务在场时记下它.
+(define-plugin edsl-ops-standard-bash-jobs
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (jobs)
+  (r <- read opspart)
+  (s0 <- read jobs)
+  (resource "dsh/ops/part.cjs" (field r part) (record [jobs s0]) "" "jobs" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-standard:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash.
+(define-plugin edsl-ops-standard-bash-authority
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandboxPolicy subprocess)
+  (r <- read opspart)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read subprocess)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandboxPolicy s0] [subprocess s1]) "" "sandboxPolicy,subprocess" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-standard:tools,systemPrompt#0 -- standard 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js).
+(define-plugin edsl-ops-standard-guidance
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools systemPrompt events)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (s1 <- read systemPrompt)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1]) "consumer-standard" "tools,systemPrompt" 0
+       (record [events (list "tools/post-execute")]
+               [sections (list "dsh-ops:tool-bash:standard")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put systemPrompt (record [name "dsh-ops:tool-bash:standard"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
+  (put events (record [event "tools/post-execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/post-execute" 0)])))
+
+;; 部件: consumer-ptc:sandboxPolicy,tools#0 -- ptc 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js).
+(define-plugin edsl-ops-ptc-workspace
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (sandboxPolicy tools events)
+  (r <- read opsctx)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read tools)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [sandboxPolicy s0] [tools s1]) "consumer-ptc" "sandboxPolicy,tools" 0
+       (record [events (list "tools/execute")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put events (record [event "tools/execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/execute" 0)])))
+
+;; 部件: consumer-ptc:tools#0 -- ptc 模式的会话 Bash (session-shells.js 的 mountSessionBash).
+(define-plugin edsl-ops-ptc-bash
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools events)
+  #:optional (agents sandboxPolicy sandbox subprocess)
+  #:provide (opspart)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (o0 <- read? agents)
+  (o1 <- read? sandboxPolicy)
+  (o2 <- read? sandbox)
+  (o3 <- read? subprocess)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0] [sandboxPolicy o1] [sandbox o2] [subprocess o3]) "consumer-ptc" "tools" 0
+       (record [events (list "agent/created" "agent/disposed" "session/event")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list "sandbox" "jobs" "sandboxPolicy,subprocess")]))
+  (provide opspart (record [part h]))
+  (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+  (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))
+  (spawn edsl-ops-ptc-bash-sandbox)
+  (spawn edsl-ops-ptc-bash-jobs)
+  (spawn edsl-ops-ptc-bash-authority))
+
+;; 部件: consumer-ptc:tools#0 / sandbox#0 -- 沙箱在场时重新协调.
+(define-plugin edsl-ops-ptc-bash-sandbox
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandbox)
+  (r <- read opspart)
+  (s0 <- read sandbox)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandbox s0]) "" "sandbox" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-ptc:tools#0 / jobs#0 -- 任务服务在场时记下它.
+(define-plugin edsl-ops-ptc-bash-jobs
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (jobs)
+  (r <- read opspart)
+  (s0 <- read jobs)
+  (resource "dsh/ops/part.cjs" (field r part) (record [jobs s0]) "" "jobs" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-ptc:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash.
+(define-plugin edsl-ops-ptc-bash-authority
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandboxPolicy subprocess)
+  (r <- read opspart)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read subprocess)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandboxPolicy s0] [subprocess s1]) "" "sandboxPolicy,subprocess" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-ptc:tools,systemPrompt#0 -- ptc 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js).
+(define-plugin edsl-ops-ptc-guidance
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools systemPrompt events)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (s1 <- read systemPrompt)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1]) "consumer-ptc" "tools,systemPrompt" 0
+       (record [events (list "tools/post-execute")]
+               [sections (list "dsh-ops:tool-bash:ptc")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put systemPrompt (record [name "dsh-ops:tool-bash:ptc"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
+  (put events (record [event "tools/post-execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/post-execute" 0)])))
+
+;; 部件: consumer-ptc:sandboxPolicy,tools#1 -- ptc 模式的第二个工作区准备.
+(define-plugin edsl-ops-ptc-workspace-2
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (sandboxPolicy tools events)
+  (r <- read opsctx)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read tools)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [sandboxPolicy s0] [tools s1]) "consumer-ptc" "sandboxPolicy,tools" 1
+       (record [events (list "tools/execute")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put events (record [event "tools/execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/execute" 0)])))
+
+;; 部件: consumer-ops-ptc:sandboxPolicy,tools#0 -- ops-ptc 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js).
+(define-plugin edsl-ops-ops-ptc-workspace
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (sandboxPolicy tools events)
+  (r <- read opsctx)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read tools)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [sandboxPolicy s0] [tools s1]) "consumer-ops-ptc" "sandboxPolicy,tools" 0
+       (record [events (list "tools/execute")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put events (record [event "tools/execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/execute" 0)])))
+
+;; 部件: consumer-ops-ptc:tools#0 -- ops-ptc 模式的会话 Bash (session-shells.js 的 mountSessionBash).
+(define-plugin edsl-ops-ops-ptc-bash
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools events)
+  #:optional (agents sandboxPolicy sandbox subprocess)
+  #:provide (opspart)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (o0 <- read? agents)
+  (o1 <- read? sandboxPolicy)
+  (o2 <- read? sandbox)
+  (o3 <- read? subprocess)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0] [sandboxPolicy o1] [sandbox o2] [subprocess o3]) "consumer-ops-ptc" "tools" 0
+       (record [events (list "agent/created" "agent/disposed" "session/event")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list "sandbox" "jobs" "sandboxPolicy,subprocess")]))
+  (provide opspart (record [part h]))
+  (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+  (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))
+  (spawn edsl-ops-ops-ptc-bash-sandbox)
+  (spawn edsl-ops-ops-ptc-bash-jobs)
+  (spawn edsl-ops-ops-ptc-bash-authority))
+
+;; 部件: consumer-ops-ptc:tools#0 / sandbox#0 -- 沙箱在场时重新协调.
+(define-plugin edsl-ops-ops-ptc-bash-sandbox
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandbox)
+  (r <- read opspart)
+  (s0 <- read sandbox)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandbox s0]) "" "sandbox" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-ops-ptc:tools#0 / jobs#0 -- 任务服务在场时记下它.
+(define-plugin edsl-ops-ops-ptc-bash-jobs
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (jobs)
+  (r <- read opspart)
+  (s0 <- read jobs)
+  (resource "dsh/ops/part.cjs" (field r part) (record [jobs s0]) "" "jobs" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-ops-ptc:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash.
+(define-plugin edsl-ops-ops-ptc-bash-authority
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandboxPolicy subprocess)
+  (r <- read opspart)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read subprocess)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandboxPolicy s0] [subprocess s1]) "" "sandboxPolicy,subprocess" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-ops-ptc:tools,systemPrompt#0 -- ops-ptc 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js).
+(define-plugin edsl-ops-ops-ptc-guidance
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools systemPrompt events)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (s1 <- read systemPrompt)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1]) "consumer-ops-ptc" "tools,systemPrompt" 0
+       (record [events (list "tools/post-execute")]
+               [sections (list "dsh-ops:tool-bash:ops-ptc")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put systemPrompt (record [name "dsh-ops:tool-bash:ops-ptc"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
+  (put events (record [event "tools/post-execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/post-execute" 0)])))
+
+;; 部件: consumer-ops-ptc:sandboxPolicy,tools#1 -- ops-ptc 模式的第二个工作区准备.
+(define-plugin edsl-ops-ops-ptc-workspace-2
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (sandboxPolicy tools events)
+  (r <- read opsctx)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read tools)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [sandboxPolicy s0] [tools s1]) "consumer-ops-ptc" "sandboxPolicy,tools" 1
+       (record [events (list "tools/execute")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put events (record [event "tools/execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/execute" 0)])))
+
+;; 部件: consumer-cordis:sandboxPolicy,tools#0 -- cordis 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js).
+(define-plugin edsl-ops-cordis-workspace
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (sandboxPolicy tools events)
+  (r <- read opsctx)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read tools)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [sandboxPolicy s0] [tools s1]) "consumer-cordis" "sandboxPolicy,tools" 0
+       (record [events (list "tools/execute")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put events (record [event "tools/execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/execute" 0)])))
+
+;; 部件: consumer-cordis:tools#0 -- cordis 模式的会话 Bash (session-shells.js 的 mountSessionBash).
+(define-plugin edsl-ops-cordis-bash
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools events)
+  #:optional (agents sandboxPolicy sandbox subprocess)
+  #:provide (opspart)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (o0 <- read? agents)
+  (o1 <- read? sandboxPolicy)
+  (o2 <- read? sandbox)
+  (o3 <- read? subprocess)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0] [sandboxPolicy o1] [sandbox o2] [subprocess o3]) "consumer-cordis" "tools" 0
+       (record [events (list "agent/created" "agent/disposed" "session/event")]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list "sandbox" "jobs" "sandboxPolicy,subprocess")]))
+  (provide opspart (record [part h]))
+  (put events (record [event "agent/created"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/created" 0)]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/ops/payload.cjs" "listener" h "agent/disposed" 0)]))
+  (put events (record [event "session/event"] [handler (js "dsh/ops/payload.cjs" "listener" h "session/event" 0)]))
+  (spawn edsl-ops-cordis-bash-sandbox)
+  (spawn edsl-ops-cordis-bash-jobs)
+  (spawn edsl-ops-cordis-bash-authority))
+
+;; 部件: consumer-cordis:tools#0 / sandbox#0 -- 沙箱在场时重新协调.
+(define-plugin edsl-ops-cordis-bash-sandbox
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandbox)
+  (r <- read opspart)
+  (s0 <- read sandbox)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandbox s0]) "" "sandbox" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-cordis:tools#0 / jobs#0 -- 任务服务在场时记下它.
+(define-plugin edsl-ops-cordis-bash-jobs
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (jobs)
+  (r <- read opspart)
+  (s0 <- read jobs)
+  (resource "dsh/ops/part.cjs" (field r part) (record [jobs s0]) "" "jobs" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-cordis:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash.
+(define-plugin edsl-ops-cordis-bash-authority
+  #:host dsh
+  #:platform (win32)
+  #:local (opspart)
+  #:inject (sandboxPolicy subprocess)
+  (r <- read opspart)
+  (s0 <- read sandboxPolicy)
+  (s1 <- read subprocess)
+  (resource "dsh/ops/part.cjs" (field r part) (record [sandboxPolicy s0] [subprocess s1]) "" "sandboxPolicy,subprocess" 0
+       (record [events (list)]
+               [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)])))
+
+;; 部件: consumer-cordis:tools,systemPrompt#0 -- cordis 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js).
+(define-plugin edsl-ops-cordis-guidance
+  #:host dsh
+  #:platform (win32)
+  #:local (opsctx)
+  #:inject (tools systemPrompt events)
+  (r <- read opsctx)
+  (s0 <- read tools)
+  (s1 <- read systemPrompt)
+  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1]) "consumer-cordis" "tools,systemPrompt" 0
+       (record [events (list "tools/post-execute")]
+               [sections (list "dsh-ops:tool-bash:cordis")] [provides (list)] [typert (list)] [dispatch 0]
+               [injects (list)]))
+  (put systemPrompt (record [name "dsh-ops:tool-bash:cordis"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
+  (put events (record [event "tools/post-execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/post-execute" 0)])))
+
 ;; 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根, 见 engine.cjs), 句柄经私有键 opsctx 交给子 fiber;
-;; 元层的 internal/dispatch 换成这里一个公开的 tools/change 监听器 (prepend), 交给各子 fiber 记下的回调.
+;; 元层的 internal/dispatch 换成这里一个公开的 tools/change 监听器 (prepend), 交给各部件记下的回调.
 (define-plugin edsl-ops
   #:host dsh
   #:inject (tools events)
@@ -851,30 +1453,100 @@
   (t <- read tools)
   (a <- read? agentPresets)
   (j <- read? sessionProjections)
-  (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
-       (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
-               [injects (list
-                              "root:agentPresets"
-                              "runtime-settings:typert,subprocess"
-                              "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess"
-                              "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
-                              "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
-                              "consumer-standard:tools"
-                              "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
-                              "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
-                              "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
-                              "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
-                              "consumer-cordis:tools")]))
-  (provide opsctx (record [engine e]))
-  (put events (record [event "tools/change"] [handler (js "dsh/ops/payload.cjs" "toolChange" e)] [prepend #t]))
-  (spawn edsl-ops-preset)
-  (spawn edsl-ops-settings)
-  (spawn edsl-ops-minimal)
-  (spawn edsl-ops-standard)
-  (spawn edsl-ops-standard-discovery)
-  (spawn edsl-ops-standard-replace)
-  (spawn edsl-ops-ptc)
-  (spawn edsl-ops-ops-ptc)
-  (spawn edsl-ops-cordis)
-  (spawn edsl-ops-cordis-discovery)
-  (spawn edsl-ops-cordis-replace))
+  (platform-case
+   [(linux)
+    (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
+         (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
+                 [injects (list
+                                "root:agentPresets"
+                                "runtime-settings:typert,subprocess"
+                                "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-standard:tools"
+                                "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-cordis:tools")]))
+    (provide opsctx (record [engine e]))
+    (put events (record [event "tools/change"] [handler (js "dsh/ops/payload.cjs" "toolChange" e)] [prepend #t]))
+    (spawn edsl-ops-preset)
+    (spawn edsl-ops-settings)
+    (spawn edsl-ops-minimal)
+    (spawn edsl-ops-standard)
+    (spawn edsl-ops-standard-discovery)
+    (spawn edsl-ops-standard-replace)
+    (spawn edsl-ops-ptc)
+    (spawn edsl-ops-ops-ptc)
+    (spawn edsl-ops-cordis)
+    (spawn edsl-ops-cordis-discovery)
+    (spawn edsl-ops-cordis-replace)]
+   [(win32)
+    (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
+         (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
+                 [injects (list
+                                "root:agentPresets"
+                                "runtime-settings:typert,subprocess"
+                                "consumer-minimal:sandboxPolicy,tools"
+                                "consumer-minimal:tools"
+                                "consumer-minimal:tools,systemPrompt"
+                                "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-minimal:tools"
+                                "consumer-standard:sandboxPolicy,tools"
+                                "consumer-standard:tools"
+                                "consumer-standard:tools,systemPrompt"
+                                "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-standard:tools"
+                                "consumer-ptc:sandboxPolicy,tools"
+                                "consumer-ptc:tools"
+                                "consumer-ptc:tools,systemPrompt"
+                                "consumer-ptc:sandboxPolicy,tools"
+                                "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-ptc:tools"
+                                "consumer-ops-ptc:sandboxPolicy,tools"
+                                "consumer-ops-ptc:tools"
+                                "consumer-ops-ptc:tools,systemPrompt"
+                                "consumer-ops-ptc:sandboxPolicy,tools"
+                                "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-ops-ptc:tools"
+                                "consumer-cordis:sandboxPolicy,tools"
+                                "consumer-cordis:tools"
+                                "consumer-cordis:tools,systemPrompt"
+                                "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
+                                "consumer-cordis:tools")]))
+    (provide opsctx (record [engine e]))
+    (put events (record [event "tools/change"] [handler (js "dsh/ops/payload.cjs" "toolChange" e)] [prepend #t]))
+    (spawn edsl-ops-preset)
+    (spawn edsl-ops-settings)
+    (spawn edsl-ops-minimal)
+    (spawn edsl-ops-standard)
+    (spawn edsl-ops-standard-discovery)
+    (spawn edsl-ops-standard-replace)
+    (spawn edsl-ops-ptc)
+    (spawn edsl-ops-ops-ptc)
+    (spawn edsl-ops-cordis)
+    (spawn edsl-ops-cordis-discovery)
+    (spawn edsl-ops-cordis-replace)
+    (spawn edsl-ops-minimal-replace)
+    (spawn edsl-ops-ptc-replace)
+    (spawn edsl-ops-ops-ptc-replace)
+    (spawn edsl-ops-minimal-workspace)
+    (spawn edsl-ops-minimal-bash)
+    (spawn edsl-ops-minimal-guidance)
+    (spawn edsl-ops-standard-workspace)
+    (spawn edsl-ops-standard-bash)
+    (spawn edsl-ops-standard-guidance)
+    (spawn edsl-ops-ptc-workspace)
+    (spawn edsl-ops-ptc-bash)
+    (spawn edsl-ops-ptc-guidance)
+    (spawn edsl-ops-ptc-workspace-2)
+    (spawn edsl-ops-ops-ptc-workspace)
+    (spawn edsl-ops-ops-ptc-bash)
+    (spawn edsl-ops-ops-ptc-guidance)
+    (spawn edsl-ops-ops-ptc-workspace-2)
+    (spawn edsl-ops-cordis-workspace)
+    (spawn edsl-ops-cordis-bash)
+    (spawn edsl-ops-cordis-guidance)]))

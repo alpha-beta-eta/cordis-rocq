@@ -75,6 +75,12 @@ let host_of hosts =
 
 type no_provide = [ `No_provide_in_reaction ]
 
+(* 生成的目标平台 (docs/EDSL.md 10.28, 同 Racket 版的 current-platform): gen.exe 在跑解释之前设好.
+   平台是宿主层面的常量, 不是 value, 插件用普通的 OCaml 条件按它选语句、选进 plugins 列表的插件
+   (Racket 版没有 if, 所以那边是 platform-case 与 #:platform). 输出里没有分支: 每个平台各得一张静态的图. *)
+let platform = ref "linux"
+let on_platform ps = List.mem !platform ps
+
 module type S = sig
   type ('a, 'o, 'p) prog
   type value

@@ -5,7 +5,7 @@
 ;;; 程序的 repr 只能交给签名中的方法; 操作结果 (read 的续延参数) 也是 repr, 宿主层面检查不了它.
 
 (require racket/string racket/list)
-(provide (struct-out plugin) current-sym
+(provide (struct-out plugin) current-sym current-platform
          done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r resource/r if/r seq/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string)
@@ -16,6 +16,9 @@
 (struct sym (done fail read read? ext put provide spawn on resource if seq
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
+;; 生成的目标平台 (docs/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
+;; 不是演算的一部分, 输出里没有它: 每个平台各得一张静态的图.
+(define current-platform (make-parameter "linux"))
 
 ;; name: 字符串; host: 宿主名 (字符串) 或 #f; inject/optional/provide: 字符串列表; body: (-> repr)
 ;; provide: 私有与导出的全部名字; exports: 导出名 . 优先级; ports: inject 与 optional 里的宿主端口 (只给链接期检查用)
@@ -318,9 +321,16 @@
   (define local-errors
     (for*/list ([q (sort ps string<? #:key plugin-name)] [x (plugin-local q)] #:unless (local-ok? q x))
       (format "local ~a of ~a: not provided privately by an ancestor on every spawn path" x (plugin-name q))))
+  ;; spawn 了这个平台上没有生成的插件 (它的 #:platform 不含这个平台)
+  (define absent-errors
+    (for*/list ([p (sort ps string<? #:key plugin-name)]
+                [cn (hash-ref spawns (plugin-name p))]
+                #:unless (hash-ref by-name cn #f))
+      (format "spawn ~a of ~a: not generated for this platform" cn (plugin-name p))))
   (define ksub-errors
     (for*/list ([p (sort ps string<? #:key plugin-name)]
                 [cn (hash-ref spawns (plugin-name p))]
+                #:when (hash-ref by-name cn #f)
                 [x (globals (hash-ref by-name cn))]
                 #:unless (member x (append (plugin-inject p) (plugin-optional p))))
       (format "ksub ~a: parent ~a does not declare exported ~a" cn (plugin-name p) x)))
@@ -333,7 +343,8 @@
            0]
           [(hash-ref rank n #f)]
           [else
-           (define r (for/fold ([r 0]) ([m (succ (hash-ref by-name n))])
+           ;; 这个平台上没有生成的插件 (被 spawn 却不在 ps 中) 秩为 0, 由 absent-errors 报错; 同 OCaml 版
+           (define r (for/fold ([r 0]) ([m (let ([p (hash-ref by-name n #f)]) (if p (succ p) '()))])
                        (max r (add1 (visit m (cons n stack))))))
            (hash-set! rank n r) r]))
   ;; 高度 h = 到最远后继的距离; 秩取 H - h, 于是 c ≺ c' 蕴涵 rank c < rank c'
@@ -390,4 +401,4 @@
        (list (format "cycle: ~a" (string-join cycle " -> ")))
        (for/list ([n (sort (hash-keys rank) string<?)])
          (format "rank ~a = ~a" n (- H (hash-ref rank n)))))
-   local-errors ksub-errors shared public-shared))
+   local-errors absent-errors ksub-errors shared public-shared))

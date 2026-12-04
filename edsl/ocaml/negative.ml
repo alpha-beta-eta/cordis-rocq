@@ -1,4 +1,4 @@
-(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,early,cycle,local-root,ksub}.rkt 相同) *)
+(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,early,cycle,local-root,ksub,platform-absent}.rkt 相同) *)
 open Keys
 
 module Partial (S : Sym.S) = struct
@@ -47,4 +47,12 @@ module Ksub (S : Sym.S) = struct
                 (put tools (record [ ("name", str "x") ]) done_ : ([ `Tools ], _, _) prog)
   let parent = plugin ~name:"parent" ~inject:[] ~optional:[] ~provide:[] (spawn child done_ : (_, _, _) prog)
   let plugins = [ child; parent ]
+end
+
+module Platform_absent (S : Sym.S) = struct
+  open S
+  (* spawn 了这个平台上没有生成的插件 (按 linux 生成, 子插件只在 win32 上) *)
+  let win_child = plugin ~name:"win-child" ~inject:[] ~optional:[] ~provide:[] (done_ : (_, _, _) prog)
+  let parent = plugin ~name:"parent" ~inject:[] ~optional:[] ~provide:[] (spawn win_child done_ : (_, _, _) prog)
+  let plugins = (if Sym.on_platform [ "win32" ] then [ win_child ] else []) @ [ parent ]
 end

@@ -9,7 +9,8 @@
  {
   "op": "fibers",
   "id": "dsh-ops",
-  "label": "装上后"
+  "label": "装上后",
+  "errorChars": 4000
  },
  {
   "op": "hooksOf",
@@ -78,7 +79,8 @@
  {
   "op": "fibers",
   "id": "dsh-ops",
-  "label": "五个 agent"
+  "label": "五个 agent",
+  "errorChars": 4000
  },
  {
   "op": "hooksOf",
@@ -142,7 +144,8 @@
  {
   "op": "fibers",
   "id": "dsh-ops",
-  "label": "停用后"
+  "label": "停用后",
+  "errorChars": 4000
  },
  {
   "op": "hooksOf",
@@ -198,7 +201,8 @@
  {
   "op": "fibers",
   "id": "dsh-ops",
-  "label": "再启用"
+  "label": "再启用",
+  "errorChars": 4000
  },
  {
   "op": "hooksOf",
@@ -257,7 +261,8 @@
  {
   "op": "fibers",
   "id": "dsh-ops",
-  "label": "段名被占时启用"
+  "label": "段名被占时启用",
+  "errorChars": 4000
  },
  {
   "op": "hooksOf",
@@ -301,7 +306,8 @@
  {
   "op": "fibers",
   "id": "dsh-ops",
-  "label": "撤占位"
+  "label": "撤占位",
+  "errorChars": 4000
  },
  {
   "op": "hooksOf",
@@ -350,7 +356,8 @@
  {
   "op": "fibers",
   "id": "dsh-ops",
-  "label": "停用再启用"
+  "label": "停用再启用",
+  "errorChars": 4000
  },
  {
   "op": "hooksOf",
@@ -394,7 +401,8 @@
  {
   "op": "fibers",
   "id": "dsh-ops",
-  "label": "最后停用"
+  "label": "最后停用",
+  "errorChars": 4000
  },
  {
   "op": "hooksOf",

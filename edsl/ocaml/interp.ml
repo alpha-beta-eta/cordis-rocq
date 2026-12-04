@@ -393,6 +393,17 @@ module Ana = struct
             q.d.local)
         sorted
     in
+    let absent_errors =
+      List.concat_map
+        (fun p ->
+          List.filter_map
+            (fun cn ->
+              match by_name cn with
+              | None -> Some (Printf.sprintf "spawn %s of %s: not generated for this platform" cn p.name)
+              | Some _ -> None)
+            (spawns p))
+        sorted
+    in
     let ksub_errors =
       List.concat_map
         (fun p ->
@@ -493,5 +504,5 @@ module Ana = struct
      | None ->
          List.map (fun n -> Printf.sprintf "rank %s = %d" n (h - Hashtbl.find rank n))
            (uniq_sorted (Hashtbl.fold (fun n _ acc -> n :: acc) rank [])))
-    @ local_errors @ ksub_errors @ shared @ public_shared
+    @ local_errors @ absent_errors @ ksub_errors @ shared @ public_shared
 end

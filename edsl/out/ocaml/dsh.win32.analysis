@@ -1,0 +1,154 @@
+edsl-dsh-demo: paths=1 maxlen=3 read=() read?=() put=(tools webServer) provide=() spawn=() OK
+edsl-dsh-gate: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
+edsl-whale-core: paths=1 maxlen=36 read=(connection credentials) read?=(deepseekAccount sessionTitle) put=(events webServer) provide=() spawn=() OK
+edsl-whale: paths=1 maxlen=4 read=() read?=() put=(dnsOrder events) provide=() spawn=(edsl-whale-core) OK
+edsl-wmcp-tools: paths=1 maxlen=6 read=(tools wmcp) read?=() put=(tools) provide=() spawn=() OK
+edsl-wmcp-web: paths=1 maxlen=11 read=(webServer wmcp) read?=(connection tools) put=(webServer) provide=() spawn=() OK
+edsl-wmcp: paths=1 maxlen=9 read=() read?=(agents sessions) put=(events) provide=(wmcp) spawn=(edsl-wmcp-tools edsl-wmcp-web) OK
+edsl-dns6: paths=1 maxlen=1 read=() read?=() put=(dnsOrder) provide=() spawn=() OK
+edsl-dns4-ow: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
+edsl-dns6-ow: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
+edsl-pet: paths=5 maxlen=21 read=(agentDefaultModel connection credentials llm webServer) read?=(attachments deepseekAccount speechToText) put=(commands events webServer) provide=(petApi7340) spawn=() OK
+edsl-context-version: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-balance: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-recom: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-skills: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-fleet: paths=1 maxlen=6 read=(connection dshctx) read?=(sessionPersistence sessions) put=(connection) provide=() spawn=() OK
+edsl-context-attachment: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-detail: paths=1 maxlen=5 read=(connection dshctx sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-delta: paths=1 maxlen=5 read=(connection dshctx sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-facts: paths=1 maxlen=6 read=(connection dshctx) read?=(sessionProjections sessions) put=(connection) provide=() spawn=() OK
+edsl-context-history: paths=1 maxlen=6 read=(connection dshctx) read?=(sessionQuery sessions) put=(connection) provide=() spawn=() OK
+edsl-context-commands: paths=1 maxlen=6 read=(connection dshctx sessionQuery) read?=(sessionPersistence) put=(connection) provide=() spawn=() OK
+edsl-context-heads: paths=1 maxlen=9 read=(connection dshctx sessionProjectionCache sessionProjections sessionQuery sessions) read?=(sessionPersistence) put=(connection) provide=() spawn=() OK
+edsl-context-sweep: paths=1 maxlen=4 read=(dshctx sessionProjectionCache storageDomain) read?=() put=() provide=() spawn=() OK
+edsl-context-backfill: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-backfill-runner: paths=1 maxlen=6 read=(dshctx sessionPersistence sessionProjectionCache sessionQuery sessions) read?=() put=() provide=() spawn=() OK
+edsl-context-snapshot: paths=1 maxlen=8 read=(connection dshctx sessionProjectionCache sessionProjections sessionQuery sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-overview: paths=1 maxlen=8 read=(connection dshctx sessionProjectionCache sessionProjections sessionQuery sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-prompt: paths=1 maxlen=5 read=(dshctx systemPrompt) read?=() put=(systemPrompt) provide=() spawn=() OK
+edsl-context: paths=1 maxlen=43 read=(sessionProjections) read?=(agentPresets agents appReady attachments credentials deepseekAccount dshHomePath llm sessionPersistence sessionQuery settings skills workspaceRegistry) put=(events sessionProjections) provide=(dshctx) spawn=(edsl-context-attachment edsl-context-backfill edsl-context-backfill-runner edsl-context-balance edsl-context-commands edsl-context-delta edsl-context-detail edsl-context-facts edsl-context-fleet edsl-context-heads edsl-context-history edsl-context-overview edsl-context-prompt edsl-context-recom edsl-context-skills edsl-context-snapshot edsl-context-sweep edsl-context-version) OK
+edsl-ops-preset: paths=1 maxlen=5 read=(agentPresets opsctx) read?=(settings) put=(agentPresets) provide=() spawn=() OK
+edsl-ops-settings: paths=1 maxlen=6 read=(opsctx subprocess typert) read?=() put=(hostServices typert) provide=() spawn=() OK
+edsl-ops-minimal: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-standard: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-standard-discovery: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-standard-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
+edsl-ops-ptc: paths=1 maxlen=16 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents ptcRuntime) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-ops-ptc: paths=1 maxlen=16 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents ptcRuntime) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-cordis: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-cordis-discovery: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-cordis-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
+edsl-ops-minimal-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
+edsl-ops-ptc-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
+edsl-ops-ops-ptc-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
+edsl-ops-minimal-workspace: paths=1 maxlen=5 read=(opsctx sandboxPolicy tools) read?=() put=(events) provide=() spawn=() OK
+edsl-ops-minimal-bash: paths=1 maxlen=14 read=(opsctx tools) read?=(agents sandbox sandboxPolicy subprocess) put=(events) provide=(opspart) spawn=(edsl-ops-minimal-bash-authority edsl-ops-minimal-bash-jobs edsl-ops-minimal-bash-sandbox) OK
+edsl-ops-minimal-bash-sandbox: paths=1 maxlen=3 read=(opspart sandbox) read?=() put=() provide=() spawn=() OK
+edsl-ops-minimal-bash-jobs: paths=1 maxlen=3 read=(jobs opspart) read?=() put=() provide=() spawn=() OK
+edsl-ops-minimal-bash-authority: paths=1 maxlen=4 read=(opspart sandboxPolicy subprocess) read?=() put=() provide=() spawn=() OK
+edsl-ops-minimal-guidance: paths=1 maxlen=6 read=(opsctx systemPrompt tools) read?=() put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-standard-workspace: paths=1 maxlen=5 read=(opsctx sandboxPolicy tools) read?=() put=(events) provide=() spawn=() OK
+edsl-ops-standard-bash: paths=1 maxlen=14 read=(opsctx tools) read?=(agents sandbox sandboxPolicy subprocess) put=(events) provide=(opspart) spawn=(edsl-ops-standard-bash-authority edsl-ops-standard-bash-jobs edsl-ops-standard-bash-sandbox) OK
+edsl-ops-standard-bash-sandbox: paths=1 maxlen=3 read=(opspart sandbox) read?=() put=() provide=() spawn=() OK
+edsl-ops-standard-bash-jobs: paths=1 maxlen=3 read=(jobs opspart) read?=() put=() provide=() spawn=() OK
+edsl-ops-standard-bash-authority: paths=1 maxlen=4 read=(opspart sandboxPolicy subprocess) read?=() put=() provide=() spawn=() OK
+edsl-ops-standard-guidance: paths=1 maxlen=6 read=(opsctx systemPrompt tools) read?=() put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-ptc-workspace: paths=1 maxlen=5 read=(opsctx sandboxPolicy tools) read?=() put=(events) provide=() spawn=() OK
+edsl-ops-ptc-bash: paths=1 maxlen=14 read=(opsctx tools) read?=(agents sandbox sandboxPolicy subprocess) put=(events) provide=(opspart) spawn=(edsl-ops-ptc-bash-authority edsl-ops-ptc-bash-jobs edsl-ops-ptc-bash-sandbox) OK
+edsl-ops-ptc-bash-sandbox: paths=1 maxlen=3 read=(opspart sandbox) read?=() put=() provide=() spawn=() OK
+edsl-ops-ptc-bash-jobs: paths=1 maxlen=3 read=(jobs opspart) read?=() put=() provide=() spawn=() OK
+edsl-ops-ptc-bash-authority: paths=1 maxlen=4 read=(opspart sandboxPolicy subprocess) read?=() put=() provide=() spawn=() OK
+edsl-ops-ptc-guidance: paths=1 maxlen=6 read=(opsctx systemPrompt tools) read?=() put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-ptc-workspace-2: paths=1 maxlen=5 read=(opsctx sandboxPolicy tools) read?=() put=(events) provide=() spawn=() OK
+edsl-ops-ops-ptc-workspace: paths=1 maxlen=5 read=(opsctx sandboxPolicy tools) read?=() put=(events) provide=() spawn=() OK
+edsl-ops-ops-ptc-bash: paths=1 maxlen=14 read=(opsctx tools) read?=(agents sandbox sandboxPolicy subprocess) put=(events) provide=(opspart) spawn=(edsl-ops-ops-ptc-bash-authority edsl-ops-ops-ptc-bash-jobs edsl-ops-ops-ptc-bash-sandbox) OK
+edsl-ops-ops-ptc-bash-sandbox: paths=1 maxlen=3 read=(opspart sandbox) read?=() put=() provide=() spawn=() OK
+edsl-ops-ops-ptc-bash-jobs: paths=1 maxlen=3 read=(jobs opspart) read?=() put=() provide=() spawn=() OK
+edsl-ops-ops-ptc-bash-authority: paths=1 maxlen=4 read=(opspart sandboxPolicy subprocess) read?=() put=() provide=() spawn=() OK
+edsl-ops-ops-ptc-guidance: paths=1 maxlen=6 read=(opsctx systemPrompt tools) read?=() put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-ops-ptc-workspace-2: paths=1 maxlen=5 read=(opsctx sandboxPolicy tools) read?=() put=(events) provide=() spawn=() OK
+edsl-ops-cordis-workspace: paths=1 maxlen=5 read=(opsctx sandboxPolicy tools) read?=() put=(events) provide=() spawn=() OK
+edsl-ops-cordis-bash: paths=1 maxlen=14 read=(opsctx tools) read?=(agents sandbox sandboxPolicy subprocess) put=(events) provide=(opspart) spawn=(edsl-ops-cordis-bash-authority edsl-ops-cordis-bash-jobs edsl-ops-cordis-bash-sandbox) OK
+edsl-ops-cordis-bash-sandbox: paths=1 maxlen=3 read=(opspart sandbox) read?=() put=() provide=() spawn=() OK
+edsl-ops-cordis-bash-jobs: paths=1 maxlen=3 read=(jobs opspart) read?=() put=() provide=() spawn=() OK
+edsl-ops-cordis-bash-authority: paths=1 maxlen=4 read=(opspart sandboxPolicy subprocess) read?=() put=() provide=() spawn=() OK
+edsl-ops-cordis-guidance: paths=1 maxlen=6 read=(opsctx systemPrompt tools) read?=() put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops: paths=1 maxlen=37 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-bash edsl-ops-cordis-discovery edsl-ops-cordis-guidance edsl-ops-cordis-replace edsl-ops-cordis-workspace edsl-ops-minimal edsl-ops-minimal-bash edsl-ops-minimal-guidance edsl-ops-minimal-replace edsl-ops-minimal-workspace edsl-ops-ops-ptc edsl-ops-ops-ptc-bash edsl-ops-ops-ptc-guidance edsl-ops-ops-ptc-replace edsl-ops-ops-ptc-workspace edsl-ops-ops-ptc-workspace-2 edsl-ops-preset edsl-ops-ptc edsl-ops-ptc-bash edsl-ops-ptc-guidance edsl-ops-ptc-replace edsl-ops-ptc-workspace edsl-ops-ptc-workspace-2 edsl-ops-settings edsl-ops-standard edsl-ops-standard-bash edsl-ops-standard-discovery edsl-ops-standard-guidance edsl-ops-standard-replace edsl-ops-standard-workspace) OK
+rank edsl-context = 1
+rank edsl-context-attachment = 2
+rank edsl-context-backfill = 2
+rank edsl-context-backfill-runner = 2
+rank edsl-context-balance = 2
+rank edsl-context-commands = 2
+rank edsl-context-delta = 2
+rank edsl-context-detail = 2
+rank edsl-context-facts = 2
+rank edsl-context-fleet = 2
+rank edsl-context-heads = 2
+rank edsl-context-history = 2
+rank edsl-context-overview = 2
+rank edsl-context-prompt = 2
+rank edsl-context-recom = 2
+rank edsl-context-skills = 2
+rank edsl-context-snapshot = 2
+rank edsl-context-sweep = 2
+rank edsl-context-version = 2
+rank edsl-dns4-ow = 2
+rank edsl-dns6 = 2
+rank edsl-dns6-ow = 2
+rank edsl-dsh-demo = 2
+rank edsl-dsh-gate = 2
+rank edsl-ops = 0
+rank edsl-ops-cordis = 2
+rank edsl-ops-cordis-bash = 1
+rank edsl-ops-cordis-bash-authority = 2
+rank edsl-ops-cordis-bash-jobs = 2
+rank edsl-ops-cordis-bash-sandbox = 2
+rank edsl-ops-cordis-discovery = 2
+rank edsl-ops-cordis-guidance = 2
+rank edsl-ops-cordis-replace = 2
+rank edsl-ops-cordis-workspace = 2
+rank edsl-ops-minimal = 2
+rank edsl-ops-minimal-bash = 1
+rank edsl-ops-minimal-bash-authority = 2
+rank edsl-ops-minimal-bash-jobs = 2
+rank edsl-ops-minimal-bash-sandbox = 2
+rank edsl-ops-minimal-guidance = 2
+rank edsl-ops-minimal-replace = 2
+rank edsl-ops-minimal-workspace = 2
+rank edsl-ops-ops-ptc = 2
+rank edsl-ops-ops-ptc-bash = 1
+rank edsl-ops-ops-ptc-bash-authority = 2
+rank edsl-ops-ops-ptc-bash-jobs = 2
+rank edsl-ops-ops-ptc-bash-sandbox = 2
+rank edsl-ops-ops-ptc-guidance = 2
+rank edsl-ops-ops-ptc-replace = 2
+rank edsl-ops-ops-ptc-workspace = 2
+rank edsl-ops-ops-ptc-workspace-2 = 2
+rank edsl-ops-preset = 2
+rank edsl-ops-ptc = 2
+rank edsl-ops-ptc-bash = 1
+rank edsl-ops-ptc-bash-authority = 2
+rank edsl-ops-ptc-bash-jobs = 2
+rank edsl-ops-ptc-bash-sandbox = 2
+rank edsl-ops-ptc-guidance = 2
+rank edsl-ops-ptc-replace = 2
+rank edsl-ops-ptc-workspace = 2
+rank edsl-ops-ptc-workspace-2 = 2
+rank edsl-ops-settings = 2
+rank edsl-ops-standard = 2
+rank edsl-ops-standard-bash = 1
+rank edsl-ops-standard-bash-authority = 2
+rank edsl-ops-standard-bash-jobs = 2
+rank edsl-ops-standard-bash-sandbox = 2
+rank edsl-ops-standard-discovery = 2
+rank edsl-ops-standard-guidance = 2
+rank edsl-ops-standard-replace = 2
+rank edsl-ops-standard-workspace = 2
+rank edsl-pet = 2
+rank edsl-whale = 1
+rank edsl-whale-core = 2
+rank edsl-wmcp = 1
+rank edsl-wmcp-tools = 2
+rank edsl-wmcp-web = 2

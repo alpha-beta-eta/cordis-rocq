@@ -11,7 +11,7 @@
 //   root    在只记录的假 ctx 上运行 apply 与各子插件的 apply:ctx.effect 当场运行,清理记下来,释放时逆序运行;
 //           inject 回调按深度优先的次序记下来,由程序逐个交给 part。子插件的 fiber 没有依赖,与 root 同生同灭,
 //           所以这里不再分层 (原插件里它们也只是挂 inject 的容器)。
-//   part    用宿主服务调用第 i 个 inject 回调 (async,等它完成):监听器、提示段、provide、typert、预设、
+//   part    用宿主服务调用父 (root 或外层部件) 记下的一个 inject 回调 (async,等它完成):监听器、提示段、provide、typert、预设、
 //           tools 的元层监听都只记下来,由程序经端口逐项登记;ctx.effect 当场运行,清理在释放时运行。
 //
 // 记下的 (inject 的次序与 deps、各回调的监听器、段、provide、typert、预设) 必须与程序声明的清单逐项相同,
@@ -24,8 +24,9 @@
 //     args 数组的同一性在几个监听者之间共享一次归因) 换成外层的一个公开的 tools/change 监听器 (prepend):
 //     它把同一个 args 数组依次交给各回调记下的 dispatch 函数,形状与 internal/dispatch 相同。这是审计升级
 //     路径 (1) 的前半"改听公开的 tools/change"。宿主 (0.2.2) 的 tools/change 不带载荷,归因本来就只靠插件自己的窗口。
-//   - 程序是默认配置在 Linux 上的那一张图:Windows 上 consumer 多出 Bash 一组 inject (mountSessionBash 等),配置
-//     改了模式的开关也会多出或少掉回调;这些情况 inject 的清单与程序不同,获取失败,而不是按旧清单登记。
+//   - 程序是默认配置下的图,按平台生成 (docs/EDSL.md 10.28):Windows 上 consumer 多出 Bash 一组 inject,会话 Bash 的
+//     回调里再 inject 三组 (嵌套部件,以外层部件为父,认领外层记下的清单)。部件按 (子插件, 依赖, 第几个) 认领回调,
+//     不按全局序号。配置改了模式的开关会多出或少掉回调;这时 inject 的清单与程序不同,获取失败,而不是按旧清单登记。
 //   - 每个 agent 的工具:原插件在 agent/created、会话事件 (换预设) 与模式表变化时 reconcile,对覆盖到的 agent
 //     调 agent.ctx.plugin({inject:['tools']}) 建子 fiber、在里面登记工具。这一层是载荷 (挂进别人的上下文
 //     还没有端口,10.9);它的生命由 part 兜住:part 释放时运行原插件的清理 (stopped、逐个 detach、dispose
@@ -131,7 +132,8 @@ function fakeCtx(world, node, own, services, where) {
     effect: effect(node.cleanups),
     inject(deps, cb) {
       if (!node.open) { stray.add(`${where}:late inject`); return noop; }
-      world.injects.push({ group: (Array.isArray(deps) ? deps : Object.keys(deps)).join(","), owner: where, cb });
+      // 部件 (inject 回调) 里的 inject 记在它自己的节点上,由以它为父的嵌套部件运行;root 与子插件的记在 world 上
+      (node.injects ?? world.injects).push({ group: (Array.isArray(deps) ? deps : Object.keys(deps)).join(","), owner: where, cb });
       return noop;
     },
     plugin(p, config) {
@@ -213,19 +215,23 @@ function canonical(listeners) {
 }
 
 const part = Object.freeze({
-  // index:第几个 inject 回调;group:它的依赖;want:{ events, sections, provides, typert, presets, dispatch }
-  async acquire(rootRec, services, index, group, want) {
-    const world = rootRec.world;
+  // parent:root 的记录,或嵌套时外层部件的记录;owner、group、k:父的 inject 清单里由 owner (子插件名,嵌套时
+  // 不看) 以依赖 group 登记的第 k 个回调 (同一个部件在各平台上序号不同,这样认领它不用改);
+  // want:{ events, sections, provides, typert, dispatch, injects } (injects:回调里再 inject 的依赖,可省,默认没有)
+  async acquire(parent, services, owner, group, k, want) {
+    const world = parent.world;
+    const injects = parent.node ? parent.node.injects : world.injects;
+    const where = parent.node ? `${parent.where}/${group}#${k}` : `${owner}:${group}#${k}`;
     const node = {
       open: true, listeners: [], dispatch: [], cleanups: [], provides: [],
-      sections: [], typert: [], presets: [], tools: [],
+      sections: [], typert: [], presets: [], tools: [], injects: [],
     };
-    const rec = { node, world, sections: new Map(), presets: [] };
+    const rec = { node, world, where, sections: new Map(), presets: [] };
     const own = {};
     if (services.systemPrompt) {
       own.systemPrompt = recording(services.systemPrompt, {
         section(def) {
-          if (!node.open) { stray.add(`${index}:late section ${def.name}`); return noop; }
+          if (!node.open) { stray.add(`${where}:late section ${def.name}`); return noop; }
           node.sections.push(def);
           return noop;
         },
@@ -247,24 +253,33 @@ const part = Object.freeze({
     }
     if (services.tools) {
       own.tools = recording(services.tools, {
-        register(def) { stray.add(`${index}:tools.register ${def?.name}`); return services.tools.register(def); },
+        register(def) { stray.add(`${where}:tools.register ${def?.name}`); return services.tools.register(def); },
       });
     }
-    const ctx = fakeCtx(world, node, own, services, `${index}`);
+    const ctx = fakeCtx(world, node, own, services, where);
     try {
-      const inj = world.injects[index];
-      if (!inj || inj.group !== group)
-        throw new Error(`dsh-ops: inject callback ${index} depends on ${inj?.group}, the program says ${group}`);
+      const inj = injects.filter((i) => i.group === group && (parent.node || i.owner === owner))[k];
+      if (!inj) throw new Error(`dsh-ops: no inject callback ${where}`);
       const d = await inj.cb(ctx);
       if (typeof d === "function") node.cleanups.push(d);
       node.open = false;
       rec.listeners = canonical(node.listeners);
-      same("listeners", rec.listeners.map((l) => l.event + (l.prepend ? " prepend" : "")), want.events);
-      // 段名带实例序号 (ownership.sectionName:同一族第 n 个登记的是 "名字:n",序号只增不减),程序写的是族名
-      same("prompt sections", node.sections.map((s) => String(s.name).replace(/:\d+$/, "")), want.sections);
-      same("provides", node.provides.map((p) => p.name), want.provides);
-      same("typert", node.typert.map((t) => `${t.package}/${t.face}`), want.typert);
-      same("tool-change listeners", [String(node.dispatch.length)], [String(want.dispatch)]);
+      // 记下的清单;与程序不同时整份报出来 (换版本或平台时照它改程序)
+      const got = {
+        events: rec.listeners.map((l) => l.event + (l.prepend ? " prepend" : "")),
+        // 段名带实例序号 (ownership.sectionName:同一族第 n 个登记的是 "名字:n",序号只增不减),程序写的是族名
+        sections: node.sections.map((s) => String(s.name).replace(/:\d+$/, "")),
+        provides: node.provides.map((p) => p.name),
+        typert: node.typert.map((t) => `${t.package}/${t.face}`),
+        dispatch: [String(node.dispatch.length)],
+        injects: node.injects.map((i) => i.group),
+      };
+      const expect = { ...want, dispatch: [String(want.dispatch)], injects: want.injects ?? [] };
+      for (const key of Object.keys(got)) {
+        const g = got[key], w = expect[key];
+        if (g.length !== w.length || g.some((x, i) => x !== w[i]))
+          throw new Error(`dsh-ops ${where}: ${key} differ from the program; recorded ${JSON.stringify(got)}`);
+      }
       for (const fn of node.dispatch) world.dispatchers.add(fn);
     } catch (e) {
       node.open = false;

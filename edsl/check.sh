@@ -6,12 +6,12 @@ cd "$(dirname "$0")"
 export DUNE_BUILD_DIR=${DUNE_BUILD_DIR:-/tmp/edsl-ocaml-build}   # /mnt 上 dune 无法建 socket
 
 echo "### Racket"
-( cd racket && raco make examples.rkt dsh.rkt layers.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt layers.rkt >/dev/null )
-for f in key escape react port-read port-provide port-shape port-literal scope-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside; do
+( cd racket && raco make examples.rkt dsh.rkt layers.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt dsh.rkt win32 >/dev/null && racket gen.rkt layers.rkt >/dev/null )
+for f in key escape react port-read port-provide port-shape port-literal scope-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name; do
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
-for f in partial early cycle local-root ksub; do
+for f in partial early cycle local-root ksub platform-absent platform-none; do
   if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>&1); then
     echo "bad/$f.rkt 不应通过"; exit 1; fi
   rm -f "out/racket/$f.analysis" "out/racket/$f.ast"
@@ -19,15 +19,15 @@ for f in partial early cycle local-root ksub; do
 done
 
 echo "### OCaml"
-( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null )
+( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null )
 sh ocaml/check-bad.sh >/dev/null 2>&1 || true
-for s in partial early cycle local-root ksub; do
+for s in partial early cycle local-root ksub platform-absent; do
   if "$DUNE_BUILD_DIR/default/gen.exe" "$s" /tmp >/dev/null 2>&1; then echo "ocaml $s 不应通过"; exit 1; fi
   echo "rejected ocaml $s by analysis"
 done
 
 echo "### 两版输出比较"
-for set in examples dsh layers; do
+for set in examples dsh dsh.win32 layers; do
   for ext in ast js analysis; do
     cmp "out/racket/$set.$ext" "out/ocaml/$set.$ext" && echo "$set.$ext identical"
   done
@@ -36,7 +36,7 @@ done
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh
 node test/lint.js out/racket/examples.js out/racket/dsh.js
-node lint.js out/racket/examples.js out/racket/dsh.js out/racket/layers.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
+node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
@@ -116,3 +116,5 @@ fi
 
 echo "### dsh-ops 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件换成同形的 test/fixtures/ops-shape.mjs)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops.mjs )
+echo "### dsh-ops 改写的 Windows 图 (嵌套部件; 原插件换成 ops-shape.mjs 的 Windows 形状)"
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops-win.mjs )

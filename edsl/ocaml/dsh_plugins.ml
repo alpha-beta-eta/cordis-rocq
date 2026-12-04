@@ -25,6 +25,9 @@ let dshctx : [> `Dshctx ] Key.t = Key.v "dshctx"
 (* 外层 edsl-ops 私有地提供给子 fiber 的键: 原插件 apply 的资源句柄 *)
 let opsctx : [> `Opsctx ] Key.t = Key.v "opsctx"
 
+(* dsh-ops 的部件私有地提供给子部件的键: 外层部件的资源句柄 (回调里再 inject, docs/EDSL.md 10.28) *)
+let opspart : [> `Opspart ] Key.t = Key.v "opspart"
+
 module Make (S : Sym.S) = struct
   open S
   module D = Dsh.Make (S)
@@ -451,9 +454,12 @@ module Make (S : Sym.S) = struct
              [])
         : (_, _, [ `Dshctx ]) prog)
 
-  (* dsh-ops 0.5.5 宿主半侧的改写 (同 ../racket/dsh.rkt). 原插件每个 inject 回调对应一个子 fiber (part 资源) *)
+  (* dsh-ops 0.5.5 宿主半侧的改写 (同 ../racket/dsh.rkt). 原插件每个 inject 回调对应一个部件 (part 资源),
+     回调里再 inject 的是部件的子部件 (经 opspart 拿到外层部件); 图按平台生成 (Sym.platform) *)
   let op = "dsh/ops/payload.cjs"
   let events_port = events
+  (* 部件里按平台取值的字段 (Racket 版写成 platform-case) *)
+  let pf l = List.assoc !Sym.platform l
 
   (* 同一事件上的第几个: [a; b; a] -> [(a, 0); (b, 0); (a, 1)] *)
   let ev_index events =
@@ -465,14 +471,17 @@ module Make (S : Sym.S) = struct
     in
     go [] events
 
-  (* 子 fiber: 第 index 个回调, 依赖 ports 与 opt; 登记 sections、provides、typert、preset、events *)
-  let ops_child ~name ~index ~ports ~opt ~events ~sections ~provides ~typert:typ ~preset ~dispatch =
+  (* 部件: owner 的第 k 个以依赖 ports 登记的回调 (owner 为 "" 时是外层部件里的嵌套回调, 经 opspart 拿到外层部件);
+     登记 sections、provides、typert、preset、events; nested 非空时私有地提供 opspart 并 spawn 子部件 *)
+  let ops_part ~name ~owner ~k ~listens ~ports ~opt ~events ~sections ~provides ~typert:typ ~preset ~dispatch ~nested =
     let decl l = List.map (fun (_, p) -> Port.decl p) l in
     let ports_decl =
-      decl ports @ (if provides = [] then [] else [ Port.decl hostServices ]) @ if events = [] then [] else [ Port.decl events_port ]
+      decl ports @ (if provides = [] then [] else [ Port.decl hostServices ]) @ if listens then [ Port.decl events_port ] else []
     in
-    plugin ~name ~inject:[] ~ports:ports_decl ~local:[ opsctx ] ~optional:[] ~optional_ports:(decl opt) ~provide:[]
-      (read opsctx (fun r ->
+    let parent, handle = if owner = "" then (opspart, "part") else (opsctx, "engine") in
+    plugin ~name ~inject:[] ~ports:ports_decl ~local:[ parent ] ~optional:[] ~optional_ports:(decl opt)
+      ~provide:(if nested = [] then [] else [ opspart ])
+      (read parent (fun r ->
            reads ports
              (fun vs ->
                reads_opt opt
@@ -481,11 +490,13 @@ module Make (S : Sym.S) = struct
                    let want =
                      record
                        [ ("events", strs events); ("sections", strs sections); ("provides", strs provides);
-                         ("typert", strs typ); ("dispatch", int dispatch) ]
+                         ("typert", strs typ); ("dispatch", int dispatch);
+                         ("injects", strs (List.map (fun (_, g) -> g) nested)) ]
                    in
-                   let args = [ field r "engine"; record (vs @ os); int index; str (String.concat "," (List.map fst ports)); want ] in
+                   let args = [ field r handle; record (vs @ os); str owner; str (String.concat "," (List.map fst ports)); int k; want ] in
                    let puts h =
-                     List.fold_right
+                     (if nested = [] then fun rest -> rest else fun rest -> provide opspart (record [ ("part", h) ]) rest)
+                     (List.fold_right
                        (fun (k, n) rest -> put_port systemPrompt (D.section ~name:(str n) ~define:(js op [ str "section"; h; int k ])) rest)
                        (List.mapi (fun k n -> (k, n)) sections)
                        (List.fold_right
@@ -505,99 +516,365 @@ module Make (S : Sym.S) = struct
                                 (List.fold_right
                                    (fun (e, k) rest ->
                                      put_port events_port (D.listener ~event:(str e) ~handler:(js op [ str "listener"; h; str e; int k ])) rest)
-                                   (ev_index events) done_))))
+                                   (ev_index events)
+                                   (List.fold_right (fun (c, _) rest -> spawn c rest) nested done_))))))
                    in
-                   if sections = [] && provides = [] && typ = [] && (not preset) && events = [] then
+                   if sections = [] && provides = [] && typ = [] && (not preset) && events = [] && nested = [] then
                      resource "dsh/ops/part.cjs" args (fun _ -> done_)
                    else resource "dsh/ops/part.cjs" args puts)
                  [])
              []))
 
-  (* 第 0 个 inject 回调 (root): ops-ptc 预设 (读宿主的补丁片段之后异步登记) *)
+  (* 部件: root:agentPresets#0 -- ops-ptc 预设 (读宿主的补丁片段之后异步登记) *)
   let ops_preset =
-    ops_child ~name:"edsl-ops-preset" ~index:0 ~ports:[ ("agentPresets", agentPresets_view) ] ~opt:[ ("settings", settings) ]
+    ops_part ~name:"edsl-ops-preset" ~owner:"root" ~k:0 ~listens:false ~ports:[ ("agentPresets", agentPresets_view) ] ~opt:[ ("settings", settings) ]
       ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:true ~dispatch:0
+      ~nested:[]
 
-  (* 第 1 个 inject 回调 (runtime-settings): 运行时设置的动作: 服务 opsSettings (浏览器半侧用) 与 typert 的描述 *)
+  (* 部件: runtime-settings:typert,subprocess#0 -- 运行时设置的动作: 服务 opsSettings (浏览器半侧用) 与 typert 的描述 *)
   let ops_settings =
-    ops_child ~name:"edsl-ops-settings" ~index:1 ~ports:[ ("typert", typert_view); ("subprocess", subprocess) ] ~opt:[]
+    ops_part ~name:"edsl-ops-settings" ~owner:"runtime-settings" ~k:0 ~listens:false ~ports:[ ("typert", typert_view); ("subprocess", subprocess) ] ~opt:[]
       ~events:[] ~sections:[] ~provides:["opsSettings"] ~typert:["dsh-ops/host"] ~preset:false ~dispatch:0
+      ~nested:[]
 
-  (* 第 2 个 inject 回调 (consumer-minimal): minimal 模式的文件工具 *)
+  (* 部件: consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess#0 -- minimal 模式的文件工具 *)
   let ops_minimal =
-    ops_child ~name:"edsl-ops-minimal" ~index:2 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-minimal" ~owner:"consumer-minimal" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
 
-  (* 第 3 个 inject 回调 (consumer-standard): standard 模式的文件工具 *)
+  (* 部件: consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess#0 -- standard 模式的文件工具 *)
   let ops_standard =
-    ops_child ~name:"edsl-ops-standard" ~index:3 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-standard" ~owner:"consumer-standard" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:repository-tooling:mode-standard"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
 
-  (* 第 4 个 inject 回调 (consumer-standard): standard 模式的工具发现 *)
+  (* 部件: consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess#1 -- standard 模式的工具发现 *)
   let ops_standard_discovery =
-    ops_child ~name:"edsl-ops-standard-discovery" ~index:4 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-standard-discovery" ~owner:"consumer-standard" ~k:1 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
 
-  (* 第 5 个 inject 回调 (consumer-standard): standard 模式替换官方工具 *)
+  (* 部件: consumer-standard:tools#linux:0/win32:1 -- standard 模式替换官方工具 *)
   let ops_standard_replace =
-    ops_child ~name:"edsl-ops-standard-replace" ~index:5 ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-standard-replace" ~owner:"consumer-standard" ~k:(pf [ ("linux", 0); ("win32", 1) ]) ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+      ~nested:[]
 
-  (* 第 6 个 inject 回调 (consumer-ptc): ptc 模式 *)
+  (* 部件: consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess#0 -- ptc 模式 *)
   let ops_ptc =
-    ops_child ~name:"edsl-ops-ptc" ~index:6 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents); ("ptcRuntime", ptcRuntime) ]
+    ops_part ~name:"edsl-ops-ptc" ~owner:"consumer-ptc" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents); ("ptcRuntime", ptcRuntime) ]
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"; "system-prompt/change"] ~sections:["dsh-ops:repository-tooling:mode-ptc"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
 
-  (* 第 7 个 inject 回调 (consumer-ops-ptc): ops-ptc 模式 *)
+  (* 部件: consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess#0 -- ops-ptc 模式 *)
   let ops_ops_ptc =
-    ops_child ~name:"edsl-ops-ops-ptc" ~index:7 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents); ("ptcRuntime", ptcRuntime) ]
+    ops_part ~name:"edsl-ops-ops-ptc" ~owner:"consumer-ops-ptc" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents); ("ptcRuntime", ptcRuntime) ]
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"; "system-prompt/change"] ~sections:["dsh-ops:repository-tooling:mode-ptc"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
 
-  (* 第 8 个 inject 回调 (consumer-cordis): cordis 模式的文件工具 *)
+  (* 部件: consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess#0 -- cordis 模式的文件工具 *)
   let ops_cordis =
-    ops_child ~name:"edsl-ops-cordis" ~index:8 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-cordis" ~owner:"consumer-cordis" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:repository-tooling:mode-cordis"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
 
-  (* 第 9 个 inject 回调 (consumer-cordis): cordis 模式的工具发现 *)
+  (* 部件: consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess#1 -- cordis 模式的工具发现 *)
   let ops_cordis_discovery =
-    ops_child ~name:"edsl-ops-cordis-discovery" ~index:9 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-cordis-discovery" ~owner:"consumer-cordis" ~k:1 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
 
-  (* 第 10 个 inject 回调 (consumer-cordis): cordis 模式替换官方工具 *)
+  (* 部件: consumer-cordis:tools#linux:0/win32:1 -- cordis 模式替换官方工具 *)
   let ops_cordis_replace =
-    ops_child ~name:"edsl-ops-cordis-replace" ~index:10 ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-cordis-replace" ~owner:"consumer-cordis" ~k:(pf [ ("linux", 0); ("win32", 1) ]) ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+      ~nested:[]
 
-  (* 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根), 元层 internal/dispatch 换成公开的 tools/change *)
+  (* 部件: consumer-minimal:tools#1 -- minimal 模式隐藏官方的 Windows shell *)
+  let ops_minimal_replace =
+    ops_part ~name:"edsl-ops-minimal-replace" ~owner:"consumer-minimal" ~k:1 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+      ~nested:[]
+
+  (* 部件: consumer-ptc:tools#1 -- ptc 模式隐藏官方的 Windows shell *)
+  let ops_ptc_replace =
+    ops_part ~name:"edsl-ops-ptc-replace" ~owner:"consumer-ptc" ~k:1 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+      ~nested:[]
+
+  (* 部件: consumer-ops-ptc:tools#1 -- ops-ptc 模式隐藏官方的 Windows shell *)
+  let ops_ops_ptc_replace =
+    ops_part ~name:"edsl-ops-ops-ptc-replace" ~owner:"consumer-ops-ptc" ~k:1 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+      ~nested:[]
+
+  (* 部件: consumer-minimal:sandboxPolicy,tools#0 -- minimal 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js) *)
+  let ops_minimal_workspace =
+    ops_part ~name:"edsl-ops-minimal-workspace" ~owner:"consumer-minimal" ~k:0 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-minimal:tools#0 / sandbox#0 -- 沙箱在场时重新协调 *)
+  let ops_minimal_bash_sandbox =
+    ops_part ~name:"edsl-ops-minimal-bash-sandbox" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandbox", sandbox) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-minimal:tools#0 / jobs#0 -- 任务服务在场时记下它 *)
+  let ops_minimal_bash_jobs =
+    ops_part ~name:"edsl-ops-minimal-bash-jobs" ~owner:"" ~k:0 ~listens:false ~ports:[ ("jobs", jobs) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-minimal:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash *)
+  let ops_minimal_bash_authority =
+    ops_part ~name:"edsl-ops-minimal-bash-authority" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-minimal:tools#0 -- minimal 模式的会话 Bash (session-shells.js 的 mountSessionBash) *)
+  let ops_minimal_bash =
+    ops_part ~name:"edsl-ops-minimal-bash" ~owner:"consumer-minimal" ~k:0 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents); ("sandboxPolicy", sandboxPolicy); ("sandbox", sandbox); ("subprocess", subprocess) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[ (ops_minimal_bash_sandbox, "sandbox"); (ops_minimal_bash_jobs, "jobs"); (ops_minimal_bash_authority, "sandboxPolicy,subprocess") ]
+
+  (* 部件: consumer-minimal:tools,systemPrompt#0 -- minimal 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js) *)
+  let ops_minimal_guidance =
+    ops_part ~name:"edsl-ops-minimal-guidance" ~owner:"consumer-minimal" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view) ] ~opt:[]
+      ~events:["tools/post-execute"] ~sections:["dsh-ops:tool-bash:minimal"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-standard:sandboxPolicy,tools#0 -- standard 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js) *)
+  let ops_standard_workspace =
+    ops_part ~name:"edsl-ops-standard-workspace" ~owner:"consumer-standard" ~k:0 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-standard:tools#0 / sandbox#0 -- 沙箱在场时重新协调 *)
+  let ops_standard_bash_sandbox =
+    ops_part ~name:"edsl-ops-standard-bash-sandbox" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandbox", sandbox) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-standard:tools#0 / jobs#0 -- 任务服务在场时记下它 *)
+  let ops_standard_bash_jobs =
+    ops_part ~name:"edsl-ops-standard-bash-jobs" ~owner:"" ~k:0 ~listens:false ~ports:[ ("jobs", jobs) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-standard:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash *)
+  let ops_standard_bash_authority =
+    ops_part ~name:"edsl-ops-standard-bash-authority" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-standard:tools#0 -- standard 模式的会话 Bash (session-shells.js 的 mountSessionBash) *)
+  let ops_standard_bash =
+    ops_part ~name:"edsl-ops-standard-bash" ~owner:"consumer-standard" ~k:0 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents); ("sandboxPolicy", sandboxPolicy); ("sandbox", sandbox); ("subprocess", subprocess) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[ (ops_standard_bash_sandbox, "sandbox"); (ops_standard_bash_jobs, "jobs"); (ops_standard_bash_authority, "sandboxPolicy,subprocess") ]
+
+  (* 部件: consumer-standard:tools,systemPrompt#0 -- standard 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js) *)
+  let ops_standard_guidance =
+    ops_part ~name:"edsl-ops-standard-guidance" ~owner:"consumer-standard" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view) ] ~opt:[]
+      ~events:["tools/post-execute"] ~sections:["dsh-ops:tool-bash:standard"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ptc:sandboxPolicy,tools#0 -- ptc 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js) *)
+  let ops_ptc_workspace =
+    ops_part ~name:"edsl-ops-ptc-workspace" ~owner:"consumer-ptc" ~k:0 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ptc:tools#0 / sandbox#0 -- 沙箱在场时重新协调 *)
+  let ops_ptc_bash_sandbox =
+    ops_part ~name:"edsl-ops-ptc-bash-sandbox" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandbox", sandbox) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ptc:tools#0 / jobs#0 -- 任务服务在场时记下它 *)
+  let ops_ptc_bash_jobs =
+    ops_part ~name:"edsl-ops-ptc-bash-jobs" ~owner:"" ~k:0 ~listens:false ~ports:[ ("jobs", jobs) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ptc:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash *)
+  let ops_ptc_bash_authority =
+    ops_part ~name:"edsl-ops-ptc-bash-authority" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ptc:tools#0 -- ptc 模式的会话 Bash (session-shells.js 的 mountSessionBash) *)
+  let ops_ptc_bash =
+    ops_part ~name:"edsl-ops-ptc-bash" ~owner:"consumer-ptc" ~k:0 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents); ("sandboxPolicy", sandboxPolicy); ("sandbox", sandbox); ("subprocess", subprocess) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[ (ops_ptc_bash_sandbox, "sandbox"); (ops_ptc_bash_jobs, "jobs"); (ops_ptc_bash_authority, "sandboxPolicy,subprocess") ]
+
+  (* 部件: consumer-ptc:tools,systemPrompt#0 -- ptc 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js) *)
+  let ops_ptc_guidance =
+    ops_part ~name:"edsl-ops-ptc-guidance" ~owner:"consumer-ptc" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view) ] ~opt:[]
+      ~events:["tools/post-execute"] ~sections:["dsh-ops:tool-bash:ptc"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ptc:sandboxPolicy,tools#1 -- ptc 模式的第二个工作区准备 *)
+  let ops_ptc_workspace_2 =
+    ops_part ~name:"edsl-ops-ptc-workspace-2" ~owner:"consumer-ptc" ~k:1 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ops-ptc:sandboxPolicy,tools#0 -- ops-ptc 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js) *)
+  let ops_ops_ptc_workspace =
+    ops_part ~name:"edsl-ops-ops-ptc-workspace" ~owner:"consumer-ops-ptc" ~k:0 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ops-ptc:tools#0 / sandbox#0 -- 沙箱在场时重新协调 *)
+  let ops_ops_ptc_bash_sandbox =
+    ops_part ~name:"edsl-ops-ops-ptc-bash-sandbox" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandbox", sandbox) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ops-ptc:tools#0 / jobs#0 -- 任务服务在场时记下它 *)
+  let ops_ops_ptc_bash_jobs =
+    ops_part ~name:"edsl-ops-ops-ptc-bash-jobs" ~owner:"" ~k:0 ~listens:false ~ports:[ ("jobs", jobs) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ops-ptc:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash *)
+  let ops_ops_ptc_bash_authority =
+    ops_part ~name:"edsl-ops-ops-ptc-bash-authority" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ops-ptc:tools#0 -- ops-ptc 模式的会话 Bash (session-shells.js 的 mountSessionBash) *)
+  let ops_ops_ptc_bash =
+    ops_part ~name:"edsl-ops-ops-ptc-bash" ~owner:"consumer-ops-ptc" ~k:0 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents); ("sandboxPolicy", sandboxPolicy); ("sandbox", sandbox); ("subprocess", subprocess) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[ (ops_ops_ptc_bash_sandbox, "sandbox"); (ops_ops_ptc_bash_jobs, "jobs"); (ops_ops_ptc_bash_authority, "sandboxPolicy,subprocess") ]
+
+  (* 部件: consumer-ops-ptc:tools,systemPrompt#0 -- ops-ptc 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js) *)
+  let ops_ops_ptc_guidance =
+    ops_part ~name:"edsl-ops-ops-ptc-guidance" ~owner:"consumer-ops-ptc" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view) ] ~opt:[]
+      ~events:["tools/post-execute"] ~sections:["dsh-ops:tool-bash:ops-ptc"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-ops-ptc:sandboxPolicy,tools#1 -- ops-ptc 模式的第二个工作区准备 *)
+  let ops_ops_ptc_workspace_2 =
+    ops_part ~name:"edsl-ops-ops-ptc-workspace-2" ~owner:"consumer-ops-ptc" ~k:1 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-cordis:sandboxPolicy,tools#0 -- cordis 模式执行 shell 类工具前准备工作区的 ACL (workspace-preparation.js) *)
+  let ops_cordis_workspace =
+    ops_part ~name:"edsl-ops-cordis-workspace" ~owner:"consumer-cordis" ~k:0 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-cordis:tools#0 / sandbox#0 -- 沙箱在场时重新协调 *)
+  let ops_cordis_bash_sandbox =
+    ops_part ~name:"edsl-ops-cordis-bash-sandbox" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandbox", sandbox) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-cordis:tools#0 / jobs#0 -- 任务服务在场时记下它 *)
+  let ops_cordis_bash_jobs =
+    ops_part ~name:"edsl-ops-cordis-bash-jobs" ~owner:"" ~k:0 ~listens:false ~ports:[ ("jobs", jobs) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-cordis:tools#0 / sandboxPolicy,subprocess#0 -- 权限与执行器在场时才发布 Bash *)
+  let ops_cordis_bash_authority =
+    ops_part ~name:"edsl-ops-cordis-bash-authority" ~owner:"" ~k:0 ~listens:false ~ports:[ ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-cordis:tools#0 -- cordis 模式的会话 Bash (session-shells.js 的 mountSessionBash) *)
+  let ops_cordis_bash =
+    ops_part ~name:"edsl-ops-cordis-bash" ~owner:"consumer-cordis" ~k:0 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents); ("sandboxPolicy", sandboxPolicy); ("sandbox", sandbox); ("subprocess", subprocess) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[ (ops_cordis_bash_sandbox, "sandbox"); (ops_cordis_bash_jobs, "jobs"); (ops_cordis_bash_authority, "sandboxPolicy,subprocess") ]
+
+  (* 部件: consumer-cordis:tools,systemPrompt#0 -- cordis 模式的 Bash 提示段与任务等待的提示 (job-wait-guidance.js) *)
+  let ops_cordis_guidance =
+    ops_part ~name:"edsl-ops-cordis-guidance" ~owner:"consumer-cordis" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view) ] ~opt:[]
+      ~events:["tools/post-execute"] ~sections:["dsh-ops:tool-bash:cordis"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根), 元层 internal/dispatch 换成公开的 tools/change.
+     root 记下的 inject 次序随平台变 *)
   let ops_plugin =
     plugin ~name:"edsl-ops" ~inject:[] ~ports:[ Port.decl tools; Port.decl events_port ] ~optional:[]
       ~optional_ports:[ Port.decl agentPresets; Port.decl sessionProjections ] ~provide:[ opsctx ]
       (read_port tools_view (fun t ->
            read_port_opt agentPresets_view (fun a ->
            read_port_opt sessionProjections_view (fun j ->
-           resource "dsh/ops/root.cjs"
-             [ record [ ("tools", t); ("agentPresets", a); ("sessionProjections", j) ];
-               record
-                 [ ("children", list (List.map str ["runtime-settings"; "consumer-minimal"; "consumer-standard"; "consumer-ptc"; "consumer-ops-ptc"; "consumer-cordis"]));
-                   ("injects", list (List.map str [ "root:agentPresets";
-                                                   "runtime-settings:typert,subprocess";
-                                                   "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                   "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                   "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                   "consumer-standard:tools";
-                                                   "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                   "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                   "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                   "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                   "consumer-cordis:tools" ])) ] ]
-             (fun e ->
-               provide opsctx (record [ ("engine", e) ])
-                 (put_port events_port (D.prepended ~event:(str "tools/change") ~handler:(js op [ str "toolChange"; e ]))
-                    (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace done_))))))))))))))))
+           match !Sym.platform with
+      | "linux" ->
+          resource "dsh/ops/root.cjs"
+            [ record [ ("tools", t); ("agentPresets", a); ("sessionProjections", j) ];
+              record
+                [ ("children", list (List.map str ["runtime-settings"; "consumer-minimal"; "consumer-standard"; "consumer-ptc"; "consumer-ops-ptc"; "consumer-cordis"]));
+                  ("injects", list (List.map str [ "root:agentPresets";
+                                                  "runtime-settings:typert,subprocess";
+                                                  "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-standard:tools";
+                                                  "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-cordis:tools" ])) ] ]
+            (fun e ->
+              provide opsctx (record [ ("engine", e) ])
+                (put_port events_port (D.prepended ~event:(str "tools/change") ~handler:(js op [ str "toolChange"; e ]))
+                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace done_)))))))))))))
+      | "win32" ->
+          resource "dsh/ops/root.cjs"
+            [ record [ ("tools", t); ("agentPresets", a); ("sessionProjections", j) ];
+              record
+                [ ("children", list (List.map str ["runtime-settings"; "consumer-minimal"; "consumer-standard"; "consumer-ptc"; "consumer-ops-ptc"; "consumer-cordis"]));
+                  ("injects", list (List.map str [ "root:agentPresets";
+                                                  "runtime-settings:typert,subprocess";
+                                                  "consumer-minimal:sandboxPolicy,tools";
+                                                  "consumer-minimal:tools";
+                                                  "consumer-minimal:tools,systemPrompt";
+                                                  "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-minimal:tools";
+                                                  "consumer-standard:sandboxPolicy,tools";
+                                                  "consumer-standard:tools";
+                                                  "consumer-standard:tools,systemPrompt";
+                                                  "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-standard:tools";
+                                                  "consumer-ptc:sandboxPolicy,tools";
+                                                  "consumer-ptc:tools";
+                                                  "consumer-ptc:tools,systemPrompt";
+                                                  "consumer-ptc:sandboxPolicy,tools";
+                                                  "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-ptc:tools";
+                                                  "consumer-ops-ptc:sandboxPolicy,tools";
+                                                  "consumer-ops-ptc:tools";
+                                                  "consumer-ops-ptc:tools,systemPrompt";
+                                                  "consumer-ops-ptc:sandboxPolicy,tools";
+                                                  "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-ops-ptc:tools";
+                                                  "consumer-cordis:sandboxPolicy,tools";
+                                                  "consumer-cordis:tools";
+                                                  "consumer-cordis:tools,systemPrompt";
+                                                  "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                  "consumer-cordis:tools" ])) ] ]
+            (fun e ->
+              provide opsctx (record [ ("engine", e) ])
+                (put_port events_port (D.prepended ~event:(str "tools/change") ~handler:(js op [ str "toolChange"; e ]))
+                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace (spawn ops_minimal_replace (spawn ops_ptc_replace (spawn ops_ops_ptc_replace (spawn ops_minimal_workspace (spawn ops_minimal_bash (spawn ops_minimal_guidance (spawn ops_standard_workspace (spawn ops_standard_bash (spawn ops_standard_guidance (spawn ops_ptc_workspace (spawn ops_ptc_bash (spawn ops_ptc_guidance (spawn ops_ptc_workspace_2 (spawn ops_ops_ptc_workspace (spawn ops_ops_ptc_bash (spawn ops_ops_ptc_guidance (spawn ops_ops_ptc_workspace_2 (spawn ops_cordis_workspace (spawn ops_cordis_bash (spawn ops_cordis_guidance done_)))))))))))))))))))))))))))))))))
+      | pf -> failwith ("edsl-ops: no graph for platform " ^ pf))))
         : (_, _, [ `Opsctx ]) prog)
 
   let plugins =
     [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet;
-      context_version; context_balance; context_recom; context_skills; context_fleet; context_attachment; context_detail; context_delta; context_facts; context_history; context_commands; context_heads; context_sweep; context_backfill; context_backfill_runner; context_snapshot; context_overview; context_prompt; context_plugin;
-      ops_preset; ops_settings; ops_minimal; ops_standard; ops_standard_discovery; ops_standard_replace; ops_ptc; ops_ops_ptc; ops_cordis; ops_cordis_discovery; ops_cordis_replace; ops_plugin ]
+      context_version; context_balance; context_recom; context_skills; context_fleet; context_attachment; context_detail; context_delta; context_facts; context_history; context_commands; context_heads; context_sweep; context_backfill; context_backfill_runner; context_snapshot; context_overview; context_prompt; context_plugin ]
+    @ [ ops_preset; ops_settings; ops_minimal; ops_standard; ops_standard_discovery; ops_standard_replace; ops_ptc; ops_ops_ptc; ops_cordis; ops_cordis_discovery; ops_cordis_replace ] @ (if Sym.on_platform [ "win32" ] then [ ops_minimal_replace; ops_ptc_replace; ops_ops_ptc_replace; ops_minimal_workspace; ops_minimal_bash; ops_minimal_bash_sandbox; ops_minimal_bash_jobs; ops_minimal_bash_authority; ops_minimal_guidance; ops_standard_workspace; ops_standard_bash; ops_standard_bash_sandbox; ops_standard_bash_jobs; ops_standard_bash_authority; ops_standard_guidance; ops_ptc_workspace; ops_ptc_bash; ops_ptc_bash_sandbox; ops_ptc_bash_jobs; ops_ptc_bash_authority; ops_ptc_guidance; ops_ptc_workspace_2; ops_ops_ptc_workspace; ops_ops_ptc_bash; ops_ops_ptc_bash_sandbox; ops_ops_ptc_bash_jobs; ops_ops_ptc_bash_authority; ops_ops_ptc_guidance; ops_ops_ptc_workspace_2; ops_cordis_workspace; ops_cordis_bash; ops_cordis_bash_sandbox; ops_cordis_bash_jobs; ops_cordis_bash_authority; ops_cordis_guidance ] else []) @ [ ops_plugin ]
 end

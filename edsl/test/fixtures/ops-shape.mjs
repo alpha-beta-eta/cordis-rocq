@@ -7,6 +7,9 @@
 //     provide、typert;[tools] 回调还听元层 internal/dispatch (prepend, global);
 //   - agent/created 时对 agent 调 agent.ctx.plugin 建子 fiber (原插件在里面登记工具),清理时 dispose;
 //   - 门在调用期读 consumer 的 ctx.get('agentPresets')、ctx.get('sessionProjections'),回调里读 ctx.get('agents')。
+// 环境变量 OPS_SHAPE=win32 时是 Windows 上的形状 (edsl/test/ops-win.mjs 用,docs/EDSL.md 10.28):每个 consumer 前面多出
+// 工作区准备 [sandboxPolicy tools] (ptc 两个)、会话 Bash [tools] 与 Bash 提示 [tools systemPrompt],末尾都有替换官方工具的
+// [tools];会话 Bash 的回调同步运行,里面再 inject [sandbox]、[jobs]、[sandboxPolicy subprocess] (嵌套的 fiber)。
 // probe 记下发生了什么,测试读它 (与改写的引擎 import 的是同一个模块实例)。
 export const name = 'dsh-ops'
 export const probe = {
@@ -16,18 +19,32 @@ export const probe = {
   presetReleased: 0,
   gateReads: new Set(),
   consumers: {}, // 各 consumer 的 ctx (测试经它发 dsh-ops/modes)
+  nested: new Set(), // 活着的嵌套回调 ("consumer-x/sandbox" 等)
+  order: [], // 嵌套回调与会话 Bash 回调的进入、清理次序
 }
+const WIN = process.env.OPS_SHAPE === 'win32'
 const T4 = ['tools', 'systemPrompt', 'sandboxPolicy', 'subprocess']
 const NATIVE = ['agent/created', 'agent/disposed', 'session/disposed', 'session/event', 'session/event', 'system-prompt/assemble']
 const PTC = [...NATIVE, 'system-prompt/change']
 const REPL = ['agent/created', 'agent/disposed', 'session/event']
-const PLAN = {
+// 一个回调: [依赖, 监听器, 提示段, 选项];选项 ptc 读 ptcRuntime,dispatch 听元层,bash 是会话 Bash (嵌套 inject)
+const REPLACE = [['tools'], REPL, null, { dispatch: true }]
+const LINUX = {
   'consumer-minimal': [[T4, NATIVE, 'dsh-ops:discovery-tools']],
-  'consumer-standard': [[T4, NATIVE, 'dsh-ops:repository-tooling:mode-standard'], [T4, NATIVE, 'dsh-ops:discovery-tools'], [['tools'], REPL, null]],
-  'consumer-ptc': [[T4, PTC, 'dsh-ops:repository-tooling:mode-ptc', 'ptc']],
-  'consumer-ops-ptc': [[T4, PTC, 'dsh-ops:repository-tooling:mode-ptc', 'ptc']],
-  'consumer-cordis': [[T4, NATIVE, 'dsh-ops:repository-tooling:mode-cordis'], [T4, NATIVE, 'dsh-ops:discovery-tools'], [['tools'], REPL, null]],
+  'consumer-standard': [[T4, NATIVE, 'dsh-ops:repository-tooling:mode-standard'], [T4, NATIVE, 'dsh-ops:discovery-tools'], REPLACE],
+  'consumer-ptc': [[T4, PTC, 'dsh-ops:repository-tooling:mode-ptc', { ptc: true }]],
+  'consumer-ops-ptc': [[T4, PTC, 'dsh-ops:repository-tooling:mode-ptc', { ptc: true }]],
+  'consumer-cordis': [[T4, NATIVE, 'dsh-ops:repository-tooling:mode-cordis'], [T4, NATIVE, 'dsh-ops:discovery-tools'], REPLACE],
 }
+const WORKSPACE = [['sandboxPolicy', 'tools'], ['tools/execute'], null]
+const windows = (id, plan) => {
+  const mode = id.replace('consumer-', '')
+  const bash = [['tools'], REPL, null, { bash: true }]
+  const guidance = [['tools', 'systemPrompt'], ['tools/post-execute'], `dsh-ops:tool-bash:${mode}`]
+  const pre = [WORKSPACE, bash, guidance, ...(/ptc/.test(mode) ? [WORKSPACE] : [])]
+  return [...pre, ...plan, ...(plan.includes(REPLACE) ? [] : [REPLACE])]
+}
+const PLAN = WIN ? Object.fromEntries(Object.entries(LINUX).map(([id, plan]) => [id, windows(id, plan)])) : LINUX
 const roots = new WeakMap() // 同原插件:按 ctx.root 分的共享状态 (模式表、段的实例序号)
 const stateOf = (ctx) => {
   const key = ctx.root ?? ctx
@@ -51,9 +68,11 @@ function consumer(id) {
         if (ctx.get('sessionProjections')) probe.gateReads.add('sessionProjections')
         return Boolean(agent)
       }
-      PLAN[id].forEach(([deps, events, section, ptc], k) => {
-        ctx.inject(deps, async (inner) => {
-          await tick()
+      PLAN[id].forEach(([deps, events, section, opts = {}], k) => {
+        // 会话 Bash 的回调同步运行 (同原插件的 mountSessionBash),别的先等一拍 (同原插件 await loadScopes)
+        const sync = (f) => (inner) => f(inner)
+        const later = (f) => async (inner) => { await tick(); return f(inner) }
+        ctx.inject(deps, (opts.bash ? sync : later)((inner) => {
           const entries = new Map()
           let stopped = false
           const attach = (agent) => {
@@ -71,15 +90,28 @@ function consumer(id) {
             else if (e === 'system-prompt/assemble') inner.on(e, async (_a, _c, next) => next())
             else inner.on(e, () => {})
           }
-          if (ptc) inner.get('ptcRuntime')
-          for (const agent of inner.get('agents')?.list?.() ?? []) attach(agent)
+          if (opts.ptc) inner.get('ptcRuntime')
+          if (opts.bash) {
+            // 调用期读的服务 (原插件在协调时读),再在回调里 inject 三组 (嵌套的 fiber)
+            inner.get('sandboxPolicy'); inner.get('sandbox'); inner.get('subprocess')
+            probe.order.push(`enter ${id}/bash`)
+            inner.effect(() => () => probe.order.push(`leave ${id}/bash`))
+            for (const [tag, ds] of [['sandbox', ['sandbox']], ['jobs', ['jobs']], ['authority', ['sandboxPolicy', 'subprocess']]]) {
+              inner.inject(ds, (nested) => {
+                const key = `${id}/${tag}`
+                probe.nested.add(key); probe.order.push(`enter ${key}`)
+                nested.effect(() => () => { probe.nested.delete(key); probe.order.push(`leave ${key}`) })
+              })
+            }
+          }
+          if (events.includes('agent/created')) for (const agent of inner.get('agents')?.list?.() ?? []) attach(agent)
           if (section) {
             const n = (state.ordinals.get(section) ?? 0) + 1
             state.ordinals.set(section, n)
             const sectionName = n === 1 ? section : `${section}:${n}`
             inner.effect(() => inner.systemPrompt.section({ name: sectionName, order: 3250, interpolate: false, text: () => '' }))
           }
-          if (deps.length === 1) {
+          if (opts.dispatch) {
             inner.on('internal/dispatch', (_type, name, args) => {
               if (name === 'tools/change') probe.dispatch.push([`${id}/${k}`, args])
             }, { prepend: true, global: true })
@@ -89,7 +121,7 @@ function consumer(id) {
             stopped = true
             for (const agent of [...entries.keys()]) detach(agent)
           })
-        })
+        }))
       })
     },
   }

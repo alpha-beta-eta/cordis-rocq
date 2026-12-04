@@ -139,7 +139,7 @@
   - `cordis.js`：接到真实 Cordis 的适配层；
   - `dsh.js`：dsh 的服务端口；
   - `Manager.why`/`explain`：输出"为什么没在运行"的诊断。
-- **改写的真实插件**：dsh-whale-widget、dsh-windows-mcp、dsh-pet（宿主半侧），都在真实宿主上与原插件对照过；dsh-context（宿主半侧，工具归因不运行）也已对照：正常路径完全一样；撞名时两边少的是同一条路由，原插件悄悄缺席，改写的那个子插件看得见地失败。dsh-ops（宿主半侧，默认配置、Linux）也已对照：每个 agent 的工具逐个相同；段名被占时原插件留下失败 consumer 的 ownership 行，继续给 agent 发布工具，改写把它们一并收回。
+- **改写的真实插件**：dsh-whale-widget、dsh-windows-mcp、dsh-pet（宿主半侧），都在真实宿主上与原插件对照过；dsh-context（宿主半侧，工具归因不运行）也已对照：正常路径完全一样；撞名时两边少的是同一条路由，原插件悄悄缺席，改写的那个子插件看得见地失败。dsh-ops（宿主半侧，默认配置，Linux 与原生 Windows）也已对照：每个 agent 的工具逐个相同；段名被占时原插件留下失败 consumer 的 ownership 行，继续给 agent 发布工具，改写把它们一并收回。
 - **验证**：
   - rt.js 与抽取的 `step` 逐步对拍，覆盖到各扩展；
   - EDSL 程序经适配层在 Cordis 上对拍，只剩差异 c。
@@ -153,7 +153,7 @@
   - Cordis 适配层一侧的组合；三者同时组合；组合上的终止、进展与合流；
   - rt.js 对键 × 外部读取没有单独对拍（`ka_step` 说组合的核心步与键相同）。
 - 把子插件挂进别人上下文的端口（dsh-ops 的改写把它留在载荷里，由资源兜住；EDSL.md 10.27）。
-- 程序按平台与配置分支（dsh-ops 在 Windows 上与改了模式开关时结构不同，改写现在只覆盖默认配置在 Linux 上的那一张图）。
+- 程序按运行期会改的配置分支（dsh-ops 改了模式开关时结构不同）。平台已经做成生成参数、回调里再 inject 已有嵌套部件（EDSL.md 10.28），dsh-ops 的改写覆盖默认配置在 Linux 与 Windows 上的两张图。
 - SES 下交给载荷的对象要 harden；npm 依赖在 lockdown 下能否运行。dsh 宿主与非 EDSL 插件能否接受 lockdown，本仓库测不了。
 - 宿主语言用哪一个，原本看抽取路线。抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。
 

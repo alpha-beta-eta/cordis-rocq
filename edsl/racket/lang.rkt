@@ -29,6 +29,11 @@
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
 ;;; 依赖分两种: #:inject 与 #:optional 是导出名; #:local 是祖先私有地提供的名字. 一个名字只能是一种依赖,
 ;;; 也只能是私有或导出之一; 端口不能写进 #:local、#:export.
+;;;
+;;; 平台 (docs/EDSL.md 10.28): 生成器按一个目标平台跑解释 (sym.rkt 的 current-platform, 默认 linux).
+;;; (platform-case [(win32) s ...] ... [else s ...]) 按目标平台选一组语句, 没有匹配的子句且没有 else 时生成失败;
+;;; (define-plugin p #:platform (win32) ...) 的插件只在列出的平台上生成, spawn 了别的平台上的插件是链接期错误.
+;;; 选择在生成时做, 输出里没有分支: 每个平台各得一张静态的图. 平台名只能是 linux、win32、darwin.
 
 (require (for-syntax racket/base racket/list racket/string syntax/parse json racket/runtime-path)
          racket/stxparam "sym.rkt")
@@ -36,6 +41,15 @@
 ;; (list inject optional provide ports scopes local), inject optional provide local 是符号列表 (provide 是私有
 ;; 与导出的全部名字), ports 与 scopes 是端口表的两部分 (无宿主时为空表); 在 define-plugin 外为 #f
 (define-syntax-parameter declared #f)
+
+;; 插件 -> 它的 #:platform 列表 (没写的插件不在表里, 所有平台都生成)
+(define platform-table (make-weak-hasheq))
+(define (on-platform? p)
+  (define ps (hash-ref platform-table p #f))
+  (or (not ps) (and (member (current-platform) ps) #t)))
+(define (with-platforms p ps) (hash-set! platform-table p ps) p)
+(define (no-platform-graph)
+  (error 'platform-case (format "程序没有为平台 ~a 写图" (current-platform))))
 (define-syntax-parameter reacting? #f)
 ;; 带作用域的反应里: 该作用域的端口表 (符号 -> jsexpr); 别处为 #f
 (define-syntax-parameter in-scope #f)
@@ -285,6 +299,21 @@
          [else (void)]))]
     [_ (void)]))
 
+(begin-for-syntax
+  (define (check-platform! f)
+    (unless (memq (syntax-e f) '(linux win32 darwin))
+      (raise-syntax-error 'platform (format "没有平台 ~a (有: linux, win32, darwin)" (syntax-e f)) f))))
+
+;; platform-case 的子句: 在解释运行时按目标平台选, 只有选中的那组语句进入 repr
+(define-syntax (platform-sel stx)
+  (syntax-parse stx
+    #:datum-literals (else)
+    [(_) #'(no-platform-graph)]
+    [(_ [else s ...]) #'(stmts s ...)]
+    [(_ [(f:id ...) s ...] c ...)
+     (for ([f (syntax->list #'(f ...))]) (check-platform! f))
+     #'(if (member (current-platform) (list (symbol->string 'f) ...)) (stmts s ...) (platform-sel c ...))]))
+
 (define-for-syntax (check-key! who k kinds)
   (define d (syntax-parameter-value #'declared))
   (define names (append* (for/list ([kind kinds])
@@ -299,12 +328,13 @@
   (syntax-parse stx
     #:datum-literals (define-plugin)
     [(_ (~and form (define-plugin name:id . _)) ...)
-     #'(#%module-begin form ... (define plugins (list name ...)) (provide plugins name ...))]))
+     #'(#%module-begin form ... (define plugins (filter on-platform? (list name ...))) (provide plugins name ...))]))
 
 (define-syntax (define-plugin stx)
   (syntax-parse stx
     [(_ name:id
         (~alt (~optional (~seq #:host h:id))
+              (~optional (~seq #:platform (pf:id ...)))
               (~optional (~seq #:inject (i:id ...)))
               (~optional (~seq #:local (l:id ...)))
               (~optional (~seq #:optional (o:id ...)))
@@ -334,6 +364,7 @@
      (dup-check! "依赖" (list (ids 'i) (ids 'l) (ids 'o)))
      (dup-check! "提供的名字" (list (ids 'p) (ids 'x)))
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
+     (for ([f (or (attribute pf) '())]) (check-platform! f))
      (with-syntax ([(i ...) (ids 'i)]
                    [(l ...) (ids 'l)]
                    [(o ...) (ids 'o)]
@@ -343,8 +374,11 @@
                    [host (and (attribute h) (symbol->string (syntax-e #'h)))]
                    [(port ...) (for/list ([k (append (ids 'i) (ids 'o))] #:when (hash-ref ports (syntax-e k) #f)) k)]
                    [ports ports]
-                   [scopes scopes])
+                   [scopes scopes]
+                   [(pfs ...) (map (λ (f) (symbol->string (syntax-e f))) (or (attribute pf) '()))]
+                   [wrap (if (attribute pf) #'with-platforms #'begin0)])
        #'(define name
+          (wrap
            (plugin (symbol->string 'name)
                    host
                    (list (symbol->string 'i) ...)
@@ -355,13 +389,16 @@
                    (list (symbol->string 'port) ...)
                    (λ ()
                      (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))])
-                       (stmts body ...))))))]))
+                       (stmts body ...))))
+           '(pfs ...))))]))
 
 ;; 语句序列 -> 程序
 (define-syntax (stmts stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext put provide spawn on resource when if fail)
+    #:datum-literals (<- read read? ext put provide spawn on resource when if fail platform-case)
     [(_) #'(done/r)]
+    [(_ (platform-case c ...)) #'(platform-sel c ...)]
+    [(_ (platform-case c ...) rest ...+) #'(seq/r (platform-sel c ...) (stmts rest ...))]
     [(_ (x:id <- read k:id) rest ...)
      (check-key! 'read #'k '(inject local provide))
      (port-read! 'read #'k)

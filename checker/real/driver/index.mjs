@@ -18,7 +18,7 @@ import { createRequire } from 'node:module'
 //   { op: 'squatSection', name } / { op: 'unsquatSection', name }  驱动登记 / 撤销一个提示段, 占住别的插件要用的段名
 //   { op: 'sections', prefix, label }     systemPrompt 全局层上以 prefix 开头的段名
 //   { op: 'services', name, label }       记下服务 name 由哪个插件提供
-//   { op: 'fibers', id, label }           记下条目 id 下所有 fiber 的状态
+//   { op: 'fibers', id, label, errorChars? } 记下条目 id 下所有 fiber 的状态 (错误信息截到 errorChars 个字符, 默认 160)
 //   { op: 'entries', match, label }       列出 loader 条目 (id, 插件名, 是否停用); match 是对 id 或插件名的子串过滤
 //   { op: 'provider', name, label }       记下服务 name 由哪个 loader 条目提供 (提供者 fiber 往上找到的第一个条目)
 //   { op: 'skillProviders', label }       记下 skills 服务全局层上登记的 provider 名
@@ -102,7 +102,8 @@ export function apply(ctx) {
   }
 
   // 条目 id 对应的 fiber 子树. loader 的条目记着自己的 fiber.
-  const entryFibers = (id) => {
+  // errorChars: 错误信息截到多长 (默认 160; 改写的引擎核对清单失败时整份报出来, 量结构时给大一些)
+  const entryFibers = (id, errorChars = 160) => {
     const entry = [...loader.entries()].find(e => e.options.id === id)
     if (!entry?.fiber) return { entry: entry ? 'no fiber' : 'no entry', disabled: entry?.options.disabled }
     const out = []
@@ -110,7 +111,7 @@ export function apply(ctx) {
     const walk = (fiber, depth) => {
       if (!fiber || seen.has(fiber) || depth > 6) return
       seen.add(fiber)
-      out.push(`${'  '.repeat(depth)}${fiber.name} ${STATES[fiber.state] ?? fiber.state}${fiber._error ? `: ${String(fiber._error.message ?? fiber._error).slice(0, 160)}` : ''}`)
+      out.push(`${'  '.repeat(depth)}${fiber.name} ${STATES[fiber.state] ?? fiber.state}${fiber._error ? `: ${String(fiber._error.message ?? fiber._error).slice(0, errorChars)}` : ''}`)
       for (const runtime of ctx.root.registry.values()) {
         for (const child of runtime.fibers ?? []) if (child.uid != null && child.parent?.fiber?.uid === fiber.uid) walk(child, depth + 1)
       }
@@ -286,7 +287,7 @@ export function apply(ctx) {
             record({ op: 'config', id: step.id, merge: step.merge })
             break
           }
-          case 'fibers': record({ op: 'fibers', label: step.label, id: step.id, ...entryFibers(step.id) }); break
+          case 'fibers': record({ op: 'fibers', label: step.label, id: step.id, ...entryFibers(step.id, step.errorChars) }); break
           case 'agentCreate': {
             let done
             const made = new Promise((r) => { done = r })
