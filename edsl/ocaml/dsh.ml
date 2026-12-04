@@ -15,13 +15,16 @@ type agent = Agent
 type restriction = Restriction
 type dns_layer = Dns_layer
 type command = Command
+type fetch_route = Fetch_route
+type projection = Projection
+type section = Section
 
 let host = "dsh"
 let webServer : ([> `WebServer ], web put_cap) Port.t = Port.v ~host "webServer"
 let tools : ([> `Tools ], tool put_cap) Port.t = Port.v ~host "tools"
 let events : ([> `Events ], listener put_cap) Port.t = Port.v ~host "events"
 let credentials : ([> `Credentials ], read_cap) Port.t = Port.v ~host "credentials"
-let connection : ([> `Connection ], read_cap) Port.t = Port.v ~host "connection"
+let connection : ([> `Connection ], fetch_route put_cap) Port.t = Port.v ~host "connection"
 let deepseekAccount : ([> `DeepseekAccount ], read_cap) Port.t = Port.v ~host "deepseekAccount"
 let sessionTitle : ([> `SessionTitle ], read_cap) Port.t = Port.v ~host "sessionTitle"
 let sessions : ([> `Sessions ], read_cap) Port.t = Port.v ~host "sessions"
@@ -31,14 +34,29 @@ let agentDefaultModel : ([> `AgentDefaultModel ], read_cap) Port.t = Port.v ~hos
 let llm : ([> `Llm ], read_cap) Port.t = Port.v ~host "llm"
 let speechToText : ([> `SpeechToText ], read_cap) Port.t = Port.v ~host "speechToText"
 let attachments : ([> `Attachments ], read_cap) Port.t = Port.v ~host "attachments"
+let sessionProjections : ([> `SessionProjections ], projection put_cap) Port.t = Port.v ~host "sessionProjections"
+let systemPrompt : ([> `SystemPrompt ], section put_cap) Port.t = Port.v ~host "systemPrompt"
+let sessionQuery : ([> `SessionQuery ], read_cap) Port.t = Port.v ~host "sessionQuery"
+let sessionProjectionCache : ([> `SessionProjectionCache ], read_cap) Port.t = Port.v ~host "sessionProjectionCache"
+let sessionPersistence : ([> `SessionPersistence ], read_cap) Port.t = Port.v ~host "sessionPersistence"
+let storageDomain : ([> `StorageDomain ], read_cap) Port.t = Port.v ~host "storageDomain"
+let appReady : ([> `AppReady ], read_cap) Port.t = Port.v ~host "appReady"
+let settings : ([> `Settings ], read_cap) Port.t = Port.v ~host "settings"
+let agentPresets : ([> `AgentPresets ], read_cap) Port.t = Port.v ~host "agentPresets"
+let skills : ([> `Skills ], read_cap) Port.t = Port.v ~host "skills"
+let workspaceRegistry : ([> `WorkspaceRegistry ], read_cap) Port.t = Port.v ~host "workspaceRegistry"
+let dshHomePath : ([> `DshHomePath ], read_cap) Port.t = Port.v ~host "dshHomePath"
 
 (* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
 
-(* tools 与 webServer 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
+(* tools、webServer、connection、sessionProjections、systemPrompt 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
    名字与标签相同, 能力是 read_cap. *)
 let tools_view : ([> `Tools ], read_cap) Port.t = Port.v ~host "tools"
 let webServer_view : ([> `WebServer ], read_cap) Port.t = Port.v ~host "webServer"
+let connection_view : ([> `Connection ], read_cap) Port.t = Port.v ~host "connection"
+let sessionProjections_view : ([> `SessionProjections ], read_cap) Port.t = Port.v ~host "sessionProjections"
+let systemPrompt_view : ([> `SystemPrompt ], read_cap) Port.t = Port.v ~host "systemPrompt"
 
 (* 作用域 agent: 实例是 agent/created 载荷里的 agent; restrict 落到它的 tools.restrict *)
 let agent : agent Scope.t = Scope.v ~host ~ports:[ "restrict" ] "agent"
@@ -78,6 +96,18 @@ module Make (S : Sym.S) = struct
   let command ~name ~description ?input ~handler () : command arg =
     shaped ([ ("name", name); ("description", description) ] @ opt "input" input @ [ ("handler", handler) ])
 
-  (* events: { event, handler } *)
+  (* events: { event, handler, prepend? } *)
   let listener ~event ~handler : listener arg = shaped [ ("event", event); ("handler", handler) ]
+  let prepended ~event ~handler : listener arg = shaped [ ("event", event); ("handler", handler); ("prepend", bool true) ]
+
+  (* connection: Fetch 路由 { path, methods, requestBody?, fetch } *)
+  let fetch_route ~path ~methods ?request_body ~fetch () : fetch_route arg =
+    shaped ([ ("path", path); ("methods", methods) ] @ opt "requestBody" request_body @ [ ("fetch", fetch) ])
+
+  (* sessionProjections: { key, stateVersion, define, onHandle? }, define 是交出投影定义的载荷 thunk *)
+  let projection ~key ~state_version ~define ?on_handle () : projection arg =
+    shaped ([ ("key", key); ("stateVersion", int state_version); ("define", define) ] @ opt "onHandle" on_handle)
+
+  (* systemPrompt: { name, define }, define 是交出段定义的载荷 thunk *)
+  let section ~name ~define : section arg = shaped [ ("name", name); ("define", define) ]
 end

@@ -75,7 +75,9 @@
             "event",
             "handler"
           ],
-          "optional": []
+          "optional": [
+            "prepend"
+          ]
         }
       ]
     },
@@ -85,6 +87,18 @@
     },
     "connection": {
       "service": "connection",
+      "put": [
+        {
+          "required": [
+            "path",
+            "methods",
+            "fetch"
+          ],
+          "optional": [
+            "requestBody"
+          ]
+        }
+      ],
       "read": true
     },
     "deepseekAccount": {
@@ -138,6 +152,75 @@
     },
     "attachments": {
       "service": "attachments",
+      "read": true
+    },
+    "sessionProjections": {
+      "service": "sessionProjections",
+      "put": [
+        {
+          "required": [
+            "key",
+            "stateVersion",
+            "define"
+          ],
+          "optional": [
+            "onHandle"
+          ]
+        }
+      ],
+      "read": true
+    },
+    "systemPrompt": {
+      "service": "systemPrompt",
+      "put": [
+        {
+          "required": [
+            "name",
+            "define"
+          ],
+          "optional": []
+        }
+      ],
+      "read": true
+    },
+    "sessionQuery": {
+      "service": "sessionQuery",
+      "read": true
+    },
+    "sessionProjectionCache": {
+      "service": "sessionProjectionCache",
+      "read": true
+    },
+    "sessionPersistence": {
+      "service": "sessionPersistence",
+      "read": true
+    },
+    "storageDomain": {
+      "service": "storageDomain",
+      "read": true
+    },
+    "appReady": {
+      "service": "appReady",
+      "read": true
+    },
+    "settings": {
+      "service": "settings",
+      "read": true
+    },
+    "agentPresets": {
+      "service": "agentPresets",
+      "read": true
+    },
+    "skills": {
+      "service": "skills",
+      "read": true
+    },
+    "workspaceRegistry": {
+      "service": "workspaceRegistry",
+      "read": true
+    },
+    "dshHomePath": {
+      "service": "dshHomePath",
       "read": true
     }
   },

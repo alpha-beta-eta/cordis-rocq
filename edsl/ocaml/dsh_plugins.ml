@@ -19,6 +19,9 @@ let whale_events = [ "subagent/start"; "subagent/end"; "session/event"; "session
 (* edsl-pet 提供的键: 原插件的服务 petApi7340 *)
 let petApi7340 : [> `PetApi7340 ] Key.t = Key.v "petApi7340"
 
+(* 外层 edsl-context 私有地提供给七个子 fiber 的键: 原插件 apply 的资源句柄 *)
+let dshctx : [> `Dshctx ] Key.t = Key.v "dshctx"
+
 module Make (S : Sym.S) = struct
   open S
   module D = Dsh.Make (S)
@@ -53,7 +56,7 @@ module Make (S : Sym.S) = struct
       ~ports:[ Port.decl webServer; Port.decl credentials; Port.decl connection; Port.decl events ]
       ~optional:[] ~optional_ports:[ Port.decl deepseekAccount; Port.decl sessionTitle ] ~provide:[]
       (read_port credentials (fun c ->
-           read_port connection (fun n ->
+           read_port connection_view (fun n ->
                read_port_opt deepseekAccount (fun a ->
                    read_port_opt sessionTitle (fun t ->
                        resource "dsh/whale/core.cjs"
@@ -110,7 +113,7 @@ module Make (S : Sym.S) = struct
            read_port agentDefaultModel (fun m ->
                read_port credentials (fun c ->
                    read_port llm (fun l ->
-                       read_port connection (fun n ->
+                       read_port connection_view (fun n ->
                            read_port_opt deepseekAccount (fun a ->
                                read_port_opt speechToText (fun s ->
                                    read_port_opt attachments (fun t ->
@@ -222,7 +225,7 @@ module Make (S : Sym.S) = struct
       (read wmcp (fun r ->
            read_port webServer_view (fun w ->
                read_port_opt tools_view (fun t ->
-                   read_port_opt connection (fun c ->
+                   read_port_opt connection_view (fun c ->
                        resource "dsh/wmcp/part.cjs"
                          [ field r "engine"; record [ ("webServer", w); ("tools", t); ("connection", c) ]; str "webServer";
                            list []; list (List.map str wmcp_routes) ]
@@ -249,5 +252,146 @@ module Make (S : Sym.S) = struct
                               (spawn wmcp_tools (spawn wmcp_web done_))))))))
         : ([ `Wmcp | `Events ], [ `Sessions | `Agents ], [ `Wmcp ]) prog)
 
-  let plugins = [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
+  (* dsh-context 0.87.1 宿主半侧的改写 (同 ../racket/dsh.rkt). 七个子 fiber 各调一组原插件的 inject 回调 (part 资源) *)
+  let cp = "dsh/context/payload.cjs"
+  let ctx_api = "/api/dsh-context/"
+
+  (* 依次读端口, 把 (字段名, 值) 交给 k *)
+  let rec reads ports k acc =
+    match ports with [] -> k (List.rev acc) | (n, p) :: rest -> read_port p (fun v -> reads rest k ((n, v) :: acc))
+
+  let rec reads_opt ports k acc =
+    match ports with [] -> k (List.rev acc) | (n, p) :: rest -> read_port_opt p (fun v -> reads_opt rest k ((n, v) :: acc))
+
+  let context_child ~name ~ports ~opt ~group ~routes ~sections ~puts =
+    let decl l = List.map (fun (_, p) -> Port.decl p) l in
+    plugin ~name ~inject:[] ~ports:(decl ports) ~local:[ dshctx ] ~optional:[] ~optional_ports:(decl opt) ~provide:[]
+      (read dshctx (fun r ->
+           reads ports
+             (fun vs ->
+               reads_opt opt
+                 (fun os ->
+                   let args =
+                     [ field r "engine"; record (vs @ os); str group; list (List.map str routes); list (List.map str sections) ]
+                   in
+                   if routes = [] && sections = [] then resource "dsh/context/part.cjs" args (fun _ -> done_)
+                   else
+                     resource "dsh/context/part.cjs" args (fun h ->
+                         List.fold_right
+                           (fun p k ->
+                             put_port connection
+                               (D.fetch_route ~path:(str p) ~methods:(list [ str "POST" ]) ~request_body:(str "buffered")
+                                  ~fetch:(js cp [ str "route"; h; str p ]) ())
+                               k)
+                           routes (puts h)))
+                 [])
+             []))
+
+  let no_puts _ = done_
+
+  let context_routes =
+    context_child ~name:"edsl-context-routes" ~ports:[ ("connection", connection_view) ]
+      ~opt:[ ("sessions", sessions); ("sessionQuery", sessionQuery); ("sessionPersistence", sessionPersistence);
+             ("sessionProjections", sessionProjections_view) ]
+      ~group:"connection"
+      ~routes:(List.map (( ^ ) ctx_api) [ "version"; "balance"; "recom"; "skills"; "fleet"; "attachment"; "facts"; "history"; "backfill" ])
+      ~sections:[] ~puts:no_puts
+
+  let context_detail =
+    context_child ~name:"edsl-context-detail" ~ports:[ ("connection", connection_view); ("sessions", sessions) ] ~opt:[]
+      ~group:"connection,sessions" ~routes:[ ctx_api ^ "detail"; ctx_api ^ "delta" ] ~sections:[] ~puts:no_puts
+
+  let context_commands =
+    context_child ~name:"edsl-context-commands" ~ports:[ ("connection", connection_view); ("sessionQuery", sessionQuery) ]
+      ~opt:[ ("sessionPersistence", sessionPersistence) ]
+      ~group:"connection,sessionQuery" ~routes:[ ctx_api ^ "commands" ] ~sections:[] ~puts:no_puts
+
+  let context_heads =
+    context_child ~name:"edsl-context-heads"
+      ~ports:[ ("connection", connection_view); ("sessionQuery", sessionQuery); ("sessions", sessions);
+               ("sessionProjectionCache", sessionProjectionCache); ("sessionProjections", sessionProjections_view) ]
+      ~opt:[ ("sessionPersistence", sessionPersistence) ]
+      ~group:"connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
+      ~routes:[ ctx_api ^ "heads"; ctx_api ^ "snapshot"; ctx_api ^ "overview" ] ~sections:[] ~puts:no_puts
+
+  let context_sweep =
+    context_child ~name:"edsl-context-sweep"
+      ~ports:[ ("sessionProjectionCache", sessionProjectionCache); ("storageDomain", storageDomain) ] ~opt:[]
+      ~group:"sessionProjectionCache,storageDomain" ~routes:[] ~sections:[] ~puts:no_puts
+
+  let context_backfill =
+    context_child ~name:"edsl-context-backfill"
+      ~ports:[ ("sessionQuery", sessionQuery); ("sessionProjectionCache", sessionProjectionCache);
+               ("sessionPersistence", sessionPersistence); ("sessions", sessions) ] ~opt:[]
+      ~group:"sessionQuery,sessionProjectionCache,sessionPersistence,sessions" ~routes:[] ~sections:[] ~puts:no_puts
+
+  let prompt_sections = [ "dsh-context:prompt-prefix"; "dsh-context:prompt-suffix" ]
+
+  let context_prompt =
+    context_child ~name:"edsl-context-prompt" ~ports:[ ("systemPrompt", systemPrompt_view) ] ~opt:[] ~group:"systemPrompt"
+      ~routes:[] ~sections:prompt_sections
+      ~puts:(fun h ->
+        List.fold_right
+          (fun n k -> put_port systemPrompt (D.section ~name:(str n) ~define:(js cp [ str "section"; h; str n ])) k)
+          prompt_sections done_)
+
+  let context_listeners =
+    [ ("agent/pre-step", 0, true); ("session/event", 0, false); ("session/disposed", 0, false);
+      ("session/disposed", 1, false); ("session/created", 0, false); ("session/disposed", 2, false) ]
+
+  let context_projections = [ ("contextTimeline", 47); ("contextHeaders", 1); ("contextActivity", 7) ]
+
+  let context_injects =
+    let all = "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections" in
+    [ "connection"; "connection"; "connection"; "connection"; "connection"; "connection"; "connection,sessions";
+      "connection,sessions"; "connection"; "connection"; "connection,sessionQuery"; all;
+      "sessionProjectionCache,storageDomain"; "connection"; "sessionQuery,sessionProjectionCache,sessionPersistence,sessions";
+      all; all; "systemPrompt" ]
+
+  (* 外层: 原插件的 apply (root 资源), 三个投影, 六个监听器, 七个子 fiber; 工具归因不运行 *)
+  let context_plugin =
+    let opt =
+      [ ("appReady", appReady); ("deepseekAccount", deepseekAccount); ("credentials", credentials); ("settings", settings);
+        ("llm", llm); ("agents", agents); ("agentPresets", agentPresets); ("skills", skills);
+        ("workspaceRegistry", workspaceRegistry); ("attachments", attachments); ("dshHomePath", dshHomePath);
+        ("sessionQuery", sessionQuery) ]
+    in
+    plugin ~name:"edsl-context" ~inject:[] ~ports:[ Port.decl sessionProjections; Port.decl events ] ~optional:[]
+      ~optional_ports:(List.map (fun (_, p) -> Port.decl p) opt) ~provide:[ dshctx ]
+      (read_port sessionProjections_view (fun j ->
+           reads_opt opt
+             (fun os ->
+               resource "dsh/context/root.cjs"
+                 [ record (("sessionProjections", j) :: os);
+                   record
+                     [ ("events", list (List.map (fun (e, _, p) -> str (if p then e ^ " prepend" else e)) context_listeners));
+                       ("projections", list (List.map (fun (k, _) -> str k) context_projections));
+                       ("injects", list (List.map str context_injects)) ] ]
+                 (fun e ->
+                   provide dshctx (record [ ("engine", e) ])
+                     (List.fold_right
+                        (fun (k, v) rest ->
+                          put_port sessionProjections
+                            (D.projection ~key:(str k) ~state_version:v ~define:(js cp [ str "projection"; e; str k ])
+                               ~on_handle:(js cp [ str "handle"; e; str k ]) ())
+                            rest)
+                        context_projections
+                        (List.fold_right
+                           (fun (ev, i, p) rest ->
+                             let handler = js cp [ str "listener"; e; str ev; int i ] in
+                             put_port events
+                               (if p then D.prepended ~event:(str ev) ~handler else D.listener ~event:(str ev) ~handler)
+                               rest)
+                           context_listeners
+                           (spawn context_routes
+                              (spawn context_detail
+                                 (spawn context_commands
+                                    (spawn context_heads
+                                       (spawn context_sweep (spawn context_backfill (spawn context_prompt done_)))))))))))
+             [])
+        : (_, _, [ `Dshctx ]) prog)
+
+  let plugins =
+    [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet; context_routes;
+      context_detail; context_commands; context_heads; context_sweep; context_backfill; context_prompt; context_plugin ]
 end

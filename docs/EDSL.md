@@ -243,7 +243,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-windows-mcp | 差资源与可选依赖 | 基本能写,`restrict` 走 view;已改写(10.10),`restrict` 走带作用域的反应里的资源 |
 | dsh-whale-widget | 差资源 | 能写 |
 | dsh-pet | 差可选依赖、子进程、异步下载 | 能写;宿主半侧已改写(10.21) |
-| dsh-context | 可选依赖过多 | 大部分能写,猴补丁除外 |
+| dsh-context | 可选依赖过多 | 大部分能写,猴补丁除外;宿主半侧已改写(10.26),工具归因不运行 |
 | dsh-ops | 交集生命周期、运行期设置 | 一部分 |
 | dshmarket | 编排者 | 不在范围内 |
 
@@ -1561,6 +1561,82 @@ C is not running
 
 真实 Cordis 上的插件没有静态的提供声明 (PENDING 的 fiber 还没提供过任何东西),同样的原因链由 `checker/predict.mjs`
 在启动之前静态给出 (checker/README.md)。
+
+### 10.26 改写 dsh-context(2026-12-04)
+
+`edsl/dsh/context/` 是 dsh-context 0.87.1 宿主半侧的改写。它是 6.4 表里"可选依赖过多"的那个,审计的结论是第 0 层
+(S1 大量未注入读取,S3 猴补丁)。业务逻辑与 whale、windows-mcp 一样取自发布包的 `lib/index.js`(压缩 bundle,没有源码),
+原样、不改动;浏览器半侧 `lib/client.js` 不在范围内。
+
+**原插件的结构**(在只记录的假 ctx 上跑出来的,`engine.cjs` 文件头):`apply` 在 root 上做十几个 `ctx.effect`(缓存清扫、
+worker 池、详情影子、启动回填)、6 个监听器(另有元层的 `internal/get`)、3 次 `sessionProjections.register`、两段系统提示
+(在 `inject(['systemPrompt'])` 里),以及 18 次 `ctx.inject`:15 条 POST 路由经 `connection.fetch.register`,
+一个持久行的压缩遍历,一个回填的执行者。这些回调共享 `apply` 建的状态,所以和 windows-mcp 一样,`apply` 只跑一次。
+
+**程序**(`racket/dsh.rkt` 的 `edsl-context` 与七个子插件,OCaml 版 `ocaml/dsh_plugins.ml`,两版输出逐字相同):
+
+```
+edsl-context  inject sessionProjections events
+              optional appReady deepseekAccount credentials settings llm agents agentPresets skills
+                       workspaceRegistry attachments dshHomePath sessionQuery     原插件在调用期从 root ctx 读的
+              provide dshctx (私有)
+  e <- resource root [服务, 清单]      运行 apply;效应当场运行,清理在释放时逆序运行;其余只记下
+  provide dshctx {engine e}
+  put sessionProjections ×3            {key, stateVersion, define, onHandle}
+  put events ×6                         agent/pre-step 带 prepend
+  spawn 七个子插件
+子插件 (#:local dshctx,各调一组 deps 相同的 inject 回调,part 资源):
+  edsl-context-routes    connection;optional sessions sessionQuery sessionPersistence sessionProjections   9 条路由
+  edsl-context-detail    connection sessions                                                                2 条
+  edsl-context-commands  connection sessionQuery;optional sessionPersistence                                1 条
+  edsl-context-heads     connection sessionQuery sessions sessionProjectionCache sessionProjections;
+                         optional sessionPersistence                                                        3 条
+  edsl-context-sweep     sessionProjectionCache storageDomain                                               行压缩
+  edsl-context-backfill  sessionQuery sessionProjectionCache sessionPersistence sessions                    回填执行者
+  edsl-context-prompt    systemPrompt                                                                       2 段
+```
+
+每个可选依赖写在实际读它的那一层:在假 ctx 上调用每条路由,看读取发生在 root 还是哪个子 fiber 的 ctx 上。读了却没声明的名字
+读作缺席并记进诊断 `undeclared()`,测试检查它为空。
+
+**端口表补的东西**(`hosts/dsh.json`、`runtime/dsh.js`、`ocaml/dsh.ml`):
+- `connection` 加 put `{path, methods, fetch, requestBody?}` → `connection.fetch.register`(owned,重名抛错)。OCaml 版
+  `connection` 的能力随之变成 put,只读的一面另起 `connection_view`(同 `tools_view`),whale、pet、windows-mcp 的读取改用它。
+- `sessionProjections` put `{key, stateVersion, define, onHandle?}`。宿主的 `register` 有两处与别的登记不同:同一个 key 按引用
+  计数共享(`stateVersion` 不同才抛错),所以不是冲突;它异步交出句柄,原插件把句柄交给自己的 gate(`gate.retain`,
+  读 `handle.stateOf`)。于是:投影定义里全是载荷的闭包,做成 thunk `define`,端口在 put 时取出并核对 `key`、`stateVersion`
+  与程序写的相同;句柄经载荷 `onHandle` 交回,兑现原插件 `register` 拿到的那个 promise(资源里记下的 deferred)。
+  程序里看得见的是 key 与版本,业务闭包与句柄都只经载荷流动。
+- `systemPrompt` put `{name, define}` → `systemPrompt.section(define())`,段名核对;段的次序由载荷用宿主的 `getSectionOrder` 算。
+- `events` 的形状加可选的 `prepend`:原插件的 `agent/pre-step` 是 waterfall,要排在已有监听器之前(给消息补 id)。
+  OCaml 版是另一个构造子 `D.prepended`(只有带标签参数时可选参数擦不掉)。
+- 十个只读端口:`sessionQuery`、`sessionProjectionCache`、`sessionPersistence`、`storageDomain`、`appReady`、`settings`、
+  `agentPresets`、`skills`、`workspaceRegistry`、`dshHomePath`。它们是端口,kSub 不管,所以外层不必为子插件重复声明。
+
+**与原插件的差别**:
+- 工具归因不运行。原插件替换 `tools` 服务实例上的 `register`、监听 `internal/get`,从调用栈与"谁刚读过 tools"推断工具属于
+  哪个插件(审计 S3 ✗,还原是条件式的)。假 root 上 `tools` 读作缺席,包装不装;`contextHeaders` 里的工具来源只剩 MCP
+  与内置的判断,别的插件登记的工具算作未知来源。这是审计的升级路径 (1)"接受归因缺失"。要找回它,得由宿主提供
+  "工具所有者"查询,或把 `tools.register` 做成包装层的目标(LAYERS.md 第 2 节),那是宿主的设计。
+- 调用期读的服务都是可选依赖,出现或消失时重载对应的 fiber。外层有 12 个,宿主启动期间它们若陆续出现,外层就要重载几次(没有在真实宿主上测),
+  每次连七个子插件一起;原插件不重载,读到什么算什么。
+- 18 个 inject 回调按 deps 分成 7 组。原插件每个回调一个 fiber,一条路由撞名只坏那一条;这里撞名时同组的路由一起回滚
+  (测试里 routes 组 9 条全撤,别的组照常)。
+- 版本探测(审计 C2)照旧在 `apply` 里做。兜底分支(老宿主上只登记 3 个兜底投影就返回)与程序的清单不同,获取失败,
+  而不是悄悄换一套登记。要把它变成看得见的分支,得把探测做成外部读取,世界由宿主给。
+
+**测试**:`edsl/test/context.mjs`(真实 Cordis,宿主服务是桩,8 项,`check.sh` 在找得到原插件时跑):装上(15 条路由、3 个投影
+且句柄交到原插件手里、2 段、6 个监听器);没有读作缺席的名字;归因不运行;业务照常(backfill 路由应答,`agent/pre-step`
+排在宿主的监听器之前并补上 id);可选依赖出现时外层重载、旧处理器调用即抛错、投影引用计数仍是 1;卸载无残留(路由、投影、
+段、监听器、计时器);再装;facts 被占时只有 routes 组 FAILED 并回滚,connection 换实例后恢复。变异检查:端口丢掉 prepend、
+丢掉 onHandle,都让测试失败。
+
+**没有覆盖的**:
+- root 资源的清理(缓存清扫、worker 池等)在桩宿主上看不出来:这些计时器与线程只在真实的会话流量下才建。把 root 的释放
+  改成什么也不做,测试照样通过。
+- 行压缩是不可中止的异步遍历(审计 R2 △),释放时停不下来,原插件同样。
+- 没有在真实宿主上与原插件对照:驱动插件(`checker/real/driver`)还没有列出 `connection` Fetch 路由的操作。
+- 浏览器半侧不在范围内,它请求的路由由改写应答。
 
 ## 11. 待定问题
 

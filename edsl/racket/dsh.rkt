@@ -281,3 +281,210 @@
   (if g
       ((resource "dsh/pet/helper.cjs" h))
       ((when (eq? f "1") (resource "dsh/pet/helper.cjs" h)))))
+
+;; dsh-context 0.87.1 宿主半侧的改写 (docs/EDSL.md 10.26). 业务逻辑原样取自发布包, 见 ../dsh/context/engine.cjs.
+;; 原插件的 apply 只能跑一次 (十几个回调共享它建的状态), 所以外层获取它 (root 资源), 经私有键 dshctx 把句柄交给
+;; 子 fiber; 原插件的 18 次 ctx.inject 按依赖分成 7 组, 每组一个子 fiber, 各自调用对应的那组回调 (part 资源) 再逐项登记.
+;; 原插件在调用期 ctx.get 的服务 (审计 S1) 在这里是可选依赖, 写在实际读它的那一层.
+;; 子 fiber: 九条只依赖 connection 的路由 (fleet、facts、history 在调用期还读会话相关的服务).
+(define-plugin edsl-context-routes
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  #:optional (sessions sessionQuery sessionPersistence sessionProjections)
+  (r <- read dshctx)
+  (c <- read connection)
+  (s <- read? sessions)
+  (q <- read? sessionQuery)
+  (p <- read? sessionPersistence)
+  (j <- read? sessionProjections)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection c] [sessions s] [sessionQuery q] [sessionPersistence p] [sessionProjections j]) "connection"
+       (list
+             "/api/dsh-context/version"
+             "/api/dsh-context/balance"
+             "/api/dsh-context/recom"
+             "/api/dsh-context/skills"
+             "/api/dsh-context/fleet"
+             "/api/dsh-context/attachment"
+             "/api/dsh-context/facts"
+             "/api/dsh-context/history"
+             "/api/dsh-context/backfill")
+       (list))
+  (put connection (record [path "/api/dsh-context/version"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/version")]))
+  (put connection (record [path "/api/dsh-context/balance"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/balance")]))
+  (put connection (record [path "/api/dsh-context/recom"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/recom")]))
+  (put connection (record [path "/api/dsh-context/skills"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/skills")]))
+  (put connection (record [path "/api/dsh-context/fleet"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/fleet")]))
+  (put connection (record [path "/api/dsh-context/attachment"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/attachment")]))
+  (put connection (record [path "/api/dsh-context/facts"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/facts")]))
+  (put connection (record [path "/api/dsh-context/history"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/history")]))
+  (put connection (record [path "/api/dsh-context/backfill"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/backfill")])))
+;; 子 fiber: 详情与增量两条路由.
+(define-plugin edsl-context-detail
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection sessions)
+  (r <- read dshctx)
+  (c <- read connection)
+  (s <- read sessions)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection c] [sessions s]) "connection,sessions"
+       (list
+             "/api/dsh-context/detail"
+             "/api/dsh-context/delta")
+       (list))
+  (put connection (record [path "/api/dsh-context/detail"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/detail")]))
+  (put connection (record [path "/api/dsh-context/delta"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/delta")])))
+;; 子 fiber: 命令页路由.
+(define-plugin edsl-context-commands
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection sessionQuery)
+  #:optional (sessionPersistence)
+  (r <- read dshctx)
+  (c <- read connection)
+  (q <- read sessionQuery)
+  (p <- read? sessionPersistence)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection c] [sessionQuery q] [sessionPersistence p]) "connection,sessionQuery"
+       (list
+             "/api/dsh-context/commands")
+       (list))
+  (put connection (record [path "/api/dsh-context/commands"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/commands")])))
+;; 子 fiber: heads、snapshot、overview 三条路由.
+(define-plugin edsl-context-heads
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection sessionQuery sessions sessionProjectionCache sessionProjections)
+  #:optional (sessionPersistence)
+  (r <- read dshctx)
+  (c <- read connection)
+  (q <- read sessionQuery)
+  (s <- read sessions)
+  (k <- read sessionProjectionCache)
+  (j <- read sessionProjections)
+  (p <- read? sessionPersistence)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection c] [sessionQuery q] [sessions s] [sessionProjectionCache k] [sessionProjections j] [sessionPersistence p]) "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
+       (list
+             "/api/dsh-context/heads"
+             "/api/dsh-context/snapshot"
+             "/api/dsh-context/overview")
+       (list))
+  (put connection (record [path "/api/dsh-context/heads"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/heads")]))
+  (put connection (record [path "/api/dsh-context/snapshot"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/snapshot")]))
+  (put connection (record [path "/api/dsh-context/overview"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/overview")])))
+;; 子 fiber: 持久化的 contextTimeline 行压缩成只有头部的形状 (后台遍历, 原插件不能中止, 这里也不能).
+(define-plugin edsl-context-sweep
+  #:host dsh
+  #:local (dshctx)
+  #:inject (sessionProjectionCache storageDomain)
+  (r <- read dshctx)
+  (k <- read sessionProjectionCache)
+  (d <- read storageDomain)
+  (resource "dsh/context/part.cjs" (field r engine) (record [sessionProjectionCache k] [storageDomain d]) "sessionProjectionCache,storageDomain" (list) (list)))
+
+;; 子 fiber: 投影回填的执行者 (释放即 abort).
+(define-plugin edsl-context-backfill
+  #:host dsh
+  #:local (dshctx)
+  #:inject (sessionQuery sessionProjectionCache sessionPersistence sessions)
+  (r <- read dshctx)
+  (q <- read sessionQuery)
+  (k <- read sessionProjectionCache)
+  (p <- read sessionPersistence)
+  (s <- read sessions)
+  (resource "dsh/context/part.cjs" (field r engine) (record [sessionQuery q] [sessionProjectionCache k] [sessionPersistence p] [sessions s]) "sessionQuery,sessionProjectionCache,sessionPersistence,sessions" (list) (list)))
+
+;; 子 fiber: 系统提示前后两段 (次序由宿主的 getSectionOrder 给出, 在载荷里算).
+(define-plugin edsl-context-prompt
+  #:host dsh
+  #:local (dshctx)
+  #:inject (systemPrompt)
+  (r <- read dshctx)
+  (m <- read systemPrompt)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [systemPrompt m]) "systemPrompt"
+       (list)
+       (list "dsh-context:prompt-prefix" "dsh-context:prompt-suffix"))
+  (put systemPrompt (record [name "dsh-context:prompt-prefix"] [define (js "dsh/context/payload.cjs" "section" h "dsh-context:prompt-prefix")]))
+  (put systemPrompt (record [name "dsh-context:prompt-suffix"] [define (js "dsh/context/payload.cjs" "section" h "dsh-context:prompt-suffix")])))
+
+;; 外层: 原插件的 apply (root 资源), 句柄经私有键 dshctx 交给子 fiber; 三个投影 (定义与 stateVersion 由端口核对,
+;; 宿主交回的句柄经 onHandle 兑现原插件 register 的 promise); 六个监听器 (agent/pre-step 是 waterfall, 排在最前,
+;; 原插件用它给消息补 id); 工具归因 (替换 tools.register、监听 internal/get) 不运行, 见 engine.cjs 的文件头.
+(define-plugin edsl-context
+  #:host dsh
+  #:inject (sessionProjections events)
+  #:optional (appReady deepseekAccount credentials settings llm agents agentPresets skills workspaceRegistry attachments dshHomePath sessionQuery)
+  #:provide (dshctx)
+  (j <- read sessionProjections)
+  (a0 <- read? appReady)
+  (a1 <- read? deepseekAccount)
+  (a2 <- read? credentials)
+  (a3 <- read? settings)
+  (a4 <- read? llm)
+  (a5 <- read? agents)
+  (a6 <- read? agentPresets)
+  (a7 <- read? skills)
+  (a8 <- read? workspaceRegistry)
+  (a9 <- read? attachments)
+  (a10 <- read? dshHomePath)
+  (a11 <- read? sessionQuery)
+  (e <- resource "dsh/context/root.cjs"
+       (record [sessionProjections j] [appReady a0] [deepseekAccount a1] [credentials a2] [settings a3] [llm a4] [agents a5] [agentPresets a6] [skills a7] [workspaceRegistry a8] [attachments a9] [dshHomePath a10] [sessionQuery a11])
+       (record [events (list "agent/pre-step prepend" "session/event" "session/disposed" "session/disposed" "session/created" "session/disposed")]
+               [projections (list "contextTimeline" "contextHeaders" "contextActivity")]
+               [injects (list
+                              "connection"
+                              "connection"
+                              "connection"
+                              "connection"
+                              "connection"
+                              "connection"
+                              "connection,sessions"
+                              "connection,sessions"
+                              "connection"
+                              "connection"
+                              "connection,sessionQuery"
+                              "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
+                              "sessionProjectionCache,storageDomain"
+                              "connection"
+                              "sessionQuery,sessionProjectionCache,sessionPersistence,sessions"
+                              "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
+                              "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
+                              "systemPrompt")]))
+  (provide dshctx (record [engine e]))
+  (put sessionProjections (record [key "contextTimeline"] [stateVersion 47]
+                                  [define (js "dsh/context/payload.cjs" "projection" e "contextTimeline")]
+                                  [onHandle (js "dsh/context/payload.cjs" "handle" e "contextTimeline")]))
+  (put sessionProjections (record [key "contextHeaders"] [stateVersion 1]
+                                  [define (js "dsh/context/payload.cjs" "projection" e "contextHeaders")]
+                                  [onHandle (js "dsh/context/payload.cjs" "handle" e "contextHeaders")]))
+  (put sessionProjections (record [key "contextActivity"] [stateVersion 7]
+                                  [define (js "dsh/context/payload.cjs" "projection" e "contextActivity")]
+                                  [onHandle (js "dsh/context/payload.cjs" "handle" e "contextActivity")]))
+  (put events (record [event "agent/pre-step"] [handler (js "dsh/context/payload.cjs" "listener" e "agent/pre-step" 0)] [prepend #t]))
+  (put events (record [event "session/event"] [handler (js "dsh/context/payload.cjs" "listener" e "session/event" 0)]))
+  (put events (record [event "session/disposed"] [handler (js "dsh/context/payload.cjs" "listener" e "session/disposed" 0)]))
+  (put events (record [event "session/disposed"] [handler (js "dsh/context/payload.cjs" "listener" e "session/disposed" 1)]))
+  (put events (record [event "session/created"] [handler (js "dsh/context/payload.cjs" "listener" e "session/created" 0)]))
+  (put events (record [event "session/disposed"] [handler (js "dsh/context/payload.cjs" "listener" e "session/disposed" 2)]))
+  (spawn edsl-context-routes)
+  (spawn edsl-context-detail)
+  (spawn edsl-context-commands)
+  (spawn edsl-context-heads)
+  (spawn edsl-context-sweep)
+  (spawn edsl-context-backfill)
+  (spawn edsl-context-prompt))

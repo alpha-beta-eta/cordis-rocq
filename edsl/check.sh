@@ -106,3 +106,10 @@ if [ -f "${PET_ROOT:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-pet/0.4.9/package}/
 else
   echo "(跳过: 没有找到原插件 dsh-pet@0.4.9 的源码, 设 PLUGINS_ROOT 或 PET_ROOT)"
 fi
+
+echo "### dsh-context 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
+if [ -f "${CONTEXT_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-context/0.87.1/package/lib/index.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/context.mjs )
+else
+  echo "(跳过: 没有找到原插件 dsh-context@0.87.1, 设 PLUGINS_ROOT 或 CONTEXT_ORIG)"
+fi

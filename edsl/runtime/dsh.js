@@ -17,14 +17,26 @@
 //              read 得到 webServer 服务本身(载荷查询用,如 protocol)
 //   commands   put({ name, description, handler, input? }) → commands.register(def),owned(返回 effect 的 disposer),
 //              同层重名抛错
-//   events     环境端口(不是服务,总在场)。put({ event, handler }) → ctx.on(event, handler),owned。
+//   connection put({ path, methods, fetch, requestBody? }) → connection.fetch.register(route):精确路径的 Fetch 路由
+//              (dsh 前端经连接发来的 POST 等),owned(经调用者的 ctx.effect),重名抛错。read 得到 connection 服务本身
+//   sessionProjections
+//              put({ key, stateVersion, define, onHandle? }) → sessionProjections.register(define()),owned。
+//              define 是载荷 thunk,交出完整的投影定义 (init/apply/wire 都是载荷的闭包),它的 key、stateVersion 必须与
+//              put 里写的相同:程序里写出的就是登记的。同一个 key 宿主按引用计数共享 (stateVersion 不同则抛错),不是冲突。
+//              register 异步交出句柄 (handle.stateOf 读投影状态),onHandle 收下它。read 得到服务本身
+//   systemPrompt
+//              put({ name, define }) → systemPrompt.section(define()),owned;define 交出的段名必须是 name。
+//              read 得到服务本身 (载荷用 getSectionOrder 算段的次序)
+//   events     环境端口(不是服务,总在场)。put({ event, handler, prepend? }) → ctx.on(event, handler, { prepend }),owned。
+//              prepend 为真时排在已有监听器之前 (waterfall 事件上决定谁先看到结果)。
 //              监听器是对事件总线的贡献(OPLIB 第 5 节):随卸载撤销,卸载后宿主缓存的 handler 调用即抛错。
 //              与 I.on 不同:I.on 的反应是子 fiber,效应入栈;这里的 handler 是载荷,只在调用期运行。
 //   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
-//   credentials / connection / deepseekAccount / sessionTitle / sessions / agents / agentDefaultModel / llm /
-//   speechToText / attachments
+//   credentials / deepseekAccount / sessionTitle / sessions / agents / agentDefaultModel / llm /
+//   speechToText / attachments / sessionQuery / sessionProjectionCache / sessionPersistence / storageDomain /
+//   appReady / settings / agentPresets / skills / workspaceRegistry / dshHomePath
 //              只读端口:read 得到宿主服务本身,作为能力交给载荷(载荷在调用期用它)。服务换了实例,
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。
@@ -78,7 +90,24 @@ const puts = {
     return commands.register(value);
   },
   events(_, value, ctx) {
-    return ctx.on(value.event, value.handler);
+    return value.prepend ? ctx.on(value.event, value.handler, { prepend: true }) : ctx.on(value.event, value.handler);
+  },
+  connection(connection, value) {
+    const { path, methods, fetch, requestBody } = value;
+    return connection.fetch.register({ path, methods, requestBody: requestBody ?? "buffered", fetch });
+  },
+  sessionProjections(projections, value) {
+    const def = value.define();
+    if (def?.key !== value.key || def?.stateVersion !== value.stateVersion)
+      throw new Error(`sessionProjections: the definition is ${def?.key}@${def?.stateVersion}, the program says ${value.key}@${value.stateVersion}`);
+    const pending = projections.register(def);
+    if (value.onHandle) pending.then(value.onHandle, () => {});
+    return () => pending.then((h) => h.dispose(), () => {});
+  },
+  systemPrompt(prompt, value) {
+    const def = value.define();
+    if (def?.name !== value.name) throw new Error(`systemPrompt: the section is ${def?.name}, the program says ${value.name}`);
+    return prompt.section(def);
   },
 };
 

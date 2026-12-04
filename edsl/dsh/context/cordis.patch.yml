@@ -1,0 +1,8 @@
+# dsh-context 0.87.1 宿主半侧的 EDSL 改写 (edsl/dsh/context, docs/EDSL.md 10.26), 经 runtime/cordis.js 与 runtime/dsh.js
+# 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着 (它的依赖 zod 由宿主装好), 但它的条目在这里停用:
+# 两者登记同一批路由、投影与提示段, 不能同时运行. 原插件的浏览器半侧照常由宿主提供, 它请求的路由由改写应答.
+- id: dsh-context
+  disabled: true
+- insert:
+    - id: edsl-context
+      name: edsl-dsh-context
