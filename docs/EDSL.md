@@ -278,7 +278,7 @@ EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行
 | # | 事项 | 状态 |
 |---|---|---|
 | 1 | 定签名:贡献模型的 `Read`/`Put`、`Provide`、`Spawn`、`on`、`if/r`/`case/r`、`resource`、`js` 载荷 | 原型完成(第 10 节);要跟上演算的部分见第 12 节 |
-| 2 | Racket 实现:`#lang cordis`、`define-plugin`、四个解释(JS 生成、演算执行、静态分析、初始 AST) | 三个解释完成,另有 OCaml 版;演算执行的解释没有做 |
+| 2 | Racket 实现:`#lang cordis`、`define-plugin`、四个解释(JS 生成、演算执行、静态分析、初始 AST) | 三个解释完成,另有 OCaml 版;演算执行的解释不再做:它原本服务于差分测试,已被 rt.js 与抽取的 `step` 的逐步对拍(第 8 节)取代 |
 | 3 | 写垫片 `rt`(手写版) | 完成;已补上 restart、失败按视图记录、释放失败的记录,与 keys/、贡献键的不一致见第 12 节 |
 | 4 | 演算扩展可选依赖,重做合流证明(Rocq) | 完成(EXTENSIONS.md E1a–E1e) |
 | 5 | 第一批改写:dsh-windows-mcp、dsh-whale-widget。它们主要是路由加工具,而它们的 bug 正是 (d) 类泄漏,最能检验 `resource` 与语言的实际可用性 | 完成:dsh-whale-widget(10.7)、dsh-windows-mcp(10.10),都由前端生成,在真实宿主上与原插件对照跑过 |
@@ -1164,6 +1164,9 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
   读作缺席(与 `KeysOptional.v` 对拍查出,已改 `staleInherited`);
 - 交集生命期与键卫生:带作用域的反应依赖的作用域实例键,由反应子 fiber 自己选,不继承(形式化里放宽为反应子 fiber
   没继承到的任何导出依赖,多出来的部分链接期检查本来就禁止)。
+- `resolved_reachable` 的前提 `Linked`(子组件与处理器在任何载荷下经导出名依赖的名字,父组件都声明)就是链接期的 kSub:
+  分析器把反应处理器里的 `spawn` 也记进 spawn 列表(`interp.ml` 的 `On` 分支),kSub 对它们同样检查。所以 EDSL 程序过了
+  链接期检查就满足 `Linked`。`kirun_conservative_init` 还要求处理器不看载荷,带作用域的 `on` 按载荷实例化,不在它的范围内。
 
 **适配层**(Cordis):私有名落到按作用域区分的服务名上(`svcPrivate(scope, k)`,逐字符编码,不会撞名),每个实例
 一个。子 fiber 在 spawn 时拿到祖先私有名的环境,`#:local` 依赖就 inject 那个服务;环境里没有的,inject 一个永远不会
@@ -1582,8 +1585,8 @@ C is not running
 |---|---|---|
 | **失败按视图记录**(errors/DESIGN.md 第 1 节,`ViewFail.v`):target 不再是失败时的视图,失败自动清除,fiber 重新加载 | **已完成**:`rt.js` 在 `L-Unloaded` 时记下视图,Inactive 时按 `VClear` 清除失败;对拍的演算实例换成 `ViewFail.v`。Cordis 适配层也已跟上(10.5),difftest 的 edsl 写法按 `ViewFail.v` 重放 | — |
 | **资源释放失败**(`Resource.v`):S 照常撤销,记入 `leaked`,只作诊断 | **已完成**:`rt.js` 维护 `released`/`leaked`,`edsl/test/run.js` 检查释放失败时其余资源照常释放、每个获取都已释放或记为泄漏 | — |
-| **外部读取 `EExt`**(`Async.v`、`AsyncKind.v`) | **已完成**(10.20):签名加 `ext`;分析器对任意世界检查有界与完整提供,外加拒绝即失败的路径;rt.js 与适配层的世界按组件与请求记住回答,失败报告区分外部拒绝、程序失败、操作失败;已进 rt.js 与核心的逐步对拍(展开后的表,核对失败种类) | 与键卫生的组合 |
-| **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | **已完成**(10.18):签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查私有依赖有祖先、kSub;`rt.js` 实现名字解析、导出名选择与改绑;适配层支持私有名、私有依赖与导出名多提供者(选择器与别名 fiber);rt.js 键卫生模式已与 `keys/Scoped.v` 逐步对拍 | 与 errors/、可选依赖、交集生命期的组合 |
+| **外部读取 `EExt`**(`Async.v`、`AsyncKind.v`) | **已完成**(10.20):签名加 `ext`;分析器对任意世界检查有界与完整提供,外加拒绝即失败的路径;rt.js 与适配层的世界按组件与请求记住回答,失败报告区分外部拒绝、程序失败、操作失败;已进 rt.js 与核心的逐步对拍(展开后的表,核对失败种类) | 与键卫生的组合已形式化(`keys/theories/KeysAsync.v`,两种次序给出同一张核心表,`ka_step`);rt.js 没有单独对拍 |
+| **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | **已完成**(10.18):签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查私有依赖有祖先、kSub;`rt.js` 实现名字解析、导出名选择与改绑;适配层支持私有名、私有依赖与导出名多提供者(选择器与别名 fiber);rt.js 键卫生模式已与 `keys/Scoped.v` 逐步对拍 | 组合已形式化(keys/DESIGN.md 第 7 节):安全性、对键的保守性,以及沿执行的不变式 `unchosen_reachable`、`resolved_reachable`;rt.js 已与 `kostep`、`kistep` 逐步对拍。剩下:适配层一侧、三者同时组合、组合上的终止与合流 |
 | **贡献键**(CONTRIB.md,E6a–E6d):贡献带宿主填写的标记;私有名按 `(tag, name)` 区分,公开名冲突是确定的值;中间件链按规范次序 | **已完成**(10.19):`put` 由运行时打标记(贡献者的作用域);私有名与公开名;`resolve` 与按 `prio_le` 排好的 `chain`,rt.js 与适配层共用,已与抽取的 `resolve`、`parties`、`chain` 对拍 | 谓词贡献(6.2 第 3 条)放进推导函数;分层(LAYERS.md,L1–L4 已完成) |
 | **带参数的反应**(`Ext/Intersect.v`) | **已完成**(10.9):`on` 带作用域时按事件载荷实例化,子 fiber 依赖作用域实例的条目键;rt.js 已与 `Intersect.v` 对拍(长度 4 全部一致) | Cordis 一侧的 difftest 还没有带载荷的事件 |
 
