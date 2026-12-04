@@ -282,6 +282,7 @@
       ((resource "dsh/pet/helper.cjs" h))
       ((when (eq? f "1") (resource "dsh/pet/helper.cjs" h)))))
 
+;; >>> 以下由 ../dsh/context/gen-program.rkt 生成; 改那里的数据再运行它, 不要手改
 ;; dsh-context 0.87.1 宿主半侧的改写 (docs/EDSL.md 10.26). 业务逻辑原样取自发布包, 见 ../dsh/context/engine.cjs.
 ;; 原插件的 apply 只能跑一次 (十几个回调共享它建的状态), 所以外层获取它 (root 资源), 经私有键 dshctx 把句柄交给
 ;; 子 fiber; 原插件的 18 次 ctx.inject 各对应一个子 fiber (依赖相同), 各自调用对应的那个回调 (part 资源) 再逐项登记.
@@ -609,7 +610,9 @@
   (spawn edsl-context-snapshot)
   (spawn edsl-context-overview)
   (spawn edsl-context-prompt))
+;; <<< 以上由 ../dsh/context/gen-program.rkt 生成
 
+;; >>> 以下由 ../dsh/ops/gen-program.rkt 生成; 改那里的数据再运行它, 不要手改
 ;; dsh-ops 0.5.5 宿主半侧的改写 (docs/EDSL.md 10.27, 10.28). 业务逻辑原样取自发布包, 见 ../dsh/ops/engine.cjs.
 ;; 原插件的 apply 与它挂的六个子插件 (runtime-settings、五个 consumer) 的 apply 只跑一次 (共享模块状态与模式表),
 ;; 外层获取它们 (root 资源), 经私有键 opsctx 把句柄交给子 fiber; 原插件的每次 ctx.inject 对应一个部件 (依赖相同),
@@ -1550,3 +1553,4 @@
     (spawn edsl-ops-cordis-workspace)
     (spawn edsl-ops-cordis-bash)
     (spawn edsl-ops-cordis-guidance)]))
+;; <<< 以上由 ../dsh/ops/gen-program.rkt 生成

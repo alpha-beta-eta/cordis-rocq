@@ -18,8 +18,9 @@
 | `dsh/gate/` | 交集生命期的示例:每个 agent 都看不到演示插件的工具(程序在 `racket/dsh.rkt`,见 docs/EDSL.md 10.9);在真实宿主上运行:`checker/real/run.sh edsl-gate scenarios/edsl-gate.json link:<demo 的绝对路径> link:<本目录的绝对路径>` |
 | `dsh/dns6/`、`dsh/dns4-ow/`、`dsh/dns6-ow/` | 改 dns 解析序的小插件(程序在 `racket/dsh.rkt`):`dns6` 用层目标 `dnsOrder`,两个 `-ow` 是覆盖式写法(`dsh/overwrite-dns.cjs`),只用来在真实宿主上对照(docs/LAYERS.md stage L4,`checker/real/run-l4.sh`) |
 | `dsh/pet/` | dsh-pet 0.4.9 宿主半侧的 EDSL 改写:业务逻辑是原插件随包发布的 TypeScript 源码(`engine.cjs` 按 `src/host/index.ts` 装配),生命周期写在 `racket/dsh.rkt`(见 docs/EDSL.md 10.21);在真实宿主上与原插件对照:`checker/real/run-pet.sh` |
-| `dsh/context/` | dsh-context 0.87.1 宿主半侧的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs` 在假 ctx 上跑原插件的 `apply`,每个 inject 回调一个子插件,共 18 个),生命周期写在 `racket/dsh.rkt`,工具归因(猴补丁)不运行(见 docs/EDSL.md 10.26) |
-| `dsh/ops/` | dsh-ops 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 与它挂的六个子插件,每个 inject 回调一个部件(回调里再 inject 的是它的子部件),图按平台生成(Linux 11 个部件,Windows 46 个);模式表事件走引擎的总线,元层 `internal/dispatch` 换成公开的 `tools/change`,每个 agent 的子 fiber 是载荷、由回调的资源兜住(见 docs/EDSL.md 10.27、10.28) |
+| `dsh/context/` | dsh-context 0.87.1 宿主半侧的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs` 在假 ctx 上跑原插件的 `apply`,每个 inject 回调一个子插件,共 18 个),生命周期写在 `racket/dsh.rkt`,工具归因(猴补丁)不运行(见 docs/EDSL.md 10.26);两版前端里的程序由 `gen-program.rkt` 从数据生成 |
+| `dsh/ops/` | dsh-ops 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 与它挂的六个子插件,每个 inject 回调一个部件(回调里再 inject 的是它的子部件),图按平台生成(Linux 11 个部件,Windows 46 个);模式表事件走引擎的总线,元层 `internal/dispatch` 换成公开的 `tools/change`,每个 agent 的子 fiber 是载荷、由回调的资源兜住(见 docs/EDSL.md 10.27、10.28);两版前端里的程序由 `gen-program.rkt` 从数据生成 |
+| `dsh/gen-region.rkt` | 上面两个生成器共用的部分:把生成的文本写进源文件里整行标记圈出的段落;`--check` 只核对(`check.sh` 用它查手改) |
 | `dsh/demo/` | 用 EDSL 写的演示 dsh 插件(程序在 `racket/dsh.rkt`,装的是生成的 JS);在真实宿主上运行:`checker/real/run.sh edsl-demo scenarios/edsl-demo.json link:<本目录的绝对路径>` |
 | `payload/` | 测试用的载荷 |
 | `test/run.js` | 在 rt.js 上跑生成的插件:合流、恢复、可选依赖、反应、撤走提供者、资源不泄漏 |
