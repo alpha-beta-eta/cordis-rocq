@@ -16,10 +16,13 @@ for f in key escape react port-read port-provide port-shape port-literal scope-o
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
 for f in partial early cycle local-root ksub platform-absent platform-none; do
-  if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>&1); then
+  if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>/tmp/err); then
     echo "bad/$f.rkt 不应通过"; exit 1; fi
-  rm -f "out/racket/$f.analysis" "out/racket/$f.ast"
-  echo "rejected bad/$f.rkt by analysis"
+  rm -f "out/racket/$f.analysis" "out/racket/$f.ast" "out/racket/$f.report"
+  # 分析出的错误要写成作者的话 (explain.rkt), 带插件的位置; platform-none 在解释运行时就失败 (没有图), 不经分析
+  if [ "$f" != platform-none ] && ! grep -q "^bad/$f.rkt:[0-9]*: 错误: " /tmp/err; then
+    echo "bad/$f.rkt 的错误没有写成作者的话:"; cat /tmp/err; exit 1; fi
+  echo "rejected bad/$f.rkt by analysis: $(grep -m1 '错误: ' /tmp/err || head -1 /tmp/err)"
 done
 
 echo "### OCaml"
@@ -31,11 +34,23 @@ for s in partial early cycle local-root ksub platform-absent; do
 done
 
 echo "### 两版输出比较"
+# Racket 版的 JS 末尾多一行 sourceMappingURL (source map 只由 Racket 前端生成, 它有源码位置), 比较时去掉
 for set in examples dsh dsh.win32 layers; do
-  for ext in ast js analysis; do
+  for ext in ast analysis; do
     cmp "out/racket/$set.$ext" "out/ocaml/$set.$ext" && echo "$set.$ext identical"
   done
+  grep -v '^//# sourceMappingURL=' "out/racket/$set.js" > /tmp/edsl-racket.js
+  cmp /tmp/edsl-racket.js "out/ocaml/$set.js" && echo "$set.js identical (apart from the source map line)"
 done
+
+echo "### 作者的话 (explain.rkt): OCaml 版的分析报告给出同样的消息 (只少 Racket 版带的位置)"
+for set in examples dsh dsh.win32 layers; do
+  racket racket/explain.rkt "out/ocaml/$set.analysis" > /tmp/edsl-ocaml.report
+  sed 's/^[^ ]*\.rkt:[0-9]*: //' "out/racket/$set.report" | cmp - /tmp/edsl-ocaml.report && echo "$set.report identical"
+done
+
+echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
+node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js
 
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh

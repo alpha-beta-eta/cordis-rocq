@@ -1,0 +1,2 @@
+examples.rkt:5: 注意: 导出名 tools 有几个插件提供 (tools-host 优先级 0、tools-mirror 优先级 1): 依赖 tools 的插件用优先级最高的 tools-mirror, 它不在时换成下一个.
+examples.rkt:14: 注意: 几个插件可能同时往 tools 登记同名的 ls (shell 优先级 0、shell-plus 优先级 5): 这不会让谁失败, 读 ls 的一方看到优先级最高的 shell-plus.

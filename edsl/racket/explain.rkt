@@ -1,0 +1,105 @@
+#lang racket/base
+;;; explain.rkt —— 把分析报告 (out/<前端>/<名字>.analysis) 写成插件作者的话 (docs/EDSL.md 7: 违反义务时说"会出什么事、
+;;; 怎么改", 而不是"相遇关系不在 G 内"). 两版前端写出的 .analysis 逐字相同, 所以这里只有一份实现.
+;;;
+;;; 用法: racket explain.rkt out/ocaml/dsh.analysis      (没有源码位置)
+;;;       gen.rkt 生成时调用 explain, 带上每个插件 define-plugin 的位置, 写出 out/racket/<名字>.report.
+;;;
+;;; 每条消息一行: [位置: ]错误: ... 或 [位置: ]注意: ... 错误使生成失败 (与 gen.rkt 的判断相同), 注意只是诊断
+;;; (导出名或公开贡献名有多个提供者: 冲突是值, 不让任何插件失败). rank 行不报.
+
+(require racket/string racket/list racket/match)
+(provide explain explain-line)
+
+;; "A 0, B 1" -> '(("A" . "0") ("B" . "1"))
+(define (owners s)
+  (for/list ([o (string-split s ", ")])
+    (match (string-split o " ") [(list n p) (cons n p)] [_ (cons o "?")])))
+(define (show-owners os) (string-join (for/list ([o os]) (format "~a 优先级 ~a" (car o) (cdr o))) "、"))
+(define (top os)
+  (define known (filter values (map (λ (o) (string->number (cdr o))) os)))
+  (and (= (length known) (length os)) (pair? known)
+       (let ([m (apply max known)]) (filter (λ (o) (equal? (string->number (cdr o)) m)) os))))
+
+;; 一个插件的一条分析错误 -> 消息 (不带 "错误:")
+(define (plugin-error p e)
+  (match e
+    [(regexp #rx"^use of (.+) before provide$" (list _ k))
+     (format "插件 ~a 在提供 ~a 之前就读写了它: 自己提供的键要先 provide 再用, 否则这一步找不到 ~a, 加载失败." p k k)]
+    [(regexp #rx"^undeclared optional key (.+)$" (list _ k))
+     (format "插件 ~a 用 read? 读了 ~a, 但 ~a 不在 #:optional 里." p k k)]
+    [(regexp #rx"^undeclared key (.+)$" (list _ k))
+     (format "插件 ~a 用到了没有声明的键 ~a: 把它写进 #:inject、#:local 或 #:provide." p k)]
+    [(regexp #rx"^provide in reaction (.+)$" (list _ k))
+     (format "插件 ~a 在反应里提供 ~a: 反应随事件来去, 提供的键只能在启动时给出." p k)]
+    [(regexp #rx"^undeclared provide (.+)$" (list _ k))
+     (format "插件 ~a 提供了没有声明的键 ~a: 把它写进 #:provide 或 #:export." p k)]
+    [(regexp #rx"^a path to done misses provide (.+)$" (list _ k))
+     (format (string-append "插件 ~a 有一种走法启动完了却没有提供 ~a (比如某个分支里漏了 provide): 依赖 ~a 的插件会一直等下去. "
+                            "每种走法都要恰好提供一次 ~a.")
+             p k k k)]
+    [(regexp #rx"^a path to done provides (.+) twice$" (list _ k))
+     (format "插件 ~a 有一种走法提供了两次 ~a: 第二次会因为 ~a 已被占用而失败, 整个插件随之卸下." p k k)]
+    [_ (format "插件 ~a: ~a" p e)]))
+
+;; 一行分析报告 -> (list 种类 插件名 消息) 的列表; 种类是 'error 或 'note, 插件名用来找位置
+(define (explain-line l)
+  (match l
+    [(regexp #rx"^rank ") '()]
+    [(regexp #rx"^cycle: (.+)$" (list _ c))
+     (define ns (string-split c " -> "))
+     (list (list 'error (car ns)
+                 (format "插件 ~a 互相等待 (~a: 依赖对方导出的名字, 或 spawn 对方), 谁都启动不了. 要拆开这个环."
+                         (string-join (remove-duplicates ns) "、") c)))]
+    [(regexp #rx"^local (.+) of (.+): not provided privately by an ancestor on every spawn path$" (list _ x q))
+     (list (list 'error q
+                 (format (string-append "子插件 ~a 的私有依赖 ~a 不是每条装上它的路径上都有祖先私有地提供: 从那样的路径装上时, "
+                                        "~a 找不到 ~a, 一直等. 让每个 spawn ~a 的插件 (或它们的祖先) 私有地提供 ~a, 或者改用导出名.")
+                         q x q x q x)))]
+    [(regexp #rx"^spawn (.+) of (.+): not generated for this platform$" (list _ c p))
+     (list (list 'error p
+                 (format "插件 ~a 会 spawn ~a, 但 ~a 没有为这个平台生成 (它的 #:platform 不含这个平台): 用 platform-case 只在 ~a 有的平台上 spawn 它."
+                         p c c c)))]
+    [(regexp #rx"^ksub (.+): parent (.+) does not declare exported (.+)$" (list _ c p x))
+     (list (list 'error p
+                 (format (string-append "子插件 ~a 依赖导出名 ~a, 但父插件 ~a 没有声明这个依赖: 子插件不自己挑 ~a 的提供者, "
+                                        "而是沿用父插件的选择. 在 ~a 的 #:inject (或 #:optional) 里加上 ~a.")
+                         c x p x p x)))]
+    [(regexp #rx"^export ([^:]+): (.+?)( \\(tie at top priority\\))?$" (list _ k os tie))
+     (define o (owners os))
+     (list (list 'note (car (car o))
+                 (if tie
+                     (format (string-append "导出名 ~a 有几个插件以同样的最高优先级提供 (~a): 并列时谁都不生效, 依赖 ~a 的插件会等到"
+                                            "并列解除. 这不会让任何插件失败; 要选定一个, 给它更高的优先级.")
+                             k (show-owners o) k)
+                     (let ([w (car (top o))])
+                       (format "导出名 ~a 有几个插件提供 (~a): 依赖 ~a 的插件用优先级最高的 ~a, 它不在时换成下一个."
+                               k (show-owners o) k (car w))))))]
+    [(regexp #rx"^contrib ([^ ]+) (.+) \\(public\\): (.+?)( \\(tie at top priority\\))?$" (list _ k n os tie))
+     (define o (owners os))
+     (define t (top o))
+     (list (list 'note (car (car o))
+                 (cond
+                   [tie (format (string-append "几个插件可能同时往 ~a 登记同名的 ~a (~a), 最高优先级并列: 读 ~a 的一方读到的是冲突, "
+                                               "哪一份都不算数. 这不会让任何插件失败; 要选定一个, 给它更高的优先级.")
+                                k n (show-owners o) n)]
+                   [t (format "几个插件可能同时往 ~a 登记同名的 ~a (~a): 这不会让谁失败, 读 ~a 的一方看到优先级最高的 ~a."
+                              k n (show-owners o) n (car (car t)))]
+                   [else (format "几个插件可能同时往 ~a 登记同名的 ~a (~a): 有的优先级不是字面量, 生成时看不出谁胜出."
+                                 k n (show-owners o))])))]
+    [(regexp #rx"^([^ :]+): paths=.* ERRORS: (.+)$" (list _ p es))
+     (for/list ([e (string-split es "; ")]) (list 'error p (plugin-error p e)))]
+    [(regexp #rx"^[^ :]+: paths=.* OK$") '()]
+    [_ (list (list 'note #f l))]))
+
+;; 分析报告的各行 -> 消息行. where: 插件名 -> 位置字符串或 #f
+(define (explain lines [where (λ (p) #f)])
+  (for*/list ([l lines] #:unless (string=? l "") [m (explain-line l)])
+    (match-define (list kind p msg) m)
+    (define loc (and p (where p)))
+    (format "~a~a: ~a" (if loc (string-append loc ": ") "") (if (eq? kind 'error) "错误" "注意") msg)))
+
+(module+ main
+  (require racket/file)
+  (define file (vector-ref (current-command-line-arguments) 0))
+  (for ([m (explain (file->lines file))]) (displayln m)))

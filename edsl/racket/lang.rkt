@@ -377,7 +377,8 @@
                    [scopes scopes]
                    [(pfs ...) (map (λ (f) (symbol->string (syntax-e f))) (or (attribute pf) '()))]
                    [wrap (if (attribute pf) #'with-platforms #'begin0)])
-       #'(define name
+       #`(define name
+          (plugin-at
           (wrap
            (plugin (symbol->string 'name)
                    host
@@ -390,10 +391,29 @@
                    (λ ()
                      (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))])
                        (stmts body ...))))
-           '(pfs ...))))]))
+           '(pfs ...))
+          '#,(or (loc-of stx) #f))))]))
 
-;; 语句序列 -> 程序
+;; 源码位置 (source map, docs/EDSL.md 7): 每条语句包一层 (at/r 位置 repr), 位置是 (源文件 行 列)
+(begin-for-syntax
+  ;; 宏模板里重建的语句 (如 (stmts (when c s ...) rest ...)) 带的是本文件的位置, 不算: 外层那条用户写的语句已经记下
+  (define self (syntax-source #'here))
+  (define (loc-of s)
+    (define src (syntax-source s))
+    (and (syntax-line s) (path? src) (not (equal? src self))
+         (list (path->string src) (syntax-line s) (syntax-column s)))))
+
+;; 语句序列 -> 程序: 第一条语句记下位置, 其余照 stmts1
 (define-syntax (stmts stx)
+  (syntax-parse stx
+    [(_) #'(stmts1)]
+    [(_ s rest ...)
+     (define loc (loc-of #'s))
+     (if loc
+         (with-syntax ([loc loc]) #'(at/r 'loc (stmts1 s rest ...)))
+         #'(stmts1 s rest ...))]))
+
+(define-syntax (stmts1 stx)
   (syntax-parse stx
     #:datum-literals (<- read read? ext put provide spawn on resource when if fail platform-case)
     [(_) #'(done/r)]

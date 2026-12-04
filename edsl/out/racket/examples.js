@@ -272,3 +272,4 @@ const shell_plus = {
 };
 
 module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, greeter, shell_plus };
+//# sourceMappingURL=examples.js.map
