@@ -19,4 +19,7 @@ theories/ScopedLexicalSimExamples.v
 theories/KeysAsync.v
 theories/KeysOptional.v
 theories/KeysIntersect.v
+theories/KeysAsyncLive.v
+theories/KeysIntersectLive.v
+theories/KeysTriple.v
 theories/ExamplesConf.v

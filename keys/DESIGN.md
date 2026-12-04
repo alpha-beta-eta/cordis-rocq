@@ -401,7 +401,7 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
 
 键卫生、外部读取（`errors/Async.v`）、可选依赖（`theories/Ext/Optional.v`）、交集生命期（`theories/Ext/Intersect.v`）
 都不是新演算：各自造一张核心组件表，扩展的每一步都归约为核心的一步。所以组合就是把造表的方式组合起来，各自的
-定理经同一张表搬过来。三个文件在 `keys/theories/`，要 `errors/` 先编译（`build.sh` 加了 `-Q ../errors/theories CordisErr`）。
+定理经同一张表搬过来。文件在 `keys/theories/`，要 `errors/` 先编译（`build.sh` 加了 `-Q ../errors/theories CordisErr`）。
 规格取自 docs/DIRECT-SEMANTICS.md 第 6 节：组合的次序无关；小语言的程序在大语言里意义不变。
 
 **`KeysAsync.v`（键 × 外部读取）**。组件的程序是名字上的扩展程序（可以问世界）。两种次序都给出核心表：先按世界
@@ -471,9 +471,68 @@ begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`�
 `ScopedCons.v` 的三处；可选依赖的程序另差子 fiber 的两处（父 fiber 不声明的可选名读作缺席；继承来的选择过时就等），
 都是本节规则的直接后果。这是测试，不是定理；后来两个前提都证了沿执行保持（2026-12-04）：`Unchosen` 无条件（`unchosen_reachable`），`Resolved` 在链接条件下（`resolved_reachable`）。
 
-**没有做的**：组合的终止、进展与合流（各扩展分别有，组合上没有重证；交集生命期本来就不覆盖合流）；可选依赖一侧的
-保守性的证明（没有导出依赖的组合就是可选依赖扩展，需要 `ScopedCons.v` 那样的对应关系；上面的测试给出了它要排除的
-差别）；`Resolved` 不在链接条件下时的刻画（父 fiber 不声明反应子 fiber 用的导出依赖时，可达状态里就有未解析的继承项，`own` 正是为它设的，对拍里 `own` 的那些分歧就是这种状态）；三者同时组合；Cordis 适配层一侧的组合（对拍只驱动 rt.js）。
+**组合上的终止、进展与合流（2026-12-04）。**
+
+`KeysAsyncLive.v`（不用任何公理）：在一个世界下组合就是表 `table_u kprog world` 上的键扩展（`ka_tables`），键的定理直接适用；
+要做的只是把义务一次对所有世界给出，写在扩展程序上。秩义务 `KAAbove` 与 `kSub` 里的 spawn 按 `ESpawnIn` 读：读取之下的
+spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
+
+| 定理 | 内容 |
+|---|---|
+| `ka_rank`、`ka_sub`、`ka_nospawn`、`ka_total` | 展开表的 `KAbove`、`kSub`、不 spawn、每条到 `Done` 的路径都提供，由扩展程序上的同名义务推出，对任意世界 |
+| `ka_termination`、`ka_termination_reachable`、`ka_no_infinite_run` | 任意世界下生命周期步单独终止（`ktermination`） |
+| `ka_quiet_settled`、`ka_quiet_settled_reachable` | 任意世界下没有死锁（`kquiet_settled`） |
+| `ka_control_confluence` | 任意世界下控制层合流（`kcontrol_confluence`） |
+| `ka_spawn_confluence` | 给定世界下带 spawn 的合流（`kspawn_confluence`）；服务义务 `HRI`、`HCom` 读表，所以对那个世界陈述 |
+
+`KeysIntersectLive.v`（唯一的公理是函数外延性，来自 `own_resolved`）：键的定理对有限的处理器列表陈述，反应子 fiber 是处理器族的实例 `h e`，没有有限列表
+列得出。照 `Ext/IntersectLive.v` 的做法，用从状态读出的表：每个基组件的处理器是它的 fiber 现在的子 fiber 的基组件
+（`kidsB`）；`tableR rs` 是处理器列表为 `rs` 的键表，`KeysIntersect` 的表是 `tableR` 的特例，反应以外的规则不读处理器。
+不变式 `IKInv`：状态的表上的 `KTInv`、基组件层的 spawn 来历 `IKSpawnProv`（子 fiber 由父程序 spawn，或是父组件某个
+处理器族的实例）、`KeysIntersect` 的带守卫切片 `RS`（继承项都已解析）。`RS` 使 `own` 是恒等，生命周期步于是就是键步。
+
+| 定理 | 内容 |
+|---|---|
+| `react_R`、`kstep_R`、`ktinv_R` | 处理器列表延长后反应是同一步；其余规则与处理器无关；`KTInv` 在只差处理器的表之间搬运 |
+| `ikinv_step`、`ikinv_reachable` | 链接条件 `Linked` 下，组合的每一步保持 `IKInv`，可达状态都满足 |
+| `kitermination`、`kitermination_reachable`、`kino_infinite_run` | 秩义务 `IKAbove`（沿提供、spawn 与每个处理器实例上升）与 `Linked` 下，组合的生命周期步单独终止 |
+| `kiquiet_settled`、`kiquiet_settled_reachable` | 同样的前提下，组合没有生命周期步可走的状态是 `ksettled` 的 |
+
+不在链接条件下时 `own` 会改反应子 fiber 继承到的项，`ScopedSafety.si_child`（子 fiber 的选择继承自父 fiber）不成立，
+键的定理用不上，这里什么都不说。合流不覆盖：交集生命期自己就不覆盖。
+
+**三者同时组合（`KeysTriple.v`，唯一的公理是函数外延性）。** 组件有可选的导出依赖与处理器族。构造是两种造表方式的
+组合：fiber 的基组件是对 `(c, S)`，载荷 `x` 处的键表是 `KeysOptional.xprog'` 作用在按 `x` 实例化处理器族的组件上
+（`oprogE x`）；反过来读是 `KeysIntersect.tableE` 作用在对组件上（`iprogT`）。规则：`T-Begin` 先重选在场集合
+（`orecomp`），再让反应子 fiber 自己选没继承到的（`own`），再做键的 `X-Begin`；`T-React n i e` 是 `Some e` 处的表上
+键的 `X-React`；其余标签照 `KeysOptional`（在场集合当前时是键的规则，否则强制卸载），用没有处理器的表。
+
+| 定理 | 内容 |
+|---|---|
+| `tables_agree` | 两种次序造出同一张表 |
+| `ktstep_cases` | 每一步是某张表上键的一步（可能在 `orecomp`、`own` 之后），或核心的一步（强制卸载） |
+| `ktpreservation`、`ktwf_reachable` | 沿每次执行保持 `WF` |
+| `ktstep_intersect`、`ktrun_intersect_init`、`ktunchosen_reachable` | 没有可选依赖时，组合逐步就是对组件上的 `KeysIntersect`（`iprogT_noopt`：`(c, [])` 就是 `c` 的交集组件），在每个 `Unchosen` 状态上；`Unchosen` 沿执行保持；所以从初始状态起对每个标签序列结果相同，拒绝也一样 |
+| `ktstep_optional` | 处理器不看载荷、状态 `Resolved` 时，组合的这一步就是 `KeysOptional` 的一步（反应放在任一载荷上） |
+| `ktresolved_reachable`、`ktrun_optional_init` | 链接条件 `TLinked`（`Linked` 的 kSub，对必需的导出依赖、在任何在场集合下）与 `OptNotReq`（可选名不同时是必需依赖，即 `orecomp` 的假设）下，可达状态都 `Resolved`；所以处理器不看载荷时，组合对 `KeysOptional` 的每个标签序列给出同样的结果，拒绝也一样 |
+
+外部读取没有写进三者的组合：它是按世界展开程序体，与两种造表方式都可交换（同 `KeysAsync.unfold_elift`），但没有写出。
+
+**没有做的**：
+
+- 键 × 可选依赖的终止、进展与合流。强制卸载由在场集合过时触发（根 fiber 的某个可选名变得可解析），这时键的 `fresh`
+  可能仍然成立：它不是键的一步，`ScopedTerm` 的度量（固定读键的 `fresh` 与 `bt`）在这一步不下降，进展、合流的秩归纳
+  也要把"在场集合当前"加进 settled。需要把 `ScopedTerm`、`ScopedProgress` 的度量与归纳按新鲜性检查参数化（新鲜性取
+  键的 `fresh` 与 `ofresh` 的合取，`bt` 先 `orecomp` 再选择），并对可选名补上 `select` 的稳定性（秩沿可选边也上升），
+  没有做。三者组合的终止、进展、合流同样没有做；交集一侧的合流本来就不覆盖。
+- 可选依赖一侧的保守性（没有导出依赖时组合就是 `Ext/Optional.v`）。路线是把 `ScopedCons.v` 用在表 `xprog'` 上
+  （`NoPriv`、`NoLocal` 成立，`kSub` 对 `(c', [])` 的子组件平凡），再把 `bprog xprog'` 认作 `Optional.prog'`，并在对应
+  关系下把 `orecomp`/`ofresh` 对上 `Optional.recomp`/`fresh`：根 fiber 上，名字至多一个提供者时"有唯一胜出者"即"可见"；
+  子 fiber 上两者只在对拍查出的两处分开（父 fiber 不声明的可选名读作缺席；继承来的选择过时就等）。缺的是 `ScopedCons.KI`
+  在 `orecomp` 下保持（`si_child`、`RootShaped`）与上述对齐，没有做，所以定理没有陈述。
+- `Resolved` 不在链接条件下时的刻画。可达状态里的未解析项就是 `inherit` 对父 fiber 没解析的名字给出的 `[]`，`own`
+  正为它而设；但 `own` 一旦改写这些项，`si_child` 就不成立，键扩展没有现成的不变式可以对着它陈述刻画，没有做。
+- 外部读取进三者组合（见上）；Cordis 适配层一侧的组合（对拍只驱动 rt.js）。
 
 **与 rt.js 逐步对拍**（`difftest/ExtractKeysExt.v`、`difftest/keysext/`，见 difftest/README.md "键卫生组合的对拍"）：
 `kostep` 与 `kistep` 各一个组件库，长度 4 的 268 600 次与 72 424 次运行全部一致。

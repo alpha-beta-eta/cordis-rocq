@@ -45,9 +45,9 @@
       invariant is the guarded slice of [CatalogExtension.v]: a root is
       inserted with nothing selected and only becomes ready at its begin.
 
-    Containment, recovery and liveness ([effect_within], [irecovery],
-    [itermination] of the intersection extension) are not re-proved for
-    the composition. Nothing in the core imports this file. *)
+    Termination and progress of the composition are in
+    [KeysIntersectLive.v]; containment and recovery ([effect_within],
+    [irecovery] of the intersection extension) are not re-proved for it. Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool.
 From Cordis Require Import Prelude Service Calculus Preservation Progress CatalogExtension.
