@@ -41,7 +41,7 @@ const I = {
   // 参数中的资源句柄(见 handle)在构造时换成资源本身。
   lazy: (p, args) => {
     let f = null;
-    return (...a) => (f ??= load(p, "closure")(...args.map(unwrap)))(...a);
+    return (...a) => (f ??= load(p, "closure")(...args.map(forClosure)))(...a);
   },
 };
 
@@ -51,9 +51,10 @@ const I = {
 // 再构造即抛错。因为句柄只能在 resource 之后用到,用到它的 put 必然更晚入栈、更早撤销,
 // 所以闭包作废总在资源释放之前:这就是载荷闭包随插件卸载而关闭的调用期作用域(EDSL.md 5.2)。
 const handles = new WeakMap();
-function handle(value) {
+// mod:获取它的模块;原语给出的资源(pub、调用期作用域)是运行时自己的对象,资源模块给出的是逃生口自己的(见 hardenOwned)
+function handle(value, mod = null) {
   const h = Object.freeze(Object.create(null));
-  handles.set(h, { value, live: true });
+  handles.set(h, { value, live: true, prim: mod !== null && Object.values(prims).includes(mod) });
   return h;
 }
 function release(h) { const e = handles.get(h); if (e) e.live = false; }
@@ -77,6 +78,34 @@ function load(p, role) {
   return require(file);
 }
 const payload = (p) => load(p, "resource");
+
+// 闭包载荷构造时拿到的参数:句柄换成资源;资源模块的资源原样交出(它是逃生口自己的有状态对象,如 pet 的 engine,
+// 冻结它等于冻结逃生口的内部状态,载荷义务 5.2 管它),其余的 hardenOwned
+function forClosure(x) {
+  const e = x !== null && typeof x === "object" ? handles.get(x) : undefined;
+  const v = unwrap(x);
+  return e && !e.prim ? v : hardenOwned(v);
+}
+
+// EDSL_SES=1:交给闭包载荷构造的参数先 harden(research/isolation.md 课题 2 第 3 步,docs/EDSL.md 10.24)。参数来自程序:
+// 字面量、F 里的值、事件载荷、原语的资源(原语交出的 pub、调用期作用域的 api)。harden 的是运行时自己的对象图:
+// 原型是 null 或已被 lockdown 冻结(内建原型)的对象与函数,连同它们的属性值,传递地冻结,所以一个载荷改不了别的载荷
+// 也拿到的对象(包括函数对象上的属性)。原型没有冻结的对象是宿主或 Node 的(子进程的 stdin/stdout 流、宿主插件的事件
+// 载荷),不冻结也不往里走:冻结它们会连带冻结 Node 的原型(Writable.prototype 等),宿主自己就坏了。这是剩下的口子,
+// 由这些对象自己的接口兜着(流只能读写)。不在 SES 下时什么也不做(冻结只在 lockdown 之后才是 harden)。
+function hardenOwned(x, seen = new Set()) {
+  if (!ses || x === null || (typeof x !== "object" && typeof x !== "function") || seen.has(x)) return x;
+  const proto = Object.getPrototypeOf(x);
+  if (proto !== null && !Object.isFrozen(proto)) return x; // 宿主或 Node 的对象
+  seen.add(x);
+  Object.freeze(x);
+  for (const k of Reflect.ownKeys(x)) {
+    const d = Object.getOwnPropertyDescriptor(x, k);
+    if ("value" in d) hardenOwned(d.value, seen);
+    else { hardenOwned(d.get, seen); hardenOwned(d.set, seen); }
+  }
+  return x;
+}
 const useGate = () => gate.useGate();
 if (process.env.EDSL_GATE === "1") useGate();
 
@@ -988,7 +1017,7 @@ class Manager {
   _abandon(f) { if (f.gen) { try { f.gen.return(); } catch (_) {} f.gen = null; } }
   _commit(f, mod, h) {
     const token = this.fresh();
-    const hd = handle(h);
+    const hd = handle(h, mod);
     f.acc.unshift({ kind: "resource", mod, handle: h, hd, token, who: f.plugin.name });
     f.last = hd;
     return `resource #${token}`;

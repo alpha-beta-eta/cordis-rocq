@@ -1,0 +1,11 @@
+{
+  "paths": ["/mnt/d/dsh-plugins/dsh-remote/1.3.1/package/node_modules"],
+  "packages": {
+    "tweetnacl": { "builtins": ["crypto"] },
+    "safer-buffer": { "builtins": ["buffer"] },
+    "asn1": { "builtins": ["assert"] },
+    "bcrypt-pbkdf": {},
+    "ssh2": { "builtins": ["assert", "util", "fs", "crypto", "stream", "path", "net", "events", "http", "https", "zlib", "tls", "child_process", "dns", "buffer"],
+              "globals": ["Buffer", "process", "setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "setInterval", "clearInterval", "WebAssembly"] }
+  }
+}

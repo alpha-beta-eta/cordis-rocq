@@ -27,4 +27,14 @@ assert.strictEqual(Object.prototype.polluted, undefined);
 fails("child.js", /may not require "child_process"/);
 fails("builtin.js", /getBuiltinModule/); // process 读到 undefined
 fails("timer.js", /setTimeout/); // setTimeout 读到 undefined
-console.log("compartment: 8 checks passed");
+// 交给载荷构造的参数已 harden (第 3 步): 运行时自己的对象图传递地冻结; 原型没冻结的 (这里是一个流) 不碰
+{
+  const { PassThrough } = require("stream");
+  const cfg = { nested: { y: 0 }, list: [1] };
+  const fn = () => 1;
+  const proc = Object.freeze({ stream: new PassThrough() });
+  assert.strictEqual(call("mutate.js", cfg, fn, proc), "threw,threw,threw,threw,threw,writable");
+  assert.ok(Object.isFrozen(cfg.nested) && Object.isFrozen(fn) && !Object.isFrozen(proc.stream));
+  assert.ok(!Object.isFrozen(Object.getPrototypeOf(proc.stream)), "Node 的流原型没有被连带冻结");
+}
+console.log("compartment: 9 checks passed");

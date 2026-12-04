@@ -31,3 +31,5 @@ for t in whale wmcp pet; do
   if [ -d "${PLUGINS_ROOT:-/mnt/d/dsh-plugins}" ]; then run .. --no-warnings --import ./checker/register.mjs edsl/test/$t.mjs; fi
 done
 EDSL_SES=1 node -r "$PRE" test/ses/compartment.js || { echo "test/ses/compartment.js failed"; exit 1; }
+# npm 包经策略 (第 5 步); dsh-remote 的 node_modules 不在时跳过
+EDSL_SES=1 EDSL_SES_POLICY=test/ses/npm/policy.json node -r "$PRE" test/ses/npm.js || { echo "test/ses/npm.js failed"; exit 1; }

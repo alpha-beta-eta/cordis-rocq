@@ -473,7 +473,7 @@ function makeApply(plugin, present, kx) {
       // 获取入撤销栈,交回程序的是不透明句柄(rt.js 的 handle)
       const commit = (mod, h) => {
         const token = resources.next++;
-        const hd = handle(h);
+        const hd = handle(h, mod);
         resources.held.add(token);
         acc.unshift(() => {
           release(hd);
