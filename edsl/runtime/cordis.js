@@ -290,6 +290,7 @@ function makeApply(plugin, present, kx) {
     return (async function* () {
       const acc = [];
       let dead = false;
+      let loaded = false; // 程序走完了:之后才是 Active(反应只从 Active 的 fiber 起,演算的 O-React)
       yield async () => {
         dead = true;
         while (acc.length) {
@@ -301,7 +302,10 @@ function makeApply(plugin, present, kx) {
       const binding = (key, own) => {
         // 带作用域的反应里的作用域端口:落到作用域实例的上下文上
         const sc = plugin.scope;
-        if (sc && sc.ports.includes(key)) return { port: sc.def.ports[key], service: sc.def.ctxOf(sc.value) };
+        if (sc && sc.ports.includes(key)) {
+          if (sc.key) return { scoped: true, b: ctx[svc(sc.key)] }; // 键作用域:作用域实例的条目
+          return { port: sc.def.ports[key], service: sc.def.ctxOf(sc.value) };
+        }
         if (inject.includes(key)) {
           const port = portOf(plugin, key);
           if (!port) return ctx[svc(key)];
@@ -331,9 +335,24 @@ function makeApply(plugin, present, kx) {
             return b.F;
           }
           case "put": {
-            const b = binding(ins.key, owned.get(ins.key));
+            let b = binding(ins.key, owned.get(ins.key));
             if (!b) throw new Error(`cannot resolve ${ins.key}`);
             const cell = { revoked: false, who: `${plugin.name} put ${ins.key}` };
+            if (b.scoped) {
+              // 键作用域的端口:贡献记下端口名(与 rt.js 相同),不按普通贡献检查
+              const key = plugin.scope.key;
+              if (!b.b) throw new Error(`cannot resolve ${key}`);
+              const entry = { tag: kx.scope, value: seal({ port: ins.key, value: ins.value }, cell) };
+              const target = b.b;
+              target.C.push(entry);
+              hooks.observe("put", ctx, key, ins.value);
+              acc.unshift(() => {
+                target.C = target.C.filter((e) => e !== entry);
+                cell.revoked = true;
+                hooks.observe("unput", ctx, key, ins.value);
+              });
+              return undefined;
+            }
             if (b.port?.layer) {
               // 对象目标的 put 落到几个成员上,每个成员按自己的计数取 seq(与 rt.js 相同)
               const seq = (name) => { const s = lseq.get(name) ?? 0; lseq.set(name, s + 1); return s; };
@@ -404,10 +423,13 @@ function makeApply(plugin, present, kx) {
               name: `${plugin.name}/on:${String(ins.event)}`, host: plugin.host, inject, local, optional: [], provide: [],
               exports: {}, body: null,
             };
+            // 作用域有两种:宿主定义的(defineScope,如 dsh 的 agent),与键作用域:宿主没有定义这个名字时,作用域
+            // 实例 v 是键 `${name}#${v}`(与 rt.js 相同,即 Ext/Intersect.v 的条目键),反应子 fiber 把它加进 inject,
+            // Cordis 自己的依赖与守卫管它的生命期;作用域端口的 put 落在这个键的绑定上
             const sc = ins.scope ? scopeOf(plugin, ins.scope.name) : null;
-            if (ins.scope && !sc) throw new Error(`unknown scope ${ins.scope.name}`);
+            if (ins.scope && !sc && plugin.host) throw new Error(`unknown scope ${ins.scope.name}`);
             const off = detach(ctx, ctx.on(ins.event, (arg) => {
-              if (dead) return;
+              if (dead || !loaded) return;
               // 宿主插件的事件载荷是宿主的对象(如 agent),不冻结
               const a = plugin.host ? arg : freeze(arg);
               let child = { ...react, body: () => ins.handler(a) };
@@ -416,6 +438,9 @@ function makeApply(plugin, present, kx) {
                 v = ins.scope.of(a);
                 if (!sc.alive(v)) return; // 作用域实例已经不在:目标为 ⊥,不加载
                 child = { ...child, scope: { def: sc, value: v, ports: ins.scope.ports } };
+              } else if (ins.scope) {
+                const key = `${ins.scope.name}#${ins.scope.of(a)}`;
+                child = { ...child, inject: [...inject, key], scope: { key, ports: ins.scope.ports } };
               }
               const fib = ctx.plugin(toCordis(child, { scope: `${kx.scope}/on:${String(ins.event)}#${reacts++}`, env: childEnv(plugin, kx) }));
               const dispose = once(detach(ctx, fib.dispose));
@@ -468,7 +493,7 @@ function makeApply(plugin, present, kx) {
       while (true) {
         let r;
         try { r = gen.next(last); } catch (e) { throw kinded(e, "program"); }
-        if (r.done) return;
+        if (r.done) { loaded = true; return; }
         try { last = exec(r.value); } catch (e) { throw kinded(e, "operation"); }
         if (last !== null && typeof last === "object" && EXT in last) {
           // 外部读取在等回答 (rt.js 同一处): 回答到来后继续, 拒绝即加载失败 (种类 external)

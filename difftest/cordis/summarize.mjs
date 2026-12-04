@@ -4,7 +4,7 @@
 
 import fs from 'node:fs'
 import readline from 'node:readline'
-import { describe } from './gen.mjs'
+const { describe } = await import(process.env.DIFFTEST_LIB === 'intersect' ? './gen-intersect.mjs' : './gen.mjs')
 
 const [mode, resultsFile, casesFile, ...traceFiles] = process.argv.slice(2)
 const input = JSON.parse(fs.readFileSync(casesFile, 'utf8'))

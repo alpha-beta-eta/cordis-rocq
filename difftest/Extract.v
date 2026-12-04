@@ -12,7 +12,7 @@
     states. *)
 
 From Stdlib Require Import List PeanoNat.
-From Cordis Require Import Prelude Service Calculus Services.Registry Services.Listeners.
+From Cordis Require Import Prelude Service Calculus Services.Registry Services.Listeners Ext.Intersect.
 From CordisErr Require Import ViewFail.
 Import ListNotations.
 
@@ -151,11 +151,26 @@ Definition lvenabled (prog : nat -> LComp) (vs : LVState) : list (@VLabel nat) :
   filter (fun ℓ => match lvstep prog vs ℓ with Some _ => true | None => false end)
          (flat_map (fun n => VClear n :: map (@VCore nat) (lifecycle_labels n)) (names ΣL (vcore ΣL vs))).
 
+(** ** Reactions with payloads, for the EDSL instance
+
+    Components with handler families, as in [Intersect.v] (and ExtractRt.v):
+    [lvicomp deps provs body bases] has one family [e ↦ b + e] per base [b].
+    Every label but [I-React] runs on the table with the handlers dropped
+    ([lvprogN]); [I-React n i e] is [O-React n i] under [ViewFail] on the
+    table instantiated at [e]. *)
+
+Definition LIComp := @IComponent nat ΣL nat nat.
+Definition lvicomp (deps provs : list nat) (body : LProg) (bases : list nat) : LIComp :=
+  @mkI nat ΣL nat nat deps provs body (map (fun b e => b + e) bases).
+Definition lvprogN (iprog : nat -> LIComp) : nat -> LComp := progE ΣL iprog None.
+Definition lvreact (iprog : nat -> LIComp) (vs : LVState) (n i e : nat) : option LVState :=
+  vstep Nat.eq_dec ΣL (progE ΣL iprog (Some e)) vs (VCore (OReact n i)).
+
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
 Extraction Language OCaml.
 Set Extraction Output Directory "difftest/calc".
 Extraction "calculus.ml"
   dinit dstep denabled dop dprovide dspawn ddone dfail dcomp dop_name dbinding dinstr
   linit lstep lenabled lput lprovide lspawn ldone lfail lcomp lop_val lbinding linstr
-  lvinit lvstep lvenabled vcore fview
+  lvinit lvstep lvenabled vcore fview lvicomp lvprogN lvreact
   fibers binds next life comp parent disposed pid owner bst.

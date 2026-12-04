@@ -32,6 +32,21 @@ edsl.useKeys('core') // 对拍的是核心演算: 导出名直接提供在 svc(k
 const MUTANT = process.env.DIFFTEST_MUTANT
 const STYLE = process.env.DIFFTEST_STYLE ?? 'fn'
 if (!['fn', 'gen', 'edsl'].includes(STYLE)) throw new Error(`unknown style ${STYLE}`)
+// DIFFTEST_LIB=intersect: 用例来自 ../rt/gen-intersect.mjs (带载荷的反应, Ext/Intersect.v), 只用 edsl 写法.
+// 组件的 reacts 是处理器族 e ↦ b + e, 写成带键作用域的反应 (适配层的键作用域: 实例 e 是键 agent#e);
+// 脚本多一种动作 emit e (root.emit('agent', { agent: e })), 起的反应子 fiber 记成 react <门> 0 <e> <子>.
+const LIBNAME = process.env.DIFFTEST_LIB ?? 'core'
+if (!['core', 'intersect'].includes(LIBNAME)) throw new Error(`unknown lib ${LIBNAME}`)
+if (LIBNAME === 'intersect' && STYLE !== 'edsl') throw new Error('DIFFTEST_LIB=intersect needs DIFFTEST_STYLE=edsl')
+const { SCOPE } = LIBNAME === 'intersect' ? await import('../rt/gen-intersect.mjs') : {}
+// 演算的键 <-> EDSL 的键: 作用域实例的条目键 base + e 是 `${name}#${e}` (服务名里 # 换成 _)
+const rk = (k) => (SCOPE && k > SCOPE.base ? `${SCOPE.name}#${k - SCOPE.base}` : `${k}`)
+const ck = (key) => {
+  const m = SCOPE && new RegExp(`^${SCOPE.name}[#_]([0-9]+)$`).exec(key)
+  return m ? SCOPE.base + Number(m[1]) : Number(key)
+}
+// 作用域端口的贡献记着端口名 ({ port, value })
+const cv = (v) => (v !== null && typeof v === 'object' ? v.value : v)
 if (MUTANT === 'fifo') {
   DisposableList.prototype.clear = function () {
     const values = [...this.map.values()]
@@ -99,8 +114,8 @@ async function runCase(tc) {
       const impl = store[sym]
       if (impl?.value instanceof edsl.Binding) {
         // 贡献多重集: 排好序的贡献, 空时为 .
-        const vs = impl.value.C.map(e => e.value).sort((a, b) => a - b)
-        b.push(`${impl.name.slice('edsl_'.length)}=${idOf(impl.ctx.fiber)}:${vs.join('/') || '.'}`)
+        const vs = impl.value.C.map(e => cv(e.value)).sort((a, b) => a - b)
+        b.push(`${ck(impl.name.slice('edsl_'.length))}=${idOf(impl.ctx.fiber)}:${vs.join('/') || '.'}`)
         continue
       }
       if (!(impl?.value instanceof Reg)) continue
@@ -119,7 +134,7 @@ async function runCase(tc) {
       const impl = target[key]
       delete target[key]
       if (impl?.value instanceof Reg) log(`withdraw ${idOf(impl.ctx.fiber)} ${impl.value.k}`)
-      if (impl?.value instanceof edsl.Binding) log(`withdraw ${idOf(impl.ctx.fiber)} ${impl.name.slice('edsl_'.length)}`)
+      if (impl?.value instanceof edsl.Binding) log(`withdraw ${idOf(impl.ctx.fiber)} ${ck(impl.name.slice('edsl_'.length))}`)
       return true
     },
   })
@@ -138,9 +153,9 @@ async function runCase(tc) {
   // edsl 写法: 贡献生效, 撤回与提供由适配层的观察钩子报告; op k x v 写成 put(k, x).
   edsl.hooks.observe = (ev, ctx, k, v) => {
     const me = idOf(ctx.fiber)
-    if (ev === 'put') log(`op ${me} ${k} ${v} ${v} 1`)
-    else if (ev === 'unput') log(`undo ${me} ${k} ${v}`)
-    else if (ev === 'provide') log(`provide ${me} ${k}`)
+    if (ev === 'put') log(`op ${me} ${ck(k)} ${v} ${v} 1`)
+    else if (ev === 'unput') log(`undo ${me} ${ck(k)} ${v}`)
+    else if (ev === 'provide') log(`provide ${me} ${ck(k)}`)
   }
   const progs = [] // edsl 写法: 组件 c 的 EDSL 插件
   // 适配层的插件体是同步的生成器, 中途动作在交出第 j 条指令之前同步执行 (不让出事件循环)
@@ -151,16 +166,27 @@ async function runCase(tc) {
       act(a)
     }
   }
+  // 反应子 fiber 的程序: 组件 rc 的指令, 作用域实例的条目键经作用域端口 put (与 rt/run.mjs 相同)
+  const reaction = (rc) => function* () {
+    for (const [kind, ...args] of tc.comps[rc].body) {
+      if (kind === 'op') yield edsl.I.put(args[0] > SCOPE.base ? SCOPE.port : rk(args[0]), args[1])
+      else if (kind === 'fail') yield edsl.I.fail('PFail')
+      else throw new Error(`reaction instruction ${kind}`)
+    }
+  }
   if (STYLE === 'edsl') {
     tc.comps.forEach((comp, c) => {
       progs.push({
-        name: `c${c}`, inject: comp.deps.map(String), optional: [], provide: comp.provs.map(String),
+        name: `c${c}`, inject: comp.deps.map(rk), optional: [], provide: comp.provs.map(rk),
         *body() {
+          // 处理器族 e ↦ b + e: 带键作用域的反应, 作用域实例是载荷 e. on 不是演算的指令 (处理器是组件静态的一部分)
+          for (const b of comp.reacts ?? [])
+            yield edsl.I.on('agent', (ev) => reaction(b + ev.agent)(), { name: SCOPE.name, of: (ev) => ev.agent, ports: [SCOPE.port] })
           for (let j = 0; j < comp.body.length; j++) {
             gateSync(c, j)
             const [kind, ...args] = comp.body[j]
-            if (kind === 'op') yield edsl.I.put(`${args[0]}`, args[1])
-            else if (kind === 'provide') yield edsl.I.provide(`${args[0]}`, {})
+            if (kind === 'op') yield edsl.I.put(rk(args[0]), args[1])
+            else if (kind === 'provide') yield edsl.I.provide(rk(args[0]), {})
             else if (kind === 'spawn') yield edsl.I.spawn(progs[args[0]])
             else if (kind === 'fail') yield edsl.I.fail('PFail')
           }
@@ -218,10 +244,17 @@ async function runCase(tc) {
     defs.push({ name: `c${c}`, inject: comp.deps.map(k => `s${k}`), apply })
   })
 
+  let emitting = null // 正在 emit 的载荷: 这期间新建的、父 fiber 已知的 fiber 是反应子 fiber
   root.on('internal/plugin', (fiber) => {
     if (ids.has(fiber)) return // 卸载时也发这个事件
     const cb = fiber.runtime?.callback
     const c = compOf.get(cb?.edsl ?? cb)
+    if (c === undefined && emitting !== null && ids.has(fiber.parent.fiber)) {
+      ids.set(fiber, fibers.length)
+      fibers.push(fiber)
+      log(`react ${ids.get(fiber.parent.fiber)} 0 ${emitting} ${ids.get(fiber)}`)
+      return
+    }
     if (c === undefined) return
     ids.set(fiber, fibers.length)
     fibers.push(fiber)
@@ -236,7 +269,10 @@ async function runCase(tc) {
 
   function act(a) {
     try {
-      if (a.op === 'insert') {
+      if (a.op === 'emit') {
+        emitting = a.e
+        try { root.emit('agent', { agent: a.e }) } finally { emitting = null }
+      } else if (a.op === 'insert') {
         inserted.push(root.plugin(defs[a.c]))
       } else {
         const fiber = inserted[a.i]
@@ -274,7 +310,8 @@ async function runCase(tc) {
 
   const comps = tc.comps.map((comp, c) => {
     const body = comp.body.map(([k, ...xs]) => [k, ...xs].join('.')).join(';') || '-'
-    return `comp ${c} ${comp.deps.join(',') || '-'} ${comp.provs.join(',') || '-'} ${body}`
+    const reacts = comp.reacts ? ` ${comp.reacts.join(',')}` : ''
+    return `comp ${c} ${comp.deps.join(',') || '-'} ${comp.provs.join(',') || '-'} ${body}${reacts}`
   })
   out.push(`case ${tc.id}`, ...(STYLE === 'edsl' ? ['service listeners'] : []), ...comps, `keys ${keys.join(',') || '-'}`, `names ${names.join(',') || '-'}`, ...lines, 'end')
 }

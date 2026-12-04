@@ -18,6 +18,7 @@ Cordis 都能走）不检查；只在 Cordis 落定时要求演算也走不动�
 sh run.sh 4                       # 长度不超过 4 的编排脚本, 约 27 万个用例, 半分钟
 DIFFTEST_STYLE=gen NAME=dsh-gen sh run.sh 4          # 插件写成 async 生成器
 DIFFTEST_STYLE=edsl NAME=edsl sh run.sh 4            # 插件写成 EDSL 程序, 经 edsl/runtime/cordis.js 运行
+DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect NAME=edsl-intersect sh run.sh 4   # 带载荷的反应, 见"EDSL 写法"末尾
 CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis
 DIFFTEST_MUTANT=fifo NAME=mutant-fifo sh run.sh 3     # 种一个已知错误, 检查测试本身
 ```
@@ -39,6 +40,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `cordis/gen.mjs` | 组件库与编排脚本的枚举 |
 | `cordis/run.mjs` | 在 Cordis 上运行用例，记下事件和快照 |
 | `cordis/summarize.mjs` | 归组，挑最短见证 |
+| `cordis/gen-intersect.mjs` | 带载荷的反应的用例（`DIFFTEST_LIB=intersect`）：`rt/gen-intersect.mjs` 的组件库与脚本，去掉插入冲突 |
 | `ExtractRt.v`、`rt/` | 对 EDSL 的运行时 `edsl/runtime/rt.js` 做同样的事，比较粒度是单个标签，见下文"rt.js 对拍" |
 | `ExtractKeys.v`、`keys/` | rt.js 的键卫生模式对 `keys/theories/Scoped.v` 的 `kstep`，见下文"rt.js 键卫生对拍" |
 | `ExtractContrib.v`、`contrib/` | rt.js 的贡献键推导 (`resolveContrib`、`chainContrib`) 对 `Contrib.v`、`ContribOrder.v` 的 `resolve`、`parties`、`chain`，见下文"贡献键推导的对拍" |
@@ -217,6 +219,31 @@ UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
 `insert P, insert Sp, dispose #1`，与 fn 写法的差异 e 是同一个现象。去掉适配层的 ViewFail（失败停在
 FAILED，Cordis 原来的行为），长度 3 多出 27 个 `not-quiet` 分歧：Cordis 落定了，演算还能走 `VClear`，
 见证之一 `insert P, dispose #0, insert F @P:0`。
+
+**带载荷的反应（交集生命期，2026-12-04）。** `DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect sh run.sh 4` 把 rt.js 对拍用的第二个
+组件库（`rt/gen-intersect.mjs`，下文"rt.js 对拍"末尾）搬到 Cordis 一侧：门 G、G′ 的处理器族 `e ↦ b + e` 写成带作用域的反应，
+脚本多一种动作 `emit e`（`root.emit('agent', { agent: e })`）。
+
+- **键作用域。** 适配层原先只认宿主定义的作用域（`defineScope`，如 dsh 的 agent）。现在宿主没有定义这个名字时，作用域实例
+  `e` 就是键 `agent#e`，与 rt.js 相同，即 `Intersect.v` 的条目键：反应子 fiber 把它加进 inject，生命期由 Cordis 自己的依赖与
+  守卫管；作用域端口的 put 落在这个键的绑定上，贡献记下端口名。A1、A2 就是普通的 EDSL 组件，提供 `agent#1`、`agent#2`。
+- **replay。** `Extract.v` 加了 `lvicomp`、`lvprogN`、`lvreact`（与 `ExtractRt.v` 的同名定义相同，跑在 ViewFail 之下）。轨迹里
+  `comp` 行多一列处理器的基；emit 期间新建、父 fiber 已知的 fiber 记成 `react <门> 0 <e> <子>`，映射为 `I-React`，其余标签用
+  不带处理器的表。
+- **插入冲突不进用例。** 差异 c 已由核心组件库见证，而 replay 在第一个分歧处停下，所以 `cordis/gen-intersect.mjs` 去掉"插入时
+  已有在场的 fiber 提供同一个键"的脚本（rt.js 一侧拒绝这样的插入，rt 对拍保留它们）。
+
+结果：第一次运行（长度 2）就有分歧，都是同一类：
+
+```
+insert G, emit 1 @G:0
+>> react 0 0 1 1     G 还在加载 (它的 on 已执行), 适配层起了反应子 fiber; 演算的 O-React 只从 Active 的 fiber 起
+```
+
+适配层的监听器只看 `dead`（卸载开始），不看程序是否走完；rt.js 一直按 `phase === "active"` 判断。改为程序走完之后才响应
+（`loaded`）之后，长度 3 的 2 599 个用例（312 次 `I-React`）、长度 4 的 39 637 个用例全部一致。核心组件库的 edsl 写法照旧只有
+差异 c。变异检查（长度 3）：反应子 fiber 不依赖作用域键时 270 个用例分歧（`LBegin` 不可走：agent 不在，子 fiber 却加载了），
+与 rt.js 一侧的同一变异是同一个现象。
 
 ## rt.js 对拍（2026-11-29）
 
@@ -519,5 +546,5 @@ COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试
 ## 下一步
 
 1. 沿切片链证明精化：从最小切片开始，证明每段 Cordis 代码对应演算的一步；上面的映射表就是精化关系的草稿。
-2. 扩大组件库：可选依赖（`theories/Ext/`）；带载荷的反应已进 rt.js 对拍（上文），还没进 Cordis 一侧。
+2. 扩大组件库：可选依赖（`theories/Ext/`）。带载荷的反应已进 rt.js 对拍与 Cordis 一侧（edsl 写法，上文）。
 3. 把 checker 在真实插件上记下的调用序列接进来，用同一个 replay 判定。

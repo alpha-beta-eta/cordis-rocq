@@ -15,6 +15,9 @@
    The mapping (see README.md for why each line is sound):
      create (top level)      OInsert c
      create (child of p)     LStep p          (p's next instruction is PSpawn c)
+     react p i e c           I-React p i e    (Intersect.v; EDSL cases whose
+                             components carry handler families: a reaction
+                             child c of p for payload e, see lvreact)
      op ok / op refused      LStep n          (next instruction POp k (Register x v))
      provide                 LStep n          (next instruction PProvide k)
      LOADING -> ACTIVE       LStep n          (PDone)
@@ -95,6 +98,8 @@ let show_label = function
    maps that number to the calculus name. *)
 type rs = {
   comps : (int, dComp) Hashtbl.t;
+  icomps : (int, lIComp) Hashtbl.t; (* EDSL cases with handler families (Intersect.v) *)
+  mutable imode : bool;
   mutable gamma : dState;
   name : (int, int) Hashtbl.t;
   id : (int, int) Hashtbl.t;      (* calculus name -> Cordis number *)
@@ -103,7 +108,8 @@ type rs = {
   mutable xs : int list;
 }
 
-let prog r c = Hashtbl.find r.comps c
+let iprog r c = Hashtbl.find r.icomps c
+let prog r c = if r.imode then lvprogN (iprog r) c else Hashtbl.find r.comps c
 let fiber r n = r.gamma.fibers n
 let name_of r i =
   match Hashtbl.find_opt r.name i with
@@ -311,6 +317,21 @@ let event r words snap =
       step r (LStep p) "spawn";
       Hashtbl.replace r.name i n;
       Hashtbl.replace r.id n i
+  | [ "react"; p; i; e; c ] ->
+      (* I-React p i e (Intersect.v) under ViewFail: a reaction child on the table at e *)
+      let c = int_of_string c and p = name_of r (int_of_string p) in
+      let i = int_of_string i and e = int_of_string e in
+      let n = r.gamma.next in
+      (match lvreact (iprog r) (vwrap r.gamma) p i e with
+      | Some vs -> r.gamma <- vs.vcore; fv := vs.fview
+      | None ->
+          raise
+            (Diverge
+               ( "react",
+                 Printf.sprintf "Cordis starts a reaction child of %s for payload %d; I-React(%d,%d,%d) is disabled (%s)"
+                   (id_of r p) e p i e (tag (life_of r p)) )));
+      Hashtbl.replace r.name c n;
+      Hashtbl.replace r.id n c
   | [ "op"; i; k; x; v; ok ] ->
       let n = name_of r (int_of_string i) in
       let k = int_of_string k and x = int_of_string x and v = int_of_string v in
@@ -405,7 +426,7 @@ let settled r =
 let () =
   let ic = open_in Sys.argv.(1) in
   let fresh () =
-    { comps = Hashtbl.create 8; gamma = dinit; name = Hashtbl.create 8; id = Hashtbl.create 8;
+    { comps = Hashtbl.create 8; icomps = Hashtbl.create 8; imode = false; gamma = dinit; name = Hashtbl.create 8; id = Hashtbl.create 8;
       pending = Hashtbl.create 4; keys = []; xs = [] }
   in
   let r = ref (fresh ()) and id = ref "" and nev = ref 0 and verdict = ref None in
@@ -423,7 +444,13 @@ let () =
            verdict := None
        | [ "comp"; c; deps; provs; body ] ->
            let body = if body = "-" then [] else List.map parse_instr (split_on ';' body) in
-           Hashtbl.replace !r.comps (int_of_string c) (dcomp (ints deps) (ints provs) (prog_of body))
+           Hashtbl.replace !r.comps (int_of_string c) (dcomp (ints deps) (ints provs) (prog_of body));
+           Hashtbl.replace !r.icomps (int_of_string c) (lvicomp (ints deps) (ints provs) (prog_of body) [])
+       | [ "comp"; c; deps; provs; body; bases ] ->
+           (* a component with handler families e |-> b + e, one per base b (EDSL cases only) *)
+           let body = if body = "-" then [] else List.map parse_instr (split_on ';' body) in
+           !r.imode <- true;
+           Hashtbl.replace !r.icomps (int_of_string c) (lvicomp (ints deps) (ints provs) (prog_of body) (ints bases))
        | [ "service"; "listeners" ] -> lmode := true; !r.gamma <- linit
        | [ "keys"; ks ] -> !r.keys <- ints ks
        | [ "names"; xs ] -> !r.xs <- ints xs
