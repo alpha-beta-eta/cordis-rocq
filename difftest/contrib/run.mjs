@@ -6,7 +6,11 @@
 // 优先级是值的函数 (每个用例一张表 prios). rt.js 按值的规范序列化决胜, 序列化以 "id" 开头, 所以决胜即按 id.
 // 读者标记 q 取 0..4 (4 是没有贡献的标记).
 //
-// 输出: case <i> <p0,...,p4> | e <t> <pub> <n> <v> | r <q> <pub> <n> absent|one <t> <v>|conflict <t:v,...> | c <pub> <n> <t:v,...>|- | end
+// CONTRIB_GUARDS=1:每个值另带一个守卫 (ContribGuard.v, 值的函数, 同 prio), 一个用例一张表; 守卫按前缀写:
+//   T | h<pub><n> | !g | &gg | |gg   (rt.js 里是 true、{ has, public }、{ not }、{ all }、{ any })
+// 解析多一种回答 unstratified (坏节点), 链在生效的贡献上排.
+//
+// 输出: case <i> <p0,...,p4> [<g0,...,g4>] | e <t> <pub> <n> <v> | r <q> <pub> <n> absent|one <t> <v>|conflict <t:v,...> | c <pub> <n> <t:v,...>|- | end
 
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
@@ -23,19 +27,31 @@ const rnd = () => {
 const pick = (n) => Math.floor(rnd() * n)
 const tv = (x) => `${x.tag.slice(1)}:${x.value.id}`
 const out = []
+const GUARDS = process.env.CONTRIB_GUARDS === '1'
+// 随机守卫: 深度至多 2, 一半是 T
+function guard(d) {
+  const r = rnd()
+  if (d === 0 || r < 0.35) return r < 0.2 ? ['T', true] : (() => { const p = pick(2), n = pick(3); return [`h${p}${n}`, { has: `n${n}`, public: p === 1 }] })()
+  if (r < 0.6) { const [s, j] = guard(d - 1); return [`!${s}`, { not: j }] }
+  const [a, ja] = guard(d - 1), [b, jb] = guard(d - 1)
+  return r < 0.8 ? [`&${a}${b}`, { all: [ja, jb] }] : [`|${a}${b}`, { any: [ja, jb] }]
+}
 
 for (let i = 0; i < N; i++) {
   const prios = Array.from({ length: 5 }, () => pick(3))
+  const guards = Array.from({ length: 5 }, () => (GUARDS && rnd() < 0.5 ? guard(2) : ['T', true]))
   const n = pick(8)
   const es = Array.from({ length: n }, () => ({ t: pick(4), pub: pick(2), nid: pick(3), v: pick(5) }))
-  const cs = es.map((e) => ({ tag: `t${e.t}`, value: { id: e.v, name: `n${e.nid}`, public: e.pub === 1, prio: prios[e.v] } }))
-  out.push(`case ${i} ${prios.join(',')}`)
+  const cs = es.map((e) => ({ tag: `t${e.t}`, value: { id: e.v, name: `n${e.nid}`, public: e.pub === 1, prio: prios[e.v],
+    ...(guards[e.v][1] === true ? {} : { when: guards[e.v][1] }) } }))
+  out.push(`case ${i} ${prios.join(',')}${GUARDS ? ' ' + guards.map((g) => g[0]).join(',') : ''}`)
   for (const e of es) out.push(`e ${e.t} ${e.pub} ${e.nid} ${e.v}`)
   for (let pub = 0; pub < 2; pub++) {
     for (let nid = 0; nid < 3; nid++) {
       for (let q = 0; q < 5; q++) {
         const r = resolveContrib(cs, `t${q}`, `n${nid}`, pub === 1)
-        const ans = r.kind === 'absent' ? 'absent' : r.kind === 'one' ? `one ${r.tag.slice(1)} ${r.value.id}` : `conflict ${r.parties.map(tv).join(',')}`
+        const ans = r.kind === 'absent' ? 'absent' : r.kind === 'one' ? `one ${r.tag.slice(1)} ${r.value.id}`
+          : r.kind === 'unstratified' ? 'unstratified' : `conflict ${r.parties.map(tv).join(',')}`
         out.push(`r ${q} ${pub} ${nid} ${ans}`)
       }
       const ch = chainContrib(cs, `n${nid}`, pub === 1)

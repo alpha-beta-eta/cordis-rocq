@@ -46,6 +46,7 @@ theories/Services/Tiers.v
 theories/Services/ContribConf.v
 theories/Examples/LiveReadSchedules.v
 theories/Services/ContribOrder.v
+theories/Services/ContribGuard.v
 theories/Services/TokenContrib.v
 theories/Services/TokenRefine.v
 theories/Services/Layer.v

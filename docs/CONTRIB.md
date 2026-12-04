@@ -156,6 +156,22 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 
 原计划的 `public_conflict_det` 由 E6c 的 `parties_perm` 覆盖：冲突各方 (带标记，也就是组件) 由多重集决定。原计划的 `hyg_summary` 即上表最后一行。
 
+`Services/ContribGuard.v` (带守卫的贡献，2026-12-04，不依赖任何公理；docs/EDSL.md 10.33)。守卫是值的函数 (同 `prio`)，
+是名字出现与否的布尔式；表是 `resolve ∘ effective`。否定按在存活多重集上现算的分层处理：秩封顶为节点数加一，到顶的
+节点是坏的，读它得 `GUnstrat` (值，不是失败)。
+
+| 命题 | 内容 |
+|---|---|
+| `effective_perm`、`gresolve_perm`、`gchain_perm`、`gparties_perm` | 推导只取决于多重集 |
+| `effective_true`、`gresolve_true`、`gchain_true`、`gparties_true` | 守卫都是 `GTrue` 时就是原来的推导 |
+| `pos_no_bad`、`pos_effective_fix`、`pos_effective_least`、`pos_effective_mono` | 只有正条件时没有坏节点，生效的贡献是最小不动点，且对多重集单调 |
+| `effective_sound` | 好节点上的贡献生效当且仅当它的守卫在生效的贡献上成立 |
+| `stratified_no_bad`、`stratified_gok` | 有一个分层函数 (正边不升、负边严格降) 时没有坏节点，每次读都是 `GOk` |
+| `neg_two_fixpoints`、`neg_both_bad` | 互相否定的两份贡献有两个不动点、没有最小的；两个节点都是坏的 |
+| `gcontrib_hyps`、`gcontrib_revertible`、`gcontrib_confluence`、`gcontrib_recovery` | 读取换成 `gresolve` 的服务 (经一般的 `RSvc`：读取是任一个置换不变的函数) 满足合流与恢复层的服务假设，汇总定理照旧适用 |
+
+没有做：`GContrib` 的键卫生一层 (E6d 的类比)。
+
 ## 5. 宿主侧的对应
 
 模型对宿主提出三条要求，可以拿去对照 dsh 的实现，也可以由 checker 检查：

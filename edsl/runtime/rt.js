@@ -627,7 +627,7 @@ function seal(x, cell) {
 //     has x 对贡献者的标记求值:x 公开时看全部生效的贡献,私有时只看本标记的。
 // 推导是 resolve ∘ effective:先求生效的贡献(effective),再在它们上面解析、排链。effective 也只取决于多重集:
 //   - 节点是 (名字, 私有名时的标记);一份贡献的节点依赖它守卫里的各个原子,原子在奇数个 not 之下是负的;
-//   - 秩按多重集现算(分层):秩 r(n) 是 n 处各贡献的各原子 r(m) + (负 ? 1 : 0) 的最大值,封顶 N(节点数),从 0 迭代
+//   - 秩按多重集现算(分层):秩 r(n) 是 n 处各贡献的各原子 r(m) + (负 ? 1 : 0) 的最大值,封顶 N(节点数加一),从 0 迭代
 //     到不动点;到顶的节点是坏的(在经过负边的环上,或依赖这样的环),它的贡献都不生效,读它得 unstratified(值,
 //     不是失败,与 conflict 同类);
 //   - 好的节点按秩从低到高逐层求最小不动点:同一层里只有正依赖,单调;负依赖只指向更低的层,已经定了。
@@ -686,7 +686,7 @@ function effective(es) {
   if (es.every((e) => e.guard.k === "true")) return { eff: es, bad: new Set() };
   for (const e of es) { e.node = nodeOf(e.tag, e.name, e.public); e.atoms = atomsOf(e.guard, e.tag); }
   const ns = new Set(es.flatMap((e) => [e.node, ...e.atoms.map((a) => a.node)]));
-  const N = ns.size;
+  const N = ns.size + 1; // 同 ContribGuard.v: 封顶是节点数加一, 好节点的秩至多是节点数
   let r = new Map();
   for (let changed = true; changed;) {
     const r2 = new Map();

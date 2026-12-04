@@ -9,13 +9,18 @@
     (tag, name, value) lexicographically, which is how rt.js orders
     entries (its value key compares the value id first in the test data).
 
+    Guarded contributions ([Services/ContribGuard.v]): a value's guard
+    comes from a table like its priority ([cguard], [GTrue] past the end),
+    and [cgresolve], [cgchain], [cgparties] are [gresolve], [gchain],
+    [gparties] at the same instance.
+
     [contrib/run.mjs] draws random multisets, asks rt.js's
     [resolveContrib] and [chainContrib], and [contrib/replay.ml] checks the
     answers against these. Nothing here is proved. Compile from the
     repository root with [-Q theories Cordis]. *)
 
 From Stdlib Require Import List PeanoNat Bool.
-From Cordis Require Import Services.Contrib Services.ContribOrder.
+From Cordis Require Import Services.Contrib Services.ContribOrder Services.ContribGuard.
 Import ListNotations.
 
 Definition CName := (bool * nat)%type.
@@ -50,7 +55,21 @@ Definition cparties (prios : list nat) (s : list CEntry) (q : nat) (x : CName) :
 Definition cchain (prios : list nat) (s : list CEntry) (x : CName) : list CEntry :=
   chain nat CName nat cname_eq_dec (cele prios) s x.
 
+Definition cguard (guards : list (Guard CName)) (v : nat) : Guard CName := nth v guards GTrue.
+
+Definition cgresolve (guards : list (Guard CName)) (prios : list nat)
+    (s : list CEntry) (q : nat) (x : CName) : GRes nat nat :=
+  gresolve nat CName nat Nat.eq_dec cname_eq_dec Nat.eq_dec fst (cprio prios) (cguard guards) s q x.
+
+Definition cgchain (guards : list (Guard CName)) (prios : list nat)
+    (s : list CEntry) (x : CName) : list CEntry :=
+  gchain nat CName nat Nat.eq_dec cname_eq_dec Nat.eq_dec fst (cguard guards) (cele prios) s x.
+
+Definition cgparties (guards : list (Guard CName)) (prios : list nat)
+    (s : list CEntry) (q : nat) (x : CName) : list CEntry :=
+  gparties nat CName nat Nat.eq_dec cname_eq_dec Nat.eq_dec fst (cprio prios) (cguard guards) (cele prios) s q x.
+
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
 Extraction Language OCaml.
 Set Extraction Output Directory "difftest/contrib".
-Extraction "contribcalc.ml" cresolve cparties cchain.
+Extraction "contribcalc.ml" cresolve cparties cchain cgresolve cgchain cgparties.
