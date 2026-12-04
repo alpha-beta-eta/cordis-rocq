@@ -1,0 +1,14 @@
+# F* (https://fstar-lang.org). The module name must equal the file name: copies keep the name in
+# a separate directory, and the original directory stays on the include path.
+status = "UNTESTED; calibrate with --positive-only"
+tool = "fstar.exe"
+verify = "{tool} --include {dir} {args} {file}"
+report = "text"
+success_contains = ["All verification conditions discharged successfully"]
+errors_count = '\* Error'
+expect = ["Error 19"]
+forbid = ["Syntax error", "Error 72", "canceled"]
+comment = ["//"]
+cheat = ['\badmit\b', '\bassume\b', '--admit_smt_queries', '--lax']
+contradiction = ["assert False"]
+copy = "out-dir"

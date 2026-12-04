@@ -1,0 +1,78 @@
+# Deletion units per language. Embedded in the binaries at build time.
+#
+# grammar      compiled tree-sitter grammar (see `lang::grammar`)
+# extensions   file extensions that select this language when `language` is not set
+# containers   node kinds whose named children are units (blocks, bodies, field lists). Containers are transparent.
+# units        node kinds that are always units (else clauses, match arms, except clauses)
+# functions    node kinds whose bodies are "fn-statements"
+# macro_bodies macro names whose `{ ... }` body is parsed again as code (Rust only; e.g. verus!)
+# pattern_wrap [prefix, suffix] around a rewrite pattern, so a fragment parses in a statement context
+#
+# Tokens are the grammar's leaves (string and char literals are one token; comments are skipped).
+# Identifiers are named leaves whose kind contains "identifier"; keywords are anonymous leaves.
+# A child that fills the `alternative` field after an `else` token is also a unit ("else"),
+# so grammars without an else_clause node (Java, Go) still give else branches.
+
+[rust]
+grammar = "rust"
+extensions = ["rs"]
+containers = ["source_file", "declaration_list", "block", "match_block", "field_initializer_list"]
+units = ["else_clause", "match_arm"]
+functions = ["function_item", "closure_expression"]
+pattern_wrap = ["fn __gp() {", "}"]
+macro_bodies = ["verus"]
+
+[c]
+grammar = "c"
+extensions = ["c", "h"]
+containers = ["translation_unit", "compound_statement", "initializer_list", "field_declaration_list"]
+units = ["else_clause", "case_statement"]
+functions = ["function_definition"]
+pattern_wrap = ["void __gp(void) {", "}"]
+
+[cpp]
+grammar = "cpp"
+extensions = ["cc", "cpp", "cxx", "hpp", "hh"]
+containers = ["translation_unit", "compound_statement", "initializer_list", "field_declaration_list", "declaration_list"]
+units = ["else_clause", "case_statement"]
+functions = ["function_definition", "lambda_expression"]
+pattern_wrap = ["void __gp() {", "}"]
+
+[java]
+grammar = "java"
+extensions = ["java"]
+containers = ["program", "class_body", "block", "constructor_body", "switch_block"]
+units = ["switch_block_statement_group", "catch_clause", "finally_clause"]
+functions = ["method_declaration", "constructor_declaration", "lambda_expression"]
+pattern_wrap = ["class __Gp { void __gp() {", "} }"]
+
+[go]
+grammar = "go"
+extensions = ["go"]
+containers = ["source_file", "block", "statement_list", "literal_value"]
+units = ["expression_case", "default_case", "type_case"]
+functions = ["function_declaration", "method_declaration", "func_literal"]
+pattern_wrap = ["package p\nfunc __gp() {", "}"]
+
+[javascript]
+grammar = "javascript"
+extensions = ["js", "mjs", "cjs", "jsx"]
+containers = ["program", "statement_block", "class_body", "switch_body", "object"]
+units = ["else_clause", "catch_clause", "finally_clause", "switch_case", "switch_default"]
+functions = ["function_declaration", "function_expression", "arrow_function", "method_definition", "generator_function_declaration"]
+pattern_wrap = ["function __gp() {", "}"]
+
+[typescript]
+grammar = "typescript"
+extensions = ["ts", "mts", "cts"]
+containers = ["program", "statement_block", "class_body", "switch_body", "object"]
+units = ["else_clause", "catch_clause", "finally_clause", "switch_case", "switch_default"]
+functions = ["function_declaration", "function_expression", "arrow_function", "method_definition", "generator_function_declaration"]
+pattern_wrap = ["function __gp() {", "}"]
+
+[python]
+grammar = "python"
+extensions = ["py"]
+containers = ["module", "block"]
+units = ["elif_clause", "else_clause", "except_clause", "finally_clause", "case_clause"]
+functions = ["function_definition", "lambda"]

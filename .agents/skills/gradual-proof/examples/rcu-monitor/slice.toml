@@ -1,0 +1,53 @@
+# slice-search configuration for the pinned Asterinas RCU monitor (be72e21f).
+language = "rust"
+target = "src/monitor.rs"
+oracle = "sh oracle.sh"
+timeout = 60
+max_width = 3
+units = "fn-statements"
+# Field 0 (delivered ids) must be non-empty somewhere: the criterion requires progress.
+nonempty = 0
+
+# Detection power: the oracle must reject a program that never runs callbacks.
+[[mutant]]
+name = "no-callback"
+old = "(f)();"
+new = "let _unused = f;"
+
+# ---------------------------------------------------------------- rewrite catalog
+# Each rule: level (A-D), the step fields it may change, a token pattern with holes
+# ($x = balanced token sequence, $x:ident = one identifier), and a template.
+# scope: "each" (one site at a time), "all" (every site together), "both" (default).
+
+# B, structure: run callbacks inside the lock scope. May change field 1 (held locks).
+[[rewrite]]
+name = "callbacks-in-lock"
+level = "B"
+channels = [1]
+scope = "each"
+pattern = "let callbacks = { $body current_callbacks }; for f in callbacks { (f)(); }"
+template = "{ $body for f in current_callbacks { (f)(); } }"
+
+# B, structure: inline the callee at one call site (context-sensitive slicing).
+[[rewrite]]
+name = "inline-restart"
+level = "B"
+pattern = "state.current_gp.restart($arg);"
+template = "{ let gp = &mut state.current_gp; gp.is_complete = false; gp.cpu_mask.store(&CpuSet::new_empty(), Relaxed); gp.callbacks = $arg; }"
+
+# A, name resolution: read the field instead of calling the getter.
+[[rewrite]]
+name = "field-is-complete"
+level = "A"
+scope = "all"
+pattern = "state.current_gp.is_complete()"
+template = "state.current_gp.is_complete"
+
+# D, semantics: treat the monitoring flag as always set. May change field 2 (lock count).
+[[rewrite]]
+name = "monitoring-always-on"
+level = "D"
+channels = [2]
+scope = "all"
+pattern = "self.is_monitoring.load(Relaxed)"
+template = "true"

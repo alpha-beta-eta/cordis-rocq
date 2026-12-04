@@ -1,0 +1,27 @@
+# stage-check configuration for stage 1 of the RCU monitor chain.
+# Works only inside a VOSTD checkout (it points at experiments/sync/slicing/). Elsewhere, read it as an example.
+profile = "verus"
+file = "../../../../../experiments/sync/slicing/serial_delivery.rs"
+tool = "../../../../../tools/verus/source/target-verus/release/verus"
+require = ["run_trace", "construction_control", "reference_closed", "Monitor::new", "Monitor::register", "Monitor::report"]
+
+# Deliver the wrong batch: the delivery postcondition must fail.
+[[negative]]
+name = "wrong-batch"
+old = "state.current_gp.take_callbacks()"
+new = "core::mem::take(&mut state.next_callbacks)"
+site = "assert(out@"
+
+# Skip a call: the loop must notice the missing report.
+[[negative]]
+name = "missing-report"
+old = "            monitor.report(cpu, &mut out);"
+new = ""
+site = "assert(out@ == batch)"
+
+# Contradiction control: the constructor must not make `false` provable.
+[[negative]]
+name = "contradiction"
+old = "    // @contradiction-control"
+new = "    assert(false);"
+site = "assert(false)"

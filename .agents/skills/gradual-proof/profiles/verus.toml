@@ -1,0 +1,23 @@
+# Verus (https://github.com/verus-lang/verus). Placeholders: {tool} {args} {file} {out} {dir} {stem}.
+status = "TESTED with Verus 0.2026.10.28.1c2909e (standalone crate files)"
+tool = "verus"
+args = "--edition=2021"
+verify = "{tool} --no-cheating {args} --output-json --time-expanded {file}"
+positive = "{tool} --no-cheating {args} --output-json --time-expanded --compile -o {out}/witness {file}"
+witness = "{out}/witness"
+env = { RUSTC_BOOTSTRAP = "1" }
+
+# JSON summary and per-function results on stdout; diagnostics on stderr
+# (the JSON contains `rlimit` counters, which `forbid` must not see).
+report = "verus-json"
+diagnostics = "stderr"
+
+expect = ["assertion failed", "postcondition not satisfied", "precondition not satisfied", "invariant not satisfied"]
+forbid = ["resource limit", "rlimit", "internal compiler error", "panicked at"]
+
+# Escape hatches (regexes, outside line comments). --no-cheating also rejects them; the scan names the line.
+comment = ["//"]
+cheat = ['\badmit\(', '\bassume\(', 'external_body', '#\[verifier::external']
+contradiction = ["assert(false)"]
+# Negative copies go to the output directory; relative #[path]/include! become absolute.
+copy = "out-rust"
