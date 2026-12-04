@@ -216,6 +216,18 @@ val lrun :
 
 val listeners : ('a1 -> 'a1 -> bool) -> service
 
+type ('k, 'c, 'e, 'r) eProg =
+| EDone
+| EFail
+| EOp0 of 'k * op * (out -> ('k, 'c, 'e, 'r) eProg)
+| EProvide of 'k * st * ('k, 'c, 'e, 'r) eProg
+| ESpawn of 'c * ('k, 'c, 'e, 'r) eProg
+| EExt of 'e * ('r -> ('k, 'c, 'e, 'r) eProg)
+
+val unfold :
+  service -> ('a3 -> 'a4 option) -> ('a1, 'a2, 'a3, 'a4) eProg -> ('a1, 'a2)
+  prog
+
 type seg =
 | Rt of int
 | Sp of int
@@ -387,3 +399,17 @@ val kcomp :
 val kbinding : kState -> scope -> int -> (int * int list) option
 
 val kinstr : (kKey, kXC) prog -> (int * kKey option) * int list
+
+type kEProg = (int, int, int, int) eProg
+
+val keput : int -> int -> kEProg -> kEProg
+
+val keprovide : int -> kEProg -> kEProg
+
+val kespawn : int -> kEProg -> kEProg
+
+val kedone : kEProg
+
+val keext : int -> kEProg -> kEProg -> kEProg
+
+val kunfold : (int -> int option) -> kEProg -> kProg

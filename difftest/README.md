@@ -42,7 +42,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `cordis/summarize.mjs` | 归组，挑最短见证 |
 | `cordis/gen-intersect.mjs` | 带载荷的反应的用例（`DIFFTEST_LIB=intersect`）：`rt/gen-intersect.mjs` 的组件库与脚本，去掉插入冲突 |
 | `ExtractRt.v`、`rt/` | 对 EDSL 的运行时 `edsl/runtime/rt.js` 做同样的事，比较粒度是单个标签，见下文"rt.js 对拍" |
-| `ExtractKeys.v`、`keys/` | rt.js 的键卫生模式对 `keys/theories/Scoped.v` 的 `kstep`，见下文"rt.js 键卫生对拍" |
+| `ExtractKeys.v`、`keys/` | rt.js 的键卫生模式对 `keys/theories/Scoped.v` 的 `kstep`，见下文"rt.js 键卫生对拍"；`KEYS_LIB=ext` 带外部读取（`KeysAsync.v`） |
 | `ExtractContrib.v`、`contrib/` | rt.js 的贡献键推导 (`resolveContrib`、`chainContrib`) 对 `Contrib.v`、`ContribOrder.v` 的 `resolve`、`parties`、`chain`，见下文"贡献键推导的对拍" |
 | `ExtractKeysExt.v`、`keysext/` | rt.js 的键卫生与可选依赖、交集生命期的组合，对 `keys/theories/KeysOptional.v` 的 `kostep` 与 `KeysIntersect.v` 的 `kistep`，见下文"键卫生组合的对拍" |
 | `ExtractCompose.v`、`compose/` | 不经 rt.js：每种小语言（核心、键、可选依赖、交集生命期）的程序与它所在的组合（`kstep`、`kostep`、`kistep`）锁步走遍有界的全部交错，见下文"小语言在组合里" |
@@ -374,6 +374,21 @@ provide 的事件带完整的键，必须与演算下一条指令的键相同，
 10 576 次；卸载时不等依赖者 4 344 次。
 
 长度 4：1 325 588 次运行全部一致（约 11 分钟；轨迹超过 512 MB，`rt/summarize.mjs` 因此改为流式读，只留各组见证）。
+
+**键卫生 × 外部读取（2026-12-04）。** `KEYS_LIB=ext sh keys/run.sh 3` 换用 `keys/gen-ext.mjs`：rt.js 的键卫生模式带一个世界，
+对照 `kstep` 在按世界展开之后的键组件表上。`keys/theories/KeysAsync.v` 说展开与提升可交换（`ka_tables`），两种次序给出同一张
+核心表，组合的步就是这张表上键的步（`ka_step`），所以不必另外抽取组合：`ExtractKeys.v` 多抽取了名字上的扩展程序与
+`kunfold`（`Async.unfold`），replay 先按用例的世界展开每个组件体，再建键的组件表；回答了的读取展开后没有标签，rt 记
+`step i ext`，replay 只要求那个 fiber 在加载、状态不变。
+
+- 组件库 10 个组件：导出者 H、更高的 M、最高但出不出现由世界决定的 XP；按回答登记不同东西的 XC；私有名由世界决定的
+  XV → R（祖先提供才解析）；按回答 spawn 继承选择的子 fiber 的 XS → K；读取在中途的 XM。三种世界：全答 0、全答 1、
+  按 (组件 + 请求) mod 2 混合。
+- 世界不拒绝：拒绝即失败，而 `Scoped.v` 没有与 errors/ 合起来（失败留到 `O-Reset`，rt.js 按视图清除）；外部拒绝与失败的
+  种类已由 `RT_LIB=ext` 在核心上对拍。
+
+结果：长度 3 的 82 752 次运行（长度 2 的 1 104 次里有 521 次回答了的读取）、长度 4 的 1 399 200 次（约 11 分钟）全部一致。
+变异检查（长度 3）：rt 不看回答、总走回答 0 的分支时 34 534 次分歧（instr：rt 提供或 spawn 的与展开后的程序不符）。
 
 ## 键卫生组合的对拍（2026-11-30）
 

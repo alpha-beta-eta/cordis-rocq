@@ -19,6 +19,12 @@
    and every binding (owner and multiset of contributions), must agree; where rt settles, kstep must be
    quiet. The first disagreement ends the case.
 
+   External reads (KEYS_LIB=ext, keys/theories/KeysAsync.v): a case may carry [world w], and component
+   bodies may hold reads [ext.e[branch 0][branch 1]]. The keys table is built from the bodies unfolded by
+   the world ([kunfold], Async.unfold over names); by [ka_tables] the other order (lift, then unfold)
+   gives the same table, and by [ka_step] kstep on it is the reference. An answered read has no label
+   after unfolding: rt reports [step i ext], and the fiber must be loading with nothing changed.
+
    Output, one line per case:  <id> ok  |  <id> diverge <event#> <kind> <detail> *)
 
 open Keyscalc
@@ -37,6 +43,48 @@ let rec prog_of = function
       | [ "provide"; k ] -> kprovide (int_of_string k) (prog_of r)
       | [ "spawn"; c ] -> kspawn (int_of_string c) (prog_of r)
       | _ -> failwith ("bad instruction " ^ s))
+
+(* 组件体 -> 名字上的扩展程序 (errors/Async.v 的 EProg). 指令以 ; 分隔, 外部读取写成 ext.e[分支 0][分支 1],
+   分支可以嵌套 (与 ../rt/replay.ml 相同, 这里没有 fail). *)
+let eprog_of (s : string) : kEProg =
+  let n = String.length s in
+  let pos = ref 0 in
+  let rec seq () =
+    if !pos >= n || s.[!pos] = ']' then kedone
+    else
+      let start = !pos in
+      while !pos < n && s.[!pos] <> ';' && s.[!pos] <> '[' && s.[!pos] <> ']' do incr pos done;
+      let word = String.sub s start (!pos - start) in
+      match split_on '.' word with
+      | [ "ext"; e ] ->
+          let b0 = branch () in
+          let b1 = branch () in
+          if !pos < n && s.[!pos] = ';' then failwith "instructions after ext";
+          keext (int_of_string e) b0 b1
+      | ws -> (
+          if !pos < n && s.[!pos] = ';' then incr pos;
+          match ws with
+          | [ "op"; k; x; _ ] -> keput (int_of_string k) (int_of_string x) (seq ())
+          | [ "provide"; k ] -> keprovide (int_of_string k) (seq ())
+          | [ "spawn"; c ] -> kespawn (int_of_string c) (seq ())
+          | _ -> failwith ("bad instruction " ^ word))
+  and branch () =
+    if !pos >= n || s.[!pos] <> '[' then failwith ("expected [ in " ^ s);
+    incr pos;
+    let p = seq () in
+    if !pos >= n || s.[!pos] <> ']' then failwith ("expected ] in " ^ s);
+    incr pos;
+    p
+  in
+  if s = "-" then kedone else seq ()
+
+(* 用例的世界 (gen-ext.mjs 的 WORLDS): 组件 c 对请求 e 的回答; 没有 world 行的用例没有读取 *)
+let world_of w c e =
+  match w with
+  | 0 -> Some 0
+  | 1 -> Some 1
+  | 2 -> Some ((c + e) mod 2)
+  | _ -> None
 
 let dep_of s =
   match s.[0] with
@@ -70,6 +118,7 @@ type rs = {
   name : (int, int) Hashtbl.t; (* rt id -> calculus name *)
   id : (int, int) Hashtbl.t;   (* calculus name -> rt id *)
   mutable keys : int list;
+  mutable world : int; (* 世界的编号, -1: 没有 *)
 }
 
 let xprog r c = Hashtbl.find r.comps c
@@ -231,7 +280,14 @@ let event r words =
           expect_instr r n (function Some ((3, Some k'), _) -> key_str k' = k | _ -> false) ("provides " ^ k)
       | [ "spawn"; _ ] -> expect_instr r n (function Some ((4, _), _) -> true | _ -> false) "spawns"
       | [ "fail" ] -> ()
+      | [ "ext" ] -> ()
       | _ -> failwith ("bad step " ^ String.concat " " what));
+      if what = [ "ext" ] then (
+        (* 回答了的读取: 展开之后没有标签, 只要求 fiber 在加载 (状态之后照常比较) *)
+        match life_of r n with
+        | Some (Loading _) -> ()
+        | l -> raise (Diverge ("ext", Printf.sprintf "rt reads on %s; calculus is %s" i (tag l))))
+      else
       let m = r.gamma.next in
       step r (LStep n) (String.concat " " what);
       match what with [ "spawn"; c ] -> bind r (int_of_string c) m | _ -> ())
@@ -240,7 +296,7 @@ let event r words =
 
 let () =
   let ic = open_in Sys.argv.(1) in
-  let fresh () = { comps = Hashtbl.create 16; gamma = kinit; name = Hashtbl.create 8; id = Hashtbl.create 8; keys = [] } in
+  let fresh () = { comps = Hashtbl.create 16; gamma = kinit; name = Hashtbl.create 8; id = Hashtbl.create 8; keys = []; world = -1 } in
   let r = ref (fresh ()) and id = ref "" and nev = ref 0 and verdict = ref None in
   (try
      while true do
@@ -251,9 +307,10 @@ let () =
        | [ "comp"; c; deps; privs; exps; body; inst ] ->
            let deps = if deps = "-" then [] else List.map dep_of (split_on ',' deps) in
            let exps = if exps = "-" then [] else List.map (fun e -> match split_on ':' e with [ k; p ] -> (int_of_string k, int_of_string p) | _ -> failwith e) (split_on ',' exps) in
-           let body = if body = "-" then [] else split_on ';' body in
-           Hashtbl.replace !r.comps (int_of_string c)
-             (kcomp deps (ints privs) (List.map fst exps) exps (prog_of body) (int_of_string inst))
+           let c = int_of_string c in
+           Hashtbl.replace !r.comps c
+             (kcomp deps (ints privs) (List.map fst exps) exps (kunfold (world_of !r.world c) (eprog_of body)) (int_of_string inst))
+       | [ "world"; w ] -> !r.world <- int_of_string w
        | [ "keys"; ks ] -> !r.keys <- ints ks
        | "end" :: _ -> print_endline (match !verdict with None -> !id ^ " ok" | Some v -> !id ^ " " ^ v)
        | _ when !verdict <> None -> ()

@@ -14,11 +14,19 @@
     [Scoped.v] (the reaction scopes [Re i t] are, but the library leaves
     them out).
 
+    External reads (keys × [errors/theories/Async.v], [KeysAsync.v]): the
+    components' bodies may be extended programs over names; the replay
+    unfolds them by the case's world ([kunfold]) before building the keys
+    table. That is the first of [KeysAsync.v]'s two orders, and [ka_tables]
+    says the other gives the same table, so [ka_step] makes [kstep] on it
+    the reference for rt.js running keys and a world together.
+
     Nothing here is proved. Compile from the repository root with
-    [-Q theories Cordis -Q keys/theories CordisKeys]. *)
+    [-Q theories Cordis -Q keys/theories CordisKeys -Q errors/theories CordisErr]. *)
 
 From Stdlib Require Import List PeanoNat.
 From Cordis Require Import Prelude Service Calculus Services.Listeners.
+From CordisErr Require Async.
 From CordisKeys Require Import Scoped.
 Import ListNotations.
 
@@ -78,9 +86,22 @@ Definition kinstr (P : @Prog KKey ΣL KXC) : nat * option KKey * list nat :=
   | PSpawn _ _ => (4, None, [])
   end.
 
+(** Extended programs over names ([Async.v]): requests and answers are natural
+    numbers; [keext e P0 P1] continues with [P0] on answer 0 and [P1] on any
+    other answer. [kunfold w] unfolds every read by the world [w]. *)
+Definition KEProg := @Async.EProg nat ΣL nat nat nat.
+Definition keput (k v : nat) (P : KEProg) : KEProg := @Async.EOp nat ΣL nat nat nat k (@LOn nat v) (fun _ => P).
+Definition keprovide (k : nat) (P : KEProg) : KEProg := @Async.EProvide nat ΣL nat nat nat k (@nil nat) P.
+Definition kespawn (c : nat) (P : KEProg) : KEProg := @Async.ESpawn nat ΣL nat nat nat c P.
+Definition kedone : KEProg := @Async.EDone nat ΣL nat nat nat.
+Definition keext (e : nat) (P0 P1 : KEProg) : KEProg :=
+  @Async.EExt nat ΣL nat nat nat e (fun r => match r with 0 => P0 | _ => P1 end).
+Definition kunfold (w : nat -> option nat) (P : KEProg) : KProg := @Async.unfold nat ΣL nat nat nat w P.
+
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
 Extraction Language OCaml.
 Set Extraction Output Directory "difftest/keys".
 Extraction "keyscalc.ml"
   kinit kkstep kenabled kput kprovide kspawn kdone klocal kglobal kcomp kbinding kinstr
+  keput keprovide kespawn kedone keext kunfold
   fibers binds next life comp parent disposed scope base held.

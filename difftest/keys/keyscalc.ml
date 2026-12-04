@@ -746,6 +746,30 @@ let lrun cb_eq_dec a _ s =
 let listeners cb_eq_dec =
   Obj.magic lrun cb_eq_dec
 
+type ('k, 'c, 'e, 'r) eProg =
+| EDone
+| EFail
+| EOp0 of 'k * op * (out -> ('k, 'c, 'e, 'r) eProg)
+| EProvide of 'k * st * ('k, 'c, 'e, 'r) eProg
+| ESpawn of 'c * ('k, 'c, 'e, 'r) eProg
+| EExt of 'e * ('r -> ('k, 'c, 'e, 'r) eProg)
+
+(** val unfold :
+    service -> ('a3 -> 'a4 option) -> ('a1, 'a2, 'a3, 'a4) eProg -> ('a1,
+    'a2) prog **)
+
+let rec unfold _UU03a3_ _UU03c1_ = function
+| EDone -> PDone
+| EFail -> PFail
+| EOp0 (k, a, _UU03ba_) ->
+  POp (k, a, (fun o -> unfold _UU03a3_ _UU03c1_ (_UU03ba_ o)))
+| EProvide (k, s, p0) -> PProvide (k, s, (unfold _UU03a3_ _UU03c1_ p0))
+| ESpawn (c, p0) -> PSpawn (c, (unfold _UU03a3_ _UU03c1_ p0))
+| EExt (e, _UU03ba_) ->
+  (match _UU03c1_ e with
+   | Some r -> unfold _UU03a3_ _UU03c1_ (_UU03ba_ r)
+   | None -> PFail)
+
 type seg =
 | Rt of int
 | Sp of int
@@ -1249,3 +1273,39 @@ let kinstr = function
 | PSpawn (_, _) ->
   (((Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ
     0)))), None), [])
+
+type kEProg = (int, int, int, int) eProg
+
+(** val keput : int -> int -> kEProg -> kEProg **)
+
+let keput k v p =
+  EOp0 (k, (Obj.magic (LOn v)), (fun _ -> p))
+
+(** val keprovide : int -> kEProg -> kEProg **)
+
+let keprovide k p =
+  EProvide (k, (Obj.magic []), p)
+
+(** val kespawn : int -> kEProg -> kEProg **)
+
+let kespawn c p =
+  ESpawn (c, p)
+
+(** val kedone : kEProg **)
+
+let kedone =
+  EDone
+
+(** val keext : int -> kEProg -> kEProg -> kEProg **)
+
+let keext e p0 p1 =
+  EExt (e, (fun r ->
+    (fun fO fS n -> if n=0 then fO () else fS (n-1))
+      (fun _ -> p0)
+      (fun _ -> p1)
+      r))
+
+(** val kunfold : (int -> int option) -> kEProg -> kProg **)
+
+let kunfold w p =
+  unfold _UU03a3_L w p

@@ -17,7 +17,10 @@
 //   end
 
 import { createRequire } from 'node:module'
-import { LIB, KEYS, cases } from './gen.mjs'
+// KEYS_LIB=ext: gen-ext.mjs 的组件库带外部读取, 每个用例带一个世界 (WORLDS[tc.world]); 回答了的读取记 step <id> ext
+const { LIB, KEYS, cases, WORLDS } = await import(process.env.KEYS_LIB === 'ext' ? './gen-ext.mjs' : './gen.mjs')
+// 组件体的序列化: 指令以 ; 分隔, 字段以 . 分隔, 外部读取写成 ext.e[分支 0][分支 1] (与 ../rt/run.mjs 相同)
+const ser = (instrs) => instrs.map(i => (i[0] === 'ext' ? `ext.${i[1]}[${ser(i[2])}][${ser(i[3])}]` : i.join('.'))).join(';')
 
 const require = createRequire(import.meta.url)
 const { I, Manager } = require('../../edsl/runtime/rt.js')
@@ -37,7 +40,11 @@ function mulberry32(seed) {
 }
 
 function runCase(tc, seed) {
-  const m = new Manager() // 键卫生模式
+  // 世界 (errors/Async.v): 组件 c 对请求 { e } 的回答是 { r }
+  const world = WORLDS && tc.world !== undefined
+    ? (name, req) => { const r = WORLDS[tc.world](Number(name.slice(1)), req.e); return r === null ? undefined : { r } }
+    : null
+  const m = new Manager({ world }) // 键卫生模式
   const rnd = seed === null ? null : mulberry32(seed)
   const lines = []
   const seen = []
@@ -74,14 +81,18 @@ function runCase(tc, seed) {
       body: () => {
         const st = { next: 0 }
         const g = (function* () {
-          for (let j = 0; j < comp.body.length; j++) {
-            const [kind, ...args] = comp.body[j]
-            st.next = j + 1
-            if (kind === 'op') yield I.put(`${args[0]}`, args[1])
-            else if (kind === 'provide') yield I.provide(`${args[0]}`, {})
-            else if (kind === 'spawn') yield I.spawn(defs[args[0]])
+          // st.next: 交出下一条指令之后是第几条 (中途动作挂在"第 j 条之前"); 外部读取按回答走进一个分支
+          const walk = function* (instrs) {
+            for (const [kind, ...args] of instrs) {
+              st.next++
+              if (kind === 'op') yield I.put(`${args[0]}`, args[1])
+              else if (kind === 'provide') yield I.provide(`${args[0]}`, {})
+              else if (kind === 'spawn') yield I.spawn(defs[args[0]])
+              else if (kind === 'ext') { const a = yield I.ext({ e: args[0] }); yield* walk(a.r === 0 ? args[1] : args[2]); return }
+            }
           }
-          st.next = comp.body.length + 1
+          yield* walk(comp.body)
+          st.next = Infinity
         })()
         g.st = st
         return g
@@ -118,6 +129,7 @@ function runCase(tc, seed) {
   function describe(id, msg) {
     if (msg === 'clear' || msg === 'begin' || msg === 'divert' || msg === 'leave' || msg === 'unloaded' || msg === 'remove') return `${msg} ${id}`
     if (msg === 'active') return `step ${id} done`
+    if (msg === 'ext answered') return `step ${id} ext`
     if (msg.startsWith('fail:')) return `step ${id} fail`
     if (msg.startsWith('undo ')) return `undo ${id}`
     let r
@@ -163,10 +175,10 @@ function runCase(tc, seed) {
     const deps = comp.deps.map(([t, k]) => `${t}${k}`).join(',') || '-'
     const privs = comp.privs.join(',') || '-'
     const exps = Object.entries(comp.exports).map(([k, p]) => `${k}:${p}`).join(',') || '-'
-    const body = comp.body.map(i => i.join('.')).join(';') || '-'
+    const body = ser(comp.body) || '-'
     return `comp ${c} ${deps} ${privs} ${exps} ${body} ${comp.inst}`
   })
-  out.push(`case ${tc.id}/${seed ?? 'o'}`, ...comps, `keys ${KEYS.join(',')}`, ...lines, 'end')
+  out.push(`case ${tc.id}/${seed ?? 'o'}`, ...(world ? [`world ${tc.world}`] : []), ...comps, `keys ${KEYS.join(',')}`, ...lines, 'end')
 }
 
 for (const tc of cases(maxLen)) {
