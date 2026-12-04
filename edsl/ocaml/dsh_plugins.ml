@@ -54,6 +54,12 @@ module Make (S : Sym.S) = struct
          done_
         : (_, _, _) prog)
 
+  (* 同一个限制, 按实例集合 (docs/EDSL.md 10.34): 不等 agent/created, 装上时已有的 agent 也挂上 *)
+  let each_gate =
+    plugin ~name:"edsl-dsh-each" ~host:Dsh.host ~inject:[] ~optional:[] ~provide:[]
+      (each_scoped agent (fun _ here -> put_scoped here restrict (D.deny (list [ str "edsl_demo_echo" ])) done_) done_
+        : (_, _, _) prog)
+
   (* dsh-whale-widget 0.4.2 的改写. 内层: 原插件 root.inject 回调的部分 *)
   let w = "dsh/whale/payload.cjs"
 
@@ -884,6 +890,6 @@ module Make (S : Sym.S) = struct
   (* <<< 以上由 ../dsh/ops/gen-program.rkt 生成 *)
 
   let plugins =
-    [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
+    [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins
 end

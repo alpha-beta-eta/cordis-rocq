@@ -1,5 +1,6 @@
 edsl-dsh-demo: paths=1 maxlen=3 read=() read?=() put=(tools webServer) provide=() spawn=() OK
 edsl-dsh-gate: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
+edsl-dsh-each: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
 edsl-whale-core: paths=1 maxlen=36 read=(connection credentials) read?=(deepseekAccount sessionTitle) put=(events webServer) provide=() spawn=() OK
 edsl-whale: paths=1 maxlen=4 read=() read?=() put=(dnsOrder events) provide=() spawn=(edsl-whale-core) OK
 edsl-wmcp-tools: paths=1 maxlen=6 read=(tools wmcp) read?=() put=(tools) provide=() spawn=() OK
@@ -98,6 +99,7 @@ rank edsl-dns4-ow = 2
 rank edsl-dns6 = 2
 rank edsl-dns6-ow = 2
 rank edsl-dsh-demo = 2
+rank edsl-dsh-each = 2
 rank edsl-dsh-gate = 2
 rank edsl-ops = 0
 rank edsl-ops-cordis = 2

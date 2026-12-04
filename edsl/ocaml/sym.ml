@@ -140,6 +140,9 @@ module type S = sig
     string -> 's Scope.t -> (value -> value) -> (value -> 's here -> ('a, 'o, no_provide) prog) ->
     ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val put_scoped : 's here -> ('s, 'sh put_cap) Scope.port -> 'sh arg -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
+  (* 按作用域现有的实例集合维持子 fiber (docs/EDSL.md 10.34): each_scoped s handler rest, handler 拿到实例 *)
+  val each_scoped :
+    's Scope.t -> (value -> 's here -> ('a, 'o, no_provide) prog) -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 
   (* inject 列表是 inject 的键接着 ports, optional 列表是 optional 的键接着 optional_ports *)
   (* ?host: 只用作用域、不用端口的插件要写明宿主; 写了就要与端口的宿主一致 *)

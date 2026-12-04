@@ -97,6 +97,12 @@ module Ast = struct
     let h = kont xr () g in
     let rest = p g in
     L [ A "on"; S ev; A x; sco; h; rest ]
+  let each_scoped sc kont p g =
+    let x = fresh_var g in
+    let sco = L [ A "scope"; S (Scope.name sc); L (A "ports" :: List.map (fun s -> S s) (Scope.ports sc)) ] in
+    let h = kont (fun _ -> L [ A "var"; A x ]) () g in
+    let rest = p g in
+    L [ A "each"; A x; sco; h; rest ]
   let put_scoped () k e p g = let e = e g in let p = p g in L [ A "put"; S (Scope.port_name k); e; p ]
 
   let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) body =
@@ -210,6 +216,16 @@ module Js = struct
     let tail = ln ind (Printf.sprintf "}, %s);" sco) in
     let rest = p g ind d in
     (head :: h) @ (tail :: rest)
+  let each_scoped sc kont p g ind d =
+    let x = fresh_var g in
+    let head =
+      ln ind (Printf.sprintf "yield I.each({\"name\": %s, \"ports\": %s}, function* (%s) {" (json_str (Scope.name sc))
+                (js_array (Scope.ports sc)) x)
+    in
+    let h = kont (fun _ -> x) () g (ind + 1) "return;" in
+    let tail = ln ind "});" in
+    let rest = p g ind d in
+    (head :: h) @ (tail :: rest)
   let put_scoped () k e p g ind d =
     let s = ln ind (Printf.sprintf "yield I.put(%s, %s);" (json_str (Scope.port_name k)) (e g)) in
     s :: p g ind d
@@ -295,6 +311,7 @@ module Ana = struct
 
   type 's here = unit
   let on_scoped ev sc _ kont p = prefix (On (ev, kont Aother (), Scope.ports sc)) p
+  let each_scoped sc kont p = prefix (On ("", kont Aother (), Scope.ports sc)) p
   let put_scoped () k () p = prefix (Put (Scope.port_name k, Aother)) p
 
   let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) paths =

@@ -21,6 +21,8 @@ run . test/gate.js
 run .. --no-warnings --import ./checker/register.mjs edsl/test/gate.mjs edsl/out/racket/examples.js
 for t in run keys contrib ext prim proc calls net watch worker; do run . test/$t.js out/racket/examples.js; done
 run . test/scope.js
+run . test/each.js
+run . test/config.js
 run . test/layers.js out/racket/layers.js
 for t in cordis keys contrib ext prim proc calls net watch worker; do
   run .. --no-warnings --import ./checker/register.mjs edsl/test/$t.mjs edsl/out/racket/examples.js

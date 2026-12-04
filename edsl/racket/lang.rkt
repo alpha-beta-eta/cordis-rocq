@@ -24,6 +24,8 @@
 ;;; 宿主的作用域 (交集生命期, docs/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
 ;;; 的实例 e (e 可以用 x), 实例与插件任一方结束即撤销. 作用域 s 在端口表的 scopes 中声明, 它的端口只能在
 ;;; 这样的反应里 put (形状检查同上), 别处一律报错.
+;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (docs/EDSL.md 10.34): 每个实例 x 一个, 依赖它的条目,
+;;; 端口同 #:scope 的反应; 与 on 不同, 不等事件, 插件装上时已有的实例也有. 按谓词挑实例写在 body 里.
 ;;;
 ;;; 键卫生 (keys/, docs/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
@@ -460,6 +462,16 @@
        #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports]) (stmts body ...)))
                (stmts rest ...)
                (list (symbol->string 's) (λ (x) (expr e)) (list pn ...))))]
+    [(_ (each s:id (x:id) body ...) rest ...)
+     (define d (syntax-parameter-value #'declared))
+     (define sc (hash-ref (list-ref d 4) (syntax-e #'s) #f))
+     (unless sc (raise-syntax-error 'each (format "宿主没有作用域 ~a (要 #:host 且端口表的 scopes 中有它)" (syntax-e #'s)) #'s))
+     (with-syntax ([sports (hash-ref sc 'ports)]
+                   [(pn ...) (sort (map symbol->string (hash-keys (hash-ref sc 'ports))) string<?)])
+       ;; 借 on/r 的口子: 事件为 #f 即 each, 作用域没有 of
+       #'(on/r #f (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports]) (stmts body ...)))
+               (stmts rest ...)
+               (list (symbol->string 's) #f (list pn ...))))]
     [(_ (on ev:str (x:id) body ...) rest ...)
      #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope #f]) (stmts body ...)))
              (stmts rest ...)

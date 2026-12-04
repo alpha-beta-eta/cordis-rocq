@@ -43,6 +43,7 @@ const KINDS = [
   [/^yield I\.provide\(/, /^\(provide /],
   [/^yield I\.spawn\(/, /^\(spawn /],
   [/^yield I\.on\(/, /^\(on /],
+  [/^yield I\.each\(/, /^\(each /],
   [/^yield I\.fail\(/, /^\(fail /],
   [/^const x\d+ = yield I\.read\(/, /^\([a-z0-9-]+ <- read /],
   [/^const x\d+ = yield I\.readOpt\(/, /^\([a-z0-9-]+ <- read\? /],

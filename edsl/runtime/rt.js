@@ -31,6 +31,13 @@ const I = {
   // 名字,落到这个条目上(演算的编码:Restrict a 依赖 entry a,在 a 的注册表里登记一项)。于是作用域实例
   // 与插件任一方结束,效应都撤销;且守卫 held 保证效应撤销之前,作用域实例一项也不撤销。
   on: (event, handler, scope = null) => ({ op: "on", event, handler, scope }),
+  // 按实例集合挂子 fiber(docs/EDSL.md 10.34):scope 是 { name, ports }。对作用域 name 现有的每个实例 i
+  // (导出名 `${name}#${i}` 有可见的提供者)维持一个子 fiber,程序是 handler(i),同 on 的作用域子 fiber 依赖条目键
+  // `${name}#${i}`,put 到 ports 的落在那个条目上。语义是一个按实例编号的组件族 i ↦ handler(i) 全体装上:实例不在
+  // 的成员依赖缺席,停在 Inactive,看不见;运行时只在实例出现时才把成员实化出来(成员之后一直留着,实例再出现时
+  // 重新加载)。与 on 的区别是按电平而不是按边沿:插件之后才装、事件早已发过的实例也有成员。按谓词挑实例写在
+  // 成员的程序里:读条目键的冻结值,条件不满足就什么也不做;实例的数据变了是条目键重新提供,成员随之重新加载。
+  each: (scope, handler) => ({ op: "each", scope, handler }),
   resource: (mod, args) => ({ op: "resource", mod, args }),
   // 外部读取(errors/Async.v 的 EExt):向外部世界问请求 req,按回答继续;外部拒绝时加载失败(种类 external)
   ext: (req) => ({ op: "ext", req }),
@@ -614,6 +621,17 @@ function seal(x, cell) {
 //   - 名字写在值里:name(字符串),public(布尔,默认 false,即私有),prio(非负整数,默认 0)。公开与否是名字的
 //     一部分,私有的 "ls" 与公开的 "ls" 是两个名字,所以 public 真是名字的函数(Contrib.v 的 public : Name -> bool);
 //     没有 name 的贡献只进多重集与链,不参与表的解析。
+//   - 守卫写在值里:when(可选),是同一个键上名字是否出现的纯谓词(theories/Services/ContribGuard.v,docs/EDSL.md 10.33):
+//       g ::= true | "名字"(即 { has: "名字" },公开名)| { has: 名字, public?: 布尔,默认 true }
+//           | { not: g } | { all: [g...] } | { any: [g...] }
+//     has x 对贡献者的标记求值:x 公开时看全部生效的贡献,私有时只看本标记的。
+// 推导是 resolve ∘ effective:先求生效的贡献(effective),再在它们上面解析、排链。effective 也只取决于多重集:
+//   - 节点是 (名字, 私有名时的标记);一份贡献的节点依赖它守卫里的各个原子,原子在奇数个 not 之下是负的;
+//   - 秩按多重集现算(分层):秩 r(n) 是 n 处各贡献的各原子 r(m) + (负 ? 1 : 0) 的最大值,封顶 N(节点数),从 0 迭代
+//     到不动点;到顶的节点是坏的(在经过负边的环上,或依赖这样的环),它的贡献都不生效,读它得 unstratified(值,
+//     不是失败,与 conflict 同类);
+//   - 好的节点按秩从低到高逐层求最小不动点:同一层里只有正依赖,单调;负依赖只指向更低的层,已经定了。
+//   只有正条件时没有坏节点,结果是最小不动点,且对多重集单调(多一份贡献不会让别的贡献失效)。
 // 推导(都只取决于存活贡献的多重集,与贡献的先后无关):
 //   - resolve(读者标记 q, 名字):私有名只看标记为 q 的贡献,公开名看全部;取优先级最高的那些条目,去重后没有即
 //     absent,恰好一个即 one,否则 conflict(冲突是值,不让任何 fiber 失败),冲突各方按全序排好(parties);
@@ -627,6 +645,71 @@ function checkContribution(v) {
   if (Object.hasOwn(v, "public") && typeof v.public !== "boolean") throw new Error("contribution public must be a boolean");
   if (Object.hasOwn(v, "prio") && !(Number.isInteger(v.prio) && v.prio >= 0))
     throw new Error("contribution prio must be a non-negative integer");
+  if (Object.hasOwn(v, "when")) guardOf(v.when);
+}
+// 守卫的规范形:{ k: "true" } | { k: "has", name, public } | { k: "not", g } | { k: "and"|"or", gs }
+function guardOf(g) {
+  const bad = () => { throw new Error(`contribution guard must be true, a name, {has}, {not}, {all} or {any}: ${JSON.stringify(g)}`); };
+  if (g === undefined || g === true) return { k: "true" };
+  if (typeof g === "string") return { k: "has", name: g, public: true };
+  if (g === null || typeof g !== "object" || Array.isArray(g)) bad();
+  const ks = Object.keys(g);
+  if (Object.hasOwn(g, "has")) {
+    if (typeof g.has !== "string" || ks.some((k) => k !== "has" && k !== "public")) bad();
+    if (Object.hasOwn(g, "public") && typeof g.public !== "boolean") bad();
+    return { k: "has", name: g.has, public: g.public !== false };
+  }
+  if (ks.length !== 1) bad();
+  if (ks[0] === "not") return { k: "not", g: guardOf(g.not) };
+  if ((ks[0] === "all" || ks[0] === "any") && Array.isArray(g[ks[0]]))
+    return { k: ks[0] === "all" ? "and" : "or", gs: g[ks[0]].map(guardOf) };
+  return bad();
+}
+const nodeOf = (tag, name, pub) => (pub ? `+${name}` : `-${tag}\u0000${name}`);
+function atomsOf(g, tag, pos = true, out = []) {
+  if (g.k === "has") out.push({ node: nodeOf(tag, g.name, g.public), pos });
+  else if (g.k === "not") atomsOf(g.g, tag, !pos, out);
+  else if (g.k === "and" || g.k === "or") for (const h of g.gs) atomsOf(h, tag, pos, out);
+  return out;
+}
+function holds(E, tag, g) {
+  switch (g.k) {
+    case "true": return true;
+    case "has": return E.some((e) => e.name === g.name && e.public === g.public && (g.public || e.tag === tag));
+    case "not": return !holds(E, tag, g.g);
+    case "and": return g.gs.every((h) => holds(E, tag, h));
+    default: return g.gs.some((h) => holds(E, tag, h));
+  }
+}
+// 生效的贡献与坏节点(见上)。没有守卫时就是全部。
+function effective(es) {
+  if (es.every((e) => e.guard.k === "true")) return { eff: es, bad: new Set() };
+  for (const e of es) { e.node = nodeOf(e.tag, e.name, e.public); e.atoms = atomsOf(e.guard, e.tag); }
+  const ns = new Set(es.flatMap((e) => [e.node, ...e.atoms.map((a) => a.node)]));
+  const N = ns.size;
+  let r = new Map();
+  for (let changed = true; changed;) {
+    const r2 = new Map();
+    for (const e of es) {
+      let m = r2.get(e.node) ?? 0;
+      for (const a of e.atoms) m = Math.max(m, (r.get(a.node) ?? 0) + (a.pos ? 0 : 1));
+      r2.set(e.node, Math.min(N, m));
+    }
+    changed = [...r2].some(([n, v]) => (r.get(n) ?? 0) !== v);
+    r = r2;
+  }
+  const rank = (n) => r.get(n) ?? 0;
+  const bad = new Set([...ns].filter((n) => rank(n) === N));
+  const on = new Set();
+  for (let k = 0; k < N; k++) {
+    for (let grew = true; grew;) {
+      grew = false;
+      const E = es.filter((e) => on.has(e));
+      for (const e of es)
+        if (!on.has(e) && !bad.has(e.node) && rank(e.node) === k && holds(E, e.tag, e.guard)) { on.add(e); grew = true; }
+    }
+  }
+  return { eff: es.filter((e) => on.has(e)), bad };
 }
 // 值的规范序列化:键排序,函数一律 "<fn>"
 function canon(x) {
@@ -640,7 +723,7 @@ function entryOf(c) {
   const v = c.value;
   const rec = v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
   return { tag: c.tag, name: typeof rec.name === "string" ? rec.name : null, public: rec.public === true,
-           prio: Number.isInteger(rec.prio) ? rec.prio : 0, value: v, vkey: canon(v) };
+           prio: Number.isInteger(rec.prio) ? rec.prio : 0, value: v, vkey: canon(v), guard: guardOf(rec.when) };
 }
 // 全序:优先级高者在前,再按标记、值的规范序列化
 const ecmp = (a, b) => b.prio - a.prio || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0)
@@ -657,14 +740,19 @@ function topEntries(es) {
   });
 }
 function resolveContrib(cs, q, name, pub) {
-  const es = cs.map(entryOf).filter((e) => e.name === name && e.public === pub && (pub || e.tag === q));
+  const all = cs.map(entryOf);
+  const { eff, bad } = effective(all);
+  if (bad.has(nodeOf(q, name, pub)))
+    return { kind: "unstratified", parties: all.filter((e) => e.name === name && e.public === pub && (pub || e.tag === q))
+      .sort(ecmp).map((e) => ({ tag: e.tag, value: e.value })) };
+  const es = eff.filter((e) => e.name === name && e.public === pub && (pub || e.tag === q));
   const top = topEntries(es);
   if (top.length === 0) return { kind: "absent" };
   if (top.length === 1) return { kind: "one", tag: top[0].tag, value: top[0].value };
   return { kind: "conflict", parties: top.sort(ecmp).map((e) => ({ tag: e.tag, value: e.value })) };
 }
 function chainContrib(cs, name, pub) {
-  return cs.map(entryOf).filter((e) => e.name === name && e.public === pub).sort(ecmp)
+  return effective(cs.map(entryOf)).eff.filter((e) => e.name === name && e.public === pub).sort(ecmp)
     .map((e) => ({ tag: e.tag, value: e.value }));
 }
 
@@ -830,6 +918,37 @@ class Manager {
         f.acc.unshift({ kind: "spawn", child: m });
       }
     }
+  }
+
+  // 作用域 name 现有的实例:有可见提供者的导出名(core 模式下是绑定的键)`${name}#${i}`
+  instances(name) {
+    const pre = `${name}#`;
+    const ns = new Set();
+    if (this.scoped) {
+      for (const m of this.fibers.values()) for (const n of Object.keys(this.exportsOf(m.plugin))) if (n.startsWith(pre)) ns.add(n);
+    } else for (const k of this.bindings.keys()) if (k.startsWith(pre)) ns.add(k);
+    return [...ns].filter((n) => (this.scoped ? this.select(n).pid : this.visible(n)) !== null)
+      .map((n) => n.slice(pre.length)).sort();
+  }
+  // Active 的 fiber 上每个 each:给还没有成员的现有实例实化一个成员(一步一个)
+  _each(f) {
+    if (f.disposed) return null;
+    for (const u of f.acc) {
+      if (u.kind !== "each") continue;
+      for (const i of this.instances(u.scope.name)) {
+        if (u.members.has(i)) continue;
+        const p = f.plugin, key = `${u.scope.name}#${i}`;
+        const child = {
+          name: `${p.name}/each:${key}`, inject: [...p.inject, key], local: p.local ?? [], optional: p.optional,
+          provide: [], exports: {}, body: () => u.handler(i), scope: { key, ports: u.scope.ports ?? [] },
+        };
+        const m = this._add(child, f.id, `${f.scope}/each:${key}`);
+        u.members.set(i, m);
+        f.acc.unshift({ kind: "spawn", child: m });
+        return `each ${key}#${m}`;
+      }
+    }
+    return null;
   }
 
   visible(key) {
@@ -1008,7 +1127,7 @@ class Manager {
         return this._run(f);
       case "active":
         if (!sameView(t, f.view)) { f.phase = "unloading"; return "leave"; }
-        return null;
+        return this._each(f);
       case "unloading":
         return this._undo(f);
     }
@@ -1050,7 +1169,7 @@ class Manager {
   ask(name, req) {
     const key = `${name}\u0000${canon(req)}`;
     if (this.answers.has(key)) return this.answers.get(key);
-    const a = { settled: false, ok: false, value: undefined, why: undefined, done: null };
+    const a = { settled: false, ok: false, value: undefined, why: undefined, done: null, req };
     this.answers.set(key, a);
     const settle = (v) => {
       if (v === undefined) { a.why = "refused"; a.settled = true; return; }
@@ -1072,6 +1191,29 @@ class Manager {
   }
   forgetWorld(name) {
     for (const k of [...this.answers.keys()]) if (k.startsWith(`${name}\u0000`)) this.answers.delete(k);
+  }
+  // 运行期会改的配置(docs/EDSL.md 10.35):配置是外部世界的一部分,改了配置就是换了世界。reconfigure 把记住的
+  // 每个回答重新问一遍(names 给出时只问这些组件),回答变了的组件才 forgetWorld 并 restart 它的全部 fiber,其余
+  // 不动。所以重载的粒度是"读了变化的那一项的组件",连同依赖它所提供的键的 fiber;同一个世界下的执行照旧合流。
+  // 回答没变的组件重载了也得到同一个状态(在重命名意义下),省掉。世界给出异步回答时按变了算。返回重载了的组件名。
+  reconfigure(names = null) {
+    const changed = new Set();
+    for (const [k, a] of this.answers) {
+      const name = k.slice(0, k.indexOf("\u0000"));
+      if ((names && !names.includes(name)) || !a.settled || changed.has(name)) continue;
+      let r;
+      try { r = this.world ? this.world(name, a.req) : undefined; } catch (e) { r = undefined; }
+      const was = a.ok ? canon(a.value) : null;
+      const now = r !== null && typeof r === "object" && typeof r.then === "function" ? "<pending>"
+        : r === undefined ? null : canon(r);
+      if (was !== now) changed.add(name);
+    }
+    for (const name of changed) {
+      this.forgetWorld(name);
+      // 失败停着的(比如原来的回答是拒绝)清掉失败,按新世界重来
+      for (const f of this.fibers.values()) if (f.plugin.name === name && !this.restart(f.id)) this.reset(f.id);
+    }
+    return [...changed].sort();
   }
 
   // 名字 -> 绑定:依赖查视图里的 pid(Scoped.keyof 的 dkey);自己提供的名字查自己的键(owner 必须是自己)
@@ -1161,6 +1303,13 @@ class Manager {
         f.last = undefined;
         return `spawn ${ins.plugin.name}#${m}`;
       }
+      case "each": {
+        if (!ins.scope || typeof ins.scope.name !== "string" || !Array.isArray(ins.scope.ports ?? []))
+          return this._fail(f, "each: scope must be { name, ports }");
+        f.acc.unshift({ kind: "each", scope: ins.scope, handler: ins.handler, members: new Map() });
+        f.last = undefined;
+        return `each ${ins.scope.name}`;
+      }
       case "on": {
         f.acc.unshift({ kind: "on", event: ins.event, handler: ins.handler, scope: ins.scope });
         f.last = undefined;
@@ -1221,7 +1370,7 @@ class Manager {
         }
         break;
       }
-      case "on": break;
+      case "on": case "each": break;
       case "layer": u.undo(); u.cell.revoked = true; break;
       case "resource":
         release(u.hd);

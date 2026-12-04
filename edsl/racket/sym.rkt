@@ -79,10 +79,13 @@
          (λ (g)
            (define x (string->symbol (fresh-var! g)))
            (define xr (λ (g) `(var ,x)))
-           (define sco (and sc `(scope ,(car sc) ,(((cadr sc) xr) g) (ports ,@(caddr sc)))))
+           (define sco (and sc (if ev `(scope ,(car sc) ,(((cadr sc) xr) g) (ports ,@(caddr sc)))
+                                   `(scope ,(car sc) (ports ,@(caddr sc))))))
            (define h ((κ xr) g))
            (define rest (p g))
-           (if sco `(on ,ev ,x ,sco ,h ,rest) `(on ,ev ,x ,h ,rest))))
+           (cond [(not ev) `(each ,x ,sco ,h ,rest)]
+                 [sco `(on ,ev ,x ,sco ,h ,rest)]
+                 [else `(on ,ev ,x ,h ,rest)])))
        (λ (path args κ) (λ (g) (let*-values ([(as) (for/list ([a args]) (a g))] [(x b) (bind-var g κ)])
                                  `(resource ,path ,as ,x ,b))))
        (λ (c a b) (λ (g) (let* ([c (c g)] [a (a g)] [b (b g)]) `(if ,c ,a ,b))))
@@ -162,10 +165,13 @@
                         (p g ind d))))
        (λ (ev κ p sc) (λ (g ind d)
                      (define x (fresh-var! g))
-                     (define head (ln ind (format "yield I.on(~a, function* (~a) {" (json-str ev) x)))
-                     (define sco (and sc (format "{\"name\": ~a, \"of\": (~a) => ~a, \"ports\": ~a}"
-                                                 (json-str (car sc)) x (((cadr sc) (λ (g) x)) g)
-                                                 (js-array (caddr sc)))))
+                     (define head
+                       (if ev (ln ind (format "yield I.on(~a, function* (~a) {" (json-str ev) x))
+                           (ln ind (format "yield I.each({\"name\": ~a, \"ports\": ~a}, function* (~a) {"
+                                           (json-str (car sc)) (js-array (caddr sc)) x))))
+                     (define sco (and sc ev (format "{\"name\": ~a, \"of\": (~a) => ~a, \"ports\": ~a}"
+                                                    (json-str (car sc)) x (((cadr sc) (λ (g) x)) g)
+                                                    (js-array (caddr sc)))))
                      (define h ((κ (λ (g) x)) g (add1 ind) "return;"))
                      (define tail (if sco (format "}, ~a);" sco) "});"))
                      (append (list head) h (list (ln ind tail)) (p g ind d))))

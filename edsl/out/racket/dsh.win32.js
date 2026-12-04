@@ -36,6 +36,23 @@ const edsl_dsh_gate = {
   },
 };
 
+const edsl_dsh_each = {
+  name: "edsl-dsh-each",
+  host: "dsh",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.each({"name": "agent", "ports": ["restrict"]}, function* (x1) {
+      yield I.put("restrict", {"deny": ["edsl_demo_echo"]});
+      return;
+    });
+    return;
+  },
+};
+
 const edsl_whale_core = {
   name: "edsl-whale-core",
   host: "dsh",
@@ -1624,5 +1641,5 @@ const edsl_ops = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops };
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops };
 //# sourceMappingURL=dsh.win32.js.map

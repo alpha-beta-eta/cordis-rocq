@@ -68,6 +68,8 @@ echo "### 生命周期测试"
 node test/run.js out/racket/examples.js
 node test/run.js out/ocaml/examples.js
 node test/scope.js
+node test/each.js
+node test/config.js
 node test/why.js
 node test/keys.js out/racket/examples.js
 node test/keys.js out/ocaml/examples.js

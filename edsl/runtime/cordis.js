@@ -466,6 +466,10 @@ function makeApply(plugin, present, kx) {
           }
           case "fail":
             throw kinded(new Error(ins.why), "program");
+          case "each":
+            // 按实例集合挂子 fiber 要列出作用域现有的实例;defineScope 的宿主描述(dsh.js 的 agent)只有 alive 与 watch,
+            // 键作用域要按名字前缀列出 Cordis 的服务,适配层都还没有(docs/EDSL.md 10.34)
+            throw kinded(new Error(`each ${ins.scope?.name}: the Cordis adapter cannot list a scope's instances yet`), "program");
           default:
             throw new Error(`bad instruction ${ins.op}`);
         }
