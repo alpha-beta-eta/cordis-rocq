@@ -456,7 +456,7 @@ COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试
 
 这一节不碰 rt.js，只对拍演算自己。DIRECT-SEMANTICS.md 第 6 节借了扩展直接语义的两条检验：片段的组合次序无关；小语言的
 程序在大语言里意义不变（稳定指称）。我们只有 `KeysAsync.v` 有两种次序可比，已证相等（`ka_tables`）。第二条只证了单步
-（`kostep_conservative`、`kistep_conservative`，前提 `Unchosen`、`Resolved` 没有证明沿执行保持）和一对（`ScopedCons.v`：核心
+（`kostep_conservative`、`kistep_conservative`；前提 `Unchosen` 后来证了沿执行保持，`unchosen_reachable`，`Resolved` 没有）和一对（`ScopedCons.v`：核心
 在键里）。这里把涉及的每个步进函数抽取到同一个实例上（`ExtractCompose.v`），让每种小语言的程序与它的组合锁步执行：
 
 | 小语言 | 组合 | 组件库 |
@@ -507,7 +507,7 @@ COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试
 读法：
 
 - 键的程序在两个组合里沿每条执行都与键一样走（0 处分歧），即 `kostep_conservative`、`kistep_conservative` 的单步结论在这些
-  执行上连成了整段，`Unchosen`、`Resolved` 在这里实际保持住了。带处理器时，两边只在 `own` 上分开，也就是反应子 fiber 继承不到的时候。
+  执行上连成了整段，`Unchosen`、`Resolved` 在这里实际保持住了（`Unchosen` 后来证了：`unchosen_reachable`、`korun_conservative_init`）。带处理器时，两边只在 `own` 上分开，也就是反应子 fiber 继承不到的时候。
 - 核心程序在三个组合里的分歧完全相同，都是 `ScopedCons.v` 列出的三处：组合没有在键之外再改变核心程序的意义。
 - 可选依赖与交集生命期的程序进组合之后，只差在键本来就有的三处，加上可选依赖子 fiber 的两处（不选择、过时就等）。这两处是
   键的原则带来的，不是组合引入的新行为；要在定理里陈述"可选依赖的程序在组合里不变"，前提就得排除它们，例如要求子 fiber 的

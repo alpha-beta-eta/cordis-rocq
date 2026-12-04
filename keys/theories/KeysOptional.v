@@ -41,7 +41,7 @@
     covered here. Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool.
-From Cordis Require Import Prelude Service Calculus Preservation.
+From Cordis Require Import Prelude Service Calculus Preservation Progress CatalogExtension.
 From CordisKeys Require Import Scoped.
 Import ListNotations.
 
@@ -372,4 +372,116 @@ Section KeysOptional.
                                 (olift (obody (oprog c) (fun _ => false)))
                                 (map (fun c => (c, [])) (oreacts (oprog c))) (oinst (oprog c)).
   Proof. intros _; unfold xprog', chosen; cbn; rewrite app_nil_r; reflexivity. Qed.
+
+  (** ** Conservativity along executions *)
+
+  (** Every component the table can create has chosen nothing: spawned
+      children and handlers start as [(c, [])], whatever their parent
+      chose. *)
+  Definition Unc (x : XC) : Prop := snd (base x) = [].
+
+  Local Notation lift := (Scoped.lift N_eq_dec Σ xprog').
+  Local Notation prog' := (Scoped.prog' N_eq_dec Σ xprog').
+  Local Notation CS := (catalog_state Σ Unc).
+
+  Lemma spawnin_lift x j P d : SpawnIn Σ d (lift x j (olift P)) -> Unc d.
+  Proof.
+    revert j; induction P as [| |y a κ IH|y st Q IH|c Q IH]; intros j H; cbn in H;
+      inversion H; subst.
+    - eapply IH; eassumption.
+    - eapply IH; eassumption.
+    - reflexivity.
+    - eapply IH; eassumption.
+  Qed.
+
+  Lemma handlers_unc x i cs d :
+    In d (Scoped.handlers N_eq_dec Σ xprog' x i (map (fun c => (c, [])) cs)) -> Unc d.
+  Proof.
+    revert i; induction cs as [|c cs IH]; intros i H; cbn in H; [destruct H|].
+    destruct H as [<-|H]; [reflexivity | exact (IH (S i) H)].
+  Qed.
+
+  Lemma unc_closed : forall x d, Unc x -> Spawns Σ prog' x d -> Unc d.
+  Proof.
+    intros x d _ [H|H]; cbn in H.
+    - exact (spawnin_lift x 0 _ d H).
+    - exact (handlers_unc x 0 _ d H).
+  Qed.
+
+  Lemma cs_unchosen (γ : State) : CS γ -> Unchosen γ.
+  Proof. intros H n f Hn; exact (proj1 (H n f Hn)). Qed.
+
+  (** Re-stamping a fiber's selection or tick keeps its base and life. *)
+  Lemma cs_refiber (γ : State) n f x' :
+    CS γ -> fibers γ n = Some f -> base x' = base (fcomp f) ->
+    CS (set_fiber Σ γ n (mkFiber Σ x' (fparent f) (disposed f) (life f))).
+  Proof.
+    intros H Hn E; apply catalog_set_fiber; [exact H|].
+    destruct (H n f Hn) as [Hc Hl]; split; [unfold Unc; cbn; rewrite E; exact Hc | exact Hl].
+  Qed.
+
+  (** Every keys step of a lifted label keeps the invariant, whatever
+      optional names are declared. *)
+  Local Ltac destruct_if S := match type of S with context [if ?b then _ else _] => destruct b end.
+
+  Lemma cs_kstep (γ γ' : State) ℓ : CS γ -> kstep γ (olab ℓ) = Some γ' -> CS γ'.
+  Proof.
+    intros H S.
+    pose proof (fun γ0 γ1 l => catalog_step_preserved (key_eq_dec N_eq_dec) Σ prog' Unc unc_closed γ0 γ1 l)
+      as Pres.
+    destruct ℓ as [c|n|n|n|n|n|n|n|n|n|n|n i|n]; cbn [olab Scoped.kstep] in S;
+      try (refine (Pres γ γ' _ H _ S); exact I).
+    - destruct_if S; [discriminate|].
+      refine (Pres γ γ' _ H _ S); unfold catalog_label, Unc; cbn; reflexivity.
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct (life f) as [[z|]| | |]; try discriminate.
+      destruct (fparent f).
+      + destruct_if S; [refine (Pres γ γ' _ H _ S); exact I | discriminate].
+      + destruct_if S; [|discriminate].
+        unfold Scoped.recomp in S;
+        refine (Pres _ γ' _ _ _ S); [apply cs_refiber; [exact H | exact Hn | reflexivity] | exact I].
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct_if S; [refine (Pres γ γ' _ H _ S); exact I | discriminate].
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct_if S; [refine (Pres γ γ' _ H _ S); exact I|].
+      destruct (life f); try discriminate; injection S as <-.
+      apply catalog_set_life; [exact H | exact (proj1 (H n f Hn)) | exact I].
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct_if S; [refine (Pres γ γ' _ H _ S); exact I|].
+      destruct (life f); try discriminate; injection S as <-.
+      apply catalog_set_life; [exact H | exact (proj1 (H n f Hn)) | exact I].
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct (life f); try discriminate.
+      unfold Scoped.retick in S;
+      refine (Pres _ γ' _ _ _ S); [apply cs_refiber; [exact H | exact Hn | reflexivity] | exact I].
+  Qed.
+
+  (** With no optional dependency, the composition runs a word exactly as
+      the keys extension runs it, from every state of the invariant. *)
+  Theorem korun_conservative (γ : State) ls :
+    NoOptional -> CS γ -> korun γ ls = Scoped.krun N_eq_dec Σ xprog' γ (map olab ls).
+  Proof.
+    intros No; revert γ; induction ls as [|ℓ ls IH]; intros γ H; [reflexivity|]; cbn.
+    rewrite (kostep_conservative γ ℓ No (cs_unchosen γ H)).
+    destruct (kstep γ (olab ℓ)) as [γ'|] eqn:S; [|reflexivity].
+    exact (IH γ' (cs_kstep γ γ' ℓ H S)).
+  Qed.
+
+  Corollary korun_conservative_init ls :
+    NoOptional -> korun (@init Key Σ XC) ls = Scoped.krun N_eq_dec Σ xprog' (@init Key Σ XC) (map olab ls).
+  Proof. intros No; exact (korun_conservative _ ls No (catalog_state_init Σ Unc)). Qed.
+
+  (** [Unchosen] holds along every execution of a program without optional
+      dependencies, so [kostep_conservative] applies at every step. *)
+  Theorem unchosen_reachable (γ : State) : NoOptional -> KOReachable γ -> Unchosen γ.
+  Proof.
+    intros No [ls H]; apply cs_unchosen.
+    assert (G : forall γ0, CS γ0 -> korun γ0 ls = Some γ -> CS γ).
+    { clear H; induction ls as [|ℓ ls IH]; cbn; intros γ0 C0 H0.
+      - injection H0 as <-; exact C0.
+      - rewrite (kostep_conservative γ0 ℓ No (cs_unchosen γ0 C0)) in H0.
+        destruct (kstep γ0 (olab ℓ)) as [γ1|] eqn:S; [|discriminate].
+        exact (IH γ1 (cs_kstep γ0 γ1 ℓ C0 S) H0). }
+    exact (G _ (catalog_state_init Σ Unc) H).
+  Qed.
 End KeysOptional.

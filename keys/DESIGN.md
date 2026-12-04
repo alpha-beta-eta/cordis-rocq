@@ -435,7 +435,8 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
 |---|---|
 | `kostep_cases` | 每一步是键的一步、重新选择在场集合之后键的 `X-Begin`，或强制卸载（它是核心的一步） |
 | `kopreservation`、`kowf_reachable` | 沿每次执行保持核心不变式 `WF`（经键扩展的安全性，不用任何公理） |
-| `kostep_conservative` | 没有可选依赖、且状态满足 `Unchosen γ` 时，组合的这一步就是 `xprog'` 上键的一步，`xprog'` 即这些组件的键组件表（`xprog'_noopt`）。单步结论，没有证明 `Unchosen` 沿执行保持 |
+| `kostep_conservative` | 没有可选依赖、且状态满足 `Unchosen γ` 时，组合的这一步就是 `xprog'` 上键的一步，`xprog'` 即这些组件的键组件表（`xprog'_noopt`） |
+| `unchosen_reachable`、`korun_conservative_init` | 没有可选依赖时，每个可达状态都满足 `Unchosen`：spawn 出的和反应的子 fiber 都从 `(c, [])` 起步，不变式是 `CatalogExtension.v` 的封闭切片（组件都没选过、程序只 spawn 没选过的组件）。所以组合与键对每个标签序列给出同样的结果，拒绝也一样：`korun init ls = krun init (map olab ls)` |
 
 写的时候发现一处：子 fiber 重新加载后再 begin，若只是把可选名字的选择追加上去，选择列表每次变长，键的 `fresh` 永远
 不成立，子 fiber 再也不 begin。所以 `orecomp` 先去掉旧的可选项。假设：可选名字不同时是必需依赖（同时声明的子 fiber
@@ -467,11 +468,11 @@ begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`�
 **沿执行的测试（2026-12-03）。** `kostep_conservative`、`kistep_conservative` 是单步的。difftest/README.md"小语言在组合里"
 把键、核心、可选依赖、交集生命期的程序与组合锁步走遍有界的全部交错：键的程序在两个组合里没有分歧；核心程序只差
 `ScopedCons.v` 的三处；可选依赖的程序另差子 fiber 的两处（父 fiber 不声明的可选名读作缺席；继承来的选择过时就等），
-都是本节规则的直接后果。这是测试，不是定理。
+都是本节规则的直接后果。这是测试，不是定理；其中可选依赖一侧的前提 `Unchosen` 后来证了（`unchosen_reachable`，2026-12-04）。
 
 **没有做的**：组合的终止、进展与合流（各扩展分别有，组合上没有重证；交集生命期本来就不覆盖合流）；可选依赖一侧的
 保守性的证明（没有导出依赖的组合就是可选依赖扩展，需要 `ScopedCons.v` 那样的对应关系；上面的测试给出了它要排除的
-差别）；`Unchosen`、`Resolved` 沿执行保持的证明；三者同时组合；Cordis 适配层一侧的组合（对拍只驱动 rt.js）。
+差别）；`Resolved` 沿执行保持的证明（它不无条件成立：父 fiber 不声明反应子 fiber 用的导出依赖时，可达状态里就有未解析的继承项，对拍里 `own` 的那些分歧正是这种状态；要从 `kSub` 那样的静态条件推出，还需要"选到的作用域非空"之类的不变式）；三者同时组合；Cordis 适配层一侧的组合（对拍只驱动 rt.js）。
 
 **与 rt.js 逐步对拍**（`difftest/ExtractKeysExt.v`、`difftest/keysext/`，见 difftest/README.md "键卫生组合的对拍"）：
 `kostep` 与 `kistep` 各一个组件库，长度 4 的 268 600 次与 72 424 次运行全部一致。
