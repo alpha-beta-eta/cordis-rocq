@@ -6,3 +6,5 @@
 .*.aux
 .lia.cache
 .nia.cache
+checker-report/*.pdf
+checker-report/*.synctex.gz
