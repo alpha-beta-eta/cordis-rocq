@@ -516,15 +516,40 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | `ktstep_optional` | 处理器不看载荷、状态 `Resolved` 时，组合的这一步就是 `KeysOptional` 的一步（反应放在任一载荷上） |
 | `ktresolved_reachable`、`ktrun_optional_init` | 链接条件 `TLinked`（`Linked` 的 kSub，对必需的导出依赖、在任何在场集合下）与 `OptNotReq`（可选名不同时是必需依赖，即 `orecomp` 的假设）下，可达状态都 `Resolved`；所以处理器不看载荷时，组合对 `KeysOptional` 的每个标签序列给出同样的结果，拒绝也一样 |
 
+`KeysOptionalLive.v`（不用任何公理）：键 × 可选依赖。`orecomp` 会改 fiber 的基组件（`(c, S)` 的 `S`），`X-Step`、
+`X-Divert`、`X-Leave` 还查在场集合当前（`ofresh`），所以键的定理不能照搬，证明照键的写，新鲜性检查换成 `ofr`
+（`fresh` 与 `ofresh` 的合取），目标换成 `bt'`（在下一次 begin 会给的基组件 `obase` 上选择）。子 fiber 的基组件在
+`orecomp` 时会变，固定的表记不下它从哪里来，所以照 `KeysIntersectLive` 用从状态读出的表：处理器列表补上现有子 fiber
+的基组件（`tableK (rsP γ)`）。不变式 `OKInv`：这张表上的 `KTInv`，加基组件层的 spawn 来历 `OSpawnProv`，对任一包含
+程序体 spawn（任何在场集合下）与处理器的关系 `Sp` 陈述（`OSpawns` 是最小的那个）。
+
+| 定理 | 内容 |
+|---|---|
+| `kostep_cases'` | 每一步是键的一步、`orecomp` 之后键的 `X-Begin`，或在场集合过时时的强制卸载 |
+| `si_orecomp` | `OptNotReq` 下 `orecomp` 保持 `SI`：子 fiber 的选择仍是从父 fiber 继承的 |
+| `okinv_step`、`okinv_reachable` | `OptNotReq` 下每一步保持 `OKInv`，可达状态都满足 |
+| `expected_stable`、`stable_fiber'` | 秩不高于走步 fiber 的 fiber，其期望的在场集合、`ofr`、`bt'`、目标都不变：根读可选名的 `select`（提供者秩更低），子读父 fiber 的选择（一步不改） |
+| `kophi_refiber` | 重选一个 Inactive fiber（`orecomp`、`recomp`）不改度量 |
+| `kophi_drop`、`kotermination`、`kotermination_reachable`、`kono_infinite_run` | `OptNotReq` 与秩义务 `OAbove`（沿提供、到必需与可选的依赖者、沿 `Sp` 上升）下，`kostep` 的生命周期步单独终止 |
+| `koquiet_settled`、`koquiet_settled_reachable` | 再加静态义务 `OSub`（父组件把所 spawn 的组件的必需导出名声明为必需），没有生命周期步可走的状态是 `kosettled` 的：没有 Loading、Unloading，Active 的在目标上且两种选择都当前，Inactive 的没有被 dispose，没有错误的话两种都选后没有目标 |
+
+`KeysTripleLive.v`（唯一的公理是函数外延性，来自 `own_resolved`）：三者组合的生命周期步在每个 `Resolved` 状态上就是
+没有处理器的组件（`oprogE None`）上 `KeysOptional` 的一步（`ktstep_core_kostep`），所以用上面的结果，`Sp` 取
+`TSpawns`（程序体在任何在场集合下 spawn 的，加处理器族的每个实例）；载荷 `e` 处的反应是处理器列表延长了的表上键的
+反应。不变式 `TTInv`：`oprogE None` 与 `TSpawns` 上的 `OKInv`，加 `KeysIntersect` 的切片 `RS`。
+
+| 定理 | 内容 |
+|---|---|
+| `ttinv_step`、`ttinv_reachable` | `TLinked` 与 `OptNotReq` 下每一步（反应也算）保持 `TTInv` |
+| `kttermination`、`kttermination_reachable`、`ktno_infinite_run` | 再加秩义务（`oprogE None`、`TSpawns` 上的 `OAbove`），组合的生命周期步单独终止 |
+| `ktquiet_settled`、`ktquiet_settled_reachable` | 同样前提下（`TLinked` 给出 `OSub`），没有生命周期步可走的状态是 `kosettled` 的 |
+
 外部读取没有写进三者的组合：它是按世界展开程序体，与两种造表方式都可交换（同 `KeysAsync.unfold_elift`），但没有写出。
 
 **没有做的**：
 
-- 键 × 可选依赖的终止、进展与合流。强制卸载由在场集合过时触发（根 fiber 的某个可选名变得可解析），这时键的 `fresh`
-  可能仍然成立：它不是键的一步，`ScopedTerm` 的度量（固定读键的 `fresh` 与 `bt`）在这一步不下降，进展、合流的秩归纳
-  也要把"在场集合当前"加进 settled。需要把 `ScopedTerm`、`ScopedProgress` 的度量与归纳按新鲜性检查参数化（新鲜性取
-  键的 `fresh` 与 `ofresh` 的合取，`bt` 先 `orecomp` 再选择），并对可选名补上 `select` 的稳定性（秩沿可选边也上升），
-  没有做。三者组合的终止、进展、合流同样没有做；交集一侧的合流本来就不覆盖。
+- 键 × 可选依赖的合流，三者组合的合流。`ScopedConf` 的论证固定 fiber 的基组件（`KStatic`），`orecomp` 会改它的
+  在场集合，两个终态的在场集合要并进按秩的归纳里一起证相同，没有做；交集一侧的合流本来就不覆盖。
 - 可选依赖一侧的保守性（没有导出依赖时组合就是 `Ext/Optional.v`）。路线是把 `ScopedCons.v` 用在表 `xprog'` 上
   （`NoPriv`、`NoLocal` 成立，`kSub` 对 `(c', [])` 的子组件平凡），再把 `bprog xprog'` 认作 `Optional.prog'`，并在对应
   关系下把 `orecomp`/`ofresh` 对上 `Optional.recomp`/`fresh`：根 fiber 上，名字至多一个提供者时"有唯一胜出者"即"可见"；

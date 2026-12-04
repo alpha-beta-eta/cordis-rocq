@@ -22,4 +22,6 @@ theories/KeysIntersect.v
 theories/KeysAsyncLive.v
 theories/KeysIntersectLive.v
 theories/KeysTriple.v
+theories/KeysOptionalLive.v
+theories/KeysTripleLive.v
 theories/ExamplesConf.v

@@ -45,7 +45,8 @@
       handlers that do not look at the payload the composition runs every
       word of [KeysOptional] as [KeysOptional] does, refusal included.
 
-    Not covered: termination, progress and confluence of the composition.
+    Termination and progress are in [KeysTripleLive.v]; confluence is not
+    covered.
     External reads ([KeysAsync]) are a per-world unfolding of bodies, which
     commutes with both table constructions as [KeysAsync.unfold_elift]
     does with the keys one; it is not written out. Nothing in the core imports this file. *)

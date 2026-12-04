@@ -37,8 +37,8 @@
       the components (the keys extension is a fragment of the
       composition, with the same steps).
 
-    Termination, progress and confluence of the composition are not
-    covered here. Nothing in the core imports this file. *)
+    Termination and progress are in [KeysOptionalLive.v]; confluence is
+    not covered. Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool.
 From Cordis Require Import Prelude Service Calculus Preservation Progress CatalogExtension.
