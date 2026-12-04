@@ -36,13 +36,21 @@
       which the keys extension's link check asks) and handlers do not look
       at the payload, a step is the keys step of the one table
       ([kstep_tablesE]: no rule but the reaction reads handlers).
+    - [resolved_reachable], [kirun_conservative_init]: under the link
+      condition [Linked] (what a component spawns, and its handlers at any
+      payload, depend through the exported namespace only on names it
+      declares), every reachable state is [Resolved]; so with handlers that
+      do not look at the payload, the composition runs every word of the
+      keys calculus as the keys calculus does, refusal included. The
+      invariant is the guarded slice of [CatalogExtension.v]: a root is
+      inserted with nothing selected and only becomes ready at its begin.
 
     Containment, recovery and liveness ([effect_within], [irecovery],
     [itermination] of the intersection extension) are not re-proved for
     the composition. Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool.
-From Cordis Require Import Prelude Service Calculus Preservation.
+From Cordis Require Import Prelude Service Calculus Preservation Progress CatalogExtension.
 From CordisKeys Require Import Scoped.
 Import ListNotations.
 
@@ -246,4 +254,243 @@ Section KeysIntersect.
       exact (kstep_tablesE None (Some e0) γ ℓ NR).
     - intros n i e ->; cbn [kistep]; rewrite (t_agrees e); reflexivity.
   Qed.
+
+  (** ** [Resolved] along executions *)
+
+  (** [Resolved] does not hold by itself: a child inherits [[]] for an
+      exported name its parent does not declare. The link condition: what
+      a component spawns, and what its handlers become at any payload,
+      depends through the exported namespace only on names the component
+      declares itself (the keys extension's [kSub], for handlers too). *)
+  Local Notation gl := (Scoped.globals Σ tableN).
+
+  Definition Linked : Prop :=
+    (forall c d, SpawnIn Σ d (ibody (iprog c)) -> incl (gl d) (gl c)) /\
+    (forall c h e, In h (ireacts (iprog c)) -> incl (gl (h e)) (gl c)).
+
+  Definition rsel (s : Scoped.Env) : Prop := forallb (fun p => negb (unresolved p)) s = true.
+
+  (** The slice: every entry of the selection is resolved, and the scope is
+      not empty (a fiber's scope never is). Ready: the selection names
+      every exported dependency, which holds from the first begin on. *)
+  Definition rold (x : XC) : Prop := rsel (sel x) /\ scope x <> [].
+  Definition rready (x : XC) : Prop := incl (gl (base x)) (map fst (sel x)).
+
+  Local Notation RS := (gstate Σ rold rready).
+
+  Lemma globals_tableE xo c : Scoped.globals Σ (tableE xo) c = gl c.
+  Proof. reflexivity. Qed.
+
+  Lemma lift_spawn xo x d Q :
+    SpawnIn Σ d Q -> forall j P, Q = Scoped.lift N_eq_dec Σ (tableE xo) x j P ->
+    exists s c, d = Scoped.child N_eq_dec Σ (tableE xo) x s c /\ SpawnIn Σ c P.
+  Proof.
+    induction 1; intros j P0 Eq; destruct P0; cbn in Eq; try discriminate; injection Eq; intros; subst.
+    - eexists _, _; split; [reflexivity | apply spi_here].
+    - edestruct (IHSpawnIn j _ eq_refl) as (s & c' & -> & Hc).
+      exists s, c'; split; [reflexivity | eapply spi_op; exact Hc].
+    - edestruct (IHSpawnIn j _ eq_refl) as (s & c' & -> & Hc).
+      exists s, c'; split; [reflexivity | apply spi_prov; exact Hc].
+    - edestruct (IHSpawnIn (S j) _ eq_refl) as (s & c' & -> & Hc).
+      exists s, c'; split; [reflexivity | apply spi_spawn; exact Hc].
+  Qed.
+
+  Lemma handlers_spawn xo x i cs d :
+    In d (Scoped.handlers N_eq_dec Σ (tableE xo) x i cs) ->
+    exists s c, d = Scoped.child N_eq_dec Σ (tableE xo) x s c /\ In c cs.
+  Proof.
+    revert i; induction cs as [|c cs IH]; intros i H; cbn in H; [destruct H|].
+    destruct H as [<-|H].
+    - exists (Re i (tick x)), c; split; [reflexivity | left; reflexivity].
+    - destruct (IH (S i) H) as (s & c' & -> & Hc); exists s, c'; split; [reflexivity | right; exact Hc].
+  Qed.
+
+  Lemma assoc_resolved y e :
+    rsel e -> In y (map fst e) -> exists s, Scoped.assoc N_eq_dec y e = Some s /\ s <> [].
+  Proof.
+    unfold rsel; induction e as [|[y0 s0] e IH]; cbn; [intros _ []|].
+    intros H Hin; apply andb_true_iff in H as [H0 He].
+    unfold Scoped.neqb; destruct (N_eq_dec y y0) as [->|Ne].
+    - exists s0; split; [reflexivity|]. intros ->; discriminate.
+    - apply IH; [exact He|]. destruct Hin as [->|Hin]; [contradiction Ne; reflexivity | exact Hin].
+  Qed.
+
+  (** A child of a ready component in the slice is in the slice and ready. *)
+  Lemma child_rold xo x s c :
+    rold x -> rready x -> incl (gl c) (gl (base x)) ->
+    rold (Scoped.child N_eq_dec Σ (tableE xo) x s c) /\ rready (Scoped.child N_eq_dec Σ (tableE xo) x s c).
+  Proof.
+    intros [Rx _] Hx Hc; unfold Scoped.child, Scoped.inherit, rold, rready; cbn [sel scope base].
+    rewrite globals_tableE.
+    split; [split; [|discriminate]|].
+    - unfold rsel; apply forallb_forall; intros p Hp.
+      apply in_map_iff in Hp as (y & <- & Hy).
+      destruct (assoc_resolved y (sel x) Rx (Hx y (Hc y Hy))) as (s0 & Ey & Ns).
+      cbn; unfold Scoped.assoc_or; rewrite Ey; destruct s0; [contradiction Ns; reflexivity | reflexivity].
+    - rewrite map_map, map_id; apply incl_refl.
+  Qed.
+
+  Lemma rclosed (L : Linked) xo :
+    forall c d, rold c -> rready c -> Spawns Σ (Scoped.prog' N_eq_dec Σ (tableE xo)) c d -> rold d /\ rready d.
+  Proof.
+    intros x d Ox Rx [H|H]; cbn in H.
+    - destruct (lift_spawn xo x d _ H 0 _ eq_refl) as (s & c & -> & Hc).
+      exact (child_rold xo x s c Ox Rx (proj1 L _ _ Hc)).
+    - destruct (handlers_spawn xo x 0 _ d H) as (s & c & -> & Hc).
+      apply child_rold; [exact Ox | exact Rx|].
+      destruct xo as [e|]; [|destruct Hc].
+      apply in_map_iff in Hc as (h & <- & Hh); exact (proj2 L _ h e Hh).
+  Qed.
+
+  Lemma omap_In' {A B : Type} (g : A -> option B) l b :
+    In b (Scoped.omap g l) -> exists a, In a l /\ g a = Some b.
+  Proof.
+    induction l as [|a l IH]; cbn; [intros []|].
+    destruct (g a) as [b'|] eqn:Eg.
+    - intros [<-|H]; [exists a; auto | destruct (IH H) as (a' & ? & ?); exists a'; auto].
+    - intros H; destruct (IH H) as (a' & ? & ?); exists a'; auto.
+  Qed.
+
+  (** A selected scope is some fiber's scope. *)
+  Lemma select_scope xo (γ : State) y s :
+    Scoped.select N_eq_dec Σ (tableE xo) γ y = Some s ->
+    exists m f, fibers γ m = Some f /\ scope (fcomp f) = s.
+  Proof.
+    unfold Scoped.select; cbv zeta; intros H.
+    match type of H with context [match filter ?p ?l with _ => _ end] =>
+      destruct (filter p l) as [|[s0 p0] [|q r]] eqn:Ef; try discriminate; injection H; intros; subst;
+      assert (Hin : In (s, p0) (filter p l)) by (rewrite Ef; left; reflexivity) end.
+    apply filter_In in Hin as [Hin _].
+    apply omap_In' in Hin as (m & _ & Hm).
+    unfold Scoped.candidate in Hm.
+    destruct (fibers γ m) as [f|] eqn:Hf; [|discriminate].
+    destruct (Scoped.nmem _ _ _); [|discriminate].
+    destruct (visible _ _ _); [|discriminate].
+    injection Hm; intros; subst; exists m, f; auto.
+  Qed.
+
+  Lemma rs_resolved (γ : State) : RS γ -> Resolved γ.
+  Proof. intros H n f Hn; exact (proj1 (proj1 (H n f Hn))). Qed.
+
+  (** A root's chosen selection is resolved and names every exported
+      dependency. *)
+  Lemma choose_ok xo (γ : State) c :
+    RS γ -> Scoped.all_selected N_eq_dec Σ (tableE xo) γ c = true ->
+    rsel (Scoped.choose N_eq_dec Σ (tableE xo) γ c) /\
+    incl (gl c) (map fst (Scoped.choose N_eq_dec Σ (tableE xo) γ c)).
+  Proof.
+    intros H A; unfold Scoped.choose; split.
+    - unfold rsel; apply forallb_forall; intros p Hp.
+      apply in_map_iff in Hp as (y & <- & Hy).
+      unfold Scoped.all_selected in A; rewrite forallb_forall in A.
+      specialize (A y Hy); unfold Scoped.selected in A.
+      destruct (Scoped.select N_eq_dec Σ (tableE xo) γ y) as [s|] eqn:Es; [|discriminate].
+      destruct (select_scope xo γ y s Es) as (m & f & Hf & <-).
+      destruct (H m f Hf) as ((_ & Ns) & _).
+      cbn; destruct (scope (fcomp f)); [contradiction Ns; reflexivity | reflexivity].
+    - rewrite map_map, map_id; apply incl_refl.
+  Qed.
+
+  Lemma rs_refiber (γ : State) n f x' :
+    RS γ -> fibers γ n = Some f -> rold x' -> rready x' ->
+    RS (set_fiber Σ γ n (mkFiber Σ x' (fparent f) (disposed f) (life f))).
+  Proof.
+    intros H Hn O R; apply gset_fiber; [exact H|].
+    destruct (H n f Hn) as (_ & _ & Hl); split; [exact O | split; [left; exact R | exact Hl]].
+  Qed.
+
+  Lemma rs_ready (γ : State) n f :
+    RS γ -> fibers γ n = Some f -> (forall z, life f <> Inactive Σ z) -> rready (fcomp f).
+  Proof. intros H Hn Hz; exact (gready Σ rold rready f (H n f Hn) Hz). Qed.
+
+  Local Ltac destruct_if S := match type of S with context [if ?b then _ else _] => destruct b eqn:? end.
+
+  (** Every keys step, under either table, keeps the slice. *)
+  Lemma rs_kstep (L : Linked) xo (γ γ' : State) ℓ : RS γ -> kstepE xo γ ℓ = Some γ' -> RS γ'.
+  Proof.
+    intros H S.
+    pose proof (fun γ0 γ1 l => gstep_preserved (key_eq_dec N_eq_dec) Σ (Scoped.prog' N_eq_dec Σ (tableE xo))
+                                 rold rready (rclosed L xo) γ0 γ1 l) as Pres.
+    destruct ℓ as [c|n|n|n|n|n|n|n|n|n|n|n i|n]; cbn [Scoped.kstep] in S;
+      try (refine (Pres γ γ' _ H _ S); exact I).
+    - destruct_if S; [discriminate|].
+      refine (Pres γ γ' _ H _ S); cbn; split; [reflexivity | discriminate].
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct (life f) as [[z|]| | |] eqn:Hl; try discriminate.
+      destruct (fparent f) as [q|] eqn:Hp.
+      + destruct_if S; [|discriminate].
+        refine (Pres γ γ' _ H _ S); cbn; intros f0 Ef; rewrite Hn in Ef; injection Ef as <-.
+        destruct (H n f Hn) as (_ & [R|(Np & _)] & _); [exact R | congruence].
+      + destruct (Scoped.all_selected N_eq_dec Σ (tableE xo) γ (base (fcomp f))) eqn:A; [|discriminate].
+        destruct (choose_ok xo γ _ H A) as [Cs Ci].
+        unfold Scoped.recomp in S; refine (Pres _ γ' _ _ _ S).
+        * apply rs_refiber; [exact H | exact Hn | split; [exact Cs | exact (proj2 (proj1 (H n f Hn)))] | exact Ci].
+        * cbn; unfold fupd; rewrite Nat.eqb_refl; intros f0 Ef; injection Ef as <-; exact Ci.
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct_if S; [refine (Pres γ γ' _ H _ S); exact I | discriminate].
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct_if S; [refine (Pres γ γ' _ H _ S); exact I|].
+      destruct (life f) eqn:Hl; try discriminate; injection S as <-.
+      apply gset_life; [exact H | exact (proj1 (H n f Hn)) | | exact I].
+      apply (rs_ready γ n f H Hn); intros z Ez; congruence.
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct_if S; [refine (Pres γ γ' _ H _ S); exact I|].
+      destruct (life f) eqn:Hl; try discriminate; injection S as <-.
+      apply gset_life; [exact H | exact (proj1 (H n f Hn)) | | exact I].
+      apply (rs_ready γ n f H Hn); intros z Ez; congruence.
+    - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
+      destruct (life f) eqn:Hl; try discriminate.
+      unfold Scoped.retick in S; refine (Pres _ γ' _ _ _ S); [|exact I].
+      apply rs_refiber; [exact H | exact Hn | exact (proj1 (H n f Hn)) |].
+      apply (rs_ready γ n f H Hn); intros z Ez; congruence.
+  Qed.
+
+  Lemma rs_kistep (L : Linked) (γ γ' : State) ℓ : RS γ -> kistep γ ℓ = Some γ' -> RS γ'.
+  Proof.
+    intros H S.
+    destruct (kistep_cases γ γ' ℓ S) as [(x & l & S')|(n & f & Hn & _ & S')].
+    - exact (rs_kstep L x γ γ' l H S').
+    - rewrite (own_resolved γ n f (rs_resolved γ H) Hn) in S'.
+      exact (rs_kstep L None γ γ' _ H S').
+  Qed.
+
+  (** Under the link condition, [Resolved] holds along every execution, so
+      [kistep_conservative] applies at every step. *)
+  Theorem resolved_reachable (γ : State) : Linked -> KIReachable γ -> Resolved γ.
+  Proof.
+    intros L [ls H]; apply rs_resolved.
+    assert (G : forall γ0, RS γ0 -> kirun γ0 ls = Some γ -> RS γ).
+    { clear H; induction ls as [|ℓ ls IH]; cbn; intros γ0 R0 H0.
+      - injection H0 as <-; exact R0.
+      - destruct (kistep γ0 ℓ) as [γ1|] eqn:S; [|discriminate].
+        exact (IH γ1 (rs_kistep L γ0 γ1 ℓ R0 S) H0). }
+    exact (G _ (gstate_init Σ rold rready) H).
+  Qed.
+
+  (** A keys label as a label of the composition: a reaction at payload
+      [e0], every other label as it is. *)
+  Definition kembed (e0 : E) (ℓ : @Label C) : KILabel :=
+    match ℓ with
+    | OReact n i => KReact n i e0
+    | _ => KCore ℓ
+    end.
+
+  (** Under the link condition, with handlers that do not look at the
+      payload, the composition runs every word of the keys calculus over
+      [t] as [t] runs it: the same result, refusal included. *)
+  Theorem kirun_conservative (e0 : E) (γ : State) ls :
+    Linked -> RS γ -> kirun γ (map (kembed e0) ls) = Scoped.krun N_eq_dec Σ t γ ls.
+  Proof.
+    intros L; revert γ; induction ls as [|ℓ ls IH]; intros γ H; [reflexivity|]; cbn [map kirun Scoped.krun].
+    assert (Eq : kistep γ (kembed e0 ℓ) = Scoped.kstep N_eq_dec Σ t γ ℓ).
+    { destruct (kistep_conservative e0 γ ℓ (rs_resolved γ H)) as [A B].
+      destruct ℓ; cbn [kembed]; try (apply A; intros ? ? ?; discriminate).
+      apply B; reflexivity. }
+    rewrite <- Eq. destruct (kistep γ (kembed e0 ℓ)) as [γ'|] eqn:S; [|reflexivity].
+    exact (IH γ' (rs_kistep L γ γ' _ H S)).
+  Qed.
+
+  Corollary kirun_conservative_init (e0 : E) ls :
+    Linked -> kirun (@init Key Σ XC) (map (kembed e0) ls) = Scoped.krun N_eq_dec Σ t (@init Key Σ XC) ls.
+  Proof. intros L; exact (kirun_conservative e0 _ ls L (gstate_init Σ rold rready)). Qed.
 End KeysIntersect.

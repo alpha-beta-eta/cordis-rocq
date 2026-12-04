@@ -102,7 +102,7 @@ sh build.sh
 | `StateInv.v`, `Episode.v` | confluence parts 1–2: the single-run invariant; ideal traces |
 | `StateConf.v`, `SpawnConf.v` | confluence parts 3–4: service states without spawn; systems with spawn |
 | `Dynamic.v` | confluence part 5: orchestration interleaved with lifecycle steps; static assembly |
-| `CatalogExtension.v` | exact Core prefix replay across catalog additions outside a slice closed under startup spawns and reactions; replay across a single catalog switch |
+| `CatalogExtension.v` | exact Core prefix replay across catalog additions outside a slice closed under startup spawns and reactions; replay across a single catalog switch; a guarded slice, closed only from components that are ready, kept by every step (`gstep_preserved`) |
 | `Runtime.v` | runtime effects: a reaction is a child fiber; disposing it is exact |
 | `Compose.v` | bundled service hypotheses, the generic confluence theorem, sums of services |
 | `Bridge.v` | §3 to §4: §3.1 read up to ≃ and partially; programs as effect functions (⟦·⟧); key commutativity (Def 44) implies the calculus's hypotheses |

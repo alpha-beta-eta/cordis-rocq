@@ -455,7 +455,8 @@ begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`�
 | `kistep_cases` | 每一步是某张表上键的一步，可能在 `own` 之后 |
 | `kstep_tablesE` | 反应以外的规则不读处理器：两张表上的键步相同（按定义展开即得） |
 | `kipreservation`、`kiwf_reachable` | 沿每次执行保持 `WF`（不用任何公理） |
-| `kistep_conservative` | 状态中没有未解析的继承项（`Resolved γ`：反应子 fiber 用到的导出依赖都从父 fiber 继承到了）、处理器不看载荷时，键的这一步是组合的一步。单步结论：`Resolved` 是状态谓词，没有证明它沿执行保持，也没有证明它由 `kSub` 推出 |
+| `kistep_conservative` | 状态中没有未解析的继承项（`Resolved γ`：反应子 fiber 用到的导出依赖都从父 fiber 继承到了）、处理器不看载荷时，键的这一步是组合的一步 |
+| `resolved_reachable`、`kirun_conservative_init` | 在链接条件 `Linked` 下（组件 spawn 的子组件、它的处理器在任何载荷下，经导出名空间依赖的名字都是它自己声明的，即把 `kSub` 也用到处理器上），每个可达状态都满足 `Resolved`；所以处理器不看载荷时，组合对键的每个标签序列（反应放在任一载荷上）给出与键同样的结果，拒绝也一样。不变式是 `CatalogExtension.v` 新加的带守卫的切片（`gstep_preserved`）：根插入时什么都没选，到 begin 时才"就绪"（选择覆盖全部导出依赖），只有就绪的组件才保证子组件留在切片里；另需"选到的作用域非空"，它来自 fiber 的作用域都非空 |
 
 **与 rt.js 的对照**（docs/EDSL.md 10.18 说"还没有形式化的组合"的两条）：
 
@@ -468,11 +469,11 @@ begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`�
 **沿执行的测试（2026-12-03）。** `kostep_conservative`、`kistep_conservative` 是单步的。difftest/README.md"小语言在组合里"
 把键、核心、可选依赖、交集生命期的程序与组合锁步走遍有界的全部交错：键的程序在两个组合里没有分歧；核心程序只差
 `ScopedCons.v` 的三处；可选依赖的程序另差子 fiber 的两处（父 fiber 不声明的可选名读作缺席；继承来的选择过时就等），
-都是本节规则的直接后果。这是测试，不是定理；其中可选依赖一侧的前提 `Unchosen` 后来证了（`unchosen_reachable`，2026-12-04）。
+都是本节规则的直接后果。这是测试，不是定理；后来两个前提都证了沿执行保持（2026-12-04）：`Unchosen` 无条件（`unchosen_reachable`），`Resolved` 在链接条件下（`resolved_reachable`）。
 
 **没有做的**：组合的终止、进展与合流（各扩展分别有，组合上没有重证；交集生命期本来就不覆盖合流）；可选依赖一侧的
 保守性的证明（没有导出依赖的组合就是可选依赖扩展，需要 `ScopedCons.v` 那样的对应关系；上面的测试给出了它要排除的
-差别）；`Resolved` 沿执行保持的证明（它不无条件成立：父 fiber 不声明反应子 fiber 用的导出依赖时，可达状态里就有未解析的继承项，对拍里 `own` 的那些分歧正是这种状态；要从 `kSub` 那样的静态条件推出，还需要"选到的作用域非空"之类的不变式）；三者同时组合；Cordis 适配层一侧的组合（对拍只驱动 rt.js）。
+差别）；`Resolved` 不在链接条件下时的刻画（父 fiber 不声明反应子 fiber 用的导出依赖时，可达状态里就有未解析的继承项，`own` 正是为它设的，对拍里 `own` 的那些分歧就是这种状态）；三者同时组合；Cordis 适配层一侧的组合（对拍只驱动 rt.js）。
 
 **与 rt.js 逐步对拍**（`difftest/ExtractKeysExt.v`、`difftest/keysext/`，见 difftest/README.md "键卫生组合的对拍"）：
 `kostep` 与 `kistep` 各一个组件库，长度 4 的 268 600 次与 72 424 次运行全部一致。

@@ -293,3 +293,182 @@ Print Assumptions Cordis.CatalogExtension.catalog_run_init.
 Print Assumptions Cordis.CatalogExtension.catalog_switch.
 Print Assumptions Cordis.CatalogExtension.catalog_quiet.
 Print Assumptions Cordis.CatalogExtension.catalog_step_preserved.
+
+(** * A guarded slice
+
+    Some slices are closed only from components that are ready: a
+    component may create children inside the slice once it has begun, but
+    not before. The invariant asks readiness of every fiber that has begun
+    or has a parent, and the orchestrator's [L-Begin] must find the fiber
+    ready ([glabel]); the rest is as above. *)
+Section GuardedSlice.
+  Context {K C : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Sigma : Service) (prog : C -> @Component K Sigma C).
+  Context (old ready : C -> Prop).
+  Hypothesis gclosed : forall c d, old c -> ready c -> Spawns Sigma prog c d -> old d /\ ready d.
+
+  Local Notation State := (@State K Sigma C).
+  Local Notation Fiber := (@Fiber K Sigma C).
+  Local Notation Life := (@Life K Sigma C).
+  Local Notation Prog := (@Prog K Sigma C).
+  Local Notation Label := (@Label C).
+  Local Notation fibers := (fibers Sigma).
+  Local Notation comp := (comp Sigma).
+  Local Notation parent := (parent Sigma).
+  Local Notation life := (life Sigma).
+
+  Definition gprogram (p : Prog) : Prop := forall c, SpawnIn Sigma c p -> old c /\ ready c.
+
+  Definition glife (l : Life) : Prop :=
+    match l with
+    | Loading _ p _ _ => gprogram p
+    | _ => True
+    end.
+
+  (** Ready, unless an inserted root that is Inactive. *)
+  Definition gfiber (f : Fiber) : Prop :=
+    old (comp f) /\
+    (ready (comp f) \/ (parent f = None /\ exists z, life f = Inactive Sigma z)) /\
+    glife (life f).
+
+  Definition gstate (s : State) : Prop := forall n f, fibers s n = Some f -> gfiber f.
+
+  Definition glabel (s : State) (l : Label) : Prop :=
+    match l with
+    | OInsert c => old c
+    | LBegin n => forall f, fibers s n = Some f -> ready (comp f)
+    | _ => True
+    end.
+
+  Lemma gstate_init : gstate (@init K Sigma C).
+  Proof. intros n f H; discriminate. Qed.
+
+  Lemma gready f : gfiber f -> (forall z, life f <> Inactive Sigma z) -> ready (comp f).
+  Proof. intros (_ & [R|(_ & z & E)] & _) H; [exact R | contradiction (H z E)]. Qed.
+
+  Lemma gupdate s n ofib :
+    gstate s -> (forall f, ofib = Some f -> gfiber f) ->
+    gstate (with_fibers Sigma s (fupd Sigma (fibers s) n ofib)).
+  Proof.
+    intros Hs Ho m f Hf. cbn [with_fibers fibers] in Hf. unfold fupd in Hf.
+    destruct (Nat.eqb m n); [now apply Ho | now apply (Hs m)].
+  Qed.
+
+  Lemma gset_fiber s n f : gstate s -> gfiber f -> gstate (set_fiber Sigma s n f).
+  Proof. intros Hs Hf. apply gupdate; [exact Hs|]. now intros ? [= <-]. Qed.
+
+  Lemma gset_life s n f l :
+    gstate s -> old (comp f) -> ready (comp f) -> glife l -> gstate (set_life Sigma s n f l).
+  Proof.
+    intros Hs Ho Hr Hl. apply gset_fiber; [exact Hs|].
+    split; [exact Ho | split; [left; exact Hr | exact Hl]].
+  Qed.
+
+  Lemma gundo s s' n f u acc w err :
+    gstate s -> old (comp f) -> ready (comp f) ->
+    undo_step K_eq_dec Sigma s n f u acc w err = Some s' -> gstate s'.
+  Proof.
+    intros Hs Ho Hr Hu. destruct u; cbn [undo_step] in Hu.
+    all: repeat match type of Hu with
+      | context [match ?r with _ => _ end] => destruct r
+      end; try discriminate.
+    all: injection Hu as <-; apply gset_life; [exact Hs | exact Ho | exact Hr | exact I].
+  Qed.
+
+  Lemma gload s n f p acc w :
+    gstate s -> old (comp f) -> ready (comp f) -> gprogram p ->
+    gstate (load_step K_eq_dec Sigma prog s n f p acc w).
+  Proof.
+    intros Hs Ho Hr Hp. destruct p as [| |k a next|k st p|d p]; cbn [load_step].
+    - now apply gset_life.
+    - now apply gset_life.
+    - destruct (if kmem K_eq_dec k (deps Sigma (prog (comp f))) then lookup_view K_eq_dec k w
+                else match binds Sigma s k with
+                     | Some b => if Nat.eqb (owner Sigma b) n then Some (pid Sigma b) else None
+                     | None => None
+                     end) as [r|].
+      2: now apply gset_life.
+      destruct (binds Sigma s k) as [b|]; [|now apply gset_life].
+      destruct (Nat.eqb (pid Sigma b) r); [|now apply gset_life].
+      destruct (run a (Calculus.next Sigma s) (bst Sigma b)) as [[[value undo] result]|].
+      + apply gset_life; [exact Hs|exact Ho|exact Hr|].
+        intros c H. apply Hp. eapply spi_op. exact H.
+      + now apply gset_life.
+    - destruct (kmem K_eq_dec k (provs Sigma (prog (comp f)))); [|now apply gset_life].
+      destruct (binds Sigma s k); [now apply gset_life|].
+      apply gset_life; [exact Hs|exact Ho|exact Hr|].
+      intros c H. apply Hp. now apply spi_prov.
+    - destruct (conflict K_eq_dec Sigma prog s d); [now apply gset_life|].
+      assert (Hd : old d /\ ready d) by (apply Hp; constructor).
+      apply gset_life; [| exact Ho | exact Hr |].
+      + apply gupdate; [exact Hs|]. intros ? [= <-].
+        split; [exact (proj1 Hd)|]. split; [left; exact (proj2 Hd) | exact I].
+      + intros c H. apply Hp. now apply spi_spawn.
+  Qed.
+
+  Theorem gstep_preserved s s' l :
+    gstate s -> glabel s l -> step K_eq_dec Sigma prog s l = Some s' -> gstate s'.
+  Proof.
+    intros Hs Hl Hstep.
+    destruct l as [c|n|n|n|n|n|n|n|n|n|n|n i|n]; cbn [step glabel] in Hstep, Hl.
+    all: try (destruct (fibers s n) as [f|] eqn:Hf; [|discriminate];
+              destruct (Hs _ _ Hf) as (Ho & Hr & HL)).
+    - destruct (conflict K_eq_dec Sigma prog s c); [discriminate|].
+      injection Hstep as <-. apply gupdate; [exact Hs|].
+      intros ? [= <-]. split; [exact Hl|].
+      split; [right; split; [reflexivity | eexists; reflexivity] | exact I].
+    - injection Hstep as <-. apply gset_fiber; [exact Hs|].
+      split; [exact Ho | split; [exact Hr | exact HL]].
+    - destruct (life f) as [[err|]| | |] eqn:Life; try discriminate.
+      injection Hstep as <-. apply gset_fiber; [exact Hs|]. split; [exact Ho|]. split; [|exact I].
+      destruct Hr as [Hr|[Hp _]]; [left; exact Hr | right; split; [exact Hp | eexists; reflexivity]].
+    - destruct (life f) as [[err|]| | |]; try discriminate.
+      destruct (target Sigma prog s n) as [w|]; [|discriminate].
+      injection Hstep as <-. pose proof (Hl f eq_refl) as Hrd.
+      apply gset_life; [exact Hs|exact Ho|exact Hrd|].
+      intros c H. exact (gclosed (comp f) c Ho Hrd (or_introl H)).
+    - destruct (life f) as [|p acc w| |] eqn:Life; try discriminate.
+      destruct (may_step K_eq_dec Sigma prog s n p w); [|discriminate].
+      injection Hstep as <-.
+      apply gload; [exact Hs|exact Ho| |exact HL].
+      apply gready; [exact (Hs _ _ Hf) | intros z E; congruence].
+    - destruct (life f) as [|p acc w| |] eqn:Life; try discriminate.
+      destruct (target_is K_eq_dec Sigma prog s n w); [discriminate|].
+      injection Hstep as <-. apply gset_life; [exact Hs|exact Ho| |exact I].
+      apply gready; [exact (Hs _ _ Hf) | intros z E; congruence].
+    - destruct (life f) as [| |acc w|] eqn:Life; try discriminate.
+      destruct (target_is K_eq_dec Sigma prog s n w); [discriminate|].
+      injection Hstep as <-. apply gset_life; [exact Hs|exact Ho| |exact I].
+      apply gready; [exact (Hs _ _ Hf) | intros z E; congruence].
+    - destruct (life f) as [| | |[|u acc] w err] eqn:Life; try discriminate.
+      destruct (held Sigma s n (u :: acc)); [discriminate|].
+      refine (gundo s s' n f u acc w err Hs Ho _ Hstep).
+      apply gready; [exact (Hs _ _ Hf) | intros z E; congruence].
+    - destruct (life f) as [| | |[|[| |child] acc] w err]; try discriminate.
+      destruct (fibers s child) as [g|] eqn:Hg; [|discriminate].
+      destruct (held Sigma s n (USpawn Sigma child :: acc) || disposed Sigma g); [discriminate|].
+      injection Hstep as <-. apply gset_fiber; [exact Hs|].
+      destruct (Hs _ _ Hg) as (Og & Rg & Lg). split; [exact Og | split; [exact Rg | exact Lg]].
+    - destruct (life f) as [| | |[|u acc] w err] eqn:Life; try discriminate.
+      injection Hstep as <-. apply gset_life; [exact Hs|exact Ho| |exact I].
+      apply gready; [exact (Hs _ _ Hf) | intros z E; congruence].
+    - destruct (life f) as [err| | |]; try discriminate.
+      destruct (disposed Sigma f && negb (has_child Sigma s n)); [|discriminate].
+      injection Hstep as <-. apply gupdate; [exact Hs|discriminate].
+    - destruct (life f) as [| |acc w|] eqn:Life; try discriminate.
+      destruct (nth_error (reacts Sigma (prog (comp f))) i) as [d|] eqn:Hd; [|discriminate].
+      destruct (disposed Sigma f || conflict K_eq_dec Sigma prog s d); [discriminate|].
+      assert (Hrf : ready (comp f))
+        by (apply gready; [exact (Hs _ _ Hf) | intros z E; congruence]).
+      destruct (gclosed (comp f) d Ho Hrf (or_intror (nth_error_In _ _ Hd))) as [Od Rd].
+      injection Hstep as <-. apply gset_life; [| exact Ho | exact Hrf | exact I].
+      apply gupdate; [exact Hs|]. intros ? [= <-].
+      split; [exact Od | split; [left; exact Rd | exact I]].
+    - destruct (disposed Sigma f); [discriminate|].
+      destruct (life f) eqn:Life; try discriminate.
+      all: injection Hstep as <-; apply gset_life; [exact Hs|exact Ho| |exact I].
+      all: apply gready; [exact (Hs _ _ Hf) | intros z E; congruence].
+  Qed.
+End GuardedSlice.
+
+Print Assumptions Cordis.CatalogExtension.gstep_preserved.
