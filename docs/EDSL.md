@@ -1635,8 +1635,24 @@ edsl-context  inject sessionProjections events
 - root 资源的清理(缓存清扫、worker 池等)在桩宿主上看不出来:这些计时器与线程只在真实的会话流量下才建。把 root 的释放
   改成什么也不做,测试照样通过。
 - 行压缩是不可中止的异步遍历(审计 R2 △),释放时停不下来,原插件同样。
-- 没有在真实宿主上与原插件对照:驱动插件(`checker/real/driver`)还没有列出 `connection` Fetch 路由的操作。
 - 浏览器半侧不在范围内,它请求的路由由改写应答。
+
+**在真实宿主上**(`checker/real/run-context.sh`,dsh 0.2.2-rc.5;改写要原插件装着,它的条目由改写的补丁停用;驱动新增
+`fetchRoutes`、`post`、`squatFetch`、`unsquatFetch`、`projections`,`post` 直接调用 Fetch 路由表里的 fetch,不经浏览器鉴权):
+
+| 步骤 | 原插件 | 改写 |
+|---|---|---|
+| 装上 | 19 个 fiber ACTIVE;Fetch 路由 15;投影 3 个各引用 1;段 2;agent/pre-step ×1、session/event ×1、session/disposed ×3、session/created ×1;**internal/get ×1**;backfill、version 都 200 | 外层与七个子插件 ACTIVE(有可选依赖的是外壳加内层);同,只是 internal/get ×0 |
+| 停用 | 全部为 0,路由未登记;句柄数回到装上前 | 同 |
+| `/facts` 被占时启用 | **全部 ACTIVE**,facts 由占位应答(418),其余 14 条照常:原插件的 `registerPostRoute` 吞掉撞名的异常,那条路由悄悄没了 | `edsl-context-routes` FAILED(`exact Fetch route "/api/dsh-context/facts" is already registered`),同组 9 条全部撤销,只剩别的组的 6 条;外层与别的子插件照常 |
+| 撤掉占位,重启 webServer | facts 仍未登记,fiber 仍全部 ACTIVE | routes 组仍 FAILED(重启 webServer 没有换掉 connection 的实例,同一视图下失败不清除,ViewFail),facts 仍未登记 |
+| 停用再启用 | 15 条,facts 回来 | 同 |
+| 最后停用 | 无残留 | 同 |
+
+两边在正常路径上的登记、监听器与进程句柄完全一样。差别只在撞名那一行:原插件看起来一切正常,实际上少一条路由,而且
+在插件重启之前都不会回来;改写把它变成看得见的失败(带原因),代价是同组的另外 8 条一起撤掉。两边都要重启插件才恢复。
+撞名只坏一条的粒度,要把 routes 组按路由拆成九个子插件(每个只依赖 connection),程序会长一些,行为与原插件的每路由一个
+fiber 相同,只是失败看得见。
 
 ## 11. 待定问题
 

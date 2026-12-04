@@ -29,3 +29,4 @@
 - 新增：`/api/dsh-context/delta`、`/api/dsh-context/history` 两条路由 (`/history` deps 只有 `connection`)；启动即自动回填 (`autoStart:true`，0.83 的 `hs(...)` 无此项)，在 effect 中启动并可经 `AbortController` 中止，等待未注入的 `appReady`；新增未注入读取 `deepseekAccount`、`appReady`；新增 `session/created` 监听。
 - 本轮按新四层框架判定，上一轮的 (c) △ 改为 L1 ✓ (后台循环都在 effect 里、重试有上限)；上一轮 (d) ✗ 中的"恢复已登记"现可确认：路由、投影、提示段、worker、计时器都挂 fiber，剩下的缺口只是猴补丁还原的条件式与 `lf` 循环。
 - 说明：源码克隆 `D:\dsh-plugins\src\dsh-context` 停在 0.83.1 (`3ff6859`)，本轮只依据发布包的压缩 bundle，行号为压缩行。
+- 真实宿主补记 (2026-12-04, `checker/real/run-context.sh`)：Fetch 路由撞名时插件仍全部 ACTIVE，`registerPostRoute` 吞掉异常，那条路由悄悄缺席；撤掉占位、重启 webServer 都不回来，只有重启插件才恢复。EDSL 改写的对照见 docs/EDSL.md 10.26。

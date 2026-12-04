@@ -82,6 +82,9 @@ DSH_HOST=dsh-host-contrib sh run.sh whale-contrib scenarios/whale.json dsh-whale
 # 服务依赖图: 读出每个服务的提供者及其 fiber 链上的 inject, 生成 checker 的 lib/host-graph.json
 sh run.sh graph scenarios/graph.json dsh-image-gen@0.11.4 dshmarket@1.80.0 dsh-free-search@0.9.82
 node make-graph.mjs /tmp/cordis-real-graph/out.json 0.2.2-rc.5 > ../lib/host-graph.json
+
+# dsh-context 0.87.1 与它宿主半侧的 EDSL 改写 (edsl/dsh/context, docs/EDSL.md 10.26)
+sh run-context.sh
 ```
 
 `run.sh` 依次做这几件事：

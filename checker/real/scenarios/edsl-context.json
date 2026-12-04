@@ -1,0 +1,420 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-context",
+  "label": "装上后"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/dsh-context/",
+  "label": "装上后"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "contextTimeline",
+   "contextHeaders",
+   "contextActivity"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-context:",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/disposed",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/created",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/get",
+  "label": "装上后"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/backfill",
+  "label": "装上后"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/version",
+  "label": "装上后"
+ },
+ {
+  "op": "proc",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-context"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-context",
+  "label": "停用后"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/dsh-context/",
+  "label": "停用后"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "contextTimeline",
+   "contextHeaders",
+   "contextActivity"
+  ],
+  "label": "停用后"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-context:",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/disposed",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/created",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/get",
+  "label": "停用后"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/backfill",
+  "label": "停用后"
+ },
+ {
+  "op": "proc",
+  "label": "停用后"
+ },
+ {
+  "op": "squatFetch",
+  "path": "/api/dsh-context/facts"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-context"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-context",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/dsh-context/",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "contextTimeline",
+   "contextHeaders",
+   "contextActivity"
+  ],
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-context:",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/disposed",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/created",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/get",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/facts",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/backfill",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/version",
+  "label": "facts 被占时启用"
+ },
+ {
+  "op": "unsquatFetch",
+  "path": "/api/dsh-context/facts"
+ },
+ {
+  "op": "disable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-context",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/dsh-context/",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "contextTimeline",
+   "contextHeaders",
+   "contextActivity"
+  ],
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-context:",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "listeners",
+  "event": "session/disposed",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "listeners",
+  "event": "session/created",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/get",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/facts",
+  "label": "撤占位重启 webServer"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-context"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-context"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-context",
+  "label": "停用再启用"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/dsh-context/",
+  "label": "停用再启用"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "contextTimeline",
+   "contextHeaders",
+   "contextActivity"
+  ],
+  "label": "停用再启用"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-context:",
+  "label": "停用再启用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "停用再启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "停用再启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/disposed",
+  "label": "停用再启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/created",
+  "label": "停用再启用"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/get",
+  "label": "停用再启用"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/facts",
+  "label": "停用再启用"
+ },
+ {
+  "op": "post",
+  "path": "/api/dsh-context/backfill",
+  "label": "停用再启用"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-context"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-context",
+  "label": "最后停用"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/dsh-context/",
+  "label": "最后停用"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "contextTimeline",
+   "contextHeaders",
+   "contextActivity"
+  ],
+  "label": "最后停用"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-context:",
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/disposed",
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/created",
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/get",
+  "label": "最后停用"
+ },
+ {
+  "op": "proc",
+  "label": "最后停用"
+ },
+ {
+  "op": "done"
+ }
+]

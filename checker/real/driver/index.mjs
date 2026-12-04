@@ -35,6 +35,11 @@
 //   { op: 'squatCommand', name } / { op: 'unsquatCommand', name }  驱动自己登记 / 撤销一个同名斜杠命令, 占住别的插件要用的名字
 //   { op: 'agentTool', id, name, label }  工具 name 在 agent id 的作用域里看不看得见 (tools.get(name, agent)),
 //                                         以及全局层上在不在
+//   { op: 'fetchRoutes', prefix, label }  connection 的 Fetch 路由表 (rpc-host.ts 的 fetchRoutes) 里路径以 prefix 开头的:
+//                                         条数, 路径, fetch 函数的编号
+//   { op: 'post', path, body, label }     直接调用 Fetch 路由表里 path 上的 fetch (不经浏览器鉴权), 记下状态码与响应体开头
+//   { op: 'squatFetch', path } / { op: 'unsquatFetch', path }  驱动自己登记 / 撤销一条 Fetch 路由, 占住别的插件要用的路径
+//   { op: 'projections', keys, label }    sessionProjections 里这些 key 的登记引用数 (0 或没有即未登记)
 //   { op: 'done' }                        写出结果
 //
 // 驱动不 inject 任何服务, 每次用到 webServer 时再读: 这样场景可以停用 webServer 的提供者 (服务晚到),
@@ -331,6 +336,35 @@ export function apply(ctx) {
             const agent = agents.get(step.id)?.agent
             record({ op: 'agentTool', label: step.label, id: step.id, name: step.name,
                      scoped: agent ? !!tools.get(step.name, agent) : null, global: !!tools.get(step.name) })
+            break
+          }
+          case 'fetchRoutes': {
+            // HostConnectionService 的 fetchRoutes 是 TS 的 private 字段, 运行时可读 (client-connection 的 rpc-host.ts)
+            const conn = serviceItems('connection')[0]?.value
+            if (!conn?.fetchRoutes) { record({ op: 'fetchRoutes', label: step.label, prefix: step.prefix, note: 'no connection' }); break }
+            const hits = [...conn.fetchRoutes.entries()].filter(([p]) => p.startsWith(step.prefix)).sort(([a], [b]) => a.localeCompare(b))
+            record({ op: 'fetchRoutes', label: step.label, prefix: step.prefix, count: hits.length, paths: hits.map(([p]) => p),
+              handlers: [...new Set(hits.map(([, r]) => handlerId(r.fetch)))].length })
+            break
+          }
+          case 'post': {
+            const route = serviceItems('connection')[0]?.value?.fetchRoutes?.get(step.path)
+            if (!route) { record({ op: 'post', label: step.label, path: step.path, registered: false }); break }
+            const res = await route.fetch(new Request(origin() + step.path, { method: 'POST', body: JSON.stringify(step.body ?? {}), headers: { 'content-type': 'application/json' } }))
+            record({ op: 'post', label: step.label, path: step.path, status: res.status, body: (await res.text()).slice(0, 120) })
+            break
+          }
+          case 'squatFetch': {
+            const dispose = ctx.get('connection').fetch.register({ path: step.path, methods: ['POST'], requestBody: 'buffered', fetch: () => new Response('cordis-check-driver squat', { status: 418 }) })
+            squats.set(`fetch:${step.path}`, dispose)
+            record({ op: 'squatFetch', path: step.path })
+            break
+          }
+          case 'unsquatFetch': squats.get(`fetch:${step.path}`)?.(); squats.delete(`fetch:${step.path}`); record({ op: 'unsquatFetch', path: step.path }); break
+          case 'projections': {
+            // SessionProjectionRegistry 的 registrations 是 private 字段 (session-projection 的 index.ts)
+            const reg = serviceItems('sessionProjections')[0]?.value?.registrations
+            record({ op: 'projections', label: step.label, refs: Object.fromEntries(step.keys.map(k => [k, reg?.get(k)?.refs ?? 0])) })
             break
           }
           case 'done': record({ op: 'done' }); break
