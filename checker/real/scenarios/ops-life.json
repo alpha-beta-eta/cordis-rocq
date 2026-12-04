@@ -1,0 +1,428 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-ops",
+  "label": "装上后"
+ },
+ {
+  "op": "hooksOf",
+  "id": "dsh-ops",
+  "label": "装上后"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "装上后"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a1"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a1",
+  "preset": "standard",
+  "label": "standard"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a2"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a2",
+  "preset": "ops-ptc",
+  "label": "ops-ptc"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a3"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a3",
+  "preset": "cordis",
+  "label": "cordis"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a4"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a4",
+  "preset": "minimal",
+  "label": "minimal"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a5"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a5",
+  "preset": "ptc",
+  "label": "ptc"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-ops",
+  "label": "五个 agent"
+ },
+ {
+  "op": "hooksOf",
+  "id": "dsh-ops",
+  "label": "五个 agent"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "五个 agent"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^ops_",
+  "label": "五个 agent"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": "^ops_",
+  "label": "五个 agent"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": "^ops_",
+  "label": "五个 agent"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": "^ops_",
+  "label": "五个 agent"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": "^ops_",
+  "label": "五个 agent"
+ },
+ {
+  "op": "agentDispose",
+  "id": "a4"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "disable",
+  "id": "dsh-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-ops",
+  "label": "停用后"
+ },
+ {
+  "op": "hooksOf",
+  "id": "dsh-ops",
+  "label": "停用后"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "停用后"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^ops_",
+  "label": "停用后"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": "^ops_",
+  "label": "停用后"
+ },
+ {
+  "op": "proc",
+  "label": "停用后"
+ },
+ {
+  "op": "enable",
+  "id": "dsh-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "agentCreate",
+  "id": "a6"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a6",
+  "preset": "standard",
+  "label": "standard"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-ops",
+  "label": "再启用"
+ },
+ {
+  "op": "hooksOf",
+  "id": "dsh-ops",
+  "label": "再启用"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "再启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^ops_",
+  "label": "再启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": "^ops_",
+  "label": "再启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a6",
+  "pattern": "^ops_",
+  "label": "再启用"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "squatSection",
+  "name": "dsh-ops:repository-tooling:mode-ptc"
+ },
+ {
+  "op": "enable",
+  "id": "dsh-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-ops",
+  "label": "段名被占时启用"
+ },
+ {
+  "op": "hooksOf",
+  "id": "dsh-ops",
+  "label": "段名被占时启用"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "段名被占时启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^ops_",
+  "label": "段名被占时启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": "^ops_",
+  "label": "段名被占时启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": "^ops_",
+  "label": "段名被占时启用"
+ },
+ {
+  "op": "unsquatSection",
+  "name": "dsh-ops:repository-tooling:mode-ptc"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-ops",
+  "label": "撤占位"
+ },
+ {
+  "op": "hooksOf",
+  "id": "dsh-ops",
+  "label": "撤占位"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "撤占位"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": "^ops_",
+  "label": "撤占位"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": "^ops_",
+  "label": "撤占位"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "enable",
+  "id": "dsh-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-ops",
+  "label": "停用再启用"
+ },
+ {
+  "op": "hooksOf",
+  "id": "dsh-ops",
+  "label": "停用再启用"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "停用再启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^ops_",
+  "label": "停用再启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": "^ops_",
+  "label": "停用再启用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": "^ops_",
+  "label": "停用再启用"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-ops",
+  "label": "最后停用"
+ },
+ {
+  "op": "hooksOf",
+  "id": "dsh-ops",
+  "label": "最后停用"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "最后停用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^ops_",
+  "label": "最后停用"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": "^ops_",
+  "label": "最后停用"
+ },
+ {
+  "op": "proc",
+  "label": "最后停用"
+ },
+ {
+  "op": "done"
+ }
+]

@@ -40,6 +40,11 @@ sh run.sh proc-im scenarios/process-im.json @xmanrui/dsh-im@5.10.0
 
 # dsh-ops 的故障注入见证: 占住它第 2 次要登记的提示段名, 让真实的 systemPrompt.section 因重名抛错
 sh run.sh ops-section scenarios/ops-section.json dsh-ops@0.5.5
+# dsh-ops 与它宿主半侧的 EDSL 改写 (edsl/dsh/ops): 同一个生命周期场景 (五个 agent 各选一个预设、停用、再启用、段名被占),
+# 场景由 make-ops-life.mjs 生成; ops-shape / ops-agent 是量原插件结构用的 (hooksOf 带 detail 列出每个 fiber 上的监听器)
+node make-ops-life.mjs dsh-ops > scenarios/ops-life.json
+node make-ops-life.mjs edsl-ops /mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs > scenarios/edsl-ops-life.json
+sh run-ops.sh life
 
 # 模板之外的序列 (P1, P2)
 # P1 dshRemote 交接: 同装落定后停用赢家 dsh-remote, 看 ds-harness-remote 是否接手; 再重启它作对照

@@ -1,0 +1,282 @@
+"use strict";
+// dsh-ops 的资源:业务逻辑原样取自发布包 dsh-ops@0.5.5 (Apache-2.0),不复制、不改动。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.27。
+//
+// 原插件的 apply 是 async 的:root 上一个 ctx.effect (结果缓存的回收预算)、一次 inject(['agentPresets'])
+// (ops-ptc 预设),然后依次 await host.plugin 挂六个子插件 (runtime-settings、五个 consumer;自定义预设、
+// download-guard、panel、tui 默认不挂)。子插件的 apply 同步运行:consumer 加入模式表 (发 dsh-ops/modes)、
+// 再 inject 若干回调。全部登记都在这些 inject 回调里:提示段、session/agent 上的监听器、元层的 internal/dispatch、
+// 服务 opsSettings、typert 的描述、预设;每个 agent 的工具则挂在 agent.ctx.plugin 建的子 fiber 里 (见下)。
+//
+//   root    在只记录的假 ctx 上运行 apply 与各子插件的 apply:ctx.effect 当场运行,清理记下来,释放时逆序运行;
+//           inject 回调按深度优先的次序记下来,由程序逐个交给 part。子插件的 fiber 没有依赖,与 root 同生同灭,
+//           所以这里不再分层 (原插件里它们也只是挂 inject 的容器)。
+//   part    用宿主服务调用第 i 个 inject 回调 (async,等它完成):监听器、提示段、provide、typert、预设、
+//           tools 的元层监听都只记下来,由程序经端口逐项登记;ctx.effect 当场运行,清理在释放时运行。
+//
+// 记下的 (inject 的次序与 deps、各回调的监听器、段、provide、typert、预设) 必须与程序声明的清单逐项相同,
+// 否则获取失败,以免原插件换了版本或配置而程序还按旧清单登记。
+//
+// 与原插件不同的地方:
+//   - dsh-ops/modes 是原插件自己的事件 (consumer 加入、退出模式表时发,各回调里的门监听它重算):只在 dsh-ops
+//     内部收发,这里换成引擎里的一条总线,不经宿主。
+//   - 元层监听 internal/dispatch (审计 S3 ✗;publication/changes.js 的 onToolChange,prepend + global,用
+//     args 数组的同一性在几个监听者之间共享一次归因) 换成外层的一个公开的 tools/change 监听器 (prepend):
+//     它把同一个 args 数组依次交给各回调记下的 dispatch 函数,形状与 internal/dispatch 相同。这是审计升级
+//     路径 (1) 的前半"改听公开的 tools/change"。宿主 (0.2.2) 的 tools/change 不带载荷,归因本来就只靠插件自己的窗口。
+//   - 程序是默认配置在 Linux 上的那一张图:Windows 上 consumer 多出 Bash 一组 inject (mountSessionBash 等),配置
+//     改了模式的开关也会多出或少掉回调;这些情况 inject 的清单与程序不同,获取失败,而不是按旧清单登记。
+//   - 每个 agent 的工具:原插件在 agent/created、会话事件 (换预设) 与模式表变化时 reconcile,对覆盖到的 agent
+//     调 agent.ctx.plugin({inject:['tools']}) 建子 fiber、在里面登记工具。这一层是载荷 (挂进别人的上下文
+//     还没有端口,10.9);它的生命由 part 兜住:part 释放时运行原插件的清理 (stopped、逐个 detach、dispose
+//     子 fiber)。没有用带作用域的反应:attach 不只由 agent/created 触发,反应给不出它要的保证。
+//   - ctx.root:原插件拿它当二十来张模块级 WeakMap 的键,并与真实的 agent 上下文比较 (registrar.js 的
+//     owner.root === ctx.root),所以假 ctx 的 root 必须是真实的 Cordis 根。这里从声明了的 tools 服务上取
+//     (服务的 ctx.root);载荷因此拿得到根,这是能力上的一个口子,写在这里。
+//   - 原插件在调用期 ctx.get 的服务 (S1) 在程序里是可选依赖。没声明的名字读作缺席,记进诊断 undeclared()。
+//     假 ctx 上 emit 别的事件、inject 回调结束之后才登记监听器、在假 ctx 上直接登记工具,都记进诊断 stray()。
+
+const path = require("path");
+const fs = require("fs");
+const { pathToFileURL } = require("url");
+
+// payload-lint-allow global: 只读环境变量定位原插件的发布包 (测试与宿主配置), 不写
+const env = process.env;
+function original() {
+  if (env.OPS_ORIG) return env.OPS_ORIG;
+  const dshHome = env.DSH_HOME ?? path.join(env.HOME ?? env.USERPROFILE ?? "", ".dsh");
+  const installed = path.join(dshHome, "profiles", "web", "node_modules", "dsh-ops", "lib", "index.js");
+  if (fs.existsSync(installed)) return fs.realpathSync(installed);
+  return path.join(env.PLUGINS_ROOT ?? "/mnt/d/dsh-plugins", "dsh-ops", "0.5.5", "package", "lib", "index.js");
+}
+
+const noop = () => {};
+const logger = Object.freeze({
+  debug: noop,
+  info: (...a) => console.info("[dsh-ops]", ...a),
+  warn: (...a) => console.warn("[dsh-ops]", ...a),
+  error: (...a) => console.error("[dsh-ops]", ...a),
+});
+function same(what, got, want) {
+  if (got.length !== want.length || got.some((x, i) => x !== want[i]))
+    throw new Error(`dsh-ops ${what} differ from the program: got ${JSON.stringify(got)}`);
+}
+function runCleanups(cleanups) {
+  for (const d of cleanups.splice(0).reverse()) { try { d(); } catch (_) {} }
+}
+const effect = (cleanups) => (f) => {
+  const d = f();
+  if (typeof d === "function") cleanups.push(d);
+  return noop;
+};
+// 真实服务的代理:登记类方法换成记录,其余 (查询) 交给真实服务
+function recording(real, overrides) {
+  return new Proxy(overrides, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (real === null || real === undefined) return undefined;
+      const v = real[prop];
+      return typeof v === "function" ? v.bind(real) : v;
+    },
+  });
+}
+// 诊断 (测试检查它们为空)
+const undeclared = new Set(); // payload-lint-allow module-state: 只记诊断, 不影响行为
+const stray = new Set(); // payload-lint-allow module-state: 只记诊断, 不影响行为
+// 一个之后才兑现的 promise
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+const BUS = "dsh-ops/modes"; // 原插件自己的事件, 走引擎里的总线
+const DISPATCH = "internal/dispatch"; // 元层, 换成外层的 tools/change 监听器
+
+// 一个节点 (root、子插件或 inject 回调) 的假 ctx。world 是这一次 root 获取的共享状态:总线、真实的根、
+// 各 part 的 dispatch 函数。node 收集记录;open 为假之后再登记监听器即记进 stray。
+function fakeCtx(world, node, own, services, where) {
+  const lookup = (name) => {
+    if (Object.prototype.hasOwnProperty.call(own, name)) return own[name];
+    if (Object.prototype.hasOwnProperty.call(services, name)) return services[name] ?? undefined;
+    undeclared.add(`${where}:${name}`);
+    return undefined;
+  };
+  const fiber = Object.freeze({ name: `dsh-ops/${where}`, uid: world.uids++, assertActive: noop });
+  const base = {
+    get: (name) => lookup(name),
+    logger,
+    fiber,
+    name: `dsh-ops/${where}`,
+    get root() { return world.root; },
+    on(event, fn, opts) {
+      if (event === BUS) {
+        const set = world.bus;
+        const entry = { fn };
+        set.add(entry);
+        return () => { set.delete(entry); };
+      }
+      if (!node.open) { stray.add(`${where}:late listener ${event}`); return noop; }
+      if (event === DISPATCH) node.dispatch.push(fn);
+      else node.listeners.push({ event, fn, prepend: Boolean(opts?.prepend) });
+      return noop;
+    },
+    emit(event, ...args) {
+      if (event === BUS) {
+        for (const { fn } of [...world.bus]) { try { fn(...args); } catch (e) { logger.warn(`${BUS} observer failed: ${String(e)}`); } }
+        return;
+      }
+      stray.add(`${where}:emit ${event}`);
+    },
+    effect: effect(node.cleanups),
+    inject(deps, cb) {
+      if (!node.open) { stray.add(`${where}:late inject`); return noop; }
+      world.injects.push({ group: (Array.isArray(deps) ? deps : Object.keys(deps)).join(","), owner: where, cb });
+      return noop;
+    },
+    plugin(p, config) {
+      if (where !== "root") throw new Error(`dsh-ops: unexpected nested plugin in ${where}`);
+      // 子插件:同步运行它的 apply (原插件 await 的就是这一次加载)
+      const name = String(p.name ?? "anon").replace(/^dsh-ops\//, "");
+      world.children.push(name);
+      const child = { open: true, listeners: [], dispatch: [], cleanups: node.cleanups };
+      const ctx = fakeCtx(world, child, {}, world.childServices, name);
+      const apply = typeof p === "function" ? p : p.apply;
+      return Promise.resolve(apply(ctx, config)).then(() => {
+        child.open = false;
+        if (child.listeners.length || child.dispatch.length) throw new Error(`dsh-ops: unexpected listener on ${name}`);
+      });
+    },
+    provide(name, value) {
+      if (!node.open || !node.provides) { stray.add(`${where}:provide ${name}`); return noop; }
+      node.provides.push({ name, value });
+      return noop;
+    },
+  };
+  return new Proxy(base, {
+    get(t, p) {
+      if (p in t) return t[p];
+      if (typeof p === "symbol" || p === "then") return undefined;
+      return lookup(p);
+    },
+  });
+}
+
+let loading = null; // payload-lint-allow module-state: 缓存 import 的 promise, 与进程的 ESM 缓存同寿
+function load() {
+  loading ??= import(pathToFileURL(original()).href); // payload-lint-allow dynamic: 原插件的代码, lint 看不到; 它的效应由所在资源的释放兜底
+  loading.catch(() => { loading = null; });
+  return loading;
+}
+
+const root = Object.freeze({
+  // services:root 的依赖 (tools 只用来取真实的根;agentPresets、sessionProjections 是子插件的 ctx 在调用期读的,
+  // 门 modeGate 用它们判断 agent 的预设);want:程序声明的清单 { children, injects }
+  async acquire(services, want) {
+    const mod = await load();
+    const plugin = mod.apply ? mod : mod.default;
+    const realRoot = services.tools?.ctx?.root;
+    if (!realRoot) throw new Error("dsh-ops: cannot find the Cordis root on the tools service");
+    const { tools: _tools, ...childServices } = services;
+    const world = { root: realRoot, bus: new Set(), dispatchers: new Set(), injects: [], children: [], uids: 1, childServices };
+    const rec = { world, cleanups: [] };
+    const node = { open: true, listeners: [], dispatch: [], cleanups: rec.cleanups };
+    const ctx = fakeCtx(world, node, {}, {}, "root");
+    const validate = plugin.Config?.["~standard"]?.validate;
+    const checked = validate ? validate({}) : { value: {} };
+    if (checked.issues) throw new Error(`dsh-ops config: ${checked.issues.map((i) => i.message).join("; ")}`);
+    try {
+      await plugin.apply(ctx, checked.value);
+      node.open = false;
+      if (node.listeners.length || node.dispatch.length) throw new Error("dsh-ops: unexpected listener on the root");
+      same("children", world.children, want.children);
+      same("inject groups", world.injects.map((i) => `${i.owner}:${i.group}`), want.injects);
+    } catch (e) {
+      runCleanups(rec.cleanups);
+      throw e;
+    }
+    return rec;
+  },
+  release(rec) {
+    runCleanups(rec.cleanups);
+  },
+});
+
+// 监听器的规范次序:按事件名排 (稳定),同一事件里保持登记的次序;程序按这个次序声明,载荷按 (事件, 序号) 取
+function canonical(listeners) {
+  const byEvent = new Map();
+  for (const l of listeners) {
+    if (!byEvent.has(l.event)) byEvent.set(l.event, []);
+    byEvent.get(l.event).push(l);
+  }
+  return [...byEvent.keys()].sort().flatMap((e) => byEvent.get(e));
+}
+
+const part = Object.freeze({
+  // index:第几个 inject 回调;group:它的依赖;want:{ events, sections, provides, typert, presets, dispatch }
+  async acquire(rootRec, services, index, group, want) {
+    const world = rootRec.world;
+    const node = {
+      open: true, listeners: [], dispatch: [], cleanups: [], provides: [],
+      sections: [], typert: [], presets: [], tools: [],
+    };
+    const rec = { node, world, sections: new Map(), presets: [] };
+    const own = {};
+    if (services.systemPrompt) {
+      own.systemPrompt = recording(services.systemPrompt, {
+        section(def) {
+          if (!node.open) { stray.add(`${index}:late section ${def.name}`); return noop; }
+          node.sections.push(def);
+          return noop;
+        },
+      });
+    }
+    if (services.typert) {
+      own.typert = recording(services.typert, {
+        register(def) { node.typert.push(def); return noop; },
+      });
+    }
+    if (services.agentPresets) {
+      // register 在 inject 回调结束之后才异步调用 (先读宿主的补丁片段):定义经 deferred 交给程序的 put;
+      // 宿主那边的 disposer 由端口持有,原插件拿到的 release 什么也不做
+      const d = deferred();
+      rec.preset = d.promise;
+      own.agentPresets = recording(services.agentPresets, {
+        register(def) { node.presets.push(def.id); d.resolve(def); return Promise.resolve(async () => {}); },
+      });
+    }
+    if (services.tools) {
+      own.tools = recording(services.tools, {
+        register(def) { stray.add(`${index}:tools.register ${def?.name}`); return services.tools.register(def); },
+      });
+    }
+    const ctx = fakeCtx(world, node, own, services, `${index}`);
+    try {
+      const inj = world.injects[index];
+      if (!inj || inj.group !== group)
+        throw new Error(`dsh-ops: inject callback ${index} depends on ${inj?.group}, the program says ${group}`);
+      const d = await inj.cb(ctx);
+      if (typeof d === "function") node.cleanups.push(d);
+      node.open = false;
+      rec.listeners = canonical(node.listeners);
+      same("listeners", rec.listeners.map((l) => l.event + (l.prepend ? " prepend" : "")), want.events);
+      // 段名带实例序号 (ownership.sectionName:同一族第 n 个登记的是 "名字:n",序号只增不减),程序写的是族名
+      same("prompt sections", node.sections.map((s) => String(s.name).replace(/:\d+$/, "")), want.sections);
+      same("provides", node.provides.map((p) => p.name), want.provides);
+      same("typert", node.typert.map((t) => `${t.package}/${t.face}`), want.typert);
+      same("tool-change listeners", [String(node.dispatch.length)], [String(want.dispatch)]);
+      for (const fn of node.dispatch) world.dispatchers.add(fn);
+    } catch (e) {
+      node.open = false;
+      runCleanups(node.cleanups);
+      throw e;
+    }
+    return rec;
+  },
+  release(rec) {
+    for (const fn of rec.node.dispatch) rec.world.dispatchers.delete(fn);
+    runCleanups(rec.node.cleanups);
+  },
+});
+
+module.exports = { root, part, load, undeclared: () => [...undeclared], stray: () => [...stray] };

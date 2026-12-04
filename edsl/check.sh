@@ -113,3 +113,6 @@ if [ -f "${CONTEXT_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-context/0.87.1/
 else
   echo "(跳过: 没有找到原插件 dsh-context@0.87.1, 设 PLUGINS_ROOT 或 CONTEXT_ORIG)"
 fi
+
+echo "### dsh-ops 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件换成同形的 test/fixtures/ops-shape.mjs)"
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops.mjs )

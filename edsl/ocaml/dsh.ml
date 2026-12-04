@@ -18,6 +18,9 @@ type command = Command
 type fetch_route = Fetch_route
 type projection = Projection
 type section = Section
+type preset = Preset
+type typert_contribution = Typert_contribution
+type host_service = Host_service
 
 let host = "dsh"
 let webServer : ([> `WebServer ], web put_cap) Port.t = Port.v ~host "webServer"
@@ -42,21 +45,37 @@ let sessionPersistence : ([> `SessionPersistence ], read_cap) Port.t = Port.v ~h
 let storageDomain : ([> `StorageDomain ], read_cap) Port.t = Port.v ~host "storageDomain"
 let appReady : ([> `AppReady ], read_cap) Port.t = Port.v ~host "appReady"
 let settings : ([> `Settings ], read_cap) Port.t = Port.v ~host "settings"
-let agentPresets : ([> `AgentPresets ], read_cap) Port.t = Port.v ~host "agentPresets"
+let agentPresets : ([> `AgentPresets ], preset put_cap) Port.t = Port.v ~host "agentPresets"
 let skills : ([> `Skills ], read_cap) Port.t = Port.v ~host "skills"
 let workspaceRegistry : ([> `WorkspaceRegistry ], read_cap) Port.t = Port.v ~host "workspaceRegistry"
 let dshHomePath : ([> `DshHomePath ], read_cap) Port.t = Port.v ~host "dshHomePath"
+let typert : ([> `Typert ], typert_contribution put_cap) Port.t = Port.v ~host "typert"
+let hostServices : ([> `HostServices ], host_service put_cap) Port.t = Port.v ~host "hostServices"
+let subprocess : ([> `Subprocess ], read_cap) Port.t = Port.v ~host "subprocess"
+let sandboxPolicy : ([> `SandboxPolicy ], read_cap) Port.t = Port.v ~host "sandboxPolicy"
+let sandbox : ([> `Sandbox ], read_cap) Port.t = Port.v ~host "sandbox"
+let ptcRuntime : ([> `PtcRuntime ], read_cap) Port.t = Port.v ~host "ptcRuntime"
+let shellEnv : ([> `ShellEnv ], read_cap) Port.t = Port.v ~host "shellEnv"
+let fs : ([> `Fs ], read_cap) Port.t = Port.v ~host "fs"
+let workingDirectory : ([> `WorkingDirectory ], read_cap) Port.t = Port.v ~host "workingDirectory"
+let approval : ([> `Approval ], read_cap) Port.t = Port.v ~host "approval"
+let jobs : ([> `Jobs ], read_cap) Port.t = Port.v ~host "jobs"
+let remote : ([> `Remote ], read_cap) Port.t = Port.v ~host "remote"
+let pluginPackages : ([> `PluginPackages ], read_cap) Port.t = Port.v ~host "pluginPackages"
+let tuiPanels : ([> `TuiPanels ], read_cap) Port.t = Port.v ~host "tuiPanels"
 
 (* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
 
-(* tools、webServer、connection、sessionProjections、systemPrompt 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
+(* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
    名字与标签相同, 能力是 read_cap. *)
 let tools_view : ([> `Tools ], read_cap) Port.t = Port.v ~host "tools"
 let webServer_view : ([> `WebServer ], read_cap) Port.t = Port.v ~host "webServer"
 let connection_view : ([> `Connection ], read_cap) Port.t = Port.v ~host "connection"
 let sessionProjections_view : ([> `SessionProjections ], read_cap) Port.t = Port.v ~host "sessionProjections"
 let systemPrompt_view : ([> `SystemPrompt ], read_cap) Port.t = Port.v ~host "systemPrompt"
+let agentPresets_view : ([> `AgentPresets ], read_cap) Port.t = Port.v ~host "agentPresets"
+let typert_view : ([> `Typert ], read_cap) Port.t = Port.v ~host "typert"
 
 (* 作用域 agent: 实例是 agent/created 载荷里的 agent; restrict 落到它的 tools.restrict *)
 let agent : agent Scope.t = Scope.v ~host ~ports:[ "restrict" ] "agent"
@@ -110,4 +129,14 @@ module Make (S : Sym.S) = struct
 
   (* systemPrompt: { name, define }, define 是交出段定义的载荷 thunk *)
   let section ~name ~define : section arg = shaped [ ("name", name); ("define", define) ]
+
+  (* agentPresets: { id, define }, define 交出预设定义 (或它的 promise) 的载荷 thunk *)
+  let preset ~id ~define : preset arg = shaped [ ("id", id); ("define", define) ]
+
+  (* typert: { package, face, define }, define 交出完整贡献的载荷 thunk *)
+  let typert_contribution ~package ~face ~define : typert_contribution arg =
+    shaped [ ("package", package); ("face", face); ("define", define) ]
+
+  (* hostServices: { name, define }, 给宿主的依赖者提供服务 name, 值由载荷 thunk 交出 *)
+  let host_service ~name ~define : host_service arg = shaped [ ("name", name); ("define", define) ]
 end

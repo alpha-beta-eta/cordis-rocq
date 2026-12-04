@@ -643,4 +643,304 @@ const edsl_context = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context };
+const edsl_ops_preset = {
+  name: "edsl-ops-preset",
+  host: "dsh",
+  inject: ["agentPresets"],
+  local: ["opsctx"],
+  optional: ["settings"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("agentPresets");
+    const x3 = yield I.readOpt("settings");
+    const x4 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"agentPresets": x2, "settings": x3}, 0, "agentPresets", {"events": [], "sections": [], "provides": [], "typert": [], "dispatch": 0}]);
+    yield I.put("agentPresets", {"id": "ops-ptc", "define": I.lazy("dsh/ops/payload.cjs", ["preset", x4])});
+    return;
+  },
+};
+
+const edsl_ops_settings = {
+  name: "edsl-ops-settings",
+  host: "dsh",
+  inject: ["typert", "subprocess", "hostServices"],
+  local: ["opsctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("typert");
+    const x3 = yield I.read("subprocess");
+    const x4 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"typert": x2, "subprocess": x3}, 1, "typert,subprocess", {"events": [], "sections": [], "provides": ["opsSettings"], "typert": ["dsh-ops/host"], "dispatch": 0}]);
+    yield I.put("hostServices", {"name": "opsSettings", "define": I.lazy("dsh/ops/payload.cjs", ["service", x4, "opsSettings"])});
+    yield I.put("typert", {"package": "dsh-ops", "face": "host", "define": I.lazy("dsh/ops/payload.cjs", ["typert", x4, 0])});
+    return;
+  },
+};
+
+const edsl_ops_minimal = {
+  name: "edsl-ops-minimal",
+  host: "dsh",
+  inject: ["tools", "systemPrompt", "sandboxPolicy", "subprocess", "events"],
+  local: ["opsctx"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.read("systemPrompt");
+    const x4 = yield I.read("sandboxPolicy");
+    const x5 = yield I.read("subprocess");
+    const x6 = yield I.readOpt("agents");
+    const x7 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "systemPrompt": x3, "sandboxPolicy": x4, "subprocess": x5, "agents": x6}, 2, "tools,systemPrompt,sandboxPolicy,subprocess", {"events": ["agent/created", "agent/disposed", "session/disposed", "session/event", "session/event", "system-prompt/assemble"], "sections": ["dsh-ops:discovery-tools"], "provides": [], "typert": [], "dispatch": 0}]);
+    yield I.put("systemPrompt", {"name": "dsh-ops:discovery-tools", "define": I.lazy("dsh/ops/payload.cjs", ["section", x7, 0])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 1])});
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "system-prompt/assemble", 0])});
+    return;
+  },
+};
+
+const edsl_ops_standard = {
+  name: "edsl-ops-standard",
+  host: "dsh",
+  inject: ["tools", "systemPrompt", "sandboxPolicy", "subprocess", "events"],
+  local: ["opsctx"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.read("systemPrompt");
+    const x4 = yield I.read("sandboxPolicy");
+    const x5 = yield I.read("subprocess");
+    const x6 = yield I.readOpt("agents");
+    const x7 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "systemPrompt": x3, "sandboxPolicy": x4, "subprocess": x5, "agents": x6}, 3, "tools,systemPrompt,sandboxPolicy,subprocess", {"events": ["agent/created", "agent/disposed", "session/disposed", "session/event", "session/event", "system-prompt/assemble"], "sections": ["dsh-ops:repository-tooling:mode-standard"], "provides": [], "typert": [], "dispatch": 0}]);
+    yield I.put("systemPrompt", {"name": "dsh-ops:repository-tooling:mode-standard", "define": I.lazy("dsh/ops/payload.cjs", ["section", x7, 0])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 1])});
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "system-prompt/assemble", 0])});
+    return;
+  },
+};
+
+const edsl_ops_standard_discovery = {
+  name: "edsl-ops-standard-discovery",
+  host: "dsh",
+  inject: ["tools", "systemPrompt", "sandboxPolicy", "subprocess", "events"],
+  local: ["opsctx"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.read("systemPrompt");
+    const x4 = yield I.read("sandboxPolicy");
+    const x5 = yield I.read("subprocess");
+    const x6 = yield I.readOpt("agents");
+    const x7 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "systemPrompt": x3, "sandboxPolicy": x4, "subprocess": x5, "agents": x6}, 4, "tools,systemPrompt,sandboxPolicy,subprocess", {"events": ["agent/created", "agent/disposed", "session/disposed", "session/event", "session/event", "system-prompt/assemble"], "sections": ["dsh-ops:discovery-tools"], "provides": [], "typert": [], "dispatch": 0}]);
+    yield I.put("systemPrompt", {"name": "dsh-ops:discovery-tools", "define": I.lazy("dsh/ops/payload.cjs", ["section", x7, 0])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 1])});
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "system-prompt/assemble", 0])});
+    return;
+  },
+};
+
+const edsl_ops_standard_replace = {
+  name: "edsl-ops-standard-replace",
+  host: "dsh",
+  inject: ["tools", "events"],
+  local: ["opsctx"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.readOpt("agents");
+    const x4 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "agents": x3}, 5, "tools", {"events": ["agent/created", "agent/disposed", "session/event"], "sections": [], "provides": [], "typert": [], "dispatch": 1}]);
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x4, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x4, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x4, "session/event", 0])});
+    return;
+  },
+};
+
+const edsl_ops_ptc = {
+  name: "edsl-ops-ptc",
+  host: "dsh",
+  inject: ["tools", "systemPrompt", "sandboxPolicy", "subprocess", "events"],
+  local: ["opsctx"],
+  optional: ["agents", "ptcRuntime"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.read("systemPrompt");
+    const x4 = yield I.read("sandboxPolicy");
+    const x5 = yield I.read("subprocess");
+    const x6 = yield I.readOpt("agents");
+    const x7 = yield I.readOpt("ptcRuntime");
+    const x8 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "systemPrompt": x3, "sandboxPolicy": x4, "subprocess": x5, "agents": x6, "ptcRuntime": x7}, 6, "tools,systemPrompt,sandboxPolicy,subprocess", {"events": ["agent/created", "agent/disposed", "session/disposed", "session/event", "session/event", "system-prompt/assemble", "system-prompt/change"], "sections": ["dsh-ops:repository-tooling:mode-ptc"], "provides": [], "typert": [], "dispatch": 0}]);
+    yield I.put("systemPrompt", {"name": "dsh-ops:repository-tooling:mode-ptc", "define": I.lazy("dsh/ops/payload.cjs", ["section", x8, 0])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "session/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "session/event", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "session/event", 1])});
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "system-prompt/assemble", 0])});
+    yield I.put("events", {"event": "system-prompt/change", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "system-prompt/change", 0])});
+    return;
+  },
+};
+
+const edsl_ops_ops_ptc = {
+  name: "edsl-ops-ops-ptc",
+  host: "dsh",
+  inject: ["tools", "systemPrompt", "sandboxPolicy", "subprocess", "events"],
+  local: ["opsctx"],
+  optional: ["agents", "ptcRuntime"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.read("systemPrompt");
+    const x4 = yield I.read("sandboxPolicy");
+    const x5 = yield I.read("subprocess");
+    const x6 = yield I.readOpt("agents");
+    const x7 = yield I.readOpt("ptcRuntime");
+    const x8 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "systemPrompt": x3, "sandboxPolicy": x4, "subprocess": x5, "agents": x6, "ptcRuntime": x7}, 7, "tools,systemPrompt,sandboxPolicy,subprocess", {"events": ["agent/created", "agent/disposed", "session/disposed", "session/event", "session/event", "system-prompt/assemble", "system-prompt/change"], "sections": ["dsh-ops:repository-tooling:mode-ptc"], "provides": [], "typert": [], "dispatch": 0}]);
+    yield I.put("systemPrompt", {"name": "dsh-ops:repository-tooling:mode-ptc", "define": I.lazy("dsh/ops/payload.cjs", ["section", x8, 0])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "session/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "session/event", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "session/event", 1])});
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "system-prompt/assemble", 0])});
+    yield I.put("events", {"event": "system-prompt/change", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x8, "system-prompt/change", 0])});
+    return;
+  },
+};
+
+const edsl_ops_cordis = {
+  name: "edsl-ops-cordis",
+  host: "dsh",
+  inject: ["tools", "systemPrompt", "sandboxPolicy", "subprocess", "events"],
+  local: ["opsctx"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.read("systemPrompt");
+    const x4 = yield I.read("sandboxPolicy");
+    const x5 = yield I.read("subprocess");
+    const x6 = yield I.readOpt("agents");
+    const x7 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "systemPrompt": x3, "sandboxPolicy": x4, "subprocess": x5, "agents": x6}, 8, "tools,systemPrompt,sandboxPolicy,subprocess", {"events": ["agent/created", "agent/disposed", "session/disposed", "session/event", "session/event", "system-prompt/assemble"], "sections": ["dsh-ops:repository-tooling:mode-cordis"], "provides": [], "typert": [], "dispatch": 0}]);
+    yield I.put("systemPrompt", {"name": "dsh-ops:repository-tooling:mode-cordis", "define": I.lazy("dsh/ops/payload.cjs", ["section", x7, 0])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 1])});
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "system-prompt/assemble", 0])});
+    return;
+  },
+};
+
+const edsl_ops_cordis_discovery = {
+  name: "edsl-ops-cordis-discovery",
+  host: "dsh",
+  inject: ["tools", "systemPrompt", "sandboxPolicy", "subprocess", "events"],
+  local: ["opsctx"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.read("systemPrompt");
+    const x4 = yield I.read("sandboxPolicy");
+    const x5 = yield I.read("subprocess");
+    const x6 = yield I.readOpt("agents");
+    const x7 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "systemPrompt": x3, "sandboxPolicy": x4, "subprocess": x5, "agents": x6}, 9, "tools,systemPrompt,sandboxPolicy,subprocess", {"events": ["agent/created", "agent/disposed", "session/disposed", "session/event", "session/event", "system-prompt/assemble"], "sections": ["dsh-ops:discovery-tools"], "provides": [], "typert": [], "dispatch": 0}]);
+    yield I.put("systemPrompt", {"name": "dsh-ops:discovery-tools", "define": I.lazy("dsh/ops/payload.cjs", ["section", x7, 0])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "session/event", 1])});
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x7, "system-prompt/assemble", 0])});
+    return;
+  },
+};
+
+const edsl_ops_cordis_replace = {
+  name: "edsl-ops-cordis-replace",
+  host: "dsh",
+  inject: ["tools", "events"],
+  local: ["opsctx"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("opsctx");
+    const x2 = yield I.read("tools");
+    const x3 = yield I.readOpt("agents");
+    const x4 = yield I.resource(payload("dsh/ops/part.cjs"), [x1["engine"], {"tools": x2, "agents": x3}, 10, "tools", {"events": ["agent/created", "agent/disposed", "session/event"], "sections": [], "provides": [], "typert": [], "dispatch": 1}]);
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x4, "agent/created", 0])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x4, "agent/disposed", 0])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/ops/payload.cjs", ["listener", x4, "session/event", 0])});
+    return;
+  },
+};
+
+const edsl_ops = {
+  name: "edsl-ops",
+  host: "dsh",
+  inject: ["tools", "events"],
+  local: [],
+  optional: ["agentPresets", "sessionProjections"],
+  provide: ["opsctx"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("tools");
+    const x2 = yield I.readOpt("agentPresets");
+    const x3 = yield I.readOpt("sessionProjections");
+    const x4 = yield I.resource(payload("dsh/ops/root.cjs"), [{"tools": x1, "agentPresets": x2, "sessionProjections": x3}, {"children": ["runtime-settings", "consumer-minimal", "consumer-standard", "consumer-ptc", "consumer-ops-ptc", "consumer-cordis"], "injects": ["root:agentPresets", "runtime-settings:typert,subprocess", "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess", "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess", "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess", "consumer-standard:tools", "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess", "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess", "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess", "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess", "consumer-cordis:tools"]}]);
+    yield I.provide("opsctx", {"engine": x4});
+    yield I.put("events", {"event": "tools/change", "handler": I.lazy("dsh/ops/payload.cjs", ["toolChange", x4]), "prepend": true});
+    yield I.spawn(edsl_ops_preset);
+    yield I.spawn(edsl_ops_settings);
+    yield I.spawn(edsl_ops_minimal);
+    yield I.spawn(edsl_ops_standard);
+    yield I.spawn(edsl_ops_standard_discovery);
+    yield I.spawn(edsl_ops_standard_replace);
+    yield I.spawn(edsl_ops_ptc);
+    yield I.spawn(edsl_ops_ops_ptc);
+    yield I.spawn(edsl_ops_cordis);
+    yield I.spawn(edsl_ops_cordis_discovery);
+    yield I.spawn(edsl_ops_cordis_replace);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops };

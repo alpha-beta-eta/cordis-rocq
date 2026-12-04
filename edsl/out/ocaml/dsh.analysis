@@ -28,6 +28,18 @@ edsl-context-snapshot: paths=1 maxlen=8 read=(connection dshctx sessionProjectio
 edsl-context-overview: paths=1 maxlen=8 read=(connection dshctx sessionProjectionCache sessionProjections sessionQuery sessions) read?=() put=(connection) provide=() spawn=() OK
 edsl-context-prompt: paths=1 maxlen=5 read=(dshctx systemPrompt) read?=() put=(systemPrompt) provide=() spawn=() OK
 edsl-context: paths=1 maxlen=43 read=(sessionProjections) read?=(agentPresets agents appReady attachments credentials deepseekAccount dshHomePath llm sessionPersistence sessionQuery settings skills workspaceRegistry) put=(events sessionProjections) provide=(dshctx) spawn=(edsl-context-attachment edsl-context-backfill edsl-context-backfill-runner edsl-context-balance edsl-context-commands edsl-context-delta edsl-context-detail edsl-context-facts edsl-context-fleet edsl-context-heads edsl-context-history edsl-context-overview edsl-context-prompt edsl-context-recom edsl-context-skills edsl-context-snapshot edsl-context-sweep edsl-context-version) OK
+edsl-ops-preset: paths=1 maxlen=5 read=(agentPresets opsctx) read?=(settings) put=(agentPresets) provide=() spawn=() OK
+edsl-ops-settings: paths=1 maxlen=6 read=(opsctx subprocess typert) read?=() put=(hostServices typert) provide=() spawn=() OK
+edsl-ops-minimal: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-standard: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-standard-discovery: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-standard-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
+edsl-ops-ptc: paths=1 maxlen=16 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents ptcRuntime) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-ops-ptc: paths=1 maxlen=16 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents ptcRuntime) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-cordis: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-cordis-discovery: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
+edsl-ops-cordis-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
+edsl-ops: paths=1 maxlen=17 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-discovery edsl-ops-cordis-replace edsl-ops-minimal edsl-ops-ops-ptc edsl-ops-preset edsl-ops-ptc edsl-ops-settings edsl-ops-standard edsl-ops-standard-discovery edsl-ops-standard-replace) OK
 rank edsl-context = 0
 rank edsl-context-attachment = 1
 rank edsl-context-backfill = 1
@@ -52,6 +64,18 @@ rank edsl-dns6 = 1
 rank edsl-dns6-ow = 1
 rank edsl-dsh-demo = 1
 rank edsl-dsh-gate = 1
+rank edsl-ops = 0
+rank edsl-ops-cordis = 1
+rank edsl-ops-cordis-discovery = 1
+rank edsl-ops-cordis-replace = 1
+rank edsl-ops-minimal = 1
+rank edsl-ops-ops-ptc = 1
+rank edsl-ops-preset = 1
+rank edsl-ops-ptc = 1
+rank edsl-ops-settings = 1
+rank edsl-ops-standard = 1
+rank edsl-ops-standard-discovery = 1
+rank edsl-ops-standard-replace = 1
 rank edsl-pet = 1
 rank edsl-whale = 0
 rank edsl-whale-core = 1

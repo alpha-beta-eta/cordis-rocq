@@ -231,7 +231,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 
 - ~~**交集生命周期**~~ 已支持(10.9):带作用域的反应 `(on ev (x) #:scope agent e …)` 即演算的 `I-React n i e`
   加上对 agent 条目键的依赖(EXTENSIONS.md 第 3 节,`Ext/Intersect.v`);`tools.restrict` 是 agent 作用域的端口。
-  把子插件挂进别人的上下文(dsh-ops 的 `agent.ctx.plugin`)还没有端口。
+  把子插件挂进别人的上下文(dsh-ops 的 `agent.ctx.plugin`)还没有端口;dsh-ops 的改写(10.27)把它留在载荷里,由回调的资源兜住。
 - **编排者**(dshmarket):需要另一套语言与义务。义务已经定下(O1–O5,`Ext/Orchestrator.v`),编排者是输入源
   而不是父 fiber,仍不放进插件 EDSL。
 - **元层**(猴补丁、`internal/get`、`internal/dispatch`):排除。
@@ -244,7 +244,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-whale-widget | 差资源 | 能写 |
 | dsh-pet | 差可选依赖、子进程、异步下载 | 能写;宿主半侧已改写(10.21) |
 | dsh-context | 可选依赖过多 | 大部分能写,猴补丁除外;宿主半侧已改写(10.26),工具归因不运行 |
-| dsh-ops | 交集生命周期、运行期设置 | 一部分 |
+| dsh-ops | 交集生命周期、运行期设置 | 一部分;宿主半侧已改写(10.27),agent 上的子 fiber 是载荷,只覆盖默认配置在 Linux 上的结构 |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -1658,6 +1658,123 @@ edsl-context  inject sessionProjections events
 两边在正常路径上的登记、监听器与进程句柄完全一样;撞名时两边少掉的也是同一条路由,每一步的路由条数相同(15、占位时 14+1、
 撤掉占位后 14、重启插件后 15)。剩下的差别只有一处:原插件看起来一切正常,实际上少一条路由,在插件重启之前都不会回来;
 改写把它变成看得见的失败,`edsl-context-facts` 停在 FAILED 并带着原因。两边都要重启插件才恢复。
+
+### 10.27 改写 dsh-ops(2026-12-04)
+
+`edsl/dsh/ops/` 是 dsh-ops 0.5.5 宿主半侧的改写。它是 6.4 表里"交集生命周期"的那个,审计结论不在模型内(S3:元层监听
+`internal/dispatch`,5 处 `agent.ctx.plugin` 把子 fiber 挂进 agent 的上下文)。业务逻辑取自发布包的 `lib/`(253 个编译后的
+JS 文件,没有依赖),原样、不改动;浏览器半侧不在范围内。
+
+**原插件的结构。** 它离不开宿主的内部模块(经 `@deepseek-ai/dsh-scope` 读作用域链,经宿主的 `dsh-app-boot` 解析预设的补丁片段),
+在桩上跑不出真实的形状,所以结构是在真实宿主上量出来的:驱动新增 `hooksOf`(一个条目的 fiber 子树在各事件上的监听器,
+可按 fiber 列出)、`toolNames`(全局或某个 agent 作用域里可见的工具名)、`agentPreset`(选 agent 的预设、读它实际组合的预设)、
+`diag`(读改写引擎的诊断)。默认配置、Linux 上:`apply` 是 async 的,root 上一个 effect、一次 `inject(['agentPresets'])`
+(ops-ptc 预设,回调结束之后才异步登记),然后依次 `await host.plugin` 挂六个子插件(runtime-settings 与 minimal、standard、
+ptc、ops-ptc、cordis 五个 consumer)。consumer 的 `apply` 同步加入模式表(发自己的事件 `dsh-ops/modes`)再 inject 回调,
+共 11 个回调:
+
+| 序号 | 所在 | 依赖 | 登记 |
+|---|---|---|---|
+| 0 | root | agentPresets | 预设 ops-ptc |
+| 1 | runtime-settings | typert subprocess | 服务 `opsSettings`(浏览器半侧用)、typert 的描述 |
+| 2–4、8–9 | minimal、standard ×2、cordis ×2 | tools systemPrompt sandboxPolicy subprocess | 6 个监听器(agent/created、agent/disposed、session/disposed、session/event ×2、system-prompt/assemble)、1 段 |
+| 6–7 | ptc、ops-ptc | 同上 | 另加 system-prompt/change |
+| 5、10 | standard、cordis | tools | agent/created、agent/disposed、session/event,元层 internal/dispatch |
+
+每个 agent 的工具不在这些登记里:回调在 agent/created、换预设的会话事件与模式表变化时 reconcile,对覆盖到的 agent 调
+`agent.ctx.plugin({inject:['tools']})`,在那个子 fiber 里登记工具(standard、cordis、minimal 的 agent 17 个 `ops_*`,
+ops-ptc 与 ptc 的 18 个)。
+
+**程序**(`racket/dsh.rkt` 的 `edsl-ops` 与十一个子插件,OCaml 版 `ocaml/dsh_plugins.ml`,同一张表写出,输出逐字相同):
+
+```
+edsl-ops   inject tools events;optional agentPresets sessionProjections;provide opsctx (私有)
+  e <- resource root [服务, 清单]   运行原插件与六个子插件的 apply;效应当场运行,清理在释放时逆序运行;inject 回调记下
+  provide opsctx {engine e}
+  put events tools/change (prepend)  交给各回调记下的 internal/dispatch 函数
+  spawn 十一个子插件
+子插件 (#:local opsctx;第 i 个调用原插件的第 i 个 inject 回调,依赖与它相同,part 资源):
+  edsl-ops-preset             agentPresets                                  put agentPresets {id, define}
+  edsl-ops-settings           typert subprocess hostServices                put hostServices {name, define}、typert {package, face, define}
+  edsl-ops-{minimal,standard,standard-discovery,cordis,cordis-discovery,ptc,ops-ptc}
+                              tools systemPrompt sandboxPolicy subprocess events;optional agents (ptc 两个另加 ptcRuntime)
+                                                                            put systemPrompt ×1、events ×6 或 ×7
+  edsl-ops-{standard,cordis}-replace   tools events;optional agents        put events ×3
+```
+
+六个子插件没有依赖,与 root 同生同灭(原插件里它们只是挂 inject 的容器),所以 root 资源把它们一起跑掉,不再分层;
+程序的层次是 root 与 11 个回调,与 dsh-context 相同。记下的清单(子插件名、inject 的次序与依赖、各回调的监听器、段、
+provide、typert、dispatch 个数)与程序写的不同即获取失败。监听器按规范次序比较(按事件名排,同一事件保持登记次序)。
+
+**端口表补的东西**:
+- `agentPresets` 加 put `{id, define}` → `agentPresets.register`。宿主的 register 是异步的,原插件也是读完补丁片段才调用:
+  `define` 交出定义的 promise(资源里的 deferred,原插件调 `register` 时兑现),端口核对 id 之后登记,撤销时调宿主交回的 release。
+  OCaml 版 `agentPresets` 的能力随之变成 put,只读的一面另起 `agentPresets_view`(dsh-context 的读取改用它)。
+- `typert`(put `{package, face, define}` → `typert.register`,owned;也能 read,交给原插件的假 ctx,它的 register 在那里被记下)。
+- `hostServices`(环境端口,put `{name, define}` → `ctx.provide(name, define())`):给宿主的非 EDSL 依赖者提供 Cordis 服务。
+  EDSL 自己的 `provide` 把值包成绑定,宿主的依赖者(这里是浏览器半侧的 `opsSettings` remote)读不懂,所以另开这个端口;
+  名字不进键的检查,随撤销收回。
+- `systemPrompt` 的段名核对放宽一点:段名是 `name`,或 `name` 加实例序号 `:n`。dsh-ops 的段按族编号
+  (`ownership.sectionName`:一族里第 n 个登记的叫 `名字:n`,序号只增不减,宿主要求段名唯一),程序写族名。
+- 十二个只读端口:`subprocess`、`sandboxPolicy`、`sandbox`、`ptcRuntime`、`shellEnv`、`fs`、`workingDirectory`、`approval`、
+  `jobs`、`remote`、`pluginPackages`、`tuiPanels`(原插件在调用期读的服务;默认配置下用到的是前两个与 `ptcRuntime`)。
+
+**与原插件的差别**:
+- `dsh-ops/modes` 是原插件自己的事件,只在它内部收发(consumer 加入、退出模式表时发,各回调里的门听它重算),这里换成
+  引擎里的一条总线,不经宿主。
+- 元层监听 `internal/dispatch`(prepend + global,用 args 数组的同一性在两个监听者之间共享一次归因)换成外层一个公开的
+  `tools/change` 监听器(prepend),把同一个 args 数组依次交给两个回调记下的函数,形状照旧是 `(type, name, args)`。这是审计
+  升级路径 (1) 的前半。宿主 0.2.2 的 `tools/change` 不带载荷,归因本来就只靠插件自己的窗口(`withToolChange`)。
+- 每个 agent 的子 fiber 仍是载荷:挂进别人的上下文还没有端口。也没有用带作用域的反应:attach 不只由 agent/created 触发
+  (换预设、模式表变化、启用时已有的 agent 都会 attach),反应给不出它要的保证。它的生命由 part 兜住:part 释放时运行原插件
+  的清理(`stopped`、逐个 detach、dispose 子 fiber)。这是 10.10 那个缺口("状态相关的贡献只能写成资源")的第二个例子。
+- `ctx.root`:原插件拿它当二十来张模块级 WeakMap 的键,并与真实的 agent 上下文比较(`registrar.js` 的 `owner.root === ctx.root`),
+  假 ctx 的 root 若是别的对象,状态会一分为二。所以引擎从声明了的 `tools` 服务上取真实的 Cordis 根(`tools.ctx.root`),外层
+  因此依赖 `tools`。载荷由此拿得到根,这是能力上的一个口子,写在引擎的文件头里。
+- consumer 的门在调用期从 consumer 自己的 ctx 读 `agentPresets`、`sessionProjections`(判断 agent 的预设),它们是外层的可选依赖;
+  出现或消失时外层重载,连同十一个子插件。原插件不重载。第一次在真实宿主上跑时没有声明它们,门读到缺席,没有预设的 agent
+  也拿到了工具、standard 的 agent 少了一半;诊断 `undeclared()` 报出这两个名字之后补上。
+- 程序是默认配置在 Linux 上的那一张图。Windows 上 consumer 多出 Bash 一组 inject(`mountSessionBash`、任务等待的提示段、
+  工作区 ACL 准备),配置改了模式的开关也会多出或少掉回调;这时清单不同,获取失败,而不是按旧清单登记。要支持它们,
+  得让程序按平台与配置分支,语言里还没有这种写法(C2 的探测要做成外部读取)。
+
+**测试**:真实的 dsh-ops 在桩上跑不起来,`edsl/test/ops.mjs`(真实 Cordis,宿主服务是桩,9 项,进了 `check.sh`)用的"原插件"
+是 `test/fixtures/ops-shape.mjs`:与 dsh-ops 0.5.5 同形(同样的六个子插件、11 个回调与依赖、监听器、族名加序号的段、provide、
+typert、异步的预设、`agent.ctx.plugin`、按 `ctx.root` 分的模块状态),所以它检查的是程序与引擎,与真实插件的对照在真实宿主上。
+各项:装上;读到的服务都声明了、没有越出的登记(诊断 `undeclared()`、`stray()` 为空);一个 consumer 发 `dsh-ops/modes` 时
+九个门都收到,宿主上没有这个事件的监听器;`tools/change` 把同一个 args 数组交给两个回调;agent 出现即挂九个子 fiber,
+结束即撤;`sandboxPolicy` 换实例只重载依赖它的七个子插件,已有的 agent 重新挂上;卸载无残留(段、监听器、服务、typert、预设、
+agent 上的子 fiber);再装;段族被占时只有那个子插件 FAILED,`systemPrompt` 换实例后恢复。变异检查:part 的释放不运行清理、
+`toolChange` 给每个回调一个新数组,都让测试失败。
+
+**在真实宿主上**(`checker/real/run-ops.sh life`,dsh 0.2.2-rc.5,场景由 `make-ops-life.mjs` 生成,两边只差条目 id;
+改写要原插件装着,它的条目由改写的补丁停用。五个 agent 分别选 standard、ops-ptc、cordis、minimal、ptc 预设):
+
+| 步骤 | 原插件 | 改写 |
+|---|---|---|
+| 装上 | 7 段;session/event ×16、session/disposed ×7、agent/created ×9、agent/disposed ×9、system-prompt/assemble ×7、system-prompt/change ×2;**internal/dispatch ×2**;dsh-ops/modes ×9 | 同样的 7 段(次序不同)与同样的监听器数;tools/change ×1,没有 internal/dispatch,dsh-ops/modes 不经宿主 |
+| 五个 agent | 各自的 `ops_*`:standard、cordis、minimal 17 个,ops-ptc、ptc 18 个 | 逐个相同 |
+| 停用 | 监听器、段、agent 上的 `ops_*` 都为 0;进程句柄同装上前 | 同 |
+| 再启用,新建 a6 | 已有的 agent 与 a6 都重新有了 `ops_*` | 同 |
+| 段名 `mode-ptc` 被占时启用 | ptc 那个回调的 fiber 失败(它的监听器撤了,少一组);**ptc 预设的 a5 仍有 18 个 `ops_*`** | ptc 的子插件 FAILED,监听器同样少一组;**a5 没有 `ops_*`** |
+| 撤掉占位 | a5 仍有 18 个;段里少 `mode-ptc` | a5 仍没有;同样少 `mode-ptc`(ViewFail:视图没变,失败不清除) |
+| 停用再启用 | 恢复;ptc 两段叫 **`mode-ptc:3`、`mode-ptc:4`** | 恢复;两段叫 `mode-ptc`、`mode-ptc:2` |
+| 最后停用 | 无残留 | 同 |
+
+正常路径上两边每个 agent 的工具逐个相同,监听器数相同。差别出在段名被占的那一步,而且是原插件的泄漏:`publication/ptc.js`
+里提示段的 effect(第 374 行)在注册清理的 effect(第 375 行)之前,段抛错时清理还没登记,回调的 fiber 失败了,它在共享的
+ownership 表里的那一行(`ownScopes` 加的)却留下了。之后别的 consumer 通知这张表时,死掉的那一行照样 attach agent,所以
+FAILED 的 consumer 还在给 a5 发布工具,而且没有监听器再维护它们(agent 换预设、结束时没有人 detach)。序号 `:3`、`:4` 也是
+这一行留下的痕迹:族里一直有行,计数不归零。改写里段是程序在回调完成之后 put 的,回调先把清理登记完;put 失败时 part 释放,
+原插件的清理照常运行,ownership 的行撤掉,a5 的工具一并收回,计数归零。审计记的故障注入见证(`ops-section`)只看了段,
+这次看到了它对 agent 的后果。
+
+**这次改写说明了什么。**
+- 把子插件挂进别人的上下文仍没有端口;靠资源兜住可以做到不泄漏,但内容(哪些 agent、何时 attach)全在载荷里。
+  要放进语言,需要"随外部状态变化的贡献"(10.10),至少是"对某个作用域的实例集合,按谓词维持一个子 fiber"。
+- 元层监听可以换成公开事件,只要宿主的公开事件够用;这里够,因为宿主的 `tools/change` 本来就不带载荷。
+- 程序是一张静态的图,原插件的结构却随平台与配置变;改写只能覆盖一种,其余在获取时拒绝。
+- 引擎要借真实的 Cordis 根给原插件当 WeakMap 的键,这是改写第一次需要越过声明的依赖拿到宿主对象(只当身份用)。
 
 ## 11. 待定问题
 

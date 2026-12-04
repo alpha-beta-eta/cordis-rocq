@@ -29,3 +29,4 @@
 - 新增：runtime-settings 多了 `applyDefaultPreset` 操作，客户端按钮触发一次 `settings.update` (持久，用户动作)。
 - 未变：根无 inject/provide、`opsSettings`、`service()` 吞错的未注入读取、`mount` 丢 inject、`internal/dispatch` 全局 prepend 监听、5 处 `agent.ctx.plugin`、模块级状态、启动清扫计时器、Windows ACL 子进程。
 - 上一轮未提而本轮记录：客户端经 `pluginManager.installBundle` 安装 `dsh-win-pwsh7`；预设定义靠扫描 profile 层并加载宿主 app-boot 的 loader 解析。
+- 真实宿主补记 (2026-12-04, `checker/real/run-ops.sh life`)：提示段 `dsh-ops:repository-tooling:mode-ptc` 被占时，ptc 回调的 fiber 失败，但段的 effect (`publication/ptc.js:374`) 在清理的 effect (`:375`) 之前，失败时清理还没登记：`ownScopes` 加进共享表的那一行留下，之后别的 consumer 通知这张表时它照样 attach agent，ptc 预设的 agent 仍有 18 个 `ops_*`，且再没有监听器维护 (换预设、agent 结束时无人 detach)；族的序号也不归零 (重启插件后段名是 `mode-ptc:3`、`:4`)。正常路径上停用无残留。EDSL 改写的对照见 docs/EDSL.md 10.27。

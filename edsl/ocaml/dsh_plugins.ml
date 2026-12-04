@@ -22,6 +22,9 @@ let petApi7340 : [> `PetApi7340 ] Key.t = Key.v "petApi7340"
 (* 外层 edsl-context 私有地提供给七个子 fiber 的键: 原插件 apply 的资源句柄 *)
 let dshctx : [> `Dshctx ] Key.t = Key.v "dshctx"
 
+(* 外层 edsl-ops 私有地提供给子 fiber 的键: 原插件 apply 的资源句柄 *)
+let opsctx : [> `Opsctx ] Key.t = Key.v "opsctx"
+
 module Make (S : Sym.S) = struct
   open S
   module D = Dsh.Make (S)
@@ -413,7 +416,7 @@ module Make (S : Sym.S) = struct
   let context_plugin =
     let opt =
       [ ("appReady", appReady); ("deepseekAccount", deepseekAccount); ("credentials", credentials); ("settings", settings);
-        ("llm", llm); ("agents", agents); ("agentPresets", agentPresets); ("skills", skills);
+        ("llm", llm); ("agents", agents); ("agentPresets", agentPresets_view); ("skills", skills);
         ("workspaceRegistry", workspaceRegistry); ("attachments", attachments); ("dshHomePath", dshHomePath);
         ("sessionQuery", sessionQuery); ("sessionPersistence", sessionPersistence) ]
     in
@@ -448,7 +451,153 @@ module Make (S : Sym.S) = struct
              [])
         : (_, _, [ `Dshctx ]) prog)
 
+  (* dsh-ops 0.5.5 宿主半侧的改写 (同 ../racket/dsh.rkt). 原插件每个 inject 回调对应一个子 fiber (part 资源) *)
+  let op = "dsh/ops/payload.cjs"
+  let events_port = events
+
+  (* 同一事件上的第几个: [a; b; a] -> [(a, 0); (b, 0); (a, 1)] *)
+  let ev_index events =
+    let rec go seen = function
+      | [] -> []
+      | e :: rest ->
+          let k = try List.assoc e seen with Not_found -> 0 in
+          (e, k) :: go ((e, k + 1) :: List.remove_assoc e seen) rest
+    in
+    go [] events
+
+  (* 子 fiber: 第 index 个回调, 依赖 ports 与 opt; 登记 sections、provides、typert、preset、events *)
+  let ops_child ~name ~index ~ports ~opt ~events ~sections ~provides ~typert:typ ~preset ~dispatch =
+    let decl l = List.map (fun (_, p) -> Port.decl p) l in
+    let ports_decl =
+      decl ports @ (if provides = [] then [] else [ Port.decl hostServices ]) @ if events = [] then [] else [ Port.decl events_port ]
+    in
+    plugin ~name ~inject:[] ~ports:ports_decl ~local:[ opsctx ] ~optional:[] ~optional_ports:(decl opt) ~provide:[]
+      (read opsctx (fun r ->
+           reads ports
+             (fun vs ->
+               reads_opt opt
+                 (fun os ->
+                   let strs l = list (List.map str l) in
+                   let want =
+                     record
+                       [ ("events", strs events); ("sections", strs sections); ("provides", strs provides);
+                         ("typert", strs typ); ("dispatch", int dispatch) ]
+                   in
+                   let args = [ field r "engine"; record (vs @ os); int index; str (String.concat "," (List.map fst ports)); want ] in
+                   let puts h =
+                     List.fold_right
+                       (fun (k, n) rest -> put_port systemPrompt (D.section ~name:(str n) ~define:(js op [ str "section"; h; int k ])) rest)
+                       (List.mapi (fun k n -> (k, n)) sections)
+                       (List.fold_right
+                          (fun n rest -> put_port hostServices (D.host_service ~name:(str n) ~define:(js op [ str "service"; h; str n ])) rest)
+                          provides
+                          (List.fold_right
+                             (fun (k, x) rest ->
+                               match String.split_on_char '/' x with
+                               | [ pk; face ] ->
+                                   put_port typert
+                                     (D.typert_contribution ~package:(str pk) ~face:(str face) ~define:(js op [ str "typert"; h; int k ]))
+                                     rest
+                               | _ -> invalid_arg x)
+                             (List.mapi (fun k x -> (k, x)) typ)
+                             ((if preset then fun rest -> put_port agentPresets (D.preset ~id:(str "ops-ptc") ~define:(js op [ str "preset"; h ])) rest
+                               else fun rest -> rest)
+                                (List.fold_right
+                                   (fun (e, k) rest ->
+                                     put_port events_port (D.listener ~event:(str e) ~handler:(js op [ str "listener"; h; str e; int k ])) rest)
+                                   (ev_index events) done_))))
+                   in
+                   if sections = [] && provides = [] && typ = [] && (not preset) && events = [] then
+                     resource "dsh/ops/part.cjs" args (fun _ -> done_)
+                   else resource "dsh/ops/part.cjs" args puts)
+                 [])
+             []))
+
+  (* 第 0 个 inject 回调 (root): ops-ptc 预设 (读宿主的补丁片段之后异步登记) *)
+  let ops_preset =
+    ops_child ~name:"edsl-ops-preset" ~index:0 ~ports:[ ("agentPresets", agentPresets_view) ] ~opt:[ ("settings", settings) ]
+      ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:true ~dispatch:0
+
+  (* 第 1 个 inject 回调 (runtime-settings): 运行时设置的动作: 服务 opsSettings (浏览器半侧用) 与 typert 的描述 *)
+  let ops_settings =
+    ops_child ~name:"edsl-ops-settings" ~index:1 ~ports:[ ("typert", typert_view); ("subprocess", subprocess) ] ~opt:[]
+      ~events:[] ~sections:[] ~provides:["opsSettings"] ~typert:["dsh-ops/host"] ~preset:false ~dispatch:0
+
+  (* 第 2 个 inject 回调 (consumer-minimal): minimal 模式的文件工具 *)
+  let ops_minimal =
+    ops_child ~name:"edsl-ops-minimal" ~index:2 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+
+  (* 第 3 个 inject 回调 (consumer-standard): standard 模式的文件工具 *)
+  let ops_standard =
+    ops_child ~name:"edsl-ops-standard" ~index:3 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:repository-tooling:mode-standard"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+
+  (* 第 4 个 inject 回调 (consumer-standard): standard 模式的工具发现 *)
+  let ops_standard_discovery =
+    ops_child ~name:"edsl-ops-standard-discovery" ~index:4 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+
+  (* 第 5 个 inject 回调 (consumer-standard): standard 模式替换官方工具 *)
+  let ops_standard_replace =
+    ops_child ~name:"edsl-ops-standard-replace" ~index:5 ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+
+  (* 第 6 个 inject 回调 (consumer-ptc): ptc 模式 *)
+  let ops_ptc =
+    ops_child ~name:"edsl-ops-ptc" ~index:6 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents); ("ptcRuntime", ptcRuntime) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"; "system-prompt/change"] ~sections:["dsh-ops:repository-tooling:mode-ptc"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+
+  (* 第 7 个 inject 回调 (consumer-ops-ptc): ops-ptc 模式 *)
+  let ops_ops_ptc =
+    ops_child ~name:"edsl-ops-ops-ptc" ~index:7 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents); ("ptcRuntime", ptcRuntime) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"; "system-prompt/change"] ~sections:["dsh-ops:repository-tooling:mode-ptc"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+
+  (* 第 8 个 inject 回调 (consumer-cordis): cordis 模式的文件工具 *)
+  let ops_cordis =
+    ops_child ~name:"edsl-ops-cordis" ~index:8 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:repository-tooling:mode-cordis"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+
+  (* 第 9 个 inject 回调 (consumer-cordis): cordis 模式的工具发现 *)
+  let ops_cordis_discovery =
+    ops_child ~name:"edsl-ops-cordis-discovery" ~index:9 ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+
+  (* 第 10 个 inject 回调 (consumer-cordis): cordis 模式替换官方工具 *)
+  let ops_cordis_replace =
+    ops_child ~name:"edsl-ops-cordis-replace" ~index:10 ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+
+  (* 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根), 元层 internal/dispatch 换成公开的 tools/change *)
+  let ops_plugin =
+    plugin ~name:"edsl-ops" ~inject:[] ~ports:[ Port.decl tools; Port.decl events_port ] ~optional:[]
+      ~optional_ports:[ Port.decl agentPresets; Port.decl sessionProjections ] ~provide:[ opsctx ]
+      (read_port tools_view (fun t ->
+           read_port_opt agentPresets_view (fun a ->
+           read_port_opt sessionProjections_view (fun j ->
+           resource "dsh/ops/root.cjs"
+             [ record [ ("tools", t); ("agentPresets", a); ("sessionProjections", j) ];
+               record
+                 [ ("children", list (List.map str ["runtime-settings"; "consumer-minimal"; "consumer-standard"; "consumer-ptc"; "consumer-ops-ptc"; "consumer-cordis"]));
+                   ("injects", list (List.map str [ "root:agentPresets";
+                                                   "runtime-settings:typert,subprocess";
+                                                   "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                   "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                   "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                   "consumer-standard:tools";
+                                                   "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                   "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                   "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                   "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
+                                                   "consumer-cordis:tools" ])) ] ]
+             (fun e ->
+               provide opsctx (record [ ("engine", e) ])
+                 (put_port events_port (D.prepended ~event:(str "tools/change") ~handler:(js op [ str "toolChange"; e ]))
+                    (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace done_))))))))))))))))
+        : (_, _, [ `Opsctx ]) prog)
+
   let plugins =
     [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet;
-      context_version; context_balance; context_recom; context_skills; context_fleet; context_attachment; context_detail; context_delta; context_facts; context_history; context_commands; context_heads; context_sweep; context_backfill; context_backfill_runner; context_snapshot; context_overview; context_prompt; context_plugin ]
+      context_version; context_balance; context_recom; context_skills; context_fleet; context_attachment; context_detail; context_delta; context_facts; context_history; context_commands; context_heads; context_sweep; context_backfill; context_backfill_runner; context_snapshot; context_overview; context_prompt; context_plugin;
+      ops_preset; ops_settings; ops_minimal; ops_standard; ops_standard_discovery; ops_standard_replace; ops_ptc; ops_ops_ptc; ops_cordis; ops_cordis_discovery; ops_cordis_replace; ops_plugin ]
 end

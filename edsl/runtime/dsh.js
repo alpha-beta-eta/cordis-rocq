@@ -25,8 +25,18 @@
 //              put 里写的相同:程序里写出的就是登记的。同一个 key 宿主按引用计数共享 (stateVersion 不同则抛错),不是冲突。
 //              register 异步交出句柄 (handle.stateOf 读投影状态),onHandle 收下它。read 得到服务本身
 //   systemPrompt
-//              put({ name, define }) → systemPrompt.section(define()),owned;define 交出的段名必须是 name。
+//              put({ name, define }) → systemPrompt.section(define()),owned;define 交出的段名必须是 name,
+//              或 name 加实例序号 ":n" (同一族段的第 n 个实例:宿主要求段名唯一,dsh-ops 的段按登记次序这样编号)。
 //              read 得到服务本身 (载荷用 getSectionOrder 算段的次序)
+//   agentPresets
+//              put({ id, define }) → agentPresets.register(定义),owned (宿主交回 disposer 的 promise,撤销时调用)。
+//              define 交出定义或它的 promise,定义的 id 必须是 id。read 得到服务本身
+//   typert     put({ package, face, define }) → typert.register(define()),owned (经服务自己 ctx 的 effect);
+//              交出的 package、face 必须与 put 里写的相同。同一个 package+face 重名抛错。
+//              read 得到服务本身 (改写交给原插件的假 ctx, 原插件的 register 在那里被记下)
+//   hostServices
+//              环境端口。put({ name, define }) → ctx.provide(name, define()):给宿主的 (非 EDSL 的) 依赖者提供一个
+//              Cordis 服务,值是载荷交出的对象;随撤销收回。与 EDSL 的 provide 不同,值不包成绑定,名字也不进键的检查
 //   events     环境端口(不是服务,总在场)。put({ event, handler, prepend? }) → ctx.on(event, handler, { prepend }),owned。
 //              prepend 为真时排在已有监听器之前 (waterfall 事件上决定谁先看到结果)。
 //              监听器是对事件总线的贡献(OPLIB 第 5 节):随卸载撤销,卸载后宿主缓存的 handler 调用即抛错。
@@ -36,7 +46,8 @@
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
 //   credentials / deepseekAccount / sessionTitle / sessions / agents / agentDefaultModel / llm /
 //   speechToText / attachments / sessionQuery / sessionProjectionCache / sessionPersistence / storageDomain /
-//   appReady / settings / agentPresets / skills / workspaceRegistry / dshHomePath
+//   appReady / settings / skills / workspaceRegistry / dshHomePath / subprocess / sandboxPolicy / sandbox /
+//   ptcRuntime / shellEnv / fs / workingDirectory / approval / jobs / remote / pluginPackages / tuiPanels
 //              只读端口:read 得到宿主服务本身,作为能力交给载荷(载荷在调用期用它)。服务换了实例,
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。
@@ -104,9 +115,32 @@ const puts = {
     if (value.onHandle) pending.then(value.onHandle, () => {});
     return () => pending.then((h) => h.dispose(), () => {});
   },
+  agentPresets(presets, value) {
+    // register 是异步的 (交出 disposer 的 promise); define 可以交出定义的 promise (原插件读宿主的补丁片段之后才有定义)
+    let dead = false, release;
+    const pending = Promise.resolve(value.define()).then(async (def) => {
+      if (def?.id !== value.id) throw new Error(`agentPresets: the preset is ${def?.id}, the program says ${value.id}`);
+      if (dead) return;
+      const r = await presets.register(def);
+      if (dead) await r(); else release = r;
+    });
+    pending.catch(() => {});
+    return () => { dead = true; return release?.(); };
+  },
+  typert(typert, value) {
+    const def = value.define();
+    if (def?.package !== value.package || def?.face !== value.face)
+      throw new Error(`typert: the contribution is ${def?.package}/${def?.face}, the program says ${value.package}/${value.face}`);
+    return typert.register(def);
+  },
+  hostServices(_, value, ctx) {
+    return ctx.provide(value.name, value.define());
+  },
   systemPrompt(prompt, value) {
     const def = value.define();
-    if (def?.name !== value.name) throw new Error(`systemPrompt: the section is ${def?.name}, the program says ${value.name}`);
+    // 段名是 name,或 name 加实例序号 ":n" (同一族的第 n 个实例,宿主要求段名唯一;dsh-ops 这样编号)
+    const named = typeof def?.name === "string" && (def.name === value.name || /^:\d+$/.test(def.name.slice(value.name.length)) && def.name.startsWith(value.name));
+    if (!named) throw new Error(`systemPrompt: the section is ${def?.name}, the program says ${value.name}`);
     return prompt.section(def);
   },
 };

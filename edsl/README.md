@@ -19,6 +19,7 @@
 | `dsh/dns6/`、`dsh/dns4-ow/`、`dsh/dns6-ow/` | 改 dns 解析序的小插件(程序在 `racket/dsh.rkt`):`dns6` 用层目标 `dnsOrder`,两个 `-ow` 是覆盖式写法(`dsh/overwrite-dns.cjs`),只用来在真实宿主上对照(docs/LAYERS.md stage L4,`checker/real/run-l4.sh`) |
 | `dsh/pet/` | dsh-pet 0.4.9 宿主半侧的 EDSL 改写:业务逻辑是原插件随包发布的 TypeScript 源码(`engine.cjs` 按 `src/host/index.ts` 装配),生命周期写在 `racket/dsh.rkt`(见 docs/EDSL.md 10.21);在真实宿主上与原插件对照:`checker/real/run-pet.sh` |
 | `dsh/context/` | dsh-context 0.87.1 宿主半侧的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs` 在假 ctx 上跑原插件的 `apply`,每个 inject 回调一个子插件,共 18 个),生命周期写在 `racket/dsh.rkt`,工具归因(猴补丁)不运行(见 docs/EDSL.md 10.26) |
+| `dsh/ops/` | dsh-ops 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 与它挂的六个子插件,11 个 inject 回调各一个子插件;模式表事件走引擎的总线,元层 `internal/dispatch` 换成公开的 `tools/change`,每个 agent 的子 fiber 是载荷、由回调的资源兜住(见 docs/EDSL.md 10.27) |
 | `dsh/demo/` | 用 EDSL 写的演示 dsh 插件(程序在 `racket/dsh.rkt`,装的是生成的 JS);在真实宿主上运行:`checker/real/run.sh edsl-demo scenarios/edsl-demo.json link:<本目录的绝对路径>` |
 | `payload/` | 测试用的载荷 |
 | `test/run.js` | 在 rt.js 上跑生成的插件:合流、恢复、可选依赖、反应、撤走提供者、资源不泄漏 |
@@ -40,6 +41,7 @@
 | `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致 |
 | `test/pet.mjs` | pet 改写在真实 Cordis 上(宿主服务是桩):登记与源码相同、卸载无残留(含语音实现与计时器)、再装、撞名回滚、外部读取决定 Helper、可选依赖 |
 | `test/context.mjs` | dsh-context 改写在真实 Cordis 上(宿主服务是桩):登记与原插件相同、原插件读的服务都已声明、归因不运行、卸载无残留、再装、撞名只坏那一条路由、可选依赖出现时重载 |
+| `test/ops.mjs` | dsh-ops 改写在真实 Cordis 上(宿主服务是桩,原插件换成同形的 `test/fixtures/ops-shape.mjs`,真实插件在真实宿主上对照):登记、读到的服务都已声明、模式表总线、`tools/change` 共享同一个 args 数组、agent 子 fiber 随 agent 与卸载撤、服务换实例只重载依赖者、段名被占只坏那个子 fiber、卸载无残留、再装 |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
 | `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 自带的版本,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
 | `out/` | 生成结果 |

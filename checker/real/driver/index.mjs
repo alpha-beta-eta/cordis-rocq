@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 // cordis-check 的真实宿主驱动插件.
 //
 // 装进一个真实的 dsh profile, 按 CHECK_REAL_SCENARIO 指向的场景文件逐步执行, 结果写到 CHECK_REAL_OUT.
@@ -336,6 +337,55 @@ export function apply(ctx) {
             const agent = agents.get(step.id)?.agent
             record({ op: 'agentTool', label: step.label, id: step.id, name: step.name,
                      scoped: agent ? !!tools.get(step.name, agent) : null, global: !!tools.get(step.name) })
+            break
+          }
+          case 'hooksOf': {
+            // 条目 id 的 fiber 子树在各事件上的监听器数 (含元层事件)
+            const counts = {}
+            for (const [event, hooks] of Object.entries(ctx.root.events._hooks ?? {})) {
+              const n = (hooks ?? []).filter(h => h.ctx?.fiber && entryOfFiber(h.ctx.fiber)?.options.id === step.id).length
+              if (n) counts[event] = n
+            }
+            // detail: 每个 fiber (名字#uid, 父 uid) 上的事件与回调名, 用来对照原插件的源码
+            const detail = {}
+            if (step.detail) for (const [event, hooks] of Object.entries(ctx.root.events._hooks ?? {})) {
+              for (const h of hooks ?? []) {
+                const f = h.ctx?.fiber
+                if (!f || entryOfFiber(f)?.options.id !== step.id) continue
+                const k = `${f.name}#${f.uid}<${f.parent?.fiber?.uid ?? '-'}`
+                ;(detail[k] ??= []).push(`${event}:${h.callback?.name || 'anon'}${h.prepend ? '!' : ''}`)
+              }
+            }
+            record({ op: 'hooksOf', label: step.label, id: step.id, counts, ...(step.detail ? { detail } : {}) })
+            break
+          }
+          case 'agentPreset': {
+            // agent 的预设: 给了 preset 就先选它 (只在会话还没开始时可选), 再读它实际组合的预设
+            const presets = ctx.get('agentPresets')
+            const agent = agents.get(step.id)?.agent
+            let error
+            if (step.preset) try { await presets.select(agent, step.preset) } catch (e) { error = String(e?.message ?? e) }
+            let composed
+            try { composed = presets?.composedPreset(agent.ctx) } catch (e) { error ??= String(e?.message ?? e) }
+            record({ op: 'agentPreset', label: step.label, id: step.id, note: `preset ${composed ?? '(无)'}; 默认 ${presets?.defaultId}`, ...(error ? { error } : {}) })
+            break
+          }
+          case 'diag': {
+            // EDSL 改写的引擎诊断 (undeclared、stray 等): step.module 是引擎的绝对路径, 与已装的改写是同一个模块实例
+            const m = createRequire(import.meta.url)(step.module)
+            const out = {}
+            for (const f of step.fns ?? ['undeclared']) out[f] = typeof m[f] === 'function' ? m[f]() : null
+            record({ op: 'diag', label: step.label, note: JSON.stringify(out) })
+            break
+          }
+          case 'toolNames': {
+            // 可见的工具名 (全局, 或某个 agent 的作用域), 只列匹配 pattern 的
+            const tools = serviceItems('tools')[0]?.value
+            const agent = step.agent ? agents.get(step.agent)?.agent : undefined
+            const re = new RegExp(step.pattern ?? '.')
+            let names = [], error
+            try { names = (tools?.definitions(agent) ?? []).map(d => d.name).filter(n => re.test(n)).sort() } catch (e) { error = String(e?.message ?? e) }
+            record({ op: 'toolNames', label: step.label, agent: step.agent ?? null, names, ...(error ? { error } : {}) })
             break
           }
           case 'fetchRoutes': {

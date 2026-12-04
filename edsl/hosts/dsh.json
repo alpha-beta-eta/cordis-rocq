@@ -209,6 +209,15 @@
     },
     "agentPresets": {
       "service": "agentPresets",
+      "put": [
+        {
+          "required": [
+            "id",
+            "define"
+          ],
+          "optional": []
+        }
+      ],
       "read": true
     },
     "skills": {
@@ -221,6 +230,80 @@
     },
     "dshHomePath": {
       "service": "dshHomePath",
+      "read": true
+    },
+    "typert": {
+      "service": "typert",
+      "put": [
+        {
+          "required": [
+            "package",
+            "face",
+            "define"
+          ],
+          "optional": []
+        }
+      ],
+      "read": true
+    },
+    "hostServices": {
+      "service": null,
+      "put": [
+        {
+          "required": [
+            "name",
+            "define"
+          ],
+          "optional": []
+        }
+      ]
+    },
+    "subprocess": {
+      "service": "subprocess",
+      "read": true
+    },
+    "sandboxPolicy": {
+      "service": "sandboxPolicy",
+      "read": true
+    },
+    "sandbox": {
+      "service": "sandbox",
+      "read": true
+    },
+    "ptcRuntime": {
+      "service": "ptcRuntime",
+      "read": true
+    },
+    "shellEnv": {
+      "service": "shellEnv",
+      "read": true
+    },
+    "fs": {
+      "service": "fs",
+      "read": true
+    },
+    "workingDirectory": {
+      "service": "workingDirectory",
+      "read": true
+    },
+    "approval": {
+      "service": "approval",
+      "read": true
+    },
+    "jobs": {
+      "service": "jobs",
+      "read": true
+    },
+    "remote": {
+      "service": "remote",
+      "read": true
+    },
+    "pluginPackages": {
+      "service": "pluginPackages",
+      "read": true
+    },
+    "tuiPanels": {
+      "service": "tuiPanels",
       "read": true
     }
   },
