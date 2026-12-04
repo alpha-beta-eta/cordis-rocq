@@ -99,6 +99,17 @@ sh run-context.sh
 3. 在**只有回环接口的网络命名空间**里启动宿主 (`unshare -n`，需要 root，WSL 默认就是)，插件连不上任何外部地址；
 4. 等驱动写出 `done`，杀掉整棵进程树，打印驱动的记录和宿主日志的结尾。
 
+原生 Windows 上用 [run.ps1](run.ps1)，参数与 `run.sh` 相同，在 PowerShell 中运行，量只在 Windows 上出现的结构 (例如 dsh-ops 的 Bash 一组)：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1 ops-life-win scenarios\ops-life.json dsh-ops@0.5.5
+```
+
+它要 `%LOCALAPPDATA%\cordis-check` 下的 Node 24 (`node-v24.22.3-win-x64`)、`dsh-host` 目录里用 npm 装好的
+`@deepseek-ai/dsh` (`--ignore-scripts`)、`bin` 下由 corepack 装的 pnpm。目录在 `%TEMP%\cordis-real-<名字>`，
+宿主的 `DSH_HOME`、`HOME`、`USERPROFILE` 都指向那里。Windows 上没有 `unshare -n`，**宿主运行时网络不隔离**；
+结束时用 `taskkill /T /F` 杀进程树。
+
 ## 驱动插件
 
 [driver/](driver/) 是一个编排者：

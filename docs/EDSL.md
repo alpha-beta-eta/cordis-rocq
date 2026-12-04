@@ -1734,9 +1734,17 @@ provide、typert、dispatch 个数)与程序写的不同即获取失败。监听
 - consumer 的门在调用期从 consumer 自己的 ctx 读 `agentPresets`、`sessionProjections`(判断 agent 的预设),它们是外层的可选依赖;
   出现或消失时外层重载,连同十一个子插件。原插件不重载。第一次在真实宿主上跑时没有声明它们,门读到缺席,没有预设的 agent
   也拿到了工具、standard 的 agent 少了一半;诊断 `undeclared()` 报出这两个名字之后补上。
-- 程序是默认配置在 Linux 上的那一张图。Windows 上 consumer 多出 Bash 一组 inject(`mountSessionBash`、任务等待的提示段、
-  工作区 ACL 准备),配置改了模式的开关也会多出或少掉回调;这时清单不同,获取失败,而不是按旧清单登记。要支持它们,
-  得让程序按平台与配置分支,语言里还没有这种写法(C2 的探测要做成外部读取)。
+- 程序是默认配置在 Linux 上的那一张图。配置改了模式的开关会多出或少掉回调;这时清单不同,获取失败,而不是按旧清单登记。
+  Windows 上的结构在原生 Windows 宿主上量过(`checker/real/run.ps1`,同一个 ops-life 场景):五个 consumer 各多一个提示段
+  `dsh-ops:tool-bash:<模式>`(共 12 段),每个 agent 多一个 `ops_bash`(standard、cordis、minimal 18 个,ptc、ops-ptc 19 个);
+  每个 consumer 多出三组 inject:工作区 ACL 准备(`workspace-preparation.js`,`[sandboxPolicy tools]`,听 `tools/execute`,
+  两个 ptc 各两个)、任务等待的提示(`job-wait-guidance.js`,听 `tools/post-execute`)、会话 Bash(`session-shells.js`
+  的 `mountSessionBash`,听 `session/event`、`agent/created`、`agent/disposed`)。会话 Bash 的回调里又依次 inject
+  `[sandbox]`、`[jobs]`、`[sandboxPolicy subprocess]`,是三层嵌套的 fiber;它挂到 agent 上的子 fiber 自己也 inject `[tools]`。
+  隐藏 pwsh 的 `[tools]` 回调(听 `internal/dispatch`)五个 consumer 都有,Linux 上只有 standard、cordis 两个。停用后什么都不剩;
+  段名被占时那个泄漏(失败 consumer 的 ownership 行留下,序号爬到 `:3`、`:4`)在 Windows 上一样复现。
+  要支持 Windows,一是程序按平台与配置分支,语言里还没有这种写法(C2 的探测要做成外部读取);二是回调里再 inject,
+  现在的部件是平的一层,引擎与程序都还表达不了。
 
 **测试**:真实的 dsh-ops 在桩上跑不起来,`edsl/test/ops.mjs`(真实 Cordis,宿主服务是桩,9 项,进了 `check.sh`)用的"原插件"
 是 `test/fixtures/ops-shape.mjs`:与 dsh-ops 0.5.5 同形(同样的六个子插件、11 个回调与依赖、监听器、族名加序号的段、provide、
