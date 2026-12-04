@@ -255,31 +255,106 @@ const edsl_pet = {
   },
 };
 
-const edsl_context_routes = {
-  name: "edsl-context-routes",
+const edsl_context_version = {
+  name: "edsl-context-version",
   host: "dsh",
   inject: ["connection"],
   local: ["dshctx"],
-  optional: ["sessions", "sessionQuery", "sessionPersistence", "sessionProjections"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2}, 0, "connection", ["/api/dsh-context/version"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/version", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x3, "/api/dsh-context/version"])});
+    return;
+  },
+};
+
+const edsl_context_balance = {
+  name: "edsl-context-balance",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["dshctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2}, 1, "connection", ["/api/dsh-context/balance"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/balance", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x3, "/api/dsh-context/balance"])});
+    return;
+  },
+};
+
+const edsl_context_recom = {
+  name: "edsl-context-recom",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["dshctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2}, 2, "connection", ["/api/dsh-context/recom"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/recom", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x3, "/api/dsh-context/recom"])});
+    return;
+  },
+};
+
+const edsl_context_skills = {
+  name: "edsl-context-skills",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["dshctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2}, 3, "connection", ["/api/dsh-context/skills"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/skills", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x3, "/api/dsh-context/skills"])});
+    return;
+  },
+};
+
+const edsl_context_fleet = {
+  name: "edsl-context-fleet",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["dshctx"],
+  optional: ["sessions", "sessionPersistence"],
   provide: [],
   exports: {},
   body: function* () {
     const x1 = yield I.read("dshctx");
     const x2 = yield I.read("connection");
     const x3 = yield I.readOpt("sessions");
-    const x4 = yield I.readOpt("sessionQuery");
-    const x5 = yield I.readOpt("sessionPersistence");
-    const x6 = yield I.readOpt("sessionProjections");
-    const x7 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessions": x3, "sessionQuery": x4, "sessionPersistence": x5, "sessionProjections": x6}, "connection", ["/api/dsh-context/version", "/api/dsh-context/balance", "/api/dsh-context/recom", "/api/dsh-context/skills", "/api/dsh-context/fleet", "/api/dsh-context/attachment", "/api/dsh-context/facts", "/api/dsh-context/history", "/api/dsh-context/backfill"], []]);
-    yield I.put("connection", {"path": "/api/dsh-context/version", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/version"])});
-    yield I.put("connection", {"path": "/api/dsh-context/balance", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/balance"])});
-    yield I.put("connection", {"path": "/api/dsh-context/recom", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/recom"])});
-    yield I.put("connection", {"path": "/api/dsh-context/skills", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/skills"])});
-    yield I.put("connection", {"path": "/api/dsh-context/fleet", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/fleet"])});
-    yield I.put("connection", {"path": "/api/dsh-context/attachment", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/attachment"])});
-    yield I.put("connection", {"path": "/api/dsh-context/facts", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/facts"])});
-    yield I.put("connection", {"path": "/api/dsh-context/history", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/history"])});
-    yield I.put("connection", {"path": "/api/dsh-context/backfill", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/backfill"])});
+    const x4 = yield I.readOpt("sessionPersistence");
+    const x5 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessions": x3, "sessionPersistence": x4}, 4, "connection", ["/api/dsh-context/fleet"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/fleet", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x5, "/api/dsh-context/fleet"])});
+    return;
+  },
+};
+
+const edsl_context_attachment = {
+  name: "edsl-context-attachment",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["dshctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2}, 5, "connection", ["/api/dsh-context/attachment"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/attachment", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x3, "/api/dsh-context/attachment"])});
     return;
   },
 };
@@ -296,9 +371,64 @@ const edsl_context_detail = {
     const x1 = yield I.read("dshctx");
     const x2 = yield I.read("connection");
     const x3 = yield I.read("sessions");
-    const x4 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessions": x3}, "connection,sessions", ["/api/dsh-context/detail", "/api/dsh-context/delta"], []]);
+    const x4 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessions": x3}, 6, "connection,sessions", ["/api/dsh-context/detail"], []]);
     yield I.put("connection", {"path": "/api/dsh-context/detail", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x4, "/api/dsh-context/detail"])});
+    return;
+  },
+};
+
+const edsl_context_delta = {
+  name: "edsl-context-delta",
+  host: "dsh",
+  inject: ["connection", "sessions"],
+  local: ["dshctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.read("sessions");
+    const x4 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessions": x3}, 7, "connection,sessions", ["/api/dsh-context/delta"], []]);
     yield I.put("connection", {"path": "/api/dsh-context/delta", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x4, "/api/dsh-context/delta"])});
+    return;
+  },
+};
+
+const edsl_context_facts = {
+  name: "edsl-context-facts",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["dshctx"],
+  optional: ["sessions", "sessionProjections"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.readOpt("sessions");
+    const x4 = yield I.readOpt("sessionProjections");
+    const x5 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessions": x3, "sessionProjections": x4}, 8, "connection", ["/api/dsh-context/facts"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/facts", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x5, "/api/dsh-context/facts"])});
+    return;
+  },
+};
+
+const edsl_context_history = {
+  name: "edsl-context-history",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["dshctx"],
+  optional: ["sessions", "sessionQuery"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.readOpt("sessions");
+    const x4 = yield I.readOpt("sessionQuery");
+    const x5 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessions": x3, "sessionQuery": x4}, 9, "connection", ["/api/dsh-context/history"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/history", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x5, "/api/dsh-context/history"])});
     return;
   },
 };
@@ -316,7 +446,7 @@ const edsl_context_commands = {
     const x2 = yield I.read("connection");
     const x3 = yield I.read("sessionQuery");
     const x4 = yield I.readOpt("sessionPersistence");
-    const x5 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessionQuery": x3, "sessionPersistence": x4}, "connection,sessionQuery", ["/api/dsh-context/commands"], []]);
+    const x5 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessionQuery": x3, "sessionPersistence": x4}, 10, "connection,sessionQuery", ["/api/dsh-context/commands"], []]);
     yield I.put("connection", {"path": "/api/dsh-context/commands", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x5, "/api/dsh-context/commands"])});
     return;
   },
@@ -338,10 +468,8 @@ const edsl_context_heads = {
     const x5 = yield I.read("sessionProjectionCache");
     const x6 = yield I.read("sessionProjections");
     const x7 = yield I.readOpt("sessionPersistence");
-    const x8 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessionQuery": x3, "sessions": x4, "sessionProjectionCache": x5, "sessionProjections": x6, "sessionPersistence": x7}, "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", ["/api/dsh-context/heads", "/api/dsh-context/snapshot", "/api/dsh-context/overview"], []]);
+    const x8 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessionQuery": x3, "sessions": x4, "sessionProjectionCache": x5, "sessionProjections": x6, "sessionPersistence": x7}, 11, "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", ["/api/dsh-context/heads"], []]);
     yield I.put("connection", {"path": "/api/dsh-context/heads", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x8, "/api/dsh-context/heads"])});
-    yield I.put("connection", {"path": "/api/dsh-context/snapshot", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x8, "/api/dsh-context/snapshot"])});
-    yield I.put("connection", {"path": "/api/dsh-context/overview", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x8, "/api/dsh-context/overview"])});
     return;
   },
 };
@@ -358,13 +486,30 @@ const edsl_context_sweep = {
     const x1 = yield I.read("dshctx");
     const x2 = yield I.read("sessionProjectionCache");
     const x3 = yield I.read("storageDomain");
-    const x4 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"sessionProjectionCache": x2, "storageDomain": x3}, "sessionProjectionCache,storageDomain", [], []]);
+    const x4 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"sessionProjectionCache": x2, "storageDomain": x3}, 12, "sessionProjectionCache,storageDomain", [], []]);
     return;
   },
 };
 
 const edsl_context_backfill = {
   name: "edsl-context-backfill",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["dshctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2}, 13, "connection", ["/api/dsh-context/backfill"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/backfill", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x3, "/api/dsh-context/backfill"])});
+    return;
+  },
+};
+
+const edsl_context_backfill_runner = {
+  name: "edsl-context-backfill-runner",
   host: "dsh",
   inject: ["sessionQuery", "sessionProjectionCache", "sessionPersistence", "sessions"],
   local: ["dshctx"],
@@ -377,7 +522,49 @@ const edsl_context_backfill = {
     const x3 = yield I.read("sessionProjectionCache");
     const x4 = yield I.read("sessionPersistence");
     const x5 = yield I.read("sessions");
-    const x6 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"sessionQuery": x2, "sessionProjectionCache": x3, "sessionPersistence": x4, "sessions": x5}, "sessionQuery,sessionProjectionCache,sessionPersistence,sessions", [], []]);
+    const x6 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"sessionQuery": x2, "sessionProjectionCache": x3, "sessionPersistence": x4, "sessions": x5}, 14, "sessionQuery,sessionProjectionCache,sessionPersistence,sessions", [], []]);
+    return;
+  },
+};
+
+const edsl_context_snapshot = {
+  name: "edsl-context-snapshot",
+  host: "dsh",
+  inject: ["connection", "sessionQuery", "sessions", "sessionProjectionCache", "sessionProjections"],
+  local: ["dshctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.read("sessionQuery");
+    const x4 = yield I.read("sessions");
+    const x5 = yield I.read("sessionProjectionCache");
+    const x6 = yield I.read("sessionProjections");
+    const x7 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessionQuery": x3, "sessions": x4, "sessionProjectionCache": x5, "sessionProjections": x6}, 15, "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", ["/api/dsh-context/snapshot"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/snapshot", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/snapshot"])});
+    return;
+  },
+};
+
+const edsl_context_overview = {
+  name: "edsl-context-overview",
+  host: "dsh",
+  inject: ["connection", "sessionQuery", "sessions", "sessionProjectionCache", "sessionProjections"],
+  local: ["dshctx"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("dshctx");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.read("sessionQuery");
+    const x4 = yield I.read("sessions");
+    const x5 = yield I.read("sessionProjectionCache");
+    const x6 = yield I.read("sessionProjections");
+    const x7 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"connection": x2, "sessionQuery": x3, "sessions": x4, "sessionProjectionCache": x5, "sessionProjections": x6}, 16, "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", ["/api/dsh-context/overview"], []]);
+    yield I.put("connection", {"path": "/api/dsh-context/overview", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/context/payload.cjs", ["route", x7, "/api/dsh-context/overview"])});
     return;
   },
 };
@@ -393,7 +580,7 @@ const edsl_context_prompt = {
   body: function* () {
     const x1 = yield I.read("dshctx");
     const x2 = yield I.read("systemPrompt");
-    const x3 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"systemPrompt": x2}, "systemPrompt", [], ["dsh-context:prompt-prefix", "dsh-context:prompt-suffix"]]);
+    const x3 = yield I.resource(payload("dsh/context/part.cjs"), [x1["engine"], {"systemPrompt": x2}, 17, "systemPrompt", [], ["dsh-context:prompt-prefix", "dsh-context:prompt-suffix"]]);
     yield I.put("systemPrompt", {"name": "dsh-context:prompt-prefix", "define": I.lazy("dsh/context/payload.cjs", ["section", x3, "dsh-context:prompt-prefix"])});
     yield I.put("systemPrompt", {"name": "dsh-context:prompt-suffix", "define": I.lazy("dsh/context/payload.cjs", ["section", x3, "dsh-context:prompt-suffix"])});
     return;
@@ -405,7 +592,7 @@ const edsl_context = {
   host: "dsh",
   inject: ["sessionProjections", "events"],
   local: [],
-  optional: ["appReady", "deepseekAccount", "credentials", "settings", "llm", "agents", "agentPresets", "skills", "workspaceRegistry", "attachments", "dshHomePath", "sessionQuery"],
+  optional: ["appReady", "deepseekAccount", "credentials", "settings", "llm", "agents", "agentPresets", "skills", "workspaceRegistry", "attachments", "dshHomePath", "sessionQuery", "sessionPersistence"],
   provide: ["dshctx"],
   exports: {},
   body: function* () {
@@ -422,26 +609,38 @@ const edsl_context = {
     const x11 = yield I.readOpt("attachments");
     const x12 = yield I.readOpt("dshHomePath");
     const x13 = yield I.readOpt("sessionQuery");
-    const x14 = yield I.resource(payload("dsh/context/root.cjs"), [{"sessionProjections": x1, "appReady": x2, "deepseekAccount": x3, "credentials": x4, "settings": x5, "llm": x6, "agents": x7, "agentPresets": x8, "skills": x9, "workspaceRegistry": x10, "attachments": x11, "dshHomePath": x12, "sessionQuery": x13}, {"events": ["agent/pre-step prepend", "session/event", "session/disposed", "session/disposed", "session/created", "session/disposed"], "projections": ["contextTimeline", "contextHeaders", "contextActivity"], "injects": ["connection", "connection", "connection", "connection", "connection", "connection", "connection,sessions", "connection,sessions", "connection", "connection", "connection,sessionQuery", "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", "sessionProjectionCache,storageDomain", "connection", "sessionQuery,sessionProjectionCache,sessionPersistence,sessions", "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", "systemPrompt"]}]);
-    yield I.provide("dshctx", {"engine": x14});
-    yield I.put("sessionProjections", {"key": "contextTimeline", "stateVersion": 47, "define": I.lazy("dsh/context/payload.cjs", ["projection", x14, "contextTimeline"]), "onHandle": I.lazy("dsh/context/payload.cjs", ["handle", x14, "contextTimeline"])});
-    yield I.put("sessionProjections", {"key": "contextHeaders", "stateVersion": 1, "define": I.lazy("dsh/context/payload.cjs", ["projection", x14, "contextHeaders"]), "onHandle": I.lazy("dsh/context/payload.cjs", ["handle", x14, "contextHeaders"])});
-    yield I.put("sessionProjections", {"key": "contextActivity", "stateVersion": 7, "define": I.lazy("dsh/context/payload.cjs", ["projection", x14, "contextActivity"]), "onHandle": I.lazy("dsh/context/payload.cjs", ["handle", x14, "contextActivity"])});
-    yield I.put("events", {"event": "agent/pre-step", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x14, "agent/pre-step", 0]), "prepend": true});
-    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x14, "session/event", 0])});
-    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x14, "session/disposed", 0])});
-    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x14, "session/disposed", 1])});
-    yield I.put("events", {"event": "session/created", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x14, "session/created", 0])});
-    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x14, "session/disposed", 2])});
-    yield I.spawn(edsl_context_routes);
+    const x14 = yield I.readOpt("sessionPersistence");
+    const x15 = yield I.resource(payload("dsh/context/root.cjs"), [{"sessionProjections": x1, "appReady": x2, "deepseekAccount": x3, "credentials": x4, "settings": x5, "llm": x6, "agents": x7, "agentPresets": x8, "skills": x9, "workspaceRegistry": x10, "attachments": x11, "dshHomePath": x12, "sessionQuery": x13, "sessionPersistence": x14}, {"events": ["agent/pre-step prepend", "session/event", "session/disposed", "session/disposed", "session/created", "session/disposed"], "projections": ["contextTimeline", "contextHeaders", "contextActivity"], "injects": ["connection", "connection", "connection", "connection", "connection", "connection", "connection,sessions", "connection,sessions", "connection", "connection", "connection,sessionQuery", "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", "sessionProjectionCache,storageDomain", "connection", "sessionQuery,sessionProjectionCache,sessionPersistence,sessions", "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections", "systemPrompt"]}]);
+    yield I.provide("dshctx", {"engine": x15});
+    yield I.put("sessionProjections", {"key": "contextTimeline", "stateVersion": 47, "define": I.lazy("dsh/context/payload.cjs", ["projection", x15, "contextTimeline"]), "onHandle": I.lazy("dsh/context/payload.cjs", ["handle", x15, "contextTimeline"])});
+    yield I.put("sessionProjections", {"key": "contextHeaders", "stateVersion": 1, "define": I.lazy("dsh/context/payload.cjs", ["projection", x15, "contextHeaders"]), "onHandle": I.lazy("dsh/context/payload.cjs", ["handle", x15, "contextHeaders"])});
+    yield I.put("sessionProjections", {"key": "contextActivity", "stateVersion": 7, "define": I.lazy("dsh/context/payload.cjs", ["projection", x15, "contextActivity"]), "onHandle": I.lazy("dsh/context/payload.cjs", ["handle", x15, "contextActivity"])});
+    yield I.put("events", {"event": "agent/pre-step", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x15, "agent/pre-step", 0]), "prepend": true});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x15, "session/event", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x15, "session/disposed", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x15, "session/disposed", 1])});
+    yield I.put("events", {"event": "session/created", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x15, "session/created", 0])});
+    yield I.put("events", {"event": "session/disposed", "handler": I.lazy("dsh/context/payload.cjs", ["listener", x15, "session/disposed", 2])});
+    yield I.spawn(edsl_context_version);
+    yield I.spawn(edsl_context_balance);
+    yield I.spawn(edsl_context_recom);
+    yield I.spawn(edsl_context_skills);
+    yield I.spawn(edsl_context_fleet);
+    yield I.spawn(edsl_context_attachment);
     yield I.spawn(edsl_context_detail);
+    yield I.spawn(edsl_context_delta);
+    yield I.spawn(edsl_context_facts);
+    yield I.spawn(edsl_context_history);
     yield I.spawn(edsl_context_commands);
     yield I.spawn(edsl_context_heads);
     yield I.spawn(edsl_context_sweep);
     yield I.spawn(edsl_context_backfill);
+    yield I.spawn(edsl_context_backfill_runner);
+    yield I.spawn(edsl_context_snapshot);
+    yield I.spawn(edsl_context_overview);
     yield I.spawn(edsl_context_prompt);
     return;
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_routes, edsl_context_detail, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_prompt, edsl_context };
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context };

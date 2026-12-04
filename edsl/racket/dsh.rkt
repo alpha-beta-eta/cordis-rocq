@@ -284,140 +284,249 @@
 
 ;; dsh-context 0.87.1 宿主半侧的改写 (docs/EDSL.md 10.26). 业务逻辑原样取自发布包, 见 ../dsh/context/engine.cjs.
 ;; 原插件的 apply 只能跑一次 (十几个回调共享它建的状态), 所以外层获取它 (root 资源), 经私有键 dshctx 把句柄交给
-;; 子 fiber; 原插件的 18 次 ctx.inject 按依赖分成 7 组, 每组一个子 fiber, 各自调用对应的那组回调 (part 资源) 再逐项登记.
-;; 原插件在调用期 ctx.get 的服务 (审计 S1) 在这里是可选依赖, 写在实际读它的那一层.
-;; 子 fiber: 九条只依赖 connection 的路由 (fleet、facts、history 在调用期还读会话相关的服务).
-(define-plugin edsl-context-routes
+;; 子 fiber; 原插件的 18 次 ctx.inject 各对应一个子 fiber (依赖相同), 各自调用对应的那个回调 (part 资源) 再逐项登记.
+;; 原插件每个回调一个 fiber, 撞名只坏那一条路由; 这里同样. 原插件在调用期 ctx.get 的服务 (审计 S1) 在这里是可选依赖,
+;; 写在实际读它的那一层.
+
+;; 子 fiber: 原插件第 0 个 inject 回调 -- 版本.
+(define-plugin edsl-context-version
   #:host dsh
   #:local (dshctx)
   #:inject (connection)
-  #:optional (sessions sessionQuery sessionPersistence sessionProjections)
   (r <- read dshctx)
-  (c <- read connection)
-  (s <- read? sessions)
-  (q <- read? sessionQuery)
-  (p <- read? sessionPersistence)
-  (j <- read? sessionProjections)
-  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection c] [sessions s] [sessionQuery q] [sessionPersistence p] [sessionProjections j]) "connection"
-       (list
-             "/api/dsh-context/version"
-             "/api/dsh-context/balance"
-             "/api/dsh-context/recom"
-             "/api/dsh-context/skills"
-             "/api/dsh-context/fleet"
-             "/api/dsh-context/attachment"
-             "/api/dsh-context/facts"
-             "/api/dsh-context/history"
-             "/api/dsh-context/backfill")
-       (list))
+  (s0 <- read connection)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0]) 0 "connection"
+       (list "/api/dsh-context/version") (list))
   (put connection (record [path "/api/dsh-context/version"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/version")]))
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/version")])))
+
+;; 子 fiber: 原插件第 1 个 inject 回调 -- 余额 (调用期从外层读账户与设置).
+(define-plugin edsl-context-balance
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0]) 1 "connection"
+       (list "/api/dsh-context/balance") (list))
   (put connection (record [path "/api/dsh-context/balance"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/balance")]))
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/balance")])))
+
+;; 子 fiber: 原插件第 2 个 inject 回调 -- 推荐.
+(define-plugin edsl-context-recom
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0]) 2 "connection"
+       (list "/api/dsh-context/recom") (list))
   (put connection (record [path "/api/dsh-context/recom"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/recom")]))
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/recom")])))
+
+;; 子 fiber: 原插件第 3 个 inject 回调 -- 技能目录.
+(define-plugin edsl-context-skills
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0]) 3 "connection"
+       (list "/api/dsh-context/skills") (list))
   (put connection (record [path "/api/dsh-context/skills"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/skills")]))
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/skills")])))
+
+;; 子 fiber: 原插件第 4 个 inject 回调 -- 子 agent 一览 (装上时就读会话与持久化).
+(define-plugin edsl-context-fleet
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  #:optional (sessions sessionPersistence)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (o0 <- read? sessions)
+  (o1 <- read? sessionPersistence)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessions o0] [sessionPersistence o1]) 4 "connection"
+       (list "/api/dsh-context/fleet") (list))
   (put connection (record [path "/api/dsh-context/fleet"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/fleet")]))
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/fleet")])))
+
+;; 子 fiber: 原插件第 5 个 inject 回调 -- 附件预览.
+(define-plugin edsl-context-attachment
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0]) 5 "connection"
+       (list "/api/dsh-context/attachment") (list))
   (put connection (record [path "/api/dsh-context/attachment"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/attachment")]))
-  (put connection (record [path "/api/dsh-context/facts"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/facts")]))
-  (put connection (record [path "/api/dsh-context/history"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/history")]))
-  (put connection (record [path "/api/dsh-context/backfill"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/backfill")])))
-;; 子 fiber: 详情与增量两条路由.
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/attachment")])))
+
+;; 子 fiber: 原插件第 6 个 inject 回调 -- 上下文明细.
 (define-plugin edsl-context-detail
   #:host dsh
   #:local (dshctx)
   #:inject (connection sessions)
   (r <- read dshctx)
-  (c <- read connection)
-  (s <- read sessions)
-  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection c] [sessions s]) "connection,sessions"
-       (list
-             "/api/dsh-context/detail"
-             "/api/dsh-context/delta")
-       (list))
+  (s0 <- read connection)
+  (s1 <- read sessions)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessions s1]) 6 "connection,sessions"
+       (list "/api/dsh-context/detail") (list))
   (put connection (record [path "/api/dsh-context/detail"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/detail")]))
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/detail")])))
+
+;; 子 fiber: 原插件第 7 个 inject 回调 -- 明细增量.
+(define-plugin edsl-context-delta
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection sessions)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (s1 <- read sessions)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessions s1]) 7 "connection,sessions"
+       (list "/api/dsh-context/delta") (list))
   (put connection (record [path "/api/dsh-context/delta"] [methods (list "POST")] [requestBody "buffered"]
                            [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/delta")])))
-;; 子 fiber: 命令页路由.
+
+;; 子 fiber: 原插件第 8 个 inject 回调 -- 会话事实 (调用期读会话与投影).
+(define-plugin edsl-context-facts
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  #:optional (sessions sessionProjections)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (o0 <- read? sessions)
+  (o1 <- read? sessionProjections)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessions o0] [sessionProjections o1]) 8 "connection"
+       (list "/api/dsh-context/facts") (list))
+  (put connection (record [path "/api/dsh-context/facts"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/facts")])))
+
+;; 子 fiber: 原插件第 9 个 inject 回调 -- 历史 (装上时就读会话与查询).
+(define-plugin edsl-context-history
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  #:optional (sessions sessionQuery)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (o0 <- read? sessions)
+  (o1 <- read? sessionQuery)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessions o0] [sessionQuery o1]) 9 "connection"
+       (list "/api/dsh-context/history") (list))
+  (put connection (record [path "/api/dsh-context/history"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/history")])))
+
+;; 子 fiber: 原插件第 10 个 inject 回调 -- 命令页 (调用期读持久化).
 (define-plugin edsl-context-commands
   #:host dsh
   #:local (dshctx)
   #:inject (connection sessionQuery)
   #:optional (sessionPersistence)
   (r <- read dshctx)
-  (c <- read connection)
-  (q <- read sessionQuery)
-  (p <- read? sessionPersistence)
-  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection c] [sessionQuery q] [sessionPersistence p]) "connection,sessionQuery"
-       (list
-             "/api/dsh-context/commands")
-       (list))
+  (s0 <- read connection)
+  (s1 <- read sessionQuery)
+  (o0 <- read? sessionPersistence)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessionQuery s1] [sessionPersistence o0]) 10 "connection,sessionQuery"
+       (list "/api/dsh-context/commands") (list))
   (put connection (record [path "/api/dsh-context/commands"] [methods (list "POST")] [requestBody "buffered"]
                            [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/commands")])))
-;; 子 fiber: heads、snapshot、overview 三条路由.
+
+;; 子 fiber: 原插件第 11 个 inject 回调 -- 各会话的头部 (装上时就读持久化).
 (define-plugin edsl-context-heads
   #:host dsh
   #:local (dshctx)
   #:inject (connection sessionQuery sessions sessionProjectionCache sessionProjections)
   #:optional (sessionPersistence)
   (r <- read dshctx)
-  (c <- read connection)
-  (q <- read sessionQuery)
-  (s <- read sessions)
-  (k <- read sessionProjectionCache)
-  (j <- read sessionProjections)
-  (p <- read? sessionPersistence)
-  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection c] [sessionQuery q] [sessions s] [sessionProjectionCache k] [sessionProjections j] [sessionPersistence p]) "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
-       (list
-             "/api/dsh-context/heads"
-             "/api/dsh-context/snapshot"
-             "/api/dsh-context/overview")
-       (list))
+  (s0 <- read connection)
+  (s1 <- read sessionQuery)
+  (s2 <- read sessions)
+  (s3 <- read sessionProjectionCache)
+  (s4 <- read sessionProjections)
+  (o0 <- read? sessionPersistence)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessionQuery s1] [sessions s2] [sessionProjectionCache s3] [sessionProjections s4] [sessionPersistence o0]) 11 "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
+       (list "/api/dsh-context/heads") (list))
   (put connection (record [path "/api/dsh-context/heads"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/heads")]))
-  (put connection (record [path "/api/dsh-context/snapshot"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/snapshot")]))
-  (put connection (record [path "/api/dsh-context/overview"] [methods (list "POST")] [requestBody "buffered"]
-                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/overview")])))
-;; 子 fiber: 持久化的 contextTimeline 行压缩成只有头部的形状 (后台遍历, 原插件不能中止, 这里也不能).
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/heads")])))
+
+;; 子 fiber: 原插件第 12 个 inject 回调 -- 持久化的 contextTimeline 行压缩成只有头部的形状 (后台遍历, 原插件不能中止, 这里也不能).
 (define-plugin edsl-context-sweep
   #:host dsh
   #:local (dshctx)
   #:inject (sessionProjectionCache storageDomain)
   (r <- read dshctx)
-  (k <- read sessionProjectionCache)
-  (d <- read storageDomain)
-  (resource "dsh/context/part.cjs" (field r engine) (record [sessionProjectionCache k] [storageDomain d]) "sessionProjectionCache,storageDomain" (list) (list)))
+  (s0 <- read sessionProjectionCache)
+  (s1 <- read storageDomain)
+  (resource "dsh/context/part.cjs" (field r engine) (record [sessionProjectionCache s0] [storageDomain s1]) 12 "sessionProjectionCache,storageDomain" (list) (list)))
 
-;; 子 fiber: 投影回填的执行者 (释放即 abort).
+;; 子 fiber: 原插件第 13 个 inject 回调 -- 回填的状态与触发.
 (define-plugin edsl-context-backfill
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0]) 13 "connection"
+       (list "/api/dsh-context/backfill") (list))
+  (put connection (record [path "/api/dsh-context/backfill"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/backfill")])))
+
+;; 子 fiber: 原插件第 14 个 inject 回调 -- 投影回填的执行者 (释放即 abort).
+(define-plugin edsl-context-backfill-runner
   #:host dsh
   #:local (dshctx)
   #:inject (sessionQuery sessionProjectionCache sessionPersistence sessions)
   (r <- read dshctx)
-  (q <- read sessionQuery)
-  (k <- read sessionProjectionCache)
-  (p <- read sessionPersistence)
-  (s <- read sessions)
-  (resource "dsh/context/part.cjs" (field r engine) (record [sessionQuery q] [sessionProjectionCache k] [sessionPersistence p] [sessions s]) "sessionQuery,sessionProjectionCache,sessionPersistence,sessions" (list) (list)))
+  (s0 <- read sessionQuery)
+  (s1 <- read sessionProjectionCache)
+  (s2 <- read sessionPersistence)
+  (s3 <- read sessions)
+  (resource "dsh/context/part.cjs" (field r engine) (record [sessionQuery s0] [sessionProjectionCache s1] [sessionPersistence s2] [sessions s3]) 14 "sessionQuery,sessionProjectionCache,sessionPersistence,sessions" (list) (list)))
 
-;; 子 fiber: 系统提示前后两段 (次序由宿主的 getSectionOrder 给出, 在载荷里算).
+;; 子 fiber: 原插件第 15 个 inject 回调 -- 快照.
+(define-plugin edsl-context-snapshot
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection sessionQuery sessions sessionProjectionCache sessionProjections)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (s1 <- read sessionQuery)
+  (s2 <- read sessions)
+  (s3 <- read sessionProjectionCache)
+  (s4 <- read sessionProjections)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessionQuery s1] [sessions s2] [sessionProjectionCache s3] [sessionProjections s4]) 15 "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
+       (list "/api/dsh-context/snapshot") (list))
+  (put connection (record [path "/api/dsh-context/snapshot"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/snapshot")])))
+
+;; 子 fiber: 原插件第 16 个 inject 回调 -- 概览.
+(define-plugin edsl-context-overview
+  #:host dsh
+  #:local (dshctx)
+  #:inject (connection sessionQuery sessions sessionProjectionCache sessionProjections)
+  (r <- read dshctx)
+  (s0 <- read connection)
+  (s1 <- read sessionQuery)
+  (s2 <- read sessions)
+  (s3 <- read sessionProjectionCache)
+  (s4 <- read sessionProjections)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [connection s0] [sessionQuery s1] [sessions s2] [sessionProjectionCache s3] [sessionProjections s4]) 16 "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
+       (list "/api/dsh-context/overview") (list))
+  (put connection (record [path "/api/dsh-context/overview"] [methods (list "POST")] [requestBody "buffered"]
+                           [fetch (js "dsh/context/payload.cjs" "route" h "/api/dsh-context/overview")])))
+
+;; 子 fiber: 原插件第 17 个 inject 回调 -- 系统提示前后两段 (次序由宿主的 getSectionOrder 给出, 在载荷里算).
 (define-plugin edsl-context-prompt
   #:host dsh
   #:local (dshctx)
   #:inject (systemPrompt)
   (r <- read dshctx)
-  (m <- read systemPrompt)
-  (h <- resource "dsh/context/part.cjs" (field r engine) (record [systemPrompt m]) "systemPrompt"
-       (list)
-       (list "dsh-context:prompt-prefix" "dsh-context:prompt-suffix"))
+  (s0 <- read systemPrompt)
+  (h <- resource "dsh/context/part.cjs" (field r engine) (record [systemPrompt s0]) 17 "systemPrompt"
+       (list) (list "dsh-context:prompt-prefix" "dsh-context:prompt-suffix"))
   (put systemPrompt (record [name "dsh-context:prompt-prefix"] [define (js "dsh/context/payload.cjs" "section" h "dsh-context:prompt-prefix")]))
   (put systemPrompt (record [name "dsh-context:prompt-suffix"] [define (js "dsh/context/payload.cjs" "section" h "dsh-context:prompt-suffix")])))
 
@@ -427,7 +536,7 @@
 (define-plugin edsl-context
   #:host dsh
   #:inject (sessionProjections events)
-  #:optional (appReady deepseekAccount credentials settings llm agents agentPresets skills workspaceRegistry attachments dshHomePath sessionQuery)
+  #:optional (appReady deepseekAccount credentials settings llm agents agentPresets skills workspaceRegistry attachments dshHomePath sessionQuery sessionPersistence)
   #:provide (dshctx)
   (j <- read sessionProjections)
   (a0 <- read? appReady)
@@ -442,8 +551,9 @@
   (a9 <- read? attachments)
   (a10 <- read? dshHomePath)
   (a11 <- read? sessionQuery)
+  (a12 <- read? sessionPersistence)
   (e <- resource "dsh/context/root.cjs"
-       (record [sessionProjections j] [appReady a0] [deepseekAccount a1] [credentials a2] [settings a3] [llm a4] [agents a5] [agentPresets a6] [skills a7] [workspaceRegistry a8] [attachments a9] [dshHomePath a10] [sessionQuery a11])
+       (record [sessionProjections j] [appReady a0] [deepseekAccount a1] [credentials a2] [settings a3] [llm a4] [agents a5] [agentPresets a6] [skills a7] [workspaceRegistry a8] [attachments a9] [dshHomePath a10] [sessionQuery a11] [sessionPersistence a12])
        (record [events (list "agent/pre-step prepend" "session/event" "session/disposed" "session/disposed" "session/created" "session/disposed")]
                [projections (list "contextTimeline" "contextHeaders" "contextActivity")]
                [injects (list
@@ -481,10 +591,21 @@
   (put events (record [event "session/disposed"] [handler (js "dsh/context/payload.cjs" "listener" e "session/disposed" 1)]))
   (put events (record [event "session/created"] [handler (js "dsh/context/payload.cjs" "listener" e "session/created" 0)]))
   (put events (record [event "session/disposed"] [handler (js "dsh/context/payload.cjs" "listener" e "session/disposed" 2)]))
-  (spawn edsl-context-routes)
+  (spawn edsl-context-version)
+  (spawn edsl-context-balance)
+  (spawn edsl-context-recom)
+  (spawn edsl-context-skills)
+  (spawn edsl-context-fleet)
+  (spawn edsl-context-attachment)
   (spawn edsl-context-detail)
+  (spawn edsl-context-delta)
+  (spawn edsl-context-facts)
+  (spawn edsl-context-history)
   (spawn edsl-context-commands)
   (spawn edsl-context-heads)
   (spawn edsl-context-sweep)
   (spawn edsl-context-backfill)
+  (spawn edsl-context-backfill-runner)
+  (spawn edsl-context-snapshot)
+  (spawn edsl-context-overview)
   (spawn edsl-context-prompt))

@@ -3,7 +3,7 @@
 // 业务逻辑是原插件的发布包, 从 $PLUGINS_ROOT/dsh-context/0.87.1/package 读 (或 $CONTEXT_ORIG).
 // 检查: 登记与原插件相同 (15 条路由, 3 个投影, 2 个提示段, 6 个监听器, agent/pre-step 排在最前); 原插件读的服务都声明了;
 // 工具归因不运行 (tools.register 不被替换, 没有 internal/get 监听); 卸载无残留 (路由, 投影, 段, 监听, 计时器);
-// 再装; 中途撞名时只有那一组回滚, 别的子 fiber 照常, 服务换实例后恢复; 可选依赖出现时重载.
+// 再装; 撞名时只有那一条路由的子 fiber FAILED, 别的照常, 服务换实例后恢复; 可选依赖出现时重载.
 
 import assert from 'node:assert'
 import fs from 'node:fs'
@@ -33,8 +33,8 @@ const ROUTES = ['version', 'balance', 'recom', 'skills', 'fleet', 'attachment', 
   'detail', 'delta', 'commands', 'heads', 'snapshot', 'overview'].map((r) => API + r).sort()
 const PROJECTIONS = ['contextActivity', 'contextHeaders', 'contextTimeline']
 const SECTIONS = ['dsh-context:prompt-prefix', 'dsh-context:prompt-suffix']
-const CHILDREN = ['edsl-context-routes', 'edsl-context-detail', 'edsl-context-commands', 'edsl-context-heads',
-  'edsl-context-sweep', 'edsl-context-backfill', 'edsl-context-prompt']
+const CHILDREN = ['version', 'balance', 'recom', 'skills', 'fleet', 'attachment', 'detail', 'delta', 'facts', 'history',
+  'commands', 'heads', 'sweep', 'backfill', 'backfill-runner', 'snapshot', 'overview', 'prompt'].map((n) => `edsl-context-${n}`)
 
 function host() {
   const root = new Context()
@@ -131,7 +131,7 @@ const t0 = timeouts()
 const c = h.root.plugin(toCordis(edsl_context))
 await h.settle()
 
-await check('装上: 外层与七个子 fiber ACTIVE; 15 条路由, 3 个投影 (句柄交回), 2 个提示段, 6 个监听器', () => {
+await check('装上: 外层与十八个子 fiber ACTIVE; 15 条路由, 3 个投影 (句柄交回), 2 个提示段, 6 个监听器', () => {
   assert.strictEqual(h.state('edsl-context'), 'ACTIVE')
   for (const n of CHILDREN) assert.strictEqual(h.state(n), 'ACTIVE', n)
   assert.deepStrictEqual([...h.routes.keys()].sort(), ROUTES)
@@ -150,7 +150,13 @@ await check('装上: 外层与七个子 fiber ACTIVE; 15 条路由, 3 个投影 
   assert.strictEqual(h.listeners('session/created'), 1)
 })
 
-await check('原插件读到的服务都在程序里声明了 (没有读作缺席的名字)', () => {
+await check('原插件读到的服务都在程序里声明了: 每条路由各调两次 (空请求、带会话 id) 之后, 没有读作缺席的名字', async () => {
+  let timer
+  const late = new Promise((r) => { timer = setTimeout(r, 1500, 'timeout') })
+  for (const p of ROUTES)
+    for (const body of [{}, { sessionId: 's1', id: 's1' }])
+      await Promise.race([Promise.resolve(h.post(p, body)).catch(() => {}), late])
+  clearTimeout(timer)
   assert.deepStrictEqual(engine.undeclared(), [])
 })
 
@@ -206,23 +212,23 @@ await check('再装: 全部重新登记; 再卸载无残留', async () => {
   assert.strictEqual(timeouts(), t0)
 })
 
-await check('facts 被占时装上: 只有 routes 那一组 FAILED 且回滚, 别的子 fiber 照常; connection 换实例后恢复', async () => {
+await check('facts 被占时装上: 只有 facts 的子 fiber FAILED, 别的 14 条路由照常; connection 换实例后恢复', async () => {
   const squat = h.values.connection.fetch.register({ path: API + 'facts', methods: ['POST'], requestBody: 'buffered', fetch: () => new Response('squat') })
   const c3 = h.root.plugin(toCordis(edsl_context))
   await h.settle()
-  assert.strictEqual(h.state('edsl-context-routes'), 'FAILED')
-  for (const n of CHILDREN.filter((n) => n !== 'edsl-context-routes')) assert.strictEqual(h.state(n), 'ACTIVE', n)
-  // 已登记的那几条撤销了, 只剩占位与别的组的六条
-  assert.deepStrictEqual([...h.routes.keys()].filter((p) => ['version', 'balance', 'recom', 'skills'].some((r) => p === API + r)), [])
+  assert.strictEqual(h.state('edsl-context-facts'), 'FAILED')
+  for (const n of CHILDREN.filter((n) => n !== 'edsl-context-facts')) assert.strictEqual(h.state(n), 'ACTIVE', n)
   assert.strictEqual(await (await h.post(API + 'facts')).text(), 'squat')
-  assert.strictEqual(h.routes.size, 1 + 6)
+  assert.deepStrictEqual([...h.routes.keys()].sort(), ROUTES)
+  assert.strictEqual((await h.post(API + 'backfill')).status, 200)
   squat()
   h.svc.connection.dispose()
   await h.settle()
   h.svc.connection = h.root.plugin(provider('connection', h.values.connection))
   await h.settle()
-  assert.strictEqual(h.state('edsl-context-routes'), 'ACTIVE')
+  assert.strictEqual(h.state('edsl-context-facts'), 'ACTIVE')
   assert.deepStrictEqual([...h.routes.keys()].sort(), ROUTES)
+  assert.notStrictEqual(await (await h.post(API + 'facts')).text(), 'squat')
   c3.dispose()
   await h.settle()
   assert.strictEqual(h.routes.size + h.projections.size + h.sections.size, 0)

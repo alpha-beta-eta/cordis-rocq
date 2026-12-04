@@ -252,7 +252,7 @@ module Make (S : Sym.S) = struct
                               (spawn wmcp_tools (spawn wmcp_web done_))))))))
         : ([ `Wmcp | `Events ], [ `Sessions | `Agents ], [ `Wmcp ]) prog)
 
-  (* dsh-context 0.87.1 宿主半侧的改写 (同 ../racket/dsh.rkt). 七个子 fiber 各调一组原插件的 inject 回调 (part 资源) *)
+  (* dsh-context 0.87.1 宿主半侧的改写 (同 ../racket/dsh.rkt). 原插件每个 inject 回调对应一个子 fiber (part 资源) *)
   let cp = "dsh/context/payload.cjs"
   let ctx_api = "/api/dsh-context/"
 
@@ -263,8 +263,10 @@ module Make (S : Sym.S) = struct
   let rec reads_opt ports k acc =
     match ports with [] -> k (List.rev acc) | (n, p) :: rest -> read_port_opt p (fun v -> reads_opt rest k ((n, v) :: acc))
 
-  let context_child ~name ~ports ~opt ~group ~routes ~sections ~puts =
+  (* 子 fiber: 第 index 个回调, 依赖 ports 与 opt; 登记 routes (路径的末段) 与 sections *)
+  let context_child ~name ~index ~ports ~opt ~routes ~sections =
     let decl l = List.map (fun (_, p) -> Port.decl p) l in
+    let routes = List.map (( ^ ) ctx_api) routes in
     plugin ~name ~inject:[] ~ports:(decl ports) ~local:[ dshctx ] ~optional:[] ~optional_ports:(decl opt) ~provide:[]
       (read dshctx (fun r ->
            reads ports
@@ -272,7 +274,8 @@ module Make (S : Sym.S) = struct
                reads_opt opt
                  (fun os ->
                    let args =
-                     [ field r "engine"; record (vs @ os); str group; list (List.map str routes); list (List.map str sections) ]
+                     [ field r "engine"; record (vs @ os); int index; str (String.concat "," (List.map fst ports));
+                       list (List.map str routes); list (List.map str sections) ]
                    in
                    if routes = [] && sections = [] then resource "dsh/context/part.cjs" args (fun _ -> done_)
                    else
@@ -283,57 +286,102 @@ module Make (S : Sym.S) = struct
                                (D.fetch_route ~path:(str p) ~methods:(list [ str "POST" ]) ~request_body:(str "buffered")
                                   ~fetch:(js cp [ str "route"; h; str p ]) ())
                                k)
-                           routes (puts h)))
+                           routes
+                           (List.fold_right
+                              (fun n k -> put_port systemPrompt (D.section ~name:(str n) ~define:(js cp [ str "section"; h; str n ])) k)
+                              sections done_)))
                  [])
              []))
 
-  let no_puts _ = done_
+  (* 第 0 个 inject 回调: 版本 *)
+  let context_version =
+    context_child ~name:"edsl-context-version" ~index:0 ~ports:[ ("connection", connection_view) ]
+      ~opt:[] ~routes:["version"] ~sections:[]
 
-  let context_routes =
-    context_child ~name:"edsl-context-routes" ~ports:[ ("connection", connection_view) ]
-      ~opt:[ ("sessions", sessions); ("sessionQuery", sessionQuery); ("sessionPersistence", sessionPersistence);
-             ("sessionProjections", sessionProjections_view) ]
-      ~group:"connection"
-      ~routes:(List.map (( ^ ) ctx_api) [ "version"; "balance"; "recom"; "skills"; "fleet"; "attachment"; "facts"; "history"; "backfill" ])
-      ~sections:[] ~puts:no_puts
+  (* 第 1 个 inject 回调: 余额 (调用期从外层读账户与设置) *)
+  let context_balance =
+    context_child ~name:"edsl-context-balance" ~index:1 ~ports:[ ("connection", connection_view) ]
+      ~opt:[] ~routes:["balance"] ~sections:[]
 
+  (* 第 2 个 inject 回调: 推荐 *)
+  let context_recom =
+    context_child ~name:"edsl-context-recom" ~index:2 ~ports:[ ("connection", connection_view) ]
+      ~opt:[] ~routes:["recom"] ~sections:[]
+
+  (* 第 3 个 inject 回调: 技能目录 *)
+  let context_skills =
+    context_child ~name:"edsl-context-skills" ~index:3 ~ports:[ ("connection", connection_view) ]
+      ~opt:[] ~routes:["skills"] ~sections:[]
+
+  (* 第 4 个 inject 回调: 子 agent 一览 (装上时就读会话与持久化) *)
+  let context_fleet =
+    context_child ~name:"edsl-context-fleet" ~index:4 ~ports:[ ("connection", connection_view) ]
+      ~opt:[ ("sessions", sessions); ("sessionPersistence", sessionPersistence) ] ~routes:["fleet"] ~sections:[]
+
+  (* 第 5 个 inject 回调: 附件预览 *)
+  let context_attachment =
+    context_child ~name:"edsl-context-attachment" ~index:5 ~ports:[ ("connection", connection_view) ]
+      ~opt:[] ~routes:["attachment"] ~sections:[]
+
+  (* 第 6 个 inject 回调: 上下文明细 *)
   let context_detail =
-    context_child ~name:"edsl-context-detail" ~ports:[ ("connection", connection_view); ("sessions", sessions) ] ~opt:[]
-      ~group:"connection,sessions" ~routes:[ ctx_api ^ "detail"; ctx_api ^ "delta" ] ~sections:[] ~puts:no_puts
+    context_child ~name:"edsl-context-detail" ~index:6 ~ports:[ ("connection", connection_view); ("sessions", sessions) ]
+      ~opt:[] ~routes:["detail"] ~sections:[]
 
+  (* 第 7 个 inject 回调: 明细增量 *)
+  let context_delta =
+    context_child ~name:"edsl-context-delta" ~index:7 ~ports:[ ("connection", connection_view); ("sessions", sessions) ]
+      ~opt:[] ~routes:["delta"] ~sections:[]
+
+  (* 第 8 个 inject 回调: 会话事实 (调用期读会话与投影) *)
+  let context_facts =
+    context_child ~name:"edsl-context-facts" ~index:8 ~ports:[ ("connection", connection_view) ]
+      ~opt:[ ("sessions", sessions); ("sessionProjections", sessionProjections_view) ] ~routes:["facts"] ~sections:[]
+
+  (* 第 9 个 inject 回调: 历史 (装上时就读会话与查询) *)
+  let context_history =
+    context_child ~name:"edsl-context-history" ~index:9 ~ports:[ ("connection", connection_view) ]
+      ~opt:[ ("sessions", sessions); ("sessionQuery", sessionQuery) ] ~routes:["history"] ~sections:[]
+
+  (* 第 10 个 inject 回调: 命令页 (调用期读持久化) *)
   let context_commands =
-    context_child ~name:"edsl-context-commands" ~ports:[ ("connection", connection_view); ("sessionQuery", sessionQuery) ]
-      ~opt:[ ("sessionPersistence", sessionPersistence) ]
-      ~group:"connection,sessionQuery" ~routes:[ ctx_api ^ "commands" ] ~sections:[] ~puts:no_puts
+    context_child ~name:"edsl-context-commands" ~index:10 ~ports:[ ("connection", connection_view); ("sessionQuery", sessionQuery) ]
+      ~opt:[ ("sessionPersistence", sessionPersistence) ] ~routes:["commands"] ~sections:[]
 
+  (* 第 11 个 inject 回调: 各会话的头部 (装上时就读持久化) *)
   let context_heads =
-    context_child ~name:"edsl-context-heads"
-      ~ports:[ ("connection", connection_view); ("sessionQuery", sessionQuery); ("sessions", sessions);
-               ("sessionProjectionCache", sessionProjectionCache); ("sessionProjections", sessionProjections_view) ]
-      ~opt:[ ("sessionPersistence", sessionPersistence) ]
-      ~group:"connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections"
-      ~routes:[ ctx_api ^ "heads"; ctx_api ^ "snapshot"; ctx_api ^ "overview" ] ~sections:[] ~puts:no_puts
+    context_child ~name:"edsl-context-heads" ~index:11 ~ports:[ ("connection", connection_view); ("sessionQuery", sessionQuery); ("sessions", sessions); ("sessionProjectionCache", sessionProjectionCache); ("sessionProjections", sessionProjections_view) ]
+      ~opt:[ ("sessionPersistence", sessionPersistence) ] ~routes:["heads"] ~sections:[]
 
+  (* 第 12 个 inject 回调: 持久化的 contextTimeline 行压缩成只有头部的形状 (后台遍历, 原插件不能中止, 这里也不能) *)
   let context_sweep =
-    context_child ~name:"edsl-context-sweep"
-      ~ports:[ ("sessionProjectionCache", sessionProjectionCache); ("storageDomain", storageDomain) ] ~opt:[]
-      ~group:"sessionProjectionCache,storageDomain" ~routes:[] ~sections:[] ~puts:no_puts
+    context_child ~name:"edsl-context-sweep" ~index:12 ~ports:[ ("sessionProjectionCache", sessionProjectionCache); ("storageDomain", storageDomain) ]
+      ~opt:[] ~routes:[] ~sections:[]
 
+  (* 第 13 个 inject 回调: 回填的状态与触发 *)
   let context_backfill =
-    context_child ~name:"edsl-context-backfill"
-      ~ports:[ ("sessionQuery", sessionQuery); ("sessionProjectionCache", sessionProjectionCache);
-               ("sessionPersistence", sessionPersistence); ("sessions", sessions) ] ~opt:[]
-      ~group:"sessionQuery,sessionProjectionCache,sessionPersistence,sessions" ~routes:[] ~sections:[] ~puts:no_puts
+    context_child ~name:"edsl-context-backfill" ~index:13 ~ports:[ ("connection", connection_view) ]
+      ~opt:[] ~routes:["backfill"] ~sections:[]
 
-  let prompt_sections = [ "dsh-context:prompt-prefix"; "dsh-context:prompt-suffix" ]
+  (* 第 14 个 inject 回调: 投影回填的执行者 (释放即 abort) *)
+  let context_backfill_runner =
+    context_child ~name:"edsl-context-backfill-runner" ~index:14 ~ports:[ ("sessionQuery", sessionQuery); ("sessionProjectionCache", sessionProjectionCache); ("sessionPersistence", sessionPersistence); ("sessions", sessions) ]
+      ~opt:[] ~routes:[] ~sections:[]
 
+  (* 第 15 个 inject 回调: 快照 *)
+  let context_snapshot =
+    context_child ~name:"edsl-context-snapshot" ~index:15 ~ports:[ ("connection", connection_view); ("sessionQuery", sessionQuery); ("sessions", sessions); ("sessionProjectionCache", sessionProjectionCache); ("sessionProjections", sessionProjections_view) ]
+      ~opt:[] ~routes:["snapshot"] ~sections:[]
+
+  (* 第 16 个 inject 回调: 概览 *)
+  let context_overview =
+    context_child ~name:"edsl-context-overview" ~index:16 ~ports:[ ("connection", connection_view); ("sessionQuery", sessionQuery); ("sessions", sessions); ("sessionProjectionCache", sessionProjectionCache); ("sessionProjections", sessionProjections_view) ]
+      ~opt:[] ~routes:["overview"] ~sections:[]
+
+  (* 第 17 个 inject 回调: 系统提示前后两段 (次序由宿主的 getSectionOrder 给出, 在载荷里算) *)
   let context_prompt =
-    context_child ~name:"edsl-context-prompt" ~ports:[ ("systemPrompt", systemPrompt_view) ] ~opt:[] ~group:"systemPrompt"
-      ~routes:[] ~sections:prompt_sections
-      ~puts:(fun h ->
-        List.fold_right
-          (fun n k -> put_port systemPrompt (D.section ~name:(str n) ~define:(js cp [ str "section"; h; str n ])) k)
-          prompt_sections done_)
+    context_child ~name:"edsl-context-prompt" ~index:17 ~ports:[ ("systemPrompt", systemPrompt_view) ]
+      ~opt:[] ~routes:[] ~sections:["dsh-context:prompt-prefix"; "dsh-context:prompt-suffix"]
 
   let context_listeners =
     [ ("agent/pre-step", 0, true); ("session/event", 0, false); ("session/disposed", 0, false);
@@ -342,11 +390,24 @@ module Make (S : Sym.S) = struct
   let context_projections = [ ("contextTimeline", 47); ("contextHeaders", 1); ("contextActivity", 7) ]
 
   let context_injects =
-    let all = "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections" in
-    [ "connection"; "connection"; "connection"; "connection"; "connection"; "connection"; "connection,sessions";
-      "connection,sessions"; "connection"; "connection"; "connection,sessionQuery"; all;
-      "sessionProjectionCache,storageDomain"; "connection"; "sessionQuery,sessionProjectionCache,sessionPersistence,sessions";
-      all; all; "systemPrompt" ]
+    [ "connection";
+      "connection";
+      "connection";
+      "connection";
+      "connection";
+      "connection";
+      "connection,sessions";
+      "connection,sessions";
+      "connection";
+      "connection";
+      "connection,sessionQuery";
+      "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections";
+      "sessionProjectionCache,storageDomain";
+      "connection";
+      "sessionQuery,sessionProjectionCache,sessionPersistence,sessions";
+      "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections";
+      "connection,sessionQuery,sessions,sessionProjectionCache,sessionProjections";
+      "systemPrompt" ]
 
   (* 外层: 原插件的 apply (root 资源), 三个投影, 六个监听器, 七个子 fiber; 工具归因不运行 *)
   let context_plugin =
@@ -354,7 +415,7 @@ module Make (S : Sym.S) = struct
       [ ("appReady", appReady); ("deepseekAccount", deepseekAccount); ("credentials", credentials); ("settings", settings);
         ("llm", llm); ("agents", agents); ("agentPresets", agentPresets); ("skills", skills);
         ("workspaceRegistry", workspaceRegistry); ("attachments", attachments); ("dshHomePath", dshHomePath);
-        ("sessionQuery", sessionQuery) ]
+        ("sessionQuery", sessionQuery); ("sessionPersistence", sessionPersistence) ]
     in
     plugin ~name:"edsl-context" ~inject:[] ~ports:[ Port.decl sessionProjections; Port.decl events ] ~optional:[]
       ~optional_ports:(List.map (fun (_, p) -> Port.decl p) opt) ~provide:[ dshctx ]
@@ -383,15 +444,11 @@ module Make (S : Sym.S) = struct
                                (if p then D.prepended ~event:(str ev) ~handler else D.listener ~event:(str ev) ~handler)
                                rest)
                            context_listeners
-                           (spawn context_routes
-                              (spawn context_detail
-                                 (spawn context_commands
-                                    (spawn context_heads
-                                       (spawn context_sweep (spawn context_backfill (spawn context_prompt done_)))))))))))
+                           (spawn context_version (spawn context_balance (spawn context_recom (spawn context_skills (spawn context_fleet (spawn context_attachment (spawn context_detail (spawn context_delta (spawn context_facts (spawn context_history (spawn context_commands (spawn context_heads (spawn context_sweep (spawn context_backfill (spawn context_backfill_runner (spawn context_snapshot (spawn context_overview (spawn context_prompt done_))))))))))))))))))))))
              [])
         : (_, _, [ `Dshctx ]) prog)
 
   let plugins =
-    [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet; context_routes;
-      context_detail; context_commands; context_heads; context_sweep; context_backfill; context_prompt; context_plugin ]
+    [ demo; gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet;
+      context_version; context_balance; context_recom; context_skills; context_fleet; context_attachment; context_detail; context_delta; context_facts; context_history; context_commands; context_heads; context_sweep; context_backfill; context_backfill_runner; context_snapshot; context_overview; context_prompt; context_plugin ]
 end

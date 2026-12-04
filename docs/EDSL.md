@@ -1573,31 +1573,39 @@ worker 池、详情影子、启动回填)、6 个监听器(另有元层的 `inte
 (在 `inject(['systemPrompt'])` 里),以及 18 次 `ctx.inject`:15 条 POST 路由经 `connection.fetch.register`,
 一个持久行的压缩遍历,一个回填的执行者。这些回调共享 `apply` 建的状态,所以和 windows-mcp 一样,`apply` 只跑一次。
 
-**程序**(`racket/dsh.rkt` 的 `edsl-context` 与七个子插件,OCaml 版 `ocaml/dsh_plugins.ml`,两版输出逐字相同):
+**程序**(`racket/dsh.rkt` 的 `edsl-context` 与十八个子插件,OCaml 版 `ocaml/dsh_plugins.ml`,两版由同一张表写出,输出逐字相同):
 
 ```
 edsl-context  inject sessionProjections events
               optional appReady deepseekAccount credentials settings llm agents agentPresets skills
-                       workspaceRegistry attachments dshHomePath sessionQuery     原插件在调用期从 root ctx 读的
+                       workspaceRegistry attachments dshHomePath sessionQuery sessionPersistence   原插件在调用期从 root ctx 读的
               provide dshctx (私有)
   e <- resource root [服务, 清单]      运行 apply;效应当场运行,清理在释放时逆序运行;其余只记下
   provide dshctx {engine e}
   put sessionProjections ×3            {key, stateVersion, define, onHandle}
   put events ×6                         agent/pre-step 带 prepend
-  spawn 七个子插件
-子插件 (#:local dshctx,各调一组 deps 相同的 inject 回调,part 资源):
-  edsl-context-routes    connection;optional sessions sessionQuery sessionPersistence sessionProjections   9 条路由
-  edsl-context-detail    connection sessions                                                                2 条
-  edsl-context-commands  connection sessionQuery;optional sessionPersistence                                1 条
-  edsl-context-heads     connection sessionQuery sessions sessionProjectionCache sessionProjections;
-                         optional sessionPersistence                                                        3 条
-  edsl-context-sweep     sessionProjectionCache storageDomain                                               行压缩
-  edsl-context-backfill  sessionQuery sessionProjectionCache sessionPersistence sessions                    回填执行者
-  edsl-context-prompt    systemPrompt                                                                       2 段
+  spawn 十八个子插件
+子插件 (#:local dshctx;第 i 个调用原插件的第 i 个 inject 回调,依赖与它相同,part 资源):
+  edsl-context-{version,balance,recom,skills,attachment,backfill}   connection                       各 1 条路由
+  edsl-context-fleet       connection;optional sessions sessionPersistence                           1 条
+  edsl-context-{detail,delta}                                     connection sessions                 各 1 条
+  edsl-context-facts       connection;optional sessions sessionProjections                           1 条
+  edsl-context-history     connection;optional sessions sessionQuery                                 1 条
+  edsl-context-commands    connection sessionQuery;optional sessionPersistence                       1 条
+  edsl-context-heads       connection sessionQuery sessions sessionProjectionCache sessionProjections;
+                           optional sessionPersistence                                               1 条
+  edsl-context-{snapshot,overview}   同 heads 的五个依赖                                              各 1 条
+  edsl-context-sweep       sessionProjectionCache storageDomain                                      行压缩
+  edsl-context-backfill-runner  sessionQuery sessionProjectionCache sessionPersistence sessions       回填执行者
+  edsl-context-prompt      systemPrompt                                                              2 段
 ```
 
+起初按依赖把 18 个回调分成 7 组(最大的一组 9 条路由),撞名时同组一起回滚;真实宿主上的对照(见下)显出这比原插件粗,
+之后改成每个回调一个子插件,与原插件的每回调一个 fiber 对齐。part 资源按序号取回调,并核对它的依赖就是程序写的那一组。
+
 每个可选依赖写在实际读它的那一层:在假 ctx 上调用每条路由,看读取发生在 root 还是哪个子 fiber 的 ctx 上。读了却没声明的名字
-读作缺席并记进诊断 `undeclared()`,测试检查它为空。
+读作缺席并记进诊断 `undeclared()`,测试把每条路由各调两次之后检查它为空;改成每路由一个子插件、可选依赖收窄到各自实际读的之后,
+这一步查出外层在调用期还读 `sessionPersistence`(起初只调了一条路由,没查出来),已补上。
 
 **端口表补的东西**(`hosts/dsh.json`、`runtime/dsh.js`、`ocaml/dsh.ml`):
 - `connection` 加 put `{path, methods, fetch, requestBody?}` → `connection.fetch.register`(owned,重名抛错)。OCaml 版
@@ -1619,16 +1627,14 @@ edsl-context  inject sessionProjections events
   与内置的判断,别的插件登记的工具算作未知来源。这是审计的升级路径 (1)"接受归因缺失"。要找回它,得由宿主提供
   "工具所有者"查询,或把 `tools.register` 做成包装层的目标(LAYERS.md 第 2 节),那是宿主的设计。
 - 调用期读的服务都是可选依赖,出现或消失时重载对应的 fiber。外层有 12 个,宿主启动期间它们若陆续出现,外层就要重载几次(没有在真实宿主上测),
-  每次连七个子插件一起;原插件不重载,读到什么算什么。
-- 18 个 inject 回调按 deps 分成 7 组。原插件每个回调一个 fiber,一条路由撞名只坏那一条;这里撞名时同组的路由一起回滚
-  (测试里 routes 组 9 条全撤,别的组照常)。
+  每次连十八个子插件一起;原插件不重载,读到什么算什么。
 - 版本探测(审计 C2)照旧在 `apply` 里做。兜底分支(老宿主上只登记 3 个兜底投影就返回)与程序的清单不同,获取失败,
   而不是悄悄换一套登记。要把它变成看得见的分支,得把探测做成外部读取,世界由宿主给。
 
 **测试**:`edsl/test/context.mjs`(真实 Cordis,宿主服务是桩,8 项,`check.sh` 在找得到原插件时跑):装上(15 条路由、3 个投影
-且句柄交到原插件手里、2 段、6 个监听器);没有读作缺席的名字;归因不运行;业务照常(backfill 路由应答,`agent/pre-step`
+且句柄交到原插件手里、2 段、6 个监听器);每条路由各调两次之后没有读作缺席的名字;归因不运行;业务照常(backfill 路由应答,`agent/pre-step`
 排在宿主的监听器之前并补上 id);可选依赖出现时外层重载、旧处理器调用即抛错、投影引用计数仍是 1;卸载无残留(路由、投影、
-段、监听器、计时器);再装;facts 被占时只有 routes 组 FAILED 并回滚,connection 换实例后恢复。变异检查:端口丢掉 prepend、
+段、监听器、计时器);再装;facts 被占时只有 facts 的子插件 FAILED,别的 14 条照常,connection 换实例后恢复。变异检查:端口丢掉 prepend、
 丢掉 onHandle,都让测试失败。
 
 **没有覆盖的**:
@@ -1642,17 +1648,16 @@ edsl-context  inject sessionProjections events
 
 | 步骤 | 原插件 | 改写 |
 |---|---|---|
-| 装上 | 19 个 fiber ACTIVE;Fetch 路由 15;投影 3 个各引用 1;段 2;agent/pre-step ×1、session/event ×1、session/disposed ×3、session/created ×1;**internal/get ×1**;backfill、version 都 200 | 外层与七个子插件 ACTIVE(有可选依赖的是外壳加内层);同,只是 internal/get ×0 |
+| 装上 | 19 个 fiber ACTIVE;Fetch 路由 15;投影 3 个各引用 1;段 2;agent/pre-step ×1、session/event ×1、session/disposed ×3、session/created ×1;**internal/get ×1**;backfill、version 都 200 | 外层与十八个子插件 ACTIVE(有可选依赖的是外壳加内层);同,只是 internal/get ×0 |
 | 停用 | 全部为 0,路由未登记;句柄数回到装上前 | 同 |
-| `/facts` 被占时启用 | **全部 ACTIVE**,facts 由占位应答(418),其余 14 条照常:原插件的 `registerPostRoute` 吞掉撞名的异常,那条路由悄悄没了 | `edsl-context-routes` FAILED(`exact Fetch route "/api/dsh-context/facts" is already registered`),同组 9 条全部撤销,只剩别的组的 6 条;外层与别的子插件照常 |
-| 撤掉占位,重启 webServer | facts 仍未登记,fiber 仍全部 ACTIVE | routes 组仍 FAILED(重启 webServer 没有换掉 connection 的实例,同一视图下失败不清除,ViewFail),facts 仍未登记 |
+| `/facts` 被占时启用 | **全部 ACTIVE**,facts 由占位应答(418),其余 14 条照常:原插件的 `registerPostRoute` 吞掉撞名的异常,那条路由悄悄没了 | `edsl-context-facts` FAILED(`exact Fetch route "/api/dsh-context/facts" is already registered`),其余 14 条照常;外层与别的子插件照常。拆分之前(7 组)是 routes 组 FAILED、同组 9 条全部撤销 |
+| 撤掉占位,重启 webServer | facts 仍未登记,fiber 仍全部 ACTIVE | facts 的子插件仍 FAILED(重启 webServer 没有换掉 connection 的实例,同一视图下失败不清除,ViewFail),facts 仍未登记,14 条照常 |
 | 停用再启用 | 15 条,facts 回来 | 同 |
 | 最后停用 | 无残留 | 同 |
 
-两边在正常路径上的登记、监听器与进程句柄完全一样。差别只在撞名那一行:原插件看起来一切正常,实际上少一条路由,而且
-在插件重启之前都不会回来;改写把它变成看得见的失败(带原因),代价是同组的另外 8 条一起撤掉。两边都要重启插件才恢复。
-撞名只坏一条的粒度,要把 routes 组按路由拆成九个子插件(每个只依赖 connection),程序会长一些,行为与原插件的每路由一个
-fiber 相同,只是失败看得见。
+两边在正常路径上的登记、监听器与进程句柄完全一样;撞名时两边少掉的也是同一条路由,每一步的路由条数相同(15、占位时 14+1、
+撤掉占位后 14、重启插件后 15)。剩下的差别只有一处:原插件看起来一切正常,实际上少一条路由,在插件重启之前都不会回来;
+改写把它变成看得见的失败,`edsl-context-facts` 停在 FAILED 并带着原因。两边都要重启插件才恢复。
 
 ## 11. 待定问题
 

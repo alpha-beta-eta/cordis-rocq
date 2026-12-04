@@ -9,22 +9,44 @@ edsl-dns6: paths=1 maxlen=1 read=() read?=() put=(dnsOrder) provide=() spawn=() 
 edsl-dns4-ow: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
 edsl-dns6-ow: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
 edsl-pet: paths=5 maxlen=21 read=(agentDefaultModel connection credentials llm webServer) read?=(attachments deepseekAccount speechToText) put=(commands events webServer) provide=(petApi7340) spawn=() OK
-edsl-context-routes: paths=1 maxlen=16 read=(connection dshctx) read?=(sessionPersistence sessionProjections sessionQuery sessions) put=(connection) provide=() spawn=() OK
-edsl-context-detail: paths=1 maxlen=6 read=(connection dshctx sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-version: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-balance: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-recom: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-skills: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-fleet: paths=1 maxlen=6 read=(connection dshctx) read?=(sessionPersistence sessions) put=(connection) provide=() spawn=() OK
+edsl-context-attachment: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-detail: paths=1 maxlen=5 read=(connection dshctx sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-delta: paths=1 maxlen=5 read=(connection dshctx sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-facts: paths=1 maxlen=6 read=(connection dshctx) read?=(sessionProjections sessions) put=(connection) provide=() spawn=() OK
+edsl-context-history: paths=1 maxlen=6 read=(connection dshctx) read?=(sessionQuery sessions) put=(connection) provide=() spawn=() OK
 edsl-context-commands: paths=1 maxlen=6 read=(connection dshctx sessionQuery) read?=(sessionPersistence) put=(connection) provide=() spawn=() OK
-edsl-context-heads: paths=1 maxlen=11 read=(connection dshctx sessionProjectionCache sessionProjections sessionQuery sessions) read?=(sessionPersistence) put=(connection) provide=() spawn=() OK
+edsl-context-heads: paths=1 maxlen=9 read=(connection dshctx sessionProjectionCache sessionProjections sessionQuery sessions) read?=(sessionPersistence) put=(connection) provide=() spawn=() OK
 edsl-context-sweep: paths=1 maxlen=4 read=(dshctx sessionProjectionCache storageDomain) read?=() put=() provide=() spawn=() OK
-edsl-context-backfill: paths=1 maxlen=6 read=(dshctx sessionPersistence sessionProjectionCache sessionQuery sessions) read?=() put=() provide=() spawn=() OK
+edsl-context-backfill: paths=1 maxlen=4 read=(connection dshctx) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-backfill-runner: paths=1 maxlen=6 read=(dshctx sessionPersistence sessionProjectionCache sessionQuery sessions) read?=() put=() provide=() spawn=() OK
+edsl-context-snapshot: paths=1 maxlen=8 read=(connection dshctx sessionProjectionCache sessionProjections sessionQuery sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-context-overview: paths=1 maxlen=8 read=(connection dshctx sessionProjectionCache sessionProjections sessionQuery sessions) read?=() put=(connection) provide=() spawn=() OK
 edsl-context-prompt: paths=1 maxlen=5 read=(dshctx systemPrompt) read?=() put=(systemPrompt) provide=() spawn=() OK
-edsl-context: paths=1 maxlen=31 read=(sessionProjections) read?=(agentPresets agents appReady attachments credentials deepseekAccount dshHomePath llm sessionQuery settings skills workspaceRegistry) put=(events sessionProjections) provide=(dshctx) spawn=(edsl-context-backfill edsl-context-commands edsl-context-detail edsl-context-heads edsl-context-prompt edsl-context-routes edsl-context-sweep) OK
+edsl-context: paths=1 maxlen=43 read=(sessionProjections) read?=(agentPresets agents appReady attachments credentials deepseekAccount dshHomePath llm sessionPersistence sessionQuery settings skills workspaceRegistry) put=(events sessionProjections) provide=(dshctx) spawn=(edsl-context-attachment edsl-context-backfill edsl-context-backfill-runner edsl-context-balance edsl-context-commands edsl-context-delta edsl-context-detail edsl-context-facts edsl-context-fleet edsl-context-heads edsl-context-history edsl-context-overview edsl-context-prompt edsl-context-recom edsl-context-skills edsl-context-snapshot edsl-context-sweep edsl-context-version) OK
 rank edsl-context = 0
+rank edsl-context-attachment = 1
 rank edsl-context-backfill = 1
+rank edsl-context-backfill-runner = 1
+rank edsl-context-balance = 1
 rank edsl-context-commands = 1
+rank edsl-context-delta = 1
 rank edsl-context-detail = 1
+rank edsl-context-facts = 1
+rank edsl-context-fleet = 1
 rank edsl-context-heads = 1
+rank edsl-context-history = 1
+rank edsl-context-overview = 1
 rank edsl-context-prompt = 1
-rank edsl-context-routes = 1
+rank edsl-context-recom = 1
+rank edsl-context-skills = 1
+rank edsl-context-snapshot = 1
 rank edsl-context-sweep = 1
+rank edsl-context-version = 1
 rank edsl-dns4-ow = 1
 rank edsl-dns6 = 1
 rank edsl-dns6-ow = 1

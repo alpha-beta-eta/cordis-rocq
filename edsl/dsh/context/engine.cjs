@@ -10,11 +10,13 @@
 //   root    在只记录的假 root 上运行 apply:ctx.effect 当场运行,清理记下来,释放时逆序运行;监听器、inject 回调、
 //           投影定义都只记下来,由程序经端口逐项登记 (inject 回调交给 part)。register 交回一个 promise,程序的
 //           put 拿到宿主的句柄之后经 onHandle 兑现它 (原插件的 gate.retain 要 handle.stateOf)。
-//   part    用宿主服务调用 deps 相同的那一组 inject 回调:connection.fetch.register 与 systemPrompt.section
+//   part    用宿主服务调用第 i 个 inject 回调 (它的 deps 必须是程序写的那一组):connection.fetch.register 与 systemPrompt.section
 //           只记下来,ctx.effect 当场运行、清理在释放时运行,回调返回的函数 (回填执行者的 abort) 也是清理。
 //           与 Cordis 的 inject 一样,服务换了实例、子 fiber 重载时回调再跑一遍。
 //
-// 记下的 (监听器、投影、inject 的分组、路由、段) 必须与程序声明的清单逐项相同,否则获取失败,
+// 原插件每个 inject 回调是一个 fiber,程序里也是每个回调一个子插件:撞名只坏那一条路由,与原插件的粒度相同。
+//
+// 记下的 (监听器、投影、各 inject 回调的 deps、路由、段) 必须与程序声明的清单逐项相同,否则获取失败,
 // 以免原插件换了版本而程序还按旧清单登记。
 //
 // 与原插件不同的地方:
@@ -22,7 +24,7 @@
 //     (审计 S3 ✗)。假 root 上 tools 读作缺席,归因的包装不装;投影 contextHeaders 里的工具来源只剩
 //     MCP 与内置的判断,别的插件登记的工具算作未知来源。这是审计的升级路径 (1)"接受归因缺失"。
 //   - 原插件在调用期 ctx.get 的服务 (S1 ✗) 在程序里是可选依赖,出现或消失时相应的 fiber 重载。
-//     没声明的名字在这里读作缺席,并记进诊断 undeclared() ("root:名字" 或 "分组:名字",测试检查它为空)。
+//     没声明的名字在这里读作缺席,并记进诊断 undeclared() ("root:名字" 或 "回调序号:名字",测试检查它为空)。
 //   - 版本探测 (C2) 照旧在 apply 里做;兜底分支 (老宿主只登记 3 个兜底投影) 与程序的清单不同,获取失败,
 //     而不是悄悄换一套登记。
 
@@ -157,8 +159,8 @@ const root = Object.freeze({
 });
 
 const part = Object.freeze({
-  // group:这一组回调的依赖 (如 "connection,sessions");routes/sections:程序声明的路由与提示段
-  acquire(rootRec, services, group, routes, sections) {
+  // index:第几个 inject 回调;group:它的依赖 (如 "connection,sessions");routes/sections:程序声明的路由与提示段
+  acquire(rootRec, services, index, group, routes, sections) {
     const rec = { routes: new Map(), sections: new Map(), cleanups: [] };
     const own = {};
     if (services.connection) {
@@ -188,14 +190,13 @@ const part = Object.freeze({
         on() { throw new Error("dsh-context: unexpected listener in an inject callback"); },
         inject() { throw new Error("dsh-context: unexpected nested inject"); },
       },
-    }, services, group);
+    }, services, `${index}`);
     try {
-      const cbs = rootRec.injects.filter((i) => i.group === group);
-      if (cbs.length === 0) throw new Error(`dsh-context: no inject callback on ${group}`);
-      for (const { cb } of cbs) {
-        const d = cb(ctx);
-        if (typeof d === "function") rec.cleanups.push(d);
-      }
+      const inj = rootRec.injects[index];
+      if (!inj || inj.group !== group)
+        throw new Error(`dsh-context: inject callback ${index} depends on ${inj?.group}, the program says ${group}`);
+      const d = inj.cb(ctx);
+      if (typeof d === "function") rec.cleanups.push(d);
       same("routes", [...rec.routes.keys()], routes);
       same("prompt sections", [...rec.sections.keys()], sections);
     } catch (e) {
