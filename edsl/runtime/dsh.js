@@ -19,6 +19,11 @@
 //              同层重名抛错
 //   connection put({ path, methods, fetch, requestBody? }) → connection.fetch.register(route):精确路径的 Fetch 路由
 //              (dsh 前端经连接发来的 POST 等),owned(经调用者的 ctx.effect),重名抛错。read 得到 connection 服务本身
+//              put({ channel, handler }) → connection.rpc.handle(channel, handler):一个 RPC 通道 (宿主在效应里用调用者的
+//              webServer 登记 prefix 路由,替它做浏览器的认证),owned。宿主要求调用者 inject 了 webServer。
+//              这一版宿主的 rpc.handle 经 connection 服务自己的 ctx 解析 webServer (Cordis 的 shadow),第三方调用者一律
+//              抛 "cannot get property "webServer" without inject" (checker/FINDINGS.md, token-diet 一节);这时改用同一个
+//              服务的 register(调用者的 ctx, channel, handler):rpc.handle 本来就转给它,只是 owner 换成真正的调用者
 //   sessionProjections
 //              put({ key, stateVersion, define, onHandle? }) → sessionProjections.register(define()),owned。
 //              define 是载荷 thunk,交出完整的投影定义 (init/apply/wire 都是载荷的闭包),它的 key、stateVersion 必须与
@@ -103,7 +108,15 @@ const puts = {
   events(_, value, ctx) {
     return value.prepend ? ctx.on(value.event, value.handler, { prepend: true }) : ctx.on(value.event, value.handler);
   },
-  connection(connection, value) {
+  connection(connection, value, ctx) {
+    if (value.channel !== undefined) {
+      try {
+        return connection.rpc.handle(value.channel, value.handler);
+      } catch (e) {
+        if (!/cannot get property "webServer" without inject/.test(e?.message) || typeof connection.register !== "function") throw e;
+        return connection.register(ctx, value.channel, value.handler);
+      }
+    }
     const { path, methods, fetch, requestBody } = value;
     return connection.fetch.register({ path, methods, requestBody: requestBody ?? "buffered", fetch });
   },

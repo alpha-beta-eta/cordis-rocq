@@ -33,6 +33,7 @@ let () =
     | "examples" -> (module Examples.Make)
     | "partial" -> (module Negative.Partial)
     | "early" -> (module Negative.Early)
+    | "opt-put" -> (module Negative.Opt_put)
     | "cycle" -> (module Negative.Cycle)
     | "local-root" -> (module Negative.Local_root)
     | "ksub" -> (module Negative.Ksub)

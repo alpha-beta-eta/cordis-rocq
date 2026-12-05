@@ -1560,3 +1560,37 @@
     (spawn edsl-ops-cordis-bash)
     (spawn edsl-ops-cordis-guidance)]))
 ;; <<< 以上由 ../dsh/ops/gen-program.rkt 生成
+
+;; dsh-token-diet 0.1.0 宿主半侧的改写 (docs/EDSL.md 10.38). 业务逻辑原样取自发布包, 见 ../dsh/diet/engine.cjs.
+;; 原插件的四个服务与预算守卫共享状态, apply 只跑一次: 外层获取它 (root 资源), 经私有键 diet 把句柄交给载体子 fiber.
+;; 原插件在 apply 时 ctx.get 一次 sessionPersistence、agents (晚到即永远不扫描), 这里是外层的可选依赖, 出现或消失时外层重载.
+;; 载体: 原插件有 connection 就用它的 RPC 通道, 否则退到 webServer 的 prefix 路由, connection 到来时重装. 这里是一个子 fiber,
+;; connection 是可选依赖, 按它在不在选一种载体; connection 出现或消失时只有载体重载, 索引与守卫不动.
+(define-plugin edsl-token-diet-carrier
+  #:host dsh
+  #:local (diet)
+  #:inject (webServer)
+  #:optional (connection)
+  (r <- read diet)
+  (w <- read webServer)
+  (c <- read? connection)
+  (if (present? c)
+      ((h <- resource "dsh/diet/carrier.cjs" (field r engine) (record [webServer w] [connection c]) "rpc")
+       (put connection (record [channel "/token-diet"] [handler (js "dsh/diet/payload.cjs" "rpc" h)])))
+      ((h <- resource "dsh/diet/carrier.cjs" (field r engine) (record [webServer w] [connection c]) "route")
+       (put webServer (record [kind "prefix"] [path "/token-diet"] [handler (js "dsh/diet/payload.cjs" "route" h)])))))
+
+(define-plugin edsl-token-diet
+  #:host dsh
+  #:inject (events)
+  #:optional (sessionPersistence agents)
+  #:provide (diet)
+  (p <- read? sessionPersistence)
+  (a <- read? agents)
+  (e <- resource "dsh/diet/root.cjs" (record [sessionPersistence p] [agents a])
+       (record [events (list "session/event" "session/created" "agent/pre-step")] [injects (list "connection")]))
+  (provide diet (record [engine e]))
+  (put events (record [event "session/event"] [handler (js "dsh/diet/payload.cjs" "listener" e "session/event")]))
+  (put events (record [event "session/created"] [handler (js "dsh/diet/payload.cjs" "listener" e "session/created")]))
+  (put events (record [event "agent/pre-step"] [handler (js "dsh/diet/payload.cjs" "listener" e "agent/pre-step")]))
+  (spawn edsl-token-diet-carrier))

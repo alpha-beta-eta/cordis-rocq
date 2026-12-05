@@ -15,7 +15,7 @@ for f in key escape react port-read port-provide port-shape port-literal scope-o
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
-for f in partial early cycle local-root ksub platform-absent platform-none; do
+for f in partial early opt-put cycle local-root ksub platform-absent platform-none; do
   if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>/tmp/err); then
     echo "bad/$f.rkt 不应通过"; exit 1; fi
   rm -f "out/racket/$f.analysis" "out/racket/$f.ast" "out/racket/$f.report"
@@ -28,7 +28,7 @@ done
 echo "### OCaml"
 ( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null )
 sh ocaml/check-bad.sh >/dev/null 2>&1 || true
-for s in partial early cycle local-root ksub platform-absent; do
+for s in partial early opt-put cycle local-root ksub platform-absent; do
   if "$DUNE_BUILD_DIR/default/gen.exe" "$s" /tmp >/dev/null 2>&1; then echo "ocaml $s 不应通过"; exit 1; fi
   echo "rejected ocaml $s by analysis"
 done
@@ -139,3 +139,10 @@ echo "### dsh-ops 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插�
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops.mjs )
 echo "### dsh-ops 改写的 Windows 图 (嵌套部件; 原插件换成 ops-shape.mjs 的 Windows 形状)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops-win.mjs )
+
+echo "### dsh-token-diet 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
+if [ -f "${DIET_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-token-diet/0.1.0/package/lib/index.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/diet.mjs )
+else
+  echo "(跳过: 没有找到原插件 dsh-token-diet@0.1.0, 设 PLUGINS_ROOT 或 DIET_ORIG)"
+fi

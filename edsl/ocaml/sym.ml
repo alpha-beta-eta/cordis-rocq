@@ -133,6 +133,9 @@ module type S = sig
   val put_port : ('a, 'sh put_cap) Port.t -> 'sh arg -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val read_port : ('a, read_cap) Port.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val read_port_opt : ('o, read_cap) Port.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* put 到可选的端口 (同 Racket 版对 #:optional 里的键 put): 生成的代码与 put_port 相同; 分析器要求它在
+     if_ (present x) 的 then 分支里, x 由 read_port_opt 读的正是这个端口 (缺席时演算以 EUnresolved 失败) *)
+  val put_port_opt : ('o, 'sh put_cap) Port.t -> 'sh arg -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 
   (* 宿主的作用域: on_scoped ev s of_ handler rest; of_ 由事件载荷算出作用域实例 *)
   type 's here

@@ -28,6 +28,9 @@ let opsctx : [> `Opsctx ] Key.t = Key.v "opsctx"
 (* dsh-ops 的部件私有地提供给子部件的键: 外层部件的资源句柄 (回调里再 inject, docs/EDSL.md 10.28) *)
 let opspart : [> `Opspart ] Key.t = Key.v "opspart"
 
+(* 外层 edsl-token-diet 私有地提供给载体子 fiber 的键: 原插件 apply 的资源句柄 *)
+let diet : [> `Diet ] Key.t = Key.v "diet"
+
 module Make (S : Sym.S) = struct
   open S
   module D = Dsh.Make (S)
@@ -889,7 +892,46 @@ module Make (S : Sym.S) = struct
     [ ops_preset; ops_settings; ops_minimal; ops_standard; ops_standard_discovery; ops_standard_replace; ops_ptc; ops_ops_ptc; ops_cordis; ops_cordis_discovery; ops_cordis_replace ] @ (if Sym.on_platform [ "win32" ] then [ ops_minimal_replace; ops_ptc_replace; ops_ops_ptc_replace; ops_minimal_workspace; ops_minimal_bash; ops_minimal_bash_sandbox; ops_minimal_bash_jobs; ops_minimal_bash_authority; ops_minimal_guidance; ops_standard_workspace; ops_standard_bash; ops_standard_bash_sandbox; ops_standard_bash_jobs; ops_standard_bash_authority; ops_standard_guidance; ops_ptc_workspace; ops_ptc_bash; ops_ptc_bash_sandbox; ops_ptc_bash_jobs; ops_ptc_bash_authority; ops_ptc_guidance; ops_ptc_workspace_2; ops_ops_ptc_workspace; ops_ops_ptc_bash; ops_ops_ptc_bash_sandbox; ops_ops_ptc_bash_jobs; ops_ops_ptc_bash_authority; ops_ops_ptc_guidance; ops_ops_ptc_workspace_2; ops_cordis_workspace; ops_cordis_bash; ops_cordis_bash_sandbox; ops_cordis_bash_jobs; ops_cordis_bash_authority; ops_cordis_guidance ] else []) @ [ ops_plugin ]
   (* <<< 以上由 ../dsh/ops/gen-program.rkt 生成 *)
 
+  (* dsh-token-diet 0.1.0 宿主半侧的改写 (同 ../racket/dsh.rkt). 载体子 fiber: connection 在就用它的 RPC 通道,
+     否则退到 webServer 的 prefix 路由; connection 是可选依赖, 出现或消失时只有载体重载 *)
+  let dp = "dsh/diet/payload.cjs"
+
+  let diet_carrier =
+    plugin ~name:"edsl-token-diet-carrier" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ diet ] ~optional:[]
+      ~optional_ports:[ Port.decl connection ] ~provide:[]
+      (read diet (fun r ->
+           read_port webServer_view (fun w ->
+               read_port_opt connection_view (fun c ->
+                   if_ (present c)
+                     (resource "dsh/diet/carrier.cjs" [ field r "engine"; record [ ("webServer", w); ("connection", c) ]; str "rpc" ]
+                        (fun h ->
+                          put_port_opt connection (D.rpc_channel ~channel:(str "/token-diet") ~handler:(js dp [ str "rpc"; h ])) done_))
+                     (resource "dsh/diet/carrier.cjs" [ field r "engine"; record [ ("webServer", w); ("connection", c) ]; str "route" ]
+                        (fun h ->
+                          put_port webServer
+                            (D.route ~kind:(str "prefix") ~path:(str "/token-diet") ~handler:(js dp [ str "route"; h ]) ())
+                            done_)))))
+        : ([ `Diet | `WebServer ], [ `Connection ], _) prog)
+
+  (* 外层: 原插件的 apply (四个服务与预算守卫共享状态, 只跑一次), 句柄经私有键 diet 交给载体; 三个监听器 *)
+  let token_diet =
+    plugin ~name:"edsl-token-diet" ~inject:[] ~ports:[ Port.decl events ] ~optional:[]
+      ~optional_ports:[ Port.decl sessionPersistence; Port.decl agents ] ~provide:[ diet ]
+      (read_port_opt sessionPersistence (fun p ->
+           read_port_opt agents (fun a ->
+               resource "dsh/diet/root.cjs"
+                 [ record [ ("sessionPersistence", p); ("agents", a) ];
+                   record [ ("events", list [ str "session/event"; str "session/created"; str "agent/pre-step" ]);
+                            ("injects", list [ str "connection" ]) ] ]
+                 (fun e ->
+                   provide diet (record [ ("engine", e) ])
+                     (List.fold_right
+                        (fun ev k -> put_port events (D.listener ~event:(str ev) ~handler:(js dp [ str "listener"; e; str ev ])) k)
+                        [ "session/event"; "session/created"; "agent/pre-step" ]
+                        (spawn diet_carrier done_)))))
+        : ([ `Events ], [ `SessionPersistence | `Agents ], [ `Diet ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
-    @ context_plugins @ ops_plugins
+    @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet ]
 end

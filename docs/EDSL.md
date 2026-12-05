@@ -245,6 +245,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-pet | 差可选依赖、子进程、异步下载 | 能写;宿主半侧已改写(10.21) |
 | dsh-context | 可选依赖过多 | 大部分能写,猴补丁除外;宿主半侧已改写(10.26),工具归因不运行 |
 | dsh-ops | 交集生命周期、运行期设置 | 一部分;宿主半侧已改写(10.27、10.28),agent 上的子 fiber 是载荷,覆盖默认配置在 Linux 与 Windows 上的结构 |
+| dsh-token-diet | 可选依赖、按服务在场选载体 | 能写;宿主半侧已改写(10.38),要 put 到可选键(10.37) |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -273,7 +274,7 @@ EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行
 
 ## 9. 要做的事
 
-状态截至 2026-12-04。
+状态截至 2026-12-05。
 
 | # | 事项 | 状态 |
 |---|---|---|
@@ -1988,7 +1989,7 @@ fiber 失败(`Contribute` 从不失败的性质保住了)。好的节点按秩�
 - `test/each.js`:先装的 agent 也有成员;只有 ptc 模式的 agent 拿到工具;三种安装次序、50 个随机调度终态相同;
   实例的数据变了成员按新模式挂或不挂;实例结束工具撤销、同名实例再出现同一个成员重新加载;插件结束全部撤销。
 
-没有做的:语言里成员读不到实例条目的冻结值(条目键是运行时才知道的名字,声明表里没有它),谓词目前只能在手写程序
+演算里的检验见 10.37(`Ext/Each.v`)。没有做的:语言里成员读不到实例条目的冻结值(条目键是运行时才知道的名字,声明表里没有它),谓词目前只能在手写程序
 或载荷里写;适配层不支持 `each`(要列出作用域现有的实例,`defineScope` 的宿主描述只有 `alive` 与 `watch`,键作用域要
 按前缀列出 Cordis 的服务),加载时以明确的错误拒绝;dsh-ops 的改写还没有换过来。
 
@@ -2025,6 +2026,66 @@ keys/DESIGN.md 第 7 节。安全性、对键的保守性与沿执行的不变�
   更好的实例出现限制即改登记,并列时不登记)。适配层原有的选择器与别名 fiber 已经给出这两种组合,没有改代码。
 - **键 × 外部读取的 rt.js 对拍** 见 10.32。
 
+### 10.37 语言特性在演算里的检验(2026-12-05)
+
+原型里有三样东西只在 rt.js 与适配层上测过,演算没有说过它们。
+
+- **按实例集合挂子 fiber(10.34)。** `Ext/Each.v`(不依赖任何公理)。`each` 的一步 `EEach n i e` 就是 `Intersect.v` 的
+  `IReact n i e`,只是多一个守卫 `EGuard`:实例的条目键 `ent e` 有可见的提供者,且 `n` 还没有 `e` 的成员。所以带 `each`
+  的执行都是 `Intersect.v` 的执行(`ereach_ireach`),安全、包含、终止、不死锁原样成立(`ewf_reachable`、`einv_reachable`、
+  `equiet_settled`)。守卫给出的是电平(`each_level`):静止且没有 `each` 步可走时,每个带处理器族 `h` 的 Active fiber,
+  对每个条目可见的实例 `e` 都有一个成员子 fiber `h e`,而且它已落定(target 有定义时恰好 Active)。这正是"全族装上"
+  在这样的状态下给出的,10.34 的读法因此成立。成员不提供键(`NoProv`,语言本来就拒绝反应里的 `provide`),所以实化
+  成员不会冲突(`no_conflict`);守卫不会造第二个成员(`each_once`)。
+- **资源句柄经私有键交给子 fiber。** 改写 dsh-context、dsh-ops、dsh-token-diet 都用这个模式:外层获取资源,把句柄
+  `provide` 到私有键上,子 fiber 声明这个键并在载荷里用句柄。运行时在资源释放时作废句柄,所以要保证有 fiber 还在解析
+  这个提供时,提供者不会释放提供之前获取的东西。`errors/theories/HandleScope.v`(不依赖任何公理)在核心演算上证了它:
+  一步对一个 fiber 的累加器只有三种改法,不变、压一项、弹掉栈顶,被弹掉的 `UProv k p` 一定没人依赖(`acc_move`);
+  所以只要别的已装上的 fiber 还解析 `p`,累加器里 `UProv k p` 之下的部分(提供之前获取的一切)一步不变(`below_kept`),
+  沿整段执行也不变(`below_kept_run`),其中的资源项保持 `Live`(`handle_live`,用 `Resource.v` 的 `Live`)。视图把 `k`
+  解析到 `p` 的已装上 fiber 就是这样的 fiber(`dependent_relies`),所以声明了这个键的子 fiber 在它装上的整段时间里
+  句柄都有效(`child_keeps_handle`)。这是核心演算的定理,不是扩展:LIFO 撤销加上 `held` 的守卫已经保证了它。
+- **put 到可选键要在判断它在场的分支里。** 新加的语言特性,改写 dsh-token-diet 时需要(connection 在场时登记 RPC 通道)。
+  演算里已有:`Ext/Optional.v` 的程序按可选键的在场集合选(`xbody T`),在场的可选键进视图,才可以操作。两版前端的
+  分析器照这一条检查:`read?` 读到的值经 `present?` 判断后,then 分支里这个键算在场;在场之外 put 到可选键报
+  "put to optional key … outside a presence test"(作者的话见 `racket/explain.rkt`),别的未声明的键照旧报 undeclared。
+  反例 `racket/bad/opt-put.rkt` 与 OCaml 的 `Negative.Opt_put` 两版都拒绝(`check.sh`)。OCaml 版的写法是
+  `put_port_opt port v`,读用 `read_port_opt`;分析器的路径多一种事件 `present`,不计入 maxlen。
+
+### 10.38 dsh-token-diet 的改写(2026-12-05)
+
+dsh-token-diet 0.1.0:一个会话用量与预算插件。apply 在根上建四个服务(用量索引、价格、汇率、预算),一个异步初始化的
+`ctx.effect`,三个监听器(`session/event`、`session/created`、`agent/pre-step`,最后一个是预算守卫),一个 RPC 载体,一个
+`ctx.inject(['connection'])` 在 connection 到来时重装载体。审计的问题:晚到的 `sessionPersistence` 永远不扫描(C2);connection
+消失后留着指向它的 disposer(R2(1));webServer 重启后 `/token-diet` 就没了(FINDINGS)。
+
+**结构。** 宿主半侧,业务逻辑原样取自发布包,与 10.26、10.27 一样在只记录的假 ctx 上跑原插件的 apply:
+
+- 外层 `edsl-token-diet`:注入 `events`,可选 `sessionPersistence`、`agents`;资源 `dsh/diet/root.cjs` 跑 apply,核对记下的
+  监听器与 inject 回调与程序声明的清单逐项相同;把资源句柄提供到私有键 `diet`(10.37 第二条);经 `events` 端口登记三个
+  监听器;spawn 载体。可选依赖出现或消失,外层重载,索引按新的服务重建(C2 修掉)。
+- 载体 `edsl-token-diet-carrier`:私有依赖 `diet`,注入 `webServer`,可选 `connection`。connection 在场时(10.37 第三条)
+  资源 `dsh/diet/carrier.cjs` 调原插件记下的 inject 回调,核对它登记的是 RPC 通道 `/token-diet`,程序经 connection 端口的
+  `{channel, handler}` 形状登记;不在场时核对它退到了 webServer 的 prefix 路由,经 webServer 端口登记。connection 出现、
+  消失、webServer 换实例,都只有载体重载(R2(1) 与 webServer 重启丢通道修掉)。
+
+载体必须是一个 fiber 而不是两个(一个 RPC、一个路由):宿主的 RPC 通道也是同一个 webServer 上的 prefix 路由,两个 fiber
+会在 connection 出现的那一刻争同一个路径;一个 fiber 先撤路由再登记通道。通道与守卫共享原插件的同一个预算服务(RPC 的
+"放行"要兑现守卫挂起的等待),所以 apply 只跑一次,载体从外层的资源里取处理器。
+
+**宿主端口。** `hosts/dsh.json` 的 connection 多一种 put 形状 `{channel, handler}`,`runtime/dsh.js` 转给
+`connection.rpc.handle`。在真实宿主上它对第三方调用者一律抛错(它经 connection 服务自己的 ctx 解析 `webServer`,
+checker/FINDINGS.md):原插件就是因此退到了自己的路由,四个用 `rpc.handle` 的插件都受影响。端口在这条错误上改调同一个
+服务的 `register(调用者的 ctx, …)`,`rpc.handle` 本来就转给它。
+
+**测试。** `test/diet.mjs`(真实的 Cordis,宿主服务是桩,通道与路由共用一张 prefix 表,8 项):没有 connection 时是路由,
+有了换成通道、消失退回路由,都只重载载体;通道与守卫共享预算;晚到的 `sessionPersistence` 让外层重载并扫描;卸载无残留;
+再装;通道被占时只有载体 FAILED,监听器照常,占位撤走、webServer 换实例后恢复。真实宿主上的对照(`checker/real/run-diet.sh`):
+原插件在 webServer 重启后、晚到时都不登记,改写四处都登记了。两版前端生成的 AST、分析、JS 逐字相同。
+
+没有做的:没有经浏览器认证真的调一次通道(只量了登记);原插件卸载时不清的计时器与在途请求(审计 R2(2)(3))是业务逻辑,
+没有改。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -2053,7 +2114,7 @@ keys/DESIGN.md 第 7 节。安全性、对键的保守性与沿执行的不变�
 | **外部读取 `EExt`**(`Async.v`、`AsyncKind.v`) | **已完成**(10.20):签名加 `ext`;分析器对任意世界检查有界与完整提供,外加拒绝即失败的路径;rt.js 与适配层的世界按组件与请求记住回答,失败报告区分外部拒绝、程序失败、操作失败;已进 rt.js 与核心的逐步对拍(展开后的表,核对失败种类) | 与键卫生的组合已形式化(`keys/theories/KeysAsync.v`,两种次序给出同一张核心表,`ka_step`);rt.js 已对拍(10.32) |
 | **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | **已完成**(10.18):签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查私有依赖有祖先、kSub;`rt.js` 实现名字解析、导出名选择与改绑;适配层支持私有名、私有依赖与导出名多提供者(选择器与别名 fiber);rt.js 键卫生模式已与 `keys/Scoped.v` 逐步对拍 | 组合已形式化(keys/DESIGN.md 第 7 节):安全性、对键的保守性,以及沿执行的不变式 `unchosen_reachable`、`resolved_reachable`;rt.js 已与 `kostep`、`kistep` 逐步对拍;终止与进展(含三者组合)已证,适配层一侧已测(10.36)。剩下:键 × 可选与三者组合的合流 |
 | **贡献键**(CONTRIB.md,E6a–E6d):贡献带宿主填写的标记;私有名按 `(tag, name)` 区分,公开名冲突是确定的值;中间件链按规范次序 | **已完成**(10.19):`put` 由运行时打标记(贡献者的作用域);私有名与公开名;`resolve` 与按 `prio_le` 排好的 `chain`,rt.js 与适配层共用,已与抽取的 `resolve`、`parties`、`chain` 对拍 | 谓词贡献已放进推导函数(10.33);分层(LAYERS.md,L1–L4 已完成) |
-| **带参数的反应**(`Ext/Intersect.v`) | **已完成**(10.9):`on` 带作用域时按事件载荷实例化,子 fiber 依赖作用域实例的条目键;rt.js 已与 `Intersect.v` 对拍(长度 4 全部一致) | ~~Cordis 一侧的 difftest 还没有带载荷的事件~~ 已有(10.29,长度 4 全部一致);按实例集合挂子 fiber 见 10.34 |
+| **带参数的反应**(`Ext/Intersect.v`) | **已完成**(10.9):`on` 带作用域时按事件载荷实例化,子 fiber 依赖作用域实例的条目键;rt.js 已与 `Intersect.v` 对拍(长度 4 全部一致) | ~~Cordis 一侧的 difftest 还没有带载荷的事件~~ 已有(10.29,长度 4 全部一致);按实例集合挂子 fiber 见 10.34,演算里的检验 `Ext/Each.v` 见 10.37 |
 
 垫片的改动应当先于签名的改动做,这样上表每一行的改动都有对照物可测。`rt.js` 与抽取的 `step` 的对拍已经有了
 (第 8 节),它找到并修掉了一处守卫的 bug:`_undo` 原先只在撤到 provide 那一项时才等依赖者,演算的 `held`

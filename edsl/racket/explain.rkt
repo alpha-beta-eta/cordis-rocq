@@ -28,6 +28,10 @@
      (format "插件 ~a 在提供 ~a 之前就读写了它: 自己提供的键要先 provide 再用, 否则这一步找不到 ~a, 加载失败." p k k)]
     [(regexp #rx"^undeclared optional key (.+)$" (list _ k))
      (format "插件 ~a 用 read? 读了 ~a, 但 ~a 不在 #:optional 里." p k k)]
+    [(regexp #rx"^put to optional key (.+) outside a presence test$" (list _ k))
+     (format (string-append "插件 ~a 在 ~a 可能缺席的地方往它 put: 可选依赖缺席时这一步找不到 ~a, 加载失败. "
+                            "先 (x <- read? ~a), 把 put 写进 (if (present? x) ...) 或 (when (present? x) ...) 里.")
+             p k k k)]
     [(regexp #rx"^undeclared key (.+)$" (list _ k))
      (format "插件 ~a 用到了没有声明的键 ~a: 把它写进 #:inject、#:local 或 #:provide." p k)]
     [(regexp #rx"^provide in reaction (.+)$" (list _ k))

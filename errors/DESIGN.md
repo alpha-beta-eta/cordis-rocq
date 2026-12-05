@@ -424,6 +424,7 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/AsyncKind.v` | 5.2：外部失败的归因 | 完成 |
 | `theories/Resource.v` | 5.3 | 完成 |
 | `theories/CoreLiveTokenFrame.v`、`theories/ResourceExactness.v` | 5.3：全部卸载后每个入账的获取恰好释放或泄漏一次（[../docs/RESOURCE-EXACTNESS.md](../docs/RESOURCE-EXACTNESS.md)） | 完成 |
+| `theories/HandleScope.v` | 5.3：还有 fiber 解析某个提供时，提供之前获取的资源保持 `Live`（docs/EDSL.md 10.37） | 完成 |
 | `theories/FailExamples.v` | 第 3 节：失败合流的两个具体实例，前提全部成立且确有 fiber 失败（不含 spawn、含 spawn） | 完成 |
 
 顺序：接纳队列 → 失败按视图记录与合流包含失败（主体）→ 确定的外部读取 → 资源释放失败。

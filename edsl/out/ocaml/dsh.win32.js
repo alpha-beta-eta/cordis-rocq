@@ -1641,4 +1641,49 @@ const edsl_ops = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops };
+const edsl_token_diet_carrier = {
+  name: "edsl-token-diet-carrier",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["diet"],
+  optional: ["connection"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("diet");
+    const x2 = yield I.read("webServer");
+    const x3 = yield I.readOpt("connection");
+    if ((x3 !== null)) {
+      const x4 = yield I.resource(payload("dsh/diet/carrier.cjs"), [x1["engine"], {"webServer": x2, "connection": x3}, "rpc"]);
+      yield I.put("connection", {"channel": "/token-diet", "handler": I.lazy("dsh/diet/payload.cjs", ["rpc", x4])});
+      return;
+    } else {
+      const x5 = yield I.resource(payload("dsh/diet/carrier.cjs"), [x1["engine"], {"webServer": x2, "connection": x3}, "route"]);
+      yield I.put("webServer", {"kind": "prefix", "path": "/token-diet", "handler": I.lazy("dsh/diet/payload.cjs", ["route", x5])});
+      return;
+    }
+  },
+};
+
+const edsl_token_diet = {
+  name: "edsl-token-diet",
+  host: "dsh",
+  inject: ["events"],
+  local: [],
+  optional: ["sessionPersistence", "agents"],
+  provide: ["diet"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.readOpt("sessionPersistence");
+    const x2 = yield I.readOpt("agents");
+    const x3 = yield I.resource(payload("dsh/diet/root.cjs"), [{"sessionPersistence": x1, "agents": x2}, {"events": ["session/event", "session/created", "agent/pre-step"], "injects": ["connection"]}]);
+    yield I.provide("diet", {"engine": x3});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/diet/payload.cjs", ["listener", x3, "session/event"])});
+    yield I.put("events", {"event": "session/created", "handler": I.lazy("dsh/diet/payload.cjs", ["listener", x3, "session/created"])});
+    yield I.put("events", {"event": "agent/pre-step", "handler": I.lazy("dsh/diet/payload.cjs", ["listener", x3, "agent/pre-step"])});
+    yield I.spawn(edsl_token_diet_carrier);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops, edsl_token_diet_carrier, edsl_token_diet };

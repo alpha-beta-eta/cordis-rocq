@@ -1,4 +1,4 @@
-(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,early,cycle,local-root,ksub,platform-absent}.rkt 相同) *)
+(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,early,cycle,local-root,ksub,platform-absent,opt-put}.rkt 相同) *)
 open Keys
 
 module Partial (S : Sym.S) = struct
@@ -20,6 +20,18 @@ module Early (S : Sym.S) = struct
       (put api (record [ ("v", int 1) ]) (provide api (record [ ("v", int 0) ]) done_)
         : ([ `Api ], _, [ `Api ]) prog)
   let plugins = [ early ]
+end
+
+module Opt_put (S : Sym.S) = struct
+  open S
+  module D = Dsh.Make (S)
+  (* 往可选的端口 put, 却不在 if_ (present c) 的 then 分支里: 缺席时演算以 EUnresolved 失败 (Ext/Optional.v) *)
+  let opt_put =
+    plugin ~name:"opt-put" ~inject:[] ~optional:[] ~optional_ports:[ Sym.Port.decl Dsh.connection ] ~provide:[]
+      (read_port_opt Dsh.connection_view (fun _ ->
+           put_port_opt Dsh.connection (D.rpc_channel ~channel:(str "/x") ~handler:(js "p.cjs" [])) done_)
+        : (_, [ `Connection ], _) prog)
+  let plugins = [ opt_put ]
 end
 
 module Cycle (S : Sym.S) = struct

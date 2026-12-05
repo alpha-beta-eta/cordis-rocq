@@ -284,7 +284,9 @@
   (sym (λ () '((done)))
        (λ (m) '((fail)))
        (λ (k κ) (prefix `(read ,k) (κ 'sym)))
-       (λ (k κ) (prefix `(read? ,k) (κ 'sym)))
+       ;; read? 的值记下键名: (if (present? x) ...) 的 then 分支开头记一个 (present k) 事件, 之后在那条路径上
+       ;; 可以 put 到可选键 k (演算的可选依赖: 在场的可选键进入视图, 程序可以对它操作, Ext/Optional.v)
+       (λ (k κ) (prefix `(read? ,k) (κ `(opt ,k))))
        ;; 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 (Async.unfold 把拒绝读成 PFail)
        (λ (e κ) (append (prefix '(ext) (κ 'sym)) (list (list '(ext) 'fail))))
        (λ (k e p) (prefix `(put ,k ,e) p))
@@ -292,13 +294,14 @@
        (λ (c p) (prefix `(spawn ,(plugin-name c)) p))
        (λ (ev κ p sc) (prefix `(on ,ev ,(κ 'sym) ,(if sc (caddr sc) '())) p))
        (λ (path args κ) (prefix `(resource ,path) (κ 'sym)))
-       (λ (c a b) (append a b))
+       (λ (c a b) (if (and (pair? c) (eq? (car c) 'present)) (append (prefix c a) b) (append a b)))
        (λ (a b) (append* (for/list ([pa a])
                            (if (eq? (last pa) 'done)
                                (for/list ([pb b]) (append (drop-right pa 1) pb))
                                (list pa)))))
        ;; 值: 字面量与 record 保留结构 (链接期看贡献的 name、public、prio), 其余是不透明的 'sym
-       (λ (v) `(lit ,v)) (λ (e f) 'sym) (λ (kvs) `(record ,@kvs)) (λ (es) 'sym) (λ (e) 'sym)
+       (λ (v) `(lit ,v)) (λ (e f) 'sym) (λ (kvs) `(record ,@kvs)) (λ (es) 'sym)
+       (λ (e) (if (and (pair? e) (eq? (car e) 'opt)) `(present ,(cadr e)) 'sym))
        (λ (path args) 'sym) (λ (a b) 'sym) (λ (a) 'sym)))
 
 ;; 返回 (values 报告行 错误列表 spawn的名字)
@@ -313,8 +316,10 @@
   ;; scoped: 当前反应的作用域端口 (可以 put, 不必声明)
   ;; 启动路径上, 对自己提供的键 (不是依赖) 的读写要在同一路径上的 provide 之后 (theories/ProvCheck.v 的 ProvOK:
   ;; 否则演算以 EUnresolved 失败). 反应在 Active 之后运行, 自己的键都已提供, 不查.
+  ;; put 到可选键 k 只能在同一路径上先有 (present k) 之后 (那个分支里 k 在场; 缺席时演算以 EUnresolved 失败)
   (define (walk path reacting? [scoped '()])
     (define provided '())
+    (define present '())
     (define (own! k)
       (when (and (not reacting?) (member k prv) (not (member k inj)) (not (member k provided)))
         (err! "use of ~a before provide" k)))
@@ -324,8 +329,12 @@
                 (unless (member (cadr ev) (append inj prv)) (err! "undeclared key ~a" (cadr ev)))]
         [(read?) (see! 'read? (cadr ev))
                  (unless (member (cadr ev) opt) (err! "undeclared optional key ~a" (cadr ev)))]
+        [(present) (set! present (cons (cadr ev) present))]
         [(put) (see! 'put (cadr ev)) (own! (cadr ev))
-               (unless (member (cadr ev) (append inj prv scoped)) (err! "undeclared key ~a" (cadr ev)))]
+               (cond [(member (cadr ev) (append inj prv scoped)) (void)]
+                     [(member (cadr ev) opt)
+                      (unless (member (cadr ev) present) (err! "put to optional key ~a outside a presence test" (cadr ev)))]
+                     [else (err! "undeclared key ~a" (cadr ev))])]
         [(provide) (see! 'provide (cadr ev))
                    (set! provided (cons (cadr ev) provided))
                    (when reacting? (err! "provide in reaction ~a" (cadr ev)))
@@ -347,7 +356,7 @@
   (define line
     (format "~a: paths=~a maxlen=~a read=~a read?=~a put=~a provide=~a spawn=~a ~a"
             (plugin-name p) (length paths)
-            (apply max (map (λ (pa) (sub1 (length pa))) paths))
+            (apply max (map (λ (pa) (sub1 (count (λ (ev) (not (and (pair? ev) (eq? (car ev) 'present)))) pa))) paths))
             (lst 'read) (lst 'read?) (lst 'put) (lst 'provide) (lst 'spawn)
             (if (null? errs) "OK" (string-append "ERRORS: " (string-join errs "; ")))))
   (values line errs (keys 'spawn)))

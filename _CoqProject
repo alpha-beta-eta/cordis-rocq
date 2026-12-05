@@ -68,6 +68,7 @@ theories/Ext/NestedEx.v
 theories/Ext/ESR.v
 theories/Ext/Intersect.v
 theories/Ext/IntersectLive.v
+theories/Ext/Each.v
 theories/Ext/ExtOrdering.v
 theories/Ext/Examples.v
 theories/Ext/Reluctant.v

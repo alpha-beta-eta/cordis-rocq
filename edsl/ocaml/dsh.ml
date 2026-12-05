@@ -123,6 +123,9 @@ module Make (S : Sym.S) = struct
   let fetch_route ~path ~methods ?request_body ~fetch () : fetch_route arg =
     shaped ([ ("path", path); ("methods", methods) ] @ opt "requestBody" request_body @ [ ("fetch", fetch) ])
 
+  (* connection: RPC 通道 { channel, handler } (宿主经调用者的 webServer 登记 prefix 路由, 替它认证浏览器) *)
+  let rpc_channel ~channel ~handler : fetch_route arg = shaped [ ("channel", channel); ("handler", handler) ]
+
   (* sessionProjections: { key, stateVersion, define, onHandle? }, define 是交出投影定义的载荷 thunk *)
   let projection ~key ~state_version ~define ?on_handle () : projection arg =
     shaped ([ ("key", key); ("stateVersion", int state_version); ("define", define) ] @ opt "onHandle" on_handle)

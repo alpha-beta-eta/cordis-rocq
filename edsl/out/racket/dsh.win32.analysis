@@ -76,6 +76,8 @@ edsl-ops-cordis-bash-jobs: paths=1 maxlen=3 read=(jobs opspart) read?=() put=() 
 edsl-ops-cordis-bash-authority: paths=1 maxlen=4 read=(opspart sandboxPolicy subprocess) read?=() put=() provide=() spawn=() OK
 edsl-ops-cordis-guidance: paths=1 maxlen=6 read=(opsctx systemPrompt tools) read?=() put=(events systemPrompt) provide=() spawn=() OK
 edsl-ops: paths=1 maxlen=37 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-bash edsl-ops-cordis-discovery edsl-ops-cordis-guidance edsl-ops-cordis-replace edsl-ops-cordis-workspace edsl-ops-minimal edsl-ops-minimal-bash edsl-ops-minimal-guidance edsl-ops-minimal-replace edsl-ops-minimal-workspace edsl-ops-ops-ptc edsl-ops-ops-ptc-bash edsl-ops-ops-ptc-guidance edsl-ops-ops-ptc-replace edsl-ops-ops-ptc-workspace edsl-ops-ops-ptc-workspace-2 edsl-ops-preset edsl-ops-ptc edsl-ops-ptc-bash edsl-ops-ptc-guidance edsl-ops-ptc-replace edsl-ops-ptc-workspace edsl-ops-ptc-workspace-2 edsl-ops-settings edsl-ops-standard edsl-ops-standard-bash edsl-ops-standard-discovery edsl-ops-standard-guidance edsl-ops-standard-replace edsl-ops-standard-workspace) OK
+edsl-token-diet-carrier: paths=2 maxlen=5 read=(diet webServer) read?=(connection) put=(connection webServer) provide=() spawn=() OK
+edsl-token-diet: paths=1 maxlen=8 read=() read?=(agents sessionPersistence) put=(events) provide=(diet) spawn=(edsl-token-diet-carrier) OK
 rank edsl-context = 1
 rank edsl-context-attachment = 2
 rank edsl-context-backfill = 2
@@ -149,6 +151,8 @@ rank edsl-ops-standard-guidance = 2
 rank edsl-ops-standard-replace = 2
 rank edsl-ops-standard-workspace = 2
 rank edsl-pet = 2
+rank edsl-token-diet = 1
+rank edsl-token-diet-carrier = 2
 rank edsl-whale = 1
 rank edsl-whale-core = 2
 rank edsl-wmcp = 1

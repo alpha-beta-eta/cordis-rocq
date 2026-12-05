@@ -440,7 +440,8 @@
      (define sc (scope-port-elsewhere #'k))
      (when sc
        (raise-syntax-error 'put (format "端口 ~a 只能在 #:scope ~a 的反应里 put" (syntax-e #'k) sc) #'k))
-     (check-key! 'put #'k '(inject local provide))
+     ;; 可选键也可以 put: 分析器要求它在 (if (present? x) ...) 的 then 分支里, x 由 read? 读的正是这个键
+     (check-key! 'put #'k '(inject local provide optional))
      (port-put! #'k #'e)
      (unless (port-spec #'k) (contrib-check! #'e))
      #'(put/r (symbol->string 'k) (expr e) (stmts rest ...))]

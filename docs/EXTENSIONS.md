@@ -480,6 +480,16 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 **撤销后不复活。** A 结束后子 fiber 停在 Inactive,直到 P 卸载才被移除。若 A 的条目键再次出现 (同一 id 的 agent 重建),子 fiber 会重新加载。对 dsh 的 agent 这不会发生,因为 agent id 不复用。需要"一次性"语义时,P 在"agent 结束"事件的处理器里 `O-Dispose` 这个子 fiber 即可,不加规则。
 
+### 3.3 按电平的反应 (`Ext/Each.v`,已形式化)
+
+`I-React` 按边沿:事件来了才实例化,插件之后才装、事件早已发过的实例没有效应。EDSL 的 `each`(EDSL.md 10.34)按电平:作用域每个在场的实例一个成员。它不是新规则,是带守卫的 `I-React n i e`:实例的条目键 `ent e` 有可见的提供者,`n` 还没有 `e` 的成员 (`EGuard`)。
+
+- 每个带 `each` 的执行都是 `Intersect.v` 的执行 (`ereach_ireach`),3.2 的安全、包含、终止、不死锁原样成立 (`ewf_reachable`、`einv_reachable`、`equiet_settled`)。
+- 守卫不会造第二个成员 (`each_once`);成员不提供键 (`NoProv`) 时,落定的状态上守卫满足的步一定能走 (`guard_runs`)。
+- 电平 (`each_level`):静止且没有 `each` 步可走时,每个带处理器族 `h` 的 Active fiber 对每个条目可见的实例 `e` 都有成员 `h e`,而且已落定。与"整族装上、缺席实例的成员停在 Inactive"在这样的状态下看不出区别。
+
+不依赖任何公理。
+
 ## 4. 例子与通用结论
 
 ### 4.1 例子 (`Ext/Examples.v`)
@@ -572,6 +582,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E2c | group 的对账,嵌套读法按依赖编码 (2.6) | 已完成 (`Ext/Reconcile.v`) |
 | E2d | group 的对账,按 spawn 嵌套的严格版本,成员也可以是 group,深度由可容许列表 `Adm` 分层 (2.6) | 已完成 (`Ext/Nested.v`,具体实例 `Ext/NestedEx.v`;REVIEW.md N1、N2 已改) |
 | E3 | 带参数的反应与交集生命期 | 已完成 (`Ext/Intersect.v`、`Ext/IntersectLive.v`) |
+| E3″ | 按电平的反应:作用域每个在场实例一个成员 (EDSL 的 `each`,3.3) | 已完成 (`Ext/Each.v`) |
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |
 | E5 | 按扩展给 26 个插件重新分层 ([PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) "按已形式化的扩展重新分层") | 已完成 |

@@ -97,6 +97,13 @@
           "optional": [
             "requestBody"
           ]
+        },
+        {
+          "required": [
+            "channel",
+            "handler"
+          ],
+          "optional": []
         }
       ],
       "read": true

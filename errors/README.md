@@ -44,6 +44,7 @@ sh errors/build.sh
 | `theories/Resource.v` | 外部资源的释放失败：每一步都是核心的一步；没有静默的泄漏；全部卸载后每个获取都已释放或记为泄漏 | 完成 |
 | `theories/FailExamples.v` | 失败合流的具体实例：前提全部成立，且确有 fiber 失败；依赖者在每个 quiet 调度中失败（`read_fails_every_schedule`），spawn 出的子组件失败、每个 quiet 调度都与算出的一致（`spawn_fail_agree`） | 完成 |
 | `theories/CoreLiveTokenFrame.v`, `theories/ResourceExactness.v` | 全部卸载后，每个已入账的获取操作令牌在释放与泄漏日志中恰好出现一次（[证明与条件](../docs/RESOURCE-EXACTNESS.md)） | 完成 |
+| `theories/HandleScope.v` | 提供出去的资源句柄活得比解析它的 fiber 长：还有别的已装上的 fiber 解析某个提供时，提供者累加器里这个提供之下的部分一步不变，其中的资源保持 `Live`；声明了私有键的子 fiber 装上的整段时间里句柄都有效（`child_keeps_handle`，docs/EDSL.md 10.37） | 完成 |
 
 ### 可选依赖下的失败视图
 

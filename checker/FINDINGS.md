@@ -202,6 +202,28 @@ route     插件重启后         已登记, handler#2
 
 > 更正：上一版本节说 token-diet 走的是 `connection.rpc.handle`，并推测凡经它登记又不 inject webServer 的插件都会丢通道。不对。不 inject 根本过不了 `rpc.handle`，inject 了的调用者会随 webServer 重启并重新登记。宿主自己的包不用 `rpc.handle`；26 个插件中用它的是 ds-harness-remote、dsh-mnemon、dsh-prime-memory、dsh-token-diet。checker 同样在没有 inject 时抛错，所以 checker 里的 token-diet 也走退路。
 
+> 再更正 (2026-12-05)：inject 了 webServer 也过不了。`rpc.handle` 的 owner 是 `this.ctx`，经 Cordis 的 shadow 取到的是
+> connection 服务自己的定义处，`owner.webServer` 在 connection 插件的 fiber 上解析，与调用者 inject 了什么无关。一个同时
+> inject `webServer` 与 `connection` 的探针插件 (根 fiber、`ctx.plugin` 的子 fiber、异步 apply 里、`ctx.get` 取服务，
+> 共六种) 在真实宿主上全部抛 `cannot get property "webServer" without inject`；改调同一个服务的
+> `register(调用者的 ctx, channel, handler)` (`rpc.handle` 本来就转给它，只是 owner 不同) 全部成功，释放、再登记也正常。
+> 所以这一版宿主上第三方插件的 `connection.rpc.handle` 都不能用，上面四个用它的插件都在走自己的退路或失败。
+
+token-diet 宿主半侧的 EDSL 改写 (`edsl/dsh/diet`，`sh real/run-diet.sh`，场景 `scenarios/edsl-token-diet.json` 只差条目 id)：
+
+```
+route  装上后            已登记, handler#1
+route  webServer 停用时   未登记 no webServer   (载体子 fiber PENDING)
+route  webServer 重启后   已登记, handler#2
+route  webServer 晚到     已登记, handler#3
+route  插件重启后         已登记, handler#4
+```
+
+载体是一个子 fiber，inject webServer、可选依赖 connection：webServer 每换一次实例它就重载并重新登记，原插件丢通道的两处都登记上了。
+connection 在场时它登记的是 RPC 通道 (经宿主的认证)，不是原插件的未认证退路。第一次跑这个场景时载体 FAILED，正是上面那条
+`rpc.handle` 的缺陷；适配层的 connection 端口 (`edsl/runtime/dsh.js`) 现在先试 `rpc.handle`，只在这条错误上改用
+`register(ctx, …)`。这里只量了登记，没有经浏览器认证真的调一次通道；业务逻辑 (预算、守卫) 由 `edsl/test/diet.mjs` 在桩宿主上测。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

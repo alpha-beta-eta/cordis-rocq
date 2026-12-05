@@ -41,6 +41,8 @@ edsl-ops-cordis: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemP
 edsl-ops-cordis-discovery: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
 edsl-ops-cordis-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
 edsl-ops: paths=1 maxlen=17 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-discovery edsl-ops-cordis-replace edsl-ops-minimal edsl-ops-ops-ptc edsl-ops-preset edsl-ops-ptc edsl-ops-settings edsl-ops-standard edsl-ops-standard-discovery edsl-ops-standard-replace) OK
+edsl-token-diet-carrier: paths=2 maxlen=5 read=(diet webServer) read?=(connection) put=(connection webServer) provide=() spawn=() OK
+edsl-token-diet: paths=1 maxlen=8 read=() read?=(agents sessionPersistence) put=(events) provide=(diet) spawn=(edsl-token-diet-carrier) OK
 rank edsl-context = 0
 rank edsl-context-attachment = 1
 rank edsl-context-backfill = 1
@@ -79,6 +81,8 @@ rank edsl-ops-standard = 1
 rank edsl-ops-standard-discovery = 1
 rank edsl-ops-standard-replace = 1
 rank edsl-pet = 1
+rank edsl-token-diet = 0
+rank edsl-token-diet-carrier = 1
 rank edsl-whale = 0
 rank edsl-whale-core = 1
 rank edsl-wmcp = 0

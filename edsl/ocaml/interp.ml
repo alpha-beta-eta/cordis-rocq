@@ -88,6 +88,7 @@ module Ast = struct
   let put_port k e p g = let e = e g in let p = p g in L [ A "put"; S (Port.name k); e; p ]
   let read_port k kont g = let x, b = bind g kont in L [ A "read"; S (Port.name k); A x; b ]
   let read_port_opt k kont g = let x, b = bind g kont in L [ A "read?"; S (Port.name k); A x; b ]
+  let put_port_opt = put_port
 
   type 's here = unit
   let on_scoped ev sc of_ kont p g =
@@ -203,6 +204,7 @@ module Js = struct
     s :: p g ind d
   let read_port k = read_gen "read" (Port.name k)
   let read_port_opt k = read_gen "readOpt" (Port.name k)
+  let put_port_opt = put_port
 
   type 's here = unit
   let on_scoped ev sc of_ kont p g ind d =
@@ -263,10 +265,13 @@ end
 (* 解释 3: 静态分析. 路径 = 事件列表 * 是否到达 done *)
 
 (* 分析里的值: 字面量与 record 保留结构 (链接期看贡献的 name、public、prio), 其余不透明 *)
+(* Aopt k: read? 读到的值 (k 是键名); Apresent k: present 作用在它上面. if_ (present x) 的 then 分支开头记一个 Present k,
+   之后在那条路径上可以 put 到可选键 k (同 Racket 版) *)
 type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string * aval) list | Aother
+          | Aopt of string | Apresent of string
 
 type ev =
-  | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext
+  | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
   | Spawn of string | On of string * path list * string list | Resource of string
 and path = ev list * bool
 
@@ -280,7 +285,7 @@ module Ana = struct
   let done_ = [ ([], true) ]
   let fail _ = [ ([], false) ]
   let read k kont = prefix (Read (Key.name k)) (kont Aother)
-  let read_opt k kont = prefix (ReadOpt (Key.name k)) (kont Aother)
+  let read_opt k kont = prefix (ReadOpt (Key.name k)) (kont (Aopt (Key.name k)))
   (* 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 *)
   let ext _ kont = prefix Ext (kont Aother) @ [ ([ Ext ], false) ]
   let put k e p = prefix (Put (Key.name k, e)) p
@@ -296,18 +301,20 @@ module Ana = struct
   let connect ?opts:_ _ kont = prefix (Resource "connect") (kont Aother)
   let watch ?opts:_ _ _ kont = prefix (Resource "watch") (kont Aother)
   let worker ?opts:_ _ kont = prefix (Resource "worker") (kont Aother)
-  let if_ _ a b = a @ b
+  let if_ c a b = match c with Apresent k -> prefix (Present k) a @ b | _ -> a @ b
   let seq a b =
     List.concat_map (fun (ea, da) -> if da then List.map (fun (eb, db) -> (ea @ eb, db)) b
                                      else [ (ea, da) ]) a
   let str s = Alit_s s let int n = Alit_i n let bool b = Alit_b b
-  let field _ _ = Aother let record kvs = Arec kvs let list _ = Aother let present _ = Aother
+  let field _ _ = Aother let record kvs = Arec kvs let list _ = Aother
+  let present = function Aopt k -> Apresent k | _ -> Aother
   let js _ _ = Aother let eq _ _ = Aother let not_ _ = Aother
 
   let shaped _ = ()
   let put_port k () p = prefix (Put (Port.name k, Aother)) p
   let read_port k kont = prefix (Read (Port.name k)) (kont Aother)
-  let read_port_opt k kont = prefix (ReadOpt (Port.name k)) (kont Aother)
+  let read_port_opt k kont = prefix (ReadOpt (Port.name k)) (kont (Aopt (Port.name k)))
+  let put_port_opt = put_port
 
   type 's here = unit
   let on_scoped ev sc _ kont p = prefix (On (ev, kont Aother (), Scope.ports sc)) p
@@ -327,8 +334,9 @@ module Ana = struct
     let mem k l = List.mem k l in
     (* scoped: 当前反应的作用域端口 (可以 put, 不必声明) *)
     (* 启动路径上, 对自己提供的键 (不是依赖) 的读写要在同一路径上的 provide 之后 (theories/ProvCheck.v 的 ProvOK) *)
+    (* put 到可选键 k 只能在同一路径上先有 Present k 之后 *)
     let rec walk reacting scoped (es, _) =
-      let provided = ref [] in
+      let provided = ref [] and present = ref [] in
       let own k =
         if (not reacting) && mem k p.d.provide && not (mem k (p.d.inject @ p.d.local)) && not (mem k !provided)
         then err ("use of " ^ k ^ " before provide")
@@ -337,7 +345,12 @@ module Ana = struct
         (function
           | Read k -> see "read" k; own k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
           | ReadOpt k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
-          | Put (k, _) -> see "put" k; own k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped)) then err ("undeclared key " ^ k)
+          | Present k -> present := k :: !present
+          | Put (k, _) ->
+              see "put" k; own k;
+              if mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped) then ()
+              else if mem k p.d.optional then (if not (mem k !present) then err ("put to optional key " ^ k ^ " outside a presence test"))
+              else err ("undeclared key " ^ k)
           | Provide k ->
               see "provide" k;
               provided := k :: !provided;
@@ -364,7 +377,7 @@ module Ana = struct
     let errs = uniq_sorted !errors in
     let keys kind = uniq_sorted (try Hashtbl.find seen kind with Not_found -> []) in
     let lst kind = "(" ^ String.concat " " (keys kind) ^ ")" in
-    let maxlen = List.fold_left (fun m (es, _) -> max m (List.length es)) 0 p.paths in
+    let maxlen = List.fold_left (fun m (es, _) -> max m (List.length (List.filter (function Present _ -> false | _ -> true) es))) 0 p.paths in
     let line =
       Printf.sprintf "%s: paths=%d maxlen=%d read=%s read?=%s put=%s provide=%s spawn=%s %s"
         p.name (List.length p.paths) maxlen (lst "read") (lst "read?") (lst "put")

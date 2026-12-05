@@ -1,0 +1,8 @@
+# dsh-token-diet 0.1.0 宿主半侧的 EDSL 改写 (edsl/dsh/diet, docs/EDSL.md 10.38), 经 runtime/cordis.js 与 runtime/dsh.js
+# 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着, 但它的条目在这里停用: 两者登记同一个 /token-diet
+# 通道与同一组监听器, 不能同时运行. 原插件的浏览器半侧照常由宿主提供, 它请求的通道由改写应答.
+- id: token-diet
+  disabled: true
+- insert:
+    - id: edsl-token-diet
+      name: edsl-dsh-token-diet
