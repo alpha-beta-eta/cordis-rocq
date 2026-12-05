@@ -246,6 +246,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-context | 可选依赖过多 | 大部分能写,猴补丁除外;宿主半侧已改写(10.26),工具归因不运行 |
 | dsh-ops | 交集生命周期、运行期设置 | 一部分;宿主半侧已改写(10.27、10.28),agent 上的子 fiber 是载荷,覆盖默认配置在 Linux 与 Windows 上的结构 |
 | dsh-token-diet | 可选依赖、按服务在场选载体 | 能写;宿主半侧已改写(10.38),要 put 到可选键(10.37) |
+| deep-view | 调用期读的服务、撞名吞错 | 能写;宿主半侧已改写(10.39),工具与路由各一个子 fiber |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -2085,6 +2086,34 @@ checker/FINDINGS.md):原插件就是因此退到了自己的路由,四个用 `rp
 
 没有做的:没有经浏览器认证真的调一次通道(只量了登记);原插件卸载时不清的计时器与在途请求(审计 R2(2)(3))是业务逻辑,
 没有改。
+
+### 10.39 deep-view 的改写(2026-12-05)
+
+deep-view 0.1.2:让 agent 在对话里画一个视图(图表、表格、选项)。`install` 在根上(inject `tools`、`connection`、
+`sessionController`、`sessions`)建一个待答视图的存储,登记工具 `show_view`、一个 `session/event` 监听器、connection 上的
+精确 Fetch 路由 `/api/deep-view`;闭包在调用期读 `agents`(`ctx.get`)、`sessionController`、`sessions`。审计:与旧版 ds-bot
+撞名时 `tools.register` 的错误被吞掉(S2),插件看起来正常而工具不在。
+
+**结构。** 与 10.38 同一个模式,不需要新的语言特性:
+
+- 外层 `edsl-deep-view`:资源 `dsh/view/root.cjs` 在假 ctx 上跑 `install` 一次,核对工具名、事件、路由路径与程序的清单;
+  句柄提供到私有键 `deepview`(10.37 第二条);经 `events` 登记监听器;spawn 两个子 fiber。
+- 工具 `edsl-deep-view-tool`:注入 `tools`,可选 `agents`(原插件调用期的 `ctx.get('agents')`)。资源 `part.cjs` 把读到的
+  `agents` 放进假 ctx,闭包只在这个子 fiber 登记着时被调用,读到的就是它当前的视图。工具定义写在程序里,
+  逐字段是原插件 `defineTool` 的结果(照记下的定义写出两版前端的文本,`test/view.mjs` 核对相同,原插件换了版本即报出),`execute`、
+  `render`、`presentationMeta` 是载荷,取自记下的定义(含 defineTool 的参数校验)。
+- 路由 `edsl-deep-view-api`:注入 `connection`、`sessionController`、`sessions`,同样经 `part.cjs` 交给闭包。
+
+撞名只坏工具那一个子 fiber,而且看得见(FAILED);`agents` 出现或消失只重载工具;`sessionController` 换实例只重载路由。
+
+**测试。** `test/view.mjs`(真实的 Cordis,宿主服务是桩,8 项):登记;工具定义与原插件逐字段相同;工具、路由、监听器
+共享存储(待答视图经路由读到,用户发消息监听器撤掉它);回答经路由走到 `sessionController` 与 `sessions`;`agents` 出现只
+重载工具、之后非根 agent 被拒;`sessionController` 消失只撤路由;卸载无残留、旧处理器作废;工具名被占时只有工具子 fiber
+FAILED,占位撤走、tools 换实例后恢复。真实宿主上的对照(`checker/real/run-view.sh`,checker/FINDINGS.md):正常路径
+相同;工具名被占时原插件全部 ACTIVE 而工具是占位的那个,改写的工具子 fiber FAILED,带宿主的报错;占位撤走后两边都要
+重启插件才登记回来(改写的失败按视图记录,tools 没换,失败不清)。
+
+没有做的:没有经浏览器真的答一次视图(回答的路径在桩上测)。
 
 ## 11. 待定问题
 

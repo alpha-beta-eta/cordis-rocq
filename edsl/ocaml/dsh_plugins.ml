@@ -30,6 +30,7 @@ let opspart : [> `Opspart ] Key.t = Key.v "opspart"
 
 (* 外层 edsl-token-diet 私有地提供给载体子 fiber 的键: 原插件 apply 的资源句柄 *)
 let diet : [> `Diet ] Key.t = Key.v "diet"
+let deepview : [> `Deepview ] Key.t = Key.v "deepview"
 
 module Make (S : Sym.S) = struct
   open S
@@ -931,7 +932,67 @@ module Make (S : Sym.S) = struct
                         (spawn diet_carrier done_)))))
         : ([ `Events ], [ `SessionPersistence | `Agents ], [ `Diet ]) prog)
 
+  (* deep-view 0.1.2 宿主半侧的改写 (docs/EDSL.md 10.39): install 在外层跑一次, 句柄经私有键 deepview 交给
+     工具与路由两个子 fiber; 工具定义逐字段取自原插件 (同 dsh.rkt) *)
+  let vp = "dsh/view/payload.cjs"
+
+  let view_tool =
+    plugin ~name:"edsl-deep-view-tool" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ deepview ] ~optional:[]
+      ~optional_ports:[ Port.decl agents ] ~provide:[]
+      (read deepview (fun r ->
+           read_port_opt agents (fun a ->
+               resource "dsh/view/part.cjs" [ field r "engine"; record [ ("agents", a) ] ]
+                 (fun h ->
+                   put_port tools
+                     (D.tool ~name:(str "show_view")
+                        ~description:(str "Draw a view in the chat as part of your reply: a chart, key numbers, a table, a small calculator the user can try values in, or a choice, confirmation or short form. It appears under your reply for this turn. Use a view when it answers better than text: a chart to compare values or show a trend, inputs with formulas to let the user try numbers (worked out in the page, no new turn), options to let the user pick. Plain rows and columns read fine as a Markdown table, and one number needs no view. Give the answer first, then the view. Never invent data; mark sample numbers and assumptions as such. Do not repeat the same data as text, chart and table. Add only the controls the user needs. A view with options, confirm, form or submit ends your turn, and the answer arrives as the user's next message. Never collect a key, token or password. Keep the view under 8 KB.")
+                        ~parameters:(record
+                          [ ("type", str "object");
+                            ("properties", record
+                              [ ("title", record
+                                  [ ("type", str "string");
+                                    ("description", str "Optional short heading shown above the view") ]);
+                                ("view", record
+                                  [ ("type", str "object");
+                                    ("description", str "One component { type, ...props }. Layout: stack (children, top to bottom) and row (children, side by side, wraps when narrow), 1 to 16 children; the outermost may define let: { name: \"formula\" }. Display: text ({ text: Markdown, tone?: \"muted\" }), metric ({ label, value, tone?: good|warn|bad, caption? }), table ({ columns: [{ key, label }], rows: [[cells]] }), chart ({ kind?: bar|hbar|line|area|donut, categories: [labels], series: [{ name?, values: [numbers] }], unit?, caption? }; donut takes one series), progress ({ label?, percent 0-100, or value with max, valueLabel?, tone? }), callout ({ text, tone?: info|good|warn|bad }), sources ({ items: [{ label, url }] }), html ({ html, summary, height? }: only for what nothing else can draw; it runs sandboxed with no network, cannot submit, and should use the CSS variables --view-ink, --view-ink-2, --view-line, --view-card, --view-accent, --view-green, --view-star, --view-danger). Inputs, which keep their value in the page: slider ({ id, label, min, max, step?, value, unit? }), number ({ id, label, value, min?, max?, step?, unit? }), choice ({ id, label, options: [{ label, value }], value? }), toggle ({ id, label, value? }); an input id is a plain name such as price. A metric value, caption or tone, a text, a progress field, a callout, a table cell or a chart value may be a formula { \"=\": \"expression\" } over input ids and let names: numbers, 'text', + - * / %, < <= > >= == !=, && || !, a ? b : c, and min max abs floor ceil sqrt pow round clamp fixed(x, digits) format(x, digits) percent(x, digits). Answers, which end your turn: options ({ id, options: [{ label, description? }], multi? }), confirm ({ id, confirmLabel?, cancelLabel? }), form ({ id, fields: [{ id, label, placeholder?, value?, multiline?, readOnly? }], submitLabel?, cancelLabel? }), submit ({ id, label }: sends the inputs' values to you).");
+                                    ("additionalProperties", bool true) ]);
+                                ("await_reply", record
+                                  [ ("type", str "boolean");
+                                    ("description", str "Wait for the user to submit the view. A view with options, confirm, form or submit always waits; a view without them cannot.") ]) ]);
+                            ("required", list [ str "view" ]) ])
+                        ~output:(record [ ("schema", record [ ("type", str "string") ]);
+                                          ("render", js vp [ str "tool"; h; str "show_view"; str "render" ]);
+                                          ("presentationMeta", js vp [ str "tool"; h; str "show_view"; str "presentationMeta" ]) ])
+                        ~execute:(js vp [ str "tool"; h; str "show_view"; str "execute" ]) ())
+                     done_)))
+        : ([ `Deepview | `Tools ], [ `Agents ], _) prog)
+
+  let view_api =
+    plugin ~name:"edsl-deep-view-api" ~inject:[] ~ports:[ Port.decl connection; Port.decl sessionController; Port.decl sessions ]
+      ~local:[ deepview ] ~optional:[] ~optional_ports:[] ~provide:[]
+      (read deepview (fun r ->
+           read_port sessionController (fun sc ->
+               read_port sessions (fun ss ->
+                   resource "dsh/view/part.cjs" [ field r "engine"; record [ ("sessionController", sc); ("sessions", ss) ] ]
+                     (fun h ->
+                       put_port connection
+                         (D.fetch_route ~path:(str "/api/deep-view") ~methods:(list [ str "POST" ]) ~request_body:(str "buffered")
+                            ~fetch:(js vp [ str "fetch"; h; str "/api/deep-view" ]) ())
+                         done_))))
+        : ([ `Deepview | `Connection | `SessionController | `Sessions ], _, _) prog)
+
+  let deep_view =
+    plugin ~name:"edsl-deep-view" ~inject:[] ~ports:[ Port.decl events ] ~optional:[] ~optional_ports:[] ~provide:[ deepview ]
+      (resource "dsh/view/root.cjs"
+         [ record [ ("tools", list [ str "show_view" ]); ("events", list [ str "session/event" ]);
+                    ("fetch", list [ str "/api/deep-view" ]) ] ]
+         (fun e ->
+           provide deepview (record [ ("engine", e) ])
+             (put_port events (D.listener ~event:(str "session/event") ~handler:(js vp [ str "listener"; e; str "session/event" ]))
+                (spawn view_tool (spawn view_api done_))))
+        : ([ `Events ], _, [ `Deepview ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
-    @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet ]
+    @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view ]
 end

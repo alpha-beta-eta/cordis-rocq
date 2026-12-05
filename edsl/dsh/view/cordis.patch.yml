@@ -1,0 +1,8 @@
+# deep-view 0.1.2 宿主半侧的 EDSL 改写 (edsl/dsh/view, docs/EDSL.md 10.39), 经 runtime/cordis.js 与 runtime/dsh.js
+# 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着, 但它的条目在这里停用: 两者登记同一个工具
+# show_view、同一条 /api/deep-view 路由与同一个监听器, 不能同时运行. 原插件的浏览器半侧照常由宿主提供.
+- id: deep-view
+  disabled: true
+- insert:
+    - id: edsl-deep-view
+      name: edsl-deep-view

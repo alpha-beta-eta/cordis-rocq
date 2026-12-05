@@ -1,0 +1,159 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "provider",
+  "name": "tools"
+ },
+ {
+  "op": "provider",
+  "name": "connection"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "show_view"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/deep-view",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-deep-view",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-deep-view"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "squatTool",
+  "name": "show_view"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-deep-view"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "show_view"
+  ],
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/deep-view",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-deep-view",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "unsquatTool",
+  "name": "show_view"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "show_view"
+  ],
+  "label": "占位撤走后"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/deep-view",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-deep-view",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-deep-view"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-deep-view"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "show_view"
+  ],
+  "label": "插件重启后"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/deep-view",
+  "label": "插件重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "插件重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-deep-view",
+  "label": "插件重启后"
+ },
+ {
+  "op": "done"
+ }
+]

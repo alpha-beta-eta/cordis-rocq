@@ -120,6 +120,10 @@
       "service": "sessions",
       "read": true
     },
+    "sessionController": {
+      "service": "sessionController",
+      "read": true
+    },
     "agents": {
       "service": "agents",
       "read": true

@@ -1005,4 +1005,57 @@ const edsl_token_diet = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet };
+const edsl_deep_view_tool = {
+  name: "edsl-deep-view-tool",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["deepview"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("deepview");
+    const x2 = yield I.readOpt("agents");
+    const x3 = yield I.resource(payload("dsh/view/part.cjs"), [x1["engine"], {"agents": x2}]);
+    yield I.put("tools", {"name": "show_view", "description": "Draw a view in the chat as part of your reply: a chart, key numbers, a table, a small calculator the user can try values in, or a choice, confirmation or short form. It appears under your reply for this turn. Use a view when it answers better than text: a chart to compare values or show a trend, inputs with formulas to let the user try numbers (worked out in the page, no new turn), options to let the user pick. Plain rows and columns read fine as a Markdown table, and one number needs no view. Give the answer first, then the view. Never invent data; mark sample numbers and assumptions as such. Do not repeat the same data as text, chart and table. Add only the controls the user needs. A view with options, confirm, form or submit ends your turn, and the answer arrives as the user's next message. Never collect a key, token or password. Keep the view under 8 KB.", "parameters": {"type": "object", "properties": {"title": {"type": "string", "description": "Optional short heading shown above the view"}, "view": {"type": "object", "description": "One component { type, ...props }. Layout: stack (children, top to bottom) and row (children, side by side, wraps when narrow), 1 to 16 children; the outermost may define let: { name: \"formula\" }. Display: text ({ text: Markdown, tone?: \"muted\" }), metric ({ label, value, tone?: good|warn|bad, caption? }), table ({ columns: [{ key, label }], rows: [[cells]] }), chart ({ kind?: bar|hbar|line|area|donut, categories: [labels], series: [{ name?, values: [numbers] }], unit?, caption? }; donut takes one series), progress ({ label?, percent 0-100, or value with max, valueLabel?, tone? }), callout ({ text, tone?: info|good|warn|bad }), sources ({ items: [{ label, url }] }), html ({ html, summary, height? }: only for what nothing else can draw; it runs sandboxed with no network, cannot submit, and should use the CSS variables --view-ink, --view-ink-2, --view-line, --view-card, --view-accent, --view-green, --view-star, --view-danger). Inputs, which keep their value in the page: slider ({ id, label, min, max, step?, value, unit? }), number ({ id, label, value, min?, max?, step?, unit? }), choice ({ id, label, options: [{ label, value }], value? }), toggle ({ id, label, value? }); an input id is a plain name such as price. A metric value, caption or tone, a text, a progress field, a callout, a table cell or a chart value may be a formula { \"=\": \"expression\" } over input ids and let names: numbers, 'text', + - * / %, < <= > >= == !=, && || !, a ? b : c, and min max abs floor ceil sqrt pow round clamp fixed(x, digits) format(x, digits) percent(x, digits). Answers, which end your turn: options ({ id, options: [{ label, description? }], multi? }), confirm ({ id, confirmLabel?, cancelLabel? }), form ({ id, fields: [{ id, label, placeholder?, value?, multiline?, readOnly? }], submitLabel?, cancelLabel? }), submit ({ id, label }: sends the inputs' values to you).", "additionalProperties": true}, "await_reply": {"type": "boolean", "description": "Wait for the user to submit the view. A view with options, confirm, form or submit always waits; a view without them cannot."}}, "required": ["view"]}, "output": {"schema": {"type": "string"}, "render": I.lazy("dsh/view/payload.cjs", ["tool", x3, "show_view", "render"]), "presentationMeta": I.lazy("dsh/view/payload.cjs", ["tool", x3, "show_view", "presentationMeta"])}, "execute": I.lazy("dsh/view/payload.cjs", ["tool", x3, "show_view", "execute"])});
+    return;
+  },
+};
+
+const edsl_deep_view_api = {
+  name: "edsl-deep-view-api",
+  host: "dsh",
+  inject: ["connection", "sessionController", "sessions"],
+  local: ["deepview"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("deepview");
+    const x2 = yield I.read("sessionController");
+    const x3 = yield I.read("sessions");
+    const x4 = yield I.resource(payload("dsh/view/part.cjs"), [x1["engine"], {"sessionController": x2, "sessions": x3}]);
+    yield I.put("connection", {"path": "/api/deep-view", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/view/payload.cjs", ["fetch", x4, "/api/deep-view"])});
+    return;
+  },
+};
+
+const edsl_deep_view = {
+  name: "edsl-deep-view",
+  host: "dsh",
+  inject: ["events"],
+  local: [],
+  optional: [],
+  provide: ["deepview"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(payload("dsh/view/root.cjs"), [{"tools": ["show_view"], "events": ["session/event"], "fetch": ["/api/deep-view"]}]);
+    yield I.provide("deepview", {"engine": x1});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/view/payload.cjs", ["listener", x1, "session/event"])});
+    yield I.spawn(edsl_deep_view_tool);
+    yield I.spawn(edsl_deep_view_api);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view };

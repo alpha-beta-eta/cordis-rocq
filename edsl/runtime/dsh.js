@@ -49,7 +49,7 @@
 //   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
-//   credentials / deepseekAccount / sessionTitle / sessions / agents / agentDefaultModel / llm /
+//   credentials / deepseekAccount / sessionTitle / sessions / sessionController / agents / agentDefaultModel / llm /
 //   speechToText / attachments / sessionQuery / sessionProjectionCache / sessionPersistence / storageDomain /
 //   appReady / settings / skills / workspaceRegistry / dshHomePath / subprocess / sandboxPolicy / sandbox /
 //   ptcRuntime / shellEnv / fs / workingDirectory / approval / jobs / remote / pluginPackages / tuiPanels

@@ -1594,3 +1594,54 @@
   (put events (record [event "session/created"] [handler (js "dsh/diet/payload.cjs" "listener" e "session/created")]))
   (put events (record [event "agent/pre-step"] [handler (js "dsh/diet/payload.cjs" "listener" e "agent/pre-step")]))
   (spawn edsl-token-diet-carrier))
+
+;; deep-view 0.1.2 宿主半侧的改写 (docs/EDSL.md 10.39, 业务逻辑原样取自发布包, edsl/dsh/view). 原插件一个 fiber 里登记
+;; 工具 show_view (撞名时吞掉错误只告警)、一个监听器、一条 connection 上的 Fetch 路由, 三者共享待答视图的存储;
+;; 这里 install 只在外层跑一次, 句柄经私有键 deepview 交给两个子 fiber. 工具与路由各在一个子 fiber 里: 撞名只坏那一个,
+;; 而且看得见 (FAILED). 闭包在调用期读的服务是子 fiber 的依赖: 工具读可选的 agents, 路由读 sessionController 与 sessions.
+;; 工具定义逐字段取自原插件 (defineTool 的结果), test/view.mjs 核对两者相同.
+(define-plugin edsl-deep-view-tool
+  #:host dsh
+  #:local (deepview)
+  #:inject (tools)
+  #:optional (agents)
+  (r <- read deepview)
+  (a <- read? agents)
+  (h <- resource "dsh/view/part.cjs" (field r engine) (record [agents a]))
+  (put tools (record [name "show_view"]
+                     [description "Draw a view in the chat as part of your reply: a chart, key numbers, a table, a small calculator the user can try values in, or a choice, confirmation or short form. It appears under your reply for this turn. Use a view when it answers better than text: a chart to compare values or show a trend, inputs with formulas to let the user try numbers (worked out in the page, no new turn), options to let the user pick. Plain rows and columns read fine as a Markdown table, and one number needs no view. Give the answer first, then the view. Never invent data; mark sample numbers and assumptions as such. Do not repeat the same data as text, chart and table. Add only the controls the user needs. A view with options, confirm, form or submit ends your turn, and the answer arrives as the user's next message. Never collect a key, token or password. Keep the view under 8 KB."]
+                     [parameters (record [type "object"]
+                                         [properties (record [title (record [type "string"]
+                                                                          [description "Optional short heading shown above the view"])]
+                                                            [view (record [type "object"]
+                                                                         [description "One component { type, ...props }. Layout: stack (children, top to bottom) and row (children, side by side, wraps when narrow), 1 to 16 children; the outermost may define let: { name: \"formula\" }. Display: text ({ text: Markdown, tone?: \"muted\" }), metric ({ label, value, tone?: good|warn|bad, caption? }), table ({ columns: [{ key, label }], rows: [[cells]] }), chart ({ kind?: bar|hbar|line|area|donut, categories: [labels], series: [{ name?, values: [numbers] }], unit?, caption? }; donut takes one series), progress ({ label?, percent 0-100, or value with max, valueLabel?, tone? }), callout ({ text, tone?: info|good|warn|bad }), sources ({ items: [{ label, url }] }), html ({ html, summary, height? }: only for what nothing else can draw; it runs sandboxed with no network, cannot submit, and should use the CSS variables --view-ink, --view-ink-2, --view-line, --view-card, --view-accent, --view-green, --view-star, --view-danger). Inputs, which keep their value in the page: slider ({ id, label, min, max, step?, value, unit? }), number ({ id, label, value, min?, max?, step?, unit? }), choice ({ id, label, options: [{ label, value }], value? }), toggle ({ id, label, value? }); an input id is a plain name such as price. A metric value, caption or tone, a text, a progress field, a callout, a table cell or a chart value may be a formula { \"=\": \"expression\" } over input ids and let names: numbers, 'text', + - * / %, < <= > >= == !=, && || !, a ? b : c, and min max abs floor ceil sqrt pow round clamp fixed(x, digits) format(x, digits) percent(x, digits). Answers, which end your turn: options ({ id, options: [{ label, description? }], multi? }), confirm ({ id, confirmLabel?, cancelLabel? }), form ({ id, fields: [{ id, label, placeholder?, value?, multiline?, readOnly? }], submitLabel?, cancelLabel? }), submit ({ id, label }: sends the inputs' values to you)."]
+                                                                         [additionalProperties #t])]
+                                                            [await_reply (record [type "boolean"]
+                                                                                [description "Wait for the user to submit the view. A view with options, confirm, form or submit always waits; a view without them cannot."])])]
+                                         [required (list "view")])]
+                     [output (record [schema (record [type "string"])]
+                                     [render (js "dsh/view/payload.cjs" "tool" h "show_view" "render")]
+                                     [presentationMeta (js "dsh/view/payload.cjs" "tool" h "show_view" "presentationMeta")])]
+                     [execute (js "dsh/view/payload.cjs" "tool" h "show_view" "execute")])))
+
+(define-plugin edsl-deep-view-api
+  #:host dsh
+  #:local (deepview)
+  #:inject (connection sessionController sessions)
+  (r <- read deepview)
+  (sc <- read sessionController)
+  (ss <- read sessions)
+  (h <- resource "dsh/view/part.cjs" (field r engine) (record [sessionController sc] [sessions ss]))
+  (put connection (record [path "/api/deep-view"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/view/payload.cjs" "fetch" h "/api/deep-view")])))
+
+(define-plugin edsl-deep-view
+  #:host dsh
+  #:inject (events)
+  #:provide (deepview)
+  (e <- resource "dsh/view/root.cjs"
+       (record [tools (list "show_view")] [events (list "session/event")] [fetch (list "/api/deep-view")]))
+  (provide deepview (record [engine e]))
+  (put events (record [event "session/event"] [handler (js "dsh/view/payload.cjs" "listener" e "session/event")]))
+  (spawn edsl-deep-view-tool)
+  (spawn edsl-deep-view-api))

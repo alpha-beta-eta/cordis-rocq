@@ -146,3 +146,10 @@ if [ -f "${DIET_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-token-diet/0.1.0/p
 else
   echo "(跳过: 没有找到原插件 dsh-token-diet@0.1.0, 设 PLUGINS_ROOT 或 DIET_ORIG)"
 fi
+
+echo "### deep-view 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
+if [ -f "${VIEW_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/deep-view/0.1.2/package/src/host/install.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/view.mjs )
+else
+  echo "(跳过: 没有找到原插件 deep-view@0.1.2, 设 PLUGINS_ROOT 或 VIEW_ORIG)"
+fi

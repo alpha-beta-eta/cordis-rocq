@@ -21,6 +21,7 @@
 | `dsh/context/` | dsh-context 0.87.1 宿主半侧的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs` 在假 ctx 上跑原插件的 `apply`,每个 inject 回调一个子插件,共 18 个),生命周期写在 `racket/dsh.rkt`,工具归因(猴补丁)不运行(见 docs/EDSL.md 10.26);两版前端里的程序由 `gen-program.rkt` 从数据生成 |
 | `dsh/ops/` | dsh-ops 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 与它挂的六个子插件,每个 inject 回调一个部件(回调里再 inject 的是它的子部件),图按平台生成(Linux 11 个部件,Windows 46 个);模式表事件走引擎的总线,元层 `internal/dispatch` 换成公开的 `tools/change`,每个 agent 的子 fiber 是载荷、由回调的资源兜住(见 docs/EDSL.md 10.27、10.28);两版前端里的程序由 `gen-program.rkt` 从数据生成 |
 | `dsh/diet/` | dsh-token-diet 0.1.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`),载体子 fiber 调原插件记下的 `inject(['connection'])` 回调 (`carrier.cjs`):connection 在场登记 RPC 通道,不在场退到 webServer 路由;资源句柄经私有键 `diet` 交给载体(见 docs/EDSL.md 10.38);在真实宿主上与原插件对照:`checker/real/run-diet.sh` |
+| `dsh/view/` | deep-view 0.1.2 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `install` 一次 (`root.cjs`),工具与路由各一个子 fiber,子 fiber 读到的服务经 `part.cjs` 交给原插件的闭包;工具定义逐字段取自原插件(见 docs/EDSL.md 10.39);在真实宿主上与原插件对照:`checker/real/run-view.sh` |
 | `dsh/gen-region.rkt` | 上面两个生成器共用的部分:把生成的文本写进源文件里整行标记圈出的段落;`--check` 只核对(`check.sh` 用它查手改) |
 | `dsh/demo/` | 用 EDSL 写的演示 dsh 插件(程序在 `racket/dsh.rkt`,装的是生成的 JS);在真实宿主上运行:`checker/real/run.sh edsl-demo scenarios/edsl-demo.json link:<本目录的绝对路径>` |
 | `payload/` | 测试用的载荷 |
@@ -50,6 +51,7 @@
 | `test/ops-win.mjs` | dsh-ops 改写的 Windows 图(`out/racket/dsh.win32.js`,原插件换成 `ops-shape.mjs` 的 Windows 形状):46 个部件、嵌套回调都在运行、读到的服务都已声明、服务换实例只重载依赖它的嵌套部件、嵌套部件先于外层清理、卸载无残留 |
 | `test/ops.mjs` | dsh-ops 改写在真实 Cordis 上(宿主服务是桩,原插件换成同形的 `test/fixtures/ops-shape.mjs`,真实插件在真实宿主上对照):登记、读到的服务都已声明、模式表总线、`tools/change` 共享同一个 args 数组、agent 子 fiber 随 agent 与卸载撤、服务换实例只重载依赖者、段名被占只坏那个子 fiber、卸载无残留、再装 |
 | `test/diet.mjs` | token-diet 改写在真实 Cordis 上(宿主服务是桩,通道与路由共用一张 prefix 表):connection 出现与消失只重载载体、通道与守卫共享预算、晚到的 sessionPersistence 让外层重载并扫描、卸载无残留、再装、通道被占只坏载体 |
+| `test/view.mjs` | deep-view 改写在真实 Cordis 上(宿主服务是桩):工具定义与原插件逐字段相同、三者共享存储、回答经 sessionController 与 sessions、agents 出现只重载工具、sessionController 消失只撤路由、卸载无残留、工具名被占只坏工具子 fiber |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
 | `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 自带的版本,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |

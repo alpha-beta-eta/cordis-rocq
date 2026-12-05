@@ -78,6 +78,9 @@ edsl-ops-cordis-guidance: paths=1 maxlen=6 read=(opsctx systemPrompt tools) read
 edsl-ops: paths=1 maxlen=37 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-bash edsl-ops-cordis-discovery edsl-ops-cordis-guidance edsl-ops-cordis-replace edsl-ops-cordis-workspace edsl-ops-minimal edsl-ops-minimal-bash edsl-ops-minimal-guidance edsl-ops-minimal-replace edsl-ops-minimal-workspace edsl-ops-ops-ptc edsl-ops-ops-ptc-bash edsl-ops-ops-ptc-guidance edsl-ops-ops-ptc-replace edsl-ops-ops-ptc-workspace edsl-ops-ops-ptc-workspace-2 edsl-ops-preset edsl-ops-ptc edsl-ops-ptc-bash edsl-ops-ptc-guidance edsl-ops-ptc-replace edsl-ops-ptc-workspace edsl-ops-ptc-workspace-2 edsl-ops-settings edsl-ops-standard edsl-ops-standard-bash edsl-ops-standard-discovery edsl-ops-standard-guidance edsl-ops-standard-replace edsl-ops-standard-workspace) OK
 edsl-token-diet-carrier: paths=2 maxlen=5 read=(diet webServer) read?=(connection) put=(connection webServer) provide=() spawn=() OK
 edsl-token-diet: paths=1 maxlen=8 read=() read?=(agents sessionPersistence) put=(events) provide=(diet) spawn=(edsl-token-diet-carrier) OK
+edsl-deep-view-tool: paths=1 maxlen=4 read=(deepview) read?=(agents) put=(tools) provide=() spawn=() OK
+edsl-deep-view-api: paths=1 maxlen=5 read=(deepview sessionController sessions) read?=() put=(connection) provide=() spawn=() OK
+edsl-deep-view: paths=1 maxlen=5 read=() read?=() put=(events) provide=(deepview) spawn=(edsl-deep-view-api edsl-deep-view-tool) OK
 rank edsl-context = 1
 rank edsl-context-attachment = 2
 rank edsl-context-backfill = 2
@@ -97,6 +100,9 @@ rank edsl-context-skills = 2
 rank edsl-context-snapshot = 2
 rank edsl-context-sweep = 2
 rank edsl-context-version = 2
+rank edsl-deep-view = 1
+rank edsl-deep-view-api = 2
+rank edsl-deep-view-tool = 2
 rank edsl-dns4-ow = 2
 rank edsl-dns6 = 2
 rank edsl-dns6-ow = 2

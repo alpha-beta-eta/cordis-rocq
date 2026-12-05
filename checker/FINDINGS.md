@@ -224,6 +224,21 @@ connection 在场时它登记的是 RPC 通道 (经宿主的认证)，不是原�
 `rpc.handle` 的缺陷；适配层的 connection 端口 (`edsl/runtime/dsh.js`) 现在先试 `rpc.handle`，只在这条错误上改用
 `register(ctx, …)`。这里只量了登记，没有经浏览器认证真的调一次通道；业务逻辑 (预算、守卫) 由 `edsl/test/diet.mjs` 在桩宿主上测。
 
+deep-view 与它宿主半侧的 EDSL 改写 (`sh real/run-view.sh`，场景 `scenarios/deep-view.json` 与 `scenarios/edsl-deep-view.json` 只差条目 id)：
+
+```
+                      原插件                                  改写
+装上后                工具 1/1, Fetch 路由 1, 监听器 1, ACTIVE    同左; 外层与工具、路由两个子 fiber ACTIVE
+工具名被占时启用      ACTIVE, 工具是占位的那个                    工具子 fiber FAILED (tool "show_view" is already
+                      (撞名被 try/catch 吞掉, 只告警)              registered ...), 路由与监听器照常
+占位撤走后            工具 0/1, 仍 ACTIVE                          工具 0/1, 工具子 fiber 仍 FAILED
+插件重启后            工具 1/1                                     工具 1/1
+```
+
+两边少的是同一个工具，路由与监听器两边都不受影响；区别是原插件全部 ACTIVE、看不出少了工具，改写那个子 fiber 停在 FAILED，
+带着宿主的报错。占位撤走后两边都不会自己登记回来：改写的失败按视图记录，tools 服务没有换，视图不变，失败不清 (`ViewFail.v`)；
+要 tools 换实例或插件重启。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```
