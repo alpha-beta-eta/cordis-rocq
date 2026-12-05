@@ -1,0 +1,8 @@
+# dsh-plugin-wallpaper-engine 1.4.3 主行的 EDSL 改写 (edsl/dsh/wallpaper, docs/EDSL.md 10.41), 经 runtime/cordis.js 与
+# runtime/dsh.js 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着, 但它的主行在这里停用: 两者登记
+# 同样的路由、提供同一个服务 wallpaperEngineHost, 不能同时运行. 八个子包行照旧, inject 改写提供的服务.
+- id: wallpaper-engine
+  disabled: true
+- insert:
+    - id: edsl-wallpaper-engine
+      name: edsl-wallpaper-engine

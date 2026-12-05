@@ -260,6 +260,29 @@ dsh-agent-compare 3.3.0 与它宿主半侧的 EDSL 改写 (`sh real/run-compare.
 `events` 端口登记。这个中间件只往对话的下一步里加比较的备注，与 `subagent` 的先后看来无关，但没有验证。这里只量了登记，
 没有经浏览器真的跑一次比较 (候选会话、预览进程)；工具、命令与路由的业务路径由 `edsl/test/compare.mjs` 在桩宿主上测。
 
+dsh-plugin-wallpaper-engine 1.4.3 主行与它的 EDSL 改写 (`sh real/run-wallpaper.sh`，场景 `scenarios/wallpaper-engine.json` 与
+`scenarios/edsl-wallpaper-engine.json` 只差条目 id；八个子包行两边都是原插件的，经主行提供的 `wallpaperEngineHost` 装上；
+`/wallpaper-engine*` 的 50 条路由里主行 8 条，其余是子包行的)：
+
+```
+                      原插件主行                              改写
+装上后                50 条, /diag 登记 (GET 204), 服务归主行     同左; 外层与五族路由的子 fiber ACTIVE, 服务归外层
+webServer 停用时      主行 PENDING, 服务撤销, fx (只 inject       外层 ACTIVE, 服务还在, 五族路由 PENDING;
+                      服务) 跟着 PENDING                           fx ACTIVE, epoch 不变
+webServer 重启后      50 条; fx 换了 epoch (整族重启过)           50 条; fx 的 epoch 不变 (没有重启)
+/diag 被占时启用      ACTIVE, 50 条, /diag 由占位者答 (418);       诊断一族 FAILED (webserver: duplicate exact route "/diag"),
+                      主行只在日志里告警 skip stale route          /diag 由占位者答, 47 条 (诊断族的另外三条一并不在);
+                                                                   别的族、服务、子包行照常
+占位撤走后            /diag 未登记 (404), 仍 ACTIVE                /diag 未登记, 诊断一族仍 FAILED
+插件重启后            全部回来                                     全部回来
+```
+
+webServer 重启时，原插件主行因为 inject webServer 整行重载，服务撤销再提供，八个子包行全跟着重启；改写的外层不依赖
+webServer (交给原插件 apply 的是只记录的那个)，只有路由重载，会话、服务与子包行都不动。路由被占时原插件的 `tolerantWebServer`
+吞掉本插件命名空间里的撞名 (为 1.3.3 残留设计)，看起来正常而那条路由由别人答；改写把撞名报成诊断那一族的失败，代价是同族的
+另外三条也不登记 (原插件只少一条)。占位撤走后两边都不会自己登记回来。主行的子包自检在两边都跑 (原插件代码不改)；这里的
+profile 里子包都装着，没有触发。只量了登记，没有经浏览器看壁纸。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

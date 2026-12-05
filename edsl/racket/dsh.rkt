@@ -1743,3 +1743,78 @@
   (spawn edsl-agent-compare-status)
   (spawn edsl-agent-compare-ab)
   (spawn edsl-agent-compare-api))
+
+;; dsh-plugin-wallpaper-engine 1.4.3 主行的改写 (docs/EDSL.md 10.41, 业务逻辑原样取自发布包, edsl/dsh/wallpaper). 包在
+;; profile 里是九行, 只改写主行; 八个子包行照旧是原插件, inject 主行提供的服务 wallpaperEngineHost. 原插件的 apply 在
+;; 一个 fiber 里 (inject webServer) 提供服务、做子包自检、建宿主会话、登记五族 9 条路由. 这里 apply 只在外层跑一次,
+;; 它不依赖 webServer (交给 apply 的是只记录的那个), 服务经 hostServices 提供; 五族路由各一个子 fiber, inject
+;; webServer. 所以 webServer 换实例只重载路由, 会话与服务 (连同八个子包行) 不动; 一条路由被占只坏它那一族.
+;; 设置路由在调用期读 ctx.loader (看 dsh-better-sidebar 在不在), 这里是那个子 fiber 的可选依赖.
+(define-plugin edsl-wallpaper-engine-diag
+  #:host dsh
+  #:local (wallpaper)
+  #:inject (webServer)
+  (r <- read wallpaper)
+  (put webServer (record [kind "exact"] [path "/wallpaper-engine/client-diag"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "route" (field r engine) "/wallpaper-engine/client-diag")]))
+  (put webServer (record [kind "exact"] [path "/diag"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "route" (field r engine) "/diag")]))
+  (put webServer (record [kind "exact"] [path "/wallpaper-engine/diag"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "route" (field r engine) "/wallpaper-engine/diag")]))
+  (put webServer (record [kind "exact"] [path "/wallpaper-engine/diag-log"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "route" (field r engine) "/wallpaper-engine/diag-log")])))
+
+(define-plugin edsl-wallpaper-engine-presets
+  #:host dsh
+  #:local (wallpaper)
+  #:inject (webServer)
+  (r <- read wallpaper)
+  (put webServer (record [kind "prefix"] [path "/wallpaper-engine/glass-presets"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "route" (field r engine) "/wallpaper-engine/glass-presets")])))
+
+(define-plugin edsl-wallpaper-engine-settings
+  #:host dsh
+  #:local (wallpaper)
+  #:inject (webServer)
+  #:optional (loader)
+  (r <- read wallpaper)
+  (l <- read? loader)
+  (h <- resource "dsh/wallpaper/part.cjs" (field r engine) (record [loader l]))
+  (put webServer (record [kind "prefix"] [path "/wallpaper-engine/settings"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "setting" h "/wallpaper-engine/settings")])))
+
+(define-plugin edsl-wallpaper-engine-cachedir
+  #:host dsh
+  #:local (wallpaper)
+  #:inject (webServer)
+  (r <- read wallpaper)
+  (put webServer (record [kind "exact"] [path "/wallpaper-engine/cache-dir"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "route" (field r engine) "/wallpaper-engine/cache-dir")]))
+  (put webServer (record [kind "prefix"] [path "/wallpaper-engine/cache-dir/browse"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "route" (field r engine) "/wallpaper-engine/cache-dir/browse")])))
+
+(define-plugin edsl-wallpaper-engine-rope
+  #:host dsh
+  #:local (wallpaper)
+  #:inject (webServer)
+  (r <- read wallpaper)
+  (put webServer (record [kind "prefix"] [path "/wallpaper-engine/rope-art"]
+                         [handler (js "dsh/wallpaper/payload.cjs" "route" (field r engine) "/wallpaper-engine/rope-art")])))
+
+(define-plugin edsl-wallpaper-engine
+  #:host dsh
+  #:inject (hostServices)
+  #:provide (wallpaper)
+  (e <- resource "dsh/wallpaper/root.cjs"
+       (record [routes (list "exact /wallpaper-engine/client-diag" "exact /diag" "exact /wallpaper-engine/diag"
+                             "exact /wallpaper-engine/diag-log" "prefix /wallpaper-engine/glass-presets"
+                             "prefix /wallpaper-engine/settings" "exact /wallpaper-engine/cache-dir"
+                             "prefix /wallpaper-engine/cache-dir/browse" "prefix /wallpaper-engine/rope-art")]
+               [services (list "wallpaperEngineHost")]))
+  (provide wallpaper (record [engine e]))
+  (put hostServices (record [name "wallpaperEngineHost"] [define (js "dsh/wallpaper/payload.cjs" "service" e "wallpaperEngineHost")]))
+  (spawn edsl-wallpaper-engine-diag)
+  (spawn edsl-wallpaper-engine-presets)
+  (spawn edsl-wallpaper-engine-settings)
+  (spawn edsl-wallpaper-engine-cachedir)
+  (spawn edsl-wallpaper-engine-rope))

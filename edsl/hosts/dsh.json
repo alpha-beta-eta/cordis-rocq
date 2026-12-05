@@ -325,6 +325,10 @@
     "profileContext": {
       "service": "profileContext",
       "read": true
+    },
+    "loader": {
+      "service": "loader",
+      "read": true
     }
   },
   "scopes": {

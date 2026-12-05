@@ -160,3 +160,11 @@ if [ -f "${COMPARE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-agent-compare/3
 else
   echo "(跳过: 没有找到原插件 dsh-agent-compare@3.3.0, 设 PLUGINS_ROOT 或 COMPARE_ORIG)"
 fi
+
+echo "### dsh-plugin-wallpaper-engine 主行的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
+# 原插件静态 import 八个子包, 要装好的依赖树: npm install dsh-plugin-wallpaper-engine@1.4.3, WE_ORIG 指向其中的 lib/index.js
+if [ -n "$WE_ORIG" ] && [ -f "$WE_ORIG" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/wallpaper.mjs )
+else
+  echo "(跳过: 设 WE_ORIG 指向装好的 dsh-plugin-wallpaper-engine@1.4.3 的 lib/index.js)"
+fi

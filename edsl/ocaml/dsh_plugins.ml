@@ -32,6 +32,7 @@ let opspart : [> `Opspart ] Key.t = Key.v "opspart"
 let diet : [> `Diet ] Key.t = Key.v "diet"
 let deepview : [> `Deepview ] Key.t = Key.v "deepview"
 let compare_k : [> `Compare ] Key.t = Key.v "compare"
+let wallpaper_k : [> `Wallpaper ] Key.t = Key.v "wallpaper"
 
 module Make (S : Sym.S) = struct
   open S
@@ -1108,8 +1109,66 @@ module Make (S : Sym.S) = struct
                            (spawn compare_live (spawn compare_start (spawn compare_status (spawn compare_ab (spawn compare_api done_))))))))))
         : ([ `Agents | `Events ], [ `Subagents ], [ `Compare ]) prog)
 
+  (* dsh-plugin-wallpaper-engine 1.4.3 主行的改写 (docs/EDSL.md 10.41): apply 在外层跑一次, 不依赖 webServer,
+     服务 wallpaperEngineHost 经 hostServices 提供; 五族路由各一个子 fiber (同 dsh.rkt) *)
+  let wp = "dsh/wallpaper/payload.cjs"
+
+  let we_route r (kind, p) k =
+    put_port webServer (D.route ~kind:(str kind) ~path:(str p) ~handler:(js wp [ str "route"; field r "engine"; str p ]) ()) k
+
+  let we_family name routes =
+    plugin ~name ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ wallpaper_k ] ~optional:[] ~optional_ports:[] ~provide:[]
+      (read wallpaper_k (fun r -> List.fold_right (we_route r) routes done_)
+        : ([ `Wallpaper | `WebServer ], _, _) prog)
+
+  let we_diag =
+    we_family "edsl-wallpaper-engine-diag"
+      [ ("exact", "/wallpaper-engine/client-diag"); ("exact", "/diag"); ("exact", "/wallpaper-engine/diag");
+        ("exact", "/wallpaper-engine/diag-log") ]
+
+  let we_presets = we_family "edsl-wallpaper-engine-presets" [ ("prefix", "/wallpaper-engine/glass-presets") ]
+
+  let we_settings =
+    plugin ~name:"edsl-wallpaper-engine-settings" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ wallpaper_k ] ~optional:[]
+      ~optional_ports:[ Port.decl loader ] ~provide:[]
+      (read wallpaper_k (fun r ->
+           read_port_opt loader (fun l ->
+               resource "dsh/wallpaper/part.cjs" [ field r "engine"; record [ ("loader", l) ] ] (fun h ->
+                   put_port webServer
+                     (D.route ~kind:(str "prefix") ~path:(str "/wallpaper-engine/settings")
+                        ~handler:(js wp [ str "setting"; h; str "/wallpaper-engine/settings" ]) ())
+                     done_)))
+        : ([ `Wallpaper | `WebServer ], [ `Loader ], _) prog)
+
+  let we_cachedir =
+    we_family "edsl-wallpaper-engine-cachedir"
+      [ ("exact", "/wallpaper-engine/cache-dir"); ("prefix", "/wallpaper-engine/cache-dir/browse") ]
+
+  let we_rope = we_family "edsl-wallpaper-engine-rope" [ ("prefix", "/wallpaper-engine/rope-art") ]
+
+  let wallpaper_engine =
+    plugin ~name:"edsl-wallpaper-engine" ~inject:[] ~ports:[ Port.decl hostServices ] ~optional:[] ~optional_ports:[]
+      ~provide:[ wallpaper_k ]
+      (resource "dsh/wallpaper/root.cjs"
+         [ record
+             [ ( "routes",
+                 list
+                   (List.map str
+                      [ "exact /wallpaper-engine/client-diag"; "exact /diag"; "exact /wallpaper-engine/diag";
+                        "exact /wallpaper-engine/diag-log"; "prefix /wallpaper-engine/glass-presets";
+                        "prefix /wallpaper-engine/settings"; "exact /wallpaper-engine/cache-dir";
+                        "prefix /wallpaper-engine/cache-dir/browse"; "prefix /wallpaper-engine/rope-art" ]) );
+               ("services", list [ str "wallpaperEngineHost" ]) ] ]
+         (fun e ->
+           provide wallpaper_k (record [ ("engine", e) ])
+             (put_port hostServices
+                (D.host_service ~name:(str "wallpaperEngineHost") ~define:(js wp [ str "service"; e; str "wallpaperEngineHost" ]))
+                (spawn we_diag (spawn we_presets (spawn we_settings (spawn we_cachedir (spawn we_rope done_)))))))
+        : ([ `HostServices ], _, [ `Wallpaper ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
-        compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare ]
+        compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare;
+        we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine ]
 end

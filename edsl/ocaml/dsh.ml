@@ -66,6 +66,7 @@ let pluginPackages : ([> `PluginPackages ], read_cap) Port.t = Port.v ~host "plu
 let tuiPanels : ([> `TuiPanels ], read_cap) Port.t = Port.v ~host "tuiPanels"
 let subagents : ([> `Subagents ], read_cap) Port.t = Port.v ~host "subagents"
 let profileContext : ([> `ProfileContext ], read_cap) Port.t = Port.v ~host "profileContext"
+let loader : ([> `Loader ], read_cap) Port.t = Port.v ~host "loader"
 
 (* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"

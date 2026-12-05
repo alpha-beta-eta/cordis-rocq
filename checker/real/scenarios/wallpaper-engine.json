@@ -1,0 +1,305 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "装上后"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "装上后"
+ },
+ {
+  "op": "get",
+  "path": "/diag",
+  "label": "装上后"
+ },
+ {
+  "op": "provider",
+  "name": "wallpaperEngineHost",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fx",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fonts",
+  "label": "装上后"
+ },
+ {
+  "op": "epoch",
+  "id": "wallpaper-engine-fx",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "provider",
+  "name": "wallpaperEngineHost",
+  "label": "webServer 停用时"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "webServer 停用时"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fx",
+  "label": "webServer 停用时"
+ },
+ {
+  "op": "epoch",
+  "id": "wallpaper-engine-fx",
+  "label": "webServer 停用时"
+ },
+ {
+  "op": "enable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "get",
+  "path": "/diag",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "provider",
+  "name": "wallpaperEngineHost",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fx",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fonts",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "epoch",
+  "id": "wallpaper-engine-fx",
+  "label": "webServer 重启后"
+ },
+ {
+  "op": "disable",
+  "id": "wallpaper-engine"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "squat",
+  "path": "/diag"
+ },
+ {
+  "op": "enable",
+  "id": "wallpaper-engine"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "get",
+  "path": "/diag",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "provider",
+  "name": "wallpaperEngineHost",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fx",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fonts",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "epoch",
+  "id": "wallpaper-engine-fx",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "unsquat",
+  "path": "/diag"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "get",
+  "path": "/diag",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "provider",
+  "name": "wallpaperEngineHost",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fx",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fonts",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "epoch",
+  "id": "wallpaper-engine-fx",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "disable",
+  "id": "wallpaper-engine"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "wallpaper-engine"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "插件重启后"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "插件重启后"
+ },
+ {
+  "op": "get",
+  "path": "/diag",
+  "label": "插件重启后"
+ },
+ {
+  "op": "provider",
+  "name": "wallpaperEngineHost",
+  "label": "插件重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "插件重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fx",
+  "label": "插件重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine-fonts",
+  "label": "插件重启后"
+ },
+ {
+  "op": "epoch",
+  "id": "wallpaper-engine-fx",
+  "label": "插件重启后"
+ },
+ {
+  "op": "done"
+ }
+]

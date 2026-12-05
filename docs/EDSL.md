@@ -248,6 +248,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-token-diet | 可选依赖、按服务在场选载体 | 能写;宿主半侧已改写(10.38),要 put 到可选键(10.37) |
 | deep-view | 调用期读的服务、撞名吞错 | 能写;宿主半侧已改写(10.39),工具与路由各一个子 fiber |
 | dsh-agent-compare | 异步启动、调用期读的服务、`ctx.inject` 回调 | 能写;宿主半侧已改写(10.40),比较器在外层,工具、命令、路由各一个子 fiber |
+| dsh-plugin-wallpaper-engine | 九行一族、给子包行提供服务、启动自检 | 主行能写;已改写(10.41),服务经 `hostServices`,五族路由各一个子 fiber;八个子包行照旧 |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -2157,6 +2158,37 @@ fiber。工具名被占时原插件的 `apply` 失败,命令、路由、监听�
 因为改写等 `apply` 跑完才登记。
 
 没有做的:没有经浏览器真的跑一次比较(候选会话、预览进程、采用);这些路径的代码是原插件的,改写只换了它的生命周期。
+
+### 10.41 dsh-plugin-wallpaper-engine 主行的改写(2026-12-05)
+
+dsh-plugin-wallpaper-engine 1.4.3:把 Wallpaper Engine 的壁纸画在 DSH 网页界面后面。包在 profile 里是九行:主行与八个子包行
+(字体、玻璃、媒体桥等)。主行的 `apply`(inject `webServer`)先 `ctx.provide('wallpaperEngineHost', …)`(服务值里的 `apply` 是
+惰性访问器,指向本次 apply 的宿主会话),再做子包自检(按 patch 里的子包行在仓库与每个 profile 旁 resolve,解析不到就抛),
+建宿主会话(token 表、媒体源、转码租约),登记五族 9 条路由,把会话的 dispose 交给 `ctx.effect`。设置路由的 GET 在调用期读
+`ctx.loader`,列条目看 dsh-better-sidebar 在不在。子包行 inject `wallpaperEngineHost`(多数还 inject `webServer`),路由由它们
+自己登记。
+
+**结构。** 只改写主行,八个子包行照旧。不需要新的语言特性;宿主表多了只读端口 `loader`(只给载荷在调用期读条目,不经它编排)。
+
+- 外层 `edsl-wallpaper-engine`:资源 `dsh/wallpaper/root.cjs` 在假 ctx 上跑主行的 `apply` 一次,核对路由(kind 与路径,按次序)
+  与提供的服务名;交给 `apply` 的 `webServer` 只记录,所以外层不依赖 `webServer`。服务经 `hostServices` 端口提供(值取自记下的
+  `ctx.provide`),句柄提供到私有键 `wallpaper`,spawn 五个子 fiber。
+- 五族路由(诊断 4 条、玻璃预设、设置、缓存目录 2 条、拉绳立绘)各一个子 fiber,注入 `webServer`。设置那一族另有可选依赖
+  `loader`,资源 `part.cjs` 把它放进假 ctx。
+
+与原插件相比:原插件主行 inject `webServer`,`webServer` 换实例时整行重载,服务撤销再提供,八个子包行全跟着重启;改写只重载
+路由的子 fiber,会话、服务与子包行不动。路由被占时原插件的 `tolerantWebServer` 吞掉本插件命名空间里的撞名(为 1.3.3 的残留
+设计),那条路由由别人答而插件看起来正常;改写报成那一族的 FAILED,代价是同族别的路由也不在。子包自检仍在 `apply` 里跑
+(原插件的代码不改),检查失败时外层 FAILED,与原插件一样;把它移出启动要改原插件,不在改写范围内。
+
+**测试。** `test/wallpaper.mjs`(真实的 Cordis,宿主服务是桩,原插件的子包行 fonts、mascot-avatar、fx 照旧装,7 项):登记 9 条
+路由与服务;子包行经服务装上、登记自己的路由;设置路由在调用期读 `loader`;`loader` 出现只重载设置路由;`webServer` 消失只停下
+路由,服务与只 inject 服务的 fx 不动,而原插件主行这时连同 fx 停下;`/diag` 被占只坏诊断一族,原插件吞掉撞名、由占位者答;
+卸载无残留,子包行停下,再装回来。原插件静态 import 子包,所以测试要装好的依赖树(`WE_ORIG`)。真实宿主上的对照
+(`checker/real/run-wallpaper.sh`,checker/FINDINGS.md):正常路径相同(50 条路由);`webServer` 重启时原插件整族重启,改写的
+子包行 epoch 不变;`/diag` 被占时原插件少一条、只在日志里告警,改写诊断一族 FAILED、少四条。
+
+没有做的:八个子包行没有改写(它们各自的生命周期与主行无关,是下一步的候选);没有经浏览器看壁纸。
 
 ## 11. 待定问题
 

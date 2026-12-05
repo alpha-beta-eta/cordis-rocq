@@ -23,6 +23,7 @@
 | `dsh/diet/` | dsh-token-diet 0.1.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`),载体子 fiber 调原插件记下的 `inject(['connection'])` 回调 (`carrier.cjs`):connection 在场登记 RPC 通道,不在场退到 webServer 路由;资源句柄经私有键 `diet` 交给载体(见 docs/EDSL.md 10.38);在真实宿主上与原插件对照:`checker/real/run-diet.sh` |
 | `dsh/view/` | deep-view 0.1.2 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `install` 一次 (`root.cjs`),工具与路由各一个子 fiber,子 fiber 读到的服务经 `part.cjs` 交给原插件的闭包;工具定义逐字段取自原插件(见 docs/EDSL.md 10.39);在真实宿主上与原插件对照:`checker/real/run-view.sh` |
 | `dsh/compare/` | dsh-agent-compare 3.3.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的异步 `apply` 一次 (`root.cjs`,比较器归它),调用期读的六个服务经 live 子 fiber 与 `part.cjs` 放进原插件的 ctx,两个工具各一个子 fiber,`/ab` 与 `/agent-compare/api` 各一个子 fiber、经 `sub.cjs` 在自己的视图里重放原插件的 `ctx.inject` 回调;定义逐字段取自原插件(见 docs/EDSL.md 10.40);在真实宿主上与原插件对照:`checker/real/run-compare.sh` |
+| `dsh/wallpaper/` | dsh-plugin-wallpaper-engine 1.4.3 主行的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件主行的 `apply` 一次 (`root.cjs`),服务 `wallpaperEngineHost` 经 `hostServices` 提供给原插件的八个子包行,五族路由各一个子 fiber,设置路由调用期读的 `loader` 经 `part.cjs` 交给原插件的闭包(见 docs/EDSL.md 10.41);在真实宿主上与原插件对照:`checker/real/run-wallpaper.sh` |
 | `dsh/gen-region.rkt` | 上面两个生成器共用的部分:把生成的文本写进源文件里整行标记圈出的段落;`--check` 只核对(`check.sh` 用它查手改) |
 | `dsh/demo/` | 用 EDSL 写的演示 dsh 插件(程序在 `racket/dsh.rkt`,装的是生成的 JS);在真实宿主上运行:`checker/real/run.sh edsl-demo scenarios/edsl-demo.json link:<本目录的绝对路径>` |
 | `payload/` | 测试用的载荷 |
@@ -54,6 +55,7 @@
 | `test/diet.mjs` | token-diet 改写在真实 Cordis 上(宿主服务是桩,通道与路由共用一张 prefix 表):connection 出现与消失只重载载体、通道与守卫共享预算、晚到的 sessionPersistence 让外层重载并扫描、卸载无残留、再装、通道被占只坏载体 |
 | `test/view.mjs` | deep-view 改写在真实 Cordis 上(宿主服务是桩):工具定义与原插件逐字段相同、三者共享存储、回答经 sessionController 与 sessions、agents 出现只重载工具、sessionController 消失只撤路由、卸载无残留、工具名被占只坏工具子 fiber |
 | `test/compare.mjs` | agent-compare 改写在真实 Cordis 上(宿主服务是桩):工具与命令定义与原插件逐字段相同、三者共享比较器、路由经子 fiber 的 connection 鉴权、sessionController 出现只重载 live、tools/commands/webServer 消失各只停对应子 fiber、卸载无残留、工具名被占只坏那个工具(原插件整个 FAILED) |
+| `test/wallpaper.mjs` | wallpaper-engine 主行改写在真实 Cordis 上(宿主服务是桩,原插件的子包行 fonts、mascot-avatar、fx 照旧):9 条路由与服务、子包行经服务装上、设置路由调用期读 loader、loader 出现只重载设置路由、webServer 消失只停路由而服务与 fx 不动(原插件主行连同 fx 停下)、/diag 被占只坏诊断一族(原插件吞掉撞名)、卸载无残留;要装好的依赖树,`WE_ORIG` 指向它 |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
 | `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 自带的版本,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |

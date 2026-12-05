@@ -1166,4 +1166,106 @@ const edsl_agent_compare = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare };
+const edsl_wallpaper_engine_diag = {
+  name: "edsl-wallpaper-engine-diag",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["wallpaper"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("wallpaper");
+    yield I.put("webServer", {"kind": "exact", "path": "/wallpaper-engine/client-diag", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["route", x1["engine"], "/wallpaper-engine/client-diag"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/diag", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["route", x1["engine"], "/diag"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/wallpaper-engine/diag", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["route", x1["engine"], "/wallpaper-engine/diag"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/wallpaper-engine/diag-log", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["route", x1["engine"], "/wallpaper-engine/diag-log"])});
+    return;
+  },
+};
+
+const edsl_wallpaper_engine_presets = {
+  name: "edsl-wallpaper-engine-presets",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["wallpaper"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("wallpaper");
+    yield I.put("webServer", {"kind": "prefix", "path": "/wallpaper-engine/glass-presets", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["route", x1["engine"], "/wallpaper-engine/glass-presets"])});
+    return;
+  },
+};
+
+const edsl_wallpaper_engine_settings = {
+  name: "edsl-wallpaper-engine-settings",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["wallpaper"],
+  optional: ["loader"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("wallpaper");
+    const x2 = yield I.readOpt("loader");
+    const x3 = yield I.resource(payload("dsh/wallpaper/part.cjs"), [x1["engine"], {"loader": x2}]);
+    yield I.put("webServer", {"kind": "prefix", "path": "/wallpaper-engine/settings", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["setting", x3, "/wallpaper-engine/settings"])});
+    return;
+  },
+};
+
+const edsl_wallpaper_engine_cachedir = {
+  name: "edsl-wallpaper-engine-cachedir",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["wallpaper"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("wallpaper");
+    yield I.put("webServer", {"kind": "exact", "path": "/wallpaper-engine/cache-dir", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["route", x1["engine"], "/wallpaper-engine/cache-dir"])});
+    yield I.put("webServer", {"kind": "prefix", "path": "/wallpaper-engine/cache-dir/browse", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["route", x1["engine"], "/wallpaper-engine/cache-dir/browse"])});
+    return;
+  },
+};
+
+const edsl_wallpaper_engine_rope = {
+  name: "edsl-wallpaper-engine-rope",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["wallpaper"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("wallpaper");
+    yield I.put("webServer", {"kind": "prefix", "path": "/wallpaper-engine/rope-art", "handler": I.lazy("dsh/wallpaper/payload.cjs", ["route", x1["engine"], "/wallpaper-engine/rope-art"])});
+    return;
+  },
+};
+
+const edsl_wallpaper_engine = {
+  name: "edsl-wallpaper-engine",
+  host: "dsh",
+  inject: ["hostServices"],
+  local: [],
+  optional: [],
+  provide: ["wallpaper"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(payload("dsh/wallpaper/root.cjs"), [{"routes": ["exact /wallpaper-engine/client-diag", "exact /diag", "exact /wallpaper-engine/diag", "exact /wallpaper-engine/diag-log", "prefix /wallpaper-engine/glass-presets", "prefix /wallpaper-engine/settings", "exact /wallpaper-engine/cache-dir", "prefix /wallpaper-engine/cache-dir/browse", "prefix /wallpaper-engine/rope-art"], "services": ["wallpaperEngineHost"]}]);
+    yield I.provide("wallpaper", {"engine": x1});
+    yield I.put("hostServices", {"name": "wallpaperEngineHost", "define": I.lazy("dsh/wallpaper/payload.cjs", ["service", x1, "wallpaperEngineHost"])});
+    yield I.spawn(edsl_wallpaper_engine_diag);
+    yield I.spawn(edsl_wallpaper_engine_presets);
+    yield I.spawn(edsl_wallpaper_engine_settings);
+    yield I.spawn(edsl_wallpaper_engine_cachedir);
+    yield I.spawn(edsl_wallpaper_engine_rope);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine };

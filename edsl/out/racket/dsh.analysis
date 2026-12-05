@@ -52,6 +52,12 @@ edsl-agent-compare-status: paths=1 maxlen=2 read=(compare) read?=() put=(tools) 
 edsl-agent-compare-ab: paths=1 maxlen=3 read=(compare) read?=() put=(commands) provide=() spawn=() OK
 edsl-agent-compare-api: paths=1 maxlen=4 read=(compare connection) read?=() put=(webServer) provide=() spawn=() OK
 edsl-agent-compare: paths=1 maxlen=11 read=(agents) read?=(subagents) put=(events) provide=(compare) spawn=(edsl-agent-compare-ab edsl-agent-compare-api edsl-agent-compare-live edsl-agent-compare-start edsl-agent-compare-status) OK
+edsl-wallpaper-engine-diag: paths=1 maxlen=5 read=(wallpaper) read?=() put=(webServer) provide=() spawn=() OK
+edsl-wallpaper-engine-presets: paths=1 maxlen=2 read=(wallpaper) read?=() put=(webServer) provide=() spawn=() OK
+edsl-wallpaper-engine-settings: paths=1 maxlen=4 read=(wallpaper) read?=(loader) put=(webServer) provide=() spawn=() OK
+edsl-wallpaper-engine-cachedir: paths=1 maxlen=3 read=(wallpaper) read?=() put=(webServer) provide=() spawn=() OK
+edsl-wallpaper-engine-rope: paths=1 maxlen=2 read=(wallpaper) read?=() put=(webServer) provide=() spawn=() OK
+edsl-wallpaper-engine: paths=1 maxlen=8 read=() read?=() put=(hostServices) provide=(wallpaper) spawn=(edsl-wallpaper-engine-cachedir edsl-wallpaper-engine-diag edsl-wallpaper-engine-presets edsl-wallpaper-engine-rope edsl-wallpaper-engine-settings) OK
 rank edsl-agent-compare = 0
 rank edsl-agent-compare-ab = 1
 rank edsl-agent-compare-api = 1
@@ -101,6 +107,12 @@ rank edsl-ops-standard-replace = 1
 rank edsl-pet = 1
 rank edsl-token-diet = 0
 rank edsl-token-diet-carrier = 1
+rank edsl-wallpaper-engine = 0
+rank edsl-wallpaper-engine-cachedir = 1
+rank edsl-wallpaper-engine-diag = 1
+rank edsl-wallpaper-engine-presets = 1
+rank edsl-wallpaper-engine-rope = 1
+rank edsl-wallpaper-engine-settings = 1
 rank edsl-whale = 0
 rank edsl-whale-core = 1
 rank edsl-wmcp = 0

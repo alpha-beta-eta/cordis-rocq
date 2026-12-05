@@ -139,7 +139,7 @@
   - `cordis.js`：接到真实 Cordis 的适配层；
   - `dsh.js`：dsh 的服务端口；
   - `Manager.why`/`explain`：输出"为什么没在运行"的诊断。
-- **改写的真实插件**：dsh-whale-widget、dsh-windows-mcp、dsh-pet（宿主半侧），都在真实宿主上与原插件对照过；dsh-context（宿主半侧，工具归因不运行）也已对照：正常路径完全一样；撞名时两边少的是同一条路由，原插件悄悄缺席，改写的那个子插件看得见地失败。dsh-ops（宿主半侧，默认配置，Linux 与原生 Windows）也已对照：每个 agent 的工具逐个相同；段名被占时原插件留下失败 consumer 的 ownership 行，继续给 agent 发布工具，改写把它们一并收回。dsh-token-diet（宿主半侧，EDSL.md 10.38）也已对照：原插件在 webServer 重启或晚到后丢了 `/token-diet`，改写都登记上了；对照还查出宿主的 `connection.rpc.handle` 对第三方调用者一律抛错（checker/FINDINGS.md）。deep-view（宿主半侧，EDSL.md 10.39）也已对照：正常路径一样；工具名被占时原插件吞掉错误、看起来正常，改写只有工具那个子 fiber 看得见地失败。dsh-agent-compare（宿主半侧，EDSL.md 10.40）也已对照：正常路径一样；工具名被占时原插件整个失败，命令与路由都不在，改写只坏那一个工具的子 fiber。
+- **改写的真实插件**：dsh-whale-widget、dsh-windows-mcp、dsh-pet（宿主半侧），都在真实宿主上与原插件对照过；dsh-context（宿主半侧，工具归因不运行）也已对照：正常路径完全一样；撞名时两边少的是同一条路由，原插件悄悄缺席，改写的那个子插件看得见地失败。dsh-ops（宿主半侧，默认配置，Linux 与原生 Windows）也已对照：每个 agent 的工具逐个相同；段名被占时原插件留下失败 consumer 的 ownership 行，继续给 agent 发布工具，改写把它们一并收回。dsh-token-diet（宿主半侧，EDSL.md 10.38）也已对照：原插件在 webServer 重启或晚到后丢了 `/token-diet`，改写都登记上了；对照还查出宿主的 `connection.rpc.handle` 对第三方调用者一律抛错（checker/FINDINGS.md）。deep-view（宿主半侧，EDSL.md 10.39）也已对照：正常路径一样；工具名被占时原插件吞掉错误、看起来正常，改写只有工具那个子 fiber 看得见地失败。dsh-agent-compare（宿主半侧，EDSL.md 10.40）也已对照：正常路径一样；工具名被占时原插件整个失败，命令与路由都不在，改写只坏那一个工具的子 fiber。dsh-plugin-wallpaper-engine 主行（EDSL.md 10.41，八个子包行照旧）也已对照：正常路径一样；webServer 重启时原插件整族重启，改写的子包行不动；路由被占时原插件吞掉撞名，改写那一族看得见地失败。
 - **验证**：
   - rt.js 与抽取的 `step` 逐步对拍，覆盖到各扩展；
   - EDSL 程序经适配层在 Cordis 上对拍，只剩差异 c。
@@ -147,7 +147,7 @@
 
 **还要做什么**（EDSL.md 6.2、11、12）。
 - 12-04 做完的：带谓词的贡献（否定按分层，`ContribGuard.v`，EDSL.md 10.33）；按实例集合挂子 fiber（`each`，10.34）；运行期会改的配置（`reconfigure`，10.35）；键卫生组合的终止与进展、适配层一侧的组合（10.36）、键 × 外部读取的对拍（10.32）；Cordis 一侧带载荷的反应对拍（10.29）；source map 与作者的话（10.30）；SES 下 harden 交出的参数、npm 包按策略（10.31）。
-- 12-05 做完的：`each` 在演算里的检验（`Ext/Each.v`）；资源句柄经私有键交给子 fiber 的保证（`errors/theories/HandleScope.v`，核心演算的定理）；put 到可选键要在判断它在场的分支里（分析器的新检查，对应 `Ext/Optional.v`）；dsh-token-diet 与 deep-view 的改写（EDSL.md 10.37–10.39）。dsh-agent-compare 的改写（EDSL.md 10.40，宿主表多了只读端口 subagents、profileContext）。
+- 12-05 做完的：`each` 在演算里的检验（`Ext/Each.v`）；资源句柄经私有键交给子 fiber 的保证（`errors/theories/HandleScope.v`，核心演算的定理）；put 到可选键要在判断它在场的分支里（分析器的新检查，对应 `Ext/Optional.v`）；dsh-token-diet 与 deep-view 的改写（EDSL.md 10.37–10.39）。dsh-agent-compare 与 wallpaper-engine 主行的改写（EDSL.md 10.40、10.41，宿主表多了只读端口 subagents、profileContext、loader）。
 - 剩下的：
   - 键 × 可选与三者组合的合流，可选一侧的保守性；`GContrib` 的键卫生一层；
   - 分析器静态地报出经过否定的环；
