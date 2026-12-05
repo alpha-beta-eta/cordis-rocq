@@ -38,6 +38,7 @@ let onebot_k : [> `Onebot ] Key.t = Key.v "onebot"
 (* 外层 edsl-genui 私有地提供给三个子 fiber 的键: 原插件 apply 的资源句柄 *)
 let genui_k : [> `Genui ] Key.t = Key.v "genui"
 let imagegen_k : [> `Imagegen ] Key.t = Key.v "imagegen"
+let qqbot_k : [> `Qqbot ] Key.t = Key.v "qqbot"
 
 module Make (S : Sym.S) = struct
   open S
@@ -1540,6 +1541,104 @@ module Make (S : Sym.S) = struct
                      (fun e -> provide imagegen_k (record [ ("engine", e) ]) (spawn imagegen_canvas_state (spawn imagegen_view_canvas (spawn imagegen_generate_image (spawn imagegen_generate_images (spawn imagegen_edit_image (spawn imagegen_find_inspiration (spawn imagegen_settings (spawn imagegen_admission (spawn imagegen_routes (spawn imagegen_studio (spawn imagegen_prompt done_)))))))))))))))
         : ([ `Attachments | `Credentials | `LiveConfig ], _, [ `Imagegen ]) prog)
 
+  (* @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的改写 (docs/EDSL.md 10.47): apply 在外层跑一次, 监听器、问答应答者、每个工具、
+     可选服务、绑定页路由各一个子 fiber; userQuestions 不被改动 (同 dsh.rkt) *)
+  let qp = "dsh/qqbot/payload.cjs"
+  let qq_routes = [ "/qqbot/im-qqbot/bind"; "/qqbot/im-qqbot/bind/refresh"; "/qqbot/im-qqbot/bind/manual"; "/qqbot/im-qqbot/bind/unbind"; "/qqbot/im-qqbot/config" ]
+
+  let qqbot_routes =
+    plugin ~name:"edsl-qqbot-routes" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ qqbot_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read qqbot_k (fun r ->
+           resource "dsh/qqbot/sub.cjs"
+             [ field r "engine"; str "webServer"; int 0; record [ ("routes", list (List.map (fun p -> str ("exact " ^ p)) qq_routes)) ] ]
+             (fun h ->
+               List.fold_right
+                 (fun p k -> put_port webServer (D.route ~kind:(str "exact") ~path:(str p) ~handler:(js qp [ str "route"; h; str "exact"; str p ]) ()) k)
+                 qq_routes done_))
+        : ([ `Qqbot | `WebServer ], _, _) prog)
+
+  let qqbot_events =
+    plugin ~name:"edsl-qqbot-events" ~inject:[] ~ports:[ Port.decl events ] ~local:[ qqbot_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read qqbot_k (fun r ->
+           put_port events (D.listener ~event:(str "system-prompt/assemble") ~handler:(js qp [ str "listener"; field r "engine"; str "system-prompt/assemble" ])) (put_port events (D.listener ~event:(str "session/event") ~handler:(js qp [ str "listener"; field r "engine"; str "session/event" ])) (put_port events (D.global_listener ~event:(str "agent/assistant-stream") ~handler:(js qp [ str "listener"; field r "engine"; str "agent/assistant-stream" ]) ()) (put_port events (D.global_listener ~prepend:true ~event:(str "approval/request") ~handler:(js qp [ str "listener"; field r "engine"; str "approval/request" ]) ()) done_))))
+        : ([ `Qqbot | `Events ], _, _) prog)
+
+  let qqbot_questions =
+    plugin ~name:"edsl-qqbot-questions" ~inject:[] ~ports:[ Port.decl userQuestions; Port.decl events ] ~local:[ qqbot_k ]
+      ~optional:[] ~optional_ports:[] ~provide:[]
+      (read qqbot_k (fun r ->
+           put_port events
+             (D.global_listener ~prepend:true ~event:(str "user-questions/request") ~handler:(js qp [ str "ask"; field r "engine" ]) ())
+             done_)
+        : ([ `Qqbot | `UserQuestions | `Events ], _, _) prog)
+
+  let qqbot_send_file =
+    plugin ~name:"edsl-qqbot-send-file" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ qqbot_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read qqbot_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "qqbot_send_file") ~define:(js qp [ str "tool"; field r "engine"; str "qqbot_send_file" ])) done_)
+        : ([ `Qqbot | `Tools ], _, _) prog)
+
+  let qqbot_describe_image =
+    plugin ~name:"edsl-qqbot-describe-image" ~inject:[] ~ports:[ Port.decl tools; Port.decl llm; Port.decl attachments ]
+      ~local:[ qqbot_k ] ~optional:[] ~optional_ports:[] ~provide:[]
+      (read qqbot_k (fun r ->
+           read_port llm (fun l ->
+               read_port attachments (fun a ->
+                   resource "dsh/qqbot/vision.cjs" [ field r "engine"; record [ ("llm", l); ("attachments", a) ] ] (fun _v ->
+                       put_port tools
+                         (D.tool_def ~name:(str "qqbot_describe_image") ~define:(js qp [ str "tool"; field r "engine"; str "qqbot_describe_image" ]))
+                         done_))))
+        : ([ `Qqbot | `Tools | `Llm | `Attachments ], _, _) prog)
+
+  let qqbot_services =
+    plugin ~name:"edsl-qqbot-services" ~inject:[] ~ports:[] ~local:[ qqbot_k ] ~optional:[]
+      ~optional_ports:[ Port.decl tools_view; Port.decl llm; Port.decl agentPresets_view; Port.decl sessionPersistence; Port.decl compaction ]
+      ~provide:[]
+      (read qqbot_k (fun r ->
+           read_port_opt tools_view (fun t ->
+               read_port_opt llm (fun l ->
+                   read_port_opt agentPresets_view (fun p ->
+                       read_port_opt sessionPersistence (fun s ->
+                           read_port_opt compaction (fun c ->
+                               resource "dsh/qqbot/services.cjs"
+                                 [ field r "engine";
+                                   record [ ("tools", t); ("llm", l); ("agentPresets", p); ("sessionPersistence", s); ("compaction", c) ] ]
+                                 (fun _s -> done_)))))))
+        : ([ `Qqbot ], [ `Tools | `Llm | `AgentPresets | `SessionPersistence | `Compaction ], _) prog)
+
+  let qqbot =
+    plugin ~name:"edsl-qqbot" ~inject:[] ~ports:[ Port.decl pluginConfig; Port.decl agents ] ~optional:[] ~optional_ports:[]
+      ~provide:[ qqbot_k ]
+      (read_port pluginConfig (fun cfg ->
+           read_port agents (fun ag ->
+               ext (record [ ("kind", str "env"); ("name", str "QQBOT_APPID") ]) (fun eid ->
+                   ext (record [ ("kind", str "env"); ("name", str "QQBOT_SECRET") ]) (fun esec ->
+                       ext (record [ ("kind", str "pluginConfig"); ("name", str "vision") ]) (fun vis ->
+                           resource "dsh/qqbot/root.cjs"
+                             [ record
+                                 [ ("events", list [ str "system-prompt/assemble"; str "session/event"; str "agent/assistant-stream"; str "approval/request" ]);
+                                   ("injects", list [ str "webServer" ]);
+                                   ("tools", list [ str "qqbot_send_file"; str "qqbot_describe_image" ]) ];
+                               record [ ("agents", ag); ("config", cfg); ("envAppId", eid); ("envAppSecret", esec) ] ]
+                             (fun e ->
+                               provide qqbot_k (record [ ("engine", e) ])
+                                 (spawn qqbot_routes (spawn qqbot_events (spawn qqbot_questions (spawn qqbot_send_file (spawn qqbot_services
+                                   (if_ (present vis)
+                                      (if_ (eq (field vis "enabled") (bool true))
+                                         (if_ (present (field vis "provider"))
+                                            (if_ (not_ (eq (field vis "provider") (str "")))
+                                               (if_ (present (field vis "model"))
+                                                  (if_ (not_ (eq (field vis "model") (str ""))) (spawn qqbot_describe_image done_) done_)
+                                                  done_)
+                                               done_)
+                                            done_)
+                                         done_)
+                                      done_))))))))))))
+        : ([ `PluginConfig | `Agents ], _, [ `Qqbot ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
@@ -1549,5 +1648,6 @@ module Make (S : Sym.S) = struct
         ob_live; onebot_qq;
         genui_prompt; genui_runtime; genui_api; genui;
         imagegen_canvas_state; imagegen_view_canvas; imagegen_generate_image; imagegen_generate_images; imagegen_edit_image;
-        imagegen_find_inspiration; imagegen_settings; imagegen_admission; imagegen_routes; imagegen_studio; imagegen_prompt; image_gen ]
+        imagegen_find_inspiration; imagegen_settings; imagegen_admission; imagegen_routes; imagegen_studio; imagegen_prompt; image_gen;
+        qqbot_routes; qqbot_events; qqbot_questions; qqbot_send_file; qqbot_describe_image; qqbot_services; qqbot ]
 end

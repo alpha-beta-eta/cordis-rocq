@@ -85,7 +85,8 @@
             "handler"
           ],
           "optional": [
-            "prepend"
+            "prepend",
+            "global"
           ]
         }
       ],
@@ -356,6 +357,10 @@
     },
     "userQuestions": {
       "service": "userQuestions",
+      "read": true
+    },
+    "compaction": {
+      "service": "compaction",
       "read": true
     },
     "pluginConfig": {

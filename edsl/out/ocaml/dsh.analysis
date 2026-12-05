@@ -81,6 +81,13 @@ edsl-image-gen-routes: paths=1 maxlen=21 read=(imagegen) read?=() put=(webServer
 edsl-image-gen-studio: paths=1 maxlen=4 read=(imagegen) read?=() put=(webServer) provide=() spawn=() OK
 edsl-image-gen-prompt: paths=1 maxlen=7 read=(credentials imagegen) read?=() put=(events systemPrompt) provide=() spawn=() OK
 edsl-image-gen: paths=1 maxlen=16 read=(attachments credentials liveConfig) read?=() put=() provide=(imagegen) spawn=(edsl-image-gen-admission edsl-image-gen-canvas-state edsl-image-gen-edit-image edsl-image-gen-find-inspiration edsl-image-gen-generate-image edsl-image-gen-generate-images edsl-image-gen-prompt edsl-image-gen-routes edsl-image-gen-settings edsl-image-gen-studio edsl-image-gen-view-canvas) OK
+edsl-qqbot-routes: paths=1 maxlen=7 read=(qqbot) read?=() put=(webServer) provide=() spawn=() OK
+edsl-qqbot-events: paths=1 maxlen=5 read=(qqbot) read?=() put=(events) provide=() spawn=() OK
+edsl-qqbot-questions: paths=1 maxlen=2 read=(qqbot) read?=() put=(events) provide=() spawn=() OK
+edsl-qqbot-send-file: paths=1 maxlen=2 read=(qqbot) read?=() put=(tools) provide=() spawn=() OK
+edsl-qqbot-describe-image: paths=1 maxlen=5 read=(attachments llm qqbot) read?=() put=(tools) provide=() spawn=() OK
+edsl-qqbot-services: paths=1 maxlen=7 read=(qqbot) read?=(agentPresets compaction llm sessionPersistence tools) put=() provide=() spawn=() OK
+edsl-qqbot: paths=10 maxlen=13 read=(agents pluginConfig) read?=() put=() provide=(qqbot) spawn=(edsl-qqbot-describe-image edsl-qqbot-events edsl-qqbot-questions edsl-qqbot-routes edsl-qqbot-send-file edsl-qqbot-services) OK
 rank edsl-agent-compare = 0
 rank edsl-agent-compare-ab = 1
 rank edsl-agent-compare-api = 1
@@ -146,6 +153,13 @@ rank edsl-ops-standard = 1
 rank edsl-ops-standard-discovery = 1
 rank edsl-ops-standard-replace = 1
 rank edsl-pet = 1
+rank edsl-qqbot = 0
+rank edsl-qqbot-describe-image = 1
+rank edsl-qqbot-events = 1
+rank edsl-qqbot-questions = 1
+rank edsl-qqbot-routes = 1
+rank edsl-qqbot-send-file = 1
+rank edsl-qqbot-services = 1
 rank edsl-skills-manager = 0
 rank edsl-skills-manager-live = 1
 rank edsl-skills-manager-provider = 1

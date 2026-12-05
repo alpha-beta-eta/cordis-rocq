@@ -192,7 +192,7 @@ module Js = struct
   let record kvs g =
     "{" ^ String.concat ", " (List.map (fun (k, e) -> Printf.sprintf "%s: %s" (json_str k) (e g)) kvs) ^ "}"
   let list es g = "[" ^ String.concat ", " (List.map (fun e -> e g) es) ^ "]"
-  let present e g = Printf.sprintf "(%s !== null)" (e g)
+  let present e g = Printf.sprintf "(%s != null)" (e g)
   let js path args g =
     Printf.sprintf "I.lazy(%s, [%s])" (json_str path) (String.concat ", " (List.map (fun a -> a g) args))
   let eq a b g = let a = a g in let b = b g in Printf.sprintf "(%s === %s)" a b

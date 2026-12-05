@@ -78,7 +78,7 @@ const pet = {
   body: function* () {
     const x1 = yield I.readOpt("config");
     L1: {
-      if ((x1 !== null)) {
+      if ((x1 != null)) {
         if (x1["enabled"]) {
           yield I.put("tools", {"name": x1["prefix"], "public": true, "prio": 1, "exec": I.lazy("payload/echo.js", [x1["prefix"]])});
           break L1;

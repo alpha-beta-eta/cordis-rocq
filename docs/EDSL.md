@@ -251,6 +251,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-plugin-wallpaper-engine | 九行一族、给子包行提供服务、启动自检 | 主行能写;已改写(10.41),服务经 `hostServices`,五族路由各一个子 fiber;八个子包行照旧 |
 | dsh-skills-manager | 调用期 `ctx.emit`、每个 agent 上的 provider、48 条路由 | 能写;宿主半侧已改写(10.42),要 `events` 的发射器与 `skills` 的 put |
 | dsh-onebot-qq | 十个硬依赖、条目配置、对外连接 (正向 WS 或反向监听) | 主条目能写;已改写(10.43),配置经 `pluginConfig` 读,调用期的服务进 live,连接与桥在外层;设置页那一行照旧 |
+| dsh-qqbot | 猴补丁 userQuestions.ask 且不还原 (S3)、按 apply 那一刻服务在不在登记 (C2)、对外连接 | 宿主半侧已改写(10.47),问答改为 `user-questions/request` 的应答者,可选服务各进一个子 fiber,bot 归外层资源 |
 | dsh-image-gen | 嵌套 inject 挂错 ctx (R1)、不归 fiber 的 OAuth 回调服务器 (R2)、全是 volatile 的配置 | 宿主半侧已改写(10.46),回调重放时根 ctx 的 inject 落在子 fiber 上,登录服务器归外层资源,配置经 liveConfig 调用期读 |
 | dsh-genui | 档位是插件状态 (C3)、volatile 配置 | 宿主半侧已改写(10.45),档位改由外部读取从条目配置读,volatile 更新只重载读了它的子 fiber |
 | dshmarket | 编排者 | 不在范围内 |
@@ -2430,6 +2431,73 @@ systemPrompt 一换实例 tools 也换,原插件 inject 了 tools,整个条目�
 的 `installSection(ctx, …)` 把根 ctx 交给宿主,在改写里落在 settings 子 fiber 上(同 R1 的修法),当前的宿主不走这条路,
 没有测。
 
+### 10.47 @tencent-connect/dsh-qqbot 宿主半侧的改写(2026-12-05)
+
+@tencent-connect/dsh-qqbot 0.5.5(条目 `im-qqbot`):用 QQ 官方 Bot SDK(WebSocket)把 QQ 私聊、群聊接到 dsh 的 agent,附带
+`qqbot_send_file`、`qqbot_describe_image` 两个工具,以及经 QQ 按钮作答的提问与审批。宿主半侧的 `apply(ctx, config)` 在一个
+fiber 里(只 inject agents)。凭据在配置或环境变量里时:先用 `ctx.inject(["webServer"], …)` 回调登记绑定页的五条路由,再建
+会话管理器(根 ctx 上听 `system-prompt/assemble`)与 bot,根 ctx 上听 `session/event`、`agent/assistant-stream`(global)、
+`approval/request`(global、prepend);一个 effect 定期清理富媒体,另一个 effect 启动 bot、卸载时关掉所有会话与 bot;工具经
+`ctx.get("tools")` 直接登记。没有凭据时走扫码绑定,成功后改写 profile 的 `cordis.patch.yml` 触发热重载。
+
+审计(docs/plugin-audit/tencent-connect__dsh-qqbot.md)记的缺陷:
+
+- **S3/R1/C3**:问答通道把 userQuestions 服务**实例**的 `ask` 换成自己的 `qqRoutedAsk`,打上 `__qqQuestionPatched` 标记;
+  `uninstall()` 写了但没有人调。卸载后补丁还在;重载后新实例见标记在就跳过安装,旧闭包查的是已经 dispose 的旧会话管理器,
+  查不到,于是 QQ 会话的提问不再经 QQ。
+- **S1/C2**:tools、llm、attachments、userQuestions、agentPresets、sessionPersistence、compaction 都不声明,经 `ctx.get`
+  取;登记什么取决于 `apply` 那一刻这些服务在不在,之后出现也不补。
+
+**宿主表。** 两处扩展:
+
+- `events` 的 put 多一个可选的 `global`(`ctx.on(event, handler, { global: true })`)。dsh 的 `approval/request`、
+  `user-questions/request`、`agent/assistant-stream` 都按 agent 作用域派发,根作用域上的监听器要 global 才收得到。
+- 只读端口 `compaction`(宿主的 compaction 服务),同别的只读端口。
+
+另外修了 `present?` 的生成代码:原来是 `x !== null`,读到 `undefined`(外部读取的回答是一个对象,缺的字段取出来是
+`undefined`)时当成在场;改成 `x != null`,与"缺席读作 null"一致。两个前端同改,生成的代码仍逐字相同。
+
+**结构。** 外层 `edsl-qqbot` 读 `pluginConfig` 与 `agents`,经外部读取取环境变量 `QQBOT_APPID`、`QQBOT_SECRET`,按原插件
+`resolveEnv` 的规则选定凭据(配置里是真值、不是 `__FROM_ENV__` 时用配置,否则用环境变量),写进交给 `apply` 的配置(用原插件
+自己的 schema 补全缺省值),在只记录的假 ctx 上跑一次 `apply`。没有凭据时外层获取失败:改写不跑扫码绑定,它改写 profile 的
+补丁文件,是编排者的事。两个 effect 在外层的资源上当场运行,清理随外层释放。句柄经私有键 `qqbot` 交给六个子 fiber:
+
+- `routes`(inject webServer):重放 webServer 回调,登记五条路由。
+- `events`(inject events):原插件在根 ctx 上的四个监听器,`global`、`prepend` 照原样。
+- `questions`(inject userQuestions、events):`user-questions/request` 的应答者(global、prepend)。apply 期间 `ctx.get
+  ("userQuestions")` 交给原插件的是一个替身,原插件把替身的 `ask` 换成 `qqRoutedAsk`;应答者调它,原插件认得的 QQ 会话由它
+  作答,别的交给 `next`。真服务不被改动,这修掉 S3,也不改原插件。应答者随 userQuestions 出现、消失(C2)。
+- `send-file`(inject tools)与 `describe-image`(inject tools、llm、attachments):各登记一个工具。`describe-image` 只在
+  vision 开着、provider 与 model 都写了时生成(程序经外部读取读条目配置的 vision 分支,同原插件登记它的条件)。apply 期间
+  原插件拿到的 llm、attachments 是转发者,调用期转给这个子 fiber 读到的服务。
+- `services`(可选读 tools、llm、agentPresets、sessionPersistence、compaction):apply 之后原插件在调用期 `ctx.get` 的
+  这些服务由它交给外层的资源,不在时是 `undefined`,与宿主上服务缺席相同。
+
+所以 tools、llm、attachments、userQuestions 换实例或晚到只重载对应的子 fiber,bot 不重连;原插件对这些服务的依赖从"apply
+那一刻在不在"变成程序里写出的 inject。
+
+**测试。** `test/qqbot.mjs`(真实的 Cordis,宿主服务是桩;QQ 一侧是回环上的假网关:取 token、`/gateway`、WebSocket 的
+Hello/Identify/READY 与下发事件,bot 发出的消息记下来;原插件的 SDK 照常连上,私聊照常建会话,9 项):装上时工具定义逐字段
+相同、五条路由、根上四个监听器相同,原插件换掉了 userQuestions.ask,改写不动它、多一个应答者;QQ 会话的提问两边都经 QQ 发出、
+经 QQ 回答,别的会话的提问交给浏览器一侧;条目停掉再装上之后,原插件的 userQuestions.ask 还是第一个实例的闭包,QQ 会话的提问
+落到浏览器一侧,改写照常经 QQ;卸载后原插件留下补丁;tools 换实例,原插件的工具没有了(它不 inject tools),改写只重载
+send-file;userQuestions 晚到,原插件不装问答通道,改写的应答者等它出现;vision 开着时 llm、attachments 晚到,原插件不登记
+describe-image,改写等它们出现时登记、消失时撤掉,bot 都不重连;配置写 `__FROM_ENV__` 时两边都取环境变量,没有凭据时改写的
+外层加载失败;卸载后载荷的应答者作废。原插件要连同依赖装好(`~/.cache/cordis-check/qqbot-orig` 或 `QQBOT_ORIG`),
+check.sh 在没有时跳过。
+
+变异检查:应答者一律交给 `next` 时,QQ 会话提问那一项失败。
+
+**真实宿主上的对照**(`checker/real/run-qqbot.sh`,checker/FINDINGS.md):假 QQ 网关在另一个包里,排在 QQ 插件前面装
+(SDK 第一次取 token 失败就不再试),驱动下发私聊、以宿主为它建的 agent 提问。两个缺陷都复现了:宿主启动时 user-questions
+还没激活,原插件 apply 那一刻取不到它,问答通道没装,QQ 会话的提问不经 QQ(C2);第一次重载时服务在,原插件换掉
+`userQuestions.ask`,提问经 QQ;第二次重载时标记还在,新实例跳过安装,提问又不经 QQ(S3);停用之后补丁还在。tools 换实例,
+原插件的工具没有了,外层 epoch 不变。改写三次提问都经 QQ,`userQuestions.ask` 始终是宿主的,tools 换实例后工具还在,bot 只在
+重载时重连。
+
+**没有做的。** 没有接真的 QQ 开放平台;群聊、流式回复、审批卡片、文件发送没有在对照里走;扫码绑定不在改写里;客户端半侧
+不在范围内。审批的 `prepend`(审计 R3)照原样保留:去掉它会让 QQ 会话的审批落到别的应答者手里,行为就变了。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -2507,7 +2575,7 @@ systemPrompt 一换实例 tools 也换,原插件 inject 了 tools,整个条目�
 
 ### 13.4 改写的模式:演算没有说过
 
-10.38–10.43、10.45、10.46 的改写都建在这些模式上。
+10.38–10.43、10.45–10.47 的改写都建在这些模式上。
 
 - **live 子 fiber 把服务交给外层的闭包。** 子 fiber 经 `part.cjs` 把读到的服务放进外层资源的假 ctx 或转发对象(10.40、10.42、10.43),
   信息从子 fiber 流进父 fiber 的载荷状态。`HandleScope.v`(10.37)证的是反方向:子 fiber 用父 fiber 的句柄时句柄有效。

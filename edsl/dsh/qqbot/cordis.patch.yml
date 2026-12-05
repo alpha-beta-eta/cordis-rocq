@@ -1,0 +1,13 @@
+# @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的 EDSL 改写 (edsl/dsh/qqbot, docs/EDSL.md 10.47), 经 runtime/cordis.js 与
+# runtime/dsh.js 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着, 但它的条目在这里停用: 两者登记同样的
+# 工具、监听器与路由, 不能同时运行. 原插件的浏览器半侧照常由宿主提供 (它请求的路由路径不变). 配置写在本条目上 (同一套键);
+# 凭据同原插件, 写在配置里或经环境变量 QQBOT_APPID / QQBOT_SECRET. 改写不跑扫码绑定, 没有凭据时条目加载失败.
+- id: im-qqbot
+  disabled: true
+- insert:
+    - id: edsl-qqbot
+      name: edsl-qqbot
+      config:
+        appId: __FROM_ENV__
+        appSecret: __FROM_ENV__
+        requireMention: true

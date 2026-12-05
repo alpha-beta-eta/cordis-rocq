@@ -90,7 +90,9 @@ if (ex) {
   const g = pet.body();
   g.next(); // 交出 readOpt("config")
   let err;
-  try { g.next(undefined); } catch (e) { err = e; } // undefined !== null: 当成读到了, 取 enabled 时抛 TypeError
+  // 读到的值取 enabled 时抛 TypeError (present? 把 undefined 也当缺席, 所以交一个取字段就抛错的值)
+  const bad = new Proxy({}, { get() { throw new TypeError("field read failed"); } });
+  try { g.next(bad); } catch (e) { err = e; }
   assert.ok(err instanceof TypeError, "expected a TypeError from the generated body");
   const frame = err.stack.split("\n").find((s) => /examples\.(rkt|js)/.test(s));
   assert.match(frame, /racket[\\/]examples\.rkt:34:\d+/, `stack frame should point into examples.rkt: ${frame}`);

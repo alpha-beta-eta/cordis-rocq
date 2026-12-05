@@ -46,7 +46,15 @@ import { createRequire } from 'node:module'
 //   { op: 'post', path, body, label }     直接调用 Fetch 路由表里 path 上的 fetch (不经浏览器鉴权), 记下状态码与响应体开头
 //   { op: 'squatFetch', path } / { op: 'unsquatFetch', path }  驱动自己登记 / 撤销一条 Fetch 路由, 占住别的插件要用的路径
 //   { op: 'projections', keys, label }    sessionProjections 里这些 key 的登记引用数 (0 或没有即未登记)
+//   { op: 'qqWait', identifies, ms?, label }  等假 QQ 网关收到第 identifies 次 Identify (见下), 记下次数与连着的 socket 数
+//   { op: 'qqChat', user, text, label }   假网关给 bot 下发一条来自 user 的私聊; 等宿主建出 agent (agent/created), 记下它的 id
+//   { op: 'qqAsk', user, tag, label }     以最近建出的 agent 调 userQuestions.ask 提一个问题 (题目里带 tag); 假网关收到带 tag 的
+//                                         消息就以 user 的身份答 "2"; 记下题目经没经 QQ、回答或错误码
+//   { op: 'qqState', label }              假网关的 Identify 次数、socket 数, 以及 userQuestions.ask 是不是被换掉了 (函数名)
 //   { op: 'done' }                        写出结果
+//
+// 假 QQ 网关在另一个包 (qqgate/, 先于 QQ 插件装, 在 QQ Bot SDK 取 token 之前就听着), 经 globalThis 上的
+// Symbol.for('cordis-check.qq-gateway') 交给驱动. 见 qqgate/index.mjs 与 run-qqbot.sh.
 //
 // 驱动不 inject 任何服务, 每次用到 webServer 时再读: 这样场景可以停用 webServer 的提供者 (服务晚到),
 // 而驱动自己不被一起卸载.
@@ -65,6 +73,9 @@ export function apply(ctx) {
   if (!scenarioFile || !outFile) return
   const steps = JSON.parse(fs.readFileSync(scenarioFile, 'utf8'))
   const log = []
+  const qq = globalThis[Symbol.for('cordis-check.qq-gateway')] ?? null // 假 QQ 网关 (见文件头)
+  let lastAgent = null
+  ctx.on('agent/created', (p) => { lastAgent = p?.agent ?? p }, { global: true })
   const squats = new Map()
   let cookie = null // browserAuth 换来的浏览器 cookie, webPost 带上
   const agents = new Map()
@@ -462,6 +473,42 @@ export function apply(ctx) {
             // 条目配置里的这些键 (loader 记着的选项, 不是 fiber 的解析结果)
             const config = findEntry(step.id).options.config ?? {}
             record({ op: 'entryConfig', label: step.label, id: step.id, config: Object.fromEntries((step.keys ?? Object.keys(config)).map(k => [k, config[k] ?? null])) })
+            break
+          }
+          case 'qqWait': {
+            const end = Date.now() + (step.ms ?? 60000)
+            while (qq.identifies < step.identifies && Date.now() < end) await new Promise(r => setTimeout(r, 100))
+            record({ op: 'qqWait', label: step.label, identifies: qq.identifies, sockets: qq.sockets.size })
+            break
+          }
+          case 'qqChat': {
+            const before = lastAgent
+            qq.c2c(step.user, step.text)
+            const end = Date.now() + (step.ms ?? 20000)
+            while (lastAgent === before && Date.now() < end) await new Promise(r => setTimeout(r, 100))
+            record({ op: 'qqChat', label: step.label, user: step.user, agent: lastAgent === before ? null : String(lastAgent?.id ?? lastAgent?.sessionId ?? '?') })
+            break
+          }
+          case 'qqAsk': {
+            const uq = ctx.get('userQuestions')
+            const question = { id: 'q1', header: 'pick', question: `选哪个 ${step.tag}?`, options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }], multiSelect: false }
+            const p = uq.ask({ questions: [question], agent: lastAgent })
+            let settled = false
+            const outcome = p.then((answer) => ({ answer }), (e) => ({ error: e?.code ?? String(e?.message ?? e).slice(0, 120) }))
+            outcome.then(() => { settled = true })
+            let viaQQ = false
+            const end = Date.now() + 8000
+            while (!settled && Date.now() < end) {
+              if (qq.sentTo(step.user, step.tag)) { viaQQ = true; qq.c2c(step.user, '2'); break }
+              await new Promise(r => setTimeout(r, 50))
+            }
+            const r = await Promise.race([outcome, new Promise(r => setTimeout(() => r({ error: 'no answer in 10s' }), 10000))])
+            record({ op: 'qqAsk', label: step.label, viaQQ, ...r })
+            break
+          }
+          case 'qqState': {
+            const uq = ctx.get('userQuestions')
+            record({ op: 'qqState', label: step.label, identifies: qq.identifies, sockets: qq.sockets.size, ask: uq?.ask?.name ?? null })
             break
           }
           case 'done': record({ op: 'done' }); break

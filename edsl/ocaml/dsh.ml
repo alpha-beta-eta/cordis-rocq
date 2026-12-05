@@ -69,6 +69,7 @@ let subagents : ([> `Subagents ], read_cap) Port.t = Port.v ~host "subagents"
 let profileContext : ([> `ProfileContext ], read_cap) Port.t = Port.v ~host "profileContext"
 let loader : ([> `Loader ], read_cap) Port.t = Port.v ~host "loader"
 let userQuestions : ([> `UserQuestions ], read_cap) Port.t = Port.v ~host "userQuestions"
+let compaction : ([> `Compaction ], read_cap) Port.t = Port.v ~host "compaction"
 let pluginConfig : ([> `PluginConfig ], read_cap) Port.t = Port.v ~host "pluginConfig"
 let liveConfig : ([> `LiveConfig ], read_cap) Port.t = Port.v ~host "liveConfig"
 
@@ -132,9 +133,13 @@ module Make (S : Sym.S) = struct
   let command ~name ~description ?input ~handler () : command arg =
     shaped ([ ("name", name); ("description", description) ] @ opt "input" input @ [ ("handler", handler) ])
 
-  (* events: { event, handler, prepend? } *)
+  (* events: { event, handler, prepend?, global? } *)
   let listener ~event ~handler : listener arg = shaped [ ("event", event); ("handler", handler) ]
   let prepended ~event ~handler : listener arg = shaped [ ("event", event); ("handler", handler); ("prepend", bool true) ]
+
+  (* global: 按作用域派发的事件, 根作用域上的监听器也收到 *)
+  let global_listener ?(prepend = false) ~event ~handler () : listener arg =
+    shaped ([ ("event", event); ("handler", handler) ] @ (if prepend then [ ("prepend", bool true) ] else []) @ [ ("global", bool true) ])
 
   (* connection: Fetch 路由 { path, methods, requestBody?, fetch } *)
   let fetch_route ~path ~methods ?request_body ~fetch () : fetch_route arg =

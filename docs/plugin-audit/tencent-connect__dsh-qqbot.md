@@ -24,3 +24,5 @@
 
 **最高层**：不在模型内 (宿主端)。`userQuestions.ask` 猴补丁且不还原 (S3/R1 ✗)，加上改写 profile `cordis.patch.yml` 的编排者行为；去掉猴补丁后，宿主端是第 1 层。
 **升级路径**：(1) 删掉 `userQuestions.ask` 补丁，改成像审批通道一样挂 `user-questions/request` 中间件 (dsh-onebot-qq 就是这么做的)，S3/R1/C3 的 ✗ 去掉，到第 1 层；(2) 把 `tools`/`llm`/`attachments`/`userQuestions`/`agentPresets`/`sessionPersistence` 改为可选 inject，或用 `ctx.inject([...], …)` 子 fiber 承载工具注册；IdleEvictor 移进生命周期 effect；每会话 agent 用 `ctx.effect` 承载，可到第 2 层 (凭据写 patch 文件仍标为编排者义务)；(3) 第 3 层还需把"按服务存在与否注册"全部改成 `ctx.inject` 子 fiber，并去掉 `approval/request` 的 `prepend` 顺序依赖。
+
+**EDSL 改写** (docs/EDSL.md 10.47)：宿主半侧按升级路径 (1)(2) 改写，不改原插件：问答由替换 `userQuestions.ask` 改为 `user-questions/request` 的应答者 (原插件的 `qqRoutedAsk` 打在替身上，S3/C3)，tools、llm、attachments、userQuestions 与调用期读的服务都经 inject 交给子 fiber (S1/C2)；没有凭据时不跑扫码绑定。审批的 `prepend` (R3) 照原样。S3 与 C2 在真实宿主上复现：启动时 user-questions 还没激活，问答通道不装；第二次重载后补丁指向已 dispose 的会话管理器 (checker/FINDINGS.md)。

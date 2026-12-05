@@ -101,6 +101,9 @@ sh run-genui.sh
 # dsh-image-gen 0.11.4 与它宿主半侧的 EDSL 改写 (edsl/dsh/imagegen, docs/EDSL.md 10.46): systemPrompt 与 tools 重启,
 # 配置热更新, 订阅登录后停用 (看 OAuth 回调服务器), 工具名被占; 场景由 make-imagegen.mjs 生成
 sh run-imagegen.sh
+# @tencent-connect/dsh-qqbot 0.5.5 与它宿主半侧的 EDSL 改写 (edsl/dsh/qqbot, docs/EDSL.md 10.47): 假 QQ 网关 (qqgate/, 排在
+# QQ 插件前面装), 私聊建会话、以它的 agent 提问, 重载两次, tools 重启, 停用; 场景由 make-qqbot.mjs 生成
+sh run-qqbot.sh
 ```
 
 `run.sh` 依次做这几件事：

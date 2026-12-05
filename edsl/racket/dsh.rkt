@@ -2289,3 +2289,100 @@
   (spawn edsl-image-gen-routes)
   (spawn edsl-image-gen-studio)
   (spawn edsl-image-gen-prompt))
+
+;; @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的改写 (docs/EDSL.md 10.47, 业务逻辑原样取自发布包, edsl/dsh/qqbot). 原插件 im-qqbot
+;; 一个 fiber 里 (只 inject agents) 接 webServer (绑定页路由)、建会话管理器与 QQ Bot SDK、在根 ctx 上挂四个监听器、两个 effect
+;; (富媒体清理、bot 的启停), 经未声明的 ctx.get 登记两个工具, 并把 userQuestions 服务的 ask 换成自己的、从不还原 (审计 S3).
+;; 这里 apply 只在外层跑一次 (凭据由外部读取取自配置与环境变量, 配置经 pluginConfig 读), 句柄经私有键 qqbot 交给子 fiber:
+;; 绑定页路由、四个监听器、问答 (user-questions/request 的应答者, 不改服务)、每个工具一个、可选服务一个. 原插件 apply
+;; 那一刻按服务在不在决定登记什么 (审计 C2), 这里按 inject 交给子 fiber: userQuestions、tools、llm、attachments 出现或消失
+;; 只重载对应的子 fiber, bot 不重启. 没有凭据时外层获取失败 (改写不跑扫码绑定).
+
+(define-plugin edsl-qqbot-routes
+  #:host dsh
+  #:local (qqbot)
+  #:inject (webServer)
+  (r <- read qqbot)
+  (h <- resource "dsh/qqbot/sub.cjs" (field r engine) "webServer" 0
+       (record [routes (list "exact /qqbot/im-qqbot/bind" "exact /qqbot/im-qqbot/bind/refresh" "exact /qqbot/im-qqbot/bind/manual" "exact /qqbot/im-qqbot/bind/unbind" "exact /qqbot/im-qqbot/config")]))
+  (put webServer (record [kind "exact"] [path "/qqbot/im-qqbot/bind"] [handler (js "dsh/qqbot/payload.cjs" "route" h "exact" "/qqbot/im-qqbot/bind")]))
+  (put webServer (record [kind "exact"] [path "/qqbot/im-qqbot/bind/refresh"] [handler (js "dsh/qqbot/payload.cjs" "route" h "exact" "/qqbot/im-qqbot/bind/refresh")]))
+  (put webServer (record [kind "exact"] [path "/qqbot/im-qqbot/bind/manual"] [handler (js "dsh/qqbot/payload.cjs" "route" h "exact" "/qqbot/im-qqbot/bind/manual")]))
+  (put webServer (record [kind "exact"] [path "/qqbot/im-qqbot/bind/unbind"] [handler (js "dsh/qqbot/payload.cjs" "route" h "exact" "/qqbot/im-qqbot/bind/unbind")]))
+  (put webServer (record [kind "exact"] [path "/qqbot/im-qqbot/config"] [handler (js "dsh/qqbot/payload.cjs" "route" h "exact" "/qqbot/im-qqbot/config")])))
+
+(define-plugin edsl-qqbot-events
+  #:host dsh
+  #:local (qqbot)
+  #:inject (events)
+  (r <- read qqbot)
+  (put events (record [event "system-prompt/assemble"] [handler (js "dsh/qqbot/payload.cjs" "listener" (field r engine) "system-prompt/assemble")]))
+  (put events (record [event "session/event"] [handler (js "dsh/qqbot/payload.cjs" "listener" (field r engine) "session/event")]))
+  (put events (record [event "agent/assistant-stream"] [handler (js "dsh/qqbot/payload.cjs" "listener" (field r engine) "agent/assistant-stream")] [global #t]))
+  (put events (record [event "approval/request"] [handler (js "dsh/qqbot/payload.cjs" "listener" (field r engine) "approval/request")] [prepend #t] [global #t])))
+
+(define-plugin edsl-qqbot-questions
+  #:host dsh
+  #:local (qqbot)
+  #:inject (userQuestions events)
+  (r <- read qqbot)
+  (put events (record [event "user-questions/request"] [handler (js "dsh/qqbot/payload.cjs" "ask" (field r engine))] [prepend #t] [global #t])))
+
+(define-plugin edsl-qqbot-send-file
+  #:host dsh
+  #:local (qqbot)
+  #:inject (tools)
+  (r <- read qqbot)
+  (put tools (record [name "qqbot_send_file"] [define (js "dsh/qqbot/payload.cjs" "tool" (field r engine) "qqbot_send_file")])))
+
+(define-plugin edsl-qqbot-describe-image
+  #:host dsh
+  #:local (qqbot)
+  #:inject (tools llm attachments)
+  (r <- read qqbot)
+  (l <- read llm)
+  (a <- read attachments)
+  (resource "dsh/qqbot/vision.cjs" (field r engine) (record [llm l] [attachments a]))
+  (put tools (record [name "qqbot_describe_image"] [define (js "dsh/qqbot/payload.cjs" "tool" (field r engine) "qqbot_describe_image")])))
+
+(define-plugin edsl-qqbot-services
+  #:host dsh
+  #:local (qqbot)
+  #:optional (tools llm agentPresets sessionPersistence compaction)
+  (r <- read qqbot)
+  (t <- read? tools)
+  (l <- read? llm)
+  (p <- read? agentPresets)
+  (s <- read? sessionPersistence)
+  (c <- read? compaction)
+  (resource "dsh/qqbot/services.cjs" (field r engine)
+            (record [tools t] [llm l] [agentPresets p] [sessionPersistence s] [compaction c])))
+
+;; vision 开着、provider 与 model 都写了才有 describe-image (同原插件 registerDescribeImageTool 的条件); 读的是条目的配置
+(define-plugin edsl-qqbot
+  #:host dsh
+  #:inject (pluginConfig agents)
+  #:provide (qqbot)
+  (cfg <- read pluginConfig)
+  (ag <- read agents)
+  (eid <- ext (record [kind "env"] [name "QQBOT_APPID"]))
+  (esec <- ext (record [kind "env"] [name "QQBOT_SECRET"]))
+  (vis <- ext (record [kind "pluginConfig"] [name "vision"]))
+  (e <- resource "dsh/qqbot/root.cjs"
+       (record [events (list "system-prompt/assemble" "session/event" "agent/assistant-stream" "approval/request")]
+               [injects (list "webServer")]
+               [tools (list "qqbot_send_file" "qqbot_describe_image")])
+       (record [agents ag] [config cfg] [envAppId eid] [envAppSecret esec]))
+  (provide qqbot (record [engine e]))
+  (spawn edsl-qqbot-routes)
+  (spawn edsl-qqbot-events)
+  (spawn edsl-qqbot-questions)
+  (spawn edsl-qqbot-send-file)
+  (spawn edsl-qqbot-services)
+  (when (present? vis)
+    (when (eq? (field vis enabled) #t)
+      (when (present? (field vis provider))
+        (when (not (eq? (field vis provider) ""))
+          (when (present? (field vis model))
+            (when (not (eq? (field vis model) ""))
+              (spawn edsl-qqbot-describe-image))))))))

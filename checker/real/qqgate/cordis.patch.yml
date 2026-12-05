@@ -1,0 +1,4 @@
+# cordis-check 的假 QQ 网关: 只在设了 CHECK_QQ_GATEWAY 时听 (见 index.mjs)
+- insert:
+    - id: cordis-check-qqgate
+      name: cordis-check-qqgate

@@ -46,7 +46,9 @@
 //   hostServices
 //              环境端口。put({ name, define }) → ctx.provide(name, define()):给宿主的 (非 EDSL 的) 依赖者提供一个
 //              Cordis 服务,值是载荷交出的对象;随撤销收回。与 EDSL 的 provide 不同,值不包成绑定,名字也不进键的检查
-//   events     环境端口(不是服务,总在场)。put({ event, handler, prepend? }) → ctx.on(event, handler, { prepend }),owned。
+//   events     环境端口(不是服务,总在场)。put({ event, handler, prepend?, global? }) → ctx.on(event, handler, { prepend, global }),
+//              owned。global:按作用域 (如 agent) 派发的事件,根作用域上的监听器也收到 (dsh 的 approval/request、
+//              user-questions/request、agent/assistant-stream 都按 agent 作用域派发)。
 //              prepend 为真时排在已有监听器之前 (waterfall 事件上决定谁先看到结果)。
 //              监听器是对事件总线的贡献(OPLIB 第 5 节):随卸载撤销,卸载后宿主缓存的 handler 调用即抛错。
 //              与 I.on 不同:I.on 的反应是子 fiber,效应入栈;这里的 handler 是载荷,只在调用期运行。
@@ -62,7 +64,8 @@
 //   speechToText / attachments / sessionQuery / sessionProjectionCache / sessionPersistence / storageDomain /
 //   appReady / settings / skills / workspaceRegistry / dshHomePath / subprocess / sandboxPolicy / sandbox /
 //   ptcRuntime / shellEnv / fs / workingDirectory / approval / jobs / remote / pluginPackages / tuiPanels /
-//   subagents / profileContext / loader (只读: 改写的 wallpaper-engine 在调用期列条目, 不经它编排) / userQuestions
+//   subagents / profileContext / loader (只读: 改写的 wallpaper-engine 在调用期列条目, 不经它编排) / userQuestions /
+//   compaction
 //              只读端口:read 得到宿主服务本身,作为能力交给载荷(载荷在调用期用它)。服务换了实例,
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。
@@ -124,7 +127,8 @@ const puts = {
     return commands.register(value);
   },
   events(_, value, ctx) {
-    return value.prepend ? ctx.on(value.event, value.handler, { prepend: true }) : ctx.on(value.event, value.handler);
+    if (!value.prepend && !value.global) return ctx.on(value.event, value.handler);
+    return ctx.on(value.event, value.handler, { ...(value.prepend ? { prepend: true } : {}), ...(value.global ? { global: true } : {}) });
   },
   connection(connection, value, ctx) {
     if (value.channel !== undefined) {

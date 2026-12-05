@@ -382,6 +382,32 @@ config 改 provider          上下文 1103 -> 1097, epoch 不变              �
 原插件 credentials 上的监听器累积到 4 份；这一版真实宿主上看不出来，因为 tools 服务依赖 systemPrompt，原插件 inject 了 tools，
 systemPrompt 一换整个条目就重挂，泄漏的子 fiber 被一起撤掉。缺陷还在，只是被宿主的依赖图盖住了。
 
+@tencent-connect/dsh-qqbot 0.5.5 与它宿主半侧的 EDSL 改写 (`sh real/run-qqbot.sh`，场景由 `node real/make-qqbot.mjs` 生成，
+`scenarios/qq-questions.json` 与 `scenarios/edsl-qq-questions.json` 只差条目 id)。宿主只有回环，QQ 一侧是 `real/qqgate/` 起的假网关 (排在
+QQ 插件前面装：SDK 第一次取 token 失败就不再试)；驱动下发私聊，宿主为它建 agent，驱动以这个 agent 调 `userQuestions.ask`：
+
+```
+                            原插件                                     改写
+装上后                      工具 1, 路由 5; userQuestions.ask 未换       同左; 多一个 user-questions/request 应答者
+  QQ 会话提问               不经 QQ, 10 秒内没有回答                     经 QQ, 回答 B
+重载 (停用再启用)           userQuestions.ask 换成 qqRoutedAsk          未换
+  QQ 会话提问               经 QQ, 回答 B                                经 QQ, 回答 B
+再重载                      仍是 qqRoutedAsk (标记在, 新实例不装)         未换
+  QQ 会话提问               不经 QQ, 10 秒内没有回答                     经 QQ, 回答 B
+tools 重启                  工具 0/1, epoch 不变                         工具 1/1, epoch 不变
+停用                        socket 0; userQuestions.ask 仍是 qqRoutedAsk socket 0; 未换
+```
+
+**按 apply 那一刻服务在不在决定装不装问答通道** (审计 C2，真实宿主上复现)。原插件不声明 userQuestions，宿主启动时
+user-questions 还没激活，`ctx.get` 取不到，问答通道不装，之后服务出现也不补；第一次重载时才装上。
+
+**猴补丁 userQuestions.ask 且不还原** (审计 S3，真实宿主上复现)。补丁打在服务实例上并留下 `__qqQuestionPatched` 标记；
+再重载时新实例见标记在就跳过，旧闭包查的是已经 dispose 的会话管理器，QQ 会话的提问不再经 QQ；停用后补丁还在。改写在 apply
+期间交给原插件一个替身，拿到 `qqRoutedAsk` 后作为 `user-questions/request` 的应答者登记 (docs/EDSL.md 10.47)。
+
+**tools 换实例后工具没了** (审计 S1)。原插件不 inject tools，tools 换实例时它不重启，工具留在旧实例上；改写的 send-file 子
+fiber inject tools，跟着重登记。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

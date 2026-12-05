@@ -1,0 +1,329 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entries",
+  "match": "qqbot",
+  "label": "装上后"
+ },
+ {
+  "op": "entries",
+  "match": "question",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-qqbot",
+  "label": "装上后"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-qqbot",
+  "label": "装上后"
+ },
+ {
+  "op": "qqWait",
+  "identifies": 1,
+  "ms": 90000,
+  "label": "装上后"
+ },
+ {
+  "op": "qqState",
+  "label": "装上后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "qqbot_send_file"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/qqbot/",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "system-prompt/assemble",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/assistant-stream",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "approval/request",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "user-questions/request",
+  "label": "装上后"
+ },
+ {
+  "op": "qqChat",
+  "user": "U1",
+  "text": "你好",
+  "label": "装上后"
+ },
+ {
+  "op": "qqAsk",
+  "user": "U1",
+  "tag": "first",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-qqbot"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "edsl-qqbot"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "qqWait",
+  "identifies": 2,
+  "ms": 90000,
+  "label": "重载后"
+ },
+ {
+  "op": "qqState",
+  "label": "重载后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "qqbot_send_file"
+  ],
+  "label": "重载后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/qqbot/",
+  "label": "重载后"
+ },
+ {
+  "op": "listeners",
+  "event": "system-prompt/assemble",
+  "label": "重载后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "重载后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/assistant-stream",
+  "label": "重载后"
+ },
+ {
+  "op": "listeners",
+  "event": "approval/request",
+  "label": "重载后"
+ },
+ {
+  "op": "listeners",
+  "event": "user-questions/request",
+  "label": "重载后"
+ },
+ {
+  "op": "qqChat",
+  "user": "U2",
+  "text": "又来了",
+  "label": "重载后"
+ },
+ {
+  "op": "qqAsk",
+  "user": "U2",
+  "tag": "reload",
+  "label": "重载后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-qqbot"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "edsl-qqbot"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "qqWait",
+  "identifies": 3,
+  "ms": 90000,
+  "label": "再重载后"
+ },
+ {
+  "op": "qqState",
+  "label": "再重载后"
+ },
+ {
+  "op": "qqChat",
+  "user": "U3",
+  "text": "第三次",
+  "label": "再重载后"
+ },
+ {
+  "op": "qqAsk",
+  "user": "U3",
+  "tag": "again",
+  "label": "再重载后"
+ },
+ {
+  "op": "disable",
+  "id": "tools"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "tools"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-qqbot",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "qqState",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "qqbot_send_file"
+  ],
+  "label": "tools 重启后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/qqbot/",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "system-prompt/assemble",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/assistant-stream",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "approval/request",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "user-questions/request",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-qqbot"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "qqState",
+  "label": "停用后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "qqbot_send_file"
+  ],
+  "label": "停用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/qqbot/",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "system-prompt/assemble",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/assistant-stream",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "approval/request",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "user-questions/request",
+  "label": "停用后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-qqbot",
+  "label": "停用后"
+ },
+ {
+  "op": "done"
+ }
+]

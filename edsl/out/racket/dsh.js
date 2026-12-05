@@ -972,7 +972,7 @@ const edsl_token_diet_carrier = {
     const x1 = yield I.read("diet");
     const x2 = yield I.read("webServer");
     const x3 = yield I.readOpt("connection");
-    if ((x3 !== null)) {
+    if ((x3 != null)) {
       const x4 = yield I.resource(payload("dsh/diet/carrier.cjs"), [x1["engine"], {"webServer": x2, "connection": x3}, "rpc"]);
       yield I.put("connection", {"channel": "/token-diet", "handler": I.lazy("dsh/diet/payload.cjs", ["rpc", x4])});
       return;
@@ -1487,7 +1487,7 @@ const edsl_genui_prompt = {
         break L3;
       }
     }
-    if ((!(x3 !== null))) {
+    if ((!(x3 != null))) {
       if ((!(x4 === false))) {
         yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "standard"])});
         return;
@@ -1778,5 +1778,161 @@ const edsl_image_gen = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen };
+const edsl_qqbot_routes = {
+  name: "edsl-qqbot-routes",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["qqbot"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("qqbot");
+    const x2 = yield I.resource(payload("dsh/qqbot/sub.cjs"), [x1["engine"], "webServer", 0, {"routes": ["exact /qqbot/im-qqbot/bind", "exact /qqbot/im-qqbot/bind/refresh", "exact /qqbot/im-qqbot/bind/manual", "exact /qqbot/im-qqbot/bind/unbind", "exact /qqbot/im-qqbot/config"]}]);
+    yield I.put("webServer", {"kind": "exact", "path": "/qqbot/im-qqbot/bind", "handler": I.lazy("dsh/qqbot/payload.cjs", ["route", x2, "exact", "/qqbot/im-qqbot/bind"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/qqbot/im-qqbot/bind/refresh", "handler": I.lazy("dsh/qqbot/payload.cjs", ["route", x2, "exact", "/qqbot/im-qqbot/bind/refresh"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/qqbot/im-qqbot/bind/manual", "handler": I.lazy("dsh/qqbot/payload.cjs", ["route", x2, "exact", "/qqbot/im-qqbot/bind/manual"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/qqbot/im-qqbot/bind/unbind", "handler": I.lazy("dsh/qqbot/payload.cjs", ["route", x2, "exact", "/qqbot/im-qqbot/bind/unbind"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/qqbot/im-qqbot/config", "handler": I.lazy("dsh/qqbot/payload.cjs", ["route", x2, "exact", "/qqbot/im-qqbot/config"])});
+    return;
+  },
+};
+
+const edsl_qqbot_events = {
+  name: "edsl-qqbot-events",
+  host: "dsh",
+  inject: ["events"],
+  local: ["qqbot"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("qqbot");
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/qqbot/payload.cjs", ["listener", x1["engine"], "system-prompt/assemble"])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/qqbot/payload.cjs", ["listener", x1["engine"], "session/event"])});
+    yield I.put("events", {"event": "agent/assistant-stream", "handler": I.lazy("dsh/qqbot/payload.cjs", ["listener", x1["engine"], "agent/assistant-stream"]), "global": true});
+    yield I.put("events", {"event": "approval/request", "handler": I.lazy("dsh/qqbot/payload.cjs", ["listener", x1["engine"], "approval/request"]), "prepend": true, "global": true});
+    return;
+  },
+};
+
+const edsl_qqbot_questions = {
+  name: "edsl-qqbot-questions",
+  host: "dsh",
+  inject: ["userQuestions", "events"],
+  local: ["qqbot"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("qqbot");
+    yield I.put("events", {"event": "user-questions/request", "handler": I.lazy("dsh/qqbot/payload.cjs", ["ask", x1["engine"]]), "prepend": true, "global": true});
+    return;
+  },
+};
+
+const edsl_qqbot_send_file = {
+  name: "edsl-qqbot-send-file",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["qqbot"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("qqbot");
+    yield I.put("tools", {"name": "qqbot_send_file", "define": I.lazy("dsh/qqbot/payload.cjs", ["tool", x1["engine"], "qqbot_send_file"])});
+    return;
+  },
+};
+
+const edsl_qqbot_describe_image = {
+  name: "edsl-qqbot-describe-image",
+  host: "dsh",
+  inject: ["tools", "llm", "attachments"],
+  local: ["qqbot"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("qqbot");
+    const x2 = yield I.read("llm");
+    const x3 = yield I.read("attachments");
+    const x4 = yield I.resource(payload("dsh/qqbot/vision.cjs"), [x1["engine"], {"llm": x2, "attachments": x3}]);
+    yield I.put("tools", {"name": "qqbot_describe_image", "define": I.lazy("dsh/qqbot/payload.cjs", ["tool", x1["engine"], "qqbot_describe_image"])});
+    return;
+  },
+};
+
+const edsl_qqbot_services = {
+  name: "edsl-qqbot-services",
+  host: "dsh",
+  inject: [],
+  local: ["qqbot"],
+  optional: ["tools", "llm", "agentPresets", "sessionPersistence", "compaction"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("qqbot");
+    const x2 = yield I.readOpt("tools");
+    const x3 = yield I.readOpt("llm");
+    const x4 = yield I.readOpt("agentPresets");
+    const x5 = yield I.readOpt("sessionPersistence");
+    const x6 = yield I.readOpt("compaction");
+    const x7 = yield I.resource(payload("dsh/qqbot/services.cjs"), [x1["engine"], {"tools": x2, "llm": x3, "agentPresets": x4, "sessionPersistence": x5, "compaction": x6}]);
+    return;
+  },
+};
+
+const edsl_qqbot = {
+  name: "edsl-qqbot",
+  host: "dsh",
+  inject: ["pluginConfig", "agents"],
+  local: [],
+  optional: [],
+  provide: ["qqbot"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("pluginConfig");
+    const x2 = yield I.read("agents");
+    const x3 = yield I.ext({"kind": "env", "name": "QQBOT_APPID"});
+    const x4 = yield I.ext({"kind": "env", "name": "QQBOT_SECRET"});
+    const x5 = yield I.ext({"kind": "pluginConfig", "name": "vision"});
+    const x6 = yield I.resource(payload("dsh/qqbot/root.cjs"), [{"events": ["system-prompt/assemble", "session/event", "agent/assistant-stream", "approval/request"], "injects": ["webServer"], "tools": ["qqbot_send_file", "qqbot_describe_image"]}, {"agents": x2, "config": x1, "envAppId": x3, "envAppSecret": x4}]);
+    yield I.provide("qqbot", {"engine": x6});
+    yield I.spawn(edsl_qqbot_routes);
+    yield I.spawn(edsl_qqbot_events);
+    yield I.spawn(edsl_qqbot_questions);
+    yield I.spawn(edsl_qqbot_send_file);
+    yield I.spawn(edsl_qqbot_services);
+    if ((x5 != null)) {
+      if ((x5["enabled"] === true)) {
+        if ((x5["provider"] != null)) {
+          if ((!(x5["provider"] === ""))) {
+            if ((x5["model"] != null)) {
+              if ((!(x5["model"] === ""))) {
+                yield I.spawn(edsl_qqbot_describe_image);
+                return;
+              } else {
+                return;
+              }
+            } else {
+              return;
+            }
+          } else {
+            return;
+          }
+        } else {
+          return;
+        }
+      } else {
+        return;
+      }
+    } else {
+      return;
+    }
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen, edsl_qqbot_routes, edsl_qqbot_events, edsl_qqbot_questions, edsl_qqbot_send_file, edsl_qqbot_describe_image, edsl_qqbot_services, edsl_qqbot };
 //# sourceMappingURL=dsh.js.map

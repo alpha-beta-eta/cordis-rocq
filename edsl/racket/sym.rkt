@@ -199,7 +199,7 @@
                                             (format "~a: ~a" (json-str (car kv)) ((cdr kv) g)))
                                           ", ") "}")))
        (λ (es) (λ (g) (string-append "[" (string-join (for/list ([e es]) (e g)) ", ") "]")))
-       (λ (e) (λ (g) (format "(~a !== null)" (e g))))
+       (λ (e) (λ (g) (format "(~a != null)" (e g))))
        (λ (path args) (λ (g) (format "I.lazy(~a, [~a])" (json-str path)
                                      (string-join (for/list ([a args]) (a g)) ", "))))
        (λ (a b) (λ (g) (format "(~a === ~a)" (a g) (b g))))

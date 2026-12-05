@@ -200,3 +200,11 @@ if [ -f "${IMAGEGEN_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-image-gen/0.11
 else
   echo "(跳过: 没有找到原插件 dsh-image-gen@0.11.4, 设 PLUGINS_ROOT 或 IMAGEGEN_ORIG)"
 fi
+
+echo "### @tencent-connect/dsh-qqbot 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩, QQ 一侧是回环上的假网关)"
+# 原插件要连同依赖装好 (发布包里没有 node_modules): npm install @tencent-connect/dsh-qqbot@0.5.5 到 ~/.cache/cordis-check/qqbot-orig
+if [ -f "${QQBOT_ORIG:-$HOME/.cache/cordis-check/qqbot-orig/node_modules/@tencent-connect/dsh-qqbot/lib/index.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/qqbot.mjs )
+else
+  echo "(跳过: 没有找到装好的原插件 @tencent-connect/dsh-qqbot@0.5.5, 见 edsl/test/qqbot.mjs 开头, 或设 QQBOT_ORIG)"
+fi
