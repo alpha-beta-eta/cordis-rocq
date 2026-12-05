@@ -27,6 +27,7 @@
 | `dsh/skills/` | @michengai/dsh-skills-manager 1.5.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`),调用期读的服务与 `events` 的发射器经 live 子 fiber 与 `part.cjs` 交给原插件的闭包 (含 `ctx.emit`),工具连同守卫、全局 provider、48 条路由各一个子 fiber,每个 agent 上的 provider 随外层;定义逐字段取自原插件(见 docs/EDSL.md 10.42);在真实宿主上与原插件对照:`checker/real/run-skills.sh` |
 | `dsh/onebot/` | dsh-onebot-qq 0.11.0 主条目的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次并当场启动它的 effect (OneBot 连接与聊天桥, `root.cjs`),配置是经 `pluginConfig` 读到的条目配置 (用原插件的 Config 解析);调用期的服务经 live 子 fiber 与 `part.cjs` 交给桥 (桥构造时存下的是转发对象);两个监听器由程序登记 (见 docs/EDSL.md 10.43);在真实宿主上与原插件对照:`checker/real/run-onebot.sh` |
 | `dsh/genui/` | dsh-genui 0.3.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次,经它自己的档位端点取出三档提示文本与静态路由 (`root.cjs`);档位是经外部读取 `pluginConfig` 读的条目配置 (volatile 字段),提示段、静态路由、档位端点各一个子 fiber,端点经可选的 settings 写回 (`part.cjs`、`payload.cjs`,见 docs/EDSL.md 10.45);在真实宿主上与原插件对照:`checker/real/run-genui.sh` |
+| `dsh/imagegen/` | dsh-image-gen 0.11.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`,配置经 `liveConfig` 在调用期读),六个工具经 `{ name, define }` 各一个子 fiber,五个 `ctx.inject` 回调各一个子 fiber 在自己的视图里重放 (`sub.cjs`,回调里对根 ctx 的 inject 落在这个子 fiber 上);订阅登录起的 OAuth 回调服务器归外层资源,卸载时关掉 (见 docs/EDSL.md 10.46);在真实宿主上与原插件对照:`checker/real/run-imagegen.sh` |
 | `dsh/gen-region.rkt` | 上面两个生成器共用的部分:把生成的文本写进源文件里整行标记圈出的段落;`--check` 只核对(`check.sh` 用它查手改) |
 | `dsh/demo/` | 用 EDSL 写的演示 dsh 插件(程序在 `racket/dsh.rkt`,装的是生成的 JS);在真实宿主上运行:`checker/real/run.sh edsl-demo scenarios/edsl-demo.json link:<本目录的绝对路径>` |
 | `payload/` | 测试用的载荷 |
@@ -64,6 +65,7 @@
 | `test/skills.mjs` | skills-manager 改写在真实 Cordis 上(宿主服务是桩):登记、工具定义与原插件逐字段相同、建技能后经发射器发 commands/change、守卫经调用期读的 sandboxPolicy 放行且它出现只重载 live、agent 来去时 provider 跟着、tools/skills/connection 消失各只停对应子 fiber、卸载无残留、工具名被占只坏工具(原插件整个 FAILED) |
 | `test/onebot.mjs` | onebot-qq 改写在真实 Cordis 上 (宿主服务是桩, NapCat 是本地的 WebSocket 服务, 要 `OB_ORIG`):按条目配置连 NapCat、斜杠命令经原插件的桥回复、llm 换实例只重载 live 且连接不断、llm 消失时命令照常回复、agents 换实例外层重载连接重建、改配置整个重载连到新 NapCat、卸载无残留、原插件在 llm 换实例时断开重连 |
 | `test/genui.mjs` | genui 改写在真实 Cordis 上 (宿主服务是桩, settings 像 loader 那样提交 volatile 字段, 原插件在 `PLUGINS_ROOT` 或 `GENUI_ORIG`):段与路由相同、POST 改档位只重载提示子 fiber、settings 离开再回来 (C3)、没有 settings 答 503、配置里已有的档位 (原插件不认)、systemPrompt 重启只重载提示、段名被占只坏提示、卸载无残留 |
+| `test/imagegen.mjs` | image-gen 改写在真实 Cordis 上 (宿主服务是桩, tools 与 systemPrompt 的登记 owned, 原插件在 `PLUGINS_ROOT` 或 `IMAGEGEN_ORIG`):工具定义、路由、上下文与监听器相同、volatile 配置热更新、systemPrompt 换实例时原插件的 credentials 监听器累积 (改写不)、tools 换实例只重载工具、准入检查、卸载后原插件的 OAuth 回调服务器还在听 (改写关掉)、工具名被占只坏那个工具、卸载无残留 |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
 | `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 自带的版本,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |

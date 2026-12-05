@@ -32,3 +32,5 @@
 
 **最高层**：宿主 1；客户端 1 (S1 △ 需标注)。宿主卡在 R2 (OAuth 回调服务器不登记) 与 R1 (嵌套 inject 挂错 ctx)。
 **升级路径**：(1) `:32605` 改为 `promptCtx.inject` 或直接删掉 (credentials 已注入)；`installSection` 传 `settingsCtx` → R1 ✓；(2) OAuth 回调服务器的 `close` 用 `ctx.effect` 登记 (或接一个随 fiber abort 的 signal) → R2 ✓，宿主到 2；(3) 工具名加前缀 → R3 ✓。若 `installSection` 的逆与状态无关，宿主可到 3。客户端把 `configForms`/`settingsScope` 的二选一改成两个静态 `ctx.inject` 子 fiber，可去掉 C2 ✗。
+
+**EDSL 改写** (docs/EDSL.md 10.46)：宿主半侧按升级路径 (1)(2) 改写，不改原插件：回调重放时对根 ctx 的 inject 落在那个子 fiber 上 (R1)，订阅登录的回调服务器记在外层资源上、卸载时按原插件自己的协议关掉 (R2)。R2 在真实宿主上复现；R1 在桩宿主上复现，真实宿主上被 tools 对 systemPrompt 的依赖盖住 (checker/FINDINGS.md)。

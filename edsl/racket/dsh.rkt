@@ -2142,3 +2142,150 @@
   (spawn edsl-genui-prompt)
   (spawn edsl-genui-runtime)
   (spawn edsl-genui-api))
+
+;; dsh-image-gen 0.11.4 宿主半侧的改写 (docs/EDSL.md 10.46, 业务逻辑原样取自发布包, edsl/dsh/imagegen). 原插件一个 fiber 里
+;; (inject tools、attachments、credentials) 建订阅管理器与画布镜像、登记六个工具, 再用五个 ctx.inject 回调接 settings、
+;; connection (准入检查)、webServer (19 条路由)、systemPrompt (两段动态上下文, 回调里又在根 ctx 上 inject credentials 挂两个
+;; 监听器)、webServer (工作台与灵感库). 这里 apply 只在外层跑一次 (它当时读的 attachments、credentials 是外层的依赖, 配置经
+;; liveConfig 在调用期读, 与原插件读 volatile 引用相同), 句柄经私有键 imagegen 交给子 fiber: 每个工具一个, 每个 inject 回调
+;; 一个 (在自己的视图里重放, 回调里对根 ctx 的 inject 落在这个子 fiber 上). 订阅登录起的 OAuth 回调服务器记在外层的资源上,
+;; 卸载时关掉. 工具经 { name, define } 登记, 定义由载荷原样取自原插件 (宿主核对名字), 程序里写出的是工具名.
+
+(define-plugin edsl-image-gen-canvas-state
+  #:host dsh
+  #:local (imagegen)
+  #:inject (tools)
+  (r <- read imagegen)
+  (put tools (record [name "canvas_state"] [define (js "dsh/imagegen/payload.cjs" "tool" (field r engine) "canvas_state")])))
+
+(define-plugin edsl-image-gen-view-canvas
+  #:host dsh
+  #:local (imagegen)
+  #:inject (tools)
+  (r <- read imagegen)
+  (put tools (record [name "view_canvas"] [define (js "dsh/imagegen/payload.cjs" "tool" (field r engine) "view_canvas")])))
+
+(define-plugin edsl-image-gen-generate-image
+  #:host dsh
+  #:local (imagegen)
+  #:inject (tools)
+  (r <- read imagegen)
+  (put tools (record [name "generate_image"] [define (js "dsh/imagegen/payload.cjs" "tool" (field r engine) "generate_image")])))
+
+(define-plugin edsl-image-gen-generate-images
+  #:host dsh
+  #:local (imagegen)
+  #:inject (tools)
+  (r <- read imagegen)
+  (put tools (record [name "generate_images"] [define (js "dsh/imagegen/payload.cjs" "tool" (field r engine) "generate_images")])))
+
+(define-plugin edsl-image-gen-edit-image
+  #:host dsh
+  #:local (imagegen)
+  #:inject (tools)
+  (r <- read imagegen)
+  (put tools (record [name "edit_image"] [define (js "dsh/imagegen/payload.cjs" "tool" (field r engine) "edit_image")])))
+
+(define-plugin edsl-image-gen-find-inspiration
+  #:host dsh
+  #:local (imagegen)
+  #:inject (tools)
+  (r <- read imagegen)
+  (put tools (record [name "find_inspiration"] [define (js "dsh/imagegen/payload.cjs" "tool" (field r engine) "find_inspiration")])))
+
+(define-plugin edsl-image-gen-settings
+  #:host dsh
+  #:local (imagegen)
+  #:inject (settings)
+  (r <- read imagegen)
+  (s <- read settings)
+  (h <- resource "dsh/imagegen/sub.cjs" (field r engine) "settings" 0
+       (record [routes (list)] [contexts (list)] [events (list)] [nested (list)])
+       (record [settings s])))
+
+(define-plugin edsl-image-gen-admission
+  #:host dsh
+  #:local (imagegen)
+  #:inject (connection)
+  (r <- read imagegen)
+  (c <- read connection)
+  (h <- resource "dsh/imagegen/sub.cjs" (field r engine) "connection" 0
+       (record [routes (list)] [contexts (list)] [events (list)] [nested (list)])
+       (record [connection c])))
+
+(define-plugin edsl-image-gen-routes
+  #:host dsh
+  #:local (imagegen)
+  #:inject (webServer)
+  (r <- read imagegen)
+  (h <- resource "dsh/imagegen/sub.cjs" (field r engine) "webServer" 0
+       (record [routes (list "exact /plugins/dsh-image-gen/subscription-login" "exact /plugins/dsh-image-gen/subscription-status" "exact /plugins/dsh-image-gen/settings-health" "exact /plugins/dsh-image-gen/image" "exact /plugins/dsh-image-gen/thumb" "exact /plugins/dsh-image-gen/preview" "exact /plugins/dsh-image-gen/import" "exact /plugins/dsh-image-gen/zip" "exact /plugins/dsh-image-gen/zip/progress" "exact /plugins/dsh-image-gen/zip/cancel" "exact /plugins/dsh-image-gen/vault" "exact /plugins/dsh-image-gen/vault-refs" "exact /plugins/dsh-image-gen/vault-delete" "exact /plugins/dsh-image-gen/storage-stats" "exact /plugins/dsh-image-gen/delete" "exact /plugins/dsh-image-gen/save-workspace" "exact /plugins/dsh-image-gen/test" "exact /plugins/dsh-image-gen/canvas-state" "exact /plugins/dsh-image-gen/canvas-asset")] [contexts (list)] [events (list)] [nested (list)])
+       (record))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/subscription-login"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/subscription-login")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/subscription-status"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/subscription-status")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/settings-health"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/settings-health")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/image"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/image")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/thumb"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/thumb")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/preview"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/preview")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/import"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/import")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/zip"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/zip")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/zip/progress"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/zip/progress")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/zip/cancel"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/zip/cancel")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/vault"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/vault")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/vault-refs"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/vault-refs")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/vault-delete"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/vault-delete")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/storage-stats"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/storage-stats")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/delete"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/delete")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/save-workspace"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/save-workspace")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/test"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/test")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/canvas-state"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/canvas-state")]))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/canvas-asset"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/canvas-asset")])))
+
+(define-plugin edsl-image-gen-studio
+  #:host dsh
+  #:local (imagegen)
+  #:inject (webServer)
+  (r <- read imagegen)
+  (h <- resource "dsh/imagegen/sub.cjs" (field r engine) "webServer" 1
+       (record [routes (list "exact /plugins/dsh-image-gen/studio" "prefix /plugins/dsh-image-gen/inspiration")] [contexts (list)] [events (list)] [nested (list)])
+       (record))
+  (put webServer (record [kind "exact"] [path "/plugins/dsh-image-gen/studio"] [handler (js "dsh/imagegen/payload.cjs" "route" h "exact" "/plugins/dsh-image-gen/studio")]))
+  (put webServer (record [kind "prefix"] [path "/plugins/dsh-image-gen/inspiration"] [handler (js "dsh/imagegen/payload.cjs" "route" h "prefix" "/plugins/dsh-image-gen/inspiration")])))
+
+(define-plugin edsl-image-gen-prompt
+  #:host dsh
+  #:local (imagegen)
+  #:inject (systemPrompt credentials events)
+  (r <- read imagegen)
+  (c <- read credentials)
+  (h <- resource "dsh/imagegen/sub.cjs" (field r engine) "systemPrompt" 0
+       (record [routes (list)] [contexts (list "dsh-image-gen:image-defaults" "dsh-image-gen:canvas")] [events (list "credentials/reference-updated" "credentials/record-updated")] [nested (list "credentials")])
+       (record [credentials c]))
+  (put systemPrompt (record [context "dsh-image-gen:image-defaults"] [define (js "dsh/imagegen/payload.cjs" "context" h "dsh-image-gen:image-defaults")]))
+  (put systemPrompt (record [context "dsh-image-gen:canvas"] [define (js "dsh/imagegen/payload.cjs" "context" h "dsh-image-gen:canvas")]))
+  (put events (record [event "credentials/reference-updated"] [handler (js "dsh/imagegen/payload.cjs" "listener" h "credentials/reference-updated")]))
+  (put events (record [event "credentials/record-updated"] [handler (js "dsh/imagegen/payload.cjs" "listener" h "credentials/record-updated")])))
+
+(define-plugin edsl-image-gen
+  #:host dsh
+  #:inject (attachments credentials liveConfig)
+  #:provide (imagegen)
+  (a <- read attachments)
+  (c <- read credentials)
+  (lc <- read liveConfig)
+  (e <- resource "dsh/imagegen/root.cjs"
+       (record [tools (list "canvas_state" "view_canvas" "generate_image" "generate_images" "edit_image" "find_inspiration")]
+               [injects (list "settings" "connection" "webServer" "systemPrompt" "webServer")])
+       (record [attachments a] [credentials c] [config lc]))
+  (provide imagegen (record [engine e]))
+  (spawn edsl-image-gen-canvas-state)
+  (spawn edsl-image-gen-view-canvas)
+  (spawn edsl-image-gen-generate-image)
+  (spawn edsl-image-gen-generate-images)
+  (spawn edsl-image-gen-edit-image)
+  (spawn edsl-image-gen-find-inspiration)
+  (spawn edsl-image-gen-settings)
+  (spawn edsl-image-gen-admission)
+  (spawn edsl-image-gen-routes)
+  (spawn edsl-image-gen-studio)
+  (spawn edsl-image-gen-prompt))

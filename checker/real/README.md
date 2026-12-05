@@ -98,6 +98,9 @@ sh run-context.sh
 # dsh-genui 0.3.4 与它宿主半侧的 EDSL 改写 (edsl/dsh/genui, docs/EDSL.md 10.45): 经档位端点改档位, settings 来回,
 # systemPrompt 重启, 条目配置里已有档位时重装, 段名被占; 场景由 make-genui.mjs 生成
 sh run-genui.sh
+# dsh-image-gen 0.11.4 与它宿主半侧的 EDSL 改写 (edsl/dsh/imagegen, docs/EDSL.md 10.46): systemPrompt 与 tools 重启,
+# 配置热更新, 订阅登录后停用 (看 OAuth 回调服务器), 工具名被占; 场景由 make-imagegen.mjs 生成
+sh run-imagegen.sh
 ```
 
 `run.sh` 依次做这几件事：

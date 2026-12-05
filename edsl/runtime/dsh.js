@@ -10,6 +10,8 @@
 //   tools      put({ name, description, parameters, output, execute, presentCall?, when? })
 //                → tools.register(def, { when }),owned(经调用者的 ctx.effect),同层重名抛错
 //              put({ guard })                  → tools.guard(guard):调度时的同步否决,owned
+//              put({ name, define })           → tools.register(define()),owned:define 交出完整的工具定义 (原插件
+//                                                defineTool 交出的那个),它的 name 必须是 name。程序里写出的是名字
 //              read 得到 tools 服务本身(载荷查询工具表用;登记一律经 put)
 //   webServer  put({ kind?, path, handler })  → webServer.register(route),kind 默认 exact;bare;重名抛错
 //              put({ upgrade, handler })       → webServer.registerUpgrade({ path: upgrade, handler });bare;重名抛错
@@ -33,7 +35,8 @@
 //   systemPrompt
 //              put({ name, define }) → systemPrompt.section(define()),owned;define 交出的段名必须是 name,
 //              或 name 加实例序号 ":n" (同一族段的第 n 个实例:宿主要求段名唯一,dsh-ops 的段按登记次序这样编号)。
-//              read 得到服务本身 (载荷用 getSectionOrder 算段的次序)
+//              put({ context, define }) → systemPrompt.context(define()),owned:动态上下文 (每次组装提示时调用 text),
+//              交出的名字必须是 context。read 得到服务本身 (载荷用 getSectionOrder 算段的次序)
 //   agentPresets
 //              put({ id, define }) → agentPresets.register(定义),owned (宿主交回 disposer 的 promise,撤销时调用)。
 //              define 交出定义或它的 promise,定义的 id 必须是 id。read 得到服务本身
@@ -49,6 +52,9 @@
 //              与 I.on 不同:I.on 的反应是子 fiber,效应入栈;这里的 handler 是载荷,只在调用期运行。
 //              read 得到发射器 { emit(name, ...args) } (见下面的 reads):载荷在调用期发宿主事件,读它的 fiber 卸载后即作废。
 //   pluginConfig 环境端口,只读:得到根插件条目的配置 (Cordis 交给 apply 的 config) 的拷贝。改了配置 Cordis 重启根插件。
+//   liveConfig 环境端口,只读:得到 { current() },载荷在调用期取根插件条目当时的配置 (volatile 字段取出值的拷贝)。
+//              loader 就地提交 volatile 字段时不重挂,current() 读到新值;读它的 fiber 卸载后调用即抛错。
+//              这是载荷在调用期读外部状态,不进程序的分支 (要按配置分支,用外部读取 pluginConfig,docs/EDSL.md 10.45、10.46)
 //   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
@@ -98,6 +104,11 @@ defineTargets("dsh", table, {
 const puts = {
   tools(tools, value) {
     if (value.guard !== undefined) return tools.guard(value.guard);
+    if (value.define !== undefined) {
+      const def = value.define();
+      if (def?.name !== value.name) throw new Error(`tools: the tool is ${def?.name}, the program says ${value.name}`);
+      return tools.register(def);
+    }
     const { when, ...def } = value;
     return tools.register(def, when === undefined ? {} : { when });
   },
@@ -158,6 +169,10 @@ const puts = {
   },
   systemPrompt(prompt, value) {
     const def = value.define();
+    if ("context" in value) {
+      if (def?.name !== value.context) throw new Error(`systemPrompt: the context is ${def?.name}, the program says ${value.context}`);
+      return prompt.context(def);
+    }
     // 段名是 name,或 name 加实例序号 ":n" (同一族的第 n 个实例,宿主要求段名唯一;dsh-ops 这样编号)
     const named = typeof def?.name === "string" && (def.name === value.name || /^:\d+$/.test(def.name.slice(value.name.length)) && def.name.startsWith(value.name));
     if (!named) throw new Error(`systemPrompt: the section is ${def?.name}, the program says ${value.name}`);
@@ -170,9 +185,24 @@ const puts = {
 // 发出的事件对别的插件 (含 EDSL 插件的 on) 是外部输入,演算里就是事件序列里的一项,不改生命周期。
 // pluginConfig 交读它的 fiber 所在的根插件收到的 Cordis 配置 (条目的 config) 的一份拷贝: 配置是外部世界的一部分,
 // 读它是外部读取 (10.35); 改了配置 Cordis 重启根插件, 即换了世界. spawn 出的子 fiber 没有自己的配置, 读到 {}.
+// liveConfig 交 { current() }: 调用期取同一个 config 对象当时的值 (loader 就地提交 volatile 字段, 引用取出值).
+const plainConfig = (v) => {
+  if (v !== null && typeof v === "object" && typeof v.get === "function" && !Array.isArray(v)) return plainConfig(v.get());
+  if (Array.isArray(v)) return v.map(plainConfig);
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainConfig(x)]));
+  return v;
+};
 const reads = {
   pluginConfig(_, _ctx, config) {
     return structuredClone(config ?? {});
+  },
+  liveConfig(_, ctx, config) {
+    return Object.freeze({
+      current() {
+        if (ctx.fiber?.uid === null) throw new Error("liveConfig: read after the reading fiber was disposed");
+        return plainConfig(config ?? {});
+      },
+    });
   },
   events(_, ctx) {
     return Object.freeze({

@@ -1556,4 +1556,226 @@ const edsl_genui = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui };
+const edsl_image_gen_canvas_state = {
+  name: "edsl-image-gen-canvas-state",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    yield I.put("tools", {"name": "canvas_state", "define": I.lazy("dsh/imagegen/payload.cjs", ["tool", x1["engine"], "canvas_state"])});
+    return;
+  },
+};
+
+const edsl_image_gen_view_canvas = {
+  name: "edsl-image-gen-view-canvas",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    yield I.put("tools", {"name": "view_canvas", "define": I.lazy("dsh/imagegen/payload.cjs", ["tool", x1["engine"], "view_canvas"])});
+    return;
+  },
+};
+
+const edsl_image_gen_generate_image = {
+  name: "edsl-image-gen-generate-image",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    yield I.put("tools", {"name": "generate_image", "define": I.lazy("dsh/imagegen/payload.cjs", ["tool", x1["engine"], "generate_image"])});
+    return;
+  },
+};
+
+const edsl_image_gen_generate_images = {
+  name: "edsl-image-gen-generate-images",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    yield I.put("tools", {"name": "generate_images", "define": I.lazy("dsh/imagegen/payload.cjs", ["tool", x1["engine"], "generate_images"])});
+    return;
+  },
+};
+
+const edsl_image_gen_edit_image = {
+  name: "edsl-image-gen-edit-image",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    yield I.put("tools", {"name": "edit_image", "define": I.lazy("dsh/imagegen/payload.cjs", ["tool", x1["engine"], "edit_image"])});
+    return;
+  },
+};
+
+const edsl_image_gen_find_inspiration = {
+  name: "edsl-image-gen-find-inspiration",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    yield I.put("tools", {"name": "find_inspiration", "define": I.lazy("dsh/imagegen/payload.cjs", ["tool", x1["engine"], "find_inspiration"])});
+    return;
+  },
+};
+
+const edsl_image_gen_settings = {
+  name: "edsl-image-gen-settings",
+  host: "dsh",
+  inject: ["settings"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    const x2 = yield I.read("settings");
+    const x3 = yield I.resource(payload("dsh/imagegen/sub.cjs"), [x1["engine"], "settings", 0, {"routes": [], "contexts": [], "events": [], "nested": []}, {"settings": x2}]);
+    return;
+  },
+};
+
+const edsl_image_gen_admission = {
+  name: "edsl-image-gen-admission",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.resource(payload("dsh/imagegen/sub.cjs"), [x1["engine"], "connection", 0, {"routes": [], "contexts": [], "events": [], "nested": []}, {"connection": x2}]);
+    return;
+  },
+};
+
+const edsl_image_gen_routes = {
+  name: "edsl-image-gen-routes",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    const x2 = yield I.resource(payload("dsh/imagegen/sub.cjs"), [x1["engine"], "webServer", 0, {"routes": ["exact /plugins/dsh-image-gen/subscription-login", "exact /plugins/dsh-image-gen/subscription-status", "exact /plugins/dsh-image-gen/settings-health", "exact /plugins/dsh-image-gen/image", "exact /plugins/dsh-image-gen/thumb", "exact /plugins/dsh-image-gen/preview", "exact /plugins/dsh-image-gen/import", "exact /plugins/dsh-image-gen/zip", "exact /plugins/dsh-image-gen/zip/progress", "exact /plugins/dsh-image-gen/zip/cancel", "exact /plugins/dsh-image-gen/vault", "exact /plugins/dsh-image-gen/vault-refs", "exact /plugins/dsh-image-gen/vault-delete", "exact /plugins/dsh-image-gen/storage-stats", "exact /plugins/dsh-image-gen/delete", "exact /plugins/dsh-image-gen/save-workspace", "exact /plugins/dsh-image-gen/test", "exact /plugins/dsh-image-gen/canvas-state", "exact /plugins/dsh-image-gen/canvas-asset"], "contexts": [], "events": [], "nested": []}, {}]);
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/subscription-login", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/subscription-login"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/subscription-status", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/subscription-status"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/settings-health", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/settings-health"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/image", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/image"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/thumb", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/thumb"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/preview", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/preview"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/import", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/import"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/zip", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/zip"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/zip/progress", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/zip/progress"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/zip/cancel", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/zip/cancel"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/vault", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/vault"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/vault-refs", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/vault-refs"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/vault-delete", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/vault-delete"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/storage-stats", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/storage-stats"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/delete", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/delete"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/save-workspace", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/save-workspace"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/test", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/test"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/canvas-state", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/canvas-state"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/canvas-asset", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/canvas-asset"])});
+    return;
+  },
+};
+
+const edsl_image_gen_studio = {
+  name: "edsl-image-gen-studio",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    const x2 = yield I.resource(payload("dsh/imagegen/sub.cjs"), [x1["engine"], "webServer", 1, {"routes": ["exact /plugins/dsh-image-gen/studio", "prefix /plugins/dsh-image-gen/inspiration"], "contexts": [], "events": [], "nested": []}, {}]);
+    yield I.put("webServer", {"kind": "exact", "path": "/plugins/dsh-image-gen/studio", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "exact", "/plugins/dsh-image-gen/studio"])});
+    yield I.put("webServer", {"kind": "prefix", "path": "/plugins/dsh-image-gen/inspiration", "handler": I.lazy("dsh/imagegen/payload.cjs", ["route", x2, "prefix", "/plugins/dsh-image-gen/inspiration"])});
+    return;
+  },
+};
+
+const edsl_image_gen_prompt = {
+  name: "edsl-image-gen-prompt",
+  host: "dsh",
+  inject: ["systemPrompt", "credentials", "events"],
+  local: ["imagegen"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("imagegen");
+    const x2 = yield I.read("credentials");
+    const x3 = yield I.resource(payload("dsh/imagegen/sub.cjs"), [x1["engine"], "systemPrompt", 0, {"routes": [], "contexts": ["dsh-image-gen:image-defaults", "dsh-image-gen:canvas"], "events": ["credentials/reference-updated", "credentials/record-updated"], "nested": ["credentials"]}, {"credentials": x2}]);
+    yield I.put("systemPrompt", {"context": "dsh-image-gen:image-defaults", "define": I.lazy("dsh/imagegen/payload.cjs", ["context", x3, "dsh-image-gen:image-defaults"])});
+    yield I.put("systemPrompt", {"context": "dsh-image-gen:canvas", "define": I.lazy("dsh/imagegen/payload.cjs", ["context", x3, "dsh-image-gen:canvas"])});
+    yield I.put("events", {"event": "credentials/reference-updated", "handler": I.lazy("dsh/imagegen/payload.cjs", ["listener", x3, "credentials/reference-updated"])});
+    yield I.put("events", {"event": "credentials/record-updated", "handler": I.lazy("dsh/imagegen/payload.cjs", ["listener", x3, "credentials/record-updated"])});
+    return;
+  },
+};
+
+const edsl_image_gen = {
+  name: "edsl-image-gen",
+  host: "dsh",
+  inject: ["attachments", "credentials", "liveConfig"],
+  local: [],
+  optional: [],
+  provide: ["imagegen"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("attachments");
+    const x2 = yield I.read("credentials");
+    const x3 = yield I.read("liveConfig");
+    const x4 = yield I.resource(payload("dsh/imagegen/root.cjs"), [{"tools": ["canvas_state", "view_canvas", "generate_image", "generate_images", "edit_image", "find_inspiration"], "injects": ["settings", "connection", "webServer", "systemPrompt", "webServer"]}, {"attachments": x1, "credentials": x2, "config": x3}]);
+    yield I.provide("imagegen", {"engine": x4});
+    yield I.spawn(edsl_image_gen_canvas_state);
+    yield I.spawn(edsl_image_gen_view_canvas);
+    yield I.spawn(edsl_image_gen_generate_image);
+    yield I.spawn(edsl_image_gen_generate_images);
+    yield I.spawn(edsl_image_gen_edit_image);
+    yield I.spawn(edsl_image_gen_find_inspiration);
+    yield I.spawn(edsl_image_gen_settings);
+    yield I.spawn(edsl_image_gen_admission);
+    yield I.spawn(edsl_image_gen_routes);
+    yield I.spawn(edsl_image_gen_studio);
+    yield I.spawn(edsl_image_gen_prompt);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen };

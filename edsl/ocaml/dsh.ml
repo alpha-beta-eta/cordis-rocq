@@ -70,6 +70,7 @@ let profileContext : ([> `ProfileContext ], read_cap) Port.t = Port.v ~host "pro
 let loader : ([> `Loader ], read_cap) Port.t = Port.v ~host "loader"
 let userQuestions : ([> `UserQuestions ], read_cap) Port.t = Port.v ~host "userQuestions"
 let pluginConfig : ([> `PluginConfig ], read_cap) Port.t = Port.v ~host "pluginConfig"
+let liveConfig : ([> `LiveConfig ], read_cap) Port.t = Port.v ~host "liveConfig"
 
 (* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
@@ -108,6 +109,9 @@ module Make (S : Sym.S) = struct
          ("execute", execute) ]
       @ opt "presentCall" present_call @ opt "when" when_)
 
+  (* tools: { name, define }, define 交出完整的工具定义的载荷 thunk *)
+  let tool_def ~name ~define : tool arg = shaped [ ("name", name); ("define", define) ]
+
   (* skills: { provider } —— 全局层上的技能 provider (registerProvider 的参数) *)
   let skill_provider f : skill_provider arg = shaped [ ("provider", f) ]
 
@@ -145,6 +149,9 @@ module Make (S : Sym.S) = struct
 
   (* systemPrompt: { name, define }, define 是交出段定义的载荷 thunk *)
   let section ~name ~define : section arg = shaped [ ("name", name); ("define", define) ]
+
+  (* systemPrompt: { context, define }, 动态上下文 (systemPrompt.context), define 交出 { name, order, text } *)
+  let context ~name ~define : section arg = shaped [ ("context", name); ("define", define) ]
 
   (* agentPresets: { id, define }, define 交出预设定义 (或它的 promise) 的载荷 thunk *)
   let preset ~id ~define : preset arg = shaped [ ("id", id); ("define", define) ]

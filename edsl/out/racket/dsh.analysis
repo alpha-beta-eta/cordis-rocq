@@ -69,6 +69,18 @@ edsl-genui-prompt: paths=27 maxlen=8 read=(genui) read?=() put=(systemPrompt) pr
 edsl-genui-runtime: paths=1 maxlen=3 read=(genui) read?=() put=(webServer) provide=() spawn=() OK
 edsl-genui-api: paths=4 maxlen=7 read=(genui) read?=(settings) put=(webServer) provide=() spawn=() OK
 edsl-genui: paths=3 maxlen=7 read=() read?=() put=() provide=(genui) spawn=(edsl-genui-api edsl-genui-prompt edsl-genui-runtime) OK
+edsl-image-gen-canvas-state: paths=1 maxlen=2 read=(imagegen) read?=() put=(tools) provide=() spawn=() OK
+edsl-image-gen-view-canvas: paths=1 maxlen=2 read=(imagegen) read?=() put=(tools) provide=() spawn=() OK
+edsl-image-gen-generate-image: paths=1 maxlen=2 read=(imagegen) read?=() put=(tools) provide=() spawn=() OK
+edsl-image-gen-generate-images: paths=1 maxlen=2 read=(imagegen) read?=() put=(tools) provide=() spawn=() OK
+edsl-image-gen-edit-image: paths=1 maxlen=2 read=(imagegen) read?=() put=(tools) provide=() spawn=() OK
+edsl-image-gen-find-inspiration: paths=1 maxlen=2 read=(imagegen) read?=() put=(tools) provide=() spawn=() OK
+edsl-image-gen-settings: paths=1 maxlen=3 read=(imagegen settings) read?=() put=() provide=() spawn=() OK
+edsl-image-gen-admission: paths=1 maxlen=3 read=(connection imagegen) read?=() put=() provide=() spawn=() OK
+edsl-image-gen-routes: paths=1 maxlen=21 read=(imagegen) read?=() put=(webServer) provide=() spawn=() OK
+edsl-image-gen-studio: paths=1 maxlen=4 read=(imagegen) read?=() put=(webServer) provide=() spawn=() OK
+edsl-image-gen-prompt: paths=1 maxlen=7 read=(credentials imagegen) read?=() put=(events systemPrompt) provide=() spawn=() OK
+edsl-image-gen: paths=1 maxlen=16 read=(attachments credentials liveConfig) read?=() put=() provide=(imagegen) spawn=(edsl-image-gen-admission edsl-image-gen-canvas-state edsl-image-gen-edit-image edsl-image-gen-find-inspiration edsl-image-gen-generate-image edsl-image-gen-generate-images edsl-image-gen-prompt edsl-image-gen-routes edsl-image-gen-settings edsl-image-gen-studio edsl-image-gen-view-canvas) OK
 rank edsl-agent-compare = 0
 rank edsl-agent-compare-ab = 1
 rank edsl-agent-compare-api = 1
@@ -107,6 +119,18 @@ rank edsl-genui = 0
 rank edsl-genui-api = 1
 rank edsl-genui-prompt = 1
 rank edsl-genui-runtime = 1
+rank edsl-image-gen = 0
+rank edsl-image-gen-admission = 1
+rank edsl-image-gen-canvas-state = 1
+rank edsl-image-gen-edit-image = 1
+rank edsl-image-gen-find-inspiration = 1
+rank edsl-image-gen-generate-image = 1
+rank edsl-image-gen-generate-images = 1
+rank edsl-image-gen-prompt = 1
+rank edsl-image-gen-routes = 1
+rank edsl-image-gen-settings = 1
+rank edsl-image-gen-studio = 1
+rank edsl-image-gen-view-canvas = 1
 rank edsl-onebot-qq = 0
 rank edsl-onebot-qq-live = 1
 rank edsl-ops = 0

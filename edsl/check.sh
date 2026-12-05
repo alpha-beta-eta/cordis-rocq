@@ -193,3 +193,10 @@ if [ -f "${GENUI_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-genui/0.3.4/packa
 else
   echo "(跳过: 没有找到原插件 dsh-genui@0.3.4, 设 PLUGINS_ROOT 或 GENUI_ORIG)"
 fi
+
+echo "### dsh-image-gen 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 订阅登录一项在 1455 端口起原插件的 OAuth 回调服务器)"
+if [ -f "${IMAGEGEN_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-image-gen/0.11.4/package/lib/index.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/imagegen.mjs )
+else
+  echo "(跳过: 没有找到原插件 dsh-image-gen@0.11.4, 设 PLUGINS_ROOT 或 IMAGEGEN_ORIG)"
+fi

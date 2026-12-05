@@ -251,6 +251,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-plugin-wallpaper-engine | 九行一族、给子包行提供服务、启动自检 | 主行能写;已改写(10.41),服务经 `hostServices`,五族路由各一个子 fiber;八个子包行照旧 |
 | dsh-skills-manager | 调用期 `ctx.emit`、每个 agent 上的 provider、48 条路由 | 能写;宿主半侧已改写(10.42),要 `events` 的发射器与 `skills` 的 put |
 | dsh-onebot-qq | 十个硬依赖、条目配置、对外连接 (正向 WS 或反向监听) | 主条目能写;已改写(10.43),配置经 `pluginConfig` 读,调用期的服务进 live,连接与桥在外层;设置页那一行照旧 |
+| dsh-image-gen | 嵌套 inject 挂错 ctx (R1)、不归 fiber 的 OAuth 回调服务器 (R2)、全是 volatile 的配置 | 宿主半侧已改写(10.46),回调重放时根 ctx 的 inject 落在子 fiber 上,登录服务器归外层资源,配置经 liveConfig 调用期读 |
 | dsh-genui | 档位是插件状态 (C3)、volatile 配置 | 宿主半侧已改写(10.45),档位改由外部读取从条目配置读,volatile 更新只重载读了它的子 fiber |
 | dshmarket | 编排者 | 不在范围内 |
 
@@ -2369,6 +2370,66 @@ standard。另一处:段名被占后,原插件在占位撤掉、systemPrompt 重
 **没有做的。** 客户端半侧(浏览器里的自定义元素与样式)不在范围内。补丁把原条目 `genui` 停用、
 插入 `edsl-genui`,条目 id 不同,档位端点优先认 `edsl-genui` 的那一行。
 
+### 10.46 dsh-image-gen 宿主半侧的改写(2026-12-05)
+
+dsh-image-gen 0.11.4:给 DSH 加图像生成与编辑(Gemini、OpenAI 兼容、Seedream、DashScope、ComfyUI、订阅 OAuth 通道),外加
+画廊、无限画布工作台与灵感库。宿主半侧的 `apply(ctx, config)` 在一个 fiber 里(inject tools、attachments、credentials):
+建订阅管理器(OAuth 登录)与画布镜像,一个 effect 定期清理请求图片缓存,六个工具直接 `tools.register`;五个 `ctx.inject`
+回调:settings(健康检查;旧版 settings 还经 `installSection` 装设置节)、connection(宿主的准入检查)、webServer(19 条路由,
+含订阅登录与状态)、systemPrompt(两段动态上下文 `systemPrompt.context`)、webServer(工作台与灵感库两条路由)。配置的每个
+字段都是 volatile,原插件在调用期对引用 `.get()`,所以设置页的修改当场生效、不重挂。
+
+审计(docs/plugin-audit/dsh-image-gen.md)记的两处缺陷:
+
+- **R1**:systemPrompt 回调里在**根** ctx 上 `ctx.inject(["credentials"], …)`,子 fiber 挂在根上。systemPrompt 每换一次实例,
+  根上就多一个 credentials 子 fiber 和两份监听器(`credentials/reference-updated`、`credentials/record-updated`)。
+- **R2**:订阅登录在 HTTP 处理器里起固定端口(1455、56121、51121)的 OAuth 回调服务器,不归任何 fiber,插件卸载后最长还听
+  10 分钟。
+
+**宿主表。** 三处扩展,都是已有模式的照搬:
+
+- `tools` 多一种 put `{ name, define }`:`define` 交出完整的工具定义(原插件 `defineTool` 交出的那个),宿主核对名字。与
+  `systemPrompt` 的段、`sessionProjections`、`agentPresets` 相同:程序里写出的是名字,定义的内容由载荷交出。之前的改写把工具
+  定义逐字段写在程序里;这里六个工具的描述与参数模式很长,而且载荷的值一律是惰性的闭包,交不出数据,所以换成整份定义。
+- `systemPrompt` 多一种 put `{ context, define }`,登记动态上下文(`systemPrompt.context`,每次组装提示时调用 `text`)。
+- 环境端口 `liveConfig`,只读,得到 `{ current() }`:载荷在调用期取根插件条目当时的配置(volatile 引用取出值)。这是载荷在
+  调用期读外部状态,不进程序的分支;要按配置分支还是用外部读取 `pluginConfig`(10.45)。用 `pluginConfig` 的环境端口
+  (10.43)交拷贝的话,volatile 更新之后载荷读到的还是旧值,比原插件差。
+
+**结构。** 外层 `edsl-image-gen` 读 attachments、credentials(原插件 apply 当时就用,订阅管理器存下了它)与 liveConfig,
+在只记录的假 ctx 上跑一次 `apply`(交给它的 config 每个字段是 `{ get }`,调用期经 liveConfig 取值)。句柄经私有键 `imagegen`
+交给十一个子 fiber:每个工具一个(inject tools);每个 inject 回调一个,在自己的视图里重放回调(`sub.cjs`):
+
+- 回调运行期间,原插件对**根** ctx 的 `inject`、`effect` 落到这个子 fiber 上。systemPrompt 回调里的 credentials 于是随提示子
+  fiber 撤销,两个监听器由程序经 `events` 登记在提示子 fiber 上。这修掉 R1,而且不改原插件:根 ctx 本来就是改写交给它的假
+  ctx。
+- 订阅登录那条路由的处理器由载荷另包一层:回答里有授权地址时记下其中的 `redirect_uri`,外层资源释放时按原插件自己的协议
+  关掉那个服务器(向它发一个不带 code 的回调,原插件答错误页并 `close`)。这修掉 R2,也不打补丁。端口在这之间被别的进程
+  占去的话,这个回调会落到别人那里;只回环、不带 code,对方答错误即止。
+- 回调的返回值若是函数(connection、settings 的回调就是),当作清理。
+
+**测试。** `test/imagegen.mjs`(真实的 Cordis,宿主服务是桩;tools、systemPrompt 的登记像 dsh 那样经调用者的 `ctx.effect`,
+配置提交像 loader 那样经 cosmokit 的写入符号就地换引用的值,9 项):装上时工具定义逐字段相同、21 条路由、两段上下文与两个
+监听器相同;改 provider (volatile) 两边的上下文都换、工具与路由对象不换;systemPrompt 换实例三次,原插件 credentials 上的监听器
+累积到 4 份,改写始终 1 份;tools 换实例原插件整个重载、改写只重载工具;webServer 换实例两边都只重登记路由;要求宿主准入时
+connection 不在答 503、回来放行,两边相同;订阅登录后卸载,原插件的回调服务器还在听 1455,改写的关掉;工具名被占时原插件
+整个 FAILED、改写只坏那一个工具;卸载无残留、再装照常。原插件要在 `PLUGINS_ROOT/dsh-image-gen/0.11.4` 或 `IMAGEGEN_ORIG`,
+check.sh 在没有时跳过。
+
+变异检查:回调运行期间不把根 ctx 的 inject 落到子 fiber 上,提示子 fiber 的清单核对失败;释放时不关登录服务器,登录那一项
+失败。
+
+**真实宿主上的对照**(`checker/real/run-imagegen.sh`,checker/FINDINGS.md):正常路径一样(六个工具、21 条路由、两段上下文的
+长度);改 provider 两边都热更新、不重挂。R2 复现:订阅登录后停用条目,原插件的回调服务器与它的 10 分钟计时器还在
+(TCPServerWrap 2、Timeout 1),改写的关掉(回到 1、0)。R1 在这一版宿主上看不出来:tools 服务依赖 systemPrompt,
+systemPrompt 一换实例 tools 也换,原插件 inject 了 tools,整个条目重挂,泄漏的子 fiber 也随之撤掉;改写的外层不依赖 tools,
+只有工具与提示子 fiber 重来,路由不动。工具名被占时原插件整个 FAILED、路由全无,占位撤掉、tools 重启之后仍然 FAILED;改写
+只坏那一个工具,tools 重启后恢复。
+
+**没有做的。** 没有在真实宿主上调生成接口(要外部服务与密钥)与完成一次 OAuth 登录;客户端半侧不在范围内。旧版 settings
+的 `installSection(ctx, …)` 把根 ctx 交给宿主,在改写里落在 settings 子 fiber 上(同 R1 的修法),当前的宿主不走这条路,
+没有测。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -2446,7 +2507,7 @@ standard。另一处:段名被占后,原插件在占位撤掉、systemPrompt 重
 
 ### 13.4 改写的模式:演算没有说过
 
-10.38–10.43、10.45 的改写都建在这些模式上。
+10.38–10.43、10.45、10.46 的改写都建在这些模式上。
 
 - **live 子 fiber 把服务交给外层的闭包。** 子 fiber 经 `part.cjs` 把读到的服务放进外层资源的假 ctx 或转发对象(10.40、10.42、10.43),
   信息从子 fiber 流进父 fiber 的载荷状态。`HandleScope.v`(10.37)证的是反方向:子 fiber 用父 fiber 的句柄时句柄有效。

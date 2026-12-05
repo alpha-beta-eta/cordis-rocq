@@ -37,6 +37,7 @@ let skillman_k : [> `Skillman ] Key.t = Key.v "skillman"
 let onebot_k : [> `Onebot ] Key.t = Key.v "onebot"
 (* 外层 edsl-genui 私有地提供给三个子 fiber 的键: 原插件 apply 的资源句柄 *)
 let genui_k : [> `Genui ] Key.t = Key.v "genui"
+let imagegen_k : [> `Imagegen ] Key.t = Key.v "imagegen"
 
 module Make (S : Sym.S) = struct
   open S
@@ -1417,6 +1418,128 @@ module Make (S : Sym.S) = struct
         : (_, _, [ `Genui ]) prog)
 
 
+  (* dsh-image-gen 0.11.4 宿主半侧的改写 (docs/EDSL.md 10.46): apply 在外层跑一次, 每个工具、每个 inject 回调一个子 fiber,
+     订阅登录的回调服务器归外层的资源 (同 dsh.rkt) *)
+  let ip = "dsh/imagegen/payload.cjs"
+
+  let imagegen_canvas_state =
+    plugin ~name:"edsl-image-gen-canvas-state" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "canvas_state") ~define:(js ip [ str "tool"; field r "engine"; str "canvas_state" ])) done_)
+        : ([ `Imagegen | `Tools ], _, _) prog)
+
+  let imagegen_view_canvas =
+    plugin ~name:"edsl-image-gen-view-canvas" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "view_canvas") ~define:(js ip [ str "tool"; field r "engine"; str "view_canvas" ])) done_)
+        : ([ `Imagegen | `Tools ], _, _) prog)
+
+  let imagegen_generate_image =
+    plugin ~name:"edsl-image-gen-generate-image" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "generate_image") ~define:(js ip [ str "tool"; field r "engine"; str "generate_image" ])) done_)
+        : ([ `Imagegen | `Tools ], _, _) prog)
+
+  let imagegen_generate_images =
+    plugin ~name:"edsl-image-gen-generate-images" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "generate_images") ~define:(js ip [ str "tool"; field r "engine"; str "generate_images" ])) done_)
+        : ([ `Imagegen | `Tools ], _, _) prog)
+
+  let imagegen_edit_image =
+    plugin ~name:"edsl-image-gen-edit-image" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "edit_image") ~define:(js ip [ str "tool"; field r "engine"; str "edit_image" ])) done_)
+        : ([ `Imagegen | `Tools ], _, _) prog)
+
+  let imagegen_find_inspiration =
+    plugin ~name:"edsl-image-gen-find-inspiration" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "find_inspiration") ~define:(js ip [ str "tool"; field r "engine"; str "find_inspiration" ])) done_)
+        : ([ `Imagegen | `Tools ], _, _) prog)
+
+  let imagegen_settings =
+    plugin ~name:"edsl-image-gen-settings" ~inject:[] ~ports:[ Port.decl settings ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           read_port settings (fun s ->
+               resource "dsh/imagegen/sub.cjs"
+                 [ field r "engine"; str "settings"; int 0;
+                   record [ ("routes", list []); ("contexts", list []); ("events", list []); ("nested", list []) ];
+                   record [ ("settings", s) ] ]
+                 (fun _h ->
+                   done_)))
+        : ([ `Imagegen | `Settings ], _, _) prog)
+
+  let imagegen_admission =
+    plugin ~name:"edsl-image-gen-admission" ~inject:[] ~ports:[ Port.decl connection ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           read_port connection_view (fun c ->
+               resource "dsh/imagegen/sub.cjs"
+                 [ field r "engine"; str "connection"; int 0;
+                   record [ ("routes", list []); ("contexts", list []); ("events", list []); ("nested", list []) ];
+                   record [ ("connection", c) ] ]
+                 (fun _h ->
+                   done_)))
+        : ([ `Imagegen | `Connection ], _, _) prog)
+
+  let imagegen_routes =
+    plugin ~name:"edsl-image-gen-routes" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+               resource "dsh/imagegen/sub.cjs"
+                 [ field r "engine"; str "webServer"; int 0;
+                   record [ ("routes", list [ str "exact /plugins/dsh-image-gen/subscription-login"; str "exact /plugins/dsh-image-gen/subscription-status"; str "exact /plugins/dsh-image-gen/settings-health"; str "exact /plugins/dsh-image-gen/image"; str "exact /plugins/dsh-image-gen/thumb"; str "exact /plugins/dsh-image-gen/preview"; str "exact /plugins/dsh-image-gen/import"; str "exact /plugins/dsh-image-gen/zip"; str "exact /plugins/dsh-image-gen/zip/progress"; str "exact /plugins/dsh-image-gen/zip/cancel"; str "exact /plugins/dsh-image-gen/vault"; str "exact /plugins/dsh-image-gen/vault-refs"; str "exact /plugins/dsh-image-gen/vault-delete"; str "exact /plugins/dsh-image-gen/storage-stats"; str "exact /plugins/dsh-image-gen/delete"; str "exact /plugins/dsh-image-gen/save-workspace"; str "exact /plugins/dsh-image-gen/test"; str "exact /plugins/dsh-image-gen/canvas-state"; str "exact /plugins/dsh-image-gen/canvas-asset" ]); ("contexts", list []); ("events", list []); ("nested", list []) ];
+                   record [] ]
+                 (fun h ->
+                   (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/subscription-login") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/subscription-login" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/subscription-status") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/subscription-status" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/settings-health") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/settings-health" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/image") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/image" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/thumb") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/thumb" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/preview") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/preview" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/import") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/import" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/zip") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/zip" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/zip/progress") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/zip/progress" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/zip/cancel") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/zip/cancel" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/vault") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/vault" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/vault-refs") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/vault-refs" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/vault-delete") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/vault-delete" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/storage-stats") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/storage-stats" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/delete") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/delete" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/save-workspace") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/save-workspace" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/test") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/test" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/canvas-state") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/canvas-state" ]) ()) (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/canvas-asset") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/canvas-asset" ]) ()) done_)))))))))))))))))))))
+        : ([ `Imagegen | `WebServer ], _, _) prog)
+
+  let imagegen_studio =
+    plugin ~name:"edsl-image-gen-studio" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+               resource "dsh/imagegen/sub.cjs"
+                 [ field r "engine"; str "webServer"; int 1;
+                   record [ ("routes", list [ str "exact /plugins/dsh-image-gen/studio"; str "prefix /plugins/dsh-image-gen/inspiration" ]); ("contexts", list []); ("events", list []); ("nested", list []) ];
+                   record [] ]
+                 (fun h ->
+                   (put_port webServer (D.route ~kind:(str "exact") ~path:(str "/plugins/dsh-image-gen/studio") ~handler:(js ip [ str "route"; h; str "exact"; str "/plugins/dsh-image-gen/studio" ]) ()) (put_port webServer (D.route ~kind:(str "prefix") ~path:(str "/plugins/dsh-image-gen/inspiration") ~handler:(js ip [ str "route"; h; str "prefix"; str "/plugins/dsh-image-gen/inspiration" ]) ()) done_))))
+        : ([ `Imagegen | `WebServer ], _, _) prog)
+
+  let imagegen_prompt =
+    plugin ~name:"edsl-image-gen-prompt" ~inject:[] ~ports:[ Port.decl systemPrompt; Port.decl credentials; Port.decl events ] ~local:[ imagegen_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read imagegen_k (fun r ->
+           read_port credentials (fun c ->
+               resource "dsh/imagegen/sub.cjs"
+                 [ field r "engine"; str "systemPrompt"; int 0;
+                   record [ ("routes", list []); ("contexts", list [ str "dsh-image-gen:image-defaults"; str "dsh-image-gen:canvas" ]); ("events", list [ str "credentials/reference-updated"; str "credentials/record-updated" ]); ("nested", list [ str "credentials" ]) ];
+                   record [ ("credentials", c) ] ]
+                 (fun h ->
+                   (put_port systemPrompt (D.context ~name:(str "dsh-image-gen:image-defaults") ~define:(js ip [ str "context"; h; str "dsh-image-gen:image-defaults" ])) (put_port systemPrompt (D.context ~name:(str "dsh-image-gen:canvas") ~define:(js ip [ str "context"; h; str "dsh-image-gen:canvas" ])) (put_port events (D.listener ~event:(str "credentials/reference-updated") ~handler:(js ip [ str "listener"; h; str "credentials/reference-updated" ])) (put_port events (D.listener ~event:(str "credentials/record-updated") ~handler:(js ip [ str "listener"; h; str "credentials/record-updated" ])) done_)))))))
+        : ([ `Imagegen | `SystemPrompt | `Credentials | `Events ], _, _) prog)
+
+  let image_gen =
+    plugin ~name:"edsl-image-gen" ~inject:[] ~ports:[ Port.decl attachments; Port.decl credentials; Port.decl liveConfig ]
+      ~optional:[] ~optional_ports:[] ~provide:[ imagegen_k ]
+      (read_port attachments (fun a ->
+           read_port credentials (fun c ->
+               read_port liveConfig (fun lc ->
+                   resource "dsh/imagegen/root.cjs"
+                     [ record [ ("tools", list [ str "canvas_state"; str "view_canvas"; str "generate_image"; str "generate_images"; str "edit_image"; str "find_inspiration" ]);
+                                ("injects", list [ str "settings"; str "connection"; str "webServer"; str "systemPrompt"; str "webServer" ]) ];
+                       record [ ("attachments", a); ("credentials", c); ("config", lc) ] ]
+                     (fun e -> provide imagegen_k (record [ ("engine", e) ]) (spawn imagegen_canvas_state (spawn imagegen_view_canvas (spawn imagegen_generate_image (spawn imagegen_generate_images (spawn imagegen_edit_image (spawn imagegen_find_inspiration (spawn imagegen_settings (spawn imagegen_admission (spawn imagegen_routes (spawn imagegen_studio (spawn imagegen_prompt done_)))))))))))))))
+        : ([ `Attachments | `Credentials | `LiveConfig ], _, [ `Imagegen ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
@@ -1424,5 +1547,7 @@ module Make (S : Sym.S) = struct
         we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine;
         sm_live; sm_tool; sm_provider; sm_routes; skills_manager;
         ob_live; onebot_qq;
-        genui_prompt; genui_runtime; genui_api; genui ]
+        genui_prompt; genui_runtime; genui_api; genui;
+        imagegen_canvas_state; imagegen_view_canvas; imagegen_generate_image; imagegen_generate_images; imagegen_edit_image;
+        imagegen_find_inspiration; imagegen_settings; imagegen_admission; imagegen_routes; imagegen_studio; imagegen_prompt; image_gen ]
 end

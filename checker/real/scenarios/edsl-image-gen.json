@@ -1,0 +1,567 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entries",
+  "match": "image-gen",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-image-gen",
+  "label": "装上后"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-image-gen",
+  "label": "装上后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "canvas_state",
+   "view_canvas",
+   "generate_image",
+   "generate_images",
+   "edit_image",
+   "find_inspiration"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/dsh-image-gen/",
+  "label": "装上后"
+ },
+ {
+  "op": "route",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "label": "装上后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "dsh-image-gen",
+  "layer": "contexts",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/reference-updated",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/record-updated",
+  "label": "装上后"
+ },
+ {
+  "op": "browserAuth",
+  "label": "装上后"
+ },
+ {
+  "op": "webPost",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "body": {},
+  "label": "装上后 (POST 答 405)"
+ },
+ {
+  "op": "disable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "disable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "disable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "tools",
+  "names": [
+   "canvas_state",
+   "view_canvas",
+   "generate_image",
+   "generate_images",
+   "edit_image",
+   "find_inspiration"
+  ],
+  "label": "systemPrompt 重启三次后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/dsh-image-gen/",
+  "label": "systemPrompt 重启三次后"
+ },
+ {
+  "op": "route",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "label": "systemPrompt 重启三次后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "dsh-image-gen",
+  "layer": "contexts",
+  "label": "systemPrompt 重启三次后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/reference-updated",
+  "label": "systemPrompt 重启三次后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/record-updated",
+  "label": "systemPrompt 重启三次后"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-image-gen",
+  "label": "systemPrompt 重启三次后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-image-gen",
+  "label": "systemPrompt 重启三次后"
+ },
+ {
+  "op": "disable",
+  "id": "tools"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "tools"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "tools",
+  "names": [
+   "canvas_state",
+   "view_canvas",
+   "generate_image",
+   "generate_images",
+   "edit_image",
+   "find_inspiration"
+  ],
+  "label": "tools 重启后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/dsh-image-gen/",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "route",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "dsh-image-gen",
+  "layer": "contexts",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/reference-updated",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/record-updated",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-image-gen",
+  "label": "tools 重启后"
+ },
+ {
+  "op": "config",
+  "id": "edsl-image-gen",
+  "merge": {
+   "provider": "openai"
+  }
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "canvas_state",
+   "view_canvas",
+   "generate_image",
+   "generate_images",
+   "edit_image",
+   "find_inspiration"
+  ],
+  "label": "config 改 provider 后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/dsh-image-gen/",
+  "label": "config 改 provider 后"
+ },
+ {
+  "op": "route",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "label": "config 改 provider 后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "dsh-image-gen",
+  "layer": "contexts",
+  "label": "config 改 provider 后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/reference-updated",
+  "label": "config 改 provider 后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/record-updated",
+  "label": "config 改 provider 后"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-image-gen",
+  "label": "config 改 provider 后"
+ },
+ {
+  "op": "config",
+  "id": "edsl-image-gen",
+  "merge": {
+   "provider": "google"
+  }
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "proc",
+  "label": "登录前"
+ },
+ {
+  "op": "webPost",
+  "path": "/plugins/dsh-image-gen/subscription-login",
+  "body": {
+   "provider": "chatgpt-sub"
+  },
+  "label": "订阅登录"
+ },
+ {
+  "op": "wait",
+  "ms": 500
+ },
+ {
+  "op": "proc",
+  "label": "登录后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-image-gen"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "proc",
+  "label": "停用后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "canvas_state",
+   "view_canvas",
+   "generate_image",
+   "generate_images",
+   "edit_image",
+   "find_inspiration"
+  ],
+  "label": "停用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/dsh-image-gen/",
+  "label": "停用后"
+ },
+ {
+  "op": "route",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "label": "停用后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "dsh-image-gen",
+  "layer": "contexts",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/reference-updated",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/record-updated",
+  "label": "停用后"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-image-gen"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "disable",
+  "id": "edsl-image-gen"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "squatTool",
+  "name": "edit_image"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-image-gen"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-image-gen",
+  "label": "工具名被占",
+  "errorChars": 200
+ },
+ {
+  "op": "tools",
+  "names": [
+   "canvas_state",
+   "view_canvas",
+   "generate_image",
+   "generate_images",
+   "edit_image",
+   "find_inspiration"
+  ],
+  "label": "工具名被占"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/dsh-image-gen/",
+  "label": "工具名被占"
+ },
+ {
+  "op": "route",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "label": "工具名被占"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "dsh-image-gen",
+  "layer": "contexts",
+  "label": "工具名被占"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/reference-updated",
+  "label": "工具名被占"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/record-updated",
+  "label": "工具名被占"
+ },
+ {
+  "op": "unsquatTool",
+  "name": "edit_image"
+ },
+ {
+  "op": "disable",
+  "id": "tools"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "tools"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-image-gen",
+  "label": "占位撤掉、tools 重启后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "canvas_state",
+   "view_canvas",
+   "generate_image",
+   "generate_images",
+   "edit_image",
+   "find_inspiration"
+  ],
+  "label": "占位撤掉、tools 重启后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/dsh-image-gen/",
+  "label": "占位撤掉、tools 重启后"
+ },
+ {
+  "op": "route",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "label": "占位撤掉、tools 重启后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "dsh-image-gen",
+  "layer": "contexts",
+  "label": "占位撤掉、tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/reference-updated",
+  "label": "占位撤掉、tools 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/record-updated",
+  "label": "占位撤掉、tools 重启后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-image-gen"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "canvas_state",
+   "view_canvas",
+   "generate_image",
+   "generate_images",
+   "edit_image",
+   "find_inspiration"
+  ],
+  "label": "最后停用"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/dsh-image-gen/",
+  "label": "最后停用"
+ },
+ {
+  "op": "route",
+  "path": "/plugins/dsh-image-gen/settings-health",
+  "label": "最后停用"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "dsh-image-gen",
+  "layer": "contexts",
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/reference-updated",
+  "label": "最后停用"
+ },
+ {
+  "op": "listeners",
+  "event": "credentials/record-updated",
+  "label": "最后停用"
+ },
+ {
+  "op": "done"
+ }
+]

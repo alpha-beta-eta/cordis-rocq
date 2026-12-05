@@ -1,0 +1,10 @@
+# dsh-image-gen 0.11.4 宿主半侧的 EDSL 改写 (edsl/dsh/imagegen, docs/EDSL.md 10.46), 经 runtime/cordis.js 与 runtime/dsh.js
+# 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着, 但它的条目在这里停用: 两者登记同样的工具、路由与
+# 提示上下文, 不能同时运行. 原插件的浏览器半侧照常由宿主提供 (它请求的路由路径不变). 配置写在本条目上 (同一套键).
+- id: image-gen
+  disabled: true
+- insert:
+    - id: edsl-image-gen
+      name: edsl-image-gen
+      config:
+        provider: google

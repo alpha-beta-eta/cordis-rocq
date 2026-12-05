@@ -357,6 +357,31 @@ config 写 off、false 后重装 standard, 段还在                            
 systemPrompt 的重启重来 (它的依赖换了实例)。另跑了一次只做 systemPrompt 重启的探查，确认改写的档位端点不受它影响 (上表
 主场景里那条路由的处理器换新，是之前的 POST 与 settings 来回造成的)。
 
+dsh-image-gen 0.11.4 与它宿主半侧的 EDSL 改写 (`sh real/run-imagegen.sh`，场景由 `node real/make-imagegen.mjs` 生成，
+`scenarios/image-gen.json` 与 `scenarios/edsl-image-gen.json` 只差条目 id)。插件自己的准入检查要浏览器 cookie，驱动用这个
+一次性宿主日志里的启动令牌换一个 (`browserAuth`)；没有它路由一律答 401：
+
+```
+                            原插件                                     改写
+装上后                      工具 6, 路由 21, 上下文 59/60 (1103, 281)    同左; 外层只 inject attachments、credentials
+systemPrompt 重启三次       条目 epoch 变了 (tools 跟着换了实例),        外层 epoch 不变, 路由不动; 监听器各 1
+                            路由全部换新; 监听器各 1
+tools 重启                  条目整个重挂                                只有六个工具子 fiber 重来
+config 改 provider          上下文 1103 -> 1097, epoch 不变              同左
+订阅登录 (chatgpt-sub)      200; TCPServerWrap 1 -> 2, Timeout 1         同左
+停用条目                    TCPServerWrap 2, Timeout 1 (回调服务器还在)   TCPServerWrap 1, Timeout 0 (关掉了)
+工具名 edit_image 被占      FAILED; 路由 0                               只有 edit_image 子 fiber FAILED; 路由 21
+占位撤掉、tools 重启        仍 FAILED; 工具 0, 路由 0                    恢复; 工具 6
+```
+
+**卸载后 OAuth 回调服务器还在听** (审计 R2，真实宿主上复现)。订阅登录在 HTTP 处理器里经 `startLoopback` 起固定端口的服务器
+(chatgpt 1455、grok 56121、google 51121)，最长等 10 分钟，不归任何 fiber。改写记下回答里授权地址的 `redirect_uri`，外层资源
+释放时向它发一个不带 code 的回调，原插件自己答错误页并 close (docs/EDSL.md 10.46)。
+
+**systemPrompt 回调里在根 ctx 上 inject credentials** (审计 R1)。桩宿主上 (`edsl/test/imagegen.mjs`) systemPrompt 换实例三次，
+原插件 credentials 上的监听器累积到 4 份；这一版真实宿主上看不出来，因为 tools 服务依赖 systemPrompt，原插件 inject 了 tools，
+systemPrompt 一换整个条目就重挂，泄漏的子 fiber 被一起撤掉。缺陷还在，只是被宿主的依赖图盖住了。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

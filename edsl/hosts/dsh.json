@@ -49,6 +49,13 @@
             "guard"
           ],
           "optional": []
+        },
+        {
+          "required": [
+            "name",
+            "define"
+          ],
+          "optional": []
         }
       ],
       "read": true
@@ -190,6 +197,13 @@
         {
           "required": [
             "name",
+            "define"
+          ],
+          "optional": []
+        },
+        {
+          "required": [
+            "context",
             "define"
           ],
           "optional": []
@@ -345,6 +359,10 @@
       "read": true
     },
     "pluginConfig": {
+      "service": null,
+      "read": true
+    },
+    "liveConfig": {
       "service": null,
       "read": true
     }

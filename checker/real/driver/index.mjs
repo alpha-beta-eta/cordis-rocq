@@ -17,7 +17,8 @@ import { createRequire } from 'node:module'
 //   { op: 'proc', label }                 进程级状态: globalThis 的键, process 监听器数, dns 解析序, 句柄数
 //   { op: 'squatSection', name } / { op: 'unsquatSection', name }  驱动登记 / 撤销一个提示段, 占住别的插件要用的段名
 //   { op: 'sections', prefix, label }     systemPrompt 全局层上以 prefix 开头的段名
-//   { op: 'sectionText', prefix, label }  同上, 外加每段的次序与文本长度 (区分档位一类的文本变化)
+//   { op: 'sectionText', prefix, layer?, label }  同上, 外加每段的次序与文本长度 (区分档位一类的文本变化); layer: 'contexts' 看动态上下文
+//   { op: 'browserAuth', label }          用这个一次性宿主日志里的启动令牌换浏览器 cookie, 之后的 webPost 带上
 //   { op: 'webPost', path, body, label }  经宿主的 HTTP 服务 POST 一个 webServer 路由, 记下状态与回答
 //   { op: 'entryConfig', id, keys, label } 条目配置 (loader 记着的选项) 里的这些键
 //   { op: 'services', name, label }       记下服务 name 由哪个插件提供
@@ -51,6 +52,7 @@ import { createRequire } from 'node:module'
 // 而驱动自己不被一起卸载.
 
 import fs from 'node:fs'
+import path from 'node:path'
 
 export const name = 'cordis-check-driver'
 export const inject = []
@@ -64,6 +66,7 @@ export function apply(ctx) {
   const steps = JSON.parse(fs.readFileSync(scenarioFile, 'utf8'))
   const log = []
   const squats = new Map()
+  let cookie = null // browserAuth 换来的浏览器 cookie, webPost 带上
   const agents = new Map()
   const record = (entry) => {
     log.push({ t: Date.now(), ...entry })
@@ -425,7 +428,7 @@ export function apply(ctx) {
           case 'sectionText': {
             // systemPrompt 全局层上名字以 prefix 开头的段: 文本的长度与开头 (区分档位); 段的值的形状记下键名以便核对
             const sp = serviceItems('systemPrompt')[0]?.value
-            const hits = sp ? [...sp.layers.global.sections.entries()].filter(([n]) => n.startsWith(step.prefix)) : []
+            const hits = sp ? [...sp.layers.global[step.layer ?? 'sections'].entries()].filter(([n]) => n.startsWith(step.prefix)) : []
             const textOf = (v) => {
               let t = v?.text ?? v?.def?.text ?? v?.definition?.text
               if (typeof t === 'function') { try { t = t() } catch (e) { t = `<throws ${e?.message}>` } }
@@ -439,8 +442,20 @@ export function apply(ctx) {
           }
           case 'webPost': {
             // 经宿主的 HTTP 服务 POST 一个 webServer 路由 (与浏览器同一条路), 记下状态与回答
-            const res = await fetch(origin() + step.path, { method: 'POST', body: JSON.stringify(step.body ?? {}), headers: { 'content-type': 'application/json' } })
+            const headers = { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }
+            const res = await fetch(origin() + step.path, { method: 'POST', body: JSON.stringify(step.body ?? {}), headers })
             record({ op: 'webPost', label: step.label, path: step.path, sent: step.body, status: res.status, body: (await res.text()).slice(0, 160) })
+            break
+          }
+          case 'browserAuth': {
+            // 拿浏览器的 cookie: 这个一次性宿主 (/tmp 下, 只有回环) 把启动令牌打在自己的日志里, 用它换 cookie,
+            // 与浏览器打开 dsh web 打印的地址相同. 之后 webPost 带上 (插件自己的准入检查要它)
+            const log = fs.readFileSync(path.join(path.dirname(outFile), 'host.log'), 'utf8')
+            const token = /[?&]token=([\w-]+)/.exec(log)?.[1]
+            if (!token) { record({ op: 'browserAuth', label: step.label, note: 'no token in host.log' }); break }
+            const res = await fetch(origin() + '/?token=' + token, { redirect: 'manual' })
+            cookie = (res.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ') || null
+            record({ op: 'browserAuth', label: step.label, status: res.status, body: '', note: cookie ? 'cookie set' : 'no cookie' })
             break
           }
           case 'entryConfig': {
