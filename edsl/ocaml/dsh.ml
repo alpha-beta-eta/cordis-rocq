@@ -64,11 +64,13 @@ let jobs : ([> `Jobs ], read_cap) Port.t = Port.v ~host "jobs"
 let remote : ([> `Remote ], read_cap) Port.t = Port.v ~host "remote"
 let pluginPackages : ([> `PluginPackages ], read_cap) Port.t = Port.v ~host "pluginPackages"
 let tuiPanels : ([> `TuiPanels ], read_cap) Port.t = Port.v ~host "tuiPanels"
+let subagents : ([> `Subagents ], read_cap) Port.t = Port.v ~host "subagents"
+let profileContext : ([> `ProfileContext ], read_cap) Port.t = Port.v ~host "profileContext"
 
 (* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
 
-(* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
+(* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert、commands 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
    名字与标签相同, 能力是 read_cap. *)
 let tools_view : ([> `Tools ], read_cap) Port.t = Port.v ~host "tools"
 let webServer_view : ([> `WebServer ], read_cap) Port.t = Port.v ~host "webServer"
@@ -77,6 +79,7 @@ let sessionProjections_view : ([> `SessionProjections ], read_cap) Port.t = Port
 let systemPrompt_view : ([> `SystemPrompt ], read_cap) Port.t = Port.v ~host "systemPrompt"
 let agentPresets_view : ([> `AgentPresets ], read_cap) Port.t = Port.v ~host "agentPresets"
 let typert_view : ([> `Typert ], read_cap) Port.t = Port.v ~host "typert"
+let commands_view : ([> `Commands ], read_cap) Port.t = Port.v ~host "commands"
 
 (* 作用域 agent: 实例是 agent/created 载荷里的 agent; restrict 落到它的 tools.restrict *)
 let agent : agent Scope.t = Scope.v ~host ~ports:[ "restrict" ] "agent"

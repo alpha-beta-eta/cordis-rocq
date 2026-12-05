@@ -239,6 +239,27 @@ deep-view 与它宿主半侧的 EDSL 改写 (`sh real/run-view.sh`，场景 `sce
 带着宿主的报错。占位撤走后两边都不会自己登记回来：改写的失败按视图记录，tools 服务没有换，视图不变，失败不清 (`ViewFail.v`)；
 要 tools 换实例或插件重启。
 
+dsh-agent-compare 3.3.0 与它宿主半侧的 EDSL 改写 (`sh real/run-compare.sh`，场景 `scenarios/agent-compare.json` 与
+`scenarios/edsl-agent-compare.json` 只差条目 id；GET `/agent-compare/api/version` 不带浏览器的认证，403 说明处理器在、鉴权在)：
+
+```
+                      原插件                                  改写
+装上后                工具 2/2, /ab, 前缀路由 1 (GET 403),       同左; 外层与 live、两个工具、/ab、路由五个子 fiber ACTIVE
+                      两个监听器, ACTIVE
+工具名被占时启用      FAILED (tool "agent_compare_start" is       只有 start 子 fiber FAILED (同一条报错); status 工具、/ab、
+(agent_compare_start) already registered ...); /ab、路由 (GET     路由 (GET 403)、两个监听器照常
+                      404)、两个监听器、status 工具全都不在
+占位撤走后            工具 0/2, 仍 FAILED                          工具 1/2 (缺 start), start 子 fiber 仍 FAILED
+插件重启后            全部回来                                     全部回来
+```
+
+原插件的 `apply` 里 `tools.register` 不吞错误，撞名让整个 `apply` 失败：命令、路由、监听器、另一个工具都没登记，比较器
+(`recover()` 已经跑过) 随失败撤销。改写把五样东西各放进一个子 fiber，撞名只坏 start 那一个，看得见。占位撤走后两边都不会
+自己恢复 (改写的原因同上，`ViewFail.v`)。一处不同：`agent/pre-step` 上的中间件在监听器链里的位置，原插件排在宿主的
+`subagent` 之前，改写排在它之后，因为原插件在 `apply` 开头就挂上，改写等 `apply` 跑完 (含 `await comparer.recover()`) 才经
+`events` 端口登记。这个中间件只往对话的下一步里加比较的备注，与 `subagent` 的先后看来无关，但没有验证。这里只量了登记，
+没有经浏览器真的跑一次比较 (候选会话、预览进程)；工具、命令与路由的业务路径由 `edsl/test/compare.mjs` 在桩宿主上测。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

@@ -1,0 +1,231 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "provider",
+  "name": "tools"
+ },
+ {
+  "op": "provider",
+  "name": "commands"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "agent_compare_start",
+   "agent_compare_status"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "ab"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/agent-compare/api",
+  "label": "装上后"
+ },
+ {
+  "op": "get",
+  "path": "/agent-compare/api/version",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "system-prompt/assemble",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-agent-compare",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-agent-compare"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "squatTool",
+  "name": "agent_compare_start"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-agent-compare"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "agent_compare_start",
+   "agent_compare_status"
+  ],
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "ab"
+  ],
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "routes",
+  "prefix": "/agent-compare/api",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "get",
+  "path": "/agent-compare/api/version",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "system-prompt/assemble",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-agent-compare",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "unsquatTool",
+  "name": "agent_compare_start"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "agent_compare_start",
+   "agent_compare_status"
+  ],
+  "label": "占位撤走后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "ab"
+  ],
+  "label": "占位撤走后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/agent-compare/api",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "get",
+  "path": "/agent-compare/api/version",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "listeners",
+  "event": "system-prompt/assemble",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-agent-compare",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-agent-compare"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "edsl-agent-compare"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "agent_compare_start",
+   "agent_compare_status"
+  ],
+  "label": "插件重启后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "ab"
+  ],
+  "label": "插件重启后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/agent-compare/api",
+  "label": "插件重启后"
+ },
+ {
+  "op": "get",
+  "path": "/agent-compare/api/version",
+  "label": "插件重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "system-prompt/assemble",
+  "label": "插件重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "插件重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-agent-compare",
+  "label": "插件重启后"
+ },
+ {
+  "op": "done"
+ }
+]

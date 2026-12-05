@@ -46,6 +46,18 @@ edsl-token-diet: paths=1 maxlen=8 read=() read?=(agents sessionPersistence) put=
 edsl-deep-view-tool: paths=1 maxlen=4 read=(deepview) read?=(agents) put=(tools) provide=() spawn=() OK
 edsl-deep-view-api: paths=1 maxlen=5 read=(deepview sessionController sessions) read?=() put=(connection) provide=() spawn=() OK
 edsl-deep-view: paths=1 maxlen=5 read=() read?=() put=(events) provide=(deepview) spawn=(edsl-deep-view-api edsl-deep-view-tool) OK
+edsl-agent-compare-live: paths=1 maxlen=8 read=(compare) read?=(commands llm profileContext sandbox sessionController workingDirectory) put=() provide=() spawn=() OK
+edsl-agent-compare-start: paths=1 maxlen=2 read=(compare) read?=() put=(tools) provide=() spawn=() OK
+edsl-agent-compare-status: paths=1 maxlen=2 read=(compare) read?=() put=(tools) provide=() spawn=() OK
+edsl-agent-compare-ab: paths=1 maxlen=3 read=(compare) read?=() put=(commands) provide=() spawn=() OK
+edsl-agent-compare-api: paths=1 maxlen=4 read=(compare connection) read?=() put=(webServer) provide=() spawn=() OK
+edsl-agent-compare: paths=1 maxlen=11 read=(agents) read?=(subagents) put=(events) provide=(compare) spawn=(edsl-agent-compare-ab edsl-agent-compare-api edsl-agent-compare-live edsl-agent-compare-start edsl-agent-compare-status) OK
+rank edsl-agent-compare = 0
+rank edsl-agent-compare-ab = 1
+rank edsl-agent-compare-api = 1
+rank edsl-agent-compare-live = 1
+rank edsl-agent-compare-start = 1
+rank edsl-agent-compare-status = 1
 rank edsl-context = 0
 rank edsl-context-attachment = 1
 rank edsl-context-backfill = 1

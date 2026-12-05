@@ -247,6 +247,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-ops | 交集生命周期、运行期设置 | 一部分;宿主半侧已改写(10.27、10.28),agent 上的子 fiber 是载荷,覆盖默认配置在 Linux 与 Windows 上的结构 |
 | dsh-token-diet | 可选依赖、按服务在场选载体 | 能写;宿主半侧已改写(10.38),要 put 到可选键(10.37) |
 | deep-view | 调用期读的服务、撞名吞错 | 能写;宿主半侧已改写(10.39),工具与路由各一个子 fiber |
+| dsh-agent-compare | 异步启动、调用期读的服务、`ctx.inject` 回调 | 能写;宿主半侧已改写(10.40),比较器在外层,工具、命令、路由各一个子 fiber |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -2114,6 +2115,48 @@ FAILED,占位撤走、tools 换实例后恢复。真实宿主上的对照(`check
 重启插件才登记回来(改写的失败按视图记录,tools 没换,失败不清)。
 
 没有做的:没有经浏览器真的答一次视图(回答的路径在桩上测)。
+
+### 10.40 dsh-agent-compare 的改写(2026-12-05)
+
+dsh-agent-compare 3.3.0:同一个需求做 2–4 版,在隔离的副本里由候选会话各做一版,跑起来预览、验收,用户选一版再采用。
+`apply` 是异步的,在一个 fiber 里(inject `tools`、`agents`)按 `agents`/`subagents` 选候选的运行器,建运行记录的存储与比较器
+(候选会话、预览进程都归它),挂 `system-prompt/assemble` 与 `agent/pre-step` 两个中间件式监听器,`await comparer.recover()`
+收拾上次没跑完的比较,登记工具 `agent_compare_start` 与 `agent_compare_status`,再用 `ctx.inject(['commands'])` 登记 `/ab`、
+`ctx.inject(['webServer', 'connection'])` 登记前缀路由 `/agent-compare/api`。闭包在调用期 `ctx.get` 六个没有声明的服务:
+`sandbox`、`commands`、`sessionController`、`profileContext`、`workingDirectory`、`llm`。审计(PLUGIN-AUDIT.md)记的是启动期的
+`recover()` 与未注入的读取。
+
+**结构。** 还是 10.38 的模式,不需要新的语言特性;宿主表多了只读端口 `subagents`、`profileContext`,`commands` 也能 read。
+
+- 外层 `edsl-agent-compare`:注入 `agents`、`events`,可选 `subagents`(两者都是 `apply` 当时读的,运行器据此选定)。资源
+  `dsh/compare/root.cjs` 在假 ctx 上跑 `apply` 一次,核对工具名、事件、`inject` 的服务组与程序的清单;比较器归这个资源,
+  释放时运行原插件的清理(`comparer.dispose`)。句柄提供到私有键 `compare`;经 `events` 登记两个监听器;spawn 五个子 fiber。
+- `edsl-agent-compare-live`:六个服务都是可选依赖,资源 `part.cjs` 把读到的放进假 ctx。比较器在运行中途也读它们(准备预览
+  进程时读 `sandbox`),所以它们不能是工具或路由子 fiber 的依赖;放在一个单独的子 fiber 里,换实例只重载它,外层的比较器与
+  正在跑的候选不动。
+- 两个工具各一个子 fiber(注入 `tools`),定义逐字段是原插件 `defineTool` 的结果(照记下的定义写出两版前端的文本,
+  `test/compare.mjs` 核对),`execute` 与 `render` 是载荷。
+- `edsl-agent-compare-ab`(注入 `commands`)与 `edsl-agent-compare-api`(注入 `webServer`、`connection`):资源 `sub.cjs` 在子
+  fiber 的视图里重放原插件交给 `ctx.inject` 的回调,回调拿到的子 ctx 里 `commands`、`webServer` 只记录,`connection` 是子
+  fiber 读到的真服务(路由的鉴权 `requestRejection` 用它)。记下的命令与路由由程序经端口登记。这与 Cordis 的 `inject` 一样:
+  服务每出现一次,回调运行一次,清理随服务消失运行。
+
+与原插件相比:原插件 inject `tools`,`tools` 换实例时整个插件重载,比较器停下,正在跑的候选被取消;改写只重载两个工具的子
+fiber。工具名被占时原插件的 `apply` 失败,命令、路由、监听器都不在;改写只坏那一个工具。
+
+一处没有改的:`agents` 在而没有 `create`、`subagents` 又不在时,原插件的 `apply` 抛错。改写的外层同样 FAILED,而失败的 fiber
+不因可选依赖出现而重载,之后来的 `subagents` 不会让它恢复(PLUGIN-AUDIT.md 记过这个前提)。要改得改原插件的启动分支,
+不在改写范围内。
+
+**测试。** `test/compare.mjs`(真实的 Cordis,宿主服务是桩,7 项):登记;工具与命令定义与原插件逐字段相同;工具、命令、
+路由共享比较器,路由经子 fiber 的 `connection` 鉴权,非主对话被拒;没有 `sessionController` 时按 `agents.list` 找会话,它
+出现只重载 live,之后经它找会话;`tools`、`commands`、`webServer` 消失各只停下对应的子 fiber,外层不动;卸载无残留、旧
+处理器作废;工具名被占时只有那个工具的子 fiber FAILED,原插件同样情形整个 FAILED。真实宿主上的对照
+(`checker/real/run-compare.sh`,checker/FINDINGS.md):正常路径相同;工具名被占时原插件整个 FAILED、命令与路由都不在,改写
+只有 start 子 fiber FAILED。另有一处不同:`agent/pre-step` 上的中间件排在宿主 `subagent` 的监听器之后(原插件在它之前),
+因为改写等 `apply` 跑完才登记。
+
+没有做的:没有经浏览器真的跑一次比较(候选会话、预览进程、采用);这些路径的代码是原插件的,改写只换了它的生命周期。
 
 ## 11. 待定问题
 

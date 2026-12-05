@@ -52,7 +52,8 @@
 //   credentials / deepseekAccount / sessionTitle / sessions / sessionController / agents / agentDefaultModel / llm /
 //   speechToText / attachments / sessionQuery / sessionProjectionCache / sessionPersistence / storageDomain /
 //   appReady / settings / skills / workspaceRegistry / dshHomePath / subprocess / sandboxPolicy / sandbox /
-//   ptcRuntime / shellEnv / fs / workingDirectory / approval / jobs / remote / pluginPackages / tuiPanels
+//   ptcRuntime / shellEnv / fs / workingDirectory / approval / jobs / remote / pluginPackages / tuiPanels /
+//   subagents / profileContext
 //              只读端口:read 得到宿主服务本身,作为能力交给载荷(载荷在调用期用它)。服务换了实例,
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。

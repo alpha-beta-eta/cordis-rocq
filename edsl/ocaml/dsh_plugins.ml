@@ -31,6 +31,7 @@ let opspart : [> `Opspart ] Key.t = Key.v "opspart"
 (* 外层 edsl-token-diet 私有地提供给载体子 fiber 的键: 原插件 apply 的资源句柄 *)
 let diet : [> `Diet ] Key.t = Key.v "diet"
 let deepview : [> `Deepview ] Key.t = Key.v "deepview"
+let compare_k : [> `Compare ] Key.t = Key.v "compare"
 
 module Make (S : Sym.S) = struct
   open S
@@ -992,7 +993,123 @@ module Make (S : Sym.S) = struct
                 (spawn view_tool (spawn view_api done_))))
         : ([ `Events ], _, [ `Deepview ]) prog)
 
+  (* dsh-agent-compare 3.3.0 宿主半侧的改写 (docs/EDSL.md 10.40): apply 在外层跑一次, 句柄经私有键 compare 交给
+     live (调用期读的六个可选服务)、两个工具、/ab 与 /agent-compare/api 五个子 fiber; 定义逐字段取自原插件 (同 dsh.rkt) *)
+  let cp = "dsh/compare/payload.cjs"
+
+  let compare_live =
+    plugin ~name:"edsl-agent-compare-live" ~inject:[] ~ports:[] ~local:[ compare_k ] ~optional:[]
+      ~optional_ports:[ Port.decl sandbox; Port.decl commands_view; Port.decl sessionController; Port.decl profileContext; Port.decl workingDirectory; Port.decl llm ] ~provide:[]
+      (read compare_k (fun r ->
+           read_port_opt sandbox (fun sa0 ->
+               read_port_opt commands_view (fun co1 ->
+                   read_port_opt sessionController (fun se2 ->
+                       read_port_opt profileContext (fun pr3 ->
+                           read_port_opt workingDirectory (fun wo4 ->
+                               read_port_opt llm (fun ll5 ->
+                                   resource "dsh/compare/part.cjs" [ field r "engine"; record [ ("sandbox", sa0); ("commands", co1); ("sessionController", se2); ("profileContext", pr3); ("workingDirectory", wo4); ("llm", ll5) ] ] (fun _ -> done_))))))))
+        : ([ `Compare ], [ `Sandbox | `Commands | `SessionController | `ProfileContext | `WorkingDirectory | `Llm ], _) prog)
+
+  let compare_start =
+    plugin ~name:"edsl-agent-compare-start" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ compare_k ] ~optional:[] ~optional_ports:[]
+      ~provide:[]
+      (read compare_k (fun r ->
+           put_port tools
+             (D.tool ~name:(str "agent_compare_start")
+                ~description:(str "Build two to four independent versions of one task (a UI, a page, files or an answer) in isolated copies, run and serve each, and run the same bound checks on each. Use it when the user asks to compare versions or styles, or wants to try several approaches before choosing; do not use it for bug fixes or refactors with a single right answer. Returns immediately after admission with a runId; generation, verification and previews continue in the conversation A|B card while the main conversation remains available. The saved number of versions, styles, blind or open comparison, models and time budget are reused unless explicitly overridden. The user then tries every version, picks one, and reviews adoption. Use agent_compare_status for progress; do not start another comparison to poll. In a blind comparison, never claim which style or model produced which version before the user has chosen.")
+                ~parameters:(record
+                  [ ("type", str "object");
+                    ("properties", record
+                      [ ("task", record
+                          [ ("type", str "string");
+                            ("description", str "The complete task, as the user stated it, plus every requirement and constraint. Every version receives exactly this text.") ]);
+                        ("time_limit_minutes", record
+                          [ ("type", str "number");
+                            ("description", str "Optional per-version generation budget, 5 to 120 minutes; defaults to the saved conversation setting.") ]);
+                        ("mode", record
+                          [ ("type", str "string");
+                            ("description", str "Optional override; defaults to the saved comparison mode. Same-model gives each version a saved style; cross-model uses the saved model for each version.");
+                            ("enum", list [ str "same-model"; str "cross-model" ]) ]);
+                        ("versions", record
+                          [ ("type", str "number");
+                            ("description", str "Optional number of versions, 2 to 4; defaults to the saved setting. More versions use more model usage.") ]) ]);
+                    ("required", list [ str "task" ]) ])
+                ~output:(record [ ("schema", record []);
+                                  ("render", js cp [ str "tool"; field r "engine"; str "agent_compare_start"; str "render" ]) ])
+                ~execute:(js cp [ str "tool"; field r "engine"; str "agent_compare_start"; str "execute" ]) ())
+             done_)
+        : ([ `Compare | `Tools ], _, _) prog)
+
+  let compare_status =
+    plugin ~name:"edsl-agent-compare-status" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ compare_k ] ~optional:[] ~optional_ports:[]
+      ~provide:[]
+      (read compare_k (fun r ->
+           put_port tools
+             (D.tool ~name:(str "agent_compare_status")
+                ~description:(str "Report the state of an AgentCompare run (or the latest one for this main conversation): candidate stages, checks, adoption eligibility, the user's choice and adoption result. Reconcile interruption and owned previews when a previous host has exited. In a blind comparison, style and model names appear only after the user chose; an open comparison shows them throughout.")
+                ~parameters:(record
+                  [ ("type", str "object");
+                    ("properties", record
+                      [ ("run_id", record
+                          [ ("type", str "string");
+                            ("description", str "Run id; omit for the latest run of this conversation.") ]) ]) ])
+                ~output:(record [ ("schema", record []);
+                                  ("render", js cp [ str "tool"; field r "engine"; str "agent_compare_status"; str "render" ]) ])
+                ~execute:(js cp [ str "tool"; field r "engine"; str "agent_compare_status"; str "execute" ]) ())
+             done_)
+        : ([ `Compare | `Tools ], _, _) prog)
+
+  let compare_ab =
+    plugin ~name:"edsl-agent-compare-ab" ~inject:[] ~ports:[ Port.decl commands ] ~local:[ compare_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read compare_k (fun r ->
+           resource "dsh/compare/sub.cjs"
+             [ field r "engine"; str "commands"; record [ ("commands", list [ str "ab" ]); ("routes", list []) ]; record [] ]
+             (fun h ->
+               put_port commands
+                 (D.command ~name:(str "ab") ~description:(str "A|B 对比：同一需求做 2–4 版，真跑、验收，盲选或公开对比，再采用到项目")
+                    ~input:(record [ ("hint", str "写下需求；模型、时长和示例在输入框上方选择") ])
+                    ~handler:(js cp [ str "command"; h; str "ab" ]) ())
+                 done_))
+        : ([ `Compare | `Commands ], _, _) prog)
+
+  let compare_api =
+    plugin ~name:"edsl-agent-compare-api" ~inject:[] ~ports:[ Port.decl webServer; Port.decl connection ] ~local:[ compare_k ]
+      ~optional:[] ~optional_ports:[] ~provide:[]
+      (read compare_k (fun r ->
+           read_port connection_view (fun c ->
+               resource "dsh/compare/sub.cjs"
+                 [ field r "engine"; str "webServer+connection";
+                   record [ ("commands", list []); ("routes", list [ str "/agent-compare/api" ]) ];
+                   record [ ("connection", c) ] ]
+                 (fun h ->
+                   put_port webServer
+                     (D.route ~kind:(str "prefix") ~path:(str "/agent-compare/api")
+                        ~handler:(js cp [ str "route"; h; str "/agent-compare/api" ]) ())
+                     done_)))
+        : ([ `Compare | `WebServer | `Connection ], _, _) prog)
+
+  let agent_compare =
+    plugin ~name:"edsl-agent-compare" ~inject:[] ~ports:[ Port.decl agents; Port.decl events ] ~optional:[]
+      ~optional_ports:[ Port.decl subagents ] ~provide:[ compare_k ]
+      (read_port agents (fun a ->
+           read_port_opt subagents (fun s ->
+               resource "dsh/compare/root.cjs"
+                 [ record [ ("tools", list [ str "agent_compare_start"; str "agent_compare_status" ]);
+                            ("events", list [ str "system-prompt/assemble"; str "agent/pre-step" ]);
+                            ("injects", list [ str "commands"; str "webServer+connection" ]) ];
+                   record [ ("agents", a); ("subagents", s) ] ]
+                 (fun e ->
+                   provide compare_k (record [ ("engine", e) ])
+                     (put_port events
+                        (D.listener ~event:(str "system-prompt/assemble") ~handler:(js cp [ str "listener"; e; str "system-prompt/assemble" ]))
+                        (put_port events
+                           (D.listener ~event:(str "agent/pre-step") ~handler:(js cp [ str "listener"; e; str "agent/pre-step" ]))
+                           (spawn compare_live (spawn compare_start (spawn compare_status (spawn compare_ab (spawn compare_api done_))))))))))
+        : ([ `Agents | `Events ], [ `Subagents ], [ `Compare ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
-    @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view ]
+    @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
+        compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare ]
 end

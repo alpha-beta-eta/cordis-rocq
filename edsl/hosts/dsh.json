@@ -65,7 +65,8 @@
             "input"
           ]
         }
-      ]
+      ],
+      "read": true
     },
     "events": {
       "service": null,
@@ -315,6 +316,14 @@
     },
     "tuiPanels": {
       "service": "tuiPanels",
+      "read": true
+    },
+    "subagents": {
+      "service": "subagents",
+      "read": true
+    },
+    "profileContext": {
+      "service": "profileContext",
       "read": true
     }
   },

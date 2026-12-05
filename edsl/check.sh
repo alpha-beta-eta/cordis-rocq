@@ -153,3 +153,10 @@ if [ -f "${VIEW_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/deep-view/0.1.2/packag
 else
   echo "(跳过: 没有找到原插件 deep-view@0.1.2, 设 PLUGINS_ROOT 或 VIEW_ORIG)"
 fi
+
+echo "### dsh-agent-compare 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
+if [ -f "${COMPARE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/compare.mjs )
+else
+  echo "(跳过: 没有找到原插件 dsh-agent-compare@3.3.0, 设 PLUGINS_ROOT 或 COMPARE_ORIG)"
+fi

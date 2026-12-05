@@ -1,0 +1,8 @@
+# dsh-agent-compare 3.3.0 宿主半侧的 EDSL 改写 (edsl/dsh/compare, docs/EDSL.md 10.40), 经 runtime/cordis.js 与
+# runtime/dsh.js 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着, 但它的条目在这里停用: 两者登记
+# 同样的工具、命令与路由, 不能同时运行. 原插件的浏览器半侧照常由宿主提供.
+- id: agent-compare
+  disabled: true
+- insert:
+    - id: edsl-agent-compare
+      name: edsl-agent-compare

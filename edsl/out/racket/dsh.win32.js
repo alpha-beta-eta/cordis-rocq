@@ -1739,5 +1739,113 @@ const edsl_deep_view = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view };
+const edsl_agent_compare_live = {
+  name: "edsl-agent-compare-live",
+  host: "dsh",
+  inject: [],
+  local: ["compare"],
+  optional: ["sandbox", "commands", "sessionController", "profileContext", "workingDirectory", "llm"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("compare");
+    const x2 = yield I.readOpt("sandbox");
+    const x3 = yield I.readOpt("commands");
+    const x4 = yield I.readOpt("sessionController");
+    const x5 = yield I.readOpt("profileContext");
+    const x6 = yield I.readOpt("workingDirectory");
+    const x7 = yield I.readOpt("llm");
+    const x8 = yield I.resource(payload("dsh/compare/part.cjs"), [x1["engine"], {"sandbox": x2, "commands": x3, "sessionController": x4, "profileContext": x5, "workingDirectory": x6, "llm": x7}]);
+    return;
+  },
+};
+
+const edsl_agent_compare_start = {
+  name: "edsl-agent-compare-start",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["compare"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("compare");
+    yield I.put("tools", {"name": "agent_compare_start", "description": "Build two to four independent versions of one task (a UI, a page, files or an answer) in isolated copies, run and serve each, and run the same bound checks on each. Use it when the user asks to compare versions or styles, or wants to try several approaches before choosing; do not use it for bug fixes or refactors with a single right answer. Returns immediately after admission with a runId; generation, verification and previews continue in the conversation A|B card while the main conversation remains available. The saved number of versions, styles, blind or open comparison, models and time budget are reused unless explicitly overridden. The user then tries every version, picks one, and reviews adoption. Use agent_compare_status for progress; do not start another comparison to poll. In a blind comparison, never claim which style or model produced which version before the user has chosen.", "parameters": {"type": "object", "properties": {"task": {"type": "string", "description": "The complete task, as the user stated it, plus every requirement and constraint. Every version receives exactly this text."}, "time_limit_minutes": {"type": "number", "description": "Optional per-version generation budget, 5 to 120 minutes; defaults to the saved conversation setting."}, "mode": {"type": "string", "description": "Optional override; defaults to the saved comparison mode. Same-model gives each version a saved style; cross-model uses the saved model for each version.", "enum": ["same-model", "cross-model"]}, "versions": {"type": "number", "description": "Optional number of versions, 2 to 4; defaults to the saved setting. More versions use more model usage."}}, "required": ["task"]}, "output": {"schema": {}, "render": I.lazy("dsh/compare/payload.cjs", ["tool", x1["engine"], "agent_compare_start", "render"])}, "execute": I.lazy("dsh/compare/payload.cjs", ["tool", x1["engine"], "agent_compare_start", "execute"])});
+    return;
+  },
+};
+
+const edsl_agent_compare_status = {
+  name: "edsl-agent-compare-status",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["compare"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("compare");
+    yield I.put("tools", {"name": "agent_compare_status", "description": "Report the state of an AgentCompare run (or the latest one for this main conversation): candidate stages, checks, adoption eligibility, the user's choice and adoption result. Reconcile interruption and owned previews when a previous host has exited. In a blind comparison, style and model names appear only after the user chose; an open comparison shows them throughout.", "parameters": {"type": "object", "properties": {"run_id": {"type": "string", "description": "Run id; omit for the latest run of this conversation."}}}, "output": {"schema": {}, "render": I.lazy("dsh/compare/payload.cjs", ["tool", x1["engine"], "agent_compare_status", "render"])}, "execute": I.lazy("dsh/compare/payload.cjs", ["tool", x1["engine"], "agent_compare_status", "execute"])});
+    return;
+  },
+};
+
+const edsl_agent_compare_ab = {
+  name: "edsl-agent-compare-ab",
+  host: "dsh",
+  inject: ["commands"],
+  local: ["compare"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("compare");
+    const x2 = yield I.resource(payload("dsh/compare/sub.cjs"), [x1["engine"], "commands", {"commands": ["ab"], "routes": []}, {}]);
+    yield I.put("commands", {"name": "ab", "description": "A|B 对比：同一需求做 2–4 版，真跑、验收，盲选或公开对比，再采用到项目", "input": {"hint": "写下需求；模型、时长和示例在输入框上方选择"}, "handler": I.lazy("dsh/compare/payload.cjs", ["command", x2, "ab"])});
+    return;
+  },
+};
+
+const edsl_agent_compare_api = {
+  name: "edsl-agent-compare-api",
+  host: "dsh",
+  inject: ["webServer", "connection"],
+  local: ["compare"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("compare");
+    const x2 = yield I.read("connection");
+    const x3 = yield I.resource(payload("dsh/compare/sub.cjs"), [x1["engine"], "webServer+connection", {"commands": [], "routes": ["/agent-compare/api"]}, {"connection": x2}]);
+    yield I.put("webServer", {"kind": "prefix", "path": "/agent-compare/api", "handler": I.lazy("dsh/compare/payload.cjs", ["route", x3, "/agent-compare/api"])});
+    return;
+  },
+};
+
+const edsl_agent_compare = {
+  name: "edsl-agent-compare",
+  host: "dsh",
+  inject: ["agents", "events"],
+  local: [],
+  optional: ["subagents"],
+  provide: ["compare"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("agents");
+    const x2 = yield I.readOpt("subagents");
+    const x3 = yield I.resource(payload("dsh/compare/root.cjs"), [{"tools": ["agent_compare_start", "agent_compare_status"], "events": ["system-prompt/assemble", "agent/pre-step"], "injects": ["commands", "webServer+connection"]}, {"agents": x1, "subagents": x2}]);
+    yield I.provide("compare", {"engine": x3});
+    yield I.put("events", {"event": "system-prompt/assemble", "handler": I.lazy("dsh/compare/payload.cjs", ["listener", x3, "system-prompt/assemble"])});
+    yield I.put("events", {"event": "agent/pre-step", "handler": I.lazy("dsh/compare/payload.cjs", ["listener", x3, "agent/pre-step"])});
+    yield I.spawn(edsl_agent_compare_live);
+    yield I.spawn(edsl_agent_compare_start);
+    yield I.spawn(edsl_agent_compare_status);
+    yield I.spawn(edsl_agent_compare_ab);
+    yield I.spawn(edsl_agent_compare_api);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare };
 //# sourceMappingURL=dsh.win32.js.map
