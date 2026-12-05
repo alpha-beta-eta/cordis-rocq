@@ -96,6 +96,8 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/cordis.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/scope.mjs )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/each.mjs )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/config.mjs )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/contrib.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ext.mjs edsl/out/racket/examples.js )

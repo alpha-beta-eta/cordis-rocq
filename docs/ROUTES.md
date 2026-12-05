@@ -144,10 +144,11 @@
 **还要做什么**（EDSL.md 6.2、11、12）。
 - 12-04 做完的：带谓词的贡献（否定按分层，`ContribGuard.v`，EDSL.md 10.33）；按实例集合挂子 fiber（`each`，10.34）；运行期会改的配置（`reconfigure`，10.35）；键卫生组合的终止与进展、适配层一侧的组合（10.36）、键 × 外部读取的对拍（10.32）；Cordis 一侧带载荷的反应对拍（10.29）；source map 与作者的话（10.30）；SES 下 harden 交出的参数、npm 包按策略（10.31）。
 - 12-05 做完的：`each` 在演算里的检验（`Ext/Each.v`）；资源句柄经私有键交给子 fiber 的保证（`errors/theories/HandleScope.v`，核心演算的定理）；put 到可选键要在判断它在场的分支里（分析器的新检查，对应 `Ext/Optional.v`）；dsh-token-diet 与 deep-view 的改写（EDSL.md 10.37–10.39）。dsh-agent-compare、wallpaper-engine 主行、dsh-skills-manager 与 dsh-onebot-qq 主条目的改写（EDSL.md 10.40–10.43，宿主表多了只读端口 subagents、profileContext、loader、userQuestions，events 能 read 得到发射器，skills 能 put provider，环境端口 pluginConfig 交条目配置）。
+- 12-05 随后：适配层支持 `each`（键作用域与宿主作用域）与 `reconfigure`，终态与 rt.js 相同（EDSL.md 10.44）。
 - 剩下的：
   - 键 × 可选与三者组合的合流，可选一侧的保守性；`GContrib` 的键卫生一层；
   - 分析器静态地报出经过否定的环；
-  - `each` 的成员在语言里读实例条目的值（谓词现在只能手写）；适配层的 `each` 与 `reconfigure`；
+  - `each` 的成员在语言里读实例条目的值（谓词现在只能手写）；
   - dsh-ops 的改写换成 `each` 与按开关拆开的键；
   - dsh 宿主与非 EDSL 插件能否接受 lockdown，本仓库测不了。
 - 演算执行这个解释：被 rt.js 与抽取的 `step` 的逐步对拍取代，不再做。

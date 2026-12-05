@@ -49,6 +49,8 @@
 | `test/sourcemap.js` | Racket 前端生成的 source map:每个生成的指令行都指回 EDSL 源码里同类的语句,载荷里抛出的错误的栈指回 `define-plugin` |
 | `test/ses/` | SES 试验(`trial.sh`):各测试在 lockdown 之下、闭包载荷在 Compartment 里各跑一遍;`compartment.js` 是 Compartment 的反例与 harden 的检查,`npm.js` 按策略(`npm/policy.json`)加载 dsh-remote 的 npm 依赖 |
 | `test/scope.mjs` | 同上,经适配层在真实 Cordis 上(agent 是桩),含前端生成的 gate |
+| `test/each.mjs` | `each` 经适配层在真实 Cordis 上:键作用域与 `test/each.js` 同样的检查且每步终态与 rt.js 相同;宿主作用域(dsh 的 agent,桩)先建的 agent 也有成员、两个方向的撤销、停用再启用、`agents` 晚到;前端生成的 `edsl-dsh-each` |
+| `test/config.mjs` | `reconfigure` 经适配层在真实 Cordis 上:与 `test/config.js` 同样的程序,只重载回答变了的组件、别的贡献对象不换、FAILED 的开关按新世界重来、只问给出的组件,终态与 rt.js 相同 |
 | `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致 |
 | `test/pet.mjs` | pet 改写在真实 Cordis 上(宿主服务是桩):登记与源码相同、卸载无残留(含语音实现与计时器)、再装、撞名回滚、外部读取决定 Helper、可选依赖 |
 | `test/context.mjs` | dsh-context 改写在真实 Cordis 上(宿主服务是桩):登记与原插件相同、原插件读的服务都已声明、归因不运行、卸载无残留、再装、撞名只坏那一条路由、可选依赖出现时重载 |

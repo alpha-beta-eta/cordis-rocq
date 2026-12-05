@@ -1995,8 +1995,7 @@ fiber 失败(`Contribute` 从不失败的性质保住了)。好的节点按秩�
   实例的数据变了成员按新模式挂或不挂;实例结束工具撤销、同名实例再出现同一个成员重新加载;插件结束全部撤销。
 
 演算里的检验见 10.37(`Ext/Each.v`)。没有做的:语言里成员读不到实例条目的冻结值(条目键是运行时才知道的名字,声明表里没有它),谓词目前只能在手写程序
-或载荷里写;适配层不支持 `each`(要列出作用域现有的实例,`defineScope` 的宿主描述只有 `alive` 与 `watch`,键作用域要
-按前缀列出 Cordis 的服务),加载时以明确的错误拒绝;dsh-ops 的改写还没有换过来。
+或载荷里写;~~适配层不支持 `each`~~(已支持,10.44);dsh-ops 的改写还没有换过来。
 
 ### 10.35 运行期会改的配置(2026-12-04)
 
@@ -2013,7 +2012,7 @@ fiber 失败(`Contribute` 从不失败的性质保住了)。好的节点按秩�
 - `test/config.js`:三个模式开关;改一个开关只有那个模式的 fiber 走了步,别的模式的贡献连令牌都没变;回答没变时
   一步也不走;关掉即撤下,原来拒绝的项有了回答即重来;同一串变化在 50 个随机调度下终态相同。
 
-没有做的:适配层只有 `forgetWorld`,没有 `reconfigure`(宿主那边要自己 restart 组件);dsh-ops 的改写仍是默认配置下的
+没有做的:~~适配层只有 `forgetWorld`,没有 `reconfigure`~~(已有,10.44);dsh-ops 的改写仍是默认配置下的
 一张图,开关还没有拆成键。原插件在 apply 时探测的环境事实(pwsh7 伴侣插件装没装)照 10.28 先当配置看。
 
 ### 10.36 键卫生组合的尾巴(2026-12-04)
@@ -2270,6 +2269,44 @@ agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 
 同一个资源里,agents 换实例时连接也跟着断。把连接拆到外层、桥放进依赖 agents 的子 fiber 要照抄原插件 apply 里的接线,
 没有做。
 
+### 10.44 适配层的 `each` 与 `reconfigure`(2026-12-05)
+
+10.34、10.35 只在 rt.js 上实现,适配层遇到 `each` 以明确的错误拒绝,也没有 `reconfigure`。这次补上,语义照 rt.js,
+不改演算。
+
+**`each`。** 作用域有两种,与 `on #:scope` 相同:
+
+- **键作用域**(宿主没有定义这个作用域名):实例是有可见提供者的 EDSL 键 `s#i`,与 rt.js 的 `instances` 相同。服务名经
+  `svc` 编码,认不回原来的键,所以适配层按根另记一张"EDSL 提供过的键名"表,可见性用 `ctx.get(svc(k))`(提供者 ACTIVE;
+  scoped 模式下是选择器的别名,即导出名有唯一胜出者)。成员 inject 条目键,实例不在时 Cordis 让它停在 PENDING,不撤;
+  实例再出现时同一个成员重新加载。这正是 `Each.v` 的"全族装上,实例不在的依赖缺席"。成员只在本 fiber 卸载时随撤销栈撤销。
+- **宿主作用域**(`defineScope`,如 dsh 的 agent):宿主描述多两项,`list(ctx)` 列出现有实例,`appear(ctx, cb)` 报告新实例。
+  dsh 的 agent 由 `agents` 服务的 `list()` 列出(宿主的基础设施,不算程序的依赖;不在即没有,出现后补上),新的由
+  `agent/created` 报告。实例是宿主的对象,Cordis 的依赖管不到它的生命期,所以实例结束(`watch`)即撤成员,与 `on #:scope`
+  的子 fiber 相同。
+
+同步在 `internal/service`、`internal/status` 上触发,只在程序走完、撤销栈没开始跑、fiber 还在 LOADING/ACTIVE 时实化
+(进入 UNLOADING 时 `internal/status` 先于 disposer 发出,那时 `ctx.plugin` 抛 INACTIVE_EFFECT);第一次同步就是 fiber 变成
+ACTIVE 的那次。实化成员之前先记下它:`ctx.plugin` 同步发 `internal/status`,会重入同步(第一版没有先记,栈溢出)。
+rt.js 一步实化一个,适配层一次同步实化所有缺成员的实例,终态相同。
+
+**`reconfigure`。** 与 rt.js 的 `Manager.reconfigure` 相同:重新问记住的每个回答(给了 `names` 就只问这些组件),回答变了的
+组件 `forgetWorld` 并重载它在 Cordis 上问过世界的 fiber。重载是 Cordis 的 restart 那一步(修订号加一再 `_refresh`),先清
+`_error`:失败的 fiber 在 Cordis 里只有 `update` 才会重来,而 `update` 要经 `internal/update` 的 waterfall,宿主可能拦下。
+这是适配层碰 Cordis 内部的又一处(`_revision`、`_refresh`、`_error`)。记住的回答原先以 NUL 分隔组件名与请求,源码里是
+裸的 NUL 字节,改写成 ` ` 转义,并把请求存进回答,`reconfigure` 要用它重新问。
+
+**测试。** `test/each.mjs`(10 项):键作用域用 `test/each.js` 的程序与检查,每项同一串事件在 rt.js 上也走一遍,
+终态相同(三种安装次序、改模式重新提供、实例结束时成员 PENDING 再出现时同一个成员重新加载、插件结束全撤);宿主作用域
+(agent 是桩):先建的 agent 也有成员、agent 结束只撤它的成员、停用再启用已有的 agent 重新有成员、`agents` 晚到时补上;
+前端生成的 `edsl-dsh-each` 在 Cordis 上跑。`test/config.mjs`(5 项):`test/config.js` 的程序,改一个开关只重载那一个,
+别的模式的贡献对象不换;回答没变时什么也不换;原来拒绝的开关 FAILED,有了回答按新世界重来;只问给出的组件。终态都与
+rt.js 相同。变异检查:不先记成员即栈溢出;实例结束不撤成员、`reconfigure` 不清 `_error`,测试都失败。
+
+**没有做的。** dsh-ops 的改写换成 `each` 与按开关拆开的键:要把原插件"哪些 agent 被哪个模式覆盖"(看预设、会话投影与
+模式表)从载荷里搬进成员的程序,而成员在语言里还读不到条目的冻结值(10.34),宿主作用域的实例又是不透明的宿主对象。
+宿主作用域的 `list` 依赖宿主有列出实例的服务;dsh 有 `agents.list()`,别的作用域要各自补。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -2343,7 +2380,7 @@ agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 
 - **带谓词的贡献。** 推导函数已证(`ContribGuard.v`),分析器不看守卫,报不出经过否定的环;`GContrib` 的键卫生一层没做(10.33)。
 - **`reconfigure`。** 演算里换世界是编排者替换组件;只替换回答变了的组件、其余不重载,与全部替换(即在新世界里重新开始)等价,
   已证(`errors/theories/Reconfigure.v`,13.6)。证明要求两个世界对程序可能问的每个请求回答相同;运行时只比较走过的路径上问过的请求,
-  两者在请求都出现在"结果决定后面问什么"的操作之前时一致(开头读配置就是这样)。适配层没有 `reconfigure`(10.35)。
+  两者在请求都出现在"结果决定后面问什么"的操作之前时一致(开头读配置就是这样)。适配层的 `reconfigure` 与 rt.js 相同(10.44)。
 
 ### 13.4 改写的模式:演算没有说过
 
@@ -2356,7 +2393,7 @@ agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 
   live 不在时转发对象抛错,后果由原插件自己兜底;闭包拿到服务后做什么仍不归演算管。
 - **在假 ctx 上跑原插件的 `apply`,核对清单。** 核对是运行期的断言;`sub.cjs` 重放 `ctx.inject` 回调同样如此(10.40)。
 - **挂在 agent 作用域上的东西。** dsh-ops 的 `agent.ctx.plugin`、skills-manager 每个 agent 上的 provider、onebot 每个聊天的 agent,
-  都在载荷里,只由外层资源的释放兜住。`each` 有了 `Each.v`,但适配层不支持,dsh-ops 的改写也没有换过来(10.34)。
+  都在载荷里,只由外层资源的释放兜住。`each` 有了 `Each.v`,适配层也已支持(10.44),但 dsh-ops 的改写还没有换过来(10.34)。
 - **`events` 的发射器。** 载荷发的事件论证为外部输入(10.42);事件在插件之间形成闭环时,事件序列不再是独立给定的输入。
   反应的合流本来就不覆盖,所以没有丢掉已有的定理,但这一条没有刻画。
 - **`pluginConfig` 读作外部读取。** 论证,没有新的形式化(10.43)。
@@ -2382,4 +2419,4 @@ agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 
 | 没有声明的层的次序(13.3) | `Services/ContribOrder.v`、`Services/Layer.v` | `csort_free`、`cchain_free` | 没有声明要在谁外面的两层,`chain` 排在前面的那个在 `cchain` 里也在外面,有环被打破时也一样 |
 | `reconfigure`(13.3) | `errors/theories/Reconfigure.v` | `reconfigure_outcome`、`reconfigure_agree`、`reconfigure_static`、`unfold_agree` | 选择性替换留下的组件是全部替换的一个排列,经 `Orchestrator.dynamic_agree_perm` 两者的终态在改名下一致,也与在新世界里只插入新版本的冷启动一致;两个世界对程序可能问的请求回答相同时,展开得到同一个核心程序(用了函数外延) |
 
-不打算形式化的(理由见上文各条):反应的合流、所有者的正确性、原语的逆与宿主服务规格、agent 作用域上的载荷(应在适配层支持 `each`)、`pluginConfig`、`seal`。
+不打算形式化的(理由见上文各条):反应的合流、所有者的正确性、原语的逆与宿主服务规格、agent 作用域上的载荷(适配层已支持 `each`,10.44;要做的是把改写换过来)、`pluginConfig`、`seal`。

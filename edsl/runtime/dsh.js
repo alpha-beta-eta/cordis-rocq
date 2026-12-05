@@ -210,6 +210,10 @@ const scopeLife = {
     ctxOf: (agent) => agent?.ctx,
     alive: (agent) => agent?.ctx !== undefined && agent.ctx.fiber?.uid !== null,
     watch: (ctx, agent, end) => ctx.on("agent/disposed", (p) => { if (p?.agent === agent) end(); }),
+    // each (docs/EDSL.md 10.44): 现有的 agent 由 agents 服务列出 (宿主的基础设施, 不算程序的依赖; 不在即没有),
+    // 新的 agent 由 agent/created 报告
+    list: (ctx) => ctx.get("agents")?.list?.() ?? [],
+    appear: (ctx, cb) => ctx.on("agent/created", (p) => { if (p?.agent) cb(p.agent); }),
   },
 };
 for (const [name, meta] of Object.entries(table.scopes)) {
