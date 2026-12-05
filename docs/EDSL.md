@@ -2335,8 +2335,9 @@ agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 
 ### 13.3 演算有对应,证明没覆盖到
 
 - **反应与 `each`。** `on`(含 `#:scope`)与 `each` 的安全、终止、不死锁已证,合流不覆盖(`Intersect.v` 本来就不覆盖,6.2 第 5 条)。
-- **键卫生的组合。** 键 × 可选的控制合流已证,前提是组件不 spawn、起点的 fiber 都是根(`keys/theories/KeysOptionalConf.v`,13.6);
-  有子 fiber 时的键 × 可选、三者组合的合流、可选一侧的保守性没有证(10.36)。
+- **键卫生的组合。** 键 × 可选的合流已证:组件不 spawn 时是控制合流(`keys/theories/KeysOptionalConf.v`),
+  有 spawn 时是改名下的一致(`keys/theories/KeysOptionalSpawn.v`),后者要求 spawn 出的组件与反应组件不声明可选名(13.6)。
+  子组件声明可选名时的合流、三者组合的合流、可选一侧的保守性没有证(10.36)。
 - **分层。** 所有者的正确性(真实对象等于存活层的 `eff`)不证,由对拍检查;"没有声明的层保持原来的次序"已证(`Layer.v` 的 `cchain_free`,13.6);
   组合层吞下观察的异常、补调 `go` 是所有者的义务;装上所有者之前的漂移(base 何时取)未决(LAYERS.md 第 9 节第 1 条)。
 - **带谓词的贡献。** 推导函数已证(`ContribGuard.v`),分析器不看守卫,报不出经过否定的环;`GContrib` 的键卫生一层没做(10.33)。
@@ -2377,6 +2378,7 @@ agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 
 | 异步获取(13.2) | `errors/theories/AsyncAcquire.v` | `rrun_erase`、`rreach_reachable`、`rinv_run`、`commit_enabled`、`rquiet_settled` | 运行时 = 核心状态 + 在途集合:发起只给停在操作上的 fiber 打标记,提交就是核心的 `LStep`,其余核心步照走(在途 fiber 的 step、divert、restart 除外)。擦掉发起步就是核心执行,所以核心定理(含 `ResourceExactness.v` 的资源结果)都成立;在途的获取总能落下;没有能走的步时在途集合为空、核心状态 quiet |
 | live 子 fiber 交出服务(13.4) | `errors/theories/LiveCell.v` | `write_fresh`、`write_view_step`、`write_view_run`、`write_handle` | 写入读作 live 的获取(撤销项 `UOp`)。写入存活时 live 已装上,视图里每个供给仍按原 pid 绑着、提供者装着并持有供给且被依赖(撤不走);保留写入的步也保留视图,所以对象里不会有过期的服务;外层对象经私有键交给 live 时,对象活得比写入长 |
 | 键 × 可选的合流(13.3) | `keys/theories/KeysOptionalConf.v` | `kocontrol_confluence`、`koselect_confluence` | 组件不 spawn、起点满足 `CInv` 且 fiber 都是根时,两个结束于 quiet 且无失败的执行留下相同的 fiber、相同的基组件(Active 的连同在场选择)、作用域与私有环境、相同的 Active 集合与选择、相同的绑定者与候选,所以解析与平局相同。证法沿用 `ScopedConf` 的秩归纳,目标换成先选在场再选导出的 `bt'` |
+| 键 × 可选的合流,有 spawn(13.3) | `keys/theories/KeysOptionalSpawn.v` | `kospawn_confluence` | spawn 出的组件与反应组件不声明可选名(父组件可以)时,两个结束于 quiet 且无失败的执行,把 Inactive 根的过时在场集合与选择规范化之后在改名下一致:同样的组件(含在场集合与选择)与活跃性、对应的绑定者、≃ 的服务状态、相同的解析与平局。子组件声明可选名时,第一次 begin 会把父 fiber spawn 的组件换成按父 fiber 选择读出的组件,核心的轨迹不变式(`Episode.Corr`)不允许,这一情形没有覆盖 |
 | 没有声明的层的次序(13.3) | `Services/ContribOrder.v`、`Services/Layer.v` | `csort_free`、`cchain_free` | 没有声明要在谁外面的两层,`chain` 排在前面的那个在 `cchain` 里也在外面,有环被打破时也一样 |
 | `reconfigure`(13.3) | `errors/theories/Reconfigure.v` | `reconfigure_outcome`、`reconfigure_agree`、`reconfigure_static`、`unfold_agree` | 选择性替换留下的组件是全部替换的一个排列,经 `Orchestrator.dynamic_agree_perm` 两者的终态在改名下一致,也与在新世界里只插入新版本的冷启动一致;两个世界对程序可能问的请求回答相同时,展开得到同一个核心程序(用了函数外延) |
 

@@ -554,12 +554,26 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | `koshape`、`act_bt'`、`owner_ko` | quiet 且无失败的状态上，fiber 要么 Inactive 且 `bt'` 无定义，要么 Active、在目标上且两种选择当前；Active 当且仅当 `bt'` 有定义；键的绑定者就是能提供它的 Active fiber |
 | `kocontrol_confluence`、`koselect_confluence` | 两个结束于 quiet 且无失败的执行：同样的 fiber，同样的基组件第一个分量、作用域、私有环境与活跃性，Active 的 fiber 基组件（含在场集合）与选择相同；同样的键所有者、候选、解析与平局 |
 
+`KeysOptionalSpawn.v`（不用任何公理，2026-12-05）：键 × 可选依赖带 spawn 的合流，对应 `ScopedSpawn.kspawn_confluence`。
+范围：spawn 出的组件与反应组件不声明可选名（`ONoOpt`，父组件可以），这时子 fiber 上的 `orecomp` 是恒等，子 fiber 的组件
+不变，核心的轨迹不变式照旧成立。根在 Inactive 时重选在场集合会改基组件的第二个分量，所以重写纤维的关系（`ORF`）与
+根保持的东西（`OKRootKeep`）只固定第一个分量；供给、导出与优先级都只读第一个分量，核心不变式不受影响。
+
+| 定理 | 内容 |
+|---|---|
+| `orf2_pinv`、`orf2_sl`、`orf2_orecomp` | 只改 Inactive fiber、保留基组件第一个分量的重写保持 `PInv`、`SLInv`；`orecomp` 就是这样的重写（子 fiber 上是恒等） |
+| `kostep_inv`、`kolrun_inv` | 生命周期步保持 `PInv ∧ SLInv ∧ OKInv`，根保留基组件第一个分量、作用域、私有环境、tick 与 dispose 标记 |
+| `final_onorm`、`fresh_onorm`、`pfresh_onorm` | quiet 且无失败的状态，把 Inactive 根换成下一次 begin 会选的在场集合与选择（`onorm`）后是核心的终态，每个 fiber 的选择当前，每个根的在场集合当前 |
+| `corr_stepO`、`final_agreeO` | 按秩归纳：对应的根先由更低秩的导出者得到相同的在场集合，再得到相同的选择 |
+| `kospawn_confluence` | 两个结束于 quiet 且无失败的执行，`onorm` 之后在改名下一致（同样的组件与活跃性、对应的绑定者、≃ 的服务状态），每个导出名解析相同、平局相同 |
+
 外部读取没有写进三者的组合：它是按世界展开程序体，与两种造表方式都可交换（同 `KeysAsync.unfold_elift`），但没有写出。
 
 **没有做的**：
 
-- 有子 fiber 时键 × 可选依赖的合流，三者组合的合流。子 fiber 的在场集合读父 fiber 的选择，Inactive 的父 fiber 的选择沿执行不固定；
-  交集一侧的合流本来就不覆盖。
+- 子组件声明可选名时键 × 可选依赖的合流，三者组合的合流。子 fiber 第一次 begin 时 `orecomp` 把父 fiber spawn 的组件
+  `(c, [])` 换成按父 fiber 的选择读出的 `(c, S)`，核心 spawn 合流的轨迹不变式（`Episode.Corr`：子 fiber 的组件就是父 fiber
+  spawn 的那个）不允许，要在键扩展里复制并放宽 `Episode`/`SpawnConf`；交集一侧的合流本来就不覆盖。
 - 可选依赖一侧的保守性（没有导出依赖时组合就是 `Ext/Optional.v`）。路线是把 `ScopedCons.v` 用在表 `xprog'` 上
   （`NoPriv`、`NoLocal` 成立，`kSub` 对 `(c', [])` 的子组件平凡），再把 `bprog xprog'` 认作 `Optional.prog'`，并在对应
   关系下把 `orecomp`/`ofresh` 对上 `Optional.recomp`/`fresh`：根 fiber 上，名字至多一个提供者时"有唯一胜出者"即"可见"；
