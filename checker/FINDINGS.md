@@ -302,6 +302,29 @@ profile 里子包都装着，没有触发。只量了登记，没有经浏览器
 这个监听器只撤掉那个 agent 上的 provider，先后看来无关，没有验证。没有在真实宿主上建 agent 看每个 agent 上的 provider，也没有
 经浏览器调路由；这些由 `edsl/test/skills.mjs` 在桩宿主上测 (含建技能后经 events 的发射器发 `commands/change`)。
 
+dsh-onebot-qq 0.11.0 与它主条目的 EDSL 改写 (`sh real/run-onebot.sh`，场景 `scenarios/onebot-qq.json` 与
+`scenarios/edsl-onebot-qq.json` 只差条目 id)。宿主的网络只有回环，没有 NapCat；场景经 `config` 把两者改成反向模式 (插件监听
+18643)，从进程的 TCPServerWrap 句柄数 (宿主自己的 webServer 占 1) 看 QQ 那一侧的服务器在不在：
+
+```
+                          原插件                                     改写
+装上后 (正向模式)         ACTIVE; session/event、session/flush 各 1    同左; 外层与 live ACTIVE
+改成反向模式,             条目 ACTIVE, 但两个监听器都不在, 服务器没开   外层 FAILED (acquire: reverse mode requires a non-empty
+  没有 accessToken        (effect 里的启动失败被 Cordis 吞掉)            accessToken); 监听器不在
+补上 accessToken          ACTIVE; 监听器各 1; TCPServerWrap 2           同左
+agentDefaultModel 停用时  PENDING; 监听器不在; TCPServerWrap 1          只有 live PENDING; 外层 ACTIVE, epoch 不变; 监听器各 1;
+                          (服务器关了)                                  TCPServerWrap 2 (服务器还在)
+agentDefaultModel 重启后  ACTIVE, epoch 变了 (整个重挂)                 live ACTIVE; 外层 epoch 仍不变
+agents 停用时             PENDING; 监听器不在; TCPServerWrap 1          同左 (外层 PENDING)
+agents 重启后             ACTIVE; 监听器各 1; TCPServerWrap 2           同左
+```
+
+宿主日志里原插件 `mounted` 4 次 (装上、补上 token、两次重启)，改写 3 次 (agentDefaultModel 重启时没有重挂)。原插件 inject
+十个服务，任何一个换实例，QQ 连接断开、各聊天的 agent 撤销再恢复；改写只在 agents、sessions、agentPresets、
+sessionPersistence、workspaceRegistry 换实例时这样 (桥存下的 agent 与启动时的恢复靠它们)，commands、agentDefaultModel、llm
+换实例只重载 live。设置页那一行 (onebot-settings-remote) 改的是原条目 `dsh-onebot` 的配置，改写的条目 id 不同，改不到；
+没有在真实宿主上接 NapCat 收发消息，这些由 `edsl/test/onebot.mjs` 在桩宿主上测 (本地的 WebSocket 服务充当 NapCat)。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

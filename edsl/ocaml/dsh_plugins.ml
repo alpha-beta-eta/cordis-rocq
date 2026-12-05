@@ -34,6 +34,7 @@ let deepview : [> `Deepview ] Key.t = Key.v "deepview"
 let compare_k : [> `Compare ] Key.t = Key.v "compare"
 let wallpaper_k : [> `Wallpaper ] Key.t = Key.v "wallpaper"
 let skillman_k : [> `Skillman ] Key.t = Key.v "skillman"
+let onebot_k : [> `Onebot ] Key.t = Key.v "onebot"
 
 module Make (S : Sym.S) = struct
   open S
@@ -1303,10 +1304,63 @@ module Make (S : Sym.S) = struct
                     (spawn sm_live (spawn sm_tool (spawn sm_provider (spawn sm_routes done_)))))))
         : ([ `Events ], [ `Agents ], [ `Skillman ]) prog)
 
+  (* dsh-onebot-qq 0.11.0 主条目的改写 (docs/EDSL.md 10.43): apply 在外层跑一次 (桥存下的 agent 与会话映射属于外层的
+     依赖), 调用期的服务经 live 子 fiber 交给它, 句柄经私有键 onebot (同 dsh.rkt) *)
+  let obp = "dsh/onebot/payload.cjs"
+
+  let ob_live =
+    plugin ~name:"edsl-onebot-qq-live" ~inject:[]
+      ~ports:[ Port.decl commands_view; Port.decl agentDefaultModel; Port.decl llm ] ~local:[ onebot_k ] ~optional:[]
+      ~optional_ports:[ Port.decl userQuestions; Port.decl sessionTitle ] ~provide:[]
+      (read onebot_k (fun r ->
+           read_port commands_view (fun c ->
+               read_port agentDefaultModel (fun m ->
+                   read_port llm (fun l ->
+                       read_port_opt userQuestions (fun q ->
+                           read_port_opt sessionTitle (fun t ->
+                               resource "dsh/onebot/part.cjs"
+                                 [ field r "engine";
+                                   record
+                                     [ ("commands", c); ("agentDefaultModel", m); ("llm", l); ("userQuestions", q);
+                                       ("sessionTitle", t) ] ]
+                                 (fun _ -> done_)))))))
+        : ([ `Onebot | `Commands | `AgentDefaultModel | `Llm ], [ `UserQuestions | `SessionTitle ], _) prog)
+
+  let onebot_qq =
+    plugin ~name:"edsl-onebot-qq" ~inject:[]
+      ~ports:
+        [ Port.decl pluginConfig; Port.decl agents; Port.decl sessions; Port.decl agentPresets_view;
+          Port.decl sessionPersistence; Port.decl workspaceRegistry; Port.decl events ]
+      ~optional:[] ~optional_ports:[ Port.decl loader ] ~provide:[ onebot_k ]
+      (read_port pluginConfig (fun cfg ->
+           read_port agents (fun a ->
+               read_port sessions (fun s ->
+                   read_port agentPresets_view (fun p ->
+                       read_port sessionPersistence (fun sp ->
+                           read_port workspaceRegistry (fun w ->
+                               read_port_opt loader (fun ld ->
+                                   resource "dsh/onebot/root.cjs"
+                                     [ record [ ("events", list [ str "session/event"; str "session/flush" ]) ];
+                                       record
+                                         [ ("config", cfg); ("agents", a); ("sessions", s); ("agentPresets", p);
+                                           ("sessionPersistence", sp); ("workspaceRegistry", w); ("loader", ld) ] ]
+                                     (fun e ->
+                                       provide onebot_k (record [ ("engine", e) ])
+                                         (put_port events
+                                            (D.listener ~event:(str "session/event")
+                                               ~handler:(js obp [ str "listener"; e; str "session/event" ]))
+                                            (put_port events
+                                               (D.listener ~event:(str "session/flush")
+                                                  ~handler:(js obp [ str "listener"; e; str "session/flush" ]))
+                                               (spawn ob_live done_)))))))))))
+        : ([ `PluginConfig | `Agents | `Sessions | `AgentPresets | `SessionPersistence | `WorkspaceRegistry | `Events ],
+            [ `Loader ], [ `Onebot ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
         compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare;
         we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine;
-        sm_live; sm_tool; sm_provider; sm_routes; skills_manager ]
+        sm_live; sm_tool; sm_provider; sm_routes; skills_manager;
+        ob_live; onebot_qq ]
 end

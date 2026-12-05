@@ -2039,3 +2039,44 @@
   (spawn edsl-skills-manager-tool)
   (spawn edsl-skills-manager-provider)
   (spawn edsl-skills-manager-routes))
+
+;; dsh-onebot-qq 0.11.0 主条目的改写 (docs/EDSL.md 10.43, 业务逻辑原样取自发布包, edsl/dsh/onebot). 原插件一个 fiber 里
+;; (inject 十个服务) 建 OneBot 连接与聊天桥, 在一个 effect 里启动; 换掉十个服务中的任何一个, QQ 连接断开、各聊天的
+;; agent 撤销再恢复. 这里 apply 只在外层跑一次: 桥存下的 agent 与会话映射属于 agents、sessions, 启动时的恢复还要用
+;; agentPresets、sessionPersistence、workspaceRegistry 与 (可选的) loader, 这些是外层的依赖; 配置经 pluginConfig 读.
+;; 桥只在调用期用的 commands、agentDefaultModel、llm 与 ctx.get 读的 userQuestions、sessionTitle 由 live 子 fiber 读,
+;; 它们换实例只重载 live. 原插件 inject 的 tools、systemPrompt 在插件层没有用到, 不声明.
+(define-plugin edsl-onebot-qq-live
+  #:host dsh
+  #:local (onebot)
+  #:inject (commands agentDefaultModel llm)
+  #:optional (userQuestions sessionTitle)
+  (r <- read onebot)
+  (c <- read commands)
+  (m <- read agentDefaultModel)
+  (l <- read llm)
+  (q <- read? userQuestions)
+  (t <- read? sessionTitle)
+  (resource "dsh/onebot/part.cjs" (field r engine)
+            (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t])))
+
+(define-plugin edsl-onebot-qq
+  #:host dsh
+  #:inject (pluginConfig agents sessions agentPresets sessionPersistence workspaceRegistry events)
+  #:optional (loader)
+  #:provide (onebot)
+  (cfg <- read pluginConfig)
+  (a <- read agents)
+  (s <- read sessions)
+  (p <- read agentPresets)
+  (sp <- read sessionPersistence)
+  (w <- read workspaceRegistry)
+  (ld <- read? loader)
+  (e <- resource "dsh/onebot/root.cjs"
+       (record [events (list "session/event" "session/flush")])
+       (record [config cfg] [agents a] [sessions s] [agentPresets p] [sessionPersistence sp] [workspaceRegistry w]
+               [loader ld]))
+  (provide onebot (record [engine e]))
+  (put events (record [event "session/event"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/event")]))
+  (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
+  (spawn edsl-onebot-qq-live))

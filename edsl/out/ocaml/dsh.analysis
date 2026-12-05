@@ -63,6 +63,8 @@ edsl-skills-manager-tool: paths=1 maxlen=3 read=(skillman) read?=() put=(events 
 edsl-skills-manager-provider: paths=1 maxlen=2 read=(skillman) read?=() put=(skills) provide=() spawn=() OK
 edsl-skills-manager-routes: paths=1 maxlen=49 read=(skillman) read?=() put=(connection) provide=() spawn=() OK
 edsl-skills-manager: paths=1 maxlen=10 read=() read?=(agents) put=(events) provide=(skillman) spawn=(edsl-skills-manager-live edsl-skills-manager-provider edsl-skills-manager-routes edsl-skills-manager-tool) OK
+edsl-onebot-qq-live: paths=1 maxlen=7 read=(agentDefaultModel commands llm onebot) read?=(sessionTitle userQuestions) put=() provide=() spawn=() OK
+edsl-onebot-qq: paths=1 maxlen=12 read=(agentPresets agents pluginConfig sessionPersistence sessions workspaceRegistry) read?=(loader) put=(events) provide=(onebot) spawn=(edsl-onebot-qq-live) OK
 rank edsl-agent-compare = 0
 rank edsl-agent-compare-ab = 1
 rank edsl-agent-compare-api = 1
@@ -97,6 +99,8 @@ rank edsl-dns6-ow = 1
 rank edsl-dsh-demo = 1
 rank edsl-dsh-each = 1
 rank edsl-dsh-gate = 1
+rank edsl-onebot-qq = 0
+rank edsl-onebot-qq-live = 1
 rank edsl-ops = 0
 rank edsl-ops-cordis = 1
 rank edsl-ops-cordis-discovery = 1

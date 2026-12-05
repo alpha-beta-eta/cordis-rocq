@@ -48,6 +48,7 @@
 //              监听器是对事件总线的贡献(OPLIB 第 5 节):随卸载撤销,卸载后宿主缓存的 handler 调用即抛错。
 //              与 I.on 不同:I.on 的反应是子 fiber,效应入栈;这里的 handler 是载荷,只在调用期运行。
 //              read 得到发射器 { emit(name, ...args) } (见下面的 reads):载荷在调用期发宿主事件,读它的 fiber 卸载后即作废。
+//   pluginConfig 环境端口,只读:得到根插件条目的配置 (Cordis 交给 apply 的 config) 的拷贝。改了配置 Cordis 重启根插件。
 //   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
@@ -55,7 +56,7 @@
 //   speechToText / attachments / sessionQuery / sessionProjectionCache / sessionPersistence / storageDomain /
 //   appReady / settings / skills / workspaceRegistry / dshHomePath / subprocess / sandboxPolicy / sandbox /
 //   ptcRuntime / shellEnv / fs / workingDirectory / approval / jobs / remote / pluginPackages / tuiPanels /
-//   subagents / profileContext / loader (只读: 改写的 wallpaper-engine 在调用期列条目, 不经它编排)
+//   subagents / profileContext / loader (只读: 改写的 wallpaper-engine 在调用期列条目, 不经它编排) / userQuestions
 //              只读端口:read 得到宿主服务本身,作为能力交给载荷(载荷在调用期用它)。服务换了实例,
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。
@@ -167,7 +168,12 @@ const puts = {
 // 环境端口的 read:没有服务可交,交一个绑在读它的 fiber 上的能力。events 交发射器 { emit(name, ...args) },
 // 载荷在调用期发宿主事件 (原插件的 ctx.emit);读它的 fiber 卸载后调用即抛错,与载荷闭包的作废一致。
 // 发出的事件对别的插件 (含 EDSL 插件的 on) 是外部输入,演算里就是事件序列里的一项,不改生命周期。
+// pluginConfig 交读它的 fiber 所在的根插件收到的 Cordis 配置 (条目的 config) 的一份拷贝: 配置是外部世界的一部分,
+// 读它是外部读取 (10.35); 改了配置 Cordis 重启根插件, 即换了世界. spawn 出的子 fiber 没有自己的配置, 读到 {}.
 const reads = {
+  pluginConfig(_, _ctx, config) {
+    return structuredClone(config ?? {});
+  },
   events(_, ctx) {
     return Object.freeze({
       emit(name, ...args) {

@@ -250,6 +250,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-agent-compare | 异步启动、调用期读的服务、`ctx.inject` 回调 | 能写;宿主半侧已改写(10.40),比较器在外层,工具、命令、路由各一个子 fiber |
 | dsh-plugin-wallpaper-engine | 九行一族、给子包行提供服务、启动自检 | 主行能写;已改写(10.41),服务经 `hostServices`,五族路由各一个子 fiber;八个子包行照旧 |
 | dsh-skills-manager | 调用期 `ctx.emit`、每个 agent 上的 provider、48 条路由 | 能写;宿主半侧已改写(10.42),要 `events` 的发射器与 `skills` 的 put |
+| dsh-onebot-qq | 十个硬依赖、条目配置、对外连接 (正向 WS 或反向监听) | 主条目能写;已改写(10.43),配置经 `pluginConfig` 读,调用期的服务进 live,连接与桥在外层;设置页那一行照旧 |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -2227,6 +2228,47 @@ provider、四个监听器);工具定义与原插件逐字段相同;建技能写
 改写只少工具与它的守卫。
 
 没有做的:没有在真实宿主上建 agent 看每个 agent 上的 provider,没有经浏览器装一个仓库。
+
+### 10.43 dsh-onebot-qq 的改写(2026-12-05)
+
+dsh-onebot-qq 0.11.0:经 OneBot 11 (NapCat) 给 DSH 加 QQ 机器人通道。包里两行:主条目 `dsh-onebot`,设置页的
+`onebot-settings-remote`(改主条目的配置,生命周期与主条目无关,照旧)。主条目的 `apply(ctx, config)` 在一个 fiber 里,
+inject 十个服务(tools、systemPrompt、agents、sessions、agentDefaultModel、agentPresets、sessionPersistence、
+workspaceRegistry、commands、llm):建到 NapCat 的连接(正向 WS 或反向监听)、媒体库、转写器与聊天桥,在一个 effect 里
+启动桥(经 `ctx.on` 监听 `session/event`、`session/flush`,按映射文件恢复各聊天的会话)与连接,卸载时逆序停下(桥停下时
+撤销它建的 agent)。每个 QQ 聊天一个 agent,经 `agents.create/resume` 建,平台提示词与 qq_* 工具登记在 agent 自己的作用域上。
+十个服务中任何一个换实例,整个插件重挂:QQ 连接断开,各聊天的 agent 撤销再恢复。
+
+**配置。** 这是第一个离不开条目配置的改写(连哪个 NapCat、谁是管理员、模式与 token),之前的改写都用默认配置。宿主表多了
+环境端口 `pluginConfig`,只读,得到根插件条目的配置(Cordis 交给 `apply` 的 config)的拷贝;适配层把它交给 read(有可选依赖
+时外壳原样交给内层)。按 10.35,配置是外部世界的一部分,读它是外部读取(`EExt`);改了配置 Cordis 重启根插件,即换了世界,
+重载的粒度是整个插件,与原插件相同。所以不加扩展。资源用原插件的 `Config` 解析它,默认值与校验同原插件。
+
+**结构。** 还是 10.38 的模式,apply 在外层跑一次并当场启动 effect。哪些服务归外层,看桥存下了什么:
+
+- 桥存下的 agent 与会话映射属于 `agents`、`sessions`;启动时的恢复还要用 `agentPresets`、`sessionPersistence`、
+  `workspaceRegistry` 与(经 `ctx.get` 的)`loader`。这些是外层的依赖(loader 可选),换实例就重载外层,与原插件一样。
+- `commands`、`agentDefaultModel`、`llm` 只在调用期用(斜杠命令、列模型、默认模型),`userQuestions`、`sessionTitle` 原插件
+  本来就经 `ctx.get` 在调用期读。它们由 `edsl-onebot-qq-live` 读(后两个可选),经 `part.cjs` 放进假 ctx。前三个在构造时就
+  交给了桥,所以假 ctx 交的是转发对象:调用时取 live 当时的服务,live 不在即抛错(原插件对这些错有兜底,命令照常回复)。
+- `tools`、`systemPrompt` 原插件 inject 了,但插件层没有用到(agent 的作用域自己有),不声明。
+- 两个监听器只记下,由程序经 `events` 登记。宿主表另多了只读端口 `userQuestions`。
+
+**与原插件相比。** commands、agentDefaultModel、llm 换实例只重载 live,QQ 连接不断,agent 不动。effect 里的启动失败(比如
+反向模式没有 accessToken):原插件被 Cordis 吞掉,条目显示 ACTIVE 而什么也没在运行;改写的外层 FAILED,带着原因。设置页
+那一行改的是原条目 `dsh-onebot` 的配置;补丁不能改条目的 name(只能覆盖字段),改写的条目 id 不同,设置页改不到它,配置要
+写在 `edsl-onebot-qq` 条目上。
+
+**测试。** `test/onebot.mjs`(真实的 Cordis,宿主服务是桩,NapCat 是本地的 WebSocket 服务,8 项):按条目配置连上那个
+NapCat,两个监听器;`/help`、`/model` 经原插件的桥回复(后者用 live 交的 llm 与 agentDefaultModel);llm 换实例只重载 live,
+外层不动、连接不断、回复用新的 llm;llm 消失时 live 停下,命令照常回复只是列不出模型;agents 换实例外层重载、连接重建;
+改配置整个重载,连到新的 NapCat;卸载后连接关闭、不再重连;原插件在 llm 换实例时断开重连。原插件要连同依赖装好
+(`OB_ORIG`,check.sh 在没设时跳过)。真实宿主上的对照(`checker/real/run-onebot.sh`,checker/FINDINGS.md):反向模式下
+agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 live,服务器还在;agents 停用时两者一样。
+
+没有做的:没有在真实宿主上接 NapCat 收发消息,也没有建 QQ 聊天的 agent(桩宿主上 agents.create 只抛错);连接与桥仍在
+同一个资源里,agents 换实例时连接也跟着断。把连接拆到外层、桥放进依赖 agents 的子 fiber 要照抄原插件 apply 里的接线,
+没有做。
 
 ## 11. 待定问题
 

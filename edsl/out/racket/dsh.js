@@ -1405,5 +1405,50 @@ const edsl_skills_manager = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager };
+const edsl_onebot_qq_live = {
+  name: "edsl-onebot-qq-live",
+  host: "dsh",
+  inject: ["commands", "agentDefaultModel", "llm"],
+  local: ["onebot"],
+  optional: ["userQuestions", "sessionTitle"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("onebot");
+    const x2 = yield I.read("commands");
+    const x3 = yield I.read("agentDefaultModel");
+    const x4 = yield I.read("llm");
+    const x5 = yield I.readOpt("userQuestions");
+    const x6 = yield I.readOpt("sessionTitle");
+    const x7 = yield I.resource(payload("dsh/onebot/part.cjs"), [x1["engine"], {"commands": x2, "agentDefaultModel": x3, "llm": x4, "userQuestions": x5, "sessionTitle": x6}]);
+    return;
+  },
+};
+
+const edsl_onebot_qq = {
+  name: "edsl-onebot-qq",
+  host: "dsh",
+  inject: ["pluginConfig", "agents", "sessions", "agentPresets", "sessionPersistence", "workspaceRegistry", "events"],
+  local: [],
+  optional: ["loader"],
+  provide: ["onebot"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("pluginConfig");
+    const x2 = yield I.read("agents");
+    const x3 = yield I.read("sessions");
+    const x4 = yield I.read("agentPresets");
+    const x5 = yield I.read("sessionPersistence");
+    const x6 = yield I.read("workspaceRegistry");
+    const x7 = yield I.readOpt("loader");
+    const x8 = yield I.resource(payload("dsh/onebot/root.cjs"), [{"events": ["session/event", "session/flush"]}, {"config": x1, "agents": x2, "sessions": x3, "agentPresets": x4, "sessionPersistence": x5, "workspaceRegistry": x6, "loader": x7}]);
+    yield I.provide("onebot", {"engine": x8});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/onebot/payload.cjs", ["listener", x8, "session/event"])});
+    yield I.put("events", {"event": "session/flush", "handler": I.lazy("dsh/onebot/payload.cjs", ["listener", x8, "session/flush"])});
+    yield I.spawn(edsl_onebot_qq_live);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq };
 //# sourceMappingURL=dsh.js.map

@@ -1,0 +1,258 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entries",
+  "match": "onebot",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-onebot",
+  "label": "装上后"
+ },
+ {
+  "op": "epoch",
+  "id": "dsh-onebot",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/flush",
+  "label": "装上后"
+ },
+ {
+  "op": "proc",
+  "label": "装上后"
+ },
+ {
+  "op": "config",
+  "id": "dsh-onebot",
+  "merge": {
+   "mode": "reverse",
+   "port": 18643
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-onebot",
+  "label": "改成反向模式 (没有 accessToken) 后"
+ },
+ {
+  "op": "epoch",
+  "id": "dsh-onebot",
+  "label": "改成反向模式 (没有 accessToken) 后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "改成反向模式 (没有 accessToken) 后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/flush",
+  "label": "改成反向模式 (没有 accessToken) 后"
+ },
+ {
+  "op": "proc",
+  "label": "改成反向模式 (没有 accessToken) 后"
+ },
+ {
+  "op": "config",
+  "id": "dsh-onebot",
+  "merge": {
+   "accessToken": "edsl-check"
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-onebot",
+  "label": "补上 accessToken 后"
+ },
+ {
+  "op": "epoch",
+  "id": "dsh-onebot",
+  "label": "补上 accessToken 后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "补上 accessToken 后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/flush",
+  "label": "补上 accessToken 后"
+ },
+ {
+  "op": "proc",
+  "label": "补上 accessToken 后"
+ },
+ {
+  "op": "disable",
+  "id": "agent-default-model"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-onebot",
+  "label": "agentDefaultModel 停用时"
+ },
+ {
+  "op": "epoch",
+  "id": "dsh-onebot",
+  "label": "agentDefaultModel 停用时"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "agentDefaultModel 停用时"
+ },
+ {
+  "op": "listeners",
+  "event": "session/flush",
+  "label": "agentDefaultModel 停用时"
+ },
+ {
+  "op": "proc",
+  "label": "agentDefaultModel 停用时"
+ },
+ {
+  "op": "enable",
+  "id": "agent-default-model"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-onebot",
+  "label": "agentDefaultModel 重启后"
+ },
+ {
+  "op": "epoch",
+  "id": "dsh-onebot",
+  "label": "agentDefaultModel 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "agentDefaultModel 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/flush",
+  "label": "agentDefaultModel 重启后"
+ },
+ {
+  "op": "proc",
+  "label": "agentDefaultModel 重启后"
+ },
+ {
+  "op": "disable",
+  "id": "agent"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-onebot",
+  "label": "agents 停用时"
+ },
+ {
+  "op": "epoch",
+  "id": "dsh-onebot",
+  "label": "agents 停用时"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "agents 停用时"
+ },
+ {
+  "op": "listeners",
+  "event": "session/flush",
+  "label": "agents 停用时"
+ },
+ {
+  "op": "proc",
+  "label": "agents 停用时"
+ },
+ {
+  "op": "enable",
+  "id": "agent"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-onebot",
+  "label": "agents 重启后"
+ },
+ {
+  "op": "epoch",
+  "id": "dsh-onebot",
+  "label": "agents 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "agents 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/flush",
+  "label": "agents 重启后"
+ },
+ {
+  "op": "proc",
+  "label": "agents 重启后"
+ },
+ {
+  "op": "done"
+ }
+]

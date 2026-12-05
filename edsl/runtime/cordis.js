@@ -149,7 +149,8 @@ class Binding {
 }
 
 // 宿主端口:host -> key -> { service: 宿主的服务名或 null(环境端口), shapes: put 值的形状或 null,
-//                             put?(service, value, ctx) -> disposer, read?(service) -> value }
+//                             put?(service, value, ctx) -> disposer, read?(service, ctx, config) -> value }
+// (config: 根插件收到的 Cordis 配置; 有可选依赖时外壳原样交给内层)
 const hosts = new Map();
 function definePort(host, key, port) {
   if (!hosts.has(host)) hosts.set(host, new Map());
@@ -285,7 +286,7 @@ function makeApply(plugin, present, kx) {
   const local = plugin.local ?? [];
   const localName = (k) => kx.env.get(k) ?? unresolvedLocal(k);
   // 箭头函数:普通 function 会被 Cordis 当成类(isConstructor),用 new 调用
-  return (ctx) => {
+  return (ctx, config) => {
     viewFail(ctx.fiber);
     return (async function* () {
       const acc = [];
@@ -330,7 +331,7 @@ function makeApply(plugin, present, kx) {
             }
             if (b.port) {
               if (!b.port.read) throw new Error(`host port ${ins.key} cannot be read`);
-              return b.port.read(b.service, ctx);
+              return b.port.read(b.service, ctx, config);
             }
             return b.F;
           }
@@ -524,7 +525,7 @@ function makeApply(plugin, present, kx) {
 
 // 有可选依赖的插件:外壳按在场集 spawn 内层
 function makeShell(plugin, kx) {
-  return (ctx) => {
+  return (ctx, config) => {
     let cur = null, curSet = null, queue = Promise.resolve(), dead = false;
     const presentSet = () => plugin.optional.filter((k) => ambient(plugin, k) || ctx.get(cname(plugin, k)) !== undefined);
     const same = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
@@ -538,7 +539,7 @@ function makeShell(plugin, kx) {
         if (cur) { const c = cur; cur = null; await c(); }
         if (dead) return;
         curSet = s;
-        const inner = ctx.plugin({ name: plugin.name, inject: [...cinject(plugin, [...plugin.inject, ...s]), ...localInject(plugin, kx)], apply: makeApply(plugin, s, kx) });
+        const inner = ctx.plugin({ name: plugin.name, inject: [...cinject(plugin, [...plugin.inject, ...s]), ...localInject(plugin, kx)], apply: makeApply(plugin, s, kx) }, config);
         cur = detach(ctx, inner.dispose);
       }).catch((e) => ctx.logger.error(e));
     };

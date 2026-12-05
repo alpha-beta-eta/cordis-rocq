@@ -339,6 +339,14 @@
     "loader": {
       "service": "loader",
       "read": true
+    },
+    "userQuestions": {
+      "service": "userQuestions",
+      "read": true
+    },
+    "pluginConfig": {
+      "service": null,
+      "read": true
     }
   },
   "scopes": {

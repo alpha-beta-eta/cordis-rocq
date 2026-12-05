@@ -175,3 +175,12 @@ if [ -f "${SM_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/michengai__dsh-skills-ma
 else
   echo "(跳过: 没有找到原插件 @michengai/dsh-skills-manager@1.5.0, 设 PLUGINS_ROOT 或 SM_ORIG)"
 fi
+
+echo "### dsh-onebot-qq 主条目的 EDSL 改写 (真实的 Cordis, 宿主服务是桩, NapCat 是本地的 WebSocket 服务)"
+# 原插件要连同依赖装好: npm install --legacy-peer-deps dsh-onebot-qq@0.11.0 @deepseek-ai/schemastery, 再把宿主的
+# @deepseek-ai/{cordis,dsh-agent,dsh-llm,dsh-session,dsh-tools,dsh-typert-protocol} 链进去; OB_ORIG 指向其中的 lib/index.js
+if [ -n "$OB_ORIG" ] && [ -f "$OB_ORIG" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/onebot.mjs )
+else
+  echo "(跳过: 设 OB_ORIG 指向装好的 dsh-onebot-qq@0.11.0 的 lib/index.js)"
+fi

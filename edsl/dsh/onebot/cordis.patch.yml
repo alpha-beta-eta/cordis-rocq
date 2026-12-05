@@ -1,0 +1,8 @@
+# dsh-onebot-qq 0.11.0 主条目的 EDSL 改写 (edsl/dsh/onebot, docs/EDSL.md 10.43), 经 runtime/cordis.js 与 runtime/dsh.js
+# 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着, 但它的主条目在这里停用: 两者连同一个 NapCat、
+# 写同一个映射文件, 不能同时运行. 配置写在本条目上 (与原条目同一套键); 设置页那一行改的是原条目, 改不到这里.
+- id: dsh-onebot
+  disabled: true
+- insert:
+    - id: edsl-onebot-qq
+      name: edsl-onebot-qq
