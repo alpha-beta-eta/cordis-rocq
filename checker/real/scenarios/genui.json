@@ -1,0 +1,588 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "entries",
+  "match": "genui",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "genui",
+  "label": "装上后"
+ },
+ {
+  "op": "epoch",
+  "id": "genui",
+  "label": "装上后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "装上后"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "装上后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "genui",
+  "keys": [
+   "promptMode",
+   "promptEnabled",
+   "showPromptToggle"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-genui/prompt",
+  "label": "装上后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js",
+  "label": "装上后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js.map",
+  "label": "装上后"
+ },
+ {
+  "op": "webPost",
+  "path": "/api/dsh-genui/prompt",
+  "body": {
+   "mode": "plus"
+  },
+  "label": "POST plus"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "POST plus 后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "genui",
+  "keys": [
+   "promptMode",
+   "promptEnabled",
+   "showPromptToggle"
+  ],
+  "label": "POST plus 后"
+ },
+ {
+  "op": "epoch",
+  "id": "genui",
+  "label": "POST plus 后"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "POST plus 后"
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-genui/prompt",
+  "label": "POST plus 后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js",
+  "label": "POST plus 后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js.map",
+  "label": "POST plus 后"
+ },
+ {
+  "op": "webPost",
+  "path": "/api/dsh-genui/prompt",
+  "body": {
+   "showPromptToggle": false
+  },
+  "label": "POST 只改按钮"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "只改按钮后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "genui",
+  "keys": [
+   "promptMode",
+   "promptEnabled",
+   "showPromptToggle"
+  ],
+  "label": "只改按钮后"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "只改按钮后"
+ },
+ {
+  "op": "webPost",
+  "path": "/api/dsh-genui/prompt",
+  "body": {
+   "mode": "off"
+  },
+  "label": "POST off"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "POST off 后"
+ },
+ {
+  "op": "webPost",
+  "path": "/api/dsh-genui/prompt",
+  "body": {
+   "mode": "mini"
+  },
+  "label": "POST mini"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "POST mini 后"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "POST mini 后"
+ },
+ {
+  "op": "disable",
+  "id": "settings"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "settings 停用"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "settings 停用"
+ },
+ {
+  "op": "fibers",
+  "id": "genui",
+  "label": "settings 停用"
+ },
+ {
+  "op": "webPost",
+  "path": "/api/dsh-genui/prompt",
+  "body": {
+   "mode": "plus"
+  },
+  "label": "settings 停用时 POST plus"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "停用时 POST 后"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "停用时 POST 后"
+ },
+ {
+  "op": "enable",
+  "id": "settings"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "settings 回来"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "settings 回来"
+ },
+ {
+  "op": "entryConfig",
+  "id": "genui",
+  "keys": [
+   "promptMode",
+   "promptEnabled",
+   "showPromptToggle"
+  ],
+  "label": "settings 回来"
+ },
+ {
+  "op": "fibers",
+  "id": "genui",
+  "label": "settings 回来"
+ },
+ {
+  "op": "disable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-genui/prompt",
+  "label": "systemPrompt 重启后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js",
+  "label": "systemPrompt 重启后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js.map",
+  "label": "systemPrompt 重启后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "systemPrompt 重启后"
+ },
+ {
+  "op": "epoch",
+  "id": "genui",
+  "label": "systemPrompt 重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "genui",
+  "label": "systemPrompt 重启后"
+ },
+ {
+  "op": "config",
+  "id": "genui",
+  "merge": {
+   "promptMode": "plus",
+   "promptEnabled": true
+  }
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "config 写 plus 后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "genui",
+  "keys": [
+   "promptMode",
+   "promptEnabled",
+   "showPromptToggle"
+  ],
+  "label": "config 写 plus 后"
+ },
+ {
+  "op": "disable",
+  "id": "genui"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "genui"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-genui/prompt",
+  "label": "条目重装后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js",
+  "label": "条目重装后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js.map",
+  "label": "条目重装后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "条目重装后"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "条目重装后"
+ },
+ {
+  "op": "fibers",
+  "id": "genui",
+  "label": "条目重装后"
+ },
+ {
+  "op": "config",
+  "id": "genui",
+  "merge": {
+   "promptMode": "off",
+   "promptEnabled": false
+  }
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "disable",
+  "id": "genui"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "genui"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-genui/prompt",
+  "label": "off 重装后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js",
+  "label": "off 重装后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js.map",
+  "label": "off 重装后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "off 重装后"
+ },
+ {
+  "op": "get",
+  "path": "/api/dsh-genui/prompt",
+  "label": "off 重装后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "genui",
+  "keys": [
+   "promptMode",
+   "promptEnabled",
+   "showPromptToggle"
+  ],
+  "label": "off 重装后"
+ },
+ {
+  "op": "config",
+  "id": "genui",
+  "merge": {
+   "promptMode": "standard",
+   "promptEnabled": true
+  }
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "disable",
+  "id": "genui"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "squatSection",
+  "name": "genui:cards"
+ },
+ {
+  "op": "enable",
+  "id": "genui"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "fibers",
+  "id": "genui",
+  "label": "段名被占"
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-genui/prompt",
+  "label": "段名被占"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js",
+  "label": "段名被占"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js.map",
+  "label": "段名被占"
+ },
+ {
+  "op": "unsquatSection",
+  "name": "genui:cards"
+ },
+ {
+  "op": "disable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "wait",
+  "ms": 800
+ },
+ {
+  "op": "enable",
+  "id": "system-prompt"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-genui/prompt",
+  "label": "占位撤掉后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js",
+  "label": "占位撤掉后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js.map",
+  "label": "占位撤掉后"
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "占位撤掉后"
+ },
+ {
+  "op": "fibers",
+  "id": "genui",
+  "label": "占位撤掉后"
+ },
+ {
+  "op": "disable",
+  "id": "genui"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "sectionText",
+  "prefix": "genui",
+  "label": "停用后"
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-genui/prompt",
+  "label": "停用后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js",
+  "label": "停用后"
+ },
+ {
+  "op": "route",
+  "path": "/dsh-genui/runtime.js.map",
+  "label": "停用后"
+ },
+ {
+  "op": "done"
+ }
+]

@@ -2349,7 +2349,7 @@ rt.js 不回答 `pluginConfig`(那是宿主的东西),这类程序只在 Cordis 
 
 - 原插件在当前的 dsh 上**不认持久化的档位**:交给 `apply` 的 config 里这三个字段是 volatile 引用,
   `resolvePromptMode` 判 `config.promptMode` 不是合法档位,`config.promptEnabled !== false` 又恒真,所以启动时总是 standard,
-  条目配置里写了 plus 或 off 也一样。改写取出值,按配置走。(这是原插件的缺陷,也是测试里的发现,记在 checker/FINDINGS.md。)
+  条目配置里写了 plus 或 off 也一样。改写取出值,按配置走。(这是原插件的缺陷,也是测试里的发现,记在 checker/FINDINGS.md,真实宿主上已复现。)
 - settings 离开再回来:原插件退回 standard,改写保持条目配置里的档位(C3)。
 - POST 只改了 `showPromptToggle` 时提示段不重 put;改档位时路由不重新登记。
 - systemPrompt 换实例:原插件整个重载,三条路由重新登记;改写只重载提示子 fiber。
@@ -2362,7 +2362,11 @@ rt.js 不回答 `pluginConfig`(那是宿主的东西),这类程序只在 Cordis 
 `PLUGINS_ROOT/dsh-genui/0.3.4` 或 `GENUI_ORIG`,check.sh 在没有时跳过。变异检查:不取出引用,9 项全失败;不监听
 `loader/volatile-update`,只剩 1 项通过。
 
-**没有做的。** 没有在真实宿主上对照;客户端半侧(浏览器里的自定义元素与样式)不在范围内。补丁把原条目 `genui` 停用、
+**真实宿主上的对照**(`checker/real/run-genui.sh`,checker/FINDINGS.md):正常路径一样,三档文本与条目配置的写入相同;
+上面列的差别都复现了,包括原插件不认持久化的档位(配置写 plus 或 off 后重装,原插件仍是 standard)与 settings 回来时退回
+standard。另一处:段名被占后,原插件在占位撤掉、systemPrompt 重启之后仍然 FAILED,改写的提示子 fiber 跟着重启恢复。
+
+**没有做的。** 客户端半侧(浏览器里的自定义元素与样式)不在范围内。补丁把原条目 `genui` 停用、
 插入 `edsl-genui`,条目 id 不同,档位端点优先认 `edsl-genui` 的那一行。
 
 ## 11. 待定问题

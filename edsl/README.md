@@ -26,7 +26,7 @@
 | `dsh/wallpaper/` | dsh-plugin-wallpaper-engine 1.4.3 主行的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件主行的 `apply` 一次 (`root.cjs`),服务 `wallpaperEngineHost` 经 `hostServices` 提供给原插件的八个子包行,五族路由各一个子 fiber,设置路由调用期读的 `loader` 经 `part.cjs` 交给原插件的闭包(见 docs/EDSL.md 10.41);在真实宿主上与原插件对照:`checker/real/run-wallpaper.sh` |
 | `dsh/skills/` | @michengai/dsh-skills-manager 1.5.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`),调用期读的服务与 `events` 的发射器经 live 子 fiber 与 `part.cjs` 交给原插件的闭包 (含 `ctx.emit`),工具连同守卫、全局 provider、48 条路由各一个子 fiber,每个 agent 上的 provider 随外层;定义逐字段取自原插件(见 docs/EDSL.md 10.42);在真实宿主上与原插件对照:`checker/real/run-skills.sh` |
 | `dsh/onebot/` | dsh-onebot-qq 0.11.0 主条目的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次并当场启动它的 effect (OneBot 连接与聊天桥, `root.cjs`),配置是经 `pluginConfig` 读到的条目配置 (用原插件的 Config 解析);调用期的服务经 live 子 fiber 与 `part.cjs` 交给桥 (桥构造时存下的是转发对象);两个监听器由程序登记 (见 docs/EDSL.md 10.43);在真实宿主上与原插件对照:`checker/real/run-onebot.sh` |
-| `dsh/genui/` | dsh-genui 0.3.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次,经它自己的档位端点取出三档提示文本与静态路由 (`root.cjs`);档位是经外部读取 `pluginConfig` 读的条目配置 (volatile 字段),提示段、静态路由、档位端点各一个子 fiber,端点经可选的 settings 写回 (`part.cjs`、`payload.cjs`,见 docs/EDSL.md 10.45) |
+| `dsh/genui/` | dsh-genui 0.3.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次,经它自己的档位端点取出三档提示文本与静态路由 (`root.cjs`);档位是经外部读取 `pluginConfig` 读的条目配置 (volatile 字段),提示段、静态路由、档位端点各一个子 fiber,端点经可选的 settings 写回 (`part.cjs`、`payload.cjs`,见 docs/EDSL.md 10.45);在真实宿主上与原插件对照:`checker/real/run-genui.sh` |
 | `dsh/gen-region.rkt` | 上面两个生成器共用的部分:把生成的文本写进源文件里整行标记圈出的段落;`--check` 只核对(`check.sh` 用它查手改) |
 | `dsh/demo/` | 用 EDSL 写的演示 dsh 插件(程序在 `racket/dsh.rkt`,装的是生成的 JS);在真实宿主上运行:`checker/real/run.sh edsl-demo scenarios/edsl-demo.json link:<本目录的绝对路径>` |
 | `payload/` | 测试用的载荷 |

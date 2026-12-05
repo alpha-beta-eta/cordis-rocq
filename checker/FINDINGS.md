@@ -325,13 +325,37 @@ sessionPersistence、workspaceRegistry 换实例时这样 (桥存下的 agent �
 换实例只重载 live。设置页那一行 (onebot-settings-remote) 改的是原条目 `dsh-onebot` 的配置，改写的条目 id 不同，改不到；
 没有在真实宿主上接 NapCat 收发消息，这些由 `edsl/test/onebot.mjs` 在桩宿主上测 (本地的 WebSocket 服务充当 NapCat)。
 
-dsh-genui 0.3.4 不认持久化的提示档位 (2026-12-05，桩宿主上的发现，**没有在真实宿主上复现**)。原插件的 Config 把
-`promptMode`、`promptEnabled`、`showPromptToggle` 标成 `.extra("volatile", true)`，当前 dsh 的 schemastery 对这类字段交给
-`apply` 的是 Volatile 引用 (要 `.get()`)。原插件直接拿它判断：`resolvePromptMode` 认不出 `config.promptMode` 是合法档位，
-`config.promptEnabled !== false` 恒真 (`lib/index.js:6150`、`:6495`)，所以启动时总是 standard，条目配置里存的 plus 或 off
-都不起作用。`edsl/test/genui.mjs` 第 6 项把条目配置先写成 plus 再装：原插件 standard，EDSL 改写 (取出值再判断，docs/EDSL.md
-10.45) plus；写成 promptEnabled false 时原插件仍是 standard，改写不 put 段。桩里引用的形状是照 dsh 的 loader 做的，真实宿主
-上是否一样要用 `real/` 对照 (场景要先经 `config` 写档位再看段)。
+dsh-genui 0.3.4 与它宿主半侧的 EDSL 改写 (`sh real/run-genui.sh`，场景由 `node real/make-genui.mjs` 生成，
+`scenarios/genui.json` 与 `scenarios/edsl-genui.json` 只差条目 id)。段的文本看长度 (三档各不相同)，路由看处理器编号：
+
+```
+                            原插件                                     改写
+装上后                      standard (57982); 三条路由                  同左; 外层、prompt、runtime、api 各 ACTIVE
+POST plus / 只改按钮 /      段换成 plus (73417) / 不变 / 撤掉 / mini     同左; 条目配置写入相同; 外层 epoch 不变;
+  off / mini                (38475); 条目配置写入相同; 路由不变           档位端点的处理器换新 (api 读档位, 跟着重载)
+settings 停用               settings 那个子 fiber PENDING; 段仍是 mini   全部 ACTIVE (settings 是 api 的可选依赖); 段仍是 mini
+  这时 POST plus            200, 段换成 plus (只在内存里)                503 settings-unavailable, 段不变
+settings 回来               段退回 standard, GET 报 showPromptToggle     段仍是 mini, GET 与条目配置一致
+                            true (条目配置是 mini、false)
+systemPrompt 重启           三条路由全部换新, 段 standard                只有 prompt 重载, runtime 两条路由不动, 段仍是 mini
+config 写 plus 后重装       standard (57982)                            plus (73417)
+config 写 off、false 后重装 standard, 段还在                            没有段, GET 报 off
+段名被占时装上              FAILED, 三条路由都不在                       只有 prompt FAILED, 三条路由都在
+占位撤掉、systemPrompt 重启 仍 FAILED, 没有段与路由                      prompt 恢复, 段 standard; 路由不动
+停用                        不剩段与路由                                同左
+```
+
+**原插件不认持久化的档位** (桩宿主上先发现，真实宿主上复现)。原插件的 Config 把 `promptMode`、`promptEnabled`、
+`showPromptToggle` 标成 `.extra("volatile", true)`，当前 dsh 的 schemastery 对这类字段交给 `apply` 的是 Volatile 引用 (要
+`.get()`)。原插件直接拿它判断：`resolvePromptMode` 认不出 `config.promptMode` 是合法档位，`config.promptEnabled !== false`
+恒真 (`lib/index.js:6150`、`:6495`)，所以启动时总是 standard，按钮总是显示；条目配置里存的 plus 或 off 不起作用，经档位端点
+存下的选择在重启、重装或 settings 回来之后都丢了 (上表 "settings 回来" 与两行 "重装")。改写取出值再判断 (docs/EDSL.md 10.45)。
+`edsl/test/genui.mjs` 第 4、6 项在桩宿主上测同样的事。
+
+其余的差别：settings 不在时原插件的 POST 只改内存 (重载即丢)，改写答 503；systemPrompt 重启时原插件整个重挂；段名被占后，
+原插件在占位撤掉、systemPrompt 重启之后仍然 FAILED (Cordis 只在 `update` 时重试失败的 fiber)，改写的 prompt 子 fiber 跟着
+systemPrompt 的重启重来 (它的依赖换了实例)。另跑了一次只做 systemPrompt 重启的探查，确认改写的档位端点不受它影响 (上表
+主场景里那条路由的处理器换新，是之前的 POST 与 settings 来回造成的)。
 
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 

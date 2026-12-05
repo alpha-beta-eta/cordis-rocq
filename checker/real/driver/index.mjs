@@ -17,6 +17,9 @@ import { createRequire } from 'node:module'
 //   { op: 'proc', label }                 进程级状态: globalThis 的键, process 监听器数, dns 解析序, 句柄数
 //   { op: 'squatSection', name } / { op: 'unsquatSection', name }  驱动登记 / 撤销一个提示段, 占住别的插件要用的段名
 //   { op: 'sections', prefix, label }     systemPrompt 全局层上以 prefix 开头的段名
+//   { op: 'sectionText', prefix, label }  同上, 外加每段的次序与文本长度 (区分档位一类的文本变化)
+//   { op: 'webPost', path, body, label }  经宿主的 HTTP 服务 POST 一个 webServer 路由, 记下状态与回答
+//   { op: 'entryConfig', id, keys, label } 条目配置 (loader 记着的选项) 里的这些键
 //   { op: 'services', name, label }       记下服务 name 由哪个插件提供
 //   { op: 'fibers', id, label, errorChars?, stack? } 记下条目 id 下所有 fiber 的状态 (错误信息截到 errorChars 个字符, 默认 160;
 //   stack 为真时报调用栈而不只是消息)
@@ -417,6 +420,33 @@ export function apply(ctx) {
             // SessionProjectionRegistry 的 registrations 是 private 字段 (session-projection 的 index.ts)
             const reg = serviceItems('sessionProjections')[0]?.value?.registrations
             record({ op: 'projections', label: step.label, refs: Object.fromEntries(step.keys.map(k => [k, reg?.get(k)?.refs ?? 0])) })
+            break
+          }
+          case 'sectionText': {
+            // systemPrompt 全局层上名字以 prefix 开头的段: 文本的长度与开头 (区分档位); 段的值的形状记下键名以便核对
+            const sp = serviceItems('systemPrompt')[0]?.value
+            const hits = sp ? [...sp.layers.global.sections.entries()].filter(([n]) => n.startsWith(step.prefix)) : []
+            const textOf = (v) => {
+              let t = v?.text ?? v?.def?.text ?? v?.definition?.text
+              if (typeof t === 'function') { try { t = t() } catch (e) { t = `<throws ${e?.message}>` } }
+              return t
+            }
+            record({ op: 'sectionText', label: step.label, prefix: step.prefix, sections: hits.map(([n, v]) => {
+              const t = textOf(v)
+              return { name: n, order: v?.order ?? v?.def?.order, keys: Object.keys(v ?? {}), length: typeof t === 'string' ? t.length : null, head: typeof t === 'string' ? t.slice(0, 60) : String(t) }
+            }) })
+            break
+          }
+          case 'webPost': {
+            // 经宿主的 HTTP 服务 POST 一个 webServer 路由 (与浏览器同一条路), 记下状态与回答
+            const res = await fetch(origin() + step.path, { method: 'POST', body: JSON.stringify(step.body ?? {}), headers: { 'content-type': 'application/json' } })
+            record({ op: 'webPost', label: step.label, path: step.path, sent: step.body, status: res.status, body: (await res.text()).slice(0, 160) })
+            break
+          }
+          case 'entryConfig': {
+            // 条目配置里的这些键 (loader 记着的选项, 不是 fiber 的解析结果)
+            const config = findEntry(step.id).options.config ?? {}
+            record({ op: 'entryConfig', label: step.label, id: step.id, config: Object.fromEntries((step.keys ?? Object.keys(config)).map(k => [k, config[k] ?? null])) })
             break
           }
           case 'done': record({ op: 'done' }); break
