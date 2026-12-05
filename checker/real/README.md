@@ -104,6 +104,9 @@ sh run-imagegen.sh
 # @tencent-connect/dsh-qqbot 0.5.5 与它宿主半侧的 EDSL 改写 (edsl/dsh/qqbot, docs/EDSL.md 10.47): 假 QQ 网关 (qqgate/, 排在
 # QQ 插件前面装), 私聊建会话、以它的 agent 提问, 重载两次, tools 重启, 停用; 场景由 make-qqbot.mjs 生成
 sh run-qqbot.sh
+# dsh-prime-memory 0.26.72 与它宿主半侧的 EDSL 改写 (edsl/dsh/memory, docs/EDSL.md 10.48): webServer、tools、llm、commands、
+# sessionProjections 重启, llm 与 webServer 缺席, live 节热更新, 经管理接口写开关 (看写进哪个条目), 停用; 场景由 make-memory.mjs 生成
+sh run-memory.sh
 ```
 
 `run.sh` 依次做这几件事：

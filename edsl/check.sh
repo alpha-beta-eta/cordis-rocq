@@ -208,3 +208,12 @@ if [ -f "${QQBOT_ORIG:-$HOME/.cache/cordis-check/qqbot-orig/node_modules/@tencen
 else
   echo "(跳过: 没有找到装好的原插件 @tencent-connect/dsh-qqbot@0.5.5, 见 edsl/test/qqbot.mjs 开头, 或设 QQBOT_ORIG)"
 fi
+
+echo "### dsh-prime-memory 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
+# 原插件要连同依赖装好: npm install dsh-prime-memory@0.26.72 到 ~/.cache/cordis-check/pm-orig, 它的 peer 依赖 (@deepseek-ai/dsh-llm、
+# dsh-tools、dsh-home-paths) 链到 dsh-host 里装好的那份 (见 edsl/test/memory.mjs 开头)
+if [ -f "${PRIME_MEMORY_ORIG:-$HOME/.cache/cordis-check/pm-orig/node_modules/dsh-prime-memory/dist/index.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/memory.mjs )
+else
+  echo "(跳过: 没有找到装好的原插件 dsh-prime-memory@0.26.72, 见 edsl/test/memory.mjs 开头, 或设 PRIME_MEMORY_ORIG)"
+fi

@@ -39,6 +39,7 @@ let onebot_k : [> `Onebot ] Key.t = Key.v "onebot"
 let genui_k : [> `Genui ] Key.t = Key.v "genui"
 let imagegen_k : [> `Imagegen ] Key.t = Key.v "imagegen"
 let qqbot_k : [> `Qqbot ] Key.t = Key.v "qqbot"
+let memory_k : [> `Memory ] Key.t = Key.v "memory"
 
 module Make (S : Sym.S) = struct
   open S
@@ -437,10 +438,10 @@ module Make (S : Sym.S) = struct
   (* 外层: 原插件的 apply (root 资源), 三个投影, 六个监听器, 十八个子 fiber; 工具归因不运行 *)
   let context_plugin =
     let opt =
-      [ ("appReady", appReady); ("deepseekAccount", deepseekAccount); ("credentials", credentials); ("settings", settings);
-        ("llm", llm); ("agents", agents); ("agentPresets", agentPresets_view); ("skills", skills_view);
-        ("workspaceRegistry", workspaceRegistry); ("attachments", attachments); ("dshHomePath", dshHomePath);
-        ("sessionQuery", sessionQuery); ("sessionPersistence", sessionPersistence) ]
+      [ ("appReady", appReady); ("deepseekAccount", deepseekAccount); ("credentials", credentials);
+        ("settings", settings_view); ("llm", llm); ("agents", agents); ("agentPresets", agentPresets_view);
+        ("skills", skills_view); ("workspaceRegistry", workspaceRegistry); ("attachments", attachments);
+        ("dshHomePath", dshHomePath); ("sessionQuery", sessionQuery); ("sessionPersistence", sessionPersistence) ]
     in
     plugin ~name:"edsl-context" ~inject:[] ~ports:[ Port.decl sessionProjections; Port.decl events ] ~optional:[]
       ~optional_ports:(List.map (fun (_, p) -> Port.decl p) opt) ~provide:[ dshctx ]
@@ -551,7 +552,7 @@ module Make (S : Sym.S) = struct
 
   (* 部件: root:agentPresets#0 -- ops-ptc 预设 (读宿主的补丁片段之后异步登记) *)
   let ops_preset =
-    ops_part ~name:"edsl-ops-preset" ~owner:"root" ~k:0 ~listens:false ~ports:[ ("agentPresets", agentPresets_view) ] ~opt:[ ("settings", settings) ]
+    ops_part ~name:"edsl-ops-preset" ~owner:"root" ~k:0 ~listens:false ~ports:[ ("agentPresets", agentPresets_view) ] ~opt:[ ("settings", settings_view) ]
       ~events:[] ~sections:[] ~provides:[] ~typert:[] ~preset:true ~dispatch:0
       ~nested:[]
 
@@ -1392,12 +1393,12 @@ module Make (S : Sym.S) = struct
 
   let genui_api =
     plugin ~name:"edsl-genui-api" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ genui_k ] ~optional:[]
-      ~optional_ports:[ Port.decl settings ] ~provide:[]
+      ~optional_ports:[ Port.decl settings_view ] ~provide:[]
       (read genui_k (fun r ->
            ext (cfg "promptMode") (fun mode ->
                ext (cfg "promptEnabled") (fun on ->
                    ext (cfg "showPromptToggle") (fun show ->
-                       read_port_opt settings (fun s ->
+                       read_port_opt settings_view (fun s ->
                            resource "dsh/genui/part.cjs" [ field r "engine"; record [ ("settings", s) ] ] (fun h ->
                                put_port webServer
                                  (D.route ~kind:(str "exact") ~path:(str "/api/dsh-genui/prompt")
@@ -1466,10 +1467,10 @@ module Make (S : Sym.S) = struct
         : ([ `Imagegen | `Tools ], _, _) prog)
 
   let imagegen_settings =
-    plugin ~name:"edsl-image-gen-settings" ~inject:[] ~ports:[ Port.decl settings ] ~local:[ imagegen_k ] ~optional:[]
+    plugin ~name:"edsl-image-gen-settings" ~inject:[] ~ports:[ Port.decl settings_view ] ~local:[ imagegen_k ] ~optional:[]
       ~optional_ports:[] ~provide:[]
       (read imagegen_k (fun r ->
-           read_port settings (fun s ->
+           read_port settings_view (fun s ->
                resource "dsh/imagegen/sub.cjs"
                  [ field r "engine"; str "settings"; int 0;
                    record [ ("routes", list []); ("contexts", list []); ("events", list []); ("nested", list []) ];
@@ -1639,6 +1640,142 @@ module Make (S : Sym.S) = struct
                                       done_))))))))))))
         : ([ `PluginConfig | `Agents ], _, [ `Qqbot ]) prog)
 
+  (* dsh-prime-memory 0.26.72 宿主半侧的改写 (docs/EDSL.md 10.48): apply 在外层跑一次, settings、llm、路由、命令、两个投影、
+     监听器、核心工具、live 开关 (它的子 fiber 是各工具组) 各一个子 fiber (同 dsh.rkt) *)
+  let mp = "dsh/memory/payload.cjs"
+  let memory_settings =
+    plugin ~name:"edsl-prime-memory-settings" ~inject:[] ~ports:[ Port.decl settings ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           read_port settings_view (fun s -> resource "dsh/memory/holder.cjs" [ field r "engine"; str "settings"; s ] (fun _ -> put_port settings (D.settings_policy ~auto:(bool false)) done_)))
+        : ([ `Memory | `Settings ], _, _) prog)
+  let memory_llm =
+    plugin ~name:"edsl-prime-memory-llm" ~inject:[] ~ports:[ Port.decl llm ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           read_port llm (fun l -> resource "dsh/memory/holder.cjs" [ field r "engine"; str "llm"; l ] (fun _ -> done_)))
+        : ([ `Memory | `Llm ], _, _) prog)
+  let memory_agents =
+    plugin ~name:"edsl-prime-memory-agents" ~inject:[] ~ports:[] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[ Port.decl agents ] ~provide:[]
+      (read memory_k (fun r ->
+           read_port_opt agents (fun a -> resource "dsh/memory/agents.cjs" [ field r "engine"; a ] (fun _ -> done_)))
+        : ([ `Memory ], [ `Agents ], _) prog)
+  let memory_default_model =
+    plugin ~name:"edsl-prime-memory-default-model" ~inject:[] ~ports:[] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[ Port.decl agentDefaultModel ] ~provide:[]
+      (read memory_k (fun r ->
+           read_port_opt agentDefaultModel (fun m ->
+               resource "dsh/memory/holder.cjs" [ field r "engine"; str "agentDefaultModel"; m ] (fun _ -> done_)))
+        : ([ `Memory ], [ `AgentDefaultModel ], _) prog)
+  let memory_routes =
+    plugin ~name:"edsl-prime-memory-routes" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           read_port webServer_view (fun w -> resource "dsh/memory/holder.cjs" [ field r "engine"; str "webServer"; w ] (fun _ -> put_port webServer (D.route ~kind:(str "prefix") ~path:(str "/dsh-memory/rpc") ~handler:(js mp [ str "route"; field r "engine"; str "prefix"; str "/dsh-memory/rpc" ]) ()) done_)))
+        : ([ `Memory | `WebServer ], _, _) prog)
+  let memory_commands =
+    plugin ~name:"edsl-prime-memory-commands" ~inject:[] ~ports:[ Port.decl commands ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           resource "dsh/memory/part.cjs" [ field r "engine"; str "commands"; int 0 ] (fun h -> put_port commands (D.command_def ~name:(str "memory") ~define:(js mp [ str "definition"; h ])) done_))
+        : ([ `Memory | `Commands ], _, _) prog)
+  let memory_slots_projection =
+    plugin ~name:"edsl-prime-memory-slots-projection" ~inject:[] ~ports:[ Port.decl sessionProjections ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           resource "dsh/memory/part.cjs" [ field r "engine"; str "sessionProjections"; int 0 ] (fun h -> put_port sessionProjections (D.projection ~key:(str "memorySlots") ~state_version:0 ~define:(js mp [ str "definition"; h ]) ()) done_))
+        : ([ `Memory | `SessionProjections ], _, _) prog)
+  let memory_recall_projection =
+    plugin ~name:"edsl-prime-memory-recall-projection" ~inject:[] ~ports:[ Port.decl sessionProjections ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           resource "dsh/memory/part.cjs" [ field r "engine"; str "sessionProjections"; int 1 ] (fun h -> put_port sessionProjections (D.projection ~key:(str "memoryRecall") ~state_version:0 ~define:(js mp [ str "definition"; h ]) ()) done_))
+        : ([ `Memory | `SessionProjections ], _, _) prog)
+  let memory_events =
+    plugin ~name:"edsl-prime-memory-events" ~inject:[] ~ports:[ Port.decl events ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           ext (record [ ("kind", str "pluginConfig"); ("name", str "capture") ]) (fun cap -> ext (record [ ("kind", str "pluginConfig"); ("name", str "recall") ]) (fun rcl -> put_port events (D.listener ~event:(str "llm/adapters-updated") ~handler:(js mp [ str "listener"; field r "engine"; str "adapters"; str "llm/adapters-updated" ])) (seq (if_ (eq (field cap "enabled") (bool true)) (put_port events (D.listener ~event:(str "session/event") ~handler:(js mp [ str "listener"; field r "engine"; str "capture"; str "session/event" ])) (put_port events (D.listener ~event:(str "agent/created") ~handler:(js mp [ str "listener"; field r "engine"; str "capture"; str "agent/created" ])) done_)) done_) (put_port events (D.listener ~event:(str "agent/disposed") ~handler:(js mp [ str "listener"; field r "engine"; str "recall"; str "agent/disposed" ])) (put_port events (D.listener ~event:(str "session/event") ~handler:(js mp [ str "listener"; field r "engine"; str "recall"; str "session/event" ])) (put_port events (D.listener ~event:(str "agent/created") ~handler:(js mp [ str "listener"; field r "engine"; str "recall"; str "agent/created" ])) (seq (if_ (eq (field rcl "enabled") (bool true)) (put_port events (D.prepended ~event:(str "agent/pre-step") ~handler:(js mp [ str "listener"; field r "engine"; str "recall-step"; str "agent/pre-step" ])) done_) done_) (put_port events (D.listener ~event:(str "agent/created") ~handler:(js mp [ str "listener"; field r "engine"; str "recall-context"; str "agent/created" ])) (put_port events (D.listener ~event:(str "session/event") ~handler:(js mp [ str "listener"; field r "engine"; str "slots"; str "session/event" ])) (put_port events (D.listener ~event:(str "agent/created") ~handler:(js mp [ str "listener"; field r "engine"; str "slots"; str "agent/created" ])) (put_port events (D.prepended ~event:(str "agent/pre-step") ~handler:(js mp [ str "listener"; field r "engine"; str "slots"; str "agent/pre-step" ])) (put_port events (D.listener ~event:(str "session/event") ~handler:(js mp [ str "listener"; field r "engine"; str "skills"; str "session/event" ])) (put_port events (D.listener ~event:(str "agent/created") ~handler:(js mp [ str "listener"; field r "engine"; str "skills"; str "agent/created" ])) (put_port events (D.listener ~event:(str "agent/pre-step") ~handler:(js mp [ str "listener"; field r "engine"; str "skills"; str "agent/pre-step" ])) (put_port events (D.prepended ~event:(str "agent/pre-step") ~handler:(js mp [ str "listener"; field r "engine"; str "notice"; str "agent/pre-step" ])) done_))))))))))))))))
+        : ([ `Memory | `Events ], _, _) prog)
+  let memory_tools =
+    plugin ~name:"edsl-prime-memory-tools" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_search") ~define:(js mp [ str "tool"; field r "engine"; str "memory_search" ])) (put_port tools (D.tool_def ~name:(str "conversation_search") ~define:(js mp [ str "tool"; field r "engine"; str "conversation_search" ])) (put_port tools (D.tool_def ~name:(str "memory_read_scene") ~define:(js mp [ str "tool"; field r "engine"; str "memory_read_scene" ])) (put_port tools (D.tool_def ~name:(str "memory_receipts") ~define:(js mp [ str "tool"; field r "engine"; str "memory_receipts" ])) (put_port tools (D.tool_def ~name:(str "memory_slot_list") ~define:(js mp [ str "tool"; field r "engine"; str "memory_slot_list" ])) (put_port tools (D.tool_def ~name:(str "memory_slot_write") ~define:(js mp [ str "tool"; field r "engine"; str "memory_slot_write" ])) (put_port tools (D.tool_def ~name:(str "memory_slot_close") ~define:(js mp [ str "tool"; field r "engine"; str "memory_slot_close" ])) done_)))))))
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_tools_room =
+    plugin ~name:"edsl-prime-memory-tools-room" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_room_admin") ~define:(js mp [ str "tool"; field r "engine"; str "memory_room_admin" ])) (put_port tools (D.tool_def ~name:(str "memory_room_review") ~define:(js mp [ str "tool"; field r "engine"; str "memory_room_review" ])) done_))
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_tools_mutate =
+    plugin ~name:"edsl-prime-memory-tools-mutate" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_write") ~define:(js mp [ str "tool"; field r "engine"; str "memory_write" ])) done_)
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_tools_graph =
+    plugin ~name:"edsl-prime-memory-tools-graph" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_search_graph") ~define:(js mp [ str "tool"; field r "engine"; str "memory_search_graph" ])) (put_port tools (D.tool_def ~name:(str "memory_expand_graph_node") ~define:(js mp [ str "tool"; field r "engine"; str "memory_expand_graph_node" ])) done_))
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_tools_ruminate =
+    plugin ~name:"edsl-prime-memory-tools-ruminate" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_ruminate") ~define:(js mp [ str "tool"; field r "engine"; str "memory_ruminate" ])) done_)
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_tools_conflict =
+    plugin ~name:"edsl-prime-memory-tools-conflict" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_conflicts") ~define:(js mp [ str "tool"; field r "engine"; str "memory_conflicts" ])) (put_port tools (D.tool_def ~name:(str "memory_conflicts_rejected") ~define:(js mp [ str "tool"; field r "engine"; str "memory_conflicts_rejected" ])) (put_port tools (D.tool_def ~name:(str "memory_resolve_conflict") ~define:(js mp [ str "tool"; field r "engine"; str "memory_resolve_conflict" ])) done_)))
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_tools_graph_admin =
+    plugin ~name:"edsl-prime-memory-tools-graph-admin" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_reproject") ~define:(js mp [ str "tool"; field r "engine"; str "memory_reproject" ])) (put_port tools (D.tool_def ~name:(str "memory_migrate_relation") ~define:(js mp [ str "tool"; field r "engine"; str "memory_migrate_relation" ])) (put_port tools (D.tool_def ~name:(str "memory_graph_admin") ~define:(js mp [ str "tool"; field r "engine"; str "memory_graph_admin" ])) done_)))
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_tools_legacy =
+    plugin ~name:"edsl-prime-memory-tools-legacy" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_add") ~define:(js mp [ str "tool"; field r "engine"; str "memory_add" ])) (put_port tools (D.tool_def ~name:(str "memory_import") ~define:(js mp [ str "tool"; field r "engine"; str "memory_import" ])) (put_port tools (D.tool_def ~name:(str "memory_delete") ~define:(js mp [ str "tool"; field r "engine"; str "memory_delete" ])) (put_port tools (D.tool_def ~name:(str "memory_update") ~define:(js mp [ str "tool"; field r "engine"; str "memory_update" ])) (put_port tools (D.tool_def ~name:(str "memory_ruminate_cancel") ~define:(js mp [ str "tool"; field r "engine"; str "memory_ruminate_cancel" ])) (put_port tools (D.tool_def ~name:(str "memory_ruminate_status") ~define:(js mp [ str "tool"; field r "engine"; str "memory_ruminate_status" ])) done_))))))
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_tools_skills =
+    plugin ~name:"edsl-prime-memory-tools-skills" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           put_port tools (D.tool_def ~name:(str "memory_skill_list") ~define:(js mp [ str "tool"; field r "engine"; str "memory_skill_list" ])) (put_port tools (D.tool_def ~name:(str "memory_skill_read") ~define:(js mp [ str "tool"; field r "engine"; str "memory_skill_read" ])) (put_port tools (D.tool_def ~name:(str "memory_skill_pin") ~define:(js mp [ str "tool"; field r "engine"; str "memory_skill_pin" ])) (put_port tools (D.tool_def ~name:(str "memory_skill_archive") ~define:(js mp [ str "tool"; field r "engine"; str "memory_skill_archive" ])) done_))))
+        : ([ `Memory | `Tools ], _, _) prog)
+  let memory_live =
+    plugin ~name:"edsl-prime-memory-live" ~host:"dsh" ~inject:[] ~ports:[] ~local:[ memory_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read memory_k (fun r ->
+           ext (record [ ("kind", str "pluginConfig"); ("name", str "live") ]) (fun lv -> ext (record [ ("kind", str "pluginConfig"); ("name", str "skills") ]) (fun sk -> resource "dsh/memory/live.cjs" [ field r "engine" ] (fun _ -> seq (if_ (not_ (eq (field lv "toolRoom") (bool false))) (spawn memory_tools_room done_) done_) (seq (if_ (not_ (eq (field lv "toolMutate") (bool false))) (spawn memory_tools_mutate done_) done_) (seq (if_ (not_ (eq (field lv "toolGraph") (bool false))) (spawn memory_tools_graph done_) done_) (seq (if_ (not_ (eq (field lv "toolRuminate") (bool false))) (spawn memory_tools_ruminate done_) done_) (seq (if_ (not_ (eq (field lv "toolConflict") (bool false))) (spawn memory_tools_conflict done_) done_) (seq (if_ (eq (field lv "toolGraphAdmin") (bool true)) (spawn memory_tools_graph_admin done_) done_) (seq (if_ (eq (field lv "toolLegacy") (bool true)) (spawn memory_tools_legacy done_) done_) (if_ (not_ (eq (field lv "toolSkills") (bool false))) (if_ (eq (field sk "enabled") (bool true)) (spawn memory_tools_skills done_) (if_ (eq (field lv "skillsEnabled") (bool true)) (spawn memory_tools_skills done_) done_)) done_)))))))))))
+        : ([ `Memory ], _, _) prog)
+  let prime_memory =
+    plugin ~name:"edsl-prime-memory" ~inject:[] ~ports:[ Port.decl pluginConfig; Port.decl liveConfig; Port.decl entryId ] ~optional:[]
+      ~optional_ports:[ Port.decl webStartup ]
+      ~provide:[ memory_k ]
+      (read_port pluginConfig (fun cfg ->
+           read_port liveConfig (fun lc ->
+             read_port entryId (fun id ->
+                       read_port_opt webStartup (fun ws ->
+                           resource "dsh/memory/root.cjs"
+                             [ record
+                                 [ ("injects", list [ str "commands"; str "sessionProjections"; str "sessionProjections" ]);
+                                   ("routes", list [ str "prefix /dsh-memory/rpc" ]);
+                                   ("tools", list [ str "memory_search"; str "conversation_search"; str "memory_read_scene"; str "memory_receipts"; str "memory_slot_list"; str "memory_slot_write"; str "memory_slot_close"; str "memory_room_admin"; str "memory_room_review"; str "memory_write"; str "memory_search_graph"; str "memory_expand_graph_node"; str "memory_ruminate"; str "memory_conflicts"; str "memory_conflicts_rejected"; str "memory_resolve_conflict"; str "memory_reproject"; str "memory_migrate_relation"; str "memory_graph_admin"; str "memory_add"; str "memory_import"; str "memory_delete"; str "memory_update"; str "memory_ruminate_cancel"; str "memory_ruminate_status"; str "memory_skill_list"; str "memory_skill_read"; str "memory_skill_pin"; str "memory_skill_archive" ]);
+                                   ("auto", bool false) ];
+                               record [ ("config", cfg); ("live", lc); ("entry", id); ("webStartup", ws) ] ]
+                             (fun e -> provide memory_k (record [ ("engine", e) ]) (spawn memory_settings (spawn memory_llm (spawn memory_agents (spawn memory_default_model (spawn memory_routes (spawn memory_commands (spawn memory_slots_projection (spawn memory_recall_projection (spawn memory_events (spawn memory_tools (spawn memory_live done_))))))))))))))))
+        : ([ `PluginConfig | `LiveConfig | `EntryId ], [ `WebStartup ], [ `Memory ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
@@ -1649,5 +1786,6 @@ module Make (S : Sym.S) = struct
         genui_prompt; genui_runtime; genui_api; genui;
         imagegen_canvas_state; imagegen_view_canvas; imagegen_generate_image; imagegen_generate_images; imagegen_edit_image;
         imagegen_find_inspiration; imagegen_settings; imagegen_admission; imagegen_routes; imagegen_studio; imagegen_prompt; image_gen;
-        qqbot_routes; qqbot_events; qqbot_questions; qqbot_send_file; qqbot_describe_image; qqbot_services; qqbot ]
+        qqbot_routes; qqbot_events; qqbot_questions; qqbot_send_file; qqbot_describe_image; qqbot_services; qqbot;
+        memory_settings; memory_llm; memory_agents; memory_default_model; memory_routes; memory_commands; memory_slots_projection; memory_recall_projection; memory_events; memory_tools; memory_tools_room; memory_tools_mutate; memory_tools_graph; memory_tools_ruminate; memory_tools_conflict; memory_tools_graph_admin; memory_tools_legacy; memory_tools_skills; memory_live; prime_memory ]
 end

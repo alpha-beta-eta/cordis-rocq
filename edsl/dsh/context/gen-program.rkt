@@ -141,7 +141,7 @@ END
 ;;; OCaml 版
 
 (define OPORT (hash "connection" "connection_view" "sessionProjections" "sessionProjections_view"
-                    "systemPrompt" "systemPrompt_view" "agentPresets" "agentPresets_view" "skills" "skills_view"))
+                    "systemPrompt" "systemPrompt_view" "agentPresets" "agentPresets_view" "skills" "skills_view" "settings" "settings_view"))
 (define (op k) (hash-ref OPORT k k))
 (define (olist ks)
   (if (null? ks) "[]" (cat "[ " (string-join (for/list ([k ks]) (format "(~a, ~a)" (q k) (op k))) "; ") " ]")))

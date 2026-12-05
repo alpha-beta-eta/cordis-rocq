@@ -262,7 +262,7 @@ END
 ;;; OCaml 版
 
 (define OPORT (hash "typert" "typert_view" "tools" "tools_view" "systemPrompt" "systemPrompt_view"
-                    "agentPresets" "agentPresets_view" "connection" "connection_view"))
+                    "agentPresets" "agentPresets_view" "connection" "connection_view" "settings" "settings_view"))
 (define (op k) (hash-ref OPORT k k))
 (define (olist ks)
   (if (null? ks) "[]" (cat "[ " (string-join (for/list ([k ks]) (format "(~a, ~a)" (q k) (op k))) "; ") " ]")))

@@ -408,6 +408,29 @@ user-questions 还没激活，`ctx.get` 取不到，问答通道不装，之后�
 **tools 换实例后工具没了** (审计 S1)。原插件不 inject tools，tools 换实例时它不重启，工具留在旧实例上；改写的 send-file 子
 fiber inject tools，跟着重登记。
 
+dsh-prime-memory 0.26.72 与它宿主半侧的 EDSL 改写 (`sh real/run-memory.sh`，场景由 `node real/make-memory.mjs` 生成，
+`scenarios/memory-compare.json` 与 `scenarios/edsl-memory-compare.json` 只差条目 id：原插件 `dsh-memory`，改写 `edsl-memory`，
+原插件的条目由改写的补丁停用)。引擎每起一次，原插件 `dist/util/filelog.js` 给 process 多加一个 `beforeExit` 监听器 (P3)，
+下表用它数引擎起了几次：
+
+```
+                            原插件                                   改写
+装上后                      工具 7+5, 路由 1, 命令 1, 投影 2; 引擎 1     同左; 引擎 1
+webServer 重启 ×2           引擎 3                                   引擎 1, 路由在新实例上
+tools 重启 ×2               引擎 5                                   引擎 1, 工具在新实例上
+llm 重启                    引擎 6                                   引擎 1
+commands、sessionProjections 重启   引擎 6 (不 inject 它们)          引擎 1
+llm 与 webServer 停着       PENDING, 工具 0/12                        ACTIVE, 工具 12/12 (路由随 webServer 不在)
+llm 与 webServer 回来       引擎 7                                   引擎 1
+live 节热更新 (三组开一组关) 工具 13/13 与 4/5, 不重挂                 同左
+面板写开关 (settings-set)   写进条目 dsh-memory, legacy 组 6/13        写进条目 edsl-memory (停用的 dsh-memory 不变), 6/13
+停用                        工具、路由、监听器、计时器全撤              同左
+```
+
+改写的第一版在 sessionProjections 重启时引擎重起了两次：根可选地读 agents，sessionProjections 一重启 agents 跟着换实例。
+原插件调用期才 `ctx.get('agents')`，所以改成由子 fiber 读 (docs/EDSL.md 10.48)。另外 llm 重启之后，改写的进程少一个
+Timeout (5→4)，之后一直是 4；原插件每次重跑 apply 都回到 5。少的是哪一个计时器没有查清，卸载后两边都是 0。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

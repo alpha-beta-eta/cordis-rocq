@@ -72,6 +72,13 @@
           "optional": [
             "input"
           ]
+        },
+        {
+          "required": [
+            "name",
+            "define"
+          ],
+          "optional": []
         }
       ],
       "read": true
@@ -234,6 +241,14 @@
     },
     "settings": {
       "service": "settings",
+      "put": [
+        {
+          "required": [
+            "auto"
+          ],
+          "optional": []
+        }
+      ],
       "read": true
     },
     "agentPresets": {
@@ -363,11 +378,19 @@
       "service": "compaction",
       "read": true
     },
+    "webStartup": {
+      "service": "webStartup",
+      "read": true
+    },
     "pluginConfig": {
       "service": null,
       "read": true
     },
     "liveConfig": {
+      "service": null,
+      "read": true
+    },
+    "entryId": {
       "service": null,
       "read": true
     }

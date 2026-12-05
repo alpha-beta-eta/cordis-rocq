@@ -1,0 +1,10 @@
+# dsh-prime-memory 0.26.72 宿主半侧的 EDSL 改写 (edsl/dsh/memory, docs/EDSL.md 10.48), 经 runtime/cordis.js 与 runtime/dsh.js
+# 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着 (连同 dsh-reference-session-collector), 但它的条目在这里
+# 停用: 两者登记同样的工具、监听器与路由, 不能同时运行. loader 不许两个条目同 id, 补丁里的 name 只是核对、改不了条目装的包,
+# 所以改写另起条目 edsl-memory; 原插件按写死的 id dsh-memory 读写设置, 改写的设置转发者把它换成这个条目的 id (经环境端口
+# entryId). 数据目录默认同原插件 ($DSH_HOME/memory). 原插件的浏览器半侧照常由宿主提供 (它请求的 /dsh-memory/rpc 不变).
+- id: dsh-memory
+  disabled: true
+- insert:
+    - id: edsl-memory
+      name: edsl-prime-memory

@@ -254,6 +254,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-qqbot | 猴补丁 userQuestions.ask 且不还原 (S3)、按 apply 那一刻服务在不在登记 (C2)、对外连接 | 宿主半侧已改写(10.47),问答改为 `user-questions/request` 的应答者,可选服务各进一个子 fiber,bot 归外层资源 |
 | dsh-image-gen | 嵌套 inject 挂错 ctx (R1)、不归 fiber 的 OAuth 回调服务器 (R2)、全是 volatile 的配置 | 宿主半侧已改写(10.46),回调重放时根 ctx 的 inject 落在子 fiber 上,登录服务器归外层资源,配置经 liveConfig 调用期读 |
 | dsh-genui | 档位是插件状态 (C3)、volatile 配置 | 宿主半侧已改写(10.45),档位改由外部读取从条目配置读,volatile 更新只重载读了它的子 fiber |
+| dsh-prime-memory | 两处 `internal/service` 监听补挂设置与路由 (S3/C2)、未 inject 的 settings/agents (S1)、引擎随任何 inject 的服务重启重起 (P3) | 宿主半侧已改写(10.48),引擎在根上起一次,设置、路由、命令、投影、监听器、工具组各一个子 fiber,工具组随 volatile 的 live 节开关 |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -2498,6 +2499,84 @@ check.sh 在没有时跳过。
 **没有做的。** 没有接真的 QQ 开放平台;群聊、流式回复、审批卡片、文件发送没有在对照里走;扫码绑定不在改写里;客户端半侧
 不在范围内。审批的 `prepend`(审计 R3)照原样保留:去掉它会让 QQ 会话的审批落到别的应答者手里,行为就变了。
 
+### 10.48 dsh-prime-memory 宿主半侧的改写(2026-12-06)
+
+dsh-prime-memory 0.26.72(条目 `dsh-memory`):分层蒸馏记忆,捕获对话、抽取原子记忆、整理成场景与画像,每步之前召回注入;本地
+SQLite 与嵌入(子进程或 Worker),约 30 个 `memory_*` 工具与 `/dsh-memory/rpc` 管理接口。宿主半侧的 `apply(ctx, config)`
+在一个 fiber 里,inject llm、tools、systemPrompt、connection、webServer。启动是一长串 `await`(开库、各 store、嵌入源、起
+Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/pre-step` 等,几个 prepend)、`/memory` 命令与两个
+会话投影(各在一个 `ctx.inject` 回调里)、工具;`live` 与 `extMemory` 两节是 volatile,三个 `loader/volatile-update` 监听器
+按 live 节增删工具组。另有两个 `internal/service` 监听器:settings 上下线后重挂设置页策略,webServer 换实例后重挂路由。
+
+选它而不选另外两个看过的插件:dsh-im 的各个通道共用模块单例与按根键的 WeakMap,由第一个通道建、第一个通道拆,不改原插件就
+分不出每个通道一个 fiber;dsh-connect-workbuddy 在运行时 `replace` 与开关工具太多,改写只剩把原插件包一层。prime-memory 的
+缺陷则正好是 EDSL 管的那一类。审计(docs/plugin-audit/dsh-prime-memory.md)与 checker 记的:
+
+- **S3/C2**:两个 `internal/service` 监听器按服务"此刻在不在、是哪个实例"补挂设置与路由。
+- **S1**:settings、agents、agentDefaultModel、webStartup 不声明,经 `ctx.get` 或直接读属性取。
+- **P3**(checker/FINDINGS.md):inject 的服务任何一个重启都重跑 apply,整个记忆引擎(数据库、Worker、计时器)重起一遍,
+  `dist/util/filelog.js` 每次给 process 多加一个 `beforeExit` 监听器。
+
+**宿主表。** 四处扩展:
+
+- `commands` 的 put 多一种 `{ name, define }`,同 tools(10.46):值在 put 时由 thunk 交出,适配层核对名字再登记。
+- `settings` 原来只能读,现在也能 put:put `{ auto }` 即 `settings.configure({ auto }, entry)`。OCaml 一侧同别的可 put 的端口,
+  只读的那一面另起一个值 `settings_view`,别的插件读 settings 的地方都换成它(两个生成器的端口表同改)。策略按条目的根 fiber 记,所以适配层给端口的
+  put 多传第四个参数:条目根 fiber。
+- 只读端口 `webStartup`。
+- 环境端口 `entryId`:读它的 fiber 所在的 loader 条目的 id(沿父 fiber 找,没有 loader 时为 null)。条目的标识同配置一样是外部
+  世界的一部分。要它是因为条目:loader 不许两个条目同 id,补丁里的 `name` 只用来核对(不符就跳过这条补丁),改不了条目装的包,
+  所以改写不能顶替原插件的条目 `dsh-memory`,只能停用它、另起条目 `edsl-memory`;原插件读写设置时用写死的 id `dsh-memory`
+  (`dist/settings.js` 的 `MEMORY_ENTRY_ID`),设置转发者把这个参数换成程序读到的 `entryId`。
+
+另外修了适配层 `pluginConfig` 的回答:原来对条目配置直接 `structuredClone`,配置里有 volatile 的引用时抛 DataCloneError;
+改成先展开引用再复制。
+
+**结构。** 根 `edsl-prime-memory` inject `pluginConfig`、`liveConfig` 与 `entryId`,可选读 webStartup(原插件 apply 时取
+它的 trustedHosts),在只记录的假 ctx 上跑一次 `apply`,provide 私有键 `memory`:
+
+- 假 ctx 上 `internal/service` 监听器记下不登记(必须正好两个);三个 volatile 监听器记下,由 `live` 子 fiber 代为触发。
+  `ctx.inject(['settings'], cb)` 当场以设置转发者回调,`configure` 记下策略;别的 `ctx.inject` 记下,由子 fiber 重放。
+- `ctx.get` 的 tools 是记录工具定义的替身(调用期也可),llm、settings 是转发者,webServer 在 apply 期间是记录路由的替身,
+  之后交给子 fiber 读到的实例;agents、agentDefaultModel 交子 fiber 读到的服务(不在时 undefined)。别的名字抛错:原插件多要了什么,改写当场失败。
+- apply 之后核对:监听器按配置(capture、recall 开没开)与预期逐个相同,注册的工具都在声明的工具表里,策略是 `auto: false`。
+
+十一个子 fiber 都 local 读 `memory`:`settings`(put 策略)、`llm`、`default-model` 与 `routes`(把服务交给根,routes 另 put
+`/dsh-memory/rpc`)、`agents`(同样把服务交给根,另见下)、
+`commands` 与两个投影(重放 inject 回调,各 put 一个 `{ …, define }`)、`events`(15 个监听器,捕获一对在 `capture.enabled`
+下、召回的 pre-step 在 `recall.enabled` 下,读的是外部读取的条目配置)、`tools`(7 个核心工具)、`live`(读 live 与 skills 两节,
+按开关各起一个工具组:room、mutate、graph、ruminate、conflict 默认开,graph-admin 与 legacy 默认关,skills 另看
+`skills.enabled`)。
+
+**agents 不归根。** 原插件调用期才 `ctx.get('agents')`、`ctx.get('agentDefaultModel')`,但根若读它们,引擎就跟着它们的实例走:
+真实宿主上 sessionProjections 一重启,agents 跟着换实例,第一版改写的引擎因此重起了两次(对照见下)。所以它们改由子 fiber 读。
+原插件 apply 时还读一次 agents,给已经存在的 agent 补挂召回上下文(`dist/hooks/recall.js:751`),之后建的 agent 由 `agent/created`
+接;改写里 apply 时 agents 是 undefined,这一步由 `agents` 子 fiber 代做:在这个根上第一次拿到 agents 时,对其中每个 agent 调一次
+记下的召回上下文那个 `agent/created` 监听器。它排在 `events` 之前 spawn;两者获取之间若恰好建了 agent,那个 agent 会漏掉(原插件
+在 apply 里同步地先列再听,没有这个窗口)。
+
+所以 tools、llm、webServer、settings、commands、sessionProjections、agents 换实例只重载对应的子 fiber,引擎不重起;它们缺席时引擎照样
+起来;live 节热更新时适配层重载读了它的 live 子 fiber,工具组按新值增删,引擎不知道这回事。
+
+**测试。** `test/memory.mjs`(真实的 Cordis,宿主服务是桩,10 项):装上时工具、路由、命令、投影、设置页策略两边相同,原插件根上
+有两个 `internal/service` 与三个 volatile 监听器,改写的根上没有(那两种监听器各一个,属于适配层);tools 换实例,原插件引擎
+重起(memory.log 里"就绪"两次),改写一次;llm、webServer 各换一次,原插件三次,改写一次,路由在新实例上照常回答;live 节热更新
+关掉 graph、打开 legacy,两边增减同样的工具,都不重起;启动时 live 里关了 graph,两边一开始就没有;capture、recall 关掉,两边
+监听器一样少;没有 llm、tools 时原插件不启动,改写启动、路由在,服务出现后工具登记上;装上之前已有的 agent 两边都补挂一次召回上下文,agents 换实例后两边都不重复补挂、
+引擎都不重起,卸载后撤掉;settings 换实例,策略都在新实例上;卸载后
+两边什么都不留。原插件装在 `~/.cache/cordis-check/pm-orig` 或 `PRIME_MEMORY_ORIG`,check.sh 在没有时跳过。
+
+变异检查:live 子 fiber 不触发 volatile 监听器时,热更新那一项失败。
+
+**真实宿主上的对照**(`checker/real/run-memory.sh`,checker/FINDINGS.md):原插件的引擎每起一次多一个 `beforeExit` 监听器(P3),
+用它数引擎起了几次。webServer、tools 各重启两次、llm 重启一次、llm 与 webServer 停了再回来,原插件的引擎起了 7 次,两者停着时
+条目 PENDING、一个工具都没有;改写 1 次,两者停着时工具都在。live 节热更新与经管理接口(`/dsh-memory/rpc/settings-set`)写开关,
+两边工具组增减相同,改写写进的是它自己的条目 `edsl-memory`。停用后两边什么都不留。第一版改写的根读 agents,sessionProjections
+一重启引擎重起两次,由此改成子 fiber 读(上面"agents 不归根");llm 重启之后改写少一个 Timeout,是哪个计时器没有查清。
+
+**没有做的。** 引擎内部的 R1(启动中途抛错泄漏 Worker)与 R2(collector 的只读句柄、模块单例)在原插件里,改写只是让它少起几次;
+直接 import dsh-reference-session-collector 读它的库(S3 的另一半)照旧;客户端半侧不在范围内;没有接外部记忆服务与远程嵌入。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -2575,7 +2654,7 @@ check.sh 在没有时跳过。
 
 ### 13.4 改写的模式:演算没有说过
 
-10.38–10.43、10.45–10.47 的改写都建在这些模式上。
+10.38–10.43、10.45–10.48 的改写都建在这些模式上。
 
 - **live 子 fiber 把服务交给外层的闭包。** 子 fiber 经 `part.cjs` 把读到的服务放进外层资源的假 ctx 或转发对象(10.40、10.42、10.43),
   信息从子 fiber 流进父 fiber 的载荷状态。`HandleScope.v`(10.37)证的是反方向:子 fiber 用父 fiber 的句柄时句柄有效。

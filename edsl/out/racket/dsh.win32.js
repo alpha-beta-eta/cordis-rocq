@@ -2615,5 +2615,452 @@ const edsl_qqbot = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen, edsl_qqbot_routes, edsl_qqbot_events, edsl_qqbot_questions, edsl_qqbot_send_file, edsl_qqbot_describe_image, edsl_qqbot_services, edsl_qqbot };
+const edsl_prime_memory_settings = {
+  name: "edsl-prime-memory-settings",
+  host: "dsh",
+  inject: ["settings"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.read("settings");
+    const x3 = yield I.resource(payload("dsh/memory/holder.cjs"), [x1["engine"], "settings", x2]);
+    yield I.put("settings", {"auto": false});
+    return;
+  },
+};
+
+const edsl_prime_memory_llm = {
+  name: "edsl-prime-memory-llm",
+  host: "dsh",
+  inject: ["llm"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.read("llm");
+    const x3 = yield I.resource(payload("dsh/memory/holder.cjs"), [x1["engine"], "llm", x2]);
+    return;
+  },
+};
+
+const edsl_prime_memory_agents = {
+  name: "edsl-prime-memory-agents",
+  host: "dsh",
+  inject: [],
+  local: ["memory"],
+  optional: ["agents"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.readOpt("agents");
+    const x3 = yield I.resource(payload("dsh/memory/agents.cjs"), [x1["engine"], x2]);
+    return;
+  },
+};
+
+const edsl_prime_memory_default_model = {
+  name: "edsl-prime-memory-default-model",
+  host: "dsh",
+  inject: [],
+  local: ["memory"],
+  optional: ["agentDefaultModel"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.readOpt("agentDefaultModel");
+    const x3 = yield I.resource(payload("dsh/memory/holder.cjs"), [x1["engine"], "agentDefaultModel", x2]);
+    return;
+  },
+};
+
+const edsl_prime_memory_routes = {
+  name: "edsl-prime-memory-routes",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.read("webServer");
+    const x3 = yield I.resource(payload("dsh/memory/holder.cjs"), [x1["engine"], "webServer", x2]);
+    yield I.put("webServer", {"kind": "prefix", "path": "/dsh-memory/rpc", "handler": I.lazy("dsh/memory/payload.cjs", ["route", x1["engine"], "prefix", "/dsh-memory/rpc"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_commands = {
+  name: "edsl-prime-memory-commands",
+  host: "dsh",
+  inject: ["commands"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.resource(payload("dsh/memory/part.cjs"), [x1["engine"], "commands", 0]);
+    yield I.put("commands", {"name": "memory", "define": I.lazy("dsh/memory/payload.cjs", ["definition", x2])});
+    return;
+  },
+};
+
+const edsl_prime_memory_slots_projection = {
+  name: "edsl-prime-memory-slots-projection",
+  host: "dsh",
+  inject: ["sessionProjections"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.resource(payload("dsh/memory/part.cjs"), [x1["engine"], "sessionProjections", 0]);
+    yield I.put("sessionProjections", {"key": "memorySlots", "stateVersion": 0, "define": I.lazy("dsh/memory/payload.cjs", ["definition", x2])});
+    return;
+  },
+};
+
+const edsl_prime_memory_recall_projection = {
+  name: "edsl-prime-memory-recall-projection",
+  host: "dsh",
+  inject: ["sessionProjections"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.resource(payload("dsh/memory/part.cjs"), [x1["engine"], "sessionProjections", 1]);
+    yield I.put("sessionProjections", {"key": "memoryRecall", "stateVersion": 0, "define": I.lazy("dsh/memory/payload.cjs", ["definition", x2])});
+    return;
+  },
+};
+
+const edsl_prime_memory_events = {
+  name: "edsl-prime-memory-events",
+  host: "dsh",
+  inject: ["events"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.ext({"kind": "pluginConfig", "name": "capture"});
+    const x3 = yield I.ext({"kind": "pluginConfig", "name": "recall"});
+    yield I.put("events", {"event": "llm/adapters-updated", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "adapters", "llm/adapters-updated"])});
+    L1: {
+      if ((x2["enabled"] === true)) {
+        yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "capture", "session/event"])});
+        yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "capture", "agent/created"])});
+        break L1;
+      } else {
+        break L1;
+      }
+    }
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "recall", "agent/disposed"])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "recall", "session/event"])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "recall", "agent/created"])});
+    L2: {
+      if ((x3["enabled"] === true)) {
+        yield I.put("events", {"event": "agent/pre-step", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "recall-step", "agent/pre-step"]), "prepend": true});
+        break L2;
+      } else {
+        break L2;
+      }
+    }
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "recall-context", "agent/created"])});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "slots", "session/event"])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "slots", "agent/created"])});
+    yield I.put("events", {"event": "agent/pre-step", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "slots", "agent/pre-step"]), "prepend": true});
+    yield I.put("events", {"event": "session/event", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "skills", "session/event"])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "skills", "agent/created"])});
+    yield I.put("events", {"event": "agent/pre-step", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "skills", "agent/pre-step"])});
+    yield I.put("events", {"event": "agent/pre-step", "handler": I.lazy("dsh/memory/payload.cjs", ["listener", x1["engine"], "notice", "agent/pre-step"]), "prepend": true});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools = {
+  name: "edsl-prime-memory-tools",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_search", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_search"])});
+    yield I.put("tools", {"name": "conversation_search", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "conversation_search"])});
+    yield I.put("tools", {"name": "memory_read_scene", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_read_scene"])});
+    yield I.put("tools", {"name": "memory_receipts", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_receipts"])});
+    yield I.put("tools", {"name": "memory_slot_list", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_slot_list"])});
+    yield I.put("tools", {"name": "memory_slot_write", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_slot_write"])});
+    yield I.put("tools", {"name": "memory_slot_close", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_slot_close"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools_room = {
+  name: "edsl-prime-memory-tools-room",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_room_admin", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_room_admin"])});
+    yield I.put("tools", {"name": "memory_room_review", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_room_review"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools_mutate = {
+  name: "edsl-prime-memory-tools-mutate",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_write", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_write"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools_graph = {
+  name: "edsl-prime-memory-tools-graph",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_search_graph", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_search_graph"])});
+    yield I.put("tools", {"name": "memory_expand_graph_node", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_expand_graph_node"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools_ruminate = {
+  name: "edsl-prime-memory-tools-ruminate",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_ruminate", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_ruminate"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools_conflict = {
+  name: "edsl-prime-memory-tools-conflict",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_conflicts", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_conflicts"])});
+    yield I.put("tools", {"name": "memory_conflicts_rejected", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_conflicts_rejected"])});
+    yield I.put("tools", {"name": "memory_resolve_conflict", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_resolve_conflict"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools_graph_admin = {
+  name: "edsl-prime-memory-tools-graph-admin",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_reproject", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_reproject"])});
+    yield I.put("tools", {"name": "memory_migrate_relation", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_migrate_relation"])});
+    yield I.put("tools", {"name": "memory_graph_admin", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_graph_admin"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools_legacy = {
+  name: "edsl-prime-memory-tools-legacy",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_add", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_add"])});
+    yield I.put("tools", {"name": "memory_import", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_import"])});
+    yield I.put("tools", {"name": "memory_delete", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_delete"])});
+    yield I.put("tools", {"name": "memory_update", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_update"])});
+    yield I.put("tools", {"name": "memory_ruminate_cancel", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_ruminate_cancel"])});
+    yield I.put("tools", {"name": "memory_ruminate_status", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_ruminate_status"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_tools_skills = {
+  name: "edsl-prime-memory-tools-skills",
+  host: "dsh",
+  inject: ["tools"],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    yield I.put("tools", {"name": "memory_skill_list", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_skill_list"])});
+    yield I.put("tools", {"name": "memory_skill_read", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_skill_read"])});
+    yield I.put("tools", {"name": "memory_skill_pin", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_skill_pin"])});
+    yield I.put("tools", {"name": "memory_skill_archive", "define": I.lazy("dsh/memory/payload.cjs", ["tool", x1["engine"], "memory_skill_archive"])});
+    return;
+  },
+};
+
+const edsl_prime_memory_live = {
+  name: "edsl-prime-memory-live",
+  host: "dsh",
+  inject: [],
+  local: ["memory"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("memory");
+    const x2 = yield I.ext({"kind": "pluginConfig", "name": "live"});
+    const x3 = yield I.ext({"kind": "pluginConfig", "name": "skills"});
+    const x4 = yield I.resource(payload("dsh/memory/live.cjs"), [x1["engine"]]);
+    L1: {
+      if ((!(x2["toolRoom"] === false))) {
+        yield I.spawn(edsl_prime_memory_tools_room);
+        break L1;
+      } else {
+        break L1;
+      }
+    }
+    L2: {
+      if ((!(x2["toolMutate"] === false))) {
+        yield I.spawn(edsl_prime_memory_tools_mutate);
+        break L2;
+      } else {
+        break L2;
+      }
+    }
+    L3: {
+      if ((!(x2["toolGraph"] === false))) {
+        yield I.spawn(edsl_prime_memory_tools_graph);
+        break L3;
+      } else {
+        break L3;
+      }
+    }
+    L4: {
+      if ((!(x2["toolRuminate"] === false))) {
+        yield I.spawn(edsl_prime_memory_tools_ruminate);
+        break L4;
+      } else {
+        break L4;
+      }
+    }
+    L5: {
+      if ((!(x2["toolConflict"] === false))) {
+        yield I.spawn(edsl_prime_memory_tools_conflict);
+        break L5;
+      } else {
+        break L5;
+      }
+    }
+    L6: {
+      if ((x2["toolGraphAdmin"] === true)) {
+        yield I.spawn(edsl_prime_memory_tools_graph_admin);
+        break L6;
+      } else {
+        break L6;
+      }
+    }
+    L7: {
+      if ((x2["toolLegacy"] === true)) {
+        yield I.spawn(edsl_prime_memory_tools_legacy);
+        break L7;
+      } else {
+        break L7;
+      }
+    }
+    if ((!(x2["toolSkills"] === false))) {
+      if ((x3["enabled"] === true)) {
+        yield I.spawn(edsl_prime_memory_tools_skills);
+        return;
+      } else {
+        if ((x2["skillsEnabled"] === true)) {
+          yield I.spawn(edsl_prime_memory_tools_skills);
+          return;
+        } else {
+          return;
+        }
+      }
+    } else {
+      return;
+    }
+  },
+};
+
+const edsl_prime_memory = {
+  name: "edsl-prime-memory",
+  host: "dsh",
+  inject: ["pluginConfig", "liveConfig", "entryId"],
+  local: [],
+  optional: ["webStartup"],
+  provide: ["memory"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("pluginConfig");
+    const x2 = yield I.read("liveConfig");
+    const x3 = yield I.read("entryId");
+    const x4 = yield I.readOpt("webStartup");
+    const x5 = yield I.resource(payload("dsh/memory/root.cjs"), [{"injects": ["commands", "sessionProjections", "sessionProjections"], "routes": ["prefix /dsh-memory/rpc"], "tools": ["memory_search", "conversation_search", "memory_read_scene", "memory_receipts", "memory_slot_list", "memory_slot_write", "memory_slot_close", "memory_room_admin", "memory_room_review", "memory_write", "memory_search_graph", "memory_expand_graph_node", "memory_ruminate", "memory_conflicts", "memory_conflicts_rejected", "memory_resolve_conflict", "memory_reproject", "memory_migrate_relation", "memory_graph_admin", "memory_add", "memory_import", "memory_delete", "memory_update", "memory_ruminate_cancel", "memory_ruminate_status", "memory_skill_list", "memory_skill_read", "memory_skill_pin", "memory_skill_archive"], "auto": false}, {"config": x1, "live": x2, "entry": x3, "webStartup": x4}]);
+    yield I.provide("memory", {"engine": x5});
+    yield I.spawn(edsl_prime_memory_settings);
+    yield I.spawn(edsl_prime_memory_llm);
+    yield I.spawn(edsl_prime_memory_agents);
+    yield I.spawn(edsl_prime_memory_default_model);
+    yield I.spawn(edsl_prime_memory_routes);
+    yield I.spawn(edsl_prime_memory_commands);
+    yield I.spawn(edsl_prime_memory_slots_projection);
+    yield I.spawn(edsl_prime_memory_recall_projection);
+    yield I.spawn(edsl_prime_memory_events);
+    yield I.spawn(edsl_prime_memory_tools);
+    yield I.spawn(edsl_prime_memory_live);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen, edsl_qqbot_routes, edsl_qqbot_events, edsl_qqbot_questions, edsl_qqbot_send_file, edsl_qqbot_describe_image, edsl_qqbot_services, edsl_qqbot, edsl_prime_memory_settings, edsl_prime_memory_llm, edsl_prime_memory_agents, edsl_prime_memory_default_model, edsl_prime_memory_routes, edsl_prime_memory_commands, edsl_prime_memory_slots_projection, edsl_prime_memory_recall_projection, edsl_prime_memory_events, edsl_prime_memory_tools, edsl_prime_memory_tools_room, edsl_prime_memory_tools_mutate, edsl_prime_memory_tools_graph, edsl_prime_memory_tools_ruminate, edsl_prime_memory_tools_conflict, edsl_prime_memory_tools_graph_admin, edsl_prime_memory_tools_legacy, edsl_prime_memory_tools_skills, edsl_prime_memory_live, edsl_prime_memory };
 //# sourceMappingURL=dsh.win32.js.map

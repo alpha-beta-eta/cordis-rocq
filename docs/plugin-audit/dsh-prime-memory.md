@@ -22,3 +22,5 @@
 
 **最高层**：不在模型内。两处 `internal/service` 钩子 + 绕过服务键直接 import 另一插件并打开其数据库，S3 不成立。去掉这些后也只到第 1 层：启动中途抛错会泄漏 Worker/子进程 (R1 ✗)。
 **升级路径**：(1) 把 `settings`、`agents`、`agentDefaultModel` 写成 `ctx.inject([...], cb)` 可选子 fiber (已有先例 `:207`、`projection/*.js`)，删除两处 `internal/service` 监听——`webServer` 已在 inject 中，路由直接 `ctx.effect(() => webServer.register(...))` 即可；(2) collector 改为通过它提供的服务读取，或把 `storeHandle` 登记到 fiber；→ 第 1 层。(3) 每建一个资源紧接着 `ctx.effect` 登记其释放 (而不是末尾统一释放)，`commands` 子 fiber 关闭只读连接，启动期后台重嵌改放进 `ctx.effect`；→ 第 2 层 (工具名需加前缀以满足 R3)。(4) 设置/路由不再按服务"当前是否存在"分支后，C2 剩下的只是对固定数据目录合流，可到第 3 层。
+
+**EDSL 改写** (docs/EDSL.md 10.48)：宿主半侧按升级路径 (1) 改写，不改原插件：记忆引擎在根上起一次，两处 `internal/service` 监听记下不登记 (S3/C2)，settings、webServer、llm、agents、agentDefaultModel 各由一个子 fiber 读、交给引擎 (S1)，路由、命令、两个投影、15 个监听器与工具组各一个子 fiber；inject 的服务重启不再重起引擎 (checker 的 P3)。真实宿主上的对照见 checker/FINDINGS.md。引擎内部的 R1、R2 与对 collector 的直接 import 照旧。

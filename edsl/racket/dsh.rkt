@@ -2386,3 +2386,237 @@
           (when (present? (field vis model))
             (when (not (eq? (field vis model) ""))
               (spawn edsl-qqbot-describe-image))))))))
+
+;; dsh-prime-memory 0.26.72 宿主半侧的改写 (docs/EDSL.md 10.48, 业务逻辑原样取自发布包, edsl/dsh/memory). 原插件一个 fiber
+;; (inject llm tools systemPrompt connection webServer) 里建库、起嵌入 Worker 与蒸馏流水线, 根 ctx 上挂十五个监听器, 登记
+;; 工具 (按 live 开关分组封印、热更时重注册)、/dsh-memory/rpc 路由 (经未声明的 ctx.get), 两处 ctx.on("internal/service") 在
+;; settings 换代、webServer 换实例时补挂 (审计 S3). 这里 apply 只在外层跑一次 (配置经 pluginConfig, volatile 节经 liveConfig),
+;; 句柄经私有键 memory 交给子 fiber: settings (设置页策略)、llm、路由、命令、两个会话投影、监听器、核心工具、live 开关
+;; (它的子 fiber 是各工具组, 组的有无由 live 节决定). llm、tools、webServer 换实例只重载对应的子 fiber, 记忆引擎不重启;
+;; internal/service 不再监听.
+
+(define-plugin edsl-prime-memory-settings
+  #:host dsh
+  #:local (memory)
+  #:inject (settings)
+  (r <- read memory)
+  (s <- read settings)
+  (resource "dsh/memory/holder.cjs" (field r engine) "settings" s)
+  (put settings (record [auto #f])))
+
+(define-plugin edsl-prime-memory-llm
+  #:host dsh
+  #:local (memory)
+  #:inject (llm)
+  (r <- read memory)
+  (l <- read llm)
+  (resource "dsh/memory/holder.cjs" (field r engine) "llm" l))
+
+(define-plugin edsl-prime-memory-agents
+  #:host dsh
+  #:local (memory)
+  #:optional (agents)
+  (r <- read memory)
+  (a <- read? agents)
+  (resource "dsh/memory/agents.cjs" (field r engine) a))
+
+(define-plugin edsl-prime-memory-default-model
+  #:host dsh
+  #:local (memory)
+  #:optional (agentDefaultModel)
+  (r <- read memory)
+  (m <- read? agentDefaultModel)
+  (resource "dsh/memory/holder.cjs" (field r engine) "agentDefaultModel" m))
+
+(define-plugin edsl-prime-memory-routes
+  #:host dsh
+  #:local (memory)
+  #:inject (webServer)
+  (r <- read memory)
+  (w <- read webServer)
+  (resource "dsh/memory/holder.cjs" (field r engine) "webServer" w)
+  (put webServer (record [kind "prefix"] [path "/dsh-memory/rpc"] [handler (js "dsh/memory/payload.cjs" "route" (field r engine) "prefix" "/dsh-memory/rpc")])))
+
+(define-plugin edsl-prime-memory-commands
+  #:host dsh
+  #:local (memory)
+  #:inject (commands)
+  (r <- read memory)
+  (h <- resource "dsh/memory/part.cjs" (field r engine) "commands" 0)
+  (put commands (record [name "memory"] [define (js "dsh/memory/payload.cjs" "definition" h)])))
+
+(define-plugin edsl-prime-memory-slots-projection
+  #:host dsh
+  #:local (memory)
+  #:inject (sessionProjections)
+  (r <- read memory)
+  (h <- resource "dsh/memory/part.cjs" (field r engine) "sessionProjections" 0)
+  (put sessionProjections (record [key "memorySlots"] [stateVersion 0] [define (js "dsh/memory/payload.cjs" "definition" h)])))
+
+(define-plugin edsl-prime-memory-recall-projection
+  #:host dsh
+  #:local (memory)
+  #:inject (sessionProjections)
+  (r <- read memory)
+  (h <- resource "dsh/memory/part.cjs" (field r engine) "sessionProjections" 1)
+  (put sessionProjections (record [key "memoryRecall"] [stateVersion 0] [define (js "dsh/memory/payload.cjs" "definition" h)])))
+
+;; capture 与 recall-step 两段只在条目配置打开时有 (同原插件的条件, engine.cjs 的 expected 照同样的条件核对)
+(define-plugin edsl-prime-memory-events
+  #:host dsh
+  #:local (memory)
+  #:inject (events)
+  (r <- read memory)
+  (cap <- ext (record [kind "pluginConfig"] [name "capture"]))
+  (rcl <- ext (record [kind "pluginConfig"] [name "recall"]))
+  (put events (record [event "llm/adapters-updated"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "adapters" "llm/adapters-updated")]))
+  (when (eq? (field cap enabled) #t)
+    (put events (record [event "session/event"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "capture" "session/event")]))
+    (put events (record [event "agent/created"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "capture" "agent/created")])))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "recall" "agent/disposed")]))
+  (put events (record [event "session/event"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "recall" "session/event")]))
+  (put events (record [event "agent/created"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "recall" "agent/created")]))
+  (when (eq? (field rcl enabled) #t)
+    (put events (record [event "agent/pre-step"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "recall-step" "agent/pre-step")] [prepend #t])))
+  (put events (record [event "agent/created"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "recall-context" "agent/created")]))
+  (put events (record [event "session/event"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "slots" "session/event")]))
+  (put events (record [event "agent/created"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "slots" "agent/created")]))
+  (put events (record [event "agent/pre-step"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "slots" "agent/pre-step")] [prepend #t]))
+  (put events (record [event "session/event"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "skills" "session/event")]))
+  (put events (record [event "agent/created"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "skills" "agent/created")]))
+  (put events (record [event "agent/pre-step"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "skills" "agent/pre-step")]))
+  (put events (record [event "agent/pre-step"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "notice" "agent/pre-step")] [prepend #t])))
+
+(define-plugin edsl-prime-memory-tools
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_search"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_search")]))
+  (put tools (record [name "conversation_search"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "conversation_search")]))
+  (put tools (record [name "memory_read_scene"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_read_scene")]))
+  (put tools (record [name "memory_receipts"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_receipts")]))
+  (put tools (record [name "memory_slot_list"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_slot_list")]))
+  (put tools (record [name "memory_slot_write"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_slot_write")]))
+  (put tools (record [name "memory_slot_close"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_slot_close")])))
+
+(define-plugin edsl-prime-memory-tools-room
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_room_admin"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_room_admin")]))
+  (put tools (record [name "memory_room_review"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_room_review")])))
+
+(define-plugin edsl-prime-memory-tools-mutate
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_write"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_write")])))
+
+(define-plugin edsl-prime-memory-tools-graph
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_search_graph"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_search_graph")]))
+  (put tools (record [name "memory_expand_graph_node"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_expand_graph_node")])))
+
+(define-plugin edsl-prime-memory-tools-ruminate
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_ruminate"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_ruminate")])))
+
+(define-plugin edsl-prime-memory-tools-conflict
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_conflicts"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_conflicts")]))
+  (put tools (record [name "memory_conflicts_rejected"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_conflicts_rejected")]))
+  (put tools (record [name "memory_resolve_conflict"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_resolve_conflict")])))
+
+(define-plugin edsl-prime-memory-tools-graph-admin
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_reproject"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_reproject")]))
+  (put tools (record [name "memory_migrate_relation"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_migrate_relation")]))
+  (put tools (record [name "memory_graph_admin"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_graph_admin")])))
+
+(define-plugin edsl-prime-memory-tools-legacy
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_add"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_add")]))
+  (put tools (record [name "memory_import"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_import")]))
+  (put tools (record [name "memory_delete"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_delete")]))
+  (put tools (record [name "memory_update"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_update")]))
+  (put tools (record [name "memory_ruminate_cancel"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_ruminate_cancel")]))
+  (put tools (record [name "memory_ruminate_status"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_ruminate_status")])))
+
+(define-plugin edsl-prime-memory-tools-skills
+  #:host dsh
+  #:local (memory)
+  #:inject (tools)
+  (r <- read memory)
+  (put tools (record [name "memory_skill_list"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_skill_list")]))
+  (put tools (record [name "memory_skill_read"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_skill_read")]))
+  (put tools (record [name "memory_skill_pin"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_skill_pin")]))
+  (put tools (record [name "memory_skill_archive"] [define (js "dsh/memory/payload.cjs" "tool" (field r engine) "memory_skill_archive")])))
+
+;; 工具组按条目配置的 live 节 (volatile) 封印, 同原插件的 toolSealed: 多数组只有显式 false 才封印, graph-admin 与 legacy
+;; 显式 true 才解封, skills 另要功能开着 (skills.enabled 或 live.skillsEnabled). live 节变了只重载这里与它的子 fiber; 资源先让
+;; 原插件跑它的三个 volatile-update 监听器 (重新封印会把新解封的组登记到替身上), 再生成工具组
+(define-plugin edsl-prime-memory-live
+  #:host dsh
+  #:local (memory)
+  (r <- read memory)
+  (lv <- ext (record [kind "pluginConfig"] [name "live"]))
+  (sk <- ext (record [kind "pluginConfig"] [name "skills"]))
+  (resource "dsh/memory/live.cjs" (field r engine))
+  (when (not (eq? (field lv toolRoom) #f)) (spawn edsl-prime-memory-tools-room))
+  (when (not (eq? (field lv toolMutate) #f)) (spawn edsl-prime-memory-tools-mutate))
+  (when (not (eq? (field lv toolGraph) #f)) (spawn edsl-prime-memory-tools-graph))
+  (when (not (eq? (field lv toolRuminate) #f)) (spawn edsl-prime-memory-tools-ruminate))
+  (when (not (eq? (field lv toolConflict) #f)) (spawn edsl-prime-memory-tools-conflict))
+  (when (eq? (field lv toolGraphAdmin) #t) (spawn edsl-prime-memory-tools-graph-admin))
+  (when (eq? (field lv toolLegacy) #t) (spawn edsl-prime-memory-tools-legacy))
+  (when (not (eq? (field lv toolSkills) #f))
+    (if (eq? (field sk enabled) #t)
+        ((spawn edsl-prime-memory-tools-skills))
+        ((when (eq? (field lv skillsEnabled) #t) (spawn edsl-prime-memory-tools-skills))))))
+
+;; agents、agentDefaultModel、webStartup 原插件 apply 当时就读 (给已有的 agent 补挂召回、记蒸馏路由、取 trustedHosts), 所以是外层的可选输入
+(define-plugin edsl-prime-memory
+  #:host dsh
+  #:inject (pluginConfig liveConfig entryId)
+  #:optional (webStartup)
+  #:provide (memory)
+  (cfg <- read pluginConfig)
+  (lc <- read liveConfig)
+  (id <- read entryId)
+  (ws <- read? webStartup)
+  (e <- resource "dsh/memory/root.cjs"
+       (record [injects (list "commands" "sessionProjections" "sessionProjections")]
+               [routes (list "prefix /dsh-memory/rpc")]
+               [tools (list "memory_search" "conversation_search" "memory_read_scene" "memory_receipts" "memory_slot_list" "memory_slot_write" "memory_slot_close" "memory_room_admin" "memory_room_review" "memory_write" "memory_search_graph" "memory_expand_graph_node" "memory_ruminate" "memory_conflicts" "memory_conflicts_rejected" "memory_resolve_conflict" "memory_reproject" "memory_migrate_relation" "memory_graph_admin" "memory_add" "memory_import" "memory_delete" "memory_update" "memory_ruminate_cancel" "memory_ruminate_status" "memory_skill_list" "memory_skill_read" "memory_skill_pin" "memory_skill_archive")]
+               [auto #f])
+       (record [config cfg] [live lc] [entry id] [webStartup ws]))
+  (provide memory (record [engine e]))
+  (spawn edsl-prime-memory-settings)
+  (spawn edsl-prime-memory-llm)
+  (spawn edsl-prime-memory-agents)
+  (spawn edsl-prime-memory-default-model)
+  (spawn edsl-prime-memory-routes)
+  (spawn edsl-prime-memory-commands)
+  (spawn edsl-prime-memory-slots-projection)
+  (spawn edsl-prime-memory-recall-projection)
+  (spawn edsl-prime-memory-events)
+  (spawn edsl-prime-memory-tools)
+  (spawn edsl-prime-memory-live))

@@ -1,0 +1,1588 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entries",
+  "match": "memory",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-memory",
+  "label": "装上后"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "装上后"
+ },
+ {
+  "op": "proc",
+  "label": "装上后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "装上后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "装上后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "装上后 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "装上后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "proc",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "webServer 重启 1 次 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "webServer 重启 1 次 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "webServer 重启 1 次 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "webServer 重启 1 次"
+ },
+ {
+  "op": "disable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "proc",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "webServer 重启 2 次 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "webServer 重启 2 次 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "webServer 重启 2 次 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "webServer 重启 2 次"
+ },
+ {
+  "op": "disable",
+  "id": "tools"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "tools"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "proc",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "tools 重启 1 次 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "tools 重启 1 次 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "tools 重启 1 次 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "tools 重启 1 次"
+ },
+ {
+  "op": "disable",
+  "id": "tools"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "tools"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "proc",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "tools 重启 2 次 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "tools 重启 2 次 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "tools 重启 2 次 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "tools 重启 2 次"
+ },
+ {
+  "op": "disable",
+  "id": "llm"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "llm"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "proc",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "llm 重启后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "llm 重启后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "llm 重启后 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "llm 重启后"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "llm 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "llm 重启后"
+ },
+ {
+  "op": "disable",
+  "id": "commands"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "commands"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "proc",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "commands 重启后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "commands 重启后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "commands 重启后 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "commands 重启后"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "commands 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "commands 重启后"
+ },
+ {
+  "op": "disable",
+  "id": "session-projection"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "session-projection"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "proc",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "sessionProjections 重启后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "sessionProjections 重启后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "sessionProjections 重启后 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "sessionProjections 重启后"
+ },
+ {
+  "op": "disable",
+  "id": "llm"
+ },
+ {
+  "op": "disable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-memory",
+  "label": "llm 与 webServer 停着"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "llm 与 webServer 停着"
+ },
+ {
+  "op": "proc",
+  "label": "llm 与 webServer 停着"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "llm 与 webServer 停着 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "llm 与 webServer 停着 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "llm 与 webServer 停着 (默认关)"
+ },
+ {
+  "op": "enable",
+  "id": "llm"
+ },
+ {
+  "op": "enable",
+  "id": "webserver"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "proc",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "llm 与 webServer 回来后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "llm 与 webServer 回来后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "llm 与 webServer 回来后 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "llm 与 webServer 回来后"
+ },
+ {
+  "op": "config",
+  "id": "edsl-memory",
+  "merge": {
+   "live": {
+    "toolLegacy": true,
+    "toolGraphAdmin": true,
+    "skillsEnabled": true,
+    "toolMutate": false
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-memory",
+  "label": "热更新后"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "热更新后"
+ },
+ {
+  "op": "proc",
+  "label": "热更新后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "热更新后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "热更新后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "热更新后 (默认关)"
+ },
+ {
+  "op": "config",
+  "id": "edsl-memory",
+  "merge": {
+   "live": {
+    "toolLegacy": false,
+    "toolGraphAdmin": false,
+    "skillsEnabled": false,
+    "toolMutate": true
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "热更新回去后"
+ },
+ {
+  "op": "proc",
+  "label": "热更新回去后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "热更新回去后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "热更新回去后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "热更新回去后 (默认关)"
+ },
+ {
+  "op": "browserAuth",
+  "label": "面板"
+ },
+ {
+  "op": "webPost",
+  "path": "/dsh-memory/rpc/settings-set",
+  "body": {
+   "toolLegacy": true
+  },
+  "label": "面板打开 legacy 后"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-memory",
+  "keys": [
+   "live"
+  ],
+  "label": "面板打开 legacy 后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "dsh-memory",
+  "keys": [
+   "live"
+  ],
+  "label": "面板打开 legacy 后 (停用的原条目)"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "面板打开 legacy 后"
+ },
+ {
+  "op": "proc",
+  "label": "面板打开 legacy 后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "面板打开 legacy 后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "面板打开 legacy 后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "面板打开 legacy 后 (默认关)"
+ },
+ {
+  "op": "webPost",
+  "path": "/dsh-memory/rpc/settings-set",
+  "body": {
+   "toolLegacy": false
+  },
+  "label": "面板关掉 legacy 后"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-memory",
+  "keys": [
+   "live"
+  ],
+  "label": "面板关掉 legacy 后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "dsh-memory",
+  "keys": [
+   "live"
+  ],
+  "label": "面板关掉 legacy 后 (停用的原条目)"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "面板关掉 legacy 后"
+ },
+ {
+  "op": "proc",
+  "label": "面板关掉 legacy 后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "面板关掉 legacy 后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "面板关掉 legacy 后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "面板关掉 legacy 后 (默认关)"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-memory"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-memory",
+  "label": "停用后"
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-memory",
+  "label": "停用后"
+ },
+ {
+  "op": "proc",
+  "label": "停用后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_search",
+   "conversation_search",
+   "memory_read_scene",
+   "memory_receipts",
+   "memory_slot_list",
+   "memory_slot_write",
+   "memory_slot_close"
+  ],
+  "label": "停用后 (核心)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_write",
+   "memory_search_graph",
+   "memory_room_admin",
+   "memory_ruminate",
+   "memory_conflicts"
+  ],
+  "label": "停用后 (默认开)"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "memory_add",
+   "memory_delete",
+   "memory_graph_admin",
+   "memory_import",
+   "memory_migrate_relation",
+   "memory_reproject",
+   "memory_ruminate_cancel",
+   "memory_ruminate_status",
+   "memory_skill_archive",
+   "memory_skill_list",
+   "memory_skill_pin",
+   "memory_skill_read",
+   "memory_update"
+  ],
+  "label": "停用后 (默认关)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-memory/",
+  "label": "停用后"
+ },
+ {
+  "op": "commands",
+  "names": [
+   "memory"
+  ],
+  "label": "停用后"
+ },
+ {
+  "op": "projections",
+  "keys": [
+   "memorySlots",
+   "memoryRecall"
+  ],
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/pre-step",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "session/event",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "llm/adapters-updated",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "internal/service",
+  "label": "停用后"
+ },
+ {
+  "op": "listeners",
+  "event": "loader/volatile-update",
+  "label": "停用后"
+ },
+ {
+  "op": "done"
+ }
+]

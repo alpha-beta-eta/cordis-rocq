@@ -385,6 +385,7 @@ function makeApply(plugin, present, kx) {
   return (ctx, config) => {
     viewFail(ctx.fiber);
     const entry = kx.entry ?? ctx.fiber; // 所在条目的根 fiber (pluginConfig 的回答从它取)
+    const entryFiber = entry; // 端口的 put 要它 (dsh 的 settings.configure 按条目根 fiber 记策略); 下面的块里 entry 另有所指
     const ckx = (scope) => ({ scope, env: childEnv(plugin, kx), entry }); // 子 fiber 的 kx
     return (async function* () {
       const acc = [];
@@ -471,7 +472,7 @@ function makeApply(plugin, present, kx) {
             if (b.port) {
               if (!b.port.put) throw new Error(`host port ${ins.key} takes no put`);
               checkShape(ins.key, b.port.shapes, ins.value);
-              const undo = b.port.put(b.service, seal(ins.value, cell), ctx);
+              const undo = b.port.put(b.service, seal(ins.value, cell), ctx, entryFiber);
               detach(ctx, undo); // owned 的从 fiber 上摘下;bare 的本来就不在 fiber 上
               hooks.observe("put", ctx, ins.key, ins.value);
               acc.unshift(async () => {

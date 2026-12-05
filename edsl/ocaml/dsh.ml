@@ -22,6 +22,7 @@ type preset = Preset
 type typert_contribution = Typert_contribution
 type host_service = Host_service
 type skill_provider = Skill_provider
+type settings_policy = Settings_policy
 
 let host = "dsh"
 let webServer : ([> `WebServer ], web put_cap) Port.t = Port.v ~host "webServer"
@@ -46,7 +47,7 @@ let sessionProjectionCache : ([> `SessionProjectionCache ], read_cap) Port.t = P
 let sessionPersistence : ([> `SessionPersistence ], read_cap) Port.t = Port.v ~host "sessionPersistence"
 let storageDomain : ([> `StorageDomain ], read_cap) Port.t = Port.v ~host "storageDomain"
 let appReady : ([> `AppReady ], read_cap) Port.t = Port.v ~host "appReady"
-let settings : ([> `Settings ], read_cap) Port.t = Port.v ~host "settings"
+let settings : ([> `Settings ], settings_policy put_cap) Port.t = Port.v ~host "settings"
 let agentPresets : ([> `AgentPresets ], preset put_cap) Port.t = Port.v ~host "agentPresets"
 let skills : ([> `Skills ], skill_provider put_cap) Port.t = Port.v ~host "skills"
 let workspaceRegistry : ([> `WorkspaceRegistry ], read_cap) Port.t = Port.v ~host "workspaceRegistry"
@@ -70,13 +71,15 @@ let profileContext : ([> `ProfileContext ], read_cap) Port.t = Port.v ~host "pro
 let loader : ([> `Loader ], read_cap) Port.t = Port.v ~host "loader"
 let userQuestions : ([> `UserQuestions ], read_cap) Port.t = Port.v ~host "userQuestions"
 let compaction : ([> `Compaction ], read_cap) Port.t = Port.v ~host "compaction"
+let webStartup : ([> `WebStartup ], read_cap) Port.t = Port.v ~host "webStartup"
 let pluginConfig : ([> `PluginConfig ], read_cap) Port.t = Port.v ~host "pluginConfig"
 let liveConfig : ([> `LiveConfig ], read_cap) Port.t = Port.v ~host "liveConfig"
+let entryId : ([> `EntryId ], read_cap) Port.t = Port.v ~host "entryId"
 
 (* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
 
-(* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert、commands、skills、events 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
+(* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert、commands、skills、events、settings 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
    名字与标签相同, 能力是 read_cap. *)
 let tools_view : ([> `Tools ], read_cap) Port.t = Port.v ~host "tools"
 let webServer_view : ([> `WebServer ], read_cap) Port.t = Port.v ~host "webServer"
@@ -88,6 +91,7 @@ let typert_view : ([> `Typert ], read_cap) Port.t = Port.v ~host "typert"
 let commands_view : ([> `Commands ], read_cap) Port.t = Port.v ~host "commands"
 let skills_view : ([> `Skills ], read_cap) Port.t = Port.v ~host "skills"
 let events_view : ([> `Events ], read_cap) Port.t = Port.v ~host "events"
+let settings_view : ([> `Settings ], read_cap) Port.t = Port.v ~host "settings"
 
 (* 作用域 agent: 实例是 agent/created 载荷里的 agent; restrict 落到它的 tools.restrict *)
 let agent : agent Scope.t = Scope.v ~host ~ports:[ "restrict" ] "agent"
@@ -132,6 +136,12 @@ module Make (S : Sym.S) = struct
   (* commands: { name, description, handler, input? } *)
   let command ~name ~description ?input ~handler () : command arg =
     shaped ([ ("name", name); ("description", description) ] @ opt "input" input @ [ ("handler", handler) ])
+
+  (* commands: { name, define }, define 交出完整的命令定义的载荷 thunk *)
+  let command_def ~name ~define : command arg = shaped [ ("name", name); ("define", define) ]
+
+  (* settings: { auto } —— 本条目的设置页策略 (settings.configure, 交条目的根 fiber) *)
+  let settings_policy ~auto : settings_policy arg = shaped [ ("auto", auto) ]
 
   (* events: { event, handler, prepend?, global? } *)
   let listener ~event ~handler : listener arg = shaped [ ("event", event); ("handler", handler) ]

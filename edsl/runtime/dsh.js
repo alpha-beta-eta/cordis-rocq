@@ -20,6 +20,8 @@
 //   skills     put({ provider }) → skills.registerProvider(provider),全局层上的技能 provider,owned;read 得到服务本身
 //   commands   put({ name, description, handler, input? }) → commands.register(def),owned(返回 effect 的 disposer),
 //              同层重名抛错
+//              put({ name, define }) → commands.register(define()),owned:define 交出完整的命令定义 (原插件登记的那个,
+//              可以带 definitionId 等别的字段),它的 name 必须是 name
 //   connection put({ path, methods, fetch, requestBody? }) → connection.fetch.register(route):精确路径的 Fetch 路由
 //              (dsh 前端经连接发来的 POST 等),owned(经调用者的 ctx.effect),重名抛错。read 得到 connection 服务本身
 //              put({ channel, handler }) → connection.rpc.handle(channel, handler):一个 RPC 通道 (宿主在效应里用调用者的
@@ -43,6 +45,9 @@
 //   typert     put({ package, face, define }) → typert.register(define()),owned (经服务自己 ctx 的 effect);
 //              交出的 package、face 必须与 put 里写的相同。同一个 package+face 重名抛错。
 //              read 得到服务本身 (改写交给原插件的假 ctx, 原插件的 register 在那里被记下)
+//   settings   put({ auto }) → settings.configure({ auto }, 条目的根 fiber):本条目的设置页策略 (auto 为假时宿主不按
+//              volatile 字段自动生成表单),owned (撤销即还原)。宿主按条目根 fiber 记策略,所以交条目的根 fiber,
+//              不交 put 所在的子 fiber;同一个条目只能登记一次 (宿主抛错)。read 得到服务本身
 //   hostServices
 //              环境端口。put({ name, define }) → ctx.provide(name, define()):给宿主的 (非 EDSL 的) 依赖者提供一个
 //              Cordis 服务,值是载荷交出的对象;随撤销收回。与 EDSL 的 provide 不同,值不包成绑定,名字也不进键的检查
@@ -65,7 +70,7 @@
 //   appReady / settings / skills / workspaceRegistry / dshHomePath / subprocess / sandboxPolicy / sandbox /
 //   ptcRuntime / shellEnv / fs / workingDirectory / approval / jobs / remote / pluginPackages / tuiPanels /
 //   subagents / profileContext / loader (只读: 改写的 wallpaper-engine 在调用期列条目, 不经它编排) / userQuestions /
-//   compaction
+//   compaction / webStartup (dsh-prime-memory 读它的 trustedHosts)
 //              只读端口:read 得到宿主服务本身,作为能力交给载荷(载荷在调用期用它)。服务换了实例,
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。
@@ -124,7 +129,15 @@ const puts = {
     return skills.registerProvider(value.provider);
   },
   commands(commands, value) {
+    if (value.define !== undefined) {
+      const def = value.define();
+      if (def?.name !== value.name) throw new Error(`commands: the command is ${def?.name}, the program says ${value.name}`);
+      return commands.register(def);
+    }
     return commands.register(value);
+  },
+  settings(settings, value, _ctx, entry) {
+    return settings.configure({ auto: value.auto }, entry);
   },
   events(_, value, ctx) {
     if (!value.prepend && !value.global) return ctx.on(value.event, value.handler);
@@ -190,6 +203,7 @@ const puts = {
 // pluginConfig 交读它的 fiber 所在的根插件收到的 Cordis 配置 (条目的 config) 的一份拷贝: 配置是外部世界的一部分,
 // 读它是外部读取 (10.35); 改了配置 Cordis 重启根插件, 即换了世界. spawn 出的子 fiber 没有自己的配置, 读到 {}.
 // liveConfig 交 { current() }: 调用期取同一个 config 对象当时的值 (loader 就地提交 volatile 字段, 引用取出值).
+// entryId 交条目的 id: 条目的标识也是外部世界的一部分, 换了条目即换了世界.
 const plainConfig = (v) => {
   if (v !== null && typeof v === "object" && typeof v.get === "function" && !Array.isArray(v)) return plainConfig(v.get());
   if (Array.isArray(v)) return v.map(plainConfig);
@@ -198,7 +212,17 @@ const plainConfig = (v) => {
 };
 const reads = {
   pluginConfig(_, _ctx, config) {
-    return structuredClone(config ?? {});
+    return structuredClone(plainConfig(config ?? {})); // volatile 字段是引用 (带 get), 取出值再拷贝
+  },
+  // entryId 交读它的 fiber 所在的 loader 条目的 id (沿父 fiber 找); 没有 loader (测试里) 或找不到时为 null
+  entryId(_, ctx) {
+    let entries = [];
+    try { entries = [...(ctx.get("loader")?.entries?.() ?? [])]; } catch { /* 没有 loader */ }
+    for (let f = ctx.fiber, n = 0; f && n < 64; f = f.parent?.fiber, n++) {
+      const e = entries.find((x) => x.fiber && x.fiber.uid === f.uid); // 按 uid 比: 经 ctx 取到的 fiber 可能是代理
+      if (e) return e.options?.id ?? null;
+    }
+    return null;
   },
   liveConfig(_, ctx, config) {
     return Object.freeze({

@@ -88,93 +88,133 @@ edsl-qqbot-send-file: paths=1 maxlen=2 read=(qqbot) read?=() put=(tools) provide
 edsl-qqbot-describe-image: paths=1 maxlen=5 read=(attachments llm qqbot) read?=() put=(tools) provide=() spawn=() OK
 edsl-qqbot-services: paths=1 maxlen=7 read=(qqbot) read?=(agentPresets compaction llm sessionPersistence tools) put=() provide=() spawn=() OK
 edsl-qqbot: paths=10 maxlen=13 read=(agents pluginConfig) read?=() put=() provide=(qqbot) spawn=(edsl-qqbot-describe-image edsl-qqbot-events edsl-qqbot-questions edsl-qqbot-routes edsl-qqbot-send-file edsl-qqbot-services) OK
-rank edsl-agent-compare = 0
-rank edsl-agent-compare-ab = 1
-rank edsl-agent-compare-api = 1
-rank edsl-agent-compare-live = 1
-rank edsl-agent-compare-start = 1
-rank edsl-agent-compare-status = 1
-rank edsl-context = 0
-rank edsl-context-attachment = 1
-rank edsl-context-backfill = 1
-rank edsl-context-backfill-runner = 1
-rank edsl-context-balance = 1
-rank edsl-context-commands = 1
-rank edsl-context-delta = 1
-rank edsl-context-detail = 1
-rank edsl-context-facts = 1
-rank edsl-context-fleet = 1
-rank edsl-context-heads = 1
-rank edsl-context-history = 1
-rank edsl-context-overview = 1
-rank edsl-context-prompt = 1
-rank edsl-context-recom = 1
-rank edsl-context-skills = 1
-rank edsl-context-snapshot = 1
-rank edsl-context-sweep = 1
-rank edsl-context-version = 1
-rank edsl-deep-view = 0
-rank edsl-deep-view-api = 1
-rank edsl-deep-view-tool = 1
-rank edsl-dns4-ow = 1
-rank edsl-dns6 = 1
-rank edsl-dns6-ow = 1
-rank edsl-dsh-demo = 1
-rank edsl-dsh-each = 1
-rank edsl-dsh-gate = 1
-rank edsl-genui = 0
-rank edsl-genui-api = 1
-rank edsl-genui-prompt = 1
-rank edsl-genui-runtime = 1
-rank edsl-image-gen = 0
-rank edsl-image-gen-admission = 1
-rank edsl-image-gen-canvas-state = 1
-rank edsl-image-gen-edit-image = 1
-rank edsl-image-gen-find-inspiration = 1
-rank edsl-image-gen-generate-image = 1
-rank edsl-image-gen-generate-images = 1
-rank edsl-image-gen-prompt = 1
-rank edsl-image-gen-routes = 1
-rank edsl-image-gen-settings = 1
-rank edsl-image-gen-studio = 1
-rank edsl-image-gen-view-canvas = 1
-rank edsl-onebot-qq = 0
-rank edsl-onebot-qq-live = 1
-rank edsl-ops = 0
-rank edsl-ops-cordis = 1
-rank edsl-ops-cordis-discovery = 1
-rank edsl-ops-cordis-replace = 1
-rank edsl-ops-minimal = 1
-rank edsl-ops-ops-ptc = 1
-rank edsl-ops-preset = 1
-rank edsl-ops-ptc = 1
-rank edsl-ops-settings = 1
-rank edsl-ops-standard = 1
-rank edsl-ops-standard-discovery = 1
-rank edsl-ops-standard-replace = 1
-rank edsl-pet = 1
-rank edsl-qqbot = 0
-rank edsl-qqbot-describe-image = 1
-rank edsl-qqbot-events = 1
-rank edsl-qqbot-questions = 1
-rank edsl-qqbot-routes = 1
-rank edsl-qqbot-send-file = 1
-rank edsl-qqbot-services = 1
-rank edsl-skills-manager = 0
-rank edsl-skills-manager-live = 1
-rank edsl-skills-manager-provider = 1
-rank edsl-skills-manager-routes = 1
-rank edsl-skills-manager-tool = 1
-rank edsl-token-diet = 0
-rank edsl-token-diet-carrier = 1
-rank edsl-wallpaper-engine = 0
-rank edsl-wallpaper-engine-cachedir = 1
-rank edsl-wallpaper-engine-diag = 1
-rank edsl-wallpaper-engine-presets = 1
-rank edsl-wallpaper-engine-rope = 1
-rank edsl-wallpaper-engine-settings = 1
-rank edsl-whale = 0
-rank edsl-whale-core = 1
-rank edsl-wmcp = 0
-rank edsl-wmcp-tools = 1
-rank edsl-wmcp-web = 1
+edsl-prime-memory-settings: paths=1 maxlen=4 read=(memory settings) read?=() put=(settings) provide=() spawn=() OK
+edsl-prime-memory-llm: paths=1 maxlen=3 read=(llm memory) read?=() put=() provide=() spawn=() OK
+edsl-prime-memory-agents: paths=1 maxlen=3 read=(memory) read?=(agents) put=() provide=() spawn=() OK
+edsl-prime-memory-default-model: paths=1 maxlen=3 read=(memory) read?=(agentDefaultModel) put=() provide=() spawn=() OK
+edsl-prime-memory-routes: paths=1 maxlen=4 read=(memory webServer) read?=() put=(webServer) provide=() spawn=() OK
+edsl-prime-memory-commands: paths=1 maxlen=3 read=(memory) read?=() put=(commands) provide=() spawn=() OK
+edsl-prime-memory-slots-projection: paths=1 maxlen=3 read=(memory) read?=() put=(sessionProjections) provide=() spawn=() OK
+edsl-prime-memory-recall-projection: paths=1 maxlen=3 read=(memory) read?=() put=(sessionProjections) provide=() spawn=() OK
+edsl-prime-memory-events: paths=6 maxlen=18 read=(memory) read?=() put=(events) provide=() spawn=() OK
+edsl-prime-memory-tools: paths=1 maxlen=8 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-tools-room: paths=1 maxlen=3 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-tools-mutate: paths=1 maxlen=2 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-tools-graph: paths=1 maxlen=3 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-tools-ruminate: paths=1 maxlen=2 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-tools-conflict: paths=1 maxlen=4 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-tools-graph-admin: paths=1 maxlen=4 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-tools-legacy: paths=1 maxlen=7 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-tools-skills: paths=1 maxlen=5 read=(memory) read?=() put=(tools) provide=() spawn=() OK
+edsl-prime-memory-live: paths=514 maxlen=12 read=(memory) read?=() put=() provide=() spawn=(edsl-prime-memory-tools-conflict edsl-prime-memory-tools-graph edsl-prime-memory-tools-graph-admin edsl-prime-memory-tools-legacy edsl-prime-memory-tools-mutate edsl-prime-memory-tools-room edsl-prime-memory-tools-ruminate edsl-prime-memory-tools-skills) OK
+edsl-prime-memory: paths=1 maxlen=17 read=(entryId liveConfig pluginConfig) read?=(webStartup) put=() provide=(memory) spawn=(edsl-prime-memory-agents edsl-prime-memory-commands edsl-prime-memory-default-model edsl-prime-memory-events edsl-prime-memory-live edsl-prime-memory-llm edsl-prime-memory-recall-projection edsl-prime-memory-routes edsl-prime-memory-settings edsl-prime-memory-slots-projection edsl-prime-memory-tools) OK
+rank edsl-agent-compare = 1
+rank edsl-agent-compare-ab = 2
+rank edsl-agent-compare-api = 2
+rank edsl-agent-compare-live = 2
+rank edsl-agent-compare-start = 2
+rank edsl-agent-compare-status = 2
+rank edsl-context = 1
+rank edsl-context-attachment = 2
+rank edsl-context-backfill = 2
+rank edsl-context-backfill-runner = 2
+rank edsl-context-balance = 2
+rank edsl-context-commands = 2
+rank edsl-context-delta = 2
+rank edsl-context-detail = 2
+rank edsl-context-facts = 2
+rank edsl-context-fleet = 2
+rank edsl-context-heads = 2
+rank edsl-context-history = 2
+rank edsl-context-overview = 2
+rank edsl-context-prompt = 2
+rank edsl-context-recom = 2
+rank edsl-context-skills = 2
+rank edsl-context-snapshot = 2
+rank edsl-context-sweep = 2
+rank edsl-context-version = 2
+rank edsl-deep-view = 1
+rank edsl-deep-view-api = 2
+rank edsl-deep-view-tool = 2
+rank edsl-dns4-ow = 2
+rank edsl-dns6 = 2
+rank edsl-dns6-ow = 2
+rank edsl-dsh-demo = 2
+rank edsl-dsh-each = 2
+rank edsl-dsh-gate = 2
+rank edsl-genui = 1
+rank edsl-genui-api = 2
+rank edsl-genui-prompt = 2
+rank edsl-genui-runtime = 2
+rank edsl-image-gen = 1
+rank edsl-image-gen-admission = 2
+rank edsl-image-gen-canvas-state = 2
+rank edsl-image-gen-edit-image = 2
+rank edsl-image-gen-find-inspiration = 2
+rank edsl-image-gen-generate-image = 2
+rank edsl-image-gen-generate-images = 2
+rank edsl-image-gen-prompt = 2
+rank edsl-image-gen-routes = 2
+rank edsl-image-gen-settings = 2
+rank edsl-image-gen-studio = 2
+rank edsl-image-gen-view-canvas = 2
+rank edsl-onebot-qq = 1
+rank edsl-onebot-qq-live = 2
+rank edsl-ops = 1
+rank edsl-ops-cordis = 2
+rank edsl-ops-cordis-discovery = 2
+rank edsl-ops-cordis-replace = 2
+rank edsl-ops-minimal = 2
+rank edsl-ops-ops-ptc = 2
+rank edsl-ops-preset = 2
+rank edsl-ops-ptc = 2
+rank edsl-ops-settings = 2
+rank edsl-ops-standard = 2
+rank edsl-ops-standard-discovery = 2
+rank edsl-ops-standard-replace = 2
+rank edsl-pet = 2
+rank edsl-prime-memory = 0
+rank edsl-prime-memory-agents = 2
+rank edsl-prime-memory-commands = 2
+rank edsl-prime-memory-default-model = 2
+rank edsl-prime-memory-events = 2
+rank edsl-prime-memory-live = 1
+rank edsl-prime-memory-llm = 2
+rank edsl-prime-memory-recall-projection = 2
+rank edsl-prime-memory-routes = 2
+rank edsl-prime-memory-settings = 2
+rank edsl-prime-memory-slots-projection = 2
+rank edsl-prime-memory-tools = 2
+rank edsl-prime-memory-tools-conflict = 2
+rank edsl-prime-memory-tools-graph = 2
+rank edsl-prime-memory-tools-graph-admin = 2
+rank edsl-prime-memory-tools-legacy = 2
+rank edsl-prime-memory-tools-mutate = 2
+rank edsl-prime-memory-tools-room = 2
+rank edsl-prime-memory-tools-ruminate = 2
+rank edsl-prime-memory-tools-skills = 2
+rank edsl-qqbot = 1
+rank edsl-qqbot-describe-image = 2
+rank edsl-qqbot-events = 2
+rank edsl-qqbot-questions = 2
+rank edsl-qqbot-routes = 2
+rank edsl-qqbot-send-file = 2
+rank edsl-qqbot-services = 2
+rank edsl-skills-manager = 1
+rank edsl-skills-manager-live = 2
+rank edsl-skills-manager-provider = 2
+rank edsl-skills-manager-routes = 2
+rank edsl-skills-manager-tool = 2
+rank edsl-token-diet = 1
+rank edsl-token-diet-carrier = 2
+rank edsl-wallpaper-engine = 1
+rank edsl-wallpaper-engine-cachedir = 2
+rank edsl-wallpaper-engine-diag = 2
+rank edsl-wallpaper-engine-presets = 2
+rank edsl-wallpaper-engine-rope = 2
+rank edsl-wallpaper-engine-settings = 2
+rank edsl-whale = 1
+rank edsl-whale-core = 2
+rank edsl-wmcp = 1
+rank edsl-wmcp-tools = 2
+rank edsl-wmcp-web = 2
