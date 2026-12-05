@@ -186,3 +186,10 @@ if [ -n "$OB_ORIG" ] && [ -f "$OB_ORIG" ]; then
 else
   echo "(跳过: 设 OB_ORIG 指向装好的 dsh-onebot-qq@0.11.0 的 lib/index.js)"
 fi
+
+echo "### dsh-genui 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩, settings 的写入像 loader 那样提交 volatile 字段)"
+if [ -f "${GENUI_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-genui/0.3.4/package/lib/index.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/genui.mjs )
+else
+  echo "(跳过: 没有找到原插件 dsh-genui@0.3.4, 设 PLUGINS_ROOT 或 GENUI_ORIG)"
+fi

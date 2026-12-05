@@ -251,6 +251,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-plugin-wallpaper-engine | 九行一族、给子包行提供服务、启动自检 | 主行能写;已改写(10.41),服务经 `hostServices`,五族路由各一个子 fiber;八个子包行照旧 |
 | dsh-skills-manager | 调用期 `ctx.emit`、每个 agent 上的 provider、48 条路由 | 能写;宿主半侧已改写(10.42),要 `events` 的发射器与 `skills` 的 put |
 | dsh-onebot-qq | 十个硬依赖、条目配置、对外连接 (正向 WS 或反向监听) | 主条目能写;已改写(10.43),配置经 `pluginConfig` 读,调用期的服务进 live,连接与桥在外层;设置页那一行照旧 |
+| dsh-genui | 档位是插件状态 (C3)、volatile 配置 | 宿主半侧已改写(10.45),档位改由外部读取从条目配置读,volatile 更新只重载读了它的子 fiber |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -2294,7 +2295,7 @@ rt.js 一步实化一个,适配层一次同步实化所有缺成员的实例,终
 组件 `forgetWorld` 并重载它在 Cordis 上问过世界的 fiber。重载是 Cordis 的 restart 那一步(修订号加一再 `_refresh`),先清
 `_error`:失败的 fiber 在 Cordis 里只有 `update` 才会重来,而 `update` 要经 `internal/update` 的 waterfall,宿主可能拦下。
 这是适配层碰 Cordis 内部的又一处(`_revision`、`_refresh`、`_error`)。记住的回答原先以 NUL 分隔组件名与请求,源码里是
-裸的 NUL 字节,改写成 ` ` 转义,并把请求存进回答,`reconfigure` 要用它重新问。
+裸的 NUL 字节,改写成 `\u0000` 转义,并把请求存进回答,`reconfigure` 要用它重新问。
 
 **测试。** `test/each.mjs`(10 项):键作用域用 `test/each.js` 的程序与检查,每项同一串事件在 rt.js 上也走一遍,
 终态相同(三种安装次序、改模式重新提供、实例结束时成员 PENDING 再出现时同一个成员重新加载、插件结束全撤);宿主作用域
@@ -2306,6 +2307,63 @@ rt.js 相同。变异检查:不先记成员即栈溢出;实例结束不撤成员
 **没有做的。** dsh-ops 的改写换成 `each` 与按开关拆开的键:要把原插件"哪些 agent 被哪个模式覆盖"(看预设、会话投影与
 模式表)从载荷里搬进成员的程序,而成员在语言里还读不到条目的冻结值(10.34),宿主作用域的实例又是不透明的宿主对象。
 宿主作用域的 `list` 依赖宿主有列出实例的服务;dsh 有 `agents.list()`,别的作用域要各自补。
+
+### 10.45 dsh-genui 宿主半侧的改写;适配层按条目读配置(2026-12-05)
+
+dsh-genui 0.3.4:给 DSH 加生成式卡片界面。宿主半侧的 `apply(ctx, config)` 在一个 fiber 里(inject systemPrompt、webServer):
+建一个档位控制,提示段分 off/mini/standard/plus 四档,off 撤段,其余换段的文本;一个 effect 把档位设成 standard、卸载时设成
+off;`ctx.inject(['settings'])` 的回调把控制换成"持久化"的那个(启动时按条目配置设档位,改档位时经 `settings.update` 写回);
+三条路由:档位端点 `/api/dsh-genui/prompt`(POST 当场换段)、运行时 `/dsh-genui/runtime.js` 与它的 source map。审计记的
+C3 ✗(docs/plugin-audit/dsh-genui.md)就在这里:档位是插件自己的状态,settings 先离开再回来,或者从未出现,终态档位不同。
+
+**档位是配置,不是状态。** 原插件的 Config 把 `promptMode`、`promptEnabled`、`showPromptToggle` 标成 volatile:loader 改这几个
+字段时不重挂条目,而是就地提交,再发 `loader/volatile-update`(过滤到这个条目的 fiber)。所以档位本来就在条目配置里,
+插件内存里的那份是多余的副本。改写去掉副本:三个子 fiber 经外部读取(`pluginConfig`,10.43)读档位,档位端点的 POST 只经
+settings 写条目配置,不碰提示段。loader 提交之后,适配层只重载读过档位的子 fiber,段由提示子 fiber 按新档位 put。
+按 10.35,这正是换了世界之后的 `reconfigure`,只是范围是一个条目。
+
+**适配层:按条目回答配置。** 10.43 的 `pluginConfig` 是环境端口,只交根插件条目的整份配置,配置一改整个条目重挂。这次另加一种外部读取,请求
+`{kind: "pluginConfig", name}` 取一个字段,适配层就地回答(环境端口照旧,onebot 仍用它):
+
+- 回答取 `fiber._effectiveConfig`(没有时取 `config`)的那个字段,缺省为 null。volatile 字段在 schemastery 里是引用,
+  回答前递归地取出值(`unwrapConfig`)。第一版没有取,三个字段读到的都是引用对象,档位判断全错,测试全部失败。
+- 记住的回答按组件、请求与**条目**分开:同一个组件可以装在两个条目里,配置不同。条目的标识另发:Cordis 的 uid 只在一个根
+  Context 里唯一,同一进程里有几个根时会撞(测试里撞了,POST 之后的回答答成了另一个根的)。条目经 `kx.entry` 传给
+  spawn、`on`、`each` 的子 fiber,外壳原样交给内层。
+- 条目根上登记 `loader/volatile-update` 的监听:重新问这个条目记住的每个回答,回答变了的组件按 10.44 的 `reconfigure`
+  重载它问过的 fiber。条目卸载时丢掉它的回答。非 volatile 字段改了,Cordis 照旧重挂整个条目,回答随之重问。
+
+rt.js 不回答 `pluginConfig`(那是宿主的东西),这类程序只在 Cordis 上跑。
+
+**结构。** 外层没有依赖:在只记录的假 ctx 上跑一次原插件的 `apply`,核对路由与 inject 的清单;effect 当场运行;再经原插件
+自己的档位端点(假的 POST)切到 mini、plus,于是三档的文本都由原插件的代码生成并记下(`dsh/genui/engine.cjs`)。settings
+的 inject 回调只记下、不运行。句柄经私有键 `genui` 交给三个子 fiber:
+
+- `edsl-genui-prompt`(systemPrompt):读段名、`promptMode`、`promptEnabled`,按原插件的 `resolvePromptMode` 的次序选档,
+  off 时不 put。分支在分析里看得见。
+- `edsl-genui-runtime`(webServer):两条静态路由,处理器取自原插件。
+- `edsl-genui-api`(webServer,settings 可选):档位端点。GET 报告条目配置里的档位,POST 的校验与回答同原插件,
+  经 settings 写回;没有 settings 时答 503(档位只在条目配置里,没有地方写)。
+
+**与原插件相比。**
+
+- 原插件在当前的 dsh 上**不认持久化的档位**:交给 `apply` 的 config 里这三个字段是 volatile 引用,
+  `resolvePromptMode` 判 `config.promptMode` 不是合法档位,`config.promptEnabled !== false` 又恒真,所以启动时总是 standard,
+  条目配置里写了 plus 或 off 也一样。改写取出值,按配置走。(这是原插件的缺陷,也是测试里的发现,记在 checker/FINDINGS.md。)
+- settings 离开再回来:原插件退回 standard,改写保持条目配置里的档位(C3)。
+- POST 只改了 `showPromptToggle` 时提示段不重 put;改档位时路由不重新登记。
+- systemPrompt 换实例:原插件整个重载,三条路由重新登记;改写只重载提示子 fiber。
+- 段名被占:原插件整个 FAILED,路由全无;改写只有提示子 fiber FAILED,路由照常,占位撤掉、systemPrompt 重启后恢复。
+- 没有 settings 时 POST:原插件只改内存里的档位(重载即丢),答 200;改写答 503。
+
+**测试。** `test/genui.mjs`(真实的 Cordis,宿主服务是桩;settings 的写入像 loader 那样提交 volatile 字段并发事件,9 项):
+装上时段与路由逐项相同;POST plus 两边写进 settings 的东西相同、改写不重登记路由;POST off、mini 与只改按钮;settings
+离开再回来;没有 settings;配置里已有档位;systemPrompt 重启;段名被占;卸载无残留、再装照常。原插件要在
+`PLUGINS_ROOT/dsh-genui/0.3.4` 或 `GENUI_ORIG`,check.sh 在没有时跳过。变异检查:不取出引用,9 项全失败;不监听
+`loader/volatile-update`,只剩 1 项通过。
+
+**没有做的。** 没有在真实宿主上对照;客户端半侧(浏览器里的自定义元素与样式)不在范围内。补丁把原条目 `genui` 停用、
+插入 `edsl-genui`,条目 id 不同,档位端点优先认 `edsl-genui` 的那一行。
 
 ## 11. 待定问题
 
@@ -2384,7 +2442,7 @@ rt.js 相同。变异检查:不先记成员即栈溢出;实例结束不撤成员
 
 ### 13.4 改写的模式:演算没有说过
 
-10.38–10.43 的改写都建在这些模式上。
+10.38–10.43、10.45 的改写都建在这些模式上。
 
 - **live 子 fiber 把服务交给外层的闭包。** 子 fiber 经 `part.cjs` 把读到的服务放进外层资源的假 ctx 或转发对象(10.40、10.42、10.43),
   信息从子 fiber 流进父 fiber 的载荷状态。`HandleScope.v`(10.37)证的是反方向:子 fiber 用父 fiber 的句柄时句柄有效。
@@ -2396,7 +2454,7 @@ rt.js 相同。变异检查:不先记成员即栈溢出;实例结束不撤成员
   都在载荷里,只由外层资源的释放兜住。`each` 有了 `Each.v`,适配层也已支持(10.44),但 dsh-ops 的改写还没有换过来(10.34)。
 - **`events` 的发射器。** 载荷发的事件论证为外部输入(10.42);事件在插件之间形成闭环时,事件序列不再是独立给定的输入。
   反应的合流本来就不覆盖,所以没有丢掉已有的定理,但这一条没有刻画。
-- **`pluginConfig` 读作外部读取。** 论证,没有新的形式化(10.43)。
+- **`pluginConfig` 读作外部读取。** 论证,没有新的形式化(10.43)。volatile 字段的就地更新读作只换这个条目的世界,适配层按条目记住回答并 `reconfigure`(10.45);条目这一维演算里没有,同样是论证。
 - **宿主服务满足服务规格。** 汇总定理把服务规格当作假设;dsh 宿主的 `tools`、`webServer`、`connection` 等是否按贡献服务的语义
   工作(如撞名即拒绝),不在证明之内。端口还对宿主有修补,如 `rpc.handle` 改调 `register`(10.38)。
 

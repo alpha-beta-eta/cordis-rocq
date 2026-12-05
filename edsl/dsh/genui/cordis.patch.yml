@@ -1,0 +1,11 @@
+# dsh-genui 0.3.4 宿主半侧的 EDSL 改写 (edsl/dsh/genui, docs/EDSL.md 10.45), 经 runtime/cordis.js 与 runtime/dsh.js
+# 装进真实的 dsh 宿主. 业务逻辑来自原插件的发布包, 所以原插件要装着, 但它的条目在这里停用: 两者登记同一个提示段与
+# 同样的三条路由, 不能同时运行. 原插件的浏览器半侧照常由宿主提供 (它请求的路由路径不变).
+- id: genui
+  disabled: true
+- insert:
+    - id: edsl-genui
+      name: edsl-genui
+      config:
+        sectionOrder: 80
+        sectionName: genui:cards

@@ -100,6 +100,10 @@ edsl-skills-manager-routes: paths=1 maxlen=49 read=(skillman) read?=() put=(conn
 edsl-skills-manager: paths=1 maxlen=10 read=() read?=(agents) put=(events) provide=(skillman) spawn=(edsl-skills-manager-live edsl-skills-manager-provider edsl-skills-manager-routes edsl-skills-manager-tool) OK
 edsl-onebot-qq-live: paths=1 maxlen=7 read=(agentDefaultModel commands llm onebot) read?=(sessionTitle userQuestions) put=() provide=() spawn=() OK
 edsl-onebot-qq: paths=1 maxlen=12 read=(agentPresets agents pluginConfig sessionPersistence sessions workspaceRegistry) read?=(loader) put=(events) provide=(onebot) spawn=(edsl-onebot-qq-live) OK
+edsl-genui-prompt: paths=27 maxlen=8 read=(genui) read?=() put=(systemPrompt) provide=() spawn=() OK
+edsl-genui-runtime: paths=1 maxlen=3 read=(genui) read?=() put=(webServer) provide=() spawn=() OK
+edsl-genui-api: paths=4 maxlen=7 read=(genui) read?=(settings) put=(webServer) provide=() spawn=() OK
+edsl-genui: paths=3 maxlen=7 read=() read?=() put=() provide=(genui) spawn=(edsl-genui-api edsl-genui-prompt edsl-genui-runtime) OK
 rank edsl-agent-compare = 1
 rank edsl-agent-compare-ab = 2
 rank edsl-agent-compare-api = 2
@@ -134,6 +138,10 @@ rank edsl-dns6-ow = 2
 rank edsl-dsh-demo = 2
 rank edsl-dsh-each = 2
 rank edsl-dsh-gate = 2
+rank edsl-genui = 1
+rank edsl-genui-api = 2
+rank edsl-genui-prompt = 2
+rank edsl-genui-runtime = 2
 rank edsl-onebot-qq = 1
 rank edsl-onebot-qq-live = 2
 rank edsl-ops = 0

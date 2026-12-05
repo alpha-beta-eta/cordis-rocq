@@ -1,0 +1,260 @@
+// 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./checker/register.mjs edsl/test/genui.mjs
+// dsh-genui 0.3.4 宿主半侧的 EDSL 改写 (edsl/dsh/genui, docs/EDSL.md 10.45) 在真实的 Cordis 上, 宿主服务是桩:
+//   systemPrompt  section(def) 记下生效的段, 段名被占即抛错, 返回撤销它的 disposer
+//   webServer     register(route) 记下生效的路由, 路径被占即抛错, 返回裸 disposer
+//   settings      describe() 列出条目, update(ns, patch) 记下写入, 再像 loader 那样把 patch 提交进条目的配置,
+//                 给条目自己的 fiber 发 loader/volatile-update (只有 volatile 字段, 不重挂条目)
+// 原插件 (GENUI_ORIG 或 PLUGINS_ROOT 下的发布包) 在同样的桩上跑, 逐项对照.
+
+import { createRequire } from 'node:module'
+import assert from 'node:assert'
+import { Context } from '@deepseek-ai/cordis'
+
+const require = createRequire(import.meta.url)
+const { toCordis } = require('../runtime/cordis.js')
+require('../runtime/dsh.js')
+const { edsl_genui } = require('../out/racket/dsh.js')
+const { load } = require('../dsh/genui/engine.cjs')
+const original = await load()
+
+const out = console.log
+for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
+const turn = () => new Promise((r) => setImmediate(r))
+const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+const CONFIG = { sectionOrder: 80, sectionName: 'genui:cards', promptEnabled: true, showPromptToggle: true }
+const PROMPT = '/api/dsh-genui/prompt'
+const RUNTIME = '/dsh-genui/runtime.js'
+const ROUTES = [PROMPT, RUNTIME, '/dsh-genui/runtime.js.map']
+
+function host({ settings: withSettings = true } = {}) {
+  const root = new Context()
+  const fibers = new Set()
+  root.on('internal/plugin', (f) => fibers.add(f))
+  const settle = async () => {
+    for (let round = 0; round < 500; round++) {
+      for (let i = 0; i < 5; i++) await turn()
+      if ([...fibers].every((f) => !f.inertia)) return
+    }
+    throw new Error('Cordis did not settle')
+  }
+  const sections = new Map()
+  const routes = new Map()
+  const writes = []
+  let entry = null // 被测的条目 (Cordis fiber) 与它的 id
+  const systemPrompt = {
+    section(def) {
+      if (sections.has(def.name)) throw new Error(`section ${def.name} is taken`)
+      sections.set(def.name, def)
+      return () => { if (sections.get(def.name) === def) sections.delete(def.name) }
+    },
+  }
+  const webServer = {
+    register(route) {
+      if (routes.has(route.path)) throw new Error(`route ${route.path} is taken`)
+      routes.set(route.path, route)
+      return () => { if (routes.get(route.path) === route) routes.delete(route.path) }
+    },
+  }
+  // loader 提交 volatile 字段: 新配置进条目, 只给条目自己的 fiber 发事件
+  const commit = (patch) => {
+    const F = entry.fiber.ctx.fiber
+    const next = { ...F.config, ...patch }
+    F.config = next
+    F._effectiveConfig = entry.fiber.resolveConfig(next) // 经条目的 Config 解析: volatile 字段又是引用
+    const self = Object.create(F.ctx)
+    self[Context.filter] = (owner) => owner.fiber === F
+    F.ctx.emit(self, 'loader/volatile-update', Object.keys(patch).map((k) => [k]))
+  }
+  const settings = {
+    describe: () => (entry ? [{ ns: entry.id, value: { promptMode: entry.fiber.ctx.fiber.config.promptMode } }] : []),
+    async update(ns, patch) {
+      writes.push([ns, patch])
+      if (ns !== entry.id) throw new Error(`no entry ${ns}`)
+      commit(patch)
+    },
+  }
+  const svc = (name, value) => root.plugin({ name, apply: (ctx) => { ctx.provide(name, value) } })
+  const fibs = {
+    systemPrompt: svc('systemPrompt', systemPrompt),
+    webServer: svc('webServer', webServer),
+    settings: withSettings ? svc('settings', settings) : null,
+  }
+  const install = (which, config = CONFIG) => {
+    // 改写同 dsh/genui/index.mjs: 带着原插件的 Config, 于是档位字段到适配层时也是 Volatile 引用
+    const p = which === 'edsl' ? { ...toCordis(edsl_genui), Config: original.Config } : original
+    entry = { id: which === 'edsl' ? 'edsl-genui' : 'genui', fiber: root.plugin(p, { ...config }) }
+    return entry.fiber
+  }
+  return { root, fibers, settle, sections, routes, writes, fibs, svc, settings, systemPrompt, install, commit }
+}
+
+// 调路由: 交回 { status, body }
+async function call(h, method, body) {
+  const route = h.routes.get(PROMPT)
+  assert.ok(route, 'no prompt route')
+  const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))]
+  const req = { method, async *[Symbol.asyncIterator]() { yield* chunks } }
+  const res = { status: 0, body: '', writeHead(s) { this.status = s }, end(b) { this.body = b ?? '' } }
+  await route.handler(req, res)
+  await h.settle()
+  return { status: res.status, body: res.body ? JSON.parse(res.body) : null }
+}
+const text = (h) => h.sections.get('genui:cards')?.text ?? null
+
+// 三档的文本以原插件为准: 在原插件上依次切档记下
+const TEXT = {}
+{
+  const h = host()
+  h.install('orig')
+  await h.settle()
+  TEXT.standard = text(h)
+  for (const m of ['mini', 'plus']) { await call(h, 'POST', { mode: m }); TEXT[m] = text(h) }
+  assert.ok(TEXT.standard && TEXT.mini && TEXT.plus && new Set(Object.values(TEXT)).size === 3)
+}
+
+let checks = 0
+async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
+async function both(f) { for (const which of ['orig', 'edsl']) await f(which) }
+
+await check('装上: 两边都是 standard 那一段 (同名同次序同文本) 与同样的三条路由; GET 报告 standard、已持久', async () => {
+  await both(async (which) => {
+    const h = host()
+    h.install(which)
+    await h.settle()
+    assert.deepStrictEqual([...h.sections.keys()], ['genui:cards'], which)
+    assert.strictEqual(h.sections.get('genui:cards').order, 80)
+    assert.strictEqual(text(h), TEXT.standard, which)
+    assert.deepStrictEqual([...h.routes.keys()].sort(), [...ROUTES].sort(), which)
+    assert.deepStrictEqual((await call(h, 'GET')).body, { mode: 'standard', showPromptToggle: true, persisted: true }, which)
+  })
+})
+
+await check('POST plus: 两边都换成 plus 那一段, 写给 settings 的是同样的字段; 改写只重载提示与端点两个子 fiber', async () => {
+  await both(async (which) => {
+    const h = host()
+    h.install(which)
+    await h.settle()
+    const runtime = h.routes.get(RUNTIME)
+    const r = await call(h, 'POST', { mode: 'plus' })
+    assert.deepStrictEqual(r, { status: 200, body: { mode: 'plus', showPromptToggle: true } }, which)
+    assert.strictEqual(text(h), TEXT.plus, which)
+    assert.deepStrictEqual(h.writes.map(([, p]) => p), [{ promptMode: 'plus', promptEnabled: true, showPromptToggle: true }], which)
+    assert.strictEqual(h.routes.get(RUNTIME), runtime, `${which}: the runtime route was re-registered`)
+    if (which === 'edsl') assert.deepStrictEqual((await call(h, 'GET')).body, { mode: 'plus', showPromptToggle: true, persisted: true })
+  })
+})
+
+await check('POST off 撤段, 再 POST mini 回来; 只改 showPromptToggle 时提示段不重载 (段对象不换)', async () => {
+  await both(async (which) => {
+    const h = host()
+    h.install(which)
+    await h.settle()
+    await call(h, 'POST', { mode: 'off' })
+    assert.strictEqual(text(h), null, which)
+    await call(h, 'POST', { mode: 'mini' })
+    assert.strictEqual(text(h), TEXT.mini, which)
+    const def = h.sections.get('genui:cards')
+    const r = await call(h, 'POST', { showPromptToggle: false })
+    assert.deepStrictEqual(r.body, { mode: 'mini', showPromptToggle: false }, which)
+    assert.strictEqual(h.sections.get('genui:cards'), def, `${which}: the section was re-put`)
+  })
+})
+
+await check('settings 离开再回来 (审计 C3): 原插件退回 standard, 改写仍是写进配置的 plus', async () => {
+  const end = {}
+  await both(async (which) => {
+    const h = host()
+    h.install(which)
+    await h.settle()
+    await call(h, 'POST', { mode: 'plus' })
+    h.fibs.settings.dispose()
+    await h.settle()
+    h.fibs.settings = h.svc('settings', h.settings)
+    await h.settle()
+    end[which] = [text(h) === TEXT.plus ? 'plus' : text(h) === TEXT.standard ? 'standard' : text(h), (await call(h, 'GET')).body.mode]
+  })
+  assert.deepStrictEqual(end, { orig: ['standard', 'standard'], edsl: ['plus', 'plus'] })
+})
+
+await check('没有 settings: 原插件在内存里换段 (重载即丢), 改写答 503、段不动; GET 都报告未持久', async () => {
+  const end = {}
+  await both(async (which) => {
+    const h = host({ settings: false })
+    h.install(which)
+    await h.settle()
+    const g = (await call(h, 'GET')).body
+    const r = await call(h, 'POST', { mode: 'plus' })
+    end[which] = [g.persisted, r.status, text(h) === TEXT.plus ? 'plus' : 'standard']
+  })
+  assert.deepStrictEqual(end, { orig: [false, 200, 'plus'], edsl: [false, 503, 'standard'] })
+})
+
+// 原插件的 Config 把 promptMode、promptEnabled、showPromptToggle 标成 volatile (extra('volatile', true)), dsh 的 schemastery
+// 因此交给 apply 的是 Volatile 引用 (值经 .get() 读), 原插件却直接比较 config.promptEnabled !== false、isGenuiPromptMode(config.promptMode),
+// 读不到写进配置的档位: 重启之后总是 standard. 改写的外部读取经适配层解开引用.
+await check('配置里已有档位 (上次写进去的 plus, 或 promptEnabled 为 false): 改写照它装上; 原插件读到的是引用, 仍是 standard', async () => {
+  const end = {}
+  await both(async (which) => {
+    const tiers = []
+    for (const config of [{ ...CONFIG, promptMode: 'plus' }, { ...CONFIG, promptEnabled: false }]) {
+      const h = host()
+      h.install(which, config)
+      await h.settle()
+      tiers.push(text(h) === TEXT.plus ? 'plus' : text(h) === TEXT.standard ? 'standard' : text(h))
+    }
+    end[which] = tiers
+  })
+  assert.deepStrictEqual(end, { orig: ['standard', 'standard'], edsl: ['plus', null] })
+})
+
+await check('systemPrompt 换实例: 原插件整个重载 (路由重新登记), 改写只重载提示子 fiber (路由不动)', async () => {
+  const end = {}
+  await both(async (which) => {
+    const h = host()
+    h.install(which)
+    await h.settle()
+    const runtime = h.routes.get(RUNTIME)
+    h.fibs.systemPrompt.restart()
+    await h.settle()
+    assert.strictEqual(text(h), TEXT.standard, which)
+    end[which] = h.routes.get(RUNTIME) === runtime
+  })
+  assert.deepStrictEqual(end, { orig: false, edsl: true })
+})
+
+await check('段名被占时装上: 原插件整个 FAILED、路由全无; 改写只有提示子 fiber FAILED, 路由与外层照常; 占位撤掉后恢复', async () => {
+  const end = {}
+  await both(async (which) => {
+    const h = host()
+    const off = h.systemPrompt.section({ name: 'genui:cards', order: 1, text: 'squatter' })
+    const f = h.install(which)
+    await h.settle()
+    const failed = [...h.fibers].filter((x) => x.uid !== null && STATES[x.state] === 'FAILED').map((x) => x.runtime?.name ?? x.name)
+    end[which] = [STATES[f.state], h.routes.size, failed.length]
+    off()
+    if (which === 'edsl') {
+      // 视图没变, 失败不清除 (ViewFail); systemPrompt 换实例即重来
+      h.fibs.systemPrompt.restart()
+      await h.settle()
+      assert.strictEqual(text(h), TEXT.standard)
+    }
+  })
+  assert.deepStrictEqual(end, { orig: ['FAILED', 0, 1], edsl: ['ACTIVE', 3, 1] })
+})
+
+await check('卸载: 两边都不剩段与路由; 再装照常', async () => {
+  await both(async (which) => {
+    const h = host()
+    const f = h.install(which)
+    await h.settle()
+    await call(h, 'POST', { mode: 'mini' })
+    f.dispose()
+    await h.settle()
+    assert.deepStrictEqual([h.sections.size, h.routes.size], [0, 0], which)
+    h.install(which)
+    await h.settle()
+    assert.strictEqual(h.routes.size, 3, which)
+  })
+})
+
+out(`${checks} checks passed`)

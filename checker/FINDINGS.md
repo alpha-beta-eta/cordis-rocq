@@ -325,6 +325,14 @@ sessionPersistence、workspaceRegistry 换实例时这样 (桥存下的 agent �
 换实例只重载 live。设置页那一行 (onebot-settings-remote) 改的是原条目 `dsh-onebot` 的配置，改写的条目 id 不同，改不到；
 没有在真实宿主上接 NapCat 收发消息，这些由 `edsl/test/onebot.mjs` 在桩宿主上测 (本地的 WebSocket 服务充当 NapCat)。
 
+dsh-genui 0.3.4 不认持久化的提示档位 (2026-12-05，桩宿主上的发现，**没有在真实宿主上复现**)。原插件的 Config 把
+`promptMode`、`promptEnabled`、`showPromptToggle` 标成 `.extra("volatile", true)`，当前 dsh 的 schemastery 对这类字段交给
+`apply` 的是 Volatile 引用 (要 `.get()`)。原插件直接拿它判断：`resolvePromptMode` 认不出 `config.promptMode` 是合法档位，
+`config.promptEnabled !== false` 恒真 (`lib/index.js:6150`、`:6495`)，所以启动时总是 standard，条目配置里存的 plus 或 off
+都不起作用。`edsl/test/genui.mjs` 第 6 项把条目配置先写成 plus 再装：原插件 standard，EDSL 改写 (取出值再判断，docs/EDSL.md
+10.45) plus；写成 promptEnabled false 时原插件仍是 standard，改写不 put 段。桩里引用的形状是照 dsh 的 loader 做的，真实宿主
+上是否一样要用 `real/` 对照 (场景要先经 `config` 写档位再看段)。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

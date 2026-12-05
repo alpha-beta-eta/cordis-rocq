@@ -250,29 +250,81 @@ function askWorld(name, req) {
 // 其余不动; 失败停着的 (比如原来的回答是拒绝) 清掉失败按新世界重来。世界给出异步回答时按变了算。返回重载了的组件名。
 // 重载是 Cordis 的 restart 那一步 (修订号加一再 _refresh), 先清 _error: 失败的 fiber 在 Cordis 里只有 update 才会重来,
 // 而 update 要经 internal/update 的 waterfall, 可能被宿主拦下。这是适配层碰 Cordis 内部的又一处 (_revision、_refresh、_error)。
-const askers = new Map(); // 组件名 -> Set<Cordis fiber>
-function reconfigure(names = null) {
+const askers = new Map(); // 组件名 -> Map<Cordis fiber, 它所在条目的 uid>
+// 重新问 select 选中的回答; 回答变了的组件 forget 掉它的回答, 重载 pick 选中的问过的 fiber
+function rerun(select, forget, pick) {
   const changed = new Set();
   for (const [k, a] of worldState.answers) {
     const name = k.slice(0, k.indexOf("\u0000"));
-    if ((names && !names.includes(name)) || !a.settled || changed.has(name)) continue;
+    if (!select(name, a) || !a.settled || changed.has(name)) continue;
     let r;
-    try { r = worldState.world ? worldState.world(name, structuredClone(a.req)) : undefined; } catch { r = undefined; }
+    try { r = a.local ? a.local() : worldState.world ? worldState.world(name, structuredClone(a.req)) : undefined; } catch { r = undefined; }
     const was = a.ok ? canon(a.value) : null;
     const now = r !== null && typeof r === "object" && typeof r.then === "function" ? "<pending>"
       : r === undefined ? null : canon(r);
     if (was !== now) changed.add(name);
   }
   for (const name of changed) {
-    forgetWorld(name);
-    for (const fiber of askers.get(name) ?? []) {
+    forget(name);
+    for (const [fiber, entry] of askers.get(name) ?? []) {
       if (fiber.uid === null) { askers.get(name).delete(fiber); continue; }
+      if (!pick(entry)) continue;
       fiber._error = undefined;
       fiber._revision++;
       fiber._refresh();
     }
   }
   return [...changed].sort();
+}
+function reconfigure(names = null) {
+  return rerun((name) => !names || names.includes(name), forgetWorld, () => true);
+}
+
+// 条目的配置 (docs/EDSL.md 10.43、10.45): 外部读取 { kind: "pluginConfig", name? } 由适配层作答, 回答是读它的 fiber 所在条目
+// (根插件的 fiber) 当前的配置 (有 name 时只是那一项, 缺席读作 null)。配置是外部世界的一部分 (10.35), 这里把 10.43 的论证
+// 落到实处: 回答与别的外部读取一样按 (组件, 请求) 记住, 另按条目区分。dsh 的 loader 改条目的 volatile 字段时不重启插件,
+// 把新值提交进 effective config 里的引用 (Volatile, 经 .get() 读), 再只给条目自己的 fiber 发 loader/volatile-update; 适配层在
+// 条目根上听它, 只对这个条目重问配置, 回答变了的组件重载 (reconfigureEntry)。所以重载的粒度是"读了那一项的组件", 而不是
+// 整个插件 (普通字段变了 loader 照旧重挂整个条目)。
+const unwrapConfig = (v) => {
+  if (v !== null && typeof v === "object" && !Array.isArray(v) && typeof v.get === "function") return unwrapConfig(v.get());
+  if (Array.isArray(v)) return v.map(unwrapConfig);
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unwrapConfig(x)]));
+  return v;
+};
+function configOf(entry, req) {
+  const all = unwrapConfig(entry._effectiveConfig ?? entry.config ?? {});
+  const v = req.name === undefined ? all : all?.[req.name];
+  return v === undefined ? null : v;
+}
+// 条目的标识: Cordis 的 uid 只在一个根 Context 里唯一 (同一进程里可以有几个根, 测试就是这样), 所以另发一个进程内唯一的号
+const entryIds = new WeakMap();
+let nextEntryId = 0;
+const entryId = (fiber) => { if (!entryIds.has(fiber)) entryIds.set(fiber, ++nextEntryId); return entryIds.get(fiber); };
+function askConfig(name, req, entry) {
+  const key = name + "\u0000" + canon(req) + "\u0000#" + entryId(entry);
+  if (worldState.answers.has(key)) return worldState.answers.get(key);
+  const local = () => configOf(entry, req);
+  const a = { req, local, entry: entryId(entry), settled: true, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
+  try { a.value = freeze(structuredClone(local())); a.ok = true; } catch (e) { a.why = `config is not data (${e.message})`; }
+  worldState.answers.set(key, a);
+  return a;
+}
+function reconfigureEntry(uid) {
+  const forget = (name) => {
+    for (const [k, a] of [...worldState.answers]) if (a.entry === uid && k.startsWith(name + "\u0000")) worldState.answers.delete(k);
+  };
+  return rerun((_name, a) => a.entry === uid, forget, (entry) => entry === uid);
+}
+// 条目根上的监听: loader 改了 volatile 字段 (docs/EDSL.md 10.45)。返回 disposer, 它同时丢掉这个条目记住的配置回答
+// (条目卸载后不会再问; 再装是新的 fiber, 新的号)
+function watchVolatile(ctx) {
+  const id = entryId(ctx.fiber);
+  const off = detach(ctx, ctx.on("loader/volatile-update", () => { reconfigureEntry(id); }));
+  return () => {
+    off();
+    for (const [k, a] of [...worldState.answers]) if (a.entry === id) worldState.answers.delete(k);
+  };
 }
 // 失败的种类 (errors/AsyncKind.v): external 外部拒绝, program 程序自己失败, operation 操作失败; 记在 Error 上,
 // Cordis 把它存进 fiber._error, failureKind(fiber) 读出来. 已经带种类的不改 (最里面的那次分类算数).
@@ -332,6 +384,8 @@ function makeApply(plugin, present, kx) {
   // 箭头函数:普通 function 会被 Cordis 当成类(isConstructor),用 new 调用
   return (ctx, config) => {
     viewFail(ctx.fiber);
+    const entry = kx.entry ?? ctx.fiber; // 所在条目的根 fiber (pluginConfig 的回答从它取)
+    const ckx = (scope) => ({ scope, env: childEnv(plugin, kx), entry }); // 子 fiber 的 kx
     return (async function* () {
       const acc = [];
       let dead = false;
@@ -343,6 +397,7 @@ function makeApply(plugin, present, kx) {
           try { await undo(); } catch (e) { ctx.logger.error(e); }
         }
       };
+      if (!kx.entry) { const off = watchVolatile(ctx); acc.unshift(() => off()); } // 本 fiber 就是条目的根
 
       const binding = (key, own) => {
         // 带作用域的反应里的作用域端口:落到作用域实例的上下文上
@@ -465,7 +520,7 @@ function makeApply(plugin, present, kx) {
             return undefined;
           }
           case "spawn": {
-            const child = ctx.plugin(toCordis(ins.plugin, { scope: `${kx.scope}/${spawns++}`, env: childEnv(plugin, kx) }));
+            const child = ctx.plugin(toCordis(ins.plugin, ckx(`${kx.scope}/${spawns++}`)));
             const dispose = detach(ctx, child.dispose);
             acc.unshift(() => dispose());
             return undefined;
@@ -494,7 +549,7 @@ function makeApply(plugin, present, kx) {
                 const key = `${ins.scope.name}#${ins.scope.of(a)}`;
                 child = { ...child, inject: [...inject, key], scope: { key, ports: ins.scope.ports } };
               }
-              const fib = ctx.plugin(toCordis(child, { scope: `${kx.scope}/on:${String(ins.event)}#${reacts++}`, env: childEnv(plugin, kx) }));
+              const fib = ctx.plugin(toCordis(child, ckx(`${kx.scope}/on:${String(ins.event)}#${reacts++}`)));
               const dispose = once(detach(ctx, fib.dispose));
               acc.unshift(() => dispose());
               if (sc) {
@@ -511,9 +566,9 @@ function makeApply(plugin, present, kx) {
             return commit(ins.mod, h);
           }
           case "ext": {
-            if (!askers.has(plugin.name)) askers.set(plugin.name, new Set());
-            askers.get(plugin.name).add(ctx.fiber);
-            const a = askWorld(plugin.name, structuredClone(ins.req));
+            if (!askers.has(plugin.name)) askers.set(plugin.name, new Map());
+            askers.get(plugin.name).set(ctx.fiber, entryId(entry));
+            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(ins.req));
             if (!a.settled) return { [EXT]: a };
             if (!a.ok) throw kinded(new Error(`external: ${a.why}`), "external");
             return a.value;
@@ -535,7 +590,7 @@ function makeApply(plugin, present, kx) {
             };
             const members = new Map(); // 键作用域: 实例名 -> true (成员一直留着); 宿主作用域: 实例对象 -> dispose
             const spawnMember = (child, tag) => {
-              const fib = ctx.plugin(toCordis(child, { scope: `${kx.scope}/each:${tag}`, env: childEnv(plugin, kx) }));
+              const fib = ctx.plugin(toCordis(child, ckx(`${kx.scope}/each:${tag}`)));
               const dispose = once(detach(ctx, fib.dispose));
               acc.unshift(() => dispose());
               return dispose;
@@ -648,15 +703,17 @@ function makeShell(plugin, kx) {
         if (cur) { const c = cur; cur = null; await c(); }
         if (dead) return;
         curSet = s;
-        const inner = ctx.plugin({ name: plugin.name, inject: [...cinject(plugin, [...plugin.inject, ...s]), ...localInject(plugin, kx)], apply: makeApply(plugin, s, kx) }, config);
+        const inner = ctx.plugin({ name: plugin.name, inject: [...cinject(plugin, [...plugin.inject, ...s]), ...localInject(plugin, kx)], apply: makeApply(plugin, s, { ...kx, entry: kx.entry ?? ctx.fiber }) }, config);
         cur = detach(ctx, inner.dispose);
       }).catch((e) => ctx.logger.error(e));
     };
     ctx.on("internal/service", sync);
     ctx.on("internal/status", sync);
+    const offVolatile = kx.entry ? null : watchVolatile(ctx); // 外壳是条目的根
     sync();
     return async () => {
       dead = true;
+      offVolatile?.();
       await queue;
       if (cur) { const c = cur; cur = null; await c(); }
     };
@@ -675,7 +732,7 @@ function toCordis(plugin, opts) {
     if (!p) { p = build(plugin, { scope: plugin.name, env: new Map() }); cache.set(plugin, p); }
     return p;
   }
-  return build(plugin, { scope: String(opts.scope ?? opts.instance ?? plugin.name), env: opts.env ?? new Map() });
+  return build(plugin, { scope: String(opts.scope ?? opts.instance ?? plugin.name), env: opts.env ?? new Map(), entry: opts.entry ?? null });
 }
 function build(plugin, kx) {
   const inject = [...cinject(plugin, plugin.inject), ...localInject(plugin, kx)];

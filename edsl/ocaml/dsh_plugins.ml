@@ -35,6 +35,8 @@ let compare_k : [> `Compare ] Key.t = Key.v "compare"
 let wallpaper_k : [> `Wallpaper ] Key.t = Key.v "wallpaper"
 let skillman_k : [> `Skillman ] Key.t = Key.v "skillman"
 let onebot_k : [> `Onebot ] Key.t = Key.v "onebot"
+(* 外层 edsl-genui 私有地提供给三个子 fiber 的键: 原插件 apply 的资源句柄 *)
+let genui_k : [> `Genui ] Key.t = Key.v "genui"
 
 module Make (S : Sym.S) = struct
   open S
@@ -1356,11 +1358,71 @@ module Make (S : Sym.S) = struct
         : ([ `PluginConfig | `Agents | `Sessions | `AgentPresets | `SessionPersistence | `WorkspaceRegistry | `Events ],
             [ `Loader ], [ `Onebot ]) prog)
 
+  (* dsh-genui 0.3.4 宿主半侧的改写 (docs/EDSL.md 10.45): 档位是条目配置的 volatile 字段, 由外部读取读;
+     外层没有依赖, 跑一次原插件的 apply 取出三档文本与静态路由, 句柄经私有键 genui 交给三个子 fiber (同 dsh.rkt) *)
+  let gp = "dsh/genui/payload.cjs"
+  let cfg name = record [ ("kind", str "pluginConfig"); ("name", str name) ]
+
+  let genui_prompt =
+    plugin ~name:"edsl-genui-prompt" ~inject:[] ~ports:[ Port.decl systemPrompt ] ~local:[ genui_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read genui_k (fun r ->
+           ext (cfg "sectionName") (fun sec ->
+               ext (cfg "promptMode") (fun mode ->
+                   ext (cfg "promptEnabled") (fun on ->
+                       let section tier =
+                         put_port systemPrompt (D.section ~name:sec ~define:(js gp [ str "section"; field r "engine"; str tier ])) done_
+                       in
+                       seq (if_ (eq mode (str "mini")) (section "mini") done_)
+                         (seq (if_ (eq mode (str "standard")) (section "standard") done_)
+                            (seq (if_ (eq mode (str "plus")) (section "plus") done_)
+                               (if_ (not_ (present mode)) (if_ (not_ (eq on (bool false))) (section "standard") done_) done_)))))))
+        : ([ `Genui | `SystemPrompt ], _, _) prog)
+
+  let genui_runtime =
+    plugin ~name:"edsl-genui-runtime" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ genui_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read genui_k (fun r ->
+           List.fold_right
+             (fun p k -> put_port webServer (D.route ~kind:(str "exact") ~path:(str p) ~handler:(js gp [ str "route"; field r "engine"; str p ]) ()) k)
+             [ "/dsh-genui/runtime.js"; "/dsh-genui/runtime.js.map" ] done_)
+        : ([ `Genui | `WebServer ], _, _) prog)
+
+  let genui_api =
+    plugin ~name:"edsl-genui-api" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ genui_k ] ~optional:[]
+      ~optional_ports:[ Port.decl settings ] ~provide:[]
+      (read genui_k (fun r ->
+           ext (cfg "promptMode") (fun mode ->
+               ext (cfg "promptEnabled") (fun on ->
+                   ext (cfg "showPromptToggle") (fun show ->
+                       read_port_opt settings (fun s ->
+                           resource "dsh/genui/part.cjs" [ field r "engine"; record [ ("settings", s) ] ] (fun h ->
+                               put_port webServer
+                                 (D.route ~kind:(str "exact") ~path:(str "/api/dsh-genui/prompt")
+                                    ~handler:(js gp [ str "control"; h; mode; on; show ]) ())
+                                 done_))))))
+        : ([ `Genui | `WebServer ], [ `Settings ], _) prog)
+
+  let genui =
+    plugin ~name:"edsl-genui" ~host:Dsh.host ~inject:[] ~ports:[] ~optional:[] ~optional_ports:[] ~provide:[ genui_k ]
+      (ext (cfg "sectionName") (fun sec ->
+           ext (cfg "sectionOrder") (fun ord ->
+               resource "dsh/genui/root.cjs"
+                 [ record [ ("sectionName", sec); ("sectionOrder", ord) ];
+                   record [ ("routes", list [ str "/api/dsh-genui/prompt"; str "/dsh-genui/runtime.js"; str "/dsh-genui/runtime.js.map" ]);
+                            ("injects", list [ str "settings" ]) ] ]
+                 (fun e ->
+                   provide genui_k (record [ ("engine", e) ])
+                     (spawn genui_prompt (spawn genui_runtime (spawn genui_api done_))))))
+        : (_, _, [ `Genui ]) prog)
+
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
         compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare;
         we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine;
         sm_live; sm_tool; sm_provider; sm_routes; skills_manager;
-        ob_live; onebot_qq ]
+        ob_live; onebot_qq;
+        genui_prompt; genui_runtime; genui_api; genui ]
 end

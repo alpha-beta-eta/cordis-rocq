@@ -1450,5 +1450,111 @@ const edsl_onebot_qq = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq };
+const edsl_genui_prompt = {
+  name: "edsl-genui-prompt",
+  host: "dsh",
+  inject: ["systemPrompt"],
+  local: ["genui"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("genui");
+    const x2 = yield I.ext({"kind": "pluginConfig", "name": "sectionName"});
+    const x3 = yield I.ext({"kind": "pluginConfig", "name": "promptMode"});
+    const x4 = yield I.ext({"kind": "pluginConfig", "name": "promptEnabled"});
+    L1: {
+      if ((x3 === "mini")) {
+        yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "mini"])});
+        break L1;
+      } else {
+        break L1;
+      }
+    }
+    L2: {
+      if ((x3 === "standard")) {
+        yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "standard"])});
+        break L2;
+      } else {
+        break L2;
+      }
+    }
+    L3: {
+      if ((x3 === "plus")) {
+        yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "plus"])});
+        break L3;
+      } else {
+        break L3;
+      }
+    }
+    if ((!(x3 !== null))) {
+      if ((!(x4 === false))) {
+        yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "standard"])});
+        return;
+      } else {
+        return;
+      }
+    } else {
+      return;
+    }
+  },
+};
+
+const edsl_genui_runtime = {
+  name: "edsl-genui-runtime",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["genui"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("genui");
+    yield I.put("webServer", {"kind": "exact", "path": "/dsh-genui/runtime.js", "handler": I.lazy("dsh/genui/payload.cjs", ["route", x1["engine"], "/dsh-genui/runtime.js"])});
+    yield I.put("webServer", {"kind": "exact", "path": "/dsh-genui/runtime.js.map", "handler": I.lazy("dsh/genui/payload.cjs", ["route", x1["engine"], "/dsh-genui/runtime.js.map"])});
+    return;
+  },
+};
+
+const edsl_genui_api = {
+  name: "edsl-genui-api",
+  host: "dsh",
+  inject: ["webServer"],
+  local: ["genui"],
+  optional: ["settings"],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("genui");
+    const x2 = yield I.ext({"kind": "pluginConfig", "name": "promptMode"});
+    const x3 = yield I.ext({"kind": "pluginConfig", "name": "promptEnabled"});
+    const x4 = yield I.ext({"kind": "pluginConfig", "name": "showPromptToggle"});
+    const x5 = yield I.readOpt("settings");
+    const x6 = yield I.resource(payload("dsh/genui/part.cjs"), [x1["engine"], {"settings": x5}]);
+    yield I.put("webServer", {"kind": "exact", "path": "/api/dsh-genui/prompt", "handler": I.lazy("dsh/genui/payload.cjs", ["control", x6, x2, x3, x4])});
+    return;
+  },
+};
+
+const edsl_genui = {
+  name: "edsl-genui",
+  host: "dsh",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: ["genui"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.ext({"kind": "pluginConfig", "name": "sectionName"});
+    const x2 = yield I.ext({"kind": "pluginConfig", "name": "sectionOrder"});
+    const x3 = yield I.resource(payload("dsh/genui/root.cjs"), [{"sectionName": x1, "sectionOrder": x2}, {"routes": ["/api/dsh-genui/prompt", "/dsh-genui/runtime.js", "/dsh-genui/runtime.js.map"], "injects": ["settings"]}]);
+    yield I.provide("genui", {"engine": x3});
+    yield I.spawn(edsl_genui_prompt);
+    yield I.spawn(edsl_genui_runtime);
+    yield I.spawn(edsl_genui_api);
+    return;
+  },
+};
+
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_replace, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui };
 //# sourceMappingURL=dsh.js.map

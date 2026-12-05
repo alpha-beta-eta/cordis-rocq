@@ -2080,3 +2080,65 @@
   (put events (record [event "session/event"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/event")]))
   (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
   (spawn edsl-onebot-qq-live))
+
+;; dsh-genui 0.3.4 宿主半侧的改写 (docs/EDSL.md 10.45, 业务逻辑原样取自发布包, edsl/dsh/genui). 原插件一个 fiber 里
+;; (inject systemPrompt webServer) 自己持有提示档位: effect 设成 standard、卸载设 off, settings 出现时按它设档位,
+;; 档位端点的 POST 当场换段; 档位是插件的状态, 逆与状态有关 (审计 C3). 这里档位是条目配置的 volatile 字段 (外部世界),
+;; 由外部读取 (ext pluginConfig) 读: 外层没有依赖, 只跑一次原插件的 apply 取出三档的文本与静态路由; edsl-genui-prompt
+;; 按档位 put 那一段, POST 只经 settings 写配置, loader 发 loader/volatile-update 后适配层只重载读了档位的两个子 fiber.
+;; 所以 systemPrompt、webServer、settings 换了只重载对应的子 fiber; 段名被占只坏提示那个子 fiber.
+(define-plugin edsl-genui-prompt
+  #:host dsh
+  #:local (genui)
+  #:inject (systemPrompt)
+  (r <- read genui)
+  (sec <- ext (record [kind "pluginConfig"] [name "sectionName"]))
+  (mode <- ext (record [kind "pluginConfig"] [name "promptMode"]))
+  (on <- ext (record [kind "pluginConfig"] [name "promptEnabled"]))
+  (when (eq? mode "mini")
+    (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "mini")])))
+  (when (eq? mode "standard")
+    (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "standard")])))
+  (when (eq? mode "plus")
+    (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "plus")])))
+  ;; 没有写 mode 时同原插件的 resolvePromptMode: promptEnabled 为 false 即 off, 否则 standard
+  (when (not (present? mode))
+    (when (not (eq? on #f))
+      (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "standard")])))))
+
+(define-plugin edsl-genui-runtime
+  #:host dsh
+  #:local (genui)
+  #:inject (webServer)
+  (r <- read genui)
+  (put webServer (record [kind "exact"] [path "/dsh-genui/runtime.js"]
+                         [handler (js "dsh/genui/payload.cjs" "route" (field r engine) "/dsh-genui/runtime.js")]))
+  (put webServer (record [kind "exact"] [path "/dsh-genui/runtime.js.map"]
+                         [handler (js "dsh/genui/payload.cjs" "route" (field r engine) "/dsh-genui/runtime.js.map")])))
+
+(define-plugin edsl-genui-api
+  #:host dsh
+  #:local (genui)
+  #:inject (webServer)
+  #:optional (settings)
+  (r <- read genui)
+  (mode <- ext (record [kind "pluginConfig"] [name "promptMode"]))
+  (on <- ext (record [kind "pluginConfig"] [name "promptEnabled"]))
+  (show <- ext (record [kind "pluginConfig"] [name "showPromptToggle"]))
+  (s <- read? settings)
+  (h <- resource "dsh/genui/part.cjs" (field r engine) (record [settings s]))
+  (put webServer (record [kind "exact"] [path "/api/dsh-genui/prompt"]
+                         [handler (js "dsh/genui/payload.cjs" "control" h mode on show)])))
+
+(define-plugin edsl-genui
+  #:host dsh
+  #:provide (genui)
+  (sec <- ext (record [kind "pluginConfig"] [name "sectionName"]))
+  (ord <- ext (record [kind "pluginConfig"] [name "sectionOrder"]))
+  (e <- resource "dsh/genui/root.cjs" (record [sectionName sec] [sectionOrder ord])
+       (record [routes (list "/api/dsh-genui/prompt" "/dsh-genui/runtime.js" "/dsh-genui/runtime.js.map")]
+               [injects (list "settings")]))
+  (provide genui (record [engine e]))
+  (spawn edsl-genui-prompt)
+  (spawn edsl-genui-runtime)
+  (spawn edsl-genui-api))

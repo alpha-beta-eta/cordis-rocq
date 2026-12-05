@@ -26,6 +26,7 @@
 | `dsh/wallpaper/` | dsh-plugin-wallpaper-engine 1.4.3 主行的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件主行的 `apply` 一次 (`root.cjs`),服务 `wallpaperEngineHost` 经 `hostServices` 提供给原插件的八个子包行,五族路由各一个子 fiber,设置路由调用期读的 `loader` 经 `part.cjs` 交给原插件的闭包(见 docs/EDSL.md 10.41);在真实宿主上与原插件对照:`checker/real/run-wallpaper.sh` |
 | `dsh/skills/` | @michengai/dsh-skills-manager 1.5.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`),调用期读的服务与 `events` 的发射器经 live 子 fiber 与 `part.cjs` 交给原插件的闭包 (含 `ctx.emit`),工具连同守卫、全局 provider、48 条路由各一个子 fiber,每个 agent 上的 provider 随外层;定义逐字段取自原插件(见 docs/EDSL.md 10.42);在真实宿主上与原插件对照:`checker/real/run-skills.sh` |
 | `dsh/onebot/` | dsh-onebot-qq 0.11.0 主条目的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次并当场启动它的 effect (OneBot 连接与聊天桥, `root.cjs`),配置是经 `pluginConfig` 读到的条目配置 (用原插件的 Config 解析);调用期的服务经 live 子 fiber 与 `part.cjs` 交给桥 (桥构造时存下的是转发对象);两个监听器由程序登记 (见 docs/EDSL.md 10.43);在真实宿主上与原插件对照:`checker/real/run-onebot.sh` |
+| `dsh/genui/` | dsh-genui 0.3.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次,经它自己的档位端点取出三档提示文本与静态路由 (`root.cjs`);档位是经外部读取 `pluginConfig` 读的条目配置 (volatile 字段),提示段、静态路由、档位端点各一个子 fiber,端点经可选的 settings 写回 (`part.cjs`、`payload.cjs`,见 docs/EDSL.md 10.45) |
 | `dsh/gen-region.rkt` | 上面两个生成器共用的部分:把生成的文本写进源文件里整行标记圈出的段落;`--check` 只核对(`check.sh` 用它查手改) |
 | `dsh/demo/` | 用 EDSL 写的演示 dsh 插件(程序在 `racket/dsh.rkt`,装的是生成的 JS);在真实宿主上运行:`checker/real/run.sh edsl-demo scenarios/edsl-demo.json link:<本目录的绝对路径>` |
 | `payload/` | 测试用的载荷 |
@@ -62,6 +63,7 @@
 | `test/wallpaper.mjs` | wallpaper-engine 主行改写在真实 Cordis 上(宿主服务是桩,原插件的子包行 fonts、mascot-avatar、fx 照旧):9 条路由与服务、子包行经服务装上、设置路由调用期读 loader、loader 出现只重载设置路由、webServer 消失只停路由而服务与 fx 不动(原插件主行连同 fx 停下)、/diag 被占只坏诊断一族(原插件吞掉撞名)、卸载无残留;要装好的依赖树,`WE_ORIG` 指向它 |
 | `test/skills.mjs` | skills-manager 改写在真实 Cordis 上(宿主服务是桩):登记、工具定义与原插件逐字段相同、建技能后经发射器发 commands/change、守卫经调用期读的 sandboxPolicy 放行且它出现只重载 live、agent 来去时 provider 跟着、tools/skills/connection 消失各只停对应子 fiber、卸载无残留、工具名被占只坏工具(原插件整个 FAILED) |
 | `test/onebot.mjs` | onebot-qq 改写在真实 Cordis 上 (宿主服务是桩, NapCat 是本地的 WebSocket 服务, 要 `OB_ORIG`):按条目配置连 NapCat、斜杠命令经原插件的桥回复、llm 换实例只重载 live 且连接不断、llm 消失时命令照常回复、agents 换实例外层重载连接重建、改配置整个重载连到新 NapCat、卸载无残留、原插件在 llm 换实例时断开重连 |
+| `test/genui.mjs` | genui 改写在真实 Cordis 上 (宿主服务是桩, settings 像 loader 那样提交 volatile 字段, 原插件在 `PLUGINS_ROOT` 或 `GENUI_ORIG`):段与路由相同、POST 改档位只重载提示子 fiber、settings 离开再回来 (C3)、没有 settings 答 503、配置里已有的档位 (原插件不认)、systemPrompt 重启只重载提示、段名被占只坏提示、卸载无残留 |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
 | `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 自带的版本,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |
