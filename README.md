@@ -130,6 +130,7 @@ sh build.sh
 | `Ext/Hygiene.v` | hygiene for contributions (docs/CONTRIB.md, stage E6d): the host tags every contribution and read with the component, so a component may read its own private names at startup; the service hypotheses hold, coverage follows from the program shape, and the summary theorem reads through `resolve` (`hyg_hyps`, `hyg_revertible`, `hyg_covers`, `hyg_confluence`, `hyg_static`, `hyg_recovery`) |
 | `Ext/ESR.v` | eventually stable reconciliation in Anvil's shape: after the last input, every schedule terminates, the quiet end is settled and, when neither it nor the static assembly has a failed fiber, matches the static assembly (`esr`, `esr_unique`, `drun_lrun`) |
 | `Ext/Intersect.v`, `Ext/IntersectLive.v` | extension: payload-indexed reactions; an effect lives within its parent and its providers; safety, recovery, termination, no deadlock (`effect_within`, `ieffect_exact`, `itermination`, `iquiet_settled`) |
+| `Ext/InvocationIntersect.v`, `Ext/InvocationDrain.v` | atomic capture via `atomic_admission_projects_and_inherits`; native retirement after guarded expiry via `lifecycle_and_expiry_drain` ([model and scope](docs/INVOCATION-INTERSECT.md)) |
 | `Ext/ExtOrdering.v` | who may move a value, on extended runs (`xvalue_moves`, `ivalue_moves`) |
 | `Ext/Examples.v` | worked examples: an optional dependency under two schedules; an agent with an attached effect |
 | `Ext/ExtSummary.v` | the summary theorem for the three extensions: obligations bundled, four tiers each (`xsum_*`, `osum_confluence`, `isum_*`) |
