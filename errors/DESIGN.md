@@ -425,6 +425,9 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/Resource.v` | 5.3 | 完成 |
 | `theories/CoreLiveTokenFrame.v`、`theories/ResourceExactness.v` | 5.3：全部卸载后每个入账的获取恰好释放或泄漏一次（[../docs/RESOURCE-EXACTNESS.md](../docs/RESOURCE-EXACTNESS.md)） | 完成 |
 | `theories/HandleScope.v` | 5.3：还有 fiber 解析某个提供时，提供之前获取的资源保持 `Live`（docs/EDSL.md 10.37） | 完成 |
+| `theories/AsyncAcquire.v` | 5.2：异步获取读作一个原子的 `LStep`（docs/EDSL.md 13.6） | 完成 |
+| `theories/LiveCell.v` | 5.3：子 fiber 交给外层闭包的服务不过期（docs/EDSL.md 13.6） | 完成 |
+| `theories/Reconfigure.v` | 5.2：选择性重配置与全部替换一致（docs/EDSL.md 13.6） | 完成 |
 | `theories/FailExamples.v` | 第 3 节：失败合流的两个具体实例，前提全部成立且确有 fiber 失败（不含 spawn、含 spawn） | 完成 |
 
 顺序：接纳队列 → 失败按视图记录与合流包含失败（主体）→ 确定的外部读取 → 资源释放失败。

@@ -544,12 +544,22 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | `kttermination`、`kttermination_reachable`、`ktno_infinite_run` | 再加秩义务（`oprogE None`、`TSpawns` 上的 `OAbove`），组合的生命周期步单独终止 |
 | `ktquiet_settled`、`ktquiet_settled_reachable` | 同样前提下（`TLinked` 给出 `OSub`），没有生命周期步可走的状态是 `kosettled` 的 |
 
+`KeysOptionalConf.v`（不用任何公理，2026-12-05）：键 × 可选依赖的控制合流，范围同 `ScopedConf`（组件不 spawn，起点满足 `CInv`），
+另要求起点的 fiber 都是根。沿执行固定的是基组件的第一个分量（`OStatic`）；quiet 状态上 fiber 的在场集合就是它会选的（`ofr`），
+由可选名的解析读出，其提供者秩更低（`OAbove`），所以 `ScopedConf` 的秩归纳照走，目标换成 `bt'`。
+
+| 定理 | 内容 |
+|---|---|
+| `kostep_koi`、`klrun_koi` | 生命周期步保持 `CInv ∧ OKInv`，并保持 `OStatic`（fiber、基组件的第一个分量、作用域、私有环境、dispose 标记、父 fiber） |
+| `koshape`、`act_bt'`、`owner_ko` | quiet 且无失败的状态上，fiber 要么 Inactive 且 `bt'` 无定义，要么 Active、在目标上且两种选择当前；Active 当且仅当 `bt'` 有定义；键的绑定者就是能提供它的 Active fiber |
+| `kocontrol_confluence`、`koselect_confluence` | 两个结束于 quiet 且无失败的执行：同样的 fiber，同样的基组件第一个分量、作用域、私有环境与活跃性，Active 的 fiber 基组件（含在场集合）与选择相同；同样的键所有者、候选、解析与平局 |
+
 外部读取没有写进三者的组合：它是按世界展开程序体，与两种造表方式都可交换（同 `KeysAsync.unfold_elift`），但没有写出。
 
 **没有做的**：
 
-- 键 × 可选依赖的合流，三者组合的合流。`ScopedConf` 的论证固定 fiber 的基组件（`KStatic`），`orecomp` 会改它的
-  在场集合，两个终态的在场集合要并进按秩的归纳里一起证相同，没有做；交集一侧的合流本来就不覆盖。
+- 有子 fiber 时键 × 可选依赖的合流，三者组合的合流。子 fiber 的在场集合读父 fiber 的选择，Inactive 的父 fiber 的选择沿执行不固定；
+  交集一侧的合流本来就不覆盖。
 - 可选依赖一侧的保守性（没有导出依赖时组合就是 `Ext/Optional.v`）。路线是把 `ScopedCons.v` 用在表 `xprog'` 上
   （`NoPriv`、`NoLocal` 成立，`kSub` 对 `(c', [])` 的子组件平凡），再把 `bprog xprog'` 认作 `Optional.prog'`，并在对应
   关系下把 `orecomp`/`ofresh` 对上 `Optional.recomp`/`fresh`：根 fiber 上，名字至多一个提供者时"有唯一胜出者"即"可见"；

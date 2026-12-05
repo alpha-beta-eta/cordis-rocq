@@ -2326,27 +2326,33 @@ agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 
 
 - **原语的逆。** 计时器、`process`、`listen`、`connect`、`watch`、`worker` 的逆是真的逆,是义务,由测试与变异检查(10.11–10.17)。
 - **调用期作用域。** `calls` 的簿记,以及作用域关闭后才兑现的 `c.listen`/`c.connect` 立即释放,是作用域自己的逆的一部分,不经演算的撤销栈(10.13、10.14)。
-- **异步获取。** 读作一个原子的 `LStep`,对应 `may_step`;对拍的组件库里没有异步获取,这一条没有被对拍覆盖(10.14)。
+- **异步获取。** 读作一个原子的 `LStep`,对应 `may_step`。这个读法已证(`errors/theories/AsyncAcquire.v`,13.6):
+  运行时在核心状态旁边记下在途的获取,擦掉记录就是核心执行;在途的获取总能落下;没有能走的步时没有在途的获取。
+  `rt.js` 的实现与模型的对应仍然只靠测试:对拍的组件库里没有异步获取(10.14)。
 - **载荷纪律。** lint、模块闸门、SES 都是工程手段;闸门有已知漏洞清单,不是安全边界(10.15、10.22、10.24)。
 - **闭包在调用期做什么**,以及它发起的异步工作卸载后是否停止,不归演算管(5.2)。
 
 ### 13.3 演算有对应,证明没覆盖到
 
 - **反应与 `each`。** `on`(含 `#:scope`)与 `each` 的安全、终止、不死锁已证,合流不覆盖(`Intersect.v` 本来就不覆盖,6.2 第 5 条)。
-- **键卫生的组合。** 键 × 可选与三者组合的合流、可选一侧的保守性没有证(10.36)。
-- **分层。** 所有者的正确性(真实对象等于存活层的 `eff`)不证,由对拍检查;"没有声明的层保持原来的次序"没有证(LAYERS.md L9);
+- **键卫生的组合。** 键 × 可选的控制合流已证,前提是组件不 spawn、起点的 fiber 都是根(`keys/theories/KeysOptionalConf.v`,13.6);
+  有子 fiber 时的键 × 可选、三者组合的合流、可选一侧的保守性没有证(10.36)。
+- **分层。** 所有者的正确性(真实对象等于存活层的 `eff`)不证,由对拍检查;"没有声明的层保持原来的次序"已证(`Layer.v` 的 `cchain_free`,13.6);
   组合层吞下观察的异常、补调 `go` 是所有者的义务;装上所有者之前的漂移(base 何时取)未决(LAYERS.md 第 9 节第 1 条)。
 - **带谓词的贡献。** 推导函数已证(`ContribGuard.v`),分析器不看守卫,报不出经过否定的环;`GContrib` 的键卫生一层没做(10.33)。
-- **`reconfigure`。** 演算里换世界是编排者替换组件;只重启回答变了的组件、其余不重载也等价,是运行时的做法,靠论证,没有单独建模;
-  适配层没有 `reconfigure`(10.35)。
+- **`reconfigure`。** 演算里换世界是编排者替换组件;只替换回答变了的组件、其余不重载,与全部替换(即在新世界里重新开始)等价,
+  已证(`errors/theories/Reconfigure.v`,13.6)。证明要求两个世界对程序可能问的每个请求回答相同;运行时只比较走过的路径上问过的请求,
+  两者在请求都出现在"结果决定后面问什么"的操作之前时一致(开头读配置就是这样)。适配层没有 `reconfigure`(10.35)。
 
 ### 13.4 改写的模式:演算没有说过
 
 10.38–10.43 的改写都建在这些模式上。
 
 - **live 子 fiber 把服务交给外层的闭包。** 子 fiber 经 `part.cjs` 把读到的服务放进外层资源的假 ctx 或转发对象(10.40、10.42、10.43),
-  信息从子 fiber 流进父 fiber 的载荷状态。`HandleScope.v`(10.37)只证了反方向:子 fiber 用父 fiber 的句柄时句柄有效。
-  live 不在时转发对象抛错,后果由原插件自己兜底。
+  信息从子 fiber 流进父 fiber 的载荷状态。`HandleScope.v`(10.37)证的是反方向:子 fiber 用父 fiber 的句柄时句柄有效。
+  这个方向现在有了刻画(`errors/theories/LiveCell.v`,13.6):把写入读作 live 的一次获取,写入存活期间 live 已装上,
+  它视图里的每个供给都还绑着、提供者装着且撤不走;写入只在同一个视图下存活,换提供者必须先撤销写入。
+  live 不在时转发对象抛错,后果由原插件自己兜底;闭包拿到服务后做什么仍不归演算管。
 - **在假 ctx 上跑原插件的 `apply`,核对清单。** 核对是运行期的断言;`sub.cjs` 重放 `ctx.inject` 回调同样如此(10.40)。
 - **挂在 agent 作用域上的东西。** dsh-ops 的 `agent.ctx.plugin`、skills-manager 每个 agent 上的 provider、onebot 每个聊天的 agent,
   都在载荷里,只由外层资源的释放兜住。`each` 有了 `Each.v`,但适配层不支持,dsh-ops 的改写也没有换过来(10.34)。
@@ -2361,3 +2367,17 @@ agentDefaultModel 停用时原插件整个停下、服务器关掉,改写只停 
 失败按视图记录(`ViewFail.v`)、释放失败记为泄漏(`Resource.v`)、外部读取(`Async.v`、`AsyncKind.v`)、键卫生的安全性(keys/)、
 资源句柄经私有键交给子 fiber(`HandleScope.v`)、在场分支里 put 可选键(`Ext/Optional.v`)、`each` 的电平(`Ext/Each.v`)、
 诊断 `why`(`Structured.v` 的 `blame_chain`)。source map 与作者的话(10.30)是工具,不需要演算。
+
+### 13.6 补上的形式化(2026-12-05)
+
+上面各节列出缺口之后,挑了能在演算里说清、对改写有用的几条补证。都不被核心导入。
+
+| 缺口 | 文件 | 定理 | 说了什么 |
+|---|---|---|---|
+| 异步获取(13.2) | `errors/theories/AsyncAcquire.v` | `rrun_erase`、`rreach_reachable`、`rinv_run`、`commit_enabled`、`rquiet_settled` | 运行时 = 核心状态 + 在途集合:发起只给停在操作上的 fiber 打标记,提交就是核心的 `LStep`,其余核心步照走(在途 fiber 的 step、divert、restart 除外)。擦掉发起步就是核心执行,所以核心定理(含 `ResourceExactness.v` 的资源结果)都成立;在途的获取总能落下;没有能走的步时在途集合为空、核心状态 quiet |
+| live 子 fiber 交出服务(13.4) | `errors/theories/LiveCell.v` | `write_fresh`、`write_view_step`、`write_view_run`、`write_handle` | 写入读作 live 的获取(撤销项 `UOp`)。写入存活时 live 已装上,视图里每个供给仍按原 pid 绑着、提供者装着并持有供给且被依赖(撤不走);保留写入的步也保留视图,所以对象里不会有过期的服务;外层对象经私有键交给 live 时,对象活得比写入长 |
+| 键 × 可选的合流(13.3) | `keys/theories/KeysOptionalConf.v` | `kocontrol_confluence`、`koselect_confluence` | 组件不 spawn、起点满足 `CInv` 且 fiber 都是根时,两个结束于 quiet 且无失败的执行留下相同的 fiber、相同的基组件(Active 的连同在场选择)、作用域与私有环境、相同的 Active 集合与选择、相同的绑定者与候选,所以解析与平局相同。证法沿用 `ScopedConf` 的秩归纳,目标换成先选在场再选导出的 `bt'` |
+| 没有声明的层的次序(13.3) | `Services/ContribOrder.v`、`Services/Layer.v` | `csort_free`、`cchain_free` | 没有声明要在谁外面的两层,`chain` 排在前面的那个在 `cchain` 里也在外面,有环被打破时也一样 |
+| `reconfigure`(13.3) | `errors/theories/Reconfigure.v` | `reconfigure_outcome`、`reconfigure_agree`、`reconfigure_static`、`unfold_agree` | 选择性替换留下的组件是全部替换的一个排列,经 `Orchestrator.dynamic_agree_perm` 两者的终态在改名下一致,也与在新世界里只插入新版本的冷启动一致;两个世界对程序可能问的请求回答相同时,展开得到同一个核心程序(用了函数外延) |
+
+不打算形式化的(理由见上文各条):反应的合流、所有者的正确性、原语的逆与宿主服务规格、agent 作用域上的载荷(应在适配层支持 `each`)、`pluginConfig`、`seal`。

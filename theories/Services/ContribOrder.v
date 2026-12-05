@@ -122,7 +122,8 @@ End Sort.
     Results: [csort_perm] (the multiset alone decides the order and
     whether a cycle was broken), [csort_permutation], [csort_plain]
     (without constraints it is [isort]), [csort_respects] (with no cycle
-    broken, every constraint holds). *)
+    broken, every constraint holds), [csort_free] (elements nothing asks
+    to wait for keep the total order among themselves, cycle or not). *)
 Section CSort.
   Context {A : Type} (le : A -> A -> bool) (eq_dec : forall x y : A, {x = y} + {x <> y}).
   Hypothesis le_total : forall a b, le a b = true \/ le b a = true.
@@ -382,6 +383,51 @@ Section CSort.
     cbroken l = false -> before e1 e2 = true -> e1 <> e2 -> In e1 l ->
     csort l = pre ++ e2 :: post -> In e1 pre.
   Proof. intros Hb; apply (go_respects (length l) l (le_n _) Hb). Qed.
+
+  (** Elements nothing asks to wait for keep the total order among
+      themselves, cycle or not: while one of them is left it is a
+      candidate, so no cycle is broken and the least candidate is taken. *)
+  Definition free (e : A) : Prop := forall e', before e' e = false.
+
+  Lemma free_cand rs e : free e -> In e rs -> In e (cands rs).
+  Proof.
+    intros F I; unfold cands; apply filter_In; split; [exact I|].
+    unfold blocked; apply negb_true_iff.
+    induction rs as [|y rs IH]; [reflexivity|]; cbn; rewrite F; cbn.
+    destruct (existsb (fun e' => before e' e) rs) eqn:E; [|reflexivity].
+    apply existsb_exists in E as (y' & Hy' & Hb); rewrite F in Hb; discriminate.
+  Qed.
+
+  Lemma go_free n rs a b P Q :
+    length rs <= n -> free a -> free b -> le a b = true -> a <> b -> In b rs ->
+    fst (go n rs) = P ++ a :: Q -> In b Q.
+  Proof.
+    revert rs P; induction n as [|n IH]; intros rs P Hl Fa Fb Hab Ne Ib Ho.
+    - cbn in Ho; destruct P; discriminate.
+    - assert (Ia : In a rs).
+      { apply (Permutation_in _ (go_permutation (S n) rs Hl)); rewrite Ho.
+        apply in_or_app; right; left; reflexivity. }
+      cbn in Ho.
+      destruct (pick (cands rs)) as [e|] eqn:E.
+      2: { exfalso; pose proof (pick_nil _ E) as Z.
+           pose proof (free_cand rs b Fb Ib) as Ic; rewrite Z in Ic; exact Ic. }
+      destruct (pick_spec _ _ E) as (Ic & Hmin).
+      pose proof (cands_in _ _ Ic) as Ie.
+      assert (Hl' : length (rm e rs) <= n) by (rewrite (rm_length e rs Ie) in Hl; apply le_S_n, Hl).
+      cbn [fst] in Ho; destruct P as [|p P'].
+      + injection Ho as Ee Eq; subst e Q.
+        apply (Permutation_in _ (Permutation_sym (go_permutation n _ Hl'))).
+        apply rm_in; [intros E'; exact (Ne (eq_sym E')) | exact Ib].
+      + injection Ho as Ep Ho; subst p.
+        destruct (eq_dec b e) as [->|Nb].
+        * exfalso; apply Ne, le_antisym; [exact Hab | apply Hmin, free_cand; assumption].
+        * exact (IH (rm e rs) P' Hl' Fa Fb Hab Ne (rm_in b e rs Nb Ib) Ho).
+  Qed.
+
+  Theorem csort_free l a b P Q :
+    free a -> free b -> le a b = true -> a <> b -> In b l ->
+    csort l = P ++ a :: Q -> In b Q.
+  Proof. apply go_free; reflexivity. Qed.
 End CSort.
 
 (** ** Priority first, then a tie-break *)

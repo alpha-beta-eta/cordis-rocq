@@ -435,7 +435,7 @@ import 是 acquire 的一部分,它在 dns 上的效应已经由那一层表达,
   `csort_perm`、`csort_permutation`、`csort_plain`(没有约束时等于 `isort`)、`csort_respects`(没有打破环时约束都满足)。
 - `Layer.v`:`lbefore`(只在不同标记之间)、`cchain`(`csort` 在反向全序与反向约束上的结果再反转,即从里往外搭)、`cbroken_at`、
   `eff_wrap_c`、`eff_comb_c`;`cchain_perm`、`eff_wrap_c_perm`、`comb_c_perm`、`cchain_plain`、`comb_c_plain`、`cchain_respects`
-  (假设目标上没有两个相同的层)。"没有声明的层保持原来的次序"没有证,由随机测试检查。
+  (假设目标上没有两个相同的层);`cchain_free`(2026-12-05,经 `ContribOrder.csort_free`):没有声明的两层,`chain` 排在前面的那个在 `cchain` 里也在外面,有环被打破时也一样。
 - `layers.js`:`orderOf` 给出链与打破的环;包装目标与组合目标都按它排;`state().cycle`;put 时检查 `outside` 是标记的列表。
   两版前端各加一个示例插件(`layer-out`,优先级 0 但声明在优先级 5 的 `layer-hi` 之外),输出逐字相同;Racket 拒绝不是列表的
   字面量(`bad/layer-outside.rkt`)。

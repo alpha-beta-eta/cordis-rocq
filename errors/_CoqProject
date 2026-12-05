@@ -18,6 +18,9 @@ theories/HandleScope.v
 theories/CoreLiveTokenFrame.v
 theories/ResourceExactness.v
 theories/AsyncKind.v
+theories/AsyncAcquire.v
+theories/LiveCell.v
+theories/Reconfigure.v
 theories/StateConfF.v
 theories/SpawnConfF.v
 theories/DynamicF.v

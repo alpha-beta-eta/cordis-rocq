@@ -22,6 +22,7 @@
 | `theories/ScopedCons.v` | 对核心的保守性（K6）：所有名字导出、没有私有依赖、且满足 `kSub` 时，扩展与基组件表上的核心走同样的步，只在三处分开（核心报冲突处、实例 id 重用、选择过时的 fiber 的惰性一步）；`sim_back`/`back_run`、`sim_fwd`/`fwd_run` |
 | `theories/KeysAsync.v` | 与外部读取的组合（DESIGN.md 第 7 节）：先展开再提升与先提升再展开给出同一张核心表；不读世界的程序意义不变 |
 | `theories/KeysOptional.v` | 与可选依赖的组合：导出名上的可选依赖，在场集合与选择都放进 fiber 的组件；保持 `WF`；无可选依赖时就是键的步 |
+| `theories/KeysOptionalConf.v` | 键 × 可选依赖的控制合流（组件不 spawn，起点的 fiber 都是根）：同样的 fiber 与活跃性、Active 的同样在场集合与选择、同样的键所有者与候选 |
 | `theories/KeysIntersect.v` | 与交集生命期的组合：处理器族，反应子 fiber 自己选它没继承到的导出依赖；保持 `WF`；无未解析继承项、处理器不看载荷时就是键的步 |
 | `theories/Examples.v` | 两个实例、导出名并列、更高优先级者胜出、改绑、同一处理器并发触发，均为计算验证 |
 | `theories/ExamplesConf.v` | 端到端实例：对 `Examples.v` 的表证明 `kdynamic_confluence` 的全部前提，代入两种交错的真实执行（并列、优先级、私有键）；私有地提供名字的组件不与自己相遇（`no_copair`） |

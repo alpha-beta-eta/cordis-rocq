@@ -33,6 +33,8 @@
       writer's, as if the first had never run;
     - [cchain], [cchain_perm], [cchain_plain], [cchain_respects]: layers may
       ask to sit outside other plugins' layers (relative constraints);
+      [cchain_free]: the layers that declare nothing keep the order of
+      [chain] among themselves, even when a cycle is broken;
     - [eff_val_base], [eff_val_base_shows]: the base shows only when no single
       value is asked for, so external writes taken as the base never beat
       the layers;
@@ -521,6 +523,26 @@ Section Layer.
       apply NoDup_remove_2 in Nc; apply Nc, in_or_app; left; apply in_or_app; left; exact E2.
     - exfalso; exact (Hne (eq_sym E)).
     - apply in_rev; exact I.
+  Qed.
+
+  (** Layers that declare nothing keep the order of [chain] among
+      themselves, cycle or not: of two such layers, the one [chain] puts
+      first ([ele]) is outside the other. *)
+  Theorem cchain_free s x e1 e2 pre post :
+    louter (eval e1) = [] -> louter (eval e2) = [] -> ele e1 e2 = true -> e1 <> e2 ->
+    In e1 (on x s) -> cchain s x = pre ++ e2 :: post -> In e1 pre.
+  Proof.
+    intros N1 N2 Hle Hne Hin Ho.
+    set (c := csort rle edec rbefore (on x s)) in *.
+    assert (Ec : c = rev post ++ e2 :: rev pre).
+    { unfold cchain in Ho; fold c in Ho.
+      rewrite <- (rev_involutive c), Ho, rev_app_distr; cbn; rewrite <- app_assoc; reflexivity. }
+    assert (F : forall e, louter (eval e) = [] -> free rbefore e).
+    { intros e Ne e'; unfold rbefore, lbefore; rewrite Ne; cbn.
+      destruct (tag_eq_dec (etag e) (etag e')); reflexivity. }
+    apply in_rev.
+    exact (csort_free rle edec rle_total rle_trans rle_antisym rbefore (on x s) e2 e1 (rev post) (rev pre)
+             (F e2 N2) (F e1 N1) Hle (fun E => Hne (eq_sym E)) Hin Ec).
   Qed.
 
   (** ** Locality: a target sees its own layers alone (docs/LAYERS.md 2.5)
