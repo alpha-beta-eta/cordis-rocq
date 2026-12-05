@@ -7,7 +7,7 @@
 //
 // 宿主的登记是 owned 还是 bare(checker/lib/host.mjs 文件头;出处是 deepseek-harness 源码):
 //
-//   tools      put({ name, description, parameters, output, execute, when? })
+//   tools      put({ name, description, parameters, output, execute, presentCall?, when? })
 //                → tools.register(def, { when }),owned(经调用者的 ctx.effect),同层重名抛错
 //              put({ guard })                  → tools.guard(guard):调度时的同步否决,owned
 //              read 得到 tools 服务本身(载荷查询工具表用;登记一律经 put)
@@ -15,6 +15,7 @@
 //              put({ upgrade, handler })       → webServer.registerUpgrade({ path: upgrade, handler });bare;重名抛错
 //              put({ tapIndex })               → webServer.tapIndex(tapIndex);bare
 //              read 得到 webServer 服务本身(载荷查询用,如 protocol)
+//   skills     put({ provider }) → skills.registerProvider(provider),全局层上的技能 provider,owned;read 得到服务本身
 //   commands   put({ name, description, handler, input? }) → commands.register(def),owned(返回 effect 的 disposer),
 //              同层重名抛错
 //   connection put({ path, methods, fetch, requestBody? }) → connection.fetch.register(route):精确路径的 Fetch 路由
@@ -46,6 +47,7 @@
 //              prepend 为真时排在已有监听器之前 (waterfall 事件上决定谁先看到结果)。
 //              监听器是对事件总线的贡献(OPLIB 第 5 节):随卸载撤销,卸载后宿主缓存的 handler 调用即抛错。
 //              与 I.on 不同:I.on 的反应是子 fiber,效应入栈;这里的 handler 是载荷,只在调用期运行。
+//              read 得到发射器 { emit(name, ...args) } (见下面的 reads):载荷在调用期发宿主事件,读它的 fiber 卸载后即作废。
 //   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
@@ -103,6 +105,9 @@ const puts = {
     if (value.tapIndex !== undefined) return ws.tapIndex(value.tapIndex);
     return ws.register({ kind: value.kind ?? "exact", path: value.path, handler: value.handler });
   },
+  skills(skills, value) {
+    return skills.registerProvider(value.provider);
+  },
   commands(commands, value) {
     return commands.register(value);
   },
@@ -159,6 +164,22 @@ const puts = {
   },
 };
 
+// 环境端口的 read:没有服务可交,交一个绑在读它的 fiber 上的能力。events 交发射器 { emit(name, ...args) },
+// 载荷在调用期发宿主事件 (原插件的 ctx.emit);读它的 fiber 卸载后调用即抛错,与载荷闭包的作废一致。
+// 发出的事件对别的插件 (含 EDSL 插件的 on) 是外部输入,演算里就是事件序列里的一项,不改生命周期。
+const reads = {
+  events(_, ctx) {
+    return Object.freeze({
+      emit(name, ...args) {
+        if (ctx.fiber?.uid === null) throw new Error(`events: emit ${name} after the reading fiber was disposed`);
+        return ctx.emit(name, ...args);
+      },
+    });
+  },
+};
+for (const key of Object.keys(reads))
+  if (!table.ports[key]?.read || table.ports[key].service !== null) throw new Error(`dsh.js: ${key} is not an ambient read port`);
+
 for (const [key, meta] of Object.entries(table.ports)) {
   if (meta.layer) continue; // 层目标,见上
   if (meta.put && !puts[key]) throw new Error(`dsh.js: port ${key} has put shapes but no register API`);
@@ -166,7 +187,7 @@ for (const [key, meta] of Object.entries(table.ports)) {
     service: meta.service,
     shapes: meta.put ?? null,
     put: meta.put ? puts[key] : undefined,
-    read: meta.read ? (service) => service : undefined,
+    read: meta.read ? reads[key] ?? ((service) => service) : undefined,
   });
 }
 for (const key of Object.keys(puts))

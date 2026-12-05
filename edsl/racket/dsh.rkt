@@ -1818,3 +1818,224 @@
   (spawn edsl-wallpaper-engine-settings)
   (spawn edsl-wallpaper-engine-cachedir)
   (spawn edsl-wallpaper-engine-rope))
+
+;; @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (docs/EDSL.md 10.42, 业务逻辑原样取自发布包, edsl/dsh/skills). 原插件
+;; 一个 fiber 里 (inject connection、skills、tools、sessions) 登记全局技能 provider、每个 agent 上的 provider (经监听器)、
+;; 工具 create_skill 与它的确认守卫、48 条路由; 闭包在调用期读五个服务, 写技能后 ctx.emit 通知聊天侧刷新. 这里 apply
+;; 只在外层跑一次 (它当时读的 agents 是外层的可选依赖), 句柄经私有键 skillman 交给子 fiber: live 读调用期的服务与 events
+;; 的发射器, 工具连同守卫、全局 provider、路由各一个子 fiber. 每个 agent 上的 provider 仍由原插件登记到 agent 的作用域,
+;; 随外层撤销. 工具定义逐字段取自原插件, test/skills.mjs 核对.
+(define-plugin edsl-skills-manager-live
+  #:host dsh
+  #:local (skillman)
+  #:inject (sessions events)
+  #:optional (workspaceRegistry agentPresets sandboxPolicy sessionProjections)
+  (r <- read skillman)
+  (ss <- read sessions)
+  (ev <- read events)
+  (o0 <- read? workspaceRegistry)
+  (o1 <- read? agentPresets)
+  (o2 <- read? sandboxPolicy)
+  (o3 <- read? sessionProjections)
+  (resource "dsh/skills/part.cjs" (field r engine)
+            (record [sessions ss] [workspaceRegistry o0] [agentPresets o1] [sandboxPolicy o2] [sessionProjections o3] [events ev])))
+
+(define-plugin edsl-skills-manager-tool
+  #:host dsh
+  #:local (skillman)
+  #:inject (tools events)
+  (r <- read skillman)
+  (put tools (record [name "create_skill"]
+                     [description "Create a new local DSH skill in DSH_HOME/skills. Use only when the user explicitly asks to create or save a reusable skill."]
+                     [parameters (record [type "object"]
+                                         [properties (record [name (record [type "string"]
+                                                                         [description "Skill name; it will be normalized to kebab-case."])]
+                                                            [description (record [type "string"]
+                                                                                [description "A concise routing description for when to use the skill."])]
+                                                            [body (record [type "string"]
+                                                                         [description "Markdown instructions that form the skill body."])])]
+                                         [required (list "name" "description" "body")]
+                                         [additionalProperties #f])]
+                     [output (record [schema (record [type "object"])]
+                                     [render (js "dsh/skills/payload.cjs" "tool" (field r engine) "create_skill" "render")])]
+                     [execute (js "dsh/skills/payload.cjs" "tool" (field r engine) "create_skill" "execute")]
+                     [presentCall (js "dsh/skills/payload.cjs" "tool" (field r engine) "create_skill" "presentCall")]))
+  (put events (record [event "tools/pre-execute"] [handler (js "dsh/skills/payload.cjs" "listener" (field r engine) "tools/pre-execute")])))
+
+(define-plugin edsl-skills-manager-provider
+  #:host dsh
+  #:local (skillman)
+  #:inject (skills)
+  (r <- read skillman)
+  (put skills (record [provider (js "dsh/skills/payload.cjs" "provider" (field r engine) 0)])))
+
+(define-plugin edsl-skills-manager-routes
+  #:host dsh
+  #:local (skillman)
+  #:inject (connection)
+  (r <- read skillman)
+  (put connection (record [path "/api/michengai/dsh-skills-manager/state"] [methods (list "GET" "HEAD")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/state")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/sidebar-entry"] [methods (list "GET" "HEAD" "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/sidebar-entry")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/workspaces"] [methods (list "GET" "HEAD")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/workspaces")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories"] [methods (list "GET" "HEAD")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/clawhub/list"] [methods (list "GET")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/clawhub/list")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/clawhub/search"] [methods (list "GET")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/clawhub/search")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/skills-sh/search"] [methods (list "GET")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/skills-sh/search")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/browse"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/browse")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/refresh"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/refresh")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/catalog/detail"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/catalog/detail")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/catalog/install"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/catalog/install")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/add"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/add")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/remove"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/remove")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/detail"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/detail")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/install"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/install")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/installMany"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/installMany")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/uninstall"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/uninstall")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/uninstallMany"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/uninstallMany")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/preview"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/preview")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/previewMany"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/previewMany")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/update"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/update")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/updateMany"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/updateMany")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/rollback"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/rollback")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/workspace-skills"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/workspace-skills")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/enable"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/enable")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/disable"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/disable")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/source-enable"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/source-enable")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/source-disable"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/source-disable")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/root-path"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/root-path")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/custom-source-add"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/custom-source-add")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/custom-source-update"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/custom-source-update")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/custom-source-remove"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/custom-source-remove")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/custom-source-scan"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/custom-source-scan")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/category-create"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-create")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/category-rename"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-rename")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/category-delete"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-delete")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/category-assign"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-assign")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/category-move"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-move")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/category-enable"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-enable")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/category-disable"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-disable")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/skill-note"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/skill-note")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/delete"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/delete")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/trash-restore"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/trash-restore")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/trash-delete"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/trash-delete")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/detail"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/detail")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/create"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/create")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/import"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/import")]))
+  (put connection (record [path "/api/michengai/dsh-skills-manager/upload"] [methods (list "POST")] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/upload")])))
+
+(define-plugin edsl-skills-manager
+  #:host dsh
+  #:inject (events)
+  #:optional (agents)
+  #:provide (skillman)
+  (a <- read? agents)
+  (e <- resource "dsh/skills/root.cjs"
+       (record [tools (list "create_skill")]
+               [events (list "agent-preset/selected" "agent/created" "agent/disposed" "tools/pre-execute")]
+               [routes (list
+                             "/api/michengai/dsh-skills-manager/state"
+                             "/api/michengai/dsh-skills-manager/sidebar-entry"
+                             "/api/michengai/dsh-skills-manager/workspaces"
+                             "/api/michengai/dsh-skills-manager/repositories"
+                             "/api/michengai/dsh-skills-manager/clawhub/list"
+                             "/api/michengai/dsh-skills-manager/clawhub/search"
+                             "/api/michengai/dsh-skills-manager/skills-sh/search"
+                             "/api/michengai/dsh-skills-manager/browse"
+                             "/api/michengai/dsh-skills-manager/repositories/refresh"
+                             "/api/michengai/dsh-skills-manager/catalog/detail"
+                             "/api/michengai/dsh-skills-manager/catalog/install"
+                             "/api/michengai/dsh-skills-manager/repositories/add"
+                             "/api/michengai/dsh-skills-manager/repositories/remove"
+                             "/api/michengai/dsh-skills-manager/repositories/detail"
+                             "/api/michengai/dsh-skills-manager/repositories/install"
+                             "/api/michengai/dsh-skills-manager/repositories/installMany"
+                             "/api/michengai/dsh-skills-manager/repositories/uninstall"
+                             "/api/michengai/dsh-skills-manager/repositories/uninstallMany"
+                             "/api/michengai/dsh-skills-manager/repositories/preview"
+                             "/api/michengai/dsh-skills-manager/repositories/previewMany"
+                             "/api/michengai/dsh-skills-manager/repositories/update"
+                             "/api/michengai/dsh-skills-manager/repositories/updateMany"
+                             "/api/michengai/dsh-skills-manager/repositories/rollback"
+                             "/api/michengai/dsh-skills-manager/workspace-skills"
+                             "/api/michengai/dsh-skills-manager/enable"
+                             "/api/michengai/dsh-skills-manager/disable"
+                             "/api/michengai/dsh-skills-manager/source-enable"
+                             "/api/michengai/dsh-skills-manager/source-disable"
+                             "/api/michengai/dsh-skills-manager/root-path"
+                             "/api/michengai/dsh-skills-manager/custom-source-add"
+                             "/api/michengai/dsh-skills-manager/custom-source-update"
+                             "/api/michengai/dsh-skills-manager/custom-source-remove"
+                             "/api/michengai/dsh-skills-manager/custom-source-scan"
+                             "/api/michengai/dsh-skills-manager/category-create"
+                             "/api/michengai/dsh-skills-manager/category-rename"
+                             "/api/michengai/dsh-skills-manager/category-delete"
+                             "/api/michengai/dsh-skills-manager/category-assign"
+                             "/api/michengai/dsh-skills-manager/category-move"
+                             "/api/michengai/dsh-skills-manager/category-enable"
+                             "/api/michengai/dsh-skills-manager/category-disable"
+                             "/api/michengai/dsh-skills-manager/skill-note"
+                             "/api/michengai/dsh-skills-manager/delete"
+                             "/api/michengai/dsh-skills-manager/trash-restore"
+                             "/api/michengai/dsh-skills-manager/trash-delete"
+                             "/api/michengai/dsh-skills-manager/detail"
+                             "/api/michengai/dsh-skills-manager/create"
+                             "/api/michengai/dsh-skills-manager/import"
+                             "/api/michengai/dsh-skills-manager/upload")]
+               [providers 1])
+       (record [agents a]))
+  (provide skillman (record [engine e]))
+  (put events (record [event "agent-preset/selected"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent-preset/selected")]))
+  (put events (record [event "agent/created"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent/created")]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent/disposed")]))
+  (spawn edsl-skills-manager-live)
+  (spawn edsl-skills-manager-tool)
+  (spawn edsl-skills-manager-provider)
+  (spawn edsl-skills-manager-routes))

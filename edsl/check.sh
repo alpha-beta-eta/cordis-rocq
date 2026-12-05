@@ -168,3 +168,10 @@ if [ -n "$WE_ORIG" ] && [ -f "$WE_ORIG" ]; then
 else
   echo "(跳过: 设 WE_ORIG 指向装好的 dsh-plugin-wallpaper-engine@1.4.3 的 lib/index.js)"
 fi
+
+echo "### @michengai/dsh-skills-manager 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
+if [ -f "${SM_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ]; then
+  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/skills.mjs )
+else
+  echo "(跳过: 没有找到原插件 @michengai/dsh-skills-manager@1.5.0, 设 PLUGINS_ROOT 或 SM_ORIG)"
+fi

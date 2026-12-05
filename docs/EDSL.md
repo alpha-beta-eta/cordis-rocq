@@ -249,6 +249,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | deep-view | 调用期读的服务、撞名吞错 | 能写;宿主半侧已改写(10.39),工具与路由各一个子 fiber |
 | dsh-agent-compare | 异步启动、调用期读的服务、`ctx.inject` 回调 | 能写;宿主半侧已改写(10.40),比较器在外层,工具、命令、路由各一个子 fiber |
 | dsh-plugin-wallpaper-engine | 九行一族、给子包行提供服务、启动自检 | 主行能写;已改写(10.41),服务经 `hostServices`,五族路由各一个子 fiber;八个子包行照旧 |
+| dsh-skills-manager | 调用期 `ctx.emit`、每个 agent 上的 provider、48 条路由 | 能写;宿主半侧已改写(10.42),要 `events` 的发射器与 `skills` 的 put |
 | dshmarket | 编排者 | 不在范围内 |
 
 ## 7. 表达力之外的可用性
@@ -2189,6 +2190,43 @@ dsh-plugin-wallpaper-engine 1.4.3:把 Wallpaper Engine 的壁纸画在 DSH 网�
 子包行 epoch 不变;`/diag` 被占时原插件少一条、只在日志里告警,改写诊断一族 FAILED、少四条。
 
 没有做的:八个子包行没有改写(它们各自的生命周期与主行无关,是下一步的候选);没有经浏览器看壁纸。
+
+### 10.42 dsh-skills-manager 的改写(2026-12-05)
+
+@michengai/dsh-skills-manager 1.5.0:在 DSH 里统一加载、管理本机的 Agent Skills(仓库、目录、启停)。`apply` 在一个 fiber 里
+(inject `connection`、`skills`、`tools`、`sessions`)建仓库管理器与写队列,在 `skills` 的全局层登记外部技能 provider,在每个
+agent 自己的 `skills` 上各登记一个(`agent/created`、`agent/disposed` 两个监听器,装上时按 `ctx.get('agents')` 补登记已有的),
+登记工具 `create_skill`(带 `presentCall`)与它的 `tools/pre-execute` 守卫(不是 danger-full-access 就要用户确认),经
+`connection.fetch` 登记 48 条路由,另有 `agent-preset/selected` 监听器清缓存。闭包在调用期读 `sessions`、`workspaceRegistry`、
+`agentPresets`、`sandboxPolicy`、`sessionProjections`,写技能后 `ctx.emit('commands/change')` 与
+`ctx.emit('agent-preset/selected', …)` 通知聊天侧刷新。
+
+**结构。** 还是 10.38 的模式。宿主表有三处补充,都不是新的语言特性:
+
+- `events` 能 read,得到一个发射器 `{ emit(name, ...args) }`,绑在读它的 fiber 上,那个 fiber 卸载后调用即抛错(适配层的
+  `read` 因此也拿到 ctx,与 `put` 一样)。之前改写遇到 `ctx.emit` 时只能让它什么也不发(10.21 dsh-pet 的 Helper 菜单);这里不行,
+  写完技能不发 `commands/change`,聊天侧的技能列表就不刷新。载荷发出的事件对别的插件(包括 EDSL 插件的 `on`)是外部输入,
+  演算里本来就是事件序列里的一项(第 3 节表里"事件 `on`/`emit`,外 → 内"),发射器不改任何 fiber 的生命周期,所以不加扩展。
+- `skills` 能 put `{ provider }`(`skills.registerProvider`),全局 provider 由程序登记。每个 agent 上的 provider 仍由原插件
+  在资源里登记到 `agent.ctx.skills`:那是 agent 的作用域,与 dsh-ops 一样作为载荷,随外层的资源撤销。
+- 工具的形状多一个可选字段 `presentCall`(OCaml 版 `D.tool ?present_call`)。
+
+外层 `edsl-skills-manager`(注入 `events`,可选 `agents`)跑 `apply` 一次,登记三个监听器;`edsl-skills-manager-live` 读 `sessions`、
+`events` 的发射器与四个可选服务,经 `part.cjs` 放进假 ctx;工具连同它的守卫、全局 provider、48 条路由各一个子 fiber。
+`ctx.baseUrl`(原插件找宿主自带技能目录的退路之一)在宿主上是 profile 的目录,资源取原插件所在 profile 的目录代替。
+原插件的 `config`(仓库大小上限、git 超时)这里没有传,用默认值。
+
+与原插件相比:工具名被占时原插件整个失败,路由、provider、监听器都不在;改写只坏工具那个子 fiber。`tools`、`skills`、
+`connection` 换实例时原插件整个重载(管理器与写队列重建),改写只重载对应的子 fiber。
+
+**测试。** `test/skills.mjs`(真实的 Cordis,宿主服务是桩,8 项):登记(工具、48 条路由、全局 provider、已有 agent 上的
+provider、四个监听器);工具定义与原插件逐字段相同;建技能写进 `DSH_HOME/skills`,之后经发射器发 `commands/change`,路由
+`/state` 列出它;守卫平常要确认,`sandboxPolicy` 出现只重载 live、给 danger-full-access 时放行;agent 来去时 provider 跟着登记与
+撤销;`tools`、`skills`、`connection` 消失各只停下对应的子 fiber;卸载无残留;工具名被占只坏工具子 fiber,原插件整个 FAILED。
+真实宿主上的对照(`checker/real/run-skills.sh`,checker/FINDINGS.md):正常路径相同;工具名被占时原插件路由 0 条、provider 不在,
+改写只少工具与它的守卫。
+
+没有做的:没有在真实宿主上建 agent 看每个 agent 上的 provider,没有经浏览器装一个仓库。
 
 ## 11. 待定问题
 

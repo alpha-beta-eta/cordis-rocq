@@ -283,6 +283,25 @@ webServer (交给原插件 apply 的是只记录的那个)，只有路由重载�
 另外三条也不登记 (原插件只少一条)。占位撤走后两边都不会自己登记回来。主行的子包自检在两边都跑 (原插件代码不改)；这里的
 profile 里子包都装着，没有触发。只量了登记，没有经浏览器看壁纸。
 
+@michengai/dsh-skills-manager 1.5.0 与它宿主半侧的 EDSL 改写 (`sh real/run-skills.sh`，场景 `scenarios/skills-manager.json` 与
+`scenarios/edsl-skills-manager.json` 只差条目 id)：
+
+```
+                      原插件                                  改写
+装上后                工具 1/1, Fetch 路由 48, 全局 provider        同左; 外层与 live、工具、provider、路由四个子 fiber ACTIVE
+                      dsh-skills-manager-external, 四个监听器
+工具名被占时启用      FAILED (tool "create_skill" is already       只有工具子 fiber FAILED (同一条报错, 连同它的确认守卫
+(create_skill)        registered ...); 路由 0, provider 与          tools/pre-execute 不在); 48 条路由、全局 provider、另外三个
+                      四个监听器都不在                              监听器照常
+占位撤走后            工具 0/1, 仍 FAILED                          工具 0/1, 工具子 fiber 仍 FAILED
+插件重启后            全部回来                                     全部回来
+```
+
+原插件在 `apply` 里直接 `tools.register`，撞名让整个 `apply` 失败，技能管理界面的路由与给 agent 的外部技能一起没了；改写只少
+那个工具 (和只为它设的守卫)。一处不同：`agent/disposed` 上改写的监听器排得比原插件靠前 (宿主的 `agent-preset-registry` 之前)，
+这个监听器只撤掉那个 agent 上的 provider，先后看来无关，没有验证。没有在真实宿主上建 agent 看每个 agent 上的 provider，也没有
+经浏览器调路由；这些由 `edsl/test/skills.mjs` 在桩宿主上测 (含建技能后经 events 的发射器发 `commands/change`)。
+
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
 
 ```

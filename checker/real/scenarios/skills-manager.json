@@ -1,0 +1,227 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "create_skill"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/michengai/dsh-skills-manager",
+  "label": "装上后"
+ },
+ {
+  "op": "skillProviders",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent-preset/selected",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/disposed",
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "tools/pre-execute",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "skills-manager",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "skills-manager"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "squatTool",
+  "name": "create_skill"
+ },
+ {
+  "op": "enable",
+  "id": "skills-manager"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "create_skill"
+  ],
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/michengai/dsh-skills-manager",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "skillProviders",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent-preset/selected",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/disposed",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "listeners",
+  "event": "tools/pre-execute",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "fibers",
+  "id": "skills-manager",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "unsquatTool",
+  "name": "create_skill"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "create_skill"
+  ],
+  "label": "占位撤走后"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/michengai/dsh-skills-manager",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "skillProviders",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent-preset/selected",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/disposed",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "listeners",
+  "event": "tools/pre-execute",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "fibers",
+  "id": "skills-manager",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "disable",
+  "id": "skills-manager"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "skills-manager"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "tools",
+  "names": [
+   "create_skill"
+  ],
+  "label": "插件重启后"
+ },
+ {
+  "op": "fetchRoutes",
+  "prefix": "/api/michengai/dsh-skills-manager",
+  "label": "插件重启后"
+ },
+ {
+  "op": "skillProviders",
+  "label": "插件重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent-preset/selected",
+  "label": "插件重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/created",
+  "label": "插件重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "agent/disposed",
+  "label": "插件重启后"
+ },
+ {
+  "op": "listeners",
+  "event": "tools/pre-execute",
+  "label": "插件重启后"
+ },
+ {
+  "op": "fibers",
+  "id": "skills-manager",
+  "label": "插件重启后"
+ },
+ {
+  "op": "done"
+ }
+]

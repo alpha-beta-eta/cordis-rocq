@@ -40,6 +40,7 @@
             "execute"
           ],
           "optional": [
+            "presentCall",
             "when"
           ]
         },
@@ -80,7 +81,8 @@
             "prepend"
           ]
         }
-      ]
+      ],
+      "read": true
     },
     "credentials": {
       "service": "credentials",
@@ -234,6 +236,14 @@
     },
     "skills": {
       "service": "skills",
+      "put": [
+        {
+          "required": [
+            "provider"
+          ],
+          "optional": []
+        }
+      ],
       "read": true
     },
     "workspaceRegistry": {

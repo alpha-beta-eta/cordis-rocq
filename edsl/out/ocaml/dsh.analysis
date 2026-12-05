@@ -58,6 +58,11 @@ edsl-wallpaper-engine-settings: paths=1 maxlen=4 read=(wallpaper) read?=(loader)
 edsl-wallpaper-engine-cachedir: paths=1 maxlen=3 read=(wallpaper) read?=() put=(webServer) provide=() spawn=() OK
 edsl-wallpaper-engine-rope: paths=1 maxlen=2 read=(wallpaper) read?=() put=(webServer) provide=() spawn=() OK
 edsl-wallpaper-engine: paths=1 maxlen=8 read=() read?=() put=(hostServices) provide=(wallpaper) spawn=(edsl-wallpaper-engine-cachedir edsl-wallpaper-engine-diag edsl-wallpaper-engine-presets edsl-wallpaper-engine-rope edsl-wallpaper-engine-settings) OK
+edsl-skills-manager-live: paths=1 maxlen=8 read=(events sessions skillman) read?=(agentPresets sandboxPolicy sessionProjections workspaceRegistry) put=() provide=() spawn=() OK
+edsl-skills-manager-tool: paths=1 maxlen=3 read=(skillman) read?=() put=(events tools) provide=() spawn=() OK
+edsl-skills-manager-provider: paths=1 maxlen=2 read=(skillman) read?=() put=(skills) provide=() spawn=() OK
+edsl-skills-manager-routes: paths=1 maxlen=49 read=(skillman) read?=() put=(connection) provide=() spawn=() OK
+edsl-skills-manager: paths=1 maxlen=10 read=() read?=(agents) put=(events) provide=(skillman) spawn=(edsl-skills-manager-live edsl-skills-manager-provider edsl-skills-manager-routes edsl-skills-manager-tool) OK
 rank edsl-agent-compare = 0
 rank edsl-agent-compare-ab = 1
 rank edsl-agent-compare-api = 1
@@ -105,6 +110,11 @@ rank edsl-ops-standard = 1
 rank edsl-ops-standard-discovery = 1
 rank edsl-ops-standard-replace = 1
 rank edsl-pet = 1
+rank edsl-skills-manager = 0
+rank edsl-skills-manager-live = 1
+rank edsl-skills-manager-provider = 1
+rank edsl-skills-manager-routes = 1
+rank edsl-skills-manager-tool = 1
 rank edsl-token-diet = 0
 rank edsl-token-diet-carrier = 1
 rank edsl-wallpaper-engine = 0

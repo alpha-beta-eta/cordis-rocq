@@ -33,6 +33,7 @@ let diet : [> `Diet ] Key.t = Key.v "diet"
 let deepview : [> `Deepview ] Key.t = Key.v "deepview"
 let compare_k : [> `Compare ] Key.t = Key.v "compare"
 let wallpaper_k : [> `Wallpaper ] Key.t = Key.v "wallpaper"
+let skillman_k : [> `Skillman ] Key.t = Key.v "skillman"
 
 module Make (S : Sym.S) = struct
   open S
@@ -432,7 +433,7 @@ module Make (S : Sym.S) = struct
   let context_plugin =
     let opt =
       [ ("appReady", appReady); ("deepseekAccount", deepseekAccount); ("credentials", credentials); ("settings", settings);
-        ("llm", llm); ("agents", agents); ("agentPresets", agentPresets_view); ("skills", skills);
+        ("llm", llm); ("agents", agents); ("agentPresets", agentPresets_view); ("skills", skills_view);
         ("workspaceRegistry", workspaceRegistry); ("attachments", attachments); ("dshHomePath", dshHomePath);
         ("sessionQuery", sessionQuery); ("sessionPersistence", sessionPersistence) ]
     in
@@ -1166,9 +1167,146 @@ module Make (S : Sym.S) = struct
                 (spawn we_diag (spawn we_presets (spawn we_settings (spawn we_cachedir (spawn we_rope done_)))))))
         : ([ `HostServices ], _, [ `Wallpaper ]) prog)
 
+  (* @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (docs/EDSL.md 10.42): apply 在外层跑一次, 句柄经私有键 skillman
+     交给 live (调用期的服务与 events 的发射器)、工具连同守卫、全局 provider、路由四个子 fiber (同 dsh.rkt) *)
+  let smp = "dsh/skills/payload.cjs"
+
+  let sm_routes_table =
+    [
+        ("/api/michengai/dsh-skills-manager/state", [ "GET"; "HEAD" ]);
+        ("/api/michengai/dsh-skills-manager/sidebar-entry", [ "GET"; "HEAD"; "POST" ]);
+        ("/api/michengai/dsh-skills-manager/workspaces", [ "GET"; "HEAD" ]);
+        ("/api/michengai/dsh-skills-manager/repositories", [ "GET"; "HEAD" ]);
+        ("/api/michengai/dsh-skills-manager/clawhub/list", [ "GET" ]);
+        ("/api/michengai/dsh-skills-manager/clawhub/search", [ "GET" ]);
+        ("/api/michengai/dsh-skills-manager/skills-sh/search", [ "GET" ]);
+        ("/api/michengai/dsh-skills-manager/browse", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/refresh", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/catalog/detail", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/catalog/install", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/add", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/remove", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/detail", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/install", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/installMany", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/uninstall", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/uninstallMany", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/preview", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/previewMany", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/update", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/updateMany", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/repositories/rollback", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/workspace-skills", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/enable", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/disable", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/source-enable", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/source-disable", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/root-path", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/custom-source-add", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/custom-source-update", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/custom-source-remove", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/custom-source-scan", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/category-create", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/category-rename", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/category-delete", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/category-assign", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/category-move", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/category-enable", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/category-disable", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/skill-note", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/delete", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/trash-restore", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/trash-delete", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/detail", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/create", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/import", [ "POST" ]);
+        ("/api/michengai/dsh-skills-manager/upload", [ "POST" ]) ]
+
+  let sm_live =
+    plugin ~name:"edsl-skills-manager-live" ~inject:[] ~ports:[ Port.decl sessions; Port.decl events_view ] ~local:[ skillman_k ]
+      ~optional:[] ~optional_ports:[ Port.decl workspaceRegistry; Port.decl agentPresets_view; Port.decl sandboxPolicy; Port.decl sessionProjections_view ] ~provide:[]
+      (read skillman_k (fun r ->
+           read_port sessions (fun ss ->
+               read_port events_view (fun ev ->
+                 read_port_opt workspaceRegistry (fun o0 ->
+                     read_port_opt agentPresets_view (fun o1 ->
+                         read_port_opt sandboxPolicy (fun o2 ->
+                             read_port_opt sessionProjections_view (fun o3 ->
+                                 resource "dsh/skills/part.cjs" [ field r "engine"; record [ ("sessions", ss); ("workspaceRegistry", o0); ("agentPresets", o1); ("sandboxPolicy", o2); ("sessionProjections", o3); ("events", ev) ] ] (fun _ -> done_))))))))
+        : ([ `Skillman | `Sessions | `Events ], [ `WorkspaceRegistry | `AgentPresets | `SandboxPolicy | `SessionProjections ], _) prog)
+
+  let sm_tool =
+    plugin ~name:"edsl-skills-manager-tool" ~inject:[] ~ports:[ Port.decl tools; Port.decl events ] ~local:[ skillman_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read skillman_k (fun r ->
+           put_port tools
+             (D.tool ~name:(str "create_skill")
+                ~description:(str "Create a new local DSH skill in DSH_HOME/skills. Use only when the user explicitly asks to create or save a reusable skill.")
+                ~parameters:(record
+                  [ ("type", str "object");
+                    ("properties", record
+                      [ ("name", record
+                          [ ("type", str "string");
+                            ("description", str "Skill name; it will be normalized to kebab-case.") ]);
+                        ("description", record
+                          [ ("type", str "string");
+                            ("description", str "A concise routing description for when to use the skill.") ]);
+                        ("body", record
+                          [ ("type", str "string");
+                            ("description", str "Markdown instructions that form the skill body.") ]) ]);
+                    ("required", list [ str "name"; str "description"; str "body" ]);
+                    ("additionalProperties", bool false) ])
+                ~output:(record [ ("schema", record [ ("type", str "object") ]);
+                                  ("render", js smp [ str "tool"; field r "engine"; str "create_skill"; str "render" ]) ])
+                ~execute:(js smp [ str "tool"; field r "engine"; str "create_skill"; str "execute" ])
+                ~present_call:(js smp [ str "tool"; field r "engine"; str "create_skill"; str "presentCall" ]) ())
+             (put_port events
+                (D.listener ~event:(str "tools/pre-execute") ~handler:(js smp [ str "listener"; field r "engine"; str "tools/pre-execute" ]))
+                done_))
+        : ([ `Skillman | `Tools | `Events ], _, _) prog)
+
+  let sm_provider =
+    plugin ~name:"edsl-skills-manager-provider" ~inject:[] ~ports:[ Port.decl skills ] ~local:[ skillman_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read skillman_k (fun r -> put_port skills (D.skill_provider (js smp [ str "provider"; field r "engine"; int 0 ])) done_)
+        : ([ `Skillman | `Skills ], _, _) prog)
+
+  let sm_routes =
+    plugin ~name:"edsl-skills-manager-routes" ~inject:[] ~ports:[ Port.decl connection ] ~local:[ skillman_k ] ~optional:[]
+      ~optional_ports:[] ~provide:[]
+      (read skillman_k (fun r ->
+           List.fold_right
+             (fun (p, ms) k ->
+               put_port connection
+                 (D.fetch_route ~path:(str p) ~methods:(list (List.map str ms)) ~request_body:(str "buffered")
+                    ~fetch:(js smp [ str "route"; field r "engine"; str p ]) ())
+                 k)
+             sm_routes_table done_)
+        : ([ `Skillman | `Connection ], _, _) prog)
+
+  let skills_manager =
+    plugin ~name:"edsl-skills-manager" ~inject:[] ~ports:[ Port.decl events ] ~optional:[] ~optional_ports:[ Port.decl agents ]
+      ~provide:[ skillman_k ]
+      (read_port_opt agents (fun a ->
+           resource "dsh/skills/root.cjs"
+             [ record
+                 [ ("tools", list [ str "create_skill" ]);
+                   ("events", list (List.map str [ "agent-preset/selected"; "agent/created"; "agent/disposed"; "tools/pre-execute" ]));
+                   ("routes", list (List.map (fun (p, _) -> str p) sm_routes_table));
+                   ("providers", int 1) ];
+               record [ ("agents", a) ] ]
+             (fun e ->
+               provide skillman_k (record [ ("engine", e) ])
+                 (List.fold_right
+                    (fun ev k -> put_port events (D.listener ~event:(str ev) ~handler:(js smp [ str "listener"; e; str ev ])) k)
+                    [ "agent-preset/selected"; "agent/created"; "agent/disposed" ]
+                    (spawn sm_live (spawn sm_tool (spawn sm_provider (spawn sm_routes done_)))))))
+        : ([ `Events ], [ `Agents ], [ `Skillman ]) prog)
+
   let plugins =
     [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
         compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare;
-        we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine ]
+        we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine;
+        sm_live; sm_tool; sm_provider; sm_routes; skills_manager ]
 end

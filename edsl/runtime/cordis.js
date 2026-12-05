@@ -330,7 +330,7 @@ function makeApply(plugin, present, kx) {
             }
             if (b.port) {
               if (!b.port.read) throw new Error(`host port ${ins.key} cannot be read`);
-              return b.port.read(b.service);
+              return b.port.read(b.service, ctx);
             }
             return b.F;
           }

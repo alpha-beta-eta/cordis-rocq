@@ -21,6 +21,7 @@ type section = Section
 type preset = Preset
 type typert_contribution = Typert_contribution
 type host_service = Host_service
+type skill_provider = Skill_provider
 
 let host = "dsh"
 let webServer : ([> `WebServer ], web put_cap) Port.t = Port.v ~host "webServer"
@@ -47,7 +48,7 @@ let storageDomain : ([> `StorageDomain ], read_cap) Port.t = Port.v ~host "stora
 let appReady : ([> `AppReady ], read_cap) Port.t = Port.v ~host "appReady"
 let settings : ([> `Settings ], read_cap) Port.t = Port.v ~host "settings"
 let agentPresets : ([> `AgentPresets ], preset put_cap) Port.t = Port.v ~host "agentPresets"
-let skills : ([> `Skills ], read_cap) Port.t = Port.v ~host "skills"
+let skills : ([> `Skills ], skill_provider put_cap) Port.t = Port.v ~host "skills"
 let workspaceRegistry : ([> `WorkspaceRegistry ], read_cap) Port.t = Port.v ~host "workspaceRegistry"
 let dshHomePath : ([> `DshHomePath ], read_cap) Port.t = Port.v ~host "dshHomePath"
 let typert : ([> `Typert ], typert_contribution put_cap) Port.t = Port.v ~host "typert"
@@ -71,7 +72,7 @@ let loader : ([> `Loader ], read_cap) Port.t = Port.v ~host "loader"
 (* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
 
-(* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert、commands 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
+(* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert、commands、skills、events 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
    名字与标签相同, 能力是 read_cap. *)
 let tools_view : ([> `Tools ], read_cap) Port.t = Port.v ~host "tools"
 let webServer_view : ([> `WebServer ], read_cap) Port.t = Port.v ~host "webServer"
@@ -81,6 +82,8 @@ let systemPrompt_view : ([> `SystemPrompt ], read_cap) Port.t = Port.v ~host "sy
 let agentPresets_view : ([> `AgentPresets ], read_cap) Port.t = Port.v ~host "agentPresets"
 let typert_view : ([> `Typert ], read_cap) Port.t = Port.v ~host "typert"
 let commands_view : ([> `Commands ], read_cap) Port.t = Port.v ~host "commands"
+let skills_view : ([> `Skills ], read_cap) Port.t = Port.v ~host "skills"
+let events_view : ([> `Events ], read_cap) Port.t = Port.v ~host "events"
 
 (* 作用域 agent: 实例是 agent/created 载荷里的 agent; restrict 落到它的 tools.restrict *)
 let agent : agent Scope.t = Scope.v ~host ~ports:[ "restrict" ] "agent"
@@ -96,12 +99,15 @@ module Make (S : Sym.S) = struct
   let upgrade ~path ~handler : web arg = shaped [ ("upgrade", path); ("handler", handler) ]
   let tap_index f : web arg = shaped [ ("tapIndex", f) ]
 
-  (* tools: { name, description, parameters, output, execute, when? } *)
-  let tool ~name ~description ~parameters ~output ~execute ?when_ () : tool arg =
+  (* tools: { name, description, parameters, output, execute, presentCall?, when? } *)
+  let tool ~name ~description ~parameters ~output ~execute ?present_call ?when_ () : tool arg =
     shaped
       ([ ("name", name); ("description", description); ("parameters", parameters); ("output", output);
          ("execute", execute) ]
-      @ opt "when" when_)
+      @ opt "presentCall" present_call @ opt "when" when_)
+
+  (* skills: { provider } —— 全局层上的技能 provider (registerProvider 的参数) *)
+  let skill_provider f : skill_provider arg = shaped [ ("provider", f) ]
 
   (* tools: { guard } *)
   let guard f : tool arg = shaped [ ("guard", f) ]
