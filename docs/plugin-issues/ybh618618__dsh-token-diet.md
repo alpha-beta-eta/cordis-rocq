@@ -2,11 +2,13 @@
 
 - 包：dsh-token-diet 0.1.0 (仓库内 `packages/token-diet`)
 - 提交到：https://github.com/ybh618618/dsh-token-diet/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.1.0，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.1.0 (没有新版)；源码 ybh618618/dsh-token-diet@5f3a243 (2026-10-24)，`packages/token-diet/lib` 与 npm 0.1.0 一致。下文路径都相对 `packages/token-diet/`。
 
 ---
 
 ## Issue 1：webServer 重启一次 (或晚于插件启动) 后，`/token-diet` 通道就没了，直到重启插件
+
+> 最新版核对：仍存在 (npm 0.1.0，源码 5f3a243)。
 
 **现象**
 
@@ -63,6 +65,8 @@ ctx.inject(['webServer'], (webCtx) => {
 ---
 
 ## Issue 2：停用插件时，正在等待预算决定的回合不会放行，最多再卡 5 分钟后被拒
+
+> 最新版核对：仍存在 (npm 0.1.0，源码 5f3a243)。
 
 **现象**
 

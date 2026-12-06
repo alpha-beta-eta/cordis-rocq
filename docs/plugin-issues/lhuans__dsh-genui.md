@@ -2,11 +2,13 @@
 
 - 包：dsh-genui 0.3.4
 - 提交到：https://github.com/lhuans/dsh-genui/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.3.4，2026-12-06)。
+- 最新核对 (2026-12-06)：npm 0.3.4；源码 lhuans/dsh-genui@a4a5809 (2026-11-19)。源码仓库的 `package.json` 还是 0.3.1，落后于 npm 0.3.4，判定以 npm 0.3.4 为准；下文的源码位置取自仓库 HEAD，两处问题在那里也是同样写法。
 
 ---
 
 ## Issue 1：与 @changfenhuang/dsh-genui 同装时，loader 条目 id 都是 `genui`，后装的那个悄悄取代先装的
+
+> 最新版核对：仍存在 (npm 0.3.4，源码 a4a5809；两边的 `cordis.patch.yml` 都还是 `id: genui`)。
 
 **现象**
 
@@ -62,6 +64,8 @@ npm 上另有一个插件 `@changfenhuang/dsh-genui` (https://github.com/omdsh-d
 
 ## Issue 2：保存的提示档位与按钮显隐不生效，重启、重装后总是 standard、按钮总是显示
 
+> 最新版核对：仍存在 (npm 0.3.4，源码 a4a5809；源码仓库落后于 npm，以 npm 0.3.4 为准)。
+
 **现象**
 
 在输入框旁的按钮里把 GenUI 提示档位改成 plus 或 off、或者把按钮隐藏，选择确实写进了条目配置 (`promptMode`、`promptEnabled`、`showPromptToggle`)；但宿主重启、插件重装、或 settings 服务重启之后，档位又回到 standard，按钮又显示出来。直接在 `cordis.yml` 里给条目写 `promptMode: off`、`promptEnabled: false` 也一样：装上后段仍在，档位是 standard。
@@ -83,40 +87,42 @@ settings 条目停用再启用          段退回 standard；GET 报 showPromptT
 
 **原因**
 
-Config 把这三个字段标成了 volatile (`lib/index.js:6421-6425`)：
+Config 把这三个字段标成了 volatile (`src/index.ts:88-90`；npm 0.3.4 的 `lib/index.js:6421-6425`)：
 
-```js
-promptEnabled: z.boolean().default(true).extra("volatile", true),
-promptMode: PromptModeSchema.extra("volatile", true),
-showPromptToggle: z.boolean().default(true).extra("volatile", true)
+```ts
+promptEnabled: z.boolean().default(true).extra('volatile', true),
+promptMode: PromptModeSchema.extra('volatile', true),
+showPromptToggle: z.boolean().default(true).extra('volatile', true),
 ```
 
 当前 dsh 对 volatile 字段交给 `apply` 的不是值本身，而是一个可以 `.get()` 的引用 (这样热更新不必重挂插件)。插件直接拿这个引用做判断：
 
-- `lib/index.js:6495-6497` 把 `config.promptMode`、`config.promptEnabled !== false`、`config.showPromptToggle` 原样传给 `openPromptSettings`；
-- `:6192-6194` 里 `isGenuiPromptMode(options.configMode)` 对一个对象恒为假，`options.configEnabled` 是 `引用 !== false`，恒为真，`showPromptToggle` 同理；
-- `:6214` 的 `resolvePromptMode(settings.get(), ...)` 于是总是回落到 `DEFAULT_PROMPT_MODE`，也就是 standard (`:6151-6153`)。
+- `src/index.ts:176-181` (`lib/index.js:6495-6497`) 把 `config.promptMode`、`config.promptEnabled !== false`、`config.showPromptToggle` 原样传给 `openPromptSettings`；
+- `src/prompt-control.ts:118-122` (`lib/index.js:6192-6194`) 里 `isGenuiPromptMode(options.configMode)` 对一个对象恒为假，`options.configEnabled` 是 `引用 !== false`，恒为真，`showPromptToggle` 同理；
+- `src/prompt-control.ts:162` (`lib/index.js:6214`) 的 `resolvePromptMode(settings.get(), initialMode)` 于是总是回落到 `DEFAULT_PROMPT_MODE`，也就是 standard (`src/prompt-mode.ts:10,21-27`)。
 
-`:6470` 的 `let showPromptToggle = config.showPromptToggle !== false` 也是同样的原因恒为真。另外，`:6488-6491` 在 settings 服务还没到时无条件先设成 standard，同样不看配置。
+`src/index.ts:152` (`lib/index.js:6470`) 的 `let showPromptToggle = config.showPromptToggle !== false` 也是同样的原因恒为真。另外，`src/index.ts:168-171` (`lib/index.js:6488-6491`) 在 settings 服务还没到时无条件先设成 standard，同样不看配置。
 
 **建议修法**
 
 读这三个字段时先取值；因为是 volatile，最好在用的时候再读，这样面板热更新后不重挂也能读到新值：
 
-```js
-const read = (value) =>
-  value !== null && typeof value === "object" && typeof value.get === "function" ? value.get() : value;
+```ts
+const read = (value: unknown) =>
+  value !== null && typeof value === 'object' && typeof (value as { get?: unknown }).get === 'function'
+    ? (value as { get: () => unknown }).get()
+    : value
 
-const configMode = () => read(config.promptMode);
-const configEnabled = () => read(config.promptEnabled) !== false;
-const configShowPromptToggle = () => read(config.showPromptToggle) !== false;
+const configMode = () => read(config.promptMode)
+const configEnabled = () => read(config.promptEnabled) !== false
+const configShowPromptToggle = () => read(config.showPromptToggle) !== false
 
 // openPromptSettings 的 get 改成每次调用时读
 get: () => ({
-  mode: isGenuiPromptMode(configMode()) ? configMode() : void 0,
+  mode: isGenuiPromptMode(configMode()) ? configMode() : undefined,
   enabled: configEnabled(),
   showPromptToggle: configShowPromptToggle(),
 }),
 ```
 
-`:6489` 的初值也可以改成 `resolvePromptMode({ mode: configMode(), enabled: configEnabled() })`，让 settings 不在时也尊重条目配置。
+`src/index.ts:169` 的初值也可以改成 `resolvePromptMode({ mode: configMode(), enabled: configEnabled() })`，让 settings 不在时也尊重条目配置。

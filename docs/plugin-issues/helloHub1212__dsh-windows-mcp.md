@@ -2,11 +2,13 @@
 
 - 包：dsh-windows-mcp 0.2.11
 - 提交到：https://github.com/helloHub1212/dsh-windows-mcp/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.2.11，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.2.19；源码 helloHub1212/dsh-windows-mcp@334506b (2026-12-05)
 
 ---
 
 ## Issue 1：停用插件后 6 条 `/dsh-windows-mcp/*` 路由仍由旧实例应答，再启用时新实例一条也登记不上
+
+> 最新版核对：已修复 (0.2.13 起，`lib/index.js:1853-1858` 的 `registerRoute` 把每条路由的登记交给 `scoped.effect(register, ...)`，停用时随 fiber 撤销；新增的 `/welcome` 也走这条路)。不必提交。
 
 **现象**
 
@@ -65,6 +67,8 @@ for (const route of routes) {
 
 ## Issue 2：停用插件后，它挂在各个 agent 上的 `tools.restrict` 不撤
 
+> 最新版核对：仍存在 (npm 0.2.19，源码 334506b)。
+
 **现象**
 
 插件对每个 agent 调 `tools.restrict({ deny })` 隐藏桌面工具，句柄存在 `registerToolGate` 的私有 Map `applied` 里，只在 `agent/disposed` 时释放。插件本身被停用或卸载时，没有任何地方释放这些句柄，所以已有会话的 agent 上的限制一直留着。
@@ -82,18 +86,18 @@ a1 出现后                    a1 看不见 windows_desktop   (预期)
 停用插件，再登记同名工具后    a1 仍看不见 windows_desktop (限制还在 a1 上)
 ```
 
-读源码推断 (未实际运行) 的后果：停用再启用插件后，新实例的 `applied` 是空的，会在同一个 agent 上再叠一层限制，而旧的那层没人能撤。这样即使在这个会话里打开 Computer Use 开关，旧的那层仍然把 `mcp__windows__*` 工具挡着，要新开会话才行。这和 `:497-504` 注释里描述的"孤儿 deny mask 让工具回不来"是同一类现象，只是来源不同。
+读源码推断 (未实际运行) 的后果：停用再启用插件后，新实例的 `applied` 是空的，会在同一个 agent 上再叠一层限制，而旧的那层没人能撤。这样即使在这个会话里打开 Computer Use 开关，旧的那层仍然把 `mcp__windows__*` 工具挡着，要新开会话才行。这和 `lib/index.js:866-874` 注释里描述的"孤儿 deny mask 让工具回不来"是同一类现象，只是来源不同。
 
 **原因**
 
-`lib/index.js:442-566`：
+`lib/index.js:779-981` (`registerToolGate`；0.2.11 打包产物里是 `:442-566`)：
 
 ```js
-const applied = new Map();                                       // :444
+const applied = new Map();                                       // :781
 // …
-applied.set(agent, { key, dispose: scoped.restrict({ deny }) }); // :524
+applied.set(agent, { key, dispose: scoped.restrict({ deny }) }); // :892
 // …
-hook("agent/disposed", (payload) => {                            // :566
+hook("agent/disposed", (payload) => {                            // :934
   release(payload?.agent);
   live.delete(payload?.agent);
 });

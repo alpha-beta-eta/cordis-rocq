@@ -2,15 +2,17 @@
 
 - 包：@nanmicoder/dsh-agent-teams 0.1.32
 - 提交到：https://github.com/NanmiCoder/dsh-agent-teams/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.1.32，2026-12-06)。
+- 最新核对 (2026-12-06)：npm 0.1.32；源码 NanmiCoder/dsh-agent-teams@354129c (2026-12-01)
 
 ---
 
 ## Issue 1：webServer 重启后，团队活动面板的 4 条路由不再登记，面板一直 404，直到重载插件
 
+> 最新版核对：仍存在 (npm 0.1.32，源码 354129c)。
+
 **现象**
 
-读源码发现，未实际运行。活动面板的 4 条路由 (`/plugins/dsh-agent-teams/state`、`/halt`、`/plan`、`/assets`，`lib/index.js:184,204,260,421`) 只登记一次。之后只要 webServer 服务被重建 (例如改了 web 服务的配置、或它依赖的服务重启)，旧实例连同路由一起消失，新的 webServer 实例上没有这些路由，插件也不会再登记，浏览器端的团队面板轮询一直拿到 404；只有停用再启用 agent-teams，或重启宿主才恢复。同理，`workspaceRegistry` 重建后，路由处理器里用的仍是旧的 registry 实例。
+读源码发现，未实际运行。活动面板的 4 条路由 (`/plugins/dsh-agent-teams/state`、`/halt`、`/plan`、`/assets`，`src/index.ts:269,290,345,497`；打包产物 `lib/index.js:184,204,260,421`) 只登记一次。之后只要 webServer 服务被重建 (例如改了 web 服务的配置、或它依赖的服务重启)，旧实例连同路由一起消失，新的 webServer 实例上没有这些路由，插件也不会再登记，浏览器端的团队面板轮询一直拿到 404；只有停用再启用 agent-teams，或重启宿主才恢复。同理，`workspaceRegistry` 重建后，路由处理器里用的仍是旧的 registry 实例。
 
 **复现**
 
@@ -20,31 +22,32 @@
 
 **原因**
 
-`lib/index.js:169-182`：
+`src/index.ts:255-267` (打包产物 `lib/index.js:169-182`)：
 
-```js
-let webRegistered = false;
-const registerWebSurface = () => {
-    if (webRegistered)
-        return;
-    const rawWebServer = (ctx.get(WEB_SERVER_KEYS[0]) ?? ctx.get(WEB_SERVER_KEYS[1]));
-    const workspaceRegistry = (ctx.get(WORKSPACE_KEYS[0]) ?? ctx.get(WORKSPACE_KEYS[1]));
-    if (rawWebServer === undefined || workspaceRegistry === undefined)
-        return;
-    const webServer = authenticatedWebRoutes(rawWebServer, () => ctx.get('connection'));
-    webRegistered = true;
-    ctx.effect(() => webServer.register({ ... }), 'agent-teams: activity route');
-    ...
+```ts
+let webRegistered = false
+const registerWebSurface = (): void => {
+  if (webRegistered) return
+  const rawWebServer = (ctx.get(WEB_SERVER_KEYS[0]) ?? ctx.get(WEB_SERVER_KEYS[1])) as WebRouteHost | undefined
+  const workspaceRegistry = (ctx.get(WORKSPACE_KEYS[0]) ?? ctx.get(WORKSPACE_KEYS[1])) as WorkspaceRegistry | undefined
+  if (rawWebServer === undefined || workspaceRegistry === undefined) return
+  const webServer = authenticatedWebRoutes(rawWebServer, () => ctx.get('connection') as BrowserRequestGate | undefined)
+  webRegistered = true
+  ...
+  ctx.effect(() => webServer.register({ ... }), 'agent-teams: activity route')
+  ...
 ```
 
-以及 `lib/index.js:455-460`：
+以及 `src/index.ts:529-535` (打包产物 `lib/index.js:455-460`)：
 
-```js
+```ts
+registerWebSurface()
 ctx.on('internal/service', (name) => {
-    if (WEB_SERVER_KEYS.includes(name) || WORKSPACE_KEYS.includes(name)) {
-        registerWebSurface();
-    }
-});
+  if (WEB_SERVER_KEYS.includes(name as (typeof WEB_SERVER_KEYS)[number])
+    || WORKSPACE_KEYS.includes(name as (typeof WORKSPACE_KEYS)[number])) {
+    registerWebSurface()
+  }
+})
 ```
 
 `webRegistered` 置为 `true` 之后从不复位，所以 webServer 换了新实例时，`internal/service` 事件虽然到了，`registerWebSurface()` 也直接返回。路由的 effect 挂在插件根 fiber 上，与 webServer 的生命周期无关。
@@ -72,4 +75,4 @@ headless profile 里没有 webServer 时，这个子 fiber 只是等着，不会
 
 ---
 
-未写成 issue 的观察：成员 agent 上登记的提示段 `deployment:persona-prefix` (`lib/members.js:586-590`) 是宿主为 per-agent 覆盖预留的名字，宿主注释明说可这样用；dsh-mnemon 也用同名段，但只用在它自己派生的子 agent 上，没有找到两者落在同一个 agent 上的路径，所以不提。
+未写成 issue 的观察：成员 agent 上登记的提示段 `deployment:persona-prefix` (`src/members.ts:731-735`) 是宿主为 per-agent 覆盖预留的名字，宿主注释明说可这样用；dsh-mnemon 也用同名段，但只用在它自己派生的子 agent 上，没有找到两者落在同一个 agent 上的路径，所以不提。

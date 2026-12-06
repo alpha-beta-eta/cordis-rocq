@@ -2,11 +2,13 @@
 
 - 包：dsh-prime-memory 0.26.72
 - 提交到：https://github.com/drscrewdriver/dsh-prime-memory/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.26.72，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.31.0；源码 drscrewdriver/dsh-prime-memory@d77aa7b (2026-12-06)。源码仓库 main 上的版本号是 0.29.5，落后于 npm 0.31.0，下面以 npm 0.31.0 判定，位置写源码 `src/` 里的 (括号里是 0.31.0 `dist/` 的行号)。
 
 ---
 
 ## Issue 1：每次插件重跑都给 process 多加一个 `beforeExit` 监听器和一个 500ms 定时器，从不移除
+
+> 最新版核对：已修复 (0.29.5 起，见仓库 #51：`withFileLog` 改为具名 `onBeforeExit` 并返回 `close()`，里面 `clearInterval(timer)` + `process.off('beforeExit', onBeforeExit)` + `flushNow()`，`src/util/filelog.ts:92-111`；apply 里 `ctx.effect(() => () => fileLogger.close())`，`src/index.ts:123`。npm 0.31.0 同样如此)。不必提交。
 
 **现象**
 
@@ -73,6 +75,8 @@ ctx.effect(() => () => fileLogger.dispose());
 
 ## Issue 2：启动中途抛错时，已经起来的 Worker、嵌入子进程等不会释放
 
+> 最新版核对：仍存在 (npm 0.31.0，源码 d77aa7b)。
+
 **现象**
 
 `apply` 后半段任何一处抛错 (例如工具名撞名：`memory_search`、`memory_add` 这类通用名与别的记忆插件同装时会撞)，插件进入失败状态，但在那之前已经创建的后台记忆 Worker、本地嵌入服务、模型下载队列、外部记忆驱动等不会被释放，一直留到宿主进程退出。插件再启用时会再建一套。
@@ -87,7 +91,7 @@ ctx.effect(() => () => fileLogger.dispose());
 
 **原因**
 
-这些资源只由 `apply` 末尾的一个统一的 `ctx.effect` 释放 (`dist/index.js:865-886`)：
+这些资源只由 `apply` 末尾的一个统一的 `ctx.effect` 释放 (`src/index.ts:982-1000`；0.31.0 `dist/index.js:932-956`)：
 
 ```js
 ctx.effect(() => () => {
@@ -102,9 +106,9 @@ ctx.effect(() => () => {
 });
 ```
 
-而它们的创建远在这之前：`downloader` 在 `:172`，`extAssembly` 在 `:322`，后台 Worker 在 `:563` (`createMemoryBackend`)。中间还有十几处 `await` (`:568`、`:571`、`:593`、`:616`、`:620`、`:625`、`:628`、`:633` 等) 和 `registerMemoryTools` (`:783`)，任何一处抛错，末尾那个 effect 都还没有登记。`db.close` 在 `:202` 单独提前登记了，所以数据库连接没有这个问题，注释里也说明了这样做的意图。
+而它们的创建远在这之前：`downloader` 在 `src/index.ts:182` (dist `:162`)，`extAssembly` 在 `:395` (dist `:370`)，后台 Worker 在 `:658` (`createMemoryBackend`，dist `:630`)。中间还有十几处 `await` (`roomRegistry.init()`、`memorySources.init()`、`skillStore.init()`、`recallUsage.init()`、`recallFeedback.init()`、`mdLedger.init()` 等，dist `:635-700`) 和 `registerMemoryTools` (`src/index.ts:879`，dist `:850`)，任何一处抛错，末尾那个 effect 都还没有登记。`db.close` 在 `src/index.ts:220` (dist `:194`) 单独提前登记了，所以数据库连接没有这个问题，注释里也说明了这样做的意图。
 
-另外，`commands` 子 fiber 里惰性打开的只读连接 (`dist/index.js:207-219`) 从不关闭：
+另外，`commands` 子 fiber 里惰性打开的只读连接 (`src/index.ts:227-235`；dist `:199-210`) 从不关闭：
 
 ```js
 ctx.inject?.(['commands'], (scope) => {

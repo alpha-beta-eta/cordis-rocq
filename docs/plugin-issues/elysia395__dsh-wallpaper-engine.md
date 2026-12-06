@@ -2,11 +2,13 @@
 
 - 包：dsh-plugin-wallpaper-engine 1.4.3
 - 提交到：https://github.com/elysia395/dsh-wallpaper-engine/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 1.4.3，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 1.5.2；源码 elysia395/dsh-wallpaper-engine@9ce272f (2026-12-05)
 
 ---
 
 ## Issue 1：根路径 `/diag` 已被别的插件占用时，渲染页的诊断上报悄悄交给对方，插件仍显示正常
+
+> 最新版核对：仍存在 (npm 1.5.2，源码 9ce272f)。
 
 **现象**
 
@@ -14,7 +16,7 @@
 
 **复现**
 
-在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现：用一个小插件先注册 exact 路由 `/diag` (应答 418)，再启用 wallpaper-engine：
+在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现 (复现在 1.4.3 上做)：用一个小插件先注册 exact 路由 `/diag` (应答 418)，再启用 wallpaper-engine：
 
 ```
 /diag 被占时启用    ACTIVE，/wallpaper-engine* 路由 50 条；GET /diag 由占位者应答 (418)；
@@ -25,13 +27,13 @@
 
 **原因**
 
-`lib/routes/diag.js:149`：
+`lib/routes/diag.js:151`：
 
 ```js
 disposers.push(webServer.register({ kind: 'exact', path: '/diag', handler: handleDiag }));
 ```
 
-这里的 `webServer` 是 `tolerantWebServer` 包过的 (`lib/index.js:181`)。它把 `/diag` 和 `/api/local-assets` 列为"本插件的根路径" (`lib/host-boot.js:254`，`OWN_ROOT_PATHS`)，凡是这些路径上的 duplicate 错误一律视为 1.3.3 留下的残留，返回空 disposer 吞掉 (`:259-272`)：
+这里的 `webServer` 是 `tolerantWebServer` 包过的 (`lib/index.js:189`)。它把 `/diag` 和 `/api/local-assets` 列为"本插件的根路径" (`lib/host-boot.js:254`，`OWN_ROOT_PATHS`)，凡是这些路径上的 duplicate 错误一律视为 1.3.3 留下的残留，返回空 disposer 吞掉 (`:259-272`)：
 
 ```js
 if (duplicateRoute && inNamespace(path)) {
@@ -51,4 +53,4 @@ if (duplicateRoute && inNamespace(path)) {
 
 ---
 
-未写成 issue 的观察：`/api/local-assets` (媒体桥子包注册，`OWN_ROOT_PATHS` 里的另一条) 是同样的情况，路径相对少见一些；子包不在本次审计的发布包内，没有核对。
+未写成 issue 的观察：`/api/local-assets` (媒体桥子包注册，`packages/media-bridge/lib/routes/we-assets.js`，`OWN_ROOT_PATHS` 里的另一条) 是同样的情况，路径相对少见一些；子包不在本次审计的发布包内，没有核对。

@@ -2,11 +2,13 @@
 
 - 包：dsh-ops 0.5.5
 - 提交到：https://github.com/T-Auto/dsh-ops/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.5.5，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.5.7；源码 T-Auto/dsh-ops@1caf4df (2026-12-03)
 
 ---
 
 ## Issue 1：PTC/discovery 提示段登记失败一次之后，共享的归属表里留下一行死记录，提示段序号此后每次重启都涨
+
+> 最新版核对：仍存在 (npm 0.5.7，源码 1caf4df)。
 
 **现象**
 
@@ -19,7 +21,7 @@
 
 **复现**
 
-在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现：先用一个小插件占住段名 `dsh-ops:repository-tooling:mode-ptc`，再启用 dsh-ops：
+在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现 (复现在 0.5.5 上做)：先用一个小插件占住段名 `dsh-ops:repository-tooling:mode-ptc`，再启用 dsh-ops：
 
 | 步骤 | `consumer-ptc` | `repository-tooling:mode-ptc*` 段 |
 |---|---|---|
@@ -31,39 +33,40 @@
 
 **原因**
 
-`lib/publication/ownership.js` 的状态按 `ctx.root` 存在模块级 `WeakMap` 里 (`:2-16`)，所以跨插件重启共享。`ownScopes` 一调用就把 row 推进 `shared.rows` 并递增 `sequence` (`:18-19`)；只有 `dispose()` 把 row 移出，`rows` 清空时整族才删掉、序号才归零 (`:50-51`)。
+`src/publication/ownership.ts` 的状态按插件树的根存在模块级 `WeakMap` 里 (`:6-14`)，所以跨插件重启共享。`ownScopes` 一调用就把 row 推进 `shared.rows` 并递增 `sequence` (`:16-17`)；只有 `dispose()` 把 row 移出，`rows` 清空时整族才删掉、序号才归零 (`:39`)。
 
-而 `lib/publication/ptc.js` 在拿到 ownership (`:302`) 之后，先登记提示段，再在下一个 `ctx.effect` 里登记 `ownership?.dispose()`：
+而 `src/publication/ptc.ts` 在拿到 ownership (`:554`) 之后，先登记提示段，再在下一个 `ctx.effect` 里登记 `ownership?.dispose()`：
 
-```js
-ctx.effect(() => prompt.section({ name: ownership.sectionName(PTC_SECTION), order: 3252, interpolate: false, text: '' }), 'dsh-ops: progressive PTC guidance');   // :374
-ctx.effect(() => async () => {                                                                                                         // :375
-    stopped = true;
-    ...
-    ownership?.dispose();
+```ts
+ctx.effect(() => prompt.section({ name: ownership!.sectionName(PTC_SECTION), order: 3252, interpolate: false, text: '' }), 'dsh-ops: progressive PTC guidance')   // :631
+ctx.effect(() => async () => {                                                                                                         // :632
+  stopped = true
+  ...
+  try { ownership?.dispose() } catch (error) { errors.push(error) }
 ```
 
-`:374` 一抛错，`:375` 根本没有执行，这个 row 就永远留在 `rows` 里。由于 `stopped` 也只在那个 disposer 里置位，死记录的 `owns()` (`:55`) 仍返回真，`refresh` 仍会 attach agent。`lib/discovery/controller.js:276` 与 `:322`、`:334` 是同样的顺序 (先 `prompt.section`，后登记 `ownership?.dispose()`)。
+`:631` 一抛错，`:632` 根本没有执行，这个 row 就永远留在 `rows` 里。由于 `stopped` 也只在那个 disposer 里置位，死记录的 `owns()` (`ownership.ts:22`) 仍返回真，`refresh` 仍会 attach agent。`src/discovery/controller.ts:261` 与 `:291`、`:301` 是同样的顺序 (先 `prompt.section`，后登记 `ownership?.dispose()`)。(0.5.7 打包产物里分别是 `lib/publication/ptc.js:509`、`:510-522` 与 `lib/discovery/controller.js:348`、`:360`。)
 
 **建议修法**
 
 拿到 ownership 后立刻登记它的释放，再做任何可能失败的登记：
 
-```js
-ownership = await ownPtcScopes(ctx, refresh, gate.allows);
+```ts
+ownership = await ownPtcScopes(ctx, refresh, gate.allows)
 ctx.effect(() => async () => {
-    stopped = true;
-    const results = await Promise.allSettled([...entries.keys()].map(detach));
-    ...
-    ownership?.dispose();
-}, 'dsh-ops: PTC lifecycle');
-ctx.on('agent/created', ...);
+  stopped = true
+  const results = await Promise.allSettled([...entries.keys()].map(detach))
+  ...
+  try { ownership?.dispose() } catch (error) { errors.push(error) }
+  ...
+}, 'dsh-ops: PTC lifecycle')
+ctx.on('agent/created', ...)
 ...
-ctx.effect(() => prompt.section({ ... }), 'dsh-ops: progressive PTC guidance');
+ctx.effect(() => prompt.section({ ... }), 'dsh-ops: progressive PTC guidance')
 ```
 
-discovery 那边同理，把 `:334` 的 lifecycle effect 挪到 `:276` 之后。Cordis 按 LIFO 执行 disposer，这样拆除时提示段先撤、再 detach 与释放 ownership，顺序也合理。
+discovery 那边同理，把 `src/discovery/controller.ts:301` 的 lifecycle effect 挪到 `:261` 之后。Cordis 按 LIFO 执行 disposer，这样拆除时提示段先撤、再 detach 与释放 ownership，顺序也合理。
 
 ---
 
-未写成 issue 的观察：`agent/created` 处理器里在 agent 的 ctx 上开子插件 (`agent.ctx.plugin(...)`，5 处，如 `lib/publication/native.js:100`)，靠私有 Map 在插件卸载或 agent 销毁时手工回收；正常路径下没有看到残留。
+未写成 issue 的观察：`agent/created` 处理器里在 agent 的 ctx 上开子插件 (`agent.ctx.plugin(...)`，如 `src/publication/native.ts:112`)，靠私有 Map 在插件卸载或 agent 销毁时手工回收；正常路径下没有看到残留。

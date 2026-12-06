@@ -2,11 +2,13 @@
 
 - 包：dsh-context 0.87.1
 - 提交到：https://github.com/bowenliang123/dsh-context/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.87.1，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.91.0；源码 bowenliang123/dsh-context@91149d4 (2026-12-06)
 
 ---
 
 ## Issue 1：`/api/dsh-context/*` 路由登记失败时异常被吞掉，那条接口悄悄缺席，插件仍显示正常
+
+> 最新版核对：仍存在 (npm 0.91.0，源码 91149d4)。
 
 **现象**
 
@@ -16,7 +18,7 @@
 
 **复现**
 
-在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现：用一个小插件先登记 `POST /api/dsh-context/facts` (应答 418)，再启用 dsh-context：
+在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现 (复现在 0.87.1 上做)：用一个小插件先登记 `POST /api/dsh-context/facts` (应答 418)，再启用 dsh-context：
 
 ```
 /facts 被占时启用     全部 fiber ACTIVE；POST /api/dsh-context/facts 由占位者应答 (418)；其余 14 条照常
@@ -27,15 +29,22 @@
 
 **原因**
 
-`lib/index.js:25` (压缩产物，函数名为打包后的名字)：
+`src/host/connection.ts:22-37`：
 
-```js
-function oo(e,t,n,r,i){let a=ao(t);if(a===void 0)return!1;
-  try{e.effect(()=>a({path:n,methods:[`POST`],requestBody:`buffered`,fetch:r}),i)}catch{return!1}
-  return!0}
+```ts
+export function registerPostRoute(c, connection, path, fetch, label): boolean {
+  const register = fetchRouteRegistrar(connection)
+  if (register === undefined) return false
+  try {
+    c.effect(() => register({ path, methods: ['POST'], requestBody: 'buffered', fetch }), label)
+  } catch {
+    return false
+  }
+  return true
+}
 ```
 
-每条路由由 `X({ctx, deps, path, label, gate})` 在一个 `ctx.inject(deps, …)` 子 fiber 里调用它 (同在 `lib/index.js:25`)。登记抛错时 `oo` 返回 `false`，调用方只是不设置 `gate.live`，子 fiber 照常 ACTIVE，没有日志。这个子 fiber 只在它的 deps 换实例时重跑，所以失败之后不会再试。
+每条路由由 `mountPostRoute({ctx, deps, path, label, gate})` (`src/host/postRoute.ts:61-72`) 在一个 `ctx.inject(deps, …)` 子 fiber 里调用它。(打包产物里是 `lib/index.js:25` 的压缩函数，0.87.1 里名为 `oo`。) 登记抛错时 `registerPostRoute` 返回 `false`，调用方只是不设置 `gate.live`，子 fiber 照常 ACTIVE，没有日志。这个子 fiber 只在它的 deps 换实例时重跑，所以失败之后不会再试。
 
 **建议修法**
 
@@ -54,4 +63,4 @@ function registerPostRoute(ctx, connection, path, fetch, label) {
 
 ---
 
-未写成 issue 的观察：插件把 `tools` 服务实例上的 `register` 换成带归因的包装 (`lib/index.js:26`，函数 `qo`)，卸载时只在"当前值仍是自己的包装"时还原；若之后另有插件再包装 `tools.register`，dsh-context 卸载后它的包装会留在调用链里。目前没有看到别的插件这样做。
+未写成 issue 的观察：插件把 `tools` 服务实例上的 `register` 换成带归因的包装 (`src/host/attribution.ts:114-158`；0.87.1 `lib/index.js:26`，函数 `qo`)，卸载时只在"当前值仍是自己的包装"时还原；若之后另有插件再包装 `tools.register`，dsh-context 卸载后它的包装会留在调用链里。目前没有看到别的插件这样做。

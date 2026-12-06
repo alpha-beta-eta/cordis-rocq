@@ -2,11 +2,13 @@
 
 - 包：ds-harness-remote 0.6.7
 - 提交到：https://github.com/liguobao/ds-harness-remote/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.6.7，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.6.9；源码 liguobao/ds-harness-remote@175c14a (2026-12-06，`packages/plugin` 为 0.6.10，尚未发布)
 
 ---
 
 ## Issue 1：webServer 晚于插件出现时插件整体激活失败；webServer 重启一次后 `/ds-harness-remote` 控制接口消失
+
+> 最新版核对：已修复 (npm 0.6.9 已含；控制路由改由 `packages/plugin/src/index.ts:600-669` 的 `mountControlRoute` 挂载：webServer 不在时先登记仅 RPC 的路由，`ctx.inject(['webServer'], …)` 子 fiber 在 webServer 出现、换实例时随之撤换 HTTP 前缀路由；激活流程里对 webServer 的直接读取改成了不抛错的 `safeGetService(ctx, 'webServer')`)。不必提交。另：`src/index.ts:394` 仍有一处 `ctx.get('webServer')`，是在转发请求时才读端口，webServer 不在时这一次转发会抛错而不是走 `:50` 的 503 分支，影响很小，未单独成条。
 
 **现象**
 
@@ -65,6 +67,8 @@ if (controlRuntime !== undefined) {
 ---
 
 ## Issue 2：与 dsh-remote 同装时 `dshRemote` 总是拿不到，冲突只记一条警告；dsh-remote 停用后也不会接手
+
+> 最新版核对：已在源码修复，尚未发布 (源码 175c14a 把服务名改为 `dsHarnessRemote` / `dsHarnessRemoteClient`，见 `packages/plugin/src/index.ts:434-456`、`:484`、`:513`；npm 最新 0.6.9 仍 `ctx.provide("dshRemote", …)`，`dist/index.js:121995-121997`)。冲突时仍只记一条 warn，但改名后不再与 dsh-remote 撞名。
 
 **现象**
 

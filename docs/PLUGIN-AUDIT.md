@@ -4,7 +4,7 @@
 
 > 补记 (2026-12-06)：只看 npm 下载量会偏 (发版勤的包被镜像同步刷高)。多来源的热门判定与新下载的插件见 [PLUGIN-POPULARITY.md](PLUGIN-POPULARITY.md)。
 
-> 补记 (2026-12-06)：三轮审计与真实宿主复现中的缺陷，已按仓库整理成给插件作者的 issue 草稿，见 [plugin-issues/](plugin-issues/README.md)，尚未提交。
+> 补记 (2026-12-06)：三轮审计与真实宿主复现中的缺陷，已按仓库整理成给插件作者的 issue 草稿，见 [plugin-issues/](plugin-issues/README.md)，尚未提交。同日对着各插件 npm 最新版与源码仓库 HEAD 复核：56 条中 42 条仍存在，8 条已修复，3 条部分修复，3 条已在源码修复但未发布。
 
 - 排除目录与数据包：`dsh-plugin-catalog`、`dsh-plugin-updates`。
 - 排除不是 Cordis 插件的包：`cc-safety-net` 是给多个 agent CLI 共用的钩子程序。

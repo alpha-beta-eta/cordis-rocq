@@ -2,15 +2,17 @@
 
 - 包：dsh-pet 0.4.9
 - 提交到：https://github.com/PC2005-cloud/dsh-pet/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.4.9，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.4.12；源码 PC2005-cloud/dsh-pet@6703a88 (2026-12-05)，插件在仓库的 `dsh-pet/` 子目录
 
 ---
 
 ## Issue 1：内置语音实现只在第一次启用时登记，之后一直用第一次的 ctx；停用插件后也不注销
 
+> 最新版核对：仍存在 (npm 0.4.12，源码 6703a88)。
+
 **现象**
 
-0.4.9 在 `apply` 里登记 4 个内置语音实现 (Edge TTS、DSH 语音识别、DeepSeek TTS、DeepSeek ASR)。它们写进模块级的注册表，插件停用时不注销；再启用时 `ensure*Provider` 看到注册表里已有同 id，就跳过。结果是：
+0.4.9 (到 0.4.12 仍然如此) 在 `apply` 里登记 4 个内置语音实现 (Edge TTS、DSH 语音识别、DeepSeek TTS、DeepSeek ASR)。它们写进模块级的注册表，插件停用时不注销；再启用时 `ensure*Provider` 看到注册表里已有同 id，就跳过。结果是：
 
 - 插件停用后，这 4 个实现仍留在注册表里；
 - 再启用 (或因 `credentials`、`llm` 等 inject 的服务重启而重跑) 之后，DeepSeek TTS/ASR 取密钥用的仍是**第一次启用时**那个 `ctx` 的 `ctx.credentials`，DSH 语音识别用的仍是第一次那份 `setup.optionalService`。那个 `ctx` 已经随第一次停用 dispose，取服务时拿到的是旧实例还是抛错，取决于宿主。
@@ -25,7 +27,7 @@
 
 **原因**
 
-`src/host/index.ts:114-127` (`lib/index.js:10411-10421`)：
+`dsh-pet/src/host/index.ts:135-148` (0.4.12 `lib/index.js:11398-11409`)：
 
 ```ts
 ensureEdgeProvider();
@@ -39,7 +41,7 @@ ensureDeepseekTtsProvider({ resolveKey: resolveDeepseekKey });
 ensureDeepseekAsrProvider({ resolveKey: resolveDeepseekKey });
 ```
 
-`ensure*` 都是"已有就跳过"，例如 `src/host/voice/builtin-deepseek-tts.ts:58-61`：
+`ensure*` 都是"已有就跳过"，例如 `dsh-pet/src/host/voice/builtin-deepseek-tts.ts:58-61`：
 
 ```ts
 export function ensureDeepseekTtsProvider(deps: { resolveKey: ResolveKey }): void {
@@ -48,9 +50,9 @@ export function ensureDeepseekTtsProvider(deps: { resolveKey: ResolveKey }): voi
 }
 ```
 
-而注册表是模块级的 `Map` (`src/host/voice/registry.ts:18`、`src/host/voice/speech-registry.ts:11`)。宿主停用再启用插件时不会重新 import 模块，所以这张表跨启用存活，`registerVoiceProvider` 返回的注销函数又被丢弃了。
+而注册表是模块级的 `Map` (`dsh-pet/src/host/voice/registry.ts:18`、`dsh-pet/src/host/voice/speech-registry.ts:11`)。宿主停用再启用插件时不会重新 import 模块，所以这张表跨启用存活，`registerVoiceProvider` 返回的注销函数又被丢弃了。
 
-同一处还有 `setCityProvider(...)` (`src/host/index.ts:86`，`src/host/environment.ts:38`)，也是写模块级变量、没有逆；它每次启用都会覆盖，所以只是停用后残留一个读配置的闭包，影响小。
+同一处还有 `setCityProvider(...)` (`dsh-pet/src/host/index.ts:100-103`，`dsh-pet/src/host/environment.ts:38`)，也是写模块级变量、没有逆；它每次启用都会覆盖，所以只是停用后残留一个读配置的闭包，影响小。
 
 **建议修法**
 
@@ -76,5 +78,5 @@ ctx.effect(() => {
 
 未写成 issue 的观察：
 
-- 客户端猴补丁 `commandUi.candidates` (`src/client/command-faces.ts:32-61`) 有还原，但只在"当前值仍是自己的补丁"时还原；若之后另有插件再包装同一方法，dsh-pet 卸载后它的包装会留在链里。目前没有看到别的插件这样做。
+- 客户端猴补丁 `commandUi.candidates` (`dsh-pet/src/client/command-faces.ts:32-61`) 有还原，但只在"当前值仍是自己的补丁"时还原；若之后另有插件再包装同一方法，dsh-pet 卸载后它的包装会留在链里。目前没有看到别的插件这样做。
 - 审计时怀疑卸载后残留一个计时器，在真实宿主上没有复现 (停用后计时器数回落，再启用不累积)，所以不写。

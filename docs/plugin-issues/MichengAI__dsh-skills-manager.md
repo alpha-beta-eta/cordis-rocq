@@ -2,11 +2,13 @@
 
 - 包：@michengai/dsh-skills-manager 1.5.0
 - 提交到：https://github.com/MichengAI/dsh-skills-manager/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 1.5.0，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 1.5.7；源码 MichengAI/dsh-skills-manager@fec8c69 (2026-12-01)
 
 ---
 
 ## Issue 1：停用插件时，正在进行的 Git 拉取不会中止，最长再跑 15 分钟并继续写磁盘
+
+> 最新版核对：仍存在 (npm 1.5.7，源码 fec8c69)。
 
 **现象**
 
@@ -22,27 +24,32 @@
 
 **原因**
 
-Git 子进程在 `lib/repository-git.js:183-276` 的 `runGit` 里 `spawn`，只在超时 (`setTimeout`)、体积超限 (每 800ms 的 `setInterval` 看门狗) 或进程自己退出时结束：
+Git 子进程在 `src/repository-git.ts:250-353` 的 `runGit` 里 `spawn`，只在超时 (`setTimeout`)、体积超限 (`setInterval` 看门狗) 或进程自己退出时结束：
 
-```js
+```ts
 const child = spawn(gitBinary, [...], { cwd, env: {...}, stdio: ..., detached: process.platform !== "win32" });
 ...
-const timer = setTimeout(() => { killed = true; stopWatchdog(); killProcessTree(child); reject(...) }, timeoutMs);
+const timer = setTimeout(() => {
+  killed = true;
+  stopWatchdog();
+  killProcessTree(child);
+  reject(failure("Git 请求超时，请检查网络后重试", "error.repo.network"));
+}, timeoutMs);
 ```
 
-整个拉取由 `fetchGitRepository` (`:368` 起，总超时 `options.timeoutMs ?? 9e5`) 串起多次 `runGit`，入口是路由处理器 (`lib/index.js:558-611` 一组 `/repositories/*` 路由) 调用的 `repositories.refresh/add/install` (`lib/repositories.js:787-791`)。这条链上没有任何东西接到插件的生命周期上：没有 `AbortSignal`，子进程也没有登记到 `ctx.effect`。
+整个拉取由 `fetchGitRepository` (`src/repository-git.ts:481` 起，总超时 `options.timeoutMs ?? 900_000`) 串起多次 `runGit`，入口是路由处理器 (`src/index.ts:686-829` 一组 `/repositories/*` 路由) 调用的 `repositories.refresh/add/install` (`src/repositories.ts:712`、`:746-764`、`:1013`)。这条链上没有任何东西接到插件的生命周期上：没有 `AbortSignal`，子进程也没有登记到 `ctx.effect`。
 
 **建议修法**
 
 在 apply 里建一个随插件卸载中止的 `AbortController`，一路传给 `fetchGitRepository` / `runGit`，中止时杀掉进程树：
 
 ```js
-// lib/index.js
+// src/index.ts
 const lifetime = new AbortController();
 ctx.effect(() => () => lifetime.abort());
 const repositories = createRepositoryManager({ ..., signal: lifetime.signal });
 
-// lib/repository-git.js 的 runGit
+// src/repository-git.ts 的 runGit
 if (options.signal?.aborted) return Promise.reject(failure("插件已停用", "error.repo.aborted"));
 ...
 const onAbort = () => { killed = true; stopWatchdog(); clearTimeout(timer); killProcessTree(child); reject(failure("插件已停用", "error.repo.aborted")); };

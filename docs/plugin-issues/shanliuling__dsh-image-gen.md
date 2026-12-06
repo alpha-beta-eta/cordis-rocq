@@ -2,11 +2,13 @@
 
 - 包：dsh-image-gen 0.11.4
 - 提交到：https://github.com/shanliuling/dsh-image-gen/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.11.4，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.12.6；源码 shanliuling/dsh-image-gen@9477ad9 (2026-12-04)
 
 ---
 
 ## Issue 1：停用插件后，订阅登录的 OAuth 回调服务器仍在监听，最长 10 分钟
+
+> 最新版核对：仍存在 (npm 0.12.6，源码 9477ad9)。
 
 **现象**
 
@@ -16,7 +18,7 @@
 
 **复现**
 
-在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现，数进程里的 TCP 监听句柄 (`process.getActiveResourcesInfo()` 中的 `TCPServerWrap`)：
+在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现 (复现在 0.11.4 上做)，数进程里的 TCP 监听句柄 (`process.getActiveResourcesInfo()` 中的 `TCPServerWrap`)：
 
 ```
 订阅登录 (chatgpt-sub)    POST 返回 200；TCPServerWrap 1 -> 2，多一个 Timeout
@@ -27,23 +29,23 @@
 
 **原因**
 
-`beginLogin` 在 HTTP 处理器里起服务器，返回的 promise 被丢弃 (`lib/index.js:12448-12460`)：
+`beginLogin` 在 HTTP 处理器里起服务器，返回的 promise 被丢弃 (`src/subscription/manager.ts:160-176`；0.12.6 `lib/index.js:12760`)：
 
-```js
+```ts
 startLoopback({
-    redirectUri,
-    onCode: async (params) => await this.completeLoginFromCallback(vendor, params.get("code") ?? "", params.get("state") ?? "")
-}).catch(() => {});
+  redirectUri,
+  onCode: async params => await this.completeLoginFromCallback(vendor, params.get('code') ?? '', params.get('state') ?? ''),
+}).catch(() => { /* the HTTP response already carries the failure */ })
 ```
 
-`startLoopback` (`lib/index.js:11548-11594`) 只在收到回调或 10 分钟超时 (`timeoutMs ?? 6e5`) 时 `server.close()`，没有别的关闭途径，也没有登记到任何 fiber 上。
+`startLoopback` (`src/subscription/loopback.ts:29-90`) 只在收到回调或 10 分钟超时 (`options.timeoutMs ?? 10 * 60 * 1000`，`:40`) 时 `server.close()`，没有别的关闭途径，也没有登记到任何 fiber 上。
 
 **建议修法**
 
 让 `startLoopback` 接受一个 `AbortSignal`，由插件 fiber 在卸载时中止；或者在订阅管理器里记下当前的服务器，用 `ctx.effect` 登记关闭：
 
-```js
-function startLoopback(options) {
+```ts
+export function startLoopback(options) {
     ...
     return new Promise((resolve, reject) => {
         const server = http.createServer(...);
@@ -70,6 +72,8 @@ ctx.effect(() => () => loginAbort.abort());
 ---
 
 ## Issue 2：systemPrompt 子 fiber 里在根 ctx 上 `inject(["credentials"])`，systemPrompt 每重启一次就多一份 credentials 监听器
+
+> 最新版核对：已修复 (提交 7998194，0.12.4 起：改成 `promptCtx.inject(['credentials'], ...)`，监听器随 systemPrompt 子 fiber 撤销，`src/index.ts:472-480`)。不必提交。
 
 **现象**
 

@@ -2,11 +2,13 @@
 
 - 包：dsh-whale-widget 0.4.2
 - 提交到：https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.4.2，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.4.2；源码 MeteorNOX/DeepSeek-Balance-Whale-Widget@5247dd6 (2026-10-11)
 
 ---
 
 ## Issue 1：某条 `/dsh-whale/*` 路由登记失败一次后，前面的路由泄漏，插件在宿主重启前再也装不回去
+
+> 最新版核对：仍存在 (npm 0.4.2，源码 5247dd6)。
 
 **现象**
 
@@ -69,6 +71,8 @@ function registerRoute(route) {
 ---
 
 ## Issue 2：模块加载时 `dns.setDefaultResultOrder('ipv4first')` 改了整个宿主进程的解析顺序，停用后也不还原
+
+> 最新版核对：仍存在 (npm 0.4.2，源码 5247dd6)。
 
 **现象**
 

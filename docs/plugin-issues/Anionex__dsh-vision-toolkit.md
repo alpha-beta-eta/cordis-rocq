@@ -2,11 +2,13 @@
 
 - 包：@anionex/dsh-vision-toolkit 0.1.54
 - 提交到：https://github.com/Anionex/dsh-vision-toolkit/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.1.54，2026-12-06)。
+- 最新核对 (2026-12-06)：npm 0.1.54；源码 Anionex/dsh-vision-toolkit@1490743 (2026-11-29)
 
 ---
 
 ## Issue 1：与 dsh-vision-router 有 8 个同名工具，激活后在 agent 里悄悄遮住对方的全局工具
+
+> 最新版核对：仍存在 (npm 0.1.54，源码 1490743)。
 
 **现象**
 
@@ -32,11 +34,11 @@ router 再启用后         8/8                 11 个                          
 本插件停用后            8/8                 0 个                                 看不见
 ```
 
-浏览器端读源码还有同样的问题 (未实际运行)：本插件以默认 priority 0 为这些名字登记 `tool.call.toolview` (`lib/client.js:1229-1245`)，router 以 `priority: -10` 为其中 7 个登记同样的 key。宿主的 slot 按 priority 升序取最低的那个渲染，所以同装时本插件工具的结果由 router 的卡片渲染，本插件的 `GroundView`、`TraceView` 等不会出现，而两边的结果格式未必一致。
+浏览器端读源码还有同样的问题 (未实际运行)：本插件以默认 priority 0 为这些名字登记 `tool.call.toolview` (`src/client/index.tsx:1596-1611`；打包产物 `lib/client.js:1229-1245`)，router 以 `priority: -10` 为其中 7 个登记同样的 key。宿主的 slot 按 priority 升序取最低的那个渲染，所以同装时本插件工具的结果由 router 的卡片渲染，本插件的 `GroundView`、`TraceView` 等不会出现，而两边的结果格式未必一致。
 
 **原因**
 
-工具名没有插件前缀：`lib/tools.js:21-32` 的 `VISION_TOOL_NAMES`。激活时 `lib/exposure.js:222-226` 逐个 `agent.ctx.tools.register(definition)`；宿主允许 agent 作用域登记与全局同名的工具 (作为局部覆盖)，所以不会报 duplicate，结果就是静默遮蔽。
+工具名没有插件前缀：`src/tools.ts:50-61` 的 `VISION_TOOL_NAMES`。激活时 `src/exposure.ts:249-251` 逐个 `agent.ctx.tools.register(definition)`；宿主允许 agent 作用域登记与全局同名的工具 (作为局部覆盖)，所以不会报 duplicate，结果就是静默遮蔽。
 
 **建议修法**
 
@@ -44,4 +46,4 @@ router 再启用后         8/8                 11 个                          
 
 ---
 
-未写成 issue 的观察：自更新路径在 `apply-update` 后 `SIGTERM` 自身进程并由 detached 助手重启 (`lib/plugin-update.js:918-944`)，带锁、备份与回滚，核对后没有找到具体缺陷。
+未写成 issue 的观察：自更新路径在 `apply-update` 后 `SIGTERM` 自身进程并由 detached 助手重启 (`lib/plugin-update.js:918-944`)，带锁、备份与回滚，核对后没有找到具体缺陷 (源码在 `src/plugin-update.ts`)。

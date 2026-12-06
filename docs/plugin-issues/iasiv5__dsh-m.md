@@ -2,11 +2,13 @@
 
 - 包：dsh-m 0.12.29
 - 提交到：https://github.com/iasiv5/dsh-m/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.12.29，2026-12-06)。
+- 最新核对 (2026-12-06)：npm 0.12.29；源码 iasiv5/dsh-m@23de747 (2026-12-03)
 
 ---
 
 ## Issue 1：停用后 /dshm 路由仍由旧实例应答，再启用时路由注册失败 (duplicate exact route)
+
+> 最新版核对：仍存在 (npm 0.12.29，源码 23de747)。
 
 **现象**
 
@@ -28,20 +30,22 @@ webserver: duplicate exact route "/dshm"
 
 **原因**
 
-dsh 的 `webServer.register(route)` 返回裸的 disposer，不会自动挂到调用方 fiber 上，路径重复时抛错。`lib/host.js:117-139` 里返回值被丢弃，回调也没有返回它：
+dsh 的 `webServer.register(route)` 返回裸的 disposer，不会自动挂到调用方 fiber 上，路径重复时抛错。`src/host.ts:144-178` (打包产物 `lib/host.js:117-139`) 里返回值被丢弃，回调也没有返回它：
 
-```js
+```ts
 ctx.inject(['webServer'], (c) => {
-    const server = c.webServer;
-    serviceCtx = c;
-    ...
-    server.register({
-        kind: 'exact',
-        path: '/dshm',
-        auth: 'required',
-        handler: (req, res, peer) => { void handleApi(req, res, peer); },
-    });
-});
+  const server = (c as unknown as { webServer: { register: (route: ...) => void } }).webServer
+  serviceCtx = c
+  ...
+  server.register({
+    kind: 'exact',
+    path: '/dshm',
+    auth: 'required',
+    handler: (req, res, peer) => {
+      void handleApi(req, res, peer)
+    },
+  })
+})
 ```
 
 所以插件卸载 (或 webServer 子 fiber 重启) 时没人删掉这条路由。
@@ -65,11 +69,13 @@ ctx.inject(['webServer'], (c) => {
 });
 ```
 
-顺带在撤销时清掉 `serviceCtx` (`lib/host.js:119`)，避免 webServer 离开后 `getService()` 还去读一个已撤销的 ctx。
+顺带在撤销时清掉 `serviceCtx` (`src/host.ts:157`)，避免 webServer 离开后 `getService()` 还去读一个已撤销的 ctx。
 
 ---
 
 ## Issue 2：`ensureService` 每次调用都在插件根上新开一个 `ctx.inject(['pluginManager'])` 子 fiber，只增不减
+
+> 最新版核对：仍存在 (npm 0.12.29，源码 23de747)。
 
 **现象**
 
@@ -77,21 +83,27 @@ ctx.inject(['webServer'], (c) => {
 
 **原因**
 
-`lib/host.js:62-84`：
+`src/host.ts:88-108` (打包产物 `lib/host.js:62-84`)：
 
-```js
-const ensureService = (timeoutMs = 5_000) => new Promise((resolve) => {
-    const immediate = getService();
-    if (immediate !== undefined) { resolve(immediate); return; }
+```ts
+const ensureService = (timeoutMs = 5_000): Promise<PluginManagerLike | undefined> =>
+  new Promise((resolve) => {
+    const immediate = getService()
+    if (immediate !== undefined) {
+      resolve(immediate)
+      return
+    }
     ...
-    const timer = setTimeout(finish, timeoutMs);
+    const timer = setTimeout(finish, timeoutMs)
     try {
-        ctx.inject?.(['pluginManager'], () => finish());
-    } catch { finish(); }
-});
+      ;(ctx as unknown as { inject?: (deps: string[], cb: (c: unknown) => void) => unknown }).inject?.(['pluginManager'], () => finish())
+    } catch {
+      finish()
+    }
+  })
 ```
 
-`ctx.inject` 返回的 fiber 被丢弃；调用方是 `lib/core/profile-ops.js:84`、`lib/core/host-api.js` 里安装/卸载/升级的分支等运行期路径，因此随使用次数累积。
+`ctx.inject` 返回的 fiber 被丢弃；调用方是 `src/core/profile-ops.ts:124`、`src/core/host-api.ts` 里安装/卸载/升级的分支等运行期路径，因此随使用次数累积。
 
 **建议修法**
 
@@ -119,4 +131,4 @@ const ensureService = (timeoutMs = 5_000) => new Promise((resolve) => {
 
 ---
 
-未写成 issue 的观察：客户端 `lib/client.js:1940-1948` 在 `configForms` 的注入回调里用外层 `ctx.effect` 而不是 `c.effect` 登记 store 与设置卡座位，`configForms` 重启时旧的不撤、新的再挂一份；对用户的具体影响未核实，修法是改成 `c.effect`。
+未写成 issue 的观察：客户端 `src/client/agent-integration-card.jsx:93-103` (打包产物 `lib/client.js:1940-1948`) 在 `configForms` 的注入回调里用外层 `ctx.effect` 而不是 `c.effect` 登记 store 与设置卡座位，`configForms` 重启时旧的不撤、新的再挂一份；对用户的具体影响未核实，修法是改成 `c.effect`。

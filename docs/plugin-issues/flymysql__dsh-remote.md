@@ -2,11 +2,13 @@
 
 - 包：dsh-remote 1.3.1
 - 提交到：https://github.com/flymysql/dsh-remote/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 1.3.1，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 1.6.7；源码 flymysql/dsh-remote@049120d (2026-12-06，含 1.6.7 之后未发布的改动)
 
 ---
 
 ## Issue 1：某条 `/dsh-remote/*` 路由登记失败一次后，前面的路由泄漏，插件在宿主重启前再也装不回去
+
+> 最新版核对：已修复 (1.6.0 起，#227：`lib/http-transport.js:227-239` 改为逐条 `register`，单条失败只记入 `failed` 并跳过，已登记的 disposer 全部交给随后的 `inner.effect(...)`，停用时一并撤销)。不必提交。
 
 **现象**
 
@@ -64,6 +66,8 @@ ctx.inject(['webServer'], (inner) => {
 
 ## Issue 2：`skills` 服务晚于插件出现或重启过一次之后，远端 skill provider (#120) 不再登记，直到插件重启
 
+> 最新版核对：仍存在 (npm 1.6.7，源码 049120d)。
+
 **现象**
 
 dsh-remote 在 apply 时读一次 `ctx.get('skills')`，在就登记远端 skill provider，不在就跳过，之后不再响应 skills 服务的出现。所以 skills 服务重启一次 (例如它的配置变更、热重载)，或者启动时比 dsh-remote 晚激活，远端工作区的项目 skill 就再也发现不了。插件所有 fiber 一直是 ACTIVE，日志里没有任何报错。
@@ -82,18 +86,22 @@ skills 停用期间启用 dsh-remote，
 
 **原因**
 
-`lib/remote-skills.js:299-311`：
+`lib/remote-skills.js:397-410` (1.3.1 是 `:299-311`)：
 
 ```js
 export function registerRemoteSkills(ctx, dependencies) {
   const skills = typeof ctx.get === 'function' ? ctx.get('skills') : undefined
   if (!skills || typeof skills.registerProvider !== 'function') return null
-  const unregister = skills.registerProvider((control) => { … })
+  let provider
+  const unregister = skills.registerProvider((control) => {
+    provider = createRemoteSkillProvider(control, dependencies)
+    return provider
+  })
   …
 }
 ```
 
-由 `lib/main.js:1482` 在 apply 里调用一次。`skills` 不在 `inject` 里，所以它换实例时插件不会重跑，新实例上也就没有这个 provider。
+由 `lib/main.js:1485` 在 apply 里调用一次。`skills` 不在 `inject` 里，所以它换实例时插件不会重跑，新实例上也就没有这个 provider。
 
 **建议修法**
 
@@ -118,11 +126,13 @@ ctx.inject(['skills'], (skillsCtx) => {
 
 没有 skills 服务的宿主上，这个子 fiber 只是停在 PENDING，不影响插件其余部分。`main.js` 里几处 `remoteSkills.invalidate()` 改为读这个可变引用即可。
 
-读源码看，`/remote` 命令 (`main.js:3494`，`ctx.get('commands')`) 和给已有 agent 装 restrict (`:3367`，`ctx.get('agents')`) 也是 apply 时读一次的写法，commands 晚到或重启后 `/remote` 命令同样会消失 (这两处没有在真实宿主上运行)，可以一并改成 `ctx.inject` 子 fiber。
+读源码看，`/remote` 命令 (`main.js:4043`，`ctx.get('commands')`) 和给已有 agent 装 restrict (`:3880`，`ctx.get('agents')`) 也是 apply 时读一次的写法，commands 晚到或重启后 `/remote` 命令同样会消失 (这两处没有在真实宿主上运行)，可以一并改成 `ctx.inject` 子 fiber。
 
 ---
 
 ## Issue 3：`dshRemote` 服务名与 ds-harness-remote 冲突，冲突错误被吞成警告
+
+> 最新版核对：仍存在 (npm 1.6.7，源码 049120d)。本插件这边写法未变；另一方 ds-harness-remote 已在源码里把服务名改为 `dsHarnessRemote` (liguobao/ds-harness-remote@175c14a，尚未发布，npm 0.6.9 仍用 `dshRemote`)，发布后两者不再撞名，剩下的只是冲突被吞成警告这一点。
 
 **现象**
 
@@ -134,7 +144,7 @@ ds-harness-remote (liguobao/ds-harness-remote 0.6.7) 也 `ctx.provide('dshRemote
 
 **原因**
 
-`lib/main.js:4655-4662`：
+`lib/main.js:5177-5184` (1.3.1 是 `:4655-4662`)：
 
 ```js
 try {

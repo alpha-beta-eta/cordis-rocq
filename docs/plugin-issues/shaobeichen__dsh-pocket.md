@@ -2,11 +2,13 @@
 
 - 包：dsh-pocket 2.13.2
 - 提交到：https://github.com/shaobeichen/dsh-pocket/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 2.13.2，2026-12-06)。
+- 最新核对 (2026-12-06)：npm 2.13.2；源码 shaobeichen/dsh-pocket@8953775 (2026-11-22)
 
 ---
 
 ## Issue 1：代理还没监听完成时卸载插件，0.0.0.0 上的代理会留下来，之后还可能自动拉起公网隧道
+
+> 最新版核对：仍存在 (npm 2.13.2，源码 8953775；仓库里的 `lib/` 与 npm 包逐字相同，下文行号两边通用)。
 
 **现象**
 
@@ -78,6 +80,8 @@ async dispose() {
 
 ## Issue 2：清空 cloudflaredPath 设置后，插件仍用旧路径，直到重启宿主
 
+> 最新版核对：仍存在 (npm 2.13.2，源码 8953775)。
+
 **现象**
 
 读源码发现，未实际运行。设置了 `cloudflaredPath` 后，插件把它写进 `process.env.DSH_POCKET_CLOUDFLARED`；之后用户把这个设置清空并重载插件，环境变量不会被删掉，`resolveCloudflared` 仍优先读到旧路径。如果旧路径已经不存在，隧道启动会报"`DSH_POCKET_CLOUDFLARED 指向的路径不可执行`"，而设置页里明明已经没有这个值。
@@ -116,21 +120,25 @@ if (cfPath) {
 
 ## Issue 3：客户端把 `connection.isLoopback` 改成 true，作用于所有页面而不只是经代理打开的页面，停用后也不还原
 
+> 最新版核对：仍存在 (npm 2.13.2，源码 8953775)。
+
 **现象**
 
 读源码发现，未实际运行。客户端 `apply` 一开始就把宿主 `connection` 服务实例的 `isLoopback` 改成 `true`。这不只作用于经 dsh-pocket 代理打开的手机页面：任何从非本机地址打开的 dsh web 页面 (例如用户自己把 dsh web 绑在局域网地址上、或经别的反向代理访问)，只要装了 dsh-pocket，此后别的插件读到的 `ctx.connection.isLoopback` 都是 `true`，会把它当成本机页面，显示只对本机开放的功能。停用插件后这个值也不还原，要刷新页面才恢复。
 
 **原因**
 
-`client/client.js:2996-3006`：
+`client/index.jsx:704-715` (打包产物 `client/client.js:2996-3006`)：
 
 ```js
-function apply(ctx) {
+export function apply(ctx) {
+  // 兜底：确保 connection.isLoopback 为 true（issue #58）。
+  ...
   if (ctx?.connection) {
     try {
-      Object.defineProperty(ctx.connection, "isLoopback", { value: true, writable: true, configurable: true });
+      Object.defineProperty(ctx.connection, 'isLoopback', { value: true, writable: true, configurable: true });
     } catch {
-      try { ctx.connection.isLoopback = true; } catch {}
+      try { ctx.connection.isLoopback = true; } catch { /* 忽略 */ }
     }
   }
   ...

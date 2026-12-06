@@ -2,11 +2,13 @@
 
 - 包：dshmarket 1.80.0
 - 提交到：https://github.com/dsh-market/dsh-market/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 1.80.0，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 1.86.1；源码 dsh-market/dsh-market@ffda1ce (2026-12-06)
 
 ---
 
 ## Issue 1：某条 `/dsh-market/*` 路由登记失败一次后，前面的路由泄漏，市场在宿主重启前再也装不回去
+
+> 最新版核对：部分修复 (路由部分已修：`src/routes.ts:3596-3610` 的 `registerRoute` 每登记一条就把 disposer 推进 `settledRoutes`，路由表改由 `buildRouteTable()` 构造，`:10474-10485` 抛错时倒序撤掉已登记的路由再抛出 (#1309)，npm 1.86.1 已发布。仍在的部分：这条失败路径只撤路由，前面已经做过的 `configurePersistentLog(...)` (`:700`)、`setBuildEnvSource(...)` (`:803`) 不还原，`createUpdateNotificationMonitor` (`:3388`) 在开启后台检查时已排上的计时器也不停；这些只在正常返回的那个清理函数 (`:10490-10506`) 里处理)。
 
 **现象**
 
@@ -14,7 +16,7 @@
 
 **复现**
 
-在真实的 dsh 宿主 (0.2.2-rc.5，web 宿主，网络隔离) 上复现。用另一个插件先占住第 2 条路由 `/dsh-market/telemetry`：
+在真实的 dsh 宿主 (0.2.2-rc.5，web 宿主，网络隔离) 上复现 (复现在 1.80.0 上做；按 1.86.1 的代码，下面路由泄漏的部分已不会出现)。用另一个插件先占住第 2 条路由 `/dsh-market/telemetry`：
 
 1. 停用 dsh-market，另一个插件登记 `/dsh-market/telemetry`。
 2. 启用 dsh-market，再停用。
@@ -30,7 +32,7 @@
 
 **原因**
 
-`lib/routes.js:3271` 起：
+以下是 1.80.0 时的写法 (`lib/routes.js:3271` 起)：
 
 ```js
 const disposers = [
@@ -45,26 +47,37 @@ return async () => {            // :9628 起，由 index.js 里的 host.effect �
 };
 ```
 
-数组字面量求值到一半抛错时，`disposers` 根本没有赋值，`mountMarketRoutes` 也不会返回清理函数，所以外面的 `host.effect` (`lib/index.js:376`) 拿不到任何逆。`webServer.register` 返回的是普通函数，不会随 fiber 自动撤销。同一路径上，`mountMarketRoutes` 前面已经做过的 `configurePersistentLog(...)` (`routes.js:525`)、`setBuildEnvSource(...)` (`:620`) 也不会被还原。
+数组字面量求值到一半抛错时，`disposers` 根本没有赋值，`mountMarketRoutes` 也不会返回清理函数，所以外面的 `host.effect` 拿不到任何逆。`webServer.register` 返回的是普通函数，不会随 fiber 自动撤销。
+
+现在的 `src/routes.ts:10474-10485` 已经在这条路径上撤掉路由：
+
+```ts
+let disposers: (() => void)[]
+try {
+  disposers = buildRouteTable()
+} catch (error) {
+  // …
+  for (const dispose of [...settledRoutes].reverse()) dispose()
+  throw error
+}
+```
+
+但 `mountMarketRoutes` 前面已经做过的 `configurePersistentLog(persistentLogFile)` (`src/routes.ts:700`)、`setBuildEnvSource(...)` (`:803`) 仍只在正常返回的清理函数 (`:10503-10504`) 里还原；`updateNotifications` (`:3388`) 在 `backgroundUpdateChecks` 打开时创建即排上计时器 (`src/update-notifications.ts:183`)，它的 `dispose()` 同样只在那个清理函数里调用。路由登记失败时这几项都留在原处。
 
 **建议修法**
 
-原则是每登记一条就记下它的逆，不依赖最后的统一返回。因为 `mountMarketRoutes` 本身在 `host.effect` 里运行，最直接的改法是把数组字面量改成逐条 push，失败时就地撤掉已登记的部分再抛出：
+原则是每登记一条就记下它的逆，不依赖最后的统一返回。路由这部分现在已经这样做了；剩下的是让 `catch` 分支把路由之前做过的其他设置也一并还原，例如：
 
-```js
-const disposers = [];
-const add = (route) => { disposers.push(registerRoute(route)); };
-try {
-    add({ kind: 'exact', path: '/dsh-market/telemetry/opened', handler: … });
-    add({ kind: 'exact', path: '/dsh-market/telemetry', handler: … });
-    // …
+```ts
 } catch (error) {
-    for (const dispose of disposers.splice(0).reverse()) {
-        try { dispose(); } catch { /* keep unwinding */ }
-    }
-    setBuildEnvSource(previousBuildEnvSource);
-    configurePersistentLog(null);
-    throw error;   // 让这个 effect 失败，插件管理里看得到原因
+  for (const dispose of [...settledRoutes].reverse()) {
+    try { dispose() } catch { /* keep unwinding */ }
+  }
+  updateNotifications.dispose()
+  drainCoordinator.dispose()
+  setBuildEnvSource(previousBuildEnvSource)
+  configurePersistentLog(null)
+  throw error
 }
 ```
 
@@ -73,6 +86,8 @@ try {
 ---
 
 ## Issue 2：webServer 每重启一次，市场就多出一个不会撤销的 settings 子 fiber
+
+> 最新版核对：仍存在 (npm 1.86.1，源码 ffda1ce)。
 
 **现象**
 
@@ -92,21 +107,21 @@ webStartup 重启 1 次  +1 (它会连带 webServer 重启)
 
 **原因**
 
-读源码看，最可能的来源如下 (只观察到 fiber 数的累加，没有单独验证是哪一个 fiber)。`lib/index.js:375` 在 `ctx.inject(['webServer', 'loader'], (hostCtx) => …)` 的回调里调用：
+读源码看，最可能的来源如下 (只观察到 fiber 数的累加，没有单独验证是哪一个 fiber)。`src/index.ts:505` (1.80.0 打包产物 `lib/index.js:375`) 在 `ctx.inject(['webServer', 'loader'], (hostCtx) => …)` (`:352`) 的回调里调用：
 
 ```js
 installMarketSettings(ctx, resolved);   // 用的是外层的 ctx，不是 hostCtx
 ```
 
-而 `installMarketSettings` (`lib/settings.js:134` 起) 在传入的 ctx 上开 `ctx.inject(['settings'], …)`。外层 `ctx` 是插件根，所以每次 webServer 换实例、回调重跑时，都会在插件根上再开一个 settings 子 fiber，旧的那个不会随 `hostCtx` 撤销。旧的子 fiber 还留着 `scope.watch(apply)`，往上一轮的 `resolved` 对象里写。官方 Desktop 分支的 `installDesktopMarketSettings(ctx)` (`:317`) 是同样的写法；第三方 Desktop 分支 (`:420`) 用的是 `desktopCtx`，没有这个问题。
+而 `installMarketSettings` (`src/settings.ts:184` 起) 在传入的 ctx 上开 `ctx.inject(['settings'], …)` (`:198`)。外层 `ctx` 是插件根，所以每次 webServer 换实例、回调重跑时，都会在插件根上再开一个 settings 子 fiber，旧的那个不会随 `hostCtx` 撤销。旧的子 fiber 还留着 `scope.watch(apply)`，往上一轮的 `resolved` 对象里写。官方 Desktop 分支的 `installDesktopMarketSettings(ctx)` (`src/index.ts:447`) 是同样的写法；第三方 Desktop 分支 (`:551`) 用的是 `desktopCtx`，没有这个问题。
 
 **建议修法**
 
 和第三方 Desktop 分支一样，传入当前回调的上下文：
 
 ```js
-installMarketSettings(hostCtx, resolved);        // :375
-installDesktopMarketSettings(hostCtx);           // :317
+installMarketSettings(hostCtx, resolved);        // src/index.ts:505
+installDesktopMarketSettings(hostCtx);           // src/index.ts:447
 ```
 
 这样 settings 子 fiber 挂在 `hostCtx` 下，webServer 换实例时随旧的 `hostCtx` 一起撤销，再由新一轮回调重新登记。

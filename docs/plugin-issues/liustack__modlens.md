@@ -2,11 +2,13 @@
 
 - 包：@liustack/modlens 3.27.6
 - 提交到：https://github.com/liustack/modlens/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 3.27.6，2026-12-06)。
+- 最新核对 (2026-12-06)：npm 3.27.6；源码 liustack/modlens@f5d3d0d (2026-11-26)
 
 ---
 
 ## Issue 1：停用插件后 /modlens/paste、/modlens/config 仍由旧实例应答，再启用时新路由注册不上
+
+> 最新版核对：仍存在 (npm 3.27.6，源码 f5d3d0d；仓库里的 `dsh/index.js` 与 npm 包里的逐字相同，下文行号两边通用)。
 
 **现象**
 

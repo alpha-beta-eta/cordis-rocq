@@ -2,11 +2,13 @@
 
 - 包：deep-view 0.1.2
 - 提交到：https://github.com/Fei2411/deep-view/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.1.2，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.1.2 (没有新版)；源码 Fei2411/deep-view@4c8bc4a (2026-11-04)
 
 ---
 
 ## Issue 1：`show_view` 被占时插件显示正常但没有工具；占用方离开后也不会补登记
+
+> 最新版核对：仍存在 (npm 0.1.2，源码 4c8bc4a)。
 
 **现象**
 
@@ -30,7 +32,7 @@ show_view 被占时启用    ACTIVE；工具是占位插件的那个 (撞名被 
 
 **原因**
 
-`src/host/install.js:75-82`：
+`src/host/install.js:78-82`：
 
 ```js
 try {

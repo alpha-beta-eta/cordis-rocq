@@ -2,11 +2,13 @@
 
 - 包：dsh-vision-router 3.5.0
 - 提交到：https://github.com/ysr666/dsh-vision-router/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 3.5.0，2026-12-06)。
+- 最新核对 (2026-12-06)：npm 3.5.0；源码 ysr666/dsh-vision-router@8da5979 (2026-12-03)
 
 ---
 
 ## Issue 1：与 @anionex/dsh-vision-toolkit 有 8 个同名工具，同装时在 agent 里被对方悄悄遮住
+
+> 最新版核对：仍存在 (npm 3.5.0，源码 8da5979；源码比 npm 3.5.0 多了些未发布的改动，工具名和 toolview 登记没变)。
 
 **现象**
 
@@ -34,11 +36,11 @@ toolkit 停用后          8/8                 0 个                            
 
 也就是说，同一个工具名在全局是本插件的，在 a1 里是 toolkit 的，取决于 toolkit 有没有在这个 agent 里激活过。
 
-浏览器端读源码还有同样的问题 (未实际运行)：本插件以 `priority: -10` 为其中 7 个名字登记 `tool.call.toolview` (`lib/client.js:4394-4403,4902-4915`)，toolkit 以默认 priority 0 登记同样的 key (toolkit `lib/client.js:1229-1245`)。宿主的 slot 按 priority 升序取最低的那个渲染，所以同装时 toolkit 工具的结果也由本插件的卡片渲染，而两边的结果格式未必一致。
+浏览器端读源码还有同样的问题 (未实际运行)：本插件以 `priority: -10` 为其中 7 个名字登记 `tool.call.toolview` (`src/lib/client.js:4394-4404,4924-4935`；打包产物 `lib/client.js:4394-4403,4902-4915`)，toolkit 以默认 priority 0 登记同样的 key (toolkit `src/client/index.tsx:1596-1611`)。宿主的 slot 按 priority 升序取最低的那个渲染，所以同装时 toolkit 工具的结果也由本插件的卡片渲染，而两边的结果格式未必一致。
 
 **原因**
 
-工具名没有插件前缀。本插件的定义在 `index.js:3955` (`vision_ground`)、`:4037` (`vision_detect`)、`:4945` (`vision_trace`)、`:4107` (`vision_crop`)、`:4257` (`vision_pixel_diff`)、`:4715` (`vision_long_screenshot_ocr`)、`:5016` (`vision_extract_foreground`)、`:5057` (`vision_html_screenshot`)；toolkit 的同名常量在其 `lib/tools.js:21-32`。宿主允许 agent 作用域登记与全局同名的工具 (作为局部覆盖)，所以这里不会报 duplicate，结果就是静默遮蔽。
+工具名没有插件前缀。本插件的定义在 `src/index.js:3924` (`vision_ground`)、`:4006` (`vision_detect`)、`:4914` (`vision_trace`)、`:4076` (`vision_crop`)、`:4226` (`vision_pixel_diff`)、`:4684` (`vision_long_screenshot_ocr`)、`:4985` (`vision_extract_foreground`)、`:5026` (`vision_html_screenshot`) (npm 3.5.0 的 `index.js` 里分别是 3955、4037、4945、4107、4257、4715、5016、5057 行)；toolkit 的同名常量在其 `src/tools.ts:50-61`。宿主允许 agent 作用域登记与全局同名的工具 (作为局部覆盖)，所以这里不会报 duplicate，结果就是静默遮蔽。
 
 **建议修法**
 

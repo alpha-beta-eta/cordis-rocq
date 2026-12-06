@@ -2,11 +2,13 @@
 
 - 包：dsh-better-sidebar 0.33.0
 - 提交到：https://github.com/omdsh-dev/DSH-better-sidebar/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.33.0，2026-12-06)。
+- 最新核对 (2026-12-06)：npm 0.33.0；源码 omdsh-dev/DSH-better-sidebar@f035f4b (2026-12-04，`package.json` 已是 0.34.0-alpha.3，未发布到 npm)
 
 ---
 
 ## Issue 1：停用或卸载插件后，侧聊创建/恢复的 agent 仍在宿主里存活，直到进程退出
+
+> 最新版核对：仍存在 (npm 0.33.0，源码 f035f4b)。
 
 **现象**
 
@@ -28,14 +30,14 @@
 const threadDisposers = new Map<string, () => Promise<void>>()
 ```
 
-创建与恢复时登记 (`src/sidechat-routes.ts:847`、`:586`)：
+创建与恢复时登记 (`src/sidechat-routes.ts:852`、`:586`)：
 
 ```ts
 handle = await agents.create(options)
 threadDisposers.set(childId, () => handle.dispose())
 ```
 
-唯一的释放点是 `sidechat.dispose` 路由 (`src/sidechat-routes.ts:944-956`)。插件卸载时，`src/index.ts:1658-1659` 只 `sidechatLifetime.abort()`，这会拒绝新请求、取消进行中的 resume，但不碰 `threadDisposers` 里已建好的 agent；除了 `sidechat.dispose` 之外没有别的地方调用这些 disposer。
+唯一的释放点是 `sidechat.dispose` 路由 (`src/sidechat-routes.ts:949-964`)。插件卸载时，`src/index.ts:1492-1493` 只 `sidechatLifetime.abort()`，这会拒绝新请求、取消进行中的 resume，但不碰 `threadDisposers` 里已建好的 agent；除了 `sidechat.dispose` 之外没有别的地方调用这些 disposer。
 
 **建议修法**
 
@@ -54,8 +56,8 @@ export function buildSidechatApi(ctx, live, resolved, signal) {
 }
 ```
 
-会话与历史本来就持久化，下次启用时 `resumeThread` 会从日志冷恢复 (`src/sidechat-routes.ts:570`)，所以卸载时释放 agent 不丢数据。若希望 `ctx.effect` 能等释放完成，也可以让 `src/index.ts` 里那条 effect 的 disposer 返回上面这个 `Promise.allSettled`。`pendingSnapshots`、`threadModelRefs` 两个模块级 Map (`src/sidechat-routes.ts:169,178`) 同理可以收进闭包。
+会话与历史本来就持久化，下次启用时 `resumeThread` 会从日志冷恢复 (`src/sidechat-routes.ts:570`)，所以卸载时释放 agent 不丢数据。若希望 `ctx.effect` 能等释放完成，也可以让 `src/index.ts` 里那条 effect 的 disposer 返回上面这个 `Promise.allSettled`。`pendingSnapshots`、`threadModelRefs` 两个模块级 Map (`src/sidechat-routes.ts:169,178`) 同理可以收进闭包。(行号取自源码 f035f4b；npm 0.33.0 打包后在 `lib/index.js:7408,7736,7922,7995,10212-10216` 一带。)
 
 ---
 
-未写成 issue 的观察：`settings` 子 fiber 回调里的 `settings.configure` 效应登记在父 `ctx` 上而非子 ctx (`src/index.ts:1526-1529`)，settings 重启时会叠一份；客户端引用片段源的登记状态在模块级 (`src/client/selection-quote.ts:270-277`)。两者对用户的具体影响未核实。
+未写成 issue 的观察：`settings` 子 fiber 回调里的 `settings.configure` 效应登记在父 `ctx` 上而非子 ctx (`src/index.ts:1357-1360`)，settings 重启时会叠一份；客户端引用片段源的登记状态在模块级 (`src/client/selection-quote.ts:270-277`)。两者对用户的具体影响未核实。

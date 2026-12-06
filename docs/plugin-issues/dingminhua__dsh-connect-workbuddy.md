@@ -2,11 +2,14 @@
 
 - 包：dsh-connect-workbuddy 5.31.0
 - 提交到：https://github.com/dingminhua/dsh-connect-workbuddy/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 5.31.0，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 5.38.2；源码 dingminhua/dsh-connect-workbuddy@25fb845 (2026-12-05)
+- 结论：都已修复，不必提交。
 
 ---
 
 ## Issue 1：Web 状态路由登记到一半失败时，前面的路由泄漏，插件在宿主重启前再也装不回去 (#86 的另一半)
+
+> 最新版核对：已修复 (5.32.0 起，#323：`src/web-status.ts:2081-2114` 的 `route` 把每条路由各自交给 `ctx.effect(() => ctx.webServer.register(entry))`，挂在 webServer 子 fiber 上，第 k 条抛错时前面的路由随该 fiber 卸载而撤销；调用处 `src/index.ts:3482` 没有把异常 catch 掉)。不必提交。
 
 **现象**
 

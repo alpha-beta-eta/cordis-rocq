@@ -2,11 +2,14 @@
 
 - 包：dsh-mobile-plugin 0.5.97
 - 提交到：https://github.com/WNLUO/dsh-mobile-plugin/issues
-- 提交前：确认最新版是否仍有此问题 (审计用的是 0.5.97，2026-11-23)。
+- 最新核对 (2026-12-06)：npm 0.5.164；源码 WNLUO/dsh-mobile-plugin@6027e3d (2026-12-06)
+- 结论：都已修复，不必提交。
 
 ---
 
 ## Issue 1：停用插件后 286 条路由和 2 条升级路由仍在，由已卸载实例的分派器转给旧一代处理；再启用时新实例的分派器全部撞名
+
+> 最新版核对：已修复 (npm 0.5.164 已含：`lib/shell/runtime.js:641-664` 的 `detach()` 先 `drain()` 等在飞请求、停当前代，再在 `finally` 里逐个调用 `httpDispatchers` / `upDispatchers` 里的撤销函数并清空，`liveHttp` / `liveUp` 换成空表；卸载时由 `lib/index.js:184-188` 的清理调用。文末提到的 `host-half` 两条路由也已改为逐条登记、第二条失败时先撤掉第一条再抛出，见 `lib/shell/half-route.js:71-82`)。不必提交。
 
 **现象**
 
