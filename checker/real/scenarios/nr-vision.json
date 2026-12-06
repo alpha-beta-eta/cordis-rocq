@@ -1,0 +1,169 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 8000
+ },
+ {
+  "op": "entries",
+  "match": "vision",
+  "label": "装上后"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a1"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "vision-router",
+  "label": "装上后",
+  "errorChars": 300
+ },
+ {
+  "op": "fibers",
+  "id": "vision-toolkit",
+  "label": "装上后",
+  "errorChars": 300
+ },
+ {
+  "op": "tools",
+  "names": [
+   "vision_ground",
+   "vision_detect",
+   "vision_trace",
+   "vision_crop",
+   "vision_pixel_diff",
+   "vision_long_screenshot_ocr",
+   "vision_extract_foreground",
+   "vision_html_screenshot"
+  ],
+  "label": "装上后 (全局, 同名 8 个)"
+ },
+ {
+  "op": "toolNames",
+  "pattern": "^vision",
+  "label": "装上后 全局"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^vision",
+  "label": "装上后 a1"
+ },
+ {
+  "op": "disable",
+  "id": "vision-toolkit"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "vision-router",
+  "label": "toolkit 停用后",
+  "errorChars": 300
+ },
+ {
+  "op": "fibers",
+  "id": "vision-toolkit",
+  "label": "toolkit 停用后",
+  "errorChars": 300
+ },
+ {
+  "op": "tools",
+  "names": [
+   "vision_ground",
+   "vision_detect",
+   "vision_trace",
+   "vision_crop",
+   "vision_pixel_diff",
+   "vision_long_screenshot_ocr",
+   "vision_extract_foreground",
+   "vision_html_screenshot"
+  ],
+  "label": "toolkit 停用后 (全局, 同名 8 个)"
+ },
+ {
+  "op": "toolNames",
+  "pattern": "^vision",
+  "label": "toolkit 停用后 全局"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^vision",
+  "label": "toolkit 停用后 a1"
+ },
+ {
+  "op": "enable",
+  "id": "vision-toolkit"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "disable",
+  "id": "vision-router"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "vision-router",
+  "label": "router 停用后",
+  "errorChars": 300
+ },
+ {
+  "op": "fibers",
+  "id": "vision-toolkit",
+  "label": "router 停用后",
+  "errorChars": 300
+ },
+ {
+  "op": "tools",
+  "names": [
+   "vision_ground",
+   "vision_detect",
+   "vision_trace",
+   "vision_crop",
+   "vision_pixel_diff",
+   "vision_long_screenshot_ocr",
+   "vision_extract_foreground",
+   "vision_html_screenshot"
+  ],
+  "label": "router 停用后 (全局, 同名 8 个)"
+ },
+ {
+  "op": "toolNames",
+  "pattern": "^vision",
+  "label": "router 停用后 全局"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^vision",
+  "label": "router 停用后 a1"
+ },
+ {
+  "op": "done"
+ }
+]

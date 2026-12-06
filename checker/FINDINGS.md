@@ -636,6 +636,48 @@ prime-memory inject 了 webServer 与 tools (以及级联到的服务)，每次�
 
 **P5：非默认配置。** `scenarios/memory-tool-groups.json`：默认配置下 13 个封印工具都不在；热更新打开三个开关后 13/13，fiber 不重挂；带配置重启后 13/13；停用后这 13 个与核心的 `memory_search` 全部撤掉，计时器清零，`beforeExit` 剩 2 个 (装上时 1 个，重启插件又加 1 个)。覆盖面扩大，没有新问题。
 
+## 第三轮审计在真实宿主上的复现 (2026-12-06)
+
+第三轮审计 (docs/PLUGIN-AUDIT.md "第三轮") 的几条发现，`sh real/run-newround.sh`，场景由 `node real/make-newround.mjs` 生成。task-board 一族要求 dsh >= 0.2.3-alpha.2，在第二个宿主 dsh 0.2.3-alpha.4 上跑 (`DSH_HOST=dsh-host-alpha`，setup.sh 末尾)；其余在基线 0.2.2-rc.5 上。驱动为此不再读 `ctx.root` (Cordis 4.2 读未 inject 的 root 会抛错)，改从 fiber 链走到根；新增 `pgrep` 操作 (按命令行列 /proc 里的进程)。
+
+**modlens 3.27.6 与 dsh-m 0.12.29：卸载后路由残留，复现。**
+
+```
+                      modlens                                   dsh-m
+装上后                /modlens/paste, /modlens/config (h#1, h#2)   /dshm (h#3), GET 401 (经宿主认证)
+停用后                fiber DISPOSED, 两条仍登记 (h#1, h#2),       fiber DISPOSED, 仍登记 (h#3), GET 401
+                      GET /modlens/config 200 (旧处理器在答)
+                      对照: 不存在的路由 404
+再启用后              ACTIVE, 仍是 h#1、h#2; 日志 "route skipped:   FAILED: webserver: duplicate exact route "/dshm",
+                      duplicate exact route" (吞成告警)             仍是 h#3
+```
+
+两者都丢弃 `webServer.register` 的返回值，与 dsh-windows-mcp (A′) 同型。再启用后 modlens 看起来正常，答话的是旧实例的处理器；dsh-m 的路由子 fiber 停在 FAILED。
+
+**@linxin666/dsh-client-ui-task-board-team 0.4.22：停用再启用后静默失效，复现。**
+
+```
+装上后                    工具 team_comment 1/1; user-questions/request 上 team 的处理器 1
+team 停用再启用后         fiber ACTIVE; 工具 0/1; 处理器 0
+看板 (taskBoard) 再重启后 同上, 不回来
+```
+
+`globalThis[Symbol.for('dsh-task-board-team:mounted')]` 撤销时不复位，新实例见标记在就直接返回，什么都不登记，状态仍是 ACTIVE。只有重启进程才恢复。
+
+**两个 genui：条目 id 都是 `genui`，后装的那个悄悄取代先装的，复现。**
+
+```
+先装 dsh-genui 0.3.4, 后装 @changfenhuang 0.17.0   条目 genui = @changfenhuang/dsh-genui; 段 genui:reference、genui:fence;
+                                                   工具 render_ui; 资源路由在. dsh-genui 0.3.4 不在 (没有条目、段)
+先装 @changfenhuang, 后装 dsh-genui                条目 genui = dsh-genui; 段 genui:cards; @changfenhuang 的工具与路由都不在
+```
+
+两个都装成功，profile 的 bundles 里两个都在，但补丁合成后只剩一个 `genui` 条目，另一个不报错、不出现。
+
+**vision-router 3.5.0 与 vision-toolkit 0.1.54：同名工具，部分复现。** 同装时全局层上 8 个同名工具都在 (都是 router 的；toolkit 的同名工具只在某个 agent 调用 `vision_toolkit_activate` 之后登记在那个 agent 的作用域里)。新建的 agent a1 里只看得见 `vision_toolkit_activate`：router 在 agent 作用域里按名字隐藏自己的工具。停用 router 后全局的 8 个消失，toolkit 照常。审计说的遮蔽与连带隐藏要在 agent 里激活 toolkit 才出现，这要模型发起工具调用，这一轮没有走到。
+
+**hindsight-coding-agents 0.9.1：没有触发。** `agent/session-start` 上有它的监听器，但驱动经 `agentLoop.create` 建 agent 不发这个事件 (要真的跑一轮对话)，所以 git 种子进程与守护进程都没有起，前后 `pgrep` 都是 0，宿主退出后也没有残留。审计的判断 (`detached` + `unref()`，`dist/dsh.js:433-456,2773-2826`) 仍只有读码的证据；守护进程还要 `uvx`，宿主网络隔离时也起不来。
+
 ## 与审计的对照
 
 - **checker 复现了审计的判定**：

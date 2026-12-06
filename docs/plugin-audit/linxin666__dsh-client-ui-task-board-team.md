@@ -33,3 +33,5 @@
 
 **最高层**：宿主 不在模型内 (S3：永不清除的 `globalThis` 挂载标志，同时是一个真实的重载缺陷)；客户端 2。
 **升级路径**：删自带 `mountOnce` → 第 0 层，可到第 2 层；工具改名 `task_board_team_comment`；`systemPrompt`/`tools` 声明为可选依赖并把提示段放进注入子 fiber → C2 ✓，可望第 3 层 (提问瀑布的次序依赖需标注)。客户端补上 `inject = ["slots","locale","configForms"]`。
+
+- 真实宿主补记 (2026-12-06, dsh 0.2.3-alpha.4, `checker/real/run-newround.sh team`)：停用再启用后 fiber 仍 ACTIVE，但工具 `team_comment` 与 `user-questions/request` 上的处理器都不在；重启看板也不回来。见 checker/FINDINGS.md "第三轮审计在真实宿主上的复现"。

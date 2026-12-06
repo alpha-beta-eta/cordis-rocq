@@ -1,0 +1,44 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "entries",
+  "match": "genui",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "genui",
+  "label": "装上后"
+ },
+ {
+  "op": "sections",
+  "prefix": "genui",
+  "label": "装上后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "render_ui"
+  ],
+  "label": "装上后 (changfenhuang 的工具)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/plugins/@changfenhuang/dsh-genui",
+  "label": "装上后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/genui",
+  "label": "装上后"
+ },
+ {
+  "op": "done"
+ }
+]

@@ -15,6 +15,7 @@ import { createRequire } from 'node:module'
 //   { op: 'routes', prefix, label }       路径以 prefix 开头的全部路由与升级路由: 条数与处理器编号
 //   { op: 'tools', names, label }         这些名字的工具在全局层上登记了没有
 //   { op: 'proc', label }                 进程级状态: globalThis 的键, process 监听器数, dns 解析序, 句柄数
+//   { op: 'pgrep', match, label }         (Linux) /proc 里命令行匹配正则 match 的进程: pid、父 pid、命令行开头 (不含宿主自己)
 //   { op: 'squatSection', name } / { op: 'unsquatSection', name }  驱动登记 / 撤销一个提示段, 占住别的插件要用的段名
 //   { op: 'sections', prefix, label }     systemPrompt 全局层上以 prefix 开头的段名
 //   { op: 'sectionText', prefix, layer?, label }  同上, 外加每段的次序与文本长度 (区分档位一类的文本变化); layer: 'contexts' 看动态上下文
@@ -84,6 +85,9 @@ export function apply(ctx) {
     fs.writeFileSync(outFile, JSON.stringify(log, null, 1))
   }
   const loader = ctx.get('loader')
+  // 根 ctx: 沿 fiber 的 parent 走到顶. 不用 ctx.root, 因为 Cordis 4.2 (dsh 0.2.3-alpha) 起读未 inject 的 root 会抛错;
+  // 根 fiber 不在任何 runtime 下, 在它的 ctx 上读 registry、reflect、events 不经 inject 检查.
+  const rootCtx = (() => { let f = ctx.fiber; for (let n = 0; n < 64 && f.parent?.fiber && f.parent.fiber !== f; n++) f = f.parent.fiber; return f.ctx })()
   const webServer = () => {
     const ws = ctx.get('webServer')
     if (!ws) throw new Error('webServer is not available')
@@ -92,7 +96,7 @@ export function apply(ctx) {
   const origin = () => webServer().getOrigin()
   // 服务表中名为 name 的项 (含提供者的 ctx).
   const serviceItems = (name) => {
-    const store = ctx.root.reflect.store
+    const store = rootCtx.reflect.store
     return Reflect.ownKeys(store).map(k => store[k]).filter(i => i.name === name)
   }
   // fiber 所属的 loader 条目: 条目记着自己的 fiber, 沿 parent 往上找.
@@ -130,7 +134,7 @@ export function apply(ctx) {
       if (!fiber || seen.has(fiber) || depth > 6) return
       seen.add(fiber)
       out.push(`${'  '.repeat(depth)}${fiber.name} ${STATES[fiber.state] ?? fiber.state}${fiber._error ? `: ${String((stack ? fiber._error.stack : fiber._error.message) ?? fiber._error).slice(0, errorChars)}` : ''}`)
-      for (const runtime of ctx.root.registry.values()) {
+      for (const runtime of rootCtx.registry.values()) {
         for (const child of runtime.fibers ?? []) if (child.uid != null && child.parent?.fiber?.uid === fiber.uid) walk(child, depth + 1)
       }
     }
@@ -215,6 +219,20 @@ export function apply(ctx) {
             record({ op: 'proc', label: step.label, globals, listeners, dns: (await import('node:dns')).getDefaultResultOrder(), handles })
             break
           }
+          case 'pgrep': {
+            const re = new RegExp(step.match)
+            const found = []
+            for (const pid of fs.existsSync('/proc') ? fs.readdirSync('/proc').filter(n => /^\d+$/.test(n)) : []) {
+              if (Number(pid) === process.pid) continue
+              let cmd, stat
+              try { cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim(); stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8') } catch { continue }
+              if (!cmd || !re.test(cmd)) continue
+              const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
+              found.push({ pid: Number(pid), ppid, cmd: cmd.slice(0, 160) })
+            }
+            record({ op: 'pgrep', label: step.label, match: step.match, host: process.pid, found })
+            break
+          }
           case 'services': {
             const owners = serviceItems(step.name).filter(i => i.value != null).map(i => i.ctx.fiber.name)
             record({ op: 'services', label: step.label, name: step.name, owners })
@@ -238,7 +256,7 @@ export function apply(ctx) {
           }
           case 'listeners': {
             // 事件 event 上的监听器, 按所属 loader 条目计数.
-            const hooks = ctx.root.events._hooks?.[step.event] ?? []
+            const hooks = rootCtx.events._hooks?.[step.event] ?? []
             const counts = {}
             for (const h of hooks) {
               const e = h.ctx?.fiber ? entryOfFiber(h.ctx.fiber) : undefined
@@ -259,7 +277,7 @@ export function apply(ctx) {
           case 'graph': {
             // 服务依赖图: 每个服务的提供者 fiber 沿 parent 往上到根, 记下每一层 fiber 的 inject.
             // 链上任何一层 inject 的服务被撤走, 提供者都会被卸载 (Fiber._refresh 把 epoch 置为 INACTIVE).
-            const store = ctx.root.reflect.store
+            const store = rootCtx.reflect.store
             const services = []
             for (const k of Reflect.ownKeys(store)) {
               const item = store[k]
@@ -289,7 +307,7 @@ export function apply(ctx) {
             const ws = serviceItems('webServer')[0]?.value
             let table = [], via = 'emit'
             if (typeof ws?.collectIndexInjections === 'function') { table = ws.collectIndexInjections(peer); via = 'webServer' }
-            else ctx.root.emit('webserver/index-inject', table, peer)
+            else rootCtx.emit('webserver/index-inject', table, peer)
             const rows = table.filter(r => JSON.stringify(r).includes(step.match ?? ''))
             record({ op: 'indexInject', label: step.label, via, rows: rows.length, total: table.length })
             break
@@ -361,13 +379,13 @@ export function apply(ctx) {
           case 'hooksOf': {
             // 条目 id 的 fiber 子树在各事件上的监听器数 (含元层事件)
             const counts = {}
-            for (const [event, hooks] of Object.entries(ctx.root.events._hooks ?? {})) {
+            for (const [event, hooks] of Object.entries(rootCtx.events._hooks ?? {})) {
               const n = (hooks ?? []).filter(h => h.ctx?.fiber && entryOfFiber(h.ctx.fiber)?.options.id === step.id).length
               if (n) counts[event] = n
             }
             // detail: 每个 fiber (名字#uid, 父 uid) 上的事件与回调名, 用来对照原插件的源码
             const detail = {}
-            if (step.detail) for (const [event, hooks] of Object.entries(ctx.root.events._hooks ?? {})) {
+            if (step.detail) for (const [event, hooks] of Object.entries(rootCtx.events._hooks ?? {})) {
               for (const h of hooks ?? []) {
                 const f = h.ctx?.fiber
                 if (!f || entryOfFiber(f)?.options.id !== step.id) continue

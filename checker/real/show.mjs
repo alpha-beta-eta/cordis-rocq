@@ -13,6 +13,7 @@ for (const e of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) {
   if (e.op === 'commands') bits.push(`命令 ${e.present}/${e.of}${e.missing.length ? `, 缺 ${e.missing.join(' ')}` : ''}${e.error ? `, 读不到: ${e.error}` : ''}`)
   if (e.op === 'tools') bits.push(`工具 ${e.present}/${e.of}${e.missing.length ? `, 缺 ${e.missing.length} 个` : ''}`)
   if (e.op === 'proc') bits.push(`globalThis ${e.globals.length} 个键, dns ${e.dns}, exit×${e.listeners.exit} beforeExit×${e.listeners.beforeExit}, Timeout×${e.handles.Timeout ?? 0} (对照用 out.json)`)
+  if (e.op === 'pgrep') bits.push(`/${e.match}/: ${e.found.length} 个进程${e.found.map(p => ` [${p.pid}<-${p.ppid}${p.ppid === e.host ? ' 宿主' : ''}] ${p.cmd.slice(0, 70)}`).join('')}`)
   if (e.op === 'sections') bits.push(e.names.join(', ') || '(无)')
   if (e.op === 'fetchRoutes' && !e.note) bits.push(`Fetch 路由 ${e.count} 条 (fetch ${e.handlers} 个)`)
   if (e.op === 'toolNames') bits.push(`${e.agent ? `agent ${e.agent}` : '全局'}: ${e.names.length} 个 ${e.names.join(' ')}`)

@@ -107,6 +107,9 @@ sh run-qqbot.sh
 # dsh-prime-memory 0.26.72 与它宿主半侧的 EDSL 改写 (edsl/dsh/memory, docs/EDSL.md 10.48): webServer、tools、llm、commands、
 # sessionProjections 重启, llm 与 webServer 缺席, live 节热更新, 经管理接口写开关 (看写进哪个条目), 停用; 场景由 make-memory.mjs 生成
 sh run-memory.sh
+# 第三轮审计的几条发现 (docs/PLUGIN-AUDIT.md "第三轮"): modlens 与 dsh-m 的路由残留, task-board-team 的闸门, 两个 genui 的条目 id,
+# vision-router 与 vision-toolkit 的同名工具, hindsight 的脱离进程; team 在第二个宿主 dsh 0.2.3-alpha.4 上跑 (setup.sh 末尾装)
+sh run-newround.sh
 ```
 
 `run.sh` 依次做这几件事：

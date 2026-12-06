@@ -196,6 +196,8 @@ C2 的主体是"读未注入的服务，按它在不在决定登记什么"，与
 
 与前两轮比，第 3 层第一次有了插件，都是登记全挂在 fiber 上、不读未注入服务的小包。不在模型内的比例 (26/37) 与上一轮 (14/26) 相近。
 
+真实宿主上复现了四条 (checker/FINDINGS.md "第三轮审计在真实宿主上的复现")：modlens 与 dsh-m 卸载后路由残留、task-board-team 停用再启用后静默失效、两个 genui 的条目 id 相撞时后装的悄悄取代先装的；vision 两插件的同名工具只复现了一半 (遮蔽要在 agent 里激活 toolkit)，hindsight 的脱离进程没有触发。
+
 ### 新出现的越界写法
 
 - **全家桶的单实例闸门 `mountOnce`** (dsh-web 的 17 个宿主包共用一份抄写 (community-plugins 包的是空函数)，`src/mount-once.ts:49,100-141` ✔)：在 `globalThis[Symbol.for('dsh-web.mounted-plugins')]` 记已挂载的包名，同一包第二次挂载就排队，持有者撤销时在它的 disposer 里用微任务重放等待者的 `apply`。起因是每个包自带补丁行，dsh-web-all 又以 `web-ui-*` 再挂一遍。归第五类 (`globalThis` 跨实例)，一个实例的撤销触发另一个实例的启动，哪个实例在跑取决于激活顺序 (C2)。只装一份时闸门不起作用；6 个包的宿主只差这一处就进模型，其中 task-board-ssh 可到第 3 层。这正是"同一插件装两份"的需求，模型里对应的是按条目 id 去重，而不是插件自己在进程全局上排队。

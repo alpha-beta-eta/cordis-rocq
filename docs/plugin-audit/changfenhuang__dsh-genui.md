@@ -48,3 +48,5 @@
 
 **最高层**：宿主 2 (按 R3 是整套安装性质的口径；与 dsh-genui 0.3.4 同装时 loader id `genui` 相撞，R3 ✗，只到 1)。客户端 1 (S3 △，R4 ✗)。
 **升级路径**：(1) bundle patch 的条目 id 改成带作者前缀的名字 (如 `changfenhuang-genui`)，`render_ui` 改名 (如 `genui_render_ui`)，宿主 R3 → △；(2) `skills`/`tools`/`workingDirectory`/`agents` 声明为可选依赖，`restoreSessions(ctx)` 只留 `ctx.inject(['sessions'])` 那一路，S1 ✓、C2 ✓；(3) 原生面板把 `import('@deepseek-ai/dsh-session')` 提到 effect 之外，每步登记立即交回撤销项，R1 ✓。做完 (2)(3)，第 3 层只差 `llm/stream` 改写 finish 的次序依赖需要标注。客户端的 DOM 改写与脚本全局是设计上的，只能标注为"保证不覆盖"。
+
+- 真实宿主补记 (2026-12-06, `checker/real/run-newround.sh genui`)：与 dsh-genui 0.3.4 同装，两种次序下都只剩一个 `genui` 条目，属于后装的那个；先装的不报错、段与工具都不出现。见 checker/FINDINGS.md "第三轮审计在真实宿主上的复现"。

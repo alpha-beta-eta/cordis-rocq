@@ -35,3 +35,5 @@
 
 **最高层**：宿主 1；客户端 3 (只有 △，S3 的 DOM 拦截需标注)。宿主卡在 R1：两条路由的裸 disposer 被丢弃。
 **升级路径**：(1) 两条路由改成 `scope.effect(() => scope.webServer.register(...))`，`host.on('llm/adapters-updated')` 改挂在 `scope` 上 (或把判定缓存移进 llm 子 fiber)，R1 ✓、R2 的 (2) 消失；工具调用的 CLI 子进程传入一个随 fiber 中止的 signal。做完可到第 2 层。(2) 第 3 层要求包装集合与时机无关：把有界重试换成只由事件驱动 (或接受"对固定的 provider 目录合流")，并让工具/provider 撞名时报错而不是吞掉。去掉多余的 `agents` 依赖可让插件在无 agents 的宿主上不必挂起。
+
+- 真实宿主补记 (2026-12-06, `checker/real/run-newround.sh residue`)：停用后 `/modlens/paste`、`/modlens/config` 仍登记，GET 仍由旧处理器答 200；再启用后新实例的登记撞名被吞成告警，答话的仍是旧处理器。见 checker/FINDINGS.md "第三轮审计在真实宿主上的复现"。

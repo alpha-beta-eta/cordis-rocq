@@ -1,0 +1,147 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "entries",
+  "match": "modlens",
+  "label": "装上后"
+ },
+ {
+  "op": "entries",
+  "match": "dshm",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "modlens",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "dshm",
+  "label": "装上后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/modlens",
+  "label": "装上后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dshm",
+  "label": "装上后"
+ },
+ {
+  "op": "get",
+  "path": "/modlens/config",
+  "label": "装上后 /modlens/config"
+ },
+ {
+  "op": "get",
+  "path": "/dshm",
+  "label": "装上后 /dshm"
+ },
+ {
+  "op": "get",
+  "path": "/no-such-route",
+  "label": "对照: 不存在的路由"
+ },
+ {
+  "op": "disable",
+  "id": "modlens"
+ },
+ {
+  "op": "disable",
+  "id": "dshm"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "fibers",
+  "id": "modlens",
+  "label": "停用后"
+ },
+ {
+  "op": "fibers",
+  "id": "dshm",
+  "label": "停用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/modlens",
+  "label": "停用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dshm",
+  "label": "停用后"
+ },
+ {
+  "op": "get",
+  "path": "/modlens/config",
+  "label": "停用后 /modlens/config"
+ },
+ {
+  "op": "get",
+  "path": "/dshm",
+  "label": "停用后 /dshm"
+ },
+ {
+  "op": "enable",
+  "id": "modlens"
+ },
+ {
+  "op": "enable",
+  "id": "dshm"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "modlens",
+  "label": "再启用后"
+ },
+ {
+  "op": "fibers",
+  "id": "dshm",
+  "label": "再启用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/modlens",
+  "label": "再启用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/dshm",
+  "label": "再启用后"
+ },
+ {
+  "op": "get",
+  "path": "/modlens/config",
+  "label": "再启用后 /modlens/config"
+ },
+ {
+  "op": "get",
+  "path": "/dshm",
+  "label": "再启用后 /dshm"
+ },
+ {
+  "op": "done"
+ }
+]

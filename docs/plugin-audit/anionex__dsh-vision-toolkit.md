@@ -34,3 +34,5 @@
 
 **最高层**：不在模型内 (编排者)。决定性证据是 S3：在别的 agent 的 ctx 上注册工具与 restrict，以及路由触发的 `pnpm add` 自更新加 `SIGTERM` 自我重启。即使去掉这两项，R3 也因 8 个工具名与 dsh-vision-router 撞名而不成立。
 **升级路径**：(1) 自更新交给插件管理器，去掉重启助手与 `process.kill`；(2) 渐进暴露改用宿主若提供的"在 agent 作用域开子 fiber"原语 (模型扩展：agent 与本插件两条生命周期的交集)，否则 agent 作用域注册只能标注。做完 (1) 后，若模型有交集效应，可进第 0 层。(3) 工具名改带前缀 (如 `vtk_*`)，客户端 toolview key 同步；把总 disposer 拆成"做一件登记一件"；声明 `llm`、`attachments`、`credentials`、`storageDomain` 为可选依赖，可到第 2 层。第 3 层受限于变体路由随别的插件的 provider 集合变化 (功能本身)。
+
+- 真实宿主补记 (2026-12-06, `checker/real/run-newround.sh vision`)：同装时全局只有 `vision_toolkit_activate`，8 个同名工具要在 agent 里激活后才登记；激活要模型发起工具调用，这一轮没有走到，与 router 的遮蔽未复现。

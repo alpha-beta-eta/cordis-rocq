@@ -19,3 +19,8 @@ cd "$TOOLS/dsh-host"
 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack enable --install-directory "$TOOLS/bin" pnpm
 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack prepare pnpm@11.28.5 --activate > /dev/null
 echo "node $(node --version), pnpm $(pnpm --version), dsh $(npx dsh --version)"
+# 第二个宿主 dsh 0.2.3-alpha.4 (要求 dsh >= 0.2.3-alpha 的插件用, 例如 dsh-web 全家桶): 场景加 DSH_HOST=dsh-host-alpha
+mkdir -p "$TOOLS/dsh-host-alpha" && cd "$TOOLS/dsh-host-alpha"
+[ -f package.json ] || echo '{"private":true}' > package.json
+[ -x node_modules/.bin/dsh ] || npm install --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.2.3-alpha.4
+echo "alpha host: dsh $(npx dsh --version)"

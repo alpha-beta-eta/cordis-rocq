@@ -1,0 +1,65 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "fibers",
+  "id": "hindsight",
+  "label": "装上后"
+ },
+ {
+  "op": "pgrep",
+  "match": "deepen\\.js|daemon-start\\.js|hindsight-embed|uvx ",
+  "label": "装上后"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a1"
+ },
+ {
+  "op": "wait",
+  "ms": 8000
+ },
+ {
+  "op": "listeners",
+  "event": "agent/session-start",
+  "label": "建 agent 后"
+ },
+ {
+  "op": "pgrep",
+  "match": "deepen\\.js|daemon-start\\.js|hindsight-embed|uvx ",
+  "label": "建 agent 后"
+ },
+ {
+  "op": "agentDispose",
+  "id": "a1"
+ },
+ {
+  "op": "disable",
+  "id": "hindsight"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "hindsight",
+  "label": "停用后"
+ },
+ {
+  "op": "pgrep",
+  "match": "deepen\\.js|daemon-start\\.js|hindsight-embed|uvx ",
+  "label": "停用后"
+ },
+ {
+  "op": "done"
+ }
+]

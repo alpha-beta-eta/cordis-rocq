@@ -33,3 +33,5 @@
 
 **最高层**：不在模型内 (作为组件，编排者)。决定性证据是 S3：改别的插件的 loader 条目 (`entry.update({ disabled })`)、经 `dsh plugin`/pnpm/`pluginManager` 装卸插件、自升级、SIGTERM 重启宿主。即使只看组件部分，R1 (`/dshm` 路由 disposer 丢弃) 与 R2 (运行期累积的 `pluginManager` inject 子 fiber) 也是 ✗，组件部分最高到第 1 层。客户端可到第 1 层 (R1 △ 修正后可到 2)。
 **升级路径**：(1) `server.register` 的返回值交给 `c.effect` 或从回调返回 → R1 修好；(2) `ensureService` 改为启动时一个固定的 `ctx.inject(['pluginManager'])` 子 fiber 里取服务，或把 `pluginManager` 声明为可选依赖 → R2 的累积消失；(3) 模块级 `boundHost`/`serviceCtx` 放进 effect 并在撤销时清空。做完后市场浏览/搜索/工具/路由这一"组件"可到第 2 层。装卸、开关、自升级、重启应收进显式的编排者模块，按编排者义务 (`O-Insert`/`O-Dispose`) 审查；开关已优先委派官方 `pluginManager`，降级路径的直接 `entry.update` 可改为经宿主 `hmr`/`pluginManager` 原语。客户端把 `configForms` 回调中的 `ctx.effect` 改为 `c.effect`。
+
+- 真实宿主补记 (2026-12-06, `checker/real/run-newround.sh residue`)：停用后 `/dshm` 仍登记、旧处理器照常应答；再启用后路由子 fiber FAILED (`webserver: duplicate exact route "/dshm"`)。见 checker/FINDINGS.md "第三轮审计在真实宿主上的复现"。
