@@ -2,6 +2,8 @@
 
 **排查对象**：npm 上月下载量最高的 26 个第三方 dsh 插件，2026-11-23 统计，用 `api.npmjs.org` 的 last-month 数据。
 
+> 补记 (2026-12-06)：只看 npm 下载量会偏 (发版勤的包被镜像同步刷高)。多来源的热门判定与新下载的插件见 [PLUGIN-POPULARITY.md](PLUGIN-POPULARITY.md)。
+
 - 排除目录与数据包：`dsh-plugin-catalog`、`dsh-plugin-updates`。
 - 排除不是 Cordis 插件的包：`cc-safety-net` 是给多个 agent CLI 共用的钩子程序。
 - 其中 6 个是上一轮 (2026-11-12) 审计过的，本轮按最新版本重审；另外 20 个是新加的。
