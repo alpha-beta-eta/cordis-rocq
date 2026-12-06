@@ -4,6 +4,8 @@
 
 > 补记 (2026-12-06)：只看 npm 下载量会偏 (发版勤的包被镜像同步刷高)。多来源的热门判定与新下载的插件见 [PLUGIN-POPULARITY.md](PLUGIN-POPULARITY.md)。
 
+> 补记 (2026-12-06)：三轮审计与真实宿主复现中的缺陷，已按仓库整理成给插件作者的 issue 草稿，见 [plugin-issues/](plugin-issues/README.md)，尚未提交。
+
 - 排除目录与数据包：`dsh-plugin-catalog`、`dsh-plugin-updates`。
 - 排除不是 Cordis 插件的包：`cc-safety-net` 是给多个 agent CLI 共用的钩子程序。
 - 其中 6 个是上一轮 (2026-11-12) 审计过的，本轮按最新版本重审；另外 20 个是新加的。
@@ -219,7 +221,7 @@ C2 的主体是"读未注入的服务，按它在不在决定登记什么"，与
 ### 撞名
 
 - **loader 条目 id `genui`**：@changfenhuang/dsh-genui 与 dsh-genui 0.3.4 的补丁都插入 `id: genui` (✔)，两者同装时补丁冲突 (loader 怎么处理重复 id 没有核对；改写 dsh-prime-memory 时见过条目 id 必须唯一)。
-- **工具名**：dsh-vision-router 与 dsh-vision-toolkit 有 8 个工具同名 (`vision_ground`、`vision_crop`、`vision_html_screenshot` 等，✔)，toolkit 在 agent 作用域登记、遮住 router 的全局登记 (真实宿主上复现)；审计还以为 router 按名字在 agent 作用域隐藏自己的工具时会连带隐藏 toolkit 的，真实宿主上没有出现；客户端的工具视图槽同键，按优先级互抢。
+- **工具名**：dsh-vision-router 与 dsh-vision-toolkit 有 8 个工具同名 (`vision_ground`、`vision_crop`、`vision_html_screenshot` 等，✔)，toolkit 在 agent 作用域登记、遮住 router 的全局登记 (真实宿主上复现)；审计还以为 router 按名字在 agent 作用域隐藏自己的工具时会连带隐藏 toolkit 的，真实宿主上没有出现；客户端的工具视图槽同键，router 的 priority -10 更低，渲染的是 router 的视图 (宿主取最低者)。
 - **provide 的键 `pluginManager`**：plugin-manager 的客户端在 `!ctx.get('pluginManager')` 时以这个名字 provide (`lib/client.js:2543` ✔)，与宿主官方服务同名，冲突吞错。
 - **宿主保留的提示段 `deployment:persona-prefix`**：dsh-agent-teams 在成员 ctx 上登记，dsh-mnemon 也登记这个名字。
 - **同一个包装两份**：dsh-web-all 再挂 dsh-better-sidebar 时撞 `/sidebar/api`；better-sidebar 的补丁与 plugin-manager 各写了一个让出守卫。dsh-agents 不用 mountOnce，两行都生效时路由与工具重复登记。

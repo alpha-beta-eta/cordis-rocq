@@ -1,0 +1,54 @@
+# elysia395/dsh-wallpaper-engine
+
+- 包：dsh-plugin-wallpaper-engine 1.4.3
+- 提交到：https://github.com/elysia395/dsh-wallpaper-engine/issues
+- 提交前：确认最新版是否仍有此问题 (审计用的是 1.4.3，2026-11-23)。
+
+---
+
+## Issue 1：根路径 `/diag` 已被别的插件占用时，渲染页的诊断上报悄悄交给对方，插件仍显示正常
+
+**现象**
+
+主包除了 `/wallpaper-engine/diag` 之外，还在根路径注册了一条 `/diag` (渲染页按媒体源 origin 上报的通道)。`/diag` 是很通用的路径。如果别的插件先注册了 `/diag`，壁纸插件不会报错：撞名被当成"自己旧版本的残留路由"跳过，只在日志里留一行 `skip stale route /diag`。之后渲染页往 `/diag` 发的诊断全部由另一个插件的处理器接收 (壁纸黑屏时最关键的那些告警就丢了)，而另一个插件也会收到它不认识的请求。占用方撤走后 `/diag` 也不会补登记，要重启插件。
+
+**复现**
+
+在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现：用一个小插件先注册 exact 路由 `/diag` (应答 418)，再启用 wallpaper-engine：
+
+```
+/diag 被占时启用    ACTIVE，/wallpaper-engine* 路由 50 条；GET /diag 由占位者应答 (418)；
+                   主包日志只有 "skip stale route /diag ..." 一条 warn
+占位撤走后          /diag 未登记 (404)，插件仍 ACTIVE
+插件重启后          /diag 回来
+```
+
+**原因**
+
+`lib/routes/diag.js:149`：
+
+```js
+disposers.push(webServer.register({ kind: 'exact', path: '/diag', handler: handleDiag }));
+```
+
+这里的 `webServer` 是 `tolerantWebServer` 包过的 (`lib/index.js:181`)。它把 `/diag` 和 `/api/local-assets` 列为"本插件的根路径" (`lib/host-boot.js:254`，`OWN_ROOT_PATHS`)，凡是这些路径上的 duplicate 错误一律视为 1.3.3 留下的残留，返回空 disposer 吞掉 (`:259-272`)：
+
+```js
+if (duplicateRoute && inNamespace(path)) {
+  warn(route, error);
+  return () => {};
+}
+```
+
+但根路径上的重复不一定来自本插件的旧版本。对 `/wallpaper-engine/...` 前缀下的路径，这个推断基本可靠；对 `/diag` 这种通用名，就会把别的插件的路由当成自己的残留。
+
+**建议修法**
+
+两条可以一起做：
+
+1. 让渲染页只用 `${BASE}/diag` 上报，去掉根路径 `/diag` (源码注释里提到两条通道其实是同一个 handler 的镜像)。若因为渲染页按 `{mediaBase origin}/diag` 拼地址而必须保留，可以考虑让媒体源 origin 的路径也带上 `/wallpaper-engine` 前缀。
+2. 1.4.x 的路由都已经经 `handOffTeardown` 交给 `ctx.effect` 撤销，停用时不会再留残留；`tolerantWebServer` 的容忍范围可以收窄到 `BASE` 前缀之内，根路径上的撞名照常抛出，让插件 (或至少这一族路由) 失败，用户能看到原因。
+
+---
+
+未写成 issue 的观察：`/api/local-assets` (媒体桥子包注册，`OWN_ROOT_PATHS` 里的另一条) 是同样的情况，路径相对少见一些；子包不在本次审计的发布包内，没有核对。

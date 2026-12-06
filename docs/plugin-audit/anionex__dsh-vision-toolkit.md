@@ -29,7 +29,7 @@
 | 0 | S1 | △ | 另未注入 `ctx.get('connection')`、`ctx.get('modelDirectories')` (`lib/client.js:1727,1829,1839` ✔)。 |
 | 0 | S3 | △ | 用 `MutationObserver` 监视 `document.body`，把宿主模型选择器中有变体孪生的条目 `style.display` 隐藏，卸载时还原 (`lib/client.js:1343,1424-1452` ✔)，模块级单例 `observer`；`document` 捕获阶段的 `paste` 监听对接管的粘贴 `preventDefault` + `stopImmediatePropagation` (`lib/client.js:1955-1980,2137-2150` ✔)，截在宿主自己的粘贴处理之前。都是改别人渲染的 DOM/事件流，而非改注册表。 |
 | 2 | R1 | ✓ | 样式、locale、选择器整理、粘贴监听、slot 登记都在 `ctx.effect`/`slots.inject` 里，样式标签卸载时删除 (`lib/client.js:1208-1227,1283-1290` ✔)。 |
-| 2 | R3 | ✗ | `tool.call.toolview` 以默认 priority 登记 `vision_ground`、`vision_detect`、`vision_trace`、`vision_pixel_diff`、`vision_crop`、`vision_long_screenshot_ocr`、`vision_extract_foreground`、`vision_html_screenshot`、`vision_dominant_colors` (`lib/client.js:1229-1245` ✔)，与 router 客户端同 key (priority -10) 相遇时会接管 router 工具结果的渲染。 |
+| 2 | R3 | ✗ | `tool.call.toolview` 以默认 priority 登记 `vision_ground`、`vision_detect`、`vision_trace`、`vision_pixel_diff`、`vision_crop`、`vision_long_screenshot_ocr`、`vision_extract_foreground`、`vision_html_screenshot`、`vision_dominant_colors` (`lib/client.js:1229-1245` ✔)，与 router 客户端同 key (priority -10) 相遇时被 router 的视图遮蔽，本包工具结果由 router 的视图渲染 (宿主 ui-slots 按 priority 升序遮蔽，最低者渲染；2026-12-06 更正，原写反)。 |
 | 2 | R4 | ✓ | 未见不随 fiber 撤销的页面全局改动。 |
 
 **最高层**：不在模型内 (编排者)。决定性证据是 S3：在别的 agent 的 ctx 上注册工具与 restrict，以及路由触发的 `pnpm add` 自更新加 `SIGTERM` 自我重启。即使去掉这两项，R3 也因 8 个工具名与 dsh-vision-router 撞名而不成立。

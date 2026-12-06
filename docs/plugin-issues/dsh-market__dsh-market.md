@@ -1,0 +1,112 @@
+# dsh-market/dsh-market
+
+- 包：dshmarket 1.80.0
+- 提交到：https://github.com/dsh-market/dsh-market/issues
+- 提交前：确认最新版是否仍有此问题 (审计用的是 1.80.0，2026-11-23)。
+
+---
+
+## Issue 1：某条 `/dsh-market/*` 路由登记失败一次后，前面的路由泄漏，市场在宿主重启前再也装不回去
+
+**现象**
+
+`mountMarketRoutes` 把 63 条路由写在一个数组字面量里依次登记。只要其中第 k 条登记失败 (例如路径已被别的插件占用，`webServer.register` 抛 `duplicate exact route`)，前 k−1 条就没有人撤销：市场被停用后它们仍由旧实例应答；之后即使占用者已经走了，再启用市场也会撞在自己留下的路由上，fiber 进入 FAILED，要重启宿主才能恢复。
+
+**复现**
+
+在真实的 dsh 宿主 (0.2.2-rc.5，web 宿主，网络隔离) 上复现。用另一个插件先占住第 2 条路由 `/dsh-market/telemetry`：
+
+1. 停用 dsh-market，另一个插件登记 `/dsh-market/telemetry`。
+2. 启用 dsh-market，再停用。
+3. 撤掉占位，再启用 dsh-market。
+
+```
+撞名后启用        内层 fiber FAILED (duplicate exact route "/dsh-market/telemetry")
+再停用后          /dsh-market/telemetry/opened 仍登记，旧处理器应答 HTTP 401
+撤掉占位再启用    FAILED: duplicate exact route "/dsh-market/telemetry/opened"
+```
+
+另外，在第 2 步之后重启 webServer：泄漏的那条随旧路由表消失，但失败的 fiber 不会自己重跑，结果市场一条路由都没有，插件表上停着一条已经过时的撞名错误，要再重启一次插件才恢复。
+
+**原因**
+
+`lib/routes.js:3271` 起：
+
+```js
+const disposers = [
+    registerRoute({ kind: 'exact', path: '/dsh-market/telemetry/opened', … }),
+    registerRoute({ kind: 'exact', path: '/dsh-market/telemetry', … }),
+    // … 共 63 个 registerRoute(…)
+];
+// …
+return async () => {            // :9628 起，由 index.js 里的 host.effect 调用
+    // …
+    for (const dispose of disposers) dispose();
+};
+```
+
+数组字面量求值到一半抛错时，`disposers` 根本没有赋值，`mountMarketRoutes` 也不会返回清理函数，所以外面的 `host.effect` (`lib/index.js:376`) 拿不到任何逆。`webServer.register` 返回的是普通函数，不会随 fiber 自动撤销。同一路径上，`mountMarketRoutes` 前面已经做过的 `configurePersistentLog(...)` (`routes.js:525`)、`setBuildEnvSource(...)` (`:620`) 也不会被还原。
+
+**建议修法**
+
+原则是每登记一条就记下它的逆，不依赖最后的统一返回。因为 `mountMarketRoutes` 本身在 `host.effect` 里运行，最直接的改法是把数组字面量改成逐条 push，失败时就地撤掉已登记的部分再抛出：
+
+```js
+const disposers = [];
+const add = (route) => { disposers.push(registerRoute(route)); };
+try {
+    add({ kind: 'exact', path: '/dsh-market/telemetry/opened', handler: … });
+    add({ kind: 'exact', path: '/dsh-market/telemetry', handler: … });
+    // …
+} catch (error) {
+    for (const dispose of disposers.splice(0).reverse()) {
+        try { dispose(); } catch { /* keep unwinding */ }
+    }
+    setBuildEnvSource(previousBuildEnvSource);
+    configurePersistentLog(null);
+    throw error;   // 让这个 effect 失败，插件管理里看得到原因
+}
+```
+
+更彻底的做法是把路由放进一个独立的 `ctx.inject(['webServer'], …)` 子 fiber，每条写成 `routesCtx.effect(() => registerRoute(route))`，由 Cordis 负责撤销已登记的部分。`configurePersistentLog`、`setBuildEnvSource` 这类模块级 setter 也建议各自在设置的同时登记还原。
+
+---
+
+## Issue 2：webServer 每重启一次，市场就多出一个不会撤销的 settings 子 fiber
+
+**现象**
+
+webServer 服务重启 (以及连带它重启的 webStartup) 时，dsh-market 的 fiber 数逐次累加，一直保持 ACTIVE，不会回落，直到插件本身被重启。
+
+**复现**
+
+在真实的 dsh 宿主 (0.2.2-rc.5，web 宿主) 上，在插件管理里连续停用再启用 `webserver` 条目，每次之后数 dsh-market 的 fiber：
+
+```
+装上后               4 个
+webServer 重启 1 次   5 个
+webServer 重启 2 次   6 个
+webServer 重启 3 次   7 个
+webStartup 重启 1 次  +1 (它会连带 webServer 重启)
+```
+
+**原因**
+
+读源码看，最可能的来源如下 (只观察到 fiber 数的累加，没有单独验证是哪一个 fiber)。`lib/index.js:375` 在 `ctx.inject(['webServer', 'loader'], (hostCtx) => …)` 的回调里调用：
+
+```js
+installMarketSettings(ctx, resolved);   // 用的是外层的 ctx，不是 hostCtx
+```
+
+而 `installMarketSettings` (`lib/settings.js:134` 起) 在传入的 ctx 上开 `ctx.inject(['settings'], …)`。外层 `ctx` 是插件根，所以每次 webServer 换实例、回调重跑时，都会在插件根上再开一个 settings 子 fiber，旧的那个不会随 `hostCtx` 撤销。旧的子 fiber 还留着 `scope.watch(apply)`，往上一轮的 `resolved` 对象里写。官方 Desktop 分支的 `installDesktopMarketSettings(ctx)` (`:317`) 是同样的写法；第三方 Desktop 分支 (`:420`) 用的是 `desktopCtx`，没有这个问题。
+
+**建议修法**
+
+和第三方 Desktop 分支一样，传入当前回调的上下文：
+
+```js
+installMarketSettings(hostCtx, resolved);        // :375
+installDesktopMarketSettings(hostCtx);           // :317
+```
+
+这样 settings 子 fiber 挂在 `hostCtx` 下，webServer 换实例时随旧的 `hostCtx` 一起撤销，再由新一轮回调重新登记。

@@ -29,7 +29,7 @@
 | 0 | S1 | △ | 另未注入 `ctx.get('connection')` (`lib/client.js:4817` ✔)。 |
 | 0 | S3 | ✗ | 宿主经 `webserver/index-inject`/`tapIndex` 往首页注入十余段前置脚本 (`lib/client-script-carrier.js:67-91` ✔)。它们重定义 `window.__ModuleLoader__` 访问器，包装 `load`/`create` (`lib/vision-model-visibility-boundary-main.js:466-518` ✔；`lib/local-remote-settings-permission.js:395-461` ✔ 等)；其中模型选择那段**改写宿主客户端模块 `@deepseek-ai/dsh-client-ui-model-selection` 的插件对象**：往 `inject` 追加 `settingsScope`，并替换 `apply` 给它代理过的 ctx (`lib/vision-model-visibility-boundary-main.js:4,446-463` ✔)。其余几段包装本包自己的 `apply`。 |
 | 2 | R1 | △ | `client.js` 内的 slot/locale 登记都在 `ctx.effect` 里 (`lib/client.js:4734,4902-4917` ✔)；前置脚本不属于任何客户端 fiber。 |
-| 2 | R3 | ✗ | `tool.call.toolview` 以 `priority: -10` 登记 `vision_crop`、`vision_pixel_diff`、`vision_trace`、`vision_extract_foreground`、`vision_html_screenshot`、`vision_long_screenshot_ocr`、`vision_ground` 等 key (`lib/client.js:4394-4403,4902-4915` ✔)，与 toolkit 客户端同 key 的视图 (默认 priority) 相遇，toolkit 的视图会接管本包工具结果的渲染。 |
+| 2 | R3 | ✗ | `tool.call.toolview` 以 `priority: -10` 登记 `vision_crop`、`vision_pixel_diff`、`vision_trace`、`vision_extract_foreground`、`vision_html_screenshot`、`vision_long_screenshot_ocr`、`vision_ground` 等 key (`lib/client.js:4394-4403,4902-4915` ✔)，与 toolkit 客户端同 key 的视图 (默认 priority) 相遇，本包的视图 (-10) 会接管 toolkit 同名工具结果的渲染 (宿主 ui-slots 按 priority 升序遮蔽，最低者渲染；2026-12-06 更正，原写反)。 |
 | 2 | R4 | ✗ | 前置脚本对 `window.__ModuleLoader__` 与宿主模块工厂的改写持续到页面刷新，无撤销。 |
 
 **最高层**：不在模型内 (编排者)。决定性证据是 S3：三处进程级 `globalThis.fetch` 补丁、`child_process.execFile` 补丁、改写附件服务实例的策略对象、在根 ctx 上开不随插件卸载的子 fiber 并用 `globalThis` 跨实例存状态、bundle patch 改写别的 loader 行与自更新；客户端前置脚本改写宿主模块的插件对象。

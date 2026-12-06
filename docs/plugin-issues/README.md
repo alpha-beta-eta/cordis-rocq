@@ -1,0 +1,70 @@
+# 给插件作者的 issue 草稿
+
+由 [PLUGIN-AUDIT.md](../PLUGIN-AUDIT.md) 三轮审计与 [checker/FINDINGS.md](../../checker/FINDINGS.md) 的真实宿主复现整理而来，33 个仓库，56 条 issue。**都还没有提交。**
+
+- 一个目标仓库一个文件，文件头写着包名、审计版本与 issues 页地址；每条 issue 单独成节，可以分别贴。
+- 正文面向插件作者：不提形式化模型，只写现象、复现、原因 (源码位置已在发布包里逐条核对) 与建议修法。
+- "复现"一列：✓ 为在真实的 dsh 宿主 (0.2.2-rc.5；task-board 一族为 0.2.3-alpha.4) 上复现过；— 为读源码发现，未实际运行，正文里也这样写明。
+- 审计用的是 2026-11-23 与 2026-12-06 下载的版本，提交前要确认最新版是否仍有此问题。
+- 只收有具体后果的缺陷。只是越出模型的写法 (`internal/*` 钩子、编排者等)、遥测、设计取舍没有写；各文件末尾的"未写成 issue 的观察"记了起草时排除的条目和理由。
+
+| 仓库 | # | 复现 | 标题 |
+|---|---|---|---|
+| [Anionex/dsh-vision-toolkit](Anionex__dsh-vision-toolkit.md) | 1 | ✓ | 与 dsh-vision-router 有 8 个同名工具，激活后在 agent 里悄悄遮住对方的全局工具 |
+| [bowenliang123/dsh-context](bowenliang123__dsh-context.md) | 1 | ✓ | `/api/dsh-context/*` 路由登记失败时异常被吞掉，那条接口悄悄缺席，插件仍显示正常 |
+| [DDDMUC/dsh-free-search](DDDMUC__dsh-free-search.md) | 1 | ✓ | systemPrompt 等被 inject 的服务重启一次后，apply 的重入保护把重跑挡掉，插件只剩一个空 fiber |
+| [DDDMUC/dsh-free-search](DDDMUC__dsh-free-search.md) | 2 | ✓ | 设置页路由撞名时被当作"复用"，设置写入接口悄悄交给了别的插件 |
+| [dingminhua/dsh-connect-workbuddy](dingminhua__dsh-connect-workbuddy.md) | 1 | ✓ | Web 状态路由登记到一半失败时，前面的路由泄漏，插件在宿主重启前再也装不回去 (#86 的另一半) |
+| [drscrewdriver/dsh-prime-memory](drscrewdriver__dsh-prime-memory.md) | 1 | ✓ | 每次插件重跑都给 process 多加一个 `beforeExit` 监听器和一个 500ms 定时器，从不移除 |
+| [drscrewdriver/dsh-prime-memory](drscrewdriver__dsh-prime-memory.md) | 2 | — | 启动中途抛错时，已经起来的 Worker、嵌入子进程等不会释放 |
+| [dsh-market/dsh-market](dsh-market__dsh-market.md) | 1 | ✓ | 某条 `/dsh-market/*` 路由登记失败一次后，前面的路由泄漏，市场在宿主重启前再也装不回去 |
+| [dsh-market/dsh-market](dsh-market__dsh-market.md) | 2 | ✓ | webServer 每重启一次，市场就多出一个不会撤销的 settings 子 fiber |
+| [elysia395/dsh-wallpaper-engine](elysia395__dsh-wallpaper-engine.md) | 1 | ✓ | 根路径 `/diag` 已被别的插件占用时，渲染页的诊断上报悄悄交给对方，插件仍显示正常 |
+| [Fei2411/deep-view](Fei2411__deep-view.md) | 1 | ✓ | `show_view` 被占时插件显示正常但没有工具；占用方离开后也不会补登记 |
+| [flymysql/dsh-remote](flymysql__dsh-remote.md) | 1 | ✓ | 某条 `/dsh-remote/*` 路由登记失败一次后，前面的路由泄漏，插件在宿主重启前再也装不回去 |
+| [flymysql/dsh-remote](flymysql__dsh-remote.md) | 2 | ✓ | `skills` 服务晚于插件出现或重启过一次之后，远端 skill provider (#120) 不再登记，直到插件重启 |
+| [flymysql/dsh-remote](flymysql__dsh-remote.md) | 3 | ✓ | `dshRemote` 服务名与 ds-harness-remote 冲突，冲突错误被吞成警告 |
+| [Han-1413141/dsh-cost-meter](Han-1413141__dsh-cost-meter.md) | 1 | — | 每次重载 cost-meter，web 服务提供者的 fiber 上都多留两个还原 effect |
+| [Han-1413141/dsh-cost-meter](Han-1413141__dsh-cost-meter.md) | 2 | ✓ | 停用插件后 globalThis 上留下 `Symbol(dsh-cost-meter.billion-context.peers.v1)` |
+| [helloHub1212/dsh-windows-mcp](helloHub1212__dsh-windows-mcp.md) | 1 | ✓ | 停用插件后 6 条 `/dsh-windows-mcp/*` 路由仍由旧实例应答，再启用时新实例一条也登记不上 |
+| [helloHub1212/dsh-windows-mcp](helloHub1212__dsh-windows-mcp.md) | 2 | ✓ | 停用插件后，它挂在各个 agent 上的 `tools.restrict` 不撤 |
+| [iasiv5/dsh-m](iasiv5__dsh-m.md) | 1 | ✓ | 停用后 /dshm 路由仍由旧实例应答，再启用时路由注册失败 (duplicate exact route) |
+| [iasiv5/dsh-m](iasiv5__dsh-m.md) | 2 | — | `ensureService` 每次调用都在插件根上新开一个 `ctx.inject(['pluginManager'])` 子 fiber，只增不减 |
+| [lhuans/dsh-genui](lhuans__dsh-genui.md) | 1 | ✓ | 与 @changfenhuang/dsh-genui 同装时，loader 条目 id 都是 `genui`，后装的那个悄悄取代先装的 |
+| [lhuans/dsh-genui](lhuans__dsh-genui.md) | 2 | ✓ | 保存的提示档位与按钮显隐不生效，重启、重装后总是 standard、按钮总是显示 |
+| [liguobao/ds-harness-remote](liguobao__ds-harness-remote.md) | 1 | ✓ | webServer 晚于插件出现时插件整体激活失败；webServer 重启一次后 `/ds-harness-remote` 控制接口消失 |
+| [liguobao/ds-harness-remote](liguobao__ds-harness-remote.md) | 2 | ✓ | 与 dsh-remote 同装时 `dshRemote` 总是拿不到，冲突只记一条警告；dsh-remote 停用后也不会接手 |
+| [liustack/modlens](liustack__modlens.md) | 1 | ✓ | 停用插件后 /modlens/paste、/modlens/config 仍由旧实例应答，再启用时新路由注册不上 |
+| [mario841859784/dsh-onebot](mario841859784__dsh-onebot.md) | 1 | ✓ | 反向模式没填 accessToken 时，插件显示为已启用，实际既没监听端口也没挂上会话监听 |
+| [MeteorNOX/DeepSeek-Balance-Whale-Widget](MeteorNOX__DeepSeek-Balance-Whale-Widget.md) | 1 | ✓ | 某条 `/dsh-whale/*` 路由登记失败一次后，前面的路由泄漏，插件在宿主重启前再也装不回去 |
+| [MeteorNOX/DeepSeek-Balance-Whale-Widget](MeteorNOX__DeepSeek-Balance-Whale-Widget.md) | 2 | ✓ | 模块加载时 `dns.setDefaultResultOrder('ipv4first')` 改了整个宿主进程的解析顺序，停用后也不还原 |
+| [MichengAI/dsh-skills-manager](MichengAI__dsh-skills-manager.md) | 1 | — | 停用插件时，正在进行的 Git 拉取不会中止，最长再跑 15 分钟并继续写磁盘 |
+| [MYCF711/dsh-session-superagent](MYCF711__dsh-session-superagent.md) | 1 | ✓ | 停用插件后 globalThis 上留下 3 个 Symbol 槽；路由表与定时器表跨实例共享 |
+| [MYCF711/dsh-session-superagent](MYCF711__dsh-session-superagent.md) | 2 | — | 停用插件后，首轮错峰的一次性定时器仍会触发一次轮询 |
+| [NanmiCoder/dsh-agent-teams](NanmiCoder__dsh-agent-teams.md) | 1 | — | webServer 重启后，团队活动面板的 4 条路由不再登记，面板一直 404，直到重载插件 |
+| [omdsh-dev/DSH-better-sidebar](omdsh-dev__DSH-better-sidebar.md) | 1 | — | 停用或卸载插件后，侧聊创建/恢复的 agent 仍在宿主里存活，直到进程退出 |
+| [omdsh-dev/dsh-genui](omdsh-dev__dsh-genui.md) | 1 | ✓ | 与 npm 上另一个 dsh-genui (lhuans/dsh-genui) 同装时，loader 条目 id 都是 `genui`，后装的那个悄悄取代先装的 |
+| [PC2005-cloud/dsh-pet](PC2005-cloud__dsh-pet.md) | 1 | — | 内置语音实现只在第一次启用时登记，之后一直用第一次的 ctx；停用插件后也不注销 |
+| [shanliuling/dsh-image-gen](shanliuling__dsh-image-gen.md) | 1 | ✓ | 停用插件后，订阅登录的 OAuth 回调服务器仍在监听，最长 10 分钟 |
+| [shanliuling/dsh-image-gen](shanliuling__dsh-image-gen.md) | 2 | — | systemPrompt 子 fiber 里在根 ctx 上 `inject(["credentials"])`，systemPrompt 每重启一次就多一份 credentials 监听器 |
+| [shaobeichen/dsh-pocket](shaobeichen__dsh-pocket.md) | 1 | — | 代理还没监听完成时卸载插件，0.0.0.0 上的代理会留下来，之后还可能自动拉起公网隧道 |
+| [shaobeichen/dsh-pocket](shaobeichen__dsh-pocket.md) | 2 | — | 清空 cloudflaredPath 设置后，插件仍用旧路径，直到重启宿主 |
+| [shaobeichen/dsh-pocket](shaobeichen__dsh-pocket.md) | 3 | — | 客户端把 `connection.isLoopback` 改成 true，作用于所有页面而不只是经代理打开的页面，停用后也不还原 |
+| [T-Auto/dsh-ops](T-Auto__dsh-ops.md) | 1 | ✓ | PTC/discovery 提示段登记失败一次之后，共享的归属表里留下一行死记录，提示段序号此后每次重启都涨 |
+| [tencent-connect/dsh-qqbot](tencent-connect__dsh-qqbot.md) | 1 | ✓ | QQ 问答通道时有时无：启动时常常装不上，第二次重载后又指向已销毁的会话管理器，停用后补丁也不还原 |
+| [tencent-connect/dsh-qqbot](tencent-connect__dsh-qqbot.md) | 2 | ✓ | 某条绑定页路由登记失败一次后，前面的路由泄漏，插件在宿主重启前再也装不回去 |
+| [tencent-connect/dsh-qqbot](tencent-connect__dsh-qqbot.md) | 3 | ✓ | tools 服务换实例后 `qqbot_send_file` / `qqbot_describe_image` 工具消失，不会恢复 |
+| [vectorize-io/hindsight](vectorize-io__hindsight.md) | 1 | ✓ | dsh plugin: the git-log seed process keeps running after the plugin is disabled and after dsh exits |
+| [WNLUO/dsh-mobile-plugin](WNLUO__dsh-mobile-plugin.md) | 1 | ✓ | 停用插件后 286 条路由和 2 条升级路由仍在，由已卸载实例的分派器转给旧一代处理；再启用时新实例的分派器全部撞名 |
+| [xmanrui/dsh-im](xmanrui__dsh-im.md) | 1 | ✓ | 加载插件时 WhatsApp 依赖在 process 上登记一个 `exit` 监听器，停用插件后不撤 |
+| [ybh618618/dsh-token-diet](ybh618618__dsh-token-diet.md) | 1 | ✓ | webServer 重启一次 (或晚于插件启动) 后，`/token-diet` 通道就没了，直到重启插件 |
+| [ybh618618/dsh-token-diet](ybh618618__dsh-token-diet.md) | 2 | — | 停用插件时，正在等待预算决定的回合不会放行，最多再卡 5 分钟后被拒 |
+| [ysr666/dsh-vision-router](ysr666__dsh-vision-router.md) | 1 | ✓ | 与 @anionex/dsh-vision-toolkit 有 8 个同名工具，同装时在 agent 里被对方悄悄遮住 |
+| [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 1 | ✓ | task-board-team 停用再启用 (或热重载) 后静默失效，只有重启进程才能恢复 |
+| [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 2 | — | task-board 启动中途抛错时，账本锁、心跳计时器与轮询泄漏，之后再启用会因"账本已被本进程占用"而失败 |
+| [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 3 | — | diagrams 客户端停用后 MutationObserver 仍在运行，已渲染的图和被隐藏的代码块不恢复 |
+| [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 4 | — | dsh-agents 与 dsh-web-all 同装时有一行启动失败，停用另一行后小队功能不会接手 |
+| [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 5 | — | remote-bridge 停用或卸载后，主机防火墙里的放行规则留着 |
+| [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 6 | — | session-archive 停用时，正在进行的自动归档/删除周期不会中止，停用后仍可能删除会话 |
+
+审计中有问题但没有出草稿的插件：@michengai/dsh-archive-manager、dsh-mnemon、dsh-agent-compare、@openviking/dsh-memory-plugin、@deepseek-harness-tui/dsh-tui、@liustack/modsearch、dsh-guizang-design，以及 dsh-web 全家桶里 dsh-pet、dsh-skins、dsh-presets、dsh-community-plugins 四个独立仓库的包。它们的问题要么是设计取舍，要么找不到用户可见的后果。
