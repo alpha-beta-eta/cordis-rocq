@@ -67,4 +67,15 @@
 | [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 5 | 仍存在 | — | remote-bridge 停用或卸载后，主机防火墙里的放行规则留着 |
 | [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 6 | 仍存在 | — | session-archive 停用时，正在进行的自动归档/删除周期不会中止，停用后仍可能删除会话 |
 
+## 仓库活跃度 (2026-12-06，GitHub API)
+
+看的是：是否归档、是否开着 issues、最近推送、近 90 天外部 issue 的回复与关闭情况 (每个仓库取最近 50 条)、外部 PR 的合并情况。31 个仓库都没有归档，都开着 issues。workbuddy、mobile-plugin 已无可提交的，没有查。
+
+- **不活跃，提交前要掂量**：
+  - MeteorNOX/DeepSeek-Balance-Whale-Widget：最后提交 2026-10-11；187 个未关闭 issue，近期外部 issue 无一关闭，近 30 个外部 PR 无一合并。
+  - ybh618618/dsh-token-diet：最后提交 2026-10-24；仅有的两条外部 issue/PR (11-08) 都没有回复。
+  - Fei2411/deep-view：最后提交 2026-11-05，从没有人提过 issue，作者是否回应无从判断。
+- **开发活跃、但 issue 积压** (提交没问题，回复可能慢)：omdsh-dev/DSH-better-sidebar (254 个未关闭)、vectorize-io/hindsight (196)、xmanrui/dsh-im (177)、NanmiCoder/dsh-agent-teams (84)、T-Auto/dsh-ops (78)、liguobao/ds-harness-remote (43)、tencent-connect/dsh-qqbot (39)。MYCF711/dsh-session-superagent 每天发版，但唯一一条外部 issue 没有回复。
+- **活跃且回应及时** (近 90 天外部 issue 几乎都有回复或已关闭)：其余 21 个，包括 zhu1090093659/dsh-web、dsh-market、dsh-context、modlens、dsh-m、skills-manager、image-gen、wallpaper-engine、dsh-remote、windows-mcp、free-search、cost-meter、prime-memory、dsh-pet、vision-toolkit、vision-router、两个 genui、onebot、pocket。
+
 审计中有问题但没有出草稿的插件：@michengai/dsh-archive-manager、dsh-mnemon、dsh-agent-compare、@openviking/dsh-memory-plugin、@deepseek-harness-tui/dsh-tui、@liustack/modsearch、dsh-guizang-design，以及 dsh-web 全家桶里 dsh-pet、dsh-skins、dsh-presets、dsh-community-plugins 四个独立仓库的包。它们的问题要么是设计取舍，要么找不到用户可见的后果。
