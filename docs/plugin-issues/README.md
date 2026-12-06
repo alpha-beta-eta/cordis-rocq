@@ -71,10 +71,11 @@
 
 提交前对活跃仓库的每条再做了一次独立复核 (源码刷新到当天 HEAD)，改正了几处建议修法与夸大的描述，并查了重复。结果：
 
-- **已提交 16 条新 issue**，另在 lhuans/dsh-genui#31 下补了一条评论，两个 genui 的 issue 互相加了链接。各条的地址记在对应草稿的状态行下 (`> 已提交：`)。free-search、onebot 两条写成 #173、#37 的后续。
+- **先提交 16 条新 issue**，另在 lhuans/dsh-genui#31 下补了一条评论，两个 genui 的 issue 互相加了链接。各条的地址记在对应草稿的状态行下 (`> 已提交：`)。free-search、onebot 两条写成 #173、#37 的后续。
 - **不提交**：dsh-remote 的 `dshRemote` 撞名 (与 #369 重复)；cost-meter 的 `globalThis` 槽、pocket 的环境变量 (复核驳倒)。
 - **暂不提交**：dsh-market 的空 fiber 累积、dsh-m 的 `ensureService` (影响很小)；vision-router 的同名工具 (维护者有意共存，见其 #92、PR #762)。
-- **待定 9 条**：dsh-web 的 6 条、dsh-market 的 #1309 遗留、wallpaper-engine 的 `/diag`、vision-toolkit 的同名工具。这几个仓库的模板要求在最新版上实际复现 (dsh-web 还要截图与冒烟测试)，这几条只在旧版上复现过或只读了源码，不能如实勾选，需要先在最新版上复现。
+- **在最新版上复现后提交 7 条**：dsh-web #2113–#2116 (task-board-team、task-board 账本锁、dsh-agents、session-archive)、dsh-market #1364 (#1309 的后续)、wallpaper-engine #507、vision-toolkit #208。这几个仓库的模板要求在最新版上实测，复现见 checker/FINDINGS.md "提交 issue 前在最新版上的复现"。dsh-web 模板要求截图，这几条是宿主侧问题，以实测输出代替并在正文里说明。
+- **仍待定 2 条**：dsh-web 的 diagrams (只在浏览器里看得到) 与 remote-bridge 的防火墙规则 (只在 Windows 上，复现要改本机防火墙)，没有在最新版上复现。
 - 此前 (11-26 起) 已用同一账号提过 9 条，其中 8 条已被修复关闭，DeepSeek-Balance-Whale-Widget#358 仍开着。
 
 ## 仓库活跃度 (2026-12-06，GitHub API)

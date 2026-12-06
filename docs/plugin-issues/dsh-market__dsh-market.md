@@ -11,6 +11,7 @@
 > 最新版核对：部分修复 (路由部分已修：`src/routes.ts:3596-3610` 的 `registerRoute` 每登记一条就把 disposer 推进 `settledRoutes`，路由表改由 `buildRouteTable()` 构造，`:10474-10485` 抛错时倒序撤掉已登记的路由再抛出 (#1309)，npm 1.86.1 已发布。仍在的部分：这条失败路径只撤路由，前面已经做过的 `configurePersistentLog(...)` (`:700`)、`setBuildEnvSource(...)` (`:803`) 不还原，`createUpdateNotificationMonitor` (`:3388`) 在开启后台检查时已排上的计时器也不停；这些只在正常返回的那个清理函数 (`:10490-10506`) 里处理)。
 > 已有相关 issue：#1309 (closed，就是本条的路由泄漏部分，由 PR #1311 修复；本条只讲剩下的部分)。
 > 最新版复现：在 dsh 0.2.2-rc.5 上用 1.86.1 复现 (2026-12-06)。
+> 已提交：https://github.com/dsh-market/dsh-market/issues/1364 (2026-12-06)。
 
 **现象**
 

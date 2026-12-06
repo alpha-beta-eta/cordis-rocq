@@ -11,6 +11,7 @@
 > 最新版核对：仍存在 (npm 0.1.54，源码 1490743)。
 > 已有相关 issue：本仓库没有；router 仓库的 ysr666/dsh-vision-router#91 (closed) 是同一对插件在 `tool.call.toolview` 上撞键导致加载失败，router 在 #92 改用 `priority: -10` 修掉，下文浏览器端的遮蔽就是这样来的。
 > 最新版复现：0.1.54 与 router 3.5.0 仍是 npm 最新版，2026-12-06 在 dsh 0.2.2-rc.5 上重跑，结果与下表逐行相同。
+> 已提交：https://github.com/Anionex/dsh-vision-toolkit/issues/208 (2026-12-06)。
 
 **现象**
 

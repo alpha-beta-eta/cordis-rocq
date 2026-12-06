@@ -10,6 +10,7 @@
 
 > 最新版核对：仍存在 (npm 1.5.2，源码 c0e5e69)。
 > 最新版复现：在 dsh 0.2.2-rc.5 上用 1.5.2 复现 (2026-12-06)。
+> 已提交：https://github.com/elysia395/dsh-wallpaper-engine/issues/507 (2026-12-06)。
 
 **现象**
 
