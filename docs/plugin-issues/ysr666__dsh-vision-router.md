@@ -9,6 +9,7 @@
 ## Issue 1：与 @anionex/dsh-vision-toolkit 有 8 个同名工具，同装时在 agent 里被对方悄悄遮住
 
 > 最新版核对：仍存在 (npm 3.5.0，源码 8da5979；源码比 npm 3.5.0 多了些未发布的改动，工具名和 toolview 登记没变)。
+> 已有相关 issue：#91 (closed，同装时 `tool.call.toolview` 在 priority 0 撞键、插件加载失败；#92 改用 `priority: -10` 修掉，并说明是有意保留本插件卡片的渲染优先)；PR #762 (merged，有意让 agent 作用域里别的插件的同名工具优先于本插件的全局工具)。两者说明维护者知道并接受与 toolkit 同名共存，本条要说的是同名本身带来的混淆，提交时宜引用这两处。
 
 **现象**
 
@@ -36,7 +37,7 @@ toolkit 停用后          8/8                 0 个                            
 
 也就是说，同一个工具名在全局是本插件的，在 a1 里是 toolkit 的，取决于 toolkit 有没有在这个 agent 里激活过。
 
-浏览器端读源码还有同样的问题 (未实际运行)：本插件以 `priority: -10` 为其中 7 个名字登记 `tool.call.toolview` (`src/lib/client.js:4394-4404,4924-4935`；打包产物 `lib/client.js:4394-4403,4902-4915`)，toolkit 以默认 priority 0 登记同样的 key (toolkit `src/client/index.tsx:1596-1611`)。宿主的 slot 按 priority 升序取最低的那个渲染，所以同装时 toolkit 工具的结果也由本插件的卡片渲染，而两边的结果格式未必一致。
+浏览器端读源码还有同样的问题 (未实际运行)：本插件以 `priority: -10` 为其中 7 个名字登记 `tool.call.toolview` (`src/lib/client.js:4394-4404,4924-4935`；打包产物 `lib/client.js:4394-4404,4902-4915`；这是 #92 为避开撞键有意选的)，toolkit 以默认 priority 0 登记同样的 key (toolkit `src/client/index.tsx:1596-1611`)。宿主的 slot 按 priority 升序取最低的那个渲染，所以同装时 toolkit 工具的结果也由本插件的卡片渲染，而两边的结果格式未必一致。
 
 **原因**
 

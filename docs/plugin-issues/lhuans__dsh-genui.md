@@ -65,6 +65,7 @@ npm 上另有一个插件 `@changfenhuang/dsh-genui` (https://github.com/omdsh-d
 ## Issue 2：保存的提示档位与按钮显隐不生效，重启、重装后总是 standard、按钮总是显示
 
 > 最新版核对：仍存在 (npm 0.3.4，源码 a4a5809；源码仓库落后于 npm，以 npm 0.3.4 为准)。
+> 已有相关 issue：#31 (open，2026-12-03 别的用户报的同一现象：隐藏按钮、选档位后重启丢失；原因推测为 volatile 字段不从 patch 取值，与实际不符)。宜改为在 #31 下补充评论，给出下面的原因与修法，而不是另开 issue。
 
 **现象**
 
@@ -87,7 +88,7 @@ settings 条目停用再启用          段退回 standard；GET 报 showPromptT
 
 **原因**
 
-Config 把这三个字段标成了 volatile (`src/index.ts:88-90`；npm 0.3.4 的 `lib/index.js:6421-6425`)：
+Config 把这三个字段标成了 volatile (`src/index.ts:88-90`；npm 0.3.4 的 `lib/index.js:6423-6425`)：
 
 ```ts
 promptEnabled: z.boolean().default(true).extra('volatile', true),

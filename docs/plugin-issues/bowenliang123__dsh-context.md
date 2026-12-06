@@ -52,7 +52,7 @@ export function registerPostRoute(c, connection, path, fetch, label): boolean {
 
 ```js
 function registerPostRoute(ctx, connection, path, fetch, label) {
-  const register = fetchRegister(connection)
+  const register = fetchRouteRegistrar(connection)
   if (register === undefined) return false
   ctx.effect(() => register({ path, methods: ['POST'], requestBody: 'buffered', fetch }), label)
   return true

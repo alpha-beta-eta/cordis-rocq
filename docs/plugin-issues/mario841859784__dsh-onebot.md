@@ -9,6 +9,7 @@
 ## Issue 1：反向模式没填 accessToken 时，插件显示为已启用，实际既没监听端口也没挂上会话监听
 
 > 最新版核对：仍存在 (npm 0.11.2，源码 a6ab55b)。
+> 已有相关 issue：#37 (closed，同一问题。维护者回复 f809d27 / v0.9.16 已修复、"正确置为失败状态"，但那次只加了错误日志与回滚，fiber 仍是 ACTIVE，下面的复现在 0.11.0 上做)。提交时宜作为 #37 的跟进，正文开头引用 #37，说明还差的是状态这一半。
 
 **现象**
 
@@ -36,7 +37,7 @@ if (this.config.accessToken === '') {
 }
 ```
 
-它在异步的 `ctx.effect` 里经 `connection.start()` 被调用 (`src/index.ts:870-904`)。插件在 catch 里回滚了已启动的部分并重新抛出 (注释 #37 已经说明)，但 async effect 的 rejection 会被 Cordis 吞掉，fiber 仍是 ACTIVE。所以这个可以在启动前就确定的配置错误，最后表现成"插件在、功能不在"。
+它在异步的 `ctx.effect` 里经 `connection.start()` 被调用 (`src/index.ts:870-904`)。插件在 catch 里回滚了已启动的部分并重新抛出 (注释 #37 已经说明)，但 async effect 的 rejection 会被 Cordis 吞掉，fiber 仍是 ACTIVE。#37 的修复补上了日志与回滚，状态这一半没有变。所以这个可以在启动前就确定的配置错误，最后表现成"插件在、功能不在"。
 
 **建议修法**
 

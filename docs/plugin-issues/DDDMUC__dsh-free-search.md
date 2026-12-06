@@ -63,57 +63,29 @@ function apply(ctx, config) {
 
 ---
 
-## Issue 2：设置页路由撞名时被当作"复用"，设置写入接口悄悄交给了别的插件
+## Issue 2：#173 的遗留：bridge 路由中途抛错时前面已登记的不撤销；搜索/抓取 provider 撞名仍被当作"复用"
 
-> 最新版核对：部分修复 (npm 0.9.100，#173：bridge 路由不再经 `registerOnce`，`lib/index.js:3093-3096` 直接 `register`，撞名即抛，设置写入接口不会再让给占用者。仍在的部分：搜索 provider `ddg` 与抓取 provider 仍经 `registerOnce` 登记 (`:3140`、`:3169`)，撞名时照旧"复用"别人的 provider；bridge 路由仍在一个效应体里 `.map(...)` 登记 (`:3064-3100`)，第 k 条抛错时前面已登记的不会撤销。源码仓库 bf71ed4 不含 #173 的改动)。
+> 最新版核对：部分修复 (npm 0.9.100，#173：bridge 路由不再经 `registerOnce`，`lib/index.js:3093-3096` 直接 `register`，撞名即抛，设置写入接口不会再让给占用者。仍在的部分：bridge 路由仍在一个效应体里 `.map(...)` 登记 (`:3064-3100`)，第 k 条抛错时前面已登记的不会撤销；搜索 provider `ddg` 与抓取 provider 仍经 `registerOnce` 登记 (`:3140`、`:3169`)。源码仓库 bf71ed4 不含 #173 的改动)。
+> 已有相关 issue：#173 (closed，本条是它的遗留：#173 第二节的第二条建议 (逐条 `sctx.effect` 登记) 没有落实；provider 的"复用"维护者在 #173 的回复里认为可接受，理由是"撞名通常是自己上一轮的登记"，下面说明为什么这个情形不会出现)。提交时宜作为 #173 的跟进，正文开头引用 #173。
 
-**现象**
+#173 修好之后 (0.9.92 起)，还剩两处。
 
-设置页 bridge 的路由用 `registerOnce` 登记，遇到撞名错误时不抛出，而是打一条 "reusing it" 的警告，返回空 disposer。但那条路径上挂的是别人的处理器，不是 free-search 的，"复用"实际上是把这个路径让了出去。插件所有 fiber 都是 ACTIVE，设置页发出的写入请求却由占用者处理。
+**一、bridge 路由中途抛错时，前面已登记的路由不会撤销**
 
-**复现**
-
-在真实的 dsh 宿主 (0.2.2-rc.5，网络隔离) 上 (复现在 0.9.82 上做；按 0.9.100 的代码，这一步撞名会让 bridge 子 fiber 失败，不再静默让出路由)：
-
-1. 停用 dsh-free-search。
-2. 另一个插件登记 `/api/dsh-free-search-settings/mutate`，处理器一律返回 418。
-3. 启用 dsh-free-search，请求 `/api/dsh-free-search-settings/mutate`。
-
-```
-占位时启用   web-search-free 全部 fiber ACTIVE
-            /api/dsh-free-search-settings/describe 由 free-search 登记
-            /api/dsh-free-search-settings/mutate   GET → 418 (占位者的处理器在应答)
-```
-
-同一个 `registerOnce` 也用于搜索 provider `ddg` 和抓取 provider (0.9.82 的 `:2520`、`:2549`；0.9.100 的 `:3140`、`:3169`)。读源码看 (未实际运行)：如果另一个插件已经登记了 id 为 `ddg` 的搜索 provider，free-search 会"复用"它，随后仍把 `web.searchProvider` 指向 `ddg`，搜索实际走的是那个插件。
-
-**原因**
-
-`lib/index.js:2077-2088` (0.9.100；0.9.82 是 `:1552-1563`)：
+`lib/index.js:3064-3100` (0.9.100)：
 
 ```js
-const registerOnce = (call, provider, label) => {
-  try {
-    return call();
-  } catch (error) {
-    const message = String(error?.message ?? error);
-    if (error?.code === "WEB_DUPLICATE_PROVIDER" || /already registered|duplicate/i.test(message)) {
-      ctx.logger?.warn?.(`free-search: ${label} "${provider.id}" is already registered — reusing it`);
-      return () => {};
-    }
-    throw error;
-  }
-};
+sctx.effect(() => {
+  const disposers = makeBridgeRoutes(…).map((route) => sctx.get("webServer").register(route));   // :3096
+  return () => {
+    for (const dispose of disposers) dispose();
+  };
+}, "free-search: settings bridge");
 ```
 
-0.9.82 里 bridge 路由也经它登记 (`:2476`)；0.9.100 已改为直接登记，现在经它的是搜索与抓取 provider (`:3140`、`:3169`)。撞名时并不知道占着这个名字的是谁。
+dsh 的 `webServer.register` 是一个普通的表操作，返回 disposer，不挂在调用者的 fiber 上 (`packages/host/webserver/src/index.ts` 的 `register`)。现在撞名会抛错 (这正是 #173 想要的)，但第 k 条抛错时，`.map` 中断，清理函数没有返回，前 k-1 条路由就留在 webServer 上，没有人撤销。之后 free-search 再启用 (例如占用者让出了路径)，这 k-1 条会和自己上一轮留下的登记撞名，bridge 再也起不来，直到宿主重启。
 
-另外，bridge 路由在 `:3096` 仍是 `.map((route) => sctx.get("webServer").register(route))`，在 `:3064` 起的效应体里一次登记完才 `return` 清理函数。第 k 条抛错 (现在包括撞名) 时，前面已经登记的 bridge 路由不会被撤销，与 Issue 1 无关，但值得一起改。
-
-**建议修法**
-
-- 撞名时让对应的 fiber 失败，而不是复用：bridge 路由已经这样改了，搜索/抓取 provider 也可以同样去掉 `registerOnce` 里对 duplicate 的特殊处理，或只在能确认占用者就是本插件之前的登记时才复用。
-- bridge 路由逐条交给 fiber，失败时已登记的部分自动撤销：
+建议逐条交给 fiber，失败时已登记的部分随 fiber 一起撤销：
 
 ```js
 for (const route of makeBridgeRoutes(…)) {
@@ -121,6 +93,18 @@ for (const route of makeBridgeRoutes(…)) {
 }
 ```
 
-- 搜索 provider id 用带插件前缀的名字 (例如 `free-search`)，减少与别的插件撞名的机会。
+**二、搜索/抓取 provider 撞名仍被当作"复用"**
 
-如果加这个 duplicate 分支原本是为了绕开"未 dispose 的重入"，Issue 1 里的守卫改法已经覆盖了那种情形。
+`:3140`、`:3169` 仍经 `registerOnce` (`:2077-2088`) 登记，撞名时打一条 "reusing it" 的警告，返回空 disposer。
+
+#173 里的理由是：撞名通常是自己上一轮的登记。但 dsh 的 `ctx.web.registerSearchProvider` / `registerFetchProvider` 是经调用者的 `ctx.effect` 登记的，随调用者的 fiber 一起撤销 (`packages/web/web/src/index.ts` 的 `registerProvider`)。所以：
+
+- 正常重跑 (服务换实例、插件重载) 前，上一轮的 provider 已经撤销，不会撞名；
+- 没撤销就重入的情形，已经被 apply 开头的守卫挡住，走不到这里。
+
+剩下能撞上的，只有另一个插件登记了同名的 provider。读源码看 (未实际运行)：如果另一个插件已经登记了 id 为 `ddg` 的搜索 provider，free-search 会"复用"它，随后的接管 (`:3213` 起) 仍把 `web.searchProvider` 设成 `ddg`，搜索实际走的是那个插件，free-search 的设置页和引擎配置都不起作用，用户看到的只有一条警告。
+
+建议：
+
+- 去掉 `registerOnce` 里对 duplicate 的特殊处理，撞名就让 apply 失败，和 bridge 路由一样在插件列表里可见；
+- 搜索 provider 的 id 换成带插件前缀的名字 (例如 `free-search`)，减少与别的插件撞名的机会 (已经写进用户配置的 `searchProvider: ddg` 要一并迁移，`:1015` 处按 `ddg` 判断的清理逻辑也要跟着改)。

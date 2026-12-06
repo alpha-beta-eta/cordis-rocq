@@ -2,7 +2,7 @@
 
 - 包：dsh-remote 1.3.1
 - 提交到：https://github.com/flymysql/dsh-remote/issues
-- 最新核对 (2026-12-06)：npm 1.6.7；源码 flymysql/dsh-remote@049120d (2026-12-06，含 1.6.7 之后未发布的改动)
+- 最新核对 (2026-12-06)：npm 1.6.7；源码 flymysql/dsh-remote@bc5bfb9 (2026-12-06，含 1.6.7 之后未发布的改动)
 
 ---
 
@@ -66,7 +66,7 @@ ctx.inject(['webServer'], (inner) => {
 
 ## Issue 2：`skills` 服务晚于插件出现或重启过一次之后，远端 skill provider (#120) 不再登记，直到插件重启
 
-> 最新版核对：仍存在 (npm 1.6.7，源码 049120d)。
+> 最新版核对：仍存在 (npm 1.6.7，源码 bc5bfb9)。
 
 **现象**
 
@@ -113,18 +113,18 @@ ctx.inject(['skills'], (skillsCtx) => {
   const skills = skillsCtx.get('skills')
   if (typeof skills?.registerProvider !== 'function') return
   let provider
-  skillsCtx.effect(() => {
-    const unregister = skills.registerProvider((control) => {
-      provider = createRemoteSkillProvider(control, dependencies)
-      return provider
-    })
-    remoteSkills = { invalidate: () => provider?.invalidate() }
-    return () => { remoteSkills = null; unregister?.() }
+  // registerProvider 本身就绑在调用方的 fiber (这里是 skillsCtx) 上，
+  // skills 离开或插件停用时由宿主注销，不需要再包一层 effect
+  skills.registerProvider((control) => {
+    provider = createRemoteSkillProvider(control, dependencies)
+    return provider
   })
+  remoteSkills = { invalidate: () => provider?.invalidate() }
+  skillsCtx.effect(() => () => { remoteSkills = null })
 })
 ```
 
-没有 skills 服务的宿主上，这个子 fiber 只是停在 PENDING，不影响插件其余部分。`main.js` 里几处 `remoteSkills.invalidate()` 改为读这个可变引用即可。
+没有 skills 服务的宿主上，这个子 fiber 只是停在 PENDING，不影响插件其余部分。`main.js` 里几处 `remoteSkills.invalidate()` 改为读这个可变引用即可；注意 `:3990` 的 `tools/result` 监听现在是 `if (remoteSkills && …)` 时才挂，改成可变引用后要无条件挂上、在回调里再判断。
 
 读源码看，`/remote` 命令 (`main.js:4043`，`ctx.get('commands')`) 和给已有 agent 装 restrict (`:3880`，`ctx.get('agents')`) 也是 apply 时读一次的写法，commands 晚到或重启后 `/remote` 命令同样会消失 (这两处没有在真实宿主上运行)，可以一并改成 `ctx.inject` 子 fiber。
 
@@ -132,7 +132,8 @@ ctx.inject(['skills'], (skillsCtx) => {
 
 ## Issue 3：`dshRemote` 服务名与 ds-harness-remote 冲突，冲突错误被吞成警告
 
-> 最新版核对：仍存在 (npm 1.6.7，源码 049120d)。本插件这边写法未变；另一方 ds-harness-remote 已在源码里把服务名改为 `dsHarnessRemote` (liguobao/ds-harness-remote@175c14a，尚未发布，npm 0.6.9 仍用 `dshRemote`)，发布后两者不再撞名，剩下的只是冲突被吞成警告这一点。
+> 最新版核对：仍存在 (npm 1.6.7，源码 bc5bfb9)。本插件这边写法未变；另一方 ds-harness-remote 已在源码里把服务名改为 `dsHarnessRemote` (liguobao/ds-harness-remote@175c14a，尚未发布，npm 0.6.9 仍用 `dshRemote`)，发布后两者不再撞名，剩下的只是冲突被吞成警告这一点。
+> 已有相关 issue：#369 (closed，就是这次撞名：用户报 `SERVICE_PROVIDE_CONFLICT`，维护者答复为两个插件抢同一服务名，ds-harness-remote 作者回复下个版本改注册键，随后关闭)。撞名本身作者已知且已由对方改名解决，剩下的"冲突只打警告"单独不足以成条，不必提交。
 
 **现象**
 

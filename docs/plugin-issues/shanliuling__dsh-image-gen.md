@@ -9,12 +9,13 @@
 ## Issue 1：停用插件后，订阅登录的 OAuth 回调服务器仍在监听，最长 10 分钟
 
 > 最新版核对：仍存在 (npm 0.12.6，源码 9477ad9)。
+> 已有相关 issue：#53 (closed，同一个回调服务器的 IPv6/IPv4 监听问题，与生命周期无关，不是重复)。
 
 **现象**
 
 在设置里点订阅登录 (ChatGPT / Grok / Antigravity) 后，插件在固定端口上起一个本地回调服务器 (1455、56121、51121)，等浏览器回调，最长 10 分钟。这期间停用 dsh-image-gen，这个服务器不会关，端口一直被占着，回调来了仍由已停用实例的代码处理 (换 token、写凭据)。
 
-按源码推断，还有一个连带后果：停用再启用后的 10 分钟内重新发起同一家的登录，新实例的 `listen` 撞上 `EADDRINUSE`，错误被 `.catch(() => {})` 吞掉；浏览器回调落到旧服务器上，旧实例的 `pending` 表里没有新的 `state`，于是回 "login session expired; start again"，用户看到的是登录莫名失败。
+按源码推断，还有一个连带后果：停用再启用后的 10 分钟内重新发起同一家的登录，新实例的 `listen` 撞上 `EADDRINUSE`，错误被 `.catch(() => {})` 吞掉；浏览器回调落到旧服务器上，旧实例的 `pending` 表里没有新的 `state`，`completeLoginFromCallback` 抛 "login session expired; start again"，浏览器里显示插件的"登录失败，请返回设置重试"页，用户看到的是登录莫名失败。
 
 **复现**
 

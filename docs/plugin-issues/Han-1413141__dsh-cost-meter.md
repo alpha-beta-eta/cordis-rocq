@@ -48,13 +48,19 @@ const observe = (service, method = 'search') => {
 }
 ```
 
-如果还需要在 web 实例被替换时清掉对应的记录，可以在 cost-meter 自己的 `internal/service` 处理器里看到 web 换实例时调用 `observations.get(old)` 里的 `restore`，而不是把 effect 挂到对方 fiber 上。
+如果那个 effect 是为了在 web 提供者先卸载时清掉 `observations` 里对旧实例的记录，也可以保留它，但记下 `webCtx.effect(...)` 返回的 disposer，在 `:53` 的清理里一并调用。这样 cost-meter 卸载时挂在对方 fiber 上的那份也随之撤掉，不再累积：
+
+```js
+const undo = webCtx.effect(() => restore, 'cost-meter: web search observation')
+methods.set(method, () => { undo() })   // undo 会执行 restore
+```
 
 ---
 
 ## Issue 2：停用插件后 globalThis 上留下 `Symbol(dsh-cost-meter.billion-context.peers.v1)`
 
 > 最新版核对：仍存在 (npm 1.9.104，源码 15a54e1)。
+> 复核 (2026-12-06)：不建议提交。`peersKey` 单独放在 globalThis 上，正是为了在引用计数归零 (停用再启用、配置变更重载时旧实例先卸载) 之后保留握手记录，代码注释也这么写；下面的修法会让这些情形下的记录一并丢掉，与作者的意图冲突。而插件真正卸载后，留下的只是一个 Map，其中由本插件拉起的子进程的条目在子进程退出时由 `child.once('exit', done)` (`:104-106`) 删去，影响很小。
 
 **现象**
 

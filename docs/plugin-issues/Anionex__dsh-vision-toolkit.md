@@ -9,6 +9,7 @@
 ## Issue 1：与 dsh-vision-router 有 8 个同名工具，激活后在 agent 里悄悄遮住对方的全局工具
 
 > 最新版核对：仍存在 (npm 0.1.54，源码 1490743)。
+> 已有相关 issue：本仓库没有；router 仓库的 ysr666/dsh-vision-router#91 (closed) 是同一对插件在 `tool.call.toolview` 上撞键导致加载失败，router 在 #92 改用 `priority: -10` 修掉，下文浏览器端的遮蔽就是这样来的。
 
 **现象**
 
@@ -34,7 +35,7 @@ router 再启用后         8/8                 11 个                          
 本插件停用后            8/8                 0 个                                 看不见
 ```
 
-浏览器端读源码还有同样的问题 (未实际运行)：本插件以默认 priority 0 为这些名字登记 `tool.call.toolview` (`src/client/index.tsx:1596-1611`；打包产物 `lib/client.js:1229-1245`)，router 以 `priority: -10` 为其中 7 个登记同样的 key。宿主的 slot 按 priority 升序取最低的那个渲染，所以同装时本插件工具的结果由 router 的卡片渲染，本插件的 `GroundView`、`TraceView` 等不会出现，而两边的结果格式未必一致。
+浏览器端读源码还有同样的问题 (未实际运行)：本插件以默认 priority 0 为这些名字登记 `tool.call.toolview` (`src/client/index.tsx:1596-1611`；打包产物 `lib/client.js:1229-1245`)，router 以 `priority: -10` 为其中 7 个登记同样的 key (router 为避开两者撞键在 ysr666/dsh-vision-router#92 里这样改的)。宿主的 slot 按 priority 升序取最低的那个渲染，所以同装时本插件工具的结果由 router 的卡片渲染，本插件的 `GroundView`、`TraceView` 等不会出现，而两边的结果格式未必一致。
 
 **原因**
 

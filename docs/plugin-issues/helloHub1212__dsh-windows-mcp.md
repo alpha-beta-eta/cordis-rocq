@@ -68,6 +68,7 @@ for (const route of routes) {
 ## Issue 2：停用插件后，它挂在各个 agent 上的 `tools.restrict` 不撤
 
 > 最新版核对：仍存在 (npm 0.2.19，源码 334506b)。
+> 已有相关 issue：#7 / #10 (closed，`tools/change` 自触发递归留下孤儿 deny 掩码，已由 PR #6 修复；来源不同，不是重复)。
 
 **现象**
 
@@ -107,13 +108,16 @@ hook("agent/disposed", (payload) => {                            // :934
 
 **建议修法**
 
-在 `registerToolGate` 里登记一个插件级的清理，卸载时释放所有句柄：
+在 `registerToolGate` 里登记一个插件级的清理，卸载时释放所有句柄。要先关掉门控本身：`release()` 撤销限制时宿主会同步发出 `tools/change`，而本插件的 `tools/change` 监听 (`:955`) 在这时未必已经撤掉，它会调 `reapply()` 把限制重新加回去：
 
 ```js
+let disposed = false;
+// applyToAgent() 开头加一行：if (disposed) return;
 ctx.effect(() => () => {
+  disposed = true;
+  reapplyToolGate = null;
   for (const agent of [...applied.keys()]) release(agent);
   live.clear();
-  reapplyToolGate = null;
 });
 ```
 

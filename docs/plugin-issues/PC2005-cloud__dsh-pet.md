@@ -15,7 +15,7 @@
 0.4.9 (到 0.4.12 仍然如此) 在 `apply` 里登记 4 个内置语音实现 (Edge TTS、DSH 语音识别、DeepSeek TTS、DeepSeek ASR)。它们写进模块级的注册表，插件停用时不注销；再启用时 `ensure*Provider` 看到注册表里已有同 id，就跳过。结果是：
 
 - 插件停用后，这 4 个实现仍留在注册表里；
-- 再启用 (或因 `credentials`、`llm` 等 inject 的服务重启而重跑) 之后，DeepSeek TTS/ASR 取密钥用的仍是**第一次启用时**那个 `ctx` 的 `ctx.credentials`，DSH 语音识别用的仍是第一次那份 `setup.optionalService`。那个 `ctx` 已经随第一次停用 dispose，取服务时拿到的是旧实例还是抛错，取决于宿主。
+- 停用再启用之后，DeepSeek TTS/ASR 取密钥用的仍是**第一次启用时**那个 `ctx` 的 `ctx.credentials`，DSH 语音识别用的仍是第一次那份 `setup.optionalService`。那个 `ctx` 已经随第一次停用 dispose；按 Cordis 的服务解析，在已停用的 ctx 上取 inject 的服务多半会抛 `cannot get required service "credentials" in inactive context`，没有配独立 key 时 DeepSeek 语音就用不了。(因 inject 的服务重启而重跑时 apply 用的是同一个 ctx，这一条影响不到。)
 
 读源码发现，未实际运行。
 

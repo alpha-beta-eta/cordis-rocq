@@ -8,7 +8,7 @@
 
 ## Issue 1：代理还没监听完成时卸载插件，0.0.0.0 上的代理会留下来，之后还可能自动拉起公网隧道
 
-> 最新版核对：仍存在 (npm 2.13.2，源码 8953775；仓库里的 `lib/` 与 npm 包逐字相同，下文行号两边通用)。
+> 最新版核对：仍存在 (npm 2.13.2，源码 8953775；仓库里的 `lib/` 与 npm 包除换行符 (仓库是 CRLF) 外相同，下文行号两边通用)。
 
 **现象**
 
@@ -81,10 +81,11 @@ async dispose() {
 ## Issue 2：清空 cloudflaredPath 设置后，插件仍用旧路径，直到重启宿主
 
 > 最新版核对：仍存在 (npm 2.13.2，源码 8953775)。
+> 复核 (2026-12-06)：不建议提交。`cloudflaredPath` 没有设置页入口 (`setCloudflaredPath` 无人调用)，只能手改 `$DSH_HOME/dsh-pocket/settings.json`，README 里给的步骤就是改完"重启 `dsh web`"，重启后环境变量自然消失；只有改完不重启宿主、只重载插件才会碰到，影响很小。
 
 **现象**
 
-读源码发现，未实际运行。设置了 `cloudflaredPath` 后，插件把它写进 `process.env.DSH_POCKET_CLOUDFLARED`；之后用户把这个设置清空并重载插件，环境变量不会被删掉，`resolveCloudflared` 仍优先读到旧路径。如果旧路径已经不存在，隧道启动会报"`DSH_POCKET_CLOUDFLARED 指向的路径不可执行`"，而设置页里明明已经没有这个值。
+读源码发现，未实际运行。设置了 `cloudflaredPath` 后，插件把它写进 `process.env.DSH_POCKET_CLOUDFLARED`；之后用户把它从 `settings.json` 里删掉并重载插件 (不重启宿主)，环境变量不会被删掉，`resolveCloudflared` 仍优先读到旧路径。如果旧路径已经不存在，隧道启动会报"`DSH_POCKET_CLOUDFLARED 指向的路径不可执行`"，而 `settings.json` 里明明已经没有这个值。
 
 **原因**
 
@@ -121,6 +122,7 @@ if (cfPath) {
 ## Issue 3：客户端把 `connection.isLoopback` 改成 true，作用于所有页面而不只是经代理打开的页面，停用后也不还原
 
 > 最新版核对：仍存在 (npm 2.13.2，源码 8953775)。
+> 已有相关 issue：#58、#100 (closed，这段改写的来历：远程浏览器打不开设置页；#100 之后改由页内脚本补 `ownsHost`)。不是重复，正文已引用 #58、#100。
 
 **现象**
 

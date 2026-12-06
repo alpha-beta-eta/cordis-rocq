@@ -43,11 +43,11 @@ dsh 的 `webServer.register(route)` 返回一个裸的 disposer，不会自动�
     ...
   ```
 
-- `dsh/index.js:2617` (`registerConfigRoute`)：同样直接 `ctx.webServer.register({ name: 'modlens-config', ... })`。
+- `dsh/index.js:2617` (`registerConfigRoute`，函数从 `:2616` 起)：同样直接 `ctx.webServer.register({ name: 'modlens-config', ... })`。
 
-调用方在 `dsh/index.js:254-278` 的 `ctx.inject(['webServer'], (scope) => { try { ... } catch (error) { console.error(...) } })` 里，所以撞名错误只留下日志。
+调用方在 `dsh/index.js:254-277` 的 `ctx.inject(['webServer'], (scope) => { try { ... } catch (error) { console.error(...) } })` 里，所以撞名错误只留下日志。
 
-另外，`registerPasteRoute` 在 `dsh/index.js:577-583` 往插件根 ctx (`host`) 上 `host.on('llm/adapters-updated', ...)`，而这段代码在 webServer 的子 fiber 回调里执行：webServer 每重启一次，根 fiber 上就多一个监听器，旧的不会随 webServer 离开而撤掉。
+另外，`registerPasteRoute` 在 `dsh/index.js:578-583` 往插件根 ctx (`host`) 上 `host.on('llm/adapters-updated', ...)`，而这段代码在 webServer 的子 fiber 回调里执行：webServer 每重启一次，根 fiber 上就多一个监听器，旧的不会随 webServer 离开而撤掉。
 
 **建议修法**
 

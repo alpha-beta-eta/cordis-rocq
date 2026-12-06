@@ -9,6 +9,7 @@
 ## Issue 1：某条 `/dsh-market/*` 路由登记失败一次后，前面的路由泄漏，市场在宿主重启前再也装不回去
 
 > 最新版核对：部分修复 (路由部分已修：`src/routes.ts:3596-3610` 的 `registerRoute` 每登记一条就把 disposer 推进 `settledRoutes`，路由表改由 `buildRouteTable()` 构造，`:10474-10485` 抛错时倒序撤掉已登记的路由再抛出 (#1309)，npm 1.86.1 已发布。仍在的部分：这条失败路径只撤路由，前面已经做过的 `configurePersistentLog(...)` (`:700`)、`setBuildEnvSource(...)` (`:803`) 不还原，`createUpdateNotificationMonitor` (`:3388`) 在开启后台检查时已排上的计时器也不停；这些只在正常返回的那个清理函数 (`:10490-10506`) 里处理)。
+> 已有相关 issue：#1309 (closed，就是本条的路由泄漏部分，由 PR #1311 修复；剩下的部分 #1309 里没有提到，适合作为它的后续单独提交，标题需改成只讲剩下的部分)。
 
 **现象**
 
@@ -47,7 +48,7 @@ return async () => {            // :9628 起，由 index.js 里的 host.effect �
 };
 ```
 
-数组字面量求值到一半抛错时，`disposers` 根本没有赋值，`mountMarketRoutes` 也不会返回清理函数，所以外面的 `host.effect` 拿不到任何逆。`webServer.register` 返回的是普通函数，不会随 fiber 自动撤销。
+数组字面量求值到一半抛错时，`disposers` 根本没有赋值，`mountMarketRoutes` 也不会返回清理函数，所以外面的 `host.effect` 拿不到任何撤销函数。`webServer.register` 返回的是普通函数，不会随 fiber 自动撤销。
 
 现在的 `src/routes.ts:10474-10485` 已经在这条路径上撤掉路由：
 
@@ -66,7 +67,7 @@ try {
 
 **建议修法**
 
-原则是每登记一条就记下它的逆，不依赖最后的统一返回。路由这部分现在已经这样做了；剩下的是让 `catch` 分支把路由之前做过的其他设置也一并还原，例如：
+原则是每登记一条就记下它的撤销函数，不依赖最后的统一返回。路由这部分现在已经这样做了；剩下的是让 `catch` 分支把路由之前做过的其他设置也一并还原，例如：
 
 ```ts
 } catch (error) {
@@ -113,7 +114,7 @@ webStartup 重启 1 次  +1 (它会连带 webServer 重启)
 installMarketSettings(ctx, resolved);   // 用的是外层的 ctx，不是 hostCtx
 ```
 
-而 `installMarketSettings` (`src/settings.ts:184` 起) 在传入的 ctx 上开 `ctx.inject(['settings'], …)` (`:198`)。外层 `ctx` 是插件根，所以每次 webServer 换实例、回调重跑时，都会在插件根上再开一个 settings 子 fiber，旧的那个不会随 `hostCtx` 撤销。旧的子 fiber 还留着 `scope.watch(apply)`，往上一轮的 `resolved` 对象里写。官方 Desktop 分支的 `installDesktopMarketSettings(ctx)` (`src/index.ts:447`) 是同样的写法；第三方 Desktop 分支 (`:551`) 用的是 `desktopCtx`，没有这个问题。
+而 `installMarketSettings` (`src/settings.ts:184` 起) 在传入的 ctx 上开 `ctx.inject(['settings'], …)` (`:198`)。外层 `ctx` 是插件根，所以每次 webServer 换实例、回调重跑时，都会在插件根上再开一个 settings 子 fiber，旧的那个不会随 `hostCtx` 撤销。在 dsh 0.2.x 上 `settings` 服务没有 `register()`，回调在 `canRegister()` 处就返回 (每次都打一条 "has no register()" 的 warn)，所以多出来的是空的子 fiber：不改行为，但只增不减，settings 每重启一次它们全部重跑一遍 (warn 也跟着多打一遍)。在提供 `settings.register()` 的宿主上，旧的那个还会占着 `MARKET_SETTINGS_NS` 并留着 `scope.watch(apply)`，往上一轮的 `resolved` 对象里写。官方 Desktop 分支的 `installDesktopMarketSettings(ctx)` (`src/index.ts:447`) 是同样的写法；第三方 Desktop 分支 (`:551`) 用的是 `desktopCtx`，没有这个问题。
 
 **建议修法**
 

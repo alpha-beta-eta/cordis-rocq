@@ -2,13 +2,13 @@
 
 - 包：dsh-prime-memory 0.26.72
 - 提交到：https://github.com/drscrewdriver/dsh-prime-memory/issues
-- 最新核对 (2026-12-06)：npm 0.31.0；源码 drscrewdriver/dsh-prime-memory@d77aa7b (2026-12-06)。源码仓库 main 上的版本号是 0.29.5，落后于 npm 0.31.0，下面以 npm 0.31.0 判定，位置写源码 `src/` 里的 (括号里是 0.31.0 `dist/` 的行号)。
+- 最新核对 (2026-12-06)：npm 0.31.2；源码 drscrewdriver/dsh-prime-memory@a4bdfd3 (2026-12-06，`package.json` 为 0.31.1)。下面以 npm 0.31.2 判定，位置写源码 `src/` 里的 (括号里是 0.31.2 `dist/` 的行号，与 0.31.0 相同)。
 
 ---
 
 ## Issue 1：每次插件重跑都给 process 多加一个 `beforeExit` 监听器和一个 500ms 定时器，从不移除
 
-> 最新版核对：已修复 (0.29.5 起，见仓库 #51：`withFileLog` 改为具名 `onBeforeExit` 并返回 `close()`，里面 `clearInterval(timer)` + `process.off('beforeExit', onBeforeExit)` + `flushNow()`，`src/util/filelog.ts:92-111`；apply 里 `ctx.effect(() => () => fileLogger.close())`，`src/index.ts:123`。npm 0.31.0 同样如此)。不必提交。
+> 最新版核对：已修复 (0.29.5 起，见仓库 #51：`withFileLog` 改为具名 `onBeforeExit` 并返回 `close()`，里面 `clearInterval(timer)` + `process.off('beforeExit', onBeforeExit)` + `flushNow()`，`src/util/filelog.ts:92-111`；apply 里 `ctx.effect(() => () => fileLogger.close())`，`src/index.ts:126`。npm 0.31.0、0.31.2 同样如此)。不必提交。
 
 **现象**
 
@@ -75,7 +75,7 @@ ctx.effect(() => () => fileLogger.dispose());
 
 ## Issue 2：启动中途抛错时，已经起来的 Worker、嵌入子进程等不会释放
 
-> 最新版核对：仍存在 (npm 0.31.0，源码 d77aa7b)。
+> 最新版核对：仍存在 (npm 0.31.2，源码 a4bdfd3)。
 
 **现象**
 
@@ -91,7 +91,7 @@ ctx.effect(() => () => fileLogger.dispose());
 
 **原因**
 
-这些资源只由 `apply` 末尾的一个统一的 `ctx.effect` 释放 (`src/index.ts:982-1000`；0.31.0 `dist/index.js:932-956`)：
+这些资源只由 `apply` 末尾的一个统一的 `ctx.effect` 释放 (`src/index.ts:1006-1026`；`dist/index.js:932-956`)：
 
 ```js
 ctx.effect(() => () => {
@@ -106,9 +106,9 @@ ctx.effect(() => () => {
 });
 ```
 
-而它们的创建远在这之前：`downloader` 在 `src/index.ts:182` (dist `:162`)，`extAssembly` 在 `:395` (dist `:370`)，后台 Worker 在 `:658` (`createMemoryBackend`，dist `:630`)。中间还有十几处 `await` (`roomRegistry.init()`、`memorySources.init()`、`skillStore.init()`、`recallUsage.init()`、`recallFeedback.init()`、`mdLedger.init()` 等，dist `:635-700`) 和 `registerMemoryTools` (`src/index.ts:879`，dist `:850`)，任何一处抛错，末尾那个 effect 都还没有登记。`db.close` 在 `src/index.ts:220` (dist `:194`) 单独提前登记了，所以数据库连接没有这个问题，注释里也说明了这样做的意图。
+而它们的创建远在这之前：`downloader` 在 `src/index.ts:185` (dist `:162`)，`extAssembly` 在 `:400` (dist `:370`)，后台 Worker 在 `:682` (`createMemoryBackend`，dist `:630`)。中间还有十几处 `await` (`roomRegistry.init()`、`memorySources.init()`、`skillStore.init()`、`recallUsage.init()`、`recallFeedback.init()`、`mdLedger.init()` 等，dist `:635-700`) 和 `registerMemoryTools` (`src/index.ts:903`，dist `:850`)，任何一处抛错，末尾那个 effect 都还没有登记。`db.close` 在 `src/index.ts:225` (dist `:194`) 单独提前登记了，所以数据库连接没有这个问题，注释里也说明了这样做的意图。
 
-另外，`commands` 子 fiber 里惰性打开的只读连接 (`src/index.ts:227-235`；dist `:199-210`) 从不关闭：
+另外，`commands` 子 fiber 里惰性打开的只读连接 (`src/index.ts:230-238`；dist `:199-210`) 从不关闭：
 
 ```js
 ctx.inject?.(['commands'], (scope) => {

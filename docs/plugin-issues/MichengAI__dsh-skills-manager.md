@@ -12,7 +12,7 @@
 
 **现象**
 
-在技能管理界面添加或刷新一个 Git 仓库后，插件在后台起 `git init/fetch/...` 子进程。这时停用 dsh-skills-manager (或它 inject 的 `connection`、`skills`、`tools`、`sessions` 任一服务重启导致插件重载)，这些 Git 子进程不会被结束，会一直跑到完成或超时 (默认 900 秒)；完成后已卸载实例的代码还会接着把暂存目录挪进缓存、改写 `repositories.json`。如果新实例这时也在刷新同一个仓库，两个实例各自的串行队列会同时写这个状态文件。
+在技能管理界面添加或刷新一个 Git 仓库后，插件在后台起 `git init/fetch/...` 子进程。这时停用 dsh-skills-manager (或它 inject 的 `skills`、`tools`、`sessions` 任一服务重启导致插件重载)，这些 Git 子进程不会被结束，会一直跑到完成或超时 (默认 900 秒)；完成后已卸载实例的代码还会接着把暂存目录挪进缓存、改写 `repositories.json`。如果新实例这时也在刷新同一个仓库，两个实例各自的串行队列会同时写这个状态文件。
 
 读源码发现，未实际运行。
 
@@ -37,7 +37,7 @@ const timer = setTimeout(() => {
 }, timeoutMs);
 ```
 
-整个拉取由 `fetchGitRepository` (`src/repository-git.ts:481` 起，总超时 `options.timeoutMs ?? 900_000`) 串起多次 `runGit`，入口是路由处理器 (`src/index.ts:686-829` 一组 `/repositories/*` 路由) 调用的 `repositories.refresh/add/install` (`src/repositories.ts:712`、`:746-764`、`:1013`)。这条链上没有任何东西接到插件的生命周期上：没有 `AbortSignal`，子进程也没有登记到 `ctx.effect`。
+整个拉取由 `fetchGitRepository` (`src/repository-git.ts:481` 起，总超时 `options.timeoutMs ?? 900_000`) 串起多次 `runGit`，入口是 `/repositories/refresh` 路由 (`src/index.ts:734-737`) 调用的 `repositories.refresh` (`src/repositories.ts:746-800`，`:764` 调 `fetchGitRepository`)；界面上添加仓库时先 `add` 再立刻 `refresh` (`src/repository-ui.ts:1362`)，`add` 本身只用 `probeGitRemote` (`src/repositories.ts:717`，30 秒超时) 探一次连通性。这条链上没有任何东西接到插件的生命周期上：没有 `AbortSignal`，子进程也没有登记到 `ctx.effect`。
 
 **建议修法**
 
