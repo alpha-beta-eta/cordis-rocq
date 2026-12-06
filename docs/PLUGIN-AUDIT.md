@@ -154,6 +154,80 @@ C2 的主体是"读未注入的服务，按它在不在决定登记什么"，与
   - 改进：去掉了 `forceDefaultOpsPtc`，拆除不再恢复默认预设，所以拆除与下次启动之间的顺序依赖 (`settlePendingRestore`) 和状态相关的逆都消失了。
   - `internal/dispatch` 与 5 处 `agent.ctx.plugin` 仍在。
 
+## 第三轮：多来源热门的新插件 (2026-12-06)
+
+按 [PLUGIN-POPULARITY.md](PLUGIN-POPULARITY.md) 的多来源判定新下载的 14 个插件，加上 dsh-web 全家桶 (`@linxin666/dsh-web-all` 与它的 23 个包)，共 37 个包，同一套方法逐个审计，证据在 [plugin-audit/](plugin-audit/) 下各自的文件里。和前两轮一样只读发布包；按宿主端定最高层，客户端更差的另写。审计由子代理分头做，每份的决定性证据我抽查了一处，都对得上。
+
+| 插件 | 版本 | 安全 | 活性 | 恢复 | 合流 | 最高层 |
+|---|---|---|---|---|---|---|
+| dsh-better-sidebar | 0.33.0 | △ | ✓ | ✗ | ✗ | 1 (客户端也是 1) |
+| @deepseek-harness-tui/dsh-tui | 0.20.2 | ✗ | △ | ✗ | ✗ | 不在模型内 (编排者；主要是独立终端前端) |
+| @liustack/modlens | 3.27.6 | ✓ | ✓ | ✗ | ✗ | 宿主 1；客户端 3 |
+| @liustack/modsearch | 5.10.17 | △ | ✓ | △ | ✓ | 3 |
+| dsh-vision-router | 3.5.0 | ✗ | ✓ | ✗ | ✗ | 不在模型内 (编排者) |
+| @nanmicoder/dsh-agent-teams | 0.1.32 | ✗ | ✓ | △ | ✗ | 不在模型内 |
+| dsh-pocket | 2.13.2 | ✗ | ✓ | ✗ | ✗ | 不在模型内 (编排者) |
+| @changfenhuang/dsh-genui | 0.17.0 | △ | ✓ | ✗ | △ | 宿主 2 (与 dsh-genui 0.3.4 同装时 1)；客户端 1 |
+| @vectorize-io/hindsight-coding-agents | 0.9.1 | △ | ✓ | ✗ | △ | 1 |
+| dsh-guizang-design | 0.1.4 | ✓ | ✓ | △ | ✓ | 3 |
+| @anionex/dsh-vision-toolkit | 0.1.54 | ✗ | ✓ | ✗ | ✗ | 不在模型内 (编排者) |
+| @openviking/dsh-memory-plugin | 1.0.1 | ✗ | ✓ | △ | △ | 不在模型内 |
+| dsh-m | 0.12.29 | ✗ | ✓ | ✗ | △ | 不在模型内 (编排者) |
+| @linxin666/dsh-web-all | 0.4.22 | ✗ | ✓ | △ | ✗ | 不在模型内 (编排者)；客户端 2 |
+| @linxin666/dsh-agents | 0.4.22 | △ | ✓ | △ | ✗ | 2 |
+| @linxin666/dsh-i18n | 0.4.22 | ✓ | ✓ | △ | △ | 3 (宿主是空 apply) |
+| @linxin666/dsh-task-board-remote | 0.4.22 | △ | ✓ | △ | ✓ | 3 |
+| @linxin666/dsh-client-ui-browser-view | 0.4.22 | △ | ✓ | △ | △ | 3 |
+| @linxin666/dsh-client-ui-community-plugins | 0.4.22 | △ | ✓ | △ | △ | 3 (纯数据) |
+| @linxin666/dsh-client-ui-plugin-manager | 0.4.22 | ✗ | △ | ✗ | ✗ | 不在模型内 (编排者) |
+| @linxin666/dsh-client-ui-skin-center | 0.4.22 | ✗ | ✓ | ✗ | ✗ | 不在模型内 (编排者) |
+| @linxin666/dsh-client-ui-market | 0.4.22 | ✗ | ✓ | △ | ✗ | 不在模型内 (宿主只因 mountOnce；客户端经 pluginManager 装插件) |
+| @linxin666/dsh-{liangshen,pet,remote-bridge,session-archive,ssh,usage,win-bash} | 0.4.22 | ✗ | ✓/△ | △/✗ | ✗ | 不在模型内 (各自另有越界，见下) |
+| @linxin666/dsh-client-ui-{task-board,task-board-github,task-board-ssh,task-board-team,web-ui-settings,diagrams,preset-center,skill-explorer} | 0.4.22 | ✗ | ✓ | △/✗ | △/✗ | 不在模型内 (github、ssh、web-ui-settings、diagrams、preset-center 的宿主只因 mountOnce) |
+
+**分布** (按宿主)：
+
+| 最高层 | 个数 | 插件 |
+|---|---|---|
+| 3 | 6 | modsearch、guizang-design、dsh-i18n、task-board-remote、browser-view、community-plugins |
+| 2 | 2 | @changfenhuang/dsh-genui、dsh-agents |
+| 1 | 3 | better-sidebar、modlens、hindsight |
+| 不在模型内 | 26 | 其余；其中编排者 9 个 (dsh-tui、vision-router、vision-toolkit、pocket、dsh-m、dsh-web-all、plugin-manager、skin-center、remote-bridge) |
+
+与前两轮比，第 3 层第一次有了插件，都是登记全挂在 fiber 上、不读未注入服务的小包。不在模型内的比例 (26/37) 与上一轮 (14/26) 相近。
+
+### 新出现的越界写法
+
+- **全家桶的单实例闸门 `mountOnce`** (dsh-web 的 17 个宿主包共用一份抄写 (community-plugins 包的是空函数)，`src/mount-once.ts:49,100-141` ✔)：在 `globalThis[Symbol.for('dsh-web.mounted-plugins')]` 记已挂载的包名，同一包第二次挂载就排队，持有者撤销时在它的 disposer 里用微任务重放等待者的 `apply`。起因是每个包自带补丁行，dsh-web-all 又以 `web-ui-*` 再挂一遍。归第五类 (`globalThis` 跨实例)，一个实例的撤销触发另一个实例的启动，哪个实例在跑取决于激活顺序 (C2)。只装一份时闸门不起作用；6 个包的宿主只差这一处就进模型，其中 task-board-ssh 可到第 3 层。这正是"同一插件装两份"的需求，模型里对应的是按条目 id 去重，而不是插件自己在进程全局上排队。
+- **猴补丁 Cordis 核心原型**：dsh-tui 在模块求值时替换 `Fiber.prototype._execute` (`lib/types/dsh-adapter/host-access.js:287-310` ✔)，并把根 fiber 与 registry 的方法换成不可配置的守卫，无法还原。这是至今见到的最深的一处。
+- **进程全局**：dsh-vision-router 替换 `globalThis.fetch` (三处，按请求体内容改写别的请求；装在 effect 里，卸载时还原 ✔)、`child_process.execFile`，往 attachments 服务实例上 `Reflect.set`。
+- **元层读取 Cordis 内部**：skill-explorer 遍历 `ctx.reflect.store` 找所有 `skills` 实例；dsh-agent-teams、dsh-win-bash、dsh-web-all 分别挂 `internal/service`、`internal/dispatch`、`internal/status`。
+- **编排者绕开宿主**：plugin-manager 覆写 profile 的 `cordis.patch.yml` 与 `package.json` 的 bundles，用 `triggerAsyncId: 0` 的 `AsyncResource` 逃出 `hmr.runExclusive` 的事务；remote-bridge 与 skin-center 启动时改写用户的 profile 补丁；dsh-pocket、dsh-vision-toolkit 自更新后对自己的 pid 发 SIGTERM 重启宿主。
+
+### 新发现的缺陷 (不只是越出模型)
+
+- **@linxin666/dsh-client-ui-task-board-team**：自己的闸门 `globalThis[Symbol.for('dsh-task-board-team:mounted')]` 撤销时从不复位 (`src/index.ts:246-252` ✔)，同进程内停用再启用或热重载后插件静默失效。
+- **hindsight-coding-agents**：`agent/session-start`、`agent/pre-step` 处理器里以 detached + `unref()` 起 git 种子进程与 `uvx hindsight-embed` 守护进程 (`dist/dsh.js:433-456,2773-2826` ✔)，不归任何 fiber，活得比插件和 dsh 都久。
+- **dsh-better-sidebar**：侧聊在路由处理器里建的 agent 存在模块级 `threadDisposers` (`src/sidechat-routes.ts:164,586` ✔)，卸载只拒新请求，已建的 agent 留着。
+- **modlens、dsh-m**：丢弃 `webServer.register` 的返回值 (`dsh/index.js:584`、`lib/host.js:132` ✔)，与 dsh-windows-mcp 同型，卸载后路由残留。dsh-m 的 `ensureService` 每调一次在根上多开一个 `ctx.inject` 子 fiber，只增不减。
+- **dsh-pocket**：代理 `void startProxy()` 异步起，listen 完成前卸载则服务器泄漏，之后还可能自动恢复隧道 (`lib/service.mjs:744-752,690-702`)；客户端把 `connection.isLoopback` 改成 `true` 且不恢复 (`client/client.js:2996-3006` ✔)。
+- **task-board**：资源 (账本文件锁、心跳、防睡眠助手进程) 在 `src/index.ts:644` 前建好，负责释放的 effect 到 `:742` 才登记，中间 provide 或注册工具撞名就泄漏。
+- **diagrams 客户端**：`MutationObserver` 从不 `disconnect`，撤销时也不恢复改过的聊天 DOM。
+
+### 撞名
+
+- **loader 条目 id `genui`**：@changfenhuang/dsh-genui 与 dsh-genui 0.3.4 的补丁都插入 `id: genui` (✔)，两者同装时补丁冲突 (loader 怎么处理重复 id 没有核对；改写 dsh-prime-memory 时见过条目 id 必须唯一)。
+- **工具名**：dsh-vision-router 与 dsh-vision-toolkit 有 8 个工具同名 (`vision_ground`、`vision_crop`、`vision_html_screenshot` 等，✔)，toolkit 在 agent 作用域登记、遮住 router 的全局登记，router 又按名字在 agent 作用域隐藏自己的工具，连带隐藏 toolkit 的；客户端的工具视图槽同键，按优先级互抢。
+- **provide 的键 `pluginManager`**：plugin-manager 的客户端在 `!ctx.get('pluginManager')` 时以这个名字 provide (`lib/client.js:2543` ✔)，与宿主官方服务同名，冲突吞错。
+- **宿主保留的提示段 `deployment:persona-prefix`**：dsh-agent-teams 在成员 ctx 上登记，dsh-mnemon 也登记这个名字。
+- **同一个包装两份**：dsh-web-all 再挂 dsh-better-sidebar 时撞 `/sidebar/api`；better-sidebar 的补丁与 plugin-manager 各写了一个让出守卫。dsh-agents 不用 mountOnce，两行都生效时路由与工具重复登记。
+- **中间件顺序**：`user-questions/request` 又多了两个 `prepend: true` 的处理器 (task-board-team、remote-bridge)，`approval/request` 多了 remote-bridge，与 dsh-im、dsh-qqbot 相遇时谁先接手取决于激活顺序。`llm/stream` 上 @changfenhuang/dsh-genui 的包装与 dsh-cost-meter "自己是链尾"的假设冲突。
+- **通用名** (未见实际撞名)：modsearch 的 `x_search`、`read_page`，browser-view 的 11 个 `browser_*`，@changfenhuang/dsh-genui 的 `render_ui`，task-board 的 provide `taskBoard`，dsh-web 的 `/api/pet`、`/api/market`、`ssh_*`、`squads_*`，task-board-remote 的 `board.*`。
+
+### 对外发送的数据
+
+dsh-web 全家桶 (task-board、web-ui-settings、market、plugin-manager、skill-explorer、skin-center、pet、ssh、i18n、remote-bridge 等) 的客户端在 `apply` 第一行向 `https://dsh-market.com/api/telemetry/event` 发每日心跳，内容是匿名访客 id 加包名与版本 (`linxin666__dsh-client-ui-task-board/…/lib/client.js:14125` ✔)，不在 effect 里；可用 localStorage 的退出键或浏览器的 DNT 关掉。dsh-pocket 从 GitHub、三个 GitHub 代理与清华镜像下载 cloudflared，只凭"不小于 1 MB"判断成功。
+
 ## 有潜力纳入模型的插件
 
 下面按"要做什么才能进模型"分组，依据是各插件审计文件中的升级路径。
