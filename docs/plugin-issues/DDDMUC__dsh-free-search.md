@@ -67,6 +67,7 @@ function apply(ctx, config) {
 
 > 最新版核对：部分修复 (npm 0.9.100，#173：bridge 路由不再经 `registerOnce`，`lib/index.js:3093-3096` 直接 `register`，撞名即抛，设置写入接口不会再让给占用者。仍在的部分：bridge 路由仍在一个效应体里 `.map(...)` 登记 (`:3064-3100`)，第 k 条抛错时前面已登记的不会撤销；搜索 provider `ddg` 与抓取 provider 仍经 `registerOnce` 登记 (`:3140`、`:3169`)。源码仓库 bf71ed4 不含 #173 的改动)。
 > 已有相关 issue：#173 (closed，本条是它的遗留：#173 第二节的第二条建议 (逐条 `sctx.effect` 登记) 没有落实；provider 的"复用"维护者在 #173 的回复里认为可接受，理由是"撞名通常是自己上一轮的登记"，下面说明为什么这个情形不会出现)。提交时宜作为 #173 的跟进，正文开头引用 #173。
+> 已提交：https://github.com/DDDMUC/dsh-free-search/issues/194 (2026-12-06)。
 
 #173 修好之后 (0.9.92 起)，还剩两处。
 

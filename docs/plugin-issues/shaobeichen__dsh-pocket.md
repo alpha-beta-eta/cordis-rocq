@@ -9,6 +9,7 @@
 ## Issue 1：代理还没监听完成时卸载插件，0.0.0.0 上的代理会留下来，之后还可能自动拉起公网隧道
 
 > 最新版核对：仍存在 (npm 2.13.2，源码 8953775；仓库里的 `lib/` 与 npm 包除换行符 (仓库是 CRLF) 外相同，下文行号两边通用)。
+> 已提交：https://github.com/shaobeichen/dsh-pocket/issues/254 (2026-12-06)。
 
 **现象**
 
@@ -82,6 +83,7 @@ async dispose() {
 
 > 最新版核对：仍存在 (npm 2.13.2，源码 8953775)。
 > 复核 (2026-12-06)：不建议提交。`cloudflaredPath` 没有设置页入口 (`setCloudflaredPath` 无人调用)，只能手改 `$DSH_HOME/dsh-pocket/settings.json`，README 里给的步骤就是改完"重启 `dsh web`"，重启后环境变量自然消失；只有改完不重启宿主、只重载插件才会碰到，影响很小。
+> 不提交：复核驳倒，见上。
 
 **现象**
 
@@ -123,6 +125,7 @@ if (cfPath) {
 
 > 最新版核对：仍存在 (npm 2.13.2，源码 8953775)。
 > 已有相关 issue：#58、#100 (closed，这段改写的来历：远程浏览器打不开设置页；#100 之后改由页内脚本补 `ownsHost`)。不是重复，正文已引用 #58、#100。
+> 已提交：https://github.com/shaobeichen/dsh-pocket/issues/255 (2026-12-06)。
 
 **现象**
 

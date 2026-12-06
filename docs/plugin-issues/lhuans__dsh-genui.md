@@ -9,6 +9,7 @@
 ## Issue 1：与 @changfenhuang/dsh-genui 同装时，loader 条目 id 都是 `genui`，后装的那个悄悄取代先装的
 
 > 最新版核对：仍存在 (npm 0.3.4，源码 a4a5809；两边的 `cordis.patch.yml` 都还是 `id: genui`)。
+> 已提交：https://github.com/lhuans/dsh-genui/issues/32 (2026-12-06)。
 
 **现象**
 
@@ -66,6 +67,7 @@ npm 上另有一个插件 `@changfenhuang/dsh-genui` (https://github.com/omdsh-d
 
 > 最新版核对：仍存在 (npm 0.3.4，源码 a4a5809；源码仓库落后于 npm，以 npm 0.3.4 为准)。
 > 已有相关 issue：#31 (open，2026-12-03 别的用户报的同一现象：隐藏按钮、选档位后重启丢失；原因推测为 volatile 字段不从 patch 取值，与实际不符)。宜改为在 #31 下补充评论，给出下面的原因与修法，而不是另开 issue。
+> 已提交：作为评论补在已有的 #31 下 (https://github.com/lhuans/dsh-genui/issues/31#issuecomment-7456783710)，2026-12-06。
 
 **现象**
 

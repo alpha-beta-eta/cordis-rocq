@@ -76,6 +76,7 @@ ctx.effect(() => () => fileLogger.dispose());
 ## Issue 2：启动中途抛错时，已经起来的 Worker、嵌入子进程等不会释放
 
 > 最新版核对：仍存在 (npm 0.31.2，源码 a4bdfd3)。
+> 已提交：https://github.com/drscrewdriver/dsh-prime-memory/issues/65 (2026-12-06)。
 
 **现象**
 

@@ -67,6 +67,7 @@ ctx.inject(['webServer'], (inner) => {
 ## Issue 2：`skills` 服务晚于插件出现或重启过一次之后，远端 skill provider (#120) 不再登记，直到插件重启
 
 > 最新版核对：仍存在 (npm 1.6.7，源码 bc5bfb9)。
+> 已提交：https://github.com/flymysql/dsh-remote/issues/386 (2026-12-06)。
 
 **现象**
 
@@ -134,6 +135,7 @@ ctx.inject(['skills'], (skillsCtx) => {
 
 > 最新版核对：仍存在 (npm 1.6.7，源码 bc5bfb9)。本插件这边写法未变；另一方 ds-harness-remote 已在源码里把服务名改为 `dsHarnessRemote` (liguobao/ds-harness-remote@175c14a，尚未发布，npm 0.6.9 仍用 `dshRemote`)，发布后两者不再撞名，剩下的只是冲突被吞成警告这一点。
 > 已有相关 issue：#369 (closed，就是这次撞名：用户报 `SERVICE_PROVIDE_CONFLICT`，维护者答复为两个插件抢同一服务名，ds-harness-remote 作者回复下个版本改注册键，随后关闭)。撞名本身作者已知且已由对方改名解决，剩下的"冲突只打警告"单独不足以成条，不必提交。
+> 不提交：与 #369 重复，对方 ds-harness-remote 已在源码改名。
 
 **现象**
 

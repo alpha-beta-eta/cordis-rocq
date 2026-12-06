@@ -9,6 +9,7 @@
 ## Issue 1：停用插件后 /modlens/paste、/modlens/config 仍由旧实例应答，再启用时新路由注册不上
 
 > 最新版核对：仍存在 (npm 3.27.6，源码 f5d3d0d；仓库里的 `dsh/index.js` 与 npm 包里的逐字相同，下文行号两边通用)。
+> 已提交：https://github.com/liustack/modlens/issues/136 (2026-12-06)。
 
 **现象**
 

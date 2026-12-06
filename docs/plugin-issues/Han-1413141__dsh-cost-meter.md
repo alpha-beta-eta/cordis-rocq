@@ -9,6 +9,7 @@
 ## Issue 1：每次重载 cost-meter，web 服务提供者的 fiber 上都多留两个还原 effect
 
 > 最新版核对：仍存在 (npm 1.9.104，源码 15a54e1)。代码从 `lib/native-search-billing.js` 挪到了 `lib/native-search-hooks.js`，写法不变。
+> 已提交：https://github.com/Han-1413141/dsh-cost-meter/issues/643 (2026-12-06)。
 
 **现象**
 
@@ -61,6 +62,7 @@ methods.set(method, () => { undo() })   // undo 会执行 restore
 
 > 最新版核对：仍存在 (npm 1.9.104，源码 15a54e1)。
 > 复核 (2026-12-06)：不建议提交。`peersKey` 单独放在 globalThis 上，正是为了在引用计数归零 (停用再启用、配置变更重载时旧实例先卸载) 之后保留握手记录，代码注释也这么写；下面的修法会让这些情形下的记录一并丢掉，与作者的意图冲突。而插件真正卸载后，留下的只是一个 Map，其中由本插件拉起的子进程的条目在子进程退出时由 `child.once('exit', done)` (`:104-106`) 删去，影响很小。
+> 不提交：复核驳倒，见上。
 
 **现象**
 

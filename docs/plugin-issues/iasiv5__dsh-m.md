@@ -9,6 +9,7 @@
 ## Issue 1：停用后 /dshm 路由仍由旧实例应答，再启用时路由注册失败 (duplicate exact route)
 
 > 最新版核对：仍存在 (npm 0.12.29，源码 23de747)。
+> 已提交：https://github.com/iasiv5/dsh-m/issues/93 (2026-12-06)。
 
 **现象**
 
@@ -76,6 +77,7 @@ ctx.inject(['webServer'], (c) => {
 ## Issue 2：`ensureService` 每次调用都在插件根上新开一个 `ctx.inject(['pluginManager'])` 子 fiber，只增不减
 
 > 最新版核对：仍存在 (npm 0.12.29，源码 23de747)。
+> 暂不提交：只在 pluginManager 缺席时累积，读源码发现，影响很小。
 
 **现象**
 

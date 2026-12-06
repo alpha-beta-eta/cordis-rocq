@@ -9,6 +9,7 @@
 ## Issue 1：`/api/dsh-context/*` 路由登记失败时异常被吞掉，那条接口悄悄缺席，插件仍显示正常
 
 > 最新版核对：仍存在 (npm 0.91.0，源码 91149d4)。
+> 已提交：https://github.com/bowenliang123/dsh-context/issues/291 (2026-12-06)。
 
 **现象**
 

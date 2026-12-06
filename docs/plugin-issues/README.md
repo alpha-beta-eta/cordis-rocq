@@ -67,6 +67,16 @@
 | [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 5 | 仍存在 | — | remote-bridge 停用或卸载后，主机防火墙里的放行规则留着 |
 | [zhu1090093659/dsh-web](zhu1090093659__dsh-web.md) | 6 | 仍存在 | — | session-archive 停用时，正在进行的自动归档/删除周期不会中止，停用后仍可能删除会话 |
 
+## 提交情况 (2026-12-06)
+
+提交前对活跃仓库的每条再做了一次独立复核 (源码刷新到当天 HEAD)，改正了几处建议修法与夸大的描述，并查了重复。结果：
+
+- **已提交 16 条新 issue**，另在 lhuans/dsh-genui#31 下补了一条评论，两个 genui 的 issue 互相加了链接。各条的地址记在对应草稿的状态行下 (`> 已提交：`)。free-search、onebot 两条写成 #173、#37 的后续。
+- **不提交**：dsh-remote 的 `dshRemote` 撞名 (与 #369 重复)；cost-meter 的 `globalThis` 槽、pocket 的环境变量 (复核驳倒)。
+- **暂不提交**：dsh-market 的空 fiber 累积、dsh-m 的 `ensureService` (影响很小)；vision-router 的同名工具 (维护者有意共存，见其 #92、PR #762)。
+- **待定 9 条**：dsh-web 的 6 条、dsh-market 的 #1309 遗留、wallpaper-engine 的 `/diag`、vision-toolkit 的同名工具。这几个仓库的模板要求在最新版上实际复现 (dsh-web 还要截图与冒烟测试)，这几条只在旧版上复现过或只读了源码，不能如实勾选，需要先在最新版上复现。
+- 此前 (11-26 起) 已用同一账号提过 9 条，其中 8 条已被修复关闭，DeepSeek-Balance-Whale-Widget#358 仍开着。
+
 ## 仓库活跃度 (2026-12-06，GitHub API)
 
 看的是：是否归档、是否开着 issues、最近推送、近 90 天外部 issue 的回复与关闭情况 (每个仓库取最近 50 条)、外部 PR 的合并情况。31 个仓库都没有归档，都开着 issues。workbuddy、mobile-plugin 已无可提交的，没有查。

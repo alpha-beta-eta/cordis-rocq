@@ -9,6 +9,7 @@
 ## Issue 1：与 npm 上另一个 dsh-genui (lhuans/dsh-genui) 同装时，loader 条目 id 都是 `genui`，后装的那个悄悄取代先装的
 
 > 最新版核对：仍存在 (npm 0.17.0，源码 dbc4d87；两边的 `cordis.patch.yml` 都还是 `id: genui`，lhuans/dsh-genui 那边也没改)。
+> 已提交：https://github.com/omdsh-dev/dsh-genui/issues/490 (2026-12-06)。
 
 **现象**
 

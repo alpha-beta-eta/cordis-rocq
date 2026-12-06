@@ -69,6 +69,7 @@ for (const route of routes) {
 
 > 最新版核对：仍存在 (npm 0.2.19，源码 334506b)。
 > 已有相关 issue：#7 / #10 (closed，`tools/change` 自触发递归留下孤儿 deny 掩码，已由 PR #6 修复；来源不同，不是重复)。
+> 已提交：https://github.com/helloHub1212/dsh-windows-mcp/issues/26 (2026-12-06)。
 
 **现象**
 

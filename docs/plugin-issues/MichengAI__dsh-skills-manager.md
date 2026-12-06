@@ -9,6 +9,7 @@
 ## Issue 1：停用插件时，正在进行的 Git 拉取不会中止，最长再跑 15 分钟并继续写磁盘
 
 > 最新版核对：仍存在 (npm 1.5.7，源码 fec8c69)。
+> 已提交：https://github.com/MichengAI/dsh-skills-manager/issues/106 (2026-12-06)。
 
 **现象**
 
