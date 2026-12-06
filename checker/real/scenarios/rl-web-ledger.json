@@ -1,0 +1,311 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "entries",
+  "match": "task-board",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board",
+  "label": "装上后",
+  "errorChars": 160
+ },
+ {
+  "op": "tools",
+  "names": [
+   "task_board_list",
+   "task_board_get",
+   "task_board_create",
+   "task_board_update",
+   "task_board_set_parent",
+   "task_board_run",
+   "task_board_manage",
+   "task_board_schedule"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "fds",
+  "match": "task-board",
+  "label": "装上后"
+ },
+ {
+  "op": "stat",
+  "path": "$DSH_HOME/task-board/ledger-v2.lock",
+  "label": "装上后"
+ },
+ {
+  "op": "proc",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "ui-task-board"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board",
+  "label": "对照: 正常停用后",
+  "errorChars": 160
+ },
+ {
+  "op": "tools",
+  "names": [
+   "task_board_list",
+   "task_board_get",
+   "task_board_create",
+   "task_board_update",
+   "task_board_set_parent",
+   "task_board_run",
+   "task_board_manage",
+   "task_board_schedule"
+  ],
+  "label": "对照: 正常停用后"
+ },
+ {
+  "op": "fds",
+  "match": "task-board",
+  "label": "对照: 正常停用后"
+ },
+ {
+  "op": "stat",
+  "path": "$DSH_HOME/task-board/ledger-v2.lock",
+  "label": "对照: 正常停用后"
+ },
+ {
+  "op": "proc",
+  "label": "对照: 正常停用后"
+ },
+ {
+  "op": "enable",
+  "id": "ui-task-board"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board",
+  "label": "对照: 再启用后",
+  "errorChars": 160
+ },
+ {
+  "op": "tools",
+  "names": [
+   "task_board_list",
+   "task_board_get",
+   "task_board_create",
+   "task_board_update",
+   "task_board_set_parent",
+   "task_board_run",
+   "task_board_manage",
+   "task_board_schedule"
+  ],
+  "label": "对照: 再启用后"
+ },
+ {
+  "op": "fds",
+  "match": "task-board",
+  "label": "对照: 再启用后"
+ },
+ {
+  "op": "stat",
+  "path": "$DSH_HOME/task-board/ledger-v2.lock",
+  "label": "对照: 再启用后"
+ },
+ {
+  "op": "proc",
+  "label": "对照: 再启用后"
+ },
+ {
+  "op": "disable",
+  "id": "ui-task-board"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "squatTool",
+  "name": "task_board_update"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "task_board_update"
+  ],
+  "label": "占位后"
+ },
+ {
+  "op": "enable",
+  "id": "ui-task-board"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board",
+  "label": "工具名被占时启用",
+  "errorChars": 1200
+ },
+ {
+  "op": "tools",
+  "names": [
+   "task_board_list",
+   "task_board_get",
+   "task_board_create",
+   "task_board_update",
+   "task_board_set_parent",
+   "task_board_run",
+   "task_board_manage",
+   "task_board_schedule"
+  ],
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "fds",
+  "match": "task-board",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "stat",
+  "path": "$DSH_HOME/task-board/ledger-v2.lock",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "proc",
+  "label": "工具名被占时启用"
+ },
+ {
+  "op": "disable",
+  "id": "ui-task-board"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1500
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board",
+  "label": "失败后停用",
+  "errorChars": 160
+ },
+ {
+  "op": "tools",
+  "names": [
+   "task_board_list",
+   "task_board_get",
+   "task_board_create",
+   "task_board_update",
+   "task_board_set_parent",
+   "task_board_run",
+   "task_board_manage",
+   "task_board_schedule"
+  ],
+  "label": "失败后停用"
+ },
+ {
+  "op": "fds",
+  "match": "task-board",
+  "label": "失败后停用"
+ },
+ {
+  "op": "stat",
+  "path": "$DSH_HOME/task-board/ledger-v2.lock",
+  "label": "失败后停用"
+ },
+ {
+  "op": "proc",
+  "label": "失败后停用"
+ },
+ {
+  "op": "wait",
+  "ms": 35000
+ },
+ {
+  "op": "stat",
+  "path": "$DSH_HOME/task-board/ledger-v2.lock",
+  "label": "停用 35 秒后 (心跳 30 秒)"
+ },
+ {
+  "op": "unsquatTool",
+  "name": "task_board_update"
+ },
+ {
+  "op": "enable",
+  "id": "ui-task-board"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board",
+  "label": "撤掉占位再启用",
+  "errorChars": 1200
+ },
+ {
+  "op": "tools",
+  "names": [
+   "task_board_list",
+   "task_board_get",
+   "task_board_create",
+   "task_board_update",
+   "task_board_set_parent",
+   "task_board_run",
+   "task_board_manage",
+   "task_board_schedule"
+  ],
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "fds",
+  "match": "task-board",
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "stat",
+  "path": "$DSH_HOME/task-board/ledger-v2.lock",
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "proc",
+  "label": "撤掉占位再启用"
+ },
+ {
+  "op": "done"
+ }
+]

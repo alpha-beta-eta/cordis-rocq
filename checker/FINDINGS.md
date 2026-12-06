@@ -700,6 +700,20 @@ run.sh 杀掉宿主进程树后    deepen.js 仍在 (之后它的请求连不上
 
 驱动为此新增 `toolCall`、`toolOwner`、`agentSay` (同时记下这一轮的会话事件与 `agent/error`)、`stubServer`/`stubRequests`，`agentCreate` 可以给 `cwd`、`provider`、`model`。
 
+## 提交 issue 前在最新版上的复现 (2026-12-06)
+
+几个插件仓库的 issue 模板要求在最新版上实测，于是把待提交的几条在当天的 npm 最新版上重跑。dsh-web 一族用 `sh real/run-recheck-web.sh <team|ledger|agents|archive|archive-ctl|archive-late>` (dsh-host-alpha，0.2.3-alpha.4)，其余用 `sh real/run-recheck-misc.sh <vision|wallpaper|market>` (0.2.2-rc.5)；场景由 `make-recheck-web.mjs`、`make-recheck-misc.mjs` 生成，驱动为此新增 `stat`、`fds`、`sessionArchive`、`archiveSeed`、`sessionFiles`、`fillDirs`、`waitJsonTime`、`waitUnarchived`、`readJson`、`now`。
+
+- **task-board-team 0.4.23**：停用再启用后工具 0/1、处理器 0，与 0.4.22 相同。
+- **task-board 0.4.23**：先占工具名 `task_board_update` 让 apply 中途失败；失败并停用后锁文件 fd 仍开着、mtime 30 秒后仍被心跳刷新；撤掉占位再启用 FAILED: `task-board ledger is already owned by process`。审计说的"`.map` 第 k 个抛错时前 k-1 个工具的 disposer 丢失"没有出现：宿主的工具表随失败的 fiber 回滚。
+- **dsh-agents + dsh-web-all 0.4.23**：`web-ui-agents` 一行 FAILED (duplicate exact route `/dsh-agents/api/state`)；停用 `dsh-agents` 后路由 0 条、工具 0/7，失败的那一行不接手。
+- **session-archive 0.4.23**：停用落在删除阶段第一步 (逐个取消归档) 当中时，两个会话目录在停用之后被删 (`lastDeleteRun` ok 2)；停用落在更早时，周期照样跑完并写 `state.json`，但第二步读 `ctx.workspaceRegistry` 时 Cordis 报 inactive context，记 failed、没删成。审计写的窗口 ("归档阶段之后、删除阶段之前") 不会删成，比实际宽。
+- **vision-router 3.5.0 + vision-toolkit 0.1.54** (仍是最新)：与上文的表逐行相同。
+- **wallpaper-engine 1.5.2**：`/diag` 被占时根路径上报由占位者应答，插件的 diag-log 与磁盘上的 `http.jsonl` 都没有这些上报；占位撤走后 404，重启插件才回来。路由 52 条 (1.4.3 是 50)。
+- **dshmarket 1.86.1**：#1309 的路由回滚生效 (失败后 0 条残留)。打开后台更新检查后让最后一条路由撞名：失败并停用 27.5 秒后，失败实例的更新计时器照常触发，向 `log.ndjson` 写告警，之后按 60、120 秒退避继续；不占路由的对照在停用后没有新行。`proc` 看不到这个计时器 (unref 的计时器不计入 `getActiveResourcesInfo`)。这一次宿主在 run.sh 杀进程树之后仍活着，手工杀掉，原因未查。
+
+没有复现的两条：dsh-web 的 diagrams (只在浏览器里看得到) 与 remote-bridge 的防火墙规则 (只在 Windows 上，复现要改本机防火墙)。
+
 ## 与审计的对照
 
 - **checker 复现了审计的判定**：

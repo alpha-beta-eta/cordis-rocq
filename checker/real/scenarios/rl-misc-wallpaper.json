@@ -1,0 +1,173 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "装上后 (对照, /diag 未被占)"
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "装上后 (对照, /diag 未被占)"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "装上后 (对照, /diag 未被占)"
+ },
+ {
+  "op": "get",
+  "path": "/diag?msg=rl-probe-root-ctl",
+  "label": "装上后 (对照, /diag 未被占) 根路径上报"
+ },
+ {
+  "op": "get",
+  "path": "/wallpaper-engine/diag-log",
+  "label": "装上后 (对照, /diag 未被占) 插件读回的诊断"
+ },
+ {
+  "op": "disable",
+  "id": "wallpaper-engine"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "squat",
+  "path": "/diag"
+ },
+ {
+  "op": "enable",
+  "id": "wallpaper-engine"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "/diag 被占时启用"
+ },
+ {
+  "op": "get",
+  "path": "/diag?msg=rl-probe-root-squatted",
+  "label": "/diag 被占时启用 根路径上报"
+ },
+ {
+  "op": "get",
+  "path": "/wallpaper-engine/diag-log",
+  "label": "/diag 被占时启用 插件读回的诊断"
+ },
+ {
+  "op": "get",
+  "path": "/wallpaper-engine/diag?msg=rl-probe-base",
+  "label": "/diag 被占时 前缀路径上报 (对照)"
+ },
+ {
+  "op": "get",
+  "path": "/wallpaper-engine/diag-log",
+  "label": "/diag 被占时 前缀上报后读回"
+ },
+ {
+  "op": "unsquat",
+  "path": "/diag"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "占位撤走后"
+ },
+ {
+  "op": "get",
+  "path": "/diag?msg=rl-probe-root-unsquatted",
+  "label": "占位撤走后 根路径上报"
+ },
+ {
+  "op": "get",
+  "path": "/wallpaper-engine/diag-log",
+  "label": "占位撤走后 插件读回的诊断"
+ },
+ {
+  "op": "disable",
+  "id": "wallpaper-engine"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "wallpaper-engine"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "wallpaper-engine",
+  "label": "插件重启后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/wallpaper-engine",
+  "label": "插件重启后"
+ },
+ {
+  "op": "route",
+  "path": "/diag",
+  "label": "插件重启后"
+ },
+ {
+  "op": "get",
+  "path": "/diag?msg=rl-probe-root-restarted",
+  "label": "插件重启后 根路径上报"
+ },
+ {
+  "op": "get",
+  "path": "/wallpaper-engine/diag-log",
+  "label": "插件重启后 插件读回的诊断"
+ },
+ {
+  "op": "done"
+ }
+]

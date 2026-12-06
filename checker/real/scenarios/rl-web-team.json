@@ -1,0 +1,128 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "entries",
+  "match": "task-board",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board-team",
+  "label": "装上后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "team_comment"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "listeners",
+  "event": "user-questions/request",
+  "label": "装上后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/api/task-board-team",
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "ui-task-board-team"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "ui-task-board-team"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board-team",
+  "label": "team 停用再启用后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "team_comment"
+  ],
+  "label": "team 停用再启用后"
+ },
+ {
+  "op": "listeners",
+  "event": "user-questions/request",
+  "label": "team 停用再启用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/api/task-board-team",
+  "label": "team 停用再启用后"
+ },
+ {
+  "op": "disable",
+  "id": "ui-task-board"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "enable",
+  "id": "ui-task-board"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "ui-task-board-team",
+  "label": "看板停用再启用后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "team_comment"
+  ],
+  "label": "看板停用再启用后"
+ },
+ {
+  "op": "listeners",
+  "event": "user-questions/request",
+  "label": "看板停用再启用后"
+ },
+ {
+  "op": "routes",
+  "prefix": "/api/task-board-team",
+  "label": "看板停用再启用后"
+ },
+ {
+  "op": "proc",
+  "label": "结束时"
+ },
+ {
+  "op": "done"
+ }
+]

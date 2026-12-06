@@ -1,0 +1,231 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 8000
+ },
+ {
+  "op": "entries",
+  "match": "agents",
+  "label": "装上后"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-agents",
+  "label": "装上后",
+  "errorChars": 600
+ },
+ {
+  "op": "fibers",
+  "id": "web-ui-agents",
+  "label": "装上后",
+  "errorChars": 600
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-agents/api",
+  "label": "装上后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "squads_list",
+   "squads_read",
+   "squads_create",
+   "squads_update",
+   "squads_delete",
+   "squads_run_member",
+   "squads_run_squad"
+  ],
+  "label": "装上后"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-agents"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entries",
+  "match": "agents",
+  "label": "停用 dsh-agents 后"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-agents",
+  "label": "停用 dsh-agents 后",
+  "errorChars": 600
+ },
+ {
+  "op": "fibers",
+  "id": "web-ui-agents",
+  "label": "停用 dsh-agents 后",
+  "errorChars": 600
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-agents/api",
+  "label": "停用 dsh-agents 后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "squads_list",
+   "squads_read",
+   "squads_create",
+   "squads_update",
+   "squads_delete",
+   "squads_run_member",
+   "squads_run_squad"
+  ],
+  "label": "停用 dsh-agents 后"
+ },
+ {
+  "op": "enable",
+  "id": "dsh-agents"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entries",
+  "match": "agents",
+  "label": "再启用 dsh-agents 后"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-agents",
+  "label": "再启用 dsh-agents 后",
+  "errorChars": 600
+ },
+ {
+  "op": "fibers",
+  "id": "web-ui-agents",
+  "label": "再启用 dsh-agents 后",
+  "errorChars": 600
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-agents/api",
+  "label": "再启用 dsh-agents 后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "squads_list",
+   "squads_read",
+   "squads_create",
+   "squads_update",
+   "squads_delete",
+   "squads_run_member",
+   "squads_run_squad"
+  ],
+  "label": "再启用 dsh-agents 后"
+ },
+ {
+  "op": "disable",
+  "id": "web-ui-agents"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entries",
+  "match": "agents",
+  "label": "停用 web-ui-agents 后"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-agents",
+  "label": "停用 web-ui-agents 后",
+  "errorChars": 600
+ },
+ {
+  "op": "fibers",
+  "id": "web-ui-agents",
+  "label": "停用 web-ui-agents 后",
+  "errorChars": 600
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-agents/api",
+  "label": "停用 web-ui-agents 后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "squads_list",
+   "squads_read",
+   "squads_create",
+   "squads_update",
+   "squads_delete",
+   "squads_run_member",
+   "squads_run_squad"
+  ],
+  "label": "停用 web-ui-agents 后"
+ },
+ {
+  "op": "enable",
+  "id": "web-ui-agents"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "entries",
+  "match": "agents",
+  "label": "再启用 web-ui-agents 后"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-agents",
+  "label": "再启用 web-ui-agents 后",
+  "errorChars": 600
+ },
+ {
+  "op": "fibers",
+  "id": "web-ui-agents",
+  "label": "再启用 web-ui-agents 后",
+  "errorChars": 600
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-agents/api",
+  "label": "再启用 web-ui-agents 后"
+ },
+ {
+  "op": "tools",
+  "names": [
+   "squads_list",
+   "squads_read",
+   "squads_create",
+   "squads_update",
+   "squads_delete",
+   "squads_run_member",
+   "squads_run_squad"
+  ],
+  "label": "再启用 web-ui-agents 后"
+ },
+ {
+  "op": "done"
+ }
+]

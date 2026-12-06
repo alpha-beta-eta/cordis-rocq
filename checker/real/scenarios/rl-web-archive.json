@@ -1,0 +1,147 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "entries",
+  "match": "archive",
+  "label": "装上后"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a1"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a2"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "sessionArchive",
+  "id": "a1",
+  "label": "归档"
+ },
+ {
+  "op": "sessionArchive",
+  "id": "a2",
+  "label": "归档"
+ },
+ {
+  "op": "agentDispose",
+  "id": "a1"
+ },
+ {
+  "op": "agentDispose",
+  "id": "a2"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "sessionFiles",
+  "ids": [
+   "a1",
+   "a2"
+  ],
+  "label": "归档后"
+ },
+ {
+  "op": "disable",
+  "id": "session-archive"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "archiveSeed",
+  "ids": [
+   "a1",
+   "a2"
+  ],
+  "ageDays": 3,
+  "label": "账本: 3 天前归档"
+ },
+ {
+  "op": "fillDirs",
+  "path": "$DSH_HOME/sessions/zz-filler",
+  "count": 3000,
+  "label": "填充"
+ },
+ {
+  "op": "config",
+  "id": "session-archive",
+  "merge": {
+   "autoDeleteEnabled": true,
+   "autoDeleteDays": 1
+  }
+ },
+ {
+  "op": "enable",
+  "id": "session-archive"
+ },
+ {
+  "op": "waitJsonTime",
+  "path": "$DSH_HOME/dsh-session-archive/state.json",
+  "key": "nextCheckAt",
+  "offsetMs": 100,
+  "label": "周期开始后 100 ms"
+ },
+ {
+  "op": "disable",
+  "id": "session-archive"
+ },
+ {
+  "op": "now",
+  "label": "停用完成"
+ },
+ {
+  "op": "sessionFiles",
+  "ids": [
+   "a1",
+   "a2"
+  ],
+  "label": "停用完成时"
+ },
+ {
+  "op": "fibers",
+  "id": "session-archive",
+  "label": "停用后"
+ },
+ {
+  "op": "wait",
+  "ms": 15000
+ },
+ {
+  "op": "sessionFiles",
+  "ids": [
+   "a1",
+   "a2"
+  ],
+  "label": "15 秒后"
+ },
+ {
+  "op": "readJson",
+  "path": "$DSH_HOME/dsh-session-archive/state.json",
+  "keys": [
+   "lastDeleteRun",
+   "nextCheckAt"
+  ],
+  "label": "15 秒后"
+ },
+ {
+  "op": "entries",
+  "match": "archive",
+  "label": "结束时"
+ },
+ {
+  "op": "done"
+ }
+]

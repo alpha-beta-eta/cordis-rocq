@@ -6,52 +6,41 @@
 
 ---
 
-## Issue 1：某条 `/dsh-market/*` 路由登记失败一次后，前面的路由泄漏，市场在宿主重启前再也装不回去
+## Issue 1：#1309 的后续：路由登记中途失败时，已开启的后台更新检查计时器和持久日志不撤销，停用后仍在跑
 
 > 最新版核对：部分修复 (路由部分已修：`src/routes.ts:3596-3610` 的 `registerRoute` 每登记一条就把 disposer 推进 `settledRoutes`，路由表改由 `buildRouteTable()` 构造，`:10474-10485` 抛错时倒序撤掉已登记的路由再抛出 (#1309)，npm 1.86.1 已发布。仍在的部分：这条失败路径只撤路由，前面已经做过的 `configurePersistentLog(...)` (`:700`)、`setBuildEnvSource(...)` (`:803`) 不还原，`createUpdateNotificationMonitor` (`:3388`) 在开启后台检查时已排上的计时器也不停；这些只在正常返回的那个清理函数 (`:10490-10506`) 里处理)。
-> 已有相关 issue：#1309 (closed，就是本条的路由泄漏部分，由 PR #1311 修复；剩下的部分 #1309 里没有提到，适合作为它的后续单独提交，标题需改成只讲剩下的部分)。
-> 待定：该仓库的 issue 模板要求在最新版上实际复现 (或截图、冒烟测试、导出日志)，本条目前只在旧版上复现或只读了源码，不能如实勾选。
+> 已有相关 issue：#1309 (closed，就是本条的路由泄漏部分，由 PR #1311 修复；本条只讲剩下的部分)。
+> 最新版复现：在 dsh 0.2.2-rc.5 上用 1.86.1 复现 (2026-12-06)。
 
 **现象**
 
-`mountMarketRoutes` 把 63 条路由写在一个数组字面量里依次登记。只要其中第 k 条登记失败 (例如路径已被别的插件占用，`webServer.register` 抛 `duplicate exact route`)，前 k−1 条就没有人撤销：市场被停用后它们仍由旧实例应答；之后即使占用者已经走了，再启用市场也会撞在自己留下的路由上，fiber 进入 FAILED，要重启宿主才能恢复。
+#1309 修好之后 (1.86.1)，路由登记中途失败时路由会全部回滚，这部分已经没问题了。但同一条失败路径上，前面已经启动的两件事没有撤销：后台更新检查的计时器，和指向 profile 下 `log.ndjson` 的持久日志。结果是市场已经失败、再被停用之后，失败那个实例的更新检查仍按时触发、真的去查更新，并把告警写进持久日志；之后按退避间隔反复进行，直到宿主退出。`setBuildEnvSource(...)` 也没有还原，但它只在构建或安装时起作用，市场停用时观察不到 (读源码)。
 
 **复现**
 
-在真实的 dsh 宿主 (0.2.2-rc.5，web 宿主，网络隔离) 上复现 (复现在 1.80.0 上做；按 1.86.1 的代码，下面路由泄漏的部分已不会出现)。用另一个插件先占住第 2 条路由 `/dsh-market/telemetry`：
+在真实的 dsh 宿主 (0.2.2-rc.5，web profile，网络只有回环) 上用 1.86.1 复现：
 
-1. 停用 dsh-market，另一个插件登记 `/dsh-market/telemetry`。
-2. 启用 dsh-market，再停用。
-3. 撤掉占位，再启用 dsh-market。
+1. 经市场自己的接口打开后台更新检查：`POST /dsh-market/update-notifications {"enabled":true}` (200，`.dsh-market/state.json` 里记下 `backgroundUpdateChecks: true`)。
+2. 正常停用市场一次；然后用另一个插件先登记市场的最后一条路由 `/dsh-market/install`，再启用市场。
+3. 市场失败后再停用，等 40 秒左右。
 
 ```
-撞名后启用        内层 fiber FAILED (duplicate exact route "/dsh-market/telemetry")
-再停用后          /dsh-market/telemetry/opened 仍登记，旧处理器应答 HTTP 401
-撤掉占位再启用    FAILED: duplicate exact route "/dsh-market/telemetry/opened"
+/dsh-market/install 被占时启用   dsh-market FAILED: webserver: duplicate exact route "/dsh-market/install"
+                                /dsh-market* 路由 1 条 (只剩占位者的；#1309 的回滚生效)
+再停用后                         dsh-market DISPOSED
+最后一次停用                     12:00:13.138Z (启用在 12:00:10.634Z)
+log.ndjson 停用之后写入的行：
+{"at":"2026-12-06T12:00:40.648Z","level":"warn","event":"registry","detail":"catalog: url:https://awesome-dsh-plugin.com/plugins.json failed, reading from a later source — fetch failed"}
+{"at":"2026-12-06T12:00:40.669Z","level":"warn","event":"updates","detail":"package source lookup failed — fetch failed (0s, 4 attempts) ..."}
 ```
 
-另外，在第 2 步之后重启 webServer：泄漏的那条随旧路由表消失，但失败的 fiber 不会自己重跑，结果市场一条路由都没有，插件表上停着一条已经过时的撞名错误，要再重启一次插件才恢复。
+第一次写入正好在失败的那次启用之后 30.0 秒 (`UPDATE_CHECK_START_DELAY_MS`)，此时市场已经 DISPOSED 27.5 秒。之后 12:01:40、12:03:40 又各写一对，对应 60 秒、120 秒的退避。(宿主在隔离网络里，所以查询都失败；有网络时这些检查会真的发出请求。)
+
+对照 (同样的步骤，不占路由)：两次停用都干净，路由 64 条 → 0 条，`log.ndjson` 在停用之后 42 秒内没有新行。
 
 **原因**
 
-以下是 1.80.0 时的写法 (`lib/routes.js:3271` 起)：
-
-```js
-const disposers = [
-    registerRoute({ kind: 'exact', path: '/dsh-market/telemetry/opened', … }),
-    registerRoute({ kind: 'exact', path: '/dsh-market/telemetry', … }),
-    // … 共 63 个 registerRoute(…)
-];
-// …
-return async () => {            // :9628 起，由 index.js 里的 host.effect 调用
-    // …
-    for (const dispose of disposers) dispose();
-};
-```
-
-数组字面量求值到一半抛错时，`disposers` 根本没有赋值，`mountMarketRoutes` 也不会返回清理函数，所以外面的 `host.effect` 拿不到任何撤销函数。`webServer.register` 返回的是普通函数，不会随 fiber 自动撤销。
-
-现在的 `src/routes.ts:10474-10485` 已经在这条路径上撤掉路由：
+`src/routes.ts:10474-10485` 在路由登记失败时撤掉已登记的路由 (#1309 的修复)：
 
 ```ts
 let disposers: (() => void)[]
@@ -68,7 +57,7 @@ try {
 
 **建议修法**
 
-原则是每登记一条就记下它的撤销函数，不依赖最后的统一返回。路由这部分现在已经这样做了；剩下的是让 `catch` 分支把路由之前做过的其他设置也一并还原，例如：
+让 `catch` 分支把路由之前做过的其他设置也一并还原，例如：
 
 ```ts
 } catch (error) {

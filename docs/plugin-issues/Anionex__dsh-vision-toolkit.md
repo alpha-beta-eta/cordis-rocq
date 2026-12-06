@@ -10,7 +10,7 @@
 
 > 最新版核对：仍存在 (npm 0.1.54，源码 1490743)。
 > 已有相关 issue：本仓库没有；router 仓库的 ysr666/dsh-vision-router#91 (closed) 是同一对插件在 `tool.call.toolview` 上撞键导致加载失败，router 在 #92 改用 `priority: -10` 修掉，下文浏览器端的遮蔽就是这样来的。
-> 待定：该仓库的 issue 模板要求在最新版上实际复现 (或截图、冒烟测试、导出日志)，本条目前只在旧版上复现或只读了源码，不能如实勾选。
+> 最新版复现：0.1.54 与 router 3.5.0 仍是 npm 最新版，2026-12-06 在 dsh 0.2.2-rc.5 上重跑，结果与下表逐行相同。
 
 **现象**
 
@@ -25,7 +25,7 @@ vision_pixel_diff  vision_long_screenshot_ocr  vision_extract_foreground  vision
 
 **复现**
 
-在真实的 dsh 宿主 (0.2.2-rc.5) 上复现：装上两者，建一个 agent `a1`，以 `a1` 的身份调用一次 `vision_toolkit_activate`。
+在真实的 dsh 宿主 (0.2.2-rc.5) 上复现 (本插件 0.1.54、router 3.5.0，都是当前最新版)：装上两者，建一个 agent `a1`，以 `a1` 的身份调用一次 `vision_toolkit_activate`。
 
 ```
                         全局 8 个同名工具   a1 里看得见的 vision 工具           a1 里的 vision_ground

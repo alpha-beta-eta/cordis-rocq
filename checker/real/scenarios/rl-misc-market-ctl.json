@@ -1,0 +1,145 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 4000
+ },
+ {
+  "op": "browserAuth",
+  "label": "浏览器 cookie"
+ },
+ {
+  "op": "webPost",
+  "path": "/dsh-market/update-notifications",
+  "body": {
+   "enabled": true
+  },
+  "label": "打开后台更新检查"
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-market",
+  "label": "装上后 (更新检查已打开)",
+  "errorChars": 300
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-market",
+  "label": "装上后 (更新检查已打开)"
+ },
+ {
+  "op": "proc",
+  "label": "装上后 (更新检查已打开)"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-market"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-market",
+  "label": "第一次正常停用后",
+  "errorChars": 300
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-market",
+  "label": "第一次正常停用后"
+ },
+ {
+  "op": "proc",
+  "label": "第一次正常停用后"
+ },
+ {
+  "op": "enable",
+  "id": "dsh-market"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-market",
+  "label": "再启用 (不占路由)",
+  "errorChars": 300
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-market",
+  "label": "再启用 (不占路由)"
+ },
+ {
+  "op": "proc",
+  "label": "再启用 (不占路由)"
+ },
+ {
+  "op": "disable",
+  "id": "dsh-market"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-market",
+  "label": "再停用后",
+  "errorChars": 300
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-market",
+  "label": "再停用后"
+ },
+ {
+  "op": "proc",
+  "label": "再停用后"
+ },
+ {
+  "op": "wait",
+  "ms": 29000
+ },
+ {
+  "op": "pgrep",
+  "match": "pnpm|npm |git ",
+  "label": "再停用约 31 秒后 (计时器首检时刻附近)"
+ },
+ {
+  "op": "wait",
+  "ms": 12000
+ },
+ {
+  "op": "fibers",
+  "id": "dsh-market",
+  "label": "再停用约 43 秒后",
+  "errorChars": 300
+ },
+ {
+  "op": "routes",
+  "prefix": "/dsh-market",
+  "label": "再停用约 43 秒后"
+ },
+ {
+  "op": "proc",
+  "label": "再停用约 43 秒后"
+ },
+ {
+  "op": "done"
+ }
+]

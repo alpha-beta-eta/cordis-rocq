@@ -9,7 +9,7 @@
 ## Issue 1：根路径 `/diag` 已被别的插件占用时，渲染页的诊断上报悄悄交给对方，插件仍显示正常
 
 > 最新版核对：仍存在 (npm 1.5.2，源码 c0e5e69)。
-> 待定：该仓库的 issue 模板要求在最新版上实际复现 (或截图、冒烟测试、导出日志)，本条目前只在旧版上复现或只读了源码，不能如实勾选。
+> 最新版复现：在 dsh 0.2.2-rc.5 上用 1.5.2 复现 (2026-12-06)。
 
 **现象**
 
@@ -17,14 +17,19 @@
 
 **复现**
 
-在真实的 dsh 宿主 (0.2.2-rc.5，web profile) 上复现 (复现在 1.4.3 上做)：用一个小插件先注册 exact 路由 `/diag` (应答 418)，再启用 wallpaper-engine：
+在真实的 dsh 宿主 (0.2.2-rc.5，web profile，网络隔离) 上用 1.5.2 复现 (1.4.3 上结果相同)：用一个小插件先注册 exact 路由 `/diag` (应答 418)，再启用 wallpaper-engine。每次用像素式的 `GET /diag?msg=<探针>` 上报，再读 `/wallpaper-engine/diag-log`：
 
 ```
-/diag 被占时启用    ACTIVE，/wallpaper-engine* 路由 50 条；GET /diag 由占位者应答 (418)；
-                   主包日志只有 "skip stale route /diag ..." 一条 warn
-占位撤走后          /diag 未登记 (404)，插件仍 ACTIVE
-插件重启后          /diag 回来
+装上后 (对照)       ACTIVE；路由 52 条；GET /diag?msg=rl-probe-root-ctl → 204；diag-log 里有这条
+/diag 被占时启用    ACTIVE；路由 52 条；/diag 归占位者
+                   根路径上报 → 418 (占位者应答)；diag-log 读回 {"entries":[]}
+                   前缀路径上报 (对照) /wallpaper-engine/diag?msg=rl-probe-base → 204，diag-log 里有
+占位撤走后          ACTIVE；/diag 未登记；根路径上报 → 404
+插件重启后          /diag 重新登记；根路径上报 → 204
+宿主日志            [wallpaper-engine] skip stale route /diag: webserver: duplicate exact route "/diag" (仅此一行)
 ```
+
+插件写在磁盘上的诊断文件 (`~/.dsh-wallpaper-engine/diag/http.jsonl`) 里只有对照、前缀与重启后的三条探针，`/diag` 被占和占位撤走期间的上报整个丢了。
 
 **原因**
 

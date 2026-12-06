@@ -61,6 +61,16 @@ import { createRequire } from 'node:module'
 //   { op: 'qqAsk', user, tag, label }     以最近建出的 agent 调 userQuestions.ask 提一个问题 (题目里带 tag); 假网关收到带 tag 的
 //                                         消息就以 user 的身份答 "2"; 记下题目经没经 QQ、回答或错误码
 //   { op: 'qqState', label }              假网关的 Identify 次数、socket 数, 以及 userQuestions.ask 是不是被换掉了 (函数名)
+//   { op: 'stat', path, label }           文件的 mtime 与距今多久 (path 开头的 $DSH_HOME 换成宿主的 DSH_HOME)
+//   { op: 'fds', match, label }           (Linux) 宿主进程打开的文件描述符中目标路径匹配正则 match 的
+//   { op: 'sessionArchive', id, label }   以 workspaceRegistry.archiveSession 归档 agent id 的会话, 记住会话 id
+//   { op: 'archiveSeed', ids, ageDays, label }  写 dsh-session-archive 的账本 (ids 的归档时间为 ageDays 天前) 与状态 (nextCheckAt 在过去)
+//   { op: 'sessionFiles', ids, label }    $DSH_HOME/sessions 下属于这些会话的目录项
+//   { op: 'fillDirs', path, count, label } 建 count 个带一个小文件的目录 (让按目录清点变慢)
+//   { op: 'waitJsonTime', path, key, offsetMs?, maxMs?, label }  等到 JSON 文件里时间戳 key 加 offsetMs
+//   { op: 'readJson', path, keys?, label } 读 JSON 文件 (只取 keys)
+//   { op: 'waitUnarchived', ids, any?, maxMs?, label }  等到这些会话都不在 (any: 任一不在) workspaceRegistry 的归档集里 (每 1 ms 看一次)
+//   { op: 'now', label }                  记下当前时间
 //   { op: 'done' }                        写出结果
 //
 // 假 QQ 网关在另一个包 (qqgate/, 先于 QQ 插件装, 在 QQ Bot SDK 取 token 之前就听着), 经 globalThis 上的
@@ -89,6 +99,7 @@ export function apply(ctx) {
   const squats = new Map()
   let cookie = null // browserAuth 换来的浏览器 cookie, webPost 带上
   const agents = new Map()
+  const sessionIds = new Map() // sessionArchive: agent 的键 -> 会话 id
   const stubs = new Map() // stubServer: 端口 -> 收到的请求
   const record = (entry) => {
     log.push({ t: Date.now(), ...entry })
@@ -600,6 +611,113 @@ export function apply(ctx) {
             record({ op: 'qqState', label: step.label, identifies: qq.identifies, sockets: qq.sockets.size, ask: uq?.ask?.name ?? null })
             break
           }
+          case 'stat': {
+            // 文件的 mtime 与距今多久 (path 开头的 $DSH_HOME 换成宿主的 DSH_HOME); 看别的插件的心跳是否还在刷新它
+            const p = step.path.replace(/^\$DSH_HOME/, process.env.DSH_HOME ?? '')
+            let note
+            try { const s = fs.statSync(p); note = `${step.path} mtime ${s.mtime.toISOString()} (${Date.now() - s.mtimeMs | 0} ms 前)` } catch (e) { note = `${step.path} ${e.code ?? e}` }
+            record({ op: 'stat', label: step.label, note })
+            break
+          }
+          case 'fds': {
+            // (Linux) 宿主进程打开的文件描述符中, 目标路径匹配正则 match 的
+            const re = new RegExp(step.match)
+            const hits = []
+            for (const fd of fs.existsSync('/proc/self/fd') ? fs.readdirSync('/proc/self/fd') : []) {
+              let target; try { target = fs.readlinkSync(`/proc/self/fd/${fd}`) } catch { continue }
+              if (re.test(target)) hits.push(`${fd}->${target}`)
+            }
+            record({ op: 'fds', label: step.label, note: `/${step.match}/: ${hits.length} 个 ${hits.join(' ')}` })
+            break
+          }
+          case 'sessionArchive': {
+            // 以宿主的 workspaceRegistry.archiveSession 归档 agent id 的会话 (与用户在侧栏里归档同一个动词); 记住会话 id
+            const agent = agents.get(step.id)?.agent
+            if (!agent) throw new Error(`no agent ${step.id}`)
+            const sid = String(agent.session?.id ?? agent.sessionId ?? agent.id)
+            sessionIds.set(step.id, sid)
+            const reg = serviceItems('workspaceRegistry').find(i => i.value != null)?.value
+            await reg.archiveSession(sid)
+            record({ op: 'sessionArchive', label: step.label, id: step.id, note: `${sid}; 归档集 ${reg.archivedSessionIds.length} 个` })
+            break
+          }
+          case 'archiveSeed': {
+            // dsh-session-archive 的账本与状态文件 ($DSH_HOME/dsh-session-archive/): ids (sessionArchive 记住的 agent) 的归档时间
+            // 写成 ageDays 天前, nextCheckAt 写成过去 (插件 start() 时据此在 2 秒后补跑一次周期). 只在插件停用时写
+            const dir = path.join(process.env.DSH_HOME, 'dsh-session-archive')
+            fs.mkdirSync(dir, { recursive: true })
+            const ledgerFile = path.join(dir, 'archive-ledger.json')
+            let ledger = { version: 1, entries: {} }
+            try { ledger = JSON.parse(fs.readFileSync(ledgerFile, 'utf8')) } catch {}
+            const at = Date.now() - step.ageDays * 86400000
+            for (const k of step.ids) ledger.entries[sessionIds.get(k)] = { archivedAt: at, source: 'manual' }
+            fs.writeFileSync(ledgerFile, JSON.stringify(ledger))
+            fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ version: 1, nextCheckAt: 1 }))
+            record({ op: 'archiveSeed', label: step.label, note: `${step.ids.map(k => sessionIds.get(k)).join(' ')} archivedAt=${new Date(at).toISOString()}; nextCheckAt=1` })
+            break
+          }
+          case 'sessionFiles': {
+            // $DSH_HOME/sessions 下名字含 ids 各会话 id (去掉 session- 前缀) 的目录项, 以及 sessions 下的顶层项
+            const root = path.join(process.env.DSH_HOME, 'sessions')
+            const hits = {}
+            const walk = (d, depth) => {
+              let list = []; try { list = fs.readdirSync(d, { withFileTypes: true }) } catch { return }
+              for (const e of list) {
+                for (const k of step.ids) { const bare = sessionIds.get(k)?.replace(/^session-/, ''); if (bare && e.name.includes(bare)) (hits[k] ??= []).push(path.relative(root, path.join(d, e.name))) }
+                if (e.isDirectory() && depth < 3 && e.name !== 'zz-filler') walk(path.join(d, e.name), depth + 1)
+              }
+            }
+            walk(root, 0)
+            let top = []; try { top = fs.readdirSync(root) } catch {}
+            record({ op: 'sessionFiles', label: step.label, note: `${step.ids.map(k => `${k}: ${(hits[k] ?? []).join(', ') || '(无)'}`).join('; ')}; sessions/ 顶层: ${top.join(' ')}` })
+            break
+          }
+          case 'fillDirs': {
+            // 在 path (开头的 $DSH_HOME 换成宿主的) 下建 count 个各带一个小文件的目录, 让按目录清点的步骤变慢
+            const root = step.path.replace(/^\$DSH_HOME/, process.env.DSH_HOME ?? '')
+            for (let i = 0; i < step.count; i++) {
+              const d = path.join(root, crypto.randomUUID())
+              fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'x.json'), '{}')
+            }
+            record({ op: 'fillDirs', label: step.label, note: `${step.path}: ${step.count} 个目录` })
+            break
+          }
+          case 'waitJsonTime': {
+            // 等到 JSON 文件 path 里键 key 的时间戳 (毫秒) 加 offsetMs; 用来卡在别的插件的定时器触发之后
+            const p = step.path.replace(/^\$DSH_HOME/, process.env.DSH_HOME ?? '')
+            const end = Date.now() + (step.maxMs ?? 30000)
+            let due
+            while (Date.now() < end) {
+              try { due = JSON.parse(fs.readFileSync(p, 'utf8'))[step.key] } catch {}
+              if (typeof due === 'number' && due > 1 && Date.now() >= due + (step.offsetMs ?? 0)) break
+              await new Promise(r => setTimeout(r, 20))
+            }
+            record({ op: 'waitJsonTime', label: step.label, note: `${step.key}=${due ? new Date(due).toISOString() : due}, 现在 ${new Date().toISOString()}` })
+            break
+          }
+          case 'readJson': {
+            const p = step.path.replace(/^\$DSH_HOME/, process.env.DSH_HOME ?? '')
+            let v; try { v = JSON.parse(fs.readFileSync(p, 'utf8')) } catch (e) { v = { error: String(e.code ?? e) } }
+            const pick = step.keys ? Object.fromEntries(step.keys.map(k => [k, v?.[k] ?? null])) : v
+            record({ op: 'readJson', label: step.label, note: `${step.path}: ${JSON.stringify(pick).slice(0, 900)}` })
+            break
+          }
+          case 'waitUnarchived': {
+            // 每 1 ms 看一次 workspaceRegistry 的归档集, 等到 ids (sessionArchive 记住的 agent) 的会话都不在其中 (被别的插件取消归档)
+            const reg = serviceItems('workspaceRegistry').find(i => i.value != null)?.value
+            const want = step.ids.map(k => sessionIds.get(k))
+            const end = Date.now() + (step.maxMs ?? 30000)
+            let left = want
+            while (Date.now() < end) {
+              const set = new Set(reg.archivedSessionIds)
+              left = want.filter(id => set.has(id) || set.has(`session-${id}`))
+              if (left.length === 0 || (step.any && left.length < want.length)) break
+              await new Promise(r => setTimeout(r, 1))
+            }
+            record({ op: 'waitUnarchived', label: step.label, note: `${left.length ? `仍在归档集: ${left.join(' ')}` : '都已取消归档'}, 现在 ${new Date().toISOString()}` })
+            break
+          }
+          case 'now': record({ op: 'now', label: step.label, note: new Date().toISOString() }); break
           case 'done': record({ op: 'done' }); break
         }
       } catch (e) {
