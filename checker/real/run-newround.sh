@@ -16,8 +16,9 @@ for n in ${*:-residue team genui vision hindsight}; do
       sh run.sh nr-genui-ba scenarios/nr-genui-ba.json @changfenhuang/dsh-genui@0.17.0 dsh-genui@0.3.4 ;;
     vision) sh run.sh nr-vision scenarios/nr-vision.json dsh-vision-router@3.5.0 @anionex/dsh-vision-toolkit@0.1.54 ;;
     hindsight)
-      sh run.sh nr-hindsight scenarios/nr-hindsight.json @vectorize-io/hindsight-coding-agents@0.9.1
+      R=/tmp/cordis-hs-repo; rm -rf $R; mkdir -p $R && git -C $R init -q && echo x > $R/a.txt && git -C $R add a.txt && git -C $R -c user.name=t -c user.email=t@t commit -qm init
+      HINDSIGHT_SERVER_MODE=self-hosted HINDSIGHT_API_URL=http://127.0.0.1:18787 sh run.sh nr-hindsight scenarios/nr-hindsight.json @vectorize-io/hindsight-coding-agents@0.9.1
       # 宿主整棵进程树已被杀掉; 脱离出去的进程还在的话这里能看到
-      echo "== 宿主退出后仍在的进程"; pgrep -af 'deepen\.js|daemon-start\.js|hindsight-embed|uvx ' | grep -v pgrep || echo "(无)" ;;
+      echo "== 宿主退出后仍在的进程"; pgrep -af 'hindsight-coding-agents/dist/|uvx ' | grep -v pgrep || echo "(无)" ;;
   esac
 done

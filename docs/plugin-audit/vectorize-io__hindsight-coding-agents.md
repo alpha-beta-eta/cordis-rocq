@@ -25,4 +25,4 @@
 **最高层**：1。R2 ✗：守护进程、git 播种进程 (以及可能的自更新 npx) 都在事件处理器里以 detached + `unref()` 起，不归 fiber，卸载后仍在跑；模块级 `RuntimeCore` 缓存也不随卸载清除。
 **升级路径**：(1) 播种进程改为普通子进程并在一个随工作区的子 fiber (`ctx.effect`) 里登记 kill，或明确交给外部守护进程执行，R2 → △；守护进程本就是跨 harness 共享的，应标注为有意持久，并只在用户显式开启 `serverMode: "daemon"` 时启动 (现即如此)。(2) `workspaces`/`liveAgents` 移进 `apply` 闭包，在 `dispose` 时清空，R1 ✓。(3) dsh 下不写 `~/.agents/skills`，改用 `skills.registerProvider` 从包内提供配套 skill，R4 与 R3 的共享目录问题随之消失。做完 (1)–(3) 可到第 2 层；C2 的配置探测若视为固定环境，可望第 3 层。
 
-- 真实宿主补记 (2026-12-06, `checker/real/run-newround.sh hindsight`)：驱动建 agent 不发 `agent/session-start`，种子进程与守护进程都没有起，脱离进程的判断仍只有读码证据。
+- 真实宿主补记 (2026-12-06, `checker/real/run-newround.sh hindsight`)：给 agent 发一条消息跑一轮 (替身记忆服务、有 git 历史的会话目录) 后，`deepen.js` 以宿主为父进程起来；插件停用后仍在，run.sh 杀掉宿主进程树后仍在，直到它的请求连不上替身才自己退出。守护进程那一条 (要 `uvx` 与 LLM 密钥) 没有覆盖。见 checker/FINDINGS.md "第三轮审计在真实宿主上的复现"。

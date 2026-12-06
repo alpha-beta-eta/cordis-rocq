@@ -15,6 +15,11 @@ import { createRequire } from 'node:module'
 //   { op: 'routes', prefix, label }       路径以 prefix 开头的全部路由与升级路由: 条数与处理器编号
 //   { op: 'tools', names, label }         这些名字的工具在全局层上登记了没有
 //   { op: 'proc', label }                 进程级状态: globalThis 的键, process 监听器数, dns 解析序, 句柄数
+//   { op: 'toolCall', id, name, args?, label }  以 agent id 的身份调用它作用域里看得见的工具 name (相当于模型发起这次工具调用),
+//                                         记下结果开头或错误. 只调 tools.get(name, agent) 拿到的定义, 不碰别的
+//   { op: 'toolOwner', id, name, label }  agent id 里看得见的 name 是不是全局层上那一个定义 (同一对象), 还是 agent 作用域里另登记的
+//   { op: 'agentSay', id, text, ms?, label }  给 agent id 发一条用户消息 (agent.followup), 等它空闲 (最多 ms, 默认 15000);
+//                                         宿主没有可达的模型时这一轮会失败, 但 agent/pre-step 等事件照常发出
 //   { op: 'pgrep', match, label }         (Linux) /proc 里命令行匹配正则 match 的进程: pid、父 pid、命令行开头 (不含宿主自己)
 //   { op: 'squatSection', name } / { op: 'unsquatSection', name }  驱动登记 / 撤销一个提示段, 占住别的插件要用的段名
 //   { op: 'sections', prefix, label }     systemPrompt 全局层上以 prefix 开头的段名
@@ -35,6 +40,10 @@ import { createRequire } from 'node:module'
 //   { op: 'config', id, merge }     改条目配置 (与现有配置按顶层键浅合并); 只改 volatile 节时热更新
 //   { op: 'agentCreate', id }             驱动起一个属主 fiber, 在其中 agentLoop.create(id) 建一个 agent (与 session);
 //                                         agent 归属主 fiber 所有, 建成时发 agent/created
+//                                         cwd 给了就作为会话的工作目录 (agentLoop.create 的 meta.cwd); provider、model 给了就作为 AgentOptions
+//   { op: 'stubRequests', port, label }   stubServer 至今收到的请求 (按路径去重)
+//   { op: 'stubServer', port, json, slow?, label }  在 127.0.0.1:port 上起一个 HTTP 服务, 任何请求都答 200 与 json (slow: {match, ms} 时匹配的请求晚答); 当作插件要连的外部服务
+//                                         (宿主在只有回环的网络命名空间里, 外部服务只能这样替身); 记下收到的请求 (方法与路径)
 //   { op: 'agentDispose', id }            dispose 属主 fiber: agent 随之注销, 发 agent/disposed
 //   { op: 'squatTool', name } / { op: 'unsquatTool', name }  驱动自己在全局层登记 / 撤销一个同名工具;
 //                                         用来看插件卸载后 agent 上是否还留着对这个名字的限制
@@ -80,6 +89,7 @@ export function apply(ctx) {
   const squats = new Map()
   let cookie = null // browserAuth 换来的浏览器 cookie, webPost 带上
   const agents = new Map()
+  const stubs = new Map() // stubServer: 端口 -> 收到的请求
   const record = (entry) => {
     log.push({ t: Date.now(), ...entry })
     fs.writeFileSync(outFile, JSON.stringify(log, null, 1))
@@ -329,12 +339,35 @@ export function apply(ctx) {
             const made = new Promise((r) => { done = r })
             const owner = ctx.plugin({
               name: `driver-agent-${step.id}`,
-              apply: (c) => { c.get('agentLoop').create(step.id).then((agent) => done({ agent }), (error) => done({ error })) },
+              apply: (c) => { c.get('agentLoop').create(step.id, step.provider ? { provider: step.provider, model: step.model } : {}, step.cwd ? { cwd: step.cwd } : {}).then((agent) => done({ agent }), (error) => done({ error })) },
             })
             const { agent, error } = await made
             if (error) throw error
             agents.set(step.id, { agent, owner })
             record({ op: 'agentCreate', id: step.id, note: 'created' })
+            break
+          }
+          case 'stubServer': {
+            const http = await import('node:http')
+            const seen = []
+            // slow: { match, ms } 时, 方法加路径匹配正则 match 的请求晚 ms 毫秒才答 (让对端进程在那里多停一会)
+            const slow = step.slow ? { re: new RegExp(step.slow.match), ms: step.slow.ms } : null
+            const server = http.createServer((req, res) => {
+              const line = `${req.method} ${req.url}`
+              seen.push(line); req.resume()
+              const answer = () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(step.json ?? {})) }
+              if (slow?.re.test(line)) setTimeout(answer, slow.ms); else answer()
+            })
+            await new Promise((r, j) => server.once('error', j).listen(step.port, '127.0.0.1', r))
+            ctx.effect(() => () => server.close())
+            stubs.set(step.port, seen)
+            record({ op: 'stubServer', label: step.label, note: `listening 127.0.0.1:${step.port}` })
+            break
+          }
+          case 'stubRequests': {
+            const seen = stubs.get(step.port) ?? []
+            const paths = [...new Set(seen.map(x => x.split('?')[0]))]
+            record({ op: 'stubRequests', label: step.label, requests: paths, note: `${seen.length} 个请求, ${paths.length} 种 (全部见 out.json)` })
             break
           }
           case 'agentDispose': {
@@ -369,6 +402,44 @@ export function apply(ctx) {
           }
           case 'unsquatCommand': squats.get(`command:${step.name}`)?.(); squats.delete(`command:${step.name}`); record({ op: 'unsquatCommand', name: step.name }); break
           case 'unsquatTool': squats.get(`tool:${step.name}`)?.(); squats.delete(`tool:${step.name}`); record({ op: 'unsquatTool', name: step.name }); break
+          case 'toolCall': {
+            const tools = ctx.get('tools')
+            const agent = agents.get(step.id)?.agent
+            if (!agent) throw new Error(`no agent ${step.id}`)
+            const def = tools.get(step.name, agent)
+            if (!def) { record({ op: 'toolCall', label: step.label, id: step.id, name: step.name, note: '这个 agent 里看不见这个工具' }); break }
+            let result, error
+            try { result = await def.execute(step.args ?? {}, { agent, signal: new AbortController().signal, callId: `driver-${Date.now()}` }) } catch (e) { error = String(e?.message ?? e) }
+            record({ op: 'toolCall', label: step.label, id: step.id, name: step.name, ...(error ? { error } : { note: JSON.stringify(result)?.slice(0, 200) }) })
+            break
+          }
+          case 'toolOwner': {
+            const tools = ctx.get('tools')
+            const agent = agents.get(step.id)?.agent
+            const scoped = agent ? tools.get(step.name, agent) : undefined
+            const global = tools.get(step.name)
+            record({ op: 'toolOwner', label: step.label, id: step.id, name: step.name,
+              note: !scoped ? `agent 里看不见${global ? ' (全局有)' : ''}` : scoped === global ? 'agent 里看见的是全局那一个' : `agent 里看见的是另一个定义${global ? ' (全局另有一个)' : ''}` })
+            break
+          }
+          case 'agentSay': {
+            const agent = agents.get(step.id)?.agent
+            if (!agent) throw new Error(`no agent ${step.id}`)
+            const message = Object.freeze({ id: crypto.randomUUID(), role: 'user', content: Object.freeze([Object.freeze({ type: 'text', text: step.text })]), source: Object.freeze({ kind: 'user' }) })
+            // 这一轮里会话发出的事件 (只看, 不改) 与 agent/error, 用来看这一轮走到了哪一步
+            const events = []
+            const offs = [
+              ctx.on('session/event', (session, event) => { if (session === agent.session) events.push(event?.type) }, { global: true }),
+              ctx.on('agent/error', (p) => { events.push(`agent/error: ${String(p?.error?.message ?? p?.error ?? p).slice(0, 160)}`) }, { global: true }),
+            ]
+            let sendError
+            try { agent.followup(message) } catch (e) { sendError = String(e?.message ?? e) }
+            const idle = sendError ? 'send failed' : await Promise.race([agent.whenIdle().then(() => 'idle'), new Promise(r => setTimeout(() => r('timeout'), step.ms ?? 15000))])
+            await new Promise(r => setTimeout(r, 500))
+            for (const off of offs) off()
+            record({ op: 'agentSay', label: step.label, id: step.id, note: `${idle}${sendError ? `: ${sendError}` : ''}, status=${agent.status}; 事件: ${events.join(', ').slice(0, 600) || '(无)'}` })
+            break
+          }
           case 'agentTool': {
             const tools = ctx.get('tools')
             const agent = agents.get(step.id)?.agent

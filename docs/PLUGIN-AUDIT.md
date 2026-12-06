@@ -196,7 +196,7 @@ C2 的主体是"读未注入的服务，按它在不在决定登记什么"，与
 
 与前两轮比，第 3 层第一次有了插件，都是登记全挂在 fiber 上、不读未注入服务的小包。不在模型内的比例 (26/37) 与上一轮 (14/26) 相近。
 
-真实宿主上复现了四条 (checker/FINDINGS.md "第三轮审计在真实宿主上的复现")：modlens 与 dsh-m 卸载后路由残留、task-board-team 停用再启用后静默失效、两个 genui 的条目 id 相撞时后装的悄悄取代先装的；vision 两插件的同名工具只复现了一半 (遮蔽要在 agent 里激活 toolkit)，hindsight 的脱离进程没有触发。
+真实宿主上复现了五条 (checker/FINDINGS.md "第三轮审计在真实宿主上的复现")：modlens 与 dsh-m 卸载后路由残留、task-board-team 停用再启用后静默失效、两个 genui 的条目 id 相撞时后装的悄悄取代先装的、vision 两插件在 agent 里激活 toolkit 后同名工具互相遮蔽、hindsight 的种子进程活过插件停用与宿主退出。审计说 vision-router 会连带隐藏 toolkit 的同名工具，真实宿主上没有出现。
 
 ### 新出现的越界写法
 
@@ -219,7 +219,7 @@ C2 的主体是"读未注入的服务，按它在不在决定登记什么"，与
 ### 撞名
 
 - **loader 条目 id `genui`**：@changfenhuang/dsh-genui 与 dsh-genui 0.3.4 的补丁都插入 `id: genui` (✔)，两者同装时补丁冲突 (loader 怎么处理重复 id 没有核对；改写 dsh-prime-memory 时见过条目 id 必须唯一)。
-- **工具名**：dsh-vision-router 与 dsh-vision-toolkit 有 8 个工具同名 (`vision_ground`、`vision_crop`、`vision_html_screenshot` 等，✔)，toolkit 在 agent 作用域登记、遮住 router 的全局登记，router 又按名字在 agent 作用域隐藏自己的工具，连带隐藏 toolkit 的；客户端的工具视图槽同键，按优先级互抢。
+- **工具名**：dsh-vision-router 与 dsh-vision-toolkit 有 8 个工具同名 (`vision_ground`、`vision_crop`、`vision_html_screenshot` 等，✔)，toolkit 在 agent 作用域登记、遮住 router 的全局登记 (真实宿主上复现)；审计还以为 router 按名字在 agent 作用域隐藏自己的工具时会连带隐藏 toolkit 的，真实宿主上没有出现；客户端的工具视图槽同键，按优先级互抢。
 - **provide 的键 `pluginManager`**：plugin-manager 的客户端在 `!ctx.get('pluginManager')` 时以这个名字 provide (`lib/client.js:2543` ✔)，与宿主官方服务同名，冲突吞错。
 - **宿主保留的提示段 `deployment:persona-prefix`**：dsh-agent-teams 在成员 ctx 上登记，dsh-mnemon 也登记这个名字。
 - **同一个包装两份**：dsh-web-all 再挂 dsh-better-sidebar 时撞 `/sidebar/api`；better-sidebar 的补丁与 plugin-manager 各写了一个让出守卫。dsh-agents 不用 mountOnce，两行都生效时路由与工具重复登记。

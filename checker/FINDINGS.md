@@ -674,9 +674,31 @@ team 停用再启用后         fiber ACTIVE; 工具 0/1; 处理器 0
 
 两个都装成功，profile 的 bundles 里两个都在，但补丁合成后只剩一个 `genui` 条目，另一个不报错、不出现。
 
-**vision-router 3.5.0 与 vision-toolkit 0.1.54：同名工具，部分复现。** 同装时全局层上 8 个同名工具都在 (都是 router 的；toolkit 的同名工具只在某个 agent 调用 `vision_toolkit_activate` 之后登记在那个 agent 的作用域里)。新建的 agent a1 里只看得见 `vision_toolkit_activate`：router 在 agent 作用域里按名字隐藏自己的工具。停用 router 后全局的 8 个消失，toolkit 照常。审计说的遮蔽与连带隐藏要在 agent 里激活 toolkit 才出现，这要模型发起工具调用，这一轮没有走到。
+**vision-router 3.5.0 与 vision-toolkit 0.1.54：agent 作用域里的遮蔽，复现；连带隐藏没有出现。** toolkit 的同名工具要在 agent 里激活后才登记，驱动以 agent 的身份调 `vision_toolkit_activate` (新操作 `toolCall`，相当于模型发起这次调用)：
 
-**hindsight-coding-agents 0.9.1：没有触发。** `agent/session-start` 上有它的监听器，但驱动经 `agentLoop.create` 建 agent 不发这个事件 (要真的跑一轮对话)，所以 git 种子进程与守护进程都没有起，前后 `pgrep` 都是 0，宿主退出后也没有残留。审计的判断 (`detached` + `unref()`，`dist/dsh.js:433-456,2773-2826`) 仍只有读码的证据；守护进程还要 `uvx`，宿主网络隔离时也起不来。
+```
+                       全局同名 8 个   agent a1 里 ^vision 的工具              a1 里的 vision_ground
+装上后                 8/8 (router)    只有 vision_toolkit_activate            看不见 (router 按名字隐藏自己的)
+a1 激活 toolkit 后     8/8             11 个 (toolkit 的 10 个 + activate)      另一个定义 (toolkit 的), 全局另有 router 的
+router 停用后          0/8             11 个                                    toolkit 的
+router 再启用后        8/8             11 个                                    toolkit 的, 全局另有 router 的
+toolkit 停用后         8/8             0 个                                     看不见
+```
+
+两个插件在同一批名字上各登记一份，a1 里用的是 toolkit 的，别的 agent 里 router 的全局登记又被 router 自己隐藏。审计说 router 按名字隐藏会连带隐藏 toolkit 的同名工具，没有出现：激活后 a1 里 11 个都看得见。
+
+**hindsight-coding-agents 0.9.1：脱离的种子进程活过插件停用与宿主退出，复现。** 要满足三个条件才走到起进程那一步：会话真的跑一轮 (新操作 `agentSay`，给 agent 发一条消息；agent 选 deepseek 模型，宿主网络只有回环，模型请求失败，但请求之前 `agent/pre-step` 照常发出)、连得上记忆服务 (驱动起的替身 `stubServer`，经 `HINDSIGHT_SERVER_MODE=self-hosted`、`HINDSIGHT_API_URL` 指过去)、会话目录有 git 历史 (一次提交的临时仓库)。第一次跑时种子进程 `deepen.js` 对一次提交 0.1 秒就跑完；替身把它写入记忆的请求晚答 25 秒之后：
+
+```
+跑过一轮后                 替身收到 19 个请求 (documents、config、import、pages、memories、operations);
+                           pgrep: deepen.js 1 个, 父进程是宿主
+停用 hindsight 后          fiber DISPOSED; deepen.js 仍在
+run.sh 杀掉宿主进程树后    deepen.js 仍在 (之后它的请求连不上替身, 自己退出)
+```
+
+`startBackgroundSeed` 以 `detached: true` 起进程后 `unref()` (`dist/dsh.js:433-456` ✔)，不归任何 fiber。没有覆盖守护进程那一条 (要 `uvx` 与 LLM 密钥)。
+
+驱动为此新增 `toolCall`、`toolOwner`、`agentSay` (同时记下这一轮的会话事件与 `agent/error`)、`stubServer`/`stubRequests`，`agentCreate` 可以给 `cwd`、`provider`、`model`。
 
 ## 与审计的对照
 

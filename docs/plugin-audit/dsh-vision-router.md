@@ -35,4 +35,4 @@
 **最高层**：不在模型内 (编排者)。决定性证据是 S3：三处进程级 `globalThis.fetch` 补丁、`child_process.execFile` 补丁、改写附件服务实例的策略对象、在根 ctx 上开不随插件卸载的子 fiber 并用 `globalThis` 跨实例存状态、bundle patch 改写别的 loader 行与自更新；客户端前置脚本改写宿主模块的插件对象。
 **升级路径**：(1) 去掉全局 fetch 包装，代理与 i18n 改为只在自己发出的请求上做 (自带 dispatcher)；tesseract 兼容改为直接调用 `spawn` 而不补 `execFile`；(2) 附件上限交给用户配置，不再改服务实例；(3) 设置路由放回插件 fiber，接受重配时中断的代价，删去 `globalThis` 注册表；(4) bundle patch 只插自己的行，别的行的依赖修正交给宿主；自更新交给插件管理器；(5) 客户端前置脚本改为宿主提供的扩展点。做完 (1)–(5) 才进第 0 层。第 2 层还要把工具名改带前缀 (至少与 toolkit 错开)、provider id 改成 `vision-router-*`；第 3 层要把 `attachments`、`skills` 声明为可选依赖，并接受孪生路由集合随别的插件变化 (这是功能本身，只能标注)。
 
-- 真实宿主补记 (2026-12-06, `checker/real/run-newround.sh vision`)：与 vision-toolkit 同装时全局 8 个同名工具都是本插件的；新建 agent 里本插件的工具全被它自己按名字隐藏。toolkit 的同名工具要在 agent 里激活后才登记，这一轮没有走到，遮蔽未复现。
+- 真实宿主补记 (2026-12-06, `checker/real/run-newround.sh vision`)：与 vision-toolkit 同装；agent 里激活 toolkit 后，那个 agent 用的 `vision_ground` 等是 toolkit 的定义，全局仍是本插件的。审计说本插件按名字隐藏会连带隐藏 toolkit 的同名工具，没有出现 (激活后 11 个都看得见)。见 checker/FINDINGS.md "第三轮审计在真实宿主上的复现"。

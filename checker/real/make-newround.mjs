@@ -3,8 +3,8 @@
 //   nr-residue   modlens 与 dsh-m 丢弃 webServer.register 的返回值: 停用后路由是否还在、旧处理器是否还答, 再启用是否撞名
 //   nr-team      task-board-team 的 globalThis 闸门撤销时不复位: 停用再启用后它的工具与监听器是否回来
 //   nr-genui-ab / nr-genui-ba   两个 genui 的补丁都插入条目 id genui: 两种安装次序下装上的是哪一个, 另一个怎样
-//   nr-vision    vision-router 与 vision-toolkit 的 8 个同名工具: 全局与 agent 作用域里各看得见什么, 停用一方之后怎样
-//   nr-hindsight hindsight 在 agent 事件里以 detached + unref 起的进程: 有没有起, 插件停用后还在不在 (宿主退出后由 run-newround.sh 再查)
+//   nr-vision    vision-router 与 vision-toolkit 的 8 个同名工具: agent 里激活 toolkit 前后, 全局与 agent 作用域里各看得见谁的, 停用一方之后怎样
+//   nr-hindsight hindsight 在 agent 事件里以 detached + unref 起的进程: 给 agent 发一条消息跑一轮, 有没有起, 插件停用后还在不在 (宿主退出后由 run-newround.sh 再查)
 import fs from 'node:fs'
 
 const out = (name, steps) => fs.writeFileSync(new URL(`./scenarios/${name}.json`, import.meta.url), JSON.stringify(steps, null, 1) + '\n')
@@ -59,31 +59,43 @@ const bounce = (id) => [{ op: 'disable', id }, { op: 'settle' }, { op: 'enable',
 
 {
   const SAME = ['vision_ground', 'vision_detect', 'vision_trace', 'vision_crop', 'vision_pixel_diff', 'vision_long_screenshot_ocr', 'vision_extract_foreground', 'vision_html_screenshot']
-  const look = (label) => [
-    { op: 'fibers', id: 'vision-router', label, errorChars: 300 }, { op: 'fibers', id: 'vision-toolkit', label, errorChars: 300 },
+  const look = (label, agent = 'a1') => [
     { op: 'tools', names: SAME, label: `${label} (全局, 同名 8 个)` },
-    { op: 'toolNames', pattern: '^vision', label: `${label} 全局` },
-    { op: 'toolNames', agent: 'a1', pattern: '^vision', label: `${label} a1` },
+    { op: 'toolNames', agent, pattern: '^vision', label: `${label} ${agent}` },
+    { op: 'toolOwner', id: agent, name: 'vision_ground', label: `${label} ${agent}` },
   ]
+  // toolkit 的同名工具要在 agent 里激活后才登记 (模型调 vision_toolkit_activate; 这里由驱动以 agent 的身份调)
   out('nr-vision', [
     { op: 'settle' }, { op: 'wait', ms: 8000 }, { op: 'entries', match: 'vision', label: '装上后' },
+    { op: 'fibers', id: 'vision-toolkit', label: '装上后', errorChars: 300 },
     { op: 'agentCreate', id: 'a1' }, { op: 'wait', ms: 3000 },
     ...look('装上后'),
-    { op: 'disable', id: 'vision-toolkit' }, { op: 'settle' }, { op: 'wait', ms: 2000 }, ...look('toolkit 停用后'),
-    { op: 'enable', id: 'vision-toolkit' }, { op: 'settle' }, { op: 'wait', ms: 5000 },
+    { op: 'toolCall', id: 'a1', name: 'vision_toolkit_activate', label: 'a1 激活 toolkit' }, { op: 'wait', ms: 1000 },
+    ...look('a1 激活后'),
     { op: 'disable', id: 'vision-router' }, { op: 'settle' }, { op: 'wait', ms: 2000 }, ...look('router 停用后'),
+    { op: 'enable', id: 'vision-router' }, { op: 'settle' }, { op: 'wait', ms: 8000 }, ...look('router 再启用后'),
+    { op: 'disable', id: 'vision-toolkit' }, { op: 'settle' }, { op: 'wait', ms: 2000 }, ...look('toolkit 停用后'),
     { op: 'done' },
   ])
 }
 
 {
-  const PROCS = 'deepen\\.js|daemon-start\\.js|hindsight-embed|uvx '
+  // hindsight 只在连得上记忆服务、会话目录有 git 历史时才在 agent 事件里起种子进程 (dist/dsh.js buildSessionStartContext):
+  // 驱动在回环上起一个答空文档表的替身服务 (run-newround.sh 用 HINDSIGHT_SERVER_MODE=self-hosted、HINDSIGHT_API_URL 指过去),
+  // run-newround.sh 先建一个有一次提交的 git 仓库 /tmp/cordis-hs-repo 作会话目录. 种子进程 deepen.js 对一次提交 0.1 秒就跑完,
+  // 替身服务把它写入记忆 (POST .../memories) 的请求晚答 25 秒, 让它在插件停用时还活着
+  const PROCS = 'hindsight-coding-agents/dist/|uvx '
   out('nr-hindsight', [
+    { op: 'stubServer', port: 18787, json: { items: [], total: 0 }, slow: { match: '^POST .*/memories', ms: 25000 }, label: '假记忆服务 (写入记忆晚答 25 秒)' },
     ...start, { op: 'fibers', id: 'hindsight', label: '装上后' },
     { op: 'pgrep', match: PROCS, label: '装上后' },
-    { op: 'agentCreate', id: 'a1' }, { op: 'wait', ms: 8000 },
-    { op: 'listeners', event: 'agent/session-start', label: '建 agent 后' },
+    { op: 'agentCreate', id: 'a1', cwd: '/tmp/cordis-hs-repo', provider: 'deepseek', model: 'deepseek-v4-pro' }, { op: 'wait', ms: 3000 },
+    { op: 'listeners', event: 'agent/pre-step', label: '建 agent 后' },
     { op: 'pgrep', match: PROCS, label: '建 agent 后' },
+    // 真的跑一轮: 模型选 deepseek, 宿主网络只有回环, 模型请求会失败, 但请求之前 agent/pre-step (hindsight 在这里 ensureSeeded) 照常发出
+    { op: 'agentSay', id: 'a1', text: 'hello', ms: 30000, label: '发一条消息' }, { op: 'wait', ms: 3000 },
+    { op: 'stubRequests', port: 18787, label: '跑过一轮后' },
+    { op: 'pgrep', match: PROCS, label: '跑过一轮后' },
     { op: 'agentDispose', id: 'a1' }, { op: 'disable', id: 'hindsight' }, { op: 'settle' }, { op: 'wait', ms: 3000 },
     { op: 'fibers', id: 'hindsight', label: '停用后' },
     { op: 'pgrep', match: PROCS, label: '停用后' },
