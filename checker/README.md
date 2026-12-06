@@ -15,7 +15,7 @@ sh check.sh check dsh-whale-widget                 # 单个插件: 卸载再装,
 sh check.sh check --all                            # 全部插件, 共用一个并行池 (约 5 分钟)
 sh check.sh pair ds-harness-remote dsh-remote      # 两个插件: 两种安装次序
 sh check.sh sweep                                  # 全部插件各装上卸载一次 (覆盖面普查)
-sh check.sh replay witnesses/*.json                # 重放见证 (全部复现时退出码为 1)
+sh check.sh replay witnesses/*.json                # 重放见证 (全部复现时退出码为 1, 有无结论的为 2)
 node --no-warnings --import ./register.mjs beyond.mjs [P2]   # 模板之外的序列 (读源码提出), 结果写到 reports/beyond.json
 node scan.mjs                                      # 静态扫描: 未注入读取与撞名, 写到 reports/scan.md
 node linear.mjs                                    # 逻辑原子性测试的对照组, 写到 reports/linear.md

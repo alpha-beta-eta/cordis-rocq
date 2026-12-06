@@ -140,18 +140,62 @@ export function makeHost(world) {
     getContextOrder() { return 0 }
   }
 
-  // credentials/credentials: 持久存储. set 是有意持久的外部状态 (R4), 进 persistent 表.
+  // credentials/credentials (CredentialProvider) 与 credentials/local (LocalCredentialProvider), 照 npm 发布版
+  // dsh 0.2.2-rc.5: 引用 (resolve/describe/set/unset) 与记录 (readRecord/describeRecord/listRecords/modifyRecord/
+  // deleteRecord), 都是异步的; fcc0ad 与 rc.5 的接口相同. 原先的桩写成了 get/has/set/delete, 与真实接口不符
+  // (插件语料里 resolve 出现 235 次, get 只有 9 次), 是 cordis-check doctor 对照真实服务类时发现的. 值存在本次运行的内存里; 写入是有意持久的外部状态 (R4), 进 persistent 表.
   class Credentials extends Service {
-    constructor(ctx) { super(ctx, 'credentials') }
-    get(key) { world.hit('credentials.get', this.ctx, key); return undefined }
-    has(key) { world.hit('credentials.has', this.ctx, key); return false }
-    set(key, value) {
-      const who = world.hit('credentials.set', this.ctx, key)
-      world.table('persistent:credentials').set(key, { owner: who, view: 'set' })
+    constructor(ctx) {
+      super(ctx, 'credentials')
+      this.values = new Map()
+      this.records = new Map()
     }
-    delete(key) {
-      world.hit('credentials.delete', this.ctx, key)
-      world.table('persistent:credentials').delete(key)
+    resolve(ref) {
+      world.hit('credentials.resolve', this.ctx, ref)
+      const value = this.values.get(ref)
+      return Promise.resolve(value === undefined ? undefined : { value, source: 'file' })
+    }
+    describe(ref) {
+      world.hit('credentials.describe', this.ctx, ref)
+      return Promise.resolve(this.values.has(ref) ? { configured: true, source: 'file', writable: true } : { configured: false, writable: true })
+    }
+    async set(ref, value) {
+      const who = world.hit('credentials.set', this.ctx, ref)
+      if (!value) throw new Error(`credentials-local: an empty value cannot be stored for "${ref}"; use unset`)
+      this.values.set(ref, value)
+      world.table('persistent:credentials').set(ref, { owner: who, view: 'set' })
+    }
+    async unset(ref) {
+      world.hit('credentials.unset', this.ctx, ref)
+      this.values.delete(ref)
+      world.table('persistent:credentials').delete(ref)
+    }
+    readRecord(key) {
+      world.hit('credentials.readRecord', this.ctx, key)
+      return Promise.resolve(this.records.get(key))
+    }
+    describeRecord(key) {
+      world.hit('credentials.describeRecord', this.ctx, key)
+      const r = this.records.get(key)
+      return Promise.resolve(r ? { configured: true, kind: r.kind, writable: true } : { configured: false, writable: true })
+    }
+    listRecords() {
+      world.hit('credentials.listRecords', this.ctx)
+      return Promise.resolve([...this.records].map(([key, r]) => ({ key, kind: r.kind })))
+    }
+    async modifyRecord(key, mutate) {
+      const who = world.hit('credentials.modifyRecord', this.ctx, key)
+      const current = this.records.get(key)
+      const next = await mutate(current)
+      if (next === undefined) return current
+      this.records.set(key, next)
+      world.table('persistent:credentials.records').set(key, { owner: who, view: next?.kind ?? 'record' })
+      return next
+    }
+    async deleteRecord(key) {
+      world.hit('credentials.deleteRecord', this.ctx, key)
+      this.records.delete(key)
+      world.table('persistent:credentials.records').delete(key)
     }
   }
 

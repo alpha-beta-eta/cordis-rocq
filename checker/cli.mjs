@@ -64,30 +64,34 @@ const SKIP = { world: [], process: [], ok: true, skipped: true }
 const project = (snap, tables) => ({ ...snap, procDelta: [], world: Object.fromEntries(tables.map(t => [t, snap.world[t] ?? []])) })
 const compareSettled = (x, y) => settled(x) && settled(y) ? confluence(x, y) : SKIP
 
-// 一个见证的判定: 重新执行它的场景, 返回差异列表 (空表示未复现). replay 与稳定性确认共用.
+// 一个见证的判定: 重新执行它的场景, 返回 { diffs } (空表示未复现) 或 { inconclusive } (跑不出结论,
+// 例如插件装不上). 无结论不能算复现. replay 与稳定性确认共用.
 async function evaluate(w) {
   if (w.check.startsWith('recovery')) {
     const r = await runScenario(w.scenario)
-    if (bad(r)) return [`无结论: ${bad(r)}`]
+    if (bad(r)) return { inconclusive: bad(r) }
     const rr = recovery(r.snaps[w.compare[0]], r.snaps[w.compare[1]])
     const diffs = [...rr.leaks.map(fmtRow), ...rr.process.map(fmtProc)]
     if (r.snaps.reloaded) {
       // 故障场景的第一次安装是坏的, 再装要与另跑的正常安装比; 不注入故障时与本次的第一次安装比.
-      const ref = w.scenario.actions.some(a => a.op === 'fault')
-        ? (await runScenario(S.plain(w.scenario.actions.find(a => a.op === 'install').plugin, w.scenario.host))).snaps.loaded
-        : r.snaps.loaded
+      let ref = r.snaps.loaded
+      if (w.scenario.actions.some(a => a.op === 'fault')) {
+        const clean = await runScenario(S.plain(w.scenario.actions.find(a => a.op === 'install').plugin, w.scenario.host))
+        if (bad(clean)) return { inconclusive: `对照的正常安装: ${bad(clean)}` }
+        ref = clean.snaps.loaded
+      }
       const c = compareSettled(ref, S.reloadView(r.snaps.reloaded))
       diffs.push(...c.world.map(d => `reload: ${fmtRow(d)}`), ...c.process.map(d => `reload: ${fmtProc(d)}`))
     }
-    return diffs
+    return { diffs }
   }
   const [x, y] = await runAll([w.against, w.scenario])
-  if (bad(x) || bad(y)) return [`无结论: ${bad(x) ?? bad(y)}`]
+  if (bad(x) || bad(y)) return { inconclusive: bad(x) ?? bad(y) }
   const c = w.only
     ? confluence(project(x.snaps[w.againstSnap], w.only), project(y.snaps[w.snap], w.only))
     : compareSettled(x.snaps[w.againstSnap], y.snaps[w.snap])
-  if (c.skipped) return ['无结论: 有 fiber 停在 LOADING']
-  return [...c.world.map(fmtRow), ...c.process.map(fmtProc)]
+  if (c.skipped) return { inconclusive: '有 fiber 停在 LOADING' }
+  return { diffs: [...c.world.map(fmtRow), ...c.process.map(fmtProc)] }
 }
 
 // 稳定性: 再判定两次, 差异集合三次都相同才算稳定. 异步活动没落定的插件 (fiber 停在 LOADING)
@@ -95,7 +99,7 @@ async function evaluate(w) {
 async function stable(w) {
   const runs = await Promise.all([evaluate(w), evaluate(w)])
   const key = d => [...new Set(d)].sort().join('\n')
-  const ok = runs.every(d => key(d) === key(w.summary))
+  const ok = runs.every(r => !r.inconclusive && key(r.diffs) === key(w.summary))
   if (!ok) {
     // 不稳定的候选留在 .out/unstable/ 里备查, 不进 witnesses/.
     fs.mkdirSync(path.join(out, '.out/unstable'), { recursive: true })
@@ -279,20 +283,21 @@ async function pair(a, b) {
 }
 
 // 重放见证. 一个文件时打印全部差异; 多个文件时并行重放, 每个见证一行.
-// 退出码: 全部复现为 1 (与单个见证的约定一致), 有未复现的为 0.
+// 退出码: 有无结论的为 2 (插件装不上、进程崩溃等, 不能算复现); 否则全部复现为 1 (与单个见证的约定
+// 一致), 有未复现的为 0.
 async function replay(files) {
   const results = await Promise.all(files.map(async file => {
     const w = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
-    return { file, w, diffs: await evaluate(w) }
+    return { file, w, ...(await evaluate(w)) }
   }))
-  for (const { file, w, diffs } of results) {
-    if (quiet) console.log(`${diffs.length ? '✗ 复现' : '✓ 未复现'}  ${file}`)
+  for (const { file, w, diffs, inconclusive } of results) {
+    if (quiet) console.log(inconclusive ? `? 无结论  ${file}: ${inconclusive}` : `${diffs.length ? '✗ 复现' : '✓ 未复现'}  ${file}`)
     else {
       console.log(`${w.name} (第 ${w.tier} 层, ${w.check})\n\n${explain(w.scenario)}\n`)
-      console.log(diffs.length ? `✗ 复现:\n${diffs.map(d => `- ${d}`).join('\n')}` : '✓ 未复现')
+      console.log(inconclusive ? `? 无结论: ${inconclusive}` : diffs.length ? `✗ 复现:\n${diffs.map(d => `- ${d}`).join('\n')}` : '✓ 未复现')
     }
   }
-  process.exitCode = results.every(r => r.diffs.length) ? 1 : 0
+  process.exitCode = results.some(r => r.inconclusive) ? 2 : results.every(r => r.diffs.length) ? 1 : 0
 }
 
 // 全部插件 (排除非插件目录与只有客户端的包).
