@@ -1,6 +1,7 @@
 edsl-dsh-demo: paths=1 maxlen=3 read=() read?=() put=(tools webServer) provide=() spawn=() OK
 edsl-dsh-gate: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
 edsl-dsh-each: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
+edsl-dsh-each-preset: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
 edsl-whale-core: paths=1 maxlen=36 read=(connection credentials) read?=(deepseekAccount sessionTitle) put=(events webServer) provide=() spawn=() OK
 edsl-whale: paths=1 maxlen=4 read=() read?=() put=(dnsOrder events) provide=() spawn=(edsl-whale-core) OK
 edsl-wmcp-tools: paths=1 maxlen=6 read=(tools wmcp) read?=() put=(tools) provide=() spawn=() OK
@@ -75,7 +76,7 @@ edsl-ops-cordis-bash-sandbox: paths=1 maxlen=3 read=(opspart sandbox) read?=() p
 edsl-ops-cordis-bash-jobs: paths=1 maxlen=3 read=(jobs opspart) read?=() put=() provide=() spawn=() OK
 edsl-ops-cordis-bash-authority: paths=1 maxlen=4 read=(opspart sandboxPolicy subprocess) read?=() put=() provide=() spawn=() OK
 edsl-ops-cordis-guidance: paths=1 maxlen=6 read=(opsctx systemPrompt tools) read?=() put=(events systemPrompt) provide=() spawn=() OK
-edsl-ops: paths=1 maxlen=37 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-bash edsl-ops-cordis-discovery edsl-ops-cordis-guidance edsl-ops-cordis-replace edsl-ops-cordis-workspace edsl-ops-minimal edsl-ops-minimal-bash edsl-ops-minimal-guidance edsl-ops-minimal-replace edsl-ops-minimal-workspace edsl-ops-ops-ptc edsl-ops-ops-ptc-bash edsl-ops-ops-ptc-guidance edsl-ops-ops-ptc-replace edsl-ops-ops-ptc-workspace edsl-ops-ops-ptc-workspace-2 edsl-ops-preset edsl-ops-ptc edsl-ops-ptc-bash edsl-ops-ptc-guidance edsl-ops-ptc-replace edsl-ops-ptc-workspace edsl-ops-ptc-workspace-2 edsl-ops-settings edsl-ops-standard edsl-ops-standard-bash edsl-ops-standard-discovery edsl-ops-standard-guidance edsl-ops-standard-replace edsl-ops-standard-workspace) OK
+edsl-ops: paths=1 maxlen=38 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-bash edsl-ops-cordis-discovery edsl-ops-cordis-guidance edsl-ops-cordis-replace edsl-ops-cordis-workspace edsl-ops-minimal edsl-ops-minimal-bash edsl-ops-minimal-guidance edsl-ops-minimal-replace edsl-ops-minimal-workspace edsl-ops-ops-ptc edsl-ops-ops-ptc-bash edsl-ops-ops-ptc-guidance edsl-ops-ops-ptc-replace edsl-ops-ops-ptc-workspace edsl-ops-ops-ptc-workspace-2 edsl-ops-preset edsl-ops-ptc edsl-ops-ptc-bash edsl-ops-ptc-guidance edsl-ops-ptc-replace edsl-ops-ptc-workspace edsl-ops-ptc-workspace-2 edsl-ops-settings edsl-ops-standard edsl-ops-standard-bash edsl-ops-standard-discovery edsl-ops-standard-guidance edsl-ops-standard-replace edsl-ops-standard-workspace) OK
 edsl-token-diet-carrier: paths=2 maxlen=5 read=(diet webServer) read?=(connection) put=(connection webServer) provide=() spawn=() OK
 edsl-token-diet: paths=1 maxlen=8 read=() read?=(agents sessionPersistence) put=(events) provide=(diet) spawn=(edsl-token-diet-carrier) OK
 edsl-deep-view-tool: paths=1 maxlen=4 read=(deepview) read?=(agents) put=(tools) provide=() spawn=() OK
@@ -176,6 +177,7 @@ rank edsl-dns6 = 2
 rank edsl-dns6-ow = 2
 rank edsl-dsh-demo = 2
 rank edsl-dsh-each = 2
+rank edsl-dsh-each-preset = 2
 rank edsl-dsh-gate = 2
 rank edsl-genui = 1
 rank edsl-genui-api = 2

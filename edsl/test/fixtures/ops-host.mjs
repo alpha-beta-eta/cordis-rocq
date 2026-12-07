@@ -53,13 +53,28 @@ export function host() {
   // agents: 活着的 agent; 每个 agent 的上下文是根上一个插件的 ctx (原插件对它调 agent.ctx.plugin)
   const live = new Map()
   const agents = { list: () => [...live.values()] }
-  const createAgent = async (id) => {
+  // preset: 会话头的 agentPreset (桩的 agentPresets 没有 composedPreset、会话投影答 undefined, 所以预设看它)
+  const createAgent = async (id, preset) => {
     let agent
-    const owner = root.plugin({ name: `agent-${id}`, apply: (ctx) => { agent = { id, ctx }; live.set(id, agent) } })
+    const session = { header: preset === undefined ? {} : { agentPreset: preset } }
+    const owner = root.plugin({ name: `agent-${id}`, apply: (ctx) => { agent = { id, ctx, session }; live.set(id, agent) } })
     await settle()
     root.emit('agent/created', { agent })
     await settle()
     return { agent, end: async () => { live.delete(id); root.emit('agent/disposed', { agent }); await owner.dispose(); await settle() } }
+  }
+  // 会话选了别的预设 (同 dsh: 改会话状态, 再发 session/event)
+  const select = async (agent, preset) => {
+    agent.session.header.agentPreset = preset
+    root.emit('session/event', agent.session, { type: 'agent-preset/selected' })
+    await settle()
+  }
+  // 五个 agent, 各选一个模式的预设 (同真实宿主上的 ops-life 场景)
+  const PRESETS = { s: 'standard', o: 'ops-ptc', c: 'cordis', m: 'minimal', p: 'ptc' }
+  const createFive = async () => {
+    const made = {}
+    for (const [k, preset] of Object.entries(PRESETS)) made[k] = await createAgent(`a-${k}`, preset)
+    return { ...made, end: async () => { for (const a of Object.values(made)) await a.end() } }
   }
   const tools = { ctx: { root }, register: () => () => {}, get: () => undefined }
   const values = {
@@ -83,5 +98,8 @@ export function host() {
     svc[k] = root.plugin(provider(k, v))
     await settle()
   }
-  return { root, settle, sections, taken, typerts, presets, live, createAgent, values, listeners, named, state, reprovide }
+  // 撤下一个宿主服务 (之后 restore 再提供)
+  const withdraw = async (k) => { svc[k].dispose(); await settle() }
+  const restore = async (k) => { svc[k] = root.plugin(provider(k, values[k])); await settle() }
+  return { root, settle, sections, taken, typerts, presets, live, createAgent, createFive, select, values, listeners, named, state, reprovide, withdraw, restore }
 }

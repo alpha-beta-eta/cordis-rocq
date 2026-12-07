@@ -47,6 +47,7 @@ const KINDS = [
   [/^yield I\.fail\(/, /^\(fail /],
   [/^const x\d+ = yield I\.read\(/, /^\([a-z0-9-]+ <- read /],
   [/^const x\d+ = yield I\.readOpt\(/, /^\([a-z0-9-]+ <- read\? /],
+  [/^const x\d+ = yield I\.entry\(\)/, /^\([a-z0-9-]+ <- entry\)/],
   [/^const x\d+ = yield I\.ext\(/, /^\([a-z0-9-]+ <- ext /],
   [/^const x\d+ = yield I\.resource\(/, /^\(([a-z0-9-]+ <- )?resource /],
   [/^if \(/, /^\((when|if) /],

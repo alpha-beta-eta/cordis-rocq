@@ -26,6 +26,8 @@
 ;;; 这样的反应里 put (形状检查同上), 别处一律报错.
 ;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (docs/EDSL.md 10.34): 每个实例 x 一个, 依赖它的条目,
 ;;; 端口同 #:scope 的反应; 与 on 不同, 不等事件, 插件装上时已有的实例也有. 按谓词挑实例写在 body 里.
+;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (docs/EDSL.md 10.49).
+;;; 条目变了, 子 fiber 按新值重新加载 (条目键重新提供), 所以谓词读它就是"按谓词维持".
 ;;;
 ;;; 键卫生 (keys/, docs/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
@@ -417,7 +419,7 @@
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext put provide spawn on resource when if fail platform-case)
+    #:datum-literals (<- read read? ext entry put provide spawn on resource when if fail platform-case)
     [(_) #'(done/r)]
     [(_ (platform-case c ...)) #'(platform-sel c ...)]
     [(_ (platform-case c ...) rest ...+) #'(seq/r (platform-sel c ...) (stmts rest ...))]
@@ -428,6 +430,11 @@
     ;; 外部读取 (errors/Async.v 的 EExt, docs/EDSL.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
     [(_ (x:id <- ext e) rest ...)
      #'(ext/r (expr e) (λ (x) (stmts rest ...)))]
+    ;; 实例条目 (docs/EDSL.md 10.49): 只在带作用域的子 fiber 里, 那里条目键是依赖, 总在场
+    [(_ (x:id <- (~and e entry)) rest ...)
+     (unless (syntax-parameter-value #'in-scope)
+       (raise-syntax-error 'entry "entry 只能写在 each 或 on #:scope 的体里 (别处没有所在的实例)" #'e))
+     #'(entry/r (λ (x) (stmts rest ...)))]
     [(_ (x:id <- read? k:id) rest ...)
      (check-key! 'read? #'k '(optional))
      (port-read! 'read? #'k)

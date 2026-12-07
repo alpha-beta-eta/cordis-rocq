@@ -29,7 +29,8 @@ const PARTS = Object.values(graph).map((p) => p.name).filter((n) => n.startsWith
 const NESTED = ['sandbox', 'jobs', 'authority']
 const SECTIONS = ['dsh-ops:discovery-tools', 'dsh-ops:repository-tooling:mode-cordis', 'dsh-ops:repository-tooling:mode-ptc',
   'dsh-ops:repository-tooling:mode-standard', ...MODES.map((m) => `dsh-ops:tool-bash:${m}`)]
-const COUNTS = { 'agent/created': 17, 'agent/disposed': 17, 'session/event': 24, 'tools/execute': 7, 'tools/post-execute': 5 }
+// agent/created 比原插件多一个: 外层 each agent 靠它得知新的 agent
+const COUNTS = { 'agent/created': 18, 'agent/disposed': 17, 'session/event': 24, 'tools/execute': 7, 'tools/post-execute': 5 }
 
 let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
@@ -51,8 +52,12 @@ await check('装上: 外层与 46 个部件 ACTIVE (每个会话 Bash 三个嵌�
 })
 
 await check('读到的服务都声明了 (会话 Bash 在调用期读 sandboxPolicy、sandbox、subprocess); 没有越出的登记', async () => {
-  const a = await h.createAgent('a0')
-  assert.strictEqual(probe.attached.size, 17)
+  const a = await h.createFive()
+  // 每个 agent 只由它的预设对应的模式挂: standard、cordis 各 4 个回调 (会话 Bash、两个文件工具、替换), 其余 3 个
+  const per = {}
+  for (const l of probe.attached) { const who = l.split('@')[1]; per[who] = (per[who] ?? 0) + 1 }
+  assert.deepStrictEqual(per, { 'a-s': 4, 'a-o': 3, 'a-c': 4, 'a-m': 3, 'a-p': 3 })
+  assert.ok([...probe.attached].every((l) => l.startsWith(`consumer-${{ s: 'standard', o: 'ops-ptc', c: 'cordis', m: 'minimal', p: 'ptc' }[l.split('@a-')[1]]}/`)))
   await a.end()
   assert.deepStrictEqual(engine.undeclared(), [])
   assert.deepStrictEqual(engine.stray(), [])
@@ -73,7 +78,8 @@ await check('jobs 换实例: 只有五个 [jobs] 嵌套部件重载, 它们的�
 })
 
 await check('卸载: 嵌套部件先于外层的会话 Bash 清理; 段、监听器、嵌套回调、agent 上的子 fiber 都没有残留', async () => {
-  const a = await h.createAgent('a1')
+  const a = await h.createFive()
+  assert.strictEqual(probe.attached.size, 17)
   probe.order.length = 0
   c.dispose()
   await h.settle()

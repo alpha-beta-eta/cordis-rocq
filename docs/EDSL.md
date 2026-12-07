@@ -1998,8 +1998,8 @@ fiber 失败(`Contribute` 从不失败的性质保住了)。好的节点按秩�
 - `test/each.js`:先装的 agent 也有成员;只有 ptc 模式的 agent 拿到工具;三种安装次序、50 个随机调度终态相同;
   实例的数据变了成员按新模式挂或不挂;实例结束工具撤销、同名实例再出现同一个成员重新加载;插件结束全部撤销。
 
-演算里的检验见 10.37(`Ext/Each.v`)。没有做的:语言里成员读不到实例条目的冻结值(条目键是运行时才知道的名字,声明表里没有它),谓词目前只能在手写程序
-或载荷里写;~~适配层不支持 `each`~~(已支持,10.44);dsh-ops 的改写还没有换过来。
+演算里的检验见 10.37(`Ext/Each.v`)。没有做的:~~语言里成员读不到实例条目的冻结值(条目键是运行时才知道的名字,声明表里没有它),谓词目前只能在手写程序
+或载荷里写~~(已有 `entry`,10.49);~~适配层不支持 `each`~~(已支持,10.44);~~dsh-ops 的改写还没有换过来~~(覆盖已换,10.49)。
 
 ### 10.35 运行期会改的配置(2026-12-04)
 
@@ -2309,6 +2309,7 @@ rt.js 相同。变异检查:不先记成员即栈溢出;实例结束不撤成员
 
 **没有做的。** dsh-ops 的改写换成 `each` 与按开关拆开的键:要把原插件"哪些 agent 被哪个模式覆盖"(看预设、会话投影与
 模式表)从载荷里搬进成员的程序,而成员在语言里还读不到条目的冻结值(10.34),宿主作用域的实例又是不透明的宿主对象。
+(覆盖已搬进程序,宿主作用域的条目由宿主描述,见 10.49;按开关拆开的键还没有。)
 宿主作用域的 `list` 依赖宿主有列出实例的服务;dsh 有 `agents.list()`,别的作用域要各自补。
 
 ### 10.45 dsh-genui 宿主半侧的改写;适配层按条目读配置(2026-12-05)
@@ -2577,6 +2578,80 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
 **没有做的。** 引擎内部的 R1(启动中途抛错泄漏 Worker)与 R2(collector 的只读句柄、模块单例)在原插件里,改写只是让它少起几次;
 直接 import dsh-reference-session-collector 读它的库(S3 的另一半)照旧;客户端半侧不在范围内;没有接外部记忆服务与远程嵌入。
 
+### 10.49 实例条目;dsh-ops 的覆盖换成 `each`(2026-12-07)
+
+10.34 留下的缺口:成员在语言里读不到实例条目的冻结值。条目键 `s#i` 是运行时才知道的名字,声明表里没有它,
+所以谓词只能写在手写程序或载荷里。10.44 记下的另一半:dsh-ops 的改写还没有换成 `each`,"哪些 agent 被哪个
+模式覆盖"仍在载荷里。
+
+**语言。** `(v <- entry)`:v 是这个子 fiber 所在实例的条目的冻结值。只能写在带作用域的子 fiber 里,即 `each` 的体与
+`on ... #:scope` 的体;别处展开期报错(`bad/entry-outside.rkt`,普通反应也不行,它不依赖任何条目)。OCaml 版
+`entry here (fun v -> ...)`,要反应或成员给的见证 `'s here`,所以在别处是类型错误(`bad/entry_outside.ml`)。
+两版的 AST 是 `(entry x 续延)`,JS 是 `const x = yield I.entry();`,分析器记一步 `(entry)`,不查声明。
+
+**演算。** 不需要新东西。`Intersect.v` 里带作用域的子 fiber 依赖实例的条目键 `ent e`,`Each.v` 的成员也是,所以
+`entry` 就是对这个依赖的 `Read`:它总在场,读到的是提供者的冻结值。条目变了是条目键重新提供,子 fiber 随之重新
+加载,这正是 10.34 说的"按谓词维持仍由 `target` 驱动"。语言层面的限制(只在带作用域的子 fiber 里)保证被读的键
+确实是依赖。
+
+**运行时。**
+- `rt.js`:指令 `I.entry()`,读子 fiber 的 `scope.key` 的绑定,同 `read`(恒等逆,不入栈);不在带作用域的子 fiber 里即
+  失败。`test/each.js` 的成员改用它。
+- 适配层,键作用域:读 `svc(s#i)` 的冻结部分,条目重新提供时 Cordis 重载子 fiber,与 rt.js 相同。
+- 适配层,宿主作用域:宿主描述多两项,`entry(ctx, 实例)` 给出条目,`changed(ctx, 实例, cb)` 报告条目可能变了。
+  子 fiber 加载时取一份快照(冻结);`changed` 或每次同步时重新取,不同即撤下子 fiber 按新快照重挂(演算里的条目键
+  重新提供)。`each` 的成员与 `on #:scope` 的子 fiber 都这样。第一版在撤下旧的子 fiber 之后才记新快照,撤下时同步发出的
+  `internal/status` 重入同步,看到的还是旧快照,于是挂了两个;改成先记快照。
+- dsh 的 agent 的条目是 `{ preset }`:agent 当前由哪个预设组合,取法同 dsh 的预设解析(`agentPresets.composedPreset`、
+  会话投影、会话头),没有是 null。这两个服务与 `list` 用的 `agents` 一样是宿主的基础设施,不算程序的依赖。agent 所在
+  会话的 `session/event` 报告条目可能变了。
+
+示例 `edsl-dsh-each-preset`(两版前端):只有 minimal 预设的 agent 看不到演示工具,换预设即跟上。`test/each.mjs` 新加
+5 项:宿主作用域按 `{ preset }` 挂,先建与后建的 agent 一样;会话换预设只重挂那个 agent 的成员,别的会话事件、条目没变时
+不动,已结束的 agent 不再重挂;`composedPreset` 先于会话头;`on #:scope` 的子 fiber 也能读条目,别处读即加载失败;生成的
+`edsl-dsh-each-preset`。
+
+**dsh-ops 的覆盖。** 原插件每个回调里的门(`presets/builtin.js` 的 `modeGate`)看 agent 的预设是不是这个模式的预设
+(`consumer/identity.js` 的 `presetOf`;没有预设登记处时,没有预设的 agent 归 standard),门放行、而且 ownership 表认它
+是这一行时,回调才 attach:建 `agent.ctx.plugin` 子 fiber、按 agent 起运行时、登记工具与共享文件的租约。判断与机制
+缠在一起,机制(租约、按 agent 的运行时、ownership)都是原插件的代码,搬不进语言。所以只搬判断:
+
+- 外层 `edsl-ops` 在 spawn 十一个部件之后 `each agent (g)`:成员读条目 `v`,预设是哪个模式的就获取那个模式的资源
+  `cover`(`e` 是 root 资源);外层读到的 `agentPresets` 缺席时,没有预设的 agent 获取 standard 的。
+- `cover` 在引擎的覆盖表里登记 (模式, agent),释放时撤下,两边都在模式表的总线上发 `dsh-ops/modes`。
+- 引擎给每个 consumer 的 ctx 换上覆盖表的视图作 `agentPresets`:`composedPreset` 对覆盖到的 agent 答这个模式的预设,
+  别的答一个不属于任何模式的名字。原插件的门照原样算,算出的就是程序的判断;总线上的通知让各回调照原样重新协调。
+
+挂不挂由程序决定,怎么挂仍由原插件做。会话换了预设,成员按新条目重新加载:旧模式的 `cover` 释放,那个模式撤下工具;
+新模式的获取,挂上。外层的 `agent/created` 监听器因此多一个(`each` 靠它得知新 agent),每个 agent 的成员另听它会话的
+`session/event`。
+
+**测试。** 形状替身 `test/fixtures/ops-shape.mjs` 的门改成原插件的样子(`presetOf` 与 `modeOf`,总线与换预设时重新协调),
+桩宿主的 agent 带会话头的预设。`test/ops.mjs`(11 项)新加:五个 agent 各选一个预设时,每个回调只挂它模式的那个 agent,
+没有预设的谁也不挂;换预设即换模式,选了不属于任何模式的预设即谁也不挂;没有预设登记处时没有预设的 agent 归 standard,
+登记处回来即撤。`test/ops-win.mjs`:每个 agent 只由它的模式挂(standard、cordis 各 4 个回调,其余 3 个)。变异检查:把生成
+程序里 minimal 的谓词改成别的名字,`test/ops.mjs` 失败(判断确实来自程序,而不是替身自己从会话头读到的);`cover` 释放时
+不撤覆盖表,换预设那一项失败。
+
+**在真实宿主上**(`checker/real/run-ops.sh life`,场景多了一步:a1 从 standard 换到 ptc 再换回;cordis 与 standard 的工具
+相同,换到 cordis 看不出换没换,第一次跑就是这样,所以改成 ptc):
+
+| 步骤 | 原插件 | 改写 |
+|---|---|---|
+| 五个 agent | standard、cordis、minimal 17 个 `ops_*`,ops-ptc、ptc 18 个 | 逐个相同 |
+| a1 换成 ptc | 18 个,多了 `ops_batch`、`ops_load_sdk`,没有 `ops_discover_tools` | 同 |
+| a1 换回 standard | 17 个,回到 `ops_discover_tools` | 同 |
+| 停用、再启用、停用再启用、最后停用 | 同 10.27 | 同 10.27;诊断一直为空 |
+| 段名 `mode-ptc` 被占时启用 | a5 仍有 18 个(10.27 记的泄漏) | a5 没有 `ops_*`,ptc 的子插件 FAILED |
+
+监听器的差别:改写多一个 `agent/created`(`each` 的),每个 agent 的成员各多一个 `session/event`(条目可能变了)与
+`agent/disposed`(实例结束即撤成员);其余与 10.27 相同。
+
+**还没做的。** 按开关拆开的键(10.35)。模式的开关(`<模式>.enabled` 与 `bash`、`hideOfficialTools`、`dynamicTools` 等)
+在 dsh-ops 的 Config 里都标了 volatile,改了不重挂条目;原插件的 apply 只在挂上时按配置决定挂哪些回调,本身不听
+`loader/volatile-update`。要拆成键,先得在真实宿主上量:关掉一个模式时那个 consumer 剩哪些回调(Linux 与 Windows),
+以及改开关之后原插件实际怎么变。程序仍是默认配置下的图,配置不同即获取失败(10.27)。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -2663,7 +2738,8 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
   live 不在时转发对象抛错,后果由原插件自己兜底;闭包拿到服务后做什么仍不归演算管。
 - **在假 ctx 上跑原插件的 `apply`,核对清单。** 核对是运行期的断言;`sub.cjs` 重放 `ctx.inject` 回调同样如此(10.40)。
 - **挂在 agent 作用域上的东西。** dsh-ops 的 `agent.ctx.plugin`、skills-manager 每个 agent 上的 provider、onebot 每个聊天的 agent,
-  都在载荷里,只由外层资源的释放兜住。`each` 有了 `Each.v`,适配层也已支持(10.44),但 dsh-ops 的改写还没有换过来(10.34)。
+  都在载荷里,只由外层资源的释放兜住。`each` 有了 `Each.v`,适配层也已支持(10.44);dsh-ops 的"哪个 agent 归哪个模式"已搬进
+  外层的 `each agent`(10.49),怎么挂(`agent.ctx.plugin` 子 fiber、租约、ownership)仍在载荷里。
 - **`events` 的发射器。** 载荷发的事件论证为外部输入(10.42);事件在插件之间形成闭环时,事件序列不再是独立给定的输入。
   反应的合流本来就不覆盖,所以没有丢掉已有的定理,但这一条没有刻画。
 - **`pluginConfig` 读作外部读取。** 论证,没有新的形式化(10.43)。volatile 字段的就地更新读作只换这个条目的世界,适配层按条目记住回答并 `reconfigure`(10.45);条目这一维演算里没有,同样是论证。
@@ -2689,4 +2765,4 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
 | 没有声明的层的次序(13.3) | `Services/ContribOrder.v`、`Services/Layer.v` | `csort_free`、`cchain_free` | 没有声明要在谁外面的两层,`chain` 排在前面的那个在 `cchain` 里也在外面,有环被打破时也一样 |
 | `reconfigure`(13.3) | `errors/theories/Reconfigure.v` | `reconfigure_outcome`、`reconfigure_agree`、`reconfigure_static`、`unfold_agree` | 选择性替换留下的组件是全部替换的一个排列,经 `Orchestrator.dynamic_agree_perm` 两者的终态在改名下一致,也与在新世界里只插入新版本的冷启动一致;两个世界对程序可能问的请求回答相同时,展开得到同一个核心程序(用了函数外延) |
 
-不打算形式化的(理由见上文各条):反应的合流、所有者的正确性、原语的逆与宿主服务规格、agent 作用域上的载荷(适配层已支持 `each`,10.44;要做的是把改写换过来)、`pluginConfig`、`seal`。
+不打算形式化的(理由见上文各条):反应的合流、所有者的正确性、原语的逆与宿主服务规格、agent 作用域上的载荷(dsh-ops 的覆盖已换成 `each`,10.49;挂的机制仍在载荷里)、`pluginConfig`、`seal`。

@@ -38,6 +38,9 @@ const I = {
   // 重新加载)。与 on 的区别是按电平而不是按边沿:插件之后才装、事件早已发过的实例也有成员。按谓词挑实例写在
   // 成员的程序里:读条目键的冻结值,条件不满足就什么也不做;实例的数据变了是条目键重新提供,成员随之重新加载。
   each: (scope, handler) => ({ op: "each", scope, handler }),
+  // 子 fiber 所在实例的条目的冻结值(docs/EDSL.md 10.49):只在带作用域的子 fiber(each 的成员、on 的作用域子 fiber)
+  // 里,读的是它依赖的条目键 `${name}#${i}`。条目键是它的依赖,总在场;读它与 read 那个键相同(恒等逆,不入栈)
+  entry: () => ({ op: "entry" }),
   resource: (mod, args) => ({ op: "resource", mod, args }),
   // 外部读取(errors/Async.v 的 EExt):向外部世界问请求 req,按回答继续;外部拒绝时加载失败(种类 external)
   ext: (req) => ({ op: "ext", req }),
@@ -1246,6 +1249,14 @@ class Manager {
         }
         f.last = b.F; // 恒等逆,不入栈
         return `read ${ins.key}`;
+      }
+      case "entry": {
+        const sc = f.plugin.scope;
+        if (!sc || typeof sc.key !== "string") return this._fail(f, "entry outside a scoped child");
+        const b = this._resolve(f, sc.key);
+        if (!b) return this._fail(f, `cannot resolve ${sc.key}`);
+        f.last = b.F;
+        return `entry ${sc.key}`;
       }
       case "put": {
         // 层目标:往所有者加一层。标记是本 fiber 的作用域,seq 是本次加载里对这个目标的第几个 put(全序的决胜);

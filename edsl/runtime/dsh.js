@@ -86,6 +86,10 @@
 //   是同一个对象)即结束。
 //   restrict   put({ deny, allow? } 或 { allow }) → agent.ctx 上的 tools.restrict(filter),限制 agent 能看到的
 //              全局工具;返回的 disposer 收进反应子 fiber 的撤销栈。空的过滤器、未登记的工具名都会抛错。
+//   条目 (I.entry, docs/EDSL.md 10.49):{ preset },agent 当前由哪个预设组合 (字符串,没有时是 null)。取法同 dsh 的预设
+//              解析:agentPresets.composedPreset(agent.ctx),其次会话投影 sessionProjections.stateOf(会话, "agentPreset"),
+//              其次会话头的 agentPreset。这两个服务是宿主的基础设施 (同 list 用的 agents),不算程序的依赖;不在即跳过。
+//              会话的 session/event (如 agent-preset/selected) 报告条目可能变了,适配层重新取,变了即重挂子 fiber。
 
 const { definePort, defineScope, useWorld } = require("./cordis.js");
 const { defineTargets } = require("./layers.js");
@@ -272,8 +276,18 @@ const scopeLife = {
     // 新的 agent 由 agent/created 报告
     list: (ctx) => ctx.get("agents")?.list?.() ?? [],
     appear: (ctx, cb) => ctx.on("agent/created", (p) => { if (p?.agent) cb(p.agent); }),
+    entry: (ctx, agent) => ({ preset: presetOf(ctx, agent) }),
+    changed: (ctx, agent, cb) => ctx.on("session/event", (session) => { if (session !== undefined && session === agent?.session) cb(); }),
   },
 };
+// agent 当前的预设 (见上面"条目"): 取不到的一步跳过, 都取不到是 null
+function presetOf(ctx, agent) {
+  const str = (x) => (typeof x === "string" && x !== "" ? x : null);
+  const tryGet = (f) => { try { return str(f()); } catch { return null; } };
+  return tryGet(() => ctx.get("agentPresets")?.composedPreset?.(agent.ctx))
+    ?? tryGet(() => ctx.get("sessionProjections")?.stateOf?.(agent.session, "agentPreset"))
+    ?? tryGet(() => agent.session?.header?.agentPreset);
+}
 for (const [name, meta] of Object.entries(table.scopes)) {
   const ports = {};
   for (const [key, pm] of Object.entries(meta.ports)) {

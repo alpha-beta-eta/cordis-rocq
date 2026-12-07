@@ -27,6 +27,15 @@
   (each agent (a)
     (put restrict (record [deny (list "edsl_demo_echo")]))))
 
+;; 按谓词挑实例 (docs/EDSL.md 10.49): 成员读所在 agent 的条目 { preset }, 只有 minimal 预设的 agent 看不到演示工具.
+;; 会话换了预设, 条目变了, 成员按新条目重新加载: 换进 minimal 的挂上, 换出去的撤下.
+(define-plugin edsl-dsh-each-preset
+  #:host dsh
+  (each agent (a)
+    (e <- entry)
+    (when (eq? (field e preset) "minimal")
+      (put restrict (record [deny (list "edsl_demo_echo")])))))
+
 ;; dsh-whale-widget 0.4.2 的改写 (docs/EDSL.md 10.7). 业务逻辑原样取自发布包, 见 ../dsh/whale/engine.cjs.
 ;; 内层: 原插件 root.inject 回调的部分. 四个服务作为能力交给资源; 资源记下原插件的路由, 监听器与
 ;; tapIndex, 这里逐项登记. 记下的清单与这里的不同时获取失败.
@@ -625,7 +634,8 @@
 ;; 各自调用对应的那个回调 (part 资源) 再逐项登记: 提示段、监听器、服务、typert、预设. 回调里再 inject 的
 ;; (Windows 上的会话 Bash) 是部件的子部件, 经私有键 opspart 拿到外层部件. 图按平台生成: Windows 上 consumer 多出
 ;; Bash 一组 (#:platform (win32) 的部件), root 记下的 inject 次序也不同 (platform-case).
-;; 每个 agent 的工具在原插件 agent.ctx.plugin 建的子 fiber 里, 是载荷, 由 part 的释放兜住 (见 engine.cjs 的文件头).
+;; 每个 agent 由哪个模式覆盖写在外层的 each agent 里 (docs/EDSL.md 10.49): 成员读 agent 的条目 { preset }, 按模式获取
+;; cover, 原插件的门照这张覆盖表判断. 怎么挂工具 (agent.ctx.plugin 建的子 fiber) 仍是载荷, 由 part 的释放兜住.
 
 ;; 部件: root:agentPresets#0 -- ops-ptc 预设 (读宿主的补丁片段之后异步登记).
 (define-plugin edsl-ops-preset
@@ -1454,6 +1464,8 @@
 
 ;; 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根, 见 engine.cjs), 句柄经私有键 opsctx 交给子 fiber;
 ;; 元层的 internal/dispatch 换成这里一个公开的 tools/change 监听器 (prepend), 交给各部件记下的回调.
+;; 每个 agent 一个成员, 预设是哪个模式的就获取那个模式的 cover; 没有预设登记处时, 没有预设的 agent 归 standard.
+;; 会话换了预设, 条目变了, 成员按新预设重新加载: 旧模式的 cover 释放 (那个模式撤下工具), 新模式的获取.
 (define-plugin edsl-ops
   #:host dsh
   #:inject (tools events)
@@ -1490,7 +1502,15 @@
     (spawn edsl-ops-ops-ptc)
     (spawn edsl-ops-cordis)
     (spawn edsl-ops-cordis-discovery)
-    (spawn edsl-ops-cordis-replace)]
+    (spawn edsl-ops-cordis-replace)
+    (each agent (g)
+      (v <- entry)
+      (when (eq? (field v preset) "minimal") (resource "dsh/ops/cover.cjs" e "minimal" g))
+      (when (eq? (field v preset) "standard") (resource "dsh/ops/cover.cjs" e "standard" g))
+      (when (eq? (field v preset) "ptc") (resource "dsh/ops/cover.cjs" e "ptc" g))
+      (when (eq? (field v preset) "ops-ptc") (resource "dsh/ops/cover.cjs" e "ops-ptc" g))
+      (when (eq? (field v preset) "cordis") (resource "dsh/ops/cover.cjs" e "cordis" g))
+      (when (not (present? a)) (when (not (present? (field v preset))) (resource "dsh/ops/cover.cjs" e "standard" g))))]
    [(win32)
     (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
          (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
@@ -1558,7 +1578,15 @@
     (spawn edsl-ops-ops-ptc-workspace-2)
     (spawn edsl-ops-cordis-workspace)
     (spawn edsl-ops-cordis-bash)
-    (spawn edsl-ops-cordis-guidance)]))
+    (spawn edsl-ops-cordis-guidance)
+    (each agent (g)
+      (v <- entry)
+      (when (eq? (field v preset) "minimal") (resource "dsh/ops/cover.cjs" e "minimal" g))
+      (when (eq? (field v preset) "standard") (resource "dsh/ops/cover.cjs" e "standard" g))
+      (when (eq? (field v preset) "ptc") (resource "dsh/ops/cover.cjs" e "ptc" g))
+      (when (eq? (field v preset) "ops-ptc") (resource "dsh/ops/cover.cjs" e "ops-ptc" g))
+      (when (eq? (field v preset) "cordis") (resource "dsh/ops/cover.cjs" e "cordis" g))
+      (when (not (present? a)) (when (not (present? (field v preset))) (resource "dsh/ops/cover.cjs" e "standard" g))))]))
 ;; <<< 以上由 ../dsh/ops/gen-program.rkt 生成
 
 ;; dsh-token-diet 0.1.0 宿主半侧的改写 (docs/EDSL.md 10.38). 业务逻辑原样取自发布包, 见 ../dsh/diet/engine.cjs.

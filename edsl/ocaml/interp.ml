@@ -105,6 +105,7 @@ module Ast = struct
     let rest = p g in
     L [ A "each"; A x; sco; h; rest ]
   let put_scoped () k e p g = let e = e g in let p = p g in L [ A "put"; S (Scope.port_name k); e; p ]
+  let entry () kont g = let x, b = bind g kont in L [ A "entry"; A x; b ]
 
   let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) body =
     { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); body }
@@ -231,6 +232,9 @@ module Js = struct
   let put_scoped () k e p g ind d =
     let s = ln ind (Printf.sprintf "yield I.put(%s, %s);" (json_str (Scope.port_name k)) (e g)) in
     s :: p g ind d
+  let entry () kont g ind d =
+    let x = fresh_var g in
+    ln ind (Printf.sprintf "const %s = yield I.entry();" x) :: kont (fun _ -> x) g ind d
 
   let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) body =
     { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); body }
@@ -272,7 +276,7 @@ type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string 
 
 type ev =
   | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
-  | Spawn of string | On of string * path list * string list | Resource of string
+  | Spawn of string | On of string * path list * string list | Resource of string | Entry
 and path = ev list * bool
 
 module Ana = struct
@@ -320,6 +324,8 @@ module Ana = struct
   let on_scoped ev sc _ kont p = prefix (On (ev, kont Aother (), Scope.ports sc)) p
   let each_scoped sc kont p = prefix (On ("", kont Aother (), Scope.ports sc)) p
   let put_scoped () k () p = prefix (Put (Scope.port_name k, Aother)) p
+  (* 条目键是子 fiber 的依赖, 不是插件声明的键: 不查声明, 只记下这一步 *)
+  let entry () kont = prefix Entry (kont Aother)
 
   let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) paths =
     { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); paths }
@@ -358,7 +364,7 @@ module Ana = struct
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
           | Spawn n -> see "spawn" n
           | Ext -> ()
-          | Resource _ -> ()
+          | Resource _ | Entry -> ()
           | On (_, hs, ports) -> List.iter (walk true ports) hs)
         es
     in

@@ -44,6 +44,10 @@
 //     按实例集合挂子 fiber I.each({ name, ports }, h)(docs/EDSL.md 10.34、10.44):作用域的每个现有实例一个成员,按电平,
 //     插件之后才装、早已出现的实例也有。键作用域的实例是有可见提供者的 EDSL 键 `${name}#${i}`,成员 inject 它,实例不在时
 //     停在 PENDING,不撤;宿主作用域的实例由宿主描述的 list 列出、appear 报告,实例结束即撤成员。
+//     实例条目 I.entry()(docs/EDSL.md 10.49):带作用域的子 fiber(each 的成员与 on 的作用域子 fiber)读所在实例的条目。
+//     键作用域读条目键 svc(`${name}#${i}`) 的冻结部分,条目重新提供时 Cordis 重载子 fiber;宿主作用域读宿主描述的
+//     entry(ctx, 实例) 在子 fiber 加载时的快照,宿主描述的 changed(ctx, 实例, cb) 报告条目可能变了,适配层重新取,
+//     不同即撤下子 fiber 按新快照重挂(演算里就是条目键重新提供、子 fiber 重新加载)。
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
 const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon } = require("./rt.js");
@@ -179,6 +183,9 @@ function defineScope(host, name, scope) {
 }
 const scopeOf = (plugin, name) => (plugin.host ? scopes.get(plugin.host)?.get(name) : undefined);
 const once = (f) => { let done = false; return () => { if (done) return; done = true; return f(); }; };
+// 宿主作用域实例的条目快照 (冻结); 宿主没有描述 entry 的作用域, 条目是 undefined (I.entry 读它即失败)
+const entryOf = (sc, ctx, v) => (typeof sc.entry === "function" ? freeze(sc.entry(ctx, v)) : undefined);
+const sameEntry = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // 插件 plugin 的键 k 是不是端口。层目标(docs/LAYERS.md,layers.js)也是端口:环境端口(不进 inject),put 往目标的
 // 所有者加一层,撤销即删这一层;与 rt.js 共用同一个所有者
@@ -423,6 +430,31 @@ function makeApply(plugin, present, kx) {
       // 还能挂子 fiber:程序已走完,撤销栈没开始跑,Cordis 的 fiber 也还在 LOADING/ACTIVE(进入 UNLOADING 时 internal/status
       // 先于 disposer 发出,那时 ctx.plugin 会抛 INACTIVE_EFFECT)。数值是 Cordis 的 FiberState
       const live = () => !dead && loaded && (ctx.fiber.state === 1 || ctx.fiber.state === 2);
+      // 宿主作用域实例 v 上的子 fiber (each 的成员、on 的作用域子 fiber): mk(条目快照) 给出子插件, tag 是它的作用域。宿主报告条目可能
+      // 变了 (changed) 或同步时 recheck, 重新取快照, 不同即撤下按新快照重挂。dispose 撤下并不再重挂 (实例结束、本 fiber 卸载)
+      const hostChild = (sc, v, mk, tag) => {
+        let gen = 0, cur = null, snap, over = false;
+        const mount = (e) => {
+          snap = e;
+          const fib = ctx.plugin(toCordis(mk(snap), ckx(gen++ === 0 ? tag : `${tag}~${gen - 1}`)));
+          cur = once(detach(ctx, fib.dispose));
+          acc.unshift(cur);
+        };
+        const recheck = () => {
+          if (over || !live() || !sc.alive(v) || typeof sc.entry !== "function") return;
+          const next = entryOf(sc, ctx, v);
+          if (sameEntry(snap, next)) return;
+          snap = next; // 先记下: 撤下旧的子 fiber 会同步发 internal/status, 重入同步与 recheck
+          cur();
+          mount(next);
+        };
+        mount(entryOf(sc, ctx, v));
+        if (typeof sc.changed === "function") {
+          const off = detach(ctx, sc.changed(ctx, v, recheck));
+          acc.unshift(() => off());
+        }
+        return { recheck, dispose: () => { over = true; cur(); } };
+      };
 
       const exec = (ins) => {
         switch (ins.op) {
@@ -541,22 +573,22 @@ function makeApply(plugin, present, kx) {
               // 宿主插件的事件载荷是宿主的对象(如 agent),不冻结
               const a = plugin.host ? arg : freeze(arg);
               let child = { ...react, body: () => ins.handler(a) };
-              let v;
+              const tag = `${kx.scope}/on:${String(ins.event)}#${reacts++}`;
               if (sc) {
-                v = ins.scope.of(a);
+                const v = ins.scope.of(a);
                 if (!sc.alive(v)) return; // 作用域实例已经不在:目标为 ⊥,不加载
-                child = { ...child, scope: { def: sc, value: v, ports: ins.scope.ports } };
-              } else if (ins.scope) {
+                const m = hostChild(sc, v, (e) => ({ ...child, scope: { def: sc, value: v, ports: ins.scope.ports, entry: e } }), tag);
+                const end = detach(ctx, sc.watch(ctx, v, () => m.dispose()));
+                acc.unshift(() => end());
+                return;
+              }
+              if (ins.scope) {
                 const key = `${ins.scope.name}#${ins.scope.of(a)}`;
                 child = { ...child, inject: [...inject, key], scope: { key, ports: ins.scope.ports } };
               }
-              const fib = ctx.plugin(toCordis(child, ckx(`${kx.scope}/on:${String(ins.event)}#${reacts++}`)));
+              const fib = ctx.plugin(toCordis(child, ckx(tag)));
               const dispose = once(detach(ctx, fib.dispose));
               acc.unshift(() => dispose());
-              if (sc) {
-                const end = detach(ctx, sc.watch(ctx, v, () => dispose()));
-                acc.unshift(() => end());
-              }
             }));
             acc.unshift(() => off());
             return undefined;
@@ -573,6 +605,17 @@ function makeApply(plugin, present, kx) {
             if (!a.settled) return { [EXT]: a };
             if (!a.ok) throw kinded(new Error(`external: ${a.why}`), "external");
             return a.value;
+          }
+          case "entry": {
+            const sc = plugin.scope;
+            if (!sc) throw new Error("entry outside a scoped child");
+            if (sc.key) {
+              const b = ctx[svc(sc.key)];
+              if (!b) throw new Error(`cannot resolve ${sc.key}`);
+              return b.F;
+            }
+            if (sc.entry === undefined) throw new Error("entry: the host scope describes no entries");
+            return sc.entry;
           }
           case "fail":
             throw kinded(new Error(ins.why), "program");
@@ -613,15 +656,17 @@ function makeApply(plugin, present, kx) {
             } else {
               // 宿主作用域 (如 dsh 的 agent): 实例是宿主的对象, Cordis 的依赖管不到它的生命期, 所以实例结束即撤成员
               // (与 on #:scope 的子 fiber 相同); 同一个对象不会再出现。列出现有实例靠宿主描述的 list, 新实例靠 appear
+              // 条目 (I.entry) 是成员加载时的快照; 每次同步与宿主报告 changed 时重新取, 变了即按新快照重挂成员
               let n = 0;
               sync = (extra = []) => {
                 for (const v of [...sc.list(ctx), ...extra]) {
-                  if (members.has(v) || !sc.alive(v)) continue;
+                  if (!sc.alive(v)) continue;
+                  if (members.has(v)) { members.get(v)?.recheck(); continue; }
                   members.set(v, null); // 先记下: ctx.plugin 同步发 internal/status, 会重入 sync
-                  const dispose = spawnMember({ ...base, body: () => ins.handler(v),
-                    scope: { def: sc, value: v, ports } }, `${ins.scope.name}#${n++}`);
-                  members.set(v, dispose);
-                  const end = detach(ctx, sc.watch(ctx, v, () => { members.delete(v); dispose(); }));
+                  const m = hostChild(sc, v, (e) => ({ ...base, body: () => ins.handler(v), scope: { def: sc, value: v, ports, entry: e } }),
+                    `${kx.scope}/each:${ins.scope.name}#${n++}`);
+                  members.set(v, m);
+                  const end = detach(ctx, sc.watch(ctx, v, () => { members.delete(v); m.dispose(); }));
                   acc.unshift(() => end());
                 }
               };

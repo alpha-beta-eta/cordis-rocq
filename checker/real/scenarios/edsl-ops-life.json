@@ -132,6 +132,70 @@
   "label": "五个 agent"
  },
  {
+  "op": "agentPreset",
+  "id": "a1",
+  "preset": "ptc",
+  "label": "a1 换成 ptc"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "a1 换成 ptc",
+  "errorChars": 4000
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "a1 换成 ptc"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "a1 换成 ptc"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^ops_",
+  "label": "a1 换成 ptc"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a1",
+  "preset": "standard",
+  "label": "a1 换回 standard"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "a1 换回 standard",
+  "errorChars": 4000
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "a1 换回 standard"
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "a1 换回 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": "^ops_",
+  "label": "a1 换回 standard"
+ },
+ {
   "op": "agentDispose",
   "id": "a4"
  },

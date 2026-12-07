@@ -27,10 +27,16 @@
 //   - 程序是默认配置下的图,按平台生成 (docs/EDSL.md 10.28):Windows 上 consumer 多出 Bash 一组 inject,会话 Bash 的
 //     回调里再 inject 三组 (嵌套部件,以外层部件为父,认领外层记下的清单)。部件按 (子插件, 依赖, 第几个) 认领回调,
 //     不按全局序号。配置改了模式的开关会多出或少掉回调;这时 inject 的清单与程序不同,获取失败,而不是按旧清单登记。
-//   - 每个 agent 的工具:原插件在 agent/created、会话事件 (换预设) 与模式表变化时 reconcile,对覆盖到的 agent
-//     调 agent.ctx.plugin({inject:['tools']}) 建子 fiber、在里面登记工具。这一层是载荷 (挂进别人的上下文
-//     还没有端口,10.9);它的生命由 part 兜住:part 释放时运行原插件的清理 (stopped、逐个 detach、dispose
-//     子 fiber)。没有用带作用域的反应:attach 不只由 agent/created 触发,反应给不出它要的保证。
+//   - 每个 agent 由哪个模式覆盖 (docs/EDSL.md 10.49):原插件的门 (presets/builtin.js 的 modeGate) 看 agent 的预设是不是
+//     这个模式的预设 (consumer/identity.js 的 presetOf:agentPresets.composedPreset、会话投影、会话头)。这个判断
+//     搬进了程序:外层的 each agent 成员读 agent 的条目 { preset },按模式获取资源 cover (本文件的 cover),在覆盖表
+//     world.coverage 里登记 (模式, agent)。各 consumer 的 ctx 上的 agentPresets 换成覆盖表的视图:composedPreset 对
+//     覆盖到的 agent 答这个模式的预设,别的答一个不属于任何模式的名字,所以门照原样算出的就是程序的判断。覆盖表变了
+//     在总线上发 dsh-ops/modes,各回调的门 (gate.watch) 照原样重新协调。
+//   - 每个 agent 的工具:原插件协调时对覆盖到的 agent 调 agent.ctx.plugin({inject:['tools']}) 建子 fiber、在里面
+//     登记工具 (还有共享文件的租约、按 agent 的运行时、ownership 表)。这一层仍是载荷 (挂进别人的上下文还没有端口,
+//     10.9);它的生命由 part 兜住:part 释放时运行原插件的清理 (stopped、逐个 detach、dispose 子 fiber)。挂与不挂
+//     由程序决定,怎么挂由原插件做。
 //   - ctx.root:原插件拿它当二十来张模块级 WeakMap 的键,并与真实的 agent 上下文比较 (registrar.js 的
 //     owner.root === ctx.root),所以假 ctx 的 root 必须是真实的 Cordis 根。这里从声明了的 tools 服务上取
 //     (服务的 ctx.root);载荷因此拿得到根,这是能力上的一个口子,写在这里。
@@ -92,6 +98,22 @@ function deferred() {
 }
 
 const BUS = "dsh-ops/modes"; // 原插件自己的事件, 走引擎里的总线
+const MODES = Object.freeze(["minimal", "standard", "ptc", "ops-ptc", "cordis"]); // 原插件的 MODE_IDS; 预设 id 与模式 id 相同 (MODE_PRESET)
+const UNCOVERED = "edsl-ops:uncovered"; // 覆盖表视图对没覆盖的 agent 答的预设: 不是任何模式的预设
+
+// 在总线上发一次 dsh-ops/modes (同 fakeCtx 的 emit)
+function notify(world) {
+  for (const { fn } of [...world.bus]) { try { fn(); } catch (e) { logger.warn(`${BUS} observer failed: ${String(e)}`); } }
+}
+// consumer-<模式> 的 ctx 上的 agentPresets: 覆盖表的视图 (见文件头); 别的成员交给真实服务
+function coverageView(world, mode, real) {
+  return recording(real, {
+    composedPreset(agentCtx) {
+      for (const agent of world.coverage.get(mode)) if (agent?.ctx === agentCtx) return mode;
+      return UNCOVERED;
+    },
+  });
+}
 const DISPATCH = "internal/dispatch"; // 元层, 换成外层的 tools/change 监听器
 
 // 一个节点 (root、子插件或 inject 回调) 的假 ctx。world 是这一次 root 获取的共享状态:总线、真实的根、
@@ -142,7 +164,10 @@ function fakeCtx(world, node, own, services, where) {
       const name = String(p.name ?? "anon").replace(/^dsh-ops\//, "");
       world.children.push(name);
       const child = { open: true, listeners: [], dispatch: [], cleanups: node.cleanups };
-      const ctx = fakeCtx(world, child, {}, world.childServices, name);
+      const mode = name.startsWith("consumer-") ? name.slice("consumer-".length) : null;
+      const services = mode === null ? world.childServices
+        : { ...world.childServices, agentPresets: coverageView(world, mode, world.childServices.agentPresets) };
+      const ctx = fakeCtx(world, child, {}, services, name);
       const apply = typeof p === "function" ? p : p.apply;
       return Promise.resolve(apply(ctx, config)).then(() => {
         child.open = false;
@@ -180,7 +205,10 @@ const root = Object.freeze({
     const realRoot = services.tools?.ctx?.root;
     if (!realRoot) throw new Error("dsh-ops: cannot find the Cordis root on the tools service");
     const { tools: _tools, ...childServices } = services;
-    const world = { root: realRoot, bus: new Set(), dispatchers: new Set(), injects: [], children: [], uids: 1, childServices };
+    const world = {
+      root: realRoot, bus: new Set(), dispatchers: new Set(), injects: [], children: [], uids: 1, childServices,
+      coverage: new Map(MODES.map((m) => [m, new Set()])), // 模式 -> 覆盖到的 agent (cover 资源登记)
+    };
     const rec = { world, cleanups: [] };
     const node = { open: true, listeners: [], dispatch: [], cleanups: rec.cleanups };
     const ctx = fakeCtx(world, node, {}, {}, "root");
@@ -294,4 +322,23 @@ const part = Object.freeze({
   },
 });
 
-module.exports = { root, part, load, undeclared: () => [...undeclared], stray: () => [...stray] };
+// cover: 外层 each agent 的成员按程序的判断获取 (docs/EDSL.md 10.49)。engine 是 root 的记录, mode 是模式, agent 是
+// 作用域实例 (宿主的 agent 对象)。获取即在覆盖表里登记 (模式, agent) 并通知各回调的门; 释放即撤下并通知。
+// 同一个 (模式, agent) 只能由一个成员持有。
+const cover = Object.freeze({
+  acquire(engine, mode, agent) {
+    const set = engine?.world?.coverage?.get(mode);
+    if (!set) throw new Error(`dsh-ops cover: no mode ${mode}`);
+    if (!agent || typeof agent !== "object") throw new Error("dsh-ops cover: not an agent");
+    if (set.has(agent)) throw new Error(`dsh-ops cover: ${mode} already covers this agent`);
+    set.add(agent);
+    notify(engine.world);
+    return { world: engine.world, set, agent };
+  },
+  release(rec) {
+    rec.set.delete(rec.agent);
+    notify(rec.world);
+  },
+});
+
+module.exports = { root, part, cover, load, undeclared: () => [...undeclared], stray: () => [...stray] };

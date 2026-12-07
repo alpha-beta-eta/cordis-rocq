@@ -151,6 +151,9 @@
     (cons e k)))
 
 (define PAY "dsh/ops/payload.cjs")
+;; 每个 agent 由哪个模式覆盖 (docs/EDSL.md 10.49): 预设是模式的预设 (原插件的 MODE_PRESET, 预设 id 与模式 id 相同);
+;; 宿主没有预设登记处 (agentPresets 不在) 时, 没有预设的 agent 归 standard (原插件 presets/detect.js 的 modeOf)
+(define COVER "dsh/ops/cover.cjs")
 
 ;;; ------------------------------------------------------------------
 ;;; Racket 版
@@ -216,6 +219,7 @@
          (rkt-acquire n (car (plats n)) rec "  "))))
   (cat (string-join (append (drop-right lines 1) (list (cat (last lines) ")"))) "\n") "\n"))
 
+(define (rkt-cover mode) (format "(resource ~a e ~a g)" (q COVER) (q mode)))
 (define (rkt-root-branch pf)
   (define spawned (filter (λ (n) (member (node-plat n) (list #f pf))) TOP))
   (cat "   [(" pf ")\n"
@@ -224,7 +228,11 @@
        "                 [injects (list" (apply cat (for/list ([x (hash-ref ROOT pf)]) (cat "\n                                " (q x)))) ")]))\n"
        "    (provide opsctx (record [engine e]))\n"
        "    (put events (record [event \"tools/change\"] [handler (js " (q PAY) " \"toolChange\" e)] [prepend #t]))\n"
-       (string-join (for/list ([n spawned]) (format "    (spawn ~a)" (node-name n))) "\n")
+       (string-join (for/list ([n spawned]) (format "    (spawn ~a)" (node-name n))) "\n") "\n"
+       "    (each agent (g)\n"
+       "      (v <- entry)\n"
+       (string-join (for/list ([m MODES]) (format "      (when (eq? (field v preset) ~a) ~a)" (q m) (rkt-cover m))) "\n") "\n"
+       "      (when (not (present? a)) (when (not (present? (field v preset))) " (rkt-cover "standard") ")))"
        "]"))
 
 (define RKT-HEAD #<<END
@@ -234,12 +242,15 @@
 ;; 各自调用对应的那个回调 (part 资源) 再逐项登记: 提示段、监听器、服务、typert、预设. 回调里再 inject 的
 ;; (Windows 上的会话 Bash) 是部件的子部件, 经私有键 opspart 拿到外层部件. 图按平台生成: Windows 上 consumer 多出
 ;; Bash 一组 (#:platform (win32) 的部件), root 记下的 inject 次序也不同 (platform-case).
-;; 每个 agent 的工具在原插件 agent.ctx.plugin 建的子 fiber 里, 是载荷, 由 part 的释放兜住 (见 engine.cjs 的文件头).
+;; 每个 agent 由哪个模式覆盖写在外层的 each agent 里 (docs/EDSL.md 10.49): 成员读 agent 的条目 { preset }, 按模式获取
+;; cover, 原插件的门照这张覆盖表判断. 怎么挂工具 (agent.ctx.plugin 建的子 fiber) 仍是载荷, 由 part 的释放兜住.
 END
   )
 (define RKT-ROOT #<<END
 ;; 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根, 见 engine.cjs), 句柄经私有键 opsctx 交给子 fiber;
 ;; 元层的 internal/dispatch 换成这里一个公开的 tools/change 监听器 (prepend), 交给各部件记下的回调.
+;; 每个 agent 一个成员, 预设是哪个模式的就获取那个模式的 cover; 没有预设登记处时, 没有预设的 agent 归 standard.
+;; 会话换了预设, 条目变了, 成员按新预设重新加载: 旧模式的 cover 释放 (那个模式撤下工具), 新模式的获取.
 (define-plugin edsl-ops
   #:host dsh
   #:inject (tools events)
@@ -290,9 +301,17 @@ END
                (if (spec-preset s) "true" "false") (per-ml (spec-disp s) num))
        (format "      ~~nested:~a\n" nested)))
 
+(define (ml-cover m) (format "resource ~a [ e; str ~a; g ] (fun _ -> done_)" (q COVER) (q m)))
+;; 外层的 each agent (同 Racket 版的 when 序列: seq 套 if_, 最后一个 when 没有后续)
+(define ML-EACH
+  (cat "(each_scoped agent (fun g here -> entry here (fun v ->\n"
+       (apply cat (for/list ([m MODES])
+                    (format "                     seq (if_ (eq (field v \"preset\") (str ~a)) (~a) done_) (\n" (q m) (ml-cover m))))
+       "                     if_ (not_ (present a)) (if_ (not_ (present (field v \"preset\"))) (" (ml-cover "standard") ") done_) done_"
+       (make-string (length MODES) #\)) ")) done_)"))
 (define (ml-branch pf)
   (define spawned (filter (λ (n) (member (node-plat n) (list #f pf))) TOP))
-  (define spawns (for/fold ([acc "done_"]) ([n (reverse spawned)]) (format "(spawn ~a ~a)" (node-ident n) acc)))
+  (define spawns (for/fold ([acc ML-EACH]) ([n (reverse spawned)]) (format "(spawn ~a ~a)" (node-ident n) acc)))
   (cat "      | " (q pf) " ->\n"
        "          resource \"dsh/ops/root.cjs\"\n"
        "            [ record [ (\"tools\", t); (\"agentPresets\", a); (\"sessionProjections\", j) ];\n"

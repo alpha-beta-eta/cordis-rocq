@@ -2,6 +2,7 @@
 // 按实例集合挂子 fiber (docs/EDSL.md 10.34, 10.44) 经适配层在真实的 Cordis 上。
 //   - 键作用域: 与 test/each.js 同一个程序, 同样的检查; 另外每一项都在 rt.js 上走同一串事件, 终态相同。
 //   - 宿主作用域: dsh 的 agent (桩同 test/scope.mjs, 另有 agents 服务列出现有的 agent), 按电平: 先建的 agent 也有成员。
+//   - 实例条目 (I.entry, docs/EDSL.md 10.49): 键作用域读条目键; 宿主作用域读 dsh 给的 { preset }, 会话换预设即按新条目重挂。
 
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
@@ -11,7 +12,7 @@ const require = createRequire(import.meta.url)
 const { I, toCordis, contributions } = require('../runtime/cordis.js')
 const { Manager } = require('../runtime/rt.js')
 require('../runtime/dsh.js')
-const { edsl_dsh_each } = require('../out/racket/dsh.js')
+const { edsl_dsh_each, edsl_dsh_each_preset } = require('../out/racket/dsh.js')
 
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
@@ -48,7 +49,7 @@ const ops = {
   name: 'ops', inject: [], optional: [], provide: [], exports: {},
   *body() {
     yield I.each({ name: 'agent', ports: ['tools'] }, function* (i) {
-      const a = yield I.read(`agent#${i}`)
+      const a = yield I.entry()
       if (a.mode === 'ptc') yield I.put('tools', { name: `ops_${i}` })
     })
   },
@@ -127,12 +128,14 @@ function dshHost() {
     },
   }
   const live = new Map() // id -> agent
-  const spawnAgent = async (id) => {
+  // preset: 会话头的 agentPreset (dsh.js 的条目按它取, 没有 agentPresets 与会话投影时)
+  const spawnAgent = async (id, preset) => {
     let agent
+    const session = { header: preset === undefined ? {} : { agentPreset: preset } }
     const fiber = h.root.plugin({
       name: `agent-${id}`,
       apply: (ctx) => {
-        agent = { id, ctx: { get: (n) => (n === 'tools' ? { ...tools, agentId: id } : ctx.get(n)), fiber: ctx.fiber } }
+        agent = { id, session, ctx: { get: (n) => (n === 'tools' ? { ...tools, agentId: id } : ctx.get(n)), fiber: ctx.fiber } }
         live.set(id, agent)
         ctx.effect(() => () => { live.delete(id); h.root.emit('agent/disposed', { agent }) })
       },
@@ -144,7 +147,13 @@ function dshHost() {
   }
   // agents 服务: 列出现有的 agent
   const agents = h.root.plugin({ name: 'agents', apply: (ctx) => { ctx.provide('agents', { list: () => [...live.values()] }) } })
-  return { ...h, restrictions, spawnAgent, agents, live }
+  // 会话选了别的预设 (同 dsh: 改会话状态, 再发 session/event)
+  const select = async (agent, preset) => {
+    agent.session.header.agentPreset = preset
+    h.root.emit('session/event', agent.session, { type: 'agent-preset/selected' })
+    await h.settle()
+  }
+  return { ...h, restrictions, spawnAgent, agents, live, select }
 }
 
 const gate = {
@@ -224,6 +233,106 @@ await check('生成的 edsl-dsh-each (racket/dsh.rkt) 在 Cordis 上: 先建与�
   await h.spawnAgent('a2')
   assert.deepStrictEqual(h.restrictions.map((r) => [r.agent, r.filter.deny]).sort(),
     [['a1', ['edsl_demo_echo']], ['a2', ['edsl_demo_echo']]])
+})
+
+// ---- 实例条目 ----
+
+// 只有预设是 ptc 的 agent 受限; 成员加载了几次记在 mounts 里
+let mounts = 0
+const byPreset = {
+  name: 'gate-preset', host: 'dsh', inject: [], optional: [], provide: [],
+  *body() {
+    yield I.each({ name: 'agent', ports: ['restrict'] }, function* (a) {
+      const e = yield I.entry()
+      mounts++
+      if (e.preset === 'ptc') yield I.put('restrict', { deny: ['mcp__windows__Screenshot'] })
+    })
+  },
+}
+
+await check('宿主作用域的条目: 成员读 { preset }, 按谓词挂; 先建与后建的 agent 一样', async () => {
+  const h = dshHost()
+  await h.settle()
+  await h.spawnAgent('a1', 'ptc')
+  await h.spawnAgent('a2', 'standard')
+  await h.spawnAgent('a3')
+  h.root.plugin(toCordis(byPreset))
+  await h.settle()
+  await h.spawnAgent('a4', 'ptc')
+  assert.deepStrictEqual(restricted(h), ['a1', 'a4'])
+})
+
+await check('宿主作用域的条目: 会话换预设即按新条目重挂成员; 别的会话事件、条目没变时不动', async () => {
+  const h = dshHost()
+  await h.settle()
+  const a1 = await h.spawnAgent('a1', 'standard')
+  const a2 = await h.spawnAgent('a2', 'ptc')
+  h.root.plugin(toCordis(byPreset))
+  await h.settle()
+  mounts = 0
+  await h.select(a1.agent, 'ptc')
+  assert.deepStrictEqual(restricted(h), ['a1', 'a2'])
+  assert.strictEqual(mounts, 1) // 只有 a1 的成员重挂
+  await h.select(a2.agent, 'standard')
+  assert.deepStrictEqual(restricted(h), ['a1'])
+  h.root.emit('session/event', a1.agent.session, { type: 'message' })
+  await h.settle()
+  assert.strictEqual(mounts, 2)
+  a1.fiber.dispose()
+  await h.settle()
+  await h.select(a1.agent, 'standard') // 已结束的 agent: 不再重挂
+  assert.strictEqual(mounts, 2)
+  assert.deepStrictEqual(restricted(h), [])
+})
+
+await check('宿主作用域的条目: agentPresets 的 composedPreset 先于会话头; 卸载后无残留', async () => {
+  const h = dshHost()
+  const composed = new Map()
+  h.root.plugin({ name: 'presets', apply: (ctx) => { ctx.provide('agentPresets', { composedPreset: (c) => composed.get(c) }) } })
+  await h.settle()
+  const a1 = await h.spawnAgent('a1', 'standard')
+  composed.set(a1.agent.ctx, 'ptc')
+  const g = h.root.plugin(toCordis(byPreset))
+  await h.settle()
+  assert.deepStrictEqual(restricted(h), ['a1'])
+  g.dispose()
+  await h.settle()
+  assert.deepStrictEqual(restricted(h), [])
+  assert.ok(![...h.fibers].some((f) => f.uid !== null && String(f.runtime?.name ?? '').startsWith('gate-preset')))
+})
+
+await check('on #:scope 的子 fiber 也读条目; 别处 entry 即加载失败', async () => {
+  const h = dshHost()
+  await h.settle()
+  const react = {
+    name: 'react-preset', host: 'dsh', inject: [], optional: [], provide: [],
+    *body() {
+      yield I.on('agent/created', function* () {
+        const e = yield I.entry()
+        if (e.preset === 'ptc') yield I.put('restrict', { deny: ['x'] })
+      }, { name: 'agent', of: (p) => p.agent, ports: ['restrict'] })
+    },
+  }
+  h.root.plugin(toCordis(react))
+  await h.settle()
+  await h.spawnAgent('a1', 'ptc')
+  await h.spawnAgent('a2', 'standard')
+  assert.deepStrictEqual(restricted(h), ['a1'])
+  const loose = h.root.plugin(toCordis({ name: 'loose', inject: [], optional: [], provide: [], *body() { yield I.entry() } }))
+  await h.settle()
+  assert.strictEqual(STATES[loose.state], 'FAILED')
+})
+
+await check('生成的 edsl-dsh-each-preset (racket/dsh.rkt, 用 entry) 在 Cordis 上: 只有 minimal 预设的 agent 受限, 换预设即跟上', async () => {
+  const h = dshHost()
+  await h.settle()
+  const a1 = await h.spawnAgent('a1', 'minimal')
+  await h.spawnAgent('a2', 'standard')
+  h.root.plugin(toCordis(edsl_dsh_each_preset))
+  await h.settle()
+  assert.deepStrictEqual(restricted(h), ['a1'])
+  await h.select(a1.agent, 'standard')
+  assert.deepStrictEqual(restricted(h), [])
 })
 
 out(`${checks} checks passed`)

@@ -1,6 +1,7 @@
 edsl-dsh-demo: paths=1 maxlen=3 read=() read?=() put=(tools webServer) provide=() spawn=() OK
 edsl-dsh-gate: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
 edsl-dsh-each: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
+edsl-dsh-each-preset: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
 edsl-whale-core: paths=1 maxlen=36 read=(connection credentials) read?=(deepseekAccount sessionTitle) put=(events webServer) provide=() spawn=() OK
 edsl-whale: paths=1 maxlen=4 read=() read?=() put=(dnsOrder events) provide=() spawn=(edsl-whale-core) OK
 edsl-wmcp-tools: paths=1 maxlen=6 read=(tools wmcp) read?=() put=(tools) provide=() spawn=() OK
@@ -40,7 +41,7 @@ edsl-ops-ops-ptc: paths=1 maxlen=16 read=(opsctx sandboxPolicy subprocess system
 edsl-ops-cordis: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
 edsl-ops-cordis-discovery: paths=1 maxlen=14 read=(opsctx sandboxPolicy subprocess systemPrompt tools) read?=(agents) put=(events systemPrompt) provide=() spawn=() OK
 edsl-ops-cordis-replace: paths=1 maxlen=7 read=(opsctx tools) read?=(agents) put=(events) provide=() spawn=() OK
-edsl-ops: paths=1 maxlen=17 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-discovery edsl-ops-cordis-replace edsl-ops-minimal edsl-ops-ops-ptc edsl-ops-preset edsl-ops-ptc edsl-ops-settings edsl-ops-standard edsl-ops-standard-discovery edsl-ops-standard-replace) OK
+edsl-ops: paths=1 maxlen=18 read=(tools) read?=(agentPresets sessionProjections) put=(events) provide=(opsctx) spawn=(edsl-ops-cordis edsl-ops-cordis-discovery edsl-ops-cordis-replace edsl-ops-minimal edsl-ops-ops-ptc edsl-ops-preset edsl-ops-ptc edsl-ops-settings edsl-ops-standard edsl-ops-standard-discovery edsl-ops-standard-replace) OK
 edsl-token-diet-carrier: paths=2 maxlen=5 read=(diet webServer) read?=(connection) put=(connection webServer) provide=() spawn=() OK
 edsl-token-diet: paths=1 maxlen=8 read=() read?=(agents sessionPersistence) put=(events) provide=(diet) spawn=(edsl-token-diet-carrier) OK
 edsl-deep-view-tool: paths=1 maxlen=4 read=(deepview) read?=(agents) put=(tools) provide=() spawn=() OK
@@ -141,6 +142,7 @@ rank edsl-dns6 = 2
 rank edsl-dns6-ow = 2
 rank edsl-dsh-demo = 2
 rank edsl-dsh-each = 2
+rank edsl-dsh-each-preset = 2
 rank edsl-dsh-gate = 2
 rank edsl-genui = 1
 rank edsl-genui-api = 2

@@ -73,6 +73,16 @@ module Make (S : Sym.S) = struct
       (each_scoped agent (fun _ here -> put_scoped here restrict (D.deny (list [ str "edsl_demo_echo" ])) done_) done_
         : (_, _, _) prog)
 
+  (* 按谓词挑实例 (同 Racket 版): 成员读所在 agent 的条目, 只有 minimal 预设的 agent 看不到演示工具 *)
+  let each_preset =
+    plugin ~name:"edsl-dsh-each-preset" ~host:Dsh.host ~inject:[] ~optional:[] ~provide:[]
+      (each_scoped agent
+         (fun _ here ->
+           entry here (fun e ->
+               if_ (eq (field e "preset") (str "minimal")) (put_scoped here restrict (D.deny (list [ str "edsl_demo_echo" ])) done_) done_))
+         done_
+        : (_, _, _) prog)
+
   (* dsh-whale-widget 0.4.2 的改写. 内层: 原插件 root.inject 回调的部分 *)
   let w = "dsh/whale/payload.cjs"
 
@@ -854,7 +864,13 @@ module Make (S : Sym.S) = struct
             (fun e ->
               provide opsctx (record [ ("engine", e) ])
                 (put_port events_port (D.prepended ~event:(str "tools/change") ~handler:(js op [ str "toolChange"; e ]))
-                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace done_)))))))))))))
+                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace (each_scoped agent (fun g here -> entry here (fun v ->
+                     seq (if_ (eq (field v "preset") (str "minimal")) (resource "dsh/ops/cover.cjs" [ e; str "minimal"; g ] (fun _ -> done_)) done_) (
+                     seq (if_ (eq (field v "preset") (str "standard")) (resource "dsh/ops/cover.cjs" [ e; str "standard"; g ] (fun _ -> done_)) done_) (
+                     seq (if_ (eq (field v "preset") (str "ptc")) (resource "dsh/ops/cover.cjs" [ e; str "ptc"; g ] (fun _ -> done_)) done_) (
+                     seq (if_ (eq (field v "preset") (str "ops-ptc")) (resource "dsh/ops/cover.cjs" [ e; str "ops-ptc"; g ] (fun _ -> done_)) done_) (
+                     seq (if_ (eq (field v "preset") (str "cordis")) (resource "dsh/ops/cover.cjs" [ e; str "cordis"; g ] (fun _ -> done_)) done_) (
+                     if_ (not_ (present a)) (if_ (not_ (present (field v "preset"))) (resource "dsh/ops/cover.cjs" [ e; str "standard"; g ] (fun _ -> done_)) done_) done_))))))) done_))))))))))))))
       | "win32" ->
           resource "dsh/ops/root.cjs"
             [ record [ ("tools", t); ("agentPresets", a); ("sessionProjections", j) ];
@@ -894,7 +910,13 @@ module Make (S : Sym.S) = struct
             (fun e ->
               provide opsctx (record [ ("engine", e) ])
                 (put_port events_port (D.prepended ~event:(str "tools/change") ~handler:(js op [ str "toolChange"; e ]))
-                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace (spawn ops_minimal_replace (spawn ops_ptc_replace (spawn ops_ops_ptc_replace (spawn ops_minimal_workspace (spawn ops_minimal_bash (spawn ops_minimal_guidance (spawn ops_standard_workspace (spawn ops_standard_bash (spawn ops_standard_guidance (spawn ops_ptc_workspace (spawn ops_ptc_bash (spawn ops_ptc_guidance (spawn ops_ptc_workspace_2 (spawn ops_ops_ptc_workspace (spawn ops_ops_ptc_bash (spawn ops_ops_ptc_guidance (spawn ops_ops_ptc_workspace_2 (spawn ops_cordis_workspace (spawn ops_cordis_bash (spawn ops_cordis_guidance done_)))))))))))))))))))))))))))))))))
+                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace (spawn ops_minimal_replace (spawn ops_ptc_replace (spawn ops_ops_ptc_replace (spawn ops_minimal_workspace (spawn ops_minimal_bash (spawn ops_minimal_guidance (spawn ops_standard_workspace (spawn ops_standard_bash (spawn ops_standard_guidance (spawn ops_ptc_workspace (spawn ops_ptc_bash (spawn ops_ptc_guidance (spawn ops_ptc_workspace_2 (spawn ops_ops_ptc_workspace (spawn ops_ops_ptc_bash (spawn ops_ops_ptc_guidance (spawn ops_ops_ptc_workspace_2 (spawn ops_cordis_workspace (spawn ops_cordis_bash (spawn ops_cordis_guidance (each_scoped agent (fun g here -> entry here (fun v ->
+                     seq (if_ (eq (field v "preset") (str "minimal")) (resource "dsh/ops/cover.cjs" [ e; str "minimal"; g ] (fun _ -> done_)) done_) (
+                     seq (if_ (eq (field v "preset") (str "standard")) (resource "dsh/ops/cover.cjs" [ e; str "standard"; g ] (fun _ -> done_)) done_) (
+                     seq (if_ (eq (field v "preset") (str "ptc")) (resource "dsh/ops/cover.cjs" [ e; str "ptc"; g ] (fun _ -> done_)) done_) (
+                     seq (if_ (eq (field v "preset") (str "ops-ptc")) (resource "dsh/ops/cover.cjs" [ e; str "ops-ptc"; g ] (fun _ -> done_)) done_) (
+                     seq (if_ (eq (field v "preset") (str "cordis")) (resource "dsh/ops/cover.cjs" [ e; str "cordis"; g ] (fun _ -> done_)) done_) (
+                     if_ (not_ (present a)) (if_ (not_ (present (field v "preset"))) (resource "dsh/ops/cover.cjs" [ e; str "standard"; g ] (fun _ -> done_)) done_) done_))))))) done_))))))))))))))))))))))))))))))))))
       | pf -> failwith ("edsl-ops: no graph for platform " ^ pf))))
         : (_, _, [ `Opsctx ]) prog)
 
@@ -1777,7 +1799,7 @@ module Make (S : Sym.S) = struct
         : ([ `PluginConfig | `LiveConfig | `EntryId ], [ `WebStartup ], [ `Memory ]) prog)
 
   let plugins =
-    [ demo; gate; each_gate; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
+    [ demo; gate; each_gate; each_preset; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
         compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare;
         we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine;

@@ -1,7 +1,8 @@
 "use strict";
 // 用法: node test/each.js
 // 按实例集合挂子 fiber (docs/EDSL.md 10.34) 在 runtime/rt.js 上: ops 对作用域 agent 的每个实例维持一个成员,
-// 成员读实例条目的冻结值, 模式是 ptc 时才在它上面登记工具 (按谓词挂进别人的上下文). 按电平: 先装的 agent 也有成员.
+// 成员读实例条目的冻结值 (I.entry, docs/EDSL.md 10.49), 模式是 ptc 时才在它上面登记工具 (按谓词挂进别人的上下文).
+// 按电平: 先装的 agent 也有成员.
 
 const assert = require("assert");
 const { I, Manager } = require("../runtime/rt.js");
@@ -21,7 +22,7 @@ const ops = {
   name: "ops", inject: [], optional: [], provide: [], exports: {},
   *body() {
     yield I.each({ name: "agent", ports: ["tools"] }, function* (i) {
-      const a = yield I.read(`agent#${i}`);
+      const a = yield I.entry();
       if (a.mode === "ptc") yield I.put("tools", { name: `ops_${i}` });
     });
   },
@@ -85,6 +86,13 @@ check("插件结束: 每个 agent 上的工具都撤销, agent 不受影响", ()
   assert.deepStrictEqual([tools(m, "a1"), tools(m, "a3")], [[], []]);
   assert.ok([ids.a1, ids.a3].every((i) => m.fibers.get(i).phase === "active"));
   assert.ok(![...m.fibers.values()].some((f) => f.plugin.name.startsWith("ops")));
+});
+
+check("entry 只在带作用域的子 fiber 里: 别处读即失败", () => {
+  const m = new Manager();
+  const id = m.install({ name: "loose", inject: [], optional: [], provide: [], exports: {}, *body() { yield I.entry(); } });
+  m.settle();
+  assert.match(m.failure(id).why, /entry outside a scoped child/);
 });
 
 console.log(`${checks} checks passed`);

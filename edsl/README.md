@@ -19,7 +19,7 @@
 | `dsh/dns6/`、`dsh/dns4-ow/`、`dsh/dns6-ow/` | 改 dns 解析序的小插件(程序在 `racket/dsh.rkt`):`dns6` 用层目标 `dnsOrder`,两个 `-ow` 是覆盖式写法(`dsh/overwrite-dns.cjs`),只用来在真实宿主上对照(docs/LAYERS.md stage L4,`checker/real/run-l4.sh`) |
 | `dsh/pet/` | dsh-pet 0.4.9 宿主半侧的 EDSL 改写:业务逻辑是原插件随包发布的 TypeScript 源码(`engine.cjs` 按 `src/host/index.ts` 装配),生命周期写在 `racket/dsh.rkt`(见 docs/EDSL.md 10.21);在真实宿主上与原插件对照:`checker/real/run-pet.sh` |
 | `dsh/context/` | dsh-context 0.87.1 宿主半侧的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs` 在假 ctx 上跑原插件的 `apply`,每个 inject 回调一个子插件,共 18 个),生命周期写在 `racket/dsh.rkt`,工具归因(猴补丁)不运行(见 docs/EDSL.md 10.26);两版前端里的程序由 `gen-program.rkt` 从数据生成 |
-| `dsh/ops/` | dsh-ops 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 与它挂的六个子插件,每个 inject 回调一个部件(回调里再 inject 的是它的子部件),图按平台生成(Linux 11 个部件,Windows 46 个);模式表事件走引擎的总线,元层 `internal/dispatch` 换成公开的 `tools/change`,每个 agent 的子 fiber 是载荷、由回调的资源兜住(见 docs/EDSL.md 10.27、10.28);两版前端里的程序由 `gen-program.rkt` 从数据生成 |
+| `dsh/ops/` | dsh-ops 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 与它挂的六个子插件,每个 inject 回调一个部件(回调里再 inject 的是它的子部件),图按平台生成(Linux 11 个部件,Windows 46 个);模式表事件走引擎的总线,元层 `internal/dispatch` 换成公开的 `tools/change`;每个 agent 归哪个模式由外层的 `each agent` 读条目里的预设决定(资源 `cover.cjs` 登记覆盖表,原插件的门照它判断),挂工具的子 fiber 仍是载荷、由回调的资源兜住(见 docs/EDSL.md 10.27、10.28、10.49);两版前端里的程序由 `gen-program.rkt` 从数据生成 |
 | `dsh/diet/` | dsh-token-diet 0.1.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`),载体子 fiber 调原插件记下的 `inject(['connection'])` 回调 (`carrier.cjs`):connection 在场登记 RPC 通道,不在场退到 webServer 路由;资源句柄经私有键 `diet` 交给载体(见 docs/EDSL.md 10.38);在真实宿主上与原插件对照:`checker/real/run-diet.sh` |
 | `dsh/view/` | deep-view 0.1.2 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `install` 一次 (`root.cjs`),工具与路由各一个子 fiber,子 fiber 读到的服务经 `part.cjs` 交给原插件的闭包;工具定义逐字段取自原插件(见 docs/EDSL.md 10.39);在真实宿主上与原插件对照:`checker/real/run-view.sh` |
 | `dsh/compare/` | dsh-agent-compare 3.3.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的异步 `apply` 一次 (`root.cjs`,比较器归它),调用期读的六个服务经 live 子 fiber 与 `part.cjs` 放进原插件的 ctx,两个工具各一个子 fiber,`/ab` 与 `/agent-compare/api` 各一个子 fiber、经 `sub.cjs` 在自己的视图里重放原插件的 `ctx.inject` 回调;定义逐字段取自原插件(见 docs/EDSL.md 10.40);在真实宿主上与原插件对照:`checker/real/run-compare.sh` |
@@ -48,18 +48,18 @@
 | `test/ext.js`、`test/ext.mjs` | 外部读取在 rt.js 与真实 Cordis 上:按回答分支、世界是确定的输入(记住回答、forgetWorld)、失败的种类、promise 回答 |
 | `test/layers.js`、`test/layers.mjs` | 分层在 rt.js 与真实 Cordis 上(`racket/layers.rkt` 生成的插件):冲突与优先级、链的次序、与次序和调度无关、覆盖式写法的对照、蹦床、漂移、被拒的 put、dsh 的 `dnsOrder`;组合层(docs/LAYERS.md 2.3):各角色的次序、认领与冲突、层截不住调用;并列报告与 `sig` 检查(2.4);对象目标的原子 put(2.5);外部写入成为 base 的策略(3.1);相对声明 `outside`(2.6) |
 | `test/scope.js` | 带作用域的反应(交集生命期)在 rt.js 上:两个方向的撤销与守卫 |
-| `test/each.js` | 按实例集合挂子 fiber(`each`)在 rt.js 上:先装的实例也有成员、按谓词挂、实例数据变了即重载、两个方向的撤销、与次序和调度无关 |
+| `test/each.js` | 按实例集合挂子 fiber(`each`)在 rt.js 上:先装的实例也有成员、成员读实例条目(`I.entry`)按谓词挂、实例数据变了即重载、两个方向的撤销、与次序和调度无关;别处 `entry` 即失败 |
 | `test/config.js` | 运行期会改的配置在 rt.js 上:`reconfigure` 只重载回答变了的组件与它的子树,回答没变时什么也不动 |
 | `test/sourcemap.js` | Racket 前端生成的 source map:每个生成的指令行都指回 EDSL 源码里同类的语句,载荷里抛出的错误的栈指回 `define-plugin` |
 | `test/ses/` | SES 试验(`trial.sh`):各测试在 lockdown 之下、闭包载荷在 Compartment 里各跑一遍;`compartment.js` 是 Compartment 的反例与 harden 的检查,`npm.js` 按策略(`npm/policy.json`)加载 dsh-remote 的 npm 依赖 |
 | `test/scope.mjs` | 同上,经适配层在真实 Cordis 上(agent 是桩),含前端生成的 gate |
-| `test/each.mjs` | `each` 经适配层在真实 Cordis 上:键作用域与 `test/each.js` 同样的检查且每步终态与 rt.js 相同;宿主作用域(dsh 的 agent,桩)先建的 agent 也有成员、两个方向的撤销、停用再启用、`agents` 晚到;前端生成的 `edsl-dsh-each` |
+| `test/each.mjs` | `each` 经适配层在真实 Cordis 上:键作用域与 `test/each.js` 同样的检查且每步终态与 rt.js 相同;宿主作用域(dsh 的 agent,桩)先建的 agent 也有成员、两个方向的撤销、停用再启用、`agents` 晚到;前端生成的 `edsl-dsh-each`;实例条目:宿主作用域的 `{ preset }` 按谓词挂、会话换预设即按新条目重挂、`composedPreset` 优先、`on #:scope` 的子 fiber 也能读、前端生成的 `edsl-dsh-each-preset` |
 | `test/config.mjs` | `reconfigure` 经适配层在真实 Cordis 上:与 `test/config.js` 同样的程序,只重载回答变了的组件、别的贡献对象不换、FAILED 的开关按新世界重来、只问给出的组件,终态与 rt.js 相同 |
 | `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致 |
 | `test/pet.mjs` | pet 改写在真实 Cordis 上(宿主服务是桩):登记与源码相同、卸载无残留(含语音实现与计时器)、再装、撞名回滚、外部读取决定 Helper、可选依赖 |
 | `test/context.mjs` | dsh-context 改写在真实 Cordis 上(宿主服务是桩):登记与原插件相同、原插件读的服务都已声明、归因不运行、卸载无残留、再装、撞名只坏那一条路由、可选依赖出现时重载 |
 | `test/ops-win.mjs` | dsh-ops 改写的 Windows 图(`out/racket/dsh.win32.js`,原插件换成 `ops-shape.mjs` 的 Windows 形状):46 个部件、嵌套回调都在运行、读到的服务都已声明、服务换实例只重载依赖它的嵌套部件、嵌套部件先于外层清理、卸载无残留 |
-| `test/ops.mjs` | dsh-ops 改写在真实 Cordis 上(宿主服务是桩,原插件换成同形的 `test/fixtures/ops-shape.mjs`,真实插件在真实宿主上对照):登记、读到的服务都已声明、模式表总线、`tools/change` 共享同一个 args 数组、agent 子 fiber 随 agent 与卸载撤、服务换实例只重载依赖者、段名被占只坏那个子 fiber、卸载无残留、再装 |
+| `test/ops.mjs` | dsh-ops 改写在真实 Cordis 上(宿主服务是桩,原插件换成同形的 `test/fixtures/ops-shape.mjs`,真实插件在真实宿主上对照):登记、读到的服务都已声明、模式表总线、`tools/change` 共享同一个 args 数组、每个 agent 只由它的预设对应的模式挂、换预设即换模式、没有预设登记处时没有预设的 agent 归 standard、agent 子 fiber 随 agent 与卸载撤、服务换实例只重载依赖者、段名被占只坏那个子 fiber、卸载无残留、再装 |
 | `test/diet.mjs` | token-diet 改写在真实 Cordis 上(宿主服务是桩,通道与路由共用一张 prefix 表):connection 出现与消失只重载载体、通道与守卫共享预算、晚到的 sessionPersistence 让外层重载并扫描、卸载无残留、再装、通道被占只坏载体 |
 | `test/view.mjs` | deep-view 改写在真实 Cordis 上(宿主服务是桩):工具定义与原插件逐字段相同、三者共享存储、回答经 sessionController 与 sessions、agents 出现只重载工具、sessionController 消失只撤路由、卸载无残留、工具名被占只坏工具子 fiber |
 | `test/compare.mjs` | agent-compare 改写在真实 Cordis 上(宿主服务是桩):工具与命令定义与原插件逐字段相同、三者共享比较器、路由经子 fiber 的 connection 鉴权、sessionController 出现只重载 live、tools/commands/webServer 消失各只停对应子 fiber、卸载无残留、工具名被占只坏那个工具(原插件整个 FAILED) |
