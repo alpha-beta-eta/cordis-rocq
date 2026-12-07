@@ -23,10 +23,10 @@
       provided;
     - [checked_no_self_fail]: so, at every reachable state, a load step
       fails with [EConflict] only at a spawn (whose conflict is with
-      another fiber and depends on the schedule), and with [EUnresolved]
-      only at an operation on a declared dependency once the fiber's
-      target has moved off the view it committed to: an inertial step, not
-      a fault of the program.
+      another fiber and depends on the schedule), and never with
+      [EUnresolved]: [WF] keeps every view entry bound, so a declared
+      dependency always resolves, even after the target has moved off the
+      view.
 
     The EDSL analyzer runs the same check on the finite unfolding of a
     component's program (edsl/racket/sym.rkt); here the judgement
@@ -288,60 +288,51 @@ Section ProvCheck.
     intros H; right; exact (IH H).
   Qed.
 
-  Lemma lookup_resolved (γ : State) k (w : @View K) :
-    In k (map fst w) -> (forall k p, In (k, p) w -> visible Σ γ k = Some p) ->
-    exists p b, lookup_view K_eq_dec k w = Some p /\ binds γ k = Some b /\ pid b = p.
+  Lemma lookup_view_some k (w : @View K) :
+    In k (map fst w) -> exists p, lookup_view K_eq_dec k w = Some p.
   Proof.
-    induction w as [|[k' p'] w IH]; intros Hin Hvis; [destruct Hin|].
-    cbn; unfold keqb; destruct (K_eq_dec k k') as [->|Hne].
-    - destruct (visible_spec Σ γ k' p' (Hvis k' p' (or_introl eq_refl))) as (b & _ & Hb & Hp & _).
-      exists p', b; auto.
-    - destruct Hin as [E|Hin]; [cbn in E; congruence|].
-      apply IH; [exact Hin|]; intros k1 p1 H1; apply Hvis; right; exact H1.
+    induction w as [|[k' p'] w IH]; intros Hin; [destruct Hin|].
+    cbn; unfold keqb; destruct (K_eq_dec k k') as [->|Hne]; [exists p'; reflexivity|].
+    destruct Hin as [E|Hin]; [cbn in E; congruence|exact (IH Hin)].
   Qed.
 
   (** A Loading fiber whose program passes the check fails with
-      [EConflict] only at a spawn, and with [EUnresolved] only at an
-      operation on a declared dependency, after its target has moved off
-      the committed view. *)
+      [EConflict] only at a spawn, and never with [EUnresolved]: a declared
+      dependency resolves through the view, which [WF] keeps bound even
+      after the target has moved off it, and one of its own keys has
+      already been provided. *)
   Theorem provok_no_self_fail (γ : State) n f P acc w :
     WF γ -> fibers γ n = Some f -> life f = Loading Σ P acc w ->
     ProvOK (fdeps f) (fprovs f) (provkeys acc) P ->
     forall f' acc' w' z, fibers (load_step K_eq_dec Σ prog γ n f P acc w) n = Some f' ->
       life f' = Unloading Σ acc' w' (Some z) ->
       (z = EConflict -> exists c P0, P = PSpawn c P0) /\
-      (z = EUnresolved -> exists k a κ, P = POp k a κ /\ In k (fdeps f) /\ target γ n <> Some w).
+      z <> EUnresolved.
   Proof.
     intros W Hn Hl HP f' acc' w' z H Hl'.
     (* Close a branch where the fiber does not fail, or fails otherwise. *)
     assert (Other : forall z0, z0 <> EConflict -> z0 <> EUnresolved -> z0 = z ->
               (z = EConflict -> exists c P0, P = PSpawn c P0) /\
-              (z = EUnresolved -> exists k a κ, P = POp k a κ /\ In k (fdeps f) /\ target γ n <> Some w)).
-    { intros z0 H1 H2 <-; split; intros E; contradiction. }
+              z <> EUnresolved).
+    { intros z0 H1 H2 <-; split; [intros E; contradiction|exact H2]. }
     destruct P as [| |k a κ|k s P0|c P0]; cbn [load_step] in H.
     - apply fibers_at in H; subst f'; discriminate.
     - apply fibers_at in H; subst f'; cbn in Hl'; injection Hl' as _ _ E.
       apply (Other EUser); [discriminate | discriminate | exact E].
     - inversion HP as [| |S0 k0 a0 κ0 Hk Hκ| |]; subst.
       destruct (kmem K_eq_dec k (deps Σ (prog (fcomp f)))) eqn:Hd.
-      + (* a declared dependency: it resolves while the target is the view *)
-        assert (Res : target γ n = Some w ->
-                  exists p b, lookup_view K_eq_dec k w = Some p /\ binds γ k = Some b /\ pid b = p).
-        { intros Ht.
-          destruct (resolve_spec Σ γ _ w (target_spec Σ prog γ n f w Hn Ht)) as [Hkeys Hvis].
-          assert (Hin : In k (map fst w)).
-          { unfold Preservation.fdeps in Hkeys; rewrite Hkeys; exact (kmem_In K_eq_dec k _ Hd). }
-          exact (lookup_resolved γ k w Hin Hvis). }
-        split; [intros ->|intros ->].
-        * destruct (lookup_view K_eq_dec k w) as [p|]; [destruct (binds γ k) as [b|]; [destruct (Nat.eqb (pid b) p)|]|];
-            try (destruct (run a (next Σ γ) (bst Σ b)) as [[[s' g] o]|]);
-            apply fibers_at in H; subst f'; cbn in Hl'; try discriminate;
-            injection Hl' as _ _ E; discriminate.
-        * exists k, a, κ; split; [reflexivity|]; split; [exact (kmem_In K_eq_dec k _ Hd)|].
-          intros Ht; destruct (Res Ht) as (p & b & Hlk & Hb & Hp).
-          rewrite Hlk, Hb, Hp, Nat.eqb_refl in H.
-          destruct (run a (next Σ γ) (bst Σ b)) as [[[s' g] o]|];
-            apply fibers_at in H; subst f'; cbn in Hl'; discriminate.
+      + (* a declared dependency: the view resolves it to a live binding *)
+        assert (Hin : In k (map fst w)).
+        { pose proof (wf_view_keys K_eq_dec Σ prog γ W n f Hn ltac:(rewrite Hl; reflexivity)) as Hk'.
+          rewrite Hl in Hk'; cbn [view_of] in Hk'; rewrite Hk'.
+          unfold Preservation.fdeps; exact (kmem_In K_eq_dec k _ Hd). }
+        destruct (lookup_view_some k w Hin) as (p & Hlk).
+        destruct (wf_view K_eq_dec Σ prog γ W n f k p Hn
+                    ltac:(rewrite Hl; exact (lookup_view_In k w p Hlk))) as (b & Hb & Hp & _).
+        rewrite Hlk, Hb, Hp, Nat.eqb_refl in H.
+        destruct (run a (next Σ γ) (bst Σ b)) as [[[s' g] o]|];
+          apply fibers_at in H; subst f'; cbn in Hl'; try discriminate.
+        injection Hl' as _ _ E; apply (Other EOp); [discriminate | discriminate | exact E].
       + (* one of its own keys: it was provided, so it is bound to this fiber *)
         assert (HS : In k (provkeys acc)).
         { destruct Hk as [Hk|Hk]; [|exact Hk].
@@ -377,7 +368,7 @@ Section ProvCheck.
     fibers γ n = Some f -> life f = Loading Σ P acc w ->
     fibers γ' n = Some f' -> life f' = Unloading Σ acc' w' (Some z) ->
     (z = EConflict -> exists c P0, P = PSpawn c P0) /\
-    (z = EUnresolved -> exists k a κ, P = POp k a κ /\ In k (fdeps f) /\ target γ n <> Some w).
+    z <> EUnresolved.
   Proof.
     intros Ck R H Hn Hl Hn' Hl'.
     cbn [step] in H; rewrite Hn, Hl in H.
