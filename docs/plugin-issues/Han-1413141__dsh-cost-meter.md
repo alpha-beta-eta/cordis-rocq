@@ -10,6 +10,8 @@
 
 > 最新版核对：仍存在 (npm 1.9.104，源码 15a54e1)。代码从 `lib/native-search-billing.js` 挪到了 `lib/native-search-hooks.js`，写法不变。
 > 已提交：https://github.com/Han-1413141/dsh-cost-meter/issues/643 (2026-12-06)。
+>
+> 回复 (2026-12-07 核对)：开着，无回复。
 
 **现象**
 

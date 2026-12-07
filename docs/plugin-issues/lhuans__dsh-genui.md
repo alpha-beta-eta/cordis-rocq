@@ -10,6 +10,8 @@
 
 > 最新版核对：仍存在 (npm 0.3.4，源码 a4a5809；两边的 `cordis.patch.yml` 都还是 `id: genui`)。
 > 已提交：https://github.com/lhuans/dsh-genui/issues/32 (2026-12-06)。
+>
+> 回复 (2026-12-07 核对)：开着，无回复 (只有我们自己互链的评论)。
 
 **现象**
 

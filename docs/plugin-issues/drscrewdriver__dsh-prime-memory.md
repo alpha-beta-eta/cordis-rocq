@@ -77,6 +77,8 @@ ctx.effect(() => () => fileLogger.dispose());
 
 > 最新版核对：仍存在 (npm 0.31.2，源码 a4bdfd3)。
 > 已提交：https://github.com/drscrewdriver/dsh-prime-memory/issues/65 (2026-12-06)。
+>
+> 回复 (2026-12-07 核对)：开着，无回复。
 
 **现象**
 

@@ -68,6 +68,8 @@ ctx.inject(['webServer'], (inner) => {
 
 > 最新版核对：仍存在 (npm 1.6.7，源码 bc5bfb9)。
 > 已提交：https://github.com/flymysql/dsh-remote/issues/386 (2026-12-06)。
+>
+> 回复 (2026-12-07 核对)：开着，无回复。
 
 **现象**
 

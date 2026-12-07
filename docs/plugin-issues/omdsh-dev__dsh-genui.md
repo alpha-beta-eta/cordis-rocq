@@ -10,6 +10,8 @@
 
 > 最新版核对：仍存在 (npm 0.17.0，源码 dbc4d87；两边的 `cordis.patch.yml` 都还是 `id: genui`，lhuans/dsh-genui 那边也没改)。
 > 已提交：https://github.com/omdsh-dev/dsh-genui/issues/490 (2026-12-06)。
+>
+> 回复 (2026-12-07 核对)：开着，无回复 (只有我们自己互链的评论)。
 
 **现象**
 

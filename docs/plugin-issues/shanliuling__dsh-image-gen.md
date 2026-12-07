@@ -11,6 +11,8 @@
 > 最新版核对：仍存在 (npm 0.12.6，源码 9477ad9)。
 > 已有相关 issue：#53 (closed，同一个回调服务器的 IPv6/IPv4 监听问题，与生命周期无关，不是重复)。
 > 已提交：https://github.com/shanliuling/dsh-image-gen/issues/191 (2026-12-06)。
+>
+> 回复 (2026-12-07 核对)：开着，无回复。
 
 **现象**
 

@@ -10,6 +10,8 @@
 
 > 最新版核对：仍存在 (npm 1.5.7，源码 fec8c69)。
 > 已提交：https://github.com/MichengAI/dsh-skills-manager/issues/106 (2026-12-06)。
+>
+> 回复 (2026-12-07 核对)：已修复关闭 (12-07)：随 1.5.8 发布，插件生命周期接入 `AbortController`，停用时中止 Git 子进程并清理暂存目录。
 
 **现象**
 

@@ -1,6 +1,6 @@
 # 给插件作者的 issue 草稿
 
-由 [PLUGIN-AUDIT.md](../PLUGIN-AUDIT.md) 三轮审计与 [checker/FINDINGS.md](../../checker/FINDINGS.md) 的真实宿主复现整理而来，33 个仓库，56 条 issue。**都还没有提交。**
+由 [PLUGIN-AUDIT.md](../PLUGIN-AUDIT.md) 三轮审计与 [checker/FINDINGS.md](../../checker/FINDINGS.md) 的真实宿主复现整理而来，33 个仓库，56 条 issue。已提交的见下文"提交情况"与"回复情况"，各条的回复记在对应草稿的状态行下 (`> 回复`)。
 
 - 一个目标仓库一个文件，文件头写着包名、审计版本、issues 页地址与最新核对的版本；每条 issue 单独成节，可以分别贴。
 - 正文面向插件作者：不提形式化模型，只写现象、复现、原因与建议修法。
@@ -77,6 +77,23 @@
 - **在最新版上复现后提交 7 条**：dsh-web #2113–#2116 (task-board-team、task-board 账本锁、dsh-agents、session-archive)、dsh-market #1364 (#1309 的后续)、wallpaper-engine #507、vision-toolkit #208。这几个仓库的模板要求在最新版上实测，复现见 checker/FINDINGS.md "提交 issue 前在最新版上的复现"。dsh-web 模板要求截图，这几条是宿主侧问题，以实测输出代替并在正文里说明。
 - **仍待定 2 条**：dsh-web 的 diagrams (只在浏览器里看得到) 与 remote-bridge 的防火墙规则 (只在 Windows 上，复现要改本机防火墙)，没有在最新版上复现。
 - 此前 (11-26 起) 已用同一账号提过 9 条，其中 8 条已被修复关闭，DeepSeek-Balance-Whale-Widget#358 仍开着。
+
+## 回复情况 (2026-12-07)
+
+12-06 提交的 23 条 (另有 lhuans/dsh-genui#31 下的一条评论，那是别人的 issue，不计)：
+
+- **已修复关闭 6 条**：dsh-market#1364 (PR #1365)、wallpaper-engine#507 (PR #510)、onebot#72 (提交 `2e5c0e6`)、skills-manager#106 (1.5.8)、dsh-pocket#254 与 #255 (提交 `5e5c6d8`)。其中 wallpaper-engine 与 onebot 维护者没有留言，直接合入关闭。
+- **按 not planned 关闭 5 条**：dsh-web#2113–#2116 是机器人因为没用 Issue 表单自动关的，没有人看过；dsh-pet#457 是维护者不留言关的，之后的提交里没有相关改动。
+- **开着、待我们回复 1 条**：dsh-context#291。维护者承认 catch 会吞错，但我们的复现靠自写插件抢注它的路径，正文自己也说"撞上的可能不大"；他要不依赖抢注的复现，否则关闭。
+- **开着、无回复 11 条**：vision-toolkit#208、free-search#194、cost-meter#643、prime-memory#65、dsh-remote#386、windows-mcp#26、dsh-m#93、modlens#136、image-gen#191，以及两个 genui (lhuans#32、omdsh-dev#490，只有我们互链的评论)。
+
+此前 11-26 至 11-28 提的 9 条 (见 [checker/ISSUES-REPORT.md](../../checker/ISSUES-REPORT.md))：8 条已修复关闭，DeepSeek-Balance-Whale-Widget#358 仍开着，无回复。
+
+## 以后起草时注意
+
+- **嵌套 `ctx.effect` 的撤销时机。** 不要写"外层效应体抛错时 Cordis 撤销已收集的内层 effect"。在 Cordis 4.1.0 里，效应体里另调的 `ctx.effect` 登记在 fiber 上，不是外层 effect 的子项；外层体抛错只撤销外层自己收到的 disposer，apply 抛错只让 fiber 进入 FAILED，内层 effect 要等 fiber 卸载 (停用插件) 才撤销。所以"每条经 `ctx.effect` 登记"的修法能防住停用后的残留，防不住失败到停用之间的残留，并且要求异常一路抛到 `apply`，中间不能 try/catch。维护者 dingminhua 在 workbuddy#323 里指出了这一点，核对见 [checker/ISSUES-DRAFT.md](../../checker/ISSUES-DRAFT.md) 的"更正"一段；同一说法我们在 mobile-plugin#47 里自己补了更正。
+- **要求用 Issue 表单的仓库，必须走表单。** dsh-web 不走表单会被机器人直接关掉，表单要求截图。提交前先看仓库有没有 `.github/ISSUE_TEMPLATE`。
+- **复现要能照着做。** 用了自写的占位或驱动插件，就把它的代码贴出来，并写清"做了什么、看到什么" (HTTP 状态、界面、日志原文)。只靠别的插件抢注本插件专属路径才会触发的问题，维护者有理由不认；我们自己判断"可能不大"的，不单独提。
 
 ## 仓库活跃度 (2026-12-06，GitHub API)
 
