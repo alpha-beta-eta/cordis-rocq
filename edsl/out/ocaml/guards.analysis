@@ -1,0 +1,20 @@
+tools-host: paths=1 maxlen=1 read=() read?=() put=() provide=(tools) spawn=() OK
+exa: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+plain: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+ring: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+left: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+right: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+follower: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+solo: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+opaque: paths=1 maxlen=2 read=() read?=(config) put=(tools) provide=() spawn=() OK
+rank exa = 1
+rank follower = 1
+rank left = 1
+rank opaque = 1
+rank plain = 1
+rank right = 1
+rank ring = 1
+rank solo = 1
+rank tools-host = 0
+unstratified tools: m (in solo) -not-> n (in solo) -not-> m (in solo) (by solo)
+unstratified tools: x -not-> y -not-> x (by left, right) (also: z)

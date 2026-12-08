@@ -1,0 +1,2 @@
+guards.rkt:35: 注意: 往 tools 登记的 m (in solo)、n (in solo) 的条件经过 "没有" 互相依赖 (m (in solo) -not-> n (in solo) -not-> m (in solo), 由 solo 登记): 这几份贡献同时在场时谁都不生效, 读这些名字得到 unstratified. 这不会让任何插件失败; 要拆开这个环, 比如去掉其中一个否定, 或者把它改成同名的默认值 (按优先级).
+guards.rkt:24: 注意: 往 tools 登记的 x、y 的条件经过 "没有" 互相依赖 (x -not-> y -not-> x, 由 left、right 登记): 这几份贡献同时在场时谁都不生效, 读这些名字得到 unstratified, 依赖它们的 z 也是. 这不会让任何插件失败; 要拆开这个环, 比如去掉其中一个否定, 或者把它改成同名的默认值 (按优先级).

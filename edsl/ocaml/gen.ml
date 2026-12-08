@@ -40,6 +40,7 @@ let () =
     | "platform-absent" -> (module Negative.Platform_absent)
     | "dsh" -> (module Dsh_plugins.Make)
     | "layers" -> (module Layer_plugins.Make)
+    | "guards" -> (module Guards.Make)
     | s -> failwith ("unknown set " ^ s)
   in
   run m (match platform with Some p -> set ^ "." ^ p | None -> set) out

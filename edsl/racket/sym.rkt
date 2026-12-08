@@ -308,8 +308,8 @@
                            (if (eq? (last pa) 'done)
                                (for/list ([pb b]) (append (drop-right pa 1) pb))
                                (list pa)))))
-       ;; 值: 字面量与 record 保留结构 (链接期看贡献的 name、public、prio), 其余是不透明的 'sym
-       (λ (v) `(lit ,v)) (λ (e f) 'sym) (λ (kvs) `(record ,@kvs)) (λ (es) 'sym)
+       ;; 值: 字面量、record 与 list 保留结构 (链接期看贡献的 name、public、prio 与守卫 when), 其余是不透明的 'sym
+       (λ (v) `(lit ,v)) (λ (e f) 'sym) (λ (kvs) `(record ,@kvs)) (λ (es) `(list ,@es))
        (λ (e) (if (and (pair? e) (eq? (car e) 'opt)) `(present ,(cadr e)) 'sym))
        (λ (path args) 'sym) (λ (a b) 'sym) (λ (a) 'sym)))
 
@@ -377,6 +377,7 @@
 ;;; - 私有依赖有祖先: 每条 spawn 路径上都有祖先私有地提供它 (keys/DESIGN.md 1.4);
 ;;; - kSub: 子插件依赖的导出名 (端口除外), 父插件也要声明 (keys/theories/ScopedSpawn.v);
 ;;; - 导出名有多个导出者时列出来作为诊断: 冲突是值, 按优先级选, 最高优先级并列时谁都不生效.
+;;; - 带谓词的贡献经过否定成环时列出来作为诊断 (docs/EDSL.md 10.51): 读这些名字得 unstratified, 是值, 不让谁失败.
 (define (link-check ps)
   (define by-name (for/hash ([p ps]) (values (plugin-name p) p)))
   (define spawns (for/hash ([p ps]) (let-values ([(l e s) (analyze p)]) (values (plugin-name p) s))))
@@ -485,4 +486,126 @@
        (list (format "cycle: ~a" (string-join cycle " -> ")))
        (for/list ([n (sort (hash-keys rank) string<?)])
          (format "rank ~a = ~a" n (- H (hash-ref rank n)))))
-   local-errors absent-errors ksub-errors shared public-shared))
+   local-errors absent-errors ksub-errors shared public-shared (unstratified ps)))
+
+;;; ------------------------------------------------------------------
+;;; 经过否定的环 (docs/EDSL.md 10.51, 10.33). 与 runtime/rt.js 的 effective 同一个算法, 只是多重集取程序里静态可见的
+;;; 全部贡献 (每个 put 位置一份): 贡献键 k 上, 节点是公开名 "x", 或私有名 "x (in 插件)" (私有名的守卫只看本标记,
+;;; 静态的标记取插件名); 一份贡献的节点依赖它守卫里的各个原子, 奇数个 not 之下是负边. 秩封顶 N = 节点数 + 1, 到顶
+;;; 的节点是坏的. 只看写成字面量的 name、public 与 when; 守卫有一处不是字面量的贡献当作没有原子 (只会少报, 不会多报).
+;;; 有坏节点的键, 每个见证环报一行: 经过负边的环, 环上节点的贡献者, 以及依赖这个环的别的坏节点. 见证环这样挑: 负边
+;;; 按 (起点, 终点) 的名字排序, 起点是坏节点、还不在已报的环上、终点能走回起点的, 取终点到起点的最短路 (BFS, 邻接按
+;;; 名字的次序); 两版前端照同一个次序, 报出的环相同.
+
+;; 分析值 -> 守卫: 'true | (has 名字 公开?) | (not g) | (and g ...) | (or g ...); 不是字面量时 #f
+(define (guard-of v)
+  (define (lit? x pred) (and (pair? x) (eq? (car x) 'lit) (pred (cadr x))))
+  (cond
+    [(lit? v (λ (b) (eq? b #t))) 'true]
+    [(lit? v string?) (list 'has (cadr v) #t)]
+    [(and (pair? v) (eq? (car v) 'record))
+     (define kvs (cdr v))
+     (define ks (map car kvs))
+     (define (f k) (cdr (assoc k kvs)))
+     (cond
+       [(member "has" ks)
+        (and (lit? (f "has") string?)
+             (andmap (λ (k) (member k '("has" "public"))) ks)
+             (or (not (member "public" ks)) (lit? (f "public") boolean?))
+             (list 'has (cadr (f "has")) (if (member "public" ks) (cadr (f "public")) #t)))]
+       [(equal? ks '("not")) (let ([g (guard-of (f "not"))]) (and g (list 'not g)))]
+       [(or (equal? ks '("all")) (equal? ks '("any")))
+        (define l (f (car ks)))
+        (and (pair? l) (eq? (car l) 'list)
+             (let ([gs (map guard-of (cdr l))])
+               (and (andmap values gs) (cons (if (equal? ks '("all")) 'and 'or) gs))))]
+       [else #f])]
+    [else #f]))
+
+;; 守卫 -> 原子 ((节点 负?) ...), 节点按贡献者 p 取私有名
+(define (guard-atoms g p [neg #f])
+  (cond
+    [(not g) '()]
+    [(eq? g 'true) '()]
+    [(eq? (car g) 'has) (list (list (if (caddr g) (cadr g) (format "~a (in ~a)" (cadr g) p)) neg))]
+    [(eq? (car g) 'not) (guard-atoms (cadr g) p (not neg))]
+    [else (append-map (λ (h) (guard-atoms h p neg)) (cdr g))]))
+
+(define (unstratified ps)
+  ;; 静态可见的贡献: (键 节点 插件 原子)
+  (define cs
+    (remove-duplicates
+     (for*/list ([p ps]
+                 [c (let ([out '()])
+                      (define (walk path scoped)
+                        (for ([ev path] #:unless (symbol? ev))
+                          (case (car ev)
+                            [(put)
+                             (define k (cadr ev)) (define e (caddr ev))
+                             (when (and (pair? e) (eq? (car e) 'record)
+                                        (not (member k (plugin-ports p))) (not (member k scoped)))
+                               (define kvs (cdr e))
+                               (define (fld f) (let ([kv (assoc f kvs)]) (and kv (cdr kv))))
+                               (define nm (fld "name")) (define pb (fld "public")) (define w (fld "when"))
+                               (when (and (pair? nm) (eq? (car nm) 'lit) (string? (cadr nm))
+                                          (or (not pb) (and (pair? pb) (eq? (car pb) 'lit) (boolean? (cadr pb)))))
+                                 (define pub (and pb (cadr pb)))
+                                 (define node (if pub (cadr nm) (format "~a (in ~a)" (cadr nm) (plugin-name p))))
+                                 (define atoms (if w (guard-atoms (guard-of w) (plugin-name p)) '()))
+                                 (set! out (cons (list k node (plugin-name p) atoms) out))))]
+                            [(on) (for ([h (caddr ev)]) (walk h (cadddr ev)))])))
+                      (for ([path (run-under ana-sym p)]) (walk path '()))
+                      out)])
+       c)))
+  (for*/list ([k (sort (remove-duplicates (map car cs)) string<?)]
+              [line (unstratified-key k (filter (λ (c) (equal? (car c) k)) cs))])
+    line))
+
+(define (unstratified-key k cs)
+  (define nodes (sort (remove-duplicates (append (map cadr cs) (map car (append-map cadddr cs)))) string<?))
+  (define N (add1 (length nodes)))
+  (define (rank-of r n) (hash-ref r n 0))
+  (define rank
+    (let loop ([r (hash)])
+      (define r2
+        (for/fold ([r2 (hash)]) ([c cs])
+          (hash-set r2 (cadr c)
+                    (min N (for/fold ([m (rank-of r2 (cadr c))]) ([a (cadddr c)])
+                             (max m (+ (rank-of r (car a)) (if (cadr a) 1 0))))))))
+      (if (for/and ([n nodes]) (= (rank-of r n) (rank-of r2 n))) r2 (loop r2))))
+  (define bad (filter (λ (n) (= (rank-of rank n) N)) nodes))
+  ;; 边 (u v 负?), 去重; 邻接按节点名排序
+  (define edges (remove-duplicates (for*/list ([c cs] [a (cadddr c)]) (list (cadr c) (car a) (cadr a)))))
+  (define (succ u) (sort (remove-duplicates (for/list ([e edges] #:when (equal? (car e) u)) (cadr e))) string<?))
+  (define (neg? u v) (and (member (list u v #t) edges) #t))
+  ;; 从 v 到 u 的最短路 (BFS, 邻接按名字的次序), 没有即 #f
+  (define (path v u)
+    (let loop ([frontier (list v)] [parent (hash v #f)])
+      (cond
+        [(hash-has-key? parent u)
+         (let back ([n u] [acc '()]) (if n (back (hash-ref parent n) (cons n acc)) acc))]
+        [(null? frontier) #f]
+        [else
+         (define-values (next parent*)
+           (for*/fold ([next '()] [par parent]) ([n frontier] [m (succ n)] #:unless (hash-has-key? par m))
+             (values (cons m next) (hash-set par m n))))
+         (loop (reverse next) parent*)])))
+  (define negs (sort (filter caddr edges)
+                     (λ (a b) (or (string<? (car a) (car b)) (and (string=? (car a) (car b)) (string<? (cadr a) (cadr b)))))))
+  ;; 见证环, 依次挑
+  (define cycles
+    (for/fold ([acc '()] #:result (reverse acc)) ([e negs])
+      (define covered (append* acc))
+      (define pa (and (member (car e) bad) (not (member (car e) covered)) (path (cadr e) (car e))))
+      (if pa (cons (cons (car e) pa) acc) acc)))
+  (define covered (remove-duplicates (append* cycles)))
+  (define (reaches? n targets) (let ([pa (for/or ([t targets]) (path n t))]) (and pa #t)))
+  (for/list ([cyc cycles])
+    (define on-cycle (remove-duplicates cyc))
+    (define shown
+      (apply string-append (car cyc)
+             (for/list ([a cyc] [b (cdr cyc)]) (format "~a~a" (if (neg? a b) " -not-> " " -> ") b))))
+    (define by (sort (remove-duplicates (for/list ([c cs] #:when (member (cadr c) on-cycle)) (caddr c))) string<?))
+    (define also (filter (λ (n) (and (not (member n covered)) (reaches? n on-cycle))) bad))
+    (format "unstratified ~a: ~a (by ~a)~a" k shown (string-join by ", ")
+            (if (null? also) "" (format " (also: ~a)" (string-join also ", "))))))

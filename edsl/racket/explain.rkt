@@ -91,6 +91,16 @@
                               k n (show-owners o) n (car (car t)))]
                    [else (format "几个插件可能同时往 ~a 登记同名的 ~a (~a): 有的优先级不是字面量, 生成时看不出谁胜出."
                                  k n (show-owners o))])))]
+    ;; 经过否定的环 (docs/EDSL.md 10.51): 是值, 不让任何插件失败
+    [(regexp #rx"^unstratified ([^:]+): (.+) \\(by ([^)]+)\\)( \\(also: (.+)\\))?$" (list _ k cyc by _ also))
+     (define ps (string-split by ", "))
+     (define ns (remove-duplicates (string-split (regexp-replace* #rx" -not-> " cyc " -> ") " -> ")))
+     (list (list 'note (car ps)
+                 (format (string-append "往 ~a 登记的 ~a 的条件经过 \"没有\" 互相依赖 (~a, 由 ~a 登记): 这几份贡献同时在场时谁都不生效, "
+                                        "读这些名字得到 unstratified~a. 这不会让任何插件失败; 要拆开这个环, 比如去掉其中一个否定, "
+                                        "或者把它改成同名的默认值 (按优先级).")
+                         k (string-join ns "、") cyc (string-join ps "、")
+                         (if also (format ", 依赖它们的 ~a 也是" (string-join (string-split also ", ") "、")) ""))))]
     [(regexp #rx"^([^ :]+): paths=.* ERRORS: (.+)$" (list _ p es))
      (for/list ([e (string-split es "; ")]) (list 'error p (plugin-error p e)))]
     [(regexp #rx"^[^ :]+: paths=.* OK$") '()]

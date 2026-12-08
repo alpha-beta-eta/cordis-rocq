@@ -271,7 +271,7 @@ end
 (* 分析里的值: 字面量与 record 保留结构 (链接期看贡献的 name、public、prio), 其余不透明 *)
 (* Aopt k: read? 读到的值 (k 是键名); Apresent k: present 作用在它上面. if_ (present x) 的 then 分支开头记一个 Present k,
    之后在那条路径上可以 put 到可选键 k (同 Racket 版) *)
-type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string * aval) list | Aother
+type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string * aval) list | Alist of aval list | Aother
           | Aopt of string | Apresent of string
 
 type ev =
@@ -310,7 +310,7 @@ module Ana = struct
     List.concat_map (fun (ea, da) -> if da then List.map (fun (eb, db) -> (ea @ eb, db)) b
                                      else [ (ea, da) ]) a
   let str s = Alit_s s let int n = Alit_i n let bool b = Alit_b b
-  let field _ _ = Aother let record kvs = Arec kvs let list _ = Aother
+  let field _ _ = Aother let record kvs = Arec kvs let list es = Alist es
   let present = function Aopt k -> Apresent k | _ -> Aother
   let js _ _ = Aother let eq _ _ = Aother let not_ _ = Aother
 
@@ -394,6 +394,153 @@ module Ana = struct
 
   (* 链接期 (与 Racket 版的 link-check 逐行相同, 见那里的注释): 有秩 (名字的边只从导出者出发), 私有依赖有祖先,
      kSub, 导出名的多个导出者作为诊断 *)
+  (* 经过否定的环 (docs/EDSL.md 10.51): 与 Racket 版 (sym.rkt 的 unstratified) 同一个算法、同样的次序与写法 *)
+  type guard = Gtrue | Ghas of string * bool | Gnot of guard | Gand of guard list | Gor of guard list
+
+  let rec guard_of = function
+    | Alit_b true -> Some Gtrue
+    | Alit_s s -> Some (Ghas (s, true))
+    | Arec kvs -> (
+        let ks = List.map fst kvs in
+        let f k = List.assoc k kvs in
+        if List.mem "has" ks then
+          match f "has" with
+          | Alit_s n when List.for_all (fun k -> k = "has" || k = "public") ks -> (
+              if not (List.mem "public" ks) then Some (Ghas (n, true))
+              else match f "public" with Alit_b b -> Some (Ghas (n, b)) | _ -> None)
+          | _ -> None
+        else
+          match ks with
+          | [ "not" ] -> Option.map (fun g -> Gnot g) (guard_of (f "not"))
+          | [ ("all" | "any") as w ] -> (
+              match f w with
+              | Alist es ->
+                  let gs = List.map guard_of es in
+                  if List.for_all Option.is_some gs then
+                    let gs = List.map Option.get gs in
+                    Some (if w = "all" then Gand gs else Gor gs)
+                  else None
+              | _ -> None)
+          | _ -> None)
+    | _ -> None
+
+  let private_node n p = Printf.sprintf "%s (in %s)" n p
+
+  let rec guard_atoms p neg = function
+    | Gtrue -> []
+    | Ghas (n, pub) -> [ ((if pub then n else private_node n p), neg) ]
+    | Gnot g -> guard_atoms p (not neg) g
+    | Gand gs | Gor gs -> List.concat_map (guard_atoms p neg) gs
+
+  (* 静态可见的贡献: (键, 节点, 插件, 原子) *)
+  and unstratified ps =
+    let dedup l = List.fold_left (fun acc x -> if List.mem x acc then acc else acc @ [ x ]) [] l in
+    let cs =
+      dedup
+        (List.concat_map
+           (fun p ->
+             let out = ref [] in
+             let rec walk scoped (es, _) =
+               List.iter
+                 (function
+                   | Put (k, Arec kvs) when (not (List.mem k p.d.ports)) && not (List.mem k scoped) -> (
+                       let fld f = List.assoc_opt f kvs in
+                       let pub = match fld "public" with None -> Some false | Some (Alit_b b) -> Some b | Some _ -> None in
+                       match (fld "name", pub) with
+                       | Some (Alit_s nm), Some pub ->
+                           let node = if pub then nm else private_node nm p.name in
+                           let atoms =
+                             match fld "when" with
+                             | None -> []
+                             | Some w -> ( match guard_of w with Some g -> guard_atoms p.name false g | None -> [])
+                           in
+                           out := (k, node, p.name, atoms) :: !out
+                       | _ -> ())
+                   | On (_, hs, ports) -> List.iter (walk ports) hs
+                   | _ -> ())
+                 es
+             in
+             List.iter (walk []) p.paths;
+             !out)
+           ps)
+    in
+    List.concat_map
+      (fun k -> unstratified_key k (List.filter (fun (k', _, _, _) -> k' = k) cs))
+      (uniq_sorted (List.map (fun (k, _, _, _) -> k) cs))
+
+  and unstratified_key k cs =
+    let nodes =
+      uniq_sorted (List.map (fun (_, n, _, _) -> n) cs @ List.concat_map (fun (_, _, _, a) -> List.map fst a) cs)
+    in
+    let big = List.length nodes + 1 in
+    let get r n = Option.value ~default:0 (List.assoc_opt n r) in
+    let set r n v = (n, v) :: List.remove_assoc n r in
+    let rec fix r =
+      let r2 =
+        List.fold_left
+          (fun r2 (_, n, _, atoms) ->
+            set r2 n (min big (List.fold_left (fun m (a, neg) -> max m (get r a + if neg then 1 else 0)) (get r2 n) atoms)))
+          [] cs
+      in
+      if List.for_all (fun n -> get r n = get r2 n) nodes then r2 else fix r2
+    in
+    let rank = fix [] in
+    let bad = List.filter (fun n -> get rank n = big) nodes in
+    let edges = dedup_edges (List.concat_map (fun (_, n, _, atoms) -> List.map (fun (a, neg) -> (n, a, neg)) atoms) cs) in
+    let succ u = uniq_sorted (List.filter_map (fun (a, b, _) -> if a = u then Some b else None) edges) in
+    let neg u v = List.mem (u, v, true) edges in
+    (* 从 v 到 u 的最短路 (BFS, 邻接按名字的次序) *)
+    let path v u =
+      let rec loop frontier parent =
+        if List.mem_assoc u parent then
+          let rec back n acc = match List.assoc n parent with None -> n :: acc | Some m -> back m (n :: acc) in
+          Some (back u [])
+        else if frontier = [] then None
+        else
+          let next, parent =
+            List.fold_left
+              (fun (next, par) n ->
+                List.fold_left
+                  (fun (next, par) m -> if List.mem_assoc m par then (next, par) else (m :: next, (m, Some n) :: par))
+                  (next, par) (succ n))
+              ([], parent) frontier
+          in
+          loop (List.rev next) parent
+      in
+      loop [ v ] [ (v, None) ]
+    in
+    let negs = List.sort compare (List.filter (fun (_, _, n) -> n) edges) in
+    let cycles =
+      List.rev
+        (List.fold_left
+           (fun acc (u, v, _) ->
+             let covered = List.concat acc in
+             if List.mem u bad && not (List.mem u covered) then
+               match path v u with Some pa -> (u :: pa) :: acc | None -> acc
+             else acc)
+           [] negs)
+    in
+    let covered = List.concat cycles in
+    List.map
+      (fun cyc ->
+        let on_cycle = cyc in
+        let rec arrows = function
+          | a :: (b :: _ as rest) -> (if neg a b then " -not-> " else " -> ") ^ b ^ arrows rest
+          | _ -> ""
+        in
+        let shown = List.hd cyc ^ arrows cyc in
+        let by = uniq_sorted (List.filter_map (fun (_, n, p, _) -> if List.mem n on_cycle then Some p else None) cs) in
+        let also =
+          List.filter
+            (fun n -> (not (List.mem n covered)) && List.exists (fun t -> path n t <> None) on_cycle)
+            bad
+        in
+        Printf.sprintf "unstratified %s: %s (by %s)%s" k shown (String.concat ", " by)
+          (if also = [] then "" else Printf.sprintf " (also: %s)" (String.concat ", " also)))
+      cycles
+
+  and dedup_edges l = List.sort_uniq compare l
+
   let link_check ps =
     let by_name n = List.find_opt (fun p -> p.name = n) ps in
     let spawns p = let _, _, s = analyze p in s in
@@ -540,5 +687,5 @@ module Ana = struct
      | None ->
          List.map (fun n -> Printf.sprintf "rank %s = %d" n (h - Hashtbl.find rank n))
            (uniq_sorted (Hashtbl.fold (fun n _ acc -> n :: acc) rank [])))
-    @ local_errors @ absent_errors @ ksub_errors @ shared @ public_shared
+    @ local_errors @ absent_errors @ ksub_errors @ shared @ public_shared @ unstratified ps
 end
