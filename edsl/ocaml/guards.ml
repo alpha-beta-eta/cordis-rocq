@@ -1,4 +1,4 @@
-(* 带谓词的贡献与经过否定的环 (docs/EDSL.md 10.33, 10.51), 与 ../racket/guards.rkt 是同一组. *)
+(* 带谓词的贡献与经过否定的环 (docs/EDSL.md 10.33, 10.51, 10.52), 与 ../racket/guards.rkt 是同一组. *)
 open Keys
 
 module Make (S : Sym.S) = struct
@@ -51,11 +51,18 @@ module Make (S : Sym.S) = struct
          (put tools (record [ ("name", str "n"); ("when", not_private "m") ]) done_)
         : ([ `Tools ], _, _) prog)
 
+  (* 私有名的条件提到公开名 exa: 报 guard-public. s 的条件只提私有名, 不报. *)
+  let peek =
+    plugin ~name:"peek" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (put tools (record [ ("name", str "r"); ("when", str "exa") ])
+         (put tools (record [ ("name", str "s"); ("when", record [ ("has", str "r"); ("public", bool false) ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
   (* 守卫不是字面量: 分析器不看它. *)
   let opaque =
     plugin ~name:"opaque" ~inject:[ tools ] ~optional:[ Keys.config ] ~provide:[]
       (read_opt Keys.config (fun c -> put tools (record [ ("name", str "v"); pub; ("when", field c "guard") ]) done_)
         : ([ `Tools | `Config ], _, _) prog)
 
-  let plugins = [ tools_host; exa; plain; ring; left; right; follower; solo; opaque ]
+  let plugins = [ tools_host; exa; plain; ring; left; right; follower; solo; peek; opaque ]
 end

@@ -186,8 +186,8 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 
 为什么要换服务：服务假设对所有状态成立，而状态里可能有不守条件的条目 (提供者给的初始状态里就可能有)，在那样的状态上
 `gresolve` 的私有读会随别的标记的贡献变。`GH` 与 `GContrib` 的状态、操作都相同，读取只在不守条件的状态上不同
-(`hread_closed`)。没有做：把"`GuardsOwn` 且初始状态守条件时，`GH` 与 `GContrib` 的执行逐步相同"写成执行之间的对应；
-分析器还不检查 `GuardsOwn`。
+(`hread_closed`)。没有做：把"`GuardsOwn` 且初始状态守条件时，`GH` 与 `GContrib` 的执行逐步相同"写成执行之间的对应。
+分析器报出不守 `GuardsOwn` 的私有贡献 (docs/EDSL.md 10.52，注意级别)。
 
 ## 5. 宿主侧的对应
 

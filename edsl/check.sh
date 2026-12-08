@@ -48,10 +48,12 @@ done
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js
 
-echo "### 经过否定的环 (docs/EDSL.md 10.51): 分析器报成注意, 与运行时的 unstratified 一致"
+echo "### 经过否定的环 (docs/EDSL.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
 grep -q '注意: 往 tools 登记的 x、y 的条件经过 "没有" 互相依赖' out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
 grep '^unstratified ' out/racket/guards.analysis
 node test/guards.js out/racket/guards.js out/racket/guards.analysis
+grep -q "注意: peek 往 tools 登记的私有名 r 的条件提到了公开名 exa" out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
+grep "^guard-public " out/racket/guards.analysis
 
 echo "### 生成时的抽象 (docs/EDSL.md 10.50): 用模板写的程序与手写展开的输出逐字相同"
 ( cd racket && raco make tmpl/with.rkt tmpl/hand.rkt && racket gen.rkt tmpl/with.rkt >/dev/null && racket gen.rkt tmpl/hand.rkt >/dev/null )

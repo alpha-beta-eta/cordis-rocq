@@ -46,4 +46,16 @@ check("没有报的名字都不是 unstratified: 分层的否定 (ls 在 exa 在
   assert.deepStrictEqual(others.map(kind), ["one", "absent", "absent", "absent", "absent", "absent"]);
 });
 
+// 提到公开名的私有条件 (docs/EDSL.md 10.52): 报出的私有名随别的插件往那个公开名登记而变, 只提私有名的不报
+const gp = fs.readFileSync(process.argv[3], "utf8").split("\n").filter((l) => l.startsWith("guard-public "));
+check("guard-public 只报 r (in peek), 它在 exa 缺席时随之缺席; s (in peek) 只提私有名, 不报", () => {
+  assert.deepStrictEqual(gp, ["guard-public tools: r (in peek) has exa"]);
+  const m2 = new Manager();
+  for (const [k, p] of Object.entries(P)) if (k !== "exa") m2.install(p);
+  m2.settle();
+  const kind2 = (n) => { const { name, ...o } = nodeOf(n); return m2.resolve("tools", name, o).kind; };
+  assert.deepStrictEqual([kind("r (in peek)"), kind2("r (in peek)")], ["one", "absent"]);
+  assert.deepStrictEqual([kind("s (in peek)"), kind2("s (in peek)")], ["one", "absent"]);
+});
+
 console.log(`${checks} checks passed`);

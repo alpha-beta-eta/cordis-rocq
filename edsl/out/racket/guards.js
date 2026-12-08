@@ -108,6 +108,20 @@ const solo = {
   },
 };
 
+const peek = {
+  name: "peek",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("tools", {"name": "r", "when": "exa"});
+    yield I.put("tools", {"name": "s", "when": {"has": "r", "public": false}});
+    return;
+  },
+};
+
 const opaque = {
   name: "opaque",
   inject: ["tools"],
@@ -122,5 +136,5 @@ const opaque = {
   },
 };
 
-module.exports = { tools_host, exa, plain, ring, left, right, follower, solo, opaque };
+module.exports = { tools_host, exa, plain, ring, left, right, follower, solo, peek, opaque };
 //# sourceMappingURL=guards.js.map

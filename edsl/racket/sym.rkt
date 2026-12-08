@@ -378,6 +378,7 @@
 ;;; - kSub: 子插件依赖的导出名 (端口除外), 父插件也要声明 (keys/theories/ScopedSpawn.v);
 ;;; - 导出名有多个导出者时列出来作为诊断: 冲突是值, 按优先级选, 最高优先级并列时谁都不生效.
 ;;; - 带谓词的贡献经过否定成环时列出来作为诊断 (docs/EDSL.md 10.51): 读这些名字得 unstratified, 是值, 不让谁失败.
+;;; - 私有名的贡献, 条件提到公开名时列出来作为诊断 (docs/EDSL.md 10.52, CONTRIB.md 第 4 节的 GuardsOwn).
 (define (link-check ps)
   (define by-name (for/hash ([p ps]) (values (plugin-name p) p)))
   (define spawns (for/hash ([p ps]) (let-values ([(l e s) (analyze p)]) (values (plugin-name p) s))))
@@ -486,7 +487,7 @@
        (list (format "cycle: ~a" (string-join cycle " -> ")))
        (for/list ([n (sort (hash-keys rank) string<?)])
          (format "rank ~a = ~a" n (- H (hash-ref rank n)))))
-   local-errors absent-errors ksub-errors shared public-shared (unstratified ps)))
+   local-errors absent-errors ksub-errors shared public-shared (unstratified ps) (guard-public ps)))
 
 ;;; ------------------------------------------------------------------
 ;;; 经过否定的环 (docs/EDSL.md 10.51, 10.33). 与 runtime/rt.js 的 effective 同一个算法, 只是多重集取程序里静态可见的
@@ -532,8 +533,33 @@
     [else (append-map (λ (h) (guard-atoms h p neg)) (cdr g))]))
 
 (define (unstratified ps)
-  ;; 静态可见的贡献: (键 节点 插件 原子)
-  (define cs
+  (define cs (remove-duplicates (map (λ (c) (take c 4)) (static-contribs ps))))
+  (for*/list ([k (sort (remove-duplicates (map car cs)) string<?)]
+              [line (unstratified-key k (filter (λ (c) (equal? (car c) k)) cs))])
+    line))
+
+;; 守卫里的公开名
+(define (guard-public-names g)
+  (cond
+    [(or (not g) (eq? g 'true)) '()]
+    [(eq? (car g) 'has) (if (caddr g) (list (cadr g)) '())]
+    [(eq? (car g) 'not) (guard-public-names (cadr g))]
+    [else (append-map guard-public-names (cdr g))]))
+
+;; 私有名的条件只提私有名 (CONTRIB.md 第 4 节的 GuardsOwn, theories/Ext/GHygiene.v): 否则这个私有名的取值随别的插件往
+;; 那个公开名登记而变. 每个 (键, 私有节点) 报一行, 列出条件提到的公开名; 只看写成字面量的守卫, 与 unstratified 相同.
+(define (guard-public ps)
+  (define cs (filter (λ (c) (and (list-ref c 5) (pair? (list-ref c 4)))) (static-contribs ps)))
+  (define kns (sort (remove-duplicates (map (λ (c) (list (car c) (cadr c))) cs))
+                    (λ (a b) (or (string<? (car a) (car b)) (and (string=? (car a) (car b)) (string<? (cadr a) (cadr b)))))))
+  (for/list ([kn kns])
+    (define names (sort (remove-duplicates (append-map (λ (c) (list-ref c 4))
+                                                       (filter (λ (c) (equal? (list (car c) (cadr c)) kn)) cs)))
+                        string<?))
+    (format "guard-public ~a: ~a has ~a" (car kn) (cadr kn) (string-join names ", "))))
+
+;; 静态可见的贡献: (键 节点 插件 原子 守卫里的公开名 私有?)
+(define (static-contribs ps)
     (remove-duplicates
      (for*/list ([p ps]
                  [c (let ([out '()])
@@ -551,15 +577,15 @@
                                           (or (not pb) (and (pair? pb) (eq? (car pb) 'lit) (boolean? (cadr pb)))))
                                  (define pub (and pb (cadr pb)))
                                  (define node (if pub (cadr nm) (format "~a (in ~a)" (cadr nm) (plugin-name p))))
-                                 (define atoms (if w (guard-atoms (guard-of w) (plugin-name p)) '()))
-                                 (set! out (cons (list k node (plugin-name p) atoms) out))))]
+                                 (define g (and w (guard-of w)))
+                                 (define atoms (if w (guard-atoms g (plugin-name p)) '()))
+                                 (set! out (cons (list k node (plugin-name p) atoms
+                                                       (sort (remove-duplicates (guard-public-names g)) string<?) (not pub))
+                                                 out))))]
                             [(on) (for ([h (caddr ev)]) (walk h (cadddr ev)))])))
                       (for ([path (run-under ana-sym p)]) (walk path '()))
                       out)])
        c)))
-  (for*/list ([k (sort (remove-duplicates (map car cs)) string<?)]
-              [line (unstratified-key k (filter (λ (c) (equal? (car c) k)) cs))])
-    line))
 
 (define (unstratified-key k cs)
   (define nodes (sort (remove-duplicates (append (map cadr cs) (map car (append-map cadddr cs)))) string<?))

@@ -432,10 +432,15 @@ module Ana = struct
     | Gnot g -> guard_atoms p (not neg) g
     | Gand gs | Gor gs -> List.concat_map (guard_atoms p neg) gs
 
-  (* 静态可见的贡献: (键, 节点, 插件, 原子) *)
-  and unstratified ps =
+  and guard_public_names = function
+    | Gtrue -> []
+    | Ghas (n, pub) -> if pub then [ n ] else []
+    | Gnot g -> guard_public_names g
+    | Gand gs | Gor gs -> List.concat_map guard_public_names gs
+
+  (* 静态可见的贡献: (键, 节点, 插件, 原子, 守卫里的公开名, 私有?) *)
+  and static_contribs ps =
     let dedup l = List.fold_left (fun acc x -> if List.mem x acc then acc else acc @ [ x ]) [] l in
-    let cs =
       dedup
         (List.concat_map
            (fun p ->
@@ -449,12 +454,10 @@ module Ana = struct
                        match (fld "name", pub) with
                        | Some (Alit_s nm), Some pub ->
                            let node = if pub then nm else private_node nm p.name in
-                           let atoms =
-                             match fld "when" with
-                             | None -> []
-                             | Some w -> ( match guard_of w with Some g -> guard_atoms p.name false g | None -> [])
-                           in
-                           out := (k, node, p.name, atoms) :: !out
+                           let g = match fld "when" with None -> None | Some w -> guard_of w in
+                           let atoms = match g with Some g -> guard_atoms p.name false g | None -> [] in
+                           let pubs = match g with Some g -> uniq_sorted (guard_public_names g) | None -> [] in
+                           out := (k, node, p.name, atoms, pubs, not pub) :: !out
                        | _ -> ())
                    | On (_, hs, ports) -> List.iter (walk ports) hs
                    | _ -> ())
@@ -463,7 +466,10 @@ module Ana = struct
              List.iter (walk []) p.paths;
              !out)
            ps)
-    in
+
+  and unstratified ps =
+    let dedup l = List.fold_left (fun acc x -> if List.mem x acc then acc else acc @ [ x ]) [] l in
+    let cs = dedup (List.map (fun (k, n, p, a, _, _) -> (k, n, p, a)) (static_contribs ps)) in
     List.concat_map
       (fun k -> unstratified_key k (List.filter (fun (k', _, _, _) -> k' = k) cs))
       (uniq_sorted (List.map (fun (k, _, _, _) -> k) cs))
@@ -540,6 +546,17 @@ module Ana = struct
       cycles
 
   and dedup_edges l = List.sort_uniq compare l
+
+  (* 私有名的条件只提私有名 (CONTRIB.md 第 4 节的 GuardsOwn): 与 Racket 版 (sym.rkt 的 guard-public) 相同 *)
+  and guard_public ps =
+    let cs = List.filter (fun (_, _, _, _, pubs, priv) -> priv && pubs <> []) (static_contribs ps) in
+    List.map
+      (fun (k, n) ->
+        let names =
+          uniq_sorted (List.concat_map (fun (k', n', _, _, pubs, _) -> if (k', n') = (k, n) then pubs else []) cs)
+        in
+        Printf.sprintf "guard-public %s: %s has %s" k n (String.concat ", " names))
+      (uniq_sorted (List.map (fun (k, n, _, _, _, _) -> (k, n)) cs))
 
   let link_check ps =
     let by_name n = List.find_opt (fun p -> p.name = n) ps in
@@ -687,5 +704,5 @@ module Ana = struct
      | None ->
          List.map (fun n -> Printf.sprintf "rank %s = %d" n (h - Hashtbl.find rank n))
            (uniq_sorted (Hashtbl.fold (fun n _ acc -> n :: acc) rank [])))
-    @ local_errors @ absent_errors @ ksub_errors @ shared @ public_shared @ unstratified ps
+    @ local_errors @ absent_errors @ ksub_errors @ shared @ public_shared @ unstratified ps @ guard_public ps
 end
