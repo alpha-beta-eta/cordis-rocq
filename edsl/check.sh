@@ -11,7 +11,7 @@ racket dsh/ops/gen-program.rkt --check >/dev/null
 
 echo "### Racket"
 ( cd racket && raco make examples.rkt dsh.rkt layers.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt dsh.rkt win32 >/dev/null && racket gen.rkt layers.rkt >/dev/null )
-for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name; do
+for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg; do
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
@@ -51,6 +51,18 @@ done
 
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js
+
+echo "### 生成时的抽象 (docs/EDSL.md 10.50): 用模板写的程序与手写展开的输出逐字相同"
+( cd racket && raco make tmpl/with.rkt tmpl/hand.rkt && racket gen.rkt tmpl/with.rkt >/dev/null && racket gen.rkt tmpl/hand.rkt >/dev/null )
+for ext in ast analysis; do cmp out/racket/with.$ext out/racket/hand.$ext; echo "tmpl/with.$ext identical to tmpl/hand.$ext"; done
+grep -v '^//# sourceMappingURL=' out/racket/with.js > /tmp/edsl-with.js
+grep -v '^//# sourceMappingURL=' out/racket/hand.js | cmp /tmp/edsl-with.js -
+echo "tmpl/with.js identical to tmpl/hand.js (apart from the source map line)"
+node --enable-source-maps test/sourcemap.js out/racket/with.js
+rm -f out/racket/with.* out/racket/hand.*
+if ! (cd racket && raco make bad/tmpl-key.rkt 2>&1 | grep -q '(展开自 模板 tool, 第 6 行调用)'); then
+  echo "bad/tmpl-key.rkt 的报错没有附上展开栈"; exit 1; fi
+echo "模板展开出的语句报错时附上展开栈"
 
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh

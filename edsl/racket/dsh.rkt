@@ -1462,6 +1462,11 @@
   (put systemPrompt (record [name "dsh-ops:tool-bash:cordis"] [define (js "dsh/ops/payload.cjs" "section" h 0)]))
   (put events (record [event "tools/post-execute"] [handler (js "dsh/ops/payload.cjs" "listener" h "tools/post-execute" 0)])))
 
+;; 模式表与按模式获取 cover 的模板 (生成时的抽象, docs/EDSL.md 10.50), 外层的 each agent 用.
+(define-literal ops-modes ("minimal" "standard" "ptc" "ops-ptc" "cordis"))
+(define-template (cover e g mode) (resource "dsh/ops/cover.cjs" e mode g))
+(define-template (cover-when v e g mode) (when (eq? (field v preset) mode) (cover e g mode)))
+
 ;; 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根, 见 engine.cjs), 句柄经私有键 opsctx 交给子 fiber;
 ;; 元层的 internal/dispatch 换成这里一个公开的 tools/change 监听器 (prepend), 交给各部件记下的回调.
 ;; 每个 agent 一个成员, 预设是哪个模式的就获取那个模式的 cover; 没有预设登记处时, 没有预设的 agent 归 standard.
@@ -1505,12 +1510,8 @@
     (spawn edsl-ops-cordis-replace)
     (each agent (g)
       (v <- entry)
-      (when (eq? (field v preset) "minimal") (resource "dsh/ops/cover.cjs" e "minimal" g))
-      (when (eq? (field v preset) "standard") (resource "dsh/ops/cover.cjs" e "standard" g))
-      (when (eq? (field v preset) "ptc") (resource "dsh/ops/cover.cjs" e "ptc" g))
-      (when (eq? (field v preset) "ops-ptc") (resource "dsh/ops/cover.cjs" e "ops-ptc" g))
-      (when (eq? (field v preset) "cordis") (resource "dsh/ops/cover.cjs" e "cordis" g))
-      (when (not (present? a)) (when (not (present? (field v preset))) (resource "dsh/ops/cover.cjs" e "standard" g))))]
+      (for-literal ([m ops-modes]) (cover-when v e g m))
+      (when (not (present? a)) (when (not (present? (field v preset))) (cover e g "standard"))))]
    [(win32)
     (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
          (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
@@ -1581,12 +1582,8 @@
     (spawn edsl-ops-cordis-guidance)
     (each agent (g)
       (v <- entry)
-      (when (eq? (field v preset) "minimal") (resource "dsh/ops/cover.cjs" e "minimal" g))
-      (when (eq? (field v preset) "standard") (resource "dsh/ops/cover.cjs" e "standard" g))
-      (when (eq? (field v preset) "ptc") (resource "dsh/ops/cover.cjs" e "ptc" g))
-      (when (eq? (field v preset) "ops-ptc") (resource "dsh/ops/cover.cjs" e "ops-ptc" g))
-      (when (eq? (field v preset) "cordis") (resource "dsh/ops/cover.cjs" e "cordis" g))
-      (when (not (present? a)) (when (not (present? (field v preset))) (resource "dsh/ops/cover.cjs" e "standard" g))))]))
+      (for-literal ([m ops-modes]) (cover-when v e g m))
+      (when (not (present? a)) (when (not (present? (field v preset))) (cover e g "standard"))))]))
 ;; <<< 以上由 ../dsh/ops/gen-program.rkt 生成
 
 ;; dsh-token-diet 0.1.0 宿主半侧的改写 (docs/EDSL.md 10.38). 业务逻辑原样取自发布包, 见 ../dsh/diet/engine.cjs.

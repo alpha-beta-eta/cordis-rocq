@@ -1,0 +1,19 @@
+#lang s-exp "../lang.rkt"
+;; with.rkt 手写展开的样子 (check.sh 比较两者的输出).
+(define-plugin p
+  #:inject (config tools)
+  (x <- read config)
+  (x1 <- read config)
+  (put tools (record [name "a"] [run (js "x.js" "run" x1)]))
+  (x2 <- read config)
+  (put tools (record [name "beta"] [run (js "x.js" "run" x2)]))
+  (x3 <- read config)
+  (put tools (record [name "b"] [run (js "x.js" "run" x3)]))
+  (x4 <- read config)
+  (put tools (record [name "gamma"] [run (js "x.js" "run" x4)]))
+  (x5 <- read config)
+  (put tools (record [name "b"] [run (js "x.js" "run" x5)]))
+  (y <- read config)
+  (when (field y enabled) (put tools (record [name "y"] [run (js "x.js" "run" x y)])))
+  (put tools (record [name "k"] [run (js "x.js" "k" 1)]))
+  (put tools (record [name "k"] [run (js "x.js" "k" 2)])))

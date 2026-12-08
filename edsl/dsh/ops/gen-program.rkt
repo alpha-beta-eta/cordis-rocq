@@ -219,7 +219,6 @@
          (rkt-acquire n (car (plats n)) rec "  "))))
   (cat (string-join (append (drop-right lines 1) (list (cat (last lines) ")"))) "\n") "\n"))
 
-(define (rkt-cover mode) (format "(resource ~a e ~a g)" (q COVER) (q mode)))
 (define (rkt-root-branch pf)
   (define spawned (filter (λ (n) (member (node-plat n) (list #f pf))) TOP))
   (cat "   [(" pf ")\n"
@@ -231,9 +230,15 @@
        (string-join (for/list ([n spawned]) (format "    (spawn ~a)" (node-name n))) "\n") "\n"
        "    (each agent (g)\n"
        "      (v <- entry)\n"
-       (string-join (for/list ([m MODES]) (format "      (when (eq? (field v preset) ~a) ~a)" (q m) (rkt-cover m))) "\n") "\n"
-       "      (when (not (present? a)) (when (not (present? (field v preset))) " (rkt-cover "standard") ")))"
-       "]"))
+       "      (for-literal ([m ops-modes]) (cover-when v e g m))\n"
+       "      (when (not (present? a)) (when (not (present? (field v preset))) (cover e g \"standard\"))))]"))
+
+;; 按模式获取 cover 的语句 (生成时的抽象, docs/EDSL.md 10.50): 模式表是字面量表, 获取写成模板
+(define (rkt-cover-defs)
+  (cat ";; 模式表与按模式获取 cover 的模板 (生成时的抽象, docs/EDSL.md 10.50), 外层的 each agent 用.\n"
+       "(define-literal ops-modes (" (string-join (map q MODES) " ") "))\n"
+       "(define-template (cover e g mode) (resource " (q COVER) " e mode g))\n"
+       "(define-template (cover-when v e g mode) (when (eq? (field v preset) mode) (cover e g mode)))\n"))
 
 (define RKT-HEAD #<<END
 ;; dsh-ops 0.5.5 宿主半侧的改写 (docs/EDSL.md 10.27, 10.28). 业务逻辑原样取自发布包, 见 ../dsh/ops/engine.cjs.
@@ -266,6 +271,7 @@ END
 (define (rkt-region)
   (cat RKT-HEAD "\n\n"
        (string-join (map rkt-part ALL) "\n") "\n"
+       (rkt-cover-defs) "\n"
        RKT-ROOT "\n"
        (string-join (map rkt-root-branch PLATFORMS) "\n") "))\n"))
 

@@ -2652,6 +2652,85 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
 `loader/volatile-update`。要拆成键,先得在真实宿主上量:关掉一个模式时那个 consumer 剩哪些回调(Linux 与 Windows),
 以及改开关之后原插件实际怎么变。程序仍是默认配置下的图,配置不同即获取失败(10.27)。
 
+### 10.50 生成时的抽象(2026-12-08)
+
+语言里没有抽象手段:插件文件只能写 `define-plugin`,体里没有函数、没有 `define-syntax`。重复的结构于是只能
+手抄,或者像 dsh-context、dsh-ops 那样由仓库里的 Racket 生成器(`gen-program.rkt`)写出来,生成段落圈在标记里,
+`--check` 核对没被手改。生成器是普通 Racket,能写任何东西,它的输出才过检查;读程序的人要同时读生成器和输出。
+
+**原则。** 抽象只存在于生成时:模板在展开期按语法代入,展开完的程序里没有模板,AST、分析、JS 与手写的逐字
+相同。模板体只能用这门语言本身写,不开放 `define-syntax`,也不开放生成时的 Racket 计算。安全性不靠限制参数的
+种类:模板体代入之后照常过所有检查(键的声明、端口形状、作用域、`entry` 的位置、分析器),写得出的就是手写也
+写得出的。所以模板只省抄写,不增加表达力;这正是要的,语言的保证(程序检查不了结果、依赖都声明了)不变。
+
+**形式。**
+
+- 语句模板 `(define-template (名字 参数 ...) 语句 ...)`,写在模块顶层;在语句的位置调用 `(名字 实参 ...)`,
+  展开成体里的语句,接在调用处之后的语句前面。参数要么是一个名字,代入任意语法(变量、表达式、键名、字面量);
+  要么写成 `(b ...)`,是语句块,实参写成 `((s ...) ...)` 的一个括号,体里 `b ...` 处展开。
+  ```racket
+  (define-template (cover e g mode) (resource "dsh/ops/cover.cjs" e mode g))
+  (define-template (cover-when v e g mode) (when (eq? (field v preset) mode) (cover e g mode)))
+  ```
+- 字面量表 `(define-literal 名字 (字面量 ...))`,字面量是字符串、整数或布尔。
+- 生成时循环 `(for-literal ([m 表]) 语句 ...)`:表是 `define-literal` 的名字或写出的字面量列表,对每个字面量把
+  `m` 代入语句、依次展开。不能对运行时的值循环,表不是字面量即报错。
+- 生成时选择 `(case-literal m [(字面量 ...) 语句 ...] ... [else 语句 ...])`:m 代入后要是字面量,按它选一组语句,
+  别的组不进入程序。与 `platform-case`(10.28)同类:选择在生成时做,输出里没有分支。没有匹配的子句也没有
+  else,展开期报错。
+
+**规则。**
+
+- 卫生:模板体里绑定的变量(`(x <- read k)` 的 x)是模板自己的,捕获不了调用处的同名变量,调用处也看不见它;
+  体里用的变量都要是参数,否则展开期是未绑定的名字。要让调用处用模板绑定的变量,把这个名字作为参数传进去、在
+  体里写在绑定的位置:它就是调用处的名字,作用到调用处其后的语句。
+- 不许递归:只能调用定义在调用处之前的模板。模板体里是定义在这个模板之前的,插件体里是定义在这个插件之前的;
+  调用自己或之后定义的模板展开期报错。所以展开总会停,展开的深度不超过模板的个数。
+- 实参个数要与参数相同;模板名不能当实参传(模板不是值)。
+- 只在本模块:模板与字面量表不导出,别的插件文件用不到。跨文件共享以后按需要再定。
+- 报错:代入后的检查报错时,位置是模板体里的那一处,消息后面附上展开栈(哪个模板、在哪一行调用的)。source map
+  里,模板展开出的语句指向模板体;插件的位置仍是 `define-plugin` 那一行。
+
+**OCaml 版。** OCaml 前端本来就是 OCaml 程序,插件体是普通的表达式,函数与列表就是它的生成时抽象,不需要新
+形式:`List.fold_right` 代替 `for-literal`,`match` 代替 `case-literal`。两版的一致仍靠输出逐字比较。
+
+**验证。** 用模板重写已有的生成段落,输出逐字不变;反例:模板递归、调用之后定义的模板、对不是字面量表的名字
+循环、`case-literal` 选不是字面量的值、模板体里写 Racket(`displayln`)、实参个数不对、展开出未声明的键、体里用了
+不是参数的变量、模板当实参传。
+
+**有意不做的。** 不开放 `define-syntax` 与生成时的 Racket 计算(只计划给插件名的拼接一种,见下);模板不能当参数
+传,没有高阶模板。需要更多时先看实际的程序缺什么。
+
+**步骤。**
+1. 语句模板、字面量表、`for-literal`、`case-literal`;dsh-ops 外层 `each` 里按模式获取 `cover` 的那几行改用它们写。
+2. 插件模板:`define-plugin-template`,插件名由片段拼接(`#:name (edsl-ops- 片段)`),顶层的 `for-literal` 展开出
+   多个插件。
+3. 用插件模板改写 dsh-context 与 dsh-ops 的生成段落,退役两个 `gen-program.rkt`(数据表搬进 `define-literal`)。
+
+**第 1 步。** `lang.rkt` 的模块顶层接受 `define-template` 与 `define-literal`(展开成 `define-syntax`,值是展开期的
+记录),语句里认模板调用、`for-literal`、`case-literal`。代入是自己写的语法遍历:模板体先加一个新的宏作用域(卫生),
+再把参数换成实参;体里的每个语法节点带上展开栈(语法属性),实参不带,所以实参里的模板调用仍按调用处的规则查。
+`raise-syntax-error` 在 `lang.rkt` 里包了一层,消息附上节点带的展开栈。语句的最后一个子句接住别的一切,报"不是这门
+语言的语句",位置是那条语句(原来是 `stmts1: bad syntax`,位置在 `lang.rkt` 里)。
+
+正例 `racket/tmpl/with.rkt` 用了全部四种形式:体里绑定变量的模板(调用处其后的同名变量不被捕获)、绑定参数、语句块
+参数、模板体调用之前的模板、`case-literal` 选 `for-literal` 的变量、写出的字面量列表。`tmpl/hand.rkt` 是手写的展开,
+check.sh 比较两者的 AST、分析、JS,逐字相同;`with.js` 的 source map 指向模板体里的语句。反例是 `bad/tmpl-*.rkt`
+九个(见上面的验证),都在展开期被拒;`bad/tmpl-key.rkt` 的消息要带"展开自 模板 tool, 第 6 行调用"。
+
+dsh-ops 的生成器改为输出
+```racket
+(define-literal ops-modes ("minimal" "standard" "ptc" "ops-ptc" "cordis"))
+(define-template (cover e g mode) (resource "dsh/ops/cover.cjs" e mode g))
+(define-template (cover-when v e g mode) (when (eq? (field v preset) mode) (cover e g mode)))
+...
+    (each agent (g)
+      (v <- entry)
+      (for-literal ([m ops-modes]) (cover-when v e g m))
+      (when (not (present? a)) (when (not (present? (field v preset))) (cover e g "standard"))))
+```
+两版的 AST、分析、JS 与改写前逐字相同(OCaml 版没动);变的只有 source map 与分析报告里的行号。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。

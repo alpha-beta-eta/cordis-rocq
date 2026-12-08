@@ -5,7 +5,7 @@
 
 | 目录 | 内容 |
 |---|---|
-| `racket/` | `lang.rkt`(模块语言,展开期检查键与宿主端口)、`sym.rkt`(签名与三个解释)、`gen.rkt`(写出 `.ast`、`.analysis`、`.js`、`.js.map`、`.report`)、`explain.rkt`(把分析报告写成作者的话,带插件的位置)、`examples.rkt`、`dsh.rkt`(用 dsh 端口写的演示插件与 whale)、`layers.rkt`(分层的示例,宿主 lab)、`bad/`(反例) |
+| `racket/` | `lang.rkt`(模块语言,展开期检查键与宿主端口)、`sym.rkt`(签名与三个解释)、`gen.rkt`(写出 `.ast`、`.analysis`、`.js`、`.js.map`、`.report`)、`explain.rkt`(把分析报告写成作者的话,带插件的位置)、`examples.rkt`、`dsh.rkt`(用 dsh 端口写的演示插件与 whale)、`layers.rkt`(分层的示例,宿主 lab)、`tmpl/`(生成时的抽象:`with.rkt` 用模板写,`hand.rkt` 是手写的展开,输出要逐字相同)、`bad/`(反例) |
 | `ocaml/` | `sym.ml`(签名,键带多态变体幻影类型,端口带能力)、`interp.ml`(三个解释)、`examples.ml`(functor)、`dsh.ml`(dsh 端口与形状构造子)、`dsh_plugins.ml`(同 `dsh.rkt`)、`lab.ml` 与 `layer_plugins.ml`(同 `layers.rkt`)、`bad/` 与 `negative.ml`(反例) |
 | `hosts/dsh.json` | dsh 端口表:服务名、能否 read、put 值的形状;前端与 `runtime/dsh.js` 共用(见 docs/EDSL.md 10.8) |
 | `runtime/rt.js` | 演算语义的 JS 运行时:键卫生(默认;`keys: "core"` 给对拍用)、LIFO 撤销、按令牌撤回、生成器逐步执行、可选依赖、资源与原语(计时器、子进程、调用期作用域、服务器与连接、文件监视器、Worker;异步获取:在途的获取先落地再卸载)、贡献键(标记、私有名与公开名、resolve 与 chain)、外部读取(世界按组件与请求记住回答)与失败的种类、失败按视图记录、restart |
