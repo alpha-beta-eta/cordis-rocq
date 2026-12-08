@@ -71,7 +71,7 @@ for (const route of routes) {
 > 已有相关 issue：#7 / #10 (closed，`tools/change` 自触发递归留下孤儿 deny 掩码，已由 PR #6 修复；来源不同，不是重复)。
 > 已提交：https://github.com/helloHub1212/dsh-windows-mcp/issues/26 (2026-12-06)。
 >
-> 回复 (2026-12-07 核对)：开着，无回复。
+> 回复 (2026-12-08 核对)：已修复关闭 (12-07)：0.2.20，`registerToolGate()` 登记一个插件级 effect，先置 `disposed` 再逐个撤销各 agent 的限制。维护者确认分析与修法次序都对。
 
 **现象**
 

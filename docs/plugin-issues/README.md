@@ -1,6 +1,6 @@
 # 给插件作者的 issue 草稿
 
-由 [PLUGIN-AUDIT.md](../PLUGIN-AUDIT.md) 三轮审计与 [checker/FINDINGS.md](../../checker/FINDINGS.md) 的真实宿主复现整理而来，33 个仓库，56 条 issue。已提交的见下文"提交情况"与"回复情况"，各条的回复记在对应草稿的状态行下 (`> 回复`)。
+由 [PLUGIN-AUDIT.md](../PLUGIN-AUDIT.md) 三轮审计与 [checker/FINDINGS.md](../../checker/FINDINGS.md) 的真实宿主复现整理而来，33 个仓库，56 条 issue。已提交的见下文"提交情况"与"回复情况" (后者含两批全部 32 条的逐条状态)，各条的回复记在对应草稿的状态行下 (`> 回复`)。
 
 - 一个目标仓库一个文件，文件头写着包名、审计版本、issues 页地址与最新核对的版本；每条 issue 单独成节，可以分别贴。
 - 正文面向插件作者：不提形式化模型，只写现象、复现、原因与建议修法。
@@ -78,16 +78,71 @@
 - **仍待定 2 条**：dsh-web 的 diagrams (只在浏览器里看得到) 与 remote-bridge 的防火墙规则 (只在 Windows 上，复现要改本机防火墙)，没有在最新版上复现。
 - 此前 (11-26 起) 已用同一账号提过 9 条，其中 8 条已被修复关闭，DeepSeek-Balance-Whale-Widget#358 仍开着。
 
-## 回复情况 (2026-12-07)
+## 回复情况 (2026-12-08)
 
-12-06 提交的 23 条 (另有 lhuans/dsh-genui#31 下的一条评论，那是别人的 issue，不计)：
+两批共 32 条：11-26 至 11-28 的 9 条 (第一批，见 [checker/ISSUES-REPORT.md](../../checker/ISSUES-REPORT.md))，12-06 的 23 条 (第二批)。另有 lhuans/dsh-genui#31 下的一条评论，那是别人的 issue，不计。状态与评论是 2026-12-08 用 `gh` 读的；"怎么修的"取自维护者的回复、关闭它的提交或 PR，修复代码和发布包没有逐一核对。
 
-- **已修复关闭 6 条**：dsh-market#1364 (PR #1365)、wallpaper-engine#507 (PR #510)、onebot#72 (提交 `2e5c0e6`)、skills-manager#106 (1.5.8)、dsh-pocket#254 与 #255 (提交 `5e5c6d8`)。其中 wallpaper-engine 与 onebot 维护者没有留言，直接合入关闭。
-- **按 not planned 关闭 5 条**：dsh-web#2113–#2116 是机器人因为没用 Issue 表单自动关的，没有人看过；dsh-pet#457 是维护者不留言关的，之后的提交里没有相关改动。
-- **开着、待我们回复 1 条**：dsh-context#291。维护者承认 catch 会吞错，但我们的复现靠自写插件抢注它的路径，正文自己也说"撞上的可能不大"；他要不依赖抢注的复现，否则关闭。
-- **开着、无回复 11 条**：vision-toolkit#208、free-search#194、cost-meter#643、prime-memory#65、dsh-remote#386、windows-mcp#26、dsh-m#93、modlens#136、image-gen#191，以及两个 genui (lhuans#32、omdsh-dev#490，只有我们互链的评论)。
+**汇总**
 
-此前 11-26 至 11-28 提的 9 条 (见 [checker/ISSUES-REPORT.md](../../checker/ISSUES-REPORT.md))：8 条已修复关闭，DeepSeek-Balance-Whale-Widget#358 仍开着，无回复。
+| | 第一批 | 第二批 | 合计 |
+|---|---|---|---|
+| 已修复关闭 | 8 | 11 | 19 |
+| 已修复、仍开着 | 0 | 1 | 1 |
+| 不修关闭 (not planned) | 0 | 6 | 6 |
+| 开着、无回复 | 1 | 5 | 6 |
+| 合计 | 9 | 23 | 32 |
+
+**逐条** ("复现"：✓ 在真实宿主上复现过，— 读源码发现)
+
+| issue | 批 | 复现 | 状态 | 维护者的回应 |
+|---|---|---|---|---|
+| [dsh-windows-mcp#19](https://github.com/helloHub1212/dsh-windows-mcp/issues/19) | 1 | ✓ | 修复关闭 11-26 | 确认，0.2.13 每条路由经 `scoped.effect` 登记 (`a9435c7`)，附回归测试 |
+| [dsh-market#1309](https://github.com/dsh-market/dsh-market/issues/1309) | 1 | ✓ | 修复关闭 11-26 | PR #1311 合入 nightly，一句话回复 |
+| [dsh-connect-workbuddy#323](https://github.com/dingminhua/dsh-connect-workbuddy/issues/323) | 1 | ✓ | 修复关闭 11-27 | 5.32.0 修复 (`0e750b6`)；**更正了我们对嵌套 `ctx.effect` 撤销时机的说法** (见下文"以后起草时注意")，24 小时无反馈后关闭 |
+| [dsh-remote#227](https://github.com/flymysql/dsh-remote/issues/227) | 1 | ✓ | 修复关闭 11-27 | PR #232：逐条 try/catch，已登记的交给子 fiber；k=2…44 有测试 |
+| [dsh-mobile-plugin#47](https://github.com/WNLUO/dsh-mobile-plugin/issues/47) | 1 | ✓ | 修复关闭 11-28 | 0.5.135 修复；我们先发了更正 (日志其实有 warn、嵌套 effect 机制说错)；维护者说 globalThis 上两个 Symbol 槽与 `__dshZeroNewsCurrent` 没动，"需要的话可以单独跟" |
+| [dsh-free-search#173](https://github.com/DDDMUC/dsh-free-search/issues/173) | 1 | ✓ | 修复关闭 11-28 | 同日修复，PR 描述详细解释了 WeakSet 重入保护的问题 (0.9.92) |
+| [dsh-image-gen#169](https://github.com/shanliuling/dsh-image-gen/issues/169) | 1 | — | 修复关闭 11-29 | #178：credentials 监听改挂 `promptCtx` |
+| [dsh-prime-memory#51](https://github.com/drscrewdriver/dsh-prime-memory/issues/51) | 1 | ✓ | 修复关闭 12-02 | 0.29.5：`beforeExit` 处理器具名、`close()` 登记到 fiber |
+| [Whale-Widget#358](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/358) | 1 | ✓ | 开着 | 无回复；仓库 2026-10-11 后没有提交 |
+| [dsh-market#1364](https://github.com/dsh-market/dsh-market/issues/1364) | 2 | ✓ | 修复关闭 12-06 | PR #1365：路由登记前的初始化收进 `releasePreamble()` |
+| [dsh-wallpaper-engine#507](https://github.com/elysia395/dsh-wallpaper-engine/issues/507) | 2 | ✓ | 修复关闭 12-06 | PR #510 (YV3507)：诊断改走插件自己的 `/diag`；没有留言 |
+| [dsh-onebot#72](https://github.com/mario841859784/dsh-onebot/issues/72) | 2 | ✓ | 修复关闭 12-06 | 提交 `2e5c0e6` 关闭；没有留言 |
+| [dsh-pocket#254](https://github.com/shaobeichen/dsh-pocket/issues/254) | 2 | — | 修复关闭 12-06 | `5e5c6d8`，按建议加 `disposed` 栅栏；未发版 |
+| [dsh-pocket#255](https://github.com/shaobeichen/dsh-pocket/issues/255) | 2 | — | 修复关闭 12-06 | `5e5c6d8`，比建议更收：只改经代理打开的页面，卸载时还原；未发版 |
+| [dsh-skills-manager#106](https://github.com/MichengAI/dsh-skills-manager/issues/106) | 2 | — | 修复关闭 12-07 | 1.5.8：生命周期接 `AbortController`，停用时中止 Git 子进程，附生命周期测试 |
+| [dsh-cost-meter#643](https://github.com/Han-1413141/dsh-cost-meter/issues/643) | 2 | — | 修复关闭 12-07 | 没有留言；由 PR #646 (v1.9.105，多项合并) 关闭，PR 描述里写了"卸载时释放在服务提供者上登记的 effect" |
+| [dsh-prime-memory#65](https://github.com/drscrewdriver/dsh-prime-memory/issues/65) | 2 | — | 修复关闭 12-07 | PR #69 合入 prerelease：清理登记挪到各创建点，apply 中途抛错时释放 Worker、嵌入管理器、定时器、数据库连接 |
+| [dsh-windows-mcp#26](https://github.com/helloHub1212/dsh-windows-mcp/issues/26) | 2 | ✓ | 修复关闭 12-07 | 0.2.20：插件级 effect 撤销各 agent 的 `tools.restrict`；确认我们给的修法次序 (`disposed` 先置) 是对的 |
+| [dsh-m#93](https://github.com/iasiv5/dsh-m/issues/93) | 2 | ✓ | 修复关闭 12-07 | 0.12.30：路由经 inject 子 fiber 的 `effect` 挂接；维护者自己在隔离宿主上做了修复前后对照 |
+| [dsh-image-gen#191](https://github.com/shanliuling/dsh-image-gen/issues/191) | 2 | ✓ | 修复关闭 12-07 | 确认是有效 bug；PR #193 合入 (回调服务器加中止信号，监听失败不再吞掉)。另有第三方 PR #192 未合 |
+| [dsh-free-search#194](https://github.com/DDDMUC/dsh-free-search/issues/194) | 2 | ✓ | 开着 (已修) | 12-08 回复：1.0.0 修了前两项 (bridge 路由逐条 effect；provider 撞名改为直接抛错)，附断言与破坏性验证；第三项 provider id 改名没做 (要迁移用户的 `cordis.patch.yml`)，问我们要不要一起做。12-08 我们回复同意不改名、可以关闭 |
+| [dsh-context#291](https://github.com/bowenliang123/dsh-context/issues/291) | 2 | ✓ | 不修关闭 12-07 | 12-06 回复：承认 catch 会静默吞错，但 `/api/dsh-context/*` 是专属前缀，只有抢注才撞得上；要不依赖抢注、写明可观察现象的复现，否则关闭。我们没有回复，次日按 not planned 关闭。他说有真实触发就加 warn 日志 |
+| [dsh-pet#457](https://github.com/PC2005-cloud/dsh-pet/issues/457) | 2 | — | 不修关闭 12-07 | 没有留言 |
+| [dsh-web#2113](https://github.com/zhu1090093659/dsh-web/issues/2113) | 2 | ✓ | 不修关闭 12-06 | 机器人：没用 Issue 表单 (task-board-team) |
+| [dsh-web#2114](https://github.com/zhu1090093659/dsh-web/issues/2114) | 2 | ✓ | 不修关闭 12-06 | 同上 (task-board 账本锁) |
+| [dsh-web#2115](https://github.com/zhu1090093659/dsh-web/issues/2115) | 2 | ✓ | 不修关闭 12-06 | 同上 (dsh-agents) |
+| [dsh-web#2116](https://github.com/zhu1090093659/dsh-web/issues/2116) | 2 | ✓ | 不修关闭 12-06 | 同上 (session-archive) |
+| [dsh-vision-toolkit#208](https://github.com/Anionex/dsh-vision-toolkit/issues/208) | 2 | ✓ | 开着 | 无回复 |
+| [dsh-remote#386](https://github.com/flymysql/dsh-remote/issues/386) | 2 | ✓ | 开着 | 无回复 |
+| [modlens#136](https://github.com/liustack/modlens/issues/136) | 2 | ✓ | 开着 | 无回复 |
+| [lhuans/dsh-genui#32](https://github.com/lhuans/dsh-genui/issues/32) | 2 | ✓ | 开着 | 无回复 (只有我们互链的评论) |
+| [omdsh-dev/dsh-genui#490](https://github.com/omdsh-dev/dsh-genui/issues/490) | 2 | ✓ | 开着 | 无回复 (只有我们互链的评论) |
+
+"复现"一列取自各草稿；dsh-web 四条里 #2114–#2116 起草时是读源码发现的，提交前在最新版上复现过，这里记 ✓。
+
+**轮到我们的**
+
+- free-search#194：12-08 已回复，同意不改名，请维护者关闭。
+- dsh-context#291：已关，**不再跟进** (12-08 决定)。
+- dsh-web 四条：**不重提** (12-08 决定)；diagrams、remote-bridge 两条也不提了。
+- mobile-plugin#47：维护者说 globalThis 槽可以单独再提；之前复核时判断它们不算泄漏，**不再跟进** (12-08 决定)。
+
+**几点观察**
+
+- 32 条里 20 条已修。有 3 位维护者指出或更正了我们的说法：workbuddy#323 (嵌套 effect 机制)、dsh-context#291 (抢注触发不现实)、free-search#194 (改名的兼容代价)；mobile-plugin#47 是我们自己更正的。
+- 只读源码、没有实际运行就提交的 7 条 (第二批 6 条 + 第一批 image-gen#169)：6 条修了，只有 dsh-pet#457 被不留言关闭。
+- 关闭得最快的往往不留言 (wallpaper-engine、onebot、cost-meter)；修复走的是合并多项的 PR，要从 PR 描述里确认。
 
 ## 以后起草时注意
 
