@@ -33,7 +33,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 
 | 工作 | 涉及的课题 | 关系 |
 |---|---|---|
-| difftest/:Cordis 的每个生命周期事件在抽取出的 `step` 上重放;rt.js 逐步对拍(`difftest/rt/`),后来扩到 `Intersect.v`、`Scoped.v`、`Async.v`、`Layer.v`、贡献键,以及键卫生的组合 | 第 6 项(验证 T1),验证 T2 与精化路线第 1 档 | T1 做了,方式与报告不同:有界枚举编排脚本,不用 fast-check 状态机;粒度是每一步,比报告设想的"落定"细。对 Cordis 的事件重放就是第 1 档的"轨迹检查"。T2 还剩由测试控制服务操作的完成时机 |
+| difftest/:Cordis 的每个生命周期事件在抽取出的 `step` 上重放;rt.js 逐步对拍(`difftest/rt/`),后来扩到 `Intersect.v`、`Scoped.v`、`Async.v`、`Layer.v`、贡献键,以及键卫生的组合 | 第 6 项(验证 T1),验证 T2 与精化路线第 1 档 | T1 做了,方式与报告不同:有界枚举编排脚本,不用 fast-check 状态机;粒度是每一步,比报告设想的"落定"细。对 Cordis 的事件重放就是第 1 档的"轨迹检查"。T2 的完成时机由测试控制已做(2026-12-08,difftest/README.md"受控的完成时机"),还剩撤销乱序时模型侧选排列 |
 | errors/:失败按视图记录,合流包含失败(`vconfluence_failures`、`vstate_confluence`、`vspawn_confluence`、`vdynamic_agree`、`vstatic_assembly`) | 结构化并发 C2、C5,验证 T1 第 6 步 | 见下面"过时的说法"第 1 条 |
 | errors/`AsyncKind.v`:每个理想失败恰好是被拒的读取、程序失败、操作失败之一 | 会话 D(`blame_chain`) | 只回答"这个 fiber 为什么失败"。"依赖者为什么没运行"的归因链已于 12-01 补上(`theories/Structured.v` 的 `blame_chain`);rt.js 据此输出诊断已于 12-02 做了(`Manager.why`/`explain`);Cordis 上的插件由 `checker/predict.mjs` 静态给出同样的原因链 |
 | EDSL 分析器(`edsl/racket/sym.rkt`):未声明的键、未声明的 provide、反应中的 provide、每条到 `done` 的路径恰好提供每个声明的键一次、有秩 | 第 1 项(效应 A、会话 B) | 课题 1 的 EDSL 一半大部分有了。"同一路径上先对自己的键操作、后 provide"的检查与 Rocq 一侧的 `ProvOK`、`provok_total` 已于 12-01 补上(见课题排序表第 1 项) |

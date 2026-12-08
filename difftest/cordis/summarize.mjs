@@ -5,10 +5,17 @@
 import fs from 'node:fs'
 import readline from 'node:readline'
 const { describe } = await import(process.env.DIFFTEST_LIB === 'intersect' ? './gen-intersect.mjs' : './gen.mjs')
+const { splitSched } = await import('./gen.mjs')
 
 const [mode, resultsFile, casesFile, ...traceFiles] = process.argv.slice(2)
 const input = JSON.parse(fs.readFileSync(casesFile, 'utf8'))
-const cases = new Map(input.cases.map(tc => [tc.id, tc]))
+const byId = new Map(input.cases.map(tc => [tc.id, tc]))
+// T2 的用例编号带放行次序 (<脚本编号>.<次序>), 用例文件里只有脚本
+const caseOf = (id) => {
+  if (byId.has(id)) return byId.get(id)
+  const [base, sched] = splitSched(id)
+  return byId.has(base) ? { ...byId.get(base), id, sched } : undefined
+}
 
 const groups = new Map()
 let ok = 0, total = 0
@@ -20,10 +27,11 @@ for (const line of fs.readFileSync(resultsFile, 'utf8').split('\n')) {
   const [, id, ev, kind, detail] = m
   // 组键: 去掉 fiber 编号, 保留键 (k), 名字 (x), 组件 (c) 和登记的值
   const key = `${kind}: ${detail.replace(/USpawn\(\d+\)/g, 'USpawn(#)').replace(/(?<![kxc=(,/:\d])\b\d+\b(?!:=|\d)/g, '#')}`
-  const tc = cases.get(id)
+  const tc = caseOf(id)
   // 长度相同时优先不带加载中途动作的脚本
-  const len = tc.script.length + tc.script.filter(a => a.at).length / 2
-  const w = { id, ev: Number(ev), kind, detail, len, script: describe(tc.script) }
+  // 放行次序 (T2) 越短越优先
+  const len = tc.script.length + tc.script.filter(a => a.at).length / 2 + (tc.sched ?? '').length / 100
+  const w = { id, ev: Number(ev), kind, detail, len, script: describe(tc.script, tc.sched) }
   const g = groups.get(key) ?? { key, kind, count: 0, best: w }
   g.count++
   if (w.len < g.best.len || (w.len === g.best.len && w.ev < g.best.ev)) g.best = w
@@ -32,7 +40,7 @@ for (const line of fs.readFileSync(resultsFile, 'utf8').split('\n')) {
 
 if (mode === 'witnesses') {
   const ids = new Set([...groups.values()].map(g => g.best.id))
-  process.stdout.write(JSON.stringify({ lib: input.lib, cases: input.cases.filter(tc => ids.has(tc.id)) }))
+  process.stdout.write(JSON.stringify({ lib: input.lib, cases: [...ids].map(caseOf) }))
   process.exit(0)
 }
 

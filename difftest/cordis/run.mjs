@@ -45,6 +45,12 @@ const ck = (key) => {
   const m = SCOPE && new RegExp(`^${SCOPE.name}[#_]([0-9]+)$`).exec(key)
   return m ? SCOPE.base + Number(m[1]) : Number(key)
 }
+// DIFFTEST_SCHED=ctl (T2, research/verification.md): 测试服务的操作与它的逆都是 promise, 何时完成由测试决定.
+// 登记 (与名字已占用时的拒绝) 在放行时生效, 撤销也在放行时生效; 插件等登记完成再走下一条指令. 用例的 sched
+// 是一串选择: 事件循环空下来而有在途的操作时, 放行一个, 选择 0 放最早发起的, 1 放最晚发起的; 选择用完之后
+// 一律放最早的. Cordis 卸载时并发启动全部 disposer (Promise.all), 放行次序于是决定撤销完成的次序.
+const SCHED = process.env.DIFFTEST_SCHED === 'ctl'
+if (SCHED && STYLE === 'edsl') throw new Error('DIFFTEST_SCHED=ctl needs DIFFTEST_STYLE=fn or gen (the adapter keeps its own undo stack)')
 // 作用域端口的贡献记着端口名 ({ port, value })
 const cv = (v) => (v !== null && typeof v === 'object' ? v.value : v)
 if (MUTANT === 'fifo') {
@@ -71,8 +77,10 @@ const failed = (fiber) => (fiber._error ?? fiber._failure) ? 1 : 0
 const [casesFile, outFile, shard] = process.argv.slice(2)
 const [si, sn] = (shard ?? '0/1').split('/').map(Number)
 const { lib, cases: all } = JSON.parse(fs.readFileSync(casesFile, 'utf8'))
+const { withScheds } = SCHED ? await import('./gen.mjs') : {}
 const cases = all.filter((_, i) => i % sn === si).map(tc => ({ comps: lib, ...tc }))
-const out = []
+// 轨迹逐个用例写出 (T2 每个脚本跑 8 遍, 全攒在内存里撑不住)
+const fd = fs.openSync(outFile, 'w')
 
 // Cordis 把插件的错误打到 logger; 测试里不要这些输出.
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
@@ -90,19 +98,37 @@ async function runCase(tc) {
   const names = [...new Set(tc.comps.flatMap(c => c.body.filter(i => i[0] === 'op').map(i => i[2])))].sort((a, b) => a - b)
   const idOf = (fiber) => ids.get(fiber) ?? '?'
 
+  // 在途的服务操作 (SCHED): 放行时才执行 f, 它的结果或异常交给发起者
+  const pending = []
+  const choices = [...(tc.sched ?? '')]
+  const hold = (f) => new Promise((resolve, reject) => {
+    pending.push(() => { try { resolve(f()) } catch (e) { reject(e) } })
+  })
+  function release() {
+    if (!pending.length) return false
+    const i = (choices.length ? choices.shift() : '0') === '1' ? pending.length - 1 : 0
+    pending.splice(i, 1)[0]()
+    return true
+  }
+
   class Reg {
     constructor(k) { this.k = k; this.map = new Map() }
     register(caller, x, v) {
+      if (SCHED) return hold(() => this.registerNow(caller, x, v))
+      return this.registerNow(caller, x, v)
+    }
+    registerNow(caller, x, v) {
       if (this.map.has(x)) {
         log(`op ${caller} ${this.k} ${x} ${v} 0`)
         throw new Error(`name ${x} taken`)
       }
       this.map.set(x, v)
       log(`op ${caller} ${this.k} ${x} ${v} 1`)
-      return () => {
+      const undo = () => {
         if (MUTANT !== 'leak') this.map.delete(x)
         log(`undo ${caller} ${this.k} ${x}`)
       }
+      return SCHED ? () => hold(undo) : undo
     }
   }
 
@@ -225,7 +251,7 @@ async function runCase(tc) {
         return (async function* () {
           for (let j = 0; j < comp.body.length; j++) {
             await gate(c, j)
-            const undo = instr(ctx, me, comp.body[j])
+            const undo = SCHED ? await instr(ctx, me, comp.body[j]) : instr(ctx, me, comp.body[j])
             if (undo) yield undo
           }
           await gate(c, comp.body.length)
@@ -235,8 +261,12 @@ async function runCase(tc) {
         const me = idOf(ctx.fiber)
         for (let j = 0; j < comp.body.length; j++) {
           await gate(c, j)
-          if (comp.body[j][0] === 'op') ctx.effect(() => instr(ctx, me, comp.body[j]), 'op')
-          else instr(ctx, me, comp.body[j])
+          if (comp.body[j][0] === 'op') {
+            // SCHED: 效应的 setup 是在途的登记, 等它完成 (被拒时这里抛出, 加载失败) 再走下一条
+            let setup
+            ctx.effect(() => (setup = instr(ctx, me, comp.body[j])), 'op')
+            if (SCHED) await setup
+          } else instr(ctx, me, comp.body[j])
         }
         await gate(c, comp.body.length)
       }
@@ -292,6 +322,7 @@ async function runCase(tc) {
   async function settle() {
     for (let round = 0; round < 200; round++) {
       for (let i = 0; i < 10; i++) await turn()
+      if (release()) continue
       if (fibers.every(f => !f.inertia)) {
         lines.push('settled')
         return true
@@ -313,9 +344,13 @@ async function runCase(tc) {
     const reacts = comp.reacts ? ` ${comp.reacts.join(',')}` : ''
     return `comp ${c} ${comp.deps.join(',') || '-'} ${comp.provs.join(',') || '-'} ${body}${reacts}`
   })
-  out.push(`case ${tc.id}`, ...(STYLE === 'edsl' ? ['service listeners'] : []), ...comps, `keys ${keys.join(',') || '-'}`, `names ${names.join(',') || '-'}`, ...lines, 'end')
+  if (pending.length) lines.push('stuck')
+  fs.writeSync(fd, [`case ${tc.id}`, ...(STYLE === 'edsl' ? ['service listeners'] : []), ...comps, `keys ${keys.join(',') || '-'}`, `names ${names.join(',') || '-'}`, ...lines, 'end'].join('\n') + '\n')
 }
 
-for (const tc of cases) await runCase(tc)
-fs.writeFileSync(outFile, out.join('\n') + '\n')
+for (const tc of cases) {
+  if (SCHED) for (const t of withScheds(tc)) await runCase(t)
+  else await runCase(tc)
+}
+fs.closeSync(fd)
 process.exit(0)

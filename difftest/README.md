@@ -21,6 +21,7 @@ DIFFTEST_STYLE=edsl NAME=edsl sh run.sh 4            # 插件写成 EDSL 程序,
 DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect NAME=edsl-intersect sh run.sh 4   # 带载荷的反应, 见"EDSL 写法"末尾
 CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis
 DIFFTEST_MUTANT=fifo NAME=mutant-fifo sh run.sh 3     # 种一个已知错误, 检查测试本身
+DIFFTEST_SCHED=ctl NAME=t2 sh run.sh 3                # 服务操作的完成时机由测试控制 (T2), 见下文
 ```
 
 汇总写到 `.out/summary-<NAME>.md`：按分歧归组，每组给出最短见证和到分歧为止的事件。
@@ -172,6 +173,49 @@ UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
 
 同一目录下另有两个单独的见证脚本，用同样的加载钩子运行：`cordis/teardown-order.mjs`（差异 e：子 fiber 的
 异步清理读不到父 fiber 提供的服务）与 `cordis/effect-inflight.mjs`（cordis#305）。结果见 DESIGN.md 2.1 节。
+
+## 受控的完成时机（T2，2026-12-08）
+
+[research/verification.md](../research/verification.md) 的 T2：服务操作何时完成由测试决定，而不是一律同步完成。
+`DIFFTEST_SCHED=ctl sh run.sh 3`（fn 与 gen 写法；edsl 写法的适配层有自己串行的撤销栈，不在此列）。
+
+- **服务。** 登记表的 `register` 返回 promise，登记（以及名字已占用时的拒绝）在放行时才生效；返回的 disposer 也返回
+  promise，删除在放行时生效。插件等登记完成再走下一条指令：fn 写法把在途的登记交给 `ctx.effect` 作异步 setup 并 await
+  它，gen 写法 await 之后 yield 逆。日志行在放行时记，所以轨迹仍是一步一事件。
+- **调度。** 事件循环空下来而有在途的操作时，测试放行一个。用例的 `sched` 是一串选择：`0` 放最早发起的，`1` 放最晚发起的，
+  用完之后一律放最早的。结尾的 `0` 多余，所以取长度不超过 3、以 `1` 结尾的串加上空串，共 8 种（`cordis/gen.mjs` 的
+  `SCHEDS`），每个编排脚本各跑一遍。Cordis 卸载时按逆序启动全部 disposer、并发等待（`Promise.all`），放行次序于是决定
+  撤销完成的次序。
+- **replay 不变。** 它照旧要求撤销按 LIFO 落在累加器的头上；T2 量的正是不按 LIFO 完成的有多少、是什么样子。
+
+结果（dsh vendored 的 Cordis，每个脚本 8 种放行次序；长度 4 用 8 个分片约 6 分钟）：
+
+| 长度 | 写法 | 用例 | 一致 | 差异 c | 子 fiber 早退 | 撤回先于撤销 | 同一 fiber 的撤销乱序 |
+|---|---|---|---|---|---|---|---|
+| 3 | async 函数 | 106 480 | 98 616 | 4 352 | 952 | 2 400 | 160 |
+| 3 | async 生成器 | 106 480 | 98 424 | 4 352 | 920 | 2 616 | 168 |
+| 4 | async 函数 | 2 158 392 | 2 018 535 | 11 544 | 49 526 | 75 080 | 3 707 |
+| 4 | async 生成器 | 2 158 392 | 2 015 724 | 11 544 | 48 164 | 79 144 | 3 816 |
+
+没有状态不一致，没有越过守卫，没有卡住，Cordis 落定时演算也总是静止。同样的脚本不控制完成时机（13 310 个用例）时，
+撤销次序的分歧只有差异 e 的一组（103 / 91 个用例，`insert P, insert Sp, dispose #1`）。三类新的都是差异 e 在异步逆上的样子：
+
+- **撤回先于撤销**（`insert Pw, dispose #0`，最早的先放时就出现）：Pw 先提供 k0，再在自己的服务上登记 x8。卸载时撤回 k0 是同步的，
+  x8 的撤销还在途，于是服务先被撤回、x8 的撤销后落在已经撤回的服务上。演算要求先撤 x8。变异 `fifo` 的"Pw 先撤回 k0
+  再撤 x8"是同一个现象，这里不用种错误就出现了。
+- **同一 fiber 的撤销乱序**（`insert P, insert C2, dispose #1`，放行次序 `001`）：C2 先后登记 x2、x3，两个撤销并发，先放行
+  x2 的撤销。登记表上两个逆可交换（名字不同），终态与 LIFO 相同，这正是 D6 的判据"逆两两可交换时无害"；对逆不可交换的
+  服务就是错的。
+- **子 fiber 早退**（`insert P, insert Sp, dispose #1`）：不控制时机时是"父 fiber 先撤 x5"，现在 x6 的撤销还在途，子 fiber
+  已经开始卸载；演算要等 x6 撤完、撤到 `USpawn` 时才请子 fiber 退出。
+
+变异检查（长度 3）：`leak` 多出 42 组绑定不一致（如 `insert P, insert F` 之后 x4 没撤掉），`noguard` 多出 1 280 个
+越过守卫的用例，与不控制时机时一样都能查出来。
+
+为了跑得动，放行次序在 `cordis/run.mjs` 里展开（用例文件不变），轨迹逐个用例写出。
+
+局限：replay 在第一个分歧处停下，所以乱序之后的事件没有核对；放行次序只枚举了 8 种。允许模型侧对可交换的逆选排列
+（T2 的设想）、核对乱序之后的执行，留作下一步。
 
 ## 范围与局限
 
@@ -568,3 +612,4 @@ COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试
 1. 沿切片链证明精化：从最小切片开始，证明每段 Cordis 代码对应演算的一步；上面的映射表就是精化关系的草稿。
 2. 扩大组件库：可选依赖（`theories/Ext/`）。带载荷的反应已进 rt.js 对拍与 Cordis 一侧（edsl 写法，上文）。
 3. 把 checker 在真实插件上记下的调用序列接进来，用同一个 replay 判定。
+4. T2 的后半：撤销乱序时让模型侧对可交换的逆选排列，核对乱序之后的执行（上文"受控的完成时机"）。

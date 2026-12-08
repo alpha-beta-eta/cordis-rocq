@@ -71,12 +71,20 @@ export function* cases(maxLen = 3, maxArmedLen = Math.min(maxLen - 1, 3)) {
   }
 }
 
-export function describe(script) {
+export function describe(script, sched) {
   return script.map(a => {
     const what = a.op === 'insert' ? `insert ${NAMES[a.c]}` : `${a.op} #${a.i}`
     return a.at ? `${what} @${NAMES[a.at[0]]}:${a.at[1]}` : what
-  }).join(', ')
+  }).join(', ') + (sched ? ` [sched ${sched}]` : '')
 }
+
+// T2 (DIFFTEST_SCHED=ctl): 服务操作的放行次序. 0 放最早发起的, 1 放最晚发起的, 用完之后放最早的;
+// 所以结尾的 0 多余, 取长度不超过 3、以 1 结尾的串, 加上空串 (一律放最早的). run.mjs 对每个脚本各跑一遍,
+// 用例编号是 <脚本编号>.<放行次序> (空串写成 f); 用例文件里不展开.
+export const SCHEDS = ['', '1', '01', '11', '001', '011', '101', '111']
+export const withScheds = (tc) => tc.sched !== undefined ? [tc] : SCHEDS.map(sched => ({ ...tc, id: `${tc.id}.${sched || 'f'}`, sched }))
+// 用例编号 -> 脚本编号与放行次序
+export const splitSched = (id) => { const m = /^(.*)\.([01]+|f)$/.exec(id); return m ? [m[1], m[2] === 'f' ? '' : m[2]] : [id, undefined] }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const maxLen = Number(process.argv[2] ?? 3)
