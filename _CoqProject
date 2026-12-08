@@ -74,3 +74,4 @@ theories/Ext/Examples.v
 theories/Ext/Reluctant.v
 theories/Ext/ExtSummary.v
 theories/Ext/Hygiene.v
+theories/Ext/GHygiene.v

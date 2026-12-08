@@ -170,7 +170,24 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 | `neg_two_fixpoints`、`neg_both_bad` | 互相否定的两份贡献有两个不动点、没有最小的；两个节点都是坏的 |
 | `gcontrib_hyps`、`gcontrib_revertible`、`gcontrib_confluence`、`gcontrib_recovery` | 读取换成 `gresolve` 的服务 (经一般的 `RSvc`：读取是任一个置换不变的函数) 满足合流与恢复层的服务假设，汇总定理照旧适用 |
 
-没有做：`GContrib` 的键卫生一层 (E6d 的类比)。
+`Ext/GHygiene.v` (`GContrib` 的键卫生一层，E6d 的类比，2026-12-08，不依赖任何公理)。E6d 的 `read_other_cons` 对
+`gresolve` 不再无条件成立：私有贡献的守卫可以提公开名，公开名的节点收所有标记的贡献；秩的封顶也数全部节点。
+`priv_needs_closed` 是反例：标记 1 在私有名 5 上贡献、守卫是 `has 0`，标记 2 在公开名 0 上贡献之后，1 读 5 从缺席变成
+那份贡献。
+
+| 命题 | 内容 |
+|---|---|
+| `gresolve_private_local` (在 `ContribGuard.v`) | `resolve_private_local` 的守卫版：标记 q 的私有贡献的守卫只提私有名 (`PrivClosed`) 时，q 读私有名只看 `own q s`，即 q 在私有节点上的贡献。两边封顶不同，秩照样相同：小的封顶截住同一个迭代 (`rank_filter`)；整体上好的节点在部分上也好，因为整体的秩给部分一个分层 (`bad_own`，经 `stratified_no_bad`)；各层的生效贡献也相同 (`strata_own`) |
+| `hread`、`hread_closed` | 卫生层的读取：私有名在 `own q s` 上求值，公开名照旧。条目都守条件 (`EntryClosed`) 的状态上它就是 `gresolve` |
+| `ghprog_tagged`、`ghprog_closed` | 改写同 E6d；程序里的私有贡献守条件 (`GuardsOwn`) 时，改写后贡献的条目都守条件 |
+| `ghyg_hyps`、`ghyg_revertible` | 读取换成 `hread` 的服务 `GH` 满足合流与恢复层的服务假设，相遇关系同 `hyg_meet`、`hyg_rev` |
+| `ghyg_covers`、`ghyg_covers_rev` | 覆盖条件同 E6d，只看程序形状 (`GReadsOwn`、`GContribSingle`) |
+| `ghyg_confluence`、`ghyg_static`、`ghyg_recovery` | 汇总定理：终态按置换相同，所以 `gresolve` 在每个名字下都相同 (公开名也是)，合流一条同时给出 `hread` 相同与 `AgreeL` |
+
+为什么要换服务：服务假设对所有状态成立，而状态里可能有不守条件的条目 (提供者给的初始状态里就可能有)，在那样的状态上
+`gresolve` 的私有读会随别的标记的贡献变。`GH` 与 `GContrib` 的状态、操作都相同，读取只在不守条件的状态上不同
+(`hread_closed`)。没有做：把"`GuardsOwn` 且初始状态守条件时，`GH` 与 `GContrib` 的执行逐步相同"写成执行之间的对应；
+分析器还不检查 `GuardsOwn`。
 
 ## 5. 宿主侧的对应
 

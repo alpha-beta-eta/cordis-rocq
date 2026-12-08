@@ -151,8 +151,9 @@
 - 12-08：分析器报出经过否定的环（EDSL.md 10.51）：链接期按 `rt.js` 同一个算法对静态可见的贡献分层，每个见证环报一行注意（`unstratified` 是值，不是错误）；两版前端相同；新的一组插件 `guards` 与 `test/guards.js`，报出的名字在运行时恰好读作 `unstratified`。
 - 12-08：键 × 可选与三者组合的合流（keys/DESIGN.md 第 7 节）：`KeysOptionalSpawnB.v` 去掉子组件不声明可选名的限制，轨迹不变式改在基组件上读，核心引理用在只差反应列表的表上，`Ext/ProjEpisode.v` 的秩归纳拆出一般形式 `final_agreeG`；`KeysTripleConf.v` 把三者组合的生命周期执行化成 `KeysOptional` 的，直接得到合流。前者不用公理，后者只用函数外延。
 - 12-08：可选一侧的保守性（keys/DESIGN.md 第 7 节，`KeysOptionalCons.v`）：没有私有名时组合与 `Ext/Optional.v` 在 `ScopedCons.R` 下走同样的步，例外是 `ScopedCons` 的三处，以及子 fiber 的在场集合读父 fiber 的选择、与现在可见的不一致时；子组件不声明可选名时两个方向沿执行都成立。`ScopedCons.sim` 改为只要较弱的不变式 `KW`。只用函数外延。
+- 12-08：`GContrib` 的键卫生一层（CONTRIB.md 第 4 节，`Ext/GHygiene.v`）：私有贡献的守卫只提私有名时，私有读只看本标记的私有贡献（`gresolve_private_local`，两边封顶不同，秩与各层照样相同）；卫生层的读取按这个求值，在守条件的状态上就是 `gresolve`，服务假设、覆盖与汇总定理同 E6d。不用公理。
 - 剩下的：
-  - `GContrib` 的键卫生一层；
+  - 分析器检查私有贡献的守卫只提私有名（`GuardsOwn`）；
   - dsh-ops 按开关拆开的键：模式开关是 volatile 的，原插件本身不听更新，要先在真实宿主上量关掉模式时的结构与改开关后的行为；
   - dsh 宿主与非 EDSL 插件能否接受 lockdown，本仓库测不了。
 - 演算执行这个解释：被 rt.js 与抽取的 `step` 的逐步对拍取代，不再做。

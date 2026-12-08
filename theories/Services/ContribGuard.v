@@ -1181,6 +1181,299 @@ Section Guarded.
     Proof. intros H; unfold gparties; rewrite (effective_true s H); reflexivity. Qed.
   End GChains.
 
+  (** ** Locality of private reads
+
+      [resolve_private_local] holds as it is: a private name resolves among
+      its tag's entries. Through guards it needs a condition: the guards of
+      a tag's private entries name private names only ([PrivClosed]). Then
+      the nodes [(y, Some q)] form a closed part of the graph, and a read
+      of [(x, Some q)] is computed on [own q s], the entries at those nodes
+      ([gresolve_private_local]). The ranks agree there although the caps
+      differ: a smaller cap cuts the same iteration ([riter_filter]), and
+      a node that is good in the whole is good in the part because the
+      whole's ranks stratify it ([stratified_no_bad]). *)
+  Definition onb (q : Tag) (n : Node) : bool :=
+    match snd n with Some t => if tag_eq_dec t q then true else false | None => false end.
+
+  Definition own (q : Tag) (s : list Entry) : list Entry := filter (fun e => onb q (enode e)) s.
+
+  Definition PrivClosed (q : Tag) (s : list Entry) : Prop :=
+    forall e p y, In e s -> onb q (enode e) = true -> In (p, y) (atoms (eguard e)) -> public y = false.
+
+  Lemma onb_enode q e : onb q (enode e) = true -> etag e = q /\ public (ename e) = false.
+  Proof.
+    unfold onb, enode, node_of_atom; cbn [snd].
+    destruct (public (ename e)); [discriminate|].
+    destruct (tag_eq_dec (etag e) q); [auto | discriminate].
+  Qed.
+
+  Lemma onb_atom q e y : onb q (enode e) = true -> public y = false -> onb q (node_of_atom (etag e) y) = true.
+  Proof.
+    intros H Hy; destruct (onb_enode q e H) as [-> _]; unfold onb, node_of_atom; rewrite Hy; cbn.
+    destruct (tag_eq_dec q q); [reflexivity | contradiction].
+  Qed.
+
+  Lemma onb_private q x : public x = false -> onb q (node_of_atom q x) = true.
+  Proof.
+    intros Hx; unfold onb, node_of_atom; rewrite Hx; cbn.
+    destruct (tag_eq_dec q q); [reflexivity | contradiction].
+  Qed.
+
+  Lemma own_perm q s s' : Permutation s s' -> Permutation (own q s) (own q s').
+  Proof. intros P; unfold own; apply filter_perm, P. Qed.
+
+  (** *** A filter keeps fewer nodes *)
+  Lemma nodes_filter_incl f s : incl (nodes (filter f s)) (nodes s).
+  Proof.
+    intros n I; apply nodes_In in I; apply nodes_In.
+    apply in_app_or in I; apply in_or_app; destruct I as [I|I]; [left|right].
+    - apply in_map_iff in I; destruct I as (e & <- & I); apply filter_In in I.
+      apply in_map, (proj1 I).
+    - apply in_flat_map in I; destruct I as (e & I & A); apply filter_In in I.
+      apply in_flat_map; exists e; split; [exact (proj1 I) | exact A].
+  Qed.
+
+  Lemma cap_filter f s : cap (filter f s) <= cap s.
+  Proof.
+    unfold cap; apply le_n_S, NoDup_incl_length; [apply NoDup_nodup | apply nodes_filter_incl].
+  Qed.
+
+  (** *** A smaller cap cuts the same iteration *)
+  Lemma succs_filter f s r n :
+    (forall e, In e s -> enode e = n -> f e = true) -> succs (filter f s) r n = succs s r n.
+  Proof.
+    intros H; induction s as [|e s IH]; [reflexivity|].
+    cbn [filter]; destruct (f e) eqn:F.
+    - unfold succs in *; cbn [flat_map]; f_equal; apply IH; intros e' I; apply H; right; exact I.
+    - unfold succs in *; cbn [flat_map].
+      destruct (nodeb (enode e) n) eqn:Nb.
+      + apply nodeb_spec in Nb; rewrite (H e (or_introl eq_refl) Nb) in F; discriminate.
+      + cbn; apply IH; intros e' I; apply H; right; exact I.
+  Qed.
+
+  Lemma list_max_witness l : l = [] \/ In (list_max l) l.
+  Proof.
+    induction l as [|a l IH]; [left; reflexivity|right]; cbn [list_max fold_right].
+    destruct IH as [->|IH]; cbn; [left; lia|].
+    change (fold_right Nat.max 0 l) with (list_max l).
+    destruct (Nat.le_ge_cases a (list_max l)) as [L|L].
+    - rewrite Nat.max_r by exact L; right; exact IH.
+    - rewrite Nat.max_l by exact L; left; reflexivity.
+  Qed.
+
+  Lemma succs_min N s r1 r2 n :
+    (forall e p y, In e s -> enode e = n -> In (p, y) (atoms (eguard e)) ->
+       r1 (node_of_atom (etag e) y) = Nat.min N (r2 (node_of_atom (etag e) y))) ->
+    Nat.min N (list_max (succs s r1 n)) = Nat.min N (list_max (succs s r2 n)).
+  Proof.
+    intros H.
+    assert (L : list_max (succs s r1 n) <= list_max (succs s r2 n)).
+    { apply list_max_le, Forall_forall; intros j J.
+      apply succs_In in J; destruct J as (e & p & y & I & En & A & ->).
+      assert (J2 : In (r2 (node_of_atom (etag e) y) + dlt p) (succs s r2 n))
+        by (apply succs_In; exists e, p, y; auto).
+      pose proof (in_list_max _ _ J2); rewrite (H e p y I En A); lia. }
+    destruct (list_max_witness (succs s r2 n)) as [E|J].
+    - rewrite E in L |- *; cbn in L |- *; lia.
+    - apply succs_In in J; destruct J as (e & p & y & I & En & A & Ej).
+      assert (J1 : In (r1 (node_of_atom (etag e) y) + dlt p) (succs s r1 n))
+        by (apply succs_In; exists e, p, y; auto).
+      pose proof (in_list_max _ _ J1) as M; rewrite (H e p y I En A) in M; lia.
+  Qed.
+
+  Lemma riter_filter f s (P : Node -> Prop) :
+    (forall e, In e s -> P (enode e) -> f e = true) ->
+    (forall e p y, In e s -> P (enode e) -> In (p, y) (atoms (eguard e)) -> P (node_of_atom (etag e) y)) ->
+    forall k n, P n -> riter (filter f s) k n = Nat.min (cap (filter f s)) (riter s k n).
+  Proof.
+    intros Hf Hc k; induction k as [|k IH]; intros n Pn; cbn [riter]; [lia|].
+    unfold rstep.
+    rewrite (succs_filter f s _ n) by (intros e I En; apply Hf; [exact I | rewrite En; exact Pn]).
+    pose proof (cap_filter f s) as Lc.
+    rewrite (succs_min (cap (filter f s)) s (riter (filter f s) k) (riter s k) n)
+      by (intros e p y I En A; apply IH, (Hc e p y I); [rewrite En; exact Pn | exact A]).
+    lia.
+  Qed.
+
+  Lemma rank_filter f s (P : Node -> Prop) :
+    (forall e, In e s -> P (enode e) -> f e = true) ->
+    (forall e p y, In e s -> P (enode e) -> In (p, y) (atoms (eguard e)) -> P (node_of_atom (etag e) y)) ->
+    forall n, P n -> rank (filter f s) n = Nat.min (cap (filter f s)) (rank s n).
+  Proof.
+    intros Hf Hc n Pn.
+    rewrite <- (rank_until_stable (filter f s) (fuel s + fuel (filter f s))),
+            <- (rank_until_stable s (fuel s + fuel (filter f s))).
+    - exact (riter_filter f s P Hf Hc _ n Pn).
+    - intros m; rewrite Nat.add_comm.
+      change (riter s (S (fuel (filter f s) + fuel s)) m = riter s (fuel (filter f s) + fuel s) m).
+      rewrite <- Nat.add_succ_l, !(rstable_from s (fuel s) (rank_stable s)); reflexivity.
+    - intros m.
+      change (riter (filter f s) (S (fuel s + fuel (filter f s))) m = riter (filter f s) (fuel s + fuel (filter f s)) m).
+      rewrite <- Nat.add_succ_l, !(rstable_from _ _ (rank_stable (filter f s))); reflexivity.
+  Qed.
+
+  (** *** Badness agrees on the closed part *)
+  Section Own.
+    Context (q : Tag) (s : list Entry) (Hcl : PrivClosed q s).
+
+    Lemma rank_own n : onb q n = true -> rank (own q s) n = Nat.min (cap (own q s)) (rank s n).
+    Proof.
+      intros On; unfold own.
+      apply (rank_filter _ s (fun m => onb q m = true)); [intros e _ H; exact H| |exact On].
+      intros e p y I O A; exact (onb_atom q e y O (Hcl e p y I O A)).
+    Qed.
+
+    Lemma bad_own n : onb q n = true -> bad (own q s) n = bad s n.
+    Proof.
+      intros On; unfold bad.
+      pose proof (rank_own n On) as Ro; pose proof (rank_le_cap s n) as Ls.
+      pose proof (cap_filter (fun e => onb q (enode e)) s) as Lc; fold (own q s) in Lc.
+      destruct (Nat.eqb (rank s n) (cap s)) eqn:B.
+      - apply Nat.eqb_eq in B; rewrite Ro, B, Nat.min_l by exact Lc; apply Nat.eqb_refl.
+      - apply Nat.eqb_neq in B; apply Nat.eqb_neq.
+        (* the part of [own q s] at nodes good in [s], stratified by [rank s] *)
+        set (g := fun e => Nat.ltb (rank s (enode e)) (cap s)).
+        set (s2 := filter g (own q s)).
+        assert (Ns : bad s2 n = false).
+        { apply (stratified_no_bad s2 (rank s)); intros e p y I A.
+          unfold s2, own in I; rewrite !filter_In in I; destruct I as [[I _] G].
+          unfold g in G; apply Nat.ltb_lt in G.
+          assert (Be : bad s (enode e) = false) by (unfold bad; apply Nat.eqb_neq; lia).
+          pose proof (good_edge s e p y I Be A) as Ge; destruct p; cbn [dlt] in Ge; lia. }
+        assert (R2 : rank s2 n = Nat.min (cap s2) (rank (own q s) n)).
+        { unfold s2; apply (rank_filter g (own q s) (fun m => onb q m = true /\ rank s m < cap s)).
+          - intros e _ [_ H]; unfold g; apply Nat.ltb_lt, H.
+          - intros e p y I [O G] A; unfold own in I; apply filter_In in I; destruct I as [I _].
+            split; [exact (onb_atom q e y O (Hcl e p y I O A))|].
+            assert (Be : bad s (enode e) = false) by (unfold bad; apply Nat.eqb_neq; lia).
+            pose proof (good_edge s e p y I Be A); lia.
+          - split; [exact On | lia]. }
+        unfold bad in Ns; apply Nat.eqb_neq in Ns.
+        pose proof (rank_le_cap s2 n).
+        pose proof (cap_filter g (own q s)) as L2; fold s2 in L2.
+        lia.
+    Qed.
+
+    Lemma rank_own_good n : onb q n = true -> bad s n = false -> rank (own q s) n = rank s n.
+    Proof.
+      intros On B; pose proof (bad_own n On) as Bo; rewrite B in Bo.
+      unfold bad in Bo; apply Nat.eqb_neq in Bo.
+      pose proof (rank_own n On) as Ro; lia.
+    Qed.
+
+    (** *** The strata agree at good nodes of the closed part *)
+    Definition OwnGood (e : Entry) : Prop := onb q (enode e) = true /\ bad s (enode e) = false.
+
+    Lemma own_good_atom e p y e' :
+      In e s -> OwnGood e -> In (p, y) (atoms (eguard e)) -> In e' s ->
+      enode e' = node_of_atom (etag e) y -> OwnGood e'.
+    Proof.
+      intros I [O B] A I' En; split.
+      - rewrite En; exact (onb_atom q e y O (Hcl e p y I O A)).
+      - pose proof (good_edge s e p y I B A) as G.
+        unfold bad in B |- *; apply Nat.eqb_neq in B; apply Nat.eqb_neq.
+        pose proof (rank_le_cap s (enode e)); rewrite En; lia.
+    Qed.
+
+    Lemma own_in e : In e (own q s) <-> In e s /\ onb q (enode e) = true.
+    Proof. unfold own; apply filter_In. Qed.
+
+    Lemma strata_own k :
+      forall e, In e s -> OwnGood e ->
+        (In e (strata s (rank s) (cap s) k) <-> In e (strata (own q s) (rank (own q s)) (cap (own q s)) k)).
+    Proof.
+      induction k as [|k IH]; intros e0 I0 G0; cbn [strata]; [tauto|].
+      set (cs := ck (rank s) (cap s) k); set (co := ck (rank (own q s)) (cap (own q s)) k).
+      set (Es := strata s (rank s) (cap s) k); set (Eo := strata (own q s) (rank (own q s)) (cap (own q s)) k).
+      assert (Ss : incl Es s) by apply strata_sub.
+      assert (So : incl Eo (own q s)) by apply strata_sub.
+      assert (Step : forall i e, In e s -> OwnGood e -> (In e (siter s cs i Es) <-> In e (siter (own q s) co i Eo))).
+      { induction i as [|i IHi]; intros e I G; cbn [siter]; [exact (IH e I G)|].
+        unfold sstep; rewrite !filter_In, own_in; cbv beta.
+        assert (M : memb e (siter s cs i Es) = memb e (siter (own q s) co i Eo))
+          by (apply Bool.eq_iff_eq_true; rewrite !memb_In; exact (IHi e I G)).
+        assert (Cc : cs (siter s cs i Es) e = co (siter (own q s) co i Eo) e).
+        { destruct G as [O B]; unfold cs, co, ck.
+          pose proof (rank_own_good (enode e) O B) as Rg.
+          pose proof (bad_own (enode e) O) as Bo; rewrite B in Bo; unfold bad in B, Bo; rewrite B, Bo, Rg; cbn [negb andb].
+          f_equal; apply holds_local; intros p y A e' En.
+          destruct (in_dec edec e' s) as [I'|N'].
+          - exact (IHi e' I' (own_good_atom e p y e' I (conj O B) A I' En)).
+          - split; intros H; exfalso; apply N'.
+            + exact (siter_sub s cs i Es Ss e' H).
+            + exact (proj1 (proj1 (own_in e') (siter_sub _ co i Eo So e' H))). }
+        rewrite M, Cc; destruct G as [O _]; rewrite O; tauto. }
+      pose proof (siter_until_stable s cs Es (S (length s)) (ck_ext _ _ _)
+                    (siter_conv s cs Es (ck_ext _ _ _) Ss) (S (length (own q s))) e0) as Cs.
+      pose proof (siter_until_stable (own q s) co Eo (S (length (own q s))) (ck_ext _ _ _)
+                    (siter_conv (own q s) co Eo (ck_ext _ _ _) So) (S (length s)) e0) as Co.
+      refine (iff_trans (iff_sym Cs) (iff_trans _ Co)).
+      rewrite (Nat.add_comm (S (length s))); exact (Step _ e0 I0 G0).
+    Qed.
+
+    Lemma effective_own e :
+      In e s -> OwnGood e -> (In e (effective s) <-> In e (effective (own q s))).
+    Proof.
+      intros I G; rewrite !effective_unfold; refine (iff_trans (strata_own (cap s) e I G) _).
+      destruct G as [O B]; pose proof (bad_own (enode e) O) as Bo; rewrite B in Bo.
+      unfold bad in Bo; apply Nat.eqb_neq in Bo.
+      pose proof (rank_le_cap (own q s) (enode e)).
+      pose proof (cap_filter (fun e => onb q (enode e)) s) as Lc; fold (own q s) in Lc.
+      apply strata_low; lia.
+    Qed.
+  End Own.
+
+  (** [strata] is a filter of [s] by membership. *)
+  Lemma filter_memb_filter (f : Entry -> bool) s :
+    filter (fun e => memb e (filter f s)) s = filter f s.
+  Proof.
+    apply filter_ext_in; intros e I.
+    destruct (f e) eqn:F; apply Bool.eq_iff_eq_true; rewrite memb_In, filter_In; intuition congruence.
+  Qed.
+
+  Lemma strata_filter s r N k : strata s r N k = filter (fun e => memb e (strata s r N k)) s.
+  Proof.
+    destruct k as [|k]; cbn [strata siter].
+    - induction s as [|e s IH]; [reflexivity|]; cbn [filter].
+      change (memb e []) with false; exact IH.
+    - unfold sstep; symmetry; apply filter_memb_filter.
+  Qed.
+
+  Lemma effective_filter s : effective s = filter (fun e => memb e (effective s)) s.
+  Proof. rewrite effective_unfold; apply strata_filter. Qed.
+
+  Lemma filter_filter_and (f g : Entry -> bool) l : filter g (filter f l) = filter (fun e => f e && g e) l.
+  Proof.
+    induction l as [|e l IH]; cbn; [reflexivity|].
+    destruct (f e); cbn; [destruct (g e); [f_equal|]|]; exact IH.
+  Qed.
+
+  (** The guarded counterpart of [resolve_private_local]. *)
+  Theorem gresolve_private_local s q x :
+    public x = false -> PrivClosed q s -> gresolve s q x = gresolve (own q s) q x.
+  Proof.
+    intros Hx Hcl; unfold gresolve.
+    pose proof (onb_private q x Hx) as On.
+    rewrite (bad_own q s Hcl _ On).
+    destruct (bad s (node_of_atom q x)) eqn:B; [reflexivity|].
+    f_equal; unfold Contrib.resolve; f_equal; f_equal.
+    rewrite (effective_filter s), (effective_filter (own q s)).
+    unfold own; rewrite !filter_filter_and; apply filter_ext_in; intros e I; cbv beta.
+    rewrite visible_node.
+    destruct (nodeb (enode e) (node_of_atom q x)) eqn:Nb; [|rewrite !andb_false_r; reflexivity].
+    apply nodeb_spec in Nb; rewrite Nb, On; cbn; rewrite !andb_true_r.
+    assert (G : OwnGood q s e) by (split; rewrite Nb; [exact On | exact B]).
+    apply Bool.eq_iff_eq_true; rewrite !memb_In; exact (effective_own q s Hcl e I G).
+  Qed.
+
+  Corollary gresolve_private_isolated s s' q x :
+    public x = false -> PrivClosed q s -> PrivClosed q s' -> own q s = own q s' ->
+    gresolve s q x = gresolve s' q x.
+  Proof.
+    intros Hx H1 H2 E; rewrite (gresolve_private_local s q x Hx H1), (gresolve_private_local s' q x Hx H2), E;
+      reflexivity.
+  Qed.
+
   (** ** The service *)
   Definition GContrib : Service :=
     RSvc Tag Name V tag_eq_dec name_eq_dec v_eq_dec (GRes Tag V) gresolve.
