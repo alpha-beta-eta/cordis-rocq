@@ -17,3 +17,27 @@
   (when (field y enabled) (put tools (record [name "y"] [run (js "x.js" "run" x y)])))
   (put tools (record [name "k"] [run (js "x.js" "k" 1)]))
   (put tools (record [name "k"] [run (js "x.js" "k" 2)])))
+
+(define-plugin tmpl-tool-solo
+  #:inject (config tools agents)
+  (x <- read config)
+  (put tools (record [name "solo"] [run (js "x.js" "run" x)])))
+(define-plugin tmpl-tool-alpha
+  #:inject (config tools)
+  (x <- read config)
+  (put tools (record [name "alpha"] [run (js "x.js" "run" x)])))
+(define-plugin tmpl-tool-beta
+  #:inject (config tools)
+  (x <- read config)
+  (put tools (record [name "beta"] [run (js "x.js" "run" x)])))
+(define-plugin tmpl-tool-gamma
+  #:inject (config tools)
+  (x <- read config)
+  (put tools (record [name "gamma"] [run (js "x.js" "run" x)])))
+
+(define-plugin q
+  #:inject (config tools agents)
+  (spawn tmpl-tool-solo)
+  (spawn tmpl-tool-alpha)
+  (spawn tmpl-tool-beta)
+  (spawn tmpl-tool-gamma))

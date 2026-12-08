@@ -43,6 +43,8 @@
 ;;; (define-literal 名字 (字面量 ...)). 语句的位置上 (t 实参 ...) 按语法代入展开 (卫生, 不许递归: 只能调用之前
 ;;; 定义的模板); (for-literal ([m 表]) 语句 ...) 对字面量表逐个代入; (case-literal m [(字面量 ...) 语句 ...] ... [else ...])
 ;;; 按字面量选一组语句. 都在展开期做完, 输出里没有模板; 展开出的语句照常过所有检查.
+;;; (define-plugin-template (t 参数 ...) #:name (片段 ...) 选项与语句 ...) 是插件模板: 顶层的 (t 实参 ...) 展开成
+;;; (define-plugin 拼成的名字 选项与语句 ...); 顶层也可以写 for-literal. (spawn (片段 ...)) 按拼成的名字 spawn.
 
 (require (for-syntax (rename-in racket/base [raise-syntax-error raise-syntax-error0]) racket/list racket/string syntax/parse json racket/runtime-path)
          racket/stxparam "sym.rkt")
@@ -296,7 +298,8 @@
     [_ (when (not (or (pair? (syntax-e v)) (symbol? (syntax-e v))))
          (raise-syntax-error 'put "层的 sig 要写成 record" v))]))
 
-(provide (rename-out [module-begin #%module-begin]) define-plugin define-template define-literal)
+(provide (rename-out [module-begin #%module-begin] [top-for-literal for-literal])
+         define-plugin define-template define-literal define-plugin-template)
 
 ;; 贡献键 (docs/EDSL.md 10.19): 对 EDSL 键的 put 写成 record 字面量时, 检查贡献的字段. tag 由运行时填, 不能写;
 ;; name 是字符串, public 是布尔, prio 是非负整数 (写成字面量时在这里查, 不是字面量的由运行时查).
@@ -342,30 +345,35 @@
 
 (define-syntax (module-begin stx)
   (syntax-parse stx
-    [(_ form ...)
-     (define names
-       (for*/list ([f (syntax->list #'(form ...))]
-                   [n (in-value (syntax-parse f
-                                  #:datum-literals (define-plugin define-template define-literal)
-                                  [(define-plugin name:id . _) #'name]
-                                  [((~or define-template define-literal) . _) #f]
-                                  [_ (raise-syntax-error 'module "模块顶层只能写 define-plugin、define-template、define-literal" f)]))]
-                   #:when n)
-         n))
-     (with-syntax ([(name ...) names])
-       #'(#%module-begin form ... (define plugins (filter on-platform? (list name ...))) (provide plugins name ...)))]))
+    [(_ form ...) #'(#%module-begin form ... (finish-plugins))]))
+
+;; 插件的名字: 插件模板与顶层的 for-literal 展开之后才知道有哪些插件, 所以由 define-plugin 展开时记下 (模块展开
+;; 是逐个顶层形式做的, 每个模块的展开期状态是新的), 模块末尾的 finish-plugins 取出
+(begin-for-syntax (define plugin-names '()))
+(define-syntax (finish-plugins stx)
+  (with-syntax ([(name ...) (map syntax-local-introduce (reverse plugin-names))])
+    #'(begin (define plugins (filter on-platform? (list name ...))) (provide plugins name ...))))
 
 ;;; ------------------------------------------------------------------
 ;;; 生成时的抽象 (docs/EDSL.md 10.50)
 
 (begin-for-syntax
   ;; 模板: pos 是定义的位置 (只能调用位置在前的模板), params 与 body 是定义处的语法 (quote-syntax)
-  (struct tmpl (name pos line params body))
+  ;; 写在别处 (模块顶层、表达式里) 即报错
+  (struct tmpl (name pos line params body)
+    #:property prop:procedure
+    (λ (self stx) (raise-syntax-error (tmpl-name self) "语句模板只能写在插件体里语句的位置" stx)))
+  ;; 插件模板: 当宏用, 顶层的调用展开成 define-plugin
+  (struct ptmpl (name pos line params frags body)
+    #:property prop:procedure
+    (λ (self stx) (expand-plugin-template self stx)))
   ;; 字面量表
-  (struct litt (vals))
+  (struct litt (vals)
+    #:property prop:procedure
+    (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
   (define reserved '(read read? ext entry put provide spawn on each resource when if fail platform-case
-                     for-literal case-literal define-plugin define-template define-literal
+                     for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      field record list present? js eq? not else <-))
   (define (check-name! who n)
     (when (memq (syntax-e n) reserved)
@@ -424,22 +432,50 @@
                               (format "模板 ~a 定义在这之后: 只能调用之前定义的模板 (不许递归)" (tmpl-name T)))
                           t))
     (define intro (make-syntax-introducer))
-    (define params (syntax->list (intro (tmpl-params T))))
-    (unless (= (length params) (length args))
-      (raise-syntax-error (tmpl-name T) (format "模板 ~a 要 ~a 个实参, 给了 ~a 个" (tmpl-name T) (length params) (length args)) call))
-    (define env
-      (for/list ([p params] [a args])
-        (when (and (identifier? a) (template-ref a))
-          (raise-syntax-error (tmpl-name T) (format "模板 ~a 不能当实参传" (syntax-e a)) a))
-        (cond
-          [(identifier? p) (cons p (cons 'one a))]
-          [else
-           (define l (syntax->list a))
-           (unless l
-             (raise-syntax-error (tmpl-name T) (format "参数 ~a 是语句块, 实参要写成 ((语句) ...)" (syntax-e (block-param p))) a))
-           (cons (block-param p) (cons 'many l))])))
+    (define env (bind-args (tmpl-name T) (syntax->list (intro (tmpl-params T))) args call))
     (define tag (cons (list (tmpl-name T) (syntax-line call) (tmpl-pos T)) frames))
     (syntax->list (subst (intro (tmpl-body T)) env tag)))
+  ;; 形参 (已加上模板的作用域) 与实参 -> 代入的 env
+  (define (bind-args who params args call)
+    (unless (= (length params) (length args))
+      (raise-syntax-error who (format "模板 ~a 要 ~a 个实参, 给了 ~a 个" who (length params) (length args)) call))
+    (for/list ([p params] [a args])
+      (when (and (identifier? a) (let ([v (syntax-local-value a (λ () #f))]) (or (tmpl? v) (ptmpl? v))))
+        (raise-syntax-error who (format "模板 ~a 不能当实参传" (syntax-e a)) a))
+      (cond
+        [(identifier? p) (cons p (cons 'one a))]
+        [else
+         (define l (syntax->list a))
+         (unless l
+           (raise-syntax-error who (format "参数 ~a 是语句块, 实参要写成 (...) 的一个括号" (syntax-e (block-param p))) a))
+         (cons (block-param p) (cons 'many l))])))
+  ;; 插件名: 片段 (名字、字符串、整数) 拼起来; 写成一个名字即它本身. ctx 给名字的词法上下文 (调用处, 所以模块里看得见)
+  (define (plugin-name-of frags ctx [loc frags])
+    (define parts (if (identifier? frags) (list frags) (or (syntax->list frags) (list frags))))
+    (define str
+      (apply string-append
+             (for/list ([f parts])
+               (define d (syntax-e f))
+               (cond [(symbol? d) (symbol->string d)]
+                     [(string? d) d]
+                     [(exact-integer? d) (number->string d)]
+                     [else (raise-syntax-error 'plugin-name "插件名的片段要是名字、字符串或整数 (生成时的字面量)" f)]))))
+    (when (equal? str "") (raise-syntax-error 'plugin-name "插件名是空的" frags))
+    (datum->syntax ctx (string->symbol str) loc))
+  ;; 顶层的插件模板调用 call = (t a ...) -> (define-plugin 名字 选项与语句 ...), 位置取调用处
+  (define (expand-plugin-template T call)
+    (define parts (syntax->list call))
+    (unless parts (raise-syntax-error (ptmpl-name T) "插件模板要写成 (名字 实参 ...)" call))
+    (define here (syntax-position call))
+    (when (and here (>= (ptmpl-pos T) here))
+      (raise-syntax-error (ptmpl-name T)
+                          (format "插件模板 ~a 定义在这之后: 只能调用之前定义的模板" (ptmpl-name T)) (car parts)))
+    (define intro (make-syntax-introducer))
+    (define env (bind-args (ptmpl-name T) (syntax->list (intro (ptmpl-params T))) (cdr parts) call))
+    (define tag (list (list (ptmpl-name T) (syntax-line call) (ptmpl-pos T))))
+    (define name (plugin-name-of (subst (intro (ptmpl-frags T)) env tag) call call))
+    (define body (syntax->list (subst (intro (ptmpl-body T)) env tag)))
+    (datum->syntax call (list* (quote-syntax define-plugin) name body) call))
   ;; for-literal 的表 -> 字面量的语法列表
   (define (literal-values src)
     (define vals
@@ -455,22 +491,42 @@
       (unless (literal? (syntax-e v)) (raise-syntax-error 'for-literal "表里只能是字面量 (字符串、整数、布尔)" v)))
     vals))
 
+(begin-for-syntax
+  (define (check-params! who name ps)
+    (check-name! who name)
+    (for ([p ps])
+      (unless (param-id p)
+        (raise-syntax-error who "参数要是名字, 或写成 (b ...) 的语句块" p))
+      (check-name! who (param-id p)))
+    (let loop ([ids (map param-id ps)])
+      (when (pair? ids)
+        (when (for/or ([o (cdr ids)]) (bound-identifier=? o (car ids)))
+          (raise-syntax-error who (format "参数 ~a 写了两次" (syntax-e (car ids))) (car ids)))
+        (loop (cdr ids))))))
+
 (define-syntax (define-template stx)
   (syntax-parse stx
     [(_ (name:id p ...) body ...+)
-     (check-name! 'define-template #'name)
-     (define ps (syntax->list #'(p ...)))
-     (for ([p ps])
-       (unless (param-id p)
-         (raise-syntax-error 'define-template "参数要是名字, 或写成 (b ...) 的语句块" p))
-       (check-name! 'define-template (param-id p)))
-     (let loop ([ids (map param-id ps)])
-       (when (pair? ids)
-         (when (for/or ([o (cdr ids)]) (bound-identifier=? o (car ids)))
-           (raise-syntax-error 'define-template (format "参数 ~a 写了两次" (syntax-e (car ids))) (car ids)))
-         (loop (cdr ids))))
+     (check-params! 'define-template #'name (syntax->list #'(p ...)))
      (with-syntax ([pos (syntax-position stx)] [line (syntax-line stx)])
        #'(define-syntax name (tmpl 'name 'pos 'line (quote-syntax (p ...)) (quote-syntax (body ...)))))]))
+
+;; 插件模板: #:name 之后是 define-plugin 的选项与语句, 原样代入
+(define-syntax (define-plugin-template stx)
+  (syntax-parse stx
+    [(_ (name:id p ...) #:name frags rest ...)
+     (check-params! 'define-plugin-template #'name (syntax->list #'(p ...)))
+     (with-syntax ([pos (syntax-position stx)] [line (syntax-line stx)])
+       #'(define-syntax name (ptmpl 'name 'pos 'line (quote-syntax (p ...)) (quote-syntax frags) (quote-syntax (rest ...)))))]))
+
+;; 顶层的 for-literal: 对每个字面量代入, 展开成顶层形式 (插件、插件模板的调用)
+(define-syntax (top-for-literal stx)
+  (syntax-parse stx
+    [(_ ([m:id src]) form ...)
+     (define forms (syntax->list #'(form ...)))
+     (with-syntax ([(f* ...) (append* (for/list ([v (literal-values #'src)])
+                                         (for/list ([f forms]) (subst f (list (cons #'m (cons 'one v))) #f))))])
+       #'(begin f* ...))]))
 
 (define-syntax (define-literal stx)
   (syntax-parse stx
@@ -492,6 +548,7 @@
               (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...))))
         ...
         body ...)
+     (set! plugin-names (cons (syntax-local-introduce #'name) plugin-names))
      (define table (if (attribute h) (load-host 'define-plugin #'h) (hasheq)))
      (define ports (hash-ref table 'ports (hasheq)))
      (define scopes (hash-ref table 'scopes (hasheq)))
@@ -627,6 +684,8 @@
        (raise-syntax-error 'provide (format "端口 ~a 由宿主提供, 不能 provide" (syntax-e #'k)) #'k))
      (check-key! 'provide #'k '(provide))
      #'(provide/r (symbol->string 'k) (expr e) (stmts rest ...))]
+    [(_ (spawn (~and nm (f ...+))) rest ...)
+     (with-syntax ([c (plugin-name-of #'nm #'nm)]) #'(spawn/r c (stmts rest ...)))]
     [(_ (spawn c:id) rest ...)
      #'(spawn/r c (stmts rest ...))]
     [(_ (on ev:str (x:id) #:scope s:id e body ...) rest ...)
@@ -671,6 +730,9 @@
     [(_ (~and call (t:id a ...)) rest ...)
      #:when (template-ref #'t)
      (with-syntax ([(s* ...) (expand-template (template-ref #'t) #'call)]) #'(stmts s* ... rest ...))]
+    [(_ (t:id . _) rest ...)
+     #:when (ptmpl? (syntax-local-value #'t (λ () #f)))
+     (raise-syntax-error (syntax-e #'t) "插件模板只能写在模块顶层" #'t)]
     [(_ s rest ...) (raise-syntax-error 'stmts "不是这门语言的语句 (也不是之前定义的模板的调用)" #'s)]))
 
 ;; 表达式 -> repr. 变量只能是 <- 或 on 绑定的 repr.

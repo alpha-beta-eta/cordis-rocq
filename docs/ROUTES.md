@@ -147,9 +147,9 @@
 - 12-05 随后：适配层支持 `each`（键作用域与宿主作用域）与 `reconfigure`，终态与 rt.js 相同（EDSL.md 10.44）。dsh-genui 宿主半侧的改写（EDSL.md 10.45）：档位从插件状态改成经外部读取读的条目配置，适配层按条目回答 `pluginConfig`、volatile 更新只重载读过它的子 fiber；测试里查出原插件在当前 dsh 上不认持久化的档位，真实宿主上的对照复现了（checker/FINDINGS.md）。dsh-image-gen 宿主半侧的改写（EDSL.md 10.46，宿主表多了 tools 的 `{ name, define }`、systemPrompt 的动态上下文与环境端口 liveConfig）：审计的两处缺陷都修掉，真实宿主上复现了原插件卸载后 OAuth 回调服务器还在听，改写的关掉。@tencent-connect/dsh-qqbot 宿主半侧的改写（EDSL.md 10.47，宿主表的 events 多了 `global`，多了只读端口 compaction，`present?` 把 undefined 也当缺席）：问答由猴补丁改为 `user-questions/request` 的应答者，可选服务各进一个子 fiber；真实宿主上（驱动旁边起假 QQ 网关）复现了原插件启动时取不到 userQuestions 就不装问答通道、第二次重载后补丁指向已 dispose 的会话管理器，改写三次都经 QQ。
 - 12-06：dsh-prime-memory 宿主半侧的改写（EDSL.md 10.48；宿主表的 commands 多了 `{ name, define }`，settings 能 put 设置页策略，多了只读端口 webStartup 与环境端口 entryId；适配层的 `pluginConfig` 先展开 volatile 引用再复制）：记忆引擎在根上起一次，设置、路由、命令、投影、监听器与八个工具组各一个子 fiber，工具组随 volatile 的 live 节开关。真实宿主上原插件的引擎随 webServer、tools、llm 的重启起了 7 次，改写 1 次；llm 与 webServer 停着时原插件没有工具，改写照常。没选 dsh-im（通道共用模块单例，不改原插件分不出每通道一个 fiber）与 dsh-connect-workbuddy（运行时 replace 与开关工具太多）。
 - 12-07：实例条目 `(v <- entry)`（EDSL.md 10.49）：`each` 与 `on #:scope` 的子 fiber 读所在实例的条目，两版前端、rt.js、适配层都有；宿主作用域的条目由宿主描述（dsh 的 agent 是 `{ preset }`），条目变了子 fiber 按新值重挂。演算不用改：它就是对条目键这个依赖的 `Read`。dsh-ops 的"哪个 agent 归哪个模式"搬进外层的 `each agent`，原插件的门照程序的覆盖表判断；挂的机制仍是载荷。
-- 12-08：生成时的抽象（EDSL.md 10.50）的第 1 步：语句模板 `define-template`、字面量表 `define-literal`、`for-literal`、`case-literal`，只在 Racket 前端（OCaml 前端用普通函数）。模板按语法代入、卫生、不许递归，展开完照常检查，输出里没有模板；报错附上展开栈。dsh-ops 外层 `each` 按模式获取 cover 的几行改用它们写，输出逐字不变。
+- 12-08：生成时的抽象（EDSL.md 10.50）的第 1 步：语句模板 `define-template`、字面量表 `define-literal`、`for-literal`、`case-literal`，只在 Racket 前端（OCaml 前端用普通函数）。模板按语法代入、卫生、不许递归，展开完照常检查，输出里没有模板；报错附上展开栈。dsh-ops 外层 `each` 按模式获取 cover 的几行改用它们写，输出逐字不变。第 2 步：插件模板 `define-plugin-template`（名字由片段拼成，选项与依赖列表也能代入），顶层 `for-literal`，`spawn` 拼成的名字。
 - 剩下的：
-  - 生成时的抽象第 2、3 步：插件模板（名字由片段拼接、顶层 `for-literal`），用它改写 dsh-context 与 dsh-ops 的生成段落、退役两个 `gen-program.rkt`；
+  - 生成时的抽象第 3 步：用插件模板改写 dsh-context 与 dsh-ops 的生成段落、退役两个 `gen-program.rkt`；
   - 键 × 可选与三者组合的合流，可选一侧的保守性；`GContrib` 的键卫生一层；
   - 分析器静态地报出经过否定的环；
   - dsh-ops 按开关拆开的键：模式开关是 volatile 的，原插件本身不听更新，要先在真实宿主上量关掉模式时的结构与改开关后的行为；

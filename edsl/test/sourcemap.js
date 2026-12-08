@@ -38,7 +38,8 @@ function decode(map) {
 
 // 生成行的样子 -> 源码那一行开头要写的 (列之后的文本)
 const KINDS = [
-  [/^const [a-z_0-9]+ = \{$/, /^\(define-plugin /],
+  // 插件模板展开出的插件指向调用处 (docs/EDSL.md 10.50), 即 (模板名 实参 ...)
+  [/^const [a-z_0-9]+ = \{$/, /^\((define-plugin|[a-z][a-z0-9-]*) /],
   [/^yield I\.put\(/, /^\(put /],
   [/^yield I\.provide\(/, /^\(provide /],
   [/^yield I\.spawn\(/, /^\(spawn /],

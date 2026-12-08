@@ -27,3 +27,19 @@
   (read-config y)
   (guarded (field y enabled) ((put tools (record [name "y"] [run (js "x.js" "run" x y)]))))
   (for-literal ([k (1 2)]) (put tools (record [name "k"] [run (js "x.js" "k" k)]))))
+
+;; 插件模板: 名字由片段拼成, 选项里也能代入 (语句块参数 extra 接在 #:inject 里); 体里调用之前定义的语句模板
+(define-plugin-template (tool-plugin n (extra ...))
+  #:name (tmpl-tool- n)
+  #:inject (config tools extra ...)
+  (tool n))
+
+(tool-plugin "solo" (agents))
+;; 顶层的 for-literal 展开出多个插件
+(for-literal ([n names]) (tool-plugin n ()))
+
+;; spawn 按拼成的名字
+(define-plugin q
+  #:inject (config tools agents)
+  (spawn (tmpl-tool- "solo"))
+  (for-literal ([n names]) (spawn (tmpl-tool- n))))

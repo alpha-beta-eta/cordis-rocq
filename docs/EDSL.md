@@ -2718,6 +2718,33 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
 check.sh 比较两者的 AST、分析、JS,逐字相同;`with.js` 的 source map 指向模板体里的语句。反例是 `bad/tmpl-*.rkt`
 九个(见上面的验证),都在展开期被拒;`bad/tmpl-key.rkt` 的消息要带"展开自 模板 tool, 第 6 行调用"。
 
+**第 2 步。** 插件模板:
+```racket
+(define-plugin-template (tool-plugin n (extra ...))
+  #:name (tmpl-tool- n)
+  #:inject (config tools extra ...)
+  (tool n))
+
+(tool-plugin "solo" (agents))
+(for-literal ([n names]) (tool-plugin n ()))
+```
+`#:name` 之后是 `define-plugin` 的选项与语句,原样代入,所以依赖列表也能由参数给(语句块参数接在 `#:inject` 里)。
+名字由片段拼成:片段是名字、字符串或整数,代入之后拼接,拼出别的东西(如 `(field c a)`)即报错;写成一个名字即它本身。
+插件模板只能在模块顶层调用,顶层也可以写 `for-literal`;`(spawn (片段 ...))` 按拼成的名字 spawn。语句模板写在顶层、
+插件模板写在插件体里,都报错。规则同语句模板:卫生、只能调用之前定义的模板(顶层调用写在定义之前时,Racket
+按顺序展开顶层,报的是未绑定的名字)、插件模板体里调用的语句模板要定义在插件模板之前。两次调用拼出同一个名字是
+同一个名字定义了两次,位置在后一次调用。展开出的插件的位置(分析报告、source map 的插件头)是调用处。
+
+实现上,模块的插件表不能再从顶层形式里直接读出(模板展开之后才知道有哪些插件):`define-plugin` 展开时把名字记进
+展开期的表(每个模块的展开期状态是新的),`#%module-begin` 在末尾放一个宏,展开到它时顶层都已展开过,由它写出
+`plugins` 与 `provide`。插件模板与语句模板、字面量表一样是 `define-syntax` 的展开期记录,插件模板的记录同时是宏,
+所以顶层的调用由 Racket 照常展开;另两种写在别处时报错说明该写在哪里。
+
+正例接在 `tmpl/with.rkt` 后面:插件模板拼名字、语句块参数接进 `#:inject`、体里调用语句模板、顶层 `for-literal`
+展开出三个插件、`spawn` 拼成的名字;`tmpl/hand.rkt` 照样手写,输出逐字相同。`test/sourcemap.js` 认插件头指向模板
+调用。反例多五个:`bad/tmpl-plugin-body.rkt`、`tmpl-stmt-top.rkt`、`tmpl-plugin-later.rkt`、`tmpl-name.rkt`、
+`tmpl-dup-name.rkt`。
+
 dsh-ops 的生成器改为输出
 ```racket
 (define-literal ops-modes ("minimal" "standard" "ptc" "ops-ptc" "cordis"))
