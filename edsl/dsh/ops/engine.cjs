@@ -8,9 +8,10 @@
 // 再 inject 若干回调。全部登记都在这些 inject 回调里:提示段、session/agent 上的监听器、元层的 internal/dispatch、
 // 服务 opsSettings、typert 的描述、预设;每个 agent 的工具则挂在 agent.ctx.plugin 建的子 fiber 里 (见下)。
 //
-//   root    在只记录的假 ctx 上运行 apply 与各子插件的 apply:ctx.effect 当场运行,清理记下来,释放时逆序运行;
-//           inject 回调按深度优先的次序记下来,由程序逐个交给 part。子插件的 fiber 没有依赖,与 root 同生同灭,
-//           所以这里不再分层 (原插件里它们也只是挂 inject 的容器)。
+//   root    在只记录的假 ctx 上运行 apply 与 runtime-settings 的 apply:ctx.effect 当场运行,清理记下来,释放时逆序运行;
+//           inject 回调按深度优先的次序记下来,由程序逐个交给 part。五个 consumer-<模式> 只记名字、不运行 (见 consumer)。
+//   consumer 一个模式的 consumer (docs/EDSL.md 10.53):程序的模式包装按自己经外部读取读到的那几节配置获取它,
+//           它照原插件 index.js 算这个模式的 effective、调 applyResolvedMode;回调记在它自己的记录上,由这个模式的部件认领。
 //   part    用宿主服务调用父 (root 或外层部件) 记下的一个 inject 回调 (async,等它完成):监听器、提示段、provide、typert、预设、
 //           tools 的元层监听都只记下来,由程序经端口逐项登记;ctx.effect 当场运行,清理在释放时运行。
 //
@@ -24,9 +25,12 @@
 //     args 数组的同一性在几个监听者之间共享一次归因) 换成外层的一个公开的 tools/change 监听器 (prepend):
 //     它把同一个 args 数组依次交给各回调记下的 dispatch 函数,形状与 internal/dispatch 相同。这是审计升级
 //     路径 (1) 的前半"改听公开的 tools/change"。宿主 (0.2.2) 的 tools/change 不带载荷,归因本来就只靠插件自己的窗口。
-//   - 程序是默认配置下的图,按平台生成 (docs/EDSL.md 10.28):Windows 上 consumer 多出 Bash 一组 inject,会话 Bash 的
-//     回调里再 inject 三组 (嵌套部件,以外层部件为父,认领外层记下的清单)。部件按 (子插件, 依赖, 第几个) 认领回调,
-//     不按全局序号。配置改了模式的开关会多出或少掉回调;这时 inject 的清单与程序不同,获取失败,而不是按旧清单登记。
+//   - 图按平台生成 (docs/EDSL.md 10.28):Windows 上 consumer 多出 Bash 一组 inject,会话 Bash 的回调里再 inject 三组
+//     (嵌套部件,以外层部件为父,认领外层记下的清单)。部件按 (consumer, 依赖, 第几个) 认领回调,不按全局序号。
+//   - 模式的开关 (docs/EDSL.md 10.53):原插件的 apply 用整份配置一次挂五个 consumer,开关改一个 loader 就整条重挂。这里
+//     每个模式一个 consumer 资源,由程序的模式包装按这个模式那一节与 global、discovery、other 获取,包装按开关决定 spawn
+//     哪些部件。开关多出或少掉的回调与程序的分支不一致时:部件认领到的回调登记的东西不同即获取失败,没人认领的回调由
+//     诊断 unclaimed() 报出。条目配置里别的 (只能写在 YAML 里的) 字段这里不读,按原插件的默认值。
 //   - 每个 agent 由哪个模式覆盖 (docs/EDSL.md 10.49):原插件的门 (presets/builtin.js 的 modeGate) 看 agent 的预设是不是
 //     这个模式的预设 (consumer/identity.js 的 presetOf:agentPresets.composedPreset、会话投影、会话头)。这个判断
 //     搬进了程序:外层的 each agent 成员读 agent 的条目 { preset },按模式获取资源 cover (本文件的 cover),在覆盖表
@@ -90,6 +94,7 @@ function recording(real, overrides) {
 // 诊断 (测试检查它们为空)
 const undeclared = new Set(); // payload-lint-allow module-state: 只记诊断, 不影响行为
 const stray = new Set(); // payload-lint-allow module-state: 只记诊断, 不影响行为
+const consumers = new Set(); // payload-lint-allow module-state: 活着的 consumer 记录, 只用于诊断 unclaimed()
 // 一个之后才兑现的 promise
 function deferred() {
   let resolve;
@@ -163,6 +168,8 @@ function fakeCtx(world, node, own, services, where) {
       // 子插件:同步运行它的 apply (原插件 await 的就是这一次加载)
       const name = String(p.name ?? "anon").replace(/^dsh-ops\//, "");
       world.children.push(name);
+      // consumer-<模式> 不在这里运行: 每个模式由程序的包装按自己那一节配置获取 consumer 资源 (docs/EDSL.md 10.53)
+      if (name.startsWith("consumer-")) return Promise.resolve();
       const child = { open: true, listeners: [], dispatch: [], cleanups: node.cleanups };
       const mode = name.startsWith("consumer-") ? name.slice("consumer-".length) : null;
       const services = mode === null ? world.childServices
@@ -288,6 +295,12 @@ const part = Object.freeze({
     try {
       const inj = injects.filter((i) => i.group === group && (parent.node || i.owner === owner))[k];
       if (!inj) throw new Error(`dsh-ops: no inject callback ${where}`);
+      // 从 consumer 认领的回调记在它那里 (诊断 unclaimed() 用); 嵌套部件的父是外层部件, 不记
+      if (parent.claimed) {
+        if (parent.claimed.has(inj)) throw new Error(`dsh-ops: inject callback ${where} is already claimed`);
+        parent.claimed.add(inj);
+        rec.claim = { from: parent, inj };
+      }
       const d = await inj.cb(ctx);
       if (typeof d === "function") node.cleanups.push(d);
       node.open = false;
@@ -311,6 +324,7 @@ const part = Object.freeze({
       for (const fn of node.dispatch) world.dispatchers.add(fn);
     } catch (e) {
       node.open = false;
+      if (rec.claim) rec.claim.from.claimed.delete(rec.claim.inj);
       runCleanups(node.cleanups);
       throw e;
     }
@@ -318,9 +332,75 @@ const part = Object.freeze({
   },
   release(rec) {
     for (const fn of rec.node.dispatch) rec.world.dispatchers.delete(fn);
+    if (rec.claim) rec.claim.from.claimed.delete(rec.claim.inj);
     runCleanups(rec.node.cleanups);
   },
 });
+
+// consumer: 一个模式的 consumer 子插件 (docs/EDSL.md 10.53)。原插件的 apply 对每个模式 host.plugin 一个
+// consumer-<模式>, 用整份配置算出这个模式的 effective 再调 applyResolvedMode; 这里由程序的包装按模式获取,
+// 参数只有这个模式那一节 (cfg)、global、discovery 与 other (各自经外部读取 pluginConfig 读到), 所以改了一个模式的
+// 开关只有这个模式重新获取。effective 的算法是原插件 index.js 的那几行 (调它自己导出的函数, 不改写)。
+// 回调 (inject) 记在这个记录上, 由部件按 (依赖, 第几个) 认领; 没被认领的由诊断 unclaimed() 报出。
+let internals = null; // payload-lint-allow module-state: 缓存 import 的 promise, 与进程的 ESM 缓存同寿
+function loadInternals() {
+  const lib = path.dirname(original());
+  const at = (f) => import(pathToFileURL(path.join(lib, f)).href); // payload-lint-allow dynamic: 原插件的模块, 同 load()
+  internals ??= Promise.all([at("settings/merged.js"), at("presets/config.js"), at("presets/builtin.js"), at("settings/companion.js")])
+    .then(([merged, config, builtin, companion]) => ({ merged, config, builtin, companion }));
+  internals.catch(() => { internals = null; });
+  return internals;
+}
+const consumer = Object.freeze({
+  async acquire(engine, mode, cfg, shared, discovery, other) {
+    if (!MODES.includes(mode)) throw new Error(`dsh-ops consumer: no mode ${mode}`);
+    const world = engine?.world;
+    if (!world) throw new Error("dsh-ops consumer: no engine");
+    const { merged, config: modeConfig, builtin, companion } = await loadInternals();
+    const raw = { global: shared ?? {}, [mode]: cfg ?? {}, discovery: discovery ?? {}, other: other ?? {} };
+    const config = merged.resolveMergedConfig(raw);
+    const state = config[mode];
+    const linked = typeof config.other.raw?.pwsh7Link === "boolean" ? config.other.raw.pwsh7Link : companion.companionVersion({ sweep: false }) !== undefined;
+    const effective = modeConfig.resolveModeConfig(merged.effectiveMode(state, config.global, linked), mode);
+    const where = `consumer-${mode}`;
+    const node = { open: true, listeners: [], dispatch: [], cleanups: [], injects: [] };
+    const rec = { world, node, where, claimed: new Set(), mode };
+    const services = { ...world.childServices, agentPresets: coverageView(world, mode, world.childServices.agentPresets) };
+    const ctx = fakeCtx(world, node, {}, services, where);
+    try {
+      builtin.applyResolvedMode(ctx, effective, mode, {
+        enabled: state.enabled,
+        discovery: { ...config.discovery.config, enabled: config.discovery.enabled },
+        dynamic: merged.dynamicForMode(state, config.global),
+      });
+      node.open = false;
+      if (node.listeners.length || node.dispatch.length) throw new Error(`dsh-ops: unexpected listener on ${where}`);
+    } catch (e) {
+      node.open = false;
+      runCleanups(node.cleanups);
+      throw e;
+    }
+    consumers.add(rec);
+    return rec;
+  },
+  release(rec) {
+    consumers.delete(rec);
+    runCleanups(rec.node.cleanups);
+  },
+});
+// 活着的 consumer 里没有部件认领的回调 (程序的分支与原插件按配置挂的不一致时出现; 测试检查它为空)
+function unclaimed() {
+  const out = [];
+  for (const rec of consumers) {
+    const k = new Map();
+    for (const i of rec.node.injects) {
+      const n = k.get(i.group) ?? 0;
+      k.set(i.group, n + 1);
+      if (!rec.claimed.has(i)) out.push(`${rec.where}:${i.group}#${n}`);
+    }
+  }
+  return out;
+}
 
 // cover: 外层 each agent 的成员按程序的判断获取 (docs/EDSL.md 10.49)。engine 是 root 的记录, mode 是模式, agent 是
 // 作用域实例 (宿主的 agent 对象)。获取即在覆盖表里登记 (模式, agent) 并通知各回调的门; 释放即撤下并通知。
@@ -341,4 +421,4 @@ const cover = Object.freeze({
   },
 });
 
-module.exports = { root, part, cover, load, undeclared: () => [...undeclared], stray: () => [...stray] };
+module.exports = { root, part, cover, consumer, load, undeclared: () => [...undeclared], stray: () => [...stray], unclaimed };

@@ -2649,10 +2649,8 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
 监听器的差别:改写多一个 `agent/created`(`each` 的),每个 agent 的成员各多一个 `session/event`(条目可能变了)与
 `agent/disposed`(实例结束即撤成员);其余与 10.27 相同。
 
-**还没做的。** 按开关拆开的键(10.35)。模式的开关(`<模式>.enabled` 与 `bash`、`hideOfficialTools`、`dynamicTools` 等)
-在 dsh-ops 的 Config 里都标了 volatile,改了不重挂条目;原插件的 apply 只在挂上时按配置决定挂哪些回调,本身不听
-`loader/volatile-update`。要拆成键,先得在真实宿主上量:关掉一个模式时那个 consumer 剩哪些回调(Linux 与 Windows),
-以及改开关之后原插件实际怎么变。程序仍是默认配置下的图,配置不同即获取失败(10.27)。
+**还没做的。** 按开关拆开的键(10.35):模式的开关决定 consumer 挂哪些回调,程序仍是默认配置下的图。这一条在 10.53
+做了。
 
 ### 10.50 生成时的抽象(2026-12-08)
 
@@ -2847,6 +2845,132 @@ guard-public tools: r (in peek) has exa
 `exa`(报),`s` 的条件只提私有名 `r`(不报)。`test/guards.js` 对照运行时:报出的只有 `r (in peek)`,装上全部插件时它
 生效,少装 `exa` 时它缺席。两版的 `.analysis`、报告逐字相同;别的示例(examples、dsh、layers)没有报出这一行。
 
+### 10.53 dsh-ops 按模式开关拆开(2026-12-08)
+
+10.49 留下的:模式的开关(`<模式>.enabled`、`bash`、`hidePwsh`、`hideOfficialTools`、`dynamicTools`、`residentTools`
+与 `global` 里的同名项)决定 consumer 挂哪些回调,改写的图却只是默认配置下的那一张。
+
+**先在真实宿主上量原插件**(`checker/real/make-ops-switch.mjs`,`run-ops.sh switch`)。五个 agent 各选一个预设,运行时
+改 `standard.enabled`、`ptc.dynamicTools`、`global.hideOfficialTools`,再带着开关关掉的配置重装,每步记 fiber、根 fiber 的
+版本号、监听器、提示段与每个 agent 的工具:
+
+| 步骤 | 原插件的根 fiber | 结构 | 工具 |
+|---|---|---|---|
+| 关 `standard.enabled` | 重挂 | fiber 18 → 16,少了 `mode-standard` 段 | 不变 |
+| 关 `ptc.dynamicTools` | 重挂 | 不变 | ptc 的 agent 少 17 个 `ops_*` |
+| 关 `global.hideOfficialTools` | 重挂 | fiber 18 → 16,监听器少 10 个 | 不变 |
+| 带着开关关掉重装 | 新挂 | 与运行时关掉之后逐项相同 | 同 |
+
+两点。第一,结构只由当前配置决定,与怎样走到这个配置无关,所以拆开之后每一种配置都可以按"那份配置下的图"来写。
+第二,开关在 Config 里都标了 volatile,可原插件每改一次都整项重挂:dsh 的 loader 只在 Config 是 Schemastery 时
+(`schema['~standard'].vendor === 'schemastery'`)才认 volatile 标记,dsh-ops 0.5.5 的 Config 是自己写的描述
+(vendor `dsh-ops`),于是 `equalExceptVolatile` 不成立,走的是重挂(checker/FINDINGS.md)。
+
+**结构规则**(读 `index.js`、`presets/builtin.js` 的 `applyResolvedMode` 与 `presets/defaults.js` 的 `MODE_PLANS`,
+形状替身照样实现,真实宿主上的测量与之一致):
+
+- 原生工具一组(standard、cordis):`enabled && residentTools`;
+- 发现工具(minimal、standard、cordis):模式与 `global` 的 `dynamicTools` 都开,且 `discovery.enabled`,与 `enabled` 无关;
+- ptc 的那一部分(ptc、ops-ptc):`enabled`;
+- Linux 的替换:`enabled` 且模式与 `global` 的 `hideOfficialTools` 都开;
+- Windows 的 Bash 一组(工作区、bash 与三个嵌套、提示):`enabled` 且两处的 `bash` 都开;替换是
+  `enabled && ((hideOfficialTools && nativeFiles) || (hidePwsh && bash))`;ptc 在它那部分之前多一步工作区准备。
+
+一个 consumer 里的回调按次序编号(`k`),前面的部件不挂,后面的号就前移。所以同一个回调在不同配置下的号不同,
+这几处要两种部件:`*-discovery` 与 `*-discovery-0`、`*-replace`(Linux,k0)与 `*-replace-1`(Windows,k1)、
+`*-workspace-2` 与 `*-workspace-2-0`。
+
+**拆法。** 五个 consumer 不再随原插件的 apply 一起跑。引擎的根资源只跑原插件与 runtime-settings,原插件挂
+`consumer-*` 的那一步改成记下名字(诊断用)。每个模式一个包装插件 `edsl-ops-<模式>-mode`:
+
+- 经外部读取读 `pluginConfig` 的四节:这个模式那一节、`global`、`discovery`、`other`;
+- 用它们获取新资源 `consumer`(`dsh/ops/consumer.cjs`):照 `index.js` 的样子合并配置、算出有效模式,在假 ctx 上调
+  原插件的 `applyResolvedMode`,释放时撤下;
+- 经私有键 `opsmode` 把句柄交给这个模式的部件;
+- 按上面的规则决定 spawn 哪些部件(`case-literal` 按模式,里面 `platform-case` 按平台)。
+
+部件认领 consumer 记录里的回调,两个部件认领同一个回调即失败,`unclaimed()` 列出没人认领的回调。规则写错时,
+多 spawn 的部件找不到回调,少 spawn 的回调落在 `unclaimed` 里,两头都看得见。
+
+配置要走 volatile 路径,改写的 `index.mjs` 另导出一个 Schemastery 的 `Config`(从宿主的 `@deepseek-ai/schemastery` 取),
+开关都是 `boolean().default(true)` 并标 volatile。这样 loader 只发 `loader/volatile-update`,适配层只重载外部读取的回答
+变了的 fiber(10.45):改了一个模式那一节,只有那个模式的包装重新获取 consumer;改了 `global`,五个包装都重新获取。
+外部读取的请求多了 `default?`(`configOf` 在值缺席时回答它),各节缺席时读到 `{}`。
+
+Racket 版用模板写(`if-on`、`when-on`、`when-dynamic`、`if-shell`、`native-parts`、`shell-parts` 等,10.50),
+`ops-mode` 一个插件模板对五个模式 `for-literal`;OCaml 版是同名的函数。两版在 Linux 与 Windows 上的 AST、分析与 JS
+逐字相同。
+
+**测试。** 形状替身挪到 `test/fixtures/ops-shape/`,多了原插件那几个内部模块(`settings/merged.js` 等)的同名文件,
+按规则实现 `applyResolvedMode`,并数每个模式被 apply 几次。`test/ops.mjs`(15 项)新加四项,都经真实 Cordis 的
+`loader/volatile-update`:关 `standard.enabled` 只重挂 standard(发现工具前移成 k0),关 `global.hideOfficialTools` 撤下两个
+替换,清空配置回到默认,关 `ptc.dynamicTools` 只重新 apply ptc。`test/ops-win.mjs`(5 项)新加:关 `global.bash` 撤下
+各模式的 Bash 一组,替换与 PTC 的工作区准备随之前移(`-replace-1` 换成 `-replace`,`-workspace-2` 换成 `-workspace-2-0`),
+再开回来全部回到原样。变异检查:替身的规则与程序不一致时、程序里某个部件的号写错时,测试都失败。
+
+**在真实宿主上**(`run-ops.sh switch`,同一场景,原插件与改写):
+
+| 步骤 | 原插件 | 改写 |
+|---|---|---|
+| 默认 | fiber 18,段 7,工具 57/54/56/24/56 | fiber 33(多出包装、`each` 的成员,同 10.49),段与工具相同 |
+| 关 `standard.enabled` | 整项重挂;少 `mode-standard` 段 | 根 fiber 不动;只有 standard 的原生、替换撤下,发现工具换成 `-discovery-0`;段与工具相同 |
+| 关 `ptc.dynamicTools` | 整项重挂;ptc 的 agent 少 17 个 `ops_*` | 根 fiber 不动,ptc 的 consumer 重新获取;工具相同 |
+| 关 `global.hideOfficialTools` | 整项重挂 | 根 fiber 不动;只撤 standard、cordis 的替换 |
+| 开回、带着开关关掉重装 | 与运行时关掉之后相同 | 同;诊断(未声明、越界、未认领)一直为空 |
+
+监听器的差别与 10.27、10.49 相同:原插件的 `dsh-ops/modes` 与 `internal/dispatch` 在改写里是引擎的总线与
+`tools/change`,改写的外部读取多一个 `loader/volatile-update`。
+
+**还没做的。** Windows 的真实宿主没有跑这个场景,只有桩宿主上的 `test/ops-win.mjs`。重载的粒度是一节配置,不是
+一个开关:改了 `global` 的任何一项,五个 consumer 都重新获取,哪怕它的结构不变(比如 `ptc.dynamicTools` 只改工具)。
+`other.pwsh7Link` 只影响有效模式的计算,标了 volatile,但没有单独测。
+
+### 10.54 dsh 宿主与非 EDSL 插件在 SES lockdown 下(2026-12-08)
+
+11 第 5 条留下的:10.24 只试了 rt.js、真实的 Cordis 与三个改写的插件,dsh 宿主本身与原样的插件能不能在
+lockdown 之后的 realm 里跑,当时说本仓库测不了。真实宿主的线束(`checker/real`)其实可以测:宿主的 node 命令行
+加 `-r lockdown-host.cjs`(`HOST_NODE_ARGS`),在宿主的任何模块加载之前 lockdown。选项同 `test/ses/lockdown.cjs`
+(`overrideTaming: 'moderate'` 等),`SES_EVAL`、`SES_OVERRIDE` 可以改 `evalTaming` 与 `overrideTaming`;ses 1.15.0。
+
+场景 `make-lockdown.mjs`:B 类那 8 个插件加上 dsh-ops,装上后记 realm 状态(`realm`:`lockdown`、`harden` 在不在,
+哪些原型冻结了)与每个条目里不是 ACTIVE 的 fiber(`faults`);建一个 standard 的 agent,记工具、路由、提示段,
+跑一轮;再逐个停用、启用这 9 个插件(`restartEach`),每次记不是 ACTIVE 的 fiber。同一场景先不 lockdown 跑一遍作对照。
+
+| | 不 lockdown | `evalTaming` 默认 | `unsafe-eval` + `moderate` | `unsafe-eval` + `severe` |
+|---|---|---|---|---|
+| 宿主 | 起来 | 起不来 | 起来,原型冻结 | 起来 |
+| 9 个插件 | 都 ACTIVE | — | dsh-im 导入失败,其余 ACTIVE | 大批工具 FAILED |
+| agent 的工具 | 97 | — | 42 | 0 |
+| 路由 | 338 | — | 337 | 324 |
+| 逐个重启 | 没有新的失败 | — | 没有新的失败 | 失败随之重现 |
+
+三处不兼容,都不在 Cordis 的生命周期里:
+
+1. **eval。** `cordis-plugin-loader` 求 YAML 里 `!!js` 表达式用的是 `new Function("ctx", "expr", "with (ctx) { return eval(expr) }")`,
+   在模块顶层。SES 默认的 `safe-eval` 把 `Function` 换成严格模式的求值器,`with` 是语法错误,宿主在加载 loader 时就退出。
+   只能用 `unsafe-eval`,也就放弃了 SES 对 eval 的约束。
+2. **override mistake。** 冻结 `Object.prototype` 之后,给普通对象赋值 `constructor` 会因为原型上的同名属性只读而抛错。
+   `moderate` 只修 `Object.prototype` 的 `toString` 与 `valueOf`。踩到的有两处,都在依赖里:axios(`reduceDescriptors` 把
+   描述符逐个赋给一个普通对象,其中就有 `constructor`),dsh-im 因此导入失败;domino(`NodeFilter.js`),宿主自带的
+   `dsh-tool-web` 因此导入失败,于是 agent 的预设组合报 `tool-web: never started`,预设里的工具一个都没登记,
+   agent 只剩全局登记的 42 个(记忆、远程、团队任务等),内置的 bash、read、edit 与 dsh-ops 的 `ops_*` 都没有。
+3. **`severe` 反过来坏了宿主。** `severe` 把原型上的数据属性都换成访问器,`constructor` 的赋值不再抛错;可宿主的
+   `dsh-tools` 判断"普通 JSON 对象"时要 `Object.prototype` 的 `constructor` 是数据属性(`hasIntrinsicConstructor` 读
+   `descriptor.value`),换成访问器之后所有工具的 schema 都被拒(`unsupported JSON schema: schema must be a schema object`),
+   agent 一个工具都没有。
+
+第 2、3 条是同一个属性的两个要求:依赖要它可以被遮蔽,宿主要它是数据属性。ses 的 `overrideTaming` 只有 `min`、
+`moderate`、`severe` 三档,没有一档同时满足。所以答案是:**不改代码就不行**。要接受 lockdown,宿主要去掉 loader 里的
+`with`(比如把表达式求值放进 Compartment),`dsh-tools` 的判断要容许访问器形式的 `constructor`(或者改判原型本身),
+依赖里的 override mistake 要靠 `moderate` 加上 `constructor` 一项,这需要 ses 支持自定义的修复表,或者依赖自己改。
+
+除此之外,lockdown 下没有看到别的问题:`moderate` 下另外 8 个插件照常 ACTIVE,逐个停用再启用没有新的失败,
+进程级状态的计数与对照相近(`globalThis` 多出 lockdown 装上的几个名字)。这只说明加载与生命周期这一层;没有跑业务路径(没有模型,agent 的一轮只到
+"no provider/model")。
+
+这对 11 第 5 条的意思:运行时隔离若要用 SES,整个 realm 的 lockdown 不是插件作者一方能决定的,宿主先要能在
+lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已经可以,卡住的是宿主与它的依赖。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
@@ -2856,8 +2980,9 @@ guard-public tools: r (in peek) has exa
    已定为出现与消失都重载(EXTENSIONS.md 1.2);"出现时不重载"的写法不建模,运行期才读的服务放进反应。
 5. **载荷隔离的强度**:只靠 lint,还是在运行时用 `vm`/Realm 之类加一层隔离?(lint 已有,10.15;运行时的模块闸门已有,10.22,
    只管 `effect-module` 一条,可选;research/isolation.md 的结论是不用 `vm`、ShadowRealm 与进程级权限模型。SES 的试验见 10.24:
-   lockdown 与 rt.js、真实的 Cordis、三个改写的 dsh 插件共存;闭包载荷可以选择在 Compartment 里加载。仍未定的是 dsh 宿主与
-   非 EDSL 插件能否接受整个 realm 冻结,这一步在本仓库里测不了。)
+   lockdown 与 rt.js、真实的 Cordis、三个改写的 dsh 插件共存;闭包载荷可以选择在 Compartment 里加载。dsh 宿主与非 EDSL 插件
+   不改代码就不能接受整个 realm 冻结,见 10.54:loader 里的 `with` 要 `unsafe-eval`,`Object.prototype.constructor` 上
+   依赖的 override mistake 与宿主 `dsh-tools` 的判断要求相反。)
 6. ~~**键卫生进语言的方式**~~ 已定(10.18):`#:provide` 是私有的,`#:export` 列导出名与优先级,`#:local` 是私有依赖;OCaml 版用 `~provide`、`?export`、`?local`。原来的问题:`#:provide` 拆成私有与导出两个列表,还是每个 `provide` 带可见性?
    私有键按实例区分(K3),OCaml 版的多态变体键集怎样表达"实例"?
 7. ~~**随平台与配置变的图**~~:平台已定为生成参数(10.28);运行期会改的配置定为外部世界的一部分,重载的粒度是键,

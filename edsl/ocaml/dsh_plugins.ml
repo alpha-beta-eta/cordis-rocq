@@ -28,6 +28,9 @@ let opsctx : [> `Opsctx ] Key.t = Key.v "opsctx"
 (* dsh-ops 的部件私有地提供给子部件的键: 外层部件的资源句柄 (回调里再 inject, docs/EDSL.md 10.28) *)
 let opspart : [> `Opspart ] Key.t = Key.v "opspart"
 
+(* dsh-ops 的模式包装私有地提供给它的部件的键: 这个模式的 consumer 的资源句柄 (docs/EDSL.md 10.53) *)
+let opsmode : [> `Opsmode ] Key.t = Key.v "opsmode"
+
 (* 外层 edsl-token-diet 私有地提供给载体子 fiber 的键: 原插件 apply 的资源句柄 *)
 let diet : [> `Diet ] Key.t = Key.v "diet"
 let deepview : [> `Deepview ] Key.t = Key.v "deepview"
@@ -510,7 +513,11 @@ module Make (S : Sym.S) = struct
     let ports_decl =
       decl ports @ (if provides = [] then [] else [ Port.decl hostServices ]) @ if listens then [ Port.decl events_port ] else []
     in
-    let parent, handle = if owner = "" then (opspart, "part") else (opsctx, "engine") in
+    let parent, handle =
+      if owner = "" then (opspart, "part")
+      else if String.length owner > 9 && String.sub owner 0 9 = "consumer-" then (opsmode, "consumer")
+      else (opsctx, "engine")
+    in
     plugin ~name ~inject:[] ~ports:ports_decl ~local:[ parent ] ~optional:[] ~optional_ports:(decl opt)
       ~provide:(if nested = [] then [] else [ opspart ])
       (read parent (fun r ->
@@ -587,9 +594,9 @@ module Make (S : Sym.S) = struct
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
       ~nested:[]
 
-  (* 部件: consumer-standard:tools#linux:0/win32:1 -- standard 模式替换官方工具 *)
+  (* 部件: consumer-standard:tools#0 -- standard 模式替换官方工具 (没有会话 Bash 时) *)
   let ops_standard_replace =
-    ops_part ~name:"edsl-ops-standard-replace" ~owner:"consumer-standard" ~k:(pf [ ("linux", 0); ("win32", 1) ]) ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-standard-replace" ~owner:"consumer-standard" ~k:0 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
       ~nested:[]
 
@@ -617,10 +624,43 @@ module Make (S : Sym.S) = struct
       ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
       ~nested:[]
 
-  (* 部件: consumer-cordis:tools#linux:0/win32:1 -- cordis 模式替换官方工具 *)
+  (* 部件: consumer-cordis:tools#0 -- cordis 模式替换官方工具 (没有会话 Bash 时) *)
   let ops_cordis_replace =
-    ops_part ~name:"edsl-ops-cordis-replace" ~owner:"consumer-cordis" ~k:(pf [ ("linux", 0); ("win32", 1) ]) ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+    ops_part ~name:"edsl-ops-cordis-replace" ~owner:"consumer-cordis" ~k:0 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
       ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+      ~nested:[]
+
+  (* 部件: consumer-<模式>:tools,systemPrompt,sandboxPolicy,subprocess#0 -- 常驻工具关着时的工具发现 *)
+  let ops_standard_discovery_0 =
+    ops_part ~name:"edsl-ops-standard-discovery-0" ~owner:"consumer-standard" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  let ops_cordis_discovery_0 =
+    ops_part ~name:"edsl-ops-cordis-discovery-0" ~owner:"consumer-cordis" ~k:0 ~listens:true ~ports:[ ("tools", tools_view); ("systemPrompt", systemPrompt_view); ("sandboxPolicy", sandboxPolicy); ("subprocess", subprocess) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/disposed"; "session/event"; "session/event"; "system-prompt/assemble"] ~sections:["dsh-ops:discovery-tools"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  (* 部件: consumer-<模式>:tools#1 -- Windows 上会话 Bash 在时替换官方工具 (也隐藏官方的 Windows shell) *)
+  let ops_standard_replace_1 =
+    ops_part ~name:"edsl-ops-standard-replace-1" ~owner:"consumer-standard" ~k:1 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+      ~nested:[]
+
+  let ops_cordis_replace_1 =
+    ops_part ~name:"edsl-ops-cordis-replace-1" ~owner:"consumer-cordis" ~k:1 ~listens:true ~ports:[ ("tools", tools_view) ] ~opt:[ ("agents", agents) ]
+      ~events:["agent/created"; "agent/disposed"; "session/event"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:1
+      ~nested:[]
+
+  (* 部件: consumer-<模式>:sandboxPolicy,tools#0 -- Windows 上会话 Bash 关着时 PTC 的工作区准备 *)
+  let ops_ptc_workspace_2_0 =
+    ops_part ~name:"edsl-ops-ptc-workspace-2-0" ~owner:"consumer-ptc" ~k:0 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
+      ~nested:[]
+
+  let ops_ops_ptc_workspace_2_0 =
+    ops_part ~name:"edsl-ops-ops-ptc-workspace-2-0" ~owner:"consumer-ops-ptc" ~k:0 ~listens:true ~ports:[ ("sandboxPolicy", sandboxPolicy); ("tools", tools_view) ] ~opt:[]
+      ~events:["tools/execute"] ~sections:[] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
       ~nested:[]
 
   (* 部件: consumer-minimal:tools#1 -- minimal 模式隐藏官方的 Windows shell *)
@@ -833,92 +873,102 @@ module Make (S : Sym.S) = struct
       ~events:["tools/post-execute"] ~sections:["dsh-ops:tool-bash:cordis"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
       ~nested:[]
 
-  (* 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根), 元层 internal/dispatch 换成公开的 tools/change.
-     root 记下的 inject 次序随平台变 *)
+  (* 按开关拆开的键 (docs/EDSL.md 10.53, 同 ../racket/dsh.rkt): 每个模式一个包装, 经外部读取 pluginConfig 读自己那一节与
+     global、discovery、other, 获取这个模式的 consumer, 再按开关 spawn 部件. 字段缺席读作开, 条件写成"不是 false" *)
+  let when_on v f s = if_ (not_ (eq (field v f) (bool false))) s done_
+  let if_on v f s t = if_ (eq (field v f) (bool false)) t s
+  let when_dynamic c g d s = when_on c "dynamicTools" (when_on g "dynamicTools" (when_on d "enabled" s))
+  let if_shell c g s t = if_on c "enabled" (if_on c "bash" (if_on g "bash" s t) t) t
+  let when_hide_pwsh c g o s = when_on c "hidePwsh" (when_on g "hidePwsh" (if_ (not_ (eq (field o "pwsh7Link") (bool true))) s done_))
+  let when_hide_official c g s = when_on c "enabled" (when_on c "hideOfficialTools" (when_on g "hideOfficialTools" s))
+  let shell_parts ws bash guid rest = spawn ws (spawn bash (spawn guid rest))
+  let native_parts c g d native disc disc0 =
+    if_on c "enabled"
+      (if_on c "residentTools" (spawn native (when_dynamic c g d (spawn disc done_))) (when_dynamic c g d (spawn disc0 done_)))
+      (when_dynamic c g d (spawn disc0 done_))
+  let cfg_default name = record [ ("kind", str "pluginConfig"); ("name", str name); ("default", record []) ]
+  let ops_mode mode body =
+    plugin ~name:("edsl-ops-" ^ mode ^ "-mode") ~inject:[] ~ports:[] ~local:[ opsctx ] ~optional:[] ~optional_ports:[]
+      ~provide:[ opsmode ]
+      (read opsctx (fun r ->
+           ext (cfg_default mode) (fun c ->
+           ext (cfg_default "global") (fun g ->
+           ext (cfg_default "discovery") (fun d ->
+           ext (cfg_default "other") (fun o ->
+           resource "dsh/ops/consumer.cjs" [ field r "engine"; str mode; c; g; d; o ] (fun h ->
+           provide opsmode (record [ ("consumer", h) ]) (body c g d o))))))))
+  let win = Sym.on_platform [ "win32" ]
+  (* standard 与 cordis: 常驻工具、工具发现、替换官方工具 *)
+  let ops_mode_files mode native disc disc0 replace replace1 ws bash guid =
+    ops_mode mode (fun c g d o ->
+        if not win then seq (native_parts c g d native disc disc0) (when_hide_official c g (spawn replace done_))
+        else
+          if_shell c g
+            (shell_parts ws bash guid
+               (seq (native_parts c g d native disc disc0)
+                  (if_on c "hideOfficialTools"
+                     (if_on g "hideOfficialTools" (spawn replace1 done_) (when_hide_pwsh c g o (spawn replace1 done_)))
+                     (when_hide_pwsh c g o (spawn replace1 done_)))))
+            (seq (native_parts c g d native disc disc0) (when_hide_official c g (spawn replace done_))))
+  (* 这几个部件只在 Windows 上有; Linux 上的包装不提它们 *)
+  let w f = if win then f () else ops_minimal
+  let ops_minimal_mode =
+    ops_mode "minimal" (fun c g d o ->
+        if not win then when_dynamic c g d (spawn ops_minimal done_)
+        else
+          if_shell c g
+            (shell_parts ops_minimal_workspace ops_minimal_bash ops_minimal_guidance
+               (seq (when_dynamic c g d (spawn ops_minimal done_)) (when_hide_pwsh c g o (spawn ops_minimal_replace done_))))
+            (when_dynamic c g d (spawn ops_minimal done_)))
+  let ops_standard_mode =
+    ops_mode_files "standard" ops_standard ops_standard_discovery ops_standard_discovery_0 ops_standard_replace
+      (w (fun () -> ops_standard_replace_1)) (w (fun () -> ops_standard_workspace)) (w (fun () -> ops_standard_bash)) (w (fun () -> ops_standard_guidance))
+  (* ptc 与 ops-ptc: 模式开着才有 PTC 部件 *)
+  let ops_mode_ptc mode part ws2 ws2_0 replace ws bash guid =
+    ops_mode mode (fun c g _ o ->
+        if not win then when_on c "enabled" (spawn part done_)
+        else
+          if_shell c g
+            (shell_parts ws bash guid (spawn ws2 (spawn part (when_hide_pwsh c g o (spawn replace done_)))))
+            (when_on c "enabled" (spawn ws2_0 (spawn part done_))))
+  let ops_ptc_mode =
+    ops_mode_ptc "ptc" ops_ptc (w (fun () -> ops_ptc_workspace_2)) (w (fun () -> ops_ptc_workspace_2_0)) (w (fun () -> ops_ptc_replace))
+      (w (fun () -> ops_ptc_workspace)) (w (fun () -> ops_ptc_bash)) (w (fun () -> ops_ptc_guidance))
+  let ops_ops_ptc_mode =
+    ops_mode_ptc "ops-ptc" ops_ops_ptc (w (fun () -> ops_ops_ptc_workspace_2)) (w (fun () -> ops_ops_ptc_workspace_2_0)) (w (fun () -> ops_ops_ptc_replace))
+      (w (fun () -> ops_ops_ptc_workspace)) (w (fun () -> ops_ops_ptc_bash)) (w (fun () -> ops_ops_ptc_guidance))
+  let ops_cordis_mode =
+    ops_mode_files "cordis" ops_cordis ops_cordis_discovery ops_cordis_discovery_0 ops_cordis_replace
+      (w (fun () -> ops_cordis_replace_1)) (w (fun () -> ops_cordis_workspace)) (w (fun () -> ops_cordis_bash)) (w (fun () -> ops_cordis_guidance))
+
+  (* 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根; consumer 由模式包装获取), 元层 internal/dispatch
+     换成公开的 tools/change. 每个 agent 一个成员, 按预设获取 cover *)
   let ops_plugin =
     plugin ~name:"edsl-ops" ~inject:[] ~ports:[ Port.decl tools; Port.decl events_port ] ~optional:[]
       ~optional_ports:[ Port.decl agentPresets; Port.decl sessionProjections ] ~provide:[ opsctx ]
       (read_port tools_view (fun t ->
            read_port_opt agentPresets_view (fun a ->
            read_port_opt sessionProjections_view (fun j ->
-           match !Sym.platform with
-      | "linux" ->
           resource "dsh/ops/root.cjs"
             [ record [ ("tools", t); ("agentPresets", a); ("sessionProjections", j) ];
               record
                 [ ("children", list (List.map str ["runtime-settings"; "consumer-minimal"; "consumer-standard"; "consumer-ptc"; "consumer-ops-ptc"; "consumer-cordis"]));
-                  ("injects", list (List.map str [ "root:agentPresets";
-                                                  "runtime-settings:typert,subprocess";
-                                                  "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-standard:tools";
-                                                  "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-cordis:tools" ])) ] ]
+                  ("injects", list (List.map str [ "root:agentPresets"; "runtime-settings:typert,subprocess" ])) ] ]
             (fun e ->
               provide opsctx (record [ ("engine", e) ])
                 (put_port events_port (D.prepended ~event:(str "tools/change") ~handler:(js op [ str "toolChange"; e ]))
-                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace (each_scoped agent (fun g here -> entry here (fun v ->
+                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal_mode (spawn ops_standard_mode (spawn ops_ptc_mode (spawn ops_ops_ptc_mode (spawn ops_cordis_mode (each_scoped agent (fun g here -> entry here (fun v ->
                      seq (if_ (eq (field v "preset") (str "minimal")) (resource "dsh/ops/cover.cjs" [ e; str "minimal"; g ] (fun _ -> done_)) done_) (
                      seq (if_ (eq (field v "preset") (str "standard")) (resource "dsh/ops/cover.cjs" [ e; str "standard"; g ] (fun _ -> done_)) done_) (
                      seq (if_ (eq (field v "preset") (str "ptc")) (resource "dsh/ops/cover.cjs" [ e; str "ptc"; g ] (fun _ -> done_)) done_) (
                      seq (if_ (eq (field v "preset") (str "ops-ptc")) (resource "dsh/ops/cover.cjs" [ e; str "ops-ptc"; g ] (fun _ -> done_)) done_) (
                      seq (if_ (eq (field v "preset") (str "cordis")) (resource "dsh/ops/cover.cjs" [ e; str "cordis"; g ] (fun _ -> done_)) done_) (
                      if_ (not_ (present a)) (if_ (not_ (present (field v "preset"))) (resource "dsh/ops/cover.cjs" [ e; str "standard"; g ] (fun _ -> done_)) done_) done_))))))) done_))))))))))))))
-      | "win32" ->
-          resource "dsh/ops/root.cjs"
-            [ record [ ("tools", t); ("agentPresets", a); ("sessionProjections", j) ];
-              record
-                [ ("children", list (List.map str ["runtime-settings"; "consumer-minimal"; "consumer-standard"; "consumer-ptc"; "consumer-ops-ptc"; "consumer-cordis"]));
-                  ("injects", list (List.map str [ "root:agentPresets";
-                                                  "runtime-settings:typert,subprocess";
-                                                  "consumer-minimal:sandboxPolicy,tools";
-                                                  "consumer-minimal:tools";
-                                                  "consumer-minimal:tools,systemPrompt";
-                                                  "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-minimal:tools";
-                                                  "consumer-standard:sandboxPolicy,tools";
-                                                  "consumer-standard:tools";
-                                                  "consumer-standard:tools,systemPrompt";
-                                                  "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-standard:tools";
-                                                  "consumer-ptc:sandboxPolicy,tools";
-                                                  "consumer-ptc:tools";
-                                                  "consumer-ptc:tools,systemPrompt";
-                                                  "consumer-ptc:sandboxPolicy,tools";
-                                                  "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-ptc:tools";
-                                                  "consumer-ops-ptc:sandboxPolicy,tools";
-                                                  "consumer-ops-ptc:tools";
-                                                  "consumer-ops-ptc:tools,systemPrompt";
-                                                  "consumer-ops-ptc:sandboxPolicy,tools";
-                                                  "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-ops-ptc:tools";
-                                                  "consumer-cordis:sandboxPolicy,tools";
-                                                  "consumer-cordis:tools";
-                                                  "consumer-cordis:tools,systemPrompt";
-                                                  "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess";
-                                                  "consumer-cordis:tools" ])) ] ]
-            (fun e ->
-              provide opsctx (record [ ("engine", e) ])
-                (put_port events_port (D.prepended ~event:(str "tools/change") ~handler:(js op [ str "toolChange"; e ]))
-                   (spawn ops_preset (spawn ops_settings (spawn ops_minimal (spawn ops_standard (spawn ops_standard_discovery (spawn ops_standard_replace (spawn ops_ptc (spawn ops_ops_ptc (spawn ops_cordis (spawn ops_cordis_discovery (spawn ops_cordis_replace (spawn ops_minimal_replace (spawn ops_ptc_replace (spawn ops_ops_ptc_replace (spawn ops_minimal_workspace (spawn ops_minimal_bash (spawn ops_minimal_guidance (spawn ops_standard_workspace (spawn ops_standard_bash (spawn ops_standard_guidance (spawn ops_ptc_workspace (spawn ops_ptc_bash (spawn ops_ptc_guidance (spawn ops_ptc_workspace_2 (spawn ops_ops_ptc_workspace (spawn ops_ops_ptc_bash (spawn ops_ops_ptc_guidance (spawn ops_ops_ptc_workspace_2 (spawn ops_cordis_workspace (spawn ops_cordis_bash (spawn ops_cordis_guidance (each_scoped agent (fun g here -> entry here (fun v ->
-                     seq (if_ (eq (field v "preset") (str "minimal")) (resource "dsh/ops/cover.cjs" [ e; str "minimal"; g ] (fun _ -> done_)) done_) (
-                     seq (if_ (eq (field v "preset") (str "standard")) (resource "dsh/ops/cover.cjs" [ e; str "standard"; g ] (fun _ -> done_)) done_) (
-                     seq (if_ (eq (field v "preset") (str "ptc")) (resource "dsh/ops/cover.cjs" [ e; str "ptc"; g ] (fun _ -> done_)) done_) (
-                     seq (if_ (eq (field v "preset") (str "ops-ptc")) (resource "dsh/ops/cover.cjs" [ e; str "ops-ptc"; g ] (fun _ -> done_)) done_) (
-                     seq (if_ (eq (field v "preset") (str "cordis")) (resource "dsh/ops/cover.cjs" [ e; str "cordis"; g ] (fun _ -> done_)) done_) (
-                     if_ (not_ (present a)) (if_ (not_ (present (field v "preset"))) (resource "dsh/ops/cover.cjs" [ e; str "standard"; g ] (fun _ -> done_)) done_) done_))))))) done_))))))))))))))))))))))))))))))))))
-      | pf -> failwith ("edsl-ops: no graph for platform " ^ pf))))
-        : (_, _, [ `Opsctx ]) prog)
 
   let ops_plugins =
-    [ ops_preset; ops_settings; ops_minimal; ops_standard; ops_standard_discovery; ops_standard_replace; ops_ptc; ops_ops_ptc; ops_cordis; ops_cordis_discovery; ops_cordis_replace ] @ (if Sym.on_platform [ "win32" ] then [ ops_minimal_replace; ops_ptc_replace; ops_ops_ptc_replace; ops_minimal_workspace; ops_minimal_bash; ops_minimal_bash_sandbox; ops_minimal_bash_jobs; ops_minimal_bash_authority; ops_minimal_guidance; ops_standard_workspace; ops_standard_bash; ops_standard_bash_sandbox; ops_standard_bash_jobs; ops_standard_bash_authority; ops_standard_guidance; ops_ptc_workspace; ops_ptc_bash; ops_ptc_bash_sandbox; ops_ptc_bash_jobs; ops_ptc_bash_authority; ops_ptc_guidance; ops_ptc_workspace_2; ops_ops_ptc_workspace; ops_ops_ptc_bash; ops_ops_ptc_bash_sandbox; ops_ops_ptc_bash_jobs; ops_ops_ptc_bash_authority; ops_ops_ptc_guidance; ops_ops_ptc_workspace_2; ops_cordis_workspace; ops_cordis_bash; ops_cordis_bash_sandbox; ops_cordis_bash_jobs; ops_cordis_bash_authority; ops_cordis_guidance ] else []) @ [ ops_plugin ]
+    [ ops_preset; ops_settings; ops_minimal; ops_standard; ops_standard_discovery; ops_standard_discovery_0; ops_standard_replace; ops_ptc; ops_ops_ptc; ops_cordis; ops_cordis_discovery; ops_cordis_discovery_0; ops_cordis_replace ]
+    @ (if win then [ ops_standard_replace_1; ops_cordis_replace_1; ops_minimal_replace; ops_ptc_replace; ops_ops_ptc_replace; ops_minimal_workspace; ops_minimal_bash; ops_minimal_bash_sandbox; ops_minimal_bash_jobs; ops_minimal_bash_authority; ops_minimal_guidance; ops_standard_workspace; ops_standard_bash; ops_standard_bash_sandbox; ops_standard_bash_jobs; ops_standard_bash_authority; ops_standard_guidance; ops_ptc_workspace; ops_ptc_bash; ops_ptc_bash_sandbox; ops_ptc_bash_jobs; ops_ptc_bash_authority; ops_ptc_guidance; ops_ptc_workspace_2; ops_ptc_workspace_2_0; ops_ops_ptc_workspace; ops_ops_ptc_bash; ops_ops_ptc_bash_sandbox; ops_ops_ptc_bash_jobs; ops_ops_ptc_bash_authority; ops_ops_ptc_guidance; ops_ops_ptc_workspace_2; ops_ops_ptc_workspace_2_0; ops_cordis_workspace; ops_cordis_bash; ops_cordis_bash_sandbox; ops_cordis_bash_jobs; ops_cordis_bash_authority; ops_cordis_guidance ] else [])
+    @ [ ops_minimal_mode; ops_standard_mode; ops_ptc_mode; ops_ops_ptc_mode; ops_cordis_mode; ops_plugin ]
 
   (* dsh-token-diet 0.1.0 宿主半侧的改写 (同 ../racket/dsh.rkt). 载体子 fiber: connection 在就用它的 RPC 通道,
      否则退到 webServer 的 prefix 路由; connection 是可选依赖, 出现或消失时只有载体重载 *)

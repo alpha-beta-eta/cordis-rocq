@@ -587,6 +587,10 @@ checker 的见证 `dsh-ops-fault-systemPrompt.section-2`：第 2 次 `systemProm
 
 复现，而且比见证更进一步：一次失败之后，每次重启序号都再涨 2，不会回落。原因在 `publication/ownership.js`：按 `ctx.root` 共享的 `sequence` 只在这一族的 `rows` 清空时才随整族删除，而 `publication/ptc.js` 先登记提示段 (`:374`)，再在下一个 `ctx.effect` 里登记 `ownership?.dispose()` (`:375`)。登记提示段一抛错，移除 row 的撤销就没有机会登记，这一行永远留在 `rows` 里。这正是 A 类的同一个模式：先做效应，后登记逆。没有失败过时，正常重启会清空 `rows`，序号归零，所以对照组不变。段名带上的序号会进到提示的组装里；更要紧的是那个死掉的 row 一直在 `rows` 里，每次 `notify` 都还会调它的 `changed`。
 
+### dsh-ops 的 volatile 标记不起作用 (2026-12-08)
+
+dsh-ops 0.5.5 的 Config 给模式开关 (`<模式>.enabled`、`dynamicTools`、`hideOfficialTools` 等与 `global` 的同名项) 标了 volatile，意思是改了不必重挂条目。真实宿主上 (`real/make-ops-switch.mjs`，`real/run-ops.sh switch`) 每改一个开关，根 fiber 的版本号都加一，整项重挂，十几个 fiber 与全部监听器重来。原因在 `@deepseek-ai/cordis-plugin-loader`：`equalExceptVolatile` 只在 `schema['~standard'].vendor === 'schemastery'` 时才看 volatile 标记，`_commitVolatile` 也要 Schemastery 的 Volatile 引用；dsh-ops 的 Config 是自己写的描述 (vendor `dsh-ops`)，loader 认不出标记，当成普通的配置变更。结果本身是对的：带着同样的配置重装得到的结构与工具与运行时改过之后逐项相同，原插件的 apply 本来也不听 `loader/volatile-update`。代价是一次开关等于一次卸载再装，正在跑的会话的工具被撤下再登记。EDSL 改写 (docs/EDSL.md 10.53) 导出 Schemastery 的 Config，同一场景下根 fiber 不动，只重挂改了那一节的模式。
+
 ## 模板之外的序列 (2026-11-26)
 
 五种固定场景只覆盖单一动作：一次故障、一个服务晚到或重启一次、两个插件换次序。这一轮改为先读插件源码与定理前提，提出模板表达不了的组合，再在 checker 上执行，用同一套判据和稳定性门槛判定 ([beyond.mjs](beyond.mjs)，结果在 [reports/beyond.json](reports/beyond.json))，最后在真实宿主上逐一复现。候选由 LLM 读源码提出，但提出时已经读过本报告，不是盲测。

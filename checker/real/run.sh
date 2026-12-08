@@ -11,6 +11,8 @@ TOOLS=$HOME/.cache/cordis-check
 export PATH=$TOOLS/bin:$TOOLS/node-v24.22.3-linux-x64/bin:$PATH
 ROOT=/tmp/cordis-real-$NAME
 rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/dsh"
+# corepack 的版本记录 (setup.sh 固定的 pnpm 11.28.5) 在原来的 HOME 下; 换 HOME 之前指过去, 也不许它自己取最新版
+export COREPACK_HOME=${COREPACK_HOME:-$HOME/.cache/node/corepack} COREPACK_DEFAULT_TO_LATEST=0
 export DSH_HOME=$ROOT/dsh HOME=$ROOT/home XDG_DATA_HOME=$TOOLS/xdg   # pnpm 的包存储跨运行共用
 cd "$TOOLS/${DSH_HOST:-dsh-host}"                   # DSH_HOST=dsh-host-contrib: E6f 的贡献键宿主 (见 contrib-host.mjs)
 npx dsh web --help > /dev/null                      # 生成 profile
@@ -20,11 +22,14 @@ npx dsh plugin --profile web add --ignore-scripts "link:$ROOT/driver" > "$ROOT/a
 export CHECK_REAL_SCENARIO=$SCENARIO CHECK_REAL_OUT=$ROOT/out.json
 # 宿主跑在只有回环接口的网络命名空间里 (需要 root, WSL 默认就是): 插件连不上任何外部地址,
 # 驱动经 127.0.0.1 访问宿主不受影响. 插件的安装在这之前, 在命名空间外完成.
+# HOST_NODE_ARGS 给了时不经 npx, 直接以 node $HOST_NODE_ARGS 起宿主 (如 SES lockdown 的预加载, 只作用在宿主进程上)
+HOSTCMD="npx dsh web --no-open --port 0"
+[ -n "$HOST_NODE_ARGS" ] && HOSTCMD="node $HOST_NODE_ARGS $PWD/node_modules/@deepseek-ai/dsh/lib/bin.js web --no-open --port 0" && echo "== host: $HOSTCMD"
 if [ "$(id -u)" = 0 ] && command -v unshare > /dev/null; then
-  unshare -n sh -c 'ip link set lo up && exec npx dsh web --no-open --port 0' > "$ROOT/host.log" 2>&1 &
+  unshare -n sh -c "ip link set lo up && exec $HOSTCMD" > "$ROOT/host.log" 2>&1 &
   echo "== host network: loopback only"
 else
-  npx dsh web --no-open --port 0 > "$ROOT/host.log" 2>&1 &
+  $HOSTCMD > "$ROOT/host.log" 2>&1 &
   echo "== host network: NOT isolated (needs root for unshare -n)"
 fi
 PID=$!

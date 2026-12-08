@@ -154,9 +154,9 @@
 - 12-08：可选一侧的保守性（keys/DESIGN.md 第 7 节，`KeysOptionalCons.v`）：没有私有名时组合与 `Ext/Optional.v` 在 `ScopedCons.R` 下走同样的步，例外是 `ScopedCons` 的三处，以及子 fiber 的在场集合读父 fiber 的选择、与现在可见的不一致时；子组件不声明可选名时两个方向沿执行都成立。`ScopedCons.sim` 改为只要较弱的不变式 `KW`。只用函数外延。
 - 12-08：`GContrib` 的键卫生一层（CONTRIB.md 第 4 节，`Ext/GHygiene.v`）：私有贡献的守卫只提私有名时，私有读只看本标记的私有贡献（`gresolve_private_local`，两边封顶不同，秩与各层照样相同）；卫生层的读取按这个求值，在守条件的状态上就是 `gresolve`，服务假设、覆盖与汇总定理同 E6d。不用公理。
 - 12-08：分析器检查私有条件只提私有名（EDSL.md 10.52）：私有名的贡献，守卫提到公开名时链接期报一行注意，两版前端相同；`guards` 多了插件 `peek`，`test/guards.js` 对照运行时。
-- 剩下的：
-  - dsh-ops 按开关拆开的键：模式开关是 volatile 的，原插件本身不听更新，要先在真实宿主上量关掉模式时的结构与改开关后的行为；
-  - dsh 宿主与非 EDSL 插件能否接受 lockdown，本仓库测不了。
+- 12-08：dsh-ops 按模式开关拆开（EDSL.md 10.53）：先在真实宿主上量原插件，结构只由当前配置决定；它的开关标了 volatile 却每次整项重挂（Config 不是 Schemastery，loader 认不出标记，checker/FINDINGS.md）。改写每个模式一个包装，按自己那一节配置获取 consumer 资源、按规则 spawn 部件；真实宿主上改开关时根 fiber 不动，只重挂那个模式，工具与提示段每步与原插件相同。
+- 12-08：dsh 宿主与非 EDSL 插件在 SES lockdown 下（EDSL.md 10.54，真实宿主的线束加了 `HOST_NODE_ARGS`）：不改代码不行。loader 用 `with` 求值，要 `unsafe-eval`；`moderate` 下 axios、domino 踩 `constructor` 的 override mistake（dsh-im 与宿主的 dsh-tool-web 导入失败，agent 只剩 42 个工具），`severe` 下宿主的 dsh-tools 拒掉所有 schema。其余插件的加载与逐个重启照常。
+- 剩下的：本条原定的部分都做完了；Windows 真实宿主上的开关场景没有跑。
 - 演算执行这个解释：被 rt.js 与抽取的 `step` 的逐步对拍取代，不再做。
 - 宿主语言用哪一个，原本看抽取路线。抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。
 

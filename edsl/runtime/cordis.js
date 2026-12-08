@@ -287,7 +287,7 @@ function reconfigure(names = null) {
   return rerun((name) => !names || names.includes(name), forgetWorld, () => true);
 }
 
-// 条目的配置 (docs/EDSL.md 10.43、10.45): 外部读取 { kind: "pluginConfig", name? } 由适配层作答, 回答是读它的 fiber 所在条目
+// 条目的配置 (docs/EDSL.md 10.43、10.45): 外部读取 { kind: "pluginConfig", name?, default? } 由适配层作答, 回答是读它的 fiber 所在条目
 // (根插件的 fiber) 当前的配置 (有 name 时只是那一项, 缺席读作 null)。配置是外部世界的一部分 (10.35), 这里把 10.43 的论证
 // 落到实处: 回答与别的外部读取一样按 (组件, 请求) 记住, 另按条目区分。dsh 的 loader 改条目的 volatile 字段时不重启插件,
 // 把新值提交进 effective config 里的引用 (Volatile, 经 .get() 读), 再只给条目自己的 fiber 发 loader/volatile-update; 适配层在
@@ -302,7 +302,8 @@ const unwrapConfig = (v) => {
 function configOf(entry, req) {
   const all = unwrapConfig(entry._effectiveConfig ?? entry.config ?? {});
   const v = req.name === undefined ? all : all?.[req.name];
-  return v === undefined ? null : v;
+  // default: 缺席 (undefined 或 null) 时的回答, 让程序可以直接取字段 (docs/EDSL.md 10.53)
+  return v === undefined || v === null ? (req.default ?? null) : v;
 }
 // 条目的标识: Cordis 的 uid 只在一个根 Context 里唯一 (同一进程里可以有几个根, 测试就是这样), 所以另发一个进程内唯一的号
 const entryIds = new WeakMap();

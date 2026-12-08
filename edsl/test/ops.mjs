@@ -1,21 +1,23 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/ops.mjs
 // dsh-ops 0.5.5 宿主半侧的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/ops 装) 在真实的 Cordis 上, 宿主服务是桩.
 // 真实的 dsh-ops 要宿主的内部模块 (@deepseek-ai/dsh-scope、dsh-app-boot), 桩上跑不起来; 这里的"原插件"是
-// fixtures/ops-shape.mjs, 与 dsh-ops 0.5.5 同形 (同样的子插件、inject 回调、监听器、段、provide、typert、预设、
+// fixtures/ops-shape/index.mjs, 与 dsh-ops 0.5.5 同形 (同样的子插件、inject 回调、监听器、段、provide、typert、预设、
 // agent.ctx.plugin), 所以检查的是程序与引擎; 与真实插件的对照在真实宿主上 (checker/real/run-ops.sh).
 // 检查: 装上 (十一个子 fiber、7 个段带实例序号、监听器、一个 tools/change、服务 opsSettings、typert、异步的预设);
 // 读到的服务都声明了; 模式表的总线; tools/change 把同一个 args 数组交给两个回调; 每个 agent 只由它的预设对应的模式挂
 // 子 fiber (外层 each agent 的判断, docs/EDSL.md 10.49), 换预设即换模式, 没有预设登记处时没有预设的 agent 归 standard;
 // agent 的子 fiber 随 agent 结束与插件卸载而撤; 一个服务换实例只重载依赖它的子 fiber; 段名被占时只有那个子 fiber
-// FAILED, 换实例后恢复; 卸载无残留; 再装.
+// FAILED, 换实例后恢复; 卸载无残留; 再装. 按开关拆开的键 (docs/EDSL.md 10.53): loader 提交 volatile 字段之后, 只有读了变动
+// 那一节的模式包装重载, 部件按新配置挂, 没有没人认领的回调.
 
 import assert from 'node:assert'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { Context } from '@deepseek-ai/cordis'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-process.env.OPS_ORIG = path.join(here, 'fixtures', 'ops-shape.mjs')
+process.env.OPS_ORIG = path.join(here, 'fixtures', 'ops-shape', 'index.mjs')
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 
@@ -23,12 +25,13 @@ const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
 const { edsl_ops } = require('../out/racket/dsh.js')
 const engine = require('../dsh/ops/engine.cjs')
-const { probe } = await import('./fixtures/ops-shape.mjs')
+const { probe } = await import('./fixtures/ops-shape/index.mjs')
 const { host, base } = await import('./fixtures/ops-host.mjs')
 
 const CHILDREN = ['preset', 'settings', 'minimal', 'standard', 'standard-discovery', 'standard-replace', 'ptc', 'ops-ptc',
-  'cordis', 'cordis-discovery', 'cordis-replace'].map((n) => `edsl-ops-${n}`)
-const T4_CHILDREN = CHILDREN.filter((n) => !/preset|settings|replace/.test(n))
+  'cordis', 'cordis-discovery', 'cordis-replace', 'minimal-mode', 'standard-mode', 'ptc-mode', 'ops-ptc-mode', 'cordis-mode']
+  .map((n) => `edsl-ops-${n}`)
+const T4_CHILDREN = CHILDREN.filter((n) => !/preset|settings|replace|-mode$/.test(n))
 const SECTIONS = ['dsh-ops:discovery-tools', 'dsh-ops:discovery-tools:2', 'dsh-ops:discovery-tools:3',
   'dsh-ops:repository-tooling:mode-cordis', 'dsh-ops:repository-tooling:mode-ptc', 'dsh-ops:repository-tooling:mode-ptc:2',
   'dsh-ops:repository-tooling:mode-standard']
@@ -181,6 +184,75 @@ await check('没有预设登记处 (agentPresets 不在): 没有预设的 agent 
   c.dispose()
   await h.settle()
   assert.strictEqual(h.sections.size + h.typerts.size + h.presets.size + probe.attached.size, 0)
+  assert.deepStrictEqual(engine.undeclared(), [])
+  assert.deepStrictEqual(engine.stray(), [])
+})
+
+// 按开关拆开的键: 模拟 loader 提交 volatile 字段 (同 genui.mjs), 新配置进插件 fiber 的 effective config, 只给它发
+// loader/volatile-update; 适配层重问这个条目的配置回答, 回答变了的模式包装重载 (它获取的 consumer 按新的那几节算)
+const commit = (fiber, config) => {
+  const F = fiber.ctx.fiber
+  F.config = config
+  F._effectiveConfig = config
+  const self = Object.create(F.ctx)
+  self[Context.filter] = (owner) => owner.fiber === F
+  F.ctx.emit(self, 'loader/volatile-update', Object.keys(config).map((k) => [k]))
+}
+const MODES = ['minimal', 'standard', 'ptc', 'ops-ptc', 'cordis']
+const appliedSince = (before) => MODES.filter((m) => probe.applied[m] !== before[m])
+const off = (n) => h.state(n) !== 'ACTIVE'
+
+c = h.root.plugin(toCordis(edsl_ops))
+await h.settle()
+await new Promise((r) => setTimeout(r, 20))
+const five = await h.createFive()
+
+await check('开关: standard.enabled 关掉, 只有 standard 的包装重载; 常驻工具与替换官方工具撤下, 工具发现改认第 0 个', async () => {
+  const before = { ...probe.applied }
+  commit(c, { standard: { enabled: false } })
+  await h.settle()
+  assert.deepStrictEqual(appliedSince(before), ['standard'])
+  assert.ok(off('edsl-ops-standard') && off('edsl-ops-standard-replace') && off('edsl-ops-standard-discovery'))
+  assert.strictEqual(h.state('edsl-ops-standard-discovery-0'), 'ACTIVE')
+  assert.ok(![...h.sections.keys()].some((n) => base(n) === 'dsh-ops:repository-tooling:mode-standard'))
+  assert.deepStrictEqual(attached(), BY_PRESET.filter((l) => !l.startsWith('consumer-standard/')).concat(['consumer-standard/0@a-s']).sort())
+  assert.deepStrictEqual(engine.unclaimed(), [])
+})
+
+await check('开关: global.hideOfficialTools 关掉, 五个包装都重载 (global 那一节变了); standard 不动的开关照旧, cordis 的替换撤下', async () => {
+  const before = { ...probe.applied }
+  commit(c, { standard: { enabled: false }, global: { hideOfficialTools: false } })
+  await h.settle()
+  assert.deepStrictEqual(appliedSince(before), MODES)
+  assert.ok(off('edsl-ops-cordis-replace'))
+  for (const n of ['edsl-ops-cordis', 'edsl-ops-cordis-discovery', 'edsl-ops-standard-discovery-0']) assert.strictEqual(h.state(n), 'ACTIVE', n)
+  probe.dispatch.length = 0
+  h.root.emit('tools/change', { scope: undefined })
+  assert.deepStrictEqual(probe.dispatch, [])
+  assert.deepStrictEqual(engine.unclaimed(), [])
+})
+
+await check('开关: 配置清空即回到默认的结构, 每个 agent 由它的模式挂, 没有没人认领的回调', async () => {
+  commit(c, {})
+  await h.settle()
+  for (const n of CHILDREN) assert.strictEqual(h.state(n), 'ACTIVE', n)
+  assert.deepStrictEqual([...h.sections.keys()].map(base).sort(), SECTIONS.map(base).sort())
+  assert.deepStrictEqual(attached(), BY_PRESET)
+  assert.deepStrictEqual(engine.unclaimed(), [])
+})
+
+await check('开关: ptc.dynamicTools 关掉, 只有 ptc 的包装重载, 结构不变 (这个开关在 PTC 部件的载荷里读)', async () => {
+  const before = { ...probe.applied }
+  commit(c, { ptc: { dynamicTools: false } })
+  await h.settle()
+  assert.deepStrictEqual(appliedSince(before), ['ptc'])
+  for (const n of CHILDREN) assert.strictEqual(h.state(n), 'ACTIVE', n)
+  assert.deepStrictEqual(attached(), BY_PRESET)
+  await five.end()
+  c.dispose()
+  await h.settle()
+  assert.strictEqual(h.sections.size + h.typerts.size + h.presets.size + probe.attached.size, 0)
+  assert.deepStrictEqual(engine.unclaimed(), [])
   assert.deepStrictEqual(engine.undeclared(), [])
   assert.deepStrictEqual(engine.stray(), [])
 })

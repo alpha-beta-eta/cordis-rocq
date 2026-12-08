@@ -50,6 +50,18 @@ sh run-ops.sh life
 #   cmd /c "node make-ops-life.mjs edsl-ops D:\cordis-rocq\edsl\dsh\ops\engine.cjs > %TEMP%\edsl-ops-life.json"
 #   powershell -File run.ps1 ops-life-win $env:TEMP\ops-life.json dsh-ops@0.5.5
 #   powershell -File run.ps1 edsl-ops-life-win $env:TEMP\edsl-ops-life.json dsh-ops@0.5.5 link:D:\cordis-rocq\edsl\dsh\ops
+# 模式开关 (docs/EDSL.md 10.53): 运行时改 standard.enabled、ptc.dynamicTools、global.hideOfficialTools, 再带着开关关掉重装,
+# 每步记 fiber、epoch、监听器、提示段与工具; 场景由 make-ops-switch.mjs 生成
+node make-ops-switch.mjs dsh-ops > scenarios/ops-switch.json
+node make-ops-switch.mjs edsl-ops /mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs > scenarios/edsl-ops-switch.json
+sh run-ops.sh switch
+
+# SES lockdown 下的宿主 (docs/EDSL.md 10.54): HOST_NODE_ARGS 加在宿主的 node 命令行上, lockdown-host.cjs 在宿主的模块加载之前
+# lockdown; SES_DIR 是装了 ses 的目录, SES_EVAL 给 evalTaming (cordis-plugin-loader 要 unsafe-eval), SES_OVERRIDE 给 overrideTaming (默认 moderate). 同一场景先不 lockdown 作对照
+node make-lockdown.mjs dsh-whale-widget dsh-session-superagent dsh-cost-meter ds-harness-remote dsh-pet dsh-prime-memory @xmanrui/dsh-im dsh-mobile-plugin dsh-ops > scenarios/lockdown.json
+P="dsh-whale-widget@0.4.2 dsh-session-superagent@0.10.12 dsh-cost-meter@1.9.85 ds-harness-remote@0.6.7 dsh-pet@0.4.9 dsh-prime-memory@0.26.72 @xmanrui/dsh-im@5.10.0 dsh-mobile-plugin@0.5.97 dsh-ops@0.5.5"
+sh run.sh lock-base scenarios/lockdown.json $P
+SES_DIR=$HOME/ses-trial SES_EVAL=unsafe-eval HOST_NODE_ARGS="-r $PWD/lockdown-host.cjs" sh run.sh lock-ses scenarios/lockdown.json $P
 
 # 模板之外的序列 (P1, P2)
 # P1 dshRemote 交接: 同装落定后停用赢家 dsh-remote, 看 ds-harness-remote 是否接手; 再重启它作对照

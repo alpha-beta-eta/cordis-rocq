@@ -1,0 +1,1412 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "agentCreate",
+  "id": "a1"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a1",
+  "preset": "standard",
+  "label": "standard"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a2"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a2",
+  "preset": "ops-ptc",
+  "label": "ops-ptc"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a3"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a3",
+  "preset": "cordis",
+  "label": "cordis"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a4"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a4",
+  "preset": "minimal",
+  "label": "minimal"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a5"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a5",
+  "preset": "ptc",
+  "label": "ptc"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "默认",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "默认"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "默认",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "默认"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "默认"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "默认"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "默认"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "默认"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "默认"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "默认"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "默认"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "standard": {
+    "enabled": false
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "运行期关 standard",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "运行期关 standard",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "运行期关 standard"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "standard": {
+    "enabled": true
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "运行期开 standard",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "运行期开 standard",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "运行期开 standard"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "ptc": {
+    "dynamicTools": false
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "运行期关 ptc.dynamicTools",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "运行期关 ptc.dynamicTools",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "运行期关 ptc.dynamicTools"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "ptc": {
+    "dynamicTools": true
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "运行期开 ptc.dynamicTools",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "运行期开 ptc.dynamicTools",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "运行期开 ptc.dynamicTools"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "global": {
+    "hideOfficialTools": false
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "运行期关 global.hideOfficialTools",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "运行期关 global.hideOfficialTools",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "运行期关 global.hideOfficialTools"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "global": {
+    "hideOfficialTools": true
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "运行期开 global.hideOfficialTools",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "运行期开 global.hideOfficialTools",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "运行期开 global.hideOfficialTools"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "standard": {
+    "enabled": false
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "再关 standard",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "再关 standard"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "再关 standard",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "再关 standard"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "再关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "再关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "再关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "再关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "再关 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "再关 standard"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "再关 standard"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "enable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "standard 关, 重挂",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "standard 关, 重挂",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "standard 关, 重挂"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "standard": {
+    "enabled": true
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "重挂后运行期开 standard",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "重挂后运行期开 standard",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "重挂后运行期开 standard"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "enable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "standard 开回, 重挂",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "standard 开回, 重挂",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "standard 开回, 重挂"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "ptc": {
+    "dynamicTools": false
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "再关 ptc.dynamicTools",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "再关 ptc.dynamicTools",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "再关 ptc.dynamicTools"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "enable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "ptc.dynamicTools 关, 重挂",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "ptc.dynamicTools 关, 重挂",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "ptc.dynamicTools 关, 重挂"
+ },
+ {
+  "op": "config",
+  "id": "edsl-ops",
+  "merge": {
+   "ptc": {
+    "dynamicTools": true
+   },
+   "global": {
+    "hideOfficialTools": false
+   }
+  }
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "开回 ptc.dynamicTools, 关 global.hideOfficialTools"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "enable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 5000
+ },
+ {
+  "op": "fibers",
+  "id": "edsl-ops",
+  "label": "global.hideOfficialTools 关, 重挂",
+  "errorChars": 600
+ },
+ {
+  "op": "epoch",
+  "id": "edsl-ops",
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "hooksOf",
+  "id": "edsl-ops",
+  "label": "global.hideOfficialTools 关, 重挂",
+  "detail": true
+ },
+ {
+  "op": "sections",
+  "prefix": "dsh-ops:",
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "entryConfig",
+  "id": "edsl-ops",
+  "keys": [
+   "global",
+   "standard",
+   "ptc"
+  ],
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a2",
+  "pattern": ".",
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a3",
+  "pattern": ".",
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a4",
+  "pattern": ".",
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a5",
+  "pattern": ".",
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "diag",
+  "module": "/mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs",
+  "fns": [
+   "undeclared",
+   "stray",
+   "unclaimed"
+  ],
+  "label": "global.hideOfficialTools 关, 重挂"
+ },
+ {
+  "op": "disable",
+  "id": "edsl-ops"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "proc",
+  "label": "最后停用"
+ },
+ {
+  "op": "done"
+ }
+]

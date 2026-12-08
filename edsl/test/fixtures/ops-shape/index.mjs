@@ -1,4 +1,6 @@
-// dsh-ops 0.5.5 的形状替身 (edsl/test/ops.mjs 用;OPS_ORIG 指向它)。真实的 dsh-ops 要宿主的内部模块
+// dsh-ops 0.5.5 的形状替身 (edsl/test/ops.mjs 用;OPS_ORIG 指向它)。改写的引擎还从它旁边导入原插件的四个内部模块
+// (settings/merged.js、presets/config.js、presets/builtin.js、settings/companion.js, docs/EDSL.md 10.53), 这里各是一个
+// 重导出; consumer 按 effective 配置决定挂哪些回调, 规则同原插件 consumer/mount.js (见 planFor)。真实的 dsh-ops 要宿主的内部模块
 // (@deepseek-ai/dsh-scope、dsh-app-boot 等),在桩上跑不起来,它在真实宿主上对照 (checker/real/run-ops.sh)。
 // 这里照它的生命周期结构写一个同形的插件,改写的程序与引擎按它记下的清单检查,所以形状必须相同:
 //   - async apply:root 上一个 effect、inject(['agentPresets']) (预设在回调结束之后异步登记)、依次 await host.plugin
@@ -23,6 +25,7 @@ export const probe = {
   consumers: {}, // 各 consumer 的 ctx (测试经它发 dsh-ops/modes)
   nested: new Set(), // 活着的嵌套回调 ("consumer-x/sandbox" 等)
   order: [], // 嵌套回调与会话 Bash 回调的进入、清理次序
+  applied: {}, // 各模式的 consumer 运行了几次 (applyResolvedMode)
 }
 const WIN = process.env.OPS_SHAPE === 'win32'
 const T4 = ['tools', 'systemPrompt', 'sandboxPolicy', 'subprocess']
@@ -31,22 +34,22 @@ const PTC = [...NATIVE, 'system-prompt/change']
 const REPL = ['agent/created', 'agent/disposed', 'session/event']
 // 一个回调: [依赖, 监听器, 提示段, 选项];选项 ptc 读 ptcRuntime,dispatch 听元层,bash 是会话 Bash (嵌套 inject)
 const REPLACE = [['tools'], REPL, null, { dispatch: true }]
-const LINUX = {
-  'consumer-minimal': [[T4, NATIVE, 'dsh-ops:discovery-tools']],
-  'consumer-standard': [[T4, NATIVE, 'dsh-ops:repository-tooling:mode-standard'], [T4, NATIVE, 'dsh-ops:discovery-tools'], REPLACE],
-  'consumer-ptc': [[T4, PTC, 'dsh-ops:repository-tooling:mode-ptc', { ptc: true }]],
-  'consumer-ops-ptc': [[T4, PTC, 'dsh-ops:repository-tooling:mode-ptc', { ptc: true }]],
-  'consumer-cordis': [[T4, NATIVE, 'dsh-ops:repository-tooling:mode-cordis'], [T4, NATIVE, 'dsh-ops:discovery-tools'], REPLACE],
-}
 const WORKSPACE = [['sandboxPolicy', 'tools'], ['tools/execute'], null]
-const windows = (id, plan) => {
-  const mode = id.replace('consumer-', '')
-  const bash = [['tools'], REPL, null, { bash: true }]
-  const guidance = [['tools', 'systemPrompt'], ['tools/post-execute'], `dsh-ops:tool-bash:${mode}`]
-  const pre = [WORKSPACE, bash, guidance, ...(/ptc/.test(mode) ? [WORKSPACE] : [])]
-  return [...pre, ...plan, ...(plan.includes(REPLACE) ? [] : [REPLACE])]
+// 一个模式按 effective 配置挂的回调, 次序同原插件 consumer/mount.js: 会话 Bash 一组 (只在 Windows 上, 模式开着且 bash 开着)、
+// 常驻文件工具 (standard、cordis, 模式与 residentTools 开着)、工具发现 (不是 PTC 的模式, discovery 开着且 dynamic 不是 false)、
+// PTC (ptc、ops-ptc, 模式开着; Windows 上先准备工作区)、替换官方工具 (模式开着, 且有目标: 官方文件工具或 Windows shell)
+function planFor(mode, config, { enabled, discovery, dynamic }) {
+  const files = mode === 'standard' || mode === 'cordis'
+  const ptc = mode === 'ptc' || mode === 'ops-ptc'
+  const shell = WIN && enabled && config.bash
+  const plan = []
+  if (shell) plan.push(WORKSPACE, [['tools'], REPL, null, { bash: true }], [['tools', 'systemPrompt'], ['tools/post-execute'], `dsh-ops:tool-bash:${mode}`])
+  if (files && enabled && config.residentTools) plan.push([T4, NATIVE, `dsh-ops:repository-tooling:mode-${mode}`])
+  if (!ptc && discovery !== undefined && dynamic !== false && discovery.enabled) plan.push([T4, NATIVE, 'dsh-ops:discovery-tools'])
+  if (ptc && enabled) { if (WIN) plan.push(WORKSPACE); plan.push([T4, PTC, 'dsh-ops:repository-tooling:mode-ptc', { ptc: true }]) }
+  if (enabled && ((config.hideOfficialTools && files) || (config.hidePwsh && config.bash && WIN))) plan.push(REPLACE)
+  return plan
 }
-const PLAN = WIN ? Object.fromEntries(Object.entries(LINUX).map(([id, plan]) => [id, windows(id, plan)])) : LINUX
 const roots = new WeakMap() // 同原插件:按 ctx.root 分的共享状态 (模式表、段的实例序号)
 const stateOf = (ctx) => {
   const key = ctx.root ?? ctx
@@ -68,23 +71,25 @@ function modeOf(ctx, agent) {
   return MODE_IDS.includes(preset) ? preset : undefined
 }
 
-function consumer(id) {
-  return {
-    name: `dsh-ops/${id}`,
-    apply(ctx) {
+// 同原插件 presets/builtin.js 的 applyResolvedMode: 模式开着才加入模式表, 再按 plan 挂回调
+export function applyResolvedMode(ctx, config, mode, options = {}) {
+      const id = `consumer-${mode}`
+      const enabled = options.enabled !== false
       const state = stateOf(ctx)
       probe.consumers[id] = ctx
-      state.modes.add(id)
-      ctx.emit('dsh-ops/modes')
-      ctx.effect(() => () => { state.modes.delete(id); ctx.emit('dsh-ops/modes') })
-      const mode = id.replace('consumer-', '')
+      probe.applied[mode] = (probe.applied[mode] ?? 0) + 1
+      if (enabled) {
+        state.modes.add(id)
+        ctx.emit('dsh-ops/modes')
+        ctx.effect(() => () => { state.modes.delete(id); ctx.emit('dsh-ops/modes') })
+      }
       const gate = (agent) => {
         // 同原插件的 modeGate:在 consumer 的 ctx 上调用期读
         if (ctx.get('agentPresets')) probe.gateReads.add('agentPresets')
         if (ctx.get('sessionProjections')) probe.gateReads.add('sessionProjections')
         return Boolean(agent) && modeOf(ctx, agent) === mode
       }
-      PLAN[id].forEach(([deps, events, section, opts = {}], k) => {
+      planFor(mode, config, options).forEach(([deps, events, section, opts = {}], k) => {
         // 会话 Bash 的回调同步运行 (同原插件的 mountSessionBash),别的先等一拍 (同原插件 await loadScopes)
         const sync = (f) => (inner) => f(inner)
         const later = (f) => async (inner) => { await tick(); return f(inner) }
@@ -149,9 +154,37 @@ function consumer(id) {
           })
         }))
       })
-    },
-  }
 }
+
+// 同原插件 settings/merged.js、presets/config.js、settings/companion.js (只有开关; 别的键不认)
+const MODES = ['minimal', 'standard', 'ptc', 'ops-ptc', 'cordis']
+const flag = (o, k, d) => (typeof o?.[k] === 'boolean' ? o[k] : d)
+export function resolveModeConfig(raw, mode) {
+  return { bash: flag(raw, 'bash', true), hidePwsh: flag(raw, 'hidePwsh', true), hideOfficialTools: flag(raw, 'hideOfficialTools', true),
+    dynamicTools: flag(raw, 'dynamicTools', true), residentTools: mode !== 'minimal' && flag(raw, 'residentTools', true) }
+}
+export function resolveMergedConfig(raw = {}) {
+  const g = raw.global ?? {}
+  const out = {
+    global: Object.fromEntries(['bash', 'hidePwsh', 'hideOfficialTools', 'dynamicTools'].map((k) => [k, flag(g, k, true)])),
+    discovery: { enabled: flag(raw.discovery, 'enabled', true), config: {} },
+    other: { raw: raw.other ?? {} },
+  }
+  for (const m of MODES) {
+    const { enabled: _e, ...rest } = raw[m] ?? {}
+    out[m] = { enabled: flag(raw[m], 'enabled', true), raw: rest, config: resolveModeConfig(rest, m) }
+  }
+  return out
+}
+export function effectiveMode(state, global, linked = false) {
+  const raw = state.raw ?? {}
+  return { ...raw, residentTools: state.config.residentTools, bash: flag(raw, 'bash', true) && global.bash,
+    hidePwsh: flag(raw, 'hidePwsh', state.config.hidePwsh) && global.hidePwsh && !linked,
+    hideOfficialTools: flag(raw, 'hideOfficialTools', true) && global.hideOfficialTools,
+    dynamicTools: flag(raw, 'dynamicTools', true) && global.dynamicTools }
+}
+export const dynamicForMode = (state, global) => global.dynamicTools && flag(state.raw ?? {}, 'dynamicTools', true)
+export const companionVersion = () => undefined
 
 export async function apply(root) {
   root.effect(() => () => {})
@@ -174,5 +207,13 @@ export async function apply(root) {
       inner.effect(() => () => { service.disposed = true })
     })
   } })
-  for (const id of Object.keys(PLAN)) await root.plugin(consumer(id))
+  // 同原插件: 每个模式一个 consumer-<模式>, 按整份配置算 effective (改写的引擎不跑它们, 由程序的包装按模式获取)
+  const config = resolveMergedConfig({})
+  for (const mode of MODES) {
+    const state = config[mode]
+    const effective = resolveModeConfig(effectiveMode(state, config.global), mode)
+    await root.plugin({ name: `dsh-ops/consumer-${mode}`, apply(ctx) {
+      applyResolvedMode(ctx, effective, mode, { enabled: state.enabled, discovery: config.discovery, dynamic: dynamicForMode(state, config.global) })
+    } })
+  }
 }
