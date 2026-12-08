@@ -18,12 +18,18 @@ const caseOf = (id) => {
 }
 
 const groups = new Map()
-let ok = 0, total = 0
+let ok = 0, total = 0, permuted = 0, swaps = 0
 for (const line of fs.readFileSync(resultsFile, 'utf8').split('\n')) {
   if (!line.trim()) continue
   total++
   const m = line.match(/^(\S+) diverge (\d+) (\S+) (.*)$/)
-  if (!m) { ok++; continue }
+  if (!m) {
+    ok++
+    // DIFFTEST_PERMUTE=1: 模型一侧换过可交换的逆的次序
+    const p = line.match(/ ok permuted (\d+)$/)
+    if (p) { permuted++; swaps += Number(p[1]) }
+    continue
+  }
   const [, id, ev, kind, detail] = m
   // 组键: 去掉 fiber 编号, 保留键 (k), 名字 (x), 组件 (c) 和登记的值
   const key = `${kind}: ${detail.replace(/USpawn\(\d+\)/g, 'USpawn(#)').replace(/(?<![kxc=(,/:\d])\b\d+\b(?!:=|\d)/g, '#')}`
@@ -62,6 +68,7 @@ for (const file of traceFiles) {
 
 const out = []
 out.push('# 差分测试结果', '', `${total} 个用例, ${ok} 个与演算一致, ${total - ok} 个有分歧, 归为 ${groups.size} 组.`, '')
+if (permuted) out.push(`一致的用例中 ${permuted} 个要在模型一侧换可交换的逆的次序 (共 ${swaps} 次, DIFFTEST_PERMUTE=1).`, '')
 const sorted = [...groups.values()].sort((a, b) => a.kind.localeCompare(b.kind) || b.count - a.count)
 out.push('| 种类 | 分歧 | 用例数 | 最短见证 |', '|---|---|---|---|')
 for (const g of sorted) out.push(`| ${g.kind} | ${g.key.slice(g.kind.length + 2)} | ${g.count} | \`${g.best.id}\`: ${g.best.script} |`)

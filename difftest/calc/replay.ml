@@ -36,7 +36,17 @@
      uid cleared (disposal began): ODispose n for a top-level fiber,
                              LRetireChild p for a child of p
    and after every event, an Unloading fiber whose head is USpawn m with m
-   already removed takes its LUndo (Cordis has no event for it). *)
+   already removed takes its LUndo (Cordis has no event for it).
+
+   DIFFTEST_PERMUTE=1 (T2's second half, research/verification.md): when
+   Cordis completes an undo (or retires a child) whose item is not the head
+   of the accumulator, but commutes with every item ahead of it, the model
+   moves it to the head first and goes on; the case then reads
+   "<id> ok permuted <count>". Registry inverses commute unless they touch
+   the same name of the same key, a withdrawal commutes with the inverses
+   on other keys, and a child's retirement with an item when every item of
+   the child's own accumulator does. An item that does not commute is
+   reported as "noncommute". Only for the registry (not the EDSL cases). *)
 
 open Calculus
 
@@ -188,6 +198,59 @@ let rec drain r =
     (names (sigma ()) r.gamma);
   if !progress then drain r
 
+(* Model-side permutation of commuting inverses (DIFFTEST_PERMUTE=1). *)
+let permute = Sys.getenv_opt "DIFFTEST_PERMUTE" = Some "1"
+let permuted = ref 0
+
+let items_of r m =
+  match life_of r m with
+  | Some (Loading (_, acc, _)) | Some (Active (acc, _)) | Some (Unloading (acc, _, _)) -> acc
+  | _ -> []
+
+let rec commutes r u w =
+  match (u, w) with
+  | USpawn m, w | w, USpawn m -> List.for_all (fun c -> commutes r c w) (items_of r m)
+  | UOp (k, _, t, _), UOp (k', _, t', _) -> k <> k' || cop_name r.gamma t <> cop_name r.gamma t'
+  | UOp (k, _, _, _), UProv (k', _) | UProv (k', _), UOp (k, _, _, _) -> k <> k'
+  | UProv (k, _), UProv (k', _) -> k <> k'
+
+(* Move the first item of n's accumulator satisfying [pick] to its head, if
+   it commutes with the items it passes. [Some true]: moved (or already the
+   head); [Some false]: found but blocked by [blocker]; [None]: not there. *)
+let to_front r n pick =
+  match fiber r n with
+  | Some ({ life0 = Unloading (acc, v, e); _ } as f) -> (
+      let rec split before = function
+        | [] -> None
+        | u :: rest when pick u -> Some (List.rev before, u, rest)
+        | u :: rest -> split (u :: before) rest
+      in
+      match split [] acc with
+      | None -> None
+      | Some ([], _, _) -> Some (Ok ())
+      | Some (before, u, rest) -> (
+          match List.find_opt (fun w -> not (commutes r u w)) before with
+          | Some w -> Some (Error w)
+          | None ->
+              let old = r.gamma.fibers in
+              let f' = { f with life0 = Unloading ((u :: before) @ rest, v, e) } in
+              r.gamma <- { r.gamma with fibers = (fun m -> if m = n then Some f' else old m) };
+              incr permuted;
+              Some (Ok ())))
+  | _ -> None
+
+(* An out-of-order item: permute it to the head, or say why not. *)
+let reorder r n pick what =
+  if permute && not !lmode then
+    match to_front r n pick with
+    | Some (Ok ()) -> true
+    | Some (Error w) ->
+        raise
+          (Diverge
+             ("noncommute", Printf.sprintf "Cordis %s of %s ahead of %s, which does not commute with it" what (id_of r n) (show_undo r w)))
+    | None -> false
+  else false
+
 (* Snapshot: "F 0=ACTIVE 1=UNLOADING! ..." and "B 0=1:5/-" *)
 type snap = { fs : (int * string * bool) list; bs : (int * int * string list) list }
 
@@ -227,7 +290,9 @@ let sync_disposal r snap =
                 | None -> step r (ODispose n) "Cordis began disposing it"
                 | Some p ->
                     let head = acc_head r p in
-                    if head <> Some (USpawn n) then
+                    if head <> Some (USpawn n)
+                       && not (reorder r p (function USpawn m -> m = n | _ -> false) (Printf.sprintf "retires child %d" i))
+                    then
                       raise
                         (Diverge
                            ( "retire-early",
@@ -348,8 +413,10 @@ let event r words snap =
   | [ "undo"; i; k; x ] -> (
       let n = name_of r (int_of_string i) in
       let k = int_of_string k and x = int_of_string x in
+      let pick = function UOp (k', _, tok, _) -> k' = k && cop_name r.gamma tok = Some x | _ -> false in
       match acc_head r n with
-      | Some (UOp (k', _, tok, _)) when k' = k && cop_name r.gamma tok = Some x -> undo r n (Printf.sprintf "undoes x%d" x)
+      | Some u when pick u -> undo r n (Printf.sprintf "undoes x%d" x)
+      | _ when reorder r n pick (Printf.sprintf "undoes UOp(k%d,x%d)" k x) -> undo r n (Printf.sprintf "undoes x%d" x)
       | h ->
           raise
             (Diverge
@@ -359,8 +426,10 @@ let event r words snap =
   | [ "withdraw"; i; k ] -> (
       let n = name_of r (int_of_string i) in
       let k = int_of_string k in
+      let pick = function UProv (k', _) -> k' = k | _ -> false in
       match acc_head r n with
-      | Some (UProv (k', _)) when k' = k -> undo r n (Printf.sprintf "withdraws k%d" k)
+      | Some u when pick u -> undo r n (Printf.sprintf "withdraws k%d" k)
+      | _ when reorder r n pick (Printf.sprintf "withdraws k%d" k) -> undo r n (Printf.sprintf "withdraws k%d" k)
       | h ->
           raise
             (Diverge
@@ -439,6 +508,7 @@ let () =
            lmode := false;
            fv := lvinit.fview;
            r := fresh ();
+           permuted := 0;
            id := i;
            nev := 0;
            verdict := None
@@ -455,7 +525,11 @@ let () =
        | [ "keys"; ks ] -> !r.keys <- ints ks
        | [ "names"; xs ] -> !r.xs <- ints xs
        | "end" :: _ ->
-           print_endline (match !verdict with None -> !id ^ " ok" | Some v -> !id ^ " " ^ v)
+           print_endline
+             (match !verdict with
+             | None when !permuted > 0 -> Printf.sprintf "%s ok permuted %d" !id !permuted
+             | None -> !id ^ " ok"
+             | Some v -> !id ^ " " ^ v)
        | _ when !verdict <> None -> ()
        | _ -> (
            incr nev;

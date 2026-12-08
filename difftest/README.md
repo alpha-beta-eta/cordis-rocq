@@ -22,6 +22,7 @@ DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect NAME=edsl-intersect sh run.sh 4   # �
 CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis
 DIFFTEST_MUTANT=fifo NAME=mutant-fifo sh run.sh 3     # 种一个已知错误, 检查测试本身
 DIFFTEST_SCHED=ctl NAME=t2 sh run.sh 3                # 服务操作的完成时机由测试控制 (T2), 见下文
+DIFFTEST_PERMUTE=1 DIFFTEST_SCHED=ctl NAME=t2p sh run.sh 3   # 再让模型一侧对可交换的逆换序 (T2 的后半)
 ```
 
 汇总写到 `.out/summary-<NAME>.md`：按分歧归组，每组给出最短见证和到分歧为止的事件。
@@ -214,8 +215,35 @@ UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
 
 为了跑得动，放行次序在 `cordis/run.mjs` 里展开（用例文件不变），轨迹逐个用例写出。
 
-局限：replay 在第一个分歧处停下，所以乱序之后的事件没有核对；放行次序只枚举了 8 种。允许模型侧对可交换的逆选排列
-（T2 的设想）、核对乱序之后的执行，留作下一步。
+**后半：模型一侧对可交换的逆选排列（2026-12-08）。** 上面的 replay 在第一个分歧处停下，乱序之后的事件没有核对。
+`DIFFTEST_PERMUTE=1` 时，Cordis 完成的撤销（或开始退出的子 fiber）不在累加器头上，但与排在它前面的每一项都可交换，
+replay 就在模型一侧把它挪到头上，照常走 `LUndo`（或 `LRetireChild`），继续核对；这样的用例记成 `<id> ok permuted <次数>`。
+可交换的判据（`calc/replay.ml` 的 `commutes`）：登记表上两个逆可交换，除非是同一个键的同一个名字；撤回一个键与别的键上的
+逆可交换；子 fiber 的退出与某一项可交换，当且仅当子 fiber 自己累加器里的每一项都与它可交换。挪不过去的报 `noncommute`，
+指出挡住它的那一项。只用于登记表（edsl 写法的适配层自己串行撤销）。
+
+这是在演算之外放宽了一步：换序之后的执行不是演算的执行，而是与某个演算执行只差可交换的逆的次序，终态相同（D6 的判据）。
+撤回与同一个键上的逆不算可交换：两种次序的绑定终态都是"没有"，但先撤回时，逆落在已经撤回的服务上，对真实服务（关掉的
+文件、断开的连接）就是 cordis#305 那样的错，所以不放过。
+
+结果（`DIFFTEST_PERMUTE=1 DIFFTEST_SCHED=ctl`）：
+
+| 长度 | 写法 | 用例 | 一致 | 其中换过序 | 差异 c | 不可交换 |
+|---|---|---|---|---|---|---|
+| 3 | async 函数 | 106 480 | 99 416 | 800 | 4 352 | 2 712 |
+| 3 | async 生成器 | 106 480 | 99 232 | 808 | 4 352 | 2 896 |
+| 4 | async 函数 | 2 158 392 | 2 056 176 | 37 641 | 11 544 | 90 672 |
+| 4 | async 生成器 | 2 158 392 | 2 053 216 | 37 492 | 11 544 | 93 632 |
+
+子 fiber 早退与同一 fiber 的撤销乱序全部换序走通，之后的执行也都在演算之内（没有状态不一致，没有越过守卫，落定时静止）。
+剩下的只有一组，`insert Pw, dispose #0`：提供者撤回自己的服务时，它在这个服务上登记的撤销还在途。不控制完成时机时
+（`DIFFTEST_PERMUTE=1 sh run.sh 3`），差异 e 的 103 个用例也都换序走通：在登记表上，父 fiber 先撤销更早的效应是无害的；
+有害的是 `cordis/teardown-order.mjs` 那种子 fiber 经父链读父 fiber 的服务，它不在演算内。
+
+变异检查（长度 3）：`leak` 照样报出绑定不一致（8 624 个用例），`noguard` 照样越过守卫（1 280 个）。`fifo`（按登记顺序启动
+disposer）在换序之下与正常运行结果相同：登记表上的逆可交换，这正是放宽所接受的；要查它得用不换序的模式。
+
+局限：放行次序只枚举了 8 种；可交换的判据是对登记表写的，换了服务要另给。
 
 ## 范围与局限
 
@@ -612,4 +640,4 @@ COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试
 1. 沿切片链证明精化：从最小切片开始，证明每段 Cordis 代码对应演算的一步；上面的映射表就是精化关系的草稿。
 2. 扩大组件库：可选依赖（`theories/Ext/`）。带载荷的反应已进 rt.js 对拍与 Cordis 一侧（edsl 写法，上文）。
 3. 把 checker 在真实插件上记下的调用序列接进来，用同一个 replay 判定。
-4. T2 的后半：撤销乱序时让模型侧对可交换的逆选排列，核对乱序之后的执行（上文"受控的完成时机"）。
+4. ~~T2 的后半：撤销乱序时让模型侧对可交换的逆选排列，核对乱序之后的执行~~（已做，`DIFFTEST_PERMUTE=1`，上文"受控的完成时机"）。
