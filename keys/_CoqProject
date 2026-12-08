@@ -26,6 +26,7 @@ theories/KeysOptionalLive.v
 theories/KeysOptionalConf.v
 theories/KeysOptionalSpawn.v
 theories/KeysOptionalSpawnB.v
+theories/KeysOptionalCons.v
 theories/KeysTripleLive.v
 theories/KeysTripleConf.v
 theories/ExamplesConf.v

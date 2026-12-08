@@ -25,6 +25,12 @@
     - [sim_fwd]: every core step but those three is an extended step, and
       [R] is kept; along executions, [fwd_run].
 
+    The one-step results ([sim], [sim_back], [sim_fwd]) ask only [KW]:
+    [WF], [SI], [OpKey], the shape of root selections and scopes, and that
+    a child depends on no exported name its parent does not ([CSub]).
+    [KI] gives it ([ki_kw]); [KeysOptionalCons.v] gives it for the
+    optional dependencies, whose children change component.
+
     Hypotheses: no private name ([NoPriv]), no private dependency
     ([NoLocal]), and a parent declares the exported names its children
     depend on ([kSub], as in [ScopedSpawn]). The only axiom is functional
@@ -581,6 +587,64 @@ Section Cons.
     exact (G _ ki_init H).
   Qed.
 
+  (** *** A weaker invariant, enough for the simulation
+
+      The simulation below reads only [WF], [SI], [OpKey], the shape of
+      root selections and scopes, and that a child depends on no exported
+      name its parent does not ([CSub]). [KI] gives them all, [CSub]
+      through [kSub]; a composition whose children change component (the
+      optional dependencies of [KeysOptional.v]) can give them without
+      [KSpawnProv]. *)
+  Definition CSub (γ : KState) : Prop :=
+    forall m f q fq, fibers γ m = Some f -> fparent f = Some q -> fibers γ q = Some fq ->
+      forall y, In y (globals (base (fcomp f))) -> In y (globals (base (fcomp fq))).
+
+  Record KW (γ : KState) : Prop := {
+    kw_wf : KWF γ;
+    kw_si : SI N_eq_dec Σ xprog γ;
+    kw_opkey : OpKey Σ γ;
+    kw_shaped : RootShaped γ;
+    kw_roots : RootScope γ;
+    kw_sub : CSub γ
+  }.
+
+  Lemma ki_kw (γ : KState) : KI γ -> KW γ.
+  Proof.
+    intros I; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    split; [exact W | exact (ki_si _ _ _ _ (ki_kinv _ I)) | exact (ki_opkey _ I) | exact (ki_shaped _ I)
+           | exact (ki_roots _ I) |].
+    intros m f q fq Hm Hp Hq y Hy.
+    destruct (wf_parent _ _ _ _ W m f q Hm Hp) as (fq' & Hq' & _ & Uq).
+    rewrite Hq in Hq'; injection Hq' as <-.
+    exact (kSub _ _ (ki_spawn _ _ _ _ (ki_kinv _ I) q fq m f Hq Uq Hm) y Hy).
+  Qed.
+
+  Lemma kw_pre (γ γ0 : KState) : KW γ -> Pre γ γ0 -> KW γ0.
+  Proof.
+    intros [W S O Sh Ro Cs] P; split.
+    - destruct P as [->|[(n & f & Hn & Hl & Hp & ->)|(n & f & acc & w & Hn & Hl & ->)]].
+      + exact W.
+      + apply (wf_recomp N_eq_dec Σ xprog γ n f W Hn); rewrite Hl; reflexivity.
+      + exact (wf_retick N_eq_dec Σ xprog γ n f W Hn).
+    - destruct P as [->|[(n & f & Hn & Hl & Hp & ->)|(n & f & acc & w & Hn & Hl & ->)]].
+      + exact S.
+      + unfold Scoped.recomp.
+        apply si_recomp_gen; [exact W | exact S | exact Hn | reflexivity | reflexivity
+                              | rewrite Hl; discriminate | right; rewrite Hl; auto].
+      + unfold Scoped.retick.
+        apply si_recomp_gen; [exact W | exact S | exact Hn | reflexivity | reflexivity
+                              | rewrite Hl; discriminate | left; reflexivity].
+    - exact (opkey_pre γ γ0 O P).
+    - exact (shaped_pre γ γ0 Sh P).
+    - exact (roots_pre γ γ0 Ro P).
+    - destruct (pre_fibers γ γ0 P) as (_ & _ & _ & Hf).
+      intros m f0 q fq0 Hm Hp Hq y Hy.
+      destruct (Hf m f0 Hm) as (f & H & _ & Ep & _ & Eb & _).
+      destruct (Hf q fq0 Hq) as (fq & Hq' & _ & _ & _ & Ebq & _).
+      rewrite Ebq; rewrite Eb in Hy; rewrite Ep in Hp.
+      exact (Cs m f q fq H Hp Hq' y Hy).
+  Qed.
+
   (** *** Bindings and visibility on the two sides *)
 
   Lemma kmem_pair (s s' : Scope) y (l : list N) :
@@ -643,13 +707,13 @@ Section Cons.
   Qed.
 
   Lemma bind_own (γk : KState) (γb : BState) m fm y b :
-    KI γk -> R γk γb -> fibers γk m = Some fm ->
+    KW γk -> R γk γb -> fibers γk m = Some fm ->
     (binds γk (scope (fcomp fm), y) = Some b <-> binds γb y = Some b /\ owner Σ b = m).
   Proof.
-    intros I Rr Hm; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W; split.
+    intros I Rr Hm; pose proof (kw_wf _ I) as W; split.
     - intros Hb; split; [exact (bind_k2b γk γb _ y b W Rr Hb)|].
       destruct (owner_scope γk _ y b W Hb) as (fo & Ho & _ & Es & _).
-      exact (si_uniq _ _ _ _ (ki_si _ _ _ _ (ki_kinv _ I)) _ _ fo fm Ho Hm Es).
+      exact (si_uniq _ _ _ _ (kw_si _ I) _ _ fo fm Ho Hm Es).
     - intros [Hb Eo]; apply (r_bind _ _ Rr) in Hb as (fo & Ho & Hb).
       rewrite Eo, Hm in Ho; injection Ho as <-; exact Hb.
   Qed.
@@ -772,7 +836,7 @@ Section Cons.
   (** Two candidates of one name are one fiber: their bindings are both
       the core's binding of the name. *)
   Lemma candidate_unique (γk : KState) (γb : BState) y m1 m2 c1 c2 :
-    KI γk -> R γk γb -> candidate γk y m1 = Some c1 -> candidate γk y m2 = Some c2 -> m1 = m2.
+    KW γk -> R γk γb -> candidate γk y m1 = Some c1 -> candidate γk y m2 = Some c2 -> m1 = m2.
   Proof.
     intros I Rr H1 H2.
     destruct (candidate_spec γk y m1 c1 H1) as (f1 & p1 & Hm1 & _ & V1 & _).
@@ -786,11 +850,11 @@ Section Cons.
   Qed.
 
   Lemma select_vis (γk : KState) (γb : BState) y p :
-    KI γk -> R γk γb -> visible Σ γb y = Some p ->
+    KW γk -> R γk γb -> visible Σ γb y = Some p ->
     exists b fo, binds γb y = Some b /\ fibers γk (owner Σ b) = Some fo /\
                  select γk y = Some (scope (fcomp fo)) /\ visible Σ γk (scope (fcomp fo), y) = Some p.
   Proof.
-    intros I Rr V; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    intros I Rr V; pose proof (kw_wf _ I) as W.
     destruct (vis_b2k γk γb y p Rr V) as (b & fo & Hb & Ho & Ep & Ha & Hk & Vk).
     exists b, fo; split; [exact Hb|]; split; [exact Ho|]; split; [|exact Vk].
     destruct (owner_scope γk _ y b W Hk) as (fo' & Ho' & _ & _ & Hy).
@@ -805,9 +869,9 @@ Section Cons.
   Qed.
 
   Lemma select_novis (γk : KState) (γb : BState) y :
-    KI γk -> R γk γb -> visible Σ γb y = None -> select γk y = None.
+    KW γk -> R γk γb -> visible Σ γb y = None -> select γk y = None.
   Proof.
-    intros I Rr V; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    intros I Rr V; pose proof (kw_wf _ I) as W.
     apply select_none; intros m.
     destruct (candidate γk y m) as [c|] eqn:Cd; [|reflexivity].
     destruct (candidate_spec γk y m c Cd) as (f & p & _ & _ & Vk & _).
@@ -876,13 +940,13 @@ Section Cons.
   Qed.
 
   Lemma shaped_installed (γk : KState) m f :
-    KI γk -> fibers γk m = Some f -> is_installed Σ (life f) = true -> Shaped (fcomp f).
+    KW γk -> fibers γk m = Some f -> is_installed Σ (life f) = true -> Shaped (fcomp f).
   Proof.
     intros I Hm Hi.
-    destruct (fparent f) as [q|] eqn:Hp; [|exact (ki_shaped _ I m f Hm Hp Hi)].
-    pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    destruct (fparent f) as [q|] eqn:Hp; [|exact (kw_shaped _ I m f Hm Hp Hi)].
+    pose proof (kw_wf _ I) as W.
     destruct (wf_parent _ _ _ _ W m f q Hm Hp) as (fq & Hq & _).
-    unfold Shaped; rewrite (si_child _ _ _ _ (ki_si _ _ _ _ (ki_kinv _ I)) m f q fq Hm Hp Hq).
+    unfold Shaped; rewrite (si_child _ _ _ _ (kw_si _ I) m f q fq Hm Hp Hq).
     exists (fun y => assoc_or y (sel (fcomp fq))); reflexivity.
   Qed.
 
@@ -910,10 +974,10 @@ Section Cons.
   (** An installed fiber's selection is current exactly when every
       provider in its view is still visible. *)
   Lemma fresh_iff (γk : KState) (γb : BState) n f :
-    KI γk -> R γk γb -> fibers γk n = Some f -> is_installed Σ (life f) = true ->
+    KW γk -> R γk γb -> fibers γk n = Some f -> is_installed Σ (life f) = true ->
     fresh γk f = negb (displacedb γb (pview (view_of Σ (life f)))).
   Proof.
-    intros I Rr Hn Hi; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    intros I Rr Hn Hi; pose proof (kw_wf _ I) as W.
     destruct (displacedb γb _) eqn:D; cbn [negb].
     - unfold displacedb in D; apply existsb_exists in D as ([y p] & Ip & Ev); cbn in Ev.
       destruct (visible Σ γb y) eqn:V; [discriminate|].
@@ -991,10 +1055,10 @@ Section Cons.
 
   (** Under a current selection the two targets agree. *)
   Lemma target_fresh (γk : KState) (γb : BState) n f :
-    KI γk -> R γk γb -> fibers γk n = Some f -> fresh γk f = true ->
+    KW γk -> R γk γb -> fibers γk n = Some f -> fresh γk f = true ->
     target Σ bprog γb n = option_map pview (target Σ prog' γk n).
   Proof.
-    intros I Rr Hn Fr; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    intros I Rr Hn Fr; pose proof (kw_wf _ I) as W.
     destruct (target Σ prog' γk n) as [t|] eqn:Ht; [exact (target_k2b γk γb n f t W Rr Hn Ht)|].
     unfold target in Ht |- *; rewrite Hn in Ht; rewrite (fib_k2b γk γb n f Rr Hn); cbn [pfib Calculus.disposed Calculus.comp].
     destruct (disposed f); [reflexivity|].
@@ -1245,21 +1309,20 @@ Section Cons.
 
   (** *** A child begins exactly when the core lets it *)
   Lemma child_begin (γk : KState) (γb : BState) n f q tb :
-    KI γk -> R γk γb -> fibers γk n = Some f -> fparent f = Some q ->
+    KW γk -> R γk γb -> fibers γk n = Some f -> fparent f = Some q ->
     target Σ bprog γb n = Some tb -> fresh γk f = true.
   Proof.
-    intros I Rr Hn Hp Ht; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    intros I Rr Hn Hp Ht; pose proof (kw_wf _ I) as W.
     unfold target in Ht; rewrite (fib_k2b γk γb n f Rr Hn) in Ht; cbn [pfib Calculus.disposed Calculus.comp] in Ht.
     destruct (disposed f); [discriminate|].
     pose proof (resolve_all γb _ tb Ht) as Hv.
     destruct (wf_parent _ _ _ _ W n f q Hn Hp) as (fq & Hq & Iq & Uq).
-    pose proof (ki_spawn _ _ _ _ (ki_kinv _ I) q fq n f Hq Uq Hn) as Ks.
-    pose proof (si_child _ _ _ _ (ki_si _ _ _ _ (ki_kinv _ I)) n f q fq Hn Hp Hq) as Ei.
+    pose proof (si_child _ _ _ _ (kw_si _ I) n f q fq Hn Hp Hq) as Ei.
     assert (Sel : forall y, In y (globals (base (fcomp f))) -> select γk y = Some (assoc_or y (sel (fcomp fq)))).
     { intros y Hy.
       destruct (Hv y) as (p & V).
       { cbn [bprog deps]; apply globals_in in Hy; exact (in_map dname _ (Global y) Hy). }
-      destruct (view_has γk q fq y W Hq Iq (kSub _ _ Ks y Hy)) as (p0 & Ip).
+      destruct (view_has γk q fq y W Hq Iq (kw_sub _ I n f q fq Hn Hp Hq y Hy)) as (p0 & Ip).
       destruct (select_vis γk γb y p I Rr V) as (b & fo & Hb & Ho & Es & _).
       destruct (wf_view _ _ _ _ W q fq _ p0 Hq Ip) as (b0 & Hb0 & _ & _).
       rewrite (bind_k2b γk γb _ y b0 W Rr Hb0) in Hb; injection Hb as <-.
@@ -1351,13 +1414,13 @@ Section Cons.
   Qed.
 
   Lemma load_sim (γk : KState) (γb : BState) n f P acc w :
-    KI γk -> BWF γb -> R γk γb -> fibers γk n = Some f -> life f = Loading Σ P acc w ->
+    KW γk -> BWF γb -> R γk γb -> fibers γk n = Some f -> life f = Loading Σ P acc w ->
     (forall x Q, P = PSpawn x Q -> conflict N_eq_dec Σ bprog γb (base x) = false) ->
     R (load_step kdec Σ prog' γk n f P acc w)
       (load_step N_eq_dec Σ bprog γb n (pfib f) (unlift P) (map pundo acc) (pview w)).
   Proof.
     intros I Wb Rr Hn Hl Hc.
-    pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W; pose proof (ki_si _ _ _ _ (ki_kinv _ I)) as Si.
+    pose proof (kw_wf _ I) as W; pose proof (kw_si _ I) as Si.
     destruct (si_load _ _ _ _ Si n f Hn P acc w Hl) as (j & Q & EP & _); subst P.
     rewrite unlift_lift.
     assert (Hfin : forall γ1 γ2 l, R γ1 γ2 -> fibers γ1 n = Some f ->
@@ -1479,11 +1542,11 @@ Section Cons.
     end.
 
   Lemma undo_sim (γk : KState) (γb : BState) n f u acc w z :
-    KI γk -> R γk γb -> fibers γk n = Some f -> life f = Unloading Σ (u :: acc) w z ->
+    KW γk -> R γk γb -> fibers γk n = Some f -> life f = Unloading Σ (u :: acc) w z ->
     ORel (undo_step kdec Σ γk n f u acc w z)
          (undo_step N_eq_dec Σ γb n (pfib f) (pundo u) (map pundo acc) (pview w) z).
   Proof.
-    intros I Rr Hn Hl; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    intros I Rr Hn Hl; pose proof (kw_wf _ I) as W.
     assert (Hfin : forall γ1 γ2, R γ1 γ2 -> fibers γ1 n = Some f ->
                R (set_life Σ γ1 n f (Unloading Σ acc w z)) (set_life Σ γ2 n (pfib f) (Unloading Σ (map pundo acc) (pview w) z)))
       by (intros γ1 γ2 R1 H1; exact (R_set_life γ1 γ2 n f _ R1 H1)).
@@ -1500,7 +1563,7 @@ Section Cons.
           try exact (Hfin _ _ Rr Hn).
         exfalso; apply (r_bind _ _ Rr) in Hb as (fo & Ho & Hk1).
         assert (Iu : In (UOp Σ (s, y) p t g) (acc_of Σ (life f))) by (rewrite Hl; left; reflexivity).
-        pose proof (ki_opkey _ I n f (s, y) p t g Hn Iu _ b1 Hk1 Ep) as E.
+        pose proof (kw_opkey _ I n f (s, y) p t g Hn Iu _ b1 Hk1 Ep) as E.
         injection E as Es; rewrite Es in Hk1; congruence.
     - rewrite <- (relied_R γk γb n p Rr).
       destruct (relied Σ γk n p); cbn [ORel]; [exact Logic.I|].
@@ -1564,7 +1627,7 @@ Section Cons.
 
   (** A stale selection: the core target has turned too. *)
   Lemma stale_target (γk : KState) (γb : BState) n f :
-    KI γk -> R γk γb -> fibers γk n = Some f -> is_installed Σ (life f) = true -> fresh γk f = false ->
+    KW γk -> R γk γb -> fibers γk n = Some f -> is_installed Σ (life f) = true -> fresh γk f = false ->
     target_is N_eq_dec Σ bprog γb n (pview (view_of Σ (life f))) = false.
   Proof.
     intros I Rr Hn Hi Fr.
@@ -1579,10 +1642,10 @@ Section Cons.
   Qed.
 
   Lemma may_step_rel (γk : KState) (γb : BState) n f P acc w :
-    KI γk -> R γk γb -> fibers γk n = Some f -> life f = Loading Σ P acc w -> fresh γk f = true ->
+    KW γk -> R γk γb -> fibers γk n = Some f -> life f = Loading Σ P acc w -> fresh γk f = true ->
     may_step N_eq_dec Σ bprog γb n (unlift P) (pview w) = may_step kdec Σ prog' γk n P w.
   Proof.
-    intros I Rr Hn Hl Fr; pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W.
+    intros I Rr Hn Hl Fr; pose proof (kw_wf _ I) as W.
     destruct P; cbn [unlift may_step]; try reflexivity.
     assert (Hi : is_installed Σ (life f) = true) by (rewrite Hl; reflexivity).
     pose proof (target_is_rel γk γb n f W Hn Hi (target_fresh γk γb n f I Rr Hn Fr)) as E.
@@ -1602,7 +1665,7 @@ Section Cons.
   Qed.
 
   Lemma not_all_selected (γk : KState) (γb : BState) n f :
-    KI γk -> R γk γb -> fibers γk n = Some f ->
+    KW γk -> R γk γb -> fibers γk n = Some f ->
     all_selected N_eq_dec Σ xprog γk (base (fcomp f)) = false -> target Σ bprog γb n = None.
   Proof.
     intros I Rr Hn A; unfold target; rewrite (fib_k2b γk γb n f Rr Hn); cbn [pfib Calculus.disposed Calculus.comp].
@@ -1681,10 +1744,10 @@ Section Cons.
 
   (** *** The two calculi make the same moves where [ok] holds *)
   Theorem sim (γk : KState) (γb : BState) ℓ :
-    KI γk -> BWF γb -> R γk γb -> ok γk γb ℓ = true -> ORel (kstep γk ℓ) (bstep γb ℓ).
+    KW γk -> BWF γb -> R γk γb -> ok γk γb ℓ = true -> ORel (kstep γk ℓ) (bstep γb ℓ).
   Proof.
     intros I Wb Rr Ok.
-    pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W; pose proof (ki_si _ _ _ _ (ki_kinv _ I)) as Si.
+    pose proof (kw_wf _ I) as W; pose proof (kw_si _ I) as Si.
     assert (Hown : forall k b, binds γk k = Some b -> fibers γk (owner Σ b) <> None).
     { intros k b Hb; destruct (wf_bind _ _ _ _ W k b Hb) as (fo & Ho & _); congruence. }
     destruct ℓ as [c|n|n|n|n|n|n|n|n|n|n|n i|n]; cbn [ok] in Ok; cbn [Scoped.kstep klab].
@@ -1722,7 +1785,7 @@ Section Cons.
           rewrite (child_begin γk γb n f q tb I Rr Hn Hp Ht) in Fr; discriminate.
       + destruct (all_selected N_eq_dec Σ xprog γk (base (fcomp f))) eqn:A.
         * assert (P0 : Pre γk (recomp N_eq_dec Σ xprog γk n f)) by (right; left; exists n, f; auto).
-          pose proof (R_pre γk _ γb Rr P0) as R0; pose proof (ki_pre γk _ I P0) as I0.
+          pose proof (R_pre γk _ γb Rr P0) as R0; pose proof (kw_pre γk _ I P0) as I0.
           assert (H0 : fibers (recomp N_eq_dec Σ xprog γk n f) n =
                        Some (mkFiber Σ (mkXC (base (fcomp f)) (scope (fcomp f)) (env (fcomp f))
                                (choose γk (base (fcomp f))) (tick (fcomp f))) (fparent f) (disposed f) (life f))).
@@ -1933,11 +1996,11 @@ Section Cons.
   (** Every extended step that keeps [Disj] is a core step of the base
       table, and the correspondence is kept. *)
   Theorem sim_back (γk γk' : KState) (γb : BState) ℓ :
-    KI γk -> BWF γb -> R γk γb -> kstep γk ℓ = Some γk' -> Disj γk' ->
+    KW γk -> BWF γb -> R γk γb -> kstep γk ℓ = Some γk' -> Disj γk' ->
     exists γb', bstep γb ℓ = Some γb' /\ R γk' γb'.
   Proof.
     intros I Wb Rr H D.
-    pose proof (ki_wf _ _ _ _ (ki_kinv _ I)) as W; pose proof (ki_si _ _ _ _ (ki_kinv _ I)) as Si.
+    pose proof (kw_wf _ I) as W; pose proof (kw_si _ I) as Si.
     pose proof (fresh_none _ _ _ _ W) as Hfr.
     assert (Ok : ok γk γb ℓ = true).
     { destruct ℓ as [c|n|n|n|n|n|n|n|n|n|n|n i|n]; cbn [ok]; try reflexivity.
@@ -2022,12 +2085,12 @@ Section Cons.
                       end) (names Σ γb).
 
   Lemma taken_btaken (γk : KState) (γb : BState) i :
-    KI γk -> R γk γb -> taken Σ γk i = btaken γb i.
+    KW γk -> R γk γb -> taken Σ γk i = btaken γb i.
   Proof.
     intros I Rr; unfold taken, btaken, names; rewrite (r_next _ _ Rr).
     apply existsb_ext'; intros m; rewrite (r_fib _ _ Rr m).
     destruct (fibers γk m) as [f|] eqn:Hm; cbn [option_map pfib Calculus.parent Calculus.comp]; [|reflexivity].
-    destruct (ki_roots _ I m f Hm) as [Hr Hc].
+    destruct (kw_roots _ I m f Hm) as [Hr Hc].
     destruct (fparent f) as [q|] eqn:Hp.
     - destruct (Hc ltac:(discriminate)) as (g & g' & s & Es); rewrite Es.
       unfold scope_eqb; destruct (scope_eq_dec _ _) as [E|]; [discriminate | reflexivity].
@@ -2049,7 +2112,7 @@ Section Cons.
     end.
 
   Theorem sim_fwd (γk : KState) (γb γb' : BState) ℓ :
-    KI γk -> BWF γb -> R γk γb -> bstep γb ℓ = Some γb' -> excluded γb ℓ = false ->
+    KW γk -> BWF γb -> R γk γb -> bstep γb ℓ = Some γb' -> excluded γb ℓ = false ->
     exists γk', kstep γk ℓ = Some γk' /\ R γk' γb'.
   Proof.
     intros I Wb Rr H Ex.
@@ -2123,7 +2186,7 @@ Section Cons.
         destruct (disjb γk1) eqn:Db; [|discriminate].
         pose proof (ki_step γk0 γk1 ℓ I0 Hs) as I1.
         pose proof (disjb_spec γk1 (ki_wf _ _ _ _ (ki_kinv _ I1)) Db) as D1.
-        destruct (sim_back γk0 γk1 γb0 ℓ I0 W0 R0 Hs D1) as (γb1 & Hb & R1).
+        destruct (sim_back γk0 γk1 γb0 ℓ (ki_kw _ I0) W0 R0 Hs D1) as (γb1 & Hb & R1).
         rewrite Hb.
         exact (IH γk1 γb1 I1 (preservation N_eq_dec Σ bprog γb0 γb1 ℓ W0 Hb) R1 H). }
     intros H; exact (G _ _ ki_init (wf_init N_eq_dec Σ bprog) R_init H).
@@ -2141,7 +2204,7 @@ Section Cons.
       - injection H as <-; exists γk0; auto.
       - destruct (excluded γb0 ℓ) eqn:Ex; [discriminate|].
         destruct (bstep γb0 ℓ) as [γb1|] eqn:Hb; [|discriminate].
-        destruct (sim_fwd γk0 γb0 γb1 ℓ I0 W0 R0 Hb Ex) as (γk1 & Hs & R1).
+        destruct (sim_fwd γk0 γb0 γb1 ℓ (ki_kw _ I0) W0 R0 Hb Ex) as (γk1 & Hs & R1).
         rewrite Hs.
         exact (IH γk1 γb1 (ki_step γk0 γk1 ℓ I0 Hs) (preservation N_eq_dec Σ bprog γb0 γb1 ℓ W0 Hb) R1 H). }
     intros H; exact (G _ _ ki_init (wf_init N_eq_dec Σ bprog) R_init H).

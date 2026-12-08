@@ -35,7 +35,8 @@
     - [kostep_conservative]: with no optional dependency anywhere, the
       step is the keys step of [xprog'], and [xprog'] is the keys table of
       the components (the keys extension is a fragment of the
-      composition, with the same steps).
+      composition, with the same steps). The other side, the composition
+      against the optional extension alone, is [KeysOptionalCons.v].
 
     Termination and progress are in [KeysOptionalLive.v]; confluence in
     [KeysOptionalConf.v] (no spawn) and [KeysOptionalSpawn.v] (spawned and

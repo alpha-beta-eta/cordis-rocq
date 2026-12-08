@@ -595,15 +595,32 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 `ktspawn_confluence`、`ktspawn_confluence_init`。前提就是 `KeysOptionalSpawnB` 在 `oprogE None`、`TSpawns` 上的那些，
 spawn 出的组件与处理器实例都可以声明可选名。同核心一样，合流说的是生命周期执行，反应（`TReact`）不在里面。
 
+`KeysOptionalCons.v`（唯一的公理是函数外延性，同 `ScopedCons.v`，2026-12-08）：可选依赖一侧的保守性。没有私有名、
+依赖都是导出名时，组合与 `Ext/Optional.v`（组件读作可选依赖的组件，`oxp`）在对应关系 `ScopedCons.R` 下走同样的步；
+组合的基表就是可选扩展的表（`bprog_oxp`）。分开的地方是 `ScopedCons` 的三处（核心报冲突、实例号已占用、被取代的
+fiber 的惰性步），再加一处：子 fiber 的在场集合读父 fiber 的选择（`expected`），可选扩展读现在可见的（`present`）。
+根上两者一致（名字有唯一胜出者即可见，`present_eq`）；子 fiber 上，父 fiber 不声明子 fiber 的可选名时子 fiber 读作缺席，
+父 fiber 的选择过时时子 fiber 留着旧的，这两种情形两边不同（对拍先查出的就是它们）。`Agree` 要求步所在的 fiber 两边一致。
+
+`ScopedCons.sim` 原来要 `KI`，其中 spawn 的来历（`KSpawnProv`）在 `orecomp` 换掉子 fiber 的组件后不成立；它实际只用到
+"子 fiber 依赖的导出名父 fiber 都声明了"。现在一步的三个结果只要弱一些的 `KW`（`WF`、`SI`、`OpKey`、根的选择与作用域
+的形状、`CSub`），`KI` 推出它（`ki_kw`）。组合一侧的不变式 `OCI` 是表 `tableK (rsP γ)` 上的 `KI`、`OSpawnProv` 与
+`CSub`，沿每一步保持（`oci_step`）；`CSub` 在 `orecomp` 下保持，因为子 fiber 新选的可选名都在父 fiber 的选择里，
+而已装上的 fiber 的选择正好列出它的导出依赖。
+
+| 定理 | 内容 |
+|---|---|
+| `oci_step`、`oci_kw` | `OptNotReq` 与 `OSub` 下 `OCI` 沿组合的每一步保持，并给出 `ScopedCons.KW` |
+| `present_eq`、`expected_root` | 对应的状态上，组合里有唯一胜出者的可选名就是可选扩展里可见的；根 fiber 总是一致 |
+| `kosim` | `ScopedCons.ok` 成立、步所在的 fiber 一致时，组合的一步与可选扩展同一标签的一步对应（都走且保持对应，或都不走） |
+| `ko_back`、`ko_fwd` | 两个方向：组合保持 `Disj` 的一步是可选扩展的一步；可选扩展除排除的三种外的一步是组合的一步 |
+| `koback_run` | 组合的执行只在一致的 fiber 上走、每个状态保持 `Disj` 时，是可选扩展的执行 |
+| `koback_run_plain`、`kofwd_run` | 子组件不声明可选名（`ChildPlain`）时每个 fiber 都一致，两个方向沿执行都成立，例外只有 `ScopedCons` 的 |
+
 外部读取没有写进三者的组合：它是按世界展开程序体，与两种造表方式都可交换（同 `KeysAsync.unfold_elift`），但没有写出。
 
 **没有做的**：
 
-- 可选依赖一侧的保守性（没有导出依赖时组合就是 `Ext/Optional.v`）。路线是把 `ScopedCons.v` 用在表 `xprog'` 上
-  （`NoPriv`、`NoLocal` 成立，`kSub` 对 `(c', [])` 的子组件平凡），再把 `bprog xprog'` 认作 `Optional.prog'`，并在对应
-  关系下把 `orecomp`/`ofresh` 对上 `Optional.recomp`/`fresh`：根 fiber 上，名字至多一个提供者时"有唯一胜出者"即"可见"；
-  子 fiber 上两者只在对拍查出的两处分开（父 fiber 不声明的可选名读作缺席；继承来的选择过时就等）。缺的是 `ScopedCons.KI`
-  在 `orecomp` 下保持（`si_child`、`RootShaped`）与上述对齐，没有做，所以定理没有陈述。
 - `Resolved` 不在链接条件下时的刻画。可达状态里的未解析项就是 `inherit` 对父 fiber 没解析的名字给出的 `[]`，`own`
   正为它而设；但 `own` 一旦改写这些项，`si_child` 就不成立，键扩展没有现成的不变式可以对着它陈述刻画，没有做。
 - 外部读取进三者组合（见上）；Cordis 适配层一侧的组合（对拍只驱动 rt.js）。

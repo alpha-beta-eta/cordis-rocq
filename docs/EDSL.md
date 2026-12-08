@@ -2849,7 +2849,7 @@ unstratified tools: x -not-> y -not-> x (by left, right) (also: z)
 | **失败按视图记录**(errors/DESIGN.md 第 1 节,`ViewFail.v`):target 不再是失败时的视图,失败自动清除,fiber 重新加载 | **已完成**:`rt.js` 在 `L-Unloaded` 时记下视图,Inactive 时按 `VClear` 清除失败;对拍的演算实例换成 `ViewFail.v`。Cordis 适配层也已跟上(10.5),difftest 的 edsl 写法按 `ViewFail.v` 重放 | — |
 | **资源释放失败**(`Resource.v`):S 照常撤销,记入 `leaked`,只作诊断 | **已完成**:`rt.js` 维护 `released`/`leaked`,`edsl/test/run.js` 检查释放失败时其余资源照常释放、每个获取都已释放或记为泄漏 | — |
 | **外部读取 `EExt`**(`Async.v`、`AsyncKind.v`) | **已完成**(10.20):签名加 `ext`;分析器对任意世界检查有界与完整提供,外加拒绝即失败的路径;rt.js 与适配层的世界按组件与请求记住回答,失败报告区分外部拒绝、程序失败、操作失败;已进 rt.js 与核心的逐步对拍(展开后的表,核对失败种类) | 与键卫生的组合已形式化(`keys/theories/KeysAsync.v`,两种次序给出同一张核心表,`ka_step`);rt.js 已对拍(10.32) |
-| **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | **已完成**(10.18):签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查私有依赖有祖先、kSub;`rt.js` 实现名字解析、导出名选择与改绑;适配层支持私有名、私有依赖与导出名多提供者(选择器与别名 fiber);rt.js 键卫生模式已与 `keys/Scoped.v` 逐步对拍 | 组合已形式化(keys/DESIGN.md 第 7 节):安全性、对键的保守性,以及沿执行的不变式 `unchosen_reachable`、`resolved_reachable`;rt.js 已与 `kostep`、`kistep` 逐步对拍;终止与进展(含三者组合)已证,适配层一侧已测(10.36);键 × 可选与三者组合的合流已证(13.3)。剩下:可选一侧的保守性 |
+| **键卫生**(keys/,K1–K3):提供的键默认只给子树,显式导出;私有键按实例区分;导出名有多个提供者时冲突是确定的值 | **已完成**(10.18):签名区分私有与导出、`Local` 与 `Global` 依赖;链接期检查私有依赖有祖先、kSub;`rt.js` 实现名字解析、导出名选择与改绑;适配层支持私有名、私有依赖与导出名多提供者(选择器与别名 fiber);rt.js 键卫生模式已与 `keys/Scoped.v` 逐步对拍 | 组合已形式化(keys/DESIGN.md 第 7 节):安全性、对键的保守性,以及沿执行的不变式 `unchosen_reachable`、`resolved_reachable`;rt.js 已与 `kostep`、`kistep` 逐步对拍;终止与进展(含三者组合)已证,适配层一侧已测(10.36);键 × 可选与三者组合的合流、可选一侧的保守性已证(13.3) |
 | **贡献键**(CONTRIB.md,E6a–E6d):贡献带宿主填写的标记;私有名按 `(tag, name)` 区分,公开名冲突是确定的值;中间件链按规范次序 | **已完成**(10.19):`put` 由运行时打标记(贡献者的作用域);私有名与公开名;`resolve` 与按 `prio_le` 排好的 `chain`,rt.js 与适配层共用,已与抽取的 `resolve`、`parties`、`chain` 对拍 | 谓词贡献已放进推导函数(10.33);分层(LAYERS.md,L1–L4 已完成) |
 | **带参数的反应**(`Ext/Intersect.v`) | **已完成**(10.9):`on` 带作用域时按事件载荷实例化,子 fiber 依赖作用域实例的条目键;rt.js 已与 `Intersect.v` 对拍(长度 4 全部一致) | ~~Cordis 一侧的 difftest 还没有带载荷的事件~~ 已有(10.29,长度 4 全部一致);按实例集合挂子 fiber 见 10.34,演算里的检验 `Ext/Each.v` 见 10.37 |
 
@@ -2891,7 +2891,8 @@ unstratified tools: x -not-> y -not-> x (by left, right) (also: z)
 - **键卫生的组合。** 键 × 可选的合流已证:组件不 spawn 时是控制合流(`keys/theories/KeysOptionalConf.v`),
   有 spawn 时是改名下的一致(`keys/theories/KeysOptionalSpawn.v` 要求 spawn 出的组件与反应组件不声明可选名,
   `keys/theories/KeysOptionalSpawnB.v` 去掉了这一要求),三者组合的生命周期执行也合流(`keys/theories/KeysTripleConf.v`)。
-  可选一侧的保守性没有证(10.36)。
+  可选一侧的保守性也已证(`keys/theories/KeysOptionalCons.v`):没有私有名时组合与可选扩展走同样的步,
+  例外是 `ScopedCons` 的三处,以及子 fiber 的在场集合读父 fiber 的选择、与现在可见的不一致时。
 - **分层。** 所有者的正确性(真实对象等于存活层的 `eff`)不证,由对拍检查;"没有声明的层保持原来的次序"已证(`Layer.v` 的 `cchain_free`,13.6);
   组合层吞下观察的异常、补调 `go` 是所有者的义务;装上所有者之前的漂移(base 何时取)未决(LAYERS.md 第 9 节第 1 条)。
 - **带谓词的贡献。** 推导函数已证(`ContribGuard.v`),分析器报出经过否定的环(10.51);`GContrib` 的键卫生一层没做(10.33)。
@@ -2935,6 +2936,7 @@ unstratified tools: x -not-> y -not-> x (by left, right) (also: z)
 | 键 × 可选的合流(13.3) | `keys/theories/KeysOptionalConf.v` | `kocontrol_confluence`、`koselect_confluence` | 组件不 spawn、起点满足 `CInv` 且 fiber 都是根时,两个结束于 quiet 且无失败的执行留下相同的 fiber、相同的基组件(Active 的连同在场选择)、作用域与私有环境、相同的 Active 集合与选择、相同的绑定者与候选,所以解析与平局相同。证法沿用 `ScopedConf` 的秩归纳,目标换成先选在场再选导出的 `bt'` |
 | 键 × 可选的合流,有 spawn(13.3) | `keys/theories/KeysOptionalSpawn.v` | `kospawn_confluence` | spawn 出的组件与反应组件不声明可选名(父组件可以)时,两个结束于 quiet 且无失败的执行,把 Inactive 根的过时在场集合与选择规范化之后在改名下一致:同样的组件(含在场集合与选择)与活跃性、对应的绑定者、≃ 的服务状态、相同的解析与平局。子组件声明可选名时,第一次 begin 会把父 fiber spawn 的组件换成按父 fiber 选择读出的组件,核心的轨迹不变式(`Episode.Corr`)不允许,这一情形见下一行 |
 | 键 × 可选的合流,子组件声明可选名(13.3) | `keys/theories/KeysOptionalSpawnB.v` | `kospawn_confluenceB` | 去掉上一行的要求:子 fiber 第一次 begin 重选在场集合时,轨迹不变式改在基组件上读(`Ext/ProjEpisode.v`),核心引理用在只差反应列表的表上(做法同 `Ext/OptSpawn.v`)。两个结束于 quiet 且无失败的执行,把每个 Inactive fiber 换成下一次 begin 会选的之后在改名下一致,解析与平局相同。不用任何公理 |
+| 可选一侧的保守性(13.3) | `keys/theories/KeysOptionalCons.v` | `kosim`、`ko_back`、`ko_fwd`、`koback_run`、`kofwd_run` | 没有私有名、依赖都是导出名时,组合的基表就是可选扩展的表,两边在 `ScopedCons.R` 下走同样的步。分开的是 `ScopedCons` 的三处,再加子 fiber:它的在场集合读父 fiber 的选择,父 fiber 不声明它的可选名或选择过时时与现在可见的不同。根总是一致;子组件不声明可选名时两个方向沿执行都成立。`ScopedCons.sim` 改为只要较弱的不变式 `KW`。只用函数外延 |
 | 三者组合的合流(13.3) | `keys/theories/KeysTripleConf.v` | `ktspawn_confluence` | 组合的生命周期执行就是 `oprogE None`、`TSpawns` 上 `kostep` 的生命周期执行,所以上一行的结论对它成立;spawn 出的组件与处理器实例都可以声明可选名。反应不在合流里,同核心。只用函数外延 |
 | 没有声明的层的次序(13.3) | `Services/ContribOrder.v`、`Services/Layer.v` | `csort_free`、`cchain_free` | 没有声明要在谁外面的两层,`chain` 排在前面的那个在 `cchain` 里也在外面,有环被打破时也一样 |
 | `reconfigure`(13.3) | `errors/theories/Reconfigure.v` | `reconfigure_outcome`、`reconfigure_agree`、`reconfigure_static`、`unfold_agree` | 选择性替换留下的组件是全部替换的一个排列,经 `Orchestrator.dynamic_agree_perm` 两者的终态在改名下一致,也与在新世界里只插入新版本的冷启动一致;两个世界对程序可能问的请求回答相同时,展开得到同一个核心程序(用了函数外延) |

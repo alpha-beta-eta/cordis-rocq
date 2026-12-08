@@ -25,6 +25,7 @@
 | `theories/KeysOptionalConf.v` | 键 × 可选依赖的控制合流（组件不 spawn，起点的 fiber 都是根）：同样的 fiber 与活跃性、Active 的同样在场集合与选择、同样的键所有者与候选 |
 | `theories/KeysOptionalSpawn.v` | 键 × 可选依赖带 spawn 的合流（spawn 出的组件与反应组件不声明可选名）：规范化 Inactive 根之后在改名下一致，解析与平局相同 |
 | `theories/KeysOptionalSpawnB.v` | 同上，子组件也可以声明可选名：规范化每个 Inactive fiber 之后在改名下一致，解析与平局相同 |
+| `theories/KeysOptionalCons.v` | 可选依赖一侧的保守性：没有私有名时组合与 `Ext/Optional.v` 在对应关系下走同样的步，例外是 `ScopedCons` 的三处与子 fiber 的在场集合两边不一致时 |
 | `theories/KeysTripleConf.v` | 三者组合的合流：组合的生命周期执行就是 `KeysOptional` 的，用上一行的结果 |
 | `theories/KeysIntersect.v` | 与交集生命期的组合：处理器族，反应子 fiber 自己选它没继承到的导出依赖；保持 `WF`；无未解析继承项、处理器不看载荷时就是键的步 |
 | `theories/Examples.v` | 两个实例、导出名并列、更高优先级者胜出、改绑、同一处理器并发触发，均为计算验证 |
