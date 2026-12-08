@@ -294,7 +294,6 @@ module Make (S : Sym.S) = struct
   let rec reads_opt ports k acc =
     match ports with [] -> k (List.rev acc) | (n, p) :: rest -> read_port_opt p (fun v -> reads_opt rest k ((n, v) :: acc))
 
-  (* >>> 以下由 ../dsh/context/gen-program.rkt 生成; 改那里的数据再运行它, 不要手改 *)
   (* dsh-context 0.87.1 宿主半侧的改写 (同 ../racket/dsh.rkt). 原插件每个 inject 回调对应一个子 fiber (part 资源) *)
   let cp = "dsh/context/payload.cjs"
   let ctx_api = "/api/dsh-context/"
@@ -486,9 +485,7 @@ module Make (S : Sym.S) = struct
 
   let context_plugins =
     [ context_version; context_balance; context_recom; context_skills; context_fleet; context_attachment; context_detail; context_delta; context_facts; context_history; context_commands; context_heads; context_sweep; context_backfill; context_backfill_runner; context_snapshot; context_overview; context_prompt; context_plugin ]
-  (* <<< 以上由 ../dsh/context/gen-program.rkt 生成 *)
 
-  (* >>> 以下由 ../dsh/ops/gen-program.rkt 生成; 改那里的数据再运行它, 不要手改 *)
   (* dsh-ops 0.5.5 宿主半侧的改写 (同 ../racket/dsh.rkt). 原插件每个 inject 回调对应一个部件 (part 资源),
      回调里再 inject 的是部件的子部件 (经 opspart 拿到外层部件); 图按平台生成 (Sym.platform) *)
   let op = "dsh/ops/payload.cjs"
@@ -922,7 +919,6 @@ module Make (S : Sym.S) = struct
 
   let ops_plugins =
     [ ops_preset; ops_settings; ops_minimal; ops_standard; ops_standard_discovery; ops_standard_replace; ops_ptc; ops_ops_ptc; ops_cordis; ops_cordis_discovery; ops_cordis_replace ] @ (if Sym.on_platform [ "win32" ] then [ ops_minimal_replace; ops_ptc_replace; ops_ops_ptc_replace; ops_minimal_workspace; ops_minimal_bash; ops_minimal_bash_sandbox; ops_minimal_bash_jobs; ops_minimal_bash_authority; ops_minimal_guidance; ops_standard_workspace; ops_standard_bash; ops_standard_bash_sandbox; ops_standard_bash_jobs; ops_standard_bash_authority; ops_standard_guidance; ops_ptc_workspace; ops_ptc_bash; ops_ptc_bash_sandbox; ops_ptc_bash_jobs; ops_ptc_bash_authority; ops_ptc_guidance; ops_ptc_workspace_2; ops_ops_ptc_workspace; ops_ops_ptc_bash; ops_ops_ptc_bash_sandbox; ops_ops_ptc_bash_jobs; ops_ops_ptc_bash_authority; ops_ops_ptc_guidance; ops_ops_ptc_workspace_2; ops_cordis_workspace; ops_cordis_bash; ops_cordis_bash_sandbox; ops_cordis_bash_jobs; ops_cordis_bash_authority; ops_cordis_guidance ] else []) @ [ ops_plugin ]
-  (* <<< 以上由 ../dsh/ops/gen-program.rkt 生成 *)
 
   (* dsh-token-diet 0.1.0 宿主半侧的改写 (同 ../racket/dsh.rkt). 载体子 fiber: connection 在就用它的 RPC 通道,
      否则退到 webServer 的 prefix 路由; connection 是可选依赖, 出现或消失时只有载体重载 *)

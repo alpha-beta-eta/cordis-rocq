@@ -43,3 +43,17 @@
   #:inject (config tools agents)
   (spawn (tmpl-tool- "solo"))
   (for-literal ([n names]) (spawn (tmpl-tool- n))))
+
+;; (子形式 ...) 对语句块参数逐个展开; literal-join/literal-append 拼成字面量 (叶子语句里与条件里); 顶层的 case-literal
+(define-plugin-template (reader suf (ks ...))
+  #:name (tmpl-reader- suf)
+  #:inject (tools ks ...)
+  (ks <- read ks) ...
+  (put tools (record [name (literal-join "," ks ...)] [run (js "x.js" "run" (record [ks ks] ...))]))
+  (when (eq? (literal-append "a" suf) "aone") (put tools (record [name "w"]))))
+
+(reader one (config))
+(for-literal ([n names])
+  (case-literal n
+    [("beta") (reader beta (config agents))]
+    [else]))

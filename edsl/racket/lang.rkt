@@ -44,7 +44,9 @@
 ;;; 定义的模板); (for-literal ([m 表]) 语句 ...) 对字面量表逐个代入; (case-literal m [(字面量 ...) 语句 ...] ... [else ...])
 ;;; 按字面量选一组语句. 都在展开期做完, 输出里没有模板; 展开出的语句照常过所有检查.
 ;;; (define-plugin-template (t 参数 ...) #:name (片段 ...) 选项与语句 ...) 是插件模板: 顶层的 (t 实参 ...) 展开成
-;;; (define-plugin 拼成的名字 选项与语句 ...); 顶层也可以写 for-literal. (spawn (片段 ...)) 按拼成的名字 spawn.
+;;; (define-plugin 拼成的名字 选项与语句 ...); 顶层也可以写 for-literal 与 case-literal. (spawn (片段 ...)) 按拼成的名字 spawn.
+;;; 模板体里 (子形式 ...) 对其中的语句块参数逐个展开 (同 syntax-rules). (literal-append 片段 ...) 与
+;;; (literal-join 分隔 片段 ...) 是拼成的字符串字面量, 片段是字符串、整数或名字 (取名字的文字).
 
 (require (for-syntax (rename-in racket/base [raise-syntax-error raise-syntax-error0]) racket/list racket/string syntax/parse json racket/runtime-path)
          racket/stxparam "sym.rkt")
@@ -298,7 +300,7 @@
     [_ (when (not (or (pair? (syntax-e v)) (symbol? (syntax-e v))))
          (raise-syntax-error 'put "层的 sig 要写成 record" v))]))
 
-(provide (rename-out [module-begin #%module-begin] [top-for-literal for-literal])
+(provide (rename-out [module-begin #%module-begin] [top-for-literal for-literal] [top-case-literal case-literal])
          define-plugin define-template define-literal define-plugin-template)
 
 ;; 贡献键 (docs/EDSL.md 10.19): 对 EDSL 键的 put 写成 record 字面量时, 检查贡献的字段. tag 由运行时填, 不能写;
@@ -374,6 +376,7 @@
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
   (define reserved '(read read? ext entry put provide spawn on each resource when if fail platform-case
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
+                     literal-append literal-join
                      field record list present? js eq? not else <-))
   (define (check-name! who n)
     (when (memq (syntax-e n) reserved)
@@ -395,28 +398,73 @@
         ""))
   ;; 代入: env 是 ((参数 . (one . 语法)) | (参数 . (many . 语法列表)) ...), 参数按 bound-identifier=? 认;
   ;; tag 不是 #f 时, 不是代入进来的每个节点都带上展开栈
+  ;; 子形式后面跟 ... 时 (同 syntax-rules): 子形式里出现的语句块参数要一样长, 第 i 次展开把它们都换成第 i 项
   (define (subst stx env tag)
-    (define (look id) (for/first ([b env] #:when (bound-identifier=? (car b) id)) (cdr b)))
+    (define (look env id) (for/first ([b env] #:when (bound-identifier=? (car b) id)) (cdr b)))
     (define (mark s) (if tag (syntax-property s 'edsl-tmpl tag) s))
-    (let loop ([s stx])
+    (define (ellipsis? s) (and (identifier? s) (eq? (syntax-e s) '...)))
+    ;; s 里出现的语句块参数: ((参数 . 实参列表) ...)
+    (define (blocks-in env s)
+      (let collect ([s s] [acc '()])
+        (cond
+          [(identifier? s)
+           (define b (look env s))
+           (if (and b (eq? (car b) 'many) (not (assoc s acc bound-identifier=?))) (cons (cons s (cdr b)) acc) acc)]
+          [(syntax->list s) => (λ (l) (for/fold ([acc acc]) ([x l]) (collect x acc)))]
+          [else acc])))
+    (let loop ([s stx] [env env])
       (cond
         [(identifier? s)
-         (define b (look s))
+         (define b (look env s))
          (cond [(not b) (mark s)]
                [(eq? (car b) 'one) (cdr b)]
-               [else (raise-syntax-error 'define-template (format "语句块参数 ~a 要写成 ~a ..." (syntax-e s) (syntax-e s)) s)])]
+               [else (raise-syntax-error 'define-template (format "语句块参数 ~a 要写成 ~a ... (或写在后面跟 ... 的子形式里)" (syntax-e s) (syntax-e s)) s)])]
         [(syntax->list s)
          => (λ (l)
               (define out
                 (let walk ([l l])
                   (cond
                     [(null? l) '()]
-                    [(and (identifier? (car l)) (pair? (cdr l)) (identifier? (cadr l)) (eq? (syntax-e (cadr l)) '...)
-                          (let ([b (look (car l))]) (and b (eq? (car b) 'many) b)))
-                     => (λ (b) (append (cdr b) (walk (cddr l))))]
-                    [else (cons (loop (car l)) (walk (cdr l)))])))
+                    [(and (pair? (cdr l)) (ellipsis? (cadr l)))
+                     (define bs (reverse (blocks-in env (car l))))
+                     (cond
+                       [(null? bs) (cons (loop (car l) env) (walk (cdr l)))]
+                       [else
+                        (define n (length (cdar bs)))
+                        (for ([b bs])
+                          (unless (= (length (cdr b)) n)
+                            (raise-syntax-error 'define-template
+                                                (format "语句块参数 ~a 与 ~a 在同一个 ... 里, 实参要一样长 (~a 与 ~a 项)"
+                                                        (syntax-e (car (car bs))) (syntax-e (car b)) n (length (cdr b)))
+                                                (car l))))
+                        (append (for/list ([i n])
+                                  (loop (car l) (append (for/list ([b bs]) (cons (car b) (cons 'one (list-ref (cdr b) i)))) env)))
+                                (walk (cddr l)))])]
+                    [else (cons (loop (car l) env) (walk (cdr l)))])))
               (mark (datum->syntax s out s s)))]
         [else (mark s)])))
+  ;; (literal-append 片段 ...) 与 (literal-join 分隔 片段 ...) -> 字符串字面量 (s 里各处都折起来)
+  (define (literal-piece who p)
+    (define d (syntax-e p))
+    (cond [(string? d) d]
+          [(exact-integer? d) (number->string d)]
+          [(symbol? d) (symbol->string d)]
+          [else (raise-syntax-error who "片段要是字符串、整数或名字 (生成时的字面量)" p)]))
+  (define (fold-literals s)
+    (cond
+      [(syntax->list s)
+       => (λ (l)
+            (define l2 (map fold-literals l))
+            (define h (and (pair? l2) (identifier? (car l2)) (syntax-e (car l2))))
+            (case h
+              [(literal-append)
+               (datum->syntax s (apply string-append (for/list ([p (cdr l2)]) (literal-piece h p))) s s)]
+              [(literal-join)
+               (unless (and (pair? (cdr l2)) (string? (syntax-e (cadr l2))))
+                 (raise-syntax-error h "要写成 (literal-join 分隔的字符串 片段 ...)" s))
+               (datum->syntax s (string-join (for/list ([p (cddr l2)]) (literal-piece h p)) (syntax-e (cadr l2))) s s)]
+              [else (datum->syntax s l2 s s)]))]
+      [else s]))
   ;; 模板调用 call = (t a ...) -> 展开出的语句列表
   (define (expand-template T call)
     (define parts (syntax->list call))
@@ -519,6 +567,23 @@
      (with-syntax ([pos (syntax-position stx)] [line (syntax-line stx)])
        #'(define-syntax name (ptmpl 'name 'pos 'line (quote-syntax (p ...)) (quote-syntax frags) (quote-syntax (rest ...)))))]))
 
+;; 顶层的 case-literal: 按字面量选一组顶层形式
+(define-syntax (top-case-literal stx)
+  (syntax-parse stx
+    [(_ v c ...)
+     (unless (literal? (syntax-e #'v))
+       (raise-syntax-error 'case-literal "要选的不是字面量: 只能按生成时的字面量 (for-literal 的变量、模板的实参) 选" #'v))
+     (define chosen
+       (for/or ([c (syntax->list #'(c ...))])
+         (syntax-parse c
+           #:datum-literals (else)
+           [(else f ...) (syntax->list #'(f ...))]
+           [((l ...) f ...)
+            (and (member (syntax-e #'v) (map syntax-e (syntax->list #'(l ...)))) (syntax->list #'(f ...)))])))
+     (unless chosen
+       (raise-syntax-error 'case-literal (format "~s 没有匹配的子句, 也没有 else" (syntax-e #'v)) #'v))
+     (with-syntax ([(f* ...) chosen]) #'(begin f* ...))]))
+
 ;; 顶层的 for-literal: 对每个字面量代入, 展开成顶层形式 (插件、插件模板的调用)
 (define-syntax (top-for-literal stx)
   (syntax-parse stx
@@ -614,11 +679,20 @@
 (define-syntax (stmts stx)
   (syntax-parse stx
     [(_) #'(stmts1)]
-    [(_ s rest ...)
-     (define loc (loc-of #'s))
-     (if loc
-         (with-syntax ([loc loc]) #'(at/r 'loc (stmts1 s rest ...)))
-         #'(stmts1 s rest ...))]))
+    [(_ s0 rest ...)
+     (define loc (loc-of #'s0))
+     ;; 叶子语句 (put、provide、resource、ext) 里不再有生成时的代入, 先把 literal-append/literal-join 折成字面量,
+     ;; 端口形状等检查看到的就是字面量
+     (define leaf?
+       (syntax-parse #'s0
+         #:datum-literals (put provide resource <- ext)
+         [((~or put provide resource) . _) #t]
+         [(_ <- (~or resource ext) . _) #t]
+         [_ #f]))
+     (with-syntax ([s (if leaf? (fold-literals #'s0) #'s0)])
+       (if loc
+           (with-syntax ([loc loc]) #'(at/r 'loc (stmts1 s rest ...)))
+           #'(stmts1 s rest ...)))]))
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
@@ -738,7 +812,8 @@
 ;; 表达式 -> repr. 变量只能是 <- 或 on 绑定的 repr.
 (define-syntax (expr stx)
   (syntax-parse stx
-    #:datum-literals (field record present? js eq? not list)
+    #:datum-literals (field record present? js eq? not list literal-append literal-join)
+    [(_ (~and e ((~or literal-append literal-join) . _))) (with-syntax ([v (fold-literals #'e)]) #'(lit/r 'v))]
     [(_ v:str) #'(lit/r 'v)]
     [(_ v:exact-integer) #'(lit/r 'v)]
     [(_ v:boolean) #'(lit/r 'v)]

@@ -1854,7 +1854,8 @@ Linux);12 个提示段相同;停用后什么都不剩;诊断为空。段名被�
 运行;读到的服务都声明了;`jobs` 换实例只有五个 `[jobs]` 嵌套部件重载,外层的会话 Bash 与别的部件不动;卸载时嵌套部件
 先于外层清理,无残留。两个测试共用的桩宿主抽到 `test/fixtures/ops-host.mjs`。
 
-**程序由数据生成。** 两个改写的部件几乎一样,只差依赖、登记的东西与平台:dsh-context 18 个,dsh-ops 在 Windows 上 46 个,
+**程序由数据生成。**(2026-12-08 起不再生成:Racket 版改用插件模板写,OCaml 版本来就是函数加数据,两个生成器退役,
+见 10.50 的第 3 步。下面是当时的做法。)两个改写的部件几乎一样,只差依赖、登记的东西与平台:dsh-context 18 个,dsh-ops 在 Windows 上 46 个,
 两版前端各写一遍。这些程序由 `edsl/dsh/context/gen-program.rkt` 与 `edsl/dsh/ops/gen-program.rkt` 生成,数据是量出来的
 结构(每个部件的所在子插件、依赖、第几个、可选依赖、登记的事件与段、平台,外层的 inject 清单),写成 S 表达式。生成的
 段落在 `racket/dsh.rkt` 与 `ocaml/dsh_plugins.ml` 里用整行的标记圈出,标记之间整段属于生成器(共用部分在
@@ -2698,14 +2699,14 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
 循环、`case-literal` 选不是字面量的值、模板体里写 Racket(`displayln`)、实参个数不对、展开出未声明的键、体里用了
 不是参数的变量、模板当实参传。
 
-**有意不做的。** 不开放 `define-syntax` 与生成时的 Racket 计算(只计划给插件名的拼接一种,见下);模板不能当参数
+**有意不做的。** 不开放 `define-syntax` 与生成时的 Racket 计算(只有拼接:插件名,以及第 3 步的字符串字面量);模板不能当参数
 传,没有高阶模板。需要更多时先看实际的程序缺什么。
 
 **步骤。**
 1. 语句模板、字面量表、`for-literal`、`case-literal`;dsh-ops 外层 `each` 里按模式获取 `cover` 的那几行改用它们写。
 2. 插件模板:`define-plugin-template`,插件名由片段拼接(`#:name (edsl-ops- 片段)`),顶层的 `for-literal` 展开出
    多个插件。
-3. 用插件模板改写 dsh-context 与 dsh-ops 的生成段落,退役两个 `gen-program.rkt`(数据表搬进 `define-literal`)。
+3. 用插件模板改写 dsh-context 与 dsh-ops 的生成段落,退役两个 `gen-program.rkt`。
 
 **第 1 步。** `lang.rkt` 的模块顶层接受 `define-template` 与 `define-literal`(展开成 `define-syntax`,值是展开期的
 记录),语句里认模板调用、`for-literal`、`case-literal`。代入是自己写的语法遍历:模板体先加一个新的宏作用域(卫生),
@@ -2744,6 +2745,37 @@ check.sh 比较两者的 AST、分析、JS,逐字相同;`with.js` 的 source map
 展开出三个插件、`spawn` 拼成的名字;`tmpl/hand.rkt` 照样手写,输出逐字相同。`test/sourcemap.js` 认插件头指向模板
 调用。反例多五个:`bad/tmpl-plugin-body.rkt`、`tmpl-stmt-top.rkt`、`tmpl-plugin-later.rkt`、`tmpl-name.rkt`、
 `tmpl-dup-name.rkt`。
+
+**第 3 步。** dsh-context 与 dsh-ops 的 Racket 程序改用模板写,两个 `gen-program.rkt` 与共用的 `gen-region.rkt` 删掉,
+`racket/dsh.rkt` 与 `ocaml/dsh_plugins.ml` 里不再有生成段落的标记。两个平台的 AST、分析、JS 与改写前逐字相同,只有
+source map 变了;`racket/dsh.rkt` 少了约 790 行。
+
+- dsh-context:十八个子 fiber 是两个插件模板的调用,一次调用一行,次序即原插件 inject 的次序,实参是名字后缀、回调的
+  序号、依赖、可选依赖、路由的末段、提示段(`context-part`);只获取资源、不登记什么的两个是 `context-quiet`。外层
+  `edsl-context` 只有一个,照原样写。
+- dsh-ops:部件按家族写成插件模板:文件工具与工具发现(`ops-native`)、ptc 两个模式(`ops-ptc-mode`)、替换官方工具
+  (`ops-replace` 两个平台都有,`k` 在 Linux 与 Windows 上不同,用 `platform-case`;`ops-replace-win` 只在 Windows 上),
+  共用的体是语句模板 `replace-part`;一个监听器是语句模板 `listen`。Windows 上每个 consumer 的 Bash 一组是顶层的
+  `for-literal` 对模式表展开:工作区准备、会话 Bash、它的三个子部件、提示段,ptc 与 ops-ptc 多一个工作区准备
+  (顶层的 `case-literal`)。预设、运行时设置与外层各只有一个,照原样写。`platform-case` 选完不留痕迹,所以模板体里
+  用它与原来只在变化的部件里用,输出相同。
+- OCaml 版本来就是函数(`context_child`、`ops_part`)加数据,标记去掉之后照常手写。两版一致仍靠输出逐字比较。
+
+为此语言多了三样,都只在生成时:
+- 模板体里 `(子形式 ...)` 对子形式里的语句块参数逐个展开(同 `syntax-rules`),同一个 `...` 里的参数要一样长:
+  `(deps <- read deps) ...`、`(record [deps deps] ...)`。依赖的变量就用依赖的名字(卫生保证它不与模板自己的变量冲突)。
+- 拼成的字符串字面量 `(literal-append 片段 ...)` 与 `(literal-join 分隔 片段 ...)`,片段是字符串、整数或名字(取名字
+  的文字):`(literal-join "," deps ...)` 是依赖组,`(literal-append "consumer-" mode)` 是 owner。叶子语句(`put`、
+  `provide`、`resource`、`ext`)展开时先折成字面量,端口形状等检查看到的就是字面量;别处(条件)在表达式里折。片段
+  不是生成时的字面量(如 `(field c x)`)即报错。名字片段取文字,不是变量的值:拼出来的总是字面量,读不到运行时的值。
+- 顶层的 `case-literal`,同语句里的。
+
+外层的 injects 清单(每个部件的 owner 与依赖组,按平台)仍照原样写在外层,与部件的调用重复;原来生成器从同一张表
+算出两者。两边不一致时引擎在获取时核对失败,测试里也会失败,所以没有为了消掉这处重复再加形式(要的是生成时对
+调用的列表做遍历,即模板能当数据传)。
+
+测试:`tmpl/with.rkt` 多了 `reader` 模板(`(子形式 ...)`、两种拼接、条件里的拼接、顶层 `case-literal`),`hand.rkt`
+照样手写;反例 `bad/tmpl-ellipsis.rkt`(同一个 `...` 里长度不同)、`bad/tmpl-append.rkt`(拼运行时的值)。
 
 dsh-ops 的生成器改为输出
 ```racket

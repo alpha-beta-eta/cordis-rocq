@@ -41,3 +41,15 @@
   (spawn tmpl-tool-alpha)
   (spawn tmpl-tool-beta)
   (spawn tmpl-tool-gamma))
+
+(define-plugin tmpl-reader-one
+  #:inject (tools config)
+  (c <- read config)
+  (put tools (record [name "config"] [run (js "x.js" "run" (record [config c]))]))
+  (when (eq? "aone" "aone") (put tools (record [name "w"]))))
+(define-plugin tmpl-reader-beta
+  #:inject (tools config agents)
+  (c <- read config)
+  (a <- read agents)
+  (put tools (record [name "config,agents"] [run (js "x.js" "run" (record [config c] [agents a]))]))
+  (when (eq? "abeta" "aone") (put tools (record [name "w"]))))
