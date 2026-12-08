@@ -1090,18 +1090,35 @@ Section ProjEpisode.
       rewrite Hi1, Hi2; rewrite Eev in Hf1; congruence.
   Qed.
 
-  Lemma corr_stepB la lb (γa γb : State) r :
-    FinalSB γa -> FinalSB γb -> RootsMatchB la lb γa γb -> FillAt γa γb r ->
+  (** Roots matched by a relation [Q] on their components, and the two
+      ways the caller fills in a component: matched roots, and children of
+      parents with the same component and with the same base. *)
+  Definition RootsMatchG (Q : C -> C -> Prop) (la lb : nat -> nat) (γa γb : State) : Prop :=
+    forall n fa, fibers γa n = Some fa -> parent fa = None ->
+      exists nb fb, fibers γb nb = Some fb /\ parent fb = None /\ lb nb = la n /\ Q (fcomp fb) (fcomp fa).
+
+  Definition FillRootAt (Q : C -> C -> Prop) (γa γb : State) (r : nat) : Prop :=
+    forall na fa nb fb, fibers γa na = Some fa -> fibers γb nb = Some fb ->
+      parent fa = None -> parent fb = None -> Q (fcomp fb) (fcomp fa) -> rank (fcomp fa) <= r -> fcomp fb = fcomp fa.
+
+  Definition FillChildAt (γa γb : State) (r : nat) : Prop :=
+    forall na fa pa fpa nb fb pb fpb,
+      fibers γa na = Some fa -> parent fa = Some pa -> fibers γa pa = Some fpa ->
+      fibers γb nb = Some fb -> parent fb = Some pb -> fibers γb pb = Some fpb -> fcomp fpb = fcomp fpa ->
+      bse (fcomp fb) = bse (fcomp fa) -> rank (fcomp fa) <= r -> fcomp fb = fcomp fa.
+
+  Lemma corr_stepG Q la lb (γa γb : State) r :
+    FinalSB γa -> FinalSB γb -> RootsMatchG Q la lb γa γb -> FillRootAt Q γa γb r -> FillChildAt γa γb r ->
     CorrespB la lb γa γb r -> CorrespB lb la γb γa r -> CorrespB la lb γa γb (Datatypes.S r).
   Proof.
-    intros Fa Fb RM FL IHab IHba x na fa CNa Ha Hr.
+    intros Fa Fb RM FR FC IHab IHba x na fa CNa Ha Hr.
     assert (Hr' : rank (fcomp fa) <= r) by lia.
     pose proof (pb_s _ (proj1 (proj1 Fb))) as SIb.
     assert (Find : exists nb fb, CN lb γb nb x /\ fibers γb nb = Some fb /\ fcomp fb = fcomp fa).
     { inversion CNa as [n f Hn Hp|n f p fp y j Hn Hp Hfp Hy Hj]; subst; rewrite Ha in Hn; injection Hn as <-.
       - destruct (RM na fa Ha Hp) as (nb & fb & Hfb & Hpb & Hl & Hcb).
         exists nb, fb; split; [rewrite <- Hl; exact (cn_root lb γb nb fb Hfb Hpb)|].
-        split; [exact Hfb | exact (FL na fa nb fb Ha Hfb Hcb Hr')].
+        split; [exact Hfb | exact (FR na fa nb fb Ha Hfb Hp Hpb Hcb Hr')].
       - destruct (final_fiberB γa p fp (proj1 Fa) Hfp) as [E|(accp & wp & evp & Lp & Tp & Cp)].
         { unfold SpawnAt in Hj; rewrite E in Hj; cbn in Hj; destruct j; discriminate. }
         unfold SpawnAt in Hj; rewrite Lp in Hj; cbn [acc_of] in Hj.
@@ -1125,11 +1142,21 @@ Section ProjEpisode.
           [rewrite Lpb in E; discriminate|].
         pose proof (t_so K_eq_dec Σ prog Kb γb (c0_t K_eq_dec Σ prog Kb γb (s_c _ SIb)) pb fpb nb fb Hfpb
                       (proj1 (in_spawns _ _) Inb) Hfb) as Hpar.
-        exists nb, fb; split; [|split; [exact Hfb | exact (FL na fa nb fb Ha Hfb (eq_trans (Hcb fb Hfb) (eq_sym Ec)) Hr')]].
+        exists nb, fb; split; [|split; [exact Hfb | exact (FC na fa p fp nb fb pb fpb Ha Hp Hfp Hfb Hpar Hfpb Hcpb
+                                                    (eq_trans (Hcb fb Hfb) (eq_sym Ec)) Hr')]].
         apply (cn_child lb γb nb fb pb fpb y j Hfb Hpar Hfpb CNpb); unfold SpawnAt; rewrite Lpb; exact Hnb. }
     destruct Find as (nb & fb & CNb & Hb & Hc).
     destruct (corr_pairB la lb γa γb r na fa nb fb Fa Fb IHab IHba Ha Hb Hc Hr') as [Hact Htr].
     exists nb, fb; auto.
+  Qed.
+
+  Lemma corr_stepB la lb (γa γb : State) r :
+    FinalSB γa -> FinalSB γb -> RootsMatchB la lb γa γb -> FillAt γa γb r ->
+    CorrespB la lb γa γb r -> CorrespB lb la γb γa r -> CorrespB la lb γa γb (Datatypes.S r).
+  Proof.
+    intros Fa Fb RM FL; apply (corr_stepG (fun x y => bse x = bse y)); [exact Fa | exact Fb | exact RM | |].
+    - intros na fa nb fb Ha Hb _ _ E Hr; exact (FL na fa nb fb Ha Hb E Hr).
+    - intros na fa _ _ nb fb _ _ Ha _ _ Hb _ _ _ E Hr; exact (FL na fa nb fb Ha Hb E Hr).
   Qed.
 
   Lemma corresp_allB l1 l2 (γ1 γ2 : State) :
@@ -1144,17 +1171,29 @@ Section ProjEpisode.
              | exact (corr_stepB l2 l1 γ2 γ1 r F2 F1 R21 F21 IH21 IH12)].
   Qed.
 
+  Lemma corresp_allG Q l1 l2 (γ1 γ2 : State) :
+    FinalSB γ1 -> FinalSB γ2 -> RootsMatchG Q l1 l2 γ1 γ2 -> RootsMatchG Q l2 l1 γ2 γ1 ->
+    (forall r, CorrespB l1 l2 γ1 γ2 r -> CorrespB l2 l1 γ2 γ1 r ->
+       FillRootAt Q γ1 γ2 r /\ FillRootAt Q γ2 γ1 r /\ FillChildAt γ1 γ2 r /\ FillChildAt γ2 γ1 r) ->
+    forall r, CorrespB l1 l2 γ1 γ2 r /\ CorrespB l2 l1 γ2 γ1 r.
+  Proof.
+    intros F1 F2 R12 R21 FL r; induction r as [|r [IH12 IH21]].
+    - split; intros x na fa _ _ Hr; lia.
+    - destruct (FL r IH12 IH21) as (F12 & F21 & G12 & G21).
+      split; [exact (corr_stepG Q l1 l2 γ1 γ2 r F1 F2 R12 F12 G12 IH12 IH21)
+             | exact (corr_stepG Q l2 l1 γ2 γ1 r F2 F1 R21 F21 G21 IH21 IH12)].
+  Qed.
+
   (** ** Two final states with matching roots agree up to renaming *)
-  Theorem final_agreeB l1 l2 (γ1 γ2 : State) :
+  (** Correspondence at every rank gives agreement. *)
+  Lemma final_agree_corr l1 l2 (γ1 γ2 : State) :
     FinalSB γ1 -> FinalSB γ2 -> RootInj l1 γ1 -> RootInj l2 γ2 ->
-    RootsMatchB l1 l2 γ1 γ2 -> RootsMatchB l2 l1 γ2 γ1 ->
-    (forall r, CorrespB l1 l2 γ1 γ2 r -> CorrespB l2 l1 γ2 γ1 r -> FillAt γ1 γ2 r /\ FillAt γ2 γ1 r) ->
+    CorrespB l1 l2 γ1 γ2 (Datatypes.S Rb) -> CorrespB l2 l1 γ2 γ1 (Datatypes.S Rb) ->
     AgreeL l1 l2 γ1 γ2.
   Proof.
-    intros F1 F2 RI1 RI2 RM12 RM21 FL; unfold AgreeL.
+    intros F1 F2 RI1 RI2 C12 C21; unfold AgreeL.
     pose proof (proj2 F1) as S1; pose proof (proj2 F2) as S2.
     pose proof (proj1 (proj1 F1)) as P1; pose proof (proj1 (proj1 F2)) as P2.
-    destruct (corresp_allB l1 l2 γ1 γ2 F1 F2 RM12 RM21 FL (Datatypes.S Rb)) as [C12 C21].
     assert (Hr : forall c, rank c < Datatypes.S Rb) by (intros c; pose proof (Hbnd c); lia).
     pose proof (pb_s _ P1) as SI1; pose proof (pb_s _ P2) as SI2.
     pose proof (sinv_wf γ1 SI1) as W1; pose proof (sinv_wf γ2 SI2) as W2.
@@ -1246,6 +1285,31 @@ Section ProjEpisode.
                   (blocks_cross γ1 k _ SI1 (seq_NoDup _ _)) EM X1 X2) as Es.
     transitivity s1; [exact E1|]; transitivity x1; [exact Ex1|]; transitivity x2; [exact Es|].
     transitivity s2; symmetry; assumption.
+  Qed.
+
+
+  Theorem final_agreeB l1 l2 (γ1 γ2 : State) :
+    FinalSB γ1 -> FinalSB γ2 -> RootInj l1 γ1 -> RootInj l2 γ2 ->
+    RootsMatchB l1 l2 γ1 γ2 -> RootsMatchB l2 l1 γ2 γ1 ->
+    (forall r, CorrespB l1 l2 γ1 γ2 r -> CorrespB l2 l1 γ2 γ1 r -> FillAt γ1 γ2 r /\ FillAt γ2 γ1 r) ->
+    AgreeL l1 l2 γ1 γ2.
+  Proof.
+    intros F1 F2 RI1 RI2 RM12 RM21 FL.
+    destruct (corresp_allB l1 l2 γ1 γ2 F1 F2 RM12 RM21 FL (Datatypes.S Rb)) as [C12 C21].
+    exact (final_agree_corr l1 l2 γ1 γ2 F1 F2 RI1 RI2 C12 C21).
+  Qed.
+
+  (** Roots matched by [Q]; the caller fills in components. *)
+  Theorem final_agreeG Q l1 l2 (γ1 γ2 : State) :
+    FinalSB γ1 -> FinalSB γ2 -> RootInj l1 γ1 -> RootInj l2 γ2 ->
+    RootsMatchG Q l1 l2 γ1 γ2 -> RootsMatchG Q l2 l1 γ2 γ1 ->
+    (forall r, CorrespB l1 l2 γ1 γ2 r -> CorrespB l2 l1 γ2 γ1 r ->
+       FillRootAt Q γ1 γ2 r /\ FillRootAt Q γ2 γ1 r /\ FillChildAt γ1 γ2 r /\ FillChildAt γ2 γ1 r) ->
+    AgreeL l1 l2 γ1 γ2.
+  Proof.
+    intros F1 F2 RI1 RI2 RM12 RM21 FL.
+    destruct (corresp_allG Q l1 l2 γ1 γ2 F1 F2 RM12 RM21 FL (Datatypes.S Rb)) as [C12 C21].
+    exact (final_agree_corr l1 l2 γ1 γ2 F1 F2 RI1 RI2 C12 C21).
   Qed.
 
 End ProjEpisode.

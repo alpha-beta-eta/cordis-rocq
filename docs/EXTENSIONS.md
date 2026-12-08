@@ -200,7 +200,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 1. **按基组件读的轨迹不变式** (`Ext/ProjEpisode.v`)。把核心中 `EPInv`、`PInv` 及用到它们的合流部分照抄一份,唯一的改动是把 `Corr` 读在投影状态上 (`proj`:每个 fiber 的组件换成它的基 `bse c`,这里 bse (c, S) = (c, [])),spawn 事件于是只和子 fiber 的基组件比较。这份照抄对任意组件类型与 `bse` 成立,只要 spawn 目标是它自己的基 (`Hbse`)、`bse` 不改变秩 (`Hbse_rank`);`bse` 取恒等时它就是核心。内容:
    - `PInvB` 沿表的每一步保持 (`pinv_stepB`),证明是核心的;名字保留基组件 (`NamesFixedB`)。
    - 核心的 `SpawnConf.sl_step`、`rk_step`、`Dynamic.sl_insert`、`sl_dispose` 要求 `PInv`,实际只用 `SInv`,这里改成只要 `SInv` (`sl_stepS`、`rk_stepS`、`sl_insertS`、`sl_disposeS`)。
-   - 终态 (`final_fiberB`、`final_itemsB`、`final_blocksB`) 与秩归纳 (`corr_pairB`、`corr_stepB`、`final_agreeB`)。两个对应的 fiber 起初只知道基组件相同;它们的组件相同,由调用者在每个秩上、凭更低秩上的对应给出 (`FillAt`)。
+   - 终态 (`final_fiberB`、`final_itemsB`、`final_blocksB`) 与秩归纳 (`corr_pairB`、`corr_stepB`、`final_agreeB`)。两个对应的 fiber 起初只知道基组件相同;它们的组件相同,由调用者在每个秩上、凭更低秩上的对应给出 (`FillAt`)。一般形式 `final_agreeG` 把根的配对 (`RootsMatchG`) 与补上组件的两步 (根的 `FillRootAt`、子 fiber 的 `FillChildAt`) 都作为参数,`final_agreeB` 是它的特例;键 × 可选的合流 (`keys/theories/KeysOptionalSpawnB.v`) 用的是一般形式,根按基组件第一个分量、作用域、私有环境与 tick 配对。
 2. **只差处理器列表的表。** 在状态 γ 上,核心引理用于表 `TG [γ]`:它就是 `prog'`,只在处理器列表里加上 γ 中现有子 fiber 的组件 (同 `OptProgress.progG`)。这张表满足核心的 `Inv2`。
    - 除 `O-React` 外没有规则读处理器列表,所以它与 `prog'` 走相同的步 (`step_tbl`)。
    - 不变式也不读处理器列表,两张这样的表之间可以转换 (`sinv_conv`、`tr_conv`、`corr_conv`)。

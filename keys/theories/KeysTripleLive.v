@@ -25,9 +25,8 @@
       [KeysOptionalLive.kosettled]; [TLinked] gives the static obligation
       [OSub].
 
-    Confluence is not covered: the intersection extension does not cover
-    it, and neither does [KeysOptionalLive]. Nothing in the core imports
-    this file. *)
+    Confluence of lifecycle runs is in [KeysTripleConf.v]. Nothing in the
+    core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool.
 From Cordis Require Import Prelude Service Calculus Preservation Progress Termination CatalogExtension.

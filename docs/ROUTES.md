@@ -149,8 +149,9 @@
 - 12-07：实例条目 `(v <- entry)`（EDSL.md 10.49）：`each` 与 `on #:scope` 的子 fiber 读所在实例的条目，两版前端、rt.js、适配层都有；宿主作用域的条目由宿主描述（dsh 的 agent 是 `{ preset }`），条目变了子 fiber 按新值重挂。演算不用改：它就是对条目键这个依赖的 `Read`。dsh-ops 的"哪个 agent 归哪个模式"搬进外层的 `each agent`，原插件的门照程序的覆盖表判断；挂的机制仍是载荷。
 - 12-08：生成时的抽象（EDSL.md 10.50）的第 1 步：语句模板 `define-template`、字面量表 `define-literal`、`for-literal`、`case-literal`，只在 Racket 前端（OCaml 前端用普通函数）。模板按语法代入、卫生、不许递归，展开完照常检查，输出里没有模板；报错附上展开栈。dsh-ops 外层 `each` 按模式获取 cover 的几行改用它们写，输出逐字不变。第 2 步：插件模板 `define-plugin-template`（名字由片段拼成，选项与依赖列表也能代入），顶层 `for-literal`，`spawn` 拼成的名字。第 3 步：dsh-context 与 dsh-ops 的 Racket 程序改用模板写（语言多了 `(子形式 ...)`、拼成的字符串字面量、顶层 `case-literal`），两个生成器退役，输出逐字不变，`dsh.rkt` 少约 790 行。
 - 12-08：分析器报出经过否定的环（EDSL.md 10.51）：链接期按 `rt.js` 同一个算法对静态可见的贡献分层，每个见证环报一行注意（`unstratified` 是值，不是错误）；两版前端相同；新的一组插件 `guards` 与 `test/guards.js`，报出的名字在运行时恰好读作 `unstratified`。
+- 12-08：键 × 可选与三者组合的合流（keys/DESIGN.md 第 7 节）：`KeysOptionalSpawnB.v` 去掉子组件不声明可选名的限制，轨迹不变式改在基组件上读，核心引理用在只差反应列表的表上，`Ext/ProjEpisode.v` 的秩归纳拆出一般形式 `final_agreeG`；`KeysTripleConf.v` 把三者组合的生命周期执行化成 `KeysOptional` 的，直接得到合流。前者不用公理，后者只用函数外延。
 - 剩下的：
-  - 键 × 可选与三者组合的合流，可选一侧的保守性；`GContrib` 的键卫生一层；
+  - 可选一侧的保守性；`GContrib` 的键卫生一层；
   - dsh-ops 按开关拆开的键：模式开关是 volatile 的，原插件本身不听更新，要先在真实宿主上量关掉模式时的结构与改开关后的行为；
   - dsh 宿主与非 EDSL 插件能否接受 lockdown，本仓库测不了。
 - 演算执行这个解释：被 rt.js 与抽取的 `step` 的逐步对拍取代，不再做。

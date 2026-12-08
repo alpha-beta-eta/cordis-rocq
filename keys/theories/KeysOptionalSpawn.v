@@ -19,7 +19,7 @@
     holds along the run as for the keys extension alone. With optional
     names on children, a child's first begin replaces the component its
     parent spawned by one read off the parent's selection, which that
-    invariant does not allow; this case is not covered.
+    invariant does not allow; that case is [KeysOptionalSpawnB.v].
 
     What the proof changes in [ScopedSpawn]'s:
     - A root's re-choice of presence changes its base component (the

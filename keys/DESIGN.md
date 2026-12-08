@@ -567,13 +567,38 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | `corr_stepO`、`final_agreeO` | 按秩归纳：对应的根先由更低秩的导出者得到相同的在场集合，再得到相同的选择 |
 | `kospawn_confluence` | 两个结束于 quiet 且无失败的执行，`onorm` 之后在改名下一致（同样的组件与活跃性、对应的绑定者、≃ 的服务状态），每个导出名解析相同、平局相同 |
 
+`KeysOptionalSpawnB.v`（不用任何公理，2026-12-08）：去掉 `ONoOpt`，子组件也可以声明可选名。子 fiber 第一次 begin 时
+`orecomp` 把父 fiber spawn 的 `(c, [])` 换成按父 fiber 的选择读出的 `(c, S)`，选择也跟着继承，核心有两处精确的检查不再成立，
+做法同 `Ext/OptSpawn.v`：
+
+- `Progress.SpawnProv`（子 fiber 的组件是父 fiber 的程序 spawn 的或是反应组件）：每个状态 `γ` 上把核心引理用在表
+  `TG [γ]` 上，它只在反应列表上与键的程序不同，加进 `γ` 里子 fiber 的组件（`kidsX`）；生命周期规则不读反应列表。秩沿它照样
+  上升，因为子 fiber 的基是父 fiber 的基 spawn 的（`OSpawnProv`）。
+- `Episode.Corr` 的 `co_spawn` 一项（子 fiber 的组件就是轨迹里的 spawn 事件）：轨迹不变式改在基组件上读
+  （`Ext/ProjEpisode.v`），`bse` 去掉可选名的在场集合与选择。
+
+终态上每个 Inactive fiber 都规范化（`onormB`）：根重选在场集合与选择，子 fiber 重选在场集合（选择跟着父 fiber，而父 fiber
+的选择是当前的）。这之后每个 fiber 的组件由它的基、父 fiber 的组件、以及导出者秩更低的名字上的 `select` 决定。
+
+| 定理 | 内容 |
+|---|---|
+| `oib_rf`、`oib_kostep`、`kolrun_invB` | 不变式 `OIB`（`TG [γ]` 上的 `PInvB`、`SLInv`、`OKInv`）沿生命周期步保持，重选 Inactive fiber 的在场集合与选择也保持 |
+| `final_onormB`、`efresh_onormB`、`si_onormB` | quiet 且无失败的状态 `onormB` 之后是基组件意义下的终态，每个 fiber 的在场集合与选择当前，子 fiber 的选择是父 fiber 的继承 |
+| `fill_root`、`fill_child`、`roots_matchB` | 秩归纳的两步：对应的根（基组件第一个分量、作用域、私有环境、tick 相同）由更低秩的对应得到相同的在场集合与选择；组件相同的父 fiber 下基相同的子 fiber 组件相同 |
+| `kospawn_confluenceB`、`kospawn_confluenceB_init` | 两个结束于 quiet 且无失败的执行，`onormB` 之后在改名下一致，每个导出名解析相同、平局相同 |
+
+核心一侧（`Ext/ProjEpisode.v`）把秩归纳拆出一个一般形式 `final_agreeG`：根怎样配对（`RootsMatchG`）、配对的根与子 fiber 怎样
+补上组件（`FillRootAt`、`FillChildAt`）都作为参数，原来的 `final_agreeB` 是它的特例。
+
+`KeysTripleConf.v`（唯一的公理是函数外延性，来自 `ktstep_core_kostep`，2026-12-08）：三者组合的生命周期执行就是
+`oprogE None` 与 `TSpawns` 上 `kostep` 的生命周期执行（`ktlrun_kolrun`，沿途 `TTInv` 保持），所以上面的合流直接适用：
+`ktspawn_confluence`、`ktspawn_confluence_init`。前提就是 `KeysOptionalSpawnB` 在 `oprogE None`、`TSpawns` 上的那些，
+spawn 出的组件与处理器实例都可以声明可选名。同核心一样，合流说的是生命周期执行，反应（`TReact`）不在里面。
+
 外部读取没有写进三者的组合：它是按世界展开程序体，与两种造表方式都可交换（同 `KeysAsync.unfold_elift`），但没有写出。
 
 **没有做的**：
 
-- 子组件声明可选名时键 × 可选依赖的合流，三者组合的合流。子 fiber 第一次 begin 时 `orecomp` 把父 fiber spawn 的组件
-  `(c, [])` 换成按父 fiber 的选择读出的 `(c, S)`，核心 spawn 合流的轨迹不变式（`Episode.Corr`：子 fiber 的组件就是父 fiber
-  spawn 的那个）不允许，要在键扩展里复制并放宽 `Episode`/`SpawnConf`；交集一侧的合流本来就不覆盖。
 - 可选依赖一侧的保守性（没有导出依赖时组合就是 `Ext/Optional.v`）。路线是把 `ScopedCons.v` 用在表 `xprog'` 上
   （`NoPriv`、`NoLocal` 成立，`kSub` 对 `(c', [])` 的子组件平凡），再把 `bprog xprog'` 认作 `Optional.prog'`，并在对应
   关系下把 `orecomp`/`ofresh` 对上 `Optional.recomp`/`fresh`：根 fiber 上，名字至多一个提供者时"有唯一胜出者"即"可见"；
