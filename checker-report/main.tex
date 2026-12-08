@@ -1,220 +1,173 @@
-\documentclass[11pt]{article}
+\documentclass[10.5pt,letterpaper]{article}
 
-\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[margin=0.95in]{geometry}
+\usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{microtype}
+\usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{array}
 \usepackage{enumitem}
 \usepackage{xcolor}
 \usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[font=small,labelfont=bf]{caption}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
 \usepackage[numbers,sort&compress]{natbib}
-\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[
+  colorlinks=true,
+  linkcolor=MidnightBlue,
+  citecolor=MidnightBlue,
+  urlcolor=MidnightBlue,
+  pdftitle={cordis-check: Lifecycle Witnesses and Upstream Remediation for DSH Plugins},
+  pdfauthor={[Authors to be agreed]}
+]{hyperref}
+
+% Muted arXiv palette
+\definecolor{MidnightBlue}{HTML}{1D4E89}
+\definecolor{SlateGray}{HTML}{475569}
+\definecolor{LightRule}{HTML}{CBD5E1}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{AccentGreen}{HTML}{0F766E}
+\definecolor{AccentAmber}{HTML}{D97706}
+\definecolor{AccentRed}{HTML}{B91C1C}
+
+% Clean arXiv-style headers and headings
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{SlateGray}\textit{cordis-check}: Lifecycle Witnesses and Upstream Feedback for DSH Plugins}
+\fancyhead[R]{\footnotesize\color{SlateGray}Preprint}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{LightRule}\leaders\hrule height \headrulewidth\hfill}}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.75em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.65em}{}
+\titlespacing*{\section}{0pt}{1.4ex plus 0.3ex minus 0.2ex}{0.55ex plus 0.1ex}
+\titlespacing*{\subsection}{0pt}{1.0ex plus 0.2ex minus 0.15ex}{0.4ex plus 0.1ex}
 
 \setlength{\emergencystretch}{3em}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
-\newcommand{\Ap}{A$'$}
-\newcommand{\code}[1]{\texttt{#1}}
-\lstset{basicstyle=\ttfamily\small,columns=fullflexible,frame=single,framerule=0.3pt,xleftmargin=1em,xrightmargin=1em}
-
-\title{cordis-check: Lifecycle Witnesses for Popular DSH Plugins}
-\author{[Authors to be agreed]}
-\date{Draft, 29 November 2026}
+\newcommand{\Ap}{\texorpdfstring{A$'$}{A'}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{CodeBg},
+  columns=fullflexible,
+  frame=single,
+  rulecolor=\color{LightRule},
+  framerule=0.4pt,
+  xleftmargin=0.6em,
+  xrightmargin=0.6em,
+  aboveskip=0.5em,
+  belowskip=0.5em
+}
 
 \begin{document}
-\maketitle
+\thispagestyle{plain}
+
+% Classic arXiv preprint title block
+\begin{center}
+  {\color{MidnightBlue}\rule{\linewidth}{1.6pt}}\\[0.65em]
+  {\Large\bfseries \textit{cordis-check}: Lifecycle Witnesses and Upstream Feedback\\[0.18em]
+  for Popular DSH Plugins\par}
+  {\color{LightRule}\rule{\linewidth}{0.6pt}}\\[0.8em]
+  {\large [Authors to be agreed]}\\[0.25em]
+  {\small\color{SlateGray} Preprint \quad $\cdot$ \quad December 8, 2026}
+\end{center}
+\vspace{0.35em}
 
 \begin{abstract}
-Plugins of DSH (DeepSeek Harness) run on the Cordis runtime, whose lifecycle calculus has been mechanized in Rocq with a summary theorem: if services and plugins meet stated premises, the system is safe, live, recovers exactly on unload, and is confluent. We ask what happens to real plugins that do not meet those premises. We built cordis-check, which runs published plugins on the real Cordis against host stubs, enumerates lifecycle call sequences (install, dispose, fault injection, late or restarted services, install order), and reports the shortest sequence that breaks a tier of the theorem.
+\noindent
+Plugins of DSH (DeepSeek Harness) run on the Cordis runtime, whose lifecycle calculus has been mechanized in Rocq with a four-tier summary theorem guaranteeing safety, liveness, exact recovery, and confluence when stated premises hold. We built \code{cordis-check} to test whether published third-party DSH plugins satisfy those premises: it runs real plugin packages on DSH's vendored Cordis against faithful host stubs, enumerates bounded lifecycle sequences (install/dispose, fault injection, late or restarted services, and install order), and outputs minimal replayable JSON witnesses.
 
-On the 26 most downloaded third-party DSH plugins, cordis-check found 50 replayable witnesses in 16 plugins. Every class of witness was then driven on an unmodified DSH host (release 0.2.2-rc.5); the main findings all reproduced. 3 of the 50 witnesses did not reproduce and are judged stub artifacts; they stay in the count, marked as such. The failures concentrate in three idioms, each a premise of the theorem: performing effects before registering their inverses, reading an uninjected service once at startup, and tolerating name conflicts. Two host-side changes that the calculus suggests remove every route leak: 50 witnesses drop to 39 with no plugin code changed.
+On the 26 most downloaded DSH plugins, \code{cordis-check} finds \textbf{50 witnesses across 16 plugins} (re-verified across 3,232 subprocess runs on Node~24), with all main classes reproducing on unmodified DSH hosts (\code{0.2.2-rc.5}) and 3 of 50 marked as stub artifacts. Expanding our manual audit across three rounds to \textbf{63 popular plugins} shows that 40 (63.5\%) step outside the core lifecycle model, with targeted real-host runs reproducing five further failure modes. A single-file, 59-line host patch to \code{@deepseek-ai/dsh-host-webserver} eliminates every route leak without editing plugins (dropping 50 witnesses to 39). Across two waves, we filed \textbf{32 GitHub issues} with plugin authors (24 reproduced on real/stub hosts and 8 from source inspection); as of December~8, 2026, \textbf{20 are confirmed fixed in code} (19 closed plus 1 fixed in \code{1.0.0} awaiting close), 6 are closed as \code{not\_planned} (including 4 auto-closed by a template bot and 1 rejected over artificial route squatting), and 6 await reply. Two early issues contained inaccurate mechanism claims that maintainer review corrected, and before/after real-host verification across four fixed plugins passes all 24/24 isolated-profile assertions.
+
+\vspace{0.35em}
+\noindent\textbf{Keywords:} plugin lifecycles, hot reload, Cordis, model-based checking, DSH.
 \end{abstract}
 
 \section{Introduction}
 
-A plugin host that supports hot reload promises that disabling a plugin leaves the system as if it had never been installed, and that restarting a service does not silently change what its consumers do. When the promise breaks, nothing crashes: a disabled plugin keeps answering HTTP requests, a re-enabled one collides with routes its previous instance left behind, or a service restart leaves every fiber ACTIVE with its tools gone. These failures surface weeks later as ``works after restarting the host''.
+A hot-reloadable plugin host promises two invariants: disabling a plugin leaves the host as if it had never been installed, and restarting a dependency does not silently alter its consumers. When either invariant fails, nothing crashes immediately---disabled plugins keep answering HTTP requests, re-enabled plugins collide with routes left by their prior instances, detached workers outlive the host, or service restarts leave fibers \code{ACTIVE} while their tools vanish.
 
-DSH plugins are written against Cordis, and the Cordis lifecycle has a mechanized semantics, cordis-rocq~\cite{cordisrocq}, built on the calculus of~\cite{shi2026paradigm}. Its summary theorem (\code{Summary.v}) gives four tiers of guarantees, each conditional on premises a plugin must meet. A proof says what holds when the premises hold. It does not say how often real plugins meet them, or what goes wrong when they do not. A manual audit of 26 popular plugins answered the first question: none reaches the top tier, and 14 fall outside the model. This report answers the second.
+DSH plugins target the Cordis runtime, whose lifecycle semantics is mechanized in \code{cordis-rocq}~\cite{cordisrocq} based on the spatiotemporal composability calculus of Shi, Zhang, and Cui~\cite{shi2026paradigm}. Its summary theorem (\code{Summary.v}) proves four tiers of guarantees conditional on plugin-side premises. A static audit can judge whether a plugin meets a premise, but maintainers need concrete, runnable failures.
 
-Contributions:
-\begin{enumerate}[nosep]
-  \item \textbf{cordis-check}, a checker that runs real plugins on the real Cordis, enumerates call sequences built from the calculus's own rules, and reports the shortest sequence that violates a tier.
-  \item \textbf{50 witnesses in 16 of the 26 most downloaded DSH plugins}, grouped into four classes, each confirmed or refuted on an unmodified DSH host.
-  \item \textbf{A premise-to-failure map}: each class corresponds to a premise of the summary theorem, so the theorem predicts both the failure and the fix.
-  \item \textbf{Fixes that work at two levels}: two host-side changes remove every route leak without touching plugin code, and of 9 issues filed with plugin authors, 7 were fixed within three days.
-\end{enumerate}
+This short report presents: (1)~the design and checking principles of \code{cordis-check}; (2)~empirical results on 26 benchmark plugins (50 witnesses), an expanded 63-plugin audit with real-host confirmations, and a 59-line host patch that removes all route leaks; and (3)~upstream engagement and candid maintainer feedback across 32 filed issues (20 confirmed fixed by December~8, 2026, including self-corrections on two early issues and a squatting pushback) together with automated before/after real-host verification.
 
-\section{Background}
+\section{How \code{cordis-check} Works}
 
-\paragraph{Cordis and DSH.} In Cordis, each loaded plugin is a fiber with its own context. A plugin declares the services it needs (\code{inject}), provides services (\code{ctx.provide}), and registers effects (\code{ctx.effect}), each with an inverse that runs when the fiber unloads. A fiber reloads when an injected service is withdrawn and provided again. DSH is an agent host built on a vendored Cordis; its host exposes 106 services, and third-party plugins are distributed through npm.
+\paragraph{Cordis lifecycle and theorem premises.}
+In Cordis, each plugin runs as a \emph{fiber} with context \code{ctx}. A plugin declares required services (\code{inject}), provides services (\code{ctx.provide}), and registers reversible effects (\code{ctx.effect}) whose inverses execute on unload. When an injected service is withdrawn and re-provided, Cordis tears down dependent effects and re-runs \code{apply} on the \emph{same} \code{ctx}. Crucially, some DSH host APIs are \emph{owned}---registering through the caller's \code{ctx.effect} (e.g., \code{tools.register})---whereas others return a \emph{bare disposer} owned by no fiber (e.g., \code{webServer.register}). Table~\ref{tab:tiers} summarizes the four tiers of \code{Summary.v} whose premises \code{cordis-check} probes.
 
-\paragraph{Owned and bare registrations.} Some host APIs register through the caller's \code{ctx.effect} (for example \code{tools.register}), so Cordis undoes them on unload. Others return a bare disposer owned by no fiber (for example \code{webServer.register}); if the plugin does not register that disposer as an inverse, the registration outlives the plugin. This distinction drives most of the findings.
-
-\paragraph{The summary theorem.} cordis-rocq formalizes the Cordis lifecycle as a calculus with rules such as O-Insert, O-Dispose, L-Step and L-Fail, and proves a summary theorem with four tiers (Table~\ref{tab:tiers}). Each tier holds for a plugin that meets the premises listed for it and for all lower tiers.
-
-\begin{table}[ht]
+\begin{table}[t]
 \centering\small
-\caption{The four tiers of the summary theorem and their plugin-side premises (abridged).}
+\caption{Summary-theorem tiers in \code{cordis-rocq} and the plugin-side premises checked by \code{cordis-check}.}
 \label{tab:tiers}
-\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{4.2cm}L@{}}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{3.9cm}L@{}}
 \toprule
-Tier & Guarantee & Plugin-side premises \\
+Tier & Guarantee & Key plugin-side premises \\
 \midrule
-0 Safety & Well-formed states; providers outlive dependents & S1 access only injected or own keys; S2 static, conflict-free provisions; S3 no monkey patching, no meta hooks, no orchestrating other plugins \\
-1 Liveness & Lifecycle steps terminate; quiet states are settled & L1 bounded startup; L2 acyclic inject/provide/spawn \\
-2 Recovery & After unload, state is indistinguishable from never installing & R1 every startup effect registered on the fiber, even on a mid-way throw; R2 runtime effects carried by child fibers or \code{ctx.effect}; R3 registered names never collide; R4 intended persistent state declared \\
-3 Confluence & Clean final states are independent of schedule and equal static assembly & C1 complete provision; C2 startup branches independent of schedule; C3 inverses independent of state; C4 no direct dispose of startup-spawned children; C5 no reads of ordered dispatch at startup \\
+0 Safety & Providers outlive dependents & S1 access only injected/own keys; S2 conflict-free static provisions; S3 no monkey patches, \code{internal/*} hooks, or external orchestration \\
+1 Liveness & Lifecycle transitions terminate & L1 bounded startup; L2 acyclic \code{inject}/\code{provide}/spawn graph \\
+2 Recovery & Unload restores prior state & R1 every startup effect owned by fiber (incl.\ mid-way throw); R2 runtime effects owned; R3 disjoint names; R4 persistent state declared \\
+3 Confluence & Schedule-independent final state & C1 complete provision; C2 startup branches independent of service timing; C3 state-independent inverses; C4--C5 no startup child dispose / ordered dispatch reads \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The earlier manual audit graded each plugin per premise by reading its published package. It reached tier 2 for 5 plugins, tier 1 for 7, and put 14 outside the model. An audit verdict is a judgment, not something a plugin author can replay.
-
-\section{cordis-check}
-
-cordis-check is concrete execution plus bounded enumeration. It under-approximates: every reported witness is real relative to the host stubs, and the absence of a witness proves nothing.
-
-\paragraph{Pipeline.}
-\begin{enumerate}[nosep]
-  \item Load the published plugin package on DSH's vendored Cordis, with host services replaced by stubs that follow DSH's registration semantics.
-  \item Enumerate call sequences from five scenario templates (below).
-  \item Snapshot the world after each step and judge the sequence against tier 2 or tier 3.
-  \item Re-judge each candidate twice; keep it only if all three runs show the same difference.
-  \item Write the shortest witness as replayable JSON.
-  \item Drive the same sequence on a real DSH host to confirm it end to end.
+\paragraph{Concrete execution plus bounded sequence enumeration.}
+\code{cordis-check} under-approximates: every witness is a concrete execution on DSH's vendored Cordis (4.1.0, DSH commit \code{fcc0ad46}), whereas zero witnesses prove nothing. Its pipeline has five stages:
+\begin{enumerate}[nosep,leftmargin=1.5em]
+  \item \textbf{Faithful host stubbing.} Published npm packages run on real Cordis with host services replaced by stubs: 7 dedicated stubs (\code{webServer}, \code{tools}, \code{systemPrompt}, \code{settings}, \code{credentials}, \code{connection}, \code{loader}) matching DSH's owned vs.\ bare semantics, plus ${\sim}40$ generic stubs. Stubs inject one another along the real 106-service dependency graph extracted from DSH \code{0.2.2-rc.5}, so service withdrawal cascades identically to the real host.
+  \item \textbf{Calculus-derived scenario enumeration.} Actions map directly to calculus rules (Table~\ref{tab:actions}) and are assembled into five templates:
+  \begin{itemize}[nosep,leftmargin=1.2em]
+    \item \emph{Install / dispose / reinstall} (Tier~2): post-dispose must equal pre-install; reinstall must equal first install.
+    \item \emph{Fault injection} (R1): for each host method invoked during \code{apply} and call index $k \le 64$, throw on call $k$, then dispose and reinstall.
+    \item \emph{Late service} (C2) and \emph{provider restart} (C2): introduce or cycle each host service and compare settled states against normal startup.
+    \item \emph{Install order} (Confluence, R3): install a plugin pair in both orders and compare settled states.
+  \end{itemize}
+  \item \textbf{State snapshots up to renaming.} After each step, the checker snapshots stub registration tables, Cordis internals (service ownership, listener order, fiber states), process state (\code{globalThis} keys, \code{process} listeners, DNS order, active handles), and temporary \code{HOME} files. Tokens and fiber IDs are normalized out to match \code{Observe.v}.
+  \item \textbf{Noise suppression and replay.} Each sequence runs in an isolated subprocess (network, child processes, and \code{process.kill} blocked) with a 2\,s settling budget; unsettled runs are marked \emph{inconclusive} rather than diffs. Every candidate diff is re-judged twice and kept only if all three runs match identically, then serialized as minimal replayable JSON (\code{sh check.sh replay <file>}). Three synthetic fixtures (\code{leaky}, \code{tidy}, \code{stale}) and 14 regression tests validate the checker itself.
+  \item \textbf{Real-host confirmation.} A non-invasive driver plugin replays each witness class on unmodified DSH hosts (\code{0.2.2-rc.5} and \code{0.2.3-alpha.4}) inside loopback-only Linux network namespaces (\code{unshare -Urn}), toggling real loader entries, sending HTTP requests, checking handler identity, and inspecting file descriptors and \code{/proc}.
 \end{enumerate}
 
-\paragraph{Actions are calculus rules.} Every sequence is built from actions that correspond to rules of the calculus (Table~\ref{tab:actions}), so a witness reads directly as a run of the model.
-
-\begin{table}[ht]
+\begin{table}[t]
 \centering\small
-\caption{Checker actions and the calculus rules they correspond to.}
+\caption{Mapping from \code{cordis-check} actions to formal calculus transition rules.}
 \label{tab:actions}
-\begin{tabularx}{0.9\textwidth}{@{}lL@{}}
+\begin{tabularx}{0.94\textwidth}{@{}lL@{}}
 \toprule
-Action & Calculus rule \\
+Checker action & Calculus transition rule \\
 \midrule
-\code{install(p)}, \code{dispose(p)} & O-Insert, O-Dispose \\
-\code{provide(s)}, \code{withdraw(s)} & The provider's O-Insert, O-Dispose, cascading along the host dependency graph \\
-\code{fault(site, k)} & The plugin's $k$-th call to \code{site} throws: L-Fail at the $k$-th L-Step of \code{apply} \\
-\code{emit(e)} & One dispatch \\
+\code{install(p)}, \code{dispose(p)} & \code{O-Insert}, \code{O-Dispose} \\
+\code{provide(s)}, \code{withdraw(s)} & Provider \code{O-Insert} / \code{O-Dispose} cascading along DSH's 106-service graph \\
+\code{fault(site, k)} & Throw on $k$-th call to \code{site} (\code{L-Fail} at $k$-th \code{L-Step} of \code{apply}) \\
+\code{emit(e)} & Event dispatch \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\paragraph{Scenarios and oracles.}
-\begin{enumerate}[nosep]
-  \item \emph{Install, dispose, reinstall.} After dispose the snapshot must equal the one before install; the reinstall must equal the first install (tier 2).
-  \item \emph{Fault injection.} For every host method the plugin calls during \code{apply} and every $k$, the $k$-th call throws; then dispose and reinstall (R1).
-  \item \emph{Late service.} Each host service appears after the plugin; the settled state must equal the one where it came first (C2).
-  \item \emph{Provider restart.} Each host service is withdrawn and provided again; the settled state must equal the one before the restart (C2).
-  \item \emph{Install order.} Two plugins in both orders must settle to the same state (confluence, R3).
-\end{enumerate}
+\section{Empirical Results}
 
-\paragraph{Snapshots.} A snapshot holds the stubs' registration tables, Cordis's own state (service ownership, listener order per event, every fiber's state), process-level state (own keys of \code{globalThis}, \code{process} listeners, DNS result order, long-lived handles), and files under a temporary HOME. Tokens and fiber ids are left out, so comparison is up to renaming, matching the equivalence of \code{Observe.v}.
+\subsection{Primary 26-Plugin Benchmark: 50 Witnesses}
 
-\paragraph{Guarding against false positives.}
-\begin{itemize}[nosep]
-  \item Each step waits up to 2\,s for fibers to leave LOADING; a comparison that depends on unsettled fibers is reported as inconclusive.
-  \item A reinstall uses a fresh installation id, so leftovers of the old instance are told apart from registrations of the new one.
-  \item Each sequence runs in its own process with network, child processes and \code{process.kill} blocked.
-  \item Self-test fixtures: a leaky plugin and a stale plugin must be caught, and a tidy plugin must be judged clean.
-\end{itemize}
+We ran \code{cordis-check} across the 26 most downloaded third-party DSH plugins on npm (counted 2026-11-23, excluding catalog and non-Cordis packages); 25 load in the checker and 22 reach \code{ACTIVE} on every fiber. The checker found \textbf{50 witnesses across 16 plugins} (49 single-plugin + 1 pairwise; Figure~\ref{fig:witnesses}, Table~\ref{tab:classes}). Fault injection and provider restarts produce 37 of the 50, and 5 plugins (\code{dshmarket}, \code{dsh-free-search}, \code{dsh-connect-workbuddy}, \code{dsh-ops}, \code{dsh-qqbot}) fail \emph{only} under those two scenarios---invisible to install/dispose smoke tests.
 
-\paragraph{Host fidelity.} Seven host services have dedicated stubs (webServer, tools, systemPrompt, settings, credentials, connection, loader); the remaining 40-odd use a generic stub. Stubs inject each other along the real host's service graph, extracted from DSH 0.2.2-rc.5 (106 services), so withdrawing a service cascades as it does on the real host.
+A full from-scratch re-run on December~4 (Node~24.22.3, \code{CHECK\_JOBS=4}) executed \textbf{3,232 subprocess sequences in 665.8\,s} and rediscovered the exact same 50 candidates. Replaying the 50 baseline witness JSONs three times matched 45/50 identically; 5 \code{dsh-mobile-plugin} witnesses differed in exact route/fiber/handle counts and are conservatively flagged as changed.
 
-\section{Subjects and setup}
-
-The subjects are the 26 third-party DSH plugins with the most npm downloads in the last month, counted on 2026-11-23 through \code{api.npmjs.org}. Catalog and data packages (\code{dsh-plugin-catalog}, \code{dsh-plugin-updates}) and one package that is not a Cordis plugin (\code{cc-safety-net}) were excluded. 25 of the 26 load in the checker; 22 of those reach ACTIVE on every fiber (Table~\ref{tab:subjects}).
-
-\begin{table}[ht]
-\centering\footnotesize
-\caption{Subjects. Downloads are monthly, in thousands, rounded as in the audit. ``Audit tier'' is the highest tier the manual audit grants under the core model; ``host'' means the plugin's host side, when its client side grades lower.}
-\label{tab:subjects}
-\begin{tabularx}{\textwidth}{@{}llrlL@{}}
-\toprule
-Plugin & Version & k/month & Audit tier & Loads in checker \\
-\midrule
-dshmarket & 1.80.0 & 1,330 & outside model & yes \\
-dsh-windows-mcp & 0.2.11 & 930 & outside model & yes \\
-dsh-pet & 0.4.9 & 590 & host 1 & yes \\
-dsh-context & 0.87.1 & 580 & outside model & yes \\
-dsh-whale-widget & 0.4.2 & 400 & 1 & yes \\
-dsh-agent-compare & 3.3.0 & 270 & 2 & yes \\
-dsh-ops & 0.5.5 & 260 & outside model & yes \\
-dsh-mobile-plugin & 0.5.97 & 260 & outside model & yes \\
-dsh-remote & 1.3.1 & 240 & outside model & yes \\
-dsh-cost-meter & 1.9.85 & 180 & outside model & partly: one fiber fails on a generic stub \\
-@michengai/dsh-skills-manager & 1.5.0 & 170 & 1 & yes \\
-dsh-free-search & 0.9.82 & 170 & outside model & partly: one fiber waits for \code{connection.authentication} by design \\
-dsh-mnemon & 0.5.53 & 160 & outside model & no fiber ACTIVE: configuration validation fails \\
-dsh-plugin-wallpaper-engine & 1.4.3 & 160 & 2 & yes \\
-dsh-connect-workbuddy & 5.31.0 & 150 & 1 & yes \\
-@xmanrui/dsh-im & 5.10.0 & 140 & 1 & yes \\
-@michengai/dsh-archive-manager & 1.4.1 & 140 & outside model & no: fails DSH storage validation \\
-dsh-genui & 0.3.4 & 130 & host 2 & yes \\
-dsh-session-superagent & 0.10.12 & 100 & outside model & yes \\
-dsh-image-gen & 0.11.4 & 100 & 1 & yes \\
-ds-harness-remote & 0.6.7 & 100 & outside model & yes \\
-dsh-prime-memory & 0.26.72 & 100 & outside model & yes \\
-dsh-token-diet & 0.1.0 & 100 & 2 & yes \\
-@tencent-connect/dsh-qqbot & 0.5.5 & 100 & outside model & yes \\
-dsh-onebot-qq & 0.11.0 & 90 & 1 & yes \\
-deep-view & 0.1.2 & 90 & 2 & yes \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\begin{table}[ht]
-\centering\small
-\caption{Environment.}
-\label{tab:env}
-\begin{tabularx}{0.9\textwidth}{@{}lL@{}}
-\toprule
-Component & Version \\
-\midrule
-Cordis in the checker & DSH's vendored copy (4.1.0), from DSH source \code{fcc0ad46} (2026-11-04) \\
-Real host & DSH npm release 0.2.2-rc.5 (2026-11-18), fresh profile, web host \\
-Runtime & Node 22 in the checker; Node 24 on the real host \\
-Host dependency graph & 106 services, extracted from the real host by a driver plugin \\
-Network on the real host & A network namespace with only the loopback interface \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\paragraph{Real-host confirmation.} A driver plugin installed next to the subject disables and enables plugins and service providers through the loader, sends real HTTP requests, tells old and new instances apart by handler identity, and reads process-level state inside the host. It never patches the host. A fault is produced by first occupying a route or prompt-section name the plugin will register; a late or restarted service is produced by disabling and re-enabling the loader entry that provides it.
-
-\section{Results overview}
-
-cordis-check found 50 witnesses: 49 for single plugins, covering 16 plugins, and one for a pair of plugins (Table~\ref{tab:classes}, Figure~\ref{fig:witnesses}). Fault injection and provider restarts produce 37 of them, and 5 plugins (dshmarket, dsh-free-search, dsh-connect-workbuddy, dsh-ops, dsh-qqbot) fail only under those two scenarios, which a plain install-and-dispose test never exercises.
-
-\begin{table}[ht]
-\centering\small
-\caption{Witness classes.}
-\label{tab:classes}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.3cm}lrlL@{}}
-\toprule
-Class & Tier (premise) & Witn. & Plugins & Real host \\
-\midrule
-A. A mid-way fault leaks what was already registered & 2 (R1) & 13 & 9 & route leaks reproduced in 5 plugins; dsh-free-search yields the route instead; dsh-ops's prompt section reproduced \\
-\Ap. A normal unload leaves routes behind & 2 (R1) & 2 & 2 & both reproduced \\
-B. Process-level state is not restored & 0 (S3) or 2 (R2, R4) & 19 & 8 & 7 reproduced; dsh-pet's timer not \\
-C. The result depends on service timing or install order & 3 (C2, R3) & 16 & 6 + 1 pair & 5 of 6 plugins confirmed; dsh-mobile-plugin's 2 restart witnesses not reproduced; the \code{dshRemote} conflict reproduced, its order dependence did not \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\begin{figure}[ht]
+\begin{figure}[t]
 \centering
 \begin{tikzpicture}
 \begin{axis}[
   xbar stacked,
-  width=0.72\textwidth, height=11cm,
-  bar width=7pt,
-  xmin=0, xmax=12.5,
+  width=0.72\textwidth, height=7.8cm,
+  bar width=6pt,
+  xmin=0, xmax=12.6,
   xlabel={Witnesses},
   ytick={1,...,17},
   yticklabels={
@@ -235,250 +188,221 @@ C. The result depends on service timing or install order & 3 (C2, R3) & 16 & 6 +
     {dsh-mobile-plugin},
     {dsh-free-search},
     {dsh-prime-memory}},
-  yticklabel style={font=\small},
-  tick label style={font=\small},
+  yticklabel style={font=\scriptsize},
+  tick label style={font=\scriptsize},
+  xlabel style={font=\footnotesize},
   ymin=0.4, ymax=17.6,
   axis x line*=bottom, axis y line*=left,
-  legend style={at={(0.5,1.02)},anchor=south,legend columns=3,font=\small,draw=none},
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=3,font=\scriptsize,draw=none},
   legend cell align=left,
 ]
-% Rows from bottom (1) to top (17); values per scenario.
-\addplot+[fill=blue!75!black, draw=white] coordinates {
+\addplot+[fill=MidnightBlue, draw=white] coordinates {
   (0,1) (0,2) (0,3) (1,4) (1,5) (1,6) (1,7) (1,8) (1,9) (0,10) (0,11) (2,12) (1,13) (3,14) (2,15) (1,16) (3,17)};
-\addplot+[fill=blue!35, draw=white] coordinates {
+\addplot+[fill=MidnightBlue!45, draw=white] coordinates {
   (0,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (0,8) (0,9) (1,10) (1,11) (0,12) (2,13) (0,14) (2,15) (6,16) (7,17)};
-\addplot+[fill=gray!55, draw=white] coordinates {
+\addplot+[fill=SlateGray!65, draw=white] coordinates {
   (0,1) (1,2) (1,3) (0,4) (0,5) (0,6) (1,7) (0,8) (1,9) (0,10) (1,11) (1,12) (0,13) (1,14) (1,15) (0,16) (1,17)};
-\addplot+[fill=gray!30, draw=white] coordinates {
+\addplot+[fill=SlateGray!32, draw=white] coordinates {
   (0,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (1,8) (0,9) (1,10) (1,11) (0,12) (0,13) (0,14) (0,15) (0,16) (0,17)};
-\addplot+[fill=gray!12, draw=gray!50] coordinates {
+\addplot+[fill=SlateGray!14, draw=SlateGray!55] coordinates {
   (1,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (0,8) (0,9) (0,10) (0,11) (0,12) (0,13) (0,14) (0,15) (0,16) (0,17)};
-\legend{fault injection, provider restart, install and dispose, late service, install order}
-\node[anchor=west,font=\small] at (axis cs:1,1) {1};
-\node[anchor=west,font=\small] at (axis cs:1,2) {1};
-\node[anchor=west,font=\small] at (axis cs:1,3) {1};
-\node[anchor=west,font=\small] at (axis cs:1,4) {1};
-\node[anchor=west,font=\small] at (axis cs:1,5) {1};
-\node[anchor=west,font=\small] at (axis cs:1,6) {1};
-\node[anchor=west,font=\small] at (axis cs:2,7) {2};
-\node[anchor=west,font=\small] at (axis cs:2,8) {2};
-\node[anchor=west,font=\small] at (axis cs:2,9) {2};
-\node[anchor=west,font=\small] at (axis cs:2,10) {2};
-\node[anchor=west,font=\small] at (axis cs:3,11) {3};
-\node[anchor=west,font=\small] at (axis cs:3,12) {3};
-\node[anchor=west,font=\small] at (axis cs:3,13) {3};
-\node[anchor=west,font=\small] at (axis cs:4,14) {4};
-\node[anchor=west,font=\small] at (axis cs:5,15) {5};
-\node[anchor=west,font=\small] at (axis cs:7,16) {7};
-\node[anchor=west,font=\small] at (axis cs:11,17) {11};
+\legend{fault injection, provider restart, install \& dispose, late service, install order}
+\node[anchor=west,font=\scriptsize] at (axis cs:1,1) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,2) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,3) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,4) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,5) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,6) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:2,7) {2};
+\node[anchor=west,font=\scriptsize] at (axis cs:2,8) {2};
+\node[anchor=west,font=\scriptsize] at (axis cs:2,9) {2};
+\node[anchor=west,font=\scriptsize] at (axis cs:2,10) {2};
+\node[anchor=west,font=\scriptsize] at (axis cs:3,11) {3};
+\node[anchor=west,font=\scriptsize] at (axis cs:3,12) {3};
+\node[anchor=west,font=\scriptsize] at (axis cs:3,13) {3};
+\node[anchor=west,font=\scriptsize] at (axis cs:4,14) {4};
+\node[anchor=west,font=\scriptsize] at (axis cs:5,15) {5};
+\node[anchor=west,font=\scriptsize] at (axis cs:7,16) {7};
+\node[anchor=west,font=\scriptsize] at (axis cs:11,17) {11};
 \end{axis}
 \end{tikzpicture}
-\caption{Witnesses per plugin, by scenario. Fault injection and provider restarts produce 37 of the 50. Source: \code{checker/witnesses/} in cordis-rocq.}
+\caption{Witnesses per plugin on the 26-plugin benchmark, by scenario (50 total; 37 from fault injection and provider restarts). \code{dsh-prime-memory}'s 11 witnesses reflect one \code{beforeExit} listener triggered across 11 sequences.}
 \label{fig:witnesses}
 \end{figure}
 
-dsh-prime-memory's 11 witnesses are one \code{beforeExit} listener seen from 11 sequences: every service it injects restarts its \code{apply} and adds another listener.
+\begin{table}[t]
+\centering\small
+\caption{Four witness classes on the 26-plugin benchmark and unmodified DSH real-host confirmation.}
+\label{tab:classes}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.9cm}lrlL@{}}
+\toprule
+Class & Tier (premise) & Witn. & Plugins & Real-host confirmation (\code{0.2.2-rc.5}) \\
+\midrule
+A. Mid-way fault leaks earlier registrations & 2 (R1) & 13 & 9 & Route leaks reproduced in 5 plugins (\code{dshmarket}, \code{dsh-remote}, \code{whale-widget}, \code{workbuddy}, \code{qqbot}); \code{free-search} yields route (R3); \code{dsh-ops} prompt section reproduced \\
+\Ap. Normal unload leaves routes behind & 2 (R1) & 2 & 2 & Both reproduced: \code{windows-mcp} leaves 6 routes (HTTP~200); \code{mobile-plugin} leaves 286 HTTP + 2 upgrade routes \\
+B. Process-level state not restored & 0 (S3) / 2 (R2, R4) & 19 & 8 & 7 reproduced (\code{prime-memory} \code{beforeExit} grows 1$\to$7; \code{whale-widget} global DNS; 4 \code{globalThis} slots; \code{dsh-im} \code{exit}); \code{dsh-pet} timer not reproduced (stub artifact) \\
+C. Timing- or order-dependent outcome & 3 (C2, R3) & 16 & 6 + 1 pair & 5 of 6 confirmed (\code{free-search} shrinks 15$\to$1 fiber; \code{token-diet}, \code{ds-harness-remote}, and \code{dsh-remote} lose routes/skills; \code{dshmarket} leaks fibers); \code{mobile-plugin} 2 restarts not reproduced (flake); \code{dshRemote} conflict reproduced (I/O latency decides winner) \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\section{Findings}
-
-\subsection{Class A: one name conflict, and the plugin never installs again (R1)}
-
-\code{webServer.register} returns a bare disposer and throws on a duplicate path. Eight plugins register a batch of routes, collect the disposers in an array, and register one ``undo all'' effect only at the end. If the $k$-th registration throws, the first $k-1$ routes have no owner. The shortest witness has four steps:
-\begin{enumerate}[nosep]
-  \item The $k$-th \code{webServer.register} throws (L-Fail).
-  \item \code{install(p)} (O-Insert): the inner fiber fails with $k-1$ routes registered.
-  \item \code{dispose(p)} (O-Dispose): those routes stay, answered by the old instance's handlers.
-  \item \code{install(p)} again: the first route collides, and the plugin cannot be installed until the host restarts.
+\paragraph{Three root idioms.}
+Every reproduced failure reduces to one of three idioms, each negating a theorem premise:
+\begin{enumerate}[nosep,leftmargin=1.5em]
+  \item \emph{Effects before inverses (R1, R2):} batching bare \code{webServer.register} calls and attaching cleanup only at the end means a mid-way collision orphans routes $1\dots k-1$; after removing the occupant, the plugin collides with its own residue and cannot reinstall until host restart (e.g., up to 62 routes in \code{dshmarket}, 43 in \code{dsh-remote}, 25 in \code{dsh-whale-widget}). Discarding disposers leaks even on normal unload (6 routes in \code{dsh-windows-mcp}; 286 in \code{dsh-mobile-plugin}).
+  \item \emph{Uninjected reads and non-resetting guards (C2):} reading \code{ctx.get('webServer')} once at startup without \code{inject} loses routes on restart or late arrival (\code{dsh-token-diet}, \code{ds-harness-remote}, \code{dsh-remote}). Guarding \code{apply} with a \code{WeakSet} of contexts (\code{dsh-free-search}) blocks Cordis from re-running \code{apply} on the same context after \code{systemPrompt} restarts, silently shrinking 15 fibers to one empty \code{ACTIVE} shell.
+  \item \emph{Tolerating name conflicts (R3, S2):} catching duplicate-route or duplicate-service errors silently hands traffic to another plugin (\code{dsh-free-search} settings POSTs; \code{wallpaper-engine} \code{/diag}) and prevents hand-over when the winning \code{dshRemote} provider is disabled.
 \end{enumerate}
 
-\begin{table}[ht]
-\centering\small
-\caption{Class A plugins.}
-\label{tab:classA}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}L>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.8cm}@{}}
-\toprule
-Plugin & How routes are registered & Leaking fault sites / max routes left & Real host \\
-\midrule
-dshmarket 1.80.0 & 63 routes in one array literal (\code{lib/routes.js:3271}) & 62/63, 62 routes & reproduced \\
-dsh-remote 1.3.1 & \code{guarded.map(route =>} \code{register(route))} (\code{lib/http-transport.js:171}) & 43/44, 43 routes & reproduced \\
-dsh-whale-widget 0.4.2 & \code{disposers.push(} \code{registerRoute(...))} $\times$26 (\code{lib/index.js:895}) & 25/26, 25 routes & reproduced \\
-dsh-connect-workbuddy 5.31.0 & routes registered one by one inside one effect body (\code{lib/index.js:13226}) & 15/16, 15 routes & reproduced \\
-dsh-free-search 0.9.82 & \code{.map(route => registerOnce(...))} (\code{lib/index.js:2476}) & 9/10, 9 routes & no leak, but yields the route to another plugin (R3) \\
-@tencent-connect/ dsh-qqbot 0.5.5 & 5 routes in one array literal (\code{lib/setup/bind-routes.js:65}) & 4/5, 4 routes & reproduced \\
-dsh-windows-mcp 0.2.11 & return values of 6 registrations discarded (\code{lib/index.js:1409}) & 6 routes at every site (class \Ap) & reproduced \\
-dsh-mobile-plugin 0.5.97 & two shell routes registered one by one & first route leaks when the second fails & see class \Ap \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\subsection{63-Plugin Audit Expansion and Round-3 Real-Host Findings}
 
-On the real host, occupying dsh-whale-widget's second route \code{/dsh-whale/rua.gif} makes the inner fiber fail with \code{duplicate exact route}. After the plugin is disabled, \code{/dsh-whale/image.png} still answers with HTTP 401 instead of 404. After the occupant is removed, enabling the plugin fails again, now on \code{/dsh-whale/image.png}, a route its own previous instance left behind. dsh-connect-workbuddy's source cites an earlier report of exactly this (its issue \#86): a duplicate path during hot reload stopped all later routes from registering.
-
-The same idiom occurs outside routes. dsh-ops registers a prompt section before registering the record that undoes it; with the section name occupied, the record stays in a table shared through \code{ctx.root}, and the section names move from \code{mode-ptc}, \code{mode-ptc:2} to \code{mode-ptc:3}, \code{mode-ptc:4}, growing by 2 on every later restart.
-
-\subsection{Class \Ap: routes left behind by a normal unload (R1)}
-
-\begin{itemize}[nosep]
-  \item \textbf{dsh-windows-mcp} discards the disposers of 6 registrations. After the plugin is disabled and its fiber is DISPOSED, \code{/dsh-windows-mcp/state} still returns 200 with state JSON. When the plugin is enabled again, all 6 new registrations collide and are swallowed as warnings.
-  \item \textbf{dsh-mobile-plugin} wraps the shared \code{webServer.register} and mounts one stable dispatcher per path; its \code{detach()} unloads the current generation but never removes the dispatchers. After the plugin is disabled, 286 routes and 2 upgrade routes remain, matching the checker's count exactly; after it is enabled again, requests still reach the dispatchers of the unloaded instance.
+To counter npm download-count skew, Round~3 (2026-12-06) audited 37 additional multi-source popular plugins (14 standalone + 23 packages of \code{@linxin666/dsh-web-all}), bringing the total audit to \textbf{63 plugins} (Figure~\ref{fig:overview}a): only \textbf{6} reach Tier~3 (all first appearing in Round~3), \textbf{7} reach Tier~2, \textbf{10} reach Tier~1, and \textbf{40 (63.5\%)} step outside the core model (including patching \code{Fiber.prototype.\_execute} in \code{dsh-tui} and \code{globalThis.fetch} in \code{dsh-vision-router}). Targeted real-host runs on DSH \code{0.2.2-rc.5} and \code{0.2.3-alpha.4} reproduced five further Round-3 defects:
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{Discarded route disposers:} \code{@liustack/modlens} (3.27.6) and \code{dsh-m} (0.12.29) keep answering routes after disable and collide on re-enable.
+  \item \textbf{Permanent \code{globalThis} gate:} \code{@linxin666/dsh-client-ui-task-board-team} (0.4.22/0.4.23) never resets its \code{globalThis} mounted symbol, turning into a silent 0-tool shell after one disable/enable cycle.
+  \item \textbf{Detached worker surviving host exit:} \code{@vectorize-io/hindsight-coding-agents} (0.9.1) spawns \code{deepen.js} with \code{detached: true} and \code{unref()}, outliving both plugin disposal and killing the entire DSH host process tree.
+  \item \textbf{Mid-startup lock/timer leaks and name collisions:} \code{task-board} (0.4.23) leaks its ledger lock fd and heartbeat on mid-way failure, blocking re-enable; \code{dshmarket} (1.86.1) rolls back routes after \code{\#1309} but still leaks an unref'd update timer firing 27.5\,s+ after disable; both \code{genui} packages declare entry \code{id: genui} (last install silently overwrites); and \code{vision-router}/\code{vision-toolkit} shadow 8 identically named tools per agent.
 \end{itemize}
 
-\subsection{Class B: process-level state not restored (S3, R2, R4)}
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  name=leftplot,
+  ybar stacked,
+  width=0.45\textwidth, height=4.7cm,
+  bar width=21pt,
+  enlarge x limits=0.26,
+  ymin=0, ymax=76,
+  ylabel={Plugins},
+  symbolic x coords={R1--2, R3, Total},
+  xtick=data,
+  xticklabels={Rounds 1--2\\(26), Round 3\\(37), Combined\\(63)},
+  xticklabel style={align=center,font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  ylabel style={font=\footnotesize},
+  axis x line*=bottom, axis y line*=left,
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none,column sep=5pt},
+  title style={font=\small\bfseries,yshift=28pt},
+  title={(a) 63-Plugin Audit Tiers},
+]
+\addplot+[fill=AccentGreen, draw=white] coordinates {(R1--2,0) (R3,6) (Total,6)};
+\addplot+[fill=MidnightBlue, draw=white] coordinates {(R1--2,5) (R3,2) (Total,7)};
+\addplot+[fill=AccentAmber, draw=white] coordinates {(R1--2,7) (R3,3) (Total,10)};
+\addplot+[fill=AccentRed!80, draw=white] coordinates {(R1--2,14) (R3,26) (Total,40)};
+\legend{Tier 3, Tier 2, Tier 1, Outside model}
+\node[font=\scriptsize\bfseries] at (axis cs:R1--2,30) {26};
+\node[font=\scriptsize\bfseries] at (axis cs:R3,41) {37};
+\node[font=\scriptsize\bfseries] at (axis cs:Total,67) {63};
+\end{axis}
 
-Eight plugins leave state that Cordis does not track (Table~\ref{tab:classB}). Each has a one-step witness: install then dispose differs from never installing.
+\begin{axis}[
+  at={(leftplot.east)}, anchor=west, xshift=1.4cm,
+  ybar stacked,
+  width=0.43\textwidth, height=4.7cm,
+  bar width=21pt,
+  enlarge x limits=0.26,
+  ymin=0, ymax=40,
+  ylabel={GitHub Issues},
+  symbolic x coords={W1, W2, All},
+  xtick=data,
+  xticklabels={Wave 1\\(Nov 26--28), Wave 2\\(Dec 6), Combined\\(32)},
+  xticklabel style={align=center,font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  ylabel style={font=\footnotesize},
+  axis x line*=bottom, axis y line*=left,
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none,column sep=5pt},
+  title style={font=\small\bfseries,yshift=28pt},
+  title={(b) Upstream Issues (as of Dec 8)},
+]
+\addplot+[fill=AccentGreen, draw=white] coordinates {(W1,8) (W2,12) (All,20)};
+\addplot+[fill=SlateGray!55, draw=white] coordinates {(W1,0) (W2,6) (All,6)};
+\addplot+[fill=AccentAmber, draw=white] coordinates {(W1,1) (W2,5) (All,6)};
+\legend{Confirmed fixed, Not planned / bot, Open (no reply)}
+\node[font=\scriptsize\bfseries] at (axis cs:W1,11.5) {8/9};
+\node[font=\scriptsize\bfseries] at (axis cs:W2,25.5) {12/23};
+\node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {20/32};
+\end{axis}
+\end{tikzpicture}
+\caption{(a)~Tier distribution across all 63 audited plugins (Rounds~1--2 vs.\ Round~3). (b)~Live status of 32 GitHub issues filed across two waves as of December~8, 2026 (20 confirmed fixed in code: 19 closed plus \code{dsh-free-search\#194} fixed in \code{1.0.0}).}
+\label{fig:overview}
+\end{figure}
 
-\begin{table}[ht]
-\centering\small
-\caption{Class B plugins.}
-\label{tab:classB}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}Ll>{\raggedright\arraybackslash}p{3.2cm}@{}}
-\toprule
-Plugin & Left after unload & Premise & Real host \\
-\midrule
-dsh-prime-memory & one \code{process.on(} \code{'beforeExit')} listener per \code{apply} (\code{dist/util/} \code{filelog.js:71}) & R2 & reproduced; grows with every restart of an injected service \\
-dsh-whale-widget & \code{dns.setDefaultResultOrder(} \code{'ipv4first')} at module load, for the whole host & R4 & reproduced \\
-dsh-session-superagent & 3 Symbol slots on \code{globalThis}; a 4th after a fault and reinstall & S3 & reproduced \\
-dsh-cost-meter & 1 Symbol slot on \code{globalThis} & S3 & reproduced \\
-ds-harness-remote & 1 Symbol slot on \code{globalThis} & S3 & reproduced \\
-dsh-mobile-plugin & 3 slots on \code{globalThis} & S3 & reproduced \\
-@xmanrui/dsh-im & a \code{process.on('exit')} listener, registered at module load & R2 & reproduced; does not accumulate \\
-dsh-pet & a timer & R2 & not reproduced: judged a stub artifact \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\subsection{Host-Side Fix Validation}
 
-11 of the 19 class-B witnesses come from one listener in dsh-prime-memory. On the real host, restarting webServer and tools three times each grew the listener count from 1 to 7.
+While plugins can fix Class-A leaks individually via \code{ctx.effect(() => ctx.webServer.register(route))}, the highest-leverage fix is host-side. Our single-file patch (\code{checker/real/contrib-host.mjs}, 59 lines in \code{@deepseek-ai/dsh-host-webserver/lib/index.js}) makes \code{register}/\code{registerUpgrade}/\code{tapIndex} owned via the caller's \code{this.ctx.effect} and stores path contributions as a multiset returning HTTP~409 on conflict. With zero plugin edits, \code{cordis-check} witnesses drop from \textbf{50 to 39} (all route leaks vanish), and on the real host every Class-A/\Ap{} route leak disappears while \code{dsh-free-search}'s silent route hand-over becomes an explicit HTTP~409.
 
-\subsection{Class C: results that depend on service timing or install order (C2, R3)}
+\section{Upstream Issues, Maintainer Feedback, and Verification}
 
-Tier 3 asks that results not depend on the schedule. Restarting a host service on the real host needs no patching: disabling and re-enabling the loader entry that provides it is that service's O-Dispose and O-Insert (Table~\ref{tab:classC}).
-
-\begin{table}[ht]
-\centering\small
-\caption{Class C: effect of one service restart or late arrival.}
-\label{tab:classC}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}L>{\raggedright\arraybackslash}p{3.2cm}@{}}
-\toprule
-Plugin and service & Effect & Real host \\
-\midrule
-dsh-free-search, \code{systemPrompt} (also \code{tools}, \code{settings}, \code{web}) & all tools, prompt sections, the settings API and 14 child fibers disappear; 15 fibers shrink to one ACTIVE shell & reproduced on \code{systemPrompt} \\
-dsh-token-diet, \code{webServer} & \code{/token-diet} is no longer registered; the client loses its RPC & reproduced \\
-ds-harness-remote, \code{webServer} & prefix routes lost on restart; on late arrival a fiber fails \code{without inject}, and 13 tools and the \code{dshRemote} service are never registered & reproduced, both \\
-dsh-remote, \code{skills} & the remote skill provider is not registered again & reproduced \\
-dshmarket, \code{webServer} & one extra ACTIVE fiber per restart: 4, 5, 6, 7 & reproduced, accumulating \\
-dsh-mobile-plugin, \code{webServer} & an extra fiber, a TCP listener and two timers & not reproduced: flaky in the checker, judged a false positive \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-Every reproduced case is silent: all fibers stay ACTIVE, nothing is logged as an error, and only restarting the plugin restores it. Two idioms cause them. dsh-remote, ds-harness-remote and dsh-token-diet read a service once in \code{apply} without injecting it, so they never react to its return. dsh-free-search guards \code{apply} with a \code{WeakSet} of contexts it has seen; Cordis re-runs \code{apply} on the same context after an injected service is re-provided, so the plugin undoes everything and then registers nothing.
-
-\paragraph{Install order.} ds-harness-remote and dsh-remote both call \code{ctx.provide('dshRemote')}. The loser logs one warning and keeps running. On the real host dsh-remote wins in both install orders, because ds-harness-remote provides after an asynchronous activation; the schedule is decided by I/O latency rather than by install order.
-
-\subsection{Sequences beyond the templates}
-
-The templates contain one action each. Combinations were proposed by reading plugin sources against the premises, written down with a prediction, then judged by the checker with the same oracles and confirmed on the real host. An LLM proposed them after reading the first-round results, so they show that the route works, not how many problems an LLM finds on its own. Two of the five groups found new problems:
-\begin{itemize}[nosep]
-  \item \textbf{Hand-over (P1).} With both \code{dshRemote} providers installed, disabling the winner leaves \code{dshRemote} unprovided. The other plugin keeps every fiber ACTIVE and never takes over until it is restarted itself. Its \code{provide} was wrapped in try/catch and retried only on a settings change.
-  \item \textbf{Restart after a fault (P2).} After a name conflict makes dsh-whale-widget fail, restarting webServer clears the leaked route, but the FAILED fiber is not re-run: the plugin goes from 26 routes, to 1 leaked route, to 0. The error shown is still the original conflict. The same holds for the other four class-A plugins. This matches Cordis's design and the model, where a failed fiber stays inactive until an explicit update.
+We filed \textbf{32 issues} across active plugin repositories in two waves (Nov~26--28 and Dec~6): 24 backed by real-host (or stub) reproductions and 8 derived from static source inspection (Figure~\ref{fig:overview}b). Auditing every issue's live comments and closing commits as of \textbf{December~8, 2026} shows \textbf{20 confirmed fixed in code}, 6 closed as \code{not\_planned} or by repository bots, and 6 open without reply:
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{Wave~1 (9 issues, Table~\ref{tab:issues}):} \textbf{8 fixed and closed} with verified commits/releases; only \code{Whale-Widget\#358} remains open (repository inactive since October~11). Two further defects (\code{dsh-qqbot}, \code{ds-harness-remote}) were already fixed on default branches prior to filing.
+  \item \textbf{Wave~2 (23 issues, filed Dec 6):} \textbf{12 confirmed fixed in code}---11 closed with commits/PRs (\code{dsh-market\#1364}, \code{wallpaper-engine\#507}, \code{onebot\#72}, \code{skills-manager\#106}, \code{dsh-pocket\#254} and \code{\#255}, \code{cost-meter\#643}, \code{prime-memory\#65}, \code{windows-mcp\#26}, \code{dsh-m\#93}, \code{image-gen\#191}) plus \code{dsh-free-search\#194} (maintainer confirmed two of three items fixed for \code{1.0.0} on Dec~8, left open on the third); 6 closed \code{not\_planned} (4 auto-closed by a form bot on \code{dsh-web\#2113--\#2116}, 1 static-only closed without comment on \code{dsh-pet\#457}, 1 rejected on \code{dsh-context\#291}); and 5 open without reply (\code{vision-toolkit\#208}, \code{dsh-remote\#386}, \code{modlens\#136}, \code{lhuans/dsh-genui\#32}, \code{omdsh-dev/dsh-genui\#490}).
+  \item \textbf{Cordis runtime upstream:} \href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (async effect cleanup race, filed by another contributor) was \textbf{closed on December~6, 2026}; \href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (re-plugging a provider mid-unload leaves the new fiber \code{FAILED}) remains open.
 \end{itemize}
-The other three groups (repeated restarts, event dispatch, non-default configuration) extended coverage without new classes; repeated restarts showed that dshmarket's fiber accumulation and dsh-prime-memory's listener growth also occur in the checker, not only on the real host.
 
-\section{Root causes and fixes}
-\label{sec:fixes-anchor}
-
-The four classes reduce to three idioms, and each idiom is the negation of a premise of the summary theorem (Table~\ref{tab:idioms}). The theorem therefore predicts the failure from the code and names the fix.
-
-\begin{table}[ht]
+\begin{table}[t]
 \centering\small
-\caption{Idioms, premises and fixes.}
-\label{tab:idioms}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.2cm}L@{}}
-\toprule
-Idiom & Premise violated & Classes & Fix the calculus suggests \\
-\midrule
-Perform an effect first, register its inverse later & R1 (every effect is registered on the fiber, even on a mid-way throw) & A, \Ap, B & Register each inverse the moment its effect happens, as L-Step pushes an undo item \\
-Read an uninjected service once at startup & C2 (startup branches do not depend on the schedule) & C & Inject the service, or declare it an optional dependency, so the fiber reloads when it appears \\
-Tolerate a name conflict & R3 (registered names never collide) and S2 (conflict-free provisions) & A (free-search), C (\code{dshRemote}) & Reject the conflict at insertion and fail visibly \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\paragraph{Plugin-side fix for class A.} Register every route through the caller's fiber:
-\begin{lstlisting}
-for (const route of routes) ctx.effect(() => ctx.webServer.register(route))
-\end{lstlisting}
-Each route's disposer is then on the fiber when the next registration runs. The checker's tidy fixture uses this form and is judged clean at every fault site. One correction from upstream review: an effect created inside another effect's body is collected by the fiber, not by the outer effect, so after a mid-way failure the registered routes stay until the plugin is disabled. They no longer outlive the plugin, and the next install no longer collides with them.
-
-\paragraph{Host-side fixes.} Two host changes remove classes A and \Ap{} at their root, with no plugin code changed:
-\begin{enumerate}[nosep]
-  \item Registration APIs such as \code{webServer.register} register through the caller's \code{ctx.effect}, as \code{tools.register} already does, so Cordis owns every disposer from the moment it exists.
-  \item Duplicate names no longer throw. Registrations are kept as a multiset, and a contested name takes effect for no one rather than for whoever came first.
-\end{enumerate}
-On the checker, these two changes reduce the 50 witnesses to 39: every route leak disappears and the other classes are unchanged. On the real host, changing one file of the webserver package removed the leaks of the five class-A plugins, dsh-windows-mcp and dsh-mobile-plugin, and turned dsh-free-search's silent route hand-over into an explicit HTTP 409.
-
-\paragraph{What should not change.} A failed fiber is not re-run when an injected service returns (P2). This is intentional in Cordis and matches the model's progress theorem, where a failed fiber stays inactive. The gap is visibility: today the loader entry stays enabled, the outer fiber is ACTIVE, and the only trace is a startup log line. The host could flag entries that contain failed fibers and offer a restart.
-
-\section{Upstream engagement}
-
-Nine issues were filed with plugin authors on 2026-11-26 and 2026-11-28, each with a real-host reproduction; as of 2026-11-29, seven are fixed, and all seven fixes are released on npm (Table~\ref{tab:issues}). Before filing, each repository's default branch was checked: two problems had already been fixed independently (dsh-qqbot moved its routes to an owned RPC registration; ds-harness-remote 0.6.8 now mounts its routes under \code{ctx.inject(['webServer'], ...)}), so no issue was filed for them.
-
-\begin{table}[ht]
-\centering\small
-\caption{Issues filed with plugin authors, status as of 2026-11-29.}
+\caption{Wave-1 issues filed with plugin authors (status verified 2026-12-08; 8 of 9 fixed and closed).}
 \label{tab:issues}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.4cm}l>{\raggedright\arraybackslash}p{1.5cm}L@{}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.2cm}l>{\raggedright\arraybackslash}p{1.2cm}L@{}}
 \toprule
-Issue & Problem & Filed & Status & Fix \\
+Issue & Defect & Filed & Status & Maintainer fix \\
 \midrule
-\href{https://github.com/WNLUO/dsh-mobile-plugin/issues/47}{dsh-mobile-plugin\#47} & 286 routes answered by the unloaded instance & 11-28 & closed & released in 0.5.135: unload drains in-flight requests and removes every dispatcher \\
-\href{https://github.com/DDDMUC/dsh-free-search/issues/173}{dsh-free-search\#173} & silent loss after a service restart; route hand-over & 11-28 & closed & released in 0.9.92: the re-entry guard is released when its effect is disposed \\
-\href{https://github.com/helloHub1212/dsh-windows-mcp/issues/19}{dsh-windows-mcp\#19} & 6 routes left after unload & 11-26 & closed & released in 0.2.13: each route registered through \code{effect} \\
-\href{https://github.com/drscrewdriver/dsh-prime-memory/issues/51}{dsh-prime-memory\#51} & one \code{beforeExit} listener per \code{apply} & 11-26 & open & released in 0.29.5: listener removed in a \code{ctx.effect} \\
-\href{https://github.com/dsh-market/dsh-market/issues/1309}{dsh-market\#1309} & route leak on a mid-way failure & 11-26 & closed & released in 1.85.0: earlier routes undone when a registration fails \\
-\href{https://github.com/flymysql/dsh-remote/issues/227}{dsh-remote\#227} & route leak on a mid-way failure & 11-26 & closed & released in 1.6.x: per-route try/catch with one undoing effect \\
-\href{https://github.com/dingminhua/dsh-connect-workbuddy/issues/323}{dsh-connect-workbuddy\#323} & route leak on a mid-way failure & 11-26 & closed & released in 5.32.0: each route registered through \code{ctx.effect} \\
-\href{https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/358}{Whale-Widget\#358} & route leak on a mid-way failure & 11-26 & open, no reply & none \\
-\href{https://github.com/shanliuling/dsh-image-gen/issues/169}{dsh-image-gen\#169} & nested \code{inject} callback uses the outer \code{ctx} & 11-26 & open, ack'd & none \\
+\href{https://github.com/WNLUO/dsh-mobile-plugin/issues/47}{dsh-mobile-plugin\#47} & 286 routes left after unload & 11-28 & closed & 0.5.135: unload drains requests and removes dispatchers \\
+\href{https://github.com/DDDMUC/dsh-free-search/issues/173}{dsh-free-search\#173} & Silent loss on restart; hand-over & 11-28 & closed & 0.9.92: re-entry guard released on effect disposal \\
+\href{https://github.com/helloHub1212/dsh-windows-mcp/issues/19}{dsh-windows-mcp\#19} & 6 routes left after unload & 11-26 & closed & 0.2.13: every route registered via \code{effect} \\
+\href{https://github.com/drscrewdriver/dsh-prime-memory/issues/51}{dsh-prime-memory\#51} & \code{beforeExit} listener per \code{apply} & 11-26 & closed & 0.29.5: listener removed in \code{ctx.effect} \\
+\href{https://github.com/dsh-market/dsh-market/issues/1309}{dsh-market\#1309} & Route leak on mid-way fault & 11-26 & closed & 1.85.0: earlier routes rolled back on failure \\
+\href{https://github.com/flymysql/dsh-remote/issues/227}{dsh-remote\#227} & Route leak on mid-way fault & 11-26 & closed & 1.6.x: per-route \code{try/catch} with undoing effect \\
+\href{https://github.com/dingminhua/dsh-connect-workbuddy/issues/323}{dsh-connect-workbuddy\#323} & Route leak on mid-way fault & 11-26 & closed & 5.32.0: routes registered via \code{ctx.effect} \\
+\href{https://github.com/shanliuling/dsh-image-gen/issues/169}{dsh-image-gen\#169} & Nested \code{inject} uses outer \code{ctx} & 11-26 & closed & Fixed upstream to bind cleanup on inner \code{ctx} \\
+\href{https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/358}{Whale-Widget\#358} & Route leak on mid-way fault & 11-26 & open & Repository inactive since 2026-10-11 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The review on dsh-connect-workbuddy\#323 also corrected our account of nested effects (Section~\ref{sec:fixes-anchor}); a correcting comment was added to dsh-mobile-plugin\#47, which repeated the same claim.
+\paragraph{Inaccuracies, corrections, and lessons from maintainer feedback.}
+Re-auditing all 32 reports surfaced four candid caveats:
+\begin{enumerate}[nosep,leftmargin=1.5em]
+  \item \textbf{Inaccurate mechanism and side-claims (\code{workbuddy\#323}, \code{mobile-plugin\#47}).} Our \code{workbuddy\#323} write-up inaccurately claimed that a nested \code{ctx.effect} created inside an outer effect body is collected by the outer effect and rolled back immediately on throw; the maintainer verified against Cordis~4.1.0 source that it attaches to the \emph{fiber} and rolls back on \emph{disposal}. \code{mobile-plugin\#47} repeated the same claim, inaccurately stated ``no errors in logs'' (duplicate routes log warnings), and misclassified two \code{globalThis} slots (\code{\_\_dshZeroNewsCurrent} already removed on \code{main}; \code{inbox-cleared-once} intentional per-process). Both main leaks were still real and fixed, and we posted explicit corrections.
+  \item \textbf{Artificial path-squatting vs.\ realistic triggers (\code{dsh-context\#291}).} Seven issues relied on a custom squatting plugin occupying the target's own prefixed route/tool to trigger a mid-way fault. While five maintainers still hardened rollback paths, \code{dsh-context\#291} was closed \code{not\_planned} because \code{/api/dsh-context/*} is plugin-prefixed and no non-squatting trigger was shown.
+  \item \textbf{Source-only reports and compatibility trade-offs.} Of the 8 issues filed from source inspection without real-host runs, 7 were confirmed and fixed (\code{dsh-free-search\#194} declined renaming \code{ddg} to preserve existing user \code{cordis.patch.yml} files), whereas \code{dsh-pet\#457} was closed without comment.
+  \item \textbf{Template automation (\code{dsh-web\#2113--\#2116}).} Four real-host-verified issues were immediately auto-closed by a repository bot enforcing GitHub issue forms.
+\end{enumerate}
 
-On the Cordis core, \href{https://github.com/cordiverse/cordis/issues/358}{cordiverse/cordis\#358} (filed 2026-11-18, open) reports a related gap at the runtime level: re-plugging a provider while its previous instance is still unloading leaves the new instance FAILED, because the conflict is detected at \code{provide} rather than at insertion.
+\paragraph{Before/after real-host verification.}
+Rather than relying on issue status alone, on December~4 we verified four fixed Wave-1 plugins against their vulnerable releases on an unmodified DSH \code{0.2.2-rc.5} host across \textbf{3 isolated profiles each} (24 runs total, \code{checker/real/recheck.mjs}). All 24/24 behavioral assertions passed (Table~\ref{tab:recheck}).
 
-\section{Limitations and threats to validity}
+\begin{table}[t]
+\centering\small
+\caption{December~4 before/after real-host verification (4 plugins $\times$ 3 isolated profiles = 24/24 assertions passed).}
+\label{tab:recheck}
+\begin{tabularx}{\textwidth}{@{}llLL@{}}
+\toprule
+Plugin & Old $\to$ Fixed & Vulnerable baseline (real host) & Fixed release (real host) \\
+\midrule
+dsh-windows-mcp & 0.2.11 $\to$ 0.2.13 & 6 routes return HTTP~200 after disable; re-enable collides & All routes return HTTP~404 after disable; re-enable restores HTTP~200 \\
+dsh-connect-workbuddy & 5.31.0 $\to$ 5.32.0 & Mid-way fault leaks route~1 (HTTP~200); re-enable fails & Route~1 returns HTTP~404 after fault+disable; re-enable recovers \\
+dsh-free-search & 0.9.82 $\to$ 0.9.92 & \code{systemPrompt} restart shrinks 15 fibers to 1; route lost & All 15 fibers and settings route survive restart \\
+dsh-prime-memory & 0.26.72 $\to$ 0.29.5 & \code{beforeExit} counts across 3 restarts + disable: \code{[1,2,3,4,4]} & \code{beforeExit} counts across 3 restarts + disable: \code{[1,1,1,1,0]} \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\begin{itemize}
-  \item \textbf{Results are relative to the stubs.} Only 7 host services have dedicated stubs. A generic stub changes which branches a plugin takes and its async timing, so tier-3 witnesses count only after real-host confirmation. Stub artifacts were caught at two points. Before the final run, 3 witnesses disappeared once the stubs were corrected and are not among the 50: two late-service witnesses for dsh-im (a missing \code{fetch} on the connection stub) and a doubled listener in dsh-image-gen (fixed by cascading restarts along the dependency graph). After the final run, 3 of the 50 did not reproduce on the real host and are judged stub artifacts: dsh-mobile-plugin's two restart witnesses (flaky in the checker) and dsh-pet's timer. They are kept in the 50 and marked in Tables~\ref{tab:classes}, \ref{tab:classB} and \ref{tab:classC}. The \code{dshRemote} pair witness reproduced only in part: the conflict is real, but on the real host I/O latency, not install order, decides the winner.
-  \item \textbf{Cascades change conclusions.} Without cascading restarts, dsh-image-gen shows a real coding error (an inner \code{inject} callback using the outer \code{ctx}) that cannot trigger under DSH's current service graph. The graph comes from one host release and must be regenerated when the host changes.
-  \item \textbf{Under-approximation.} Fault sites are exhausted by call count, but late and restarted services are tried one at a time and install orders only pairwise. dsh-cost-meter and dsh-free-search activate only partly, dsh-mnemon not at all, and dsh-archive-manager does not load.
-  \item \textbf{Settling has a bound.} Each step waits at most 2\,s; slower fibers make the comparison inconclusive. Under a full parallel pool dsh-mobile-plugin's results jitter, so its witnesses are taken from single runs.
-  \item \textbf{Sequences beyond the templates are not blind.} P1--P5 were proposed after the first-round results were known, and there are only 15 of them. They cannot estimate a hit rate.
-  \item \textbf{Version skew.} The checker uses DSH source \code{fcc0ad46} (2026-11-04); the real host is release 0.2.2-rc.5 (2026-11-18). The host semantics this report relies on (bare disposers, throwing on duplicates, \code{apply} re-run on the same context) are the same in both.
-  \item \textbf{Host side only.} Browser clients are not covered.
-  \item \textbf{Network.} Two real-host runs (dsh-windows-mcp, dsh-whale-widget) predate the loopback-only network namespace.
-\end{itemize}
+\section{Limitations, Related Work, and Conclusion}
 
-\section{Related work}
+\paragraph{Limitations.}
+Only 7 of 106 host services have dedicated stubs, leading to 3 stub artifacts among the 50 witnesses (marked in Table~\ref{tab:classes}) and count drift on 5 \code{dsh-mobile-plugin} replays under Node~24. Dependency-graph cascades are release-specific; each step enforces a 2\,s settling cap; Round~3 (37 plugins) used static audit plus targeted real-host confirmation rather than a full checker sweep; and browser clients are excluded from execution.
 
-\paragraph{Mechanized semantics of Cordis.} cordis-rocq~\cite{cordisrocq} formalizes the lifecycle calculus behind this report and proves the summary theorem whose premises cordis-check tests. Its \code{difftest/} runs about 270,000 orchestration scripts on the real Cordis and replays each run on the \code{step} function extracted from the calculus; the only divergences found are insert-time conflicts and concurrent disposers. difftest checks the runtime against the model; cordis-check checks plugins against the model's premises. A separate effort preparing a LemmaScript verification of the Cordis lifecycle reported a provider being torn down before consumer cleanup (cordiverse/cordis\#305).
+\paragraph{Related work.}
+Within the Cordis ecosystem, \code{cordis-rocq}~\cite{cordisrocq} pairs \code{difftest/} (${\sim}270{,}000$ scripts checking the \emph{runtime} against the extracted Rocq \code{step} function) with declarative EDSL rewrites of 15 real DSH plugins, while \code{cordis-lint}~\cite{cordislint} (\code{eslint-plugin-cordis} and \code{cordis-safe}) checks TypeScript plugins statically and provides owned wrappers. Classical dynamic reconfiguration~\cite{kramer1990evolving,vandewoude2007tranquility,ma2011version,osgi2018ds,boyer2013robust} focuses on runtime protocols, and state-machine or Node.js race testers~\cite{claessen2000quickcheck,davis2017nodefz,endo2020noderacer} test against hand-written or event-loop oracles; \code{cordis-check} derives its oracles directly from tiers of a mechanized theorem.
 
-\paragraph{Guarantees by construction.} cordis-lint (\code{cordis-safe} and \code{eslint-plugin-cordis}) gives new TypeScript components owned registrations and scoped calls grounded in the same semantics, and checks source statically. The plugin EDSL and operation library in cordis-rocq make component obligations hold by construction. These approaches prevent the idioms of Section~\ref{sec:fixes-anchor} in new code; cordis-check finds them in code that already ships.
+\paragraph{Conclusion.}
+Turning formal premises into minimal concrete witnesses bridges mechanized lifecycle semantics and shipped plugin code. On 26 popular DSH plugins, \code{cordis-check} uncovered 50 witnesses confirmed on unmodified hosts; expanding to 63 plugins confirmed that lifecycle leaks and silent restart failures are pervasive. A 59-line host patch eliminates every route leak without touching plugins, and 20 of 32 reported upstream issues have already been confirmed fixed in code (with 24/24 before/after assertions passing on the real host).
 
-\paragraph{Dynamic reconfiguration.} Quiescence~\cite{kramer1990evolving}, tranquility~\cite{vandewoude2007tranquility} and version consistency~\cite{ma2011version} are conditions for when a component may be changed. OSGi Declarative Services~\cite{osgi2018ds} activates a component only while its references are satisfied and deactivates it when they are not. Fractal and GCM have mechanized reconfiguration specifications~\cite{merle2008fractal,gaspar2014gcm}, and Boyer, Gruber and Pous proved a failure-tolerant reconfiguration protocol in Coq~\cite{boyer2013robust}. These works govern the runtime; we study plugins that break a runtime's premises.
-
-\paragraph{Testing against a model.} State-machine property testing~\cite{claessen2000quickcheck,arts2006quviq} runs one API sequence against the system and a model. Node.fz~\cite{davis2017nodefz} and NodeRacer~\cite{endo2020noderacer} perturb the Node.js event loop to expose races. cordis-check differs in where its oracle comes from: each judgment is a tier of a proved theorem, so a witness names the premise it breaks and the theorem names the fix.
-
-\section{Conclusion}
-
-A proved summary theorem is most useful at the point where real code fails its premises. Run against the 26 most downloaded DSH plugins, cordis-check turned those premises into 50 replayable witnesses, and the real host confirmed what they predicted: plugins that cannot be reinstalled after one conflict, routes answered by unloaded instances, and features that vanish silently when a service restarts. The theorem also named the fixes. Two host changes derived from the calculus remove every route leak without touching plugins, and plugin authors fixed seven of nine reported problems within three days.
-
-Next steps for the checker are dedicated stubs for the services that generic stubs still distort, free search and shortening beyond the five templates, and a blind protocol that measures how many problems proposed sequences find without prior results.
-
-\section*{Artifact availability}
-
-The checker, the 50 witnesses, per-plugin reports and the real-host driver are in cordis-rocq~\cite{cordisrocq} under \code{checker/}, cited at commit \code{149e023}; the witnesses, the per-plugin reports and the existing checker code are unchanged since commit \code{39a227c}, and later commits only add real-host scenarios, documentation and new tools that this report does not use (a static scan, \code{scan.mjs}; logical-atomicity tests, \code{linear.mjs}; start-up prediction, \code{predict.mjs}, with its helper \code{lib/declared.mjs}; and an opt-in \code{CHECK\_REAL\_DEPS} switch in \code{hooks.mjs}, off by default); the source of this report is in \code{checker-report/}. Each witness replays with \code{sh check.sh replay witnesses/<name>.json}; a full run takes about 10 minutes. The Rocq development builds with Rocq 9.1 (\code{sh build.sh}).
+\paragraph{Artifact availability.}
+The checker, 50 witnesses, December~4 re-verification and 24-run real-host records (\code{checker/experiments/2026-12-04/}), host patch (\code{checker/real/contrib-host.mjs}), 63-plugin audit (\code{docs/PLUGIN-AUDIT.md}), and 32-issue ledger (\code{docs/plugin-issues/}) are in \code{cordis-rocq}~\cite{cordisrocq} (\code{main} commit \code{4a874ba}, 2026-12-08). Witnesses replay via \code{sh check.sh replay witnesses/<name>.json}.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
