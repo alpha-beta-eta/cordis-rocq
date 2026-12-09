@@ -9,6 +9,14 @@
 \usepackage{enumitem}
 \usepackage{xcolor}
 \usepackage{listings}
+\usepackage{flafter}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18, legend cell align=left}
+\pagestyle{plain}
+\definecolor{cT3}{HTML}{0F766E}
+\definecolor{cT2}{HTML}{1D4E89}
+\definecolor{cT1}{HTML}{D97706}
+\definecolor{cOut}{HTML}{B91C1C}
 \usepackage[hidelinks]{hyperref}
 \usepackage{url}
 \emergencystretch=2em
@@ -37,47 +45,18 @@
 \maketitle
 
 \begin{abstract}
-Cordis 是一个 JavaScript 插件运行时：每个装上的插件都有一个 fiber，插件登记在 fiber 上的效应会在卸载时撤销，插件依赖的服务重启时插件会重跑。DeepSeek Harness (dsh) 是一个 agent 运行框架，宿主本身由 Cordis 插件组成，npm 上的第三方插件也越来越多。Cordis 承诺插件随时可以启用、停用、重载而不留残余，但这只有在插件代码守住一套纪律时才成立，而运行时和宿主都不强制这套纪律。我们做了一个检查工具 cordis-check：在真实的 Cordis 上运行真实的插件，宿主服务换成记录每一次登记的桩；它枚举生命周期调用序列，或者按一小组模板机械生成 (重载、第 $k$ 次宿主调用抛错、服务晚到、服务重启、两种安装次序)，或者由 LLM 读插件源码提出，然后报告使状态偏离预期的序列 (见证)。预期是：卸载之后应回到安装之前的状态，落定的状态不应依赖调度。在下载量最高的 26 个第三方插件上，checker 在 16 个插件中找到 50 个可重放的见证；每一类见证都在发布版 dsh 宿主上用只走真实触发方式的驱动插件重放过，主要缺陷全部复现。典型的缺陷都是静默的：一次路由撞名，插件就再也装不回去，直到宿主重启；一个依赖重启一次，插件全部 fiber 仍是 ACTIVE，工具却一个都不剩。结合三轮源码审计，我们给 22 个插件仓库提交了 32 条 issue。到 2026-12-09，21 条已修复，6 条未修复即关闭，5 条开着且没有回复。本文介绍 checker 的原理、发现的缺陷、维护者的反馈 (其中三位更正了我们的说法)，以及 checker 的局限。
+Cordis 是一个 JavaScript 插件运行时：每个装上的插件都有一个 fiber，插件登记在 fiber 上的效应会在卸载时撤销，插件依赖的服务重启时插件会重跑。DeepSeek Harness (dsh) 是一个 agent 运行框架，宿主本身由 Cordis 插件组成，npm 上的第三方插件也越来越多。Cordis 承诺插件随时可以启用、停用、重载而不留残余，但这只有在插件代码守住一套纪律时才成立，而运行时和宿主都不强制这套纪律。我们做了一个检查工具 cordis-check：在真实的 Cordis 上运行真实的插件，宿主服务换成记录每一次登记的桩；它枚举生命周期调用序列，或者按一小组模板机械生成 (重载、第 $k$ 次宿主调用抛错、服务晚到、服务重启、两种安装次序)，或者由 LLM 读插件源码提出，然后报告使状态偏离预期的序列 (见证)。预期是：卸载之后应回到安装之前的状态，落定的状态不应依赖调度。在下载量最高的 26 个第三方插件上，checker 在 16 个插件中找到 50 个可重放的见证；每一类见证都在发布版 dsh 宿主上用只走真实触发方式的驱动插件重放过，主要缺陷全部复现，有 3 个见证是桩造成的误报。典型的缺陷都是静默的：一次路由撞名，插件就再也装不回去，直到宿主重启；一个依赖重启一次，插件全部 fiber 仍是 ACTIVE，工具却一个都不剩。结合三轮源码审计，我们给 22 个插件仓库提交了 32 条 issue。到 2026-12-09，21 条已修复，6 条未修复即关闭，5 条开着且没有回复。本文介绍 checker 的原理、发现的缺陷、维护者的反馈 (其中三位更正了我们的说法)，以及 checker 的局限。
 \end{abstract}
 
 \section{引言}
 
-\subsection{Cordis}
+Cordis~\cite{cordis} 是一个 JavaScript 插件运行时。插件每装上一个实例，就得到一个 fiber 和一个上下文 \code{ctx}；插件通过它提供服务、注入依赖的服务，并用 \code{ctx.effect} 登记\emph{效应}，Cordis 把效应的 disposer 记在 fiber 上，卸载插件时执行。注入的服务撤走时，fiber 的效应被撤销；服务回来时，Cordis 在同一个 \code{ctx} 上重跑插件的 \code{apply}。这套设计背后的理论~\cite{shi2026paradigm}把效应看作可撤销的，把依赖看作反应式余效应：只要每个效应都连同它的逆登记下来，插件就可以在任何时候、以任何次序装上和卸载，不留下任何东西。
 
-Cordis~\cite{cordis} 是一个 JavaScript 插件运行时。插件是一个函数 \code{apply(ctx, config)}；插件每装上一个实例，就得到一个 fiber 和绑定在它上面的上下文 \code{ctx}。插件通过 \code{ctx}：
-\begin{itemize}[nosep]
-  \item 以名字\emph{提供}服务 (\code{ctx.provide})，并\emph{注入}它依赖的服务 (插件的 \code{inject} 声明，或者 \code{ctx.inject([...], callback)}，后者会开一个子 fiber)；
-  \item 登记\emph{效应}：\code{ctx.effect(body)} 执行 \code{body}，\code{body} 做一个副作用并返回它的 disposer，Cordis 把 disposer 记在 fiber 上；
-  \item 监听事件，派生子插件。
-\end{itemize}
-fiber 的状态有 \code{PENDING}、\code{LOADING}、\code{ACTIVE}、\code{FAILED}、\code{UNLOADING}、\code{DISPOSED} 六种。它注入的服务没有全部到齐时停在 \code{PENDING}。其中一个服务撤走时，Cordis 撤销这个 fiber 的全部效应，fiber 重新等待；服务再次提供 (或换了新实例) 时，Cordis 在\emph{同一个} \code{ctx} 上重跑 \code{apply}。卸载一个插件，会卸载它的 fiber 和下面所有的 fiber，执行记下的每一个 disposer。
+DeepSeek Harness (dsh)~\cite{dsh} 是一个 agent 运行框架，宿主本身就是 Cordis 应用：我们从发布版 0.2.2-rc.5 读出了 106 个宿主服务 (HTTP 路由、工具、提示段、设置、与客户端的 RPC 等)，其中一个重启，会级联到每一个注入它的服务和插件。第三方插件从 npm 装成 loader 条目；启用、停用、改设置、热重载，都在走生命周期。下载量最高的第三方插件在 2026-11-23 前的一个月里有约 130 万次 npm 下载。
 
-这套设计背后有理论~\cite{shi2026paradigm}：效应是\emph{可撤销}的 (每个效应都带着它的逆)，依赖是\emph{反应式余效应} (fiber 对所用服务的视图在服务变化时重新建立)。只要每个效应都可撤销且都记在 fiber 上，插件就可以在任何时候、以任何次序装上和卸载，卸载之后不留下任何东西。热重载的安全性正来自这一点。
+这个保证要靠插件代码守一套纪律才成立，而 Cordis 和宿主都不强制。有的宿主接口把登记记在调用者的 fiber 上 (\emph{owned}，如 \code{tools.register})，有的只返回一个裸 disposer，要插件自己登记 (\emph{bare}，如 \code{webServer.register})。插件还会读没有注入的服务，会吞掉撞名错误。由此产生的缺陷都是静默的：fiber 仍是 \code{ACTIVE}，最多记一条警告；而且每一个都要特定的序列才会出现，例如启动中途失败、某个依赖重启、两个插件同装。
 
-\subsection{DeepSeek Harness 及其插件}
-
-DeepSeek Harness (dsh)~\cite{dsh} 是一个 agent 运行框架：它运行带工具、系统提示、会话、Web 界面与远程客户端的 LLM agent。它的宿主本身就是一个 Cordis 应用。我们从发布版 0.2.2-rc.5 读出了一张含 106 个宿主服务的依赖图，其中有 \code{webServer} (HTTP 路由)、\code{tools}、\code{systemPrompt} (提示段)、\code{settings}、\code{credentials}、\code{connection} (宿主与客户端之间的 RPC)、\code{loader}、\code{skills} 等。宿主服务之间也有依赖：例如 \code{tools} 注入了 \code{systemPrompt}，于是 \code{systemPrompt} 重启会级联到 \code{tools}，再级联到每一个注入 \code{tools} 的插件。
-
-第三方插件发布在 npm 上，以 \emph{loader 条目}的形式装进用户的 profile。在界面上启用或停用插件，就是插入或卸载它的条目；改一项宿主设置或热重载一个包，会重启相关的服务。这个生态年轻而活跃：下载量最高的第三方插件在 2026-11-23 前的一个月里有约 130 万次 npm 下载 (npm 的计数被镜像同步抬高，见第~\ref{sec:corpus}~节)，不少插件每天发版。
-
-\subsection{问题}
-
-Cordis 的保证要靠插件代码来兑现。实践中出问题的有三处。
-\begin{itemize}[nosep]
-  \item \emph{逆没有登记。} 有的宿主接口经调用者的 \code{ctx.effect} 登记，调用者卸载时登记随之撤销，我们称为 \emph{owned}，如 \code{tools.register}、\code{systemPrompt.section}。有的只返回一个裸 disposer，留给插件自己处理，我们称为 \emph{bare}，如 \code{webServer.register}、\code{settings.configure}。插件丢掉裸 disposer，或者等登记完一整批才统一登记撤销，批量登记中途一失败就会泄漏。
-  \item \emph{读依赖图之外的服务。} 插件在启动时读一个没有注入的服务 (如 \code{ctx.get('skills')})，按读到的值决定登记什么，而 Cordis 不会替它刷新这个值。
-  \item \emph{撞名。} 两个插件登记同一个路由、工具、服务名或条目 id 时发生冲突，输的一方常常把错误吞掉。
-\end{itemize}
-这些缺陷都是静默的：插件的 fiber 仍是 \code{ACTIVE}，宿主最多记一条警告，用户丢了功能却不知道原因。它们也很难被普通测试碰到，因为每一个都要特定的序列才会触发，例如启动中途失败之后再停用、某个依赖重启、两个插件同装。
-
-\subsection{本文的工作}
-
-\begin{itemize}[nosep]
-  \item \emph{cordis-check} (第~\ref{sec:checker}~节)：在真实的 Cordis 上具体执行真实的插件，配以记录登记的宿主桩、进程级探针和沙箱；有界枚举生命周期调用序列，并以 LLM 读源码提出的序列补充；以恢复与调度无关为判据；一套防误报的规则；以及一个在发布版 dsh 宿主上重放见证的驱动插件。
-  \item 一项实证研究 (第~\ref{sec:study}~节)：检查 26 个热门插件，在 16 个插件中得到 50 个见证，每一类都在真实宿主上重放过；分三轮的源码审计；给 22 个插件仓库提交的 32 条 issue，以及维护者的反馈。
-  \item 对一项宿主侧修法的评估：宿主的登记语义改两处，插件一行不改，路由泄漏全部消失 (第~\ref{sec:hostfix}~节)。
-\end{itemize}
-checker 检验的性质来自我们在 Rocq 中对 Cordis 生命周期演算的形式化，其汇总定理在服务与插件满足一定前提时给出四层保证。本文不依赖这一形式化：四层只用作测试判据，下文也只做非形式的陈述。
+本文介绍 \emph{cordis-check}，它在真实的 Cordis 上运行真实的插件，寻找这样的序列 (第~\ref{sec:checker}~节)；然后是对热门 dsh 插件的实证研究、我们提交的 32 条 issue 与维护者的反馈 (第~\ref{sec:study}~节)；最后是这一方法的局限 (第~\ref{sec:limits}~节)。所检验的性质来自我们在 Rocq 中对 Cordis 生命周期演算的形式化中的汇总定理；本文只把它们用作测试判据。
 
 \section{checker 的原理}
 \label{sec:checker}
@@ -110,76 +89,131 @@ checker 是欠近似：见证相对于桩一定存在，没有见证则什么也
 \subsection{对象}
 \label{sec:corpus}
 
-插件分三轮审计，每轮都只读发布包。第一轮 (2026-11-12) 审了 6 个插件，它们在第二轮里都重审过；checker 覆盖第二轮，真实宿主复现覆盖第二、三轮的发现。
-\begin{itemize}[nosep]
-  \item 第二轮 (2026-11-23)：上一个月 npm 下载量最高的 26 个第三方插件，排除目录与数据包，以及一个不是 Cordis 插件的包。
-  \item 第三轮 (2026-12-06)：只看 npm 下载量会偏 (发版勤的包被镜像同步刷高)，于是按四个来源判定热门，取 14 个新插件加一个含 23 个包的全家桶，共 37 个包。
-\end{itemize}
-审计中，第二轮 26 个插件里有 14 个、第三轮 37 个包里有 26 个整体落在模型之外 (猴补丁、元层钩子、进程全局，或者编排别的插件)；第二轮没有插件到第 3 层，下载量最高的 4 个最多到第 1 层。第三轮有 6 个小包到了第 3 层，它们都把每个登记挂在 fiber 上，也不读未注入的服务。
+我们分三轮审计插件，都只读发布包。第一轮 (2026-11-12) 审了 6 个插件，它们在第二轮 (2026-11-23) 里都重审过；第二轮是上一个月 npm 下载量最高的 26 个第三方插件。npm 的计数偏向发版勤的包，所以第三轮 (2026-12-06) 按四个来源判定热门，取了 14 个新插件加一个含 23 个包的全家桶。checker 覆盖第二轮，真实宿主复现覆盖第二、三轮的发现。图~\ref{fig:overview}a 是各包能到的最高层：多数整体落在模型之外 (猴补丁、元层钩子、进程全局，或者编排别的插件)；第二轮没有插件到第 3 层；第三轮到第 3 层的 6 个都是小包，它们把每个登记挂在 fiber 上，也不读未注入的服务。
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  name=tiers, ybar stacked, width=0.47\linewidth, height=5cm, bar width=22pt,
+  enlarge x limits=0.45, ymin=0, ymax=42,
+  symbolic x coords={R2,R3}, xtick=data,
+  xticklabels={第二轮 (26),第三轮 (37)},
+  ylabel={包数}, title={(a) 审计中能到的最高层},
+  legend style={font=\scriptsize,draw=none,at={(0.02,0.98)},anchor=north west},
+  reverse legend, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+  title style={font=\footnotesize},
+]
+\addplot+[fill=cOut,draw=white] coordinates {(R2,14) (R3,26)};
+\addplot+[fill=cT1,draw=white] coordinates {(R2,7) (R3,3)};
+\addplot+[fill=cT2,draw=white] coordinates {(R2,5) (R3,2)};
+\addplot+[fill=cT3,draw=white] coordinates {(R2,0) (R3,6)};
+\legend{模型之外,第 1 层,第 2 层,第 3 层}
+\end{axis}
+\begin{axis}[
+  at={(tiers.east)}, anchor=west, xshift=1.6cm,
+  ybar stacked, width=0.47\linewidth, height=5cm, bar width=22pt,
+  enlarge x limits=0.45, ymin=0, ymax=26,
+  symbolic x coords={B1,B2}, xtick=data,
+  xticklabels={第一批 (9),第二批 (23)},
+  ylabel={issue 数}, title={(b) 已提交 issue 在 2026-12-09 的状态},
+  legend style={font=\scriptsize,draw=none,at={(0.02,0.98)},anchor=north west},
+  reverse legend, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+  title style={font=\footnotesize},
+]
+\addplot+[fill=cT3,draw=white] coordinates {(B1,8) (B2,13)};
+\addplot+[fill=cOut,draw=white] coordinates {(B1,0) (B2,6)};
+\addplot+[fill=cT1,draw=white] coordinates {(B1,1) (B2,4)};
+\legend{已修复关闭,不修关闭,开着、无回复}
+\end{axis}
+\end{tikzpicture}
+\caption{(a) 每个审计过的包能到的最高层 (第一轮包含在第二轮中)。(b) 32 条已提交 issue 的状态：21 条已修复，6 条未修复即关闭，5 条开着且没有回复。}
+\label{fig:overview}
+\end{figure}
 
 \subsection{checker 的结果}
 
-26 个插件中 25 个能在 checker 里装上 (一个在 dsh 的存储校验上失败)。表~\ref{tab:classes} 把 50 个见证分了类。每一类都在真实宿主上重放过，主要缺陷全部复现。C 类中某个插件的两个重启见证在 checker 里本就时稳时不稳，真实宿主上不复现，算作桩造成的误报；更早的两处误报 (connection 桩缺 \code{fetch} 造成的服务晚到见证，以及不级联时的监听器翻倍) 在桩修正后消失。有一个 C 类见证以另一种形式复现：checker 预测争用的服务名归谁取决于安装次序，真实宿主上却总是同一个插件赢，因为另一个插件要等一段异步激活之后才提供这个名字。
+第二轮 26 个插件中 25 个能在 checker 里装上 (一个在 dsh 的存储校验上失败)。checker 在 16 个插件中找到 50 个见证 (图~\ref{fig:witnesses})。其中 37 个来自故障注入与提供者重启，有 5 个插件只在这两种模板下出问题，单纯的装上再停用测不出来。表~\ref{tab:classes} 把见证分成四类，并给出在真实宿主上的结果。50 个中有 3 个在真实宿主上不复现，算作桩造成的误报；另有一个 C 类见证以另一种形式复现。
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, width=0.62\linewidth, height=8cm, bar width=6pt,
+  xmin=0, xmax=12.5, xlabel={见证数},
+  ytick={1,...,17}, ymin=0.4, ymax=17.6,
+  yticklabels={ds-harness-remote + dsh-remote, dsh-im, dsh-pet, dsh-qqbot, dsh-ops,
+    dsh-connect-workbuddy, dsh-session-superagent, dsh-remote, dsh-cost-meter, dsh-token-diet,
+    ds-harness-remote, dsh-whale-widget, dshmarket, dsh-windows-mcp, dsh-mobile-plugin,
+    dsh-free-search, dsh-prime-memory},
+  tick label style={font=\scriptsize}, label style={font=\footnotesize},
+  axis x line*=bottom, axis y line*=left,
+  legend style={font=\scriptsize,draw=none,at={(0.98,0.02)},anchor=south east},
+]
+\addplot+[fill=cT2,draw=white] coordinates {(0,1) (0,2) (0,3) (1,4) (1,5) (1,6) (1,7) (1,8) (1,9)
+  (0,10) (0,11) (2,12) (1,13) (3,14) (2,15) (1,16) (3,17)};
+\addplot+[fill=cT1,draw=white] coordinates {(0,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (0,8) (0,9)
+  (1,10) (1,11) (0,12) (2,13) (0,14) (2,15) (6,16) (7,17)};
+\addplot+[fill=cOut,draw=white] coordinates {(0,1) (1,2) (1,3) (0,4) (0,5) (0,6) (1,7) (0,8) (1,9)
+  (0,10) (1,11) (1,12) (0,13) (1,14) (1,15) (0,16) (1,17)};
+\addplot+[fill=cT3,draw=white] coordinates {(0,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (1,8) (0,9)
+  (1,10) (1,11) (0,12) (0,13) (0,14) (0,15) (0,16) (0,17)};
+\addplot+[fill=black!25,draw=white] coordinates {(1,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (0,8)
+  (0,9) (0,10) (0,11) (0,12) (0,13) (0,14) (0,15) (0,16) (0,17)};
+\legend{故障注入,提供者重启,重载,服务晚到,安装次序}
+\end{axis}
+\end{tikzpicture}
+\caption{第二轮 26 个插件上，每个插件按模板分的见证数 (共 50 个)。dsh-prime-memory 的 11 个是同一个 \code{beforeExit} 监听器在 11 条序列下累积。}
+\label{fig:witnesses}
+\end{figure}
 
 \begin{table}[t]
 \centering\small
-\begin{tabularx}{\linewidth}{@{}Xccc@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}ccc>{\raggedright\arraybackslash}X@{}}
 \toprule
-类别 & 层 & 见证 & 插件 \\
+类别 & 层 & 见证 & 插件 & 真实宿主上 \\
 \midrule
-A. 中途失败后已登记的部分泄漏 & 2 (R1) & 13 & 9 \\
-A$'$. 正常卸载就残留路由 & 2 (R1) & 2 & 2 \\
-B. 卸载后进程级状态未恢复 & 0 / 2 & 19 & 8 \\
-C. 结果依赖服务时机或安装次序 & 3 (C2、R3) & 16 & 6 + 1 对 \\
-\midrule
-合计 & & 50 & 16 \\
+A. 中途失败后已登记的部分泄漏 & 2 (R1) & 13 & 9 & 5 个插件的路由泄漏复现，1 个插件的提示段泄漏复现；一个插件不泄漏，而是把路由让给了占位者 \\
+A$'$. 正常卸载就残留路由 & 2 (R1) & 2 & 2 & 都复现 (6 条路由；286 条路由与 2 条升级路由) \\
+B. 卸载后进程级状态未恢复 & 0 / 2 & 19 & 8 & 7 个插件复现；一个计时器的见证是桩造成的误报 \\
+C. 结果依赖服务时机或安装次序 & 3 (C2、R3) & 16 & 6 + 1 对 & 5 个插件复现；一个插件的两个重启见证是桩造成的误报；争用的服务名归谁取决于安装次序，这一条表现为总是同一方赢 \\
 \bottomrule
 \end{tabularx}
-\caption{第二轮 26 个插件上的见证 (B 类 19 个见证中，11 个是同一插件里同一个监听器的累积)。}
+\caption{第二轮 26 个插件上的见证类别，以及在发布版 dsh 宿主上的结果。}
 \label{tab:classes}
 \end{table}
 
-\subsection{缺陷的几种模式}
+\subsection{三种缺陷}
 
-\paragraph{一次撞名，插件在宿主重启前就再也装不回去。} 5 个插件先登记一批路由，等整批都成功之后，才把撤销交给 Cordis。最简单的写法是：
+checker、第三轮审计和 LLM 提出的序列发现的缺陷，可以归成三种，每种违反表~\ref{tab:tiers} 的一条前提。
+
+\paragraph{效应的逆没有登记 (R1、S3)。} 5 个插件先登记一批路由，等整批都成功之后，才把撤销交给 Cordis：
 
 \begin{lstlisting}
 const disposers = routes.map(r => ctx.webServer.register(r)) // k-th throws
 ctx.effect(() => () => disposers.forEach(d => d()))           // never reached
 \end{lstlisting}
 
-第 $k$ 条登记一旦抛错 (多半是路径已被占用)，前 $k-1$ 条就没有人负责了。checker 的见证只有四步：第 $k$ 次 \code{register} 抛错；装上；卸载 (这 $k-1$ 条仍在，由旧实例应答)；再装 (第一条就撞在插件自己留下的路由上)。真实宿主上，驱动先占住某插件 26 条路由中的第 2 条，插件停用后它的路由仍返回 HTTP 401 而不是 404；撤掉占位再启用，插件又撞在自己的残留上失败，直到宿主重启。checker 里取遍所有故障点，五个插件最多的泄漏分别是 63 条中的 62 条、44 中 43、26 中 25、16 中 15、5 中 4。其中一个插件在实际使用中已经遇到过这个问题 (源码注释引了一个关于热重载的旧 issue)，修法是把登记挪进一个 \code{ctx.effect}；但效应体在返回 disposer 之前就抛错，问题依旧。正确的修法是每个逆一产生就登记：
+\noindent 第 $k$ 条登记一旦抛错 (多半是路径已被占用)，前 $k-1$ 条就没有人负责：卸载之后它们仍由旧处理器应答，再装时又撞在它们上面，直到宿主重启 (checker 里最多残留 63 条中的 62 条)。修法是每个逆一产生就登记：
 
 \begin{lstlisting}
 for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
 \end{lstlisting}
 
-\noindent 这样改之后，插件停用后不再有残留。但从失败到停用之间，已登记的路由仍然在，因为失败 fiber 的效应要等 fiber 卸载才撤销 (第~\ref{sec:feedback}~节更正 (i))。
+\noindent 这样停用之后不再有残留，但失败之前已登记的路由要到停用时才撤销 (第~\ref{sec:feedback}~节更正 (i))。另有插件干脆丢掉 disposer，于是正常停用也留下路由；其中一个留下 286 条路由和 2 条升级路由，转给已卸载的实例。宿主的表之外也有同样的缺口：一个插件在模块加载时改了整个进程的 DNS 解析序，几个在 \code{globalThis} 上留下 Symbol 槽，一个每跑一次 \code{apply} 就加一个 \code{beforeExit} 监听器，两个服务各重启三次后从 1 涨到 7。第三轮里，一个记忆插件起的脱离的 git 子进程活得比插件和宿主都久，一个归档插件停用之后仍可能删除会话。
 
-\paragraph{丢掉 disposer。} 有的插件直接丢弃 \code{webServer.register} 的返回值，于是就算正常停用，路由也仍由旧处理器应答，新实例的登记全部撞名 (被吞成一条警告)。一个插件做蓝绿换代，每个路径挂一个稳定分派器；它的 \code{detach()} 只卸掉当前这一代，留下 286 条路由和 2 条升级路由，转给已卸载的实例。第三轮审计又在两个插件里找到同样的写法，都复现了。
+\paragraph{按服务的一次性视图做决定 (C2)。} 依赖重启之后，Cordis 在同一个 \code{ctx} 上重跑 \code{apply}。一个插件用 \code{WeakSet} 记下跑过的 ctx 来挡重入，于是 \code{systemPrompt} 重启一次后，它从 15 个 fiber 缩成 1 个 \code{ACTIVE} 的空壳，工具和设置都没了。三个插件在启动时读一次 \code{webServer} 或 \code{skills} 而不注入，服务重启或晚到之后就丢了 RPC 通道或远端 skill provider。第三轮的一个插件在 \code{globalThis} 上设了闸门标记却从不复位，停用再启用后就静默失效。失败的 fiber 也是这样 (下文的 P2)：A 类插件撞名失败后重启 \code{webServer}，泄漏的路由被清掉了，但 Cordis 只在显式更新时才重跑失败的 fiber，插件一条路由都不剩，只留下一条过时的错误。
 
-\paragraph{重启一次，功能就静默消失。} 依赖重启之后，Cordis 在同一个 \code{ctx} 上重跑 \code{apply}。一个插件为了挡住旧版宿主上出现过的重入，用一个 \code{WeakSet} 记下跑过的 ctx；这道保护也挡掉了正常的重跑，于是 \code{systemPrompt} 重启一次后，插件从 15 个 fiber 缩成 1 个 \code{ACTIVE} 的空壳，工具和设置都没了。另外三个插件在启动时读一次 \code{webServer} 或 \code{skills} 而不注入，服务重启或晚到之后就丢了 RPC 通道或远端 skill provider。其中一个插件里，RPC 调用本身要求调用者注入 \code{webServer}；插件没有注入，调用抛错，退路的路由又只登记一次。这几种情形下，插件的主要 fiber 都仍是 \code{ACTIVE}，用户看不到任何错误。
+\paragraph{撞名被吞掉 (R3)。} 两个插件提供同一个服务名时，输的一方记一条 \code{SERVICE\_\allowbreak PROVIDE\_\allowbreak CONFLICT} 后照常运行，只是没有这个服务；赢的一方停用后，也没有人接手 (下文的 P1)。一个插件把路由撞名当作“复用”，于是它的设置写入接口由占着那条路径的插件应答。两个包插入了同一个 id 的 loader 条目，只剩后装的那个；两个视觉插件登记了 8 个同名工具，在 agent 里一个悄悄遮住另一个。
 
-\paragraph{撞名被吞掉。} 两个插件提供同一个服务名，输的一方记一条 \code{SERVICE\_PROVIDE\_CONFLICT} 后照常运行，只是没有这个服务。一个插件把路由撞名当作“复用”，于是它的设置写入接口由占着那条路径的插件应答。两个包都插入 id 为 \code{genui} 的 loader 条目，补丁合成之后只剩后装的那个，不报任何错。两个视觉插件登记了 8 个同名工具，在 agent 里一个悄悄遮住另一个。
-
-\paragraph{进程级残留。} 8 个插件留下了 Cordis 管不到的状态：一个在模块加载时把整个宿主的域名解析序改成 \code{ipv4first} (调用的是 \code{dns.setDefaultResultOrder})；几个在 \code{globalThis} 上留下 Symbol 槽；一个每跑一次 \code{apply} 就加一个 \code{beforeExit} 监听器，真实宿主上 \code{webServer} 与 \code{tools} 各重启三次，监听器数从 1 涨到 7。
-
-\paragraph{第三轮审计的发现。} 这几条是读源码发现、再在真实宿主上复现的，没有经过 checker。一个插件在 \code{globalThis} 上的闸门标记撤销时从不复位，停用再启用后插件静默失效；一个记忆插件在事件处理器里以脱离、\code{unref} 的方式起 git 子进程，活得比插件和宿主都久；一个归档插件，如果停用恰好落在删除阶段当中，停用之后仍可能删除会话。
-
-\subsection{模板之外的序列}
+\paragraph{LLM 提出的序列。}
 \label{sec:beyond}
-
-LLM 提出的五组序列各自带着预测，在 checker 上判定三次结果一致，又都在真实宿主上复现。其中两组发现了新问题。
-\begin{itemize}[nosep]
-  \item \emph{P1，交接。} 同一服务名的两个提供者同装，停用赢家。读源码的预测：两边都吞掉冲突，且都不重试。结果：服务无人提供；另一个插件全部 fiber 仍是 \code{ACTIVE}，要重启它才接手。
-  \item \emph{P2，故障后重启。} 用撞名让 A 类插件启动失败，再重启 \code{webServer}。五个泄漏路由的插件结果相同：重启清掉了泄漏的路由，但失败的 fiber 不重跑 (Cordis 只在显式更新时才重启失败的 fiber)，插件从“泄漏 1 条”变成“一条都没有”，表上只剩一条过时的撞名错误。
-  \item \emph{P3--P5}：连续重启确认并扩大了上面的累积；事件分发与非默认配置扩大了覆盖面，结果干净。
-\end{itemize}
+五组序列各自带着预测，在 checker 上判定三次结果一致，又都在真实宿主上复现。其中两组发现了上文提到的新问题：\emph{P1} 是停用争用服务名的赢家，\emph{P2} 是失败之后重启服务。P3 (连续重启) 扩大了 \code{beforeExit} 监听器累积的范围；P4 (事件分发) 与 P5 (非默认配置) 扩大了覆盖面，结果干净。
 
 \subsection{一项宿主侧的修法}
 \label{sec:hostfix}
 
-A 类与 A$'$ 类中的路由泄漏，根源在宿主接口。我们在桩上实现了两处宿主改动，插件一行不改：\code{webServer.register} 等登记接口改为 owned (宿主把 disposer 记在调用者的 fiber 上)；同名登记不再抛错，而是按多重集保存，有争议的名字谁都不生效。见证从 50 个降到 39 个，路由泄漏全部消失，其余类别原样保留。真实宿主上只改 Web 服务器的一个文件，A 类中泄漏路由的 5 个插件与 A$'$ 类 2 个插件的泄漏都不再出现，“复用”那个插件的撞名变成了显式的 HTTP 409。
+路由泄漏的根源在宿主接口。我们在桩上实现了两处宿主改动，插件一行不改：一是 \code{webServer.register} 等登记接口改为 owned；二是同名登记不再抛错，而是按多重集保存，有争议的名字谁都不生效。见证从 50 个降到 39 个，路由泄漏全部消失，其余类别原样保留。真实宿主上只改 Web 服务器的一个文件，A 类中泄漏路由的 5 个插件与 A$'$ 类 2 个插件的泄漏都不再出现，“复用”那个插件的撞名变成了显式的 HTTP 409。
 
 \subsection{从发现到 issue}
 
@@ -190,29 +224,12 @@ A 类与 A$'$ 类中的路由泄漏，根源在宿主接口。我们在桩上实
 \subsection{反馈}
 \label{sec:feedback}
 
-表~\ref{tab:feedback} 汇总了 2026-12-09 的状态。
-
-\begin{table}[t]
-\centering\small
-\begin{tabular}{@{}lccc@{}}
-\toprule
- & 第一批 & 第二批 & 合计 \\
-\midrule
-已修复关闭 & 8 & 13 & 21 \\
-不修关闭 (not planned) & 0 & 6 & 6 \\
-开着、无回复 & 1 & 4 & 5 \\
-\midrule
-合计 & 9 & 23 & 32 \\
-\bottomrule
-\end{tabular}
-\caption{已提交 issue 在 2026-12-09 的状态。}
-\label{tab:feedback}
-\end{table}
+图~\ref{fig:overview}b 是 2026-12-09 的状态：21 条已修复关闭 (第一批 9 条中 8 条，第二批 23 条中 13 条)，6 条未修复即关闭，5 条开着且没有回复。
 
 \begin{itemize}
   \item \emph{多数修法照着建议来。} 对批量登记的泄漏，维护者或者把每条路由都经效应登记，或者在失败时撤销已登记的路由；好几位补了回归测试 (一位覆盖了 $k=2\ldots44$ 的每个失败位置，一位模拟 apply、撤销、再 apply)。修复常常在一天之内合入。
   \item \emph{有的比建议更进一步。} 一位维护者把客户端的一处覆盖收窄到它本该作用的页面，并在卸载时还原；一位把插件的生命周期接到 \code{AbortController} 上，停用时中止正在跑的 Git 子进程；一位在同一个宿主版本上照我们的步骤做了修复前后的对照。
-  \item \emph{三位维护者更正了我们。} (i) 我们写过：外层效应体抛错时，Cordis 会撤销它里面登记的内层效应。在 Cordis 4.1.0 里，内层的 \code{ctx.effect} 记在 fiber 上，而不是外层效应上，要等 fiber 卸载才撤销。所以逐条登记的修法能防住停用后的残留，防不住失败到停用之间的残留。同一说法我们在另一条 issue 下自己补了更正。(ii) 一位维护者指出，插件专属前缀上的撞名要靠别的插件抢注才会发生，要求给一个不依赖抢注的复现；我们没有回复，issue 按 not planned 关闭。(iii) 一位维护者修了三点中的两点，没有改 provider 的 id，因为那要迁移用户的配置；我们同意。
+  \item \emph{三位维护者更正了我们。} (i) 我们的报告里写过：外层效应体抛错时，Cordis 会撤销它里面登记的内层效应。在 Cordis 4.1.0 里，内层的 \code{ctx.effect} 记在 fiber 上，而不是外层效应上，要等 fiber 卸载才撤销。所以逐条登记的修法能防住停用后的残留，防不住失败到停用之间的残留。同一说法我们在另一条 issue 下自己补了更正。(ii) 一位维护者指出，插件专属前缀上的撞名要靠别的插件抢注才会发生，要求给一个不依赖抢注的复现；我们没有回复，issue 按 not planned 关闭。(iii) 一位维护者修了三点中的两点，没有改 provider 的 id，因为那要迁移用户的配置；我们同意。
   \item \emph{未修即关闭的。} 一个仓库的四条因为没有用仓库的 issue 表单，被机器人直接关闭；一条没有留言就关闭；还有一条即上面的 (ii)。
   \item \emph{只读源码大多就够了。} 提交的 issue 中有 7 条只读源码、没有实际运行插件，其中 6 条已修。
   \item \emph{关闭得最快的往往不留言}：修复走的是合并多项的 PR，要从 PR 描述里确认。
@@ -221,8 +238,9 @@ A 类与 A$'$ 类中的路由泄漏，根源在宿主接口。我们在桩上实
 由此得到三条写 issue 时的教训：不要说外层效应抛错会撤销内层效应；仓库有 issue 表单就走表单；复现要自足，用了辅助插件就附上它的代码，并写清做了什么、看到什么 (HTTP 状态、日志原文)。只有别的插件抢注本插件命名空间才会触发的问题，维护者有理由不认。
 
 \section{不足与展望}
+\label{sec:limits}
 
-checker 的结论相对于桩：只有 7 个宿主服务有细致的模型，其余的会改变插件走的分支与时序，所以依赖时序的见证要靠真实宿主确认 (有 3 处没有通过)。枚举是有界的，只覆盖插件不需要真实网络或账户就能走到的部分，也不覆盖浏览器客户端。LLM 提出的序列很少，而且是读过我们自己的报告之后写的，只说明这条路线可行，不说明它能找到多少。真实宿主上的故障靠撞名制造，有一位维护者认为这种触发不现实。反馈来自我们挑选的 32 条 issue，只是描述性的。
+checker 的结论相对于桩：只有 7 个宿主服务有细致的模型，其余的会改变插件走的分支与时序，所以见证要靠真实宿主确认 (50 个中有 3 个没有复现)。枚举是有界的，只覆盖插件不需要真实网络或账户就能走到的部分，也不覆盖浏览器客户端。LLM 提出的序列很少，而且是读过我们自己的报告之后写的，只说明这条路线可行，不说明它能找到多少。真实宿主上的故障靠撞名制造，有一位维护者认为这种触发不现实。反馈来自我们挑选的 32 条 issue，只是描述性的。
 
 下一步是用带缩小的自由搜索代替固定模板，让 LLM 这一步盲测、可重复，以便度量它的收获，并做一个插件作者发版前能跑的检查。宿主一侧，owned 登记与多重集名字能消除一整类缺陷；在插入时拒绝服务名冲突、让用户看见失败的 fiber，能消除大部分静默。
 

@@ -12,6 +12,13 @@
 \usepackage{enumitem}
 \usepackage{xcolor}
 \usepackage{listings}
+\usepackage{flafter}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18, legend cell align=left}
+\definecolor{cT3}{HTML}{0F766E}
+\definecolor{cT2}{HTML}{1D4E89}
+\definecolor{cT1}{HTML}{D97706}
+\definecolor{cOut}{HTML}{B91C1C}
 \usepackage[hidelinks]{hyperref}
 \usepackage{url}
 \usepackage{microtype}
@@ -55,7 +62,7 @@ and reports the sequences (witnesses) after which the state differs from the one
 unloading should restore the state before installation, and the settled state should not depend
 on scheduling. On the 26 most downloaded third-party plugins, the checker found 50 replayable
 witnesses in 16 plugins. Each class of witness was replayed on a released dsh host by a driver
-plugin that uses only real triggers; the main defects all reproduced. Typical defects are silent:
+plugin that uses only real triggers; the main defects all reproduced, and three witnesses turned out to be artefacts of the stubs. Typical defects are silent:
 a single route collision leaves a plugin unable to reinstall until the host restarts; one restart
 of a dependency leaves a plugin with all fibers active but none of its tools. Together with three
 rounds of source audit, we filed 32 issues on 22 plugin repositories. As of 2026-12-09, 21 have been fixed, 6 were
@@ -65,88 +72,35 @@ maintainers' responses (including three corrections of our own claims), and the 
 
 \section{Introduction}
 
-\subsection{Cordis}
+Cordis~\cite{cordis} is a plugin runtime for JavaScript. Each loaded plugin gets a \emph{fiber} and a
+context \code{ctx}; through it the plugin provides services, injects the services it depends on, and
+registers \emph{effects} with \code{ctx.effect}, whose disposers Cordis records on the fiber and runs
+when the plugin is unloaded. When an injected service is withdrawn, the fiber's effects are disposed;
+when the service comes back, Cordis runs the plugin's \code{apply} again on the same \code{ctx}. The
+theory behind this design~\cite{shi2026paradigm} treats effects as revocable and dependencies as
+reactive coeffects: if every effect is recorded with its inverse, a plugin can be loaded and unloaded
+at any time, in any order, without leaving anything behind.
 
-Cordis~\cite{cordis} is a plugin runtime for JavaScript. A plugin is a function
-\code{apply(ctx, config)}; each loaded instance of a plugin gets a \emph{fiber} and a context
-\code{ctx} bound to it. Through \code{ctx} a plugin
-\begin{itemize}[nosep]
-  \item \emph{provides} services under names (\code{ctx.provide}) and \emph{injects} the services it
-        depends on (the plugin's \code{inject} declaration, or \code{ctx.inject([...], callback)},
-        which spawns a child fiber);
-  \item registers \emph{effects}: \code{ctx.effect(body)} runs \code{body}, which performs a side
-        effect and returns a disposer, and records the disposer on the fiber;
-  \item listens to events and spawns child plugins.
-\end{itemize}
-A fiber moves through the states \code{PENDING}, \code{LOADING}, \code{ACTIVE}, \code{FAILED},
-\code{UNLOADING} and \code{DISPOSED}. It stays \code{PENDING} until the services it injects are all
-present. When one of them is withdrawn, Cordis disposes the fiber's effects and the fiber waits
-again; when the service is provided again (or replaced by a new instance), Cordis runs \code{apply}
-again, on the same \code{ctx}. Disposing a plugin disposes its fiber and all fibers
-below it, running every recorded disposer.
+DeepSeek Harness (dsh)~\cite{dsh} is an agent harness whose host is itself a Cordis application: we
+extracted 106 host services from release 0.2.2-rc.5 (HTTP routes, tools, prompt sections, settings,
+RPC to clients, and so on), and a restart of one cascades to every service and plugin that injects
+it. Third-party plugins are installed from npm as loader entries; enabling and disabling them, editing
+settings and hot reloads all exercise the lifecycle. The most downloaded third-party plugin had about
+1.3 million npm downloads in the month before 2026-11-23.
 
-The design has a theory behind it~\cite{shi2026paradigm}: effects are \emph{revocable} (each comes
-with its inverse) and dependencies are \emph{reactive coeffects} (a fiber's view of its services is
-re-established whenever they change). If every effect is revocable and recorded, a plugin can be
-loaded and unloaded at any time, in any order, and unloading it leaves nothing behind. This is what
-makes hot reloading safe.
+The guarantee holds only if plugin code keeps a discipline that neither Cordis nor the host enforces.
+Some host APIs record the registration on the caller's fiber (\emph{owned}, e.g.\
+\code{tools.register}); others return a bare disposer that the plugin must record itself
+(\emph{bare}, e.g.\ \code{webServer.register}). Plugins also read services they did not inject, and
+swallow name collisions. The resulting defects are silent---fibers stay \code{ACTIVE} and at most a
+warning is logged---and each needs a particular sequence to show up: a failure midway through
+start-up, a restart of a dependency, two plugins installed together.
 
-\subsection{DeepSeek Harness and its plugins}
-
-DeepSeek Harness (dsh)~\cite{dsh} is an agent harness: it runs LLM agents with tools, a system
-prompt, sessions, a web UI and remote clients. Its host is itself a Cordis application. From release
-0.2.2-rc.5 we extracted a service graph of 106 host services, among them \code{webServer} (HTTP
-routes), \code{tools}, \code{systemPrompt} (prompt sections), \code{settings}, \code{credentials},
-\code{connection} (RPC between host and clients), \code{loader} and \code{skills}. Host services
-depend on each other: for example \code{tools} injects \code{systemPrompt}, so a restart of
-\code{systemPrompt} cascades to \code{tools} and to every plugin that injects \code{tools}.
-
-Third-party plugins are published on npm and installed into a user profile as \emph{loader
-entries}. Enabling or disabling a plugin in the UI inserts or disposes its entry; editing a host
-setting or hot-reloading a package restarts the services involved. The ecosystem is young and
-active: the most downloaded third-party plugin had about 1.3 million npm downloads in the month
-before 2026-11-23 (npm counts are inflated by mirrors, see Section~\ref{sec:corpus}), and many
-plugins release daily.
-
-\subsection{The problem}
-
-Cordis' guarantee depends on plugin code. Three things go wrong in practice.
-\begin{itemize}[nosep]
-  \item \emph{Unrecorded inverses.} Some host APIs register through the caller's \code{ctx.effect},
-        so the registration is undone with the caller (we call these \emph{owned}; e.g.\
-        \code{tools.register}, \code{systemPrompt.section}). Others return a bare disposer and leave
-        it to the plugin (\emph{bare}; e.g.\ \code{webServer.register}, \code{settings.configure}).
-        A plugin that drops a bare disposer, or records it only after a batch of registrations, leaks
-        whenever the batch fails midway.
-  \item \emph{Reads outside the dependency graph.} A plugin that reads a service it did not inject
-        (\code{ctx.get('skills')} at start-up) decides what to register from a value that Cordis
-        will not refresh.
-  \item \emph{Collisions.} Two plugins that register the same route, tool, service or entry name
-        conflict, and the loser often swallows the error.
-\end{itemize}
-These defects are silent. The plugin's fibers stay \code{ACTIVE}, the host logs at most one warning,
-and the user loses a feature without knowing why. They are also hard to hit by ordinary testing: each
-needs a particular sequence, such as a failure midway through start-up followed by a disable, a
-restart of a dependency, or two plugins installed together.
-
-\subsection{This work}
-
-\begin{itemize}[nosep]
-  \item \emph{cordis-check} (Section~\ref{sec:checker}): concrete execution of real plugins on the
-        real Cordis, with recording host stubs, process-level probes and a sandbox; bounded
-        enumeration of lifecycle call sequences, complemented by sequences an LLM proposes from the
-        source; oracles for recovery and schedule independence; guards against false positives;
-        and a driver plugin that replays witnesses on a released dsh host.
-  \item An empirical study (Section~\ref{sec:study}): 26 popular plugins checked, 50 witnesses in 16
-        plugins, each class replayed on the real host; source audits in three rounds; 32 issues filed on
-        22 plugin repositories, and the maintainers' responses.
-  \item An evaluation of a host-side fix: two changes to the host's registration semantics remove all
-        route leaks without changing any plugin (Section~\ref{sec:hostfix}).
-\end{itemize}
-The properties the checker tests come from a formalization of the Cordis lifecycle calculus in
-Rocq, whose summary theorem states four tiers of guarantees under premises on services
-and plugins. This paper does not depend on the formalization: we use the tiers only as test oracles,
-and we state them informally.
+This paper presents \emph{cordis-check}, which runs real plugins on the real Cordis and searches for
+such sequences (Section~\ref{sec:checker}); an empirical study of popular dsh plugins, the 32 issues
+we filed and the maintainers' responses (Section~\ref{sec:study}); and the limits of the approach
+(Section~\ref{sec:limits}). The properties tested come from the summary theorem of our Rocq
+formalization of the Cordis lifecycle calculus; we use them only as test oracles.
 
 \section{The checker}
 \label{sec:checker}
@@ -199,150 +153,188 @@ real HTTP requests, and induces a failure by first occupying a name the plugin w
 \subsection{Corpus}
 \label{sec:corpus}
 
-We audited plugins in three rounds, each by reading the published package. The first round
-(2026-11-12) covered six plugins, all of which were audited again in the second; the checker covers
-the second round, and real-host reproduction covers findings of the second and third.
-\begin{itemize}[nosep]
-  \item Round 2 (2026-11-23): the 26 third-party plugins with the most npm downloads in the
-        previous month, excluding catalogue packages and one package that is not a Cordis plugin.
-  \item Round 3 (2026-12-06): npm counts alone are biased (packages that release often are
-        refreshed by mirrors), so we ranked plugins by four sources and took 14 new plugins plus a
-        bundle of 23 packages, 37 packages in all.
-\end{itemize}
-In the audit, 14 of the 26 round-2 plugins and 26 of the 37 round-3 packages fall outside the model
-altogether (monkey patches, meta-level hooks, process globals, or orchestrating other plugins);
-no round-2 plugin reaches tier~3 and the four most downloaded reach at most tier~1. Round 3 has six
-small packages at tier~3, all of which record every registration on a fiber and read no uninjected
-service.
+We audited plugins in three rounds by reading the published packages. Round 1 (2026-11-12) covered
+six plugins, all audited again in round 2 (2026-11-23): the 26 third-party plugins with the most npm
+downloads in the previous month. npm counts favour packages that release often, so round 3
+(2026-12-06) ranked plugins by four sources and took 14 new plugins plus a bundle of 23 packages. The
+checker covers round 2; real-host reproduction covers findings of rounds 2 and 3.
+Figure~\ref{fig:overview}a shows where the plugins land: most fall outside the model altogether
+(monkey patches, meta-level hooks, process globals, or orchestrating other plugins), no round-2
+plugin reaches tier~3, and the six round-3 packages at tier~3 are small ones that record every
+registration on a fiber and read no uninjected service.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  name=tiers, ybar stacked, width=0.47\linewidth, height=5cm, bar width=22pt,
+  enlarge x limits=0.45, ymin=0, ymax=42,
+  symbolic x coords={R2,R3}, xtick=data,
+  xticklabels={Round 2 (26),Round 3 (37)},
+  ylabel={Packages}, title={(a) Highest tier in the audit},
+  legend style={font=\scriptsize,draw=none,at={(0.02,0.98)},anchor=north west},
+  reverse legend, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+  title style={font=\footnotesize},
+]
+\addplot+[fill=cOut,draw=white] coordinates {(R2,14) (R3,26)};
+\addplot+[fill=cT1,draw=white] coordinates {(R2,7) (R3,3)};
+\addplot+[fill=cT2,draw=white] coordinates {(R2,5) (R3,2)};
+\addplot+[fill=cT3,draw=white] coordinates {(R2,0) (R3,6)};
+\legend{Outside model,Tier 1,Tier 2,Tier 3}
+\end{axis}
+\begin{axis}[
+  at={(tiers.east)}, anchor=west, xshift=1.6cm,
+  ybar stacked, width=0.47\linewidth, height=5cm, bar width=22pt,
+  enlarge x limits=0.45, ymin=0, ymax=26,
+  symbolic x coords={B1,B2}, xtick=data,
+  xticklabels={Batch 1 (9),Batch 2 (23)},
+  ylabel={Issues}, title={(b) Filed issues on 2026-12-09},
+  legend style={font=\scriptsize,draw=none,at={(0.02,0.98)},anchor=north west},
+  reverse legend, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+  title style={font=\footnotesize},
+]
+\addplot+[fill=cT3,draw=white] coordinates {(B1,8) (B2,13)};
+\addplot+[fill=cOut,draw=white] coordinates {(B1,0) (B2,6)};
+\addplot+[fill=cT1,draw=white] coordinates {(B1,1) (B2,4)};
+\legend{Fixed and closed,Closed as not planned,Open; no reply}
+\end{axis}
+\end{tikzpicture}
+\caption{(a) Highest tier each audited package reaches (round 1 is contained in round 2).
+(b) State of the 32 filed issues: 21 fixed, 6 closed without a fix, 5 open without a reply.}
+\label{fig:overview}
+\end{figure}
 
 \subsection{Checker results}
 
-25 of the 26 plugins load in the checker (one fails dsh's storage validation). Table~\ref{tab:classes}
-groups the 50 witnesses. Every class was replayed on the real host, and the main defects all
-reproduced. Two restart witnesses of one plugin in class C, already unstable in the checker, did
-not reproduce and are counted as artefacts of the stubs; two earlier artefacts (late-service
-witnesses caused by a \code{connection} stub missing \code{fetch}, and the doubled listener without
-cascading) disappeared once the stubs were fixed. One class-C witness reproduced in a different
-form: the checker predicted that the owner of a contested service name depends on install order, but
-on the real host the same plugin always won, because the other one provides the name only after an
-asynchronous activation.
+25 of the 26 round-2 plugins load in the checker (one fails dsh's storage validation). The checker
+found 50 witnesses in 16 plugins (Figure~\ref{fig:witnesses}). Fault injection and provider restart
+account for 37 of them, and five plugins fail only under these two templates, so a plain
+install-and-disable test would miss them. Table~\ref{tab:classes} groups the witnesses into four
+classes and gives the outcome on the real host. Three of the 50 did not reproduce there and are
+counted as artefacts of the stubs; one class-C witness reproduced in a different form.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, width=0.62\linewidth, height=8cm, bar width=6pt,
+  xmin=0, xmax=12.5, xlabel={Witnesses},
+  ytick={1,...,17}, ymin=0.4, ymax=17.6,
+  yticklabels={ds-harness-remote + dsh-remote, dsh-im, dsh-pet, dsh-qqbot, dsh-ops,
+    dsh-connect-workbuddy, dsh-session-superagent, dsh-remote, dsh-cost-meter, dsh-token-diet,
+    ds-harness-remote, dsh-whale-widget, dshmarket, dsh-windows-mcp, dsh-mobile-plugin,
+    dsh-free-search, dsh-prime-memory},
+  tick label style={font=\scriptsize}, label style={font=\footnotesize},
+  axis x line*=bottom, axis y line*=left,
+  legend style={font=\scriptsize,draw=none,at={(0.98,0.02)},anchor=south east},
+]
+\addplot+[fill=cT2,draw=white] coordinates {(0,1) (0,2) (0,3) (1,4) (1,5) (1,6) (1,7) (1,8) (1,9)
+  (0,10) (0,11) (2,12) (1,13) (3,14) (2,15) (1,16) (3,17)};
+\addplot+[fill=cT1,draw=white] coordinates {(0,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (0,8) (0,9)
+  (1,10) (1,11) (0,12) (2,13) (0,14) (2,15) (6,16) (7,17)};
+\addplot+[fill=cOut,draw=white] coordinates {(0,1) (1,2) (1,3) (0,4) (0,5) (0,6) (1,7) (0,8) (1,9)
+  (0,10) (1,11) (1,12) (0,13) (1,14) (1,15) (0,16) (1,17)};
+\addplot+[fill=cT3,draw=white] coordinates {(0,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (1,8) (0,9)
+  (1,10) (1,11) (0,12) (0,13) (0,14) (0,15) (0,16) (0,17)};
+\addplot+[fill=black!25,draw=white] coordinates {(1,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (0,8)
+  (0,9) (0,10) (0,11) (0,12) (0,13) (0,14) (0,15) (0,16) (0,17)};
+\legend{Fault injection,Provider restart,Reload,Late service,Install order}
+\end{axis}
+\end{tikzpicture}
+\caption{Witnesses per plugin and template on the 26 round-2 plugins (50 in all). The 11 of
+dsh-prime-memory are one \code{beforeExit} listener that accumulates under 11 sequences.}
+\label{fig:witnesses}
+\end{figure}
 
 \begin{table}[t]
 \centering\small
-\begin{tabularx}{\linewidth}{@{}Xccc@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.7cm}ccc>{\raggedright\arraybackslash}X@{}}
 \toprule
-Class & Tier & Witnesses & Plugins \\
+Class & Tier & Witn. & Plugins & On the real host \\
 \midrule
-A. Midway failure leaks what was already registered & 2 (R1) & 13 & 9 \\
-A$'$. Plain dispose leaves routes behind & 2 (R1) & 2 & 2 \\
-B. Process-level state not restored after dispose & 0 / 2 & 19 & 8 \\
-C. Result depends on service timing or install order & 3 (C2, R3) & 16 & 6 + 1 pair \\
-\midrule
-Total & & 50 & 16 \\
+A. Midway failure leaks what was already registered & 2 (R1) & 13 & 9 &
+  route leaks reproduced in 5 plugins, a prompt-section leak in 1; one plugin yields the route to
+  the squatter instead of leaking \\
+A$'$. Plain dispose leaves routes behind & 2 (R1) & 2 & 2 & both reproduced (6 routes; 286 routes
+  and 2 upgrade routes) \\
+B. Process-level state not restored after dispose & 0 / 2 & 19 & 8 & 7 plugins reproduced; one timer
+  witness is a stub artefact \\
+C. Result depends on service timing or install order & 3 (C2, R3) & 16 & 6 + 1 pair & 5 plugins
+  reproduced; two restart witnesses of one plugin are stub artefacts; the install-order dependence of
+  a contested service name shows up as a fixed winner \\
 \bottomrule
 \end{tabularx}
-\caption{Witnesses on the 26 round-2 plugins (11 of the 19 class-B witnesses are one accumulating
-listener in a single plugin).}
+\caption{Witness classes on the 26 round-2 plugins and their outcome on a released dsh host.}
 \label{tab:classes}
 \end{table}
 
-\subsection{Defect patterns}
+\subsection{Three kinds of defect}
 
-\paragraph{One collision, and the plugin cannot be reinstalled until the host restarts.}
-Five plugins register a batch of routes and hand the undo to Cordis only after the whole batch has
-succeeded. The simplest form is:
+The defects found by the checker, by the third audit round and by the LLM-proposed sequences fall
+into three kinds, each breaking one premise of Table~\ref{tab:tiers}.
+
+\paragraph{Effects whose inverse is not recorded (R1, S3).} Five plugins register a batch of routes
+and hand the undo to Cordis only after the whole batch has succeeded:
 
 \begin{lstlisting}
 const disposers = routes.map(r => ctx.webServer.register(r)) // k-th throws
 ctx.effect(() => () => disposers.forEach(d => d()))           // never reached
 \end{lstlisting}
 
-If the $k$-th registration throws (typically because the path is taken), the first $k-1$ routes
-belong to nobody. The checker's witness has four steps: fault at the $k$-th \code{register};
-install; dispose (the $k-1$ routes remain, answered by the old instance); install again (the first
-route collides with the plugin's own leftover). On the real host, with the driver occupying the second
-of 26 routes of one plugin, the disposed plugin's route still answered HTTP 401 instead of 404, and
-after the occupation was removed the plugin failed again on its own leftover until the host restarted.
-In the checker the largest leaks, over all fault positions, were 62 of 63, 43 of 44, 25 of 26, 15 of
-16 and 4 of 5 routes. One of these plugins
-had already met the bug in practice (its source cites an earlier issue about hot reload) and had moved
-the registrations into one \code{ctx.effect}, which does not help because the effect body throws
-before returning its disposer. The fix records each inverse as soon as it exists:
+\noindent If the $k$-th registration throws, typically because the path is taken, the first $k-1$
+routes belong to nobody: after dispose they still answer with the old handlers, and a reinstall
+collides with them until the host restarts (in the checker, up to 62 of 63 routes). The fix records
+each inverse as soon as it exists:
 
 \begin{lstlisting}
 for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
 \end{lstlisting}
 
-\noindent With this fix nothing remains after the plugin is disabled. Between a failure and the
-disable, the routes registered so far stay live, since Cordis disposes the effects of a failed fiber
-only when the fiber is unloaded (Section~\ref{sec:feedback}, correction (i)).
+\noindent It leaves nothing after disable, though the routes registered before a failure stay live
+until then (Section~\ref{sec:feedback}, correction (i)). Other plugins drop the disposer altogether,
+so even a clean disable leaves routes behind; one left 286 routes and 2 upgrade routes forwarding to a
+disposed instance. The same gap shows outside the host's tables: one plugin changes the process-wide
+DNS result order at module load, several leave symbols on \code{globalThis}, and one adds a
+\code{beforeExit} listener on every run of \code{apply}, which three restarts each of two services
+took from 1 to 7. In the third round, a memory plugin started detached git processes that outlived
+the plugin and the host, and an archiving plugin could delete sessions after being disabled.
 
-\paragraph{Dropped disposers.} Some plugins discard the return value of \code{webServer.register}
-outright, so even a clean disable leaves the routes answering with the old handlers, and the new
-instance's registrations all collide (swallowed as a warning). One plugin does blue-green
-replacement with a stable dispatcher per path; its \code{detach()} disposed only the current
-generation, leaving 286 routes and 2 upgrade routes forwarding to a disposed instance. The
-round-3 audit found the same pattern in two more plugins, both reproduced.
+\paragraph{Decisions on a one-time view of the services (C2).} Cordis re-runs \code{apply} on the same
+\code{ctx} after a dependency restarts. One plugin guarded \code{apply} with a \code{WeakSet} of
+contexts already seen, so after one \code{systemPrompt} restart it shrank from 15 fibers to one empty
+\code{ACTIVE} fiber without tools or settings. Three plugins read \code{webServer} or \code{skills}
+once at start-up without injecting them, and lost their RPC channel or remote skill provider after
+the service restarted or arrived late. A third-round plugin set a gate symbol on \code{globalThis}
+and never reset it, so it was inert after a disable and re-enable. Failed fibers behave the same way
+(P2 below): after a class-A collision, restarting \code{webServer} clears the leaked route, but
+Cordis re-runs a failed fiber only on an explicit update, so the plugin is left with no routes and a
+stale error.
 
-\paragraph{One restart, and the feature silently disappears.}
-Cordis re-runs \code{apply} on the same \code{ctx} after a dependency restarts. One plugin guarded
-\code{apply} with a \code{WeakSet} of contexts already seen, to block a re-entry observed in an
-earlier host release; the guard also blocked the legitimate re-run, so after one \code{systemPrompt}
-restart the plugin shrank from 15 fibers to one empty \code{ACTIVE} fiber, without tools or settings.
-Three other plugins read \code{webServer} or \code{skills} once at start-up without injecting them,
-and lost their RPC channel or remote skill provider after the service restarted or arrived late. In
-one, the RPC call itself requires the caller to inject \code{webServer}; the plugin did not, the call
-threw, and the fallback route registered only once. In each case the plugin's main fibers stayed
-\code{ACTIVE} and the user was shown no error.
+\paragraph{Collisions swallowed (R3).} Two plugins provide the same service name; the loser logs
+\code{SERVICE\_PROVIDE\_CONFLICT} and runs without it, and when the winner is disabled nobody takes
+over (P1 below). One plugin treats a route collision as ``reuse'', so its settings-write endpoint is
+answered by whichever plugin owns the path. Two packages insert a loader entry with the same id and
+only the one installed later exists; two vision plugins register eight tools with the same names, and
+in an agent one silently shadows the other.
 
-\paragraph{Collisions swallowed.} Two plugins provide the same service name; the loser logs
-\code{SERVICE\_PROVIDE\_CONFLICT} and keeps running without it. One plugin treats a route collision
-as ``reuse'', so its settings-write endpoint was answered by whichever plugin owned the path. Two
-packages both insert a loader entry with id \code{genui}; after patch composition only the one
-installed later exists, without any error. Two vision plugins register eight tools with the same
-names, and in an agent one silently shadows the other.
-
-\paragraph{Process-level residue.} Eight plugins left state that Cordis does not track: one sets
-\code{dns.setDefaultResultOrder('ipv4first')} at module load, changing name resolution for the whole
-host; several leave symbols on \code{globalThis}; one adds a \code{beforeExit} listener on every run
-of \code{apply}, so on the real host three restarts each of \code{webServer} and \code{tools} took the
-count from 1 to 7.
-
-\paragraph{Findings of the third audit round.} These were found by reading source and then
-reproduced on the real host, without the checker. A gate symbol on \code{globalThis} that was never reset made one plugin
-silently inert after disable and re-enable; a memory plugin started detached, unreferenced git
-processes from an event handler, which outlived the plugin and the host; an archiving plugin could
-still delete sessions after being disabled, if the disable fell inside its deletion phase.
-
-\subsection{Sequences beyond the templates}
+\paragraph{LLM-proposed sequences.}
 \label{sec:beyond}
-
-The five LLM-proposed groups each carried a prediction; all were judged three times in the checker
-and reproduced on the real host. Two found new problems.
-\begin{itemize}[nosep]
-  \item \emph{P1, hand-over.} With the two providers of the same service name installed together,
-        disable the winner. Predicted from the source: both swallow the conflict and never retry.
-        Result: the service is provided by nobody; the other plugin keeps all fibers \code{ACTIVE} and
-        takes over only when restarted.
-  \item \emph{P2, restart after fault.} Make a class-A plugin fail by a collision, then restart
-        \code{webServer}. Result, for each of the five route-leaking plugins: the restart clears the leaked route, but the
-        failed fiber is not re-run (Cordis restarts a failed fiber only on an explicit update), so the
-        plugin goes from one leaked route to none, with a stale collision error in the table.
-  \item \emph{P3--P5}: repeated restarts confirm and extend the accumulation above; event dispatch and
-        non-default configuration widen coverage and are clean.
-\end{itemize}
+Five groups were proposed with predictions, judged three times in the checker and reproduced on the
+real host. Two found the new behaviours cited above: \emph{P1}, disabling the winner of a contested
+service name, and \emph{P2}, a service restart after a failure. P3 (repeated restarts) extended the
+accumulation of the \code{beforeExit} listener; P4 (event dispatch) and P5 (non-default
+configuration) widened coverage and were clean.
 
 \subsection{A host-side fix}
 \label{sec:hostfix}
 
-The route leaks in classes A and A$'$ have a common root in the host API. We implemented two host changes in the stubs,
-leaving all plugins unchanged: registration APIs such as \code{webServer.register} become owned (the
-host records the disposer on the caller's fiber), and equal names are kept as a multiset in which a
-contested name takes effect for nobody, instead of throwing. The witnesses dropped from 50 to 39; all
-route leaks disappeared and the other classes stayed. On the real host, changing one file of the web
-server removed the leaks of the five route-leaking class-A plugins and of both class-A$'$ plugins,
-and turned the
-``reuse'' plugin's collision into an explicit HTTP 409.
+The route leaks have a common root in the host API. We implemented two host changes in the stubs,
+leaving all plugins unchanged: registration APIs such as \code{webServer.register} become owned, and
+equal names are kept as a multiset in which a contested name takes effect for nobody, instead of
+throwing. The witnesses dropped from 50 to 39; all route leaks disappeared and the other classes
+stayed. On the real host, changing one file of the web server removed the leaks of the five
+route-leaking class-A plugins and both class-A$'$ plugins, and turned the ``reuse'' plugin's
+collision into an explicit HTTP 409.
 
 \subsection{From findings to issues}
 
@@ -369,24 +361,8 @@ deliberately, or could not be reproduced on the latest version.
 \subsection{Feedback}
 \label{sec:feedback}
 
-Table~\ref{tab:feedback} summarizes the state on 2026-12-09.
-
-\begin{table}[t]
-\centering\small
-\begin{tabular}{@{}lccc@{}}
-\toprule
- & Batch 1 & Batch 2 & Total \\
-\midrule
-Fixed and closed & 8 & 13 & 21 \\
-Closed as not planned & 0 & 6 & 6 \\
-Open, no reply & 1 & 4 & 5 \\
-\midrule
-Total & 9 & 23 & 32 \\
-\bottomrule
-\end{tabular}
-\caption{State of the filed issues on 2026-12-09.}
-\label{tab:feedback}
-\end{table}
+Figure~\ref{fig:overview}b gives the state on 2026-12-09: 21 issues fixed and closed (8 of 9 in the
+first batch, 13 of 23 in the second), 6 closed without a fix, 5 open without a reply.
 
 \begin{itemize}
   \item \emph{Most fixes followed the suggestion.} For the batch-registration leaks, maintainers
@@ -397,7 +373,7 @@ Total & 9 & 23 & 32 \\
         meant for and restored it on unload; another wired the plugin lifecycle to an
         \code{AbortController} so that a disable aborts running Git processes; another re-ran our
         reproduction on the same host release before and after the fix.
-  \item \emph{Three maintainers corrected us.} (i) We had written that when an outer effect body
+  \item \emph{Three maintainers corrected us.} (i) Our report had said that when an outer effect body
         throws, Cordis disposes the inner effects it registered. In Cordis 4.1.0 an inner
         \code{ctx.effect} is recorded on the fiber, not on the outer effect; it is disposed only when
         the fiber is unloaded. The per-route fix therefore prevents residue after disable but not
@@ -422,14 +398,15 @@ text). A defect that only another plugin squatting a plugin's own namespace can 
 maintainer may reasonably not accept.
 
 \section{Limitations and outlook}
+\label{sec:limits}
 
 The checker's conclusions are relative to its stubs: only seven host services are modelled in detail,
-and the rest can change a plugin's branches and timing, so timing-dependent witnesses need the real
-host to confirm them (three cases did not survive). Enumeration is bounded, covers only what a plugin
-reaches without a real network or account, and does not cover browser clients. The LLM-proposed
-sequences were few and written after reading our own report, so they show that the route works but
-not how much it finds. Failures on the real host were induced by name collisions, a trigger one
-maintainer found unrealistic. The responses come from 32 issues chosen by us and are descriptive.
+and the rest can change a plugin's branches and timing, so witnesses need the real host to confirm
+them (three of the 50 did not reproduce). Enumeration is bounded, covers only what a plugin reaches
+without a real network or account, and does not cover browser clients. The LLM-proposed sequences
+were few and written after reading our own report, so they show that the route works but not how
+much it finds. Failures on the real host were induced by name collisions, a trigger one maintainer
+found unrealistic. The responses come from 32 issues chosen by us and are descriptive.
 
 Next steps are free search with shrinking in place of fixed templates, a blind and repeatable LLM
 step whose yield can be measured, and a pre-publish check that plugin authors can run. On the host
