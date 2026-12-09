@@ -11,7 +11,7 @@
 > 最新版核对：仍存在 (npm 3.27.6，源码 f5d3d0d；仓库里的 `dsh/index.js` 与 npm 包里的逐字相同，下文行号两边通用)。
 > 已提交：https://github.com/liustack/modlens/issues/136 (2026-12-06)。
 >
-> 回复 (2026-12-07 核对)：开着，无回复。
+> 回复 (2026-12-09 核对)：已修复关闭 (12-08)：3.28.0，三条路由 (`/modlens/paste`、`/modlens/config`、新加的 `/modlens/sponsor.jpg`) 改经 `ctx.effect(() => ctx.webServer.register(route))` 登记，`llm/adapters-updated` 监听从根 ctx 挪到同一层 scope；外层 try/catch 保留，撞名降级为日志。维护者在 0.2.2-rc.5 web profile 上照我们的步骤复测：停用后 404，再启用 200，日志无 duplicate；加了回归测试。
 
 **现象**
 

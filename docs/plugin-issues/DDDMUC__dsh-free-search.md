@@ -69,7 +69,7 @@ function apply(ctx, config) {
 > 已有相关 issue：#173 (closed，本条是它的遗留：#173 第二节的第二条建议 (逐条 `sctx.effect` 登记) 没有落实；provider 的"复用"维护者在 #173 的回复里认为可接受，理由是"撞名通常是自己上一轮的登记"，下面说明为什么这个情形不会出现)。提交时宜作为 #173 的跟进，正文开头引用 #173。
 > 已提交：https://github.com/DDDMUC/dsh-free-search/issues/194 (2026-12-06)。
 >
-> 回复 (2026-12-08 核对)：开着。维护者 12-08 回复：前两项在 1.0.0 修了 (bridge 路由逐条经 `sctx.effect` 登记；provider 撞名不再 warn-and-reuse，改为直接抛错)，附 `tools/assert-registration-atomicity.mjs` 与破坏性验证；第三项 provider id 改名没做，因为 `searchProvider: ddg` 已写进用户的 `cordis.patch.yml`，改名要迁移。问我们要不要一起做。12-08 我们回复：同意不改名，可以关闭 (https://github.com/DDDMUC/dsh-free-search/issues/194#issuecomment-7512964407)。
+> 回复 (2026-12-09 核对)：**已修复关闭** (12-08)。维护者 12-08 回复：前两项在 1.0.0 修了 (bridge 路由逐条经 `sctx.effect` 登记；provider 撞名不再 warn-and-reuse，改为直接抛错)，附 `tools/assert-registration-atomicity.mjs` 与破坏性验证；第三项 provider id 改名没做，因为 `searchProvider: ddg` 已写进用户的 `cordis.patch.yml`，改名要迁移。问我们要不要一起做。12-08 我们回复：同意不改名，可以关闭 (https://github.com/DDDMUC/dsh-free-search/issues/194#issuecomment-7512964407)。
 
 #173 修好之后 (0.9.92 起)，还剩两处。
 
