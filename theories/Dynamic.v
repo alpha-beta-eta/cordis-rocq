@@ -16,8 +16,9 @@
       ([Ledger]) shows that both final states hold, at each index not
       disposed, a root of the inserted component, and nothing else.
 
-    Out of scope, as for [spawn_confluence]: [O-React] (runtime effects),
-    and disposing a fiber that is not a root (it breaks [SLInv]). *)
+    Out of scope, as for [spawn_confluence]: [O-React] (runtime effects;
+    ReactConf.v covers them, given the reactions that survive), and
+    disposing a fiber that is not a root (it breaks [SLInv]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
@@ -237,11 +238,11 @@ Section Dynamic.
   Qed.
 
   Lemma ledger_orch (γ γ' : State) rs done x ℓ :
-    Ledger γ rs done -> PInv γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
+    Ledger γ rs done -> SInv K_eq_dec Σ prog Kb γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
     Ledger γ' (radd rs γ x) (done ++ [x]).
   Proof.
-    intros L P Ho H.
-    pose proof (sinv_wf K_eq_dec Σ prog Kb γ (p_s _ _ _ _ _ P)) as W.
+    intros L SI Ho H.
+    pose proof (sinv_wf K_eq_dec Σ prog Kb γ SI) as W.
     destruct x as [c|i|i|i]; cbn [olabel] in Ho.
     - (* insert *)
       injection Ho as <-; cbn [Calculus.step] in H.
@@ -387,7 +388,7 @@ Section Dynamic.
                            (lifecycle_not_react ℓ Hl) P Hs)
                 | exact (sl_step K_eq_dec Σ prog Kb γ γ1 ℓ P SL Hl Hs)].
     - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L P Ho Hs)
+      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L (p_s _ _ _ _ _ P) Ho Hs)
                 | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
                            (olabel_not_react rs x ℓ Ho) P Hs) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
