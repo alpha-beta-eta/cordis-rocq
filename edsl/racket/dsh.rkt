@@ -438,8 +438,9 @@
   (spawn edsl-context-prompt))
 
 ;; dsh-ops 0.5.5 宿主半侧的改写 (docs/EDSL.md 10.27, 10.28). 业务逻辑原样取自发布包, 见 ../dsh/ops/engine.cjs.
-;; 原插件的 apply 与它挂的六个子插件 (runtime-settings、五个 consumer) 的 apply 只跑一次 (共享模块状态与模式表),
-;; 外层获取它们 (root 资源), 经私有键 opsctx 把句柄交给子 fiber; 原插件的每次 ctx.inject 对应一个部件 (依赖相同),
+;; 原插件的 apply 与 runtime-settings 的 apply 只跑一次 (共享模块状态与模式表), 外层获取它们 (root 资源), 经私有键
+;; opsctx 把句柄交给子 fiber; 五个 consumer 各由一个模式包装按自己那一节配置获取 (consumer 资源, docs/EDSL.md 10.53),
+;; 经私有键 opsmode 交给这个模式的部件. 原插件的每次 ctx.inject 对应一个部件 (依赖相同),
 ;; 各自调用对应的那个回调 (part 资源) 再逐项登记: 提示段、监听器、服务、typert、预设. 回调里再 inject 的
 ;; (Windows 上的会话 Bash) 是部件的子部件, 经私有键 opspart 拿到外层部件. Windows 上 consumer 多出 Bash 一组
 ;; (#:platform (win32) 的部件), root 记下的 inject 次序也不同 (platform-case).
@@ -490,16 +491,16 @@
 (define-plugin-template (ops-native suf mode sec k)
   #:name (edsl-ops- suf)
   #:host dsh
-  #:local (opsctx)
+  #:local (opsmode)
   #:inject (tools systemPrompt sandboxPolicy subprocess events)
   #:optional (agents)
-  (r <- read opsctx)
+  (r <- read opsmode)
   (s0 <- read tools)
   (s1 <- read systemPrompt)
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0])
+  (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0])
        (literal-append "consumer-" mode) "tools,systemPrompt,sandboxPolicy,subprocess" k
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble")]
                [sections (list sec)] [provides (list)] [typert (list)] [dispatch 0]
@@ -516,17 +517,17 @@
 (define-plugin-template (ops-ptc-mode mode)
   #:name (edsl-ops- mode)
   #:host dsh
-  #:local (opsctx)
+  #:local (opsmode)
   #:inject (tools systemPrompt sandboxPolicy subprocess events)
   #:optional (agents ptcRuntime)
-  (r <- read opsctx)
+  (r <- read opsmode)
   (s0 <- read tools)
   (s1 <- read systemPrompt)
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
   (o0 <- read? agents)
   (o1 <- read? ptcRuntime)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0] [ptcRuntime o1])
+  (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0] [ptcRuntime o1])
        (literal-append "consumer-" mode) "tools,systemPrompt,sandboxPolicy,subprocess" 0
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble" "system-prompt/change")]
                [sections (list "dsh-ops:repository-tooling:mode-ptc")] [provides (list)] [typert (list)] [dispatch 0]
@@ -542,32 +543,30 @@
 
 ;; 替换 (或在 Windows 上隐藏) 官方工具: consumer-<mode> 以 [tools] 登记的第 k 个, 听元层的 internal/dispatch.
 (define-template (replace-part mode k)
-  (r <- read opsctx)
+  (r <- read opsmode)
   (s0 <- read tools)
   (o0 <- read? agents)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0]) (literal-append "consumer-" mode) "tools" k
+  (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [agents o0]) (literal-append "consumer-" mode) "tools" k
        (record [events (list "agent/created" "agent/disposed" "session/event")]
                [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
                [injects (list)]))
   (listen h "agent/created" 0)
   (listen h "agent/disposed" 0)
   (listen h "session/event" 0))
-;; 两个平台都有: Linux 上是这个 consumer 的第 kl 个 [tools], Windows 上第 kw 个 (Windows 上第 0 个是会话 Bash)
-(define-plugin-template (ops-replace mode kl kw)
+;; 这个 consumer 的第 0 个 [tools]: 没有会话 Bash 时 (Linux, 或 Windows 上 bash 关着)
+(define-plugin-template (ops-replace mode)
   #:name (edsl-ops- mode "-replace")
   #:host dsh
-  #:local (opsctx)
+  #:local (opsmode)
   #:inject (tools events)
   #:optional (agents)
-  (platform-case
-   [(linux) (replace-part mode kl)]
-   [(win32) (replace-part mode kw)]))
-;; 只在 Windows 上: 隐藏官方的 Windows shell
-(define-plugin-template (ops-replace-win mode)
-  #:name (edsl-ops- mode "-replace")
+  (replace-part mode 0))
+;; 只在 Windows 上, 会话 Bash 在时是第 1 个 [tools] (第 0 个是会话 Bash); 也隐藏官方的 Windows shell
+(define-plugin-template (ops-replace-win mode suf)
+  #:name (edsl-ops- mode suf)
   #:host dsh
   #:platform (win32)
-  #:local (opsctx)
+  #:local (opsmode)
   #:inject (tools events)
   #:optional (agents)
   (replace-part mode 1))
@@ -575,15 +574,19 @@
 (ops-native minimal minimal "dsh-ops:discovery-tools" 0)                              ; minimal 模式的文件工具
 (ops-native standard standard "dsh-ops:repository-tooling:mode-standard" 0)           ; standard 模式的文件工具
 (ops-native standard-discovery standard "dsh-ops:discovery-tools" 1)                  ; standard 模式的工具发现
-(ops-replace standard 0 1)                                                            ; standard 模式替换官方工具
+(ops-native standard-discovery-0 standard "dsh-ops:discovery-tools" 0)                ; 同上, 常驻工具关着时是第 0 个
+(ops-replace standard)                                                                ; standard 模式替换官方工具
 (ops-ptc-mode ptc)
 (ops-ptc-mode ops-ptc)
 (ops-native cordis cordis "dsh-ops:repository-tooling:mode-cordis" 0)                 ; cordis 模式的文件工具
 (ops-native cordis-discovery cordis "dsh-ops:discovery-tools" 1)                      ; cordis 模式的工具发现
-(ops-replace cordis 0 1)                                                              ; cordis 模式替换官方工具
-(ops-replace-win minimal)
-(ops-replace-win ptc)
-(ops-replace-win ops-ptc)
+(ops-native cordis-discovery-0 cordis "dsh-ops:discovery-tools" 0)                    ; 同上, 常驻工具关着时是第 0 个
+(ops-replace cordis)                                                                  ; cordis 模式替换官方工具
+(ops-replace-win standard "-replace-1")
+(ops-replace-win cordis "-replace-1")
+(ops-replace-win minimal "-replace")
+(ops-replace-win ptc "-replace")
+(ops-replace-win ops-ptc "-replace")
 
 ;; Windows 上每个 consumer 多出的 Bash 一组 (原插件 consumer/mount.js 的 plan.shell 分支).
 
@@ -592,12 +595,12 @@
   #:name (edsl-ops- mode suf)
   #:host dsh
   #:platform (win32)
-  #:local (opsctx)
+  #:local (opsmode)
   #:inject (sandboxPolicy tools events)
-  (r <- read opsctx)
+  (r <- read opsmode)
   (s0 <- read sandboxPolicy)
   (s1 <- read tools)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [sandboxPolicy s0] [tools s1]) (literal-append "consumer-" mode) "sandboxPolicy,tools" k
+  (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [sandboxPolicy s0] [tools s1]) (literal-append "consumer-" mode) "sandboxPolicy,tools" k
        (record [events (list "tools/execute")]
                [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
                [injects (list)]))
@@ -608,17 +611,17 @@
   #:name (edsl-ops- mode "-bash")
   #:host dsh
   #:platform (win32)
-  #:local (opsctx)
+  #:local (opsmode)
   #:inject (tools events)
   #:optional (agents sandboxPolicy sandbox subprocess)
   #:provide (opspart)
-  (r <- read opsctx)
+  (r <- read opsmode)
   (s0 <- read tools)
   (o0 <- read? agents)
   (o1 <- read? sandboxPolicy)
   (o2 <- read? sandbox)
   (o3 <- read? subprocess)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [agents o0] [sandboxPolicy o1] [sandbox o2] [subprocess o3])
+  (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [agents o0] [sandboxPolicy o1] [sandbox o2] [subprocess o3])
        (literal-append "consumer-" mode) "tools" 0
        (record [events (list "agent/created" "agent/disposed" "session/event")]
                [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
@@ -650,12 +653,12 @@
   #:name (edsl-ops- mode "-guidance")
   #:host dsh
   #:platform (win32)
-  #:local (opsctx)
+  #:local (opsmode)
   #:inject (tools systemPrompt events)
-  (r <- read opsctx)
+  (r <- read opsmode)
   (s0 <- read tools)
   (s1 <- read systemPrompt)
-  (h <- resource "dsh/ops/part.cjs" (field r engine) (record [tools s0] [systemPrompt s1]) (literal-append "consumer-" mode) "tools,systemPrompt" 0
+  (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [systemPrompt s1]) (literal-append "consumer-" mode) "tools,systemPrompt" 0
        (record [events (list "tools/post-execute")]
                [sections (list (literal-append "dsh-ops:tool-bash:" mode))] [provides (list)] [typert (list)] [dispatch 0]
                [injects (list)]))
@@ -671,12 +674,96 @@
   (ops-guidance m)
   ;; ptc 与 ops-ptc 有第二个工作区准备
   (case-literal m
-    [("ptc" "ops-ptc") (ops-workspace m "-workspace-2" 1)]
+    [("ptc" "ops-ptc") (ops-workspace m "-workspace-2" 1) (ops-workspace m "-workspace-2-0" 0)]
     [else]))
 
 ;; 按模式获取 cover 的模板 (生成时的抽象, docs/EDSL.md 10.50), 外层的 each agent 用.
 (define-template (cover e g mode) (resource "dsh/ops/cover.cjs" e mode g))
 (define-template (cover-when v e g mode) (when (eq? (field v preset) mode) (cover e g mode)))
+
+;; 按开关拆开的键 (docs/EDSL.md 10.53). 原插件的开关是条目配置里的字段: 各模式一节 (enabled、residentTools、bash、
+;; hidePwsh、hideOfficialTools、dynamicTools)、global (同名的总开关)、discovery 与 other (pwsh7Link)。每个模式一个包装,
+;; 经外部读取 pluginConfig 读自己那一节与另外三节, 获取这个模式的 consumer (原插件的 consumer-<模式>, 按这几节算 effective),
+;; 再按开关 spawn 部件: 一个模式的开关变了, 只有这个包装重载; global 变了, 五个都重载。字段缺席读作开 (原插件的默认),
+;; 所以条件写成"不是 #f"。分支照原插件 consumer/mount.js 与 presets/builtin.js 的 plan 写; 两边不一致时, 部件认领不到
+;; 回调即获取失败, 多出的回调没人认领, 由引擎的诊断 unclaimed() 报出。环境事实 pwsh7 伴侣插件只按 other.pwsh7Link 看 (10.35)。
+(define-template (if-on v f (s ...) (t ...)) (if (eq? (field v f) #f) (t ...) (s ...)))
+(define-template (when-on v f (s ...)) (when (not (eq? (field v f) #f)) s ...))
+;; 工具发现: 模式与 global 的 dynamicTools、discovery.enabled 都开着
+(define-template (when-dynamic c g d (s ...)) (when-on c dynamicTools ((when-on g dynamicTools ((when-on d enabled (s ...)))))))
+;; 会话 Bash (只在 Windows 上): 模式开着, 模式与 global 的 bash 都开着
+(define-template (if-shell c g (s ...) (t ...))
+  (if-on c enabled ((if-on c bash ((if-on g bash (s ...) (t ...))) (t ...))) (t ...)))
+;; 隐藏官方的 Windows shell: 模式与 global 的 hidePwsh 开着, 且没有 pwsh7 伴侣
+(define-template (when-hide-pwsh c g o (s ...))
+  (when-on c hidePwsh ((when-on g hidePwsh ((when (not (eq? (field o pwsh7Link) #t)) s ...))))))
+;; 替换官方的文件工具: 模式开着, 模式与 global 的 hideOfficialTools 都开着
+(define-template (when-hide-official c g (s ...))
+  (when-on c enabled ((when-on c hideOfficialTools ((when-on g hideOfficialTools (s ...)))))))
+;; Windows 上的会话 Bash 一组
+(define-template (shell-parts mode)
+  (spawn (edsl-ops- mode "-workspace"))
+  (spawn (edsl-ops- mode "-bash"))
+  (spawn (edsl-ops- mode "-guidance")))
+;; standard 与 cordis 的常驻文件工具 (第 0 个) 与工具发现 (常驻工具在时第 1 个, 否则第 0 个)
+(define-template (native-parts c g d mode)
+  (if-on c enabled
+         ((if-on c residentTools
+                 ((spawn (edsl-ops- mode)) (when-dynamic c g d ((spawn (edsl-ops- mode "-discovery")))))
+                 ((when-dynamic c g d ((spawn (edsl-ops- mode "-discovery-0")))))))
+         ((when-dynamic c g d ((spawn (edsl-ops- mode "-discovery-0")))))))
+
+;; 一个模式的包装
+(define-plugin-template (ops-mode mode)
+  #:name (edsl-ops- mode "-mode")
+  #:local (opsctx)
+  #:provide (opsmode)
+  (r <- read opsctx)
+  (c <- ext (record [kind "pluginConfig"] [name (literal-append "" mode)] [default (record)]))
+  (g <- ext (record [kind "pluginConfig"] [name "global"] [default (record)]))
+  (d <- ext (record [kind "pluginConfig"] [name "discovery"] [default (record)]))
+  (o <- ext (record [kind "pluginConfig"] [name "other"] [default (record)]))
+  (h <- resource "dsh/ops/consumer.cjs" (field r engine) (literal-append "" mode) c g d o)
+  (provide opsmode (record [consumer h]))
+  (case-literal mode
+    ;; standard 与 cordis: 常驻工具、工具发现、替换官方工具 (Windows 上会话 Bash 在时是第 1 个 [tools], 也隐藏官方 shell)
+    [("standard" "cordis")
+     (platform-case
+      [(linux)
+       (native-parts c g d mode)
+       (when-hide-official c g ((spawn (edsl-ops- mode "-replace"))))]
+      [(win32)
+       (if-shell c g
+        ((shell-parts mode)
+         (native-parts c g d mode)
+         (if-on c hideOfficialTools
+                ((if-on g hideOfficialTools ((spawn (edsl-ops- mode "-replace-1")))
+                        ((when-hide-pwsh c g o ((spawn (edsl-ops- mode "-replace-1")))))))
+                ((when-hide-pwsh c g o ((spawn (edsl-ops- mode "-replace-1")))))))
+        ((native-parts c g d mode)
+         (when-hide-official c g ((spawn (edsl-ops- mode "-replace"))))))])]
+    ;; minimal: 没有常驻工具, 工具发现总是第 0 个
+    [("minimal")
+     (platform-case
+      [(linux) (when-dynamic c g d ((spawn (edsl-ops- mode))))]
+      [(win32)
+       (if-shell c g
+        ((shell-parts mode)
+         (when-dynamic c g d ((spawn (edsl-ops- mode))))
+         (when-hide-pwsh c g o ((spawn (edsl-ops- mode "-replace")))))
+        ((when-dynamic c g d ((spawn (edsl-ops- mode))))))])]
+    ;; ptc 与 ops-ptc: 模式开着才有 PTC 部件; Windows 上 PTC 先准备工作区 (会话 Bash 在时是第 1 个 [sandboxPolicy tools])
+    [else
+     (platform-case
+      [(linux) (when-on c enabled ((spawn (edsl-ops- mode))))]
+      [(win32)
+       (if-shell c g
+        ((shell-parts mode)
+         (spawn (edsl-ops- mode "-workspace-2"))
+         (spawn (edsl-ops- mode))
+         (when-hide-pwsh c g o ((spawn (edsl-ops- mode "-replace")))))
+        ((when-on c enabled ((spawn (edsl-ops- mode "-workspace-2-0")) (spawn (edsl-ops- mode))))))])]))
+(for-literal ([m ops-modes]) (ops-mode m))
 
 ;; 外层: 原插件的 apply (root 资源; tools 只用来取真实的 Cordis 根, 见 engine.cjs), 句柄经私有键 opsctx 交给子 fiber;
 ;; 元层的 internal/dispatch 换成这里一个公开的 tools/change 监听器 (prepend), 交给各部件记下的回调.
@@ -690,111 +777,18 @@
   (t <- read tools)
   (a <- read? agentPresets)
   (j <- read? sessionProjections)
-  (platform-case
-   [(linux)
-    (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
-         (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
-                 [injects (list
-                                "root:agentPresets"
-                                "runtime-settings:typert,subprocess"
-                                "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-standard:tools"
-                                "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-cordis:tools")]))
-    (provide opsctx (record [engine e]))
-    (put events (record [event "tools/change"] [handler (js "dsh/ops/payload.cjs" "toolChange" e)] [prepend #t]))
-    (spawn edsl-ops-preset)
-    (spawn edsl-ops-settings)
-    (spawn edsl-ops-minimal)
-    (spawn edsl-ops-standard)
-    (spawn edsl-ops-standard-discovery)
-    (spawn edsl-ops-standard-replace)
-    (spawn edsl-ops-ptc)
-    (spawn edsl-ops-ops-ptc)
-    (spawn edsl-ops-cordis)
-    (spawn edsl-ops-cordis-discovery)
-    (spawn edsl-ops-cordis-replace)
-    (each agent (g)
-      (v <- entry)
-      (for-literal ([m ops-modes]) (cover-when v e g m))
-      (when (not (present? a)) (when (not (present? (field v preset))) (cover e g "standard"))))]
-   [(win32)
-    (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
-         (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
-                 [injects (list
-                                "root:agentPresets"
-                                "runtime-settings:typert,subprocess"
-                                "consumer-minimal:sandboxPolicy,tools"
-                                "consumer-minimal:tools"
-                                "consumer-minimal:tools,systemPrompt"
-                                "consumer-minimal:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-minimal:tools"
-                                "consumer-standard:sandboxPolicy,tools"
-                                "consumer-standard:tools"
-                                "consumer-standard:tools,systemPrompt"
-                                "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-standard:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-standard:tools"
-                                "consumer-ptc:sandboxPolicy,tools"
-                                "consumer-ptc:tools"
-                                "consumer-ptc:tools,systemPrompt"
-                                "consumer-ptc:sandboxPolicy,tools"
-                                "consumer-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-ptc:tools"
-                                "consumer-ops-ptc:sandboxPolicy,tools"
-                                "consumer-ops-ptc:tools"
-                                "consumer-ops-ptc:tools,systemPrompt"
-                                "consumer-ops-ptc:sandboxPolicy,tools"
-                                "consumer-ops-ptc:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-ops-ptc:tools"
-                                "consumer-cordis:sandboxPolicy,tools"
-                                "consumer-cordis:tools"
-                                "consumer-cordis:tools,systemPrompt"
-                                "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-cordis:tools,systemPrompt,sandboxPolicy,subprocess"
-                                "consumer-cordis:tools")]))
-    (provide opsctx (record [engine e]))
-    (put events (record [event "tools/change"] [handler (js "dsh/ops/payload.cjs" "toolChange" e)] [prepend #t]))
-    (spawn edsl-ops-preset)
-    (spawn edsl-ops-settings)
-    (spawn edsl-ops-minimal)
-    (spawn edsl-ops-standard)
-    (spawn edsl-ops-standard-discovery)
-    (spawn edsl-ops-standard-replace)
-    (spawn edsl-ops-ptc)
-    (spawn edsl-ops-ops-ptc)
-    (spawn edsl-ops-cordis)
-    (spawn edsl-ops-cordis-discovery)
-    (spawn edsl-ops-cordis-replace)
-    (spawn edsl-ops-minimal-replace)
-    (spawn edsl-ops-ptc-replace)
-    (spawn edsl-ops-ops-ptc-replace)
-    (spawn edsl-ops-minimal-workspace)
-    (spawn edsl-ops-minimal-bash)
-    (spawn edsl-ops-minimal-guidance)
-    (spawn edsl-ops-standard-workspace)
-    (spawn edsl-ops-standard-bash)
-    (spawn edsl-ops-standard-guidance)
-    (spawn edsl-ops-ptc-workspace)
-    (spawn edsl-ops-ptc-bash)
-    (spawn edsl-ops-ptc-guidance)
-    (spawn edsl-ops-ptc-workspace-2)
-    (spawn edsl-ops-ops-ptc-workspace)
-    (spawn edsl-ops-ops-ptc-bash)
-    (spawn edsl-ops-ops-ptc-guidance)
-    (spawn edsl-ops-ops-ptc-workspace-2)
-    (spawn edsl-ops-cordis-workspace)
-    (spawn edsl-ops-cordis-bash)
-    (spawn edsl-ops-cordis-guidance)
-    (each agent (g)
-      (v <- entry)
-      (for-literal ([m ops-modes]) (cover-when v e g m))
-      (when (not (present? a)) (when (not (present? (field v preset))) (cover e g "standard"))))]))
+  (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
+       (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
+               [injects (list "root:agentPresets" "runtime-settings:typert,subprocess")]))
+  (provide opsctx (record [engine e]))
+  (put events (record [event "tools/change"] [handler (js "dsh/ops/payload.cjs" "toolChange" e)] [prepend #t]))
+  (spawn edsl-ops-preset)
+  (spawn edsl-ops-settings)
+  (for-literal ([m ops-modes]) (spawn (edsl-ops- m "-mode")))
+  (each agent (g)
+    (v <- entry)
+    (for-literal ([m ops-modes]) (cover-when v e g m))
+    (when (not (present? a)) (when (not (present? (field v preset))) (cover e g "standard")))))
 
 ;; dsh-token-diet 0.1.0 宿主半侧的改写 (docs/EDSL.md 10.38). 业务逻辑原样取自发布包, 见 ../dsh/diet/engine.cjs.
 ;; 原插件的四个服务与预算守卫共享状态, apply 只跑一次: 外层获取它 (root 资源), 经私有键 diet 把句柄交给载体子 fiber.

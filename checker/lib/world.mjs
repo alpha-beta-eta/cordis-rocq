@@ -47,9 +47,15 @@ export class World {
     // 计数按 (site, 调用者) 分开: 故障计划说的"第 k 次"是该插件自己的第 k 次调用.
     const n = (this.counts.get(`${site}|${who}`) ?? 0) + 1
     this.counts.set(`${site}|${who}`, n)
+    // 带 detail (路由路径, 段名等) 的调用另按 detail 计数. 故障计划给了 detail 时按它定位:
+    // 插件有几个子 fiber 并发调用同一个方法时, "第 k 次"落在哪一次取决于调度, detail 不会.
+    const d = typeof detail === 'string' ? detail : undefined
+    const dn = d === undefined ? 0 : (this.counts.get(`${site}|${who}|${d}`) ?? 0) + 1
+    if (d !== undefined) this.counts.set(`${site}|${who}|${d}`, dn)
     this.trace.push({ site, n, who, detail })
     for (const f of this.faults) {
-      if (f.site === site && f.nth === n && (f.who === undefined || f.who === who)) {
+      const hitsCall = f.detail !== undefined ? f.detail === d && f.occ === dn : f.nth === n
+      if (f.site === site && hitsCall && (f.who === undefined || f.who === who)) {
         this.trace.push({ site, n, who, fault: true })
         throw new InjectedFault(site, n)
       }

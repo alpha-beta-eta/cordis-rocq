@@ -25,9 +25,13 @@ function release() {
   if (next) next(); else active--
 }
 
+// 运行成本: 子进程个数与各子进程的墙钟时间之和 (不含排队), 供消融实验比较各配置的开销.
+export const stats = { runs: 0, workerMs: 0 }
+
 export async function runScenario(scenario, opts) {
   await acquire()
-  try { return await runOne(scenario, opts) } finally { release() }
+  const t0 = Date.now()
+  try { return await runOne(scenario, opts) } finally { stats.runs++; stats.workerMs += Date.now() - t0; release() }
 }
 
 function runOne(scenario, { timeoutMs = 60000 } = {}) {

@@ -152,9 +152,9 @@ else
   echo "(跳过: 没有找到原插件 dsh-context@0.87.1, 设 PLUGINS_ROOT 或 CONTEXT_ORIG)"
 fi
 
-echo "### dsh-ops 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件换成同形的 test/fixtures/ops-shape.mjs)"
+echo "### dsh-ops 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件换成同形的 test/fixtures/ops-shape)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops.mjs )
-echo "### dsh-ops 改写的 Windows 图 (嵌套部件; 原插件换成 ops-shape.mjs 的 Windows 形状)"
+echo "### dsh-ops 改写的 Windows 图 (嵌套部件; 原插件换成 ops-shape 的 Windows 形状)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops-win.mjs )
 
 echo "### dsh-token-diet 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"

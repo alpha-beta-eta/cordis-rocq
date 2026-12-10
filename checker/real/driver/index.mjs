@@ -26,6 +26,9 @@ import { createRequire } from 'node:module'
 //   { op: 'sectionText', prefix, layer?, label }  同上, 外加每段的次序与文本长度 (区分档位一类的文本变化); layer: 'contexts' 看动态上下文
 //   { op: 'browserAuth', label }          用这个一次性宿主日志里的启动令牌换浏览器 cookie, 之后的 webPost 带上
 //   { op: 'webPost', path, body, label }  经宿主的 HTTP 服务 POST 一个 webServer 路由, 记下状态与回答
+//   { op: 'faults', label }              各条目子树里带错误或不在 ACTIVE 的 fiber
+//   { op: 'restartEach', names, ms?, label }  插件名在 names 里的条目逐个停用再启用, 记下重启后不在 ACTIVE 的 fiber
+//   { op: 'realm', label }               这个 realm 是否已 lockdown (全局 lockdown、harden, 原始对象冻结了没有)
 //   { op: 'entryConfig', id, keys, label } 条目配置 (loader 记着的选项) 里的这些键
 //   { op: 'services', name, label }       记下服务 name 由哪个插件提供
 //   { op: 'fibers', id, label, errorChars?, stack? } 记下条目 id 下所有 fiber 的状态 (错误信息截到 errorChars 个字符, 默认 160;
@@ -715,6 +718,35 @@ export function apply(ctx) {
               await new Promise(r => setTimeout(r, 1))
             }
             record({ op: 'waitUnarchived', label: step.label, note: `${left.length ? `仍在归档集: ${left.join(' ')}` : '都已取消归档'}, 现在 ${new Date().toISOString()}` })
+            break
+          }
+          case 'faults': {
+            // 每个条目 (驱动自己除外) 的 fiber 子树里带错误或不在 ACTIVE 的行; 没有就不列
+            const out = {}
+            for (const e of loader.entries()) {
+              if (e.options.name === 'cordis-check-driver' || e.options.disabled) continue
+              const lines = (entryFibers(e.options.id, step.errorChars ?? 300).fibers ?? []).filter(l => !/ ACTIVE$/.test(l))
+              if (lines.length) out[e.options.id] = lines
+            }
+            record({ op: 'faults', label: step.label, note: Object.keys(out).length ? JSON.stringify(out) : '(无)' })
+            break
+          }
+          case 'restartEach': {
+            // 插件名在 names 里的条目逐个停用、再启用, 记下每个重启后子树里带错误或不在 ACTIVE 的行
+            const out = {}
+            for (const e of [...loader.entries()].filter(e => step.names.includes(e.options.name))) {
+              await e.update({ disabled: true }); await loader.await?.(); await new Promise(r => setTimeout(r, 500))
+              await e.update({ disabled: null }); await loader.await?.(); await new Promise(r => setTimeout(r, step.ms ?? 3000))
+              out[`${e.options.id}=${e.options.name}`] = (entryFibers(e.options.id, 300).fibers ?? []).filter(l => !/ ACTIVE$/.test(l))
+            }
+            record({ op: 'restartEach', label: step.label, note: JSON.stringify(out) })
+            break
+          }
+          case 'realm': {
+            // 这个 realm 是否已被 SES lockdown: 全局 lockdown/harden 在不在, 原始对象是否冻结
+            const frozen = ['Object.prototype', 'Array.prototype', 'Function.prototype', 'Promise']
+              .filter(n => Object.isFrozen(n.split('.').reduce((o, k) => o[k], globalThis)))
+            record({ op: 'realm', label: step.label, note: `lockdown ${typeof globalThis.lockdown}; harden ${typeof globalThis.harden}; frozen ${frozen.join(' ') || '(none)'}` })
             break
           }
           case 'now': record({ op: 'now', label: step.label, note: new Date().toISOString() }); break

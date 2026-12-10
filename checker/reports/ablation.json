@@ -1,0 +1,482 @@
+{
+  "plain": {
+    "label": "install/dispose/reinstall only",
+    "templates": [
+      "plain"
+    ],
+    "pair": false,
+    "witnesses": [
+      "ds-harness-remote-unload",
+      "dsh-cost-meter-unload",
+      "dsh-mobile-plugin-unload",
+      "dsh-pet-unload",
+      "dsh-prime-memory-unload",
+      "dsh-session-superagent-unload",
+      "dsh-whale-widget-unload",
+      "dsh-windows-mcp-unload",
+      "xmanrui__dsh-im-unload"
+    ],
+    "unstable": [],
+    "unclassified": [],
+    "renamed": [],
+    "solo": [
+      "dsh-mobile-plugin"
+    ],
+    "defects": [
+      "A'-mobile-plugin",
+      "A'-windows-mcp",
+      "B-cost-meter",
+      "B-ds-harness-remote",
+      "B-dsh-im",
+      "B-mobile-plugin",
+      "B-prime-memory",
+      "B-superagent",
+      "B-whale-widget"
+    ],
+    "artifacts": [
+      "X-pet-timer"
+    ],
+    "inconclusive": [
+      "michengai__dsh-archive-manager"
+    ],
+    "cost": {
+      "runs": 47,
+      "workerMin": 2.9821666666666666,
+      "wallMin": 0.8670666666666667,
+      "jobs": 16
+    }
+  },
+  "no-fault-restart": {
+    "label": "full − fault injection − provider restart",
+    "templates": [
+      "plain",
+      "late"
+    ],
+    "pair": true,
+    "witnesses": [
+      "ds-harness-remote-late-webServer",
+      "ds-harness-remote-unload",
+      "dsh-cost-meter-unload",
+      "dsh-mobile-plugin-unload",
+      "dsh-pet-unload",
+      "dsh-prime-memory-unload",
+      "dsh-remote-late-skills",
+      "dsh-session-superagent-unload",
+      "dsh-token-diet-late-webServer",
+      "dsh-whale-widget-unload",
+      "dsh-windows-mcp-unload",
+      "pair-ds-harness-remote-dsh-remote",
+      "xmanrui__dsh-im-unload"
+    ],
+    "unstable": [],
+    "unclassified": [],
+    "renamed": [],
+    "solo": [
+      "dsh-mobile-plugin",
+      "dsh-prime-memory"
+    ],
+    "defects": [
+      "A'-mobile-plugin",
+      "A'-windows-mcp",
+      "B-cost-meter",
+      "B-ds-harness-remote",
+      "B-dsh-im",
+      "B-mobile-plugin",
+      "B-prime-memory",
+      "B-superagent",
+      "B-whale-widget",
+      "C-ds-harness-remote",
+      "C-dsh-remote",
+      "C-dshRemote-pair",
+      "C-token-diet"
+    ],
+    "artifacts": [
+      "X-pet-timer"
+    ],
+    "inconclusive": [
+      "michengai__dsh-archive-manager"
+    ],
+    "cost": {
+      "runs": 1618,
+      "workerMin": 84.96116666666667,
+      "wallMin": 6.023983333333334,
+      "jobs": 16
+    }
+  },
+  "no-fault": {
+    "label": "full − fault injection",
+    "templates": [
+      "plain",
+      "late",
+      "restart"
+    ],
+    "pair": true,
+    "witnesses": [
+      "ds-harness-remote-late-webServer",
+      "ds-harness-remote-restart-webServer",
+      "ds-harness-remote-unload",
+      "dsh-cost-meter-unload",
+      "dsh-free-search-restart-settings",
+      "dsh-free-search-restart-systemPrompt",
+      "dsh-free-search-restart-tools",
+      "dsh-free-search-restart-web",
+      "dsh-free-search-restart-webServer",
+      "dsh-free-search-restart-webStartup",
+      "dsh-mobile-plugin-unload",
+      "dsh-pet-unload",
+      "dsh-prime-memory-restart-connection",
+      "dsh-prime-memory-restart-credentials",
+      "dsh-prime-memory-restart-llm",
+      "dsh-prime-memory-restart-systemPrompt",
+      "dsh-prime-memory-restart-tools",
+      "dsh-prime-memory-restart-webServer",
+      "dsh-prime-memory-restart-webStartup",
+      "dsh-prime-memory-unload",
+      "dsh-remote-late-skills",
+      "dsh-session-superagent-unload",
+      "dsh-token-diet-late-webServer",
+      "dsh-token-diet-restart-webServer",
+      "dsh-whale-widget-unload",
+      "dsh-windows-mcp-unload",
+      "dshmarket-restart-webServer",
+      "dshmarket-restart-webStartup",
+      "pair-ds-harness-remote-dsh-remote",
+      "xmanrui__dsh-im-unload"
+    ],
+    "unstable": [
+      "dsh-mobile-plugin-restart-webServer",
+      "dsh-mobile-plugin-restart-webStartup"
+    ],
+    "unclassified": [],
+    "renamed": [],
+    "solo": [
+      "dsh-mobile-plugin",
+      "dsh-prime-memory"
+    ],
+    "defects": [
+      "A'-mobile-plugin",
+      "A'-windows-mcp",
+      "B-cost-meter",
+      "B-ds-harness-remote",
+      "B-dsh-im",
+      "B-mobile-plugin",
+      "B-prime-memory",
+      "B-superagent",
+      "B-whale-widget",
+      "C-ds-harness-remote",
+      "C-dsh-remote",
+      "C-dshRemote-pair",
+      "C-dshmarket",
+      "C-free-search",
+      "C-token-diet"
+    ],
+    "artifacts": [
+      "X-pet-timer"
+    ],
+    "inconclusive": [
+      "michengai__dsh-archive-manager"
+    ],
+    "cost": {
+      "runs": 3244,
+      "workerMin": 171.2116,
+      "wallMin": 11.476866666666666,
+      "jobs": 16
+    }
+  },
+  "no-restart": {
+    "label": "full − provider restart",
+    "templates": [
+      "plain",
+      "fault",
+      "late"
+    ],
+    "pair": true,
+    "witnesses": [
+      "ds-harness-remote-late-webServer",
+      "ds-harness-remote-unload",
+      "dsh-connect-workbuddy-fault-webServer.register-2",
+      "dsh-cost-meter-fault-settings.describe-1",
+      "dsh-cost-meter-unload",
+      "dsh-free-search-fault-webServer.register-2",
+      "dsh-mobile-plugin-fault-webServer.register-2",
+      "dsh-mobile-plugin-fault-webServer.registerUpgrade-1",
+      "dsh-mobile-plugin-unload",
+      "dsh-ops-fault-systemPrompt.section-3",
+      "dsh-pet-unload",
+      "dsh-prime-memory-fault-settings.configure-1",
+      "dsh-prime-memory-fault-tools.register-1",
+      "dsh-prime-memory-fault-webServer.register-1",
+      "dsh-prime-memory-unload",
+      "dsh-remote-fault-webServer.register-2",
+      "dsh-remote-late-skills",
+      "dsh-session-superagent-fault-webServer.register-1",
+      "dsh-session-superagent-unload",
+      "dsh-token-diet-late-webServer",
+      "dsh-whale-widget-fault-webServer.register-2",
+      "dsh-whale-widget-fault-webServer.tapIndex-1",
+      "dsh-whale-widget-unload",
+      "dsh-windows-mcp-fault-tools.guard-1",
+      "dsh-windows-mcp-fault-tools.register-1",
+      "dsh-windows-mcp-fault-webServer.register-2",
+      "dsh-windows-mcp-unload",
+      "dshmarket-fault-webServer.register-2",
+      "pair-ds-harness-remote-dsh-remote",
+      "tencent-connect__dsh-qqbot-fault-webServer.register-2",
+      "xmanrui__dsh-im-unload"
+    ],
+    "unstable": [],
+    "unclassified": [],
+    "renamed": [
+      "dsh-ops-fault-systemPrompt.section-3"
+    ],
+    "solo": [
+      "dsh-mobile-plugin",
+      "dsh-prime-memory"
+    ],
+    "defects": [
+      "A'-mobile-plugin",
+      "A'-windows-mcp",
+      "A-dsh-ops",
+      "A-dsh-remote",
+      "A-dshmarket",
+      "A-free-search",
+      "A-qqbot",
+      "A-whale-widget",
+      "A-workbuddy",
+      "B-cost-meter",
+      "B-ds-harness-remote",
+      "B-dsh-im",
+      "B-mobile-plugin",
+      "B-prime-memory",
+      "B-superagent",
+      "B-whale-widget",
+      "C-ds-harness-remote",
+      "C-dsh-remote",
+      "C-dshRemote-pair",
+      "C-token-diet"
+    ],
+    "artifacts": [
+      "X-pet-timer"
+    ],
+    "inconclusive": [
+      "michengai__dsh-archive-manager"
+    ],
+    "cost": {
+      "runs": 2272,
+      "workerMin": 125.0274,
+      "wallMin": 8.8635,
+      "jobs": 16
+    }
+  },
+  "no-late": {
+    "label": "full − late service",
+    "templates": [
+      "plain",
+      "fault",
+      "restart"
+    ],
+    "pair": true,
+    "witnesses": [
+      "ds-harness-remote-restart-webServer",
+      "ds-harness-remote-unload",
+      "dsh-connect-workbuddy-fault-webServer.register-2",
+      "dsh-cost-meter-fault-settings.describe-1",
+      "dsh-cost-meter-unload",
+      "dsh-free-search-fault-webServer.register-2",
+      "dsh-free-search-restart-settings",
+      "dsh-free-search-restart-systemPrompt",
+      "dsh-free-search-restart-tools",
+      "dsh-free-search-restart-web",
+      "dsh-free-search-restart-webServer",
+      "dsh-free-search-restart-webStartup",
+      "dsh-mobile-plugin-fault-webServer.register-2",
+      "dsh-mobile-plugin-fault-webServer.registerUpgrade-1",
+      "dsh-mobile-plugin-unload",
+      "dsh-ops-fault-systemPrompt.section-4",
+      "dsh-pet-unload",
+      "dsh-prime-memory-fault-settings.configure-1",
+      "dsh-prime-memory-fault-tools.register-1",
+      "dsh-prime-memory-fault-webServer.register-1",
+      "dsh-prime-memory-restart-connection",
+      "dsh-prime-memory-restart-credentials",
+      "dsh-prime-memory-restart-llm",
+      "dsh-prime-memory-restart-systemPrompt",
+      "dsh-prime-memory-restart-tools",
+      "dsh-prime-memory-restart-webServer",
+      "dsh-prime-memory-restart-webStartup",
+      "dsh-prime-memory-unload",
+      "dsh-remote-fault-webServer.register-2",
+      "dsh-session-superagent-fault-webServer.register-1",
+      "dsh-session-superagent-unload",
+      "dsh-token-diet-restart-webServer",
+      "dsh-whale-widget-fault-webServer.register-2",
+      "dsh-whale-widget-fault-webServer.tapIndex-1",
+      "dsh-whale-widget-unload",
+      "dsh-windows-mcp-fault-tools.guard-1",
+      "dsh-windows-mcp-fault-tools.register-1",
+      "dsh-windows-mcp-fault-webServer.register-2",
+      "dsh-windows-mcp-unload",
+      "dshmarket-fault-webServer.register-2",
+      "dshmarket-restart-webServer",
+      "dshmarket-restart-webStartup",
+      "pair-ds-harness-remote-dsh-remote",
+      "tencent-connect__dsh-qqbot-fault-webServer.register-2",
+      "xmanrui__dsh-im-unload"
+    ],
+    "unstable": [
+      "dsh-mobile-plugin-restart-webServer",
+      "dsh-mobile-plugin-restart-webStartup"
+    ],
+    "unclassified": [],
+    "renamed": [
+      "dsh-ops-fault-systemPrompt.section-4"
+    ],
+    "solo": [
+      "dsh-mobile-plugin",
+      "dsh-prime-memory"
+    ],
+    "defects": [
+      "A'-mobile-plugin",
+      "A'-windows-mcp",
+      "A-dsh-ops",
+      "A-dsh-remote",
+      "A-dshmarket",
+      "A-free-search",
+      "A-qqbot",
+      "A-whale-widget",
+      "A-workbuddy",
+      "B-cost-meter",
+      "B-ds-harness-remote",
+      "B-dsh-im",
+      "B-mobile-plugin",
+      "B-prime-memory",
+      "B-superagent",
+      "B-whale-widget",
+      "C-ds-harness-remote",
+      "C-dshRemote-pair",
+      "C-dshmarket",
+      "C-free-search",
+      "C-token-diet"
+    ],
+    "artifacts": [
+      "X-pet-timer"
+    ],
+    "inconclusive": [
+      "michengai__dsh-archive-manager"
+    ],
+    "cost": {
+      "runs": 2364,
+      "workerMin": 131.77543333333332,
+      "wallMin": 9.20885,
+      "jobs": 16
+    }
+  },
+  "full": {
+    "label": "full (all templates + pair)",
+    "templates": [
+      "plain",
+      "fault",
+      "late",
+      "restart"
+    ],
+    "pair": true,
+    "witnesses": [
+      "ds-harness-remote-late-webServer",
+      "ds-harness-remote-restart-webServer",
+      "ds-harness-remote-unload",
+      "dsh-connect-workbuddy-fault-webServer.register-2",
+      "dsh-cost-meter-fault-settings.describe-1",
+      "dsh-cost-meter-unload",
+      "dsh-free-search-fault-webServer.register-2",
+      "dsh-free-search-restart-settings",
+      "dsh-free-search-restart-systemPrompt",
+      "dsh-free-search-restart-tools",
+      "dsh-free-search-restart-web",
+      "dsh-free-search-restart-webServer",
+      "dsh-free-search-restart-webStartup",
+      "dsh-mobile-plugin-fault-webServer.register-2",
+      "dsh-mobile-plugin-fault-webServer.registerUpgrade-1",
+      "dsh-mobile-plugin-unload",
+      "dsh-ops-fault-systemPrompt.section-4",
+      "dsh-pet-unload",
+      "dsh-prime-memory-fault-settings.configure-1",
+      "dsh-prime-memory-fault-tools.register-1",
+      "dsh-prime-memory-fault-webServer.register-1",
+      "dsh-prime-memory-restart-connection",
+      "dsh-prime-memory-restart-credentials",
+      "dsh-prime-memory-restart-llm",
+      "dsh-prime-memory-restart-systemPrompt",
+      "dsh-prime-memory-restart-tools",
+      "dsh-prime-memory-restart-webServer",
+      "dsh-prime-memory-restart-webStartup",
+      "dsh-prime-memory-unload",
+      "dsh-remote-fault-webServer.register-2",
+      "dsh-remote-late-skills",
+      "dsh-session-superagent-fault-webServer.register-1",
+      "dsh-session-superagent-unload",
+      "dsh-token-diet-late-webServer",
+      "dsh-token-diet-restart-webServer",
+      "dsh-whale-widget-fault-webServer.register-2",
+      "dsh-whale-widget-fault-webServer.tapIndex-1",
+      "dsh-whale-widget-unload",
+      "dsh-windows-mcp-fault-tools.guard-1",
+      "dsh-windows-mcp-fault-tools.register-1",
+      "dsh-windows-mcp-fault-webServer.register-2",
+      "dsh-windows-mcp-unload",
+      "dshmarket-fault-webServer.register-2",
+      "dshmarket-restart-webServer",
+      "dshmarket-restart-webStartup",
+      "pair-ds-harness-remote-dsh-remote",
+      "tencent-connect__dsh-qqbot-fault-webServer.register-2",
+      "xmanrui__dsh-im-unload"
+    ],
+    "unstable": [
+      "dsh-mobile-plugin-restart-webServer",
+      "dsh-mobile-plugin-restart-webStartup"
+    ],
+    "unclassified": [],
+    "renamed": [
+      "dsh-ops-fault-systemPrompt.section-4"
+    ],
+    "solo": [
+      "dsh-mobile-plugin",
+      "dsh-prime-memory"
+    ],
+    "defects": [
+      "A'-mobile-plugin",
+      "A'-windows-mcp",
+      "A-dsh-ops",
+      "A-dsh-remote",
+      "A-dshmarket",
+      "A-free-search",
+      "A-qqbot",
+      "A-whale-widget",
+      "A-workbuddy",
+      "B-cost-meter",
+      "B-ds-harness-remote",
+      "B-dsh-im",
+      "B-mobile-plugin",
+      "B-prime-memory",
+      "B-superagent",
+      "B-whale-widget",
+      "C-ds-harness-remote",
+      "C-dsh-remote",
+      "C-dshRemote-pair",
+      "C-dshmarket",
+      "C-free-search",
+      "C-token-diet"
+    ],
+    "artifacts": [
+      "X-pet-timer"
+    ],
+    "inconclusive": [
+      "michengai__dsh-archive-manager"
+    ],
+    "cost": {
+      "runs": 3869,
+      "workerMin": 202.10378333333333,
+      "wallMin": 13.6423,
+      "jobs": 16
+    }
+  }
+}

@@ -1,0 +1,103 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "wait",
+  "ms": 8000
+ },
+ {
+  "op": "realm",
+  "label": "装上后"
+ },
+ {
+  "op": "entries",
+  "match": "",
+  "label": "装上后"
+ },
+ {
+  "op": "faults",
+  "label": "装上后"
+ },
+ {
+  "op": "agentCreate",
+  "id": "a1"
+ },
+ {
+  "op": "agentPreset",
+  "id": "a1",
+  "preset": "standard",
+  "label": "standard"
+ },
+ {
+  "op": "wait",
+  "ms": 3000
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "a1"
+ },
+ {
+  "op": "routes",
+  "prefix": "/",
+  "label": "路由"
+ },
+ {
+  "op": "sections",
+  "prefix": "",
+  "label": "提示段"
+ },
+ {
+  "op": "agentSay",
+  "id": "a1",
+  "text": "hello",
+  "ms": 8000,
+  "label": "a1 一轮"
+ },
+ {
+  "op": "faults",
+  "label": "一轮之后"
+ },
+ {
+  "op": "restartEach",
+  "names": [
+   "dsh-whale-widget",
+   "dsh-session-superagent",
+   "dsh-cost-meter",
+   "ds-harness-remote",
+   "dsh-pet",
+   "dsh-prime-memory",
+   "@xmanrui/dsh-im",
+   "dsh-mobile-plugin",
+   "dsh-ops"
+  ],
+  "label": "逐个重启"
+ },
+ {
+  "op": "faults",
+  "label": "逐个重启之后"
+ },
+ {
+  "op": "toolNames",
+  "agent": "a1",
+  "pattern": ".",
+  "label": "a1 重启之后"
+ },
+ {
+  "op": "agentDispose",
+  "id": "a1"
+ },
+ {
+  "op": "wait",
+  "ms": 1000
+ },
+ {
+  "op": "proc",
+  "label": "最后"
+ },
+ {
+  "op": "done"
+ }
+]
