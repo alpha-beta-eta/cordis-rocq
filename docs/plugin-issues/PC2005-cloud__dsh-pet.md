@@ -12,6 +12,8 @@
 > 已提交：https://github.com/PC2005-cloud/dsh-pet/issues/457 (2026-12-06)。
 >
 > 回复 (2026-12-07 核对)：**按 not planned 关闭** (12-07)，没有留言；之后的提交里没有相关改动。
+>
+> 复核 (2026-12-09)：由维护者 PC2005-cloud 本人关闭，时间线上没有关联的提交或 PR。main (`d789e63`) 的 `src/host/index.ts:135-148` 未变，4 个语音实现仍经 `ensure*` 只登记一次、不注销。同一写法还用在之后的余额服务商 (`ensureDeepseekAccountProvider` 等，`index.ts:128-131`) 和长期记忆 (`ensurePowerContextMemory`，闭包里同样带着 `ctx`) 上。正文里"多半会抛"的那一步已在 dsh vendored 的 Cordis 上核实 (`difftest/cordis/stale-ctx.mjs`)：插件停用后，经第一次的 ctx 读 inject 的服务抛 `cannot get required service "credentials" in inactive context`，再启用之后仍然抛。还没有在真实宿主上复现；被关的可能原因是正文写明"未实际运行"，复现步骤也要靠插日志才看得出。
 
 **现象**
 
