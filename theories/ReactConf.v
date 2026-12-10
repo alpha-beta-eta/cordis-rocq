@@ -25,8 +25,8 @@
     oldest first). Ranks rise along handlers already ([Progress.Spawns]).
 
     Out of scope: disposing a reaction child on its own ([O-Dispose] of a
-    non-root breaks [SLInv]), and when the surviving reactions themselves
-    agree (docs/REACT-CONFLUENCE.md, Theorem B). *)
+    non-root breaks [SLInv]). Which reactions survive one execution is
+    [ReactSurv.react_survival] (docs/REACT-CONFLUENCE.md, Theorem B). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering

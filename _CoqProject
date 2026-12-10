@@ -56,6 +56,7 @@ theories/Ext/OptConfluence.v
 theories/Ext/OptState.v
 theories/Ext/ProjEpisode.v
 theories/ReactConf.v
+theories/ReactSurv.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v
