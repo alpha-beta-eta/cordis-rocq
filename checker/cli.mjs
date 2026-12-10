@@ -6,11 +6,15 @@
 //   node cli.mjs sweep                                        全部插件各装上卸载一次 (覆盖面普查)
 //
 // 见证写到 witnesses/, 报告写到 reports/.
+//
+// CHECK_TEMPLATES=plain,fault,late,restart 只用其中几个模板产生见证 (消融实验, 见 ablation.sh); 默认全用.
+// 正常装上的那次运行 (plain) 总要跑, 它是其余模板的比较基准; 关掉 plain 只是不从它产生见证.
+// 设了 CHECK_OUT 时, 结束前把见证名单与运行成本写到 CHECK_OUT/summary-<命令>.json.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runScenario, runAll, JOBS } from './lib/run.mjs'
+import { runScenario, runAll, JOBS, stats } from './lib/run.mjs'
 import { recovery, confluence, fmtRow, fmtProc, diffWorld } from './lib/oracle.mjs'
 import * as S from './lib/scenarios.mjs'
 import { resolvePlugin, PLUGINS_ROOT } from './lib/plugins.mjs'
@@ -28,6 +32,8 @@ for (let i = 0; i < rest.length; i++) {
 const host = opts.host ? opts.host.split(',') : S.DEFAULT_HOST
 const maxK = Number(opts['max-k'] ?? 64)
 let quiet = false // 一次处理多个插件或见证时, 每个只打印一行
+const TEMPLATES = new Set((process.env.CHECK_TEMPLATES ?? 'plain,fault,late,restart').split(',').filter(Boolean))
+const found = { witnesses: [], unstable: [], inconclusive: [] } // 写进 summary 的结果
 
 const slug = s => s.replace(/^\.\//, '').replace(/[^A-Za-z0-9_.-]+/g, '_')
 
@@ -116,7 +122,7 @@ async function check(plugin) {
 
   // 1. 不注入故障: 装上, 卸载.
   const base = await runScenario(S.plain(plugin, host))
-  if (bad(base)) { console.log(`${plugin}: 无结论: ${bad(base)}`); process.exitCode = 2; return }
+  if (bad(base)) { console.log(`${plugin}: 无结论: ${bad(base)}`); found.inconclusive.push(plugin); process.exitCode = 2; return }
   const fibers = base.snaps.loaded.world['cordis.fibers'] ?? []
   lines.push('## 装上后', '')
   lines.push(`- fiber: ${fibers.map(f => `${f.key} ${f.view}`).join('; ') || '(无)'}`)
@@ -139,7 +145,7 @@ async function check(plugin) {
   for (const d of again.world) lines.push(`- ✗ 再装与第一次装上不同: ${fmtRow(d)}`)
   for (const d of again.process) lines.push(`- ✗ 再装与第一次装上不同: ${fmtProc(d)}`)
   for (const d of rec.persistent) lines.push(`- ○ 持久状态 (R4, 只报告): ${fmtRow(d)}`)
-  if (!rec.ok || !again.ok) {
+  if (TEMPLATES.has('plain') && (!rec.ok || !again.ok)) {
     witnesses.push({ name: `${slug(plugin)}-unload`, tier: 2, check: 'recovery', compare: ['before', 'after'], scenario: S.plain(plugin, host),
       summary: [...rec.leaks.map(fmtRow), ...rec.process.map(fmtProc), ...again.world.map(d => `reload: ${fmtRow(d)}`), ...again.process.map(d => `reload: ${fmtProc(d)}`)] })
   }
@@ -149,7 +155,7 @@ async function check(plugin) {
   const sites = new Map()
   for (const t of base.trace) if (t.who === 'p' && !t.fault) sites.set(t.site, Math.max(sites.get(t.site) ?? 0, t.n))
   const faultScenarios = []
-  for (const [site, count] of sites) for (let k = 1; k <= Math.min(count, maxK); k++) faultScenarios.push(S.fault(plugin, host, site, k))
+  if (TEMPLATES.has('fault')) for (const [site, count] of sites) for (let k = 1; k <= Math.min(count, maxK); k++) faultScenarios.push(S.fault(plugin, host, site, k))
   const results = await runAll(faultScenarios)
   lines.push('## 第 2 层: 中途抛错 (R1)', '')
   lines.push(`插件在 apply 期间调用的宿主方法: ${[...sites].map(([s, c]) => `${s} ×${c}`).join(', ') || '(无)'}`, '')
@@ -183,7 +189,7 @@ async function check(plugin) {
   lines.push('')
 
   // 3. 服务晚到 (C2): 每个宿主服务分别在插件之后出现.
-  const lateResults = await runAll(host.map(h => S.late(plugin, host, h)))
+  const lateResults = TEMPLATES.has('late') ? await runAll(host.map(h => S.late(plugin, host, h))) : []
   lines.push('## 第 3 层: 服务晚到 (C2)', '')
   let lateOk = 0, lateSkipped = 0
   for (const r of lateResults) {
@@ -204,7 +210,7 @@ async function check(plugin) {
   lines.push('')
 
   // 4. 提供者重启 (C2): 插件装上之后, 每个宿主服务分别撤走再提供.
-  const restartResults = await runAll(host.map(h => S.restart(plugin, host, h)))
+  const restartResults = TEMPLATES.has('restart') ? await runAll(host.map(h => S.restart(plugin, host, h))) : []
   lines.push('## 第 3 层: 提供者重启 (C2)', '')
   let restartOk = 0, restartSkipped = 0
   for (const r of restartResults) {
@@ -227,6 +233,7 @@ async function check(plugin) {
   lines.push('## 见证', '')
   const verdicts = await Promise.all(witnesses.map(stable))
   for (const [i, w] of witnesses.entries()) {
+    ;(verdicts[i] ? found.witnesses : found.unstable).push(w.name)
     if (!verdicts[i]) {
       lines.push(`### ${w.name} (第 ${w.tier} 层): 不稳定, 无结论`, '', '再判定两次, 差异不总相同 (多半是有异步活动没有落定), 不作为见证.', '')
       continue
@@ -234,7 +241,7 @@ async function check(plugin) {
     const file = saveWitness(w.name, w)
     lines.push(`### ${w.name} (第 ${w.tier} 层)`, '', '```', explain(w.scenario), '```', '', ...w.summary.slice(0, 10).map(s => `- ${s}`), '', `重放: \`sh check.sh replay ${file}\``, '')
   }
-  lines.push(`(共 ${1 + faultScenarios.length + 2 * host.length} 次运行, ${((Date.now() - t0) / 1000).toFixed(1)} 秒)`)
+  lines.push(`(共 ${1 + faultScenarios.length + lateResults.length + restartResults.length} 次运行, 不含稳定性复核, ${((Date.now() - t0) / 1000).toFixed(1)} 秒)`)
   writeReport(slug(plugin), lines)
 }
 
@@ -272,7 +279,9 @@ async function pair(a, b) {
     for (const d of c.process) lines.push(`- ${fmtProc(d)}`)
     const w = { name: `pair-${slug(a)}-${slug(b)}`, tier: 3, check: 'confluence', against: ab.scenario, againstSnap: 'final', scenario: ba.scenario, snap: 'final', only,
       summary: [...c.world.map(fmtRow), ...c.process.map(fmtProc)] }
-    if (await stable(w)) {
+    const ok = await stable(w)
+    ;(ok ? found.witnesses : found.unstable).push(w.name)
+    if (ok) {
       const file = saveWitness(w.name, w)
       lines.push('', '```', 'A 先:', explain(ab.scenario), '', 'B 先:', explain(ba.scenario), '```', '', `重放: \`sh check.sh replay ${file}\``)
     } else lines.push('', '再判定两次, 差异不总相同, 不稳定, 无结论.')
@@ -352,3 +361,10 @@ else if (cmd === 'pair') await pair(args[0], args[1])
 else if (cmd === 'replay') { quiet = args.length > 1; await replay(args) }
 else if (cmd === 'sweep') await sweep()
 else console.log('usage: sh check.sh check <plugin>... | check --all | pair <a> <b> | replay <witness.json>... | sweep')
+
+if (process.env.CHECK_OUT && (cmd === 'check' || cmd === 'pair')) {
+  fs.mkdirSync(out, { recursive: true })
+  fs.writeFileSync(path.join(out, `summary-${cmd}.json`), JSON.stringify({
+    cmd, args, templates: [...TEMPLATES], jobs: JOBS, wallMs: Date.now() - t0, ...stats, ...found,
+  }, null, 2) + '\n')
+}
