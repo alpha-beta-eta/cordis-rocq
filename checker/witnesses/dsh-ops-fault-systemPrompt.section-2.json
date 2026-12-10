@@ -68,7 +68,9 @@
         "op": "fault",
         "site": "systemPrompt.section",
         "nth": 2,
-        "who": "p"
+        "who": "p",
+        "detail": "dsh-ops:repository-tooling:mode-ptc",
+        "occ": 1
       },
       {
         "op": "install",

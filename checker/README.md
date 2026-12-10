@@ -26,6 +26,8 @@ node predict.mjs --check [--without 服务,服务]          # 启动前预测哪
 
 基线与消融：`CHECK_TEMPLATES=plain,fault,late,restart` 只用其中几个模板产生见证 (默认全用)；`sh ablation.sh <输出目录> [配置...]` 依次跑六个配置 (只装上卸载再装、完整、去掉故障注入、去掉提供者重启、去掉服务晚到、去掉前两者)，跑完后由 `ablation-solo.sh` 把受负载影响的插件 (fiber 停在 LOADING 或有不稳定候选) 单独再跑一次，`node ablation-report.mjs <输出目录>` 按根因去重 (`ablation-defects.json`) 并汇总运行成本，写到 `reports/ablation.md`。要复现基准，`PLUGINS_ROOT` 下每个插件只放基准时的版本，`DSH_ROOT` 指向 dsh 在 `fcc0ad46` 的源码。
 
+落定：每步最多等 `CHECK_SETTLE_MS` (默认 10000) 毫秒让 fiber 走出 LOADING，并等宿主连续 `CHECK_QUIET_POLLS` (默认 3) 轮轮询没有新的调用、登记或 fiber。故障注入按正常运行里那次调用的参数 (路由路径、段名等) 定位，不按第 k 次计数，免得几个子 fiber 并发调用时故障落点随调度变。
+
 并行度默认是 CPU 数的一半，可以用 `CHECK_JOBS` 改。`CHECK_CONTRIB=1` 打开贡献模式 ([../docs/CONTRIB.md](../docs/CONTRIB.md) 的 E6e)：所有登记都经调用者的 fiber，撞名不抛错而按多重集记下。`CHECK_OUT=<目录>` 把见证与报告写到别处，不碰 `witnesses/` 与 `reports/`。转译结果和 dsh 包索引缓存在 `.cache/` 下，删掉即可重建。
 
 第一轮的报告见 [REPORT.md](REPORT.md)，逐插件的细节见 [FINDINGS.md](FINDINGS.md)。在真实的 dsh 宿主上复现见证的工具在 [real/](real/)。

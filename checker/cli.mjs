@@ -48,7 +48,7 @@ function explain(scenario) {
   return scenario.actions.filter(a => a.op !== 'snap').map((a, i) => {
     const what = a.op === 'install' ? `install(${a.plugin}) as ${a.id}`
       : a.op === 'dispose' ? `dispose(${a.id})`
-      : a.op === 'fault' ? `${a.site} call #${a.nth} by ${a.who ?? "anyone"} throws`
+      : a.op === 'fault' ? `${a.site} call #${a.nth}${a.detail !== undefined ? ` (${a.detail}${a.occ > 1 ? ` #${a.occ}` : ''})` : ''} by ${a.who ?? "anyone"} throws`
       : a.op === 'provide' || a.op === 'withdraw' ? `${a.op}(${a.service})`
       : a.op === 'emit' ? `emit(${a.event})` : a.op
     return `${i + 1}. ${what.padEnd(64)} ${S.RULE[a.op] ?? ''}`
@@ -153,9 +153,19 @@ async function check(plugin) {
 
   // 2. 故障注入: 插件自己的每个宿主调用点, 每个 k.
   const sites = new Map()
-  for (const t of base.trace) if (t.who === 'p' && !t.fault) sites.set(t.site, Math.max(sites.get(t.site) ?? 0, t.n))
+  const pins = new Map() // `${site}#${k}` -> { detail, occ }: 正常运行里第 k 次调用是哪一次
+  const seenDetail = new Map()
+  for (const t of base.trace) {
+    if (t.who !== 'p' || t.fault) continue
+    sites.set(t.site, Math.max(sites.get(t.site) ?? 0, t.n))
+    if (typeof t.detail !== 'string') continue
+    const key = `${t.site}|${t.detail}`
+    const occ = (seenDetail.get(key) ?? 0) + 1
+    seenDetail.set(key, occ)
+    pins.set(`${t.site}#${t.n}`, { detail: t.detail, occ })
+  }
   const faultScenarios = []
-  if (TEMPLATES.has('fault')) for (const [site, count] of sites) for (let k = 1; k <= Math.min(count, maxK); k++) faultScenarios.push(S.fault(plugin, host, site, k))
+  if (TEMPLATES.has('fault')) for (const [site, count] of sites) for (let k = 1; k <= Math.min(count, maxK); k++) faultScenarios.push(S.fault(plugin, host, site, k, pins.get(`${site}#${k}`)))
   const results = await runAll(faultScenarios)
   lines.push('## 第 2 层: 中途抛错 (R1)', '')
   lines.push(`插件在 apply 期间调用的宿主方法: ${[...sites].map(([s, c]) => `${s} ×${c}`).join(', ') || '(无)'}`, '')

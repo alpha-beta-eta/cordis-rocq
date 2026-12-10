@@ -44,8 +44,24 @@ const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING
 // @deepseek-ai/dsh-tools, 约 0.3 秒) 比几轮事件循环长, 只等固定的几轮, 快照就会停在 LOADING,
 // 结果随机器负载变化. 每次最多等 SETTLE_MS; 超时还在 LOADING 的 fiber 记为卡住 (例如在等一个
 // 永远不来的东西), 之后不再等它, 免得每一步都白等一遍.
-const SETTLE_MS = Number(process.env.CHECK_SETTLE_MS ?? 2000)
+//
+// 只看 LOADING 不够, 上限也不能太紧 (2026-12-10 的消融实验, checker/reports/ablation.md):
+//   - dsh-prime-memory 的 apply 单独运行就要接近 2 秒, 并行池满载时超过 2 秒, 主 fiber 被记为卡住,
+//     后面的比较全成了无结论. 上限放宽到 10 秒; 真的卡住的 fiber 只在第一次白等, 正常的到点就走.
+//   - dsh-mobile-plugin 的 fiber 已经 ACTIVE, 之后还在异步登记几百条路由; 满载时快照拍在登记做完之前,
+//     同一序列三次判定对不上. 所以还要等宿主那边静下来: 连续 QUIET_POLLS 轮轮询之间, 宿主调用,
+//     登记表的行数, fiber 个数都没有变. 轮询按事件循环计, 机器越忙每轮越长, 不按固定的毫秒数.
+//   插件若一直在调用宿主 (例如短周期的计时器), 第一次等到上限后记为 noisy, 之后不再等它静下来.
+const SETTLE_MS = Number(process.env.CHECK_SETTLE_MS ?? 10000)
+const QUIET_POLLS = Number(process.env.CHECK_QUIET_POLLS ?? 3)
 const stuck = new WeakSet()
+let noisy = false
+const activity = () => {
+  let rows = 0, fibers = 0
+  for (const t of world.tables.values()) for (const [key, cell] of t) rows += key === '*' ? cell.length : cell.contribs?.length ?? 1
+  for (const runtime of root.registry.values()) fibers += runtime.fibers?.length ?? 0
+  return `${world.trace.length}:${rows}:${fibers}`
+}
 const loadingFibers = () => {
   const out = []
   for (const runtime of root.registry.values()) {
@@ -63,11 +79,16 @@ async function settle() {
   await turns()
   const deadline = Date.now() + SETTLE_MS
   let loading = loadingFibers()
-  while (loading.length && Date.now() < deadline) {
+  let last = activity(), quiet = 0
+  while (Date.now() < deadline) {
+    if (!loading.length && (noisy || quiet >= QUIET_POLLS)) break
     await new Promise(r => setTimeout(r, 20))
     await turns()
     loading = loadingFibers()
+    const now = activity()
+    if (now === last) quiet++; else { last = now; quiet = 0 }
   }
+  if (!loading.length && quiet < QUIET_POLLS) noisy = true
   for (const f of loading) stuck.add(f)
 }
 
@@ -152,7 +173,7 @@ for (const action of scenario.actions) {
   try {
     switch (action.op) {
       case 'fault':
-        world.faults.push({ site: action.site, nth: action.nth, who: action.who })
+        world.faults.push({ site: action.site, nth: action.nth, who: action.who, detail: action.detail, occ: action.occ })
         break
       case 'install': {
         const id = action.id ?? action.plugin

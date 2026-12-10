@@ -53,12 +53,14 @@ export function reloadView(snap) {
 }
 
 // 第 k 次 site 调用抛错; 卸载; 再装一次 (不再注入故障).
-export function fault(plugin, host, site, k) {
+// pin = { detail, occ }: 正常运行里第 k 次调用的 detail, 以及它是同一 detail 的第几次调用.
+// 给了 pin 时按它定位这次调用 (见 world.hit), 不受子 fiber 之间调度次序的影响.
+export function fault(plugin, host, site, k, pin) {
   return {
     host,
     actions: [
       { op: 'snap', label: 'before' },
-      { op: 'fault', site, nth: k, who: 'p' },
+      { op: 'fault', site, nth: k, who: 'p', ...(pin ? { detail: pin.detail, occ: pin.occ } : {}) },
       { op: 'install', plugin, id: 'p' },
       { op: 'snap', label: 'loaded' },
       { op: 'dispose', id: 'p' },
