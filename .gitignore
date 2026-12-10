@@ -6,3 +6,11 @@
 .*.aux
 .lia.cache
 .nia.cache
+checker-report/*.pdf
+checker-report/*.synctex.gz
+checker-report/*.bbl
+checker-report/*.blg
+checker-report/*.fdb_latexmk
+checker-report/*.fls
+checker-report/*.log
+checker-report/*.out

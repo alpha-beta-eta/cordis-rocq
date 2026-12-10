@@ -1,0 +1,678 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[UTF8,heading=false]{ctex}
+\usepackage[margin=0.95in,headheight=22pt]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[
+  colorlinks=true,
+  linkcolor=MidnightBlue,
+  citecolor=MidnightBlue,
+  urlcolor=MidnightBlue,
+  pdftitle={卸载能复原吗？热门 DeepSeek Harness 插件的生命周期见证与上游反馈},
+  pdfauthor={[作者待定]}
+]{hyperref}
+
+% Muted arXiv palette
+\definecolor{MidnightBlue}{HTML}{1D4E89}
+\definecolor{SlateGray}{HTML}{475569}
+\definecolor{LightRule}{HTML}{CBD5E1}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{AccentGreen}{HTML}{0F766E}
+\definecolor{AccentAmber}{HTML}{D97706}
+\definecolor{AccentRed}{HTML}{B91C1C}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{SlateGray}\textit{cordis-check}：dsh 插件的生命周期见证与上游反馈}
+\fancyhead[R]{\footnotesize\color{SlateGray}预印本}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{LightRule}\leaders\hrule height \headrulewidth\hfill}}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.75em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.65em}{}
+\titlespacing*{\section}{0pt}{1.35ex plus 0.3ex minus 0.2ex}{0.55ex plus 0.1ex}
+\titlespacing*{\subsection}{0pt}{0.95ex plus 0.2ex minus 0.15ex}{0.38ex plus 0.1ex}
+
+\setlength{\emergencystretch}{3em}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\Ap}{\texorpdfstring{A$'$}{A'}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\ok}{\ensuremath{\checkmark}}
+\newcommand{\no}{---}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{CodeBg},
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{LightRule},
+  framerule=0.4pt,
+  xleftmargin=0.6em,
+  xrightmargin=0.6em,
+  aboveskip=0.35em,
+  belowskip=0.45em
+}
+\renewcommand{\lstlistingname}{代码}
+
+\begin{document}
+\thispagestyle{plain}
+
+\begin{center}
+  {\color{MidnightBlue}\rule{\linewidth}{1.6pt}}\\[0.65em]
+  {\Large\bfseries 卸载能复原吗？\\[0.18em]
+  热门 DeepSeek Harness 插件的生命周期见证与上游反馈\par}
+  {\color{LightRule}\rule{\linewidth}{0.6pt}}\\[0.8em]
+  {\large [作者待定]}\\[0.25em]
+  {\small\color{SlateGray} 预印本 \quad $\cdot$ \quad 2026 年 12 月 9 日}
+\end{center}
+\vspace{0.3em}
+
+\begin{abstract}
+\noindent
+Cordis 是一个 JavaScript 插件运行时，面向运行中不断扩展的应用。DeepSeek Harness (dsh) 是一个 LLM agent 的宿主，整个由 Cordis 插件组成：用户安装、停用、升级工具、提示、网页面板和消息通道，都不必重启 agent。这种自由只有在拔出插件是安全的时候才有价值。不安全时，什么都不会崩溃；只是停用的插件还在回应 HTTP 请求，重新启用的插件悄悄登记失败，或者重启一个服务会悄悄拿掉另一个插件的工具。
+
+Cordis 设计时就考虑了四条保证：插件不会在已经不在的服务上运行；加载和卸载总会结束；停用一个插件之后，宿主就像从没装过它一样；最终结果不依赖插件的安装次序，也不依赖服务出现的先后。Cordis 的论文陈述了这些性质，我们在 Rocq 中证明了它们，前提是插件遵守一组明确的条件。真实用户要享受这些保证，需要两件事成立：真实的 Cordis 和它的宿主与模型的行为一致；社区插件遵守模型的规则。
+
+为了查明事实是否如此，我们做了 \code{cordis-check}。它在 dsh 自带的那份 Cordis 上运行未经修改的 npm 插件，宿主服务换成会记录的替身，让每个插件走一遍短的生命周期序列 (卸载与重载、启动中途失败、服务晚到或重启、两种安装次序)，并把每条保证变成一个比较两次观察到的宿主状态的检查。它报告的每个违反都有一个具体的、可重放的序列作为依据。在下载量最高的 26 个 dsh 插件上，它报告了 50 个这样的序列，归结为 \textbf{15 个插件中的 22 个独立缺陷}；22 个我们都在未修改的 dsh 宿主上复现了，其中两个的后果与 checker 的预测不同。对 \textbf{63 个热门包}的源码审计发现，其中 40 个用了模型完全不覆盖的机制。
+
+根据这些结果，我们向 \textbf{22 个插件仓库提交了 32 条 issue}；到 2026 年 12 月 9 日，维护者已修复 \textbf{21 条}。一组受控的消融实验表明，普通的安装加卸载测试只能找到 22 个缺陷中的 9 个；在它之上加故障注入代价最小，能再找到 7 个。只改 dsh 宿主的一个文件，就能消除我们发现的所有路由泄漏，不必改动任何插件。
+
+\vspace{0.35em}
+\noindent\textbf{关键词：}插件生命周期，热重载，Cordis，基于模型的检查，DeepSeek Harness。
+\end{abstract}
+
+\section{引言}
+
+LLM agent 正从聊天演示走进日常工作，agent 能做什么，越来越多地由它的 \emph{harness} 决定：也就是把模型连到工具、记忆、系统提示、网页视图和消息通道的宿主。一个有用的 harness 必须能在运行中改变，因为用户总在给已经在工作的 agent 添加能力。DeepSeek Harness (dsh)~\cite{dsh} 把这一点做到了底。它整个由 Cordis 运行时~\cite{cordis} 的插件组装而成，所以它的每一部分，直到网页服务器，都能在不重启的情况下安装、停用或升级。用户和插件作者都接受了这种模式。到 2026 年 12 月，社区目录 (\code{dsh-plugin-catalog}) 收录了 14,730 个插件条目，其中 3,380 个包每月 npm 下载至少 1,500 次或有至少 200 个 GitHub star；下载最多的插件每月超过 130 万次，尽管下载量会被频繁发版和镜像刷新抬高 (第~\ref{sec:audit}~节)。
+
+这种自由的另一面是，每个插件都必须自己收拾干净，而没有什么强制它这样做。收拾不干净时，宿主不会崩溃。我们贯穿全文的例子是 \code{dsh-windows-mcp}，它给 agent 提供一个 Windows 桌面控制工具，并提供一个小的网页面板。用户停用它时，期望它的接口随之消失。在真实的 dsh 宿主上并非如此：插件已标记为 disposed，它的六条 HTTP 路由却还在用旧代码回应 \code{200 OK}。重新启用它 (升级也是这么做的) 看起来成功了，而每个请求仍然交给旧实例，直到整个宿主重启。第~\ref{sec:example}~节详细讲这个例子。在我们研究的插件里，这类静默的、只有用户才看得见的失败一再出现。
+
+Cordis 的作者施亦凡与 Zhang、Cui 在 2026 年的论文~\cite{shi2026paradigm} 中阐述了 Cordis 背后的理论，提出了插件生命周期的四条性质：
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{安全性。}插件只在它依赖的服务都在场时运行；提供者比所有使用它的插件活得更久。
+  \item \textbf{活性。}加载和卸载总会结束；不会有插件卡在半途。
+  \item \textbf{恢复性。}停用一个插件，宿主恢复到假如从没装过这个插件时的状态。
+  \item \textbf{合流性。}最终状态不依赖调度：不依赖安装的次序，也不依赖服务出现和重启的时机。
+\end{itemize}
+在 \code{cordis-rocq}~\cite{cordisrocq} 中，我们在 Rocq 里把 Cordis 的一个生命周期演算机械化，并证明了全部四条。在此过程中，我们重新陈述了每条性质所需的条件，并把它们拆成插件各自的义务，例如“启动时做的每个副作用都登记在插件自己的 fiber 上”。因此，只要插件满足这些义务，这些性质在模型中就成立。
+
+真实的 Cordis 和它社区里的插件是否真的兑现了这些性质，是另一个问题。证明对两种情况无话可说：宿主接口交出清理函数却不登记；插件把状态放在 \code{globalThis} 上。本文要问的是，真实部署离模型有多远，以及为什么。第~\ref{sec:background}~节说明 Cordis 插件如何组合，详细讲 \code{dsh-windows-mcp} 这个例子，并列出每条性质对插件的要求。第~\ref{sec:checker}~节介绍 \code{cordis-check}：它如何把每条性质变成可观察的检查，以及从一个已发布的包到一条上游 issue 的工作流程 (图~\ref{fig:workflow})。第~\ref{sec:results}~节报告它在 26 个热门插件上的发现、对 63 个包的更大范围审计，以及一个验证主要根因的宿主侧改动。第~\ref{sec:issues}~节报告我们把缺陷提交到上游之后的结果。第~\ref{sec:discussion}~节给出我们对需要改变什么、按什么次序改变的看法。
+
+\section{背景}
+\label{sec:background}
+
+\subsection{Cordis 插件如何组合}
+
+Cordis 插件是一个函数 \code{apply(ctx)}，运行时用一个\emph{上下文}调用它。每个加载的插件作为一个 \emph{fiber} 运行，fiber 经历 \code{PENDING}、\code{LOADING}、\code{ACTIVE}、\code{FAILED}、\code{UNLOADING} 和 \code{DISPOSED} 这几个状态。插件通过服务组合。插件声明它需要的服务 (\code{inject})；在这些服务全部在场之前，它的 fiber 停在 \code{PENDING}。它也可以提供自己的服务 (\code{ctx.provide})。插件每改变自身之外的东西，都应当用 \code{ctx.effect} 登记如何撤销这个改变；\code{ctx.effect} 接受一个函数，这个函数执行改变并返回它的逆。卸载时，Cordis 执行登记下来的逆。被注入的服务撤走、之后又重新提供时，Cordis 撤销依赖它的插件的效应，并在\emph{同一个}上下文上再次运行 \code{apply}。
+
+这套机制只有在每个改变都经过插件的 fiber 时才有效。dsh 的宿主服务恰恰在这一点上各不相同。有些宿主接口是 \emph{owned} 的：\code{tools.register} 和 \code{systemPrompt.section} 把自己的逆登记在调用者的 fiber 上，插件不会忘记登记清理。另一些返回一个\emph{裸}的清理函数，不归任何 fiber 管：\code{webServer.register}、\code{webServer.tapIndex} 和 \code{settings.configure}。对裸接口，只有插件自己把返回的函数交给 \code{ctx.effect}，清理才会发生。
+
+\subsection{贯穿全文的例子：\code{dsh-windows-mcp}}
+\label{sec:example}
+
+\code{dsh-windows-mcp} (测试时为 0.2.11 版) 给 agent 提供一个 Windows 桌面控制工具，并通过六条 HTTP 路由提供一个网页面板。代码~\ref{lst:wmcp} 是我们的驱动插件在未修改的 dsh 0.2.2-rc.5 宿主上停用再启用这个插件时观察到的情况。
+
+\begin{lstlisting}[caption={真实 dsh 宿主上的 \code{dsh-windows-mcp}。请求发往插件的状态接口。“(x5)”：插件以五个 fiber 运行。“handler \#1”：最先安装的那个实例的请求处理器。baseline 一行请求的是没有任何插件登记的路径。},label={lst:wmcp},captionpos=b]
+after install     fibers ACTIVE (x5)   route registered, handler #1   GET -> 200
+                  baseline: unregistered path                         GET -> 404
+disable plugin    fibers DISPOSED      route registered, handler #1   GET -> 200
+enable plugin     fibers ACTIVE (x5)   route registered, handler #1
+\end{lstlisting}
+
+\paragraph{用户期望什么，实际发生了什么。}
+停用插件之后，用户期望它的面板消失，它的接口像任何未知路径一样回应 404。实际上插件是 \code{DISPOSED}，它的路由却仍由旧实例的处理器回应 \code{200}。重新启用插件 (升级也是这样进行的) 会启动一个新实例，它的六次路由登记全部与残留的路由撞名。插件捕获这六个错误，记成警告。所有 fiber 都显示 \code{ACTIVE}，请求仍然到达 1 号处理器，也就是已被停用的那个实例的代码。只有重启宿主才能清掉。
+
+后来我们在真实宿主上让 agent 调用这个插件的工具时，又出现了第二处残留：它装上的按 agent 的工具限制 (\code{tools.restrict}) 在插件停用后仍然有效，所以另一个插件登记的同名工具，agent 仍然看不见。
+
+\paragraph{原因。}
+插件调用了六次 \code{webServer.register}，并丢掉了返回的六个清理函数 (\code{lib/index.js:1409})。因为 \code{webServer.register} 是裸接口，Cordis 没有这些路由的记录，也就没有什么去撤掉它们。恢复性承诺停用插件会撤销它的全部效应，但证明假定每个效应都登记在 fiber 上。在这里，插件打破了这个假定，而一个宿主接口让它很容易被打破。在我们报告之后，维护者把两个问题都修了 (0.2.13 把每次登记包进一个 owned 的效应；0.2.20 释放了那个限制)。
+
+\paragraph{checker 怎么看出来。}
+“停用会恢复先前的状态”可以变成程序能检查的东西：记下宿主可观察的状态，安装插件，卸载它，再记一次状态，比较两者。对 \code{dsh-windows-mcp}，路由表差了六条。\code{cordis-check} 把它报告为一个三步的序列 (启动、安装、卸载) 连同这个差异；然后一个驱动插件在真实宿主上重放同样的步骤，检查用户会看到的东西，也就是代码~\ref{lst:wmcp} 中的 HTTP 状态码。第~\ref{sec:checker}~节和第~\ref{sec:results}~节都建立在这一模式之上。
+
+\subsection{四条性质对插件的要求}
+
+表~\ref{tab:tiers} 对每条性质列出我们在 Rocq 中 (\code{Summary.v}) 陈述的插件侧条件，并给出本研究中一个条件不满足时出错的例子。
+
+\begin{table}[!htb]
+\centering\small
+\caption{四条性质，\code{cordis-rocq} 证明它们所需的插件侧条件，以及本研究中条件不满足的例子。}
+\label{tab:tiers}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{6.4cm}L@{}}
+\toprule
+性质 & 插件侧条件 & 条件不满足的例子 \\
+\midrule
+安全性 & S1 只访问注入的或自己的服务；S2 静态提供不冲突；S3 没有猴补、\code{internal/*} 钩子或外部编排 & \code{dsh-tui} 猴补 \code{Fiber.prototype.\_execute}；\code{dsh-vision-router} 猴补 \code{globalThis.fetch} (审计，在模型之外) \\
+活性 & L1 启动会终止；L2 \code{inject}、\code{provide} 与派生的子 fiber 之间没有环 & 未观察到 \\
+恢复性 & R1 每个启动效应都归 fiber 所有，包括启动中途抛错时；R2 运行期效应归 fiber 所有；R3 名字不相交；R4 持久状态已声明 & \code{dsh-windows-mcp} (第~\ref{sec:example}~节)；\code{dsh-prime-memory} 每次启动都加一个 \code{beforeExit} 监听器，从不移除 \\
+合流性 & C1 提供完整；C2 启动不按服务的时机分支；C3 逆与状态无关；C4--C5 启动时不卸载子 fiber，分发时读取有序 & \code{dsh-token-diet} 在启动时读一次 \code{webServer} 而不注入它；网页服务器重启一次之后，它的路由就没了，而所有 fiber 仍是 \code{ACTIVE} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+有两点说明。第一，这些条件针对的是插件，但只有宿主配合才能满足。用 owned 接口，R1 自动成立；用裸接口，每个插件作者都得自己做对。第二，本研究没有观察到违反活性的情况。它的条件在实践中很少受到威胁，但一旦有条件不满足，上游 Cordis 也不会报告：一个插件注入了只有它自己的后代才会提供的服务，就会永远停在 \code{PENDING}，没有任何报错。
+
+\section{\code{cordis-check} 的工作方式}
+\label{sec:checker}
+
+\subsection{从定理条件到可观察的检查}
+
+这里涉及三样不同的东西，一个结论依据的是哪一样，很要紧。
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{定理条件}是证明所需要的，例如 R1：每个启动效应都归 fiber 所有。它对所有执行作量化，无法直接测试。
+  \item \textbf{checker 的观察}是有限的：每走一步，\code{cordis-check} 记下宿主服务各表、Cordis 自己的簿记、进程级状态和临时 \code{HOME} 下文件的快照，并比较两个快照。差异就是一个具体的反例。没有差异什么也证明不了：覆盖的只有记录下来的表、插件实际走到的分支和短的序列。
+  \item \textbf{真实宿主上的确认}在未修改的 dsh 宿主上重放同样的情形，检查用户会注意到的行为 (HTTP 状态、agent 看得见哪些工具、哪个处理器在回应)。checker 注入人为故障的地方，真实宿主用真实的触发方式，通常是让另一个插件先占住一个路由名。
+\end{itemize}
+检查直接来自性质。\emph{恢复性}：安装再卸载之后的状态必须等于安装之前的状态，再安装必须等于全新安装。\emph{故障下的恢复性 (R1)}：让 \code{apply} 期间对某个宿主方法的第 $k$ 次调用抛错，卸载，与安装之前的状态比较。\emph{合流性}：运行两个本应一致的调度，比较最终状态，例如安装时服务在场与服务之后才到、提供者重启与不重启、两个插件以两种次序安装。快照的比较在重命名意义下进行：令牌和 fiber 编号都做了规范化，与模型中的观察关系 (\code{Observe.v}) 相同。活性只作为一个时间上限出现：2\,s 内没有落定的运行报告为无结论，而不是差异。安全性的条件 S1--S3 由源码审计判断，不由 checker 判断。
+
+\paragraph{何时比较状态。}
+一位维护者的更正 (第~\ref{sec:issues}~节) 改变了故障检查观察的时点。\code{apply} 抛错时，Cordis 会保留已经登记的效应，直到失败的 fiber 被卸载。因此在这段时间里，失败之前登记的路由按设计仍然有效，即使插件写得正确也是如此。所以检查必须比较卸载之后的状态，而不是失败那一刻的状态。我们早先的报告说的与此相反。一个相关的后果出现在 LLM 读过插件源码后提出的一个序列里 (第~\ref{sec:workflow}~节与第~\ref{sec:templates}~节)：\code{FAILED} 的 fiber 在它依赖的服务重启时不会重启。这与模型一致，在模型中失败的 fiber 保持非活动，直到显式更新；但这意味着撞名之后重启网页服务器，会清掉泄漏的路由，也会让插件一条路由都不剩。
+
+\subsection{工作流程}
+\label{sec:workflow}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm and 0.55cm,
+  box/.style={draw=MidnightBlue!70, rounded corners=2pt, fill=CodeBg, align=center, font=\scriptsize, minimum height=1.05cm, minimum width=2.35cm},
+  outbox/.style={box, fill=MidnightBlue!8},
+  arr/.style={-{Stealth[length=4pt]}, MidnightBlue!80, thick},
+  lab/.style={font=\scriptsize, color=SlateGray}
+]
+\node[box] (pkg) {npm 包\\(未修改)};
+\node[box, right=of pkg] (run) {真实的 Cordis 4.1.0\\+ 会记录的宿主桩\\(沙箱)};
+\node[box, right=of run] (seq) {序列：\\5 个模板\\+ LLM 提议};
+\node[box, right=of seq] (snap) {每步之后\\记快照};
+\node[box, below=0.9cm of snap] (cmp) {比较两个状态\\(重命名意义下)};
+\node[box, left=of cmp] (stab) {三次运行一致\\才保留};
+\node[outbox, left=of stab] (wit) {见证\\(可重放的 JSON)};
+\node[box, left=of wit] (real) {在未修改的\\dsh 宿主上重放};
+\node[outbox, below=0.9cm of real] (issue) {上游 issue};
+\node[box, right=of issue, minimum width=3.1cm] (fix) {维护者回复：\\修复、拒绝或更正};
+\draw[arr] (pkg) -- (run);
+\draw[arr] (run) -- (seq);
+\draw[arr] (seq) -- (snap);
+\draw[arr] (snap) -- (cmp);
+\draw[arr] (cmp) -- (stab);
+\draw[arr] (stab) -- (wit);
+\draw[arr] (wit) -- (real);
+\draw[arr] (real) -- (issue);
+\draw[arr] (issue) -- (fix);
+\draw[arr, dashed] (fix.east) -| node[lab, pos=0.25, below]{更正反过来改进检查} (cmp.south);
+\end{tikzpicture}
+\caption{从已发布的包到上游 issue。上面一行在 \code{cordis-check} 内部运行；真实宿主上的重放和提交 issue 是另外的步骤。维护者的更正反馈到检查中 (虚线)。}
+\label{fig:workflow}
+\end{figure}
+
+图~\ref{fig:workflow} 是整个流程。各阶段如下：
+\begin{enumerate}[nosep,leftmargin=1.5em]
+  \item \textbf{在真实运行时上运行未修改的插件。}已发布的包运行在 dsh vendored 的那份 Cordis 上 (4.1.0，dsh 提交 \code{fcc0ad46})。宿主服务换成会记录的桩：七个专门的桩 (\code{webServer}、\code{tools}、\code{systemPrompt}、\code{settings}、\code{credentials}、\code{connection}、\code{loader}) 再现 dsh 的 owned 或裸的行为，另有约 40 个通用桩。桩按照从 dsh \code{0.2.2-rc.5} 提取的 106 个服务的依赖图互相注入，所以撤走一个服务会像在 dsh 中一样级联。每个序列在一个新的子进程中运行，网络访问、子进程和 \code{process.kill} 都被禁止。
+  \item \textbf{生成序列。}每个动作对应演算的一条规则 (表~\ref{tab:actions})。五个模板枚举序列：(a)~安装、卸载、再安装；(b)~故障注入，让 \code{apply} 期间用到的每个宿主方法在第 $k \le 64$ 次调用时抛错；(c)~服务晚到；(d)~提供者重启；(e)~两个插件以两种次序安装。此外，由 LLM 读插件源码，提出多步序列并附上预测的结果；checker 用同样的检查来判定它们。
+  \item \textbf{记快照并比较}，如上所述。
+  \item \textbf{过滤噪声。}产生差异的序列再运行两次，三次完全一致才保留。保留下来的序列连同它产生的差异称为一个\emph{见证}，存成一个 JSON 文件，用 \code{sh check.sh replay <file>} 重放。序列不再另做最短化：模板产生的序列本身就短，故障注入对同一个差异只保留最小的 $k$。三个夹具插件 (\code{leaky}、\code{tidy}、\code{stale}) 用来检验 checker 本身。有一个插件单独处理：\code{dsh-mobile-plugin} 登记 288 条路由，在满载的并行池里它的候选几乎都过不了这一关，所以再单独检查一次，它的见证来自那次运行。
+  \item \textbf{在真实宿主上确认。}一个驱动插件在未修改的 dsh 宿主上 (\code{0.2.2-rc.5}，需要的包用 \code{0.2.3-alpha.4}) 重放每个见证，只用真实的触发方式：切换 loader 条目，占住有争议的路由名或提示段名，发 HTTP 请求，比较处理器的身份，检查文件描述符和 \code{/proc}。除了最早的两次运行 (\code{dsh-windows-mcp} 和 \code{dsh-whale-widget})，宿主都运行在只有回环接口的网络命名空间里。
+\end{enumerate}
+
+\begin{table}[t]
+\centering\small
+\caption{checker 的动作及其对应的演算规则。}
+\label{tab:actions}
+\begin{tabularx}{0.94\textwidth}{@{}lL@{}}
+\toprule
+checker 动作 & 演算规则 \\
+\midrule
+\code{install(p)}、\code{dispose(p)} & \code{O-Insert}、\code{O-Dispose} \\
+\code{provide(s)}、\code{withdraw(s)} & 提供者的 \code{O-Insert} / \code{O-Dispose}，沿 dsh 的 106 个服务的依赖图级联 \\
+\code{fault(site, k)} & 对 \code{site} 的第 $k$ 次调用抛错 (\code{apply} 的第 $k$ 个 \code{L-Step} 处的 \code{L-Fail}) \\
+\code{emit(e)} & 事件分发 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{不稳定的来源}
+\label{sec:instability}
+
+checker 运行的是真实的插件代码，插件有自己的计时器和异步工作，所以同一个序列不一定每次得到同样的快照。稳定性检查把这种差异挡在见证之外，但不消除它的原因；对有些插件，判定结果取决于机器有多忙。我们为第~\ref{sec:templates}~节重跑基准时发现了三个原因。
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{落定上限。}拍快照前要等到没有 fiber 处在 \code{LOADING}，最多等 2\,s。即使机器空闲，\code{dsh-prime-memory} 的 \code{apply} 也要差不多这么久。16 路同时运行时就超过了上限，这个插件的主 fiber 被记为卡住，涉及这个插件的比较全都没有结论。在共用的并行池里，它的 11 个见证全部丢失；单独运行时，11 个都能找到。
+  \item \textbf{落定的判据。}fiber 已经是 \code{ACTIVE}，插件仍可能在异步地登记东西。\code{dsh-mobile-plugin} 就这样登记几百条路由。负载高时快照拍在登记的半途，第一次运行与两次复核对不上，在共用的并行池里它的候选几乎全都过不了稳定性检查。
+  \item \textbf{故障的定位。}故障打在插件对某个宿主方法的第 $k$ 次调用上。几个兄弟 fiber 并发调用同一个方法时，哪一次是第 $k$ 次取决于调度。\code{dsh-ops} 的最短故障点在各次运行之间于 \code{systemPrompt.section} 的第二、第三、第四次调用之间变动，差异每次都相同。
+\end{itemize}
+本文的结果对前两个原因的处理是：受影响的插件单独再跑一次，挑出这些插件的规则在每个配置里都一样 (第~\ref{sec:templates}~节)；对第三个原因，则按根因而不是按见证写的第几次调用来归并见证。这些都是权宜之计。同一个插件在更快或更慢的机器上仍可能得到不同的判定，一个写着“第 $k$ 次调用”的见证，重放时也不保证打在同一次调用上。
+
+实验之后我们改了 checker。落定上限现在是 10\,s；遇到从不落定的 fiber，每次运行白等 10\,s，且只等一次。拍快照前还要等宿主连续几轮事件循环轮询都没有新的调用、登记或 fiber；按轮询计而不是按毫秒计，负载越高等得越久。故障钉在被它替换的那次调用的参数上 (路由路径或段名)，参数取自无故障的运行。有了前两项改动，共用的并行池不必单独重跑就重现了全部 50 个见证，子进程时间少了约四分之一。原先在 checker 中时有时无的两个 \code{dsh-mobile-plugin} 见证 (表~\ref{tab:classes} 的 U 类) 也变得稳定；它们在真实宿主上仍不复现，这支持把它们归于桩。
+
+有了第三项改动，\code{dsh-ops} 在共用的并行池里也稳定了，整次运行的子进程时间从 202 分钟降到 145 分钟。它原先存下的见证只写着“让 \code{systemPrompt.section} 的第二次调用失败”。这次工作中有一次重放没有复现，因为第二次调用已经不是关键的那一次，这正是上面说的故障定位问题。把故障钉到它原来打中的那个段名之后，此后三次重放全部 50 个见证，这个见证都复现了。
+
+这些改动缩小了问题，但没有解决它。一个判定仍然只依据每次运行的一种调度，稳定性检查只说明三种调度的结果一致。真正的解决办法是让 checker 有意识地探索调度，而不是靠负载去碰。
+
+\section{结果}
+\label{sec:results}
+
+\subsection{26 个热门插件：50 个见证，22 个缺陷}
+
+我们在每月 npm 下载量最高的 26 个第三方 dsh 插件上运行了 \code{cordis-check} (2026-11-23 统计，不含目录和非 Cordis 的包)，分两轮进行，第二轮加了提供者重启模板。其中 25 个能在 checker 中加载，22 个所有 fiber 都能到达 \code{ACTIVE}。用 16 路并行，一次完整运行约十分钟。
+
+checker 报告了 \textbf{16 个插件中的 50 个见证} (图~\ref{fig:witnesses})。一个见证是一个序列，所以一个缺陷可能产生很多见证：\code{dsh-prime-memory} 的 11 个见证全都来自同一个 \code{beforeExit} 监听器，每次重装或服务重启之后都能观察到。因此表~\ref{tab:classes} 同时报告两种单位，把见证分成四类，并给出每个见证在真实宿主上的检查结果。我们按源码中的根因对见证分组，得到 \textbf{15 个插件中的 22 个独立缺陷}；附录~\ref{app:defects} 列出了它们。22 个缺陷全部在未修改的宿主上复现了。其中两个在真实宿主上的后果与 checker 的预测不同 (见下文)。50 个见证中，25 个在真实宿主上逐个重放；20 个与这 25 个中的某一个根因相同，没有单独重跑；2 个复现了，但后果不同；3 个没有复现。其中一个是我们的桩造成的伪象。另外两个 (\code{dsh-mobile-plugin} 在提供者重启之后) 只在它单独运行时通过了稳定性检查，之后重放时有时无；我们也把它们归于桩。
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked,
+  width=0.72\textwidth, height=7.4cm,
+  bar width=5.8pt,
+  xmin=0, xmax=12.6,
+  xlabel={见证数},
+  ytick={1,...,17},
+  yticklabels={
+    {ds-harness-remote + dsh-remote},
+    {@xmanrui/dsh-im},
+    {dsh-pet},
+    {@tencent-connect/dsh-qqbot},
+    {dsh-ops},
+    {dsh-connect-workbuddy},
+    {dsh-session-superagent},
+    {dsh-remote},
+    {dsh-cost-meter},
+    {dsh-token-diet},
+    {ds-harness-remote},
+    {dsh-whale-widget},
+    {dshmarket},
+    {dsh-windows-mcp},
+    {dsh-mobile-plugin},
+    {dsh-free-search},
+    {dsh-prime-memory}},
+  yticklabel style={font=\scriptsize},
+  tick label style={font=\scriptsize},
+  xlabel style={font=\footnotesize},
+  ymin=0.4, ymax=17.6,
+  axis x line*=bottom, axis y line*=left,
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=3,font=\scriptsize,draw=none},
+  legend cell align=left,
+]
+\addplot+[fill=MidnightBlue, draw=white] coordinates {
+  (0,1) (0,2) (0,3) (1,4) (1,5) (1,6) (1,7) (1,8) (1,9) (0,10) (0,11) (2,12) (1,13) (3,14) (2,15) (1,16) (3,17)};
+\addplot+[fill=MidnightBlue!45, draw=white] coordinates {
+  (0,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (0,8) (0,9) (1,10) (1,11) (0,12) (2,13) (0,14) (2,15) (6,16) (7,17)};
+\addplot+[fill=SlateGray!65, draw=white] coordinates {
+  (0,1) (1,2) (1,3) (0,4) (0,5) (0,6) (1,7) (0,8) (1,9) (0,10) (1,11) (1,12) (0,13) (1,14) (1,15) (0,16) (1,17)};
+\addplot+[fill=SlateGray!32, draw=white] coordinates {
+  (0,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (1,8) (0,9) (1,10) (1,11) (0,12) (0,13) (0,14) (0,15) (0,16) (0,17)};
+\addplot+[fill=SlateGray!14, draw=SlateGray!55] coordinates {
+  (1,1) (0,2) (0,3) (0,4) (0,5) (0,6) (0,7) (0,8) (0,9) (0,10) (0,11) (0,12) (0,13) (0,14) (0,15) (0,16) (0,17)};
+\legend{故障注入, 提供者重启, 安装与卸载, 服务晚到, 安装次序}
+\node[anchor=west,font=\scriptsize] at (axis cs:1,1) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,2) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,3) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,4) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,5) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:1,6) {1};
+\node[anchor=west,font=\scriptsize] at (axis cs:2,7) {2};
+\node[anchor=west,font=\scriptsize] at (axis cs:2,8) {2};
+\node[anchor=west,font=\scriptsize] at (axis cs:2,9) {2};
+\node[anchor=west,font=\scriptsize] at (axis cs:2,10) {2};
+\node[anchor=west,font=\scriptsize] at (axis cs:3,11) {3};
+\node[anchor=west,font=\scriptsize] at (axis cs:3,12) {3};
+\node[anchor=west,font=\scriptsize] at (axis cs:3,13) {3};
+\node[anchor=west,font=\scriptsize] at (axis cs:4,14) {4};
+\node[anchor=west,font=\scriptsize] at (axis cs:5,15) {5};
+\node[anchor=west,font=\scriptsize] at (axis cs:7,16) {7};
+\node[anchor=west,font=\scriptsize] at (axis cs:11,17) {11};
+\end{axis}
+\end{tikzpicture}
+\caption{26 个插件的基准上每个插件的见证数，按产生它们的模板划分 (共 50 个)。见证数高估了缺陷数：\code{dsh-prime-memory} 的 11 个见证是一个缺陷，\code{dsh-pet} 的一个见证是桩造成的伪象。最上面一行是唯一的安装次序见证，它涉及的两个插件各自另有一行，所以 17 行对应 16 个插件。}
+\label{fig:witnesses}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{26 个插件的基准上的见证类别。“缺陷”：独立的根因 (附录~\ref{app:defects})。每个见证在 dsh \code{0.2.2-rc.5} 真实宿主上的结果：\textbf{R} 重放并复现；\textbf{S} 与某个 R 见证根因相同，未单独重跑；\textbf{D} 复现了，但后果不同；\textbf{U} 之后在 checker 中重放时有时无，真实宿主上未复现；\textbf{X} 在 checker 中稳定，真实宿主上未复现，桩造成的伪象。}
+\label{tab:classes}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.0cm}lrrrrrrrL@{}}
+\toprule
+类别 & 条件 & 见证 & 缺陷 & R & S & D & U & X & 说明 \\
+\midrule
+A. 启动中途失败，泄漏之前的登记 & R1 & 13 & 7 & 6 & 6 & 1 & 0 & 0 & 13 个中有 5 个属于 \code{windows-mcp} 和 \code{mobile-plugin} 的 A$'$ 缺陷 \\
+\Ap. 正常卸载就残留路由 & R1 & 2 & 2 & 2 & 0 & 0 & 0 & 0 & \code{windows-mcp}：6 条路由；\code{mobile-plugin}：286 条 HTTP + 2 条升级路由 \\
+B. 进程级状态未恢复 & S3、R2、R4 & 19 & 6$+$1 & 8 & 10 & 0 & 0 & 1 & $+$1：\code{mobile-plugin} 的 \code{globalThis} 槽，在它的 A$'$ 见证中发现；X：\code{dsh-pet} 的计时器 \\
+C. 结果依赖时机或次序 & C2、R3 & 16 & 6 & 9 & 4 & 1 & 2 & 0 & U：\code{mobile-plugin} 的重启；D：\code{dshRemote} 那一对 \\
+\midrule
+合计 & & 50 & 22 & 25 & 20 & 2 & 2 & 1 & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{两个后果不同的缺陷。}
+\code{dsh-free-search} 把路由登记包在一个辅助函数里，它吞掉撞名错误并复用已有的登记。checker 注入的是一般的错误，辅助函数不吞，所以之前的路由泄漏了。在真实宿主上，触发方式是真正的撞名。什么也没有泄漏，但插件的设置接口被先占住这个名字的插件悄悄接走了，而所有 fiber 都显示 \code{ACTIVE}。这违反的是 R3 而不是 R1。同样，\code{ds-harness-remote} 和 \code{dsh-remote} 同时安装时，两者都提供服务 \code{dshRemote}。在 checker 中，先安装的一方得到它。在真实宿主上总是 \code{dsh-remote} 得到它，因为 \code{ds-harness-remote} 要在一段异步启动工作之后才提供这个服务，而这段工作总是耗时更长；输掉的一方照常运行，只记一条警告。这里的调度由 I/O 延迟而不是安装次序决定，但结果仍然依赖这个延迟。
+
+\subsection{哪些模板发现哪些缺陷}
+\label{sec:templates}
+
+为了量出每个模板的贡献，我们用六种配置重跑了基准 (表~\ref{tab:ablation})。它们都用基准时的插件版本、同一份 dsh 源码 (提交 \code{fcc0ad46})、同样的快照和同样的判据，区别只在用哪些模板生成序列。在共用的并行池里 fiber 没有落定、或者有不稳定候选的插件，单独再跑一次；这条规则在每个配置里都一样，实际用到的是 \code{dsh-mobile-plugin} 和 \code{dsh-prime-memory} (第~\ref{sec:instability}~节)。主要指标是在真实宿主上确认的独立缺陷数，按附录~\ref{app:defects} 的根因计数。完整配置重现了 50 个见证中的 48 个。没有重现的两个是表~\ref{tab:classes} 里的 U 类见证，这次又判为不稳定。\code{dsh-ops} 的一个见证换了一个故障点出现，差异逐行相同。没有哪个配置报出原来 50 个之外的见证。
+
+\begin{table}[t]
+\centering\small
+\caption{26 个插件的基准上的基线与消融。插件版本、dsh 源码、快照与判据都相同，只改变第~\ref{sec:checker}~节的模板：(a)~装上、卸载、再装；(b)~故障注入；(c)~服务晚到；(d)~提供者重启；(e)~两种安装次序。“缺陷”：在真实宿主上确认的独立根因 (附录~\ref{app:defects})。“缺少”：完整配置找到而这个配置没有找到的缺陷。见证数包括 \code{dsh-pet} 的桩伪象，不包括不稳定的候选。成本：运行的序列数 (含稳定性复核与单独重跑)，16 路并行下子进程时间之和与墙钟时间。}
+\label{tab:ablation}
+\begin{tabularx}{\textwidth}{@{}Llrrrrrr@{}}
+\toprule
+配置 & 模板 & 见证 & 缺陷 & 缺少 & 序列数 & 子进程分钟 & 墙钟分钟 \\
+\midrule
+普通测试 & a & 9 & 9 & 13 & 47 & 3.0 & 0.9 \\
+完整 $-$ 故障注入 $-$ 重启 & a, c, e & 13 & 13 & 9 & 1,618 & 85.0 & 6.0 \\
+完整 $-$ 故障注入 & a, c, d, e & 30 & 15 & 7 & 3,244 & 171.2 & 11.5 \\
+完整 $-$ 提供者重启 & a, b, c, e & 31 & 20 & 2 & 2,272 & 125.0 & 8.9 \\
+完整 $-$ 服务晚到 & a, b, d, e & 45 & 21 & 1 & 2,364 & 131.8 & 9.2 \\
+完整 & a--e & 48 & 22 & 0 & 3,869 & 202.1 & 13.6 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+普通测试，即每个插件装上、卸载、再装一次，不到一分钟就找到 22 个缺陷中的 9 个：\code{windows-mcp} 和 \code{mobile-plugin} 残留的路由，以及全部进程级残留。有七个插件 (\code{dshmarket}、\code{dsh-free-search}、\code{dsh-connect-workbuddy}、\code{dsh-ops}、\code{dsh-qqbot}、\code{dsh-remote}、\code{dsh-token-diet}) 在普通测试下完全不出错。其余每个模板都能找到别的模板找不到的缺陷：故障注入 7 个 (启动失败后的六处路由泄漏，以及 \code{dsh-ops})，提供者重启 2 个 (\code{dshmarket}、\code{dsh-free-search})，服务晚到 1 个 (\code{dsh-remote})，两种安装次序 1 个 (\code{dshRemote} 那一对)。剩下两个缺陷 (\code{ds-harness-remote}、\code{dsh-token-diet}) 服务晚到和重启都能找到。各模板的成本也不同。故障注入多出约 600 个序列、31 子进程分钟，换来 7 个缺陷。服务晚到和重启要逐个枚举 50 个宿主服务，各多出约 1,500 个序列、70--77 子进程分钟，只各自独有 1 个和 2 个缺陷。所以普通测试远不能代替整套模板，而在它之上加故障注入代价最小。
+
+LLM 提出的序列很少 (五组)，也不是盲测：LLM 读过我们早先的发现。五组都在真实宿主上得到确认。其中三组没有超出模板的新内容，两组展示了任何单个模板都走不到的行为。\emph{缺少交接}：两个插件争夺 \code{dshRemote}，用户停用赢家之后，这个服务就无人提供，而输家仍以 \code{ACTIVE} 运行。\emph{故障后重启}：撞名之后重启网页服务器，会清掉泄漏的路由，但失败的 fiber 不会重跑，于是插件最后一条路由都没有 (第~\ref{sec:checker}~节)。我们把这些作为探索性的结果报告。
+
+\subsection{三种常见写法}
+
+22 个缺陷来自三种写插件的方式，每一种都打破表~\ref{tab:tiers} 中的一个条件。
+\begin{enumerate}[nosep,leftmargin=1.5em]
+  \item \emph{先做效应，后登记逆 (R1、R2)。}通过裸接口登记一批路由，只在最后才登记清理，那么第 $k$ 次调用一旦抛错，路由 $1\dots k-1$ 就没有了归属 (\code{dshmarket} 中多达 62 条，\code{dsh-remote} 中 43 条，\code{dsh-whale-widget} 中 25 条)。它们继续提供服务，之后每次重装都与它们撞名，直到宿主重启。像 \code{dsh-windows-mcp} 那样干脆丢掉清理函数，正常卸载也会泄漏。
+
+  \noindent\textit{会泄漏的写法} (第 $k$ 次调用抛错就跳过了最后的 \code{ctx.effect})：
+\begin{lstlisting}
+const disposers = routes.map(r => ctx.webServer.register(r))
+ctx.effect(() => () => disposers.forEach(d => d()))
+\end{lstlisting}
+  \noindent\textit{修正后的写法} (每个清理函数一产生就归 fiber 所有)：
+\begin{lstlisting}
+for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
+\end{lstlisting}
+  残留的进程级状态 (\code{process} 上的监听器、\code{globalThis} 上的槽、改过的 DNS 解析顺序) 是同一种写法，只是作用在根本没有宿主接口跟踪的状态上。
+  \item \emph{启动时读一次服务 (C2)。}启动时读 \code{webServer} 或 \code{skills} 而不注入它，插件就永远察觉不到这个服务重启或晚到，于是丢掉路由或 skill 提供者 (\code{dsh-token-diet}、\code{ds-harness-remote}、\code{dsh-remote})。阻止在同一个上下文上再次运行 \code{apply} 的保护 (\code{dsh-free-search}) 使 Cordis 无法在 \code{systemPrompt} 重启之后重启插件，15 个 fiber 缩成一个空的 \code{ACTIVE} 外壳。
+  \item \emph{吞掉名字冲突 (R3、S2)。}捕获重复路由或重复服务的错误然后照常继续，会把用户的请求交给另一个插件 (\code{dsh-free-search})，或者让一个服务无人提供 (\code{dshRemote})。
+\end{enumerate}
+
+\subsection{基准之外：63 个包}
+\label{sec:audit}
+
+在检查 26 个基准插件的那两轮里，我们也阅读源码审计了它们。由于下载量会被频繁发版和镜像刷新抬高，第三轮 (2026-12-06) 按四个流行度来源对包排名，新增了 37 个包 (14 个独立插件和 \code{@linxin666/dsh-web-all} 一族的 23 个包)。三轮合计审计了 \textbf{63 个包} (图~\ref{fig:overview}a)。这项审计衡量的是模型覆盖了生态的多少，而不是存在多少缺陷：\textbf{63 个中有 40 个}用了模型之外的机制，例如对 Cordis 内部或全局函数的猴补。其余 23 个包所满足条件对应的最强性质，是合流性的有 6 个，恢复性 7 个，活性 10 个。
+
+第三轮新增的 37 个包没有用 checker 跑。我们改为在真实宿主上 (dsh \code{0.2.2-rc.5} 和 \code{0.2.3-alpha.4}) 有针对性地运行，确认对这些包的源码审计的主要发现：
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \code{@liustack/modlens} 和 \code{dsh-m} 像 \code{dsh-windows-mcp} 一样丢掉路由的清理函数：停用后路由仍在回应，重新启用时撞名。
+  \item \code{@linxin666/dsh-client-ui-task-board-team} 设置一个从不复位的 \code{globalThis} 标记。停用再启用一次之后，它就成了一个没有工具的 \code{ACTIVE} 插件。
+  \item \code{@vectorize-io/hindsight-coding-agents} 启动一个脱离的、unref 过的子进程。它活过插件停用，甚至活过整个 dsh 进程树被杀掉。
+  \item \code{dsh-genui} 和 \code{@changfenhuang/dsh-genui} 都用 loader 条目 \code{genui}，所以后安装的那个悄悄取代先安装的。
+  \item \code{dsh-vision-router} 和 \code{@anionex/dsh-vision-toolkit} 登记了 8 个同名工具。某个 agent 激活 toolkit 之后，这个 agent 用的是 toolkit 的版本，其他 agent 用的仍是 router 的。
+\end{itemize}
+在向上游提交第二批 issue (第~\ref{sec:issues}~节) 之前，我们在最新版上重跑了更多候选。例如，\code{task-board} 启动失败后仍开着它的账本锁文件，导致无法重新启用；\code{dshmarket} 1.86.1 已经修了路由泄漏，但停用后仍留着一个会触发的更新计时器。
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  name=leftplot,
+  ybar stacked,
+  width=0.45\textwidth, height=4.6cm,
+  bar width=21pt,
+  enlarge x limits=0.26,
+  ymin=0, ymax=76,
+  ylabel={包数},
+  symbolic x coords={R1--2, R3, Total},
+  xtick=data,
+  xticklabels={第 1--2 轮\\(26), 第 3 轮\\(37), 合计\\(63)},
+  xticklabel style={align=center,font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  ylabel style={font=\footnotesize},
+  axis x line*=bottom, axis y line*=left,
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none,column sep=5pt},
+  title style={font=\small\bfseries,yshift=28pt},
+  title={(a) 审计：模型覆盖面},
+]
+\addplot+[fill=AccentGreen, draw=white] coordinates {(R1--2,0) (R3,6) (Total,6)};
+\addplot+[fill=MidnightBlue, draw=white] coordinates {(R1--2,5) (R3,2) (Total,7)};
+\addplot+[fill=AccentAmber, draw=white] coordinates {(R1--2,7) (R3,3) (Total,10)};
+\addplot+[fill=AccentRed!80, draw=white] coordinates {(R1--2,14) (R3,26) (Total,40)};
+\legend{最强：合流性, 最强：恢复性, 最强：活性, 模型之外}
+\node[font=\scriptsize\bfseries] at (axis cs:R1--2,30) {26};
+\node[font=\scriptsize\bfseries] at (axis cs:R3,41) {37};
+\node[font=\scriptsize\bfseries] at (axis cs:Total,67) {63};
+\end{axis}
+
+\begin{axis}[
+  at={(leftplot.east)}, anchor=west, xshift=1.4cm,
+  ybar stacked,
+  width=0.43\textwidth, height=4.6cm,
+  bar width=21pt,
+  enlarge x limits=0.26,
+  ymin=0, ymax=40,
+  ylabel={GitHub issue 数},
+  symbolic x coords={W1, W2, All},
+  xtick=data,
+  xticklabels={第 1 批\\(11 月 26--28 日), 第 2 批\\(12 月 6 日), 合计\\(32)},
+  xticklabel style={align=center,font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  ylabel style={font=\footnotesize},
+  axis x line*=bottom, axis y line*=left,
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none,column sep=5pt},
+  title style={font=\small\bfseries,yshift=28pt},
+  title={(b) 上游 issue (截至 12 月 9 日)},
+]
+\addplot+[fill=AccentGreen, draw=white] coordinates {(W1,8) (W2,13) (All,21)};
+\addplot+[fill=SlateGray!55, draw=white] coordinates {(W1,0) (W2,6) (All,6)};
+\addplot+[fill=AccentAmber, draw=white] coordinates {(W1,1) (W2,4) (All,5)};
+\legend{已修复并关闭, 不修复 / 机器人关闭, 开着 (无回复)}
+\node[font=\scriptsize\bfseries] at (axis cs:W1,11.5) {8/9};
+\node[font=\scriptsize\bfseries] at (axis cs:W2,25.5) {13/23};
+\node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {21/32};
+\end{axis}
+\end{tikzpicture}
+\caption{(a)~每个被审计的包所满足条件对应的最强性质 (63 个包)，或在模型之外。这衡量的是模型与生态的契合程度。(b)~截至 2026 年 12 月 9 日，向 22 个仓库提交的 32 条 issue 的结果。}
+\label{fig:overview}
+\end{figure}
+
+\subsection{用宿主侧改动检验根因}
+\label{sec:hostchange}
+
+如果主要根因是 \code{webServer} 交出清理函数却不登记，那么让宿主来登记，就应该一次消除所有插件中的路由泄漏，而其他类别一个都不受影响。我们在 checker 中和真实宿主上检验了这一预测。改动有两部分。\textbf{H1}：\code{register}、\code{registerUpgrade} 和 \code{tapIndex} 把自己的逆登记在调用者的 fiber 上，就像 \code{tools.register} 早已做的那样。\textbf{H2}：同一路径的登记按多重集保存；恰好有一个登记的路径行为不变，多于一个的路径对每个请求都回应 HTTP~409，与登记次序无关。在真实宿主上，这是对 dsh 网页服务器包中一个文件 (\code{@deepseek-ai/dsh-host-webserver/lib/index.js}) 的修改，由 \code{checker/real/contrib-host.mjs} 生成。没有修改任何插件。表~\ref{tab:patch} 是结果。我们把两种效果分开报告，因为它们涉及不同的性质。
+
+\begin{table}[t]
+\centering\small
+\caption{宿主侧改动前后的同一批场景 (没有修改任何插件)。checker：50 个见证全部重跑。真实宿主：带与不带改动的 dsh \code{0.2.2-rc.5}。}
+\label{tab:patch}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.6cm}LL@{}}
+\toprule
+场景 & 未修改的宿主 & 改动之后 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{恢复性：停用能撤掉路由吗？(H1)}} \\
+checker：14 个残留路由的见证 (A、A$'$ 类) & 卸载后路由仍在 & 12 个消失，1 个新出现 (见正文)；\code{mobile-plugin} 余下的 2 个只剩 \code{globalThis} 槽和计时器计数 \\
+真实宿主：\code{whale-widget}、\code{dshmarket}、\code{dsh-remote}、\code{workbuddy}、\code{qqbot} 撞名之后 & 停用后第一条路由仍在回应 (200/401)；重新启用撞在插件自己的残留上而失败 & 停用后为 404；重新启用成功，换成新的处理器 \\
+真实宿主：\code{windows-mcp}、\code{mobile-plugin} 正常停用 & 6 条路由 (\code{windows-mcp})、286 条 HTTP + 2 条升级路由 (\code{mobile-plugin}) 仍在回应 & 0 条路由；重新启用登记新的处理器 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{冲突处理：路径重复时会怎样？(H2)}} \\
+真实宿主：\code{dsh-free-search}，\code{/mutate} 已被占住 & 占位者回应 (HTTP 418)；插件以为路由是自己的 & 双方都得到 HTTP 409；冲突是显式的，但插件得不到通知 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{对照：改动不应影响的类别}} \\
+checker：进程级状态、读一次服务、\code{dsh-ops} 的段序号、\code{dshRemote} 那一对 & 存在 & 不变 \\
+真实宿主：\code{dshmarket}，网页服务器重启三次 & fiber 累积为 4、5、6、7 & 不变 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+消失的 12 个见证是 \code{dshmarket}、\code{dsh-remote}、\code{whale-widget} (2 个)、\code{workbuddy}、\code{qqbot}、\code{free-search}、\code{windows-mcp} (3 个) 的故障见证，\code{mobile-plugin} 在第 2 次 \code{register} 处的故障见证，以及 \code{windows-mcp} 的卸载见证。新出现的一个见证是这样来的：路由归 fiber 所有之后，\code{mobile-plugin} 仍留下 \code{globalThis} 槽的最短故障点从第 2 次 \code{register} 调用移到了第 3 次。它是同一处 B 类残留，不是新缺陷。所以总数从 50 降到 39 ($50-12+1$)。路由泄漏全部消失，其余类别都不受影响。
+
+只有 \code{mobile-plugin} 那两个时有时无的重启见证 (U) 内容变了：多出的 fiber 和监听没有了，只剩抖动的计时器计数。这说明多出的 fiber 可能来自裸登记下分派器的撞名；我们没有进一步核实。在 checker 里，H2 把同一路径的登记全部按多重集留下，不抛错；回应 409 只是真实宿主上那份改动的行为。
+
+预测的两部分都成立：七个插件中的路由泄漏共有宿主里的一个原因，其余类别的原因在别处。H2 是另一个决定。它把静默的交接变成可见的冲突，但冲突期间这条路径对两个插件都不能用。回应 409 还是按优先级选出一个赢家，是产品上的选择，模型两种都允许。
+
+\section{上游 issue 与维护者的反馈}
+\label{sec:issues}
+
+我们分两批向 \textbf{22 个插件仓库提交了 32 条 issue} (11 月 26--28 日 9 条，12 月 6 日 23 条)；其中 25 条在真实宿主上复现过，7 条来自阅读源码。每条报告描述用户可能遇到的一个具体问题，给出复现步骤，不用形式模型的术语。我们没有提交风格问题和纯属设计层面的偏离模型之处。提交第二批之前，我们把每个候选与最新版和默认分支重新核对，去掉了已修复、重复或被证伪的。截至 \textbf{2026 年 12 月 9 日}，\textbf{21 条已修复并关闭}，6 条未修复即关闭，5 条没有回复 (表~\ref{tab:feedback}；完整列表见附录~\ref{app:issues})。六条未修复即关闭的 issue 中，有四条是机器人关的，因为我们没有用仓库的 issue 表单。Cordis 本身有两条 issue 涉及模型对运行时所作假设的那部分行为：\href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (异步效应清理中的竞态，由他人提交) 已于 12 月 6 日关闭，\href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (在提供者卸载期间重新插入它) 仍开着。
+
+\begin{table}[t]
+\centering\small
+\caption{截至 2026 年 12 月 9 日，向 22 个插件仓库提交的 32 条 issue 的结果。}
+\label{tab:feedback}
+\begin{tabularx}{0.88\textwidth}{@{}Lrrr@{}}
+\toprule
+结果 & 第 1 批 (11 月 26--28 日) & 第 2 批 (12 月 6 日) & 合计 \\
+\midrule
+已修复并关闭 & 8 & 13 & 21 \\
+未修复即关闭 (\code{not\_planned}，其中 4 条由机器人关闭) & 0 & 6 & 6 \\
+开着，无回复 & 1 & 4 & 5 \\
+\midrule
+\textbf{提交总数} & \textbf{9} & \textbf{23} & \textbf{32} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+维护者通常按建议修复了问题，往往还附上回归测试 (例如 \code{dsh-remote\#227} 测试了 $k=2\dots44$ 每一处的失败)。有三条回复更正了我们，每一条更正都改变了我们判断结果的方式。
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{清理何时发生} (\code{dsh-connect-workbuddy\#323})。我们曾说，登记在另一个效应内部的效应，会在外层效应抛错时立即回滚。维护者对照 Cordis~4.1.0 核实：它属于 fiber，在 fiber 卸载时才回滚。我们在 \code{dsh-mobile-plugin\#47} 上发了同样的更正，现在的检查比较的是卸载之后的状态 (第~\ref{sec:checker}~节)。
+  \item \textbf{触发方式是否现实} (\code{dsh-context\#291}，按不修复关闭)。有争议的路径在插件自己的前缀下，要撞名就得专门写一个插件去抢占它们。此后，路径在插件自己的前缀下时，我们不再把这类撞名算作用户会遇到的问题。
+  \item \textbf{修复会让用户付出什么} (\code{dsh-free-search\#194})。维护者修了三点中的两点，但拒绝重命名 \code{ddg} 条目，因为重命名会破坏用户已有的配置文件。我们同意。生命周期的修复改了用户依赖的名字，就不是没有代价的。
+\end{itemize}
+
+\section{讨论：缩小差距}
+\label{sec:discussion}
+
+Cordis 所追求的性质在模型中成立，而真实部署离它们还很远。最热门的 26 个插件中，15 个至少有一个可复现的缺陷；63 个被审计的包中有 40 个在模型覆盖范围之外。大多数缺陷来自三种寻常的写法，普通的安装加卸载测试大多发现不了。这 22 个缺陷指向三个可以缩小差距的地方，下面按各自能消除的缺陷数排列。
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{dsh 宿主。}让 \code{webServer} 把清理函数登记在调用者的 fiber 上，不改任何插件，就消除了 22 个缺陷中的 8 个，也就是全部路由泄漏 (第~\ref{sec:hostchange}~节)。这对还没写出来的插件同样有效，也消除了最显眼的后果：插件装不回去。\code{settings.configure} 也是同样的裸接口。宿主还需要决定如何处理名字冲突，是显式地回应 409，还是按优先级选出赢家，而不是抛出错误、让插件捕获之后置之不理。
+  \item \textbf{插件作者。}其余 14 个缺陷是插件内部做出的决定：进程级状态、启动时读一次的服务、阻止再次运行 \code{apply} 的保护、吞掉的冲突。宿主怎么改都修不了这些。我们的 issue 有三分之二在一周内得到修复，通常只是小改动，可见作者一旦知道，这套纪律并不难遵守。lint 规则和 owned 包装~\cite{cordislint}，加上在 CI 里运行的 checker，就能在发布之前抓住其中的大部分。
+  \item \textbf{Cordis。}Cordis 只在第二个提供者运行时调用 \code{provide} 时才发现服务名冲突，也从不报告依赖环；模型在插入插件时就拒绝这两者。在插入时拒绝它们，能把 \code{dshRemote} 那一对，以及卡在 \code{PENDING} 的插件，变成用户看得见的错误。这只涉及我们的一个缺陷，但保护的是每一个建立在 Cordis 之上的宿主，而不只是 dsh。
+\end{enumerate}
+
+\paragraph{局限。}
+106 个宿主服务中只有 7 个有专门的桩，在真实宿主上没有复现的 3 个见证都源于此。依赖级联与具体的 dsh 版本有关。文中的结果是在 2\,s 的落定上限下得到的，判定结果取决于调度 (第~\ref{sec:instability}~节)。LLM 提出的序列很少，也不是盲测。消融去掉的是模板，不包括 LLM 提出的序列；它的成本数字取决于机器和落定上限。第三轮依靠源码审计加有针对性的真实宿主运行，而不是用 checker 完整普查。我们没有运行插件在浏览器端的代码。
+
+\paragraph{后续工作。}
+我们的定理假定每个效应都登记在 fiber 上，对任何服务之外的状态都无话可说。真实的宿主混用 owned 和裸接口，插件会碰进程级状态，时机由 I/O 延迟决定，失败的 fiber 在依赖恢复之后仍然是失败的。把这些显式建模，即把裸清理函数作为宿主侧的条件，把进程级状态作为声明的资源，并写明失败之后用户可以期待什么，定理陈述的就会是 dsh 用户实际得到的东西。
+
+\paragraph{相关工作。}
+在 Cordis 生态内，\code{cordis-rocq}~\cite{cordisrocq} 还用从 Rocq 演算抽取出的 step 函数测试 Cordis 运行时 (约 270,000 个差分测试脚本)，并用一个声明式的嵌入式 DSL 改写了 15 个真实的 dsh 插件。\code{cordis-lint}~\cite{cordislint} 对 TypeScript 插件做静态检查，并提供 owned 的包装。关于动态重配置的工作~\cite{kramer1990evolving,vandewoude2007tranquility,ma2011version,osgi2018ds,boyer2013robust} 设计的是安全更新的运行时协议。状态机测试和 Node.js 的竞态检测器~\cite{claessen2000quickcheck,davis2017nodefz,endo2020noderacer} 依赖手写的规格或事件循环层面的判据。\code{cordis-check} 则从一个机械化定理的条件中导出它的检查。
+
+\section{结论}
+
+Cordis 承诺插件可以来去而不留痕迹，在模型中这一承诺是一条定理。在今天的 dsh 生态中，它还不是事实，而且差距的很大一部分是结构性的，不只是插件写得粗心：宿主接口让规则很容易被打破，运行时接受模型所禁止的冲突，模型又没有描述真实宿主的行为。在宿主和运行时改变之前，用户所依赖的保证取决于每个插件作者能否把清理做对。
+
+\paragraph{制品获取。}
+checker、全部 50 个见证、宿主改动脚本 (\code{checker/real/contrib-host.mjs})、真实宿主场景 (\code{checker/real/})、63 个包的审计 (\code{docs/PLUGIN-AUDIT.md}) 和 issue 台账 (\code{docs/plugin-issues/}) 都在 \code{cordis-rocq}~\cite{cordisrocq} 中。见证用 \code{sh check.sh replay witnesses/<name>.json} 重放。
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\clearpage
+\appendix
+\section{50 个见证背后的 22 个缺陷}
+\label{app:defects}
+
+每行是一个根因。“见证”一列是具有该根因的见证数；真实宿主的结果用表~\ref{tab:classes} 的代码。没有复现的三个见证列在最后。
+
+{\footnotesize
+\begin{longtable}{@{}p{3.3cm}cp{6.6cm}cp{2.2cm}@{}}
+\toprule
+插件 & 类别 & 缺陷 & 见证 & 真实宿主 \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+dsh-whale-widget & A & 收集 26 条路由，最后才登记清理 & 2 & R、S \\
+dshmarket & A & 63 条路由写在一个数组字面量里 & 1 & R \\
+dsh-remote & A & 用 \code{.map} 登记路由，最后才登记清理 & 1 & R \\
+dsh-connect-workbuddy & A & 效应体在返回清理函数之前抛错 & 1 & R \\
+dsh-free-search & A & 吞掉撞名的辅助函数；其他错误会泄漏 & 1 & D (静默交接) \\
+@tencent-connect/dsh-qqbot & A & 5 条路由写在一个数组字面量里 & 1 & R \\
+dsh-ops & A & 提示段的行在其清理之前登记；一次失败后序号不断增长 & 1 & R \\
+dsh-windows-mcp & \Ap & 丢掉 6 个路由清理函数 & 4 & R、S$\times$3 \\
+dsh-mobile-plugin & \Ap & 卸载时不撤路由分派器 & 3 & R、S$\times$2 \\
+dsh-mobile-plugin & B & 残留 3 个 \code{globalThis} 槽 & (在 \Ap 中) & R \\
+dsh-whale-widget & B & 模块加载时改了全局的 DNS 解析顺序 & 1 & R \\
+dsh-prime-memory & B & 每次启动都加一个 \code{beforeExit} 监听器 & 11 & R$\times$3、S$\times$8 \\
+dsh-session-superagent & B & 残留 \code{globalThis} 槽 & 2 & R、S \\
+dsh-cost-meter & B & 残留一个 \code{globalThis} 槽 & 2 & R、S \\
+ds-harness-remote & B & 残留一个 \code{globalThis} 槽 & 1 & R \\
+@xmanrui/dsh-im & B & 残留 \code{process} 的 \code{exit} 监听器 & 1 & R \\
+dsh-free-search & C & 保护阻止重启后再次运行 \code{apply} & 6 & R$\times$2、S$\times$4 \\
+dshmarket & C & 网页服务器每重启一次多一个 fiber & 2 & R$\times$2 \\
+dsh-remote & C & 启动时读一次 \code{skills} & 1 & R \\
+ds-harness-remote & C & 读一次 \code{webServer} 而不 \code{inject} & 2 & R$\times$2 \\
+dsh-token-diet & C & 读一次 \code{webServer} 而不 \code{inject} & 2 & R$\times$2 \\
+ds-harness-remote + dsh-remote & C & 两者都提供 \code{dshRemote}；输家吞掉冲突 & 1 & D (由 I/O 决定) \\
+\midrule
+dsh-pet & B & 计时器 (桩伪象) & 1 & X \\
+dsh-mobile-plugin & C & 重启后多一个 fiber (时有时无，桩伪象) & 2 & U$\times$2 \\
+\end{longtable}
+}
+
+\clearpage
+\section{全部 32 条已提交的 issue (状态截至 2026-12-09)}
+\label{app:issues}
+
+状态于 2026-12-09 用 \code{gh} 读取，记录在 \code{docs/plugin-issues/README.md}。“复现”：\ok\ 提交前在未修改的 dsh 宿主上复现过；\no\ 只靠阅读源码发现。修复摘要来自维护者的回复、关闭 issue 的提交或 PR 的说明。
+
+{\footnotesize
+\begin{longtable}{@{}p{3.9cm}cc p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}@{}}
+\toprule
+Issue & 批次 & 复现 & 状态 & 维护者的回应 / 结果 \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\href{https://github.com/helloHub1212/dsh-windows-mcp/issues/19}{dsh-windows-mcp\#19} & 1 & \ok & 11-26 修复 & 0.2.13：每条路由经 \code{scoped.effect} 登记 (\code{a9435c7})，附回归测试 \\
+\href{https://github.com/dsh-market/dsh-market/issues/1309}{dsh-market\#1309} & 1 & \ok & 11-26 修复 & PR \#1311 (1.85.0)：失败时回滚已登记的路由 \\
+\href{https://github.com/dingminhua/dsh-connect-workbuddy/issues/323}{dsh-connect-workbuddy\#323} & 1 & \ok & 11-27 修复 & 5.32.0 (\code{0e750b6})；更正了我们关于嵌套 \code{ctx.effect} 的说法 \\
+\href{https://github.com/flymysql/dsh-remote/issues/227}{dsh-remote\#227} & 1 & \ok & 11-27 修复 & PR \#232：每条路由各自 \code{try/catch}，交给子 fiber；测试 $k=2\dots44$ \\
+\href{https://github.com/WNLUO/dsh-mobile-plugin/issues/47}{dsh-mobile-plugin\#47} & 1 & \ok & 11-28 修复 & 0.5.135：卸载时排空请求并撤掉 286 个分派器；我们自行更正了说法 \\
+\href{https://github.com/DDDMUC/dsh-free-search/issues/173}{dsh-free-search\#173} & 1 & \ok & 11-28 修复 & 0.9.92：\code{WeakSet} 保护在效应撤销时释放 \\
+\href{https://github.com/shanliuling/dsh-image-gen/issues/169}{dsh-image-gen\#169} & 1 & \no & 11-29 修复 & PR \#178：\code{credentials} 监听器移到内层的 \code{promptCtx} 上 \\
+\href{https://github.com/drscrewdriver/dsh-prime-memory/issues/51}{dsh-prime-memory\#51} & 1 & \ok & 12-02 修复 & 0.29.5：具名的 \code{beforeExit} 处理器，\code{close()} 登记在 fiber 上 \\
+\href{https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/358}{Whale-Widget\#358} & 1 & \ok & 开着 & 无回复；仓库自 2026-10-11 起不活跃 \\
+\midrule
+\href{https://github.com/dsh-market/dsh-market/issues/1364}{dsh-market\#1364} & 2 & \ok & 12-06 修复 & PR \#1365：前置初始化统一到 \code{releasePreamble()} \\
+\href{https://github.com/elysia395/dsh-wallpaper-engine/issues/507}{dsh-wallpaper-engine\#507} & 2 & \ok & 12-06 修复 & PR \#510：诊断接口移到插件自己的路径下；无评论 \\
+\href{https://github.com/mario841859784/dsh-onebot/issues/72}{dsh-onebot\#72} & 2 & \ok & 12-06 修复 & 提交 \code{2e5c0e6}：同步保护在 \code{apply} 中抛错；无评论 \\
+\href{https://github.com/shaobeichen/dsh-pocket/issues/254}{dsh-pocket\#254} & 2 & \no & 12-06 修复 & 提交 \code{5e5c6d8}：按建议加了 \code{disposed} 栅栏；尚未发布 \\
+\href{https://github.com/shaobeichen/dsh-pocket/issues/255}{dsh-pocket\#255} & 2 & \no & 12-06 修复 & 提交 \code{5e5c6d8}：范围比建议的更窄，卸载时恢复 \\
+\href{https://github.com/MichengAI/dsh-skills-manager/issues/106}{dsh-skills-manager\#106} & 2 & \no & 12-07 修复 & 1.5.8：生命周期接到 \code{AbortController} 上，管住 Git 子进程 \\
+\href{https://github.com/Han-1413141/dsh-cost-meter/issues/643}{dsh-cost-meter\#643} & 2 & \no & 12-07 修复 & PR \#646 (v1.9.105)：卸载时释放提供者 fiber 的效应；无评论 \\
+\href{https://github.com/drscrewdriver/dsh-prime-memory/issues/65}{dsh-prime-memory\#65} & 2 & \no & 12-07 修复 & PR \#69：在每个创建处登记清理 \\
+\href{https://github.com/helloHub1212/dsh-windows-mcp/issues/26}{dsh-windows-mcp\#26} & 2 & \ok & 12-07 修复 & 0.2.20：释放按 agent 的 \code{tools.restrict}；确认了次序 \\
+\href{https://github.com/iasiv5/dsh-m/issues/93}{dsh-m\#93} & 2 & \ok & 12-07 修复 & 0.12.30：路由经 inject 子 fiber 的 \code{effect} 登记；维护者在宿主上重测过 \\
+\href{https://github.com/shanliuling/dsh-image-gen/issues/191}{dsh-image-gen\#191} & 2 & \ok & 12-07 修复 & PR \#193：停用时用 abort 信号停掉 OAuth 回环服务器 \\
+\href{https://github.com/DDDMUC/dsh-free-search/issues/194}{dsh-free-search\#194} & 2 & \ok & 12-08 修复 & 1.0.0 修了 3 点中的 2 点；拒绝重命名 \code{ddg} (我们同意) \\
+\href{https://github.com/liustack/modlens/issues/136}{modlens\#136} & 2 & \ok & 12-08 修复 & 3.28.0：路由经 \code{ctx.effect} 登记；维护者在 0.2.2-rc.5 上重测过 \\
+\href{https://github.com/bowenliang123/dsh-context/issues/291}{dsh-context\#291} & 2 & \ok & 12-07 不修复 & 触发需要抢占名字；要求提供不靠抢占的复现 \\
+\href{https://github.com/PC2005-cloud/dsh-pet/issues/457}{dsh-pet\#457} & 2 & \no & 12-07 不修复 & 无评论即关闭 \\
+\href{https://github.com/zhu1090093659/dsh-web/issues/2113}{dsh-web\#2113} & 2 & \ok & 12-06 不修复 & 机器人：未使用 issue 表单 (\code{task-board-team}) \\
+\href{https://github.com/zhu1090093659/dsh-web/issues/2114}{dsh-web\#2114} & 2 & \ok & 12-06 不修复 & 机器人：未使用 issue 表单 (\code{task-board} 账本锁) \\
+\href{https://github.com/zhu1090093659/dsh-web/issues/2115}{dsh-web\#2115} & 2 & \ok & 12-06 不修复 & 机器人：未使用 issue 表单 (\code{dsh-agents}) \\
+\href{https://github.com/zhu1090093659/dsh-web/issues/2116}{dsh-web\#2116} & 2 & \ok & 12-06 不修复 & 机器人：未使用 issue 表单 (\code{session-archive}) \\
+\href{https://github.com/Anionex/dsh-vision-toolkit/issues/208}{dsh-vision-toolkit\#208} & 2 & \ok & 开着 & 无回复 \\
+\href{https://github.com/flymysql/dsh-remote/issues/386}{dsh-remote\#386} & 2 & \ok & 开着 & 无回复 \\
+\href{https://github.com/lhuans/dsh-genui/issues/32}{lhuans/dsh-genui\#32} & 2 & \ok & 开着 & 无回复 (与 \#490 互相链接) \\
+\href{https://github.com/omdsh-dev/dsh-genui/issues/490}{omdsh-dev/dsh-genui\#490} & 2 & \ok & 开着 & 无回复 (与 \#32 互相链接) \\
+\end{longtable}
+}
+
+\end{document}
