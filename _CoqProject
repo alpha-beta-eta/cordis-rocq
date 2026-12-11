@@ -58,6 +58,7 @@ theories/Ext/ProjEpisode.v
 theories/ReactConf.v
 theories/ReactSurv.v
 theories/ReactTwo.v
+theories/ReactRace.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v
