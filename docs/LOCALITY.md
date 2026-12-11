@@ -170,6 +170,22 @@ L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定�
 
 M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们强，因为它还排除了中途的扰动。
 
+**状态（2026-12-11）。** M0–M2 在 `predict` 上已证，见 `theories/Locality.v`，不用公理：
+
+- M0 是 `act_mono`；
+- 框架性质 `act_frame_in`：两个组件列表在 P 之外一致，则 P 的波及集之外预测相同。波及集可以只取列表内的组件（`ConeIn`），因为 `act` 只看它读的那个列表；
+- M1 是 `add_keeps`（加入只打开预测）与 `add_frame`（波及集外不变）；
+- M2 是 `remove_only_off`、`remove_frame`、`impact_in_cone`；
+- `cone_off` 与 `impact_exact` 是 M2 的精确版本：每个键在列表中至多一个提供者时，移除 P 关掉的恰好是 P 在列表内的波及集中原本为开的部分，波及集不能再缩小。这是 L5（紧性）在静态组装上的形式；
+- `settled_frame` 经 `predict_settled` 把框架性质搬到实际状态：两个落定、无失败的状态，组件在 P 之外一致，则波及集外每个 fiber 的活跃与否相同。
+
+还没有做的：
+
+- 只覆盖了 Active 集合，绑定在波及集外相同还要用状态层的静态组装（`Dynamic.static_assembly`）；
+- M2 的移除按组件值去掉（`remove_all`），列表中同一组件的多个实例一起去掉；
+- `impact_in_cone` 的结论带双重否定，因为对任意的 C，`Cone` 的成员关系不可判定；它的逆否命题 `remove_frame` 没有这个问题；
+- M3 未做。
+
 ## 6. 不属于这个缺口的
 
 - **装上再卸掉等于没装。** `scomps` 消去一对插入与退役，由 `static_assembly` 直接得到，只缺一个具名推论。
@@ -179,7 +195,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 
 | 步 | 内容 | 落点 | 依赖 |
 |---|---|---|---|
-| 1 | M0、M1、M2（无 spawn） | 新文件 `theories/Locality.v`，建在 `Predict.v` 上 | — |
+| 1 | M0、M1、M2（无 spawn） | `theories/Locality.v`，建在 `Predict.v` 上：**已完成**（第 5 节末） | — |
 | 2 | L1：静止起点、无 `O-React` | 同上；复用 `Structured.v` 的 `target_shape` 与 `Ordering.v` | 波及集的定义 |
 | 3 | L2、L3、L5 | 同上 | L1 |
 | 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 同上；后半即 incremental 课题 D 第 2 条 | L1 |

@@ -40,6 +40,7 @@ theories/ProvCheck.v
 theories/RecoveryDep.v
 theories/Structured.v
 theories/Predict.v
+theories/Locality.v
 theories/TwoPhase.v
 theories/NoMigration.v
 theories/Services/Tiers.v
