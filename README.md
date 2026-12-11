@@ -26,6 +26,10 @@ of dsh plugins; plugins' business logic is out of scope.
   combine targets on which the owner, not the layer, controls the call (layers take one of five roles
   and only a unique claimer can keep the base from running).
 - [docs/REVIEW.md](docs/REVIEW.md): an independent reading of the theorem statements against these docs (2026-12-02): what each theorem says, where hypotheses make it weaker than claimed, and proposed fixes.
+- [docs/LOCALITY.md](docs/LOCALITY.md): a gap shared by the paper and this formalization (design, nothing
+  proved yet): no theorem bounds what one change or one bad plugin reaches. Confluence compares end states only, so
+  a schedule that restarts everything satisfies it; the summary theorem's hypotheses are global. Proposed: a run
+  steps only fibers in the input's cone, guarantees per dependency-closed set, failure as absence, monotonicity.
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
   which the core never imports): optional dependencies (formalized: rules, correspondence with the
   core, safety, no deadlock, recovery, termination, confluence with spawn and under orchestration), orchestrator obligations (with supervisors as a kind of orchestrator) and intersection lifetimes (formalized).
