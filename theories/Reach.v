@@ -375,6 +375,18 @@ Section Reach.
     exact (kmem_In K_eq_dec k _ Hkm).
   Qed.
 
+  (** After one input at a settled state, every fiber outside the reach
+      is settled at [γ1]: the hypothesis [outside_frozen] needs. *)
+  Lemma input_out γ0 ℓ n0 γ1 :
+    TInv γ0 -> settled Σ prog γ0 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
+    forall x f, fibers γ1 x = Some f -> ~ ConeN γ1 (eq n0) x -> settled_fiber γ1 x f.
+  Proof.
+    intros Ht0 Hset Hi Hs x f Hx Hc.
+    pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 ℓ Ht0 Hs) as Ht1.
+    destruct (input_frame γ0 γ1 ℓ n0 x f Ht1 Hi Hs Hx Hc) as [Hx0 Ht].
+    apply (settled_fiber_eq γ0 γ1 x f); [symmetry; exact Ht|exact (Hset x f Hx0)].
+  Qed.
+
   (** L1. One input at a settled state, then any run of lifecycle steps:
       a fiber outside the input's reach keeps the record and the target
       it had before the input, and no lifecycle rule applies to it. In
@@ -388,10 +400,7 @@ Section Reach.
   Proof.
     intros Ht0 Hset Hi Hs Hr Hn.
     pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 ℓ Ht0 Hs) as Ht1.
-    assert (Hout : forall x f, fibers γ1 x = Some f -> ~ ConeN γ1 (eq n0) x ->
-                     settled_fiber γ1 x f).
-    { intros x f Hx Hc; destruct (input_frame γ0 γ1 ℓ n0 x f Ht1 Hi Hs Hx Hc) as [Hx0 Ht].
-      apply (settled_fiber_eq γ0 γ1 x f); [symmetry; exact Ht|exact (Hset x f Hx0)]. }
+    pose proof (input_out γ0 ℓ n0 γ1 Ht0 Hset Hi Hs) as Hout.
     destruct (outside_frozen γ1 (eq n0) Ht1 Hout γ n Hr Hn) as (Hf & Ht & Hst).
     destruct (fibers γ1 n) as [f|] eqn:Hf1; [|exfalso; apply Hn; right; exact Hf1].
     destruct (input_frame γ0 γ1 ℓ n0 n f Ht1 Hi Hs Hf1 (fun Hc => Hn (or_introl Hc)))
