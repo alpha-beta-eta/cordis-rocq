@@ -88,13 +88,15 @@
 
 设 γ 可达、静止且落定，在 γ 上施加输入 `i` 得到 γ'，再从 γ' 走任意一段不含 `O-React` 的生命周期执行：
 
-- **L1（生命周期范围）。** 每一步的作用者都在 `Cone(i)` 中。推论：波及集之外在 γ 中为 Active 的 fiber，在整段执行中一直是 Active，不停机。
+- **L1（生命周期范围）。** 每一步的作用者都在 `Cone(i)` 中。写成不变式：□(n ∉ Cone(i) ∧ γ 中 n 为 Active → n 为 Active)，即波及集之外在 γ 中为 Active 的 fiber，在整段执行中一直是 Active，不停机。
 - **L2（状态范围）。** 键 k 的绑定的拥有者若不在 `Cone(i)` 中，则在整段执行中不变；k 的值只被 `Cone(i)` 中声明 k 的 fiber 的操作与撤销改动（`value_moves` 的整段版本）。波及集之外的 fiber 既不提供、也不操作的键，绑定在整段执行中保持不变。
 - **L3（代价）。** 执行的步数不超过 `Cone(i)` 上论文定理 73 的界之和，与系统其余部分的大小无关。
-
-- **L4（至多一次）。** 波及集中的每个 fiber，在这段执行中至多 `L-Begin` 一次。
+- **L4（至多一次）。** 波及集中的每个 fiber，在这段执行中至多 `L-Begin` 一次。按规范名（`SpawnConf.CN`）计数，因为 spawn 的子 fiber 每次是新名字。
+- **L5（紧性）。** 在 `TotalProv` 下，对 `IRestart`，波及集中原本 Active 的 fiber 都至少走一步。所以 L1 的范围对重启是紧的，不能再缩小。
 
 L1 是缺口的核心，它把"整体重启"排除在外，并与合流互补：合流管终点，L1 管过程。
+
+措辞上，L1 是**相对静态依赖关系的最小性**，与 Build Systems à la Carte 定义 2.1 的后半句对应，不宜叫"最优"：pluto 证明的 optimality 相对上一次的依赖图，依赖稳定性假设，并且按内容判断。L3 是比自调整计算更粗的界：后者按实际重算的工作计（Acar 的定理 7、Ley-Wild 等的定理 5），L3 按波及集静态求和，而波及集是实际走步集合的上近似。L5 补的是 Kramer–Magee 声称而没有证明的"最小"。文献对照见 [research/locality.md](../research/locality.md)。
 
 L4 能不能对所有调度成立，取决于起点和输入的个数。[research/incremental.md](../research/incremental.md) 第 3.3 节说"一个 fiber 可能在一次输入后被 divert 多次"，并在课题 D 第 2 条提议只对按秩调度证明"至多一次"。按单个输入、静止起点重新检查，情况比那里说的好：
 
@@ -102,7 +104,7 @@ L4 能不能对所有调度成立，取决于起点和输入的个数。[researc
 - **`IDis`**：被撤的组件的键永久消失，波及集中的 fiber 只离开、不再 `L-Begin`。
 - **`IRestart`**：守卫让波及集按秩从高到低全部卸载完，提供者才撤回、重新加载。所以一个依赖者能重新 `L-Begin` 时，它看到的提供者都已是新实例，之后不再变。
 
-据此猜测，**单个输入、静止起点时 L4 对所有调度成立**（无 spawn、无失败时；spawn 的子 fiber 每次是新名字，要按规范名重新陈述）。要先证这个版本。
+据此猜测，**单个输入、静止起点时 L4 对所有调度成立**（无 spawn、无失败时；spawn 的子 fiber 每次是新名字，要按规范名重新陈述）。要先证这个版本。这一点超出了所有先例：pluto、PIE、Jane Street Incremental、Acar 的"至多一次"都靠调度器的排序（缓存、拓扑或高度队列、时间序队列），Build Systems à la Carte 明说重启式调度器不是最小的。我们靠的是守卫：它让波及集先自上而下卸载完，提供者才重新加载，起到拓扑屏障的作用。
 
 多个输入在途时，L4 一般不成立。依赖者可能先对着一部分新实例、一部分还没离开的旧实例开始加载，旧实例随后离开，它就 divert 后重来。incremental.md 说的"divert 多次"应当就是这种情形，但还没有写出具体例子。多输入的情形分两步：
 
@@ -121,6 +123,8 @@ L1 与 L4 合起来，才是构建系统最小性的完整对应物（第 8 节�
 
 难点在于守卫 `relied`：波及集内的提供者能不能卸载，取决于依赖者；但依赖者按定义也在波及集内，所以这个读取不跨出集合。引理 79（删除）的证明里已有类似的论证（"No surviving step loses a premise"）。
 
+L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定义一个自反、传递的框架关系 `Frame_Cone(γ₁, γ₂)`，证每一步都满足它，再由传递性提升到整段执行。
+
 ### 3.4 要处理的情形
 
 - **反应。** `O-React` 是外部输入，波及集外的 fiber 也可能在执行中途收到事件。L1 只针对生命周期步；反应各自作为一个输入，有自己的波及集（反应子 fiber 及其依赖者）。`ReactConf.v` 一系列的结果可以照用。
@@ -136,15 +140,20 @@ L1 与 L4 合起来，才是构建系统最小性的完整对应物（第 8 节�
 
 ### 4.2 陈述
 
-- **C-loc（合流按闭包）。** 设 U 依赖闭，U 的组件满足 `Bounded`、秩与 `TotalProv`，并且 `Foot(U)` 中相遇的操作对都被 `Covers` 覆盖，两个终态在 U 上都没有失败。那么两次执行（相同输入）的静止终态，在 U 的 fiber 和 U 提供的键上 `AgreeL`，无论 U 外的插件是否失败、是否违反义务。
-- **F（失败即缺席）。** 在 errors/ 的义务下，含失败集合 F 的静止终态，在 F 的波及集之外，与"从输入中去掉 F 中的根"的静态组装一致；F 的波及集之内，失败的 fiber 和依赖它的 fiber 都不活跃。这修正了 §1.3 指出的论文那句话：两种调度的差别是失败 fiber 的波及集。
-- **Live-loc（活性按闭包）。** 设 U 依赖闭且满足 `Bounded` 与秩。在**弱公平**的调度下，U 中每个 fiber 最终落定，并保持落定，直到下一个输入到达。
+- **C-loc（合流按闭包）。** 设 U 依赖闭，U 的组件满足 `Bounded`、秩与 `TotalProv`，并且 `Foot(U)` 中相遇的操作对都被 `Covers` 覆盖，两个终态在 U 上都没有失败。那么两次执行（相同输入）的静止终态，在 U 的 fiber 和 U 提供的键上 `AgreeL`，无论 U 外的插件是否失败、是否违反义务。这是假设—保证的形式，对外部只假设安全性质：外部在 `Foot(U)` 上的操作被覆盖，并且只通过声明的操作改动 U 的绑定。Abadi 与 Lamport 指出只有安全性的环境假设才能组合，seL4 的完整性也是这种主观形式：定理只对良构主体成立，其余主体任意。
+- **F（失败即缺席）。** 在 errors/ 的义务下，含失败集合 F 的静止终态，在 F 的波及集之外，与"从输入中去掉 F 中的根"的静态组装一致；F 的波及集之内，失败的 fiber 和依赖它的 fiber 都不活跃。这修正了 §1.3 指出的论文那句话：两种调度的差别是失败 fiber 的波及集。非形式的先例是构建工具的 keep-going：GNU make `-k` 的文档写"the target that failed, and those that depend on it, cannot be remade, the other prerequisites of these targets can be processed all the same"，Bazel、Nix 措辞相同，但都没有定理。
+- **Live-loc（活性按闭包）。** 设 U 依赖闭且满足 `Bounded` 与秩。分三层陈述：
+  1. 不需要公平性：任何执行中 U 的 fiber 走的步数有界；
+  2. 局部无死锁：U 中还有未落定的 fiber 时，某个 U 中 fiber 的生命周期动作可走，或者某个依赖 U 的外部 fiber 的退出动作可走；
+  3. 对每个 fiber 的每个生命周期动作加**弱公平**（TLA 的 WF），则 U 中每个 fiber 最终落定，并保持落定，直到下一个输入到达。
 - **Rec-loc（恢复按 fiber）。** `summary_recovery` 已经按 fiber 陈述，`Covers` 也是按键的；只剩 `Revertible` 要求所有操作 `WellBehaved`，可收窄到该 fiber 的撤销项所在键上的操作，以及与它们相遇的操作。
 
 ### 4.3 说明
 
 - C-loc 里 `Foot(U)` 必须包括 U 外的 fiber：U 外的插件在 U 提供的键上做操作，会改变 U 中 fiber 读到的值，这部分相遇检查省不掉。按依赖闭包取 U，按状态取的范围要大一些。
-- Live-loc 是唯一需要新成分的地方。没有公平性，一个无界的插件可以一直占住调度，U 中的 fiber 永远轮不到。这意味着 `Ext/ESR.v` "不需要公平性"的表述只对全局版本成立，对外表述时要分开说。
+- Live-loc 是唯一需要新成分的地方。没有公平性，一个无界的插件可以一直占住调度，U 中的 fiber 永远轮不到。van Glabbeek 与 Höfner 的 Cateline 例子（巴黎有人吃可颂，伦敦有两人无休止地互相打电话）正是这个情景。
+- **守卫让 U 外的依赖者能阻塞 U。** U 只对提供者与父封闭，U 中的提供者 u 卸载时却要等 U 外依赖它的 fiber o 先离开。这就是第 2 层要把"依赖 U 的外部 fiber 的退出动作"算进去的原因。在我们的规则下，o 的退路都有界：u 进入 Unloading 后 o 的 target 变了，`L-Divert o` 一直可走（`Calculus.v` 中 `LDivert` 只要求 target ≠ 视图）；撤销项有限；u 不可见期间 o 不能重新 `L-Begin`。所以按动作的弱公平就够了，不必要求 o 有界。惯性宿主是例外：那里 `L-Divert` 只能在当前迭代落地后发生，一个无界加载的 o 可以永远不离开。这时要么要求依赖 U 的外部 fiber 满足 `Bounded`，要么只陈述 U 不必卸载的输入。以上是推理所得，未证。终点合流 C-loc 只比较静止状态，不受这个问题影响。
+- **全局终止不是 lock-free。** 定理 73 说每个执行都有限，比 lock-free 强：后者允许无穷执行，只要总有某个调用完成。所以 `Ext/ESR.v`"不需要公平性"的确切含义是"所有执行都终止"，更接近整个系统的有界 wait-freedom。Live-loc 需要公平性，类似 starvation-freedom：wait-free 能不要公平性，是因为它只数进程自己的步；需要等别的 fiber，才需要公平性。
 - F 与 C-loc 的关系：F 可看作 C-loc 在"U = 失败集合的波及集之补"上的特例，再加上与静态组装的比较。
 - F 与监督者：`Ext/Supervisor.v` 的 `sup_rest_for_one` 已经说，在无失败的终态，声明的键都由 Active fiber 提供的 fiber 是 Active，所以重启一个提供者会把依赖者带回来，监督者不必点名。那是终点上"该回来的都回来了"；F 补的是另一半："不该受影响的从没受影响"，并且允许终态有失败。
 
@@ -152,11 +161,12 @@ L1 与 L4 合起来，才是构建系统最小性的完整对应物（第 8 节�
 
 把缺口一的终点读成静态的形式。记 `A(S)` 为组件集合 S 的静态组装（`Predict.v` 的终态 Active 集合与绑定）：
 
-- **M1（加入）。** 若 S ⊆ S'，且 S' ∖ S 的组件与 S 的组件没有 provision 冲突，则 `A(S)` 中 Active 的 fiber 在 `A(S')` 中仍是 Active，并且在 S' ∖ S 的波及集之外，两者的绑定相同。
-- **M2（移除）。** `A(S ∖ {P})` 等于 `A(S)` 去掉 P 的波及集中失去支持的 fiber，其余部分不变。
-- **M3（开放世界检查）。** S 通过检查，P 对照 S 的接口通过检查，则 S ∪ {P} 通过检查，且由 M1，S 原有的终态在 P 的波及集之外不变。`ProvCheck` 已经把 `TotalProv` 化成逐组件的检查，`Bounded` 本来是逐组件的；秩与 `Covers` 需要链接期检查，二者都可以只针对 P 涉及的键增量计算。
+- **M0（预测单调）。** `Predict.v` 的 `act` 对组件列表单调：L ⊆ L' 时 `act L j c` 蕴含 `act L' j c`。`act` 读成 Datalog 是 `active(c) :- ⋀_{k∈deps c} ∃c'. provides(c',k) ∧ active(c')`，全称量词只跑过规则自己声明的键，是一个正程序，所以**无条件**单调，有冲突也成立。
+- **M1（加入）。** 若 S ⊆ S'，且 S' ∖ S 的组件与 S 的组件没有 provision 冲突，则 `A(S)` 中 Active 的 fiber 在 `A(S')` 中仍是 Active，并且在 S' ∖ S 的波及集之外，两者的绑定相同。由 M0 加上无冲突时实际组装等于 `predict`（`predict_settled`）得到。
+- **M2（移除）。** 记影响集 Is(P,S) = {c | c 在 `A(S)` 中 Active，在 `A(S ∖ {P})` 中不 Active}，要证 `Is(P,S) ⊆ Cone(P)`，并且 `A(S ∖ {P})` 在 Is 之外与 `A(S)` 相同。这是 Abate 等（ESEM 2009）强依赖与影响集的对应物；他们对"每个含 p 的健康安装"量化，我们的组装唯一，量化退化成差。唯一提供者、`TotalProv` 下 Is 应等于波及集中原本 Active 的部分。
+- **M3（开放世界检查）。** 照 Cardelli 引理 5-11 的形状（POPL 1997）："S 检查通过，P 检查通过，S ⇔ P，则 S ∪ P 检查通过"，其中 ⇔ 是 P 声明的键与 S 的提供一致、二者的提供不相交；Cardelli 的导出不相交正是无提供冲突。再单独加上 Cardelli 没有的两条：S ∪ P 的组装在 P 的波及集之外等于 S 的组装（由 M1）；增量组装等于从头组装（由合流与静态组装）。OSGi Resolver 按构造保留已有连线，却不保证后一条，可作对照。`ProvCheck` 已经把 `TotalProv` 化成逐组件的检查，`Bounded` 本来是逐组件的；秩与 `Covers` 需要链接期检查，二者都可以只针对 P 涉及的键增量计算。
 
-冲突是 M1 唯一的例外，这条边界由此变得精确。keys/ 中冲突按优先级解析成值，那里 M1 换成"更高优先级的提供者只取代同名键上的低优先级者，波及集是后者的波及集"。
+非单调不在 `predict` 里，而在实际执行的组装里：核心中两个组件提供同一个键时，后提供者以 `EConflict` 失败，谁后提供取决于调度。这正是 CALM 所说"需要知道全体"的那一类非单调，冲突检查要知道全部提供者。冲突因此是 M1 唯一的例外，这条边界也由此变得精确。keys/ 中冲突按优先级解析成值，那是 CALM 意义上真正的"改主意"，应当单独写成一条撤回引理：更高优先级的提供者只取代同名键上的低优先级者，波及范围是被取代者的波及集。它不是削弱后的 M1。
 
 M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们强，因为它还排除了中途的扰动。
 
@@ -169,9 +179,9 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 
 | 步 | 内容 | 落点 | 依赖 |
 |---|---|---|---|
-| 1 | M1、M2（无 spawn） | 新文件 `theories/Locality.v`，建在 `Predict.v` 上 | — |
+| 1 | M0、M1、M2（无 spawn） | 新文件 `theories/Locality.v`，建在 `Predict.v` 上 | — |
 | 2 | L1：静止起点、无 `O-React` | 同上；复用 `Structured.v` 的 `target_shape` 与 `Ordering.v` | 波及集的定义 |
-| 3 | L2、L3 | 同上 | L1 |
+| 3 | L2、L3、L5 | 同上 | L1 |
 | 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 同上；后半即 incremental 课题 D 第 2 条 | L1 |
 | 4 | L1 推广到 spawn、反应作为输入 | 同上，接 `ReactConf.v` | L1 |
 | 5 | C-loc、F | C-loc 在核心；F 在 `errors/` | L1、M2 |
@@ -186,7 +196,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 
 ## 8. 与已有调研的关系
 
-这个缺口在 11-25 的调研里已经发现了一半，当时没有往下做。下面按报告列出对应关系，以及它们对本文陈述的影响。
+这个缺口在 11-25 的调研里已经发现了一半，当时没有往下做。下面按报告列出对应关系，以及它们对本文陈述的影响。12-11 针对本文又做了一轮调研，结论与文献表见 [research/locality.md](../research/locality.md)，上文各节已按它修改：L1 的措辞与 L5、L4 超出先例的一点、L2 的证法、C-loc 的假设—保证形式、Live-loc 的三层与守卫带来的阻塞、M0 与影响集、M3 照 Cardelli、Kramer–Magee 的改正。
 
 ### 8.1 增量计算与构建系统（[research/incremental.md](../research/incremental.md)）
 
@@ -197,7 +207,8 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 
 ### 8.2 动态组件与 DSU（[research/components-dsu.md](../research/components-dsu.md)）
 
-- **quiescence 与 tranquility 讲的是时机，不是范围。** Kramer–Magee 要求被改的节点及所有可能向它发起事务的节点都被动化，代价是"被动化的范围大，打扰正常运行"；Vandewoude 等的 tranquility 把条件缩到直接邻居，以降低扰动。两者都是"某一刻能否安全动手"的前提（报告问题 4），都不陈述动手之后扰动到哪里为止。
+- **quiescence 与 tranquility 主要讲时机。** Kramer–Magee 要求被改的节点及所有可能向它发起事务的节点都被动化；Vandewoude 等批评这样"被动化的范围大，打扰正常运行"，tranquility 把条件缩到直接邻居，以降低扰动。两者都是"某一刻能否安全动手"的前提（报告问题 4）。
+- **改正。** 读了原文才知道，Kramer–Magee 其实说了扰动到哪里：摘要要求"cause no disturbance to the unaffected part of the operational system"，§II.A 要求管理系统从变更说明确定"a minimal set of nodes which are affected by the change. The rest of the system should be able to continue its execution normally"，并按连接图静态构造出这个集合（CPS）。但这是设计目标加一个构造，没有关于执行的定理，"最小"也没有证明。上面"代价是被动化的范围大"一句，components-dsu.md 1.1 节把它写成了 Kramer–Magee 的自述，实际是 Vandewoude 等的批评。详见 [research/locality.md](../research/locality.md) 第 1.2 节。
 - **对本文的意义。** DSU 文献把"低扰动"当作设计目标，却把它放在动手的前提里；L1 把它变成关于执行的定理。报告的对照表里 tranquility 一行记为"无对应，也不应该有"：把守卫放宽到只看局部，依赖者会看到被拆了一半的服务。L1 不需要那种放宽，波及集内照旧整体卸载，波及集外本来就不动。这是 L1 可以对外主张为新结果的依据之一。
 - 报告同一问题还说明 BGP13、Aeolus 都按计划执行或只问可达性，不讨论任意执行的汇合，所以也没有范围性质。
 

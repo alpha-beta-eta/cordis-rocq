@@ -21,6 +21,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | [isolation.md](isolation.md) 载荷的运行时隔离(2026-12-01,回答 EDSL.md 第 11 节待定问题 5) | 能按载荷隔离的只有同线程的 Compartment(SES、LavaMoat)和"每个载荷一个 Worker 加权限模型";`vm` 不是安全机制,ShadowRealm 仍在 Stage 2.7。推荐:lint 保留为纪律的定义,先加 `module.registerHooks` 模块闸门(实测有效,`process.getBuiltinModule` 可绕过),再在测试进程里试 SES 能否与宿主共存。 |
 | [recheck.md](recheck.md) 复核(2026-11-30) | 冻结读取的贡献服务对依赖者不再是共享可变状态,所以提前截断、就地重绑、局部回卷的主要障碍对这类服务不成立;守卫可能只需管 `UProv`(推测)。收窄 `Hind` 宜先做 `RevAfter` 一路。 |
 | [verification.md](verification.md) 验证与测试 | lockstep 模型测试适合测**运行时**,不适合测插件:插件是不透明的 TS,所以 checker 现有的自身比较判据要保留。合流定理保证无失败时落定状态唯一,因此抽取出的 `step` 在"落定"这个粒度上可以直接当 oracle。证明 Cordis 精化演算有四档路线,Iris 一档没有现成地基。 |
+| [locality.md](locality.md) 波及范围(2026-12-11,对照 docs/LOCALITY.md) | 没有找到 L1 式的定理:Kramer–Magee 把"不打扰未受影响的部分"写成设计目标而未证明,Hammer 证了范围给定时的不可观察,pluto 的最小性只对一个算法成立;"至多一次"的先例都靠调度器。`act` 无条件单调,冲突例外在实际组装。局部活性需要按动作的弱公平(守卫让 U 外的依赖者能阻塞 U)。另改正 components-dsu.md 对 Kramer–Magee 的一处转述。 |
 
 ## 现状(2026-11-30 核对;第一、二梯队状态 12-01 更新,第三梯队 12-02)
 
