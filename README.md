@@ -122,6 +122,7 @@ sh build.sh
 | `ReachState.v` | docs/LOCALITY.md L2, L3: along the same runs, bindings owned outside the reach keep pid and owner, keys no component reachable from the reach declares keep their bindings exactly, and each outside fiber's contribution to the termination measure is frozen, so every step is paid for by the reach (`state_frame`, `measure_frame`, `reach_L2_L3`) |
 | `ReachTight.v` | docs/LOCALITY.md L5: after a restart at a settled state, every Active fiber of the actual reach (read off bindings and parents, inside L1's reach) moves in every lifecycle run that ends quiet; the guard `held` is what pins a provider under a dependent that does not move (`reach_L5`, `cone_actual_in`) |
 | `ReachOnce.v` | docs/LOCALITY.md L4: after one input at a settled state, with no spawn in component bodies, every fiber name performs `L-Begin` at most once in any lifecycle run, under any schedule; failures allowed. Before the input fiber begins again nothing else can begin; after, nothing can leave (`reach_L4`) |
+| `ReachReact.v` | docs/LOCALITY.md §7 step 4: L1 with reactions anywhere in the run, each counted as an input whose reach is its handler's; outside the reach a fiber keeps its record up to reaction spawn items on an Active undo list, keeps its target, and has no lifecycle rule (`reach_L1_react`, `reach_react`) |
 | `TwoPhase.v` | a runtime that prepares an operation and later commits it, landing (`L-Step`) or aborting (`L-Divert`), simulates the calculus, so the summary theorem's safety, liveness and recovery tiers hold of it (`rstep_sim`, `rrun_reachable`, `rt_wf`, `rt_live`, `rt_recovery`) |
 | `NoMigration.v` | when a provision is withdrawn its state is back at its initial value, for services with state-independent inverses (`UniformInv`) and the confluence tier's `RevAfter`, and complete provision: unloading leaves nothing to migrate (without these, e.g. for the variable store, it fails) (`OpSrc`, `acc_step`, `withdraw_no_items`, `withdraw_initial`) |
 | `Services/Tiers.v` | the two tiers on three services: registry, listeners, a variable store |
@@ -186,6 +187,7 @@ sh build.sh
 | Outside the reach bindings keep pid and owner, undeclared keys keep their values, and the termination measure is frozen | `ReachState.v`: `state_frame`, `measure_frame`, `reach_L2_L3` |
 | After a restart every Active fiber of the actual reach moves before quiescence | `ReachTight.v`: `reach_L5`, `cone_actual_in` |
 | After one input, without spawn, each fiber begins at most once, under any schedule | `ReachOnce.v`: `reach_L4` |
+| Reactions during the run move only their handlers' reach; the reacting fiber stays Active with the same view | `ReachReact.v`: `reach_L1_react`, `reach_react` |
 | Reluctant optional references are not confluent | `Ext/Reluctant.v`: `reluctant_not_confluent` |
 | Causal consistency: rewriting by independent swaps and inverse cancellations keeps the end ≃ | `Reversible.v`: `rews_cofinal`, `omission_lpu` |
 | A two-phase runtime (land or abort) simulates the calculus | `TwoPhase.v`: `rstep_sim`, `rt_wf`, `rt_live`, `rt_recovery` |
