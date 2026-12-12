@@ -76,6 +76,8 @@ theories/ReactTwo.v
 theories/ReactRace.v
 theories/ReachTwice.v
 theories/ReachExists.v
+theories/Subst.v
+theories/Examples/SubstOn.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v

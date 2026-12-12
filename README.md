@@ -31,8 +31,10 @@ of dsh plugins; plugins' business logic is out of scope.
   a schedule that restarts everything satisfies it; the summary theorem's hypotheses are global. Proposed: a run
   steps only fibers in the input's cone, guarantees per dependency-closed set, failure as absence, monotonicity.
 - [docs/PROPERTIES.md](docs/PROPERTIES.md): big properties missing besides safety, liveness, recovery and
-  confluence and besides locality (design, nothing proved yet): substitutability of equivalent plugins, glitch
-  freedom, event delivery, state kept across reloads; plus two corollaries of existing theorems.
+  confluence and besides locality: substitutability of equivalent plugins, glitch freedom, event delivery,
+  state kept across reloads; plus two corollaries of existing theorems. A first version of substitutability is
+  formalized in `theories/Subst.v`: two catalogs related row by row, with bodies of one shape whose operations no
+  observer tells apart, run every execution in lockstep; the rest is design.
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
   which the core never imports): optional dependencies (formalized: rules, correspondence with the
   core, safety, no deadlock, recovery, termination, confluence with spawn and under orchestration), orchestrator obligations (with supervisors as a kind of orchestrator) and intersection lifetimes (formalized).
