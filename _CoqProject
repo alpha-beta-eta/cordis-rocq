@@ -73,6 +73,7 @@ theories/RecoveryLoc.v
 theories/OpenWorld.v
 theories/ReactTwo.v
 theories/ReactRace.v
+theories/ReachTwice.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v
