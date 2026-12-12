@@ -66,6 +66,7 @@ theories/Ext/ProjEpisode.v
 theories/ReactConf.v
 theories/ReactSurv.v
 theories/ClosureProj.v
+theories/LiveLoc.v
 theories/RecoveryLoc.v
 theories/OpenWorld.v
 theories/ReactTwo.v

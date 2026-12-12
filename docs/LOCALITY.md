@@ -170,7 +170,7 @@ L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定�
   3. 对每个 fiber 的每个生命周期动作加**弱公平**（TLA 的 WF），则 U 中每个 fiber 最终落定，并保持落定，直到下一个输入到达。
 - **Rec-loc（恢复按 fiber）。** `summary_recovery` 已经按 fiber 陈述，`Covers` 也是按键的；只剩 `Revertible` 要求所有操作 `WellBehaved`，可收窄到该 fiber 的撤销项所在键上的操作，以及与它们相遇的操作。
 
-**状态（2026-12-12）。** F、C-loc 与 Rec-loc 都已证，都在核心里，不用公理：
+**状态（2026-12-12）。** F、C-loc、Rec-loc 与 Live-loc 都已证，都在核心里，不用公理。Live-loc 的第 2、3 层比原陈述窄，见下：
 
 - **F**，`theories/FailAbsent.v`。在落定状态上允许失败时，没有失败的 fiber 是否 Active，恰好由 `predict` 对"有未失败 fiber 的组件"的列表给出（`live_comps`、`predict_failed`）：失败的 fiber 像从没插入过一样被略去。由此：
   - `fail_absent`：含失败的落定状态，与任何一个组件恰为未失败组件、并且没有失败的落定状态，在活跃与否上一致。后者就是"去掉失败的根"的静态组装。
@@ -186,6 +186,11 @@ C-loc 原陈述有一处要改。它让 U 外的 fiber 在 `Foot(U)` 上做操�
 
 - **Rec-loc**，`theories/RecoveryLoc.v`。取 fiber n，它的组件为 cn，再取一个可判定的键集 kn，包含 cn 可能做操作的每个键。对服务只要求两条：kn 中的键上，任何组件可能做的操作都 `WellBehaved`；cn 的操作，与提供的键和 cn 不相交的组件在同一个键上的操作，在不同令牌下 revert-independent（`CoversN`）。结论与 `summary_recovery` 相同（`summary_recovery_loc`），并且在 kn 之外，真实存储与影子存储逐字相等，不只是 ≃（`recovery_loc_from_init`）。原因是 n 从不在 kn 之外做操作，撤回它的贡献不会让两边在那里出现差别，那里的操作也就不必尊重 ≃。不变式 `RL` 是在 `Recovery.R` 上加这条相等。
   n 的组件作为执行上的不变式出现（`CI`）。n 在终态仍然存在时（失败、被重置，或卸载后等待移除），由 `recovery_loc_present` 推出；n 已被移除时要作为前提给出（`Along CI`），因为终态已不记得 n 的组件。原陈述说收窄到"该 fiber 的撤销项所在键上的操作"；撤销项随执行变化，这里取它的静态上界，即 cn 可能操作的键。`RecoveryDep.v` 是另一个方向的收窄：它去掉依赖者对提供者的那一类操作对。两者可以合并，未做。
+
+- **Live-loc**，`theories/LiveLoc.v`。U 对提供者、共同提供者封闭，对 spawn 双向封闭，与 `closure_state` 相同，但不要 `Foot(U) ⊆ U`。`Bounded` 与秩只对 U 要求。三层分别是：
+  1. `finitely_many_U`：任何一条生命周期执行（允许停顿）中，U 的 fiber 只走有限步，不需要公平性，U 外的 fiber 可以一直走。度量是 `Termination.v` 的度量，取在投影 `proj` 上、程序换成 `progU`。U 的 fiber 走一步，投影跟着走一步（`sim_step`），度量按字典序下降；U 外的 fiber 走一步，投影只在绑定的值上变（`ExtV`），度量不读这些值，所以不变。C-loc 要 `Foot(U) ⊆ U` 是因为它比较值；这里只数步数，用不到。
+  2. `local_progress`：对任何向上封闭的组件集 P（依赖 P 的键的组件、P 能创建的组件都在 P 中），P 要么落定，要么 P 中某个 fiber 有生命周期动作可走。证明直接用 `quiet_settled_on`，在 P 上判定"有没有可走的动作"。这比原陈述窄：原陈述只要 U 向下封闭，阻塞 U 的外部依赖者只需走一步退出动作。但外部依赖者 o 进入 Unloading 后，它的撤销还可能等 o 自己的依赖者，这条链一直往上走，出了 U 的义务能管的范围，所以这里把整个上方算进 P。
+  3. `eventually_settled`：U 两个方向都封闭（再加向上封闭）时，在对 U 公平的调度下（`FairU`：U 的某个 fiber 有动作可走时，U 的某个 fiber 之后会走一步），U 在某个时刻落定，不论 U 外怎么运行。度量与第 1 层相同：每次 U 走一步度量下降，度量是良基的。`FairU` 是对 U 整体的公平，不是按动作的弱公平。要从后者推出前者，需要证明 U 外的一步不会关掉 U 已经可走的动作；这一条没有证。原陈述中的"保持落定，直到下一个输入到达"也没有证。
 
 还没有做的：
 
@@ -252,7 +257,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 前半 `theories/ReachOnce.v`：**已完成**（无 spawn，允许失败，第 3.2 节末）；后半未做，即 incremental 课题 D 第 2 条 | L1 |
 | 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2–L5 在含反应的执行上未做 | L1 |
 | 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：活跃部分 `theories/ClosureLoc.v`，服务状态部分 `theories/ClosureProj.v`，**已完成**；陈述改为 `Foot(U) ⊆ U`，U 对 spawn 双向封闭（第 4.2 节末）；终态落定由静止与 Up 上的秩推出（`closure_quiet`） | L1、M2 |
-| 6 | Live-loc | 需要先定义公平调度 | C-loc |
+| 6 | Live-loc | `theories/LiveLoc.v`：**已完成**，第 2、3 层比原陈述窄（第 4.2 节末）：局部无死锁对向上封闭的集合陈述，落定假设对 U 整体公平 | C-loc |
 | 7 | Rec-loc、M3 | Rec-loc：`theories/RecoveryLoc.v`；M3：`theories/OpenWorld.v`。**已完成**（第 4.2 节末、第 5 节末） | — |
 
 其余事项：
