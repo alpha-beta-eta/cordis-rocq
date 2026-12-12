@@ -128,12 +128,17 @@ L2、L3、L5 随后也已证，不用公理，形式与上面的陈述有出入�
 - **L3**，`measure_frame`。形式化的终止度量（`Termination.Phi`）按秩做字典序，不是步数，所以没有可以"在波及集上求和"的数值界。证出的是度量形式：波及集外每个 fiber 对度量的贡献（`contrib`）在整段执行中不变；而每一步都在走步 fiber 的秩上降低度量（`phi_drop`），走步者在波及集内（`run_steps_inside`）。所以执行的长度只由波及集支付。数值界要先给核心一个按步计数的终止证明，留作以后。
 - **L5**，`theories/ReachTight.v` 的 `reach_L5`。紧性对静态波及集不成立："可能提供"与"可能 spawn"会把实际不受影响的 fiber 也算进来，例如只声明了某键、却没有提供它的组件的依赖者。所以 L5 针对**实际波及集** `ConeA`：从 γ₀ 的绑定与父子关系读出，含被重启的 fiber、依赖它们所绑定的键的 fiber、以及它们的子。定理是：重启之后，任何一段走到静止的生命周期执行，都不可能让 `ConeA` 中原本 Active 的 fiber 的记录始终不变。`cone_actual_in` 说 `ConeA` 包含于 L1 的静态波及集，两者的差恰好是"被绑定"与"可能提供"的差。L5 不需要 `TotalProv`，需要的是秩的良基性（`quiet_settled` 要用）。
 - L5 的证明是对 `ConeA` 归纳。依赖者若始终不动，它仍解析着提供者的 provision，守卫 `held` 拦下提供者的每一个撤销，提供者卸载不完；子 fiber 若始终不动，父既不能不改动它就退役它，也不能在它还在时撤销 spawn。静止状态是落定的，卸载中或已撤除的 fiber 不落定，所以提供者（父）从没离开，也始终不动，与归纳假设矛盾。第 3.3 节担心的守卫在这里正是证明的关键。
+- **含反应的 L2、L3、L5**。执行中可以夹着任意反应，波及集用 `ReachReact.ConeR`。
+  - L2：`theories/ReachStateR.v` 的 `state_frame_react`、`reach_L2_L3_react`，两条与上面相同，只是"从波及集出发可达"换成经 spawn 与反应可达，起点还包括发生了的反应的处理组件（`ReachDeclR`）。
+  - L3：`measure_frame_react`。波及集外、并且没有发生过反应的 fiber，对度量的贡献不变。发生过反应的不行：反应在它的撤销列表上压入 spawn 项，这一项计入度量。反应会抬高度量，所以含反应的执行谈不上"由谁支付"，这里只说度量在哪里不动。不变式 `SInvR` 是 `RRInv` 加上 `SInv` 的各条，另加一条：波及集外、没有发生过反应的 fiber，记录完全不变。
+  - L5：`theories/ReachTightR.v` 的 `reach_L5_react`。反应不算移动：它只把 spawn 项压到一个 Active、未撤除的 fiber 上，视图不变，所以它解析的东西不变，也不碰别的已有 fiber。于是陈述为：任何一段走到静止、夹着生命周期步与反应的执行，都不可能让 `ConeA` 中原本 Active 的 fiber 始终 `Grown` 于它在 γ₀ 的记录（`GRun`）。没有反应时 `Grown` 退化为相等，所以它比 `reach_L5` 还强。证明与 `reach_L5` 相同，"钉住"引理多处理一种步：反应只发生在 Active、未撤除的 fiber 上，已经离开的提供者不会因反应回到原样。
+  - L4 没有做：它只对无 spawn 的组件体证过，而反应本身就会创建子 fiber，上一条说的 spawn 的问题照样存在。
 
 - **L4**，`theories/ReachOnce.v` 的 `reach_L4`，无 spawn（组件体中没有 `spawn`），失败允许。从落定的 γ₀ 出发，施加一个输入（插入、撤除、强制重启或复位）得到 γ₁，此后任何一段生命周期执行中，每个 fiber 名至多 `L-Begin` 一次。不限于波及集：波及集外的 fiber 由 L1 根本不走步。定理对所有调度成立，不需要调度器排序，也不需要 `TotalProv`。
 - L4 的证明以 n₀ 自己的 `L-Begin` 为界分两段。之前是下行段（不变式 `DInv`）：没有 fiber 在加载，没有 fiber 变为 Active，所以可见绑定只减不增；n₀ 以外空闲或卸载中的 fiber 都没有 target，因而谁也不能 `L-Begin`。一个"在下行"的 fiber（卸载中、Active 而无 target、或已撤除）总有一个秩更低的原因：n₀ 或另一个在下行的 fiber，它仍持有对这个 fiber 的撤销项，即这个 fiber 解析着的 provision，或它的 spawn（`cause`）。n₀ 回到 Inactive 时撤销列表为空，对秩归纳得没有别的 fiber 在下行（`no_down`），所以 n₀ 开始加载时其余部分都已落定。之后是上行段（不变式 `UInv`）：每个 Active 或 Loading 的 fiber 的 target 都等于它的视图，`L-Leave` 与 `L-Divert` 都不适用；Active 的拥有者走不了步，可见绑定一直可见；加载失败只会停在带错误的 Inactive，不会回到可开始的 `Inactive None`。所以开始过的 fiber 不会再开始。
 - spawn 为什么要排除：两个组件若都可能 spawn 同一个键的提供者，一个失败撤回后另一个可以 spawn 新的提供者，依赖者就对着新的子 fiber 再开始一次。这是推理所得的形状，还没有在 Rocq 中写成反例；含 spawn 时 L4 要按规范名（`SpawnConf.CN`）重新陈述，并另加条件。
 
-还没有做的：起点不落定（多输入在途）、执行中途的其他编排输入（插入、撤除、重启、重置；反应已做）、L2、L3、L5、L4 在含反应的执行上的版本、L3 的数值界、L4 的含 spawn 版本与多输入部分。
+还没有做的：起点不落定（多输入在途）、执行中途的其他编排输入（插入、撤除、重启、重置；反应已做）、L4 在含反应的执行上的版本、L3 的数值界、L4 的含 spawn 版本与多输入部分。
 
 ### 3.3 为什么应当成立
 
@@ -251,7 +256,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 2 | L1：落定起点、无 `O-React`，含 spawn | `theories/Reach.v`，建在 `Termination.v` 的 `lstep_effects` 上：**已完成**（第 3.2 节末） | 波及集的定义 |
 | 3 | L2、L3、L5 | `theories/ReachState.v`（L2、L3）、`theories/ReachTight.v`（L5）：**已完成**（第 3.2 节末）；L3 只有度量形式，L5 针对实际波及集 | L1 |
 | 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 前半 `theories/ReachOnce.v`：**已完成**（无 spawn，允许失败，第 3.2 节末）；后半未做，即 incremental 课题 D 第 2 条 | L1 |
-| 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2–L5 在含反应的执行上未做 | L1 |
+| 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2、L3 在 `theories/ReachStateR.v`，L5 在 `theories/ReachTightR.v`，**已完成**（L3 只对没有发生反应的 fiber）；L4 未做 | L1 |
 | 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：活跃部分 `theories/ClosureLoc.v`，服务状态部分 `theories/ClosureProj.v`，**已完成**；陈述改为 `Foot(U) ⊆ U`，U 对 spawn 双向封闭（第 4.2 节末）；终态落定由静止与 Up 上的秩推出（`closure_quiet`） | L1、M2 |
 | 6 | Live-loc | `theories/LiveLoc.v`：**已完成**，第 2、3 层比原陈述窄（第 4.2 节末）：局部无死锁对向上封闭的集合陈述，落定要求 U 两个方向都封闭，在按动作的弱公平下成立 | C-loc |
 | 7 | Rec-loc、M3 | Rec-loc：`theories/RecoveryLoc.v`；M3：`theories/OpenWorld.v`。**已完成**（第 4.2 节末、第 5 节末） | — |
