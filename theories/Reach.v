@@ -40,9 +40,9 @@
     [FeedsS]. It disposes only its own children, and a child of a
     reached fiber is reached.
 
-    Out of scope here (LOCALITY.md §3.4): reactions ([OReact]) and other
-    orchestration steps during the run, and starts that are not
-    settled. *)
+    Out of scope here (LOCALITY.md §3.4): reactions ([OReact]) during the
+    run are in [ReachReact.v]; other orchestration steps during the run,
+    and starts that are not settled, in [ReachMulti.v]. *)
 
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
