@@ -13,7 +13,10 @@
       behaved ([HwbL]);
     - an operation of [cn] at a key is revert-independent of the
       operations at that key of every component whose provided keys are
-      disjoint from [cn]'s ([HindL]).
+      disjoint from [cn]'s ([HindL]), except when [cn] declares the key
+      and the other component provides it. Those pairs never meet, as in
+      [RecoveryDep.v]: [n] would resolve a provision of a Loading fiber
+      ([LoadFree], carried along the execution) or of a held one.
 
     Outside [kn] the store and the shadow store are equal, not merely
     equivalent: [n] never operates there, so nothing withdrawn from it
@@ -27,7 +30,7 @@
 
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Summary.
-From Cordis Require ReactSurv Dynamic.
+From Cordis Require ReactSurv Dynamic RecoveryDep.
 Import ListNotations.
 
 Section RecoveryLoc.
@@ -52,7 +55,9 @@ Section RecoveryLoc.
   Local Notation Prov := (Prov Σ prog).
   Local Notation cbody c := (body Σ (prog c)).
   Local Notation cprovs c := (provs Σ (prog c)).
+  Local Notation cdeps c := (deps Σ (prog c)).
   Local Notation OpAt := (OpAt Σ).
+  Local Notation LoadFree := (RecoveryDep.LoadFree Σ).
   Local Notation pacc := (pacc Σ).
   Local Notation pend_list := (pend_list K_eq_dec Σ).
   Local Notation apply_all := (apply_all Σ).
@@ -71,7 +76,8 @@ Section RecoveryLoc.
   Hypothesis HwbL : forall k a t c, kn k = true -> OpAt k a (cbody c) -> WellBehaved (Σ := Σ) a t.
   Hypothesis HindL : forall k a b ta tb c',
     OpAt k a (cbody cn) -> OpAt k b (cbody c') ->
-    (forall k', In k' (cprovs cn) -> ~ In k' (cprovs c')) -> ta <> tb ->
+    (forall k', In k' (cprovs cn) -> ~ In k' (cprovs c')) ->
+    ~ (In k (cdeps cn) /\ In k (cprovs c')) -> ta <> tb ->
     RevertIndep (Σ := Σ) a ta b tb.
 
   (** The fiber [n], when present, is of component [cn]. *)
@@ -116,34 +122,68 @@ Section RecoveryLoc.
     exact (disjoint_overlaps K_eq_dec _ _ D).
   Qed.
 
-  Lemma shift_ok_loc (γ : State) : WF γ -> Prov γ -> CI γ -> ShiftOK K_eq_dec Σ prog n γ.
+  Lemma shift_ok_loc (γ : State) :
+    WF γ -> Prov γ -> CI γ -> LoadFree γ -> ShiftOK K_eq_dec Σ prog n γ.
   Proof.
-    intros W PV HC x f k a κ acc w b fn t ai Hx Hl Hxn _ Hn _ Hai Ht.
+    intros W PV HC LF x f k a κ acc w b fn t ai Hx Hl Hxn Hob Hn (g & Hit) Hai Ht.
     pose proof (loading_op Σ prog γ x f k a κ acc w PV Hx Hl) as Ha.
     pose proof (disjoint_n γ x fn f W HC Hxn Hn Hx) as D.
-    rewrite (HC fn Hn) in Hai.
-    apply (HindL k ai a t (next γ) (fcomp f) Hai Ha D); lia.
+    destruct (RecoveryDep.in_dec_K K_eq_dec k (cdeps (fcomp fn))) as [Hd|Hd];
+      [destruct (RecoveryDep.in_dec_K K_eq_dec k (cprovs (fcomp f))) as [Hp|Hp]|].
+    - (* [n] declares [k] and [x] provides it: [n] would resolve a
+         provision of the Loading [x], which [LoadFree] rules out. *)
+      exfalso.
+      pose proof (op_binding_spec K_eq_dec Σ prog γ x f k w b Hob) as Hb.
+      destruct (RecoveryDep.owner_unique K_eq_dec Σ prog γ x f k b W Hx Hp Hb) as [_ Hu].
+      rewrite Hl in Hu.
+      pose proof (RecoveryDep.acc_installed Σ _ _ Hit) as Hi.
+      exact (LF x f _ acc w k (pid b) n fn Hx Hl Hu (fun E => Hxn (eq_sym E)) Hn
+               (RecoveryDep.resolves_bound K_eq_dec Σ prog γ n fn k b W Hn Hi Hd Hb)).
+    - rewrite (HC fn Hn) in Hai, Hd.
+      apply (HindL k ai a t (next γ) (fcomp f) Hai Ha D); [tauto | lia].
+    - rewrite (HC fn Hn) in Hai, Hd.
+      apply (HindL k ai a t (next γ) (fcomp f) Hai Ha D); [tauto | lia].
   Qed.
 
   Lemma comm_ok_loc (γ : State) : WF γ -> CI γ -> CommOK Σ prog n γ.
   Proof.
-    intros W HC x f k p t h acc w z fn ti ai bop Hx _ Hxn _ _ Hn _ Hai Hb Hne.
+    intros W HC x f k p t h acc w z fn ti ai bop Hx Hl Hxn Hh (bb & Hbb & Hpb) Hn (g & Hit) Hai Hb Hne.
     pose proof (disjoint_n γ x fn f W HC Hxn Hn Hx) as D.
-    rewrite (HC fn Hn) in Hai.
-    exact (HindL k ai bop ti t (fcomp f) Hai Hb D Hne).
+    destruct (RecoveryDep.in_dec_K K_eq_dec k (cdeps (fcomp fn))) as [Hd|Hd];
+      [destruct (RecoveryDep.in_dec_K K_eq_dec k (cprovs (fcomp f))) as [Hp|Hp]|].
+    - (* [n] declares [k] and [x] provides it: [n] relies on [x]'s
+         provision, so [x] is held and cannot undo. *)
+      exfalso.
+      destruct (RecoveryDep.owner_unique K_eq_dec Σ prog γ x f k bb W Hx Hp Hbb) as [_ Hu].
+      rewrite Hl, Hpb in Hu.
+      pose proof (RecoveryDep.acc_installed Σ _ _ Hit) as Hi.
+      pose proof (RecoveryDep.resolves_bound K_eq_dec Σ prog γ n fn k bb W Hn Hi Hd Hbb) as Hin.
+      rewrite Hpb in Hin.
+      assert (Hr : relied Σ γ x p = true).
+      { unfold relied; apply existsb_exists; exists n; split; [exact (in_names K_eq_dec Σ prog γ n fn W Hn)|].
+        apply andb_true_iff; split; [apply negb_true_iff, Nat.eqb_neq; exact (fun E => Hxn (eq_sym E))|].
+        unfold resolves; rewrite Hn, Hi; cbn.
+        apply existsb_exists; exists (k, p); split; [exact Hin | apply Nat.eqb_refl]. }
+      assert (Hh' : held Σ γ x (UOp Σ k p t h :: acc) = true).
+      { unfold held; apply existsb_exists; exists (UProv Σ k p); split; [exact Hu | exact Hr]. }
+      congruence.
+    - rewrite (HC fn Hn) in Hai, Hd.
+      exact (HindL k ai bop ti t (fcomp f) Hai Hb D ltac:(tauto) Hne).
+    - rewrite (HC fn Hn) in Hai, Hd.
+      exact (HindL k ai bop ti t (fcomp f) Hai Hb D ltac:(tauto) Hne).
   Qed.
 
   Lemma pend_shift_loc (γ : State) x f k a κ acc w b :
-    WF γ -> Prov γ -> CI γ -> fibers γ x = Some f -> life f = Loading Σ (POp k a κ) acc w ->
+    WF γ -> Prov γ -> CI γ -> LoadFree γ -> fibers γ x = Some f -> life f = Loading Σ (POp k a κ) acc w ->
     x <> n -> op_binding K_eq_dec Σ prog γ x f k w = Some b ->
     forall g, In g (pend_list k (pid b) (pacc γ n)) ->
       respects (Σ := Σ) g /\
       forall y, shifted (Σ := Σ) g (run a (next γ) y) (run a (next γ) (g y)).
   Proof.
-    intros W PV HC Hx Hl Hxn Hob g Hin.
+    intros W PV HC LF Hx Hl Hxn Hob g Hin.
     split; [exact (pend_respects_loc γ k (pid b) g PV HC Hin)|].
     destruct (pend_good K_eq_dec Σ prog n γ k (pid b) g PV Hin) as (fn & t & ai & Hn & Hit & Ht & Hai & Hy).
-    pose proof (shift_ok_loc γ W PV HC x f k a κ acc w b fn t ai Hx Hl Hxn Hob Hn
+    pose proof (shift_ok_loc γ W PV HC LF x f k a κ acc w b fn t ai Hx Hl Hxn Hob Hn
                   (ex_intro _ g Hit) Hai Ht) as HRI.
     exact (proj1 (HRI g Hy)).
   Qed.
@@ -247,10 +287,10 @@ Section RecoveryLoc.
 
   (** ** A Loading step *)
   Lemma RL_load (γ : State) x f P acc w σ :
-    WF γ -> Prov γ -> CI γ -> RL γ σ -> fibers γ x = Some f -> life f = Loading Σ P acc w ->
+    WF γ -> Prov γ -> CI γ -> LoadFree γ -> RL γ σ -> fibers γ x = Some f -> life f = Loading Σ P acc w ->
     RL (load_step K_eq_dec Σ prog γ x f P acc w) (shadow_apply (event_load K_eq_dec Σ prog γ x f P w) σ).
   Proof.
-    intros W PV HC HR Hx Hl.
+    intros W PV HC LF HR Hx Hl.
     assert (Hpx : pacc γ x = acc) by (unfold Recovery.pacc; rewrite Hx, Hl; reflexivity).
     assert (Hkeep : forall γ1 (l : Life),
               (forall k, binds γ1 k = binds γ k) -> fibers γ1 = fibers γ ->
@@ -299,7 +339,7 @@ Section RecoveryLoc.
         destruct (kn k) eqn:Ek.
         * (* where [n] may operate: as in [Recovery] *)
           pose proof (shifted_all Σ a (next γ) (pend_list k (pid b) (pacc γ n))
-                        (pend_shift_loc γ x f k a κ acc w b W PV HC Hx Hl Hxn Hob) (bst b)) as Hsh.
+                        (pend_shift_loc γ x f k a κ acc w b W PV HC LF Hx Hl Hxn Hob) (bst b)) as Hsh.
           pose proof (wb_respects a (next γ) (HwbL k a (next γ) (fcomp f) Ek Ha) _ _ HRk) as Hres.
           destruct (run a (next γ) (bst b)) as [[[s' h] o]|] eqn:Hrun.
           -- destruct (run a (next γ) (apply_all (pend_list k (pid b) (pacc γ n)) (bst b)))
@@ -493,10 +533,10 @@ Section RecoveryLoc.
 
   (** ** Every step preserves the invariant *)
   Theorem RL_step (γ γ' : State) ℓ σ :
-    WF γ -> Prov γ -> CI γ -> RL γ σ -> step γ ℓ = Some γ' ->
+    WF γ -> Prov γ -> CI γ -> LoadFree γ -> RL γ σ -> step γ ℓ = Some γ' ->
     RL γ' (shadow_apply (event K_eq_dec Σ prog γ ℓ) σ).
   Proof.
-    intros W PV HC HR H.
+    intros W PV HC LF HR H.
     assert (Keep : forall γ1 x f (l : Life),
               fibers γ x = Some f -> fibers γ1 = fibers γ ->
               (forall k, binds γ1 k = binds γ k) -> acc_of l = acc_of (life f) ->
@@ -607,15 +647,17 @@ Section RecoveryLoc.
            end.
 
   Theorem recovery_loc (γ : State) ls σ γ' σ' :
-    WF γ -> Prov γ -> RL γ σ -> Along CI γ ls ->
+    WF γ -> Prov γ -> LoadFree γ -> RL γ σ -> Along CI γ ls ->
     shadow_run K_eq_dec Σ prog n γ ls σ = Some (γ', σ') ->
-    WF γ' /\ Prov γ' /\ RL γ' σ'.
+    WF γ' /\ Prov γ' /\ LoadFree γ' /\ RL γ' σ'.
   Proof.
-    revert γ σ; induction ls as [|ℓ ls IH]; cbn; intros γ σ W PV HR [HC HA] H.
+    revert γ σ; induction ls as [|ℓ ls IH]; cbn; intros γ σ W PV LF HR [HC HA] H.
     - injection H as <- <-; auto.
     - destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
       apply (IH γ1 _ (preservation K_eq_dec Σ prog γ γ1 ℓ W Hs)
-                (prov_step K_eq_dec Σ prog γ γ1 ℓ W PV Hs) (RL_step γ γ1 ℓ σ W PV HC HR Hs) HA H).
+                (prov_step K_eq_dec Σ prog γ γ1 ℓ W PV Hs)
+                (RecoveryDep.loadfree_step K_eq_dec Σ prog γ γ1 ℓ W LF Hs)
+                (RL_step γ γ1 ℓ σ W PV HC LF HR Hs) HA H).
   Qed.
 
   (** From the initial state: whenever [n] is not installed, the store
@@ -634,8 +676,9 @@ Section RecoveryLoc.
     intros Hrun HA Hn k.
     assert (R0 : RL (@init K Σ C) (fun _ => None)).
     { intros k'; split; [cbn; exact I | intros _; reflexivity]. }
-    destruct (recovery_loc _ ls _ γ σ (wf_init K_eq_dec Σ prog) (prov_init Σ prog) R0 HA Hrun)
-      as (_ & _ & HR).
+    destruct (recovery_loc _ ls _ γ σ (wf_init K_eq_dec Σ prog) (prov_init Σ prog)
+               (RecoveryDep.loadfree_init Σ) R0 HA Hrun)
+      as (_ & _ & _ & HR).
     destruct (HR k) as [H1 H2]; split; [|exact H2].
     unfold Rk, Recovery.pend in H1.
     destruct (binds γ k) as [b|]; [|exact H1].
@@ -721,6 +764,7 @@ Section SummaryLoc.
 
   Local Notation cbody c := (body Σ (prog c)).
   Local Notation cprovs c := (provs Σ (prog c)).
+  Local Notation cdeps c := (deps Σ (prog c)).
 
   Definition RevertibleN (cn : C) (kn : K -> bool) (G : Op Σ -> Op Σ -> Prop) : Prop :=
     (forall k a, OpAt Σ k a (cbody cn) -> kn k = true) /\
@@ -729,7 +773,8 @@ Section SummaryLoc.
 
   Definition CoversN (cn : C) (G : Op Σ -> Op Σ -> Prop) : Prop :=
     forall k a b c', OpAt Σ k a (cbody cn) -> OpAt Σ k b (cbody c') ->
-      (forall k', In k' (cprovs cn) -> ~ In k' (cprovs c')) -> G a b.
+      (forall k', In k' (cprovs cn) -> ~ In k' (cprovs c')) ->
+      ~ (In k (cdeps cn) /\ In k (cprovs c')) -> G a b.
 
   Lemma revertible_loc G cn :
     Revertible Σ G -> RevertibleN cn (fun _ => true) G.
@@ -738,7 +783,11 @@ Section SummaryLoc.
   Qed.
 
   Lemma covers_coversn G cn : Covers Σ prog G -> CoversN cn G.
-  Proof. intros H k a b c' Ha Hb D; apply (H k a b); exists cn, c'; auto. Qed.
+  Proof. intros H k a b c' Ha Hb D _; apply (H k a b); exists cn, c'; auto. Qed.
+
+  (** The narrower global cover of [RecoveryDep] gives it too. *)
+  Lemma coversd_coversn G cn : RecoveryDep.CoversD Σ prog G -> CoversN cn G.
+  Proof. intros H k a b c' Ha Hb D Hd; apply (H k a b); exists cn, c'; auto. Qed.
 
   Theorem summary_recovery_loc G cn kn n ls (γ : @State K Σ C) σ fn :
     RevertibleN cn kn G -> CoversN cn G ->
@@ -752,7 +801,7 @@ Section SummaryLoc.
   Proof.
     intros (Hkn & Hwb & Hri) HG Hrun Hn Ec Hi k.
     exact (proj1 (recovery_loc_present K_eq_dec Σ prog n cn kn Hkn Hwb
-                    (fun k a b ta tb c' Ha Hb D Ht => Hri a b ta tb (HG k a b c' Ha Hb D) Ht)
+                    (fun k a b ta tb c' Ha Hb D Hd Ht => Hri a b ta tb (HG k a b c' Ha Hb D Hd) Ht)
                     ls γ σ fn Hrun Hn Ec Hi k)).
   Qed.
 End SummaryLoc.
