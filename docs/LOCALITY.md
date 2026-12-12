@@ -170,7 +170,7 @@ L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定�
   3. 对每个 fiber 的每个生命周期动作加**弱公平**（TLA 的 WF），则 U 中每个 fiber 最终落定，并保持落定，直到下一个输入到达。
 - **Rec-loc（恢复按 fiber）。** `summary_recovery` 已经按 fiber 陈述，`Covers` 也是按键的；只剩 `Revertible` 要求所有操作 `WellBehaved`，可收窄到该 fiber 的撤销项所在键上的操作，以及与它们相遇的操作。
 
-**状态（2026-12-12）。** F 与 C-loc 都已证，都在核心里，不用公理：
+**状态（2026-12-12）。** F、C-loc 与 Rec-loc 都已证，都在核心里，不用公理：
 
 - **F**，`theories/FailAbsent.v`。在落定状态上允许失败时，没有失败的 fiber 是否 Active，恰好由 `predict` 对"有未失败 fiber 的组件"的列表给出（`live_comps`、`predict_failed`）：失败的 fiber 像从没插入过一样被略去。由此：
   - `fail_absent`：含失败的落定状态，与任何一个组件恰为未失败组件、并且没有失败的落定状态，在活跃与否上一致。后者就是"去掉失败的根"的静态组装。
@@ -183,6 +183,9 @@ L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定�
   终态落定不必假设（`closure_quiet`）。只要终态在 U 及其上方（`Up`：U 的外部依赖者、它们能创建的组件，依次往上）的 fiber 上静止（`QuietOn`），并且这些组件有秩（不存在上升的环），U 的 fiber 就落定。原因是依赖 U 的外部 fiber 可以推迟 U 的卸载，推迟它的 fiber 也可以，所以秩要往上覆盖。证明把 `quiet_settled` 局部化（`quiet_settled_on`）：它的归纳本来就只往上看。U 的 fiber 没有失败仍是假设，因为失败取决于操作的结果，不取决于调度。Up 之外的组件仍然什么都不要求，可以一直在运行。
 
 C-loc 原陈述有一处要改。它让 U 外的 fiber 在 `Foot(U)` 上做操作，只要求这些操作被 `Covers` 覆盖。但 U 外的插件可以失败，并且不受义务约束时，一次执行中成功、另一次中失败都可能。成功时它在 U 的键上做的操作留在终态里，失败时这些操作随卸载被撤销，所以 U 提供的键的服务状态两边可以不同。所以 C-loc 的服务状态部分要求 `Foot(U) ⊆ U`：在 U 提供的键上可能做操作的组件（`OpAt`）都算进 U，再按提供者与父封闭。只读这些键、不做操作的外部依赖者不必进 U，它们只通过守卫推迟 U 的卸载，静止状态不受影响。证明里还用到另外两条封闭：与 U 的组件提供同一个键的组件也在 U 中，否则投影后冲突检查会变松；U 外的组件不能创建 U 的组件，否则 U 外的一步会改变投影。
+
+- **Rec-loc**，`theories/RecoveryLoc.v`。取 fiber n，它的组件为 cn，再取一个可判定的键集 kn，包含 cn 可能做操作的每个键。对服务只要求两条：kn 中的键上，任何组件可能做的操作都 `WellBehaved`；cn 的操作，与提供的键和 cn 不相交的组件在同一个键上的操作，在不同令牌下 revert-independent（`CoversN`）。结论与 `summary_recovery` 相同（`summary_recovery_loc`），并且在 kn 之外，真实存储与影子存储逐字相等，不只是 ≃（`recovery_loc_from_init`）。原因是 n 从不在 kn 之外做操作，撤回它的贡献不会让两边在那里出现差别，那里的操作也就不必尊重 ≃。不变式 `RL` 是在 `Recovery.R` 上加这条相等。
+  n 的组件作为执行上的不变式出现（`CI`）。n 在终态仍然存在时（失败、被重置，或卸载后等待移除），由 `recovery_loc_present` 推出；n 已被移除时要作为前提给出（`Along CI`），因为终态已不记得 n 的组件。原陈述说收窄到"该 fiber 的撤销项所在键上的操作"；撤销项随执行变化，这里取它的静态上界，即 cn 可能操作的键。`RecoveryDep.v` 是另一个方向的收窄：它去掉依赖者对提供者的那一类操作对。两者可以合并，未做。
 
 还没有做的：
 
@@ -224,8 +227,15 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 
 - 只覆盖了 Active 集合，绑定在波及集外相同还要用状态层的静态组装（`Dynamic.static_assembly`）；
 - M2 的移除按组件值去掉（`remove_all`），列表中同一组件的多个实例一起去掉；
-- `impact_in_cone` 的结论带双重否定，因为对任意的 C，`Cone` 的成员关系不可判定；它的逆否命题 `remove_frame` 没有这个问题；
-- M3 未做。
+- `impact_in_cone` 的结论带双重否定，因为对任意的 C，`Cone` 的成员关系不可判定；它的逆否命题 `remove_frame` 没有这个问题。
+
+**M3 的状态（2026-12-12）。** 已证，见 `theories/OpenWorld.v`，不用公理。义务改为对一个组件列表陈述（`CheckedIn L`）：`ProvOK`、`Bounded`、L 内的秩，以及 L 内两个组件的操作对被 G 覆盖。
+
+- 相对化：L 通过检查，并且对 spawn 与反应封闭，输入只插入 L 的组件，那么合流与静态组装成立，与表中其余组件无关（`open_confluence`、`open_static`）。证法是把 L 外的组件换成空组件，由 `CatalogExtension` 得到两张表下的执行相同。
+- 链接：S 通过、P 通过、S ⇔ P，则 S ++ P 通过（`link_checked`、`link_confluence`）。⇔（`Compat`）只涉及 P：P 的新组件不在 S 的任何组件之下，即 S 的组件既不依赖它们提供的键，也不由它们创建；S 与 P 的组件在同一个键上的操作对被覆盖。后一条正是"只针对 P 涉及的键增量计算"。秩取 S 的秩，P 的新组件整体放在 S 之上。
+- 与原陈述的差别：提供不相交不进 ⇔。两个提供同一个键的组件不会同时装上（`EConflict`），出现这种情况的执行有失败的 fiber，合流定理本来就排除；检查本身用不到这一条。
+- 增量组装等于从头组装（`incremental`）：先插入 S、等它落定、再插入 P，与一次插入 S ++ P 再落定，是同一串输入的两个执行，差别只在生命周期步落在插入之间的哪里，所以直接由合流得到。
+- "S ∪ P 的组装在 P 的波及集之外等于 S 的组装"就是 `Locality.settled_frame`，没有再包装成执行上的推论。
 
 ## 6. 不属于这个缺口的
 
@@ -243,7 +253,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2–L5 在含反应的执行上未做 | L1 |
 | 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：活跃部分 `theories/ClosureLoc.v`，服务状态部分 `theories/ClosureProj.v`，**已完成**；陈述改为 `Foot(U) ⊆ U`，U 对 spawn 双向封闭（第 4.2 节末）；终态落定由静止与 Up 上的秩推出（`closure_quiet`） | L1、M2 |
 | 6 | Live-loc | 需要先定义公平调度 | C-loc |
-| 7 | Rec-loc、M3 | 小改动，分别在 `Summary.v` 与 `ProvCheck.v` 附近 | — |
+| 7 | Rec-loc、M3 | Rec-loc：`theories/RecoveryLoc.v`；M3：`theories/OpenWorld.v`。**已完成**（第 4.2 节末、第 5 节末） | — |
 
 其余事项：
 

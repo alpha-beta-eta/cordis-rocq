@@ -48,7 +48,6 @@ theories/ReachOnce.v
 theories/ReachReact.v
 theories/FailAbsent.v
 theories/ClosureLoc.v
-theories/ClosureProj.v
 theories/TwoPhase.v
 theories/NoMigration.v
 theories/Services/Tiers.v
@@ -66,6 +65,9 @@ theories/Ext/OptState.v
 theories/Ext/ProjEpisode.v
 theories/ReactConf.v
 theories/ReactSurv.v
+theories/ClosureProj.v
+theories/RecoveryLoc.v
+theories/OpenWorld.v
 theories/ReactTwo.v
 theories/ReactRace.v
 theories/Ext/OptSpawn.v
