@@ -17,12 +17,14 @@
     [closure_state]: two runs under the same inputs, at whose ends the
     fibers of [U] are settled and none of them failed, agree on [U],
     service state included. Nothing is assumed of the outside
-    components beyond the closure conditions. *)
+    components beyond the closure conditions. [closure_stateR]: the
+    same with reactions anywhere ([ReactConf.DRunR]), given the same
+    surviving reactions on the two projections. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Sorted.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode SpawnConf Dynamic.
-From Cordis Require ReactSurv.
+From Cordis Require ReactSurv ReactConf Ext.ProjEpisode.
 Import ListNotations.
 
 Section Ext.
@@ -1498,6 +1500,273 @@ Section Proj.
                (j_lg _ _ _ J1) (j_lg _ _ _ J2) eq_refl St1 NF1).
     - exact (ledger_match Σ progU (proj γ2) (proj γ1) rs2 rs1 (tr ins) (tr ins)
                (j_lg _ _ _ J2) (j_lg _ _ _ J1) eq_refl St2 NF2).
+  Qed.
+
+  (** ** With reactions
+
+      The same, for executions with reactions ([ReactConf.DRunR]): the
+      projection keeps the episode invariant with reactions
+      ([ReactConf.PInvR]) in place of [PInv], and the end states are
+      compared by [ReactConf.final_agreeR]. A reaction of a fiber of [U]
+      spawns a component of [U] ([Hkid]: handlers count as [Spawns]) and
+      is a step of the projection; one outside spawns outside, and only
+      extends it. *)
+  Local Notation PInvRU := (ReactConf.PInvR K_eq_dec Σ progU Kb).
+
+  Lemma pinvR_ext γ γ' : PInvRU γ -> Ext Σ γ γ' -> PInvRU γ'.
+  Proof.
+    intros [SI EP] X; constructor; [eapply sinv_ext; eassumption|].
+    apply (ReactConf.ep_frameR K_eq_dec Σ progU Kb γ γ' SI EP (x_ini _ _ _ X) (x_op _ _ _ X)).
+    - intros m fm' H _; rewrite (x_fib _ _ _ X) in H; exists fm'; auto.
+    - intros m f' H; right; exists f'; rewrite (x_fib _ _ _ X) in H; auto.
+  Qed.
+
+  Lemma pinvRU_step γ γ' ℓ : PInvRU γ -> step K_eq_dec Σ progU γ ℓ = Some γ' -> PInvRU γ'.
+  Proof. exact (ReactConf.pinv_stepR K_eq_dec Σ progU Kb HKU rankU HrankU TotalU Hwb HUI HTI HRIU HComU γ γ' ℓ). Qed.
+
+  Record JInvR (γ : State) (rs : list nat) (done : list (@Input C)) : Prop := {
+    jr_wf : WF γ;
+    jr_pv : Prov Σ prog γ;
+    jr_i2 : Inv2 Σ prog γ;
+    jr_dc : Decl K_eq_dec Σ prog γ;
+    jr_comp : forall i n f, nth_error rs i = Some n -> fibers γ n = Some f ->
+               nth_error (icomps done) i = Some (fcomp f);
+    jr_lg : Ledger Σ (proj γ) rs (tr done);
+    jr_pi : PInvRU (proj γ);
+    jr_sl : SLInv Σ (proj γ) }.
+
+  Lemma jinvR_init : JInvR (@init K Σ C) [] [].
+  Proof.
+    constructor.
+    - exact (wf_init K_eq_dec Σ prog).
+    - exact (prov_init Σ prog).
+    - exact (inv2_init Σ prog).
+    - exact (decl_init K_eq_dec Σ prog).
+    - intros [|i] n f E; discriminate.
+    - eapply ledger_ext; [exact (ledger_init Σ)|exact proj_init].
+    - eapply pinvR_ext; [exact (ReactConf.pinvR_init K_eq_dec Σ progU Kb)|exact proj_init].
+    - eapply sl_ext; [|exact proj_init]; split; intros; discriminate.
+  Qed.
+
+  (** Names already drawn keep their component. *)
+  Lemma comp_oldR γ γ' ℓ rs done :
+    JInvR γ rs done -> step K_eq_dec Σ prog γ ℓ = Some γ' ->
+    forall i n f, nth_error rs i = Some n -> fibers γ' n = Some f ->
+      nth_error (icomps done) i = Some (fcomp f).
+  Proof.
+    intros J H i n f Hn Hf.
+    assert (Hlt : n < next γ) by exact (lg_lt _ _ _ _ (jr_lg _ _ _ J) n (nth_error_In _ _ Hn)).
+    destruct (ReactSurv.fiber_step K_eq_dec Σ prog γ γ' ℓ n f H Hf ltac:(lia)) as (f0 & Hf0 & Ec & _).
+    rewrite Ec; exact (jr_comp _ _ _ J i n f0 Hn Hf0).
+  Qed.
+
+  Lemma jinvR_base γ γ' ℓ rs done :
+    JInvR γ rs done -> step K_eq_dec Σ prog γ ℓ = Some γ' ->
+    WF γ' /\ Prov Σ prog γ' /\ Inv2 Σ prog γ' /\ Decl K_eq_dec Σ prog γ'.
+  Proof.
+    intros J H; pose proof (jr_wf _ _ _ J) as W; pose proof (jr_pv _ _ _ J) as PV.
+    split; [exact (preservation K_eq_dec Σ prog γ γ' ℓ W H)|].
+    split; [exact (prov_step K_eq_dec Σ prog γ γ' ℓ W PV H)|].
+    split; [exact (inv2_step K_eq_dec Σ prog γ γ' ℓ W PV (jr_i2 _ _ _ J) H)|].
+    exact (decl_step K_eq_dec Σ prog γ γ' ℓ W (jr_dc _ _ _ J) H).
+  Qed.
+
+
+  (** A lifecycle step or a reaction. *)
+  Lemma jinvR_life γ γ' rs done ℓ :
+    JInvR γ rs done -> (is_lifecycle ℓ \/ exists n i, ℓ = OReact n i) ->
+    step K_eq_dec Σ prog γ ℓ = Some γ' -> JInvR γ' rs done.
+  Proof.
+    intros J Hl H.
+    destruct (jinvR_base γ γ' ℓ rs done J H) as (W' & PV' & I2' & D').
+    assert (Ha : exists x, actor ℓ = Some x).
+    { destruct Hl as [Hl|(n & i & ->)]; [exact (lifecycle_actor ℓ Hl)|exists n; reflexivity]. }
+    destruct Ha as [x Ha].
+    destruct (step_actor γ γ' ℓ x Ha H) as [fx Hx].
+    assert (P : Ledger Σ (proj γ') rs (tr done) /\ PInvRU (proj γ') /\ SLInv Σ (proj γ')).
+    { destruct (ub (fcomp fx)) eqn:Hu.
+      - destruct (sim_step γ γ' ℓ x fx (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) (jr_dc _ _ _ J)
+                    Ha Hx Hu H) as (γ'' & H'' & E).
+        pose proof (steq_ext _ _ E) as X.
+        pose proof (ReactConf.pr_s _ _ _ _ _ (jr_pi _ _ _ J)) as SI.
+        split; [|split].
+        + eapply ledger_ext; [|exact X].
+          apply (ReactConf.ledger_rk K_eq_dec Σ progU Kb (proj γ) γ'' rs (tr done) ℓ (jr_lg _ _ _ J) SI); [|exact H''].
+          destruct Hl as [Hl|(n & i & ->)].
+          * exact (ProjEpisode.rk_stepS K_eq_dec Σ progU Kb (proj γ) γ'' ℓ SI Hl H'').
+          * exact (ReactConf.rk_react K_eq_dec Σ progU Kb (proj γ) γ'' n i SI H'').
+        + eapply pinvR_ext; [|exact X].
+          exact (pinvRU_step (proj γ) γ'' ℓ (jr_pi _ _ _ J) H'').
+        + eapply sl_ext; [|exact X].
+          destruct Hl as [Hl|(n & i & ->)].
+          * exact (ProjEpisode.sl_stepS K_eq_dec Σ progU Kb (proj γ) γ'' ℓ SI (jr_sl _ _ _ J) Hl H'').
+          * exact (ReactConf.sl_react K_eq_dec Σ progU Kb (proj γ) γ'' n i SI (jr_sl _ _ _ J) H'').
+      - pose proof (frame_step γ γ' ℓ x (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) Ha
+                      (notu_of γ x fx Hx Hu) H) as X.
+        split; [|split].
+        + eapply ledger_ext; [exact (jr_lg _ _ _ J)|exact X].
+        + eapply pinvR_ext; [exact (jr_pi _ _ _ J)|exact X].
+        + eapply sl_ext; [exact (jr_sl _ _ _ J)|exact X]. }
+    destruct P as (L & PI & SL).
+    constructor; try assumption.
+    exact (comp_oldR γ γ' ℓ rs done J H).
+  Qed.
+
+  (** An input on a root already drawn: [U]'s or not, as its component. *)
+  Lemma jinvR_root γ γ' rs done x ℓ i n :
+    JInvR γ rs done -> nth_error rs i = Some n -> olabel rs x = Some ℓ -> actor ℓ = Some n ->
+    (forall m j, ℓ <> OReact m j) -> radd Σ rs γ x = rs ->
+    trx (icomps done) x = (if selU (icomps done) i then [x] else []) ->
+    (forall fn, fibers γ n = Some fn -> ub (fcomp fn) = true -> parent fn = None -> SLInv Σ (proj γ) ->
+       forall γ'', step K_eq_dec Σ progU (proj γ) ℓ = Some γ'' -> SLInv Σ γ'') ->
+    step K_eq_dec Σ prog γ ℓ = Some γ' -> JInvR γ' (radd Σ rs γ x) (done ++ [x]).
+  Proof.
+    intros J Hn Ho Ha Hr Er Et Hsl H.
+    destruct (jinvR_base γ γ' ℓ rs done J H) as (W' & PV' & I2' & D').
+    destruct (step_actor γ γ' ℓ n Ha H) as [fn Hfn].
+    assert (Es : selU (icomps done) i = ub (fcomp fn))
+      by (unfold selU; rewrite (jr_comp _ _ _ J i n fn Hn Hfn); reflexivity).
+    assert (Ic : icomps (done ++ [x]) = icomps done).
+    { rewrite icomps_app; destruct x; cbn in Ho |- *; try (rewrite app_nil_r; reflexivity).
+      injection Ho as <-; discriminate (Ha). }
+    assert (Etr : tr (done ++ [x]) = tr done ++ (if ub (fcomp fn) then [x] else []))
+      by (rewrite tr_snoc, Et, Es; reflexivity).
+    rewrite Er; constructor; try assumption.
+    - rewrite Ic; exact (comp_oldR γ γ' ℓ rs done J H).
+    - rewrite Etr; destruct (ub (fcomp fn)) eqn:Hu.
+      + destruct (sim_step γ γ' ℓ n fn (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) (jr_dc _ _ _ J)
+                    Ha Hfn Hu H) as (γ'' & H'' & E).
+        eapply ledger_ext; [|exact (steq_ext _ _ E)].
+        pose proof (ledger_orch K_eq_dec Σ progU Kb (proj γ) γ'' rs (tr done) x ℓ (jr_lg _ _ _ J)
+                      (ReactConf.pr_s _ _ _ _ _ (jr_pi _ _ _ J)) Ho H'') as L.
+        destruct x; cbn [radd] in L, Er |- *; try exact L.
+        exfalso; apply (f_equal (@length nat)) in Er; rewrite length_app in Er; cbn in Er; lia.
+      + rewrite app_nil_r; eapply ledger_ext; [exact (jr_lg _ _ _ J)|].
+        exact (frame_step γ γ' ℓ n (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) Ha (notu_of γ n fn Hfn Hu) H).
+    - destruct (ub (fcomp fn)) eqn:Hu.
+      + destruct (sim_step γ γ' ℓ n fn (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) (jr_dc _ _ _ J)
+                    Ha Hfn Hu H) as (γ'' & H'' & E).
+        eapply pinvR_ext; [|exact (steq_ext _ _ E)].
+        exact (pinvRU_step (proj γ) γ'' ℓ (jr_pi _ _ _ J) H'').
+      + eapply pinvR_ext; [exact (jr_pi _ _ _ J)|].
+        exact (frame_step γ γ' ℓ n (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) Ha (notu_of γ n fn Hfn Hu) H).
+    - destruct (ub (fcomp fn)) eqn:Hu.
+      + destruct (sim_step γ γ' ℓ n fn (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) (jr_dc _ _ _ J)
+                    Ha Hfn Hu H) as (γ'' & H'' & E).
+        eapply sl_ext; [|exact (steq_ext _ _ E)].
+        destruct (lg_at _ _ _ _ (jr_lg _ _ _ J) i n Hn) as [[N _]|(f & Hf & Pf & _)].
+        * rewrite (proj_fib_u γ n fn Hfn Hu) in N; discriminate.
+        * apply proj_fib_inv in Hf as [Hf _]; rewrite Hfn in Hf; injection Hf as <-.
+          exact (Hsl fn Hfn Hu Pf (jr_sl _ _ _ J) γ'' H'').
+      + eapply sl_ext; [exact (jr_sl _ _ _ J)|].
+        exact (frame_step γ γ' ℓ n (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) Ha (notu_of γ n fn Hfn Hu) H).
+  Qed.
+
+  Lemma jinvR_orch γ γ' rs done x ℓ :
+    JInvR γ rs done -> olabel rs x = Some ℓ -> step K_eq_dec Σ prog γ ℓ = Some γ' ->
+    JInvR γ' (radd Σ rs γ x) (done ++ [x]).
+  Proof.
+    intros J Ho H.
+    destruct x as [c|i|i|i].
+    - (* an insertion *)
+      cbn [olabel] in Ho; injection Ho as <-.
+      destruct (jinvR_base γ γ' _ rs done J H) as (W' & PV' & I2' & D').
+      pose proof (jr_wf _ _ _ J) as W.
+      pose proof (lg_len _ _ _ _ (jr_lg _ _ _ J)) as Hlen; rewrite icomps_tr in Hlen.
+      assert (Hγ' : γ' = bump Σ (with_fibers Σ γ (fupd Σ (fibers γ) (next γ)
+                           (Some (mkFiber Σ c None false (Inactive Σ None)))))).
+      { cbn [Calculus.step] in H; destruct (conflict K_eq_dec Σ prog γ c); [discriminate|].
+        injection H as <-; reflexivity. }
+      cbn [radd]; constructor; try assumption.
+      + intros j m f Hm Hf; rewrite icomps_app; cbn [icomps].
+        destruct (Nat.lt_ge_cases j (length rs)) as [Hj|Hj].
+        * rewrite nth_error_app1 in Hm by exact Hj.
+          rewrite nth_error_app1 by lia; exact (comp_oldR γ γ' _ rs done J H j m f Hm Hf).
+        * rewrite nth_error_app2 in Hm by exact Hj.
+          destruct (j - length rs) as [|q] eqn:Eq; cbn in Hm; [|destruct q; discriminate].
+          injection Hm as <-; subst γ'; cbn in Hf; unfold fupd in Hf; rewrite Nat.eqb_refl in Hf.
+          injection Hf as <-; rewrite nth_error_app2 by lia; rewrite <- Hlen, Eq; reflexivity.
+      + rewrite tr_snoc; cbn [trx]; destruct (ub c) eqn:Hu.
+        * destruct (sim_insert γ γ' c W Hu H) as (γ'' & H'' & E).
+          eapply ledger_ext; [|exact (steq_ext _ _ E)].
+          exact (ledger_orch K_eq_dec Σ progU Kb (proj γ) γ'' rs (tr done) (IIns c) _ (jr_lg _ _ _ J)
+                   (ReactConf.pr_s _ _ _ _ _ (jr_pi _ _ _ J)) eq_refl H'').
+        * rewrite <- Hlen.
+          apply (ledger_out_ins (proj γ) (proj γ') rs (tr done) c (jr_lg _ _ _ J)
+                   (frame_insert γ γ' c W Hu H)).
+          -- subst γ'; cbn; lia.
+          -- cbn; rewrite (fresh_none K_eq_dec Σ prog γ W); reflexivity.
+      + destruct (ub c) eqn:Hu.
+        * destruct (sim_insert γ γ' c W Hu H) as (γ'' & H'' & E).
+          eapply pinvR_ext; [|exact (steq_ext _ _ E)].
+          exact (pinvRU_step (proj γ) γ'' (OInsert c) (jr_pi _ _ _ J) H'').
+        * eapply pinvR_ext; [exact (jr_pi _ _ _ J)|exact (frame_insert γ γ' c W Hu H)].
+      + destruct (ub c) eqn:Hu.
+        * destruct (sim_insert γ γ' c W Hu H) as (γ'' & H'' & E).
+          eapply sl_ext; [|exact (steq_ext _ _ E)].
+          exact (ProjEpisode.sl_insertS K_eq_dec Σ progU Kb (proj γ) γ'' c (ReactConf.pr_s _ _ _ _ _ (jr_pi _ _ _ J)) (jr_sl _ _ _ J) H'').
+        * eapply sl_ext; [exact (jr_sl _ _ _ J)|exact (frame_insert γ γ' c W Hu H)].
+    - (* a disposal *)
+      cbn [olabel] in Ho; destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate].
+      injection Ho as <-.
+      apply (jinvR_root γ γ' rs done (IDis i) (ODispose n) i n J Hn ltac:(cbn; rewrite Hn; reflexivity)
+               eq_refl ltac:(intros; discriminate) eq_refl eq_refl); [|exact H].
+      intros fn Hfn Hu Pn SL γ'' H''.
+      exact (ProjEpisode.sl_disposeS K_eq_dec Σ progU Kb (proj γ) γ'' n fn (ReactConf.pr_s _ _ _ _ _ (jr_pi _ _ _ J)) SL
+               (proj_fib_u γ n fn Hfn Hu) Pn H'').
+    - (* a restart *)
+      cbn [olabel] in Ho; destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate].
+      injection Ho as <-.
+      apply (jinvR_root γ γ' rs done (IRestart i) (ORestart n) i n J Hn ltac:(cbn; rewrite Hn; reflexivity)
+               eq_refl ltac:(intros; discriminate) eq_refl eq_refl); [|exact H].
+      intros fn _ _ _ SL γ'' H''; exact (sl_restart K_eq_dec Σ progU (proj γ) γ'' n SL H'').
+    - (* a reset *)
+      cbn [olabel] in Ho; destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate].
+      injection Ho as <-.
+      apply (jinvR_root γ γ' rs done (IReset i) (OReset n) i n J Hn ltac:(cbn; rewrite Hn; reflexivity)
+               eq_refl ltac:(intros; discriminate) eq_refl eq_refl); [|exact H].
+      intros fn _ _ _ SL γ'' H''; exact (sl_reset K_eq_dec Σ progU (proj γ) γ'' n SL H'').
+  Qed.
+
+  Lemma jinvR_run γ rs ins γ' rs' done :
+    ReactConf.DRunR K_eq_dec Σ prog γ rs ins γ' rs' -> JInvR γ rs done -> JInvR γ' rs' (done ++ ins).
+  Proof.
+    intros R; revert done;
+      induction R as [γ rs|γ rs ins ℓ γ1 γ2 rs2 Hl Hs R IH|γ rs ins n i γ1 γ2 rs2 Hs R IH
+                     |γ rs x ins ℓ γ1 γ2 rs2 Ho Hs R IH];
+      intros done J.
+    - rewrite app_nil_r; exact J.
+    - apply IH; exact (jinvR_life γ γ1 rs done ℓ J (or_introl Hl) Hs).
+    - apply IH; exact (jinvR_life γ γ1 rs done _ J (or_intror (ex_intro _ n (ex_intro _ i eq_refl))) Hs).
+    - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
+      apply IH; exact (jinvR_orch γ γ1 rs done x ℓ J Ho Hs).
+  Qed.
+
+  (** C-loc, service-state part, with reactions: as [closure_state], for
+      executions with reactions anywhere, once the two projections carry
+      the same surviving reactions under each canonical name. *)
+  Theorem closure_stateR ins (γ1 γ2 : State) rs1 rs2 :
+    ReactConf.DRunR K_eq_dec Σ prog (@init K Σ C) [] ins γ1 rs1 ->
+    ReactConf.DRunR K_eq_dec Σ prog (@init K Σ C) [] ins γ2 rs2 ->
+    USettled γ1 -> USettled γ2 ->
+    ReactConf.RxMatch K_eq_dec Σ progU (slab rs1 (tr ins)) (slab rs2 (tr ins)) (proj γ1) (proj γ2) ->
+    AgreeL Σ (slab rs1 (tr ins)) (slab rs2 (tr ins)) (proj γ1) (proj γ2).
+  Proof.
+    intros R1 R2 U1 U2 RX.
+    pose proof (jinvR_run _ _ _ _ _ [] R1 jinvR_init) as J1.
+    pose proof (jinvR_run _ _ _ _ _ [] R2 jinvR_init) as J2.
+    cbn [app] in J1, J2.
+    destruct (usettled_proj γ1 (jr_wf _ _ _ J1) U1) as [St1 NF1].
+    destruct (usettled_proj γ2 (jr_wf _ _ _ J2) U2) as [St2 NF2].
+    apply (ReactConf.final_agreeR K_eq_dec Σ progU Kb rankU Rb HrankU HbndU Hwb HTI HComU); [| | | | | |exact RX].
+    - split; [split; [exact (jr_pi _ _ _ J1)|split; assumption]|exact (jr_sl _ _ _ J1)].
+    - split; [split; [exact (jr_pi _ _ _ J2)|split; assumption]|exact (jr_sl _ _ _ J2)].
+    - exact (ledger_rootinj Σ progU (proj γ1) rs1 (tr ins) (jr_lg _ _ _ J1) St1 NF1).
+    - exact (ledger_rootinj Σ progU (proj γ2) rs2 (tr ins) (jr_lg _ _ _ J2) St2 NF2).
+    - exact (ledger_match Σ progU (proj γ1) (proj γ2) rs1 rs2 (tr ins) (tr ins)
+               (jr_lg _ _ _ J1) (jr_lg _ _ _ J2) eq_refl St1 NF1).
+    - exact (ledger_match Σ progU (proj γ2) (proj γ1) rs2 rs1 (tr ins) (tr ins)
+               (jr_lg _ _ _ J2) (jr_lg _ _ _ J1) eq_refl St2 NF2).
   Qed.
 End Proj.
 

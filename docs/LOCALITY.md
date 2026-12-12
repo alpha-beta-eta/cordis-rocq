@@ -181,6 +181,7 @@ L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定�
 - **C-loc 的服务状态部分**，`theories/ClosureProj.v` 的 `closure_state`。U 对提供者与共同提供者封闭，对 spawn 双向封闭（U 的组件能创建的组件在 U 中，U 外的组件能创建的组件在 U 外），并且 `Foot(U) ⊆ U`。义务只对 U 要求：`Bounded`、`TotalProv`、U 内的秩，相遇检查只针对 U 的两个组件的操作对（`CoPairU`）；服务层的 `WellBehaved` 等照旧。两次执行从初始状态出发、输入相同（`Dynamic.DRun`，不含 `O-React`），终态中 U 的 fiber 都落定、没有失败（`USettled`），那么两个终态在 U 上 `AgreeL`：U 的 fiber 按规范名一一对应，组件相同，活跃与否相同；U 的 fiber 拥有的绑定一致，绑定下的服务状态相等。U 外的组件同 `ClosureLoc.v` 一样不受约束。
   证法是投影（`proj`）：每个状态只保留 U 的 fiber、它们拥有的绑定、计数器与日志。U 的 fiber 走一步，在把 U 外组件换成空组件的程序（`progU`）里，从投影出发也能走，结果就是下一状态的投影（`sim_step`）：去掉外部依赖者后守卫只会更松，U 的 fiber 读写的键都只由 U 提供。U 外的 fiber 走一步，投影只是计数器变大、在新位置多出日志（`Ext`、`frame_step`），核心合流用到的不变式都不受影响。名字的问题这样处理：U 外的插入在投影里记作插入后立刻处置并移除，对 U 外根的输入丢掉（`tr`）。这样投影后的执行满足 `Dynamic` 的根账本，最后直接套用 `final_agree`。
   终态落定不必假设（`closure_quiet`）。只要终态在 U 及其上方（`Up`：U 的外部依赖者、它们能创建的组件，依次往上）的 fiber 上静止（`QuietOn`），并且这些组件有秩（不存在上升的环），U 的 fiber 就落定。原因是依赖 U 的外部 fiber 可以推迟 U 的卸载，推迟它的 fiber 也可以，所以秩要往上覆盖。证明把 `quiet_settled` 局部化（`quiet_settled_on`）：它的归纳本来就只往上看。U 的 fiber 没有失败仍是假设，因为失败取决于操作的结果，不取决于调度。Up 之外的组件仍然什么都不要求，可以一直在运行。
+  含反应的版本是 `closure_stateR`：两次执行可以在任何时刻、任何 fiber 上发生反应（`ReactConf.DRunR`），其余前提同上，再加上两个投影在每个规范名下留下相同的存活反应（`RxMatch`，与 `ReactConf.react_agree` 相同），结论仍是 U 上的 `AgreeL`。证明换掉一处：投影保持带反应的情节不变式（`ReactConf.PInvR`）而不是 `PInv`，终态用 `ReactConf.final_agreeR` 比较。U 的 fiber 的反应创建的组件在 U 中（处理器算作 `Spawns`，`Hkid`），是投影上的一步；U 外的反应只扩展投影。`RxMatch` 现在对投影陈述，没有翻译回原执行。
 
 C-loc 原陈述有一处要改。它让 U 外的 fiber 在 `Foot(U)` 上做操作，只要求这些操作被 `Covers` 覆盖。但 U 外的插件可以失败，并且不受义务约束时，一次执行中成功、另一次中失败都可能。成功时它在 U 的键上做的操作留在终态里，失败时这些操作随卸载被撤销，所以 U 提供的键的服务状态两边可以不同。所以 C-loc 的服务状态部分要求 `Foot(U) ⊆ U`：在 U 提供的键上可能做操作的组件（`OpAt`）都算进 U，再按提供者与父封闭。只读这些键、不做操作的外部依赖者不必进 U，它们只通过守卫推迟 U 的卸载，静止状态不受影响。证明里还用到另外两条封闭：与 U 的组件提供同一个键的组件也在 U 中，否则投影后冲突检查会变松；U 外的组件不能创建 U 的组件，否则 U 外的一步会改变投影。
 
@@ -194,7 +195,6 @@ C-loc 原陈述有一处要改。它让 U 外的 fiber 在 `Foot(U)` 上做操�
 
 还没有做的：
 
-- `closure_state` 与 `Dynamic.v` 一样，只比较从初始状态出发、不含 `O-React` 的执行。含反应的版本要换用 `ReactConf` 的终态比较。
 - `ClosureLoc.v` 的 `LocalOK` 还要求 U 中 Active 的 fiber 持有 provision 项（`PIF`），这一条没有从义务推出；对执行而言，`closure_quiet` 已经覆盖了它要说的事。
 
 ### 4.3 说明
