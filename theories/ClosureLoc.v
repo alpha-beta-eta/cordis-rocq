@@ -19,10 +19,12 @@
       the same components of [U] present agree on the activity of every
       fiber of [U], whatever happened outside.
 
-    What this leaves out of C-loc (LOCALITY.md §4.2): the service states
-    of the keys [U] provides, which outside fibers can change by
-    operations, and deriving [LocalOK] at a quiet state from obligations
-    on [U] alone. *)
+    - [closure_agree_run]: on reachable states the provision part of
+      [LocalOK] follows from [TotalProv] on [U] ([provide_on_step]), so
+      only [U] settled and unfailed is left to ask.
+
+    The service states of the keys [U] provides, which outside fibers can
+    change by operations, are [ClosureProj.v]'s. *)
 
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
@@ -197,3 +199,214 @@ Section ClosureLoc.
       destruct (closure_binds γ γ' k b O O' HP Hk Hb) as (b' & _ & _ & Hb' & _); congruence.
   Qed.
 End ClosureLoc.
+
+(** ** [PIF] on [U] from [TotalProv] on [U]
+
+    The provision part of [LocalOK] is not an assumption on the state:
+    in every reachable state, each fiber of [U] satisfies [PIF] as soon
+    as the components of [U] satisfy [TotalProv]. [PIF] reads only the
+    fiber's own record, which only its own steps change; [TotalProv] is
+    used where a fiber begins loading. Nothing is asked of the fibers
+    outside [U]. *)
+Section PIFLoc.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation Life := (@Life K Σ C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation life := (life Σ).
+  Local Notation fcomp := (Calculus.comp Σ).
+  Local Notation parent := (Calculus.parent Σ).
+  Local Notation disposed := (Calculus.disposed Σ).
+  Local Notation step := (step K_eq_dec Σ prog).
+  Local Notation PIF := (PIF Σ prog).
+
+  Variable ub : C -> Prop.
+  Hypothesis TotalU : forall c k, ub c -> In k (provs Σ (prog c)) -> AllDoneProv Σ k (body Σ (prog c)).
+
+  Definition ProvideOn (γ : State) : Prop :=
+    forall n f, fibers γ n = Some f -> ub (fcomp f) -> PIF f.
+
+  Lemma pi_relife_on (γ γ1 : State) n f (l : Life) :
+    ProvideOn γ ->
+    (forall m fm, fibers γ1 m = Some fm ->
+       fibers γ m = Some fm \/ exists z, life fm = Inactive Σ z) ->
+    (ub (fcomp f) -> PIF (mkFiber Σ (fcomp f) (parent f) (disposed f) l)) ->
+    ProvideOn (set_life Σ γ1 n f l).
+  Proof.
+    intros PI Hlk Hl m fm H Hu; apply fibers_set_life_inv in H as [[-> ->]|[_ H]]; [exact (Hl Hu)|].
+    destruct (Hlk m fm H) as [H0|[z Hz]]; [exact (PI m fm H0 Hu) | unfold Confluence.PIF; rewrite Hz; exact Logic.I].
+  Qed.
+
+  Theorem provide_on_step (γ γ' : State) ℓ : ProvideOn γ -> step γ ℓ = Some γ' -> ProvideOn γ'.
+  Proof.
+    intros PI H.
+    destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x]; cbn [Calculus.step] in H.
+    - destruct (conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
+      intros m fm; cbn; unfold fupd; destruct (Nat.eqb_spec m (next Σ γ));
+        [intros [= <-] _; exact Logic.I | apply PI].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate]; injection H as <-.
+      intros m fm Hm Hu; apply fibers_set_fiber_inv in Hm as [[-> ->]|[_ Hm]].
+      + apply (pi_same_life Σ prog f); [reflexivity | reflexivity | exact (PI _ f Hx Hu)].
+      + exact (PI m fm Hm Hu).
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [[z|]| | |]; try discriminate; injection H as <-.
+      apply (pi_relife_on γ γ); [exact PI | intros; left; assumption | intros _; exact Logic.I].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [[z|]| | |]; try discriminate.
+      destruct (target Σ prog γ x); [|discriminate]; injection H as <-.
+      apply (pi_relife_on γ γ); [exact PI | intros; left; assumption |].
+      intros Hu k Hk; right; exact (TotalU _ k Hu Hk).
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
+      destruct (may_step K_eq_dec Σ prog γ x P w); [|discriminate]; injection H as <-.
+      pose proof (fun Hu => PI x f Hx Hu) as Pf; unfold Confluence.PIF in Pf; rewrite Hl in Pf.
+      assert (Same : forall γ1 (l : Life), fibers γ1 = fibers γ ->
+                (ub (fcomp f) -> PIF (mkFiber Σ (fcomp f) (parent f) (disposed f) l)) ->
+                ProvideOn (set_life Σ γ1 x f l)).
+      { intros γ1 l E Hl'; apply (pi_relife_on γ γ1); [exact PI | intros m fm; rewrite E; left; auto | exact Hl']. }
+      destruct P as [| |k a κ|k s P'|c P'].
+      + cbn [load_step]; apply Same; [reflexivity|]; intros Hu; unfold Confluence.PIF; cbn.
+        intros k Hk; destruct (Pf Hu k Hk) as [Hp|Ha]; [exact Hp | inversion Ha].
+      + cbn [load_step]; apply Same; [reflexivity | intros _; exact Logic.I].
+      + rewrite (load_step_op K_eq_dec Σ prog γ x f k a κ acc w).
+        destruct (op_binding K_eq_dec Σ prog γ x f k w) as [b|]; [|apply Same; [reflexivity | intros _; exact Logic.I]].
+        destruct (run a (next Σ γ) (bst Σ b)) as [[[s' g] o]|]; [|apply Same; [reflexivity | intros _; exact Logic.I]].
+        apply Same; [reflexivity|]; intros Hu; unfold Confluence.PIF; cbn.
+        intros k0 Hk0; destruct (Pf Hu k0 Hk0) as [(p & Hp)|Ha].
+        * left; exists p; right; exact Hp.
+        * right; inversion Ha; auto.
+      + cbn [load_step].
+        destruct (kmem K_eq_dec k (provs Σ (prog (fcomp f)))); [|apply Same; [reflexivity | intros _; exact Logic.I]].
+        destruct (binds Σ γ k); [apply Same; [reflexivity | intros _; exact Logic.I]|].
+        apply Same; [reflexivity|]; intros Hu; unfold Confluence.PIF; cbn.
+        intros k0 Hk0; destruct (Pf Hu k0 Hk0) as [(p & Hp)|Ha].
+        * left; exists p; right; exact Hp.
+        * inversion Ha; subst.
+          -- left; exists (next Σ γ); left; reflexivity.
+          -- right; assumption.
+      + cbn [load_step].
+        destruct (conflict K_eq_dec Σ prog γ c); [apply Same; [reflexivity | intros _; exact Logic.I]|].
+        apply (pi_relife_on γ); [exact PI | |].
+        * intros m fm; cbn; unfold fupd.
+          destruct (Nat.eqb_spec m (next Σ γ)) as [->|_];
+            [intros [= <-]; right; eexists; reflexivity | intros Hm; left; exact Hm].
+        * intros Hu; unfold Confluence.PIF; cbn; intros k0 Hk0; destruct (Pf Hu k0 Hk0) as [(p & Hp)|Ha].
+          -- left; exists p; right; exact Hp.
+          -- right; inversion Ha; auto.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [|P acc w| |]; try discriminate.
+      destruct (target_is K_eq_dec Σ prog γ x w); [discriminate|]; injection H as <-.
+      apply (pi_relife_on γ γ); [exact PI | intros; left; assumption | intros _; exact Logic.I].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| |acc w|]; try discriminate.
+      destruct (target_is K_eq_dec Σ prog γ x w); [discriminate|]; injection H as <-.
+      apply (pi_relife_on γ γ); [exact PI | intros; left; assumption | intros _; exact Logic.I].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|u acc] w z]; try discriminate.
+      unheld H.
+      destruct (undo_step_shape K_eq_dec Σ γ γ' x f u acc w z H) as (γ1 & -> & E).
+      apply (pi_relife_on γ γ1); [exact PI | intros m fm; rewrite E; left; auto | intros _; exact Logic.I].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|[k p t g|k p|m0] acc] w z]; try discriminate.
+      destruct (fibers γ m0) as [g|] eqn:Hg; [|discriminate].
+      unheld H; destruct (disposed g); [discriminate|]; injection H as <-.
+      intros m fm Hm Hu; apply fibers_set_fiber_inv in Hm as [[-> ->]|[_ Hm]].
+      + apply (pi_same_life Σ prog g); [reflexivity | reflexivity | exact (PI _ g Hg Hu)].
+      + exact (PI m fm Hm Hu).
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|u acc] w z]; try discriminate; injection H as <-.
+      apply (pi_relife_on γ γ); [exact PI | intros; left; assumption | intros _; exact Logic.I].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [z| | |]; try discriminate.
+      destruct (disposed f && negb (has_child Σ γ x)); [|discriminate]; injection H as <-.
+      intros m fm; cbn; unfold fupd; destruct (Nat.eqb_spec m x); [discriminate | apply PI].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| |acc w|] eqn:Hl; try discriminate.
+      destruct (nth_error (reacts Σ (prog (fcomp f))) i) as [c|]; [|discriminate].
+      destruct (disposed f || conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
+      pose proof (fun Hu => PI x f Hx Hu) as Pf; unfold Confluence.PIF in Pf; rewrite Hl in Pf.
+      apply (pi_relife_on γ); [exact PI | |].
+      + intros m fm; cbn; unfold fupd; destruct (Nat.eqb_spec m (next Σ γ)) as [->|_];
+          [intros [= <-]; right; eexists; reflexivity | intros Hm; left; exact Hm].
+      + intros Hu; unfold Confluence.PIF; cbn; intros k Hk; destruct (Pf Hu k Hk) as [p Hp]; exists p; right; exact Hp.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (disposed f); [discriminate|].
+      destruct (life f) as [|P acc w|acc w|]; try discriminate; injection H as <-;
+      (apply (pi_relife_on γ γ); [exact PI | intros; left; assumption | intros _; exact Logic.I]).
+  Qed.
+
+  Lemma provide_on_run (γ γ' : State) ls :
+    ProvideOn γ -> run_labels K_eq_dec Σ prog γ ls = Some γ' -> ProvideOn γ'.
+  Proof.
+    revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ PI H.
+    - injection H as <-; exact PI.
+    - destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
+      exact (IH γ1 (provide_on_step γ γ1 ℓ PI Hs) H).
+  Qed.
+
+  Lemma provide_on_init : ProvideOn (@init K Σ C).
+  Proof. intros n f H; discriminate. Qed.
+End PIFLoc.
+
+(** ** [closure_agree] on reachable states
+
+    With [TotalProv] on [U], [LocalOK] at a reachable state reduces to
+    the fibers of [U] being settled and unfailed. *)
+Section ClosureRun.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation life := (life Σ).
+  Local Notation fcomp := (Calculus.comp Σ).
+
+  Variable ub : C -> Prop.
+  Hypothesis Hclosed : forall c c' k, ub c -> In k (deps Σ (prog c)) -> In k (provs Σ (prog c')) -> ub c'.
+  Variable rank : C -> nat.
+  Hypothesis HrankU : forall c c' k, ub c -> In k (deps Σ (prog c)) -> In k (provs Σ (prog c')) -> rank c' < rank c.
+  Hypothesis TotalU : forall c k, ub c -> In k (provs Σ (prog c)) -> AllDoneProv Σ k (body Σ (prog c)).
+
+  (** The fibers of [U] are settled and none has failed. *)
+  Definition URest (γ : State) : Prop :=
+    forall n f, fibers γ n = Some f -> ub (fcomp f) -> settled_fiber Σ prog γ n f /\ failedb Σ f = false.
+
+  Lemma wf_run (γ γ' : State) ls :
+    WF K_eq_dec Σ prog γ -> run_labels K_eq_dec Σ prog γ ls = Some γ' -> WF K_eq_dec Σ prog γ'.
+  Proof.
+    revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ W H.
+    - injection H as <-; exact W.
+    - destruct (step K_eq_dec Σ prog γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
+      exact (IH γ1 (preservation K_eq_dec Σ prog γ γ1 ℓ W Hs) H).
+  Qed.
+
+  Lemma localok_run ls (γ : State) :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> URest γ -> LocalOK K_eq_dec Σ prog ub γ.
+  Proof.
+    intros H R; constructor.
+    - exact (wf_run _ _ ls (wf_init K_eq_dec Σ prog) H).
+    - intros n f Hn Hu; exact (proj1 (R n f Hn Hu)).
+    - intros n f Hn Hu; exact (proj2 (R n f Hn Hu)).
+    - exact (provide_on_run K_eq_dec Σ prog ub TotalU _ _ ls (provide_on_init Σ prog ub) H).
+  Qed.
+
+  (** C-loc, activity, on reachable states: obligations on [U] only
+      ([TotalProv] and a rank), and [U] settled and unfailed at both
+      ends. *)
+  Theorem closure_agree_run ls ls' (γ γ' : State) n f n' f' :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ ->
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls' = Some γ' ->
+    URest γ -> URest γ' ->
+    (forall c, ub c ->
+       ((exists m fm, fibers γ m = Some fm /\ fcomp fm = c) <->
+        (exists m fm, fibers γ' m = Some fm /\ fcomp fm = c))) ->
+    fibers γ n = Some f -> fibers γ' n' = Some f' -> fcomp f = fcomp f' -> ub (fcomp f) ->
+    is_active Σ (life f) = is_active Σ (life f').
+  Proof.
+    intros H H' R R'.
+    exact (closure_agree K_eq_dec Σ prog ub Hclosed rank HrankU γ γ' n f n' f'
+             (localok_run ls γ H R) (localok_run ls' γ' H' R')).
+  Qed.
+End ClosureRun.

@@ -177,7 +177,7 @@ L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定�
   - `fail_two`：两个组件相同的落定状态，各自可以有不同的 fiber 失败。在两边失败组件的波及集（`Locality.Cone`）之外，没有 fiber 失败，活跃与否一致。这就是第 1.3 节对论文 §4.4 那句话的修正：两个终态的差别是失败 fiber 的波及集。
   - `fail_dependent`：声明了某个键、而这个键只可能由失败的 fiber 提供，那么这个 fiber 不活跃。
   - 定理只讲落定状态，所以不论失败从何而来，有没有 errors/ 的义务都成立；errors/ 的静止状态是落定的（`ViewFail.vquiet_current`）。原计划把 F 放在 errors/，现在不需要。与 `Locality.v` 一样，只覆盖活跃集合，没有覆盖绑定与服务状态。
-- **C-loc 的活跃部分**，`theories/ClosureLoc.v` 的 `closure_agree`。只对 U 作假设：U 对提供者封闭，U 内提供者的秩低于依赖者，状态满足 `LocalOK`：良构，U 的 fiber 落定、没有失败，U 中 Active 的 fiber 持有它的组件声明提供的每个键的 provision 项（`PIF`）。U 外什么都不假设：可以失败、卡在加载、无界、provision 不完全、没有秩。两个这样的状态，只要 U 的组件出现的相同，U 的每个 fiber 活跃与否就一致。绑定也一样（`closure_binds`、`closure_unbound`）：只可能由 U 的组件提供的键（`UKey`），在一边有绑定当且仅当在另一边有，拥有者是同一组件的 fiber。
+- **C-loc 的活跃部分**，`theories/ClosureLoc.v` 的 `closure_agree`。只对 U 作假设：U 对提供者封闭，U 内提供者的秩低于依赖者，状态满足 `LocalOK`：良构，U 的 fiber 落定、没有失败，U 中 Active 的 fiber 持有它的组件声明提供的每个键的 provision 项（`PIF`）。U 外什么都不假设：可以失败、卡在加载、无界、provision 不完全、没有秩。两个这样的状态，只要 U 的组件出现的相同，U 的每个 fiber 活跃与否就一致。绑定也一样（`closure_binds`、`closure_unbound`）：只可能由 U 的组件提供的键（`UKey`），在一边有绑定当且仅当在另一边有，拥有者是同一组件的 fiber。`LocalOK` 中的 `PIF` 不必假设：U 的组件满足 `TotalProv` 时，任何可达状态中 U 的 fiber 都满足 `PIF`（`provide_on_step`）。`PIF` 只读 fiber 自己的记录，只有它自己的步会改；`TotalProv` 只在它开始加载时用到。于是对可达状态，`closure_agree_run` 只要求 U 的 fiber 落定、没有失败（`URest`），以及 U 上的 `TotalProv` 与秩。
 - **C-loc 的服务状态部分**，`theories/ClosureProj.v` 的 `closure_state`。U 对提供者与共同提供者封闭，对 spawn 双向封闭（U 的组件能创建的组件在 U 中，U 外的组件能创建的组件在 U 外），并且 `Foot(U) ⊆ U`。义务只对 U 要求：`Bounded`、`TotalProv`、U 内的秩，相遇检查只针对 U 的两个组件的操作对（`CoPairU`）；服务层的 `WellBehaved` 等照旧。两次执行从初始状态出发、输入相同（`Dynamic.DRun`，不含 `O-React`），终态中 U 的 fiber 都落定、没有失败（`USettled`），那么两个终态在 U 上 `AgreeL`：U 的 fiber 按规范名一一对应，组件相同，活跃与否相同；U 的 fiber 拥有的绑定一致，绑定下的服务状态相等。U 外的组件同 `ClosureLoc.v` 一样不受约束。
   证法是投影（`proj`）：每个状态只保留 U 的 fiber、它们拥有的绑定、计数器与日志。U 的 fiber 走一步，在把 U 外组件换成空组件的程序（`progU`）里，从投影出发也能走，结果就是下一状态的投影（`sim_step`）：去掉外部依赖者后守卫只会更松，U 的 fiber 读写的键都只由 U 提供。U 外的 fiber 走一步，投影只是计数器变大、在新位置多出日志（`Ext`、`frame_step`），核心合流用到的不变式都不受影响。名字的问题这样处理：U 外的插入在投影里记作插入后立刻处置并移除，对 U 外根的输入丢掉（`tr`）。这样投影后的执行满足 `Dynamic` 的根账本，最后直接套用 `final_agree`。
   终态落定不必假设（`closure_quiet`）。只要终态在 U 及其上方（`Up`：U 的外部依赖者、它们能创建的组件，依次往上）的 fiber 上静止（`QuietOn`），并且这些组件有秩（不存在上升的环），U 的 fiber 就落定。原因是依赖 U 的外部 fiber 可以推迟 U 的卸载，推迟它的 fiber 也可以，所以秩要往上覆盖。证明把 `quiet_settled` 局部化（`quiet_settled_on`）：它的归纳本来就只往上看。U 的 fiber 没有失败仍是假设，因为失败取决于操作的结果，不取决于调度。Up 之外的组件仍然什么都不要求，可以一直在运行。
@@ -192,10 +192,6 @@ C-loc 原陈述有一处要改。它让 U 外的 fiber 在 `Foot(U)` 上做操�
   1. `finitely_many_U`：任何一条生命周期执行（允许停顿）中，U 的 fiber 只走有限步，不需要公平性，U 外的 fiber 可以一直走。度量是 `Termination.v` 的度量，取在投影 `proj` 上、程序换成 `progU`。U 的 fiber 走一步，投影跟着走一步（`sim_step`），度量按字典序下降；U 外的 fiber 走一步，投影只在绑定的值上变（`ExtV`），度量不读这些值，所以不变。C-loc 要 `Foot(U) ⊆ U` 是因为它比较值；这里只数步数，用不到。
   2. `local_progress`：对任何向上封闭的组件集 P（依赖 P 的键的组件、P 能创建的组件都在 P 中），P 要么落定，要么 P 中某个 fiber 有生命周期动作可走。证明直接用 `quiet_settled_on`，在 P 上判定"有没有可走的动作"。这比原陈述窄：原陈述只要 U 向下封闭，阻塞 U 的外部依赖者只需走一步退出动作。但外部依赖者 o 进入 Unloading 后，它的撤销还可能等 o 自己的依赖者，这条链一直往上走，出了 U 的义务能管的范围，所以这里把整个上方算进 P。
   3. `eventually_settled`：U 两个方向都封闭（第 1 层的封闭再加向上封闭）时，在对 U 公平的调度下（`FairU`：U 的某个 fiber 有动作可走时，U 的某个 fiber 之后会走一步），U 在某个时刻落定，不论 U 外怎么运行。度量与第 1 层相同：每次 U 走一步度量下降，度量是良基的。`FairU` 是对 U 整体的公平，可以由按动作的弱公平（`WFair`，TLA 的 WF）推出（`wfair_fairU`、`eventually_settled_wf`）。关键是 `out_persist`：U 外的一步不会关掉 U 中 fiber 已经可走的生命周期动作。U 的 fiber 的守卫只读它自己的记录、它的目标视图（只看 U 的键）、依赖它的 provision 的 fiber、它的子 fiber；向上封闭保证依赖它的 provision 的 fiber 都在 U 中，U 外的 fiber 不能开始依赖 U，从而推迟 U 的卸载。原陈述的后半句"保持落定，直到下一个输入到达"也已证（`stays_settled`，合起来是 `settles_for_good`）：落定的 fiber 没有可走的生命周期动作（`settled_no_step`），U 外的一步也不改变落定性（`out_settled`），因为落定性只读 U 的 fiber 记录与它们的目标视图，目标视图只读 U 的键。这一条只要第 1 层的封闭条件，不要向上封闭，也不要秩：落定的 fiber 都不在卸载中，不读 `relied`。这里的执行不含输入，所以"直到下一个输入"就是"此后一直"。
-
-还没有做的：
-
-- `ClosureLoc.v` 的 `LocalOK` 还要求 U 中 Active 的 fiber 持有 provision 项（`PIF`），这一条没有从义务推出；对执行而言，`closure_quiet` 已经覆盖了它要说的事。
 
 ### 4.3 说明
 
