@@ -170,6 +170,22 @@ L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定�
   3. 对每个 fiber 的每个生命周期动作加**弱公平**（TLA 的 WF），则 U 中每个 fiber 最终落定，并保持落定，直到下一个输入到达。
 - **Rec-loc（恢复按 fiber）。** `summary_recovery` 已经按 fiber 陈述，`Covers` 也是按键的；只剩 `Revertible` 要求所有操作 `WellBehaved`，可收窄到该 fiber 的撤销项所在键上的操作，以及与它们相遇的操作。
 
+**状态（2026-12-12）。** F 已证，C-loc 证了活跃集合一半，都在核心里，不用公理：
+
+- **F**，`theories/FailAbsent.v`。在落定状态上允许失败时，没有失败的 fiber 是否 Active，恰好由 `predict` 对"有未失败 fiber 的组件"的列表给出（`live_comps`、`predict_failed`）：失败的 fiber 像从没插入过一样被略去。由此：
+  - `fail_absent`：含失败的落定状态，与任何一个组件恰为未失败组件、并且没有失败的落定状态，在活跃与否上一致。后者就是"去掉失败的根"的静态组装。
+  - `fail_two`：两个组件相同的落定状态，各自可以有不同的 fiber 失败。在两边失败组件的波及集（`Locality.Cone`）之外，没有 fiber 失败，活跃与否一致。这就是第 1.3 节对论文 §4.4 那句话的修正：两个终态的差别是失败 fiber 的波及集。
+  - `fail_dependent`：声明了某个键、而这个键只可能由失败的 fiber 提供，那么这个 fiber 不活跃。
+  - 定理只讲落定状态，所以不论失败从何而来，有没有 errors/ 的义务都成立；errors/ 的静止状态是落定的（`ViewFail.vquiet_current`）。原计划把 F 放在 errors/，现在不需要。与 `Locality.v` 一样，只覆盖活跃集合，没有覆盖绑定与服务状态。
+- **C-loc 的活跃部分**，`theories/ClosureLoc.v` 的 `closure_agree`。只对 U 作假设：U 对提供者封闭，U 内提供者的秩低于依赖者，状态满足 `LocalOK`：良构，U 的 fiber 落定、没有失败，U 中 Active 的 fiber 持有它的组件声明提供的每个键的 provision 项（`PIF`）。U 外什么都不假设：可以失败、卡在加载、无界、provision 不完全、没有秩。两个这样的状态，只要 U 的组件出现的相同，U 的每个 fiber 活跃与否就一致。
+
+C-loc 原陈述有一处要改。它让 U 外的 fiber 在 `Foot(U)` 上做操作，只要求这些操作被 `Covers` 覆盖。但 U 外的插件可以失败，并且不受义务约束时，一次执行中成功、另一次中失败都可能。成功时它在 U 的键上做的操作留在终态里，失败时这些操作随卸载被撤销，所以 U 提供的键的服务状态两边可以不同。所以 C-loc 的服务状态部分要求 `Foot(U) ⊆ U`：在 U 提供的键上可能做操作的组件（`OpAt`）都算进 U，再按提供者与父封闭。只读这些键、不做操作的外部依赖者不必进 U，它们只通过守卫推迟 U 的卸载，静止状态不受影响。
+
+还没有做的：
+
+- C-loc 的服务状态与绑定部分。打算把整个执行投影到 U 上：每一步要么是 U 中 fiber 的一步，在只含 U 的系统中也能走（外部依赖者只让守卫更严，去掉后守卫更松）；要么是 U 外的一步，不改 U 的记录与键。再套用核心的动态合流。难点是名字与 `next`：U 外的插入与 spawn 也占用名字，投影后的执行要按重命名比较，正是 `SpawnConf` 的规范名所处理的。
+- 从只对 U 的义务（`Bounded`、`TotalProv`、秩）推出静止状态满足 `LocalOK`。U 的 fiber 落定还要求依赖 U 的外部 fiber 不会互相卡在卸载中，即它们之间也要无环，所以秩至少要覆盖 U 的外部依赖者。
+
 ### 4.3 说明
 
 - C-loc 里 `Foot(U)` 必须包括 U 外的 fiber：U 外的插件在 U 提供的键上做操作，会改变 U 中 fiber 读到的值，这部分相遇检查省不掉。按依赖闭包取 U，按状态取的范围要大一些。
@@ -222,7 +238,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 3 | L2、L3、L5 | `theories/ReachState.v`（L2、L3）、`theories/ReachTight.v`（L5）：**已完成**（第 3.2 节末）；L3 只有度量形式，L5 针对实际波及集 | L1 |
 | 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 前半 `theories/ReachOnce.v`：**已完成**（无 spawn，允许失败，第 3.2 节末）；后半未做，即 incremental 课题 D 第 2 条 | L1 |
 | 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2–L5 在含反应的执行上未做 | L1 |
-| 5 | C-loc、F | C-loc 在核心；F 在 `errors/` | L1、M2 |
+| 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：`theories/ClosureLoc.v` 证了活跃部分，服务状态部分未做，陈述已改为 `Foot(U) ⊆ U`（第 4.2 节末） | L1、M2 |
 | 6 | Live-loc | 需要先定义公平调度 | C-loc |
 | 7 | Rec-loc、M3 | 小改动，分别在 `Summary.v` 与 `ProvCheck.v` 附近 | — |
 

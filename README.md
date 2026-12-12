@@ -123,6 +123,8 @@ sh build.sh
 | `ReachTight.v` | docs/LOCALITY.md L5: after a restart at a settled state, every Active fiber of the actual reach (read off bindings and parents, inside L1's reach) moves in every lifecycle run that ends quiet; the guard `held` is what pins a provider under a dependent that does not move (`reach_L5`, `cone_actual_in`) |
 | `ReachOnce.v` | docs/LOCALITY.md L4: after one input at a settled state, with no spawn in component bodies, every fiber name performs `L-Begin` at most once in any lifecycle run, under any schedule; failures allowed. Before the input fiber begins again nothing else can begin; after, nothing can leave (`reach_L4`) |
 | `ReachReact.v` | docs/LOCALITY.md §7 step 4: L1 with reactions anywhere in the run, each counted as an input whose reach is its handler's; outside the reach a fiber keeps its record up to reaction spawn items on an Active undo list, keeps its target, and has no lifecycle rule (`reach_L1_react`, `reach_react`) |
+| `FailAbsent.v` | docs/LOCALITY.md F: at a settled state with failures, a fiber that has not failed is Active iff `predict` says so on the components that did not fail; so a failed fiber counts as absent (`fail_absent`), and two settled states with the same components differ in activity only inside the cone of what failed in either (`fail_two`, `fail_dependent`) |
+| `ClosureLoc.v` | docs/LOCALITY.md C-loc, activity part: for a set of components closed under providers, two states where only that set is settled, unfailed and keeps its provisions agree on its activity, whatever the components outside do (`closure_agree`) |
 | `TwoPhase.v` | a runtime that prepares an operation and later commits it, landing (`L-Step`) or aborting (`L-Divert`), simulates the calculus, so the summary theorem's safety, liveness and recovery tiers hold of it (`rstep_sim`, `rrun_reachable`, `rt_wf`, `rt_live`, `rt_recovery`) |
 | `NoMigration.v` | when a provision is withdrawn its state is back at its initial value, for services with state-independent inverses (`UniformInv`) and the confluence tier's `RevAfter`, and complete provision: unloading leaves nothing to migrate (without these, e.g. for the variable store, it fails) (`OpSrc`, `acc_step`, `withdraw_no_items`, `withdraw_initial`) |
 | `Services/Tiers.v` | the two tiers on three services: registry, listeners, a variable store |
@@ -188,6 +190,8 @@ sh build.sh
 | After a restart every Active fiber of the actual reach moves before quiescence | `ReachTight.v`: `reach_L5`, `cone_actual_in` |
 | After one input, without spawn, each fiber begins at most once, under any schedule | `ReachOnce.v`: `reach_L4` |
 | Reactions during the run move only their handlers' reach; the reacting fiber stays Active with the same view | `ReachReact.v`: `reach_L1_react`, `reach_react` |
+| A failed fiber counts as absent; failures change activity only inside their cone | `FailAbsent.v`: `fail_absent`, `fail_two`, `fail_dependent` |
+| A set closed under providers decides its own activity | `ClosureLoc.v`: `closure_agree` |
 | Reluctant optional references are not confluent | `Ext/Reluctant.v`: `reluctant_not_confluent` |
 | Causal consistency: rewriting by independent swaps and inverse cancellations keeps the end ≃ | `Reversible.v`: `rews_cofinal`, `omission_lpu` |
 | A two-phase runtime (land or abort) simulates the calculus | `TwoPhase.v`: `rstep_sim`, `rt_wf`, `rt_live`, `rt_recovery` |
