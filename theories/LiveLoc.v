@@ -31,7 +31,9 @@
        group, and follows from weak fairness per action ([wfair_fairU],
        [eventually_settled_wf]): a lifecycle step of a fiber of [U],
        once possible, stays possible across outside steps
-       ([out_persist]), which is where the upward closure is used. *)
+       ([out_persist]), which is where the upward closure is used.
+       Once settled, [U] stays settled ([stays_settled]; with the above,
+       [settles_for_good]); this needs only the closure of 1. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering Recovery Progress
@@ -821,4 +823,66 @@ Section Layer1.
   (** Live-loc, layer 3, under weak fairness per action. *)
   Corollary eventually_settled_wf : WFair -> exists i, SettledOn Σ prog ub (e i).
   Proof. intros F; exact (eventually_settled (wfair_fairU F)). Qed.
+  (** ** Settled stays settled *)
+
+  (** A settled fiber has no lifecycle step. *)
+  Lemma settled_no_step (γ : State) n f ℓ :
+    fibers γ n = Some f -> settled_fiber Σ prog γ n f -> In ℓ (lifecycle_labels n) -> step γ ℓ = None.
+  Proof.
+    intros Hn S Hin; unfold settled_fiber in S.
+    cbn in Hin; repeat destruct Hin as [<-|Hin]; try destruct Hin;
+      cbn [Calculus.step]; rewrite Hn;
+      destruct (life Σ f) as [[z|]|P acc w|acc w|acc w z]; try contradiction; try reflexivity.
+    - destruct S as [_ ->]; reflexivity.
+    - unfold target_is; rewrite S; destruct (view_eq_dec K_eq_dec w w); [reflexivity|contradiction].
+    - rewrite S; reflexivity.
+    - destruct S as [-> _]; reflexivity.
+  Qed.
+
+  (** A step outside [U] keeps [U] settled: settledness reads only the
+      fibers of [U] and their targets, which read only keys of [U]. *)
+  Lemma out_settled (γ γ' : State) ℓ' x fx :
+    LInv γ -> actor ℓ' = Some x -> fibers γ x = Some fx -> ub (fcomp fx) = false ->
+    step γ ℓ' = Some γ' -> SettledOn Σ prog ub γ -> SettledOn Σ prog ub γ'.
+  Proof.
+    intros L Ha Hx Hux H S n f Hn' Hu.
+    pose proof (linv_step γ γ' ℓ' L H) as (W' & _).
+    destruct L as (W & PV & I2 & _).
+    pose proof (framev_step K_eq_dec Σ prog ub Hkid γ γ' ℓ' x W PV I2 Ha (notu_of Σ ub γ x fx Hx Hux) H) as X.
+    assert (Hn : fibers γ n = Some f).
+    { pose proof (proj_fib_u Σ ub γ' n f Hn' Hu) as P0.
+      rewrite (v_fib _ _ _ X n) in P0.
+      exact (proj1 (proj_fib_inv Σ ub γ n f P0)). }
+    assert (Ht : target Σ prog γ' n = target Σ prog γ n).
+    { rewrite <- (target_u K_eq_dec Σ prog ub Hdep γ' n f W' Hn' Hu),
+              <- (target_u K_eq_dec Σ prog ub Hdep γ n f W Hn Hu).
+      apply target_extv; exact X. }
+    pose proof (S n f Hn Hu) as Sn; unfold settled_fiber in Sn |- *.
+    rewrite Ht; exact Sn.
+  Qed.
+
+  (** Live-loc, layer 3, second half: once settled, [U] stays settled.
+      The executions here have no inputs, so this is "until the next
+      input". *)
+  Theorem stays_settled i : SettledOn Σ prog ub (e i) -> forall j, i <= j -> SettledOn Σ prog ub (e j).
+  Proof.
+    intros S j Hij; replace j with (i + (j - i)) by lia; generalize (j - i) as d; clear j Hij.
+    induction d as [|d IH]; [rewrite Nat.add_0_r; exact S|].
+    rewrite Nat.add_succ_r.
+    pose proof (Hexec (i + d)) as Hi; destruct (l (i + d)) as [ℓ'|].
+    - destruct Hi as [(m & Hin') H].
+      pose proof (lifecycle_actor' m ℓ' Hin') as Ha.
+      destruct (step_actor K_eq_dec Σ prog _ _ ℓ' m Ha H) as [fm Hm].
+      destruct (ub (fcomp fm)) eqn:Hum.
+      + rewrite (settled_no_step _ m fm ℓ' Hm (IH m fm Hm Hum) Hin') in H; discriminate.
+      + exact (out_settled _ _ ℓ' m fm (linv_exec _) Ha Hm Hum H IH).
+    - rewrite Hi; exact IH.
+  Qed.
+
+  (** Under weak fairness per action, [U] settles and stays settled. *)
+  Corollary settles_for_good : WFair -> exists i, forall j, i <= j -> SettledOn Σ prog ub (e j).
+  Proof.
+    intros F; destruct (eventually_settled_wf F) as [i S].
+    exists i; exact (stays_settled i S).
+  Qed.
 End Layer1.
