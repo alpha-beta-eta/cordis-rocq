@@ -44,6 +44,7 @@ theories/Locality.v
 theories/Reach.v
 theories/ReachState.v
 theories/ReachTight.v
+theories/ReachOnce.v
 theories/TwoPhase.v
 theories/NoMigration.v
 theories/Services/Tiers.v
