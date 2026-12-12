@@ -123,6 +123,7 @@ sh build.sh
 | `ReachTight.v` | docs/LOCALITY.md L5: after a restart at a settled state, every Active fiber of the actual reach (read off bindings and parents, inside L1's reach) moves in every lifecycle run that ends quiet; the guard `held` is what pins a provider under a dependent that does not move (`reach_L5`, `cone_actual_in`) |
 | `ReachOnce.v` | docs/LOCALITY.md L4: after one input at a settled state, with no spawn in component bodies, every fiber name performs `L-Begin` at most once in any lifecycle run, under any schedule; failures allowed. Before the input fiber begins again nothing else can begin; after, nothing can leave (`reach_L4`) |
 | `ReachTwice.v` | docs/LOCALITY.md L4 with two inputs: a concrete instance meeting every hypothesis of `reach_L4` where a second input (restarting a provider's provider) arrives before the first (inserting a dependent) has settled; under one schedule the dependent begins twice, under another once, and both end quiet in the same fibers and bindings (`two_inputs`) |
+| `ReachExists.v` | docs/LOCALITY.md L4, existential form: from any reachable state, however many inputs are in flight, without spawn in component bodies, some lifecycle run reaches a quiet state with every fiber beginning at most once; the run first takes every step but `L-Begin` until none applies, then anything (`reach_L4_exists`, `reach_L4_reachable`) |
 | `ReachReact.v` | docs/LOCALITY.md §7 step 4: L1 with reactions anywhere in the run, each counted as an input whose reach is its handler's; outside the reach a fiber keeps its record up to reaction spawn items on an Active undo list, keeps its target, and has no lifecycle rule (`reach_L1_react`, `reach_react`) |
 | `ReachStateR.v` | docs/LOCALITY.md L2, L3 with reactions anywhere in the run: bindings owned outside the reach keep pid and owner, keys no component reachable from the reach or a fired handler declares keep their bindings exactly, and an outside fiber at which no reaction fires keeps its part of the termination measure (`state_frame_react`, `measure_frame_react`, `reach_L2_L3_react`) |
 | `ReachTightR.v` | docs/LOCALITY.md L5 with reactions anywhere in the run: no run of lifecycle steps and reactions to a quiet state keeps an Active fiber of the actual reach grown from its record throughout (`reach_L5_react`) |
@@ -167,7 +168,7 @@ sh build.sh
 | Recovery without independence from a dependent's operations towards its provider's | `RecoveryDep.v`: `loadfree_step`, `shift_ok_dep`, `comm_ok_dep`, `recovery_from_init_dep` |
 | Disposing a runtime effect is exact, whatever other fibers did | `Runtime.v`: `effect_exact`, `effect_exact_inactive` |
 | Isolation keeps boundedness, complete provision and rank; independence carries over from the stronger `CoPairAny` on the base table | `Derived.v`: `scoped_bounded`, `scoped_total`, `scoped_rank`, `scoped_ind` |
-| Progress (quiet states are settled) | `Progress.v`: `quiet_settled`, `progress`, `progress_reachable` |
+| Progress (quiet states are settled) | `Progress.v`: `quiet_settled` (via `down_stuck`: where only `L-Begin` may apply, nothing is Loading, Unloading or disposed), `progress`, `progress_reachable` |
 | No deadlock as an instance of one lemma: waiting climbs `Above`, and a set where everyone waits on someone higher in a well-founded order is empty | `Waits.v`: `waits_above`, `client_above`, `blocked_waits`, `rank_progress`, `quiet_settled_by_waits` |
 | Eventually stable reconciliation (Anvil's ESR) with static assembly as the desired state, no fairness needed | `Ext/ESR.v`: `esr` |
 | Termination of lifecycle runs | `Termination.v`: `termination`, `no_infinite_run`, `termination_reachable`, `no_infinite_run_reachable` (the form the summary theorems use: no invariant attached) |
@@ -197,6 +198,7 @@ sh build.sh
 | After a restart every Active fiber of the actual reach moves before quiescence | `ReachTight.v`: `reach_L5`, `cone_actual_in` |
 | After one input, without spawn, each fiber begins at most once, under any schedule | `ReachOnce.v`: `reach_L4` |
 | With two inputs in flight, at-most-once depends on the schedule | `ReachTwice.v`: `two_inputs` |
+| Some schedule always begins each fiber at most once: tear down, then build up | `ReachExists.v`: `reach_L4_exists`, `reach_L4_reachable` |
 | Reactions during the run move only their handlers' reach; the reacting fiber stays Active with the same view | `ReachReact.v`: `reach_L1_react`, `reach_react` |
 | L2, L3 and L5 with reactions in the run | `ReachStateR.v`: `reach_L2_L3_react`; `ReachTightR.v`: `reach_L5_react` |
 | A failed fiber counts as absent; failures change activity only inside their cone | `FailAbsent.v`: `fail_absent`, `fail_two`, `fail_dependent` |
