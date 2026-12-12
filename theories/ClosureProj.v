@@ -19,7 +19,7 @@
     service state included. Nothing is assumed of the outside
     components beyond the closure conditions. [closure_stateR]: the
     same with reactions anywhere ([ReactConf.DRunR]), given the same
-    surviving reactions on the two projections. *)
+    surviving reactions on the fibers of [U] ([RxMatchU]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Sorted.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
@@ -1742,10 +1742,8 @@ Section Proj.
       apply IH; exact (jinvR_orch γ γ1 rs done x ℓ J Ho Hs).
   Qed.
 
-  (** C-loc, service-state part, with reactions: as [closure_state], for
-      executions with reactions anywhere, once the two projections carry
-      the same surviving reactions under each canonical name. *)
-  Theorem closure_stateR ins (γ1 γ2 : State) rs1 rs2 :
+  (** With reactions, [RxMatch] stated on the projections. *)
+  Theorem closure_stateR_proj ins (γ1 γ2 : State) rs1 rs2 :
     ReactConf.DRunR K_eq_dec Σ prog (@init K Σ C) [] ins γ1 rs1 ->
     ReactConf.DRunR K_eq_dec Σ prog (@init K Σ C) [] ins γ2 rs2 ->
     USettled γ1 -> USettled γ2 ->
@@ -1767,6 +1765,96 @@ Section Proj.
                (jr_lg _ _ _ J1) (jr_lg _ _ _ J2) eq_refl St1 NF1).
     - exact (ledger_match Σ progU (proj γ2) (proj γ1) rs2 rs1 (tr ins) (tr ins)
                (jr_lg _ _ _ J2) (jr_lg _ _ _ J1) eq_refl St2 NF2).
+  Qed.
+
+  (** ** Surviving reactions, read off the run itself
+
+      A fiber of [U] carries on the projection the reactions it carries
+      in the run: its record, the initial-state log and its children are
+      the same there, its children being in [U] by [Hkid]. *)
+  Lemma cn_proj rt γ n x : SpawnConf.CN Σ rt (proj γ) n x -> SpawnConf.CN Σ rt γ n x.
+  Proof.
+    intros H; induction H as [n f Hn Hp|n f p fp x j Hn Hp Hfp HC IH Hs].
+    - apply proj_fib_inv in Hn as [Hn _]; eapply SpawnConf.cn_root; eassumption.
+    - apply proj_fib_inv in Hn as [Hn _]; apply proj_fib_inv in Hfp as [Hfp _].
+      eapply SpawnConf.cn_child; eassumption.
+  Qed.
+
+  Lemma tr_progU c ρ evs P : ub c = true ->
+    Tr K_eq_dec Σ progU c ρ evs P -> Tr K_eq_dec Σ prog c ρ evs P.
+  Proof.
+    intros Hu H; induction H as [|evs k a κ s0 s1 s' g o T IH R Rp X|evs k s P T IH|evs c' P T IH].
+    - rewrite (progU_in c Hu); constructor.
+    - eapply tr_op; [exact IH| |exact Rp|exact X].
+      unfold resolveI in *; rewrite (progU_in c Hu) in R; exact R.
+    - apply tr_prov; exact IH.
+    - apply tr_spawn; exact IH.
+  Qed.
+
+  Lemma corr_proj γ c w acc evs : ub c = true ->
+    (forall m fm, In (USpawn Σ m) acc -> fibers γ m = Some fm -> ub (fcomp fm) = true) ->
+    Corr K_eq_dec Σ progU (proj γ) c w acc evs -> Corr K_eq_dec Σ prog γ c w acc evs.
+  Proof.
+    intros Hu HS H; revert HS.
+    induction H as [|k p t g a acc evs Co IH Ho Hk|k p s0 acc evs Co IH Hi|m c' acc evs Co IH Hf];
+      intros HS.
+    - constructor.
+    - apply co_op; [apply IH; intros m fm Hin; apply HS; right; exact Hin | exact Ho |].
+      rewrite (progU_in c Hu) in Hk; exact Hk.
+    - apply co_prov; [apply IH; intros m fm Hin; apply HS; right; exact Hin | exact Hi].
+    - apply co_spawn; [apply IH; intros m' fm Hin; apply HS; right; exact Hin|].
+      intros fm Hm; apply Hf; apply proj_fib_u; [exact Hm | exact (HS m fm (or_introl eq_refl) Hm)].
+  Qed.
+
+  Lemma rx_proj γ n rs : Inv2 Σ prog γ ->
+    ReactConf.Rx K_eq_dec Σ progU (proj γ) n rs -> ReactConf.Rx K_eq_dec Σ prog γ n rs.
+  Proof.
+    intros I2 (f & acc & w & evs & Hn & Hl & T & Co).
+    apply proj_fib_inv in Hn as [Hn Hu].
+    exists f, acc, w, evs; split; [exact Hn|]; split; [exact Hl|]; split.
+    - apply (tr_progU _ _ _ _ Hu); eapply tr_ext; [|exact T]; intros k; reflexivity.
+    - apply (corr_proj γ _ w acc _ Hu); [|exact Co].
+      intros m fm Hin Hm.
+      assert (Hin' : In (USpawn Σ m) (acc_of (life f))) by (rewrite Hl; exact Hin).
+      pose proof (i2_spawn _ _ _ I2 n f m fm Hn Hin' Hm) as Sp.
+      rewrite <- (Hkid _ _ Sp); exact Hu.
+  Qed.
+
+  (** Fibers of [U] with the same canonical name carry the same
+      surviving reactions. Nothing is asked of the fibers outside [U]. *)
+  Definition RxMatchU (la lb : nat -> nat) (γa γb : State) : Prop :=
+    forall x na nb fa fb rsa rsb,
+      SpawnConf.CN Σ la γa na x -> SpawnConf.CN Σ lb γb nb x ->
+      fibers γa na = Some fa -> ub (fcomp fa) = true -> fibers γb nb = Some fb -> ub (fcomp fb) = true ->
+      ReactConf.Rx K_eq_dec Σ prog γa na rsa -> ReactConf.Rx K_eq_dec Σ prog γb nb rsb -> rsa = rsb.
+
+  Lemma rxmatch_proj la lb γa γb : Inv2 Σ prog γa -> Inv2 Σ prog γb -> RxMatchU la lb γa γb ->
+    ReactConf.RxMatch K_eq_dec Σ progU la lb (proj γa) (proj γb).
+  Proof.
+    intros Ia Ib R x na nb rsa rsb Ca Cb Ra Rb'.
+    assert (Fa : exists fa, fibers (proj γa) na = Some fa) by (destruct Ra as (fa & _ & _ & _ & H & _); eauto).
+    assert (Fb : exists fb, fibers (proj γb) nb = Some fb) by (destruct Rb' as (fb & _ & _ & _ & H & _); eauto).
+    destruct Fa as [fa Fa]; destruct Fb as [fb Fb].
+    apply proj_fib_inv in Fa as [Fa Ua]; apply proj_fib_inv in Fb as [Fb Ub].
+    exact (R x na nb fa fb rsa rsb (cn_proj _ _ _ _ Ca) (cn_proj _ _ _ _ Cb) Fa Ua Fb Ub
+             (rx_proj γa na rsa Ia Ra) (rx_proj γb nb rsb Ib Rb')).
+  Qed.
+
+  (** C-loc, service-state part, with reactions: as [closure_state], for
+      executions with reactions anywhere, once the fibers of [U] with the
+      same canonical name carry the same surviving reactions. *)
+  Theorem closure_stateR ins (γ1 γ2 : State) rs1 rs2 :
+    ReactConf.DRunR K_eq_dec Σ prog (@init K Σ C) [] ins γ1 rs1 ->
+    ReactConf.DRunR K_eq_dec Σ prog (@init K Σ C) [] ins γ2 rs2 ->
+    USettled γ1 -> USettled γ2 ->
+    RxMatchU (slab rs1 (tr ins)) (slab rs2 (tr ins)) γ1 γ2 ->
+    AgreeL Σ (slab rs1 (tr ins)) (slab rs2 (tr ins)) (proj γ1) (proj γ2).
+  Proof.
+    intros R1 R2 U1 U2 RX.
+    pose proof (jinvR_run _ _ _ _ _ [] R1 jinvR_init) as J1.
+    pose proof (jinvR_run _ _ _ _ _ [] R2 jinvR_init) as J2.
+    apply (closure_stateR_proj ins γ1 γ2 rs1 rs2 R1 R2 U1 U2).
+    exact (rxmatch_proj _ _ γ1 γ2 (jr_i2 _ _ _ J1) (jr_i2 _ _ _ J2) RX).
   Qed.
 End Proj.
 
