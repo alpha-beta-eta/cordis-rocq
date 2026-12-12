@@ -48,6 +48,7 @@ theories/ReachOnce.v
 theories/ReachReact.v
 theories/FailAbsent.v
 theories/ClosureLoc.v
+theories/ClosureProj.v
 theories/TwoPhase.v
 theories/NoMigration.v
 theories/Services/Tiers.v
