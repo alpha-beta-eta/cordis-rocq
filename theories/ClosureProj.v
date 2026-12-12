@@ -138,6 +138,152 @@ Section Ext.
   Qed.
 End Ext.
 
+(** ** Quiet on an upward-closed set of components
+
+    [quiet_settled] asks every fiber to be stuck and [Above] to be
+    well-founded on all components. Its proof only looks upward from the
+    fiber at hand: at the fibers that depend on it, and at its children.
+    So it is enough that the fibers of a set closed upward under [Above]
+    be stuck, and that [Above] be well-founded from that set. *)
+Section QuietOn.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation life := (life Σ).
+  Local Notation fcomp := (Calculus.comp Σ).
+  Local Notation disposed := (Calculus.disposed Σ).
+  Local Notation target := (target Σ prog).
+  Local Notation step := (step K_eq_dec Σ prog).
+  Local Notation WF := (WF K_eq_dec Σ prog).
+
+  Variable P : C -> Prop.
+  Hypothesis Pup : forall c c', P c -> Above Σ prog c c' -> P c'.
+  Hypothesis Pacc : forall c, P c -> Acc (fun c' c => Above Σ prog c c') c.
+
+  (** No fiber of a component in [P] can take a lifecycle step. *)
+  Definition QuietOn (γ : State) : Prop :=
+    forall n f ℓ, fibers γ n = Some f -> P (fcomp f) -> In ℓ (lifecycle_labels n) -> step γ ℓ = None.
+
+  Theorem quiet_settled_on (γ : State) :
+    WF γ -> Inv2 Σ prog γ -> QuietOn γ ->
+    forall n f, fibers γ n = Some f -> P (fcomp f) -> settled_fiber Σ prog γ n f.
+  Proof.
+    intros W [PU SP] Q.
+    assert (NoLoad : forall m fm P0 acc w, fibers γ m = Some fm -> P (fcomp fm) ->
+              life fm = Loading Σ P0 acc w -> False).
+    { intros m fm P0 acc w Hm Pm Hl.
+      pose proof (Q m fm (LStep m) Hm Pm ltac:(cbn; tauto)) as E1.
+      pose proof (Q m fm (LDivert m) Hm Pm ltac:(cbn; tauto)) as E2.
+      cbn [Calculus.step] in E1, E2; rewrite Hm, Hl in E1, E2.
+      destruct P0; cbn [may_step] in E1; try discriminate;
+        destruct (target_is K_eq_dec Σ prog γ m w); discriminate. }
+    assert (NoLeave : forall m fm acc w, fibers γ m = Some fm -> P (fcomp fm) ->
+              life fm = Active Σ acc w -> target γ m <> Some w -> False).
+    { intros m fm acc w Hm Pm Hl Ht.
+      pose proof (Q m fm (LLeave m) Hm Pm ltac:(cbn; tauto)) as E.
+      cbn [Calculus.step] in E; rewrite Hm, Hl in E.
+      destruct (target_is K_eq_dec Σ prog γ m w) eqn:Et; [|discriminate].
+      apply (target_is_spec K_eq_dec Σ prog) in Et; contradiction. }
+    assert (NoU : forall c, Acc (fun c' c => Above Σ prog c c') c -> P c ->
+              forall n f, fibers γ n = Some f -> fcomp f = c ->
+              forall acc w z, life f <> Unloading Σ acc w z).
+    { intros c HAc; induction HAc as [c _ IH].
+      intros Pc n f Hn Hc acc w z Hl.
+      assert (Pn : P (fcomp f)) by (rewrite Hc; exact Pc).
+      destruct acc as [|u acc].
+      { pose proof (Q n f (LUnloaded n) Hn Pn ltac:(cbn; tauto)) as E.
+        cbn [Calculus.step] in E; rewrite Hn, Hl in E; discriminate. }
+      pose proof (Q n f (LUndo n) Hn Pn ltac:(cbn; tauto)) as E.
+      cbn [Calculus.step] in E; rewrite Hn, Hl in E.
+      assert (Blocked : forall m fm, fibers γ m = Some fm -> Above Σ prog c (fcomp fm) ->
+                target γ m = None -> is_installed Σ (life fm) = true -> False).
+      { intros m fm Hm HA Ht Hi.
+        assert (Pm : P (fcomp fm)) by exact (Pup c _ Pc HA).
+        destruct (life fm) as [z'|P' acc' w'|acc' w'|acc' w' z'] eqn:Hlm.
+        - discriminate.
+        - exact (NoLoad m fm P' acc' w' Hm Pm Hlm).
+        - apply (NoLeave m fm acc' w' Hm Pm Hlm); rewrite Ht; discriminate.
+        - exact (IH (fcomp fm) HA Pm m fm Hm eq_refl acc' w' z' Hlm). }
+      assert (NoRelied : forall k p, In (UProv Σ k p) (u :: acc) ->
+                relied Σ γ n p = true -> False).
+      { intros k p Hu0 Hr.
+        unfold relied in Hr; apply existsb_exists in Hr as (m & _ & Hm).
+        apply andb_true_iff in Hm as [Hmn Hres].
+        apply negb_true_iff, Nat.eqb_neq in Hmn.
+        unfold resolves in Hres.
+        destruct (fibers γ m) as [fm|] eqn:Hfm; [|discriminate].
+        apply andb_true_iff in Hres as [Hinst Hex].
+        apply existsb_exists in Hex as ([k' p'] & Hin' & Hp'); cbn in Hp'.
+        apply Nat.eqb_eq in Hp'; subst p'.
+        assert (Hu : In (UProv Σ k p) (acc_of Σ (life f))) by (rewrite Hl; exact Hu0).
+        destruct (wf_uprov K_eq_dec Σ prog γ W n f k p Hn Hu) as (b0 & Hb0 & Hpb0 & Hob0).
+        destruct (wf_view K_eq_dec Σ prog γ W m fm k' p Hfm Hin') as (b1 & Hb1 & Hpb1 & _).
+        assert (Hkk : k' = k) by (apply (PU k' k b1 b0 Hb1 Hb0); congruence).
+        subst k'.
+        assert (Hkd : In k (deps Σ (prog (fcomp fm)))).
+        { pose proof (wf_view_keys K_eq_dec Σ prog γ W m fm Hfm Hinst) as Hk.
+          unfold fdeps in Hk; rewrite <- Hk; apply in_map_iff; exists (k, p); auto. }
+        apply (Blocked m fm Hfm); [| |exact Hinst].
+        + left; exists k; split; [|exact Hkd].
+          destruct (wf_bind K_eq_dec Σ prog γ W k b0 Hb0) as (fo & Ho & _ & Hko & _).
+          rewrite Hob0, Hn in Ho; injection Ho as <-.
+          rewrite <- Hc; apply (kmem_In K_eq_dec); exact Hko.
+        + apply (target_none Σ prog γ m fm k Hfm Hkd).
+          unfold visible; rewrite Hb0, Hob0, Hn, Hl; reflexivity. }
+      assert (Hh : held Σ γ n (u :: acc) = false).
+      { destruct (held Σ γ n (u :: acc)) eqn:Hh; [|reflexivity].
+        exfalso; unfold held in Hh; apply existsb_exists in Hh as (u' & Hin & Hu').
+        destruct u' as [k p t g|k p|m]; try discriminate.
+        exact (NoRelied k p Hin Hu'). }
+      rewrite Hh in E.
+      destruct u as [k p t g|k p|m]; cbn [undo_step] in E.
+      - destruct (binds Σ γ k) as [b|]; [destruct (Nat.eqb (pid Σ b) p)|]; discriminate.
+      - destruct (relied Σ γ n p) eqn:Hr.
+        + exact (NoRelied k p (or_introl eq_refl) Hr).
+        + destruct (binds Σ γ k) as [b|]; [destruct (Nat.eqb (pid Σ b) p)|]; discriminate.
+      - destruct (fibers γ m) as [fm|] eqn:Hfm; [|discriminate].
+        pose proof (Q n f (LRetireChild n) Hn Pn ltac:(cbn; tauto)) as E4.
+        cbn [Calculus.step] in E4; rewrite Hn, Hl, Hfm, Hh in E4; cbn [orb] in E4.
+        destruct (disposed fm) eqn:Hd; [|discriminate].
+        assert (HA : Above Σ prog c (fcomp fm)).
+        { right; rewrite <- Hc.
+          apply (SP n f m fm Hn); [rewrite Hl; left; reflexivity | exact Hfm]. }
+        destruct (is_installed Σ (life fm)) eqn:Hi.
+        + apply (Blocked m fm Hfm HA); [|exact Hi].
+          unfold Calculus.target; rewrite Hfm, Hd; reflexivity.
+        + destruct (life fm) as [z'| | |] eqn:Hlm; try discriminate.
+          pose proof (Q m fm (LRemove m) Hfm (Pup c _ Pc HA) ltac:(cbn; tauto)) as E5.
+          cbn [Calculus.step] in E5; rewrite Hfm, Hlm, Hd in E5.
+          rewrite (has_child_inactive K_eq_dec Σ prog γ m fm W Hfm) in E5 by (rewrite Hlm; reflexivity).
+          discriminate. }
+    intros n f Hn Pn; unfold settled_fiber.
+    destruct (life f) as [[e|]|P0 acc w|acc w|acc w z] eqn:Hl.
+    - destruct (disposed f) eqn:Hd; [|reflexivity].
+      pose proof (Q n f (LRemove n) Hn Pn ltac:(cbn; tauto)) as E.
+      cbn [Calculus.step] in E; rewrite Hn, Hl, Hd in E.
+      rewrite (has_child_inactive K_eq_dec Σ prog γ n f W Hn) in E by (rewrite Hl; reflexivity).
+      discriminate.
+    - assert (Hd : disposed f = false).
+      { destruct (disposed f) eqn:Hd; [|reflexivity].
+        pose proof (Q n f (LRemove n) Hn Pn ltac:(cbn; tauto)) as E.
+        cbn [Calculus.step] in E; rewrite Hn, Hl, Hd in E.
+        rewrite (has_child_inactive K_eq_dec Σ prog γ n f W Hn) in E by (rewrite Hl; reflexivity).
+        discriminate. }
+      split; [exact Hd|].
+      destruct (target γ n) as [w|] eqn:Ht; [|reflexivity].
+      pose proof (Q n f (LBegin n) Hn Pn ltac:(cbn; tauto)) as E.
+      cbn [Calculus.step] in E; rewrite Hn, Hl, Ht in E; discriminate.
+    - exact (NoLoad n f P0 acc w Hn Pn Hl).
+    - destruct (target γ n) as [w'|] eqn:Ht.
+      + destruct (view_eq_dec K_eq_dec w w') as [->|Hne]; [reflexivity|].
+        exfalso; apply (NoLeave n f acc w Hn Pn Hl); rewrite Ht; congruence.
+      + exfalso; apply (NoLeave n f acc w Hn Pn Hl); rewrite Ht; discriminate.
+    - exact (NoU (fcomp f) (Pacc _ Pn) Pn n f Hn eq_refl acc w z Hl).
+  Qed.
+End QuietOn.
+
 (** ** The projection *)
 
 Section Proj.
@@ -1354,3 +1500,121 @@ Section Proj.
                (j_lg _ _ _ J2) (j_lg _ _ _ J1) eq_refl St2 NF2).
   Qed.
 End Proj.
+
+(** ** C-loc with quiet ends
+
+    [closure_state] asks that the fibers of [U] end settled. That follows
+    from the end state being quiet on [U] and on everything above it
+    (its dependents, and what they may spawn, transitively), once a rank
+    on those components forbids an ascending cycle: an outside fiber
+    that depends on [U] can hold [U]'s unloading, and so can whatever
+    holds it. That the fibers of [U] did not fail stays a hypothesis: it
+    is an outcome of the operations run, not of the schedule. *)
+Section QuietEnd.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation life := (life Σ).
+  Local Notation fcomp := (Calculus.comp Σ).
+  Local Notation cdeps c := (deps Σ (prog c)).
+  Local Notation cprovs c := (provs Σ (prog c)).
+  Local Notation cbody c := (body Σ (prog c)).
+  Local Notation WF := (WF K_eq_dec Σ prog).
+
+  Variable ub : C -> bool.
+
+  (** [U] and everything above it. *)
+  Inductive Up : C -> Prop :=
+  | up_in c : ub c = true -> Up c
+  | up_above c c' : Up c -> Above Σ prog c c' -> Up c'.
+
+  Lemma up_acc (rank : C -> nat) (Rb : nat) :
+    (forall c c', Up c -> Above Σ prog c c' -> rank c < rank c') -> (forall c, Up c -> rank c <= Rb) ->
+    forall c, Up c -> Acc (fun c' c => Above Σ prog c c') c.
+  Proof.
+    intros Hr Hb.
+    assert (G : forall d c, Up c -> Rb - rank c <= d -> Acc (fun c' c => Above Σ prog c c') c).
+    { induction d as [|d IH]; intros c Hc Hd; constructor; intros c' HA;
+        pose proof (Hr c c' Hc HA); pose proof (Hb c' (up_above c c' Hc HA)).
+      - lia.
+      - apply IH; [exact (up_above c c' Hc HA)|lia]. }
+    intros c Hc; exact (G _ c Hc (le_n _)).
+  Qed.
+
+  Definition UNoFailed (γ : State) : Prop :=
+    forall n f e, fibers γ n = Some f -> ub (fcomp f) = true -> life f <> Inactive Σ (Some e).
+
+  Lemma usettled_quiet (rank : C -> nat) (Rb : nat) γ :
+    (forall c c', Up c -> Above Σ prog c c' -> rank c < rank c') -> (forall c, Up c -> rank c <= Rb) ->
+    WF γ -> Inv2 Σ prog γ -> QuietOn K_eq_dec Σ prog Up γ -> UNoFailed γ -> USettled Σ prog ub γ.
+  Proof.
+    intros Hr Hb W I Q NF n f Hn Hu; split; [|intros e; exact (NF n f e Hn Hu)].
+    apply (quiet_settled_on K_eq_dec Σ prog Up (fun c c' Hc HA => up_above c c' Hc HA)
+             (up_acc rank Rb Hr Hb) γ W I Q n f Hn (up_in _ Hu)).
+  Qed.
+
+  Lemma drun_base γ rs ins γ' rs' :
+    DRun K_eq_dec Σ prog γ rs ins γ' rs' -> WF γ -> Prov Σ prog γ -> Inv2 Σ prog γ ->
+    WF γ' /\ Inv2 Σ prog γ'.
+  Proof.
+    intros R; induction R as [γ rs|γ rs ins ℓ γ1 γ2 rs2 _ Hs R IH|γ rs x ins ℓ γ1 γ2 rs2 _ Hs R IH];
+      intros W PV I; [auto| |];
+      apply IH; [exact (preservation K_eq_dec Σ prog γ γ1 ℓ W Hs)
+                | exact (prov_step K_eq_dec Σ prog γ γ1 ℓ W PV Hs)
+                | exact (inv2_step K_eq_dec Σ prog γ γ1 ℓ W PV I Hs)
+                | exact (preservation K_eq_dec Σ prog γ γ1 ℓ W Hs)
+                | exact (prov_step K_eq_dec Σ prog γ γ1 ℓ W PV Hs)
+                | exact (inv2_step K_eq_dec Σ prog γ γ1 ℓ W PV I Hs)].
+  Qed.
+
+  Hypothesis Hdep : forall c c' k, ub c = true -> In k (cdeps c) -> In k (cprovs c') -> ub c' = true.
+  Hypothesis Hcop : forall c c' k, ub c = true -> In k (cprovs c) -> In k (cprovs c') -> ub c' = true.
+  Hypothesis Hkid : forall c c', Spawns Σ prog c c' -> ub c = ub c'.
+  Hypothesis Hfoot : forall c c' k a, ub c = true -> In k (cprovs c) -> OpAt Σ k a (cbody c') ->
+    ub c' = true.
+  Variable Kb : nat.
+  Hypothesis HK : forall c, ub c = true -> Bounded Σ Kb (cbody c).
+  Variable rank : C -> nat.
+  Variable Rb : nat.
+  Hypothesis Hrank : forall c c', Up c -> Above Σ prog c c' -> rank c < rank c'.
+  Hypothesis Hbnd : forall c, Up c -> rank c <= Rb.
+  Hypothesis Total : forall c k, ub c = true -> In k (cprovs c) -> AllDoneProv Σ k (cbody c).
+  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
+    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+  Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : St Σ),
+    match run a t s, run a t' s with
+    | None, None => True
+    | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
+    | _, _ => False
+    end.
+  Hypothesis HRI : forall (k : K) (a b : Op Σ) (ta tb : nat) (g : St Σ -> St Σ), CoPairU Σ prog ub k a b ->
+    ta <> tb -> yields (Σ := Σ) a ta g ->
+    forall x, After (CoPairU Σ prog ub k a) a ta x -> shifted_ok (Σ := Σ) g (run b tb x) (run b tb (g x)).
+  Hypothesis HCom : forall (k : K) (a b : Op Σ) (ta tb : nat), CoPairU Σ prog ub k a b -> ta <> tb ->
+    Commute (Σ := Σ) a ta b tb.
+
+  (** Two runs under the same inputs, each ending quiet on [U] and above
+      it with no fiber of [U] failed, agree on [U], service state
+      included. The components above [U] need a rank and nothing else;
+      the others need nothing. *)
+  Theorem closure_quiet ins (γ1 γ2 : State) rs1 rs2 :
+    DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ1 rs1 ->
+    DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ2 rs2 ->
+    QuietOn K_eq_dec Σ prog Up γ1 -> QuietOn K_eq_dec Σ prog Up γ2 ->
+    UNoFailed γ1 -> UNoFailed γ2 ->
+    AgreeL Σ (slab rs1 (tr ub ins)) (slab rs2 (tr ub ins)) (proj Σ ub γ1) (proj Σ ub γ2).
+  Proof.
+    intros R1 R2 Q1 Q2 N1 N2.
+    pose proof (wf_init K_eq_dec Σ prog) as W0.
+    destruct (drun_base _ _ _ _ _ R1 W0 (prov_init Σ prog) (inv2_init Σ prog)) as [W1 I1].
+    destruct (drun_base _ _ _ _ _ R2 W0 (prov_init Σ prog) (inv2_init Σ prog)) as [W2 I2].
+    apply (closure_state K_eq_dec Σ prog ub Hdep Hcop Hkid Hfoot Kb HK rank Rb
+             (fun c c' Hc _ HA => Hrank c c' (up_in c Hc) HA) (fun c Hc => Hbnd c (up_in c Hc))
+             Total Hwb HUI HTI HRI HCom ins γ1 γ2 rs1 rs2 R1 R2).
+    - exact (usettled_quiet rank Rb γ1 Hrank Hbnd W1 I1 Q1 N1).
+    - exact (usettled_quiet rank Rb γ2 Hrank Hbnd W2 I2 Q2 N2).
+  Qed.
+End QuietEnd.

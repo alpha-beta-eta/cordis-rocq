@@ -180,13 +180,14 @@ L2 的证法可以照 seL4 的完整性证明（Sewell 等，ITP 2011）：定�
 - **C-loc 的活跃部分**，`theories/ClosureLoc.v` 的 `closure_agree`。只对 U 作假设：U 对提供者封闭，U 内提供者的秩低于依赖者，状态满足 `LocalOK`：良构，U 的 fiber 落定、没有失败，U 中 Active 的 fiber 持有它的组件声明提供的每个键的 provision 项（`PIF`）。U 外什么都不假设：可以失败、卡在加载、无界、provision 不完全、没有秩。两个这样的状态，只要 U 的组件出现的相同，U 的每个 fiber 活跃与否就一致。绑定也一样（`closure_binds`、`closure_unbound`）：只可能由 U 的组件提供的键（`UKey`），在一边有绑定当且仅当在另一边有，拥有者是同一组件的 fiber。
 - **C-loc 的服务状态部分**，`theories/ClosureProj.v` 的 `closure_state`。U 对提供者与共同提供者封闭，对 spawn 双向封闭（U 的组件能创建的组件在 U 中，U 外的组件能创建的组件在 U 外），并且 `Foot(U) ⊆ U`。义务只对 U 要求：`Bounded`、`TotalProv`、U 内的秩，相遇检查只针对 U 的两个组件的操作对（`CoPairU`）；服务层的 `WellBehaved` 等照旧。两次执行从初始状态出发、输入相同（`Dynamic.DRun`，不含 `O-React`），终态中 U 的 fiber 都落定、没有失败（`USettled`），那么两个终态在 U 上 `AgreeL`：U 的 fiber 按规范名一一对应，组件相同，活跃与否相同；U 的 fiber 拥有的绑定一致，绑定下的服务状态相等。U 外的组件同 `ClosureLoc.v` 一样不受约束。
   证法是投影（`proj`）：每个状态只保留 U 的 fiber、它们拥有的绑定、计数器与日志。U 的 fiber 走一步，在把 U 外组件换成空组件的程序（`progU`）里，从投影出发也能走，结果就是下一状态的投影（`sim_step`）：去掉外部依赖者后守卫只会更松，U 的 fiber 读写的键都只由 U 提供。U 外的 fiber 走一步，投影只是计数器变大、在新位置多出日志（`Ext`、`frame_step`），核心合流用到的不变式都不受影响。名字的问题这样处理：U 外的插入在投影里记作插入后立刻处置并移除，对 U 外根的输入丢掉（`tr`）。这样投影后的执行满足 `Dynamic` 的根账本，最后直接套用 `final_agree`。
+  终态落定不必假设（`closure_quiet`）。只要终态在 U 及其上方（`Up`：U 的外部依赖者、它们能创建的组件，依次往上）的 fiber 上静止（`QuietOn`），并且这些组件有秩（不存在上升的环），U 的 fiber 就落定。原因是依赖 U 的外部 fiber 可以推迟 U 的卸载，推迟它的 fiber 也可以，所以秩要往上覆盖。证明把 `quiet_settled` 局部化（`quiet_settled_on`）：它的归纳本来就只往上看。U 的 fiber 没有失败仍是假设，因为失败取决于操作的结果，不取决于调度。Up 之外的组件仍然什么都不要求，可以一直在运行。
 
 C-loc 原陈述有一处要改。它让 U 外的 fiber 在 `Foot(U)` 上做操作，只要求这些操作被 `Covers` 覆盖。但 U 外的插件可以失败，并且不受义务约束时，一次执行中成功、另一次中失败都可能。成功时它在 U 的键上做的操作留在终态里，失败时这些操作随卸载被撤销，所以 U 提供的键的服务状态两边可以不同。所以 C-loc 的服务状态部分要求 `Foot(U) ⊆ U`：在 U 提供的键上可能做操作的组件（`OpAt`）都算进 U，再按提供者与父封闭。只读这些键、不做操作的外部依赖者不必进 U，它们只通过守卫推迟 U 的卸载，静止状态不受影响。证明里还用到另外两条封闭：与 U 的组件提供同一个键的组件也在 U 中，否则投影后冲突检查会变松；U 外的组件不能创建 U 的组件，否则 U 外的一步会改变投影。
 
 还没有做的：
 
 - `closure_state` 与 `Dynamic.v` 一样，只比较从初始状态出发、不含 `O-React` 的执行。含反应的版本要换用 `ReactConf` 的终态比较。
-- 从只对 U 的义务（`Bounded`、`TotalProv`、秩）推出静止状态满足 `LocalOK` 或 `USettled`。U 的 fiber 落定还要求依赖 U 的外部 fiber 不会互相卡在卸载中，即它们之间也要无环，所以秩至少要覆盖 U 的外部依赖者。
+- `ClosureLoc.v` 的 `LocalOK` 还要求 U 中 Active 的 fiber 持有 provision 项（`PIF`），这一条没有从义务推出；对执行而言，`closure_quiet` 已经覆盖了它要说的事。
 
 ### 4.3 说明
 
@@ -240,7 +241,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 3 | L2、L3、L5 | `theories/ReachState.v`（L2、L3）、`theories/ReachTight.v`（L5）：**已完成**（第 3.2 节末）；L3 只有度量形式，L5 针对实际波及集 | L1 |
 | 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 前半 `theories/ReachOnce.v`：**已完成**（无 spawn，允许失败，第 3.2 节末）；后半未做，即 incremental 课题 D 第 2 条 | L1 |
 | 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2–L5 在含反应的执行上未做 | L1 |
-| 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：活跃部分 `theories/ClosureLoc.v`，服务状态部分 `theories/ClosureProj.v`，**已完成**；陈述改为 `Foot(U) ⊆ U`，U 对 spawn 双向封闭（第 4.2 节末）；U 的落定由义务推出未做 | L1、M2 |
+| 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：活跃部分 `theories/ClosureLoc.v`，服务状态部分 `theories/ClosureProj.v`，**已完成**；陈述改为 `Foot(U) ⊆ U`，U 对 spawn 双向封闭（第 4.2 节末）；终态落定由静止与 Up 上的秩推出（`closure_quiet`） | L1、M2 |
 | 6 | Live-loc | 需要先定义公平调度 | C-loc |
 | 7 | Rec-loc、M3 | 小改动，分别在 `Summary.v` 与 `ProvCheck.v` 附近 | — |
 
