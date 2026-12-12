@@ -125,4 +125,75 @@ Section ClosureLoc.
     intros Hn Hn' Hc Hu; apply eq_true_iff_eq.
     exact (G _ n f n' f' (Nat.lt_succ_diag_r _) Hu Hn Hn' Hc).
   Qed.
+  (** ** Bindings of the keys of [U] *)
+
+  (** A key of [U]: every component that may provide it is in [U]. *)
+  Definition UKey (k : K) : Prop := forall c, In k (cprovs c) -> ub c.
+
+  Lemma bind_owner (γ : State) k b :
+    LocalOK γ -> UKey k -> binds Σ γ k = Some b ->
+    exists fo, fibers γ (owner Σ b) = Some fo /\ is_active (life fo) = true /\
+               In k (cprovs (fcomp fo)) /\ ub (fcomp fo).
+  Proof.
+    intros O Hk Hb.
+    destruct (wf_bind _ _ _ _ (l_wf _ O) k b Hb) as (fo & Hfo & Hi & Hko & _).
+    pose proof (kmem_In K_eq_dec k _ Hko) as Hp.
+    pose proof (Hk _ Hp) as Hu.
+    pose proof (l_set _ O _ fo Hfo Hu) as Sf; pose proof (l_nf _ O _ fo Hfo Hu) as NF.
+    unfold Progress.settled_fiber in Sf; unfold failedb in NF.
+    exists fo; split; [exact Hfo|split; [|split; [exact Hp|exact Hu]]].
+    destruct (life fo) as [[e|]|P acc w|acc w|acc w z]; cbn in Hi |- *;
+      try discriminate; try contradiction; reflexivity.
+  Qed.
+
+  Lemma active_bind (γ : State) m fm k :
+    LocalOK γ -> fibers γ m = Some fm -> ub (fcomp fm) -> is_active (life fm) = true ->
+    In k (cprovs (fcomp fm)) -> exists b, binds Σ γ k = Some b /\ owner Σ b = m.
+  Proof.
+    intros O Hm Hu Ha Hk.
+    pose proof (l_pif _ O m fm Hm Hu) as PI; unfold PIF in PI.
+    destruct (life fm) as [z|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
+    destruct (PI k Hk) as [p Hp].
+    assert (Hin : In (UProv Σ k p) (acc_of (life fm))) by (rewrite Hl; exact Hp).
+    destruct (wf_uprov _ _ _ _ (l_wf _ O) m fm k p Hm Hin) as (b & Hb & _ & Ho); eauto.
+  Qed.
+
+  (** C-loc, bindings: a key of [U] is bound in one state iff it is in
+      the other, and its owners are fibers of the same component. *)
+  Theorem closure_binds (γ γ' : State) k b :
+    LocalOK γ -> LocalOK γ' ->
+    (forall c, ub c ->
+       ((exists m fm, fibers γ m = Some fm /\ fcomp fm = c) <->
+        (exists m fm, fibers γ' m = Some fm /\ fcomp fm = c))) ->
+    UKey k -> binds Σ γ k = Some b ->
+    exists b' fo fo', binds Σ γ' k = Some b' /\ fibers γ (owner Σ b) = Some fo /\
+      fibers γ' (owner Σ b') = Some fo' /\ fcomp fo = fcomp fo'.
+  Proof.
+    intros O O' HP Hk Hb.
+    destruct (bind_owner γ k b O Hk Hb) as (fo & Hfo & Ha & Hp & Hu).
+    destruct (proj1 (HP _ Hu) (ex_intro _ _ (ex_intro _ fo (conj Hfo eq_refl)))) as (m' & fm' & Hm' & Hc').
+    assert (Ha' : is_active (life fm') = true).
+    { rewrite <- (closure_agree γ γ' _ fo m' fm' O O' HP Hfo Hm' (eq_sym Hc') Hu); exact Ha. }
+    rewrite <- Hc' in Hp, Hu.
+    destruct (active_bind γ' m' fm' k O' Hm' Hu Ha' Hp) as (b' & Hb' & Ho').
+    exists b', fo, fm'; split; [exact Hb'|split; [exact Hfo|split; [rewrite Ho'; exact Hm'|exact (eq_sym Hc')]]].
+  Qed.
+
+  Corollary closure_unbound (γ γ' : State) k :
+    LocalOK γ -> LocalOK γ' ->
+    (forall c, ub c ->
+       ((exists m fm, fibers γ m = Some fm /\ fcomp fm = c) <->
+        (exists m fm, fibers γ' m = Some fm /\ fcomp fm = c))) ->
+    UKey k -> (binds Σ γ k = None <-> binds Σ γ' k = None).
+  Proof.
+    intros O O' HP Hk; split; intros H.
+    - destruct (binds Σ γ' k) as [b'|] eqn:Hb'; [exfalso|reflexivity].
+      assert (HP' : forall c, ub c ->
+                ((exists m fm, fibers γ' m = Some fm /\ fcomp fm = c) <->
+                 (exists m fm, fibers γ m = Some fm /\ fcomp fm = c)))
+        by (intros c Hc; symmetry; exact (HP c Hc)).
+      destruct (closure_binds γ' γ k b' O' O HP' Hk Hb') as (b & _ & _ & Hb & _); congruence.
+    - destruct (binds Σ γ k) as [b|] eqn:Hb; [exfalso|reflexivity].
+      destruct (closure_binds γ γ' k b O O' HP Hk Hb) as (b' & _ & _ & Hb' & _); congruence.
+  Qed.
 End ClosureLoc.
