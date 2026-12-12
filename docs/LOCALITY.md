@@ -190,7 +190,7 @@ C-loc 原陈述有一处要改。它让 U 外的 fiber 在 `Foot(U)` 上做操�
 - **Live-loc**，`theories/LiveLoc.v`。U 对提供者、共同提供者封闭，对 spawn 双向封闭，与 `closure_state` 相同，但不要 `Foot(U) ⊆ U`。`Bounded` 与秩只对 U 要求。三层分别是：
   1. `finitely_many_U`：任何一条生命周期执行（允许停顿）中，U 的 fiber 只走有限步，不需要公平性，U 外的 fiber 可以一直走。度量是 `Termination.v` 的度量，取在投影 `proj` 上、程序换成 `progU`。U 的 fiber 走一步，投影跟着走一步（`sim_step`），度量按字典序下降；U 外的 fiber 走一步，投影只在绑定的值上变（`ExtV`），度量不读这些值，所以不变。C-loc 要 `Foot(U) ⊆ U` 是因为它比较值；这里只数步数，用不到。
   2. `local_progress`：对任何向上封闭的组件集 P（依赖 P 的键的组件、P 能创建的组件都在 P 中），P 要么落定，要么 P 中某个 fiber 有生命周期动作可走。证明直接用 `quiet_settled_on`，在 P 上判定"有没有可走的动作"。这比原陈述窄：原陈述只要 U 向下封闭，阻塞 U 的外部依赖者只需走一步退出动作。但外部依赖者 o 进入 Unloading 后，它的撤销还可能等 o 自己的依赖者，这条链一直往上走，出了 U 的义务能管的范围，所以这里把整个上方算进 P。
-  3. `eventually_settled`：U 两个方向都封闭（再加向上封闭）时，在对 U 公平的调度下（`FairU`：U 的某个 fiber 有动作可走时，U 的某个 fiber 之后会走一步），U 在某个时刻落定，不论 U 外怎么运行。度量与第 1 层相同：每次 U 走一步度量下降，度量是良基的。`FairU` 是对 U 整体的公平，不是按动作的弱公平。要从后者推出前者，需要证明 U 外的一步不会关掉 U 已经可走的动作；这一条没有证。原陈述中的"保持落定，直到下一个输入到达"也没有证。
+  3. `eventually_settled`：U 两个方向都封闭（再加向上封闭）时，在对 U 公平的调度下（`FairU`：U 的某个 fiber 有动作可走时，U 的某个 fiber 之后会走一步），U 在某个时刻落定，不论 U 外怎么运行。度量与第 1 层相同：每次 U 走一步度量下降，度量是良基的。`FairU` 是对 U 整体的公平，可以由按动作的弱公平（`WFair`，TLA 的 WF）推出（`wfair_fairU`、`eventually_settled_wf`）。关键是 `out_persist`：U 外的一步不会关掉 U 中 fiber 已经可走的生命周期动作。U 的 fiber 的守卫只读它自己的记录、它的目标视图（只看 U 的键）、依赖它的 provision 的 fiber、它的子 fiber；向上封闭保证依赖它的 provision 的 fiber 都在 U 中，U 外的 fiber 不能开始依赖 U，从而推迟 U 的卸载。原陈述中的"保持落定，直到下一个输入到达"也没有证。
 
 还没有做的：
 
@@ -257,7 +257,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 前半 `theories/ReachOnce.v`：**已完成**（无 spawn，允许失败，第 3.2 节末）；后半未做，即 incremental 课题 D 第 2 条 | L1 |
 | 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2–L5 在含反应的执行上未做 | L1 |
 | 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：活跃部分 `theories/ClosureLoc.v`，服务状态部分 `theories/ClosureProj.v`，**已完成**；陈述改为 `Foot(U) ⊆ U`，U 对 spawn 双向封闭（第 4.2 节末）；终态落定由静止与 Up 上的秩推出（`closure_quiet`） | L1、M2 |
-| 6 | Live-loc | `theories/LiveLoc.v`：**已完成**，第 2、3 层比原陈述窄（第 4.2 节末）：局部无死锁对向上封闭的集合陈述，落定假设对 U 整体公平 | C-loc |
+| 6 | Live-loc | `theories/LiveLoc.v`：**已完成**，第 2、3 层比原陈述窄（第 4.2 节末）：局部无死锁对向上封闭的集合陈述，落定要求 U 两个方向都封闭，在按动作的弱公平下成立 | C-loc |
 | 7 | Rec-loc、M3 | Rec-loc：`theories/RecoveryLoc.v`；M3：`theories/OpenWorld.v`。**已完成**（第 4.2 节末、第 5 节末） | — |
 
 其余事项：

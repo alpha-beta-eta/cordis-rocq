@@ -28,8 +28,10 @@
        fairness toward [U] ([FairU]: while a fiber of [U] can step, some
        fiber of [U] eventually steps), [U] is settled at some point,
        however the rest of the system runs. [FairU] is stated on [U] as a
-       group; deriving it from weak fairness per action would need that a
-       step of [U], once enabled, stays enabled across outside steps. *)
+       group, and follows from weak fairness per action ([wfair_fairU],
+       [eventually_settled_wf]): a lifecycle step of a fiber of [U],
+       once possible, stays possible across outside steps
+       ([out_persist]), which is where the upward closure is used. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering Recovery Progress
@@ -362,6 +364,71 @@ Section FrameV.
   Qed.
 End FrameV.
 
+(** ** What a fiber's lifecycle guards read *)
+Section Congr.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation life := (life Σ).
+  Local Notation step := (step K_eq_dec Σ prog).
+
+  Lemma held_back (γ γ' : State) n acc :
+    (forall k p, In (UProv Σ k p) acc -> relied Σ γ' n p = true -> relied Σ γ n p = true) ->
+    held Σ γ n acc = false -> held Σ γ' n acc = false.
+  Proof.
+    intros HR H; destruct (held Σ γ' n acc) eqn:H'; [|reflexivity].
+    unfold held in H'; apply existsb_exists in H' as (u & Hin & Hu).
+    destruct u as [k p t g|k p|m]; try discriminate.
+    rewrite <- H; symmetry; apply existsb_exists; exists (UProv Σ k p); split; [exact Hin|].
+    exact (HR k p Hin Hu).
+  Qed.
+
+  (** A lifecycle step of [n] stays possible when [n]'s record, its
+      target, the fibers relying on its provisions, and its children are
+      unchanged, or changed only in the harmless direction. *)
+  Lemma enabled_congr (γ γ' : State) n f ℓ :
+    fibers γ n = Some f -> fibers γ' n = Some f -> In ℓ (lifecycle_labels n) ->
+    target Σ prog γ' n = target Σ prog γ n ->
+    (forall k p, In (UProv Σ k p) (acc_of Σ (life f)) -> relied Σ γ' n p = true -> relied Σ γ n p = true) ->
+    (forall m, In (USpawn Σ m) (acc_of Σ (life f)) -> fibers γ m = None -> fibers γ' m = None) ->
+    (forall m g, In (USpawn Σ m) (acc_of Σ (life f)) -> fibers γ m = Some g -> fibers γ' m = Some g) ->
+    (is_installed Σ (life f) = false -> has_child Σ γ' n = false) ->
+    step γ ℓ <> None -> step γ' ℓ <> None.
+  Proof.
+    intros Hn Hn' Hin Ht HR HS0 HS1 HC E.
+    cbn in Hin; repeat destruct Hin as [<-|Hin]; try destruct Hin;
+      cbn [Calculus.step] in E |- *; rewrite Hn in E; rewrite Hn';
+      unfold may_step, target_is in *;
+      destruct (life f) as [z|P acc w|acc w|acc w z] eqn:Hl; try exact E.
+    - rewrite Ht; destruct z; [exact E|]; destruct (target Σ prog γ n); [discriminate|exact E].
+    - destruct P; try discriminate; rewrite Ht; destruct (target Σ prog γ n) as [w'|];
+        [destruct (view_eq_dec K_eq_dec w w')|]; first [discriminate | exact E].
+    - rewrite Ht; destruct (target Σ prog γ n) as [w'|];
+        [destruct (view_eq_dec K_eq_dec w w')|]; first [discriminate | exact E].
+    - rewrite Ht; destruct (target Σ prog γ n) as [w'|];
+        [destruct (view_eq_dec K_eq_dec w w')|]; first [discriminate | exact E].
+    - destruct acc as [|u acc]; [exact E|].
+      destruct (held Σ γ n (u :: acc)) eqn:Hh; [contradiction|].
+      rewrite (held_back γ γ' n (u :: acc) (fun k p H => HR k p H) Hh).
+      destruct u as [k p t g|k p|m]; cbn [undo_step] in E |- *.
+      + destruct (binds Σ γ' k) as [b|]; [destruct (Nat.eqb (pid Σ b) p)|]; discriminate.
+      + destruct (relied Σ γ' n p) eqn:Hr.
+        * rewrite (HR k p (or_introl eq_refl) Hr) in E; exact E.
+        * destruct (binds Σ γ' k) as [b|]; [destruct (Nat.eqb (pid Σ b) p)|]; discriminate.
+      + destruct (fibers γ m) as [g|] eqn:Hm; [contradiction|].
+        rewrite (HS0 m (or_introl eq_refl) Hm); discriminate.
+    - destruct acc as [|[| |m] acc]; try exact E.
+      destruct (fibers γ m) as [g|] eqn:Hm; [|contradiction].
+      rewrite (HS1 m g (or_introl eq_refl) Hm).
+      destruct (held Σ γ n (USpawn Σ m :: acc)) eqn:Hh; [contradiction|].
+      rewrite (held_back γ γ' n (USpawn Σ m :: acc) (fun k p H => HR k p H) Hh); destruct (disposed Σ g); [exact E|discriminate].
+    - destruct acc; [discriminate|exact E].
+    - rewrite (HC eq_refl); destruct (disposed Σ f); [discriminate|exact E].
+  Qed.
+End Congr.
+
 (** ** Layer 2: local progress *)
 Section LocalProgress.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
@@ -648,4 +715,110 @@ Section Layer1.
     exact (G _ (lexR_wf Rb _) 0 (fun _ => eq_refl)).
   Qed.
 
+  (** ** From weak fairness per action to [FairU] *)
+
+  (** A step outside [U] leaves every fiber of [U] in place, and every
+      lifecycle step of it that was possible still possible. This needs
+      [U] closed upward: otherwise an outside fiber may begin and come to
+      rely on a provision of [U], holding up its unloading. *)
+  Lemma out_persist (γ γ' : State) ℓ' x fx n f ℓ :
+    LInv γ -> actor ℓ' = Some x -> fibers γ x = Some fx -> ub (fcomp fx) = false ->
+    step γ ℓ' = Some γ' ->
+    fibers γ n = Some f -> ub (fcomp f) = true -> In ℓ (lifecycle_labels n) -> step γ ℓ <> None ->
+    fibers γ' n = Some f /\ step γ' ℓ <> None.
+  Proof.
+    intros L Ha Hx Hux H Hn Hu Hin E.
+    pose proof (linv_step γ γ' ℓ' L H) as (W' & _ & I2' & _).
+    destruct L as (W & PV & I2 & _).
+    pose proof (framev_step K_eq_dec Σ prog ub Hkid γ γ' ℓ' x W PV I2 Ha (notu_of Σ ub γ x fx Hx Hux) H) as X.
+    assert (UF : forall m g, ub (fcomp g) = true -> fibers γ m = Some g -> fibers γ' m = Some g).
+    { intros m g Hg Hm.
+      pose proof (proj_fib_u Σ ub γ m g Hm Hg) as P0.
+      rewrite <- (v_fib _ _ _ X m) in P0.
+      exact (proj1 (proj_fib_inv Σ ub γ' m g P0)). }
+    assert (UB : forall m g, ub (fcomp g) = true -> fibers γ' m = Some g -> fibers γ m = Some g).
+    { intros m g Hg Hm.
+      pose proof (proj_fib_u Σ ub γ' m g Hm Hg) as P0.
+      rewrite (v_fib _ _ _ X m) in P0.
+      exact (proj1 (proj_fib_inv Σ ub γ m g P0)). }
+    pose proof (UF n f Hu Hn) as Hn'.
+    split; [exact Hn'|].
+    apply (enabled_congr K_eq_dec Σ prog γ γ' n f ℓ Hn Hn' Hin); [| | | | |exact E].
+    - rewrite <- (target_u K_eq_dec Σ prog ub Hdep γ' n f W' Hn' Hu),
+              <- (target_u K_eq_dec Σ prog ub Hdep γ n f W Hn Hu).
+      apply target_extv; exact X.
+    - intros k p Hk Hr.
+      unfold relied in Hr; apply existsb_exists in Hr as (m & _ & Hm).
+      apply andb_true_iff in Hm as [Hmn Hres].
+      unfold resolves in Hres.
+      destruct (fibers γ' m) as [fm|] eqn:Hfm; [|discriminate].
+      apply andb_true_iff in Hres as [Hinst Hex].
+      pose proof Hex as Hex0.
+      apply existsb_exists in Hex as ([k' p'] & Hin' & Hp'); cbn in Hp'.
+      apply Nat.eqb_eq in Hp'; subst p'.
+      destruct (wf_uprov _ _ _ _ W' n f k p Hn' Hk) as (b0 & Hb0 & Hpb0 & Hob0).
+      destruct (wf_view _ _ _ _ W' m fm k' p Hfm Hin') as (b1 & Hb1 & Hpb1 & _).
+      assert (Hkk : k' = k) by (apply (i2_pid _ _ _ I2' k' k b1 b0 Hb1 Hb0); congruence).
+      subst k'.
+      assert (Hkd : In k (deps Σ (prog (fcomp fm)))).
+      { pose proof (wf_view_keys _ _ _ _ W' m fm Hfm Hinst) as Hk'.
+        unfold fdeps in Hk'; rewrite <- Hk'; apply in_map_iff; exists (k, p); auto. }
+      assert (Hkp : In k (provs Σ (prog (fcomp f)))).
+      { destruct (wf_bind _ _ _ _ W' k b0 Hb0) as (fo & Ho & _ & Hko & _).
+        rewrite Hob0, Hn' in Ho; injection Ho as <-.
+        apply (kmem_In K_eq_dec); exact Hko. }
+      pose proof (Hup _ _ Hu (or_introl (ex_intro _ k (conj Hkp Hkd)))) as Hum.
+      pose proof (UB m fm Hum Hfm) as Hm0.
+      unfold relied; apply existsb_exists; exists m; split.
+      + exact (in_names K_eq_dec Σ prog γ m fm W Hm0).
+      + rewrite Hmn; cbn [andb]; unfold resolves; rewrite Hm0, Hinst; exact Hex0.
+    - intros m Hk Hm.
+      destruct (fibers γ' m) as [fm|] eqn:Hfm; [|reflexivity].
+      pose proof (i2_spawn _ _ _ I2' n f m fm Hn' Hk Hfm) as Sp.
+      pose proof (Hkid _ _ Sp) as Hk'; rewrite Hu in Hk'.
+      rewrite (UB m fm (eq_sym Hk') Hfm) in Hm; discriminate.
+    - intros m g Hk Hm.
+      pose proof (i2_spawn _ _ _ I2 n f m g Hn Hk Hm) as Sp.
+      pose proof (Hkid _ _ Sp) as Hk'; rewrite Hu in Hk'.
+      exact (UF m g (eq_sym Hk') Hm).
+    - intros Hi; exact (has_child_inactive K_eq_dec Σ prog γ' n f W' Hn' Hi).
+  Qed.
+
+  (** Weak fairness per lifecycle action (TLA's WF): no action stays
+      enabled forever without being taken. *)
+  Definition WFair : Prop :=
+    forall n ℓ i, In ℓ (lifecycle_labels n) ->
+      exists j, i <= j /\ (step (e j) ℓ = None \/ l j = Some ℓ).
+
+  Lemma chase d : forall i n f ℓ,
+    In ℓ (lifecycle_labels n) -> fibers (e i) n = Some f -> ub (fcomp f) = true -> step (e i) ℓ <> None ->
+    (exists k, i <= k /\ UStep k) \/ (fibers (e (i + d)) n = Some f /\ step (e (i + d)) ℓ <> None).
+  Proof.
+    induction d as [|d IH]; intros i n f ℓ Hin Hn Hu E.
+    - right; rewrite Nat.add_0_r; auto.
+    - destruct (IH i n f ℓ Hin Hn Hu E) as [L|(Hn' & E')]; [left; exact L|].
+      rewrite Nat.add_succ_r.
+      pose proof (Hexec (i + d)) as Hi; destruct (l (i + d)) as [ℓ'|] eqn:Hl.
+      + destruct Hi as [(m & Hin') H].
+        pose proof (lifecycle_actor' m ℓ' Hin') as Ha.
+        destruct (step_actor K_eq_dec Σ prog _ _ ℓ' m Ha H) as [fm Hm].
+        destruct (ub (fcomp fm)) eqn:Hum.
+        * left; exists (i + d); split; [lia|]; exists ℓ', m, fm; auto.
+        * right; exact (out_persist _ _ ℓ' m fm n f ℓ (linv_exec _) Ha Hm Hum H Hn' Hu Hin E').
+      + right; rewrite Hi; auto.
+  Qed.
+
+  Lemma wfair_fairU : WFair -> FairU.
+  Proof.
+    intros WFr i (n & f & ℓ & γ' & Hn & Hu & Hin & Hs).
+    destruct (WFr n ℓ i Hin) as (j & Hij & D).
+    destruct (chase (j - i) i n f ℓ Hin Hn Hu ltac:(congruence)) as [L|(Hn' & E')]; [exact L|].
+    replace (i + (j - i)) with j in Hn', E' by lia.
+    destruct D as [D|D]; [contradiction|].
+    exists j; split; [exact Hij|]; exists ℓ, n, f; auto.
+  Qed.
+
+  (** Live-loc, layer 3, under weak fairness per action. *)
+  Corollary eventually_settled_wf : WFair -> exists i, SettledOn Σ prog ub (e i).
+  Proof. intros F; exact (eventually_settled (wfair_fairU F)). Qed.
 End Layer1.
