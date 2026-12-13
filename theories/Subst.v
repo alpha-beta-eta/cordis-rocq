@@ -3,32 +3,38 @@
     Two catalogs [prog1] and [prog2] over the same component names are
     related row by row ([CompR]): the same dependencies, provisions and
     handlers, and bodies of the same shape whose operations no observer
-    tells apart ([ProgR]). Observers compare service states by a relation
-    [R]; an operation pair is related ([OpR]) when, on related states, both
-    fail or both succeed with related successors, related inverses and
-    equal outcomes.
+    tells apart ([ProgR]). Observers compare service states key by key:
+    [R k] relates two states on key [k], [O k] two outputs of an operation
+    on [k]. An operation pair is related on [k] ([OpR k]) when, on
+    [R k]-related states, both fail or both succeed with related
+    successors, related inverses and [O k]-related outputs; two
+    continuations are related when they are on [O k]-related outputs.
 
     - [step_rel]: from related states, a label applies under [prog1]
       exactly when it applies under [prog2], and the successors are
       related ([Rel]): the same names, parents, disposal flags, lifecycle
       shapes, views and bindings (pid and owner), with service states,
-      initial states and undo items related by [R]. One label for one
-      label: no stuttering.
+      initial states and undo items related by [R] of their key. One label
+      for one label: no stuttering.
     - [run_rel]: the same holds for every list of labels, from the initial
-      state; so the two catalogs reach the same lifecycles
-      ([run_lives]), are quiet at once ([rel_quiet]), settle at once
+      state; so the two catalogs accept the same label lists
+      ([run_same_labels]), are quiet at once ([rel_quiet]), settle at once
       ([rel_settled]) and fail at once ([rel_nofailed]).
-    - [subst_one]: replacing one row by a related one, when every
-      operation is related to itself ([OpR a a], the relation is
-      reflexive on states), is an instance; with [R] the service's ≃ and
-      well-behaved operations, every operation is related to itself
-      ([wb_opr]).
+    - [subst_one]: replacing one row by a related one, when the other rows
+      touch public keys only ([Pub]: [R k] reflexive, related outputs
+      equal, every operation related to itself). On a key outside [Pub]
+      the two sides may keep different representations, say handles
+      offset by a constant (Examples/SubstHandle.v), as long as only the
+      replaced row touches it (Mitchell's representation independence).
+    - [subst_midrun]: switching the row in the middle of a run.
+    - [rel_indist]: on a public key, related states are indistinguishable
+      to every observer.
+    - [subst_one_uniform], [subst_one_wb]: the first version, one relation
+      for every key and equal outputs.
 
-    Every operation's outcome is equal across the two sides, so a fiber
-    whose row is unchanged runs the same continuation on both: what other
-    plugins observe does not depend on which of the two rows is used.
     Programs of different shapes (one operation split into two, say) are
-    out of scope of this first version. *)
+    out of scope: the correspondence is one step for one step, so names
+    are drawn in the same order on both sides and need no renaming. *)
 
 From Stdlib Require Import List PeanoNat Bool RelationClasses.
 From Cordis Require Import Prelude Service Calculus.
@@ -38,7 +44,7 @@ Import ListNotations.
 Section Subst.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
   Context (Σ : Service) {C : Type}.
-  Context (R : St Σ -> St Σ -> Prop).
+  Context (R : K -> St Σ -> St Σ -> Prop) (O : K -> Out Σ -> Out Σ -> Prop).
 
   Local Notation S := (St Σ).
   Local Notation State := (@State K Σ C).
@@ -66,14 +72,14 @@ Section Subst.
   Local Notation reacts := (reacts Σ).
 
   (** ** Related operations, programs and components *)
-  Definition FunR (g1 g2 : S -> S) : Prop :=
-    forall s1 s2, R s1 s2 -> R (g1 s1) (g2 s2).
+  Definition FunR (k : K) (g1 g2 : S -> S) : Prop :=
+    forall s1 s2, R k s1 s2 -> R k (g1 s1) (g2 s2).
 
-  Definition OpR (a1 a2 : Op Σ) : Prop :=
-    forall t s1 s2, R s1 s2 ->
+  Definition OpR (k : K) (a1 a2 : Op Σ) : Prop :=
+    forall t s1 s2, R k s1 s2 ->
       match run a1 t s1, run a2 t s2 with
       | None, None => True
-      | Some (x1, g1, o1), Some (x2, g2, o2) => R x1 x2 /\ FunR g1 g2 /\ o1 = o2
+      | Some (x1, g1, o1), Some (x2, g2, o2) => R k x1 x2 /\ FunR k g1 g2 /\ O k o1 o2
       | _, _ => False
       end.
 
@@ -81,9 +87,10 @@ Section Subst.
   | PR_Done : ProgR PDone PDone
   | PR_Fail : ProgR PFail PFail
   | PR_Op k a1 a2 κ1 κ2 :
-      OpR a1 a2 -> (forall o, ProgR (κ1 o) (κ2 o)) -> ProgR (POp k a1 κ1) (POp k a2 κ2)
+      OpR k a1 a2 -> (forall o1 o2, O k o1 o2 -> ProgR (κ1 o1) (κ2 o2)) ->
+      ProgR (POp k a1 κ1) (POp k a2 κ2)
   | PR_Provide k s1 s2 P1 P2 :
-      R s1 s2 -> ProgR P1 P2 -> ProgR (PProvide k s1 P1) (PProvide k s2 P2)
+      R k s1 s2 -> ProgR P1 P2 -> ProgR (PProvide k s1 P1) (PProvide k s2 P2)
   | PR_Spawn c P1 P2 : ProgR P1 P2 -> ProgR (PSpawn c P1) (PSpawn c P2).
 
   Definition CompR (c1 c2 : Component) : Prop :=
@@ -93,7 +100,7 @@ Section Subst.
   (** ** Related states *)
   Definition UndoR (u1 u2 : Undo) : Prop :=
     match u1, u2 with
-    | UOp _ k1 p1 t1 g1, UOp _ k2 p2 t2 g2 => k1 = k2 /\ p1 = p2 /\ t1 = t2 /\ FunR g1 g2
+    | UOp _ k1 p1 t1 g1, UOp _ k2 p2 t2 g2 => k1 = k2 /\ p1 = p2 /\ t1 = t2 /\ FunR k1 g1 g2
     | UProv _ k1 p1, UProv _ k2 p2 => k1 = k2 /\ p1 = p2
     | USpawn _ m1, USpawn _ m2 => m1 = m2
     | _, _ => False
@@ -112,8 +119,12 @@ Section Subst.
     comp f1 = comp f2 /\ parent f1 = parent f2 /\ disposed f1 = disposed f2 /\
     LifeR (life f1) (life f2).
 
-  Definition BindR (b1 b2 : Binding) : Prop :=
-    pid b1 = pid b2 /\ owner b1 = owner b2 /\ R (bst b1) (bst b2).
+  Definition BindR (k : K) (b1 b2 : Binding) : Prop :=
+    pid b1 = pid b2 /\ owner b1 = owner b2 /\ R k (bst b1) (bst b2).
+
+  (** [inilog] is indexed by pid, which does not name its key; an initial
+      state is related under the relation of some key. *)
+  Definition IniR (s1 s2 : S) : Prop := exists k, R k s1 s2.
 
   Definition optR {A : Type} (P : A -> A -> Prop) (x y : option A) : Prop :=
     match x, y with
@@ -127,8 +138,8 @@ Section Subst.
   Record Rel (γ1 γ2 : State) : Prop := {
     r_next : next γ1 = next γ2;
     r_fib : forall n, optR FibR (fibers γ1 n) (fibers γ2 n);
-    r_bind : forall k, optR BindR (binds γ1 k) (binds γ2 k);
-    r_ini : forall p, optR R (inilog γ1 p) (inilog γ2 p)
+    r_bind : forall k, optR (BindR k) (binds γ1 k) (binds γ2 k);
+    r_ini : forall p, optR IniR (inilog γ1 p) (inilog γ2 p)
   }.
 
   Lemma rel_init : Rel (@init K Σ C) (@init K Σ C).
@@ -240,18 +251,19 @@ Section Subst.
     Lemma rel_log_op t1 t2 a1 a2 : Rel (log_op Σ γ1 t1 a1) (log_op Σ γ2 t2 a2).
     Proof. destruct H; split; cbn; auto. Qed.
 
-    Lemma rel_log_ini p s1 s2 : R s1 s2 -> Rel (log_ini Σ γ1 p s1) (log_ini Σ γ2 p s2).
+    Lemma rel_log_ini p k s1 s2 : R k s1 s2 -> Rel (log_ini Σ γ1 p s1) (log_ini Σ γ2 p s2).
     Proof.
       intros Hs; destruct H; split; cbn; auto.
-      intros q; destruct (Nat.eqb q p); cbn; auto.
+      intros q; destruct (Nat.eqb q p); cbn; auto; exists k; exact Hs.
     Qed.
 
-    Lemma rel_with_binds k o1 o2 : optR BindR o1 o2 ->
+    Lemma rel_with_binds k o1 o2 : optR (BindR k) o1 o2 ->
       Rel (with_binds Σ γ1 (bupd K_eq_dec Σ (binds γ1) k o1))
           (with_binds Σ γ2 (bupd K_eq_dec Σ (binds γ2) k o2)).
     Proof.
       intros Ho; destruct H; split; cbn; auto.
-      intros k'; unfold bupd; destruct (keqb K_eq_dec k' k); auto.
+      intros k'; unfold bupd; destruct (keqb K_eq_dec k' k) eqn:E; auto.
+      unfold keqb in E; destruct (K_eq_dec k' k) as [->|]; [exact Ho | discriminate].
     Qed.
 
     Lemma rel_with_fibers n o1 o2 : optR FibR o1 o2 ->
@@ -297,10 +309,10 @@ Section Subst.
         pose proof (Hop (next γ2) _ _ Hst) as Hr.
         destruct (run b1 (next γ2) (bst c1)) as [[[x1 g1] o1]|],
                  (run b2 (next γ2) (bst c2)) as [[[x2 g2] o2]|]; try contradiction.
-        + destruct Hr as (Hx & Hg & <-).
+        + destruct Hr as (Hx & Hg & Ho).
           apply rel_set_life; auto.
           * apply rel_bump; apply rel_log_op; apply rel_with_binds; [exact H | cbn; repeat split; auto].
-          * cbn; repeat split; auto; constructor; [cbn; repeat split; auto | exact Ha].
+          * cbn; repeat split; [exact (Hκ _ _ Ho) | constructor; [cbn; repeat split; auto | exact Ha]].
         + apply rel_set_life; auto; [apply rel_bump; exact H | cbn; auto].
       - rewrite Hc; destruct (Hcat (comp f2)) as (_ & Hprovs & _); rewrite Hprovs.
         destruct (kmem K_eq_dec k (provs (prog2 (comp f2)))); [|apply Fail].
@@ -308,7 +320,7 @@ Section Subst.
         destruct (binds γ1 k) as [c1|], (binds γ2 k) as [c2|]; cbn in Hb; try contradiction; [apply Fail|].
         rewrite (r_next _ _ H).
         apply rel_set_life; auto.
-        + apply rel_bump; apply rel_log_ini; auto; apply rel_with_binds; auto; cbn; repeat split; auto.
+        + apply rel_bump; refine (rel_log_ini _ _ _ _ k _ _ Hs); apply rel_with_binds; auto; cbn; repeat split; auto.
         + cbn; repeat split; auto; constructor; [cbn; repeat split; auto | exact Ha].
       - rewrite (conflict_rel _ _ H _ _ Hcat c).
         destruct (conflict K_eq_dec Σ prog2 γ2 c); [apply Fail|].
@@ -505,95 +517,158 @@ Section Subst.
     Qed.
   End Run.
 
-  (** ** Unchanged rows, and the observers' relation *)
-  Section Refl.
-    Hypothesis Hrefl : forall s, R s s.
-    Hypothesis Hops : forall a, OpR a a.
+  (** ** Unchanged rows, and the observers' relation
 
-    Lemma progr_refl P : ProgR P P.
-    Proof.
-      induction P as [| |k a κ IH|k s P IH|c P IH]; constructor; auto.
-    Qed.
+      A key is public ([Pub]) when its relation is reflexive, related
+      outputs are equal, and every operation is related to itself: then a
+      program that only touches public keys is related to itself, whatever
+      it does with the outputs. Keys outside [Pub] are where the two sides
+      may differ in representation (a private store, handles); a row that
+      is not replaced must stay off them. *)
+  Definition Pub (k : K) : Prop :=
+    (forall s, R k s s) /\ (forall o1 o2, O k o1 o2 -> o1 = o2) /\ (forall a, OpR k a a).
 
-    Lemma compr_refl c : CompR c c.
-    Proof. repeat split; apply progr_refl. Qed.
+  Inductive OnKeys (Q : K -> Prop) : Prog -> Prop :=
+  | OK_Done : OnKeys Q PDone
+  | OK_Fail : OnKeys Q PFail
+  | OK_Op k a κ : Q k -> (forall o, OnKeys Q (κ o)) -> OnKeys Q (POp k a κ)
+  | OK_Provide k s P : Q k -> OnKeys Q P -> OnKeys Q (PProvide k s P)
+  | OK_Spawn c P : OnKeys Q P -> OnKeys Q (PSpawn c P).
 
-    (** Replacing the row of [c0] by a related component. *)
-    Theorem subst_one (C_eq_dec : forall x y : C, {x = y} + {x <> y}) (prog : C -> Component) c0 c' :
-      CompR (prog c0) c' ->
-      let prog' := fun c => if C_eq_dec c c0 then c' else prog c in
-      forall ls, optR Rel (run_labels K_eq_dec Σ prog (@init K Σ C) ls)
-                          (run_labels K_eq_dec Σ prog' (@init K Σ C) ls).
-    Proof.
-      intros Hc prog' ls; apply run_init.
-      intros c; unfold prog'; destruct (C_eq_dec c c0) as [->|_]; [exact Hc | apply compr_refl].
-    Qed.
+  Lemma progr_refl P : OnKeys Pub P -> ProgR P P.
+  Proof.
+    induction 1 as [| |k a κ Hk _ IH|k s P Hk _ IH|c P _ IH]; constructor; auto.
+    - apply Hk.
+    - intros o1 o2 Ho; destruct Hk as (_ & Heq & _); rewrite <- (Heq _ _ Ho); apply IH.
+    - apply Hk.
+  Qed.
 
-    (** Every reachable state is related to itself: the undo functions it
-        holds were all produced by operations, which respect [R]. *)
-    Lemma rel_reachable (prog : C -> Component) ls γ :
-      run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> Rel γ γ.
-    Proof.
-      intros H; pose proof (run_init prog prog (fun c => compr_refl (prog c)) ls) as Hr.
-      rewrite H in Hr; exact Hr.
-    Qed.
+  Lemma compr_refl c : OnKeys Pub (body c) -> CompR c c.
+  Proof. intros H; repeat split; apply progr_refl, H. Qed.
 
-    Lemma run_labels_app (prog : C -> Component) γ ls1 ls2 :
-      run_labels K_eq_dec Σ prog γ (ls1 ++ ls2) =
-      match run_labels K_eq_dec Σ prog γ ls1 with
-      | Some γ' => run_labels K_eq_dec Σ prog γ' ls2
-      | None => None
-      end.
-    Proof.
-      revert γ; induction ls1 as [|ℓ ls1 IH]; intros γ; cbn; [reflexivity|].
-      destruct (step K_eq_dec Σ prog γ ℓ); [apply IH | reflexivity].
-    Qed.
+  (** Replacing the row of [c0] by a related component, when the other
+      rows touch public keys only. *)
+  Theorem subst_one (C_eq_dec : forall x y : C, {x = y} + {x <> y}) (prog : C -> Component) c0 c' :
+    (forall c, c <> c0 -> OnKeys Pub (body (prog c))) ->
+    CompR (prog c0) c' ->
+    let prog' := fun c => if C_eq_dec c c0 then c' else prog c in
+    forall ls, optR Rel (run_labels K_eq_dec Σ prog (@init K Σ C) ls)
+                        (run_labels K_eq_dec Σ prog' (@init K Σ C) ls).
+  Proof.
+    intros Ho Hc prog' ls; apply run_init.
+    intros c; unfold prog'; destruct (C_eq_dec c c0) as [->|Hne]; [exact Hc | apply compr_refl, Ho, Hne].
+  Qed.
 
-    (** Swapping a row in the middle of a run (kGraft's lazy switch):
-        after any history under [prog], continuing under [prog'] gives
-        states related to continuing under [prog]. Episodes in flight finish
-        their old continuation; new episodes start the new body. This
-        generalises [CatalogExtension.catalog_switch], whose rows must
-        agree. *)
-    Theorem subst_midrun (prog prog' : C -> Component) (Hc : forall c, CompR (prog c) (prog' c))
-        ls1 ls2 γ :
-      run_labels K_eq_dec Σ prog (@init K Σ C) ls1 = Some γ ->
-      optR Rel (run_labels K_eq_dec Σ prog (@init K Σ C) (ls1 ++ ls2))
-               (run_labels K_eq_dec Σ prog' γ ls2).
-    Proof.
-      intros H; rewrite run_labels_app, H.
-      exact (run_rel prog prog' Hc γ γ ls2 (rel_reachable prog ls1 γ H)).
-    Qed.
+  (** Every reachable state of a catalog related to itself is related to
+      itself: the undo functions it holds were all produced by operations,
+      which respect [R]. *)
+  Lemma rel_reachable (prog : C -> Component) (Hself : forall c, CompR (prog c) (prog c)) ls γ :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> Rel γ γ.
+  Proof.
+    intros H; pose proof (run_init prog prog Hself ls) as Hr.
+    rewrite H in Hr; exact Hr.
+  Qed.
 
-    (** States related by [R] are indistinguishable to every observer
-        ([Observe.Indist]): every operation respects [R]. *)
-    Lemma opr_admissible : @Observe.Admissible Σ R.
-    Proof.
-      split.
-      - intros a t s s' Hs; pose proof (Hops a t s s' Hs) as Ha.
-        destruct (run a t s) as [[[x g] o]|], (run a t s') as [[[x' g'] o']|]; try contradiction; [|exact I].
-        destruct Ha as (Hx & _ & Ho); split; assumption.
-      - intros a t g (s0 & s0' & o & Hr) s s' Hs.
-        pose proof (Hops a t s0 s0 (Hrefl s0)) as Ha; rewrite Hr in Ha; cbn beta iota in Ha.
-        destruct Ha as (_ & Hg & _); exact (Hg s s' Hs).
-    Qed.
+  Lemma run_labels_app (prog : C -> Component) γ ls1 ls2 :
+    run_labels K_eq_dec Σ prog γ (ls1 ++ ls2) =
+    match run_labels K_eq_dec Σ prog γ ls1 with
+    | Some γ' => run_labels K_eq_dec Σ prog γ' ls2
+    | None => None
+    end.
+  Proof.
+    revert γ; induction ls1 as [|ℓ ls1 IH]; intros γ; cbn; [reflexivity|].
+    destruct (step K_eq_dec Σ prog γ ℓ); [apply IH | reflexivity].
+  Qed.
 
-    Corollary rel_indist γ1 γ2 k b1 b2 : Rel γ1 γ2 ->
-      binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> Observe.Indist (bst b1) (bst b2).
-    Proof.
-      intros H E1 E2; pose proof (r_bind _ _ H k) as Hb; rewrite E1, E2 in Hb.
-      destruct Hb as (_ & _ & Hs); exact (Observe.admissible_indist _ opr_admissible _ _ Hs).
-    Qed.
-  End Refl.
+  (** Swapping a row in the middle of a run (kGraft's lazy switch):
+      after any history under [prog], continuing under [prog'] gives
+      states related to continuing under [prog]. Episodes in flight finish
+      their old continuation; new episodes start the new body. This
+      generalises [CatalogExtension.catalog_switch], whose rows must
+      agree. The old catalog must be related to itself: a switch of
+      representation (a key outside [Pub]) in mid-run would need a
+      migration of the state already there. *)
+  Theorem subst_midrun (prog prog' : C -> Component)
+      (Hself : forall c, CompR (prog c) (prog c)) (Hc : forall c, CompR (prog c) (prog' c))
+      ls1 ls2 γ :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls1 = Some γ ->
+    optR Rel (run_labels K_eq_dec Σ prog (@init K Σ C) (ls1 ++ ls2))
+             (run_labels K_eq_dec Σ prog' γ ls2).
+  Proof.
+    intros H; rewrite run_labels_app, H.
+    exact (run_rel prog prog' Hc γ γ ls2 (rel_reachable prog Hself ls1 γ H)).
+  Qed.
+
+  (** On a public key, states related by [R] are indistinguishable to
+      every observer ([Observe.Indist]). *)
+  Lemma opr_admissible k : Pub k -> @Observe.Admissible Σ (R k).
+  Proof.
+    intros (Hrefl & Heq & Hops); split.
+    - intros a t s s' Hs; pose proof (Hops a t s s' Hs) as Ha.
+      destruct (run a t s) as [[[x g] o]|], (run a t s') as [[[x' g'] o']|]; try contradiction; [|exact I].
+      destruct Ha as (Hx & _ & Ho); split; [exact Hx | exact (Heq _ _ Ho)].
+    - intros a t g (s0 & s0' & o & Hr) s s' Hs.
+      pose proof (Hops a t s0 s0 (Hrefl s0)) as Ha; rewrite Hr in Ha; cbn beta iota in Ha.
+      destruct Ha as (_ & Hg & _); exact (Hg s s' Hs).
+  Qed.
+
+  Corollary rel_indist γ1 γ2 k b1 b2 : Pub k -> Rel γ1 γ2 ->
+    binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> Observe.Indist (bst b1) (bst b2).
+  Proof.
+    intros Hk H E1 E2; pose proof (r_bind _ _ H k) as Hb; rewrite E1, E2 in Hb.
+    destruct Hb as (_ & _ & Hs); exact (Observe.admissible_indist _ (opr_admissible k Hk) _ _ Hs).
+  Qed.
 End Subst.
+
+Arguments OK_Done {K Σ C Q}.
+Arguments OK_Fail {K Σ C Q}.
+
+(** ** One relation for every key, equal outputs
+
+    The first version: [R] the same on every key and outputs equal. Every
+    key is public as soon as [R] is reflexive and every operation is
+    related to itself, so every row may stay. *)
+Section Uniform.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type}.
+  Context (R : St Σ -> St Σ -> Prop).
+
+  Local Notation RK := (fun _ : K => R).
+  Local Notation OK := (fun _ : K => @eq (Out Σ)).
+
+  Lemma onkeys_all (Q : K -> Prop) (P : @Prog K Σ C) : (forall k, Q k) -> OnKeys Σ Q P.
+  Proof.
+    intros HQ; induction P as [| |k a κ IH|k s P IH|c P IH]; constructor; auto.
+  Qed.
+
+  Lemma onkeys_mono (Q Q' : K -> Prop) (P : @Prog K Σ C) :
+    (forall k, Q k -> Q' k) -> OnKeys Σ Q P -> OnKeys Σ Q' P.
+  Proof. intros HQ; induction 1; constructor; auto. Qed.
+
+  Lemma uniform_pub (Hrefl : forall s, R s s) (Hops : forall k a, OpR Σ RK OK k a a) k :
+    Pub Σ RK OK k.
+  Proof. repeat split; auto. Qed.
+
+  Theorem subst_one_uniform (Hrefl : forall s, R s s) (Hops : forall k a, OpR Σ RK OK k a a)
+      (C_eq_dec : forall x y : C, {x = y} + {x <> y}) (prog : C -> Component Σ) c0 c' :
+    CompR Σ RK OK (prog c0) c' ->
+    let prog' := fun c => if C_eq_dec c c0 then c' else prog c in
+    forall ls, optR (Rel Σ RK OK) (run_labels K_eq_dec Σ prog (@init K Σ C) ls)
+                                  (run_labels K_eq_dec Σ prog' (@init K Σ C) ls).
+  Proof.
+    intros Hc; apply (subst_one K_eq_dec Σ RK OK C_eq_dec prog c0 c'); [|exact Hc].
+    intros c _; apply onkeys_all; intros k; apply uniform_pub; auto.
+  Qed.
+End Uniform.
 
 (** ** The service's ≃, with well-behaved operations *)
 Section WB.
-  Context {Σ : Service}.
+  Context {K : Type} {Σ : Service}.
 
-  Lemma wb_opr : (forall a t, WellBehaved (Σ := Σ) a t) -> forall a, OpR Σ (@st_eq Σ) a a.
+  Lemma wb_opr : (forall a t, WellBehaved (Σ := Σ) a t) ->
+    forall (k : K) a, OpR Σ (fun _ => @st_eq Σ) (fun _ => @eq (Out Σ)) k a a.
   Proof.
-    intros W a t s1 s2 Hs.
+    intros W k a t s1 s2 Hs.
     pose proof (wb_respects a t (W a t) s1 s2 Hs) as Hr.
     pose proof (wb_inv a t (W a t)) as Hi.
     destruct (run a t s1) as [[[x1 g1] o1]|] eqn:E1, (run a t s2) as [[[x2 g2] o2]|] eqn:E2;
@@ -610,12 +685,12 @@ Corollary subst_one_wb {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}
     (Σ : Service) {C : Type} (C_eq_dec : forall x y : C, {x = y} + {x <> y})
     (W : forall a t, WellBehaved (Σ := Σ) a t)
     (prog : C -> Component Σ) c0 c' :
-  CompR Σ (@st_eq Σ) (prog c0) c' ->
+  CompR Σ (fun _ : K => @st_eq Σ) (fun _ => eq) (prog c0) c' ->
   let prog' := fun c => if C_eq_dec c c0 then c' else prog c in
-  forall ls, optR (Rel Σ (@st_eq Σ))
+  forall ls, optR (Rel Σ (fun _ => @st_eq Σ) (fun _ => eq))
                (run_labels K_eq_dec Σ prog (@init K Σ C) ls)
                (run_labels K_eq_dec Σ prog' (@init K Σ C) ls).
 Proof.
   intros Hc prog' ls.
-  exact (subst_one K_eq_dec Σ (@st_eq Σ) (fun s => reflexivity s) (wb_opr W) C_eq_dec prog c0 c' Hc ls).
+  exact (subst_one_uniform K_eq_dec Σ (@st_eq Σ) (fun s => reflexivity s) (wb_opr W) C_eq_dec prog c0 c' Hc ls).
 Qed.

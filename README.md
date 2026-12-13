@@ -34,7 +34,9 @@ of dsh plugins; plugins' business logic is out of scope.
   confluence and besides locality: substitutability of equivalent plugins, glitch freedom, event delivery,
   state kept across reloads; plus two corollaries of existing theorems. A first version of substitutability is
   formalized in `theories/Subst.v`: two catalogs related row by row, with bodies of one shape whose operations no
-  observer tells apart, run every execution in lockstep, also when the row is swapped mid-run. Glitch freedom
+  observer tells apart, run every execution in lockstep, also when the row is swapped mid-run. Relations are
+  indexed by key, so a plugin's private key may hold a different representation on each side
+  (`theories/Examples/SubstHandle.v`). Glitch freedom
   in the FRP sense (one version of each key across a fiber's whole upstream, in every reachable state), and
   currency at activation and once settled, are in `theories/Glitch.v`; the rest is design.
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,

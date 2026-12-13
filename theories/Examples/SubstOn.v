@@ -21,7 +21,10 @@ Section SubstOn.
   Local Notation Prog := (@Prog K L C).
   Local Notation Component := (@Component K L C).
 
-  Lemma on_prepend_opr cb : OpR L (@st_eq L) (LOn Cb cb) (LPrepend Cb cb).
+  Local Notation RK := (fun _ : K => @st_eq L).
+  Local Notation OK := (fun _ : K => @eq (Out L)).
+
+  Lemma on_prepend_opr k cb : OpR L RK OK k (LOn Cb cb) (LPrepend Cb cb).
   Proof.
     intros t s1 s2 Hs; cbn in Hs |- *.
     split; [|split; [|reflexivity]].
@@ -39,14 +42,16 @@ Section SubstOn.
     | PFail => PFail
     end.
 
-  Lemma prepend_all_rel P : ProgR L (@st_eq L) P (prepend_all P).
+  Lemma prepend_all_rel P : ProgR L RK OK P (prepend_all P).
   Proof.
     induction P as [| |k a κ IH|k s P IH|c P IH]; cbn.
     - constructor.
     - constructor.
     - destruct a as [cb|cb]; constructor; auto.
       + apply on_prepend_opr.
-      + exact (wb_opr (listeners_well_behaved Cb cb_eq_dec) (LPrepend Cb cb)).
+      + intros o1 o2 <-; apply IH.
+      + exact (wb_opr (listeners_well_behaved Cb cb_eq_dec) k (LPrepend Cb cb)).
+      + intros o1 o2 <-; apply IH.
     - constructor; [reflexivity | exact IH].
     - constructor; exact IH.
   Qed.
@@ -55,7 +60,7 @@ Section SubstOn.
     let c' := mkComponent (deps L (prog c0)) (provs L (prog c0))
                           (prepend_all (body L (prog c0))) (reacts L (prog c0)) in
     let prog' := fun c => if C_eq_dec c c0 then c' else prog c in
-    forall ls, optR (Rel L (@st_eq L))
+    forall ls, optR (Rel L RK OK)
                  (run_labels K_eq_dec L prog (@init K L C) ls)
                  (run_labels K_eq_dec L prog' (@init K L C) ls).
   Proof.
