@@ -133,7 +133,7 @@ Section DynamicF.
                   | exact (sl_reset K_eq_dec Σ prog _ _ n SL Hc)].
     - pose proof (vstep_core K_eq_dec Σ prog vs vs1 _ Hs) as Hc; cbn [vlabel] in Hc.
       replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch K_eq_dec Σ prog Kb _ _ rs done x ℓ L P Ho Hc)
+      apply IH; [exact (ledger_orch K_eq_dec Σ prog Kb _ _ rs done x ℓ L (p_s _ _ _ _ _ P) Ho Hc)
                 | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ ℓ
                            (olabel_not_react rs x ℓ Ho) P Hc) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
