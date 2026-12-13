@@ -529,6 +529,42 @@ Section Subst.
       intros c; unfold prog'; destruct (C_eq_dec c c0) as [->|_]; [exact Hc | apply compr_refl].
     Qed.
 
+    (** Every reachable state is related to itself: the undo functions it
+        holds were all produced by operations, which respect [R]. *)
+    Lemma rel_reachable (prog : C -> Component) ls γ :
+      run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> Rel γ γ.
+    Proof.
+      intros H; pose proof (run_init prog prog (fun c => compr_refl (prog c)) ls) as Hr.
+      rewrite H in Hr; exact Hr.
+    Qed.
+
+    Lemma run_labels_app (prog : C -> Component) γ ls1 ls2 :
+      run_labels K_eq_dec Σ prog γ (ls1 ++ ls2) =
+      match run_labels K_eq_dec Σ prog γ ls1 with
+      | Some γ' => run_labels K_eq_dec Σ prog γ' ls2
+      | None => None
+      end.
+    Proof.
+      revert γ; induction ls1 as [|ℓ ls1 IH]; intros γ; cbn; [reflexivity|].
+      destruct (step K_eq_dec Σ prog γ ℓ); [apply IH | reflexivity].
+    Qed.
+
+    (** Swapping a row in the middle of a run (kGraft's lazy switch):
+        after any history under [prog], continuing under [prog'] gives
+        states related to continuing under [prog]. Episodes in flight finish
+        their old continuation; new episodes start the new body. This
+        generalises [CatalogExtension.catalog_switch], whose rows must
+        agree. *)
+    Theorem subst_midrun (prog prog' : C -> Component) (Hc : forall c, CompR (prog c) (prog' c))
+        ls1 ls2 γ :
+      run_labels K_eq_dec Σ prog (@init K Σ C) ls1 = Some γ ->
+      optR Rel (run_labels K_eq_dec Σ prog (@init K Σ C) (ls1 ++ ls2))
+               (run_labels K_eq_dec Σ prog' γ ls2).
+    Proof.
+      intros H; rewrite run_labels_app, H.
+      exact (run_rel prog prog' Hc γ γ ls2 (rel_reachable prog ls1 γ H)).
+    Qed.
+
     (** States related by [R] are indistinguishable to every observer
         ([Observe.Indist]): every operation respects [R]. *)
     Lemma opr_admissible : @Observe.Admissible Σ R.

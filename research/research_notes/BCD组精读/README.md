@@ -166,6 +166,19 @@ B、C、D 三组文献（[reading-list.md](../../reading-list.md)）按主题拆
 
 ## 4. 可以马上写的具名推论
 
+2026-12-13 已完成的：
+
+| 推论 | 完成情况 |
+|---|---|
+| 1 | `view_coherent`，与 P2c、P2a、P2b 一起写在 `Glitch.v` |
+| 2 | disposed 部分完成（`disposed_stays`） |
+| 3 | 完成（`no_use_after_withdraw`，在 `NoReuse.v`） |
+| 5 | 核心版完成（`restart_invisible`、`back_to_old`，在 `Dynamic.v`） |
+| 6 | 完成（`inactive_missing`） |
+| 7 | 完成（`subst_midrun`，在 `Subst.v`） |
+
+其余的还没做。
+
 都很便宜，大多几十到一两百行。
 
 1. `view_coherent`：同一个键的消费者解析到同一个 pid。和 P2c 一起写。

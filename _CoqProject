@@ -78,6 +78,8 @@ theories/ReachTwice.v
 theories/ReachExists.v
 theories/Subst.v
 theories/Examples/SubstOn.v
+theories/Glitch.v
+theories/NoReuse.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v

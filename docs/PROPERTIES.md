@@ -98,6 +98,8 @@ P4 则是模型本身还不包含的东西。
 
 **与 1.4 节草案的出入。** 草案设想"若干步对若干步"。第一版要求形状相同，于是对应是一步对一步，1.5 节的"秩与界"和"名字"两个难点都不出现：步数相同，spawn 的子 fiber 在两边得到同一个名字。代价是覆盖面：同一件事用不同步数完成的两种写法（一个操作拆成两个、多一次无效读取）不在第一版内。
 
+**中途换行（2026-12-13）。** `subst_midrun` 说：在 `prog` 下走过任意一段历史之后，后面的执行无论接着在 `prog` 下走，还是换到逐行 `CompR` 相关的 `prog'` 下走，都到达相关的状态。在途的段落走完旧的续延，新的段落用新的 body，这就是 kGraft 的惰性切换。它推广了 `catalog_switch`，后者要求两行相同。证明先用 `rel_reachable`（可达状态与自身相关），再用 `run_rel`。
+
 **还没做的。**
 
 - 不同形状的程序：需要带停顿的模拟，名字也要对应（1.5 节）。方案已由 A 组精读定下（[综合](../research/research_notes/A组精读/README.md) 第 1 节）：用 Leroy 的 star 图加翻转引理，关系里携带名字的部分双射 β，分 S0（按键索引、带 β 的同形状版）、S1（私有操作跳过）、S2（私有 provide 与纯读取）三期。
@@ -136,6 +138,23 @@ P2a 才是用户关心的那条："插件跑完一遍启动代码、开始对外
 
 - "当前视图"在 `L-Done` 那一步要和 target 比较。target 转向而累加器还没撤销的状态是可达的，所以 P2a 只能对 `L-Done` 那一刻陈述，不能写成每个状态上的不变式。
 - 有反应时，累加器上还压着反应的 spawn 项（`ReactConf.v` 的 `eplR`）。P2a 先对启动部分陈述。
+
+### 2.5 状态（2026-12-13）
+
+[theories/Glitch.v](../theories/Glitch.v) 证了三档，都没有公理。
+
+- **P2c 闭包一致。** 定义上游闭包 `Up γ n k p`：n 的视图里有 (k, p)，或者 n 视图里某个键的提供者的上游里有 (k, p)。
+  - `closure_bound`：在任何 `WF` 状态里，闭包中的每个 (k, p) 都是 k 当前的绑定，并且绑定的拥有者已安装。
+  - `closure_coherent`：闭包是函数，而且跨所有 fiber 都是。
+  - `glitch_free`：把上面两条推到所有可达状态。
+
+  P2c 对任意调度、任意多个在途输入、含反应都成立。证明只是对 `Up` 归纳，每层用 `provider_outlives`。它不说当前性：整个闭包可能都是旧的。
+- **`view_coherent`。** 解析了同一个键的两个 fiber，解析到的是同一个 pid。
+- **P2b 落定时一致。** `settled_current` 说，落定时从一个 Active fiber 出发，闭包里每个键都可见，并且沿途每个提供者都是 Active，它的 target 等于它的视图。
+- **P2a 激活时一致。** `activation_current` 说，`L-Done` 那一步发生时，target 恰好等于视图，视图里每个键都可见。这里不谈累加器，所以对有反应的组件也成立。累加器与理想轨迹的对应仍由 `EPInv` 给出，没有并进来。
+- **附带的 `inactive_missing`。** 落定时，一个没被处置、也没开始的 fiber，一定有某个依赖键根本没有绑定，而不只是提供者没就绪。顺着这个键的提供者往上找，就是"为什么没激活"的缺失键链。
+
+还没做的是更强的几档：P2-tvc（把 `EPInv` 扩到 Unloading）、Fresh（单输入时的严格当前性）、P2s（opacity 式可串行化）。顺序见 [A 组精读综合](../research/research_notes/A组精读/README.md) 第 2 节。
 
 ## 3. P3 事件投递
 
@@ -185,6 +204,12 @@ P4 对用户最有感，但工作量最大，适合放在 P1、P2 之后。
 
 - **能卸干净。** 依次卸载全部插件，落定以后的状态等于什么都没装过的初始状态。看起来是 `summary_static` 在 `scomps ins = []` 时的实例：静态组装为空，`DRun` 留在 `init`。还需要核对 `AgreeL` 在没有根时是否就是逐键相等。另一种读法从恢复精确性出发：`summary_recovery` 不要求活性义务和 `TotalProv`，但要求 `Revertible`，而且一次只谈一个 fiber，推到"全部卸载"还要对插件个数归纳。两种读法的前提各有所省，可以都写。
 - **安装顺序无关。** 已经证明，但不是 `summary_static`（它要求两边 `scomps` 相同，而 `scomps` 是有序表）：排列版本是 `Ext/Orchestrator.v` 的 `install_order` 与 `dynamic_agree_perm`，只对被接受的插入成立，因为冲突的插入先到先得。对外介绍时要带上这个限定。（2026-12-13 B/C/D 组精读更正，见 [综合](../research/research_notes/BCD组精读/README.md) 第 2 节。）
+
+- **重启不留痕迹，装了再卸等于没装。** 已写成具名推论，在 [theories/Dynamic.v](../theories/Dynamic.v)：
+  - `restart_invisible`：两段历史的插入与处置相同，不论中间有哪些重启与重置，静止时的终态都一致。
+  - `back_to_old`：插入一个组件再处置它，终态如同从未插入。多个这样的插入、处置成对出现时，就是"全有或全无批次"的终态版本：有成员失败，就把整批处置掉。
+  - `errors/` 下允许失败的版本还没写。
+- **撤回之后不再使用。** [theories/NoReuse.v](../theories/NoReuse.v) 的 `no_use_after_withdraw` 说：一个键的绑定一旦不再带 pid p，此后任何绑定都不会再带 p，任何 fiber 的视图里也不会再出现 (k, p)。依据是 pid 取自计数器、永不复用（`binds_step`）。同一文件还有 `disposed_stays`：disposed 标志不复位。
 
 ## 6. 建议
 

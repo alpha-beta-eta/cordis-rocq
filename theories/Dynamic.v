@@ -606,4 +606,80 @@ Section Dynamic.
   Proof.
     intros R Rs; exact (dynamic_agree ins _ γ γs rs rss R Rs (eq_sym (scomps_static _))).
   Qed.
+  (** ** Restarts and resets leave no trace; an insert undone by its
+      dispose leaves none either *)
+
+  Definition erase (ins : list Input) : list Input :=
+    filter (fun x => match x with IIns _ | IDis _ => true | _ => false end) ins.
+
+  Lemma keepi_ext_range {A} f g (l : list A) k :
+    (forall i, k <= i < k + length l -> f i = g i) -> keepi f l k = keepi g l k.
+  Proof.
+    revert k; induction l as [|a l IH]; intros k H; cbn; [reflexivity|].
+    rewrite (H k) by (cbn; lia).
+    rewrite (IH (Datatypes.S k)) by (intros i Hi; apply H; cbn in *; lia); reflexivity.
+  Qed.
+
+  Lemma keepi_app {A} f (l1 l2 : list A) k :
+    keepi f (l1 ++ l2) k = keepi f l1 k ++ keepi f l2 (k + length l1).
+  Proof.
+    revert k; induction l1 as [|a l1 IH]; intros k; cbn.
+    - rewrite Nat.add_0_r; reflexivity.
+    - rewrite IH, Nat.add_succ_r; destruct (f k); reflexivity.
+  Qed.
+
+  Lemma icomps_erase ins : icomps (erase ins) = icomps ins.
+  Proof. induction ins as [|[c|i|i|i] ins IH]; cbn; [reflexivity | f_equal; exact IH | exact IH ..]. Qed.
+
+  Lemma live_ix_erase ins i : live_ix (erase ins) i = live_ix ins i.
+  Proof.
+    unfold live_ix, erase; f_equal; induction ins as [|[c|j|j|j] ins IH]; cbn;
+      [reflexivity | exact IH | rewrite IH; reflexivity | exact IH | exact IH].
+  Qed.
+
+  Lemma scomps_erase ins : scomps (erase ins) = scomps ins.
+  Proof.
+    unfold scomps; rewrite icomps_erase.
+    apply keepi_ext_range; intros i _; apply live_ix_erase.
+  Qed.
+
+  (** Two histories with the same insertions and disposals, whatever
+      restarts and resets they went through, end in agreeing quiet
+      states: a restart never changes the end state. *)
+  Corollary restart_invisible ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
+    erase ins1 = erase ins2 ->
+    DRun (@init K Σ C) [] ins1 γ1 rs1 -> DRun (@init K Σ C) [] ins2 γ2 rs2 ->
+    quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    AgreeL Σ (slab rs1 ins1) (slab rs2 ins2) γ1 γ2.
+  Proof.
+    intros E R1 R2; apply (dynamic_agree ins1 ins2 γ1 γ2 rs1 rs2 R1 R2).
+    rewrite <- (scomps_erase ins1), <- (scomps_erase ins2), E; reflexivity.
+  Qed.
+
+  Lemma scomps_undo ins c :
+    scomps (ins ++ [IIns c; IDis (length (icomps ins))]) = scomps ins.
+  Proof.
+    unfold scomps; rewrite icomps_app; cbn [icomps]; rewrite keepi_app; cbn [keepi].
+    assert (Hj : live_ix (ins ++ [IIns c; IDis (length (icomps ins))]) (0 + length (icomps ins)) = false).
+    { unfold live_ix; rewrite existsb_app; cbn; rewrite Nat.eqb_refl, orb_true_r; reflexivity. }
+    rewrite Hj, app_nil_r.
+    apply keepi_ext_range; intros i Hi.
+    unfold live_ix; rewrite existsb_app; cbn.
+    destruct (Nat.eqb_spec i (length (icomps ins))) as [E|_]; [lia|].
+    rewrite orb_false_r; reflexivity.
+  Qed.
+
+  (** Back to the old set: inserting a component and then disposing it
+      leaves the end state as if it had never been inserted. With several
+      such pairs this is the end-state version of an all-or-nothing batch:
+      if any member failed, dispose them all. *)
+  Corollary back_to_old ins c (γ1 γ2 : State) rs1 rs2 :
+    DRun (@init K Σ C) [] ins γ1 rs1 ->
+    DRun (@init K Σ C) [] (ins ++ [IIns c; IDis (length (icomps ins))]) γ2 rs2 ->
+    quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    AgreeL Σ (slab rs1 ins) (slab rs2 (ins ++ [IIns c; IDis (length (icomps ins))])) γ1 γ2.
+  Proof.
+    intros R1 R2; apply (dynamic_agree _ _ γ1 γ2 rs1 rs2 R1 R2).
+    symmetry; apply scomps_undo.
+  Qed.
 End Dynamic.
