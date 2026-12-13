@@ -1,10 +1,11 @@
 (** * Supervisors as orchestration (research topic 7; research/concurrency.md C2)
 
-    A supervisor watches the state and, when a root it supervises has
-    failed, resets it ([IReset]) or restarts it ([IRestart]), within a
-    budget per root (the counterpart of OTP's restart intensity, counted
-    instead of timed). It is an input source in the sense of
-    [Ext/Orchestrator.v]: its inputs name roots by insertion index (O1),
+    A supervisor watches the state and resets ([IReset]) or restarts
+    ([IRestart]) the roots it supervises, within a budget per root (the
+    counterpart of OTP's restart intensity, counted instead of timed). A
+    failed root is retried by [IReset] only: [O-Restart] applies to Loading
+    and Active roots, so [IRestart] restarts a running one. It is an input
+    source in the sense of [Ext/Orchestrator.v]: its inputs name roots by insertion index (O1),
     and the budget makes them finitely many (O2).
 
     - [SRun]: an execution interleaving lifecycle steps, the user's inputs

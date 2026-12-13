@@ -197,7 +197,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 不能靠换编码绕过:子 fiber 的组件必须记下在场集,因为在场集决定它运行哪个变体、依赖哪些键。证明把这两处检查都换成只比较基组件的检查,核心不改。结构是:
 
-1. **按基组件读的轨迹不变式** (`Ext/ProjEpisode.v`)。把核心中 `EPInv`、`PInv` 及用到它们的合流部分照抄一份,唯一的改动是把 `Corr` 读在投影状态上 (`proj`:每个 fiber 的组件换成它的基 `bse c`,这里 bse (c, S) = (c, [])),spawn 事件于是只和子 fiber 的基组件比较。这份照抄对任意组件类型与 `bse` 成立,只要 spawn 目标是它自己的基 (`Hbse`)、`bse` 不改变秩 (`Hbse_rank`);`bse` 取恒等时它就是核心。内容:
+1. **按基组件读的轨迹不变式** (`ProjEpisode.v`)。把核心中 `EPInv`、`PInv` 及用到它们的合流部分照抄一份,唯一的改动是把 `Corr` 读在投影状态上 (`proj`:每个 fiber 的组件换成它的基 `bse c`,这里 bse (c, S) = (c, [])),spawn 事件于是只和子 fiber 的基组件比较。这份照抄对任意组件类型与 `bse` 成立,只要 spawn 目标是它自己的基 (`Hbse`)、`bse` 不改变秩 (`Hbse_rank`);`bse` 取恒等时它就是核心。内容:
    - `PInvB` 沿表的每一步保持 (`pinv_stepB`),证明是核心的;名字保留基组件 (`NamesFixedB`)。
    - 核心的 `SpawnConf.sl_step`、`rk_step`、`Dynamic.sl_insert`、`sl_dispose` 要求 `PInv`,实际只用 `SInv`,这里改成只要 `SInv` (`sl_stepS`、`rk_stepS`、`sl_insertS`、`sl_disposeS`)。
    - 终态 (`final_fiberB`、`final_itemsB`、`final_blocksB`) 与秩归纳 (`corr_pairB`、`corr_stepB`、`final_agreeB`)。两个对应的 fiber 起初只知道基组件相同;它们的组件相同,由调用者在每个秩上、凭更低秩上的对应给出 (`FillAt`)。一般形式 `final_agreeG` 把根的配对 (`RootsMatchG`) 与补上组件的两步 (根的 `FillRootAt`、子 fiber 的 `FillChildAt`) 都作为参数,`final_agreeB` 是它的特例;键 × 可选的合流 (`keys/theories/KeysOptionalSpawnB.v`) 用的是一般形式,根按基组件第一个分量、作用域、私有环境与 tick 配对。
@@ -413,7 +413,7 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 `x` 的两项检查 (`SpawnProv` 和父 fiber episode 不变式里的 `CompAt`) 把 `x` 看成组件 `c` 之外,就是 `PInv`。Detach、Adopt 得到
 洞在 group 处的 `PInvH` (`detach_invH`、`adopt_invH`),retag 父 group 把洞上移一层 (`retag_inv`),到了根洞就没了
 (`pinvh_root`)。所以始终是核心的 `PInv`:父 fiber 检查的组件每一层都对得上,不需要 `Ext/OptSpawn.v` 那样把现存子 fiber 加为
-处理器的表,也不需要 `Ext/ProjEpisode.v` 的基组件读法。后者其实用不上:它要求被 spawn 的组件就是自己的基组件,而所有 `G l`
+处理器的表,也不需要 `ProjEpisode.v` 的基组件读法。后者其实用不上:它要求被 spawn 的组件就是自己的基组件,而所有 `G l`
 共用一个基组件时,被 spawn 的 `G l0` 做不到这一点;何况从头加载时 spawn 的本来就是对账后的组件,父 group 的配置必须跟着改。
 
 孤儿不在记录里,所以把核心的根账本 (`Dynamic.Ledger`) 推广为 `GLedger`:每个插入序号记录根的**当前**组件 (group 步会改它),
@@ -575,7 +575,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E1c | 可选依赖:合流,不含 spawn:控制状态与服务状态 (1.5) | 已完成 (`Ext/OptConfluence.v`、`Ext/OptState.v`) |
 | E1d | 可选依赖:合流,含 spawn | 已完成 (`Ext/OptSpawn.v`) |
 | E1e | 可选依赖:合流,与编排交错 | 已完成 (`Ext/OptDynamic.v`) |
-| E1f | 可选依赖:去掉子组件的限制,子组件与处理器也可以有可选依赖 (1.5) | 已完成 (`Ext/ProjEpisode.v`,重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`) |
+| E1f | 可选依赖:去掉子组件的限制,子组件与处理器也可以有可选依赖 (1.5) | 已完成 (`ProjEpisode.v`,重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`) |
 | E2 | 编排者义务与四层打包;置换版 `dynamic_agree` | 已完成 (`Ext/Orchestrator.v`) |
 | E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (语法性的,没有定理依赖它们,2.5) | 已完成 (`Ext/Emit.v`) |
 | E2b | group 的对账,扁平读法 (2.6) | 已完成 (`Ext/Reconcile.v`) |

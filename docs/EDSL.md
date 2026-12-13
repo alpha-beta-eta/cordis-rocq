@@ -209,7 +209,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
    或在载荷里偷偷 `ctx.get`。演算中的扩展:视图 ω 允许可选键取 ⊥,提供者出现或消失时 `target` 改变,
    fiber 重新加载。仍由 `target` 驱动,静态组装在有秩时仍唯一;合流的证明要重做。
    **已形式化**(EXTENSIONS.md 第 1 节,E1a–E1e):出现与消失两个方向一律重载,秩沿可选依赖边也要递增;
-   安全、不死锁、终止、恢复、合流(含 spawn 与编排交错)都已证,子组件与处理器也可以有可选依赖(E1f,`Ext/ProjEpisode.v`)。
+   安全、不死锁、终止、恢复、合流(含 spawn 与编排交错)都已证,子组件与处理器也可以有可选依赖(E1f,`ProjEpisode.v`)。
    原型中的 `read?` 已按这个语义实现。
 3. **带谓词的贡献。** "有 `ls` 才起别名"、按 `desktopProfiles` 选分支这类逻辑,OPLIB 推给 view,但 view 由
    服务作者写,插件需要新的条件时服务未必支持。改为贡献携带纯谓词,如 `(put shell (when-present 'ls alias))`,
@@ -3084,7 +3084,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 | live 子 fiber 交出服务(13.4) | `errors/theories/LiveCell.v` | `write_fresh`、`write_view_step`、`write_view_run`、`write_handle` | 写入读作 live 的获取(撤销项 `UOp`)。写入存活时 live 已装上,视图里每个供给仍按原 pid 绑着、提供者装着并持有供给且被依赖(撤不走);保留写入的步也保留视图,所以对象里不会有过期的服务;外层对象经私有键交给 live 时,对象活得比写入长 |
 | 键 × 可选的合流(13.3) | `keys/theories/KeysOptionalConf.v` | `kocontrol_confluence`、`koselect_confluence` | 组件不 spawn、起点满足 `CInv` 且 fiber 都是根时,两个结束于 quiet 且无失败的执行留下相同的 fiber、相同的基组件(Active 的连同在场选择)、作用域与私有环境、相同的 Active 集合与选择、相同的绑定者与候选,所以解析与平局相同。证法沿用 `ScopedConf` 的秩归纳,目标换成先选在场再选导出的 `bt'` |
 | 键 × 可选的合流,有 spawn(13.3) | `keys/theories/KeysOptionalSpawn.v` | `kospawn_confluence` | spawn 出的组件与反应组件不声明可选名(父组件可以)时,两个结束于 quiet 且无失败的执行,把 Inactive 根的过时在场集合与选择规范化之后在改名下一致:同样的组件(含在场集合与选择)与活跃性、对应的绑定者、≃ 的服务状态、相同的解析与平局。子组件声明可选名时,第一次 begin 会把父 fiber spawn 的组件换成按父 fiber 选择读出的组件,核心的轨迹不变式(`Episode.Corr`)不允许,这一情形见下一行 |
-| 键 × 可选的合流,子组件声明可选名(13.3) | `keys/theories/KeysOptionalSpawnB.v` | `kospawn_confluenceB` | 去掉上一行的要求:子 fiber 第一次 begin 重选在场集合时,轨迹不变式改在基组件上读(`Ext/ProjEpisode.v`),核心引理用在只差反应列表的表上(做法同 `Ext/OptSpawn.v`)。两个结束于 quiet 且无失败的执行,把每个 Inactive fiber 换成下一次 begin 会选的之后在改名下一致,解析与平局相同。不用任何公理 |
+| 键 × 可选的合流,子组件声明可选名(13.3) | `keys/theories/KeysOptionalSpawnB.v` | `kospawn_confluenceB` | 去掉上一行的要求:子 fiber 第一次 begin 重选在场集合时,轨迹不变式改在基组件上读(`ProjEpisode.v`),核心引理用在只差反应列表的表上(做法同 `Ext/OptSpawn.v`)。两个结束于 quiet 且无失败的执行,把每个 Inactive fiber 换成下一次 begin 会选的之后在改名下一致,解析与平局相同。不用任何公理 |
 | 可选一侧的保守性(13.3) | `keys/theories/KeysOptionalCons.v` | `kosim`、`ko_back`、`ko_fwd`、`koback_run`、`kofwd_run` | 没有私有名、依赖都是导出名时,组合的基表就是可选扩展的表,两边在 `ScopedCons.R` 下走同样的步。分开的是 `ScopedCons` 的三处,再加子 fiber:它的在场集合读父 fiber 的选择,父 fiber 不声明它的可选名或选择过时时与现在可见的不同。根总是一致;子组件不声明可选名时两个方向沿执行都成立。`ScopedCons.sim` 改为只要较弱的不变式 `KW`。只用函数外延 |
 | 三者组合的合流(13.3) | `keys/theories/KeysTripleConf.v` | `ktspawn_confluence` | 组合的生命周期执行就是 `oprogE None`、`TSpawns` 上 `kostep` 的生命周期执行,所以上一行的结论对它成立;spawn 出的组件与处理器实例都可以声明可选名。反应不在合流里,同核心。只用函数外延 |
 | 没有声明的层的次序(13.3) | `Services/ContribOrder.v`、`Services/Layer.v` | `csort_free`、`cchain_free` | 没有声明要在谁外面的两层,`chain` 排在前面的那个在 `cchain` 里也在外面,有环被打破时也一样 |

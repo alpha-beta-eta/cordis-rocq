@@ -22,7 +22,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
-From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState Ext.ProjEpisode Ext.OptSpawn.
+From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState ProjEpisode Ext.OptSpawn.
 Import ListNotations.
 
 Section OptDynamic.

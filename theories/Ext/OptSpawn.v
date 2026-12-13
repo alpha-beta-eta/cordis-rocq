@@ -22,7 +22,7 @@
       is one its parent's base spawns ([XSpawnProv], [above_TG]).
     - The [co_spawn] case of [Episode.Corr] (a child's component is the
       trace's spawn event). The trace invariant is read on base
-      components ([ProjEpisode.v], with [bse (c, S) = (c, [])]).
+      components ([theories/ProjEpisode.v], with [bse (c, S) = (c, [])]).
 
     The invariant along extended executions is [XP]. Re-choosing the
     presence of any Inactive fiber, root or child, keeps it ([xp_rf]).
@@ -39,7 +39,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
-From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState Ext.ProjEpisode.
+From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState ProjEpisode.
 Import ListNotations.
 
 Section OptSpawn.

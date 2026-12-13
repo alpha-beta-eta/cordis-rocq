@@ -24,7 +24,7 @@
       parent's base spawns ([KeysOptionalLive.OSpawnProv]).
     - The [co_spawn] case of [Episode.Corr] (a child's component is the
       trace's spawn event). The trace invariant is read on base components
-      ([Ext/ProjEpisode.v]), with [bse] dropping the presence and the
+      ([ProjEpisode.v]), with [bse] dropping the presence and the
       selection of optional names ([bse_child]).
 
     The invariant along executions is [OIB]: [ProjEpisode.PInvB] for
@@ -48,7 +48,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
-From Cordis Require Import Ext.ProjEpisode.
+From Cordis Require Import ProjEpisode.
 From CordisKeys Require Import Scoped ScopedSafety ScopedTerm ScopedProgress ScopedConf ScopedSpawn
   KeysOptional KeysOptionalLive KeysOptionalConf KeysOptionalSpawn.
 Import ListNotations.

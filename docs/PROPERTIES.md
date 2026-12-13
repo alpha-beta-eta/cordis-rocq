@@ -232,7 +232,7 @@ P2a 才是用户关心的那条："插件跑完一遍启动代码、开始对外
 
 ### 4.2 现状
 
-- 核心演算没有持久状态。`NoMigration.v` 证明撤回 provision 时，它的状态等价于创建时的初始状态（`withdraw_initial`），也就是卸载时没有可迁移的东西。
+- 核心演算没有持久状态。`NoMigration.v` 证明，在服务的逆与状态无关（`UniformInv`）、满足 `RevAfter`、组件完整提供时，撤回 provision 时它的状态等价于创建时的初始状态（`withdraw_initial`），也就是卸载时没有可迁移的东西。没有这些前提时结论不成立，变量存储就是反例。
 - [research/components-dsu.md](../research/components-dsu.md) 提议过一条 `O-Upgrade` 规则，[ROUTES.md](ROUTES.md) 的调研课题一节列为未做。
 
 ### 4.3 难点

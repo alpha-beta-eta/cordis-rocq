@@ -64,7 +64,7 @@
 **做了什么。**
 - 核心之外的扩展（`theories/Ext/`，[EXTENSIONS.md](EXTENSIONS.md)）：可选依赖（E1a–E1f）、编排者（E2）、交集生命期（E3），以及扩展版汇总定理（E4）。
 - 12-02：编排输入改由 fiber 发出（E2a，`Ext/Emit.v`），O1、O4、O5 按构造成立（语法性的，没有定理依赖它们）；group 按 id 对账成员（E2b，`Ext/Reconcile.v`），补上论文 §5.2.1 只断言的那条捷径；嵌套读法按依赖编码（E2c），成员随 group 停、随 group 回。
-- 12-02：去掉可选依赖合流的子组件限制（E1f）：被 spawn 的组件和处理器也可以声明可选依赖（处理器只是组件表允许：与核心一样，合流不含 `O-React`）。核心按子 fiber 的完整组件做的两处检查改为只比较基组件，核心不改（`Ext/ProjEpisode.v`，重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`）；合流定理不再用到函数外延性。
+- 12-02：去掉可选依赖合流的子组件限制（E1f）：被 spawn 的组件和处理器也可以声明可选依赖（处理器只是组件表允许：与核心一样，合流不含 `O-React`）。核心按子 fiber 的完整组件做的两处检查改为只比较基组件，核心不改（`ProjEpisode.v`，重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`）；合流定理不再用到函数外延性。
 - 12-02：group 对账按 spawn 嵌套的严格版本（E2d，`Ext/Nested.v`）：成员是 group fiber 的子 fiber，撤下的成员当场离开 group，成为自己卸载的孤儿根（同上游，cordis#305），group 的组件随成员列表一起变。两步都保持核心不变式；对账发出即完成，终点是"留下的成员按原次序，接上新成员"。随后去掉"group 不能作成员"的限制：嵌套 group 的改动沿祖先链写回到根，每层都保持核心不变式，要求祖先都是 Active 的 group。审查（[REVIEW.md](REVIEW.md) N1、N2）发现两处错误，已改：group 族原先对所有短列表都给出 group，与秩的良基性矛盾，端到端定理空真，现在只对可容许列表（`Adm`，须分层）给出，深度由它限定；`greconcile` 原先每步用同一条路径，现在每步带着上一步 retag 后的路径。`Ext/NestedEx.v` 给出深度 2 的具体实例，两步对账由计算执行到底，`nested_complete` 适用。
 - keys/：键卫生。
 - errors/：失败进模型，包括按视图记录失败、准入队列、外部读取、资源释放失败。
@@ -156,7 +156,7 @@
 - 12-07：实例条目 `(v <- entry)`（EDSL.md 10.49）：`each` 与 `on #:scope` 的子 fiber 读所在实例的条目，两版前端、rt.js、适配层都有；宿主作用域的条目由宿主描述（dsh 的 agent 是 `{ preset }`），条目变了子 fiber 按新值重挂。演算不用改：它就是对条目键这个依赖的 `Read`。dsh-ops 的"哪个 agent 归哪个模式"搬进外层的 `each agent`，原插件的门照程序的覆盖表判断；挂的机制仍是载荷。
 - 12-08：生成时的抽象（EDSL.md 10.50）的第 1 步：语句模板 `define-template`、字面量表 `define-literal`、`for-literal`、`case-literal`，只在 Racket 前端（OCaml 前端用普通函数）。模板按语法代入、卫生、不许递归，展开完照常检查，输出里没有模板；报错附上展开栈。dsh-ops 外层 `each` 按模式获取 cover 的几行改用它们写，输出逐字不变。第 2 步：插件模板 `define-plugin-template`（名字由片段拼成，选项与依赖列表也能代入），顶层 `for-literal`，`spawn` 拼成的名字。第 3 步：dsh-context 与 dsh-ops 的 Racket 程序改用模板写（语言多了 `(子形式 ...)`、拼成的字符串字面量、顶层 `case-literal`），两个生成器退役，输出逐字不变，`dsh.rkt` 少约 790 行。
 - 12-08：分析器报出经过否定的环（EDSL.md 10.51）：链接期按 `rt.js` 同一个算法对静态可见的贡献分层，每个见证环报一行注意（`unstratified` 是值，不是错误）；两版前端相同；新的一组插件 `guards` 与 `test/guards.js`，报出的名字在运行时恰好读作 `unstratified`。
-- 12-08：键 × 可选与三者组合的合流（keys/DESIGN.md 第 7 节）：`KeysOptionalSpawnB.v` 去掉子组件不声明可选名的限制，轨迹不变式改在基组件上读，核心引理用在只差反应列表的表上，`Ext/ProjEpisode.v` 的秩归纳拆出一般形式 `final_agreeG`；`KeysTripleConf.v` 把三者组合的生命周期执行化成 `KeysOptional` 的，直接得到合流。前者不用公理，后者只用函数外延。
+- 12-08：键 × 可选与三者组合的合流（keys/DESIGN.md 第 7 节）：`KeysOptionalSpawnB.v` 去掉子组件不声明可选名的限制，轨迹不变式改在基组件上读，核心引理用在只差反应列表的表上，`ProjEpisode.v` 的秩归纳拆出一般形式 `final_agreeG`；`KeysTripleConf.v` 把三者组合的生命周期执行化成 `KeysOptional` 的，直接得到合流。前者不用公理，后者只用函数外延。
 - 12-08：可选一侧的保守性（keys/DESIGN.md 第 7 节，`KeysOptionalCons.v`）：没有私有名时组合与 `Ext/Optional.v` 在 `ScopedCons.R` 下走同样的步，例外是 `ScopedCons` 的三处，以及子 fiber 的在场集合读父 fiber 的选择、与现在可见的不一致时；子组件不声明可选名时两个方向沿执行都成立。`ScopedCons.sim` 改为只要较弱的不变式 `KW`。只用函数外延。
 - 12-08：`GContrib` 的键卫生一层（CONTRIB.md 第 4 节，`Ext/GHygiene.v`）：私有贡献的守卫只提私有名时，私有读只看本标记的私有贡献（`gresolve_private_local`，两边封顶不同，秩与各层照样相同）；卫生层的读取按这个求值，在守条件的状态上就是 `gresolve`，服务假设、覆盖与汇总定理同 E6d。不用公理。
 - 12-08：分析器检查私有条件只提私有名（EDSL.md 10.52）：私有名的贡献，守卫提到公开名时链接期报一行注意，两版前端相同；`guards` 多了插件 `peek`，`test/guards.js` 对照运行时。

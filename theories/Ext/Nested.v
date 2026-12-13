@@ -37,7 +37,7 @@
       a group step keeps [PInv] (so [SInv]: TInv, ProvideInv, GF, INV;
       and the episode invariant [EPInv]) and [SLInv]. The core's
       invariant suffices: no table with extra handlers and no base map
-      ([Ext/ProjEpisode.v]) is needed, since every component a parent
+      ([ProjEpisode.v]) is needed, since every component a parent
       checks is kept exact.
     - [GLedger]: the core's root ledger ([Dynamic.Ledger]), recording the
       current component of each inserted root, and allowing extra roots

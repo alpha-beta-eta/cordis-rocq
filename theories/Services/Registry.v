@@ -133,7 +133,9 @@ Section Registry.
     rewrite upd_same, upd_same in H; exact H.
   Qed.
 
-  (** ** Reading another plugin's entry is not revert-independent of it. *)
+  (** ** Looking up a name other than the registered one is
+      revert-independent of the registration; looking up the same name
+      is not. *)
   Theorem register_lookup_indep x v y t1 t2 :
     x <> y -> RevertIndep (Σ := Registry) (Register x v) t1 (Lookup y) t2.
   Proof.

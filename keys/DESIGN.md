@@ -575,7 +575,7 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
   `TG [γ]` 上，它只在反应列表上与键的程序不同，加进 `γ` 里子 fiber 的组件（`kidsX`）；生命周期规则不读反应列表。秩沿它照样
   上升，因为子 fiber 的基是父 fiber 的基 spawn 的（`OSpawnProv`）。
 - `Episode.Corr` 的 `co_spawn` 一项（子 fiber 的组件就是轨迹里的 spawn 事件）：轨迹不变式改在基组件上读
-  （`Ext/ProjEpisode.v`），`bse` 去掉可选名的在场集合与选择。
+  （`ProjEpisode.v`），`bse` 去掉可选名的在场集合与选择。
 
 终态上每个 Inactive fiber 都规范化（`onormB`）：根重选在场集合与选择，子 fiber 重选在场集合（选择跟着父 fiber，而父 fiber
 的选择是当前的）。这之后每个 fiber 的组件由它的基、父 fiber 的组件、以及导出者秩更低的名字上的 `select` 决定。
@@ -587,7 +587,7 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | `fill_root`、`fill_child`、`roots_matchB` | 秩归纳的两步：对应的根（基组件第一个分量、作用域、私有环境、tick 相同）由更低秩的对应得到相同的在场集合与选择；组件相同的父 fiber 下基相同的子 fiber 组件相同 |
 | `kospawn_confluenceB`、`kospawn_confluenceB_init` | 两个结束于 quiet 且无失败的执行，`onormB` 之后在改名下一致，每个导出名解析相同、平局相同 |
 
-核心一侧（`Ext/ProjEpisode.v`）把秩归纳拆出一个一般形式 `final_agreeG`：根怎样配对（`RootsMatchG`）、配对的根与子 fiber 怎样
+核心一侧（`ProjEpisode.v`）把秩归纳拆出一个一般形式 `final_agreeG`：根怎样配对（`RootsMatchG`）、配对的根与子 fiber 怎样
 补上组件（`FillRootAt`、`FillChildAt`）都作为参数，原来的 `final_agreeB` 是它的特例。
 
 `KeysTripleConf.v`（唯一的公理是函数外延性，来自 `ktstep_core_kostep`，2026-12-08）：三者组合的生命周期执行就是

@@ -65,7 +65,7 @@ theories/Ext/Optional.v
 theories/Ext/OptProgress.v
 theories/Ext/OptConfluence.v
 theories/Ext/OptState.v
-theories/Ext/ProjEpisode.v
+theories/ProjEpisode.v
 theories/ReactConf.v
 theories/ReactSurv.v
 theories/ClosureProj.v

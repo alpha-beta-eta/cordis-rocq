@@ -4,7 +4,16 @@
     calculus there is nothing to migrate: when an Unloading provider
     withdraws a provision ([L-Undo] on its [UProv]), the binding's state is,
     up to ≃, the initial state the provision was created with
-    ([withdraw_initial]). Every operation on it has been undone by then:
+    ([withdraw_initial]; on reachable states [withdraw_initial_reachable]).
+    This needs, of the section's hypotheses, [Bounded] bodies ([HK]),
+    complete provision ([Total]), well-behaved operations ([Hwb]),
+    inverses that do not depend on the state ([HUI], i.e. [UniformInv])
+    and the confluence tier's [RevAfter] ([HRI]); the theorem itself asks
+    [SInv] and [OpSrc] of the state. Without them it fails: the variable
+    store is not [UniformInv], and a provider of x = 0 with two dependents
+    setting x := 1 and x := 2, unloaded in insertion order, withdraws the
+    provision holding x = 1 (docs/REVIEW.md, M1).
+    Under them, every operation on the provision has been undone by then:
     the dependents', because the guard [held] waited for them to unload;
     the provider's own, because they sit above the [UProv] in its
     accumulator, which is popped last in, first out.

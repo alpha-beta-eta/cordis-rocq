@@ -31,7 +31,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
-From Cordis Require Import Ext.ProjEpisode.
+From Cordis Require Import ProjEpisode.
 Import ListNotations.
 
 Section ReactConf.

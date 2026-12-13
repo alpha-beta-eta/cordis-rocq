@@ -180,8 +180,9 @@ Section Listeners.
       AllDoneProv Listeners k (body Listeners (prog c)).
 
     (** Two schedules that end quiet with no failure leave each key with the
-        same callbacks, as a multiset. The rest of [spawn_confluence]
-        (canonical names, components, activity, owners) holds as well. *)
+        same callbacks, as a multiset. This keeps only the last conjunct of
+        [spawn_confluence]; the rest (canonical names, components,
+        activity, owners) is read from [spawn_confluence] directly. *)
     Theorem listeners_confluence (γ0 γ1 γ2 : State Listeners) :
       PInv K_eq_dec Listeners prog Kb γ0 -> SLInv Listeners γ0 ->
       LRun K_eq_dec Listeners prog γ0 γ1 -> LRun K_eq_dec Listeners prog γ0 γ2 ->
