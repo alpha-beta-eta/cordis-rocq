@@ -11,11 +11,16 @@
     more steps, and draws two more tokens, so every later name is shifted.
 
     The private key is related by the full relation, the public one by
-    equality. Every other row stays on the public key, so each execution
-    of one catalog is matched by one of the other, with the external steps
-    in the same order up to renaming of names ([subst_counter]). In
-    particular the public key holds the same state on both sides
-    ([counter_public]) and failures coincide. The counter is invisible.
+    equality, and the private key is solo ([GC]): each side's binding of
+    it stands alone. Every other row stays on the public key, so each
+    execution of one catalog is matched by one of the other, with the
+    external steps in the same order up to renaming of names
+    ([subst_counter]). In particular the public key holds the same state
+    on both sides ([counter_public]) and failures coincide. The counter is
+    invisible.
+
+    S2, provides: the bare version does not even provide the private key
+    ([subst_bare]). The instrumented version's provide is skipped too.
 
     S2, reads: a version that peeks at its dependency before writing it,
     and one that only writes, are related as well ([subst_polled]). The
@@ -55,12 +60,18 @@ Section Counter.
   Definition RC (k : bool) (s1 s2 : nat) : Prop := if k then s1 = s2 else True.
   Definition OC (k : bool) (o1 o2 : nat) : Prop := if k then o1 = o2 else True.
 
+  (** The private key is solo. *)
+  Definition GC (k : bool) : bool := negb k.
+
   Lemma pub_true : Pub Counters RC OC true.
   Proof.
     split; [|split]; cbn; auto.
     intros a t1 t2 s1 s2 Hs; cbn in Hs; subst s2.
     destruct a; cbn; (split; [reflexivity | split; [intros u1 u2 Hu; cbn in Hu; subst; reflexivity | reflexivity]]).
   Qed.
+
+  Lemma shared_true : Shared Counters RC OC GC true.
+  Proof. split; [exact pub_true | reflexivity]. Qed.
 
   Lemma skipl_private a : SkipL Counters RC false a.
   Proof. intros t s1 s2 _; destruct a; cbn; eexists _, _, _; (split; [reflexivity|]); cbn; auto. Qed.
@@ -78,43 +89,62 @@ Section Counter.
 
   Definition comp_of (P : Prog) : Component := mkComponent [true] [false] P [].
 
+  Lemma deps_ok P k : In k (deps Counters (comp_of P)) -> GC k = false.
+  Proof. intros [<-|[]]; reflexivity. Qed.
+
   Lemma traced_plain work :
-    CompS Counters RC OC (comp_of (traced work)) (comp_of (plain work)).
+    CompS Counters RC OC GC (comp_of (traced work)) (comp_of (plain work)).
   Proof.
-    repeat split; cbn.
-    constructor; [exact I|].
+    split; [reflexivity|]; split; [reflexivity|]; split; [reflexivity|]; split; [cbn | apply deps_ok].
+    apply PS_ProvL; [reflexivity | left; reflexivity | intros [] | exists 0; exact I |].
+    apply PS_ProvR; [reflexivity | left; reflexivity | intros [] | exists 0; exact I |].
     apply PS_SkipL; [left; reflexivity | intros [E|[]]; discriminate | apply skipl_private |]; intros _.
-    constructor; [apply pub_true|]; intros o1 o2 _.
+    constructor; [reflexivity | apply pub_true |]; intros o1 o2 _.
     apply PS_SkipL; [left; reflexivity | intros [E|[]]; discriminate | apply skipl_private |]; intros _.
     constructor.
   Qed.
 
-  Theorem subst_counter (prog : C -> Component) c0 work :
-    prog c0 = comp_of (traced work) ->
-    (forall c, c <> c0 -> Subst.OnKeys Counters (fun k => k = true) (body Counters (prog c))) ->
-    let prog' := fun c => if C_eq_dec c c0 then comp_of (plain work) else prog c in
+  (** The other rows: on the public key, depending on it alone. *)
+  Definition Others (prog : C -> Component) c0 : Prop :=
+    forall c, c <> c0 -> Subst.OnKeys Counters (fun k => k = true) (body Counters (prog c)) /\
+                         forall k, In k (deps Counters (prog c)) -> k = true.
+
+  Lemma others_ok prog c0 : Others prog c0 -> forall c, c <> c0 ->
+    Subst.OnKeys Counters (Shared Counters RC OC GC) (body Counters (prog c)) /\
+    forall k, In k (deps Counters (prog c)) -> GC k = false.
+  Proof.
+    intros Ho c Hc; destruct (Ho c Hc) as [Hb Hd]; split.
+    - apply (Subst.onkeys_mono Counters (fun k => k = true)); [|exact Hb].
+      intros k ->; exact shared_true.
+    - intros k Hk; rewrite (Hd k Hk); reflexivity.
+  Qed.
+
+  Definition Both (prog prog' : C -> Component) : Prop :=
     (forall ls1 γ1, run_labels Bool.bool_dec Counters prog (@init bool Counters C) ls1 = Some γ1 ->
        exists β ls2 γ2, run_labels Bool.bool_dec Counters prog' (@init bool Counters C) ls2 = Some γ2 /\
-         Rel Counters RC OC prog β γ1 γ2 /\ TraceR β ls1 ls2) /\
+         Rel Counters RC OC GC prog β γ1 γ2 /\ TraceR β ls1 ls2) /\
     (forall ls2 γ2, run_labels Bool.bool_dec Counters prog' (@init bool Counters C) ls2 = Some γ2 ->
        exists β ls1 γ1, run_labels Bool.bool_dec Counters prog (@init bool Counters C) ls1 = Some γ1 /\
-         Rel Counters (fun k x y => RC k y x) (fun k x y => OC k y x) prog' β γ2 γ1 /\ TraceR β ls2 ls1).
+         Rel Counters (fun k x y => RC k y x) (fun k x y => OC k y x) GC prog' β γ2 γ1 /\ TraceR β ls2 ls1).
+
+  Theorem subst_counter (prog : C -> Component) c0 work :
+    prog c0 = comp_of (traced work) -> Others prog c0 ->
+    Both prog (fun c => if C_eq_dec c c0 then comp_of (plain work) else prog c).
   Proof.
-    intros E Ho prog'; apply (subst_one_skip Bool.bool_dec Counters C_eq_dec RC OC prog c0).
-    - intros c Hc; apply (Subst.onkeys_mono Counters (fun k => k = true)); [|exact (Ho c Hc)].
-      intros k ->; exact pub_true.
+    intros E Ho; apply (subst_one_skip Bool.bool_dec Counters C_eq_dec RC OC GC prog c0).
+    - apply others_ok, Ho.
     - rewrite E; apply traced_plain.
   Qed.
 
   (** What the matched executions agree on: the public key's state, and
       whether some fiber failed. *)
   Corollary counter_public (prog : C -> Component) β γ1 γ2 :
-    Rel Counters RC OC prog β γ1 γ2 ->
+    Rel Counters RC OC GC prog β γ1 γ2 ->
     optR (fun b1 b2 => bst Counters b1 = bst Counters b2) (binds Counters γ1 true) (binds Counters γ2 true) /\
     (Confluence.NoFailed Counters γ1 <-> Confluence.NoFailed Counters γ2).
   Proof.
-    intros H; split; [|exact (rel_nofailed _ _ _ _ _ _ _ H)].
-    pose proof (r_bind _ _ _ _ _ _ _ H true) as Hb.
+    intros H; split; [|exact (rel_nofailed _ _ _ _ _ _ _ _ H)].
+    pose proof (rel_bind_ng _ _ _ _ _ _ _ _ true H eq_refl) as Hb.
     destruct (binds Counters γ1 true), (binds Counters γ2 true); cbn in Hb |- *; auto.
     destruct Hb as (_ & _ & Hs); exact Hs.
   Qed.
@@ -132,28 +162,44 @@ Section Counter.
   Qed.
 
   Lemma polled_plain work :
-    CompS Counters RC OC (comp_of (polled work)) (comp_of (plain work)).
+    CompS Counters RC OC GC (comp_of (polled work)) (comp_of (plain work)).
   Proof.
-    repeat split; cbn.
-    constructor; [exact I|].
-    apply PS_ReadL; [apply peek_skip|]; intros _.
-    constructor; [apply pub_true|]; intros o1 o2 _; constructor.
+    split; [reflexivity|]; split; [reflexivity|]; split; [reflexivity|]; split; [cbn | apply deps_ok].
+    apply PS_ProvL; [reflexivity | left; reflexivity | intros [] | exists 0; exact I |].
+    apply PS_ProvR; [reflexivity | left; reflexivity | intros [] | exists 0; exact I |].
+    apply PS_ReadL; [reflexivity | apply peek_skip|]; intros _.
+    constructor; [reflexivity | apply pub_true|]; intros o1 o2 _; constructor.
   Qed.
 
   Theorem subst_polled (prog : C -> Component) c0 work :
-    prog c0 = comp_of (polled work) ->
-    (forall c, c <> c0 -> Subst.OnKeys Counters (fun k => k = true) (body Counters (prog c))) ->
-    let prog' := fun c => if C_eq_dec c c0 then comp_of (plain work) else prog c in
-    (forall ls1 γ1, run_labels Bool.bool_dec Counters prog (@init bool Counters C) ls1 = Some γ1 ->
-       exists β ls2 γ2, run_labels Bool.bool_dec Counters prog' (@init bool Counters C) ls2 = Some γ2 /\
-         Rel Counters RC OC prog β γ1 γ2 /\ TraceR β ls1 ls2) /\
-    (forall ls2 γ2, run_labels Bool.bool_dec Counters prog' (@init bool Counters C) ls2 = Some γ2 ->
-       exists β ls1 γ1, run_labels Bool.bool_dec Counters prog (@init bool Counters C) ls1 = Some γ1 /\
-         Rel Counters (fun k x y => RC k y x) (fun k x y => OC k y x) prog' β γ2 γ1 /\ TraceR β ls2 ls1).
+    prog c0 = comp_of (polled work) -> Others prog c0 ->
+    Both prog (fun c => if C_eq_dec c c0 then comp_of (plain work) else prog c).
   Proof.
-    intros E Ho prog'; apply (subst_one_skip Bool.bool_dec Counters C_eq_dec RC OC prog c0).
-    - intros c Hc; apply (Subst.onkeys_mono Counters (fun k => k = true)); [|exact (Ho c Hc)].
-      intros k ->; exact pub_true.
+    intros E Ho; apply (subst_one_skip Bool.bool_dec Counters C_eq_dec RC OC GC prog c0).
+    - apply others_ok, Ho.
     - rewrite E; apply polled_plain.
+  Qed.
+
+  (** ** S2: a private provide skipped *)
+  Definition bare (work : COp) : Prog := @POp bool Counters C true work (fun _ => PDone).
+
+  Lemma traced_bare work :
+    CompS Counters RC OC GC (comp_of (traced work)) (comp_of (bare work)).
+  Proof.
+    split; [reflexivity|]; split; [reflexivity|]; split; [reflexivity|]; split; [cbn | apply deps_ok].
+    apply PS_ProvL; [reflexivity | left; reflexivity | intros [] | exists 0; exact I |].
+    apply PS_SkipL; [left; reflexivity | intros [E|[]]; discriminate | apply skipl_private |]; intros _.
+    constructor; [reflexivity | apply pub_true |]; intros o1 o2 _.
+    apply PS_SkipL; [left; reflexivity | intros [E|[]]; discriminate | apply skipl_private |]; intros _.
+    constructor.
+  Qed.
+
+  Theorem subst_bare (prog : C -> Component) c0 work :
+    prog c0 = comp_of (traced work) -> Others prog c0 ->
+    Both prog (fun c => if C_eq_dec c c0 then comp_of (bare work) else prog c).
+  Proof.
+    intros E Ho; apply (subst_one_skip Bool.bool_dec Counters C_eq_dec RC OC GC prog c0).
+    - apply others_ok, Ho.
+    - rewrite E; apply traced_bare.
   Qed.
 End Counter.
