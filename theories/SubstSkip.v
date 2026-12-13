@@ -31,10 +31,16 @@
     - [rel_nofailed], [rel_indist]: related states fail at once, and their
       public keys are indistinguishable to every observer.
 
+    - [rel_settled]: [settled] holds on both sides at once; it admits only
+      Inactive and Active fibers, which owe nothing.
+    - [catch_up]: [quiet] does not hold at once (the right side may still
+      owe undo items of skipped operations), but when the left side is
+      quiet the right one becomes quiet by internal steps alone, still
+      related. [subst_skip_quiet] puts it together: a left execution
+      ending quiet is matched by a right one ending quiet.
+
     The invariant [Preservation.WF] of each side supplies the ownership of
-    a skipped key ([owned]). Quiescence and settledness are not
-    transported: the other side may owe internal steps. Private provides
-    and pure reads are S2. *)
+    a skipped key ([owned]). Private provides and pure reads are S2. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus.
@@ -1200,7 +1206,292 @@ Section Skip.
       exists β, ls2, γ2; auto.
     Qed.
 
-    (* MORE2 *)
+    (** *** Settled and quiet states
+
+        [settled] admits only Inactive and Active fibers, which carry no
+        pending skips: it holds on both sides at once. *)
+    Lemma settled_fiber_S β γ1 γ2 n1 n2 f1 f2 : Rel β γ1 γ2 -> β n1 n2 -> FibS β f1 f2 ->
+      (Progress.settled_fiber Σ prog1 γ1 n1 f1 <-> Progress.settled_fiber Σ prog2 γ2 n2 f2).
+    Proof.
+      intros H Hn (Hc & Hp & Hd & Hl); unfold Progress.settled_fiber.
+      pose proof (target_S _ _ _ H Hcat _ _ Hn) as Ht.
+      destruct (life f1) as [[e1|]|P1 a1 w1|a1 w1|a1 w1 z1], (life f2) as [[e2|]|P2 a2 w2|a2 w2|a2 w2 z2];
+        cbn in Hl; try contradiction; try discriminate; try tauto.
+      - rewrite Hd; tauto.
+      - rewrite Hd; destruct (target Σ prog1 γ1 n1), (target Σ prog2 γ2 n2); cbn in Ht; try contradiction;
+          split; intros [? E]; split; auto; discriminate.
+      - destruct Hl as (_ & Hw).
+        destruct (target Σ prog1 γ1 n1) as [t1|], (target Σ prog2 γ2 n2) as [t2|]; cbn in Ht; try contradiction;
+          [|split; intros; discriminate].
+        pose proof (viewr_eq _ _ _ H _ _ _ _ Hw Ht) as E.
+        split; intros E'; injection E' as E'; f_equal; symmetry; apply E; symmetry; exact E'.
+    Qed.
+
+    Theorem rel_settled β γ1 γ2 : Rel β γ1 γ2 ->
+      (Progress.settled Σ prog1 γ1 <-> Progress.settled Σ prog2 γ2).
+    Proof.
+      intros H; unfold Progress.settled; split; intros S.
+      - intros n2 f2 E2; destruct (r_dom2 _ _ _ H _ _ E2) as [n1 Hn].
+        pose proof (r_fib _ _ _ H _ _ Hn) as Hf; rewrite E2 in Hf.
+        destruct (fibers γ1 n1) as [f1|] eqn:E1; cbn in Hf; [|contradiction].
+        apply (settled_fiber_S _ _ _ _ _ _ _ H Hn Hf), S, E1.
+      - intros n1 f1 E1; destruct (pair_of _ _ _ _ _ H E1) as (n2 & f2 & Hn & E2 & Hf).
+        apply (settled_fiber_S _ _ _ _ _ _ _ H Hn Hf), S, E2.
+    Qed.
+
+    (** [quiet] is not reached at once: an Unloading fiber of the right side
+        may still hold undo items of skipped operations above its first
+        matched one. [NoPendAt] says it does not, where the left side is
+        not held. *)
+    Definition HeadOK β (A1 A2 : list Undo) : Prop :=
+      (A1 = [] /\ A2 = []) \/
+      (exists u1 u2 a1 a2, A1 = u1 :: a1 /\ A2 = u2 :: a2 /\ UndoS β u1 u2 /\ AccS β a1 a2) \/
+      (exists k p t g a1, A1 = UOp Σ k p t g :: a1 /\ AccS β a1 A2).
+
+    Definition NoPendAt β (γ1 γ2 : State) n2 : Prop :=
+      forall n1 f1 f2 A1 A2 w1 w2 z1 z2, β n1 n2 ->
+        fibers γ1 n1 = Some f1 -> fibers γ2 n2 = Some f2 ->
+        life f1 = Unloading Σ A1 w1 z1 -> life f2 = Unloading Σ A2 w2 z2 ->
+        held Σ γ1 n1 A1 = false -> HeadOK β A1 A2.
+
+    Lemma nopend_frame β γ1 γ2 γ2' n2 : fibers γ2' n2 = fibers γ2 n2 ->
+      NoPendAt β γ1 γ2 n2 -> NoPendAt β γ1 γ2' n2.
+    Proof. intros E N n1 f1 f2 A1 A2 w1 w2 z1 z2 Hn E1 E2; rewrite E in E2; eapply N; eauto. Qed.
+
+    Lemma lundo_frame (prog : C -> Component) γ n γ' :
+      step K_eq_dec Σ prog γ (LUndo n) = Some γ' ->
+      next γ' = next γ /\ forall m, m <> n -> fibers γ' m = fibers γ m.
+    Proof.
+      intros Hs; cbn [step] in Hs.
+      repeat match type of Hs with
+             | context [match ?e with _ => _ end] => destruct e eqn:?; try discriminate
+             | context [undo_step _ _ _ _ _ ?u _ _ _] => destruct u; cbn [undo_step] in Hs
+             end.
+      all: injection Hs as <-; split; [reflexivity|]; intros x Hx; cbn; unfold fupd;
+           destruct (Nat.eqb_spec x n); [contradiction | reflexivity].
+    Qed.
+
+    Lemma headok_catch β A1 A2 (HA : AccS β A1 A2) :
+      forall γ1 γ2 n1 n2 f1 f2 w1 w2 z, Rel β γ1 γ2 -> β n1 n2 ->
+      fibers γ1 n1 = Some f1 -> fibers γ2 n2 = Some f2 ->
+      life f1 = Unloading Σ A1 w1 z -> life f2 = Unloading Σ A2 w2 z -> held Σ γ1 n1 A1 = false ->
+      exists ls γ2' A2' f2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+        next γ2' = next γ2 /\ fibers γ2' n2 = Some f2' /\ life f2' = Unloading Σ A2' w2 z /\
+        HeadOK β A1 A2' /\ (forall m, m <> n2 -> fibers γ2' m = fibers γ2 m).
+    Proof.
+      induction HA as [|u1 u2 a1 a2 Hu Ha _|k p t g a1 a2 Hg Ha _|k p t g a1 a2 Hg Ha IH];
+        intros γ1 γ2 n1 n2 f1 f2 w1 w2 z H Hn E1 E2 L1 L2 Hh.
+      1-3: exists [], γ2; eexists; exists f2; split; [constructor|]; split; [reflexivity|]; split; [exact H|];
+             split; [reflexivity|]; split; [exact E2|]; split; [exact L2|]; split; [|reflexivity].
+      - left; auto.
+      - right; left; exists u1, u2, a1, a2; auto.
+      - right; right; exists k, p, t, g, a1; auto.
+      - destruct (catch_undo _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha Hh) as (γ2m & Hst & Hm & Em).
+        destruct (lundo_frame _ _ _ _ Hst) as [Nm Fm].
+        destruct (IH _ _ _ _ _ _ _ _ _ Hm Hn E1 Em L1 eq_refl Hh) as (ls & γ2' & A2' & f2' & Hls & Hr & H' & N' & E' & L' & Ok & F').
+        exists (LUndo n2 :: ls), γ2', A2', f2'; split; [constructor; [exists n2; right; reflexivity | exact Hls]|].
+        split; [cbn [run_labels]; rewrite Hst; exact Hr|]; split; [exact H'|].
+        split; [rewrite N'; exact Nm|]; split; [exact E'|]; split; [exact L'|]; split; [exact Ok|].
+        intros m Hne; rewrite F', Fm; auto.
+    Qed.
+
+    Lemma fiber_catch β γ1 γ2 n2 : Rel β γ1 γ2 ->
+      exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+        next γ2' = next γ2 /\ NoPendAt β γ1 γ2' n2 /\ (forall m, m <> n2 -> fibers γ2' m = fibers γ2 m).
+    Proof.
+      intros H.
+      assert (Stay : NoPendAt β γ1 γ2 n2 ->
+                exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+                  next γ2' = next γ2 /\ NoPendAt β γ1 γ2' n2 /\ (forall m, m <> n2 -> fibers γ2' m = fibers γ2 m)).
+      { intros N; exists [], γ2; split; [constructor|]; split; [reflexivity|]; split; [exact H|].
+        split; [reflexivity|]; split; [exact N | intros; reflexivity]. }
+      destruct (fibers γ2 n2) as [f2|] eqn:E2;
+        [|apply Stay; intros n1' f1' f2' A1 A2 w1 w2 z1 z2 _ _ E; rewrite E2 in E; discriminate].
+      destruct (r_dom2 _ _ _ H _ _ E2) as [n1 Hn].
+      pose proof (r_fib _ _ _ H _ _ Hn) as Hf; rewrite E2 in Hf.
+      destruct (fibers γ1 n1) as [f1|] eqn:E1; cbn in Hf; [|contradiction].
+      pose proof Hf as (_ & _ & _ & Hl).
+      assert (Uniq : forall n1' f1' f2' A1 A2 w1 w2 z1 z2, β n1' n2 -> fibers γ1 n1' = Some f1' ->
+                fibers γ2 n2 = Some f2' -> life f1' = Unloading Σ A1 w1 z1 -> life f2' = Unloading Σ A2 w2 z2 ->
+                f1' = f1 /\ f2' = f2 /\ life f1 = Unloading Σ A1 w1 z1 /\ life f2 = Unloading Σ A2 w2 z2 /\ n1' = n1).
+      { intros n1' f1' f2' A1 A2 w1 w2 z1 z2 Hn' E1' E2' L1' L2'.
+        pose proof (r_inj _ _ _ H _ _ _ Hn' Hn) as ->; rewrite E1 in E1'; rewrite E2 in E2'.
+        injection E1' as <-; injection E2' as <-; auto. }
+      destruct (life f2) as [z|P2 a2 w2|a2 w2|A2 w2 z2] eqn:L2;
+        try (apply Stay; intros n1' f1' f2' A1 A2 w1 w2' z1 z2 Hn' E1' E2' L1' L2' _;
+             destruct (Uniq _ _ _ _ _ _ _ _ _ Hn' E1' E2' L1' L2') as (_ & _ & _ & L & _); discriminate).
+      destruct (life f1) as [z|P1 a1 w1|a1 w1|A1 w1 z1] eqn:L1; cbn in Hl; try contradiction.
+      destruct Hl as (Ha & _ & <-).
+      destruct (held Σ γ1 n1 A1) eqn:Hh.
+      { apply Stay; intros n1' f1' f2' A1' A2' w1' w2' z1' z2' Hn' E1' E2' L1' L2' Hh'.
+        destruct (Uniq _ _ _ _ _ _ _ _ _ Hn' E1' E2' L1' L2') as (-> & -> & L & _ & ->).
+        injection L as <- _ _; rewrite Hh in Hh'; discriminate. }
+      destruct (headok_catch _ _ _ Ha _ _ _ _ _ _ _ _ _ H Hn E1 E2 L1 L2 Hh)
+        as (ls & γ2' & A2' & f2' & Hls & Hr & H' & N' & E' & L' & Ok & F').
+      exists ls, γ2'; split; [exact Hls|]; split; [exact Hr|]; split; [exact H'|]; split; [exact N'|].
+      split; [|exact F'].
+      intros n1' f1' f2'' A1' A2'' w1' w2' z1' z2' Hn' E1' E2' L1' L2' Hh'.
+      pose proof (r_inj _ _ _ H _ _ _ Hn' Hn) as ->; rewrite E1 in E1'; injection E1' as <-.
+      rewrite E' in E2'; injection E2' as <-.
+      rewrite L1 in L1'; injection L1' as <- _ _; rewrite L' in L2'; injection L2' as <- _ _; exact Ok.
+    Qed.
+
+    Lemma all_catch L : forall β γ1 γ2, Rel β γ1 γ2 ->
+      exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+        next γ2' = next γ2 /\ forall n2, In n2 L -> NoPendAt β γ1 γ2' n2.
+    Proof.
+      induction L as [|a L IH]; intros β γ1 γ2 H.
+      - exists [], γ2; split; [constructor|]; split; [reflexivity|]; split; [exact H|].
+        split; [reflexivity | intros _ []].
+      - destruct (IH _ _ _ H) as (ls1 & γ2a & F1 & R1 & Ha & N1 & P1).
+        destruct (fiber_catch _ _ _ a Ha) as (ls2 & γ2b & F2 & R2 & Hb & N2 & P2 & Fr).
+        exists (ls1 ++ ls2), γ2b; split; [apply Forall_app; auto|].
+        split; [rewrite run2_app, R1; exact R2|]; split; [exact Hb|]; split; [congruence|].
+        intros n2 [<-|Hin]; [exact P2|].
+        destruct (Nat.eq_dec n2 a) as [->|Hne]; [exact P2|].
+        apply (nopend_frame _ _ γ2a); [apply Fr, Hne | apply P1, Hin].
+    Qed.
+
+    Lemma loading_not_quiet γ1 n f P a w :
+      quiet K_eq_dec Σ prog1 γ1 -> fibers γ1 n = Some f -> life f = Loading Σ P a w -> False.
+    Proof.
+      intros Q E L.
+      pose proof (Q n (LStep n) ltac:(cbn; tauto)) as Hs; pose proof (Q n (LDivert n) ltac:(cbn; tauto)) as Hd.
+      cbn [step] in Hs, Hd; rewrite E, L in Hs, Hd.
+      destruct (target_is K_eq_dec Σ prog1 γ1 n w) eqn:T; [|discriminate].
+      destruct P; cbn [may_step] in Hs; try rewrite T in Hs; discriminate.
+    Qed.
+
+    Lemma uop_undo_some (γ : State) n (f : Fiber) k p t g acc w z :
+      exists γ', undo_step K_eq_dec Σ γ n f (UOp Σ k p t g) acc w z = Some γ'.
+    Proof.
+      cbn [undo_step]; destruct (binds γ k) as [b|]; [destruct (Nat.eqb (pid b) p)|]; eexists; reflexivity.
+    Qed.
+
+    (** A quiet left state, related to a right state with nothing pending,
+        makes the right state quiet. *)
+    Lemma quiet_transfer β γ1 γ2 : quiet K_eq_dec Σ prog1 γ1 -> Rel β γ1 γ2 ->
+      (forall n2, NoPendAt β γ1 γ2 n2) -> quiet K_eq_dec Σ prog2 γ2.
+    Proof.
+      intros Q H N n ℓ Hin.
+      destruct (step2 γ2 ℓ) as [γ2'|] eqn:Hs; [exfalso|reflexivity].
+      assert (Ex : exists f2, fibers γ2 n = Some f2).
+      { cbn in Hin; destruct (fibers γ2 n) as [f2|] eqn:E; [eauto|].
+        exfalso; repeat destruct Hin as [<-|Hin]; try contradiction; cbn [step] in Hs; rewrite E in Hs; discriminate. }
+      destruct Ex as (f2 & E2).
+      destruct (r_dom2 _ _ _ H _ _ E2) as [n1 Hn].
+      pose proof (r_fib _ _ _ H _ _ Hn) as Hf; rewrite E2 in Hf.
+      destruct (fibers γ1 n1) as [f1|] eqn:E1; cbn in Hf; [|contradiction].
+      pose proof Hf as (Hc & Hp & Hd & Hl).
+      assert (No1 : forall ℓ1, In ℓ1 (lifecycle_labels n1) -> step1 γ1 ℓ1 = None) by (intros ℓ1 Hin1; exact (Q n1 ℓ1 Hin1)).
+      destruct (life f1) as [z1|P1 a1 w1|a1 w1|A1 w1 z1] eqn:L1;
+        [| exact (loading_not_quiet _ _ _ _ _ _ Q E1 L1) | |];
+        destruct (life f2) as [z2|P2 a2 w2|a2 w2|A2 w2 z2] eqn:L2; cbn in Hl; try contradiction.
+      - (* Inactive *)
+        subst z2; cbn in Hin; repeat destruct Hin as [<-|Hin]; try contradiction;
+          cbn [step] in Hs; rewrite E2, L2 in Hs; try discriminate.
+        + (* LBegin *)
+          pose proof (target_S _ _ _ H Hcat _ _ Hn) as Ht.
+          destruct z1; [discriminate|].
+          destruct (target Σ prog2 γ2 n) as [t2|] eqn:T2; [|discriminate].
+          destruct (target Σ prog1 γ1 n1) as [t1|] eqn:T1; cbn in Ht; [|contradiction].
+          pose proof (No1 (LBegin n1) ltac:(cbn; tauto)) as X; cbn [step] in X; rewrite E1, L1, T1 in X; discriminate.
+        + (* LRemove *)
+          rewrite <- Hd, <- (has_child_S _ _ _ H _ _ Hn) in Hs.
+          pose proof (No1 (LRemove n1) ltac:(cbn; tauto)) as X; cbn [step] in X; rewrite E1, L1 in X.
+          destruct (disposed f1 && negb (has_child Σ γ1 n1)); discriminate.
+      - (* Active *)
+        destruct Hl as (Ha & Hw).
+        cbn in Hin; repeat destruct Hin as [<-|Hin]; try contradiction;
+          cbn [step] in Hs; rewrite E2, L2 in Hs; try discriminate.
+        (* LLeave *)
+        rewrite <- (target_is_S _ _ _ H Hcat _ _ _ _ Hn Hw) in Hs.
+        pose proof (No1 (LLeave n1) ltac:(cbn; tauto)) as X; cbn [step] in X; rewrite E1, L1 in X.
+        destruct (target_is K_eq_dec Σ prog1 γ1 n1 w1); discriminate.
+      - (* Unloading *)
+        destruct Hl as (Ha & Hw & <-).
+        assert (Hheld : forall a2', AccS β A1 a2' -> held Σ γ2 n a2' = held Σ γ1 n1 A1).
+        { intros a2' Ha'; symmetry; exact (held_S _ _ _ H _ _ _ _ Hn Ha'). }
+        cbn in Hin; repeat destruct Hin as [<-|Hin]; try contradiction;
+          cbn [step] in Hs; rewrite E2, L2 in Hs; try discriminate.
+        + (* LUndo *)
+          destruct A2 as [|u2 a2]; [discriminate|].
+          rewrite (Hheld _ Ha) in Hs; destruct (held Σ γ1 n1 A1) eqn:Hh; [discriminate|].
+          destruct (N n n1 f1 f2 A1 (u2 :: a2) w1 w2 z1 z1 Hn E1 E2 L1 L2 Hh)
+            as [[_ E]|[(u1 & u2' & a1 & a2' & -> & E & Hu & Ha')|(k & p & t & g & a1 & -> & Ha')]];
+            [discriminate| |].
+          * injection E as <- <-.
+            pose proof (undo_step_S _ _ _ _ _ _ _ _ _ _ _ _ _ z1 H Hn Hf Hu Ha' Hw) as Hr; rewrite Hs in Hr.
+            pose proof (No1 (LUndo n1) ltac:(cbn; tauto)) as X; cbn [step] in X; rewrite E1, L1, Hh in X.
+            rewrite X in Hr; exact Hr.
+          * destruct (uop_undo_some γ1 n1 f1 k p t g a1 w1 z1) as (γx & Ex).
+            pose proof (No1 (LUndo n1) ltac:(cbn; tauto)) as X; cbn [step] in X; rewrite E1, L1, Hh, Ex in X; discriminate.
+        + (* LRetireChild *)
+          destruct A2 as [|[| |m2] a2]; try discriminate.
+          destruct (fibers γ2 m2) as [g2|] eqn:Eg2; [|discriminate].
+          rewrite (Hheld _ Ha) in Hs.
+          destruct (held Σ γ1 n1 A1) eqn:Hh; [discriminate|].
+          destruct (disposed g2) eqn:Hdg; [discriminate|].
+          destruct (N n n1 f1 f2 A1 _ w1 w2 z1 z1 Hn E1 E2 L1 L2 Hh)
+            as [[_ E]|[(u1 & u2' & a1 & a2' & -> & E & Hu & Ha')|(k & p & t & g & a1 & -> & Ha')]];
+            [discriminate| |].
+          * injection E as <- <-; destruct u1 as [| |m1]; cbn in Hu; try contradiction.
+            pose proof (r_fib _ _ _ H _ _ Hu) as Hm; rewrite Eg2 in Hm.
+            destruct (fibers γ1 m1) as [g1|] eqn:Eg1; cbn in Hm; [|contradiction].
+            destruct Hm as (_ & _ & Hdm & _).
+            pose proof (No1 (LRetireChild n1) ltac:(cbn; tauto)) as X; cbn [step] in X;
+              rewrite E1, L1, Eg1, Hh, Hdm, Hdg in X; discriminate.
+          * destruct (uop_undo_some γ1 n1 f1 k p t g a1 w1 z1) as (γx & Ex).
+            pose proof (No1 (LUndo n1) ltac:(cbn; tauto)) as X; cbn [step] in X; rewrite E1, L1, Hh, Ex in X; discriminate.
+        + (* LUnloaded *)
+          destruct A2 as [|u2 a2]; [|discriminate].
+          assert (Hh : held Σ γ1 n1 A1 = false) by (rewrite <- (Hheld _ Ha); reflexivity).
+          destruct (N n n1 f1 f2 A1 [] w1 w2 z1 z1 Hn E1 E2 L1 L2 Hh)
+            as [[-> _]|[(u1 & u2' & a1 & a2' & _ & E & _)|(k & p & t & g & a1 & -> & Ha')]];
+            [|discriminate|].
+          * pose proof (No1 (LUnloaded n1) ltac:(cbn; tauto)) as X; cbn [step] in X; rewrite E1, L1 in X; discriminate.
+          * destruct (uop_undo_some γ1 n1 f1 k p t g a1 w1 z1) as (γx & Ex).
+            pose proof (No1 (LUndo n1) ltac:(cbn; tauto)) as X; cbn [step] in X; rewrite E1, L1, Hh, Ex in X; discriminate.
+    Qed.
+
+    (** Catching up: when the left side is quiet, the right side reaches a
+        quiet state by internal steps alone, still related. *)
+    Theorem catch_up β γ1 γ2 : quiet K_eq_dec Σ prog1 γ1 -> Rel β γ1 γ2 ->
+      exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+        quiet K_eq_dec Σ prog2 γ2'.
+    Proof.
+      intros Q H.
+      destruct (all_catch (names Σ γ2) _ _ _ H) as (ls & γ2' & F & Hr & H' & N & P).
+      exists ls, γ2'; split; [exact F|]; split; [exact Hr|]; split; [exact H'|].
+      apply (quiet_transfer β γ1 γ2' Q H'); intros n2.
+      destruct (fibers γ2' n2) as [f2|] eqn:E2.
+      - apply P; unfold names; apply in_seq.
+        destruct (r_dom2 _ _ _ H' _ _ E2) as [n1 Hn]; pose proof (r_lt _ _ _ H' _ _ Hn); lia.
+      - intros n1 f1 f2 A1 A2 w1 w2 z1 z2 _ _ E; rewrite E2 in E; discriminate.
+    Qed.
+
+    Lemma trace_app_internal β tr1 tr2 ls : TraceR β tr1 tr2 -> Forall Internal ls ->
+      TraceR β tr1 (tr2 ++ ls).
+    Proof.
+      induction 1; intros F; cbn; try (constructor; auto).
+      induction F; [constructor | apply TR_R; auto].
+    Qed.
+
+    (** An execution of the left catalog ending quiet is matched by one of
+        the right ending quiet, both settled or neither. *)
+    Theorem subst_skip_quiet ls1 γ1 :
+      run_labels K_eq_dec Σ prog1 (@init K Σ C) ls1 = Some γ1 -> quiet K_eq_dec Σ prog1 γ1 ->
+      exists β ls2 γ2, run2 (@init K Σ C) ls2 = Some γ2 /\ Rel β γ1 γ2 /\ TraceR β ls1 ls2 /\
+        quiet K_eq_dec Σ prog2 γ2 /\ (Progress.settled Σ prog1 γ1 <-> Progress.settled Σ prog2 γ2).
+    Proof.
+      intros Hrun Q.
+      destruct (subst_skip ls1 γ1 Hrun) as (β & ls2 & γ2 & H2 & Hr & Ht).
+      destruct (catch_up β γ1 γ2 Q Hr) as (ls & γ2' & F & H3 & Hr' & Q').
+      exists β, (ls2 ++ ls), γ2'; split; [rewrite run2_app, H2; exact H3|].
+      split; [exact Hr'|]; split; [apply trace_app_internal; auto|]; split; [exact Q'|].
+      exact (rel_settled _ _ _ Hr').
+    Qed.
+
   End Steps.
 
   (** ** What the two sides agree on *)
