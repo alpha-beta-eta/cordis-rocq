@@ -49,12 +49,12 @@
 - `dsh2.rkt`（12-03）：键的卫生（keys/），含词法模拟与组合；12-05 按 12-04 的结果更新组合一节（`KeysAsyncLive`、`KeysOptionalLive`、`KeysIntersectLive`、`KeysTriple(Live)`）。
 - `dsh3.rkt`（12-03）：错误处理（errors/）：失败按视图记录、合流包含失败、接纳队列、外部读取、资源释放失败；12-05 补上经键交出的句柄（`HandleScope`）。
 - `dsh4.rkt`（12-03）：贡献键、受限的操作库、分层（CONTRIB.md、OPLIB.md、LAYERS.md）；12-05 补上带守卫的贡献（`ContribGuard`）。
-- `dsh5.rkt`（12-05）：核心本身的补充结果：`ProvCheck`、`Waits`、`Structured`、`Predict`、`RecoveryDep`、`NoMigration`、`TwoPhase`、`Reversible`。
+- `dsh5.rkt`（12-05）：演算与相邻框架的对照：`TwoPhase`、`Reversible`。原先在这里的 `ProvCheck`、`Waits`、`Structured`、`Predict`、`RecoveryDep`、`NoMigration` 已于 12-13 并入 dsh0。
 - `dsh.rkt`：更早的一版，只有"可撤销效应"和"反应式余效应"两节。
 - 仓库里的 [RULES.md](RULES.md) 与 `dsh0.rkt` 讲的是同一套内容；`layers/` 是演算的七层 Racket 讲解。
 
 **还要做什么。**
-- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4，核心的补充结果进 dsh5。之后的新成果照此归类：扩展进对应的旧笔记，核心的结果进 dsh5。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
+- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。陈述还在变的暂不进笔记：L3 的数值界、L4、C-loc、Live-loc、Rec-loc 的局部化、M3、可替换性 P1。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
 - 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
 
 ## 3. 扩展或修改 Cordis 的设计

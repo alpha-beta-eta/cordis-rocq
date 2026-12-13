@@ -267,7 +267,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 
 其余事项：
 
-- **笔记。** 按 ROUTES.md 第 2 条的约定，核心的结果进 `dsh5.rkt`，F 进 `dsh3.rkt`。
+- **笔记。** 按 ROUTES.md 第 2 条的约定，核心的结果进 `dsh0.rkt`。L1、L2、L5、F、M0–M2 已于 12-13 写入 dsh0 的"波及范围"一节；L3 的数值界、L4、C-loc、Live-loc、Rec-loc、M3 等陈述稳定后再写。
 - **对照 Cordis。** 论文算法 3（`notify`）只对 `fiber.inject` 含变动键的 fiber 调用 `refresh`，形状与 L1 一致。checker 可以加一项检测：一次重载中，波及集外的 fiber 是否被 `refresh` 或重启过。若真实 Cordis 在某处违反 L1，那会是 DESIGN.md 第 2 节的新差异。
 - **对论文的建议。** 若 L1 与 F 证出，可以建议论文把 §5.3 的"reactivates only the dependents whose resolved dependency changed"落到一条定理上，并改正 §4.4 Failure 中"in nothing else"的说法。
 
