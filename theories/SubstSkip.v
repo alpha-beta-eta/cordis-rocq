@@ -40,7 +40,14 @@
       ending quiet is matched by a right one ending quiet.
 
     The invariant [Preservation.WF] of each side supplies the ownership of
-    a skipped key ([owned]). Private provides and pure reads are S2. *)
+    a skipped key ([owned]).
+
+    S2, reads: [PS_ReadL], [PS_ReadR] drop a pure read ([SkipL], [SkipR])
+    on any key, the fiber's dependencies included, when the other side's
+    next step is an operation on the same key. The read may fail, but
+    then the other side's operation fails too: both resolve the key the
+    same way ([resolve_op_S]), and a skip succeeds once the key resolves.
+    Skipping a private provide is not done. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus.
@@ -128,7 +135,18 @@ Section Skip.
       ProgS D H (POp k a κ) P2
   | PS_SkipR H k a P1 κ :
       H k -> ~ In k D -> SkipR k a -> (forall o, ProgS D H P1 (κ o)) ->
-      ProgS D H P1 (POp k a κ).
+      ProgS D H P1 (POp k a κ)
+  (** S2: an operation that leaves the state related ([SkipL]: a read, up
+      to [R k]) on any key, when the other side's next step is an
+      operation on the same key. Both resolve the key the same way, so the
+      read fails exactly when that operation would: then the two fail
+      together. *)
+  | PS_ReadL H k a κ a2 κ2 :
+      SkipL k a -> (forall o, ProgS D H (κ o) (POp k a2 κ2)) ->
+      ProgS D H (POp k a κ) (POp k a2 κ2)
+  | PS_ReadR H k a1 κ1 a κ :
+      SkipR k a -> (forall o, ProgS D H (POp k a1 κ1) (κ o)) ->
+      ProgS D H (POp k a1 κ1) (POp k a κ).
 
   Definition CompS (c1 c2 : Component) : Prop :=
     deps c1 = deps c2 /\ provs c1 = provs c2 /\ reacts c1 = reacts c2 /\
@@ -138,7 +156,8 @@ Section Skip.
     forall H', (forall k, H k -> H' k) -> ProgS D H' P1 P2.
   Proof.
     induction 1 as [H|H|H k a1 a2 κ1 κ2 Ha _ IH|H k s1 s2 P1 P2 Hs _ IH|H c P1 P2 _ IH
-                   |H k a κ P2 Hk Hd Hsk _ IH|H k a P1 κ Hk Hd Hsk _ IH]; intros H' HH.
+                   |H k a κ P2 Hk Hd Hsk _ IH|H k a P1 κ Hk Hd Hsk _ IH
+                   |H k a κ a2 κ2 Hsk _ IH|H k a1 κ1 a κ Hsk _ IH]; intros H' HH.
     - constructor.
     - constructor.
     - constructor; auto.
@@ -146,6 +165,8 @@ Section Skip.
     - constructor; auto.
     - apply PS_SkipL; auto.
     - apply PS_SkipR; auto.
+    - apply PS_ReadL; auto.
+    - apply PS_ReadR; auto.
   Qed.
 
   (** ** Renaming
@@ -709,6 +730,46 @@ Section Skip.
   Lemma hasprov_cons u a k : HasProv a k -> HasProv (u :: a) k.
   Proof. intros (p & Hp); exists p; right; exact Hp. Qed.
 
+  (** How an operation of fiber [n] resolves its key: the binding it runs
+      on, or [None] when it fails as unresolved. *)
+  Definition resolve_op (prog : C -> Component) (γ : State) n (f : Fiber) k (w : View) : option Binding :=
+    match (if kmem K_eq_dec k (deps (prog (comp f))) then lookup_view K_eq_dec k w
+           else match binds γ k with
+                | Some b => if Nat.eqb (owner b) n then Some (pid b) else None
+                | None => None
+                end), binds γ k with
+    | Some p, Some b => if Nat.eqb (pid b) p then Some b else None
+    | _, _ => None
+    end.
+
+  Lemma resolve_op_binds prog γ n f k w b : resolve_op prog γ n f k w = Some b -> binds γ k = Some b.
+  Proof.
+    unfold resolve_op; destruct (binds γ k) as [b'|];
+      [destruct (if kmem K_eq_dec k (deps (prog (comp f))) then _ else _) as [p|]|
+       destruct (if kmem K_eq_dec k (deps (prog (comp f))) then _ else _)]; try discriminate.
+    destruct (Nat.eqb (pid b') p); congruence.
+  Qed.
+
+  Lemma load_op_eq prog γ n f k a κ acc w :
+    load_step K_eq_dec Σ prog γ n f (POp k a κ) acc w =
+    match resolve_op prog γ n f k w with
+    | Some b =>
+        match run a (next γ) (bst b) with
+        | Some (s', g, o) =>
+            set_life Σ (bump Σ (log_op Σ (with_binds Σ γ (bupd K_eq_dec Σ (binds γ) k
+                       (Some (mkBinding Σ (pid b) (owner b) s')))) (next γ) a)) n f
+              (Loading Σ (κ o) (UOp Σ k (pid b) (next γ) g :: acc) w)
+        | None => set_life Σ (bump Σ γ) n f (Unloading Σ acc w (Some EOp))
+        end
+    | None => set_life Σ γ n f (Unloading Σ acc w (Some EUnresolved))
+    end.
+  Proof.
+    cbn [load_step]; unfold resolve_op.
+    destruct (binds γ k) as [b|];
+      destruct (if kmem K_eq_dec k (deps (prog (comp f))) then _ else _) as [p|]; try reflexivity.
+    destruct (Nat.eqb_spec (pid b) p) as [<-|]; reflexivity.
+  Qed.
+
   Lemma step_lstep (prog : C -> Component) γ n f P acc w :
     fibers γ n = Some f -> life f = Loading Σ P acc w -> may_step K_eq_dec Σ prog γ n P w = true ->
     step K_eq_dec Σ prog γ (LStep n) = Some (load_step K_eq_dec Σ prog γ n f P acc w).
@@ -815,6 +876,31 @@ Section Skip.
       Qed.
     End Load.
 
+    Lemma resolve_op_S β γ1 γ2 n1 n2 f1 f2 k w1 w2 : Rel β γ1 γ2 -> β n1 n2 -> FibS β f1 f2 -> ViewR β w1 w2 ->
+      optR (BindS β k) (resolve_op prog1 γ1 n1 f1 k w1) (resolve_op prog2 γ2 n2 f2 k w2).
+    Proof.
+      intros Hr Hn (Hc & _) Hw; unfold resolve_op.
+      rewrite Hc; destruct (Hcat (comp f2)) as (Hdeps & _); rewrite Hdeps.
+      pose proof (r_bind _ _ _ Hr k) as Hb.
+      destruct (binds γ1 k) as [c1|], (binds γ2 k) as [c2|]; cbn in Hb; try contradiction.
+      2: { destruct (kmem K_eq_dec k (deps (prog2 (comp f2))));
+           [destruct (lookup_view K_eq_dec k w1), (lookup_view K_eq_dec k w2)|]; exact I. }
+      pose proof Hb as (Hpid & Hown & Hst).
+      assert (Hrp : optR β
+        (if kmem K_eq_dec k (deps (prog2 (comp f2))) then lookup_view K_eq_dec k w1
+         else if Nat.eqb (owner c1) n1 then Some (pid c1) else None)
+        (if kmem K_eq_dec k (deps (prog2 (comp f2))) then lookup_view K_eq_dec k w2
+         else if Nat.eqb (owner c2) n2 then Some (pid c2) else None)).
+      { destruct (kmem K_eq_dec k (deps (prog2 (comp f2)))); [apply lookup_view_S; exact Hw|].
+        rewrite (beq _ _ _ Hr _ _ _ _ Hown Hn); destruct (Nat.eqb (owner c2) n2); cbn; auto. }
+      destruct (if kmem K_eq_dec k (deps (prog2 (comp f2))) then lookup_view K_eq_dec k w1
+                else if Nat.eqb (owner c1) n1 then Some (pid c1) else None) as [p1|],
+               (if kmem K_eq_dec k (deps (prog2 (comp f2))) then lookup_view K_eq_dec k w2
+                else if Nat.eqb (owner c2) n2 then Some (pid c2) else None) as [p2|];
+        cbn in Hrp; try contradiction; [|exact I].
+      rewrite (beq _ _ _ Hr _ _ _ _ Hpid Hrp); destruct (Nat.eqb (pid c2) p2); cbn; auto.
+    Qed.
+
     (** *** A step of a Loading fiber: induction on [ProgS]. A left skip
         is matched by nothing; a right skip is caught up first. *)
     Lemma lstep_sim D H P1 P2 (HPS : ProgS D H P1 P2) :
@@ -827,7 +913,8 @@ Section Skip.
       Sim β (load_step K_eq_dec Σ prog1 γ1 n1 f1 P1 a1 w1) γ2 (LStep n1).
     Proof.
       induction HPS as [H|H|H k b1 b2 κ1 κ2 Hop Hκ _|H k s1 s2 Q1 Q2 Hs HQ _|H c Q1 Q2 HQ _
-                       |H k a κ P2 Hk Hnd Hsk Hκ IH|H k a P1 κ Hk Hnd Hsk Hκ IH];
+                       |H k a κ P2 Hk Hnd Hsk Hκ IH|H k a P1 κ Hk Hnd Hsk Hκ IH
+                       |H k a κ b2 κ2 Hsk Hκ _|H k b1 κ1 a κ Hsk Hκ IH];
         intros β γ1 γ2 n1 n2 f1 f2 a1 a2 w1 w2 W1 W2 Hr Hn E1 E2 L1 L2 HD HH Hm; subst D;
         pose proof (fibs_of _ _ _ _ _ _ _ Hr Hn E1 E2) as Hf;
         pose proof Hf as (Hc & Hp & Hd & Hl); rewrite L1, L2 in Hl; cbn in Hl;
@@ -893,6 +980,52 @@ Section Skip.
         + reflexivity.
         + intros k' Hk'; destruct (HH k' Hk'); split; [|apply hasprov_cons]; auto.
         + exact Hm.
+      - (* left read: fails with the right side's next operation, or stays *)
+        rewrite load_op_eq.
+        pose proof (resolve_op_S _ _ _ _ _ _ _ k _ _ Hr Hn Hf Hw) as Hro.
+        destruct (resolve_op prog1 γ1 n1 f1 k w1) as [c1|] eqn:R1,
+                 (resolve_op prog2 γ2 n2 f2 k w2) as [c2|] eqn:R2; cbn in Hro; try contradiction.
+        + pose proof Hro as (Hpid & Hown & Hst).
+          destruct (Hsk (next γ1) _ _ Hst) as (x1 & g1 & o1 & Hrun & Hx & Hg); rewrite Hrun.
+          apply sim_stay; [exists n1; left; reflexivity|].
+          eapply rel_set_life_l; [| exact Hn | exact E2 | exact Hf |].
+          { apply rel_bump_l, rel_log_op_l, rel_with_binds_l; [exact Hr|].
+            rewrite (resolve_op_binds _ _ _ _ _ _ _ R2); cbn; repeat split; auto. }
+          rewrite L2; cbn; split; [|split; [apply AS_skipL; auto | exact Hw]].
+          exists H; split; [apply Hκ|].
+          intros k' Hk'; destruct (HH k' Hk'); split; [apply hasprov_cons|]; auto.
+        + eapply (sim_now β _ γ2 (load_step K_eq_dec Σ prog2 γ2 n2 f2 (POp k b2 κ2) a2 w2) _ (LStep n2) β);
+            [apply incl_refl | exact Hn | apply step_lstep; [exact E2 | exact L2 | reflexivity] |].
+          rewrite load_op_eq, R2; apply fail_S; auto.
+      - (* right read: caught up, or fails with the left side's operation *)
+        pose proof (resolve_op_S _ _ _ _ _ _ _ k _ _ Hr Hn Hf Hw) as Hro.
+        destruct (resolve_op prog1 γ1 n1 f1 k w1) as [c1|] eqn:R1,
+                 (resolve_op prog2 γ2 n2 f2 k w2) as [c2|] eqn:R2; cbn in Hro; try contradiction.
+        + pose proof Hro as (Hpid & Hown & Hst).
+          destruct (Hsk (next γ2) _ _ Hst) as (x2 & g2 & o2 & Hrun & Hx & Hg).
+          pose proof (step_lstep prog2 _ _ _ _ _ _ E2 L2 eq_refl) as Hstep.
+          rewrite load_op_eq, R2, Hrun in Hstep.
+          eapply sim_cons; [exact Hstep | exists n2; left; reflexivity |].
+          apply (IH o2 β γ1 _ n1 n2 f1 (mkFiber Σ (comp f2) (parent f2) (disposed f2)
+                   (Loading Σ (κ o2) (UOp Σ k (pid c2) (next γ2) g2 :: a2) w2)) a1 (UOp Σ k (pid c2) (next γ2) g2 :: a2) w1 w2 W1).
+          * exact (Preservation.preservation _ _ _ _ _ _ W2 Hstep).
+          * eapply rel_set_life_r; [| exact Hn | exact E1 | exact Hf |].
+            { apply rel_bump_r, rel_log_op_r, rel_with_binds_r; [exact Hr|].
+              rewrite (resolve_op_binds _ _ _ _ _ _ _ R1); cbn; repeat split; auto. }
+            rewrite L1; cbn; split; [|split; [apply AS_skipR; auto | exact Hw]].
+            exists H; split; [apply Hκ|].
+            intros k' Hk'; destruct (HH k' Hk'); split; [|apply hasprov_cons]; auto.
+          * exact Hn.
+          * exact E1.
+          * apply fibers_set_life.
+          * exact L1.
+          * reflexivity.
+          * reflexivity.
+          * intros k' Hk'; destruct (HH k' Hk'); split; [|apply hasprov_cons]; auto.
+          * exact Hm.
+        + eapply (sim_now β _ γ2 (load_step K_eq_dec Σ prog2 γ2 n2 f2 (POp k a κ) a2 w2) _ (LStep n2) β);
+            [apply incl_refl | exact Hn | apply step_lstep; [exact E2 | exact L2 | reflexivity] |].
+          rewrite load_op_eq, R1, load_op_eq, R2; apply fail_S; auto.
     Qed.
 
     (** *** Undo items *)
@@ -1584,7 +1717,8 @@ Section Flip.
   Lemma progs_flip D H (P1 P2 : @Prog K Σ C) : ProgS Σ R O D H P1 P2 -> ProgS Σ fR fO D H P2 P1.
   Proof.
     induction 1 as [H|H|H k a1 a2 κ1 κ2 Hop _ IH|H k s1 s2 P1 P2 Hs _ IH|H c P1 P2 _ IH
-                   |H k a κ P2 Hk Hd Hsk _ IH|H k a P1 κ Hk Hd Hsk _ IH].
+                   |H k a κ P2 Hk Hd Hsk _ IH|H k a P1 κ Hk Hd Hsk _ IH
+                   |H k a κ a2 κ2 Hsk _ IH|H k a1 κ1 a κ Hsk _ IH].
     - constructor.
     - constructor.
     - constructor; [apply opr_flip, Hop|]; intros o1 o2 Ho; apply IH, Ho.
@@ -1592,6 +1726,8 @@ Section Flip.
     - constructor; exact IH.
     - apply PS_SkipR; auto; apply skipl_flip, Hsk.
     - apply PS_SkipL; auto; apply skipr_flip, Hsk.
+    - apply PS_ReadR; auto; apply skipl_flip, Hsk.
+    - apply PS_ReadL; auto; apply skipr_flip, Hsk.
   Qed.
 
   Lemma comps_flip (c1 c2 : @Component K Σ C) : CompS Σ R O c1 c2 -> CompS Σ fR fO c2 c1.
