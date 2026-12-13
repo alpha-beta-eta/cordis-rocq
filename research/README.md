@@ -24,6 +24,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | [locality.md](locality.md) 波及范围(2026-12-11,对照 docs/LOCALITY.md) | 没有找到 L1 式的定理:Kramer–Magee 把"不打扰未受影响的部分"写成设计目标而未证明,Hammer 证了范围给定时的不可观察,pluto 的最小性只对一个算法成立;"至多一次"的先例都靠调度器。`act` 无条件单调,冲突例外在实际组装。局部活性需要按动作的弱公平(守卫让 U 外的依赖者能阻塞 U)。另改正 components-dsu.md 对 Kramer–Magee 的一处转述。 |
 | [reports/相关研究保证的大性质.md](reports/相关研究保证的大性质.md) 相关研究保证的大性质(2026-12-12,对照 docs/PROPERTIES.md;笔记在 research_notes/ 下) | 九个领域的大性质归成十族,我们集中覆盖依赖存在、终态唯一、撤销精确、波及范围四族,且强于文献;缺的是过程中的一致性(原子升级、可串行化视图)、精化式替换与全抽象另一半、事件顺序与订阅边界、机密性;撤回后无使用、权威上界、能卸干净已由现有定理蕴含,只差写成推论。 |
 | [research_notes/A组精读/README.md](research_notes/A组精读/README.md) A 组精读(2026-12-13,四份笔记加综合) | P1 不同形状用 Leroy star 图加翻转引理,关系带名字部分双射 β,私有键即 Ahmed 的"岛",不需要演化世界或 prophecy;分 S0 按键索引带 β、S1 私有操作跳过、S2 私有 provide 与纯读取。P2 先证闭包一致 P2c(FRP 意义的无毛刺),ReachTwice 不是毛刺。 |
+| [research_notes/BCD组精读/README.md](research_notes/BCD组精读/README.md) B、C、D 组精读(2026-12-13,七份笔记加综合) | 文献承诺的大多已证或几步可得(从头一致、链接可靠、ESR、安装顺序无关、终态无干扰、lock freedom、BIP 组合);真正要扩模型的是 P3 emission、P4 持久表与迁移、批次在途隐藏、所有权转移;列出九条便宜的具名推论;更正 PROPERTIES.md 第 5 节与大性质报告的四处说法。 |
 | [reading-list.md](reading-list.md) 待读文献的链接(2026-12-13) | 上一份报告之后待找文献的链接,分四组(无毛刺与可替换性的后续;事件投递、跨重载状态、批次原子与权威;待补核;未检索的系统),逐条打开核对过,并注明哪些没有开放全文。 |
 
 ## 现状(2026-11-30 核对;第一、二梯队状态 12-01 更新,第三梯队 12-02)
