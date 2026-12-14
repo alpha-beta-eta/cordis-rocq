@@ -294,7 +294,11 @@ P4 对用户最有感，但工作量最大，适合放在 P1、P2 之后。
 
 这两条都不是新性质，只是值得写成具名推论或在对外介绍中单独点出，因为它们是最容易向人解释的形式。
 
-- **能卸干净。** 依次卸载全部插件，落定以后的状态等于什么都没装过的初始状态。看起来是 `summary_static` 在 `scomps ins = []` 时的实例：静态组装为空，`DRun` 留在 `init`。还需要核对 `AgreeL` 在没有根时是否就是逐键相等。另一种读法从恢复精确性出发：`summary_recovery` 不要求活性义务和 `TotalProv`，但要求 `Revertible`，而且一次只谈一个 fiber，推到"全部卸载"还要对插件个数归纳。两种读法的前提各有所省，可以都写。
+- **能卸干净。** 依次卸载全部插件，落定以后的状态等于什么都没装过的初始状态。
+  - 已写成具名推论 `summary_clean`（[theories/Summary.v](../theories/Summary.v)，2026-12-14）：在汇总定理合流一档的前提下，插入过的组件都又处置掉了（`scomps ins = []`），以静止、无失败结束的执行里一个 fiber、一个绑定都不剩。
+  - 证法正是 `summary_static` 在 `scomps ins = []` 时的实例：另一侧的 `DRun` 留在 `init`。原先要核对的一点这样解决：`AgreeL` 的第一条给每个 fiber 一个规范名，第五条要求 `init` 里有对应的 fiber，而 `init` 里没有，所以一个 fiber 也不剩；绑定的拥有者都是装着的 fiber（`wf_bind`），所以也不剩绑定。
+  - "等于初始状态"指 fiber 与绑定。计数器 `next` 与两份幽灵日志不回到初值，它们不影响任何规则能否走。
+  - 另一种读法从恢复精确性出发：`summary_recovery` 不要求活性义务和 `TotalProv`，但要求 `Revertible`，而且一次只谈一个 fiber，推到"全部卸载"还要对插件个数归纳。这一种还没写。
 - **安装顺序无关。** 已经证明，但不是 `summary_static`（它要求两边 `scomps` 相同，而 `scomps` 是有序表）：排列版本是 `Ext/Orchestrator.v` 的 `install_order` 与 `dynamic_agree_perm`，只对被接受的插入成立，因为冲突的插入先到先得。对外介绍时要带上这个限定。（2026-12-13 B/C/D 组精读更正，见 [综合](../research/research_notes/BCD组精读/README.md) 第 2 节。）
 
 - **重启不留痕迹，装了再卸等于没装。** 已写成具名推论，在 [theories/Dynamic.v](../theories/Dynamic.v)：

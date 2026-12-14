@@ -24,7 +24,9 @@
        execution without its operations would (revertible tier);
     4. two orchestrated executions with the same inputs that end quiet
        with no failed fiber agree up to renaming, and agree with static
-       assembly (confluent tier, obligations, [Total]).
+       assembly (confluent tier, obligations, [Total]); in particular,
+       when every component inserted was disposed again, such a state
+       holds no fiber and no binding ([summary_clean]).
 
     Every part is a corollary of a theorem proved elsewhere; this file
     only bundles the hypotheses and checks that they fit together. *)
@@ -133,5 +135,40 @@ Section Summary.
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))
              (fun k a b ta tb Cab Ht => ch_com _ _ H a b ta tb (HG k a b Cab) Ht)
              ins γ γs rs rss).
+  Qed.
+  Lemma drun_wf_init (γ0 γ : State) rs ins rs' :
+    WF K_eq_dec Σ prog γ0 -> DRun K_eq_dec Σ prog γ0 rs ins γ rs' -> WF K_eq_dec Σ prog γ.
+  Proof.
+    intros W D; induction D; [exact W| |];
+      match goal with Hs : step _ _ = Some _ |- _ => exact (IHD (preservation _ _ _ _ _ _ W Hs)) end.
+  Qed.
+
+  (** Uninstalling cleanly: when every component inserted was disposed
+      again, a quiet end state without failures holds no fiber and no
+      binding, as if nothing had ever been installed. The instance of
+      [summary_static] with no survivors. *)
+  Corollary summary_clean G Kb rank Rb ins (γ : State) rs :
+    ConfHyps Σ G -> Covers G -> Obligations Kb rank Rb -> TotalProv ->
+    DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> scomps ins = [] ->
+    quiet K_eq_dec Σ prog γ -> NoFailed Σ γ ->
+    (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
+  Proof.
+    intros H HG HO Total D E Hq Hnf.
+    assert (D0 : DRun K_eq_dec Σ prog (@init K Σ C) [] (map IIns (scomps ins)) (@init K Σ C) [])
+      by (rewrite E; apply dr_nil).
+    assert (Hq0 : quiet K_eq_dec Σ prog (@init K Σ C)).
+    { intros n ℓ Hl; cbn in Hl;
+        repeat (destruct Hl as [<-|Hl]; [reflexivity|]); destruct Hl. }
+    assert (Hnf0 : NoFailed Σ (@init K Σ C)) by (intros n f e Hf; discriminate).
+    destruct (summary_static G Kb rank Rb ins γ (@init K Σ C) rs [] H HG HO Total D D0 Hq Hq0 Hnf Hnf0)
+      as (Hc1 & _ & _ & _ & Hm & _).
+    assert (Hn : forall n, fibers Σ γ n = None).
+    { intros n; destruct (fibers Σ γ n) as [f|] eqn:Hf; [|reflexivity].
+      destruct (Hc1 n f Hf) as (x & Hx).
+      destruct (Hm x n f Hx Hf) as (n2 & f2 & _ & Hf2 & _); discriminate. }
+    split; [exact Hn|].
+    intros k; destruct (binds Σ γ k) as [b|] eqn:Hb; [|reflexivity].
+    destruct (wf_bind _ _ _ _ (drun_wf_init _ _ _ _ _ (wf_init K_eq_dec Σ prog) D) k b Hb) as (fo & Hfo & _).
+    rewrite Hn in Hfo; discriminate.
   Qed.
 End Summary.
