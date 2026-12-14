@@ -1824,7 +1824,7 @@ Section Skip.
     Definition SimU (β : nat -> nat -> Prop) (γ1' γ2 : State) (n2 : nat) (w2 : View) : Prop :=
       exists ls γ2a γ2' f2a z, Forall Internal ls /\ run2 γ2 ls = Some γ2a /\
         fibers γ2a n2 = Some f2a /\ life f2a = Unloading Σ [] w2 z /\
-        step2 γ2a (LUnloaded n2) = Some γ2' /\ Rel β γ1' γ2'.
+        step2 γ2a (LUnloaded n2) = Some γ2' /\ Rel β γ1' γ2' /\ Forall (fun ℓ => exists x, ℓ = LUndo x) ls.
 
     Lemma unloaded_simV β A1 A2 (HA : AccS β A1 A2) :
       forall γ1 γ2 n1 n2 f1 f2 w1 w2 z,
@@ -1839,21 +1839,25 @@ Section Skip.
         exists [], γ2, (set_life Σ γ2 n2 f2 (Inactive Σ z)), f2, z.
         split; [constructor|]; split; [reflexivity|]; split; [exact E2|]; split; [exact L2|].
         split; [cbn [step]; rewrite E2, L2; reflexivity|].
-        apply rel_set_life; auto; cbn; auto.
+        split; [apply rel_set_life; auto; cbn; auto | constructor].
       - subst a1'; destruct (catch_undo _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha
                                (fun _ _ Hin => match Hin with end) (free_tail2 _ _ _ F2) eq_refl)
           as (γ2m & Hst & Hm & Em).
         destruct (IH _ _ _ _ _ _ _ _ _ Hm Hn E1 Em L1 eq_refl eq_refl (free_tail2 _ _ _ F2))
-          as (ls & γ2a & γ2' & f2a & z' & Hls & Hr & Ea & La & Hs & H').
+          as (ls & γ2a & γ2' & f2a & z' & Hls & Hr & Ea & La & Hs & H' & Hu).
         exists (LUndo n2 :: ls), γ2a, γ2', f2a, z'; split; [constructor; [exists n2; right; reflexivity | exact Hls]|].
-        split; [cbn [run_labels]; rewrite Hst; exact Hr|]; auto.
+        split; [cbn [run_labels]; rewrite Hst; exact Hr|].
+        split; [exact Ea|]; split; [exact La|]; split; [exact Hs|]; split; [exact H'|].
+        constructor; [exists n2; reflexivity | exact Hu].
       - subst a1'; destruct (catch_prov _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha
                                (fun _ _ Hin => match Hin with end) F2 eq_refl)
           as (γ2m & Hst & Hm & Em).
         destruct (IH _ _ _ _ _ _ _ _ _ Hm Hn E1 Em L1 eq_refl eq_refl (free_tail2 _ _ _ F2))
-          as (ls & γ2a & γ2' & f2a & z' & Hls & Hr & Ea & La & Hs & H').
+          as (ls & γ2a & γ2' & f2a & z' & Hls & Hr & Ea & La & Hs & H' & Hu).
         exists (LUndo n2 :: ls), γ2a, γ2', f2a, z'; split; [constructor; [exists n2; right; reflexivity | exact Hls]|].
-        split; [cbn [run_labels]; rewrite Hst; exact Hr|]; auto.
+        split; [cbn [run_labels]; rewrite Hst; exact Hr|].
+        split; [exact Ea|]; split; [exact La|]; split; [exact Hs|]; split; [exact H'|].
+        constructor; [exists n2; reflexivity | exact Hu].
     Qed.
 
     Lemma unloaded_stepV β γ1 γ2 n1 f1 w1 z γ1' : WF2 γ2 -> Rel β γ1 γ2 ->

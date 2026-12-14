@@ -241,7 +241,7 @@ Section VSim.
       destruct (life Σ f1) as [z0|P a w|a w|[|u a] w1 z] eqn:L1; try discriminate.
       assert (U1 : unloading_view Σ γ1 n = Some w1) by (unfold unloading_view; rewrite E1, L1; reflexivity).
       destruct (unloaded_stepV K_eq_dec Σ R O G prog1 prog2 β γ1 γ2 n f1 w1 z γ1' W2 H E1 L1 S1)
-        as (m & f2 & A2 & w2 & Hm & E2 & L2 & Hw & (ls & γ2a & γ2' & f2a & z' & Hls & Ra & Ea & La & S2 & H')).
+        as (m & f2 & A2 & w2 & Hm & E2 & L2 & Hw & (ls & γ2a & γ2' & f2a & z' & Hls & Ra & Ea & La & S2 & H' & _)).
       assert (U2 : unloading_view Σ γ2a m = Some w2) by (unfold unloading_view; rewrite Ea, La; reflexivity).
       exists β, (map VCore ls), (mkV Σ γ2' (vupd F2 m (unloading_view Σ γ2a m))).
       split; [apply incl_refl|]; split; [exact (vinternal_map _ Hls)|]; split.

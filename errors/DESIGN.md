@@ -418,6 +418,7 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/SubstQueue.v` | 5.1 下的可替换性（docs/PROPERTIES.md P1）：执行双向对应，队列相同，静止时一起静止 | 完成 |
 | `theories/ViewFail.v` | 第 1 节：失败按视图记录；对应核心、安全性、quiet 时失败都在当前视图下 | 完成 |
 | `theories/OptionalViewFail.v`、`theories/OptionalViewFailExamples.v` | 可选依赖下的完整失败视图、原生清除与卸载转移，及可达反例（见 [README.md](README.md#可选依赖下的失败视图)） | 完成 |
+| `theories/SubstOptionalVF.v` | 上一行合成的演算 `ovstep` 下的可替换性（docs/PROPERTIES.md P1） | 完成 |
 | `theories/VTermination.v` | 第 1 节：新度量下的终止 | 完成 |
 | `theories/Classify.v` | 第 3 节第 1 层：失败集合相同时控制状态合流 | 完成 |
 | `theories/IdealFail.v`、`theories/FailCrux.v`、`theories/FailConf.v` | 第 3 节第 2 层：每种失败都是理想失败（FailCrux，spawn 义务 B）；失败集合相同、合流包含失败（FailConf，不含 spawn） | 完成 |

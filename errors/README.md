@@ -36,6 +36,7 @@ sh errors/build.sh
 | `theories/SubstFailConf.v` | 含失败的合流搬到换行以后的表（docs/PROPERTIES.md P1）：新表两次静止的生命周期执行在同样的 fiber 上以同样的标记失败，fiber、组件、活性与共享键的拥有者相同；新行不用检查任何东西 | 完成 |
 | `theories/SubstQueue.v` | 接纳队列下的可替换性（docs/PROPERTIES.md P1）：两张表的执行双向对应，队列与票号两边相同，静止（不能再接纳）时一起静止 | 完成 |
 | `theories/OptionalViewFail.v` | 可选依赖下的失败视图：加载失败按当前完整视图归因，清除失败按下一次启动的完整视图判断；复用原生转移并保持状态良构性 | 完成 |
+| `theories/SubstOptionalVF.v` | 可选依赖下失败视图的可替换性（docs/PROPERTIES.md P1）：`OptionalViewFail` 合成的演算 `ovstep` 上，逐行 `XCompS` 相关的两张表执行双向对应，记下的视图在改名下对应；清除的判断两边一致（`clear_S`） | 完成 |
 | `theories/OptionalViewFailExamples.v` | 可选提供者出现后，旧的失败可被清除，正在加载的过时失败转为无错误卸载并保留撤销记录 | 完成 |
 | `theories/VTermination.v` | 新度量下的终止：失败按视图记录之后生命周期步仍不会无限进行 | 完成 |
 | `theories/Classify.v` | 合流包含失败，第 1 层：失败集合相同时控制状态合流 | 完成 |
