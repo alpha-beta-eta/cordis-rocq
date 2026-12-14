@@ -120,7 +120,7 @@ Section DSim.
     - exists β, γ2, rs2; split; [apply incl_refl|]; split; [constructor|]; split; assumption.
     - pose proof (Preservation.preservation _ _ _ _ _ _ W1 Hs) as W1m.
       destruct (step_sim K_eq_dec Σ R O G prog1 prog2 Hcat _ _ _ _ _ W1 W2 H Hs)
-        as (β1 & ls & γ2m & I1 & Hls & Hr1 & Hc).
+        as (β1 & ls & γ2m & I1 & Hls & Hr1 & Hc & _).
       assert (Hx : exists lsx, Forall is_lifecycle lsx /\ run_labels K_eq_dec Σ prog2 γ2 lsx = Some γ2m).
       { destruct Hc as [[_ Hc]|(ℓ2 & HL & Hc)]; [exists ls | exists (ls ++ [ℓ2])]; split; auto.
         - eapply Forall_impl; [apply internal_life | exact Hls].
@@ -142,7 +142,7 @@ Section DSim.
         exists β', γ2', rs2'; split; [eapply incl_trans; [apply incl_ext | exact I]|]; split; [|split; assumption].
         eapply Dynamic.dr_orch; [reflexivity | exact Hs2 | exact D]. }
       all: destruct (step_sim K_eq_dec Σ R O G prog1 prog2 Hcat _ _ _ _ _ W1 W2 H Hs)
-             as (β1 & ls & γ2m & I1 & Hls & Hr1 & Hc).
+             as (β1 & ls & γ2m & I1 & Hls & Hr1 & Hc & _).
       all: destruct Hc as [[Hi _]|(ℓ2 & HL & Hc)]; [exfalso; exact (olabel_ext _ _ _ Ho Hi)|].
       all: destruct (run_snoc _ _ _ _ _ Hc) as (γ2a & Hra & Hs2).
       all: pose proof (olabel_R _ _ _ _ _ _ _ _ _ I1 Hr1 F Ho HL) as Ho2.

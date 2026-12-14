@@ -98,6 +98,7 @@ theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v
 theories/Ext/OptTermination.v
+theories/Ext/SubstOptional.v
 theories/Ext/Orchestrator.v
 theories/Ext/Reload.v
 theories/Ext/Supervisor.v

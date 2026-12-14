@@ -253,6 +253,15 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 审计中卡在 C2 上的 dsh-token-diet (按 `connection`、`sessionPersistence` 是否在场选传输) 即属此类。按 [PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 的估计,多数这类插件能升一层;合流的推广 (1.5) 已经完成,被 spawn 的子插件也可以这样写。
 
+### 1.7 可替换性 (`Ext/SubstOptional.v`)
+
+两张带可选依赖的表,逐行声明相同的必需、可选、提供的键与反应,对每个在场集两边的变体按 `SubstSkip.v` 相关 (`XCompS`),可选键都不是单侧键。那么扩展执行双向对应 (`xsubst`、`xsubst_back`)。
+
+- 非单侧键的可见性在相关状态上两边一致,所以在场集与"在场集仍是当前的"两边一致 (`present_S`、`fresh_S`),重选在场集保持关系 (`recomp_S`)。
+- 右边为追上左边而走的内部 `L-Step` 都在对应的 fiber 上,不改可见性与组件,所以一路保持当前 (`irun_x`,用 `SubstSkip.Sim` 记下的 `IRun`)。
+
+以静止结束的版本还没做。详见 [PROPERTIES.md](PROPERTIES.md) 1.7 节。
+
 ## 2. 编排者义务 (`Ext/Orchestrator.v`,已形式化)
 
 ### 2.1 模型

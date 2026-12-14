@@ -42,7 +42,9 @@ of dsh plugins; plugins' business logic is out of scope.
   `theories/SubstSummary.v` carries the summary theorem's hypotheses to the catalog with the row replaced, leaving
   the new row a few checks of its own (its bound, its solo provides, the operation pairs it adds).
   `theories/SubstConclude.v` carries two conclusions back instead, with no check on the new row: a quiet state is
-  settled, and two quiet executions from the same inputs agree on the shared keys. Glitch freedom
+  settled, and two quiet executions from the same inputs agree on the shared keys.
+  `theories/Ext/SubstOptional.v` gives the two-way correspondence for tables with optional dependencies:
+  which optional keys are present agrees on related states. Glitch freedom
   in the FRP sense (one version of each key across a fiber's whole upstream, in every reachable state), and
   currency at activation and once settled, are in `theories/Glitch.v`; `theories/GlitchTVC.v` adds that every
   life, aborted ones included, reads a single version of each key it depends on, and `theories/GlitchFresh.v`
@@ -163,6 +165,7 @@ sh build.sh
 | `Ext/OptConfluence.v`, `Ext/OptState.v` | optional dependencies: confluence without spawn, control states and service states (`xcontrol_confluence`, `xstate_confluence`) |
 | `Ext/OptSpawn.v` | optional dependencies: confluence with spawn, spawned children with optional dependencies too; handlers may declare them, but as in the core confluence runs contain no `O-React` (`xspawn_confluence`) |
 | `Ext/OptRecovery.v`, `Ext/OptTermination.v` | optional dependencies: recovery exactness and termination (`xrecovery_exact`, `xrecovery_from_init`, `xtermination`, `xtermination_reachable`) |
+| `Ext/SubstOptional.v` | optional dependencies: substitutability; two tables whose rows declare the same keys and whose variants are related as in `SubstSkip.v` for every presence set have extended executions that correspond both ways, presence agreeing on related states (`present_S`, `xsubst`, `xsubst_back`) |
 | `Ext/Orchestrator.v` | extension: orchestrators as input sources; tiers 0–2 for orchestrated runs; confluence up to a permutation of the survivors (`orch_wf`, `orch_live`, `orch_recovery`, `dynamic_agree_perm`, `install_order`) |
 | `Ext/Supervisor.v` | supervisors as orchestration: resets and restarts within a budget per root; a failure-free quiet end does not depend on the number or timing of retries, and at such an end a fiber whose keys are provided by Active fibers is Active (a failed root is retried by `IReset`; `IRestart` applies to running roots only) (`srun_drun`, `sup_agree`, `sup_static`, `sup_rest_for_one`) |
 | `Ext/Emit.v` | orchestration from inside the calculus: an Active fiber reacts by writing inputs to a persistent record (history plus a FIFO queue); O1, O4, O5 hold by construction (syntactically; no theorem depends on them, since the user may write any input); tiers 0–2 and confluence up to a permutation carry over (`erun_drun`, `emit_wf`, `emit_live`, `emit_recovery`, `emit_agree`) |

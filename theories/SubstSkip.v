@@ -826,16 +826,37 @@ Section Skip.
   (** A step [ℓ1] of the left side to [γ1'] is matched from [γ2] by some
       internal steps of the right side, then either nothing ([ℓ1] is
       internal itself) or a step under a corresponding label. *)
+  (** What an internal step of the right side does, for extensions whose
+      rules read more of the state than the core ([Ext/SubstOptional.v]):
+      an internal [L-Step] is taken only to match an [L-Step] of the left
+      side, at the partner fiber, and leaves every key's visibility and
+      every fiber's component in place ([Frame]); an internal [L-Undo] only
+      to match an [L-Undo], [L-RetireChild] or [L-Unloaded]. *)
+  Definition Frame (γ γ' : State) : Prop :=
+    (forall k, visible Σ γ' k = visible Σ γ k) /\
+    (forall x f, fibers γ x = Some f -> exists f', fibers γ' x = Some f' /\ comp f' = comp f).
+
+  Definition ISOK (β : nat -> nat -> Prop) (ℓ1 : Label) (γ : State) (ℓ : Label) (γ' : State) : Prop :=
+    (exists n x, ℓ1 = LStep n /\ ℓ = LStep x /\ β n x /\ Frame γ γ') \/
+    (exists x n, ℓ = LUndo x /\ (ℓ1 = LUndo n \/ ℓ1 = LRetireChild n \/ ℓ1 = LUnloaded n)).
+
+  Inductive IRun (β : nat -> nat -> Prop) (ℓ1 : Label) : State -> list Label -> Prop :=
+  | ir_nil γ : IRun β ℓ1 γ []
+  | ir_cons γ ℓ γm ls : step2 γ ℓ = Some γm -> ISOK β ℓ1 γ ℓ γm -> IRun β ℓ1 γm ls ->
+      IRun β ℓ1 γ (ℓ :: ls).
+
   Definition Sim (β : nat -> nat -> Prop) (γ1' γ2 : State) (ℓ1 : Label) : Prop :=
     exists β' ls γ2', Incl β β' /\ Forall Internal ls /\ Rel β' γ1' γ2' /\
       ((Internal ℓ1 /\ run2 γ2 ls = Some γ2') \/
-       (exists ℓ2, LabelR β' ℓ1 ℓ2 /\ run2 γ2 (ls ++ [ℓ2]) = Some γ2')).
+       (exists ℓ2, LabelR β' ℓ1 ℓ2 /\ run2 γ2 (ls ++ [ℓ2]) = Some γ2')) /\
+      IRun β ℓ1 γ2 ls.
 
-  Lemma sim_cons β γ1' γ2 γ2m ℓ ℓ1 : step2 γ2 ℓ = Some γ2m -> Internal ℓ ->
+  Lemma sim_cons β γ1' γ2 γ2m ℓ ℓ1 : step2 γ2 ℓ = Some γ2m -> Internal ℓ -> ISOK β ℓ1 γ2 ℓ γ2m ->
     Sim β γ1' γ2m ℓ1 -> Sim β γ1' γ2 ℓ1.
   Proof.
-    intros Hs Hi (β' & ls & γ2' & I & Hls & Hr & Hc); exists β', (ℓ :: ls), γ2'.
+    intros Hs Hi Hok (β' & ls & γ2' & I & Hls & Hr & Hc & Hir); exists β', (ℓ :: ls), γ2'.
     split; [exact I|]; split; [constructor; auto|]; split; [exact Hr|].
+    split; [|econstructor; eauto].
     destruct Hc as [[Hi1 Hc]|(ℓ2 & Hl & Hc)]; [left|right; exists ℓ2]; split; auto;
       cbn [run_labels app]; rewrite Hs; exact Hc.
   Qed.
@@ -844,13 +865,40 @@ Section Skip.
     step2 γ2 ℓ2 = Some γ2' -> Rel β' γ1' γ2' -> Sim β γ1' γ2 ℓ1.
   Proof.
     intros I Hl Hs Hr; exists β', [], γ2'; split; [exact I|]; split; [constructor|]; split; [exact Hr|].
+    split; [|constructor].
     right; exists ℓ2; split; auto; cbn [run_labels app]; rewrite Hs; reflexivity.
   Qed.
 
   Lemma sim_stay β γ1' γ2 ℓ1 : Internal ℓ1 -> Rel β γ1' γ2 -> Sim β γ1' γ2 ℓ1.
   Proof.
     intros Hi Hr; exists β, [], γ2; split; [apply incl_refl|]; split; [constructor|]; split; [exact Hr|].
-    left; split; auto.
+    split; [left; split; auto | constructor].
+  Qed.
+
+  (** A step that rewrites one binding in place, or adds one for the
+      stepping fiber, and moves that fiber between lives that are not
+      Active, is a [Frame]. *)
+  Lemma frame_gen (γ γ' : State) n f l k b' :
+    fibers γ n = Some f -> is_active Σ (life f) = false -> is_active Σ l = false ->
+    fibers γ' = fupd Σ (fibers γ) n (Some (mkFiber Σ (comp f) (parent f) (disposed f) l)) ->
+    binds γ' = bupd K_eq_dec Σ (binds γ) k (Some b') ->
+    ((exists b, binds γ k = Some b /\ owner b' = owner b /\ pid b' = pid b) \/
+     (binds γ k = None /\ owner b' = n)) ->
+    Frame γ γ'.
+  Proof.
+    intros En Ia Il EF EB Hb; split.
+    - intros k'; unfold visible; rewrite EB, EF; unfold bupd, keqb.
+      destruct (K_eq_dec k' k) as [->|Hne].
+      + destruct Hb as [(b & Bk & Ho & Hp)|(Bk & Ho)]; rewrite Bk; unfold fupd.
+        * rewrite Ho, Hp; destruct (Nat.eqb_spec (owner b) n) as [->|]; [|reflexivity].
+          rewrite En; cbn; rewrite Il, Ia; reflexivity.
+        * rewrite Ho, Nat.eqb_refl; cbn; rewrite Il; reflexivity.
+      + destruct (binds γ k') as [b0|]; [|reflexivity]; unfold fupd.
+        destruct (Nat.eqb_spec (owner b0) n) as [->|]; [|reflexivity].
+        rewrite En; cbn; rewrite Il, Ia; reflexivity.
+    - intros x fx Ex; rewrite EF; unfold fupd.
+      destruct (Nat.eqb_spec x n) as [->|]; [|exists fx; auto].
+      rewrite En in Ex; injection Ex as <-; eexists; split; reflexivity.
   Qed.
 
   (** ** Traces
@@ -1307,7 +1355,10 @@ Section Skip.
         { rewrite <- Hc; destruct (Hcat (comp f1)) as (Hdeps & _); rewrite <- Hdeps; apply kmem_false, Hnd. }
         pose proof (skip_load _ _ _ _ k a κ a2 w2 b x2 g2 o2 Hkm B2 Ho Hrun) as Hload.
         pose proof (step_lstep prog2 _ _ _ _ _ _ E2 L2 eq_refl) as Hstep; rewrite Hload in Hstep.
-        eapply sim_cons; [exact Hstep | exists n2; left; reflexivity |].
+        eapply sim_cons; [exact Hstep | exists n2; left; reflexivity | |].
+        { left; exists n1, n2; split; [reflexivity|]; split; [reflexivity|]; split; [exact Hn|].
+          eapply frame_gen; [exact E2 | rewrite L2; reflexivity | | reflexivity | reflexivity |]; [reflexivity|].
+          left; exists b; auto. }
         assert (HH' : HOK a1 (UOp Σ k (pid b) (next γ2) g2 :: a2) H1 H2) by (apply hok_r; [exact I | split; auto]).
         apply (IH o2 β γ1 _ n1 n2 f1 (mkFiber Σ (comp f2) (parent f2) (disposed f2)
                  (Loading Σ (κ o2) (UOp Σ k (pid b) (next γ2) g2 :: a2) w2)) a1 (UOp Σ k (pid b) (next γ2) g2 :: a2) w1 w2 W1).
@@ -1350,7 +1401,10 @@ Section Skip.
           destruct (skipr_det k a (next γ2) _ _ Hsk Hst) as (x2 & g2 & o2 & Hrun & Hg' & Hx).
           pose proof (step_lstep prog2 _ _ _ _ _ _ E2 L2 eq_refl) as Hstep.
           rewrite load_op_eq, R2, Hrun in Hstep.
-          eapply sim_cons; [exact Hstep | exists n2; left; reflexivity |].
+          eapply sim_cons; [exact Hstep | exists n2; left; reflexivity | |].
+          { left; exists n1, n2; split; [reflexivity|]; split; [reflexivity|]; split; [exact Hn|].
+            eapply frame_gen; [exact E2 | rewrite L2; reflexivity | | reflexivity | reflexivity |]; [reflexivity|].
+            left; exists c2; auto. }
           assert (HH' : HOK a1 (UOp Σ k (pid c2) (next γ2) g2 :: a2) H1 H2) by (apply hok_r; [exact I | exact HH]).
           apply (IH o2 β γ1 _ n1 n2 f1 (mkFiber Σ (comp f2) (parent f2) (disposed f2)
                    (Loading Σ (κ o2) (UOp Σ k (pid c2) (next γ2) g2 :: a2) w2)) a1 (UOp Σ k (pid c2) (next γ2) g2 :: a2) w1 w2 W1).
@@ -1390,7 +1444,10 @@ Section Skip.
         { apply (unbound _ _ _ _ _ _ _ _ W2 E2 L2 Hk2); intros Hp2; exact (Hnh (G2h k Hg Hp2)). }
         pose proof (step_lstep prog2 _ _ _ _ _ _ E2 L2 eq_refl) as Hstep.
         cbn [load_step] in Hstep; rewrite Hk2, B2 in Hstep.
-        eapply sim_cons; [exact Hstep | exists n2; left; reflexivity |].
+        eapply sim_cons; [exact Hstep | exists n2; left; reflexivity | |].
+        { left; exists n1, n2; split; [reflexivity|]; split; [reflexivity|]; split; [exact Hn|].
+          eapply frame_gen; [exact E2 | rewrite L2; reflexivity | | reflexivity | reflexivity |]; [reflexivity|].
+          right; auto. }
         assert (HH' : HOK a1 (UProv Σ k (next γ2) :: a2) H1 (fun k' => k' = k \/ H2 k')) by (apply hok_provr; split; auto).
         apply (IH β γ1 _ n1 n2 f1 (mkFiber Σ (comp f2) (parent f2) (disposed f2)
                  (Loading Σ Q2 (UProv Σ k (next γ2) :: a2) w2)) a1 (UProv Σ k (next γ2) :: a2) w1 w2 W1).
@@ -1540,7 +1597,7 @@ Section Skip.
         eapply undo_left; eauto; rewrite L2; cbn; auto.
       - destruct (catch_undo _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha F1 (free_tail2 _ _ _ F2) Hh)
           as (γ2m & Hst & Hm & Em).
-        eapply sim_cons; [exact Hst | exists n2; right; reflexivity |].
+        eapply sim_cons; [exact Hst | exists n2; right; reflexivity | right; exists n2, n1; split; [reflexivity | auto] |].
         eapply IH; eauto; [reflexivity | eapply free_tail2; eauto].
       - injection EA as <- <-.
         apply sim_stay; [exists n1; right; reflexivity|].
@@ -1549,7 +1606,7 @@ Section Skip.
         eapply undo_provl; eauto; rewrite L2; cbn; auto.
       - destruct (catch_prov _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha F1 F2 Hh)
           as (γ2m & Hst & Hm & Em).
-        eapply sim_cons; [exact Hst | exists n2; right; reflexivity |].
+        eapply sim_cons; [exact Hst | exists n2; right; reflexivity | right; exists n2, n1; split; [reflexivity | auto] |].
         eapply IH; eauto; [reflexivity | eapply free_tail2; eauto].
     Qed.
 
@@ -1575,11 +1632,11 @@ Section Skip.
         + apply rel_set_fiber; auto; repeat split; cbn; auto.
       - destruct (catch_undo _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha F1 (free_tail2 _ _ _ F2) Hh)
           as (γ2m & Hst & Hm & Em).
-        eapply sim_cons; [exact Hst | exists n2; right; reflexivity |].
+        eapply sim_cons; [exact Hst | exists n2; right; reflexivity | right; exists n2, n1; split; [reflexivity | auto] |].
         eapply IH; eauto; [reflexivity | eapply free_tail2; eauto].
       - destruct (catch_prov _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha F1 F2 Hh)
           as (γ2m & Hst & Hm & Em).
-        eapply sim_cons; [exact Hst | exists n2; right; reflexivity |].
+        eapply sim_cons; [exact Hst | exists n2; right; reflexivity | right; exists n2, n1; split; [reflexivity | auto] |].
         eapply IH; eauto; [reflexivity | eapply free_tail2; eauto].
     Qed.
 
@@ -1599,12 +1656,12 @@ Section Skip.
       - subst a1'; destruct (catch_undo _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha
                                (fun _ _ Hin => match Hin with end) (free_tail2 _ _ _ F2) eq_refl)
           as (γ2m & Hst & Hm & Em).
-        eapply sim_cons; [exact Hst | exists n2; right; reflexivity |].
+        eapply sim_cons; [exact Hst | exists n2; right; reflexivity | right; exists n2, n1; split; [reflexivity | auto] |].
         eapply IH; eauto; [reflexivity | eapply free_tail2; eauto].
       - subst a1'; destruct (catch_prov _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha
                                (fun _ _ Hin => match Hin with end) F2 eq_refl)
           as (γ2m & Hst & Hm & Em).
-        eapply sim_cons; [exact Hst | exists n2; right; reflexivity |].
+        eapply sim_cons; [exact Hst | exists n2; right; reflexivity | right; exists n2, n1; split; [reflexivity | auto] |].
         eapply IH; eauto; [reflexivity | eapply free_tail2; eauto].
     Qed.
 
@@ -1856,7 +1913,7 @@ Section Skip.
       - injection Hrun as <-; exists β, [], γ2.
         split; [apply incl_refl | split; [reflexivity | split; [exact H | constructor]]].
       - destruct (step1 γ1 ℓ) as [γm|] eqn:Hs; [|discriminate].
-        destruct (step_sim _ _ _ _ _ W1 W2 H Hs) as (β1 & ls & γ2m & I1 & Hls & Hr1 & Hc).
+        destruct (step_sim _ _ _ _ _ W1 W2 H Hs) as (β1 & ls & γ2m & I1 & Hls & Hr1 & Hc & _).
         assert (Hx : exists lsx, run2 γ2 lsx = Some γ2m /\
                        forall β' tr1 tr2, Incl β1 β' -> TraceR β' tr1 tr2 -> TraceR β' (ℓ :: tr1) (lsx ++ tr2)).
         { destruct Hc as [[Hi Hc]|(ℓ2 & Hl & Hc)]; [exists ls | exists (ls ++ [ℓ2])]; split; auto;

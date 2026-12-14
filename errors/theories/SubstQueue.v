@@ -178,7 +178,7 @@ Section QSim.
       rewrite (qstep_plain prog1 _ ℓ N) in Hs; cbn [core queue ticket] in Hs.
       destruct (step K_eq_dec Σ prog1 γ1 ℓ) as [γ1'|] eqn:S1; [|discriminate]; injection Hs as <-.
       destruct (step_sim K_eq_dec Σ R O G prog1 prog2 Hcat β γ1 γ2 ℓ γ1' W1 W2 H S1)
-        as (β' & ls & γ2' & I & Hls & H' & Hc).
+        as (β' & ls & γ2' & I & Hls & H' & Hc & _).
       exists β', (map QCore ls), (mkQ Σ γ2' q t); split; [exact I|]; split; [exact (qinternal_map _ Hls)|].
       split; [split; [exact H' | split; reflexivity]|].
       assert (Fl : Forall NotIns ls) by (eapply Forall_impl; [apply internal_notins | exact Hls]).
