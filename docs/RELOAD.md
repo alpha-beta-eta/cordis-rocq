@@ -1,6 +1,6 @@
 # P4 重载保留状态：建模文档
 
-本文是 [PROPERTIES.md](PROPERTIES.md) 第 4 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：R1、R2 已证（[theories/Ext/Reload.v](../theories/Ext/Reload.v)，见第 8 节），R3、R4 还没做。
+本文是 [PROPERTIES.md](PROPERTIES.md) 第 4 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：R1、R2 已证（[theories/Ext/Reload.v](../theories/Ext/Reload.v)），R3 的反例已写成定理（[theories/Examples/WriteNoRestart.v](../theories/Examples/WriteNoRestart.v)），见第 8 节；R4 还没做。
 
 ## 1. 主张
 
@@ -119,4 +119,11 @@ R1 的难点在编译：`IUpd i` 按插入序号指称根，编译成 `IDis i; I
 - **与 5.2 节的出入。** 原设想把有效性当作定理的前提；实际让编译器带上校验以后，"幸存者都有效"无条件成立，有效性只用来保证升级生效。被拒绝的升级退回旧版本，是第 6 节最后一条建议（升级失败时保留旧版本）的静态形式；Cordis 现在的做法是让 fiber 留在 FAILED，那属于 apply 时的失败，不是数据校验的失败，要到 errors/ 里才能谈。
 - **R1 的修订。** `update_revert` 的证明改为比较表在忘掉根序号以后的样子（`vw`），因为加了校验以后，改成的中间值可能被拒绝。
 
-下一步可以是 R3（不重启写入的反例）或 R4（易失部分精确的具名推论）。
+**R3（2026-12-14）。** [theories/Examples/WriteNoRestart.v](../theories/Examples/WriteNoRestart.v)，78 行。
+
+- **实例。** 只有一个插件 A，用 `RegBus` 当服务：A 加载时读数据 w，按它 provide 键 0，w = 0 时不带 hook，w = 1 时带一个。运行时把 w 从 0 改成 1，不重启 A。持久数据在演算之外，所以一次执行写成两段核心执行的拼接：写入之前按 `prog 0`，之后按 `prog 1`。
+- **定理** `write_no_restart`：两次执行的输入相同（插入 A、重启 A、写入），第一次在写入之后重启，第二次在写入之前重启。两次都在当前的表 `prog 1` 下静止；第一次 A 按新数据提供，第二次 A 仍按旧数据提供；按当前数据冷启动的结果与第一次相同，与第二次不同。执行用 `vm_compute` 核对。
+- **静止的证明。** 没有经过 `WF`（它是对一张固定的表陈述的，而这里的执行跨了两张表），直接验证：唯一的 fiber 是 0，逐个试它的生命周期标签；别的名字上没有 fiber，用 `ReactRace.step_absent`。
+- **结论。** 与 5.3 节的设想一致：启动时读、运行时写、写了不重启的数据，终态取决于重启发生在写入之前还是之后，而且可能与按当前数据冷启动不同。R1 的模型把写入当成更新、即写即重启，就没有这种情况（`update_static`）。
+
+下一步是 R4（易失部分精确的具名推论）。
