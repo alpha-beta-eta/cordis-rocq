@@ -297,7 +297,7 @@
   - Iris：只证了守卫。
 
 **还要做什么。**
-- `RecoveryDep`：反方向，`RevAfter` 一路，多个 fiber 整体撤销。
+- `RecoveryDep`：反方向，`RevAfter` 一路。多个 fiber 整体撤销已做（12-14，`RecoveryGroup.v`）。
 - 监督者：预算用完后的升级处理，监督非根 fiber。
 - LPU 第 4 步：把演算投影到这个 LTS，得到 `recovery_exact` 的第二个证明。
 - 局部回卷：Rocq 里的扩展与合流证明。

@@ -38,6 +38,7 @@ theories/Derived.v
 theories/Summary.v
 theories/ProvCheck.v
 theories/RecoveryDep.v
+theories/RecoveryGroup.v
 theories/Structured.v
 theories/Predict.v
 theories/Locality.v
