@@ -1,0 +1,117 @@
+# P3 事件投递：建模文档
+
+本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：只有设计，还没有证明。
+
+## 1. 主张
+
+一个事件发出时，当时 Active、登记了这个事件的每个插件，每登记一次就恰好收到一次；正在卸载或已经卸载的插件收不到。拆成三条：
+
+- **不漏：** 发出时每一条有效的登记都触发一次反应。
+- **不重：** 每一条登记至多触发一次，撤销一条登记不会误删别的登记。
+- **不送给离开的人：** 已经离开 Active 的 fiber，它的登记不再被分发。
+
+P3 是关于单次执行的性质，不要求合流。两种调度下发出时 Active 的 fiber 本来就可以不同，送达的反应自然也不同。
+
+## 2. Cordis 现在怎么做
+
+依据是 `cordis-latest`（提交 97234d8）的 `packages/core/src/events.ts` 与 `fiber.ts`。
+
+- **登记。** `ctx.on` 先要求 fiber 在运行（`assertRunning`：LOADING、ACTIVE 或 UPDATING），再作为一个效应把 hook 对象放进该事件的 hook 列表（`push`，或 `prepend` 时 `unshift`），返回的撤销函数是 `unregister(name, hook)`。
+- **撤销按 hook 本身。** `unregister` 先把 `hook.removed` 置真，再用 `hooks.indexOf(hook)` 找到它删掉。这是按身份删，不是按回调删。[EventBus.v](../theories/Services/EventBus.v) 的 `OnByCallback` 与 `on_by_callback_not_witnessed` 对应的是旧版本的 `findIndex(hook => hook.callback === callback)`；在新版本里这个缺陷已经没有了，`EventBus.v` 里按令牌删的 `On` 正好是新版本的模型。
+- **分发先取快照，逐个再查。** `_resolve` 用 `filter` 复制出当时的 hook 列表；`emit`、`serial`、`bail`、`waterfall` 依次走这个副本，每个 hook 走到时若已 `removed` 就跳过，`parallel` 也在调用前查。所以分发期间新登记的 hook 收不到这一次，分发期间被撤销的 hook 也不会再被调用。文档注释的说法是 "every matching listener still registered when reached runs"。
+- **一个监听器出错不影响其他的。** `emit` 收集异常，最后合成一个 `AggregateError` 抛出；`parallel` 同样。`serial`、`bail` 遇到非空返回值就停，`waterfall` 由监听器自己决定是否调 `next()`。
+- **卸载期间仍然收事件。** `_unload` 先等所有依赖它的 fiber 卸载完（注释："the effects of this fiber are only disposed after every dependent has unloaded"），然后才倒序执行效应的撤销函数。监听器的 hook 只在它自己的撤销函数执行时才置 `removed`。中间这段时间，fiber 已经离开 ACTIVE，它的监听器却照常被调用。`reflect.bind` 包装监听器时也不查 fiber 的状态。
+- **加载期间也收事件。** 登记只要求 LOADING 及以后，所以 fiber 在激活函数里登记以后、激活完成以前，发出的事件就会送到它。
+
+结论：Cordis 满足"不重"（按身份撤销），在快照与 `removed` 的意义下满足"不漏"，但不满足"不送给离开的人"，卸载中的 fiber 会收到事件，时间可以很长：它要等全部依赖者卸载完。
+
+## 3. 演算现在有什么
+
+- **反应。** `O-React n i` 由环境挑一个 Active 的 fiber n，在它下面 spawn 一个运行第 i 个处理器（`reacts (prog c)` 的第 i 项）的子 fiber，并把 `USpawn` 压到 n 的累加器上。`ReactConf.v`（定理 A）、`ReactSurv.v`（定理 B）都把"发生了哪些反应"当作已知。
+- **登记。** 登记是对事件键 e 的一次操作：fiber n 在加载时执行 `POp e (On cb)`，服务的 `run` 拿到令牌 `next γ`，结果在 n 的累加器上记成 `UOp e p t g`，其中 t 就是这个令牌，g 是逆（`EventBus.reg_yields`：逆就是删掉自己令牌的那个 hook）。所以每个 hook 的令牌指向唯一一条 `UOp`，也就指向唯一一个持有它的 fiber。
+- **登记与反应之间没有联系。** 现在哪条 hook 对应哪个处理器、该触发哪个 `O-React`，都不在模型里。
+- **分发在启动期被排除。** `Listeners.v` 只建模登记，`Observe.bus_no_commute` 证明分发一旦进入启动模型，任何可容许的等价都不能让两次登记交换。这只约束启动期（插件在激活时读分发结果）；[EMIT-AUDIT.md](EMIT-AUDIT.md) 查过 dsh，读结果的分发都在运行期。P3 讲的正是运行期的分发，这一条不构成障碍。
+
+## 4. 模型
+
+### 4.1 不改核心：发出是一串反应
+
+不给核心演算加新标签。`step` 不变，所有已有定理原样成立。发出写成一个由状态算出来的标签序列：
+
+```
+emit_labels γ e : list Label
+  = 对 binds γ e 的 hook 列表依次取 (t, i)：
+      设 n = holder γ e t（累加器里有 UOp e _ t _ 的那个 fiber），
+      若 n 是 Active，产生 OReact n i，否则什么都不产生。
+```
+
+`EmitStep γ e γ'` 就是 `run_labels γ (emit_labels γ e) = Some γ'`。理由：
+
+- `O-React` 只在 n 下面加一个 Inactive 的子 fiber、在 n 的累加器上压一个 `USpawn`，不改任何绑定，也不改别的 fiber 的生命，所以按快照逐个执行与一次性执行结果相同。这对应 Cordis 同步 `emit` 的快照语义：分发期间别人走不动。
+- 发出既然只是若干 `O-React`，`ReactConf.react_agree` 与 `ReactSurv.react_survival` 对含发出的执行直接适用，不用重证。
+- 回调就是处理器下标：`Cb := nat`，`On i` 登记的是登记者自己组件的第 i 个处理器。fiber 由令牌确定，不必放进回调。
+
+**服务。** 第一版取 `Σ := EventBus nat`，所有键都是事件总线。以后要和别的服务并存，再借 `Services/Layer.v` 一类的组合，或者给 `St Σ` 加一个读出 hook 列表的投影并假设它对 `On`、`Prepend`、逆的行为。
+
+**只送给 Active。** 这一条是模型的选择，与 Cordis 不同（第 2 节最后两条）。理由：
+
+- 主张本身要求离开的人收不到。
+- 给 Loading 或 Unloading 的 fiber spawn 反应子 fiber，会把 `USpawn` 压在启动轨迹中间或卸载途中，`ReactConf` 的不变式（`eplR`：反应 spawn 只在 Active 累加器的轨迹之上）不再成立。只送给 Active，`O-React` 原有的前提正好够用。
+
+另写一个忠于 Cordis 的变体 `emit_labels_c`：不查 Active，只查 hook 还在。它不能直接用 `O-React` 表示（`O-React` 要求 Active），只用来陈述反例。
+
+### 4.2 两段式分发（以后）
+
+同步 `emit` 里监听器可以再发事件、登记、撤销登记、处置 fiber。要表达这些，得把分发拆开：`O-Emit e` 把快照放进状态里的一个待投递队列，`L-Deliver` 每次取队首，走到时再查 hook 还在、持有者还是 Active，满足就触发反应。这要给 `State` 加字段，所有 `mkState` 都要改，代价大，放到第一版之后，只在需要表达重入时再做。
+
+## 5. 陈述
+
+### 5.1 登记精确（不变式）
+
+`HookExact γ e`：事件键 e 上的 hook 列表与"仍然有效的登记"一一对应。
+
+- 列表里每个 hook `(t, i)` 恰有一个 fiber n 的累加器里有 `UOp e _ t g`，n 是装着的，g 是"删掉令牌 t"；
+- 反过来，每个装着的 fiber 累加器里对 e 的每条 `On`/`Prepend` 登记，令牌都在列表里；
+- 列表里令牌互不相同。
+
+每一步都保持它：登记追加或前插一个新令牌（令牌 `next γ` 是新的），卸载弹出 `UOp` 时执行逆，恰好删掉那个令牌，`Emit` 不改状态。要用到的零件：`EventBus.reg_yields`（逆是删令牌）、`remove_tok_fresh`、`mem_remove_other`，以及"累加器里的令牌都小于计数器"。`Preservation.WF` 现在只对 fiber 名与 pid 有这一条（`wf_names`、`wf_pids`），令牌的这一条要补进 `HookExact` 或单独证。`OnByCallback` 不保持它，这正是 `on_by_callback_not_witnessed` 的内容；它对应的 Cordis 旧行为已经修掉，模型里不提供这个操作即可。
+
+### 5.2 恰好一次（不漏、不重）
+
+在 `HookExact γ e` 下：
+
+- `emit_labels γ e` 里 `OReact n i` 出现的次数，等于 Active 的 fiber n 在 e 上登记处理器 i 的有效登记条数。
+- 顺序就是 hook 列表的顺序，`Prepend` 的在前。
+
+"不重"由令牌互不相同给出；"不漏"由反方向的包含给出。
+
+### 5.3 不送给离开的人
+
+- 对 `emit_labels`：产生的每个 `OReact n i`，n 在发出时是 Active。由定义直接得到，值得写出来，因为下一条说明它不是平凡的。
+- 对 `emit_labels_c`（Cordis 的行为）：给一个具体实例。fiber B 提供事件总线，fiber A 依赖它并登记了监听器，A 还提供一个键给 fiber E。强制重启 A（`O-Restart A`）以后，A 进入卸载，但只要 E 还装着、还依赖 A 的那个键，守卫 `held` 就不让 A 撤销任何一项，包括它的登记；在这之间发出事件，`emit_labels_c` 送给 A。这是一个反例定理，不是不变式。它在演算里重现了第 2 节说的 Cordis 行为：撤销要等全部依赖者先卸载。
+
+### 5.4 与已有定理的连接
+
+- 含发出的执行就是含 `O-React` 的执行，定理 A 给出：两次以静止、无失败结束的执行，若留下相同的根和每个规范名下相同的存活反应，就在改名下一致。
+- 定理 B 给出：哪些发出触发的反应能留到终点。
+- 加上 5.2，可以把"存活反应"换成"发出时有效的登记"来陈述：同样的发出序列，若每次发出时各 fiber 的有效登记与 Active 状态在两次执行里对应，终态一致。这一条要先证 5.1、5.2，再看定理 A 的 `RxMatch` 能否由它推出。
+
+## 6. 对 Cordis 的建议
+
+可以在 Cordis 上直接检验的一条：**卸载先停止接收事件，再撤销登记。** 具体做法是 fiber 离开 ACTIVE 时就把它全部 hook 置 `removed`（或者 `emit` 走到 hook 时检查 `hook.ctx.fiber` 是否仍是 ACTIVE），而不是等全部依赖者卸载完、执行到该效应的撤销函数时才置。
+
+- 现在的行为下，正在卸载的插件仍会处理事件，而 fiber 的实例 `_instance` 在卸载一开始就已清掉，处理器面对的是拆了一半的插件。
+- 加载期间收事件是另一个问题：激活函数里先登记、后完成初始化的插件，可能在初始化完成前就收到事件。是否也要挡住，取决于 Cordis 是否把"登记即生效"当作有意的语义，需要问作者。
+
+## 7. 步骤与估计
+
+| 步 | 内容 | 依赖 | 估计 |
+|---|---|---|---|
+| E0 | `theories/Events.v`：`Σ := EventBus nat`，`holder`、`emit_labels`、`EmitStep` | 无 | 100 行 |
+| E1 | `HookExact` 及每步保持，含令牌小于计数器 | E0、`EventBus.v`、`Preservation` | 400–600 行 |
+| E2 | 恰好一次（5.2）、只送给 Active（5.3 前半） | E1 | 200 行 |
+| E3 | Cordis 行为的反例（5.3 后半），实例用 `vm_compute` 核对 | E0 | 150 行 |
+| E4 | 与定理 A、B 的连接（5.4） | E2、`ReactConf`、`ReactSurv` | 未估 |
+| E5 | 两段式分发（4.2） | 改 `State` | 大，暂不做 |
+
+难点集中在 E1：服务是一般的 `Service`，登记的逆要从 `reg_yields` 一路带到卸载时的 `undo_step`，令牌的新鲜性要从计数器的不变式读出来。E0、E2、E3 都不大。
