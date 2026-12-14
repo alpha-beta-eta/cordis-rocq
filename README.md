@@ -48,7 +48,8 @@ of dsh plugins; plugins' business logic is out of scope.
   in the FRP sense (one version of each key across a fiber's whole upstream, in every reachable state), and
   currency at activation and once settled, are in `theories/Glitch.v`; `theories/GlitchTVC.v` adds that every
   life, aborted ones included, reads a single version of each key it depends on, and `theories/GlitchFresh.v`
-  that after one input a fiber begins and activates only against an upstream that is current; `theories/GlitchSerial.v`
+  that after one input a fiber begins and activates only against an upstream that is current (with spawn and any inputs in flight, for patient
+  schedules, in `theories/GlitchPatient.v`); `theories/GlitchSerial.v`
   shows every life serializes at its begin: it reads a committed snapshot and keeps it, none withdrawn, while installed;
   `theories/GlitchCut.v` that each input cuts over at a single point, before which every read of the fiber it acts on is old
   and after which every read is new, so ordering inputs by cut-over gives a serial order every episode sees a prefix of. Event delivery ([docs/EVENTS.md](docs/EVENTS.md)) models an emit as a list of reactions: `theories/Events.v` shows each live registration of an Active fiber gets exactly one, and `theories/EventsSurv.v` that the reaction-survival theorem holds for the bus (with no upstream premise when the emit starts at a quiet state) while the reaction-confluence theorem does not apply, since tokens and hook order are observable. Reload ([docs/RELOAD.md](docs/RELOAD.md)) folds a plugin's persistent data into its component name: `theories/Ext/Reload.v` shows that updates and upgrades, interleaved in any way, end where a cold start of the survivors with their last data ends, that a rejected upgrade leaves the old version running, and `theories/Examples/WriteNoRestart.v` that data written without a restart leaves an end that depends on when restarts happened. The rest is design.
@@ -235,6 +236,7 @@ sh build.sh
 | Under rank-ordered scheduling at-most-once holds, from any state without spawn items and whatever inputs are in flight; also for every teardown-first run | `ReachRank.v`: `reach_L4_rank`, `reach_L4_lowest`; `ReachExists.v`: `reach_L4_tfirst` |
 | With spawn, at-most-once fails already for one input: a loading parent's rollback takes away a child its dependent began against | `ReachSpawn.v`: `twice`, `spawn_hyps` |
 | With spawn, at-most-once holds for every patient run (`L-Begin` only where nothing else can step), and such a run to quiet always exists | `ReachPatient.v`: `reach_L4_patient`, `reach_L4_exists_spawn` |
+| In a patient run, spawn allowed, a fiber begins against a fresh view, and one that began in the run activates against a fresh view | `GlitchPatient.v`: `fresh_begin_patient`, `fresh_done_patient` |
 | Some schedule always begins each fiber at most once: tear down, then build up | `ReachExists.v`: `reach_L4_exists`, `reach_L4_reachable` |
 | Reactions during the run move only their handlers' reach; the reacting fiber stays Active with the same view | `ReachReact.v`: `reach_L1_react`, `reach_react` |
 | L2, L3 and L5 with reactions in the run | `ReachStateR.v`: `reach_L2_L3_react`; `ReachTightR.v`: `reach_L5_react` |
