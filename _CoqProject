@@ -48,6 +48,7 @@ theories/ReachTight.v
 theories/ReachOnce.v
 theories/ReachMulti.v
 theories/ReachReact.v
+theories/ReachMR.v
 theories/ReachStateR.v
 theories/ReachTightR.v
 theories/FailAbsent.v

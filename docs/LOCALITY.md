@@ -140,9 +140,11 @@ L2、L3、L5 随后也已证，不用公理，形式与上面的陈述有出入�
 - **存在形式**，`theories/ReachExists.v` 的 `reach_L4_exists`、`reach_L4_reachable`，无 spawn。从任何可达状态出发，不论有多少输入在途（也不论之前有过什么反应），总有一段生命周期执行走到静止，其中每个 fiber 名至多 `L-Begin` 一次。调度是"先拆后建"：先只走 `L-Begin` 以外的生命周期步，直到没有可走的（由终止性，这一段有尽头）；这一段不开始任何 fiber。它停下的状态里没有 fiber 在加载或卸载，没有已撤除的 fiber，每个 Active 的 fiber 都与 target 一致（`Progress.down_stuck`，从 `quiet_settled` 的证明中拆出：那个证明本来就只用 `L-Begin` 以外的规则）。这正是 `ReachOnce` 上行段的不变式 `UInv`，之后不论怎样调度，都没有 fiber 离开，也没有 fiber 开始两次。比单输入的 `reach_L4` 更一般的是起点：不要求落定。更弱的是量词：只说存在这样的调度。按秩调度的版本没有做；"先拆后建"本身就是一个调度器，不需要秩。
 - spawn 为什么要排除：两个组件若都可能 spawn 同一个键的提供者，一个失败撤回后另一个可以 spawn 新的提供者，依赖者就对着新的子 fiber 再开始一次。这是推理所得的形状，还没有在 Rocq 中写成反例；含 spawn 时 L4 要按规范名（`SpawnConf.CN`）重新陈述，并另加条件。
 
-- **L1 含中途输入、起点不落定**，`theories/ReachMulti.v`。执行中可以在任何时刻施加插入、撤除、强制重启、复位（`MRun`），起点也不必落定。波及集仍是 `ConeN`，在起点上计算，种子放大为 `SeedM`：输入作用的 fiber（`Seed`），以及起点上依赖某个键、而执行可能插入的组件（`SeedC`）或它可能 spawn 的组件可能提供这个键的 fiber。插入只允许 `SeedC` 中的组件；撤除、重启、复位只允许作用于不在波及集外的 fiber。结论与 `reach_L1` 相同：波及集外的 fiber 记录、target 不变，没有生命周期规则可用（`outside_frozen_multi`；落定起点的形式 `reach_L1_multi`）。起点不落定时，把起点上不落定的 fiber 也放进种子即可（`reach_L1_unsettled`；落定与否可判定，`settled_fiber_dec`），这就是第 3.4 节"取所有在途输入的波及集之并"：在途输入留下的不落定 fiber 就是它们的种子。不变式 `MInv` 照 `RInv`，只改一条：执行中新建的 fiber 经 spawn 来自起点上波及集内的 fiber，或来自 `SeedC` 中的组件；插入的组件可能提供的键，只喂给种子里的 fiber。中途的反应没有并进来，反应由 `ReachReact.v` 单独处理；两者合并是机械的，未做。
+- **L1 含中途输入、起点不落定**，`theories/ReachMulti.v`。执行中可以在任何时刻施加插入、撤除、强制重启、复位（`MRun`），起点也不必落定。波及集仍是 `ConeN`，在起点上计算，种子放大为 `SeedM`：输入作用的 fiber（`Seed`），以及起点上依赖某个键、而执行可能插入的组件（`SeedC`）或它可能 spawn 的组件可能提供这个键的 fiber。插入只允许 `SeedC` 中的组件；撤除、重启、复位只允许作用于不在波及集外的 fiber。结论与 `reach_L1` 相同：波及集外的 fiber 记录、target 不变，没有生命周期规则可用（`outside_frozen_multi`；落定起点的形式 `reach_L1_multi`）。起点不落定时，把起点上不落定的 fiber 也放进种子即可（`reach_L1_unsettled`；落定与否可判定，`settled_fiber_dec`），这就是第 3.4 节"取所有在途输入的波及集之并"：在途输入留下的不落定 fiber 就是它们的种子。不变式 `MInv` 照 `RInv`，只改一条：执行中新建的 fiber 经 spawn 来自起点上波及集内的 fiber，或来自 `SeedC` 中的组件；插入的组件可能提供的键，只喂给种子里的 fiber。中途的反应由 `ReachReact.v` 单独处理，两者合在一个执行里见下一条。
 
-还没有做的：中途输入与反应合在一个执行里、L4 在含反应的执行上的版本、L3 的数值界、L4 的含 spawn 版本（单输入与存在形式都要求无 spawn）。多输入下 L4 对所有调度不成立（反例已有），存在形式已证。
+- **中途输入与反应合在一个执行里**（2026-12-14），`theories/ReachMR.v`。执行可以在任何时刻插入 `SeedC` 中的组件、撤除或重启或复位不在波及集外的 fiber、在任何 fiber 上发生会触发的反应（`XRun`）。波及集是 `ReachReact.ConeR`，种子放进 `ReachMulti.v` 的那一份：输入作用的 fiber，以及起点上经 spawn 与反应（`FeedsR`）被可能插入的组件喂到的 fiber（`SeedX`）；触发的处理器照 `ReachReact.v` 另加种子。结论同 `ReachReact.v`：波及集外的 fiber 记录只多了反应的 spawn 项（`Grown`），target 不变，没有生命周期规则可用（`outside_frozen_mr`；落定起点 `reach_L1_mr`，不落定起点 `reach_L1_mr_unsettled`）。不变式照 `RRInv`，只改一条：执行中新建的 fiber 经 spawn 与反应来自起点上波及集内的 fiber、触发的处理器或插入的组件（`SrcX`）。
+
+还没有做的：L4 在含反应的执行上的版本、L3 的数值界、L4 的含 spawn 版本（单输入与存在形式都要求无 spawn）。多输入下 L4 对所有调度不成立（反例已有），存在形式已证。
 
 ### 3.3 为什么应当成立
 
