@@ -1,7 +1,12 @@
-(** * Event delivery, E0 and E1 (docs/EVENTS.md, P3)
+(** * Event delivery, E0 to E3 (docs/EVENTS.md, P3)
 
-    Every key is an event bus ([Σ := EventBus nat]): its state is the
-    ordered list of hooks, a hook is a token and a handler index.
+    Every key is an event bus ([Σ := RegBus nat], [EventBus.v]): its
+    state is the ordered list of hooks, a hook is a token and a handler
+    index. Its operations are the registrations [On] and [Prepend] only:
+    emitting is not an operation of a body (E0), and [OnByCallback],
+    whose inverse removes a hook by callback rather than by token, is
+    not an inverse ([EventBus.on_by_callback_not_witnessed]; Cordis now
+    removes by the hook itself).
 
     E0. Emitting adds no rule to the calculus. [emit_labels γ k] reads
     the hooks at [k] in order and, for each, the fiber holding the
@@ -13,11 +18,8 @@
     live registrations ([hook_exact]): no token twice, every hook a
     registration still on some accumulator under the provision bound
     now, and every such registration a hook. A registration is held by
-    one fiber only ([reg_holder_unique]). Two hypotheses on the
-    components: none uses [OnByCallback], whose inverse removes a hook by
-    callback rather than by token ([EventBus.on_by_callback_not_witnessed];
-    Cordis now removes by the hook itself), and every provide starts with
-    no hooks.
+    one fiber only ([reg_holder_unique]). One hypothesis on the
+    components: every provide starts with no hooks.
 
     The invariant [EInv] is [WF], [Recovery.Prov] and [Parts]: tokens
     and pids of operation items are below the counter, tokens are
@@ -36,7 +38,7 @@
 
     E3. [emit_targets_c] is Cordis' rule, every hook still registered
     whatever its fiber's state; [Examples/EmitUnload.v] runs it into an
-    unloading fiber. *)
+    unloading fiber. E4 is [EventsSurv.v]. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Recovery EventBus.
@@ -45,7 +47,7 @@ Import ListNotations.
 
 Section Events.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
-  Local Notation Bus := (EventBus nat Nat.eq_dec).
+  Local Notation Bus := (RegBus nat Nat.eq_dec).
   Context {C : Type} (prog : C -> @Component K Bus C).
 
   Local Notation State := (@State K Bus C).
@@ -112,13 +114,13 @@ Section Events.
   Definition Distinct (γ : State) : Prop :=
     forall x y e e', x <> y -> In e (opsAt γ x) -> In e' (opsAt γ y) -> otok e <> otok e'.
 
-  (** Every item was made by the logged operation, never [OnByCallback]. *)
+  (** Every item was made by the operation logged under its token. *)
   Definition OpLog (γ : State) : Prop :=
     forall x k p t g, In (k, p, t, g) (opsAt γ x) ->
-      exists a, oplog Bus γ t = Some a /\ (forall cb, a <> OnByCallback nat cb) /\
-        exists s s' o, erun nat Nat.eq_dec a t s = Some (s', g, o).
+      exists a, oplog Bus γ t = Some a /\
+        exists s s' o, erun nat Nat.eq_dec (rop nat a) t s = Some (s', g, o).
 
-  Definition IsReg (a : EOp nat) (i : nat) : Prop := a = On nat i \/ a = Prepend nat i.
+  Definition IsReg (a : ROp nat) (i : nat) : Prop := a = ROn nat i \/ a = RPrepend nat i.
 
   (** A live registration of handler [i] at [k], provision [p], token [t]. *)
   Definition Reg (γ : State) (k : K) (p t i : nat) : Prop :=
@@ -170,11 +172,11 @@ Section Events.
   Qed.
 
   Lemma erun_hooks a t0 s s' g o :
-    erun nat Nat.eq_dec a t0 s = Some (s', g, o) -> (forall cb, a <> OnByCallback nat cb) ->
+    erun nat Nat.eq_dec (rop nat a) t0 s = Some (s', g, o) ->
     (forall t i, In (t, i) s' <-> In (t, i) s \/ (t = t0 /\ IsReg a i)) /\
     (NoDup (map fst s) -> NoDup (map fst s')).
   Proof.
-    intros H Hn; destruct a as [i0|i0| |cb]; cbn in H; [| |injection H as <- <- <-|exfalso; exact (Hn cb eq_refl)].
+    intros H; destruct a as [i0|i0]; cbn in H.
     - destruct (mem nat t0 s) eqn:Hm; [discriminate|]; injection H as <- <- <-.
       split.
       + intros t i; rewrite in_app_iff; cbn; unfold IsReg; split.
@@ -189,24 +191,21 @@ Section Events.
         * intros [[= <- <-]|Hin]; [right; split; [reflexivity|right; reflexivity]|left; exact Hin].
         * intros [Hin|(-> & [E|[= ->]])]; [right; exact Hin|discriminate|left; reflexivity].
       + intros Hnd; cbn; constructor; [exact (mem_false t0 s Hm)|exact Hnd].
-    - split; [|auto]; intros t i; unfold IsReg; split; [auto|].
-      intros [Hin|(_ & [E|E])]; [exact Hin|discriminate|discriminate].
   Qed.
 
-  Lemma erun_inv a t s s' g o i :
-    erun nat Nat.eq_dec a t s = Some (s', g, o) -> IsReg a i -> g = remove_tok nat t.
+  Lemma erun_inv a t s s' g o :
+    erun nat Nat.eq_dec (rop nat a) t s = Some (s', g, o) -> g = remove_tok nat t.
   Proof.
-    intros H [->| ->]; cbn in H; destruct (mem nat t s); try discriminate; injection H as _ <- _; reflexivity.
+    destruct a; cbn; intros H; destruct (mem nat t s); try discriminate; injection H as _ <- _; reflexivity.
   Qed.
 
-  Lemma erun_emit t s s' g o : erun nat Nat.eq_dec (Emit nat) t s = Some (s', g, o) -> g = id.
-  Proof. cbn; intros H; injection H as _ <- _; reflexivity. Qed.
+  Lemma reg_of a : exists i, IsReg a i.
+  Proof. destruct a as [i|i]; exists i; unfold IsReg; auto. Qed.
 
   (** *** An operation *)
   Lemma parts_op (γ γ' : State) x k b a s' g o :
     Parts γ -> binds Bus γ k = Some b -> pid Bus b < next Bus γ ->
-    erun nat Nat.eq_dec a (next Bus γ) (bst Bus b) = Some (s', g, o) ->
-    (forall cb, a <> OnByCallback nat cb) ->
+    erun nat Nat.eq_dec (rop nat a) (next Bus γ) (bst Bus b) = Some (s', g, o) ->
     (forall k', binds Bus γ' k' =
        if keqb k' k then Some (mkBinding Bus (pid Bus b) (owner Bus b) s') else binds Bus γ k') ->
     oplog Bus γ' (next Bus γ) = Some a ->
@@ -216,7 +215,7 @@ Section Events.
     (forall y, y <> x -> opsAt γ' y = opsAt γ y) ->
     Parts γ'.
   Proof.
-    intros (Hlt & Hnd & Hd & Hl & He) Hb Hpb Hrun Hno Fb Fo0 Fo Fn Fx Fy.
+    intros (Hlt & Hnd & Hd & Hl & He) Hb Hpb Hrun Fb Fo0 Fo Fn Fx Fy.
     assert (Hat : forall y e, In e (opsAt γ' y) -> In e (opsAt γ y) \/ (y = x /\ e = (k, pid Bus b, next Bus γ, g))).
     { intros y e Hin; destruct (Nat.eq_dec y x) as [->|Hne].
       - rewrite Fx in Hin; destruct Hin as [<-|Hin]; [right; auto|left; exact Hin].
@@ -250,13 +249,13 @@ Section Events.
       destruct (Hat y _ Hin) as [Hin0|(-> & E)].
       + destruct (Hl y k' p t g' Hin0) as (a' & Ho & Hrest); exists a'; split; [|exact Hrest].
         rewrite Fo; [exact Ho|exact (proj1 (Hlt y _ Hin0))].
-      + injection E as -> -> -> ->; exists a; split; [exact Fo0|split; [exact Hno|eauto]].
+      + injection E as -> -> -> ->; exists a; split; [exact Fo0|eauto].
     - intros k' b' Hb'; rewrite Fb in Hb'.
       destruct (keqb k' k) eqn:Ek.
       + unfold keqb in Ek; destruct (K_eq_dec k' k) as [->|]; [|discriminate].
         injection Hb' as <-; cbn [pid bst].
         destruct (He k b Hb) as (H1 & H2 & H3).
-        destruct (erun_hooks a (next Bus γ) (bst Bus b) s' g o Hrun Hno) as (Hs & Hnd').
+        destruct (erun_hooks a (next Bus γ) (bst Bus b) s' g o Hrun) as (Hs & Hnd').
         split; [exact (Hnd' H1)|split].
         * intros t i Hin; apply Rg; apply Hs in Hin as [Hin|(-> & Hr)]; [left; exact (H2 t i Hin)|].
           right; auto.
@@ -385,18 +384,11 @@ Section Events.
       + apply (Keep k b' Hb'); [rewrite <- Ek; exact Hb'|intros _; exact (Hnp b' ltac:(rewrite <- Ek; exact Hb'))].
       + rewrite Ek in Hb'; injection Hb' as <-; cbn [pid bst].
         destruct (He k b Hb) as (H1 & H2 & H3); rewrite Hpb in H2, H3.
-        destruct (Hl x k p t0 g Hhead) as (a & Ho & Hno & s0 & s1 & o & Hrun).
-        destruct a as [i0|i0| |cb]; [| | |exfalso; exact (Hno cb eq_refl)].
-        1, 2: assert (Hg : g = remove_tok nat t0)
-                by (apply (erun_inv _ t0 s0 s1 g o i0 Hrun); unfold IsReg; auto);
-              subst g; split; [exact (remove_tok_nodup t0 _ H1)|split];
-              [ intros t i Hin; apply remove_tok_in in Hin as (Hin & Ht); apply Rg; split; [exact (H2 t i Hin)|exact Ht]
-              | intros t i Hr; apply Rg in Hr as (Hr & Ht); apply remove_tok_in; split; [exact (H3 t i Hr)|exact Ht] ].
-        rewrite (erun_emit t0 s0 s1 g o Hrun); unfold id; split; [exact H1|split].
-        * intros t i Hin; apply Rg; split; [exact (H2 t i Hin)|intros ->].
-          destruct (Hhk k b i Hb Hin) as (_ & _ & a' & Ho' & Hr').
-          rewrite Ho in Ho'; injection Ho' as <-; destruct Hr'; discriminate.
-        * intros t i Hr; apply Rg in Hr as (Hr & _); exact (H3 t i Hr).
+        destruct (Hl x k p t0 g Hhead) as (a & Ho & s0 & s1 & o & Hrun).
+        pose proof (erun_inv a t0 s0 s1 g o Hrun); subst g.
+        split; [exact (remove_tok_nodup t0 _ H1)|split].
+        * intros t i Hin; apply remove_tok_in in Hin as (Hin & Ht); apply Rg; split; [exact (H2 t i Hin)|exact Ht].
+        * intros t i Hr; apply Rg in Hr as (Hr & Ht); apply remove_tok_in; split; [exact (H3 t i Hr)|exact Ht].
   Qed.
 
   (** *** Undoing a provide *)
@@ -430,7 +422,6 @@ Section Events.
   Proof. unfold opsAt; rewrite fibers_set_life; destruct (Nat.eqb y n); reflexivity. Qed.
 
   Section Step.
-    Hypothesis HNoOBC : forall c k cb κ, Sub Bus (@POp K Bus C k (OnByCallback nat cb) κ) (body Bus (prog c)) -> False.
     Hypothesis HEmpty : forall c k s P, Sub Bus (@PProvide K Bus C k s P) (body Bus (prog c)) -> s = [].
 
     Lemma parts_step (γ γ' : State) ℓ :
@@ -462,7 +453,6 @@ Section Events.
         apply Nat.eqb_eq in Heqb0; subst n0.
         pose proof (proj1 (pv_fib _ _ _ PV n f Heqo) _ _ _ Heql) as Hsub.
         apply (parts_op γ _ n k b a s s0 o P Heqo1 (wf_pids _ _ _ _ W k b Heqo1) Heqo2).
-        + intros cb E; subst a; exact (HNoOBC _ k cb κ Hsub).
         + intros k'; reflexivity.
         + cbn; rewrite Nat.eqb_refl; reflexivity.
         + intros t Ht; cbn; destruct (Nat.eqb_spec t (next Bus γ)); [lia|reflexivity].

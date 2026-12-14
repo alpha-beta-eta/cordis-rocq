@@ -198,4 +198,79 @@ Section EventBus.
     destruct (cb_eq_dec cb cb) as [_|]; [|contradiction].
     injection H as H; exact (Nat.neq_succ_diag_l t (eq_sym H)).
   Qed.
+  (** ** The registration bus
+
+      The same hooks and the same registrations, without [Emit] and
+      [OnByCallback]: a bus whose operations are only [On] and [Prepend].
+      This is the service [Events] uses, where emitting is not an operation
+      of a body but a list of reactions. Every operation is well behaved,
+      yields the same inverse whatever the state, and any two with distinct
+      tokens are revert-independent: what [ReactSurv.react_survival] asks of
+      the service. Token irrelevance and commutation, which
+      [ReactConf.react_agree] asks as well, fail. *)
+  Inductive ROp : Type :=
+  | ROn (cb : Cb)
+  | RPrepend (cb : Cb).
+
+  Definition rop (a : ROp) : EOp := match a with ROn cb => On cb | RPrepend cb => Prepend cb end.
+
+  Definition RegBus : Service := {|
+    St := ESt; st_eq := eq; st_eq_equiv := eq_equivalence;
+    Op := ROp; Out := list Cb; run a := erun (rop a)
+  |}.
+
+  Lemma rop_reg a : is_reg (rop a).
+  Proof. destruct a; exact I. Qed.
+
+  Theorem regbus_well_behaved a t : WellBehaved (Σ := RegBus) a t.
+  Proof.
+    destruct (eventbus_well_behaved (rop a) t ltac:(destruct a; exact I)) as [W R I].
+    split; [exact W|exact R|exact I].
+  Qed.
+
+  Lemma regbus_yields a t g : yields (Σ := RegBus) a t g -> g = remove_tok t.
+  Proof. intros (s & s' & o & H); exact (reg_yields (rop a) t g (rop_reg a) (ex_intro _ s (ex_intro _ s' (ex_intro _ o H)))). Qed.
+
+  (** The inverse is removing the token, whatever the state. *)
+  Theorem regbus_inv_uniform a t s1 s2 s1' s2' g1 g2 o1 o2 :
+    @run RegBus a t s1 = Some (s1', g1, o1) -> @run RegBus a t s2 = Some (s2', g2, o2) ->
+    fun_eq (Σ := RegBus) g1 g2.
+  Proof.
+    intros H1 H2.
+    rewrite (regbus_yields a t g1 (ex_intro _ s1 (ex_intro _ s1' (ex_intro _ o1 H1)))),
+            (regbus_yields a t g2 (ex_intro _ s2 (ex_intro _ s2' (ex_intro _ o2 H2)))).
+    intros x; reflexivity.
+  Qed.
+
+  Theorem regbus_revert_indep a t1 b t2 : t1 <> t2 -> RevertIndep (Σ := RegBus) a t1 b t2.
+  Proof.
+    intros Hne g Hg; destruct (reg_revert_indep (rop a) t1 (rop b) t2 (rop_reg a) (rop_reg b) Hne g Hg) as [H1 H2].
+    split; [exact H1|].
+    intros h x Hh; exact (H2 h x Hh).
+  Qed.
+
+  (** Theorem B's condition on co-provision pairs, for every pair. *)
+  Theorem regbus_shifted a ta b tb g : ta <> tb -> yields (Σ := RegBus) a ta g ->
+    forall x, shifted_ok (Σ := RegBus) g (@run RegBus b tb x) (@run RegBus b tb (g x)).
+  Proof.
+    intros Hne Hg x; apply shifted_ok_of; exact (proj1 (regbus_revert_indep a ta b tb Hne g Hg) x).
+  Qed.
+
+  (** The token is seen: registering under two tokens leaves two states. *)
+  Theorem regbus_token_relevant cb t t' : t <> t' ->
+    exists s s1 s2 g1 g2 o1 o2,
+      @run RegBus (ROn cb) t s = Some (s1, g1, o1) /\ @run RegBus (ROn cb) t' s = Some (s2, g2, o2) /\ s1 <> s2.
+  Proof.
+    intros Hne; exists [], [(t, cb)], [(t', cb)], (remove_tok t), (remove_tok t'), [], []; split; [reflexivity|split; [reflexivity|]].
+    intros [=]; contradiction.
+  Qed.
+
+  Theorem regbus_not_commute cb1 cb2 t1 t2 :
+    t1 <> t2 -> ~ Commute (Σ := RegBus) (ROn cb1) t1 (ROn cb2) t2.
+  Proof.
+    intros Hne H; specialize (H []); unfold seq2 in H; cbn in H.
+    rewrite (proj2 (Nat.eqb_neq t1 t2) Hne),
+            (proj2 (Nat.eqb_neq t2 t1)) in H by congruence; cbn in H.
+    destruct H as [H _]; cbn in H; congruence.
+  Qed.
 End EventBus.

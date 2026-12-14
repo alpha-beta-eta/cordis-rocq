@@ -15,14 +15,14 @@ From Cordis Require Import Prelude Service Calculus EventBus Events.
 Import ListNotations.
 
 Inductive Comp := CB | CA | CE.
-Local Notation Bus := (EventBus nat Nat.eq_dec).
+Local Notation Bus := (RegBus nat Nat.eq_dec).
 
 Definition empty : St Bus := [].
 
 Definition prog (c : Comp) : @Component nat Bus Comp :=
   match c with
   | CB => {| deps := []; provs := [0]; body := PProvide 0 empty PDone; reacts := [] |}
-  | CA => {| deps := [0]; provs := [1]; body := POp 0 (On nat 0 : Op Bus) (fun _ => PProvide 1 empty PDone); reacts := [CE] |}
+  | CA => {| deps := [0]; provs := [1]; body := POp 0 (ROn nat 0 : Op Bus) (fun _ => PProvide 1 empty PDone); reacts := [CE] |}
   | CE => {| deps := [1]; provs := []; body := PDone; reacts := [] |}
   end.
 

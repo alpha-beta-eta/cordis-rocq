@@ -1,6 +1,6 @@
 # P3 事件投递：建模文档
 
-本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：E0–E3 已证（[theories/Events.v](../theories/Events.v)、[theories/Examples/EmitUnload.v](../theories/Examples/EmitUnload.v)，见第 8 节）；E4（与定理 A、B 的连接）、E5（两段式分发）还没做。
+本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：E0–E4 已证（[theories/Events.v](../theories/Events.v)、[theories/Examples/EmitUnload.v](../theories/Examples/EmitUnload.v)、[theories/EventsSurv.v](../theories/EventsSurv.v)，见第 8 节）：定理 B 对总线成立而定理 A 用不上；E5（两段式分发）还没做。
 
 ## 1. 主张
 
@@ -95,6 +95,7 @@ emit_labels γ e : list Label
 - 含发出的执行就是含 `O-React` 的执行，定理 A 给出：两次以静止、无失败结束的执行，若留下相同的根和每个规范名下相同的存活反应，就在改名下一致。
 - 定理 B 给出：哪些发出触发的反应能留到终点。
 - 加上 5.2，可以把"存活反应"换成"发出时有效的登记"来陈述：同样的发出序列，若每次发出时各 fiber 的有效登记与 Active 状态在两次执行里对应，终态一致。这一条要先证 5.1、5.2，再看定理 A 的 `RxMatch` 能否由它推出。
+- 实际结果（第 8 节 E4）：定理 A 的两条服务前提对事件总线都不成立，上面第一、三条都推不出来；定理 B 成立。
 
 ## 6. 对 Cordis 的建议
 
@@ -111,20 +112,20 @@ emit_labels γ e : list Label
 | E1 | `HookExact` 及每步保持，含令牌小于计数器 | E0、`EventBus.v`、`Preservation` | 400–600 行 |
 | E2 | 恰好一次（5.2）、只送给 Active（5.3 前半） | E1 | 200 行 |
 | E3 | Cordis 行为的反例（5.3 后半），实例用 `vm_compute` 核对 | E0 | 150 行 |
-| E4 | 与定理 A、B 的连接（5.4） | E2、`ReactConf`、`ReactSurv` | 未估 |
+| E4 | 与定理 A、B 的连接（5.4） | E2、`ReactConf`、`ReactSurv` | 实际约 200 行（含 `RegBus`） |
 | E5 | 两段式分发（4.2） | 改 `State` | 大，暂不做 |
 
 难点集中在 E1：服务是一般的 `Service`，登记的逆要从 `reg_yields` 一路带到卸载时的 `undo_step`，令牌的新鲜性要从计数器的不变式读出来。E0、E2、E3 都不大。
 
 ## 8. 进展
 
-**E0、E1（2026-12-14）。** [theories/Events.v](../theories/Events.v)，555 行。
+**E0、E1（2026-12-14）。** [theories/Events.v](../theories/Events.v)，555 行。下面记的是当时的样子；E4 把总线换成了只有登记的服务，见 E4 一段。
 
 - **E0。** `holder`、`deliver`、`emit_labels`、`EmitStep` 按 4.1 节定义，`Σ := EventBus nat`。
 - **E1。** `hook_exact`：每个可达状态里，每个事件键上的 hook 列表恰是它的有效登记，令牌互不相同，每个 hook 都是某个累加器上、在当前绑定的 pid 下的一条登记，反过来每条这样的登记都是一个 hook。`reg_holder_unique`：一条登记只由一个 fiber 持有。
 - **两条前提**，都是对组件体的：不用 `OnByCallback`；每次 provide 的初始 hook 列表为空。以 `Recovery.Sub` 陈述（组件体的子程序里没有这样的操作或 provide），处理器也是组件，同样受约束。
 - **不变式** `EInv` 是 `WF`、`Recovery.Prov` 加上 `Parts`：操作项的令牌与 pid 小于计数器，令牌在一个累加器内、在不同 fiber 之间都互不相同，每个操作项都是它令牌下记录的操作做出来的（`OpLog`，借幽灵记录 `oplog` 知道一个 `UOp` 是登记还是 `Emit`），以及 `HookExact`。
-- **证法。** 每一步归到五种情形之一：不碰绑定、记录与操作项（`parts_frame`），一次操作（`parts_op`），一次 provide（`parts_prov`），撤销一次操作（`parts_undo_op`），撤销一次 provide（`parts_undo_prov`）。每种情形一条引理，`parts_step` 只负责把演算的每一步分到对应情形。与 5.1 节的预想不同，没有另证"令牌小于计数器"，`Recovery.Prov` 已经有，而且不要求任何服务假设；`StateInv.SInv` 有更强的描述，但要求同一键上的操作两两可交换，事件总线上的两次登记不可交换（`on_not_commute`），所以没有用它。
+- **证法。** 每一步归到五种情形之一：不碰绑定、记录与操作项（`parts_frame`），一次操作（`parts_op`），一次 provide（`parts_prov`），撤销一次操作（`parts_undo_op`），撤销一次 provide（`parts_undo_prov`）。每种情形一条引理，`parts_step` 只负责把演算的每一步分到对应情形。与 5.1 节的预想不同，没有另证"令牌小于计数器"，`Recovery.Prov` 已经有，而且不要求任何服务假设；`StateInv.SInv` 有更强的描述，但要求同一键上的操作两两可交换，事件总线上的两次登记不可交换（`on_not_commute`），所以没有用它。（这条理由不对：`SInv` 要的是可撤销独立，不要求可交换，见 E4。）
 
 **E2、E3（2026-12-14）。**
 
@@ -133,4 +134,12 @@ emit_labels γ e : list Label
 - **E3，Cordis 的行为。** `emit_targets_c` 照 Cordis 的分发：凡是还登记着的 hook 都调用，不看 fiber 的状态。`Examples/EmitUnload.v` 的 `cordis_delivers_unloading` 走 5.3 节的实例：B 提供总线键，A 依赖它、登记处理器、提供另一个键给 E；强制重启 A 以后 A 在卸载，但 E 还装着，守卫 `held` 不让 A 撤销任何一项（`LUndo` 走不了），它的 hook 还在。这时 `emit_targets_c` 送给 A，`emit_labels` 什么都不送。整条执行用 `vm_compute` 核对。
 - **与 5.2 节的出入。** 原设想按"出现次数"陈述，但标签的相等要求组件类型可判定，于是改成上面"存在一张表"的形式，它同时给出了顺序。
 
-下一步是 E4：把定理 A 的 `RxMatch` 换成"发出时的有效登记"来陈述，见 5.4 节。
+**E4（2026-12-14）。** [theories/EventsSurv.v](../theories/EventsSurv.v)，129 行；另在 [EventBus.v](../theories/Services/EventBus.v) 加了登记总线 `RegBus`。
+
+- **换服务。** 定理 A、B 对服务的前提（良好行为、逆与状态无关）都是对服务的*每个*操作陈述的，不只是组件体里出现的。`OnByCallback` 的逆不是逆（`on_by_callback_not_witnessed`），所以完整的 `EventBus` 上这两条前提就不成立，无论程序怎么写。发出本来就不是组件体的操作（4.1 节），于是 `Events.v` 改用 `RegBus`：hook 与登记都一样，操作只有 `ROn`、`RPrepend`。E1 的第一条前提（不用 `OnByCallback`）因此并进了服务的类型，`OpLog` 也不再需要区分登记与 `Emit`；E1–E3 的结论不变。
+- **定理 B 成立。** 对 `RegBus`，三条服务前提都无条件成立：`regbus_well_behaved`；`regbus_inv_uniform`，逆总是去掉自己的令牌；`regbus_shifted`，任意两次令牌不同的登记可撤销独立，所以不必看是不是共同提供者对。于是 `bus_sinv_run`：状态不变式 `SInv` 沿任何执行成立；`bus_react_survival`：`react_survival` 对总线不再要求服务的任何东西，剩下的只是对组件表的前提（有界、秩、provide 都会完成）与上游落定 `Up`。
+- **定理 A 用不上。** 它要求令牌不可见（HTI），而 `bus_not_token_irrelevant`：用令牌 0 和 1 各登记一次，得到两个不同的状态；它要求共同提供者对的操作可交换，而 `regbus_not_commute`：两次 `ROn` 的顺序看得见。这不是证法的缺口：hook 列表的顺序本来就是分发的顺序，两次执行登记的顺序不同，终态就真的不同。所以 5.4 节的第一、三条要另起炉灶，要么按 hook 的多重集陈述（忘掉顺序与令牌），要么只比较分发的结果；这里没有做。
+- **发出的反应能否留下。** `emit_survival`：从可达状态在键 `k` 上发出，`emit_labels` 依次是 `pre`、`O-React n i`、`post`。若 `n` 反应时上游已落定（`Up`），那么此后经 `post` 再接 `ls` 到达静止，子 fiber 留下当且仅当 `ls` 里没有标签击中它（`Hit`：处置或重启它的上游，或处置子 fiber 本身）。发出的其余部分永远不会击中它，因为 `emit_labels` 只有反应（`emit_labels_react`）。
+- **没做的。** `Up` 仍是前提：在静止状态下，Active 的反应者的上游是否都 Active 且视图等于目标，需要一条"静止即落定"的引理，`ClosureProj` 有一个按组件集合的版本（`USettled`），还没有接上。
+
+下一步可以是 5.4 节第一条的多重集版本，或者 E5。
