@@ -47,7 +47,9 @@ of dsh plugins; plugins' business logic is out of scope.
   currency at activation and once settled, are in `theories/Glitch.v`; `theories/GlitchTVC.v` adds that every
   life, aborted ones included, reads a single version of each key it depends on, and `theories/GlitchFresh.v`
   that after one input a fiber begins and activates only against an upstream that is current; `theories/GlitchSerial.v`
-  shows every life serializes at its begin: it reads a committed snapshot and keeps it, none withdrawn, while installed. The rest is design.
+  shows every life serializes at its begin: it reads a committed snapshot and keeps it, none withdrawn, while installed;
+  `theories/GlitchCut.v` that each input cuts over at a single point, before which every read of the fiber it acts on is old
+  and after which every read is new, so ordering inputs by cut-over gives a serial order every episode sees a prefix of. The rest is design.
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
   which the core never imports): optional dependencies (formalized: rules, correspondence with the
   core, safety, no deadlock, recovery, termination, confluence with spawn and under orchestration), orchestrator obligations (with supervisors as a kind of orchestrator) and intersection lifetimes (formalized).
