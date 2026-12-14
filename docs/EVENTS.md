@@ -1,6 +1,6 @@
 # P3 事件投递：建模文档
 
-本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：只有设计，还没有证明。
+本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：E0、E1 已证（[theories/Events.v](../theories/Events.v)，见第 8 节），其余只有设计。
 
 ## 1. 主张
 
@@ -115,3 +115,15 @@ emit_labels γ e : list Label
 | E5 | 两段式分发（4.2） | 改 `State` | 大，暂不做 |
 
 难点集中在 E1：服务是一般的 `Service`，登记的逆要从 `reg_yields` 一路带到卸载时的 `undo_step`，令牌的新鲜性要从计数器的不变式读出来。E0、E2、E3 都不大。
+
+## 8. 进展
+
+**E0、E1（2026-12-14）。** [theories/Events.v](../theories/Events.v)，555 行。
+
+- **E0。** `holder`、`deliver`、`emit_labels`、`EmitStep` 按 4.1 节定义，`Σ := EventBus nat`。
+- **E1。** `hook_exact`：每个可达状态里，每个事件键上的 hook 列表恰是它的有效登记，令牌互不相同，每个 hook 都是某个累加器上、在当前绑定的 pid 下的一条登记，反过来每条这样的登记都是一个 hook。`reg_holder_unique`：一条登记只由一个 fiber 持有。
+- **两条前提**，都是对组件体的：不用 `OnByCallback`；每次 provide 的初始 hook 列表为空。以 `Recovery.Sub` 陈述（组件体的子程序里没有这样的操作或 provide），处理器也是组件，同样受约束。
+- **不变式** `EInv` 是 `WF`、`Recovery.Prov` 加上 `Parts`：操作项的令牌与 pid 小于计数器，令牌在一个累加器内、在不同 fiber 之间都互不相同，每个操作项都是它令牌下记录的操作做出来的（`OpLog`，借幽灵记录 `oplog` 知道一个 `UOp` 是登记还是 `Emit`），以及 `HookExact`。
+- **证法。** 每一步归到五种情形之一：不碰绑定、记录与操作项（`parts_frame`），一次操作（`parts_op`），一次 provide（`parts_prov`），撤销一次操作（`parts_undo_op`），撤销一次 provide（`parts_undo_prov`）。每种情形一条引理，`parts_step` 只负责把演算的每一步分到对应情形。与 5.1 节的预想不同，没有另证"令牌小于计数器"，`Recovery.Prov` 已经有，而且不要求任何服务假设；`StateInv.SInv` 有更强的描述，但要求同一键上的操作两两可交换，事件总线上的两次登记不可交换（`on_not_commute`），所以没有用它。
+
+下一步是 E2（恰好一次、只送给 Active）与 E3（Cordis 行为的反例）。
