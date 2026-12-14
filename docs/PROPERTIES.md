@@ -251,7 +251,7 @@ P2a 才是用户关心的那条："插件跑完一遍启动代码、开始对外
   - `fresh_of`：在每个 Active fiber 的目标都等于视图的状态里（`ActCur`），键都可见的视图就是 fresh 的。这是 `Glitch.settled_current` 把"落定"放宽成 `ActCur`。
   - 在落定状态上施加一个输入以后，在 `ReachOnce.v` 的假设下（体有界、有秩、没有 spawn），生命周期执行的每个状态都在下行段或上行段（`phase_run`）。凡是有 fiber 开始加载，`ActCur` 都成立：上行段由 `UInv` 给出；下行段里只有输入所在的 fiber 能开始（`begin_n0`），那时别的都没在动（`no_down`）。
   - `fresh_begin`、`fresh_done`：fiber 开始加载与激活时，所依据的视图都是 fresh 的。
-  - 多输入时不成立，`ReachTwice.v` 的调度就是反例（A 组精读 p2_consistency.md 第 6 节）；有 spawn 时 L4 本身就预计不成立，这里沿用 `ReachOnce` 不含 spawn 的假设。
+  - 多输入时不成立，`ReachTwice.v` 的调度就是反例（A 组精读 p2_consistency.md 第 6 节）；有 spawn 时 L4 只在耐心的调度下成立（LOCALITY 第 3.2 节的 `ReachPatient.v`），这里沿用 `ReachOnce` 不含 spawn 的假设，没有把 Fresh 推广到耐心的调度。
 
 - **P2s 事务粒度：每段生命在开始加载处串行化（2026-12-14）。** [theories/GlitchSerial.v](../theories/GlitchSerial.v)。把一段生命看成事务：它读的是视图和依赖键上的操作，到 Active 算提交，卸载算中止。opacity 要求每个事务，不论提交、中止还是仍在进行，读到的都是某个串行历史上的同一个点。这里的串行化点是这段生命的 `L-Begin`。
   - `episode_serial` 的前一半：`L-Begin n` 那一步的视图就是目标，其中每个键都在记下的 pid 下可见，也就是读到的每个 provide 都已提交（拥有者 Active）且没有撤回。

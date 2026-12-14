@@ -1,6 +1,6 @@
 # 波及范围：论文与形式化共同的缺口
 
-本文说明原始论文（arXiv:2608.25512v1，转写见博客仓库 `source/cordis_paper.rkt`）和本仓库的形式化共同缺的一类性质：**一次改动、一个坏插件，影响只到它波及的那一部分系统为止**。论文把这类性质当作动机和案例研究的结论，元理论里却没有对应的定理；我们的四层汇总定理（安全、活性、恢复、合流）也没有。本文先对照论文的主张与定理，再列出形式化已有的零散结果，然后给出三组待证的陈述和建议的次序，最后（第 8 节）对照 11-25 的调研报告：那里已经发现了这个缺口的一半（构建系统的最小性"无对应定理"），当时没有往下做。只是设计，还没有任何证明。
+本文说明原始论文（arXiv:2608.25512v1，转写见博客仓库 `source/cordis_paper.rkt`）和本仓库的形式化共同缺的一类性质：**一次改动、一个坏插件，影响只到它波及的那一部分系统为止**。论文把这类性质当作动机和案例研究的结论，元理论里却没有对应的定理；我们的四层汇总定理（安全、活性、恢复、合流）也没有。本文先对照论文的主张与定理，再列出形式化已有的零散结果，然后给出三组待证的陈述和建议的次序，最后（第 8 节）对照 11-25 的调研报告：那里已经发现了这个缺口的一半（构建系统的最小性"无对应定理"），当时没有往下做。本文起初只是设计；状态截至 2026-12-14：第 7 节表里的各步都已证，各节末有说明，剩下的只有 L3 的数值界（第 3.2 节说明了难处）。
 
 ## 0. 术语：不是论文的"局部 / 全局"
 
@@ -144,13 +144,16 @@ L2、L3、L5 随后也已证，不用公理，形式与上面的陈述有出入�
 - **含 spawn 时按秩调度也不成立**，`ReachSpawn.v` 的 `twice_rank`。X 提供 x 并 spawn 一个 P，P 提供 k，D 依赖 k，R 依赖 x，秩依次为 0、1、2、3。落定的起点里 X、它的子 P、R 都 Active；两个输入：插入 D，强制重启 X。X 在卸载，但 R 还解析着 x，守卫拦住了 X，它一步也走不了；P 还 Active、可见，于是秩比 R 低的 D 先开始。R 离开以后 X 退役 P，D 离开，X 重新加载、spawn 新的 P，D 第二次开始。执行的每一步都是有步可走的 fiber 中秩最低的那个走的（`lowrunb` 逐步计算验证）。缺口是被拦住的父：它此刻没有步，却会在之后拿走一个秩比正在开始的 fiber 还低的子。所以 `ReachRank.v` 的两个前提（组件体不 spawn、起点没有 spawn 项）都用得上。
 - **反应作为输入**，`theories/ReachOnce.v` 的 `reach_L4_react`，无 spawn（处理器也是组件，同样不 spawn）。从落定的 γ₀ 出发发生一个反应，此后任何一段生命周期执行中，每个 fiber 名至多 `L-Begin` 一次。反应新建的子 fiber 就是输入作用的 n₀；做反应的 fiber 只在撤销列表上多了一项 spawn，视图、活跃与否都不变，所以所有 fiber 的可见绑定与 target 都不变，起点满足下行段的不变式（`dinv_react`），之后照搬 `reach_L4` 的计数。执行中途再发生反应，就是多个输入在途，L4 对所有调度不成立的理由与 `ReachTwice.v` 相同；存在形式（`reach_L4_exists`）本来就不限起点之前有过什么反应。
 - **含 spawn 时单输入也不成立**（2026-12-14），`theories/ReachSpawn.v` 的 `twice`，满足 `reach_L4` 除无 spawn 之外的全部前提（`spawn_hyps`）。五个组件：A 依次 spawn G 和 P，然后失败；G 提供 j；Y 依赖 j，spawn 一个 P；P 提供 k；D 依赖 k。落定的 γ₀ 中只有 Y 和 D，都在等（没有谁提供 j 或 k）。输入是插入 A。A spawn 出 G、P，两者加载完，D 对着 P 开始，Y 对着 G 开始。A 随后失败，回卷时先退役 P：D 离开，P 卸载后被移除。G 还没退役，Y 仍对着它加载；P 已经不在，Y spawn 新的 P 不再冲突，新 P 加载完，D 第二次开始。原先猜测的形状是"两个组件都可能 spawn 同一个键的提供者"，这里就是 A 与 Y。
-- 这说明 `ReachOnce` 上行段的论证缺的是什么：无 spawn 时，加载中的 fiber 失败不会拿走任何可见的东西，因为它的提供要到 Active 才可见；有了 spawn，它的子 fiber 可以在它加载期间就 Active，它一回卷，可见绑定就少了。按规范名（`SpawnConf.CN`）计数也救不了，D 是顶层 fiber。要恢复 L4，需要排除"有已加载子 fiber 的加载中 fiber 回卷"，例如要求执行中没有加载失败；这个条件下的证明要把 `ReachOnce` 两段的不变式都改成允许 spawn，没有做。
+- 这说明 `ReachOnce` 上行段的论证缺的是什么：无 spawn 时，加载中的 fiber 失败不会拿走任何可见的东西，因为它的提供要到 Active 才可见；有了 spawn，它的子 fiber 可以在它加载期间就 Active，它一回卷，可见绑定就少了。按规范名（`SpawnConf.CN`）计数也救不了，D 是顶层 fiber。要恢复 L4，需要排除"有已加载子 fiber 的加载中 fiber 回卷"，例如要求执行中没有加载失败；这个条件下的证明要把 `ReachOnce` 两段的不变式都改成允许 spawn，没有做。另一条路是限制调度，见下一条。
+- **含 spawn 时，耐心的调度下 L4 成立**（2026-12-14），`theories/ReachPatient.v` 的 `reach_L4_patient`。称一段执行是耐心的（`Patient`），如果它只在没有别的生命周期步可走时才 `L-Begin`。从任何满足 `TInv` 的状态出发，不论有多少输入在途、之前有过什么反应，每段耐心的生命周期执行里每个 fiber 名至多开始一次，组件体可以 spawn。上面两个反例都不耐心：`twice` 里 D 开始时 A 还在加载；`twice_rank` 里 D 开始时 R 还能 `L-Leave`。
+  证明只用一个不变式 `PInv`：Active 与 Loading 的 fiber 的 target 等于视图；Unloading 的 fiber 都是失败后在回卷（带错误）；加载中或卸载中的 fiber 持有的子 fiber，若还在，都是 Inactive（`Kids`）。耐心的执行开始一个 fiber 时，没有别的生命周期步可走，由 `Progress.down_stuck`，没有 fiber 在加载或卸载，Active 的都与 target 一致，`PInv` 成立（`stuck_pinv`）。此后这个 fiber 加载期间一直有自己的步可走，所以谁也不能开始，它 spawn 出的子 fiber 只能空闲着；它若失败，回卷时撤除的也只是这些空闲的子。于是没有 Active 的 fiber 被撤除，可见的绑定不会减少（`vis_keep`），target 等于视图一直保持，开始过的 fiber 不会回到可开始的 `Inactive None`，也不会以同名重新出现（新 fiber 的名字不小于 `next`，`Avail`）。
+  反过来，耐心的执行总能走到静止（`patient_exists`）：有 `L-Begin` 以外的步就走它，否则走一个 `L-Begin`，都没有就是静止，由终止性，这样走有尽头。所以存在形式在含 spawn 时也成立（`reach_L4_exists_spawn`，从任何可达状态出发 `reach_L4_reachable_spawn`）。它比 `ReachExists.v` 的先拆后建更严：那里只要求第一次 `L-Begin` 之前拆完，之后任意；这里每次 `L-Begin` 之前都要求没有别的步。无 spawn 时前者就够了，有 spawn 时后者是必要的，`twice` 就是先拆后建的执行。
 
 - **L1 含中途输入、起点不落定**，`theories/ReachMulti.v`。执行中可以在任何时刻施加插入、撤除、强制重启、复位（`MRun`），起点也不必落定。波及集仍是 `ConeN`，在起点上计算，种子放大为 `SeedM`：输入作用的 fiber（`Seed`），以及起点上依赖某个键、而执行可能插入的组件（`SeedC`）或它可能 spawn 的组件可能提供这个键的 fiber。插入只允许 `SeedC` 中的组件；撤除、重启、复位只允许作用于不在波及集外的 fiber。结论与 `reach_L1` 相同：波及集外的 fiber 记录、target 不变，没有生命周期规则可用（`outside_frozen_multi`；落定起点的形式 `reach_L1_multi`）。起点不落定时，把起点上不落定的 fiber 也放进种子即可（`reach_L1_unsettled`；落定与否可判定，`settled_fiber_dec`），这就是第 3.4 节"取所有在途输入的波及集之并"：在途输入留下的不落定 fiber 就是它们的种子。不变式 `MInv` 照 `RInv`，只改一条：执行中新建的 fiber 经 spawn 来自起点上波及集内的 fiber，或来自 `SeedC` 中的组件；插入的组件可能提供的键，只喂给种子里的 fiber。中途的反应由 `ReachReact.v` 单独处理，两者合在一个执行里见下一条。
 
 - **中途输入与反应合在一个执行里**（2026-12-14），`theories/ReachMR.v`。执行可以在任何时刻插入 `SeedC` 中的组件、撤除或重启或复位不在波及集外的 fiber、在任何 fiber 上发生会触发的反应（`XRun`）。波及集是 `ReachReact.ConeR`，种子放进 `ReachMulti.v` 的那一份：输入作用的 fiber，以及起点上经 spawn 与反应（`FeedsR`）被可能插入的组件喂到的 fiber（`SeedX`）；触发的处理器照 `ReachReact.v` 另加种子。结论同 `ReachReact.v`：波及集外的 fiber 记录只多了反应的 spawn 项（`Grown`），target 不变，没有生命周期规则可用（`outside_frozen_mr`；落定起点 `reach_L1_mr`，不落定起点 `reach_L1_mr_unsettled`）。不变式照 `RRInv`，只改一条：执行中新建的 fiber 经 spawn 与反应来自起点上波及集内的 fiber、触发的处理器或插入的组件（`SrcX`）。
 
-还没有做的：L3 的数值界；L4 含 spawn 的正面版本（对所有调度单输入有反例，按秩调度也有反例，见上；存在形式在含 spawn 时是否成立，没有做）。多输入下 L4 对所有调度不成立（反例已有），存在形式、先拆后建的所有执行、按秩调度都已证；反应作为单个输入时 L4 成立。
+还没有做的：L3 的数值界。L4 的情况：无 spawn 时，单输入对所有调度成立，多输入下对所有调度不成立（反例已有），存在形式、先拆后建的所有执行、按秩调度都已证，反应作为单个输入时也成立；含 spawn 时，单输入对所有调度、按秩调度都有反例，耐心的调度（每次开始前没有别的步）下成立，存在形式也成立。
 
 ### 3.3 为什么应当成立
 
@@ -268,7 +271,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 1 | M0、M1、M2（无 spawn） | `theories/Locality.v`，建在 `Predict.v` 上：**已完成**（第 5 节末） | — |
 | 2 | L1：落定起点、无 `O-React`，含 spawn | `theories/Reach.v`，建在 `Termination.v` 的 `lstep_effects` 上：**已完成**（第 3.2 节末）；中途的编排输入与不落定的起点在 `theories/ReachMulti.v`，**已完成** | 波及集的定义 |
 | 3 | L2、L3、L5 | `theories/ReachState.v`（L2、L3）、`theories/ReachTight.v`（L5）：**已完成**（第 3.2 节末）；L3 只有度量形式，L5 针对实际波及集 | L1 |
-| 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 前半 `theories/ReachOnce.v`：**已完成**（无 spawn，允许失败，第 3.2 节末）；后半：例子在 `theories/ReachTwice.v`，存在形式在 `theories/ReachExists.v`（"先拆后建"，起点可以是任何可达状态），**已完成**；先拆后建的所有执行（`reach_L4_tfirst`）与按秩调度（`theories/ReachRank.v`，即 incremental 课题 D 第 2 条的原提法）也**已完成**；含 spawn 时单输入也有反例（`theories/ReachSpawn.v`） | L1 |
+| 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 前半 `theories/ReachOnce.v`：**已完成**（无 spawn，允许失败，第 3.2 节末）；后半：例子在 `theories/ReachTwice.v`，存在形式在 `theories/ReachExists.v`（"先拆后建"，起点可以是任何可达状态），**已完成**；先拆后建的所有执行（`reach_L4_tfirst`）与按秩调度（`theories/ReachRank.v`，即 incremental 课题 D 第 2 条的原提法）也**已完成**；含 spawn 时单输入、按秩调度都有反例（`theories/ReachSpawn.v`），耐心的调度下成立、存在形式也成立（`theories/ReachPatient.v`），**已完成** | L1 |
 | 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2、L3 在 `theories/ReachStateR.v`，L5 在 `theories/ReachTightR.v`，**已完成**（L3 只对没有发生反应的 fiber）；L4：单个反应作为输入时成立（`ReachOnce.reach_L4_react`），中途的反应算作多个输入 | L1 |
 | 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：活跃部分 `theories/ClosureLoc.v`，服务状态部分 `theories/ClosureProj.v`，**已完成**；陈述改为 `Foot(U) ⊆ U`，U 对 spawn 双向封闭（第 4.2 节末）；终态落定由静止与 Up 上的秩推出（`closure_quiet`） | L1、M2 |
 | 6 | Live-loc | `theories/LiveLoc.v`：**已完成**，第 2、3 层比原陈述窄（第 4.2 节末）：局部无死锁对向上封闭的集合陈述，落定要求 U 两个方向都封闭，在按动作的弱公平下成立 | C-loc |
@@ -309,7 +312,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 本文 | 已有调研 | 状态 |
 |---|---|---|
 | L1 | 最小性的后半句（incremental 3.3）；DSU 的低扰动目标（components-dsu 1.1） | 都只指出没有定理 |
-| L4 | 最小性的前半句；incremental 课题 D 第 2 条 | 单输入、静止起点、无 spawn 的版本已证，对所有调度成立（第 3.2 节）；多输入下对所有调度不成立，有反例（`ReachTwice.v`）；存在形式已证，调度是先拆后建（`ReachExists.v`），先拆后建的所有执行也成立；按秩调度成立（`ReachRank.v`，课题 D 第 2 条）；单个反应作为输入时成立；含 spawn 时单输入也有反例（`ReachSpawn.v`） |
+| L4 | 最小性的前半句；incremental 课题 D 第 2 条 | 单输入、静止起点、无 spawn 的版本已证，对所有调度成立（第 3.2 节）；多输入下对所有调度不成立，有反例（`ReachTwice.v`）；存在形式已证，调度是先拆后建（`ReachExists.v`），先拆后建的所有执行也成立；按秩调度成立（`ReachRank.v`，课题 D 第 2 条）；单个反应作为输入时成立；含 spawn 时单输入与按秩调度都有反例（`ReachSpawn.v`），耐心的调度下成立，存在形式也成立（`ReachPatient.v`） |
 | 波及集的定义 | 提前截断（incremental 课题 C，recheck 1.1） | 核心按 pid；更小的波及集留给冻结读取上的扩展 |
 | 纵向（不在本文） | 局部回卷（incremental 课题 B，`tla/Rewind.tla`） | 只有 TLA+ 版；接在 L1 之后 |
 | F | OTP 策略、`sup_rest_for_one`、Neykova–Yoshida（concurrency 1.3） | 终点上"该回来的都回来"已证（`sup_rest_for_one`）；"不该动的没动"在终点上是 `fail_two`，在过程上是 L1：`Reach.v` 的执行允许失败，波及集外的 fiber 一步不走，失败与随后的回卷都碰不到它们 |

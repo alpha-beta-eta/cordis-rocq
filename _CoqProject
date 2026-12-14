@@ -81,6 +81,7 @@ theories/ReachTwice.v
 theories/ReachExists.v
 theories/ReachRank.v
 theories/ReachSpawn.v
+theories/ReachPatient.v
 theories/Subst.v
 theories/Examples/SubstOn.v
 theories/Examples/SubstHandle.v
