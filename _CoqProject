@@ -80,6 +80,7 @@ theories/ReactRace.v
 theories/ReachTwice.v
 theories/ReachSpawn.v
 theories/ReachExists.v
+theories/ReachRank.v
 theories/Subst.v
 theories/Examples/SubstOn.v
 theories/Examples/SubstHandle.v

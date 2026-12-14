@@ -209,7 +209,7 @@ P4 则是模型本身还不包含的东西。
 - 但 target 转向之后，在途的 `L-Step` 还可以落地。这是有界的、不能收尾的"旧视图上的执行"。
 - `ReachTwice.v` 说明，两个输入同时在途时，依赖者可能先对着一部分新实例、一部分还没离开的旧实例开始加载，随后 divert 重来。
 
-同一份报告的课题 D 提议把 glitch freedom 写成显式定理，至今没做。
+同一份报告的课题 D 提议把 glitch freedom 写成显式定理，下面 2.3 节已经做了（`GlitchSerial.v`、`GlitchCut.v`）；课题 D 第 2 条（按秩调度时至多一次）见 [LOCALITY.md](LOCALITY.md) 第 3.2 节的 `ReachRank.v`。
 
 ### 2.3 陈述草案
 

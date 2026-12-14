@@ -340,6 +340,91 @@ Section Confluence.
        intros m Hm; apply (NS x f m Hx); rewrite Hl; exact Hm).
   Qed.
 
+  (** The spawn-free part of [cinv_step] alone: it needs neither
+      [ProvideInv] nor [Total]. *)
+  Lemma ns_step (γ γ' : State) ℓ : (forall n i, ℓ <> OReact n i) ->
+    TInv γ -> NoSpawnInv γ -> step γ ℓ = Some γ' -> NoSpawnInv γ'.
+  Proof.
+    intros Hnr I NS H.
+    pose proof (t_wf K_eq_dec Σ prog Kb γ I) as W.
+    pose proof (t_prov K_eq_dec Σ prog Kb γ I) as PV.
+    destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x]; cbn [step] in H.
+    - destruct (conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
+      intros m fm y; cbn; unfold fupd; destruct (Nat.eqb_spec m (next γ));
+        [intros [= <-] [] | apply NS].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate]; injection H as <-.
+      intros m fm y Hm; apply fibers_set_fiber_inv in Hm as [[-> ->]|[_ Hm]].
+      + exact (NS _ f y Hx).
+      + exact (NS m fm y Hm).
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [[z|]| | |]; try discriminate; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption | intros m []].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [[z|]| | |]; try discriminate.
+      destruct (target γ x); [|discriminate]; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption | intros m []].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
+      destruct (may_step K_eq_dec Σ prog γ x P w); [|discriminate]; injection H as <-.
+      pose proof (NS x f) as Nf; rewrite Hl in Nf; cbn in Nf.
+      pose proof (proj1 (pv_fib Σ prog γ PV x f Hx) P acc w Hl) as Hsub.
+      assert (Same : forall γ1 (l : Life), fibers γ1 = fibers γ ->
+                (forall m, ~ In (USpawn Σ m) (acc_of l)) -> NoSpawnInv (set_life Σ γ1 x f l)).
+      { intros γ1 l E Hl'; apply (ns_relife γ γ1); [exact NS | intros m fm; rewrite E; left; auto | exact Hl']. }
+      assert (Cons : forall u, (forall m, u <> USpawn Σ m) ->
+                forall m, ~ In (USpawn Σ m) (u :: acc)).
+      { intros u Hu m [E|Hm]; [exact (Hu m E) | exact (Nf m Hx Hm)]. }
+      destruct P as [| |k a κ|k s P'|c P'].
+      + cbn [load_step]; apply Same; [reflexivity | intros m; exact (Nf m Hx)].
+      + cbn [load_step]; apply Same; [reflexivity | intros m; exact (Nf m Hx)].
+      + rewrite (load_step_op K_eq_dec Σ prog γ x f k a κ acc w).
+        destruct (op_binding K_eq_dec Σ prog γ x f k w) as [b|];
+          [|apply Same; [reflexivity | intros m; exact (Nf m Hx)]].
+        destruct (run a (next γ) (bst Σ b)) as [[[s' g] o]|];
+          [|apply Same; [reflexivity | intros m; exact (Nf m Hx)]].
+        apply Same; [reflexivity|]; apply Cons; intros; discriminate.
+      + cbn [load_step].
+        destruct (kmem K_eq_dec k (provs Σ (prog (fcomp f))));
+          [|apply Same; [reflexivity | intros m; exact (Nf m Hx)]].
+        destruct (binds γ k); [apply Same; [reflexivity | intros m; exact (Nf m Hx)]|].
+        apply Same; [reflexivity|]; apply Cons; intros; discriminate.
+      + exfalso; apply (NoSpawn (fcomp f) c).
+        apply (SpawnIn_Sub Σ c (PSpawn c P')); [exact Hsub | apply spi_here].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
+      destruct (target_is K_eq_dec Σ prog γ x w); [discriminate|]; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption |].
+      intros m Hm; apply (NS x f m Hx); rewrite Hl; exact Hm.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| |acc w|] eqn:Hl; try discriminate.
+      destruct (target_is K_eq_dec Σ prog γ x w); [discriminate|]; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption |].
+      intros m Hm; apply (NS x f m Hx); rewrite Hl; exact Hm.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|u acc] w z] eqn:Hl; try discriminate.
+      unheld H.
+      destruct (undo_step_shape K_eq_dec Σ γ γ' x f u acc w z H) as (γ1 & -> & E).
+      apply (ns_relife γ γ1); [exact NS | intros m fm; rewrite E; left; auto |].
+      intros m Hm; apply (NS x f m Hx); rewrite Hl; right; exact Hm.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|[k p t g|k p|m0] acc] w z] eqn:Hl; try discriminate.
+      exfalso; apply (NS x f m0 Hx); rewrite Hl; left; reflexivity.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|u acc] w z]; try discriminate; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption | intros m []].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [z| | |]; try discriminate.
+      destruct (disposed f && negb (has_child Σ γ x)); [|discriminate]; injection H as <-.
+      intros m fm y; cbn; unfold fupd; destruct (Nat.eqb_spec m x); [discriminate | apply NS].
+    - exfalso; exact (Hnr x i eq_refl).
+    - (* ORestart *)
+      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (disposed f); [discriminate|].
+      destruct (life f) as [|P acc w|acc w|] eqn:Hl; try discriminate; injection H as <-;
+      (apply (ns_relife γ γ); [exact NS | intros; left; assumption |];
+       intros m Hm; apply (NS x f m Hx); rewrite Hl; exact Hm).
+  Qed.
+
   (** ** Lifecycle runs keep the fibers, their components and their disposal *)
   Definition is_lifecycle (ℓ : @Label C) : Prop := exists n, In ℓ (lifecycle_labels n).
 

@@ -164,4 +164,31 @@ Section ReachExists.
   Proof.
     intros H; exact (reach_L4_exists γ (tinv_reachable K_eq_dec Σ prog Kb HK ls γ H)).
   Qed.
+
+  (** ** L4 for every teardown-first run
+
+      The schedule class behind [reach_L4_exists]: the first [L-Begin]
+      happens only once no other lifecycle step applies; after that
+      anything goes. Every run of this class, from any state meeting
+      [TInv] and whatever inputs are in flight, begins each fiber at most
+      once. *)
+  Inductive TFirst : State -> list (@Label C) -> Prop :=
+  | tf_nil γ : TFirst γ []
+  | tf_begin γ n ls :
+      (forall m ℓ, In ℓ (lifecycle_labels m) -> notbegin ℓ = true -> step γ ℓ = None) ->
+      TFirst γ (LBegin n :: ls)
+  | tf_other γ ℓ γ1 ls : notbegin ℓ = true -> step γ ℓ = Some γ1 -> TFirst γ1 ls -> TFirst γ (ℓ :: ls).
+
+  Theorem reach_L4_tfirst (γ γ' : State) ls n :
+    TInv γ -> TFirst γ ls -> Lifecycle ls -> run_labels γ ls = Some γ' -> begins n ls <= 1.
+  Proof.
+    intros T H; revert γ' T; induction H as [γ|γ m ls Hst|γ ℓ γ1 ls Hnb Hs H IH]; intros γ' T Hl Hr.
+    - cbn; lia.
+    - exact (proj1 (ReachOnce.u_count K_eq_dec Σ prog Kb HK rank Hrank Hns γ (LBegin m :: ls) γ' n
+                      (stuck_uinv γ T Hst) Hl Hr)).
+    - cbn [run_labels] in Hr; rewrite Hs in Hr.
+      assert (E : begins n (ℓ :: ls) = begins n ls) by (destruct ℓ; try discriminate; reflexivity).
+      rewrite E; apply (IH γ' (tinv_step K_eq_dec Σ prog Kb HK γ γ1 ℓ T Hs)); [|exact Hr].
+      intros ℓ' H'; exact (Hl ℓ' (or_intror H')).
+  Qed.
 End ReachExists.
