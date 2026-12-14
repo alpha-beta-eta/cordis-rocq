@@ -1762,6 +1762,73 @@ Section Skip.
       apply rel_spawn_state; [exact H|]; cbn; repeat split; auto.
     Qed.
 
+    (** [L-Unloaded], recording the view the right side unloads from: the
+        right fiber first undoes its skipped items, keeping its view. *)
+    Definition SimU (β : nat -> nat -> Prop) (γ1' γ2 : State) (n2 : nat) (w2 : View) : Prop :=
+      exists ls γ2a γ2' f2a z, Forall Internal ls /\ run2 γ2 ls = Some γ2a /\
+        fibers γ2a n2 = Some f2a /\ life f2a = Unloading Σ [] w2 z /\
+        step2 γ2a (LUnloaded n2) = Some γ2' /\ Rel β γ1' γ2'.
+
+    Lemma unloaded_simV β A1 A2 (HA : AccS β A1 A2) :
+      forall γ1 γ2 n1 n2 f1 f2 w1 w2 z,
+      Rel β γ1 γ2 -> β n1 n2 -> fibers γ1 n1 = Some f1 -> fibers γ2 n2 = Some f2 ->
+      life f1 = Unloading Σ A1 w1 z -> life f2 = Unloading Σ A2 w2 z -> A1 = [] -> FreeR β A2 ->
+      SimU β (set_life Σ γ1 n1 f1 (Inactive Σ z)) γ2 n2 w2.
+    Proof.
+      induction HA as [|u1' u2 a1' a2 Hu Ha _|k p t g a1' a2 Hg Ha _|k p t g a1' a2 Hg Ha IH
+                      |k p a1' a2 Hg Ha _|k p a1' a2 Hg Ha IH];
+        intros γ1 γ2 n1 n2 f1 f2 w1 w2 z H Hn E1 E2 L1 L2 EA F2; try discriminate.
+      - pose proof (fibs_of _ _ _ _ _ _ _ H Hn E1 E2) as Hf.
+        exists [], γ2, (set_life Σ γ2 n2 f2 (Inactive Σ z)), f2, z.
+        split; [constructor|]; split; [reflexivity|]; split; [exact E2|]; split; [exact L2|].
+        split; [cbn [step]; rewrite E2, L2; reflexivity|].
+        apply rel_set_life; auto; cbn; auto.
+      - subst a1'; destruct (catch_undo _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha
+                               (fun _ _ Hin => match Hin with end) (free_tail2 _ _ _ F2) eq_refl)
+          as (γ2m & Hst & Hm & Em).
+        destruct (IH _ _ _ _ _ _ _ _ _ Hm Hn E1 Em L1 eq_refl eq_refl (free_tail2 _ _ _ F2))
+          as (ls & γ2a & γ2' & f2a & z' & Hls & Hr & Ea & La & Hs & H').
+        exists (LUndo n2 :: ls), γ2a, γ2', f2a, z'; split; [constructor; [exists n2; right; reflexivity | exact Hls]|].
+        split; [cbn [run_labels]; rewrite Hst; exact Hr|]; auto.
+      - subst a1'; destruct (catch_prov _ _ _ _ _ _ _ _ _ _ _ _ _ z H Hn E1 E2 L1 L2 Hg Ha
+                               (fun _ _ Hin => match Hin with end) F2 eq_refl)
+          as (γ2m & Hst & Hm & Em).
+        destruct (IH _ _ _ _ _ _ _ _ _ Hm Hn E1 Em L1 eq_refl eq_refl (free_tail2 _ _ _ F2))
+          as (ls & γ2a & γ2' & f2a & z' & Hls & Hr & Ea & La & Hs & H').
+        exists (LUndo n2 :: ls), γ2a, γ2', f2a, z'; split; [constructor; [exists n2; right; reflexivity | exact Hls]|].
+        split; [cbn [run_labels]; rewrite Hst; exact Hr|]; auto.
+    Qed.
+
+    Lemma unloaded_stepV β γ1 γ2 n1 f1 w1 z γ1' : WF2 γ2 -> Rel β γ1 γ2 ->
+      fibers γ1 n1 = Some f1 -> life f1 = Unloading Σ [] w1 z -> step1 γ1 (LUnloaded n1) = Some γ1' ->
+      exists n2 f2 A2 w2, β n1 n2 /\ fibers γ2 n2 = Some f2 /\ life f2 = Unloading Σ A2 w2 z /\
+        ViewR β w1 w2 /\ SimU β γ1' γ2 n2 w2.
+    Proof.
+      intros W2 H E1 L1 Hs; cbn [step] in Hs; rewrite E1, L1 in Hs; injection Hs as <-.
+      destruct (pair_of _ _ _ _ _ H E1) as (m & f2 & Hm & E2 & Hf).
+      pose proof Hf as (_ & _ & _ & Hl); rewrite L1 in Hl.
+      destruct (life f2) as [z'|P2 a2 w2|a2 w2|a2 w2 z2] eqn:L2; cbn in Hl; try contradiction.
+      destruct Hl as (Ha & Hw & <-).
+      pose proof (free_of2 _ _ _ _ _ W2 H E2) as F2; rewrite L2 in F2.
+      exists m, f2, a2, w2; split; [exact Hm|]; split; [exact E2|]; split; [exact L2|]; split; [exact Hw|].
+      exact (unloaded_simV _ _ _ Ha γ1 γ2 n1 m f1 f2 w1 w2 z H Hm E1 E2 L1 L2 eq_refl F2).
+    Qed.
+
+    (** [O-Reset] is matched at once. *)
+    Lemma reset_sim β γ1 γ2 n m γ1' : Rel β γ1 γ2 -> β n m -> step1 γ1 (OReset n) = Some γ1' ->
+      exists γ2', step2 γ2 (OReset m) = Some γ2' /\ Rel β γ1' γ2'.
+    Proof.
+      intros H Hm Hs; cbn [step] in Hs.
+      destruct (fibers γ1 n) as [f1|] eqn:E1; [|discriminate].
+      pose proof (r_fib _ _ _ H _ _ Hm) as Hf; rewrite E1 in Hf.
+      destruct (fibers γ2 m) as [f2|] eqn:E2; cbn in Hf; [|contradiction].
+      pose proof Hf as (Hc & Hp & Hd & Hl).
+      destruct (life f1) as [[z|]|P a w|a w|a w z] eqn:L1; try discriminate; injection Hs as <-.
+      destruct (life f2) as [[z'|]|P2 a2 w2|a2 w2|a2 w2 z2] eqn:L2; cbn in Hl; try contradiction; try discriminate.
+      eexists; split; [cbn [step]; rewrite E2, L2; reflexivity|].
+      apply rel_set_life; auto; cbn; auto.
+    Qed.
+
     (** *** Executions *)
     Lemma run2_app γ ls1 ls2 :
       run2 γ (ls1 ++ ls2) = match run2 γ ls1 with Some γ' => run2 γ' ls2 | None => None end.

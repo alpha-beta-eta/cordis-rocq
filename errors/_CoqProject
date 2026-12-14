@@ -5,6 +5,7 @@ theories/Superseded.v
 theories/Admit.v
 theories/Queue.v
 theories/ViewFail.v
+theories/SubstVF.v
 theories/OptionalViewFail.v
 theories/OptionalViewFailExamples.v
 theories/VTermination.v
