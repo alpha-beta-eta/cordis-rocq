@@ -15,11 +15,15 @@
       the order of hooks is observable.
     - An emitted reaction, once its upstream is settled, survives to any
       quiet end exactly when no later label hits it; the rest of the emit
-      never does, since it is reactions only ([emit_survival]). *)
+      never does, since it is reactions only ([emit_survival]).
+    - Emitted at a quiet reachable state, every reaction of the emit is
+      delivered upstream-settled, so that premise goes
+      ([emit_survival_quiet], through [ReactTwo.AU]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Recovery
   Termination Progress Confluence StateInv ReactSurv EventBus Events.
+From Cordis Require ReactTwo.
 Import ListNotations.
 
 Section EventsSurv.
@@ -124,6 +128,41 @@ Section EventsSurv.
       split.
       - intros H ℓ Hin; apply H, in_or_app; right; exact Hin.
       - intros H ℓ Hin; apply in_app_or in Hin as [Hin|Hin]; [exact (Npost ℓ Hin)|exact (H ℓ Hin)].
+    Qed.
+    (** Reactions only, from a state where every installed fiber is Active
+        under its target, keep it so. *)
+    Lemma au_reacts (γ γ' : State) ls :
+      SInv γ -> ReactTwo.AU Bus prog γ -> (forall ℓ, In ℓ ls -> exists m j, ℓ = OReact m j) ->
+      run γ ls = Some γ' -> ReactTwo.AU Bus prog γ'.
+    Proof.
+      revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ I A Hr H; [injection H as <-; exact A|].
+      destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
+      destruct (Hr ℓ (or_introl eq_refl)) as (m & j & ->).
+      apply (IH γ1); [exact (sinv_step K_eq_dec Bus prog Kb HK Total bus_wb bus_ui bus_ri γ γ1 _ I Hs)
+                     | exact (ReactTwo.au_react K_eq_dec Bus prog Kb γ γ1 m j I A Hs)
+                     | intros ℓ' Hin; exact (Hr ℓ' (or_intror Hin)) | exact H].
+    Qed.
+
+    (** E4 without [Up]: emitting at a quiet reachable state, every reaction
+        of the emit is delivered upstream-settled, those before it in the
+        emit notwithstanding. Its child survives to a quiet end exactly
+        when nothing after the emit hits it. *)
+    Theorem emit_survival_quiet ls0 (γ0 γa γb γ : State) k pre n i post ls :
+      run (@init K Bus C) ls0 = Some γ0 -> quiet K_eq_dec Bus prog γ0 ->
+      emit_labels K_eq_dec γ0 k = pre ++ OReact n i :: post ->
+      run γ0 pre = Some γa -> step γa (OReact n i) = Some γb ->
+      run γb (post ++ ls) = Some γ -> quiet K_eq_dec Bus prog γ ->
+        (exists fm, fibers Bus γ (next Bus γa) = Some fm) <->
+        (forall ℓ, In ℓ ls -> ~ ReactSurv.Hit Bus prog γa γb n ℓ).
+    Proof.
+      intros H0 Q0 E Ha Hb Hr Hq.
+      assert (S0 : SInv γ0) by exact (bus_sinv_run _ γ0 ls0 (sinv_init K_eq_dec Bus prog Kb) H0).
+      assert (Sa : SInv γa) by exact (bus_sinv_run γ0 γa pre S0 Ha).
+      assert (Aa : ReactTwo.AU Bus prog γa).
+      { apply (au_reacts γ0 γa pre S0 (ReactTwo.au_quiet K_eq_dec Bus prog Kb rank Rb Hrank Hbnd γ0 S0 Q0)); [|exact Ha].
+        intros ℓ Hin; apply (emit_labels_react γ0 k); rewrite E; apply in_or_app; left; exact Hin. }
+      exact (emit_survival ls0 γ0 γa γb γ k pre n i post ls H0 E Ha Hb
+               (ReactTwo.up_au K_eq_dec Bus prog Kb γa γb n i Sa Aa Hb) Hr Hq).
     Qed.
   End Surv.
 End EventsSurv.

@@ -686,6 +686,75 @@ Section ReactTwo.
     - exists fx, acc', w'; rewrite (Fr x H2 Hxn); auto.
   Qed.
 
+  (** Reactions fired one after another from a quiet state (an emit, say)
+      keep every installed fiber Active under its target ([AU]), so each
+      of them is delivered upstream-settled ([up_au]), not only the
+      first. *)
+  Definition AU (δ : State) : Prop :=
+    forall x fx, fibers δ x = Some fx -> is_installed Σ (life fx) = true ->
+      exists acc w, life fx = Active Σ acc w /\ Calculus.target Σ prog δ x = Some w.
+
+  Lemma au_quiet (δ : State) : SInv δ -> quiet δ -> AU δ.
+  Proof.
+    intros SI Q x fx Hx Hi.
+    pose proof (sinv_wf δ SI) as W.
+    pose proof (ReactSurv.sinv_tinv K_eq_dec Σ prog Kb δ SI) as T.
+    pose proof (quiet_settled K_eq_dec Σ prog (Hwf Σ prog rank Rb Hrank Hbnd) δ W (t_inv2 K_eq_dec Σ prog Kb δ T) Q) as ST.
+    pose proof (ST x fx Hx) as S1; unfold settled_fiber in S1.
+    destruct (life fx) as [z|P acc' w'|acc' w'|acc' w' z]; try discriminate; try contradiction.
+    eauto.
+  Qed.
+
+  Lemma au_react (δ γ1 : State) n i : SInv δ -> AU δ -> step δ (OReact n i) = Some γ1 -> AU γ1.
+  Proof.
+    intros SI A HR.
+    pose proof (sinv_wf δ SI) as W.
+    destruct (react_frame δ γ1 n i SI HR) as (f & acc & w & c & Hn & Hl & Hd & Hne & _ & H1n & H1m & Fr & Bd).
+    pose proof (fresh_none K_eq_dec Σ prog δ W) as Fresh.
+    assert (Vis : forall k, visible Σ γ1 k = visible Σ δ k).
+    { intros k; unfold visible; rewrite Bd; destruct (binds δ k) as [b|]; [|reflexivity].
+      destruct (Nat.eq_dec (owner b) n) as [->|H1]; [rewrite H1n, Hn, Hl; reflexivity|].
+      destruct (Nat.eq_dec (owner b) (next δ)) as [->|H2]; [rewrite H1m, Fresh; reflexivity|].
+      rewrite (Fr _ H1 H2); reflexivity. }
+    assert (Tg : forall x, x <> next δ -> Calculus.target Σ prog γ1 x = Calculus.target Σ prog δ x).
+    { intros x Hx; unfold Calculus.target.
+      pose proof (ReactSurv.resolve_ext Σ γ1 δ) as RE.
+      destruct (Nat.eq_dec x n) as [->|H1].
+      - rewrite H1n, Hn; cbn; destruct (disposed f); [reflexivity|]; apply RE; intros k _; apply Vis.
+      - rewrite (Fr x H1 Hx); destruct (fibers δ x) as [fx|]; [|reflexivity].
+        destruct (disposed fx); [reflexivity|]; apply RE; intros k _; apply Vis. }
+    intros x fx Hx Hi.
+    destruct (Nat.eq_dec x (next δ)) as [->|Hxm].
+    { rewrite H1m in Hx; injection Hx as <-; discriminate. }
+    rewrite (Tg x Hxm).
+    destruct (Nat.eq_dec x n) as [->|H2].
+    - rewrite H1n in Hx; injection Hx as <-.
+      destruct (A n f Hn) as (acc0 & w0 & Hl0 & Ht); [rewrite Hl; reflexivity|].
+      rewrite Hl in Hl0; injection Hl0 as <- <-.
+      exists (USpawn Σ (next δ) :: acc), w; split; [reflexivity | exact Ht].
+    - rewrite (Fr x H2 Hxm) in Hx; exact (A x fx Hx Hi).
+  Qed.
+
+  Lemma up_au (δ γ1 : State) n i :
+    SInv δ -> AU δ -> step δ (OReact n i) = Some γ1 ->
+    forall x, Cone γ1 n x -> exists f acc w, fibers γ1 x = Some f /\ life f = Active Σ acc w /\
+      Calculus.target Σ prog γ1 x = Some w.
+  Proof.
+    intros SI A HR.
+    pose proof (au_react δ γ1 n i SI A HR) as A1.
+    pose proof (preservation K_eq_dec Σ prog δ γ1 _ (sinv_wf δ SI) HR) as W1.
+    destruct (react_frame δ γ1 n i SI HR) as (f & acc & w & c & Hn & Hl & _ & _ & _ & H1n & _).
+    assert (Ins : forall x, Cone γ1 n x -> exists fx, fibers γ1 x = Some fx /\ is_installed Σ (life fx) = true).
+    { intros x Hc; induction Hc as [|x f' q Hc IH H1 Hp|x f' k b Hc IH H1 Hk Hb].
+      - eexists; split; [exact H1n | reflexivity].
+      - destruct IH as (fx & Hx & _); rewrite Hx in H1; injection H1 as <-.
+        destruct (wf_parent _ _ _ _ W1 x fx q Hx Hp) as (fq & Hq & Hi & _); eauto.
+      - destruct (wf_bind _ _ _ _ W1 k b Hb) as (fo & Ho & Hi & _); eauto. }
+    intros x Hc; destruct (Ins x Hc) as (fx & Hx & Hi).
+    destruct (A1 x fx Hx Hi) as (acc' & w' & Hl' & Ht).
+    exists fx, acc', w'; split; [exact Hx | split; [exact Hl' | exact Ht]].
+  Qed.
+
   (** A reaction delivered at a quiet state survives to a quiet end exactly
       when no later input disposes or restarts a root of its cone. *)
   Lemma qsurv (δ γ1 γ : State) n i rs done ins rs' ms :

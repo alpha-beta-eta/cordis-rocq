@@ -1,6 +1,6 @@
 # P3 事件投递：建模文档
 
-本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：E0–E4 已证（[theories/Events.v](../theories/Events.v)、[theories/Examples/EmitUnload.v](../theories/Examples/EmitUnload.v)、[theories/EventsSurv.v](../theories/EventsSurv.v)，见第 8 节）：定理 B 对总线成立而定理 A 用不上；E5（两段式分发）还没做。
+本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：E0–E4 已证（[theories/Events.v](../theories/Events.v)、[theories/Examples/EmitUnload.v](../theories/Examples/EmitUnload.v)、[theories/EventsSurv.v](../theories/EventsSurv.v)，见第 8 节）：定理 B 对总线成立而定理 A 用不上，在静止状态发出时定理 B 不需要上游落定的前提；E5（两段式分发）还没做。
 
 ## 1. 主张
 
@@ -140,6 +140,12 @@ emit_labels γ e : list Label
 - **定理 B 成立。** 对 `RegBus`，三条服务前提都无条件成立：`regbus_well_behaved`；`regbus_inv_uniform`，逆总是去掉自己的令牌；`regbus_shifted`，任意两次令牌不同的登记可撤销独立，所以不必看是不是共同提供者对。于是 `bus_sinv_run`：状态不变式 `SInv` 沿任何执行成立；`bus_react_survival`：`react_survival` 对总线不再要求服务的任何东西，剩下的只是对组件表的前提（有界、秩、provide 都会完成）与上游落定 `Up`。
 - **定理 A 用不上。** 它要求令牌不可见（HTI），而 `bus_not_token_irrelevant`：用令牌 0 和 1 各登记一次，得到两个不同的状态；它要求共同提供者对的操作可交换，而 `regbus_not_commute`：两次 `ROn` 的顺序看得见。这不是证法的缺口：hook 列表的顺序本来就是分发的顺序，两次执行登记的顺序不同，终态就真的不同。所以 5.4 节的第一、三条要另起炉灶，要么按 hook 的多重集陈述（忘掉顺序与令牌），要么只比较分发的结果；这里没有做。
 - **发出的反应能否留下。** `emit_survival`：从可达状态在键 `k` 上发出，`emit_labels` 依次是 `pre`、`O-React n i`、`post`。若 `n` 反应时上游已落定（`Up`），那么此后经 `post` 再接 `ls` 到达静止，子 fiber 留下当且仅当 `ls` 里没有标签击中它（`Hit`：处置或重启它的上游，或处置子 fiber 本身）。发出的其余部分永远不会击中它，因为 `emit_labels` 只有反应（`emit_labels_react`）。
-- **没做的。** `Up` 仍是前提：在静止状态下，Active 的反应者的上游是否都 Active 且视图等于目标，需要一条"静止即落定"的引理，`ClosureProj` 有一个按组件集合的版本（`USettled`），还没有接上。
+- **没做的。** `Up` 仍是前提：在静止状态下，Active 的反应者的上游是否都 Active 且视图等于目标，需要一条"静止即落定"的引理，`ClosureProj` 有一个按组件集合的版本（`USettled`），还没有接上。（已补上，见下一段。）
+
+**在静止状态发出（2026-12-14）。** `EventsSurv.v` 的 `emit_survival_quiet` 去掉了 `Up`：从一个可达的静止状态发出时，发出里的每个反应都在上游落定时送达，排在它前面的反应不碍事；它的子 fiber 留到静止终点，当且仅当发出以后没有标签击中它。
+
+- **为什么不能直接用 `ReactTwo.up_quiet`。** 它只管在静止状态下走的那一个反应。一次发出是一串反应，第二个反应走的时候，第一个反应刚 spawn 的子 fiber 还是 Inactive，目标却可能不空，可以 `L-Begin`，所以状态已经不静止了。
+- **换一个不变式。** `ReactTwo.AU`：每个装着的 fiber 都是 Active，视图等于目标。静止状态满足它（`au_quiet`，经 `quiet_settled`，用的是活性的义务）。一次反应保持它（`au_react`）：反应只改反应者的累加器、加一个 Inactive 的子 fiber，绑定不变，可见性不变，所以除了子 fiber 以外目标都不变；子 fiber 没装着，不受约束。由 `AU` 与 `WF` 得到 `Up`（`up_au`）：锥里的成员都装着，父亲由 `wf_parent` 给出，提供者由 `wf_bind` 给出。
+- 前提只多了活性的义务（秩与它的界），总线本身仍然什么都不用满足。
 
 下一步可以是 5.4 节第一条的多重集版本，或者 E5。
