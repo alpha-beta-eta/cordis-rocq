@@ -25,7 +25,7 @@
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus SubstSkip.
-From Cordis Require Preservation Optional.
+From Cordis Require Preservation Optional OptProgress.
 Import ListNotations.
 
 Section SubstOptional.
@@ -428,6 +428,119 @@ Section SubstOptional.
                 (rel_init Σ R O G prog1) Hrun) as (β & ls2 & γ2 & _ & H2 & Hr & Ht).
     exists β, ls2, γ2; auto.
   Qed.
+
+  (** ** Ending quiet *)
+  Local Notation xquiet1 := (OptProgress.xquiet K_eq_dec Σ xprog1).
+  Local Notation xquiet2 := (OptProgress.xquiet K_eq_dec Σ xprog2).
+
+  (** A quiet extended state is quiet for the core reading of its
+      components: the core begins only where the extension would after
+      re-choosing presence ([OptProgress.begin_recomp]), and a stale
+      Loading or Active fiber could divert or leave. *)
+  Lemma xquiet_core (xprog : C -> XComponent) (γ : State) :
+    OptProgress.xquiet K_eq_dec Σ xprog γ -> quiet K_eq_dec Σ (Optional.prog' K_eq_dec Σ xprog) γ.
+  Proof.
+    intros Q n ℓ Hin.
+    assert (QD := Q n (LDivert n) ltac:(cbn; tauto)); assert (QL := Q n (LLeave n) ltac:(cbn; tauto)).
+    cbn in Hin; destruct Hin as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]];
+      [pose proof (Q n (LBegin n) ltac:(cbn; tauto)) as Qn | pose proof (Q n (LStep n) ltac:(cbn; tauto)) as Qn
+      | pose proof (Q n (LDivert n) ltac:(cbn; tauto)) as Qn | pose proof (Q n (LLeave n) ltac:(cbn; tauto)) as Qn
+      | pose proof (Q n (LUndo n) ltac:(cbn; tauto)) as Qn | pose proof (Q n (LRetireChild n) ltac:(cbn; tauto)) as Qn
+      | pose proof (Q n (LUnloaded n) ltac:(cbn; tauto)) as Qn | pose proof (Q n (LRemove n) ltac:(cbn; tauto)) as Qn];
+      cbn [Optional.xstep Optional.xlab] in Qn, QD, QL; try exact Qn.
+    - cbn [step]; destruct (fibers γ n) as [f|] eqn:Hf; [|reflexivity].
+      destruct (life f) as [[z|]| | |] eqn:Hl; try reflexivity.
+      destruct (target Σ (Optional.prog' K_eq_dec Σ xprog) γ n) as [w|] eqn:Ht; [|reflexivity].
+      exfalso; destruct (OptProgress.begin_recomp K_eq_dec Σ xprog γ n f w Hf Ht) as (w' & Ht').
+      cbn [step] in Qn; rewrite OptProgress.fibers_recomp, Nat.eqb_refl in Qn; cbn [Calculus.life] in Qn.
+      rewrite Hl, Ht' in Qn; discriminate.
+    - destruct (fibers γ n) as [f|] eqn:Hf; [|cbn [step]; rewrite Hf; reflexivity].
+      destruct (Optional.fresh K_eq_dec Σ xprog γ f); [exact Qn|].
+      cbn [step]; rewrite Hf; destruct (life f) eqn:Hl; try reflexivity; discriminate.
+    - destruct (fibers γ n) as [f|] eqn:Hf; [|cbn [step]; rewrite Hf; reflexivity].
+      destruct (Optional.fresh K_eq_dec Σ xprog γ f); [exact Qn|].
+      cbn [step]; rewrite Hf; destruct (life f) eqn:Hl; try reflexivity; discriminate.
+    - destruct (fibers γ n) as [f|] eqn:Hf; [|cbn [step]; rewrite Hf; reflexivity].
+      destruct (Optional.fresh K_eq_dec Σ xprog γ f); [exact Qn|].
+      cbn [step]; rewrite Hf; destruct (life f) eqn:Hl; try reflexivity; discriminate.
+  Qed.
+
+  (** Quiet carries over from the left to a right side that is quiet for
+      the core. *)
+  Lemma xquiet_transfer β (γ1 γ2 : State) :
+    Rel β γ1 γ2 -> xquiet1 γ1 -> quiet K_eq_dec Σ prog2 γ2 -> xquiet2 γ2.
+  Proof.
+    intros H Q1 Q2 n ℓ Hin.
+    assert (Partner : forall f2, fibers γ2 n = Some f2 -> exists n1 f1, β n1 n /\ fibers γ1 n1 = Some f1 /\
+              FibS Σ R O G prog1 β f1 f2).
+    { intros f2 E2; destruct (r_dom2 _ _ _ _ _ _ _ _ H _ _ E2) as [n1 Hn].
+      pose proof (r_fib _ _ _ _ _ _ _ _ H _ _ Hn) as Hf; rewrite E2 in Hf.
+      destruct (fibers γ1 n1) as [f1|] eqn:E1; cbn in Hf; [|contradiction].
+      exists n1, f1; auto. }
+    cbn in Hin; destruct Hin as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]];
+      [pose proof (Q2 n (LBegin n) ltac:(cbn; tauto)) as Qc | pose proof (Q2 n (LStep n) ltac:(cbn; tauto)) as Qc
+      | pose proof (Q2 n (LDivert n) ltac:(cbn; tauto)) as Qc | pose proof (Q2 n (LLeave n) ltac:(cbn; tauto)) as Qc
+      | pose proof (Q2 n (LUndo n) ltac:(cbn; tauto)) as Qc | pose proof (Q2 n (LRetireChild n) ltac:(cbn; tauto)) as Qc
+      | pose proof (Q2 n (LUnloaded n) ltac:(cbn; tauto)) as Qc | pose proof (Q2 n (LRemove n) ltac:(cbn; tauto)) as Qc];
+      cbn [Optional.xstep Optional.xlab]; try exact Qc.
+    - destruct (fibers γ2 n) as [f2|] eqn:E2; [|reflexivity].
+      destruct (life f2) as [[z|]| | |] eqn:L2; try reflexivity.
+      destruct (Partner f2 eq_refl) as (n1 & f1 & Hn & E1 & Hc & Hp & Hd & Hl).
+      rewrite L2 in Hl; destruct (life f1) as [z1| | |] eqn:L1; cbn in Hl; try contradiction; subst z1.
+      pose proof (Q1 n1 (LBegin n1) ltac:(cbn; tauto)) as Q1n; cbn [Optional.xstep] in Q1n.
+      rewrite E1, L1 in Q1n.
+      assert (Hrec := recomp_S β γ1 γ2 n1 n f1 f2 H Hn E1 E2 ltac:(rewrite L1; reflexivity)).
+      pose proof (target_S Σ R O G prog1 prog2 β _ _ Hrec Hcat n1 n Hn) as Ht.
+      cbn [step] in Q1n |- *; rewrite OptProgress.fibers_recomp, Nat.eqb_refl in Q1n |- *.
+      cbn [Calculus.life] in Q1n |- *; rewrite L1 in Q1n; rewrite L2.
+      destruct (target Σ prog1 (Optional.recomp Σ xprog1 γ1 n1 f1) n1); [discriminate|].
+      destruct (target Σ prog2 (Optional.recomp Σ xprog2 γ2 n f2) n); [contradiction | reflexivity].
+    - destruct (fibers γ2 n) as [f2|] eqn:E2; [|reflexivity].
+      destruct (Optional.fresh K_eq_dec Σ xprog2 γ2 f2); [exact Qc | reflexivity].
+    - destruct (fibers γ2 n) as [f2|] eqn:E2; [|reflexivity].
+      destruct (Optional.fresh K_eq_dec Σ xprog2 γ2 f2) eqn:Fr; [exact Qc|].
+      destruct (life f2) as [|P2 a2 w2| |] eqn:L2; try reflexivity; exfalso.
+      destruct (Partner f2 eq_refl) as (n1 & f1 & Hn & E1 & Hc & Hp & Hd & Hl).
+      rewrite L2 in Hl; destruct (life f1) as [|P1 a1 w1| |] eqn:L1; cbn in Hl; try contradiction.
+      pose proof (Q1 n1 (LDivert n1) ltac:(cbn; tauto)) as Q1n; cbn [Optional.xstep] in Q1n.
+      rewrite E1, (fresh_S β γ1 γ2 f1 f2 H Hc), Fr, L1 in Q1n; discriminate.
+    - destruct (fibers γ2 n) as [f2|] eqn:E2; [|reflexivity].
+      destruct (Optional.fresh K_eq_dec Σ xprog2 γ2 f2) eqn:Fr; [exact Qc|].
+      destruct (life f2) as [| |a2 w2|] eqn:L2; try reflexivity; exfalso.
+      destruct (Partner f2 eq_refl) as (n1 & f1 & Hn & E1 & Hc & Hp & Hd & Hl).
+      rewrite L2 in Hl; destruct (life f1) as [| |a1 w1|] eqn:L1; cbn in Hl; try contradiction.
+      pose proof (Q1 n1 (LLeave n1) ltac:(cbn; tauto)) as Q1n; cbn [Optional.xstep] in Q1n.
+      rewrite E1, (fresh_S β γ1 γ2 f1 f2 H Hc), Fr, L1 in Q1n; discriminate.
+  Qed.
+
+  Lemma xrun_undo2 (γ : State) ls :
+    Forall (UndoL (C := C')) ls -> xrun2 γ (map unx ls) = run2 γ ls.
+  Proof.
+    revert γ; induction ls as [|ℓ ls IH]; intros γ F; [reflexivity|].
+    inversion F as [|? ? [x ->] F']; subst; cbn [map unx Optional.xrun run_labels Optional.xstep Optional.xlab].
+    destruct (step2 γ (LUndo x)); [exact (IH _ F') | reflexivity].
+  Qed.
+
+  (** A left execution ending quiet is matched by a right execution
+      ending quiet: catching up takes only [L-Undo] steps, which the
+      extension reads as the core rule. *)
+  Theorem xsubst_quiet ls1 (γ1 : State) :
+    xrun1 (@init K Σ C') ls1 = Some γ1 -> xquiet1 γ1 ->
+    exists β ls2 γ2, xrun2 (@init K Σ C') ls2 = Some γ2 /\ Rel β γ1 γ2 /\ TraceR β ls1 ls2 /\ xquiet2 γ2.
+  Proof.
+    intros Hrun Q.
+    destruct (xsubst ls1 γ1 Hrun) as (β & ls2 & γ2 & H2 & Hr & Ht).
+    pose proof (xrun_wf xprog1 _ _ _ (Preservation.wf_init _ _ _) Hrun) as W1.
+    pose proof (xrun_wf xprog2 _ _ _ (Preservation.wf_init _ _ _) H2) as W2.
+    destruct (catch_up_undo K_eq_dec Σ R O G prog1 prog2 Hcat β γ1 γ2 W1 W2 (xquiet_core xprog1 γ1 Q) Hr)
+      as (ls & γ2' & F & H3 & Hr' & Q').
+    exists β, (ls2 ++ map unx ls), γ2'; split; [rewrite xrun2_app, H2, xrun_undo2; [exact H3 | exact F]|].
+    split; [exact Hr'|]; split.
+    - apply trace_app_internal; [exact Ht|].
+      apply Forall_map; apply (Forall_impl _ (fun ℓ (Hu : UndoL ℓ) => internal_unx ℓ
+        (let (x, E) := Hu in ex_intro _ x (or_intror E))) F).
+    - exact (xquiet_transfer β γ1 γ2' Hr' Q Q').
+  Qed.
 End SubstOptional.
 
 Section Flip.
@@ -458,4 +571,13 @@ Section Flip.
     exists β ls1 γ1, Optional.xrun K_eq_dec Σ xprog1 (@init K Σ (@Optional.C' K C)) ls1 = Some γ1 /\
       Rel Σ fR fO G (Optional.prog' K_eq_dec Σ xprog2) β γ2 γ1 /\ TraceR β ls2 ls1.
   Proof. exact (xsubst K_eq_dec Σ fR fO G xprog2 xprog1 (fun c => xcomps_flip _ _ (Hcx c)) ls2 γ2). Qed.
+
+  (** The same, ending quiet. *)
+  Theorem xsubst_quiet_back ls2 γ2 :
+    Optional.xrun K_eq_dec Σ xprog2 (@init K Σ (@Optional.C' K C)) ls2 = Some γ2 ->
+    OptProgress.xquiet K_eq_dec Σ xprog2 γ2 ->
+    exists β ls1 γ1, Optional.xrun K_eq_dec Σ xprog1 (@init K Σ (@Optional.C' K C)) ls1 = Some γ1 /\
+      Rel Σ fR fO G (Optional.prog' K_eq_dec Σ xprog2) β γ2 γ1 /\ TraceR β ls2 ls1 /\
+      OptProgress.xquiet K_eq_dec Σ xprog1 γ1.
+  Proof. exact (xsubst_quiet K_eq_dec Σ fR fO G xprog2 xprog1 (fun c => xcomps_flip _ _ (Hcx c)) ls2 γ2). Qed.
 End Flip.

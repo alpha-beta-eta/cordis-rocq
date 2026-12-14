@@ -260,7 +260,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 - 非单侧键的可见性在相关状态上两边一致,所以在场集与"在场集仍是当前的"两边一致 (`present_S`、`fresh_S`),重选在场集保持关系 (`recomp_S`)。
 - 右边为追上左边而走的内部 `L-Step` 都在对应的 fiber 上,不改可见性与组件,所以一路保持当前 (`irun_x`,用 `SubstSkip.Sim` 记下的 `IRun`)。
 
-以静止结束的版本还没做。详见 [PROPERTIES.md](PROPERTIES.md) 1.7 节。
+以静止结束的版本也成立 (`xsubst_quiet`、`xsubst_quiet_back`):追平只走 `L-Undo`,扩展照核心的规则读它;扩展的静止推出核心的静止 (`xquiet_core`),右边追平到核心静止以后,扩展的静止由左边带过来 (`xquiet_transfer`)。详见 [PROPERTIES.md](PROPERTIES.md) 1.7 节。
 
 ## 2. 编排者义务 (`Ext/Orchestrator.v`,已形式化)
 

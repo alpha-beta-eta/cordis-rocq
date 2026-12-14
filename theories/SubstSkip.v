@@ -2010,12 +2010,15 @@ Section Skip.
            destruct (Nat.eqb_spec x n); [contradiction | reflexivity].
     Qed.
 
+    (** Catching up takes only [L-Undo] steps. *)
+    Definition UndoL (ℓ : Label) : Prop := exists x, ℓ = LUndo x.
+
     Lemma headok_catch β A1 A2 (HA : AccS β A1 A2) :
       forall γ1 γ2 n1 n2 f1 f2 w1 w2 z, Rel β γ1 γ2 -> β n1 n2 ->
       fibers γ1 n1 = Some f1 -> fibers γ2 n2 = Some f2 ->
       life f1 = Unloading Σ A1 w1 z -> life f2 = Unloading Σ A2 w2 z -> held Σ γ1 n1 A1 = false ->
       FreeL β A1 -> FreeR β A2 ->
-      exists ls γ2' A2' f2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+      exists ls γ2' A2' f2', Forall UndoL ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
         next γ2' = next γ2 /\ fibers γ2' n2 = Some f2' /\ life f2' = Unloading Σ A2' w2 z /\
         HeadOK β A1 A2' /\ (forall m, m <> n2 -> fibers γ2' m = fibers γ2 m).
     Proof.
@@ -2033,7 +2036,7 @@ Section Skip.
         destruct (lundo_frame _ _ _ _ Hst) as [Nm Fm].
         destruct (IH _ _ _ _ _ _ _ _ _ Hm Hn E1 Em L1 eq_refl Hh F1 (free_tail2 _ _ _ F2))
           as (ls & γ2' & A2' & f2' & Hls & Hr & H' & N' & E' & L' & Ok & F').
-        exists (LUndo n2 :: ls), γ2', A2', f2'; split; [constructor; [exists n2; right; reflexivity | exact Hls]|].
+        exists (LUndo n2 :: ls), γ2', A2', f2'; split; [constructor; [exists n2; reflexivity | exact Hls]|].
         split; [cbn [run_labels]; rewrite Hst; exact Hr|]; split; [exact H'|].
         split; [rewrite N'; exact Nm|]; split; [exact E'|]; split; [exact L'|]; split; [exact Ok|].
         intros m Hne; rewrite F', Fm; auto.
@@ -2042,19 +2045,19 @@ Section Skip.
         destruct (lundo_frame _ _ _ _ Hst) as [Nm Fm].
         destruct (IH _ _ _ _ _ _ _ _ _ Hm Hn E1 Em L1 eq_refl Hh F1 (free_tail2 _ _ _ F2))
           as (ls & γ2' & A2' & f2' & Hls & Hr & H' & N' & E' & L' & Ok & F').
-        exists (LUndo n2 :: ls), γ2', A2', f2'; split; [constructor; [exists n2; right; reflexivity | exact Hls]|].
+        exists (LUndo n2 :: ls), γ2', A2', f2'; split; [constructor; [exists n2; reflexivity | exact Hls]|].
         split; [cbn [run_labels]; rewrite Hst; exact Hr|]; split; [exact H'|].
         split; [rewrite N'; exact Nm|]; split; [exact E'|]; split; [exact L'|]; split; [exact Ok|].
         intros m Hne; rewrite F', Fm; auto.
     Qed.
 
     Lemma fiber_catch β γ1 γ2 n2 : WF1 γ1 -> WF2 γ2 -> Rel β γ1 γ2 ->
-      exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+      exists ls γ2', Forall UndoL ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
         next γ2' = next γ2 /\ NoPendAt β γ1 γ2' n2 /\ (forall m, m <> n2 -> fibers γ2' m = fibers γ2 m).
     Proof.
       intros W1 W2 H.
       assert (Stay : NoPendAt β γ1 γ2 n2 ->
-                exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+                exists ls γ2', Forall UndoL ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
                   next γ2' = next γ2 /\ NoPendAt β γ1 γ2' n2 /\ (forall m, m <> n2 -> fibers γ2' m = fibers γ2 m)).
       { intros N; exists [], γ2; split; [constructor|]; split; [reflexivity|]; split; [exact H|].
         split; [reflexivity|]; split; [exact N | intros; reflexivity]. }
@@ -2092,7 +2095,7 @@ Section Skip.
     Qed.
 
     Lemma all_catch L : forall β γ1 γ2, WF1 γ1 -> WF2 γ2 -> Rel β γ1 γ2 ->
-      exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+      exists ls γ2', Forall UndoL ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
         next γ2' = next γ2 /\ forall n2, In n2 L -> NoPendAt β γ1 γ2' n2.
     Proof.
       induction L as [|a L IH]; intros β γ1 γ2 W1 W2 H.
@@ -2228,8 +2231,8 @@ Section Skip.
 
     (** Catching up: when the left side is quiet, the right side reaches a
         quiet state by internal steps alone, still related. *)
-    Theorem catch_up β γ1 γ2 : WF1 γ1 -> WF2 γ2 -> quiet K_eq_dec Σ prog1 γ1 -> Rel β γ1 γ2 ->
-      exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+    Theorem catch_up_undo β γ1 γ2 : WF1 γ1 -> WF2 γ2 -> quiet K_eq_dec Σ prog1 γ1 -> Rel β γ1 γ2 ->
+      exists ls γ2', Forall UndoL ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
         quiet K_eq_dec Σ prog2 γ2'.
     Proof.
       intros W1 W2 Q H.
@@ -2240,6 +2243,15 @@ Section Skip.
       - apply P; unfold names; apply in_seq.
         destruct (r_dom2 _ _ _ H' _ _ E2) as [n1 Hn]; pose proof (r_lt _ _ _ H' _ _ Hn); lia.
       - intros n1 f1 f2 A1 A2 w1 w2 z1 z2 _ _ E; rewrite E2 in E; discriminate.
+    Qed.
+
+    Theorem catch_up β γ1 γ2 : WF1 γ1 -> WF2 γ2 -> quiet K_eq_dec Σ prog1 γ1 -> Rel β γ1 γ2 ->
+      exists ls γ2', Forall Internal ls /\ run2 γ2 ls = Some γ2' /\ Rel β γ1 γ2' /\
+        quiet K_eq_dec Σ prog2 γ2'.
+    Proof.
+      intros W1 W2 Q H; destruct (catch_up_undo β γ1 γ2 W1 W2 Q H) as (ls & γ2' & F & Hr & H' & Q').
+      exists ls, γ2'; split; [|auto].
+      apply (Forall_impl _ (fun ℓ (Hu : UndoL ℓ) => let (x, E) := Hu in ex_intro _ x (or_intror E)) F).
     Qed.
 
     Lemma trace_app_internal β tr1 tr2 ls : TraceR β tr1 tr2 -> Forall Internal ls ->

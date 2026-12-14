@@ -176,7 +176,7 @@ P4 则是模型本身还不包含的东西。
   - **扩展规则读的比核心多。** `X-Begin` 按哪些可选键可见来选在场集，`X-Step`、`X-Divert`、`X-Leave` 要问在场集是否仍是当前的（`fresh`）。非单侧键的可见性在相关状态上两边一致（`SubstSkip.visible_S`），所以在场集与 `fresh` 两边一致（`present_S`、`fresh_S`），重选在场集保持关系（`recomp_S`）。
   - **右边的内部步也要是扩展步。** 内部 `L-Step` 只在 fiber 的在场集仍是当前时才是扩展步。为此 `SubstSkip.Sim` 现在记下每个内部步做了什么（`IRun`）：内部 `L-Step` 只为对上左边的 `L-Step` 而走，在对应的 fiber 上，不改任何键的可见性与任何 fiber 的组件（`Frame`）；内部 `L-Undo` 只为对上 `L-Undo`、`L-RetireChild`、`L-Unloaded` 而走。于是对应的 fiber 一路保持当前（`irun_x`）。改动只加在 `Sim` 的末尾，下游四处取用 `step_sim` 的地方各多一个下划线。
   - **结论。** `xstep_sim`、`xrun_sim`、`xsubst`：左表的每次扩展执行都对应右表的一次扩展执行，终态相关，标签对应；`xsubst_back` 是反方向（`xcomps_flip`）。在场集变了的 `X-Divert`、`X-Leave` 两边同时走（两边的 `fresh` 相同），其余标签按核心的 `step_sim`。
-  - **没做的。** 以静止结束的版本（`subst_skip_quiet` 的对应物）：扩展的静止是 `xquiet`，追平时右边的内部步也要满足上面的条件，`catch_up` 还没有记下这一点。
+  - **以静止结束**（`xsubst_quiet`、`xsubst_quiet_back`）：左边以扩展的静止（`xquiet`）结束的执行，对应右边一次也以扩展的静止结束的执行。三步：扩展的静止推出核心读法下的静止（`xquiet_core`；核心能开始的 fiber，重选在场集以后扩展也能开始，`OptProgress.begin_recomp`；在场集过时的 Loading 或 Active fiber 可以走扩展的 divert 或 leave）；追平只走 `L-Undo`（`SubstSkip.catch_up_undo`，原来的 `catch_up` 由它推出），扩展照核心的规则读这一步；右边追平到核心静止以后，扩展的静止由左边带过来（`xquiet_transfer`：`X-Begin` 经 `recomp_S` 与 `target_S`，过时的 divert、leave 经 `fresh_S`）。
 - **可选依赖下的失败视图（2026-12-14）。** `errors/theories/SubstOptionalVF.v`：`OptionalViewFail.v` 原先只给了几种单独的转移，现在合成一个演算（`ovstep`）：核心标签走可选演算的步，`L-Unloaded` 另记下卸载时的视图，`VClear` 是 `clear_failure`。逐行 `XCompS` 相关的两张表，执行双向对应（`ovsubst`、`ovsubst_back`），关系是 `Rel` 加上记下的视图在改名下对应（`SubstVF.FR`）。
   - 卸载：用核心的 `unloaded_stepV`。右边追平的步都是 `L-Undo`（`SimU` 现在记下了这一点），可选演算照核心的样子走。
   - 清除：判断用的是下一次启动时会选的视图，它等于重选在场集以后的核心目标（`OptTermination.bt_recomp`），所以两边对应（`clear_S`，由 `recomp_S` 与 `target_is_S` 得到），两边一起清除。
@@ -191,8 +191,8 @@ P4 则是模型本身还不包含的东西。
 
 **还没做的。**
 
-- 活性的前一半（没有无穷执行）没有经模拟搬：新侧被跳过的步对应旧侧的零步，模拟不排除新侧只走跳过步的无穷执行，要搬得给跳过步一个良基的度量，这正是 `Bounded` 的作用。恢复精确性也没有搬：它讲的是执行与自己的影子状态，换到新表要另一种陈述。这两条仍走前提的搬运（`summary_live_subst`、`summary_recovery_subst`）。
-- errors/ 的各演算都有了可替换性（失败按视图记录、接纳队列、外部读取、可选依赖下的失败视图，见上面各条）；含失败的合流已经搬过去，但不含失败视图所指的初始状态（`rho`，读幽灵记录）。
+- 活性与恢复精确性只走前提的搬运（`summary_live_subst`、`summary_recovery_subst`），结论本身在新表上已经成立，所以不算缺口，只是证法不同。经模拟直接搬的路不打算走：活性的前一半（没有无穷执行），新侧被跳过的步对应旧侧的零步，模拟不排除新侧只走跳过步的无穷执行，要给跳过步一个良基的度量，而这正是新表上的 `Bounded` 已经给出的；恢复精确性讲的是执行与它自己的影子状态，换到新表要另一种陈述。
+- errors/ 的各演算都有了可替换性（失败按视图记录、接纳队列、外部读取、可选依赖下的失败视图，见上面各条）；含失败的合流已经搬过去，但不含失败视图所指的初始状态（`rho`，读幽灵记录）。要搬它，`Rel` 得加一条幽灵记录 `inilog` 在 pid 改名下按 R 对应，并在 `step_sim` 的每种情形里证它保持；单侧的私有 provide 在一侧记下初始状态、另一侧没有，要另外处理。即使做了，结论也只能是"两边的 `rho` 都与旧表上同一个值按 R 对应"，R 不是函数时推不出新表上相等。所以暂不做。
 - 1.6 节说的 EDSL 改写对照：要对每个改写过的插件给出与原插件的 `ProgR`，但原插件是 TS 代码，不在模型里，这一条暂时只能是方向。
 
 ## 2. P2 无毛刺
