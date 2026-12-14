@@ -89,6 +89,7 @@ theories/GlitchFresh.v
 theories/GlitchSerial.v
 theories/GlitchCut.v
 theories/Events.v
+theories/Examples/EmitUnload.v
 theories/NoReuse.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v

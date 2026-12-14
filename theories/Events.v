@@ -28,8 +28,15 @@
     is a lemma ([parts_frame], [parts_op], [parts_prov], [parts_undo_op],
     [parts_undo_prov]).
 
-    Not yet: delivery exactly once (E2) and the counterexample for
-    Cordis' delivery to unloading fibers (E3). *)
+    E2. An emit triggers one reaction per live registration of an
+    Active fiber, in the hooks' order ([emit_exact]): the (token, fiber,
+    handler) list behind [emit_labels] has no token twice and holds
+    exactly those registrations, so nothing is lost, nothing doubled,
+    and nothing goes to a fiber that is not Active ([emit_only_active]).
+
+    E3. [emit_targets_c] is Cordis' rule, every hook still registered
+    whatever its fiber's state; [Examples/EmitUnload.v] runs it into an
+    unloading fiber. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Recovery EventBus.
@@ -552,4 +559,152 @@ Section Events.
       exfalso; exact (Hd x y _ _ Hne Hx Hy eq_refl).
     Qed.
   End Step.
+  (** ** E2: each live registration of an Active fiber, exactly once *)
+
+  Lemma ops_of_in l k p t g : In (k, p, t, g) (ops_of l) <-> In (UOp Bus k p t g) l.
+  Proof.
+    induction l as [|u l IH]; cbn; [tauto|].
+    destruct u as [k' p' t' g'|k' p'|m]; cbn; rewrite IH; split.
+    - intros [E|H]; [left; injection E as -> -> -> ->; reflexivity|right; exact H].
+    - intros [E|H]; [left; injection E as -> -> -> ->; reflexivity|right; exact H].
+    - intros H; right; exact H.
+    - intros [E|H]; [discriminate|exact H].
+    - intros H; right; exact H.
+    - intros [E|H]; [discriminate|exact H].
+  Qed.
+
+  Lemma is_uop_true k t u : is_uop k t u = true <-> exists p g, u = UOp Bus k p t g.
+  Proof.
+    destruct u as [k' p g|k' p|m]; cbn; split; try discriminate; try (intros (? & ? & E); discriminate).
+    - unfold keqb; destruct (K_eq_dec k' k) as [->|]; [|discriminate]; cbn.
+      intros E; apply Nat.eqb_eq in E as ->; eauto.
+    - intros (p' & g' & E); injection E as -> _ -> _; unfold keqb.
+      destruct (K_eq_dec k k); [|contradiction]; apply Nat.eqb_refl.
+  Qed.
+
+  Lemma holds_iff (γ : State) n k t :
+    match fibers Bus γ n with
+    | Some f => existsb (is_uop k t) (acc_of Bus (life Bus f))
+    | None => false
+    end = true <-> exists p g, In (k, p, t, g) (opsAt γ n).
+  Proof.
+    unfold opsAt; destruct (fibers Bus γ n) as [f|]; [|split; [discriminate|intros (? & ? & [])]].
+    rewrite existsb_exists; split.
+    - intros (u & Hin & Hu); apply is_uop_true in Hu as (p & g & ->); exists p, g; apply ops_of_in; exact Hin.
+    - intros (p & g & Hin); exists (UOp Bus k p t g); split; [apply ops_of_in; exact Hin|].
+      apply is_uop_true; eauto.
+  Qed.
+
+  Lemma holder_some (γ : State) k t n : holder γ k t = Some n -> exists p g, In (k, p, t, g) (opsAt γ n).
+  Proof. unfold holder; intros H; apply find_some in H as (_ & H); apply holds_iff; exact H. Qed.
+
+  Lemma holder_exists (γ : State) k p t g n : WF γ -> In (k, p, t, g) (opsAt γ n) ->
+    exists n', holder γ k t = Some n'.
+  Proof.
+    intros W Hin.
+    assert (Hn : In n (names Bus γ)).
+    { unfold opsAt in Hin; destruct (fibers Bus γ n) as [f|] eqn:Hf; [|destruct Hin].
+      unfold names; apply in_seq; pose proof (wf_names _ _ _ _ W n f Hf); lia. }
+    unfold holder; destruct (find _ (names Bus γ)) as [n'|] eqn:E; [eauto|].
+    exfalso; pose proof (find_none _ _ E n Hn) as H; cbv beta in H.
+    assert (H' : exists p g, In (k, p, t, g) (opsAt γ n)) by eauto.
+    apply holds_iff in H'; congruence.
+  Qed.
+
+  Definition Active (γ : State) (n : nat) : Prop :=
+    exists f, fibers Bus γ n = Some f /\ is_active Bus (life Bus f) = true.
+
+  (** A live registration of handler [i] by fiber [n]. *)
+  Definition RegBy (γ : State) (k : K) (p t i n : nat) : Prop :=
+    exists g a, In (k, p, t, g) (opsAt γ n) /\ oplog Bus γ t = Some a /\ IsReg a i.
+  Definition target_of (γ : State) (k : K) (h : Tok * nat) : list (nat * nat * nat) :=
+    match holder γ k (fst h) with
+    | Some n => match fibers Bus γ n with
+                | Some f => if is_active Bus (life Bus f) then [(fst h, n, snd h)] else []
+                | None => []
+                end
+    | None => []
+    end.
+
+  Lemma emit_as_targets (γ : State) k hs :
+    flat_map (deliver γ k) hs = map (fun e => OReact (snd (fst e)) (snd e)) (flat_map (target_of γ k) hs).
+  Proof.
+    induction hs as [|h hs IH]; cbn; [reflexivity|]; rewrite map_app, IH; f_equal.
+    unfold deliver, target_of; destruct (holder γ k (fst h)) as [n|]; [|reflexivity].
+    destruct (fibers Bus γ n) as [f|]; [|reflexivity]; destruct (is_active Bus (life Bus f)); reflexivity.
+  Qed.
+
+  Lemma targets_nodup (γ : State) k (hs : list (Tok * nat)) :
+    NoDup (map fst hs) -> NoDup (map (fun e => fst (fst e)) (flat_map (target_of γ k) hs)).
+  Proof.
+    induction hs as [|h hs IH]; cbn; intros Hnd; [constructor|].
+    inversion Hnd as [|? ? Hni Hnd']; subst.
+    assert (Hfst : forall e, In e (flat_map (target_of γ k) hs) -> In (fst (fst e)) (map fst hs)).
+    { intros e He; apply in_flat_map in He as (h' & Hh' & He); unfold target_of in He.
+      destruct (holder γ k (fst h')); [|destruct He].
+      destruct (fibers Bus γ n); [|destruct He]; destruct (is_active Bus (life Bus f)); [|destruct He].
+      destruct He as [<-|[]]; cbn; apply in_map; exact Hh'. }
+    unfold target_of at 1; destruct (holder γ k (fst h)) as [n|]; [|exact (IH Hnd')].
+    destruct (fibers Bus γ n) as [f|]; [|exact (IH Hnd')]; destruct (is_active Bus (life Bus f)); [|exact (IH Hnd')].
+    cbn; constructor; [|exact (IH Hnd')].
+    intros Hin; apply in_map_iff in Hin as (e & E & He); apply Hni; rewrite <- E; exact (Hfst e He).
+  Qed.
+
+  (** E2. An emit at [k] triggers one reaction per live registration of
+      an Active fiber, in the hooks' order: the list [L] of (token, fiber,
+      handler) has no token twice, and holds exactly those registrations.
+      In particular no reaction goes to a fiber that is not Active. *)
+  Theorem emit_exact (γ : State) k b :
+    EInv γ -> binds Bus γ k = Some b ->
+    exists L : list (nat * nat * nat),
+      emit_labels γ k = map (fun e => OReact (snd (fst e)) (snd e)) L /\
+      NoDup (map (fun e => fst (fst e)) L) /\
+      forall t n i, In (t, n, i) L <-> RegBy γ k (pid Bus b) t i n /\ Active γ n.
+  Proof.
+    intros (W & _ & _ & _ & Hd & _ & He) Hb.
+    destruct (He k b Hb) as (H1 & H2 & H3).
+    assert (Same : forall x y t p p' g g', In (k, p, t, g) (opsAt γ x) -> In (k, p', t, g') (opsAt γ y) -> x = y).
+    { intros x y t p p' g g' Hx Hy; destruct (Nat.eq_dec x y) as [|Hne]; [assumption|].
+      exfalso; exact (Hd x y _ _ Hne Hx Hy eq_refl). }
+    exists (flat_map (target_of γ k) (bst Bus b)); split; [unfold emit_labels; rewrite Hb; apply emit_as_targets|].
+    split; [exact (targets_nodup γ k _ H1)|].
+    intros t n i; rewrite in_flat_map; split.
+    - intros ((t', i') & Hh & He'); unfold target_of in He'; cbn in He'.
+      destruct (holder γ k t') as [n'|] eqn:Eh; [|destruct He'].
+      destruct (fibers Bus γ n') as [f|] eqn:Ef; [|destruct He'].
+      destruct (is_active Bus (life Bus f)) eqn:Ea; [|destruct He'].
+      destruct He' as [E|[]]; injection E as <- <- <-.
+      destruct (H2 t' i' Hh) as (x & g & a & Hx & Ho & Hr).
+      destruct (holder_some γ k t' n' Eh) as (p' & g' & Hn').
+      rewrite (Same x n' t' _ _ _ _ Hx Hn') in Hx.
+      split; [exists g, a; auto|exists f; auto].
+    - intros ((g & a & Hn & Ho & Hr) & (f & Ef & Ea)).
+      assert (Hh : In (t, i) (bst Bus b)) by (apply H3; exists n, g, a; auto).
+      exists (t, i); split; [exact Hh|].
+      destruct (holder_exists γ k _ t g n W Hn) as (n' & Eh).
+      destruct (holder_some γ k t n' Eh) as (p' & g' & Hn').
+      rewrite <- (Same n n' t _ _ _ _ Hn Hn') in Eh.
+      unfold target_of; cbn; rewrite Eh, Ef, Ea; left; reflexivity.
+  Qed.
+
+  Corollary emit_only_active (γ : State) k n i :
+    EInv γ -> In (OReact n i) (emit_labels γ k) -> Active γ n.
+  Proof.
+    intros I Hin; destruct (binds Bus γ k) as [b|] eqn:Hb; [|unfold emit_labels in Hin; rewrite Hb in Hin; destruct Hin].
+    destruct (emit_exact γ k b I Hb) as (L & E & _ & HL).
+    rewrite E in Hin; apply in_map_iff in Hin as (((t, n'), i') & Eq & Hin); cbn in Eq.
+    injection Eq as -> ->; exact (proj2 (proj1 (HL t n i) Hin)).
+  Qed.
+  (** ** E3: Cordis' delivery, for comparison *)
+
+  (** Cordis calls every hook still registered, whatever state its
+      fiber is in: the (fiber, handler) pairs it reaches. *)
+  Definition emit_targets_c (γ : State) (k : K) : list (nat * nat) :=
+    match binds Bus γ k with
+    | Some b => flat_map (fun h => match holder γ k (fst h) with
+                                   | Some n => [(n, snd h)]
+                                   | None => []
+                                   end) (bst Bus b)
+    | None => []
+    end.
 End Events.

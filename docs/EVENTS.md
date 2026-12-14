@@ -1,6 +1,6 @@
 # P3 事件投递：建模文档
 
-本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：E0、E1 已证（[theories/Events.v](../theories/Events.v)，见第 8 节），其余只有设计。
+本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：E0–E3 已证（[theories/Events.v](../theories/Events.v)、[theories/Examples/EmitUnload.v](../theories/Examples/EmitUnload.v)，见第 8 节）；E4（与定理 A、B 的连接）、E5（两段式分发）还没做。
 
 ## 1. 主张
 
@@ -126,4 +126,11 @@ emit_labels γ e : list Label
 - **不变式** `EInv` 是 `WF`、`Recovery.Prov` 加上 `Parts`：操作项的令牌与 pid 小于计数器，令牌在一个累加器内、在不同 fiber 之间都互不相同，每个操作项都是它令牌下记录的操作做出来的（`OpLog`，借幽灵记录 `oplog` 知道一个 `UOp` 是登记还是 `Emit`），以及 `HookExact`。
 - **证法。** 每一步归到五种情形之一：不碰绑定、记录与操作项（`parts_frame`），一次操作（`parts_op`），一次 provide（`parts_prov`），撤销一次操作（`parts_undo_op`），撤销一次 provide（`parts_undo_prov`）。每种情形一条引理，`parts_step` 只负责把演算的每一步分到对应情形。与 5.1 节的预想不同，没有另证"令牌小于计数器"，`Recovery.Prov` 已经有，而且不要求任何服务假设；`StateInv.SInv` 有更强的描述，但要求同一键上的操作两两可交换，事件总线上的两次登记不可交换（`on_not_commute`），所以没有用它。
 
-下一步是 E2（恰好一次、只送给 Active）与 E3（Cordis 行为的反例）。
+**E2、E3（2026-12-14）。**
+
+- **E2，恰好一次。** `emit_exact`：在不变式 `EInv` 下（可达状态都满足，见 `einv_run`），对绑定着的事件键，`emit_labels` 背后有一张 (令牌, fiber, 处理器) 表 `L`，发出的反应就是 `L` 依次映成的 `O-React`；`L` 里令牌不重复；三元组在 `L` 里，当且仅当那个 fiber 是 Active、并且在当前 pid 下持有这个令牌的一条处理器登记。不漏是"当"的方向，不重是令牌不重复加上一条登记只由一个 fiber 持有。顺序就是 hook 列表的顺序。
+- **只送给 Active。** `emit_only_active` 是 E2 的推论。
+- **E3，Cordis 的行为。** `emit_targets_c` 照 Cordis 的分发：凡是还登记着的 hook 都调用，不看 fiber 的状态。`Examples/EmitUnload.v` 的 `cordis_delivers_unloading` 走 5.3 节的实例：B 提供总线键，A 依赖它、登记处理器、提供另一个键给 E；强制重启 A 以后 A 在卸载，但 E 还装着，守卫 `held` 不让 A 撤销任何一项（`LUndo` 走不了），它的 hook 还在。这时 `emit_targets_c` 送给 A，`emit_labels` 什么都不送。整条执行用 `vm_compute` 核对。
+- **与 5.2 节的出入。** 原设想按"出现次数"陈述，但标签的相等要求组件类型可判定，于是改成上面"存在一张表"的形式，它同时给出了顺序。
+
+下一步是 E4：把定理 A 的 `RxMatch` 换成"发出时的有效登记"来陈述，见 5.4 节。
