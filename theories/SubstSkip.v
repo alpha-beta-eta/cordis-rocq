@@ -1750,6 +1750,18 @@ Section Skip.
           apply rel_set_life; auto; cbn; auto.
     Qed.
 
+    (** An insertion is matched by the same insertion at once, the two
+        new names related. *)
+    Lemma insert_sim β γ1 γ2 c γ1' : Rel β γ1 γ2 -> step1 γ1 (OInsert c) = Some γ1' ->
+      exists γ2', step2 γ2 (OInsert c) = Some γ2' /\ Rel (ext β (next γ1) (next γ2)) γ1' γ2'.
+    Proof.
+      intros H Hs; cbn [step] in Hs.
+      rewrite (conflict_S _ _ _ H Hcat c) in Hs.
+      destruct (conflict K_eq_dec Σ prog2 γ2 c) eqn:Hc2; [discriminate|]; injection Hs as <-.
+      eexists; split; [cbn [step]; rewrite Hc2; reflexivity|].
+      apply rel_spawn_state; [exact H|]; cbn; repeat split; auto.
+    Qed.
+
     (** *** Executions *)
     Lemma run2_app γ ls1 ls2 :
       run2 γ (ls1 ++ ls2) = match run2 γ ls1 with Some γ' => run2 γ' ls2 | None => None end.

@@ -30,7 +30,9 @@
     to a path of the old.
 
     [summary_live_subst], [summary_recovery_subst] and
-    [summary_confluence_subst] put this together. *)
+    [summary_confluence_subst] put this together. [SubstConclude.v]
+    carries two of the conclusions back instead, with no check on the new
+    row. *)
 
 From Stdlib Require Import List PeanoNat Lia.
 From Cordis Require Import Prelude Service Calculus Progress Termination Recovery Confluence

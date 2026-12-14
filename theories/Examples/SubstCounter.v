@@ -25,8 +25,10 @@
     The summary theorem's hypotheses ([SubstSummary.v]): the plain row
     passes the checks a new row owes ([plain_checks]). The bare row does
     not: it declares the private key and never provides it, so [TotalProv]
-    fails for it ([bare_not_total]) and confluence is not carried to its
-    catalog, though its executions still correspond.
+    fails for it ([bare_not_total]) and the hypotheses of confluence do not
+    carry to its catalog. The conclusions do ([SubstConclude.v]): a quiet
+    state of its catalog is settled, and quiet executions agree on the
+    public key ([bare_conclusions]).
 
     S2, reads: a version that peeks at its dependency before writing it,
     and one that only writes, are related as well ([subst_polled]). The
@@ -36,7 +38,7 @@
 
 From Stdlib Require Import List PeanoNat Bool RelationClasses.
 From Cordis Require Import Prelude Service Calculus SubstSkip SubstSummary.
-From Cordis Require Termination Confluence.
+From Cordis Require Termination Confluence Progress Summary Compose Dynamic SubstConclude.
 From Cordis Require Subst.
 Import ListNotations.
 
@@ -228,5 +230,36 @@ Section Counter.
   Proof.
     cbn; intros H; inversion H as [|k' a' κ' Hκ| | |]; subst.
     specialize (Hκ 0); inversion Hκ.
+  Qed.
+
+  (** ** The conclusions carried back ([SubstConclude.v])
+
+      The bare row fails [TotalProv], so the hypotheses do not carry to its
+      catalog. The conclusions do: when the old catalog meets the summary
+      theorem's hypotheses, a quiet state of the new one is settled, and
+      two quiet executions from the same inputs agree on the shared key. *)
+  Corollary bare_conclusions (prog : C -> Component) c0 work Gs Kb rank Rb :
+    prog c0 = comp_of (traced work) -> Others prog c0 ->
+    Compose.ConfHyps Counters Gs -> Summary.Covers Counters prog Gs ->
+    Summary.Obligations Counters prog Kb rank Rb -> Summary.TotalProv Counters prog ->
+    let prog' := fun c => if C_eq_dec c c0 then comp_of (bare work) else prog c in
+    (forall γ, Summary.Reachable Bool.bool_dec Counters prog' γ -> quiet Bool.bool_dec Counters prog' γ ->
+       Progress.settled Counters prog' γ) /\
+    (forall ins γ1 γ2 rs1 rs2,
+       Dynamic.DRun Bool.bool_dec Counters prog' (@init bool Counters C) [] ins γ1 rs1 ->
+       Dynamic.DRun Bool.bool_dec Counters prog' (@init bool Counters C) [] ins γ2 rs2 ->
+       quiet Bool.bool_dec Counters prog' γ1 -> quiet Bool.bool_dec Counters prog' γ2 ->
+       Confluence.NoFailed Counters γ1 -> Confluence.NoFailed Counters γ2 ->
+       SubstConclude.AgreeOn Counters (Shared Counters RC OC GC)
+         (Dynamic.slab rs1 ins) (Dynamic.slab rs2 ins) γ1 γ2).
+  Proof.
+    intros E Ho Hch HG Hob T prog'.
+    assert (Hcat : forall c, CompS Counters RC OC GC (prog c) (prog' c)).
+    { apply SubstConclude.one_row; [apply others_ok, Ho | rewrite E; apply traced_bare]. }
+    split.
+    - intros γ; exact (SubstConclude.settled_back Bool.bool_dec Counters RC OC GC prog prog' Hcat Kb rank Rb γ Hob).
+    - intros ins γ1 γ2 rs1 rs2;
+        exact (SubstConclude.confluence_back Bool.bool_dec Counters RC OC GC prog prog' Hcat Gs Kb rank Rb
+                 ins γ1 γ2 rs1 rs2 Hch HG Hob T).
   Qed.
 End Counter.

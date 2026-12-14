@@ -81,6 +81,7 @@ theories/Examples/SubstOn.v
 theories/Examples/SubstHandle.v
 theories/SubstSkip.v
 theories/SubstSummary.v
+theories/SubstConclude.v
 theories/Examples/SubstCounter.v
 theories/Glitch.v
 theories/NoReuse.v
