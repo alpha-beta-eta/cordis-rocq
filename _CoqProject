@@ -77,6 +77,7 @@ theories/OpenWorld.v
 theories/ReactTwo.v
 theories/ReactRace.v
 theories/ReachTwice.v
+theories/ReachSpawn.v
 theories/ReachExists.v
 theories/Subst.v
 theories/Examples/SubstOn.v

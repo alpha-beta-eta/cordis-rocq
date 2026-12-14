@@ -910,6 +910,84 @@ Section ReachOnce.
         + destruct S0 as [S0 _]; congruence.
         + rewrite (undisposed γ0 y fy w Hy S0) in Hd; discriminate.
     Qed.
+
+    (** A reaction at a settled state is also an input: its new child
+        [n0 = next γ0] is the fiber it acts on, and the reacting fiber
+        only gains the spawn item. *)
+    Lemma dinv_react γ0 n i γ1 :
+      TInv γ0 -> settled Σ prog γ0 -> n0 = next Σ γ0 -> step γ0 (OReact n i) = Some γ1 -> DInv γ1.
+    Proof.
+      intros T0 Hset Hn0 Hs.
+      pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 _ T0 Hs) as T1.
+      pose proof (t_wf _ _ _ _ _ T0) as W0.
+      cbn [step] in Hs.
+      destruct (fibers γ0 n) as [f|] eqn:Hf; [|discriminate].
+      destruct (life f) as [z|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
+      destruct (nth_error (reacts Σ (prog (fcomp f))) i) as [c|]; [|discriminate].
+      destruct (disposed f) eqn:Hd; [discriminate|].
+      cbn [orb] in Hs; match type of Hs with context [if ?b then _ else _] => destruct b end;
+        [discriminate|]; injection Hs as <-.
+      assert (Hm : fibers γ0 n0 = None).
+      { destruct (fibers γ0 n0) as [g|] eqn:E; [|reflexivity].
+        pose proof (wf_names _ _ _ _ W0 n0 g E); lia. }
+      assert (Hnm : n <> n0) by congruence.
+      match goal with |- DInv ?g => set (γ1 := g) end.
+      assert (Fy : forall y, fibers γ1 y =
+                if Nat.eqb y n then Some (mkFiber (fcomp f) (parent f) false (Active Σ (USpawn Σ (next Σ γ0) :: acc) w))
+                else if Nat.eqb y n0 then Some (mkFiber c (Some n) false (Inactive Σ None))
+                else fibers γ0 y).
+      { intros y; unfold γ1; rewrite fibers_set_life, Hd; cbn; unfold fupd; subst n0; reflexivity. }
+      assert (Oth : forall y, y <> n -> y <> n0 -> fibers γ1 y = fibers γ0 y).
+      { intros y H1 H2; rewrite Fy; apply Nat.eqb_neq in H1, H2; rewrite H1, H2; reflexivity. }
+      assert (Vis : forall k, visible γ1 k = visible γ0 k).
+      { intros k; unfold Calculus.visible; change (binds γ1) with (binds γ0).
+        destruct (binds γ0 k) as [b|]; [|reflexivity].
+        rewrite Fy; destruct (Nat.eqb_spec (owner b) n) as [->|H1]; [rewrite Hf, Hl; reflexivity|].
+        destruct (Nat.eqb_spec (owner b) n0) as [->|H2]; [rewrite Hm; reflexivity|reflexivity]. }
+      assert (Res : forall ks, resolve γ1 ks = resolve γ0 ks).
+      { induction ks as [|k ks IH]; cbn; [reflexivity|]; rewrite Vis, IH; reflexivity. }
+      assert (Tg : forall y, y <> n0 -> target γ1 y = target γ0 y).
+      { intros y Hy; unfold Calculus.target; rewrite Fy.
+        destruct (Nat.eqb_spec y n) as [->|H1]; [rewrite Hf, Hd; cbn; apply Res|].
+        apply Nat.eqb_neq in Hy; rewrite Hy.
+        destruct (fibers γ0 y) as [g|]; [|reflexivity].
+        destruct (disposed g); [reflexivity|apply Res]. }
+      assert (Sy : forall y fy, y <> n -> y <> n0 -> fibers γ1 y = Some fy ->
+                     fibers γ0 y = Some fy /\ Progress.settled_fiber Σ prog γ0 y fy).
+      { intros y fy H1 H2 Hy; rewrite (Oth y H1 H2) in Hy; split; [exact Hy|exact (Hset y fy Hy)]. }
+      assert (Hn : fibers γ1 n = Some (mkFiber (fcomp f) (parent f) false (Active Σ (USpawn Σ (next Σ γ0) :: acc) w))).
+      { rewrite Fy, Nat.eqb_refl; reflexivity. }
+      assert (Hm1 : fibers γ1 n0 = Some (mkFiber c (Some n) false (Inactive Σ None))).
+      { rewrite Fy; apply Nat.eqb_neq in Hnm; rewrite Nat.eqb_sym, Hnm, Nat.eqb_refl; reflexivity. }
+      pose proof (Hset n f Hf) as Sn; unfold Progress.settled_fiber in Sn; rewrite Hl in Sn.
+      constructor.
+      - exact T1.
+      - intros y fy P' acc' w' Hy E.
+        destruct (Nat.eq_dec y n) as [->|H1]; [rewrite Hn in Hy; injection Hy as <-; discriminate|].
+        destruct (Nat.eq_dec y n0) as [->|H2]; [rewrite Hm1 in Hy; injection Hy as <-; discriminate|].
+        destruct (Sy y fy H1 H2 Hy) as [_ S0]; unfold Progress.settled_fiber in S0; rewrite E in S0; exact S0.
+      - intros y fy H2 Hy E.
+        destruct (Nat.eq_dec y n) as [->|H1]; [rewrite Hn in Hy; injection Hy as <-; discriminate|].
+        destruct (Sy y fy H1 H2 Hy) as [_ S0]; unfold Progress.settled_fiber in S0; rewrite E in S0.
+        rewrite (Tg y H2); exact (proj2 S0).
+      - intros y fy acc' w' z' H2 Hy E.
+        destruct (Nat.eq_dec y n) as [->|H1]; [rewrite Hn in Hy; injection Hy as <-; discriminate|].
+        destruct (Sy y fy H1 H2 Hy) as [_ S0]; unfold Progress.settled_fiber in S0; rewrite E in S0; contradiction.
+      - intros y fy acc' w' Hy E.
+        destruct (Nat.eq_dec y n) as [->|H1].
+        + rewrite Hn in Hy; injection Hy as <-; cbn in E; injection E as _ <-.
+          left; rewrite (Tg n Hnm); exact Sn.
+        + destruct (Nat.eq_dec y n0) as [->|H2]; [rewrite Hm1 in Hy; injection Hy as <-; discriminate|].
+          destruct (Sy y fy H1 H2 Hy) as [_ S0]; unfold Progress.settled_fiber in S0; rewrite E in S0.
+          left; rewrite (Tg y H2); exact S0.
+      - intros y fy H2 Hy E.
+        destruct (Nat.eq_dec y n) as [->|H1]; [rewrite Hn in Hy; injection Hy as <-; discriminate|].
+        destruct (Sy y fy H1 H2 Hy) as [Hy0 S0]; unfold Progress.settled_fiber in S0.
+        destruct (life fy) as [[e|]|P' acc' w'|acc' w'|acc' w' z']; try contradiction.
+        + congruence.
+        + destruct S0 as [S0 _]; congruence.
+        + rewrite (undisposed γ0 y fy w' Hy0 S0) in E; discriminate.
+    Qed.
   End Down.
 
   (** L4. One input at a settled state, then any run of lifecycle steps:
@@ -920,5 +998,17 @@ Section ReachOnce.
   Proof.
     intros T0 Hset Hi Hs Hl Hr.
     exact (d_count n0 γ1 ls γ n (dinv_input n0 γ0 ℓ0 γ1 T0 Hset Hi Hs) Hl Hr).
+  Qed.
+
+  (** L4 for a reaction as the one input: a reaction at a settled state,
+      then any run of lifecycle steps, and every fiber name begins at most
+      once. The handler is a component like any other, so it does not
+      spawn either. *)
+  Theorem reach_L4_react γ0 n i γ1 ls γ x :
+    TInv γ0 -> settled Σ prog γ0 -> step γ0 (OReact n i) = Some γ1 ->
+    Lifecycle ls -> run_labels K_eq_dec Σ prog γ1 ls = Some γ -> begins x ls <= 1.
+  Proof.
+    intros T0 Hset Hs Hl Hr.
+    exact (d_count (next Σ γ0) γ1 ls γ x (dinv_react (next Σ γ0) γ0 n i γ1 T0 Hset eq_refl Hs) Hl Hr).
   Qed.
 End ReachOnce.
