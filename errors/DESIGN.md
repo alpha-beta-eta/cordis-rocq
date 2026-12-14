@@ -413,6 +413,7 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/Superseded.v` | 4.0 | 完成 |
 | `theories/Admit.v` | 4.1 | 完成 |
 | `theories/Queue.v` | 5.1 | 完成 |
+| `theories/SubstAsync.v` | 5.2 下的可替换性（docs/PROPERTIES.md P1） | 完成 |
 | `theories/SubstFailConf.v` | 第 3 节第 2 层的合流搬到换行以后的表（docs/PROPERTIES.md P1） | 完成 |
 | `theories/SubstQueue.v` | 5.1 下的可替换性（docs/PROPERTIES.md P1）：执行双向对应，队列相同，静止时一起静止 | 完成 |
 | `theories/ViewFail.v` | 第 1 节：失败按视图记录；对应核心、安全性、quiet 时失败都在当前视图下 | 完成 |

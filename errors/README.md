@@ -32,6 +32,7 @@ sh errors/build.sh
 | `theories/Queue.v` | 5.1：与已退役 fiber 冲突时排队；对应核心执行，终止，quiet 时队列为空（spawn 的静态义务之下），#358 排队后只有一种结局（`q358_one_outcome`，从固定前缀之后穷举） | 完成 |
 | `theories/ViewFail.v` | 失败按视图记录：对应核心执行，安全性，quiet 时失败都在当前视图下，计算的对比例子 | 完成 |
 | `theories/SubstVF.v` | 失败按视图记录下的可替换性（docs/PROPERTIES.md P1）：一侧可多走私有步的两张表，执行双向对应，失败与记下的视图在改名下对应，静止时一起静止 | 完成 |
+| `theories/SubstAsync.v` | 外部读取下的可替换性（docs/PROPERTIES.md P1）：扩展程序上的关系 `EProgS`（两边读同一个请求），对每个外部世界展开后都是 `ProgS`，于是两张展开后的表执行双向对应；只在一侧读不行 | 完成 |
 | `theories/SubstFailConf.v` | 含失败的合流搬到换行以后的表（docs/PROPERTIES.md P1）：新表两次静止的生命周期执行在同样的 fiber 上以同样的标记失败，fiber、组件、活性与共享键的拥有者相同；新行不用检查任何东西 | 完成 |
 | `theories/SubstQueue.v` | 接纳队列下的可替换性（docs/PROPERTIES.md P1）：两张表的执行双向对应，队列与票号两边相同，静止（不能再接纳）时一起静止 | 完成 |
 | `theories/OptionalViewFail.v` | 可选依赖下的失败视图：加载失败按当前完整视图归因，清除失败按下一次启动的完整视图判断；复用原生转移并保持状态良构性 | 完成 |
