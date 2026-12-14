@@ -1,6 +1,6 @@
 # 大性质：现有四条之外还缺什么
 
-本文是设计文档。状态截至 2026-12-14：P1 的同形状版本（含按键索引的关系，S0）与跳过私有操作的版本（S1，含 S2 的纯读取与私有 provide）已证，汇总定理的前提能搬到换行以后的表，静止即稳定与合流两条结论也能经模拟直接搬回，errors/ 的失败按视图记录的演算里也成立，见 1.7 节；P2 的四档已证（P2c、P2a、P2b、P2-tvc），见 2.5 节；P3、P4 还没有证明。
+本文是设计文档。状态截至 2026-12-14：P1 的同形状版本（含按键索引的关系，S0）与跳过私有操作的版本（S1，含 S2 的纯读取与私有 provide）已证，汇总定理的前提能搬到换行以后的表，静止即稳定与合流两条结论也能经模拟直接搬回，errors/ 的失败按视图记录的演算里也成立，见 1.7 节；P2 的五档已证（P2c、P2a、P2b、P2-tvc、单输入下的 Fresh），见 2.5 节；P3、P4 还没有证明。
 
 "大性质"指能用一句话向不读证明的人讲清楚的保证。汇总定理 `Summary.v` 已经有四条：安全、活性、恢复精确性、合流。另一个缺口"一次改动、一个坏插件最多影响到哪里"在 [LOCALITY.md](LOCALITY.md) 里，本文不重复。
 
@@ -226,7 +226,13 @@ P2a 才是用户关心的那条："插件跑完一遍启动代码、开始对外
   - 不变式 `TVC` 每一步都保持（`tvc_step`），对服务没有任何假设：依赖键上压入的操作是经视图解析的（`load_step`），其余变化或者保持视图并保持、缩短累加器，或者从空累加器重新开始。所以没有沿 `EPInv` 去扩，直接立了一个更弱也更通用的不变式。
   - `single_version`：同一段生命对一个依赖键的两次操作读同一个 pid。`tvc_bound`：这个 pid 此刻仍是该键的绑定，拥有者是别的 fiber（由 `WF` 的 `wf_view`），卸载中的生命也一样。
 
-还没做的是更强的两档：Fresh（单输入时的严格当前性）、P2s（opacity 式可串行化）。顺序见 [A 组精读综合](../research/research_notes/A组精读/README.md) 第 2 节。
+- **Fresh 单输入时的严格当前性（2026-12-14）。** [theories/GlitchFresh.v](../theories/GlitchFresh.v)。P2a 只说 fiber 激活时自己的视图等于目标；Fresh 说它的整个上游都是当前的：上游闭包里每个键都在记下的 pid 下可见，沿途每个 fiber 都是 Active，目标等于视图（`Fresh`）。
+  - `fresh_of`：在每个 Active fiber 的目标都等于视图的状态里（`ActCur`），键都可见的视图就是 fresh 的。这是 `Glitch.settled_current` 把"落定"放宽成 `ActCur`。
+  - 在落定状态上施加一个输入以后，在 `ReachOnce.v` 的假设下（体有界、有秩、没有 spawn），生命周期执行的每个状态都在下行段或上行段（`phase_run`）。凡是有 fiber 开始加载，`ActCur` 都成立：上行段由 `UInv` 给出；下行段里只有输入所在的 fiber 能开始（`begin_n0`），那时别的都没在动（`no_down`）。
+  - `fresh_begin`、`fresh_done`：fiber 开始加载与激活时，所依据的视图都是 fresh 的。
+  - 多输入时不成立，`ReachTwice.v` 的调度就是反例（A 组精读 p2_consistency.md 第 6 节）；有 spawn 时 L4 本身就预计不成立，这里沿用 `ReachOnce` 不含 spawn 的假设。
+
+还没做的是最强的一档：P2s（多输入在途时的 opacity 式可串行化）。顺序见 [A 组精读综合](../research/research_notes/A组精读/README.md) 第 2 节。
 
 ## 3. P3 事件投递
 

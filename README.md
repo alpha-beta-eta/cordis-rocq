@@ -45,7 +45,8 @@ of dsh plugins; plugins' business logic is out of scope.
   settled, and two quiet executions from the same inputs agree on the shared keys. Glitch freedom
   in the FRP sense (one version of each key across a fiber's whole upstream, in every reachable state), and
   currency at activation and once settled, are in `theories/Glitch.v`; `theories/GlitchTVC.v` adds that every
-  life, aborted ones included, reads a single version of each key it depends on. The rest is design.
+  life, aborted ones included, reads a single version of each key it depends on, and `theories/GlitchFresh.v`
+  that after one input a fiber begins and activates only against an upstream that is current. The rest is design.
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
   which the core never imports): optional dependencies (formalized: rules, correspondence with the
   core, safety, no deadlock, recovery, termination, confluence with spawn and under orchestration), orchestrator obligations (with supervisors as a kind of orchestrator) and intersection lifetimes (formalized).
