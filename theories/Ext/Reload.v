@@ -1,4 +1,4 @@
-(** * Reload keeps persistent data, R1 and R2 (docs/RELOAD.md, P4)
+(** * Reload keeps persistent data, R1, R2 and R4 (docs/RELOAD.md, P4)
 
     A plugin's persistent data is part of its component name: the table
     is [prog : C0 * D -> Component], and [(c, d)] is component [c] having
@@ -30,11 +30,15 @@
     what [c'] accepts; with it an upgrade always takes effect
     ([upgrade_valid]). Without it an upgrade whose transformed data is
     refused is rejected, and the end is as if it had not been attempted
-    ([upgrade_rollback]). *)
+    ([upgrade_rollback]).
+
+    R4. [reload_wf], [reload_recovery]: these runs are orchestrations,
+    so well-formedness and recovery exactness hold for them as they are;
+    restarts and resets leave the data as it was ([restart_keeps]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Recovery
-  Termination Progress Confluence SpawnConf Dynamic.
+  Termination Progress Confluence SpawnConf Dynamic Summary.
 From Cordis Require Import Ext.Orchestrator.
 Import ListNotations.
 
@@ -488,6 +492,12 @@ Section Table.
     nth_error (utab ins) p = Some (Some (j, c, d)) -> Valid c c' τ ->
     vw (utab (ins ++ [UUpg p c' τ])) = upd (vw (utab ins)) p (Some (c', τ d)).
   Proof. intros E V; exact (upgrade_takes ins p j c d c' τ E (V d (utab_ok ins p j c d E))). Qed.
+  (** Restarting or resetting a plugin leaves its data as it was. *)
+  Lemma restart_keeps ins p : utab (ins ++ [URestart p]) = utab ins /\ utab (ins ++ [UReset p]) = utab ins.
+  Proof.
+    rewrite !utab_app; unfold utab; destruct (cfold ins) as [[tab m] out]; cbn [fold_left cstep].
+    destruct (nth_error tab p) as [[[[j c] d]|]|]; split; reflexivity.
+  Qed.
 End Table.
 
 Section Reload.
@@ -590,3 +600,33 @@ Section Reload.
     intros E Ko; apply update_agree; rewrite (upgrade_rejected ok ins p j c d c' τ E Ko); apply Permutation_refl.
   Qed.
 End Reload.
+
+Section Recovery.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C0 D : Type} (prog : C0 * D -> @Component K Σ (C0 * D)).
+  Context (ok : C0 -> D -> bool).
+  Local Notation C := (C0 * D)%type.
+  Local Notation State := (@State K Σ C).
+
+  (** R4. Runs with updates and upgrades are orchestrations, so tiers 0
+      and 2 hold as they are: every reachable state is well formed, and a
+      fiber that is not installed has left no trace in the effect state.
+      The data rides in the inputs, which unloading does not touch
+      ([restart_keeps]). *)
+  Theorem reload_wf ins (γ : State) rs :
+    Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (compile ok ins) γ rs -> WF K_eq_dec Σ prog γ.
+  Proof. exact (orch_wf K_eq_dec Σ prog (compile ok ins) γ rs). Qed.
+
+  Theorem reload_recovery G n ins (γ : State) rs :
+    Revertible Σ G -> Covers Σ prog G -> Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (compile ok ins) γ rs ->
+    match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
+    (exists ls σ, shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ)) /\
+    forall ls σ,
+      shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
+      forall k, match binds Σ γ k, σ k with
+                | Some b, Some s => bst Σ b ≃ s
+                | None, None => True
+                | _, _ => False
+                end.
+  Proof. exact (orch_recovery K_eq_dec Σ prog G n (compile ok ins) γ rs). Qed.
+End Recovery.

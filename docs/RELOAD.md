@@ -1,6 +1,6 @@
 # P4 重载保留状态：建模文档
 
-本文是 [PROPERTIES.md](PROPERTIES.md) 第 4 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：R1、R2 已证（[theories/Ext/Reload.v](../theories/Ext/Reload.v)），R3 的反例已写成定理（[theories/Examples/WriteNoRestart.v](../theories/Examples/WriteNoRestart.v)），见第 8 节；R4 还没做。
+本文是 [PROPERTIES.md](PROPERTIES.md) 第 4 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：R1、R2、R4 已证（[theories/Ext/Reload.v](../theories/Ext/Reload.v)），R3 的反例已写成定理（[theories/Examples/WriteNoRestart.v](../theories/Examples/WriteNoRestart.v)），见第 8 节；R5（读写不重启的数据）暂不做。
 
 ## 1. 主张
 
@@ -126,4 +126,8 @@ R1 的难点在编译：`IUpd i` 按插入序号指称根，编译成 `IDis i; I
 - **静止的证明。** 没有经过 `WF`（它是对一张固定的表陈述的，而这里的执行跨了两张表），直接验证：唯一的 fiber 是 0，逐个试它的生命周期标签；别的名字上没有 fiber，用 `ReactRace.step_absent`。
 - **结论。** 与 5.3 节的设想一致：启动时读、运行时写、写了不重启的数据，终态取决于重启发生在写入之前还是之后，而且可能与按当前数据冷启动不同。R1 的模型把写入当成更新、即写即重启，就没有这种情况（`update_static`）。
 
-下一步是 R4（易失部分精确的具名推论）。
+**R4（2026-12-14）。** 加在 `Ext/Reload.v`，现在共 632 行。
+
+- `reload_wf`、`reload_recovery`：带更新与升级的执行编译以后就是编排执行，所以编排者扩展的 `orch_wf`、`orch_recovery` 直接适用：可达状态良构；没有安装的 fiber 在效应状态里不留痕迹（影子存储存在，到达该状态的每个影子执行都与它一致）。前提与 `orch_recovery` 相同（`Revertible`、`Covers`），不需要合流一档的前提。
+- `restart_keeps`：重启、重置以后插件表不变，也就是数据不变。数据跟着输入走，卸载只是生命周期步，碰不到它。
+- 至此 R1–R4 都已完成。剩下的是 R5：给状态加持久表与读原语，覆盖读写不重启的数据；R3 说明那种写法下终态一般不唯一，所以暂不做。
