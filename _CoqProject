@@ -86,6 +86,7 @@ theories/Examples/SubstCounter.v
 theories/Glitch.v
 theories/GlitchTVC.v
 theories/GlitchFresh.v
+theories/GlitchSerial.v
 theories/NoReuse.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
