@@ -290,4 +290,30 @@ Section DynamicF.
         right; exact (IH Hc'). }
     exact (vdynamic_agree ins _ vs vss rs rss R Rs (eq_sym (scomps_static _)) Ri Ris).
   Qed.
+  (** ** Restarts leave no trace, and an insert undone by its dispose
+      leaves none either, with failures
+
+      The core's [Dynamic.restart_invisible] and [Dynamic.back_to_old] ask
+      that no fiber has failed at the end; here failed fibers are allowed,
+      and agree too. *)
+  Corollary vrestart_invisible ins1 ins2 (vs1 vs2 : VState) rs1 rs2 :
+    erase ins1 = erase ins2 ->
+    DRunV (vinit Σ) [] ins1 vs1 rs1 -> DRunV (vinit Σ) [] ins2 vs2 rs2 -> RootIns ins1 -> RootIns ins2 ->
+    vquiet K_eq_dec Σ prog vs1 -> vquiet K_eq_dec Σ prog vs2 ->
+    AgreeL Σ (slab rs1 ins1) (slab rs2 ins2) (vcore vs1) (vcore vs2).
+  Proof.
+    intros E R1 R2; apply (vdynamic_agree ins1 ins2 vs1 vs2 rs1 rs2 R1 R2).
+    rewrite <- (scomps_erase ins1), <- (scomps_erase ins2), E; reflexivity.
+  Qed.
+
+  Corollary vback_to_old ins c (vs1 vs2 : VState) rs1 rs2 :
+    DRunV (vinit Σ) [] ins vs1 rs1 ->
+    DRunV (vinit Σ) [] (ins ++ [IIns c; IDis (length (icomps ins))]) vs2 rs2 ->
+    RootIns ins -> rootb c = true ->
+    vquiet K_eq_dec Σ prog vs1 -> vquiet K_eq_dec Σ prog vs2 ->
+    AgreeL Σ (slab rs1 ins) (slab rs2 (ins ++ [IIns c; IDis (length (icomps ins))])) (vcore vs1) (vcore vs2).
+  Proof.
+    intros R1 R2 Ri Rc; apply (vdynamic_agree _ _ vs1 vs2 rs1 rs2 R1 R2 (eq_sym (scomps_undo ins c)) Ri).
+    intros c' Hc; apply in_app_or in Hc as [Hc|[E|[E|[]]]]; [exact (Ri c' Hc)|injection E as ->; exact Rc|discriminate].
+  Qed.
 End DynamicF.

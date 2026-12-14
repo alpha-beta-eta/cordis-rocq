@@ -160,7 +160,8 @@
    - `vdynamic_agree`：两次从初始状态出发的执行，若输入留下的存活组件相同、顺序相同，且只插入可插入的组件，
      则 quiet 终态在重命名意义下一致，失败的 fiber 也对应；
    - `vdynamic_confluence`：相同输入、任意交错（定理 80(2)）；
-   - `vstatic_assembly`：任何历史的 quiet 终态都与"只按顺序插入存活组件各一次"的执行一致（定理 80(1)）。
+   - `vstatic_assembly`：任何历史的 quiet 终态都与"只按顺序插入存活组件各一次"的执行一致（定理 80(1)）；
+   - `vrestart_invisible`、`vback_to_old`：核心 `restart_invisible`、`back_to_old` 的含失败版本，插入与处置相同的两段历史不论中间有哪些重启与重置，终态一致；插入再处置如同没插入。
 
    至此，核心的合流在三个层面（控制状态、服务状态、含 spawn 与编排交错）都有了包含失败的版本。
 

@@ -308,7 +308,7 @@ P4 对用户最有感，但工作量最大，适合放在 P1、P2 之后。
 - **重启不留痕迹，装了再卸等于没装。** 已写成具名推论，在 [theories/Dynamic.v](../theories/Dynamic.v)：
   - `restart_invisible`：两段历史的插入与处置相同，不论中间有哪些重启与重置，静止时的终态都一致。
   - `back_to_old`：插入一个组件再处置它，终态如同从未插入。多个这样的插入、处置成对出现时，就是"全有或全无批次"的终态版本：有成员失败，就把整批处置掉。
-  - `errors/` 下允许失败的版本还没写。
+  - `errors/` 下允许失败的版本已写成具名推论（2026-12-14），在 [errors/theories/DynamicF.v](../errors/theories/DynamicF.v)：`vrestart_invisible`、`vback_to_old`。终态里可以有失败的 fiber，两边连失败在内都在改名下一致；前提与 `vdynamic_agree` 相同，其中包括插入的组件都是可插入的（`RootIns`）。
 - **撤回之后不再使用。** [theories/NoReuse.v](../theories/NoReuse.v) 的 `no_use_after_withdraw` 说：一个键的绑定一旦不再带 pid p，此后任何绑定都不会再带 p，任何 fiber 的视图里也不会再出现 (k, p)。依据是 pid 取自计数器、永不复用（`binds_step`）。同一文件还有 `disposed_stays`：disposed 标志不复位。
 
 ## 6. 建议
