@@ -80,6 +80,7 @@ theories/Subst.v
 theories/Examples/SubstOn.v
 theories/Examples/SubstHandle.v
 theories/SubstSkip.v
+theories/SubstSummary.v
 theories/Examples/SubstCounter.v
 theories/Glitch.v
 theories/NoReuse.v

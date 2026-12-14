@@ -22,6 +22,12 @@
     S2, provides: the bare version does not even provide the private key
     ([subst_bare]). The instrumented version's provide is skipped too.
 
+    The summary theorem's hypotheses ([SubstSummary.v]): the plain row
+    passes the checks a new row owes ([plain_checks]). The bare row does
+    not: it declares the private key and never provides it, so [TotalProv]
+    fails for it ([bare_not_total]) and confluence is not carried to its
+    catalog, though its executions still correspond.
+
     S2, reads: a version that peeks at its dependency before writing it,
     and one that only writes, are related as well ([subst_polled]). The
     peek is on a shared key the plugin depends on, so S1 does not cover
@@ -29,8 +35,9 @@
     once, and the two fail together when the key no longer resolves. *)
 
 From Stdlib Require Import List PeanoNat Bool RelationClasses.
-From Cordis Require Import Prelude Service Calculus SubstSkip.
-From Cordis Require Subst Confluence.
+From Cordis Require Import Prelude Service Calculus SubstSkip SubstSummary.
+From Cordis Require Termination Confluence.
+From Cordis Require Subst.
 Import ListNotations.
 
 Inductive COp : Type :=
@@ -201,5 +208,25 @@ Section Counter.
     intros E Ho; apply (subst_one_skip Bool.bool_dec Counters C_eq_dec RC OC GC prog c0).
     - apply others_ok, Ho.
     - rewrite E; apply traced_bare.
+  Qed.
+
+  (** ** What a new row checks for the summary theorem *)
+  Lemma oc_surj : OSurj Counters OC.
+  Proof. intros k o2; exists o2; destruct k; cbn; auto. Qed.
+
+  Lemma plain_checks work :
+    Termination.Bounded Counters 2 (body Counters (comp_of (plain work))) /\
+    (forall k, In k (provs Counters (comp_of (plain work))) -> GC k = true ->
+       Confluence.AllDoneProv Counters k (body Counters (comp_of (plain work)))).
+  Proof.
+    split.
+    - cbn; apply Termination.bd_prov, Termination.bd_op; intros _; apply Termination.bd_done.
+    - intros k [<-|[]] _; cbn; apply Confluence.adp_here.
+  Qed.
+
+  Lemma bare_not_total work : ~ Confluence.AllDoneProv Counters false (body Counters (comp_of (bare work))).
+  Proof.
+    cbn; intros H; inversion H as [|k' a' κ' Hκ| | |]; subst.
+    specialize (Hκ 0); inversion Hκ.
   Qed.
 End Counter.

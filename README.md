@@ -38,7 +38,9 @@ of dsh plugins; plugins' business logic is out of scope.
   indexed by key, so a plugin's private key may hold a different representation on each side
   (`theories/Examples/SubstHandle.v`). `theories/SubstSkip.v` lets one side take extra operations on keys it
   owns privately, an extra pure read just before an operation on the same key, or a private key it alone provides:
-  executions correspond in both directions up to a renaming of names, a star-diagram simulation. Glitch freedom
+  executions correspond in both directions up to a renaming of names, a star-diagram simulation.
+  `theories/SubstSummary.v` carries the summary theorem's hypotheses to the catalog with the row replaced, leaving
+  the new row a few checks of its own (its bound, its solo provides, the operation pairs it adds). Glitch freedom
   in the FRP sense (one version of each key across a fiber's whole upstream, in every reachable state), and
   currency at activation and once settled, are in `theories/Glitch.v`; the rest is design.
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
