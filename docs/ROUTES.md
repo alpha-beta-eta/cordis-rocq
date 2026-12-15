@@ -1,20 +1,20 @@
 # 路线
 
-本文记录项目原定的八条路线，以及另外两条调研线。每条都写明目标、做了什么、还要做什么，状态截至 2026-12-10。
+本文记录项目原定的八条路线，以及另外两条调研线。每条都写明目标、做了什么、还要做什么，状态截至 2026-12-15。
 细节以各条后面列出的文档为准，本文只做索引和汇总。
 
 | # | 路线 | 当前取舍 | 状态 |
 |---|---|---|---|
-| 1 | 形式化 Cordis 论文 | 主线 | 核心完成，后续投入在调研课题上 |
-| 2 | 重构 Cordis 论文 | 进行中 | 笔记到 R7、三项扩展（含 E1f、E2a–E2d）、键的卫生、错误处理、贡献与分层；调研课题未写 |
-| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；差异 c 的一部分已提为 cordis#358，其余建议未反馈 |
-| 4 | 插件审计 | 进行中 | 枚举与插桩都已做，另加静态扫描、线性一致性、预测；difftest 做到 T2（受控的完成时机与模型侧换序）；给插件作者提了 32 条 issue（12-09：修复关闭 21、不修关闭 6、开着无回复 5）；checker 有了基线与消融，负载下结论稳定；预印本中英初稿 |
+| 1 | 形式化 Cordis 论文 | 主线 | 核心完成，后续投入在调研课题上；12-15 在 Rocq 9.0.1 下全部编译通过；按读者写了三个入口和前提账本 |
+| 2 | 重构 Cordis 论文 | 进行中 | 笔记到 R7、三项扩展（含 E1f、E2a–E2d）、键的卫生、错误处理、贡献与分层；dsh0 写到 12-13 的核心结果；12-13 以后的结果与调研课题未写 |
+| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多（12-14 加了重载保留状态、errors/ 下的可替换性与重启不留痕迹）；差异 c 的一部分已提为 cordis#358，其余建议未反馈 |
+| 4 | 插件审计 | 进行中 | 枚举与插桩都已做，另加静态扫描、线性一致性、预测；difftest 做到 T2（受控的完成时机与模型侧换序）；给插件作者提了 32 条 issue（12-09：修复关闭 21、不修关闭 6、开着无回复 5）；checker 有了基线与消融，负载下结论稳定；预印本中英初稿，checker 报告 12-10 重写英文稿并译成中文 |
 | 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时都有；15 个真实插件改写过，都在真实宿主上对照过；dsh-ops 按开关拆开，SES lockdown 试过（宿主不改代码不行）；只剩 Windows 真实宿主上的开关场景 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
 | 7 | Cordis 科普 | 进行中 | 先拆概念，再用 `manager/` 拼装；第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
 | 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
 | — | Rust 版 Cordis | 将来要做，现在只调研 | 调研已有 |
-| — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 一、二梯队大部分完成，三梯队各做了第一步 |
+| — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 一、二梯队大部分完成，三梯队各做了第一步；12-11 至 12-14：波及范围除 L3 的数值界外全部已证，大性质 P1–P4 的主要定理已证 |
 
 ## 1. 形式化 Cordis 论文
 
@@ -29,8 +29,11 @@
   - 按键放宽独立性假设；
   - 运行期效应、restart、派生形式；
   - 论文 §3 与 §4 的衔接 `Bridge.v`。
-- 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层。
+- 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层；12-14 加了推论 `summary_clean`：插入过的组件都又处置掉时，以静止、无失败结束的执行里一个 fiber、一个绑定都不剩。
 - 核心不用公理（[README](../README.md) "Axioms"）。
+- 12-13：`ProjEpisode.v` 移进核心。
+- 12-15：在 WSL 的 Rocq 9.0.1 下从头编译，core、errors/、keys/、iris/ 全部通过，约四分钟，没有警告，94 处 `Print Assumptions` 都是 Closed。README 写的版本是 9.1。没编的只有 `difftest/`、`viz/` 下的抽取文件。
+- 12-15：按读者把结果写成三个入口，共用一份前提账本：[PROMISES.md](PROMISES.md)（用户，按装、卸、重启、升级、撞名、出错列承诺）、[CONTRACT.md](CONTRACT.md)（插件作者，按档列义务、换来的保证和检查工具）、[DIGEST.md](DIGEST.md)（研究者，可以带走的想法、反例清单、与先例的对照），[LEDGER.md](LEDGER.md)（每条前提由谁负责、怎样检查、哪些性质用到、去掉以后的反例）。
 
 **还要做什么。** 核心没有缺口。后续结果都记在调研课题一节。
 
@@ -54,7 +57,7 @@
 - 仓库里的 [RULES.md](RULES.md) 与 `dsh0.rkt` 讲的是同一套内容；`layers/` 是演算的七层 Racket 讲解。
 
 **还要做什么。**
-- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。陈述还在变的暂不进笔记：L3 的数值界、L4、C-loc、Live-loc、Rec-loc 的局部化、M3、可替换性 P1。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
+- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。陈述还在变的暂不进笔记：L3 的数值界、L4、C-loc、Live-loc、Rec-loc 的局部化、M3、可替换性 P1。12-13 以后的结果也都还没进笔记：无毛刺的 P2-tvc、P2s 与 Fresh（`GlitchTVC`、`GlitchSerial`、`GlitchCut`、`GlitchFresh`、`GlitchPatient`），`summary_clean`，多个 fiber 整体撤销（`RecoveryGroup`），事件投递 P3（`Events`、`EventsSurv`），重载保留状态 P4（`Ext/Reload`），以及 errors/ 下允许失败的 `vrestart_invisible`、`vback_to_old` 与各个可替换性的版本。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
 - 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
 
 ## 3. 扩展或修改 Cordis 的设计
@@ -70,6 +73,7 @@
 - errors/：失败进模型，包括按视图记录失败、准入队列、外部读取、资源释放失败。
 - 贡献模型与操作库 [OPLIB.md](OPLIB.md)、[CONTRIB.md](CONTRIB.md)。
 - 分层 L1–L9（[LAYERS.md](LAYERS.md)）。
+- 12-14：重载保留状态（[RELOAD.md](RELOAD.md)，`Ext/Reload.v`）：持久数据并进组件名，更新编译成处置加插入；任意交错的更新与升级终态确定，被拒绝的升级退回旧版本。errors/ 下补上允许失败的重启不留痕迹与装了再卸等于没装（`errors/theories/DynamicF.v`），以及失败视图、接纳队列、外部读取、可选依赖各自演算里的可替换性（见调研课题一节）。
 - 对 Cordis 的差异与建议记在 [DESIGN.md](DESIGN.md) 第 2 节：
   - 差异 c、e 有 TLA+ 最短反例（[tla/](../tla/)）；
   - 建议 m 有 `checker/scan.mjs` 的未注入读取清单。
@@ -114,6 +118,8 @@
 - 12-09：32 条的回复状态（plugin-issues/README.md"回复情况"）：修复关闭 21，按 not planned 关闭 6，开着、无回复 5。
 - 12-09：cordis-check 预印本的中英初稿（[preprint/](../preprint/README.md)）：Cordis 与 dsh、checker、所研究的插件、缺陷（归成三类）、issue 与维护者的回应、局限；附录列出全部 32 条。作者与可用性 URL 还是占位。
 - 12-10：checker 的基线与消融（[reports/ablation.md](../checker/reports/ablation.md)）：`CHECK_TEMPLATES` 选模板，六个配置跑在基准的插件版本与 dsh `fcc0ad46` 上，按根因去重。只装上、卸载、再装得到 22 个缺陷中的 9 个；故障注入多出 7 个；提供者重启多出 2 个，服务晚到多出 1 个。随后修了三处让结论随负载变化的原因：稳定等待的上限放宽到 10 s，快照前等宿主的调用、登记与 fiber 都不再变化，注入的故障按无故障运行中那次调用的参数与次数定位。修完后，16 个 worker 共享的池跑完整配置，一次得到全部 50 个见证（22 个缺陷），不用单独重跑，用时 145 worker 分钟（原先 202）；存下的 50 个见证三轮内全部重放成功。
+- 12-10：checker 报告（[checker-report/](../checker-report/)）重写英文稿的摘要与引言（四条性质、以 dsh-windows-mcp 为贯穿的例子、消融），并译成中文（`main.zh.tex`）。
+- 12-10：复核 dsh-pet#457。维护者按 not planned 关闭，没有关联的修复，main 上仍只经 `ensure*` 登记一次语音提供者。草稿里说"很可能"的那一步（dispose 之后经第一个 ctx 读注入的服务）已在 dsh 内置的 Cordis 上确认：会抛错，重新启用后仍抛（`difftest/cordis/stale-ctx.mjs`）。
 - 原计划之外加了三样：
   - `checker/scan.mjs`：静态扫描，与审计的判定 24/26 一致；
   - `checker/linear.mjs`：按 D6 测逻辑原子性，dsh 的 storage-domain 和 credentials-local 都通过；
@@ -124,8 +130,8 @@
 - ~~Cordis 一侧的 difftest 加上带载荷的事件~~（12-04 已做，EDSL.md 10.29）。
 - 线性一致性还没测的：webServer、tools 的第 2 条（通知时机）；settings/config-editor。
 - 和第 6 条划清 `scan.mjs` 的边界。
-- 预印本：填上作者与可用性 URL，checker 的数字变了就同步正文。
-- 开着、无回复的 5 条 issue 继续跟；被关的 dsh-pet#457 可以在真实宿主上补复现。
+- 预印本：填上作者与可用性 URL，checker 的数字变了就同步正文。预印本（[preprint/](../preprint/README.md)）与 checker 报告（`checker-report/`）两份稿并存，数字要一起同步。
+- 开着、无回复的 5 条 issue 继续跟；dsh-pet#457 已在 Cordis 上确认（12-10），真实宿主上的复现还没做。
 
 ## 5. 按构造保证插件性质（EDSL）
 
@@ -295,12 +301,37 @@
   - 局部回卷：只有 TLA+ 版；
   - 持久状态：做了第 1 步；
   - Iris：只证了守卫。
+- 含反应的合流（12-10、12-11）：定理 A（`ReactConf`）、定理 B（`ReactSurv`、`ReactTwo`），以及只要求上游静止不够的反例（`ReactRace.upstream_race`）。
+- 波及范围（[LOCALITY.md](LOCALITY.md)，12-11 至 12-14）：第 7 节表里的各步都已证，都在核心，不用公理。
+  - 一次改动：L1（波及集外的 fiber 一步都不走，`Reach.v`；中途的输入与不落定的起点 `ReachMulti.v`；含反应 `ReachReact.v`；输入与反应合在一个执行里 `ReachMR.v`），L2（`ReachState.v`），L5（紧性，`ReachTight.v`），含反应的 L2、L5（`ReachStateR.v`、`ReachTightR.v`）。L3 只有度量形式。
+  - L4（至多重新开始一次）：无 spawn 时，单输入对所有调度成立（`ReachOnce.v`），多输入下有反例（`ReachTwice.v`），存在形式、先拆后建的所有执行、按秩调度都已证（`ReachExists.v`、`ReachRank.v`），反应作为单个输入也成立；含 spawn 时，单输入对所有调度、按秩调度都有反例（`ReachSpawn.v`），耐心的调度下成立，存在形式也成立（`ReachPatient.v`）。
+  - 一个坏插件：失败等同于不存在（F，`FailAbsent.v`）；对依赖闭的组件集，合流（C-loc，`ClosureLoc.v`、`ClosureProj.v`）、恢复（Rec-loc，`RecoveryLoc.v`，并入了 `RecoveryDep` 的放宽）、活性（Live-loc，`LiveLoc.v`，第 2、3 层比原陈述窄）单独成立。
+  - 插件集合上的单调性：M0–M2（`Locality.v`、`LocalityBinds.v`），开放世界的链接与增量组装 M3（`OpenWorld.v`）。
+- 大性质 P1–P4（[PROPERTIES.md](PROPERTIES.md)，12-12 至 12-14）：主要定理都已证。
+  - P1 可替换性：同形状版、按键索引的关系、跳过私有操作（含纯读取与私有 provide），前提搬到换行以后的表，结论经模拟搬回；errors/ 的失败视图、接纳队列、外部读取与可选依赖的演算里也成立。
+  - P2 无毛刺：P2c、P2a、P2b、P2-tvc、单输入下与耐心调度下的 Fresh，P2s 的事务粒度与输入粒度。
+  - P3 事件投递：建模文档 [EVENTS.md](EVENTS.md)，登记精确、投递恰好一次，Cordis 送给卸载中 fiber 的反例，与定理 B 的连接。
+  - P4 重载保留状态：建模文档 [RELOAD.md](RELOAD.md)，更新与升级的终态确定，写了不重启的反例。
+  - 具名推论：`summary_clean`、多个 fiber 整体撤销（`RecoveryGroup.v`）、`NoReuse`、`restart_invisible` 与 `back_to_old`（errors/ 下允许失败的版本也有）。
+- 调研报告：波及范围的文献（12-11，[research/locality.md](../research/locality.md)）；相关研究保证的大性质（12-12，[research/reports/](../research/reports/)）；A 组、B/C/D 组精读（12-13，[research/research_notes/](../research/research_notes/)）；待读文献的链接（12-13，[research/reading-list.md](../research/reading-list.md)）。
 
 **还要做什么。**
-- `RecoveryDep`：反方向，`RevAfter` 一路。多个 fiber 整体撤销已做（12-14，`RecoveryGroup.v`）。
-- 监督者：预算用完后的升级处理，监督非根 fiber。
-- LPU 第 4 步：把演算投影到这个 LTS，得到 `recovery_exact` 的第二个证明。
-- 局部回卷：Rocq 里的扩展与合流证明。
-- 持久状态与 `O-Upgrade`。
-- Iris 精化随第 8 条冻结。
-- 现有四条大性质与波及范围之外还缺的大性质（可替换性、无毛刺、事件投递、重载保留状态）：设计见 [PROPERTIES.md](PROPERTIES.md)。可替换性的同形状版已证（`Subst.v`：同形状、逐操作不可区分的两张组件表，执行一步对一步地对应，也可以在运行中途换行；关系按键索引，私有键上两边可以用不同的表示，见 `Examples/SubstHandle.v`）；一侧可以多做私有键上的操作，在同一个键的操作之前多做一次纯读取，或多 provide 一个只在这一侧绑定的私有键，执行在名字的改名下双向对应（`SubstSkip.v`）；换掉一行以后，汇总定理的前提除新行自己的几项检查外都能搬到新表（`SubstSummary.v`）；静止即稳定与合流（在共享键上）也能经模拟从旧表直接搬回，新行不用做任何检查（`SubstConclude.v`）；errors/ 的失败按视图记录的演算里执行也双向对应，失败与记下的视图在改名下对应（`errors/theories/SubstVF.v`），接纳队列的演算里也双向对应，队列两边相同（`errors/theories/SubstQueue.v`）；含失败的合流也能经模拟搬到新表（`errors/theories/SubstFailConf.v`）；外部读取下两边读同一个请求的程序在每个世界下都对应（`errors/theories/SubstAsync.v`）；可选依赖的演算里执行也双向对应，两边的在场集相同（`Ext/SubstOptional.v`），加上失败视图也是（`errors/theories/SubstOptionalVF.v`）。无毛刺已证 P2c、P2a、P2b（`Glitch.v`）、P2-tvc（每段生命只读一个版本，含被中止的卸载段，`GlitchTVC.v`）与单输入下的 Fresh（开始加载与激活时整个上游都是当前的，`GlitchFresh.v`），P2s 已证事务粒度（每段生命在 `L-Begin` 处读到一份已提交的快照，装着时一直保持，`GlitchSerial.v`）与输入粒度的历史形式（每个输入在一个切换点生效，之前全读旧版本、之后全读新版本，在落定之前切换，`GlitchCut.v`），与真实串行执行比较状态的形式未证。事件投递有建模文档（[EVENTS.md](EVENTS.md)：发出是由状态算出的一串反应，不改核心；Cordis 卸载中的 fiber 仍收事件），登记精确与投递恰好一次已证（`Events.v` 的 `hook_exact`、`emit_exact`），Cordis 送给卸载中 fiber 的反例已证（`Examples/EmitUnload.v`）；与反应定理的连接：定理 B 对只有登记的总线成立，发出的反应在上游落定时能否留到静止由此后有无击中决定（`EventsSurv.v`），定理 A 因令牌与 hook 顺序可见而用不上；重载保留状态有建模文档（[RELOAD.md](RELOAD.md)：数据是组件名的一部分，写即更新，更新编译成处置加插入），更新的终态确定与升级已证（`Ext/Reload.v` 的 `update_static`、`upgrade_static`、`upgrade_rollback`），写了不重启的数据让终态取决于重启时机的反例已证（`Examples/WriteNoRestart.v`），卸载后效应状态精确（`reload_recovery`）。
+- 课题线：
+  - `RecoveryDep`：反方向，`RevAfter` 一路。多个 fiber 整体撤销已做（12-14，`RecoveryGroup.v`）。
+  - 监督者：预算用完后的升级处理，监督非根 fiber。
+  - LPU 第 4 步：把演算投影到这个 LTS，得到 `recovery_exact` 的第二个证明。
+  - 局部回卷：Rocq 里的扩展与合流证明。
+  - 持久状态与 `O-Upgrade`。
+  - Iris 精化随第 8 条冻结。
+- 波及范围（LOCALITY.md 第 3.2、7 节）：
+  - L3 的数值界：形式化的终止度量按秩做字典序，不是步数，没有可以在波及集上求和的界。
+  - 含 spawn 时，排除"有已加载子 fiber 的加载中 fiber 回卷"（例如执行中没有加载失败）之后的 L4：要把 `ReachOnce` 两段的不变式都改成允许 spawn，没有做。
+  - 对照 Cordis：checker 加一项检测，一次重载中波及集外的 fiber 是否被 `refresh` 或重启过；L4 与 Fresh 的调度条件（耐心、按秩）真实 Cordis 是否满足，没有核对。
+- 大性质（PROPERTIES.md）：
+  - P1 可替换性的细节与剩下的几项见 PROPERTIES.md 1.7 节：同形状版（`Subst.v`，可以在运行中途换行；关系按键索引，私有键上两边可以用不同的表示，`Examples/SubstHandle.v`），跳过私有操作（`SubstSkip.v`），前提搬到新表（`SubstSummary.v`），结论搬回（`SubstConclude.v`），errors/ 下的 `SubstVF.v`、`SubstQueue.v`、`SubstFailConf.v`、`SubstAsync.v`、`SubstOptionalVF.v`，可选依赖下的 `Ext/SubstOptional.v`。
+  - P2 无毛刺：与真实串行执行比较状态的形式未证。已证的是 P2c、P2a、P2b（`Glitch.v`），P2-tvc（每段生命只读一个版本，含被中止的卸载段，`GlitchTVC.v`），单输入下与耐心调度下的 Fresh（`GlitchFresh.v`、`GlitchPatient.v`），P2s 的事务粒度（每段生命在 `L-Begin` 处读到一份已提交的快照，`GlitchSerial.v`）与输入粒度的历史形式（每个输入在一个切换点生效，`GlitchCut.v`）。
+  - P3 事件投递：已证登记精确与投递恰好一次（`Events.v` 的 `hook_exact`、`emit_exact`）、Cordis 送给卸载中 fiber 的反例（`Examples/EmitUnload.v`），以及定理 B 对只有登记的总线成立、在静止状态发出时不要求上游落定（`EventsSurv.v`）；定理 A 因令牌与 hook 顺序可见而用不上，事件顺序与订阅边界没有做。
+  - P4 重载保留状态：已证更新的终态确定与升级（`Ext/Reload.v` 的 `update_static`、`upgrade_static`、`upgrade_rollback`）、卸载后效应状态精确（`reload_recovery`）、写了不重启的反例（`Examples/WriteNoRestart.v`）；数据迁移（状态表示改变的键）没有做。
+- 统一的陈述：九条大性质（原来四条、波及范围、故障隔离、P1–P4）前提各不相同，没有合并成一个汇总定理。各自的前提列在 [LEDGER.md](LEDGER.md)。
+- 链接期检查：秩、`Covers` 与提供集合两两不相交只能在链接期查，开放世界下可以增量（`OpenWorld.link_checked`），现在没有工具在做（LEDGER.md 第 7 节、CONTRACT.md 第 4 节）。
+- 用户期望里还没有成为性质的：不静默失败、原因消失后自动恢复、撞名时赢家离开另一方接手（keys/ 已有，未提成大性质），见 PROMISES.md"没有承诺的"。
