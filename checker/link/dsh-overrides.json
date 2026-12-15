@@ -1,0 +1,6 @@
+{
+  "dsh-image-gen": {
+    "provide": [],
+    "why": "scan.mjs counts super(ctx, \"llm\") and super(ctx, \"tools\") in classes the bundle carries from the host (LlmRuntime, the tools service) and error classes' super(message, CODE) as provides; lib/index.js never installs a plugin (no ctx.plugin), apply only declares and registers. Checked on 0.12.6."
+  }
+}

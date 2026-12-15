@@ -28,9 +28,9 @@
 | 前提 | 一句话 | 局部可查？ | 检查方式 | 用到它的性质 | 去掉以后 |
 |---|---|---|---|---|---|
 | `Bounded`（`Termination.v`） | 启动程序没有无界循环 | 是 | EDSL 按构造（没有一般递归）；审计项 L1 | 活性、合流、L4、L3 的数值界 | 生命周期步可以不终止 |
-| 秩（`Obligations` 第二、三条） | 依赖与 spawn 的关系没有环 | 否，链接期 | EDSL 链接期检查；开放世界下只对新加入的部分增量检查（`OpenWorld.link_checked`）；审计项 L2 | 活性、合流、L4、L3 的数值界 | 组件 inject 只有自己的后代才会提供的服务时，永远停在 PENDING，不报错（DESIGN.md 2.1 节 c） |
+| 秩（`Obligations` 第二、三条） | 依赖与 spawn 的关系没有环 | 否，链接期 | EDSL 链接期检查；装插件时由 `checker/link/` 检查，开放世界下只对新加入的部分增量检查（`OpenWorld.link_checked`）；审计项 L2 | 活性、合流、L4、L3 的数值界 | 组件 inject 只有自己的后代才会提供的服务时，永远停在 PENDING，不报错（DESIGN.md 2.1 节 c） |
 | `TotalProv`（`Summary.v`） | 每条走到 `Done` 的路径，都提供组件声明的每个键 | 是 | `ProvCheck.v` 把它化成逐组件的检查（`provok_total`）；EDSL 编译期枚举路径；审计项 C1 | 合流、能卸干净 | 插件自己造成 `EConflict`、`EUnresolved`（`ProvCheck.checked_no_self_fail` 排除的情形） |
-| `Covers G`（`Summary.v`） | 程序可能相遇的每一对操作（`CoPair`）都在 `G` 里 | 否，链接期 | 只对同一个键上的操作对检查；EDSL 取 `G` 为全关系，按构造成立；审计项 R3 | 恢复、合流 | 启动时实时读别人的贡献，两种调度的终态不同（`Examples/LiveReadSchedules.v`，`contribution_and_live_read_are_not_covered`） |
+| `Covers G`（`Summary.v`） | 程序可能相遇的每一对操作（`CoPair`）都在 `G` 里 | 否，链接期 | 只对同一个键上的操作对检查（`checker/link/`，服务的 `G` 写在规格文件里）；EDSL 取 `G` 为全关系，按构造成立；审计项 R3 | 恢复、合流 | 启动时实时读别人的贡献，两种调度的终态不同（`Examples/LiveReadSchedules.v`，`contribution_and_live_read_are_not_covered`） |
 | 只访问声明的键（差异 m） | 不用 `ctx.get` 绕过 inject | 是 | 演算里按构造；`checker/scan.mjs` 静态扫描（与审计在 24/26 个插件上一致）；EDSL 按构造；审计项 S1 | 全部（越界的插件不在模型内） | dsh 非测试代码中有 368 处 |
 | 提供的键静态声明 | 运行时 provide 的键落在声明的提供集合内 | 是 | EDSL 按构造；审计项 S2 | 全部 | — |
 | 不直接 dispose 启动时 spawn 的子 fiber（`SLInv`，`Dynamic.v`） | 要单独回收的子 fiber，放进事件处理器里创建 | 是 | 审计项 C4 | 合流 | 一次执行里父 fiber 保留原生命期，另一次里重新 spawn，终态不同（DESIGN.md 差异 q） |
@@ -42,7 +42,7 @@
 
 | 前提 | 演算的要求 | Cordis 现状 | 弥补方式 |
 |---|---|---|---|
-| 提供冲突在插入时拒绝（差异 c） | `O-Insert` 拒绝与在场 fiber 提供集合相交的组件 | 运行时 provide 才抛错 | 链接期对整张表检查提供集合两两不相交（EDSL 有静态提供集合，可以做，尚未做）；keys/ 让冲突变成值 |
+| 提供冲突在插入时拒绝（差异 c） | `O-Insert` 拒绝与在场 fiber 提供集合相交的组件 | 运行时 provide 才抛错 | 链接期对整张表检查提供集合两两不相交（`checker/link/`，在 dsh 的真实插件里查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`）；keys/ 让冲突变成值 |
 | 单个 fiber 内串行按 LIFO 撤销（差异 e） | 逐项撤销 | `Promise.all` 并发 | EDSL 适配层自己维护撤销栈（difftest 中差异 e 的分歧降为 0）；或要求同一 fiber 的逆两两可交换 |
 | 每条控制规则在一个同步片段内完成（D6） | 规则是原子步 | 沿用 Cordis，未证明 | TLA+ 给出拆开时的 TOCTOU 反例（[tla/](../tla/)） |
 | 守卫 `held`（差异 g） | 还有依赖者时不撤销任何一项 | 整体一致；上游 #305 路径有漏洞 | dsh 的分支已修；`iris/Guard.v` 证了守卫在堆上的实现 |
@@ -98,6 +98,6 @@
 ## 7. 账本暴露的缺口
 
 - **出错时前提最多。** 合流一档同时要服务规格、全部插件义务和终态无失败，而用户最需要保证的正是有插件出错的时候。errors/ 和故障隔离是两条补救的路，都还没有收进汇总定理。
-- **两条全局义务没有局部的替代。** 秩和 `Covers` 要知道整张表。开放世界检查（`OpenWorld.v`）把它们变成增量的链接期检查，但这一步要由宿主或插件市场来做，现在没有任何工具在做。
+- **两条全局义务没有局部的替代。** 秩和 `Covers` 要知道整张表。开放世界检查（`OpenWorld.v`）把它们变成增量的链接期检查。12-15 有了原型 `checker/link/`，但还要宿主或插件市场在装插件时调用它；真实插件的清单来自 scan 这个 lint，有误报，逐组件的 `ProvOK`、`Bounded` 也只有 EDSL 插件有结论。
 - **宿主一侧的前提只有测试。** 差异 c、e 和"每条规则一个同步片段"，都要靠精化证明才能变成定理（[ROUTES.md](ROUTES.md) 第 8 条，冻结）。
 - **执行条件在对外表述里容易丢。** L4 和 Fresh 的条件依赖调度。12-15 核对过真实 Cordis：既不耐心也不按秩，两个 L4 反例都复现了，能直接用的只有单输入、无 spawn 或执行安全的版本（[LOCALITY.md](LOCALITY.md) 第 3.2 节末）。`Unified.v` 的条款只收了这两种。
