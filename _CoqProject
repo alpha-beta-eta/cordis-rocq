@@ -95,6 +95,7 @@ theories/GlitchTVC.v
 theories/GlitchFresh.v
 theories/GlitchSerial.v
 theories/GlitchPatient.v
+theories/GlitchSafe.v
 theories/GlitchCut.v
 theories/Events.v
 theories/Examples/EmitUnload.v

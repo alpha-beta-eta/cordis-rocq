@@ -69,7 +69,7 @@
 把一段生命看成事务：视图是它读的版本，累加器是迹，到 Active 算提交，卸载算中止。每段生命，包括被中止的，都只读一个版本；它在开始加载处串行化，读到一份已提交的快照并一直保持；每个输入在一个切换点生效。
 
 - 定理：`Glitch.glitch_free`（FRP 意义的无毛刺）、`GlitchTVC.tvc_reachable`、`GlitchSerial.episode_serial`、`GlitchCut.v`。
-- 边界：一致性对所有调度成立，当前性不是：Fresh 只在单输入（`GlitchFresh.v`）或耐心调度（`GlitchPatient.v`）下成立；与真实串行执行比较状态的形式没有证。
+- 边界：一致性对所有调度成立，当前性不是：Fresh 只在单输入（`GlitchFresh.v`，含 spawn 时要求执行安全，`GlitchSafe.v`）或耐心调度（`GlitchPatient.v`）下成立；与真实串行执行比较状态的形式没有证。
 - 对照：FRP 的无毛刺；事务内存的 opacity，后者要求被中止的事务也一致，`tvc_reachable` 覆盖了这一点。
 
 ### 2.8 可替换性是带名字双射的星形模拟
