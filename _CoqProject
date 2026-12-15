@@ -84,6 +84,7 @@ theories/ReachSpawn.v
 theories/ReachPatient.v
 theories/ReachSafe.v
 theories/ReachCost.v
+theories/ReachFiber.v
 theories/Subst.v
 theories/Examples/SubstOn.v
 theories/Examples/SubstHandle.v

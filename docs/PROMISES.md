@@ -79,5 +79,5 @@
 - **不静默失败。** "系统不在想要的状态时，会说出原因"还没有成为一条性质。现有的零件有：落定时没运行的插件一定缺某个依赖（`inactive_missing`）；冲突一定落在某个插件的 `EConflict` 上；每个失败恰好是被拒的读取、程序失败、操作失败之一（`errors/AsyncKind.v`）。
 - **插件之间的隔离。** 一个插件不能篡改另一个插件或宿主，这不是生命周期的问题，不在范围内（[research/isolation.md](../research/isolation.md)）。
 - **插件市场、自更新、bundle。** 编排别的插件的插件，义务在 [EXTENSIONS.md](EXTENSIONS.md) 的编排者一节，没有对用户的承诺。
-- **快慢。** 一次改动后的步数只有粗的上界，由波及集里每个秩的插件个数决定，与其余插件无关（`ReachCost.reach_L3_bound`）；没有时间或重启次数的精细界（[LOCALITY.md](LOCALITY.md) 的 L3）。
+- **快慢。** 一次改动后的步数只有粗的上界，由波及集里每个秩的插件个数决定，与其余插件无关（`ReachCost.reach_L3_bound`）；单个插件的步数不超过一个常数乘它的依赖变化次数加一，依赖变化又只来自更低层插件的步（`ReachFiber.fiber_bound`、`fiber_lower`）；没有时间的界（[LOCALITY.md](LOCALITY.md) 的 L3）。
 - **插件的业务逻辑对不对。** 不在范围内。

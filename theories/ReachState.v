@@ -18,7 +18,8 @@
       the stepping fiber is in the reach. So the length of the run is
       paid for by the reach alone. The formalization's measure is
       lexicographic over ranks, not a number of steps; a numeric bound
-      paid by the reach alone is [ReachCost.reach_L3_bound].
+      paid by the reach alone is [ReachCost.reach_L3_bound], a per-fiber
+      one is [ReachFiber.fiber_bound].
 
     One invariant carries both ([SInv]): [Reach.RInv], plus the four
     facts above about owners, undeclared keys, children of outside

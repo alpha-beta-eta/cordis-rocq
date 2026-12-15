@@ -247,7 +247,7 @@ JS 的 CAS(`Atomics.compareExchange`)只作用于 `SharedArrayBuffer` 上的整�
 | 定理 68、推论 69(恢复精确性) | `Recovery.recovery_exact`、`Runtime.effect_exact` | 更强 | 论文经定义 46 要求每个键可交换;这里只要求可能相遇的操作对撤销独立,不要求前向可交换;覆盖运行期效应 |
 | 定理 70(顺序) | `Ordering.v` | 忠实 | 第 3 条:表项存在(`provider_outlives`),值只被声明或提供该键的 fiber 的操作或其撤销改变(`value_moves`,论文说"声明该键");另有更强的 `unload_waits` |
 | 定理 71(解析一致) | `Ordering.step_coherent` 等 | 改写 | 每一步都按承诺视图执行;只有收尾一步要求 target 与它一致,落地的步不要求(差异 h) |
-| 定理 73(进展、终止) | `Progress.progress`、`Termination.termination` | 更弱 | 没有定量界 S(n) ≤ (K+3)(V(n)+1);终止要求秩有界 |
+| 定理 73(进展、终止) | `Progress.progress`、`Termination.termination` | 更弱 | 定量界在 `ReachFiber.fiber_bound`:S(n) ≤ Mf·(V(n)+1),Mf = 2A + 6Kb + 25,常数比 K+3 大(卸载每个撤销项一步、子 fiber 两步,A 计入反应压入的项);V(n) 由更低秩的步数界定(`fiber_lower`),比论文按 ≺ 的前驱粗;终止要求秩有界 |
 | 引理 75、77(支持集) | `Confluence.fix_unique`、`active_iff` | 部分 | 只在无 spawn 的控制层;有 spawn 时由规范名对应 |
 | 定理 80(1)(规范形) | `Dynamic.static_assembly` | 更弱 | 只断言终态与静态组装一致,不构造按 ⊲ 排列 episode 的执行;静态组装能否无失败地到达 quiet 作为前提 |
 | 定理 80(2)(合流) | `Dynamic.dynamic_confluence`、`dynamic_agree` | 部分 | 编排可任意穿插;不含 `O-React`,只 dispose 根 fiber;`dynamic_agree` 还允许输入不同。含反应的版本是 `ReactConf.react_agree`,以留下的反应相同为前提;单次执行中哪些反应留下见 `ReactSurv.react_survival`;反应都在静止时送达时,输入相同即合流(`ReactTwo.two_agree`),只要求上游静止则不成立(`ReactRace.upstream_race`) |

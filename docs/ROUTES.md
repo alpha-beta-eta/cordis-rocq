@@ -303,7 +303,7 @@
   - Iris：只证了守卫。
 - 含反应的合流（12-10、12-11）：定理 A（`ReactConf`）、定理 B（`ReactSurv`、`ReactTwo`），以及只要求上游静止不够的反例（`ReactRace.upstream_race`）。
 - 波及范围（[LOCALITY.md](LOCALITY.md)，12-11 至 12-14）：第 7 节表里的各步都已证，都在核心，不用公理。
-  - 一次改动：L1（波及集外的 fiber 一步都不走，`Reach.v`；中途的输入与不落定的起点 `ReachMulti.v`；含反应 `ReachReact.v`；输入与反应合在一个执行里 `ReachMR.v`），L2（`ReachState.v`），L5（紧性，`ReachTight.v`），含反应的 L2、L5（`ReachStateR.v`、`ReachTightR.v`）。L3 有度量形式，以及按秩递归的数值界（`ReachCost.v`，12-15）。
+  - 一次改动：L1（波及集外的 fiber 一步都不走，`Reach.v`；中途的输入与不落定的起点 `ReachMulti.v`；含反应 `ReachReact.v`；输入与反应合在一个执行里 `ReachMR.v`），L2（`ReachState.v`），L5（紧性，`ReachTight.v`），含反应的 L2、L5（`ReachStateR.v`、`ReachTightR.v`）。L3 有度量形式，以及按秩递归的数值界（`ReachCost.v`，12-15）和按 fiber 的界（`ReachFiber.v`，论文定理 73 的形式，12-15）。
   - L4（至多重新开始一次）：无 spawn 时，单输入对所有调度成立（`ReachOnce.v`），多输入下有反例（`ReachTwice.v`），存在形式、先拆后建的所有执行、按秩调度都已证（`ReachExists.v`、`ReachRank.v`），反应作为单个输入也成立；含 spawn 时，单输入对所有调度、按秩调度都有反例（`ReachSpawn.v`），耐心的调度下成立，存在形式也成立（`ReachPatient.v`）；单输入下排除持有子 fiber 的加载失败（安全的执行，例如没有加载失败）后对所有调度成立（`ReachSafe.v`，12-15）。
   - 一个坏插件：失败等同于不存在（F，`FailAbsent.v`）；对依赖闭的组件集，合流（C-loc，`ClosureLoc.v`、`ClosureProj.v`）、恢复（Rec-loc，`RecoveryLoc.v`，并入了 `RecoveryDep` 的放宽）、活性（Live-loc，`LiveLoc.v`，第 2、3 层比原陈述窄）单独成立。
   - 插件集合上的单调性：M0–M2（`Locality.v`、`LocalityBinds.v`），开放世界的链接与增量组装 M3（`OpenWorld.v`）。
@@ -324,7 +324,7 @@
   - 持久状态与 `O-Upgrade`。
   - Iris 精化随第 8 条冻结。
 - 波及范围（LOCALITY.md 第 3.2、7 节）：
-  - L3 按 fiber 的精细界：`ReachCost.v` 的界按秩每层平方一次，比论文定理 73 的 S(n) ≤ (K+3)(V(n)+1) 粗；精细界要照定理 73 重做终止证明。
+  - L3 按 fiber 的界还可收紧：`ReachFiber.v` 的常数 Mf = 2A + 6Kb + 25 比论文的 K+3 大，V(n) 由所有更低秩的步界定，论文只数 n 的 ≺ 前驱的步。
   - 对照 Cordis：checker 加一项检测，一次重载中波及集外的 fiber 是否被 `refresh` 或重启过；L4 与 Fresh 的调度条件（耐心、按秩）真实 Cordis 是否满足，没有核对。
 - 大性质（PROPERTIES.md）：
   - P1 可替换性的细节与剩下的几项见 PROPERTIES.md 1.7 节：同形状版（`Subst.v`，可以在运行中途换行；关系按键索引，私有键上两边可以用不同的表示，`Examples/SubstHandle.v`），跳过私有操作（`SubstSkip.v`），前提搬到新表（`SubstSummary.v`），结论搬回（`SubstConclude.v`），errors/ 下的 `SubstVF.v`、`SubstQueue.v`、`SubstFailConf.v`、`SubstAsync.v`、`SubstOptionalVF.v`，可选依赖下的 `Ext/SubstOptional.v`。

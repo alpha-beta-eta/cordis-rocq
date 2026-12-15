@@ -37,8 +37,8 @@
     covers the fibers of the reach at [γ1] ([reach_L3_bound]): every
     step is inside by [ReachState.run_steps_inside], so the length of
     any lifecycle run from [γ1] is bounded by the reach alone. The bound
-    is coarse (iterated quadratic in the rank), not the paper's per-fiber
-    bound S(n) <= (K+3)(V(n)+1) of Theorem 73. *)
+    is coarse (iterated quadratic in the rank); the per-fiber bound in
+    the form of the paper's Theorem 73 is [ReachFiber.fiber_bound]. *)
 
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
