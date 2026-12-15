@@ -143,6 +143,7 @@ sh build.sh
 | `Examples/Composed.v` | a registry and listeners side by side |
 | `Derived.v` | derived forms: isolation as a key renaming of the table; the availability check |
 | `Summary.v` | the summary theorem: service specification (two tiers) and component obligations |
+| `Unified.v` | one statement for all the properties: one premise (`Contract`: both service tiers, `Covers`, obligations, `TotalProv`), and a clause per property that carries its own execution condition (one input at a settled state; no spawn or a safe run); the event bus and reload with data as instances (`unified`, `unified_events`, `unified_reload`) |
 | `ProvCheck.v` | a per-component check on what programs provide (`ProvOK`): it gives `TotalProv`, and a checked program never fails by itself with `EConflict` or `EUnresolved` (`provok_total`, `checked_no_self_fail`, `summary_confluence_checked`) |
 | `RecoveryDep.v` | recovery with a narrower service obligation: a dependent's operations on a provider's provision need not be revert-independent of the provider's own (`CoPairD`, `LoadFree`, `recovery_from_init_dep`, `summary_recovery_dep`); `Recovery.v` now names the two places its invariant uses independence (`ShiftOK`, `CommOK`) |
 | `RecoveryGroup.v` | recovery for a decidable group of fibers under the same hypotheses as `Recovery.v`: once no fiber of the group holds a pending operation, the store agrees up to ≃ with a shadow that skipped every operation and undo of the group; the invariant keeps the group's pending inverses as an interleaving tagged by fiber (`Tagged`, `RN_step`, `recoveryN_exact`, `recoveryN_from_init`, `summary_recovery_group`) |
@@ -229,6 +230,7 @@ sh build.sh
 | A fiber loading by itself to Active reaches the store `denote` gives; its new undo items compose to `denote`'s inverse | `Bridge.v`: `lone_denote` |
 | Dispatch on the ordered bus admits no equivalence under which registrations commute | `Observe.v`: `bus_no_commute` |
 | Summary: specification + obligations give safety, liveness, recovery, confluence | `Summary.v`: `summary_wf`, `summary_live`, `summary_recovery`, `summary_confluence`, `summary_static` |
+| One contract gives every property, each clause with its own execution condition: safety, liveness, recovery, confluence, reach (L1), at most one restart (L4), fault isolation (C-loc), glitch freedom (P2c, P2-tvc, P2s, Fresh), substitutability and migration (P1, P4); events (P3) and reload (P4) as instances | `Unified.v`: `unified`, `unified_events`, `unified_reload` |
 | `TotalProv` and no self-caused `EConflict`/`EUnresolved` follow from a syntactic check of each program | `ProvCheck.v`: `provok_total`, `provinv_reachable`, `provok_no_self_fail`, `checked_no_self_fail`, `summary_confluence_checked`, `summary_static_checked` |
 | Lifetimes nest along parent and dependency edges; a freed name stays free | `Structured.v`: `installed_closed`, `gone_forever`, `popped_child_gone` |
 | Failure is local: the failing step and the unload after it move no target but those of retired children | `Structured.v`: `fail_step_local`, `unload_local`, `retire_local` |

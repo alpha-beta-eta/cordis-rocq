@@ -330,6 +330,6 @@
   - P2 无毛刺：与真实串行执行比较状态的形式未证。已证的是 P2c、P2a、P2b（`Glitch.v`），P2-tvc（每段生命只读一个版本，含被中止的卸载段，`GlitchTVC.v`），单输入下、耐心调度下与含 spawn 的安全执行里的 Fresh（`GlitchFresh.v`、`GlitchPatient.v`、`GlitchSafe.v`），P2s 的事务粒度（每段生命在 `L-Begin` 处读到一份已提交的快照，`GlitchSerial.v`）与输入粒度的历史形式（每个输入在一个切换点生效，`GlitchCut.v`）。
   - P3 事件投递：已证登记精确与投递恰好一次（`Events.v` 的 `hook_exact`、`emit_exact`）、Cordis 送给卸载中 fiber 的反例（`Examples/EmitUnload.v`），以及定理 B 对只有登记的总线成立、在静止状态发出时不要求上游落定（`EventsSurv.v`）；定理 A 因令牌与 hook 顺序可见而用不上；顺序与订阅区间的边界（`EventsOrder.v`、`Examples/EmitInFlight.v`，12-15）：投递按 hook 与发出的先后命名、先进先出，处理器的开始不保序，在途事件在反应者退役它时被丢弃，退役前仍可能被处理。
   - P4 重载保留状态：已证更新的终态确定与升级（`Ext/Reload.v` 的 `update_static`、`upgrade_static`、`upgrade_rollback`）、卸载后效应状态精确（`reload_recovery`）、写了不重启的反例（`Examples/WriteNoRestart.v`），以及数据迁移（状态表示改变的键，中途换行时迁移存储、在途续延与逆，`Migrate.v`、`Examples/MigrateHandle.v`，12-15）。
-- 统一的陈述：九条大性质（原来四条、波及范围、故障隔离、P1–P4）前提各不相同，没有合并成一个汇总定理。各自的前提列在 [LEDGER.md](LEDGER.md)。
+- 统一的陈述：12-15 已做（`Unified.v`，LEDGER.md 第 6 节末）。一个前提 `Contract`，九条性质各成一个条款，执行条件写在条款里；事件投递与重载作为实例。没收进来的：耐心调度的版本、`LiveLoc` 与 `RecoveryLoc` 的局部形式、errors/ 下允许失败的版本（另一个演算）。
 - 链接期检查：秩、`Covers` 与提供集合两两不相交只能在链接期查，开放世界下可以增量（`OpenWorld.link_checked`），现在没有工具在做（LEDGER.md 第 7 节、CONTRACT.md 第 4 节）。
 - 用户期望里还没有成为性质的：不静默失败、原因消失后自动恢复、撞名时赢家离开另一方接手（keys/ 已有，未提成大性质），见 PROMISES.md"没有承诺的"。
