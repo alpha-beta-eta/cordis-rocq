@@ -40,7 +40,7 @@
 |---|---|---|---|
 | 重启不留痕迹：不论中间重启过多少次，停下来时都和没重启一样 | `Dynamic.restart_invisible` | 合流一档：服务满足 `ConfHyps`，插件有界、无环、完整提供，终态无失败；允许失败的版本见 `errors/DynamicF.vrestart_invisible` | 服务重启一次，功能就静默消失（C2 类，4 个插件） |
 | 依赖重启时，只有直接或间接依赖它的插件跟着重启 | `reach_L1` | 起点落定 | — |
-| 跟着重启的插件，每个至多重启一次 | `reach_L4` | 起点落定、只有这一次输入、插件不 spawn；否则要求调度是耐心的（`reach_L4_patient`） | 未核对 Cordis 的调度是否满足 |
+| 跟着重启的插件，每个至多重启一次 | `reach_L4` | 起点落定、只有这一次输入、插件不 spawn，或插件 spawn 但没有带着子 fiber 加载失败（`reach_L4_safe`）；否则要求调度是耐心的（`reach_L4_patient`） | 未核对 Cordis 的调度是否满足 |
 | 重启期间，插件读到的依赖始终是同一份一致的快照，不会新旧混用 | `Glitch.glitch_free`、`GlitchTVC.tvc_reachable` | 无 | — |
 
 ## 升级与改配置

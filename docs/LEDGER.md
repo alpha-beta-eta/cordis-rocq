@@ -55,7 +55,8 @@
 |---|---|---|---|
 | 终态无失败（`NoFailed`） | 两个静止的终态里都没有失败的 fiber | 核心的合流、能卸干净、重启不留痕迹 | errors/ 的版本去掉了它（`vdynamic_agree`、`vrestart_invisible`），失败也在改名下一致 |
 | 起点落定、单个输入 | 在落定状态上施加一个输入 | L1（`reach_L1`）、L4（`reach_L4`）、Fresh | L1 有多输入和起点未落定的版本（`reach_L1_multi`、`reach_L1_unsettled`）；L4 多输入时不成立（`ReachTwice.two_inputs`） |
-| 无 spawn | 组件体里没有 `spawn` | L4（`reach_L4`）、按秩调度的 L4 | 有 spawn 时单输入的 L4 也不成立（`ReachSpawn.twice`），按秩调度也不成立（`twice_rank`） |
+| 无 spawn | 组件体里没有 `spawn` | L4（`reach_L4`）、按秩调度的 L4 | 有 spawn 时单输入的 L4 也不成立（`ReachSpawn.twice`），按秩调度也不成立（`twice_rank`）；单输入时可换成安全的执行（`reach_L4_safe`） |
+| 安全的执行（`SafeRun`） | 加载失败的 fiber 不持有 spawn 项（没有加载失败即可，`NoFailRun`） | 含 spawn、单输入的 L4（`reach_L4_safe`、`reach_L4_react_safe`） | `ReachSpawn.twice` 的执行不安全（`twice_unsafe`） |
 | 耐心的调度（`Patient`） | 只在没有别的生命周期步可走时才 `L-Begin` | 含 spawn 的 L4（`reach_L4_patient`）、含 spawn 的 Fresh | — |
 | 按秩调度（`RankOK`） | 秩更低的 fiber 都走不动时，才开始秩更高的 | 多输入、无 spawn 的 L4（`reach_L4_rank`） | `ReachTwice` 的坏调度正是违反它 |
 | 对 U 公平（`FairU`） | U 有动作可走时，U 的某个 fiber 之后会走 | 局部活性第 3 层（`LiveLoc.eventually_settled`） | 守卫让 U 外的依赖者能挡住 U |
@@ -83,7 +84,7 @@
 | 恢复精确性 | `summary_recovery` | `Revertible` | ✓ | | | | |
 | 合流 | `summary_confluence` | `ConfHyps` | ✓ | ✓ | ✓ | ✓ | 两个终态都静止 |
 | 波及范围 | `reach_L1` | | | | | | 起点落定 |
-| 至多重启一次 | `reach_L4` | | | ✓ | | | 起点落定、单输入、无 spawn |
+| 至多重启一次 | `reach_L4` | | | ✓ | | | 起点落定、单输入、无 spawn；或含 spawn 而执行安全（`reach_L4_safe`） |
 | 故障隔离 | `closure_agree` 等 | 只对 U | 只对 U | 只对 U | 只对 U | 只对 U | U 依赖闭 |
 | 可替换性 | `step_rel`、`subst_midrun` | | | | | | 两张表逐行相关 |
 | 无毛刺 | `glitch_free`、`tvc_reachable`、`episode_serial` | | | | | | |

@@ -124,7 +124,7 @@ Section Fresh.
   Proof.
     intros [D|U] Hin Hs.
     - destruct ℓ as [c|m|m|m|m|m|m|m|m|m|m|m i|m];
-        try (left; apply (dinv_step K_eq_dec Σ prog Kb HK rank Hrank Hns n0 γ γ' x _ D Hin);
+        try (left; apply (dinv_step K_eq_dec Σ prog Kb HK rank Hrank n0 γ γ' x _ D Hin);
              [discriminate | exact Hs]).
       pose proof (begin_n0 n0 γ γ' m D Hs) as ->.
       right; exact (d_to_u K_eq_dec Σ prog Kb HK rank Hrank Hns n0 γ γ' D Hs).

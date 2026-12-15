@@ -28,9 +28,12 @@
       never returns to Inactive without an error, and cannot begin
       again.
 
-    With spawns we expect it to fail (not formalized): two components that may both spawn
-    a provider of the same key can take turns, so a dependent begins
-    against one child and again against the other. *)
+    The down phase does not need the absence of spawn: nothing is Loading
+    in it, so no step creates a fiber ([no_new], [others_nl]). Only the
+    up phase does. With spawns it fails ([ReachSpawn.twice]): a loading
+    fiber whose spawned children are Active fails, and its rollback takes
+    visible bindings away. It holds again when no failing load holds a
+    spawn item ([ReachSafe.reach_L4_safe]). *)
 
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
@@ -310,6 +313,52 @@ Section ReachOnce.
       destruct (E1 y fy Hy Hfy) as [H|[H Hsp]]; rewrite H in Hy'; injection Hy' as <-;
         [left; reflexivity|right; split; [reflexivity|exact Hsp]].
     - exfalso; destruct (E2 y fy' Hfy Hy') as [_ Hsp]; exact (Hns _ _ Hsp).
+  Qed.
+
+  (** A step of a fiber that is not Loading creates no fiber, spawns or
+      not; the down phase needs only this. *)
+  Lemma no_new γ γ' x ℓ fx y :
+    In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
+    (forall P acc w, life fx <> Loading Σ P acc w) -> fibers γ y = None -> fibers γ' y = None.
+  Proof.
+    intros Hin Hs Hx Hnl Hy.
+    assert (Hyx : y <> x) by congruence.
+    assert (SL : forall L, fibers (set_life Σ γ x fx L) y = None).
+    { intros L; rewrite fibers_set_life; apply Nat.eqb_neq in Hyx; rewrite Hyx; exact Hy. }
+    destruct (life fx) as [z|P acc w|acc w|acc w z] eqn:Hl.
+    - destruct (inactive_step γ γ' x fx z ℓ Hx Hl Hin Hs) as [(_ & w & _ & _ & ->)|(-> & _ & _)].
+      + apply SL.
+      + cbn [step] in Hs; rewrite Hx, Hl in Hs; cbv beta iota in Hs.
+        match type of Hs with context [if ?b then _ else _] => destruct b end; [|discriminate].
+        injection Hs as <-; unfold with_fibers, fupd; cbn [Calculus.fibers].
+        apply Nat.eqb_neq in Hyx; rewrite Hyx; exact Hy.
+    - exfalso; exact (Hnl P acc w eq_refl).
+    - destruct (active_leave γ γ' x fx acc w ℓ Hx Hl Hin Hs) as (_ & ->); apply SL.
+    - destruct (unloading_step2 γ γ' x fx acc w z ℓ Hx Hl Hin Hs)
+        as [(u & acc' & _ & _ & Hu)|[(m & acc' & g & _ & Hg & ->)|(_ & ->)]].
+      + destruct (undo_step_shape K_eq_dec Σ γ γ' x fx u acc' w z Hu) as (Hf & _).
+        rewrite Hf; apply SL.
+      + unfold Calculus.set_fiber, with_fibers, fupd; cbn [Calculus.fibers].
+        destruct (Nat.eqb_spec y m) as [->|]; [congruence|exact Hy].
+      + apply SL.
+  Qed.
+
+  (** [others] for a stepping fiber that is not Loading, without [Hns]. *)
+  Lemma others_nl γ γ' x ℓ fx y fy' :
+    TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
+    (forall P acc w, life fx <> Loading Σ P acc w) ->
+    y <> x -> fibers γ' y = Some fy' ->
+    exists fy, fibers γ y = Some fy /\
+      (fy' = fy \/ (fy' = mkFiber (fcomp fy) (parent fy) true (life fy) /\
+                    In (USpawn Σ y) (acc_of (life fx)))).
+  Proof.
+    intros T Hin Hs Hx Hnl Hy Hy'.
+    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & _).
+    destruct (fibers γ y) as [fy|] eqn:Hfy.
+    - exists fy; split; [reflexivity|].
+      destruct (E1 y fy Hy Hfy) as [H|[H Hsp]]; rewrite H in Hy'; injection Hy' as <-;
+        [left; reflexivity|right; split; [reflexivity|exact Hsp]].
+    - exfalso; rewrite (no_new γ γ' x ℓ fx y Hin Hs Hx Hnl Hfy) in Hy'; discriminate.
   Qed.
 
   Lemma kept γ γ' x ℓ fx y fy :
@@ -669,7 +718,8 @@ Section ReachOnce.
       pose proof (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ T Hs) as T'.
       pose proof (t_wf _ _ _ _ _ T') as W'.
       destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hfx].
-      pose proof (own_D γ γ' x fx ℓ T Hfx (fun P acc w => d_load _ D x fx P acc w Hfx) (fun acc w => d_act _ D x fx acc w Hfx) Hin Hne Hs) as Own.
+      pose proof (fun P acc w => d_load _ D x fx P acc w Hfx) as NL.
+      pose proof (own_D γ γ' x fx ℓ T Hfx NL (fun acc w => d_act _ D x fx acc w Hfx) Hin Hne Hs) as Own.
       (* fibers Active at [γ'] were Active, with the same life, at [γ] *)
       assert (A : forall o f', fibers γ' o = Some f' -> is_active (life f') = true ->
                     exists f, fibers γ o = Some f /\ life f = life f').
@@ -677,7 +727,7 @@ Section ReachOnce.
         - destruct Own as [(z & _ & Hn)|[(acc & w & _ & _ & Hn)|(acc & w & z & _ & [Hn|[(u & acc' & _ & Hn)|(_ & Hn)]])]];
             rewrite Hn in Ho; try discriminate; injection Ho as <-; try (cbn in Ha; discriminate).
           exists fx; auto.
-        - destruct (others γ γ' x ℓ fx o f' T Hin Hs Hfx Hox Ho) as (f & Hf & [->|(-> & _)]);
+        - destruct (others_nl γ γ' x ℓ fx o f' T Hin Hs Hfx NL Hox Ho) as (f & Hf & [->|(-> & _)]);
             exists f; auto. }
       assert (TL : forall y w, target γ' y = Some w -> target γ y = Some w).
       { intros y w; apply target_le; [intros k p; apply vis_le; auto|].
@@ -685,7 +735,7 @@ Section ReachOnce.
         - exists fx; split; [exact Hfx|].
           destruct Own as [(z & _ & Hn)|[(acc & w' & _ & _ & Hn)|(acc & w' & z & _ & [Hn|[(u & acc' & _ & Hn)|(_ & Hn)]])]];
             rewrite Hn in Hy'; try discriminate; injection Hy' as <-; split; auto.
-        - destruct (others γ γ' x ℓ fx y f' T Hin Hs Hfx Hyx Hy') as (f & Hf & [->|(-> & _)]);
+        - destruct (others_nl γ γ' x ℓ fx y f' T Hin Hs Hfx NL Hyx Hy') as (f & Hf & [->|(-> & _)]);
             exists f; split; auto; split; [reflexivity|cbn; discriminate]. }
       assert (TN : forall y, target γ y = None -> target γ' y = None).
       { intros y H; destruct (target γ' y) as [w|] eqn:E; [|reflexivity].
@@ -694,7 +744,7 @@ Section ReachOnce.
       assert (Same : forall y fy', y <> x -> fibers γ' y = Some fy' ->
                        exists fy, fibers γ y = Some fy /\ life fy' = life fy).
       { intros y fy' Hyx Hy'.
-        destruct (others γ γ' x ℓ fx y fy' T Hin Hs Hfx Hyx Hy') as (fy & Hfy & [->|(-> & _)]);
+        destruct (others_nl γ γ' x ℓ fx y fy' T Hin Hs Hfx NL Hyx Hy') as (fy & Hfy & [->|(-> & _)]);
           exists fy; auto. }
       (* a fiber that holds a spawn item and is Unloading (or is [x]) is
          Unloading after the step *)
@@ -754,7 +804,7 @@ Section ReachOnce.
             destruct Own as [(z & _ & Hn)|[(a & w' & _ & _ & Hn)|(a & w' & z & _ & [Hn|[(u & acc' & _ & Hn)|(_ & Hn)]])]];
               rewrite Hn in Hy'; try discriminate; injection Hy' as <-; cbn in Hd' |- *;
               (split; [reflexivity|left; exact Hd']).
-          - destruct (others γ γ' x ℓ fx y fy' T Hin Hs Hfx Hyx Hy') as (fy & Hfy & [->|(-> & Hsp)]).
+          - destruct (others_nl γ γ' x ℓ fx y fy' T Hin Hs Hfx NL Hyx Hy') as (fy & Hfy & [->|(-> & Hsp)]).
             + exists fy; split; [exact Hfy|split; [reflexivity|left; exact Hd']].
             + exists fy; split; [exact Hfy|split; [reflexivity|right; split; [exact Hyx|exact Hsp]]]. }
         destruct Src as (fy & Hy & Hp & [Hd|(Hyx & Hsp)]).

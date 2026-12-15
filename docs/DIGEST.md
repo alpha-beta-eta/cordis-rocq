@@ -29,7 +29,7 @@
 卸载守卫（还有依赖者时不撤销提供者的任何一项）让一次改动的波及集先自上而下卸载完，提供者才重新加载。于是单个输入之后，每个 fiber 至多重新开始一次，对所有调度成立。
 
 - 定理：`ReachOnce.reach_L4`。
-- 边界：多个输入在途时不成立（`ReachTwice.two_inputs`）；有 spawn 时单输入也不成立（`ReachSpawn.twice`），按秩调度也救不了（`twice_rank`）；耐心的调度下成立（`ReachPatient.reach_L4_patient`）。
+- 边界：多个输入在途时不成立（`ReachTwice.two_inputs`）；有 spawn 时单输入也不成立（`ReachSpawn.twice`），按秩调度也救不了（`twice_rank`）；耐心的调度下成立（`ReachPatient.reach_L4_patient`）；单输入时，只要加载失败的 fiber 不持有子 fiber，对所有调度也成立（`ReachSafe.reach_L4_safe`）。
 - 对照：pluto、PIE、Jane Street Incremental、Acar 的"至多一次"都靠调度器排序；Build Systems à la Carte 明说重启式调度器不是最小的（[LOCALITY.md](LOCALITY.md) 第 3 节、[research/locality.md](../research/locality.md)）。
 
 ### 2.3 恢复精确性就是因果一致性
@@ -98,7 +98,7 @@
 | 反例 | 位置 | 说明 |
 |---|---|---|
 | 两个输入在途，依赖者开始两次 | `ReachTwice.two_inputs` | L4 要单输入 |
-| 加载中的父 fiber 回卷，拿走已 Active 的子 fiber | `ReachSpawn.twice`、`twice_rank` | L4 要无 spawn，或耐心的调度 |
+| 加载中的父 fiber 回卷，拿走已 Active 的子 fiber | `ReachSpawn.twice`、`twice_rank` | L4 要无 spawn，或耐心的调度，或失败的加载不持有子 fiber（`ReachSafe`） |
 | 不同父 fiber spawn 的提供者竞争同一个键 | `ReactRace.upstream_race` | 含反应的合流只要求上游静止不够 |
 | reluctant 策略 | `Ext/Reluctant.reluctant_not_confluent` | 依赖变了要重新加载，合流才成立 |
 | 启动时实时读别人的贡献 | `Examples/LiveReadSchedules.v` | `Covers` 不能放过读与贡献这一对 |
