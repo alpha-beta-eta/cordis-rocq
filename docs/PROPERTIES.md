@@ -262,6 +262,7 @@ P2a 才是用户关心的那条："插件跑完一遍启动代码、开始对外
   - `fresh_begin_safe`：开始一个 fiber 时，所依据的视图是 fresh 的；`fresh_done_safe`：激活一个 fiber 时也是。
   - 证法与 `GlitchFresh.v` 相同，只把上行段的不变式换成 `ReachSafe.UInvS`：执行中每个状态在下行段（`DInv`）或上行段（`UInvS`）（`phase_run`）；开始时 `ActCur` 成立，上行段由 `UInvS`，下行段只有 n₀ 能开始，那时别的都不在动（`actcur_begin`）。
   - 与耐心版本相比，激活的 fiber 不必在执行中开始过：单输入、落定起点时，起点上没有 fiber 在加载。反应作为单个输入时同样成立（`fresh_begin_react_safe`、`fresh_done_react_safe`）；没有加载失败的执行有推论 `fresh_begin_nofail`、`fresh_done_nofail`。
+  - 在真实 Cordis 上测过（2026-12-15，[checker/reach/](../checker/reach/README.md)）：Cordis 在提供者离开 ACTIVE 时同步通知依赖者，目标已失去的 Active fiber 当场转入卸载，所以多输入的反例 `ReachTwice.v` 在 Cordis 上走不出来，含 spawn 的两个 L4 反例里上游也都是当前的。唯一测到的违反在 UPDATING：更新处理器还没返回时，fiber 的上游重启了它仍然可用，这时插入的依赖者对着它开始并激活。要有更新输入在途才会这样，单输入、落定起点的 Fresh 不受影响。
 
 - **P2s 事务粒度：每段生命在开始加载处串行化（2026-12-14）。** [theories/GlitchSerial.v](../theories/GlitchSerial.v)。把一段生命看成事务：它读的是视图和依赖键上的操作，到 Active 算提交，卸载算中止。opacity 要求每个事务，不论提交、中止还是仍在进行，读到的都是某个串行历史上的同一个点。这里的串行化点是这段生命的 `L-Begin`。
   - `episode_serial` 的前一半：`L-Begin n` 那一步的视图就是目标，其中每个键都在记下的 pid 下可见，也就是读到的每个 provide 都已提交（拥有者 Active）且没有撤回。

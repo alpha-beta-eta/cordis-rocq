@@ -166,7 +166,9 @@ L3 的两种数值界都已证：按秩递归的粗界（`ReachCost.v`），按 
 - Cordis 没有全局调度器。一个 fiber 的依赖全部可解析时，`_refresh` 算出新的 epoch，`_setEpoch` 立刻开始加载（`fiber.ts` 的 `_reload`），不管别的 fiber 是否还在加载或卸载。所以它既不保证耐心，也不保证按秩：两种调度条件都由不得插件，Cordis 也不满足。
 - 安全不是调度条件，而是执行的性质：插件先 spawn 子 fiber、后加载失败，执行就不安全。这是插件会写出来的形状，Cordis 不排除它。
 - 两个反例都在真实 Cordis 上复现了（[checker/reach/](../checker/reach/README.md)）：`twice`（单输入，A spawn 后失败）与 `twice_rank`（两个输入，没有失败），D 都开始了两次。
-- 所以对 Cordis 能直接用的只有两条：无 spawn 时单输入的 `reach_L4`；含 spawn 时，单输入且没有持有子 fiber 的加载失败的 `reach_L4_safe`（没有加载失败的执行都算）。耐心与按秩的版本只能作为对 Cordis 的建议：若要保证至多重新开始一次，`L-Begin` 要等到别的生命周期步都走完。Fresh 的耐心版（`GlitchPatient`）同理不适用于 Cordis，安全版（`GlitchSafe`）的适用范围与 `reach_L4_safe` 相同；Fresh 在 Cordis 上是否真被违反没有测。
+- 所以对 Cordis 能直接用的只有两条：无 spawn 时单输入的 `reach_L4`；含 spawn 时，单输入且没有持有子 fiber 的加载失败的 `reach_L4_safe`（没有加载失败的执行都算）。耐心与按秩的版本只能作为对 Cordis 的建议：若要保证至多重新开始一次，`L-Begin` 要等到别的生命周期步都走完。Fresh 的耐心版（`GlitchPatient`）同理不适用于 Cordis，安全版（`GlitchSafe`）的适用范围与 `reach_L4_safe` 相同。
+- 多输入的 L4 反例 `ReachTwice` 在 Cordis 上走不出来，D 只开始一次：提供者离开 ACTIVE 时 Cordis 同步通知依赖者，目标已失去的 Active fiber 当场转入卸载，演算里"目标已失去、还没 `L-Leave`"的窗口不存在。例外是 UPDATING：更新处理器还没返回时，fiber 的上游变了也仍然可用，窗口重新打开。
+- Fresh 在 Cordis 上测过（`checker/reach/fresh_cases.mjs`，12-15）：上面几个场景里上游都是当前的，两个 spawn 反例违反的只是 L4；唯一的违反是提供者在 UPDATING 中、上游重启、这时插入的依赖者对着它开始并激活。这要有更新输入在途，单输入、落定起点的 Fresh 不受影响。见 [PROPERTIES.md](PROPERTIES.md) 第 2.5 节。
 
 ### 3.3 为什么应当成立
 
