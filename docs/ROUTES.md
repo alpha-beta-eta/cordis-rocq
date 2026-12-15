@@ -324,7 +324,7 @@
   - 持久状态与 `O-Upgrade`。
   - Iris 精化随第 8 条冻结。
 - 波及范围（LOCALITY.md 第 3.2、7 节）：
-  - 对照 Cordis：checker 加一项检测，一次重载中波及集外的 fiber 是否被 `refresh` 或重启过；L4 与 Fresh 的调度条件（耐心、按秩）真实 Cordis 是否满足，没有核对。
+  - 对照 Cordis：checker 加一项检测，一次重载中波及集外的 fiber 是否被 `refresh` 或重启过。L4 与 Fresh 的调度条件已核对（12-15，LOCALITY.md 第 3.2 节末）：Cordis 依赖齐了就开始加载，既不耐心也不按秩；`twice` 与 `twice_rank` 两个反例在真实 Cordis 上都复现了（`checker/reach/`），能直接用的只有无 spawn 的单输入版与安全执行的单输入版。Fresh 在 Cordis 上是否被违反还没测。
 - 大性质（PROPERTIES.md）：
   - P1 可替换性的细节与剩下的几项见 PROPERTIES.md 1.7 节：同形状版（`Subst.v`，可以在运行中途换行；关系按键索引，私有键上两边可以用不同的表示，`Examples/SubstHandle.v`），跳过私有操作（`SubstSkip.v`），前提搬到新表（`SubstSummary.v`），结论搬回（`SubstConclude.v`），errors/ 下的 `SubstVF.v`、`SubstQueue.v`、`SubstFailConf.v`、`SubstAsync.v`、`SubstOptionalVF.v`，可选依赖下的 `Ext/SubstOptional.v`。
   - P2 无毛刺：与真实串行执行比较状态的形式未证。已证的是 P2c、P2a、P2b（`Glitch.v`），P2-tvc（每段生命只读一个版本，含被中止的卸载段，`GlitchTVC.v`），单输入下、耐心调度下与含 spawn 的安全执行里的 Fresh（`GlitchFresh.v`、`GlitchPatient.v`、`GlitchSafe.v`），P2s 的事务粒度（每段生命在 `L-Begin` 处读到一份已提交的快照，`GlitchSerial.v`）与输入粒度的历史形式（每个输入在一个切换点生效，`GlitchCut.v`）。
