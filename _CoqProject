@@ -104,6 +104,8 @@ theories/Examples/EmitUnload.v
 theories/Examples/WriteNoRestart.v
 theories/EventsSurv.v
 theories/NoReuse.v
+theories/EventsOrder.v
+theories/Examples/EmitInFlight.v
 theories/Ext/OptSpawn.v
 theories/Ext/OptDynamic.v
 theories/Ext/OptRecovery.v

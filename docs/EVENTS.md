@@ -1,6 +1,6 @@
 # P3 事件投递：建模文档
 
-本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-14：E0–E4 已证（[theories/Events.v](../theories/Events.v)、[theories/Examples/EmitUnload.v](../theories/Examples/EmitUnload.v)、[theories/EventsSurv.v](../theories/EventsSurv.v)，见第 8 节）：定理 B 对总线成立而定理 A 用不上，在静止状态发出时定理 B 不需要上游落定的前提；E5（两段式分发）还没做。
+本文是 [PROPERTIES.md](PROPERTIES.md) 第 3 节的展开，在动 Rocq 之前定下模型与陈述。状态截至 2026-12-15：E0–E4、E6 已证（[theories/Events.v](../theories/Events.v)、[theories/Examples/EmitUnload.v](../theories/Examples/EmitUnload.v)、[theories/EventsSurv.v](../theories/EventsSurv.v)、[theories/EventsOrder.v](../theories/EventsOrder.v)、[theories/Examples/EmitInFlight.v](../theories/Examples/EmitInFlight.v)，见第 8 节）：定理 B 对总线成立而定理 A 用不上，在静止状态发出时定理 B 不需要上游落定的前提；投递先进先出，处理不保序；在途事件由反应者的卸载丢弃，退役前仍可能被处理；E5（两段式分发）还没做。
 
 ## 1. 主张
 
@@ -114,6 +114,7 @@ emit_labels γ e : list Label
 | E3 | Cordis 行为的反例（5.3 后半），实例用 `vm_compute` 核对 | E0 | 150 行 |
 | E4 | 与定理 A、B 的连接（5.4） | E2、`ReactConf`、`ReactSurv` | 实际约 200 行（含 `RegBus`） |
 | E5 | 两段式分发（4.2） | 改 `State` | 大，暂不做 |
+| E6 | 顺序与订阅区间的边界（第 8 节末） | E2 | 实际约 400 行（含例子） |
 
 难点集中在 E1：服务是一般的 `Service`，登记的逆要从 `reg_yields` 一路带到卸载时的 `undo_step`，令牌的新鲜性要从计数器的不变式读出来。E0、E2、E3 都不大。
 
@@ -147,5 +148,15 @@ emit_labels γ e : list Label
 - **为什么不能直接用 `ReactTwo.up_quiet`。** 它只管在静止状态下走的那一个反应。一次发出是一串反应，第二个反应走的时候，第一个反应刚 spawn 的子 fiber 还是 Inactive，目标却可能不空，可以 `L-Begin`，所以状态已经不静止了。
 - **换一个不变式。** `ReactTwo.AU`：每个装着的 fiber 都是 Active，视图等于目标。静止状态满足它（`au_quiet`，经 `quiet_settled`，用的是活性的义务）。一次反应保持它（`au_react`）：反应只改反应者的累加器、加一个 Inactive 的子 fiber，绑定不变，可见性不变，所以除了子 fiber 以外目标都不变；子 fiber 没装着，不受约束。由 `AU` 与 `WF` 得到 `Up`（`up_au`）：锥里的成员都装着，父亲由 `wf_parent` 给出，提供者由 `wf_bind` 给出。
 - 前提只多了活性的义务（秩与它的界），总线本身仍然什么都不用满足。
+
+**E6，顺序与订阅区间的边界（2026-12-15）。** [theories/EventsOrder.v](../theories/EventsOrder.v)、[theories/Examples/EmitInFlight.v](../theories/Examples/EmitInFlight.v)。回答[调研报告](../research/reports/相关研究保证的大性质.md) 2.9 节的两问。
+
+- **投递先进先出。** 一次投递就是一个 `O-React`，在反应者下面 spawn 一个处理器子 fiber。一串反应的子 fiber 按反应的顺序取连续的名字，第 j 个是 `next γ + j`，父亲是第 j 个反应者，组件是它点名的处理器（`reacts_run`）。所以一次发出的投递按 hook 顺序命名（`emit_order`，接在 `emit_exact` 上），先发出的事件的每个投递，名字都小于后发出的事件的每个投递（`emit_fifo`）。名字记下的就是到达的先后。
+- **处理不保序。** 两个已投递、还没开始的处理器子 fiber，target 都有时，可以按任意顺序开始（`begin_other`、`begin_any_order`：开始一个 fiber 不碰别的 fiber，也不改它们的 target）。所以后到的事件可能先被处理。要处理也先进先出，得像 L4 那样加调度条件；同步分发的 Cordis 里监听器在 `emit` 内依次跑完，相当于这样一条调度条件，演算的异步处理器没有它。
+- **订阅区间的边界在两处。** 投递在反应者离开 Active 时停止（`emit_only_active`，E2）。在此之前投递、处理器还没开始的事件是在途的，它的去留由反应者的卸载决定：
+  - 反应者卸载时要退役（`L-RetireChild`，处置）每个处理器子 fiber，并且子 fiber 还在时卸载完不了：不在装着的 fiber 没有子 fiber（`no_child_uninstalled`），走完 `L-Unloaded` 的反应者一个子 fiber 都不剩（`unloaded_no_child`）。
+  - 退役时还没开始的子 fiber 永远不会运行：被处置又不在装着的 fiber，沿任何执行（含输入）都保持如此，直到被移除，名字也不会被重用（`retired_never_runs`）。所以在途事件被丢弃，而不是交给已撤销的处理器。这就是报告建议的"以处理时在场为准"，在场指处理器子 fiber 还没被退役。
+  - 但退役不在离开 Active 的那一刻。依赖者还装着时守卫 `held` 让反应者什么都撤不了，这段时间里处理器子 fiber 照样可以开始。`EmitInFlight.late_processing` 走 E3 的实例：A 在 Active 时发出事件，两个处理器子 fiber 7、8 按 hook 顺序到达；强制重启 A 以后，E 还装着，A 既不能撤销也不能退役；读不到 A 的处理器 7 开始并进入 Active，A 一直在卸载。读 A 所提供的键的处理器 8 开始不了：键的拥有者离开 Active 以后键不可见，处理器没有 target（`owner_down_no_begin`）。
+- **对 Cordis 的意义。** 第 6 节的建议"卸载先停止接收事件"在演算里只管到投递；处理器若不读本插件提供的东西，已投递的事件在插件卸载期间仍会被处理。要让卸载开始时在途事件也作废，可以在离开 Active 时就处置反应子 fiber，不等 `held` 放行。
 
 下一步可以是 5.4 节第一条的多重集版本，或者 E5。

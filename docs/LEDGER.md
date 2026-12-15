@@ -70,7 +70,7 @@
 | 可替换性（`Subst.v`） | 两张表逐行相关（`CompR`、`ProgR`）：形状相同，对应操作不可区分 | `SubstSkip.v` 放宽到一侧多做私有操作；换掉一行以后，新行只需自己的几项检查（`SubstSummary.v`） |
 | 接纳队列（`errors/Queue.v`） | `HSpawnRoot`：spawn 出的组件不提供可插入组件提供的键 | 是 spawn 的静态义务 |
 | 键卫生（keys/） | `kSub` 等，见 [keys/DESIGN.md](../keys/DESIGN.md) 2.5 节 | 保守性定理说明所有键都导出时就是核心 |
-| 事件投递（`Events.v`） | 发出建模成一串反应 | 与反应合流定理的连接只到定理 B（`EventsSurv.v`） |
+| 事件投递（`Events.v`） | 发出建模成一串反应 | 与反应合流定理的连接只到定理 B（`EventsSurv.v`）；顺序只到投递，处理器的开始不保序（`EventsOrder.v`） |
 | 重载（`Ext/Reload.v`） | 数据并进组件名 | 见上一节 |
 
 ## 6. 性质 × 前提

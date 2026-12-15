@@ -136,5 +136,5 @@
 - **对实现的精化。** 证明 Cordis（或"适配层加 Cordis 控制层"）精化演算，是第 8 条路线，冻结。研究者最可能先问的就是这一条。
 - **一般性。** 这是"带可撤销效应的动态组件"的一般理论，还是 Cordis 的模型？与 OSGi、Erlang 监督树、Kubernetes 的 reconcile 循环、systemd 的单元依赖、VS Code 扩展宿主的对照散在 research/ 里，没有收拢成一个结论。
 - **统一的陈述。** 九条大性质（[PROPERTIES.md](PROPERTIES.md)、[LOCALITY.md](LOCALITY.md)）前提各不相同，没有合并成一个汇总定理。
-- **文献里有、这里还没有的。** 原子升级、可串行化视图的串行执行形式、全抽象的另一半、事件顺序与订阅边界、机密性（[research/reports/相关研究保证的大性质.md](../research/reports/相关研究保证的大性质.md)）。
+- **文献里有、这里还没有的。** 原子升级、可串行化视图的串行执行形式、全抽象的另一半、机密性（[research/reports/相关研究保证的大性质.md](../research/reports/相关研究保证的大性质.md)）。
 - **定量。** 按 fiber 的步数界已有（`ReachFiber.v`，V(n) ≤ 1 + Σ_{m≺n} S(m) 同论文），每个 target 变化至多付一个加载周期 3Kb+4；时间与重启次数没有单独的界。
