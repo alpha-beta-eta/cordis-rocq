@@ -45,7 +45,7 @@
 一次改动之后，依赖链之外的 fiber 一步都不走（L1），而且这个范围是紧的（L5）。合流只比较终态，"每次都全部重启"也满足合流；L1 排除了它。
 
 - 定理：`Reach.reach_L1`、`ReachMulti.reach_L1_multi`、`ReachReact.reach_react`、`ReachTight.reach_L5`。
-- 边界：L3 有两种数值界。按秩的粗界（`ReachCost.reach_L3_bound`，按波及集里每个秩的 fiber 数递归，每层平方一次）；按 fiber 的界（`ReachFiber.fiber_bound`，S(n) ≤ Mf·(V(n)+1)，论文定理 73 的形式，常数比 K+3 大，[LOCALITY.md](LOCALITY.md) 第 3.2 节）。
+- 边界：L3 有两种数值界。按秩的粗界（`ReachCost.reach_L3_bound`，按波及集里每个秩的 fiber 数递归，每层平方一次）；按 fiber 的界（`ReachFiber.fiber_bound`，S(n) ≤ (3Kb+4)·(V(n)+2) + 2(A−Kb)，论文定理 73 的形式，常数比 K+3 大是因为卸载按撤销项逐步走，[LOCALITY.md](LOCALITY.md) 第 3.2 节）。
 - 对照：Kramer–Magee 把"不打扰未受影响的部分"写成设计目标而没有证明；Hammer 证了范围给定时的不可观察；pluto 的最小性只对一个算法成立（[research/locality.md](../research/locality.md)）。
 
 ### 2.5 冲突是唯一的非单调来源
@@ -137,4 +137,4 @@
 - **一般性。** 这是"带可撤销效应的动态组件"的一般理论，还是 Cordis 的模型？与 OSGi、Erlang 监督树、Kubernetes 的 reconcile 循环、systemd 的单元依赖、VS Code 扩展宿主的对照散在 research/ 里，没有收拢成一个结论。
 - **统一的陈述。** 九条大性质（[PROPERTIES.md](PROPERTIES.md)、[LOCALITY.md](LOCALITY.md)）前提各不相同，没有合并成一个汇总定理。
 - **文献里有、这里还没有的。** 原子升级、可串行化视图的串行执行形式、全抽象的另一半、事件顺序与订阅边界、机密性（[research/reports/相关研究保证的大性质.md](../research/reports/相关研究保证的大性质.md)）。
-- **定量。** 按 fiber 的步数界已有（`ReachFiber.v`，V(n) ≤ 1 + Σ_{m≺n} S(m) 同论文），常数比论文的 K+3 大；时间与重启次数没有单独的界。
+- **定量。** 按 fiber 的步数界已有（`ReachFiber.v`，V(n) ≤ 1 + Σ_{m≺n} S(m) 同论文），每个 target 变化至多付一个加载周期 3Kb+4；时间与重启次数没有单独的界。

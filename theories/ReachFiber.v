@@ -11,47 +11,52 @@
     the steps after which the target of [n] differs from before. Then
     ([fiber_bound])
 
-      steps_of n ls <= Mf * (turns n γ ls + 1),   Mf = 2A + 6Kb + 25.
+      steps_of n ls <= Cy * (turns n γ ls + 2) + 2 (A - Kb),   Cy = 3Kb + 4.
 
-    The argument is a potential, [psi]: the termination measure
-    [Termination.mu] of [n], plus one while [n] is not disposed (plus
-    [Mf] while the name is not yet allocated).
-    - a step of [n] lowers it by at least one ([psi_own], from
-      [Termination.mu_drop]);
-    - a step of another fiber that leaves the target of [n] alone does
-      not raise it ([psi_other]): the life of [n] is untouched, the only
-      change is that its parent may dispose it, which the "plus one"
-      pays for, and the flags of its children only fall;
-    - it is never above [Mf] ([psi_le], from [ReachCost.mu_le]).
+    [Cy] is one load cycle: [L-Begin], at most [Kb] effect steps and the
+    step that ends the load, the divert or leave, at most [2Kb] undo
+    steps (an item takes one, a child two: [L-RetireChild], then
+    [L-Undo]), and [L-Unloaded]. Each turn of the target pays for at
+    most one cycle. The paper's K+3 counts an unload as one step; here
+    it takes a step per undo item. The extra [+2] and [2 (A - Kb)] pay
+    for the start: [n] may be in the middle of a cycle, with up to [A]
+    items (reactions push spawn items on an Active fiber), which it
+    unloads before loading again. [Cy * (turns + 1)] alone is not
+    enough: a fiber that has loaded [Kb] spawns against a turned
+    target may, with no further turn, divert, unload, begin again, load
+    [Kb] spawns, fail and unload again: [5Kb + 5] steps (not proved
+    here).
+
+    The argument is a potential, [psi] ([psiL] per life): the steps [n]
+    may still take before its target turns, plus one for [L-Remove]. A
+    cycle is charged in full at [L-Begin], including the undo of the
+    items it will push, and a fiber that will have to load again after
+    its unload carries one more [Cy].
+    - a step of [n] lowers it by at least one ([psi_own]);
+    - a step of another fiber raises it by at most [Cy], and only if
+      the target of [n] turns ([psi_other], [psiL_cmp]): the life of
+      [n] is untouched and the flags of its children only fall;
+    - it is never above [2 Cy + 2 (A - Kb)] ([psi_le]).
 
     The second half of Theorem 73 bounds V(n) by the steps of the
-    fibers [n] depends on. Here ([turns_lower]): for a fiber allocated
-    at the start, every turn of its target happens at a step of a fiber
-    of strictly lower rank, so
+    fibers [n] depends on. For a fiber allocated at the start, every
+    turn of its target happens at a step of a fiber of strictly lower
+    rank ([turns_lower], [fiber_lower]). Closer to the paper
+    ([turns_pre_le]): a turn happens at a step of a fiber whose
+    component may provide a key [n] depends on (m ≺ n), or at the step
+    that disposes [n], at most once, so V(n) <= 1 + Σ_{m ≺ n} S(m) and
 
-      steps_of n ls <= Mf * (lower r γ ls + 1)       ([fiber_lower])
-
-    with [r] the rank of [n] and [lower r γ ls] the steps of the run
-    taken at rank below [r]. Closer to the paper ([turns_pre_le]): a
-    turn happens at a step of a fiber whose component may provide a key
-    [n] depends on (m ≺ n), or at the step that disposes [n], at most
-    once, so V(n) <= 1 + Σ_{m ≺ n} S(m) and
-
-      steps_of n ls <= Mf * (pre_steps c γ ls + 2)   ([fiber_pre])
+      steps_of n ls <= Cy * (pre_steps c γ ls + 3) + 2 (A - Kb)   ([fiber_pre])
 
     with [c] the component of [n]: the recursion B(n) = (K+3)(2 +
-    Σ_{m ≺ n} B(m)) of the paper, with [Mf] for K+3. The proof reads off
-    [visible] that a key's visibility moves only with its binding and
-    its owner's life, both changed only by fibers that provide the key
-    ([visible_nofeed]). The constant is coarser than the paper's
-    K+3: an unload here takes a step per undo item (and two for a
-    child), and [Mf] also covers an undo list grown by reactions before
-    the run. *)
+    Σ_{m ≺ n} B(m)) of the paper. The proof reads off [visible] that a
+    key's visibility moves only with its binding and its owner's life,
+    both changed only by fibers that provide the key ([visible_nofeed]). *)
 
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
   Termination Confluence Dynamic Locality Reach.
-From Cordis Require ReachOnce ReachCost.
+From Cordis Require ReachOnce ReachTight ReachSafe ReachCost.
 Import ListNotations.
 
 Section Fiber.
@@ -78,14 +83,13 @@ Section Fiber.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
 
   Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
-  Local Notation mu := (mu K_eq_dec Σ prog Kb).
   Local Notation childflag := (Termination.childflag Σ).
   Local Notation frank f := (rank (fcomp f)).
 
   Variable A : nat.
   Hypothesis HA : Kb <= A.
 
-  Definition Mf : nat := 2 * A + 6 * Kb + 25.
+  Definition Cy : nat := 3 * Kb + 4.
 
   (** ** Counting *)
   Definition label_is (n : nat) (ℓ : @Label C) : bool :=
@@ -131,12 +135,66 @@ Section Fiber.
                   end
     end.
 
-  (** ** The potential *)
+  (** ** The potential
+
+      [psiL γ n l] bounds the steps [n] may still take from life [l] before
+      its target turns, plus one for a final [L-Remove]. A load cycle
+      from [L-Begin] costs at most [Cy = 3Kb + 4]: the begin, at most [Kb]
+      effect steps each followed later by its undo (two steps for a
+      child: [L-RetireChild], then [L-Undo]), the step that ends the
+      load, the divert or leave, and [L-Unloaded]. That cycle is charged
+      in full at [L-Begin]; a fiber that will have to load again once
+      its unload is done carries one more [Cy] ([nx], [al]). *)
+  Local Notation Wt := (Termination.Wt Σ).
+  Local Notation target_is := (target_is K_eq_dec Σ prog).
+
+  Definition nx (γ : State) (n : nat) : nat :=
+    match target γ n with Some _ => Cy | None => 0 end.
+
+  Definition al (γ : State) (n : nat) (w : @View K) : nat :=
+    if target_is γ n w then 0 else nx γ n.
+
+  Definition psiL (γ : State) (n : nat) (l : @Life K Σ C) : nat :=
+    1 + match l with
+        | Inactive _ (Some _) => 0
+        | Inactive _ None => nx γ n
+        | Loading _ _ acc w => Wt γ acc + 3 * (Kb - length acc) + 3 + al γ n w
+        | Active _ acc w => Wt γ acc + 2 + al γ n w
+        | Unloading _ acc _ z => Wt γ acc + 1 + match z with None => nx γ n | Some _ => 0 end
+        end.
+
   Definition psi (γ : State) (n : nat) : nat :=
     match fibers γ n with
-    | Some f => mu γ n f + (if disposed f then 0 else 1)
-    | None => if n <? next γ then 0 else Mf
+    | Some f => psiL γ n (life f)
+    | None => if n <? next γ then 0 else 1 + Cy
     end.
+
+  Lemma psi_some γ n f : fibers γ n = Some f -> psi γ n = psiL γ n (life f).
+  Proof. intros H; unfold psi; rewrite H; reflexivity. Qed.
+
+  Lemma psi_none γ n : fibers γ n = None -> psi γ n = if n <? next γ then 0 else 1 + Cy.
+  Proof. intros H; unfold psi; rewrite H; reflexivity. Qed.
+
+  Lemma nx_le γ n : nx γ n <= Cy.
+  Proof. unfold nx; destruct (target γ n); lia. Qed.
+
+  Lemma al_le γ n w : al γ n w <= Cy.
+  Proof. unfold al; destruct (target_is γ n w); [lia|apply nx_le]. Qed.
+
+  Lemma nx_on γ n w : target γ n = Some w -> nx γ n = Cy.
+  Proof. intros H; unfold nx; rewrite H; reflexivity. Qed.
+
+  Lemma al_on γ n w : target_is γ n w = true -> al γ n w = 0.
+  Proof. intros H; unfold al; rewrite H; reflexivity. Qed.
+
+  Lemma al_off γ n w : target_is γ n w = false -> al γ n w = nx γ n.
+  Proof. intros H; unfold al; rewrite H; reflexivity. Qed.
+
+  Lemma wt_pos (γ : State) (u : @Undo K Σ) : 1 <= Termination.wt Σ γ u <= 2.
+  Proof.
+    destruct u; cbn [Termination.wt]; [lia|lia|].
+    unfold Termination.childflag; destruct (fibers γ _) as [g|]; [destruct (disposed g)|]; lia.
+  Qed.
 
   Record FInv (n : nat) (γ : State) : Prop := {
     f_t : TInv γ;
@@ -153,30 +211,165 @@ Section Fiber.
       pose proof (f_acc _ _ F f Hn); lia.
   Qed.
 
-  Lemma psi_le n γ : FInv n γ -> psi γ n <= Mf.
+  Lemma psi_le n γ : FInv n γ -> psi γ n <= 2 * Cy + 2 * (A - Kb).
   Proof.
-    intros F; unfold psi, Mf.
-    destruct (fibers γ n) as [f|] eqn:Hn.
-    - pose proof (ReachCost.mu_le K_eq_dec Σ prog Kb γ n f).
-      pose proof (f_acc _ _ F f Hn); destruct (disposed f); lia.
-    - destruct (n <? next γ); lia.
+    intros F.
+    destruct (fibers γ n) as [f|] eqn:Hn; [|rewrite (psi_none γ n Hn); destruct (n <? next γ); unfold Cy; lia].
+    rewrite (psi_some γ n f Hn).
+    pose proof (f_acc _ _ F f Hn) as Ha.
+    destruct (life f) as [[e|]|P acc w|acc w|acc w z] eqn:Hl; unfold psiL; cbv beta iota;
+      cbn [Calculus.acc_of length] in Ha.
+    - pose proof (nx_le γ n); unfold Cy in *; lia.
+    - pose proof (nx_le γ n); unfold Cy in *; lia.
+    - destruct (t_lb _ _ _ _ _ (f_t _ _ F) n f P acc w Hn Hl) as [Hb _].
+      pose proof (Wt_le Σ γ acc); pose proof (al_le γ n w); unfold Cy in *; lia.
+    - pose proof (Wt_le Σ γ acc); pose proof (al_le γ n w); unfold Cy in *; lia.
+    - pose proof (Wt_le Σ γ acc); pose proof (nx_le γ n); destruct z; unfold Cy in *; lia.
+  Qed.
+
+  (** The potential of a life moves only with the target, by at most [Cy]. *)
+  Lemma psiL_cmp γ γ' n l :
+    Wt γ' (acc_of l) <= Wt γ (acc_of l) ->
+    psiL γ' n l <= psiL γ n l + (if tgt_same γ γ' n then 0 else Cy).
+  Proof.
+    intros HW.
+    pose proof (nx_le γ' n) as Hnx.
+    destruct (tgt_same γ γ' n) eqn:E.
+    - apply tgt_same_spec in E.
+      assert (Enx : nx γ' n = nx γ n) by (unfold nx; rewrite E; reflexivity).
+      assert (Eal : forall w, al γ' n w = al γ n w)
+        by (intros w; unfold al; rewrite (target_is_stable K_eq_dec Σ prog γ γ' n w E), Enx; reflexivity).
+      destruct l as [[e|]|P acc w|acc w|acc w z]; unfold psiL; cbv beta iota; cbn [Calculus.acc_of] in HW;
+        rewrite ?Enx, ?Eal; [lia|lia|lia|lia|destruct z; lia].
+    - destruct l as [[e|]|P acc w|acc w|acc w z]; unfold psiL; cbv beta iota; cbn [Calculus.acc_of] in HW;
+        [lia|lia|pose proof (al_le γ' n w); lia|pose proof (al_le γ' n w); lia|destruct z; lia].
   Qed.
 
   (** ** A step of [n] lowers the potential *)
+
+  (** The flags of [n]'s children only fall at a step of [n]. *)
+  Lemma childflag_own n fn γ γ' ℓ y :
+    TInv γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' ->
+    fibers γ n = Some fn -> In (USpawn Σ y) (acc_of (life fn)) ->
+    childflag γ' y <= childflag γ y.
+  Proof.
+    intros I Hin H Hn Hy.
+    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn I Hin H Hn)
+      as (E1 & E2 & _ & _ & _).
+    pose proof (own_item_ne K_eq_dec Σ prog Kb rank Hrank γ n fn y I Hn Hy) as Hyn.
+    unfold Termination.childflag.
+    destruct (fibers γ y) as [fy|] eqn:Hfy.
+    - destruct (E1 y fy Hyn Hfy) as [->|[-> _]]; cbn [Calculus.disposed]; destruct (disposed fy); lia.
+    - destruct (fibers γ' y) as [fy'|] eqn:Hfy'; [|lia].
+      destruct (E2 y fy' Hfy Hfy') as [Hye _].
+      pose proof (wf_spawn_lt _ _ _ _ (t_wf _ _ _ _ _ I) n fn y Hn Hy); lia.
+  Qed.
+
+  (** [ReachOnce.unloading_step2], knowing that a retired child was live. *)
+  Lemma unloading_cases γ γ' x fx acc w z ℓ :
+    fibers γ x = Some fx -> life fx = Unloading Σ acc w z -> In ℓ (lifecycle_labels x) ->
+    step γ ℓ = Some γ' ->
+    (exists u acc', acc = u :: acc' /\ Calculus.undo_step K_eq_dec Σ γ x fx u acc' w z = Some γ') \/
+    (exists m acc' g, acc = USpawn Σ m :: acc' /\ fibers γ m = Some g /\ disposed g = false /\
+       γ' = Calculus.set_fiber Σ γ m (mkFiber Σ (fcomp g) (Calculus.parent Σ g) true (life g))) \/
+    (acc = [] /\ γ' = set_life Σ γ x fx (Inactive Σ z)).
+  Proof.
+    intros Hm Hl Hin Hs; cbn in Hin.
+    repeat (destruct Hin as [<-|Hin];
+      [cbn [Calculus.step] in Hs; rewrite Hm, Hl in Hs; cbv beta iota in Hs; try discriminate|]);
+      try contradiction.
+    - destruct acc as [|u acc']; [discriminate|].
+      destruct (Calculus.held Σ γ x (u :: acc')); [discriminate|].
+      left; exists u, acc'; auto.
+    - destruct acc as [|u acc']; [discriminate|].
+      destruct u as [k p t g|k p|m]; try discriminate.
+      destruct (fibers γ m) as [g|] eqn:Hg; [|discriminate].
+      destruct (Calculus.held Σ γ x (USpawn Σ m :: acc') || disposed g) eqn:Hor; [discriminate|].
+      apply orb_false_iff in Hor as [_ Hdg].
+      injection Hs as <-; right; left; exists m, acc', g; auto.
+    - destruct acc; [injection Hs as <-; right; right; auto|discriminate].
+  Qed.
+
   Lemma psi_own n γ γ' ℓ :
     TInv γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> S (psi γ' n) <= psi γ n.
   Proof.
     intros I Hin H.
     destruct (lstep_present K_eq_dec Σ prog γ γ' n ℓ Hin H) as [fn Hn].
-    pose proof (mu_drop K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn I Hin H Hn) as Hd.
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn I Hin H Hn)
-      as (_ & _ & E3 & _ & _).
-    unfold psi; rewrite Hn.
-    destruct (fibers γ' n) as [fn'|] eqn:Hn'.
-    - destruct (E3 fn' eq_refl) as [_ ->]; destruct (disposed fn); lia.
-    - pose proof (wf_names _ _ _ _ (t_wf _ _ _ _ _ I) n fn Hn).
-      pose proof (step_next K_eq_dec Σ prog γ γ' ℓ H).
-      destruct (Nat.ltb_spec n (next γ')); [destruct (disposed fn); lia | lia].
+    pose proof (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn I Hin H Hn) as EF.
+    pose proof EF as (_ & _ & E3 & _ & _).
+    assert (Ht : forall fn', fibers γ' n = Some fn' -> target γ' n = target γ n).
+    { intros fn' Hn'; destruct (E3 fn' Hn') as [Hc Hd].
+      exact (target_stable K_eq_dec Σ prog Kb rank Hrank γ γ' n fn n fn fn' I EF Hn Hn Hn' Hc Hd (le_n _)). }
+    assert (Hnx : forall fn', fibers γ' n = Some fn' -> nx γ' n = nx γ n)
+      by (intros fn' Hn'; unfold nx; rewrite (Ht fn' Hn'); reflexivity).
+    assert (Hal : forall fn' w, fibers γ' n = Some fn' -> al γ' n w = al γ n w)
+      by (intros fn' w Hn'; unfold al;
+          rewrite (target_is_stable K_eq_dec Σ prog γ γ' n w (Ht fn' Hn')), (Hnx fn' Hn'); reflexivity).
+    assert (HW : forall l, (forall y, In (USpawn Σ y) l -> In (USpawn Σ y) (acc_of (life fn))) ->
+                   Wt γ' l <= Wt γ l)
+      by (intros l Hl; apply Wt_mono; intros y Hy;
+          exact (childflag_own n fn γ γ' ℓ y I Hin H Hn (Hl y Hy))).
+    assert (SL : forall γ1 L, fibers (set_life Σ γ1 n fn L) n = Some (ReachOnce.mkF Σ fn L))
+      by (intros; rewrite fibers_set_life, Nat.eqb_refl; reflexivity).
+    pose proof (t_lb _ _ _ _ _ (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ I H)) as LB'.
+    rewrite (psi_some γ n fn Hn).
+    destruct (life fn) as [z|P acc w|acc w|acc w z] eqn:Hl.
+    - destruct (ReachOnce.inactive_step K_eq_dec Σ prog γ γ' n fn z ℓ Hn Hl Hin H)
+        as [(_ & w & -> & Htw & ->)|(_ & _ & Hn')].
+      + rewrite (psi_some _ n _ (SL _ _)); cbn [ReachOnce.mkF Calculus.life]; unfold psiL; cbv beta iota; cbn [Termination.Wt length].
+        rewrite (Hal _ w (SL _ _)), (al_on γ n w (proj2 (target_is_spec K_eq_dec Σ prog γ n w) Htw)),
+          (nx_on γ n w Htw); unfold Cy; lia.
+      + rewrite (psi_none γ' n Hn').
+        pose proof (wf_names _ _ _ _ (t_wf _ _ _ _ _ I) n fn Hn).
+        pose proof (step_next K_eq_dec Σ prog γ γ' ℓ H).
+        destruct (Nat.ltb_spec n (next γ')); [|lia]; destruct z; unfold psiL; cbv beta iota; lia.
+    - assert (HWa : Wt γ' acc <= Wt γ acc) by (apply HW; cbn [Calculus.acc_of]; auto).
+      destruct (ReachOnce.loading_step K_eq_dec Σ prog γ γ' n fn P acc w ℓ Hn Hl Hin H)
+        as [(Hms & ->)|(Hti & ->)].
+      + destruct (ReachOnce.load_life K_eq_dec Σ prog γ n fn P acc w) as (L & Hx' & HLc).
+        rewrite (psi_some _ n _ Hx'); cbn [ReachOnce.mkF Calculus.life].
+        destruct HLc as [(-> & ->)|[(e & ->)|(P' & u & -> & _)]]; unfold psiL; cbv beta iota;
+          cbn [Termination.Wt length]; rewrite ?(Hal _ w Hx').
+        * cbn [Calculus.may_step] in Hms; rewrite (al_on γ n w Hms); lia.
+        * lia.
+        * pose proof (proj1 (LB' n _ P' (u :: acc) w Hx' eq_refl)) as Hb; cbn [length] in Hb.
+          match goal with |- context [Termination.wt Σ ?g u] => pose proof (wt_pos g u) end; lia.
+      + rewrite (psi_some _ n _ (SL _ _)); cbn [ReachOnce.mkF Calculus.life]; unfold psiL; cbv beta iota.
+        rewrite (Hnx _ (SL _ _)), (al_off γ n w Hti); lia.
+    - assert (HWa : Wt γ' acc <= Wt γ acc) by (apply HW; cbn [Calculus.acc_of]; auto).
+      destruct (ReachOnce.active_leave K_eq_dec Σ prog γ γ' n fn acc w ℓ Hn Hl Hin H) as (Hti & ->).
+      rewrite (psi_some _ n _ (SL _ _)); cbn [ReachOnce.mkF Calculus.life]; unfold psiL; cbv beta iota.
+      rewrite (Hnx _ (SL _ _)), (al_off γ n w Hti); lia.
+    - destruct (unloading_cases γ γ' n fn acc w z ℓ Hn Hl Hin H)
+        as [(u & acc' & -> & Hu)|[(m & acc' & g & -> & Hg & Hdg & ->)|(-> & ->)]].
+      + destruct (ReachTight.undo_step_shape K_eq_dec Σ γ γ' n fn u acc' w z Hu) as (Hf & _ & _).
+        assert (Hx' : fibers γ' n = Some (ReachOnce.mkF Σ fn (Unloading Σ acc' w z)))
+          by (rewrite Hf; apply SL).
+        assert (HWa : Wt γ' acc' <= Wt γ acc')
+          by (apply HW; cbn [Calculus.acc_of]; intros y Hy; right; exact Hy).
+        pose proof (wt_pos γ u).
+        rewrite (psi_some _ n _ Hx'); cbn [ReachOnce.mkF Calculus.life]; unfold psiL; cbv beta iota; cbn [Termination.Wt].
+        rewrite (Hnx _ Hx'); destruct z; lia.
+      + assert (Hmn : m <> n).
+        { apply (own_item_ne K_eq_dec Σ prog Kb rank Hrank γ n fn m I Hn); rewrite Hl; left; reflexivity. }
+        assert (Fs : forall y, fibers (Calculus.set_fiber Σ γ m
+                       (mkFiber Σ (fcomp g) (Calculus.parent Σ g) true (life g))) y =
+                       if Nat.eqb y m then Some (mkFiber Σ (fcomp g) (Calculus.parent Σ g) true (life g))
+                       else fibers γ y)
+          by (intros y; unfold Calculus.set_fiber, with_fibers, fupd; cbn [Calculus.fibers];
+              destruct (Nat.eqb_spec y m), (Nat.eqb_spec m y); congruence).
+        assert (Hx' : fibers (Calculus.set_fiber Σ γ m
+                  (mkFiber Σ (fcomp g) (Calculus.parent Σ g) true (life g))) n = Some fn)
+          by (rewrite Fs; apply Nat.eqb_neq in Hmn; rewrite (Nat.eqb_sym n m), Hmn; exact Hn).
+        assert (HWa : Wt (Calculus.set_fiber Σ γ m
+                  (mkFiber Σ (fcomp g) (Calculus.parent Σ g) true (life g))) acc' <= Wt γ acc')
+          by (apply HW; cbn [Calculus.acc_of]; intros y Hy; right; exact Hy).
+        rewrite (psi_some _ n _ Hx'), Hl; unfold psiL; cbv beta iota; cbn [Termination.Wt Termination.wt].
+        rewrite (Hnx _ Hx').
+        unfold Termination.childflag at 1 2; rewrite Fs, Nat.eqb_refl, Hg, Hdg; cbn [Calculus.disposed].
+        destruct z; lia.
+      + rewrite (psi_some _ n _ (SL _ _)); cbn [ReachOnce.mkF Calculus.life].
+        destruct z; unfold psiL; cbv beta iota; cbn [Termination.Wt]; [lia|rewrite (Hnx _ (SL _ _)); lia].
   Qed.
 
   (** ** A step of another fiber *)
@@ -208,56 +401,53 @@ Section Fiber.
       pose proof (wf_spawn_lt _ _ _ _ (t_wf _ _ _ _ _ I) n fn y Hn Hy); lia.
   Qed.
 
-  Lemma mu_same γ γ' n f f' :
-    life f' = life f -> target γ' n = target γ n ->
-    (disposed f = true -> disposed f' = true) ->
-    (forall y, In (USpawn Σ y) (acc_of (life f)) -> childflag γ' y <= childflag γ y) ->
-    mu γ' n f' + (if disposed f' then 0 else 1) <= mu γ n f + (if disposed f then 0 else 1).
+  (** A fiber created by a step starts idle. *)
+  Lemma new_idle γ γ' x ℓ y f' :
+    TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' ->
+    fibers γ y = None -> fibers γ' y = Some f' -> life f' = Inactive Σ None.
   Proof.
-    intros El Et Hd Hc.
-    assert (Ht : forall w, target_is K_eq_dec Σ prog γ' n w = target_is K_eq_dec Σ prog γ n w)
-      by (intros w; apply target_is_stable; exact Et).
-    unfold Termination.mu, Termination.muU, Termination.dflag; rewrite El, Et.
-    revert Hc; destruct (life f) as [[e|]|P acc w|acc w|acc w z]; cbn [Calculus.acc_of]; intros Hc.
-    - destruct (disposed f), (disposed f'); try lia; discriminate (Hd eq_refl).
-    - destruct (target γ n); destruct (disposed f), (disposed f'); try lia; discriminate (Hd eq_refl).
-    - rewrite Ht; cbn [Termination.Wt].
-      destruct (target_is K_eq_dec Σ prog γ n w), (target γ n);
-        destruct (disposed f), (disposed f'); try lia; discriminate (Hd eq_refl).
-    - rewrite Ht; pose proof (Wt_mono Σ γ γ' acc Hc).
-      destruct (target_is K_eq_dec Σ prog γ n w), (target γ n);
-        destruct (disposed f), (disposed f'); try lia; discriminate (Hd eq_refl).
-    - pose proof (Wt_mono Σ γ γ' acc Hc).
-      destruct z, (target γ n); destruct (disposed f), (disposed f'); try lia; discriminate (Hd eq_refl).
+    intros I Hin Hs Hy Hy'.
+    destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hx].
+    assert (Hyx : y <> x) by (intros ->; congruence).
+    destruct (life fx) as [z|P acc w|acc w|acc w z] eqn:Hl;
+      try (rewrite (ReachOnce.no_new K_eq_dec Σ prog γ γ' x ℓ fx y Hin Hs Hx
+                     ltac:(intros ? ? ? E; rewrite Hl in E; discriminate) Hy) in Hy'; discriminate).
+    destruct (ReachOnce.loading_step K_eq_dec Σ prog γ γ' x fx P acc w ℓ Hx Hl Hin Hs) as [(_ & ->)|(_ & ->)].
+    - destruct (ReachSafe.load_fibers K_eq_dec Σ prog γ x fx P acc w y (t_wf _ _ _ _ _ I) Hyx) as [E|(_ & c & E)];
+        rewrite E in Hy'; [congruence|injection Hy' as <-; reflexivity].
+    - rewrite fibers_set_life in Hy'; apply Nat.eqb_neq in Hyx; rewrite Hyx in Hy'; congruence.
   Qed.
 
   Lemma psi_other n γ γ' x ℓ :
     FInv n γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> x <> n ->
-    tgt_same γ γ' n = true -> psi γ' n <= psi γ n.
+    psi γ' n <= psi γ n + (if tgt_same γ γ' n then 0 else Cy).
   Proof.
-    intros F Hin H Hxn Hs; apply tgt_same_spec in Hs.
+    intros F Hin H Hxn.
     pose proof (f_t _ _ F) as I.
     destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin H) as [fx Hx].
     destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx I Hin H Hx)
       as (E1 & E2 & _ & _ & _).
-    unfold psi.
     destruct (fibers γ n) as [fn|] eqn:Hn.
     - pose proof (fun y Hy => childflag_other n fn γ γ' x ℓ y I Hin H Hxn Hn Hy) as Hc.
-      destruct (E1 n fn (not_eq_sym Hxn) Hn) as [Hn'|[Hn' _]]; rewrite Hn'.
-      + exact (mu_same γ γ' n fn fn eq_refl Hs (fun e => e) Hc).
-      + apply mu_same; [reflexivity | exact Hs | intros _; reflexivity | exact Hc].
-    - destruct (Nat.ltb_spec n (next γ)) as [Hlt|Hge].
-      + destruct (fibers γ' n) as [fn'|] eqn:Hn'.
-        * destruct (E2 n fn' Hn Hn') as [He _]; lia.
-        * pose proof (step_next K_eq_dec Σ prog γ γ' ℓ H).
-          destruct (Nat.ltb_spec n (next γ')); lia.
-      + exact (psi_le n γ' (finv_step n γ γ' x ℓ F Hin H)).
+      rewrite (psi_some γ n fn Hn).
+      destruct (E1 n fn (not_eq_sym Hxn) Hn) as [Hn'|[Hn' _]]; rewrite (psi_some γ' n _ Hn');
+        cbn [Calculus.life]; apply psiL_cmp, Wt_mono; exact Hc.
+    - rewrite (psi_none γ n Hn).
+      destruct (fibers γ' n) as [fn'|] eqn:Hn'.
+      + destruct (E2 n fn' Hn Hn') as [He _].
+        assert (Hb : (n <? next γ) = false) by (apply Nat.ltb_ge; lia).
+        rewrite Hb, (psi_some γ' n fn' Hn'), (new_idle γ γ' x ℓ n fn' I Hin H Hn Hn');
+          unfold psiL; cbv beta iota.
+        pose proof (nx_le γ' n); lia.
+      + rewrite (psi_none γ' n Hn').
+        pose proof (step_next K_eq_dec Σ prog γ γ' ℓ H).
+        destruct (Nat.ltb_spec n (next γ)), (Nat.ltb_spec n (next γ')); lia.
   Qed.
 
   (** ** The bound *)
   Theorem fiber_cost n : forall ls γ γe,
     FInv n γ -> Lifecycle ls -> run_labels γ ls = Some γe ->
-    steps_of n ls + psi γe n <= psi γ n + Mf * turns n γ ls.
+    steps_of n ls + psi γe n <= psi γ n + Cy * turns n γ ls.
   Proof.
     induction ls as [|ℓ ls IH]; intros γ γe F Hl Hr; cbn [Calculus.run_labels] in Hr.
     - injection Hr as <-; cbn; lia.
@@ -269,15 +459,14 @@ Section Fiber.
       destruct (Nat.eqb_spec x n) as [->|Hxn].
       + pose proof (psi_own n γ γ' ℓ (f_t _ _ F) Hin Hs).
         destruct (tgt_same γ γ' n); nia.
-      + destruct (tgt_same γ γ' n) eqn:Ets.
-        * pose proof (psi_other n γ γ' x ℓ F Hin Hs Hxn Ets); nia.
-        * pose proof (psi_le n γ' F'); nia.
+      + pose proof (psi_other n γ γ' x ℓ F Hin Hs Hxn).
+        destruct (tgt_same γ γ' n); nia.
   Qed.
 
-  (** S(n) <= Mf (V(n) + 1). *)
+  (** S(n) <= Cy (V(n) + 2) + 2 (A - Kb). *)
   Theorem fiber_bound n ls γ γe :
     FInv n γ -> Lifecycle ls -> run_labels γ ls = Some γe ->
-    steps_of n ls <= Mf * (turns n γ ls + 1).
+    steps_of n ls <= Cy * (turns n γ ls + 2) + 2 * (A - Kb).
   Proof.
     intros F Hl Hr.
     pose proof (fiber_cost n ls γ γe F Hl Hr); pose proof (psi_le n γ F); nia.
@@ -363,11 +552,11 @@ Section Fiber.
       destruct (Nat.ltb_spec (lrank γ ℓ) r); lia.
   Qed.
 
-  (** S(n) <= Mf (L + 1), with [L] the steps taken at lower rank. *)
+  (** S(n) <= Cy (L + 2) + 2 (A - Kb), with [L] the steps taken at lower rank. *)
   Theorem fiber_lower n r ls γ γe :
     FInv n γ -> n < next γ -> (forall f, fibers γ n = Some f -> frank f = r) ->
     Lifecycle ls -> run_labels γ ls = Some γe ->
-    steps_of n ls <= Mf * (lower r γ ls + 1).
+    steps_of n ls <= Cy * (lower r γ ls + 2) + 2 * (A - Kb).
   Proof.
     intros F Hlt Hr Hl Hrun.
     pose proof (fiber_bound n ls γ γe F Hl Hrun).
@@ -529,11 +718,11 @@ Section Fiber.
     lia.
   Qed.
 
-  (** S(n) <= Mf (Σ_{m ≺ n} S(m) + 2), the recursion of Theorem 73. *)
+  (** S(n) <= Cy (Σ_{m ≺ n} S(m) + 3) + 2 (A - Kb), the recursion of Theorem 73. *)
   Theorem fiber_pre n c ls γ γe :
     FInv n γ -> n < next γ -> (forall f, fibers γ n = Some f -> fcomp f = c) ->
     Lifecycle ls -> run_labels γ ls = Some γe ->
-    steps_of n ls <= Mf * (pre_steps c γ ls + 2).
+    steps_of n ls <= Cy * (pre_steps c γ ls + 3) + 2 * (A - Kb).
   Proof.
     intros F Hlt Hc Hl Hr.
     pose proof (fiber_bound n ls γ γe F Hl Hr).

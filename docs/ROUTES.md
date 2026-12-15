@@ -324,7 +324,6 @@
   - 持久状态与 `O-Upgrade`。
   - Iris 精化随第 8 条冻结。
 - 波及范围（LOCALITY.md 第 3.2、7 节）：
-  - L3 按 fiber 的界的常数：`ReachFiber.v` 的 Mf = 2A + 6Kb + 25 比论文的 K+3 大（V(n) 按 ≺ 前驱的界已与论文一致，`fiber_pre`）。
   - 对照 Cordis：checker 加一项检测，一次重载中波及集外的 fiber 是否被 `refresh` 或重启过；L4 与 Fresh 的调度条件（耐心、按秩）真实 Cordis 是否满足，没有核对。
 - 大性质（PROPERTIES.md）：
   - P1 可替换性的细节与剩下的几项见 PROPERTIES.md 1.7 节：同形状版（`Subst.v`，可以在运行中途换行；关系按键索引，私有键上两边可以用不同的表示，`Examples/SubstHandle.v`），跳过私有操作（`SubstSkip.v`），前提搬到新表（`SubstSummary.v`），结论搬回（`SubstConclude.v`），errors/ 下的 `SubstVF.v`、`SubstQueue.v`、`SubstFailConf.v`、`SubstAsync.v`、`SubstOptionalVF.v`，可选依赖下的 `Ext/SubstOptional.v`。
