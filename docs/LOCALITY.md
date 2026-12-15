@@ -295,7 +295,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 其余事项：
 
 - **笔记。** 按 ROUTES.md 第 2 条的约定，核心的结果进 `dsh0.rkt`。L1、L2、L5、F、M0–M2 已于 12-13 写入 dsh0 的"波及范围"一节；L3 的数值界、L4、C-loc、Live-loc、Rec-loc、M3 等陈述稳定后再写。
-- **对照 Cordis。** 论文算法 3（`notify`）只对 `fiber.inject` 含变动键的 fiber 调用 `refresh`，形状与 L1 一致。checker 可以加一项检测：一次重载中，波及集外的 fiber 是否被 `refresh` 或重启过。若真实 Cordis 在某处违反 L1，那会是 DESIGN.md 第 2 节的新差异。
+- **对照 Cordis。** 论文算法 3（`notify`）只对 `fiber.inject` 含变动键的 fiber 调用 `refresh`，形状与 L1 一致。checker 的检测见 `checker/reach/l1.mjs`（12-15）。结果如下：随机组件表在上游与 dsh 自带的 Cordis 上各跑 2000 轮，没有违反，波及集外的 fiber 连 `refresh` 都没有被调用过；28 个真实插件逐个重启宿主服务，共 1428 个输入，有 1 处违反，出在 dshmarket。它在 webServer 作用域的 effect 里通过外层插件的 `ctx` 建 fiber，又在这个 effect 清理时处置它，所以这个 fiber 挂在插件下面，却跟着 webServer 重启。这不是 Cordis 的调度违反 L1，而是 Cordis 允许 spawn 到别的作用域，演算的 spawn 只能建出自己的孩子。要把它纳入演算，波及集就得按建立者计算，而不是按父亲计算。详见 `checker/reach/README.md`。
 - **对论文的建议。** 若 L1 与 F 证出，可以建议论文把 §5.3 的"reactivates only the dependents whose resolved dependency changed"落到一条定理上，并改正 §4.4 Failure 中"in nothing else"的说法。
 
 ## 8. 与已有调研的关系

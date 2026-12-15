@@ -1,4 +1,4 @@
-# reach：L4 与 Fresh 在真实 Cordis 上
+# reach：L1、L4 与 Fresh 在真实 Cordis 上
 
 `theories/ReachSpawn.v` 的两个反例照原样写成插件，在真实 Cordis 上运行，数 D 的组件体执行了几次（演算里的 `L-Begin`）。`fresh.mjs` 再检查 Fresh（`theories/GlitchFresh.v`）：组件体开始执行与转为 ACTIVE 时，整个上游是不是当前的。
 
@@ -32,6 +32,27 @@ Fresh 对到 Cordis：视图是 `fiber.committed`（开始加载时记下的 imp
 - 两个 spawn 反例里 D 开始两次，但每次上游都是当前的：违反 L4 的是 spawn 父亲的过时，父亲不在 D 的上游里。
 - 窗口在一处重新打开：提供者在 UPDATING 中（`update` 的处理器还没返回）时，`_setEpoch` 见到进行中的阶段（`_inertia`）就返回，A 仍然 `isReady`、仍可解析，目标却已过时（E 在卸载）。这时插入的 D 对着它开始并激活；E 要等 A 卸载才能处置，A 要等处理器返回才能卸载，于是 D 随后又被拆掉、重新开始。DESIGN.md 差异 l 把 UPDATING 算作 Active 的一段，这正是演算里那段窗口。要进入 UPDATING 就要有一个更新输入在途，所以单输入、落定起点的 Fresh（`GlitchFresh`、`GlitchSafe`）不受影响。
 - dsh 自带的那份没有 UPDATING 与 `ctx.fiber.on('update')`（早于 #398），最后两个场景里 A 加载失败，不适用；前四个结果与上游相同。
+
+## L1
+
+`l1.mjs` 检查 L1（`theories/Reach.v` 的 `reach_L1`）：系统落定后施加一个输入，再等它落定，看波及集外的 fiber 有没有动过。
+
+- 波及集照 `ConeN` 计算：从种子出发，加入已波及 fiber 的子 fiber，以及注入了某个键、而这个键由已波及 fiber 提供的 fiber；执行中新建的 fiber 都算已波及（`InZ`）。演算里"可能提供"是组件表上的静态声明，Cordis 没有这样的声明，这里用输入前后实际观察到的 provisions 代替。
+- "动过"指以下任一情况：走过 `_reload` 或 `_unload`，epoch 变了，状态变了，`committed` 变了，或者被处置了。只走过一次没有效果的 `_refresh` 单独列出，不算违反。
+
+| 脚本 | 内容 | 结果（上游 `2d9c081` 与 dsh 自带的那份各跑一遍） |
+|---|---|---|
+| `l1_cases.mjs` | 随机组件表（4–12 个组件，有秩、带 spawn、异步加载、慢处置），输入是重启、处置、更新或插入，`ROUNDS=2000` | 0 违反，查了 10540 个波及集外的 fiber，没有一次 `refresh`；对照组（在 `internal/status` 上重启自己的 W）两边都被报出 |
+| `l1_real.mjs` | 每个真实插件装到 checker 的宿主桩上（`lib/exec.mjs`，dsh 自带的 Cordis），依次重启默认宿主的 50 个服务，最后重启插件自己 | 28 个插件里 26 个装上，1428 个输入，76659 次检查，1 处违反（dshmarket） |
+
+```sh
+ROUNDS=2000 sh run.sh l1_cases.mjs
+node --import ../register.mjs l1_real.mjs        # 结果写到 ../reports/l1-real.json；一个目录下有几个版本时取最新的
+```
+
+dshmarket 那一处违反是真实存在的：插件在 `ctx.inject(['webServer', 'loader'], …)` 作用域的 effect 里调用 `useTrustedHosts(ctx)`，传进去的是外层插件的 `ctx`。于是 `ctx.inject(['connection', …])` 建出的 fiber 挂在插件下面，它的处置却写在这个 effect 的清理函数里。webServer 一重启，这个 fiber 就被处置，然后重建，而按父子关系它并不在波及集里。演算假定 spawn 出来的 fiber 是 spawn 者的孩子；Cordis 允许在 effect 里通过任何一个捕获到的上下文建 fiber，这一点越出了演算。
+
+两个插件没有装上：cc-safety-net 导出的对象没有 `apply`；michengai__dsh-archive-manager 的 schema 允许 null，被 dsh 拒绝。两者都与 L1 无关。
 
 检查器本身踩过的坑：带 `prototype` 的 `function` 作组件体，会被 Cordis 当成类 `new` 出来，返回的 promise 不等，fiber 立刻 ACTIVE；所以 `wrap` 用箭头函数。
 
