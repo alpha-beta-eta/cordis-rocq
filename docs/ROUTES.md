@@ -57,7 +57,7 @@
 - 仓库里的 [RULES.md](RULES.md) 与 `dsh0.rkt` 讲的是同一套内容；`layers/` 是演算的七层 Racket 讲解。
 
 **还要做什么。**
-- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。陈述还在变的暂不进笔记：L3 的数值界、L4、C-loc、Live-loc、Rec-loc 的局部化、M3、可替换性 P1。12-13 以后的结果也都还没进笔记：无毛刺的 P2-tvc、P2s 与 Fresh（`GlitchTVC`、`GlitchSerial`、`GlitchCut`、`GlitchFresh`、`GlitchPatient`），`summary_clean`，多个 fiber 整体撤销（`RecoveryGroup`），事件投递 P3（`Events`、`EventsSurv`、`EventsOrder`），重载保留状态 P4（`Ext/Reload`），以及 errors/ 下允许失败的 `vrestart_invisible`、`vback_to_old` 与各个可替换性的版本。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
+- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。陈述还在变的暂不进笔记：L3 的数值界、L4、C-loc、Live-loc、Rec-loc 的局部化、M3、可替换性 P1。12-13 以后的结果也都还没进笔记：无毛刺的 P2-tvc、P2s 与 Fresh（`GlitchTVC`、`GlitchSerial`、`GlitchCut`、`GlitchFresh`、`GlitchPatient`），`summary_clean`，多个 fiber 整体撤销（`RecoveryGroup`），事件投递 P3（`Events`、`EventsSurv`、`EventsOrder`），重载保留状态 P4（`Ext/Reload`、`Migrate`），以及 errors/ 下允许失败的 `vrestart_invisible`、`vback_to_old` 与各个可替换性的版本。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
 - 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
 
 ## 3. 扩展或修改 Cordis 的设计
@@ -329,7 +329,7 @@
   - P1 可替换性的细节与剩下的几项见 PROPERTIES.md 1.7 节：同形状版（`Subst.v`，可以在运行中途换行；关系按键索引，私有键上两边可以用不同的表示，`Examples/SubstHandle.v`），跳过私有操作（`SubstSkip.v`），前提搬到新表（`SubstSummary.v`），结论搬回（`SubstConclude.v`），errors/ 下的 `SubstVF.v`、`SubstQueue.v`、`SubstFailConf.v`、`SubstAsync.v`、`SubstOptionalVF.v`，可选依赖下的 `Ext/SubstOptional.v`。
   - P2 无毛刺：与真实串行执行比较状态的形式未证。已证的是 P2c、P2a、P2b（`Glitch.v`），P2-tvc（每段生命只读一个版本，含被中止的卸载段，`GlitchTVC.v`），单输入下、耐心调度下与含 spawn 的安全执行里的 Fresh（`GlitchFresh.v`、`GlitchPatient.v`、`GlitchSafe.v`），P2s 的事务粒度（每段生命在 `L-Begin` 处读到一份已提交的快照，`GlitchSerial.v`）与输入粒度的历史形式（每个输入在一个切换点生效，`GlitchCut.v`）。
   - P3 事件投递：已证登记精确与投递恰好一次（`Events.v` 的 `hook_exact`、`emit_exact`）、Cordis 送给卸载中 fiber 的反例（`Examples/EmitUnload.v`），以及定理 B 对只有登记的总线成立、在静止状态发出时不要求上游落定（`EventsSurv.v`）；定理 A 因令牌与 hook 顺序可见而用不上；顺序与订阅区间的边界（`EventsOrder.v`、`Examples/EmitInFlight.v`，12-15）：投递按 hook 与发出的先后命名、先进先出，处理器的开始不保序，在途事件在反应者退役它时被丢弃，退役前仍可能被处理。
-  - P4 重载保留状态：已证更新的终态确定与升级（`Ext/Reload.v` 的 `update_static`、`upgrade_static`、`upgrade_rollback`）、卸载后效应状态精确（`reload_recovery`）、写了不重启的反例（`Examples/WriteNoRestart.v`）；数据迁移（状态表示改变的键）没有做。
+  - P4 重载保留状态：已证更新的终态确定与升级（`Ext/Reload.v` 的 `update_static`、`upgrade_static`、`upgrade_rollback`）、卸载后效应状态精确（`reload_recovery`）、写了不重启的反例（`Examples/WriteNoRestart.v`），以及数据迁移（状态表示改变的键，中途换行时迁移存储、在途续延与逆，`Migrate.v`、`Examples/MigrateHandle.v`，12-15）。
 - 统一的陈述：九条大性质（原来四条、波及范围、故障隔离、P1–P4）前提各不相同，没有合并成一个汇总定理。各自的前提列在 [LEDGER.md](LEDGER.md)。
 - 链接期检查：秩、`Covers` 与提供集合两两不相交只能在链接期查，开放世界下可以增量（`OpenWorld.link_checked`），现在没有工具在做（LEDGER.md 第 7 节、CONTRACT.md 第 4 节）。
 - 用户期望里还没有成为性质的：不静默失败、原因消失后自动恢复、撞名时赢家离开另一方接手（keys/ 已有，未提成大性质），见 PROMISES.md"没有承诺的"。

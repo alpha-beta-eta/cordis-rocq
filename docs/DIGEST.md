@@ -77,7 +77,7 @@
 两个外界看不出区别的插件，在任何组装里互换，执行一步对一步地对应；一侧可以多做私有键上的操作，执行在改名下双向对应。私有键可以在两边用不同的表示。
 
 - 定理：`Subst.step_rel`、`subst_midrun`、`SubstSkip.subst_skip`、`subst_skip_back`；`SubstConclude.confluence_back`。
-- 边界：状态表示变了的键不能在运行中途切换，那属于数据迁移。
+- 边界：状态表示变了的键不能在运行中途直接切换；先迁移状态（存储、在途续延、累加器里的逆）就可以，此后与不切换的执行逐步对应（`Migrate.migrate_midrun`）。迁移要有左逆，旧代码的每个操作要在新表示上有对应。
 - 对照：Leroy 的星形图加翻转引理；私有键就是 Ahmed 的"岛"，不需要演化世界或 prophecy（[research/research_notes/A组精读/](../research/research_notes/A组精读/README.md)）。
 
 ### 2.9 其余对应

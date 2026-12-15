@@ -72,6 +72,7 @@
 | 键卫生（keys/） | `kSub` 等，见 [keys/DESIGN.md](../keys/DESIGN.md) 2.5 节 | 保守性定理说明所有键都导出时就是核心 |
 | 事件投递（`Events.v`） | 发出建模成一串反应 | 与反应合流定理的连接只到定理 B（`EventsSurv.v`）；顺序只到投递，处理器的开始不保序（`EventsOrder.v`） |
 | 重载（`Ext/Reload.v`） | 数据并进组件名 | 见上一节 |
+| 迁移（`Migrate.v`） | 按键的迁移 `μ`、`μo`、`μa`，`μ`、`μo` 有左逆，`μa k a` 与 `a` 相关（`HμA`） | 只用于不重启的换版本；重启式的升级不需要 |
 
 ## 6. 性质 × 前提
 
@@ -87,6 +88,7 @@
 | 至多重启一次 | `reach_L4` | | | ✓ | | | 起点落定、单输入、无 spawn；或含 spawn 而执行安全（`reach_L4_safe`） |
 | 故障隔离 | `closure_agree` 等 | 只对 U | 只对 U | 只对 U | 只对 U | 只对 U | U 依赖闭 |
 | 可替换性 | `step_rel`、`subst_midrun` | | | | | | 两张表逐行相关 |
+| 中途迁移 | `migrate_midrun` | | | | | | 两张表在迁移的图下逐行相关；迁移有左逆，旧操作在新表示上有对应 |
 | 无毛刺 | `glitch_free`、`tvc_reachable`、`episode_serial` | | | | | | |
 | 事件投递 | `emit_exact`、`emit_only_active` | | | | | | |
 | 重载保留状态 | `update_static`、`upgrade_static` | `ConfHyps` | ✓ | ✓ | ✓ | ✓ | 数据只经更新写入 |

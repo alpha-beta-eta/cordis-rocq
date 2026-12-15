@@ -86,8 +86,10 @@ theories/ReachSafe.v
 theories/ReachCost.v
 theories/ReachFiber.v
 theories/Subst.v
+theories/Migrate.v
 theories/Examples/SubstOn.v
 theories/Examples/SubstHandle.v
+theories/Examples/MigrateHandle.v
 theories/SubstSkip.v
 theories/SubstSummary.v
 theories/SubstConclude.v

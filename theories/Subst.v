@@ -586,8 +586,8 @@ Section Subst.
       their old continuation; new episodes start the new body. This
       generalises [CatalogExtension.catalog_switch], whose rows must
       agree. The old catalog must be related to itself: a switch of
-      representation (a key outside [Pub]) in mid-run would need a
-      migration of the state already there. *)
+      representation (a key outside [Pub]) in mid-run needs a migration of
+      the state already there, which Migrate.v adds ([migrate_midrun]). *)
   Theorem subst_midrun (prog prog' : C -> Component)
       (Hself : forall c, CompR (prog c) (prog c)) (Hc : forall c, CompR (prog c) (prog' c))
       ls1 ls2 γ :
