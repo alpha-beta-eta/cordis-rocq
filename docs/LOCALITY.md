@@ -125,7 +125,10 @@ L1 与 L4 合起来，才是构建系统最小性的完整对应物（第 8 节�
 L2、L3、L5 随后也已证，不用公理，形式与上面的陈述有出入：
 
 - **L2**，`theories/ReachState.v` 的 `state_frame`、`reach_L2_L3`，分两条。其一，γ₁ 中拥有者在波及集外的绑定，pid 与拥有者在整段执行中不变。其二，一个键若没有任何从波及集出发、经 spawn 可达的组件声明它（作依赖或提供都算，`ReachDecl`），它的绑定在整段执行中完全不变，值也不变。反过来读：绑定只被这样的组件的 fiber 改动，与上面"k 的值只被声明 k 的波及集内 fiber 改动"一致。证法照第 3.3 节，是一个逐步保持的不变式 `SInv`，没有另立框架关系。
-- **L3**，`measure_frame`。形式化的终止度量（`Termination.Phi`）按秩做字典序，不是步数，所以没有可以"在波及集上求和"的数值界。证出的是度量形式：波及集外每个 fiber 对度量的贡献（`contrib`）在整段执行中不变；而每一步都在走步 fiber 的秩上降低度量（`phi_drop`），走步者在波及集内（`run_steps_inside`）。所以执行的长度只由波及集支付。数值界要先给核心一个按步计数的终止证明，留作以后。难处在于：度量以低秩为高位，一步在走步 fiber 的秩上下降，在更高的秩上可以任意上升，因为 target 跟着变的依赖者可以有任意多个，新建的子 fiber 也是。要把它换成一个自然数，就得给"一步能抬高多少个高秩 fiber"一个界，这个界依赖执行中 fiber 的个数，而 fiber 的个数又由 spawn 决定。论文定理 73 的界 S(n) ≤ (K+3)(V(n)+1) 是按 fiber 递归给的，要照它重做终止证明，不是在现有度量上加一层。
+- **L3**，`measure_frame`。形式化的终止度量（`Termination.Phi`）按秩做字典序，不是步数，所以没有可以"在波及集上求和"的数值界。证出的是度量形式：波及集外每个 fiber 对度量的贡献（`contrib`）在整段执行中不变；而每一步都在走步 fiber 的秩上降低度量（`phi_drop`），走步者在波及集内（`run_steps_inside`）。所以执行的长度只由波及集支付。难处在于：度量以低秩为高位，一步在走步 fiber 的秩上下降，在更高的秩上可以任意上升，因为 target 跟着变的依赖者可以有任意多个，新建的子 fiber 也是。要把它换成一个自然数，就得给"一步能抬高多少个高秩 fiber"一个界，这个界依赖执行中 fiber 的个数，而 fiber 的个数又由 spawn 决定。数值界见下一条：不重做终止证明，按秩把这个度量拆开计数。
+- **L3 的数值界**（2026-12-15），`theories/ReachCost.v` 的 `reach_L3_bound`（一般形式 `cost_bound`）。从落定的 γ₀ 施加一个输入得到 γ₁；取任何覆盖 γ₁ 上波及集中 fiber 的名字列表 Z，A ≥ Kb 是 Z 中 fiber 撤销列表长度的上界。那么从 γ₁ 出发的任何一段生命周期执行，步数不超过 Lb(c, Rb+1)。其中 c(r) 是 Z 中秩为 r 的 fiber 个数，M = 2A + 6Kb + 24，Lb(c, 0) = 0，Lb(c, r+1) = Lb(c, r) + M·c(r) + Lb(c, r)·M·(c(r) + Lb(c, r))。界只依赖 Kb、Rb、A 与 c，与波及集外有多少 fiber 无关。A 要不小于 Kb；反应会在 Active fiber 的撤销列表上压 spawn 项，所以撤销列表可以比 Kb 长。
+  证法按秩归纳（`at_rank`）。称 Z 中的名字与 γ₁ 时还没分配的名字为内部的。每个内部 fiber 对度量的贡献至多 M（`mu_le`；撤销列表只在加载时增长，而加载中的不超过 Kb，`acc_step`）。秩 r 的一步降低秩 r 上的内部度量，更高秩的步不碰它，更低秩的步可以抬高它，但不超过 M 乘秩 r 的内部 fiber 个数（`phi_le`）；秩 r 的内部 fiber 只由更低秩的步 spawn 出来，一步至多一个（`cnt_step`）。所以秩 r 的步数至多 M·c(r) + L·M·(c(r) + L)，L 是更低秩的步数。每一步都由内部 fiber 走，这就是 `run_steps_inside`。
+  这个界很粗，按秩每层平方一次，不是论文定理 73 按 fiber 递归的 S(n) ≤ (K+3)(V(n)+1)；按 fiber 的精细界要照定理 73 重做终止证明，没有做。
 - **L5**，`theories/ReachTight.v` 的 `reach_L5`。紧性对静态波及集不成立："可能提供"与"可能 spawn"会把实际不受影响的 fiber 也算进来，例如只声明了某键、却没有提供它的组件的依赖者。所以 L5 针对**实际波及集** `ConeA`：从 γ₀ 的绑定与父子关系读出，含被重启的 fiber、依赖它们所绑定的键的 fiber、以及它们的子。定理是：重启之后，任何一段走到静止的生命周期执行，都不可能让 `ConeA` 中原本 Active 的 fiber 的记录始终不变。`cone_actual_in` 说 `ConeA` 包含于 L1 的静态波及集，两者的差恰好是"被绑定"与"可能提供"的差。L5 不需要 `TotalProv`，需要的是秩的良基性（`quiet_settled` 要用）。
 - L5 的证明是对 `ConeA` 归纳。依赖者若始终不动，它仍解析着提供者的 provision，守卫 `held` 拦下提供者的每一个撤销，提供者卸载不完；子 fiber 若始终不动，父既不能不改动它就退役它，也不能在它还在时撤销 spawn。静止状态是落定的，卸载中或已撤除的 fiber 不落定，所以提供者（父）从没离开，也始终不动，与归纳假设矛盾。第 3.3 节担心的守卫在这里正是证明的关键。
 - **含反应的 L2、L3、L5**。执行中可以夹着任意反应，波及集用 `ReachReact.ConeR`。
@@ -155,7 +158,7 @@ L2、L3、L5 随后也已证，不用公理，形式与上面的陈述有出入�
 
 - **中途输入与反应合在一个执行里**（2026-12-14），`theories/ReachMR.v`。执行可以在任何时刻插入 `SeedC` 中的组件、撤除或重启或复位不在波及集外的 fiber、在任何 fiber 上发生会触发的反应（`XRun`）。波及集是 `ReachReact.ConeR`，种子放进 `ReachMulti.v` 的那一份：输入作用的 fiber，以及起点上经 spawn 与反应（`FeedsR`）被可能插入的组件喂到的 fiber（`SeedX`）；触发的处理器照 `ReachReact.v` 另加种子。结论同 `ReachReact.v`：波及集外的 fiber 记录只多了反应的 spawn 项（`Grown`），target 不变，没有生命周期规则可用（`outside_frozen_mr`；落定起点 `reach_L1_mr`，不落定起点 `reach_L1_mr_unsettled`）。不变式照 `RRInv`，只改一条：执行中新建的 fiber 经 spawn 与反应来自起点上波及集内的 fiber、触发的处理器或插入的组件（`SrcX`）。
 
-还没有做的：L3 的数值界。L4 的情况：无 spawn 时，单输入对所有调度成立，多输入下对所有调度不成立（反例已有），存在形式、先拆后建的所有执行、按秩调度都已证，反应作为单个输入时也成立；含 spawn 时，单输入对所有调度、按秩调度都有反例，耐心的调度（每次开始前没有别的步）下成立，存在形式也成立，单输入下排除持有子 fiber 的加载失败（安全的执行）后对所有调度成立。
+还没有做的：L3 按 fiber 的精细界（论文定理 73 的形式）；按秩递归的粗界已证（`ReachCost.v`）。L4 的情况：无 spawn 时，单输入对所有调度成立，多输入下对所有调度不成立（反例已有），存在形式、先拆后建的所有执行、按秩调度都已证，反应作为单个输入时也成立；含 spawn 时，单输入对所有调度、按秩调度都有反例，耐心的调度（每次开始前没有别的步）下成立，存在形式也成立，单输入下排除持有子 fiber 的加载失败（安全的执行）后对所有调度成立。
 
 ### 3.3 为什么应当成立
 
@@ -272,7 +275,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 |---|---|---|---|
 | 1 | M0、M1、M2（无 spawn） | `theories/Locality.v`，建在 `Predict.v` 上：**已完成**（第 5 节末） | — |
 | 2 | L1：落定起点、无 `O-React`，含 spawn | `theories/Reach.v`，建在 `Termination.v` 的 `lstep_effects` 上：**已完成**（第 3.2 节末）；中途的编排输入与不落定的起点在 `theories/ReachMulti.v`，**已完成** | 波及集的定义 |
-| 3 | L2、L3、L5 | `theories/ReachState.v`（L2、L3）、`theories/ReachTight.v`（L5）：**已完成**（第 3.2 节末）；L3 只有度量形式，L5 针对实际波及集 | L1 |
+| 3 | L2、L3、L5 | `theories/ReachState.v`（L2、L3）、`theories/ReachTight.v`（L5）：**已完成**（第 3.2 节末）；L3 有度量形式，数值界在 `theories/ReachCost.v`（按秩递归，较粗），L5 针对实际波及集 | L1 |
 | 3' | L4：先证单输入、静止起点、对所有调度的版本；再给多输入交错下加载两次的例子，以及存在形式或按秩调度的版本 | 前半 `theories/ReachOnce.v`：**已完成**（无 spawn，允许失败，第 3.2 节末）；后半：例子在 `theories/ReachTwice.v`，存在形式在 `theories/ReachExists.v`（"先拆后建"，起点可以是任何可达状态），**已完成**；先拆后建的所有执行（`reach_L4_tfirst`）与按秩调度（`theories/ReachRank.v`，即 incremental 课题 D 第 2 条的原提法）也**已完成**；含 spawn 时单输入、按秩调度都有反例（`theories/ReachSpawn.v`），耐心的调度下成立、存在形式也成立（`theories/ReachPatient.v`），安全的执行（没有持有子 fiber 的加载失败）里单输入对所有调度成立（`theories/ReachSafe.v`），**已完成** | L1 |
 | 4 | 反应作为输入（spawn 已含在第 2 步） | `theories/ReachReact.v`：L1 **已完成**（第 3.2 节末），反应可在执行中任意时刻、任意 fiber 上发生；L2、L3 在 `theories/ReachStateR.v`，L5 在 `theories/ReachTightR.v`，**已完成**（L3 只对没有发生反应的 fiber）；L4：单个反应作为输入时成立（`ReachOnce.reach_L4_react`），中途的反应算作多个输入 | L1 |
 | 5 | C-loc、F | F：`theories/FailAbsent.v`，**已完成**（在核心，不需要 errors/）；C-loc：活跃部分 `theories/ClosureLoc.v`，服务状态部分 `theories/ClosureProj.v`，**已完成**；陈述改为 `Foot(U) ⊆ U`，U 对 spawn 双向封闭（第 4.2 节末）；终态落定由静止与 Up 上的秩推出（`closure_quiet`） | L1、M2 |

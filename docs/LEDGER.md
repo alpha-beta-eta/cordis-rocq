@@ -27,8 +27,8 @@
 
 | 前提 | 一句话 | 局部可查？ | 检查方式 | 用到它的性质 | 去掉以后 |
 |---|---|---|---|---|---|
-| `Bounded`（`Termination.v`） | 启动程序没有无界循环 | 是 | EDSL 按构造（没有一般递归）；审计项 L1 | 活性、合流、L4 | 生命周期步可以不终止 |
-| 秩（`Obligations` 第二、三条） | 依赖与 spawn 的关系没有环 | 否，链接期 | EDSL 链接期检查；开放世界下只对新加入的部分增量检查（`OpenWorld.link_checked`）；审计项 L2 | 活性、合流、L4 | 组件 inject 只有自己的后代才会提供的服务时，永远停在 PENDING，不报错（DESIGN.md 2.1 节 c） |
+| `Bounded`（`Termination.v`） | 启动程序没有无界循环 | 是 | EDSL 按构造（没有一般递归）；审计项 L1 | 活性、合流、L4、L3 的数值界 | 生命周期步可以不终止 |
+| 秩（`Obligations` 第二、三条） | 依赖与 spawn 的关系没有环 | 否，链接期 | EDSL 链接期检查；开放世界下只对新加入的部分增量检查（`OpenWorld.link_checked`）；审计项 L2 | 活性、合流、L4、L3 的数值界 | 组件 inject 只有自己的后代才会提供的服务时，永远停在 PENDING，不报错（DESIGN.md 2.1 节 c） |
 | `TotalProv`（`Summary.v`） | 每条走到 `Done` 的路径，都提供组件声明的每个键 | 是 | `ProvCheck.v` 把它化成逐组件的检查（`provok_total`）；EDSL 编译期枚举路径；审计项 C1 | 合流、能卸干净 | 插件自己造成 `EConflict`、`EUnresolved`（`ProvCheck.checked_no_self_fail` 排除的情形） |
 | `Covers G`（`Summary.v`） | 程序可能相遇的每一对操作（`CoPair`）都在 `G` 里 | 否，链接期 | 只对同一个键上的操作对检查；EDSL 取 `G` 为全关系，按构造成立；审计项 R3 | 恢复、合流 | 启动时实时读别人的贡献，两种调度的终态不同（`Examples/LiveReadSchedules.v`，`contribution_and_live_read_are_not_covered`） |
 | 只访问声明的键（差异 m） | 不用 `ctx.get` 绕过 inject | 是 | 演算里按构造；`checker/scan.mjs` 静态扫描（与审计在 24/26 个插件上一致）；EDSL 按构造；审计项 S1 | 全部（越界的插件不在模型内） | dsh 非测试代码中有 368 处 |
