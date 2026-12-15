@@ -32,7 +32,18 @@
       steps_of n ls <= Mf * (lower r γ ls + 1)       ([fiber_lower])
 
     with [r] the rank of [n] and [lower r γ ls] the steps of the run
-    taken at rank below [r]. The constant is coarser than the paper's
+    taken at rank below [r]. Closer to the paper ([turns_pre_le]): a
+    turn happens at a step of a fiber whose component may provide a key
+    [n] depends on (m ≺ n), or at the step that disposes [n], at most
+    once, so V(n) <= 1 + Σ_{m ≺ n} S(m) and
+
+      steps_of n ls <= Mf * (pre_steps c γ ls + 2)   ([fiber_pre])
+
+    with [c] the component of [n]: the recursion B(n) = (K+3)(2 +
+    Σ_{m ≺ n} B(m)) of the paper, with [Mf] for K+3. The proof reads off
+    [visible] that a key's visibility moves only with its binding and
+    its owner's life, both changed only by fibers that provide the key
+    ([visible_nofeed]). The constant is coarser than the paper's
     K+3: an unload here takes a step per undo item (and two for a
     child), and [Mf] also covers an undo list grown by reactions before
     the run. *)
@@ -362,7 +373,175 @@ Section Fiber.
     pose proof (fiber_bound n ls γ γe F Hl Hrun).
     pose proof (turns_lower n r ls γ γe (conj (f_t _ _ F) (conj Hlt Hr)) Hl Hrun); nia.
   Qed.
+
+  (** ** Turns come from predecessors: the second half of Theorem 73 *)
+
+  (** [c'] may provide a key [c] depends on: [c' ≺ c] in the paper. *)
+  Definition feeds_b (c' c : C) : bool :=
+    existsb (fun k => kmem K_eq_dec k (deps Σ (prog c))) (provs Σ (prog c')).
+
+  Lemma feeds_b_intro c' c k :
+    kmem K_eq_dec k (provs Σ (prog c')) = true -> In k (deps Σ (prog c)) -> feeds_b c' c = true.
+  Proof.
+    intros Hp Hd; unfold feeds_b; apply existsb_exists; exists k; split.
+    - exact (kmem_In K_eq_dec k _ Hp).
+    - exact (In_kmem K_eq_dec k _ Hd).
+  Qed.
+
+  (** Is [ℓ] a step of a fiber whose component feeds [c]? *)
+  Definition pre (c : C) (γ : State) (ℓ : @Label C) : bool :=
+    match ℓ with
+    | LBegin x | LStep x | LDivert x | LLeave x | LUndo x | LRetireChild x | LUnloaded x
+    | LRemove x => match fibers γ x with Some f => feeds_b (fcomp f) c | None => false end
+    | _ => false
+    end.
+
+  (** The steps of the run taken by predecessors of [c]: Σ_{m ≺ n} S(m). *)
+  Fixpoint pre_steps (c : C) (γ : State) (ls : list (@Label C)) : nat :=
+    match ls with
+    | [] => 0
+    | ℓ :: ls' => match step γ ℓ with
+                  | Some γ' => (if pre c γ ℓ then 1 else 0) + pre_steps c γ' ls'
+                  | None => 0
+                  end
+    end.
+
+  (** One while [n] is present and not disposed. *)
+  Definition undisp (γ : State) (n : nat) : nat :=
+    match fibers γ n with Some f => if disposed f then 0 else 1 | None => 0 end.
+
+  (** [n] is allocated and, while present, of component [c]. *)
+  Definition CInv (n : nat) (c : C) (γ : State) : Prop :=
+    TInv γ /\ n < next γ /\ forall f, fibers γ n = Some f -> fcomp f = c.
+
+  (** A step of a fiber that feeds no key of [c] leaves visible the keys
+      [c] depends on. *)
+  Lemma visible_nofeed γ γ' x ℓ fx c k :
+    TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
+    feeds_b (fcomp fx) c = false -> In k (deps Σ (prog c)) ->
+    Calculus.visible Σ γ' k = Calculus.visible Σ γ k.
+  Proof.
+    intros I Hin H Hx Hf Hk.
+    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx I Hin H Hx)
+      as (E1 & _ & _ & _ & EB).
+    assert (Owner : forall b, Calculus.binds Σ γ k = Some b ->
+              exists fo fo', fibers γ (owner Σ b) = Some fo /\
+                fibers γ' (owner Σ b) = Some fo' /\ life fo' = life fo).
+    { intros b Hb.
+      destruct (wf_bind K_eq_dec Σ prog γ (t_wf _ _ _ _ _ I) k b Hb) as (fo & Ho & _ & Hko & _).
+      assert (Hne : owner Σ b <> x).
+      { intros E; rewrite E, Hx in Ho; injection Ho as <-.
+        rewrite (feeds_b_intro _ _ k Hko Hk) in Hf; discriminate. }
+      destruct (E1 _ fo Hne Ho) as [Ho'|[Ho' _]]; exists fo; eexists; split; [exact Ho| |exact Ho|];
+        split; [exact Ho'|reflexivity|exact Ho'|reflexivity]. }
+    destruct (EB k) as [Eq|[(b & b' & Hb & Hb' & Hp & Ho)|Hkm]].
+    - unfold Calculus.visible; rewrite Eq.
+      destruct (Calculus.binds Σ γ k) as [b|] eqn:Hb; [|reflexivity].
+      destruct (Owner b eq_refl) as (fo & fo' & Ho & Ho' & Hl); rewrite Ho, Ho', Hl; reflexivity.
+    - unfold Calculus.visible; rewrite Hb, Hb', Ho, Hp.
+      destruct (Owner b Hb) as (fo & fo' & Hfo & Hfo' & Hl); rewrite Hfo, Hfo', Hl; reflexivity.
+    - rewrite (feeds_b_intro _ _ k Hkm Hk) in Hf; discriminate.
+  Qed.
+
+  Lemma turn_pre n c γ γ' x ℓ :
+    CInv n c γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' ->
+    CInv n c γ' /\ undisp γ' n <= undisp γ n /\
+    (tgt_same γ γ' n = false -> pre c γ ℓ = true \/ undisp γ' n < undisp γ n).
+  Proof.
+    intros (I & Hlt & Hc) Hin H.
+    destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin H) as [fx Hx].
+    pose proof (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx I Hin H Hx) as EF.
+    pose proof EF as (E1 & E2 & E3 & E5 & _).
+    assert (Hpre : pre c γ ℓ = feeds_b (fcomp fx) c)
+      by (cbn in Hin; repeat destruct Hin as [<-|Hin]; try contradiction; cbn; rewrite Hx; reflexivity).
+    pose proof (step_next K_eq_dec Σ prog γ γ' ℓ H).
+    split; [|split].
+    - split; [exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ I H)|split; [lia|]].
+      intros f' Hn'.
+      destruct (fibers γ n) as [fn|] eqn:Hn.
+      + destruct (Nat.eq_dec x n) as [->|Hxn].
+        * destruct (E3 f' Hn') as [-> _]; apply Hc; congruence.
+        * destruct (E1 n fn (not_eq_sym Hxn) Hn) as [E|[E _]]; rewrite Hn' in E; injection E as E; subst f';
+            [apply Hc; congruence|cbn [Calculus.comp]; apply Hc; congruence].
+      + destruct (E2 n f' Hn Hn') as [He _]; lia.
+    - unfold undisp.
+      destruct (fibers γ n) as [fn|] eqn:Hn.
+      + destruct (Nat.eq_dec x n) as [->|Hxn].
+        * destruct (fibers γ' n) as [fn'|] eqn:Hn'; [|lia].
+          destruct (E3 fn' eq_refl) as [_ ->]; rewrite Hx in Hn; injection Hn as <-; lia.
+        * destruct (E1 n fn (not_eq_sym Hxn) Hn) as [E|[E _]]; rewrite E; cbn [Calculus.disposed];
+            [lia|destruct (disposed fn); lia].
+      + destruct (fibers γ' n) as [fn'|] eqn:Hn'; [destruct (E2 n fn' Hn Hn'); lia|lia].
+    - intros Ht; rewrite Hpre.
+      destruct (Nat.eq_dec x n) as [->|Hxn].
+      + exfalso.
+        assert (E : target γ' n = target γ n).
+        { destruct (fibers γ' n) as [fx'|] eqn:Hx'.
+          - destruct (E3 fx' eq_refl) as [Hcx Hd].
+            exact (target_stable K_eq_dec Σ prog Kb rank Hrank γ γ' n fx n fx fx'
+                     I EF Hx Hx Hx' Hcx Hd (le_n _)).
+          - unfold Calculus.target; rewrite Hx, Hx', (E5 eq_refl); reflexivity. }
+        apply tgt_same_spec in E; congruence.
+      + destruct (fibers γ n) as [fn|] eqn:Hn.
+        * destruct (feeds_b (fcomp fx) c) eqn:Hf; [left; reflexivity|right].
+          assert (Hfc : fcomp fn = c) by (apply Hc; congruence).
+          destruct (E1 n fn (not_eq_sym Hxn) Hn) as [Hn'|[Hn' _]].
+          -- exfalso.
+             assert (E : target γ' n = target γ n).
+             { unfold Calculus.target; rewrite Hn, Hn'.
+               destruct (disposed fn); [reflexivity|].
+               apply resolve_stable; intros k Hk.
+               rewrite Hfc in Hk; exact (visible_nofeed γ γ' x ℓ fx c k I Hin H Hx Hf Hk). }
+             apply tgt_same_spec in E; congruence.
+          -- (* disposed by its parent: a fall of [undisp], or no turn *)
+             unfold undisp; rewrite Hn, Hn'; cbn [Calculus.disposed].
+             destruct (disposed fn) eqn:Hd; [exfalso|lia].
+             assert (E : target γ' n = target γ n)
+               by (unfold Calculus.target; rewrite Hn, Hn'; cbn [Calculus.disposed]; rewrite Hd; reflexivity).
+             apply tgt_same_spec in E; congruence.
+        * exfalso.
+          destruct (fibers γ' n) as [fn'|] eqn:Hn'; [destruct (E2 n fn' Hn Hn'); lia|].
+          assert (E : target γ' n = target γ n) by (unfold Calculus.target; rewrite Hn, Hn'; reflexivity).
+          apply tgt_same_spec in E; congruence.
+  Qed.
+
+  Theorem turns_pre n c : forall ls γ γe,
+    CInv n c γ -> Lifecycle ls -> run_labels γ ls = Some γe ->
+    turns n γ ls + undisp γe n <= pre_steps c γ ls + undisp γ n.
+  Proof.
+    induction ls as [|ℓ ls IH]; intros γ γe R Hl Hr; cbn [Calculus.run_labels] in Hr;
+      cbn [turns pre_steps]; [injection Hr as <-; lia|].
+    destruct (step γ ℓ) as [γ'|] eqn:Hs; [|discriminate].
+    destruct (Hl ℓ (or_introl eq_refl)) as [x Hin].
+    destruct (turn_pre n c γ γ' x ℓ R Hin Hs) as (R' & Hu & Ht).
+    specialize (IH γ' γe R' (fun ℓ' H => Hl ℓ' (or_intror H)) Hr).
+    destruct (tgt_same γ γ' n); [|destruct (Ht eq_refl) as [Hp|Hd]; [rewrite Hp|]];
+      destruct (pre c γ ℓ); lia.
+  Qed.
+
+  (** V(n) <= 1 + Σ_{m ≺ n} S(m): the one is the disposal of [n]. *)
+  Corollary turns_pre_le n c ls γ γe :
+    CInv n c γ -> Lifecycle ls -> run_labels γ ls = Some γe ->
+    turns n γ ls <= pre_steps c γ ls + 1.
+  Proof.
+    intros R Hl Hr; pose proof (turns_pre n c ls γ γe R Hl Hr).
+    assert (undisp γ n <= 1) by (unfold undisp; destruct (fibers γ n) as [f|]; [destruct (disposed f)|]; lia).
+    lia.
+  Qed.
+
+  (** S(n) <= Mf (Σ_{m ≺ n} S(m) + 2), the recursion of Theorem 73. *)
+  Theorem fiber_pre n c ls γ γe :
+    FInv n γ -> n < next γ -> (forall f, fibers γ n = Some f -> fcomp f = c) ->
+    Lifecycle ls -> run_labels γ ls = Some γe ->
+    steps_of n ls <= Mf * (pre_steps c γ ls + 2).
+  Proof.
+    intros F Hlt Hc Hl Hr.
+    pose proof (fiber_bound n ls γ γe F Hl Hr).
+    pose proof (turns_pre_le n c ls γ γe (conj (f_t _ _ F) (conj Hlt Hc)) Hl Hr); nia.
+  Qed.
 End Fiber.
 
 Print Assumptions fiber_bound.
 Print Assumptions fiber_lower.
+Print Assumptions turns_pre_le.
+Print Assumptions fiber_pre.
