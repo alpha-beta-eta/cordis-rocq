@@ -5,6 +5,13 @@ A Rocq formalization of *A Programming Paradigm for Spatiotemporal Composability
 its use in dsh (DeepSeek Harness). The aim is to verify the lifecycle properties
 of dsh plugins; plugins' business logic is out of scope.
 
+- Three entry points to the results, one per reader, over one shared ledger of hypotheses
+  ([docs/LEDGER.md](docs/LEDGER.md): each hypothesis, who owns it, how it is checked, which properties use it,
+  the counterexample when it is dropped): [docs/PROMISES.md](docs/PROMISES.md) for users (what is promised
+  on install, uninstall, restart, upgrade, name clashes and failures), [docs/CONTRACT.md](docs/CONTRACT.md)
+  for plugin authors (obligations by tier, the guarantees they buy, the tools that check them), and
+  [docs/DIGEST.md](docs/DIGEST.md) for researchers (the transferable ideas, each with its theorem, the
+  counterexample marking its boundary, and prior work).
 - [docs/ROUTES.md](docs/ROUTES.md): the project's routes (formalization, notes, extensions, audit, EDSL,
   lint, popularization, implementation verification), what each has done and what is left.
 - [docs/DESIGN.md](docs/DESIGN.md): principles, differences from the paper and

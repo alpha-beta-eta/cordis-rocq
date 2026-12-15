@@ -1,0 +1,83 @@
+# 对用户的承诺
+
+本文按用户会做的事（装、卸、重启、升级、撞名、出错）列出演算能承诺什么。每条承诺写成一句话，附上撑着它的定理和限定。状态截至 2026-12-15。
+
+读之前要知道三件事：
+
+1. **这些是对演算的承诺，不是对今天的 Cordis 的承诺。** 演算与 Cordis 的差别见 [DESIGN.md](DESIGN.md) 第 2 节；"Cordis 现在"一栏给出 checker 在真实宿主上找到的反例（[checker/REPORT.md](../checker/REPORT.md)）。精化证明没有做，详见 [ROUTES.md](ROUTES.md) 第 8 条。
+2. **承诺只覆盖守规矩的插件。** 守哪些规矩见 [CONTRACT.md](CONTRACT.md)。用猴补丁、`internal/*` 钩子、`globalThis` 跨实例共享的插件，不在任何一条承诺之内。审计过的 26 个热门插件里，这样的有 14 个（[PLUGIN-AUDIT.md](PLUGIN-AUDIT.md)）。
+3. **"状态"只指宿主管理的状态。** 也就是服务绑定、登记的条目、插件之间共享的服务状态。进程监听器、`globalThis`、子进程、文件、DOM 不在内，除非插件经 EDSL 的 `resource` 原语获取它们（[EDSL.md](EDSL.md) 5.2 节）。
+
+"限定"一栏里的前提名，含义见 [LEDGER.md](LEDGER.md)。
+
+## 装
+
+| 承诺 | 定理 | 限定 | Cordis 现在 |
+|---|---|---|---|
+| 装上以后，系统会停下来；停下来时，每个没在运行的插件都缺了某个依赖 | `summary_live`、`Glitch.inactive_missing` | 插件有界、依赖无环 | 依赖成环时永远停在 PENDING，不报错 |
+| 装之前就能预测哪些插件会卡住，以及卡在哪条缺失的依赖链上 | `Predict.predict_settled`、`Structured.blame_chain` | 依赖无环；预测对落定、无失败的状态准确 | `checker/predict.mjs` 已对照真实 Cordis |
+| 装一个插件，不会惊动与它无关的插件：依赖链之外的插件一步都不走 | `reach_L1`、`reach_L1_multi` | 起点落定；多个输入的版本取所有输入的波及集之并 | — |
+| 加一个插件，不会让原本在运行的插件停下来 | `Locality.add_keeps`、`add_frame` | 新插件与已有插件没有提供冲突 | — |
+| 装的顺序不影响结果 | `Ext/Orchestrator.install_order` | 合流一档（见下文"重启"）；只对被接受的插入成立：冲突的插入先到先得 | — |
+
+## 卸
+
+| 承诺 | 定理 | 限定 | Cordis 现在 |
+|---|---|---|---|
+| 卸掉一个插件以后，服务状态如同它从没装过 | `summary_recovery` | 服务的逆精确（`Revertible`），相遇的操作被覆盖（`Covers`） | 插件先做效应、后登记逆时，中途一次撞名就泄漏，再也装不回去（A 类，5 个插件） |
+| 一次卸掉一批（一个插件连同它的子插件，或者全部），也如同它们从没装过 | `summary_recovery_group` | 同上；组内可以按任意顺序卸载 | — |
+| 全部卸完，一个插件、一个绑定都不剩 | `summary_clean` | 合流一档的前提（见下文"重启"） | 正常卸载就残留路由（A′ 类，2 个插件） |
+| 卸提供者时，依赖它的插件先停，全部停完才开始拆提供者 | `Ordering.unload_waits`、`provider_outlives` | 无 | 上游 #305 路径上，依赖者清理还在途，提供者就关了服务；dsh 的分支已修 |
+| 卸掉以后，它提供过的东西不会再被任何插件用到 | `NoReuse.no_use_after_withdraw` | 无 | EDSL 另有运行时保证：卸载后闭包作废（`seal`） |
+
+外部资源释放失败时（`release` 抛错），受管状态照常撤销，资源记为泄漏，不会静默丢失（`errors/Resource.v` 的 `rinv_reachable`、`all_unloaded`）。
+
+## 重启
+
+这里的重启指插件自己重启，或者它依赖的服务重启。
+
+| 承诺 | 定理 | 限定 | Cordis 现在 |
+|---|---|---|---|
+| 重启不留痕迹：不论中间重启过多少次，停下来时都和没重启一样 | `Dynamic.restart_invisible` | 合流一档：服务满足 `ConfHyps`，插件有界、无环、完整提供，终态无失败；允许失败的版本见 `errors/DynamicF.vrestart_invisible` | 服务重启一次，功能就静默消失（C2 类，4 个插件） |
+| 依赖重启时，只有直接或间接依赖它的插件跟着重启 | `reach_L1` | 起点落定 | — |
+| 跟着重启的插件，每个至多重启一次 | `reach_L4` | 起点落定、只有这一次输入、插件不 spawn；否则要求调度是耐心的（`reach_L4_patient`） | 未核对 Cordis 的调度是否满足 |
+| 重启期间，插件读到的依赖始终是同一份一致的快照，不会新旧混用 | `Glitch.glitch_free`、`GlitchTVC.tvc_reachable` | 无 | — |
+
+## 升级与改配置
+
+| 承诺 | 定理 | 限定 | Cordis 现在 |
+|---|---|---|---|
+| 改配置等于卸旧装新，最终结果和直接装新的一样 | `Dynamic.dynamic_agree` | 合流一档 | dsh 换模块版本时正是这样做的 |
+| 不论更新、升级怎样交错，最终结果等于每个插件带着最后的数据冷启动 | `Ext/Reload.update_static`、`upgrade_static` | 扩展模型（数据并进组件名）；数据只经更新写入 | 写了数据却不重启，结果取决于重启时机（`Examples/WriteNoRestart.v`） |
+| 新版本不接受旧数据时，退回旧版本继续运行 | `Ext/Reload.upgrade_rollback` | 同上 | — |
+| 运行中途把一个插件换成外界看不出区别的实现，其余插件观察到的一切都不变 | `Subst.subst_midrun` | 新旧两行逐行相关；状态表示变了的键不能中途换（属于数据迁移） | — |
+
+## 撞名
+
+核心演算里，撞名的插件插不进来，已经在运行的不受影响。扩展给出了更细的行为，这些都还不是 Cordis 的行为。
+
+| 承诺 | 定理 | 限定 | Cordis 现在 |
+|---|---|---|---|
+| 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](RULES.md)）；`errors/Admit.core_refuses` | 无 | 运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)） |
+| 替换提供者时，新的先排队，旧的移除后自动接上 | `errors/Queue.q358_obs`、`qquiet_empty` | 扩展（接纳队列）；spawn 出的组件不与可插入的组件撞名 | 同上 |
+| 插件内部用的服务名互不冲突；同一个插件可以装两份 | `keys/ScopedSafety`（插入、spawn、反应永不冲突） | 扩展（键卫生）：服务默认私有，要给别人用须导出 | 不支持 |
+| 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence` | 扩展（键卫生） | 输的一方只打一条警告；赢家停用后无人接手 |
+| 路由、工具名、提示段撞名时，结果是一个确定的值，与安装顺序无关 | `Services/Contrib.resolve_perm` | 扩展（贡献键） | 撞名抛错，或者被"复用"给别的插件 |
+
+## 出错
+
+| 承诺 | 定理 | 限定 | Cordis 现在 |
+|---|---|---|---|
+| 失败的插件就像没装：其余插件的状态等于不装它的结果 | `FailAbsent.fail_absent` | 落定状态 | — |
+| 一个插件失败，影响不出依赖它的那部分 | `FailAbsent.fail_two`、`fail_dependent` | 落定状态；只覆盖谁在运行，不覆盖服务状态 | — |
+| 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键；活性要求对这组公平 | — |
+| 加载半途中依赖变了，这次加载的失败不记下来 | `errors/Superseded.sfail_current` | 扩展（errors/） | — |
+| 停下来时，留下的每个失败都是针对当前的依赖：依赖变了的失败已经清除并重试 | `errors/ViewFail.vquiet_current` | 扩展（失败按视图记录） | 失败的插件不随依赖恢复而重跑，路由从 1 条泄漏变成 0 条 |
+
+## 没有承诺的
+
+- **不静默失败。** "系统不在想要的状态时，会说出原因"还没有成为一条性质。现有的零件有：落定时没运行的插件一定缺某个依赖（`inactive_missing`）；冲突一定落在某个插件的 `EConflict` 上；每个失败恰好是被拒的读取、程序失败、操作失败之一（`errors/AsyncKind.v`）。
+- **插件之间的隔离。** 一个插件不能篡改另一个插件或宿主，这不是生命周期的问题，不在范围内（[research/isolation.md](../research/isolation.md)）。
+- **插件市场、自更新、bundle。** 编排别的插件的插件，义务在 [EXTENSIONS.md](EXTENSIONS.md) 的编排者一节，没有对用户的承诺。
+- **快慢。** 没有时间或重启次数的数值界（[LOCALITY.md](LOCALITY.md) 的 L3）。
+- **插件的业务逻辑对不对。** 不在范围内。
