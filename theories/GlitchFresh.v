@@ -19,11 +19,15 @@
       in the down phase only the input's own fiber can begin, and then
       nothing else is moving ([ReachOnce.no_down]).
     - [fresh_begin], [fresh_done]: a fiber begins, and activates, only
-      against a fresh view: its whole upstream is current. *)
+      against a fresh view: its whole upstream is current.
+    - [twice_not_fresh]: with two inputs it fails. In [ReachTwice.v]'s bad
+      schedule D (fiber 4) begins against a view whose key is visible
+      while its provider A has lost its target. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
   Termination Reach ReachOnce Glitch.
+From Cordis Require ReachTwice.
 Import ListNotations.
 
 Section Fresh.
@@ -189,3 +193,18 @@ Section Fresh.
       split; [exact Ht | exact (fresh_of γ w (u_act _ _ _ _ _ U) Hv)].
   Qed.
 End Fresh.
+
+(** Two inputs: in [ReachTwice.v]'s bad schedule, D (fiber 4) begins
+    while its view [(k1, 3)] is visible (A is still Active) but A's target
+    is [None] (E is unloading). So the view is not fresh, and Fresh is not
+    trivial. *)
+Lemma twice_not_fresh :
+  target ReachTwice.ΣT ReachTwice.progT ReachTwice.g2 4 = Some [(1, 3)] /\
+  ReachTwice.stepT ReachTwice.g2 (LBegin 4) <> None /\
+  ~ Fresh ReachTwice.ΣT ReachTwice.progT ReachTwice.g2 [(1, 3)].
+Proof.
+  split; [vm_compute; reflexivity|]. split; [vm_compute; discriminate|].
+  intros H.
+  destruct (H 1 3 (or_introl (or_introl eq_refl))) as [_ (b & fo & Hb & Hp & Hfo & Ha & Ht)].
+  vm_compute in Hb. injection Hb as <-. vm_compute in Ht. discriminate.
+Qed.

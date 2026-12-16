@@ -1,6 +1,6 @@
 # 波及范围：论文与形式化共同的缺口
 
-本文说明原始论文（arXiv:2608.25512v1，转写见博客仓库 `source/cordis_paper.rkt`）和本仓库的形式化共同缺的一类性质：**一次改动、一个坏插件，影响只到它波及的那一部分系统为止**。论文把这类性质当作动机和案例研究的结论，元理论里却没有对应的定理；我们的四层汇总定理（安全、活性、恢复、合流）也没有。本文先对照论文的主张与定理，再列出形式化已有的零散结果，然后给出三组待证的陈述和建议的次序，最后（第 8 节）对照 11-25 的调研报告：那里已经发现了这个缺口的一半（构建系统的最小性"无对应定理"），当时没有往下做。本文起初只是设计；状态截至 2026-12-14：第 7 节表里的各步都已证，各节末有说明，剩下的只有 L3 的数值界（第 3.2 节说明了难处）。
+本文说明原始论文（arXiv:2608.25512v1，转写见博客仓库 `source/cordis_paper.rkt`）和本仓库的形式化共同缺的一类性质：**一次改动、一个坏插件，影响只到它波及的那一部分系统为止**。论文把这类性质当作动机和案例研究的结论，元理论里却没有对应的定理；我们的四层汇总定理（安全、活性、恢复、合流）也没有。本文先对照论文的主张与定理，再列出形式化已有的零散结果，然后给出三组待证的陈述和建议的次序，最后（第 8 节）对照 11-25 的调研报告：那里已经发现了这个缺口的一半（构建系统的最小性"无对应定理"），当时没有往下做。本文起初只是设计；状态截至 2026-12-16：第 7 节表里的各步都已证，各节末有说明；L3 的数值界 12-15 也已证（第 3.2 节末，按秩递归的粗界和按 fiber 的界）。
 
 ## 0. 术语：不是论文的"局部 / 全局"
 
@@ -152,7 +152,7 @@ L2、L3、L5 随后也已证，不用公理，形式与上面的陈述有出入�
 - 这说明 `ReachOnce` 上行段的论证缺的是什么：无 spawn 时，加载中的 fiber 失败不会拿走任何可见的东西，因为它的提供要到 Active 才可见；有了 spawn，它的子 fiber 可以在它加载期间就 Active，它一回卷，可见绑定就少了。按规范名（`SpawnConf.CN`）计数也救不了，D 是顶层 fiber。要恢复 L4，可以排除"持有子 fiber 的加载中 fiber 回卷"，见下一条；另一条路是限制调度，见再下一条。
 - **含 spawn 时，安全的执行里单输入的 L4 成立**（2026-12-15），`theories/ReachSafe.v` 的 `reach_L4_safe`。称一步是安全的（`SafeStep`），如果这一步里加载失败的 fiber 不持有 spawn 项，也就是回卷时没有子 fiber 要退役；执行的每一步都安全，执行就是安全的（`SafeRun`）。从落定的 γ₀ 出发施加一个输入，此后任何一段安全的生命周期执行中，不论怎样调度，每个 fiber 名至多 `L-Begin` 一次，组件体可以 spawn。没有加载失败的执行都安全（`NoFailRun`、`nofail_safe`、`reach_L4_nofail`）；反应作为单个输入时同样成立（`reach_L4_react_safe`）。`twice` 的执行不安全（`twice_unsafe`）：A 失败时持有 G 与 P 的 spawn 项。条件比"有已加载子 fiber"严一点：子 fiber 还没加载完时回卷也排除了。
   证明沿用 `ReachOnce` 的两段。下行段本来就不需要无 spawn：这一段里没有 fiber 在加载，生命周期步不会新建 fiber（`ReachOnce.no_new`），`ReachOnce.dinv_step` 已去掉这条前提，`DInv`、`cause`、`no_down` 原样使用。上行段的不变式 `UInvS` 是 `UInv` 去掉 Loading 的 fiber 不 spawn 的两条：Active 与 Loading 的 fiber 的 target 等于视图，Unloading 的 fiber 带错误且不持有 spawn 项，没有已撤除的 fiber。加载步现在可以新建 fiber，新 fiber 名字新鲜、空闲、未撤除（`load_fibers`）；加载失败的 fiber 由安全性不持有 spawn 项，回卷时不退役任何子 fiber，所以始终没有 fiber 被撤除，可见绑定只增不减（`vis_keep`）。计数（`u_count`）把"空闲"放宽为"空闲或还不存在"：开始过的 fiber 不会回到 `Inactive None`，执行中新建的 fiber 此前没有这个名字。
-- **含 spawn 时，耐心的调度下 L4 成立**（2026-12-14），`theories/ReachPatient.v` 的 `reach_L4_patient`。称一段执行是耐心的（`Patient`），如果它只在没有别的生命周期步可走时才 `L-Begin`。从任何满足 `TInv` 的状态出发，不论有多少输入在途、之前有过什么反应，每段耐心的生命周期执行里每个 fiber 名至多开始一次，组件体可以 spawn。上面两个反例都不耐心：`twice` 里 D 开始时 A 还在加载；`twice_rank` 里 D 开始时 R 还能 `L-Leave`。由 `reach_L4_patient` 推出两者都不是 `Patient` 的检查在 docs/review2/checks/reach/counter.v（`twice_not_patient`、`twice_rank_not_patient`），没有搬进仓库。
+- **含 spawn 时，耐心的调度下 L4 成立**（2026-12-14），`theories/ReachPatient.v` 的 `reach_L4_patient`。称一段执行是耐心的（`Patient`），如果它只在没有别的生命周期步可走时才 `L-Begin`。从任何满足 `TInv` 的状态出发，不论有多少输入在途、之前有过什么反应，每段耐心的生命周期执行里每个 fiber 名至多开始一次，组件体可以 spawn。上面两个反例都不耐心：`twice` 里 D 开始时 A 还在加载；`twice_rank` 里 D 开始时 R 还能 `L-Leave`。由 `reach_L4_patient` 推出两者都不是 `Patient`：`ReachPatient.v` 的 `twice_not_patient`、`twice_rank_not_patient`（12-16，第二轮审查 R6）。
   证明只用一个不变式 `PInv`：Active 与 Loading 的 fiber 的 target 等于视图；Unloading 的 fiber 都是失败后在回卷（带错误）；加载中或卸载中的 fiber 持有的子 fiber，若还在，都是 Inactive（`Kids`）。耐心的执行开始一个 fiber 时，没有别的生命周期步可走，由 `Progress.down_stuck`，没有 fiber 在加载或卸载，Active 的都与 target 一致，`PInv` 成立（`stuck_pinv`）。此后这个 fiber 加载期间一直有自己的步可走，所以谁也不能开始，它 spawn 出的子 fiber 只能空闲着；它若失败，回卷时撤除的也只是这些空闲的子。于是没有 Active 的 fiber 被撤除，可见的绑定不会减少（`vis_keep`），target 等于视图一直保持，开始过的 fiber 不会回到可开始的 `Inactive None`，也不会以同名重新出现（新 fiber 的名字不小于 `next`，`Avail`）。
   反过来，耐心的执行总能走到静止（`patient_exists`）：有 `L-Begin` 以外的步就走它，否则走一个 `L-Begin`，都没有就是静止，由终止性，这样走有尽头。所以存在形式在含 spawn 时也成立（`reach_L4_exists_spawn`，从任何可达状态出发 `reach_L4_reachable_spawn`）。它比 `ReachExists.v` 的先拆后建更严：那里只要求第一次 `L-Begin` 之前拆完，之后任意；这里每次 `L-Begin` 之前都要求没有别的步。无 spawn 时前者就够了，有 spawn 时后者是必要的，`twice` 就是先拆后建的执行。
 
@@ -294,7 +294,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 
 其余事项：
 
-- **笔记。** 按 ROUTES.md 第 2 条的约定，核心的结果进 `dsh0.rkt`。L1、L2、L5、F、M0–M2 已于 12-13 写入 dsh0 的"波及范围"一节；L3 的数值界、L4、C-loc、Live-loc、Rec-loc、M3 等陈述稳定后再写。
+- **笔记。** 按 ROUTES.md 第 2 条的约定，核心的结果进 `dsh0.rkt`。L1、L2、L5、F、M0–M2 已于 12-13 写入 dsh0 的"波及范围"一节；L3 的数值界、L4、C-loc、Live-loc、Rec-loc、局部的 F、M3 于 12-16 写入。
 - **对照 Cordis。** 论文算法 3（`notify`）只对 `fiber.inject` 含变动键的 fiber 调用 `refresh`，形状与 L1 一致。checker 的检测见 `checker/reach/l1.mjs`（12-15）。结果如下：随机组件表在上游与 dsh 自带的 Cordis 上各跑 2000 轮，没有违反，波及集外的 fiber 连 `refresh` 都没有被调用过；28 个真实插件逐个重启宿主服务，共 1428 个输入，有 1 处违反，出在 dshmarket。它在 webServer 作用域的 effect 里通过外层插件的 `ctx` 建 fiber，又在这个 effect 清理时处置它，所以这个 fiber 挂在插件下面，却跟着 webServer 重启。这不是 Cordis 的调度违反 L1，而是 Cordis 允许 spawn 到别的作用域，演算的 spawn 只能建出自己的孩子。要把它纳入演算，波及集就得按建立者计算，而不是按父亲计算。详见 `checker/reach/README.md`。
 - **对论文的建议。** 若 L1 与 F 证出，可以建议论文把 §5.3 的"reactivates only the dependents whose resolved dependency changed"落到一条定理上，并改正 §4.4 Failure 中"in nothing else"的说法。
 

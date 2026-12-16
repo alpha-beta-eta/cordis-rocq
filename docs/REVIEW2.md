@@ -94,8 +94,8 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
 | R3 | `ReachFiber` | 文档不一致，文档已改 | 要求 fiber 在执行开始时已分配，README 写成对所有 fiber |
 | R4 | `ReachRank` 等 | 文档不一致，文档已改 | 漏写"组件体不 spawn" |
 | R5 | LOCALITY:149 | 夸大 [推断]，文档已改 | `twice_rank` 同时违反两条前提，不能说明各自必要 |
-| R6 | LOCALITY:155 | 无问题 | "两个反例都不耐心"成立，建议补进 `ReachPatient.v` |
-| G6 | PROPERTIES:254 | 文档不一致（轻），文档已改 | "ReachTwice 是 Fresh 的反例"成立但未写成定理 |
+| R6 | LOCALITY:155 | 无问题，已补进 `ReachPatient.v` | "两个反例都不耐心"成立 |
+| G6 | PROPERTIES:254 | 文档不一致（轻），已补进 `GlitchFresh.v` | "ReachTwice 是 Fresh 的反例"成立但未写成定理 |
 | G7 | README:233 | 文档不一致（轻），文档已改 | 统一陈述只含事务粒度的 P2s |
 | S5 | LEDGER、PROMISES、DIGEST | 文档不一致，文档已改 | "数据只经更新写入"是建模选择，不是执行条件 |
 | X2 | `Ext/GHygiene.v`、EDSL.md | 文档不一致，文档已改 | `GuardsOwn` 不是任何汇总定理的前提 |
@@ -144,7 +144,7 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
   - 前提偏强的写明适用范围（U1 写进 LEDGER 第 6 节末，I1、I5、I7、S6 写进 LOCALITY、PROMISES，X3 写进 keys/DESIGN 第 7 节）；
   - 不一致的逐处改正（I8 checker/link 的增量检查范围、I10 `Locality.v` 头注释、X2 `GuardsOwn`、X4 keys/README 补五行并改正引用、
     S5 "数据只经更新写入"移到模型边界）；U3 写进 CONTRACT.md 第 2 节；X7 在 `Ext/Nested.v` 加了注释。
-  - R6、G6 没有把检查文件里的引理搬进仓库，文档改为引用 `docs/review2/checks/` 里的文件。
+  - R6、G6 的引理后来搬进了仓库，见本节末。
   - 改动的 `.v` 文件只动了注释；核心从 `Locality.v` 起、errors/、keys/ 全部重编通过。
 - **U1（2026-12-16，拆开前提）。** `Unified.unified_clauses` 让每个条款只带它的证明用到的前提：安全性、无毛刺、可替换性与迁移、
   故障隔离不要前提（隔离对集合的秩与 `TotalProv` 写进条款，即 `ClosureLoc` 的局部前提）；L1、L4、Fresh 要 `Ranked`（有界与秩）；
@@ -166,3 +166,4 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
   `ServiceSeq` 的重放引理带一个操作谓词（`_on` 版本，旧名字保留为全体操作的特例），挂起列表、fiber 的块里的操作来自组件体
   （`StateInv.pend_used`、`StateConf.blocks_used`），轨迹停在组件体内（`Episode.tr_sub`）。原来对全体操作给出前提的调用处
   用 `wb_all`、`ui_all`、`ti_all` 转换，结论不变。全部 Closed。
+- **R6、G6（2026-12-16）。** 检查文件里的三条引理搬进仓库：`ReachPatient.v` 末尾的 `twice_not_patient`、`twice_rank_not_patient`（由 `reach_L4_patient` 推出 `ReachSpawn.v` 的两个反例都不耐心），`GlitchFresh.v` 末尾的 `twice_not_fresh`（`ReachTwice.v` 的坏调度里 D 开始时视图不新鲜）。LOCALITY 第 3.2 节、PROPERTIES 第 254 行改为引用它们。全部 Closed。

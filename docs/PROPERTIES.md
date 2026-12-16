@@ -251,7 +251,7 @@ P2a 才是用户关心的那条："插件跑完一遍启动代码、开始对外
   - `fresh_of`：在每个 Active fiber 的目标都等于视图的状态里（`ActCur`），键都可见的视图就是 fresh 的。这是 `Glitch.settled_current` 把"落定"放宽成 `ActCur`。
   - 在落定状态上施加一个输入以后，在 `ReachOnce.v` 的假设下（体有界、有秩、没有 spawn），生命周期执行的每个状态都在下行段或上行段（`phase_run`）。凡是有 fiber 开始加载，`ActCur` 都成立：上行段由 `UInv` 给出；下行段里只有输入所在的 fiber 能开始（`begin_n0`），那时别的都没在动（`no_down`）。
   - `fresh_begin`、`fresh_done`：fiber 开始加载与激活时，所依据的视图都是 fresh 的。
-  - 多输入时不成立，`ReachTwice.v` 的调度就是反例（A 组精读 p2_consistency.md 第 6 节；仓库里没有写成定理，第二轮审查用 `docs/review2/checks/glitch/G1.v` 的 `twice_not_fresh` 核实过）。有 spawn 时 L4 在耐心的调度下成立（LOCALITY 第 3.2 节的 `ReachPatient.v`），Fresh 也一样，见下一条；单输入、执行安全（加载失败的 fiber 不持有子 fiber）时 L4 对所有调度成立（`ReachSafe.v`），Fresh 也一样，见再下一条。
+  - 多输入时不成立，`ReachTwice.v` 的调度就是反例（A 组精读 p2_consistency.md 第 6 节；`GlitchFresh.v` 的 `twice_not_fresh`，12-16，第二轮审查 G6）。有 spawn 时 L4 在耐心的调度下成立（LOCALITY 第 3.2 节的 `ReachPatient.v`），Fresh 也一样，见下一条；单输入、执行安全（加载失败的 fiber 不持有子 fiber）时 L4 对所有调度成立（`ReachSafe.v`），Fresh 也一样，见再下一条。
 
 - **Fresh 在耐心的调度下，含 spawn（2026-12-14）。** [theories/GlitchPatient.v](../theories/GlitchPatient.v)。耐心的调度只在没有别的生命周期步可走时才 `L-Begin`（`ReachPatient.Patient`）。从任何满足 `TInv` 的状态出发，不论有多少输入在途，组件体可以 spawn：
   - `fresh_begin_patient`：耐心的执行开始一个 fiber 时，所依据的视图是 fresh 的。那一刻没有 fiber 在加载或卸载，Active 的都与 target 一致（`ReachPatient.stuck_pinv`），这正是 `ActCur`，再用 `fresh_of`。

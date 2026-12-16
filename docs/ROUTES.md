@@ -1,12 +1,12 @@
 # 路线
 
-本文记录项目原定的八条路线，以及另外两条调研线。每条都写明目标、做了什么、还要做什么，状态截至 2026-12-15。
+本文记录项目原定的八条路线，以及另外两条调研线。每条都写明目标、做了什么、还要做什么，状态截至 2026-12-16。
 细节以各条后面列出的文档为准，本文只做索引和汇总。
 
 | # | 路线 | 当前取舍 | 状态 |
 |---|---|---|---|
-| 1 | 形式化 Cordis 论文 | 主线 | 核心完成，后续投入在调研课题上；12-15 在 Rocq 9.0.1 下全部编译通过；按读者写了三个入口和前提账本 |
-| 2 | 重构 Cordis 论文 | 进行中 | 笔记到 R7、三项扩展（含 E1f、E2a–E2d）、键的卫生、错误处理、贡献与分层；dsh0 写到 12-13 的核心结果；12-13 以后的结果与调研课题未写 |
+| 1 | 形式化 Cordis 论文 | 主线 | 核心完成，后续投入在调研课题上；12-15 在 Rocq 9.0.1 下全部编译通过；按读者写了三个入口和前提账本；12-16 第二轮审查的发现全部处理完 |
+| 2 | 重构 Cordis 论文 | 进行中 | 笔记到 R7、三项扩展（含 E1f、E2a–E2d）、键的卫生、错误处理、贡献与分层；12-16 dsh0–dsh5 更新到 12-16 的结果，并按第二轮审查改正 |
 | 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多（12-14 加了重载保留状态、errors/ 下的可替换性与重启不留痕迹）；差异 c 的一部分已提为 cordis#358，其余建议未反馈 |
 | 4 | 插件审计 | 进行中 | 枚举与插桩都已做，另加静态扫描、线性一致性、预测；difftest 做到 T2（受控的完成时机与模型侧换序）；给插件作者提了 32 条 issue（12-09：修复关闭 21、不修关闭 6、开着无回复 5）；checker 有了基线与消融，负载下结论稳定；预印本中英初稿，checker 报告 12-10 重写英文稿并译成中文 |
 | 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时都有；15 个真实插件改写过，都在真实宿主上对照过；dsh-ops 按开关拆开，SES lockdown 试过（宿主不改代码不行）；只剩 Windows 真实宿主上的开关场景 |
@@ -33,6 +33,7 @@
 - 核心不用公理（[README](../README.md) "Axioms"）。
 - 12-13：`ProjEpisode.v` 移进核心。
 - 12-15：在 WSL 的 Rocq 9.0.1 下从头编译，core、errors/、keys/、iris/ 全部通过，约四分钟，没有警告，94 处 `Print Assumptions` 都是 Closed。README 写的版本是 9.1。没编的只有 `difftest/`、`viz/` 下的抽取文件。
+- 12-16：第二轮审查（[REVIEW2.md](REVIEW2.md)）的发现全部处理：唯一的空真 S1 与建模疏漏 G1 改了定理；打包的前提 U1、I1、I5、I7 在定理里拆开（`Unified.unified_clauses`、`FailLoc.v`、核心合流只对组件体里出现的操作要求服务前提、`summary_clean0`）；其余夸大与不一致改了文档；R6、G6 的引理搬进 `ReachPatient.v`、`GlitchFresh.v`。core、errors/、keys/ 在 Rocq 9.1 下重编通过。
 - 12-15：按读者把结果写成三个入口，共用一份前提账本：[PROMISES.md](PROMISES.md)（用户，按装、卸、重启、升级、撞名、出错列承诺）、[CONTRACT.md](CONTRACT.md)（插件作者，按档列义务、换来的保证和检查工具）、[DIGEST.md](DIGEST.md)（研究者，可以带走的想法、反例清单、与先例的对照），[LEDGER.md](LEDGER.md)（每条前提由谁负责、怎样检查、哪些性质用到、去掉以后的反例）。
 
 **还要做什么。** 核心没有缺口。后续结果都记在调研课题一节。
@@ -57,7 +58,7 @@
 - 仓库里的 [RULES.md](RULES.md) 与 `dsh0.rkt` 讲的是同一套内容；`layers/` 是演算的七层 Racket 讲解。
 
 **还要做什么。**
-- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。陈述还在变的暂不进笔记：L3 的数值界、L4、C-loc、Live-loc、Rec-loc 的局部化、M3、可替换性 P1。12-13 以后的结果也都还没进笔记：无毛刺的 P2-tvc、P2s 与 Fresh（`GlitchTVC`、`GlitchSerial`、`GlitchCut`、`GlitchFresh`、`GlitchPatient`），`summary_clean`，多个 fiber 整体撤销（`RecoveryGroup`），事件投递 P3（`Events`、`EventsSurv`、`EventsOrder`），重载保留状态 P4（`Ext/Reload`、`Migrate`），以及 errors/ 下允许失败的 `vrestart_invisible`、`vback_to_old` 与各个可替换性的版本。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
+- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。12-16 补进笔记的有：dsh0 的波及范围一节加上 L3 的两种数值界、L4（各种调度条件与三个反例）、按闭包的保证（C-loc 的活跃与服务状态部分、局部的 F）、Live-loc、Rec-loc、M3，新增"可替换性与迁移"（P1 的同步、中途换表、跳过私有步、搬前提与搬结论，P4 的迁移）与"事件投递"（P3）两节，汇总一节加上 `summary_clean0` 与统一陈述 `unified_clauses`，附录 D 补齐对应；dsh5 的无毛刺几档（P2-tvc、P2s、Fresh、`RecoveryGroup`）先前已写，这次补上 `GlitchSafe`、`twice_not_fresh`，并按审查 G2、G3 改成版本层面与"论证而非定理"；dsh1–dsh4 按审查 S3、S4、S5、X1、X2、X3、X5、X6 改正（`Ext/Reload`、`Ext/SubstOptional`、errors/ 的 `vrestart_invisible`、`vback_to_old` 与各可替换性版本先前已写）。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
 - 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
 
 ## 3. 扩展或修改 Cordis 的设计
