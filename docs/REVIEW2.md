@@ -132,7 +132,8 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
   `checks/subst/B_counter_confhyps.v` 现在编译不过（`Put` 已不存在），这是预期的。
 - **G1。** `deliver` 与 `Events.Active` 都改为要求 fiber 没有被处置，与 `O-React` 的守卫一致；`emit_exact`、`emit_only_active` 的
   "Active"随之指"Active 且未处置"。新定理 `emit_runs`：在 `EInv` 下，若这次发出的每个处理器编号都有对应的处理器，且处理器组件不提供键，
-  则 `EmitStep` 存在，整次发出走完。处理器编号有效仍是对状态的前提：要从组件推出，需要一条"累加器里的操作来自组件体"的不变式，
-  仓库里还没有。`checks/glitch/G3.v` 现在编译不过（已处置的反应者不再出现在 `emit_labels` 里），这是预期的。
+  则 `EmitStep` 存在，整次发出走完。编号有效随后也从组件推出了：不变式 `OpSrc`（累加器里的操作项都来自所在 fiber 的组件体，
+  记录写明是哪个操作）由每一步保持（`osrc_step`），`emit_runs_reachable` 在可达状态上只要求组件条件（`HandlersNamed`、处理器不提供键、
+  provide 时登记表为空），`Examples/EmitInFlight.v` 的 `emit_always_runs` 是前提成立的实例。`checks/glitch/G3.v` 现在编译不过（已处置的反应者不再出现在 `emit_labels` 里），这是预期的。
 - 两处改动都只影响 `Examples/SubstCounter.v`、`Events.v`、`EventsSurv.v`（一行证明）及其下游；核心、errors/、keys/ 全部重编通过，
   相关定理都是 Closed。

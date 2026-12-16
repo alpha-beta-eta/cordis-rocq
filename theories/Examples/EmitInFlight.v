@@ -68,3 +68,26 @@ Proof.
   split; [vm_compute; reflexivity|].
   vm_compute; repeat split; reflexivity.
 Qed.
+
+(** This catalog meets the premises of [Events.emit_runs_reachable]:
+    every provide starts empty, A registers handlers 0 and 1 and has two,
+    and the handlers provide nothing. So at every reachable state every
+    emit runs to the end. *)
+Lemma emit_always_runs ls0 (γ : @State nat Bus Comp) k :
+  run_labels Nat.eq_dec Bus prog (@init nat Bus Comp) ls0 = Some γ ->
+  exists γ', EmitStep Nat.eq_dec prog γ k γ'.
+Proof.
+  intros H; apply (emit_runs_reachable Nat.eq_dec prog) with (ls := ls0); [| exact H | |].
+  - intros c k' s P HS; destruct c; cbn in HS;
+      repeat match goal with
+             | HS : Recovery.Sub _ _ _ |- _ => inversion HS; subst; clear HS
+             end; reflexivity.
+  - intros c c' Hc; destruct c'; cbn in Hc;
+      repeat match goal with H : _ \/ _ |- _ => destruct H as [<-|H] | H : False |- _ => destruct H end;
+      reflexivity.
+  - intros c a i Ha Hr; destruct c; cbn in Ha;
+      repeat match goal with
+             | Ha : Recovery.OpIn _ _ _ |- _ => inversion Ha; subst; clear Ha
+             end;
+      destruct Hr as [E|E]; try discriminate; injection E as <-; cbn; discriminate.
+Qed.

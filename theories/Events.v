@@ -37,7 +37,10 @@
     exactly those registrations, so nothing is lost, nothing doubled,
     and nothing goes to a fiber that is not Active ([emit_only_active]).
     The emit runs to the end ([emit_runs]) when its handler indices name
-    handlers and handlers provide nothing.
+    handlers and handlers provide nothing. That the indices name handlers
+    follows from the components ([emit_runs_reachable]): every operation
+    item on an accumulator was made by an operation of its fiber's body,
+    as the log records ([OpSrc], kept by every step, [osrc_step]).
 
     E3. [emit_targets_c] is Cordis' rule, every hook still registered
     whatever its fiber's state; [Examples/EmitUnload.v] runs it into an
@@ -45,7 +48,7 @@
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Recovery EventBus.
-From Cordis Require Dynamic.
+From Cordis Require Dynamic ReactSurv.
 Import ListNotations.
 
 Section Events.
@@ -689,6 +692,121 @@ Section Events.
     rewrite E in Hin; apply in_map_iff in Hin as (((t, n'), i') & Eq & Hin); cbn in Eq.
     injection Eq as -> ->; exact (proj2 (proj1 (HL t n i) Hin)).
   Qed.
+  (** ** Where an operation item comes from
+
+      Every operation item on a fiber's accumulator was made by an
+      operation of that fiber's component body, and the log records which
+      ([OpSrc]). It holds initially and every step keeps it
+      ([osrc_step]): an item is drawn by [L-Step] from the program being
+      loaded, a residual of the body ([Recovery.Prov]), the log entry of
+      its token is written then and never again, and no step changes a
+      fiber's component. *)
+  Definition OpSrc (γ : State) : Prop :=
+    forall x f k p t g, fibers Bus γ x = Some f -> In (UOp Bus k p t g) (acc_of Bus (life Bus f)) ->
+      exists a, oplog Bus γ t = Some a /\ Recovery.OpIn Bus a (body Bus (prog (comp Bus f))).
+
+  Lemma osrc_init : OpSrc (@init K Bus C).
+  Proof. intros x f k p t g Hx; discriminate. Qed.
+
+  Local Ltac ocrush H :=
+    cbn [Calculus.step] in H; unfold load_step, undo_step in H; cbv zeta in H;
+    repeat match type of H with context [match ?e with _ => _ end] => destruct e eqn:? end;
+    try discriminate; injection H as <-.
+
+  Lemma oplog_step (γ γ' : State) ℓ t : step γ ℓ = Some γ' -> t < next Bus γ -> oplog Bus γ' t = oplog Bus γ t.
+  Proof.
+    intros H Ht; destruct ℓ; ocrush H; cbn; try reflexivity.
+    all: destruct (Nat.eqb_spec t (next Bus γ)); [lia|reflexivity].
+  Qed.
+
+  Lemma fresh_acc (γ γ' : State) ℓ f' :
+    WF γ -> step γ ℓ = Some γ' -> fibers Bus γ' (next Bus γ) = Some f' -> acc_of Bus (life Bus f') = [].
+  Proof.
+    intros W H Hx.
+    assert (Hnx : fibers Bus γ (next Bus γ) = None)
+      by (destruct (fibers Bus γ (next Bus γ)) as [fx|] eqn:E; [pose proof (wf_names _ _ _ _ W _ fx E); lia|reflexivity]).
+    destruct ℓ; ocrush H; cbn in Hx; unfold fupd in Hx;
+      repeat match type of Hx with context [Nat.eqb ?a ?b] =>
+        let E := fresh "E" in destruct (Nat.eqb_spec a b) as [E|E] end;
+      subst; try congruence; injection Hx as <-; reflexivity.
+  Qed.
+
+  (** The item a step draws under the token [next γ] is an operation of
+      the body, logged under that token. *)
+  Lemma new_op_item (γ γ' : State) ℓ x f' k p g :
+    Prov Bus prog γ -> step γ ℓ = Some γ' -> fibers Bus γ' x = Some f' -> x <> next Bus γ ->
+    In (UOp Bus k p (next Bus γ) g) (acc_of Bus (life Bus f')) ->
+    exists a, oplog Bus γ' (next Bus γ) = Some a /\ Recovery.OpIn Bus a (body Bus (prog (comp Bus f'))).
+  Proof.
+    intros PV H Hx Hne Hin.
+    assert (Old : forall y f, fibers Bus γ y = Some f -> ~ In (UOp Bus k p (next Bus γ) g) (acc_of Bus (life Bus f))).
+    { intros y f Hf I; destruct (proj2 (pv_fib _ _ _ PV y f Hf) k p (next Bus γ) g I) as (_ & Ht & _); lia. }
+    destruct ℓ; ocrush H; cbn in Hx; unfold fupd in Hx;
+      repeat match type of Hx with context [Nat.eqb ?a ?b] =>
+        let E := fresh "E" in destruct (Nat.eqb_spec a b) as [E|E] end;
+      subst; try congruence;
+      try (exfalso; exact (Old _ _ Hx Hin));
+      injection Hx as <-; cbn in Hin.
+    all: try (exfalso;
+      match goal with |- False =>
+        match type of Hin with In _ (acc_of Bus (life Bus ?f)) =>
+          match goal with Hf : fibers Bus _ _ = Some f |- _ => exact (Old _ _ Hf Hin) end end end).
+    all: try (destruct Hin; fail).
+    all: try (exfalso;
+      match goal with Hf : fibers Bus _ _ = Some ?f, Hl : life Bus ?f = _ |- _ =>
+        apply (Old _ _ Hf); rewrite Hl; cbn;
+        first [ exact Hin | right; exact Hin | (destruct Hin as [E|Hin]; [discriminate E | exact Hin]) ] end).
+    destruct Hin as [_|Hin]; [|exfalso; apply (Old _ _ Heqo); rewrite Heql; exact Hin].
+    exists a; split; [cbn; rewrite Nat.eqb_refl; reflexivity|].
+    cbn; apply (Recovery.OpIn_Sub Bus a (POp k0 a κ)); [exact (proj1 (pv_fib _ _ _ PV n f Heqo) _ _ _ Heql) | apply Recovery.op_here].
+  Qed.
+
+  Lemma osrc_step (γ γ' : State) ℓ :
+    WF γ -> Prov Bus prog γ -> OpSrc γ -> step γ ℓ = Some γ' -> OpSrc γ'.
+  Proof.
+    intros W PV O H x f' k p t g Hx Hin.
+    destruct (Nat.eq_dec x (next Bus γ)) as [->|Hne].
+    - rewrite (fresh_acc γ γ' ℓ f' W H Hx) in Hin; destruct Hin.
+    - destruct (ReactSurv.fiber_step K_eq_dec Bus prog γ γ' ℓ x f' H Hx Hne) as (f & Hf & Ec & _ & _ & Hacc & _).
+      destruct (Hacc _ Hin) as [Ho|Hu].
+      + destruct (O x f k p t g Hf Ho) as (a & Hl & Hb).
+        destruct (proj2 (pv_fib _ _ _ PV x f Hf) k p t g Ho) as (_ & Ht & _).
+        exists a; rewrite (oplog_step γ γ' ℓ t H Ht), Ec; auto.
+      + cbn in Hu; subst t; exact (new_op_item γ γ' ℓ x f' k p g PV H Hx Hne Hin).
+  Qed.
+
+  Lemma osrc_run (γ γ' : State) ls :
+    WF γ -> Prov Bus prog γ -> OpSrc γ -> run γ ls = Some γ' -> OpSrc γ'.
+  Proof.
+    revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ W PV O H; [injection H as <-; exact O|].
+    destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
+    exact (IH γ1 (preservation _ _ _ _ _ _ W Hs) (prov_step _ _ _ _ _ _ W PV Hs) (osrc_step γ γ1 ℓ W PV O Hs) H).
+  Qed.
+
+  (** Handler indices from the components: when every registration in a
+      body names a handler of that component, every reaction an emit
+      triggers names a handler. *)
+  Definition HandlersNamed : Prop :=
+    forall c a i, Recovery.OpIn Bus a (body Bus (prog c)) -> IsReg a i ->
+      nth_error (reacts Bus (prog c)) i <> None.
+
+  Lemma emit_named (γ : State) k :
+    EInv γ -> OpSrc γ -> HandlersNamed ->
+    forall n f i, In (OReact n i) (emit_labels γ k) -> fibers Bus γ n = Some f ->
+      nth_error (reacts Bus (prog (comp Bus f))) i <> None.
+  Proof.
+    intros I O HN n f i Hin Hf.
+    destruct (binds Bus γ k) as [b|] eqn:Hb; [|unfold emit_labels in Hin; rewrite Hb in Hin; destruct Hin].
+    destruct (emit_exact γ k b I Hb) as (L & E & _ & HL).
+    rewrite E in Hin; apply in_map_iff in Hin as (((t, n'), i') & Eq & HinL); cbn in Eq.
+    injection Eq as -> ->.
+    destruct (proj1 (HL t n i) HinL) as ((g & a & Hops & Hlog & Hr) & _).
+    unfold opsAt in Hops; rewrite Hf in Hops; apply ops_of_in in Hops.
+    destruct (O n f _ _ _ _ Hf Hops) as (a' & Hlog' & Hsrc).
+    rewrite Hlog in Hlog'; injection Hlog' as <-.
+    exact (HN _ a i Hsrc Hr).
+  Qed.
+
   (** ** An emit runs to the end
 
       [deliver] asks what [O-React] asks of the reactor: Active and not
@@ -771,6 +889,23 @@ Section Events.
       destruct (IH (fun ℓ' H => Hsub ℓ' (or_intror H)) δ' HK') as (δ'' & Hr).
       exists δ''; cbn [run_labels]; rewrite Hs; exact Hr. }
     exact (Gen (emit_labels γ k) (fun _ H => H) γ (keep_refl γ)).
+  Qed.
+
+  (** From the components alone: at a reachable state, when every
+      registration names a handler of its component and handlers provide
+      nothing, every emit runs to the end. *)
+  Corollary emit_runs_reachable
+      (HE : forall c k s P, Sub Bus (@PProvide K Bus C k s P) (body Bus (prog c)) -> s = [])
+      ls (γ : State) k :
+    run (@init K Bus C) ls = Some γ ->
+    (forall c c', In c (reacts Bus (prog c')) -> provs Bus (prog c) = []) ->
+    HandlersNamed ->
+    exists γ', EmitStep γ k γ'.
+  Proof.
+    intros H Hh HN.
+    pose proof (einv_run HE _ γ ls einv_init H) as I.
+    pose proof (osrc_run _ γ ls (wf_init K_eq_dec Bus prog) (prov_init Bus prog) osrc_init H) as O.
+    exact (emit_runs γ k I Hh (emit_named γ k I O HN)).
   Qed.
 
   (** ** E3: Cordis' delivery, for comparison *)
