@@ -98,7 +98,7 @@ Section EventsSurv.
       intros Hin; apply in_flat_map in Hin as (h & _ & Hin); unfold deliver in Hin.
       destruct (holder K_eq_dec γ k (fst h)) as [m|]; [|destruct Hin].
       destruct (fibers Bus γ m) as [f|]; [|destruct Hin].
-      destruct (is_active Bus (life Bus f)); [|destruct Hin].
+      destruct (is_active Bus (life Bus f) && negb (disposed Bus f)); [|destruct Hin].
       destruct Hin as [<-|[]]; eauto.
     Qed.
 

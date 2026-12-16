@@ -156,7 +156,7 @@ P4 则是模型本身还不包含的东西。
   - **静止即稳定**（`settled_back`）：旧表满足活性的义务，新表可达的静止状态就是稳定的。由 `rel_settled` 带回来。
   - **合流**（`confluence_back`）：旧表满足合流的全部前提，新表从同样输入出发、以静止且无失败结束的两次执行，在共享键上一致（`AgreeOn`）。`AgreeOn` 就是 `SpawnConf.AgreeL`，只是后三条只对共享键要求，状态的比较换成观察下不可区分（`Observe.Indist`）。根的标签由 `slab_F2` 带过 β；子名要求 spawn 的顺序被 β 保持（`accs_spawns`：`AccS` 从不跳过 spawn 项）。
   - **为什么只在共享键上。** 单侧键的绑定两边不必对应，bare 版的表里根本没有这个绑定。共享键上两边的状态之间隔着 `R`，所以得到的是不可区分而不是 `≃`：旧表的两个终态之间是 `≃`，再由 `ConfHyps` 里的良态（`wb_indist`）化成不可区分，两头各接一段 `R`（`Pub` 推出 `R k` 蕴含不可区分）。
-  - 实例 `bare_conclusions`：旧表满足汇总定理的前提时，不 provide 私有键的版本的表也有静止即稳定与公共键上的合流。
+  - 实例 `bare_conclusions`：旧表满足汇总定理的前提时，不 provide 私有键的版本的表也有静止即稳定与公共键上的合流。第二轮审查（S1）发现原先的计数器服务因为 `Put` 的逆依赖状态而对任何关系都不满足 `ConfHyps`，合流这一半是空真的。现在去掉了从未用过的 `Put`，`Incr` 的输出改为常量，两次增量连同输出都可交换（`counters_confhyps`）；`bare_instance` 给出一张满足全部前提的具体表（公共键的提供者、带计数的插件、另一个写者，都做增量），`bare_runs` 算出换行以后的表确实运行，公共键上两次增量都落下。
 - **失败按视图记录（2026-12-14）。** `errors/theories/SubstVF.v`：errors/ 的 `ViewFail` 演算里每个 fiber 还记着上次卸载时的视图（`fview`），目标变了以后运行时清掉旧的失败（`VClear`）。可替换性在这里同样成立，关系是 `SubstSkip.Rel` 加上一条：对应 fiber 记下的视图在改名下对应（`FR`）。
   - **三种步。** 卸载：右边先撤销被跳过的项，视图不变，再从相关的视图卸载（`unloaded_stepV`，补在 `SubstSkip.v`）。清除：两边的失败、记下的视图和目标都对应（`target_is_S`），所以两边都能清，重置一步对一步（`reset_sim`）。其余的步用 `step_sim`，两边都不记视图；一侧新出现的 fiber 另一侧也是新的，还没有记下的视图（`fr_step`，用 `Ordering.new_fiber`）。
   - **结论。** `vsubst_skip`、`vsubst_skip_back`：两张表的执行双向对应。`vrel_failed`：对应的状态在对应的 fiber 上失败，错误标记相同，记下的视图在改名下对应。`vsubst_skip_quiet`：左边以静止结束的执行对应右边一次也以静止结束的执行；右边还能清掉的失败，左边也能清（`clear_back`），所以追平以后右边也没有可清的失败。和 `vquiet_current` 合起来：两边静止时失败一一对应，并且都在当前目标之下。

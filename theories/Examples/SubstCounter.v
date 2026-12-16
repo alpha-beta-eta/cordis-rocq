@@ -1,8 +1,9 @@
 (** * Substitutability with skipped private steps (docs/PROPERTIES.md, P1, S1)
 
-    A toy service of counters: [Incr] adds one, [Put n] overwrites, [Peek]
-    reads; all return the old value and never fail, and none reads its
-    token.
+    A toy service of counters: [Incr] adds one and returns nothing (its
+    output is 0), [Peek] reads the value; neither fails, and neither reads
+    its token. Two increments commute, outputs included, so the service
+    meets the confluent tier ([counters_confhyps]).
 
     A plugin works on the public key [true]. Its instrumented version also
     keeps a private counter on key [false], bumped before and after the
@@ -28,7 +29,9 @@
     fails for it ([bare_not_total]) and the hypotheses of confluence do not
     carry to its catalog. The conclusions do ([SubstConclude.v]): a quiet
     state of its catalog is settled, and quiet executions agree on the
-    public key ([bare_conclusions]).
+    public key ([bare_conclusions]). A concrete catalog meets every
+    hypothesis ([bare_instance]): a provider of the public key, the
+    traced plugin incrementing it, and a second writer incrementing it.
 
     S2, reads: a version that peeks at its dependency before writing it,
     and one that only writes, are related as well ([subst_polled]). The
@@ -39,18 +42,16 @@
 From Stdlib Require Import List PeanoNat Bool RelationClasses.
 From Cordis Require Import Prelude Service Calculus SubstSkip SubstSummary.
 From Cordis Require Termination Confluence Progress Summary Compose Dynamic SubstConclude.
-From Cordis Require Subst.
+From Cordis Require Subst Recovery.
 Import ListNotations.
 
 Inductive COp : Type :=
 | Incr
-| Put (n : nat)
 | Peek.
 
 Definition crun (a : COp) (t : Tok) (s : nat) : option (nat * (nat -> nat) * nat) :=
   match a with
-  | Incr => Some (S s, pred, s)
-  | Put n => Some (n, fun _ => s, s)
+  | Incr => Some (S s, pred, 0)
   | Peek => Some (s, fun x => x, s)
   end.
 
@@ -58,6 +59,41 @@ Definition Counters : Service := {|
   St := nat; st_eq := eq; st_eq_equiv := eq_equivalence;
   Op := COp; Out := nat; run := crun
 |}.
+
+(** ** The confluent tier
+
+    Two increments, or two reads, may meet; a read and an increment may
+    not (the read's output depends on the order). The inverse of an
+    increment is [pred], which undoes a later increment only above 0;
+    after an increment the counter is positive, and further increments
+    keep it so ([After]). *)
+Definition GI (a b : COp) : Prop := (a = Incr /\ b = Incr) \/ (a = Peek /\ b = Peek).
+
+Lemma after_incr_pos ta x : ServiceSeq.After (Σ := Counters) (GI Incr) Incr ta x -> 0 < x.
+Proof.
+  induction 1 as [x x' g o H | w b tb w' h o _ _ Hb _ H]; cbn in H.
+  - injection H as <- _ _; apply PeanoNat.Nat.lt_0_succ.
+  - destruct Hb as [[_ ->] | [E _]]; [|discriminate].
+    cbn in H; injection H as <- _ _; apply PeanoNat.Nat.lt_0_succ.
+Qed.
+
+Theorem counters_confhyps : Compose.ConfHyps Counters GI.
+Proof.
+  split.
+  - intros a t; split.
+    + intros s s' g o; destruct a; cbn; intros H; injection H as <- <- _; reflexivity.
+    + intros s1 s2 E; cbn in E; subst s2; destruct a; cbn; (split; [reflexivity | split; [intros x; reflexivity | reflexivity]]).
+    + intros s s' g o; destruct a; cbn; intros H; injection H as _ <- _; intros x y E; cbn in *; subst; reflexivity.
+  - intros a t s1 s2 s1' s2' g1 g2 o1 o2; destruct a; cbn;
+      intros H1 H2; injection H1 as _ <- _; injection H2 as _ <- _; intros x; reflexivity.
+  - intros a t t' s; destruct a; cbn; auto.
+  - intros a b ta tb g [[-> ->] | [-> ->]] _ (s & s' & o & Hy) x Hx; cbn in Hy; injection Hy as _ <- _; cbn.
+    + pose proof (after_incr_pos ta x Hx) as P.
+      destruct x as [|x]; [inversion P|]; cbn.
+      split; [reflexivity | split; [intros y; reflexivity | reflexivity]].
+    + split; [reflexivity | split; [intros y; reflexivity | reflexivity]].
+  - intros a b ta tb [[-> ->] | [-> ->]] _ s; cbn; auto.
+Qed.
 
 Section Counter.
   Context {C : Type} (C_eq_dec : forall x y : C, {x = y} + {x <> y}).
@@ -263,3 +299,77 @@ Section Counter.
                  ins γ1 γ2 rs1 rs2 Hch HG Hob T).
   Qed.
 End Counter.
+
+(** ** A catalog meeting every hypothesis of [bare_conclusions]
+
+    [CP] provides the public key, [CT] is the traced plugin incrementing
+    it, [CW] a second writer incrementing it. Every operation is an
+    increment, so [Covers] holds with [GI]. *)
+Inductive CI : Type := CP | CT | CW.
+
+Definition CI_eq_dec (x y : CI) : {x = y} + {x <> y}.
+Proof. decide equality. Defined.
+
+Definition progI (c : CI) : @Component bool Counters CI :=
+  match c with
+  | CP => mkComponent [] [true] (@PProvide bool Counters CI true 0 PDone) []
+  | CT => comp_of (traced Incr)
+  | CW => mkComponent [true] [] (@POp bool Counters CI true Incr (fun _ => PDone)) []
+  end.
+
+Definition rankI (c : CI) : nat := match c with CP => 0 | _ => 1 end.
+
+Lemma progI_incr c k a : Recovery.OpAt Counters k a (body Counters (progI c)) -> a = Incr.
+Proof.
+  intros H; destruct c; cbn in H;
+    repeat match goal with
+           | H : Recovery.OpAt _ _ _ _ |- _ => inversion H; subst; clear H
+           end; reflexivity.
+Qed.
+
+Lemma progI_hyps :
+  Others progI CT /\ Compose.ConfHyps Counters GI /\ Summary.Covers Counters progI GI /\
+  Summary.Obligations Counters progI 4 rankI 1 /\ Summary.TotalProv Counters progI.
+Proof.
+  split; [|split; [exact counters_confhyps|split; [|split]]].
+  - intros [] Hc; [| contradiction Hc; reflexivity |]; cbn; split.
+    + apply Subst.OK_Provide; [reflexivity | apply Subst.OK_Done].
+    + intros k [].
+    + apply Subst.OK_Op; [reflexivity | intros _; apply Subst.OK_Done].
+    + intros k [<-|[]]; reflexivity.
+  - intros k a b (c & c' & Ha & Hb & _); left; split; eapply progI_incr; eassumption.
+  - split; [|split].
+    + intros []; cbn.
+      * apply Termination.bd_prov, Termination.bd_done.
+      * apply Termination.bd_prov, Termination.bd_op; intros _; apply Termination.bd_op; intros _;
+          apply Termination.bd_op; intros _; apply Termination.bd_done.
+      * apply Termination.bd_op; intros _; apply Termination.bd_done.
+    + intros c c' [(k & Hp & Hd) | [Hs | Hs]].
+      * destruct c, c'; cbn in Hp, Hd; cbn;
+          repeat match goal with H : _ \/ _ |- _ => destruct H as [?|H] | H : False |- _ => destruct H end;
+          subst; try discriminate; exact PeanoNat.Nat.lt_0_1.
+      * destruct c; cbn in Hs;
+          repeat match goal with H : Progress.SpawnIn _ _ _ |- _ => inversion H; subst; clear H end.
+      * destruct c; destruct Hs.
+    + intros []; cbn; auto.
+  - intros [] k Hk; cbn in Hk;
+      repeat match goal with H : _ \/ _ |- _ => destruct H as [<-|H] | H : False |- _ => destruct H end;
+      apply Confluence.adp_here.
+Qed.
+
+(** The conclusions, for the catalog with [CT]'s row bare: a quiet state
+    is settled, and quiet unfailed executions from the same inputs agree
+    on the public key. *)
+Definition bare_instance :=
+  let '(conj Ho (conj Hch (conj HG (conj Hob T)))) := progI_hyps in
+  bare_conclusions CI_eq_dec progI CT Incr GI 4 rankI 1 eq_refl Ho Hch HG Hob T.
+
+(** And the bare catalog does run: both writers increment the public key. *)
+Example bare_runs :
+  option_map (fun γ => option_map (bst Counters) (binds Counters γ true))
+    (run_labels Bool.bool_dec Counters
+       (fun c => if CI_eq_dec c CT then comp_of (bare Incr) else progI c) (@init bool Counters CI)
+       [OInsert CP; OInsert CT; OInsert CW; LBegin 0; LStep 0; LStep 0;
+        LBegin 1; LStep 1; LStep 1; LBegin 2; LStep 2; LStep 2])
+  = Some (Some 2).
+Proof. vm_compute. reflexivity. Qed.

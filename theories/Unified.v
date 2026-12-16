@@ -302,8 +302,8 @@ End Unified.
     [Events.v] fixes the service to the registration bus. Its one premise
     is that components provide keys with an empty registry; it asks
     nothing of the contract. At every reachable state the registrations
-    are exact, an emit delivers once to every Active registrant and to
-    nothing else. *)
+    are exact, an emit delivers once to every Active registrant not
+    being disposed and to nothing else. *)
 Section UnifiedEvents.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
   Local Notation Bus := (EventBus.RegBus nat Nat.eq_dec).

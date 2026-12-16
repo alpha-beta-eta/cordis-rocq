@@ -130,8 +130,9 @@ emit_labels γ e : list Label
 
 **E2、E3（2026-12-14）。**
 
-- **E2，恰好一次。** `emit_exact`：在不变式 `EInv` 下（可达状态都满足，见 `einv_run`），对绑定着的事件键，`emit_labels` 背后有一张 (令牌, fiber, 处理器) 表 `L`，发出的反应就是 `L` 依次映成的 `O-React`；`L` 里令牌不重复；三元组在 `L` 里，当且仅当那个 fiber 是 Active、并且在当前 pid 下持有这个令牌的一条处理器登记。不漏是"当"的方向，不重是令牌不重复加上一条登记只由一个 fiber 持有。顺序就是 hook 列表的顺序。
+- **E2，恰好一次。** `emit_exact`：在不变式 `EInv` 下（可达状态都满足，见 `einv_run`），对绑定着的事件键，`emit_labels` 背后有一张 (令牌, fiber, 处理器) 表 `L`，发出的反应就是 `L` 依次映成的 `O-React`；`L` 里令牌不重复；三元组在 `L` 里，当且仅当那个 fiber 是 Active、没有被处置，并且在当前 pid 下持有这个令牌的一条处理器登记。不漏是"当"的方向，不重是令牌不重复加上一条登记只由一个 fiber 持有。顺序就是 hook 列表的顺序。
 - **只送给 Active。** `emit_only_active` 是 E2 的推论。
+- **发出能走完（2026-12-16，第二轮审查 G1）。** 原先 `deliver` 只查 Active，而 `O-React` 还拒绝已处置的反应者：反应者被处置以后仍是 Active，它的 `O-React` 走不了，整次发出在可达状态卡住，"恰好一次"只是对标签列表说的。现在 `deliver` 与 `Active` 都要求没有被处置，与 `O-React` 的守卫一致；`emit_runs` 证明，当这次发出的每个处理器编号都有对应的处理器、处理器组件不提供键时，整串反应都能走完（`EmitStep` 存在）：每次反应只 spawn 一个新的子 fiber、给反应者加一个撤销项，后面的反应者仍是 Active、未处置。处理器编号有效目前是对状态的前提；要从组件推出它，需要一条"累加器里的操作来自组件体"的不变式，还没有。
 - **E3，Cordis 的行为。** `emit_targets_c` 照 Cordis 的分发：凡是还登记着的 hook 都调用，不看 fiber 的状态。`Examples/EmitUnload.v` 的 `cordis_delivers_unloading` 走 5.3 节的实例：B 提供总线键，A 依赖它、登记处理器、提供另一个键给 E；强制重启 A 以后 A 在卸载，但 E 还装着，守卫 `held` 不让 A 撤销任何一项（`LUndo` 走不了），它的 hook 还在。这时 `emit_targets_c` 送给 A，`emit_labels` 什么都不送。整条执行用 `vm_compute` 核对。
 - **与 5.2 节的出入。** 原设想按"出现次数"陈述，但标签的相等要求组件类型可判定，于是改成上面"存在一张表"的形式，它同时给出了顺序。
 

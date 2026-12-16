@@ -65,8 +65,8 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
 
 | 编号 | 位置 | 严重程度 | 一句话 |
 |---|---|---|---|
-| S1 | `Examples/SubstCounter.bare_conclusions` | **错误（空真）** | 合流那一半的前提 `ConfHyps Counters Gs` 对任何 `Gs` 为假；`confluence_back` 没有不空真的实例 |
-| G1 | `Events.emit_exact` | 夸大 | "每条登记恰好收到一次"只对标签列表成立；反应者被处置后仍是 Active，发出在可达状态卡住 |
+| S1 | `Examples/SubstCounter.bare_conclusions` | **错误（空真）**，已改 | 合流那一半的前提 `ConfHyps Counters Gs` 对任何 `Gs` 为假；`confluence_back` 没有不空真的实例 |
+| G1 | `Events.emit_exact` | 夸大，已改 | "每条登记恰好收到一次"只对标签列表成立；反应者被处置后仍是 Active，发出在可达状态卡住 |
 | G2 | `GlitchSerial.episode_serial` | 夸大 | "已提交的快照"只对 pid 成立，值上可以读到后来失败的 fiber 的未提交写 |
 | G3 | `GlitchCut.v` | 夸大 | 串行次序、"episode 看到前缀"没有定义也没有定理，只有逐个输入的切换引理 |
 | I3 | `LiveLoc` 第 3 层 | 夸大 | 前提合起来排除了 U 与外部之间的一切依赖边和 spawn 边，U 是孤立子系统 |
@@ -122,3 +122,17 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
 4. **U1、I1、I5、I7**：把打包的前提拆开，或在文档写明适用范围。U1 的拆法见 U1 节。
 5. 其余的文档不一致一次改完；R6、G6 两个已验的引理可以直接补进仓库。
 6. 构建：每次改核心以后重跑 `errors/build.sh`、`keys/build.sh`（X8）。
+
+## 4. 已改（2026-12-16）
+
+- **S1。** `Counters` 去掉了从未用过的 `Put`，`Incr` 的输出改为常量，于是两次增量连同输出都可交换，服务满足合流档：
+  `counters_confhyps : ConfHyps Counters GI`（`GI` 关联两次增量、两次读取）。`bare_instance` 给出一张具体的表
+  （`CP` 提供公共键，`CT` 是带计数的插件，`CW` 是另一个写者，操作全是增量），证明它满足 `bare_conclusions` 的全部前提；
+  `bare_runs` 算出换行以后的表确实运行，公共键上两次增量都落下，值为 2。`confluence_back` 因此有了一个不空真的实例。
+  `checks/subst/B_counter_confhyps.v` 现在编译不过（`Put` 已不存在），这是预期的。
+- **G1。** `deliver` 与 `Events.Active` 都改为要求 fiber 没有被处置，与 `O-React` 的守卫一致；`emit_exact`、`emit_only_active` 的
+  "Active"随之指"Active 且未处置"。新定理 `emit_runs`：在 `EInv` 下，若这次发出的每个处理器编号都有对应的处理器，且处理器组件不提供键，
+  则 `EmitStep` 存在，整次发出走完。处理器编号有效仍是对状态的前提：要从组件推出，需要一条"累加器里的操作来自组件体"的不变式，
+  仓库里还没有。`checks/glitch/G3.v` 现在编译不过（已处置的反应者不再出现在 `emit_labels` 里），这是预期的。
+- 两处改动都只影响 `Examples/SubstCounter.v`、`Events.v`、`EventsSurv.v`（一行证明）及其下游；核心、errors/、keys/ 全部重编通过，
+  相关定理都是 Closed。

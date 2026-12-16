@@ -11,7 +11,8 @@
     E0. Emitting adds no rule to the calculus. [emit_labels γ k] reads
     the hooks at [k] in order and, for each, the fiber holding the
     operation item under its token ([holder]); if that fiber is Active
-    it yields [O-React n i] for the hook's handler [i]. [EmitStep] runs
+    it yields [O-React n i] for the hook's handler [i]; "Active" here
+    also means not being disposed, as [O-React] asks. [EmitStep] runs
     these labels, so every theorem about reactions applies as it is.
 
     E1. In every reachable state, each event key's hooks are exactly its
@@ -35,6 +36,8 @@
     handler) list behind [emit_labels] has no token twice and holds
     exactly those registrations, so nothing is lost, nothing doubled,
     and nothing goes to a fiber that is not Active ([emit_only_active]).
+    The emit runs to the end ([emit_runs]) when its handler indices name
+    handlers and handlers provide nothing.
 
     E3. [emit_targets_c] is Cordis' rule, every hook still registered
     whatever its fiber's state; [Examples/EmitUnload.v] runs it into an
@@ -75,7 +78,7 @@ Section Events.
   Definition deliver (γ : State) (k : K) (h : Tok * nat) : list Label :=
     match holder γ k (fst h) with
     | Some n => match fibers Bus γ n with
-                | Some f => if is_active Bus (life Bus f) then [OReact n (snd h)] else []
+                | Some f => if is_active Bus (life Bus f) && negb (disposed Bus f) then [OReact n (snd h)] else []
                 | None => []
                 end
     | None => []
@@ -602,7 +605,7 @@ Section Events.
   Qed.
 
   Definition Active (γ : State) (n : nat) : Prop :=
-    exists f, fibers Bus γ n = Some f /\ is_active Bus (life Bus f) = true.
+    exists f, fibers Bus γ n = Some f /\ is_active Bus (life Bus f) = true /\ disposed Bus f = false.
 
   (** A live registration of handler [i] by fiber [n]. *)
   Definition RegBy (γ : State) (k : K) (p t i n : nat) : Prop :=
@@ -610,7 +613,7 @@ Section Events.
   Definition target_of (γ : State) (k : K) (h : Tok * nat) : list (nat * nat * nat) :=
     match holder γ k (fst h) with
     | Some n => match fibers Bus γ n with
-                | Some f => if is_active Bus (life Bus f) then [(fst h, n, snd h)] else []
+                | Some f => if is_active Bus (life Bus f) && negb (disposed Bus f) then [(fst h, n, snd h)] else []
                 | None => []
                 end
     | None => []
@@ -621,7 +624,7 @@ Section Events.
   Proof.
     induction hs as [|h hs IH]; cbn; [reflexivity|]; rewrite map_app, IH; f_equal.
     unfold deliver, target_of; destruct (holder γ k (fst h)) as [n|]; [|reflexivity].
-    destruct (fibers Bus γ n) as [f|]; [|reflexivity]; destruct (is_active Bus (life Bus f)); reflexivity.
+    destruct (fibers Bus γ n) as [f|]; [|reflexivity]; destruct (is_active Bus (life Bus f) && negb (disposed Bus f)); reflexivity.
   Qed.
 
   Lemma targets_nodup (γ : State) k (hs : list (Tok * nat)) :
@@ -632,10 +635,10 @@ Section Events.
     assert (Hfst : forall e, In e (flat_map (target_of γ k) hs) -> In (fst (fst e)) (map fst hs)).
     { intros e He; apply in_flat_map in He as (h' & Hh' & He); unfold target_of in He.
       destruct (holder γ k (fst h')); [|destruct He].
-      destruct (fibers Bus γ n); [|destruct He]; destruct (is_active Bus (life Bus f)); [|destruct He].
+      destruct (fibers Bus γ n); [|destruct He]; destruct (is_active Bus (life Bus f) && negb (disposed Bus f)); [|destruct He].
       destruct He as [<-|[]]; cbn; apply in_map; exact Hh'. }
     unfold target_of at 1; destruct (holder γ k (fst h)) as [n|]; [|exact (IH Hnd')].
-    destruct (fibers Bus γ n) as [f|]; [|exact (IH Hnd')]; destruct (is_active Bus (life Bus f)); [|exact (IH Hnd')].
+    destruct (fibers Bus γ n) as [f|]; [|exact (IH Hnd')]; destruct (is_active Bus (life Bus f) && negb (disposed Bus f)); [|exact (IH Hnd')].
     cbn; constructor; [|exact (IH Hnd')].
     intros Hin; apply in_map_iff in Hin as (e & E & He); apply Hni; rewrite <- E; exact (Hfst e He).
   Qed.
@@ -662,19 +665,20 @@ Section Events.
     - intros ((t', i') & Hh & He'); unfold target_of in He'; cbn in He'.
       destruct (holder γ k t') as [n'|] eqn:Eh; [|destruct He'].
       destruct (fibers Bus γ n') as [f|] eqn:Ef; [|destruct He'].
-      destruct (is_active Bus (life Bus f)) eqn:Ea; [|destruct He'].
+      destruct (is_active Bus (life Bus f) && negb (disposed Bus f)) eqn:Ea; [|destruct He'].
+      apply andb_true_iff in Ea as [Ea Ed]; apply negb_true_iff in Ed.
       destruct He' as [E|[]]; injection E as <- <- <-.
       destruct (H2 t' i' Hh) as (x & g & a & Hx & Ho & Hr).
       destruct (holder_some γ k t' n' Eh) as (p' & g' & Hn').
       rewrite (Same x n' t' _ _ _ _ Hx Hn') in Hx.
       split; [exists g, a; auto|exists f; auto].
-    - intros ((g & a & Hn & Ho & Hr) & (f & Ef & Ea)).
+    - intros ((g & a & Hn & Ho & Hr) & (f & Ef & Ea & Ed)).
       assert (Hh : In (t, i) (bst Bus b)) by (apply H3; exists n, g, a; auto).
       exists (t, i); split; [exact Hh|].
       destruct (holder_exists γ k _ t g n W Hn) as (n' & Eh).
       destruct (holder_some γ k t n' Eh) as (p' & g' & Hn').
       rewrite <- (Same n n' t _ _ _ _ Hn Hn') in Eh.
-      unfold target_of; cbn; rewrite Eh, Ef, Ea; left; reflexivity.
+      unfold target_of; cbn; rewrite Eh, Ef, Ea, Ed; left; reflexivity.
   Qed.
 
   Corollary emit_only_active (γ : State) k n i :
@@ -685,6 +689,90 @@ Section Events.
     rewrite E in Hin; apply in_map_iff in Hin as (((t, n'), i') & Eq & Hin); cbn in Eq.
     injection Eq as -> ->; exact (proj2 (proj1 (HL t n i) Hin)).
   Qed.
+  (** ** An emit runs to the end
+
+      [deliver] asks what [O-React] asks of the reactor: Active and not
+      being disposed. Two more things can stop a reaction: a handler index
+      with no handler, and a handler component whose provides clash. When
+      every handler index of the emit names a handler and handlers
+      provide nothing, the whole emit runs ([emit_runs]): each reaction
+      only spawns a fresh child and adds its undo item to the reactor, so
+      the reactors still to come stay Active and not disposed. *)
+  Lemma emit_label_shape (γ : State) k ℓ :
+    In ℓ (emit_labels γ k) ->
+    exists n i f, ℓ = OReact n i /\ fibers Bus γ n = Some f /\
+      is_active Bus (life Bus f) = true /\ disposed Bus f = false.
+  Proof.
+    unfold emit_labels; destruct (binds Bus γ k) as [b|]; [|intros []].
+    intros Hin; apply in_flat_map in Hin as (h & _ & Hin); unfold deliver in Hin.
+    destruct (holder γ k (fst h)) as [n|]; [|destruct Hin].
+    destruct (fibers Bus γ n) as [f|] eqn:Ef; [|destruct Hin].
+    destruct (is_active Bus (life Bus f) && negb (disposed Bus f)) eqn:Ea; [|destruct Hin].
+    apply andb_true_iff in Ea as [Ea Ed]; apply negb_true_iff in Ed.
+    destruct Hin as [<-|[]]; exists n, (snd h), f; auto.
+  Qed.
+
+  Lemma conflict_none (γ : State) c : provs Bus (prog c) = [] -> conflict K_eq_dec Bus prog γ c = false.
+  Proof.
+    intros Hp; unfold conflict; destruct (existsb _ (names Bus γ)) eqn:E; [|reflexivity].
+    apply existsb_exists in E as (m & _ & Hm).
+    destruct (fibers Bus γ m); [|discriminate]; unfold overlaps in Hm; rewrite Hp in Hm; discriminate.
+  Qed.
+
+  (** The reactors of [γ] still to react, in [δ]. *)
+  Definition Keep (γ δ : State) : Prop :=
+    next Bus γ <= next Bus δ /\
+    forall n f, fibers Bus γ n = Some f -> is_active Bus (life Bus f) = true -> disposed Bus f = false ->
+      exists f', fibers Bus δ n = Some f' /\ comp Bus f' = comp Bus f /\
+        is_active Bus (life Bus f') = true /\ disposed Bus f' = false.
+
+  Lemma keep_refl (γ : State) : Keep γ γ.
+  Proof. split; [reflexivity|]; intros n f Hf Ha Hd; exists f; auto. Qed.
+
+  Lemma keep_react (γ δ : State) n i f acc w c :
+    WF γ -> Keep γ δ -> fibers Bus δ n = Some f -> life Bus f = Calculus.Active Bus acc w ->
+    disposed Bus f = false -> nth_error (reacts Bus (prog (comp Bus f))) i = Some c ->
+    provs Bus (prog c) = [] ->
+    exists δ', step δ (OReact n i) = Some δ' /\ Keep γ δ'.
+  Proof.
+    intros W [Hle HK] Hf Hl Hd Hc Hp.
+    eexists; split.
+    - cbn [step]; rewrite Hf, Hl, Hc, Hd, (conflict_none δ c Hp); reflexivity.
+    - split; [cbn; lia|].
+      intros x fx Hx Ha Hdx; destruct (HK x fx Hx Ha Hdx) as (f' & Hf' & Ec & Ea & Ed).
+      pose proof (wf_names _ _ _ _ W x fx Hx) as Hlt.
+      cbn; unfold fupd.
+      destruct (Nat.eqb_spec x n) as [->|Hne].
+      + eexists; split; [reflexivity|]; cbn.
+        rewrite Hf in Hf'; injection Hf' as <-; auto.
+      + destruct (Nat.eqb_spec x (next Bus δ)) as [->|Hne']; [lia|].
+        exists f'; auto.
+  Qed.
+
+  Theorem emit_runs (γ : State) k :
+    EInv γ ->
+    (forall c c', In c (reacts Bus (prog c')) -> provs Bus (prog c) = []) ->
+    (forall n f i, In (OReact n i) (emit_labels γ k) -> fibers Bus γ n = Some f ->
+       nth_error (reacts Bus (prog (comp Bus f))) i <> None) ->
+    exists γ', EmitStep γ k γ'.
+  Proof.
+    intros I Hh Hi; destruct I as (W & _).
+    assert (Gen : forall ls, (forall ℓ, In ℓ ls -> In ℓ (emit_labels γ k)) ->
+                  forall δ, Keep γ δ -> exists δ', run δ ls = Some δ').
+    { induction ls as [|ℓ ls IH]; intros Hsub δ HK; [exists δ; reflexivity|].
+      destruct (emit_label_shape γ k ℓ (Hsub ℓ (or_introl eq_refl))) as (n & i & f & -> & Hf & Ha & Hd).
+      destruct (proj2 HK n f Hf Ha Hd) as (f' & Hf' & Ec & Ea' & Ed').
+      destruct (life Bus f') as [| |acc w|] eqn:Hl; try discriminate.
+      pose proof (Hi n f i (Hsub _ (or_introl eq_refl)) Hf) as Hn.
+      destruct (nth_error (reacts Bus (prog (comp Bus f))) i) as [c|] eqn:Hc; [|contradiction].
+      rewrite <- Ec in Hc.
+      destruct (keep_react γ δ n i f' acc w c W HK Hf' Hl Ed' Hc
+                  (Hh c (comp Bus f') (nth_error_In _ _ Hc))) as (δ' & Hs & HK').
+      destruct (IH (fun ℓ' H => Hsub ℓ' (or_intror H)) δ' HK') as (δ'' & Hr).
+      exists δ''; cbn [run_labels]; rewrite Hs; exact Hr. }
+    exact (Gen (emit_labels γ k) (fun _ H => H) γ (keep_refl γ)).
+  Qed.
+
   (** ** E3: Cordis' delivery, for comparison *)
 
   (** Cordis calls every hook still registered, whatever state its
