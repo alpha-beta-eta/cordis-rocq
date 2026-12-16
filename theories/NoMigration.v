@@ -348,7 +348,7 @@ Section Initial.
     assert (G : forall γ0, SInv γ0 -> run_labels K_eq_dec Σ prog γ0 ls = Some γ -> SInv γ).
     { clear R; induction ls as [|ℓ ls IH]; intros γ0 SI H; cbn in H; [injection H as <-; exact SI|].
       destruct (step K_eq_dec Σ prog γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
-      exact (IH γ1 (sinv_step K_eq_dec Σ prog Kb HK Total Hwb HUI HRI γ0 γ1 ℓ SI Hs) H). }
+      exact (IH γ1 (sinv_step K_eq_dec Σ prog Kb HK Total (wb_all _ Hwb) (ui_all _ HUI) HRI γ0 γ1 ℓ SI Hs) H). }
     exact (G _ (sinv_init K_eq_dec Σ prog Kb) R).
   Qed.
 End Initial.

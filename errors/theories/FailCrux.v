@@ -803,7 +803,7 @@ Section FailCrux.
         pose proof (vstep_core K_eq_dec Σ prog vs0 vs0' ℓ Hs) as Hc.
         apply (IH vs0'); [| exact (root_step _ _ _ R0 Hc (RO ℓ (or_introl eq_refl)))
                           | exact (finv_step vs0 vs0' ℓ P0 R0 F0 Hs) | exact H | |].
-        + exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ _
+        + exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _
                    (NR ℓ (or_introl eq_refl)) P0 Hc).
         + intros ℓ' Hin; exact (NR ℓ' (or_intror Hin)).
         + intros ℓ' Hin; exact (RO ℓ' (or_intror Hin)). }

@@ -87,7 +87,7 @@ Section ScopedDynamic.
   Local Notation PInv := (PInv kdec Σ prog' Kb).
   Local Notation SLInv := (SLInv Σ).
   Local Notation pinv_step :=
-    (pinv_step kdec Σ prog' Kb HK' rank' Hrank2 Total' Hwb HUI HTI HRI HCom).
+    (pinv_step kdec Σ prog' Kb HK' rank' Hrank2 Total' (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom).
   Local Notation kstep_inv :=
     (kstep_inv N_eq_dec Σ xprog Kb kHK xrank Hrank kTotal Hwb HUI HTI HRI HCom).
   Local Notation norm := (norm N_eq_dec Σ xprog).

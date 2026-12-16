@@ -391,7 +391,7 @@ Section FailConf.
         intros a1 v1 a2 v2 e1' e2' La Lb Xa Xb.
         rewrite L1 in La; injection La as <- <-; rewrite L2 in Lb; injection Lb as <- <-.
         rewrite Hc1, Hc2 in *.
-        exact (tr_done_eq K_eq_dec Σ prog Hwb _ _ _ e1' e2' E Xa Xb).
+        exact (tr_done_eq K_eq_dec Σ prog (wb_all _ Hwb) _ _ _ e1' e2' E Xa Xb).
       + exfalso; rewrite Hc1 in D1; rewrite Hc2 in F2.
         exact (ideal_excl K_eq_dec Σ prog Hwb _ _ (ideal_done_ext K_eq_dec Σ prog _ _ _ E D1)
                  (ideal_fails_as K_eq_dec Σ prog _ _ _ F2)).

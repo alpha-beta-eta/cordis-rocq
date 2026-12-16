@@ -56,12 +56,15 @@ Section StateInv.
   (** Operations two fibers may perform at one key ([Recovery.CoPair]). *)
   Local Notation CoPair := (Recovery.CoPair Σ prog).
   Local Notation CoPair_sym := (Recovery.CoPair_sym Σ prog).
+  (** Operations some component's body performs ([Recovery.OpUsed]): the
+      service hypotheses below are asked of these only. *)
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
 
-
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
+    OpUsed a ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
@@ -125,6 +128,16 @@ Section StateInv.
     s_gf : forall m f, fibers γ m = Some f -> GF γ f;
     s_inv : INV γ
   }.
+
+  (** The operations of a pending list are performed by some body. *)
+  Lemma pend_used γ k p L : SInv γ -> PendList γ k p L -> AllP OpUsed L.
+  Proof.
+    intros SI [_ HL] [a t] I; cbn.
+    apply HL in I as [(m & fm & g & Hm & I) O].
+    destruct (proj2 (s_gf _ SI m fm Hm) k p t g I) as (a1 & O1 & Hat & _).
+    rewrite O in O1; injection O1 as <-.
+    exact (opat_used Σ prog _ _ _ Hat).
+  Qed.
 
   Lemma sinv_init : SInv (@init K Σ C).
   Proof.
@@ -540,7 +553,7 @@ Section StateInv.
       destruct (K_eq_dec k' k) as [->|Hne].
       + injection Hb' as <-.
         destruct (s_inv _ SI k b Hb) as (s0 & L & s & Hi & [Hs HL] & R & Eq).
-        pose proof (wb_respects a (next γ) (Hwb a (next γ)) (bst b) s Eq) as Hres.
+        pose proof (wb_respects a (next γ) (Hwb a (next γ) (opat_used Σ prog _ _ _ (Sub_OpAt Σ k a _ _ Hsub (at_here Σ k a κ)))) (bst b) s Eq) as Hres.
         rewrite Hr in Hres.
         destruct (run a (next γ) s) as [[[s2 g2] o2]|] eqn:Hr2; [|destruct Hres].
         destruct Hres as (Es & _ & _).
@@ -679,8 +692,8 @@ Section StateInv.
         - injection E' as E3 _; exact (Htb (eq_sym E3)).
         - pose proof (sorted_head_max _ _ _ Hsf I') as Hlt'; unfold itok in Hlt'; cbn in Hlt'; lia. }
       rewrite EL in R.
-      destruct (replay_remove (CoPair k) Hwb HUI (HRI k) a t g l1 l2 s0 s
-                  Hl2 (ex_intro _ sx (ex_intro _ sx' (ex_intro _ ox Hx))) R)
+      destruct (replay_remove_on (CoPair k) OpUsed Hwb HUI (HRI k) a t g l1 l2 s0 s
+                  (eq_ind L (AllP OpUsed) (pend_used γ k (pid b) L SI (conj Hs HL)) _ EL) Hl2 (ex_intro _ sx (ex_intro _ sx' (ex_intro _ ox Hx))) R)
         as (s' & R' & Es').
       exists s0, (l1 ++ l2), s'; cbn [pid bst Calculus.pid Calculus.bst].
       split; [exact Hi|]; split; [split|split; [exact R'|]].
@@ -695,7 +708,7 @@ Section StateInv.
           assert (IL : In (a', t') L) by (apply HL; split; [exact I | exact O]).
           rewrite EL in IL; apply in_app_iff in IL as [IL|[E|IL]]; apply in_or_app;
             [left; exact IL | injection E as _ <-; contradiction | right; exact IL].
-      + etransitivity; [exact (wb_inv a t (Hwb a t) sx sx' g ox Hx (bst b) s Eq) | exact Es'].
+      + etransitivity; [exact (wb_inv a t (Hwb a t (opat_used Σ prog _ _ _ Hop)) sx sx' g ox Hx (bst b) s Eq) | exact Es'].
     - apply (inv_keep γ γ' k' b' SI Hb'); [intros; reflexivity | intros; reflexivity|].
       intros t'; unfold γ'; rewrite Hit; split; [intros [I _]; exact I|].
       intros I; split; [exact I|]; intros ->.

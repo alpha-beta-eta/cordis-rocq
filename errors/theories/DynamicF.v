@@ -124,7 +124,7 @@ Section DynamicF.
       intros done L P SL.
     - rewrite app_nil_r; auto.
     - pose proof (vstep_core K_eq_dec Σ prog vs vs1 ℓ Hs) as Hc.
-      pose proof (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ _
+      pose proof (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _
                     (vlife_core_label ℓ Hl) P Hc) as P1.
       destruct Hl as [(n & ℓ0 & Hin & ->)|(n & ->)]; cbn [vlabel] in Hc.
       + apply IH; [exact (ledger_life K_eq_dec Σ prog Kb _ _ rs done ℓ0 L P (ex_intro _ n Hin) Hc)
@@ -134,7 +134,7 @@ Section DynamicF.
     - pose proof (vstep_core K_eq_dec Σ prog vs vs1 _ Hs) as Hc; cbn [vlabel] in Hc.
       replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
       apply IH; [exact (ledger_orch K_eq_dec Σ prog Kb _ _ rs done x ℓ L (p_s _ _ _ _ _ P) Ho Hc)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ ℓ
+                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ ℓ
                            (olabel_not_react rs x ℓ Ho) P Hc) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
       + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog Kb _ _ c P SL Hc).

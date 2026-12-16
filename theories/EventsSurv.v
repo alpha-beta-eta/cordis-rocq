@@ -74,7 +74,7 @@ Section EventsSurv.
     Proof.
       revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ I H; [congruence|].
       destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
-      exact (IH γ1 (sinv_step K_eq_dec Bus prog Kb HK Total bus_wb bus_ui bus_ri γ γ1 ℓ I Hs) H).
+      exact (IH γ1 (sinv_step K_eq_dec Bus prog Kb HK Total (wb_all _ bus_wb) (ui_all _ bus_ui) bus_ri γ γ1 ℓ I Hs) H).
     Qed.
 
     Context (rank : C -> nat) (Rb : nat).
@@ -138,7 +138,7 @@ Section EventsSurv.
       revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ I A Hr H; [injection H as <-; exact A|].
       destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
       destruct (Hr ℓ (or_introl eq_refl)) as (m & j & ->).
-      apply (IH γ1); [exact (sinv_step K_eq_dec Bus prog Kb HK Total bus_wb bus_ui bus_ri γ γ1 _ I Hs)
+      apply (IH γ1); [exact (sinv_step K_eq_dec Bus prog Kb HK Total (wb_all _ bus_wb) (ui_all _ bus_ui) bus_ri γ γ1 _ I Hs)
                      | exact (ReactTwo.au_react K_eq_dec Bus prog Kb γ γ1 m j I A Hs)
                      | intros ℓ' Hin; exact (Hr ℓ' (or_intror Hin)) | exact H].
     Qed.

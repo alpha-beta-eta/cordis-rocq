@@ -199,7 +199,7 @@ Section Supervisor.
       destruct (srun_drun pol1 _ _ _ _ _ _ R1) as (ins1 & D1 & E1 & _).
       destruct (srun_drun pol2 _ _ _ _ _ _ R2) as (ins2 & D2 & E2 & _).
       rewrite <- (sup_slab rs1 ins1 user1 E1), <- (sup_slab rs2 ins2 user2 E2).
-      apply (dynamic_agree K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+      apply (dynamic_agree K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom
                ins1 ins2 γ1 γ2 rs1 rs2 D1 D2); try assumption.
       rewrite (sup_scomps ins1 user1 E1), (sup_scomps ins2 user2 E2); exact Es.
     Qed.
@@ -214,7 +214,7 @@ Section Supervisor.
       destruct (srun_drun pol _ _ _ _ _ _ R) as (ins & D & E & _).
       rewrite <- (sup_slab rs ins user E).
       rewrite <- (sup_scomps ins user E) in Rs |- *.
-      exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+      exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom
                ins γ γs rs rss D Rs Q Qs NF NFs).
     Qed.
 

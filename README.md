@@ -132,7 +132,7 @@ sh build.sh
 | `Preservation.v` … `Termination.v` | well-formedness, ordering, recovery, progress, termination |
 | `Waits.v` | waiting and rank: deadlock freedom as one rule-independent lemma (`WaitsOn`, `client_above`, `waits_above`, `blocked_waits`, `rank_progress`, `quiet_settled_by_waits`) |
 | `Confluence.v` | confluence of control states (no spawn) |
-| `ServiceSeq.v` | replaying operations on one service: removal, permutation |
+| `ServiceSeq.v` | replaying operations on one service: removal, permutation; the service hypotheses are asked only of the operations replayed (`_on` lemmas), the old names being the case of all operations |
 | `StateInv.v`, `Episode.v` | confluence parts 1–2: the single-run invariant; ideal traces |
 | `StateConf.v`, `SpawnConf.v` | confluence parts 3–4: service states without spawn; systems with spawn |
 | `Dynamic.v` | confluence part 5: orchestration interleaved with lifecycle steps; static assembly |
@@ -226,6 +226,7 @@ sh build.sh
 | Conservative Core catalog extension, with a computed continuation-spawn and reaction example | `CatalogExtension.v`: `catalog_run`, `catalog_switch`, `catalog_quiet`; `Examples/CatalogSwitch.v` |
 | Confluence from bundled hypotheses; sums | `Compose.v`: `service_confluence`, `sum_hyps` |
 | Independence asked only of operations two fibers may perform at one key (Thms 45, 47) | `Recovery.v`: `CoPair`, `Hind`; `ServiceSeq.v`: `replay_shuffle_ex`, `replay_blocks` |
+| Well-behavedness, uniform inverses and token irrelevance asked only of operations some component performs | `Recovery.v`: `OpUsed`; `StateInv.v`: `pend_used`; `ClosureProj.v`: `OpU`, `usedU` |
 | Operations at distinct keys are independent (Thm 45) | `Bridge.v`: `distinct_keys` |
 | Key commutativity (Def 44) implies the calculus's independence hypotheses | `Bridge.v`: `paper_revert_indep`, `paper_commute`, `paper_confhyps`, `paper_hind` |
 | A program denotes a witnessed effect function on the store (Def 30, up to ≃) | `Bridge.v`: `denote`, `denote_witnessed` |

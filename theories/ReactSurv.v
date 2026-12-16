@@ -77,7 +77,7 @@ Section ReactSurv.
     forall x, After ((@Recovery.CoPair K Σ C prog) k a) a ta x -> shifted_ok (Σ := Σ) g (run b tb x) (run b tb (g x)).
 
   Local Notation SInv := (@SInv K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation sinv_step := (@sinv_step K K_eq_dec Σ C prog Kb HK Total Hwb HUI HRI) (only parsing).
+  Local Notation sinv_step := (@sinv_step K K_eq_dec Σ C prog Kb HK Total (wb_all _ Hwb) (ui_all _ HUI) HRI) (only parsing).
   Local Notation sinv_wf := (@sinv_wf K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation uacc_bound := (@uacc_bound K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation in_uops := (@in_uops K Σ) (only parsing).

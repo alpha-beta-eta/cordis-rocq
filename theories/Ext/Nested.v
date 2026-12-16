@@ -1488,12 +1488,12 @@ Section Nested.
       intros done L P SL.
     - rewrite app_nil_r; auto.
     - apply IH; [exact (gledger_life γ γ1 rs done ℓ L P Hl Hs)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
+                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom γ γ1 ℓ
                            (lifecycle_not_react ℓ Hl) P Hs)
                 | exact (sl_step K_eq_dec Σ prog Kb γ γ1 ℓ P SL Hl Hs)].
     - replace (done ++ GIn x :: ins) with ((done ++ [GIn x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
       apply IH; [exact (gledger_orch γ γ1 rs done x ℓ L Ho Hs)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
+                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom γ γ1 ℓ
                            (olabel_not_react rs x ℓ Ho) P Hs) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
       + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog Kb γ γ1 c P SL Hs).
@@ -1653,7 +1653,7 @@ Section Nested.
     pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ1 P1 S1 Q1 NF1) as F1.
     pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ2 P2 S2 Q2 NF2) as F2.
     pose proof (proj1 (proj2 (proj1 F1))) as St1; pose proof (proj1 (proj2 (proj1 F2))) as St2.
-    apply (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd Hwb HTI HCom); try assumption.
+    apply (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd (wb_all _ Hwb) (ti_all _ HTI) HCom); try assumption.
     - exact (gledger_rootinj γ1 rs1 ins1 L1 St1 NF1).
     - exact (gledger_rootinj γ2 rs2 ins2 L2 St2 NF2).
     - exact (gledger_match γ1 γ2 rs1 rs2 ins1 ins2 L1 L2 Es St1 NF1).

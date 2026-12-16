@@ -75,10 +75,12 @@ Section ReactConf.
   Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
   Local Notation CInv0 := (CInv0 K_eq_dec Σ prog Kb).
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
+    OpUsed a ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
@@ -365,10 +367,12 @@ Section ReactConf.
     set (own := flab onat_eq_dec (tokOwner γ) (Some n) L).
     set (oth := fnot onat_eq_dec (tokOwner γ) (Some n) L).
     pose proof (pend_cross γ k (pid b) L SI (conj Hs HL)) as CR.
-    destruct (replay_shuffle_ex (CoPair k) Hwb (HCom k) onat_eq_dec (tokOwner γ) L (own ++ oth) s0 s CR
+    pose proof (@pend_used K K_eq_dec Σ C prog Kb γ k (pid b) L SI (conj Hs HL)) as UL.
+    pose proof (opat_used Σ prog _ _ _ Hopa) as Ua.
+    destruct (replay_shuffle_ex_on (CoPair k) OpUsed Hwb (HCom k) onat_eq_dec (tokOwner γ) L (own ++ oth) s0 s UL CR
                 (flab_partition onat_eq_dec (tokOwner γ) (Some n) L) R) as (sL & R' & Es).
     apply replay_app in R' as (sO & Rown & Roth).
-    pose proof (wb_respects a (next γ) (Hwb a (next γ)) (bst b) sL (transitivity Eq Es)) as Hrs; rewrite Hr in Hrs.
+    pose proof (wb_respects a (next γ) (Hwb a (next γ) Ua) (bst b) sL (transitivity Eq Es)) as Hrs; rewrite Hr in Hrs.
     destruct (run a (next γ) sL) as [[[s2 g2] o2]|] eqn:Hr2; [|destruct Hrs].
     destruct Hrs as (_ & _ & <-).
     (* the others' operations do not change the outcome *)
@@ -404,11 +408,13 @@ Section ReactConf.
     assert (Ef : map fst own = map fst (ownIt k evs)).
     { rewrite Eown, map_rev; unfold ownIt; rewrite map_map; cbn; rewrite map_id.
       unfold uacc; rewrite Hl; cbn [acc_of]; rewrite (corr_ops γ _ _ _ _ k Co); reflexivity. }
-    destruct (replay_tokens Hwb HTI own (ownIt k evs) s0 sO Ef Rown s0 (reflexivity _)) as (s1i & Ri & Ei).
-    pose proof (HTI a (next γ) 0 sO) as Ht; rewrite HrO in Ht.
+    assert (Uown : AllP OpUsed own).
+    { refine (allp_incl _ _ _ _ UL); intros x Hx; unfold own, flab in Hx; apply filter_In in Hx as [Hx _]; exact Hx. }
+    destruct (replay_tokens_on OpUsed Hwb HTI own (ownIt k evs) s0 sO Uown Ef Rown s0 (reflexivity _)) as (s1i & Ri & Ei).
+    pose proof (HTI a (next γ) 0 sO Ua) as Ht; rewrite HrO in Ht.
     destruct (run a 0 sO) as [[[s3 g3] o3]|] eqn:Hr3; [|destruct Ht].
     destruct Ht as [_ <-].
-    pose proof (wb_respects a 0 (Hwb a 0) sO s1i Ei) as Hrs'; rewrite Hr3 in Hrs'.
+    pose proof (wb_respects a 0 (Hwb a 0 Ua) sO s1i Ei) as Hrs'; rewrite Hr3 in Hrs'.
     destruct (run a 0 s1i) as [[[s4 g4] o4]|] eqn:Hr4; [|destruct Hrs'].
     destruct Hrs' as (_ & _ & <-).
     unfold eplR; exists (TOp k a :: evs); split.
@@ -792,8 +798,8 @@ Section ReactConf.
   Proof.
     intros Fi HB Hb [Hs HL] R.
     pose proof (pr_s _ (proj1 Fi)) as SI.
-    apply (replay_shuffle_ex (CoPair k) Hwb (HCom k) onat_eq_dec (tokOwner γ) L _ s0 s
-             (pend_cross γ k (pid b) L SI (conj Hs HL))); [|exact R].
+    apply (replay_shuffle_ex_on (CoPair k) OpUsed Hwb (HCom k) onat_eq_dec (tokOwner γ) L _ s0 s
+             (@pend_used K K_eq_dec Σ C prog Kb γ k (pid b) L SI (conj Hs HL)) (pend_cross γ k (pid b) L SI (conj Hs HL))); [|exact R].
     assert (Own : forall a t, In (a, t) L -> exists m f, tokOwner γ t = Some m /\ fibers γ m = Some f).
     { intros a t Hin; apply HL in Hin as [(m & fm & g & Hm & I) _].
       exists m, fm; split; [exact (tokOwner_spec γ m fm k (pid b) t g SI Hm I) | exact Hm]. }
@@ -1076,8 +1082,8 @@ Section ReactConf.
         + unfold uacc; rewrite La, Lb; cbn [acc_of].
           rewrite (corr_ops γ1 _ _ _ _ k Ca), (corr_ops γ2 _ _ _ _ k Cb), !evOps_sp; f_equal.
           exact (proj2 (Htr' acca wa rsa evsa accb wb rsb evsb La Lb Ta Ca Tb Cb)). }
-    pose proof (replay_blocks (CoPair k) Hwb HTI (CoPair_sym k) (HCom k) _ _ s01 x1 x2
-                  (blocks_cross K_eq_dec Σ prog Kb γ1 k _ SI1 (seq_NoDup _ _)) EM X1 X2) as Es.
+    pose proof (replay_blocks_on (CoPair k) OpUsed Hwb HTI (CoPair_sym k) (HCom k) _ _ s01 x1 x2
+                  (@blocks_used K K_eq_dec Σ C prog Kb γ1 k _ SI1) (blocks_cross K_eq_dec Σ prog Kb γ1 k _ SI1 (seq_NoDup _ _)) EM X1 X2) as Es.
     transitivity s1; [exact E1|]; transitivity x1; [exact Ex1|]; transitivity x2; [exact Es|].
     transitivity s2; symmetry; assumption.
   Qed.

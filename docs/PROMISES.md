@@ -71,7 +71,7 @@
 |---|---|---|---|
 | 失败的插件就像没装：其余插件是否在运行，与不装它时相同 | `FailAbsent.fail_absent`；局部版本 `FailLoc.fail_absent_loc` | 落定状态；只覆盖谁在运行。全局版本要整张表有秩、装着的组件都完整提供；局部版本只对一个对提供者封闭的组件集要求秩与完整提供 | — |
 | 一个插件失败，影响不出依赖它的那部分 | `FailAbsent.fail_two`、`fail_dependent`；局部版本 `FailLoc.fail_two_loc`、`fail_dependent_loc` | 落定状态；只覆盖谁在运行，不覆盖服务状态。全局版本要整张表有秩、装着的组件都完整提供；局部版本只对提供者闭包要求 | — |
-| 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键，并且整个服务满足 `WellBehaved`、`UniformInv`、`TokIrr`（对所有操作，包括只有组外用的）；恢复只讲 n 卸载后仍存在的情形；活性第 3 层要求这组与组外之间没有依赖边或 spawn 边，并对这组公平 | — |
+| 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键，并且 U 的组件会做的操作满足 `WellBehaved`、`UniformInv`、`TokIrr`；恢复只讲 n 卸载后仍存在的情形；活性第 3 层要求这组与组外之间没有依赖边或 spawn 边，并对这组公平 | — |
 | 加载半途中依赖变了，这次加载的失败不记下来 | `errors/Superseded.sfail_current` | 扩展（errors/） | — |
 | 停下来时，留下的每个失败都是针对当前的依赖：依赖变了的失败已经清除并重试 | `errors/ViewFail.vquiet_current` | 扩展（失败按视图记录） | 失败的插件不随依赖恢复而重跑，路由从 1 条泄漏变成 0 条 |
 

@@ -113,7 +113,7 @@ Section Summary.
   Proof.
     intros H HG (HK & Hrank & Hbnd) Total.
     exact (dynamic_confluence K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total
-             (ch_wb _ _ H) (ch_ui _ _ H) (ch_ti _ _ H)
+             (wb_all _ (ch_wb _ _ H)) (ui_all _ (ch_ui _ _ H)) (ti_all _ (ch_ti _ _ H))
              (fun k a b ta tb g Cab Ht Hy x Hx =>
                 ch_ri _ _ H a b ta tb g (HG k a b Cab) Ht Hy x
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))
@@ -131,7 +131,7 @@ Section Summary.
   Proof.
     intros H HG (HK & Hrank & Hbnd) Total.
     exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total
-             (ch_wb _ _ H) (ch_ui _ _ H) (ch_ti _ _ H)
+             (wb_all _ (ch_wb _ _ H)) (ui_all _ (ch_ui _ _ H)) (ti_all _ (ch_ti _ _ H))
              (fun k a b ta tb g Cab Ht Hy x Hx =>
                 ch_ri _ _ H a b ta tb g (HG k a b Cab) Ht Hy x
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))

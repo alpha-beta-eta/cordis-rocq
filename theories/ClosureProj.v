@@ -1141,10 +1141,14 @@ Section Proj.
   Hypothesis Hrank : forall c c', ub c = true -> ub c' = true -> Above Σ prog c c' -> rank c < rank c'.
   Hypothesis Hbnd : forall c, ub c = true -> rank c <= Rb.
   Hypothesis Total : forall c k, ub c = true -> In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** The operations some component of [U] performs: the service
+      hypotheses are asked of these only. *)
+  Definition OpU (a : Op Σ) : Prop := exists c k, ub c = true /\ OpAt Σ k a (cbody c).
+  Hypothesis Hwb : forall a t, OpU a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpU a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : St Σ),
+    OpU a ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
@@ -1228,11 +1232,34 @@ Section Proj.
   Lemma HComU k a b ta tb : CoPair Σ progU k a b -> ta <> tb -> Commute (Σ := Σ) a ta b tb.
   Proof. intros Hc Hne; exact (HCom k a b ta tb (copair_u k a b Hc) Hne). Qed.
 
+  Lemma usedU a : OpUsed Σ progU a -> OpU a.
+  Proof.
+    intros (c & k & H).
+    destruct (ub c) eqn:Ec; [|rewrite (progU_out c Ec) in H; destruct (not_op_done _ _ H)].
+    rewrite (progU_in c Ec) in H; exists c, k; auto.
+  Qed.
+
+  Lemma HwbU a t : OpUsed Σ progU a -> WellBehaved (Σ := Σ) a t.
+  Proof. intros H; exact (Hwb a t (usedU a H)). Qed.
+
+  Lemma HUIU (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ) :
+    OpUsed Σ progU a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+  Proof. intros H; exact (HUI a t s1 s2 s1' s2' g1 g2 o1 o2 (usedU a H)). Qed.
+
+  Lemma HTIU (a : Op Σ) (t t' : nat) (s : St Σ) :
+    OpUsed Σ progU a ->
+    match run a t s, run a t' s with
+    | None, None => True
+    | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
+    | _, _ => False
+    end.
+  Proof. intros H; exact (HTI a t t' s (usedU a H)). Qed.
+
   Local Notation PInvU := (PInv K_eq_dec Σ progU Kb).
 
   Lemma pinvU_step γ γ' ℓ : (forall n i, ℓ <> OReact n i) -> PInvU γ ->
     step K_eq_dec Σ progU γ ℓ = Some γ' -> PInvU γ'.
-  Proof. exact (pinv_step K_eq_dec Σ progU Kb HKU rankU HrankU TotalU Hwb HUI HTI HRIU HComU γ γ' ℓ). Qed.
+  Proof. exact (pinv_step K_eq_dec Σ progU Kb HKU rankU HrankU TotalU HwbU HUIU HTIU HRIU HComU γ γ' ℓ). Qed.
 
   (** ** The invariant along a run
 
@@ -1491,7 +1518,7 @@ Section Proj.
     cbn [app] in J1, J2.
     destruct (usettled_proj γ1 (j_wf _ _ _ J1) U1) as [St1 NF1].
     destruct (usettled_proj γ2 (j_wf _ _ _ J2) U2) as [St2 NF2].
-    apply (final_agree K_eq_dec Σ progU Kb rankU Rb HrankU HbndU Hwb HTI HComU).
+    apply (final_agree K_eq_dec Σ progU Kb rankU Rb HrankU HbndU HwbU HTIU HComU).
     - split; [split; [exact (j_pi _ _ _ J1)|split; assumption]|exact (j_sl _ _ _ J1)].
     - split; [split; [exact (j_pi _ _ _ J2)|split; assumption]|exact (j_sl _ _ _ J2)].
     - exact (ledger_rootinj Σ progU (proj γ1) rs1 (tr ins) (j_lg _ _ _ J1) St1 NF1).
@@ -1522,7 +1549,7 @@ Section Proj.
   Qed.
 
   Lemma pinvRU_step γ γ' ℓ : PInvRU γ -> step K_eq_dec Σ progU γ ℓ = Some γ' -> PInvRU γ'.
-  Proof. exact (ReactConf.pinv_stepR K_eq_dec Σ progU Kb HKU rankU HrankU TotalU Hwb HUI HTI HRIU HComU γ γ' ℓ). Qed.
+  Proof. exact (ReactConf.pinv_stepR K_eq_dec Σ progU Kb HKU rankU HrankU TotalU HwbU HUIU HTIU HRIU HComU γ γ' ℓ). Qed.
 
   Record JInvR (γ : State) (rs : list nat) (done : list (@Input C)) : Prop := {
     jr_wf : WF γ;
@@ -1756,7 +1783,7 @@ Section Proj.
     cbn [app] in J1, J2.
     destruct (usettled_proj γ1 (jr_wf _ _ _ J1) U1) as [St1 NF1].
     destruct (usettled_proj γ2 (jr_wf _ _ _ J2) U2) as [St2 NF2].
-    apply (ReactConf.final_agreeR K_eq_dec Σ progU Kb rankU Rb HrankU HbndU Hwb HTI HComU); [| | | | | |exact RX].
+    apply (ReactConf.final_agreeR K_eq_dec Σ progU Kb rankU Rb HrankU HbndU HwbU HTIU HComU); [| | | | | |exact RX].
     - split; [split; [exact (jr_pi _ _ _ J1)|split; assumption]|exact (jr_sl _ _ _ J1)].
     - split; [split; [exact (jr_pi _ _ _ J2)|split; assumption]|exact (jr_sl _ _ _ J2)].
     - exact (ledger_rootinj Σ progU (proj γ1) rs1 (tr ins) (jr_lg _ _ _ J1) St1 NF1).
@@ -1938,10 +1965,12 @@ Section QuietEnd.
   Hypothesis Hrank : forall c c', Up c -> Above Σ prog c c' -> rank c < rank c'.
   Hypothesis Hbnd : forall c, Up c -> rank c <= Rb.
   Hypothesis Total : forall c k, ub c = true -> In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Hypothesis Hwb : forall a t, (exists c k, ub c = true /\ OpAt Σ k a (cbody c)) -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
+    (exists c k, ub c = true /\ OpAt Σ k a (cbody c)) ->
     run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : St Σ),
+    (exists c k, ub c = true /\ OpAt Σ k a (cbody c)) ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2

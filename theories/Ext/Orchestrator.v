@@ -157,9 +157,9 @@ Section Orchestrator.
     exists π; split; [exact Inj|].
     assert (SL0 : SLInv Σ (@init K Σ C)) by (split; intros; discriminate).
     pose proof (pinv_init K_eq_dec Σ prog Kb) as P0.
-    destruct (drun_inv K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ _ _ _ []
+    destruct (drun_inv K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _ _ _ []
                 R1 (ledger_init Σ) P0 SL0) as (L1 & P1 & S1).
-    destruct (drun_inv K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ _ _ _ []
+    destruct (drun_inv K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _ _ _ []
                 R2 (ledger_init Σ) P0 SL0) as (L2 & P2 & S2).
     cbn [app] in L1, L2.
     pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ1 P1 S1 Q1 NF1) as F1.
@@ -167,7 +167,7 @@ Section Orchestrator.
     pose proof (proj1 (proj2 (proj1 F1))) as St1; pose proof (proj1 (proj2 (proj1 F2))) as St2.
     assert (Sur : bSurjective (length (scomps ins1)) π)
       by (apply (bInjective_bSurjective Bf); intros x y _ _ E; exact (Inj x y E)).
-    apply (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd Hwb HTI HCom); try assumption.
+    apply (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd (wb_all _ Hwb) (ti_all _ HTI) HCom); try assumption.
     - exact (ledger_rootinj Σ prog γ1 rs1 ins1 L1 St1 NF1).
     - intros n n' f f' Hn Pn Hn' Pn' E.
       exact (ledger_rootinj Σ prog γ2 rs2 ins2 L2 St2 NF2 n n' f f' Hn Pn Hn' Pn' (Inj _ _ E)).
@@ -207,6 +207,6 @@ Section Orchestrator.
     quiet K_eq_dec Σ prog γ -> quiet K_eq_dec Σ prog γs -> NoFailed Σ γ -> NoFailed Σ γs ->
     AgreeL Σ (slab rs ins) (slab rss (map IIns (scomps ins))) γ γs.
   Proof.
-    exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom ins γ γs rs rss).
+    exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom ins γ γs rs rss).
   Qed.
 End Orchestrator.

@@ -194,7 +194,7 @@ Section Listeners.
       intros P0 S0 R1 R2 Q1 Q2 NF1 NF2.
       exact (proj2 (proj2 (proj2 (proj2 (proj2 (proj2 (proj2 (proj2
         (spawn_confluence K_eq_dec Listeners prog Kb HK rank Rb Hrank Hbnd Total
-           listeners_well_behaved listeners_inverse_uniform listeners_token_irrelevant
+           (wb_all _ listeners_well_behaved) (ui_all _ listeners_inverse_uniform) (ti_all _ listeners_token_irrelevant)
            (fun k a b ta tb g _ _ Hy x Hx => shifted_ok_of _ _ _ (listeners_revert_after _ a b ta tb g Hy x Hx))
            (fun k a b ta tb _ _ => listeners_commute a ta b tb)
            γ0 γ1 γ2 P0 S0 R1 R2 Q1 Q2 NF1 NF2))))))))).

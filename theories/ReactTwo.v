@@ -82,9 +82,9 @@ Section ReactTwo.
   Local Notation PInvR := (@PInvR K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation pr_s := (@pr_s K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation pr_e := (@pr_e K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation pinv_stepR := (@pinv_stepR K K_eq_dec Σ C prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom) (only parsing).
-  Local Notation drun_invR := (@drun_invR K K_eq_dec Σ C prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom) (only parsing).
-  Local Notation final_agreeR := (@final_agreeR K K_eq_dec Σ C prog Kb rank Rb Hrank Hbnd Hwb HTI HCom) (only parsing).
+  Local Notation pinv_stepR := (@pinv_stepR K K_eq_dec Σ C prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom) (only parsing).
+  Local Notation drun_invR := (@drun_invR K K_eq_dec Σ C prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom) (only parsing).
+  Local Notation final_agreeR := (@final_agreeR K K_eq_dec Σ C prog Kb rank Rb Hrank Hbnd (wb_all _ Hwb) (ti_all _ HTI) HCom) (only parsing).
   Local Notation quiet_finalR := (@quiet_finalR K K_eq_dec Σ C prog Kb rank Rb Hrank Hbnd) (only parsing).
   Local Notation react_survival := (@react_survival K K_eq_dec Σ C prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HRI) (only parsing).
   Local Notation Rx := (Rx K_eq_dec Σ prog).
@@ -473,7 +473,7 @@ Section ReactTwo.
     pose proof (sinv_wf γ (pr_s _ P)) as W.
     pose proof (rl_f _ _ R p f Hp) as RF; unfold RLf in RF; rewrite Hl in RF.
     destruct RF as (pre & acc0 & evs0 & -> & Hpre & Hso & H0 & T0 & Hlen).
-    pose proof (tr_done_eq K_eq_dec Σ prog Hwb _ _ _ _ _ (fun _ _ => eq_refl) T0 T) as ->.
+    pose proof (tr_done_eq K_eq_dec Σ prog (wb_all _ Hwb) _ _ _ _ _ (fun _ _ => eq_refl) T0 T) as ->.
     pose proof (corr_len K_eq_dec Σ prog _ _ _ _ _ Co) as Lc; rewrite !length_app, length_map in Lc.
     assert (Lp : length (spawns pre) = length rs).
     { assert (length (spawns pre) = length pre).
@@ -584,7 +584,7 @@ Section ReactTwo.
   Proof.
     intros SI Lg HR Pr R.
     pose proof (react_next _ _ _ _ HR) as Hn1.
-    pose proof (sinv_wf _ (sinv_step K_eq_dec Σ prog Kb HK Total Hwb HUI HRI δ γ1 _ SI HR)) as W1.
+    pose proof (sinv_wf _ (sinv_step K_eq_dec Σ prog Kb HK Total (wb_all _ Hwb) (ui_all _ HUI) HRI δ γ1 _ SI HR)) as W1.
     destruct (qrun_labels _ _ _ _ _ _ R) as (L & HL & _ & A & B).
     exists L; split; [exact HL|]; split.
     - intros (ℓ & Hin & Hh).

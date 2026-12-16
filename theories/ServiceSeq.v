@@ -48,11 +48,14 @@ Section Seq.
   Local Notation Item := (Op Σ * nat)%type.
 
   Variable M : Op Σ -> Op Σ -> Prop.
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** The operations the hypotheses below are asked of. *)
+  Variable Ok : Op Σ -> Prop.
+  Hypothesis Hwb : forall a t, Ok a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) ->
+    Ok a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) ->
     fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
+    Ok a ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => s1 ≃ s2 /\ o1 = o2
@@ -85,16 +88,31 @@ Section Seq.
   Qed.
 
   (** Replays respect ≃. *)
-  Lemma replay_respects l s x s' :
-    Replay l s s' -> s ≃ x -> exists x', Replay l x x' /\ s' ≃ x'.
+  Definition AllP (l : list Item) : Prop := forall x, In x l -> Ok (fst x).
+
+  Lemma allp_cons x l : AllP (x :: l) -> Ok (fst x) /\ AllP l.
+  Proof. intros H; split; [exact (H x (or_introl eq_refl)) | intros y Hy; exact (H y (or_intror Hy))]. Qed.
+
+  Lemma allp_app l1 l2 : AllP (l1 ++ l2) <-> AllP l1 /\ AllP l2.
   Proof.
-    intros H; revert x; induction H as [s|a t l s s1 g o s2 Hr Hl IH]; intros x Hsx.
+    split; [intros H; split; intros y Hy; apply H, in_or_app; auto|].
+    intros [H1 H2] y Hy; apply in_app_iff in Hy as [Hy|Hy]; auto.
+  Qed.
+
+  Lemma allp_incl l1 l2 : (forall x, In x l1 -> In x l2) -> AllP l2 -> AllP l1.
+  Proof. intros I H y Hy; exact (H y (I y Hy)). Qed.
+
+  Lemma replay_respects_on l s x s' :
+    AllP l -> Replay l s s' -> s ≃ x -> exists x', Replay l x x' /\ s' ≃ x'.
+  Proof.
+    intros HPl H; revert x HPl; induction H as [s|a t l s s1 g o s2 Hr Hl IH]; intros x HPl Hsx.
     - exists x; split; [constructor | exact Hsx].
-    - pose proof (wb_respects a t (Hwb a t) s x Hsx) as Hres.
+    - destruct (allp_cons (a, t) l HPl) as [Pa HPl'].
+      pose proof (wb_respects a t (Hwb a t Pa) s x Hsx) as Hres.
       rewrite Hr in Hres.
       destruct (run a t x) as [[[x1 h] o']|] eqn:Hx; cbn in Hres; [|contradiction].
       destruct Hres as [E _].
-      destruct (IH x1 E) as (x' & Hx' & E').
+      destruct (IH x1 HPl' E) as (x' & Hx' & E').
       exists x'; split; [econstructor; eauto | exact E'].
   Qed.
 
@@ -110,41 +128,44 @@ Section Seq.
 
   (** Running an inverse after foreign operations: the inverse moves to the
       front. *)
-  Lemma replay_shift (P : S -> Prop) (g : S -> S) l x s y :
-    respects (Σ := Σ) g ->
-    (forall b tb, In (b, tb) l -> forall z, P z -> shifted_ok (Σ := Σ) g (run b tb z) (run b tb (g z))) ->
-    (forall b tb, In (b, tb) l -> forall z z' h o, P z -> run b tb z = Some (z', h, o) -> P z') ->
-    P x -> Replay l x s -> y ≃ g x -> exists s', Replay l y s' /\ s' ≃ g s.
+  Lemma replay_shift_on (Q : S -> Prop) (g : S -> S) l x s y :
+    AllP l -> respects (Σ := Σ) g ->
+    (forall b tb, In (b, tb) l -> forall z, Q z -> shifted_ok (Σ := Σ) g (run b tb z) (run b tb (g z))) ->
+    (forall b tb, In (b, tb) l -> forall z z' h o, Q z -> run b tb z = Some (z', h, o) -> Q z') ->
+    Q x -> Replay l x s -> y ≃ g x -> exists s', Replay l y s' /\ s' ≃ g s.
   Proof.
-    intros Hg Hsh Hcl HP H; revert y HP; induction H as [x|b tb l x x1 h o x2 Hr Hl IH]; intros y HP Hy.
+    intros HPl Hg Hsh Hcl HP H; revert y HP HPl; induction H as [x|b tb l x x1 h o x2 Hr Hl IH]; intros y HP HPl Hy.
     - exists y; split; [constructor | exact Hy].
     - pose proof (Hsh b tb (or_introl eq_refl) x HP) as Hs; rewrite Hr in Hs.
       destruct (run b tb (g x)) as [[[z h'] o']|] eqn:Hz; cbn in Hs; [|contradiction].
       destruct Hs as [Ez _].
-      pose proof (wb_respects b tb (Hwb b tb) (g x) y (symmetry Hy)) as Hres.
+      destruct (allp_cons (b, tb) l HPl) as [Pb HPl'].
+      pose proof (wb_respects b tb (Hwb b tb Pb) (g x) y (symmetry Hy)) as Hres.
       rewrite Hz in Hres.
       destruct (run b tb y) as [[[y1 k] o'']|] eqn:Hy1; cbn in Hres; [|contradiction].
       destruct Hres as [E1 _].
       destruct (IH (fun b' tb' Hin => Hsh b' tb' (or_intror Hin))
                    (fun b' tb' Hin => Hcl b' tb' (or_intror Hin)) y1
-                   (Hcl b tb (or_introl eq_refl) x x1 h o HP Hr)) as (s' & Hs' & E').
+                   (Hcl b tb (or_introl eq_refl) x x1 h o HP Hr) HPl') as (s' & Hs' & E').
       { transitivity z; [symmetry; exact E1 | exact Ez]. }
       exists s'; split; [econstructor; eauto | exact E'].
   Qed.
 
   (** ** Removing an operation from the middle *)
-  Lemma replay_remove a t g l1 l2 s0 s :
+  Lemma replay_remove_on a t g l1 l2 s0 s :
+    AllP (l1 ++ (a, t) :: l2) ->
     (forall b tb, In (b, tb) l2 -> M a b /\ tb <> t) ->
     yields (Σ := Σ) a t g ->
     Replay (l1 ++ (a, t) :: l2) s0 s ->
     exists s', Replay (l1 ++ l2) s0 s' /\ g s ≃ s'.
   Proof.
-    intros Hl2 Hy0 H; pose proof Hy0 as (z & z' & oz & Hz).
+    intros HPl Hl2 Hy0 H; pose proof Hy0 as (z & z' & oz & Hz).
+    apply allp_app in HPl as [_ HPl]; apply allp_cons in HPl as [Pa HPl2]; cbn in Pa.
     apply replay_app in H as (y & Hy & H2).
     inversion H2 as [|a' t' l' y' y1 g' o s2' Hr Hl]; subst.
-    pose proof (wb_witness a t (Hwb a t) y y1 g' o Hr) as Hw.
-    pose proof (HUI a t z y z' y1 g g' oz o Hz Hr) as Hgg.
-    assert (Hg : respects (Σ := Σ) g) by exact (wb_inv a t (Hwb a t) z z' g oz Hz).
+    pose proof (wb_witness a t (Hwb a t Pa) y y1 g' o Hr) as Hw.
+    pose proof (HUI a t z y z' y1 g g' oz o Pa Hz Hr) as Hgg.
+    assert (Hg : respects (Σ := Σ) g) by exact (wb_inv a t (Hwb a t Pa) z z' g oz Hz).
     assert (Hsh : forall b tb, In (b, tb) l2 ->
               forall w, After (M a) a t w -> shifted_ok (Σ := Σ) g (run b tb w) (run b tb (g w))).
     { intros b tb Hin w Hw'; destruct (Hl2 b tb Hin) as [Mb Ht].
@@ -153,38 +174,40 @@ Section Seq.
               forall w w' h o, After (M a) a t w -> run b tb w = Some (w', h, o) -> After (M a) a t w').
     { intros b tb Hin w w' h o' Hw' Hrun; destruct (Hl2 b tb Hin) as [Mb Ht].
       exact (af_step (M a) a t w b tb w' h o' Hw' Mb Ht Hrun). }
-    destruct (replay_shift (After (M a) a t) g l2 y1 s y Hg Hsh Hcl (af_run (M a) a t y y1 g' o Hr) Hl)
+    destruct (replay_shift_on (After (M a) a t) g l2 y1 s y HPl2 Hg Hsh Hcl (af_run (M a) a t y y1 g' o Hr) Hl)
       as (s' & Hs' & E).
     { transitivity (g' y1); [symmetry; exact Hw | symmetry; apply Hgg]. }
     exists s'; split; [apply replay_app; eauto | symmetry; exact E].
   Qed.
 
   (** ** Changing tokens *)
-  Lemma replay_tokens l l' s s1 :
-    map fst l = map fst l' -> Replay l s s1 ->
+  Lemma replay_tokens_on l l' s s1 :
+    AllP l -> map fst l = map fst l' -> Replay l s s1 ->
     forall x, s ≃ x -> exists x1, Replay l' x x1 /\ s1 ≃ x1.
   Proof.
-    intros E H; revert l' E; induction H as [s|a t l s s1 g o s2 Hr Hl IH]; intros l' E x Hx.
+    intros HPl E H; revert l' E HPl; induction H as [s|a t l s s1 g o s2 Hr Hl IH]; intros l' E HPl x Hx.
     - destruct l'; [|discriminate]; exists x; split; [constructor | exact Hx].
-    - destruct l' as [|[a' t'] l']; [discriminate|]; cbn in E; injection E as -> E.
-      pose proof (HTI a' t t' s) as Ht; rewrite Hr in Ht.
+    - destruct (allp_cons (a, t) l HPl) as [Pa HPl']; cbn in Pa.
+      destruct l' as [|[a' t'] l']; [discriminate|]; cbn in E; injection E as -> E.
+      pose proof (HTI a' t t' s Pa) as Ht; rewrite Hr in Ht.
       destruct (run a' t' s) as [[[s1' g1] o1]|] eqn:Hr'; [|contradiction].
       destruct Ht as [E1 _].
-      pose proof (wb_respects a' t' (Hwb a' t') s x Hx) as Hres; rewrite Hr' in Hres.
+      pose proof (wb_respects a' t' (Hwb a' t' Pa) s x Hx) as Hres; rewrite Hr' in Hres.
       destruct (run a' t' x) as [[[x1 h] o2]|] eqn:Hx1; cbn in Hres; [|contradiction].
       destruct Hres as [E2 _].
-      destruct (IH l' E x1) as (x2 & Hx2 & E3).
+      destruct (IH l' E HPl' x1) as (x2 & Hx2 & E3).
       { transitivity s1'; [exact E1 | exact E2]. }
       exists x2; split; [econstructor; eauto | exact E3].
   Qed.
 
   (** ** Moving operations past operations they meet *)
-  Lemma replay_swap a t b u l s s2 :
-    M a b -> t <> u ->
+  Lemma replay_swap_on a t b u l s s2 :
+    AllP ((a, t) :: (b, u) :: l) -> M a b -> t <> u ->
     Replay ((a, t) :: (b, u) :: l) s s2 ->
     exists s2', Replay ((b, u) :: (a, t) :: l) s s2' /\ s2 ≃ s2'.
   Proof.
-    intros Mab Htu H.
+    intros HPl Mab Htu H.
+    apply allp_cons in HPl as [_ HPl]; apply allp_cons in HPl as [_ HPl].
     inversion H as [|a1 t1 l1 s' s1 g o s3 Hr Hl]; subst.
     inversion Hl as [|b1 u1 l2 s1' s4 h o' s5 Hr' Hl']; subst.
     pose proof (HCom a b t u Mab Htu s) as Hc; unfold seq2 in Hc.
@@ -192,21 +215,26 @@ Section Seq.
     destruct (run b u s) as [[[x1 h1] ob]|] eqn:Hb; [|contradiction].
     destruct (run a t x1) as [[[x2 h2] oa]|] eqn:Ha; [|contradiction].
     destruct Hc as [E _].
-    destruct (replay_respects l s4 x2 s2 Hl' E) as (s2' & Hs2' & E').
+    destruct (replay_respects_on l s4 x2 s2 HPl Hl' E) as (s2' & Hs2' & E').
     exists s2'; split; [econstructor; [exact Hb | econstructor; [exact Ha | exact Hs2']] | exact E'].
   Qed.
 
-  Lemma move_front p y q s0 s :
+  Lemma move_front_on p y q s0 s :
+    AllP (p ++ y :: q) ->
     (forall z, In z p -> M (fst z) (fst y) /\ snd z <> snd y) ->
     Replay (p ++ y :: q) s0 s ->
     exists s', Replay (y :: p ++ q) s0 s' /\ s ≃ s'.
   Proof.
-    revert s0 s; induction p as [|z p IH]; intros s0 s Hp H; [exists s; split; [exact H | reflexivity]|].
+    revert s0 s; induction p as [|z p IH]; intros s0 s HPl Hp H; [exists s; split; [exact H | reflexivity]|].
     cbn in H; inversion H as [|a t l x x1 g o x2 Hr Hl]; subst.
-    destruct (IH x1 s (fun z' Hz => Hp z' (or_intror Hz)) Hl) as (s' & H' & E).
+    cbn [app] in HPl; destruct (allp_cons _ _ HPl) as [Pz HPl'].
+    destruct (IH x1 s HPl' (fun z' Hz => Hp z' (or_intror Hz)) Hl) as (s' & H' & E).
     destruct y as [b u].
     destruct (Hp (a, t) (or_introl eq_refl)) as [Mz Ht]; cbn in Mz, Ht.
-    destruct (replay_swap a t b u (p ++ q) s0 s' Mz Ht (rp_cons a t _ s0 x1 g o s' Hr H')) as (s'' & H'' & E').
+    assert (HPs : AllP ((a, t) :: (b, u) :: p ++ q)).
+    { intros w [<-|[<-|Hw]]; [exact Pz | apply HPl'; apply in_or_app; right; left; reflexivity|].
+      apply HPl'; apply in_app_iff in Hw as [Hw|Hw]; apply in_or_app; [left | right; right]; exact Hw. }
+    destruct (replay_swap_on a t b u (p ++ q) s0 s' HPs Mz Ht (rp_cons a t _ s0 x1 g o s' Hr H')) as (s'' & H'' & E').
     exists s''; split; [exact H'' | transitivity s'; assumption].
   Qed.
 
@@ -261,11 +289,11 @@ Section Seq.
     (** Two replays of the same operations that agree on each fiber's
         order end ≃: reordering a replay so that each fiber keeps its
         order. *)
-    Lemma replay_shuffle_ex l1 l2 s0 s1 :
-      Cross l1 -> (forall λ, flab λ l1 = flab λ l2) ->
+    Lemma replay_shuffle_ex_on l1 l2 s0 s1 :
+      AllP l1 -> Cross l1 -> (forall λ, flab λ l1 = flab λ l2) ->
       Replay l1 s0 s1 -> exists s2, Replay l2 s0 s2 /\ s1 ≃ s2.
     Proof.
-      revert l1 s0 s1; induction l2 as [|[a t] r IH]; intros l1 s0 s1 Cr Ef H1.
+      revert l1 s0 s1; induction l2 as [|[a t] r IH]; intros l1 s0 s1 HPl Cr Ef H1.
       - rewrite (flab_nil_all l1 Ef) in H1; inversion H1; subst.
         exists s1; split; [constructor | reflexivity].
       - set (λ := lab t).
@@ -279,7 +307,7 @@ Section Seq.
           - apply Cr; [apply in_or_app; left; exact Hz | apply in_or_app; right; left; reflexivity|].
             exact (Hpl z Hz).
           - intros Et; apply (Hpl z Hz); unfold λ; rewrite Et; reflexivity. }
-        destruct (move_front p (a, t) q s0 s1 Hmv H1) as (s1' & H1' & E1).
+        destruct (move_front_on p (a, t) q s0 s1 HPl Hmv H1) as (s1' & H1' & E1).
         inversion H1' as [|a1 t1 l x x1 g o x2 Hr Hl]; subst.
         assert (Ef' : forall μ, flab μ (p ++ q) = flab μ r).
         { intros μ; rewrite flab_app.
@@ -291,17 +319,20 @@ Section Seq.
         assert (Cr' : Cross (p ++ q)).
         { intros x y Hx Hy; apply Cr; apply in_app_iff in Hx as [Hx|Hx]; apply in_app_iff in Hy as [Hy|Hy];
             apply in_app_iff; auto; right; right; assumption. }
-        destruct (IH (p ++ q) x1 s1' Cr' Ef' Hl) as (s2 & H2 & E2).
+        assert (HPl' : AllP (p ++ q)).
+        { refine (allp_incl _ _ _ HPl); intros w Hw.
+          apply in_app_iff in Hw as [Hw|Hw]; apply in_or_app; [left | right; right]; exact Hw. }
+        destruct (IH (p ++ q) x1 s1' HPl' Cr' Ef' Hl) as (s2 & H2 & E2).
         exists s2; split; [econstructor; eauto | transitivity s1'; assumption].
     Qed.
 
-    Lemma replay_shuffle l1 l2 s0 s0' s1 s2 :
-      s0 ≃ s0' -> Cross l1 -> (forall λ, flab λ l1 = flab λ l2) ->
+    Lemma replay_shuffle_on l1 l2 s0 s0' s1 s2 :
+      AllP l1 -> AllP l2 -> s0 ≃ s0' -> Cross l1 -> (forall λ, flab λ l1 = flab λ l2) ->
       Replay l1 s0 s1 -> Replay l2 s0' s2 -> s1 ≃ s2.
     Proof.
-      intros E0 Cr Ef H1 H2.
-      destruct (replay_shuffle_ex l1 l2 s0 s1 Cr Ef H1) as (s3 & H3 & E13).
-      destruct (replay_respects l2 s0 s0' s3 H3 E0) as (s4 & H4 & E34).
+      intros HP1 HP2 E0 Cr Ef H1 H2.
+      destruct (replay_shuffle_ex_on l1 l2 s0 s1 HP1 Cr Ef H1) as (s3 & H3 & E13).
+      destruct (replay_respects_on l2 s0 s0' s3 HP2 H3 E0) as (s4 & H4 & E34).
       pose proof (replay_det l2 s0' s4 s2 H4 H2) as E42.
       transitivity s3; [exact E13|]; transitivity s4; assumption.
     Qed.
@@ -342,15 +373,19 @@ Section Seq.
         (forall x y, In x B -> In y (concat bs') -> M (fst x) (fst y) /\ snd x <> snd y) /\ CrossB bs'
     end.
 
-  Lemma swap_blocks B1 B2 r s0 s :
+  Lemma swap_blocks_on B1 B2 r s0 s :
+    AllP (B1 ++ B2 ++ r) ->
     (forall x y, In x B1 -> In y B2 -> M (fst x) (fst y) /\ snd x <> snd y) ->
     Replay (B1 ++ B2 ++ r) s0 s -> exists s', Replay (B2 ++ B1 ++ r) s0 s' /\ s ≃ s'.
   Proof.
-    revert s0 s; induction B2 as [|y B2 IH]; intros s0 s HB H; [exists s; split; [exact H | reflexivity]|].
+    revert s0 s; induction B2 as [|y B2 IH]; intros s0 s HPl HB H; [exists s; split; [exact H | reflexivity]|].
     cbn in H.
-    destruct (move_front B1 y (B2 ++ r) s0 s (fun z Hz => HB z y Hz (or_introl eq_refl)) H) as (s' & H' & E).
+    destruct (move_front_on B1 y (B2 ++ r) s0 s HPl (fun z Hz => HB z y Hz (or_introl eq_refl)) H) as (s' & H' & E).
     inversion H' as [|a t l x x1 g o x2 Hr Hl]; subst.
-    destruct (IH x1 s' (fun x0 y0 Hx Hy => HB x0 y0 Hx (or_intror Hy)) Hl) as (s'' & H'' & E').
+    assert (HPl' : AllP (B1 ++ B2 ++ r)).
+    { refine (allp_incl _ _ _ HPl); intros w Hw.
+      apply in_app_iff in Hw as [Hw|Hw]; apply in_or_app; [left; exact Hw | right; right; exact Hw]. }
+    destruct (IH x1 s' HPl' (fun x0 y0 Hx Hy => HB x0 y0 Hx (or_intror Hy)) Hl) as (s'' & H'' & E').
     exists s''; split; [econstructor; eauto | transitivity s'; assumption].
   Qed.
 
@@ -373,21 +408,24 @@ Section Seq.
       + intros x y Hx Hy; exact (H1 x y Hx (in_or_app _ _ _ (or_intror Hy))).
   Qed.
 
-  Lemma replay_blocks_perm bs bs' s0 s :
-    Permutation bs bs' -> CrossB bs -> Replay (concat bs) s0 s ->
+  Lemma replay_blocks_perm_on bs bs' s0 s :
+    AllP (concat bs) -> Permutation bs bs' -> CrossB bs -> Replay (concat bs) s0 s ->
     exists s', Replay (concat bs') s0 s' /\ s ≃ s'.
   Proof.
-    intros P; revert s0 s; induction P as [|B l l' P IH|B1 B2 l|l l' l'' P1 IH1 P2 IH2];
-      intros s0 s C H; cbn in *.
+    intros HPl Pm; revert s0 s HPl; induction Pm as [|B l l' Pm IH|B1 B2 l|l l' l'' P1 IH1 P2 IH2];
+      intros s0 s HPl C H; cbn in *.
     - exists s; split; [exact H | reflexivity].
     - apply replay_app in H as (s1 & H1 & H2).
-      destruct (IH s1 s (proj2 C) H2) as (s' & H' & E).
+      apply allp_app in HPl as [_ HPl].
+      destruct (IH s1 s HPl (proj2 C) H2) as (s' & H' & E).
       exists s'; split; [apply replay_app; eauto | exact E].
     - destruct C as [H1 _].
-      apply (swap_blocks B2 B1 (concat l) s0 s); [|exact H].
+      apply (swap_blocks_on B2 B1 (concat l) s0 s HPl); [|exact H].
       intros x y Hx Hy; exact (H1 x y Hx (in_or_app _ _ _ (or_introl Hy))).
-    - destruct (IH1 s0 s C H) as (s1 & H1 & E1).
-      destruct (IH2 s0 s1 (crossb_perm l l' P1 C) H1) as (s2 & H2 & E2).
+    - destruct (IH1 s0 s HPl C H) as (s1 & H1 & E1).
+      assert (HPl' : AllP (concat l')).
+      { apply (allp_incl _ _ (fun w Hw => in_concat_perm l' l w (Permutation_sym P1) Hw) HPl). }
+      destruct (IH2 s0 s1 HPl' (crossb_perm l l' P1 C) H1) as (s2 & H2 & E2).
       exists s2; split; [exact H2 | transitivity s1; assumption].
   Qed.
 
@@ -410,18 +448,20 @@ Section Seq.
   (** Two replays made of the same blocks of operations, in any order of
       blocks and under any tokens, end ≃, when operations of different
       blocks meet. *)
-  Lemma replay_blocks bs1 bs2 s0 s1 s2 :
-    CrossB bs1 ->
+  Lemma replay_blocks_on bs1 bs2 s0 s1 s2 :
+    AllP (concat bs1) -> CrossB bs1 ->
     Permutation (filter nonnil (map (map fst) bs1)) (filter nonnil (map (map fst) bs2)) ->
     Replay (concat bs1) s0 s1 -> Replay (concat bs2) s0 s2 -> s1 ≃ s2.
   Proof.
-    intros C P H1 H2.
-    rewrite <- concat_nonnil in H1, H2; rewrite <- !map_nonnil in P.
-    apply Permutation_sym in P.
-    destruct (Permutation_map_inv _ _ P) as (bs3 & E3 & P3).
-    destruct (replay_blocks_perm _ bs3 s0 s1 P3 (crossb_filter bs1 C) H1) as (s3 & H3 & E13).
+    intros HPl C Pm H1 H2.
+    rewrite <- concat_nonnil in H1, H2, HPl; rewrite <- !map_nonnil in Pm.
+    apply Permutation_sym in Pm.
+    destruct (Permutation_map_inv _ _ Pm) as (bs3 & E3 & P3).
+    destruct (replay_blocks_perm_on _ bs3 s0 s1 HPl P3 (crossb_filter bs1 C) H1) as (s3 & H3 & E13).
+    assert (HP3 : AllP (concat bs3)).
+    { apply (allp_incl _ _ (fun w Hw => in_concat_perm bs3 _ w (Permutation_sym P3) Hw) HPl). }
     assert (Ef : map fst (concat bs3) = map fst (concat (filter nonnil bs2))) by (rewrite !concat_map, <- E3; reflexivity).
-    destruct (replay_tokens _ _ s0 s3 Ef H3 s0 (reflexivity _)) as (s4 & H4 & E34).
+    destruct (replay_tokens_on _ _ s0 s3 HP3 Ef H3 s0 (reflexivity _)) as (s4 & H4 & E34).
     pose proof (replay_det _ s0 s4 s2 H4 H2) as E42.
     transitivity s3; [exact E13|]; transitivity s4; assumption.
   Qed.
@@ -445,6 +485,131 @@ Section Seq.
       exists y, gy; rewrite Eo; reflexivity.
   Qed.
 End Seq.
+
+(** ** The global forms
+
+    Each lemma above, for hypotheses asked of every operation: the
+    names callers used before the hypotheses were relativized. *)
+Lemma wb_all {Σ : Service} (Ok : Op Σ -> Prop) :
+  (forall a t, WellBehaved (Σ := Σ) a t) -> forall a t, Ok a -> WellBehaved (Σ := Σ) a t.
+Proof. intros H a t _; exact (H a t). Qed.
+Arguments wb_all {Σ} Ok & _ _ _ _.
+
+Lemma ui_all {Σ : Service} (Ok : Op Σ -> Prop) :
+  (forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
+    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2) ->
+  forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
+    Ok a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+Proof. intros H a t s1 s2 s1' s2' g1 g2 o1 o2 _; exact (H a t s1 s2 s1' s2' g1 g2 o1 o2). Qed.
+Arguments ui_all {Σ} Ok & _ _ _ _ _ _ _ _ _ _ _ _.
+
+Lemma ti_all {Σ : Service} (Ok : Op Σ -> Prop) :
+  (forall (a : Op Σ) (t t' : nat) (s : St Σ),
+    match run a t s, run a t' s with
+    | None, None => True
+    | Some (s1, _, o1), Some (s2, _, o2) => s1 ≃ s2 /\ o1 = o2
+    | _, _ => False
+    end) ->
+  forall (a : Op Σ) (t t' : nat) (s : St Σ), Ok a ->
+    match run a t s, run a t' s with
+    | None, None => True
+    | Some (s1, _, o1), Some (s2, _, o2) => s1 ≃ s2 /\ o1 = o2
+    | _, _ => False
+    end.
+Proof. intros H a t t' s _; exact (H a t t' s). Qed.
+Arguments ti_all {Σ} Ok & _ _ _ _ _ _.
+
+Lemma allp_true {Σ : Service} l : AllP (Σ := Σ) (fun _ => True) l.
+Proof. intros x _; exact I. Qed.
+
+Section SeqAll.
+  Context {Σ : Service}.
+  Local Notation S := (St Σ).
+  Local Notation Item := (Op Σ * nat)%type.
+
+  Variable M : Op Σ -> Op Σ -> Prop.
+  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
+    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) ->
+    fun_eq (Σ := Σ) g1 g2.
+  Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
+    match run a t s, run a t' s with
+    | None, None => True
+    | Some (s1, _, o1), Some (s2, _, o2) => s1 ≃ s2 /\ o1 = o2
+    | _, _ => False
+    end.
+  Hypothesis HMs : forall a b, M a b -> M b a.
+  Hypothesis HRI : forall (a b : Op Σ) (ta tb : nat) (g : S -> S), M a b -> ta <> tb ->
+    yields (Σ := Σ) a ta g ->
+    forall x, After (M a) a ta x -> shifted_ok (Σ := Σ) g (run b tb x) (run b tb (g x)).
+  Hypothesis HCom : forall (a b : Op Σ) (ta tb : nat), M a b -> ta <> tb ->
+    Commute (Σ := Σ) a ta b tb.
+
+  Lemma replay_respects (l : list Item) (s x s' : S) :
+    Replay l s s' -> s ≃ x -> exists x', Replay l x x' /\ s' ≃ x'.
+  Proof. intros H E; exact (replay_respects_on (fun _ => True) (wb_all _ Hwb) l s x s' (allp_true _) H E). Qed.
+
+  Lemma replay_shift (P : S -> Prop) (g : S -> S) (l : list Item) (x s y : S) :
+    respects (Σ := Σ) g ->
+    (forall b tb, In (b, tb) l -> forall z, P z -> shifted_ok (Σ := Σ) g (run b tb z) (run b tb (g z))) ->
+    (forall b tb, In (b, tb) l -> forall z z' h o, P z -> run b tb z = Some (z', h, o) -> P z') ->
+    P x -> Replay l x s -> y ≃ g x -> exists s', Replay l y s' /\ s' ≃ g s.
+  Proof. exact (fun Hg Hsh Hcl HP H E => replay_shift_on (fun _ => True) (wb_all _ Hwb) P g l x s y (allp_true _) Hg Hsh Hcl HP H E). Qed.
+
+  Lemma replay_remove (a : Op Σ) t g (l1 l2 : list Item) (s0 s : S) :
+    (forall b tb, In (b, tb) l2 -> M a b /\ tb <> t) ->
+    yields (Σ := Σ) a t g ->
+    Replay (l1 ++ (a, t) :: l2) s0 s ->
+    exists s', Replay (l1 ++ l2) s0 s' /\ g s ≃ s'.
+  Proof. exact (replay_remove_on M (fun _ => True) (wb_all _ Hwb) (ui_all _ HUI) HRI a t g l1 l2 s0 s (allp_true _)). Qed.
+
+  Lemma replay_tokens (l l' : list Item) (s s1 : S) :
+    map fst l = map fst l' -> Replay l s s1 ->
+    forall x, s ≃ x -> exists x1, Replay l' x x1 /\ s1 ≃ x1.
+  Proof. exact (replay_tokens_on (fun _ => True) (wb_all _ Hwb) (ti_all _ HTI) l l' s s1 (allp_true _)). Qed.
+
+  Lemma replay_swap (a : Op Σ) t b u (l : list Item) (s s2 : S) :
+    M a b -> t <> u ->
+    Replay ((a, t) :: (b, u) :: l) s s2 ->
+    exists s2', Replay ((b, u) :: (a, t) :: l) s s2' /\ s2 ≃ s2'.
+  Proof. exact (replay_swap_on M (fun _ => True) (wb_all _ Hwb) HCom a t b u l s s2 (allp_true _)). Qed.
+
+  Lemma move_front (p : list Item) y q (s0 s : S) :
+    (forall z, In z p -> M (fst z) (fst y) /\ snd z <> snd y) ->
+    Replay (p ++ y :: q) s0 s ->
+    exists s', Replay (y :: p ++ q) s0 s' /\ s ≃ s'.
+  Proof. exact (move_front_on M (fun _ => True) (wb_all _ Hwb) HCom p y q s0 s (allp_true _)). Qed.
+
+  Section ShuffleAll.
+    Context {L : Type} (L_eq_dec : forall x y : L, {x = y} + {x <> y}) (lab : nat -> L).
+
+    Lemma replay_shuffle_ex (l1 l2 : list Item) (s0 s1 : S) :
+      Cross M lab l1 -> (forall λ, flab L_eq_dec lab λ l1 = flab L_eq_dec lab λ l2) ->
+      Replay l1 s0 s1 -> exists s2, Replay l2 s0 s2 /\ s1 ≃ s2.
+    Proof. exact (replay_shuffle_ex_on M (fun _ => True) (wb_all _ Hwb) HCom L_eq_dec lab l1 l2 s0 s1 (allp_true _)). Qed.
+
+    Lemma replay_shuffle (l1 l2 : list Item) (s0 s0' s1 s2 : S) :
+      s0 ≃ s0' -> Cross M lab l1 -> (forall λ, flab L_eq_dec lab λ l1 = flab L_eq_dec lab λ l2) ->
+      Replay l1 s0 s1 -> Replay l2 s0' s2 -> s1 ≃ s2.
+    Proof. exact (replay_shuffle_on M (fun _ => True) (wb_all _ Hwb) HCom L_eq_dec lab l1 l2 s0 s0' s1 s2 (allp_true _) (allp_true _)). Qed.
+  End ShuffleAll.
+
+  Lemma swap_blocks (B1 B2 r : list Item) (s0 s : S) :
+    (forall x y, In x B1 -> In y B2 -> M (fst x) (fst y) /\ snd x <> snd y) ->
+    Replay (B1 ++ B2 ++ r) s0 s -> exists s', Replay (B2 ++ B1 ++ r) s0 s' /\ s ≃ s'.
+  Proof. exact (swap_blocks_on M (fun _ => True) (wb_all _ Hwb) HCom B1 B2 r s0 s (allp_true _)). Qed.
+
+  Lemma replay_blocks_perm (bs bs' : list (list Item)) (s0 s : S) :
+    Permutation bs bs' -> CrossB M bs -> Replay (concat bs) s0 s ->
+    exists s', Replay (concat bs') s0 s' /\ s ≃ s'.
+  Proof. exact (replay_blocks_perm_on M (fun _ => True) (wb_all _ Hwb) HMs HCom bs bs' s0 s (allp_true _)). Qed.
+
+  Lemma replay_blocks (bs1 bs2 : list (list Item)) (s0 s1 s2 : S) :
+    CrossB M bs1 ->
+    Permutation (filter nonnil (map (map fst) bs1)) (filter nonnil (map (map fst) bs2)) ->
+    Replay (concat bs1) s0 s1 -> Replay (concat bs2) s0 s2 -> s1 ≃ s2.
+  Proof. exact (replay_blocks_on M (fun _ => True) (wb_all _ Hwb) (ti_all _ HTI) HMs HCom bs1 bs2 s0 s1 s2 (allp_true _)). Qed.
+End SeqAll.
 
 (** The hypothesis [HRI] above asks less than [RevertIndep]. *)
 Lemma revert_indep_after {Σ : Service} (G : Op Σ -> Prop) a ta b tb g :

@@ -118,6 +118,19 @@ Section Recovery.
     destruct (K_eq_dec k k); [cbn in H; discriminate | contradiction].
   Qed.
 
+  (** An operation some component's body may perform. The service
+      hypotheses of the confluence proof are asked of these only. *)
+  Definition OpUsed (a : Op Σ) : Prop := exists c k, OpAt k a (cbody c).
+
+  Lemma opat_used c k a : OpAt k a (cbody c) -> OpUsed a.
+  Proof. intros H; exists c, k; exact H. Qed.
+
+  Lemma copair_used_l k a b : CoPair k a b -> OpUsed a.
+  Proof. intros (c & _ & H & _); exists c, k; exact H. Qed.
+
+  Lemma copair_used_r k a b : CoPair k a b -> OpUsed b.
+  Proof. intros (_ & c & _ & H & _); exists c, k; exact H. Qed.
+
   Lemma CoPair_sym k a b : CoPair k a b -> CoPair k b a.
   Proof.
     intros (c & c' & H1 & H2 & H3); exists c', c; split; [exact H2|]; split; [exact H1|].

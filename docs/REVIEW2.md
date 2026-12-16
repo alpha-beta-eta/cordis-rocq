@@ -76,7 +76,7 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
 | R2 | `ReachCost.reach_L3_bound` | 夸大，文档已改 | 界随整张表的秩上界增长（每高一层平方一次），不是"与其余部分无关" |
 | U1 | `Unified.Contract` | 前提偏强，已改（拆开前提） | 同一个 G 要两档规格；只满足一档的服务上统一定理什么也不说 |
 | I1 | `FailAbsent.v` | 前提偏强，已改（局部版本 `FailLoc.v`） | 要整张表有秩、每个 Active fiber 都完整提供；一个无关插件违规，F 就用不上 |
-| I5 | `ClosureProj` 服务状态部分 | 前提偏强，文档已改（未拆，见第 4 节） | `UniformInv`、`TokIrr` 对全部操作量化，U 外才用的服务也要满足 |
+| I5 | `ClosureProj` 服务状态部分 | 前提偏强，已改（见第 4 节） | `UniformInv`、`TokIrr` 对全部操作量化，U 外才用的服务也要满足 |
 | I7 | `Summary.summary_clean` | 前提偏强，已改（`summary_clean0`） | 结论只需可达、静止与秩，`ConfHyps` 等多余；PROMISES 的对照不对 |
 | X3 | keys 的组合 `*Live` | 前提偏强，文档已改 | 秩仍按原始名字算，K3 的限制原样存在，文档未写明 |
 | S6 | `Migrate` 的 `HμA` | 前提偏强（轻），文档已改 | 对服务的每个操作都要求，不只在途代码用到的 |
@@ -161,7 +161,8 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
   U 的 fiber 落定且提供它声明的键，后者由 U 上的 `TotalProv` 在可达状态上给出，`failok_run`）。U 的 fiber 可以失败，U 外不要求任何东西。
   全局版本是 U 取全体的特例（`failok_global`）。`Examples/FailLocEx.v` 用 `checks/iso/F1.v` 的表：`CInv0` 不成立、全局秩不存在，
   取 U 为无辜组件时 `fail_absent_loc` 给出它与不装失败组件的执行活跃与否一致（`innocent_agrees`）。全部 Closed。
-- **I5 没有拆。** `ClosureProj` 的 `WellBehaved`、`UniformInv`、`TokIrr` 直接交给核心合流证明（`pinv_step`、`final_agree`，经 `ServiceSeq`、
-  `StateConf`、`SpawnConf`、`Episode` 等约二十个文件），那里对服务的所有操作陈述。收窄到 U 的组件会做的操作，要么在这些证明里带一条
-  "日志与加载中的程序里的操作都来自 U 的组件"的不变式，要么构造只含 U 操作的服务并在两个状态类型之间转换，两条路都是独立的一项工作。
-  文档里已写明这三条对全部操作要求。
+- **I5（2026-12-16）。** `ClosureProj` 的 `WellBehaved`、`UniformInv`、`TokIrr` 只对 U 的组件体里出现的操作要求（`OpU`）。
+  核心合流证明（`StateInv` 到 `ProjEpisode`、`ReactConf`）的这三条前提改为只对某个组件体里出现的操作（`Recovery.OpUsed`）：
+  `ServiceSeq` 的重放引理带一个操作谓词（`_on` 版本，旧名字保留为全体操作的特例），挂起列表、fiber 的块里的操作来自组件体
+  （`StateInv.pend_used`、`StateConf.blocks_used`），轨迹停在组件体内（`Episode.tr_sub`）。原来对全体操作给出前提的调用处
+  用 `wb_all`、`ui_all`、`ti_all` 转换，结论不变。全部 Closed。
