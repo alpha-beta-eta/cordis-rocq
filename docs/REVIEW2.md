@@ -1,0 +1,124 @@
+# 形式化审查，第二轮
+
+2026-12-16，针对提交 `dde98c0`。范围是第一轮（[REVIEW.md](REVIEW.md)，2026-12-02，提交 `0847a9a`）以后新增或改动的定理：
+`theories/`、`theories/Ext/`、`theories/Services/`、`errors/`、`keys/` 下 133 个 `.v` 文件，约 4.3 万行。
+问题与第一轮相同：不问能不能编译，而问每条定理的陈述是不是文档说的那样，前提有没有让它比文档说的弱，有没有空真，结论是否平凡。
+
+方法也与第一轮相同：用 `coqc` 在临时文件里 `About`、`Print Assumptions` 每条主定理，对照 README、ROUTES、LEDGER、PROMISES、CONTRACT、
+DIGEST、LOCALITY、PROPERTIES 等文档的每一处描述；对可疑的前提写小证明，或者算一次具体执行。**[已验]** 表示用 coqc 检查过，
+**[推断]** 表示读代码得出、没有机械检查。严重程度沿用第一轮的四档：**错误**（含空真）、**夸大**、**前提偏强**、**文档不一致**。
+
+按主题分五组审查，各组的详细报告在 [review2/](review2/) 下，检查用的 `.v` 文件在 [review2/checks/](review2/checks/) 下
+（在仓库根目录用 `coqc -Q theories Cordis <文件>` 复现；errors/ 下的另加 `-Q errors/theories CordisErr`，keys/ 下再加
+`-Q keys/theories CordisKeys`）。`Unified.v` 一节由汇总者自己审。本轮没有改动任何 `.v` 文件和文档，只列提议，由作者决定。
+
+## 总结
+
+**没有一条主定理空真，也没有前提互相矛盾。** 第一轮 N1 那样的问题这一轮没有出现。N1、N2 的修正经核对确实有效：
+`Ext/NestedEx.v` 的 `ex_complete` 把 `nested_complete` 用到一个深度 2、两步对账的真实执行上，全部前提由实例给出（X7 节）。
+`Contract` 本身也非空（U2）。所有主定理的 `Print Assumptions` 都是 Closed。
+
+问题集中在三类：
+
+1. **文档把论证写成了定理。** 最重的几条都属于这一类：`GlitchCut` 没有构造出串行次序（G3）；`emit_exact` 只是关于标签列表的陈述，发出本身可能卡住（G1）；
+   P2s 的"已提交的快照"只对版本号成立，在值上不成立（G2）；Live-loc 第 3 层把 U 与外部之间的边全部排除了（I3）；
+   `Reconfigure.v` 的"世界"不在陈述里（X1）；"L1 的范围是紧的"（R1）。
+2. **打包的前提把对整个服务、整张表的要求带进了本来不需要它的结论。** 涉及 `Unified.Contract`（U1）、F 的全局秩与完整提供（I1）、
+   C-loc 服务状态部分的服务前提（I5）、L3 数值界里的全局秩上界（R2）、迁移的 `HμA`（S6）。
+3. **结论平凡，或者缺非空的实例。** 平凡的有 FIFO 就是计数器单调（G4）、P2c 就是 `wf_view`（G5）。缺实例的有：`SubstCounter` 合流那一半空真，
+   `confluence_back` 在仓库里没有不空真的实例（S1）；keys 的 `*Live.v` 没有任何实例（X 组"Live 版本"一段）。
+
+另有一条构建状态问题：工作区里 errors/、keys/ 的 `.vo` 早于核心最近的改动，加载时报 "inconsistent assumptions"（X8）。
+对当前核心重编后全部通过（本轮已在工作区重编）。
+
+## 1. `Unified.v`
+
+### U1. `Contract` 用同一个 G 要两档服务规格：前提偏强 [已验]
+
+- 文档：LEDGER.md 第 6 节末"统一陈述把这张表收成一条定理：前提只有一个 `Contract`"；README 第 146、233 行。
+- 实际：`Contract` 要 `Revertible Σ G`、`ConfHyps Σ G`，G 是同一个。这两档都只是对服务的要求，与组件表无关，而
+  `Services/Tiers.v` 自己写着"两档互不蕴含"。所以只满足一档的服务上，不论组件表是什么，`Contract` 都不成立，统一定理
+  一条结论也给不出，包括 LEDGER 第 6 节表里不要任何前提的安全性、L1、无毛刺和可替换性。
+- 证据：`checks/unified/StoreVacuous.v`。变量存储上 `~ Unified.Contract VS prog G Kb rank Rb` 对任何 `C`、`prog`、`G` 成立，
+  空表也一样；而空表满足恢复档（`Revertible` 加 `Covers`）。
+- 提议：把 `unified` 改成每个条款带自己的前提（安全无前提；活性、L1、L4、Fresh 要 `Obligations`；恢复要 `Revertible G1` 加
+  `Covers G1`；合流要 `ConfHyps G2` 加 `Covers G2`、`Obligations`、`TotalProv`；隔离只要秩与 U 上的 `TotalProv`），
+  `Contract` 留作推论。至少应在 LEDGER 写明：只满足一档的服务不在统一陈述之内。
+
+### U2. `Contract` 与 `OneInput` 都可以满足：无问题 [已验]
+
+`checks/unified/UnifiedEx.v` 给出 Registry 上的两组件表（提供者提供键 0；依赖者依赖键 0、注册一个名字、私有地提供键 1），证明它满足
+`Contract`（G 取 `Tiers.reg_tier`），并且这张表从 `init` 跑九步以后两个 fiber 都是 Active；在这个状态上，处置提供者满足 `OneInput`。
+两条引理都是 Closed。所以 `unified` 的前提不空，L1、L4、Fresh 的条款在非平凡状态上有内容。
+
+### U3. `Covers` 也把组件和它自己配对：说明 [推断，读定义]
+
+`CoPair` 允许 `c = c'`，条件只是两者的提供集合不相交，而不提供任何键的组件与自己总是不相交。所以不提供键的组件做的每个操作，都要与
+它自己的操作在 G 里相关；比如在 `reg_tier` 下，一个注册名字却不提供键的组件违反 `Covers`。这是对的（同一组件的两个实例可以并存），
+U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这一点，插件作者很容易在这里卡住。
+
+另外 README 第 233 行说统一陈述含 P2s，其实只收了事务粒度的 `episode_serial`，见 G7。
+
+## 2. 全部发现
+
+详细的论证、文档原话（带行号）与证据在各组报告里。
+
+| 编号 | 位置 | 严重程度 | 一句话 |
+|---|---|---|---|
+| S1 | `Examples/SubstCounter.bare_conclusions` | **错误（空真）** | 合流那一半的前提 `ConfHyps Counters Gs` 对任何 `Gs` 为假；`confluence_back` 没有不空真的实例 |
+| G1 | `Events.emit_exact` | 夸大 | "每条登记恰好收到一次"只对标签列表成立；反应者被处置后仍是 Active，发出在可达状态卡住 |
+| G2 | `GlitchSerial.episode_serial` | 夸大 | "已提交的快照"只对 pid 成立，值上可以读到后来失败的 fiber 的未提交写 |
+| G3 | `GlitchCut.v` | 夸大 | 串行次序、"episode 看到前缀"没有定义也没有定理，只有逐个输入的切换引理 |
+| I3 | `LiveLoc` 第 3 层 | 夸大 | 前提合起来排除了 U 与外部之间的一切依赖边和 spawn 边，U 是孤立子系统 |
+| X1 | `errors/Reconfigure.v` | 夸大 | `chg`、`rep` 是自由参数，与世界、回答无关；另要两边 `NoFailed` |
+| S2 | `Subst.subst_midrun` | 夸大 | 对 R、O 没有观察性条件；取全关系时公共键上两边状态可以不同 |
+| R1 | DIGEST、LOCALITY 论 L5 | 夸大 | 只证了实际波及集里原本 Active 的 fiber 必动，且只对重启；L1 的静态波及集不紧 |
+| R2 | `ReachCost.reach_L3_bound` | 夸大 | 界随整张表的秩上界增长（每高一层平方一次），不是"与其余部分无关" |
+| U1 | `Unified.Contract` | 前提偏强 | 同一个 G 要两档规格；只满足一档的服务上统一定理什么也不说 |
+| I1 | `FailAbsent.v` | 前提偏强 | 要整张表有秩、每个 Active fiber 都完整提供；一个无关插件违规，F 就用不上 |
+| I5 | `ClosureProj` 服务状态部分 | 前提偏强 | `UniformInv`、`TokIrr` 对全部操作量化，U 外才用的服务也要满足 |
+| I7 | `Summary.summary_clean` | 前提偏强 | 结论只需可达、静止与秩，`ConfHyps` 等多余；PROMISES 的对照不对 |
+| X3 | keys 的组合 `*Live` | 前提偏强 | 秩仍按原始名字算，K3 的限制原样存在，文档未写明 |
+| S6 | `Migrate` 的 `HμA` | 前提偏强（轻） | 对服务的每个操作都要求，不只在途代码用到的 |
+| G4 | `EventsOrder.emit_fifo` | 夸大（结论平凡） | "先进先出"就是计数器单调 |
+| G5 | `Glitch` P2c | 夸大（轻） | 闭包不起作用，P2c 就是 `wf_view` |
+| S3 | `SubstSkip.TraceR` | 夸大 | 丢掉的是全部 `L-Step`、`L-Undo`，不只是被跳过的 |
+| S4 | `Ext/Reload.upgrade_rollback` | 夸大（轻） | 被拒绝的升级在编译期就丢掉了，没有"尝试再回滚" |
+| I2 | PROMISES:72 | 夸大 | F 只比较是否 Active，不比较绑定与服务状态 |
+| I4 | `LiveLoc` 第 1、2 层 | 文档不一致 | 第 1 层只说有限、没有界；第 2 层要 `Pacc` |
+| I6 | `RecoveryLoc.summary_recovery_loc` | 文档不一致 | 要求 n 终态仍在，不含已移除 |
+| I8 | checker/link README | 文档不一致 | "27 个增量通过"实际只查了秩与冲突 |
+| I9 | OpenWorld、LOCALITY | 文档不一致（轻） | 根的冲突插入是构造不出，不是被 `NoFailed` 排除 |
+| I10 | `Locality.v` 头注释 | 文档不一致（轻） | 仍说绑定要靠 `static_assembly` |
+| I11 | PROMISES:20 | 夸大（轻） | 引的是静态预测的引理，搬到状态上要落定、无失败、全局秩 |
+| R3 | `ReachFiber` | 文档不一致 | 要求 fiber 在执行开始时已分配，README 写成对所有 fiber |
+| R4 | `ReachRank` 等 | 文档不一致 | 漏写"组件体不 spawn" |
+| R5 | LOCALITY:149 | 夸大 [推断] | `twice_rank` 同时违反两条前提，不能说明各自必要 |
+| R6 | LOCALITY:155 | 无问题 | "两个反例都不耐心"成立，建议补进 `ReachPatient.v` |
+| G6 | PROPERTIES:254 | 文档不一致（轻） | "ReachTwice 是 Fresh 的反例"成立但未写成定理 |
+| G7 | README:233 | 文档不一致（轻） | 统一陈述只含事务粒度的 P2s |
+| S5 | LEDGER、PROMISES、DIGEST | 文档不一致 | "数据只经更新写入"是建模选择，不是执行条件 |
+| X2 | `Ext/GHygiene.v`、EDSL.md | 文档不一致 | `GuardsOwn` 不是任何汇总定理的前提 |
+| X4 | keys/README | 文档不一致 | 文件表漏五行，一处引用指错 |
+| X5 | `Ext/Each.v` | 夸大（轻） | 按组件认成员，`h` 不单射时两实例共用一个子 fiber |
+| X6 | `Services/ContribGuard.v` 注释 | 夸大（注释） | 坏节点的刻画只证了一个方向 |
+| X7 | `Ext/Nested.v` | 无问题 | N1、N2 已修好；`gprovs` 被迫为空，参数多余 |
+| X8 | errors/、keys/ 的 `.vo` | 构建状态 | 早于核心的改动；重编后全部通过 |
+| U2 | `Unified.Contract` | 无问题 | 前提非空，有具体实例 |
+| U3 | `Covers` | 说明 | 组件与自己配对，不提供键的组件操作受限 |
+
+各组报告：[Reach 系列](review2/reach.md)（R）、[隔离、单调性与恢复](review2/iso.md)（I）、
+[无毛刺、反应与事件](review2/glitch.md)（G）、[可替换性、迁移与重载](review2/subst.md)（S）、
+[errors/、keys/、Ext、Services](review2/ext.md)（X）。每份报告末尾列了逐条核对过、没有问题的定理；X 组还列了没有看的文件
+（errors/ 里改动过的旧文件、Ext 与 Services 里的小改动、keys 的部分前提），那些留待下一轮。
+
+## 3. 建议的处理顺序
+
+1. **S1**：唯一的空真。换一个满足 `ConfHyps` 的服务（例如监听器服务）重做 `SubstCounter` 的合流一半，让 `confluence_back` 有一个不空真的实例；
+   同时补一条 `~ ConfHyps Counters Gs`。
+2. **G1**：这是唯一可能牵涉演算本身的一条。`deliver` 只查 `is_active`，没查 `disposed`，这是建模疏漏。改 `deliver`，再补一条"发出能走完"的定理；
+   或者至少把文档改成对标签列表的陈述。
+3. **G3、G2、I3、X1、R1、R2**：改文档，把它们写成定理实际说的内容；G3 的串行次序如果要保留成结论，需要另证。
+4. **U1、I1、I5、I7**：把打包的前提拆开，或在文档写明适用范围。U1 的拆法见 U1 节。
+5. 其余的文档不一致一次改完；R6、G6 两个已验的引理可以直接补进仓库。
+6. 构建：每次改核心以后重跑 `errors/build.sh`、`keys/build.sh`（X8）。

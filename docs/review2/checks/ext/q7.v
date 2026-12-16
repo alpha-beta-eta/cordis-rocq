@@ -1,0 +1,8 @@
+From CordisKeys Require Import ScopedLexicalSimExamples KeysTripleLive KeysOptionalLive KeysIntersectLive KeysAsyncLive KeysTripleConf ExamplesConf.
+Print Assumptions ScopedLexicalSimExamples.TwoBranches.two_branch_confluence.
+Print Assumptions ScopedLexicalSimExamples.TwoBranchPaths.paths_spawn_confluence.
+Print Assumptions ScopedLexicalSimExamples.TwoRoots.two_roots_control.
+Print Assumptions KeysTripleLive.kttermination_reachable.
+Print Assumptions KeysOptionalLive.koquiet_settled_reachable.
+Print Assumptions KeysIntersectLive.kiquiet_settled_reachable.
+Print Assumptions KeysTripleConf.ktspawn_confluence.

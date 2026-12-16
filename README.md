@@ -32,7 +32,7 @@ of dsh plugins; plugins' business logic is out of scope.
   effective values and their corollaries) is formalized in `theories/Services/Layer.v`; so is stage L5,
   combine targets on which the owner, not the layer, controls the call (layers take one of five roles
   and only a unique claimer can keep the base from running).
-- [docs/REVIEW.md](docs/REVIEW.md): an independent reading of the theorem statements against these docs (2026-12-02): what each theorem says, where hypotheses make it weaker than claimed, and proposed fixes.
+- [docs/REVIEW.md](docs/REVIEW.md): an independent reading of the theorem statements against these docs (2026-12-02): what each theorem says, where hypotheses make it weaker than claimed, and proposed fixes. [docs/REVIEW2.md](docs/REVIEW2.md): the second round (2026-12-16), over everything added since: no headline theorem is vacuous, one example is (S1); the rest are statements weaker than their docs, bundled premises, and trivial conclusions, with the coqc checks in [docs/review2/](docs/review2/).
 - [docs/LOCALITY.md](docs/LOCALITY.md): a gap shared by the paper and this formalization (design, nothing
   proved yet): no theorem bounds what one change or one bad plugin reaches. Confluence compares end states only, so
   a schedule that restarts everything satisfies it; the summary theorem's hypotheses are global. Proposed: a run
