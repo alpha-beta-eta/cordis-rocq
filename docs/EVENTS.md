@@ -152,7 +152,7 @@ emit_labels γ e : list Label
 
 **E6，顺序与订阅区间的边界（2026-12-15）。** [theories/EventsOrder.v](../theories/EventsOrder.v)、[theories/Examples/EmitInFlight.v](../theories/Examples/EmitInFlight.v)。回答[调研报告](../research/reports/相关研究保证的大性质.md) 2.9 节的两问。
 
-- **投递先进先出。** 一次投递就是一个 `O-React`，在反应者下面 spawn 一个处理器子 fiber。一串反应的子 fiber 按反应的顺序取连续的名字，第 j 个是 `next γ + j`，父亲是第 j 个反应者，组件是它点名的处理器（`reacts_run`）。所以一次发出的投递按 hook 顺序命名（`emit_order`，接在 `emit_exact` 上），先发出的事件的每个投递，名字都小于后发出的事件的每个投递（`emit_fifo`）。名字记下的就是到达的先后。
+- **投递先进先出。** 一次投递就是一个 `O-React`，在反应者下面 spawn 一个处理器子 fiber。一串反应的子 fiber 按反应的顺序取连续的名字，第 j 个是 `next γ + j`，父亲是第 j 个反应者，组件是它点名的处理器（`reacts_run`）。所以一次发出的投递按 hook 顺序命名（`emit_order`，接在 `emit_exact` 上），先发出的事件的每个投递，名字都小于后发出的事件的每个投递（`emit_fifo`）。名字记下的就是到达的先后。这是模型的构造（同步分发、投递时原子地 spawn 子 fiber），`emit_fifo` 只是把它记下来：它的证明只用计数器单调，换成任意两段执行也成立（第二轮审查 G4）。有内容的是 `emit_order` 与下一条的"处理不保序"。
 - **处理不保序。** 两个已投递、还没开始的处理器子 fiber，target 都有时，可以按任意顺序开始（`begin_other`、`begin_any_order`：开始一个 fiber 不碰别的 fiber，也不改它们的 target）。所以后到的事件可能先被处理。要处理也先进先出，得像 L4 那样加调度条件；同步分发的 Cordis 里监听器在 `emit` 内依次跑完，相当于这样一条调度条件，演算的异步处理器没有它。
 - **订阅区间的边界在两处。** 投递在反应者离开 Active 时停止（`emit_only_active`，E2）。在此之前投递、处理器还没开始的事件是在途的，它的去留由反应者的卸载决定：
   - 反应者卸载时要退役（`L-RetireChild`，处置）每个处理器子 fiber，并且子 fiber 还在时卸载完不了：不在装着的 fiber 没有子 fiber（`no_child_uninstalled`），走完 `L-Unloaded` 的反应者一个子 fiber 都不剩（`unloaded_no_child`）。

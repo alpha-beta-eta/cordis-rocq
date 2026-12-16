@@ -17,8 +17,8 @@
     [conflict]) are transported through [β] ([names_S]).
 
     - [step_sim]: a step of the left catalog is matched by some internal
-      steps of the right ([Internal]: [LStep] or [LUndo] of a skipped
-      operation, to catch up), then either nothing (the left step was
+      steps of the right ([Internal]: any [LStep] or [LUndo]; those taken
+      to catch up are the skipped operations), then either nothing (the left step was
       itself a skip) or one step under a corresponding label ([LabelR]),
       with [β] extended by the names both drew. Leroy's star diagram.
     - [run_sim], [subst_skip]: every execution of the left catalog is

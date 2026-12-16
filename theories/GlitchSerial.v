@@ -1,10 +1,13 @@
 (** * Episodes serialize at their begin (P2s, episode granularity; docs/PROPERTIES.md P2)
 
-    The opacity counterpart: an episode is a transaction, its reads are
-    its view and its operations on keys it depends on, it commits when it
-    reaches Active and aborts when it unloads. Opacity asks that every
-    transaction, committed, aborted or still running, read from a single
-    point of a serial history.
+    The opacity counterpart, for versions: an episode is a transaction,
+    its reads are its view and its operations on keys it depends on, it
+    commits when it reaches Active and aborts when it unloads. Opacity
+    asks that every transaction, committed, aborted or still running,
+    read from a single point of a serial history. Here the reads are the
+    versions (pids) it sees, not the stored values: an operation acts on
+    the store as it is, so another fiber's write that is later undone
+    may be read. Values would need assumptions on the service.
 
     Here the serialization point of an episode is its [L-Begin]:
 

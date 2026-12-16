@@ -237,6 +237,9 @@ Section Nested.
       adopting and retagging is the caller's choice; [Hrank] forces it to
       be stratified (a group's members rank above it). *)
   Variable Adm : list C -> Prop.
+  (* [gprovs] is forced empty as soon as some [Adm l] holds: [gbody l]
+     has no [PProvide], and [Total] asks each declared key to be provided
+     on every path to [Done] (docs/review2/checks/ext/q6.v). *)
   Variables (gdeps gprovs : list K) (greacts : list C).
   Hypothesis HG : forall l, Adm l -> prog (G l) = mkComponent gdeps gprovs (gbody l) greacts.
 

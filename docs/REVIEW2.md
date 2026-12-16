@@ -67,45 +67,45 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
 |---|---|---|---|
 | S1 | `Examples/SubstCounter.bare_conclusions` | **错误（空真）**，已改 | 合流那一半的前提 `ConfHyps Counters Gs` 对任何 `Gs` 为假；`confluence_back` 没有不空真的实例 |
 | G1 | `Events.emit_exact` | 夸大，已改 | "每条登记恰好收到一次"只对标签列表成立；反应者被处置后仍是 Active，发出在可达状态卡住 |
-| G2 | `GlitchSerial.episode_serial` | 夸大 | "已提交的快照"只对 pid 成立，值上可以读到后来失败的 fiber 的未提交写 |
-| G3 | `GlitchCut.v` | 夸大 | 串行次序、"episode 看到前缀"没有定义也没有定理，只有逐个输入的切换引理 |
-| I3 | `LiveLoc` 第 3 层 | 夸大 | 前提合起来排除了 U 与外部之间的一切依赖边和 spawn 边，U 是孤立子系统 |
-| X1 | `errors/Reconfigure.v` | 夸大 | `chg`、`rep` 是自由参数，与世界、回答无关；另要两边 `NoFailed` |
-| S2 | `Subst.subst_midrun` | 夸大 | 对 R、O 没有观察性条件；取全关系时公共键上两边状态可以不同 |
-| R1 | DIGEST、LOCALITY 论 L5 | 夸大 | 只证了实际波及集里原本 Active 的 fiber 必动，且只对重启；L1 的静态波及集不紧 |
-| R2 | `ReachCost.reach_L3_bound` | 夸大 | 界随整张表的秩上界增长（每高一层平方一次），不是"与其余部分无关" |
-| U1 | `Unified.Contract` | 前提偏强 | 同一个 G 要两档规格；只满足一档的服务上统一定理什么也不说 |
-| I1 | `FailAbsent.v` | 前提偏强 | 要整张表有秩、每个 Active fiber 都完整提供；一个无关插件违规，F 就用不上 |
-| I5 | `ClosureProj` 服务状态部分 | 前提偏强 | `UniformInv`、`TokIrr` 对全部操作量化，U 外才用的服务也要满足 |
-| I7 | `Summary.summary_clean` | 前提偏强 | 结论只需可达、静止与秩，`ConfHyps` 等多余；PROMISES 的对照不对 |
-| X3 | keys 的组合 `*Live` | 前提偏强 | 秩仍按原始名字算，K3 的限制原样存在，文档未写明 |
-| S6 | `Migrate` 的 `HμA` | 前提偏强（轻） | 对服务的每个操作都要求，不只在途代码用到的 |
-| G4 | `EventsOrder.emit_fifo` | 夸大（结论平凡） | "先进先出"就是计数器单调 |
-| G5 | `Glitch` P2c | 夸大（轻） | 闭包不起作用，P2c 就是 `wf_view` |
-| S3 | `SubstSkip.TraceR` | 夸大 | 丢掉的是全部 `L-Step`、`L-Undo`，不只是被跳过的 |
-| S4 | `Ext/Reload.upgrade_rollback` | 夸大（轻） | 被拒绝的升级在编译期就丢掉了，没有"尝试再回滚" |
-| I2 | PROMISES:72 | 夸大 | F 只比较是否 Active，不比较绑定与服务状态 |
-| I4 | `LiveLoc` 第 1、2 层 | 文档不一致 | 第 1 层只说有限、没有界；第 2 层要 `Pacc` |
-| I6 | `RecoveryLoc.summary_recovery_loc` | 文档不一致 | 要求 n 终态仍在，不含已移除 |
-| I8 | checker/link README | 文档不一致 | "27 个增量通过"实际只查了秩与冲突 |
-| I9 | OpenWorld、LOCALITY | 文档不一致（轻） | 根的冲突插入是构造不出，不是被 `NoFailed` 排除 |
-| I10 | `Locality.v` 头注释 | 文档不一致（轻） | 仍说绑定要靠 `static_assembly` |
-| I11 | PROMISES:20 | 夸大（轻） | 引的是静态预测的引理，搬到状态上要落定、无失败、全局秩 |
-| R3 | `ReachFiber` | 文档不一致 | 要求 fiber 在执行开始时已分配，README 写成对所有 fiber |
-| R4 | `ReachRank` 等 | 文档不一致 | 漏写"组件体不 spawn" |
-| R5 | LOCALITY:149 | 夸大 [推断] | `twice_rank` 同时违反两条前提，不能说明各自必要 |
+| G2 | `GlitchSerial.episode_serial` | 夸大，文档已改 | "已提交的快照"只对 pid 成立，值上可以读到后来失败的 fiber 的未提交写 |
+| G3 | `GlitchCut.v` | 夸大，文档已改 | 串行次序、"episode 看到前缀"没有定义也没有定理，只有逐个输入的切换引理 |
+| I3 | `LiveLoc` 第 3 层 | 夸大，文档已改 | 前提合起来排除了 U 与外部之间的一切依赖边和 spawn 边，U 是孤立子系统 |
+| X1 | `errors/Reconfigure.v` | 夸大，文档已改 | `chg`、`rep` 是自由参数，与世界、回答无关；另要两边 `NoFailed` |
+| S2 | `Subst.subst_midrun` | 夸大，文档已改 | 对 R、O 没有观察性条件；取全关系时公共键上两边状态可以不同 |
+| R1 | DIGEST、LOCALITY 论 L5 | 夸大，文档已改 | 只证了实际波及集里原本 Active 的 fiber 必动，且只对重启；L1 的静态波及集不紧 |
+| R2 | `ReachCost.reach_L3_bound` | 夸大，文档已改 | 界随整张表的秩上界增长（每高一层平方一次），不是"与其余部分无关" |
+| U1 | `Unified.Contract` | 前提偏强，文档已改 | 同一个 G 要两档规格；只满足一档的服务上统一定理什么也不说 |
+| I1 | `FailAbsent.v` | 前提偏强，文档已改 | 要整张表有秩、每个 Active fiber 都完整提供；一个无关插件违规，F 就用不上 |
+| I5 | `ClosureProj` 服务状态部分 | 前提偏强，文档已改 | `UniformInv`、`TokIrr` 对全部操作量化，U 外才用的服务也要满足 |
+| I7 | `Summary.summary_clean` | 前提偏强，文档已改 | 结论只需可达、静止与秩，`ConfHyps` 等多余；PROMISES 的对照不对 |
+| X3 | keys 的组合 `*Live` | 前提偏强，文档已改 | 秩仍按原始名字算，K3 的限制原样存在，文档未写明 |
+| S6 | `Migrate` 的 `HμA` | 前提偏强（轻），文档已改 | 对服务的每个操作都要求，不只在途代码用到的 |
+| G4 | `EventsOrder.emit_fifo` | 夸大（结论平凡），文档已改 | "先进先出"就是计数器单调 |
+| G5 | `Glitch` P2c | 夸大（轻），文档已改 | 闭包不起作用，P2c 就是 `wf_view` |
+| S3 | `SubstSkip.TraceR` | 夸大，文档已改 | 丢掉的是全部 `L-Step`、`L-Undo`，不只是被跳过的 |
+| S4 | `Ext/Reload.upgrade_rollback` | 夸大（轻），文档已改 | 被拒绝的升级在编译期就丢掉了，没有"尝试再回滚" |
+| I2 | PROMISES:72 | 夸大，文档已改 | F 只比较是否 Active，不比较绑定与服务状态 |
+| I4 | `LiveLoc` 第 1、2 层 | 文档不一致，文档已改 | 第 1 层只说有限、没有界；第 2 层要 `Pacc` |
+| I6 | `RecoveryLoc.summary_recovery_loc` | 文档不一致，文档已改 | 要求 n 终态仍在，不含已移除 |
+| I8 | checker/link README | 文档不一致，文档已改 | "27 个增量通过"实际只查了秩与冲突 |
+| I9 | OpenWorld、LOCALITY | 文档不一致（轻），文档已改 | 根的冲突插入是构造不出，不是被 `NoFailed` 排除 |
+| I10 | `Locality.v` 头注释 | 文档不一致（轻），文档已改 | 仍说绑定要靠 `static_assembly` |
+| I11 | PROMISES:20 | 夸大（轻），文档已改 | 引的是静态预测的引理，搬到状态上要落定、无失败、全局秩 |
+| R3 | `ReachFiber` | 文档不一致，文档已改 | 要求 fiber 在执行开始时已分配，README 写成对所有 fiber |
+| R4 | `ReachRank` 等 | 文档不一致，文档已改 | 漏写"组件体不 spawn" |
+| R5 | LOCALITY:149 | 夸大 [推断]，文档已改 | `twice_rank` 同时违反两条前提，不能说明各自必要 |
 | R6 | LOCALITY:155 | 无问题 | "两个反例都不耐心"成立，建议补进 `ReachPatient.v` |
-| G6 | PROPERTIES:254 | 文档不一致（轻） | "ReachTwice 是 Fresh 的反例"成立但未写成定理 |
-| G7 | README:233 | 文档不一致（轻） | 统一陈述只含事务粒度的 P2s |
-| S5 | LEDGER、PROMISES、DIGEST | 文档不一致 | "数据只经更新写入"是建模选择，不是执行条件 |
-| X2 | `Ext/GHygiene.v`、EDSL.md | 文档不一致 | `GuardsOwn` 不是任何汇总定理的前提 |
-| X4 | keys/README | 文档不一致 | 文件表漏五行，一处引用指错 |
-| X5 | `Ext/Each.v` | 夸大（轻） | 按组件认成员，`h` 不单射时两实例共用一个子 fiber |
-| X6 | `Services/ContribGuard.v` 注释 | 夸大（注释） | 坏节点的刻画只证了一个方向 |
-| X7 | `Ext/Nested.v` | 无问题 | N1、N2 已修好；`gprovs` 被迫为空，参数多余 |
+| G6 | PROPERTIES:254 | 文档不一致（轻），文档已改 | "ReachTwice 是 Fresh 的反例"成立但未写成定理 |
+| G7 | README:233 | 文档不一致（轻），文档已改 | 统一陈述只含事务粒度的 P2s |
+| S5 | LEDGER、PROMISES、DIGEST | 文档不一致，文档已改 | "数据只经更新写入"是建模选择，不是执行条件 |
+| X2 | `Ext/GHygiene.v`、EDSL.md | 文档不一致，文档已改 | `GuardsOwn` 不是任何汇总定理的前提 |
+| X4 | keys/README | 文档不一致，文档已改 | 文件表漏五行，一处引用指错 |
+| X5 | `Ext/Each.v` | 夸大（轻），文档已改 | 按组件认成员，`h` 不单射时两实例共用一个子 fiber |
+| X6 | `Services/ContribGuard.v` 注释 | 夸大（注释），文档已改 | 坏节点的刻画只证了一个方向 |
+| X7 | `Ext/Nested.v` | 无问题，已加注释 | N1、N2 已修好；`gprovs` 被迫为空，参数多余 |
 | X8 | errors/、keys/ 的 `.vo` | 构建状态 | 早于核心的改动；重编后全部通过 |
 | U2 | `Unified.Contract` | 无问题 | 前提非空，有具体实例 |
-| U3 | `Covers` | 说明 | 组件与自己配对，不提供键的组件操作受限 |
+| U3 | `Covers` | 说明，文档已改 | 组件与自己配对，不提供键的组件操作受限 |
 
 各组报告：[Reach 系列](review2/reach.md)（R）、[隔离、单调性与恢复](review2/iso.md)（I）、
 [无毛刺、反应与事件](review2/glitch.md)（G）、[可替换性、迁移与重载](review2/subst.md)（S）、
@@ -137,3 +137,12 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
   provide 时登记表为空），`Examples/EmitInFlight.v` 的 `emit_always_runs` 是前提成立的实例。`checks/glitch/G3.v` 现在编译不过（已处置的反应者不再出现在 `emit_labels` 里），这是预期的。
 - 两处改动都只影响 `Examples/SubstCounter.v`、`Events.v`、`EventsSurv.v`（一行证明）及其下游；核心、errors/、keys/ 全部重编通过，
   相关定理都是 Closed。
+- **其余文档发现（2026-12-16）。** R1–R5、I1–I11、G2–G7、S2–S6、X1–X6、U1、U3 都按"定理实际说的内容"改了文档与 `.v` 头注释：
+  - 夸大的改成定理的陈述（R1 L5 只对实际波及集、R2 数值界随表的秩上界增长、G2 版本层面而非值、G3 串行次序是论证、I3 第 3 层排除跨边、
+    X1 `chg`/`rep` 是任意参数而与世界的联系是建模约定、S2 `subst_midrun` 要观察性关系才谈得上不可区分、S3 `TraceR` 丢掉全部内部步、
+    S4 被拒绝的升级在编译期丢掉、X5 成员按组件认、X6 只证了一个方向）；
+  - 前提偏强的写明适用范围（U1 写进 LEDGER 第 6 节末，I1、I5、I7、S6 写进 LOCALITY、PROMISES，X3 写进 keys/DESIGN 第 7 节）；
+  - 不一致的逐处改正（I8 checker/link 的增量检查范围、I10 `Locality.v` 头注释、X2 `GuardsOwn`、X4 keys/README 补五行并改正引用、
+    S5 "数据只经更新写入"移到模型边界）；U3 写进 CONTRACT.md 第 2 节；X7 在 `Ext/Nested.v` 加了注释。
+  - R6、G6 没有把检查文件里的引理搬进仓库，文档改为引用 `docs/review2/checks/` 里的文件。
+  - 改动的 `.v` 文件只动了注释；核心从 `Locality.v` 起、errors/、keys/ 全部重编通过。

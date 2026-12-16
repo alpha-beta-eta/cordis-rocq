@@ -2824,8 +2824,8 @@ unstratified tools: x -not-> y -not-> x (by left, right) (also: z)
 
 ### 10.52 分析器检查私有条件只提私有名(2026-12-08)
 
-10.33 与 CONTRIB.md 第 4 节留下的:`Ext/GHygiene.v` 证明私有名的读取与别的插件的贡献可交换,条件是私有贡献的守卫
-只提私有名(`GuardsOwn`)。守卫提到公开名时,私有名生效与否随别的插件往那个公开名登记而变,不只由本插件决定。
+10.33 与 CONTRIB.md 第 4 节留下的:`Ext/GHygiene.v` 证明私有名的读取与别的插件的贡献可交换,对象是读取换成 `hread` 的服务 `GH`;
+它与真实的 `GContrib` 读法相同要靠私有贡献的守卫只提私有名(`GuardsOwn`,`hread_closed`),执行之间的对应没有证。守卫提到公开名时,私有名生效与否随别的插件往那个公开名登记而变,不只由本插件决定。
 
 **报什么。** 链接期对 10.51 收集的同一组静态可见的贡献,每个(贡献键,私有节点)若守卫里有公开名,报一行:
 
@@ -3044,9 +3044,11 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
   例外是 `ScopedCons` 的三处,以及子 fiber 的在场集合读父 fiber 的选择、与现在可见的不一致时。
 - **分层。** 所有者的正确性(真实对象等于存活层的 `eff`)不证,由对拍检查;"没有声明的层保持原来的次序"已证(`Layer.v` 的 `cchain_free`,13.6);
   组合层吞下观察的异常、补调 `go` 是所有者的义务;装上所有者之前的漂移(base 何时取)未决(LAYERS.md 第 9 节第 1 条)。
-- **带谓词的贡献。** 推导函数已证(`ContribGuard.v`),分析器报出经过否定的环(10.51);`GContrib` 的键卫生一层已证(`Ext/GHygiene.v`,条件是私有贡献的守卫只提私有名),分析器报出不守这一条的私有贡献(10.52)。
+- **带谓词的贡献。** 推导函数已证(`ContribGuard.v`),分析器报出经过否定的环(10.51);`GContrib` 的键卫生一层已证到读取换成 `hread` 的服务 `GH`(`Ext/GHygiene.v`;汇总定理的前提是 `GReadsOwn` 等,不含 `GuardsOwn`)。私有贡献的守卫只提私有名(`GuardsOwn`)时 `GH` 与 `GContrib` 在守条件的状态上读法相同(`hread_closed`),两者执行的逐步对应没有证(CONTRIB.md 第 4 节),分析器报出不守这一条的私有贡献(10.52)。
 - **`reconfigure`。** 演算里换世界是编排者替换组件;只替换回答变了的组件、其余不重载,与全部替换(即在新世界里重新开始)等价,
-  已证(`errors/theories/Reconfigure.v`,13.6)。证明要求两个世界对程序可能问的每个请求回答相同;运行时只比较走过的路径上问过的请求,
+  已证(`errors/theories/Reconfigure.v`,13.6),但定理里没有世界:哪些组件变了(`chg`)、新版本是谁(`rep`)都是任意参数,只要求未变的
+  组件取自身(`rep c = c`),另要 `NoFailed`。把 `chg` 读成"回答变了"是建模约定,由 `unfold_agree` 支撑:两个世界对程序可能问的每个请求
+  回答相同时,展开得到同一个核心程序;运行时只比较走过的路径上问过的请求,
   两者在请求都出现在"结果决定后面问什么"的操作之前时一致(开头读配置就是这样)。适配层的 `reconfigure` 与 rt.js 相同(10.44)。
 
 ### 13.4 改写的模式:演算没有说过
@@ -3088,6 +3090,6 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 | 可选一侧的保守性(13.3) | `keys/theories/KeysOptionalCons.v` | `kosim`、`ko_back`、`ko_fwd`、`koback_run`、`kofwd_run` | 没有私有名、依赖都是导出名时,组合的基表就是可选扩展的表,两边在 `ScopedCons.R` 下走同样的步。分开的是 `ScopedCons` 的三处,再加子 fiber:它的在场集合读父 fiber 的选择,父 fiber 不声明它的可选名或选择过时时与现在可见的不同。根总是一致;子组件不声明可选名时两个方向沿执行都成立。`ScopedCons.sim` 改为只要较弱的不变式 `KW`。只用函数外延 |
 | 三者组合的合流(13.3) | `keys/theories/KeysTripleConf.v` | `ktspawn_confluence` | 组合的生命周期执行就是 `oprogE None`、`TSpawns` 上 `kostep` 的生命周期执行,所以上一行的结论对它成立;spawn 出的组件与处理器实例都可以声明可选名。反应不在合流里,同核心。只用函数外延 |
 | 没有声明的层的次序(13.3) | `Services/ContribOrder.v`、`Services/Layer.v` | `csort_free`、`cchain_free` | 没有声明要在谁外面的两层,`chain` 排在前面的那个在 `cchain` 里也在外面,有环被打破时也一样 |
-| `reconfigure`(13.3) | `errors/theories/Reconfigure.v` | `reconfigure_outcome`、`reconfigure_agree`、`reconfigure_static`、`unfold_agree` | 选择性替换留下的组件是全部替换的一个排列,经 `Orchestrator.dynamic_agree_perm` 两者的终态在改名下一致,也与在新世界里只插入新版本的冷启动一致;两个世界对程序可能问的请求回答相同时,展开得到同一个核心程序(用了函数外延) |
+| `reconfigure`(13.3) | `errors/theories/Reconfigure.v` | `reconfigure_outcome`、`reconfigure_agree`、`reconfigure_static`、`unfold_agree` | 选择性替换留下的组件是全部替换的一个排列,经 `Orchestrator.dynamic_agree_perm` 两者的终态在改名下一致,也与只插入新版本的冷启动一致(`chg`、`rep` 是任意参数,未变者 `rep c = c`,要 `NoFailed`;与世界的联系是建模约定);两个世界对程序可能问的请求回答相同时,展开得到同一个核心程序(用了函数外延),这是那个约定的根据 |
 
 不打算形式化的(理由见上文各条):反应的合流、所有者的正确性、原语的逆与宿主服务规格、agent 作用域上的载荷(dsh-ops 的覆盖已换成 `each`,10.49;挂的机制仍在载荷里)、`pluginConfig`、`seal`。

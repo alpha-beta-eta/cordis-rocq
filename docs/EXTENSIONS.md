@@ -591,7 +591,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E2c | group 的对账,嵌套读法按依赖编码 (2.6) | 已完成 (`Ext/Reconcile.v`) |
 | E2d | group 的对账,按 spawn 嵌套的严格版本,成员也可以是 group,深度由可容许列表 `Adm` 分层 (2.6) | 已完成 (`Ext/Nested.v`,具体实例 `Ext/NestedEx.v`;REVIEW.md N1、N2 已改) |
 | E3 | 带参数的反应与交集生命期 | 已完成 (`Ext/Intersect.v`、`Ext/IntersectLive.v`) |
-| E3″ | 按电平的反应:作用域每个在场实例一个成员 (EDSL 的 `each`,3.3) | 已完成 (`Ext/Each.v`) |
+| E3″ | 按电平的反应:作用域每个在场实例一个成员 (EDSL 的 `each`,3.3;成员按组件 `h e` 认,`h` 在在场实例上单射时才是每实例一个) | 已完成 (`Ext/Each.v`) |
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |
 | E5 | 按扩展给 26 个插件重新分层 ([PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) "按已形式化的扩展重新分层") | 已完成 |

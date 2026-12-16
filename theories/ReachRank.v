@@ -4,7 +4,8 @@
     flight, [ReachTwice] shows a fiber may begin twice under some
     schedules. Here the schedule is constrained by rank: a fiber may take
     [L-Begin] only when no fiber of lower rank has any other lifecycle
-    step it could take ([RankOK]). Every run of this class, from any state
+    step it could take ([RankOK]). When no component body spawns, every
+    run of this class, from any state
     meeting [TInv] with no spawn item in any undo list ([NoSpawnInv]; it
     holds wherever no reaction has happened), and whatever inputs are in
     flight, begins each fiber at most once ([reach_L4_rank]). Lowest rank

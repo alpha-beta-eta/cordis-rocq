@@ -24,9 +24,9 @@
       rank, with [P]'s new components placed above it.
 
     Cardelli's lemma also asks the exports to be disjoint. Here that is
-    not part of the check: two components providing one key are never
-    installed together ([EConflict]), and a run where that happens has a
-    failed fiber, which the confluence theorem already excludes.
+    not part of the check: a root insertion that conflicts is refused by
+    [O-Insert], so it never appears in a [DRun]; a spawn that conflicts
+    fails ([EConflict]), which the confluence theorem already excludes.
 
     Incremental assembly equals assembly from scratch ([incremental]): an
     execution may settle [S] before inserting [P], or insert everything

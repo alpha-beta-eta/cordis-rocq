@@ -73,7 +73,7 @@
 - errors/：失败进模型，包括按视图记录失败、准入队列、外部读取、资源释放失败。
 - 贡献模型与操作库 [OPLIB.md](OPLIB.md)、[CONTRIB.md](CONTRIB.md)。
 - 分层 L1–L9（[LAYERS.md](LAYERS.md)）。
-- 12-14：重载保留状态（[RELOAD.md](RELOAD.md)，`Ext/Reload.v`）：持久数据并进组件名，更新编译成处置加插入；任意交错的更新与升级终态确定，被拒绝的升级退回旧版本。errors/ 下补上允许失败的重启不留痕迹与装了再卸等于没装（`errors/theories/DynamicF.v`），以及失败视图、接纳队列、外部读取、可选依赖各自演算里的可替换性（见调研课题一节）。
+- 12-14：重载保留状态（[RELOAD.md](RELOAD.md)，`Ext/Reload.v`）：持久数据并进组件名，更新编译成处置加插入；任意交错的更新与升级终态确定，被拒绝的升级不生效（编译时丢弃），旧版本照常运行。errors/ 下补上允许失败的重启不留痕迹与装了再卸等于没装（`errors/theories/DynamicF.v`），以及失败视图、接纳队列、外部读取、可选依赖各自演算里的可替换性（见调研课题一节）。
 - 对 Cordis 的差异与建议记在 [DESIGN.md](DESIGN.md) 第 2 节：
   - 差异 c、e 有 TLA+ 最短反例（[tla/](../tla/)）；
   - 建议 m 有 `checker/scan.mjs` 的未注入读取清单。
@@ -309,7 +309,7 @@
   - 插件集合上的单调性：M0–M2（`Locality.v`、`LocalityBinds.v`），开放世界的链接与增量组装 M3（`OpenWorld.v`）。
 - 大性质 P1–P4（[PROPERTIES.md](PROPERTIES.md)，12-12 至 12-14）：主要定理都已证。
   - P1 可替换性：同形状版、按键索引的关系、跳过私有操作（含纯读取与私有 provide），前提搬到换行以后的表，结论经模拟搬回；errors/ 的失败视图、接纳队列、外部读取与可选依赖的演算里也成立。
-  - P2 无毛刺：P2c、P2a、P2b、P2-tvc、单输入下、耐心调度下与安全执行里的 Fresh，P2s 的事务粒度与输入粒度。
+  - P2 无毛刺：P2c、P2a、P2b、P2-tvc、单输入下、耐心调度下与安全执行里的 Fresh，P2s 的事务粒度（版本层面）；输入粒度只有逐个输入的切换引理，串行次序是论证，没有形式化。
   - P3 事件投递：建模文档 [EVENTS.md](EVENTS.md)，登记精确、投递恰好一次，Cordis 送给卸载中 fiber 的反例，与定理 B 的连接。
   - P4 重载保留状态：建模文档 [RELOAD.md](RELOAD.md)，更新与升级的终态确定，写了不重启的反例。
   - 具名推论：`summary_clean`、多个 fiber 整体撤销（`RecoveryGroup.v`）、`NoReuse`、`restart_invisible` 与 `back_to_old`（errors/ 下允许失败的版本也有）。

@@ -17,16 +17,16 @@
 | 装上以后，系统会停下来；停下来时，每个没在运行的插件都缺了某个依赖 | `summary_live`、`Glitch.inactive_missing` | 插件有界、依赖无环 | 依赖成环时永远停在 PENDING，不报错 |
 | 装之前就能预测哪些插件会卡住，以及卡在哪条缺失的依赖链上 | `Predict.predict_settled`、`Structured.blame_chain` | 依赖无环；预测对落定、无失败的状态准确 | `checker/predict.mjs` 已对照真实 Cordis |
 | 装一个插件，不会惊动与它无关的插件：依赖链之外的插件一步都不走 | `reach_L1`、`reach_L1_multi` | 起点落定；多个输入的版本取所有输入的波及集之并 | — |
-| 加一个插件，不会让原本在运行的插件停下来 | `Locality.add_keeps`、`add_frame` | 新插件与已有插件没有提供冲突 | — |
+| 加一个插件，不会让原本在运行的插件停下来 | `Locality.add_keeps`、`add_frame`、`settled_frame` | 新插件与已有插件没有提供冲突；前两条讲静态组装，搬到状态上要落定、无失败、整张表有秩 | — |
 | 装的顺序不影响结果 | `Ext/Orchestrator.install_order` | 合流一档（见下文"重启"）；只对被接受的插入成立：冲突的插入先到先得 | — |
 
 ## 卸
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 卸掉一个插件以后，服务状态如同它从没装过 | `summary_recovery` | 服务的逆精确（`Revertible`），相遇的操作被覆盖（`Covers`） | 插件先做效应、后登记逆时，中途一次撞名就泄漏，再也装不回去（A 类，5 个插件） |
+| 卸掉一个插件以后，服务状态如同它从没装过 | `summary_recovery` | 服务的逆精确（`Revertible`），相遇的操作被覆盖（`Covers`） | 插件先做效应、后登记逆时，中途一次撞名就泄漏，再也装不回去（A 类，5 个插件）；正常卸载就残留路由（A′ 类，2 个插件） |
 | 一次卸掉一批（一个插件连同它的子插件，或者全部），也如同它们从没装过 | `summary_recovery_group` | 同上；组内可以按任意顺序卸载 | — |
-| 全部卸完，一个插件、一个绑定都不剩 | `summary_clean` | 合流一档的前提（见下文"重启"） | 正常卸载就残留路由（A′ 类，2 个插件） |
+| 全部卸完，一个插件、一个绑定都不剩 | `summary_clean` | 陈述里是合流一档的前提（见下文"重启"）；实际只需可达、静止与秩，其余是证法借用的 | — |
 | 卸提供者时，依赖它的插件先停，全部停完才开始拆提供者 | `Ordering.unload_waits`、`provider_outlives` | 无 | 上游 #305 路径上，依赖者清理还在途，提供者就关了服务；dsh 的分支已修 |
 | 卸掉以后，它提供过的东西不会再被任何插件用到 | `NoReuse.no_use_after_withdraw` | 无 | EDSL 另有运行时保证：卸载后闭包作废（`seal`） |
 
@@ -48,10 +48,10 @@
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
 | 改配置等于卸旧装新，最终结果和直接装新的一样 | `Dynamic.dynamic_agree` | 合流一档 | dsh 换模块版本时正是这样做的 |
-| 不论更新、升级怎样交错，最终结果等于每个插件带着最后的数据冷启动 | `Ext/Reload.update_static`、`upgrade_static` | 扩展模型（数据并进组件名）；数据只经更新写入 | 写了数据却不重启，结果取决于重启时机（`Examples/WriteNoRestart.v`） |
-| 新版本不接受旧数据时，退回旧版本继续运行 | `Ext/Reload.upgrade_rollback` | 同上 | — |
-| 运行中途把一个插件换成外界看不出区别的实现，其余插件观察到的一切都不变 | `Subst.subst_midrun` | 新旧两行逐行相关；状态表示变了的键要先迁移（下一行） | — |
-| 运行中途换成状态表示不同的新版本，先迁移已有的状态，此后与不换的执行一步对一步地对应 | `Migrate.migrate_midrun`、`migrate_one` | 迁移有左逆；旧代码的每个操作在新表示上有对应（`HμA`）；新旧两行在迁移的图下逐行相关 | — |
+| 不论更新、升级怎样交错，最终结果等于每个插件带着最后的数据冷启动 | `Ext/Reload.update_static`、`upgrade_static` | 扩展模型（数据并进组件名；模型里数据只能经更新改变，不重启的写入不在模型内） | 写了数据却不重启，结果取决于重启时机（`Examples/WriteNoRestart.v`） |
+| 新版本不接受旧数据时，这次升级不生效，旧版本照常运行 | `Ext/Reload.upgrade_rollback` | 同上；被拒绝的升级在编译时就丢掉了，没有"先试新版本再退回"的过程 | — |
+| 运行中途把一个插件换成外界看不出区别的实现，其余插件观察到的一切都不变 | `Subst.subst_midrun`（只换一行、其余行只碰公共键时是 `subst_one` 加 `rel_indist`） | 新旧两行逐行相关；"看不出区别"要靠关系 R、O 本身选得细（公共键上 R 自反、相关输出相等），`subst_midrun` 对任意 R、O 成立，取全关系时公共键上两边的状态可以不同；状态表示变了的键要先迁移（下一行） | — |
+| 运行中途换成状态表示不同的新版本，先迁移已有的状态，此后与不换的执行一步对一步地对应 | `Migrate.migrate_midrun`、`migrate_one` | 迁移有左逆；服务的每个操作在每个键上都在新表示上有对应（`HμA`，不只旧代码用到的）；新旧两行在迁移的图下逐行相关 | — |
 
 ## 撞名
 
@@ -69,9 +69,9 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 失败的插件就像没装：其余插件的状态等于不装它的结果 | `FailAbsent.fail_absent` | 落定状态 | — |
-| 一个插件失败，影响不出依赖它的那部分 | `FailAbsent.fail_two`、`fail_dependent` | 落定状态；只覆盖谁在运行，不覆盖服务状态 | — |
-| 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键；活性要求对这组公平 | — |
+| 失败的插件就像没装：其余插件是否在运行，与不装它时相同 | `FailAbsent.fail_absent` | 落定状态；只覆盖谁在运行；整张表有秩，装着的组件都完整提供 | — |
+| 一个插件失败，影响不出依赖它的那部分 | `FailAbsent.fail_two`、`fail_dependent` | 落定状态；只覆盖谁在运行，不覆盖服务状态；整张表有秩，装着的组件都完整提供 | — |
+| 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键，并且整个服务满足 `WellBehaved`、`UniformInv`、`TokIrr`（对所有操作，包括只有组外用的）；恢复只讲 n 卸载后仍存在的情形；活性第 3 层要求这组与组外之间没有依赖边或 spawn 边，并对这组公平 | — |
 | 加载半途中依赖变了，这次加载的失败不记下来 | `errors/Superseded.sfail_current` | 扩展（errors/） | — |
 | 停下来时，留下的每个失败都是针对当前的依赖：依赖变了的失败已经清除并重试 | `errors/ViewFail.vquiet_current` | 扩展（失败按视图记录） | 失败的插件不随依赖恢复而重跑，路由从 1 条泄漏变成 0 条 |
 

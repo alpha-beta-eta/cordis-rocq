@@ -28,7 +28,9 @@
       the nodes are [(name, tag-if-private)], an entry's guard gives edges
       from its node to the nodes of its atoms, and [rank] is the greatest
       number of negative edges on a path, capped. A node whose rank hits
-      the cap is on, or depends on, a cycle through a negation. Strata are
+      the cap is bad. That a bad node lies on, or depends on, a cycle
+      through a negation is the intended reading, not a theorem; what is
+      proved is the other direction (below). Strata are
       evaluated bottom up, positive fixpoint within each, and every entry
       at a good node is effective iff its guard holds in the result
       ([effective_sound]). Whenever some stratification exists, the

@@ -59,15 +59,16 @@
 | 安全的执行（`SafeRun`） | 加载失败的 fiber 不持有 spawn 项（没有加载失败即可，`NoFailRun`） | 含 spawn、单输入的 L4（`reach_L4_safe`、`reach_L4_react_safe`）与 Fresh（`fresh_begin_safe`、`fresh_done_safe`） | `ReachSpawn.twice` 的执行不安全（`twice_unsafe`） |
 | 耐心的调度（`Patient`） | 只在没有别的生命周期步可走时才 `L-Begin` | 含 spawn 的 L4（`reach_L4_patient`）、含 spawn 的 Fresh | — |
 | 按秩调度（`RankOK`） | 秩更低的 fiber 都走不动时，才开始秩更高的 | 多输入、无 spawn 的 L4（`reach_L4_rank`） | `ReachTwice` 的坏调度正是违反它 |
-| 对 U 公平（`FairU`） | U 有动作可走时，U 的某个 fiber 之后会走 | 局部活性第 3 层（`LiveLoc.eventually_settled`） | 守卫让 U 外的依赖者能挡住 U |
+| 对 U 公平（`FairU`） | U 有动作可走时，U 的某个 fiber 之后会走 | 局部活性第 3 层（`LiveLoc.eventually_settled`） | U 外的 fiber 可以一直占住调度（第 3 层的封闭条件已排除 U 外的依赖者） |
 | 依赖闭的组件集 U | U 对提供者封闭，C-loc 的服务状态部分还要求 `Foot(U) ⊆ U` | 故障隔离（`ClosureLoc`、`ClosureProj`、`RecoveryLoc`、`LiveLoc`） | U 外的插件成功或失败，会在 U 的键上留下不同的操作（[LOCALITY.md](LOCALITY.md) 第 4 节） |
-| 数据只经更新写入 | 持久数据只在重载时改变 | 重载保留状态（`update_static`、`upgrade_static`） | 写了不重启，终态取决于重启时机（`Examples/WriteNoRestart.write_no_restart`） |
+
+模型边界不是执行条件：重载模型（`Ext/Reload.v`）把数据并进组件名，改数据的输入只有更新与升级，都编译成处置加插入，所以模型里每个执行都"数据只经更新写入"。写了不重启不在模型内；它的后果另用两张表的拼接演示（`Examples/WriteNoRestart.write_no_restart`，终态取决于重启时机）。
 
 ## 5. 扩展各自的前提
 
 | 扩展 | 多出的前提 | 说明 |
 |---|---|---|
-| 可替换性（`Subst.v`） | 两张表逐行相关（`CompR`、`ProgR`）：形状相同，对应操作不可区分 | `SubstSkip.v` 放宽到一侧多做私有操作；换掉一行以后，新行只需自己的几项检查（`SubstSummary.v`） |
+| 可替换性（`Subst.v`） | 两张表逐行相关（`CompR`、`ProgR`）：形状相同，对应操作相关（关系在公共键上是观察等价时，`rel_indist` 给出不可区分） | `SubstSkip.v` 放宽到一侧多做私有操作；换掉一行以后，新行只需自己的几项检查（`SubstSummary.v`） |
 | 接纳队列（`errors/Queue.v`） | `HSpawnRoot`：spawn 出的组件不提供可插入组件提供的键 | 是 spawn 的静态义务 |
 | 键卫生（keys/） | `kSub` 等，见 [keys/DESIGN.md](../keys/DESIGN.md) 2.5 节 | 保守性定理说明所有键都导出时就是核心 |
 | 事件投递（`Events.v`） | 发出建模成一串反应 | 与反应合流定理的连接只到定理 B（`EventsSurv.v`）；顺序只到投递，处理器的开始不保序（`EventsOrder.v`） |
@@ -91,9 +92,11 @@
 | 中途迁移 | `migrate_midrun` | | | | | | 两张表在迁移的图下逐行相关；迁移有左逆，旧操作在新表示上有对应 |
 | 无毛刺 | `glitch_free`、`tvc_reachable`、`episode_serial` | | | | | | |
 | 事件投递 | `emit_exact`、`emit_only_active` | | | | | | |
-| 重载保留状态 | `update_static`、`upgrade_static` | `ConfHyps` | ✓ | ✓ | ✓ | ✓ | 数据只经更新写入 |
+| 重载保留状态 | `update_static`、`upgrade_static` | `ConfHyps` | ✓ | ✓ | ✓ | ✓ | （模型边界：数据只能经更新改变） |
 
 统一陈述（`Unified.v`，2026-12-15）把这张表收成一条定理：前提只有一个 `Contract`，即上表前四列（`Revertible` 与 `ConfHyps` 两档服务规格、`Covers`、`Bounded` 与秩、`TotalProv`）；执行条件不再是定理的前提，而写进各自的结论条款，例如 L4 与 Fresh 的条款是"单输入、起点可达且落定，并且无 spawn 或执行安全"时如何。事件投递与重载固定了服务或组件名的形状，作为实例单列（`unified_events` 只要 provide 出空登记表，`unified_reload` 要同一个 `Contract`）。没有收进来的是前提不来自整张表的几条：耐心调度的 L4 与 Fresh（调度条件）、`LiveLoc` 的局部活性（公平性）、`RecoveryLoc` 的局部恢复（对集合的不变式）；故障隔离收进来的是全局契约下的特例，局部前提的原版仍在 `ClosureLoc.v`。
+
+适用范围：`Contract` 用同一个 G 同时要 `Revertible` 与 `ConfHyps`，而两档互不蕴含（`Services/Tiers.v`）。只满足一档的服务（例如变量存储只满足恢复档）不在统一陈述之内：对它们 `Contract` 对任何组件表都不成立，连上表里不要服务前提的安全性、L1、无毛刺也不能从 `unified` 得到，要回到各自的原定理（docs/review2/checks/unified/StoreVacuous.v；REVIEW2 U1 提议把每个条款改为带自己的前提）。
 
 ## 7. 账本暴露的缺口
 

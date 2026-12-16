@@ -404,6 +404,11 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
 定理经同一张表搬过来。文件在 `keys/theories/`，要 `errors/` 先编译（`build.sh` 加了 `-Q ../errors/theories CordisErr`）。
 规格取自 docs/DIRECT-SEMANTICS.md 第 6 节：组合的次序无关；小语言的程序在大语言里意义不变。
 
+本节各组合的终止、进展与合流（`KeysAsyncLive`、`KeysOptionalLive`、`KeysIntersectLive`、`KeysTripleLive` 等）
+都经 `ScopedTerm`、`ScopedProgress` 等按原始名字算秩（`KAbove` 一类）。2.5 节与审查 K3 指出的限制在这里仍在：
+两个分支各私有地提供对方所读的名字时，按名秩不存在，这些定理不适用；按词法秩的版本（`ScopedLexicalSim.v`）
+还没有搬到组合上。
+
 **`KeysAsync.v`（键 × 外部读取）**。组件的程序是名字上的扩展程序（可以问世界）。两种次序都给出核心表：先按世界
 展开（`Async.unfold`）得到键的组件表，再用键的构造；或者先把扩展程序提升到带作用域的键（`elift`，即
 `Scoped.lift` 对读取原样保留），得到键上的外部读取组件表，再按基组件的世界展开。

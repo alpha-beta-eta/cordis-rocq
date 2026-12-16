@@ -2,10 +2,11 @@
 
     Two catalogs [prog1] and [prog2] over the same component names are
     related row by row ([CompR]): the same dependencies, provisions and
-    handlers, and bodies of the same shape whose operations no observer
-    tells apart ([ProgR]). Observers compare service states key by key:
-    [R k] relates two states on key [k], [O k] two outputs of an operation
-    on [k]. An operation pair is related on [k] ([OpR k]) when, on
+    handlers, and bodies of the same shape whose operations are related
+    ([ProgR]; no observer tells them apart when the relation is
+    observational, [Pub], see [rel_indist]). Observers compare service
+    states key by key: [R k] relates two states on key [k], [O k] two
+    outputs of an operation on [k]. An operation pair is related on [k] ([OpR k]) when, on
     [R k]-related states, both fail or both succeed with related
     successors, related inverses and [O k]-related outputs; two
     continuations are related when they are on [O k]-related outputs.

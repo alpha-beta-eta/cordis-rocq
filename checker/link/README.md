@@ -38,7 +38,7 @@ scan 是 lint，有误报。核实过的更正放在 `dsh-overrides.json`，每�
 - **EDSL：** examples、dsh、dsh.win32、guards、layers 都通过。唯一的诊断是 examples 里 `tools` 有两个导出者（`tools-host`、`tools-mirror`），与 `sym.rkt` 自己的链接期诊断相同。只读 `.analysis` 时，各模式包装私下提供的 `opsmode`、`opspart` 会被误当成冲突，所以要读 `.ast`。
 - **dsh 宿主：** 自带 80 个插件，无环，秩的上界是 5。
 - **28 个真实插件逐个装上：**
-  - 27 个走增量通过；
+  - 27 个走增量通过。这里的"通过"只是秩与提供冲突的检查：scan 给出的清单没有操作、`local` 为空，逐组件的义务（`ProvOK`、`Bounded`）没有查，`Covers` 平凡通过，所以 `link_checked` 的前提 `CheckedIn` 并未建立；
   - 拒绝 1 个：`dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`。`reports/pair-ds-harness-remote-dsh-remote.md` 早已用两种安装次序测出终态不同；链接期检查不用运行，就能在装第二个之前报出来。
   - 没有插件需要重排秩：真实插件都只依赖宿主的服务，不提供宿主插件在等的服务。
 - **更正：** `dsh-image-gen` 起初被认为提供 `llm`、`tools`，形成自环，还与宿主冲突。核实后是 scan 的误报：bundle 里带着宿主的 `LlmRuntime` 和 tools 服务两个类，`super(ctx, "llm")` 被算成 provide，而插件从不装它们。已记入 `dsh-overrides.json`。

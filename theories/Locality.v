@@ -23,8 +23,8 @@
 
     The cone is computed from the component table alone, so it
     over-approximates the set whose prediction changes. Only the Active
-    set is covered here: that bindings outside the cone agree needs the
-    state-level static assembly ([Dynamic.static_assembly]). *)
+    set is covered here; that bindings outside the cone agree is
+    [LocalityBinds.settled_frame_binds]. *)
 
 From Stdlib Require Import List Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress

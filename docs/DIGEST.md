@@ -42,7 +42,7 @@
 
 ### 2.4 波及范围是一条可以证明的定理
 
-一次改动之后，依赖链之外的 fiber 一步都不走（L1），而且这个范围是紧的（L5）。合流只比较终态，"每次都全部重启"也满足合流；L1 排除了它。
+一次改动之后，依赖链之外的 fiber 一步都不走（L1）。L1 的波及集是静态的上近似，并不紧；对重启，实际波及集（按此刻的绑定与父子关系读出）里原本 Active 的 fiber，在任何走到静止的执行里都必定要动（L5）。合流只比较终态，"每次都全部重启"也满足合流；L1 排除了它。
 
 - 定理：`Reach.reach_L1`、`ReachMulti.reach_L1_multi`、`ReachReact.reach_react`、`ReachTight.reach_L5`。
 - 边界：L3 有两种数值界。按秩的粗界（`ReachCost.reach_L3_bound`，按波及集里每个秩的 fiber 数递归，每层平方一次）；按 fiber 的界（`ReachFiber.fiber_bound`，S(n) ≤ (3Kb+4)·(V(n)+2) + 2(A−Kb)，论文定理 73 的形式，常数比 K+3 大是因为卸载按撤销项逐步走，[LOCALITY.md](LOCALITY.md) 第 3.2 节）。
@@ -58,15 +58,15 @@
 
 ### 2.6 故障隔离写成假设—保证
 
-一组依赖闭的插件，只要自身满足义务，它们的合流、恢复、活性就不受组外插件失败或违规的影响。对组外只假设安全性质。
+一组依赖闭的插件，只要自身满足义务，它们的合流、恢复、活性就不受组外插件失败或违规的影响。对组外只假设安全性质，服务状态的部分另要求整个服务满足合流一档的服务前提。
 
-- 定理：`ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.finitely_many_U`、`eventually_settled`；失败等同于不存在（`FailAbsent.fail_absent`、`fail_two`）。
-- 边界：服务状态的部分必须要求组外插件不操作组内的键，否则组外插件一次成功、一次失败，就在组内的键上留下不同的操作；局部活性需要按动作的弱公平，因为守卫让组外的依赖者能挡住组内（[LOCALITY.md](LOCALITY.md) 第 4 节）。
+- 定理：`ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.finitely_many_U`、`eventually_settled`。失败等同于不存在（`FailAbsent.fail_absent`、`fail_two`）只隔离失败，不隔离违规：它要求整张表有秩、装着的组件都完整提供。
+- 边界：服务状态的部分必须要求组外插件不操作组内的键，否则组外插件一次成功、一次失败，就在组内的键上留下不同的操作；局部活性需要按动作的弱公平，因为组外的 fiber 可以一直占住调度；证出的第 3 层要求组内外之间没有依赖边或 spawn 边，组外依赖者挡住组内的情形没有证（[LOCALITY.md](LOCALITY.md) 第 4 节）。
 - 对照：Abadi–Lamport（只有安全性的环境假设才能组合）；seL4 的完整性证明（只对良构主体成立）。
 
 ### 2.7 无毛刺就是事务版本一致性
 
-把一段生命看成事务：视图是它读的版本，累加器是迹，到 Active 算提交，卸载算中止。每段生命，包括被中止的，都只读一个版本；它在开始加载处串行化，读到一份已提交的快照并一直保持；每个输入在一个切换点生效。
+把一段生命看成事务：视图是它读的版本，累加器是迹，到 Active 算提交，卸载算中止。每段生命，包括被中止的，都只读一个版本；它在开始加载处串行化，读到一份已提交的版本快照并一直保持（快照指读哪个 provision 的哪个版本，不是存储的值：值上会读到别的生命尚未提交、之后被撤销的写）；每个输入在一个切换点生效。
 
 - 定理：`Glitch.glitch_free`（FRP 意义的无毛刺）、`GlitchTVC.tvc_reachable`、`GlitchSerial.episode_serial`、`GlitchCut.v`。
 - 边界：一致性对所有调度成立，当前性不是：Fresh 只在单输入（`GlitchFresh.v`，含 spawn 时要求执行安全，`GlitchSafe.v`）或耐心调度（`GlitchPatient.v`）下成立；与真实串行执行比较状态的形式没有证。
@@ -104,7 +104,7 @@
 | 启动时实时读别人的贡献 | `Examples/LiveReadSchedules.v` | `Covers` 不能放过读与贡献这一对 |
 | 按回调注销监听器 | `EventBus.on_by_callback_not_witnessed` | 逆要精确 |
 | Cordis 把事件送给卸载中的插件 | `Examples/EmitUnload.cordis_delivers_unloading` | 投递要求只送给 Active |
-| 写了数据却不重启 | `Examples/WriteNoRestart.write_no_restart` | 重载定理要求数据只经更新写入 |
+| 写了数据却不重启 | `Examples/WriteNoRestart.write_no_restart` | 重载模型里数据只能经更新改变，不重启的写入不在模型内 |
 | Cordis 的接纳做法：同样的输入，结局取决于调度 | `errors/Admit.v` | 冲突要在插入时判定，或者排队 |
 | 两个根各私有地提供对方读的名字，按名字的秩不存在 | `keys/ScopedLexicalSimExamples.v` | 键卫生要按词法的秩 |
 | 两段式 `L-Begin` 提交前不复查目标；并发撤销同一 fiber | [tla/](../tla/) | 控制规则要原子；同一 fiber 内要串行 |
