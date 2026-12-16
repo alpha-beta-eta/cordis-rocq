@@ -94,7 +94,7 @@
 | 事件投递 | `emit_exact`、`emit_only_active` | | | | | | |
 | 重载保留状态 | `update_static`、`upgrade_static` | `ConfHyps` | ✓ | ✓ | ✓ | ✓ | （模型边界：数据只能经更新改变） |
 
-统一陈述（`Unified.v`，2026-12-15，12-16 拆开前提）把这张表收成一条定理 `unified_clauses`：每个条款带它的证明用到的前提，不多要。安全性、无毛刺（P2c、P2-tvc、事务粒度的 P2s）、可替换性与迁移、故障隔离不要前提（隔离对集合的秩与完整提供写在条款里）；L1、L4、Fresh 要有界与秩（`Ranked`）；活性要 `Obligations`；恢复要恢复档 `RecTier G1`（`Revertible G1`、`Covers G1`）；合流要合流档 `ConfTier G2`（`ConfHyps G2`、`Covers G2`、`Obligations`、`TotalProv`），两个关系分别选。执行条件不是定理的前提，而写进各自的结论条款，例如 L4 与 Fresh 的条款是"单输入、起点可达且落定，并且无 spawn 或执行安全"时如何。事件投递与重载固定了服务或组件名的形状，作为实例单列（`unified_events` 只要 provide 出空登记表，`unified_reload` 只要合流档）。原来的单一前提 `Contract`（同一个 G 要两档）留作推论 `unified`。没有收进来的是前提不来自整张表的几条：耐心调度的 L4 与 Fresh（调度条件）、`LiveLoc` 的局部活性（公平性）、`RecoveryLoc` 的局部恢复（对集合的不变式）。
+统一陈述（`Unified.v`，2026-12-15，12-16 拆开前提）把这张表收成一条定理 `unified_clauses`：每个条款带它的证明用到的前提，不多要。安全性、无毛刺（P2c、P2-tvc、事务粒度的 P2s）、可替换性与迁移、故障隔离不要前提（隔离对集合的秩与完整提供写在条款里）；L1、L4、Fresh 要有界与秩（`Ranked`）；活性要 `Obligations`；全部卸完后一个 fiber、一个绑定都不剩（`CleanP`）只要有上界的秩，允许失败；恢复要恢复档 `RecTier G1`（`Revertible G1`、`Covers G1`）；合流要合流档 `ConfTier G2`（`ConfHyps G2`、`Covers G2`、`Obligations`、`TotalProv`），两个关系分别选。执行条件不是定理的前提，而写进各自的结论条款，例如 L4 与 Fresh 的条款是"单输入、起点可达且落定，并且无 spawn 或执行安全"时如何。事件投递与重载固定了服务或组件名的形状，作为实例单列（`unified_events` 只要 provide 出空登记表，`unified_reload` 只要合流档）。原来的单一前提 `Contract`（同一个 G 要两档）留作推论 `unified`。没有收进来的是前提不来自整张表的几条：耐心调度的 L4 与 Fresh（调度条件）、`LiveLoc` 的局部活性（公平性）、`RecoveryLoc` 的局部恢复（对集合的不变式）。
 
 只满足一档的服务：两档互不蕴含（`Services/Tiers.v`），旧的 `Contract` 对这样的服务、任何组件表都不成立。拆开以后它们得到另一档以外的全部条款。`Examples/UnifiedStore.v` 是变量存储上的实例：两个写者在同一个键上相遇（`Covers` 不空），除合流外的条款都成立（`store_clauses`），`Contract` 不成立（`store_no_contract`）。
 

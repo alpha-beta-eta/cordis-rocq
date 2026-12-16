@@ -98,12 +98,14 @@ Theorem store_clauses :
   Unified.SubstP Nat.eq_dec VS prog /\ Unified.IsolationP Nat.eq_dec VS prog /\
   Unified.ReachP Nat.eq_dec VS prog /\ Unified.OnceP Nat.eq_dec VS prog /\
   Unified.FreshP Nat.eq_dec VS prog /\ Unified.Liveness Nat.eq_dec VS prog /\
-  Unified.RecoveryP Nat.eq_dec VS prog.
+  Unified.CleanP Nat.eq_dec VS prog /\ Unified.RecoveryP Nat.eq_dec VS prog.
 Proof.
-  destruct (Unified.unified_clauses Nat.eq_dec VS prog) as (Hs & Hg & Hu & Hi & Hr & Hl & Hrec & _).
+  destruct (Unified.unified_clauses Nat.eq_dec VS prog) as (Hs & Hg & Hu & Hi & Hr & Hl & Hcl & Hrec & _).
   destruct (Hr 2 rank (Unified.obligations_ranked VS prog _ _ _ store_obligations)) as (H1 & H4 & Hf).
   exact (conj Hs (conj Hg (conj Hu (conj Hi (conj H1 (conj H4 (conj Hf
-           (conj (Hl _ _ _ store_obligations) (Hrec _ store_rec_tier))))))))).
+           (conj (Hl _ _ _ store_obligations)
+           (conj (Hcl _ _ (Unified.obligations_rankb VS prog _ _ _ store_obligations))
+                 (Hrec _ store_rec_tier)))))))))).
 Qed.
 
 (** The table runs: both writers write, and the store at key 0 holds both

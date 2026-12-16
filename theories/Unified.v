@@ -18,6 +18,7 @@
     - [Ranked Kb rank], bounded bodies and a rank: [ReachP] (L1), [OnceP]
       (L4), [FreshP] (Fresh);
     - [Obligations Kb rank Rb]: [Liveness];
+    - [RankB rank Rb], a rank with a bound: [CleanP];
     - [RecTier G], the recovery tier [Revertible G] and [Covers G]:
       [RecoveryP];
     - [ConfTier G Kb rank Rb], the confluence tier [ConfHyps Σ G],
@@ -34,8 +35,9 @@
     3. [RecoveryP]: an uninstalled fiber leaves the store as if its
        operations had never run;
     4. [ConfluenceP]: quiet, unfailed ends of runs with the same inputs
-       agree up to renaming and agree with static assembly; with no
-       survivors the end is empty;
+       agree up to renaming and agree with static assembly;
+    4'. [CleanP]: when every insertion was disposed, a quiet end holds no
+       fiber and no binding, failures allowed ([Summary.summary_clean0]);
     5. [ReachP]: after one input at a reachable settled state, a fiber
        outside the reach is untouched (L1);
     6. [OnceP]: there each fiber begins at most once, if no component
@@ -156,11 +158,18 @@ Section Unified.
        DRun K_eq_dec Σ prog init [] ins γ rs ->
        DRun K_eq_dec Σ prog init [] (map IIns (scomps ins)) γs rss ->
        quiet γ -> quiet γs -> NoFailed Σ γ -> NoFailed Σ γs ->
-       AgreeL Σ (slab rs ins) (slab rss (map IIns (scomps ins))) γ γs) /\
-    (forall ins (γ : State) rs,
-       DRun K_eq_dec Σ prog init [] ins γ rs -> scomps ins = [] ->
-       quiet γ -> NoFailed Σ γ ->
-       (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None)).
+       AgreeL Σ (slab rs ins) (slab rss (map IIns (scomps ins))) γ γs).
+
+  (** When every component inserted was disposed again, a quiet end holds
+      no fiber and no binding. Failures allowed. *)
+  Definition CleanP : Prop :=
+    forall ins (γ : State) rs,
+      DRun K_eq_dec Σ prog init [] ins γ rs -> scomps ins = [] -> quiet γ ->
+      (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
+
+  (** A rank with a bound, the last two parts of [Obligations]. *)
+  Definition RankB (rank : C -> nat) (Rb : nat) : Prop :=
+    (forall c c', Above Σ prog c c' -> rank c < rank c') /\ (forall c, rank c <= Rb).
 
   (** One input at a reachable settled state ([γ0], label [ℓ0] acting on
       fiber [n0]), the state [γ1] right after it. *)
@@ -300,11 +309,18 @@ Section Unified.
 
   Lemma unified_confluence G Kb rank Rb : ConfTier G Kb rank Rb -> ConfluenceP.
   Proof.
-    intros [Hc Hg Ho Ht]; split; [|split].
+    intros [Hc Hg Ho Ht]; split.
     - intros ins γ1 γ2 rs1 rs2; exact (summary_confluence K_eq_dec Σ prog G Kb rank Rb ins γ1 γ2 rs1 rs2 Hc Hg Ho Ht).
     - intros ins γ γs rs rss; exact (summary_static K_eq_dec Σ prog G Kb rank Rb ins γ γs rs rss Hc Hg Ho Ht).
-    - intros ins γ rs; exact (summary_clean K_eq_dec Σ prog G Kb rank Rb ins γ rs Hc Hg Ho Ht).
   Qed.
+
+  Lemma unified_clean rank Rb : RankB rank Rb -> CleanP.
+  Proof.
+    intros [Hr Hb] ins γ rs; exact (summary_clean0 K_eq_dec Σ prog rank Rb ins γ rs Hr Hb).
+  Qed.
+
+  Lemma obligations_rankb Kb rank Rb : Obligations Σ prog Kb rank Rb -> RankB rank Rb.
+  Proof. intros (_ & Hr & Hb); exact (conj Hr Hb). Qed.
 
   Lemma isolation_global rank :
     (forall c c', Above Σ prog c c' -> rank c < rank c') -> TotalProv Σ prog -> IsolationG.
@@ -360,20 +376,22 @@ Section Unified.
     (* bounded bodies and a rank *)
     (forall Kb rank, Ranked Kb rank -> ReachP /\ OnceP /\ FreshP) /\
     (forall Kb rank Rb, Obligations Σ prog Kb rank Rb -> Liveness) /\
+    (* a rank with a bound *)
+    (forall rank Rb, RankB rank Rb -> CleanP) /\
     (* the recovery tier *)
     (forall G, RecTier G -> RecoveryP) /\
     (* the confluence tier *)
     (forall G Kb rank Rb, ConfTier G Kb rank Rb -> ConfluenceP).
   Proof.
     refine (conj unified_safety (conj unified_glitch (conj unified_subst (conj unified_isolation
-              (conj _ (conj unified_liveness (conj unified_recovery unified_confluence))))))).
+              (conj _ (conj unified_liveness (conj unified_clean (conj unified_recovery unified_confluence)))))))).
     intros Kb rank HR; exact (conj (unified_reach Kb rank HR) (conj (unified_once Kb rank HR) (unified_fresh Kb rank HR))).
   Qed.
 
   (** With both tiers under one relation, as before. *)
   Corollary unified G Kb rank Rb :
     Contract G Kb rank Rb ->
-    Safety /\ Liveness /\ RecoveryP /\ ConfluenceP /\
+    Safety /\ Liveness /\ RecoveryP /\ ConfluenceP /\ CleanP /\
     ReachP /\ OnceP /\ IsolationG /\ GlitchP /\ FreshP /\ SubstP.
   Proof.
     intros H.
@@ -381,9 +399,10 @@ Section Unified.
     pose proof (obligations_ranked _ _ _ (cf_obl _ _ _ _ Hc)) as HR.
     refine (conj unified_safety (conj (unified_liveness _ _ _ (cf_obl _ _ _ _ Hc))
               (conj (unified_recovery _ (contract_rec _ _ _ _ H)) (conj (unified_confluence _ _ _ _ Hc)
+              (conj (unified_clean _ _ (obligations_rankb _ _ _ (cf_obl _ _ _ _ Hc)))
               (conj (unified_reach _ _ HR) (conj (unified_once _ _ HR)
               (conj (isolation_global rank (proj2 HR) (cf_total _ _ _ _ Hc))
-              (conj unified_glitch (conj (unified_fresh _ _ HR) unified_subst))))))))).
+              (conj unified_glitch (conj (unified_fresh _ _ HR) unified_subst)))))))))).
   Qed.
 End Unified.
 

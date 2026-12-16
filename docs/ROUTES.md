@@ -29,7 +29,7 @@
   - 按键放宽独立性假设；
   - 运行期效应、restart、派生形式；
   - 论文 §3 与 §4 的衔接 `Bridge.v`。
-- 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层；12-14 加了推论 `summary_clean`：插入过的组件都又处置掉时，以静止、无失败结束的执行里一个 fiber、一个绑定都不剩。
+- 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层；12-14 加了推论 `summary_clean`：插入过的组件都又处置掉时，以静止、无失败结束的执行里一个 fiber、一个绑定都不剩；12-16 的 `summary_clean0` 只要秩，允许失败。
 - 核心不用公理（[README](../README.md) "Axioms"）。
 - 12-13：`ProjEpisode.v` 移进核心。
 - 12-15：在 WSL 的 Rocq 9.0.1 下从头编译，core、errors/、keys/、iris/ 全部通过，约四分钟，没有警告，94 处 `Print Assumptions` 都是 Closed。README 写的版本是 9.1。没编的只有 `difftest/`、`viz/` 下的抽取文件。
@@ -305,7 +305,7 @@
 - 波及范围（[LOCALITY.md](LOCALITY.md)，12-11 至 12-14）：第 7 节表里的各步都已证，都在核心，不用公理。
   - 一次改动：L1（波及集外的 fiber 一步都不走，`Reach.v`；中途的输入与不落定的起点 `ReachMulti.v`；含反应 `ReachReact.v`；输入与反应合在一个执行里 `ReachMR.v`），L2（`ReachState.v`），L5（紧性，`ReachTight.v`），含反应的 L2、L5（`ReachStateR.v`、`ReachTightR.v`）。L3 有度量形式，以及按秩递归的数值界（`ReachCost.v`，12-15）和按 fiber 的界（`ReachFiber.v`，论文定理 73 的形式，12-15）。
   - L4（至多重新开始一次）：无 spawn 时，单输入对所有调度成立（`ReachOnce.v`），多输入下有反例（`ReachTwice.v`），存在形式、先拆后建的所有执行、按秩调度都已证（`ReachExists.v`、`ReachRank.v`），反应作为单个输入也成立；含 spawn 时，单输入对所有调度、按秩调度都有反例（`ReachSpawn.v`），耐心的调度下成立，存在形式也成立（`ReachPatient.v`）；单输入下排除持有子 fiber 的加载失败（安全的执行，例如没有加载失败）后对所有调度成立（`ReachSafe.v`，12-15）。
-  - 一个坏插件：失败等同于不存在（F，`FailAbsent.v`）；对依赖闭的组件集，合流（C-loc，`ClosureLoc.v`、`ClosureProj.v`）、恢复（Rec-loc，`RecoveryLoc.v`，并入了 `RecoveryDep` 的放宽）、活性（Live-loc，`LiveLoc.v`，第 2、3 层比原陈述窄）单独成立。
+  - 一个坏插件：失败等同于不存在（F，`FailAbsent.v`；对提供者闭包的局部版本 `FailLoc.v`）；对依赖闭的组件集，合流（C-loc，`ClosureLoc.v`、`ClosureProj.v`）、恢复（Rec-loc，`RecoveryLoc.v`，并入了 `RecoveryDep` 的放宽）、活性（Live-loc，`LiveLoc.v`，第 2、3 层比原陈述窄）单独成立。
   - 插件集合上的单调性：M0–M2（`Locality.v`、`LocalityBinds.v`），开放世界的链接与增量组装 M3（`OpenWorld.v`）。
 - 大性质 P1–P4（[PROPERTIES.md](PROPERTIES.md)，12-12 至 12-14）：主要定理都已证。
   - P1 可替换性：同形状版、按键索引的关系、跳过私有操作（含纯读取与私有 provide），前提搬到换行以后的表，结论经模拟搬回；errors/ 的失败视图、接纳队列、外部读取与可选依赖的演算里也成立。

@@ -75,9 +75,9 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
 | R1 | DIGEST、LOCALITY 论 L5 | 夸大，文档已改 | 只证了实际波及集里原本 Active 的 fiber 必动，且只对重启；L1 的静态波及集不紧 |
 | R2 | `ReachCost.reach_L3_bound` | 夸大，文档已改 | 界随整张表的秩上界增长（每高一层平方一次），不是"与其余部分无关" |
 | U1 | `Unified.Contract` | 前提偏强，已改（拆开前提） | 同一个 G 要两档规格；只满足一档的服务上统一定理什么也不说 |
-| I1 | `FailAbsent.v` | 前提偏强，文档已改 | 要整张表有秩、每个 Active fiber 都完整提供；一个无关插件违规，F 就用不上 |
-| I5 | `ClosureProj` 服务状态部分 | 前提偏强，文档已改 | `UniformInv`、`TokIrr` 对全部操作量化，U 外才用的服务也要满足 |
-| I7 | `Summary.summary_clean` | 前提偏强，文档已改 | 结论只需可达、静止与秩，`ConfHyps` 等多余；PROMISES 的对照不对 |
+| I1 | `FailAbsent.v` | 前提偏强，已改（局部版本 `FailLoc.v`） | 要整张表有秩、每个 Active fiber 都完整提供；一个无关插件违规，F 就用不上 |
+| I5 | `ClosureProj` 服务状态部分 | 前提偏强，文档已改（未拆，见第 4 节） | `UniformInv`、`TokIrr` 对全部操作量化，U 外才用的服务也要满足 |
+| I7 | `Summary.summary_clean` | 前提偏强，已改（`summary_clean0`） | 结论只需可达、静止与秩，`ConfHyps` 等多余；PROMISES 的对照不对 |
 | X3 | keys 的组合 `*Live` | 前提偏强，文档已改 | 秩仍按原始名字算，K3 的限制原样存在，文档未写明 |
 | S6 | `Migrate` 的 `HμA` | 前提偏强（轻），文档已改 | 对服务的每个操作都要求，不只在途代码用到的 |
 | G4 | `EventsOrder.emit_fifo` | 夸大（结论平凡），文档已改 | "先进先出"就是计数器单调 |
@@ -152,3 +152,16 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
   `Contract` 保留，`unified` 改为由 `unified_clauses` 推出的推论（隔离取全局形式 `IsolationG`）；`unified_reload` 只要 `ConfTier`。
   `Examples/UnifiedStore.v` 是只满足恢复档的实例：变量存储上两个写者在同一个键上相遇，`store_clauses` 给出除合流外的全部条款，
   `store_no_contract` 说明旧前提在这里不成立。`checks/unified/` 的两个文件照旧编译通过。全部 Closed。
+- **I7（2026-12-16）。** `Summary.summary_clean0`：插入过的组件都又处置掉时，静止的终态里一个 fiber、一个绑定都不剩，前提只有有上界的秩，
+  不要服务规格、`Covers`、`Bounded`、`TotalProv`，也不要求无失败。原来借用合流不变式 `PInv` 的两处换成了无条件的不变式：
+  spawn 所有权从 `tinv_step` 里拆成 `Termination.so_step`（不要 `Bounded`）；根的保持与根账本只靠良构与 spawn 所有权
+  （`SpawnConf.rk_step_ws`、`Dynamic.ledger_life_w`、`ledger_orch_w`，原引理改为它们的推论）；父的名字小于子（`Summary.ParLt`）由每一步保持。
+  `Unified` 里这一条从 `ConfluenceP` 拆出来，成为只要 `RankB` 的条款 `CleanP`。PROMISES 第 29 行改为引 `summary_clean0`，A′ 类的对照在第 27 行。
+- **I1（2026-12-16）。** `theories/FailLoc.v`：F 的全部结论对一个对提供者封闭的组件集 U 陈述，前提只对 U 要求（U 内的秩与上界、
+  U 的 fiber 落定且提供它声明的键，后者由 U 上的 `TotalProv` 在可达状态上给出，`failok_run`）。U 的 fiber 可以失败，U 外不要求任何东西。
+  全局版本是 U 取全体的特例（`failok_global`）。`Examples/FailLocEx.v` 用 `checks/iso/F1.v` 的表：`CInv0` 不成立、全局秩不存在，
+  取 U 为无辜组件时 `fail_absent_loc` 给出它与不装失败组件的执行活跃与否一致（`innocent_agrees`）。全部 Closed。
+- **I5 没有拆。** `ClosureProj` 的 `WellBehaved`、`UniformInv`、`TokIrr` 直接交给核心合流证明（`pinv_step`、`final_agree`，经 `ServiceSeq`、
+  `StateConf`、`SpawnConf`、`Episode` 等约二十个文件），那里对服务的所有操作陈述。收窄到 U 的组件会做的操作，要么在这些证明里带一条
+  "日志与加载中的程序里的操作都来自 U 的组件"的不变式，要么构造只含 U 操作的服务并在两个状态类型之间转换，两条路都是独立的一项工作。
+  文档里已写明这三条对全部操作要求。

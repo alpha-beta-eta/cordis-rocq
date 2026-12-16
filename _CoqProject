@@ -53,6 +53,7 @@ theories/ReachStateR.v
 theories/ReachTightR.v
 theories/FailAbsent.v
 theories/ClosureLoc.v
+theories/FailLoc.v
 theories/LocalityBinds.v
 theories/TwoPhase.v
 theories/NoMigration.v
@@ -78,6 +79,7 @@ theories/OpenWorld.v
 theories/ReactTwo.v
 theories/ReactRace.v
 theories/ReachTwice.v
+theories/Examples/FailLocEx.v
 theories/ReachExists.v
 theories/ReachRank.v
 theories/ReachSpawn.v

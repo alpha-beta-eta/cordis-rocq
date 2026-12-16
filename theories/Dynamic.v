@@ -170,12 +170,13 @@ Section Dynamic.
       try discriminate; injection H as <-; cbn; lia.
   Qed.
 
-  Lemma ledger_life (γ γ' : State) rs done ℓ :
-    Ledger γ rs done -> PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> Ledger γ' rs done.
+  (** The ledger needs only well-formedness and spawn ownership. *)
+  Lemma ledger_life_w (γ γ' : State) rs done ℓ :
+    Ledger γ rs done -> WF K_eq_dec Σ prog γ -> SpawnOwn Σ γ ->
+    is_lifecycle ℓ -> step γ ℓ = Some γ' -> Ledger γ' rs done.
   Proof.
-    intros L P Hl H.
-    pose proof (sinv_wf K_eq_dec Σ prog Kb γ (p_s _ _ _ _ _ P)) as W.
-    destruct (rk_step K_eq_dec Σ prog Kb γ γ' ℓ P Hl H) as [RK1 RK2].
+    intros L W SO Hl H.
+    destruct (rk_step_ws K_eq_dec Σ prog γ γ' ℓ W SO Hl H) as [RK1 RK2].
     pose proof (step_next γ γ' ℓ H) as Hnx.
     split; [exact (lg_len _ _ _ L) | exact (lg_nodup _ _ _ L) | | exact (lg_dis _ _ _ L) | |].
     - intros n Hn; pose proof (lg_lt _ _ _ L n Hn); lia.
@@ -197,6 +198,15 @@ Section Dynamic.
           destruct (disposed f) eqn:Hd; [reflexivity|].
           destruct (RK2 n f Hf Pf Hd) as (f' & Hf' & _); congruence.
     - intros n f' Hn Hp; destruct (RK1 n f' Hn Hp) as (f & Hf & Pf & _); exact (lg_root _ _ _ L n f Hf Pf).
+  Qed.
+
+  Lemma ledger_life (γ γ' : State) rs done ℓ :
+    Ledger γ rs done -> PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> Ledger γ' rs done.
+  Proof.
+    intros L P Hl H.
+    pose proof (p_s _ _ _ _ _ P) as SI.
+    exact (ledger_life_w γ γ' rs done ℓ L (sinv_wf K_eq_dec Σ prog Kb γ SI)
+             (t_so K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb γ (s_c _ _ _ _ _ SI))) Hl H).
   Qed.
 
   (** Rewriting one root's entry, keeping its component and parent. *)
@@ -237,12 +247,11 @@ Section Dynamic.
       exact (lg_root _ _ _ L m fm Hm Hp).
   Qed.
 
-  Lemma ledger_orch (γ γ' : State) rs done x ℓ :
-    Ledger γ rs done -> SInv K_eq_dec Σ prog Kb γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
+  Lemma ledger_orch_w (γ γ' : State) rs done x ℓ :
+    Ledger γ rs done -> WF K_eq_dec Σ prog γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
     Ledger γ' (radd rs γ x) (done ++ [x]).
   Proof.
-    intros L SI Ho H.
-    pose proof (sinv_wf K_eq_dec Σ prog Kb γ SI) as W.
+    intros L W Ho H.
     destruct x as [c|i|i|i]; cbn [olabel] in Ho.
     - (* insert *)
       injection Ho as <-; cbn [Calculus.step] in H.
@@ -301,6 +310,11 @@ Section Dynamic.
       + intros j [E|[]]; discriminate.
       + cbn; split; [intros A; left; exact A | intros [A|[E|[]]]; [exact A | discriminate]].
   Qed.
+
+  Lemma ledger_orch (γ γ' : State) rs done x ℓ :
+    Ledger γ rs done -> SInv K_eq_dec Σ prog Kb γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
+    Ledger γ' (radd rs γ x) (done ++ [x]).
+  Proof. intros L SI; exact (ledger_orch_w γ γ' rs done x ℓ L (sinv_wf K_eq_dec Σ prog Kb γ SI)). Qed.
 
   (** ** [SLInv] under orchestration *)
   Lemma sl_insert (γ γ' : State) c :

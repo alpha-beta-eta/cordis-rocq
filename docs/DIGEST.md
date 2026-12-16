@@ -60,7 +60,7 @@
 
 一组依赖闭的插件，只要自身满足义务，它们的合流、恢复、活性就不受组外插件失败或违规的影响。对组外只假设安全性质，服务状态的部分另要求整个服务满足合流一档的服务前提。
 
-- 定理：`ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.finitely_many_U`、`eventually_settled`。失败等同于不存在（`FailAbsent.fail_absent`、`fail_two`）只隔离失败，不隔离违规：它要求整张表有秩、装着的组件都完整提供。
+- 定理：`ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.finitely_many_U`、`eventually_settled`。失败等同于不存在（`FailAbsent.fail_absent`、`fail_two`）要求整张表有秩、装着的组件都完整提供；局部版本（`FailLoc.fail_absent_loc`、`fail_two_loc`）只对一个对提供者封闭的组件集要求这些，组外的违规也隔离。
 - 边界：服务状态的部分必须要求组外插件不操作组内的键，否则组外插件一次成功、一次失败，就在组内的键上留下不同的操作；局部活性需要按动作的弱公平，因为组外的 fiber 可以一直占住调度；证出的第 3 层要求组内外之间没有依赖边或 spawn 边，组外依赖者挡住组内的情形没有证（[LOCALITY.md](LOCALITY.md) 第 4 节）。
 - 对照：Abadi–Lamport（只有安全性的环境假设才能组合）；seL4 的完整性证明（只对良构主体成立）。
 

@@ -332,7 +332,7 @@ P4 对用户最有感，但工作量最大，适合放在 P1、P2 之后。
 这两条都不是新性质，只是值得写成具名推论或在对外介绍中单独点出，因为它们是最容易向人解释的形式。
 
 - **能卸干净。** 依次卸载全部插件，落定以后的状态等于什么都没装过的初始状态。
-  - 已写成具名推论 `summary_clean`（[theories/Summary.v](../theories/Summary.v)，2026-12-14）：在汇总定理合流一档的前提下，插入过的组件都又处置掉了（`scomps ins = []`），以静止、无失败结束的执行里一个 fiber、一个绑定都不剩。
+  - 已写成具名推论 `summary_clean`（[theories/Summary.v](../theories/Summary.v)，2026-12-14）：在汇总定理合流一档的前提下，插入过的组件都又处置掉了（`scomps ins = []`），以静止、无失败结束的执行里一个 fiber、一个绑定都不剩。12-16 起有只要秩的版本 `summary_clean0`：不要服务规格、`Covers`、`Bounded`、`TotalProv`，也不要求无失败（审查 I7）。证明换了不变式：根账本只靠良构与 spawn 所有权保持（`Dynamic.ledger_life_w`、`ledger_orch_w`），父的名字小于子（`ParLt`）由每一步保持。
   - 证法正是 `summary_static` 在 `scomps ins = []` 时的实例：另一侧的 `DRun` 留在 `init`。原先要核对的一点这样解决：`AgreeL` 的第一条给每个 fiber 一个规范名，第五条要求 `init` 里有对应的 fiber，而 `init` 里没有，所以一个 fiber 也不剩；绑定的拥有者都是装着的 fiber（`wf_bind`），所以也不剩绑定。
   - "等于初始状态"指 fiber 与绑定。计数器 `next` 与两份幽灵日志不回到初值，它们不影响任何规则能否走。
   - 另一种读法从恢复精确性出发，已写成（2026-12-14）[theories/RecoveryGroup.v](../theories/RecoveryGroup.v) 的 `recoveryN_exact`、`summary_recovery_group`：可判定的一组 fiber 都不再装着时，真实存储在 ≃ 下等于一个只跳过这组 fiber 的操作与撤销、其余照做的影子存储。前提与单 fiber 的 `summary_recovery` 完全相同（`Revertible` 与 `Covers`），不要求活性义务、`TotalProv`、静止或无失败；组里的 fiber 可以按任意顺序卸载，与组外的步骤任意交错。组取全体插件时就是"卸干净"在恢复一档的说法；组取一个插件和它的子 fiber 时是"连同子 fiber 一起卸掉"。

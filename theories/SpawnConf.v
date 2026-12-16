@@ -729,12 +729,11 @@ Section SpawnConf.
       + rewrite E; exists f0; auto.
   Qed.
 
-  Theorem rk_step (γ γ' : State) ℓ : PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> RootKeep γ γ'.
+  (** Roots are kept by well-formedness and spawn ownership alone. *)
+  Theorem rk_step_ws (γ γ' : State) ℓ :
+    WF γ -> SpawnOwn Σ γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> RootKeep γ γ'.
   Proof.
-    intros [SI EP] (n0 & Hlab) H.
-    pose proof (sinv_wf γ SI) as W.
-    pose proof (c0_t K_eq_dec Σ prog Kb γ (s_c _ SI)) as TI.
-    pose proof (t_so K_eq_dec Σ prog Kb γ TI) as SO.
+    intros W SO (n0 & Hlab) H.
     destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x];
       try (exfalso; cbn in Hlab; intuition discriminate); cbn [step] in H.
     - (* LBegin *)
@@ -810,6 +809,12 @@ Section SpawnConf.
         destruct (Nat.eqb_spec m x); [discriminate | exists f'; auto].
       + intros m f0 Hm Hp Hd0; unfold with_fibers, fupd; cbn.
         destruct (Nat.eqb_spec m x) as [->|]; [congruence | exists f0; auto].
+  Qed.
+
+  Theorem rk_step (γ γ' : State) ℓ : PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> RootKeep γ γ'.
+  Proof.
+    intros [SI EP] Hl H.
+    exact (rk_step_ws γ γ' ℓ (sinv_wf γ SI) (t_so K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb γ (s_c _ SI))) Hl H).
   Qed.
 
   Lemma lrun_rk (γ0 γ : State) : PInv γ0 -> LRun K_eq_dec Σ prog γ0 γ -> RootKeep γ0 γ.
