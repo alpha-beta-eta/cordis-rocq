@@ -74,7 +74,7 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
 | S2 | `Subst.subst_midrun` | 夸大，文档已改 | 对 R、O 没有观察性条件；取全关系时公共键上两边状态可以不同 |
 | R1 | DIGEST、LOCALITY 论 L5 | 夸大，文档已改 | 只证了实际波及集里原本 Active 的 fiber 必动，且只对重启；L1 的静态波及集不紧 |
 | R2 | `ReachCost.reach_L3_bound` | 夸大，文档已改 | 界随整张表的秩上界增长（每高一层平方一次），不是"与其余部分无关" |
-| U1 | `Unified.Contract` | 前提偏强，文档已改 | 同一个 G 要两档规格；只满足一档的服务上统一定理什么也不说 |
+| U1 | `Unified.Contract` | 前提偏强，已改（拆开前提） | 同一个 G 要两档规格；只满足一档的服务上统一定理什么也不说 |
 | I1 | `FailAbsent.v` | 前提偏强，文档已改 | 要整张表有秩、每个 Active fiber 都完整提供；一个无关插件违规，F 就用不上 |
 | I5 | `ClosureProj` 服务状态部分 | 前提偏强，文档已改 | `UniformInv`、`TokIrr` 对全部操作量化，U 外才用的服务也要满足 |
 | I7 | `Summary.summary_clean` | 前提偏强，文档已改 | 结论只需可达、静止与秩，`ConfHyps` 等多余；PROMISES 的对照不对 |
@@ -146,3 +146,9 @@ U2 的依赖者因此私有地提供了键 1。建议在 CONTRACT.md 写明这�
     S5 "数据只经更新写入"移到模型边界）；U3 写进 CONTRACT.md 第 2 节；X7 在 `Ext/Nested.v` 加了注释。
   - R6、G6 没有把检查文件里的引理搬进仓库，文档改为引用 `docs/review2/checks/` 里的文件。
   - 改动的 `.v` 文件只动了注释；核心从 `Locality.v` 起、errors/、keys/ 全部重编通过。
+- **U1（2026-12-16，拆开前提）。** `Unified.unified_clauses` 让每个条款只带它的证明用到的前提：安全性、无毛刺、可替换性与迁移、
+  故障隔离不要前提（隔离对集合的秩与 `TotalProv` 写进条款，即 `ClosureLoc` 的局部前提）；L1、L4、Fresh 要 `Ranked`（有界与秩）；
+  活性要 `Obligations`；恢复要 `RecTier G1`；合流要 `ConfTier G2`，`G1`、`G2` 分别选。原 `GlitchP` 里的 Fresh 拆成 `FreshP`。
+  `Contract` 保留，`unified` 改为由 `unified_clauses` 推出的推论（隔离取全局形式 `IsolationG`）；`unified_reload` 只要 `ConfTier`。
+  `Examples/UnifiedStore.v` 是只满足恢复档的实例：变量存储上两个写者在同一个键上相遇，`store_clauses` 给出除合流外的全部条款，
+  `store_no_contract` 说明旧前提在这里不成立。`checks/unified/` 的两个文件照旧编译通过。全部 Closed。

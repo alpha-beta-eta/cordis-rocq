@@ -3,21 +3,31 @@
     [Summary.v] bundles the four original properties. The properties
     proved since (reach, fault isolation, P1 to P4) each came with their
     own hypotheses; [docs/LEDGER.md] lists them side by side. Here they
-    are put under one premise.
+    are put in one statement.
 
-    The shape: one bundle of obligations, [Contract], asked once; every
-    conclusion holds under it. What differs between the properties is no
-    longer a premise of the theorem but part of the clause it concludes:
-    a clause about runs after one input at a settled state says so, a
-    clause about safe runs says so. So the premise is the same for all,
-    and the execution conditions are read off the clause they belong to
-    (LEDGER.md section 4).
+    The shape: one theorem, [unified_clauses], whose conclusion is a
+    list of clauses, each under the premise its proof uses and no more.
+    What differs between the properties in execution (one input at a
+    settled state, a safe run) is not a premise of the theorem but part
+    of the clause it concludes (LEDGER.md section 4).
 
-    [Contract G Kb rank Rb]:
-    - the service: both tiers, [Revertible G] and [ConfHyps Σ G];
-    - the table: [Covers G], [Obligations Kb rank Rb], [TotalProv].
+    The premises:
+    - none: [Safety], [GlitchP] (P2c, P2-tvc, P2s at transaction grain),
+      [SubstP] (P1, P4 migration), [IsolationP] (C-loc, whose premises,
+      rank and complete provision on the set only, are inside the clause);
+    - [Ranked Kb rank], bounded bodies and a rank: [ReachP] (L1), [OnceP]
+      (L4), [FreshP] (Fresh);
+    - [Obligations Kb rank Rb]: [Liveness];
+    - [RecTier G], the recovery tier [Revertible G] and [Covers G]:
+      [RecoveryP];
+    - [ConfTier G Kb rank Rb], the confluence tier [ConfHyps Σ G],
+      [Covers G], [Obligations] and [TotalProv]: [ConfluenceP].
+    The two tiers do not imply each other ([Services/Tiers.v]), and the
+    relations of [RecTier] and [ConfTier] are chosen apart: a service
+    that meets one tier only (a variable store meets recovery) still gets
+    every clause but the other tier's.
 
-    [unified]: under [Contract],
+    The clauses:
     1. [Safety]: reachable states are well formed;
     2. [Liveness]: lifecycle steps from a reachable state terminate, and
        a quiet one is settled;
@@ -35,17 +45,22 @@
        does not depend on what happened outside (C-loc);
     8. [GlitchP]: every upstream holds one version per key (P2c), every
        life reads one version (P2-tvc), a life begins against a committed
-       snapshot (P2s), and after one input at a settled state a fiber
-       begins and activates against a current upstream if no component
-       spawns or the run is safe (Fresh);
-    9. [SubstP]: a table related row by row to the running one can take
+       snapshot of versions (P2s);
+    9. [FreshP]: after one input at a settled state a fiber begins and
+       activates against a current upstream if no component spawns or the
+       run is safe (Fresh);
+    10. [SubstP]: a table related row by row to the running one can take
        over mid-run, and so can one related through a migration with a
        left inverse (P1, P4 migration).
+
+    [Contract], the earlier single premise, asks both tiers under one
+    relation; [unified] derives every clause from it, with isolation in
+    its global form ([IsolationG]).
 
     P3 and P4's reload fix the service or the shape of the component
     names, so they are instances, stated after the section:
     [unified_events] for the event bus, [unified_reload] for components
-    paired with their data.
+    paired with their data ([ConfTier] only).
 
     The patient versions of L4 and Fresh, and the local forms of
     recovery and liveness ([RecoveryLoc.v], [LiveLoc.v]), have premises
@@ -71,13 +86,47 @@ Section Unified.
   Local Notation quiet := (quiet K_eq_dec Σ prog).
   Local Notation init := (@init K Σ C).
 
-  (** ** The premise *)
+  (** ** The premises
+
+      Each clause asks only what its proof uses. [Ranked]: every body is
+      bounded and providers rank below their dependents (the first two
+      parts of [Obligations]). [RecTier G]: the recovery tier of the
+      service and the table's [Covers G]. [ConfTier G]: the confluence
+      tier of the service, [Covers G], all of [Obligations] and
+      [TotalProv]. The two tiers may use different relations: they do
+      not imply each other ([Services/Tiers.v]). *)
+  Definition Ranked (Kb : nat) (rank : C -> nat) : Prop :=
+    (forall c, Bounded Σ Kb (body Σ (prog c))) /\
+    (forall c c', Above Σ prog c c' -> rank c < rank c').
+
+  Record RecTier (G : Op Σ -> Op Σ -> Prop) : Prop := {
+    rt_rev : Revertible Σ G;
+    rt_covers : Covers Σ prog G }.
+
+  Record ConfTier (G : Op Σ -> Op Σ -> Prop) (Kb : nat) (rank : C -> nat) (Rb : nat) : Prop := {
+    cf_conf : ConfHyps Σ G;
+    cf_covers : Covers Σ prog G;
+    cf_obl : Obligations Σ prog Kb rank Rb;
+    cf_total : TotalProv Σ prog }.
+
+  Lemma obligations_ranked Kb rank Rb : Obligations Σ prog Kb rank Rb -> Ranked Kb rank.
+  Proof. intros (HK & Hr & _); exact (conj HK Hr). Qed.
+
+  (** The earlier single premise: both tiers under one relation. It is
+      the conjunction of [RecTier G] and [ConfTier G] for the same [G],
+      so it holds for no table over a service that meets one tier only. *)
   Record Contract (G : Op Σ -> Op Σ -> Prop) (Kb : nat) (rank : C -> nat) (Rb : nat) : Prop := {
     ct_rev : Revertible Σ G;
     ct_conf : ConfHyps Σ G;
     ct_covers : Covers Σ prog G;
     ct_obl : Obligations Σ prog Kb rank Rb;
     ct_total : TotalProv Σ prog }.
+
+  Lemma contract_rec G Kb rank Rb : Contract G Kb rank Rb -> RecTier G.
+  Proof. intros []; split; assumption. Qed.
+
+  Lemma contract_conf G Kb rank Rb : Contract G Kb rank Rb -> ConfTier G Kb rank Rb.
+  Proof. intros []; split; assumption. Qed.
 
   (** ** The clauses *)
   Definition Safety : Prop :=
@@ -153,8 +202,10 @@ Section Unified.
             exists f', fibers Σ γ' n = Some f' /\ view_of Σ (life Σ f') = w /\
               (forall k p, In (k, p) w -> exists b, binds Σ γ' k = Some b /\ pid Σ b = p /\ owner Σ b <> n) /\
               (forall k p t g, In (UOp Σ k p t g) (acc_of Σ (life Σ f')) ->
-                 In k (deps Σ (prog (comp Σ f'))) -> lookup_view K_eq_dec k w = Some p))) /\
-    (* Fresh, at a begin and at an activation *)
+                 In k (deps Σ (prog (comp Σ f'))) -> lookup_view K_eq_dec k w = Some p))).
+
+  (** Fresh, at a begin and at an activation, after one input. *)
+  Definition FreshP : Prop :=
     (forall γ0 ℓ0 n0 γ1 ls (γ γ' : State) x,
        OneInput γ0 ℓ0 n0 γ1 -> ReachOnce.Lifecycle ls -> Once γ1 ls ->
        run_labels γ1 ls = Some γ -> step γ (LBegin x) = Some γ' ->
@@ -167,11 +218,11 @@ Section Unified.
 
   (** A set of components closed under providers, at rest at a reachable
       state; the activity of its fibers depends only on which of its
-      components are present. Under the contract the local premises of
-      [ClosureLoc.v] (rank and [TotalProv] on the set) hold. *)
-  Definition IsolationP : Prop :=
-    forall ub : C -> Prop,
-      (forall c c' k, ub c -> In k (deps Σ (prog c)) -> In k (provs Σ (prog c')) -> ub c') ->
+      components are present. The premises are those of [ClosureLoc.v],
+      on the set only: providers rank below their dependents inside it,
+      and its components provide completely. [IsolationG] is the form
+      with those premises read off the whole table. *)
+  Definition IsoConcl (ub : C -> Prop) : Prop :=
       forall ls ls' (γ γ' : State) n f n' f',
         run_labels init ls = Some γ -> run_labels init ls' = Some γ' ->
         ClosureLoc.URest Σ prog ub γ -> ClosureLoc.URest Σ prog ub γ' ->
@@ -181,6 +232,17 @@ Section Unified.
         fibers Σ γ n = Some f -> fibers Σ γ' n' = Some f' ->
         comp Σ f = comp Σ f' -> ub (comp Σ f) ->
         is_active Σ (life Σ f) = is_active Σ (life Σ f').
+
+  Definition Closed (ub : C -> Prop) : Prop :=
+    forall c c' k, ub c -> In k (deps Σ (prog c)) -> In k (provs Σ (prog c')) -> ub c'.
+
+  Definition IsolationP : Prop :=
+    forall (ub : C -> Prop) (rank : C -> nat), Closed ub ->
+      (forall c c' k, ub c -> In k (deps Σ (prog c)) -> In k (provs Σ (prog c')) -> rank c' < rank c) ->
+      (forall c k, ub c -> In k (provs Σ (prog c)) -> AllDoneProv Σ k (body Σ (prog c))) ->
+      IsoConcl ub.
+
+  Definition IsolationG : Prop := forall ub : C -> Prop, Closed ub -> IsoConcl ub.
 
   (** Taking over mid-run: a table related row by row to [prog] (P1), and
       one related to it through a migration of representation with a left
@@ -201,31 +263,63 @@ Section Unified.
          Subst.optR (Subst.Rel Σ (Migrate.RM Σ μ) (Migrate.OM Σ μo)) (run_labels init (ls1 ++ ls2))
            (Calculus.run_labels K_eq_dec Σ prog' (Migrate.migrate Σ μ ν νo μa ik γ) ls2)).
 
-  Section Proofs.
-    Variables (G : Op Σ -> Op Σ -> Prop) (Kb : nat) (rank : C -> nat) (Rb : nat).
-    Hypothesis H : Contract G Kb rank Rb.
+  (** ** The proofs, each clause under its own premise *)
+  Lemma unified_safety : Safety.
+  Proof. intros γ R; exact (summary_wf K_eq_dec Σ prog γ R). Qed.
 
-    Lemma unified_safety : Safety.
-    Proof. intros γ R; exact (summary_wf K_eq_dec Σ prog γ R). Qed.
+  Lemma unified_glitch : GlitchP.
+  Proof.
+    split; [|split].
+    - intros ls γ n m k p p'; exact (Glitch.glitch_free K_eq_dec Σ prog ls γ n m k p p').
+    - intros γ ls n f k p t g; exact (GlitchTVC.tvc_reachable K_eq_dec Σ prog γ ls n f k p t g).
+    - intros ls γ γ1 n; exact (GlitchSerial.episode_serial K_eq_dec Σ prog ls γ γ1 n).
+  Qed.
 
-    Lemma unified_liveness : Liveness.
-    Proof. intros γ R; exact (summary_live K_eq_dec Σ prog Kb rank Rb γ (ct_obl _ _ _ _ H) R). Qed.
+  Lemma unified_isolation : IsolationP.
+  Proof.
+    intros ub rank Hcl HrU HtU.
+    exact (ClosureLoc.closure_agree_run K_eq_dec Σ prog ub Hcl rank HrU HtU).
+  Qed.
 
-    Lemma unified_recovery : RecoveryP.
-    Proof.
-      intros n ls γ σ.
-      exact (summary_recovery K_eq_dec Σ prog G n ls γ σ (ct_rev _ _ _ _ H) (ct_covers _ _ _ _ H)).
-    Qed.
+  Lemma unified_subst : SubstP.
+  Proof.
+    split.
+    - intros R O prog'; exact (Subst.subst_midrun K_eq_dec Σ R O prog prog').
+    - intros μ ν μo νo μa Hν Hνo HμA ik prog';
+        exact (Migrate.migrate_midrun K_eq_dec Σ μ ν μo νo μa Hν Hνo HμA ik prog prog').
+  Qed.
 
-    Lemma unified_confluence : ConfluenceP.
-    Proof.
-      destruct H as [_ Hc Hg Ho Ht]; split; [|split].
-      - intros ins γ1 γ2 rs1 rs2; exact (summary_confluence K_eq_dec Σ prog G Kb rank Rb ins γ1 γ2 rs1 rs2 Hc Hg Ho Ht).
-      - intros ins γ γs rs rss; exact (summary_static K_eq_dec Σ prog G Kb rank Rb ins γ γs rs rss Hc Hg Ho Ht).
-      - intros ins γ rs; exact (summary_clean K_eq_dec Σ prog G Kb rank Rb ins γ rs Hc Hg Ho Ht).
-    Qed.
-    Let HK : forall c, Bounded Σ Kb (body Σ (prog c)) := proj1 (ct_obl _ _ _ _ H).
-    Let Hrank : forall c c', Above Σ prog c c' -> rank c < rank c' := proj1 (proj2 (ct_obl _ _ _ _ H)).
+  Lemma unified_liveness Kb rank Rb : Obligations Σ prog Kb rank Rb -> Liveness.
+  Proof. intros Ho γ R; exact (summary_live K_eq_dec Σ prog Kb rank Rb γ Ho R). Qed.
+
+  Lemma unified_recovery G : RecTier G -> RecoveryP.
+  Proof.
+    intros [Hr Hg] n ls γ σ.
+    exact (summary_recovery K_eq_dec Σ prog G n ls γ σ Hr Hg).
+  Qed.
+
+  Lemma unified_confluence G Kb rank Rb : ConfTier G Kb rank Rb -> ConfluenceP.
+  Proof.
+    intros [Hc Hg Ho Ht]; split; [|split].
+    - intros ins γ1 γ2 rs1 rs2; exact (summary_confluence K_eq_dec Σ prog G Kb rank Rb ins γ1 γ2 rs1 rs2 Hc Hg Ho Ht).
+    - intros ins γ γs rs rss; exact (summary_static K_eq_dec Σ prog G Kb rank Rb ins γ γs rs rss Hc Hg Ho Ht).
+    - intros ins γ rs; exact (summary_clean K_eq_dec Σ prog G Kb rank Rb ins γ rs Hc Hg Ho Ht).
+  Qed.
+
+  Lemma isolation_global rank :
+    (forall c c', Above Σ prog c c' -> rank c < rank c') -> TotalProv Σ prog -> IsolationG.
+  Proof.
+    intros Hrank Ht ub Hcl.
+    exact (unified_isolation ub rank Hcl
+             (fun c c' k _ Hd Hp => Hrank c' c (or_introl (ex_intro _ k (conj Hp Hd))))
+             (fun c k _ Hp => Ht c k Hp)).
+  Qed.
+
+  Section RankedProofs.
+    Variables (Kb : nat) (rank : C -> nat).
+    Hypothesis HR : Ranked Kb rank.
+    Let HK : forall c, Bounded Σ Kb (body Σ (prog c)) := proj1 HR.
+    Let Hrank : forall c c', Above Σ prog c c' -> rank c < rank c' := proj2 HR.
 
     Lemma one_tinv γ0 ℓ0 n0 γ1 : OneInput γ0 ℓ0 n0 γ1 -> TInv K_eq_dec Σ prog Kb γ0.
     Proof. intros ([ls R] & _); exact (tinv_reachable K_eq_dec Σ prog Kb HK ls γ0 R). Qed.
@@ -245,12 +339,9 @@ Section Unified.
       - exact (ReachSafe.reach_L4_safe K_eq_dec Σ prog Kb HK rank Hrank γ0 ℓ0 n0 γ1 ls γ n T S In0 Hs Lc Sf Hr).
     Qed.
 
-    Lemma unified_glitch : GlitchP.
+    Lemma unified_fresh : FreshP.
     Proof.
-      split; [|split; [|split; [|split]]].
-      - intros ls γ n m k p p'; exact (Glitch.glitch_free K_eq_dec Σ prog ls γ n m k p p').
-      - intros γ ls n f k p t g; exact (GlitchTVC.tvc_reachable K_eq_dec Σ prog γ ls n f k p t g).
-      - intros ls γ γ1 n; exact (GlitchSerial.episode_serial K_eq_dec Σ prog ls γ γ1 n).
+      split.
       - intros γ0 ℓ0 n0 γ1 ls γ γ' x I Lc O Hr Hb; pose proof (one_tinv _ _ _ _ I) as T.
         destruct I as (_ & S & In0 & Hs); destruct O as [NS|Sf].
         + exact (GlitchFresh.fresh_begin K_eq_dec Σ prog Kb HK rank Hrank NS γ0 ℓ0 n0 γ1 ls γ γ' x T S In0 Hs Lc Hr Hb).
@@ -260,40 +351,39 @@ Section Unified.
         + exact (GlitchFresh.fresh_done K_eq_dec Σ prog Kb HK rank Hrank NS γ0 ℓ0 n0 γ1 ls γ γ' x f acc w T S In0 Hs Lc Hr Hf Hl Hst).
         + exact (GlitchSafe.fresh_done_safe K_eq_dec Σ prog Kb HK rank Hrank γ0 ℓ0 n0 γ1 ls γ γ' x f acc w T S In0 Hs Lc Sf Hr Hf Hl Hst).
     Qed.
-    Lemma unified_isolation : IsolationP.
-    Proof.
-      intros ub Hcl.
-      exact (ClosureLoc.closure_agree_run K_eq_dec Σ prog ub Hcl rank
-               (fun c c' k _ Hd Hp => Hrank c' c (or_introl (ex_intro _ k (conj Hp Hd))))
-               (fun c k _ Hp => ct_total _ _ _ _ H c k Hp)).
-    Qed.
-  End Proofs.
+  End RankedProofs.
 
-  Lemma unified_subst : SubstP.
+  (** ** The statement: every clause with the premise it needs *)
+  Theorem unified_clauses :
+    (* no premise *)
+    Safety /\ GlitchP /\ SubstP /\ IsolationP /\
+    (* bounded bodies and a rank *)
+    (forall Kb rank, Ranked Kb rank -> ReachP /\ OnceP /\ FreshP) /\
+    (forall Kb rank Rb, Obligations Σ prog Kb rank Rb -> Liveness) /\
+    (* the recovery tier *)
+    (forall G, RecTier G -> RecoveryP) /\
+    (* the confluence tier *)
+    (forall G Kb rank Rb, ConfTier G Kb rank Rb -> ConfluenceP).
   Proof.
-    split.
-    - intros R O prog'; exact (Subst.subst_midrun K_eq_dec Σ R O prog prog').
-    - intros μ ν μo νo μa Hν Hνo HμA ik prog';
-        exact (Migrate.migrate_midrun K_eq_dec Σ μ ν μo νo μa Hν Hνo HμA ik prog prog').
+    refine (conj unified_safety (conj unified_glitch (conj unified_subst (conj unified_isolation
+              (conj _ (conj unified_liveness (conj unified_recovery unified_confluence))))))).
+    intros Kb rank HR; exact (conj (unified_reach Kb rank HR) (conj (unified_once Kb rank HR) (unified_fresh Kb rank HR))).
   Qed.
 
-  (** ** The statement *)
-  Theorem unified G Kb rank Rb :
+  (** With both tiers under one relation, as before. *)
+  Corollary unified G Kb rank Rb :
     Contract G Kb rank Rb ->
     Safety /\ Liveness /\ RecoveryP /\ ConfluenceP /\
-    ReachP /\ OnceP /\ IsolationP /\ GlitchP /\ SubstP.
+    ReachP /\ OnceP /\ IsolationG /\ GlitchP /\ FreshP /\ SubstP.
   Proof.
     intros H.
-    refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
-    - exact unified_safety.
-    - eapply unified_liveness; exact H.
-    - eapply unified_recovery; exact H.
-    - eapply unified_confluence; exact H.
-    - eapply unified_reach; exact H.
-    - eapply unified_once; exact H.
-    - eapply unified_isolation; exact H.
-    - eapply unified_glitch; exact H.
-    - exact unified_subst.
+    pose proof (contract_conf _ _ _ _ H) as Hc.
+    pose proof (obligations_ranked _ _ _ (cf_obl _ _ _ _ Hc)) as HR.
+    refine (conj unified_safety (conj (unified_liveness _ _ _ (cf_obl _ _ _ _ Hc))
+              (conj (unified_recovery _ (contract_rec _ _ _ _ H)) (conj (unified_confluence _ _ _ _ Hc)
+              (conj (unified_reach _ _ HR) (conj (unified_once _ _ HR)
+              (conj (isolation_global rank (proj2 HR) (cf_total _ _ _ _ Hc))
+              (conj unified_glitch (conj (unified_fresh _ _ HR) unified_subst))))))))).
   Qed.
 End Unified.
 
@@ -336,7 +426,7 @@ End UnifiedEvents.
 (** ** P4, reload with data
 
     [Ext/Reload.v] names a component by its code and its data. Under the
-    contract for that table, any interleaving of updates and upgrades
+    confluence tier for that table, any interleaving of updates and upgrades
     ends, quiet and unfailed, where installing the survivors directly
     does; every survivor's data passes its version's check. The
     condition of LEDGER.md section 4, that data is written only by
@@ -359,9 +449,9 @@ Section UnifiedReload.
           (fun n => π (slab rss (map IIns (Reload.survivors ok ins)) n)) γ γs.
 
   Theorem unified_reload G Kb rank Rb :
-    Contract Σ prog G Kb rank Rb -> ReloadP.
+    ConfTier Σ prog G Kb rank Rb -> ReloadP.
   Proof.
-    intros [_ Hc HG (HK & Hrank & Hbnd) Ht].
+    intros [Hc HG (HK & Hrank & Hbnd) Ht].
     exact (Reload.upgrade_static K_eq_dec Σ prog ok Kb HK rank Rb Hrank Hbnd Ht
              (ch_wb _ _ Hc) (ch_ui _ _ Hc) (ch_ti _ _ Hc)
              (fun k a b ta tb g Cab Hne Hy x Hx =>

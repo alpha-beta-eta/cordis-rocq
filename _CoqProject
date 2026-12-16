@@ -131,3 +131,4 @@ theories/Ext/ExtSummary.v
 theories/Ext/Hygiene.v
 theories/Ext/GHygiene.v
 theories/Unified.v
+theories/Examples/UnifiedStore.v
