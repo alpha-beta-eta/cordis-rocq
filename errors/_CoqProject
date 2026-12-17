@@ -18,6 +18,7 @@ theories/FailConf.v
 theories/SubstFailConf.v
 theories/Async.v
 theories/SubstAsync.v
+theories/OptionalAsync.v
 theories/Resource.v
 theories/HandleScope.v
 theories/CoreLiveTokenFrame.v

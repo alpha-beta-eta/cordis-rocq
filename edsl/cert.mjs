@@ -117,10 +117,11 @@ const FEATURES = {
   guard: ['带谓词的贡献', 'Services/ContribGuard.v: 推导函数已证; 经过否定的环读作 unstratified (值)'],
 }
 
-// 程序一侧的扩展两两组合: 已证的组合 (EDSL.md 13.3; keys/theories/KeysOptional*.v、KeysAsync.v、KeysIntersect.v).
+// 程序一侧的扩展两两组合: 已证的组合 (EDSL.md 13.3; keys/theories/KeysOptional*.v、KeysAsync.v、KeysIntersect.v;
+// 可选依赖 × 外部读取是 errors/theories/OptionalAsync.v, EDSL.md 15.4).
 // 资源每步都是核心步, 带谓词的贡献是服务一侧的, 两者与谁都能组合, 不算在内.
 const PROGRAM_EXT = ['optional', 'private', 'ext', 'react']
-const PROVED_PAIRS = [['private', 'optional'], ['private', 'ext'], ['private', 'react']]
+const PROVED_PAIRS = [['private', 'optional'], ['private', 'ext'], ['private', 'react'], ['optional', 'ext']]
 function combos(used) {
   const xs = PROGRAM_EXT.filter((k) => used[k])
   const open = []
