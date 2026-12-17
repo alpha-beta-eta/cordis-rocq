@@ -45,6 +45,15 @@ for set in examples dsh dsh.win32 layers guards; do
   sed 's/^[^ ]*\.rkt:[0-9]*: //' "out/racket/$set.report" | cmp - /tmp/edsl-ocaml.report && echo "$set.report identical"
 done
 
+echo "### 链接期检查 (checker/link/) 与契约证书 (cert.mjs, docs/EDSL.md 15): .ast 两版相同, 只看 Racket 版"
+node test/cert.mjs
+for set in examples dsh dsh.win32 layers guards; do
+  node ../checker/link/cli.mjs check --conflicts warn "out/racket/$set.ast" >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
+  node cert.mjs "out/racket/$set.ast" > "out/racket/$set.cert"
+  if grep -q '^- [A-Z] ✗' "out/racket/$set.cert"; then grep -B12 '^- [A-Z] ✗' "out/racket/$set.cert"; exit 1; fi
+  echo "$set: link OK; $(grep -c '^## ' "out/racket/$set.cert") certificates, $(grep -c '^## .*: 合流' "out/racket/$set.cert") at confluence, $(grep -c '^没有证过的组合' "out/racket/$set.cert") with an unproved combination of extensions"
+done
+
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js
 
