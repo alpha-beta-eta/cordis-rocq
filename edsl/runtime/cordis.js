@@ -384,6 +384,30 @@ function viewFail(fiber) {
   };
 }
 
+// 耐心(docs/EDSL.md 16,theories/ReachPatient.v):什么时候开始加载由 Cordis 决定,适配层改不了;它能做的是让组件体在
+// 第一条指令之前等着,直到别的 EDSL fiber 都不在加载或卸载。等着的 fiber 什么也没执行,在演算里还是 Inactive;等的时候
+// 每一轮事件循环交出一次,上游变了 Cordis 就在那次迭代上放弃它。"卸载"看 Cordis 的状态 UNLOADING(从进入它起,disposer 要先等
+// 依赖者卸完才跑),"加载"是 LOADING 且已经过了闸门。只管 EDSL 的 fiber:宿主与别的插件的 fiber 不经适配层,看不到也拦不住。
+// usePatient() 打开,返回还原函数;默认关闭。
+// EDSL_PATIENT=1 让整个进程默认打开(check.sh 用它把真实 Cordis 上的测试在闸门下再跑一遍)
+// waiting 按到达次序排队:先到先过,子 fiber 仍按 spawn 的次序加载(宿主看得到登记的先后)
+const patience = { on: process.env.EDSL_PATIENT === "1", fibers: new Set(), waiting: [] };
+function usePatient(on = true) { const old = patience.on; patience.on = on; return () => { patience.on = old; }; }
+const LOADING = 1, DISPOSED = 4, UNLOADING = 5; // Cordis 的 FiberState
+function othersBusy(self) {
+  for (const f of patience.fibers) {
+    if (f.state === DISPOSED) { patience.fibers.delete(f); continue; }
+    if (f === self) continue;
+    if (f.state === UNLOADING || (f.state === LOADING && !patience.waiting.includes(f))) return true;
+  }
+  return false;
+}
+// 轮到 self:别人都不忙,而且排在它前面的都已不在等(放行了、被放弃了或已处置)
+function myTurn(self) {
+  patience.waiting = patience.waiting.filter((f) => f === self || (f.state === LOADING));
+  return !othersBusy(self) && patience.waiting[0] === self;
+}
+
 // 一次加载:按顺序执行指令,撤销项压入 acc(表头是最近的一项)
 function makeApply(plugin, present, kx) {
   const inject = [...plugin.inject, ...present];
@@ -406,6 +430,17 @@ function makeApply(plugin, present, kx) {
           try { await undo(); } catch (e) { ctx.logger.error(e); }
         }
       };
+      if (patience.on) {
+        const me = ctx.fiber;
+        patience.fibers.add(me);
+        if (othersBusy(me) || patience.waiting.length) {
+          patience.waiting.push(me);
+          try {
+            while (!myTurn(me)) { yield; await new Promise((r) => setImmediate(r)); }
+          } finally { patience.waiting = patience.waiting.filter((f) => f !== me); }
+          yield; // 等过之后再交出一次:这期间上游变了的话, Cordis 在这里放弃, 一条指令也没执行
+        }
+      }
       if (!kx.entry) { const off = watchVolatile(ctx); acc.unshift(() => off()); } // 本 fiber 就是条目的根
 
       const binding = (key, own) => {
@@ -795,4 +830,4 @@ function contributions(ctx, key, scope) {
   return b ? b.C.map((e) => e.value) : null;
 }
 
-module.exports = { I, payload, useGate, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };
+module.exports = { I, payload, useGate, usePatient, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };

@@ -793,8 +793,14 @@ function mulberry32(seed) {
 // (difftest/rt/)。两者在核心报冲突处分开(keys/theories/ScopedCons.v 的三处)。
 class Manager {
   // world(组件名, 请求) -> 回答 | undefined(拒绝) | promise;抛错也是拒绝。见 ask。
-  constructor({ keys = "scoped", world = null } = {}) {
+  // schedule(docs/EDSL.md 16):"patient" 只在没有别的生命周期步可走、也没有 fiber 在加载或卸载时才开始加载
+  // (theories/ReachPatient.v 的 Patient),于是一批输入之后每个 fiber 至多开始一次(reach_L4_patient,含 spawn),
+  // 开始与转为 Active 时上游都是当前的(GlitchFresh 的 fresh_begin_patient、fresh_done_patient);"eager" 是原来的
+  // 调度,哪个 fiber 能走就走,与 Cordis 一样既不耐心也不按秩,只留作对照。
+  constructor({ keys = "scoped", world = null, schedule = "patient" } = {}) {
     this.world = world;
+    if (schedule !== "patient" && schedule !== "eager") throw new Error(`unknown schedule ${schedule}`);
+    this.patient = schedule === "patient";
     this.answers = new Map(); // 组件名、\0、请求的规范序列化 -> 回答
     if (keys !== "scoped" && keys !== "core") throw new Error(`unknown keys mode ${keys}`);
     this.scoped = keys === "scoped";
@@ -1086,7 +1092,8 @@ class Manager {
   }
 
   // 单步;返回描述,不可走时返回 null
-  step(id) {
+  // begin = false 时不开始加载(耐心调度先试别的步);其余步照常
+  step(id, { begin = true } = {}) {
     const f = this.fibers.get(id);
     const t = this.target(f);
     switch (f.phase) {
@@ -1096,6 +1103,7 @@ class Manager {
         // (某个依赖换了提供者、消失,或 fiber 已 dispose)就清除失败,之后照常加载。
         if (f.error !== null && !sameView(t, f.fview)) { f.error = null; return "clear"; }
         if (!f.disposed && f.error === null && t !== null) {
+          if (!begin) return null;
           f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; f.spawns = 0; f.lseq = new Map();
           f.gen = f.plugin.body();
           return "begin";
@@ -1398,7 +1406,8 @@ class Manager {
   }
 
   // 调度:random 为 null 时按编号顺序;否则用给定种子随机挑可走的 fiber
-  settle({ seed = null, limit = 20000 } = {}) {
+  // onStep(id, msg):每走一步之后调用(测试在开始与转为 Active 处查 Fresh)
+  settle({ seed = null, limit = 20000, onStep = null } = {}) {
     const rnd = seed === null ? null : mulberry32(seed);
     for (let n = 0; n < limit; n++) {
       const ids = [...this.fibers.keys()].sort((a, b) => a - b);
@@ -1408,10 +1417,19 @@ class Manager {
         }
       }
       let moved = false;
-      for (const id of ids) {
-        const msg = this.step(id);
-        if (msg) { this.log.push(`#${id} ${msg}`); moved = true; break; }
-      }
+      // 耐心:先走开始加载以外的步;都走不动、也没有 fiber 在加载或卸载(含在等异步回答的)时,才开始一个
+      const pass = (begin) => {
+        for (const id of ids) {
+          const msg = this.step(id, { begin });
+          if (msg) { this.log.push(`#${id} ${msg}`); if (onStep) onStep(id, msg); return true; }
+        }
+        return false;
+      };
+      if (this.patient) {
+        moved = pass(false);
+        if (!moved && ![...this.fibers.values()].some((f) => f.phase === "loading" || f.phase === "unloading"))
+          moved = pass(true);
+      } else moved = pass(true);
       if (!moved) return n;
     }
     throw new Error("settle: no quiescence");

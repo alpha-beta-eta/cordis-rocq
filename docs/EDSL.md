@@ -3105,7 +3105,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 | # | 事项 | 依据 | 要做的 | 怎样算做完 |
 |---|---|---|---|---|
 | 1 | 契约证书:把 EDSL 插件放进前提的格(**已做**,第 15 节) | LEDGER 第 6、7 节,`unified_clauses`,`OpenWorld.link_checked` | 按格逐条核对每条插件义务在 EDSL 里是按构造、分析器检查还是在载荷里(CONTRACT.md 只写了 S1、S2、L1、R1、R2、C1 按构造;C2–C5、R3、R4 没有逐条写);分析器对每个插件输出它满足的前提与因而得到的条款;`checker/link/` 接进 `check.sh` | 每个 EDSL 插件有一份证书,写明每条前提靠什么成立(按构造、分析器检查、载荷纪律、假设);链接期的 `CheckedIn` 在分析器与前端可信的前提下有了结论(LEDGER 第 7 节说真实插件没有);15 个改写各有一行"原插件在 PLUGIN-AUDIT2 的档位 → 改写的档位" |
-| 2 | rt.js 采用让 L4 与 Fresh 成立的调度 | `reach_L4_patient`、`fresh_begin_patient`、`fresh_done_patient`(含 spawn);按秩调度含 spawn 时失败(`ReachRank.v`);真实 Cordis 两者都不是(LOCALITY.md 3.2 节末) | rt.js 改为耐心调度;看适配层在 Cordis 上能强制到哪一步 | checker 在 Cordis 上复现过的两个 L4 反例与 Fresh 检查在 rt.js 上跑过,不再出现;适配层的结论写明 |
+| 2 | rt.js 采用让 L4 与 Fresh 成立的调度(**已做**,第 16 节) | `reach_L4_patient`、`fresh_begin_patient`、`fresh_done_patient`(含 spawn);按秩调度含 spawn 时失败(`ReachRank.v`);真实 Cordis 两者都不是(LOCALITY.md 3.2 节末) | rt.js 改为耐心调度;看适配层在 Cordis 上能强制到哪一步 | checker 在 Cordis 上复现过的两个 L4 反例与 Fresh 检查在 rt.js 上跑过,不再出现;适配层的结论写明 |
 | 3 | 持久数据进语言;升级检查 | RELOAD.md 的 R1–R4(`update_static`、`upgrade_valid`、`upgrade_rollback`);`Subst.v`、`SubstSkip.v`、`Migrate.migrate_midrun`、`SubstSummary.v` | 声明持久数据,带校验与迁移;写入即更新(即写即重载);校验不过退回旧版本;R3 的写法(启动时读、运行时写而不重启)写不出来。另做升级检查器:读新旧两份 `.ast`,判断逐行 `CompR`(同形状、跳过私有步、换表示),通过时只重查新行的前提 | 先写设计文档;实现后至少一个改写过的插件把载荷里的持久状态搬进新构造,升级检查器在 dsh-ops 等的 EDSL 版本之间跑过 |
 | 4 | `emit` 进对象语言 | `Events.v`(发出是一串反应,`RegBus`)、`retired_never_runs`;EVENTS.md 第 6、8 节 | `emit` 由语言给出,不再是载荷里的 `events` 发射器;rt.js 只投递给 Active 的处理器,离开 Active 时就作废在途事件 | 13.4 节"`events` 的发射器"一条改为有刻画;插件之间成环的事件仍然没有(反应不在合流内) |
 | 5 | (可选)诊断加上波及范围 | L1、L2 与 L3 的数值界(`Reach*.v`、`ReachCost.v`) | `Manager.why`/`explain` 之外,从 `.ast` 静态回答"改了 X 会重启谁、至多几次" | 对 dsh 的整张表给出预测,并在 rt.js 上对照 |
@@ -3223,3 +3223,52 @@ K 与 V(碰宿主服务的,改写都碰)。
 - **含义稳定**(`oa_stable`):没有读取的表在任何世界下展开后就是它自己,可选扩展的组件就是组合的组件。
 
 证书(`cert.mjs`)把这一对记为已证,edsl-pet、edsl-genui、edsl-qqbot、edsl-prime-memory 不再有未证的组合。
+
+## 16. 耐心调度(2026-12-17)
+
+第 14 节第 2 项。L4(一批输入之后每个 fiber 至多开始一次)与 Fresh(开始与转为 Active 时整个上游都是当前的)在有 spawn 时
+只对耐心的调度成立(`ReachPatient.reach_L4_patient`、`GlitchFresh` 的 `fresh_begin_patient`、`fresh_done_patient`);按秩调度
+不够(`ReachSpawn.twice_rank`)。耐心(`Patient`)是:只在没有别的生命周期步可走时才 `L-Begin`,这时没有 fiber 在加载或卸载,
+每个 Active 的 fiber 都与目标一致(`Progress.down_stuck`)。真实 Cordis 既不耐心也不按秩,两个反例都复现过(checker/reach/)。
+这是调度条件,不是插件义务,所以 Cordis 做不到不影响定理;rt.js 与适配层的调度归我们定。
+
+### 16.1 rt.js
+
+`Manager` 多了选项 `schedule`,默认 `"patient"`:`settle` 每一步先试开始加载以外的步,都走不动、也没有 fiber 在加载或卸载
+(含在等外部读取或异步获取回答的)时,才开始一个。原来的调度留作 `"eager"`,只作对照。耐心调度走的仍是演算的标签,所以对拍照样适用。
+
+`test/patient.js`:
+
+| 检查 | eager | patient |
+|---|---|---|
+| `twice`(插入 A;A spawn G、P 后失败),500 个随机次序 | 5 个次序里 D 开始两次 | D 一次也不开始:A 加载时 G、P 只能等着,A 失败就撤走 |
+| `twice_rank`(重启 X、插入 D),500 个随机次序 | 468 个次序里 D 开始两次 | D 都只开始一次 |
+| 随机组件表(4–11 个组件,有秩,带 spawn 与加载失败),落定后施加一批 1–3 个输入(插入、处置、重启),共 1200 批 | 3 批里有 fiber 开始两次;同一个 Fresh 检查报出 9 次过时的上游 | 每批每个 fiber 至多开始一次;2445 次开始与转为 Active 时上游都是当前的 |
+
+逐步对拍(`difftest/rt/run.sh 3`,`rt/run.mjs` 默认耐心,`RT_SCHEDULE=eager` 对照原来的):核心 53 240 次(两种调度各一遍)、
+外部读取 74 352 次、带作用域的反应 11 348 次,全部一致。`check.sh` 的其余测试不受影响。
+
+### 16.2 适配层
+
+Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层能做的是一道闸门(`usePatient()`,默认关闭;`EDSL_PATIENT=1`
+让整个进程打开):组件体在第一条指令之前等着,直到别的 EDSL fiber 都不在加载或卸载,按到达次序先到先过。等着的 fiber 一条指令
+也没执行,在演算里还是 Inactive;等的时候每一轮事件循环交出一次,上游变了 Cordis 就在那次迭代上放弃它。"卸载"看 Cordis 的
+状态 UNLOADING(从进入它起算,那时 disposer 未必已经在跑,它要先等依赖者卸完)。
+
+`test/patient.mjs` 把两个反例写成 EDSL 程序,经适配层放到真实 Cordis 上,时序同 checker/reach/(twice_rank 里慢卸载的 R
+不是 EDSL 插件:EDSL 写不出慢的撤销):
+
+| 反例 | 闸门关着 | 闸门开着 |
+|---|---|---|
+| `twice` | Cordis 调 apply 1 次,组件体 1 次 | apply 0 次 |
+| `twice_rank` | apply 2 次,组件体 2 次(同真实 Cordis) | apply 2 次,组件体 1 次 |
+
+- **twice 在适配层上本来就走不出来。** 适配层每条指令交出一次,A 失败撤走 G 时 Y 还在等外部读取,Cordis 在 Y spawn P 之前就放弃它;
+  checker 的原始版本里 Y 是一段 `await` 之后直接 spawn,Cordis 插不进去。演算里的窗口在 A 的 LIFO 撤销中间(P 已移除、G 还没撤),
+  适配层里那只是几个微任务。
+- **闸门开着,Cordis 自己仍会多"开始"一次**(twice_rank 的第二次 apply),但那一次停在闸门前就被放弃,什么也没做。按演算数
+  (组件体执行的次数)是一次。
+- **只管 EDSL 的 fiber。** 宿主与别的插件不经适配层,闸门看不到也拦不住;混装时 L4 与 Fresh 只对 EDSL 这一部分的加载次序成立。
+- **兼容。** `EDSL_PATIENT=1 sh check.sh` 整套通过,含 15 个改写在真实宿主上的对照。代价是 EDSL fiber 的加载串行化。闸门默认
+  仍关着:要不要在宿主上默认打开,看串行加载的代价,另行决定。
+

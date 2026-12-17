@@ -319,7 +319,7 @@ insert G, emit 1 @G:0
 
 ## rt.js 对拍（2026-11-29）
 
-（2026-11-30）rt.js 默认按键卫生（keys/）运行；这里的对拍对照的是核心演算，所以 `rt/run.mjs` 用 `new Manager({ keys: "core" })`，即原来的语义。键卫生模式对照 `keys/theories/Scoped.v`，见下文"rt.js 键卫生对拍"。
+（2026-11-30）rt.js 默认按键卫生（keys/）运行；这里的对拍对照的是核心演算，所以 `rt/run.mjs` 用 `new Manager({ keys: "core" })`，即原来的语义。（2026-12-17）rt.js 默认改为耐心调度（docs/EDSL.md 第 16 节），`RT_SCHEDULE=eager` 对拍原来的调度；两者走的都是演算的标签，`sh rt/run.sh 3` 两种调度都是 53 240 次全部一致。键卫生模式对照 `keys/theories/Scoped.v`，见下文"rt.js 键卫生对拍"。
 
 EDSL 生成的插件不跑在 Cordis 上，而是跑在手写的垫片 `edsl/runtime/rt.js` 上（[EDSL.md](../docs/EDSL.md)
 第 2 节）。这一节检查垫片本身：同样的组件库与编排脚本在 rt.js 上运行，轨迹在抽取的演算上重放。

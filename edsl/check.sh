@@ -95,6 +95,7 @@ node test/scope.js
 node test/each.js
 node test/config.js
 node test/why.js
+node test/patient.js   # 耐心调度 (docs/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
 node test/keys.js out/racket/examples.js
 node test/keys.js out/ocaml/examples.js
 node test/contrib.js out/racket/examples.js
@@ -132,6 +133,8 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js )
+# 适配层的耐心闸门 (docs/EDSL.md 16): ReachSpawn 的两个反例, 闸门关着与开着; EDSL_PATIENT=1 sh check.sh 让整套真实 Cordis 测试都在闸门下跑
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/patient.mjs )
 
 echo "### dsh-whale-widget 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WHALE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-whale-widget/0.4.2/package/lib/index.js}" ]; then
