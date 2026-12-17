@@ -6,10 +6,11 @@
 
 (require racket/string racket/list)
 (provide (struct-out plugin) current-sym current-platform
-         done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r emit/r entry/r resource/r if/r seq/r
+         done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r emit/r entry/r data/r update-data/r
+         resource/r if/r seq/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string
-         at/r plugin-at plugin-loc render-js-module/map)
+         at/r plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data)
 
 ;;; ------------------------------------------------------------------
 ;;; 签名
@@ -18,7 +19,9 @@
 ;; 条目键 s#i 是子 fiber 的依赖, 所以它总在场, 这一读就是 Ext/Each.v 里成员对条目键的 Read
 ;; emit: 发出事件 (docs/EDSL.md 第 18 节). 不对应 Prog 的构造子: 运行时在这一刻替环境给出 Events.v 的 emit_labels
 ;; (一串 O-React), 程序接着走 rest
-(struct sym (done fail read read? ext put provide spawn on emit entry resource if seq
+;; data、update-data: 持久数据 (docs/PERSIST.md). data 读根这一段生命的数据, 不对应 Prog 的构造子 (数据是组件名的一部分,
+;; RELOAD.md 4.1); update-data 是写即更新, 运行时给根发一次 UUpd (Reload.v), 程序接着走
+(struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
 ;; 生成的目标平台 (docs/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
@@ -34,6 +37,7 @@
 (define-methods
   [done/r sym-done] [fail/r sym-fail] [read/r sym-read] [read?/r sym-read?] [ext/r sym-ext]
   [put/r sym-put] [provide/r sym-provide] [spawn/r sym-spawn] [on/r sym-on] [emit/r sym-emit] [entry/r sym-entry]
+  [data/r sym-data] [update-data/r sym-update-data]
   [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq]
   [lit/r sym-lit] [field/r sym-field] [record/r sym-record] [list/r sym-list] [present/r sym-present]
   [js/r sym-js] [eq/r sym-eq] [not/r sym-not])
@@ -92,6 +96,8 @@
                  [else `(on ,ev ,x ,h ,rest)])))
        (λ (ev e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(emit ,ev ,e ,p))))
        (λ (κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(entry ,x ,b))))
+       (λ (κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(data ,x ,b))))
+       (λ (e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(update-data ,e ,p))))
        (λ (path args κ) (λ (g) (let*-values ([(as) (for/list ([a args]) (a g))] [(x b) (bind-var g κ)])
                                  `(resource ,path ,as ,x ,b))))
        (λ (c a b) (λ (g) (let* ([c (c g)] [a (a g)] [b (b g)]) `(if ,c ,a ,b))))
@@ -111,6 +117,7 @@
             (inject ,@(plugin-inject p)) (local ,@(plugin-local p)) (optional ,@(plugin-optional p))
             (provide ,@(plugin-provide p))
             (export ,@(for/list ([e (plugin-exports p)]) (list (car e) (cdr e))))
+            ,@(if (plugin-data p) (list (data-sx (plugin-data p))) '())
             ,(run-under ast-sym p (new-gen)))))
 
 ;;; ------------------------------------------------------------------
@@ -119,6 +126,23 @@
 ;;; 所以两版的 JS 只差末尾那行 sourceMappingURL (check.sh 比较时去掉它).
 ;; JS 生成的一行 (字符串, 按 eq 认) -> 语句的位置; 插件 -> define-plugin 的位置
 (define line-locs (make-weak-hasheq))
+;; 持久数据的声明 (docs/PERSIST.md 3.1): 'inherit, 或字段的列表 ((名字 类型 默认值) ...), 类型是 int、string、bool、
+;; (list string)、(list int). 同源码位置一样放在旁表里, plugin 结构体不变
+(define plugin-datas (make-weak-hasheq))
+(define (plugin-with-data p d) (hash-set! plugin-datas p d) p)
+(define (plugin-data p) (hash-ref plugin-datas p #f))
+(define (data-default-sx v) (if (list? v) `(list ,@v) v))
+(define (data-sx d)
+  (if (eq? d 'inherit) '(data inherit)
+      `(data ,@(for/list ([f d]) (list (car f) (cadr f) (data-default-sx (caddr f)))))))
+(define (data-type-js t) (json-str (if (pair? t) (string-join (map symbol->string t) " ") (symbol->string t))))
+(define (data-default-js v)
+  (cond [(list? v) (string-append "[" (string-join (map data-default-js v) ", ") "]")]
+        [(string? v) (json-str v)] [(eq? v #t) "true"] [(eq? v #f) "false"] [else (number->string v)]))
+(define (data-js d)
+  (if (eq? d 'inherit) "data: \"inherit\","
+      (format "data: {\"fields\": [~a]},"
+              (string-join (for/list ([f d]) (format "[~a, ~a, ~a]" (json-str (car f)) (data-type-js (cadr f)) (data-default-js (caddr f)))) ", "))))
 (define plugin-locs (make-weak-hasheq))
 (define (plugin-at p loc) (hash-set! plugin-locs p loc) p)
 (define (plugin-loc p) (hash-ref plugin-locs p #f))
@@ -188,6 +212,13 @@
                 (define x (fresh-var! g))
                 (cons (ln ind (format "const ~a = yield I.entry();" x))
                       ((κ (λ (g) x)) g ind d))))
+       (λ (κ) (λ (g ind d)
+                (define x (fresh-var! g))
+                (cons (ln ind (format "const ~a = yield I.data();" x))
+                      ((κ (λ (g) x)) g ind d))))
+       (λ (e p) (λ (g ind d)
+                  (define s (ln ind (format "yield I.updateData(~a);" (e g))))
+                  (cons s (p g ind d))))
        (λ (path args κ) (λ (g ind d)
                           (define as (string-join (for/list ([a args]) (a g)) ", "))
                           (define x (fresh-var! g))
@@ -230,8 +261,9 @@
          (ln 1 (format "local: ~a," (js-array (plugin-local p))))
          (ln 1 (format "optional: ~a," (js-array (plugin-optional p))))
          (ln 1 (format "provide: ~a," (js-array (plugin-provide p))))
-         (ln 1 (format "exports: {~a}," (string-join (for/list ([e (plugin-exports p)]) (format "~a: ~a" (json-str (car e)) (cdr e))) ", ")))
-         (ln 1 "body: function* () {"))
+         (ln 1 (format "exports: {~a}," (string-join (for/list ([e (plugin-exports p)]) (format "~a: ~a" (json-str (car e)) (cdr e))) ", "))))
+   (if (plugin-data p) (list (ln 1 (data-js (plugin-data p)))) '())
+   (list (ln 1 "body: function* () {"))
    body
    (list (ln 1 "},") "};" "")))
 
@@ -309,6 +341,8 @@
        (λ (ev e p) (prefix `(emit ,ev) p))
        ;; 条目键是子 fiber 的依赖, 不是插件声明的键: 不查声明, 只记下这一步
        (λ (κ) (prefix '(entry) (κ 'sym)))
+       (λ (κ) (prefix '(data) (κ 'sym)))
+       (λ (e p) (prefix `(update-data ,(if (and (pair? e) (eq? (car e) 'record)) (map car (cdr e)) '())) p))
        (λ (path args κ) (prefix `(resource ,path) (κ 'sym)))
        (λ (c a b) (if (and (pair? c) (eq? (car c) 'present)) (append (prefix c a) b) (append a b)))
        (λ (a b) (append* (for/list ([pa a])
@@ -357,6 +391,13 @@
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
         [(spawn) (see! 'spawn (cadr ev))]
         [(resource entry emit) (void)]
+        ;; 持久数据 (docs/PERSIST.md): 读要有声明; 写只在反应里 (写即重载, 启动程序里写会自己重启自己), 字段要声明过
+        [(data) (unless (plugin-data p) (err! "data without a data declaration"))]
+        [(update-data)
+         (unless reacting? (err! "update-data outside a reaction"))
+         (define d (plugin-data p))
+         (cond [(not d) (err! "update-data without a data declaration")]
+               [(list? d) (for ([f (cadr ev)] #:unless (assoc f d)) (err! "update-data of undeclared field ~a" f))])]
         [(on) (for ([h (caddr ev)]) (walk h #t (cadddr ev)))])))
   (for ([path paths]) (walk path #f))
   ;; 完整提供: 每条到达 done 的路径恰好提供每个声明的键一次

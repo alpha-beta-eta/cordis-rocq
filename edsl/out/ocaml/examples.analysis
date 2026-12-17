@@ -18,9 +18,13 @@ greeter: paths=3 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 shell-plus: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
 door: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
 bell: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+counter-view: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+counter: paths=1 maxlen=2 read=() read?=() put=() provide=() spawn=(counter-view) OK
 rank alias = 2
 rank bell = 2
 rank config = 0
+rank counter = 1
+rank counter-view = 2
 rank daemon = 2
 rank door = 2
 rank greeter = 2

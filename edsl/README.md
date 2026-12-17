@@ -51,6 +51,8 @@
 | `test/each.js` | 按实例集合挂子 fiber(`each`)在 rt.js 上:先装的实例也有成员、成员读实例条目(`I.entry`)按谓词挂、实例数据变了即重载、两个方向的撤销、与次序和调度无关;别处 `entry` 即失败 |
 | `test/reach.mjs` | 波及范围的静态诊断(`reach.mjs`,docs/EDSL.md 第 19 节)在 rt.js 的骨架上对照:每次重启走步的组件都在静态波及集里(L1)、每个 fiber 至多开始一次(L4)、步数不超过粗界(L3) |
 | `test/emit.js`、`test/emit.mjs` | 发出事件(`emit`,docs/EDSL.md 第 18 节)在 rt.js 与真实 Cordis 上:处理器之间的链、只投递给 Active、离开 Active 即作废在途事件(与不作废的对照) |
+| `test/persist.js`、`test/persist.mjs` | 持久数据(`#:data`、`data`、`update-data`,docs/EDSL.md 第 20 节、docs/PERSIST.md)在 rt.js 与真实 Cordis 上:写即重启根、校验不过丢掉、写回原值不动、数据随实例(适配层随条目配置)保留、升级的自动迁移 |
+| `test/upgrade.mjs` | 升级检查器(`upgrade.mjs`,docs/EDSL.md 20.3):小表上的各档判定,与 dsh 在 10.53 前后的一次真实升级(`test/fixtures/upgrade/`) |
 | `test/patient.js`、`test/patient.mjs` | 耐心调度(docs/EDSL.md 第 16 节):ReachSpawn 的两个反例与随机组件表上的 L4、Fresh;适配层的闸门 |
 | `test/config.js` | 运行期会改的配置在 rt.js 上:`reconfigure` 只重载回答变了的组件与它的子树,回答没变时什么也不动 |
 | `test/sourcemap.js` | Racket 前端生成的 source map:每个生成的指令行都指回 EDSL 源码里同类的语句,载荷里抛出的错误的栈指回 `define-plugin` |

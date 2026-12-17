@@ -45,6 +45,10 @@ const I = {
   // O-React(Events.v 的 emit_labels):每个 Active、没有被处置、挂了这个事件处理器的 fiber,每挂一次起一个反应子 fiber。
   // 载荷冻结。发出者自己在加载,收不到自己的事件
   emit: (event, value) => ({ op: "emit", event, value }),
+  // 持久数据(docs/PERSIST.md):data 交出根这一段生命的数据(冻结);updateData 写即更新(R2):按根的 #:data 校验,
+  // 通不过丢掉这次写入,与当前相同什么也不做,否则记下并重启根(演算里是根的 IDis; IIns (c, d'),RELOAD.md 4.1)
+  data: () => ({ op: "data" }),
+  updateData: (patch) => ({ op: "updateData", patch }),
   resource: (mod, args) => ({ op: "resource", mod, args }),
   // 外部读取(errors/Async.v 的 EExt):向外部世界问请求 req,按回答继续;外部拒绝时加载失败(种类 external)
   ext: (req) => ({ op: "ext", req }),
@@ -595,6 +599,52 @@ function prim(name) {
 }
 
 // ---------------------------------------------------------------- 工具
+// ---------------------------------------------------------------- 持久数据(docs/PERSIST.md 3.1)
+// 声明是 { fields: [[名字, 类型, 默认值], ...] } 或 "inherit";类型是 int、string、bool、list string、list int
+function dataFields(plugin) {
+  const d = plugin && plugin.data;
+  return d && typeof d === "object" && Array.isArray(d.fields) ? d.fields : null;
+}
+function dataTypeOk(ty, v) {
+  switch (ty) {
+    case "int": return Number.isInteger(v);
+    case "string": return typeof v === "string";
+    case "bool": return typeof v === "boolean";
+    case "list string": return Array.isArray(v) && v.every((x) => typeof x === "string");
+    case "list int": return Array.isArray(v) && v.every(Number.isInteger);
+    default: return false;
+  }
+}
+// 校验(R2 的 ok):恰好是声明的字段,类型相符
+function dataValid(fields, d) {
+  if (d === null || typeof d !== "object" || Array.isArray(d)) return false;
+  const names = fields.map((f) => f[0]);
+  if (Object.keys(d).some((k) => !names.includes(k))) return false;
+  return fields.every(([n, ty]) => Object.hasOwn(d, n) && dataTypeOk(ty, d[n]));
+}
+function dataDefaults(fields) { return Object.fromEntries(fields.map(([n, , v]) => [n, Array.isArray(v) ? [...v] : v])); }
+// 按声明的字段序规范化,比较用
+function dataKey(fields, d) { return JSON.stringify(fields.map(([n]) => d[n])); }
+// 自动迁移 τ(PERSIST.md 4.3):同名同类型的字段带过去,其余取新默认值;lost 收下类型变了而丢掉旧值的字段
+function dataMigrate(oldFields, old, newFields, lost = []) {
+  const out = dataDefaults(newFields);
+  for (const [n, ty] of newFields) {
+    const o = oldFields && oldFields.find((f) => f[0] === n);
+    if (!o || !old) continue;
+    if (o[1] === ty) out[n] = old[n]; else lost.push(n);
+  }
+  return out;
+}
+
+// 存着的数据不合当前声明时 (插件换了版本而存储没跟着迁移, 比如 Cordis 的 loader 换了插件、配置原样留着): 同名且类型
+// 相符的字段留下, 其余取默认值 (自动迁移 τ, 旧类型按值认)
+function dataRecover(fields, stored) {
+  const out = dataDefaults(fields);
+  if (stored === null || typeof stored !== "object" || Array.isArray(stored)) return out;
+  for (const [n, ty] of fields) if (Object.hasOwn(stored, n) && dataTypeOk(ty, stored[n])) out[n] = stored[n];
+  return out;
+}
+
 function freeze(x) {
   if (x && typeof x === "object" && !Object.isFrozen(x)) {
     Object.freeze(x);
@@ -823,8 +873,48 @@ class Manager {
     // 要么已释放,要么释放失败而记为泄漏。泄漏只作诊断,不标在 fiber 上,卸载照常进行。
     this.released = [];
     this.leaked = [];
+    // 持久数据(docs/PERSIST.md 3.4):根的实例名 -> 数据。没有的取默认值(冷启动)。writes 记下每次生效的写入与升级,
+    // 它们在演算里是输入(UUpd),不是程序的步,对拍时补上
+    this.data = new Map();
+    this.writes = [];
   }
   fresh() { return this.next++; }
+  _root(f) { while (f && f.parent !== null) f = this.fibers.get(f.parent); return f; }
+  dataOf(id) {
+    const r = this._root(this.fibers.get(id));
+    const fs = r && dataFields(r.plugin);
+    if (!fs) return null;
+    return this.data.has(r.scope) ? this.data.get(r.scope) : dataDefaults(fs);
+  }
+  // 宿主一侧的写(与 I.updateData 同一条路):返回 "rejected" | "same" | "restart" | "stored"
+  writeData(id, patch) {
+    const r = this._root(this.fibers.get(id));
+    const fs = r && dataFields(r.plugin);
+    if (!fs) return "rejected";
+    const cur = this.dataOf(r.id);
+    const next = { ...cur, ...patch };
+    if (!dataValid(fs, next)) return "rejected";
+    if (dataKey(fs, next) === dataKey(fs, cur)) return "same";
+    this.data.set(r.scope, freeze(next));
+    this.writes.push({ instance: r.scope, data: next });
+    return this.restart(r.id) ? "restart" : "stored";
+  }
+  // 升级(R2,PERSIST.md 3.4):根换成 plugin 的新版本。数据按自动迁移 τ 带过去并校验,通不过就不动(退回);
+  // 通过则重启根,卸载完成之后(回到 Inactive 的那一步)换上新版本与迁移后的数据,再照常加载
+  upgrade(id, plugin) {
+    const f = this.fibers.get(id);
+    if (!f || f.parent !== null || f.disposed) return { ok: false, why: "not a live root" };
+    const nf = dataFields(plugin), lost = [];
+    let d = null;
+    if (nf) {
+      d = dataMigrate(dataFields(f.plugin), this.dataOf(id), nf, lost);
+      if (!dataValid(nf, d)) return { ok: false, why: "migrated data is invalid" };
+    }
+    f.upgradeTo = { plugin, data: d };
+    this.writes.push({ instance: f.scope, upgrade: plugin.name, data: d });
+    if (f.phase === "loading" || f.phase === "active") this.restart(id);
+    return { ok: true, lost };
+  }
 
   // O-Insert(scoped 时是 X-Insert:根的作用域是实例 id,已被在场的 fiber 占用即拒绝)
   install(plugin, { instance = plugin.name } = {}) {
@@ -1110,6 +1200,12 @@ class Manager {
     switch (f.phase) {
       case "inactive":
         if (f.disposed && !this.hasChildren(id)) { this.fibers.delete(id); return "remove"; }
+        if (f.upgradeTo && !this.hasChildren(id)) {
+          const { plugin, data } = f.upgradeTo;
+          f.upgradeTo = null; f.plugin = plugin; f.error = null;
+          if (data) this.data.set(f.scope, freeze(data)); else this.data.delete(f.scope);
+          return `upgrade ${plugin.name}`;
+        }
         // 失败只对它所在的视图有效(errors/ViewFail.v 的 VClear):target 不再是卸载时的视图
         // (某个依赖换了提供者、消失,或 fiber 已 dispose)就清除失败,之后照常加载。
         if (f.error !== null && !sameView(t, f.fview)) { f.error = null; return "clear"; }
@@ -1287,6 +1383,17 @@ class Manager {
         if (!b) return this._fail(f, `cannot resolve ${sc.key}`);
         f.last = b.F;
         return `entry ${sc.key}`;
+      }
+      case "data": {
+        const d = this.dataOf(f.id);
+        if (d === null) return this._fail(f, "data: the root has no data declaration");
+        f.last = freeze(d);
+        return "data";
+      }
+      case "updateData": {
+        const r = this.writeData(f.id, unwrap(ins.patch));
+        f.last = undefined;
+        return `updateData ${r}`;
       }
       case "put": {
         // 层目标:往所有者加一层。标记是本 fiber 的作用域,seq 是本次加载里对这个目标的第几个 put(全序的决胜);
@@ -1526,4 +1633,5 @@ class Manager {
 }
 
 module.exports = { I, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap,
+  dataFields, dataValid, dataDefaults, dataMigrate, dataRecover,
   checkContribution, resolveContrib, chainContrib, canon };

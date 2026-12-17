@@ -17,9 +17,9 @@ let rec sx_to_string = function
 (* 插件声明: 键与端口的名字, 宿主由端口决定. 键卫生 (docs/EDSL.md 10.18): provide 是私有的名字接着导出的名字,
    exports 是导出名与优先级, local 是私有依赖; ports 是 inject 与 optional 里的宿主端口 (只给链接期检查用). *)
 type decl = { host : string option; inject : string list; local : string list; optional : string list;
-              provide : string list; exports : (string * int) list; ports : string list }
+              provide : string list; exports : (string * int) list; ports : string list; data : Data.decl option }
 
-let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export () =
+let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data () =
   let hosts = List.map Port.decl_host ports @ List.map Port.decl_host optional_ports in
   let host = host_of (match host with Some h -> h :: hosts | None -> hosts) in
   let exports = List.map (fun (k, n) -> (Key.name k, n)) export in
@@ -36,7 +36,30 @@ let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~e
     optional = names optional @ List.map Port.decl_name optional_ports;
     provide = names provide @ List.map fst exports;
     exports;
-    ports = List.map Port.decl_name ports @ List.map Port.decl_name optional_ports }
+    ports = List.map Port.decl_name ports @ List.map Port.decl_name optional_ports;
+    data }
+
+(* 数据声明的渲染 (与 Racket 版的 data-sx、data-js 逐字相同) *)
+let data_type = function
+  | Data.Int _ -> "int" | Str _ -> "string" | Bool _ -> "bool" | Strs _ -> "list string" | Ints _ -> "list int"
+let data_sx = function
+  | Data.Inherit -> L [ A "data"; A "inherit" ]
+  | Fields fs ->
+    L (A "data" :: List.map (fun (f, d) ->
+        let ty, v = match d with
+          | Data.Int n -> A "int", I n | Str s -> A "string", S s | Bool b -> A "bool", B b
+          | Strs l -> L [ A "list"; A "string" ], L (A "list" :: List.map (fun s -> S s) l)
+          | Ints l -> L [ A "list"; A "int" ], L (A "list" :: List.map (fun n -> I n) l) in
+        L [ S f; ty; v ]) fs)
+let data_js = function
+  | Data.Inherit -> "data: \"inherit\","
+  | Fields fs ->
+    let v = function
+      | Data.Int n -> string_of_int n | Str s -> json_str s | Bool b -> if b then "true" else "false"
+      | Strs l -> "[" ^ String.concat ", " (List.map json_str l) ^ "]"
+      | Ints l -> "[" ^ String.concat ", " (List.map string_of_int l) ^ "]" in
+    Printf.sprintf "data: {\"fields\": [%s]},"
+      (String.concat ", " (List.map (fun (f, d) -> Printf.sprintf "[%s, %s, %s]" (json_str f) (json_str (data_type d)) (v d)) fs))
 
 module Ast = struct
   type ('a, 'o, 'p) prog = gen -> sx
@@ -107,9 +130,11 @@ module Ast = struct
     L [ A "each"; A x; sco; h; rest ]
   let put_scoped () k e p g = let e = e g in let p = p g in L [ A "put"; S (Scope.port_name k); e; p ]
   let entry () kont g = let x, b = bind g kont in L [ A "entry"; A x; b ]
+  let data kont g = let x, b = bind g kont in L [ A "data"; A x; b ]
+  let update_data kvs p g = let e = record kvs g in let p = p g in L [ A "update-data"; e; p ]
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) body =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data (); body }
 
   let render p =
     sx_to_string
@@ -119,7 +144,9 @@ module Ast = struct
            L (A "local" :: List.map (fun s -> S s) p.d.local);
            L (A "optional" :: List.map (fun s -> S s) p.d.optional);
            L (A "provide" :: List.map (fun s -> S s) p.d.provide);
-           L (A "export" :: List.map (fun (s, n) -> L [ S s; I n ]) p.d.exports); p.body (new_gen ()) ]))
+           L (A "export" :: List.map (fun (s, n) -> L [ S s; I n ]) p.d.exports) ]
+          @ (match p.d.data with Some d -> [ data_sx d ] | None -> [])
+          @ [ p.body (new_gen ()) ]))
 end
 
 (* ------------------------------------------------------------------ *)
@@ -239,9 +266,15 @@ module Js = struct
   let entry () kont g ind d =
     let x = fresh_var g in
     ln ind (Printf.sprintf "const %s = yield I.entry();" x) :: kont (fun _ -> x) g ind d
+  let data kont g ind d =
+    let x = fresh_var g in
+    ln ind (Printf.sprintf "const %s = yield I.data();" x) :: kont (fun _ -> x) g ind d
+  let update_data kvs p g ind d =
+    let s = ln ind (Printf.sprintf "yield I.updateData(%s);" (record kvs g)) in
+    s :: p g ind d
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) body =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data (); body }
 
   let render_plugin p =
     [ Printf.sprintf "const %s = {" (js_ident p.name);
@@ -252,8 +285,9 @@ module Js = struct
       ln 1 (Printf.sprintf "optional: %s," (js_array p.d.optional));
       ln 1 (Printf.sprintf "provide: %s," (js_array p.d.provide));
       ln 1 (Printf.sprintf "exports: {%s},"
-              (String.concat ", " (List.map (fun (s, n) -> Printf.sprintf "%s: %d" (json_str s) n) p.d.exports)));
-      ln 1 "body: function* () {" ]
+              (String.concat ", " (List.map (fun (s, n) -> Printf.sprintf "%s: %d" (json_str s) n) p.d.exports))) ]
+    @ (match p.d.data with Some dd -> [ ln 1 (data_js dd) ] | None -> [])
+    @ [ ln 1 "body: function* () {" ]
     @ p.body (new_gen ()) 2 "return;"
     @ [ ln 1 "},"; "};"; "" ]
 
@@ -281,6 +315,7 @@ type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string 
 type ev =
   | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
   | Spawn of string | On of string * path list * string list | Resource of string | Entry | Emit of string
+  | Data | UpdateData of string list
 and path = ev list * bool
 
 module Ana = struct
@@ -331,9 +366,11 @@ module Ana = struct
   let put_scoped () k () p = prefix (Put (Scope.port_name k, Aother)) p
   (* 条目键是子 fiber 的依赖, 不是插件声明的键: 不查声明, 只记下这一步 *)
   let entry () kont = prefix Entry (kont Aother)
+  let data kont = prefix Data (kont Aother)
+  let update_data kvs p = prefix (UpdateData (List.map fst kvs)) p
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) paths =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export (); paths }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data paths =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data (); paths }
 
   let uniq_sorted l = List.sort_uniq compare l
 
@@ -370,6 +407,14 @@ module Ana = struct
           | Spawn n -> see "spawn" n
           | Ext -> ()
           | Resource _ | Entry | Emit _ -> ()
+          (* 持久数据 (docs/PERSIST.md, 同 Racket 版) *)
+          | Data -> if p.d.data = None then err "data without a data declaration"
+          | UpdateData fs ->
+            if not reacting then err "update-data outside a reaction";
+            (match p.d.data with
+             | None -> err "update-data without a data declaration"
+             | Some (Fields ds) -> List.iter (fun f -> if not (List.mem_assoc f ds) then err ("update-data of undeclared field " ^ f)) fs
+             | Some Inherit -> ())
           | On (_, hs, ports) -> List.iter (walk true ports) hs)
         es
     in

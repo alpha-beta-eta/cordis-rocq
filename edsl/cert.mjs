@@ -48,10 +48,17 @@ const isStr = (x) => x && typeof x === 'object' && !Array.isArray(x) && 'str' in
 const strs = (xs) => xs.filter(isStr).map((x) => x.str)
 const uniq = (xs) => [...new Set(xs)].sort()
 
+const sxValue = (v) => (isStr(v) ? v.str : Array.isArray(v) && v[0] === 'list' ? v.slice(1).map(sxValue) : v === 'true' ? true : v === 'false' ? false : v)
+function dataDecl(d) {
+  if (!d) return null
+  if (d[1] === 'inherit') return 'inherit'
+  return d.slice(1).map(([n, t, v]) => [n.str, Array.isArray(t) ? t.join(' ') : t, sxValue(v)])
+}
 // 插件头: (plugin 名 (host ..) (inject ..) (local ..) (optional ..) (provide ..) (export (名 优先级) ..) 体)
 export function header(form) {
   const [, name, ...rest] = form
-  const field = (f) => rest.find((x) => Array.isArray(x) && x[0] === f)
+  // 头部是体之前的那些项 (体本身可以以 (data x ...) 开头)
+  const field = (f) => rest.slice(0, -1).find((x) => Array.isArray(x) && x[0] === f)
   return {
     name: name.str,
     host: field('host') ? strs(field('host').slice(1))[0] ?? null : null,
@@ -60,13 +67,15 @@ export function header(form) {
     optional: strs(field('optional').slice(1)),
     provide: strs(field('provide').slice(1)),
     exports: field('export').slice(1).map((x) => x[0].str),
+    // 持久数据的声明 (docs/PERSIST.md): 'inherit、[[名字, 类型, 默认值], ...] 或 null; 类型是 int、string、bool、list string、list int
+    data: dataDecl(field('data')),
     body: rest[rest.length - 1],
   }
 }
 
 // 体里的事件: 特性、资源、条件里的载荷值、对键的操作
 function scan(body) {
-  const f = { optional: 0, ext: 0, resource: 0, on: 0, each: 0, entry: 0, guard: 0, jsCond: 0, emit: 0, put: new Set(), read: new Set() }
+  const f = { optional: 0, ext: 0, resource: 0, on: 0, each: 0, entry: 0, guard: 0, jsCond: 0, emit: 0, data: 0, write: 0, put: new Set(), read: new Set() }
   const hasJs = (e) => Array.isArray(e) && (e[0] === 'js' || e.some(hasJs))
   const walkVal = (e) => {
     if (!Array.isArray(e)) return
@@ -81,6 +90,8 @@ function scan(body) {
       case 'read?': f.optional++; f.read.add(p[1].str); return walk(p[3])
       case 'ext': f.ext++; walkVal(p[1]); return walk(p[3])
       case 'entry': f.entry++; return walk(p[2])
+      case 'data': f.data++; return walk(p[2])
+      case 'update-data': f.write++; walkVal(p[1]); return walk(p[2])
       case 'put': f.put.add(p[1].str); walkVal(p[2]); return walk(p[3])
       case 'provide': walkVal(p[2]); return walk(p[3])
       case 'spawn': return walk(p[2])
@@ -106,7 +117,7 @@ function events(body) {
     switch (p[0]) {
       case 'done': case 'fail': return
       case 'read': case 'read?': case 'ext': return walk(p[3], top)
-      case 'entry': return walk(p[2], top)
+      case 'entry': case 'data': case 'update-data': return walk(p[2], top)
       case 'put': case 'provide': return walk(p[3], top)
       case 'spawn': top.spawns.add(p[1].str); return walk(p[2], top)
       case 'emit': top.emits.add(p[1].str); return walk(p[3], top)
@@ -179,6 +190,7 @@ const FEATURES = {
   resource: ['资源', 'errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)'],
   react: ['反应 (on、each)', 'Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心'],
   emit: ['发出事件', 'EDSL.md 第 18 节: 运行时替环境给出一串 O-React (Events.v 的 emit_labels), 只投递给 Active, 离开 Active 即作废在途事件; 事件图无环查在 B; 引起的反应属于接收者, 发出者卸载不撤销它们'],
+  data: ['持久数据', 'docs/PERSIST.md、RELOAD.md 4.1: 数据是组件名的一部分, 读不对应 Prog 的构造子 (按数据选出的程序); 写是根的 UUpd 输入, 先校验 (R2), 改回原值不动 (update_revert), 不重启的写写不出来 (R3)'],
   guard: ['带谓词的贡献', 'Services/ContribGuard.v: 推导函数已证; 经过否定的环读作 unstratified (值)'],
 }
 
@@ -237,6 +249,7 @@ export function certify(astText, analysisText) {
     const used = {
       optional: sum('optional') > 0, private: priv, ext: sum('ext') > 0, resource: sum('resource') > 0,
       react: sum('on') + sum('each') > 0, guard: sum('guard') > 0, emit: sum('emit') > 0,
+      data: sum('data') + sum('write') > 0 || members.some((n) => by.get(n).data),
     }
     const atom = (v, why) => ({ v, why })
     const atoms = {

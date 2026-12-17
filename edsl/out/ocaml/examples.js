@@ -303,4 +303,37 @@ const bell = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell };
+const counter_view = {
+  name: "counter-view",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  data: "inherit",
+  body: function* () {
+    const x1 = yield I.data();
+    yield I.put("tools", {"name": x1["label"], "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["count"])});
+    return;
+  },
+};
+
+const counter = {
+  name: "counter",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  data: {"fields": [["count", "int", 0], ["label", "string", "count"], ["tags", "list string", ["demo"]]]},
+  body: function* () {
+    yield I.spawn(counter_view);
+    yield I.on("count/bump", function* (x1) {
+      yield I.updateData({"count": x1["n"]});
+      return;
+    });
+    return;
+  },
+};
+
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter };

@@ -129,3 +129,18 @@
   #:inject (tools)
   (on "door/open" (ev)
     (put tools (record [name (field ev agent)] [public #t] [prio 0] [exec (js "payload/echo.js" "ding")]))))
+
+;; 持久数据 (docs/PERSIST.md): counter 的数据是 count 与 label, 子插件 counter-view 读祖先根的数据登记一个工具.
+;; 收到 count/bump 时 counter 写数据, 写即更新: 运行时按新数据重启 counter (连同 counter-view).
+(define-plugin counter-view
+  #:inject (tools)
+  #:data inherit
+  (d <- data)
+  (put tools (record [name (field d label)] [public #t] [prio 0] [exec (js "payload/echo.js" "count")])))
+
+(define-plugin counter
+  #:inject (tools)
+  #:data ([count int 0] [label string "count"] [tags (list string) (list "demo")])
+  (spawn counter-view)
+  (on "count/bump" (ev)
+    (update-data [count (field ev n)])))

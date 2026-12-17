@@ -50,7 +50,8 @@
 //     不同即撤下子 fiber 按新快照重挂(演算里就是条目键重新提供、子 fiber 重新加载)。
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
-const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon } = require("./rt.js");
+const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon,
+  dataFields, dataValid, dataRecover } = require("./rt.js");
 const layers = require("./layers.js");
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
@@ -299,6 +300,10 @@ const unwrapConfig = (v) => {
   if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unwrapConfig(x)]));
   return v;
 };
+// 持久数据 (docs/PERSIST.md 3.4): 放在条目根 fiber 的配置里 (config.edslData)。写即 fiber.update, 正是 Cordis 默认的写即重启
+// (update 的默认尾巴 restart, 宿主可以经 internal/update 拦下), 宿主的 loader 收到 internal/commit 把配置写回磁盘, 数据跨进程保留。
+// 读从 config 取 (update 同步换掉 config, 重启后的加载读到新值); 不合声明时按自动迁移 τ 恢复 (rt.js 的 dataRecover)
+function dataNow(entry, fields) { return dataRecover(fields, unwrapConfig(entry.config ?? {})?.edslData); }
 function configOf(entry, req) {
   const all = unwrapConfig(entry._effectiveConfig ?? entry.config ?? {});
   const v = req.name === undefined ? all : all?.[req.name];
@@ -421,7 +426,8 @@ function makeApply(plugin, present, kx) {
     viewFail(ctx.fiber);
     const entry = kx.entry ?? ctx.fiber; // 所在条目的根 fiber (pluginConfig 的回答从它取)
     const entryFiber = entry; // 端口的 put 要它 (dsh 的 settings.configure 按条目根 fiber 记策略); 下面的块里 entry 另有所指
-    const ckx = (scope) => ({ scope, env: childEnv(plugin, kx), entry }); // 子 fiber 的 kx
+    const root = kx.root ?? plugin; // 所在条目的根插件 (它的 #:data 是这一棵的数据声明)
+    const ckx = (scope) => ({ scope, env: childEnv(plugin, kx), entry, root }); // 子 fiber 的 kx
     return (async function* () {
       const acc = [];
       let dead = false;
@@ -685,6 +691,23 @@ function makeApply(plugin, present, kx) {
             if (sc.entry === undefined) throw new Error("entry: the host scope describes no entries");
             return sc.entry;
           }
+          case "data": {
+            const fs = dataFields(root);
+            if (!fs) throw new Error("data: the root has no data declaration");
+            return freeze(structuredClone(dataNow(entry, fs)));
+          }
+          case "updateData": {
+            // 写即更新 (rt.js 的 writeData 同一条路): 校验不过丢掉, 与当前相同什么也不做, 否则写进条目根的配置并重启它
+            const fs = dataFields(root);
+            if (!fs) throw new Error("updateData: the root has no data declaration");
+            const cur = dataNow(entry, fs);
+            const next = { ...cur, ...unwrap(ins.patch) };
+            if (!dataValid(fs, next)) { ctx.logger.warn(`${plugin.name}: updateData rejected`); return undefined; }
+            if (canon(next) === canon(cur)) return undefined;
+            const r = entry.update({ ...(entry.config ?? {}), edslData: structuredClone(next) });
+            if (r && typeof r.then === "function") r.then(undefined, (e) => ctx.logger.error(e));
+            return undefined;
+          }
           case "fail":
             throw kinded(new Error(ins.why), "program");
           case "each": {
@@ -846,7 +869,7 @@ function toCordis(plugin, opts) {
     if (!p) { p = build(plugin, { scope: plugin.name, env: new Map() }); cache.set(plugin, p); }
     return p;
   }
-  return build(plugin, { scope: String(opts.scope ?? opts.instance ?? plugin.name), env: opts.env ?? new Map(), entry: opts.entry ?? null });
+  return build(plugin, { scope: String(opts.scope ?? opts.instance ?? plugin.name), env: opts.env ?? new Map(), entry: opts.entry ?? null, root: opts.root ?? null });
 }
 function build(plugin, kx) {
   const inject = [...cinject(plugin, plugin.inject), ...localInject(plugin, kx)];

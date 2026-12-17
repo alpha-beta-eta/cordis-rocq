@@ -81,6 +81,12 @@ type no_provide = [ `No_provide_in_reaction ]
 let platform = ref "linux"
 let on_platform ps = List.mem !platform ps
 
+(* 持久数据的声明 (docs/PERSIST.md 3.1, 同 Racket 版的 #:data): 字段的名字与带类型的默认值, 或 Inherit (子插件读祖先根的数据) *)
+module Data = struct
+  type default = Int of int | Str of string | Bool of bool | Strs of string list | Ints of int list
+  type decl = Inherit | Fields of (string * default) list
+end
+
 module type S = sig
   type ('a, 'o, 'p) prog
   type value
@@ -153,6 +159,11 @@ module type S = sig
      写在 on_scoped 与 each_scoped 的处理器里; 条目变了子 fiber 按新值重新加载 *)
   val entry : 's here -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
 
+  (* 持久数据 (docs/PERSIST.md, 同 Racket 版的 (x <- data) 与 (update-data [f e] ...)): data 读根这一段生命的数据;
+     update_data 写即更新 (运行时按新数据重启根), 只在反应里: 类型上要求 no_provide (反应体的类型), 分析器另查 *)
+  val data : (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  val update_data : (string * value) list -> ('a, 'o, no_provide) prog -> ('a, 'o, no_provide) prog
+
   (* inject 列表是 inject 的键接着 ports, optional 列表是 optional 的键接着 optional_ports *)
   (* ?host: 只用作用域、不用端口的插件要写明宿主; 写了就要与端口的宿主一致 *)
   (* 键卫生 (docs/EDSL.md 10.18): provide 是私有的名字, export 是导出的名字与优先级; local 是私有依赖 (祖先私有地
@@ -160,7 +171,7 @@ module type S = sig
   val plugin :
     name:string -> ?host:string -> inject:'a Key.t list -> ?ports:'a Port.decl list -> ?local:'a Key.t list ->
     optional:'o Key.t list -> ?optional_ports:'o Port.decl list -> provide:'p Key.t list ->
-    ?export:('p Key.t * int) list -> ('a, 'o, 'p) prog -> plugin
+    ?export:('p Key.t * int) list -> ?data:Data.decl -> ('a, 'o, 'p) prog -> plugin
 end
 
 (* 与 Racket 版的 when 展开方式相同, 以便两边的 AST 逐字一致 *)

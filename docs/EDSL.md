@@ -3107,7 +3107,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 |---|---|---|---|---|
 | 1 | 契约证书:把 EDSL 插件放进前提的格(**已做**,第 15 节) | LEDGER 第 6、7 节,`unified_clauses`,`OpenWorld.link_checked` | 按格逐条核对每条插件义务在 EDSL 里是按构造、分析器检查还是在载荷里(CONTRACT.md 只写了 S1、S2、L1、R1、R2、C1 按构造;C2–C5、R3、R4 没有逐条写);分析器对每个插件输出它满足的前提与因而得到的条款;`checker/link/` 接进 `check.sh` | 每个 EDSL 插件有一份证书,写明每条前提靠什么成立(按构造、分析器检查、载荷纪律、假设);链接期的 `CheckedIn` 在分析器与前端可信的前提下有了结论(LEDGER 第 7 节说真实插件没有);15 个改写各有一行"原插件在 PLUGIN-AUDIT2 的档位 → 改写的档位" |
 | 2 | rt.js 采用让 L4 与 Fresh 成立的调度(**已做**,第 16 节) | `reach_L4_patient`、`fresh_begin_patient`、`fresh_done_patient`(含 spawn);按秩调度含 spawn 时失败(`ReachRank.v`);真实 Cordis 两者都不是(LOCALITY.md 3.2 节末) | rt.js 改为耐心调度;看适配层在 Cordis 上能强制到哪一步 | checker 在 Cordis 上复现过的两个 L4 反例与 Fresh 检查在 rt.js 上跑过,不再出现;适配层的结论写明 |
-| 3 | 持久数据进语言;升级检查 | RELOAD.md 的 R1–R4(`update_static`、`upgrade_valid`、`upgrade_rollback`);`Subst.v`、`SubstSkip.v`、`Migrate.migrate_midrun`、`SubstSummary.v` | 声明持久数据,带校验与迁移;写入即更新(即写即重载);校验不过退回旧版本;R3 的写法(启动时读、运行时写而不重启)写不出来。另做升级检查器:读新旧两份 `.ast`,判断逐行 `CompR`(同形状、跳过私有步、换表示),通过时只重查新行的前提 | 先写设计文档;实现后至少一个改写过的插件把载荷里的持久状态搬进新构造,升级检查器在 dsh-ops 等的 EDSL 版本之间跑过 |
+| 3 | 持久数据进语言;升级检查(**已做**,第 20 节;改写过的插件搬迁没有做,20.5) | RELOAD.md 的 R1–R4(`update_static`、`upgrade_valid`、`upgrade_rollback`);`Subst.v`、`SubstSkip.v`、`Migrate.migrate_midrun`、`SubstSummary.v` | 声明持久数据,带校验与迁移;写入即更新(即写即重载);校验不过退回旧版本;R3 的写法(启动时读、运行时写而不重启)写不出来。另做升级检查器:读新旧两份 `.ast`,判断逐行 `CompR`(同形状、跳过私有步、换表示),通过时只重查新行的前提 | 先写设计文档;实现后至少一个改写过的插件把载荷里的持久状态搬进新构造,升级检查器在 dsh-ops 等的 EDSL 版本之间跑过 |
 | 4 | `emit` 进对象语言(**已做**,第 18 节) | `Events.v`(发出是一串反应,`RegBus`)、`retired_never_runs`;EVENTS.md 第 6、8 节 | `emit` 由语言给出,不再是载荷里的 `events` 发射器;rt.js 只投递给 Active 的处理器,离开 Active 时就作废在途事件 | 13.4 节"`events` 的发射器"一条改为有刻画;插件之间成环的事件仍然没有(反应不在合流内) |
 | 5 | (可选)诊断加上波及范围(**已做**,第 19 节) | L1、L2 与 L3 的数值界(`Reach*.v`、`ReachCost.v`) | `Manager.why`/`explain` 之外,从 `.ast` 静态回答"改了 X 会重启谁、至多几次" | 对 dsh 的整张表给出预测,并在 rt.js 上对照 |
 
@@ -3400,3 +3400,91 @@ L4 对它没有证明,这是一个反例。rt.js 的耐心调度因此加了一�
 形式化的后续。
 
 `check.sh` 生成 `.reach` 并跑 `test/reach.mjs`,整套通过。
+
+## 20. 持久数据与升级检查(2026-12-17)
+
+第 14 节第 3 项。设计见 [PERSIST.md](PERSIST.md),依据是 RELOAD.md 的 R1–R4 与可替换性(`Subst.v`、`SubstSkip.v`、`SubstSummary.v`)。
+
+### 20.1 语言
+
+```racket
+(define-plugin counter
+  #:inject (tools)
+  #:data ([count int 0] [label string "count"] [tags (list string) (list "demo")])
+  (spawn counter-view)
+  (on "count/bump" (ev)
+    (update-data [count (field ev n)])))
+
+(define-plugin counter-view
+  #:inject (tools)
+  #:data inherit
+  (d <- data)
+  (put tools (record [name (field d label)] ...)))
+```
+
+- `#:data ([f 类型 默认值] ...)` 声明根的数据。类型只有 `int`、`string`、`bool`、`(list string)`、`(list int)`,默认值在展开期
+  查(与类型不符、字段重名、别的类型都报错)。子组件写 `#:data inherit`,读祖先根的数据。
+- `(x <- data)` 读,得到冻结的记录。不对应 `Prog` 的构造子:数据是组件名的一部分(RELOAD.md 4.1),插件是按数据选出的程序。
+  没有 `#:data` 而读即展开期报错。
+- `(update-data [f e] ...)` 写,只能写在反应里(启动程序里写会自己重启自己),字段要声明过(`inherit` 的子组件不知道字段,
+  由分析器查不到的部分交给运行时的校验)。含义是给根发一次 `UUpd`:校验不过丢掉,与当前相同什么也不做,否则记下并重启根。
+- 不重启的写(R3)写不出来:读到的是冻结值,载荷拿不到数据的可写引用,`update-data` 一定重载。
+- OCaml 版:`plugin ~data:(Sym.Data.Fields [ ("count", Sym.Data.Int 0); ... ])` 或 `~data:Sym.Data.Inherit`,`data (fun d -> ...)`,
+  `update_data [ ("count", v) ] rest`。`update_data` 的类型要求 `no_provide`(反应体的类型),启动程序里写由分析器报出。
+- 输出:AST 头部在 `export` 之后多一项 `(data ("count" int 0) ...)` 或 `(data inherit)`,体里是 `(data x b)` 与 `(update-data (record ...) p)`;
+  JS 头部多一行 `data: {"fields": [["count", "int", 0], ...]},`,指令是 `I.data()` 与 `I.updateData(rec)`。两版逐字相同,
+  source map 认这两种指令。
+
+### 20.2 运行时
+
+- **rt.js。** `Manager.data` 按根的实例名存数据,没有的取默认值(冷启动)。`writeData(id, patch)` 是写的唯一一条路(`I.updateData`
+  与宿主一侧都经它):校验(`dataValid`:恰好是声明的字段,类型相符)、比较、记下、`restart(root)`,返回 `rejected`/`same`/`restart`。
+  生效的写与升级记进 `writes`,它们在演算里是输入,不是程序的步。`upgrade(id, plugin)` 按自动迁移 τ 迁移数据并校验,通不过即
+  退回(`upgrade_rollback`;自动迁移下不会发生);通过则重启根,根回到 Inactive、子孙都已退役的那一步换上新版本与迁移后的数据,
+  再照常加载。重启、重置不改数据。
+- **适配层。** 数据放在条目根 fiber 的配置里(`config.edslData`)。写调条目根的 `fiber.update({ ...config, edslData })`:Cordis
+  发 `internal/commit`(宿主的 loader 据此写回磁盘,数据跨进程保留),默认的尾巴重启条目根。读从 `config` 取;存着的数据不合当前
+  声明时(插件换了版本、配置原样留着)按同一个自动迁移恢复(`dataRecover`:同名且类型相符的留下)。校验在调 `update` 之前,
+  不过就不调。子组件经 kx 知道所在条目的根插件(起初 `toCordis` 转交选项时漏了它,子组件读不到根的声明,测试查出)。
+
+### 20.3 升级检查器
+
+`edsl/upgrade.mjs old.ast new.ast` 逐个插件按名字配对,判定照 PERSIST.md 4.1:
+
+- **不变**:头部与体 α 等价。
+- **同形状**(`CompR`、`subst_midrun`,R、O 取相等,可以中途换):R、O 取相等时,体逐步同形、值相同,剩下的自由只有失败的说明文字
+  (spawn 的子组件改了是子组件那一行的事)。所以这一档实际上就是"只改了报错的话"。要放宽得让 R 不是相等,比如把载荷值按
+  文件散列比较,这一版不做。
+- **只差私有步**(`CompS`、`subst_skip`、`SubstConclude`):一侧多做没人看的私有键上的 `put`(本插件提供、不导出、表里没有组件依赖
+  或私有依赖它、本插件不读它,且同一路径上已经提供过),或这种键上读了不用的 `read`。
+- **要重启**:其余,给出第一处不同(头部的哪几项,或体里第一步不同的操作);数据的声明变了另给自动迁移的报告(带过、取默认值、
+  丢掉旧值、删掉)。波及范围是新旧两张表上 `reach.mjs` 的波及集取并。
+- **新增、删除**。
+
+能换的两档只重查新 `.analysis` 里这一行(OK 与 maxlen,`SubstSummary`),新行分析不过即降为要重启;有要重启或新增的行时,新表整张
+用 `checkIn` 重查。
+
+在 dsh 的一次真实升级上跑过:git 历史里 10.53 之前的 `dsh.ast`(7547a17,存为 `test/fixtures/upgrade/dsh-7547a17.ast`)到现在,
+即 dsh-ops 按模式开关拆开。结果不变 101、要重启 10、新增 7,动到的全在 dsh-ops:9 个部件的私有依赖变了(改由模式包装私有地提供),
+根 `edsl-ops` 的 consumer 资源参数变了,新增的是 5 个模式包装与 2 个拆出的 discovery 部件;新表整张重查通过。没有一行落在
+能换的两档,与这次升级的性质相符(改的是结构)。
+
+### 20.4 检查
+
+| 测试 | 内容 | 结果 |
+|---|---|---|
+| `racket/bad/data-*.rkt` | 没有声明而读、启动程序里写、写没有声明的字段、默认值与类型不符、不支持的类型 | 5 个都在展开期报错 |
+| `test/persist.js`(两版的 examples) | 冷启动读默认值、子组件读根的数据;反应里写,根恰好重新开始一次;类型不对与写回原值都不重启;宿主一侧改 label,子组件按新名字登记;重启与重置不改数据、换一个 Manager 带着数据装上读到它;升级按自动迁移带过字段、类型变了的丢掉旧值并报告 | 8 项通过 |
+| `test/persist.mjs`(真实 Cordis) | 生成的 counter 在 Cordis 上写即更新、提交配置;写一次重启一次,类型不对、写回原值、未声明的字段都不调 `update`;带着 `edslData` 装上即读到,不合声明的按自动迁移恢复 | 3 项通过 |
+| `test/upgrade.mjs` | 小表上的各档判定(α 等价、只差失败说明、多一步私有 put、私有键有人依赖或自己读、导出键上多一步、新行分析不过、数据声明变了、新增删除)与 dsh 的那次真实升级 | 9 项通过 |
+
+`check.sh` 跑以上全部,整套通过;契约证书多了"持久数据"一条说明(examples 19 份,仍都到合流)。
+
+### 20.5 没做的
+
+- **改写过的插件搬进新构造。** 第 14 节的完成标准要至少一个改写把载荷里的持久状态搬过来;最合适的是 dsh-genui 的提示模式
+  (PERSIST.md 第 6 节),要让路由处理器经事件触发反应里的 `update-data`,与原插件对照的测试跟着改。这一版只在 examples 演示。
+- **对拍补上写入。** rt.js 记下了 `writes`,`difftest/rt/` 的随机组件表还不带数据,写入没有进逐步对拍。
+- **迁移函数**与**中途换的数据迁移**(`Migrate.migrate_midrun`):见 PERSIST.md 4.3、第 6 节。
+- **载荷文件的散列。** 检查器看不到载荷内容的变化,同形状这一档也因此窄。
+

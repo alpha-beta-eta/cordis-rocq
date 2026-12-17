@@ -30,6 +30,9 @@
 ;;; 条目变了, 子 fiber 按新值重新加载 (条目键重新提供), 所以谓词读它就是"按谓词维持".
 ;;; (emit ev e) 发出事件 ev, 载荷 e (docs/EDSL.md 第 18 节): 每个 Active、挂了 (on ev ...) 的 fiber 每挂一次起一个反应
 ;;; 子 fiber. 启动程序与反应里都能写. 处理器经 emit 与 spawn 连成的事件图不能有环 (契约证书的 B 查它).
+;;; 持久数据 (docs/PERSIST.md): #:data ([f 类型 默认值] ...) 声明根的数据, 类型是 int、string、bool、(list string)、
+;;; (list int), 默认值是字面量 (列表写成 (list v ...)); 子插件写 #:data inherit 读祖先根的数据. (x <- data) 读,
+;;; (update-data [f e] ...) 写 (只在反应里): 写即更新, 运行时按新数据重启根 (RELOAD.md 4.1).
 ;;;
 ;;; 键卫生 (keys/, docs/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
@@ -73,6 +76,8 @@
 (define (no-platform-graph)
   (error 'platform-case (format "程序没有为平台 ~a 写图" (current-platform))))
 (define-syntax-parameter reacting? #f)
+;; 当前插件的 #:data: #f (没写)、'inherit 或字段名的列表
+(define-syntax-parameter data-decl #f)
 ;; 带作用域的反应里: 该作用域的端口表 (符号 -> jsexpr); 别处为 #f
 (define-syntax-parameter in-scope #f)
 
@@ -376,7 +381,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext entry put provide spawn on emit each resource when if fail platform-case
+  (define reserved '(read read? ext entry put provide spawn on emit data update-data each resource when if fail platform-case
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))
@@ -612,7 +617,8 @@
               (~optional (~seq #:local (l:id ...)))
               (~optional (~seq #:optional (o:id ...)))
               (~optional (~seq #:provide (p:id ...)))
-              (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...))))
+              (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...)))
+              (~optional (~seq #:data dspec)))
         ...
         body ...)
      (set! plugin-names (cons (syntax-local-introduce #'name) plugin-names))
@@ -639,7 +645,10 @@
      (dup-check! "提供的名字" (list (ids 'p) (ids 'x)))
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
      (for ([f (or (attribute pf) '())]) (check-platform! f))
+     (define dat (and (attribute dspec) (parse-data #'dspec)))
      (with-syntax ([(i ...) (ids 'i)]
+                   [dat dat]
+                   [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]
                    [(l ...) (ids 'l)]
                    [(o ...) (ids 'o)]
                    [(p ...) (ids 'p)]
@@ -653,6 +662,7 @@
                    [wrap (if (attribute pf) #'with-platforms #'begin0)])
        #`(define name
           (plugin-at
+          (plugin-with-data
           (wrap
            (plugin (symbol->string 'name)
                    host
@@ -663,10 +673,47 @@
                    (list (cons (symbol->string 'x) xn) ...)
                    (list (symbol->string 'port) ...)
                    (λ ()
-                     (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))])
+                     (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))]
+                                           [data-decl 'dnames])
                        (stmts body ...))))
            '(pfs ...))
+          'dat)
           '#,(or (loc-of stx) #f))))]))
+
+;; #:data 的展开期检查 (docs/PERSIST.md 3.1): 'inherit, 或 ((名字 类型 默认值) ...), 名字是字符串, 默认值是 jsexpr 式的
+;; 字面量 (列表是 Racket 的表), 与类型相符
+(begin-for-syntax
+  (define (data-type t)
+    (syntax-parse t
+      #:datum-literals (int string bool list)
+      [int 'int] [string 'string] [bool 'bool]
+      [(list string) '(list string)] [(list int) '(list int)]
+      [_ (raise-syntax-error 'define-plugin "数据的类型只能是 int、string、bool、(list string)、(list int)" t)]))
+  (define (data-default ty v)
+    (define (bad) (raise-syntax-error 'define-plugin (format "默认值与类型 ~a 不符" ty) v))
+    (define (scalar ty d)
+      (case ty
+        [(int) (if (exact-integer? d) d (bad))]
+        [(string) (if (string? d) d (bad))]
+        [(bool) (if (boolean? d) d (bad))]))
+    (if (pair? ty)
+        (syntax-parse v
+          #:datum-literals (list)
+          [(list e ...) (for/list ([e (syntax->list #'(e ...))]) (scalar (cadr ty) (syntax-e e)))]
+          [_ (bad)])
+        (scalar ty (syntax-e v))))
+  (define (parse-data d)
+    (syntax-parse d
+      #:datum-literals (inherit)
+      [inherit 'inherit]
+      [([f:id t v] ...)
+       (define seen (make-hasheq))
+       (for/list ([f (syntax->list #'(f ...))] [t (syntax->list #'(t ...))] [v (syntax->list #'(v ...))])
+         (when (hash-ref seen (syntax-e f) #f) (raise-syntax-error 'define-plugin (format "数据字段 ~a 写了两次" (syntax-e f)) f))
+         (hash-set! seen (syntax-e f) #t)
+         (define ty (data-type t))
+         (list (symbol->string (syntax-e f)) ty (data-default ty v)))]
+      [_ (raise-syntax-error 'define-plugin "#:data 写成 ([字段 类型 默认值] ...) 或 inherit" d)])))
 
 ;; 源码位置 (source map, docs/EDSL.md 7): 每条语句包一层 (at/r 位置 repr), 位置是 (源文件 行 列)
 (begin-for-syntax
@@ -698,7 +745,7 @@
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext entry put provide spawn on emit resource when if fail platform-case
+    #:datum-literals (<- read read? ext entry data update-data put provide spawn on emit resource when if fail platform-case
                       for-literal case-literal)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (docs/EDSL.md 10.50): 展开成语句, 接在 rest 前面
@@ -736,6 +783,20 @@
      (unless (syntax-parameter-value #'in-scope)
        (raise-syntax-error 'entry "entry 只能写在 each 或 on #:scope 的体里 (别处没有所在的实例)" #'e))
      #'(entry/r (λ (x) (stmts rest ...)))]
+    ;; 持久数据 (docs/PERSIST.md): 读要有 #:data; 写只在反应里, 字段要声明过 (inherit 的子插件不知道字段, 由链接期查)
+    [(_ (x:id <- (~and e data)) rest ...)
+     (unless (syntax-parameter-value #'data-decl)
+       (raise-syntax-error 'data "插件没有 #:data 声明" #'e))
+     #'(data/r (λ (x) (stmts rest ...)))]
+    [(_ ((~and u update-data) [f:id e] ...+) rest ...)
+     (define dd (syntax-parameter-value #'data-decl))
+     (unless dd (raise-syntax-error 'update-data "插件没有 #:data 声明" #'u))
+     (unless (syntax-parameter-value #'reacting?)
+       (raise-syntax-error 'update-data "update-data 只能写在反应里 (写即重启根, 启动程序里写会自己重启自己)" #'u))
+     (when (list? dd)
+       (for ([f (syntax->list #'(f ...))] #:unless (member (symbol->string (syntax-e f)) dd))
+         (raise-syntax-error 'update-data (format "数据没有字段 ~a" (syntax-e f)) f)))
+     #'(update-data/r (expr (record [f e] ...)) (stmts rest ...))]
     [(_ (x:id <- read? k:id) rest ...)
      (check-key! 'read? #'k '(optional))
      (port-read! 'read? #'k)

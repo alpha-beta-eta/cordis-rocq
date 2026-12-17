@@ -141,5 +141,17 @@ module Make (S : Sym.S) = struct
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell ]
+  let counter_view =
+    plugin ~name:"counter-view" ~inject:[ tools ] ~optional:[] ~provide:[] ~data:Sym.Data.Inherit
+      (data (fun d ->
+           put tools (record [ ("name", field d "label"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "count" ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
+  let counter =
+    plugin ~name:"counter" ~inject:[ tools ] ~optional:[] ~provide:[]
+      ~data:(Sym.Data.Fields [ ("count", Sym.Data.Int 0); ("label", Sym.Data.Str "count"); ("tags", Sym.Data.Strs [ "demo" ]) ])
+      (spawn counter_view (on "count/bump" (fun ev -> update_data [ ("count", field ev "n") ] done_) done_)
+        : ([ `Tools ], _, _) prog)
+
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter ]
 end
