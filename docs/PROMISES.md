@@ -62,7 +62,7 @@
 | 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](RULES.md)）；`errors/Admit.core_refuses` | 无 | 运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)） |
 | 替换提供者时，新的先排队，旧的移除后自动接上 | `errors/Queue.q358_obs`、`qquiet_empty` | 扩展（接纳队列）；spawn 出的组件不与可插入的组件撞名 | 同上 |
 | 插件内部用的服务名互不冲突；同一个插件可以装两份 | `keys/ScopedSafety`（插入、spawn、反应永不冲突） | 扩展（键卫生）：服务默认私有，要给别人用须导出 | 不支持 |
-| 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence` | 扩展（键卫生） | 输的一方只打一条警告；赢家停用后无人接手 |
+| 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence`；接手 `keys/Takeover.takeover`（依赖者还是原来那个、绑到剩下优先级严格最高的一方，败者不用重新加载）、`takeover_tied`（剩下的并列时依赖者不运行，由 `tied` 报告）；实例 `TakeoverEx.ex_takeover` | 扩展（键卫生）；结论在静止的终点上 | 输的一方只打一条警告；赢家停用后无人接手 |
 | 路由、工具名、提示段撞名时，结果是一个确定的值，与安装顺序无关 | `Services/Contrib.resolve_perm` | 扩展（贡献键） | 撞名抛错，或者被"复用"给别的插件 |
 
 ## 出错

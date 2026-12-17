@@ -347,4 +347,4 @@
   - P4 重载保留状态：已证更新的终态确定与升级（`Ext/Reload.v` 的 `update_static`、`upgrade_static`、`upgrade_rollback`）、卸载后效应状态精确（`reload_recovery`）、写了不重启的反例（`Examples/WriteNoRestart.v`），以及数据迁移（状态表示改变的键，中途换行时迁移存储、在途续延与逆，`Migrate.v`、`Examples/MigrateHandle.v`，12-15）。
 - 统一的陈述：12-15 已做（`Unified.v`，LEDGER.md 第 6 节末）。各条性质各成一个条款，执行条件写在条款里；12-16 起每个条款只带自己的前提（`unified_clauses`），两档服务规格分开选，原来的单一前提 `Contract` 留作推论（REVIEW2 U1）；事件投递与重载作为实例。没收进来的：耐心调度的版本、`LiveLoc` 与 `RecoveryLoc` 的局部形式、errors/ 下允许失败的版本（另一个演算）。
 - 链接期检查：12-15 有了原型 `checker/link/`（秩、`Covers`、提供集合两两不相交，按 `OpenWorld.link_checked` 增量，必要时整体重查秩）。在 dsh 宿主加 28 个真实插件上，27 个增量通过，查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`。还没有接进宿主或插件市场。
-- 用户期望里还没有成为性质的：不静默失败、原因消失后自动恢复、撞名时赢家离开另一方接手（keys/ 已有，未提成大性质），见 PROMISES.md"没有承诺的"。
+- 用户期望三条（12-17 已做）：不静默失败（`Explain.no_silent_failure`，推广 `Structured.blame_chain`，不要求完整提供，原因链的终点是失败、无人提供或提供者没提供）；原因消失后自动恢复（`Explain.recover_auto`、`root_predict`：没处置过的根是否运行只取决于当前装着的插件；边界 `failed_stays`：核心里的失败要重置才重试，errors/ 里因依赖而起的会自动重试）；撞名时赢家离开另一方接手（`keys/Takeover.takeover`、`takeover_tied`，新不变式 `SpawnParent`）。实例 `Examples/ExplainEx.v`、`TakeoverEx`。
