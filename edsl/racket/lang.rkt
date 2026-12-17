@@ -28,6 +28,8 @@
 ;;; 端口同 #:scope 的反应; 与 on 不同, 不等事件, 插件装上时已有的实例也有. 按谓词挑实例写在 body 里.
 ;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (docs/EDSL.md 10.49).
 ;;; 条目变了, 子 fiber 按新值重新加载 (条目键重新提供), 所以谓词读它就是"按谓词维持".
+;;; (emit ev e) 发出事件 ev, 载荷 e (docs/EDSL.md 第 18 节): 每个 Active、挂了 (on ev ...) 的 fiber 每挂一次起一个反应
+;;; 子 fiber. 启动程序与反应里都能写. 处理器经 emit 与 spawn 连成的事件图不能有环 (契约证书的 B 查它).
 ;;;
 ;;; 键卫生 (keys/, docs/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
@@ -374,7 +376,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext entry put provide spawn on each resource when if fail platform-case
+  (define reserved '(read read? ext entry put provide spawn on emit each resource when if fail platform-case
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))
@@ -685,8 +687,8 @@
      ;; 端口形状等检查看到的就是字面量
      (define leaf?
        (syntax-parse #'s0
-         #:datum-literals (put provide resource <- ext)
-         [((~or put provide resource) . _) #t]
+         #:datum-literals (put provide resource emit <- ext)
+         [((~or put provide resource emit) . _) #t]
          [(_ <- (~or resource ext) . _) #t]
          [_ #f]))
      (with-syntax ([s (if leaf? (fold-literals #'s0) #'s0)])
@@ -696,7 +698,7 @@
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext entry put provide spawn on resource when if fail platform-case
+    #:datum-literals (<- read read? ext entry put provide spawn on emit resource when if fail platform-case
                       for-literal case-literal)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (docs/EDSL.md 10.50): 展开成语句, 接在 rest 前面
@@ -785,6 +787,9 @@
      #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope #f]) (stmts body ...)))
              (stmts rest ...)
              #f)]
+    ;; 发出事件 (docs/EDSL.md 第 18 节): 事件名是字面量 (链接期按名字查事件环), 载荷是值, 运行时冻结
+    [(_ (emit ev:str e) rest ...)
+     #'(emit/r 'ev (expr e) (stmts rest ...))]
     [(_ (x:id <- resource p:id e ...) rest ...)
      (check-prim! #'p #'(e ...))
      #'(resource/r 'p (list (expr e) ...) (λ (x) (stmts rest ...)))]

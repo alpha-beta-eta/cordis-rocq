@@ -144,9 +144,19 @@ function runCase(tc, seed) {
         m.reset(id)
         log(`reset ${id} ${f && before !== null && f.error === null ? 1 : 0}`)
       } else if (a.op === 'restart') {
-        log(`restart ${id} ${m.restart(id) ? 1 : 0}`)
+        const ok = m.restart(id)
+        voided(() => log(`restart ${id} ${ok ? 1 : 0}`))
       } else throw new Error(`unknown action ${a.op}`)
     }
+  }
+
+  // 离开 Active 时 rt.js 处置还没开始的反应子 fiber (voidOnLeave): 演算里是离开之后的一串 O-Dispose.
+  // 先把它们还原, 记下离开这一步, 再逐个处置并记下
+  function voided(logLeave) {
+    const cs = [...m.voided]
+    for (const c of cs) m.fibers.get(c).disposed = false
+    logLeave()
+    for (const c of cs) { m.dispose(c); log(`dispose ${c} 1`) }
   }
 
   function fire(f) {
@@ -193,7 +203,11 @@ function runCase(tc, seed) {
         if (!f) continue
         fire(f)
         const msg = m.step(id)
-        if (msg) { const d = describe(id, msg); if (d !== null) log(d); moved = true; break }
+        if (msg) {
+          const d = describe(id, msg)
+          if (msg === 'leave') voided(() => log(d)); else if (d !== null) log(d)
+          moved = true; break
+        }
       }
       if (!moved) { lines.push('settled'); return true }
     }

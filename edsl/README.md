@@ -49,6 +49,8 @@
 | `test/scope.js` | 带作用域的反应(交集生命期)在 rt.js 上:两个方向的撤销与守卫 |
 | `test/guards.js` | 分析器报出的经过否定的环与 rt.js 对照:`guards` 这组贡献都无条件在场,报出的名字读出来恰好是 `unstratified`,别的都不是(docs/EDSL.md 10.51) |
 | `test/each.js` | 按实例集合挂子 fiber(`each`)在 rt.js 上:先装的实例也有成员、成员读实例条目(`I.entry`)按谓词挂、实例数据变了即重载、两个方向的撤销、与次序和调度无关;别处 `entry` 即失败 |
+| `test/emit.js`、`test/emit.mjs` | 发出事件(`emit`,docs/EDSL.md 第 18 节)在 rt.js 与真实 Cordis 上:处理器之间的链、只投递给 Active、离开 Active 即作废在途事件(与不作废的对照) |
+| `test/patient.js`、`test/patient.mjs` | 耐心调度(docs/EDSL.md 第 16 节):ReachSpawn 的两个反例与随机组件表上的 L4、Fresh;适配层的闸门 |
 | `test/config.js` | 运行期会改的配置在 rt.js 上:`reconfigure` 只重载回答变了的组件与它的子树,回答没变时什么也不动 |
 | `test/sourcemap.js` | Racket 前端生成的 source map:每个生成的指令行都指回 EDSL 源码里同类的语句,载荷里抛出的错误的栈指回 `define-plugin` |
 | `test/ses/` | SES 试验(`trial.sh`):各测试在 lockdown 之下、闭包载荷在 Compartment 里各跑一遍;`compartment.js` 是 Compartment 的反例与 harden 的检查,`npm.js` 按策略(`npm/policy.json`)加载 dsh-remote 的 npm 依赖 |

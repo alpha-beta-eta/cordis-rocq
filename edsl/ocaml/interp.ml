@@ -58,6 +58,7 @@ module Ast = struct
   let provide k e p g = let e = e g in let p = p g in L [ A "provide"; S (Key.name k); e; p ]
   let spawn c p g = L [ A "spawn"; S c.name; p g ]
   let on ev kont p g = let x, h = bind g kont in let p = p g in L [ A "on"; S ev; A x; h; p ]
+  let emit ev e p g = let e = e g in let p = p g in L [ A "emit"; S ev; e; p ]
   let resource_ src args kont g =
     let args = List.map (fun a -> a g) args in
     let x, b = bind g kont in
@@ -161,6 +162,9 @@ module Js = struct
     let tail = ln ind "});" in
     let rest = p g ind d in
     (head :: h) @ (tail :: rest)
+  let emit ev e p g ind d =
+    let s = ln ind (Printf.sprintf "yield I.emit(%s, %s);" (json_str ev) (e g)) in
+    s :: p g ind d
   (* src: 载荷模块 payload("路径") 或原语 prim("名字") *)
   let resource_ src args kont g ind d =
     let args = String.concat ", " (List.map (fun a -> a g) args) in
@@ -276,7 +280,7 @@ type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string 
 
 type ev =
   | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
-  | Spawn of string | On of string * path list * string list | Resource of string | Entry
+  | Spawn of string | On of string * path list * string list | Resource of string | Entry | Emit of string
 and path = ev list * bool
 
 module Ana = struct
@@ -296,6 +300,7 @@ module Ana = struct
   let provide k _ p = prefix (Provide (Key.name k)) p
   let spawn (c : plugin) p = prefix (Spawn c.name) p
   let on ev kont p = prefix (On (ev, kont Aother, [])) p
+  let emit ev _ p = prefix (Emit ev) p
   let resource path _ kont = prefix (Resource path) (kont Aother)
   let interval _ _ kont = prefix (Resource "interval") (kont Aother)
   let timeout _ _ kont = prefix (Resource "timeout") (kont Aother)
@@ -364,7 +369,7 @@ module Ana = struct
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
           | Spawn n -> see "spawn" n
           | Ext -> ()
-          | Resource _ | Entry -> ()
+          | Resource _ | Entry | Emit _ -> ()
           | On (_, hs, ports) -> List.iter (walk true ports) hs)
         es
     in

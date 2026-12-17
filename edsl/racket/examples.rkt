@@ -118,3 +118,14 @@
 (define-plugin shell-plus
   #:inject (tools)
   (put tools (record [name "ls"] [public #t] [prio 5] [exec (js "payload/echo.js" "ls --color")])))
+
+;; 发出事件 (docs/EDSL.md 第 18 节): door 的反应收到宿主的 agent/created, 再发出 door/open; bell 的反应收到它, 登记一个工具.
+;; 只投递给 Active 的 fiber; 事件经处理器、emit 与 spawn 连成的图没有环 (契约证书的 B 查它).
+(define-plugin door
+  (on "agent/created" (ev)
+    (emit "door/open" (record [agent (field ev agent)]))))
+
+(define-plugin bell
+  #:inject (tools)
+  (on "door/open" (ev)
+    (put tools (record [name (field ev agent)] [public #t] [prio 0] [exec (js "payload/echo.js" "ding")]))))

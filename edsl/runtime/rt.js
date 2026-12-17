@@ -41,6 +41,10 @@ const I = {
   // 子 fiber 所在实例的条目的冻结值(docs/EDSL.md 10.49):只在带作用域的子 fiber(each 的成员、on 的作用域子 fiber)
   // 里,读的是它依赖的条目键 `${name}#${i}`。条目键是它的依赖,总在场;读它与 read 那个键相同(恒等逆,不入栈)
   entry: () => ({ op: "entry" }),
+  // 发出事件(docs/EDSL.md 第 18 节,docs/EVENTS.md 4.1):演算里不是程序的操作,是运行时在这一刻替环境给出的一串
+  // O-React(Events.v 的 emit_labels):每个 Active、没有被处置、挂了这个事件处理器的 fiber,每挂一次起一个反应子 fiber。
+  // 载荷冻结。发出者自己在加载,收不到自己的事件
+  emit: (event, value) => ({ op: "emit", event, value }),
   resource: (mod, args) => ({ op: "resource", mod, args }),
   // 外部读取(errors/Async.v 的 EExt):向外部世界问请求 req,按回答继续;外部拒绝时加载失败(种类 external)
   ext: (req) => ({ op: "ext", req }),
@@ -797,8 +801,13 @@ class Manager {
   // (theories/ReachPatient.v 的 Patient),于是一批输入之后每个 fiber 至多开始一次(reach_L4_patient,含 spawn),
   // 开始与转为 Active 时上游都是当前的(GlitchFresh 的 fresh_begin_patient、fresh_done_patient);"eager" 是原来的
   // 调度,哪个 fiber 能走就走,与 Cordis 一样既不耐心也不按秩,只留作对照。
-  constructor({ keys = "scoped", world = null, schedule = "patient" } = {}) {
+  constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true } = {}) {
     this.world = world;
+    // 离开 Active 时作废在途事件(docs/EVENTS.md 第 8 节 E6 末,EDSL.md 第 18 节):还没开始的反应子 fiber 立即处置
+    // (O-Dispose),不等卸载走到退役它(依赖者还装着时守卫 held 让卸载什么都撤不了)。处置了又不在装着的 fiber
+    // 永远不会运行(EventsOrder.retired_never_runs)。voided 记下最近一次离开处置了谁,供对拍补上这些 O-Dispose
+    this.voidOnLeave = voidOnLeave;
+    this.voided = [];
     if (schedule !== "patient" && schedule !== "eager") throw new Error(`unknown schedule ${schedule}`);
     this.patient = schedule === "patient";
     this.answers = new Map(); // 组件名、\0、请求的规范序列化 -> 回答
@@ -899,11 +908,12 @@ class Manager {
   // 返回是否生效(已 dispose、不在加载或 Active 时不生效)。
   // 在等异步获取的回答时,restart 推迟到获取提交(或失败)之后:在途的获取先落地(见 step)。
   restart(id) {
+    this.voided = [];
     const f = this.fibers.get(id);
     if (!f || f.disposed || (f.phase !== "loading" && f.phase !== "active")) return false;
     if (f.pending) { f.restartAfter = true; return true; }
-    if (f.phase === "loading") this._abandon(f);
-    f.phase = "unloading";
+    if (f.phase === "loading") { this._abandon(f); f.phase = "unloading"; }
+    else this._leave(f);
     return true;
   }
 
@@ -924,7 +934,7 @@ class Manager {
           child = { ...child, inject: [...p.inject, key], scope: { key, ports: u.scope.ports } };
         }
         const m = this._add(child, f.id, `${f.scope}/on:${event}#${this.next}`);
-        f.acc.unshift({ kind: "spawn", child: m });
+        f.acc.unshift({ kind: "spawn", child: m, react: true });
       }
     }
   }
@@ -1137,13 +1147,24 @@ class Manager {
         if (!sameView(t, f.view)) { this._abandon(f); f.phase = "unloading"; return "divert"; }
         return this._run(f);
       case "active":
-        if (!sameView(t, f.view)) { f.phase = "unloading"; return "leave"; }
+        if (!sameView(t, f.view)) { this._leave(f); return "leave"; }
         return this._each(f);
       case "unloading":
         return this._undo(f);
     }
   }
   // 放弃加载只在没有在途获取时发生(step 先让它落地),所以这里不会丢下物理获取
+  // Active -> Unloading;voidOnLeave 时处置还没开始的反应子 fiber(在途事件)
+  _leave(f) {
+    f.phase = "unloading";
+    this.voided = [];
+    if (!this.voidOnLeave) return;
+    for (const u of f.acc) {
+      if (u.kind !== "spawn" || !u.react) continue;
+      const c = this.fibers.get(u.child);
+      if (c && c.phase === "inactive" && !c.disposed) { c.disposed = true; this.voided.push(u.child); }
+    }
+  }
   _abandon(f) { if (f.gen) { try { f.gen.return(); } catch (_) {} f.gen = null; } }
   _commit(f, mod, h) {
     const token = this.fresh();
@@ -1328,6 +1349,12 @@ class Manager {
         f.acc.unshift({ kind: "each", scope: ins.scope, handler: ins.handler, members: new Map() });
         f.last = undefined;
         return `each ${ins.scope.name}`;
+      }
+      case "emit": {
+        if (typeof ins.event !== "string") return this._fail(f, "emit: event must be a string");
+        this.emit(ins.event, ins.value);
+        f.last = undefined;
+        return `emit ${ins.event}`;
       }
       case "on": {
         f.acc.unshift({ kind: "on", event: ins.event, handler: ins.handler, scope: ins.scope });

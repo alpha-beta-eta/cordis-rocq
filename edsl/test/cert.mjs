@@ -51,4 +51,19 @@ assert.deepEqual(parseSexp('(a "b\\"c" 3 (d))'), [['a', { str: 'b"c' }, 3, ['d']
   assert.deepEqual(e.u.open, [])
   assert.deepEqual(e.u.partial, [])
 }
-console.log('cert: 6 groups of checks pass')
+// 发出事件 (EDSL.md 第 18 节): 链无环时 B 不变; 处理器发出自己的事件, 或经 spawn 的启动程序绕回来, B 是 ✗
+{
+  const ok = cert([P('d', { body: '(on "a" x1 (emit "b" (lit 1) (done)) (done))' }), P('e', { body: '(on "b" x1 (done) (done))' })], [A('d'), A('e')])
+  assert.equal(ok.d.atoms.B.v, '✓')
+  assert.deepEqual(ok.d.notes.map(([n]) => n), ['反应 (on、each)', '发出事件'])
+  const self = cert([P('s', { body: '(on "a" x1 (emit "a" (lit 1) (done)) (done))' })], [A('s')])
+  assert.equal(self.s.atoms.B.v, '✗')
+  assert.match(self.s.atoms.B.why, /事件环: a → a \(经 s 的处理器\)/)
+  assert.equal(self.s.point, '恢复')
+  const via = cert([P('u', { body: '(on "a" x1 (spawn "k" (done)) (done))' }), P('k', { body: '(emit "b" (lit 1) (done))' }),
+                    P('w', { body: '(on "b" x1 (emit "a" (lit 1) (done)) (done))' })], [A('u'), A('k'), A('w')])
+  assert.equal(via.u.atoms.B.v, '✗')
+  assert.equal(via.w.atoms.B.v, '✗')
+  assert.match(via.u.atoms.B.why, /a → b → a/)
+}
+console.log('cert: 7 groups of checks pass')

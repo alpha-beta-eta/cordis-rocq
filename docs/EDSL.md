@@ -3065,7 +3065,8 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
   都在载荷里,只由外层资源的释放兜住。`each` 有了 `Each.v`,适配层也已支持(10.44);dsh-ops 的"哪个 agent 归哪个模式"已搬进
   外层的 `each agent`(10.49),怎么挂(`agent.ctx.plugin` 子 fiber、租约、ownership)仍在载荷里。
 - **`events` 的发射器。** 载荷发的事件论证为外部输入(10.42);事件在插件之间形成闭环时,事件序列不再是独立给定的输入。
-  反应的合流本来就不覆盖,所以没有丢掉已有的定理,但这一条没有刻画。
+  反应的合流本来就不覆盖,所以没有丢掉已有的定理,但这一条没有刻画。(2026-12-17:程序里的发出有了 `emit`,有刻画,见第 18 节;
+  10.42 的发射器是工具调用期载荷闭包里的发出,写不进程序,仍按外部输入论证。)
 - **`pluginConfig` 读作外部读取。** 论证,没有新的形式化(10.43)。volatile 字段的就地更新读作只换这个条目的世界,适配层按条目记住回答并 `reconfigure`(10.45);条目这一维演算里没有,同样是论证。
 - **宿主服务满足服务规格。** 汇总定理把服务规格当作假设;dsh 宿主的 `tools`、`webServer`、`connection` 等是否按贡献服务的语义
   工作(如撞名即拒绝),不在证明之内。端口还对宿主有修补,如 `rpc.handle` 改调 `register`(10.38)。
@@ -3107,7 +3108,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 | 1 | 契约证书:把 EDSL 插件放进前提的格(**已做**,第 15 节) | LEDGER 第 6、7 节,`unified_clauses`,`OpenWorld.link_checked` | 按格逐条核对每条插件义务在 EDSL 里是按构造、分析器检查还是在载荷里(CONTRACT.md 只写了 S1、S2、L1、R1、R2、C1 按构造;C2–C5、R3、R4 没有逐条写);分析器对每个插件输出它满足的前提与因而得到的条款;`checker/link/` 接进 `check.sh` | 每个 EDSL 插件有一份证书,写明每条前提靠什么成立(按构造、分析器检查、载荷纪律、假设);链接期的 `CheckedIn` 在分析器与前端可信的前提下有了结论(LEDGER 第 7 节说真实插件没有);15 个改写各有一行"原插件在 PLUGIN-AUDIT2 的档位 → 改写的档位" |
 | 2 | rt.js 采用让 L4 与 Fresh 成立的调度(**已做**,第 16 节) | `reach_L4_patient`、`fresh_begin_patient`、`fresh_done_patient`(含 spawn);按秩调度含 spawn 时失败(`ReachRank.v`);真实 Cordis 两者都不是(LOCALITY.md 3.2 节末) | rt.js 改为耐心调度;看适配层在 Cordis 上能强制到哪一步 | checker 在 Cordis 上复现过的两个 L4 反例与 Fresh 检查在 rt.js 上跑过,不再出现;适配层的结论写明 |
 | 3 | 持久数据进语言;升级检查 | RELOAD.md 的 R1–R4(`update_static`、`upgrade_valid`、`upgrade_rollback`);`Subst.v`、`SubstSkip.v`、`Migrate.migrate_midrun`、`SubstSummary.v` | 声明持久数据,带校验与迁移;写入即更新(即写即重载);校验不过退回旧版本;R3 的写法(启动时读、运行时写而不重启)写不出来。另做升级检查器:读新旧两份 `.ast`,判断逐行 `CompR`(同形状、跳过私有步、换表示),通过时只重查新行的前提 | 先写设计文档;实现后至少一个改写过的插件把载荷里的持久状态搬进新构造,升级检查器在 dsh-ops 等的 EDSL 版本之间跑过 |
-| 4 | `emit` 进对象语言 | `Events.v`(发出是一串反应,`RegBus`)、`retired_never_runs`;EVENTS.md 第 6、8 节 | `emit` 由语言给出,不再是载荷里的 `events` 发射器;rt.js 只投递给 Active 的处理器,离开 Active 时就作废在途事件 | 13.4 节"`events` 的发射器"一条改为有刻画;插件之间成环的事件仍然没有(反应不在合流内) |
+| 4 | `emit` 进对象语言(**已做**,第 18 节) | `Events.v`(发出是一串反应,`RegBus`)、`retired_never_runs`;EVENTS.md 第 6、8 节 | `emit` 由语言给出,不再是载荷里的 `events` 发射器;rt.js 只投递给 Active 的处理器,离开 Active 时就作废在途事件 | 13.4 节"`events` 的发射器"一条改为有刻画;插件之间成环的事件仍然没有(反应不在合流内) |
 | 5 | (可选)诊断加上波及范围 | L1、L2 与 L3 的数值界(`Reach*.v`、`ReachCost.v`) | `Manager.why`/`explain` 之外,从 `.ast` 静态回答"改了 X 会重启谁、至多几次" | 对 dsh 的整张表给出预测,并在 rt.js 上对照 |
 
 几点说明:
@@ -3309,3 +3310,49 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 
 `cert.mjs` 把外部读取 × 反应记为已证;可选依赖 × 反应单列为"部分证过的组合",写明证了哪几层。五张表现在没有"没有证过的组合";
 部分证过的出现在 dsh 与 dsh.win32 的 edsl-wmcp、edsl-ops,examples 的 pet。
+
+## 18. 发出事件(2026-12-17)
+
+第 14 节第 4 项。程序里可以写 `(emit ev e)`(OCaml 版 `emit ev e p`):发出事件 `ev`,载荷是值 `e`。
+
+### 18.1 含义
+
+发出不是程序对键的操作,`Prog` 里没有对应的构造子。按 EVENTS.md 4.1,发出是运行时在这一刻替环境给出的一串 `O-React`
+(`Events.v` 的 `emit_labels`):每个 Active、没有被处置、挂了 `ev` 处理器的 fiber,每挂一次起一个反应子 fiber,按登记的
+次序。程序随后接着走。于是初始 AST 与 `Prog` 的对应(13.1)在 `emit` 处是"略去这一步,另记一串输入";`Events.v` 的
+`emit_exact`(恰好一次)、`emit_only_active`、`emit_fifo`、`emit_survival_quiet` 直接适用,反应的定理(第 13.3 节、
+`ExtSummary` 的交集一栏)也照常适用,因为发出引出的只是 `O-React`。
+
+- **只投递给 Active。** rt.js 原来就只投递给 Active(`Manager.emit`);适配层原来要等撤销栈走到这条登记才停止投递(Cordis 要等
+  依赖者都卸载完才跑 disposer,EVENTS.md 第 2 节),现在进入 UNLOADING 就不再投递。
+- **离开 Active 即作废在途事件。** 已投递、处理器子 fiber 还没开始的事件,在反应者离开 Active 的那一刻处置(`O-Dispose`),
+  不等卸载走到退役它。依赖者还装着时守卫 `held` 让卸载什么都撤不了,原来这段时间里处理器照样可以开始(EVENTS.md E6 的
+  `late_processing`);处置了又不在装着的 fiber 永远不会运行(`retired_never_runs`)。rt.js 的选项 `voidOnLeave` 默认打开,
+  适配层同样(`useVoidOnLeave`,默认打开,关掉只为对照)。这是 EVENTS.md 第 6 节对 Cordis 的建议在我们自己的运行时里的落实。
+- **事件图无环。** 发出由生命周期步引出,不再是独立给定的输入。处理器(连同它 spawn 出的组件的启动程序)发出自己正在处理的
+  事件,或者经别的处理器绕回来,反应就没有尽头,终止定理不覆盖。契约证书在 B 上查这个图:边 `e → e'` 当某个 `e` 的处理器
+  发出 `e'`;有环即 B ✗。事件名是字面量,所以图是静态的。
+- **恢复。** 发出没有逆。引起的反应属于接收者,发出者卸载不撤销它们;发出者自己的绑定照常恢复(`irecovery`)。
+- **合流。** 不覆盖,同反应。
+- **载荷里的发出不变。** 10.42 的 `events` 发射器在工具调用期由载荷闭包调用,写不进程序,仍按外部输入论证(13.4)。
+
+### 18.2 实现
+
+- 两版前端:签名多一个 `emit`,三个解释各加一处(AST `(emit "ev" e rest)`、JS `yield I.emit("ev", e);`、分析器的事件
+  `(emit ev)`);Racket 版的形式 `(emit ev:str e)`,事件名必须是字面量。`examples` 加了 `door`(收到宿主的 `agent/created`,发出
+  `door/open`)与 `bell`(收到 `door/open`,登记一个工具)。五张表两版输出仍逐字相同。
+- rt.js:指令 `I.emit` 调 `Manager.emit`;反应的 spawn 项标记为反应,`_leave`(离开 Active 与 `restart`)处置还没开始的反应子 fiber,
+  记在 `voided` 里。
+- 适配层:`emit` 调 Cordis 的 `ctx.emit`(宿主与别的插件的监听器也收到,它们不经适配层);投递检查 `live()`;反应子 fiber 的程序
+  开始前记为在途,`internal/status` 报出本 fiber 离开 LOADING/ACTIVE 时处置在途的。
+
+### 18.3 检查
+
+| 检查 | 结果 |
+|---|---|
+| `test/emit.js`(rt.js,两版的 `examples`) | door → bell 的链;处置以后、卸载中都收不到;EVENTS.md E6 的实例(R 提供 r 给 E,强制重启 R)300 个随机次序:不作废时 220 个次序里在途的处理器在 R 卸载期间开始,作废时一个也没有;发出者收不到自己的事件,载荷冻结 |
+| `test/emit.mjs`(适配层,真实 Cordis) | 链;R 在 UNLOADING(等慢卸载的 E)时收不到;在途事件:不作废时处理器执行 1 次,作废时 0 次 |
+| `test/cert.mjs` | 处理器发出自己的事件、经 spawn 的启动程序绕回来,B 都是 ✗ |
+| 逐步对拍(`difftest/rt/run.sh 3`) | 带作用域的反应 11 348 次、核心 53 240 次全部一致:作废记成反应者离开之后的一串 `O-Dispose`,演算照样重放 |
+
+`check.sh` 整套通过,含 15 个改写在真实宿主上的对照。

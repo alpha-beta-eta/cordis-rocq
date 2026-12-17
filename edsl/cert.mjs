@@ -66,7 +66,7 @@ function header(form) {
 
 // 体里的事件: 特性、资源、条件里的载荷值、对键的操作
 function scan(body) {
-  const f = { optional: 0, ext: 0, resource: 0, on: 0, each: 0, entry: 0, guard: 0, jsCond: 0, put: new Set(), read: new Set() }
+  const f = { optional: 0, ext: 0, resource: 0, on: 0, each: 0, entry: 0, guard: 0, jsCond: 0, emit: 0, put: new Set(), read: new Set() }
   const hasJs = (e) => Array.isArray(e) && (e[0] === 'js' || e.some(hasJs))
   const walkVal = (e) => {
     if (!Array.isArray(e)) return
@@ -84,6 +84,7 @@ function scan(body) {
       case 'put': f.put.add(p[1].str); walkVal(p[2]); return walk(p[3])
       case 'provide': walkVal(p[2]); return walk(p[3])
       case 'spawn': return walk(p[2])
+      case 'emit': f.emit++; walkVal(p[2]); return walk(p[3])
       // (resource 载荷路径 (参数 ..) 变量 续延)
       case 'resource': f.resource++; walkVal(p[2]); return walk(p[4])
       case 'if': if (hasJs(p[1])) f.jsCond++; walk(p[2]); return walk(p[3])
@@ -95,6 +96,69 @@ function scan(body) {
   }
   walk(body)
   return f
+}
+
+// 事件图 (docs/EDSL.md 第 18 节): 体里不在处理器内的 emit 与 spawn, 以及每个处理器 (事件, 体)
+function events(body) {
+  const out = { emits: new Set(), spawns: new Set(), handlers: [] }
+  const walk = (p, top) => {
+    if (!Array.isArray(p)) return
+    switch (p[0]) {
+      case 'done': case 'fail': return
+      case 'read': case 'read?': case 'ext': return walk(p[3], top)
+      case 'entry': return walk(p[2], top)
+      case 'put': case 'provide': return walk(p[3], top)
+      case 'spawn': top.spawns.add(p[1].str); return walk(p[2], top)
+      case 'emit': top.emits.add(p[1].str); return walk(p[3], top)
+      case 'resource': return walk(p[4], top)
+      case 'if': walk(p[2], top); return walk(p[3], top)
+      case 'seq': walk(p[1], top); return walk(p[2], top)
+      case 'on': {
+        const h = { event: p[1].str, emits: new Set(), spawns: new Set() }
+        out.handlers.push(h)
+        walk(p[p.length - 2], h)
+        return walk(p[p.length - 1], top)
+      }
+      // each 的成员随实例出现, 不随事件; 成员体里的处理器照样算
+      case 'each': walk(p[p.length - 2], { emits: new Set(), spawns: new Set() }); return walk(p[p.length - 1], top)
+      default: throw new Error(`unknown form ${p[0]}`)
+    }
+  }
+  walk(body, out)
+  return out
+}
+
+// 事件环: 边 e -> e' 当某个 e 的处理器 (连同它 spawn 出的组件的启动程序) 发出 e'. 返回 [环上的事件, 涉及的组件]
+function eventCycles(comps) {
+  const ev = new Map(comps.map((c) => [c.name, events(c.body)]))
+  const startEmits = (n, seen = new Set()) => {
+    if (seen.has(n) || !ev.has(n)) return new Set()
+    seen.add(n)
+    const e = ev.get(n), out = new Set(e.emits)
+    for (const m of e.spawns) for (const x of startEmits(m, seen)) out.add(x)
+    return out
+  }
+  const edges = new Map() // 事件 -> [[事件', 组件]]
+  for (const [n, e] of ev) for (const h of e.handlers) {
+    const outs = new Set(h.emits)
+    for (const m of h.spawns) for (const x of startEmits(m)) outs.add(x)
+    for (const x of outs) { if (!edges.has(h.event)) edges.set(h.event, []); edges.get(h.event).push([x, n]) }
+  }
+  // evs[i] -> evs[i+1] 由 comps[i] 的处理器给出
+  const cycles = [], state = new Map()
+  const visit = (a, evs, cs) => {
+    if (state.get(a) === 'done') return
+    if (state.get(a) === 'open') {
+      const i = evs.indexOf(a)
+      cycles.push({ events: [...evs.slice(i), a], comps: uniq(cs.slice(i)) })
+      return
+    }
+    state.set(a, 'open')
+    for (const [b, n] of edges.get(a) ?? []) visit(b, [...evs, a], [...cs, n])
+    state.set(a, 'done')
+  }
+  for (const a of [...edges.keys()].sort()) visit(a, [], [])
+  return cycles
 }
 
 // .analysis 的一行: 名字 -> { maxlen, ok }
@@ -114,6 +178,7 @@ const FEATURES = {
   ext: ['外部读取', 'errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败'],
   resource: ['资源', 'errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)'],
   react: ['反应 (on、each)', 'Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心'],
+  emit: ['发出事件', 'EDSL.md 第 18 节: 运行时替环境给出一串 O-React (Events.v 的 emit_labels), 只投递给 Active, 离开 Active 即作废在途事件; 事件图无环查在 B; 引起的反应属于接收者, 发出者卸载不撤销它们'],
   guard: ['带谓词的贡献', 'Services/ContribGuard.v: 推导函数已证; 经过否定的环读作 unstratified (值)'],
 }
 
@@ -151,6 +216,7 @@ export function certify(astText, analysisText) {
   const table = checkIn(fromEdsl(astText, analysisText), { conflicts: 'warn' })
   const inCycle = new Set(table.errors.filter((e) => e.kind === 'cycle').flatMap((e) => e.components))
   const missing = table.errors.filter((e) => e.kind === 'spawn-missing')
+  const evCycles = eventCycles(comps)
   // 表里某个插件提供的键是 EDSL 的键 (贡献服务, 规格按构造); 其余是宿主的服务, 规格是假设
   const edslKeys = new Set(comps.flatMap((c) => c.provide))
   const spawned = new Set([...spawns.values()].flat())
@@ -166,16 +232,19 @@ export function certify(astText, analysisText) {
     const hostKeys = uniq(members.flatMap((n) => [...feats.get(n).put, ...feats.get(n).read, ...by.get(n).inject, ...by.get(n).optional]).filter((k) => !edslKeys.has(k)))
     const cyc = members.filter((n) => inCycle.has(n))
     const miss = missing.filter((e) => members.includes(e.components[0]))
+    const evc = evCycles.filter((c) => c.comps.some((n) => members.includes(n)))
     const priv = members.some((n) => by.get(n).local.length || by.get(n).provide.some((k) => !by.get(n).exports.includes(k)))
     const used = {
       optional: sum('optional') > 0, private: priv, ext: sum('ext') > 0, resource: sum('resource') > 0,
-      react: sum('on') + sum('each') > 0, guard: sum('guard') > 0,
+      react: sum('on') + sum('each') > 0, guard: sum('guard') > 0, emit: sum('emit') > 0,
     }
     const atom = (v, why) => ({ v, why })
     const atoms = {
       M: atom('△', 'S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)'),
-      B: cyc.length || miss.length
-        ? atom('✗', cyc.length ? `秩: ${cyc.join('、')} 在环上` : `spawn 了表里没有的 ${miss.map((e) => e.components[1]).join('、')}`)
+      B: cyc.length || miss.length || evc.length
+        ? atom('✗', cyc.length ? `秩: ${cyc.join('、')} 在环上`
+          : miss.length ? `spawn 了表里没有的 ${miss.map((e) => e.components[1]).join('、')}`
+          : `事件环: ${evc.map((c) => `${c.events.join(' → ')} (经 ${c.comps.join('、')} 的处理器)`).join('; ')}; 发出由生命周期步引出, 环上的反应没有尽头`)
         : atom('✓', `Bounded 按构造 (没有递归, 最长启动路径 ${maxlen} 步); 秩经链接期检查 (${Math.min(...ranks)}–${Math.max(...ranks)})`),
       E: atom(used.resource ? '△' : '✓', 'R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)' +
         (used.resource ? `; ${sum('resource')} 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)` : '')),

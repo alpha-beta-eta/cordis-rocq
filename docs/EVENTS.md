@@ -160,4 +160,6 @@ emit_labels γ e : list Label
   - 但退役不在离开 Active 的那一刻。依赖者还装着时守卫 `held` 让反应者什么都撤不了，这段时间里处理器子 fiber 照样可以开始。`EmitInFlight.late_processing` 走 E3 的实例：A 在 Active 时发出事件，两个处理器子 fiber 7、8 按 hook 顺序到达；强制重启 A 以后，E 还装着，A 既不能撤销也不能退役；读不到 A 的处理器 7 开始并进入 Active，A 一直在卸载。读 A 所提供的键的处理器 8 开始不了：键的拥有者离开 Active 以后键不可见，处理器没有 target（`owner_down_no_begin`）。
 - **对 Cordis 的意义。** 第 6 节的建议"卸载先停止接收事件"在演算里只管到投递；处理器若不读本插件提供的东西，已投递的事件在插件卸载期间仍会被处理。要让卸载开始时在途事件也作废，可以在离开 Active 时就处置反应子 fiber，不等 `held` 放行。
 
+**EDSL 的落实（2026-12-17）。** EDSL 的程序有了 `emit`（[EDSL.md](EDSL.md) 第 18 节），含义就是 4.1 节：运行时在发出的那一刻给出 `emit_labels`。EDSL 的运行时（rt.js 与在 Cordis 上的适配层）按第 6 节的建议只投递给 Active，并且在反应者离开 Active 时就处置还没开始的处理器子 fiber，不等 `held` 放行；处置是输入 `O-Dispose`，所以演算照样覆盖，对拍把它记成离开之后的一串处置。E6 的 `late_processing` 那种情形在 EDSL 的运行时里不再出现。
+
 下一步可以是 5.4 节第一条的多重集版本，或者 E5。

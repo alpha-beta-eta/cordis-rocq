@@ -128,5 +128,18 @@ module Make (S : Sym.S) = struct
          done_
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; greeter; shell_plus ]
+  let door =
+    plugin ~name:"door" ~inject:[] ~optional:[] ~provide:[]
+      (on "agent/created" (fun ev -> emit "door/open" (record [ ("agent", field ev "agent") ]) done_) done_
+        : (_, _, _) prog)
+
+  let bell =
+    plugin ~name:"bell" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (on "door/open"
+         (fun ev ->
+           put tools (record [ ("name", field ev "agent"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "ding" ]) ]) done_)
+         done_
+        : ([ `Tools ], _, _) prog)
+
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell ]
 end

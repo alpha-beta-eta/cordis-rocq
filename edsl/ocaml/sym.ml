@@ -96,6 +96,9 @@ module type S = sig
   val provide : 'p Key.t -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val spawn : plugin -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val on : string -> (value -> ('a, 'o, no_provide) prog) -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
+  (* 发出事件 (docs/EDSL.md 第 18 节, 同 Racket 版的 (emit ev e)): 不对应 Prog 的构造子, 运行时在这一刻给出 Events.v 的
+     emit_labels (一串 O-React), 程序接着走 *)
+  val emit : string -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   (* 续延收到资源句柄 (rt.js 的 handle), 只能交给载荷 *)
   val resource : string -> value list -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 运行时的原语 (rt.js 的 prims, docs/PRIMITIVES.md), 逆由运行时给出: 毫秒数, 回调 (通常是载荷闭包) *)

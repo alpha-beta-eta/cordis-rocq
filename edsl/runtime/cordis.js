@@ -393,6 +393,9 @@ function viewFail(fiber) {
 // waiting 按到达次序排队:先到先过,子 fiber 仍按 spawn 的次序加载(宿主看得到登记的先后)
 const patience = { on: process.env.EDSL_PATIENT === "1", fibers: new Set(), waiting: [] };
 function usePatient(on = true) { const old = patience.on; patience.on = on; return () => { patience.on = old; }; }
+// 离开 Active 即作废在途事件 (rt.js 的 voidOnLeave, docs/EDSL.md 第 18 节): 默认打开; 关掉只为对照
+const voiding = { on: true };
+function useVoidOnLeave(on = true) { const old = voiding.on; voiding.on = on; return () => { voiding.on = old; }; }
 const LOADING = 1, DISPOSED = 4, UNLOADING = 5; // Cordis 的 FiberState
 function othersBusy(self) {
   for (const f of patience.fibers) {
@@ -463,6 +466,21 @@ function makeApply(plugin, present, kx) {
       const owned = new Map(); // 本 fiber 提供的键 -> Binding
       const lseq = new Map();  // 层目标 -> 本次加载里已有几个 put(全序的决胜)
       let spawns = 0, reacts = 0;
+      // 在途事件 (rt.js 的 voidOnLeave, docs/EDSL.md 第 18 节): 程序还没开始的反应子 fiber; 本 fiber 进入 UNLOADING
+      // (或失败、处置) 时处置它们, 不等撤销栈。Cordis 的状态变化经 internal/status 报出, 第一次登记反应时才开始看
+      const inflight = new Set();
+      let watching = false;
+      const watchLeave = () => {
+        if (watching) return;
+        watching = true;
+        const off = detach(ctx, ctx.on("internal/status", (fb) => {
+          if (!voiding.on || fb !== ctx.fiber || !loaded || fb.state === 1 || fb.state === 2) return;
+          const xs = [...inflight].filter((s) => !s.started);
+          inflight.clear();
+          queueMicrotask(() => { for (const s of xs) if (!s.started) s.dispose(); });
+        }));
+        acc.unshift(() => off());
+      };
       // 还能挂子 fiber:程序已走完,撤销栈没开始跑,Cordis 的 fiber 也还在 LOADING/ACTIVE(进入 UNLOADING 时 internal/status
       // 先于 disposer 发出,那时 ctx.plugin 会抛 INACTIVE_EFFECT)。数值是 Cordis 的 FiberState
       const live = () => !dead && loaded && (ctx.fiber.state === 1 || ctx.fiber.state === 2);
@@ -604,11 +622,16 @@ function makeApply(plugin, present, kx) {
             // Cordis 自己的依赖与守卫管它的生命期;作用域端口的 put 落在这个键的绑定上
             const sc = ins.scope ? scopeOf(plugin, ins.scope.name) : null;
             if (ins.scope && !sc && plugin.host) throw new Error(`unknown scope ${ins.scope.name}`);
+            watchLeave();
             const off = detach(ctx, ctx.on(ins.event, (arg) => {
-              if (dead || !loaded) return;
+              // 只投递给 Active 的 fiber(Events.v 的 deliver,EVENTS.md 4.1):进入 UNLOADING 时就不再收,不等撤销栈
+              // 走到这条登记(Cordis 要等依赖者都卸载完才跑 disposer)
+              if (!live()) return;
               // 宿主插件的事件载荷是宿主的对象(如 agent),不冻结
               const a = plugin.host ? arg : freeze(arg);
-              let child = { ...react, body: () => ins.handler(a) };
+              // 在途事件:反应子 fiber 的程序还没开始。本 fiber 离开 Active 时处置它们(watchLeave)
+              const st = { started: false, dispose: null };
+              let child = { ...react, body: function* () { st.started = true; inflight.delete(st); return yield* ins.handler(a); } };
               const tag = `${kx.scope}/on:${String(ins.event)}#${reacts++}`;
               if (sc) {
                 const v = ins.scope.of(a);
@@ -616,6 +639,7 @@ function makeApply(plugin, present, kx) {
                 const m = hostChild(sc, v, (e) => ({ ...child, scope: { def: sc, value: v, ports: ins.scope.ports, entry: e } }), tag);
                 const end = detach(ctx, sc.watch(ctx, v, () => m.dispose()));
                 acc.unshift(() => end());
+                st.dispose = () => m.dispose(); inflight.add(st);
                 return;
               }
               if (ins.scope) {
@@ -625,8 +649,16 @@ function makeApply(plugin, present, kx) {
               const fib = ctx.plugin(toCordis(child, ckx(tag)));
               const dispose = once(detach(ctx, fib.dispose));
               acc.unshift(() => dispose());
+              st.dispose = dispose; inflight.add(st);
             }));
             acc.unshift(() => off());
+            return undefined;
+          }
+          case "emit": {
+            // 发出事件 (rt.js 的 I.emit): Cordis 的 emit 同步调用登记着的监听器, EDSL 的反应在里面起子 fiber。
+            // 宿主与别的插件的监听器也收到 (它们不经适配层, 只投递给 Active 管不到它们)
+            if (typeof ins.event !== "string") throw new Error("emit: event must be a string");
+            ctx.emit(ins.event, freeze(ins.value));
             return undefined;
           }
           case "resource": {
@@ -830,4 +862,4 @@ function contributions(ctx, key, scope) {
   return b ? b.C.map((e) => e.value) : null;
 }
 
-module.exports = { I, payload, useGate, usePatient, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };
+module.exports = { I, payload, useGate, usePatient, useVoidOnLeave, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };

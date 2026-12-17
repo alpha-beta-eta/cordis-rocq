@@ -271,4 +271,36 @@ const shell_plus = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, greeter, shell_plus };
+const door = {
+  name: "door",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.on("agent/created", function* (x1) {
+      yield I.emit("door/open", {"agent": x1["agent"]});
+      return;
+    });
+    return;
+  },
+};
+
+const bell = {
+  name: "bell",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.on("door/open", function* (x1) {
+      yield I.put("tools", {"name": x1["agent"], "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["ding"])});
+      return;
+    });
+    return;
+  },
+};
+
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell };

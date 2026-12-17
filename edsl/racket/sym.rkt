@@ -6,7 +6,7 @@
 
 (require racket/string racket/list)
 (provide (struct-out plugin) current-sym current-platform
-         done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r entry/r resource/r if/r seq/r
+         done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r emit/r entry/r resource/r if/r seq/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string
          at/r plugin-at plugin-loc render-js-module/map)
@@ -16,7 +16,9 @@
 ;; ext: 外部读取 (errors/Async.v 的 EExt), 请求是值, 续延收到回答
 ;; entry: 带作用域的子 fiber (each 的成员、on #:scope 的反应) 读自己实例条目的冻结值 (docs/EDSL.md 10.49);
 ;; 条目键 s#i 是子 fiber 的依赖, 所以它总在场, 这一读就是 Ext/Each.v 里成员对条目键的 Read
-(struct sym (done fail read read? ext put provide spawn on entry resource if seq
+;; emit: 发出事件 (docs/EDSL.md 第 18 节). 不对应 Prog 的构造子: 运行时在这一刻替环境给出 Events.v 的 emit_labels
+;; (一串 O-React), 程序接着走 rest
+(struct sym (done fail read read? ext put provide spawn on emit entry resource if seq
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
 ;; 生成的目标平台 (docs/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
@@ -31,7 +33,7 @@
   (begin (define (name . args) (apply (acc (current-sym)) args)) ...))
 (define-methods
   [done/r sym-done] [fail/r sym-fail] [read/r sym-read] [read?/r sym-read?] [ext/r sym-ext]
-  [put/r sym-put] [provide/r sym-provide] [spawn/r sym-spawn] [on/r sym-on] [entry/r sym-entry]
+  [put/r sym-put] [provide/r sym-provide] [spawn/r sym-spawn] [on/r sym-on] [emit/r sym-emit] [entry/r sym-entry]
   [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq]
   [lit/r sym-lit] [field/r sym-field] [record/r sym-record] [list/r sym-list] [present/r sym-present]
   [js/r sym-js] [eq/r sym-eq] [not/r sym-not])
@@ -88,6 +90,7 @@
            (cond [(not ev) `(each ,x ,sco ,h ,rest)]
                  [sco `(on ,ev ,x ,sco ,h ,rest)]
                  [else `(on ,ev ,x ,h ,rest)])))
+       (λ (ev e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(emit ,ev ,e ,p))))
        (λ (κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(entry ,x ,b))))
        (λ (path args κ) (λ (g) (let*-values ([(as) (for/list ([a args]) (a g))] [(x b) (bind-var g κ)])
                                  `(resource ,path ,as ,x ,b))))
@@ -178,6 +181,9 @@
                      (define h ((κ (λ (g) x)) g (add1 ind) "return;"))
                      (define tail (if sco (format "}, ~a);" sco) "});"))
                      (append (list head) h (list (ln ind tail)) (p g ind d))))
+       (λ (ev e p) (λ (g ind d)
+                     (define s (ln ind (format "yield I.emit(~a, ~a);" (json-str ev) (e g))))
+                     (cons s (p g ind d))))
        (λ (κ) (λ (g ind d)
                 (define x (fresh-var! g))
                 (cons (ln ind (format "const ~a = yield I.entry();" x))
@@ -300,6 +306,7 @@
        (λ (k e p) (prefix `(provide ,k) p))
        (λ (c p) (prefix `(spawn ,(plugin-name c)) p))
        (λ (ev κ p sc) (prefix `(on ,ev ,(κ 'sym) ,(if sc (caddr sc) '())) p))
+       (λ (ev e p) (prefix `(emit ,ev) p))
        ;; 条目键是子 fiber 的依赖, 不是插件声明的键: 不查声明, 只记下这一步
        (λ (κ) (prefix '(entry) (κ 'sym)))
        (λ (path args κ) (prefix `(resource ,path) (κ 'sym)))
@@ -349,7 +356,7 @@
                    (when reacting? (err! "provide in reaction ~a" (cadr ev)))
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
         [(spawn) (see! 'spawn (cadr ev))]
-        [(resource entry) (void)]
+        [(resource entry emit) (void)]
         [(on) (for ([h (caddr ev)]) (walk h #t (cadddr ev)))])))
   (for ([path paths]) (walk path #f))
   ;; 完整提供: 每条到达 done 的路径恰好提供每个声明的键一次
