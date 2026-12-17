@@ -1829,44 +1829,71 @@ const edsl_genui_prompt = {
   optional: [],
   provide: [],
   exports: {},
+  data: "inherit",
   body: function* () {
     const x1 = yield I.read("genui");
-    const x2 = yield I.ext({"kind": "pluginConfig", "name": "sectionName"});
-    const x3 = yield I.ext({"kind": "pluginConfig", "name": "promptMode"});
-    const x4 = yield I.ext({"kind": "pluginConfig", "name": "promptEnabled"});
-    L1: {
-      if ((x3 === "mini")) {
-        yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "mini"])});
-        break L1;
-      } else {
-        break L1;
+    const x2 = yield I.data();
+    const x3 = yield I.ext({"kind": "pluginConfig", "name": "sectionName"});
+    const x4 = yield I.ext({"kind": "pluginConfig", "name": "promptMode"});
+    const x5 = yield I.ext({"kind": "pluginConfig", "name": "promptEnabled"});
+    if ((x2["chosen"] === true)) {
+      L1: {
+        if ((x2["mode"] === "mini")) {
+          yield I.put("systemPrompt", {"name": x3, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "mini"])});
+          break L1;
+        } else {
+          break L1;
+        }
       }
-    }
-    L2: {
-      if ((x3 === "standard")) {
-        yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "standard"])});
-        break L2;
-      } else {
-        break L2;
+      L2: {
+        if ((x2["mode"] === "standard")) {
+          yield I.put("systemPrompt", {"name": x3, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "standard"])});
+          break L2;
+        } else {
+          break L2;
+        }
       }
-    }
-    L3: {
-      if ((x3 === "plus")) {
-        yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "plus"])});
-        break L3;
-      } else {
-        break L3;
-      }
-    }
-    if ((!(x3 != null))) {
-      if ((!(x4 === false))) {
-        yield I.put("systemPrompt", {"name": x2, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "standard"])});
+      if ((x2["mode"] === "plus")) {
+        yield I.put("systemPrompt", {"name": x3, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "plus"])});
         return;
       } else {
         return;
       }
     } else {
-      return;
+      L3: {
+        if ((x4 === "mini")) {
+          yield I.put("systemPrompt", {"name": x3, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "mini"])});
+          break L3;
+        } else {
+          break L3;
+        }
+      }
+      L4: {
+        if ((x4 === "standard")) {
+          yield I.put("systemPrompt", {"name": x3, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "standard"])});
+          break L4;
+        } else {
+          break L4;
+        }
+      }
+      L5: {
+        if ((x4 === "plus")) {
+          yield I.put("systemPrompt", {"name": x3, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "plus"])});
+          break L5;
+        } else {
+          break L5;
+        }
+      }
+      if ((!(x4 != null))) {
+        if ((!(x5 === false))) {
+          yield I.put("systemPrompt", {"name": x3, "define": I.lazy("dsh/genui/payload.cjs", ["section", x1["engine"], "standard"])});
+          return;
+        } else {
+          return;
+        }
+      } else {
+        return;
+      }
     }
   },
 };
@@ -1890,19 +1917,19 @@ const edsl_genui_runtime = {
 const edsl_genui_api = {
   name: "edsl-genui-api",
   host: "dsh",
-  inject: ["webServer"],
-  local: ["genui"],
-  optional: ["settings"],
+  inject: ["webServer", "events"],
+  local: [],
+  optional: [],
   provide: [],
   exports: {},
+  data: "inherit",
   body: function* () {
-    const x1 = yield I.read("genui");
+    const x1 = yield I.data();
     const x2 = yield I.ext({"kind": "pluginConfig", "name": "promptMode"});
     const x3 = yield I.ext({"kind": "pluginConfig", "name": "promptEnabled"});
     const x4 = yield I.ext({"kind": "pluginConfig", "name": "showPromptToggle"});
-    const x5 = yield I.readOpt("settings");
-    const x6 = yield I.resource(payload("dsh/genui/part.cjs"), [x1["engine"], {"settings": x5}]);
-    yield I.put("webServer", {"kind": "exact", "path": "/api/dsh-genui/prompt", "handler": I.lazy("dsh/genui/payload.cjs", ["control", x6, x2, x3, x4])});
+    const x5 = yield I.read("events");
+    yield I.put("webServer", {"kind": "exact", "path": "/api/dsh-genui/prompt", "handler": I.lazy("dsh/genui/payload.cjs", ["control", x5, x1, x2, x3, x4])});
     return;
   },
 };
@@ -1915,6 +1942,7 @@ const edsl_genui = {
   optional: [],
   provide: ["genui"],
   exports: {},
+  data: {"fields": [["chosen", "bool", false], ["mode", "string", "standard"], ["show", "bool", true]]},
   body: function* () {
     const x1 = yield I.ext({"kind": "pluginConfig", "name": "sectionName"});
     const x2 = yield I.ext({"kind": "pluginConfig", "name": "sectionOrder"});
@@ -1923,6 +1951,10 @@ const edsl_genui = {
     yield I.spawn(edsl_genui_prompt);
     yield I.spawn(edsl_genui_runtime);
     yield I.spawn(edsl_genui_api);
+    yield I.on("dsh-genui/prompt", function* (x4) {
+      yield I.updateData({"chosen": true, "mode": x4["mode"], "show": x4["show"]});
+      return;
+    });
     return;
   },
 };

@@ -253,7 +253,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 | dsh-onebot-qq | 十个硬依赖、条目配置、对外连接 (正向 WS 或反向监听) | 主条目能写;已改写(10.43),配置经 `pluginConfig` 读,调用期的服务进 live,连接与桥在外层;设置页那一行照旧 |
 | dsh-qqbot | 猴补丁 userQuestions.ask 且不还原 (S3)、按 apply 那一刻服务在不在登记 (C2)、对外连接 | 宿主半侧已改写(10.47),问答改为 `user-questions/request` 的应答者,可选服务各进一个子 fiber,bot 归外层资源 |
 | dsh-image-gen | 嵌套 inject 挂错 ctx (R1)、不归 fiber 的 OAuth 回调服务器 (R2)、全是 volatile 的配置 | 宿主半侧已改写(10.46),回调重放时根 ctx 的 inject 落在子 fiber 上,登录服务器归外层资源,配置经 liveConfig 调用期读 |
-| dsh-genui | 档位是插件状态 (C3)、volatile 配置 | 宿主半侧已改写(10.45),档位改由外部读取从条目配置读,volatile 更新只重载读了它的子 fiber |
+| dsh-genui | 档位是插件状态 (C3)、volatile 配置 | 宿主半侧已改写(10.45),档位改由外部读取从条目配置读,volatile 更新只重载读了它的子 fiber;12-17 档位改为外层的持久数据(20.6) |
 | dsh-prime-memory | 两处 `internal/service` 监听补挂设置与路由 (S3/C2)、未 inject 的 settings/agents (S1)、引擎随任何 inject 的服务重启重起 (P3) | 宿主半侧已改写(10.48),引擎在根上起一次,设置、路由、命令、投影、监听器、工具组各一个子 fiber,工具组随 volatile 的 live 节开关 |
 | dshmarket | 编排者 | 不在范围内 |
 
@@ -2316,6 +2316,8 @@ rt.js 相同。变异检查:不先记成员即栈溢出;实例结束不撤成员
 
 ### 10.45 dsh-genui 宿主半侧的改写;适配层按条目读配置(2026-12-05)
 
+(12-17:档位后来改为外层的持久数据,端点的 POST 不再经 settings,见 20.6。本节记的是那以前的做法。)
+
 dsh-genui 0.3.4:给 DSH 加生成式卡片界面。宿主半侧的 `apply(ctx, config)` 在一个 fiber 里(inject systemPrompt、webServer):
 建一个档位控制,提示段分 off/mini/standard/plus 四档,off 撤段,其余换段的文本;一个 effect 把档位设成 standard、卸载时设成
 off;`ctx.inject(['settings'])` 的回调把控制换成"持久化"的那个(启动时按条目配置设档位,改档位时经 `settings.update` 写回);
@@ -3107,7 +3109,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 |---|---|---|---|---|
 | 1 | 契约证书:把 EDSL 插件放进前提的格(**已做**,第 15 节) | LEDGER 第 6、7 节,`unified_clauses`,`OpenWorld.link_checked` | 按格逐条核对每条插件义务在 EDSL 里是按构造、分析器检查还是在载荷里(CONTRACT.md 只写了 S1、S2、L1、R1、R2、C1 按构造;C2–C5、R3、R4 没有逐条写);分析器对每个插件输出它满足的前提与因而得到的条款;`checker/link/` 接进 `check.sh` | 每个 EDSL 插件有一份证书,写明每条前提靠什么成立(按构造、分析器检查、载荷纪律、假设);链接期的 `CheckedIn` 在分析器与前端可信的前提下有了结论(LEDGER 第 7 节说真实插件没有);15 个改写各有一行"原插件在 PLUGIN-AUDIT2 的档位 → 改写的档位" |
 | 2 | rt.js 采用让 L4 与 Fresh 成立的调度(**已做**,第 16 节) | `reach_L4_patient`、`fresh_begin_patient`、`fresh_done_patient`(含 spawn);按秩调度含 spawn 时失败(`ReachRank.v`);真实 Cordis 两者都不是(LOCALITY.md 3.2 节末) | rt.js 改为耐心调度;看适配层在 Cordis 上能强制到哪一步 | checker 在 Cordis 上复现过的两个 L4 反例与 Fresh 检查在 rt.js 上跑过,不再出现;适配层的结论写明 |
-| 3 | 持久数据进语言;升级检查(**已做**,第 20 节;改写过的插件搬迁没有做,20.5) | RELOAD.md 的 R1–R4(`update_static`、`upgrade_valid`、`upgrade_rollback`);`Subst.v`、`SubstSkip.v`、`Migrate.migrate_midrun`、`SubstSummary.v` | 声明持久数据,带校验与迁移;写入即更新(即写即重载);校验不过退回旧版本;R3 的写法(启动时读、运行时写而不重启)写不出来。另做升级检查器:读新旧两份 `.ast`,判断逐行 `CompR`(同形状、跳过私有步、换表示),通过时只重查新行的前提 | 先写设计文档;实现后至少一个改写过的插件把载荷里的持久状态搬进新构造,升级检查器在 dsh-ops 等的 EDSL 版本之间跑过 |
+| 3 | 持久数据进语言;升级检查(**已做**,第 20 节;dsh-genui 的档位已搬进来,20.6) | RELOAD.md 的 R1–R4(`update_static`、`upgrade_valid`、`upgrade_rollback`);`Subst.v`、`SubstSkip.v`、`Migrate.migrate_midrun`、`SubstSummary.v` | 声明持久数据,带校验与迁移;写入即更新(即写即重载);校验不过退回旧版本;R3 的写法(启动时读、运行时写而不重启)写不出来。另做升级检查器:读新旧两份 `.ast`,判断逐行 `CompR`(同形状、跳过私有步、换表示),通过时只重查新行的前提 | 先写设计文档;实现后至少一个改写过的插件把载荷里的持久状态搬进新构造,升级检查器在 dsh-ops 等的 EDSL 版本之间跑过 |
 | 4 | `emit` 进对象语言(**已做**,第 18 节) | `Events.v`(发出是一串反应,`RegBus`)、`retired_never_runs`;EVENTS.md 第 6、8 节 | `emit` 由语言给出,不再是载荷里的 `events` 发射器;rt.js 只投递给 Active 的处理器,离开 Active 时就作废在途事件 | 13.4 节"`events` 的发射器"一条改为有刻画;插件之间成环的事件仍然没有(反应不在合流内) |
 | 5 | (可选)诊断加上波及范围(**已做**,第 19 节) | L1、L2 与 L3 的数值界(`Reach*.v`、`ReachCost.v`) | `Manager.why`/`explain` 之外,从 `.ast` 静态回答"改了 X 会重启谁、至多几次" | 对 dsh 的整张表给出预测,并在 rt.js 上对照 |
 
@@ -3482,9 +3484,48 @@ L4 对它没有证明,这是一个反例。rt.js 的耐心调度因此加了一�
 
 ### 20.5 没做的
 
-- **改写过的插件搬进新构造。** 第 14 节的完成标准要至少一个改写把载荷里的持久状态搬过来;最合适的是 dsh-genui 的提示模式
-  (PERSIST.md 第 6 节),要让路由处理器经事件触发反应里的 `update-data`,与原插件对照的测试跟着改。这一版只在 examples 演示。
+- ~~**改写过的插件搬进新构造。**~~ 已做,见 20.6。
 - **对拍补上写入。** rt.js 记下了 `writes`,`difftest/rt/` 的随机组件表还不带数据,写入没有进逐步对拍。
 - **迁移函数**与**中途换的数据迁移**(`Migrate.migrate_midrun`):见 PERSIST.md 4.3、第 6 节。
 - **载荷文件的散列。** 检查器看不到载荷内容的变化,同形状这一档也因此窄。
+
+### 20.6 dsh-genui 的档位搬进持久数据
+
+10.45 的改写里,提示档位是条目配置的 volatile 字段:档位端点的 POST 经 `settings.update` 写配置,loader 提交后发
+`loader/volatile-update`,适配层只重载读了档位的两个子 fiber。档位因此不在程序里,写的路径要靠 settings 与 loader 的约定。
+现在档位是外层 `edsl-genui` 的持久数据:
+
+```racket
+(define-plugin edsl-genui
+  #:data ([chosen bool #f] [mode string "standard"] [show bool #t])
+  ...
+  (on "dsh-genui/prompt" (x)
+    (update-data [chosen #t] [mode (field x mode)] [show (field x show)])))
+```
+
+- 端点的 POST 校验请求(同原插件),先回答,再经 `events` 发 `dsh-genui/prompt`;外层的反应 `update-data`,写即重启外层,
+  提示子 fiber 按新的档位 put。端点子 fiber 不再依赖 settings,也不再要 `part.cjs` 资源(删掉了)。
+- 提示与端点两个子 fiber 写 `#:data inherit`。没选过档位(`chosen` 为 `#f`)时照旧读条目配置里的 `promptMode`、`promptEnabled`、
+  `showPromptToggle`,所以原来存在配置里的档位照样生效;选过以后数据优先。这是从宿主的条目格式到 `edslData` 的迁移,没有删掉旧字段。
+- 数据经适配层写进条目配置的 `edslData`(`fiber.update`,loader 收到 `internal/commit` 写回)。
+
+与原插件、与搬迁前的改写相比(`test/genui.mjs`,10 项):
+
+| 场景 | 原插件 | 搬迁前的改写 | 现在 |
+|---|---|---|---|
+| POST 换档 | 当场换段,写 settings | 写 settings,重载提示与端点子 fiber | 写数据,重启外层(运行时路由也重新登记) |
+| 只改按钮 | 段不动 | 段不动 | 外层重启,段重放 |
+| 写回原值 | — | — | 什么也不做(`update_revert`) |
+| 没有 settings | 内存里换段,重载即丢 | 答 503 | 照常写进数据 |
+| settings 离开再回来 | 退回 standard | 仍是写过的档位 | 仍是写过的档位 |
+
+代价在第一、二行:写即重启根(R2),粒度从"读了档位的子 fiber"变成整个外层,外层的资源(在假 ctx 上跑一次原插件的 `apply`)
+也重来。好处是写的路径在程序里(分析器、证书、升级检查器都看得到),不再依赖 settings 与 loader 的 volatile 约定,没有 settings
+也能写。粒度能不能收回来,要让数据属于子组件而不是根,语言现在没有这一层。
+
+升级检查器把这次搬迁也报出来:`test/fixtures/upgrade/dsh-1f829a6.ast`(搬迁前)到现在,不变 115、要重启 3(外层的数据声明是新的,
+三个字段都取默认值,即没选过、照旧读配置;提示与端点子 fiber 的头部变了),新表整张重查通过。`check.sh` 整套通过。
+
+没有重跑的:真实宿主上的 `checker/real/run-genui.sh`(场景里 POST 之后的步骤按原来的粒度写,要跟着改),以及 dsh 的 loader
+把带 `edslData` 的配置写回磁盘这一步(条目的 `Config` 取自原插件,不认这个字段;`fiber.config` 是原样的配置,应当照写,没有验证)。
 

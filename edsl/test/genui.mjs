@@ -5,6 +5,8 @@
 //   settings      describe() 列出条目, update(ns, patch) 记下写入, 再像 loader 那样把 patch 提交进条目的配置,
 //                 给条目自己的 fiber 发 loader/volatile-update (只有 volatile 字段, 不重挂条目)
 // 原插件 (GENUI_ORIG 或 PLUGINS_ROOT 下的发布包) 在同样的桩上跑, 逐项对照.
+// 改写的档位是外层的持久数据 (docs/EDSL.md 20.6): POST 经 events 发事件, 外层的反应 update-data, 写即重启外层, 数据经
+// fiber.update 写进条目配置的 edslData (这里记下 internal/commit, 真实宿主上 loader 据此写回); 不经 settings.
 
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
@@ -40,6 +42,8 @@ function host({ settings: withSettings = true } = {}) {
   const sections = new Map()
   const routes = new Map()
   const writes = []
+  const commits = [] // internal/commit 收到的配置 (改写写数据)
+  root.on('internal/commit', (fiber, config) => { commits.push(config) })
   let entry = null // 被测的条目 (Cordis fiber) 与它的 id
   const systemPrompt = {
     section(def) {
@@ -85,7 +89,7 @@ function host({ settings: withSettings = true } = {}) {
     entry = { id: which === 'edsl' ? 'edsl-genui' : 'genui', fiber: root.plugin(p, { ...config }) }
     return entry.fiber
   }
-  return { root, fibers, settle, sections, routes, writes, fibs, svc, settings, systemPrompt, install, commit }
+  return { root, fibers, settle, sections, routes, writes, commits, fibs, svc, settings, systemPrompt, install, commit }
 }
 
 // 调路由: 交回 { status, body }
@@ -129,7 +133,8 @@ await check('装上: 两边都是 standard 那一段 (同名同次序同文本) 
   })
 })
 
-await check('POST plus: 两边都换成 plus 那一段, 写给 settings 的是同样的字段; 改写只重载提示与端点两个子 fiber', async () => {
+await check('POST plus: 两边都换成 plus 那一段; 原插件写给 settings, 改写写进自己的数据 (提交 edslData), 写即重启外层', async () => {
+  const end = {}
   await both(async (which) => {
     const h = host()
     h.install(which)
@@ -138,13 +143,18 @@ await check('POST plus: 两边都换成 plus 那一段, 写给 settings 的是�
     const r = await call(h, 'POST', { mode: 'plus' })
     assert.deepStrictEqual(r, { status: 200, body: { mode: 'plus', showPromptToggle: true } }, which)
     assert.strictEqual(text(h), TEXT.plus, which)
-    assert.deepStrictEqual(h.writes.map(([, p]) => p), [{ promptMode: 'plus', promptEnabled: true, showPromptToggle: true }], which)
-    assert.strictEqual(h.routes.get(RUNTIME), runtime, `${which}: the runtime route was re-registered`)
-    if (which === 'edsl') assert.deepStrictEqual((await call(h, 'GET')).body, { mode: 'plus', showPromptToggle: true, persisted: true })
+    assert.deepStrictEqual((await call(h, 'GET')).body, { mode: 'plus', showPromptToggle: true, persisted: true }, which)
+    end[which] = { settings: h.writes.map(([, p]) => p), data: h.commits.map((c) => c.edslData), runtimeKept: h.routes.get(RUNTIME) === runtime }
+  })
+  assert.deepStrictEqual(end, {
+    orig: { settings: [{ promptMode: 'plus', promptEnabled: true, showPromptToggle: true }], data: [], runtimeKept: true },
+    // 代价: 写即重启外层 (R2), 运行时路由也重新登记; 原来经 volatile 配置时只重载提示与端点两个子 fiber
+    edsl: { settings: [], data: [{ chosen: true, mode: 'plus', show: true }], runtimeKept: false },
   })
 })
 
-await check('POST off 撤段, 再 POST mini 回来; 只改 showPromptToggle 时提示段不重载 (段对象不换)', async () => {
+await check('POST off 撤段, 再 POST mini 回来; 只改 showPromptToggle: 原插件不重放段, 改写写即重启 (段重放); 改写写回原值不动', async () => {
+  const end = {}
   await both(async (which) => {
     const h = host()
     h.install(which)
@@ -156,8 +166,13 @@ await check('POST off 撤段, 再 POST mini 回来; 只改 showPromptToggle 时�
     const def = h.sections.get('genui:cards')
     const r = await call(h, 'POST', { showPromptToggle: false })
     assert.deepStrictEqual(r.body, { mode: 'mini', showPromptToggle: false }, which)
-    assert.strictEqual(h.sections.get('genui:cards'), def, `${which}: the section was re-put`)
+    assert.strictEqual(text(h), TEXT.mini, which)
+    const showKept = h.sections.get('genui:cards') === def
+    const def2 = h.sections.get('genui:cards'), n = h.commits.length
+    await call(h, 'POST', { mode: 'mini' })
+    end[which] = [showKept, h.sections.get('genui:cards') === def2, h.commits.length - n]
   })
+  assert.deepStrictEqual(end, { orig: [true, true, 0], edsl: [false, true, 0] })
 })
 
 await check('settings 离开再回来 (审计 C3): 原插件退回 standard, 改写仍是写进配置的 plus', async () => {
@@ -176,7 +191,7 @@ await check('settings 离开再回来 (审计 C3): 原插件退回 standard, 改
   assert.deepStrictEqual(end, { orig: ['standard', 'standard'], edsl: ['plus', 'plus'] })
 })
 
-await check('没有 settings: 原插件在内存里换段 (重载即丢), 改写答 503、段不动; GET 都报告未持久', async () => {
+await check('没有 settings: 原插件在内存里换段 (重载即丢), 报告未持久; 改写照常写进自己的数据', async () => {
   const end = {}
   await both(async (which) => {
     const h = host({ settings: false })
@@ -186,7 +201,7 @@ await check('没有 settings: 原插件在内存里换段 (重载即丢), 改写
     const r = await call(h, 'POST', { mode: 'plus' })
     end[which] = [g.persisted, r.status, text(h) === TEXT.plus ? 'plus' : 'standard']
   })
-  assert.deepStrictEqual(end, { orig: [false, 200, 'plus'], edsl: [false, 503, 'standard'] })
+  assert.deepStrictEqual(end, { orig: [false, 200, 'plus'], edsl: [true, 200, 'plus'] })
 })
 
 // 原插件的 Config 把 promptMode、promptEnabled、showPromptToggle 标成 volatile (extra('volatile', true)), dsh 的 schemastery
@@ -205,6 +220,23 @@ await check('配置里已有档位 (上次写进去的 plus, 或 promptEnabled �
     end[which] = tiers
   })
   assert.deepStrictEqual(end, { orig: ['standard', 'standard'], edsl: ['plus', null] })
+})
+
+await check('改写的数据随条目配置走: 带着提交过的配置重装即是 plus; 选过的数据优先于配置里的档位字段', async () => {
+  const h = host()
+  h.install('edsl')
+  await h.settle()
+  await call(h, 'POST', { mode: 'plus' })
+  const saved = h.commits.at(-1)
+  const h2 = host()
+  h2.install('edsl', saved)
+  await h2.settle()
+  assert.strictEqual(text(h2), TEXT.plus)
+  const h3 = host()
+  h3.install('edsl', { ...CONFIG, promptMode: 'mini', edslData: { chosen: true, mode: 'off', show: false } })
+  await h3.settle()
+  assert.strictEqual(text(h3), null)
+  assert.deepStrictEqual((await call(h3, 'GET')).body, { mode: 'off', showPromptToggle: false, persisted: true })
 })
 
 await check('systemPrompt 换实例: 原插件整个重载 (路由重新登记), 改写只重载提示子 fiber (路由不动)', async () => {

@@ -1429,25 +1429,32 @@ module Make (S : Sym.S) = struct
         : ([ `PluginConfig | `Agents | `Sessions | `AgentPresets | `SessionPersistence | `WorkspaceRegistry | `Events ],
             [ `Loader ], [ `Onebot ]) prog)
 
-  (* dsh-genui 0.3.4 宿主半侧的改写 (docs/EDSL.md 10.45): 档位是条目配置的 volatile 字段, 由外部读取读;
-     外层没有依赖, 跑一次原插件的 apply 取出三档文本与静态路由, 句柄经私有键 genui 交给三个子 fiber (同 dsh.rkt) *)
+  (* dsh-genui 0.3.4 宿主半侧的改写 (docs/EDSL.md 10.45、20.6): 档位是外层的持久数据, 端点的 POST 经 events 发
+     dsh-genui/prompt, 外层的反应 update_data; 没选过档位时照旧读条目配置的 volatile 字段. 外层没有依赖, 跑一次原插件的
+     apply 取出三档文本与静态路由, 句柄经私有键 genui 交给子 fiber (同 dsh.rkt) *)
   let gp = "dsh/genui/payload.cjs"
   let cfg name = record [ ("kind", str "pluginConfig"); ("name", str name) ]
 
   let genui_prompt =
     plugin ~name:"edsl-genui-prompt" ~inject:[] ~ports:[ Port.decl systemPrompt ] ~local:[ genui_k ] ~optional:[]
-      ~optional_ports:[] ~provide:[]
+      ~optional_ports:[] ~provide:[] ~data:Sym.Data.Inherit
       (read genui_k (fun r ->
-           ext (cfg "sectionName") (fun sec ->
-               ext (cfg "promptMode") (fun mode ->
-                   ext (cfg "promptEnabled") (fun on ->
-                       let section tier =
-                         put_port systemPrompt (D.section ~name:sec ~define:(js gp [ str "section"; field r "engine"; str tier ])) done_
-                       in
-                       seq (if_ (eq mode (str "mini")) (section "mini") done_)
-                         (seq (if_ (eq mode (str "standard")) (section "standard") done_)
-                            (seq (if_ (eq mode (str "plus")) (section "plus") done_)
-                               (if_ (not_ (present mode)) (if_ (not_ (eq on (bool false))) (section "standard") done_) done_)))))))
+           data (fun d ->
+               ext (cfg "sectionName") (fun sec ->
+                   ext (cfg "promptMode") (fun mode ->
+                       ext (cfg "promptEnabled") (fun on ->
+                           let section tier =
+                             put_port systemPrompt (D.section ~name:sec ~define:(js gp [ str "section"; field r "engine"; str tier ])) done_
+                           in
+                           let pick m = seq (if_ (eq m (str "mini")) (section "mini") done_)
+                               (seq (if_ (eq m (str "standard")) (section "standard") done_)
+                                  (if_ (eq m (str "plus")) (section "plus") done_)) in
+                           if_ (eq (field d "chosen") (bool true))
+                             (pick (field d "mode"))
+                             (seq (if_ (eq mode (str "mini")) (section "mini") done_)
+                                (seq (if_ (eq mode (str "standard")) (section "standard") done_)
+                                   (seq (if_ (eq mode (str "plus")) (section "plus") done_)
+                                      (if_ (not_ (present mode)) (if_ (not_ (eq on (bool false))) (section "standard") done_) done_)))))))))
         : ([ `Genui | `SystemPrompt ], _, _) prog)
 
   let genui_runtime =
@@ -1460,22 +1467,22 @@ module Make (S : Sym.S) = struct
         : ([ `Genui | `WebServer ], _, _) prog)
 
   let genui_api =
-    plugin ~name:"edsl-genui-api" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ genui_k ] ~optional:[]
-      ~optional_ports:[ Port.decl settings_view ] ~provide:[]
-      (read genui_k (fun r ->
+    plugin ~name:"edsl-genui-api" ~inject:[] ~ports:[ Port.decl webServer; Port.decl events_view ] ~optional:[]
+      ~optional_ports:[] ~provide:[] ~data:Sym.Data.Inherit
+      (data (fun d ->
            ext (cfg "promptMode") (fun mode ->
                ext (cfg "promptEnabled") (fun on ->
                    ext (cfg "showPromptToggle") (fun show ->
-                       read_port_opt settings_view (fun s ->
-                           resource "dsh/genui/part.cjs" [ field r "engine"; record [ ("settings", s) ] ] (fun h ->
-                               put_port webServer
-                                 (D.route ~kind:(str "exact") ~path:(str "/api/dsh-genui/prompt")
-                                    ~handler:(js gp [ str "control"; h; mode; on; show ]) ())
-                                 done_))))))
-        : ([ `Genui | `WebServer ], [ `Settings ], _) prog)
+                       read_port events_view (fun ev ->
+                           put_port webServer
+                             (D.route ~kind:(str "exact") ~path:(str "/api/dsh-genui/prompt")
+                                ~handler:(js gp [ str "control"; ev; d; mode; on; show ]) ())
+                             done_)))))
+        : ([ `WebServer | `Events ], _, _) prog)
 
   let genui =
     plugin ~name:"edsl-genui" ~host:Dsh.host ~inject:[] ~ports:[] ~optional:[] ~optional_ports:[] ~provide:[ genui_k ]
+      ~data:(Sym.Data.Fields [ ("chosen", Sym.Data.Bool false); ("mode", Sym.Data.Str "standard"); ("show", Sym.Data.Bool true) ])
       (ext (cfg "sectionName") (fun sec ->
            ext (cfg "sectionOrder") (fun ord ->
                resource "dsh/genui/root.cjs"
@@ -1484,7 +1491,10 @@ module Make (S : Sym.S) = struct
                             ("injects", list [ str "settings" ]) ] ]
                  (fun e ->
                    provide genui_k (record [ ("engine", e) ])
-                     (spawn genui_prompt (spawn genui_runtime (spawn genui_api done_))))))
+                     (spawn genui_prompt (spawn genui_runtime (spawn genui_api
+                        (on "dsh-genui/prompt"
+                           (fun x -> update_data [ ("chosen", bool true); ("mode", field x "mode"); ("show", field x "show") ] done_)
+                           done_)))))))
         : (_, _, [ `Genui ]) prog)
 
 

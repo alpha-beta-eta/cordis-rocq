@@ -1310,30 +1310,41 @@
   (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
   (spawn edsl-onebot-qq-live))
 
-;; dsh-genui 0.3.4 宿主半侧的改写 (docs/EDSL.md 10.45, 业务逻辑原样取自发布包, edsl/dsh/genui). 原插件一个 fiber 里
+;; dsh-genui 0.3.4 宿主半侧的改写 (docs/EDSL.md 10.45、20.6, 业务逻辑原样取自发布包, edsl/dsh/genui). 原插件一个 fiber 里
 ;; (inject systemPrompt webServer) 自己持有提示档位: effect 设成 standard、卸载设 off, settings 出现时按它设档位,
-;; 档位端点的 POST 当场换段; 档位是插件的状态, 逆与状态有关 (审计 C3). 这里档位是条目配置的 volatile 字段 (外部世界),
-;; 由外部读取 (ext pluginConfig) 读: 外层没有依赖, 只跑一次原插件的 apply 取出三档的文本与静态路由; edsl-genui-prompt
-;; 按档位 put 那一段, POST 只经 settings 写配置, loader 发 loader/volatile-update 后适配层只重载读了档位的两个子 fiber.
-;; 所以 systemPrompt、webServer、settings 换了只重载对应的子 fiber; 段名被占只坏提示那个子 fiber.
+;; 档位端点的 POST 当场换段; 档位是插件的状态, 逆与状态有关 (审计 C3). 这里档位是外层的持久数据 (#:data, docs/PERSIST.md):
+;; 端点的 POST 经 events 发 dsh-genui/prompt, 外层的反应 update-data, 写即重启外层 (连同三个子 fiber), 数据随条目配置
+;; (edslData) 写回, 不要 settings. 没有选过档位 (chosen 为 #f) 时照旧读条目配置的 promptMode、promptEnabled、showPromptToggle
+;; (外部读取 pluginConfig), 原来存在配置里的档位因此照样生效. 外层只跑一次原插件的 apply 取出三档的文本与静态路由;
+;; systemPrompt、webServer 换了只重载对应的子 fiber; 段名被占只坏提示那个子 fiber.
 (define-plugin edsl-genui-prompt
   #:host dsh
   #:local (genui)
   #:inject (systemPrompt)
+  #:data inherit
   (r <- read genui)
+  (d <- data)
   (sec <- ext (record [kind "pluginConfig"] [name "sectionName"]))
   (mode <- ext (record [kind "pluginConfig"] [name "promptMode"]))
   (on <- ext (record [kind "pluginConfig"] [name "promptEnabled"]))
-  (when (eq? mode "mini")
-    (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "mini")])))
-  (when (eq? mode "standard")
-    (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "standard")])))
-  (when (eq? mode "plus")
-    (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "plus")])))
-  ;; 没有写 mode 时同原插件的 resolvePromptMode: promptEnabled 为 false 即 off, 否则 standard
-  (when (not (present? mode))
-    (when (not (eq? on #f))
-      (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "standard")])))))
+  (if (eq? (field d chosen) #t)
+      ;; 选过的档位: off 即不 put
+      ((when (eq? (field d mode) "mini")
+         (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "mini")])))
+       (when (eq? (field d mode) "standard")
+         (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "standard")])))
+       (when (eq? (field d mode) "plus")
+         (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "plus")]))))
+      ;; 没选过: 条目配置里的档位, 都没写时同原插件的 resolvePromptMode (promptEnabled 为 false 即 off, 否则 standard)
+      ((when (eq? mode "mini")
+         (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "mini")])))
+       (when (eq? mode "standard")
+         (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "standard")])))
+       (when (eq? mode "plus")
+         (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "plus")])))
+       (when (not (present? mode))
+         (when (not (eq? on #f))
+           (put systemPrompt (record [name sec] [define (js "dsh/genui/payload.cjs" "section" (field r engine) "standard")])))))))
 
 (define-plugin edsl-genui-runtime
   #:host dsh
@@ -1347,21 +1358,20 @@
 
 (define-plugin edsl-genui-api
   #:host dsh
-  #:local (genui)
-  #:inject (webServer)
-  #:optional (settings)
-  (r <- read genui)
+  #:inject (webServer events)
+  #:data inherit
+  (d <- data)
   (mode <- ext (record [kind "pluginConfig"] [name "promptMode"]))
   (on <- ext (record [kind "pluginConfig"] [name "promptEnabled"]))
   (show <- ext (record [kind "pluginConfig"] [name "showPromptToggle"]))
-  (s <- read? settings)
-  (h <- resource "dsh/genui/part.cjs" (field r engine) (record [settings s]))
+  (ev <- read events)
   (put webServer (record [kind "exact"] [path "/api/dsh-genui/prompt"]
-                         [handler (js "dsh/genui/payload.cjs" "control" h mode on show)])))
+                         [handler (js "dsh/genui/payload.cjs" "control" ev d mode on show)])))
 
 (define-plugin edsl-genui
   #:host dsh
   #:provide (genui)
+  #:data ([chosen bool #f] [mode string "standard"] [show bool #t])
   (sec <- ext (record [kind "pluginConfig"] [name "sectionName"]))
   (ord <- ext (record [kind "pluginConfig"] [name "sectionOrder"]))
   (e <- resource "dsh/genui/root.cjs" (record [sectionName sec] [sectionOrder ord])
@@ -1370,7 +1380,10 @@
   (provide genui (record [engine e]))
   (spawn edsl-genui-prompt)
   (spawn edsl-genui-runtime)
-  (spawn edsl-genui-api))
+  (spawn edsl-genui-api)
+  ;; 端点的 POST 发出的档位: 写即更新 (校验在运行时, 与当前相同什么也不做)
+  (on "dsh-genui/prompt" (x)
+    (update-data [chosen #t] [mode (field x mode)] [show (field x show)])))
 
 ;; dsh-image-gen 0.11.4 宿主半侧的改写 (docs/EDSL.md 10.46, 业务逻辑原样取自发布包, edsl/dsh/imagegen). 原插件一个 fiber 里
 ;; (inject tools、attachments、credentials) 建订阅管理器与画布镜像、登记六个工具, 再用五个 ctx.inject 回调接 settings、

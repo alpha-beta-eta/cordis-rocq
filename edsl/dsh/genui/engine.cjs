@@ -9,8 +9,8 @@
 //
 //   root   在只记录的假 ctx 上跑一次 apply:systemPrompt.section 只记下段的定义,路由只记下处理器,effect 当场运行、清理
 //          记下来。再用原插件自己的档位端点 (假的 POST) 切到 mini、plus,于是三档的文本都由原插件的代码生成,记下来。
-//          settings 的 inject 回调只记下、不运行:档位不再是插件的状态,而是条目配置的 volatile 字段 (外部世界)。
-//   part   档位端点所在子 fiber 读到的 settings (可选),release 时清掉。
+//          settings 的 inject 回调只记下、不运行:档位不再是插件的状态,而是外层的持久数据 (#:data, docs/EDSL.md 20.6),
+//          没选过时取条目配置的 volatile 字段 (外部世界)。
 //
 // 记下的路由路径、inject 的依赖、段名与次序必须与程序声明的相同,否则获取失败,以免原插件换了版本而程序还按旧清单登记。
 
@@ -108,16 +108,4 @@ const root = Object.freeze({
   },
 });
 
-const part = Object.freeze({
-  // services:档位端点所在子 fiber 读到的服务 (settings 缺席时为 null)
-  acquire(rootRec, services) {
-    const names = Object.keys(services);
-    if (names.some((n) => n !== "settings")) throw new Error(`dsh-genui: unexpected services ${names.join(" ")}`);
-    return { rootRec, settings: services.settings ?? null };
-  },
-  release(rec) {
-    rec.settings = null;
-  },
-});
-
-module.exports = { root, part, load, TIERS, PROMPT };
+module.exports = { root, load, TIERS, PROMPT };

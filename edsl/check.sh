@@ -60,7 +60,8 @@ node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.wi
 
 echo "### 升级检查 (upgrade.mjs, docs/EDSL.md 20, docs/PERSIST.md 4): 小表上的各种判定, 与 dsh 的一次真实升级"
 node test/upgrade.mjs
-node upgrade.mjs test/fixtures/upgrade/dsh-7547a17.ast out/racket/dsh.ast | sed -n 3p
+node upgrade.mjs test/fixtures/upgrade/dsh-7547a17.ast test/fixtures/upgrade/dsh-1f829a6.ast | sed -n 3p
+node upgrade.mjs test/fixtures/upgrade/dsh-1f829a6.ast out/racket/dsh.ast | sed -n 3p
 
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js
@@ -228,7 +229,7 @@ else
   echo "(跳过: 设 OB_ORIG 指向装好的 dsh-onebot-qq@0.11.0 的 lib/index.js)"
 fi
 
-echo "### dsh-genui 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩, settings 的写入像 loader 那样提交 volatile 字段)"
+echo "### dsh-genui 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件经 settings 写 volatile 字段, 改写的档位是持久数据)"
 if [ -f "${GENUI_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-genui/0.3.4/package/lib/index.js}" ]; then
   ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/genui.mjs )
 else

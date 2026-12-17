@@ -3,7 +3,8 @@
 // - 小表上逐个判定: 不变 (α 等价)、同形状 (只差失败的说明)、只差私有步 (ProgS)、要重启 (公开键、导出的键、本插件读的键、
 //   头部、数据的声明)、新增、删除; 能换的行只重查新 .analysis 里这一行, 新行分析不过降为要重启;
 // - 数据的声明变了: 自动迁移 τ 的报告 (带过、取默认值、丢掉旧值、删掉);
-// - 真实的升级: git 历史里 10.53 之前的 dsh.ast (7547a17) 到现在的 dsh.ast, dsh-ops 按模式开关拆开.
+// - 真实的升级: git 历史里 10.53 之前的 dsh.ast (7547a17) 到 1f829a6, dsh-ops 按模式开关拆开; 1f829a6 到现在, genui 的
+//   档位搬进持久数据 (EDSL.md 20.6).
 import assert from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -88,14 +89,21 @@ check('新增、删除', () => {
   assert.strictEqual(verdict(r, 'b').verdict, '新增')
 })
 
-check('真实的升级: dsh 7547a17 → 现在 (dsh-ops 按模式开关拆开, EDSL.md 10.53)', () => {
+check('真实的升级: dsh 7547a17 → 1f829a6 (dsh-ops 按模式开关拆开, EDSL.md 10.53), 1f829a6 → 现在 (genui 的档位搬进持久数据)', () => {
   const read = (f) => fs.readFileSync(path.join(here, f), 'utf8')
-  const r = judge(read('fixtures/upgrade/dsh-7547a17.ast'), read('../out/racket/dsh.ast'), read('../out/racket/dsh.analysis'))
+  const r = judge(read('fixtures/upgrade/dsh-7547a17.ast'), read('fixtures/upgrade/dsh-1f829a6.ast'))
   assert.deepStrictEqual(r.count, { 不变: 101, 要重启: 10, 新增: 7 })
   const changed = r.verdicts.filter((v) => v.verdict !== '不变').map((v) => v.name)
   assert.ok(changed.every((n) => n.startsWith('edsl-ops')), '只动了 dsh-ops')
   assert.strictEqual(verdict(r, 'edsl-ops-minimal').why, '头部变了: local')
   assert.ok(r.link.ok)
+  // genui 的档位搬进持久数据 (EDSL.md 20.6): 三行要重启, 外层的数据声明是新的 (全取默认值, 没选过即照旧读配置)
+  const g = judge(read('fixtures/upgrade/dsh-1f829a6.ast'), read('../out/racket/dsh.ast'), read('../out/racket/dsh.analysis'))
+  assert.deepStrictEqual(g.count, { 不变: 115, 要重启: 3 })
+  assert.strictEqual(verdict(g, 'edsl-genui').why, '头部变了: data')
+  assert.deepStrictEqual(verdict(g, 'edsl-genui').migration, { carried: [], defaulted: ['chosen', 'mode', 'show'], lost: [], dropped: [] })
+  assert.deepStrictEqual(verdict(g, 'edsl-genui').cone, ['edsl-genui', 'edsl-genui-api', 'edsl-genui-prompt', 'edsl-genui-runtime'])
+  assert.ok(g.link.ok)
   // 自己到自己: 全部不变
   const same = judge(read('../out/racket/dsh.ast'), read('../out/racket/dsh.ast'))
   assert.deepStrictEqual(same.count, { 不变: 118 })
