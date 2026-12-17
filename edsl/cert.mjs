@@ -49,7 +49,7 @@ const strs = (xs) => xs.filter(isStr).map((x) => x.str)
 const uniq = (xs) => [...new Set(xs)].sort()
 
 // 插件头: (plugin 名 (host ..) (inject ..) (local ..) (optional ..) (provide ..) (export (名 优先级) ..) 体)
-function header(form) {
+export function header(form) {
   const [, name, ...rest] = form
   const field = (f) => rest.find((x) => Array.isArray(x) && x[0] === f)
   return {

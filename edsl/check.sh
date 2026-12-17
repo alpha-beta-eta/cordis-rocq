@@ -54,6 +54,10 @@ for set in examples dsh dsh.win32 layers guards; do
   echo "$set: link OK; $(grep -c '^## ' "out/racket/$set.cert") certificates, $(grep -c '^## .*: 合流' "out/racket/$set.cert") at confluence, $(grep -c '^没有证过的组合' "out/racket/$set.cert") with an unproved combination of extensions"
 done
 
+echo "### 波及范围 (reach.mjs, docs/EDSL.md 19): 静态的波及集、至多一次与步数界, 在 rt.js 的骨架上对照"
+for set in examples dsh dsh.win32 layers guards; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
+node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.win32.ast out/racket/layers.ast out/racket/guards.ast
+
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js
 

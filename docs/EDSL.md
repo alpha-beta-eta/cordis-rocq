@@ -3109,7 +3109,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 | 2 | rt.js 采用让 L4 与 Fresh 成立的调度(**已做**,第 16 节) | `reach_L4_patient`、`fresh_begin_patient`、`fresh_done_patient`(含 spawn);按秩调度含 spawn 时失败(`ReachRank.v`);真实 Cordis 两者都不是(LOCALITY.md 3.2 节末) | rt.js 改为耐心调度;看适配层在 Cordis 上能强制到哪一步 | checker 在 Cordis 上复现过的两个 L4 反例与 Fresh 检查在 rt.js 上跑过,不再出现;适配层的结论写明 |
 | 3 | 持久数据进语言;升级检查 | RELOAD.md 的 R1–R4(`update_static`、`upgrade_valid`、`upgrade_rollback`);`Subst.v`、`SubstSkip.v`、`Migrate.migrate_midrun`、`SubstSummary.v` | 声明持久数据,带校验与迁移;写入即更新(即写即重载);校验不过退回旧版本;R3 的写法(启动时读、运行时写而不重启)写不出来。另做升级检查器:读新旧两份 `.ast`,判断逐行 `CompR`(同形状、跳过私有步、换表示),通过时只重查新行的前提 | 先写设计文档;实现后至少一个改写过的插件把载荷里的持久状态搬进新构造,升级检查器在 dsh-ops 等的 EDSL 版本之间跑过 |
 | 4 | `emit` 进对象语言(**已做**,第 18 节) | `Events.v`(发出是一串反应,`RegBus`)、`retired_never_runs`;EVENTS.md 第 6、8 节 | `emit` 由语言给出,不再是载荷里的 `events` 发射器;rt.js 只投递给 Active 的处理器,离开 Active 时就作废在途事件 | 13.4 节"`events` 的发射器"一条改为有刻画;插件之间成环的事件仍然没有(反应不在合流内) |
-| 5 | (可选)诊断加上波及范围 | L1、L2 与 L3 的数值界(`Reach*.v`、`ReachCost.v`) | `Manager.why`/`explain` 之外,从 `.ast` 静态回答"改了 X 会重启谁、至多几次" | 对 dsh 的整张表给出预测,并在 rt.js 上对照 |
+| 5 | (可选)诊断加上波及范围(**已做**,第 19 节) | L1、L2 与 L3 的数值界(`Reach*.v`、`ReachCost.v`) | `Manager.why`/`explain` 之外,从 `.ast` 静态回答"改了 X 会重启谁、至多几次" | 对 dsh 的整张表给出预测,并在 rt.js 上对照 |
 
 几点说明:
 
@@ -3356,3 +3356,47 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 | 逐步对拍(`difftest/rt/run.sh 3`) | 带作用域的反应 11 348 次、核心 53 240 次全部一致:作废记成反应者离开之后的一串 `O-Dispose`,演算照样重放 |
 
 `check.sh` 整套通过,含 15 个改写在真实宿主上的对照。
+
+## 19. 波及范围的静态诊断(2026-12-17)
+
+第 14 节第 5 项。`edsl/reach.mjs` 读一张表的 `.ast` 与 `.analysis`,对每个组件回答"改了它(重载、重启或处置)会重启谁、至多
+几次、至多多少步",写成 `out/racket/*.reach`。依据是 LOCALITY.md 3.1、3.2 节:
+
+- **波及集**(L1、L2):含 X、声明了集合中某个组件导出的名字的组件(依赖或可选依赖)、集合中组件的 spawn 后代,取最小的。
+  按组件表静态计算,是实际走步集合的上近似。波及集之外 Active 的 fiber 一步也不走,拥有的绑定不变。键卫生之下私有名只给后代,
+  后代本来就在集合里。不含反应与 `each` 的成员(L1 的执行不含 `O-React`)。
+- **至多一次**(L4):单个输入之后,耐心的调度下每个 fiber 至多开始加载一次(`reach_L4_patient`,含 spawn)。
+- **步数**(L3):`ReachCost.reach_L3_bound` 的粗界,`c(r)` 取波及集中秩为 `r` 的组件个数,Kb 取波及集中最长的启动路径,A 再加上
+  反应登记数。Rb 是整张表的秩上界,所以界很粗(LOCALITY.md 3.2 节末):秩 0 的一个组件在 Rb = 2 的表里也有约 5×10¹⁰。照实算出,
+  只作上界。
+
+### 19.1 在 rt.js 上对照
+
+`test/reach.mjs` 照 `.ast` 搭每张表的骨架:依赖、可选依赖、私有依赖、提供与导出(连同优先级)、spawn 照原样,程序只是依次 provide、
+spawn(不跑载荷,不挂反应)。宿主的名字从依赖里去掉,宿主在整段执行里不变。落定以后对每个 fiber 单独 `restart` 一次,再耐心地落定,
+查 L1(走了步的组件都在静态波及集里)、L4(每个 fiber 至多开始一次)、L3(步数不超过界)。
+
+| 表 | 重启次数 | 静态波及集(组件数之和) | 实际走步 | 最多步数 |
+|---|---|---|---|---|
+| examples | 20 | 52 | 38 | 65 |
+| dsh | 121 | 236 | 236 | 175 |
+| dsh.win32 | 205 | 413 | 413 | 857 |
+| layers | 13 | 13 | 13 | 3 |
+| guards | 10 | 19 | 19 | 41 |
+
+dsh 上静态波及集是紧的:插件之间没有导出名的依赖,波及集就是插件自己与它的子组件,重启时都要走。examples 松一些:依赖 `tools`
+的组件都在 `tools-mirror` 的波及集里,但 `tools-mirror` 重启时它们看到的是同一个更高优先级的提供者吗,取决于宿主那边的 `tools`。
+
+### 19.2 对照查出的:键卫生下 L4 要先开始提供者
+
+起初 examples 上 L4 不成立:重启 `tools-mirror`(导出 `tools`,优先级 1;`tools-host` 也导出,优先级 0)以后,依赖 `tools` 的 fiber
+开始了两次。`tools-mirror` 卸载、还没重新开始的那段时间里,`tools` 的选择回落到 `tools-host`,依赖者按它开始加载;`tools-mirror`
+上来以后选择又变回去,依赖者再来一次。耐心挡不住:那时没有 fiber 在加载或卸载,依赖者与 `tools-mirror` 都可以开始。
+
+`reach_L4_patient` 是核心的定理,一个键只有一个提供者,依赖者在提供者 Active 之前没有 target。键卫生的优先级回退在核心之外,
+L4 对它没有证明,这是一个反例。rt.js 的耐心调度因此加了一条:开始加载时,若某个 fiber 的导出依赖眼下由低优先级的候选提供(或没有
+候选),而更高优先级的导出者正 Inactive、有 target,就先不开始它;都在等时照常开始(`providersFirst`,默认打开)。加上以后五张表
+369 次重启都满足 L4;关掉作对照,examples 有 1 次重启里有 fiber 开始两次。这只是对照,没有证明;键卫生 × 耐心调度的 L4 留作
+形式化的后续。
+
+`check.sh` 生成 `.reach` 并跑 `test/reach.mjs`,整套通过。

@@ -801,8 +801,9 @@ class Manager {
   // (theories/ReachPatient.v 的 Patient),于是一批输入之后每个 fiber 至多开始一次(reach_L4_patient,含 spawn),
   // 开始与转为 Active 时上游都是当前的(GlitchFresh 的 fresh_begin_patient、fresh_done_patient);"eager" 是原来的
   // 调度,哪个 fiber 能走就走,与 Cordis 一样既不耐心也不按秩,只留作对照。
-  constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true } = {}) {
+  constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true, providersFirst = true } = {}) {
     this.world = world;
+    this.providersFirst = providersFirst; // 耐心调度下先开始提供者 (settle,docs/EDSL.md 第 19 节);关掉只为对照
     // 离开 Active 时作废在途事件(docs/EVENTS.md 第 8 节 E6 末,EDSL.md 第 18 节):还没开始的反应子 fiber 立即处置
     // (O-Dispose),不等卸载走到退役它(依赖者还装着时守卫 held 让卸载什么都撤不了)。处置了又不在装着的 fiber
     // 永远不会运行(EventsOrder.retired_never_runs)。voided 记下最近一次离开处置了谁,供对拍补上这些 O-Dispose
@@ -1445,8 +1446,8 @@ class Manager {
       }
       let moved = false;
       // 耐心:先走开始加载以外的步;都走不动、也没有 fiber 在加载或卸载(含在等异步回答的)时,才开始一个
-      const pass = (begin) => {
-        for (const id of ids) {
+      const pass = (begin, over = ids) => {
+        for (const id of over) {
           const msg = this.step(id, { begin });
           if (msg) { this.log.push(`#${id} ${msg}`); if (onStep) onStep(id, msg); return true; }
         }
@@ -1454,12 +1455,30 @@ class Manager {
       };
       if (this.patient) {
         moved = pass(false);
+        // 键卫生下先开始提供者(docs/EDSL.md 第 19 节):某个导出依赖眼下由低优先级的候选提供(或没有),而更高优先级的导出者
+        // 正等着开始时,先不开始这个依赖者,免得它先按低优先级的选择加载、提供者上来以后再重来一次。都在等时照常开始
         if (!moved && ![...this.fibers.values()].some((f) => f.phase === "loading" || f.phase === "unloading"))
-          moved = pass(true);
+          moved = pass(true, ids.filter((id) => !this._awaitsBetter(this.fibers.get(id)))) || pass(true);
       } else moved = pass(true);
       if (!moved) return n;
     }
     throw new Error("settle: no quiescence");
+  }
+
+  // f 的某个导出依赖,有比眼下的选择优先级更高的导出者在 Inactive、有 target(下一步就能开始)
+  _awaitsBetter(f) {
+    if (!this.providersFirst || !this.scoped || !f || f.phase !== "inactive" || f.parent !== null) return false;
+    for (const name of [...f.plugin.inject, ...(f.plugin.optional ?? [])]) {
+      const cur = this.select(name);
+      const top = cur.cands.length ? Math.max(...cur.cands.map((c) => c.prio)) : -Infinity;
+      for (const m of this.fibers.values()) {
+        if (m === f || m.phase !== "inactive" || m.disposed || m.error !== null) continue;
+        const ex = this.exportsOf(m.plugin);
+        if (!Object.hasOwn(ex, name) || ex[name] <= top) continue;
+        if (this.target(m) !== null) return true;
+      }
+    }
+    return false;
   }
 
   // 资源的去向:held 是仍在某个累加器里的获取
