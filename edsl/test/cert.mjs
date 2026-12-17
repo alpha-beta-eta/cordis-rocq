@@ -37,14 +37,18 @@ assert.deepEqual(parseSexp('(a "b\\"c" 3 (d))'), [['a', { str: 'b"c' }, 3, ['d']
   assert.equal(c.a.atoms.B.v, '✗')
   assert.equal(c.a.point, '恢复')
 }
-// 子组件归到根下; 反应: 点写明反应除外; 可选 × 反应是没证过的组合, 键卫生 × 反应证过
+// 子组件归到根下; 反应: 点写明反应除外; 可选 × 反应部分证过, 键卫生 × 反应、外部读取 × 反应证过
 {
   const c = cert([P('r', { optional: ['o'], body: '(read? "o" x1 (spawn "r-kid" (on "ev" x2 (done) (done))))' }), P('r-kid')], [A('r'), A('r-kid')])
   assert.deepEqual(Object.keys(c), ['r'])
   assert.deepEqual(c.r.members, ['r', 'r-kid'])
   assert.equal(c.r.point, '合流 (反应除外)')
-  assert.deepEqual(c.r.open, ['可选依赖 × 反应 (on、each)'])
+  assert.deepEqual(c.r.open, [])
+  assert.deepEqual(c.r.partial.map(([n]) => n), ['可选依赖 × 反应 (on、each)'])
   const d = cert([P('s', { provide: ['k'], body: '(provide "k" (lit 1) (on "ev" x1 (done) (done)))' })], [A('s')])
   assert.deepEqual(d.s.open, [])
+  const e = cert([P('u', { body: '(ext (lit 1) x1 (on "ev" x2 (done) (done)))' })], [A('u')])
+  assert.deepEqual(e.u.open, [])
+  assert.deepEqual(e.u.partial, [])
 }
 console.log('cert: 6 groups of checks pass')

@@ -118,16 +118,26 @@ const FEATURES = {
 }
 
 // 程序一侧的扩展两两组合: 已证的组合 (EDSL.md 13.3; keys/theories/KeysOptional*.v、KeysAsync.v、KeysIntersect.v;
-// 可选依赖 × 外部读取是 errors/theories/OptionalAsync.v, EDSL.md 15.4).
+// 可选依赖 × 外部读取是 errors/theories/OptionalAsync.v, EDSL.md 15.4; 外部读取 × 反应是
+// errors/theories/AsyncIntersect.v, EDSL.md 第 17 节).
 // 资源每步都是核心步, 带谓词的贡献是服务一侧的, 两者与谁都能组合, 不算在内.
 const PROGRAM_EXT = ['optional', 'private', 'ext', 'react']
-const PROVED_PAIRS = [['private', 'optional'], ['private', 'ext'], ['private', 'react'], ['optional', 'ext']]
+const PROVED_PAIRS = [['private', 'optional'], ['private', 'ext'], ['private', 'react'], ['optional', 'ext'], ['ext', 'react']]
+// 部分证过的组合: 证了哪几层 (EDSL.md 第 17 节).
+const PARTIAL_PAIRS = [
+  [['optional', 'react'], 'Ext/OptIntersect.v: 安全与包含已证, 两边各自的保守性已证; 活性与恢复没有为组合重证'],
+]
 function combos(used) {
   const xs = PROGRAM_EXT.filter((k) => used[k])
-  const open = []
-  for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++)
-    if (!PROVED_PAIRS.some(([a, b]) => (a === xs[i] && b === xs[j]) || (a === xs[j] && b === xs[i]))) open.push([xs[i], xs[j]])
-  return open.map(([a, b]) => `${FEATURES[a][0]} × ${FEATURES[b][0]}`)
+  const same = (a, b, x, y) => (a === x && b === y) || (a === y && b === x)
+  const open = [], partial = []
+  for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) {
+    if (PROVED_PAIRS.some(([a, b]) => same(a, b, xs[i], xs[j]))) continue
+    const p = PARTIAL_PAIRS.find(([[a, b]]) => same(a, b, xs[i], xs[j]))
+    const name = `${FEATURES[xs[i]][0]} × ${FEATURES[xs[j]][0]}`
+    if (p) partial.push([name, p[1]]); else open.push(name)
+  }
+  return { open, partial }
 }
 
 // ---------------------------------------------------------------- 证书
@@ -183,8 +193,8 @@ export function certify(astText, analysisText) {
     const point = !no('M') ? '不在模型内' : conf ? (used.react ? '合流 (反应除外)' : '合流') : live && rec ? '活性 + 恢复' : live ? '活性' : rec ? '恢复' : '生命周期'
     const notes = Object.entries(used).filter(([, u]) => u).map(([k]) => FEATURES[k])
     // 没有证过的组合: 各项扩展的定理逐项成立, 合在一起只是论证 (外部读取按世界展开后是对应扩展的程序)
-    const open = combos(used)
-    return { root: root.name, members: members.sort(), atoms, point, notes, open }
+    const { open, partial } = combos(used)
+    return { root: root.name, members: members.sort(), atoms, point, notes, open, partial }
   })
 }
 
@@ -195,6 +205,7 @@ export function render(certs, file) {
     out.push(`## ${c.root}: ${c.point}`, '', `组件 (${c.members.length}): ${c.members.join(', ')}`, '')
     for (const [k, a] of Object.entries(c.atoms)) out.push(`- ${k} ${a.v} ${a.why}`)
     if (c.notes.length) { out.push('', '用到的扩展:'); for (const [n, why] of c.notes) out.push(`- ${n}: ${why}`) }
+    if (c.partial.length) { out.push('', '部分证过的组合:'); for (const [n, why] of c.partial) out.push(`- ${n}: ${why}`) }
     if (c.open.length) out.push('', `没有证过的组合: ${c.open.join('; ')}. 各项扩展的定理逐项成立, 合起来只是论证.`)
     out.push('')
   }

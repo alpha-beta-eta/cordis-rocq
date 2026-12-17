@@ -3158,7 +3158,8 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 - **用到的扩展。** 可选依赖、键卫生、外部读取、资源、反应、带谓词的贡献,各附它的定理在哪里、到哪一步。用了反应时点写成
   "合流(反应除外)":合流定理不含 `O-React`,同核心。
 - **没有证过的组合。** 程序一侧的四项扩展(可选依赖、键卫生、外部读取、反应)两两组合里,证过的是键卫生与其余三项
-  (`KeysOptional*.v`、`KeysAsync.v`、`KeysIntersect.v`),以及可选依赖 × 外部读取(`errors/theories/OptionalAsync.v`,15.4)。资源每步都是核心步(`Resource.rrun_core`),带谓词的贡献在服务
+  (`KeysOptional*.v`、`KeysAsync.v`、`KeysIntersect.v`),以及可选依赖 × 外部读取(`errors/theories/OptionalAsync.v`,15.4)、外部读取 × 反应(`errors/theories/AsyncIntersect.v`,
+  第 17 节);可选依赖 × 反应只证了安全与包含(`Ext/OptIntersect.v`,第 17 节),证书单列为"部分证过的组合"。资源每步都是核心步(`Resource.rrun_core`),带谓词的贡献在服务
   一侧,不算在内。同时用到两项没证过组合的扩展时,各项的定理逐项成立,合起来只是论证。
 
 ### 15.2 结果
@@ -3172,10 +3173,11 @@ K 与 V(碰宿主服务的,改写都碰)。
 | 组合 | 插件 |
 |---|---|
 | 可选依赖 × 外部读取(已证,15.4) | edsl-pet、edsl-genui、edsl-qqbot、edsl-prime-memory、edsl-ops |
-| 可选依赖 × 反应 | edsl-wmcp、edsl-ops |
-| 外部读取 × 反应 | edsl-ops |
+| 可选依赖 × 反应(安全与包含已证,第 17 节) | edsl-wmcp、edsl-ops |
+| 外部读取 × 反应(已证,第 17 节) | edsl-ops |
 
-可选依赖 × 外部读取最常见,已补证(15.4),现在只剩 edsl-wmcp、edsl-ops 两份(examples 的 pet 一份),都涉及反应。
+可选依赖 × 外部读取最常见,已补证(15.4);外部读取 × 反应也已补证(第 17 节)。没有证过的组合现在一份也没有;edsl-wmcp、
+edsl-ops(examples 的 pet)的可选依赖 × 反应是部分证过的,活性与恢复没有为组合重证。
 
 ### 15.3 改写前后
 
@@ -3272,3 +3274,38 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 - **兼容。** `EDSL_PATIENT=1 sh check.sh` 整套通过,含 15 个改写在真实宿主上的对照。代价是 EDSL fiber 的加载串行化。闸门默认
   仍关着:要不要在宿主上默认打开,看串行加载的代价,另行决定。
 
+## 17. 扩展组合补齐(2026-12-17)
+
+第 15.2 节剩下的两对,都涉及反应。反应(交集生命期,`Ext/Intersect.v`)是"处理器族 `E -> C`,`I-React n i e` 是处理器在 `e` 处
+实例化了的表下的核心 `O-React`",也是造核心表,组合仍是把构造叠起来。
+
+### 17.1 外部读取 × 反应
+
+`errors/theories/AsyncIntersect.v`。组件有带外部读取的程序(`Async.EProg`)与处理器族。
+
+- **两种次序是同一张表**(`ai_tables`):先按组件的世界展开程序、再给交集扩展(`table_u`,在负载 `x` 处取 `progE x`),与先在 `x`
+  处实例化处理器、再做外部读取的构造(`atable x`,`Async.prog'`),对每个 `x` 得到相等的核心表。于是组合的每一步都是某张外部读取表的
+  核心步(`ai_step`)。用了函数外延。
+- **义务在带读取的程序上陈述,对每个世界成立**:秩沿从带读取的程序读出的序 `AIAbove`(提供、spawn、每个处理器实例)递增,
+  就得到 `ExtSummary.IObligations`(`ai_obligations`)。
+- **三层**:`ai_wf`、`ai_live`、`ai_recovery`,即 `ExtSummary` 交集一栏的安全(含包含)、活性、恢复。合流不覆盖,同核心。
+
+### 17.2 可选依赖 × 反应
+
+`theories/Ext/OptIntersect.v`。组件有可选依赖与处理器族。`xtab x` 是处理器在 `x` 处实例化了的可选依赖表(`None` 时没有处理器);
+`I-React n i e` 是可选扩展在 `xtab (Some e)` 下的 `O-React n i`,其余标签是可选扩展在 `xtab None` 下的规则。这些表只差处理器
+列表,除了 `O-React` 没有规则读它(`xstep_tables`)。
+
+- 每一步是某张表的核心步、重选在场集后的核心 `L-Begin`,或核心 `O-Restart`(`oistep_core`);
+- 安全:`WF` 沿每个执行成立(`oiwf_reachable`);包含同 `ExtSummary.isum_wf`(`oi_contained`):装上的 fiber 活在父 fiber 与它
+  解析到的每个提供者之内,还有别的 fiber 解析某个 Unloading 的 fiber 的提供时,后者什么也不撤;
+- 保守性:处理器不看负载时就是可选扩展(`oi_of_optional`);没有可选键时就是交集扩展(`oi_of_intersect`)。
+
+**活性与恢复没有为组合重证。** 两项扩展各自成立,但这一对不能像 17.1 那样靠"同一张表"搬过来:可选扩展不只是换表,它多了
+重选在场集的 `X-Begin` 与在场集变了就卸载的规则,交集扩展的活性证明没有这两条;反过来反应子 fiber 由可选扩展没有的规则造出。
+要证得把 `OptTermination.v` 的度量与 `IntersectLive.v` 的"按状态选的表"合起来,工作量与两者之一相当,暂不做。
+
+### 17.3 证书
+
+`cert.mjs` 把外部读取 × 反应记为已证;可选依赖 × 反应单列为"部分证过的组合",写明证了哪几层。五张表现在没有"没有证过的组合";
+部分证过的出现在 dsh 与 dsh.win32 的 edsl-wmcp、edsl-ops,examples 的 pet。
