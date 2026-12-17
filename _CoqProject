@@ -119,6 +119,8 @@ theories/Ext/Orchestrator.v
 theories/Ext/Reload.v
 theories/Ext/Persist.v
 theories/Ext/Supervisor.v
+theories/Ext/Escalate.v
+theories/Ext/EscalateEx.v
 theories/Ext/Emit.v
 theories/Ext/Reconcile.v
 theories/Ext/Nested.v

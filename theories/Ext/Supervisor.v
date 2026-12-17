@@ -30,9 +30,9 @@
       provider brings its dependents back without the supervisor naming
       them: rest_for_one along dependency edges is the targets' work.
 
-    Not covered: escalation (disposing a root when its budget runs out
-    changes the survivors, so it is a user-level decision here), and
-    supervising non-root fibers (O1). *)
+    Not covered here: escalation (disposing a root when its budget runs
+    out changes the survivors) and supervising non-root fibers (O1); both
+    are in [Ext/Escalate.v]. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
