@@ -21,6 +21,21 @@ for f in partial early opt-put cycle local-root ksub platform-absent platform-no
   echo "rejected bad/$f.rkt by analysis: $(grep -m1 '错误: ' /tmp/err || head -1 /tmp/err)"
 done
 
+echo "### 教程 (TUTORIAL.md): 生成, 反例被拒 (展开期两个, 分析两个)"
+( cd racket && raco make ../tutorial/tutorial.rkt && racket gen.rkt ../tutorial/tutorial.rkt >/dev/null )
+for f in undeclared host-code; do
+  if (cd racket && raco make "../tutorial/bad/$f.rkt" 2>/tmp/err); then echo "tutorial/bad/$f.rkt 不应通过"; exit 1; fi
+  grep -q "tutorial/bad/$f.rkt:" /tmp/err || { echo "tutorial/bad/$f.rkt 的报错没有指向源码:"; cat /tmp/err; exit 1; }
+  echo "rejected tutorial/bad/$f.rkt: $(head -1 /tmp/err | sed 's/^.*bad\///')"
+done
+for f in partial cycle; do
+  if (cd racket && raco make "../tutorial/bad/$f.rkt" && racket gen.rkt "../tutorial/bad/$f.rkt" >/dev/null 2>/tmp/err); then
+    echo "tutorial/bad/$f.rkt 不应通过"; exit 1; fi
+  rm -f "out/racket/$f.analysis" "out/racket/$f.ast" "out/racket/$f.report"
+  grep -q "bad/$f.rkt:[0-9]*: 错误: " /tmp/err || { echo "tutorial/bad/$f.rkt 的错误没有写成作者的话:"; cat /tmp/err; exit 1; }
+  echo "rejected tutorial/bad/$f.rkt by analysis"
+done
+
 echo "### OCaml"
 ( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" guards ../out/ocaml >/dev/null )
 sh ocaml/check-bad.sh >/dev/null 2>&1 || true
@@ -53,6 +68,11 @@ for set in examples dsh dsh.win32 layers guards; do
   if grep -q '^- [A-Z] ✗' "out/racket/$set.cert"; then grep -B12 '^- [A-Z] ✗' "out/racket/$set.cert"; exit 1; fi
   echo "$set: link OK; $(grep -c '^## ' "out/racket/$set.cert") certificates, $(grep -c '^## .*: 合流' "out/racket/$set.cert") at confluence, $(grep -c '^没有证过的组合' "out/racket/$set.cert") with an unproved combination of extensions"
 done
+
+node ../checker/link/cli.mjs check --conflicts warn out/racket/tutorial.ast >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
+node cert.mjs out/racket/tutorial.ast > out/racket/tutorial.cert
+if grep -q '^- [A-Z] ✗' out/racket/tutorial.cert; then grep -B12 '^- [A-Z] ✗' out/racket/tutorial.cert; exit 1; fi
+echo "tutorial: link OK; $(grep -c '^## ' out/racket/tutorial.cert) certificates"
 
 echo "### 波及范围 (reach.mjs, docs/EDSL.md 19): 静态的波及集、至多一次与步数界, 在 rt.js 的骨架上对照"
 for set in examples dsh dsh.win32 layers guards; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
@@ -88,7 +108,7 @@ echo "模板展开出的语句报错时附上展开栈"
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh
 node test/lint.js out/racket/examples.js out/racket/dsh.js
-node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
+node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
@@ -129,6 +149,7 @@ node test/worker.js out/racket/examples.js
 node test/worker.js out/ocaml/examples.js
 node test/layers.js out/racket/layers.js
 node test/layers.js out/ocaml/layers.js
+node tutorial/run.js out/racket/tutorial.js   # 教程 (TUTORIAL.md) 第 1-6 节; 第 8 节在真实的 Cordis 一段
 
 echo "### 真实的 Cordis (经 runtime/cordis.js)"
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
@@ -150,6 +171,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/patient.mjs )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/emit.mjs )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/persist.mjs )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
 echo "### dsh-whale-widget 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WHALE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-whale-widget/0.4.2/package/lib/index.js}" ]; then

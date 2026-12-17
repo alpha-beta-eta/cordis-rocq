@@ -3,6 +3,8 @@
 设计见 [../docs/EDSL.md](../docs/EDSL.md)。同一个 tagless final 签名的两个实现,对同一组示例插件
 生成逐字相同的 AST、JS 与分析报告。
 
+用这门语言写插件:入门看 [TUTORIAL.md](TUTORIAL.md)(例子在 `tutorial/`,`check.sh` 每次都跑),逐条的规则看 [REFERENCE.md](REFERENCE.md)。
+
 | 目录 | 内容 |
 |---|---|
 | `racket/` | `lang.rkt`(模块语言,展开期检查键与宿主端口)、`sym.rkt`(签名与三个解释)、`gen.rkt`(写出 `.ast`、`.analysis`、`.js`、`.js.map`、`.report`)、`explain.rkt`(把分析报告写成作者的话,带插件的位置)、`examples.rkt`、`dsh.rkt`(用 dsh 端口写的演示插件与 whale)、`layers.rkt`(分层的示例,宿主 lab)、`guards.rkt`(带谓词的贡献与经过否定的环)、`tmpl/`(生成时的抽象:`with.rkt` 用模板写,`hand.rkt` 是手写的展开,输出要逐字相同)、`bad/`(反例) |
@@ -77,6 +79,7 @@
 | `test/imagegen.mjs` | image-gen 改写在真实 Cordis 上 (宿主服务是桩, tools 与 systemPrompt 的登记 owned, 原插件在 `PLUGINS_ROOT` 或 `IMAGEGEN_ORIG`):工具定义、路由、上下文与监听器相同、volatile 配置热更新、systemPrompt 换实例时原插件的 credentials 监听器累积 (改写不)、tools 换实例只重载工具、准入检查、卸载后原插件的 OAuth 回调服务器还在听 (改写关掉)、工具名被占只坏那个工具、卸载无残留 |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
 | `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 自带的版本,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
+| `tutorial/` | 教程(TUTORIAL.md)的插件 `tutorial.rkt`、载荷 `payload/`、在 rt.js 上逐节断言的 `run.js`、在真实 Cordis 上的 `cordis.mjs`、被拒的反例 `bad/` |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |
 
 在 WSL 中运行全部检查(需要 racket、opam 的 OCaml 与 dune、node;载荷 lint 与真实 Cordis 那两步需要 `checker/setup.sh` 准备的 TypeScript 与源码):

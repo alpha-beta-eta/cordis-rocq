@@ -890,4 +890,9 @@
     [(_ (present? e)) #'(present/r (expr e))]
     [(_ (js path:str e ...)) #'(js/r 'path (list (expr e) ...))]
     [(_ (eq? a b)) #'(eq/r (expr a) (expr b))]
-    [(_ (not a)) #'(not/r (expr a))]))
+    [(_ (not a)) #'(not/r (expr a))]
+    ;; 别的写法 (宿主语言的函数、没有绑定的名字以外的形式) 报在用户写的表达式上, 而不是这里
+    [(_ e) (raise-syntax-error 'expr
+                               (string-append "不是这门语言的表达式: 只有字面量、<- 或 on 绑定的名字, 以及 field、record、list、"
+                                              "present?、js、eq?、not; 操作的结果只能交给这些组合子, 宿主语言的函数在这里用不了")
+                               #'e)]))
