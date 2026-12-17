@@ -330,7 +330,22 @@ O1 内建在 `Input` 中:输入只能按插入序号指称根。O4、O5 在模�
 - `sup_rest_for_one`:这样的终态里,声明的键都由 Active 的 fiber 提供的 fiber 就是 Active。提供者重启后,依赖者
   不必由监督者点名就会回来:沿依赖边的 rest_for_one 由目标完成。
 
-不覆盖:预算用完时升级 (dispose 那个根,它改变存活组件,在这里算用户层面的决定);监督非根 fiber (O1)。
+这一节不覆盖升级与监督非根 fiber,见 2.7。
+
+### 2.7 升级与监督非根 fiber (`Ext/Escalate.v`、`Ext/EscalateEx.v`,已形式化)
+
+- 监督者看着当前状态行动,所以按 fiber 在当前状态里的名字指称它,O1 管不到它。动作两种:`EFix a j` 对任意 fiber (根或子 fiber)
+  做 `O-Reset` 或 `O-Restart`,从监督节点 j 的预算里扣;`EGive i` 放弃第 i 个插入的根 (`O-Dispose`),这是唯一改变幸存者的动作。
+- `ledger_keep`:fiber 的组件、父 fiber、处置标记不变时根台账不动,所以监督子 fiber 不需要新台账。
+- 第 0–2 层原样成立 (`erun_wf`、`erun_live`、`erun_recovery`);修复次数不超过各节点预算之和 (`erun_budget`)。
+- `esc_agree`、`esc_static`、`esc_same_gives`:用户输入加被放弃的根留下的幸存者相同,终态就在改名下一致,并与静态组装一致。
+  各层的重试与中间层的升级都看不见,看得见的只有顶层放弃根。
+- OTP 的升级写成策略 (`otp_fix`、`otp_give`):失败的 fiber 由监督链上第一个还有预算的节点付账,上层节点可以重启祖先 fiber
+  (整棵子树重来),整条链用完才放弃根;没有失败时不动作 (`otp_no_fail`)。
+- 反例 `gives_depend_on_schedule`:操作不交换的表上,用户输入、策略、预算都相同,一种调度什么都不放弃,另一种放弃依赖者。
+  合流一档下放弃集合是否确定没有证明 (失败的合流在 errors/ 的演算里)。
+- 实例:`retries_invisible` (重试次数不同、终态一致)、`child_escalates` (子 fiber 失败升级为重启父 fiber,再放弃根)。
+- 不覆盖:监督者重新插入被它放弃的根 (会挪动用户输入所指的序号,要借 `Ext/Reload.v` 按插件命名);时间窗口。
 
 ### 2.5 发出编排输入的 fiber (`Ext/Emit.v`,已形式化)
 
@@ -598,6 +613,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E2 | 编排者义务与四层打包;置换版 `dynamic_agree` | 已完成 (`Ext/Orchestrator.v`) |
 | E2a | 发出编排输入的 fiber:O1、O4、O5 按构造成立 (语法性的,没有定理依赖它们,2.5) | 已完成 (`Ext/Emit.v`) |
 | E2b | group 的对账,扁平读法 (2.6) | 已完成 (`Ext/Reconcile.v`) |
+| E2e | 监督者的升级与监督非根 fiber (2.7) | 已完成 (`Ext/Escalate.v`、`Ext/EscalateEx.v`,2026-12-17) |
 | E2c | group 的对账,嵌套读法按依赖编码 (2.6) | 已完成 (`Ext/Reconcile.v`) |
 | E2d | group 的对账,按 spawn 嵌套的严格版本,成员也可以是 group,深度由可容许列表 `Adm` 分层 (2.6) | 已完成 (`Ext/Nested.v`,具体实例 `Ext/NestedEx.v`;REVIEW.md N1、N2 已改) |
 | E3 | 带参数的反应与交集生命期 | 已完成 (`Ext/Intersect.v`、`Ext/IntersectLive.v`) |
@@ -605,3 +621,34 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |
 | E5 | 按扩展给 26 个插件重新分层 ([PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) "按已形式化的扩展重新分层") | 已完成 |
+
+## 7. 局部回卷 (`Ext/Rewind.v`、`Examples/RewindEx.v`,已形式化)
+
+有界模型 `tla/Rewind.tla` 的 Rocq 版 (research/incremental.md 课题 B)。只对不提供键、不持有 spawn 项的根开放。
+
+- **编码。** 表 `drop c ks` 是去掉键 `ks` 的同一组件 (提供与体不变,前提 `Hdeps`、`Hprovs`、`Hbody`);等待中的 fiber 跑它,
+  所以每个状态仍是同一个 `prog` 上的核心状态,核心保持性引理直接可用。阶段表记每个 fiber 的 `PRun`、`PRew ks`、`PWait c ks`、`PGive c`。
+  回卷阶段就是核心的 `Unloading`,TLA 的 `Rewind`、`RewUndo`、`Give` 是核心步,`RewDone`、`Resume` 是新步,`Deeper` 写成 `es_give; es_undo*; es_deeper`。
+  恢复点由前提给出 (`Tr`/`Corr`:`drop c ks` 的一段轨迹产生了保留的项),规则只陈述它正确,不计算它。
+- **定理。** `ext_tinv_run`、`ext_wf`:TInv 与阶段不变式沿扩展执行保持,可达状态 WF。`lrun_erun`:核心执行就是始终在 `PRun` 的扩展执行。
+  `rewind_no_trace`:`INV` 保持,撤掉的项在效应状态里不留痕迹。`rewind_confluence` (及 `ConfHyps` 版 `rewind_confluence_hyps`):
+  从同一个状态出发的回卷执行与核心执行,都静止、无失败、前者全部回到 `PRun` 时,在场集、各 fiber 的组件与是否 Active、键的所有者、
+  绑定状态 (≃) 都一致,即 TLA 的 `Canonical`。为此 `Confluence.v`、`StateConf.v` 抽出以终态不变式为前提的 `control_confluence_st`、`state_confluence_st`。
+- **实例。** `RewindEx.v`:D 在键 0、1 上登记,键 1 的提供者重启,D 只撤到键 1 的操作之下,保留键 0 的那一项 (`kept_nonempty`),等待、恢复、重新登记;
+  `rewind_instance` 给出全部前提。
+- **没做。** 活性 (回卷执行最终都回到 `PRun`,TLA 的 `RSettled`,合流把它当前提);带编排步的合流 (只有安全);提供键的 fiber 回卷。
+
+## 8. 持久表与原子升级 (`Ext/Persist.v`,已形式化)
+
+[research/components-dsu.md](../research/components-dsu.md) C2 第 2–4 步。取窄的一条:持久表放在演算旁边,核心不改。
+
+- **模型。** 持久表 `pt : K -> V`。写入 `PWrite k f` 只改一个条目,不记逆、不重启、不碰演算状态。版本 c 在插入时读自己的键 `pkeys c`,
+  运行的是 Reload 的组件 `(c, snap pt (pkeys c))`;插入要等可能提供这些键的 fiber 离开 (`conflict`),所以插入时读等于首次 provide 时读。
+  演算自己重启 fiber 时沿用插入时的快照,重读要 `PReload p`。原子升级 `PUpg p c' τ` 用 τ 迁移 c' 的键上的条目,处置旧根,以迁移后的快照插入 c';
+  c' 拒收时什么都不发生,持久表也不变。`PMig ks τ` 是单独的迁移。`pstep` 把这些输入翻译成 Reload 的输入。
+- **定理。** `persist_wf`、`persist_recovery`:第 0 层与效应部分 Sₑ 上的恢复精确性。`write_invisible`、`table_keeps`、`reads_table`。
+  `upgrade_decompose`、`upgrade_same_runs`:被接受的升级与 `[PDis p; PMig (pkeys c') τ; PIns c']` 编译出同样的输入,执行完全相同 (Hayden 定理 1 的对应物;
+  在这种编码下按定义成立)。`upgrade_atomic_noop`、`decompose_rejected`:两者只在拒收时不同。`PValid`、`pupgrade_valid`:GJB96 有效性作为 τ 的义务。
+  `persist_static`、`persist_cold`、`persist_agree`:合流以持久表为输入,每个幸存者都读到终态的表时等于按终态的表冷启动。
+- **实例。** `PersistEx`:`ex_upgrade`、`ex_handover`、`ex_rollback`、`ex_stale` (最后一次读取之后的写入破坏 `Fresh`)。
+- **没做。** 运行中的读取 (RELOAD.md R5);演算内部发生的持久写入;C2 原计划的绑定内 Sₑ × Sₚ 拆分;持久值上比 `=` 粗的 ≃。

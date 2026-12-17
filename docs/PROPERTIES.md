@@ -318,7 +318,7 @@ P2a 才是用户关心的那条："插件跑完一遍启动代码、开始对外
 
 - 核心演算没有持久状态。`NoMigration.v` 证明，在服务的逆与状态无关（`UniformInv`）、满足 `RevAfter`、组件完整提供时，撤回 provision 时它的状态等价于创建时的初始状态（`withdraw_initial`），也就是卸载时没有可迁移的东西。没有这些前提时结论不成立，变量存储就是反例。
 - 重启式的更新与升级、卸载后效应状态精确、写了不重启的反例见 [RELOAD.md](RELOAD.md)（`Ext/Reload.v`）；不重启的换版本、状态表示改变时的迁移见 `Migrate.v`（`migrate_midrun`）。
-- [research/components-dsu.md](../research/components-dsu.md) 提议过一条 `O-Upgrade` 规则，[ROUTES.md](ROUTES.md) 的调研课题一节列为未做。
+- [research/components-dsu.md](../research/components-dsu.md) 提议过一条 `O-Upgrade` 规则；12-17 在 `Ext/Persist.v` 里做成按键的持久表加原子升级 `PUpg`（[EXTENSIONS.md](EXTENSIONS.md) 第 8 节）。
 
 ### 4.3 难点
 

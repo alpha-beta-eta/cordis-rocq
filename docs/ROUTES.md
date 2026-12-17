@@ -14,7 +14,7 @@
 | 7 | Cordis 科普 | 进行中 | 先拆概念，再用 `manager/` 拼装；第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
 | 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
 | — | Rust 版 Cordis | 将来要做，现在只调研 | 调研已有 |
-| — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 一、二梯队大部分完成，三梯队各做了第一步；12-11 至 12-15：波及范围全部已证（L3 的数值界按秩递归，较粗），大性质 P1–P4 的主要定理已证 |
+| — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 一、二梯队大部分完成，三梯队各做了第一步；12-11 至 12-15：波及范围全部已证（L3 的数值界按秩递归，较粗），大性质 P1–P4 的主要定理已证；12-17 课题线原列五项（按状态的撤销独立、升级、LPU 第 4 步、局部回卷、持久表与原子升级）都有了 Rocq 版 |
 
 ## 1. 形式化 Cordis 论文
 
@@ -305,10 +305,16 @@
   - `RecoveryDep`、能力化 EDSL、TLA+ 与线性一致性：部分完成。
 - 第三梯队：
   - 两段式运行时：完成；
-  - LPU 框架：做了第 1–3 步；
-  - 局部回卷：只有 TLA+ 版；
-  - 持久状态：做了第 1 步；
+  - LPU 框架：完成（第 4 步 12-17，`RecoveryLPU.v`）；
+  - 局部回卷：TLA+ 版，以及 Rocq 版（12-17，`Ext/Rewind.v`）；
+  - 持久状态：第 1–4 步（第 2–4 步 12-17，`Ext/Persist.v`）；
   - Iris：只证了守卫。
+- 课题线五项（12-17）：
+  - 按状态的撤销独立（`RecoveryAfter.v`）：`Recovery.v` 把用独立性的两处改成只在当前绑定状态上陈述（`ShiftAt`、`CommAt`、`R_step_at`），原有定理签名不变；合流层的不变式 `SInv` 把绑定状态写成在途操作的重放，撤销一个 fiber 就是从这段历史里删去它的操作（`remove_owned`），所以挪过新操作只在"a 之后"的状态上要求（`RevAfterFull`），对逆的交换不再有要求。前提是良态、逆一致、组件体有界、提供完整，不要秩，与 `recovery_from_init` 互不蕴含。按值撤回的 `FrozenContrib`、`Listeners` 有了恢复精确性（`frozen_recovery`、`listeners_recovery`），两个插件放同一条目的例子里 `Hind` 与 `HindD` 都不成立（`ex_not_hind`、`ex_not_hind_dep`、`ex_recovery`）。
+  - 监督者的升级与监督非根 fiber（`Ext/Escalate.v`、`Ext/EscalateEx.v`）：监督者按当前状态里的名字对任意 fiber 重置或重启，从某个监督节点的预算里扣，或者放弃一个根；子 fiber 的修复不动根台账（`ledger_keep`）。第 0–2 层原样成立（`erun_wf`、`erun_live`、`erun_recovery`），修复次数不超过预算之和（`erun_budget`）；用户输入加被放弃的根留下的幸存者相同，终态就一致并等于静态组装（`esc_agree`、`esc_static`、`esc_same_gives`）。OTP 式升级写成策略（`otp_fix`、`otp_give`），没有失败时不动作（`otp_no_fail`）。放弃哪些根一般取决于调度（`gives_depend_on_schedule`，操作不交换的表）。
+  - LPU 第 4 步（`RecoveryLPU.v`）：每个绑定的执行投影成 `Reversible.v` 存储 LTS 上的一条轨迹（`Track_step`：终点等于绑定状态，各线程的栈逐项等于累加器的待撤项），`erase_rews` 用交换与抵消删去被跳过的 fiber 的全部步骤，`recovery_lpu` 由此再证 `recovery_from_init`，前提不变；与 `Recovery.v` 的影子按 ≃ 一致（`shadows_agree`）。只有从初始状态出发的版本。
+  - 局部回卷（`Ext/Rewind.v`、`Examples/RewindEx.v`）：等待中的 fiber 跑 `drop c ks`（去掉若干键的同一组件），所以状态仍是核心状态。TInv、WF 保持（`ext_tinv_run`、`ext_wf`），不回卷的运行就是核心运行（`lrun_erun`），撤掉的项不留痕迹（`rewind_no_trace`），回卷运行全部回到 run 并静止、无失败时，与整体重载的核心运行在控制状态与绑定状态（≃）上一致（`rewind_confluence`）。实例里回卷保留了一个操作。为此 `Confluence.v`、`StateConf.v` 各抽出以终态不变式为前提的 `_st` 形式，原定理签名不变。
+  - 持久表与原子升级（`Ext/Persist.v`）：持久表 `pt : K -> V` 放在演算旁边，写入不记逆、不重启（`write_invisible`、`table_keeps`），版本在插入时读自己键上的条目，成为 `Ext/Reload.v` 的组件。原子的 `PUpg p c' τ` 先迁移条目再处置、插入，新版本拒收时什么都不发生（`upgrade_atomic_noop`）；被接受时与"处置、迁移、插入"编译出同样的输入（`upgrade_decompose`，Hayden 定理 1 的对应物，在这种编码下是按定义成立的），拒收时拆开的做法已经丢了插件、迁移了表（`decompose_rejected`）。第 0 层与 Sₑ 上的恢复精确性原样成立（`persist_wf`、`persist_recovery`），τ 的 GJB96 有效性单独陈述（`pupgrade_valid`），合流以持久表为输入（`persist_static`、`persist_cold`、`persist_agree`）。
 - 含反应的合流（12-10、12-11）：定理 A（`ReactConf`）、定理 B（`ReactSurv`、`ReactTwo`），以及只要求上游静止不够的反例（`ReactRace.upstream_race`）。
 - 波及范围（[LOCALITY.md](LOCALITY.md)，12-11 至 12-14）：第 7 节表里的各步都已证，都在核心，不用公理。
   - 一次改动：L1（波及集外的 fiber 一步都不走，`Reach.v`；中途的输入与不落定的起点 `ReachMulti.v`；含反应 `ReachReact.v`；输入与反应合在一个执行里 `ReachMR.v`），L2（`ReachState.v`），L5（紧性，`ReachTight.v`），含反应的 L2、L5（`ReachStateR.v`、`ReachTightR.v`）。L3 有度量形式，以及按秩递归的数值界（`ReachCost.v`，12-15）和按 fiber 的界（`ReachFiber.v`，论文定理 73 的形式，12-15）。
@@ -325,11 +331,12 @@
 
 **还要做什么。**
 - 课题线：
-  - `RecoveryDep`：反方向，`RevAfter` 一路。多个 fiber 整体撤销已做（12-14，`RecoveryGroup.v`）。
-  - 监督者：预算用完后的升级处理，监督非根 fiber。
-  - LPU 第 4 步：把演算投影到这个 LTS，得到 `recovery_exact` 的第二个证明。
-  - 局部回卷：Rocq 里的扩展与合流证明。
-  - 持久状态与 `O-Upgrade`。
+  - 12-17 做完原列的五项（见上），各自留下的：
+    - 按状态的撤销独立与 `CoPairD` 叠加：要在 `StateInv` 的删除论证里用上 `LoadFree`；
+    - 升级：合流一档下放弃集合是否与调度无关（要先把 errors/ 的失败合流搬过来），监督者重新插入被它放弃的根，时间窗口；
+    - LPU：一般起点的 `recovery_exact`（中途状态的待撤项不记录操作本身），`RecoveryDep` 与扩展上的投影；
+    - 局部回卷：活性（回卷运行都回到 run），带编排的合流，提供键的 fiber 回卷，续延由前提给出而不是计算；
+    - 持久状态：运行中的读取（RELOAD.md R5），演算内部发生的持久写入，绑定内的 Sₑ × Sₚ 拆分，持久值上的 ≃。
   - Iris 精化随第 8 条冻结。
 - 波及范围（LOCALITY.md 第 3.2、7 节）：
   - 对照 Cordis：L1 的检测已做（12-15，`checker/reach/l1.mjs`）。随机组件表在两个 Cordis 版本上都没有违反；真实插件里只有 dshmarket 违反，原因是它在 effect 里通过外层上下文建 fiber，也就是 spawn 到了别的作用域，演算没有这种操作。L4 与 Fresh 的调度条件已核对（12-15，LOCALITY.md 第 3.2 节末）：Cordis 依赖齐了就开始加载，既不耐心也不按秩；`twice` 与 `twice_rank` 两个反例在真实 Cordis 上都复现了（`checker/reach/`），能直接用的只有无 spawn 的单输入版与安全执行的单输入版。Fresh 也测了（`checker/reach/fresh_cases.mjs`）：Cordis 同步传播"不可用"，多输入的 `ReachTwice` 走不出来；唯一的违反是提供者在 UPDATING 中上游重启，要有更新输入在途，单输入版不受影响。
