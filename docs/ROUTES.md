@@ -111,7 +111,7 @@
 **目标。** 枚举调用序列，并给 Cordis 本体插桩，检查真实 dsh 插件。
 
 **做了什么。**
-- 人工审计：[PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 审了 26 个插件，[EMIT-AUDIT.md](EMIT-AUDIT.md) 审了 dsh 的事件分发，[PRIMITIVES.md](PRIMITIVES.md) 统计插件碰到的外部资源。
+- 人工审计：[PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 审了 26 个插件，[PLUGIN-AUDIT2.md](PLUGIN-AUDIT2.md) 按前提的格重审了本地全部 65 个，[EMIT-AUDIT.md](EMIT-AUDIT.md) 审了 dsh 的事件分发，[PRIMITIVES.md](PRIMITIVES.md) 统计插件碰到的外部资源。
 - `checker/`：在真实 Cordis 上跑插件，枚举调用序列，报出破坏各层保证的最短序列（[REPORT.md](../checker/REPORT.md)、[FINDINGS.md](../checker/FINDINGS.md)）。
 - `difftest/`：给 Cordis 插桩，把事件逐步重放到抽取的 `step` 上，约 27 万个编排脚本，只分歧于差异 c、e。
 - 12-08：difftest 的 T2，服务操作与它的逆何时完成由测试控制（每个脚本 8 种放行次序）。仍只分歧于差异 c、e，差异 e 多出两种样子：提供者撤回自己的服务时，它在这个服务上的撤销还在途；同一 fiber 的撤销不按 LIFO 完成（登记表上的逆可交换，终态无害）。后半：模型一侧对可交换的逆换序之后，长度 4 每种写法约 3.7 万个用例换序走通，之后的执行都在演算之内；剩下的只有提供者先撤回自己的服务、它在这个服务上的撤销还在途这一组。

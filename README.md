@@ -23,6 +23,9 @@ of dsh plugins; plugins' business logic is out of scope.
   dsh plugins, graded against the four guarantee tiers of the summary theorem, and what
   the model lacks, and re-graded under the three formalized extensions; per-plugin evidence in
   [docs/plugin-audit/](docs/plugin-audit/).
+- [docs/PLUGIN-AUDIT2.md](docs/PLUGIN-AUDIT2.md): all 65 locally downloaded plugins re-audited
+  against the lattice of premises (liveness and recovery need neither the other's premises);
+  per-plugin evidence in [docs/plugin-audit2/](docs/plugin-audit2/).
 - [docs/PRIMITIVES.md](docs/PRIMITIVES.md): the external resources the audited plugins touch, split
   into those whose inverse is a contribution (candidate host primitives for the EDSL's `resource`) and
   those whose inverse overwrites state (left to host interface changes).

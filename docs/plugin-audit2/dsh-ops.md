@@ -1,0 +1,27 @@
+# dsh-ops 0.5.7
+
+上一轮审计 0.5.5。之后的变化：(1) 0.5.6 重新加回了卸载时恢复默认预设：`registerOpsPtcPreset` 在 root 上登记一个"租约" effect，卸载/禁用时 `void restoreLeftoverDefault(served)`，**仅当** profile 的 `selectedDefault` 仍是 `ops-ptc` 时把它写回宿主默认值（`lib/presets/ops-ptc/register.js:154-185,421` ✔，#928）。旧审计记作改进的"去掉状态相关的逆"因此部分撤回，C3 由 △ 回到 ✗。(2) `apply` 开头新增 `await assertHostFloor(root)`：宿主版本低于 `engines.dsh` 下限时直接抛错，未知版本放行（`lib/index.js:35` ✔，`lib/adapter/dsh/host-floor.js:93-103` ✔）。(3) 新增 `rootOf(ctx)`，读 `Symbol.for('cordis.root')` 取应用根作为模块级状态的键（`lib/adapter/dsh/root.js` ✔，用于 `consumer/registry.js`、`discovery/*`、`execution/files.js`）。(4) 客户端改为 `ctx.inject(['remote.pluginManager'])` 取安装器（`lib/client/index.js:62-69` ✔），不再裸读。未变：根无 inject/provide、`opsSettings`、`service()` 吞错的未注入读取、`internal/dispatch` 全局 prepend 监听、5 处 `agent.ctx.plugin`、模块级状态与启动清扫计时器、Windows ACL 子进程。真实宿主补记里的 ptc 段与清理 effect 的先后（段在前、清理在后）也没变（`lib/publication/ptc.js:509-510` ✔）。
+
+- 是否 Cordis 插件 / 入口 / 宿主 inject / provide / 客户端：是。宿主入口 `lib/index.js`（bundle 只插一行 `dsh-ops`）；根没有 `inject`、没有 `provide`，`async apply(root, rawConfig)`（`:29` ✔）依次 `await host.plugin(...)` 挂 runtime-settings、5 个模式消费者、按配置的预设、至多 3 个组件（`:60-83` ✔）。唯一 provide `opsSettings`，在 `root.inject(['typert','subprocess'])` 子 fiber 里（`lib/settings/runtime-host.js:26-28` ✔）。客户端 `lib/client/index.js`：`inject=['slots','locale','remote']`（`:10` ✔）。另有 `bin/dsh-ops.mjs` CLI，不在本次范围。
+- 一句话功能：给 DSH 换上原生文件/搜索/PTC 工具面与 Bash/PowerShell 外壳，隐藏同名官方工具，注册 `ops-ptc` agent 预设，附设置页与诊断卡。
+
+文中路径相对包根（发布包只有编译后的 `lib/*.js`）。
+
+| 原子 | 检查项 | 判定 | 证据 |
+|---|---|---|---|
+| M | S1 | △ | `service()` 包装 `ctx.get` 并吞掉异常（`lib/adapter/dsh/host.js:12-20` ✔）。从未注入而读取的有 `agents`（如 `publication/ptc.js:425,524` ✔）、`settings`（`presets/ops-ptc/register.js:58` ✔）、`fs`（`execution/files.js:35` ✔）、`approval`（`shells/approval.js:26` ✔）等；`mount` 在 `state.raw`/`slice` 皆无时重新包装模块、丢掉 `inject`（`lib/index.js:41-43` ✔）。客户端 `remote.opsSettings`/`remote.dsh-ops` 未注入（`client/index.js:32-33` ✔），`remote.pluginManager` 已改为 inject（较旧审计改进）。按本轮规则记 △（旧审计记 ✗）。 |
+| M | S2 | △ | `opsSettings` 字面量；但 provide 在 inject 子 fiber 里，根无 provide 元数据。`ops-ptc` 预设 id 写进宿主 `agentPresets` 注册表，不是 provide。 |
+| M | S3 | ✗ | `internal/dispatch` 监听器 `{ prepend: true, global: true }`（`lib/publication/changes.js:50-62` ✔）；把子 fiber 挂到别人的 agent 上下文：`agent.ctx.plugin(...)` 5 处（`publication/native.js:100` ✔、`publication/ptc.js:250` ✔、`discovery/controller.js:201` ✔、`integration/diagnostics.js:133` ✔、`session-shells.js:364` ✔），在 `agent/created` 处理器里创建、私有 Map 手工回收；在 agent 作用域上 `tools.restrict({deny})` 隐藏官方工具（`official-tool-hiding.js:143` ✔、`session-shells.js:322` ✔）。启动时扫描 profile 层 `node_modules`、`createRequire` 解析宿主 `@deepseek-ai/dsh-app-boot`（`register.js:186-228,193` ✔）。客户端点击后 `plugins.installBundle('dsh-win-pwsh7')`（`client/detail.js:238` ✔），是编排者动作（用户触发）。 |
+| B | L1 | △ | 启动循环只遍历 `MODE_IDS` 与配置里的预设，有界。但 apply 是 `async`，先 `await assertHostFloor`，再逐个 `await host.plugin`；`ops-ptc` 注册在后台 `void activate(...)`（`register.js:413` ✔）；首个结果生命周期 owner 排一个模块级启动清扫计时器（`kernel/result-cache-gc.js:66-79` ✔，`kernel/result-lifecycle.js:183` ✔），不受任何 disposer 清除。 |
+| B | L2 | ✓ | 子 fiber 只 inject 宿主服务；`opsSettings` 只给客户端 remote 用。无环。tui 在宿主无 `tuiPanels` 时停在 PENDING（`components/tui/index.js:7` ✔），是有意的可选功能。 |
+| E | R1 | ✗ | 已登记：`configureResultCacheGc` 的复位（`lib/index.js:50-51` ✔）、预设注册的释放（`register.js:405-412` ✔）、runtime actions。未登记：模块级 `beginMergedRow/endMergedRow`（`settings/legacy.js:12-13,28` ✔）、`registered` WeakSet（`register.js:43` ✔）、`companionVersion` 60 秒缓存（`settings/companion.js:138-155` ✔）、启动清扫计时器。新增：卸载租约里的 `restoreLeftoverDefault` 是 `void` 的异步写，在 fiber 已拆除后才落到 profile 设置（`register.js:421` ✔）。客户端 `remote.$mount(RUNTIME_REMOTE)` 无 disposer（`client/index.js:21` ✔；是否由宿主自动挂 fiber，未确认）。 |
+| E | R2 | ✗ | `agent/created` 处理器（`publication/native.js:156` ✔、`discovery/controller.js:303` ✔、`session-shells.js:403` ✔）在别的 fiber 上建子 fiber，生命周期是"本插件卸载"与"该 agent 销毁"的交集。Windows 上 `prepareWorkspace` 起子进程改工作区 ACL 并写回执（`workspace-preparation.js:132-136,152` ✔）。 |
+| K | R3 | ✗ | 刻意与官方工具相遇：按名字隐藏官方 `pwsh`/`bash`/文件工具并以自己的实现替代（`official-tool-hiding.js:48` ✔，`OFFICIAL_REPLACEMENTS`），依赖别的插件登记的条目；`tools/change` 全局 prepend 监听（`publication/registrar.js:228` ✔）。 |
+| E | R4 | △ | 持久状态（保证不覆盖）：临时目录下的结果缓存与 spill；Windows 工作区 ACL 改动与备份回执；`selectedDefault` 由用户点按钮写入（`register.js:87` ✔），卸载时在仍指向 `ops-ptc` 的条件下被改回。未发现改 `process.env`/全局 fetch/`dns`。临时资源泄漏：模块级状态与启动清扫计时器（见 R1）。旧审计此格记"—"，这里补判 △。 |
+| T | C1 | △ | `opsSettings` 在其子 fiber 的唯一路径上 provide，但它是嵌套 inject 子 fiber 的条件 provide（等 `typert`、`subprocess`），根本身不提供。 |
+| D | C2 | ✗ | 启动分支看文件系统：`companionVersion({sweep:false})` 探测 `dsh-win-pwsh7` 是否装上，决定每个模式的有效配置（`lib/index.js:64,77` ✔）；`ops-ptc` 定义取决于能否在 profile 层找到宿主 app-boot；`process.platform` 决定是否挂 ACL 准备（`workspace-preparation.js:152` ✔）；宿主版本决定 apply 是否抛错（`host-floor.js:100-101` ✔）。前几项可算对固定环境合流，60 秒缓存与后台异步注册使结果也依赖时机。 |
+| V | C3 | ✗ | 卸载租约"仅当 `selectedDefault` 仍是 `ops-ptc` 才写回宿主默认"（`register.js:168-185` ✔），是读当前状态决定的逆；`configureResultCacheGc(undefined)` 是"设为空"而非恢复旧值。`tools.restrict` 按句柄撤销，与状态无关。较旧审计的 △ 退步。 |
+| D | C4 | ✓ | 启动时 `host.plugin` 出的子 fiber 未被直接 dispose；运行期直接 dispose 的是挂在 agent 上的 fiber（已计入 S3/R2）。 |
+| D | C5 | ✓ | 启动期未发现读取 `emit`/`waterfall`/`bail` 的结果。prepend 监听依赖监听器顺序，但属运行期。 |
+
+**结论**：M ✗（S3），B △，E ✗（R1、R2），K ✗，T △，D ✗（C2），V ✗。S3 有 ✗，**不在模型内**，一个点也不到达；越界的核心是 `internal/dispatch` 元层监听与 5 处挂在别人 agent 上下文上的子 fiber，客户端还会安装别的 bundle。本版的 #928 修复是有道理的产品修复，但在模型里重新引入了状态相关的逆。与旧审计相同：旧最高层"不在模型内"。
