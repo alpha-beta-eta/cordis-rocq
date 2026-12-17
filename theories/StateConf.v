@@ -416,17 +416,20 @@ Section StateConf.
   Qed.
 
   (** ** State confluence *)
-  Theorem state_confluence (γ0 γ1 γ2 : State) :
-    PInv γ0 -> NoSpawnInv Σ γ0 -> LRun K_eq_dec Σ prog γ0 γ1 -> LRun K_eq_dec Σ prog γ0 γ2 ->
+  (** Stated for any two final states with [PInv] whose control states agree
+      (the conclusion of [Confluence.control_confluence]); [state_confluence]
+      below is the case of two [LRun]s. *)
+  Theorem state_confluence_st (γ1 γ2 : State) :
+    PInv γ1 -> PInv γ2 ->
+    (forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)) ->
+    (forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
+       fcomp f1 = fcomp f2 /\ is_active Σ (life f1) = is_active Σ (life f2)) ->
+    (forall k, option_map owner (binds γ1 k) = option_map owner (binds γ2 k)) ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
     NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     forall k b1 b2, binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> bst b1 ≃ bst b2.
   Proof.
-    intros P0 NS0 R1 R2 Q1 Q2 NF1 NF2 k b1 b2 Hb1 Hb2.
-    pose proof (lrun_pinv γ0 γ1 P0 R1) as P1.
-    pose proof (lrun_pinv γ0 γ2 P0 R2) as P2.
-    destruct (control_confluence K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd NoSpawn Total γ0 γ1 γ2
-                (Build_CInv K_eq_dec Σ prog Kb γ0 (c0_t _ _ _ _ _ (s_c _ (p_s _ P0))) (c0_pi _ _ _ _ _ (s_c _ (p_s _ P0))) NS0) R1 R2 Q1 Q2 NF1 NF2) as (Hex & Hcomp & Hown).
+    intros P1 P2 Hex Hcomp Hown Q1 Q2 NF1 NF2 k b1 b2 Hb1 Hb2.
     assert (St : forall γ, PInv γ -> quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
     { intros γ P Q; pose proof (c0_t K_eq_dec Σ prog Kb γ (s_c _ (p_s _ P))) as T.
       exact (quiet_settled K_eq_dec Σ prog (Hwf Σ prog rank Rb Hrank Hbnd) γ
@@ -477,5 +480,19 @@ Section StateConf.
     pose proof (replay_det _ s01 x3 x2 X3 X2) as E32.
     transitivity s1; [exact E1|]; transitivity x1; [exact Ex1|]; transitivity x3; [exact E13|].
     transitivity x2; [exact E32|]; transitivity s2; symmetry; assumption.
+  Qed.
+
+  Theorem state_confluence (γ0 γ1 γ2 : State) :
+    PInv γ0 -> NoSpawnInv Σ γ0 -> LRun K_eq_dec Σ prog γ0 γ1 -> LRun K_eq_dec Σ prog γ0 γ2 ->
+    quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
+    NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    forall k b1 b2, binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> bst b1 ≃ bst b2.
+  Proof.
+    intros P0 NS0 R1 R2 Q1 Q2 NF1 NF2 k b1 b2 Hb1 Hb2.
+    pose proof (lrun_pinv γ0 γ1 P0 R1) as P1.
+    pose proof (lrun_pinv γ0 γ2 P0 R2) as P2.
+    destruct (control_confluence K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd NoSpawn Total γ0 γ1 γ2
+                (Build_CInv K_eq_dec Σ prog Kb γ0 (c0_t _ _ _ _ _ (s_c _ (p_s _ P0))) (c0_pi _ _ _ _ _ (s_c _ (p_s _ P0))) NS0) R1 R2 Q1 Q2 NF1 NF2) as (Hex & Hcomp & Hown).
+    exact (state_confluence_st γ1 γ2 P1 P2 Hex Hcomp Hown Q1 Q2 NF1 NF2 k b1 b2 Hb1 Hb2).
   Qed.
 End StateConf.

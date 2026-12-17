@@ -600,8 +600,12 @@ Section Confluence.
   Qed.
 
   (** ** Control confluence *)
-  Theorem control_confluence (γ0 γ1 γ2 : State) :
-    CInv γ0 -> LRun γ0 γ1 -> LRun γ0 γ2 ->
+  (** Stated for any two final states that keep [CInv] and stay [Static]
+      over [γ0], however they were reached; [control_confluence] below is the
+      case of two [LRun]s. Extensions whose executions are not [LRun]s use
+      this form ([Ext/Rewind.v]). *)
+  Theorem control_confluence_st (γ0 γ1 γ2 : State) :
+    CInv γ1 -> Static γ0 γ1 -> CInv γ2 -> Static γ0 γ2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
     NoFailed γ1 -> NoFailed γ2 ->
     (forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)) /\
@@ -609,9 +613,7 @@ Section Confluence.
        fcomp f1 = fcomp f2 /\ is_active (life f1) = is_active (life f2)) /\
     (forall k, option_map owner (binds γ1 k) = option_map owner (binds γ2 k)).
   Proof.
-    intros I0 R1 R2 Q1 Q2 NF1 NF2.
-    destruct (lrun_static γ0 γ1 I0 R1) as [C1 [T1 U1]].
-    destruct (lrun_static γ0 γ2 I0 R2) as [C2 [T2 U2]].
+    intros C1 [T1 U1] C2 [T2 U2] Q1 Q2 NF1 NF2.
     assert (St1 : settled Σ prog γ1).
     { apply (quiet_settled K_eq_dec Σ prog Hwf γ1);
         [exact (t_wf K_eq_dec Σ prog Kb γ1 (c_t _ C1)) | exact (t_inv2 K_eq_dec Σ prog Kb γ1 (c_t _ C1))
@@ -707,6 +709,21 @@ Section Confluence.
       + pose proof (proj1 (Own m1) eq_refl) as E; congruence.
       + pose proof (proj1 (Own m1) eq_refl) as E; congruence.
       + pose proof (proj2 (Own m2) eq_refl) as E; congruence.
+  Qed.
+
+  Theorem control_confluence (γ0 γ1 γ2 : State) :
+    CInv γ0 -> LRun γ0 γ1 -> LRun γ0 γ2 ->
+    quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
+    NoFailed γ1 -> NoFailed γ2 ->
+    (forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)) /\
+    (forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
+       fcomp f1 = fcomp f2 /\ is_active (life f1) = is_active (life f2)) /\
+    (forall k, option_map owner (binds γ1 k) = option_map owner (binds γ2 k)).
+  Proof.
+    intros I0 R1 R2 Q1 Q2 NF1 NF2.
+    destruct (lrun_static γ0 γ1 I0 R1) as [C1 T1].
+    destruct (lrun_static γ0 γ2 I0 R2) as [C2 T2].
+    exact (control_confluence_st γ0 γ1 γ2 C1 T1 C2 T2 Q1 Q2 NF1 NF2).
   Qed.
   (** ** A quiet state is always reached *)
   Theorem exists_quiet (γ : State) :
