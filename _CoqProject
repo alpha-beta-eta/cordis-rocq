@@ -117,6 +117,7 @@ theories/Ext/OptTermination.v
 theories/Ext/SubstOptional.v
 theories/Ext/Orchestrator.v
 theories/Ext/Reload.v
+theories/Ext/Persist.v
 theories/Ext/Supervisor.v
 theories/Ext/Emit.v
 theories/Ext/Reconcile.v
