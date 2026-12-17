@@ -1,6 +1,6 @@
 # 对用户的承诺
 
-本文按用户会做的事（装、卸、重启、升级、撞名、出错）列出演算能承诺什么。每条承诺写成一句话，附上撑着它的定理和限定。状态截至 2026-12-15。
+本文按用户会做的事（装、卸、重启、升级、撞名、出错）列出演算能承诺什么。每条承诺写成一句话，附上撑着它的定理和限定。状态截至 2026-12-17。
 
 读之前要知道三件事：
 
@@ -74,10 +74,12 @@
 | 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键，并且 U 的组件会做的操作满足 `WellBehaved`、`UniformInv`、`TokIrr`；恢复只讲 n 卸载后仍存在的情形；活性第 3 层要求这组与组外之间没有依赖边或 spawn 边，并对这组公平 | — |
 | 加载半途中依赖变了，这次加载的失败不记下来 | `errors/Superseded.sfail_current` | 扩展（errors/） | — |
 | 停下来时，留下的每个失败都是针对当前的依赖：依赖变了的失败已经清除并重试 | `errors/ViewFail.vquiet_current` | 扩展（失败按视图记录） | 失败的插件不随依赖恢复而重跑，路由从 1 条泄漏变成 0 条 |
+| 一个插件没在运行时，总说得出原因：一条沿着它声明的键、和本该提供这个键的插件走下去的链，终点是某个插件的失败（带错误种类，撞名记为 `EConflict`）、某个键没有任何装着的插件提供，或者某个运行着的插件没有提供它声明要提供的键 | `Explain.no_silent_failure`、`explain_sound`（推广 `Structured.blame_chain`，不再要求完整提供）；实例 `Examples/ExplainEx.why_b` | 落定状态；整张表有秩 | — |
+| 缺依赖而没运行的插件，依赖回来以后自己运行，不用重装：还是原来那个插件、原来的名字，是否运行只取决于现在装着哪些插件，与之前发生过什么无关 | `Explain.recover_auto`、`root_predict`、`root_stays`；实例 `Examples/ExplainEx.b_recovers` | 落定状态；用户插入、没有处置过的插件；它自己没有失败；`root_predict` 要整张表有秩 | — |
+| 核心里失败的插件不会自己重试，原因消失以后也不会，要用户或监督者重置它；errors/ 里因依赖而起的失败在依赖变化时清除并重试 | `Explain.failed_stays`；`errors/ViewFail.vquiet_current`；监督者 `Ext/Supervisor.v`、`Ext/Escalate.v` | 这一条是边界，不是保证 | hmr 在组件文件下次改动时重试 FAILED 的组件 |
 
 ## 没有承诺的
 
-- **不静默失败。** "系统不在想要的状态时，会说出原因"还没有成为一条性质。现有的零件有：落定时没运行的插件一定缺某个依赖（`inactive_missing`）；冲突一定落在某个插件的 `EConflict` 上；每个失败恰好是被拒的读取、程序失败、操作失败之一（`errors/AsyncKind.v`）。
 - **插件之间的隔离。** 一个插件不能篡改另一个插件或宿主，这不是生命周期的问题，不在范围内（[research/isolation.md](../research/isolation.md)）。
 - **插件市场、自更新、bundle。** 编排别的插件的插件，义务在 [EXTENSIONS.md](EXTENSIONS.md) 的编排者一节，没有对用户的承诺。
 - **快慢。** 一次改动后的步数只有粗的上界，由波及集里每个秩的插件个数决定，与其余插件无关（`ReachCost.reach_L3_bound`）；单个插件的步数不超过一个加载周期的步数（3Kb+4，Kb 是插件体的效应数上界）乘它的依赖变化次数加二，依赖变化又只来自它所依赖的键的提供者的步，加上它被撤掉的那一次（`ReachFiber.fiber_bound`、`fiber_pre`）；没有时间的界（[LOCALITY.md](LOCALITY.md) 的 L3）。
