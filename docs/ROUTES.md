@@ -9,7 +9,7 @@
 | 2 | 重构 Cordis 论文 | 进行中 | 笔记到 R7、三项扩展（含 E1f、E2a–E2d）、键的卫生、错误处理、贡献与分层；12-16 dsh0–dsh5 更新到 12-16 的结果，并按第二轮审查改正 |
 | 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多（12-14 加了重载保留状态、errors/ 下的可替换性与重启不留痕迹）；差异 c 的一部分已提为 cordis#358，其余建议未反馈 |
 | 4 | 插件审计 | 进行中 | 枚举与插桩都已做，另加静态扫描、线性一致性、预测；difftest 做到 T2（受控的完成时机与模型侧换序）；给插件作者提了 32 条 issue（12-09：修复关闭 21、不修关闭 6、开着无回复 5）；checker 有了基线与消融，负载下结论稳定；预印本中英初稿，checker 报告 12-10 重写英文稿并译成中文 |
-| 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时都有；15 个真实插件改写过，都在真实宿主上对照过；dsh-ops 按开关拆开，SES lockdown 试过（宿主不改代码不行）；只剩 Windows 真实宿主上的开关场景 |
+| 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时都有；15 个真实插件改写过，都在真实宿主上对照过；dsh-ops 按开关拆开，SES lockdown 试过（宿主不改代码不行）；原定的只剩 Windows 真实宿主上的开关场景；12-17 按 12-09 以后的形式化排了五项后续（EDSL.md 第 14 节） |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
 | 7 | Cordis 科普 | 进行中 | 先拆概念，再用 `manager/` 拼装；第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
 | 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
@@ -170,6 +170,12 @@
 - 12-08：dsh-ops 按模式开关拆开（EDSL.md 10.53）：先在真实宿主上量原插件，结构只由当前配置决定；它的开关标了 volatile 却每次整项重挂（Config 不是 Schemastery，loader 认不出标记，checker/FINDINGS.md）。改写每个模式一个包装，按自己那一节配置获取 consumer 资源、按规则 spawn 部件；真实宿主上改开关时根 fiber 不动，只重挂那个模式，工具与提示段每步与原插件相同。
 - 12-08：dsh 宿主与非 EDSL 插件在 SES lockdown 下（EDSL.md 10.54，真实宿主的线束加了 `HOST_NODE_ARGS`）：不改代码不行。loader 用 `with` 求值，要 `unsafe-eval`；`moderate` 下 axios、domino 踩 `constructor` 的 override mistake（dsh-im 与宿主的 dsh-tool-web 导入失败，agent 只剩 42 个工具），`severe` 下宿主的 dsh-tools 拒掉所有 schema。其余插件的加载与逐个重启照常。
 - 剩下的：本条原定的部分都做完了；Windows 真实宿主上的开关场景没有跑。
+- 12-17：对照 12-09 以后的形式化（P1–P4、前提的格与 `unified_clauses`、`summary_clean`、`checker/link/`）排了后续，按次序（EDSL.md 第 14 节）：
+  1. 契约证书：按格逐条核对插件义务在 EDSL 里的落点，分析器对每个插件输出满足的前提与得到的条款，`checker/link/` 接进 `check.sh`，让 EDSL 插件的 `CheckedIn` 真正建立；附 15 个改写前后的档位对照；
+  2. rt.js 改为耐心调度，让含 spawn 的 L4 与 Fresh 在 EDSL 运行时上成立（Cordis 做不到），用 checker 复现过的反例检验；
+  3. 持久数据进语言（按 P4：写入即更新、校验与迁移、校验不过退回旧版本），另做 EDSL 到 EDSL 的升级检查器（按 P1 的 `CompR` 与迁移，通过时只重查新行的前提）；先写设计文档；
+  4. `emit` 进对象语言（按 P3：只投递给 Active，离开 Active 时作废在途事件）；
+  5. 可选：诊断加上波及范围的静态预测。
 - 演算执行这个解释：被 rt.js 与抽取的 `step` 的逐步对拍取代，不再做。
 - 宿主语言用哪一个，原本看抽取路线。抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。
 

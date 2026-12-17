@@ -3093,3 +3093,31 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 | `reconfigure`(13.3) | `errors/theories/Reconfigure.v` | `reconfigure_outcome`、`reconfigure_agree`、`reconfigure_static`、`unfold_agree` | 选择性替换留下的组件是全部替换的一个排列,经 `Orchestrator.dynamic_agree_perm` 两者的终态在改名下一致,也与只插入新版本的冷启动一致(`chg`、`rep` 是任意参数,未变者 `rep c = c`,要 `NoFailed`;与世界的联系是建模约定);两个世界对程序可能问的请求回答相同时,展开得到同一个核心程序(用了函数外延),这是那个约定的根据 |
 
 不打算形式化的(理由见上文各条):反应的合流、所有者的正确性、原语的逆与宿主服务规格、agent 作用域上的载荷(dsh-ops 的覆盖已换成 `each`,10.49;挂的机制仍在载荷里)、`pluginConfig`、`seal`。
+
+## 14. 12-09 以后的形式化对语言的要求(2026-12-17)
+
+第 12、13 节写于 12-08 以前。此后形式化多了可替换性与迁移(P1)、无毛刺(P2)、事件投递(P3)、重载保留状态(P4)、
+波及范围(L1–L5)、前提的格与统一陈述 `Unified.unified_clauses`、`summary_clean`,以及链接期检查的原型 `checker/link/`
+(PROPERTIES.md、LEDGER.md、CONTRACT.md、EVENTS.md、RELOAD.md、LOCALITY.md)。语言一条都还没有接上。
+第 4 至 13 节原定的部分已经做完,只剩 Windows 真实宿主上的开关场景(ROUTES.md 第 5 条)。下面按"新定理能直接变成
+语言或运行时的什么"排列,先后即建议的次序。
+
+| # | 事项 | 依据 | 要做的 | 怎样算做完 |
+|---|---|---|---|---|
+| 1 | 契约证书:把 EDSL 插件放进前提的格 | LEDGER 第 6、7 节,`unified_clauses`,`OpenWorld.link_checked` | 按格逐条核对每条插件义务在 EDSL 里是按构造、分析器检查还是在载荷里(CONTRACT.md 只写了 S1、S2、L1、R1、R2、C1 按构造;C2–C5、R3、R4 没有逐条写);分析器对每个插件输出它满足的前提与因而得到的条款;`checker/link/` 接进 `check.sh` | 每个 EDSL 插件有一份证书,链接期的 `CheckedIn` 真正建立(LEDGER 第 7 节说真实插件没有);15 个改写各有一行"原插件在 PLUGIN-AUDIT2 的档位 → 改写的档位" |
+| 2 | rt.js 采用让 L4 与 Fresh 成立的调度 | `reach_L4_patient`、`fresh_begin_patient`、`fresh_done_patient`(含 spawn);按秩调度含 spawn 时失败(`ReachRank.v`);真实 Cordis 两者都不是(LOCALITY.md 3.2 节末) | rt.js 改为耐心调度;看适配层在 Cordis 上能强制到哪一步 | checker 在 Cordis 上复现过的两个 L4 反例与 Fresh 检查在 rt.js 上跑过,不再出现;适配层的结论写明 |
+| 3 | 持久数据进语言;升级检查 | RELOAD.md 的 R1–R4(`update_static`、`upgrade_valid`、`upgrade_rollback`);`Subst.v`、`SubstSkip.v`、`Migrate.migrate_midrun`、`SubstSummary.v` | 声明持久数据,带校验与迁移;写入即更新(即写即重载);校验不过退回旧版本;R3 的写法(启动时读、运行时写而不重启)写不出来。另做升级检查器:读新旧两份 `.ast`,判断逐行 `CompR`(同形状、跳过私有步、换表示),通过时只重查新行的前提 | 先写设计文档;实现后至少一个改写过的插件把载荷里的持久状态搬进新构造,升级检查器在 dsh-ops 等的 EDSL 版本之间跑过 |
+| 4 | `emit` 进对象语言 | `Events.v`(发出是一串反应,`RegBus`)、`retired_never_runs`;EVENTS.md 第 6、8 节 | `emit` 由语言给出,不再是载荷里的 `events` 发射器;rt.js 只投递给 Active 的处理器,离开 Active 时就作废在途事件 | 13.4 节"`events` 的发射器"一条改为有刻画;插件之间成环的事件仍然没有(反应不在合流内) |
+| 5 | (可选)诊断加上波及范围 | L1、L2 与 L3 的数值界(`Reach*.v`、`ReachCost.v`) | `Manager.why`/`explain` 之外,从 `.ast` 静态回答"改了 X 会重启谁、至多几次" | 对 dsh 的整张表给出预测,并在 rt.js 上对照 |
+
+几点说明:
+
+- **原插件到改写的等价仍然只能对照。** 原插件是 TS 代码,不在模型里,给不出 `ProgR`(PROPERTIES.md 1.7 节末)。
+  第 3 项的升级检查器管的是 EDSL 到 EDSL 的升级,不是改写本身。
+- **第 1 项也是对 LEDGER 第 7 节的回应。** 真实插件的清单来自 scan,`ProvOK`、`Bounded` 没有结论;EDSL 插件是唯一能把
+  `CheckedIn` 整个建立起来的地方。
+- **第 2 项只改我们自己的运行时。** L4 与 Fresh 的执行条件是调度条件,不是插件义务,所以 Cordis 做不到不影响定理;
+  rt.js 与适配层的调度归我们定。
+- **顺带要同步的文字。** 13.4 节的事件一条改指向第 4 项与 P3;13.3 节 `reconfigure` 一条可以引用 `subst_midrun`
+  (中途换表);"卸载后不留东西"的说法改引用 `summary_clean`、`summary_clean0`;第 9 节的表更新到本节。
+- **不做的。** TS 前端(另行决定);运行时抽取与前端到 `Prog` 的机械化的桥(随 ROUTES.md 第 8 条冻结)。
