@@ -1,6 +1,6 @@
 (** * Escalation: instances and a counterexample (companion to [Ext/Escalate.v])
 
-    Three computed executions under the OTP policy of [Escalate.v]:
+    Four computed cases under the OTP policy of [Escalate.v]:
 
     - [retries_invisible]: a root that always fails is retried once under a
       budget of 1 and twice under a budget of 2, and given up in both; the
@@ -19,7 +19,21 @@
       with no failed fiber: in one the checking plugin ran before the
       setter and stays Active, nothing is given up; in the other it failed,
       was retried, failed again and was given up. The survivors differ, so
-      the set of given-up roots, hence the end, depends on the schedule. *)
+      the set of given-up roots, hence the end, depends on the schedule.
+      The table fails the confluence tier's [HCom] ([schedule_not_HCom]).
+      The premise of [Escalate.otp_no_fail] is false for this table
+      ([otp_no_fail_premise_false]): a reachable state has a failed fiber,
+      although the run [runa] meets none.
+    - [gives_depend_on_schedule_conf]: the same under every confluence
+      premise of [Escalate.esc_agree] (a service with no operations, so
+      [Hwb], [HUI], [HTI], [HRI], [HCom] hold vacuously, and [Bounded],
+      rank and [Total] hold). Roots P (0) and Q (1) each spawn a child
+      providing key 0; a spawn conflict is decided first come first
+      served, so whichever child is spawned second makes its root fail on
+      every retry, and that root is given up: [[1]] in one schedule, [[0]]
+      in the other. So the given-up set is not determined under the
+      confluence tier, and the cause is a spawn conflict, not operations
+      that do not commute. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
@@ -436,4 +450,160 @@ Module Schedule.
     - eexists; split; [vm_compute; reflexivity|]; split; vm_compute; reflexivity.
     - intros n f H; destruct n as [|[|[|n]]]; vm_compute in H; try discriminate; injection H as <-; discriminate.
   Qed.
+
+  (** The table does not satisfy the confluence tier's [HCom]: [Set] then
+      [Check] fails, [Check] then [Set] does not. *)
+  Lemma schedule_not_HCom :
+    ~ (forall (k : nat) (a b : Op ΣC) (ta tb : nat),
+         CoPair ΣC prog k a b -> ta <> tb -> Commute (Σ := ΣC) a ta b tb).
+  Proof.
+    intros H.
+    assert (Cp : CoPair ΣC prog 0 CSet CCheck).
+    { exists 1, 2; split; [apply at_here|]; split; [apply at_here|]. intros k []. }
+    specialize (H 0 _ _ 0 1 Cp ltac:(discriminate) 0). cbn in H. exact H.
+  Qed.
+
+  (** The prefix of [Lb] up to B's first failure. *)
+  Definition Lfail : list (@Label nat) :=
+    [OInsert 0; OInsert 1; OInsert 2; LBegin 0; LStep 0; LStep 0;
+     LBegin 1; LStep 1; LStep 1; LBegin 2; LStep 2; LUnloaded 2].
+
+  Lemma schedule_reachable_failure :
+    exists γ, Reachable Nat.eq_dec ΣC prog γ /\ ~ NoFailed ΣC γ.
+  Proof.
+    exists (st Lfail); split.
+    - exists Lfail; unfold st.
+      destruct (run_labels Nat.eq_dec ΣC prog (@init nat ΣC nat) Lfail) eqn:E;
+        [reflexivity | vm_compute in E; discriminate].
+    - intros NF.
+      assert (H2 : exists f e, fibers ΣC (st Lfail) 2 = Some f /\ life ΣC f = Inactive ΣC (Some e)).
+      { destruct (fibers ΣC (st Lfail) 2) as [f|] eqn:E; [|vm_compute in E; discriminate].
+        exists f. pose proof E as E'. vm_compute in E'. injection E' as <-. eexists; split; [reflexivity|].
+        vm_compute; reflexivity. }
+      destruct H2 as (f & e & E & El); exact (NF 2 f e E El).
+  Qed.
+
+  (** The global premise of [otp_no_fail] is false for this table, though
+      [runa] meets no failure; [otp_acts_only_on_failure] is the local form. *)
+  Lemma otp_no_fail_premise_false :
+    ~ (forall γ0, Reachable Nat.eq_dec ΣC prog γ0 -> NoFailed ΣC γ0).
+  Proof.
+    intros H; destruct schedule_reachable_failure as (γ & R & NF); exact (NF (H γ R)).
+  Qed.
 End Schedule.
+
+(** ** 4. Under the confluence tier too: a spawn-conflict race
+
+    A service with no operations, so every confluence premise of
+    [esc_agree] holds ([HK], [Hrank], [Total], [Hwb], [HCom] below; [HUI],
+    [HTI], [HRI] likewise, [Op ΣT] being empty). Roots P (0) and Q (1)
+    each spawn a child providing key 0 (components 2 and 3). Whichever
+    child is spawned first stays; the other root fails with [EConflict] on
+    every retry and is given up once the budget is spent. Same user
+    inputs, same OTP policy, same budget. *)
+Module Race.
+  Definition prog (c : nat) : @Component nat ΣT nat :=
+    match c with
+    | 0 => mkComponent [] [] (PSpawn 2 PDone) []
+    | 1 => mkComponent [] [] (PSpawn 3 PDone) []
+    | _ => mkComponent [] [0] (PProvide 0 (tt : St ΣT) PDone) []
+    end.
+  Local Notation State := (@State nat ΣT nat).
+  Definition st (ls : list (@Label nat)) : State :=
+    match run_labels Nat.eq_dec ΣT prog (@init nat ΣT nat) ls with Some g => g | None => @init nat ΣT nat end.
+  Definition sv (c : nat) : nat := 0.
+  Definition chain (j : nat) : list nat := [0].
+  Local Notation pf := (otp_fix ΣT sv chain).
+  Local Notation pg := (otp_give ΣT sv chain).
+  Local Notation ERun := (ERun Nat.eq_dec ΣT prog pf pg).
+
+  Ltac lif l0 := lazymatch goal with |- ERun (st ?ls) _ _ _ _ _ _ =>
+    eapply er_life with (ℓ := l0) (γ1 := st (ls ++ [l0])); [islife | vm_compute; reflexivity | cbn [app]] end.
+  Ltac usr x0 l0 := lazymatch goal with |- ERun (st ?ls) _ _ _ _ _ _ =>
+    eapply er_user with (x := x0) (ℓ := l0) (γ1 := st (ls ++ [l0])); [reflexivity | vm_compute; reflexivity | cbn [app]] end.
+  Ltac rst n0 j0 := lazymatch goal with |- ERun (st ?ls) _ _ _ _ _ _ =>
+    eapply er_fix with (a := AReset n0) (j := j0) (γ1 := st (ls ++ [OReset n0]));
+      [apply fix_reset_b; vm_compute; reflexivity | vm_compute; lia | vm_compute; reflexivity | cbn [app]] end.
+  Ltac giv i0 r0 n0 := lazymatch goal with |- ERun (st ?ls) _ _ _ _ _ _ =>
+    eapply er_give with (i := i0) (n := r0) (γ1 := st (ls ++ [ODispose r0]));
+      [apply (give_b ΣT sv chain _ _ _ i0 r0 n0); vm_compute; reflexivity | vm_compute; reflexivity
+      | vm_compute; reflexivity | cbn [app]] end.
+
+  Definition user : list (@Input nat) := [IIns 0; IIns 1].
+  (** P spawns first; Q fails twice and is given up. *)
+  Definition La : list (@Label nat) :=
+    [OInsert 0; OInsert 1; LBegin 0; LStep 0; LStep 0; LBegin 2; LStep 2; LStep 2;
+     LBegin 1; LStep 1; LUnloaded 1; OReset 1; LBegin 1; LStep 1; LUnloaded 1; ODispose 1; LRemove 1].
+  (** Q spawns first; P fails twice and is given up. *)
+  Definition Lb : list (@Label nat) :=
+    [OInsert 0; OInsert 1; LBegin 1; LStep 1; LStep 1; LBegin 2; LStep 2; LStep 2;
+     LBegin 0; LStep 0; LUnloaded 0; OReset 0; LBegin 0; LStep 0; LUnloaded 0; ODispose 0; LRemove 0].
+  Definition loga := [EFix (AReset 1) 0; EGive 1].
+  Definition logb := [EFix (AReset 0) 0; EGive 0].
+
+  Lemma runa : ERun (st []) [] user (fun _ => 1) (st La) [0; 1] loga.
+  Proof.
+    usr (@IIns nat 0) (@OInsert nat 0); usr (@IIns nat 1) (@OInsert nat 1).
+    lif (@LBegin nat 0); lif (@LStep nat 0); lif (@LStep nat 0).
+    lif (@LBegin nat 2); lif (@LStep nat 2); lif (@LStep nat 2).
+    lif (@LBegin nat 1); lif (@LStep nat 1); lif (@LUnloaded nat 1).
+    rst 1 0; lif (@LBegin nat 1); lif (@LStep nat 1); lif (@LUnloaded nat 1).
+    giv 1 1 1; lif (@LRemove nat 1); exact (er_nil _ _ _ _ _ _ _ _).
+  Qed.
+
+  Lemma runb : ERun (st []) [] user (fun _ => 1) (st Lb) [0; 1] logb.
+  Proof.
+    usr (@IIns nat 0) (@OInsert nat 0); usr (@IIns nat 1) (@OInsert nat 1).
+    lif (@LBegin nat 1); lif (@LStep nat 1); lif (@LStep nat 1).
+    lif (@LBegin nat 2); lif (@LStep nat 2); lif (@LStep nat 2).
+    lif (@LBegin nat 0); lif (@LStep nat 0); lif (@LUnloaded nat 0).
+    rst 0 0; lif (@LBegin nat 0); lif (@LStep nat 0); lif (@LUnloaded nat 0).
+    giv 0 0 0; lif (@LRemove nat 0); exact (er_nil _ _ _ _ _ _ _ _).
+  Qed.
+
+  Lemma qa : quiet Nat.eq_dec ΣT prog (st La).
+  Proof. apply (quietb_ok Nat.eq_dec ΣT prog _ (erun_wf Nat.eq_dec ΣT prog pf pg _ _ _ _ _ runa)); vm_compute; reflexivity. Qed.
+  Lemma qb : quiet Nat.eq_dec ΣT prog (st Lb).
+  Proof. apply (quietb_ok Nat.eq_dec ΣT prog _ (erun_wf Nat.eq_dec ΣT prog pf pg _ _ _ _ _ runb)); vm_compute; reflexivity. Qed.
+  Lemma nfa : NoFailed ΣT (st La).
+  Proof. intros n f e H; destruct n as [|[|[|n]]]; vm_compute in H; try discriminate; injection H as <-; discriminate. Qed.
+  Lemma nfb : NoFailed ΣT (st Lb).
+  Proof. intros n f e H; destruct n as [|[|[|n]]]; vm_compute in H; try discriminate; injection H as <-; discriminate. Qed.
+
+  (** The confluence-tier premises of [esc_agree] hold for this table. *)
+  Lemma HK : forall c, Bounded ΣT 1 (body ΣT (prog c)).
+  Proof. intros [|[|c]]; cbn; repeat constructor. Qed.
+  Definition rank (c : nat) : nat := match c with 0 | 1 => 0 | _ => 1 end.
+  Lemma Hrank : forall c c', Above ΣT prog c c' -> rank c < rank c'.
+  Proof.
+    intros c c' [(k & _ & Hd)|[Hs|Hr]].
+    - destruct c' as [|[|c']]; cbn in Hd; contradiction.
+    - destruct c as [|[|c]]; cbn in Hs;
+        repeat match goal with H : SpawnIn _ _ _ |- _ => inversion H; clear H; subst end; cbn; lia.
+    - destruct c as [|[|c]]; cbn in Hr; contradiction.
+  Qed.
+  Lemma Total : forall c k, In k (provs ΣT (prog c)) -> AllDoneProv ΣT k (body ΣT (prog c)).
+  Proof. intros [|[|c]] k Hk; cbn in Hk; try contradiction. destruct Hk as [<-|[]]; repeat constructor. Qed.
+  Lemma Hwb : forall (a : Op ΣT) t, WellBehaved (Σ := ΣT) a t.
+  Proof. intros a; destruct a. Qed.
+  Lemma HCom : forall (k : nat) (a b : Op ΣT) (ta tb : nat), CoPair ΣT prog k a b -> ta <> tb -> Commute (Σ := ΣT) a ta b tb.
+  Proof. intros k a; destruct a. Qed.
+
+  (** Same user inputs, same policy, same budget, every confluence premise:
+      one schedule gives up Q, the other gives up P. *)
+  Theorem gives_depend_on_schedule_conf :
+    ERun (st []) [] user (fun _ => 1) (st La) [0; 1] loga /\
+    ERun (st []) [] user (fun _ => 1) (st Lb) [0; 1] logb /\
+    gives loga = [1] /\ gives logb = [0] /\
+    scomps (eff user loga) = [0] /\ scomps (eff user logb) = [1] /\
+    quiet Nat.eq_dec ΣT prog (st La) /\ quiet Nat.eq_dec ΣT prog (st Lb) /\
+    NoFailed ΣT (st La) /\ NoFailed ΣT (st Lb) /\
+    (exists f, fibers ΣT (st La) 2 = Some f /\ comp ΣT f = 2 /\ is_active ΣT (life ΣT f) = true) /\
+    (exists f, fibers ΣT (st Lb) 2 = Some f /\ comp ΣT f = 3 /\ is_active ΣT (life ΣT f) = true).
+  Proof.
+    split; [exact runa|]; split; [exact runb|].
+    do 4 (split; [reflexivity|]).
+    split; [exact qa|]; split; [exact qb|]; split; [exact nfa|]; split; [exact nfb|].
+    split; eexists; (split; [vm_compute; reflexivity|]); split; vm_compute; reflexivity.
+  Qed.
+End Race.

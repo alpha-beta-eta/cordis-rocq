@@ -26,6 +26,14 @@
     restart an ancestor fiber instead of the failed one (the upper node
     restarting the whole subtree, which retires and respawns its children);
     only when every node of the chain is exhausted is the root given up.
+    The policy is broader than OTP: in [otp_fix] the node that pays and the
+    level that is restarted are not tied (a child node with budget left may
+    pay for restarting the root, and an upper node may pay for resetting
+    only the failed child), whereas in OTP the node that pays is the one
+    whose subtree is restarted. Requiring the restarted fiber's component to
+    be supervised by the paying node ([sv (comp g) = j]) would match OTP.
+    The theorems on [ERun] hold for any policy; [child_escalates] uses the
+    combination that matches OTP.
 
     Results:
     - [erun_wf], [erun_live], [erun_recovery]: tiers 0–2 hold as they are,
@@ -40,9 +48,15 @@
       only the top-level decision to give up a root is visible;
       [esc_same_gives]: same user inputs and the same set of given-up roots
       suffice;
-    - [otp_no_fail]: under the OTP policy, from a reachable state, if no
-      reachable state has a failed fiber the supervisor takes no action, so
-      nothing is given up.
+    - [otp_acts_only_on_failure]: under the OTP policy the supervisor acts
+      only when a state the run passes through has a failed fiber; this
+      holds for any program and any run. [otp_no_fail] is the global form:
+      if no reachable state of the program has a failed fiber, the
+      supervisor takes no action. Its premise covers every input and every
+      schedule, not this run, so it is false as soon as the program can
+      fail at all, and then says nothing (on [EscalateEx.Schedule] it is
+      false although the run [runa] meets no failure:
+      [otp_no_fail_premise_false]).
 
     What decides the set of given-up roots: the failures. A root is given
     up when its fibers keep failing until the budgets of its chain run out.
@@ -53,9 +67,16 @@
     policy and the same budget, one schedule ends with nothing given up and
     the dependent Active, the other gives it up. The failure there comes
     from operations that do not commute, so the confluence tier's [HCom]
-    fails for that table; whether failures are schedule-independent under
-    the confluence tier is the question errors/ studies (failures as part of
-    the view), and is not proved for the core here. [EscalateEx.v] also
+    fails for that table ([schedule_not_HCom]). Under the confluence tier
+    the answer is still negative: [gives_depend_on_schedule_conf] satisfies
+    every confluence premise of [esc_agree] (a service with no operations),
+    and the given-up set is [[1]] in one schedule and [[0]] in the other.
+    The failure there is a spawn conflict, decided first come first served
+    ([load_step]'s [PSpawn] case fails with [EConflict]), and has nothing to
+    do with operations commuting. A positive result would have to exclude
+    spawn conflicts too (e.g. spawned components providing keys disjoint
+    from every component that may be present at the same time), which is
+    beyond the confluence tier. [EscalateEx.v] also
     gives non-vacuous instances of [esc_agree] (two executions retrying a
     failing root a different number of times and both giving it up) and of
     supervising a child (a failed child is reset, then escalated to a
@@ -526,7 +547,34 @@ Section Escalate.
       exact (HN _ _ (payer_in _ _ _ Hp)).
     Qed.
 
-    (** Without failures the supervisor never acts. *)
+    (** The supervisor acts only on failure, locally: if it acts at all, some
+        state the run passes through has a failed fiber. No reachability
+        from [init] and no premise on the program are needed. *)
+    Theorem otp_acts_only_on_failure (γ : State) rs user B γ' rs' log :
+      ORun γ rs user B γ' rs' log ->
+      log <> [] ->
+      exists ls γ0, run_labels K_eq_dec Σ prog γ ls = Some γ0 /\ ~ NoFailed Σ γ0.
+    Proof.
+      induction 1 as [γ rs B|γ rs user B ℓ γ1 γ2 rs2 log _ Hs _ IH
+                     |γ rs x user B ℓ γ1 γ2 rs2 log _ Hs _ IH
+                     |γ rs user B a j γ1 γ2 rs2 log Hp _ _ _ _
+                     |γ rs user B i n γ1 γ2 rs2 log Hp _ _ _ _]; intros Hne.
+      - congruence.
+      - destruct (IH Hne) as (ls & γ0 & H & NF); exists (ℓ :: ls), γ0; cbn [run_labels]; rewrite Hs; auto.
+      - destruct (IH Hne) as (ls & γ0 & H & NF); exists (ℓ :: ls), γ0; cbn [run_labels]; rewrite Hs; auto.
+      - destruct Hp as (m & f & (f0 & e & Hf0 & Hl) & _).
+        exists [], γ; split; [reflexivity|]; intros NF; exact (NF m f0 e Hf0 Hl).
+      - destruct Hp as (r & m & f & _ & (f0 & e & Hf0 & Hl) & _).
+        exists [], γ; split; [reflexivity|]; intros NF; exact (NF m f0 e Hf0 Hl).
+    Qed.
+
+    (** Without failures the supervisor never acts: the global form. Its
+        premise asks every reachable state of the program, under any input
+        and schedule, to have no failed fiber; it is false for any program
+        that can fail (for the table of [EscalateEx.Schedule]:
+        [otp_no_fail_premise_false]), and then the theorem says nothing even
+        about runs that meet no failure. [otp_acts_only_on_failure] is the
+        local form. *)
     Theorem otp_no_fail (γ : State) rs user B γ' rs' log ls :
       run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ ->
       (forall γ0, Reachable K_eq_dec Σ prog γ0 -> NoFailed Σ γ0) ->

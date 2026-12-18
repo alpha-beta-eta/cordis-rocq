@@ -36,16 +36,26 @@
       dependency coming back, [O-Restart]) keeps its component name and
       so the snapshot it was inserted with; re-reading the table takes an
       explicit [PReload p] (an update with the current snapshot).
-      Reading at insertion is reading at the first provide: an insertion
-      of a version whose keys some present fiber may provide is refused
+      Reading at insertion stands in for reading at the first provide
+      (C2's design) by an argument, not a theorem: an insertion of a
+      version whose keys some present fiber may provide is refused
       ([conflict]), so by the time it happens the previous provider has
-      left, and no write can come between the insertion and the version's
-      first provide but one entered as an input there.
+      left. But the model has no writer identity, and a [PWrite] to the
+      version's keys may be entered between [PIns c] and [c]'s first
+      provide; after such a write the two readings differ. They coincide
+      when no such write comes in between (as when writes come only from
+      the provider's own reactions, C2's convention, which the model does
+      not express).
     - [PUpg p c' τ] is the atomic [O-Upgrade]: if plugin [p] is live, the
       entries of [c']'s keys become [τ k (pt k)], and [p]'s root is
       disposed and [(c', snap pt' (pkeys c'))] inserted, under the same
       plugin index; if [c'] refuses the migrated snapshot, nothing at all
       happens, the table included. [PMig ks τ] is the migration alone.
+      "Atomic" means the decision is all or nothing; the execution is
+      not: an accepted [PUpg] compiles to [IDis j; IIns (c', ...)], exactly
+      as the decomposition does, so in the calculus there is still a
+      window in which neither version provides the keys (the new root's
+      insertion waits for the old fiber to leave).
 
     Inputs are translated ([pstep]) into the inputs of [Ext/Reload.v],
     whose compiler turns them into [Dynamic] inputs; the persistent table
@@ -54,7 +64,8 @@
 
     ** Statements
 
-    - Tiers 0 and 2, on Sₑ: [persist_wf], [persist_recovery] (the core's
+    - Tiers 0, 1 and 2, on Sₑ: [persist_wf], [persist_live],
+      [persist_recovery] (the core's
       recovery exactness, for the calculus state; the table is not part of
       it). Unloading, restarts, resets and insertions leave the table as
       it was ([table_keeps]); only writes and migrations change it.
@@ -62,19 +73,37 @@
       [PUpg p c' τ] has the same executions as [PDis p; PMig (pkeys c') τ;
       PIns c'] — the two compile to the same [Dynamic] inputs — and ends
       with the same table and the same survivors up to a permutation
-      ([upgrade_decompose]). They differ exactly when [c'] refuses the
+      ([upgrade_decompose]). This holds only with the upgrade as the last
+      input; it is not a congruence: the atomic upgrade keeps [c'] at
+      plugin index [p], the decomposition leaves [p] empty and gives [c'] a
+      fresh index, so a later input naming [p] ([PDis p], [PRestart p],
+      [PReload p], another [PUpg p ...]) acts differently on the two (a
+      later [PDis 0] distinguishes them: [PersistEx.upg_not_congruence];
+      with the index renamed they agree again: [upg_renamed]). Hayden's
+      theorem is about whole executions, so a full counterpart would need
+      that renaming. The two differ in a second way when [c'] refuses the
       migrated data: the atomic upgrade is a no-op ([upgrade_atomic_noop]),
       while the decomposition has already disposed of [p] and migrated the
       table ([decompose_rejected]).
     - GJB96 validity ([PValid]) as τ's obligation: with it, and an entry
       the old version accepts, the upgrade always takes effect
-      ([pupgrade_valid]).
+      ([pupgrade_valid]). That the current entry is accepted is a bare
+      premise on the current table: no obligation on writes ("writes keep
+      to the schema") is formalized, and the old version having accepted
+      its snapshot at insertion does not imply it, since a write can move
+      the entry out of what the version accepts
+      ([PersistEx.write_breaks_old_ok]).
     - Confluence with the table as input: a quiet, failure-free end agrees
       with a cold start of the survivors, each with the snapshot it read
       ([persist_static]); when every survivor read the final table
       ([Fresh]), with a cold start that reads the final table
-      ([persist_cold]); two histories whose survivors read the same table
-      and agree on the versions agree ([persist_agree]). A write after the
+      ([persist_cold]); two histories whose survivors are the same up to a
+      permutation (same versions with the same snapshots) agree
+      ([persist_agree_surv]): neither needs [Fresh] and their tables may
+      differ, only what the survivors read matters
+      ([PersistEx.stale_but_same]); in particular two histories whose
+      survivors read the same table and agree on the versions agree
+      ([persist_agree]). A write after the
       last read breaks [Fresh] ([ex_stale]): the end is then a start from
       the old data, which [Examples/WriteNoRestart.v] shows can differ, on
       states, from a start from the new.
@@ -220,8 +249,11 @@ Section Table.
   Lemma utab_app' (us xs : list UInput) : utab ok (us ++ xs) = fst (fst (fold_left (cstep ok) xs (cfold ok us))).
   Proof. unfold utab, cfold; rewrite fold_left_app; reflexivity. Qed.
 
-  (** Hayden's Theorem 1 for this encoding: an accepted [O-Upgrade] has
-      the executions of dispose, migrate, insert. *)
+  (** Hayden's Theorem 1 for this encoding: an accepted [O-Upgrade], as the
+      last input, has the executions of dispose, migrate, insert. Not a
+      congruence: the upgrade keeps plugin index [p], the decomposition
+      gives [c'] a fresh index, so later inputs naming [p] tell them apart
+      ([PersistEx.upg_not_congruence]). *)
   Theorem upgrade_decompose ins p j c d c' τ :
     entry (pcomp ins) p = Some (Some (j, c, d)) ->
     ok c' (snap (migrate (pkeys c') τ (ptab ins)) (pkeys c')) = true ->
@@ -241,7 +273,8 @@ Section Table.
     apply Permutation_map, pick_upd_perm; exact (nth_some_lt _ _ _ E).
   Qed.
 
-  (** The executions of the two are the same. *)
+  (** The executions of the two are the same (the upgrade being the last
+      input). *)
   Corollary upgrade_same_runs Kx (Σ : Service) (prog : C0 * D -> @Component Kx Σ (C0 * D))
       (Kx_eq_dec : forall x y : Kx, {x = y} + {x <> y}) ins p j c d c' τ γ rs :
     entry (pcomp ins) p = Some (Some (j, c, d)) ->
@@ -280,8 +313,9 @@ Section Table.
   Definition PValid (c c' : C0) (τ : K -> V -> V) : Prop :=
     forall pt, ok c (snap pt (pkeys c)) = true -> ok c' (snap (migrate (pkeys c') τ pt) (pkeys c')) = true.
 
-  (** With a valid τ, and entries the old version accepts (writes that
-      keep to its schema), an upgrade takes effect. *)
+  (** With a valid τ, and an entry the old version accepts, an upgrade
+      takes effect. The second premise is on the current table as it is;
+      nothing here says which writes preserve it. *)
   Corollary pupgrade_valid ins p j c d c' τ :
     entry (pcomp ins) p = Some (Some (j, c, d)) -> PValid c c' τ -> ok c (snap (ptab ins) (pkeys c)) = true ->
     ptab (ins ++ [PUpg p c' τ]) = migrate (pkeys c') τ (ptab ins) /\
@@ -369,8 +403,23 @@ Section Persist.
       AgreeL Σ (slab rs (pcompile ins)) (fun n => π (slab rss (map IIns (cold (ptab ins) (pversions ins))) n)) γ γs.
   Proof. intros F; rewrite <- (fresh_cold K_eq_dec pkeys ok pt0 ins F); exact (persist_static ins γ γs rs rss). Qed.
 
+  (** Two histories whose survivors (versions with the snapshots they
+      read) are the same up to a permutation agree. No [Fresh] and no equal
+      tables: the survivors may have read stale snapshots, and the tables
+      may differ. *)
+  Theorem persist_agree_surv ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
+    Permutation (psurvivors ins1) (psurvivors ins2) ->
+    DRun (pcompile ins1) γ1 rs1 -> DRun (pcompile ins2) γ2 rs2 ->
+    quiet γ1 -> quiet γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
+      AgreeL Σ (slab rs1 (pcompile ins1)) (fun n => π (slab rs2 (pcompile ins2) n)) γ1 γ2.
+  Proof.
+    exact (update_agree K_eq_dec Σ prog ok Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom (pcomp ins1) (pcomp ins2) γ1 γ2 rs1 rs2).
+  Qed.
+
   (** Two histories whose survivors read the same table and agree on the
-      versions, in any order, agree. *)
+      versions, in any order, agree: a special case of
+      [persist_agree_surv]. *)
   Theorem persist_agree ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
     Fresh ins1 -> Fresh ins2 -> Permutation (pversions ins1) (pversions ins2) ->
     (forall k, ptab ins1 k = ptab ins2 k) ->
@@ -380,8 +429,7 @@ Section Persist.
       AgreeL Σ (slab rs1 (pcompile ins1)) (fun n => π (slab rs2 (pcompile ins2) n)) γ1 γ2.
   Proof.
     intros F1 F2 Pm Et.
-    apply (update_agree K_eq_dec Σ prog ok Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom (pcomp ins1) (pcomp ins2)).
-    change (Permutation (psurvivors ins1) (psurvivors ins2)).
+    apply persist_agree_surv.
     rewrite (fresh_cold K_eq_dec pkeys ok pt0 ins1 F1), (fresh_cold K_eq_dec pkeys ok pt0 ins2 F2).
     unfold cold; rewrite (map_ext (fun c => (c, snap (ptab ins1) (pkeys c))) (fun c => (c, snap (ptab ins2) (pkeys c))))
       by (intros c; rewrite (snap_ext _ _ _ Et); reflexivity).
@@ -402,6 +450,14 @@ Section Tiers.
   Theorem persist_wf ins (γ : State) rs :
     Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (pcompile ins) γ rs -> WF K_eq_dec Σ prog γ.
   Proof. exact (reload_wf K_eq_dec Σ prog ok (pcomp K_eq_dec pkeys ok pt0 ins) γ rs). Qed.
+
+  (** Tier 1: after the last input, lifecycle steps terminate, and a state
+      where none applies is settled ([orch_live] on the compiled inputs). *)
+  Theorem persist_live Kb rank Rb ins (γ : State) rs :
+    Obligations Σ prog Kb rank Rb ->
+    Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (pcompile ins) γ rs ->
+    NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
+  Proof. exact (orch_live K_eq_dec Σ prog Kb rank Rb (pcompile ins) γ rs). Qed.
 
   (** Tier 2 on Sₑ: a fiber that is not installed left no trace in the
       calculus state; the persistent table is not part of it, and
@@ -475,5 +531,45 @@ Module PersistEx.
       intros F; inversion F as [|x l Hx _ Ex]; discriminate Hx.
     - unfold Fresh; change (psurvivors [PIns 0; PWrite 0 S; PReload 0]) with [(0, [(0, 1)])].
       repeat constructor.
+  Qed.
+
+  (** [upgrade_decompose] is not a congruence: the atomic upgrade keeps
+      plugin index 0, the decomposition gives version 2 the fresh index 1,
+      so a later [PDis 0] disposes of the new version in one and of nothing
+      in the other. *)
+  Example upg_not_congruence :
+    pcompile [PIns 0; PUpg 0 2 (fun _ v => v); PDis 0] =
+      [IIns (0, [(0, 0)]); IDis 0; IIns (2, [(0, 0)]); IDis 1] /\
+    pcompile [PIns 0; PDis 0; PMig [0] (fun _ v => v); PIns 2; PDis 0] =
+      [IIns (0, [(0, 0)]); IDis 0; IIns (2, [(0, 0)])] /\
+    psurvivors [PIns 0; PUpg 0 2 (fun _ v => v); PDis 0] = [] /\
+    psurvivors [PIns 0; PDis 0; PMig [0] (fun _ v => v); PIns 2; PDis 0] = [(2, [(0, 0)])].
+  Proof. repeat split; reflexivity. Qed.
+
+  (** With the later input renamed to the fresh index, the two agree again. *)
+  Example upg_renamed :
+    pcompile [PIns 0; PDis 0; PMig [0] (fun _ v => v); PIns 2; PDis 1] =
+      [IIns (0, [(0, 0)]); IDis 0; IIns (2, [(0, 0)]); IDis 1].
+  Proof. reflexivity. Qed.
+
+  (** [pupgrade_valid]'s premise that the old version accepts the current
+      entry is not implied by its having accepted its snapshot: version 1
+      accepted 0, a write moved the entry to 200. *)
+  Example write_breaks_old_ok :
+    okx 1 (snap (fun _ => 0) [0]) = true /\
+    okx 1 (snap (ptab [PIns 1; PWrite 0 (fun v => v + 200)]) (pk 1)) = false.
+  Proof. split; reflexivity. Qed.
+
+  (** Two histories with different final tables, neither [Fresh], whose
+      survivors read the same snapshot: [persist_agree_surv] applies to
+      them, [persist_agree] does not. *)
+  Example stale_but_same :
+    psurvivors [PIns 0; PWrite 0 S] = psurvivors [PIns 0; PWrite 0 (fun v => v + 2)] /\
+    ptab [PIns 0; PWrite 0 S] 0 <> ptab [PIns 0; PWrite 0 (fun v => v + 2)] 0 /\
+    ~ Fresh Nat.eq_dec pk okx t0 [PIns 0; PWrite 0 S] /\
+    ~ Fresh Nat.eq_dec pk okx t0 [PIns 0; PWrite 0 (fun v => v + 2)].
+  Proof.
+    split; [reflexivity|]; split; [cbv; discriminate|]; split;
+      unfold Fresh; vm_compute; intros F; inversion F as [|x l Hx _ Ex]; discriminate Hx.
   Qed.
 End PersistEx.
