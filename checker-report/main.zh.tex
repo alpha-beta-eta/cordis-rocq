@@ -79,7 +79,7 @@
   热门 DeepSeek Harness 插件的生命周期见证与上游反馈\par}
   {\color{LightRule}\rule{\linewidth}{0.6pt}}\\[0.8em]
   {\large [作者待定]}\\[0.25em]
-  {\small\color{SlateGray} 预印本 \quad $\cdot$ \quad 2026 年 12 月 9 日}
+  {\small\color{SlateGray} 预印本 \quad $\cdot$ \quad 2026 年 12 月 18 日}
 \end{center}
 \vspace{0.3em}
 
@@ -89,9 +89,9 @@ Cordis 是一个 JavaScript 插件运行时，面向运行中不断扩展的应�
 
 Cordis 设计时就考虑了四条保证：插件不会在已经不在的服务上运行；加载和卸载总会结束；停用一个插件之后，宿主就像从没装过它一样；最终结果不依赖插件的安装次序，也不依赖服务出现的先后。Cordis 的论文陈述了这些性质，我们在 Rocq 中证明了它们，前提是插件遵守一组明确的条件。真实用户要享受这些保证，需要两件事成立：真实的 Cordis 和它的宿主与模型的行为一致；社区插件遵守模型的规则。
 
-为了查明事实是否如此，我们做了 \code{cordis-check}。它在 dsh 自带的那份 Cordis 上运行未经修改的 npm 插件，宿主服务换成会记录的替身，让每个插件走一遍短的生命周期序列 (卸载与重载、启动中途失败、服务晚到或重启、两种安装次序)，并把每条保证变成一个比较两次观察到的宿主状态的检查。它报告的每个违反都有一个具体的、可重放的序列作为依据。在下载量最高的 26 个 dsh 插件上，它报告了 50 个这样的序列，归结为 \textbf{15 个插件中的 22 个独立缺陷}；22 个我们都在未修改的 dsh 宿主上复现了，其中两个的后果与 checker 的预测不同。对 \textbf{63 个热门包}的源码审计发现，其中 40 个用了模型完全不覆盖的机制。
+为了查明事实是否如此，我们做了 \code{cordis-check}。它在 dsh 自带的那份 Cordis 上运行未经修改的 npm 插件，宿主服务换成会记录的替身，让每个插件走一遍短的生命周期序列 (卸载与重载、启动中途失败、服务晚到或重启、两种安装次序)，并把每条保证变成一个比较两次观察到的宿主状态的检查。它报告的每个违反都有一个具体的、可重放的序列作为依据。在下载量最高的 26 个 dsh 插件上，它报告了 50 个这样的序列，归结为 \textbf{15 个插件中的 22 个独立缺陷}；22 个我们都在未修改的 dsh 宿主上复现了，其中两个的后果与 checker 的预测不同。对 \textbf{65 个热门包}的源码审计发现，其中 41 个用了模型完全不覆盖的机制。
 
-根据这些结果，我们向 \textbf{22 个插件仓库提交了 32 条 issue}；到 2026 年 12 月 9 日，维护者已修复 \textbf{21 条}。一组受控的消融实验表明，普通的安装加卸载测试只能找到 22 个缺陷中的 9 个；在它之上加故障注入代价最小，能再找到 7 个。只改 dsh 宿主的一个文件，就能消除我们发现的所有路由泄漏，不必改动任何插件。
+根据这些结果，我们向 \textbf{22 个插件仓库提交了 32 条 issue}；到 2026 年 12 月 18 日，已有 \textbf{24 条}修复或解决并关闭。一组受控的消融实验表明，普通的安装加卸载测试只能找到 22 个缺陷中的 9 个；在它之上加故障注入代价最小，能再找到 7 个。只改 dsh 宿主的一个文件，就能消除我们发现的所有路由泄漏，不必改动任何插件。
 
 \vspace{0.35em}
 \noindent\textbf{关键词：}插件生命周期，热重载，Cordis，基于模型的检查，DeepSeek Harness。
@@ -112,7 +112,7 @@ Cordis 的作者施亦凡与 Zhang、Cui 在 2026 年的论文~\cite{shi2026para
 \end{itemize}
 在 \code{cordis-rocq}~\cite{cordisrocq} 中，我们在 Rocq 里把 Cordis 的一个生命周期演算机械化，并证明了全部四条。在此过程中，我们重新陈述了每条性质所需的条件，并把它们拆成插件各自的义务，例如“启动时做的每个副作用都登记在插件自己的 fiber 上”。因此，只要插件满足这些义务，这些性质在模型中就成立。
 
-真实的 Cordis 和它社区里的插件是否真的兑现了这些性质，是另一个问题。证明对两种情况无话可说：宿主接口交出清理函数却不登记；插件把状态放在 \code{globalThis} 上。本文要问的是，真实部署离模型有多远，以及为什么。第~\ref{sec:background}~节说明 Cordis 插件如何组合，详细讲 \code{dsh-windows-mcp} 这个例子，并列出每条性质对插件的要求。第~\ref{sec:checker}~节介绍 \code{cordis-check}：它如何把每条性质变成可观察的检查，以及从一个已发布的包到一条上游 issue 的工作流程 (图~\ref{fig:workflow})。第~\ref{sec:results}~节报告它在 26 个热门插件上的发现、对 63 个包的更大范围审计，以及一个验证主要根因的宿主侧改动。第~\ref{sec:issues}~节报告我们把缺陷提交到上游之后的结果。第~\ref{sec:discussion}~节给出我们对需要改变什么、按什么次序改变的看法。
+真实的 Cordis 和它社区里的插件是否真的兑现了这些性质，是另一个问题。证明对两种情况无话可说：宿主接口交出清理函数却不登记；插件把状态放在 \code{globalThis} 上。本文要问的是，真实部署离模型有多远，以及为什么。第~\ref{sec:background}~节说明 Cordis 插件如何组合，详细讲 \code{dsh-windows-mcp} 这个例子，并列出每条性质对插件的要求。第~\ref{sec:checker}~节介绍 \code{cordis-check}：它如何把每条性质变成可观察的检查，以及从一个已发布的包到一条上游 issue 的工作流程 (图~\ref{fig:workflow})。第~\ref{sec:results}~节报告它在 26 个热门插件上的发现、对 65 个包的更大范围审计，以及一个验证主要根因的宿主侧改动。第~\ref{sec:issues}~节报告我们把缺陷提交到上游之后的结果。第~\ref{sec:discussion}~节给出我们对需要改变什么、按什么次序改变的看法。
 
 \section{背景}
 \label{sec:background}
@@ -410,10 +410,10 @@ for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
   \item \emph{吞掉名字冲突 (R3、S2)。}捕获重复路由或重复服务的错误然后照常继续，会把用户的请求交给另一个插件 (\code{dsh-free-search})，或者让一个服务无人提供 (\code{dshRemote})。
 \end{enumerate}
 
-\subsection{基准之外：63 个包}
+\subsection{基准之外：65 个包}
 \label{sec:audit}
 
-在检查 26 个基准插件的那两轮里，我们也阅读源码审计了它们。由于下载量会被频繁发版和镜像刷新抬高，第三轮 (2026-12-06) 按四个流行度来源对包排名，新增了 37 个包 (14 个独立插件和 \code{@linxin666/dsh-web-all} 一族的 23 个包)。三轮合计审计了 \textbf{63 个包} (图~\ref{fig:overview}a)。这项审计衡量的是模型覆盖了生态的多少，而不是存在多少缺陷：\textbf{63 个中有 40 个}用了模型之外的机制，例如对 Cordis 内部或全局函数的猴补。其余 23 个包所满足条件对应的最强性质，是合流性的有 6 个，恢复性 7 个，活性 10 个。
+在检查 26 个基准插件的那两轮里，我们也阅读源码审计了它们。由于下载量会被频繁发版和镜像刷新抬高，第三轮 (2026-12-06) 按四个流行度来源对包排名，新增了 37 个包 (14 个独立插件和 \code{@linxin666/dsh-web-all} 一族的 23 个包)，共 63 个包。2026-12-17，我们对本地全部包的最新版本做了复审，按各条性质各自的条件分别判定 (恢复不再以活性的终止条件为前提)，并补入两个包 (\code{@michengai/dsh-codex-ui}，以及早先被排除、核对包内容后确认为 Cordis 插件的 \code{cc-safety-net})，合计审计了 \textbf{65 个包} (图~\ref{fig:overview}a)。这项审计衡量的是模型覆盖了生态的多少，而不是存在多少缺陷：\textbf{65 个中有 41 个} (其中编排者 13 个) 用了模型之外的机制，例如对 Cordis 内部或全局函数的猴补。其余 24 个包中，满足合流条件的有 9 个，同时满足活性与恢复条件的有 4 个，只满足活性条件的有 11 个 (没有只满足恢复而不满足活性的包)。
 
 第三轮新增的 37 个包没有用 checker 跑。我们改为在真实宿主上 (dsh \code{0.2.2-rc.5} 和 \code{0.2.3-alpha.4}) 有针对性地运行，确认对这些包的源码审计的主要发现：
 \begin{itemize}[nosep,leftmargin=1.5em]
@@ -438,7 +438,7 @@ for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
   ylabel={包数},
   symbolic x coords={R1--2, R3, Total},
   xtick=data,
-  xticklabels={第 1--2 轮\\(26), 第 3 轮\\(37), 合计\\(63)},
+  xticklabels={第 1--2 轮\\(26), 第 3 轮及复审\\(39), 合计\\(65)},
   xticklabel style={align=center,font=\scriptsize},
   yticklabel style={font=\scriptsize},
   ylabel style={font=\footnotesize},
@@ -447,14 +447,14 @@ for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
   title style={font=\small\bfseries,yshift=28pt},
   title={(a) 审计：模型覆盖面},
 ]
-\addplot+[fill=AccentGreen, draw=white] coordinates {(R1--2,0) (R3,6) (Total,6)};
-\addplot+[fill=MidnightBlue, draw=white] coordinates {(R1--2,5) (R3,2) (Total,7)};
-\addplot+[fill=AccentAmber, draw=white] coordinates {(R1--2,7) (R3,3) (Total,10)};
-\addplot+[fill=AccentRed!80, draw=white] coordinates {(R1--2,14) (R3,26) (Total,40)};
-\legend{最强：合流性, 最强：恢复性, 最强：活性, 模型之外}
+\addplot+[fill=AccentGreen, draw=white] coordinates {(R1--2,2) (R3,7) (Total,9)};
+\addplot+[fill=MidnightBlue, draw=white] coordinates {(R1--2,3) (R3,1) (Total,4)};
+\addplot+[fill=AccentAmber, draw=white] coordinates {(R1--2,7) (R3,4) (Total,11)};
+\addplot+[fill=AccentRed!80, draw=white] coordinates {(R1--2,14) (R3,27) (Total,41)};
+\legend{合流, 活性 + 恢复, 活性, 模型之外}
 \node[font=\scriptsize\bfseries] at (axis cs:R1--2,30) {26};
-\node[font=\scriptsize\bfseries] at (axis cs:R3,41) {37};
-\node[font=\scriptsize\bfseries] at (axis cs:Total,67) {63};
+\node[font=\scriptsize\bfseries] at (axis cs:R3,43) {39};
+\node[font=\scriptsize\bfseries] at (axis cs:Total,69) {65};
 \end{axis}
 
 \begin{axis}[
@@ -474,18 +474,18 @@ for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
   axis x line*=bottom, axis y line*=left,
   legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none,column sep=5pt},
   title style={font=\small\bfseries,yshift=28pt},
-  title={(b) 上游 issue (截至 12 月 9 日)},
+  title={(b) 上游 issue (截至 12 月 18 日)},
 ]
-\addplot+[fill=AccentGreen, draw=white] coordinates {(W1,8) (W2,13) (All,21)};
+\addplot+[fill=AccentGreen, draw=white] coordinates {(W1,8) (W2,16) (All,24)};
 \addplot+[fill=SlateGray!55, draw=white] coordinates {(W1,0) (W2,6) (All,6)};
-\addplot+[fill=AccentAmber, draw=white] coordinates {(W1,1) (W2,4) (All,5)};
-\legend{已修复并关闭, 不修复 / 机器人关闭, 开着 (无回复)}
+\addplot+[fill=AccentAmber, draw=white] coordinates {(W1,1) (W2,1) (All,2)};
+\legend{已修复或解决, 不修复 / 机器人关闭, 开着 (无回复)}
 \node[font=\scriptsize\bfseries] at (axis cs:W1,11.5) {8/9};
-\node[font=\scriptsize\bfseries] at (axis cs:W2,25.5) {13/23};
-\node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {21/32};
+\node[font=\scriptsize\bfseries] at (axis cs:W2,25.5) {16/23};
+\node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {24/32};
 \end{axis}
 \end{tikzpicture}
-\caption{(a)~每个被审计的包所满足条件对应的最强性质 (63 个包)，或在模型之外。这衡量的是模型与生态的契合程度。(b)~截至 2026 年 12 月 9 日，向 22 个仓库提交的 32 条 issue 的结果。}
+\caption{(a)~65 个被审计的包 (2026-12-17 复审) 各自满足的最高性质组合，或在模型之外。“第 3 轮及复审”含第 3 轮新增的 37 个包与复审补入的 2 个包。(b)~截至 2026 年 12 月 18 日，向 22 个仓库提交的 32 条 issue 的结果。}
 \label{fig:overview}
 \end{figure}
 
@@ -526,19 +526,19 @@ checker：进程级状态、读一次服务、\code{dsh-ops} 的段序号、\cod
 \section{上游 issue 与维护者的反馈}
 \label{sec:issues}
 
-我们分两批向 \textbf{22 个插件仓库提交了 32 条 issue} (11 月 26--28 日 9 条，12 月 6 日 23 条)；其中 25 条在真实宿主上复现过，7 条来自阅读源码。每条报告描述用户可能遇到的一个具体问题，给出复现步骤，不用形式模型的术语。我们没有提交风格问题和纯属设计层面的偏离模型之处。提交第二批之前，我们把每个候选与最新版和默认分支重新核对，去掉了已修复、重复或被证伪的。截至 \textbf{2026 年 12 月 9 日}，\textbf{21 条已修复并关闭}，6 条未修复即关闭，5 条没有回复 (表~\ref{tab:feedback}；完整列表见附录~\ref{app:issues})。六条未修复即关闭的 issue 中，有四条是机器人关的，因为我们没有用仓库的 issue 表单。Cordis 本身有两条 issue 涉及模型对运行时所作假设的那部分行为：\href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (异步效应清理中的竞态，由他人提交) 已于 12 月 6 日关闭，\href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (在提供者卸载期间重新插入它) 仍开着。
+我们分两批向 \textbf{22 个插件仓库提交了 32 条 issue} (11 月 26--28 日 9 条，12 月 6 日 23 条)；其中 25 条在真实宿主上复现过，7 条来自阅读源码。每条报告描述用户可能遇到的一个具体问题，给出复现步骤，不用形式模型的术语。我们没有提交风格问题和纯属设计层面的偏离模型之处。提交第二批之前，我们把每个候选与最新版和默认分支重新核对，去掉了已修复、重复或被证伪的。截至 \textbf{2026 年 12 月 18 日}，\textbf{24 条已修复或解决并关闭} (23 条在目标仓库中直接修复，另 1 条互链的撞名 issue 在对方包改名后复测关闭)，6 条未修复即关闭，2 条没有回复 (表~\ref{tab:feedback}；完整列表见附录~\ref{app:issues})。六条未修复即关闭的 issue 中，有四条是机器人关的，因为我们没有用仓库的 issue 表单。Cordis 本身有两条 issue 涉及模型对运行时所作假设的那部分行为：\href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (异步效应清理中的竞态，由他人提交) 已于 12 月 6 日关闭，\href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (在提供者卸载期间重新插入它) 仍开着。
 
 \begin{table}[t]
 \centering\small
-\caption{截至 2026 年 12 月 9 日，向 22 个插件仓库提交的 32 条 issue 的结果。}
+\caption{截至 2026 年 12 月 18 日，向 22 个插件仓库提交的 32 条 issue 的结果。}
 \label{tab:feedback}
 \begin{tabularx}{0.88\textwidth}{@{}Lrrr@{}}
 \toprule
 结果 & 第 1 批 (11 月 26--28 日) & 第 2 批 (12 月 6 日) & 合计 \\
 \midrule
-已修复并关闭 & 8 & 13 & 21 \\
+已修复或解决并关闭 (23 条直接修复，1 条因对方改名解决) & 8 & 16 & 24 \\
 未修复即关闭 (\code{not\_planned}，其中 4 条由机器人关闭) & 0 & 6 & 6 \\
-开着，无回复 & 1 & 4 & 5 \\
+开着，无回复 & 1 & 1 & 2 \\
 \midrule
 \textbf{提交总数} & \textbf{9} & \textbf{23} & \textbf{32} \\
 \bottomrule
@@ -555,11 +555,11 @@ checker：进程级状态、读一次服务、\code{dsh-ops} 的段序号、\cod
 \section{讨论：缩小差距}
 \label{sec:discussion}
 
-Cordis 所追求的性质在模型中成立，而真实部署离它们还很远。最热门的 26 个插件中，15 个至少有一个可复现的缺陷；63 个被审计的包中有 40 个在模型覆盖范围之外。大多数缺陷来自三种寻常的写法，普通的安装加卸载测试大多发现不了。这 22 个缺陷指向三个可以缩小差距的地方，下面按各自能消除的缺陷数排列。
+Cordis 所追求的性质在模型中成立，而真实部署离它们还很远。最热门的 26 个插件中，15 个至少有一个可复现的缺陷；65 个被审计的包中有 41 个在模型覆盖范围之外。大多数缺陷来自三种寻常的写法，普通的安装加卸载测试大多发现不了。这 22 个缺陷指向三个可以缩小差距的地方，下面按各自能消除的缺陷数排列。
 
 \begin{enumerate}[leftmargin=1.5em]
   \item \textbf{dsh 宿主。}让 \code{webServer} 把清理函数登记在调用者的 fiber 上，不改任何插件，就消除了 22 个缺陷中的 8 个，也就是全部路由泄漏 (第~\ref{sec:hostchange}~节)。这对还没写出来的插件同样有效，也消除了最显眼的后果：插件装不回去。\code{settings.configure} 也是同样的裸接口。宿主还需要决定如何处理名字冲突，是显式地回应 409，还是按优先级选出赢家，而不是抛出错误、让插件捕获之后置之不理。
-  \item \textbf{插件作者。}其余 14 个缺陷是插件内部做出的决定：进程级状态、启动时读一次的服务、阻止再次运行 \code{apply} 的保护、吞掉的冲突。宿主怎么改都修不了这些。我们的 issue 有三分之二在一周内得到修复，通常只是小改动，可见作者一旦知道，这套纪律并不难遵守。lint 规则和 owned 包装~\cite{cordislint}，加上在 CI 里运行的 checker，就能在发布之前抓住其中的大部分。
+  \item \textbf{插件作者。}其余 14 个缺陷是插件内部做出的决定：进程级状态、启动时读一次的服务、阻止再次运行 \code{apply} 的保护、吞掉的冲突。宿主怎么改都修不了这些。我们的 issue 有四分之三 (32 条中的 24 条) 在约一周内得到解决，通常只是小改动，可见作者一旦知道，这套纪律并不难遵守。lint 规则和 owned 包装~\cite{cordislint}，加上在 CI 里运行的 checker，就能在发布之前抓住其中的大部分。
   \item \textbf{Cordis。}Cordis 只在第二个提供者运行时调用 \code{provide} 时才发现服务名冲突，也从不报告依赖环；模型在插入插件时就拒绝这两者。在插入时拒绝它们，能把 \code{dshRemote} 那一对，以及卡在 \code{PENDING} 的插件，变成用户看得见的错误。这只涉及我们的一个缺陷，但保护的是每一个建立在 Cordis 之上的宿主，而不只是 dsh。
 \end{enumerate}
 
@@ -577,7 +577,7 @@ Cordis 所追求的性质在模型中成立，而真实部署离它们还很远�
 Cordis 承诺插件可以来去而不留痕迹，在模型中这一承诺是一条定理。在今天的 dsh 生态中，它还不是事实，而且差距的很大一部分是结构性的，不只是插件写得粗心：宿主接口让规则很容易被打破，运行时接受模型所禁止的冲突，模型又没有描述真实宿主的行为。在宿主和运行时改变之前，用户所依赖的保证取决于每个插件作者能否把清理做对。
 
 \paragraph{制品获取。}
-checker、全部 50 个见证、宿主改动脚本 (\code{checker/real/contrib-host.mjs})、真实宿主场景 (\code{checker/real/})、63 个包的审计 (\code{docs/audit/PLUGIN-AUDIT.md}) 和 issue 台账 (\code{docs/audit/issues/}) 都在 \code{cordis-rocq}~\cite{cordisrocq} 中。见证用 \code{sh check.sh replay witnesses/<name>.json} 重放。
+checker、全部 50 个见证、宿主改动脚本 (\code{checker/real/contrib-host.mjs})、真实宿主场景 (\code{checker/real/})、65 个包的审计 (\code{docs/audit/PLUGIN-AUDIT.md}) 和 issue 台账 (\code{docs/audit/issues/}) 都在 \code{cordis-rocq}~\cite{cordisrocq} 中。见证用 \code{sh check.sh replay witnesses/<name>.json} 重放。
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -626,10 +626,10 @@ dsh-mobile-plugin & C & 重启后多一个 fiber (时有时无，桩伪象) & 2 
 }
 
 \clearpage
-\section{全部 32 条已提交的 issue (状态截至 2026-12-09)}
+\section{全部 32 条已提交的 issue (状态截至 2026-12-18)}
 \label{app:issues}
 
-状态于 2026-12-09 用 \code{gh} 读取，记录在 \code{docs/audit/issues/README.md}。“复现”：\ok\ 提交前在未修改的 dsh 宿主上复现过；\no\ 只靠阅读源码发现。修复摘要来自维护者的回复、关闭 issue 的提交或 PR 的说明。
+状态于 2026-12-18 用 \code{gh} 读取 (台账见 \code{docs/audit/issues/README.md})。“复现”：\ok\ 提交前在未修改的 dsh 宿主上复现过；\no\ 只靠阅读源码发现。修复摘要来自维护者的回复、关闭 issue 的提交或 PR 的说明。
 
 {\footnotesize
 \begin{longtable}{@{}p{3.9cm}cc p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}@{}}
@@ -652,8 +652,8 @@ Issue & 批次 & 复现 & 状态 & 维护者的回应 / 结果 \\
 \href{https://github.com/dsh-market/dsh-market/issues/1364}{dsh-market\#1364} & 2 & \ok & 12-06 修复 & PR \#1365：前置初始化统一到 \code{releasePreamble()} \\
 \href{https://github.com/elysia395/dsh-wallpaper-engine/issues/507}{dsh-wallpaper-engine\#507} & 2 & \ok & 12-06 修复 & PR \#510：诊断接口移到插件自己的路径下；无评论 \\
 \href{https://github.com/mario841859784/dsh-onebot/issues/72}{dsh-onebot\#72} & 2 & \ok & 12-06 修复 & 提交 \code{2e5c0e6}：同步保护在 \code{apply} 中抛错；无评论 \\
-\href{https://github.com/shaobeichen/dsh-pocket/issues/254}{dsh-pocket\#254} & 2 & \no & 12-06 修复 & 提交 \code{5e5c6d8}：按建议加了 \code{disposed} 栅栏；尚未发布 \\
-\href{https://github.com/shaobeichen/dsh-pocket/issues/255}{dsh-pocket\#255} & 2 & \no & 12-06 修复 & 提交 \code{5e5c6d8}：范围比建议的更窄，卸载时恢复 \\
+\href{https://github.com/shaobeichen/dsh-pocket/issues/254}{dsh-pocket\#254} & 2 & \no & 12-06 修复 & v2.13.3 (\code{5e5c6d8})：按建议加了 \code{disposed} 栅栏 \\
+\href{https://github.com/shaobeichen/dsh-pocket/issues/255}{dsh-pocket\#255} & 2 & \no & 12-06 修复 & v2.13.3 (\code{5e5c6d8})：范围比建议的更窄，卸载时恢复 \\
 \href{https://github.com/MichengAI/dsh-skills-manager/issues/106}{dsh-skills-manager\#106} & 2 & \no & 12-07 修复 & 1.5.8：生命周期接到 \code{AbortController} 上，管住 Git 子进程 \\
 \href{https://github.com/Han-1413141/dsh-cost-meter/issues/643}{dsh-cost-meter\#643} & 2 & \no & 12-07 修复 & PR \#646 (v1.9.105)：卸载时释放提供者 fiber 的效应；无评论 \\
 \href{https://github.com/drscrewdriver/dsh-prime-memory/issues/65}{dsh-prime-memory\#65} & 2 & \no & 12-07 修复 & PR \#69：在每个创建处登记清理 \\
@@ -662,6 +662,9 @@ Issue & 批次 & 复现 & 状态 & 维护者的回应 / 结果 \\
 \href{https://github.com/shanliuling/dsh-image-gen/issues/191}{dsh-image-gen\#191} & 2 & \ok & 12-07 修复 & PR \#193：停用时用 abort 信号停掉 OAuth 回环服务器 \\
 \href{https://github.com/DDDMUC/dsh-free-search/issues/194}{dsh-free-search\#194} & 2 & \ok & 12-08 修复 & 1.0.0 修了 3 点中的 2 点；拒绝重命名 \code{ddg} (我们同意) \\
 \href{https://github.com/liustack/modlens/issues/136}{modlens\#136} & 2 & \ok & 12-08 修复 & 3.28.0：路由经 \code{ctx.effect} 登记；维护者在 0.2.2-rc.5 上重测过 \\
+\href{https://github.com/flymysql/dsh-remote/issues/386}{dsh-remote\#386} & 2 & \ok & 12-09 修复 & PR \#391：\code{skills} 提供者改经 \code{ctx.inject} 子 fiber 登记，附生命周期测试 \\
+\href{https://github.com/lhuans/dsh-genui/issues/32}{lhuans/dsh-genui\#32} & 2 & \ok & 12-11 修复 & PR \#34 (0.3.5)：loader 条目 id 改为 \code{dsh-genui} \\
+\href{https://github.com/omdsh-dev/dsh-genui/issues/490}{omdsh-dev/dsh-genui\#490} & 2 & \ok & 12-14 解决 & 确认 \code{dsh-genui} 0.3.5 已改名后保留 \code{id: genui}；在 0.2.2-rc.5 上重测两种安装次序 \\
 \href{https://github.com/bowenliang123/dsh-context/issues/291}{dsh-context\#291} & 2 & \ok & 12-07 不修复 & 触发需要抢占名字；要求提供不靠抢占的复现 \\
 \href{https://github.com/PC2005-cloud/dsh-pet/issues/457}{dsh-pet\#457} & 2 & \no & 12-07 不修复 & 无评论即关闭 \\
 \href{https://github.com/zhu1090093659/dsh-web/issues/2113}{dsh-web\#2113} & 2 & \ok & 12-06 不修复 & 机器人：未使用 issue 表单 (\code{task-board-team}) \\
@@ -669,9 +672,6 @@ Issue & 批次 & 复现 & 状态 & 维护者的回应 / 结果 \\
 \href{https://github.com/zhu1090093659/dsh-web/issues/2115}{dsh-web\#2115} & 2 & \ok & 12-06 不修复 & 机器人：未使用 issue 表单 (\code{dsh-agents}) \\
 \href{https://github.com/zhu1090093659/dsh-web/issues/2116}{dsh-web\#2116} & 2 & \ok & 12-06 不修复 & 机器人：未使用 issue 表单 (\code{session-archive}) \\
 \href{https://github.com/Anionex/dsh-vision-toolkit/issues/208}{dsh-vision-toolkit\#208} & 2 & \ok & 开着 & 无回复 \\
-\href{https://github.com/flymysql/dsh-remote/issues/386}{dsh-remote\#386} & 2 & \ok & 开着 & 无回复 \\
-\href{https://github.com/lhuans/dsh-genui/issues/32}{lhuans/dsh-genui\#32} & 2 & \ok & 开着 & 无回复 (与 \#490 互相链接) \\
-\href{https://github.com/omdsh-dev/dsh-genui/issues/490}{omdsh-dev/dsh-genui\#490} & 2 & \ok & 开着 & 无回复 (与 \#32 互相链接) \\
 \end{longtable}
 }
 
