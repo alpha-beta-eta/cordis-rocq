@@ -2,7 +2,7 @@
 
 前面的插件都是独立的。一个插件把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给插件的。这一篇让插件把 registry 或者其他能力提供给别的插件使用。
 
-## 提供和使用
+## 提供与使用
 
 `ctx.provide(name, value)` 把一个有名字的值放进共享环境，返回撤销它的 disposer。插件用 `inject: ['name']` 或 `ctx.inject(['name'], callback)` 声明依赖，等依赖可用时才执行。
 
@@ -30,7 +30,7 @@ const consumer = {
 
 `tools` 是 service 的 key，`ctx.provide('tools', tools)` 把这个值绑定到 key 上。consumer 的 `inject: ['tools']` 不包含值本身，它只声明“我需要这个 key”。两者通过 key 相遇。
 
-## 等待依赖
+## 依赖等待
 
 安装 consumer 时，如果还没有 provider：
 
@@ -51,7 +51,7 @@ tools.names() // [ 'run_tests' ]
 
 反过来先装 provider 再装 consumer，consumer 也会直接激活。安装顺序不影响结果。
 
-## runtime 里怎么表示
+## runtime 表示
 
 Fiber 除了自己的 effect 列表，还保存 `deps` 和一份 `committed` 视图：
 

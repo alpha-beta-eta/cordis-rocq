@@ -1,4 +1,4 @@
-# mini-cordis（十三）：回到 dsh
+# mini-cordis（十三）：dsh 场景
 
 这一篇把 mini-cordis 放回最初的问题：dsh 怎样在运行中替换 `tools` provider，而不中断会话和任务。
 
@@ -16,7 +16,7 @@ dsh 的 `tools` 由插件作为 service 提供；provider 更换时，依赖 `to
 
 dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(function* () { ... })` 注册 tool 并返回 disposer。实现位置的完整对应与 baseline 见[附录：与真实 Cordis / dsh 的对应](appendix-mapping.md)。dsh 当前版本是 Developer Preview，`SAFETY.md` 说明尚未经过安全审计。
 
-## 这个系列留下了什么
+## 系列的机制总结
 
 mini-cordis 最终实现的核心机制各自对应一项保证：`ctx.effect` 返回 disposer，使修改能被撤销；逆序清理和 generator 逐步 yield 保证依赖顺序正确、失败能回滚；`provide` / `inject` 与等待让插件只声明依赖，由 runtime 安排加载；`committed` 视图与重新激活让 provider 更换后 consumer 自动跟上；先撤服务再清理让使用者在 provider 关闭前完成清理；子 fiber 把长期状态与短生命周期注册分开；异步 activation 编号让加载过程中的环境变化不污染结果。
 

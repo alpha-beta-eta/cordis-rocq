@@ -4,7 +4,7 @@
 
 这一篇的任务很简单：写一个能加载插件、也能卸载插件的运行时。卸载之后，插件对共享状态做的修改也要消失。
 
-## 先看示例
+## 示例
 
 `mini-cordis/scenarios/tools.ts` 里有一张工具表：
 
@@ -48,7 +48,7 @@ console.log(tools.names()) // []
 
 这里把“修改”和“撤销修改”绑在了一起。插件只要写出修改的撤销办法，清理就由 runtime 负责：每个修改都经过 `ctx.effect()`，卸载时 runtime 调用对应的 disposer。
 
-## 没有 `ctx.effect` 会怎样
+## 缺少 `ctx.effect` 的写法
 
 如果插件直接改工具表：
 
@@ -117,7 +117,7 @@ export class Context {
 
 这一章先按登记顺序执行 disposer。如果后登记的修改依赖先登记的修改，这个顺序可能会出问题；下一篇会把它改成逆序。
 
-## 运行测试
+## 测试
 
 `test/01-effect.test.ts` 检查 disposer 在卸载时执行、手动执行后不重复、以及已卸载 context 的行为。运行：
 

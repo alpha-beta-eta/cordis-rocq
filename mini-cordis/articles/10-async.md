@@ -28,7 +28,7 @@ slowCtx.state // 'active'
 
 `#finishAsync()` 等 `apply` 返回的 Promise 完成，再把 fiber 标成 `active`。如果 Promise 被拒绝，它和同步失败一样调用 `#teardown()` 回滚，然后停在 `failed`。
 
-## 加载途中情况变了
+## 加载途中的依赖变化
 
 异步带来了一个新问题：在等待期间，插件依赖的 provider 可能被卸载。
 

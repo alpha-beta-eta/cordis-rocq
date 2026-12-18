@@ -1,8 +1,8 @@
-# mini-cordis（十二）：disposer 之外
+# mini-cordis（十二）：运行时的边界
 
 前面每一章都在增加保证。这一篇故意违反这些约定，观察 runtime 的实际行为。
 
-## 用 `ctx.get` 读快照
+## `ctx.get` 的读取语义
 
 不声明 `inject`，直接在插件加载时读一次：
 
@@ -17,7 +17,7 @@ const consumer = app.plugin((ctx: Context) => {
 
 `inject` 是声明依赖并让 runtime 在依赖变化时重新安排；`ctx.get` 只是在调用那一刻读当前值。`test/12-boundaries.test.ts` 第一个测试展示这个结果。
 
-## disposer 撤错了对象
+## disposer 的对象错误
 
 runtime 能做的只有调用你交出的函数。这个插件：
 

@@ -1,8 +1,8 @@
-# mini-cordis（七）：提供者换了
+# mini-cordis（七）：提供者替换
 
 第六篇里 `tools` 只有一个 provider。这一篇把旧的 provider 卸掉，再装一个新的，看看依赖它的插件会经历什么。
 
-## A 换成 B
+## A 到 B 的替换
 
 准备两个工具表 `registryA` 和 `registryB`，以及一个 consumer：
 

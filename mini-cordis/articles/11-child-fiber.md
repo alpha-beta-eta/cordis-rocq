@@ -2,7 +2,7 @@
 
 一个插件可能既维护长期状态，又需要注册依赖别的服务的 tool。这两类事情的生命周期不同，这一篇把它们分到不同层。
 
-## 连接和 tool 注册
+## 连接与 tool 注册
 
 假设一个插件有一个聊天连接，同时向 `tools` 注册 `run_tests`：
 
@@ -20,7 +20,7 @@ const outer = (ctx: Context) => {
 
 `ctx.inject(['tools'], callback)` 创建了一个**子 fiber**。外层 fiber 负责连接，子 fiber 负责依赖 `tools` 的那部分。`tools` 变化时，runtime 只通知依赖 `tools` 的子 fiber；外层 fiber 不在依赖列表里，连接保持不动。
 
-## 谁的生命周期归谁
+## 生命周期的归属
 
 Fiber 的 `children` 数组保存子 fiber。清理一个 fiber 时，`#teardown()` 先清理 children，再清理自己的 effects：
 

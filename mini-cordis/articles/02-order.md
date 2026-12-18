@@ -2,7 +2,7 @@
 
 第一篇的 `dispose()` 按登记顺序执行 disposer。这一篇换一个例子，看看正序撤销会出什么问题，然后把它改成逆序。
 
-## 先启动 runner，再订阅事件
+## runner 的启动与事件订阅
 
 `scenarios/test-runner.ts` 里的 `TestRunner` 可以启动，也可以注册测试结束时的回调：
 
@@ -25,7 +25,7 @@ install((ctx) => {
 
 后面的 effect 往往建立在前面 effect 创建的资源之上。先撤销前面的 effect，会把后面清理需要的东西提前拆掉。
 
-## 把清理顺序倒过来
+## 清理顺序的倒置
 
 同一个插件内部的 effect 有明确的登记顺序，所以撤销顺序可以反过来。打开 `src/runtime.ts`，现在清理 fiber 的地方在 `#teardown()`：
 
@@ -44,7 +44,7 @@ install((ctx) => {
 
 `deactivate()` 和 `dispose()` 都通过 `#teardown()` 清理，因此依赖变化时的停用和最终卸载使用同一套顺序。
 
-## 测试看到什么
+## 测试观察到的清理顺序
 
 `test/02-order.test.ts` 用日志记录了两次卸载：普通 effect 逆序撤销；先订阅再启动的 runner 卸载时先 `unsubscribe` 再 `close`，并且 runner 已经停止。
 

@@ -13,7 +13,7 @@
 - `tools/tangle.test.ts`：tangle 工具自身的测试；
 - `src/`、`scenarios/`、`test/`：由 `articles/*.md` 生成的产物。
 
-## 运行
+## 运行方式
 
 需要 Node 22。`npm test` 会先 tangle 再运行所有测试：
 
@@ -28,7 +28,7 @@ nix shell nixpkgs#nodejs_22 -c npm test
 nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts --root . articles/*.md && node --test test/02-order.test.ts'
 ```
 
-## 章节
+## 章节目录
 
 | 章 | 文章 | 测试 | 内容 |
 |---|---|---|---|

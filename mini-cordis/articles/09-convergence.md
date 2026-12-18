@@ -1,4 +1,4 @@
-# mini-cordis（九）：结果不依赖安装顺序
+# mini-cordis（九）：安装顺序无关性
 
 用户通常只写一份插件清单，至于插件按什么次序加载、异步操作谁先完成，都不应该改变最后的结果。这一篇用一个自动测试来看看 mini-cordis 有没有做到这一点。
 
@@ -30,7 +30,7 @@ observations.push({
 
 这种稳定状态叫 **quiet**。在 quiet 状态比较时，插件经历的具体路径不影响结果。用形式模型的话说，从相同初始状态和相同编排输入出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence；这是 **confluence** 的结论。完整的定理前提包括完整声明依赖、无环、共享状态只经 context 修改、disposer 正确等。
 
-## 这两个机制在这里配合
+## 两个机制的配合
 
 `committed` 视图让 consumer 知道当前该用哪个 provider，`waiting` 让依赖未到的插件先等待，provider 就绪时 runtime 自动重新安排。两个机制合在一起，把“按什么顺序装”从用户的问题里拿掉了。用户声明哪些插件在场，申请书里需要哪些 service，runtime 自己追上一个稳定状态。
 
