@@ -114,7 +114,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | # | 课题 | 来源 | 说明 | 状态 |
 |---|---|---|---|---|
 | 6 | 抽取 `step`,对 `edsl/runtime/rt.js` 和真实 Cordis 做落定粒度的 lockstep 测试 | 验证 T1 | 复用 checker;检查的是运行时这一环的信任假设 | 完成,超出计划:逐步对拍,覆盖到各扩展 |
-| 7 | 监督者作为编排扩展 | 结构化并发 C2 | `scomps` 不看 `IReset`/`IRestart`,所以"重启的次数与时机不影响合流"几乎可以直接由 `dynamic_agree` 得到 | 完成(2026-12-01,`theories/Ext/Supervisor.v`):预算内的重置与重启是编排输入(`srun_drun`),终态与重试的次数、时机无关并等于静态组装(`sup_agree`、`sup_static`),rest_for_one 由目标完成(`sup_rest_for_one`)。升级(预算用完时 dispose)与监督非根 fiber 未做。升级与监督非根 fiber 已做(2026-12-17,`theories/Ext/Escalate.v`):被放弃的根相同则终态一致(`esc_same_gives`),放弃集合一般取决于调度(`gives_depend_on_schedule`) |
+| 7 | 监督者作为编排扩展 | 结构化并发 C2 | `scomps` 不看 `IReset`/`IRestart`,所以"重启的次数与时机不影响合流"几乎可以直接由 `dynamic_agree` 得到 | 完成(2026-12-01,`theories/Ext/Supervisor.v`):预算内的重置与重启是编排输入(`srun_drun`),终态与重试的次数、时机无关并等于静态组装(`sup_agree`、`sup_static`),rest_for_one 由目标完成(`sup_rest_for_one`)。升级(预算用完时 dispose)与监督非根 fiber 未做。升级与监督非根 fiber 已做(2026-12-17,`theories/Ext/Escalate.v`):被放弃的根相同则终态一致(`esc_same_gives`),放弃集合取决于调度(`gives_depend_on_schedule`),合流一档下也是(`gives_depend_on_schedule_conf`,REVIEW3 B1) |
 | 8 | 沿依赖边收窄 `Hind`,证明多个 fiber 整体撤销的恢复精确性 | 可逆 2 | 减弱服务义务;依赖第 2 项的嵌套引理 | 部分(2026-12-01,`theories/RecoveryDep.v`):按操作对收窄了一个方向:依赖者待撤的逆对提供者自己的操作不必撤销独立(`CoPairD`;新不变式 `LoadFree`:Loading 的 fiber 的 provision 没有人解析)。反方向仍要 `Hind`:影子存储保留依赖者的操作而跳过提供者的,提供者的逆要挪过它们。`Recovery.v` 改成只在 `ShiftOK`、`CommOK` 两处用独立性,原有定理签名不变。按状态的一条(`RevAfter`)与多个 fiber 整体撤销仍未做。多个 fiber 整体撤销已做(2026-12-14,`RecoveryGroup.v`);按状态的一条已做(2026-12-17,`theories/RecoveryAfter.v`):只在"a 之后"的状态上要求挪动,不要求逆的交换,`FrozenContrib`、`Listeners` 有了恢复精确性;与 `CoPairD` 叠加未做 |
 | 9 | 能力化的 EDSL 运行时;余效应推断与跨插件相遇检查 | 效应 B、C | 让审计中的 S3 写法写不出来;把 `Covers G` 变成链接期检查 | 部分,又进一步(2026-12-01):SES 试验(EDSL.md 10.24)——lockdown 下 29 条运行时测试全过,闭包载荷可选在 Compartment 里加载,反例 8 项成立;交给载荷的对象 harden、npm 依赖、dsh 宿主在 lockdown 下能否运行未做。TS 静态扫描 `checker/scan.mjs`:未注入读取与撞名,与审计的 S1 判定 24/26 一致。EDSL 一侧的 `Covers G` 在贡献模型下由构造满足,未另做链接期检查 |
 | 10 | TLA+ 有界精化;服务操作的线性一致性测试 | 验证 T4、T3 | 回答"放宽某个原子性假设会不会坏"这类在 Rocq 里改起来很贵的问题 | 部分(2026-12-01):`tla/`——演算与 Cordis 式实现的有界模型,TLC 检查拆开的 Begin 加 epoch 复查精化演算、不复查即违反 `ViewBound`(D6 的 TOCTOU)、并发撤销违反恢复(差异 e);M7 的活锁未做。`checker/linear.mjs`——按 D6 的三条测逻辑原子性:并发历史里混入监听器与回调的重入读写、介质写失败,Wing–Gong 判定;对照组分别抓到违反第 1 条(丢写)与第 2 条(批量操作中途通知)的实现;dsh 的 storage-domain 表与 credentials-local 都通过(12-02)。webServer、tools 的登记是同步的,第 1 条按构造成立,第 2 条未测;settings/config-editor 依赖太多,未测 |
@@ -122,7 +122,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 ### 第三梯队:大,或者研究性质
 
 - `recovery_exact` 放进 Lanese–Phillips–Ulidowski 的公理框架(可逆 1)。收益在于理论定位,不产生新结论。
-- 局部回卷,只重做受影响的后缀(增量 B)。要放宽 `unload_waits`,合流能否保住目前只是推测。
+- 局部回卷,只重做受影响的后缀(增量 B)。要放宽 `unload_waits`。(2026-12-17 起合流已有 Rocq 证明,见下表。)
 - 持久状态与状态迁移(组件 C2)。合流对持久部分一般不成立。
 - 两段式运行时对演算的模拟(结构化并发 C3)。
 - Iris 精化证明(验证 T6);用连通图方法重证无死锁(会话 E)。
@@ -131,9 +131,9 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 
 | 课题 | 状态 |
 |---|---|
-| LPU 公理框架(可逆 1) | 完成第 1–3 步:`theories/Reversible.v`。抽象的带独立关系的 LTS,由 Loop Lemma 与 Square Property 推出"按 ≍ 改写后的轨迹照样能跑,终点 ≃"(`rews_cofinal`);在服务存储上实例化,`Witnessed` 是 Loop Lemma(`store_loop`),`RevertIndep` 的两半是 Square Property(`store_square`);`Service.omission` 成为它的推论(`omission_lpu`)。第 4 步(演算的 `L-Step`/`L-Undo` 投影到这个 LTS,得到 `recovery_exact` 的第二个证明)未做。第 4 步已做(2026-12-17,`theories/RecoveryLPU.v`):`recovery_lpu` 从初始状态出发、前提不变,一般起点未做 |
-| 局部回卷(增量 B) | 有界模型检测:`tla/Rewind.tla`。只对不提供键的 fiber 开放;撤到变化的键上的操作之下,保留其余,等这些键重新可见后从回卷点继续。TLC 在预算 6 上查出:安全、恢复、无死锁、收敛都成立,终态与整体重载相同(`Canonical`)。也查出一个设计上的必要条件:等待中的 fiber 必须随时可以退回整体卸载,否则它等的键若永不回来(提供者被 dispose),它永远停在 Loading。Rocq 里的扩展与合流证明未做。Rocq 版已做(2026-12-17,`theories/Ext/Rewind.v`):安全、不留痕迹、与整体重载一致(`rewind_confluence`);活性与带编排的合流未做 |
-| 持久状态与迁移(组件 C2) | 完成第 1 步:`theories/NoMigration.v`。撤回 provision 的那一步,它的状态 ≃ 创建时的初始状态(`withdraw_initial`、`withdraw_initial_reachable`),即核心演算卸载时没有可迁移的状态;用到一条新不变式 `OpSrc`(操作项指向视图里解析的 provision,或下方有自己的 `UProv`)。持久部分与 `O-Upgrade` 未做。第 2–4 步已做(2026-12-17,`theories/Ext/Persist.v`):持久表放在演算旁边,原子升级 `PUpg` 与"处置、迁移、插入"同执行、拒收时是空操作,合流以持久表为输入 |
+| LPU 公理框架(可逆 1) | 完成第 1–3 步:`theories/Reversible.v`。抽象的带独立关系的 LTS,由 Loop Lemma 与 Square Property 推出"按 ≍ 改写后的轨迹照样能跑,终点 ≃"(`rews_cofinal`);在服务存储上实例化,`Witnessed` 是 Loop Lemma(`store_loop`),`RevertIndep` 的两半是 Square Property(`store_square`);`Service.omission` 成为它的推论(`omission_lpu`)。第 4 步(演算的 `L-Step`/`L-Undo` 投影到这个 LTS,得到 `recovery_exact` 的第二个证明)未做。第 4 步已做(2026-12-17,`theories/RecoveryLPU.v`):`recovery_lpu` 从初始状态出发、前提不变,结论是真实状态 ≃ 删去 n 以后轨迹的终点;连到影子存储的 `shadows_agree` 仍用 `recovery_from_init`,所以不是影子陈述的独立第二证明(REVIEW3 A7);一般起点未做 |
+| 局部回卷(增量 B) | 有界模型检测:`tla/Rewind.tla`。只对不提供键的 fiber 开放;撤到变化的键上的操作之下,保留其余,等这些键重新可见后从回卷点继续。TLC 在预算 6 上查出:安全、恢复、无死锁、收敛都成立,终态与整体重载相同(`Canonical`)。也查出一个设计上的必要条件:等待中的 fiber 必须随时可以退回整体卸载,否则它等的键若永不回来(提供者被 dispose),它永远停在 Loading。Rocq 版(2026-12-17,`theories/Ext/Rewind.v`):安全、不留痕迹、与整体重载一致(`rewind_confluence`,相对于一次核心执行);活性未做,照现规则为假(REVIEW3 C4);带编排的合流未做 |
+| 持久状态与迁移(组件 C2) | 完成第 1 步:`theories/NoMigration.v`。撤回 provision 的那一步,它的状态 ≃ 创建时的初始状态(`withdraw_initial`、`withdraw_initial_reachable`),即核心演算卸载时没有可迁移的状态;用到一条新不变式 `OpSrc`(操作项指向视图里解析的 provision,或下方有自己的 `UProv`)。持久部分与 `O-Upgrade` 未做。第 2–4 步已做(2026-12-17,`theories/Ext/Persist.v`;第 1 层活性 `persist_live` 12-18 补上,REVIEW3 B8):持久表放在演算旁边,原子升级 `PUpg` 与"处置、迁移、插入"同执行、拒收时是空操作,合流以持久表为输入 |
 | 两段式运行时(结构化并发 C3) | 完成:`theories/TwoPhase.v`。prepare 之后 commit:落地即 `L-Step`,放弃即 `L-Divert`(只在目标离开承诺视图时),prepare 与丢弃过期的标记不动演算状态(`rstep_sim`);于是运行时的每个执行投影为演算的执行,汇总定理的安全、活性、恢复各层对两种策略都成立(`rt_wf`、`rt_live`、`rt_recovery`)。TLA+ 一侧的 `ImplRecheck` 是同一件事在有界模型上的版本 |
 | Iris(验证 T6、会话 E) | 第一步:`iris/Guard.v`。守卫在 HeapLang 里的实现(引用计数、CAS、`Free`),Iris 证明持有客户引用时状态未释放,充分性定理给出客户与撤回的拥有者并行时任何交错都不卡住(`client_and_owner_safe`)。与 `Calculus.step` 的精化、连通图方法未做 |
 

@@ -341,9 +341,13 @@ O1 内建在 `Input` 中:输入只能按插入序号指称根。O4、O5 在模�
 - `esc_agree`、`esc_static`、`esc_same_gives`:用户输入加被放弃的根留下的幸存者相同,终态就在改名下一致,并与静态组装一致。
   各层的重试与中间层的升级都看不见,看得见的只有顶层放弃根。
 - OTP 的升级写成策略 (`otp_fix`、`otp_give`):失败的 fiber 由监督链上第一个还有预算的节点付账,上层节点可以重启祖先 fiber
-  (整棵子树重来),整条链用完才放弃根;没有失败时不动作 (`otp_no_fail`)。
-- 反例 `gives_depend_on_schedule`:操作不交换的表上,用户输入、策略、预算都相同,一种调度什么都不放弃,另一种放弃依赖者。
-  合流一档下放弃集合是否确定没有证明 (失败的合流在 errors/ 的演算里)。
+  (整棵子树重来),整条链用完才放弃根。付账的节点与被重启的层级没有挂钩,所以 `otp_fix` 比 OTP 宽。
+  策略只在遇到失败时动作 (`otp_acts_only_on_failure`,对任何程序成立);旧的 `otp_no_fail` 要程序的每个可达状态都无失败,
+  在 `Schedule` 的表上这个前提为假 (REVIEW3 B2)。
+- 放弃集合取决于调度,合流一档下也是 (REVIEW3 B1)。`gives_depend_on_schedule`:操作不交换的表上 (`schedule_not_HCom`),
+  一种调度什么都不放弃,另一种放弃依赖者。`gives_depend_on_schedule_conf`:服务没有任何操作、`esc_agree` 的前提全部成立,
+  两个根各 spawn 一个提供同一个键的子 fiber,先到者留下,另一个根反复因 spawn 冲突失败被放弃;用户输入、策略、预算都相同,
+  两种调度放弃的分别是根 1 和根 0。所以原因是冲突的先到先得,与操作是否交换无关。排除 spawn 冲突以后是否确定,还不知道。
 - 实例:`retries_invisible` (重试次数不同、终态一致)、`child_escalates` (子 fiber 失败升级为重启父 fiber,再放弃根)。
 - 不覆盖:监督者重新插入被它放弃的根 (会挪动用户输入所指的序号,要借 `Ext/Reload.v` 按插件命名);时间窗口。
 
@@ -630,25 +634,32 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
   所以每个状态仍是同一个 `prog` 上的核心状态,核心保持性引理直接可用。阶段表记每个 fiber 的 `PRun`、`PRew ks`、`PWait c ks`、`PGive c`。
   回卷阶段就是核心的 `Unloading`,TLA 的 `Rewind`、`RewUndo`、`Give` 是核心步,`RewDone`、`Resume` 是新步,`Deeper` 写成 `es_give; es_undo*; es_deeper`。
   恢复点由前提给出 (`Tr`/`Corr`:`drop c ks` 的一段轨迹产生了保留的项),规则只陈述它正确,不计算它。
-- **定理。** `ext_tinv_run`、`ext_wf`:TInv 与阶段不变式沿扩展执行保持,可达状态 WF。`lrun_erun`:核心执行就是始终在 `PRun` 的扩展执行。
-  `rewind_no_trace`:`INV` 保持,撤掉的项在效应状态里不留痕迹。`rewind_confluence` (及 `ConfHyps` 版 `rewind_confluence_hyps`):
+- **定理。** `ext_tinv_run`、`ext_wf`:TInv 与阶段不变式沿扩展执行保持 (要程序体有界,不要秩),可达状态 WF (只要 `drop` 的两条前提,与核心的 `wf_reachable` 同样)。`lrun_erun`:核心执行就是始终在 `PRun` 的扩展执行。
+  `rewind_no_trace`:从 `SInv` 的状态出发,沿任何扩展执行 (含编排步与反应) `INV` 保持,撤掉的项在效应状态里不留痕迹;不要秩,也不要 `NoSpawn`。`rewind_confluence` (及 `ConfHyps` 版 `rewind_confluence_hyps`):
   从同一个状态出发的回卷执行与核心执行,都静止、无失败、前者全部回到 `PRun` 时,在场集、各 fiber 的组件与是否 Active、键的所有者、
-  绑定状态 (≃) 都一致,即 TLA 的 `Canonical`。为此 `Confluence.v`、`StateConf.v` 抽出以终态不变式为前提的 `control_confluence_st`、`state_confluence_st`。
+  绑定状态 (≃) 都一致。这对应 TLA 的 `Canonical`,但是相对陈述:要另一次静止、无失败的核心执行作对照,
+  "全部回到 `PRun`"是前提,起点阶段必须全是 `PRun`;TLA 在带编排的每个落定状态上无条件检查 (REVIEW3 C3)。安全一侧不要秩 (REVIEW3 C5)。为此 `Confluence.v`、`StateConf.v` 抽出以终态不变式为前提的 `control_confluence_st`、`state_confluence_st`。
 - **实例。** `RewindEx.v`:D 在键 0、1 上登记,键 1 的提供者重启,D 只撤到键 1 的操作之下,保留键 0 的那一项 (`kept_nonempty`),等待、恢复、重新登记;
-  `rewind_instance` 给出全部前提。
-- **没做。** 活性 (回卷执行最终都回到 `PRun`,TLA 的 `RSettled`,合流把它当前提);带编排步的合流 (只有安全);提供键的 fiber 回卷。
+  `rewind_instance` 给出全部前提。`rewind_loop`:C4 的无进展循环。
+- **撤销按栈序。** 撤到变化键上最早的那项操作之下,之后的操作 (包括未变键上的) 都撤掉再重做;`ks` 在 Rocq 里也不必是变化的键。
+- **没做。** 活性 (回卷执行最终都回到 `PRun`,TLA 的 `RSettled`,合流把它当前提)。照现在的规则它是假的,不只是没证:
+  `es_give` 之后接 `ks' = []` 的 `es_deeper`,回到逐字段相同的状态 (REVIEW3 C4);TLA 的 `Deeper` 要求 `Changed # {}`,
+  要先这样收紧 `es_deeper`。带编排步的合流 (只有安全);提供键的 fiber 回卷。
 
 ## 8. 持久表与原子升级 (`Ext/Persist.v`,已形式化)
 
 [research/components-dsu.md](../research/components-dsu.md) C2 第 2–4 步。取窄的一条:持久表放在演算旁边,核心不改。
 
 - **模型。** 持久表 `pt : K -> V`。写入 `PWrite k f` 只改一个条目,不记逆、不重启、不碰演算状态。版本 c 在插入时读自己的键 `pkeys c`,
-  运行的是 Reload 的组件 `(c, snap pt (pkeys c))`;插入要等可能提供这些键的 fiber 离开 (`conflict`),所以插入时读等于首次 provide 时读。
+  运行的是 Reload 的组件 `(c, snap pt (pkeys c))`;插入要等可能提供这些键的 fiber 离开 (`conflict`),这是插入时读与首次 provide 时读一致的理由,但只是论证:模型允许在两者之间写这些键 (REVIEW3 B5)。
   演算自己重启 fiber 时沿用插入时的快照,重读要 `PReload p`。原子升级 `PUpg p c' τ` 用 τ 迁移 c' 的键上的条目,处置旧根,以迁移后的快照插入 c';
   c' 拒收时什么都不发生,持久表也不变。`PMig ks τ` 是单独的迁移。`pstep` 把这些输入翻译成 Reload 的输入。
-- **定理。** `persist_wf`、`persist_recovery`:第 0 层与效应部分 Sₑ 上的恢复精确性。`write_invisible`、`table_keeps`、`reads_table`。
+- **定理。** `persist_wf`、`persist_live`、`persist_recovery`:第 0、1 层与效应部分 Sₑ 上的恢复精确性。`write_invisible`、`table_keeps`、`reads_table`。
   `upgrade_decompose`、`upgrade_same_runs`:被接受的升级与 `[PDis p; PMig (pkeys c') τ; PIns c']` 编译出同样的输入,执行完全相同 (Hayden 定理 1 的对应物;
-  在这种编码下按定义成立)。`upgrade_atomic_noop`、`decompose_rejected`:两者只在拒收时不同。`PValid`、`pupgrade_valid`:GJB96 有效性作为 τ 的义务。
+  在这种编码下按定义成立)。只在升级是最后一个输入时成立,不是同余:原子升级保留插件序号 p,拆开的做法给新版本一个新序号,
+  后面的输入指称 p 时两边不同 (REVIEW3 B3)。"原子"指决定全有或全无;演算里两种做法都有一段新旧版本都不在的窗口。`upgrade_atomic_noop`、`decompose_rejected`:两者只在拒收时不同。`PValid`、`pupgrade_valid`:GJB96 有效性作为 τ 的义务;"写入守 schema"没有形式化,是对当前表的裸前提 (REVIEW3 B6)。
   `persist_static`、`persist_cold`、`persist_agree`:合流以持久表为输入,每个幸存者都读到终态的表时等于按终态的表冷启动。
-- **实例。** `PersistEx`:`ex_upgrade`、`ex_handover`、`ex_rollback`、`ex_stale` (最后一次读取之后的写入破坏 `Fresh`)。
+  `persist_agree_surv`:两次执行只要幸存者相同就一致,不要 `Fresh`,也不要表相同 (REVIEW3 B7)。
+- **实例。** `PersistEx`:`ex_upgrade`、`ex_handover`、`ex_rollback`、`ex_stale` (最后一次读取之后的写入破坏 `Fresh`);
+  `upg_not_congruence`、`upg_renamed` (B3)、`write_breaks_old_ok` (B6)、`stale_but_same` (B7)。
 - **没做。** 运行中的读取 (RELOAD.md R5);演算内部发生的持久写入;C2 原计划的绑定内 Sₑ × Sₚ 拆分;持久值上比 `=` 粗的 ≃。

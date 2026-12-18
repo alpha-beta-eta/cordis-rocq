@@ -124,3 +124,27 @@
 3. **小的新证明**：CS2、CS6、DS3、BS10、AS3/BS3，把 B1 反例写进 `EscalateEx.v`，把 `schedule_not_HCom` 写进头注释所说的位置。
 4. **收紧回卷规则**：给 `es_deeper` 加"键有变化"，再做 CS4 的存在性活性与 CS3。
 5. 中到大的（AS6、DS4、DS8、BS6 等）按需。
+
+## 4. 已改（2026-12-18）
+
+第 3 节的第 1、2 步做完，第 3 步做了一部分。
+
+- **并进主线的加强。**
+  - A1/AS2：`StateInv.v` 加 `SInvW`（WF ∧ Prov 加重放不变式），保持性只要 `Hwb`、`HUI`、`HRI`；原 `SInv` 的引理改由它推出，名字与签名不变。
+    `RecoveryAfter` 的定理去掉 `HK`、`Total`：`recovery_from_init_after` 只要 `Hwb`、`HUI`、`HRA`，`frozen_recovery`、`listeners_recovery` 不要程序前提。
+  - A2：`hind_hra`。AS1：`recovery_exact_after`（任意可达、n 无待撤项的起点）。
+  - DS2：`Explain.active_iff_visible`、`recover_visible`；`recover_auto` 改由它推出，签名不变。DS3：`root_predict_rank`（不要 `Hbnd`）。
+    D4 的推广关系写成 `explains_blame`。D3：`ExplainEx.b_explained`、`b_recovers_vis`、`b_recovers_auto` 真正应用主定理。
+  - DS7 前一半：`keys/Takeover.takeover_sel`。
+  - BS1：`otp_acts_only_on_failure`；B2：`otp_no_fail_premise_false`。B1：`EscalateEx.Race.gives_depend_on_schedule_conf`（比 O6 多陈述了两次 `ERun`）。
+    B10：`schedule_not_HCom`。BS7：`persist_agree_surv`，`persist_agree` 改由它推出。BS10：`persist_live`。
+    B3、B6、B7 的例子：`PersistEx.upg_not_congruence`、`upg_renamed`、`write_breaks_old_ok`、`stale_but_same`。
+  - CS1：`ext_wf` 只要 `Hdeps`、`Hprovs`；`ext_tinv_run` 不要秩。CS2：`rewind_no_trace` 从 `SInv` 出发，覆盖任何扩展执行（含编排与反应），
+    不要秩与 `NoSpawn`，比提议的更宽。C4 的循环写成 `RewindEx.rewind_loop`。
+- **头注释。** B1、B3–B6、B9（Escalate、Persist），C3、C4、C9（Rewind），A2、A7（RecoveryAfter、RecoveryLPU），D2、D4、D8、D9、D12（Explain、Takeover）。
+- **文档。** EXTENSIONS 2.7、第 7、8 节，PROMISES（自动恢复、不静默失败、撞名三行），ROUTES，README，research/README；
+  博客 dsh0、dsh1、dsh2、dsh4、dsh5 的对应段落与 Rocq 对应表。
+- **没做。** AS3/BS3（只对 `OpUsed` 要求，要连 `Recovery.v` 一起改），BS5、BS6、BS9，CS3、CS4（要先收紧 `es_deeper`），CS6，DS1、DS4、DS8，
+  以及各条"不确定"。
+- **检查文件。** `review3/checks/` 是针对 `8d17326` 写的。主线改了签名以后，`recovery/Strengthen.v`、`RecoveryAfterW.v` 与
+  `rewind/` 下调用旧签名的几个文件不再能对当前主线编译；它们记录的是审查时的状态，不再维护。

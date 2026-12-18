@@ -1,6 +1,6 @@
 # 对用户的承诺
 
-本文按用户会做的事（装、卸、重启、升级、撞名、出错）列出演算能承诺什么。每条承诺写成一句话，附上撑着它的定理和限定。状态截至 2026-12-17。
+本文按用户会做的事（装、卸、重启、升级、撞名、出错）列出演算能承诺什么。每条承诺写成一句话，附上撑着它的定理和限定。状态截至 2026-12-18。
 
 读之前要知道三件事：
 
@@ -62,7 +62,7 @@
 | 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](RULES.md)）；`errors/Admit.core_refuses` | 无 | 运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)） |
 | 替换提供者时，新的先排队，旧的移除后自动接上 | `errors/Queue.q358_obs`、`qquiet_empty` | 扩展（接纳队列）；spawn 出的组件不与可插入的组件撞名 | 同上 |
 | 插件内部用的服务名互不冲突；同一个插件可以装两份 | `keys/ScopedSafety`（插入、spawn、反应永不冲突） | 扩展（键卫生）：服务默认私有，要给别人用须导出 | 不支持 |
-| 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence`；接手 `keys/Takeover.takeover`（依赖者还是原来那个、绑到剩下优先级严格最高的一方，败者不用重新加载）、`takeover_tied`（剩下的并列时依赖者不运行，由 `tied` 报告）；实例 `TakeoverEx.ex_takeover` | 扩展（键卫生）；结论在静止的终点上 | 输的一方只打一条警告；赢家停用后无人接手 |
+| 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence`；接手 `keys/Takeover.takeover`、`takeover_sel`（依赖者还是原来那个，绑到终点上选中的一方）、`takeover_tied`（剩下的并列时依赖者不运行，由 `tied` 报告）；实例 `TakeoverEx.ex_takeover` | 扩展（键卫生）；结论在静止的终点上。依赖者是用户插入、没有处置过的根；表有秩（按原始名字算）、有界、满足 kSub；私有依赖可见；"剩下的一方在终点被选中"、"依赖者在终点没有失败"是前提，定理新给出的是依赖者还是原来那个。败者是否要重新加载没有定理：它若还依赖赢家导出的别的名字，就会重载 | 输的一方只打一条警告；赢家停用后无人接手 |
 | 路由、工具名、提示段撞名时，结果是一个确定的值，与安装顺序无关 | `Services/Contrib.resolve_perm` | 扩展（贡献键） | 撞名抛错，或者被"复用"给别的插件 |
 
 ## 出错
@@ -74,8 +74,8 @@
 | 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键，并且 U 的组件会做的操作满足 `WellBehaved`、`UniformInv`、`TokIrr`；恢复只讲 n 卸载后仍存在的情形；活性第 3 层要求这组与组外之间没有依赖边或 spawn 边，并对这组公平 | — |
 | 加载半途中依赖变了，这次加载的失败不记下来 | `errors/Superseded.sfail_current` | 扩展（errors/） | — |
 | 停下来时，留下的每个失败都是针对当前的依赖：依赖变了的失败已经清除并重试 | `errors/ViewFail.vquiet_current` | 扩展（失败按视图记录） | 失败的插件不随依赖恢复而重跑，路由从 1 条泄漏变成 0 条 |
-| 一个插件没在运行时，总说得出原因：一条沿着它声明的键、和本该提供这个键的插件走下去的链，终点是某个插件的失败（带错误种类，撞名记为 `EConflict`）、某个键没有任何装着的插件提供，或者某个运行着的插件没有提供它声明要提供的键 | `Explain.no_silent_failure`、`explain_sound`（推广 `Structured.blame_chain`，不再要求完整提供）；实例 `Examples/ExplainEx.why_b` | 落定状态；整张表有秩 | — |
-| 缺依赖而没运行的插件，依赖回来以后自己运行，不用重装：还是原来那个插件、原来的名字，是否运行只取决于现在装着哪些插件，与之前发生过什么无关 | `Explain.recover_auto`、`root_predict`、`root_stays`；实例 `Examples/ExplainEx.b_recovers` | 落定状态；用户插入、没有处置过的插件；它自己没有失败；`root_predict` 要整张表有秩 | — |
+| 一个插件没在运行时，总说得出原因：一条沿着它声明的键、和本该提供这个键的插件走下去的链，终点是某个插件的失败（带错误种类，撞名记为 `EConflict`）、某个键没有任何装着的插件提供，或者某个运行着的插件没有提供它声明要提供的键 | `Explain.no_silent_failure`、`explain_sound`（推广 `Structured.blame_chain`，不再要求完整提供）；实例 `Examples/ExplainEx` | 落定状态；整张表有秩（没有秩时，互相依赖的两个插件可以都说不出原因）。给出的是一条原因，不是全部 | — |
+| 缺依赖而没运行的插件，依赖回来以后自己运行，不用重装：还是原来那个插件、原来的名字；落定时它在运行，当且仅当它声明的键都有人提供 | `Explain.recover_visible`、`recover_auto`、`root_predict`、`root_stays`；实例 `Examples/ExplainEx` | 落定状态；用户插入、没有处置过的插件；它自己没有失败。`recover_visible` 只要这些；`recover_auto` 把"键都有人提供"换成"提供者在运行"，为此要整张表有界、装着的组件都完整提供（`CInv0`），否则为假。`root_predict` 说是否运行只取决于现在装着哪些没失败的插件，要整张表有秩；哪些插件失败与历史有关 | — |
 | 核心里失败的插件不会自己重试，原因消失以后也不会，要用户或监督者重置它；errors/ 里因依赖而起的失败在依赖变化时清除并重试 | `Explain.failed_stays`；`errors/ViewFail.vquiet_current`；监督者 `Ext/Supervisor.v`、`Ext/Escalate.v` | 这一条是边界，不是保证 | hmr 在组件文件下次改动时重试 FAILED 的组件 |
 
 ## 没有承诺的
