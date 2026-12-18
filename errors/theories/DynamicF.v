@@ -124,7 +124,7 @@ Section DynamicF.
       intros done L P SL.
     - rewrite app_nil_r; auto.
     - pose proof (vstep_core K_eq_dec Σ prog vs vs1 ℓ Hs) as Hc.
-      pose proof (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ _
+      pose proof (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _
                     (vlife_core_label ℓ Hl) P Hc) as P1.
       destruct Hl as [(n & ℓ0 & Hin & ->)|(n & ->)]; cbn [vlabel] in Hc.
       + apply IH; [exact (ledger_life K_eq_dec Σ prog Kb _ _ rs done ℓ0 L P (ex_intro _ n Hin) Hc)
@@ -133,8 +133,8 @@ Section DynamicF.
                   | exact (sl_reset K_eq_dec Σ prog _ _ n SL Hc)].
     - pose proof (vstep_core K_eq_dec Σ prog vs vs1 _ Hs) as Hc; cbn [vlabel] in Hc.
       replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch K_eq_dec Σ prog Kb _ _ rs done x ℓ L P Ho Hc)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom _ _ ℓ
+      apply IH; [exact (ledger_orch K_eq_dec Σ prog Kb _ _ rs done x ℓ L (p_s _ _ _ _ _ P) Ho Hc)
+                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ ℓ
                            (olabel_not_react rs x ℓ Ho) P Hc) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
       + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog Kb _ _ c P SL Hc).
@@ -289,5 +289,31 @@ Section DynamicF.
         try (destruct Hc' as [->|Hc']; [left; reflexivity | right; exact (IH Hc')]);
         right; exact (IH Hc'). }
     exact (vdynamic_agree ins _ vs vss rs rss R Rs (eq_sym (scomps_static _)) Ri Ris).
+  Qed.
+  (** ** Restarts leave no trace, and an insert undone by its dispose
+      leaves none either, with failures
+
+      The core's [Dynamic.restart_invisible] and [Dynamic.back_to_old] ask
+      that no fiber has failed at the end; here failed fibers are allowed,
+      and agree too. *)
+  Corollary vrestart_invisible ins1 ins2 (vs1 vs2 : VState) rs1 rs2 :
+    erase ins1 = erase ins2 ->
+    DRunV (vinit Σ) [] ins1 vs1 rs1 -> DRunV (vinit Σ) [] ins2 vs2 rs2 -> RootIns ins1 -> RootIns ins2 ->
+    vquiet K_eq_dec Σ prog vs1 -> vquiet K_eq_dec Σ prog vs2 ->
+    AgreeL Σ (slab rs1 ins1) (slab rs2 ins2) (vcore vs1) (vcore vs2).
+  Proof.
+    intros E R1 R2; apply (vdynamic_agree ins1 ins2 vs1 vs2 rs1 rs2 R1 R2).
+    rewrite <- (scomps_erase ins1), <- (scomps_erase ins2), E; reflexivity.
+  Qed.
+
+  Corollary vback_to_old ins c (vs1 vs2 : VState) rs1 rs2 :
+    DRunV (vinit Σ) [] ins vs1 rs1 ->
+    DRunV (vinit Σ) [] (ins ++ [IIns c; IDis (length (icomps ins))]) vs2 rs2 ->
+    RootIns ins -> rootb c = true ->
+    vquiet K_eq_dec Σ prog vs1 -> vquiet K_eq_dec Σ prog vs2 ->
+    AgreeL Σ (slab rs1 ins) (slab rs2 (ins ++ [IIns c; IDis (length (icomps ins))])) (vcore vs1) (vcore vs2).
+  Proof.
+    intros R1 R2 Ri Rc; apply (vdynamic_agree _ _ vs1 vs2 rs1 rs2 R1 R2 (eq_sym (scomps_undo ins c)) Ri).
+    intros c' Hc; apply in_app_or in Hc as [Hc|[E|[E|[]]]]; [exact (Ri c' Hc)|injection E as ->; exact Rc|discriminate].
   Qed.
 End DynamicF.

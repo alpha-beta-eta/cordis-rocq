@@ -59,10 +59,12 @@ Section StateConf.
   Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
   Local Notation CInv0 := (CInv0 K_eq_dec Σ prog Kb).
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
+    OpUsed a ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
@@ -133,6 +135,7 @@ Section StateConf.
   Local Notation s_c := (@s_c K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation s_gf := (@s_gf K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation s_inv := (@s_inv K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation pend_used := (@pend_used K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation itemsF := (@itemsF K K_eq_dec Σ C) (only parsing).
   Local Notation in_itemsF := (@in_itemsF K K_eq_dec Σ C) (only parsing).
   Local Notation itemsF_sorted := (@itemsF_sorted K K_eq_dec Σ C) (only parsing).
@@ -234,6 +237,19 @@ Section StateConf.
       [exfalso; exact (H x (or_introl eq_refl) E) | apply IH; intros y Hy; exact (H y (or_intror Hy))].
   Qed.
 
+  (** The operations of the fibers' blocks are performed by some body. *)
+  Lemma blocks_used (γ : State) k (ns : list nat) :
+    SInv γ -> AllP OpUsed (concat (map (blockAt γ k) ns)).
+  Proof.
+    intros SI [a t] Hx; cbn.
+    apply in_concat in Hx as (Bl & HBl & Hx); apply in_map_iff in HBl as (n & <- & _).
+    unfold blockAt, itemsAt in Hx; destruct (fibers γ n) as [f|] eqn:Hf; [|destruct Hx].
+    apply in_rev, in_itemsF in Hx as (p & g & I & O).
+    destruct (proj2 (s_gf _ SI n f Hf) k p t g I) as (a1 & O1 & Hat & _).
+    rewrite O in O1; injection O1 as <-.
+    exact (opat_used Σ prog _ _ _ Hat).
+  Qed.
+
   Lemma flab_block (γ : State) k n μ :
     SInv γ -> flab onat_eq_dec (tokOwner γ) μ (blockAt γ k n) =
               if onat_eq_dec μ (Some n) then blockAt γ k n else [].
@@ -292,8 +308,8 @@ Section StateConf.
   Proof.
     intros Fi HB Hb [Hs HL] R.
     pose proof (p_s _ (proj1 Fi)) as SI.
-    apply (replay_shuffle_ex (CoPair k) Hwb (HCom k) onat_eq_dec (tokOwner γ) L _ s0 s
-             (pend_cross γ k (pid b) L SI (conj Hs HL))); [|exact R].
+    apply (replay_shuffle_ex_on (CoPair k) OpUsed Hwb (HCom k) onat_eq_dec (tokOwner γ) L _ s0 s
+             (pend_used γ k (pid b) L SI (conj Hs HL)) (pend_cross γ k (pid b) L SI (conj Hs HL))); [|exact R].
     assert (Own : forall a t, In (a, t) L -> exists m f, tokOwner γ t = Some m /\ fibers γ m = Some f).
     { intros a t Hin; apply HL in Hin as [(m & fm & g & Hm & I) _].
       exists m, fm; split; [exact (tokOwner_spec γ m fm k (pid b) t g SI Hm I) | exact Hm]. }
@@ -400,17 +416,20 @@ Section StateConf.
   Qed.
 
   (** ** State confluence *)
-  Theorem state_confluence (γ0 γ1 γ2 : State) :
-    PInv γ0 -> NoSpawnInv Σ γ0 -> LRun K_eq_dec Σ prog γ0 γ1 -> LRun K_eq_dec Σ prog γ0 γ2 ->
+  (** Stated for any two final states with [PInv] whose control states agree
+      (the conclusion of [Confluence.control_confluence]); [state_confluence]
+      below is the case of two [LRun]s. *)
+  Theorem state_confluence_st (γ1 γ2 : State) :
+    PInv γ1 -> PInv γ2 ->
+    (forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)) ->
+    (forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
+       fcomp f1 = fcomp f2 /\ is_active Σ (life f1) = is_active Σ (life f2)) ->
+    (forall k, option_map owner (binds γ1 k) = option_map owner (binds γ2 k)) ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
     NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     forall k b1 b2, binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> bst b1 ≃ bst b2.
   Proof.
-    intros P0 NS0 R1 R2 Q1 Q2 NF1 NF2 k b1 b2 Hb1 Hb2.
-    pose proof (lrun_pinv γ0 γ1 P0 R1) as P1.
-    pose proof (lrun_pinv γ0 γ2 P0 R2) as P2.
-    destruct (control_confluence K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd NoSpawn Total γ0 γ1 γ2
-                (Build_CInv K_eq_dec Σ prog Kb γ0 (c0_t _ _ _ _ _ (s_c _ (p_s _ P0))) (c0_pi _ _ _ _ _ (s_c _ (p_s _ P0))) NS0) R1 R2 Q1 Q2 NF1 NF2) as (Hex & Hcomp & Hown).
+    intros P1 P2 Hex Hcomp Hown Q1 Q2 NF1 NF2 k b1 b2 Hb1 Hb2.
     assert (St : forall γ, PInv γ -> quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
     { intros γ P Q; pose proof (c0_t K_eq_dec Σ prog Kb γ (s_c _ (p_s _ P))) as T.
       exact (quiet_settled K_eq_dec Σ prog (Hwf Σ prog rank Rb Hrank Hbnd) γ
@@ -457,9 +476,23 @@ Section StateConf.
       - destruct (proj1 (Hex n) (ex_intro _ f1 H1)) as [f2 H2']; congruence.
       - destruct (proj2 (Hex n) (ex_intro _ f2 H2)) as [f1 H1']; congruence.
       - reflexivity. }
-    destruct (replay_tokens Hwb HTI _ _ s01 x1 EM X1 s01 (reflexivity _)) as (x3 & X3 & E13).
+    destruct (replay_tokens_on OpUsed Hwb HTI _ _ s01 x1 (blocks_used γ1 k _ (p_s _ P1)) EM X1 s01 (reflexivity _)) as (x3 & X3 & E13).
     pose proof (replay_det _ s01 x3 x2 X3 X2) as E32.
     transitivity s1; [exact E1|]; transitivity x1; [exact Ex1|]; transitivity x3; [exact E13|].
     transitivity x2; [exact E32|]; transitivity s2; symmetry; assumption.
+  Qed.
+
+  Theorem state_confluence (γ0 γ1 γ2 : State) :
+    PInv γ0 -> NoSpawnInv Σ γ0 -> LRun K_eq_dec Σ prog γ0 γ1 -> LRun K_eq_dec Σ prog γ0 γ2 ->
+    quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
+    NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    forall k b1 b2, binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> bst b1 ≃ bst b2.
+  Proof.
+    intros P0 NS0 R1 R2 Q1 Q2 NF1 NF2 k b1 b2 Hb1 Hb2.
+    pose proof (lrun_pinv γ0 γ1 P0 R1) as P1.
+    pose proof (lrun_pinv γ0 γ2 P0 R2) as P2.
+    destruct (control_confluence K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd NoSpawn Total γ0 γ1 γ2
+                (Build_CInv K_eq_dec Σ prog Kb γ0 (c0_t _ _ _ _ _ (s_c _ (p_s _ P0))) (c0_pi _ _ _ _ _ (s_c _ (p_s _ P0))) NS0) R1 R2 Q1 Q2 NF1 NF2) as (Hex & Hcomp & Hown).
+    exact (state_confluence_st γ1 γ2 P1 P2 Hex Hcomp Hown Q1 Q2 NF1 NF2 k b1 b2 Hb1 Hb2).
   Qed.
 End StateConf.

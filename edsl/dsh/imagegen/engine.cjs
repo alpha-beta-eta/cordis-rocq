@@ -1,12 +1,12 @@
 "use strict";
 // dsh-image-gen 的资源:业务逻辑原样取自发布包 dsh-image-gen@0.11.4 (lib/index.js),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.46。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.46。
 //
 // 原插件的 apply(ctx, config) 在一个 fiber 里 (inject tools、attachments、credentials):建订阅管理器 (OAuth 登录) 与画布镜像,
 // 一个 effect 做请求图片缓存的定期清理,六个工具直接 tools.register;五个 ctx.inject 回调:settings (健康检查,旧版 settings
 // 还经 installSection 装设置节)、connection (宿主的准入检查)、webServer (19 条路由,含订阅登录与状态)、systemPrompt
 // (两段动态上下文,回调里又在**根** ctx 上 inject credentials 挂两个监听器)、webServer (工作台与灵感库两条路由)。审计
-// (docs/plugin-audit/dsh-image-gen.md) 记的两处缺陷都在这里:systemPrompt 每重载一次,根 fiber 上就多一个 credentials
+// (docs/audit/plugins/dsh-image-gen.md) 记的两处缺陷都在这里:systemPrompt 每重载一次,根 fiber 上就多一个 credentials
 // 子 fiber 和两份监听器 (R1);订阅登录在 HTTP 处理器里起固定端口的 OAuth 回调服务器,不归任何 fiber,卸载后最长还听
 // 10 分钟 (R2)。配置的每个字段都是 volatile,原插件在调用期对引用 .get(),所以设置页的修改不重挂、当场生效。
 //

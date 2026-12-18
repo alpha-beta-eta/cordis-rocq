@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/watch.js out/racket/examples.js
-// 原语 watch (文件监视器, docs/EDSL.md 10.16) 在 runtime/rt.js 上: 生成的 watcher 插件监视 /tmp/edsl-watch
+// 原语 watch (文件监视器, edsl/EDSL.md 10.16) 在 runtime/rt.js 上: 生成的 watcher 插件监视 /tmp/edsl-watch
 // (递归), 外加手写的程序检查获取失败、被监视的目录消失, 以及调用期作用域里的 c.watch. 用真实的文件系统.
 
 const path = require("path");

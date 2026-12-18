@@ -13,6 +13,7 @@ import { World, InjectedFault } from './world.mjs'
 import { makeHost } from './host.mjs'
 import { blockNetwork, processSnapshot, processDelta, fsSnapshot } from './probes.mjs'
 import { resolvePlugin } from './plugins.mjs'
+import { l1Monitor } from '../reach/l1.mjs'
 
 const [scenarioFile, outFile] = process.argv.slice(2).map(p => path.resolve(p))
 const scenario = JSON.parse(fs.readFileSync(scenarioFile, 'utf8'))
@@ -209,6 +210,17 @@ for (const action of scenario.actions) {
         const args = (action.args ?? []).map(a => a === '$table' ? [] : a)
         root.emit(action.event, ...args)
         step.result = args.find(Array.isArray)
+        break
+      }
+      // L1 (reach/l1.mjs): 落定后打快照, 重启一个宿主服务或一个安装, 落定后查波及集外的 fiber 有没有动
+      case 'l1': {
+        await settle()
+        const mon = l1Monitor(root)
+        mon.mark()
+        const seed = action.service ? services.get(action.service) : installs.get(action.id)
+        seed?.restart()
+        await settle()
+        step.l1 = mon.check(seed)
         break
       }
       case 'snap': {

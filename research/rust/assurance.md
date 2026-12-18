@@ -1,6 +1,6 @@
 # 保证手段:让 Rust 版 Cordis 与 Rocq 演算保持一致
 
-本文是 [PLAN.md](PLAN.md) 问题 (d) 的报告:Rust 版 Cordis 写出来以后,用什么手段让它和 `theories/` 中的演算
+本文是 [README.md](README.md) 附录计划的问题 (d) 的报告:Rust 版 Cordis 写出来以后,用什么手段让它和 `theories/` 中的演算
 保持一致。它接着 [../verification.md](../verification.md) 往下写。那份报告讨论的是 TS 版 Cordis,结论是
 lockstep 测运行时、证明分四档、第 4 档(Iris 精化)没有地基。这里不重复那些内容,只回答换成 Rust 之后哪些地方变了:
 

@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/lint.js out/racket/examples.js out/racket/dsh.js
-// 载荷 lint (lint.js, docs/EDSL.md 10.15): test/lint/ 下每个反例文件头写明角色与期望报告的规则 (按出现次数),
+// 载荷 lint (lint.js, edsl/EDSL.md 10.15): test/lint/ 下每个反例文件头写明角色与期望报告的规则 (按出现次数),
 // 逐个核对; 再确认生成的插件引用的载荷全部通过.
 
 const fs = require("fs");

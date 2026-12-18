@@ -164,7 +164,7 @@ select x := 候选中优先级最高者；
 
 ### 2.5 证出来的前提与上面的计划有何不同（2026-12-02 审查后）
 
-上面 2.3、2.4 是计划。定理实际的前提如下（审查见 [../docs/REVIEW.md](../docs/REVIEW.md) 第 5、6 节）。
+上面 2.3、2.4 是计划。定理实际的前提如下（审查见 [../docs/review/REVIEW.md](../docs/review/REVIEW.md) 第 5、6 节）。
 
 - **相遇。** 服务假设 `HRI`、`HCom`、`HNoRej` 对 `prog'` 上核心的 `CoPair` 陈述，`c`、`c'` 取遍全部 `XC` 记录。
   核心的 `CoPair` 豁免提供集合相交的一对组件。`prog'` 的组件提供的键都在自己的作用域上，所以作用域相同、都提供了
@@ -404,6 +404,11 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
 定理经同一张表搬过来。文件在 `keys/theories/`，要 `errors/` 先编译（`build.sh` 加了 `-Q ../errors/theories CordisErr`）。
 规格取自 docs/DIRECT-SEMANTICS.md 第 6 节：组合的次序无关；小语言的程序在大语言里意义不变。
 
+本节各组合的终止、进展与合流（`KeysAsyncLive`、`KeysOptionalLive`、`KeysIntersectLive`、`KeysTripleLive` 等）
+都经 `ScopedTerm`、`ScopedProgress` 等按原始名字算秩（`KAbove` 一类）。2.5 节与审查 K3 指出的限制在这里仍在：
+两个分支各私有地提供对方所读的名字时，按名秩不存在，这些定理不适用；按词法秩的版本（`ScopedLexicalSim.v`）
+还没有搬到组合上。
+
 **`KeysAsync.v`（键 × 外部读取）**。组件的程序是名字上的扩展程序（可以问世界）。两种次序都给出核心表：先按世界
 展开（`Async.unfold`）得到键的组件表，再用键的构造；或者先把扩展程序提升到带作用域的键（`elift`，即
 `Scoped.lift` 对读取原样保留），得到键上的外部读取组件表，再按基组件的世界展开。
@@ -458,7 +463,7 @@ begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`�
 | `kistep_conservative` | 状态中没有未解析的继承项（`Resolved γ`：反应子 fiber 用到的导出依赖都从父 fiber 继承到了）、处理器不看载荷时，键的这一步是组合的一步 |
 | `resolved_reachable`、`kirun_conservative_init` | 在链接条件 `Linked` 下（组件 spawn 的子组件、它的处理器在任何载荷下，经导出名空间依赖的名字都是它自己声明的，即把 `kSub` 也用到处理器上），每个可达状态都满足 `Resolved`；所以处理器不看载荷时，组合对键的每个标签序列（反应放在任一载荷上）给出与键同样的结果，拒绝也一样。不变式是 `CatalogExtension.v` 新加的带守卫的切片（`gstep_preserved`）：根插入时什么都没选，到 begin 时才"就绪"（选择覆盖全部导出依赖），只有就绪的组件才保证子组件留在切片里；另需"选到的作用域非空"，它来自 fiber 的作用域都非空 |
 
-**与 rt.js 的对照**（docs/EDSL.md 10.18 说"还没有形式化的组合"的两条）：
+**与 rt.js 的对照**（edsl/EDSL.md 10.18 说"还没有形式化的组合"的两条）：
 
 - 可选依赖：rt.js 按导出名解析，没有唯一候选时读作缺席，与 `present` 相同；子 fiber 取父 fiber 视图里的选择，与
   `expected` 相同。对拍还查出 rt.js 一处：继承来的可选名的选择过时之后，rt.js 读作不在场、子 fiber 照样开始，演算要它
@@ -575,7 +580,7 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
   `TG [γ]` 上，它只在反应列表上与键的程序不同，加进 `γ` 里子 fiber 的组件（`kidsX`）；生命周期规则不读反应列表。秩沿它照样
   上升，因为子 fiber 的基是父 fiber 的基 spawn 的（`OSpawnProv`）。
 - `Episode.Corr` 的 `co_spawn` 一项（子 fiber 的组件就是轨迹里的 spawn 事件）：轨迹不变式改在基组件上读
-  （`Ext/ProjEpisode.v`），`bse` 去掉可选名的在场集合与选择。
+  （`ProjEpisode.v`），`bse` 去掉可选名的在场集合与选择。
 
 终态上每个 Inactive fiber 都规范化（`onormB`）：根重选在场集合与选择，子 fiber 重选在场集合（选择跟着父 fiber，而父 fiber
 的选择是当前的）。这之后每个 fiber 的组件由它的基、父 fiber 的组件、以及导出者秩更低的名字上的 `select` 决定。
@@ -587,7 +592,7 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | `fill_root`、`fill_child`、`roots_matchB` | 秩归纳的两步：对应的根（基组件第一个分量、作用域、私有环境、tick 相同）由更低秩的对应得到相同的在场集合与选择；组件相同的父 fiber 下基相同的子 fiber 组件相同 |
 | `kospawn_confluenceB`、`kospawn_confluenceB_init` | 两个结束于 quiet 且无失败的执行，`onormB` 之后在改名下一致，每个导出名解析相同、平局相同 |
 
-核心一侧（`Ext/ProjEpisode.v`）把秩归纳拆出一个一般形式 `final_agreeG`：根怎样配对（`RootsMatchG`）、配对的根与子 fiber 怎样
+核心一侧（`ProjEpisode.v`）把秩归纳拆出一个一般形式 `final_agreeG`：根怎样配对（`RootsMatchG`）、配对的根与子 fiber 怎样
 补上组件（`FillRootAt`、`FillChildAt`）都作为参数，原来的 `final_agreeB` 是它的特例。
 
 `KeysTripleConf.v`（唯一的公理是函数外延性，来自 `ktstep_core_kostep`，2026-12-08）：三者组合的生命周期执行就是

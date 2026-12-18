@@ -46,14 +46,14 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 | h | 中途放弃加载(divert) | 异步迭代器只在两次迭代之间检查是否放弃;检查通过后发出的那次 `await iter.next()`,即使等待期间 epoch 变了,返回后它给出的逆也照样收进累加器,然后才停(`fiber.ts:417-421`)。同步迭代器一次跑完(`fiber.ts:403-410`)。这就是论文 §4.4 所说的 inertial:`L-Divert` 只取"让在途迭代落地"一支 | 论文(两支都保留) | 每次服务操作是一个原子步。target 变化后,`L-Step` 仍可再走(落地),`L-Divert` 随时可以放弃;只有收尾的 `Done` 要求 `target n = ω`(同论文 `L-Finish`,也同 Cordis:reload 结束时 target 已转向就直接进入 UNLOADING)。论文的 inertial 宿主只落地一次迭代,这里允许落地任意多步,所以 Cordis 的两种行为(异步迭代器落地在途的一次,同步迭代器跑完)都是演算的执行,各定理覆盖它们。见 D6"在途操作" | — |
 | i | 失败之后 | `update()` 清除错误后可以恢复(`fiber.ts:812`) | Cordis | 增加编排规则 `O-Reset`:把 Inactive(ξ) 变为 Inactive(⊥)。失败后由外部决定是否重试。论文 4.4 节同样不让失败的 fiber 自行重入,重试要经修订(退役、移除、重新插入);这里给成一条规则 | — |
 | j | 父 fiber 与子 fiber 卸载的先后 | 父 fiber 等待子 fiber 卸载完毕(`fiber.ts:317`) | Cordis | 卸载逐项撤销;撤到 spawn 对应的项时,先请求子 fiber 退出,等它被移除后再继续。拆除顺序因此是结构化的,父子之间不需要独立性假设 | — |
-| k | 单独撤销某个效应 | `ctx.effect` 构成子效应树,每个子效应可以单独撤销(`fiber.ts:446`) | 新 | 组件声明事件处理器 `reacts`;编排规则 `O-React n i` 在 Active 的 `n` 下以子 fiber 运行第 i 个处理器,并在 `n` 的累加器上记一个 `USpawn`。一次反应就是一个运行期效应,单独撤销就是 `O-Dispose` 这个子 fiber,累加器不必改成树。恢复精确性对它成立(`Runtime.effect_exact`),只要求两个 fiber 可能在同一键上做的操作彼此独立(`CoPair`)。合流仍是启动定理,不含 `O-React` | 运行期效应用子 fiber 或 `ctx.effect` 承载,与模型一致 |
+| k | 单独撤销某个效应 | `ctx.effect` 构成子效应树,每个子效应可以单独撤销(`fiber.ts:446`) | 新 | 组件声明事件处理器 `reacts`;编排规则 `O-React n i` 在 Active 的 `n` 下以子 fiber 运行第 i 个处理器,并在 `n` 的累加器上记一个 `USpawn`。一次反应就是一个运行期效应,单独撤销就是 `O-Dispose` 这个子 fiber,累加器不必改成树。恢复精确性对它成立(`Runtime.effect_exact`),只要求两个 fiber 可能在同一键上做的操作彼此独立(`CoPair`)。核心的合流定理不含 `O-React`;含反应的残余合流见 `ReactConf.react_agree`:终态留下的反应在规范名下相同时合流,来过又走的反应不留痕迹;哪些反应留下由 `ReactSurv.react_survival` 判定:上游静止时送达的反应,当且仅当之后没有重启或撤销它的上游锥时留下;反应都在静止时送达时,输入相同的两次执行留下同样的反应并且合流(`ReactTwo.two_survive`、`two_agree`);只要求上游静止不够,不同父 fiber spawn 出的提供者会竞争同一个键(`ReactRace.upstream_race`,[REACT-CONFLUENCE.md](REACT-CONFLUENCE.md)) | 运行期效应用子 fiber 或 `ctx.effect` 承载,与模型一致 |
 | l | 配置、重启、热更新 | `restart` 增加 revision,使 epoch 改变,fiber 卸载后重新加载(`fiber.ts:790`);`update` 先改配置,再经 `internal/update` waterfall 重启,监听者可以拦下重启(热更新,`fiber.ts:828`) | 新 | 编排规则 `O-Restart n`:未退役的 Loading 或 Active fiber 直接进入 Unloading,之后由已有规则重新加载。不给 target 加 revision。换配置建模为 `O-Dispose` 加 `O-Insert` 新组件,这正是 dsh 的做法(模块版本变化时替换,`client/modules/src/client/entries.ts:233`);dsh 只用同样的配置调用 `fiber.update` 来重试 FAILED 的 fiber,也就是 `O-Reset`。被拦下的热更新不改变生命周期状态 | — |
 | m | 读取未声明的服务 | `ctx.get` 可以绕过 inject(`reflect.ts:269`);dsh 非测试代码中有 368 处 | 新 | 局部视图只包含已声明的依赖,限定性由构造保证。读未声明的服务不在保证范围内 | 对读取未注入服务给出警告,或者提供显式的"可选依赖"机制 |
 | n | isolate 与 intercept | `isolate(name, label)` 让子上下文中的 `name` 解析到另一个作用域(`context.ts:126`);`intercept` 给下面的插件附加服务配置(`context.ts:147`)。dsh 都没有使用(gateway 的 `rpc.intercept` 是另一个 API) | 新(派生) | 不加规则。键是服务名加作用域标签,isolate 就是对组件表做键重命名(`Derived.scoped`),所有对任意组件表陈述的定理都适用。重命名保持各定理对组件的假设(`scoped_bounded`、`scoped_total`、`scoped_rank`、`scoped_ind`)。只有一点变化:同一组件可以在多个作用域中同时运行,所以独立性要对同一服务名上任意两个组件的操作成立(`CoPairAny`)。intercept 是传给服务的数据,不影响生命周期 | — |
 | o | 元层钩子(`internal/*`) | 有:`internal/get`、`internal/plugin`、`internal/update`、`internal/service` 等 | 范围外 | 这些是运行时自身的扩展点,不属于插件模型。其中 `internal/update` 拦下重启已在 l 中处理。dsh 只用 `internal/service` 清除缓存(`api/gateway/src/index.ts:245`) | — |
 | p | 注销事件监听器 | 删除第一个回调相同的 hook(`events.ts:279`) | 新 | 按顺序比较时,按回调删除不是精确的逆(`EventBus.on_by_callback_not_witnessed`);忽略顺序时它是精确的逆(`Listeners.listeners_well_behaved`)。所以只有分发顺序会受影响:同一回调注册两次再注销一次后,剩下那一项的位置可能不对 | 上游已按 hook 身份注销(见 2.1);dsh 的分支需要同步 |
 | q | 直接 dispose 子 fiber | 允许,且 dsh 大量使用。子 fiber 的 `dispose` 本身是登记在父 fiber 上的一个效应(`fiber.ts:292`),调用它会卸载子 fiber,并把这一项从父 fiber 的 disposer 列表中移除(`fiber.ts:548` 处登记、撤销时移除),父 fiber 不受影响。dsh 中的子 fiber 多数是在事件处理器里动态创建和回收的,例如按 agent 创建的提示片段(`context/file-reference-local/src/index.ts:84`)和作用域(`core/scope/src/index.ts:116`) | 分情况 | 模型里的 `PSpawn` 只对应插件**启动程序**中的 spawn。(1) 启动时 spawn 的子 fiber 若被直接 dispose,父 fiber 在一次执行里保留原生命期,在另一次执行里重新加载并重新 spawn,两次的终态不同,所以合流定理以 `SLInv` 排除这种情况;这在 Cordis 中同样成立,不是模型的人为限制。(2) 事件处理器里动态创建的子 fiber 由 `O-React` 建模(差异 k),可以单独 dispose,恢复精确性成立。模型中 `O-Dispose` 一个子 fiber 会在父 fiber 中留下失效的 spawn 项,撤销时什么都不做;Cordis 则直接移除该项。两者对恢复结果没有影响 | 不建议禁止。建议在文档中约定:启动时 spawn 的子 fiber 不单独 dispose;需要单独回收的子 fiber 在事件处理器或 `ctx.effect` 中动态创建 |
-| r | 对服务内部条目的依赖 | dsh 用"监听注册事件加检查当前状态"手工实现,例如子 agent 工具等待名为 X 的提供者(`subagent/tool-subagent/src/index.ts:347`);见 [EMIT-AUDIT.md](EMIT-AUDIT.md) | 新(编码) | 不加规则。把每个条目当作独立的键(例如键 `entry X`):登记条目的插件提供这个键,等待它的插件把它声明为依赖。这样加载顺序由 `L-Begin` 保证(`begin_requires_deps`),卸载顺序由守卫保证(`provider_outlives`),都不需要新的证明。dsh 中手写的"监听加检查"写法本身仍不在模型内:它与激活顺序无关,但模型不跟踪事件回调里对依赖的判断 | 可考虑让插件以声明方式依赖服务内部的条目,由运行时负责加载顺序 |
+| r | 对服务内部条目的依赖 | dsh 用"监听注册事件加检查当前状态"手工实现,例如子 agent 工具等待名为 X 的提供者(`subagent/tool-subagent/src/index.ts:347`);见 [EMIT-AUDIT.md](audit/EMIT-AUDIT.md) | 新(编码) | 不加规则。把每个条目当作独立的键(例如键 `entry X`):登记条目的插件提供这个键,等待它的插件把它声明为依赖。这样加载顺序由 `L-Begin` 保证(`begin_requires_deps`),卸载顺序由守卫保证(`provider_outlives`),都不需要新的证明。dsh 中手写的"监听加检查"写法本身仍不在模型内:它与激活顺序无关,但模型不跟踪事件回调里对依赖的判断 | 可考虑让插件以声明方式依赖服务内部的条目,由运行时负责加载顺序 |
 
 ### 2.1 上游 Cordis 的现状
 
@@ -124,7 +124,7 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 **现状。** 演算考虑的是交错并发:每个服务操作是一个原子步,不同 fiber 的步任意交错,调度不在演算之内。
 恢复精确性("不论其他 fiber 同时做了什么")和合流("不同调度的终态一致")都是关于交错的定理。
 单个 fiber 内部串行 LIFO(差异 e)。"操作是原子步"是演算的**前提**,目前由 EDSL 强制:
-插件体是生成器,每个 `yield` 是一个原子操作,操作内部不 `await`(差异 h,[EDSL.md](EDSL.md))。
+插件体是生成器,每个 `yield` 是一个原子操作,操作内部不 `await`(差异 h,[EDSL.md](../edsl/EDSL.md))。
 真实 Cordis 不强制这一点,启动函数中可以任意 `await`。
 
 **不考虑并行。** Cordis 运行在 Node.js 上,用户代码单线程,服务状态是普通 JS 对象,不在 worker 之间共享。
@@ -247,10 +247,10 @@ JS 的 CAS(`Atomics.compareExchange`)只作用于 `SharedArrayBuffer` 上的整�
 | 定理 68、推论 69(恢复精确性) | `Recovery.recovery_exact`、`Runtime.effect_exact` | 更强 | 论文经定义 46 要求每个键可交换;这里只要求可能相遇的操作对撤销独立,不要求前向可交换;覆盖运行期效应 |
 | 定理 70(顺序) | `Ordering.v` | 忠实 | 第 3 条:表项存在(`provider_outlives`),值只被声明或提供该键的 fiber 的操作或其撤销改变(`value_moves`,论文说"声明该键");另有更强的 `unload_waits` |
 | 定理 71(解析一致) | `Ordering.step_coherent` 等 | 改写 | 每一步都按承诺视图执行;只有收尾一步要求 target 与它一致,落地的步不要求(差异 h) |
-| 定理 73(进展、终止) | `Progress.progress`、`Termination.termination` | 更弱 | 没有定量界 S(n) ≤ (K+3)(V(n)+1);终止要求秩有界 |
+| 定理 73(进展、终止) | `Progress.progress`、`Termination.termination` | 更弱 | 定量界在 `ReachFiber.fiber_bound`:S(n) ≤ Cy·(V(n)+2) + 2(A−Kb),Cy = 3Kb + 4 是一个加载周期,比 K+3 大是因为卸载按撤销项逐步走(每项一步、子 fiber 两步);多出的一个周期与 2(A−Kb) 付起点处没走完的周期(A 计入反应压入的项);V(n) ≤ 1 + Σ_{m≺n} S(m) 与论文相同(`turns_pre_le`、`fiber_pre`);终止要求秩有界 |
 | 引理 75、77(支持集) | `Confluence.fix_unique`、`active_iff` | 部分 | 只在无 spawn 的控制层;有 spawn 时由规范名对应 |
 | 定理 80(1)(规范形) | `Dynamic.static_assembly` | 更弱 | 只断言终态与静态组装一致,不构造按 ⊲ 排列 episode 的执行;静态组装能否无失败地到达 quiet 作为前提 |
-| 定理 80(2)(合流) | `Dynamic.dynamic_confluence`、`dynamic_agree` | 部分 | 编排可任意穿插;不含 `O-React`,只 dispose 根 fiber;`dynamic_agree` 还允许输入不同 |
+| 定理 80(2)(合流) | `Dynamic.dynamic_confluence`、`dynamic_agree` | 部分 | 编排可任意穿插;不含 `O-React`,只 dispose 根 fiber;`dynamic_agree` 还允许输入不同。含反应的版本是 `ReactConf.react_agree`,以留下的反应相同为前提;单次执行中哪些反应留下见 `ReactSurv.react_survival`;反应都在静止时送达时,输入相同即合流(`ReactTwo.two_agree`),只要求上游静止则不成立(`ReactRace.upstream_race`) |
 | 4.4 节 Failure、Configuration 段 | `O-Reset`、`O-Restart` | 改写 | 论文中重试与重启是规则的组合(退役、卸载、移除、重新插入);这里各是一条规则 |
 | — | `O-React`;`Runtime.v` | 新增 | 论文没有的规则及其元理论 |
 
@@ -310,7 +310,7 @@ T 是玫瑰树,每项要么是 Σ 上的逆,要么是子上下文;Σ 不参与�
 | R5 | 运行期效应 k(已完成):`Calculus.v` 的 `O-React`,各元理论文件的对应情形,`Runtime.v` |
 | R6 | 其余暂缓项(已完成):重启 `O-Restart`(`Calculus.v` 及各元理论文件);派生形式 `Derived.v`(isolate、check);r 用"条目即键"编码;o 定为范围外 |
 | R7 | §3 与 §4 的衔接(已完成,`Bridge.v`):§3.1 的 setoid 与部分函数读法;`⟦·⟧` 及其与步骤的对应;定理 45;定义 44 推出演算的独立性假设 |
-| 以后 | 插件模型的抽取与自动检查;先按 [PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 扩充模型:可选依赖、交集生命周期的效应(这两项已做,EXTENSIONS.md)、外部持久世界(未做;`NoMigration.v` 证了核心演算卸载时没有可迁移的状态,前提是服务的逆与状态无关 (`UniformInv`)、满足 `RevAfter`、组件完整提供) |
+| 以后 | 插件模型的抽取与自动检查;先按 [PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 扩充模型:可选依赖、交集生命周期的效应(这两项已做,EXTENSIONS.md)、外部持久世界(未做;`NoMigration.v` 证了核心演算卸载时没有可迁移的状态,前提是服务的逆与状态无关 (`UniformInv`)、满足 `RevAfter`、组件完整提供) |
 | 调研课题 | [research/README.md](../research/README.md) 的课题排序:第一、二梯队大部分已做,第三梯队各做了第一步,状态以那里为准 |
 
 ## 5. 待定问题

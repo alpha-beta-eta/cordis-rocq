@@ -4,7 +4,16 @@
     calculus there is nothing to migrate: when an Unloading provider
     withdraws a provision ([L-Undo] on its [UProv]), the binding's state is,
     up to ≃, the initial state the provision was created with
-    ([withdraw_initial]). Every operation on it has been undone by then:
+    ([withdraw_initial]; on reachable states [withdraw_initial_reachable]).
+    This needs, of the section's hypotheses, [Bounded] bodies ([HK]),
+    complete provision ([Total]), well-behaved operations ([Hwb]),
+    inverses that do not depend on the state ([HUI], i.e. [UniformInv])
+    and the confluence tier's [RevAfter] ([HRI]); the theorem itself asks
+    [SInv] and [OpSrc] of the state. Without them it fails: the variable
+    store is not [UniformInv], and a provider of x = 0 with two dependents
+    setting x := 1 and x := 2, unloaded in insertion order, withdraws the
+    provision holding x = 1 (docs/review/REVIEW.md, M1).
+    Under them, every operation on the provision has been undone by then:
     the dependents', because the guard [held] waited for them to unload;
     the provider's own, because they sit above the [UProv] in its
     accumulator, which is popped last in, first out.
@@ -339,7 +348,7 @@ Section Initial.
     assert (G : forall γ0, SInv γ0 -> run_labels K_eq_dec Σ prog γ0 ls = Some γ -> SInv γ).
     { clear R; induction ls as [|ℓ ls IH]; intros γ0 SI H; cbn in H; [injection H as <-; exact SI|].
       destruct (step K_eq_dec Σ prog γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
-      exact (IH γ1 (sinv_step K_eq_dec Σ prog Kb HK Total Hwb HUI HRI γ0 γ1 ℓ SI Hs) H). }
+      exact (IH γ1 (sinv_step K_eq_dec Σ prog Kb HK Total (wb_all _ Hwb) (ui_all _ HUI) HRI γ0 γ1 ℓ SI Hs) H). }
     exact (G _ (sinv_init K_eq_dec Σ prog Kb) R).
   Qed.
 End Initial.

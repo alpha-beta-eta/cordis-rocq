@@ -31,23 +31,28 @@ sh errors/build.sh
 | `theories/Admit.v` | 4.1：Cordis 接纳做法的反例（`O-Insert` 不检查冲突）下 #358 的两次执行 | 完成 |
 | `theories/Queue.v` | 5.1：与已退役 fiber 冲突时排队；对应核心执行，终止，quiet 时队列为空（spawn 的静态义务之下），#358 排队后只有一种结局（`q358_one_outcome`，从固定前缀之后穷举） | 完成 |
 | `theories/ViewFail.v` | 失败按视图记录：对应核心执行，安全性，quiet 时失败都在当前视图下，计算的对比例子 | 完成 |
+| `theories/SubstVF.v` | 失败按视图记录下的可替换性（docs/PROPERTIES.md P1）：一侧可多走私有步的两张表，执行双向对应，失败与记下的视图在改名下对应，静止时一起静止 | 完成 |
+| `theories/SubstAsync.v` | 外部读取下的可替换性（docs/PROPERTIES.md P1）：扩展程序上的关系 `EProgS`（两边读同一个请求），对每个外部世界展开后都是 `ProgS`，于是两张展开后的表执行双向对应；只在一侧读不行 | 完成 |
+| `theories/SubstFailConf.v` | 含失败的合流搬到换行以后的表（docs/PROPERTIES.md P1）：新表两次静止的生命周期执行在同样的 fiber 上以同样的标记失败，fiber、组件、活性与共享键的拥有者相同；新行不用检查任何东西 | 完成 |
+| `theories/SubstQueue.v` | 接纳队列下的可替换性（docs/PROPERTIES.md P1）：两张表的执行双向对应，队列与票号两边相同，静止（不能再接纳）时一起静止 | 完成 |
 | `theories/OptionalViewFail.v` | 可选依赖下的失败视图：加载失败按当前完整视图归因，清除失败按下一次启动的完整视图判断；复用原生转移并保持状态良构性 | 完成 |
+| `theories/SubstOptionalVF.v` | 可选依赖下失败视图的可替换性（docs/PROPERTIES.md P1）：`OptionalViewFail` 合成的演算 `ovstep` 上，逐行 `XCompS` 相关的两张表执行双向对应，记下的视图在改名下对应；清除的判断两边一致（`clear_S`） | 完成 |
 | `theories/OptionalViewFailExamples.v` | 可选提供者出现后，旧的失败可被清除，正在加载的过时失败转为无错误卸载并保留撤销记录 | 完成 |
 | `theories/VTermination.v` | 新度量下的终止：失败按视图记录之后生命周期步仍不会无限进行 | 完成 |
 | `theories/Classify.v` | 合流包含失败，第 1 层：失败集合相同时控制状态合流 | 完成 |
 | `theories/IdealFail.v`、`theories/FailCrux.v`、`theories/FailConf.v` | 合流包含失败，第 2 层：失败都是理想失败，两次执行失败集合相同；主定理 `vconfluence_failures`（不含 spawn；新义务 `HNoRej`、`HProv`）：失败的 fiber 相同，错误标记相同，失败时的视图在依赖上解析到相同的初始状态 | 完成 |
 | `theories/StateConfF.v` | 合流包含失败，服务状态：终态中每个绑定的服务状态 ≃（`vstate_confluence`） | 完成 |
 | `theories/SpawnConfF.v` | 合流包含失败，含 spawn：沿规范名在重命名意义下一致，失败的 fiber 也对应且标记相同（`vspawn_confluence`；spawn 义务 B：提供键的子组件与其他组件不交、不在根上插入、唯一的 spawner、每条路径至多一次） | 完成 |
-| `theories/DynamicF.v` | 合流包含失败，与编排交错：相同存活组件的两次执行 quiet 终态一致；静态组装（`vdynamic_agree`、`vdynamic_confluence`、`vstatic_assembly`） | 完成 |
+| `theories/DynamicF.v` | 合流包含失败，与编排交错：相同存活组件的两次执行 quiet 终态一致；静态组装；重启不留痕迹、装了再卸等于没装（`vdynamic_agree`、`vdynamic_confluence`、`vstatic_assembly`、`vrestart_invisible`、`vback_to_old`） | 完成 |
 | `theories/Async.v` | 确定的外部读取：按世界展开即核心组件表，核心定理原样适用；组件义务写在扩展程序上 | 完成 |
 | `theories/AsyncKind.v` | 外部失败的归因：每个理想失败恰好是被拒的读取、程序失败、操作失败之一，只取决于依赖的初始状态 | 完成 |
 | `theories/Resource.v` | 外部资源的释放失败：每一步都是核心的一步；没有静默的泄漏；全部卸载后每个获取都已释放或记为泄漏 | 完成 |
 | `theories/FailExamples.v` | 失败合流的具体实例：前提全部成立，且确有 fiber 失败；依赖者在每个 quiet 调度中失败（`read_fails_every_schedule`），spawn 出的子组件失败、每个 quiet 调度都与算出的一致（`spawn_fail_agree`） | 完成 |
-| `theories/CoreLiveTokenFrame.v`, `theories/ResourceExactness.v` | 全部卸载后，每个已入账的获取操作令牌在释放与泄漏日志中恰好出现一次（[证明与条件](../docs/RESOURCE-EXACTNESS.md)） | 完成 |
-| `theories/HandleScope.v` | 提供出去的资源句柄活得比解析它的 fiber 长：还有别的已装上的 fiber 解析某个提供时，提供者累加器里这个提供之下的部分一步不变，其中的资源保持 `Live`；声明了私有键的子 fiber 装上的整段时间里句柄都有效（`child_keeps_handle`，docs/EDSL.md 10.37） | 完成 |
-| `theories/AsyncAcquire.v` | 异步获取是一个原子步：运行时在核心状态旁记下在途的获取，擦掉发起步就是核心执行；在途的获取总能作为 `LStep` 落下；没有能走的步时没有在途的获取（docs/EDSL.md 13.6） | 完成 |
-| `theories/LiveCell.v` | 子 fiber 把读到的服务写进外层对象：写入存活时子 fiber 装上、视图里的供给都还绑着且撤不走，写入只在同一个视图下存活（docs/EDSL.md 13.6） | 完成 |
-| `theories/Reconfigure.v` | 只替换回答变了的组件，与全部替换、与新世界里的冷启动在改名下一致；回答相同的世界展开成同一个程序（用了函数外延，docs/EDSL.md 13.6） | 完成 |
+| `theories/CoreLiveTokenFrame.v`, `theories/ResourceExactness.v` | 全部卸载后，每个已入账的获取操作令牌在释放与泄漏日志中恰好出现一次（[证明与条件](RESOURCE-EXACTNESS.md)） | 完成 |
+| `theories/HandleScope.v` | 提供出去的资源句柄活得比解析它的 fiber 长：还有别的已装上的 fiber 解析某个提供时，提供者累加器里这个提供之下的部分一步不变，其中的资源保持 `Live`；声明了私有键的子 fiber 装上的整段时间里句柄都有效（`child_keeps_handle`，edsl/EDSL.md 10.37） | 完成 |
+| `theories/AsyncAcquire.v` | 异步获取是一个原子步：运行时在核心状态旁记下在途的获取，擦掉发起步就是核心执行；在途的获取总能作为 `LStep` 落下；没有能走的步时没有在途的获取（edsl/EDSL.md 13.6） | 完成 |
+| `theories/LiveCell.v` | 子 fiber 把读到的服务写进外层对象：写入存活时子 fiber 装上、视图里的供给都还绑着且撤不走，写入只在同一个视图下存活（edsl/EDSL.md 13.6） | 完成 |
+| `theories/Reconfigure.v` | 只替换标为变了的组件，与全部替换、与只插入新版本的冷启动在改名下一致（`chg`、`rep` 是任意参数，未变的组件取 `rep c = c`；它们怎样由世界的回答定出是建模约定，`unfold_agree` 说明这个约定合理：回答相同的世界展开成同一个程序，用了函数外延；前提含 `NoFailed`；edsl/EDSL.md 13.6） | 完成 |
 
 ### 可选依赖下的失败视图
 

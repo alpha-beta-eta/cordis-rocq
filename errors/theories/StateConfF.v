@@ -150,7 +150,7 @@ Section StateConfF.
   Local Notation tr_det := (@tr_det K K_eq_dec Σ C prog Hwb) (only parsing).
   Local Notation tr_drop := (@tr_drop K K_eq_dec Σ C prog) (only parsing).
   Local Notation tr_done_len := (@tr_done_len K K_eq_dec Σ C prog Hwb) (only parsing).
-  Local Notation tr_done_eq := (@tr_done_eq K K_eq_dec Σ C prog Hwb) (only parsing).
+  Local Notation tr_done_eq := (@tr_done_eq K K_eq_dec Σ C prog (wb_all _ Hwb)) (only parsing).
   Local Notation lv_In := (@lv_In K K_eq_dec) (only parsing).
   Local Notation rho := (@rho K K_eq_dec Σ C) (only parsing).
   Local Notation Corr := (@Corr K K_eq_dec Σ C prog) (only parsing).
@@ -172,7 +172,7 @@ Section StateConfF.
   Local Notation pinv_init := (@pinv_init K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation step_names := (@step_names K K_eq_dec Σ C prog Kb rank Hrank) (only parsing).
   Local Notation ep_spawn := (@ep_spawn K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation pinv_step := (@pinv_step K K_eq_dec Σ C prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom) (only parsing).
+  Local Notation pinv_step := (@pinv_step K K_eq_dec Σ C prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom) (only parsing).
   Local Notation lrun_pinv := (@lrun_pinv K K_eq_dec Σ C prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom) (only parsing).
   Local Notation TOp := (@TOp K Σ C) (only parsing).
   Local Notation TProv := (@TProv K Σ C) (only parsing).

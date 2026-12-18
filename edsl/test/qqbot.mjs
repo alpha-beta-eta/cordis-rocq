@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./checker/register.mjs edsl/test/qqbot.mjs
-// @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的 EDSL 改写 (edsl/dsh/qqbot, docs/EDSL.md 10.47) 在真实的 Cordis 上, 宿主服务是桩:
+// @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的 EDSL 改写 (edsl/dsh/qqbot, edsl/EDSL.md 10.47) 在真实的 Cordis 上, 宿主服务是桩:
 //   tools          register(def) 记下生效的工具, 重名即抛错; 经调用者的 ctx.effect (owned, 同 dsh)。每个服务实例一张表:
 //                  tools 换了实例, 旧表上的登记不再算数 (同 dsh 的 ToolsService)
 //   webServer      register(route) 记下生效的路由, 路径被占即抛错, 返回 disposer

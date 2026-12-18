@@ -86,7 +86,7 @@ Section OptState.
   Local Notation PInv := (PInv K_eq_dec Σ prog' Kb).
   Local Notation rank' := (fun x : CC => xrank (fst x)).
   Local Notation pinv_step :=
-    (pinv_step K_eq_dec Σ prog' Kb HK' rank' Hrank' Total' Hwb HUI HTI HRI HCom).
+    (pinv_step K_eq_dec Σ prog' Kb HK' rank' Hrank' Total' (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom).
 
   (** ** Changing the components of Inactive fibers *)
 
@@ -331,7 +331,7 @@ Section OptState.
     forall k b1 b2, binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> bst b1 ≃ bst b2.
   Proof.
     intros F1 F2 Hex Hcomp Hown k b1 b2 Hb1 Hb2.
-    pose proof (final_evs K_eq_dec Σ prog' Kb rank' Hrank' Hwb γ1 γ2 F1 F2 Hcomp Hown) as Hev.
+    pose proof (final_evs K_eq_dec Σ prog' Kb rank' Hrank' (wb_all _ Hwb) γ1 γ2 F1 F2 Hcomp Hown) as Hev.
     pose proof (proj1 F1) as P1; pose proof (proj1 F2) as P2.
     pose proof (sinv_wf K_eq_dec Σ prog' Kb γ1 (p_s _ _ _ _ _ P1)) as W1.
     pose proof (sinv_wf K_eq_dec Σ prog' Kb γ2 (p_s _ _ _ _ _ P2)) as W2.
@@ -352,9 +352,9 @@ Section OptState.
     destruct (corr_find K_eq_dec Σ prog' γ2 _ w2' acc2' evs2' k (pid Σ b2) C2' U2 Hup2) as (s2' & Hi2' & Hf2).
     assert (s02 = s01) by (rewrite Eev in Hf1; congruence); subst s02.
     set (B := Calculus.next Σ γ1 + Calculus.next Σ γ2).
-    destruct (final_blocks K_eq_dec Σ prog' Kb Hwb HCom γ1 k b1 L1 B s01 s1 F1 ltac:(unfold B; lia) Hb1 PL1 Rp1)
+    destruct (final_blocks K_eq_dec Σ prog' Kb (wb_all _ Hwb) HCom γ1 k b1 L1 B s01 s1 F1 ltac:(unfold B; lia) Hb1 PL1 Rp1)
       as (x1 & X1 & Ex1).
-    destruct (final_blocks K_eq_dec Σ prog' Kb Hwb HCom γ2 k b2 L2 B s01 s2 F2 ltac:(unfold B; lia) Hb2 PL2 Rp2)
+    destruct (final_blocks K_eq_dec Σ prog' Kb (wb_all _ Hwb) HCom γ2 k b2 L2 B s01 s2 F2 ltac:(unfold B; lia) Hb2 PL2 Rp2)
       as (x2 & X2 & Ex2).
     assert (EM : map fst (concat (map (blockAt K_eq_dec Σ γ1 k) (seq 0 B))) =
                  map fst (concat (map (blockAt K_eq_dec Σ γ2 k) (seq 0 B)))).

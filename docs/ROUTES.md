@@ -1,20 +1,20 @@
 # 路线
 
-本文记录项目原定的八条路线，以及另外两条调研线。每条都写明目标、做了什么、还要做什么，状态截至 2026-12-10。
+本文记录项目原定的八条路线，以及另外两条调研线。每条都写明目标、做了什么、还要做什么，状态截至 2026-12-16。
 细节以各条后面列出的文档为准，本文只做索引和汇总。
 
 | # | 路线 | 当前取舍 | 状态 |
 |---|---|---|---|
-| 1 | 形式化 Cordis 论文 | 主线 | 核心完成，后续投入在调研课题上 |
-| 2 | 重构 Cordis 论文 | 进行中 | 笔记到 R7、三项扩展（含 E1f、E2a–E2d）、键的卫生、错误处理、贡献与分层；调研课题未写 |
-| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；差异 c 的一部分已提为 cordis#358，其余建议未反馈 |
-| 4 | 插件审计 | 进行中 | 枚举与插桩都已做，另加静态扫描、线性一致性、预测；difftest 做到 T2（受控的完成时机与模型侧换序）；给插件作者提了 32 条 issue（12-09：修复关闭 21、不修关闭 6、开着无回复 5）；checker 有了基线与消融，负载下结论稳定；预印本中英初稿 |
-| 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时都有；15 个真实插件改写过，都在真实宿主上对照过；dsh-ops 按开关拆开，SES lockdown 试过（宿主不改代码不行）；只剩 Windows 真实宿主上的开关场景 |
+| 1 | 形式化 Cordis 论文 | 主线 | 核心完成，后续投入在调研课题上；12-15 在 Rocq 9.0.1 下全部编译通过；按读者写了三个入口和前提账本；12-16 第二轮审查的发现全部处理完 |
+| 2 | 重构 Cordis 论文 | 进行中 | 笔记到 R7、三项扩展（含 E1f、E2a–E2d）、键的卫生、错误处理、贡献与分层；12-16 dsh0–dsh5 更新到 12-16 的结果，并按第二轮审查改正 |
+| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多（12-14 加了重载保留状态、errors/ 下的可替换性与重启不留痕迹）；差异 c 的一部分已提为 cordis#358，其余建议未反馈 |
+| 4 | 插件审计 | 进行中 | 枚举与插桩都已做，另加静态扫描、线性一致性、预测；difftest 做到 T2（受控的完成时机与模型侧换序）；给插件作者提了 32 条 issue（12-09：修复关闭 21、不修关闭 6、开着无回复 5）；checker 有了基线与消融，负载下结论稳定；预印本中英初稿，checker 报告 12-10 重写英文稿并译成中文 |
+| 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时都有；15 个真实插件改写过，都在真实宿主上对照过；dsh-ops 按开关拆开，SES lockdown 试过（宿主不改代码不行）；原定的只剩 Windows 真实宿主上的开关场景；12-17 按 12-09 以后的形式化排了五项后续（EDSL.md 第 14 节），五项都已做；同日写了参考手册与入门教程 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
 | 7 | Cordis 科普 | 进行中 | 先拆概念，再用 `manager/` 拼装；第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
 | 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
 | — | Rust 版 Cordis | 将来要做，现在只调研 | 调研已有 |
-| — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 一、二梯队大部分完成，三梯队各做了第一步 |
+| — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 一、二梯队大部分完成，三梯队各做了第一步；12-11 至 12-15：波及范围全部已证（L3 的数值界按秩递归，较粗），大性质 P1–P4 的主要定理已证；12-17 课题线原列五项（按状态的撤销独立、升级、LPU 第 4 步、局部回卷、持久表与原子升级）都有了 Rocq 版 |
 
 ## 1. 形式化 Cordis 论文
 
@@ -29,8 +29,12 @@
   - 按键放宽独立性假设；
   - 运行期效应、restart、派生形式；
   - 论文 §3 与 §4 的衔接 `Bridge.v`。
-- 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层。
+- 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层；12-14 加了推论 `summary_clean`：插入过的组件都又处置掉时，以静止、无失败结束的执行里一个 fiber、一个绑定都不剩；12-16 的 `summary_clean0` 只要秩，允许失败。
 - 核心不用公理（[README](../README.md) "Axioms"）。
+- 12-13：`ProjEpisode.v` 移进核心。
+- 12-15：在 WSL 的 Rocq 9.0.1 下从头编译，core、errors/、keys/、iris/ 全部通过，约四分钟，没有警告，94 处 `Print Assumptions` 都是 Closed。README 写的版本是 9.1。没编的只有 `difftest/`、`viz/` 下的抽取文件。
+- 12-16：第二轮审查（[REVIEW2.md](review/REVIEW2.md)）的发现全部处理：唯一的空真 S1 与建模疏漏 G1 改了定理；打包的前提 U1、I1、I5、I7 在定理里拆开（`Unified.unified_clauses`、`FailLoc.v`、核心合流只对组件体里出现的操作要求服务前提、`summary_clean0`）；其余夸大与不一致改了文档；R6、G6 的引理搬进 `ReachPatient.v`、`GlitchFresh.v`。core、errors/、keys/ 在 Rocq 9.1 下重编通过。
+- 12-15：按读者把结果写成三个入口，共用一份前提账本：[PROMISES.md](PROMISES.md)（用户，按装、卸、重启、升级、撞名、出错列承诺）、[CONTRACT.md](CONTRACT.md)（插件作者，按档列义务、换来的保证和检查工具）、[DIGEST.md](DIGEST.md)（研究者，可以带走的想法、反例清单、与先例的对照），[LEDGER.md](LEDGER.md)（每条前提由谁负责、怎样检查、哪些性质用到、去掉以后的反例）。
 
 **还要做什么。** 核心没有缺口。后续结果都记在调研课题一节。
 
@@ -49,12 +53,15 @@
 - `dsh2.rkt`（12-03）：键的卫生（keys/），含词法模拟与组合；12-05 按 12-04 的结果更新组合一节（`KeysAsyncLive`、`KeysOptionalLive`、`KeysIntersectLive`、`KeysTriple(Live)`）。
 - `dsh3.rkt`（12-03）：错误处理（errors/）：失败按视图记录、合流包含失败、接纳队列、外部读取、资源释放失败；12-05 补上经键交出的句柄（`HandleScope`）。
 - `dsh4.rkt`（12-03）：贡献键、受限的操作库、分层（CONTRIB.md、OPLIB.md、LAYERS.md）；12-05 补上带守卫的贡献（`ContribGuard`）。
-- `dsh5.rkt`（12-05）：核心本身的补充结果：`ProvCheck`、`Waits`、`Structured`、`Predict`、`RecoveryDep`、`NoMigration`、`TwoPhase`、`Reversible`。
+- `dsh5.rkt`（12-05）：演算与相邻框架的对照：`TwoPhase`、`Reversible`。原先在这里的 `ProvCheck`、`Waits`、`Structured`、`Predict`、`RecoveryDep`、`NoMigration` 已于 12-13 并入 dsh0。
 - `dsh.rkt`：更早的一版，只有"可撤销效应"和"反应式余效应"两节。
 - 仓库里的 [RULES.md](RULES.md) 与 `dsh0.rkt` 讲的是同一套内容；`layers/` 是演算的七层 Racket 讲解。
 
 **还要做什么。**
-- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4，核心的补充结果进 dsh5。之后的新成果照此归类：扩展进对应的旧笔记，核心的结果进 dsh5。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
+- 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。12-16 补进笔记的有：dsh0 的波及范围一节加上 L3 的两种数值界、L4（各种调度条件与三个反例）、按闭包的保证（C-loc 的活跃与服务状态部分、局部的 F）、Live-loc、Rec-loc、M3，新增"可替换性与迁移"（P1 的同步、中途换表、跳过私有步、搬前提与搬结论，P4 的迁移）与"事件投递"（P3）两节，汇总一节加上 `summary_clean0` 与统一陈述 `unified_clauses`，附录 D 补齐对应；dsh5 的无毛刺几档（P2-tvc、P2s、Fresh、`RecoveryGroup`）先前已写，这次补上 `GlitchSafe`、`twice_not_fresh`，并按审查 G2、G3 改成版本层面与"论证而非定理"；dsh1–dsh4 按审查 S3、S4、S5、X1、X2、X3、X5、X6 改正（`Ext/Reload`、`Ext/SubstOptional`、errors/ 的 `vrestart_invisible`、`vback_to_old` 与各可替换性版本先前已写）。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
+- 12-18 局部回卷收紧 `es_deeper` 并补存在形式的活性（`rewind_settles`、`deeper_bound`，EXTENSIONS 第 7 节）。
+- 12-18 第三轮审查（[REVIEW3.md](review/REVIEW3.md)）：没有空真，也没有错误；同日把已证的加强并进主线（`RecoveryAfter` 不要 `HK`、`Total`，`recovery_exact_after`，`recover_visible`，`takeover_sel`，`otp_acts_only_on_failure`，`persist_agree_surv`、`persist_live`，回卷安全不要秩、`rewind_no_trace` 覆盖编排），反例写进例子（`gives_depend_on_schedule_conf`、`rewind_loop`、`upg_not_congruence`），文档按发现改正。
+- 12-18 补进笔记的有：dsh0 加只在操作之后要求撤销独立（`RecoveryAfter`）、不静默失败（`Explain.no_silent_failure`）与原因消失后自动恢复（`recover_auto`、`failed_stays`）；dsh1 加监督者的升级（`Escalate`）、持久表与原子升级（`Persist`）、局部回卷（`Rewind`）一章；dsh2 加撞名接手（`Takeover`）；dsh4 改正冻结部分的恢复（由 `RecoveryAfter` 得到）；dsh5 加 LPU 第 4 步（`RecoveryLPU`）。各附录的 Rocq 对照表同步。
 - 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
 
 ## 3. 扩展或修改 Cordis 的设计
@@ -64,12 +71,13 @@
 **做了什么。**
 - 核心之外的扩展（`theories/Ext/`，[EXTENSIONS.md](EXTENSIONS.md)）：可选依赖（E1a–E1f）、编排者（E2）、交集生命期（E3），以及扩展版汇总定理（E4）。
 - 12-02：编排输入改由 fiber 发出（E2a，`Ext/Emit.v`），O1、O4、O5 按构造成立（语法性的，没有定理依赖它们）；group 按 id 对账成员（E2b，`Ext/Reconcile.v`），补上论文 §5.2.1 只断言的那条捷径；嵌套读法按依赖编码（E2c），成员随 group 停、随 group 回。
-- 12-02：去掉可选依赖合流的子组件限制（E1f）：被 spawn 的组件和处理器也可以声明可选依赖（处理器只是组件表允许：与核心一样，合流不含 `O-React`）。核心按子 fiber 的完整组件做的两处检查改为只比较基组件，核心不改（`Ext/ProjEpisode.v`，重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`）；合流定理不再用到函数外延性。
-- 12-02：group 对账按 spawn 嵌套的严格版本（E2d，`Ext/Nested.v`）：成员是 group fiber 的子 fiber，撤下的成员当场离开 group，成为自己卸载的孤儿根（同上游，cordis#305），group 的组件随成员列表一起变。两步都保持核心不变式；对账发出即完成，终点是"留下的成员按原次序，接上新成员"。随后去掉"group 不能作成员"的限制：嵌套 group 的改动沿祖先链写回到根，每层都保持核心不变式，要求祖先都是 Active 的 group。审查（[REVIEW.md](REVIEW.md) N1、N2）发现两处错误，已改：group 族原先对所有短列表都给出 group，与秩的良基性矛盾，端到端定理空真，现在只对可容许列表（`Adm`，须分层）给出，深度由它限定；`greconcile` 原先每步用同一条路径，现在每步带着上一步 retag 后的路径。`Ext/NestedEx.v` 给出深度 2 的具体实例，两步对账由计算执行到底，`nested_complete` 适用。
+- 12-02：去掉可选依赖合流的子组件限制（E1f）：被 spawn 的组件和处理器也可以声明可选依赖（处理器只是组件表允许：与核心一样，合流不含 `O-React`）。核心按子 fiber 的完整组件做的两处检查改为只比较基组件，核心不改（`ProjEpisode.v`，重做 `Ext/OptSpawn.v`、`Ext/OptDynamic.v`）；合流定理不再用到函数外延性。
+- 12-02：group 对账按 spawn 嵌套的严格版本（E2d，`Ext/Nested.v`）：成员是 group fiber 的子 fiber，撤下的成员当场离开 group，成为自己卸载的孤儿根（同上游，cordis#305），group 的组件随成员列表一起变。两步都保持核心不变式；对账发出即完成，终点是"留下的成员按原次序，接上新成员"。随后去掉"group 不能作成员"的限制：嵌套 group 的改动沿祖先链写回到根，每层都保持核心不变式，要求祖先都是 Active 的 group。审查（[REVIEW.md](review/REVIEW.md) N1、N2）发现两处错误，已改：group 族原先对所有短列表都给出 group，与秩的良基性矛盾，端到端定理空真，现在只对可容许列表（`Adm`，须分层）给出，深度由它限定；`greconcile` 原先每步用同一条路径，现在每步带着上一步 retag 后的路径。`Ext/NestedEx.v` 给出深度 2 的具体实例，两步对账由计算执行到底，`nested_complete` 适用。
 - keys/：键卫生。
 - errors/：失败进模型，包括按视图记录失败、准入队列、外部读取、资源释放失败。
 - 贡献模型与操作库 [OPLIB.md](OPLIB.md)、[CONTRIB.md](CONTRIB.md)。
 - 分层 L1–L9（[LAYERS.md](LAYERS.md)）。
+- 12-14：重载保留状态（[PROPERTIES.md](PROPERTIES.md) 第 4 节，`Ext/Reload.v`）：持久数据并进组件名，更新编译成处置加插入；任意交错的更新与升级终态确定，被拒绝的升级不生效（编译时丢弃），旧版本照常运行。errors/ 下补上允许失败的重启不留痕迹与装了再卸等于没装（`errors/theories/DynamicF.v`），以及失败视图、接纳队列、外部读取、可选依赖各自演算里的可替换性（见调研课题一节）。
 - 对 Cordis 的差异与建议记在 [DESIGN.md](DESIGN.md) 第 2 节：
   - 差异 c、e 有 TLA+ 最短反例（[tla/](../tla/)）；
   - 建议 m 有 `checker/scan.mjs` 的未注入读取清单。
@@ -106,14 +114,16 @@
 **目标。** 枚举调用序列，并给 Cordis 本体插桩，检查真实 dsh 插件。
 
 **做了什么。**
-- 人工审计：[PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 审了 26 个插件，[EMIT-AUDIT.md](EMIT-AUDIT.md) 审了 dsh 的事件分发，[PRIMITIVES.md](PRIMITIVES.md) 统计插件碰到的外部资源。
+- 人工审计：[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 先按四档审了 26 个插件（第二部分），再按前提的格重审了本地全部 65 个（第一部分），[EMIT-AUDIT.md](audit/EMIT-AUDIT.md) 审了 dsh 的事件分发，[PRIMITIVES.md](../edsl/PRIMITIVES.md) 统计插件碰到的外部资源。
 - `checker/`：在真实 Cordis 上跑插件，枚举调用序列，报出破坏各层保证的最短序列（[REPORT.md](../checker/REPORT.md)、[FINDINGS.md](../checker/FINDINGS.md)）。
 - `difftest/`：给 Cordis 插桩，把事件逐步重放到抽取的 `step` 上，约 27 万个编排脚本，只分歧于差异 c、e。
 - 12-08：difftest 的 T2，服务操作与它的逆何时完成由测试控制（每个脚本 8 种放行次序）。仍只分歧于差异 c、e，差异 e 多出两种样子：提供者撤回自己的服务时，它在这个服务上的撤销还在途；同一 fiber 的撤销不按 LIFO 完成（登记表上的逆可交换，终态无害）。后半：模型一侧对可交换的逆换序之后，长度 4 每种写法约 3.7 万个用例换序走通，之后的执行都在演算之内；剩下的只有提供者先撤回自己的服务、它在这个服务上的撤销还在途这一组。
-- 12-06：三轮审计与真实宿主复现整理成给插件作者的 issue 草稿，33 个仓库 56 条（[plugin-issues/](plugin-issues/README.md)），每条对照 npm 最新版与源码 HEAD 重新核对过。连同 11-26 至 11-28 的第一批 9 条，共提交 32 条。
-- 12-09：32 条的回复状态（plugin-issues/README.md"回复情况"）：修复关闭 21，按 not planned 关闭 6，开着、无回复 5。
+- 12-06：三轮审计与真实宿主复现整理成给插件作者的 issue 草稿，33 个仓库 56 条（[audit/issues/](audit/issues/README.md)），每条对照 npm 最新版与源码 HEAD 重新核对过。连同 11-26 至 11-28 的第一批 9 条，共提交 32 条。
+- 12-09：32 条的回复状态（audit/issues/README.md"回复情况"）：修复关闭 21，按 not planned 关闭 6，开着、无回复 5。
 - 12-09：cordis-check 预印本的中英初稿（[preprint/](../preprint/README.md)）：Cordis 与 dsh、checker、所研究的插件、缺陷（归成三类）、issue 与维护者的回应、局限；附录列出全部 32 条。作者与可用性 URL 还是占位。
 - 12-10：checker 的基线与消融（[reports/ablation.md](../checker/reports/ablation.md)）：`CHECK_TEMPLATES` 选模板，六个配置跑在基准的插件版本与 dsh `fcc0ad46` 上，按根因去重。只装上、卸载、再装得到 22 个缺陷中的 9 个；故障注入多出 7 个；提供者重启多出 2 个，服务晚到多出 1 个。随后修了三处让结论随负载变化的原因：稳定等待的上限放宽到 10 s，快照前等宿主的调用、登记与 fiber 都不再变化，注入的故障按无故障运行中那次调用的参数与次数定位。修完后，16 个 worker 共享的池跑完整配置，一次得到全部 50 个见证（22 个缺陷），不用单独重跑，用时 145 worker 分钟（原先 202）；存下的 50 个见证三轮内全部重放成功。
+- 12-10：checker 报告（[checker-report/](../checker-report/)）重写英文稿的摘要与引言（四条性质、以 dsh-windows-mcp 为贯穿的例子、消融），并译成中文（`main.zh.tex`）。
+- 12-10：复核 dsh-pet#457。维护者按 not planned 关闭，没有关联的修复，main 上仍只经 `ensure*` 登记一次语音提供者。草稿里说"很可能"的那一步（dispose 之后经第一个 ctx 读注入的服务）已在 dsh 内置的 Cordis 上确认：会抛错，重新启用后仍抛（`difftest/cordis/stale-ctx.mjs`）。
 - 原计划之外加了三样：
   - `checker/scan.mjs`：静态扫描，与审计的判定 24/26 一致；
   - `checker/linear.mjs`：按 D6 测逻辑原子性，dsh 的 storage-domain 和 credentials-local 都通过；
@@ -124,12 +134,13 @@
 - ~~Cordis 一侧的 difftest 加上带载荷的事件~~（12-04 已做，EDSL.md 10.29）。
 - 线性一致性还没测的：webServer、tools 的第 2 条（通知时机）；settings/config-editor。
 - 和第 6 条划清 `scan.mjs` 的边界。
-- 预印本：填上作者与可用性 URL，checker 的数字变了就同步正文。
-- 开着、无回复的 5 条 issue 继续跟；被关的 dsh-pet#457 可以在真实宿主上补复现。
+- 预印本：填上作者与可用性 URL，checker 的数字变了就同步正文。预印本（[preprint/](../preprint/README.md)）与 checker 报告（`checker-report/`）两份稿并存，数字要一起同步。
+- 开着、无回复的 5 条 issue 继续跟；dsh-pet#457 已在 Cordis 上确认（12-10），真实宿主上的复现还没做。
 
 ## 5. 按构造保证插件性质（EDSL）
 
-**目标。** 用 EDSL 写插件，让义务按构造成立。设计见 [EDSL.md](EDSL.md)，原型在 `edsl/`。
+**目标。** 用 EDSL 写插件，让义务按构造成立。设计见 [EDSL.md](../edsl/EDSL.md)，原型在 `edsl/`。
+写插件的人看 [edsl/TUTORIAL.md](../edsl/TUTORIAL.md)（入门，例子由 `check.sh` 运行）与 [edsl/REFERENCE.md](../edsl/REFERENCE.md)（逐条的规则，12-17）。
 
 **做了什么。**
 - **前端**：Racket 和 OCaml 两版，共用同一个 tagless final 签名，生成结果逐字相同。
@@ -156,13 +167,19 @@
 - 12-07：实例条目 `(v <- entry)`（EDSL.md 10.49）：`each` 与 `on #:scope` 的子 fiber 读所在实例的条目，两版前端、rt.js、适配层都有；宿主作用域的条目由宿主描述（dsh 的 agent 是 `{ preset }`），条目变了子 fiber 按新值重挂。演算不用改：它就是对条目键这个依赖的 `Read`。dsh-ops 的"哪个 agent 归哪个模式"搬进外层的 `each agent`，原插件的门照程序的覆盖表判断；挂的机制仍是载荷。
 - 12-08：生成时的抽象（EDSL.md 10.50）的第 1 步：语句模板 `define-template`、字面量表 `define-literal`、`for-literal`、`case-literal`，只在 Racket 前端（OCaml 前端用普通函数）。模板按语法代入、卫生、不许递归，展开完照常检查，输出里没有模板；报错附上展开栈。dsh-ops 外层 `each` 按模式获取 cover 的几行改用它们写，输出逐字不变。第 2 步：插件模板 `define-plugin-template`（名字由片段拼成，选项与依赖列表也能代入），顶层 `for-literal`，`spawn` 拼成的名字。第 3 步：dsh-context 与 dsh-ops 的 Racket 程序改用模板写（语言多了 `(子形式 ...)`、拼成的字符串字面量、顶层 `case-literal`），两个生成器退役，输出逐字不变，`dsh.rkt` 少约 790 行。
 - 12-08：分析器报出经过否定的环（EDSL.md 10.51）：链接期按 `rt.js` 同一个算法对静态可见的贡献分层，每个见证环报一行注意（`unstratified` 是值，不是错误）；两版前端相同；新的一组插件 `guards` 与 `test/guards.js`，报出的名字在运行时恰好读作 `unstratified`。
-- 12-08：键 × 可选与三者组合的合流（keys/DESIGN.md 第 7 节）：`KeysOptionalSpawnB.v` 去掉子组件不声明可选名的限制，轨迹不变式改在基组件上读，核心引理用在只差反应列表的表上，`Ext/ProjEpisode.v` 的秩归纳拆出一般形式 `final_agreeG`；`KeysTripleConf.v` 把三者组合的生命周期执行化成 `KeysOptional` 的，直接得到合流。前者不用公理，后者只用函数外延。
+- 12-08：键 × 可选与三者组合的合流（keys/DESIGN.md 第 7 节）：`KeysOptionalSpawnB.v` 去掉子组件不声明可选名的限制，轨迹不变式改在基组件上读，核心引理用在只差反应列表的表上，`ProjEpisode.v` 的秩归纳拆出一般形式 `final_agreeG`；`KeysTripleConf.v` 把三者组合的生命周期执行化成 `KeysOptional` 的，直接得到合流。前者不用公理，后者只用函数外延。
 - 12-08：可选一侧的保守性（keys/DESIGN.md 第 7 节，`KeysOptionalCons.v`）：没有私有名时组合与 `Ext/Optional.v` 在 `ScopedCons.R` 下走同样的步，例外是 `ScopedCons` 的三处，以及子 fiber 的在场集合读父 fiber 的选择、与现在可见的不一致时；子组件不声明可选名时两个方向沿执行都成立。`ScopedCons.sim` 改为只要较弱的不变式 `KW`。只用函数外延。
 - 12-08：`GContrib` 的键卫生一层（CONTRIB.md 第 4 节，`Ext/GHygiene.v`）：私有贡献的守卫只提私有名时，私有读只看本标记的私有贡献（`gresolve_private_local`，两边封顶不同，秩与各层照样相同）；卫生层的读取按这个求值，在守条件的状态上就是 `gresolve`，服务假设、覆盖与汇总定理同 E6d。不用公理。
 - 12-08：分析器检查私有条件只提私有名（EDSL.md 10.52）：私有名的贡献，守卫提到公开名时链接期报一行注意，两版前端相同；`guards` 多了插件 `peek`，`test/guards.js` 对照运行时。
 - 12-08：dsh-ops 按模式开关拆开（EDSL.md 10.53）：先在真实宿主上量原插件，结构只由当前配置决定；它的开关标了 volatile 却每次整项重挂（Config 不是 Schemastery，loader 认不出标记，checker/FINDINGS.md）。改写每个模式一个包装，按自己那一节配置获取 consumer 资源、按规则 spawn 部件；真实宿主上改开关时根 fiber 不动，只重挂那个模式，工具与提示段每步与原插件相同。
 - 12-08：dsh 宿主与非 EDSL 插件在 SES lockdown 下（EDSL.md 10.54，真实宿主的线束加了 `HOST_NODE_ARGS`）：不改代码不行。loader 用 `with` 求值，要 `unsafe-eval`；`moderate` 下 axios、domino 踩 `constructor` 的 override mistake（dsh-im 与宿主的 dsh-tool-web 导入失败，agent 只剩 42 个工具），`severe` 下宿主的 dsh-tools 拒掉所有 schema。其余插件的加载与逐个重启照常。
 - 剩下的：本条原定的部分都做完了；Windows 真实宿主上的开关场景没有跑。
+- 12-17：对照 12-09 以后的形式化（P1–P4、前提的格与 `unified_clauses`、`summary_clean`、`checker/link/`）排了后续，按次序（EDSL.md 第 14 节）：
+  1. （12-17 已做，EDSL.md 第 15 节：83 份证书都到合流，剩下的 △ 是载荷纪律、资源与宿主服务；6 个插件用到没证过的扩展组合，最常见的可选依赖 × 外部读取随后已补证（`errors/theories/OptionalAsync.v`，EDSL.md 15.4）；涉及反应的两个组合也已补：外部读取 × 反应四层都证（`errors/theories/AsyncIntersect.v`），可选依赖 × 反应证了安全与包含（`Ext/OptIntersect.v`，活性与恢复没有重证），EDSL.md 第 17 节）契约证书：按格逐条核对插件义务在 EDSL 里的落点，分析器对每个插件输出满足的前提与得到的条款，`checker/link/` 接进 `check.sh`，让 EDSL 插件的 `CheckedIn` 在分析器与前端可信的前提下有结论（证书是自动算出的，不是机械化验证的）；附 15 个改写前后的档位对照；
+  2. （12-17 已做，EDSL.md 第 16 节：rt.js 默认耐心，两个反例与随机组件表上 L4、Fresh 都成立；适配层加了可选的闸门，组件体至多执行一次，Cordis 自己的开始次数管不到）rt.js 改为耐心调度，让含 spawn 的 L4 与 Fresh 在 EDSL 运行时上成立（Cordis 做不到），用 checker 复现过的反例检验；
+  3. （12-17 已做，设计 PERSIST.md，实现 EDSL.md 第 20 节：`#:data`、`(x <- data)`、只在反应里的 `update-data`，写即重启根、校验不过丢掉、写回原值不动；rt.js 与适配层都有，适配层的数据放在条目配置里、经 `fiber.update` 写回；升级检查器 `upgrade.mjs` 在 dsh 10.53 前后的真实升级上跑过；dsh-genui 的档位随后搬进持久数据，EDSL.md 20.6，写即重启整个外层，粒度变粗，真实宿主上的场景没有重跑）持久数据进语言（按 P4：写入即更新、校验与迁移、校验不过退回旧版本），另做 EDSL 到 EDSL 的升级检查器（按 P1 的 `CompR` 与迁移，通过时只重查新行的前提）；先写设计文档；
+  4. （12-17 已做，EDSL.md 第 18 节：语言的 `emit`，只投递给 Active，离开 Active 即作废在途事件，rt.js 与真实 Cordis 上都对照过；证书查事件环）`emit` 进对象语言（按 P3：只投递给 Active，离开 Active 时作废在途事件）；
+  5. （12-17 已做，EDSL.md 第 19 节：`reach.mjs` 给出波及集、至多一次与步数界，在 rt.js 上五张表对照；查出键卫生下 L4 要先开始提供者，rt.js 已改，没有证明）可选：诊断加上波及范围的静态预测。
 - 演算执行这个解释：被 rt.js 与抽取的 `step` 的逐步对拍取代，不再做。
 - 宿主语言用哪一个，原本看抽取路线。抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。
 
@@ -291,15 +308,46 @@
   - `RecoveryDep`、能力化 EDSL、TLA+ 与线性一致性：部分完成。
 - 第三梯队：
   - 两段式运行时：完成；
-  - LPU 框架：做了第 1–3 步；
-  - 局部回卷：只有 TLA+ 版；
-  - 持久状态：做了第 1 步；
+  - LPU 框架：完成（第 4 步 12-17，`RecoveryLPU.v`）；
+  - 局部回卷：TLA+ 版，以及 Rocq 版（12-17，`Ext/Rewind.v`）；
+  - 持久状态：第 1–4 步（第 2–4 步 12-17，`Ext/Persist.v`）；
   - Iris：只证了守卫。
+- 课题线五项（12-17）：
+  - 按状态的撤销独立（`RecoveryAfter.v`）：`Recovery.v` 把用独立性的两处改成只在当前绑定状态上陈述（`ShiftAt`、`CommAt`、`R_step_at`），原有定理签名不变；合流层的不变式 `SInv` 把绑定状态写成在途操作的重放，撤销一个 fiber 就是从这段历史里删去它的操作（`remove_owned`），所以挪过新操作只在"a 之后"的状态上要求（`RevAfterFull`），对逆的交换不再有要求。前提只有良态、逆一致与 `HRA`，不要秩，也不要组件体有界、提供完整（12-18，REVIEW3 A1），所以对任何组件表成立。`Hind` 推出 `HRA`（`hind_hra`），在逆与状态无关的服务上它包含 `recovery_from_init`，多出的前提只有逆一致 `HUI`。起点也可以是任意可达、且 n 没有待撤项的状态（`recovery_exact_after`）。按值撤回的 `FrozenContrib`、`Listeners` 有了恢复精确性（`frozen_recovery`、`listeners_recovery`），两个插件放同一条目的例子里 `Hind` 与 `HindD` 都不成立（`ex_not_hind`、`ex_not_hind_dep`、`ex_recovery`）。
+  - 监督者的升级与监督非根 fiber（`Ext/Escalate.v`、`Ext/EscalateEx.v`）：监督者按当前状态里的名字对任意 fiber 重置或重启，从某个监督节点的预算里扣，或者放弃一个根；子 fiber 的修复不动根台账（`ledger_keep`）。第 0–2 层原样成立（`erun_wf`、`erun_live`、`erun_recovery`），修复次数不超过预算之和（`erun_budget`）；用户输入加被放弃的根留下的幸存者相同，终态就一致并等于静态组装（`esc_agree`、`esc_static`、`esc_same_gives`）。OTP 式升级写成策略（`otp_fix`、`otp_give`），只在遇到失败时动作（`otp_acts_only_on_failure`）。放弃哪些根取决于调度：操作不交换的表上（`gives_depend_on_schedule`），合流一档下也是（`gives_depend_on_schedule_conf`：没有操作的服务上两个根抢着 spawn 同一个键的提供者，REVIEW3 B1）。
+  - LPU 第 4 步（`RecoveryLPU.v`）：每个绑定的执行投影成 `Reversible.v` 存储 LTS 上的一条轨迹（`Track_step`：终点等于绑定状态，各线程的栈逐项等于累加器的待撤项），`erase_rews` 用交换与抵消删去被跳过的 fiber 的全部步骤，`recovery_lpu`：前提与 `recovery_from_init` 相同，结论是真实状态 ≃ 删去 n 的步骤以后那条轨迹的终点。连到 `Recovery.v` 的影子的 `shadows_agree` 用了 `recovery_from_init`，所以这不是影子陈述的独立第二证明（REVIEW3 A7）。只有从初始状态出发的版本。
+  - 局部回卷（`Ext/Rewind.v`、`Examples/RewindEx.v`）：等待中的 fiber 跑 `drop c ks`（去掉若干键的同一组件），所以状态仍是核心状态。TInv、WF 保持（`ext_tinv_run`、`ext_wf`，12-18 起不要秩），不回卷的运行就是核心运行（`lrun_erun`），撤掉的项不留痕迹（`rewind_no_trace`），回卷运行全部回到 run 并静止、无失败时，与整体重载的核心运行在控制状态与绑定状态（≃）上一致（`rewind_confluence`；这是相对于一次核心执行的陈述，不是 TLA `Canonical` 的原样）。实例里回卷保留了一个操作。为此 `Confluence.v`、`StateConf.v` 各抽出以终态不变式为前提的 `_st` 形式，原定理签名不变。
+  - 持久表与原子升级（`Ext/Persist.v`）：持久表 `pt : K -> V` 放在演算旁边，写入不记逆、不重启（`write_invisible`、`table_keeps`），版本在插入时读自己键上的条目，成为 `Ext/Reload.v` 的组件。原子的 `PUpg p c' τ` 先迁移条目再处置、插入，新版本拒收时什么都不发生（`upgrade_atomic_noop`）；被接受时与"处置、迁移、插入"编译出同样的输入（`upgrade_decompose`，Hayden 定理 1 的对应物，在这种编码下是按定义成立的；只对升级是最后一个输入成立，不是同余，REVIEW3 B3），拒收时拆开的做法已经丢了插件、迁移了表（`decompose_rejected`）。第 0、1 层与 Sₑ 上的恢复精确性原样成立（`persist_wf`、`persist_live`、`persist_recovery`），τ 的 GJB96 有效性单独陈述（`pupgrade_valid`），合流以持久表为输入（`persist_static`、`persist_cold`、`persist_agree`；只要幸存者相同的 `persist_agree_surv`）。
+- 含反应的合流（12-10、12-11）：定理 A（`ReactConf`）、定理 B（`ReactSurv`、`ReactTwo`），以及只要求上游静止不够的反例（`ReactRace.upstream_race`）。
+- 波及范围（[LOCALITY.md](LOCALITY.md)，12-11 至 12-14）：第 7 节表里的各步都已证，都在核心，不用公理。
+  - 一次改动：L1（波及集外的 fiber 一步都不走，`Reach.v`；中途的输入与不落定的起点 `ReachMulti.v`；含反应 `ReachReact.v`；输入与反应合在一个执行里 `ReachMR.v`），L2（`ReachState.v`），L5（紧性，`ReachTight.v`），含反应的 L2、L5（`ReachStateR.v`、`ReachTightR.v`）。L3 有度量形式，以及按秩递归的数值界（`ReachCost.v`，12-15）和按 fiber 的界（`ReachFiber.v`，论文定理 73 的形式，12-15）。
+  - L4（至多重新开始一次）：无 spawn 时，单输入对所有调度成立（`ReachOnce.v`），多输入下有反例（`ReachTwice.v`），存在形式、先拆后建的所有执行、按秩调度都已证（`ReachExists.v`、`ReachRank.v`），反应作为单个输入也成立；含 spawn 时，单输入对所有调度、按秩调度都有反例（`ReachSpawn.v`），耐心的调度下成立，存在形式也成立（`ReachPatient.v`）；单输入下排除持有子 fiber 的加载失败（安全的执行，例如没有加载失败）后对所有调度成立（`ReachSafe.v`，12-15）。
+  - 一个坏插件：失败等同于不存在（F，`FailAbsent.v`；对提供者闭包的局部版本 `FailLoc.v`）；对依赖闭的组件集，合流（C-loc，`ClosureLoc.v`、`ClosureProj.v`）、恢复（Rec-loc，`RecoveryLoc.v`，并入了 `RecoveryDep` 的放宽）、活性（Live-loc，`LiveLoc.v`，第 2、3 层比原陈述窄）单独成立。
+  - 插件集合上的单调性：M0–M2（`Locality.v`、`LocalityBinds.v`），开放世界的链接与增量组装 M3（`OpenWorld.v`）。
+- 大性质 P1–P4（[PROPERTIES.md](PROPERTIES.md)，12-12 至 12-14）：主要定理都已证。
+  - P1 可替换性：同形状版、按键索引的关系、跳过私有操作（含纯读取与私有 provide），前提搬到换行以后的表，结论经模拟搬回；errors/ 的失败视图、接纳队列、外部读取与可选依赖的演算里也成立。
+  - P2 无毛刺：P2c、P2a、P2b、P2-tvc、单输入下、耐心调度下与安全执行里的 Fresh，P2s 的事务粒度（版本层面）；输入粒度只有逐个输入的切换引理，串行次序是论证，没有形式化。
+  - P3 事件投递：建模文档 [PROPERTIES.md](PROPERTIES.md) 第 3 节，登记精确、投递恰好一次，Cordis 送给卸载中 fiber 的反例，与定理 B 的连接。
+  - P4 重载保留状态：建模文档 [PROPERTIES.md](PROPERTIES.md) 第 4 节，更新与升级的终态确定，写了不重启的反例。
+  - 具名推论：`summary_clean`、多个 fiber 整体撤销（`RecoveryGroup.v`）、`NoReuse`、`restart_invisible` 与 `back_to_old`（errors/ 下允许失败的版本也有）。
+- 调研报告：波及范围的文献（12-11，[research/locality.md](../research/locality.md)）；相关研究保证的大性质（12-12，[research/reports/](../research/reports/)）；A 组、B/C/D 组精读（12-13，[research/research_notes/](../research/research_notes/)）；待读文献的链接（12-13，[research/reading-list.md](../research/reading-list.md)）。
 
 **还要做什么。**
-- `RecoveryDep`：反方向，`RevAfter` 一路，多个 fiber 整体撤销。
-- 监督者：预算用完后的升级处理，监督非根 fiber。
-- LPU 第 4 步：把演算投影到这个 LTS，得到 `recovery_exact` 的第二个证明。
-- 局部回卷：Rocq 里的扩展与合流证明。
-- 持久状态与 `O-Upgrade`。
-- Iris 精化随第 8 条冻结。
+- 课题线：
+  - 12-17 做完原列的五项（见上），各自留下的：
+    - 按状态的撤销独立与 `CoPairD` 叠加：要在 `StateInv` 的删除论证里用上 `LoadFree`；
+    - 升级：合流一档下放弃集合也取决于调度（12-18 由反例回答，REVIEW3 B1）；排除 spawn 冲突以后是否确定，监督者重新插入被它放弃的根，时间窗口；
+    - LPU：一般起点的 `recovery_exact`（中途状态的待撤项不记录操作本身），`RecoveryDep` 与扩展上的投影；
+    - 局部回卷：12-18 收紧了 `es_deeper`（新去掉的键非空、都是还没去掉的依赖，对应 TLA 的 `Changed # {}`，REVIEW3 C4 的循环随之消失，`rewind_loop_gone`），证了存在形式的活性（`rewind_settles`：总有一段执行回到全部 run 并静止）与再深一层的次数上界（`deeper_bound`）；还剩公平终止（每次执行最终都回到 run），从带编排的执行出发的活性，带编排的合流，提供键的 fiber 回卷，续延由前提给出而不是计算；
+    - 持久状态：运行中的读取（PROPERTIES.md 4.7 节 R5），演算内部发生的持久写入，绑定内的 Sₑ × Sₚ 拆分，持久值上的 ≃。
+  - Iris 精化随第 8 条冻结。
+- 波及范围（LOCALITY.md 第 3.2、7 节）：
+  - 对照 Cordis：L1 的检测已做（12-15，`checker/reach/l1.mjs`）。随机组件表在两个 Cordis 版本上都没有违反；真实插件里只有 dshmarket 违反，原因是它在 effect 里通过外层上下文建 fiber，也就是 spawn 到了别的作用域，演算没有这种操作。L4 与 Fresh 的调度条件已核对（12-15，LOCALITY.md 第 3.2 节末）：Cordis 依赖齐了就开始加载，既不耐心也不按秩；`twice` 与 `twice_rank` 两个反例在真实 Cordis 上都复现了（`checker/reach/`），能直接用的只有无 spawn 的单输入版与安全执行的单输入版。Fresh 也测了（`checker/reach/fresh_cases.mjs`）：Cordis 同步传播"不可用"，多输入的 `ReachTwice` 走不出来；唯一的违反是提供者在 UPDATING 中上游重启，要有更新输入在途，单输入版不受影响。
+- 大性质（PROPERTIES.md）：
+  - P1 可替换性的细节与剩下的几项见 PROPERTIES.md 1.7 节：同形状版（`Subst.v`，可以在运行中途换行；关系按键索引，私有键上两边可以用不同的表示，`Examples/SubstHandle.v`），跳过私有操作（`SubstSkip.v`），前提搬到新表（`SubstSummary.v`），结论搬回（`SubstConclude.v`），errors/ 下的 `SubstVF.v`、`SubstQueue.v`、`SubstFailConf.v`、`SubstAsync.v`、`SubstOptionalVF.v`，可选依赖下的 `Ext/SubstOptional.v`。
+  - P2 无毛刺：与真实串行执行比较状态的形式未证。已证的是 P2c、P2a、P2b（`Glitch.v`），P2-tvc（每段生命只读一个版本，含被中止的卸载段，`GlitchTVC.v`），单输入下、耐心调度下与含 spawn 的安全执行里的 Fresh（`GlitchFresh.v`、`GlitchPatient.v`、`GlitchSafe.v`），P2s 的事务粒度（每段生命在 `L-Begin` 处读到一份已提交的快照，`GlitchSerial.v`）与输入粒度的历史形式（每个输入在一个切换点生效，`GlitchCut.v`）。
+  - P3 事件投递：已证登记精确与投递恰好一次（`Events.v` 的 `hook_exact`、`emit_exact`）、Cordis 送给卸载中 fiber 的反例（`Examples/EmitUnload.v`），以及定理 B 对只有登记的总线成立、在静止状态发出时不要求上游落定（`EventsSurv.v`）；定理 A 因令牌与 hook 顺序可见而用不上；顺序与订阅区间的边界（`EventsOrder.v`、`Examples/EmitInFlight.v`，12-15）：投递按 hook 与发出的先后命名、先进先出，处理器的开始不保序，在途事件在反应者退役它时被丢弃，退役前仍可能被处理。
+  - P4 重载保留状态：已证更新的终态确定与升级（`Ext/Reload.v` 的 `update_static`、`upgrade_static`、`upgrade_rollback`）、卸载后效应状态精确（`reload_recovery`）、写了不重启的反例（`Examples/WriteNoRestart.v`），以及数据迁移（状态表示改变的键，中途换行时迁移存储、在途续延与逆，`Migrate.v`、`Examples/MigrateHandle.v`，12-15）。
+- 统一的陈述：12-15 已做（`Unified.v`，LEDGER.md 第 6 节末）。各条性质各成一个条款，执行条件写在条款里；12-16 起每个条款只带自己的前提（`unified_clauses`），两档服务规格分开选，原来的单一前提 `Contract` 留作推论（REVIEW2 U1）；事件投递与重载作为实例。没收进来的：耐心调度的版本、`LiveLoc` 与 `RecoveryLoc` 的局部形式、errors/ 下允许失败的版本（另一个演算）。
+- 链接期检查：12-15 有了原型 `checker/link/`（秩、`Covers`、提供集合两两不相交，按 `OpenWorld.link_checked` 增量，必要时整体重查秩）。在 dsh 宿主加 28 个真实插件上，27 个增量通过，查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`。还没有接进宿主或插件市场。
+- 用户期望三条（12-17 已做）：不静默失败（`Explain.no_silent_failure`，推广 `Structured.blame_chain`，不要求完整提供，原因链的终点是失败、无人提供或提供者没提供）；原因消失后自动恢复（`Explain.recover_visible`：落定时没失败的插件在运行当且仅当它声明的键都可见，12-18 起，不要 `CInv0`、秩；`recover_auto` 是它的推论；`root_predict`、不要秩上界的 `root_predict_rank`：没处置过的根是否运行只取决于当前装着的、没失败的插件；边界 `failed_stays`：核心里的失败要重置才重试，errors/ 里因依赖而起的会自动重试）；撞名时赢家离开另一方接手（`keys/Takeover.takeover`、`takeover_sel`、`takeover_tied`，新不变式 `SpawnParent`；剩下的一方被选中、依赖者没失败是终点前提，败者是否重载没有定理）。实例 `Examples/ExplainEx.v`、`TakeoverEx`。

@@ -59,10 +59,12 @@ Section SpawnConf.
   Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
   Local Notation CInv0 := (CInv0 K_eq_dec Σ prog Kb).
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
+    OpUsed a ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
@@ -729,12 +731,11 @@ Section SpawnConf.
       + rewrite E; exists f0; auto.
   Qed.
 
-  Theorem rk_step (γ γ' : State) ℓ : PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> RootKeep γ γ'.
+  (** Roots are kept by well-formedness and spawn ownership alone. *)
+  Theorem rk_step_ws (γ γ' : State) ℓ :
+    WF γ -> SpawnOwn Σ γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> RootKeep γ γ'.
   Proof.
-    intros [SI EP] (n0 & Hlab) H.
-    pose proof (sinv_wf γ SI) as W.
-    pose proof (c0_t K_eq_dec Σ prog Kb γ (s_c _ SI)) as TI.
-    pose proof (t_so K_eq_dec Σ prog Kb γ TI) as SO.
+    intros W SO (n0 & Hlab) H.
     destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x];
       try (exfalso; cbn in Hlab; intuition discriminate); cbn [step] in H.
     - (* LBegin *)
@@ -810,6 +811,12 @@ Section SpawnConf.
         destruct (Nat.eqb_spec m x); [discriminate | exists f'; auto].
       + intros m f0 Hm Hp Hd0; unfold with_fibers, fupd; cbn.
         destruct (Nat.eqb_spec m x) as [->|]; [congruence | exists f0; auto].
+  Qed.
+
+  Theorem rk_step (γ γ' : State) ℓ : PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> RootKeep γ γ'.
+  Proof.
+    intros [SI EP] Hl H.
+    exact (rk_step_ws γ γ' ℓ (sinv_wf γ SI) (t_so K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb γ (s_c _ SI))) Hl H).
   Qed.
 
   Lemma lrun_rk (γ0 γ : State) : PInv γ0 -> LRun K_eq_dec Σ prog γ0 γ -> RootKeep γ0 γ.
@@ -1022,8 +1029,8 @@ Section SpawnConf.
         + unfold uacc; rewrite La, Lb; cbn [acc_of].
           rewrite (corr_ops γ1 _ _ _ _ k Ca), (corr_ops γ2 _ _ _ _ k Cb); f_equal.
           exact (Htr' acca wa evsa accb wb evsb La Lb Ta Ca Tb Cb). }
-    pose proof (replay_blocks (CoPair k) Hwb HTI (CoPair_sym k) (HCom k) _ _ s01 x1 x2
-                  (blocks_cross γ1 k _ SI1 (seq_NoDup _ _)) EM X1 X2) as Es.
+    pose proof (replay_blocks_on (CoPair k) OpUsed Hwb HTI (CoPair_sym k) (HCom k) _ _ s01 x1 x2
+                  (@blocks_used K K_eq_dec Σ C prog Kb γ1 k _ SI1) (blocks_cross γ1 k _ SI1 (seq_NoDup _ _)) EM X1 X2) as Es.
     transitivity s1; [exact E1|]; transitivity x1; [exact Ex1|]; transitivity x2; [exact Es|].
     transitivity s2; symmetry; assumption.
   Qed.

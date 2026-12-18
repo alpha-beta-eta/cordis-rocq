@@ -1,0 +1,20 @@
+tools-host: paths=1 maxlen=1 read=() read?=() put=() provide=(tools) spawn=() OK
+hello: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+settings: paths=1 maxlen=1 read=() read?=() put=() provide=(settings) spawn=() OK
+greeter: paths=3 maxlen=2 read=() read?=(settings) put=(tools) provide=() spawn=() OK
+journal-tools: paths=1 maxlen=3 read=(book) read?=() put=(tools) provide=() spawn=() OK
+journal: paths=1 maxlen=3 read=() read?=() put=() provide=(book) spawn=(journal-tools) OK
+relay: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
+reminder: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+motd: paths=3 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+counter: paths=1 maxlen=3 read=() read?=() put=(tools) provide=() spawn=() OK
+rank counter = 2
+rank greeter = 2
+rank hello = 2
+rank journal = 1
+rank journal-tools = 2
+rank motd = 2
+rank relay = 2
+rank reminder = 2
+rank settings = 1
+rank tools-host = 0

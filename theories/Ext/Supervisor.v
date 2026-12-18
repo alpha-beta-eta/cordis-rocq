@@ -1,10 +1,11 @@
 (** * Supervisors as orchestration (research topic 7; research/concurrency.md C2)
 
-    A supervisor watches the state and, when a root it supervises has
-    failed, resets it ([IReset]) or restarts it ([IRestart]), within a
-    budget per root (the counterpart of OTP's restart intensity, counted
-    instead of timed). It is an input source in the sense of
-    [Ext/Orchestrator.v]: its inputs name roots by insertion index (O1),
+    A supervisor watches the state and resets ([IReset]) or restarts
+    ([IRestart]) the roots it supervises, within a budget per root (the
+    counterpart of OTP's restart intensity, counted instead of timed). A
+    failed root is retried by [IReset] only: [O-Restart] applies to Loading
+    and Active roots, so [IRestart] restarts a running one. It is an input
+    source in the sense of [Ext/Orchestrator.v]: its inputs name roots by insertion index (O1),
     and the budget makes them finitely many (O2).
 
     - [SRun]: an execution interleaving lifecycle steps, the user's inputs
@@ -29,9 +30,9 @@
       provider brings its dependents back without the supervisor naming
       them: rest_for_one along dependency edges is the targets' work.
 
-    Not covered: escalation (disposing a root when its budget runs out
-    changes the survivors, so it is a user-level decision here), and
-    supervising non-root fibers (O1). *)
+    Not covered here: escalation (disposing a root when its budget runs
+    out changes the survivors) and supervising non-root fibers (O1); both
+    are in [Ext/Escalate.v]. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
@@ -198,7 +199,7 @@ Section Supervisor.
       destruct (srun_drun pol1 _ _ _ _ _ _ R1) as (ins1 & D1 & E1 & _).
       destruct (srun_drun pol2 _ _ _ _ _ _ R2) as (ins2 & D2 & E2 & _).
       rewrite <- (sup_slab rs1 ins1 user1 E1), <- (sup_slab rs2 ins2 user2 E2).
-      apply (dynamic_agree K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+      apply (dynamic_agree K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom
                ins1 ins2 γ1 γ2 rs1 rs2 D1 D2); try assumption.
       rewrite (sup_scomps ins1 user1 E1), (sup_scomps ins2 user2 E2); exact Es.
     Qed.
@@ -213,7 +214,7 @@ Section Supervisor.
       destruct (srun_drun pol _ _ _ _ _ _ R) as (ins & D & E & _).
       rewrite <- (sup_slab rs ins user E).
       rewrite <- (sup_scomps ins user E) in Rs |- *.
-      exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+      exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom
                ins γ γs rs rss D Rs Q Qs NF NFs).
     Qed.
 

@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/worker.js out/racket/examples.js
-// 原语 worker (Worker 线程, docs/EDSL.md 10.17) 在 runtime/rt.js 上: 生成的 pool 插件, 外加 test/workers/ 下的
+// 原语 worker (Worker 线程, edsl/EDSL.md 10.17) 在 runtime/rt.js 上: 生成的 pool 插件, 外加 test/workers/ 下的
 // 线程脚本检查 terminate 拆掉线程里的句柄、逃出线程的子进程、脚本不存在与顶层抛错, 以及调用期作用域里的 c.worker.
 
 const path = require("path");

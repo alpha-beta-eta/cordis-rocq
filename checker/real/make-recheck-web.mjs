@@ -1,4 +1,4 @@
-// zhu1090093659/dsh-web 的 issue 草稿 (docs/plugin-issues/zhu1090093659__dsh-web.md) 在最新发布版 (@linxin666/* 0.4.23) 上复现.
+// zhu1090093659/dsh-web 的 issue 草稿 (docs/audit/issues/zhu1090093659__dsh-web.md) 在最新发布版 (@linxin666/* 0.4.23) 上复现.
 // 用法: node make-recheck-web.mjs, 写出 scenarios/rl-web-*.json; 跑法见 run-recheck-web.sh. 全部在 dsh-host-alpha (0.2.3-alpha.4) 上跑.
 //   rl-web-team     Issue 1: task-board-team 的 globalThis 闸门撤销时不复位. 与 make-newround.mjs 的 nr-team 同一个场景, 换成 0.4.23:
 //                   停用再启用 team 后它的工具 team_comment 与 user-questions/request 上的监听器是否回来; 再把看板停用启用一次

@@ -22,7 +22,7 @@
       is one its parent's base spawns ([XSpawnProv], [above_TG]).
     - The [co_spawn] case of [Episode.Corr] (a child's component is the
       trace's spawn event). The trace invariant is read on base
-      components ([ProjEpisode.v], with [bse (c, S) = (c, [])]).
+      components ([theories/ProjEpisode.v], with [bse (c, S) = (c, [])]).
 
     The invariant along extended executions is [XP]. Re-choosing the
     presence of any Inactive fiber, root or child, keeps it ([xp_rf]).
@@ -39,7 +39,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
-From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState Ext.ProjEpisode.
+From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState ProjEpisode.
 Import ListNotations.
 
 Section OptSpawn.
@@ -281,7 +281,7 @@ Section OptSpawn.
     intros P NR H; pose proof (xinv_xp γ P) as XI; destruct P as [XS P].
     assert (HT : Calculus.step K_eq_dec Σ (TG [γ]) γ ℓ = Some γ') by (rewrite step_tbl; assumption).
     pose proof (pinv_stepB K_eq_dec Σ (TG [γ]) Kb (HK_T _) rank' (Hrank_T γ XS) (Total_T _)
-                  Hwb HUI HTI (HRI_T _) (HCom_T _) bse' (Hbse_T _) γ γ' ℓ NR P HT) as P'.
+                  (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) (HRI_T _) (HCom_T _) bse' (Hbse_T _) γ γ' ℓ NR P HT) as P'.
     pose proof (xinv_core K_eq_dec Σ C_eq_dec xprog γ γ' ℓ XI H) as [_ _ _ XS'].
     destruct (sinv_parts _ γ' (pb_s _ _ _ _ _ _ P')) as (W' & _ & U').
     split; [exact XS' | exact (pinvB_conv _ _ γ' P' (inv2_TG [γ'] γ' (or_introl eq_refl) W' U'))].
@@ -628,7 +628,7 @@ Section OptSpawn.
     assert (F1 : FinalSB γs γ1) by (apply finalSB_of; [left; reflexivity | assumption..]).
     assert (F2 : FinalSB γs γ2) by (apply finalSB_of; [right; left; reflexivity | assumption..]).
     apply (final_agreeB K_eq_dec Σ (TG γs) Kb rank' Rb (fun x y => above_TG γs x y XS) (fun x => Hbnd (fst x))
-             Hwb HTI (HCom_T _) bse' Hbse_rank l1 l2 γ1 γ2 F1 F2 RI1 RI2 (rm_bse _ _ _ _ RM12) (rm_bse _ _ _ _ RM21)).
+             (wb_all _ Hwb) (ti_all _ HTI) (HCom_T _) bse' Hbse_rank l1 l2 γ1 γ2 F1 F2 RI1 RI2 (rm_bse _ _ _ _ RM12) (rm_bse _ _ _ _ RM21)).
     intros r C12 C21; split.
     - exact (fill γs l1 l2 γ1 γ2 r XS F1 F2 Fr1 Fr2 C12 C21).
     - exact (fill γs l2 l1 γ2 γ1 r XS F2 F1 Fr2 Fr1 C21 C12).

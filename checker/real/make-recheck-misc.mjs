@@ -1,4 +1,4 @@
-// 提交 issue 前在最新发布版上重新复现 (docs/plugin-issues 下的几份草稿). 用法: node make-recheck-misc.mjs, 写出 scenarios/rl-misc-*.json.
+// 提交 issue 前在最新发布版上重新复现 (docs/audit/issues 下的几份草稿). 用法: node make-recheck-misc.mjs, 写出 scenarios/rl-misc-*.json.
 // 跑法见 run-recheck-misc.sh. 每个场景只看草稿里写的那一处:
 //   (vision)            dsh-vision-router 3.5.0 与 @anionex/dsh-vision-toolkit 0.1.54 的 8 个同名工具: 直接用 make-newround.mjs 的 nr-vision.json, 这里不另生成
 //   rl-misc-wallpaper   dsh-plugin-wallpaper-engine 1.5.2: 根路径 /diag 已被别的插件 (驱动的 squat) 占住时启用, 插件是否仍 ACTIVE、

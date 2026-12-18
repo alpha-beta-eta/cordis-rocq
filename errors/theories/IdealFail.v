@@ -54,7 +54,7 @@ Section IdealFail.
   Proof.
     intros T F T2.
     inversion T2 as [|e k a κ s0 s1 s' g o T3 R3 Rp3 X3|e k s P' T3|e c' P' T3]; subst;
-      destruct (tr_det K_eq_dec Σ prog Hwb c ρ ρ evs evs P _ (fun _ _ => eq_refl) T T3 eq_refl)
+      destruct (tr_det K_eq_dec Σ prog (wb_all _ Hwb) c ρ ρ evs evs P _ (fun _ _ => eq_refl) T T3 eq_refl)
         as [_ ->]; cbn in F; try contradiction.
     destruct F as [F|(s0' & s1' & F & Rp & X)]; [congruence|].
     rewrite R3 in F; injection F as <-.
@@ -66,9 +66,9 @@ Section IdealFail.
   Lemma ideal_excl c ρ : IdealDone c ρ -> IdealFails c ρ -> False.
   Proof.
     intros [e1 T1] (e2 & P & T2 & F).
-    pose proof (tr_done_len K_eq_dec Σ prog Hwb c ρ ρ e1 e2 P (fun _ _ => eq_refl) T1 T2) as Hle.
+    pose proof (tr_done_len K_eq_dec Σ prog (wb_all _ Hwb) c ρ ρ e1 e2 P (fun _ _ => eq_refl) T1 T2) as Hle.
     destruct (Nat.eq_dec (length e2) (length e1)) as [Heq|Hne].
-    - destruct (tr_det K_eq_dec Σ prog Hwb c ρ ρ e1 e2 PDone P (fun _ _ => eq_refl) T1 T2
+    - destruct (tr_det K_eq_dec Σ prog (wb_all _ Hwb) c ρ ρ e1 e2 PDone P (fun _ _ => eq_refl) T1 T2
                   (eq_sym Heq)) as [_ <-].
       exact F.
     - set (d := length e1 - Datatypes.S (length e2)).
@@ -80,7 +80,7 @@ Section IdealFail.
       assert (Tr4 : exists P', Tr c ρ r P').
       { inversion T3; subst; eauto. }
       destruct Tr4 as (P' & T4).
-      destruct (tr_det K_eq_dec Σ prog Hwb c ρ ρ r e2 P' P (fun _ _ => eq_refl) T4 T2 Hsk)
+      destruct (tr_det K_eq_dec Σ prog (wb_all _ Hwb) c ρ ρ r e2 P' P (fun _ _ => eq_refl) T4 T2 Hsk)
         as [-> _].
       exact (fail_no_step c ρ e2 P x Q T2 F T3).
   Qed.
@@ -154,7 +154,7 @@ Section IdealFail.
                 length ys1 <= length ys2 -> ys1 = ys2 /\ Q1 = Q2).
     { intros ys1 ys2 Q1 Q2 T1 F1 T2 Hle.
       destruct (Nat.eq_dec (length ys1) (length ys2)) as [Heq|Hne].
-      - exact (tr_det K_eq_dec Σ prog Hwb c ρ ρ ys1 ys2 Q1 Q2 (fun _ _ => eq_refl) T1 T2 Heq).
+      - exact (tr_det K_eq_dec Σ prog (wb_all _ Hwb) c ρ ρ ys1 ys2 Q1 Q2 (fun _ _ => eq_refl) T1 T2 Heq).
       - exfalso.
         set (d := length ys2 - Datatypes.S (length ys1)).
         assert (Hsk : length (skipn d ys2) = Datatypes.S (length ys1))
@@ -164,7 +164,7 @@ Section IdealFail.
         destruct (tr_drop K_eq_dec Σ prog c ρ _ _ _ T2) as (Q & T3).
         assert (T4 : exists P', Tr c ρ r P') by (inversion T3; subst; eauto).
         destruct T4 as (P' & T4).
-        destruct (tr_det K_eq_dec Σ prog Hwb c ρ ρ r ys1 P' Q1 (fun _ _ => eq_refl) T4 T1 Hsk) as [-> _].
+        destruct (tr_det K_eq_dec Σ prog (wb_all _ Hwb) c ρ ρ r ys1 P' Q1 (fun _ _ => eq_refl) T4 T1 Hsk) as [-> _].
         exact (fail_no_step c ρ ys1 Q1 x Q T1 F1 T3). }
     intros T1 F1 T2 F2.
     destruct (Nat.le_ge_cases (length evs1) (length evs2)) as [Hle|Hge].

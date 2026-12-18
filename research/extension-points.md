@@ -101,7 +101,7 @@ LVars 的 quasi-determinism 与失败见 [failures.md](failures.md),按到达序
 **tapable**(webpack 的钩子库)[Tapable] 有十种钩子类。`SyncWaterfallHook` 把每个 tap 的返回值传给下一个,
 `call` 返回最后的值。tap 可以带 `stage`(默认 0,小的先跑,同 stage 按注册次序)和 `before`(插到指定名字之前)。
 README 没有记载移除 tap 的接口;拦截器的 `register` 只能在注册时替换 tap。dsh 的 `agent/pre-step` 等 waterfall 事件
-([EDSL.md](../docs/EDSL.md) 中"监听器交回 `next()` 的结果")与 tapable 的 waterfall 同是"值沿链传递、结果依赖链序",
+([EDSL.md](../edsl/EDSL.md) 中"监听器交回 `next()` 的结果")与 tapable 的 waterfall 同是"值沿链传递、结果依赖链序",
 但 dsh 的形状更像中间件(监听器自己调 `next`),只能算形似。
 
 **Emacs hooks** [Elisp-Hooks]:hook 变量的值是函数列表。`add-hook` 在函数已经存在时(用 `equal` 比较)不再加第二次;

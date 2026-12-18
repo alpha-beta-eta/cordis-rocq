@@ -1,4 +1,4 @@
-// Racket 前端生成的 source map (docs/EDSL.md 7): 生成的 JS 指回 EDSL 源码.
+// Racket 前端生成的 source map (edsl/EDSL.md 7): 生成的 JS 指回 EDSL 源码.
 // 用法: node --enable-source-maps test/sourcemap.js out/racket/examples.js [out/racket/dsh.js ...]
 //   1. 解码 <名字>.js.map 的 mappings: 每个带位置的生成行指向的源码行, 要写着与这一行对应的那种语句
 //      (I.put 对 put, I.spawn 对 spawn, const 插件 = { 对 define-plugin, ...); 有位置的行要覆盖全部指令行;
@@ -38,17 +38,20 @@ function decode(map) {
 
 // 生成行的样子 -> 源码那一行开头要写的 (列之后的文本)
 const KINDS = [
-  // 插件模板展开出的插件指向调用处 (docs/EDSL.md 10.50), 即 (模板名 实参 ...)
+  // 插件模板展开出的插件指向调用处 (edsl/EDSL.md 10.50), 即 (模板名 实参 ...)
   [/^const [a-z_0-9]+ = \{$/, /^\((define-plugin|[a-z][a-z0-9-]*) /],
   [/^yield I\.put\(/, /^\(put /],
   [/^yield I\.provide\(/, /^\(provide /],
   [/^yield I\.spawn\(/, /^\(spawn /],
   [/^yield I\.on\(/, /^\(on /],
   [/^yield I\.each\(/, /^\(each /],
+  [/^yield I\.emit\(/, /^\(emit /],
+  [/^yield I\.updateData\(/, /^\(update-data /],
   [/^yield I\.fail\(/, /^\(fail /],
   [/^const x\d+ = yield I\.read\(/, /^\([a-z0-9-]+ <- read /],
   [/^const x\d+ = yield I\.readOpt\(/, /^\([a-z0-9-]+ <- read\? /],
   [/^const x\d+ = yield I\.entry\(\)/, /^\([a-z0-9-]+ <- entry\)/],
+  [/^const x\d+ = yield I\.data\(\)/, /^\([a-z0-9-]+ <- data\)/],
   [/^const x\d+ = yield I\.ext\(/, /^\([a-z0-9-]+ <- ext /],
   [/^const x\d+ = yield I\.resource\(/, /^\(([a-z0-9-]+ <- )?resource /],
   [/^if \(/, /^\((when|if) /],

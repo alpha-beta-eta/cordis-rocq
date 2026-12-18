@@ -25,10 +25,10 @@ let dshctx : [> `Dshctx ] Key.t = Key.v "dshctx"
 (* 外层 edsl-ops 私有地提供给子 fiber 的键: 原插件 apply 的资源句柄 *)
 let opsctx : [> `Opsctx ] Key.t = Key.v "opsctx"
 
-(* dsh-ops 的部件私有地提供给子部件的键: 外层部件的资源句柄 (回调里再 inject, docs/EDSL.md 10.28) *)
+(* dsh-ops 的部件私有地提供给子部件的键: 外层部件的资源句柄 (回调里再 inject, edsl/EDSL.md 10.28) *)
 let opspart : [> `Opspart ] Key.t = Key.v "opspart"
 
-(* dsh-ops 的模式包装私有地提供给它的部件的键: 这个模式的 consumer 的资源句柄 (docs/EDSL.md 10.53) *)
+(* dsh-ops 的模式包装私有地提供给它的部件的键: 这个模式的 consumer 的资源句柄 (edsl/EDSL.md 10.53) *)
 let opsmode : [> `Opsmode ] Key.t = Key.v "opsmode"
 
 (* 外层 edsl-token-diet 私有地提供给载体子 fiber 的键: 原插件 apply 的资源句柄 *)
@@ -70,7 +70,7 @@ module Make (S : Sym.S) = struct
          done_
         : (_, _, _) prog)
 
-  (* 同一个限制, 按实例集合 (docs/EDSL.md 10.34): 不等 agent/created, 装上时已有的 agent 也挂上 *)
+  (* 同一个限制, 按实例集合 (edsl/EDSL.md 10.34): 不等 agent/created, 装上时已有的 agent 也挂上 *)
   let each_gate =
     plugin ~name:"edsl-dsh-each" ~host:Dsh.host ~inject:[] ~optional:[] ~provide:[]
       (each_scoped agent (fun _ here -> put_scoped here restrict (D.deny (list [ str "edsl_demo_echo" ])) done_) done_
@@ -873,7 +873,7 @@ module Make (S : Sym.S) = struct
       ~events:["tools/post-execute"] ~sections:["dsh-ops:tool-bash:cordis"] ~provides:[] ~typert:[] ~preset:false ~dispatch:0
       ~nested:[]
 
-  (* 按开关拆开的键 (docs/EDSL.md 10.53, 同 ../racket/dsh.rkt): 每个模式一个包装, 经外部读取 pluginConfig 读自己那一节与
+  (* 按开关拆开的键 (edsl/EDSL.md 10.53, 同 ../racket/dsh.rkt): 每个模式一个包装, 经外部读取 pluginConfig 读自己那一节与
      global、discovery、other, 获取这个模式的 consumer, 再按开关 spawn 部件. 字段缺席读作开, 条件写成"不是 false" *)
   let when_on v f s = if_ (not_ (eq (field v f) (bool false))) s done_
   let if_on v f s t = if_ (eq (field v f) (bool false)) t s
@@ -1009,7 +1009,7 @@ module Make (S : Sym.S) = struct
                         (spawn diet_carrier done_)))))
         : ([ `Events ], [ `SessionPersistence | `Agents ], [ `Diet ]) prog)
 
-  (* deep-view 0.1.2 宿主半侧的改写 (docs/EDSL.md 10.39): install 在外层跑一次, 句柄经私有键 deepview 交给
+  (* deep-view 0.1.2 宿主半侧的改写 (edsl/EDSL.md 10.39): install 在外层跑一次, 句柄经私有键 deepview 交给
      工具与路由两个子 fiber; 工具定义逐字段取自原插件 (同 dsh.rkt) *)
   let vp = "dsh/view/payload.cjs"
 
@@ -1069,7 +1069,7 @@ module Make (S : Sym.S) = struct
                 (spawn view_tool (spawn view_api done_))))
         : ([ `Events ], _, [ `Deepview ]) prog)
 
-  (* dsh-agent-compare 3.3.0 宿主半侧的改写 (docs/EDSL.md 10.40): apply 在外层跑一次, 句柄经私有键 compare 交给
+  (* dsh-agent-compare 3.3.0 宿主半侧的改写 (edsl/EDSL.md 10.40): apply 在外层跑一次, 句柄经私有键 compare 交给
      live (调用期读的六个可选服务)、两个工具、/ab 与 /agent-compare/api 五个子 fiber; 定义逐字段取自原插件 (同 dsh.rkt) *)
   let cp = "dsh/compare/payload.cjs"
 
@@ -1184,7 +1184,7 @@ module Make (S : Sym.S) = struct
                            (spawn compare_live (spawn compare_start (spawn compare_status (spawn compare_ab (spawn compare_api done_))))))))))
         : ([ `Agents | `Events ], [ `Subagents ], [ `Compare ]) prog)
 
-  (* dsh-plugin-wallpaper-engine 1.4.3 主行的改写 (docs/EDSL.md 10.41): apply 在外层跑一次, 不依赖 webServer,
+  (* dsh-plugin-wallpaper-engine 1.4.3 主行的改写 (edsl/EDSL.md 10.41): apply 在外层跑一次, 不依赖 webServer,
      服务 wallpaperEngineHost 经 hostServices 提供; 五族路由各一个子 fiber (同 dsh.rkt) *)
   let wp = "dsh/wallpaper/payload.cjs"
 
@@ -1241,7 +1241,7 @@ module Make (S : Sym.S) = struct
                 (spawn we_diag (spawn we_presets (spawn we_settings (spawn we_cachedir (spawn we_rope done_)))))))
         : ([ `HostServices ], _, [ `Wallpaper ]) prog)
 
-  (* @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (docs/EDSL.md 10.42): apply 在外层跑一次, 句柄经私有键 skillman
+  (* @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (edsl/EDSL.md 10.42): apply 在外层跑一次, 句柄经私有键 skillman
      交给 live (调用期的服务与 events 的发射器)、工具连同守卫、全局 provider、路由四个子 fiber (同 dsh.rkt) *)
   let smp = "dsh/skills/payload.cjs"
 
@@ -1377,7 +1377,7 @@ module Make (S : Sym.S) = struct
                     (spawn sm_live (spawn sm_tool (spawn sm_provider (spawn sm_routes done_)))))))
         : ([ `Events ], [ `Agents ], [ `Skillman ]) prog)
 
-  (* dsh-onebot-qq 0.11.0 主条目的改写 (docs/EDSL.md 10.43): apply 在外层跑一次 (桥存下的 agent 与会话映射属于外层的
+  (* dsh-onebot-qq 0.11.0 主条目的改写 (edsl/EDSL.md 10.43): apply 在外层跑一次 (桥存下的 agent 与会话映射属于外层的
      依赖), 调用期的服务经 live 子 fiber 交给它, 句柄经私有键 onebot (同 dsh.rkt) *)
   let obp = "dsh/onebot/payload.cjs"
 
@@ -1429,25 +1429,32 @@ module Make (S : Sym.S) = struct
         : ([ `PluginConfig | `Agents | `Sessions | `AgentPresets | `SessionPersistence | `WorkspaceRegistry | `Events ],
             [ `Loader ], [ `Onebot ]) prog)
 
-  (* dsh-genui 0.3.4 宿主半侧的改写 (docs/EDSL.md 10.45): 档位是条目配置的 volatile 字段, 由外部读取读;
-     外层没有依赖, 跑一次原插件的 apply 取出三档文本与静态路由, 句柄经私有键 genui 交给三个子 fiber (同 dsh.rkt) *)
+  (* dsh-genui 0.3.4 宿主半侧的改写 (edsl/EDSL.md 10.45、20.6): 档位是外层的持久数据, 端点的 POST 经 events 发
+     dsh-genui/prompt, 外层的反应 update_data; 没选过档位时照旧读条目配置的 volatile 字段. 外层没有依赖, 跑一次原插件的
+     apply 取出三档文本与静态路由, 句柄经私有键 genui 交给子 fiber (同 dsh.rkt) *)
   let gp = "dsh/genui/payload.cjs"
   let cfg name = record [ ("kind", str "pluginConfig"); ("name", str name) ]
 
   let genui_prompt =
     plugin ~name:"edsl-genui-prompt" ~inject:[] ~ports:[ Port.decl systemPrompt ] ~local:[ genui_k ] ~optional:[]
-      ~optional_ports:[] ~provide:[]
+      ~optional_ports:[] ~provide:[] ~data:Sym.Data.Inherit
       (read genui_k (fun r ->
-           ext (cfg "sectionName") (fun sec ->
-               ext (cfg "promptMode") (fun mode ->
-                   ext (cfg "promptEnabled") (fun on ->
-                       let section tier =
-                         put_port systemPrompt (D.section ~name:sec ~define:(js gp [ str "section"; field r "engine"; str tier ])) done_
-                       in
-                       seq (if_ (eq mode (str "mini")) (section "mini") done_)
-                         (seq (if_ (eq mode (str "standard")) (section "standard") done_)
-                            (seq (if_ (eq mode (str "plus")) (section "plus") done_)
-                               (if_ (not_ (present mode)) (if_ (not_ (eq on (bool false))) (section "standard") done_) done_)))))))
+           data (fun d ->
+               ext (cfg "sectionName") (fun sec ->
+                   ext (cfg "promptMode") (fun mode ->
+                       ext (cfg "promptEnabled") (fun on ->
+                           let section tier =
+                             put_port systemPrompt (D.section ~name:sec ~define:(js gp [ str "section"; field r "engine"; str tier ])) done_
+                           in
+                           let pick m = seq (if_ (eq m (str "mini")) (section "mini") done_)
+                               (seq (if_ (eq m (str "standard")) (section "standard") done_)
+                                  (if_ (eq m (str "plus")) (section "plus") done_)) in
+                           if_ (eq (field d "chosen") (bool true))
+                             (pick (field d "mode"))
+                             (seq (if_ (eq mode (str "mini")) (section "mini") done_)
+                                (seq (if_ (eq mode (str "standard")) (section "standard") done_)
+                                   (seq (if_ (eq mode (str "plus")) (section "plus") done_)
+                                      (if_ (not_ (present mode)) (if_ (not_ (eq on (bool false))) (section "standard") done_) done_)))))))))
         : ([ `Genui | `SystemPrompt ], _, _) prog)
 
   let genui_runtime =
@@ -1460,22 +1467,22 @@ module Make (S : Sym.S) = struct
         : ([ `Genui | `WebServer ], _, _) prog)
 
   let genui_api =
-    plugin ~name:"edsl-genui-api" ~inject:[] ~ports:[ Port.decl webServer ] ~local:[ genui_k ] ~optional:[]
-      ~optional_ports:[ Port.decl settings_view ] ~provide:[]
-      (read genui_k (fun r ->
+    plugin ~name:"edsl-genui-api" ~inject:[] ~ports:[ Port.decl webServer; Port.decl events_view ] ~optional:[]
+      ~optional_ports:[] ~provide:[] ~data:Sym.Data.Inherit
+      (data (fun d ->
            ext (cfg "promptMode") (fun mode ->
                ext (cfg "promptEnabled") (fun on ->
                    ext (cfg "showPromptToggle") (fun show ->
-                       read_port_opt settings_view (fun s ->
-                           resource "dsh/genui/part.cjs" [ field r "engine"; record [ ("settings", s) ] ] (fun h ->
-                               put_port webServer
-                                 (D.route ~kind:(str "exact") ~path:(str "/api/dsh-genui/prompt")
-                                    ~handler:(js gp [ str "control"; h; mode; on; show ]) ())
-                                 done_))))))
-        : ([ `Genui | `WebServer ], [ `Settings ], _) prog)
+                       read_port events_view (fun ev ->
+                           put_port webServer
+                             (D.route ~kind:(str "exact") ~path:(str "/api/dsh-genui/prompt")
+                                ~handler:(js gp [ str "control"; ev; d; mode; on; show ]) ())
+                             done_)))))
+        : ([ `WebServer | `Events ], _, _) prog)
 
   let genui =
     plugin ~name:"edsl-genui" ~host:Dsh.host ~inject:[] ~ports:[] ~optional:[] ~optional_ports:[] ~provide:[ genui_k ]
+      ~data:(Sym.Data.Fields [ ("chosen", Sym.Data.Bool false); ("mode", Sym.Data.Str "standard"); ("show", Sym.Data.Bool true) ])
       (ext (cfg "sectionName") (fun sec ->
            ext (cfg "sectionOrder") (fun ord ->
                resource "dsh/genui/root.cjs"
@@ -1484,11 +1491,14 @@ module Make (S : Sym.S) = struct
                             ("injects", list [ str "settings" ]) ] ]
                  (fun e ->
                    provide genui_k (record [ ("engine", e) ])
-                     (spawn genui_prompt (spawn genui_runtime (spawn genui_api done_))))))
+                     (spawn genui_prompt (spawn genui_runtime (spawn genui_api
+                        (on "dsh-genui/prompt"
+                           (fun x -> update_data [ ("chosen", bool true); ("mode", field x "mode"); ("show", field x "show") ] done_)
+                           done_)))))))
         : (_, _, [ `Genui ]) prog)
 
 
-  (* dsh-image-gen 0.11.4 宿主半侧的改写 (docs/EDSL.md 10.46): apply 在外层跑一次, 每个工具、每个 inject 回调一个子 fiber,
+  (* dsh-image-gen 0.11.4 宿主半侧的改写 (edsl/EDSL.md 10.46): apply 在外层跑一次, 每个工具、每个 inject 回调一个子 fiber,
      订阅登录的回调服务器归外层的资源 (同 dsh.rkt) *)
   let ip = "dsh/imagegen/payload.cjs"
 
@@ -1610,7 +1620,7 @@ module Make (S : Sym.S) = struct
                      (fun e -> provide imagegen_k (record [ ("engine", e) ]) (spawn imagegen_canvas_state (spawn imagegen_view_canvas (spawn imagegen_generate_image (spawn imagegen_generate_images (spawn imagegen_edit_image (spawn imagegen_find_inspiration (spawn imagegen_settings (spawn imagegen_admission (spawn imagegen_routes (spawn imagegen_studio (spawn imagegen_prompt done_)))))))))))))))
         : ([ `Attachments | `Credentials | `LiveConfig ], _, [ `Imagegen ]) prog)
 
-  (* @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的改写 (docs/EDSL.md 10.47): apply 在外层跑一次, 监听器、问答应答者、每个工具、
+  (* @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的改写 (edsl/EDSL.md 10.47): apply 在外层跑一次, 监听器、问答应答者、每个工具、
      可选服务、绑定页路由各一个子 fiber; userQuestions 不被改动 (同 dsh.rkt) *)
   let qp = "dsh/qqbot/payload.cjs"
   let qq_routes = [ "/qqbot/im-qqbot/bind"; "/qqbot/im-qqbot/bind/refresh"; "/qqbot/im-qqbot/bind/manual"; "/qqbot/im-qqbot/bind/unbind"; "/qqbot/im-qqbot/config" ]
@@ -1708,7 +1718,7 @@ module Make (S : Sym.S) = struct
                                       done_))))))))))))
         : ([ `PluginConfig | `Agents ], _, [ `Qqbot ]) prog)
 
-  (* dsh-prime-memory 0.26.72 宿主半侧的改写 (docs/EDSL.md 10.48): apply 在外层跑一次, settings、llm、路由、命令、两个投影、
+  (* dsh-prime-memory 0.26.72 宿主半侧的改写 (edsl/EDSL.md 10.48): apply 在外层跑一次, settings、llm、路由、命令、两个投影、
      监听器、核心工具、live 开关 (它的子 fiber 是各工具组) 各一个子 fiber (同 dsh.rkt) *)
   let mp = "dsh/memory/payload.cjs"
   let memory_settings =

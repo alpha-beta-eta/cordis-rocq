@@ -1,4 +1,4 @@
-# 合并四个来源 (npm、npmmirror、独立仓库的 star、推荐文章提及) 的排名, 写出 rows.json 并打印至少两个来源进前 40 的插件. 见 docs/PLUGIN-POPULARITY.md.
+# 合并四个来源 (npm、npmmirror、独立仓库的 star、推荐文章提及) 的排名, 写出 rows.json 并打印至少两个来源进前 40 的插件. 见 docs/audit/PLUGIN-AUDIT.md 第三部分.
 import json
 a=json.load(open('catalog/package/plugins.json',encoding='utf-8'))['plugins']
 m=json.load(open('mirror.json'))

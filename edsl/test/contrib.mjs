@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/contrib.mjs edsl/out/racket/examples.js
-// 贡献键经适配层在真实的 Cordis 上 (docs/EDSL.md 10.19): Binding 的 resolve、chain 与 rt.js 是同一份实现,
+// 贡献键经适配层在真实的 Cordis 上 (edsl/EDSL.md 10.19): Binding 的 resolve、chain 与 rt.js 是同一份实现,
 // 标记由适配层按贡献者的作用域填.
 
 import assert from 'node:assert'

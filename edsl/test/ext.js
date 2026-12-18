@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/ext.js out/racket/examples.js
-// 外部读取 (errors/Async.v 的 EExt, docs/EDSL.md 10.20) 在 runtime/rt.js 上: 按回答分支, 世界是确定的输入
+// 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20) 在 runtime/rt.js 上: 按回答分支, 世界是确定的输入
 // (一次运行里同一个请求同一个回答), 拒绝即加载失败且报告为外部失败 (errors/AsyncKind.v), 回答可以是 promise.
 
 const path = require("path");

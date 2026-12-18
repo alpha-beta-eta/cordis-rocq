@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/ext.mjs edsl/out/racket/examples.js
-// 外部读取经适配层在真实的 Cordis 上 (docs/EDSL.md 10.20): 与 rt.js 同样的世界接口与记忆, 失败的种类记在 Error 上.
+// 外部读取经适配层在真实的 Cordis 上 (edsl/EDSL.md 10.20): 与 rt.js 同样的世界接口与记忆, 失败的种类记在 Error 上.
 
 import assert from 'node:assert'
 import path from 'node:path'

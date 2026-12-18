@@ -407,26 +407,39 @@ Section Progress.
     destruct Hin.
   Qed.
 
-  (** ** Stuck states are settled *)
-  Theorem quiet_settled (γ : State) :
-    WF γ -> Inv2 γ -> quiet K_eq_dec Σ prog γ -> settled γ.
+  (** ** Stuck states *)
+
+  (** No lifecycle rule but [L-Begin] applies. *)
+  Definition DownStuck (γ : State) : Prop :=
+    forall n ℓ, In ℓ (lifecycle_labels n) -> ℓ <> LBegin n -> step γ ℓ = None.
+
+  (** Where only [L-Begin] may still apply, nothing is Loading or
+      Unloading, nothing is disposed, and every Active fiber agrees with
+      its target. *)
+  Theorem down_stuck (γ : State) :
+    WF γ -> Inv2 γ -> DownStuck γ ->
+    forall n f, fibers γ n = Some f ->
+      match life f with
+      | Inactive _ _ => disposed f = false
+      | Active _ _ w => target γ n = Some w
+      | _ => False
+      end.
   Proof.
-    intros W [PU SP] Q.
-    assert (QU : forall n ℓ, In ℓ (lifecycle_labels n) -> step γ ℓ = None) by exact Q.
+    intros W [PU SP] QU.
     (* A Loading fiber can always step or divert; an Active fiber whose
        target has changed can always leave. *)
     assert (NoLoad : forall m fm P acc w, fibers γ m = Some fm ->
               life fm = Loading Σ P acc w -> False).
     { intros m fm P acc w Hm Hl.
-      pose proof (QU m (LStep m) ltac:(cbn; tauto)) as E1.
-      pose proof (QU m (LDivert m) ltac:(cbn; tauto)) as E2.
+      pose proof (QU m (LStep m) ltac:(cbn; tauto) ltac:(discriminate)) as E1.
+      pose proof (QU m (LDivert m) ltac:(cbn; tauto) ltac:(discriminate)) as E2.
       cbn [step] in E1, E2; rewrite Hm, Hl in E1, E2.
       destruct P; cbn [may_step] in E1; try discriminate;
         destruct (target_is K_eq_dec Σ prog γ m w); discriminate. }
     assert (NoLeave : forall m fm acc w, fibers γ m = Some fm ->
               life fm = Active Σ acc w -> target γ m <> Some w -> False).
     { intros m fm acc w Hm Hl Ht.
-      pose proof (QU m (LLeave m) ltac:(cbn; tauto)) as E.
+      pose proof (QU m (LLeave m) ltac:(cbn; tauto) ltac:(discriminate)) as E.
       cbn [step] in E; rewrite Hm, Hl in E.
       destruct (target_is K_eq_dec Σ prog γ m w) eqn:Et; [|discriminate].
       apply (target_is_spec K_eq_dec Σ prog) in Et; contradiction. }
@@ -436,9 +449,9 @@ Section Progress.
     { intros c; induction (Hwf c) as [c _ IH].
       intros n f Hn Hc acc w z Hl.
       destruct acc as [|u acc].
-      { pose proof (QU n (LUnloaded n) ltac:(cbn; tauto)) as E.
+      { pose proof (QU n (LUnloaded n) ltac:(cbn; tauto) ltac:(discriminate)) as E.
         cbn [step] in E; rewrite Hn, Hl in E; discriminate. }
-      pose proof (QU n (LUndo n) ltac:(cbn; tauto)) as E.
+      pose proof (QU n (LUndo n) ltac:(cbn; tauto) ltac:(discriminate)) as E.
       cbn [step] in E; rewrite Hn, Hl in E.
       (* The fiber blocking [n] is installed, above [n], and cannot be
          Loading or Active, hence Unloading: contradiction by induction. *)
@@ -490,7 +503,7 @@ Section Progress.
         + exact (NoRelied k p (or_introl eq_refl) Hr).
         + destruct (binds γ k) as [b|]; [destruct (Nat.eqb (pid b) p)|]; discriminate.
       - destruct (fibers γ m) as [fm|] eqn:Hfm; [|discriminate].
-        pose proof (QU n (LRetireChild n) ltac:(cbn; tauto)) as E4.
+        pose proof (QU n (LRetireChild n) ltac:(cbn; tauto) ltac:(discriminate)) as E4.
         cbn [step] in E4; rewrite Hn, Hl, Hfm, Hh in E4; cbn [orb] in E4.
         destruct (disposed fm) eqn:Hd; [|discriminate].
         assert (HA : Above c (fcomp fm)).
@@ -500,33 +513,42 @@ Section Progress.
         + apply (Blocked m fm Hfm HA); [|exact Hi].
           unfold target; rewrite Hfm, Hd; reflexivity.
         + destruct (life fm) as [z'| | |] eqn:Hlm; try discriminate.
-          pose proof (QU m (LRemove m) ltac:(cbn; tauto)) as E5.
+          pose proof (QU m (LRemove m) ltac:(cbn; tauto) ltac:(discriminate)) as E5.
           cbn [step] in E5; rewrite Hfm, Hlm, Hd in E5.
           rewrite (has_child_inactive γ m fm W Hfm) in E5 by (rewrite Hlm; reflexivity).
           discriminate. }
-    intros n f Hn; unfold settled_fiber.
+    intros n f Hn.
     destruct (life f) as [[e|]|P acc w|acc w|acc w z] eqn:Hl.
     - destruct (disposed f) eqn:Hd; [|reflexivity].
-      pose proof (QU n (LRemove n) ltac:(cbn; tauto)) as E.
+      pose proof (QU n (LRemove n) ltac:(cbn; tauto) ltac:(discriminate)) as E.
       cbn [step] in E; rewrite Hn, Hl, Hd in E.
       rewrite (has_child_inactive γ n f W Hn) in E by (rewrite Hl; reflexivity).
       discriminate.
-    - assert (Hd : disposed f = false).
-      { destruct (disposed f) eqn:Hd; [|reflexivity].
-        pose proof (QU n (LRemove n) ltac:(cbn; tauto)) as E.
-        cbn [step] in E; rewrite Hn, Hl, Hd in E.
-        rewrite (has_child_inactive γ n f W Hn) in E by (rewrite Hl; reflexivity).
-        discriminate. }
-      split; [exact Hd|].
-      destruct (target γ n) as [w|] eqn:Ht; [|reflexivity].
-      pose proof (QU n (LBegin n) ltac:(cbn; tauto)) as E.
-      cbn [step] in E; rewrite Hn, Hl, Ht in E; discriminate.
+    - destruct (disposed f) eqn:Hd; [|reflexivity].
+      pose proof (QU n (LRemove n) ltac:(cbn; tauto) ltac:(discriminate)) as E.
+      cbn [step] in E; rewrite Hn, Hl, Hd in E.
+      rewrite (has_child_inactive γ n f W Hn) in E by (rewrite Hl; reflexivity).
+      discriminate.
     - exact (NoLoad n f P acc w Hn Hl).
     - destruct (target γ n) as [w'|] eqn:Ht.
       + destruct (view_eq_dec K_eq_dec w w') as [->|Hne]; [reflexivity|].
         exfalso; apply (NoLeave n f acc w Hn Hl); rewrite Ht; congruence.
       + exfalso; apply (NoLeave n f acc w Hn Hl); rewrite Ht; discriminate.
     - exact (NoU (fcomp f) n f Hn eq_refl acc w z Hl).
+  Qed.
+
+  (** ** Stuck states are settled *)
+  Theorem quiet_settled (γ : State) :
+    WF γ -> Inv2 γ -> quiet K_eq_dec Σ prog γ -> settled γ.
+  Proof.
+    intros W I Q n f Hn.
+    pose proof (down_stuck γ W I (fun n ℓ Hin _ => Q n ℓ Hin) n f Hn) as D.
+    unfold settled_fiber.
+    destruct (life f) as [[e|]|P acc w|acc w|acc w z] eqn:Hl; try exact D; try contradiction.
+    split; [exact D|].
+    destruct (target γ n) as [w|] eqn:Ht; [|reflexivity].
+    pose proof (Q n (LBegin n) ltac:(cbn; tauto)) as E.
+    cbn [step] in E; rewrite Hn, Hl, Ht in E; discriminate.
   Qed.
 
   (** ** Progress *)

@@ -1,7 +1,7 @@
 # 载荷的运行时隔离:lint 之外还要不要一层
 
-2026-12-01。对照对象:EDSL 的载荷纪律(docs/EDSL.md 5.1、5.2)、载荷 lint(`edsl/lint.js`,EDSL.md 10.15)、
-运行时原语(10.11–10.17)、审计的 S3 项(docs/PLUGIN-AUDIT.md);回答 EDSL.md 第 11 节待定问题 5:"只靠 lint,
+2026-12-01。对照对象:EDSL 的载荷纪律(edsl/EDSL.md 5.1、5.2)、载荷 lint(`edsl/lint.js`,EDSL.md 10.15)、
+运行时原语(10.11–10.17)、审计的 S3 项(docs/audit/PLUGIN-AUDIT.md);回答 EDSL.md 第 11 节待定问题 5:"只靠 lint,
 还是在运行时用 `vm`/Realm 之类加一层隔离"。
 
 与已有报告的分工:research/rust/plugins.md 1.5 节只提了 SES 可用于 Rust 宿主嵌入 JS;research/effects-coeffects.md

@@ -1,4 +1,4 @@
-(* 带谓词的贡献与经过否定的环 (docs/EDSL.md 10.33, 10.51, 10.52), 与 ../racket/guards.rkt 是同一组. *)
+(* 带谓词的贡献与经过否定的环 (edsl/EDSL.md 10.33, 10.51, 10.52), 与 ../racket/guards.rkt 是同一组. *)
 open Keys
 
 module Make (S : Sym.S) = struct

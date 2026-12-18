@@ -1,7 +1,7 @@
 # Rust 语言机制如何承载演算
 
-本文回答 [PLAN.md](PLAN.md) 的 R1–R5 与 R7:演算的撤销日志、共享服务、守卫与等待、取消与落地、组件声明、
-fiber 身份,分别能落到 Rust 的哪些语言机制上,哪些会和语言冲突。结构沿用 [../PLAN.md](../PLAN.md) 第 3 节的五段。
+本文回答 [README.md](README.md) 附录计划的 R1–R5 与 R7:演算的撤销日志、共享服务、守卫与等待、取消与落地、组件声明、
+fiber 身份,分别能落到 Rust 的哪些语言机制上,哪些会和语言冲突。结构沿用 [../README.md](../README.md) 附录计划第 3 节的五段。
 
 **核对日期。** 本文的 Rust 现状按 2026-11-25 核对。当时 doc.rust-lang.org 上的稳定版文档是 1.100.0(构建于 2026-11-09),
 tokio 是 1.54.1,tokio-util 是 0.7.20。变化快的事实(async drop、`Forget` trait、`adt_const_params`、非毒化锁)在正文中

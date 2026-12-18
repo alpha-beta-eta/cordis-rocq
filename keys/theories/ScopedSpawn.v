@@ -125,7 +125,7 @@ Section ScopedSpawn.
   Local Notation SInv := (SInv kdec Σ prog' Kb).
   Local Notation TInv := (TInv kdec Σ prog' Kb).
   Local Notation pinv_step :=
-    (pinv_step kdec Σ prog' Kb HK' rank' Hrank2 Total' Hwb HUI HTI HRI HCom).
+    (pinv_step kdec Σ prog' Kb HK' rank' Hrank2 Total' (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom).
   Local Notation FinalS := (FinalS kdec Σ prog' Kb).
   Local Notation Final := (Final kdec Σ prog' Kb).
 
@@ -814,7 +814,7 @@ Section ScopedSpawn.
         exists nb, fb; split; [|split; [exact Hfb | rewrite (Hcb fb Hfb); exact (eq_sym Ec)]].
         apply (cn_child Σ lb γb nb fb pb fpb y j Hfb Hpar Hfpb CNpb); unfold SpawnAt; rewrite Lpb; exact Hnb. }
     destruct Find as (nb & fb & CNb & Hb & Hc).
-    destruct (corr_pair kdec Σ prog' Kb rank' Hrank2 Hwb la lb γa γb r na fa nb fb Fa Fb IHab IHba Ha Hb Hc Hr')
+    destruct (corr_pair kdec Σ prog' Kb rank' Hrank2 (wb_all _ Hwb) la lb γa γb r na fa nb fb Fa Fb IHab IHba Ha Hb Hc Hr')
       as [Hact Htr].
     exists nb, fb; auto.
   Qed.
@@ -895,9 +895,9 @@ Section ScopedSpawn.
     destruct (corr_find kdec Σ prog' γ1 _ w1 acc1 evs1 k (pid Σ b1) C1 U1 Hup1) as (s1' & Hi1' & Hf1).
     destruct (corr_find kdec Σ prog' γ2 _ w2 acc2 evs2 k (pid Σ b2) C2 U2 Hup2) as (s2' & Hi2' & Hf2).
     assert (s02 = s01) by (rewrite Eev in Hf1; congruence); subst s02.
-    destruct (final_blocks kdec Σ prog' Kb Hwb HCom γ1 k b1 L1 (Calculus.next Σ γ1) s01 s1 (proj1 F1) (le_n _) Hb1 PL1 Rp1)
+    destruct (final_blocks kdec Σ prog' Kb (wb_all _ Hwb) HCom γ1 k b1 L1 (Calculus.next Σ γ1) s01 s1 (proj1 F1) (le_n _) Hb1 PL1 Rp1)
       as (x1 & X1 & Ex1).
-    destruct (final_blocks kdec Σ prog' Kb Hwb HCom γ2 k b2 L2 (Calculus.next Σ γ2) s01 s2 (proj1 F2) (le_n _) Hb2 PL2 Rp2)
+    destruct (final_blocks kdec Σ prog' Kb (wb_all _ Hwb) HCom γ2 k b2 L2 (Calculus.next Σ γ2) s01 s2 (proj1 F2) (le_n _) Hb2 PL2 Rp2)
       as (x2 & X2 & Ex2).
     assert (EM : Permutation (filter nonnil (map (map fst) (map (blockAt kdec Σ γ1 k) (seq 0 (Calculus.next Σ γ1)))))
                              (filter nonnil (map (map fst) (map (blockAt kdec Σ γ2 k) (seq 0 (Calculus.next Σ γ2)))))).

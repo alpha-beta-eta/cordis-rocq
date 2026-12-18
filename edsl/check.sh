@@ -7,7 +7,7 @@ export DUNE_BUILD_DIR=${DUNE_BUILD_DIR:-/tmp/edsl-ocaml-build}   # /mnt 上 dune
 
 echo "### Racket"
 ( cd racket && raco make examples.rkt dsh.rkt layers.rkt guards.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt dsh.rkt win32 >/dev/null && racket gen.rkt layers.rkt >/dev/null && racket gen.rkt guards.rkt >/dev/null )
-for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg tmpl-plugin-body tmpl-stmt-top tmpl-plugin-later tmpl-name tmpl-dup-name tmpl-ellipsis tmpl-append; do
+for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg tmpl-plugin-body tmpl-stmt-top tmpl-plugin-later tmpl-name tmpl-dup-name tmpl-ellipsis tmpl-append data-undeclared data-write-startup data-field data-default data-type; do
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
@@ -19,6 +19,21 @@ for f in partial early opt-put cycle local-root ksub platform-absent platform-no
   if [ "$f" != platform-none ] && ! grep -q "^bad/$f.rkt:[0-9]*: 错误: " /tmp/err; then
     echo "bad/$f.rkt 的错误没有写成作者的话:"; cat /tmp/err; exit 1; fi
   echo "rejected bad/$f.rkt by analysis: $(grep -m1 '错误: ' /tmp/err || head -1 /tmp/err)"
+done
+
+echo "### 教程 (TUTORIAL.md): 生成, 反例被拒 (展开期两个, 分析两个)"
+( cd racket && raco make ../tutorial/tutorial.rkt && racket gen.rkt ../tutorial/tutorial.rkt >/dev/null )
+for f in undeclared host-code; do
+  if (cd racket && raco make "../tutorial/bad/$f.rkt" 2>/tmp/err); then echo "tutorial/bad/$f.rkt 不应通过"; exit 1; fi
+  grep -q "tutorial/bad/$f.rkt:" /tmp/err || { echo "tutorial/bad/$f.rkt 的报错没有指向源码:"; cat /tmp/err; exit 1; }
+  echo "rejected tutorial/bad/$f.rkt: $(head -1 /tmp/err | sed 's/^.*bad\///')"
+done
+for f in partial cycle; do
+  if (cd racket && raco make "../tutorial/bad/$f.rkt" && racket gen.rkt "../tutorial/bad/$f.rkt" >/dev/null 2>/tmp/err); then
+    echo "tutorial/bad/$f.rkt 不应通过"; exit 1; fi
+  rm -f "out/racket/$f.analysis" "out/racket/$f.ast" "out/racket/$f.report"
+  grep -q "bad/$f.rkt:[0-9]*: 错误: " /tmp/err || { echo "tutorial/bad/$f.rkt 的错误没有写成作者的话:"; cat /tmp/err; exit 1; }
+  echo "rejected tutorial/bad/$f.rkt by analysis"
 done
 
 echo "### OCaml"
@@ -45,17 +60,40 @@ for set in examples dsh dsh.win32 layers guards; do
   sed 's/^[^ ]*\.rkt:[0-9]*: //' "out/racket/$set.report" | cmp - /tmp/edsl-ocaml.report && echo "$set.report identical"
 done
 
+echo "### 链接期检查 (checker/link/) 与契约证书 (cert.mjs, edsl/EDSL.md 15): .ast 两版相同, 只看 Racket 版"
+node test/cert.mjs
+for set in examples dsh dsh.win32 layers guards; do
+  node ../checker/link/cli.mjs check --conflicts warn "out/racket/$set.ast" >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
+  node cert.mjs "out/racket/$set.ast" > "out/racket/$set.cert"
+  if grep -q '^- [A-Z] ✗' "out/racket/$set.cert"; then grep -B12 '^- [A-Z] ✗' "out/racket/$set.cert"; exit 1; fi
+  echo "$set: link OK; $(grep -c '^## ' "out/racket/$set.cert") certificates, $(grep -c '^## .*: 合流' "out/racket/$set.cert") at confluence, $(grep -c '^没有证过的组合' "out/racket/$set.cert") with an unproved combination of extensions"
+done
+
+node ../checker/link/cli.mjs check --conflicts warn out/racket/tutorial.ast >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
+node cert.mjs out/racket/tutorial.ast > out/racket/tutorial.cert
+if grep -q '^- [A-Z] ✗' out/racket/tutorial.cert; then grep -B12 '^- [A-Z] ✗' out/racket/tutorial.cert; exit 1; fi
+echo "tutorial: link OK; $(grep -c '^## ' out/racket/tutorial.cert) certificates"
+
+echo "### 波及范围 (reach.mjs, edsl/EDSL.md 19): 静态的波及集、至多一次与步数界, 在 rt.js 的骨架上对照"
+for set in examples dsh dsh.win32 layers guards; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
+node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.win32.ast out/racket/layers.ast out/racket/guards.ast
+
+echo "### 升级检查 (upgrade.mjs, edsl/EDSL.md 20, edsl/PERSIST.md 4): 小表上的各种判定, 与 dsh 的一次真实升级"
+node test/upgrade.mjs
+node upgrade.mjs test/fixtures/upgrade/dsh-7547a17.ast test/fixtures/upgrade/dsh-1f829a6.ast | sed -n 3p
+node upgrade.mjs test/fixtures/upgrade/dsh-1f829a6.ast out/racket/dsh.ast | sed -n 3p
+
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js
 
-echo "### 经过否定的环 (docs/EDSL.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
+echo "### 经过否定的环 (edsl/EDSL.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
 grep -q '注意: 往 tools 登记的 x、y 的条件经过 "没有" 互相依赖' out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
 grep '^unstratified ' out/racket/guards.analysis
 node test/guards.js out/racket/guards.js out/racket/guards.analysis
 grep -q "注意: peek 往 tools 登记的私有名 r 的条件提到了公开名 exa" out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
 grep "^guard-public " out/racket/guards.analysis
 
-echo "### 生成时的抽象 (docs/EDSL.md 10.50): 用模板写的程序与手写展开的输出逐字相同"
+echo "### 生成时的抽象 (edsl/EDSL.md 10.50): 用模板写的程序与手写展开的输出逐字相同"
 ( cd racket && raco make tmpl/with.rkt tmpl/hand.rkt && racket gen.rkt tmpl/with.rkt >/dev/null && racket gen.rkt tmpl/hand.rkt >/dev/null )
 for ext in ast analysis; do cmp out/racket/with.$ext out/racket/hand.$ext; echo "tmpl/with.$ext identical to tmpl/hand.$ext"; done
 grep -v '^//# sourceMappingURL=' out/racket/with.js > /tmp/edsl-with.js
@@ -70,7 +108,7 @@ echo "模板展开出的语句报错时附上展开栈"
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh
 node test/lint.js out/racket/examples.js out/racket/dsh.js
-node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
+node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
@@ -86,6 +124,11 @@ node test/scope.js
 node test/each.js
 node test/config.js
 node test/why.js
+node test/patient.js   # 耐心调度 (edsl/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
+node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
+node test/emit.js out/ocaml/examples.js
+node test/persist.js out/racket/examples.js   # 持久数据 (edsl/EDSL.md 20, edsl/PERSIST.md): 写即更新、校验、升级的自动迁移
+node test/persist.js out/ocaml/examples.js
 node test/keys.js out/racket/examples.js
 node test/keys.js out/ocaml/examples.js
 node test/contrib.js out/racket/examples.js
@@ -106,6 +149,7 @@ node test/worker.js out/racket/examples.js
 node test/worker.js out/ocaml/examples.js
 node test/layers.js out/racket/layers.js
 node test/layers.js out/ocaml/layers.js
+node tutorial/run.js out/racket/tutorial.js   # 教程 (TUTORIAL.md) 第 1-6 节; 第 8 节在真实的 Cordis 一段
 
 echo "### 真实的 Cordis (经 runtime/cordis.js)"
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
@@ -123,6 +167,11 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js )
+# 适配层的耐心闸门 (edsl/EDSL.md 16): ReachSpawn 的两个反例, 闸门关着与开着; EDSL_PATIENT=1 sh check.sh 让整套真实 Cordis 测试都在闸门下跑
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/patient.mjs )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/emit.mjs )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/persist.mjs )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
 echo "### dsh-whale-widget 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WHALE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-whale-widget/0.4.2/package/lib/index.js}" ]; then
@@ -202,7 +251,7 @@ else
   echo "(跳过: 设 OB_ORIG 指向装好的 dsh-onebot-qq@0.11.0 的 lib/index.js)"
 fi
 
-echo "### dsh-genui 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩, settings 的写入像 loader 那样提交 volatile 字段)"
+echo "### dsh-genui 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件经 settings 写 volatile 字段, 改写的档位是持久数据)"
 if [ -f "${GENUI_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-genui/0.3.4/package/lib/index.js}" ]; then
   ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/genui.mjs )
 else

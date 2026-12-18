@@ -53,7 +53,8 @@ function runCase(tc, seed) {
   const world = WORLDS && tc.world !== undefined
     ? (name, req) => { const r = WORLDS[tc.world](Number(name.slice(1)), req.e); return r === null ? undefined : { r } }
     : null
-  const m = new Manager({ keys: "core", world }) // 对拍的是核心演算: 键是全局名字 (键卫生的模式另对 keys/Scoped.v)
+  // 调度默认是耐心的 (edsl/EDSL.md 16); RT_SCHEDULE=eager 对拍原来的调度. 两者走的都是演算的标签, 对拍都适用
+  const m = new Manager({ keys: "core", world, schedule: process.env.RT_SCHEDULE ?? "patient" }) // 对拍的是核心演算: 键是全局名字 (键卫生的模式另对 keys/Scoped.v)
   const rnd = seed === null ? null : mulberry32(seed)
   const lines = []
   const seen = []          // rt 的 fiber 编号, 按创建顺序
@@ -143,9 +144,19 @@ function runCase(tc, seed) {
         m.reset(id)
         log(`reset ${id} ${f && before !== null && f.error === null ? 1 : 0}`)
       } else if (a.op === 'restart') {
-        log(`restart ${id} ${m.restart(id) ? 1 : 0}`)
+        const ok = m.restart(id)
+        voided(() => log(`restart ${id} ${ok ? 1 : 0}`))
       } else throw new Error(`unknown action ${a.op}`)
     }
+  }
+
+  // 离开 Active 时 rt.js 处置还没开始的反应子 fiber (voidOnLeave): 演算里是离开之后的一串 O-Dispose.
+  // 先把它们还原, 记下离开这一步, 再逐个处置并记下
+  function voided(logLeave) {
+    const cs = [...m.voided]
+    for (const c of cs) m.fibers.get(c).disposed = false
+    logLeave()
+    for (const c of cs) { m.dispose(c); log(`dispose ${c} 1`) }
   }
 
   function fire(f) {
@@ -192,7 +203,11 @@ function runCase(tc, seed) {
         if (!f) continue
         fire(f)
         const msg = m.step(id)
-        if (msg) { const d = describe(id, msg); if (d !== null) log(d); moved = true; break }
+        if (msg) {
+          const d = describe(id, msg)
+          if (msg === 'leave') voided(() => log(d)); else if (d !== null) log(d)
+          moved = true; break
+        }
       }
       if (!moved) { lines.push('settled'); return true }
     }

@@ -13,7 +13,7 @@
 ;;; 外部读取: (x <- ext e) 向外部世界问请求 e, 按回答继续; 一次运行里同一个请求同一个回答, 外部拒绝即加载失败.
 ;;;
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
-;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (docs/PRIMITIVES.md).
+;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (edsl/PRIMITIVES.md).
 ;;;
 ;;; 层目标 (docs/LAYERS.md): 端口表里带 layer 的端口是宿主声明的层目标, 只能写进 #:inject. put 的值是一层:
 ;;; 值层 (record [set v] [prio n]), v 写成字面量时要在端口表的 values 里; 包装层 (record [wrap (js ...)] [prio n]),
@@ -21,25 +21,30 @@
 ;;; (record [claim (js ...)] [run (js ...)] [prio n]), 函数都不能是字面量 (docs/LAYERS.md 2.3).
 ;;; prio 写成字面量时要是非负整数. 实际值由所有者从全部层推导 (runtime/layers.js).
 ;;;
-;;; 宿主的作用域 (交集生命期, docs/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
+;;; 宿主的作用域 (交集生命期, edsl/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
 ;;; 的实例 e (e 可以用 x), 实例与插件任一方结束即撤销. 作用域 s 在端口表的 scopes 中声明, 它的端口只能在
 ;;; 这样的反应里 put (形状检查同上), 别处一律报错.
-;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (docs/EDSL.md 10.34): 每个实例 x 一个, 依赖它的条目,
+;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (edsl/EDSL.md 10.34): 每个实例 x 一个, 依赖它的条目,
 ;;; 端口同 #:scope 的反应; 与 on 不同, 不等事件, 插件装上时已有的实例也有. 按谓词挑实例写在 body 里.
-;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (docs/EDSL.md 10.49).
+;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (edsl/EDSL.md 10.49).
 ;;; 条目变了, 子 fiber 按新值重新加载 (条目键重新提供), 所以谓词读它就是"按谓词维持".
+;;; (emit ev e) 发出事件 ev, 载荷 e (edsl/EDSL.md 第 18 节): 每个 Active、挂了 (on ev ...) 的 fiber 每挂一次起一个反应
+;;; 子 fiber. 启动程序与反应里都能写. 处理器经 emit 与 spawn 连成的事件图不能有环 (契约证书的 B 查它).
+;;; 持久数据 (edsl/PERSIST.md): #:data ([f 类型 默认值] ...) 声明根的数据, 类型是 int、string、bool、(list string)、
+;;; (list int), 默认值是字面量 (列表写成 (list v ...)); 子插件写 #:data inherit 读祖先根的数据. (x <- data) 读,
+;;; (update-data [f e] ...) 写 (只在反应里): 写即更新, 运行时按新数据重启根 (PROPERTIES.md 4.4.1).
 ;;;
-;;; 键卫生 (keys/, docs/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
+;;; 键卫生 (keys/, edsl/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
 ;;; 依赖分两种: #:inject 与 #:optional 是导出名; #:local 是祖先私有地提供的名字. 一个名字只能是一种依赖,
 ;;; 也只能是私有或导出之一; 端口不能写进 #:local、#:export.
 ;;;
-;;; 平台 (docs/EDSL.md 10.28): 生成器按一个目标平台跑解释 (sym.rkt 的 current-platform, 默认 linux).
+;;; 平台 (edsl/EDSL.md 10.28): 生成器按一个目标平台跑解释 (sym.rkt 的 current-platform, 默认 linux).
 ;;; (platform-case [(win32) s ...] ... [else s ...]) 按目标平台选一组语句, 没有匹配的子句且没有 else 时生成失败;
 ;;; (define-plugin p #:platform (win32) ...) 的插件只在列出的平台上生成, spawn 了别的平台上的插件是链接期错误.
 ;;; 选择在生成时做, 输出里没有分支: 每个平台各得一张静态的图. 平台名只能是 linux、win32、darwin.
 ;;;
-;;; 生成时的抽象 (docs/EDSL.md 10.50): 模块顶层还可以写 (define-template (t 参数 ...) 语句 ...) 与
+;;; 生成时的抽象 (edsl/EDSL.md 10.50): 模块顶层还可以写 (define-template (t 参数 ...) 语句 ...) 与
 ;;; (define-literal 名字 (字面量 ...)). 语句的位置上 (t 实参 ...) 按语法代入展开 (卫生, 不许递归: 只能调用之前
 ;;; 定义的模板); (for-literal ([m 表]) 语句 ...) 对字面量表逐个代入; (case-literal m [(字面量 ...) 语句 ...] ... [else ...])
 ;;; 按字面量选一组语句. 都在展开期做完, 输出里没有模板; 展开出的语句照常过所有检查.
@@ -71,6 +76,8 @@
 (define (no-platform-graph)
   (error 'platform-case (format "程序没有为平台 ~a 写图" (current-platform))))
 (define-syntax-parameter reacting? #f)
+;; 当前插件的 #:data: #f (没写)、'inherit 或字段名的列表
+(define-syntax-parameter data-decl #f)
 ;; 带作用域的反应里: 该作用域的端口表 (符号 -> jsexpr); 别处为 #f
 (define-syntax-parameter in-scope #f)
 
@@ -94,7 +101,7 @@
     (for/first ([(name sc) (in-hash (list-ref d 4))]
                 #:when (hash-ref (hash-ref sc 'ports) (syntax-e k) #f))
       name))
-  ;; 原语 (runtime/rt.js 的 prims, docs/PRIMITIVES.md): 名字 -> 参数个数. 两个计时器的第一个参数是毫秒数,
+  ;; 原语 (runtime/rt.js 的 prims, edsl/PRIMITIVES.md): 名字 -> 参数个数. 两个计时器的第一个参数是毫秒数,
   ;; 写成字面量时在展开期检查 (interval 要大于 0, timeout 不小于 0); 不是字面量的, 由 acquire 在运行时检查.
   ;; process 要命令与参数列表, 选项可省: 命令写成字面量时必须是非空字符串, 参数写成 (list ...) 时其中的字面量
   ;; 必须是字符串, 选项写成 (record ...) 时字段只能是 cwd 与 env. 别的写法由 acquire 在运行时检查.
@@ -303,7 +310,7 @@
 (provide (rename-out [module-begin #%module-begin] [top-for-literal for-literal] [top-case-literal case-literal])
          define-plugin define-template define-literal define-plugin-template)
 
-;; 贡献键 (docs/EDSL.md 10.19): 对 EDSL 键的 put 写成 record 字面量时, 检查贡献的字段. tag 由运行时填, 不能写;
+;; 贡献键 (edsl/EDSL.md 10.19): 对 EDSL 键的 put 写成 record 字面量时, 检查贡献的字段. tag 由运行时填, 不能写;
 ;; name 是字符串, public 是布尔, prio 是非负整数 (写成字面量时在这里查, 不是字面量的由运行时查).
 (define-for-syntax (contrib-check! e)
   (syntax-parse e
@@ -357,7 +364,7 @@
     #'(begin (define plugins (filter on-platform? (list name ...))) (provide plugins name ...))))
 
 ;;; ------------------------------------------------------------------
-;;; 生成时的抽象 (docs/EDSL.md 10.50)
+;;; 生成时的抽象 (edsl/EDSL.md 10.50)
 
 (begin-for-syntax
   ;; 模板: pos 是定义的位置 (只能调用位置在前的模板), params 与 body 是定义处的语法 (quote-syntax)
@@ -374,7 +381,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext entry put provide spawn on each resource when if fail platform-case
+  (define reserved '(read read? ext entry put provide spawn on emit data update-data each resource when if fail platform-case
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))
@@ -610,7 +617,8 @@
               (~optional (~seq #:local (l:id ...)))
               (~optional (~seq #:optional (o:id ...)))
               (~optional (~seq #:provide (p:id ...)))
-              (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...))))
+              (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...)))
+              (~optional (~seq #:data dspec)))
         ...
         body ...)
      (set! plugin-names (cons (syntax-local-introduce #'name) plugin-names))
@@ -637,7 +645,10 @@
      (dup-check! "提供的名字" (list (ids 'p) (ids 'x)))
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
      (for ([f (or (attribute pf) '())]) (check-platform! f))
+     (define dat (and (attribute dspec) (parse-data #'dspec)))
      (with-syntax ([(i ...) (ids 'i)]
+                   [dat dat]
+                   [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]
                    [(l ...) (ids 'l)]
                    [(o ...) (ids 'o)]
                    [(p ...) (ids 'p)]
@@ -651,6 +662,7 @@
                    [wrap (if (attribute pf) #'with-platforms #'begin0)])
        #`(define name
           (plugin-at
+          (plugin-with-data
           (wrap
            (plugin (symbol->string 'name)
                    host
@@ -661,12 +673,49 @@
                    (list (cons (symbol->string 'x) xn) ...)
                    (list (symbol->string 'port) ...)
                    (λ ()
-                     (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))])
+                     (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))]
+                                           [data-decl 'dnames])
                        (stmts body ...))))
            '(pfs ...))
+          'dat)
           '#,(or (loc-of stx) #f))))]))
 
-;; 源码位置 (source map, docs/EDSL.md 7): 每条语句包一层 (at/r 位置 repr), 位置是 (源文件 行 列)
+;; #:data 的展开期检查 (edsl/PERSIST.md 3.1): 'inherit, 或 ((名字 类型 默认值) ...), 名字是字符串, 默认值是 jsexpr 式的
+;; 字面量 (列表是 Racket 的表), 与类型相符
+(begin-for-syntax
+  (define (data-type t)
+    (syntax-parse t
+      #:datum-literals (int string bool list)
+      [int 'int] [string 'string] [bool 'bool]
+      [(list string) '(list string)] [(list int) '(list int)]
+      [_ (raise-syntax-error 'define-plugin "数据的类型只能是 int、string、bool、(list string)、(list int)" t)]))
+  (define (data-default ty v)
+    (define (bad) (raise-syntax-error 'define-plugin (format "默认值与类型 ~a 不符" ty) v))
+    (define (scalar ty d)
+      (case ty
+        [(int) (if (exact-integer? d) d (bad))]
+        [(string) (if (string? d) d (bad))]
+        [(bool) (if (boolean? d) d (bad))]))
+    (if (pair? ty)
+        (syntax-parse v
+          #:datum-literals (list)
+          [(list e ...) (for/list ([e (syntax->list #'(e ...))]) (scalar (cadr ty) (syntax-e e)))]
+          [_ (bad)])
+        (scalar ty (syntax-e v))))
+  (define (parse-data d)
+    (syntax-parse d
+      #:datum-literals (inherit)
+      [inherit 'inherit]
+      [([f:id t v] ...)
+       (define seen (make-hasheq))
+       (for/list ([f (syntax->list #'(f ...))] [t (syntax->list #'(t ...))] [v (syntax->list #'(v ...))])
+         (when (hash-ref seen (syntax-e f) #f) (raise-syntax-error 'define-plugin (format "数据字段 ~a 写了两次" (syntax-e f)) f))
+         (hash-set! seen (syntax-e f) #t)
+         (define ty (data-type t))
+         (list (symbol->string (syntax-e f)) ty (data-default ty v)))]
+      [_ (raise-syntax-error 'define-plugin "#:data 写成 ([字段 类型 默认值] ...) 或 inherit" d)])))
+
+;; 源码位置 (source map, edsl/EDSL.md 7): 每条语句包一层 (at/r 位置 repr), 位置是 (源文件 行 列)
 (begin-for-syntax
   ;; 宏模板里重建的语句 (如 (stmts (when c s ...) rest ...)) 带的是本文件的位置, 不算: 外层那条用户写的语句已经记下
   (define self (syntax-source #'here))
@@ -685,8 +734,8 @@
      ;; 端口形状等检查看到的就是字面量
      (define leaf?
        (syntax-parse #'s0
-         #:datum-literals (put provide resource <- ext)
-         [((~or put provide resource) . _) #t]
+         #:datum-literals (put provide resource emit <- ext)
+         [((~or put provide resource emit) . _) #t]
          [(_ <- (~or resource ext) . _) #t]
          [_ #f]))
      (with-syntax ([s (if leaf? (fold-literals #'s0) #'s0)])
@@ -696,10 +745,10 @@
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext entry put provide spawn on resource when if fail platform-case
+    #:datum-literals (<- read read? ext entry data update-data put provide spawn on emit resource when if fail platform-case
                       for-literal case-literal)
     [(_) #'(done/r)]
-    ;; 生成时的抽象 (docs/EDSL.md 10.50): 展开成语句, 接在 rest 前面
+    ;; 生成时的抽象 (edsl/EDSL.md 10.50): 展开成语句, 接在 rest 前面
     [(_ (for-literal ([m:id src]) s ...) rest ...)
      (define body (syntax->list #'(s ...)))
      (with-syntax ([(s* ...) (append* (for/list ([v (literal-values #'src)])
@@ -726,14 +775,28 @@
      (check-key! 'read #'k '(inject local provide))
      (port-read! 'read #'k)
      #'(read/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
-    ;; 外部读取 (errors/Async.v 的 EExt, docs/EDSL.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
+    ;; 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
     [(_ (x:id <- ext e) rest ...)
      #'(ext/r (expr e) (λ (x) (stmts rest ...)))]
-    ;; 实例条目 (docs/EDSL.md 10.49): 只在带作用域的子 fiber 里, 那里条目键是依赖, 总在场
+    ;; 实例条目 (edsl/EDSL.md 10.49): 只在带作用域的子 fiber 里, 那里条目键是依赖, 总在场
     [(_ (x:id <- (~and e entry)) rest ...)
      (unless (syntax-parameter-value #'in-scope)
        (raise-syntax-error 'entry "entry 只能写在 each 或 on #:scope 的体里 (别处没有所在的实例)" #'e))
      #'(entry/r (λ (x) (stmts rest ...)))]
+    ;; 持久数据 (edsl/PERSIST.md): 读要有 #:data; 写只在反应里, 字段要声明过 (inherit 的子插件不知道字段, 由链接期查)
+    [(_ (x:id <- (~and e data)) rest ...)
+     (unless (syntax-parameter-value #'data-decl)
+       (raise-syntax-error 'data "插件没有 #:data 声明" #'e))
+     #'(data/r (λ (x) (stmts rest ...)))]
+    [(_ ((~and u update-data) [f:id e] ...+) rest ...)
+     (define dd (syntax-parameter-value #'data-decl))
+     (unless dd (raise-syntax-error 'update-data "插件没有 #:data 声明" #'u))
+     (unless (syntax-parameter-value #'reacting?)
+       (raise-syntax-error 'update-data "update-data 只能写在反应里 (写即重启根, 启动程序里写会自己重启自己)" #'u))
+     (when (list? dd)
+       (for ([f (syntax->list #'(f ...))] #:unless (member (symbol->string (syntax-e f)) dd))
+         (raise-syntax-error 'update-data (format "数据没有字段 ~a" (syntax-e f)) f)))
+     #'(update-data/r (expr (record [f e] ...)) (stmts rest ...))]
     [(_ (x:id <- read? k:id) rest ...)
      (check-key! 'read? #'k '(optional))
      (port-read! 'read? #'k)
@@ -785,6 +848,9 @@
      #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope #f]) (stmts body ...)))
              (stmts rest ...)
              #f)]
+    ;; 发出事件 (edsl/EDSL.md 第 18 节): 事件名是字面量 (链接期按名字查事件环), 载荷是值, 运行时冻结
+    [(_ (emit ev:str e) rest ...)
+     #'(emit/r 'ev (expr e) (stmts rest ...))]
     [(_ (x:id <- resource p:id e ...) rest ...)
      (check-prim! #'p #'(e ...))
      #'(resource/r 'p (list (expr e) ...) (λ (x) (stmts rest ...)))]
@@ -800,7 +866,7 @@
     [(_ (when c s ...) rest ...+) #'(seq/r (stmts (when c s ...)) (stmts rest ...))]
     [(_ (if c (s ...) (t ...))) #'(if/r (expr c) (stmts s ...) (stmts t ...))]
     [(_ (if c (s ...) (t ...)) rest ...+) #'(seq/r (stmts (if c (s ...) (t ...))) (stmts rest ...))]
-    ;; 模板调用 (docs/EDSL.md 10.50)
+    ;; 模板调用 (edsl/EDSL.md 10.50)
     [(_ (~and call (t:id a ...)) rest ...)
      #:when (template-ref #'t)
      (with-syntax ([(s* ...) (expand-template (template-ref #'t) #'call)]) #'(stmts s* ... rest ...))]
@@ -824,4 +890,9 @@
     [(_ (present? e)) #'(present/r (expr e))]
     [(_ (js path:str e ...)) #'(js/r 'path (list (expr e) ...))]
     [(_ (eq? a b)) #'(eq/r (expr a) (expr b))]
-    [(_ (not a)) #'(not/r (expr a))]))
+    [(_ (not a)) #'(not/r (expr a))]
+    ;; 别的写法 (宿主语言的函数、没有绑定的名字以外的形式) 报在用户写的表达式上, 而不是这里
+    [(_ e) (raise-syntax-error 'expr
+                               (string-append "不是这门语言的表达式: 只有字面量、<- 或 on 绑定的名字, 以及 field、record、list、"
+                                              "present?、js、eq?、not; 操作的结果只能交给这些组合子, 宿主语言的函数在这里用不了")
+                               #'e)]))

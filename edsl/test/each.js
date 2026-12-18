@@ -1,7 +1,7 @@
 "use strict";
 // 用法: node test/each.js
-// 按实例集合挂子 fiber (docs/EDSL.md 10.34) 在 runtime/rt.js 上: ops 对作用域 agent 的每个实例维持一个成员,
-// 成员读实例条目的冻结值 (I.entry, docs/EDSL.md 10.49), 模式是 ptc 时才在它上面登记工具 (按谓词挂进别人的上下文).
+// 按实例集合挂子 fiber (edsl/EDSL.md 10.34) 在 runtime/rt.js 上: ops 对作用域 agent 的每个实例维持一个成员,
+// 成员读实例条目的冻结值 (I.entry, edsl/EDSL.md 10.49), 模式是 ptc 时才在它上面登记工具 (按谓词挂进别人的上下文).
 // 按电平: 先装的 agent 也有成员.
 
 const assert = require("assert");

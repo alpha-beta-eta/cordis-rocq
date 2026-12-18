@@ -340,6 +340,91 @@ Section Confluence.
        intros m Hm; apply (NS x f m Hx); rewrite Hl; exact Hm).
   Qed.
 
+  (** The spawn-free part of [cinv_step] alone: it needs neither
+      [ProvideInv] nor [Total]. *)
+  Lemma ns_step (γ γ' : State) ℓ : (forall n i, ℓ <> OReact n i) ->
+    TInv γ -> NoSpawnInv γ -> step γ ℓ = Some γ' -> NoSpawnInv γ'.
+  Proof.
+    intros Hnr I NS H.
+    pose proof (t_wf K_eq_dec Σ prog Kb γ I) as W.
+    pose proof (t_prov K_eq_dec Σ prog Kb γ I) as PV.
+    destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x]; cbn [step] in H.
+    - destruct (conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
+      intros m fm y; cbn; unfold fupd; destruct (Nat.eqb_spec m (next γ));
+        [intros [= <-] [] | apply NS].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate]; injection H as <-.
+      intros m fm y Hm; apply fibers_set_fiber_inv in Hm as [[-> ->]|[_ Hm]].
+      + exact (NS _ f y Hx).
+      + exact (NS m fm y Hm).
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [[z|]| | |]; try discriminate; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption | intros m []].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [[z|]| | |]; try discriminate.
+      destruct (target γ x); [|discriminate]; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption | intros m []].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
+      destruct (may_step K_eq_dec Σ prog γ x P w); [|discriminate]; injection H as <-.
+      pose proof (NS x f) as Nf; rewrite Hl in Nf; cbn in Nf.
+      pose proof (proj1 (pv_fib Σ prog γ PV x f Hx) P acc w Hl) as Hsub.
+      assert (Same : forall γ1 (l : Life), fibers γ1 = fibers γ ->
+                (forall m, ~ In (USpawn Σ m) (acc_of l)) -> NoSpawnInv (set_life Σ γ1 x f l)).
+      { intros γ1 l E Hl'; apply (ns_relife γ γ1); [exact NS | intros m fm; rewrite E; left; auto | exact Hl']. }
+      assert (Cons : forall u, (forall m, u <> USpawn Σ m) ->
+                forall m, ~ In (USpawn Σ m) (u :: acc)).
+      { intros u Hu m [E|Hm]; [exact (Hu m E) | exact (Nf m Hx Hm)]. }
+      destruct P as [| |k a κ|k s P'|c P'].
+      + cbn [load_step]; apply Same; [reflexivity | intros m; exact (Nf m Hx)].
+      + cbn [load_step]; apply Same; [reflexivity | intros m; exact (Nf m Hx)].
+      + rewrite (load_step_op K_eq_dec Σ prog γ x f k a κ acc w).
+        destruct (op_binding K_eq_dec Σ prog γ x f k w) as [b|];
+          [|apply Same; [reflexivity | intros m; exact (Nf m Hx)]].
+        destruct (run a (next γ) (bst Σ b)) as [[[s' g] o]|];
+          [|apply Same; [reflexivity | intros m; exact (Nf m Hx)]].
+        apply Same; [reflexivity|]; apply Cons; intros; discriminate.
+      + cbn [load_step].
+        destruct (kmem K_eq_dec k (provs Σ (prog (fcomp f))));
+          [|apply Same; [reflexivity | intros m; exact (Nf m Hx)]].
+        destruct (binds γ k); [apply Same; [reflexivity | intros m; exact (Nf m Hx)]|].
+        apply Same; [reflexivity|]; apply Cons; intros; discriminate.
+      + exfalso; apply (NoSpawn (fcomp f) c).
+        apply (SpawnIn_Sub Σ c (PSpawn c P')); [exact Hsub | apply spi_here].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
+      destruct (target_is K_eq_dec Σ prog γ x w); [discriminate|]; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption |].
+      intros m Hm; apply (NS x f m Hx); rewrite Hl; exact Hm.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| |acc w|] eqn:Hl; try discriminate.
+      destruct (target_is K_eq_dec Σ prog γ x w); [discriminate|]; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption |].
+      intros m Hm; apply (NS x f m Hx); rewrite Hl; exact Hm.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|u acc] w z] eqn:Hl; try discriminate.
+      unheld H.
+      destruct (undo_step_shape K_eq_dec Σ γ γ' x f u acc w z H) as (γ1 & -> & E).
+      apply (ns_relife γ γ1); [exact NS | intros m fm; rewrite E; left; auto |].
+      intros m Hm; apply (NS x f m Hx); rewrite Hl; right; exact Hm.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|[k p t g|k p|m0] acc] w z] eqn:Hl; try discriminate.
+      exfalso; apply (NS x f m0 Hx); rewrite Hl; left; reflexivity.
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [| | |[|u acc] w z]; try discriminate; injection H as <-.
+      apply (ns_relife γ γ); [exact NS | intros; left; assumption | intros m []].
+    - destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (life f) as [z| | |]; try discriminate.
+      destruct (disposed f && negb (has_child Σ γ x)); [|discriminate]; injection H as <-.
+      intros m fm y; cbn; unfold fupd; destruct (Nat.eqb_spec m x); [discriminate | apply NS].
+    - exfalso; exact (Hnr x i eq_refl).
+    - (* ORestart *)
+      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
+      destruct (disposed f); [discriminate|].
+      destruct (life f) as [|P acc w|acc w|] eqn:Hl; try discriminate; injection H as <-;
+      (apply (ns_relife γ γ); [exact NS | intros; left; assumption |];
+       intros m Hm; apply (NS x f m Hx); rewrite Hl; exact Hm).
+  Qed.
+
   (** ** Lifecycle runs keep the fibers, their components and their disposal *)
   Definition is_lifecycle (ℓ : @Label C) : Prop := exists n, In ℓ (lifecycle_labels n).
 
@@ -515,8 +600,12 @@ Section Confluence.
   Qed.
 
   (** ** Control confluence *)
-  Theorem control_confluence (γ0 γ1 γ2 : State) :
-    CInv γ0 -> LRun γ0 γ1 -> LRun γ0 γ2 ->
+  (** Stated for any two final states that keep [CInv] and stay [Static]
+      over [γ0], however they were reached; [control_confluence] below is the
+      case of two [LRun]s. Extensions whose executions are not [LRun]s use
+      this form ([Ext/Rewind.v]). *)
+  Theorem control_confluence_st (γ0 γ1 γ2 : State) :
+    CInv γ1 -> Static γ0 γ1 -> CInv γ2 -> Static γ0 γ2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
     NoFailed γ1 -> NoFailed γ2 ->
     (forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)) /\
@@ -524,9 +613,7 @@ Section Confluence.
        fcomp f1 = fcomp f2 /\ is_active (life f1) = is_active (life f2)) /\
     (forall k, option_map owner (binds γ1 k) = option_map owner (binds γ2 k)).
   Proof.
-    intros I0 R1 R2 Q1 Q2 NF1 NF2.
-    destruct (lrun_static γ0 γ1 I0 R1) as [C1 [T1 U1]].
-    destruct (lrun_static γ0 γ2 I0 R2) as [C2 [T2 U2]].
+    intros C1 [T1 U1] C2 [T2 U2] Q1 Q2 NF1 NF2.
     assert (St1 : settled Σ prog γ1).
     { apply (quiet_settled K_eq_dec Σ prog Hwf γ1);
         [exact (t_wf K_eq_dec Σ prog Kb γ1 (c_t _ C1)) | exact (t_inv2 K_eq_dec Σ prog Kb γ1 (c_t _ C1))
@@ -622,6 +709,21 @@ Section Confluence.
       + pose proof (proj1 (Own m1) eq_refl) as E; congruence.
       + pose proof (proj1 (Own m1) eq_refl) as E; congruence.
       + pose proof (proj2 (Own m2) eq_refl) as E; congruence.
+  Qed.
+
+  Theorem control_confluence (γ0 γ1 γ2 : State) :
+    CInv γ0 -> LRun γ0 γ1 -> LRun γ0 γ2 ->
+    quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
+    NoFailed γ1 -> NoFailed γ2 ->
+    (forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)) /\
+    (forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
+       fcomp f1 = fcomp f2 /\ is_active (life f1) = is_active (life f2)) /\
+    (forall k, option_map owner (binds γ1 k) = option_map owner (binds γ2 k)).
+  Proof.
+    intros I0 R1 R2 Q1 Q2 NF1 NF2.
+    destruct (lrun_static γ0 γ1 I0 R1) as [C1 T1].
+    destruct (lrun_static γ0 γ2 I0 R2) as [C2 T2].
+    exact (control_confluence_st γ0 γ1 γ2 C1 T1 C2 T2 Q1 Q2 NF1 NF2).
   Qed.
   (** ** A quiet state is always reached *)
   Theorem exists_quiet (γ : State) :

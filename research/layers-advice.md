@@ -402,7 +402,7 @@ B 等真实宿主上出现更多包装目标再定。E(含 D)与 F 的统计已�
 
 ### 统计:审计插件里的包装目标(2026-12-01)
 
-课题 E、F 的第一步。来源:PRIMITIVES.md 第 2 节、LAYERS.md 2.2 节的清单,与 docs/plugin-audit/ 中所有提到猴补丁、替换方法的条目;
+课题 E、F 的第一步。来源:PRIMITIVES.md 第 2 节、LAYERS.md 2.2 节的清单,与 docs/audit/plugins/ 中所有提到猴补丁、替换方法的条目;
 每一条都回到 `D:\dsh-plugins` 下的插件源码核对(版本见表)。只统计"把函数换成自己的函数"的目标;进程级设置
 (whale-widget 的 `dns` 解析序、dshmarket 的 undici dispatcher)是值层,不在表内。
 

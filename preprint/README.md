@@ -6,7 +6,7 @@ checker; 3 the plugins studied, the defects, the issues and the maintainers' res
 and outlook; appendix with all 32 filed issues.
 
 Numbers come from [../checker/REPORT.md](../checker/REPORT.md), [../checker/FINDINGS.md](../checker/FINDINGS.md),
-[../docs/PLUGIN-AUDIT.md](../docs/PLUGIN-AUDIT.md) and [../docs/plugin-issues/README.md](../docs/plugin-issues/README.md)
+[../docs/audit/PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md) and [../docs/audit/issues/README.md](../docs/audit/issues/README.md)
 (issue states as of 2026-12-09).
 
 Build:

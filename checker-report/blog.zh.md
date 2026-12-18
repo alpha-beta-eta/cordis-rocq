@@ -82,7 +82,7 @@ ctx.effect(() => webServer.register('/b', handlerB))
 
 ## 二、社区修复进展与反馈纠偏
 
-我们分两批向活跃插件仓库提交了 **32 个 Issue**（11 月底第一批 9 个，12 月 6 日第二批 23 个；其中 25 个在真实宿主上复现过，7 个由只读源码提出）。截至 **2026 年 12 月 9 日**（完整台账见 [plugin-issues/README.md](../docs/plugin-issues/README.md)）：
+我们分两批向活跃插件仓库提交了 **32 个 Issue**（11 月底第一批 9 个，12 月 6 日第二批 23 个；其中 25 个在真实宿主上复现过，7 个由只读源码提出）。截至 **2026 年 12 月 9 日**（完整台账见 [docs/audit/issues/README.md](../docs/audit/issues/README.md)）：
 
 - **已修复关闭 21 个**：
   - 第一批 9 个里 **8 个修复关闭**（唯一未闭的 `Whale-Widget#358` 仓库自 10 月后已停更）；
@@ -156,9 +156,9 @@ export function apply(ctx: Context) {
 
 ### 参考资料
 
-- 63 个插件三轮审计明细：[PLUGIN-AUDIT.md](../docs/PLUGIN-AUDIT.md)
+- 63 个插件三轮审计明细：[PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md)
 - 真实宿主复现记录与细节：[FINDINGS.md](../checker/FINDINGS.md)
-- 32 个社区 Issue 追踪台账：[plugin-issues/README.md](../docs/plugin-issues/README.md)
+- 32 个社区 Issue 追踪台账：[docs/audit/issues/README.md](../docs/audit/issues/README.md)
 - 宿主侧路由修复补丁与设计说明：[contrib-host.mjs](../checker/real/contrib-host.mjs)、[CONTRIB.md](../docs/CONTRIB.md)、[ROUTES.md](../docs/ROUTES.md)
-- 15 个声明式重写代码与对照记录：[edsl/dsh/](../edsl/dsh/)、[checker/real/](../checker/real/)、[EDSL.md](../docs/EDSL.md)
+- 15 个声明式重写代码与对照记录：[edsl/dsh/](../edsl/dsh/)、[checker/real/](../checker/real/)、[EDSL.md](../edsl/EDSL.md)
 - TypeScript 静态检查与自动化检测：[cordis-lint](https://github.com/Wybxc/cordis-lint)、[checker/cli.mjs](../checker/cli.mjs)、[checker/README.md](../checker/README.md)

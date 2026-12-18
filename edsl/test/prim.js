@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/prim.js out/racket/examples.js
-// 运行时的原语 (docs/PRIMITIVES.md) 在 runtime/rt.js 上: 生成的 ticker 插件用两个计时器, 时钟是假的.
+// 运行时的原语 (edsl/PRIMITIVES.md) 在 runtime/rt.js 上: 生成的 ticker 插件用两个计时器, 时钟是假的.
 
 const path = require("path");
 const assert = require("assert");

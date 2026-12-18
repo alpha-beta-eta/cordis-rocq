@@ -24,7 +24,7 @@
       parent's base spawns ([KeysOptionalLive.OSpawnProv]).
     - The [co_spawn] case of [Episode.Corr] (a child's component is the
       trace's spawn event). The trace invariant is read on base components
-      ([Ext/ProjEpisode.v]), with [bse] dropping the presence and the
+      ([ProjEpisode.v]), with [bse] dropping the presence and the
       selection of optional names ([bse_child]).
 
     The invariant along executions is [OIB]: [ProjEpisode.PInvB] for
@@ -48,7 +48,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
-From Cordis Require Import Ext.ProjEpisode.
+From Cordis Require Import ProjEpisode.
 From CordisKeys Require Import Scoped ScopedSafety ScopedTerm ScopedProgress ScopedConf ScopedSpawn
   KeysOptional KeysOptionalLive KeysOptionalConf KeysOptionalSpawn.
 Import ListNotations.
@@ -490,7 +490,7 @@ Section KeysOptionalSpawnB.
     pose proof (lifecycle_not_react _ Hlc) as NR.
     assert (HT : Calculus.step kdec Σ (TG [γ]) γ ℓ = Some γ') by (rewrite step_tbl; assumption).
     pose proof (pinv_stepB kdec Σ (TG [γ]) Kb HK2 rank' (fun x y => above_TG [γ] x y (Forall_cons _ XS (Forall_nil _)))
-                  Total2 Hwb HUI HTI (HRI_T _) (HCom_T _) bse (Hbse_T _) γ γ' ℓ NR P HT) as P'.
+                  Total2 (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) (HRI_T _) (HCom_T _) bse (Hbse_T _) γ γ' ℓ NR P HT) as P'.
     destruct (sinv_parts _ γ' (pb_s _ _ _ _ _ _ P')) as (W' & U').
     split; [exact (pinvB_conv _ _ γ' P' (inv2_TG [γ'] γ' (or_introl eq_refl) W' U'))|].
     split; [exact (sl_stepS kdec Σ (TG [γ]) Kb γ γ' ℓ (pb_s _ _ _ _ _ _ P) SL Hlc HT)|].
@@ -505,7 +505,7 @@ Section KeysOptionalSpawnB.
     assert (NR : forall a b, @ORestart XC m <> OReact a b) by (intros a b E; discriminate E).
     assert (HT : Calculus.step kdec Σ (TG [γ]) γ (ORestart m) = Some γ') by (rewrite step_tbl; assumption).
     pose proof (pinv_stepB kdec Σ (TG [γ]) Kb HK2 rank' (fun x y => above_TG [γ] x y (Forall_cons _ XS (Forall_nil _)))
-                  Total2 Hwb HUI HTI (HRI_T _) (HCom_T _) bse (Hbse_T _) γ γ' _ NR P HT) as P'.
+                  Total2 (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) (HRI_T _) (HCom_T _) bse (Hbse_T _) γ γ' _ NR P HT) as P'.
     destruct (sinv_parts _ γ' (pb_s _ _ _ _ _ _ P')) as (W' & U').
     split; [exact (pinvB_conv _ _ γ' P' (inv2_TG [γ'] γ' (or_introl eq_refl) W' U'))|].
     split; [exact (sl_restart kdec Σ prog' γ γ' m SL H)|].
@@ -1060,7 +1060,7 @@ Section KeysOptionalSpawnB.
     assert (RM12 := roots_matchB γ0 _ _ K1' K2' St1 NF1').
     assert (RM21 := roots_matchB γ0 _ _ K2' K1' St2 NF2').
     assert (HA : forall x y, Above Σ (TG γs) x y -> rank' x < rank' y) by (intros x y; exact (above_TG γs x y XS)).
-    destruct (corresp_allG kdec Σ (TG γs) Kb rank' HA Hwb bse Hbse_rank QR _ _ (onormB γ1) (onormB γ2)
+    destruct (corresp_allG kdec Σ (TG γs) Kb rank' HA (wb_all _ Hwb) bse Hbse_rank QR _ _ (onormB γ1) (onormB γ2)
                 F1 F2 RM12 RM21
                 (fun r C12 C21 =>
                    conj (fill_root γs _ _ _ _ r F1 F2 N1 N2 Fr1 Fr2 E1 E2 (RI _) (RI _) C12 C21)
@@ -1068,7 +1068,7 @@ Section KeysOptionalSpawnB.
                         (conj (fill_child _ _ r N1 N2 E1 E2) (fill_child _ _ r N2 N1 E2 E1))))
                 (Datatypes.S Rb)) as [C12 C21].
     split.
-    - exact (final_agree_corr kdec Σ (TG γs) Kb rank' Rb (fun x => Hbnd (fst (base x))) Hwb HTI (HCom_T _) bse
+    - exact (final_agree_corr kdec Σ (TG γs) Kb rank' Rb (fun x => Hbnd (fst (base x))) (wb_all _ Hwb) (ti_all _ HTI) (HCom_T _) bse
                _ _ (onormB γ1) (onormB γ2) F1 F2 (RI _) (RI _) C12 C21).
     - intros y.
       assert (HE : forall c', In y (xexports Σ (T c')) -> xr c' < Datatypes.S Rb)

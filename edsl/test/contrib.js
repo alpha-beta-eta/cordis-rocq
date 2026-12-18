@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/contrib.js out/racket/examples.js
-// 贡献键 (docs/CONTRIB.md, docs/EDSL.md 10.19) 在 runtime/rt.js 上: 标记由运行时填 (贡献者的作用域), 私有名按标记隔离,
+// 贡献键 (docs/CONTRIB.md, edsl/EDSL.md 10.19) 在 runtime/rt.js 上: 标记由运行时填 (贡献者的作用域), 私有名按标记隔离,
 // 公开名按优先级解析、冲突是值, 链按全序排好; 推导只取决于存活贡献的多重集, 与安装次序、调度无关.
 
 const path = require("path");
@@ -122,7 +122,7 @@ check("标记不可伪造 (H3)、字段类型: 带 tag 的贡献、prio 不是�
   }
 });
 
-// 带守卫的贡献 (ContribGuard.v, docs/EDSL.md 10.33): 表是 resolve ∘ effective
+// 带守卫的贡献 (ContribGuard.v, edsl/EDSL.md 10.33): 表是 resolve ∘ effective
 const kinds = (m, ns) => ns.map((n) => { const r = m.resolve("tools", n, { public: true }); return r.kind === "one" ? r.tag : r.kind; });
 
 check("正条件: alias 的 dir 只在公开的 ls 生效时生效; shell 卸载, dir 随之失效; 次序无关", () => {

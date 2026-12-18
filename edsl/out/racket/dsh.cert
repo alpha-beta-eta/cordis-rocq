@@ -1,0 +1,370 @@
+# 契约证书: dsh.ast
+
+判定: ✓ 按构造或经检查; △ 另靠一条约定 (载荷纪律或宿主服务的规格); ✗ 检查不过.
+证书是自动算出的, 不是机械化验证的: 插件满足前提这一段靠分析器与前端 (edsl/EDSL.md 13.1).
+
+## edsl-dsh-demo: 合流
+
+组件 (1): edsl-dsh-demo
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 3 步); 秩经链接期检查 (0–0)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 tools、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+## edsl-dsh-gate: 合流 (反应除外)
+
+组件 (1): edsl-dsh-gate
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 1 步); 秩经链接期检查 (0–0)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 restrict 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
+
+## edsl-dsh-each: 合流 (反应除外)
+
+组件 (1): edsl-dsh-each
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 1 步); 秩经链接期检查 (0–0)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 restrict 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
+
+## edsl-dsh-each-preset: 合流 (反应除外)
+
+组件 (1): edsl-dsh-each-preset
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 1 步); 秩经链接期检查 (0–0)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 restrict 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
+
+## edsl-whale: 合流
+
+组件 (2): edsl-whale, edsl-whale-core
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 36 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 2 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 connection、credentials、deepseekAccount、dnsOrder、events、sessionTitle、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 2 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-wmcp: 合流 (反应除外)
+
+组件 (3): edsl-wmcp, edsl-wmcp-tools, edsl-wmcp-web
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 11 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 4 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agents、connection、events、sessions、tools、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 3 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+- 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
+
+部分证过的组合:
+- 可选依赖 × 反应 (on、each): Ext/OptIntersect.v: 安全与包含已证, 两边各自的保守性已证; 活性与恢复没有为组合重证
+
+## edsl-dns6: 合流
+
+组件 (1): edsl-dns6
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 1 步); 秩经链接期检查 (0–0)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 dnsOrder 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+## edsl-dns4-ow: 合流
+
+组件 (1): edsl-dns4-ow
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 1 步); 秩经链接期检查 (0–0)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 1 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-dns6-ow: 合流
+
+组件 (1): edsl-dns6-ow
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 1 步); 秩经链接期检查 (0–0)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 1 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-pet: 合流
+
+组件 (1): edsl-pet
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 21 步); 秩经链接期检查 (0–0)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 4 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentDefaultModel、attachments、commands、connection、credentials、deepseekAccount、events、llm、speechToText、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-context: 合流
+
+组件 (19): edsl-context, edsl-context-attachment, edsl-context-backfill, edsl-context-backfill-runner, edsl-context-balance, edsl-context-commands, edsl-context-delta, edsl-context-detail, edsl-context-facts, edsl-context-fleet, edsl-context-heads, edsl-context-history, edsl-context-overview, edsl-context-prompt, edsl-context-recom, edsl-context-skills, edsl-context-snapshot, edsl-context-sweep, edsl-context-version
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 43 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 19 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentPresets、agents、appReady、attachments、connection、credentials、deepseekAccount、dshHomePath、events、llm、sessionPersistence、sessionProjectionCache、sessionProjections、sessionQuery、sessions、settings、skills、storageDomain、systemPrompt、workspaceRegistry 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 19 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-ops: 合流 (反应除外)
+
+组件 (19): edsl-ops, edsl-ops-cordis, edsl-ops-cordis-discovery, edsl-ops-cordis-discovery-0, edsl-ops-cordis-mode, edsl-ops-cordis-replace, edsl-ops-minimal, edsl-ops-minimal-mode, edsl-ops-ops-ptc, edsl-ops-ops-ptc-mode, edsl-ops-preset, edsl-ops-ptc, edsl-ops-ptc-mode, edsl-ops-settings, edsl-ops-standard, edsl-ops-standard-discovery, edsl-ops-standard-discovery-0, edsl-ops-standard-mode, edsl-ops-standard-replace
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 16 步); 秩经链接期检查 (0–2)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 25 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentPresets、agents、events、hostServices、ptcRuntime、sandboxPolicy、sessionProjections、settings、subprocess、systemPrompt、tools、typert 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 19 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+- 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
+
+部分证过的组合:
+- 可选依赖 × 反应 (on、each): Ext/OptIntersect.v: 安全与包含已证, 两边各自的保守性已证; 活性与恢复没有为组合重证
+
+## edsl-token-diet: 合流
+
+组件 (2): edsl-token-diet, edsl-token-diet-carrier
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 8 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 3 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agents、connection、events、sessionPersistence、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 2 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-deep-view: 合流
+
+组件 (3): edsl-deep-view, edsl-deep-view-api, edsl-deep-view-tool
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 5 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 3 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agents、connection、events、sessionController、sessions、tools 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 3 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-agent-compare: 合流
+
+组件 (6): edsl-agent-compare, edsl-agent-compare-ab, edsl-agent-compare-api, edsl-agent-compare-live, edsl-agent-compare-start, edsl-agent-compare-status
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 11 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 4 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agents、commands、connection、events、llm、profileContext、sandbox、sessionController、subagents、tools、webServer、workingDirectory 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 6 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-wallpaper-engine: 合流
+
+组件 (6): edsl-wallpaper-engine, edsl-wallpaper-engine-cachedir, edsl-wallpaper-engine-diag, edsl-wallpaper-engine-presets, edsl-wallpaper-engine-rope, edsl-wallpaper-engine-settings
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 8 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 2 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 hostServices、loader、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 6 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-skills-manager: 合流
+
+组件 (5): edsl-skills-manager, edsl-skills-manager-live, edsl-skills-manager-provider, edsl-skills-manager-routes, edsl-skills-manager-tool
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 49 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 2 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentPresets、agents、connection、events、sandboxPolicy、sessionProjections、sessions、skills、tools、workspaceRegistry 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 5 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-onebot-qq: 合流
+
+组件 (2): edsl-onebot-qq, edsl-onebot-qq-live
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 12 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 2 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentDefaultModel、agentPresets、agents、commands、events、llm、loader、pluginConfig、sessionPersistence、sessionTitle、sessions、userQuestions、workspaceRegistry 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 2 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-genui: 合流 (反应除外)
+
+组件 (4): edsl-genui, edsl-genui-api, edsl-genui-prompt, edsl-genui-runtime
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 9 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 1 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 events、systemPrompt、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 4 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+- 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
+- 持久数据: edsl/PERSIST.md、PROPERTIES.md 4.4.1: 数据是组件名的一部分, 读不对应 Prog 的构造子 (按数据选出的程序); 写是根的 UUpd 输入, 先校验 (R2), 改回原值不动 (update_revert), 不重启的写写不出来 (R3)
+
+## edsl-image-gen: 合流
+
+组件 (12): edsl-image-gen, edsl-image-gen-admission, edsl-image-gen-canvas-state, edsl-image-gen-edit-image, edsl-image-gen-find-inspiration, edsl-image-gen-generate-image, edsl-image-gen-generate-images, edsl-image-gen-prompt, edsl-image-gen-routes, edsl-image-gen-settings, edsl-image-gen-studio, edsl-image-gen-view-canvas
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 21 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 6 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 attachments、connection、credentials、events、liveConfig、settings、systemPrompt、tools、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 12 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-qqbot: 合流
+
+组件 (7): edsl-qqbot, edsl-qqbot-describe-image, edsl-qqbot-events, edsl-qqbot-questions, edsl-qqbot-routes, edsl-qqbot-send-file, edsl-qqbot-services
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 13 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 4 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentPresets、agents、attachments、compaction、events、llm、pluginConfig、sessionPersistence、tools、userQuestions、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 7 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+
+## edsl-prime-memory: 合流
+
+组件 (20): edsl-prime-memory, edsl-prime-memory-agents, edsl-prime-memory-commands, edsl-prime-memory-default-model, edsl-prime-memory-events, edsl-prime-memory-live, edsl-prime-memory-llm, edsl-prime-memory-recall-projection, edsl-prime-memory-routes, edsl-prime-memory-settings, edsl-prime-memory-slots-projection, edsl-prime-memory-tools, edsl-prime-memory-tools-conflict, edsl-prime-memory-tools-graph, edsl-prime-memory-tools-graph-admin, edsl-prime-memory-tools-legacy, edsl-prime-memory-tools-mutate, edsl-prime-memory-tools-room, edsl-prime-memory-tools-ruminate, edsl-prime-memory-tools-skills
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 18 步); 秩经链接期检查 (0–2)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 10 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentDefaultModel、agents、commands、entryId、events、liveConfig、llm、pluginConfig、sessionProjections、settings、tools、webServer、webStartup 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
+- T ✓ 分析器: 20 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
+- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+

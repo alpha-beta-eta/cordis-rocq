@@ -1,4 +1,4 @@
-# dsh-windows-mcp 0.2.11 的 EDSL 改写 (edsl/dsh/wmcp, docs/EDSL.md 10.10).
+# dsh-windows-mcp 0.2.11 的 EDSL 改写 (edsl/dsh/wmcp, edsl/EDSL.md 10.10).
 # 与原插件 (条目 windows-mcp-plugin) 做同样的事, 不要同时装.
 #
 # 第二行是原插件补丁里的 MCP 桥 (dsh 自带的 @deepseek-ai/dsh-mcp-client), 照抄 (MIT, dsh-windows-mcp

@@ -1,7 +1,7 @@
-// dsh-ops 0.5.5 宿主半侧的 EDSL 改写 (docs/EDSL.md 10.27). 程序写在 ../../racket/dsh.rkt
+// dsh-ops 0.5.5 宿主半侧的 EDSL 改写 (edsl/EDSL.md 10.27). 程序写在 ../../racket/dsh.rkt
 // (OCaml 版 ../../ocaml/dsh_plugins.ml), 这里装的是 Racket 前端生成的 JS, 经适配层变成 Cordis 插件.
 // 业务逻辑原样取自发布包 (engine.cjs); 浏览器半侧 (lib/client.js) 仍由原插件的包提供, 不在改写范围内.
-// 图按平台生成 (docs/EDSL.md 10.28): linux 是 dsh.js, win32 是 dsh.win32.js; 没有生成过的平台加载失败.
+// 图按平台生成 (edsl/EDSL.md 10.28): linux 是 dsh.js, win32 是 dsh.win32.js; 没有生成过的平台加载失败.
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../../runtime/cordis.js')
@@ -14,7 +14,7 @@ export const name = plugin.name
 export const inject = plugin.inject
 export const apply = plugin.apply
 
-// 开关的 Config (docs/EDSL.md 10.53). 原插件的 Config 是它自己的描述符 (vendor dsh-ops), loader 只对 Schemastery 的
+// 开关的 Config (edsl/EDSL.md 10.53). 原插件的 Config 是它自己的描述符 (vendor dsh-ops), loader 只对 Schemastery 的
 // Config 认 volatile 字段, 所以原插件的开关改一个就整条重挂. 这里用宿主自带的 Schemastery 声明同样的可编辑字段
 // (各模式一节与 global 的开关标 volatile), loader 于是只提交新值、发 loader/volatile-update, 适配层只重载读了变动那一节的
 // 模式包装 (程序经外部读取 pluginConfig 读它们). discovery.enabled 在原插件里不可编辑, 这里不标 volatile;

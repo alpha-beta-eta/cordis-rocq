@@ -1,4 +1,4 @@
-// rt.js 对拍的第二个组件库: 带载荷的反应 (交集生命期, theories/Ext/Intersect.v; docs/EDSL.md 10.9).
+// rt.js 对拍的第二个组件库: 带载荷的反应 (交集生命期, theories/Ext/Intersect.v; edsl/EDSL.md 10.9).
 // 用法: rt/run.mjs 在 RT_LIB=intersect 时用它, 代替 cordis/gen.mjs.
 //
 // agent e 的条目键是 10 + e (rt.js 里是 agent#e). 门 G 的处理器族是 e ↦ R_e (组件 4 + e), R_e 依赖条目键

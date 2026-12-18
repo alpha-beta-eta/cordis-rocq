@@ -6,8 +6,10 @@
 
     This module uses the native optional calculus for every transition.
     It supplies a comparison of full views, explicit program-failure
-    classification, and a view-sensitive reset. Termination and confluence
-    of the combined calculus are separate proof obligations. *)
+    classification, and a view-sensitive reset, put together as one
+    calculus in [ovstep]. Termination and confluence of the combined
+    calculus are separate proof obligations; substitutability is in
+    [SubstOptionalVF.v]. *)
 From Stdlib Require Import List PeanoNat Bool.
 From Cordis Require Import Service Calculus Preservation Ext.Optional Ext.OptProgress Ext.OptTermination.
 From CordisErr Require Import ViewFail Superseded.
@@ -251,6 +253,33 @@ Section OptionalViewFail.
     apply clear_failure_uses_optional_reset in Clear as [Transition _].
     eapply Optional.xpreservation; eassumption.
   Qed.
+
+  (** ** The combined calculus
+
+      Every core label takes the optional step; [L-Unloaded] also records
+      the view the fiber unloads from, as in [ViewFail.vstep]; [VClear]
+      is [clear_failure]. [settle_program_failure] is one of these steps
+      ([xstep] under [LStep] or [LDivert]). *)
+  Definition ovstep (vs : VState) (ℓ : @ViewFail.VLabel C) : option VState :=
+    match ℓ with
+    | ViewFail.VCore (LUnloaded n) =>
+        match xstep (vcore vs) (LUnloaded n) with
+        | Some γ' => Some (ViewFail.mkV Σ γ' (ViewFail.vupd (fview vs) n (ViewFail.unloading_view Σ (vcore vs) n)))
+        | None => None
+        end
+    | ViewFail.VCore ℓ =>
+        match xstep (vcore vs) ℓ with
+        | Some γ' => Some (ViewFail.mkV Σ γ' (fview vs))
+        | None => None
+        end
+    | ViewFail.VClear n => clear_failure vs n
+    end.
+
+  Fixpoint ovrun (vs : VState) (ls : list (@ViewFail.VLabel C)) : option VState :=
+    match ls with
+    | [] => Some vs
+    | ℓ :: ls' => match ovstep vs ℓ with Some vs' => ovrun vs' ls' | None => None end
+    end.
 End OptionalViewFail.
 
 Print Assumptions current_capture_checks_presence_and_pids.

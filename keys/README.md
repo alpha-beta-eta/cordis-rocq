@@ -21,13 +21,18 @@
 | `theories/ScopedDynamic.v` | 与编排交错的合流：同样的存活组件次序 ⇒ 终态按标签对应、解析与并列一致；静态组装 |
 | `theories/ScopedCons.v` | 对核心的保守性（K6）：所有名字导出、没有私有依赖、且满足 `kSub` 时，扩展与基组件表上的核心走同样的步，只在三处分开（核心报冲突处、实例 id 重用、选择过时的 fiber 的惰性一步）；`sim_back`/`back_run`、`sim_fwd`/`fwd_run` |
 | `theories/KeysAsync.v` | 与外部读取的组合（DESIGN.md 第 7 节）：先展开再提升与先提升再展开给出同一张核心表；不读世界的程序意义不变 |
+| `theories/KeysAsyncLive.v` | 键 × 外部读取的终止、进展与合流：组合在每个世界下就是展开后那张表上的键扩展（`ka_tables`），秩、`kSub`、有界等义务在扩展程序上一次给出，对所有世界成立（秩按原始名字算） |
 | `theories/KeysOptional.v` | 与可选依赖的组合：导出名上的可选依赖，在场集合与选择都放进 fiber 的组件；保持 `WF`；无可选依赖时就是键的步 |
 | `theories/KeysOptionalConf.v` | 键 × 可选依赖的控制合流（组件不 spawn，起点的 fiber 都是根）：同样的 fiber 与活跃性、Active 的同样在场集合与选择、同样的键所有者与候选 |
 | `theories/KeysOptionalSpawn.v` | 键 × 可选依赖带 spawn 的合流（spawn 出的组件与反应组件不声明可选名）：规范化 Inactive 根之后在改名下一致，解析与平局相同 |
 | `theories/KeysOptionalSpawnB.v` | 同上，子组件也可以声明可选名：规范化每个 Inactive fiber 之后在改名下一致，解析与平局相同 |
 | `theories/KeysOptionalCons.v` | 可选依赖一侧的保守性：没有私有名时组合与 `Ext/Optional.v` 在对应关系下走同样的步，例外是 `ScopedCons` 的三处与子 fiber 的在场集合两边不一致时 |
-| `theories/KeysTripleConf.v` | 三者组合的合流：组合的生命周期执行就是 `KeysOptional` 的，用上一行的结果 |
+| `theories/KeysOptionalLive.v` | 键 × 可选依赖的终止与进展：X-Begin 先重选在场集合、各步检查在场是否最新，证明沿用键的证明，换成新鲜性检查 `ofr` 与选完两者后的目标（不变式 `OKInv`；秩按原始名字算） |
+| `theories/KeysTripleConf.v` | 三者组合的合流：在继承项都已解析的状态上，组合的生命周期步就是 `KeysOptional` 的步（`KeysTripleLive.ktstep_core_kostep`），合流取自 `KeysOptionalSpawnB.v` |
 | `theories/KeysIntersect.v` | 与交集生命期的组合：处理器族，反应子 fiber 自己选它没继承到的导出依赖；保持 `WF`；无未解析继承项、处理器不看载荷时就是键的步 |
+| `theories/KeysIntersectLive.v` | 键 × 交集生命期的终止与进展：反应子是处理器族的实例，键的定理用到从状态读出的表上（各基组件的处理器取它当前子 fiber 的基组件，`kidsB`；不变式 `IKInv`；秩按原始名字算） |
+| `theories/KeysTriple.v` | 三者同时：基组件是对 `(c, S)`，两种造表次序给出同一张表（`tables_agree`，DIRECT-SEMANTICS 第 6 节的次序无关） |
+| `theories/KeysTripleLive.v` | 三者组合的终止与进展：继承项都已解析时，生命周期步是 `KeysOptional` 的步（`ktstep_core_kostep`），反应是在扩展了当前子组件的表上的键反应（不变式 `TTInv`；秩按原始名字算） |
 | `theories/Examples.v` | 两个实例、导出名并列、更高优先级者胜出、改绑、同一处理器并发触发，均为计算验证 |
 | `theories/ExamplesConf.v` | 端到端实例：对 `Examples.v` 的表证明 `kdynamic_confluence` 的全部前提，代入两种交错的真实执行（并列、优先级、私有键）；私有地提供名字的组件不与自己相遇（`no_copair`） |
 | `theories/ScopedLexicalExamples.v` | 两个不相交的私有子树、原始按名秩的反例、遮蔽、私有并导出的单次提供、局部捕获与公开优先级的实际读取 |

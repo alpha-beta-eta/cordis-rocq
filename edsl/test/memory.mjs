@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./checker/register.mjs edsl/test/memory.mjs
-// dsh-prime-memory 0.26.72 宿主半侧的 EDSL 改写 (edsl/dsh/memory, docs/EDSL.md 10.48) 在真实的 Cordis 上, 宿主服务是桩:
+// dsh-prime-memory 0.26.72 宿主半侧的 EDSL 改写 (edsl/dsh/memory, edsl/EDSL.md 10.48) 在真实的 Cordis 上, 宿主服务是桩:
 //   tools / commands / webServer   register 记下生效的登记 (重名抛错), 交回撤销它的 disposer; 每个实例一张新表
 //   sessionProjections             register 异步交回句柄 (dispose 撤掉)
 //   settings                       configure 按条目根 fiber 记设置页策略; update(ns, patch) 像 loader 那样把 patch 提交进条目

@@ -1,12 +1,12 @@
 "use strict";
 // @tencent-connect/dsh-qqbot 的资源:业务逻辑原样取自发布包 @tencent-connect/dsh-qqbot@0.5.5 (lib/index.js),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.47。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.47。
 //
 // 原插件 im-qqbot 的 apply(ctx, config) 在一个 fiber 里 (只 inject agents):凭据在配置或环境变量里时,先用 ctx.inject 回调接
 // webServer (绑定页的五条路由),再 bootstrapGateway:建会话管理器 (根 ctx 上听 system-prompt/assemble) 与 QQ Bot SDK,根 ctx
 // 上听 session/event、agent/assistant-stream (global)、approval/request (global、prepend),一个 effect 定期清理富媒体,另一个
 // effect 启动 bot、卸载时关掉所有会话与 bot;工具 qqbot_send_file 与 (开了 vision 时) qqbot_describe_image 经 ctx.get("tools")
-// 直接登记。审计 (docs/plugin-audit/tencent-connect__dsh-qqbot.md) 记的缺陷:
+// 直接登记。审计 (docs/audit/plugins/tencent-connect__dsh-qqbot.md) 记的缺陷:
 //   - S3/R1/C3:问答通道把 userQuestions 服务实例的 ask 换成自己的 qqRoutedAsk,打上 __qqQuestionPatched 标记,从不还原。
 //     卸载后补丁还在;重载后新实例因为标记在而跳过安装,旧闭包继续把 QQ 会话的提问交给已经 dispose 的旧会话管理器。
 //   - S1/C2:tools、llm、attachments、userQuestions、agentPresets、sessionPersistence、compaction 都不声明,ctx.get 取,

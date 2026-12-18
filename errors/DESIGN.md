@@ -44,7 +44,7 @@
 - 有自己的 `errors/_CoqProject` 与 `errors/build.sh`，根目录的构建不变，先编译核心再编译本目录。
 - 每个部分给一条保守性定理（P5）。能归约到核心的，安全性等结论直接从核心搬过来。
 - 文档只放在本目录，定稿之前不改 `docs/` 下的文件。（例外：资源精确性的说明在
-  [../docs/RESOURCE-EXACTNESS.md](../docs/RESOURCE-EXACTNESS.md)。）
+  [RESOURCE-EXACTNESS.md](RESOURCE-EXACTNESS.md)。）
 
 ## 1. 核心判断：失败只对它所在的视图有效
 
@@ -160,7 +160,8 @@
    - `vdynamic_agree`：两次从初始状态出发的执行，若输入留下的存活组件相同、顺序相同，且只插入可插入的组件，
      则 quiet 终态在重命名意义下一致，失败的 fiber 也对应；
    - `vdynamic_confluence`：相同输入、任意交错（定理 80(2)）；
-   - `vstatic_assembly`：任何历史的 quiet 终态都与"只按顺序插入存活组件各一次"的执行一致（定理 80(1)）。
+   - `vstatic_assembly`：任何历史的 quiet 终态都与"只按顺序插入存活组件各一次"的执行一致（定理 80(1)）；
+   - `vrestart_invisible`、`vback_to_old`：核心 `restart_invisible`、`back_to_old` 的含失败版本，插入与处置相同的两段历史不论中间有哪些重启与重置，终态一致；插入再处置如同没插入。
 
    至此，核心的合流在三个层面（控制状态、服务状态、含 spawn 与编排交错）都有了包含失败的版本。
 
@@ -231,7 +232,7 @@ epoch ≠ INACTIVE → ACTIVE、否则 PENDING 的顺序算出（`fiber.ts:365-3
 **目标定理。** 在核心的服务假设与组件义务、加上这两条义务之下，相同编排输入（含 `O-Reset`）的两次执行，
 quiet 终态在重命名意义下一致，**包括哪些 fiber 失败、带什么标记、在什么视图下失败**。
 
-（审查后补证，见 [../docs/REVIEW.md](../docs/REVIEW.md) F1 与第 9 节：`vconfluence_failures`、`vspawn_confluence`、
+（审查后补证，见 [../docs/review/REVIEW.md](../docs/review/REVIEW.md) F1 与第 9 节：`vconfluence_failures`、`vspawn_confluence`、
 `vdynamic_*` 都比较错误标记；视图在不含 spawn 的情形比较，即 `vconfluence_failures` 与 `failed_agree`：对应的失败 fiber
 的 `fview` 在依赖上解析到相同的初始状态。视图里的 pid 本身随调度不同，所以"相同视图"只能这样陈述。含 spawn 的
 `AgreeL` 不比较视图。）
@@ -412,8 +413,14 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/Superseded.v` | 4.0 | 完成 |
 | `theories/Admit.v` | 4.1 | 完成 |
 | `theories/Queue.v` | 5.1 | 完成 |
+| `theories/SubstAsync.v` | 5.2 下的可替换性（docs/PROPERTIES.md P1） | 完成 |
+| `theories/OptionalAsync.v` | 5.2 与可选依赖的组合：两种次序是同一张表，扩展版汇总定理的四层，义务在带读取的程序上陈述（edsl/EDSL.md 15.4） | 完成 |
+| `theories/AsyncIntersect.v` | 5.2 与反应（交集生命周期）的组合：两种次序是同一张表，安全、不死锁、恢复三层，合流不含反应（edsl/EDSL.md 第 17 节） | 完成 |
+| `theories/SubstFailConf.v` | 第 3 节第 2 层的合流搬到换行以后的表（docs/PROPERTIES.md P1） | 完成 |
+| `theories/SubstQueue.v` | 5.1 下的可替换性（docs/PROPERTIES.md P1）：执行双向对应，队列相同，静止时一起静止 | 完成 |
 | `theories/ViewFail.v` | 第 1 节：失败按视图记录；对应核心、安全性、quiet 时失败都在当前视图下 | 完成 |
 | `theories/OptionalViewFail.v`、`theories/OptionalViewFailExamples.v` | 可选依赖下的完整失败视图、原生清除与卸载转移，及可达反例（见 [README.md](README.md#可选依赖下的失败视图)） | 完成 |
+| `theories/SubstOptionalVF.v` | 上一行合成的演算 `ovstep` 下的可替换性（docs/PROPERTIES.md P1） | 完成 |
 | `theories/VTermination.v` | 第 1 节：新度量下的终止 | 完成 |
 | `theories/Classify.v` | 第 3 节第 1 层：失败集合相同时控制状态合流 | 完成 |
 | `theories/IdealFail.v`、`theories/FailCrux.v`、`theories/FailConf.v` | 第 3 节第 2 层：每种失败都是理想失败（FailCrux，spawn 义务 B）；失败集合相同、合流包含失败（FailConf，不含 spawn） | 完成 |
@@ -423,11 +430,11 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/Async.v` | 5.2 | 完成 |
 | `theories/AsyncKind.v` | 5.2：外部失败的归因 | 完成 |
 | `theories/Resource.v` | 5.3 | 完成 |
-| `theories/CoreLiveTokenFrame.v`、`theories/ResourceExactness.v` | 5.3：全部卸载后每个入账的获取恰好释放或泄漏一次（[../docs/RESOURCE-EXACTNESS.md](../docs/RESOURCE-EXACTNESS.md)） | 完成 |
-| `theories/HandleScope.v` | 5.3：还有 fiber 解析某个提供时，提供之前获取的资源保持 `Live`（docs/EDSL.md 10.37） | 完成 |
-| `theories/AsyncAcquire.v` | 5.2：异步获取读作一个原子的 `LStep`（docs/EDSL.md 13.6） | 完成 |
-| `theories/LiveCell.v` | 5.3：子 fiber 交给外层闭包的服务不过期（docs/EDSL.md 13.6） | 完成 |
-| `theories/Reconfigure.v` | 5.2：选择性重配置与全部替换一致（docs/EDSL.md 13.6） | 完成 |
+| `theories/CoreLiveTokenFrame.v`、`theories/ResourceExactness.v` | 5.3：全部卸载后每个入账的获取恰好释放或泄漏一次（[RESOURCE-EXACTNESS.md](RESOURCE-EXACTNESS.md)） | 完成 |
+| `theories/HandleScope.v` | 5.3：还有 fiber 解析某个提供时，提供之前获取的资源保持 `Live`（edsl/EDSL.md 10.37） | 完成 |
+| `theories/AsyncAcquire.v` | 5.2：异步获取读作一个原子的 `LStep`（edsl/EDSL.md 13.6） | 完成 |
+| `theories/LiveCell.v` | 5.3：子 fiber 交给外层闭包的服务不过期（edsl/EDSL.md 13.6） | 完成 |
+| `theories/Reconfigure.v` | 5.2：选择性重配置与全部替换一致（edsl/EDSL.md 13.6） | 完成 |
 | `theories/FailExamples.v` | 第 3 节：失败合流的两个具体实例，前提全部成立且确有 fiber 失败（不含 spawn、含 spawn） | 完成 |
 
 顺序：接纳队列 → 失败按视图记录与合流包含失败（主体）→ 确定的外部读取 → 资源释放失败。

@@ -1,8 +1,12 @@
 (** * Extension 3, level-triggered: a member for every present instance
-    (docs/EDSL.md 10.34 and 10.37)
+    (edsl/EDSL.md 10.34 and 10.37)
 
     The EDSL's [(each s (x) body ...)] keeps one child fiber per present
-    instance of the scope [s]. Its semantics was given as the component
+    instance of the scope [s]. Here a member is recognized by its
+    component [h e] ([member]), not by a recorded payload: two instances
+    with [h e1 = h e2] share one child, and a child of the same component
+    spawned otherwise counts as a member too. "One member per instance"
+    holds when [h] is injective on the present instances. Its semantics was given as the component
     family [i ↦ h i] of [Intersect.v] installed in full, members of absent
     instances sitting Inactive; the runtime instead materializes a member
     when its instance appears. This file checks that reading.

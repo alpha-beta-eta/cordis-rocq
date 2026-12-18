@@ -1,6 +1,6 @@
 "use strict";
 // dsh-onebot-qq 的资源:业务逻辑原样取自发布包 dsh-onebot-qq@0.11.0 (BSD-3-Clause),不复制、不改动。生命周期写在
-// ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.43。
+// ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.43。
 //
 // 原插件的 apply(ctx, config) 在一个 fiber 里 (inject tools、systemPrompt、agents、sessions、agentDefaultModel、agentPresets、
 // sessionPersistence、workspaceRegistry、commands、llm):建到 NapCat 的 OneBot 连接 (正向 WS 或反向监听)、媒体库、

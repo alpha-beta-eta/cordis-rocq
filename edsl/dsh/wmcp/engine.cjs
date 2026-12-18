@@ -1,6 +1,6 @@
 "use strict";
 // dsh-windows-mcp 的资源:业务逻辑原样取自发布包 dsh-windows-mcp@0.2.11 (MIT, dsh-windows-mcp contributors),
-// 不复制、不改动。生命周期写在 ../../racket/dsh.rkt(OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.10。
+// 不复制、不改动。生命周期写在 ../../racket/dsh.rkt(OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.10。
 //
 // 原插件的 apply 在 root 上做四件事:登记 agent/created、agent/disposed、agent/pre-step、tools/change 四个
 // 监听器(按 agent 限制工具的"门"),再调用四次 ctx.inject:三次 ['tools'](诊断工具、调度守卫、展开工具),

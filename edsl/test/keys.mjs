@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js
-// 键卫生经适配层在真实的 Cordis 上 (docs/EDSL.md 10.18): 私有名按实例区分, 私有依赖由祖先满足, 父 fiber 等子 fiber.
+// 键卫生经适配层在真实的 Cordis 上 (edsl/EDSL.md 10.18): 私有名按实例区分, 私有依赖由祖先满足, 父 fiber 等子 fiber.
 // 导出名多个提供者 (K4) 经每个导出名的选择器与别名 fiber 实现 (runtime/cordis.js).
 
 import assert from 'node:assert'
@@ -132,7 +132,7 @@ await check('子 fiber 与父 fiber 拿到同一个选择: pet 与 pet-helper �
   await settle()
 })
 
-// 组合 (keys/theories/KeysOptional.v、KeysIntersect.v; docs/EDSL.md 10.36): 同一串事件在 rt.js 与适配层上走, 每步之后
+// 组合 (keys/theories/KeysOptional.v、KeysIntersect.v; edsl/EDSL.md 10.36): 同一串事件在 rt.js 与适配层上走, 每步之后
 // 的观察相同. 导出名 cfg 由 lo (优先级 0)、hi 与 hi2 (优先级 1) 提供; 作用域实例 agent#a1 由 a-lo、a-hi 提供.
 const { Manager } = require('../runtime/rt.js')
 const exporter = (name, key, prio) => ({ name, inject: [], local: [], optional: [], provide: [key], exports: { [key]: prio },

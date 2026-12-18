@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/gate.mjs edsl/out/racket/examples.js
-// 运行时的模块闸门 (runtime/gate.js, docs/EDSL.md 10.22) 在真实的 Cordis 上 (经 runtime/cordis.js): 适配层加载载荷用的是
+// 运行时的模块闸门 (runtime/gate.js, edsl/EDSL.md 10.22) 在真实的 Cordis 上 (经 runtime/cordis.js): 适配层加载载荷用的是
 // rt.js 的同一份 I.lazy 与 payload, 不同的是环境: checker/register.mjs 装了异步钩子, 又给 Module._resolveFilename 打了补丁,
 // Worker 线程在 Node 22 上不能同时有两种钩子 (gate.js 的 workerOptions). 这里查闸门在这个环境里照样起作用.
 

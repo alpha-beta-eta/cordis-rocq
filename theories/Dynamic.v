@@ -16,8 +16,9 @@
       ([Ledger]) shows that both final states hold, at each index not
       disposed, a root of the inserted component, and nothing else.
 
-    Out of scope, as for [spawn_confluence]: [O-React] (runtime effects),
-    and disposing a fiber that is not a root (it breaks [SLInv]). *)
+    Out of scope, as for [spawn_confluence]: [O-React] (runtime effects;
+    ReactConf.v covers them, given the reactions that survive), and
+    disposing a fiber that is not a root (it breaks [SLInv]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
@@ -51,10 +52,12 @@ Section Dynamic.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
   Hypothesis Hbnd : forall c, rank c <= Rb.
   Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
+    OpUsed a ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
@@ -169,12 +172,13 @@ Section Dynamic.
       try discriminate; injection H as <-; cbn; lia.
   Qed.
 
-  Lemma ledger_life (γ γ' : State) rs done ℓ :
-    Ledger γ rs done -> PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> Ledger γ' rs done.
+  (** The ledger needs only well-formedness and spawn ownership. *)
+  Lemma ledger_life_w (γ γ' : State) rs done ℓ :
+    Ledger γ rs done -> WF K_eq_dec Σ prog γ -> SpawnOwn Σ γ ->
+    is_lifecycle ℓ -> step γ ℓ = Some γ' -> Ledger γ' rs done.
   Proof.
-    intros L P Hl H.
-    pose proof (sinv_wf K_eq_dec Σ prog Kb γ (p_s _ _ _ _ _ P)) as W.
-    destruct (rk_step K_eq_dec Σ prog Kb γ γ' ℓ P Hl H) as [RK1 RK2].
+    intros L W SO Hl H.
+    destruct (rk_step_ws K_eq_dec Σ prog γ γ' ℓ W SO Hl H) as [RK1 RK2].
     pose proof (step_next γ γ' ℓ H) as Hnx.
     split; [exact (lg_len _ _ _ L) | exact (lg_nodup _ _ _ L) | | exact (lg_dis _ _ _ L) | |].
     - intros n Hn; pose proof (lg_lt _ _ _ L n Hn); lia.
@@ -196,6 +200,15 @@ Section Dynamic.
           destruct (disposed f) eqn:Hd; [reflexivity|].
           destruct (RK2 n f Hf Pf Hd) as (f' & Hf' & _); congruence.
     - intros n f' Hn Hp; destruct (RK1 n f' Hn Hp) as (f & Hf & Pf & _); exact (lg_root _ _ _ L n f Hf Pf).
+  Qed.
+
+  Lemma ledger_life (γ γ' : State) rs done ℓ :
+    Ledger γ rs done -> PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> Ledger γ' rs done.
+  Proof.
+    intros L P Hl H.
+    pose proof (p_s _ _ _ _ _ P) as SI.
+    exact (ledger_life_w γ γ' rs done ℓ L (sinv_wf K_eq_dec Σ prog Kb γ SI)
+             (t_so K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb γ (s_c _ _ _ _ _ SI))) Hl H).
   Qed.
 
   (** Rewriting one root's entry, keeping its component and parent. *)
@@ -236,12 +249,11 @@ Section Dynamic.
       exact (lg_root _ _ _ L m fm Hm Hp).
   Qed.
 
-  Lemma ledger_orch (γ γ' : State) rs done x ℓ :
-    Ledger γ rs done -> PInv γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
+  Lemma ledger_orch_w (γ γ' : State) rs done x ℓ :
+    Ledger γ rs done -> WF K_eq_dec Σ prog γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
     Ledger γ' (radd rs γ x) (done ++ [x]).
   Proof.
-    intros L P Ho H.
-    pose proof (sinv_wf K_eq_dec Σ prog Kb γ (p_s _ _ _ _ _ P)) as W.
+    intros L W Ho H.
     destruct x as [c|i|i|i]; cbn [olabel] in Ho.
     - (* insert *)
       injection Ho as <-; cbn [Calculus.step] in H.
@@ -300,6 +312,11 @@ Section Dynamic.
       + intros j [E|[]]; discriminate.
       + cbn; split; [intros A; left; exact A | intros [A|[E|[]]]; [exact A | discriminate]].
   Qed.
+
+  Lemma ledger_orch (γ γ' : State) rs done x ℓ :
+    Ledger γ rs done -> SInv K_eq_dec Σ prog Kb γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
+    Ledger γ' (radd rs γ x) (done ++ [x]).
+  Proof. intros L SI; exact (ledger_orch_w γ γ' rs done x ℓ L (sinv_wf K_eq_dec Σ prog Kb γ SI)). Qed.
 
   (** ** [SLInv] under orchestration *)
   Lemma sl_insert (γ γ' : State) c :
@@ -387,7 +404,7 @@ Section Dynamic.
                            (lifecycle_not_react ℓ Hl) P Hs)
                 | exact (sl_step K_eq_dec Σ prog Kb γ γ1 ℓ P SL Hl Hs)].
     - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L P Ho Hs)
+      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L (p_s _ _ _ _ _ P) Ho Hs)
                 | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
                            (olabel_not_react rs x ℓ Ho) P Hs) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
@@ -604,5 +621,81 @@ Section Dynamic.
     AgreeL Σ (slab rs ins) (slab rss (map IIns (scomps ins))) γ γs.
   Proof.
     intros R Rs; exact (dynamic_agree ins _ γ γs rs rss R Rs (eq_sym (scomps_static _))).
+  Qed.
+  (** ** Restarts and resets leave no trace; an insert undone by its
+      dispose leaves none either *)
+
+  Definition erase (ins : list Input) : list Input :=
+    filter (fun x => match x with IIns _ | IDis _ => true | _ => false end) ins.
+
+  Lemma keepi_ext_range {A} f g (l : list A) k :
+    (forall i, k <= i < k + length l -> f i = g i) -> keepi f l k = keepi g l k.
+  Proof.
+    revert k; induction l as [|a l IH]; intros k H; cbn; [reflexivity|].
+    rewrite (H k) by (cbn; lia).
+    rewrite (IH (Datatypes.S k)) by (intros i Hi; apply H; cbn in *; lia); reflexivity.
+  Qed.
+
+  Lemma keepi_app {A} f (l1 l2 : list A) k :
+    keepi f (l1 ++ l2) k = keepi f l1 k ++ keepi f l2 (k + length l1).
+  Proof.
+    revert k; induction l1 as [|a l1 IH]; intros k; cbn.
+    - rewrite Nat.add_0_r; reflexivity.
+    - rewrite IH, Nat.add_succ_r; destruct (f k); reflexivity.
+  Qed.
+
+  Lemma icomps_erase ins : icomps (erase ins) = icomps ins.
+  Proof. induction ins as [|[c|i|i|i] ins IH]; cbn; [reflexivity | f_equal; exact IH | exact IH ..]. Qed.
+
+  Lemma live_ix_erase ins i : live_ix (erase ins) i = live_ix ins i.
+  Proof.
+    unfold live_ix, erase; f_equal; induction ins as [|[c|j|j|j] ins IH]; cbn;
+      [reflexivity | exact IH | rewrite IH; reflexivity | exact IH | exact IH].
+  Qed.
+
+  Lemma scomps_erase ins : scomps (erase ins) = scomps ins.
+  Proof.
+    unfold scomps; rewrite icomps_erase.
+    apply keepi_ext_range; intros i _; apply live_ix_erase.
+  Qed.
+
+  (** Two histories with the same insertions and disposals, whatever
+      restarts and resets they went through, end in agreeing quiet
+      states: a restart never changes the end state. *)
+  Corollary restart_invisible ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
+    erase ins1 = erase ins2 ->
+    DRun (@init K Σ C) [] ins1 γ1 rs1 -> DRun (@init K Σ C) [] ins2 γ2 rs2 ->
+    quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    AgreeL Σ (slab rs1 ins1) (slab rs2 ins2) γ1 γ2.
+  Proof.
+    intros E R1 R2; apply (dynamic_agree ins1 ins2 γ1 γ2 rs1 rs2 R1 R2).
+    rewrite <- (scomps_erase ins1), <- (scomps_erase ins2), E; reflexivity.
+  Qed.
+
+  Lemma scomps_undo ins c :
+    scomps (ins ++ [IIns c; IDis (length (icomps ins))]) = scomps ins.
+  Proof.
+    unfold scomps; rewrite icomps_app; cbn [icomps]; rewrite keepi_app; cbn [keepi].
+    assert (Hj : live_ix (ins ++ [IIns c; IDis (length (icomps ins))]) (0 + length (icomps ins)) = false).
+    { unfold live_ix; rewrite existsb_app; cbn; rewrite Nat.eqb_refl, orb_true_r; reflexivity. }
+    rewrite Hj, app_nil_r.
+    apply keepi_ext_range; intros i Hi.
+    unfold live_ix; rewrite existsb_app; cbn.
+    destruct (Nat.eqb_spec i (length (icomps ins))) as [E|_]; [lia|].
+    rewrite orb_false_r; reflexivity.
+  Qed.
+
+  (** Back to the old set: inserting a component and then disposing it
+      leaves the end state as if it had never been inserted. With several
+      such pairs this is the end-state version of an all-or-nothing batch:
+      if any member failed, dispose them all. *)
+  Corollary back_to_old ins c (γ1 γ2 : State) rs1 rs2 :
+    DRun (@init K Σ C) [] ins γ1 rs1 ->
+    DRun (@init K Σ C) [] (ins ++ [IIns c; IDis (length (icomps ins))]) γ2 rs2 ->
+    quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    AgreeL Σ (slab rs1 ins) (slab rs2 (ins ++ [IIns c; IDis (length (icomps ins))])) γ1 γ2.
+  Proof.
+    intros R1 R2; apply (dynamic_agree _ _ γ1 γ2 rs1 rs2 R1 R2).
+    symmetry; apply scomps_undo.
   Qed.
 End Dynamic.

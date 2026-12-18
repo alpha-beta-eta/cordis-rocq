@@ -1,4 +1,4 @@
-(** * Reloading only what a new configuration changes (docs/EDSL.md 10.35)
+(** * Reloading only what a new configuration changes (edsl/EDSL.md 10.35)
 
     Configuration is part of the outside world: a component reads it with
     [EExt], and a new configuration is a new world ([Async.v]). The core
@@ -13,8 +13,12 @@
     (as in [Async.v], a new world gives a new component). A change of
     world sends each surviving root [c] to its version [rep c] against the
     new world; [chg c] says whether it changed, and an unchanged component
-    is its own new version ([rep c = c]), which is the case when the new
-    world unfolds its program to the same core program ([unfold_agree]).
+    is its own new version ([rep c = c]). The theorems hold for any [chg]
+    and any [rep] with that property (and need [NoFailed]); the world does
+    not appear in them. Reading [chg c] as "the answers changed" is a
+    modeling convention, which [unfold_agree] justifies: when the new
+    world unfolds the program to the same core program, [rep c = c] is
+    the right choice.
 
     - [reconfigure_outcome]: what the selective reconfiguration leaves is
       a permutation of what the full one leaves;

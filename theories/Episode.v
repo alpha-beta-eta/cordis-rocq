@@ -52,10 +52,12 @@ Section Episode.
   Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
   Local Notation CInv0 := (CInv0 K_eq_dec Σ prog Kb).
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
+    OpUsed a ->
     match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
@@ -126,6 +128,7 @@ Section Episode.
   Local Notation s_c := (@s_c K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation s_gf := (@s_gf K K_eq_dec Σ C prog Kb) (only parsing).
   Local Notation s_inv := (@s_inv K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation pend_used := (@pend_used K K_eq_dec Σ C prog Kb) (only parsing).
 
   Local Notation Itm := (K * nat * nat * (S -> S))%type.
   Local Ltac dif H := match type of H with context [if ?b then _ else _] => destruct b end.
@@ -218,6 +221,21 @@ Section Episode.
     - apply tr_spawn; exact IH.
   Qed.
 
+  (** A trace stays inside its component's body. *)
+  Lemma tr_sub c ρ evs P : Tr c ρ evs P -> Sub Σ P (cbody c).
+  Proof.
+    intros H; induction H as [|evs k a κ s0 s1 s' g o T IH R Rp X|evs k s P T IH|evs c' P T IH].
+    - apply sub_refl.
+    - exact (Sub_trans Σ _ _ _ (sub_op Σ _ k a κ o (sub_refl Σ _)) IH).
+    - exact (Sub_trans Σ _ _ _ (sub_prov Σ _ k s P (sub_refl Σ _)) IH).
+    - exact (Sub_trans Σ _ _ _ (sub_spawn Σ _ c' P (sub_refl Σ _)) IH).
+  Qed.
+
+  Lemma tr_used c ρ evs k a κ : Tr c ρ evs (POp k a κ) -> OpUsed a.
+  Proof.
+    intros T; exact (opat_used Σ prog _ _ _ (Sub_OpAt Σ k a _ _ (tr_sub c ρ evs _ T) (at_here Σ k a κ))).
+  Qed.
+
   Lemma tr_det c ρ1 ρ2 e1 e2 P1 P2 :
     (forall k, In k (cdeps c) -> ρ1 k = ρ2 k) ->
     Tr c ρ1 e1 P1 -> Tr c ρ2 e2 P2 -> length e1 = length e2 -> e1 = e2 /\ P1 = P2.
@@ -236,7 +254,7 @@ Section Episode.
           congruence. }
       subst s0'.
       pose proof (replay_det _ _ _ _ Rp1 Rp2) as E12.
-      pose proof (wb_respects a 0 (Hwb a 0) s1 s1' E12) as Hres; rewrite X1, X2 in Hres; cbn in Hres.
+      pose proof (wb_respects a 0 (Hwb a 0 (tr_used _ _ _ _ _ _ T1)) s1 s1' E12) as Hres; rewrite X1, X2 in Hres; cbn in Hres.
       destruct Hres as (_ & _ & <-); auto.
     - destruct e2 as [|x e2]; [discriminate|]; cbn in L; injection L as L.
       inversion H2 as [|e2' k' a' κ' s0' s1' s'' g' o' T2 R2 Rp2 X2|e2' k' s'' P' T2|e2' c'' P' T2]; subst;
@@ -555,10 +573,12 @@ Section Episode.
     set (own := flab onat_eq_dec (tokOwner γ) (Some n) L).
     set (oth := fnot onat_eq_dec (tokOwner γ) (Some n) L).
     pose proof (pend_cross γ k (pid b) L SI (conj Hs HL)) as CR.
-    destruct (replay_shuffle_ex (CoPair k) Hwb (HCom k) onat_eq_dec (tokOwner γ) L (own ++ oth) s0 s CR
+    pose proof (pend_used γ k (pid b) L SI (conj Hs HL)) as UL.
+    pose proof (opat_used Σ prog _ _ _ Hopa) as Ua.
+    destruct (replay_shuffle_ex_on (CoPair k) OpUsed Hwb (HCom k) onat_eq_dec (tokOwner γ) L (own ++ oth) s0 s UL CR
                 (flab_partition onat_eq_dec (tokOwner γ) (Some n) L) R) as (sL & R' & Es).
     apply replay_app in R' as (sO & Rown & Roth).
-    pose proof (wb_respects a (next γ) (Hwb a (next γ)) (bst b) sL (transitivity Eq Es)) as Hrs; rewrite Hr in Hrs.
+    pose proof (wb_respects a (next γ) (Hwb a (next γ) Ua) (bst b) sL (transitivity Eq Es)) as Hrs; rewrite Hr in Hrs.
     destruct (run a (next γ) sL) as [[[s2 g2] o2]|] eqn:Hr2; [|destruct Hrs].
     destruct Hrs as (_ & _ & <-).
     (* the others' operations do not change the outcome *)
@@ -594,11 +614,13 @@ Section Episode.
     assert (Ef : map fst own = map fst (ownIt k evs)).
     { rewrite Eown, map_rev; unfold ownIt; rewrite map_map; cbn; rewrite map_id.
       unfold uacc; rewrite Hl; cbn [acc_of]; rewrite (corr_ops γ _ _ _ _ k Co); reflexivity. }
-    destruct (replay_tokens Hwb HTI own (ownIt k evs) s0 sO Ef Rown s0 (reflexivity _)) as (s1i & Ri & Ei).
-    pose proof (HTI a (next γ) 0 sO) as Ht; rewrite HrO in Ht.
+    assert (Uown : AllP OpUsed own).
+    { refine (allp_incl _ _ _ _ UL); intros x Hx; unfold own, flab in Hx; apply filter_In in Hx as [Hx _]; exact Hx. }
+    destruct (replay_tokens_on OpUsed Hwb HTI own (ownIt k evs) s0 sO Uown Ef Rown s0 (reflexivity _)) as (s1i & Ri & Ei).
+    pose proof (HTI a (next γ) 0 sO Ua) as Ht; rewrite HrO in Ht.
     destruct (run a 0 sO) as [[[s3 g3] o3]|] eqn:Hr3; [|destruct Ht].
     destruct Ht as [_ <-].
-    pose proof (wb_respects a 0 (Hwb a 0) sO s1i Ei) as Hrs'; rewrite Hr3 in Hrs'.
+    pose proof (wb_respects a 0 (Hwb a 0 Ua) sO s1i Ei) as Hrs'; rewrite Hr3 in Hrs'.
     destruct (run a 0 s1i) as [[[s4 g4] o4]|] eqn:Hr4; [|destruct Hrs'].
     destruct Hrs' as (_ & _ & <-).
     unfold epl; exists (TOp k a :: evs); split.
