@@ -36,7 +36,10 @@ const setPrompt = (value: string) => (ctx: Context) => {
 
 `scenarios/settings.ts` 把提示符改成第 3 种：
 
+<!-- tangle: scenarios/settings.ts -->
 ```ts
+import type { Disposer } from '../src/runtime.ts'
+
 export class Setting<T> {
   #default: T
   #entries: Array<{ id: number; value: T }> = []
@@ -69,44 +72,7 @@ export class Setting<T> {
 
 运行时调用你交出的 disposer。服务设计者和插件作者遵守同一条约定：逆只碰自己效应留下的东西；绕过登记接口直接改别人对象字段的改动由插件作者负责。
 
-## 练习
-
-1. 给 `Setting` 增加一个 `replace` 操作，让它和 `register` 产生的逆能够共存，同时保持卸载顺序无关。
-2. 写一个插件，绕过 `ToolRegistry.register()` 直接调用内部 `Map` 修改工具表。观察卸载后残留状态。
-
----
-
-## 附：本章示例与测试源码
-
-下面是本章用到的示例模块与测试源码，tangle 后分别写入 `scenarios/` 和 `test/`。
-
-<!-- tangle: scenarios/settings.ts -->
-```ts
-import type { Disposer } from '../src/runtime.ts'
-
-export class Setting<T> {
-  #default: T
-  #entries: Array<{ id: number; value: T }> = []
-  #nextId = 1
-
-  constructor(defaultValue: T) {
-    this.#default = defaultValue
-  }
-
-  get(): T {
-    const last = this.#entries[this.#entries.length - 1]
-    return last ? last.value : this.#default
-  }
-
-  register(value: T): Disposer {
-    const entry = { id: this.#nextId++, value }
-    this.#entries.push(entry)
-    return () => {
-      this.#entries = this.#entries.filter((item) => item !== entry)
-    }
-  }
-}
-```
+## 测试
 
 <!-- tangle: test/05-independence.test.ts -->
 ```ts
@@ -188,3 +154,8 @@ test('撞名 tool 的插件整体回滚，先登记的插件不受影响', () =>
   assert.deepEqual(tools.names(), ['run_tests'])
 })
 ```
+
+## 练习
+
+1. 给 `Setting` 增加一个 `replace` 操作，让它和 `register` 产生的逆能够共存，同时保持卸载顺序无关。
+2. 写一个插件，绕过 `ToolRegistry.register()` 直接调用内部 `Map` 修改工具表。观察卸载后残留状态。

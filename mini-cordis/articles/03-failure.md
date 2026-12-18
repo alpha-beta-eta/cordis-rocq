@@ -19,18 +19,24 @@ install((ctx) => {
 
 所以 `install` 在抛出错误前，需要把这次加载已经登记过的 effect 全部撤掉。runtime 里发生这件事的地方在 `Fiber.#failSync()`：
 
+<!-- tangle-chunk: fiber/fail-sync -->
 ```ts
-#failSync(error: unknown, _token: number): void | Promise<void> {
-  this.#stale = true
-  const cleanup = this.#teardown()
-  const finish = () => {
-    this.state = 'failed'
-    this.recordError(error)
-    throw error
+  #failSync(error: unknown): void | Promise<void> {
+    this.#stale = true
+    const cleanup = this.#teardown()
+    const finish = () => {
+      this.state = 'failed'
+      this.recordError(error)
+      throw error
+    }
+    if (isThenable(cleanup)) return cleanup.then(finish, finish)
+    return finish()
   }
-  if (isThenable(cleanup)) return cleanup.then(finish, finish)
-  return finish()
-}
+
+  recordError(error: unknown): void {
+    this.error = error
+    this.runtime.errors.push(error)
+  }
 ```
 
 `#teardown()` 就是上一篇清理 fiber 的函数：按逆序执行已经登记的 effect。清理完以后 fiber 标成 `failed`，错误照原样抛出。调用方仍然能看到 `missing config`，只是环境里不再有半截状态。
@@ -77,17 +83,6 @@ runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存
 ```sh
 nix shell nixpkgs#nodejs_22 -c node --test test/03-failure.test.ts
 ```
-
-## 练习
-
-1. 写一个 generator effect，在 `yield` 之前就抛错，观察 runner 是否被关闭。解释为什么。
-2. 让一个 disposer 返回 Promise，确认 `#teardown()` 会等它完成后才把 fiber 标成 `failed`。
-
----
-
-## 附：本章测试源码
-
-下面是本章生成到 `test/` 的完整测试源码。
 
 <!-- tangle: test/03-failure.test.ts -->
 ```ts
@@ -165,3 +160,8 @@ test('generator effect 初始化成功时，按 yield 的逆序撤销', async ()
   assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close'])
 })
 ```
+
+## 练习
+
+1. 写一个 generator effect，在 `yield` 之前就抛错，观察 runner 是否被关闭。解释为什么。
+2. 让一个 disposer 返回 Promise，确认 `#teardown()` 会等它完成后才把 fiber 标成 `failed`。

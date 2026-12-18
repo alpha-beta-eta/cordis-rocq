@@ -22,12 +22,21 @@ interface ParsedBlock {
   line: number
 }
 
+interface AssemblyDirective {
+  target: string
+  names: string[]
+  filename: string
+  line: number
+}
+
 interface ParsedDocument {
   blocks: ParsedBlock[]
+  assemblies: AssemblyDirective[]
 }
 
 const DIRECTIVE = /^\s*<!--\s*tangle:\s*(.+?)\s*-->\s*$/
 const CHUNK_DIRECTIVE = /^\s*<!--\s*tangle-chunk:\s*(.+?)\s*-->\s*$/
+const ASSEMBLE_DIRECTIVE = /^\s*<!--\s*tangle-assemble:\s*(\S+)\s+(.+?)\s*-->\s*$/
 const REFERENCE = /^(\s*)<<(.+?)>>\s*$/
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/
 
@@ -43,6 +52,7 @@ function isFenceClose(line: string, char: string, length: number): boolean {
 function parseDocument(doc: SourceDocument): ParsedDocument {
   const lines = doc.content.split(/\r?\n/)
   const blocks: ParsedBlock[] = []
+  const assemblies: AssemblyDirective[] = []
   let pending: PendingDirective | null = null
   let index = 0
 
@@ -50,6 +60,21 @@ function parseDocument(doc: SourceDocument): ParsedDocument {
     const line = lines[index]
 
     if (pending === null) {
+      const assembleMatch = ASSEMBLE_DIRECTIVE.exec(line)
+      if (assembleMatch) {
+        const names = [...assembleMatch[2].matchAll(/<<([^>]+)>>/g)].map((match) => match[1])
+        if (names.length === 0) {
+          throw new Error(`${doc.filename}:${index + 1}: tangle-assemble needs chunk references`)
+        }
+        assemblies.push({
+          target: assembleMatch[1],
+          names,
+          filename: doc.filename,
+          line: index + 1,
+        })
+        index += 1
+        continue
+      }
       const fileMatch = DIRECTIVE.exec(line)
       if (fileMatch) {
         pending = { kind: 'file', value: fileMatch[1].trim(), filename: doc.filename, line: index + 1 }
@@ -110,7 +135,7 @@ function parseDocument(doc: SourceDocument): ParsedDocument {
     throw new Error(`${pending.filename}:${pending.line}: tangle directive has no code block`)
   }
 
-  return { blocks }
+  return { blocks, assemblies }
 }
 
 function expandReferences(
@@ -192,6 +217,31 @@ export function tangleDocuments(documents: SourceDocument[]): Map<string, string
   for (const [target, pieces] of parts) {
     files.set(target, pieces.join('\n\n') + '\n')
   }
+
+  for (const document of parsed) {
+    for (const assembly of document.assemblies) {
+      const target = resolveTarget(assembly.target)
+      if (files.has(target)) {
+        throw new Error(`${assembly.filename}:${assembly.line}: target already written: ${target}`)
+      }
+      const pieces = assembly.names.map((name) => {
+        const chunk = chunks.get(name)
+        if (!chunk) {
+          throw new Error(
+            `${assembly.filename}:${assembly.line}: unknown chunk <<${name}>>`,
+          )
+        }
+        return expandReferences(
+          chunk.lines,
+          chunks,
+          [name],
+          `${chunk.filename}:${chunk.line}`,
+        ).join('\n')
+      })
+      files.set(target, pieces.join('\n\n') + '\n')
+    }
+  }
+
   return files
 }
 

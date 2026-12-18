@@ -36,7 +36,77 @@ slowCtx.state // 'active'
 
 等 `delay(15)` 返回时，`slow` 的代码继续执行，第一件事是调用 `ctx.get('tools')` 或 `ctx.effect()`。`ctx.effect()` 在 `#assertCanEffect()` 里发现 `stale`，抛出内部的 `CANCELLED`。异步 `apply` 被这个异常中断，`#finishAsync()` 发现 activation 编号已经变了，不再把 fiber 标成 `active`，也不记录为失败，而是让它停在 `waiting`。
 
-如果插件在 `await` 之后没有调用 `ctx.effect()`，`#finishAsync()` 在 Promise 完成后同样会检查编号，发现过期就放弃这次结果。这样旧的一次加载不会把注册写进已经不存在的 provider。
+如果插件在 `await` 之后没有调用 `ctx.effect()`，`#finishAsync()` 在 Promise 完成后同样会检查编号，发现过期就放弃这次结果。这样旧的一次加载不会把注册写进已经不存在的 provider。调度和异步完成的实现在 `schedule()`、`#finishAsync()` 与 `#adoptResult()` 中：
+
+<!-- tangle-chunk: fiber/async -->
+```ts
+  #adoptResult(value: EffectResult | unknown): void {
+    if (typeof value === 'function' || isIterator(value)) {
+      this.effect(() => value as EffectResult, 'plugin result')
+    }
+  }
+
+  schedule(): void | Promise<void> {
+    if (this.state === 'disposed') return
+    if (!this.#depsReady()) {
+      this.state = 'waiting'
+      return
+    }
+
+    this.#activation += 1
+    const token = this.#activation
+    this.#stale = false
+    this.state = 'loading'
+    this.committed = new Map(
+      this.deps.map((key) => [key, this.runtime.services.get(key)!]),
+    )
+
+    let value: EffectResult
+    try {
+      value = this.apply!(this.ctx)
+    } catch (error) {
+      return this.#failSync(error)
+    }
+
+    if (isThenable(value)) {
+      const run = this.#finishAsync(value, token)
+      this.#run = run
+      return this.runtime.track(run)
+    }
+
+    try {
+      this.#adoptResult(value)
+    } catch (error) {
+      return this.#failSync(error)
+    }
+    this.state = 'active'
+  }
+
+  async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> {
+    try {
+      const value = await promise
+      if (token !== this.#activation || this.state === 'disposed') {
+        if (this.state !== 'disposed') this.state = 'waiting'
+        return
+      }
+      this.#adoptResult(value)
+      if (token !== this.#activation || this.state === 'disposed') {
+        if (this.state !== 'disposed') this.state = 'waiting'
+        return
+      }
+      this.state = 'active'
+    } catch (error) {
+      if (token !== this.#activation || this.state === 'disposed') {
+        if (this.state !== 'disposed') this.state = 'waiting'
+        return
+      }
+      const cleanup = this.#teardown()
+      if (isThenable(cleanup)) await cleanup
+      this.state = 'failed'
+      this.recordError(error)
+    }
+  }
+```
 
 之后新的 provider B 就绪，runtime 再次通知 `slow`，它从 `waiting` 重新开始一次 `apply`，这次向 B 注册。
 
@@ -49,17 +119,6 @@ slowCtx.state // 'active'
 ```sh
 nix shell nixpkgs#nodejs_22 -c node --test test/10-async.test.ts
 ```
-
-## 练习
-
-1. 在 `slow.apply` 的 `await` 前后各打印一次日志，观察取消时两次打印都发生，但注册没有发生。
-2. 让 `slow` 在 `await` 之后直接返回一个 disposer，检查过期时 `#adoptResult` 如何处理它。
-
----
-
-## 附：本章测试源码
-
-下面是本章生成到 `test/` 的完整测试源码。
 
 <!-- tangle: test/10-async.test.ts -->
 ```ts
@@ -162,3 +221,8 @@ test('异步插件失败会回滚并停在 failed', async () => {
   await app.dispose()
 })
 ```
+
+## 练习
+
+1. 在 `slow.apply` 的 `await` 前后各打印一次日志，观察取消时两次打印都发生，但注册没有发生。
+2. 让 `slow` 在 `await` 之后直接返回一个 disposer，检查过期时 `#adoptResult` 如何处理它。

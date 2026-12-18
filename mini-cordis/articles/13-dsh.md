@@ -22,16 +22,7 @@ mini-cordis 最终实现的核心机制各自对应一项保证：`ctx.effect` �
 
 形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理。继续深入可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现里的配置、隔离、异步和错误处理。
 
-## 练习
-
-1. 给 `ToolRegistry` 加一个执行前的 guard 列表，用 `ctx.effect` 登记和撤销 guard，模拟 dsh 的 `tools.guard()`。
-2. 把 session 改成也会在卸载时撤销自己的订阅；设计一次 provider 替换，确认订阅仍然存活。
-
----
-
-## 附：本章测试源码
-
-下面是本章生成到 `test/` 的完整测试源码。
+## 测试
 
 <!-- tangle: test/13-dsh.test.ts -->
 ```ts
@@ -115,3 +106,8 @@ test('在运行中替换 tools provider，会话保留，tool 改由新 registry
   assert.equal(log.includes('session:end'), true)
 })
 ```
+
+## 练习
+
+1. 给 `ToolRegistry` 加一个执行前的 guard 列表，用 `ctx.effect` 登记和撤销 guard，模拟 dsh 的 `tools.guard()`。
+2. 把 session 改成也会在卸载时撤销自己的订阅；设计一次 provider 替换，确认订阅仍然存活。

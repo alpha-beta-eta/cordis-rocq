@@ -41,31 +41,31 @@ consumer 的 `apply` 又被执行了一次，这次 `ctx.get('tools')` 返回 re
 
 ## 视图
 
-Fiber 在开始激活时把依赖对应的 service 记进 `committed`：
+Fiber 在开始激活时把依赖对应的 service 记进 `committed`。provider 的身份记录在 `ServiceRecord.id` 上；运行时环境和 `committed` 不一致时，这个 fiber 需要重新评估：
 
+<!-- tangle-chunk: fiber/service-change -->
 ```ts
-this.committed = new Map(
-  this.deps.map((key) => [key, this.runtime.services.get(key)!]),
-)
-```
+  onServiceChange(): void | Promise<void> {
+    if (this.state === 'disposed') return
 
-provider 的身份记录在 `ServiceRecord.id` 上。运行时环境和 `committed` 不一致时，这个 fiber 需要重新评估：
+    if (this.state === 'active' || this.state === 'loading') {
+      if (this.#depsReady() && this.#committedMatches()) return
+      const result = this.deactivate()
+      if (isThenable(result)) return result.then(() => this.#afterDeactivate())
+      return this.#afterDeactivate()
+    }
 
-```ts
-onServiceChange(): void | Promise<void> {
-  if (this.state === 'disposed') return
-
-  if (this.state === 'active' || this.state === 'loading') {
-    if (this.#depsReady() && this.#committedMatches()) return
-    const result = this.deactivate()
-    if (isThenable(result)) return result.then(() => this.#afterDeactivate())
-    return this.#afterDeactivate()
+    if (this.state === 'waiting') {
+      return this.#afterDeactivate()
+    }
   }
 
-  if (this.state === 'waiting') {
-    return this.#afterDeactivate()
+  #afterDeactivate(): void | Promise<void> {
+    if (this.state === 'disposed') return
+    if (this.#depsReady()) return this.schedule()
+    this.state = 'waiting'
+    this.committed.clear()
   }
-}
 ```
 
 `#afterDeactivate()` 做两件事：依赖齐了就重新 `schedule()`，不齐就把状态留在 `waiting` 并清空 `committed`。对 consumer 来说，provider 从 A 变成 B，就是一次“停用、等待、重新激活”。
@@ -78,16 +78,7 @@ onServiceChange(): void | Promise<void> {
 
 `test/07-provider-swap.test.ts` 覆盖了这个过程。
 
-## 练习
-
-1. 在 consumer 的清理函数里打印 `ctx.get('tools')`，确认清理期间它仍然能拿到旧的 registry A。
-2. 连续安装 provider A、B（不卸载 A），观察第二次 `provide` 报错后的状态。
-
----
-
-## 附：本章测试源码
-
-下面是本章生成到 `test/` 的完整测试源码。
+## 测试
 
 <!-- tangle: test/07-provider-swap.test.ts -->
 ```ts
@@ -192,3 +183,8 @@ test('provider 替换期间 consumer 保持 enabled，只是在等待依赖', as
   await app.dispose()
 })
 ```
+
+## 练习
+
+1. 在 consumer 的清理函数里打印 `ctx.get('tools')`，确认清理期间它仍然能拿到旧的 registry A。
+2. 连续安装 provider A、B（不卸载 A），观察第二次 `provide` 报错后的状态。

@@ -40,16 +40,7 @@ const after = { tools: tools.names(), state: second.state }
 
 继续往下走，我们会让查询、安装、卸载和 provider 替换都发生，再检查得到的最终状态是否只由当前配置决定。这是 **confluence** 的直观内容，第 9 章和第 13 章会再回到它。形式模型给出了这个等价关系和 confluence 的完整定义与前提。
 
-## 练习
-
-1. 给 `ToolRegistry` 增加一个内部计数器，每次注册递增。重新安装插件后打印计数器，确认它和可观察结果不同。
-2. 在 `settle()` 之前观察 consumer 的状态，说明未达到 quiet 时比较两个系统会得到什么结果。
-
----
-
-## 附：本章测试源码
-
-下面是本章生成到 `test/` 的完整测试源码。
+## 测试
 
 <!-- tangle: test/04-observe.test.ts -->
 ```ts
@@ -138,3 +129,8 @@ test('替换过 provider 的系统与一开始就只有新 provider 的系统对
   })
 })
 ```
+
+## 练习
+
+1. 给 `ToolRegistry` 增加一个内部计数器，每次注册递增。重新安装插件后打印计数器，确认它和可观察结果不同。
+2. 在 `settle()` 之前观察 consumer 的状态，说明未达到 quiet 时比较两个系统会得到什么结果。

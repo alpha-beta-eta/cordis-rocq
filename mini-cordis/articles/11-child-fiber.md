@@ -22,20 +22,123 @@ const outer = (ctx: Context) => {
 
 ## 生命周期的归属
 
-Fiber 的 `children` 数组保存子 fiber。清理一个 fiber 时，`#teardown()` 先清理 children，再清理自己的 effects：
-
-```ts
-const children = this.children.splice(0).reverse()
-const effects = this.#effects.splice(0).reverse()
-const tasks: Array<() => void | Promise<void>> = []
-for (const child of children) tasks.push(() => child.dispose())
-for (const record of effects) tasks.push(() => this.#runRecord(record))
-return chainTasks(tasks)
-```
-
-这样外层插件退出时，先撤销所有子 fiber 的注册，再断开连接。
+Fiber 的 `children` 数组保存子 fiber。第 2 章的 `#teardown()` 先清理 children，再清理自己的 effects。这样外层插件退出时，先撤销所有子 fiber 的注册，再断开连接。
 
 `test/11-child-fiber.test.ts` 记录了这个过程：provider 替换只让子 fiber 撤销旧注册并向新 registry 重新注册，连接只建立一次；外层插件退出时，子 fiber 先撤销注册，再断开连接。
+
+`Fiber` 的字段和依赖判断来自各章片段，这里给出创建和子 fiber 相关的部分：
+
+<!-- tangle-chunk: fiber/core -->
+```ts
+export class Fiber {
+  readonly id: number
+  readonly ctx: Context
+  readonly runtime: Runtime
+  readonly parent: Fiber | null
+  readonly children: Fiber[] = []
+  readonly deps: string[]
+  readonly apply: ((ctx: Context) => EffectResult) | null
+  readonly name: string
+
+  state: FiberState
+  error: unknown
+  committed = new Map<string, ServiceRecord>()
+
+  #effects: EffectRecord[] = []
+  #activation = 0
+  #stale = false
+  #run: Promise<void> | null = null
+
+  constructor(
+    runtime: Runtime,
+    parent: Fiber | null,
+    apply: ((ctx: Context) => EffectResult) | null,
+    deps: string[],
+    name: string,
+  ) {
+    this.runtime = runtime
+    this.parent = parent
+    this.apply = apply
+    this.deps = deps
+    this.name = name
+    this.id = runtime.nextContextId()
+    this.ctx = new Context(runtime, this)
+    if (parent === null) {
+      this.state = 'active'
+    } else {
+      this.state = 'waiting'
+      runtime.fibers.add(this)
+    }
+  }
+
+  get effects(): readonly EffectRecord[] {
+    return this.#effects
+  }
+
+  #depsReady(): boolean {
+    return this.deps.every((key) => this.runtime.services.has(key))
+  }
+
+  #committedMatches(): boolean {
+    return this.deps.every((key) => this.committed.get(key) === this.runtime.services.get(key))
+  }
+```
+
+子 fiber 通过 `spawn()` 创建并挂到父 fiber 下：
+
+<!-- tangle-chunk: fiber/spawn -->
+```ts
+  spawn(plugin: Plugin): Context {
+    if (this.state === 'disposed') throw new Error('context is already disposed')
+    if (this.#stale) throw CANCELLED
+
+    const apply = typeof plugin === 'function' ? plugin : plugin.apply
+    const deps = [...(plugin.inject ?? [])]
+    const name = plugin.name || apply.name || 'anonymous'
+
+    const child = new Fiber(this.runtime, this, apply, deps, name)
+    this.children.push(child)
+    try {
+      const result = child.schedule()
+      if (isThenable(result)) this.runtime.track(result)
+    } catch (error) {
+      const index = this.children.indexOf(child)
+      if (index >= 0) this.children.splice(index, 1)
+      throw error
+    }
+    return child.ctx
+  }
+```
+
+`Context` 的其余方法直接转发给所在 fiber 或 runtime：
+
+<!-- tangle-chunk: context/rest -->
+```ts
+  provide(key: string, value: unknown): Disposer {
+    return this.fiber.provide(key, value)
+  }
+
+  get(key: string): unknown {
+    return this.fiber.get(key)
+  }
+
+  plugin(plugin: Plugin): Context {
+    return this.fiber.spawn(plugin)
+  }
+
+  inject(deps: readonly string[], callback: (ctx: Context) => EffectResult): Context {
+    return this.plugin({ inject: deps, apply: callback })
+  }
+
+  dispose(): void | Promise<void> {
+    return this.fiber.dispose()
+  }
+
+  settle(): Promise<void> {
+    return this.runtime.settle()
+  }
+}
+```
 
 ## 拆分的依据
 
@@ -43,16 +146,7 @@ return chainTasks(tasks)
 
 这就是 fiber 粒度问题：子 fiber 和顶层插件都是带依赖的 fiber，区别在于父节点是创建它的 fiber。
 
-## 练习
-
-1. 在外层插件里再增加一个 `ctx.inject(['missing'], ...)`，确认父插件退出时等待中的子 fiber 也被销毁。
-2. 比较两种写法在外层连接上的日志差异：整个插件声明 `inject: ['tools']` vs 使用子 fiber。
-
----
-
-## 附：本章测试源码
-
-下面是本章生成到 `test/` 的完整测试源码。
+## 测试
 
 <!-- tangle: test/11-child-fiber.test.ts -->
 ```ts
@@ -136,3 +230,8 @@ test('父插件退出时先清理子 fiber，再清理父插件的资源', async
   assert.equal(parent.fiber.children.length, 0)
 })
 ```
+
+## 练习
+
+1. 在外层插件里再增加一个 `ctx.inject(['missing'], ...)`，确认父插件退出时等待中的子 fiber 也被销毁。
+2. 比较两种写法在外层连接上的日志差异：整个插件声明 `inject: ['tools']` vs 使用子 fiber。

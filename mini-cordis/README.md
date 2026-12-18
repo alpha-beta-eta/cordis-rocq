@@ -6,8 +6,7 @@
 
 ## 结构
 
-- `articles/`：第 0–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；每章末尾附有该章示例模块与测试的 tangle 源码；
-- `articles/appendix-runtime.md`：最终 `src/runtime.ts` 的完整 tangle 源码；
+- `articles/`：第 0–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；示例、测试与运行时片段直接写在对应章节里；
 - `articles/appendix-mapping.md`：真实 Cordis / dsh 实现位置到 mini-cordis 的对应表，每条对应都指向已经讲过的章节；
 - `tools/tangle.ts`：仓库内的轻量文学编程 tangle 工具；
 - `tools/tangle.test.ts`：tangle 工具自身的测试；
@@ -58,10 +57,12 @@ export class Context { ... }
 ```
 ````
 
-- 紧密写在代码块前的 `<!-- tangle: <目标路径> -->` 表示该块要被写入目标文件；没有指令的代码块只作为文章里的示意。
-- 多个块指向同一个目标时，按文中出现顺序拼接，块之间空一行。
-- `<!-- tangle-chunk: <名字> -->` 定义命名片段，在任意 tangle 块中单独一行写 `<<名字>>` 会展开它；引用处的前导缩进会加到片段每一行上。片段可以嵌套，循环引用和缺失片段会报错。
+- `<!-- tangle: <目标路径> -->` 写在代码块前，把这个块写入目标文件；多个块指向同一目标时按出现顺序拼接。
+- `<!-- tangle-chunk: <名字> -->` 定义一个命名片段；在 tangle 块或片段里单独写 `<<名字>>` 会展开它，引用处的前导缩进会加到片段每一行上。片段可以嵌套，循环引用和缺失片段会报错。
+- `<!-- tangle-assemble: <目标路径> <<片段1>> <<片段2>> ... -->` 用一个不可见的 HTML 注释作为组装清单，按顺序取出各章定义的片段，拼成目标文件；清单中的片段名在每个输入文档集合里只需定义一次。
 - 目标路径使用相对路径，并限制在 `--root` 内。
+
+例如 `articles/01-effect.md` 开头的 `tangle-assemble` 清单把各章的运行时片段组装成 `src/runtime.ts`，各片段本身出现在讲解对应机制的小节里；示例和测试的完整源码直接放在所属章节。
 
 命令：
 
@@ -72,9 +73,9 @@ node tools/tangle.ts --check --root . articles/*.md  # CI 检查产物与 Markdo
 
 当前迁移状态：
 
-- 第 1–13 章末尾的“本章示例与测试源码 / 本章测试源码”分别生成 `scenarios/` 和 `test/`；
-- `articles/appendix-runtime.md` 生成完整的 `src/runtime.ts`；
-- 正文里的其他代码块用于逐步讲解；
+- `articles/01-effect.md` 开头的清单组装 `src/runtime.ts`；运行时片段分布在对应章节，没有单独的完整源码附录；
+- 第 1、2、5 章的示例小节直接写出 `scenarios/` 源文件；每章的“测试”小节直接写出 `test/` 源文件；没有章末代码附录；
+- 正文里用于说明演进过程的短小示意块不参与 tangle；
 - 仅维护 `articles/*.md`。工具本身的检查在 `tools/tangle.test.ts`。
 
 ## 实现范围

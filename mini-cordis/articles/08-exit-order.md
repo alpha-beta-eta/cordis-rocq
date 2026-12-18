@@ -14,26 +14,92 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从环境里撤走：
 
+<!-- tangle-chunk: fiber/withdraw -->
 ```ts
-#withdrawServices(): void | Promise<void> {
-  const records = [...this.runtime.services.values()].filter((record) => record.owner === this)
-  for (const record of records) {
-    if (this.runtime.services.get(record.key) === record) {
-      this.runtime.services.delete(record.key)
+  #withdrawServices(): void | Promise<void> {
+    const records = [...this.runtime.services.values()].filter((record) => record.owner === this)
+    for (const record of records) {
+      if (this.runtime.services.get(record.key) === record) {
+        this.runtime.services.delete(record.key)
+      }
     }
-  }
-  let task: void | Promise<void>
-  for (const record of records) {
-    const result = this.runtime.notify(record.key)
-    if (isThenable(result)) {
-      task = task ? task.then(() => result) : result
+    let task: void | Promise<void>
+    for (const record of records) {
+      const result = this.runtime.notify(record.key)
+      if (isThenable(result)) {
+        task = task ? task.then(() => result) : result
+      }
     }
+    return task
   }
-  return task
-}
 ```
 
-`deactivate()` 和 `dispose()` 都先调用 `#withdrawServices()`，等它返回的通知链完成，再运行自己的清理。退出从 P 开始：`db` 从环境里消失，依赖 `db` 的 C1、C2 收到通知并进入停用。C1 停用时先撤走 `api`，C3 收到通知并完成清理；随后 C1 完成清理，C2 完成清理，P 最后执行自己的 disposer。
+`deactivate()` 和 `dispose()` 都先调用 `#withdrawServices()`，等它返回的通知链完成，再运行自己的清理。退出从 P 开始：`db` 从环境里消失，依赖 `db` 的 C1、C2 收到通知并进入停用。C1 停用时先撤走 `api`，C3 收到通知并完成清理；随后 C1 完成清理，C2 完成清理，P 最后执行自己的 disposer。两个退出入口共用下方这套结构：
+
+<!-- tangle-chunk: fiber/deactivate-dispose -->
+```ts
+  deactivate(): void | Promise<void> {
+    if (this.state === 'disposed' || this.state === 'waiting') return
+    const wasLoading = this.state === 'loading'
+    const run = this.#run
+    this.#activation += 1
+    this.#stale = true
+
+    const finish = () => {
+      this.#run = null
+      const cleanup = this.#teardown()
+      const after = () => {
+        this.committed.clear()
+        if (this.state !== 'disposed') this.state = 'waiting'
+      }
+      if (isThenable(cleanup)) return cleanup.then(after)
+      after()
+    }
+
+    const afterWithdraw = () => {
+      if (wasLoading && run) return run.then(finish)
+      return finish()
+    }
+
+    const withdrawn = this.#withdrawServices()
+    if (isThenable(withdrawn)) return withdrawn.then(afterWithdraw)
+    return afterWithdraw()
+  }
+
+  dispose(): void | Promise<void> {
+    if (this.state === 'disposed') return
+    const wasLoading = this.state === 'loading'
+    const run = this.#run
+    this.state = 'disposed'
+    this.#activation += 1
+    this.#stale = true
+
+    const finish = () => {
+      this.#run = null
+      const cleanup = this.#teardown()
+      const after = () => {
+        this.committed.clear()
+        this.runtime.fibers.delete(this)
+        if (this.parent) {
+          const index = this.parent.children.indexOf(this)
+          if (index >= 0) this.parent.children.splice(index, 1)
+        }
+      }
+      if (isThenable(cleanup)) return cleanup.then(after)
+      after()
+    }
+
+    const afterWithdraw = () => {
+      if (wasLoading && run) return run.then(finish)
+      return finish()
+    }
+
+    const withdrawn = this.#withdrawServices()
+    if (isThenable(withdrawn)) return withdrawn.then(afterWithdraw)
+    return afterWithdraw()
+  }
+}
+```
 
 `test/08-exit-order.test.ts` 用日志记录这个过程，检查 `C3` 在 `C1` 之前清理、`C1` 和 `C2` 在 `P` 之前清理。
 
@@ -41,26 +107,18 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
 
 第 3、4 步里，C1 的清理函数调用 `ctx.get('db')`，C3 的清理函数调用 `ctx.get('api')`。此时环境里的 service 已经被撤掉了，但它们的 `committed` 视图里还保留着激活时的实例：
 
+<!-- tangle-chunk: fiber/get -->
 ```ts
-get(key: string): unknown {
-  const committed = this.committed.get(key)
-  if (committed) return committed.value
-  return this.runtime.services.get(key)?.value
-}
+  get(key: string): unknown {
+    const committed = this.committed.get(key)
+    if (committed) return committed.value
+    return this.runtime.services.get(key)?.value
+  }
 ```
 
 `committed` 要等整个 `#teardown()` 结束才清空。因此使用者在清理时仍能访问它原来依赖的那份 service；新插件只能看到环境当前的值。
 
-## 练习
-
-1. 把 C1 改成在清理函数里调用 `ctx.get('api')`，观察 `committed` 里的值。
-2. 删除 `#withdrawServices()` 的提前调用，只依赖 `provide` effect 的 disposer，看看退出顺序会怎样变化。
-
----
-
-## 附：本章测试源码
-
-下面是本章生成到 `test/` 的完整测试源码。
+## 测试
 
 <!-- tangle: test/08-exit-order.test.ts -->
 ```ts
@@ -129,3 +187,8 @@ test('撤销 provider 时先停完 consumer，再执行 provider 的清理', asy
   await app.dispose()
 })
 ```
+
+## 练习
+
+1. 把 C1 改成在清理函数里调用 `ctx.get('api')`，观察 `committed` 里的值。
+2. 删除 `#withdrawServices()` 的提前调用，只依赖 `provide` effect 的 disposer，看看退出顺序会怎样变化。

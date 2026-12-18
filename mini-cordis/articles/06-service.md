@@ -53,54 +53,119 @@ tools.names() // [ 'run_tests' ]
 
 ## runtime 表示
 
-Fiber 除了自己的 effect 列表，还保存 `deps` 和一份 `committed` 视图：
+Fiber 除了自己的 effect 列表，还保存 `deps` 和一份 `committed` 视图。`Runtime` 维护 `services: Map<string, ServiceRecord>`，记录、通知和清理服务都由它处理：
 
+<!-- tangle-chunk: runtime/service-record -->
 ```ts
-readonly deps: string[]
-committed = new Map<string, ServiceRecord>()
+interface ServiceRecord {
+  key: string
+  value: unknown
+  owner: Fiber
+  id: number
+}
 ```
 
-`Runtime` 维护 `services: Map<string, ServiceRecord>`。每次 `ctx.provide()` 都作为一个 effect 执行：
-
+<!-- tangle-chunk: runtime/runtime-class -->
 ```ts
-provide(key: string, value: unknown): Disposer {
-  return this.effect(() => {
-    if (this.runtime.services.has(key)) {
-      throw new Error(`service "${key}" is already provided`)
-    }
-    const record: ServiceRecord = {
-      key,
-      value,
-      owner: this,
-      id: this.runtime.nextServiceId(),
-    }
-    this.runtime.services.set(key, record)
-    const notified = this.runtime.notify(key)
-    if (isThenable(notified)) this.runtime.track(notified)
+export class Runtime {
+  readonly services = new Map<string, ServiceRecord>()
+  readonly fibers = new Set<Fiber>()
+  readonly errors: unknown[] = []
 
-    return () => {
-      if (this.runtime.services.get(key) !== record) return
-      this.runtime.services.delete(key)
-      return this.runtime.notify(key)
+  #pending = new Set<Promise<unknown>>()
+  #nextServiceId = 1
+  #nextContextId = 1
+
+  nextServiceId(): number {
+    return this.#nextServiceId++
+  }
+
+  nextContextId(): number {
+    return this.#nextContextId++
+  }
+
+  track<T extends void | Promise<void>>(task: T): T {
+    if (!isThenable(task)) return task
+    const safe = Promise.resolve(task).then(
+      () => {},
+      (error) => {
+        this.errors.push(error)
+      },
+    )
+    this.#pending.add(safe)
+    void safe.finally(() => this.#pending.delete(safe))
+    return task
+  }
+
+  async settle(): Promise<void> {
+    while (this.#pending.size) {
+      const batch = [...this.#pending]
+      await Promise.allSettled(batch)
     }
-  }, `provide(${key})`)
+  }
+
+  notify(key: string): void | Promise<void> {
+    let task: void | Promise<void>
+    for (const fiber of [...this.fibers]) {
+      if (fiber.state === 'disposed' || !fiber.deps.includes(key)) continue
+      let result: void | Promise<void>
+      try {
+        result = fiber.onServiceChange()
+      } catch (error) {
+        fiber.recordError(error)
+        continue
+      }
+      if (isThenable(result)) {
+        const safe = Promise.resolve(result).catch((error) => {
+          fiber.recordError(error)
+        })
+        task = task ? task.then(() => safe) : safe
+      }
+    }
+    return task
+  }
+
+  removeService(record: ServiceRecord): void | Promise<void> {
+    if (this.services.get(record.key) !== record) return
+    this.services.delete(record.key)
+    return this.notify(record.key)
+  }
 }
+```
+
+每次 `ctx.provide()` 都作为一个 effect 执行：
+
+<!-- tangle-chunk: fiber/provide -->
+```ts
+  provide(key: string, value: unknown): Disposer {
+    return this.effect(() => {
+      if (this.runtime.services.has(key)) {
+        throw new Error(`service "${key}" is already provided`)
+      }
+      const record: ServiceRecord = {
+        key,
+        value,
+        owner: this,
+        id: this.runtime.nextServiceId(),
+      }
+      this.runtime.services.set(key, record)
+      const notified = this.runtime.notify(key)
+      if (isThenable(notified)) this.runtime.track(notified)
+
+      return () => {
+        if (this.runtime.services.get(key) !== record) return
+        this.runtime.services.delete(key)
+        return this.runtime.notify(key)
+      }
+    }, `provide(${key})`)
+  }
 ```
 
 如果 key 已经被占用，`provide` 在 effect 里抛错；当前插件还在加载阶段，第 3 章的回滚会撤掉它已经做的事。
 
 `ctx.get(key)` 在插件激活后读到的，是 `committed` 里登记的那份实例；没有声明的 key 读取当前环境。这里先使用第一种情况，第 12 章会看第二种情况的问题。
 
-## 练习
-
-1. 让 provider 在提供 `tools` 之前先登记一个自己的 effect，观察 provider 失败回滚时 consumer 的状态。
-2. 给 `ctx.inject` 的 callback 返回值加上清理函数，确认依赖失效时它会被调用。
-
----
-
-## 附：本章测试源码
-
-下面是本章生成到 `test/` 的完整测试源码。
+## 测试
 
 <!-- tangle: test/06-service.test.ts -->
 ```ts
@@ -172,3 +237,8 @@ test('同名 service 不能同时由两个 provider 提供', async () => {
   await app.dispose()
 })
 ```
+
+## 练习
+
+1. 让 provider 在提供 `tools` 之前先登记一个自己的 effect，观察 provider 失败回滚时 consumer 的状态。
+2. 给 `ctx.inject` 的 callback 返回值加上清理函数，确认依赖失效时它会被调用。

@@ -130,6 +130,37 @@ export const real = true
   assert.deepEqual([...files.keys()], ['real.ts'])
 })
 
+test('tangle-assemble 按清单跨文档组装命名片段', () => {
+  const files = tangleDocuments([
+    doc(`<!-- tangle-assemble: out/app.ts <<open>> <<run>> <<close>> -->
+
+<!-- tangle-chunk: open -->
+\`\`\`ts
+export function run() {
+\`\`\`
+`, 'first.md'),
+    doc(`<!-- tangle-chunk: run -->
+\`\`\`ts
+  return 1
+\`\`\`
+
+<!-- tangle-chunk: close -->
+\`\`\`ts
+}
+\`\`\`
+`, 'second.md'),
+  ])
+
+  assert.equal(files.get('out/app.ts'), 'export function run() {\n\n  return 1\n\n}\n')
+})
+
+test('tangle-assemble 引用缺失片段会报错', () => {
+  assert.throws(
+    () => tangleDocuments([doc('<!-- tangle-assemble: out/a.ts <<missing>> -->')]),
+    /unknown chunk <<missing>>/,
+  )
+})
+
 test('CLI 写入文件，并可用 --check 发现文档与生成文件漂移', async () => {
   const root = mkdtempSync(join(tmpdir(), 'mini-cordis-tangle-'))
   const input = join(root, 'article.md')
