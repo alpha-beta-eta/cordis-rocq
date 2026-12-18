@@ -1,6 +1,6 @@
 # mini-cordis（一）：效应与撤销
 
-这个系列写一个最小的插件运行时。每篇的代码都在 `mini-cordis/` 目录里，可以边读边运行。到系列结束时，这个运行时能在程序运行期间替换插件，并在 `articles/appendix-mapping.md` 中列出它与真实 Cordis / dsh 实现位置的对应关系。
+这个系列写一个最小的插件运行时。每篇的代码都在 `mini-cordis/` 目录里，可以边读边运行。到系列结束时，这个运行时能在程序运行期间替换插件，并在 `articles/appendix-mapping.md` 中列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
 
 这一篇的任务很简单：写一个能加载插件、也能卸载插件的运行时。卸载之后，插件对共享状态做的修改也要消失。
 

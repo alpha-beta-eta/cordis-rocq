@@ -2,9 +2,11 @@
 
 以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时；附录给出它与真实 Cordis / dsh 实现位置的对应表。
 
+读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题、dsh 做了哪些不同选择，以及其他 harness 为什么采用别的设计边界；第 1–13 章逐步写出运行时；附录对应真实实现。
+
 ## 结构
 
-- `articles/`：第 1–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；每章末尾附有该章示例模块与测试的 tangle 源码；
+- `articles/`：第 0–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；每章末尾附有该章示例模块与测试的 tangle 源码；
 - `articles/appendix-runtime.md`：最终 `src/runtime.ts` 的完整 tangle 源码；
 - `articles/appendix-mapping.md`：真实 Cordis / dsh 实现位置到 mini-cordis 的对应表，每条对应都指向已经讲过的章节；
 - `tools/tangle.ts`：仓库内的轻量文学编程 tangle 工具；
@@ -30,6 +32,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts --root . articles/*.m
 
 | 章 | 文章 | 测试 | 内容 |
 |---|---|---|---|
+| 0 | `articles/00-harness.md` | — | harness 的作用、Cordis 动机、dsh 的设计取舍与其他 harness 的边界 |
 | 1 | `articles/01-effect.md` | `test/01-effect.test.ts` | `effect` 交出 disposer，卸载时执行 |
 | 2 | `articles/02-order.md` | `test/02-order.test.ts` | 逆序撤销、generator effect 的顺序 |
 | 3 | `articles/03-failure.md` | `test/03-failure.test.ts` | 初始化失败回滚、generator 逐步 yield |
