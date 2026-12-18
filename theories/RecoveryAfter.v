@@ -31,44 +31,52 @@
     first, removes them from that history ([remove_owned]); moving them past
     a new operation is [HRA] at each removal ([shift_owned]); and a foreign
     undo commutes with them because both orders remove the same items from
-    the same history ([comm_at_sinv]).
+    the same history ([comm_at_sinv]). Of [SInv] only its weak form
+    [StateInv.SInvW] is used: well-formedness and provider bookkeeping in
+    place of the configuration invariant [CInv0], kept by every step with no
+    program hypothesis ([StateInv.sinvw_step]).
 
-    - [recovery_after]: [SInv] and the invariant [R] of [Recovery.v] are
+    - [recovery_after]: [SInvW] and the invariant [R] of [Recovery.v] are
       kept along any execution;
     - [recovery_from_init_after]: from the initial state, whenever [n] is
       not installed, the store is, up to ≃, what every other fiber's
       operations alone produce (the conclusion of
       [Recovery.recovery_from_init]);
+    - [recovery_exact_after]: the same from any reachable state where [n]
+      holds nothing pending, the shadow starting from that state's store
+      (the counterpart of [Recovery.recovery_exact], whose start need only
+      be well-formed);
     - [summary_recovery_after]: the same with the service hypotheses given
       by a relation [G] covering [CoPair] ([Summary.Covers]), as the summary
       theorem's tiers are;
     - [frozen_recovery], [listeners_recovery]: the two services above,
-      relating every pair, get recovery exactness for any program with
-      bounded bodies that provides what it declares;
+      relating every pair, get recovery exactness for any program;
     - [ex_prog]: a provider and two plugins putting the same entry. Neither
       [Hind] nor [RecoveryDep]'s narrower [HindD] holds there
       ([ex_not_hind], [ex_not_hind_dep]); [ex_recovery] does.
 
-    Hypotheses, against [Recovery.recovery_from_init]:
-    - service: well-behaved operations ([Hwb], as there), uniform inverses
-      ([HUI], [Compose.UniformInv]: an operation's inverse does not depend
-      on the state it ran at), and [HRA] for [CoPair] pairs, in place of
-      [Hind];
-    - program: bounded bodies ([HK]) and complete provision ([Total]),
-      which [StateInv.sinv_step] needs to keep [SInv]; no rank is asked.
-    Neither theorem implies the other. [HRA] does not give [Hind]
-    ([ex_not_hind]); [Hind] does not give [HUI] (the variable store of
-    [Tiers.v] is revertible, and its inverse restores the old value, so it
-    depends on the state: [Tiers.store_not_confluent]), and
-    [Recovery.recovery_from_init] has no program obligations.
+    Hypotheses, against [Recovery.recovery_from_init]: well-behaved
+    operations ([Hwb], as there), uniform inverses ([HUI],
+    [Compose.UniformInv]: an operation's inverse does not depend on the
+    state it ran at), and [HRA] for [CoPair] pairs, in place of [Hind]. No
+    program hypothesis (bounded bodies, complete provision, rank) is asked,
+    as in [Recovery.recovery_from_init].
+    [Hind] gives [HRA] ([hind_hra]: [HRA] is the shift half of
+    [RevertIndep], asked at fewer states), so on services with uniform
+    inverses [recovery_from_init_after] covers [Recovery.recovery_from_init];
+    the only premise it adds is [HUI]. Neither theorem implies the other in
+    general: [HRA] does not give [Hind] ([ex_not_hind]), and [Hind] does not
+    give [HUI] (the variable store of [Tiers.v] is revertible, and its
+    inverse restores the old value, so it depends on the state:
+    [Tiers.store_not_confluent]).
 
     Relation to [RecoveryDep.v]. There the pairs (a dependent's operation,
     its provider's operation) are dropped from [Hind] ([CoPairD]); the
     other direction, the provider's pending inverse past a dependent's
     operation, stays under [Hind]. Here every [CoPair] pair, in both
     directions, is asked only [HRA]. The two are not stacked into one
-    theorem asking [HRA] of [CoPairD] only: [SInv] is kept by
-    [StateInv.sinv_step], which asks [HRI] of every [CoPair] pair, and
+    theorem asking [HRA] of [CoPairD] only: [SInvW] is kept by
+    [StateInv.sinvw_step], which asks [HRI] of every [CoPair] pair, and
     dropping the dependent-to-provider pairs there would need [LoadFree]
     (the provider's operations on its provision come before any dependent's)
     inside [StateInv]'s removal argument, which this file does not redo. *)
@@ -372,9 +380,6 @@ Section RecoveryAfter.
   Local Notation cprovs c := (provs Σ (prog c)).
   Local Notation CoPair := (CoPair Σ prog).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
-  Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
   Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
     run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
@@ -382,11 +387,11 @@ Section RecoveryAfter.
     yields (Σ := Σ) a ta g ->
     forall x, After (CoPair k a) a ta x -> shifted (Σ := Σ) g (run b tb x) (run b tb (g x)).
 
-  Local Notation SInv := (SInv K_eq_dec Σ prog Kb).
+  Local Notation SInvW := (SInvW K_eq_dec Σ prog).
 
-  Lemma sinv_step_after (γ γ' : State) ℓ : SInv γ -> step γ ℓ = Some γ' -> SInv γ'.
+  Lemma sinv_step_after (γ γ' : State) ℓ : SInvW γ -> step γ ℓ = Some γ' -> SInvW γ'.
   Proof.
-    exact (sinv_step K_eq_dec Σ prog Kb HK Total (fun a t _ => Hwb a t)
+    exact (sinvw_step K_eq_dec Σ prog (fun a t _ => Hwb a t)
              (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
              (fun k a b ta tb g Hc Ht Hy x Hx => shifted_ok_of g _ _ (HRA k a b ta tb g Hc Ht Hy x Hx))
              γ γ' ℓ).
@@ -435,23 +440,23 @@ Section RecoveryAfter.
 
   (** *** The owned items of a fiber on a binding *)
   Lemma owned_at (γ : State) k b L m :
-    SInv γ -> binds γ k = Some b -> PendList Σ γ k (pid b) L ->
+    SInvW γ -> binds γ k = Some b -> PendList Σ γ k (pid b) L ->
     Owned (tokOwner Σ γ) (Some m) L (pitems k (pid b) (pacc Σ γ m)).
   Proof.
     intros SI Hb [HsL HL].
     split; [exact HsL|]; split; [|split].
     - unfold pacc; destruct (fibers γ m) as [fm|] eqn:Hm; [|constructor].
-      apply pitems_sorted; exact (proj1 (s_gf _ _ _ _ _ SI m fm Hm)).
+      apply pitems_sorted; exact (proj1 (sw_gf _ _ _ _ SI m fm Hm)).
     - intros t g I; unfold pacc in I; destruct (fibers γ m) as [fm|] eqn:Hm; [|destruct I].
       apply in_pitems in I.
       assert (Iu : In (k, pid b, t, g) (uacc Σ fm)) by (apply in_uops; exact I).
-      split; [exact (tokOwner_spec K_eq_dec Σ prog Kb γ m fm k (pid b) t g SI Hm Iu)|].
-      destruct (proj2 (s_gf _ _ _ _ _ SI m fm Hm) k (pid b) t g Iu) as (a & Ha & _ & sx & sx' & ox & Hx).
+      split; [exact (tokOwner_spec_w K_eq_dec Σ prog γ m fm k (pid b) t g SI Hm Iu)|].
+      destruct (proj2 (sw_gf _ _ _ _ SI m fm Hm) k (pid b) t g Iu) as (a & Ha & _ & sx & sx' & ox & Hx).
       exists a; split; [apply HL; split; [exists m, fm, g; auto | exact Ha]|].
       exists sx, sx', ox; exact Hx.
     - intros a t I El.
       apply HL in I as [(m' & fm & g & Hm & Iu) _].
-      rewrite (tokOwner_spec K_eq_dec Σ prog Kb γ m' fm k (pid b) t g SI Hm Iu) in El.
+      rewrite (tokOwner_spec_w K_eq_dec Σ prog γ m' fm k (pid b) t g SI Hm Iu) in El.
       injection El as ->.
       exists g; unfold pacc; rewrite Hm; apply in_pitems, in_uops; exact Iu.
   Qed.
@@ -473,30 +478,30 @@ Section RecoveryAfter.
   Variable n : nat.
 
   (** *** The two places, from the invariant *)
-  Theorem shift_at_sinv (γ : State) : SInv γ -> ShiftAt K_eq_dec Σ prog n γ.
+  Theorem shift_at_sinv (γ : State) : SInvW γ -> ShiftAt K_eq_dec Σ prog n γ.
   Proof.
     intros SI x f k a κ acc w b Hx Hl Hxn Hob.
     pose proof (op_binding_spec K_eq_dec Σ prog γ x f k w b Hob) as Hb.
-    destruct (s_inv _ _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
+    destruct (sw_inv _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
     pose proof (owned_at γ k b L n SI Hb HPL) as HO.
-    pose proof (pend_cross K_eq_dec Σ prog Kb γ k (pid b) L SI HPL) as HC.
-    pose proof (loading_op Σ prog γ x f k a κ acc w (sinv_prov K_eq_dec Σ prog Kb γ SI) Hx Hl) as Ha.
+    pose proof (pend_cross_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HC.
+    pose proof (loading_op Σ prog γ x f k a κ acc w (sinvw_prov K_eq_dec Σ prog γ SI) Hx Hl) as Ha.
     set (A := pitems k (pid b) (pacc Σ γ n)) in *.
     assert (Hb' : forall t g a', In (t, g) A -> In (a', t) L -> CoPair k a' a).
     { intros t g a' IA IL; unfold A, pacc in IA.
       destruct (fibers γ n) as [fn|] eqn:Hn; [|destruct IA].
       apply in_pitems in IA.
       assert (Iu : In (k, pid b, t, g) (uacc Σ fn)) by (apply in_uops; exact IA).
-      destruct (proj2 (s_gf _ _ _ _ _ SI n fn Hn) k (pid b) t g Iu) as (a1 & Ha1 & Hop & _).
+      destruct (proj2 (sw_gf _ _ _ _ SI n fn Hn) k (pid b) t g Iu) as (a1 & Ha1 & Hop & _).
       apply (proj2 HPL) in IL as [_ Ha'].
       rewrite Ha1 in Ha'; injection Ha' as <-.
-      exact (copair_fibers K_eq_dec Σ prog Kb γ n fn x f k a1 a SI (fun E => Hxn (eq_sym E)) Hn Hx Hop Ha). }
+      exact (copair_fibers_w K_eq_dec Σ prog γ n fn x f k a1 a SI (fun E => Hxn (eq_sym E)) Hn Hx Hop Ha). }
     assert (HT : forall t g, In (t, g) A -> t <> next γ).
     { intros t g IA; unfold A, pacc in IA.
       destruct (fibers γ n) as [fn|] eqn:Hn; [|destruct IA].
       apply in_pitems in IA.
       assert (Iu : In (k, pid b, t, g) (uacc Σ fn)) by (apply in_uops; exact IA).
-      pose proof (proj2 (uacc_bound K_eq_dec Σ prog Kb γ n fn k (pid b) t g SI Hn Iu)); lia. }
+      pose proof (proj2 (uacc_bound_w K_eq_dec Σ prog γ n fn k (pid b) t g SI Hn Iu)); lia. }
     pose proof (shift_owned (CoPair k) Hwb HUI (HRA k) (tokOwner Σ γ) (Some n) L A s0 s
                   a (next γ) HC HO Rp Hb' HT) as Sh.
     unfold A in Sh; rewrite pitems_snd in Sh.
@@ -509,22 +514,22 @@ Section RecoveryAfter.
     - apply (wb_respects a (next γ) (Hwb a (next γ))); apply Hres'; symmetry; exact Eq.
   Qed.
 
-  Theorem comm_at_sinv (γ : State) : SInv γ -> CommAt K_eq_dec Σ n γ.
+  Theorem comm_at_sinv (γ : State) : SInvW γ -> CommAt K_eq_dec Σ n γ.
   Proof.
     intros SI x f k t h acc w z b Hx Hl Hxn Hh Hb.
-    destruct (s_inv _ _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
+    destruct (sw_inv _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
     pose proof (owned_at γ k b L n SI Hb HPL) as HO.
-    pose proof (pend_cross K_eq_dec Σ prog Kb γ k (pid b) L SI HPL) as HC.
+    pose proof (pend_cross_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HC.
     set (lab := tokOwner Σ γ) in *.
     assert (Hu : uacc Σ f = (k, pid b, t, h) :: uops Σ acc) by (unfold uacc; rewrite Hl; reflexivity).
     assert (Ix : In (k, pid b, t, h) (uacc Σ f)) by (rewrite Hu; left; reflexivity).
-    destruct (proj2 (s_gf _ _ _ _ _ SI x f Hx) k (pid b) t h Ix) as (bb & Hbb & Hopb & sx & sx' & ox & Hrx).
+    destruct (proj2 (sw_gf _ _ _ _ SI x f Hx) k (pid b) t h Ix) as (bb & Hbb & Hopb & sx & sx' & ox & Hrx).
     assert (Hyh : yields (Σ := Σ) bb t h) by (exists sx, sx', ox; exact Hrx).
-    assert (Hlt : lab t = Some x) by exact (tokOwner_spec K_eq_dec Σ prog Kb γ x f k (pid b) t h SI Hx Ix).
+    assert (Hlt : lab t = Some x) by exact (tokOwner_spec_w K_eq_dec Σ prog γ x f k (pid b) t h SI Hx Ix).
     assert (IL : In (bb, t) L) by (apply (proj2 HPL); split; [exists x, f, h; auto | exact Hbb]).
     apply in_split in IL as (l1 & l2 & EL).
     pose proof (proj1 HPL) as HsL; rewrite EL, map_app in HsL; cbn [map] in HsL.
-    pose proof (proj1 (s_gf _ _ _ _ _ SI x f Hx)) as Hsf; rewrite Hu in Hsf.
+    pose proof (proj1 (sw_gf _ _ _ _ SI x f Hx)) as Hsf; rewrite Hu in Hsf.
     assert (Hm : forall c tc, In (c, tc) l2 -> CoPair k bb c /\ tc <> t).
     { intros c tc I.
       pose proof (ss_mid' _ _ _ _ HsL (in_map snd _ _ I)) as Hlt2; cbn in Hlt2.
@@ -533,7 +538,7 @@ Section RecoveryAfter.
       apply (HC (bb, t) (c, tc)); [rewrite EL; apply in_or_app; right; left; reflexivity | exact I2 |].
       cbn; rewrite Hlt; intros E.
       apply (proj2 HPL) in I2 as [(m & fm & g' & Hm & I') _].
-      unfold lab in E; rewrite (tokOwner_spec K_eq_dec Σ prog Kb γ m fm k (pid b) tc g' SI Hm I') in E.
+      unfold lab in E; rewrite (tokOwner_spec_w K_eq_dec Σ prog γ m fm k (pid b) tc g' SI Hm I') in E.
       injection E as ->; rewrite Hx in Hm; injection Hm as <-.
       rewrite Hu in I'; destruct I' as [E'|I'].
       - injection E' as E3 _; lia.
@@ -573,16 +578,16 @@ Section RecoveryAfter.
 
   (** *** Recovery exactness *)
   Theorem recovery_after (γ : State) ls σ γ' σ' :
-    SInv γ -> R K_eq_dec Σ n γ σ ->
+    SInvW γ -> R K_eq_dec Σ n γ σ ->
     shadow_run K_eq_dec Σ prog n γ ls σ = Some (γ', σ') ->
-    SInv γ' /\ R K_eq_dec Σ n γ' σ'.
+    SInvW γ' /\ R K_eq_dec Σ n γ' σ'.
   Proof.
     revert γ σ; induction ls as [|ℓ ls IH]; cbn; intros γ σ SI HR H.
     - injection H as <- <-; auto.
     - destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
       apply (IH γ1 _ (sinv_step_after γ γ1 ℓ SI Hs)
-                (R_step_at K_eq_dec Σ prog Hwb n γ γ1 ℓ σ (sinv_wf K_eq_dec Σ prog Kb γ SI)
-                   (sinv_prov K_eq_dec Σ prog Kb γ SI) (shift_at_sinv γ SI) (comm_at_sinv γ SI) HR Hs) H).
+                (R_step_at K_eq_dec Σ prog Hwb n γ γ1 ℓ σ (sinvw_wf K_eq_dec Σ prog γ SI)
+                   (sinvw_prov K_eq_dec Σ prog γ SI) (shift_at_sinv γ SI) (comm_at_sinv γ SI) HR Hs) H).
   Qed.
 
   Corollary recovery_from_init_after ls (γ : State) σ :
@@ -596,12 +601,61 @@ Section RecoveryAfter.
   Proof.
     intros Hrun Hn k.
     assert (R0 : R K_eq_dec Σ n (@init K Σ C) (fun _ => None)) by (intros k'; cbn; exact I).
-    destruct (recovery_after _ ls _ γ σ (sinv_init K_eq_dec Σ prog Kb) R0 Hrun) as (_ & HR).
+    destruct (recovery_after _ ls _ γ σ (sinvw_init K_eq_dec Σ prog) R0 Hrun) as (_ & HR).
     specialize (HR k); unfold Rk, pend in HR.
     destruct (binds γ k) as [b|]; [|exact HR].
     rewrite (no_pending_inactive K_eq_dec Σ n γ Hn) in HR; exact HR.
   Qed.
+
+  (** From any reachable state where [n] holds nothing pending, not only
+      from the initial state: the counterpart of [Recovery.recovery_exact],
+      whose start is any [WF] and [Prov] state. Here the start must be
+      reachable, so that [SInvW] holds there. *)
+  Lemma sinvw_reach_after ls (γ : State) :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> SInvW γ.
+  Proof.
+    assert (G : forall ls γ0 γ, SInvW γ0 -> run_labels K_eq_dec Σ prog γ0 ls = Some γ -> SInvW γ).
+    { induction ls0 as [|l ls0 IH]; cbn; intros γ0 γ1 S0 H; [congruence|].
+      destruct (step γ0 l) as [γ'|] eqn:E; [|discriminate].
+      exact (IH γ' γ1 (sinv_step_after γ0 γ' l S0 E) H). }
+    intros H; exact (G ls _ γ (sinvw_init K_eq_dec Σ prog) H).
+  Qed.
+
+  Theorem recovery_exact_after ls0 (γ0 : State) ls γ σ :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls0 = Some γ0 ->
+    no_pending K_eq_dec Σ n γ0 ->
+    shadow_run K_eq_dec Σ prog n γ0 ls (store Σ γ0) = Some (γ, σ) ->
+    no_pending K_eq_dec Σ n γ ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => bst b ≃ s
+              | None, None => True
+              | _, _ => False
+              end.
+  Proof.
+    intros H0 P0 Hrun P1 k.
+    destruct (recovery_after γ0 ls _ γ σ (sinvw_reach_after ls0 γ0 H0)
+                (R_store K_eq_dec Σ n γ0 P0) Hrun) as (_ & HR).
+    specialize (HR k); unfold Rk, pend in HR.
+    destruct (binds γ k) as [b|]; [rewrite P1 in HR|]; exact HR.
+  Qed.
 End RecoveryAfter.
+
+(** ** [Hind] gives [HRA]
+
+    The hypothesis of [Recovery.recovery_from_init] gives the shift asked
+    here: [HRA] is the shift half of [Service.RevertIndep], asked only at
+    [After] states. So on services with uniform inverses ([HUI]),
+    [recovery_from_init_after] covers [Recovery.recovery_from_init]. *)
+Section HindHRA.
+  Context {K : Type} (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Lemma hind_hra :
+    (forall k a b ta tb, CoPair Σ prog k a b -> ta <> tb -> RevertIndep (Σ := Σ) a ta b tb) ->
+    forall (k : K) (a b : Op Σ) (ta tb : nat) (g : St Σ -> St Σ), CoPair Σ prog k a b -> ta <> tb ->
+      yields (Σ := Σ) a ta g ->
+      forall x, After (CoPair Σ prog k a) a ta x -> shifted (Σ := Σ) g (run b tb x) (run b tb (g x)).
+  Proof. intros H k a b ta tb g Hc Ht Hy x _; exact (proj1 (H k a b ta tb Hc Ht g Hy) x). Qed.
+End HindHRA.
 
 (** ** The service hypothesis, by a relation on operations *)
 
@@ -628,12 +682,10 @@ Section SummaryAfter.
 
   (** The recovery tier from the confluence tier's service hypotheses (with
       the failure half, and without commutation or token irrelevance), for
-      programs with bounded bodies that provide what they declare. *)
-  Theorem summary_recovery_after G Kb n ls (γ : @State K Σ C) σ :
+      any program. *)
+  Theorem summary_recovery_after G n ls (γ : @State K Σ C) σ :
     (forall a t, WellBehaved (Σ := Σ) a t) -> UniformInv Σ -> RevAfterFull Σ G ->
     Covers Σ prog G ->
-    (forall c, Bounded Σ Kb (body Σ (prog c))) ->
-    (forall c k, In k (provs Σ (prog c)) -> AllDoneProv Σ k (body Σ (prog c))) ->
     shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
     match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     forall k, match binds Σ γ k, σ k with
@@ -642,8 +694,8 @@ Section SummaryAfter.
               | _, _ => False
               end.
   Proof.
-    intros Hwb HUI HRF HG HK Total.
-    apply (recovery_from_init_after K_eq_dec Σ prog Kb HK Total Hwb HUI); clear n ls γ σ.
+    intros Hwb HUI HRF HG.
+    apply (recovery_from_init_after K_eq_dec Σ prog Hwb HUI); clear n ls γ σ.
     intros k a b ta tb g Cab Ht Hy x Hx.
     apply (HRF a b ta tb g (HG k a b Cab) Ht Hy x).
     exact (after_mono _ _ (fun b' Cb' => HG k a b' Cb') a ta x Hx).
@@ -658,9 +710,7 @@ Section Instances.
   (** Frozen data and a bag of contributions: any program, however its
       components put equal entries. *)
   Theorem frozen_recovery (F Cc : Type) (c_eq_dec : forall x y : Cc, {x = y} + {x <> y})
-      (prog : Cn -> @Component K (FrozenContrib F Cc c_eq_dec) Cn) Kb n ls γ σ :
-    (forall c, Bounded _ Kb (body _ (prog c))) ->
-    (forall c k, In k (provs _ (prog c)) -> AllDoneProv _ k (body _ (prog c))) ->
+      (prog : Cn -> @Component K (FrozenContrib F Cc c_eq_dec) Cn) n ls γ σ :
     shadow_run K_eq_dec _ prog n (@init K _ Cn) ls (fun _ => None) = Some (γ, σ) ->
     match fibers _ γ n with Some f => is_installed _ (life _ f) = false | None => True end ->
     forall k, match binds _ γ k, σ k with
@@ -680,9 +730,7 @@ Section Instances.
   (** Listener registration, relating every pair: two plugins may register
       the same callback. *)
   Theorem listeners_recovery (Cb : Type) (cb_eq_dec : forall x y : Cb, {x = y} + {x <> y})
-      (prog : Cn -> @Component K (Listeners Cb cb_eq_dec) Cn) Kb n ls γ σ :
-    (forall c, Bounded _ Kb (body _ (prog c))) ->
-    (forall c k, In k (provs _ (prog c)) -> AllDoneProv _ k (body _ (prog c))) ->
+      (prog : Cn -> @Component K (Listeners Cb cb_eq_dec) Cn) n ls γ σ :
     shadow_run K_eq_dec _ prog n (@init K _ Cn) ls (fun _ => None) = Some (γ, σ) ->
     match fibers _ γ n with Some f => is_installed _ (life _ f) = false | None => True end ->
     forall k, match binds _ γ k, σ k with
@@ -751,15 +799,13 @@ Section Example.
               | None, None => True
               | _, _ => False
               end.
-  Proof.
-    apply (frozen_recovery unit_eq_dec F Cc c_eq_dec ex_prog 1).
-    - intros [|i]; cbn; repeat constructor.
-    - intros [|i] k Hk; cbn in Hk |- *; [destruct k; constructor | destruct Hk].
-  Qed.
+  Proof. exact (frozen_recovery unit_eq_dec F Cc c_eq_dec ex_prog n ls γ σ). Qed.
 End Example.
 
 Print Assumptions recovery_after.
 Print Assumptions recovery_from_init_after.
+Print Assumptions recovery_exact_after.
+Print Assumptions hind_hra.
 Print Assumptions summary_recovery_after.
 Print Assumptions frozen_recovery.
 Print Assumptions listeners_recovery.

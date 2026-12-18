@@ -4,8 +4,12 @@
     system with independence ([rews_cofinal]) and instantiates it on one
     service store ([Stores]: a store, one undo stack per thread, forward
     steps [Fw] and backward steps [Bw]). This file projects the calculus
-    onto that instance and proves recovery exactness a second time, as
-    causal consistency.
+    onto that instance and proves recovery exactness in a second form, as
+    causal consistency: the real state is ≃ the end of the trace with [n]'s
+    steps erased. This is not a second proof of
+    [Recovery.recovery_from_init], whose conclusion is about the shadow
+    store; the link to that store, [shadows_agree], itself uses
+    [Recovery.recovery_from_init].
 
     - Erasure ([erase_rews], [erase_cofinal]). In a run of the store LTS
       that starts and ends with thread [n]'s stack empty, every forward
@@ -39,8 +43,9 @@
       [n]'s steps erased: the causally equivalent trace in which [n] never
       ran. Hypotheses: those of [Recovery.recovery_from_init] ([Hwb],
       [Hind]), nothing more.
-    - [shadows_agree]: with [Recovery.recovery_from_init], the shadow store
-      of [Recovery.v] and the erased trace agree up to ≃.
+    - [shadows_agree]: the shadow store of [Recovery.v] and the erased
+      trace agree up to ≃. Its proof calls [Recovery.recovery_from_init];
+      no proof here reaches that theorem's conclusion without it.
 
     How it relates to [Recovery.R_step]. The invariant [R] of [Recovery.v]
     says that applying [n]'s pending inverses (last in, first out) to the
@@ -54,7 +59,9 @@
     erased trace recomputes them on its own states; the rewriting is done
     once, on the whole trace, and [R]'s "pending inverses applied" is the
     part of the trace not yet rewritten. The two shadows agree up to ≃
-    ([shadows_agree]), which the proof here does not need. *)
+    ([shadows_agree]); [recovery_lpu] does not need that, but
+    [shadows_agree] is proved from [Recovery.recovery_from_init], not
+    independently of it. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Reversible Calculus Preservation Ordering Recovery.
@@ -966,7 +973,7 @@ Section Project.
     destruct (life f); cbn in H |- *; first [reflexivity | discriminate].
   Qed.
 
-  (** ** Recovery exactness, second proof
+  (** ** Recovery exactness, in causal form
 
       From the initial state, whenever [n] is not installed, the state of
       every binding is, up to ≃, the end of its store-LTS trace with [n]'s
