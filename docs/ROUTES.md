@@ -59,6 +59,7 @@
 
 **还要做什么。**
 - 11-30 以后的成果已全部进笔记（12-05）：扩展补进 dsh1、dsh3、dsh4。12-13 起 dsh0 定为对核心的完整描述：核心本身的结果都进 dsh0，dsh5 只放与相邻框架的对照。已并入 dsh0 的有：无毛刺（`Glitch`）、`NoReuse`、生命期嵌套与归因链、无死锁（`Waits`）、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流（`ReactConf`、`ReactSurv`、`ReactTwo`、`ReactRace`）、`ProvCheck`，以及波及范围的 L1、L2、L5、F、M0–M2。12-16 补进笔记的有：dsh0 的波及范围一节加上 L3 的两种数值界、L4（各种调度条件与三个反例）、按闭包的保证（C-loc 的活跃与服务状态部分、局部的 F）、Live-loc、Rec-loc、M3，新增"可替换性与迁移"（P1 的同步、中途换表、跳过私有步、搬前提与搬结论，P4 的迁移）与"事件投递"（P3）两节，汇总一节加上 `summary_clean0` 与统一陈述 `unified_clauses`，附录 D 补齐对应；dsh5 的无毛刺几档（P2-tvc、P2s、Fresh、`RecoveryGroup`）先前已写，这次补上 `GlitchSafe`、`twice_not_fresh`，并按审查 G2、G3 改成版本层面与"论证而非定理"；dsh1–dsh4 按审查 S3、S4、S5、X1、X2、X3、X5、X6 改正（`Ext/Reload`、`Ext/SubstOptional`、errors/ 的 `vrestart_invisible`、`vback_to_old` 与各可替换性版本先前已写）。`CatalogExtension` 是证明用的基础设施，`iris/`、`tla/` 的有界模型与 Iris 证明暂不进笔记。
+- 12-18 局部回卷收紧 `es_deeper` 并补存在形式的活性（`rewind_settles`、`deeper_bound`，EXTENSIONS 第 7 节）。
 - 12-18 第三轮审查（[REVIEW3.md](REVIEW3.md)）：没有空真，也没有错误；同日把已证的加强并进主线（`RecoveryAfter` 不要 `HK`、`Total`，`recovery_exact_after`，`recover_visible`，`takeover_sel`，`otp_acts_only_on_failure`，`persist_agree_surv`、`persist_live`，回卷安全不要秩、`rewind_no_trace` 覆盖编排），反例写进例子（`gives_depend_on_schedule_conf`、`rewind_loop`、`upg_not_congruence`），文档按发现改正。
 - 12-18 补进笔记的有：dsh0 加只在操作之后要求撤销独立（`RecoveryAfter`）、不静默失败（`Explain.no_silent_failure`）与原因消失后自动恢复（`recover_auto`、`failed_stays`）；dsh1 加监督者的升级（`Escalate`）、持久表与原子升级（`Persist`）、局部回卷（`Rewind`）一章；dsh2 加撞名接手（`Takeover`）；dsh4 改正冻结部分的恢复（由 `RecoveryAfter` 得到）；dsh5 加 LPU 第 4 步（`RecoveryLPU`）。各附录的 Rocq 对照表同步。
 - 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
@@ -337,7 +338,7 @@
     - 按状态的撤销独立与 `CoPairD` 叠加：要在 `StateInv` 的删除论证里用上 `LoadFree`；
     - 升级：合流一档下放弃集合也取决于调度（12-18 由反例回答，REVIEW3 B1）；排除 spawn 冲突以后是否确定，监督者重新插入被它放弃的根，时间窗口；
     - LPU：一般起点的 `recovery_exact`（中途状态的待撤项不记录操作本身），`RecoveryDep` 与扩展上的投影；
-    - 局部回卷：活性（回卷运行都回到 run；照现规则为假，`es_give` 接空键集的 `es_deeper` 原地打转，要先像 TLA 的 `Deeper` 那样要求有键变化，REVIEW3 C4），带编排的合流，提供键的 fiber 回卷，续延由前提给出而不是计算；
+    - 局部回卷：12-18 收紧了 `es_deeper`（新去掉的键非空、都是还没去掉的依赖，对应 TLA 的 `Changed # {}`，REVIEW3 C4 的循环随之消失，`rewind_loop_gone`），证了存在形式的活性（`rewind_settles`：总有一段执行回到全部 run 并静止）与再深一层的次数上界（`deeper_bound`）；还剩公平终止（每次执行最终都回到 run），从带编排的执行出发的活性，带编排的合流，提供键的 fiber 回卷，续延由前提给出而不是计算；
     - 持久状态：运行中的读取（RELOAD.md R5），演算内部发生的持久写入，绑定内的 Sₑ × Sₚ 拆分，持久值上的 ≃。
   - Iris 精化随第 8 条冻结。
 - 波及范围（LOCALITY.md 第 3.2、7 节）：

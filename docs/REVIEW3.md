@@ -140,11 +140,13 @@
     B10：`schedule_not_HCom`。BS7：`persist_agree_surv`，`persist_agree` 改由它推出。BS10：`persist_live`。
     B3、B6、B7 的例子：`PersistEx.upg_not_congruence`、`upg_renamed`、`write_breaks_old_ok`、`stale_but_same`。
   - CS1：`ext_wf` 只要 `Hdeps`、`Hprovs`；`ext_tinv_run` 不要秩。CS2：`rewind_no_trace` 从 `SInv` 出发，覆盖任何扩展执行（含编排与反应），
-    不要秩与 `NoSpawn`，比提议的更宽。C4 的循环写成 `RewindEx.rewind_loop`。
+    不要秩与 `NoSpawn`，比提议的更宽。C4 的循环先写成 `RewindEx.rewind_loop`；同日收紧 `es_deeper` 以后改为 `rewind_loop_gone`（见下）。
 - **头注释。** B1、B3–B6、B9（Escalate、Persist），C3、C4、C9（Rewind），A2、A7（RecoveryAfter、RecoveryLPU），D2、D4、D8、D9、D12（Explain、Takeover）。
 - **文档。** EXTENSIONS 2.7、第 7、8 节，PROMISES（自动恢复、不静默失败、撞名三行），ROUTES，README，research/README；
   博客 dsh0、dsh1、dsh2、dsh4、dsh5 的对应段落与 Rocq 对应表。
-- **没做。** AS3/BS3（只对 `OpUsed` 要求，要连 `Recovery.v` 一起改），BS5、BS6、BS9，CS3、CS4（要先收紧 `es_deeper`），CS6，DS1、DS4、DS8，
+- **第 4 步（同日稍后）。** `es_deeper` 要求新去掉的键非空、都是还没去掉的依赖（C4 的循环不再是一步，`rewind_loop_gone`；`deeper_progress`、
+  `deeper_bound`）。CS4 的存在形式：`rewind_settles`、`rewind_settles_run`。公平终止仍未做。`checks/rewind/R4_loop.v` 因此不再能编译，这是预期的。
+- **没做。** AS3/BS3（只对 `OpUsed` 要求，要连 `Recovery.v` 一起改），BS5、BS6、BS9，CS3、CS4 的公平终止，CS6，DS1、DS4、DS8，
   以及各条"不确定"。
 - **检查文件。** `review3/checks/` 是针对 `8d17326` 写的。主线改了签名以后，`recovery/Strengthen.v`、`RecoveryAfterW.v` 与
   `rewind/` 下调用旧签名的几个文件不再能对当前主线编译；它们记录的是审查时的状态，不再维护。

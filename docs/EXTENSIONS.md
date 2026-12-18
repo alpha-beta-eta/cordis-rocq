@@ -632,7 +632,8 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 - **编码。** 表 `drop c ks` 是去掉键 `ks` 的同一组件 (提供与体不变,前提 `Hdeps`、`Hprovs`、`Hbody`);等待中的 fiber 跑它,
   所以每个状态仍是同一个 `prog` 上的核心状态,核心保持性引理直接可用。阶段表记每个 fiber 的 `PRun`、`PRew ks`、`PWait c ks`、`PGive c`。
-  回卷阶段就是核心的 `Unloading`,TLA 的 `Rewind`、`RewUndo`、`Give` 是核心步,`RewDone`、`Resume` 是新步,`Deeper` 写成 `es_give; es_undo*; es_deeper`。
+  回卷阶段就是核心的 `Unloading`,TLA 的 `Rewind`、`RewUndo`、`Give` 是核心步,`RewDone`、`Resume` 是新步,`Deeper` 写成 `es_give; es_undo*; es_deeper`。`es_deeper` 要求进展 (12-18):新去掉的键 `ks'` 非空,且都是 c 的依赖、不在已去掉的 `ks` 里,
+  对应 TLA `Deeper` 的 `Changed # {}`;于是每次再深一层,当前组件的依赖严格变少 (`deeper_progress`)。
   恢复点由前提给出 (`Tr`/`Corr`:`drop c ks` 的一段轨迹产生了保留的项),规则只陈述它正确,不计算它。
 - **定理。** `ext_tinv_run`、`ext_wf`:TInv 与阶段不变式沿扩展执行保持 (要程序体有界,不要秩),可达状态 WF (只要 `drop` 的两条前提,与核心的 `wf_reachable` 同样)。`lrun_erun`:核心执行就是始终在 `PRun` 的扩展执行。
   `rewind_no_trace`:从 `SInv` 的状态出发,沿任何扩展执行 (含编排步与反应) `INV` 保持,撤掉的项在效应状态里不留痕迹;不要秩,也不要 `NoSpawn`。`rewind_confluence` (及 `ConfHyps` 版 `rewind_confluence_hyps`):
@@ -640,11 +641,15 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
   绑定状态 (≃) 都一致。这对应 TLA 的 `Canonical`,但是相对陈述:要另一次静止、无失败的核心执行作对照,
   "全部回到 `PRun`"是前提,起点阶段必须全是 `PRun`;TLA 在带编排的每个落定状态上无条件检查 (REVIEW3 C3)。安全一侧不要秩 (REVIEW3 C5)。为此 `Confluence.v`、`StateConf.v` 抽出以终态不变式为前提的 `control_confluence_st`、`state_confluence_st`。
 - **实例。** `RewindEx.v`:D 在键 0、1 上登记,键 1 的提供者重启,D 只撤到键 1 的操作之下,保留键 0 的那一项 (`kept_nonempty`),等待、恢复、重新登记;
-  `rewind_instance` 给出全部前提。`rewind_loop`:C4 的无进展循环。
+  `rewind_instance` 给出全部前提。`rewind_loop_gone`:REVIEW3 C4 的无进展循环在收紧后的规则下不再是一步。
 - **撤销按栈序。** 撤到变化键上最早的那项操作之下,之后的操作 (包括未变键上的) 都撤掉再重做;`ks` 在 Rocq 里也不必是变化的键。
-- **没做。** 活性 (回卷执行最终都回到 `PRun`,TLA 的 `RSettled`,合流把它当前提)。照现在的规则它是假的,不只是没证:
-  `es_give` 之后接 `ks' = []` 的 `es_deeper`,回到逐字段相同的状态 (REVIEW3 C4);TLA 的 `Deeper` 要求 `Changed # {}`,
-  要先这样收紧 `es_deeper`。带编排步的合流 (只有安全);提供键的 fiber 回卷。
+- **活性 (12-18)。** `rewind_settles`、`rewind_settles_run`:从满足 `CInv`、阶段不变式的状态 (例如从全为 `PRun` 的起点经不带编排的扩展执行到达的状态)
+  出发,总有一段不带编排的扩展执行到达全部 `PRun` 且静止的状态。做法是让等待中的 fiber 放弃 (`ORestart`,已处置的用 `LDivert`),
+  回卷中的撤空再卸载,然后套核心的 `exists_quiet`。前提是核心终止的那些:对 `drop` 封闭的表有秩与秩上界、程序体有界、`NoSpawn`、完整提供。
+  这是 TLA `RQuietSettled` 的存在形式。`deeper_bound`、`deeper_bound_from`、`deeper_bound_wait`:fiber 一次不回到 `PRun` 的回卷里,
+  再深一层的次数不超过它原来组件的依赖个数 (对带编排的执行也成立)。
+- **没做。** 公平终止:每次 (公平的) 回卷执行最终都回到 `PRun`。fiber 恢复以后还可以再回卷,要公平性和跨回卷的度量。
+  从带编排的执行到达的状态出发的活性 (反应破坏 `NoSpawnInv`)。合流仍以全部 `PRun` 为前提。带编排步的合流 (只有安全);提供键的 fiber 回卷。
 
 ## 8. 持久表与原子升级 (`Ext/Persist.v`,已形式化)
 

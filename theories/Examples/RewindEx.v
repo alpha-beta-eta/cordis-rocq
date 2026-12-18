@@ -17,9 +17,11 @@
     holds for this table, so the two runs end with the same control state
     and related registries; [both_end] reads the final registries.
 
-    [rewind_loop]: from [r3], [es_give] then [es_deeper] with no new keys
-    is back at the same state and phases, a cycle without progress the
-    current rules allow (so not every rewind run returns to [PRun]). *)
+    [rewind_loop_gone]: from [r3], [es_give] followed by [es_deeper] with
+    no new keys used to come back to the same state and phases, a cycle
+    without progress. [es_deeper] now has to drop a key the fiber still
+    declares (as TLA's [Deeper] needs [Changed # {}]), and that step is no
+    longer an extended step. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering Recovery
@@ -320,14 +322,14 @@ Proof.
   - apply (ReactRace.nofailb_ok Nat.eq_dec ΣR progR _ wf_s1); vr.
 Qed.
 
-(** ** A rewind run that makes no progress (TLA [Deeper] needs [Changed # {}])
+(** ** The cycle without progress is gone (TLA [Deeper] needs [Changed # {}])
 
     From [r3] ([D] waiting as [D true false], phase [PWait (D true true) [1]]),
-    [es_give] by [ORestart 2] and then [es_deeper] with [ks' = []] come back
-    to a state equal to [r3] field by field, with the same phase map. The
-    rules allow repeating this forever, so under the current rules not every
-    extended run returns to [AllRun]: a fair-termination statement is false,
-    not merely unproved. *)
+    [es_give] by [ORestart 2] is still a step. Before [es_deeper] required
+    progress, [es_deeper] with [ks' = []] then came back to a state equal to
+    [r3] field by field with the same phase map, a cycle the rules allowed
+    forever. Now [es_deeper] must drop a key that [D true false] still
+    declares, and that step is no longer an extended step. *)
 Definition lp_f3 := Eval vm_compute in fib r3 2.
 Definition lp_ra := set_life ΣR r3 2 lp_f3
   (Unloading ΣR (acc_of ΣR (life ΣR lp_f3)) (view_of ΣR (life ΣR lp_f3)) None).
@@ -345,29 +347,21 @@ Definition lp_rb := set_fiber ΣR lp_ra 2
      (Loading ΣR P3 (acc_of ΣR (life ΣR lp_fa)) (wdrop Nat.eq_dec [] (view_of ΣR (life ΣR lp_fa))))).
 Definition lp_phb : @Ph nat Cm := @phset nat Cm lp_pha 2 (PWait (D true true) ([1] ++ [])).
 
-Lemma lp_deeper : ES lp_ra lp_pha lp_rb lp_phb.
+Theorem rewind_loop_gone : ~ ES lp_ra lp_pha lp_rb lp_phb.
 Proof.
-  apply (es_deeper Nat.eq_dec ΣR progR dropR false lp_ra lp_pha 2 lp_fa (D true true) [1] []
-           (acc_of ΣR (life ΣR lp_fa)) (view_of ΣR (life ΣR lp_fa)) P3); try (vm_compute; reflexivity).
-  - intros u Hu; vm_compute in Hu; destruct Hu as [<-|[]]; eexists _, _, _, _; split; reflexivity.
-  - exists [@TOp nat ΣR Cm 0 (Register nat nat 7 42)]; split.
-    + refine (tr_op Nat.eq_dec ΣR progR (dropR (D true true) ([1] ++ [])) _ [] 0 (Register nat nat 7 42) (fun _ => P3)
-                empty_reg empty_reg _ _ None (tr_nil Nat.eq_dec ΣR progR _ _) _ (rp_nil _) _); vm_compute; reflexivity.
-    + apply co_op; [constructor | vm_compute; reflexivity | vm_compute; reflexivity].
-Qed.
-
-Theorem rewind_loop :
-  ERun Nat.eq_dec ΣR progR dropR false r3 ph3 lp_rb lp_phb /\
-  next ΣR lp_rb = next ΣR r3 /\ (forall m, fibers ΣR lp_rb m = fibers ΣR r3 m) /\
-  (forall k, binds ΣR lp_rb k = binds ΣR r3 k) /\ (forall t, oplog ΣR lp_rb t = oplog ΣR r3 t) /\
-  (forall p, inilog ΣR lp_rb p = inilog ΣR r3 p) /\ (forall m, lp_phb m = ph3 m).
-Proof.
-  split.
-  - apply (er_cons _ _ _ _ _ _ _ _ _ _ _ lp_give).
-    apply (er_cons _ _ _ _ _ _ _ _ _ _ _ lp_deeper).
-    constructor.
-  - repeat split; try reflexivity.
-    + intros m; cbn; unfold fupd; destruct (Nat.eqb_spec m 2) as [->|_]; [vm_compute; reflexivity|].
-      unfold set_life; cbn; unfold fupd; destruct (Nat.eqb m 2); reflexivity.
-    + intros m; unfold lp_phb, lp_pha, ph3, phset; destruct (Nat.eqb m 2); reflexivity.
+  intros H.
+  assert (G : forall g ph g' ph', ES g ph g' ph' -> g = lp_ra -> ph = lp_pha -> ph' = lp_phb -> False);
+    [|exact (G _ _ _ _ H eq_refl eq_refl eq_refl)].
+  clear H; intros g ph g' ph' S; destruct S; intros E1 E2 E3; subst; try discriminate;
+    pose proof (f_equal (fun p => p 2) E3) as E; cbn beta in E; unfold lp_phb, phset in E;
+    rewrite ?Nat.eqb_refl in E.
+  all: try (unfold lp_pha, ph3, ph2, phset in E; cbn in E; discriminate).
+  all: try (destruct (Nat.eqb_spec 2 n) as [<-|]; unfold lp_pha, ph3, ph2, phset in E; cbn in E; discriminate).
+  (* the step [es_deeper] *)
+  destruct (Nat.eqb_spec 2 n) as [<-|]; [|unfold lp_pha, ph3, ph2, phset in E; cbn in E; discriminate].
+  injection E as -> Eks.
+  vm_compute in H; injection H as <-.
+  destruct ks as [|k ks]; cbn in Eks.
+  - subst ks'; vm_compute in H1; discriminate.
+  - injection Eks as -> Eks; apply app_eq_nil in Eks as [_ ->]; contradiction.
 Qed.
