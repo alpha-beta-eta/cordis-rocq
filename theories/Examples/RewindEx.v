@@ -15,7 +15,11 @@
 
     [rewind_instance]: every hypothesis of [Rewind.rewind_confluence_hyps]
     holds for this table, so the two runs end with the same control state
-    and related registries; [both_end] reads the final registries. *)
+    and related registries; [both_end] reads the final registries.
+
+    [rewind_loop]: from [r3], [es_give] then [es_deeper] with no new keys
+    is back at the same state and phases, a cycle without progress the
+    current rules allow (so not every rewind run returns to [PRun]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering Recovery
@@ -291,7 +295,7 @@ Qed.
 Lemma wf_r11 : WF Nat.eq_dec ΣR progR r11.
 Proof.
   apply (t_wf Nat.eq_dec ΣR progR 2).
-  exact (proj1 (ext_tinv_run Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body 2 rankR Hrank_R HK_R
+  exact (proj1 (ext_tinv_run Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body 2 HK_R
                   false _ _ _ _ (c_t _ _ _ _ _ cinv_g0) (phi_init _ _ _ _) rew_run)).
 Qed.
 
@@ -303,8 +307,8 @@ Theorem rewind_instance :
   (forall k, option_map (owner ΣR) (binds ΣR r11 k) = option_map (owner ΣR) (binds ΣR s1 k)) /\
   (forall k b1 b2, binds ΣR r11 k = Some b1 -> binds ΣR s1 k = Some b2 -> bst ΣR b1 ≃ bst ΣR b2).
 Proof.
-  apply (rewind_confluence_hyps Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body 2 rankR Hrank_R HK_R
-           (reg_meet nat nat) HR 1 ltac:(intros [| |]; cbn; lia) nospawn_R total_R HG_R g0 r11 s1 ph1).
+  apply (rewind_confluence_hyps Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body 2 HK_R
+           (reg_meet nat nat) HR rankR Hrank_R 1 ltac:(intros [| |]; cbn; lia) nospawn_R total_R HG_R g0 r11 s1 ph1).
   - exact pinv_g0.
   - exact (c_ns _ _ _ _ _ cinv_g0).
   - exact rew_run.
@@ -314,4 +318,56 @@ Proof.
   - apply (ReactRace.quietb_ok Nat.eq_dec ΣR progR _ wf_s1); vr.
   - apply (ReactRace.nofailb_ok Nat.eq_dec ΣR progR _ wf_r11); vr.
   - apply (ReactRace.nofailb_ok Nat.eq_dec ΣR progR _ wf_s1); vr.
+Qed.
+
+(** ** A rewind run that makes no progress (TLA [Deeper] needs [Changed # {}])
+
+    From [r3] ([D] waiting as [D true false], phase [PWait (D true true) [1]]),
+    [es_give] by [ORestart 2] and then [es_deeper] with [ks' = []] come back
+    to a state equal to [r3] field by field, with the same phase map. The
+    rules allow repeating this forever, so under the current rules not every
+    extended run returns to [AllRun]: a fair-termination statement is false,
+    not merely unproved. *)
+Definition lp_f3 := Eval vm_compute in fib r3 2.
+Definition lp_ra := set_life ΣR r3 2 lp_f3
+  (Unloading ΣR (acc_of ΣR (life ΣR lp_f3)) (view_of ΣR (life ΣR lp_f3)) None).
+Definition lp_pha : @Ph nat Cm := @phset nat Cm ph3 2 (PGive (D true true)).
+
+Lemma lp_give : ES r3 ph3 lp_ra lp_pha.
+Proof.
+  apply (es_give Nat.eq_dec ΣR progR dropR false r3 ph3 2 (D true true) [1] lp_ra); [reflexivity|].
+  left; vm_compute; reflexivity.
+Qed.
+
+Definition lp_fa := Eval vm_compute in fib lp_ra 2.
+Definition lp_rb := set_fiber ΣR lp_ra 2
+  (mkFiber ΣR (dropR (D true true) ([1] ++ [])) (parent ΣR lp_fa) (disposed ΣR lp_fa)
+     (Loading ΣR P3 (acc_of ΣR (life ΣR lp_fa)) (wdrop Nat.eq_dec [] (view_of ΣR (life ΣR lp_fa))))).
+Definition lp_phb : @Ph nat Cm := @phset nat Cm lp_pha 2 (PWait (D true true) ([1] ++ [])).
+
+Lemma lp_deeper : ES lp_ra lp_pha lp_rb lp_phb.
+Proof.
+  apply (es_deeper Nat.eq_dec ΣR progR dropR false lp_ra lp_pha 2 lp_fa (D true true) [1] []
+           (acc_of ΣR (life ΣR lp_fa)) (view_of ΣR (life ΣR lp_fa)) P3); try (vm_compute; reflexivity).
+  - intros u Hu; vm_compute in Hu; destruct Hu as [<-|[]]; eexists _, _, _, _; split; reflexivity.
+  - exists [@TOp nat ΣR Cm 0 (Register nat nat 7 42)]; split.
+    + refine (tr_op Nat.eq_dec ΣR progR (dropR (D true true) ([1] ++ [])) _ [] 0 (Register nat nat 7 42) (fun _ => P3)
+                empty_reg empty_reg _ _ None (tr_nil Nat.eq_dec ΣR progR _ _) _ (rp_nil _) _); vm_compute; reflexivity.
+    + apply co_op; [constructor | vm_compute; reflexivity | vm_compute; reflexivity].
+Qed.
+
+Theorem rewind_loop :
+  ERun Nat.eq_dec ΣR progR dropR false r3 ph3 lp_rb lp_phb /\
+  next ΣR lp_rb = next ΣR r3 /\ (forall m, fibers ΣR lp_rb m = fibers ΣR r3 m) /\
+  (forall k, binds ΣR lp_rb k = binds ΣR r3 k) /\ (forall t, oplog ΣR lp_rb t = oplog ΣR r3 t) /\
+  (forall p, inilog ΣR lp_rb p = inilog ΣR r3 p) /\ (forall m, lp_phb m = ph3 m).
+Proof.
+  split.
+  - apply (er_cons _ _ _ _ _ _ _ _ _ _ _ lp_give).
+    apply (er_cons _ _ _ _ _ _ _ _ _ _ _ lp_deeper).
+    constructor.
+  - repeat split; try reflexivity.
+    + intros m; cbn; unfold fupd; destruct (Nat.eqb_spec m 2) as [->|_]; [vm_compute; reflexivity|].
+      unfold set_life; cbn; unfold fupd; destruct (Nat.eqb m 2); reflexivity.
+    + intros m; unfold lp_phb, lp_pha, ph3, phset; destruct (Nat.eqb m 2); reflexivity.
 Qed.
