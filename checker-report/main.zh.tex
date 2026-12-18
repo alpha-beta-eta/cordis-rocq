@@ -577,7 +577,7 @@ Cordis 所追求的性质在模型中成立，而真实部署离它们还很远�
 Cordis 承诺插件可以来去而不留痕迹，在模型中这一承诺是一条定理。在今天的 dsh 生态中，它还不是事实，而且差距的很大一部分是结构性的，不只是插件写得粗心：宿主接口让规则很容易被打破，运行时接受模型所禁止的冲突，模型又没有描述真实宿主的行为。在宿主和运行时改变之前，用户所依赖的保证取决于每个插件作者能否把清理做对。
 
 \paragraph{制品获取。}
-checker、全部 50 个见证、宿主改动脚本 (\code{checker/real/contrib-host.mjs})、真实宿主场景 (\code{checker/real/})、63 个包的审计 (\code{docs/PLUGIN-AUDIT.md}) 和 issue 台账 (\code{docs/plugin-issues/}) 都在 \code{cordis-rocq}~\cite{cordisrocq} 中。见证用 \code{sh check.sh replay witnesses/<name>.json} 重放。
+checker、全部 50 个见证、宿主改动脚本 (\code{checker/real/contrib-host.mjs})、真实宿主场景 (\code{checker/real/})、63 个包的审计 (\code{docs/audit/PLUGIN-AUDIT.md}) 和 issue 台账 (\code{docs/audit/issues/}) 都在 \code{cordis-rocq}~\cite{cordisrocq} 中。见证用 \code{sh check.sh replay witnesses/<name>.json} 重放。
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -629,7 +629,7 @@ dsh-mobile-plugin & C & 重启后多一个 fiber (时有时无，桩伪象) & 2 
 \section{全部 32 条已提交的 issue (状态截至 2026-12-09)}
 \label{app:issues}
 
-状态于 2026-12-09 用 \code{gh} 读取，记录在 \code{docs/plugin-issues/README.md}。“复现”：\ok\ 提交前在未修改的 dsh 宿主上复现过；\no\ 只靠阅读源码发现。修复摘要来自维护者的回复、关闭 issue 的提交或 PR 的说明。
+状态于 2026-12-09 用 \code{gh} 读取，记录在 \code{docs/audit/issues/README.md}。“复现”：\ok\ 提交前在未修改的 dsh 宿主上复现过；\no\ 只靠阅读源码发现。修复摘要来自维护者的回复、关闭 issue 的提交或 PR 的说明。
 
 {\footnotesize
 \begin{longtable}{@{}p{3.9cm}cc p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}@{}}

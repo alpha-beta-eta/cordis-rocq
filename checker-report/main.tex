@@ -579,7 +579,7 @@ Within the Cordis ecosystem, \code{cordis-rocq}~\cite{cordisrocq} also tests the
 Cordis promises that plugins can come and go without leaving a trace, and in the model that promise is a theorem. In the dsh ecosystem today it is not yet true, and much of the gap is structural rather than a matter of careless plugins: a host API that makes the rules easy to break, a runtime that accepts conflicts the model forbids, and a model that leaves out how real hosts behave. Until the host and the runtime change, the guarantees users rely on depend on each plugin author getting cleanup right.
 
 \paragraph{Artifact availability.}
-The checker, all 50 witnesses, the host-change script (\code{checker/real/contrib-host.mjs}), the real-host scenarios (\code{checker/real/}), the 63-package audit (\code{docs/PLUGIN-AUDIT.md}), and the issue ledger (\code{docs/plugin-issues/}) are in \code{cordis-rocq}~\cite{cordisrocq}. Witnesses replay with \code{sh check.sh replay witnesses/<name>.json}.
+The checker, all 50 witnesses, the host-change script (\code{checker/real/contrib-host.mjs}), the real-host scenarios (\code{checker/real/}), the 63-package audit (\code{docs/audit/PLUGIN-AUDIT.md}), and the issue ledger (\code{docs/audit/issues/}) are in \code{cordis-rocq}~\cite{cordisrocq}. Witnesses replay with \code{sh check.sh replay witnesses/<name>.json}.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -630,7 +630,7 @@ dsh-mobile-plugin & C & extra fiber after restart (intermittent, stub artifact) 
 \section{All 32 Filed Issues (Status as of 2026-12-09)}
 \label{app:issues}
 
-Status read with \code{gh} on 2026-12-09 from \code{docs/plugin-issues/README.md}. ``Repro'': \ok\ reproduced on an unmodified dsh host before filing; \no\ found by reading source only. Fix summaries come from maintainer replies, closing commits, or PR descriptions.
+Status read with \code{gh} on 2026-12-09 from \code{docs/audit/issues/README.md}. ``Repro'': \ok\ reproduced on an unmodified dsh host before filing; \no\ found by reading source only. Fix summaries come from maintainer replies, closing commits, or PR descriptions.
 
 {\footnotesize
 \begin{longtable}{@{}p{3.9cm}cc p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}@{}}
