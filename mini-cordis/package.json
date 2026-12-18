@@ -1,0 +1,11 @@
+{
+  "name": "mini-cordis",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "tangle": "node tools/tangle.ts --root . articles/*.md",
+    "check": "node tools/tangle.ts --check --root . articles/*.md",
+    "pretest": "node tools/tangle.ts --root . articles/*.md",
+    "test": "node --test tools/*.test.ts test/*.test.ts"
+  }
+}
