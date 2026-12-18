@@ -81,7 +81,7 @@
   for Popular DeepSeek Harness Plugins\par}
   {\color{LightRule}\rule{\linewidth}{0.6pt}}\\[0.8em]
   {\large [Authors to be agreed]}\\[0.25em]
-  {\small\color{SlateGray} Preprint \quad $\cdot$ \quad December 9, 2026}
+  {\small\color{SlateGray} Preprint \quad $\cdot$ \quad December 18, 2026}
 \end{center}
 \vspace{0.3em}
 
@@ -91,9 +91,9 @@ Cordis is a JavaScript plugin runtime for applications that are extended while t
 
 Cordis was designed with four guarantees in mind: a plugin never runs on a service that is gone; loading and unloading always finish; disabling a plugin leaves the host as if the plugin had never been installed; and the end result does not depend on the order in which plugins were installed or services appeared. The Cordis paper states these properties, and we have proved them in Rocq under explicit conditions on what plugins may do. Real users get these guarantees only if two things hold: the real Cordis and its host behave as the model does, and community plugins follow the model's rules.
 
-To find out whether they do, we built \code{cordis-check}. It runs published npm plugins, unmodified, on dsh's own copy of Cordis with recording stand-ins for the host services, drives each plugin through short lifecycle sequences (unload and reload, a failure halfway through startup, a service that arrives late or restarts, two install orders), and turns each guarantee into a check that compares two observed host states. Every violation it reports is backed by a concrete, replayable sequence. On the 26 most downloaded dsh plugins it reported 50 such sequences, which reduce to \textbf{22 distinct defects in 15 plugins}; we reproduced all 22 on an unmodified dsh host, two of them with a consequence different from the one the checker predicted. A source audit of \textbf{63 popular packages} found that 40 of them use mechanisms the model does not cover at all.
+To find out whether they do, we built \code{cordis-check}. It runs published npm plugins, unmodified, on dsh's own copy of Cordis with recording stand-ins for the host services, drives each plugin through short lifecycle sequences (unload and reload, a failure halfway through startup, a service that arrives late or restarts, two install orders), and turns each guarantee into a check that compares two observed host states. Every violation it reports is backed by a concrete, replayable sequence. On the 26 most downloaded dsh plugins it reported 50 such sequences, which reduce to \textbf{22 distinct defects in 15 plugins}; we reproduced all 22 on an unmodified dsh host, two of them with a consequence different from the one the checker predicted. A source audit of \textbf{65 popular packages} found that 41 of them use mechanisms the model does not cover at all.
 
-From these results we filed \textbf{32 issues on 22 plugin repositories}; by December~9, 2026, maintainers had fixed \textbf{21}. A controlled ablation shows that a plain install-and-dispose test finds only 9 of the 22 defects, and that failure injection is the cheapest addition, finding 7 more. A change to a single file of the dsh host removes every route leak we found, without touching any plugin.
+From these results we filed \textbf{32 issues on 22 plugin repositories}; by December~18, 2026, \textbf{24} had been resolved and closed. A controlled ablation shows that a plain install-and-dispose test finds only 9 of the 22 defects, and that failure injection is the cheapest addition, finding 7 more. A change to a single file of the dsh host removes every route leak we found, without touching any plugin.
 
 \vspace{0.35em}
 \noindent\textbf{Keywords:} plugin lifecycles, hot reload, Cordis, model-based checking, DeepSeek Harness.
@@ -114,7 +114,7 @@ Shi, Zhang, and Cui describe the theory behind Cordis in a 2026 paper~\cite{shi2
 \end{itemize}
 In \code{cordis-rocq}~\cite{cordisrocq} we mechanized a lifecycle calculus for Cordis in Rocq and proved all four. In doing so we restated the conditions each property needs and split them into separate obligations on plugins, such as ``every side effect performed at startup is recorded on the plugin's own fiber''. The properties are therefore true of the model, provided plugins meet these obligations.
 
-Whether the real Cordis and the plugins in its community actually deliver these properties is a different question. The proofs say nothing about a host API that hands out cleanup functions without recording them, or about a plugin that keeps state on \code{globalThis}. This paper asks how far real deployments are from the model, and why. Section~\ref{sec:background} explains how Cordis plugins are put together, walks through the \code{dsh-windows-mcp} example, and lists what each property requires of a plugin. Section~\ref{sec:checker} presents \code{cordis-check}: how it turns each property into an observable check, and the workflow from a published package to an upstream issue (Figure~\ref{fig:workflow}). Section~\ref{sec:results} reports what it found on 26 popular plugins, a wider audit of 63 packages, and a host-side change that validates the main root cause. Section~\ref{sec:issues} reports what happened when we filed the defects upstream. Section~\ref{sec:discussion} gives our view of what needs to change, and in what order.
+Whether the real Cordis and the plugins in its community actually deliver these properties is a different question. The proofs say nothing about a host API that hands out cleanup functions without recording them, or about a plugin that keeps state on \code{globalThis}. This paper asks how far real deployments are from the model, and why. Section~\ref{sec:background} explains how Cordis plugins are put together, walks through the \code{dsh-windows-mcp} example, and lists what each property requires of a plugin. Section~\ref{sec:checker} presents \code{cordis-check}: how it turns each property into an observable check, and the workflow from a published package to an upstream issue (Figure~\ref{fig:workflow}). Section~\ref{sec:results} reports what it found on 26 popular plugins, a wider audit of 65 packages, and a host-side change that validates the main root cause. Section~\ref{sec:issues} reports what happened when we filed the defects upstream. Section~\ref{sec:discussion} gives our view of what needs to change, and in what order.
 
 \section{Background}
 \label{sec:background}
@@ -412,10 +412,10 @@ for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
   \item \emph{Swallowed name conflicts (R3, S2).} Catching a duplicate-route or duplicate-service error and carrying on hands the user's requests to another plugin (\code{dsh-free-search}) or leaves a service unprovided (\code{dshRemote}).
 \end{enumerate}
 
-\subsection{Beyond the benchmark: 63 packages}
+\subsection{Beyond the benchmark: 65 packages}
 \label{sec:audit}
 
-In the two rounds in which we checked the 26 benchmark plugins, we also audited them by reading their source. Because download counts are inflated by frequent releases and mirror refreshes, a third round (2026-12-06) ranked packages by four popularity sources and added 37 packages (14 standalone plugins and 23 packages of the \code{@linxin666/dsh-web-all} family), for \textbf{63 audited packages} in total (Figure~\ref{fig:overview}a). The audit measures how much of the ecosystem the model covers, not how many defects exist: \textbf{40 of the 63} use mechanisms outside the model, such as monkey patches of Cordis internals or of global functions. For the other 23 packages, the strongest property whose conditions are met is confluence for 6, recovery for 7, and liveness for 10.
+In the two rounds in which we checked the 26 benchmark plugins, we also audited them by reading their source. Because download counts are inflated by frequent releases and mirror refreshes, a third round (2026-12-06) ranked packages by four popularity sources and added 37 packages (14 standalone plugins and 23 packages of the \code{@linxin666/dsh-web-all} family), for 63 packages. On 2026-12-17 we re-audited all local packages at their latest versions, checking each property against its own conditions (so recovery no longer requires liveness's termination conditions), and added two packages (\code{@michengai/dsh-codex-ui}, and \code{cc-safety-net}, which turned out to export a Cordis plugin despite an earlier exclusion), for \textbf{65 audited packages} in total (Figure~\ref{fig:overview}a). The audit measures how much of the ecosystem the model covers, not how many defects exist: \textbf{41 of the 65} (13 of them orchestrators) use mechanisms outside the model, such as monkey patches of Cordis internals or of global functions. For the other 24 packages, the strongest set of properties whose conditions are met is confluence for 9, liveness and recovery for 4, and liveness for 11 (none meet recovery without liveness).
 
 We did not run the checker on the 37 packages added in round~3. Instead, we checked the main findings of their source audit with targeted runs on real hosts (dsh \code{0.2.2-rc.5} and \code{0.2.3-alpha.4}):
 \begin{itemize}[nosep,leftmargin=1.5em]
@@ -440,7 +440,7 @@ Before filing our second batch of issues upstream (Section~\ref{sec:issues}) we 
   ylabel={Packages},
   symbolic x coords={R1--2, R3, Total},
   xtick=data,
-  xticklabels={Rounds 1--2\\(26), Round 3\\(37), Combined\\(63)},
+  xticklabels={Rounds 1--2\\(26), Round 3+\\(39), Combined\\(65)},
   xticklabel style={align=center,font=\scriptsize},
   yticklabel style={font=\scriptsize},
   ylabel style={font=\footnotesize},
@@ -449,14 +449,14 @@ Before filing our second batch of issues upstream (Section~\ref{sec:issues}) we 
   title style={font=\small\bfseries,yshift=28pt},
   title={(a) Audit: model coverage},
 ]
-\addplot+[fill=AccentGreen, draw=white] coordinates {(R1--2,0) (R3,6) (Total,6)};
-\addplot+[fill=MidnightBlue, draw=white] coordinates {(R1--2,5) (R3,2) (Total,7)};
-\addplot+[fill=AccentAmber, draw=white] coordinates {(R1--2,7) (R3,3) (Total,10)};
-\addplot+[fill=AccentRed!80, draw=white] coordinates {(R1--2,14) (R3,26) (Total,40)};
-\legend{strongest: Confluence, strongest: Recovery, strongest: Liveness, outside the model}
+\addplot+[fill=AccentGreen, draw=white] coordinates {(R1--2,2) (R3,7) (Total,9)};
+\addplot+[fill=MidnightBlue, draw=white] coordinates {(R1--2,3) (R3,1) (Total,4)};
+\addplot+[fill=AccentAmber, draw=white] coordinates {(R1--2,7) (R3,4) (Total,11)};
+\addplot+[fill=AccentRed!80, draw=white] coordinates {(R1--2,14) (R3,27) (Total,41)};
+\legend{Confluence, Liveness + Recovery, Liveness, outside the model}
 \node[font=\scriptsize\bfseries] at (axis cs:R1--2,30) {26};
-\node[font=\scriptsize\bfseries] at (axis cs:R3,41) {37};
-\node[font=\scriptsize\bfseries] at (axis cs:Total,67) {63};
+\node[font=\scriptsize\bfseries] at (axis cs:R3,43) {39};
+\node[font=\scriptsize\bfseries] at (axis cs:Total,69) {65};
 \end{axis}
 
 \begin{axis}[
@@ -476,18 +476,18 @@ Before filing our second batch of issues upstream (Section~\ref{sec:issues}) we 
   axis x line*=bottom, axis y line*=left,
   legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none,column sep=5pt},
   title style={font=\small\bfseries,yshift=28pt},
-  title={(b) Upstream issues (as of Dec 9)},
+  title={(b) Upstream issues (as of Dec 18)},
 ]
-\addplot+[fill=AccentGreen, draw=white] coordinates {(W1,8) (W2,13) (All,21)};
+\addplot+[fill=AccentGreen, draw=white] coordinates {(W1,8) (W2,16) (All,24)};
 \addplot+[fill=SlateGray!55, draw=white] coordinates {(W1,0) (W2,6) (All,6)};
-\addplot+[fill=AccentAmber, draw=white] coordinates {(W1,1) (W2,4) (All,5)};
-\legend{Fixed \& closed, Not planned / bot, Open (no reply)}
+\addplot+[fill=AccentAmber, draw=white] coordinates {(W1,1) (W2,1) (All,2)};
+\legend{Resolved \& closed, Not planned / bot, Open (no reply)}
 \node[font=\scriptsize\bfseries] at (axis cs:W1,11.5) {8/9};
-\node[font=\scriptsize\bfseries] at (axis cs:W2,25.5) {13/23};
-\node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {21/32};
+\node[font=\scriptsize\bfseries] at (axis cs:W2,25.5) {16/23};
+\node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {24/32};
 \end{axis}
 \end{tikzpicture}
-\caption{(a)~For each of the 63 audited packages, the strongest property whose plugin-side conditions it satisfies, or ``outside the model''. This measures how well the model fits the ecosystem. (b)~Outcome of the 32 issues filed on 22 repositories as of December~9, 2026.}
+\caption{(a)~For each of the 65 audited packages (2026-12-17 re-audit), the strongest set of properties whose plugin-side conditions it satisfies, or ``outside the model''. Round~3+ groups the 37 packages added in round~3 with the 2 added in the re-audit. (b)~Outcome of the 32 issues filed on 22 repositories as of December~18, 2026.}
 \label{fig:overview}
 \end{figure}
 
@@ -528,19 +528,19 @@ Both parts of the prediction held: the route leaks in seven plugins share one ca
 \section{Upstream Issues and Maintainer Feedback}
 \label{sec:issues}
 
-We filed \textbf{32 issues on 22 plugin repositories} in two batches (9 on November~26--28, 23 on December~6); 25 had been reproduced on a real host and 7 came from reading source. Each report described a concrete problem a user could run into, gave steps to reproduce it, and avoided the vocabulary of the formal model. We left out style issues and purely design-level departures from the model. Before the second batch we re-checked every candidate against the latest release and default branch, and dropped those already fixed, duplicated, or refuted. As of December~9, 2026, \textbf{21 are fixed and closed}, 6 were closed without a fix, and 5 have had no reply (Table~\ref{tab:feedback}; full list in Appendix~\ref{app:issues}). Four of the six issues closed without a fix were closed by a bot, because we had not used the repository's issue form. Two issues on Cordis itself concern runtime behavior the model makes assumptions about: \href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (a race in asynchronous effect cleanup, filed by someone else) was closed on December~6, and \href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (re-plugging a provider while it is unloading) is still open.
+We filed \textbf{32 issues on 22 plugin repositories} in two batches (9 on November~26--28, 23 on December~6); 25 had been reproduced on a real host and 7 came from reading source. Each report described a concrete problem a user could run into, gave steps to reproduce it, and avoided the vocabulary of the formal model. We left out style issues and purely design-level departures from the model. Before the second batch we re-checked every candidate against the latest release and default branch, and dropped those already fixed, duplicated, or refuted. As of December~18, 2026, \textbf{24 are resolved and closed} (23 fixed by code changes, plus one cross-linked issue closed after the counterpart package renamed its conflicting entry id), 6 were closed without a fix, and 2 have had no reply (Table~\ref{tab:feedback}; full list in Appendix~\ref{app:issues}). Four of the six issues closed without a fix were closed by a bot, because we had not used the repository's issue form. Two issues on Cordis itself concern runtime behavior the model makes assumptions about: \href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (a race in asynchronous effect cleanup, filed by someone else) was closed on December~6, and \href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (re-plugging a provider while it is unloading) is still open.
 
 \begin{table}[t]
 \centering\small
-\caption{Outcome of the 32 issues filed on 22 plugin repositories, as of December~9, 2026.}
+\caption{Outcome of the 32 issues filed on 22 plugin repositories, as of December~18, 2026.}
 \label{tab:feedback}
 \begin{tabularx}{0.88\textwidth}{@{}Lrrr@{}}
 \toprule
 Outcome & Batch 1 (Nov 26--28) & Batch 2 (Dec 6) & Combined \\
 \midrule
-Fixed and closed & 8 & 13 & 21 \\
+Resolved and closed (23 fixed directly, 1 via counterpart rename) & 8 & 16 & 24 \\
 Closed without a fix (\code{not\_planned}, 4 of them by a bot) & 0 & 6 & 6 \\
-Open, no reply & 1 & 4 & 5 \\
+Open, no reply & 1 & 1 & 2 \\
 \midrule
 \textbf{Total filed} & \textbf{9} & \textbf{23} & \textbf{32} \\
 \bottomrule
@@ -557,11 +557,11 @@ Maintainers usually fixed the problem as suggested, often with a regression test
 \section{Discussion: Closing the Gap}
 \label{sec:discussion}
 
-The properties Cordis was designed for hold in the model; real deployments are far from them. Of the 26 most popular plugins, 15 have at least one reproducible defect, and 40 of 63 audited packages are outside what the model covers. Most defects come from three ordinary idioms, and a plain install-and-dispose test misses most of them. The 22 defects point to three places where the gap can be narrowed, listed by how many of the defects each would remove.
+The properties Cordis was designed for hold in the model; real deployments are far from them. Of the 26 most popular plugins, 15 have at least one reproducible defect, and 41 of 65 audited packages are outside what the model covers. Most defects come from three ordinary idioms, and a plain install-and-dispose test misses most of them. The 22 defects point to three places where the gap can be narrowed, listed by how many of the defects each would remove.
 
 \begin{enumerate}[leftmargin=1.5em]
   \item \textbf{The dsh host.} Making \code{webServer} record its cleanup functions on the caller's fiber removes 8 of the 22 defects, every route leak, without modifying any plugin (Section~\ref{sec:hostchange}). It covers plugins not yet written as well, and it removes the most visible consequence, a plugin that cannot be reinstalled. \code{settings.configure} is bare in the same way. The host also has to decide how it handles name conflicts, either with an explicit 409 or with a winner chosen by priority, instead of throwing errors that plugins catch and ignore.
-  \item \textbf{Plugin authors.} The other 14 defects are decisions made inside plugins: process-wide state, services read once at startup, guards against rerunning \code{apply}, and swallowed conflicts. No host change can fix them. Two-thirds of our issues were fixed within a week, usually by small changes, so the discipline is easy to follow once authors know about it. Lint rules and owned wrappers~\cite{cordislint}, together with a checker run in CI, would catch most of these before release.
+  \item \textbf{Plugin authors.} The other 14 defects are decisions made inside plugins: process-wide state, services read once at startup, guards against rerunning \code{apply}, and swallowed conflicts. No host change can fix them. Three-quarters of our issues (24 of 32) were resolved within about a week, usually by small changes, so the discipline is easy to follow once authors know about it. Lint rules and owned wrappers~\cite{cordislint}, together with a checker run in CI, would catch most of these before release.
   \item \textbf{Cordis.} Cordis detects a service-name conflict only when the second provider calls \code{provide} at run time, and it never reports a dependency cycle; the model rejects both when a plugin is inserted. Rejecting them at insertion would turn the \code{dshRemote} pair, and any plugin stuck in \code{PENDING}, into errors the user can see. This covers only one of our defects, but it protects every host built on Cordis, not just dsh.
 \end{enumerate}
 
@@ -579,7 +579,7 @@ Within the Cordis ecosystem, \code{cordis-rocq}~\cite{cordisrocq} also tests the
 Cordis promises that plugins can come and go without leaving a trace, and in the model that promise is a theorem. In the dsh ecosystem today it is not yet true, and much of the gap is structural rather than a matter of careless plugins: a host API that makes the rules easy to break, a runtime that accepts conflicts the model forbids, and a model that leaves out how real hosts behave. Until the host and the runtime change, the guarantees users rely on depend on each plugin author getting cleanup right.
 
 \paragraph{Artifact availability.}
-The checker, all 50 witnesses, the host-change script (\code{checker/real/contrib-host.mjs}), the real-host scenarios (\code{checker/real/}), the 63-package audit (\code{docs/audit/PLUGIN-AUDIT.md}), and the issue ledger (\code{docs/audit/issues/}) are in \code{cordis-rocq}~\cite{cordisrocq}. Witnesses replay with \code{sh check.sh replay witnesses/<name>.json}.
+The checker, all 50 witnesses, the host-change script (\code{checker/real/contrib-host.mjs}), the real-host scenarios (\code{checker/real/}), the 65-package audit (\code{docs/audit/PLUGIN-AUDIT.md}), and the issue ledger (\code{docs/audit/issues/}) are in \code{cordis-rocq}~\cite{cordisrocq}. Witnesses replay with \code{sh check.sh replay witnesses/<name>.json}.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -627,10 +627,10 @@ dsh-mobile-plugin & C & extra fiber after restart (intermittent, stub artifact) 
 \end{longtable}
 }
 
-\section{All 32 Filed Issues (Status as of 2026-12-09)}
+\section{All 32 Filed Issues (Status as of 2026-12-18)}
 \label{app:issues}
 
-Status read with \code{gh} on 2026-12-09 from \code{docs/audit/issues/README.md}. ``Repro'': \ok\ reproduced on an unmodified dsh host before filing; \no\ found by reading source only. Fix summaries come from maintainer replies, closing commits, or PR descriptions.
+Status read with \code{gh} on 2026-12-18 (building on the ledger in \code{docs/audit/issues/README.md}). ``Repro'': \ok\ reproduced on an unmodified dsh host before filing; \no\ found by reading source only. Fix summaries come from maintainer replies, closing commits, or PR descriptions.
 
 {\footnotesize
 \begin{longtable}{@{}p{3.9cm}cc p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}@{}}
@@ -653,8 +653,8 @@ Issue & Batch & Repro & State & Maintainer response / outcome \\
 \href{https://github.com/dsh-market/dsh-market/issues/1364}{dsh-market\#1364} & 2 & \ok & fixed 12-06 & PR \#1365: preamble init unified in \code{releasePreamble()} \\
 \href{https://github.com/elysia395/dsh-wallpaper-engine/issues/507}{dsh-wallpaper-engine\#507} & 2 & \ok & fixed 12-06 & PR \#510: diagnostics moved under plugin's own path; no comment \\
 \href{https://github.com/mario841859784/dsh-onebot/issues/72}{dsh-onebot\#72} & 2 & \ok & fixed 12-06 & commit \code{2e5c0e6}: sync guard throws in \code{apply}; no comment \\
-\href{https://github.com/shaobeichen/dsh-pocket/issues/254}{dsh-pocket\#254} & 2 & \no & fixed 12-06 & commit \code{5e5c6d8}: \code{disposed} fence as suggested; unreleased \\
-\href{https://github.com/shaobeichen/dsh-pocket/issues/255}{dsh-pocket\#255} & 2 & \no & fixed 12-06 & commit \code{5e5c6d8}: narrower than suggested, restored on unload \\
+\href{https://github.com/shaobeichen/dsh-pocket/issues/254}{dsh-pocket\#254} & 2 & \no & fixed 12-06 & v2.13.3 (\code{5e5c6d8}): \code{disposed} fence as suggested \\
+\href{https://github.com/shaobeichen/dsh-pocket/issues/255}{dsh-pocket\#255} & 2 & \no & fixed 12-06 & v2.13.3 (\code{5e5c6d8}): narrower than suggested, restored on unload \\
 \href{https://github.com/MichengAI/dsh-skills-manager/issues/106}{dsh-skills-manager\#106} & 2 & \no & fixed 12-07 & 1.5.8: lifecycle wired to \code{AbortController} for Git child processes \\
 \href{https://github.com/Han-1413141/dsh-cost-meter/issues/643}{dsh-cost-meter\#643} & 2 & \no & fixed 12-07 & PR \#646 (v1.9.105): releases provider-fiber effects on unload; no comment \\
 \href{https://github.com/drscrewdriver/dsh-prime-memory/issues/65}{dsh-prime-memory\#65} & 2 & \no & fixed 12-07 & PR \#69: cleanup recorded at each creation site \\
@@ -663,6 +663,9 @@ Issue & Batch & Repro & State & Maintainer response / outcome \\
 \href{https://github.com/shanliuling/dsh-image-gen/issues/191}{dsh-image-gen\#191} & 2 & \ok & fixed 12-07 & PR \#193: abort signal stops OAuth loopback server on disable \\
 \href{https://github.com/DDDMUC/dsh-free-search/issues/194}{dsh-free-search\#194} & 2 & \ok & fixed 12-08 & 1.0.0 fixed 2 of 3 items; declined renaming \code{ddg} (we agreed) \\
 \href{https://github.com/liustack/modlens/issues/136}{modlens\#136} & 2 & \ok & fixed 12-08 & 3.28.0: routes via \code{ctx.effect}; maintainer re-tested on 0.2.2-rc.5 \\
+\href{https://github.com/flymysql/dsh-remote/issues/386}{dsh-remote\#386} & 2 & \ok & fixed 12-09 & PR \#391: \code{skills} provider via \code{ctx.inject} child fiber; lifecycle tests \\
+\href{https://github.com/lhuans/dsh-genui/issues/32}{lhuans/dsh-genui\#32} & 2 & \ok & fixed 12-11 & PR \#34 (0.3.5): loader entry id renamed to \code{dsh-genui} \\
+\href{https://github.com/omdsh-dev/dsh-genui/issues/490}{omdsh-dev/dsh-genui\#490} & 2 & \ok & resolved 12-14 & kept \code{id: genui} after \code{dsh-genui} 0.3.5 renamed; re-tested both orders on 0.2.2-rc.5 \\
 \href{https://github.com/bowenliang123/dsh-context/issues/291}{dsh-context\#291} & 2 & \ok & not planned 12-07 & trigger requires squatting; asked for non-squatting repro \\
 \href{https://github.com/PC2005-cloud/dsh-pet/issues/457}{dsh-pet\#457} & 2 & \no & not planned 12-07 & closed without comment \\
 \href{https://github.com/zhu1090093659/dsh-web/issues/2113}{dsh-web\#2113} & 2 & \ok & not planned 12-06 & bot: issue form not used (\code{task-board-team}) \\
@@ -670,9 +673,6 @@ Issue & Batch & Repro & State & Maintainer response / outcome \\
 \href{https://github.com/zhu1090093659/dsh-web/issues/2115}{dsh-web\#2115} & 2 & \ok & not planned 12-06 & bot: issue form not used (\code{dsh-agents}) \\
 \href{https://github.com/zhu1090093659/dsh-web/issues/2116}{dsh-web\#2116} & 2 & \ok & not planned 12-06 & bot: issue form not used (\code{session-archive}) \\
 \href{https://github.com/Anionex/dsh-vision-toolkit/issues/208}{dsh-vision-toolkit\#208} & 2 & \ok & open & no reply \\
-\href{https://github.com/flymysql/dsh-remote/issues/386}{dsh-remote\#386} & 2 & \ok & open & no reply \\
-\href{https://github.com/lhuans/dsh-genui/issues/32}{lhuans/dsh-genui\#32} & 2 & \ok & open & no reply (cross-linked with \#490) \\
-\href{https://github.com/omdsh-dev/dsh-genui/issues/490}{omdsh-dev/dsh-genui\#490} & 2 & \ok & open & no reply (cross-linked with \#32) \\
 \end{longtable}
 }
 
