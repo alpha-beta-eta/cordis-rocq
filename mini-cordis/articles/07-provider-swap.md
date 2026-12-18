@@ -26,11 +26,7 @@ await app.settle()
 registryA.names() // [ 'run_tests' ]
 ```
 
-现在调用 `await a.dispose()`。provider A 的 `provide` effect 被撤销，`tools` 从环境里消失。runtime 通知所有依赖 `tools` 的 fiber。consumer 发现自己原来的依赖不可用了：
-
-- 它的清理逻辑执行，`run_tests` 从 `registryA` 中注销；
-- fiber 进入 `waiting` 状态，但没有被销毁；
-- 它没有向 `registryB` 注册任何东西。
+现在调用 `await a.dispose()`。provider A 的 `provide` effect 被撤销，`tools` 从环境里消失，runtime 通知所有依赖 `tools` 的 fiber。consumer 的清理逻辑执行，`run_tests` 从 `registryA` 中注销；fiber 进入 `waiting` 状态，但没有被销毁，也没有向 `registryB` 注册任何东西。
 
 接着安装 provider B：
 

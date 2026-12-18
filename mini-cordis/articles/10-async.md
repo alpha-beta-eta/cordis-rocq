@@ -32,11 +32,7 @@ slowCtx.state // 'active'
 
 异步带来了一个新问题：在等待期间，插件依赖的 provider 可能被卸载。
 
-例如 `slow` 正在等待 15 毫秒，第 5 毫秒时 provider A 被卸载。A 的 `provide` disposer 通知 `slow`，`slow` 还在 `loading`。`deactivate()` 做三件事：
-
-- 把 fiber 的 activation 编号加一，并把 `stale` 标成 `true`；
-- 撤走这个 fiber 自己提供的 service（如果有）；
-- 等当前正在进行的 `#finishAsync()` 结束，再做清理。
+例如 `slow` 正在等待 15 毫秒，第 5 毫秒时 provider A 被卸载。A 的 `provide` disposer 通知 `slow`，`slow` 还在 `loading`。`deactivate()` 把 fiber 的 activation 编号加一，把 `stale` 标成 `true`，撤走这个 fiber 自己提供的 service（如果有），然后等当前正在进行的 `#finishAsync()` 结束，再做清理。
 
 等 `delay(15)` 返回时，`slow` 的代码继续执行，第一件事是调用 `ctx.get('tools')` 或 `ctx.effect()`。`ctx.effect()` 在 `#assertCanEffect()` 里发现 `stale`，抛出内部的 `CANCELLED`。异步 `apply` 被这个异常中断，`#finishAsync()` 发现 activation 编号已经变了，不再把 fiber 标成 `active`，也不记录为失败，而是让它停在 `waiting`。
 
@@ -46,11 +42,7 @@ slowCtx.state // 'active'
 
 ## 测试
 
-`test/10-async.test.ts` 检查：
-
-- 异步插件加载完成后进入 `active`，卸载时能撤销注册；
-- 加载途中 provider 卸载，旧加载不会完成注册；新 provider 就绪后重新加载，只注册一次；
-- 异步插件抛错时回滚并进入 `failed`。
+`test/10-async.test.ts` 检查三件事：异步插件加载完成后进入 `active`，卸载时能撤销注册；加载途中 provider 卸载，旧加载不会完成注册，新 provider 就绪后重新加载，只注册一次；异步插件抛错时回滚并进入 `failed`。
 
 运行：
 
@@ -60,9 +52,7 @@ nix shell nixpkgs#nodejs_22 -c node --test test/10-async.test.ts
 
 ## 实现范围
 
-- **等待中的 Promise 会运行到结束。** `delay(15)` 的定时器照常走完，runtime 在 Promise 结束后丢弃过期结果。
-- **await 之前的修改。** 插件在 `await` 前对全局状态的修改只有在经过 `ctx.effect()` 时才进入恢复记录。
-- **mini-cordis 的 `ctx.effect()` 支持同步函数和 generator。** 真实 Cordis 的 effect 还支持 Promise 和异步迭代器；mini-cordis 把异步操作放在 `apply` 的 `await` 中完成。
+等待中的 Promise 会运行到结束：`delay(15)` 的定时器照常走完，runtime 在 Promise 结束后丢弃过期结果。插件在 `await` 前对全局状态的修改只有在经过 `ctx.effect()` 时才进入恢复记录。mini-cordis 的 `ctx.effect()` 支持同步函数和 generator；真实 Cordis 的 effect 还支持 Promise 和异步迭代器，mini-cordis 把异步操作放在 `apply` 的 `await` 中完成。
 
 ## 练习
 

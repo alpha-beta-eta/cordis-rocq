@@ -46,10 +46,7 @@ install((ctx) => {
 
 ## 测试看到什么
 
-`test/02-order.test.ts` 里有两个测试：
-
-- 两个普通 effect 依次登记，卸载时的日志是 `undo-second`、`undo-first`；
-- 插件先 `start()` 再 `onTestFinished()`，卸载日志是 `start`、`subscribe`、`unsubscribe`、`close`，并且 runner 已经停止。
+`test/02-order.test.ts` 里有两个测试。第一个依次登记两个普通 effect，卸载时的日志是 `undo-second`、`undo-first`；第二个先 `start()` 再 `onTestFinished()`，卸载日志是 `start`、`subscribe`、`unsubscribe`、`close`，并且 runner 已经停止。
 
 运行：
 

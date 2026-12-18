@@ -35,19 +35,11 @@ return chainTasks(tasks)
 
 这样外层插件退出时，先撤销所有子 fiber 的注册，再断开连接。
 
-`test/11-child-fiber.test.ts` 验证：
-
-- 初始安装：连接建立一次，子 fiber 向 registry A 注册 `run_tests`；
-- 卸载 provider A：只有子 fiber 撤销注册，连接计数仍为 1；
-- 安装 provider B：子 fiber 重新注册到 B，连接没有重建；
-- 退出外层插件：子 fiber 先撤销 B 中的注册，再断开连接。
+`test/11-child-fiber.test.ts` 按这一过程检查：初始安装时连接建立一次，子 fiber 向 registry A 注册 `run_tests`；卸载 provider A 时只有子 fiber 撤销注册，连接计数仍为 1；安装 provider B 后子 fiber 重新注册到 B，连接没有重建；退出外层插件时，子 fiber 先撤销 B 中的注册，再断开连接。
 
 ## 拆分的依据
 
-把哪些逻辑放在同一个 fiber，取决于这些逻辑的启停是否总是一起发生：
-
-- 一起启动、一起停止的 effect 留在同一层；
-- 需要随其他 service 独立重载的部分放到子 fiber。
+把哪些逻辑放在同一个 fiber，取决于这些逻辑的启停是否总是一起发生。一起启动、一起停止的 effect 留在同一层；需要随其他 service 独立重载的部分放到子 fiber。
 
 这就是 fiber 粒度问题：子 fiber 和顶层插件都是带依赖的 fiber，区别在于父节点是创建它的 fiber。
 

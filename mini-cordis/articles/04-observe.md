@@ -28,10 +28,7 @@ const after = { tools: tools.names(), state: second.state }
 
 `test/04-observe.test.ts` 第一个测试就是这件事。
 
-第二个测试比较两个不同的系统：
-
-- 系统甲先装 provider A 和 consumer，卸掉 A，再装 provider B；
-- 系统乙一开始就只装 provider B 和 consumer。
+第二个测试比较两个不同的系统：系统甲先装 provider A 和 consumer，卸掉 A，再装 provider B；系统乙一开始就只装 provider B 和 consumer。
 
 两个系统的注册表对象、创建过程、经历的事件都不同，但它们稳定后对外表现相同：旧注册表为空，新注册表里只有 `run_tests`，consumer 处于 `active`。这就是后面会反复用到的比较方法。
 

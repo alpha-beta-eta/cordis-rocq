@@ -119,12 +119,7 @@ export class Context {
 
 ## 运行测试
 
-`mini-cordis/test/01-effect.test.ts` 用 Node 自带的测试运行器检查了四个行为：
-
-- 插件加载后 `run_tests` 在表里，`ctx.dispose()` 之后不在；
-- 插件手动调用 `ctx.effect()` 返回的 disposer 后，卸载不会再次执行它；
-- `ctx.dispose()` 可以调用多次；
-- 已经卸载的 context 调用 `effect()` 会抛出错误。
+`mini-cordis/test/01-effect.test.ts` 用 Node 自带的测试运行器检查了四个行为：插件加载后 `run_tests` 在表里，`ctx.dispose()` 之后不在；插件手动调用 `ctx.effect()` 返回的 disposer 后，卸载不会再次执行它；`ctx.dispose()` 可以调用多次；已经卸载的 context 调用 `effect()` 会抛出错误。
 
 在 `mini-cordis/` 目录下运行：
 
@@ -136,10 +131,13 @@ nix shell nixpkgs#nodejs_22 -c node --test test/01-effect.test.ts
 
 ## 后续章节
 
-- **多个 effect 的顺序。** 见上面 `dispose()` 的说明。如果 effect A 创建了 effect B 依赖的东西，按登记顺序先撤 A 再撤 B，B 的清理就可能访问到已经不存在的对象。
-- **初始化中途失败。** 如果 `execute()` 已经改了一部分状态，然后在返回 disposer 之前抛错，当前实现没有记录可撤销的东西，已经做的修改会留在那里。
-- **disposer 对应的对象。** runtime 调用你交出的函数；闭包捕获的对象由插件作者负责。绕过 `ctx.effect()` 直接改共享状态的改动，恢复记录里没有它。
-- **generator 和异步 effect。** 同步 generator 在第 3 章加入，异步加载在第 10 章讨论；真实 Cordis 的 effect 支持函数、generator、Promise 和异步迭代器。
+多个 effect 的顺序留到第 2 章。如果 effect A 创建了 effect B 依赖的东西，按登记顺序先撤 A 再撤 B，B 的清理就可能访问到已经不存在的对象。
+
+初始化中途失败是第 3 章的内容：如果 `execute()` 已经改了一部分状态，然后在返回 disposer 之前抛错，当前实现没有记录可撤销的东西，已经做的修改会留在那里。
+
+disposer 对应的对象由插件作者负责。runtime 调用你交出的函数，闭包捕获的对象是否正确、有没有绕过 `ctx.effect()` 直接改共享状态，恢复记录都无法反映。
+
+同步 generator 在第 3 章加入，异步加载在第 10 章讨论；真实 Cordis 的 effect 支持函数、generator、Promise 和异步迭代器。
 
 ## 练习
 

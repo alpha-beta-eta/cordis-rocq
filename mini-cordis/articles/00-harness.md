@@ -35,23 +35,13 @@ Tool 描述、结果裁剪、错误反馈和编辑接口都属于 harness 的设
 
 重启整个 harness 会结束当前任务，丢失尚未持久化的执行状态；Session 能恢复，也接不上正在进行的执行。直接替换实现会留下旧引用、旧注册，依赖这个 tool 的插件不知道该向谁重新注册。
 
-这里出现的问题是 **dynamic composition**：
-
-- 哪些 component 依赖待卸载的 component；
-- 哪些修改需要撤销；
-- 新实现就绪后，哪些 component 需要重新加载；
-- 多个 component 交错装卸时，最终状态由什么决定。
+这里出现的问题是 **dynamic composition**：需要找出哪些 component 依赖待卸载的 component，撤销它留下的修改，确定新实现就绪后哪些 component 需要重新加载，并回答多个 component 交错装卸时最终状态由什么决定。
 
 [DeepSeek Harness（dsh）](https://github.com/deepseek-ai/deepseek-harness) 和它使用的 Cordis 运行时就是为解决这类问题设计的。dsh 把模型适配器、tool registry、会话日志和 agent loop 都做成可替换的 plugin。替换一个 tool provider 时，受影响的 plugin 卸载、清理并重新加载，正在运行的 session 和任务继续。
 
 ## Cordis 处理什么问题
 
-普通的依赖注入框架通常解决启动时的装配：对象创建出来，依赖传进去，应用开始运行。运行中要更换一个提供者时，还需要额外的信息：
-
-- 每个 plugin 做过哪些修改，怎样逐项撤销；
-- 每个 plugin 声明了哪些依赖，依赖变化时谁需要停用；
-- 提供者的旧实例和新实例分别是谁，使用方手中的引用何时切换；
-- 使用方清理时是否还能访问原来的资源，提供者何时才能关闭资源。
+普通的依赖注入框架通常解决启动时的装配：对象创建出来，依赖传进去，应用开始运行。运行中要更换一个提供者时，还需要知道每个 plugin 做过哪些修改以及怎样逐项撤销，每个 plugin 声明了哪些依赖以及依赖变化时谁需要停用。提供者的旧实例和新实例分别是谁、使用方手中的引用何时切换，也必须由运行时记录；清理阶段还要决定使用方是否仍能访问原来的资源，以及提供者何时才能关闭资源。
 
 Cordis 用 **fiber** 追踪每个 component 实例的生命周期，用 **effect** 记录可撤销的修改，用 **service** 和 `inject` 声明彼此依赖。`ctx.effect()` 返回 disposer；清理时 disposer 按逆序执行；依赖缺失时 fiber 停在等待状态，提供者更换后重新激活。
 
@@ -69,11 +59,9 @@ Session 是一份仅追加的事件日志。模型请求和 tool 结果作为事
 
 Harness 的设计空间里有多条路。dsh 选择进程内动态组合，与它的运行方式和历史有关，其他 harness 采用的边界同样能解决它们面对的问题。
 
-- **任务与进程的对应关系不同。** 一次性或短任务可以在每次启动时加载固定 tool；更新在下一个任务生效，结束旧进程就能清理干净。进程内替换只在 session 和任务需要跨更新继续运行时才显得必要。
-- **扩展放在进程边界外。** 独立进程的 MCP server、CLI 工具、技能文件或远程服务把扩展与 harness 隔离。它们的注册在启动或任务边界刷新，代价是 tool 与 harness 共享状态的粒度更粗。
-- **运行时要承担生命周期的复杂度。** 进程内热替换要求每个修改都提供正确的逆，使用方声明依赖，runtime 保存提交视图、处理等待、取消和退出顺序。普通 agent loop 没有这些机制，临时实现很容易留下旧引用或半截状态。
-- **安全与版本成本更高。** 动态加载第三方 plugin 增加了信任边界、权限检查和接口兼容问题。dsh 当前版本仍是 Developer Preview，[SAFETY.md](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/SAFETY.zh.md) 说明尚未经过安全审计。
-- **架构起点不同。** dsh 建立在 Cordis 的插件框架上，从一开始就把 component 边界放进 session、tools、loop 和界面；在已经成型的单体 harness 上后补这些边界，需要改动大量共享状态和启动流程。
+一次性或短任务可以在每次启动时加载固定 tool，更新在下一个任务生效，结束旧进程就能清理干净；进程内替换只在 session 和任务需要跨更新继续运行时才显得必要。独立进程的 MCP server、CLI 工具、技能文件或远程服务把扩展与 harness 隔离，它们的注册在启动或任务边界刷新，代价是 tool 与 harness 共享状态的粒度更粗。普通 agent loop 通常不需要声明依赖、保存提交视图、处理等待、取消和退出顺序；临时在进程内实现这些机制，容易留下旧引用或半截状态。动态加载第三方 plugin 还增加了信任边界、权限检查和接口兼容问题，dsh 当前版本仍是 Developer Preview，[SAFETY.md](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/SAFETY.zh.md) 说明尚未经过安全审计。
+
+dsh 的起点也在影响选择：它建立在 Cordis 的插件框架上，从一开始就把 component 边界放进 session、tools、loop 和界面；在已经成型的单体 harness 上后补这些边界，需要改动大量共享状态和启动流程。
 
 这些选择服务于长期运行的交互式 agent、多个可替换 provider 和插件生态；如果系统的主要目标是每次任务重启、使用固定工具集或强隔离扩展，按进程重启或进程间扩展更容易维护。理解这些取舍之后，再来看 Cordis 的每个机制，会更容易判断它适合放在哪里。
 

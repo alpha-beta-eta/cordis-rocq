@@ -4,11 +4,7 @@
 
 ## 三个互相依赖的插件
 
-`test/09-convergence.test.ts` 准备三个插件：
-
-1. 第一个创建工具表，登记 `run_tests`，然后提供 `tools`；
-2. 第二个声明 `inject: ['tools']`，读出工具表，再提供 `api`；
-3. 第三个声明 `inject: ['api']`，从 `api` 里取出工具表，再登记 `list_files`。
+`test/09-convergence.test.ts` 准备三个插件。第一个创建工具表，登记 `run_tests`，然后提供 `tools`；第二个声明 `inject: ['tools']`，读出工具表，再提供 `api`；第三个声明 `inject: ['api']`，从 `api` 里取出工具表，再登记 `list_files`。
 
 它们的依赖关系形成一条线：
 
@@ -30,11 +26,7 @@ observations.push({
 
 ## quiet 状态
 
-比较发生在 `settle()` 之后。此时：
-
-- 没有正在进行的加载；
-- 没有正在进行的清理；
-- 每个 fiber 都停在稳定的 `active`、`waiting` 或 `failed` 等状态。
+比较发生在 `settle()` 之后。此时没有正在进行的加载或清理，每个 fiber 都停在稳定的 `active`、`waiting` 或 `failed` 等状态。
 
 这种稳定状态叫 **quiet**。在 quiet 状态比较时，插件经历的具体路径不影响结果。用形式模型的话说，从相同初始状态和相同编排输入出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence；这是 **confluence** 的结论。完整的定理前提包括完整声明依赖、无环、共享状态只经 context 修改、disposer 正确等。
 
@@ -42,10 +34,7 @@ observations.push({
 
 ## 这两个机制在这里配合
 
-- `committed` 视图让 consumer 知道当前该用哪个 provider；
-- `waiting` 让依赖未到的插件先等待，provider 就绪时 runtime 自动重新安排。
-
-这两个机制合在一起，把“按什么顺序装”从用户的问题里拿掉了。用户声明哪些插件在场，申请书里需要哪些 service，runtime 自己追上一个稳定状态。
+`committed` 视图让 consumer 知道当前该用哪个 provider，`waiting` 让依赖未到的插件先等待，provider 就绪时 runtime 自动重新安排。两个机制合在一起，把“按什么顺序装”从用户的问题里拿掉了。用户声明哪些插件在场，申请书里需要哪些 service，runtime 自己追上一个稳定状态。
 
 ## 挑战
 

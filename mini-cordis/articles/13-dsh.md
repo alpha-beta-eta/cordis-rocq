@@ -4,23 +4,9 @@
 
 ## 一个小型 harness
 
-`test/13-dsh.test.ts` 里有三个东西：
+`test/13-dsh.test.ts` 里有三个东西：`session` 插件维持会话并持有长期状态；`provider` 插件创建 `ToolRegistry`，用 `ctx.provide('tools', registry)` 提供它；`testRunnerPlugin` 声明 `inject: ['tools']`，向当前 registry 注册 `run_tests`。
 
-- `session` 插件：维持会话，持有长期状态；
-- `provider` 插件：创建 `ToolRegistry`，用 `ctx.provide('tools', registry)` 提供它；
-- `testRunnerPlugin`：声明 `inject: ['tools']`，向当前 registry 注册 `run_tests`。
-
-运行过程：
-
-1. 启动 session；
-2. 启动 provider A；
-3. 启动 testRunner，它向 registry A 注册 `run_tests`；
-4. 通过 registry A 调用 `run_tests`，返回 `all tests passed`；
-5. 卸载 provider A，旧的 `run_tests` 被注销；
-6. 启动 provider B；
-7. testRunner 重新激活，向 registry B 注册 `run_tests`；
-8. 会话仍然处于 `active`，消息内容没有变化；
-9. 通过 registry B 再次调用 `run_tests`。
+运行时先启动 session，再启动 provider A，然后启动 testRunner，由它向 registry A 注册 `run_tests`。通过 registry A 调用 `run_tests` 返回 `all tests passed` 后，卸载 provider A，旧的 `run_tests` 被注销；接着启动 provider B，testRunner 重新激活并向 registry B 注册 `run_tests`。会话保持 `active`，消息内容没有变化，通过 registry B 再次调用 `run_tests` 得到同样结果。
 
 日志里可以看到 `session:start` 只出现一次，`session:end` 只在最后整体退出时出现；`test-runner:register` 和 `test-runner:unregister` 各出现两次。
 
@@ -32,17 +18,7 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 
 ## 这个系列留下了什么
 
-mini-cordis 最终实现的核心机制可以列成一张表：
-
-| 机制 | 对应的保证 |
-|---|---|
-| `ctx.effect` 返回 disposer | 修改能被撤销 |
-| 逆序清理、generator 逐步 yield | 依赖顺序正确，失败能回滚 |
-| `provide` / `inject` 与等待 | 插件只声明依赖，由 runtime 安排加载 |
-| `committed` 视图与重新激活 | provider 更换后 consumer 自动跟上 |
-| 先撤服务再清理 | 使用者在 provider 关闭前完成清理 |
-| 子 fiber | 长期状态与短生命周期注册分开 |
-| 异步 activation 编号 | 加载过程中的环境变化不会污染结果 |
+mini-cordis 最终实现的核心机制各自对应一项保证：`ctx.effect` 返回 disposer，使修改能被撤销；逆序清理和 generator 逐步 yield 保证依赖顺序正确、失败能回滚；`provide` / `inject` 与等待让插件只声明依赖，由 runtime 安排加载；`committed` 视图与重新激活让 provider 更换后 consumer 自动跟上；先撤服务再清理让使用者在 provider 关闭前完成清理；子 fiber 把长期状态与短生命周期注册分开；异步 activation 编号让加载过程中的环境变化不污染结果。
 
 形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理。继续深入可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现里的配置、隔离、异步和错误处理。
 

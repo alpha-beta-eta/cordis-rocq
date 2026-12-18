@@ -4,10 +4,7 @@
 
 ## 提供和使用
 
-`Context` 现在有两个新方法：
-
-- `ctx.provide(name, value)`：把一个有名字的值放进共享环境，返回撤销它的 disposer；
-- `inject: ['name']` 或 `ctx.inject(['name'], callback)`：声明依赖，等依赖可用时才执行插件。
+`ctx.provide(name, value)` 把一个有名字的值放进共享环境，返回撤销它的 disposer。插件用 `inject: ['name']` 或 `ctx.inject(['name'], callback)` 声明依赖，等依赖可用时才执行。
 
 一个提供 `tools` 的插件：
 

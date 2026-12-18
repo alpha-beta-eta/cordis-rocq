@@ -58,13 +58,7 @@ ctx.effect(() => {
 
 ## 实现范围
 
-mini-cordis 的其余范围：
-
-- `ctx.effect()` 接收同步函数与同步 generator；
-- 服务按字符串 key 绑定，插件通过数组 `inject` 声明依赖；
-- 提供冲突在执行 `ctx.provide()` 时检查；
-- `committed` 视图按 service key 记录 provider id；
-- 配置更新、隔离作用域和接口版本校验由真实 Cordis 提供。
+mini-cordis 的其余范围包括：`ctx.effect()` 接收同步函数与同步 generator；服务按字符串 key 绑定，插件通过数组 `inject` 声明依赖；提供冲突在执行 `ctx.provide()` 时检查；`committed` 视图按 service key 记录 provider id。配置更新、隔离作用域和接口版本校验由真实 Cordis 提供。
 
 这些条件构成 dynamic composition 的适用条件：遵守它们时，撤销和重新加载按预期工作；约定之外的副作用由作者处理。
 
