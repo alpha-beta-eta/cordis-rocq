@@ -1,5 +1,5 @@
 (** * Event delivery, E6: order and the subscription boundary
-    (docs/EVENTS.md, P3)
+    (docs/PROPERTIES.md, P3)
 
     Two questions the P3 draft left open (research/reports, 2.9):
 

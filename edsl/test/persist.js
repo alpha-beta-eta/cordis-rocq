@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/persist.js out/racket/examples.js
-// 持久数据 (docs/PERSIST.md, docs/EDSL.md 第 20 节), 在 rt.js 上:
+// 持久数据 (edsl/PERSIST.md, edsl/EDSL.md 第 20 节), 在 rt.js 上:
 // - 生成的 counter (#:data count、label、tags) 与 counter-view (#:data inherit): 冷启动读默认值;
 // - 写即更新 (R2): 反应里 update-data 记下新数据, 根重启一次, 子孙读到新值;
 // - 校验 (ok): 类型不对的写入丢掉, 根不动; 写回原值什么也不做 (update_revert);

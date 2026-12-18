@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/patient.js
-// 耐心调度 (docs/EDSL.md 16, theories/ReachPatient.v): 只在没有别的生命周期步可走、也没有 fiber 在加载或卸载时才开始加载。
+// 耐心调度 (edsl/EDSL.md 16, theories/ReachPatient.v): 只在没有别的生命周期步可走、也没有 fiber 在加载或卸载时才开始加载。
 // - theories/ReachSpawn.v 的两个反例 twice (一个输入, 加载失败时持有子 fiber) 与 twice_rank (两个输入, 没有失败) 照原样写成
 //   手写插件 (核心键, 同演算): 原来的调度 (eager) 在某些随机次序下让 D 开始两次, 与真实 Cordis 一样 (checker/reach/);
 //   耐心调度在每个次序下 D 至多开始一次 (twice 里一次也不开始: A 加载时它 spawn 的 G、P 只能等着, A 失败就把它们撤走).

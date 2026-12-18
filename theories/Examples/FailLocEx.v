@@ -1,6 +1,6 @@
 (** * F on a set closed under providers, where the global F says nothing
 
-    The table of review I1 (docs/review2/checks/iso/F1.v): component 0
+    The table of review I1 (docs/review/review2/checks/iso/F1.v): component 0
     declares key 0 and never provides it; component 1 fails; component 2
     has no dependency and provides nothing; component 3 provides the key
     it declares, so no rank exists for the whole table, and is never

@@ -61,7 +61,7 @@
 //   pluginConfig 环境端口,只读:得到根插件条目的配置 (Cordis 交给 apply 的 config) 的拷贝。改了配置 Cordis 重启根插件。
 //   liveConfig 环境端口,只读:得到 { current() },载荷在调用期取根插件条目当时的配置 (volatile 字段取出值的拷贝)。
 //              loader 就地提交 volatile 字段时不重挂,current() 读到新值;读它的 fiber 卸载后调用即抛错。
-//              这是载荷在调用期读外部状态,不进程序的分支 (要按配置分支,用外部读取 pluginConfig,docs/EDSL.md 10.45、10.46)
+//              这是载荷在调用期读外部状态,不进程序的分支 (要按配置分支,用外部读取 pluginConfig,edsl/EDSL.md 10.45、10.46)
 //   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
@@ -75,18 +75,18 @@
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。
 //
-// 世界(外部读取 ext,errors/Async.v,docs/EDSL.md 10.20):dsh 宿主给的外部世界只回答两种请求,都是进程环境的事实,
+// 世界(外部读取 ext,errors/Async.v,edsl/EDSL.md 10.20):dsh 宿主给的外部世界只回答两种请求,都是进程环境的事实,
 // 一次运行里不变(运行时另按组件与请求记住回答):
 //   { kind: "display" }          这台机器有没有图形显示:非 Linux 恒为 true,Linux 看 DISPLAY 或 WAYLAND_DISPLAY
 //   { kind: "env", name }        环境变量 name 的值,没有时是 null
 // 别的请求一律拒绝(外部拒绝,加载失败)。require 本模块即装上这个世界。
 //
-// 作用域 agent(交集生命期,EXTENSIONS.md 第 3 节;docs/EDSL.md 10.9):
+// 作用域 agent(交集生命期,EXTENSIONS.md 第 3 节;edsl/EDSL.md 10.9):
 //   作用域实例是 agent/created 载荷里的 agent 对象,它的上下文是 agent.ctx。agent/disposed(载荷的 agent
 //   是同一个对象)即结束。
 //   restrict   put({ deny, allow? } 或 { allow }) → agent.ctx 上的 tools.restrict(filter),限制 agent 能看到的
 //              全局工具;返回的 disposer 收进反应子 fiber 的撤销栈。空的过滤器、未登记的工具名都会抛错。
-//   条目 (I.entry, docs/EDSL.md 10.49):{ preset },agent 当前由哪个预设组合 (字符串,没有时是 null)。取法同 dsh 的预设
+//   条目 (I.entry, edsl/EDSL.md 10.49):{ preset },agent 当前由哪个预设组合 (字符串,没有时是 null)。取法同 dsh 的预设
 //              解析:agentPresets.composedPreset(agent.ctx),其次会话投影 sessionProjections.stateOf(会话, "agentPreset"),
 //              其次会话头的 agentPreset。这两个服务是宿主的基础设施 (同 list 用的 agents),不算程序的依赖;不在即跳过。
 //              会话的 session/event (如 agent-preset/selected) 报告条目可能变了,适配层重新取,变了即重挂子 fiber。
@@ -272,7 +272,7 @@ const scopeLife = {
     ctxOf: (agent) => agent?.ctx,
     alive: (agent) => agent?.ctx !== undefined && agent.ctx.fiber?.uid !== null,
     watch: (ctx, agent, end) => ctx.on("agent/disposed", (p) => { if (p?.agent === agent) end(); }),
-    // each (docs/EDSL.md 10.44): 现有的 agent 由 agents 服务列出 (宿主的基础设施, 不算程序的依赖; 不在即没有),
+    // each (edsl/EDSL.md 10.44): 现有的 agent 由 agents 服务列出 (宿主的基础设施, 不算程序的依赖; 不在即没有),
     // 新的 agent 由 agent/created 报告
     list: (ctx) => ctx.get("agents")?.list?.() ?? [],
     appear: (ctx, cb) => ctx.on("agent/created", (p) => { if (p?.agent) cb(p.agent); }),

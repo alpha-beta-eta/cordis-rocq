@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/config.mjs
-// 运行期会改的配置 (docs/EDSL.md 10.35, 10.44) 经适配层在真实的 Cordis 上: 与 test/config.js 同样的程序与检查,
+// 运行期会改的配置 (edsl/EDSL.md 10.35, 10.44) 经适配层在真实的 Cordis 上: 与 test/config.js 同样的程序与检查,
 // reconfigure 只重载回答变了的组件 (连同依赖它所提供的键的子树), 其余的贡献连对象都不换; 每一项的终态与 rt.js 相同.
 
 import { createRequire } from 'node:module'

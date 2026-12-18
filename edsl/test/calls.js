@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/calls.js out/racket/examples.js
-// 调用期作用域 (原语 calls, docs/EDSL.md 10.13) 在 runtime/rt.js 上: 生成的 runner 插件起真实的短命进程,
+// 调用期作用域 (原语 calls, edsl/EDSL.md 10.13) 在 runtime/rt.js 上: 生成的 runner 插件起真实的短命进程,
 // 外加直接对作用域的检查 (计时器用假时钟). 只在 POSIX 上跑 (check.sh 在 WSL 中).
 
 const path = require("path");

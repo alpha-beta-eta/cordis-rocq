@@ -1,4 +1,4 @@
-// 第三轮审计 (docs/PLUGIN-AUDIT.md "第三轮") 的几条发现, 在真实宿主上复现. 用法: node make-newround.mjs, 写出 scenarios/nr-*.json.
+// 第三轮审计 (docs/audit/PLUGIN-AUDIT.md "第三轮") 的几条发现, 在真实宿主上复现. 用法: node make-newround.mjs, 写出 scenarios/nr-*.json.
 // 跑法见 run-newround.sh. 每个场景只看审计里写的那一处:
 //   nr-residue   modlens 与 dsh-m 丢弃 webServer.register 的返回值: 停用后路由是否还在、旧处理器是否还答, 再启用是否撞名
 //   nr-team      task-board-team 的 globalThis 闸门撤销时不复位: 停用再启用后它的工具与监听器是否回来

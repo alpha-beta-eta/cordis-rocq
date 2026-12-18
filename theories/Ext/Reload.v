@@ -1,4 +1,4 @@
-(** * Reload keeps persistent data, R1, R2 and R4 (docs/RELOAD.md, P4)
+(** * Reload keeps persistent data, R1, R2 and R4 (docs/PROPERTIES.md, P4)
 
     A plugin's persistent data is part of its component name: the table
     is [prog : C0 * D -> Component], and [(c, d)] is component [c] having

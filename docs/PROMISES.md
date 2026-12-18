@@ -5,8 +5,8 @@
 读之前要知道三件事：
 
 1. **这些是对演算的承诺，不是对今天的 Cordis 的承诺。** 演算与 Cordis 的差别见 [DESIGN.md](DESIGN.md) 第 2 节；"Cordis 现在"一栏给出 checker 在真实宿主上找到的反例（[checker/REPORT.md](../checker/REPORT.md)）。精化证明没有做，详见 [ROUTES.md](ROUTES.md) 第 8 条。
-2. **承诺只覆盖守规矩的插件。** 守哪些规矩见 [CONTRACT.md](CONTRACT.md)。用猴补丁、`internal/*` 钩子、`globalThis` 跨实例共享的插件，不在任何一条承诺之内。审计过的 26 个热门插件里，这样的有 14 个（[PLUGIN-AUDIT.md](PLUGIN-AUDIT.md)）。
-3. **"状态"只指宿主管理的状态。** 也就是服务绑定、登记的条目、插件之间共享的服务状态。进程监听器、`globalThis`、子进程、文件、DOM 不在内，除非插件经 EDSL 的 `resource` 原语获取它们（[EDSL.md](EDSL.md) 5.2 节）。
+2. **承诺只覆盖守规矩的插件。** 守哪些规矩见 [CONTRACT.md](CONTRACT.md)。用猴补丁、`internal/*` 钩子、`globalThis` 跨实例共享的插件，不在任何一条承诺之内。审计过的 26 个热门插件里，这样的有 14 个（[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md)）。
+3. **"状态"只指宿主管理的状态。** 也就是服务绑定、登记的条目、插件之间共享的服务状态。进程监听器、`globalThis`、子进程、文件、DOM 不在内，除非插件经 EDSL 的 `resource` 原语获取它们（[EDSL.md](../edsl/EDSL.md) 5.2 节）。
 
 "限定"一栏里的前提名，含义见 [LEDGER.md](LEDGER.md)。
 

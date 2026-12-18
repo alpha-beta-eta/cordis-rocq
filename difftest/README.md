@@ -319,9 +319,9 @@ insert G, emit 1 @G:0
 
 ## rt.js 对拍（2026-11-29）
 
-（2026-11-30）rt.js 默认按键卫生（keys/）运行；这里的对拍对照的是核心演算，所以 `rt/run.mjs` 用 `new Manager({ keys: "core" })`，即原来的语义。（2026-12-17）rt.js 默认改为耐心调度（docs/EDSL.md 第 16 节），`RT_SCHEDULE=eager` 对拍原来的调度；两者走的都是演算的标签，`sh rt/run.sh 3` 两种调度都是 53 240 次全部一致。键卫生模式对照 `keys/theories/Scoped.v`，见下文"rt.js 键卫生对拍"。
+（2026-11-30）rt.js 默认按键卫生（keys/）运行；这里的对拍对照的是核心演算，所以 `rt/run.mjs` 用 `new Manager({ keys: "core" })`，即原来的语义。（2026-12-17）rt.js 默认改为耐心调度（edsl/EDSL.md 第 16 节），`RT_SCHEDULE=eager` 对拍原来的调度；两者走的都是演算的标签，`sh rt/run.sh 3` 两种调度都是 53 240 次全部一致。键卫生模式对照 `keys/theories/Scoped.v`，见下文"rt.js 键卫生对拍"。
 
-EDSL 生成的插件不跑在 Cordis 上，而是跑在手写的垫片 `edsl/runtime/rt.js` 上（[EDSL.md](../docs/EDSL.md)
+EDSL 生成的插件不跑在 Cordis 上，而是跑在手写的垫片 `edsl/runtime/rt.js` 上（[EDSL.md](../edsl/EDSL.md)
 第 2 节）。这一节检查垫片本身：同样的组件库与编排脚本在 rt.js 上运行，轨迹在抽取的演算上重放。
 
 ```sh
@@ -395,7 +395,7 @@ rt.js 只在撤到 provide 那一项时才查守卫，在那之前照样撤销�
 （R1 还解析 A1 的条目，rt 却开始撤 A1）。
 
 **外部读取（2026-11-30）。** `RT_LIB=ext sh rt/run.sh 3` 换用第三个组件库（`rt/gen-ext.mjs`），对拍 rt.js 的外部读取
-（docs/EDSL.md 10.20）与 `errors/theories/Async.v`：
+（edsl/EDSL.md 10.20）与 `errors/theories/Async.v`：
 
 - `ExtractRt.v` 多抽取了扩展程序（`leext e P0 P1`：回答 0 走 `P0`，其他回答走 `P1`）与 `lunfold`。`Async.v` 说按世界展开每个
   `EExt` 就是核心程序，所以回放用的组件表就是用例的世界展开之后的核心表，每个 rt 步仍对一个核心标签；
@@ -412,7 +412,7 @@ rt.js 只在撤到 provide 那一项时才查守卫，在那之前照样撤销�
 
 ## rt.js 键卫生对拍（2026-11-30）
 
-rt.js 默认按键卫生运行（docs/EDSL.md 10.18）。这里把它逐步对照 `keys/theories/Scoped.v` 的扩展步 `kstep`，做法与上一节
+rt.js 默认按键卫生运行（edsl/EDSL.md 10.18）。这里把它逐步对照 `keys/theories/Scoped.v` 的扩展步 `kstep`，做法与上一节
 相同，只是对照物换了：
 
 ```sh
@@ -440,7 +440,7 @@ provide 的事件带完整的键，必须与演算下一条指令的键相同，
 
 **结果。** 起初长度 3 的 62 804 次运行里有 56 次分歧，三组，都是同一处：更好的导出者出现之后，子 fiber 继承来的选择
 已经过时，`Scoped.v` 不让它开始、不让它走（`fresh`），rt.js 却只查继承来的键仍可见，照走。rt.js 改为继承来的选择要等于
-现在选会选出的那个（`resolveGlobal`），之后长度 3 全部一致（长度 4 的结果见 docs/EDSL.md 10.18）。
+现在选会选出的那个（`resolveGlobal`），之后长度 3 全部一致（长度 4 的结果见 edsl/EDSL.md 10.18）。
 
 变异检查（长度 3）：撤掉这处修正 56 次分歧；并列时随便挑一个 848 次；私有依赖取最远的祖先 18 952 次；不查实例 id
 10 576 次；卸载时不等依赖者 4 344 次。
@@ -502,7 +502,7 @@ rt.js 把"继承来的选择过时"当成"不在场"。改为与必需的导出�
 sh contrib/run.sh 20000 1     # 随机多重集个数, 种子
 ```
 
-rt.js 的贡献键推导（docs/EDSL.md 10.19）对照 `Services/Contrib.v` 的 `resolve` 与 `ContribOrder.v` 的 `parties`、`chain`。
+rt.js 的贡献键推导（edsl/EDSL.md 10.19）对照 `Services/Contrib.v` 的 `resolve` 与 `ContribOrder.v` 的 `parties`、`chain`。
 `ExtractContrib.v` 的实例：标记、值是自然数，名字是 `(公开?, 编号)`（`public` 即第一分量），优先级是值的函数，全序是
 `prio_le` 加（标记、名字、值）字典序决胜；抽取到 `contrib/contribcalc.ml`（Windows 的 `coqc -Q theories Cordis difftest/ExtractContrib.v`）。
 `contrib/run.mjs` 抽随机多重集，问 rt.js 每个名字、每个读者标记的 `resolve`（冲突时连同各方的次序）与每个名字的 `chain`；

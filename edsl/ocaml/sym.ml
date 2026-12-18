@@ -10,7 +10,7 @@
      Key.t, 所以不能 provide, 也不能用 read/put; 只能用 read_port (cap 为 read_cap 时) 与 put_port
      (cap 为 'sh put_cap 时, 值是宿主模块的构造子造出的 'sh arg, 字段符合端口的形状). 插件用 ?ports 与
      ?optional_ports 声明它用到的端口, 端口的 'k 与普通键共用 'a / 'o, 所以用到未声明的端口同样是类型错误.
-   - 宿主的作用域 's Scope.t (交集生命期, docs/EDSL.md 10.9): on_scoped 的反应子 fiber 依赖作用域的实例, 处理器
+   - 宿主的作用域 's Scope.t (交集生命期, edsl/EDSL.md 10.9): on_scoped 的反应子 fiber 依赖作用域的实例, 处理器
      收到一个见证 's here; 作用域端口 ('s, 'cap) Scope.port 只能经 put_scoped 用, 而 put_scoped 要这个见证, 所以
      作用域端口在反应之外用不了 (见证逃出闭包的情形同 bad/escape.ml). *)
 
@@ -75,13 +75,13 @@ let host_of hosts =
 
 type no_provide = [ `No_provide_in_reaction ]
 
-(* 生成的目标平台 (docs/EDSL.md 10.28, 同 Racket 版的 current-platform): gen.exe 在跑解释之前设好.
+(* 生成的目标平台 (edsl/EDSL.md 10.28, 同 Racket 版的 current-platform): gen.exe 在跑解释之前设好.
    平台是宿主层面的常量, 不是 value, 插件用普通的 OCaml 条件按它选语句、选进 plugins 列表的插件
    (Racket 版没有 if, 所以那边是 platform-case 与 #:platform). 输出里没有分支: 每个平台各得一张静态的图. *)
 let platform = ref "linux"
 let on_platform ps = List.mem !platform ps
 
-(* 持久数据的声明 (docs/PERSIST.md 3.1, 同 Racket 版的 #:data): 字段的名字与带类型的默认值, 或 Inherit (子插件读祖先根的数据) *)
+(* 持久数据的声明 (edsl/PERSIST.md 3.1, 同 Racket 版的 #:data): 字段的名字与带类型的默认值, 或 Inherit (子插件读祖先根的数据) *)
 module Data = struct
   type default = Int of int | Str of string | Bool of bool | Strs of string list | Ints of int list
   type decl = Inherit | Fields of (string * default) list
@@ -102,12 +102,12 @@ module type S = sig
   val provide : 'p Key.t -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val spawn : plugin -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val on : string -> (value -> ('a, 'o, no_provide) prog) -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
-  (* 发出事件 (docs/EDSL.md 第 18 节, 同 Racket 版的 (emit ev e)): 不对应 Prog 的构造子, 运行时在这一刻给出 Events.v 的
+  (* 发出事件 (edsl/EDSL.md 第 18 节, 同 Racket 版的 (emit ev e)): 不对应 Prog 的构造子, 运行时在这一刻给出 Events.v 的
      emit_labels (一串 O-React), 程序接着走 *)
   val emit : string -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   (* 续延收到资源句柄 (rt.js 的 handle), 只能交给载荷 *)
   val resource : string -> value list -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
-  (* 运行时的原语 (rt.js 的 prims, docs/PRIMITIVES.md), 逆由运行时给出: 毫秒数, 回调 (通常是载荷闭包) *)
+  (* 运行时的原语 (rt.js 的 prims, edsl/PRIMITIVES.md), 逆由运行时给出: 毫秒数, 回调 (通常是载荷闭包) *)
   val interval : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val timeout : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 长寿子进程: 命令, 参数列表, 可省的选项 (record: cwd, env); 释放即终止整棵进程树 *)
@@ -152,21 +152,21 @@ module type S = sig
     string -> 's Scope.t -> (value -> value) -> (value -> 's here -> ('a, 'o, no_provide) prog) ->
     ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val put_scoped : 's here -> ('s, 'sh put_cap) Scope.port -> 'sh arg -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
-  (* 按作用域现有的实例集合维持子 fiber (docs/EDSL.md 10.34): each_scoped s handler rest, handler 拿到实例 *)
+  (* 按作用域现有的实例集合维持子 fiber (edsl/EDSL.md 10.34): each_scoped s handler rest, handler 拿到实例 *)
   val each_scoped :
     's Scope.t -> (value -> 's here -> ('a, 'o, no_provide) prog) -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
-  (* 子 fiber 所在实例的条目的冻结值 (docs/EDSL.md 10.49, 同 Racket 版的 (v <- entry)): 要见证 's here, 所以只能
+  (* 子 fiber 所在实例的条目的冻结值 (edsl/EDSL.md 10.49, 同 Racket 版的 (v <- entry)): 要见证 's here, 所以只能
      写在 on_scoped 与 each_scoped 的处理器里; 条目变了子 fiber 按新值重新加载 *)
   val entry : 's here -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
 
-  (* 持久数据 (docs/PERSIST.md, 同 Racket 版的 (x <- data) 与 (update-data [f e] ...)): data 读根这一段生命的数据;
+  (* 持久数据 (edsl/PERSIST.md, 同 Racket 版的 (x <- data) 与 (update-data [f e] ...)): data 读根这一段生命的数据;
      update_data 写即更新 (运行时按新数据重启根), 只在反应里: 类型上要求 no_provide (反应体的类型), 分析器另查 *)
   val data : (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val update_data : (string * value) list -> ('a, 'o, no_provide) prog -> ('a, 'o, no_provide) prog
 
   (* inject 列表是 inject 的键接着 ports, optional 列表是 optional 的键接着 optional_ports *)
   (* ?host: 只用作用域、不用端口的插件要写明宿主; 写了就要与端口的宿主一致 *)
-  (* 键卫生 (docs/EDSL.md 10.18): provide 是私有的名字, export 是导出的名字与优先级; local 是私有依赖 (祖先私有地
+  (* 键卫生 (edsl/EDSL.md 10.18): provide 是私有的名字, export 是导出的名字与优先级; local 是私有依赖 (祖先私有地
      提供的名字), 与 inject 的键共用 'a *)
   val plugin :
     name:string -> ?host:string -> inject:'a Key.t list -> ?ports:'a Port.decl list -> ?local:'a Key.t list ->

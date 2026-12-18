@@ -1,5 +1,5 @@
 "use strict";
-// 闭包载荷在 SES Compartment 里加载的反例 (docs/EDSL.md 10.24; research/isolation.md 课题 2 第 4 步).
+// 闭包载荷在 SES Compartment 里加载的反例 (edsl/EDSL.md 10.24; research/isolation.md 课题 2 第 4 步).
 // 运行: EDSL_SES=1 SES_DIR=<ses 所在目录> node -r ./test/ses/lockdown.cjs test/ses/compartment.js
 const assert = require("assert");
 const path = require("path");

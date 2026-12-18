@@ -1,7 +1,7 @@
 # 插件 EDSL 参考手册
 
 本文逐条列出 EDSL 的形式、每个形式在什么时候检查什么、运行时做什么。入门先读 [TUTORIAL.md](TUTORIAL.md)；
-设计的来由和每个特性的实测记录在 [docs/EDSL.md](../docs/EDSL.md)，本文只写结论，并在各条后面注明出处的小节。
+设计的来由和每个特性的实测记录在 [EDSL.md](EDSL.md)，本文只写结论，并在各条后面注明出处的小节。
 
 本文写的是 Racket 前端（`racket/lang.rkt`）。OCaml 前端（`ocaml/`）实现同一个签名，对同一组插件生成逐字相同的
 `.ast`、`.analysis` 与 `.js`，表层写法不同，这里不写。
@@ -55,11 +55,11 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 
 | 命令 | 作用 | 出处 |
 |---|---|---|
-| `node ../checker/link/cli.mjs check --conflicts warn out/racket/X.ast` | 链接期检查：秩、`Covers`、provide 不相交 | docs/EDSL.md 15 |
-| `node cert.mjs out/racket/X.ast` | 契约证书：每个插件满足前提格里的哪些原子、到达哪个保证点 | docs/EDSL.md 15 |
-| `node reach.mjs out/racket/X.ast` | 波及范围：改了某个组件会重启谁、至多几次、步数界 | docs/EDSL.md 19 |
-| `node upgrade.mjs 旧.ast 新.ast` | 升级检查：逐个插件判定不变、同形状、只差私有步、要重启 | docs/PERSIST.md 4 |
-| `node lint.js out/racket/X.js …` | 载荷 lint（第 7.3 节） | docs/EDSL.md 10.15 |
+| `node ../checker/link/cli.mjs check --conflicts warn out/racket/X.ast` | 链接期检查：秩、`Covers`、provide 不相交 | edsl/EDSL.md 15 |
+| `node cert.mjs out/racket/X.ast` | 契约证书：每个插件满足前提格里的哪些原子、到达哪个保证点 | edsl/EDSL.md 15 |
+| `node reach.mjs out/racket/X.ast` | 波及范围：改了某个组件会重启谁、至多几次、步数界 | edsl/EDSL.md 19 |
+| `node upgrade.mjs 旧.ast 新.ast` | 升级检查：逐个插件判定不变、同形状、只差私有步、要重启 | edsl/PERSIST.md 4 |
+| `node lint.js out/racket/X.js …` | 载荷 lint（第 7.3 节） | edsl/EDSL.md 10.15 |
 | `sh check.sh`（WSL） | 全部检查 | README.md |
 
 ## 2. `define-plugin`
@@ -92,7 +92,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 
 一个名字只能是一种依赖（`inject`、`optional`、`local` 之一），也只能是私有或导出之一；同一个列表里不能重复。
 
-**导出名的解析（键卫生，docs/EDSL.md 10.18）。** 一个导出名有几个提供者时，依赖者用优先级唯一最高的那个；它离开时换成
+**导出名的解析（键卫生，edsl/EDSL.md 10.18）。** 一个导出名有几个提供者时，依赖者用优先级唯一最高的那个；它离开时换成
 下一个，依赖者随之重新加载。最高优先级并列时谁都不生效，依赖者等到并列解除，这不算失败。子插件不自己挑导出名的
 提供者，而是沿用父插件的选择，所以子插件依赖的导出名，父插件也要声明（否则链接期报错）。同一个插件的两个实例各有
 各的私有键。
@@ -117,7 +117,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 
 `read` 只读冻结部分 F，读不到别人的贡献；所以启动程序看不到共享状态，只能按读到的结果分支。
 
-**外部读取（docs/EDSL.md 10.20）。** 回答由运行时的世界给出（`new Manager({ world })`，适配层 `useWorld`）。一次运行里同一个
+**外部读取（edsl/EDSL.md 10.20）。** 回答由运行时的世界给出（`new Manager({ world })`，适配层 `useWorld`）。一次运行里同一个
 组件的同一个请求总得到同一个回答（运行时记住回答，拒绝也记住）；回答经结构化克隆后深冻结。外部拒绝即加载失败，种类
 是 `external`，与程序自己的失败分开。要按新的外部状态重来，由编排者调用 `reconfigure`：重新问一遍，只重载回答变了的组件。
 
@@ -131,7 +131,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 `provide` 的逆是撤回绑定，`put` 的逆是按令牌撤回这一份贡献。值里的函数都包上可撤销的外壳：撤销对应的 `put` 或 `provide`
 时外壳作废，宿主再调用即抛 `revoked`。
 
-**EDSL 键上的贡献（docs/EDSL.md 10.19，docs/CONTRIB.md）。** 一个 EDSL 键的服务值是冻结部分 F 加一个贡献的多重集。
+**EDSL 键上的贡献（edsl/EDSL.md 10.19，docs/CONTRIB.md）。** 一个 EDSL 键的服务值是冻结部分 F 加一个贡献的多重集。
 贡献是 record，下面几个字段有约定，其余随意：
 
 | 字段 | 含义 |
@@ -151,7 +151,7 @@ g ::= #t | "名字"                       ; 公开名出现
 ```
 
 `resolve`、`chain` 只取决于存活贡献的多重集，与贡献的先后无关。守卫经过 `not` 成环时这些贡献都不生效，读到
-`unstratified`（值，不是失败，分析器报成注意，docs/EDSL.md 10.51）。
+`unstratified`（值，不是失败，分析器报成注意，edsl/EDSL.md 10.51）。
 
 ### 3.3 子插件
 
@@ -174,10 +174,10 @@ g ::= #t | "名字"                       ; 公开名出现
 | `(fail "说明")` | 以这条说明失败，只能是序列的最后一条 | |
 
 反应的效应挂在反应子 fiber 上，随插件卸载一并撤销。运行时只把事件投递给 Active 的 fiber；fiber 离开 Active 时，还没开始的
-反应子 fiber 立即作废（docs/EDSL.md 18）。发出者自己在加载，收不到自己的事件。处理器经 `emit` 与 `spawn` 连成的事件图
+反应子 fiber 立即作废（edsl/EDSL.md 18）。发出者自己在加载，收不到自己的事件。处理器经 `emit` 与 `spawn` 连成的事件图
 不能有环（证书的 B 查它）。合流定理不含反应：用了反应的插件，证书写成"合流（反应除外）"。
 
-### 3.5 持久数据（docs/PERSIST.md）
+### 3.5 持久数据（edsl/PERSIST.md）
 
 ```racket
 #:data ([字段 类型 默认值] …)   ; 根插件
@@ -225,7 +225,7 @@ g ::= #t | "名字"                       ; 公开名出现
 
 条件 `c` 是表达式。条件只能来自操作的结果和字面量：分析时两边都走，所以分析器能枚举每条到达末尾的路径。
 
-**模板（docs/EDSL.md 10.50）。** 都在展开期做完，输出里没有模板，展开出的语句照常过所有检查，报错附上展开栈。
+**模板（edsl/EDSL.md 10.50）。** 都在展开期做完，输出里没有模板，展开出的语句照常过所有检查，报错附上展开栈。
 
 - `(define-template (t 参数 …) 语句 …)`：参数写成名字是一个表达式或名字；写成 `(b …)` 是语句块，实参要写成一个括号。
   模板体里的子形式后面跟 `…` 时，对其中的语句块参数逐项展开（同 `syntax-rules`）。卫生；不许递归，只能调用之前定义的模板。
@@ -251,7 +251,7 @@ g ::= #t | "名字"                       ; 公开名出现
 别的写法在展开期报错，报在写错的表达式上。操作的结果只能交给这些组合子，宿主语言看不到它们。
 
 **载荷值进不了控制流。** `(js …)` 在加载时不运行任何载荷代码，它的值是一个函数，对它做条件判断只能得到常量
-（真值恒为真，`eq?` 恒为假）。所以不需要在类型上把载荷值与普通值分开（docs/EDSL.md 5.2）。
+（真值恒为真，`eq?` 恒为假）。所以不需要在类型上把载荷值与普通值分开（edsl/EDSL.md 5.2）。
 
 ## 5. 宿主端口（`#:host`）
 
@@ -286,7 +286,7 @@ g ::= #t | "名字"                       ; 公开名出现
 
 `prio` 写成字面量时要是非负整数；`sig` 写成字面量时要与目标声明的 `sig` 相同；`outside` 是标记（字符串）的列表。
 
-## 6. 运行时的原语（docs/PRIMITIVES.md）
+## 6. 运行时的原语（edsl/PRIMITIVES.md）
 
 写成 `(x <- resource 名字 参数 …)`。逆由运行时给出，不是载荷义务。参数写成字面量时在展开期检查，其余由 `acquire` 在运行时检查。
 
@@ -323,7 +323,7 @@ g ::= #t | "名字"                       ; 公开名出现
 - 闭包载荷不在调用期绕开运行时产生外部效应（起进程、开计时器、碰全局），要用就经句柄或调用期作用域；
 - 资源模块的 `release` 是 `acquire` 的逆。
 
-闭包运行时做的事对不对，不归生命周期演算管。证书在每个插件的 M 一格标 △，说的就是这一条（docs/EDSL.md 15）。
+闭包运行时做的事对不对，不归生命周期演算管。证书在每个插件的 M 一格标 △，说的就是这一条（edsl/EDSL.md 15）。
 
 ### 7.2 调用期作用域
 
@@ -351,7 +351,7 @@ g ::= #t | "名字"                       ; 公开名出现
 | SES Compartment | 闭包载荷在 Compartment 里加载，拿不到宿主的全局与被禁的内建模块；交出的参数 harden；npm 包按策略 | 关；先 lockdown，再 `EDSL_SES=1` |
 
 例外写在那一行行尾或上一行：`// payload-lint-allow 规则[,规则]: 理由`。理由必填，没用上的例外也报错。
-lint 不做数据流，闸门有已知漏洞（docs/EDSL.md 10.22），都是"诚实但出错的作者"级，不是安全边界。
+lint 不做数据流，闸门有已知漏洞（edsl/EDSL.md 10.22），都是"诚实但出错的作者"级，不是安全边界。
 
 ## 8. 静态检查一览
 
@@ -421,7 +421,7 @@ fiber.dispose();
 |---|---|
 | `contributions(ctx, key, scope?)` | 与 `Manager.contributions` 相同 |
 | `useWorld(world)`、`forgetWorld(name)`、`reconfigure(names?)` | 外部世界，同 `rt.js` |
-| `usePatient(on)` | 适配层的耐心闸门（docs/EDSL.md 16）；`EDSL_PATIENT=1` 让整套测试在闸门下跑 |
+| `usePatient(on)` | 适配层的耐心闸门（edsl/EDSL.md 16）；`EDSL_PATIENT=1` 让整套测试在闸门下跑 |
 | `useVoidOnLeave(on)` | 离开 Active 时作废在途事件，默认开 |
 | `useGate()` | 模块闸门 |
 | `definePort(host, key, port)`、`defineScope(host, name, scope)` | 宿主声明端口与作用域（dsh 的在 `runtime/dsh.js`） |
@@ -450,4 +450,4 @@ const hello = {
 另靠约定的（证书里的 △）：载荷纪律（S3）；资源模块与原语的逆（R4）；碰宿主服务时，宿主服务按贡献服务工作（`Covers`、C3）。
 
 证书是自动算出的，不是机械化验证的：前提到性质由 Rocq 证明，插件满足前提这一段靠分析器与"初始 AST 与 `Prog` 一一对应"，
-生成的 JS 与运行时只有对拍。详见 docs/EDSL.md 第 13、15 节与 docs/CONTRACT.md。
+生成的 JS 与运行时只有对拍。详见 edsl/EDSL.md 第 13、15 节与 docs/CONTRACT.md。

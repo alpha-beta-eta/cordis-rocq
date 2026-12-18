@@ -1,5 +1,5 @@
 // 用法 (node 22): node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast ...
-// 波及范围的静态诊断 (reach.mjs, docs/EDSL.md 第 19 节) 在 rt.js 上对照. 每张表照 .ast 搭一个骨架: 组件的依赖、可选依赖、私有依赖、
+// 波及范围的静态诊断 (reach.mjs, edsl/EDSL.md 第 19 节) 在 rt.js 上对照. 每张表照 .ast 搭一个骨架: 组件的依赖、可选依赖、私有依赖、
 // 提供与导出 (连同优先级)、spawn 都照原样, 程序只是依次 provide 声明的键、spawn 子组件 (不跑载荷, 不挂反应). 没有 EDSL 插件提供的
 // 名字 (宿主的服务与端口) 从依赖里去掉: 宿主在整段执行里不变, 它们不引起重载 (端口也不经继承解析, 当成键反而让子组件因父组件没声明
 // 而停在 Inactive). 落定以后对每个 Active 的 fiber 单独做一次 restart (O-Restart), 再耐心地落定:

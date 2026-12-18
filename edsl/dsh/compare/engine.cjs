@@ -1,6 +1,6 @@
 "use strict";
 // dsh-agent-compare 的资源:业务逻辑原样取自发布包 dsh-agent-compare@3.3.0 (MIT),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.40。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.40。
 //
 // 原插件的 apply(ctx) 是异步的,在一个 fiber 里 (inject tools 与 agents) 做完全部的事:按 agents/subagents 选出候选的
 // 运行器,建运行记录的存储与比较器 Comparer (它管着候选会话与预览进程),挂两个中间件式的监听器 (system-prompt/assemble、

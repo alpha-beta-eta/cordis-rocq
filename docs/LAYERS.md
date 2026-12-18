@@ -1,6 +1,6 @@
 # 分层:把覆盖式改写成贡献(设计草案)
 
-2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾);L5(2.3 节的组合层)已完成;L6(2.4 节的并列报告与接口检查)已完成;L7(2.5 节的对象目标)已完成;L8(3.1 节的外部写入策略)已完成;L9(2.6 节的相对声明)已完成。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](PRIMITIVES.md)
+2026-11-30。状态:L1 已形式化([`theories/Services/Layer.v`](../theories/Services/Layer.v),不依赖任何公理);L2 已实现(第 5 节末尾);L3 已完成(对拍,见 difftest/README.md "分层的对拍");L4 已完成(第 8 节末尾);L5(2.3 节的组合层)已完成;L6(2.4 节的并列报告与接口检查)已完成;L7(2.5 节的对象目标)已完成;L8(3.1 节的外部写入策略)已完成;L9(2.6 节的相对声明)已完成。前置:[CONTRIB.md](CONTRIB.md)(贡献键,E6a–E6d 已形式化)、[PRIMITIVES.md](../edsl/PRIMITIVES.md)
 (外部资源原语清单)。
 
 ## 0. 问题

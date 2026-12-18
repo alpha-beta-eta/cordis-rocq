@@ -1,0 +1,33 @@
+# Exact outcomes for journaled acquisitions
+
+[ResourceExactness.v](theories/ResourceExactness.v) strengthens
+`Resource.all_unloaded` for accepted native `Resource` executions. When no
+fiber is installed, each `IsAcq` token in the Core journal occurs exactly
+once across the concatenated `released` and `leaked` logs. The invariant
+also ensures that each recorded token identifies an acquisition in the
+journal and no longer occurs in a live undo item.
+
+The proof follows the native pop transition.
+[CoreLiveTokenFrame.v](theories/CoreLiveTokenFrame.v) shows that
+later Core steps preserve old journal entries and cannot reintroduce old
+live undo tokens. Its `step_sorted_stacks` tracks the decreasing operation
+tokens in each undo stack. Core provenance (`Prov`) provides token freshness
+and distinctness across fibers. Together these facts ensure that a popped
+token disappears from the live stacks. The endpoint `all_unloaded_exact`
+has the same premises as `Resource.all_unloaded` and applies to arbitrary
+service algebras.
+
+The result covers acquisitions committed to the Core journal. The host
+supplies the release or leak outcome. A physical acquisition that never
+committed after a loading episode was diverted requires a separate
+compensation obligation.
+
+The EDSL runtime avoids that case rather than compensating for it. Its
+asynchronous acquisitions (`listen`, `connect`; [EDSL.md](../edsl/EDSL.md) 10.14)
+are one `LStep` that takes time in the host: while the answer is pending, the
+fiber neither diverts nor restarts. The acquisition lands first, as the core's
+`may_step` lets an in-flight step land after the target has turned, and is
+committed to the journal; unloading then releases it from the undo stack. So
+every physical acquisition is a journaled one, and `all_unloaded_exact`
+applies as it is. `connect` has an acquisition timeout, which bounds how long
+unloading waits.

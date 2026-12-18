@@ -13,7 +13,7 @@
 ;  3. make-manager #:undo-order 'any: 一个实例的 disposer 以任意次序执行 (Cordis: 并发执行).
 ;     后做的事依赖先做的事时, 先撤了前者, 后者的逆就落空 (恢复精确性失效).
 ;  每一处失效都由测试中的一个反例展示. checker/ 在真实 dsh 插件上找到的, 也正是这几类
-;  (见 checker/REPORT.md 与 docs/PLUGIN-AUDIT.md).
+;  (见 checker/REPORT.md 与 docs/audit/PLUGIN-AUDIT.md).
 ;到此为止. 前面各层讲 Cordis 能保证什么, 这一层讲它允许什么, 以及两者之间的落差.
 (require (only-in racket/control reset-at shift-at))
 (provide (all-defined-out))

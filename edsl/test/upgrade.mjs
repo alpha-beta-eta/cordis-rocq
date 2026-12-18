@@ -1,5 +1,5 @@
 // 用法 (WSL, edsl/ 下): node test/upgrade.mjs
-// 升级检查 (upgrade.mjs, docs/PERSIST.md 第 4 节, docs/EDSL.md 第 20 节):
+// 升级检查 (upgrade.mjs, edsl/PERSIST.md 第 4 节, edsl/EDSL.md 第 20 节):
 // - 小表上逐个判定: 不变 (α 等价)、同形状 (只差失败的说明)、只差私有步 (ProgS)、要重启 (公开键、导出的键、本插件读的键、
 //   头部、数据的声明)、新增、删除; 能换的行只重查新 .analysis 里这一行, 新行分析不过降为要重启;
 // - 数据的声明变了: 自动迁移 τ 的报告 (带过、取默认值、丢掉旧值、删掉);

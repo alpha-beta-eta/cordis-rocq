@@ -4,7 +4,7 @@
 // 业务逻辑是原插件随包发布的 TypeScript 源码 (engine.cjs); 程序照 src/host/index.ts 的 apply 写生命周期:
 //   core 资源 (各工厂, 内置语音实现, 模块级设定; 路由, 监听, 命令在只记录的假 ctx 上记下), petApi7340 (provide),
 //   路由, 3 个会话监听, 3 个斜杠命令 (端口), 轮询 (资源), 外部读取"有没有图形显示"之后的桌面 Helper (资源).
-// 与原插件的差别都在生命周期上 (docs/EDSL.md 10.21).
+// 与原插件的差别都在生命周期上 (edsl/EDSL.md 10.21).
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../../runtime/cordis.js')

@@ -12,7 +12,7 @@
     [SInv] and [OpSrc] of the state. Without them it fails: the variable
     store is not [UniformInv], and a provider of x = 0 with two dependents
     setting x := 1 and x := 2, unloaded in insertion order, withdraws the
-    provision holding x = 1 (docs/REVIEW.md, M1).
+    provision holding x = 1 (docs/review/REVIEW.md, M1).
     Under them, every operation on the provision has been undone by then:
     the dependents', because the guard [held] waited for them to unload;
     the provider's own, because they sit above the [UProv] in its

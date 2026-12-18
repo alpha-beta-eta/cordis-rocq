@@ -1,9 +1,9 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/emit.mjs
-// 发出事件经适配层放到真实的 Cordis 上 (docs/EDSL.md 第 18 节):
+// 发出事件经适配层放到真实的 Cordis 上 (edsl/EDSL.md 第 18 节):
 // - 链: 宿主发出 a, R1 的反应发出 b (Cordis 的 ctx.emit), R2 的反应收到;
 // - 只投递给 Active: 反应者 R 进入 UNLOADING 以后收不到, 即使撤销栈还没走到这条登记 (依赖者 E 卸载慢, Cordis 先等它);
 // - 离开 Active 即作废在途事件: R 收到事件、处理器子 fiber 还没开始时重启 R, 处理器一条指令也不执行.
-//   对照 (useVoidOnLeave(false)): 处理器在 R 等 E 卸载的这段时间里照样执行 (EVENTS.md E6 的 late_processing).
+//   对照 (useVoidOnLeave(false)): 处理器在 R 等 E 卸载的这段时间里照样执行 (PROPERTIES.md 3.8 节 E6 的 late_processing).
 
 import { createRequire } from 'node:module'
 import assert from 'node:assert'

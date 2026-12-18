@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/gate.js
-// 运行时的模块闸门 (runtime/gate.js, docs/EDSL.md 10.22) 在 runtime/rt.js 上: test/gate/ 下的载荷按角色 require 效应模块,
+// 运行时的模块闸门 (runtime/gate.js, edsl/EDSL.md 10.22) 在 runtime/rt.js 上: test/gate/ 下的载荷按角色 require 效应模块,
 // 闭包载荷被拒 (直接、经帮手模块、模块顶层、import()、角色变严之后), 资源模块放行, Worker 脚本只拒逃出线程的;
 // 宿主不受影响; process.getBuiltinModule 等几种写法闸门管不到, 作为已知漏洞断言它们照样拿到 child_process.
 // check.sh 以 EDSL_GATE=1 跑全部运行时测试, 这里先关掉, 从"闸门关着"开始.

@@ -1,4 +1,4 @@
-(** * Switching representation in mid-run: data migration (docs/RELOAD.md, R6)
+(** * Switching representation in mid-run: data migration (docs/PROPERTIES.md, R6)
 
     [Subst.subst_midrun] swaps a catalog row in the middle of a run, but
     only when the old catalog is related to itself: a key whose

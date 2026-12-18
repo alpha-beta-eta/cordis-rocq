@@ -1,4 +1,4 @@
-(** * External reads with intersection lifetimes (docs/EDSL.md, section 17)
+(** * External reads with intersection lifetimes (edsl/EDSL.md, section 17)
 
     Both extensions reduce to the core by building core tables, so they
     compose by composing the constructions, as [OptionalAsync.v] does for

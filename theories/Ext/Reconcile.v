@@ -20,7 +20,7 @@
     - [reconcile_fix]: reconciling again to the same list writes nothing.
       A group that receives the configuration it already realizes does not
       orchestrate, which is O2's "no loop" for this emitter
-      (cf. dsh-free-search's write-back loop, docs/PLUGIN-AUDIT.md).
+      (cf. dsh-free-search's write-back loop, docs/audit/PLUGIN-AUDIT.md).
     - [reconcile_complete]: an execution whose record ends with the
       reconciliation, once the queue is empty and the state quiet with no
       failed fiber, agrees up to renaming with loading the non-member

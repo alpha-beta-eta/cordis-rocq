@@ -460,9 +460,9 @@ node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl
 ## 9. 接下来
 
 - 碰宿主已有的服务（dsh 的 `tools`、`webServer`、agent 作用域）：`#:host dsh`，端口表 `hosts/dsh.json`，REFERENCE.md 第 5 节；
-  改写真实插件的例子在 `racket/dsh.rkt`，每个改写在 docs/EDSL.md 第 10 节有一小节。
+  改写真实插件的例子在 `racket/dsh.rkt`，每个改写在 edsl/EDSL.md 第 10 节有一小节。
 - 多个插件写同一个宿主值（解析序、包装函数）：层目标，docs/LAYERS.md。
 - 调用期才起子进程、开计时器：原语 `calls`，REFERENCE.md 7.2 节。
 - 重复的结构：语句模板与插件模板，REFERENCE.md 3.7 节。
-- 换版本：`upgrade.mjs` 判定一次升级能不能中途换，docs/PERSIST.md 第 4 节。
-- 这些保证从哪里来、哪些还靠约定：docs/CONTRACT.md、docs/EDSL.md 第 13、15 节。
+- 换版本：`upgrade.mjs` 判定一次升级能不能中途换，edsl/PERSIST.md 第 4 节。
+- 这些保证从哪里来、哪些还靠约定：docs/CONTRACT.md、edsl/EDSL.md 第 13、15 节。

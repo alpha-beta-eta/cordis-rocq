@@ -1,7 +1,7 @@
-// dsh-genui 0.3.4 宿主半侧的 EDSL 改写 (docs/EDSL.md 10.45). 程序写在 ../../racket/dsh.rkt
+// dsh-genui 0.3.4 宿主半侧的 EDSL 改写 (edsl/EDSL.md 10.45). 程序写在 ../../racket/dsh.rkt
 // (OCaml 版 ../../ocaml/dsh_plugins.ml), 这里装的是 Racket 前端生成的 JS, 经适配层变成 Cordis 插件.
 // Config 取自原插件: 档位 (promptMode、promptEnabled、showPromptToggle) 是它的 volatile 字段, loader 按它判断"只改了
-// volatile 字段", 不重挂条目而发 loader/volatile-update. 改写自己写的档位是外层的持久数据 (docs/EDSL.md 20.6), 在条目配置的
+// volatile 字段", 不重挂条目而发 loader/volatile-update. 改写自己写的档位是外层的持久数据 (edsl/EDSL.md 20.6), 在条目配置的
 // edslData 里, 经 fiber.update 写 (loader 收到 internal/commit 写回), 选过以后优先于那三个字段.
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)

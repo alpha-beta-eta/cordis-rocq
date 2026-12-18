@@ -1,4 +1,4 @@
-(** * Optional dependencies with intersection lifetimes (docs/EDSL.md, section 17)
+(** * Optional dependencies with intersection lifetimes (edsl/EDSL.md, section 17)
 
     A component may have both optional dependencies ([Optional.v]: its
     program is chosen by which optional keys are present, and it reloads

@@ -1,5 +1,5 @@
 #lang racket/base
-;;; explain.rkt —— 把分析报告 (out/<前端>/<名字>.analysis) 写成插件作者的话 (docs/EDSL.md 7: 违反义务时说"会出什么事、
+;;; explain.rkt —— 把分析报告 (out/<前端>/<名字>.analysis) 写成插件作者的话 (edsl/EDSL.md 7: 违反义务时说"会出什么事、
 ;;; 怎么改", 而不是"相遇关系不在 G 内"). 两版前端写出的 .analysis 逐字相同, 所以这里只有一份实现.
 ;;;
 ;;; 用法: racket explain.rkt out/ocaml/dsh.analysis      (没有源码位置)
@@ -91,7 +91,7 @@
                               k n (show-owners o) n (car (car t)))]
                    [else (format "几个插件可能同时往 ~a 登记同名的 ~a (~a): 有的优先级不是字面量, 生成时看不出谁胜出."
                                  k n (show-owners o))])))]
-    ;; 私有名的条件提到公开名 (docs/EDSL.md 10.52, CONTRIB.md 第 4 节的 GuardsOwn)
+    ;; 私有名的条件提到公开名 (edsl/EDSL.md 10.52, CONTRIB.md 第 4 节的 GuardsOwn)
     [(regexp #rx"^guard-public ([^:]+): (.+) \\(in ([^)]+)\\) has (.+)$" (list _ k n p ys))
      (define y (string-join (string-split ys ", ") "、"))
      (list (list 'note p
@@ -99,7 +99,7 @@
                                         "不只由 ~a 自己的贡献决定. 这不会让任何插件失败; 要让私有名只由本插件决定, 条件里只用私有名 "
                                         "({ has: 名字, public: #f }), 或者把 ~a 也改成公开名.")
                          p k n y n y p n)))]
-    ;; 经过否定的环 (docs/EDSL.md 10.51): 是值, 不让任何插件失败
+    ;; 经过否定的环 (edsl/EDSL.md 10.51): 是值, 不让任何插件失败
     [(regexp #rx"^unstratified ([^:]+): (.+) \\(by ([^)]+)\\)( \\(also: (.+)\\))?$" (list _ k cyc by _ also))
      (define ps (string-split by ", "))
      (define ns (remove-duplicates (string-split (regexp-replace* #rx" -not-> " cyc " -> ") " -> ")))

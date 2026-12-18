@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/persist.mjs
-// 持久数据经适配层放到真实的 Cordis 上 (docs/PERSIST.md 3.4, docs/EDSL.md 第 20 节):
+// 持久数据经适配层放到真实的 Cordis 上 (edsl/PERSIST.md 3.4, edsl/EDSL.md 第 20 节):
 // - 生成的 counter、counter-view: 冷启动读默认值; 反应里 update-data 写进条目根的 config.edslData, Cordis 发 internal/commit
 //   (宿主的 loader 据此写回磁盘), 默认的写即重启让根重新加载, 子孙读到新值;
 // - 校验不过的写入丢掉, 写回原值什么也不做: 两者都不调 update, 根不重启;

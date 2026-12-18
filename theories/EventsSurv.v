@@ -1,5 +1,5 @@
 (** * Event delivery, E4: emitted reactions and Theorems A and B
-    (docs/EVENTS.md, P3)
+    (docs/PROPERTIES.md, P3)
 
     The bus of [Events] ([EventBus.RegBus]) has only registrations; an
     emit is the list of reactions [Events.emit_labels].

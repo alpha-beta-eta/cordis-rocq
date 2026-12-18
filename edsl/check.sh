@@ -60,7 +60,7 @@ for set in examples dsh dsh.win32 layers guards; do
   sed 's/^[^ ]*\.rkt:[0-9]*: //' "out/racket/$set.report" | cmp - /tmp/edsl-ocaml.report && echo "$set.report identical"
 done
 
-echo "### 链接期检查 (checker/link/) 与契约证书 (cert.mjs, docs/EDSL.md 15): .ast 两版相同, 只看 Racket 版"
+echo "### 链接期检查 (checker/link/) 与契约证书 (cert.mjs, edsl/EDSL.md 15): .ast 两版相同, 只看 Racket 版"
 node test/cert.mjs
 for set in examples dsh dsh.win32 layers guards; do
   node ../checker/link/cli.mjs check --conflicts warn "out/racket/$set.ast" >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
@@ -74,11 +74,11 @@ node cert.mjs out/racket/tutorial.ast > out/racket/tutorial.cert
 if grep -q '^- [A-Z] ✗' out/racket/tutorial.cert; then grep -B12 '^- [A-Z] ✗' out/racket/tutorial.cert; exit 1; fi
 echo "tutorial: link OK; $(grep -c '^## ' out/racket/tutorial.cert) certificates"
 
-echo "### 波及范围 (reach.mjs, docs/EDSL.md 19): 静态的波及集、至多一次与步数界, 在 rt.js 的骨架上对照"
+echo "### 波及范围 (reach.mjs, edsl/EDSL.md 19): 静态的波及集、至多一次与步数界, 在 rt.js 的骨架上对照"
 for set in examples dsh dsh.win32 layers guards; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
 node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.win32.ast out/racket/layers.ast out/racket/guards.ast
 
-echo "### 升级检查 (upgrade.mjs, docs/EDSL.md 20, docs/PERSIST.md 4): 小表上的各种判定, 与 dsh 的一次真实升级"
+echo "### 升级检查 (upgrade.mjs, edsl/EDSL.md 20, edsl/PERSIST.md 4): 小表上的各种判定, 与 dsh 的一次真实升级"
 node test/upgrade.mjs
 node upgrade.mjs test/fixtures/upgrade/dsh-7547a17.ast test/fixtures/upgrade/dsh-1f829a6.ast | sed -n 3p
 node upgrade.mjs test/fixtures/upgrade/dsh-1f829a6.ast out/racket/dsh.ast | sed -n 3p
@@ -86,14 +86,14 @@ node upgrade.mjs test/fixtures/upgrade/dsh-1f829a6.ast out/racket/dsh.ast | sed 
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js
 
-echo "### 经过否定的环 (docs/EDSL.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
+echo "### 经过否定的环 (edsl/EDSL.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
 grep -q '注意: 往 tools 登记的 x、y 的条件经过 "没有" 互相依赖' out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
 grep '^unstratified ' out/racket/guards.analysis
 node test/guards.js out/racket/guards.js out/racket/guards.analysis
 grep -q "注意: peek 往 tools 登记的私有名 r 的条件提到了公开名 exa" out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
 grep "^guard-public " out/racket/guards.analysis
 
-echo "### 生成时的抽象 (docs/EDSL.md 10.50): 用模板写的程序与手写展开的输出逐字相同"
+echo "### 生成时的抽象 (edsl/EDSL.md 10.50): 用模板写的程序与手写展开的输出逐字相同"
 ( cd racket && raco make tmpl/with.rkt tmpl/hand.rkt && racket gen.rkt tmpl/with.rkt >/dev/null && racket gen.rkt tmpl/hand.rkt >/dev/null )
 for ext in ast analysis; do cmp out/racket/with.$ext out/racket/hand.$ext; echo "tmpl/with.$ext identical to tmpl/hand.$ext"; done
 grep -v '^//# sourceMappingURL=' out/racket/with.js > /tmp/edsl-with.js
@@ -124,10 +124,10 @@ node test/scope.js
 node test/each.js
 node test/config.js
 node test/why.js
-node test/patient.js   # 耐心调度 (docs/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
-node test/emit.js out/racket/examples.js   # 发出事件 (docs/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
+node test/patient.js   # 耐心调度 (edsl/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
+node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
 node test/emit.js out/ocaml/examples.js
-node test/persist.js out/racket/examples.js   # 持久数据 (docs/EDSL.md 20, docs/PERSIST.md): 写即更新、校验、升级的自动迁移
+node test/persist.js out/racket/examples.js   # 持久数据 (edsl/EDSL.md 20, edsl/PERSIST.md): 写即更新、校验、升级的自动迁移
 node test/persist.js out/ocaml/examples.js
 node test/keys.js out/racket/examples.js
 node test/keys.js out/ocaml/examples.js
@@ -167,7 +167,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js )
-# 适配层的耐心闸门 (docs/EDSL.md 16): ReachSpawn 的两个反例, 闸门关着与开着; EDSL_PATIENT=1 sh check.sh 让整套真实 Cordis 测试都在闸门下跑
+# 适配层的耐心闸门 (edsl/EDSL.md 16): ReachSpawn 的两个反例, 闸门关着与开着; EDSL_PATIENT=1 sh check.sh 让整套真实 Cordis 测试都在闸门下跑
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/patient.mjs )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/emit.mjs )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/persist.mjs )

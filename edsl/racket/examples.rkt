@@ -39,7 +39,7 @@
     (put tools (record [restrict (field ev agent)] [deny "rm"])))
   (spawn pet-helper))
 
-;; 运行时的原语 (docs/PRIMITIVES.md): 一个周期计时器, 一个单次计时器. 逆由运行时给出, 不是载荷义务;
+;; 运行时的原语 (edsl/PRIMITIVES.md): 一个周期计时器, 一个单次计时器. 逆由运行时给出, 不是载荷义务;
 ;; 回调是载荷闭包, 第一次到时才构造. 插件卸载即停.
 (define-plugin ticker
   #:inject (tools)
@@ -47,7 +47,7 @@
   (resource timeout 50 (js "payload/tick.js" "once"))
   (put tools (record [name "ticker"] [public #t] [prio 0] [exec (js "payload/echo.js" "ticker")])))
 
-;; 长寿子进程 (docs/PRIMITIVES.md): 获取即启动, 卸载即终止整棵进程树. 环境只进子进程; 载荷经句柄拿到
+;; 长寿子进程 (edsl/PRIMITIVES.md): 获取即启动, 卸载即终止整棵进程树. 环境只进子进程; 载荷经句柄拿到
 ;; 它的管道, 工具第一次被调用时才构造.
 (define-plugin daemon
   #:inject (tools)
@@ -88,7 +88,7 @@
   (w <- resource worker "payload/square.js" (record [data (record [factor 3])]))
   (put tools (record [name "square"] [public #t] [prio 0] [exec (js "payload/ask.js" w)])))
 
-;; 键卫生 (docs/EDSL.md 10.18): vault 私有地提供 secret, 只有它 spawn 的 vault-reader 看得见 (#:local);
+;; 键卫生 (edsl/EDSL.md 10.18): vault 私有地提供 secret, 只有它 spawn 的 vault-reader 看得见 (#:local);
 ;; 两个 vault 实例各有各的 secret, 互不相干.
 (define-plugin vault-reader
   #:local (secret)
@@ -105,7 +105,7 @@
   #:export ([tools 1])
   (provide tools (record [kind "mirror"])))
 
-;; 外部读取 (errors/Async.v 的 EExt, docs/EDSL.md 10.20): 向外部世界问一次, 按回答走不同的分支. 回答由运行时的
+;; 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 向外部世界问一次, 按回答走不同的分支. 回答由运行时的
 ;; 世界给出, 一次运行里同一个请求同一个回答; 外部拒绝即加载失败, 报告为外部失败, 与程序自己失败分开.
 (define-plugin greeter
   #:inject (tools)
@@ -119,7 +119,7 @@
   #:inject (tools)
   (put tools (record [name "ls"] [public #t] [prio 5] [exec (js "payload/echo.js" "ls --color")])))
 
-;; 发出事件 (docs/EDSL.md 第 18 节): door 的反应收到宿主的 agent/created, 再发出 door/open; bell 的反应收到它, 登记一个工具.
+;; 发出事件 (edsl/EDSL.md 第 18 节): door 的反应收到宿主的 agent/created, 再发出 door/open; bell 的反应收到它, 登记一个工具.
 ;; 只投递给 Active 的 fiber; 事件经处理器、emit 与 spawn 连成的图没有环 (契约证书的 B 查它).
 (define-plugin door
   (on "agent/created" (ev)
@@ -130,7 +130,7 @@
   (on "door/open" (ev)
     (put tools (record [name (field ev agent)] [public #t] [prio 0] [exec (js "payload/echo.js" "ding")]))))
 
-;; 持久数据 (docs/PERSIST.md): counter 的数据是 count 与 label, 子插件 counter-view 读祖先根的数据登记一个工具.
+;; 持久数据 (edsl/PERSIST.md): counter 的数据是 count 与 label, 子插件 counter-view 读祖先根的数据登记一个工具.
 ;; 收到 count/bump 时 counter 写数据, 写即更新: 运行时按新数据重启 counter (连同 counter-view).
 (define-plugin counter-view
   #:inject (tools)

@@ -1,7 +1,7 @@
 # 可逆计算与补偿
 
 对照特征:F1(LIFO 撤销日志)、F2(守卫 `¬held`)、F7(divert、失败、重置)、F8(运行期效应)。
-附带回答 [PLAN.md](PLAN.md) 列出的三个问题:守卫 `¬held` 是不是因果一致性的约束;`recovery_exact`
+附带回答 [README.md](README.md) 附录的计划列出的三个问题:守卫 `¬held` 是不是因果一致性的约束;`recovery_exact`
 能否写成 Loop Lemma 或因果一致性定理;LIFO 撤销与因果序撤销差在哪里。
 
 ## 1. 领域概览

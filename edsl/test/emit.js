@@ -1,9 +1,9 @@
 "use strict";
 // 用法: node test/emit.js out/racket/examples.js
-// 发出事件 (docs/EDSL.md 第 18 节, docs/EVENTS.md):
+// 发出事件 (edsl/EDSL.md 第 18 节, docs/PROPERTIES.md):
 // - 生成的 door、bell: 宿主的 agent/created 到 door 的反应, 它发出 door/open, bell 的反应登记一个工具;
 // - 只投递给 Active (Events.v 的 deliver): 已处置或在卸载的插件收不到;
-// - 离开 Active 即作废在途事件 (rt.js 的 voidOnLeave): EVENTS.md E6 的实例 (EmitInFlight.late_processing) 照写,
+// - 离开 Active 即作废在途事件 (rt.js 的 voidOnLeave): PROPERTIES.md 3.8 节 E6 的实例 (EmitInFlight.late_processing) 照写,
 //   反应者 R 提供 r 给 E, 强制重启 R 以后 E 还装着, 守卫 held 让 R 什么都撤不了; 原来 (voidOnLeave: false) 在途的
 //   处理器可以在这段时间里开始, 现在一个也不开始 (EventsOrder.retired_never_runs: 处置了又不在装着的 fiber 不再运行).
 

@@ -1,11 +1,11 @@
 // 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./checker/register.mjs edsl/test/genui.mjs
-// dsh-genui 0.3.4 宿主半侧的 EDSL 改写 (edsl/dsh/genui, docs/EDSL.md 10.45) 在真实的 Cordis 上, 宿主服务是桩:
+// dsh-genui 0.3.4 宿主半侧的 EDSL 改写 (edsl/dsh/genui, edsl/EDSL.md 10.45) 在真实的 Cordis 上, 宿主服务是桩:
 //   systemPrompt  section(def) 记下生效的段, 段名被占即抛错, 返回撤销它的 disposer
 //   webServer     register(route) 记下生效的路由, 路径被占即抛错, 返回裸 disposer
 //   settings      describe() 列出条目, update(ns, patch) 记下写入, 再像 loader 那样把 patch 提交进条目的配置,
 //                 给条目自己的 fiber 发 loader/volatile-update (只有 volatile 字段, 不重挂条目)
 // 原插件 (GENUI_ORIG 或 PLUGINS_ROOT 下的发布包) 在同样的桩上跑, 逐项对照.
-// 改写的档位是外层的持久数据 (docs/EDSL.md 20.6): POST 经 events 发事件, 外层的反应 update-data, 写即重启外层, 数据经
+// 改写的档位是外层的持久数据 (edsl/EDSL.md 20.6): POST 经 events 发事件, 外层的反应 update-data, 写即重启外层, 数据经
 // fiber.update 写进条目配置的 edslData (这里记下 internal/commit, 真实宿主上 loader 据此写回); 不经 settings.
 
 import { createRequire } from 'node:module'

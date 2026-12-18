@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/guards.js out/racket/guards.js out/racket/guards.analysis
-// 分析器报出的经过否定的环 (docs/EDSL.md 10.51) 与运行时 (runtime/rt.js 的 effective, 10.33) 对照: guards 这组插件的
+// 分析器报出的经过否定的环 (edsl/EDSL.md 10.51) 与运行时 (runtime/rt.js 的 effective, 10.33) 对照: guards 这组插件的
 // 贡献都无条件在场, 所以静态的多重集就是运行时的多重集. 装上全部插件之后, 分析报告里 unstratified 行列出的名字
 // (环上的与 also 里的) 读出来恰好是 unstratified, 别的名字都不是.
 
@@ -46,7 +46,7 @@ check("没有报的名字都不是 unstratified: 分层的否定 (ls 在 exa 在
   assert.deepStrictEqual(others.map(kind), ["one", "absent", "absent", "absent", "absent", "absent"]);
 });
 
-// 提到公开名的私有条件 (docs/EDSL.md 10.52): 报出的私有名随别的插件往那个公开名登记而变, 只提私有名的不报
+// 提到公开名的私有条件 (edsl/EDSL.md 10.52): 报出的私有名随别的插件往那个公开名登记而变, 只提私有名的不报
 const gp = fs.readFileSync(process.argv[3], "utf8").split("\n").filter((l) => l.startsWith("guard-public "));
 check("guard-public 只报 r (in peek), 它在 exa 缺席时随之缺席; s (in peek) 只提私有名, 不报", () => {
   assert.deepStrictEqual(gp, ["guard-public tools: r (in peek) has exa"]);

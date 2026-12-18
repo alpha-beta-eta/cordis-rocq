@@ -1,5 +1,5 @@
 #lang s-exp "../racket/lang.rkt"
-;;; 教程 (../TUTORIAL.md) 的插件, 按章节排列. 生成: 在 racket/ 下 racket gen.rkt ../tutorial/tutorial.rkt,
+;;; 教程 (../TUTORIAL.md) 的插件, 按章节排列. 生成: 在 racket/ 下 racket gen.rkt tutorial.rkt,
 ;;; 运行: node tutorial/run.js out/racket/tutorial.js (check.sh 都做).
 
 ;;; 第 1 节: 第一个插件 ---------------------------------------------------

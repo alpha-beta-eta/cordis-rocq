@@ -1,6 +1,6 @@
 "use strict";
 // dsh-token-diet 的资源:业务逻辑原样取自发布包 dsh-token-diet@0.1.0 (MIT, ybh618618),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.38。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.38。
 //
 // 原插件的 apply 在 root 上:建四个服务 (用量索引、价格、汇率、预算),一个 ctx.effect 异步初始化它们,三个监听器
 // (session/event、session/created、agent/pre-step),一个 RPC 载体 (install():有 connection 就用它的 RPC 通道,否则退到

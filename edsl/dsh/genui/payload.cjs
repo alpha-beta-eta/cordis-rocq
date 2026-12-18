@@ -4,7 +4,7 @@
 //
 //   section  root tier                     那一档的段定义 { name, order, text } (文本由原插件的代码生成,见 engine.cjs)
 //   route    root path                     原插件的静态路由处理器 (runtime.js 与 source map)
-//   control  events data mode enabled show 档位端点。档位是外层的持久数据 data (docs/EDSL.md 20.6):选过 (chosen) 即用它,
+//   control  events data mode enabled show 档位端点。档位是外层的持久数据 data (edsl/EDSL.md 20.6):选过 (chosen) 即用它,
 //                                          没选过即按条目配置里的 mode、enabled、show (原插件的 resolvePromptMode)。GET 报告当前档位;
 //                                          POST 不碰提示段,只经 events 发 dsh-genui/prompt { mode, show },外层的反应 update-data,
 //                                          写即重启外层,段由提示子 fiber 按新的档位 put;数据随条目配置写回,不要 settings。

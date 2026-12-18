@@ -53,7 +53,7 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 | o | 元层钩子(`internal/*`) | 有:`internal/get`、`internal/plugin`、`internal/update`、`internal/service` 等 | 范围外 | 这些是运行时自身的扩展点,不属于插件模型。其中 `internal/update` 拦下重启已在 l 中处理。dsh 只用 `internal/service` 清除缓存(`api/gateway/src/index.ts:245`) | — |
 | p | 注销事件监听器 | 删除第一个回调相同的 hook(`events.ts:279`) | 新 | 按顺序比较时,按回调删除不是精确的逆(`EventBus.on_by_callback_not_witnessed`);忽略顺序时它是精确的逆(`Listeners.listeners_well_behaved`)。所以只有分发顺序会受影响:同一回调注册两次再注销一次后,剩下那一项的位置可能不对 | 上游已按 hook 身份注销(见 2.1);dsh 的分支需要同步 |
 | q | 直接 dispose 子 fiber | 允许,且 dsh 大量使用。子 fiber 的 `dispose` 本身是登记在父 fiber 上的一个效应(`fiber.ts:292`),调用它会卸载子 fiber,并把这一项从父 fiber 的 disposer 列表中移除(`fiber.ts:548` 处登记、撤销时移除),父 fiber 不受影响。dsh 中的子 fiber 多数是在事件处理器里动态创建和回收的,例如按 agent 创建的提示片段(`context/file-reference-local/src/index.ts:84`)和作用域(`core/scope/src/index.ts:116`) | 分情况 | 模型里的 `PSpawn` 只对应插件**启动程序**中的 spawn。(1) 启动时 spawn 的子 fiber 若被直接 dispose,父 fiber 在一次执行里保留原生命期,在另一次执行里重新加载并重新 spawn,两次的终态不同,所以合流定理以 `SLInv` 排除这种情况;这在 Cordis 中同样成立,不是模型的人为限制。(2) 事件处理器里动态创建的子 fiber 由 `O-React` 建模(差异 k),可以单独 dispose,恢复精确性成立。模型中 `O-Dispose` 一个子 fiber 会在父 fiber 中留下失效的 spawn 项,撤销时什么都不做;Cordis 则直接移除该项。两者对恢复结果没有影响 | 不建议禁止。建议在文档中约定:启动时 spawn 的子 fiber 不单独 dispose;需要单独回收的子 fiber 在事件处理器或 `ctx.effect` 中动态创建 |
-| r | 对服务内部条目的依赖 | dsh 用"监听注册事件加检查当前状态"手工实现,例如子 agent 工具等待名为 X 的提供者(`subagent/tool-subagent/src/index.ts:347`);见 [EMIT-AUDIT.md](EMIT-AUDIT.md) | 新(编码) | 不加规则。把每个条目当作独立的键(例如键 `entry X`):登记条目的插件提供这个键,等待它的插件把它声明为依赖。这样加载顺序由 `L-Begin` 保证(`begin_requires_deps`),卸载顺序由守卫保证(`provider_outlives`),都不需要新的证明。dsh 中手写的"监听加检查"写法本身仍不在模型内:它与激活顺序无关,但模型不跟踪事件回调里对依赖的判断 | 可考虑让插件以声明方式依赖服务内部的条目,由运行时负责加载顺序 |
+| r | 对服务内部条目的依赖 | dsh 用"监听注册事件加检查当前状态"手工实现,例如子 agent 工具等待名为 X 的提供者(`subagent/tool-subagent/src/index.ts:347`);见 [EMIT-AUDIT.md](audit/EMIT-AUDIT.md) | 新(编码) | 不加规则。把每个条目当作独立的键(例如键 `entry X`):登记条目的插件提供这个键,等待它的插件把它声明为依赖。这样加载顺序由 `L-Begin` 保证(`begin_requires_deps`),卸载顺序由守卫保证(`provider_outlives`),都不需要新的证明。dsh 中手写的"监听加检查"写法本身仍不在模型内:它与激活顺序无关,但模型不跟踪事件回调里对依赖的判断 | 可考虑让插件以声明方式依赖服务内部的条目,由运行时负责加载顺序 |
 
 ### 2.1 上游 Cordis 的现状
 
@@ -124,7 +124,7 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 **现状。** 演算考虑的是交错并发:每个服务操作是一个原子步,不同 fiber 的步任意交错,调度不在演算之内。
 恢复精确性("不论其他 fiber 同时做了什么")和合流("不同调度的终态一致")都是关于交错的定理。
 单个 fiber 内部串行 LIFO(差异 e)。"操作是原子步"是演算的**前提**,目前由 EDSL 强制:
-插件体是生成器,每个 `yield` 是一个原子操作,操作内部不 `await`(差异 h,[EDSL.md](EDSL.md))。
+插件体是生成器,每个 `yield` 是一个原子操作,操作内部不 `await`(差异 h,[EDSL.md](../edsl/EDSL.md))。
 真实 Cordis 不强制这一点,启动函数中可以任意 `await`。
 
 **不考虑并行。** Cordis 运行在 Node.js 上,用户代码单线程,服务状态是普通 JS 对象,不在 worker 之间共享。
@@ -310,7 +310,7 @@ T 是玫瑰树,每项要么是 Σ 上的逆,要么是子上下文;Σ 不参与�
 | R5 | 运行期效应 k(已完成):`Calculus.v` 的 `O-React`,各元理论文件的对应情形,`Runtime.v` |
 | R6 | 其余暂缓项(已完成):重启 `O-Restart`(`Calculus.v` 及各元理论文件);派生形式 `Derived.v`(isolate、check);r 用"条目即键"编码;o 定为范围外 |
 | R7 | §3 与 §4 的衔接(已完成,`Bridge.v`):§3.1 的 setoid 与部分函数读法;`⟦·⟧` 及其与步骤的对应;定理 45;定义 44 推出演算的独立性假设 |
-| 以后 | 插件模型的抽取与自动检查;先按 [PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 扩充模型:可选依赖、交集生命周期的效应(这两项已做,EXTENSIONS.md)、外部持久世界(未做;`NoMigration.v` 证了核心演算卸载时没有可迁移的状态,前提是服务的逆与状态无关 (`UniformInv`)、满足 `RevAfter`、组件完整提供) |
+| 以后 | 插件模型的抽取与自动检查;先按 [PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 扩充模型:可选依赖、交集生命周期的效应(这两项已做,EXTENSIONS.md)、外部持久世界(未做;`NoMigration.v` 证了核心演算卸载时没有可迁移的状态,前提是服务的逆与状态无关 (`UniformInv`)、满足 `RevAfter`、组件完整提供) |
 | 调研课题 | [research/README.md](../research/README.md) 的课题排序:第一、二梯队大部分已做,第三梯队各做了第一步,状态以那里为准 |
 
 ## 5. 待定问题

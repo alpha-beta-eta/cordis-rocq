@@ -111,7 +111,7 @@
 
 ## 4. 和真实系统的接触
 
-- **审计**：npm 上下载量最高的 26 个 dsh 插件，按汇总定理的四层逐个判定（[PLUGIN-AUDIT.md](PLUGIN-AUDIT.md)）。没有一个到合流一层，14 个不在模型内。
+- **审计**：npm 上下载量最高的 26 个 dsh 插件，按汇总定理的四层逐个判定（[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md)）。没有一个到合流一层，14 个不在模型内。
 - **checker**：在真实 Cordis 上枚举调用序列，在 16 个插件上找到 50 个最短见证，主要问题都在真实宿主上复现（[checker/REPORT.md](../checker/REPORT.md)）。给插件作者提了 32 条 issue，截至 12-09 修复关闭 21 条。
 - **差分测试**：约 27 万个编排脚本，在真实 Cordis 上记录事件、在抽取出的 `step` 上重放，只在两处设计差别上分歧（[difftest/](../difftest/)）。
 - **其他**：守卫在 HeapLang 里的 Iris 证明（[iris/](../iris/)）；Cordis 式实现的 TLA+ 有界模型（[tla/](../tla/)）；向上游提了 [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)。

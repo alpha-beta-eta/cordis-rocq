@@ -230,7 +230,7 @@ async function runCase(tc) {
     // 两种写法 (DIFFTEST_STYLE):
     //   fn   apply 是 async 函数, 操作经 ctx.effect 登记逆. Cordis 让整个函数跑完 (差异 h 的"落地").
     //   gen  apply 返回 async 生成器, 每个操作 yield 它的逆. Cordis 在两次迭代之间检查 epoch,
-    //        变了就停 (放弃剩下的操作), 这是 EDSL 的写法 (docs/EDSL.md).
+    //        变了就停 (放弃剩下的操作), 这是 EDSL 的写法 (edsl/EDSL.md).
     const instr = (ctx, me, [kind, ...args]) => {
       if (kind === 'op') {
         const [k, x, v] = args

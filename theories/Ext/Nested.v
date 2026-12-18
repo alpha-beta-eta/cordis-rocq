@@ -239,7 +239,7 @@ Section Nested.
   Variable Adm : list C -> Prop.
   (* [gprovs] is forced empty as soon as some [Adm l] holds: [gbody l]
      has no [PProvide], and [Total] asks each declared key to be provided
-     on every path to [Done] (docs/review2/checks/ext/q6.v). *)
+     on every path to [Done] (docs/review/review2/checks/ext/q6.v). *)
   Variables (gdeps gprovs : list K) (greacts : list C).
   Hypothesis HG : forall l, Adm l -> prog (G l) = mkComponent gdeps gprovs (gbody l) greacts.
 

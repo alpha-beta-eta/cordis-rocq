@@ -2,7 +2,7 @@
 // 收集 inject 声明、对宿主服务的读取、provide 的服务名与字面的登记名, 报告
 //   1. 未注入读取: 读了既没有 inject (含 ctx.inject 子 fiber 的列表) 也不是自己 provide 的服务 (审计的 S1);
 //   2. 跨插件撞名: 同一服务、同一登记方法、同一个字面名字, 被两个以上插件登记 (审计的 R3);
-// 再与 docs/plugin-audit/*.md 的 S1 判定逐个比较漏报与误报。
+// 再与 docs/audit/plugins/*.md 的 S1 判定逐个比较漏报与误报。
 //
 // 是 lint, 不是证明: 只认字面的键与名字; 动态拼出的键、经别名传递的 ctx、宿主自带的登记名都看不到。
 // 服务名表 = 宿主的服务图 (lib/host-graph.json) ∪ 语料里任何插件 inject 或 provide 过的名字, 读取只在这张表上算。
@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const ts = require(path.join(here, ".tools/typescript/lib/typescript.js"));
 const ROOT = process.env.PLUGINS_ROOT || "/mnt/d/dsh-plugins";
-const AUDIT = path.join(here, "../docs/plugin-audit");
+const AUDIT = path.join(here, "../docs/audit/plugins");
 const OUT = process.env.CHECK_OUT || path.join(here, "reports");
 
 const hostServices = Object.keys(JSON.parse(fs.readFileSync(path.join(here, "lib/host-graph.json"), "utf8")).entries);

@@ -1,7 +1,7 @@
-// 契约证书 (docs/EDSL.md 第 14 节第 1 项, 结果见 15 节): 对 EDSL 生成的一张组件表, 按插件 (根组件连同它 spawn 出的
+// 契约证书 (edsl/EDSL.md 第 14 节第 1 项, 结果见 15 节): 对 EDSL 生成的一张组件表, 按插件 (根组件连同它 spawn 出的
 // 子孙) 写出它满足前提的格里的哪些原子、每条靠什么成立, 以及因而到达的保证点.
 //
-// 原子与保证点沿用 docs/PLUGIN-AUDIT2.md 1.1、1.2 节 (M B E K T D V; 生命周期、活性、恢复、合流), 这样改写后的插件
+// 原子与保证点沿用 docs/audit/PLUGIN-AUDIT.md 1.1、1.2 节 (M B E K T D V; 生命周期、活性、恢复、合流), 这样改写后的插件
 // 能与原插件的审计结果逐行对照. 点与 theories/Unified.v 的 unified_clauses 的对应: 生命周期 = 不要前提的条款,
 // 活性 = Ranked 与 Obligations 下的条款, 恢复 = RecTier, 合流 = ConfTier.
 //
@@ -67,7 +67,7 @@ export function header(form) {
     optional: strs(field('optional').slice(1)),
     provide: strs(field('provide').slice(1)),
     exports: field('export').slice(1).map((x) => x[0].str),
-    // 持久数据的声明 (docs/PERSIST.md): 'inherit、[[名字, 类型, 默认值], ...] 或 null; 类型是 int、string、bool、list string、list int
+    // 持久数据的声明 (edsl/PERSIST.md): 'inherit、[[名字, 类型, 默认值], ...] 或 null; 类型是 int、string、bool、list string、list int
     data: dataDecl(field('data')),
     body: rest[rest.length - 1],
   }
@@ -109,7 +109,7 @@ function scan(body) {
   return f
 }
 
-// 事件图 (docs/EDSL.md 第 18 节): 体里不在处理器内的 emit 与 spawn, 以及每个处理器 (事件, 体)
+// 事件图 (edsl/EDSL.md 第 18 节): 体里不在处理器内的 emit 与 spawn, 以及每个处理器 (事件, 体)
 function events(body) {
   const out = { emits: new Set(), spawns: new Set(), handlers: [] }
   const walk = (p, top) => {
@@ -190,7 +190,7 @@ const FEATURES = {
   resource: ['资源', 'errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)'],
   react: ['反应 (on、each)', 'Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心'],
   emit: ['发出事件', 'EDSL.md 第 18 节: 运行时替环境给出一串 O-React (Events.v 的 emit_labels), 只投递给 Active, 离开 Active 即作废在途事件; 事件图无环查在 B; 引起的反应属于接收者, 发出者卸载不撤销它们'],
-  data: ['持久数据', 'docs/PERSIST.md、RELOAD.md 4.1: 数据是组件名的一部分, 读不对应 Prog 的构造子 (按数据选出的程序); 写是根的 UUpd 输入, 先校验 (R2), 改回原值不动 (update_revert), 不重启的写写不出来 (R3)'],
+  data: ['持久数据', 'edsl/PERSIST.md、PROPERTIES.md 4.4.1: 数据是组件名的一部分, 读不对应 Prog 的构造子 (按数据选出的程序); 写是根的 UUpd 输入, 先校验 (R2), 改回原值不动 (update_revert), 不重启的写写不出来 (R3)'],
   guard: ['带谓词的贡献', 'Services/ContribGuard.v: 推导函数已证; 经过否定的环读作 unstratified (值)'],
 }
 
@@ -282,7 +282,7 @@ export function certify(astText, analysisText) {
 
 export function render(certs, file) {
   const out = [`# 契约证书: ${file}`, '', '判定: ✓ 按构造或经检查; △ 另靠一条约定 (载荷纪律或宿主服务的规格); ✗ 检查不过.',
-    '证书是自动算出的, 不是机械化验证的: 插件满足前提这一段靠分析器与前端 (docs/EDSL.md 13.1).', '']
+    '证书是自动算出的, 不是机械化验证的: 插件满足前提这一段靠分析器与前端 (edsl/EDSL.md 13.1).', '']
   for (const c of certs) {
     out.push(`## ${c.root}: ${c.point}`, '', `组件 (${c.members.length}): ${c.members.join(', ')}`, '')
     for (const [k, a] of Object.entries(c.atoms)) out.push(`- ${k} ${a.v} ${a.why}`)

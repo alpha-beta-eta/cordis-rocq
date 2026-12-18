@@ -1,5 +1,5 @@
 #!/bin/sh
-# SES 试验 (research/isolation.md 课题 2, docs/EDSL.md 10.24).
+# SES 试验 (research/isolation.md 课题 2, edsl/EDSL.md 10.24).
 # 在 WSL 中运行: SES_DIR=<装了 ses 的目录> sh test/ses/trial.sh
 # 对 check.sh 里的每条运行时测试跑三遍: 原样, lockdown 之后 (第 1 步, 只记兼容性, 不改代码),
 # 再加上闭包载荷在 Compartment 里加载 (EDSL_SES=1, 第 2 步). 最后跑反例 test/ses/compartment.js (第 4 步).

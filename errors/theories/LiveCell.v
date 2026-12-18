@@ -1,4 +1,4 @@
-(** * Services handed back to the outer fiber's closures (docs/EDSL.md 13.4)
+(** * Services handed back to the outer fiber's closures (edsl/EDSL.md 13.4)
 
     The rewrites of dsh-agent-compare, dsh-skills-manager and dsh-onebot-qq
     read call-time services in a child fiber, [live], and hand them to the

@@ -113,7 +113,7 @@
     would have to be one that [prog] cannot tell apart, i.e. a quotient of
     [V] taken beforehand. τ respects pointwise equality of tables
     ([migrate_ext]). Not covered: reads of the table by a running life
-    (RELOAD.md R5, deferred), and persistent writes performed inside the
+    (docs/PROPERTIES.md 4.7, R5, deferred), and persistent writes performed inside the
     calculus rather than entered as inputs. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.

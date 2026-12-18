@@ -34,7 +34,7 @@
 | 只访问声明的键（差异 m） | 不用 `ctx.get` 绕过 inject | 是 | 演算里按构造；`checker/scan.mjs` 静态扫描（与审计在 24/26 个插件上一致）；EDSL 按构造；审计项 S1 | 全部（越界的插件不在模型内） | dsh 非测试代码中有 368 处 |
 | 提供的键静态声明 | 运行时 provide 的键落在声明的提供集合内 | 是 | EDSL 按构造；审计项 S2 | 全部 | — |
 | 不直接 dispose 启动时 spawn 的子 fiber（`SLInv`，`Dynamic.v`） | 要单独回收的子 fiber，放进事件处理器里创建 | 是 | 审计项 C4 | 合流 | 一次执行里父 fiber 保留原生命期，另一次里重新 spawn，终态不同（DESIGN.md 差异 q） |
-| 载荷纪律（[EDSL.md](EDSL.md) 5.1 节） | 载荷不捕获 `ctx`、不碰 `globalThis`、工厂没有外部效应、`release` 逆 `acquire` | 是 | `edsl/lint.js` | EDSL 插件的全部保证 | 载荷越界，保证就漏了 |
+| 载荷纪律（[EDSL.md](../edsl/EDSL.md) 5.1 节） | 载荷不捕获 `ctx`、不碰 `globalThis`、工厂没有外部效应、`release` 逆 `acquire` | 是 | `edsl/lint.js` | EDSL 插件的全部保证 | 载荷越界，保证就漏了 |
 
 ## 3. 宿主一侧
 
@@ -57,7 +57,7 @@
 | 起点落定、单个输入 | 在落定状态上施加一个输入 | L1（`reach_L1`）、L4（`reach_L4`）、Fresh | L1 有多输入和起点未落定的版本（`reach_L1_multi`、`reach_L1_unsettled`）；L4 多输入时不成立（`ReachTwice.two_inputs`） |
 | 无 spawn | 组件体里没有 `spawn` | L4（`reach_L4`）、按秩调度的 L4 | 有 spawn 时单输入的 L4 也不成立（`ReachSpawn.twice`），按秩调度也不成立（`twice_rank`）；单输入时可换成安全的执行（`reach_L4_safe`） |
 | 安全的执行（`SafeRun`） | 加载失败的 fiber 不持有 spawn 项（没有加载失败即可，`NoFailRun`） | 含 spawn、单输入的 L4（`reach_L4_safe`、`reach_L4_react_safe`）与 Fresh（`fresh_begin_safe`、`fresh_done_safe`） | `ReachSpawn.twice` 的执行不安全（`twice_unsafe`） |
-| 耐心的调度（`Patient`） | 只在没有别的生命周期步可走时才 `L-Begin` | 含 spawn 的 L4（`reach_L4_patient`）、含 spawn 的 Fresh | 真实 Cordis 不耐心，两个反例都复现了；EDSL 的 rt.js 默认耐心，适配层有可选的闸门（[EDSL.md](EDSL.md) 第 16 节） |
+| 耐心的调度（`Patient`） | 只在没有别的生命周期步可走时才 `L-Begin` | 含 spawn 的 L4（`reach_L4_patient`）、含 spawn 的 Fresh | 真实 Cordis 不耐心，两个反例都复现了；EDSL 的 rt.js 默认耐心，适配层有可选的闸门（[EDSL.md](../edsl/EDSL.md) 第 16 节） |
 | 按秩调度（`RankOK`） | 秩更低的 fiber 都走不动时，才开始秩更高的 | 多输入、无 spawn 的 L4（`reach_L4_rank`） | `ReachTwice` 的坏调度正是违反它 |
 | 对 U 公平（`FairU`） | U 有动作可走时，U 的某个 fiber 之后会走 | 局部活性第 3 层（`LiveLoc.eventually_settled`） | U 外的 fiber 可以一直占住调度（第 3 层的封闭条件已排除 U 外的依赖者） |
 | 依赖闭的组件集 U | U 对提供者封闭，C-loc 的服务状态部分还要求 `Foot(U) ⊆ U` | 故障隔离（`ClosureLoc`、`ClosureProj`、`RecoveryLoc`、`LiveLoc`） | U 外的插件成功或失败，会在 U 的键上留下不同的操作（[LOCALITY.md](LOCALITY.md) 第 4 节） |

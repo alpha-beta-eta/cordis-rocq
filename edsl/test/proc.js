@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/proc.js out/racket/examples.js
-// 原语 process (长寿子进程, docs/PRIMITIVES.md) 在 runtime/rt.js 上: 生成的 daemon 插件, 外加几个手写的程序
+// 原语 process (长寿子进程, edsl/PRIMITIVES.md) 在 runtime/rt.js 上: 生成的 daemon 插件, 外加几个手写的程序
 // 检查进程树、自行退出与获取失败. 起的是真实的进程 (node), 只在 POSIX 上跑 (check.sh 在 WSL 中).
 
 const path = require("path");

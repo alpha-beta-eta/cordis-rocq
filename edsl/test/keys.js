@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/keys.js out/racket/examples.js
-// 键卫生 (keys/, docs/EDSL.md 10.18) 在 runtime/rt.js 上: 私有名按实例区分、私有依赖沿父链解析、导出名按优先级
+// 键卫生 (keys/, edsl/EDSL.md 10.18) 在 runtime/rt.js 上: 私有名按实例区分、私有依赖沿父链解析、导出名按优先级
 // 选 (并列是值不是失败)、子 fiber 继承父 fiber 的选择、实例 id, 以及给对拍用的 keys: "core" 模式保持原来的语义.
 
 const path = require("path");

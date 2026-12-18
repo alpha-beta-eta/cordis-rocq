@@ -48,11 +48,11 @@ sh errors/build.sh
 | `theories/AsyncKind.v` | 外部失败的归因：每个理想失败恰好是被拒的读取、程序失败、操作失败之一，只取决于依赖的初始状态 | 完成 |
 | `theories/Resource.v` | 外部资源的释放失败：每一步都是核心的一步；没有静默的泄漏；全部卸载后每个获取都已释放或记为泄漏 | 完成 |
 | `theories/FailExamples.v` | 失败合流的具体实例：前提全部成立，且确有 fiber 失败；依赖者在每个 quiet 调度中失败（`read_fails_every_schedule`），spawn 出的子组件失败、每个 quiet 调度都与算出的一致（`spawn_fail_agree`） | 完成 |
-| `theories/CoreLiveTokenFrame.v`, `theories/ResourceExactness.v` | 全部卸载后，每个已入账的获取操作令牌在释放与泄漏日志中恰好出现一次（[证明与条件](../docs/RESOURCE-EXACTNESS.md)） | 完成 |
-| `theories/HandleScope.v` | 提供出去的资源句柄活得比解析它的 fiber 长：还有别的已装上的 fiber 解析某个提供时，提供者累加器里这个提供之下的部分一步不变，其中的资源保持 `Live`；声明了私有键的子 fiber 装上的整段时间里句柄都有效（`child_keeps_handle`，docs/EDSL.md 10.37） | 完成 |
-| `theories/AsyncAcquire.v` | 异步获取是一个原子步：运行时在核心状态旁记下在途的获取，擦掉发起步就是核心执行；在途的获取总能作为 `LStep` 落下；没有能走的步时没有在途的获取（docs/EDSL.md 13.6） | 完成 |
-| `theories/LiveCell.v` | 子 fiber 把读到的服务写进外层对象：写入存活时子 fiber 装上、视图里的供给都还绑着且撤不走，写入只在同一个视图下存活（docs/EDSL.md 13.6） | 完成 |
-| `theories/Reconfigure.v` | 只替换标为变了的组件，与全部替换、与只插入新版本的冷启动在改名下一致（`chg`、`rep` 是任意参数，未变的组件取 `rep c = c`；它们怎样由世界的回答定出是建模约定，`unfold_agree` 说明这个约定合理：回答相同的世界展开成同一个程序，用了函数外延；前提含 `NoFailed`；docs/EDSL.md 13.6） | 完成 |
+| `theories/CoreLiveTokenFrame.v`, `theories/ResourceExactness.v` | 全部卸载后，每个已入账的获取操作令牌在释放与泄漏日志中恰好出现一次（[证明与条件](RESOURCE-EXACTNESS.md)） | 完成 |
+| `theories/HandleScope.v` | 提供出去的资源句柄活得比解析它的 fiber 长：还有别的已装上的 fiber 解析某个提供时，提供者累加器里这个提供之下的部分一步不变，其中的资源保持 `Live`；声明了私有键的子 fiber 装上的整段时间里句柄都有效（`child_keeps_handle`，edsl/EDSL.md 10.37） | 完成 |
+| `theories/AsyncAcquire.v` | 异步获取是一个原子步：运行时在核心状态旁记下在途的获取，擦掉发起步就是核心执行；在途的获取总能作为 `LStep` 落下；没有能走的步时没有在途的获取（edsl/EDSL.md 13.6） | 完成 |
+| `theories/LiveCell.v` | 子 fiber 把读到的服务写进外层对象：写入存活时子 fiber 装上、视图里的供给都还绑着且撤不走，写入只在同一个视图下存活（edsl/EDSL.md 13.6） | 完成 |
+| `theories/Reconfigure.v` | 只替换标为变了的组件，与全部替换、与只插入新版本的冷启动在改名下一致（`chg`、`rep` 是任意参数，未变的组件取 `rep c = c`；它们怎样由世界的回答定出是建模约定，`unfold_agree` 说明这个约定合理：回答相同的世界展开成同一个程序，用了函数外延；前提含 `NoFailed`；edsl/EDSL.md 13.6） | 完成 |
 
 ### 可选依赖下的失败视图
 

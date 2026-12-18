@@ -14,7 +14,7 @@ let rec sx_to_string = function
   | B b -> if b then "true" else "false"
   | L l -> "(" ^ String.concat " " (List.map sx_to_string l) ^ ")"
 
-(* 插件声明: 键与端口的名字, 宿主由端口决定. 键卫生 (docs/EDSL.md 10.18): provide 是私有的名字接着导出的名字,
+(* 插件声明: 键与端口的名字, 宿主由端口决定. 键卫生 (edsl/EDSL.md 10.18): provide 是私有的名字接着导出的名字,
    exports 是导出名与优先级, local 是私有依赖; ports 是 inject 与 optional 里的宿主端口 (只给链接期检查用). *)
 type decl = { host : string option; inject : string list; local : string list; optional : string list;
               provide : string list; exports : (string * int) list; ports : string list; data : Data.decl option }
@@ -407,7 +407,7 @@ module Ana = struct
           | Spawn n -> see "spawn" n
           | Ext -> ()
           | Resource _ | Entry | Emit _ -> ()
-          (* 持久数据 (docs/PERSIST.md, 同 Racket 版) *)
+          (* 持久数据 (edsl/PERSIST.md, 同 Racket 版) *)
           | Data -> if p.d.data = None then err "data without a data declaration"
           | UpdateData fs ->
             if not reacting then err "update-data outside a reaction";
@@ -444,7 +444,7 @@ module Ana = struct
 
   (* 链接期 (与 Racket 版的 link-check 逐行相同, 见那里的注释): 有秩 (名字的边只从导出者出发), 私有依赖有祖先,
      kSub, 导出名的多个导出者作为诊断 *)
-  (* 经过否定的环 (docs/EDSL.md 10.51): 与 Racket 版 (sym.rkt 的 unstratified) 同一个算法、同样的次序与写法 *)
+  (* 经过否定的环 (edsl/EDSL.md 10.51): 与 Racket 版 (sym.rkt 的 unstratified) 同一个算法、同样的次序与写法 *)
   type guard = Gtrue | Ghas of string * bool | Gnot of guard | Gand of guard list | Gor of guard list
 
   let rec guard_of = function

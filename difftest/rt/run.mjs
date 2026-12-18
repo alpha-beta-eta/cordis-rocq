@@ -53,7 +53,7 @@ function runCase(tc, seed) {
   const world = WORLDS && tc.world !== undefined
     ? (name, req) => { const r = WORLDS[tc.world](Number(name.slice(1)), req.e); return r === null ? undefined : { r } }
     : null
-  // 调度默认是耐心的 (docs/EDSL.md 16); RT_SCHEDULE=eager 对拍原来的调度. 两者走的都是演算的标签, 对拍都适用
+  // 调度默认是耐心的 (edsl/EDSL.md 16); RT_SCHEDULE=eager 对拍原来的调度. 两者走的都是演算的标签, 对拍都适用
   const m = new Manager({ keys: "core", world, schedule: process.env.RT_SCHEDULE ?? "patient" }) // 对拍的是核心演算: 键是全局名字 (键卫生的模式另对 keys/Scoped.v)
   const rnd = seed === null ? null : mulberry32(seed)
   const lines = []

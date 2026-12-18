@@ -1,4 +1,4 @@
-(** * Optional dependencies with deterministic external reads (docs/EDSL.md, section 15)
+(** * Optional dependencies with deterministic external reads (edsl/EDSL.md, section 15)
 
     Both extensions reduce to the core by building a core table, so they
     compose by composing the constructions, as keys and external reads do

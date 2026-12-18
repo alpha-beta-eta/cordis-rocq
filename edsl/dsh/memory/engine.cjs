@@ -1,11 +1,11 @@
 "use strict";
 // dsh-prime-memory 的资源:业务逻辑原样取自发布包 dsh-prime-memory@0.26.72 (dist/index.js),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.48。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.48。
 //
 // 原插件 dsh-memory-plugin 的 apply(ctx, config) 在一个 fiber 里 (inject llm、tools、systemPrompt、connection、webServer):
 // 建数据目录、开库、起嵌入 Worker 与蒸馏流水线,根 ctx 上挂十五个监听器、三个 loader/volatile-update 监听器,经 ctx.tools
 // 登记工具 (按 live 开关分组封印,开关热更时反注册/重注册),一个 effect 里经 ctx.get("webServer") 登记 /dsh-memory/rpc,
-// ctx.inject 回调接 settings (两个)、commands、sessionProjections (两个)。审计 (docs/plugin-audit/dsh-prime-memory.md) 记的:
+// ctx.inject 回调接 settings (两个)、commands、sessionProjections (两个)。审计 (docs/audit/plugins/dsh-prime-memory.md) 记的:
 //   - S3:两处 ctx.on("internal/service"),一处在 settings 服务换代时重挂开关,一处在 webServer 换实例时重挂路由。
 //   - S1:settings、agents、agentDefaultModel、webStartup 不声明,ctx.get 取。
 //   - 顶层 inject 五个服务:llm、tools、webServer 任何一个换实例,整个记忆引擎 (库、Worker、流水线) 重启;systemPrompt 与

@@ -1,7 +1,7 @@
 "use strict";
 // rt.js — 演算语义的 JS 运行时(垫片)。生成的插件只调用这里的指令构造子 I.*。
 //
-// 与 Cordis 的差别正是 docs/EDSL.md 第 2 节的表:
+// 与 Cordis 的差别正是 edsl/EDSL.md 第 2 节的表:
 //   - 撤销栈按 LIFO 串行执行(不是 Promise.all);
 //   - Put 按令牌撤回(不是按回调身份);
 //   - 插件体是生成器,每个 yield 是一个原子操作,两次 yield 之间都可以放弃加载;
@@ -31,22 +31,22 @@ const I = {
   // 名字,落到这个条目上(演算的编码:Restrict a 依赖 entry a,在 a 的注册表里登记一项)。于是作用域实例
   // 与插件任一方结束,效应都撤销;且守卫 held 保证效应撤销之前,作用域实例一项也不撤销。
   on: (event, handler, scope = null) => ({ op: "on", event, handler, scope }),
-  // 按实例集合挂子 fiber(docs/EDSL.md 10.34):scope 是 { name, ports }。对作用域 name 现有的每个实例 i
+  // 按实例集合挂子 fiber(edsl/EDSL.md 10.34):scope 是 { name, ports }。对作用域 name 现有的每个实例 i
   // (导出名 `${name}#${i}` 有可见的提供者)维持一个子 fiber,程序是 handler(i),同 on 的作用域子 fiber 依赖条目键
   // `${name}#${i}`,put 到 ports 的落在那个条目上。语义是一个按实例编号的组件族 i ↦ handler(i) 全体装上:实例不在
   // 的成员依赖缺席,停在 Inactive,看不见;运行时只在实例出现时才把成员实化出来(成员之后一直留着,实例再出现时
   // 重新加载)。与 on 的区别是按电平而不是按边沿:插件之后才装、事件早已发过的实例也有成员。按谓词挑实例写在
   // 成员的程序里:读条目键的冻结值,条件不满足就什么也不做;实例的数据变了是条目键重新提供,成员随之重新加载。
   each: (scope, handler) => ({ op: "each", scope, handler }),
-  // 子 fiber 所在实例的条目的冻结值(docs/EDSL.md 10.49):只在带作用域的子 fiber(each 的成员、on 的作用域子 fiber)
+  // 子 fiber 所在实例的条目的冻结值(edsl/EDSL.md 10.49):只在带作用域的子 fiber(each 的成员、on 的作用域子 fiber)
   // 里,读的是它依赖的条目键 `${name}#${i}`。条目键是它的依赖,总在场;读它与 read 那个键相同(恒等逆,不入栈)
   entry: () => ({ op: "entry" }),
-  // 发出事件(docs/EDSL.md 第 18 节,docs/EVENTS.md 4.1):演算里不是程序的操作,是运行时在这一刻替环境给出的一串
+  // 发出事件(edsl/EDSL.md 第 18 节,docs/PROPERTIES.md 4.1):演算里不是程序的操作,是运行时在这一刻替环境给出的一串
   // O-React(Events.v 的 emit_labels):每个 Active、没有被处置、挂了这个事件处理器的 fiber,每挂一次起一个反应子 fiber。
   // 载荷冻结。发出者自己在加载,收不到自己的事件
   emit: (event, value) => ({ op: "emit", event, value }),
-  // 持久数据(docs/PERSIST.md):data 交出根这一段生命的数据(冻结);updateData 写即更新(R2):按根的 #:data 校验,
-  // 通不过丢掉这次写入,与当前相同什么也不做,否则记下并重启根(演算里是根的 IDis; IIns (c, d'),RELOAD.md 4.1)
+  // 持久数据(edsl/PERSIST.md):data 交出根这一段生命的数据(冻结);updateData 写即更新(R2):按根的 #:data 校验,
+  // 通不过丢掉这次写入,与当前相同什么也不做,否则记下并重启根(演算里是根的 IDis; IIns (c, d'),PROPERTIES.md 4.4.1)
   data: () => ({ op: "data" }),
   updateData: (patch) => ({ op: "updateData", patch }),
   resource: (mod, args) => ({ op: "resource", mod, args }),
@@ -84,7 +84,7 @@ function unwrap(a) {
 }
 
 // 载荷:相对 edsl/ 目录解析。载荷只拿到参数,拿不到运行时。payload("p") 是生成的代码引用资源模块的写法
-// (resource 指令的模块),I.lazy 引用的是闭包载荷;加载前把角色告诉模块闸门(gate.js,docs/EDSL.md 10.22)。
+// (resource 指令的模块),I.lazy 引用的是闭包载荷;加载前把角色告诉模块闸门(gate.js,edsl/EDSL.md 10.22)。
 // 闸门默认不开:useGate() 打开,或环境变量 EDSL_GATE=1 在这里打开。
 // EDSL_SES=1(要先 lockdown,见 test/ses/lockdown.cjs):闭包载荷改在 SES Compartment 里加载(compartment.js,10.24)。
 const root = path.resolve(__dirname, "..");
@@ -105,7 +105,7 @@ function forClosure(x) {
   return e && !e.prim ? v : hardenOwned(v);
 }
 
-// EDSL_SES=1:交给闭包载荷构造的参数先 harden(research/isolation.md 课题 2 第 3 步,docs/EDSL.md 10.24)。参数来自程序:
+// EDSL_SES=1:交给闭包载荷构造的参数先 harden(research/isolation.md 课题 2 第 3 步,edsl/EDSL.md 10.24)。参数来自程序:
 // 字面量、F 里的值、事件载荷、原语的资源(原语交出的 pub、调用期作用域的 api)。harden 的是运行时自己的对象图:
 // 原型是 null 或已被 lockdown 冻结(内建原型)的对象与函数,连同它们的属性值,传递地冻结,所以一个载荷改不了别的载荷
 // 也拿到的对象(包括函数对象上的属性)。原型没有冻结的对象是宿主或 Node 的(子进程的 stdin/stdout 流、宿主插件的事件
@@ -127,7 +127,7 @@ function hardenOwned(x, seen = new Set()) {
 const useGate = () => gate.useGate();
 if (process.env.EDSL_GATE === "1") useGate();
 
-// 原语(docs/PRIMITIVES.md):成对的 acquire/release,写在程序里是 (resource interval ms f)。与载荷模块的
+// 原语(edsl/PRIMITIVES.md):成对的 acquire/release,写在程序里是 (resource interval ms f)。与载荷模块的
 // resource 走同一条路(入撤销栈、交回不透明句柄、释放失败记为泄漏),区别在逆由这里给出、审一次,不再是
 // 载荷义务。原语的逆都是贡献式的:acquire 造出一个只属于自己的新东西,release 只销毁它,与别人同时做什么
 // 无关(Services/Tiers.v:这样的服务既可撤销又可合流)。前端在展开期/类型上检查原语名与参数个数。
@@ -599,7 +599,7 @@ function prim(name) {
 }
 
 // ---------------------------------------------------------------- 工具
-// ---------------------------------------------------------------- 持久数据(docs/PERSIST.md 3.1)
+// ---------------------------------------------------------------- 持久数据(edsl/PERSIST.md 3.1)
 // 声明是 { fields: [[名字, 类型, 默认值], ...] } 或 "inherit";类型是 int、string、bool、list string、list int
 function dataFields(plugin) {
   const d = plugin && plugin.data;
@@ -671,14 +671,14 @@ function seal(x, cell) {
   return x;
 }
 // ---------------------------------------------------------------- 贡献键
-// docs/CONTRIB.md 与 theories/Services/Contrib.v、ContribOrder.v、Ext/Hygiene.v(docs/EDSL.md 10.19)。
+// docs/CONTRIB.md 与 theories/Services/Contrib.v、ContribOrder.v、Ext/Hygiene.v(edsl/EDSL.md 10.19)。
 // 一份贡献是 (标记, 名字, 值):
 //   - 标记由运行时填,是贡献者 fiber 的作用域(键卫生的规范路径,不随调度变化,同一组件的两个实例也不同),
 //     插件伪造不了(H3):值里不许有 tag 字段;
 //   - 名字写在值里:name(字符串),public(布尔,默认 false,即私有),prio(非负整数,默认 0)。公开与否是名字的
 //     一部分,私有的 "ls" 与公开的 "ls" 是两个名字,所以 public 真是名字的函数(Contrib.v 的 public : Name -> bool);
 //     没有 name 的贡献只进多重集与链,不参与表的解析。
-//   - 守卫写在值里:when(可选),是同一个键上名字是否出现的纯谓词(theories/Services/ContribGuard.v,docs/EDSL.md 10.33):
+//   - 守卫写在值里:when(可选),是同一个键上名字是否出现的纯谓词(theories/Services/ContribGuard.v,edsl/EDSL.md 10.33):
 //       g ::= true | "名字"(即 { has: "名字" },公开名)| { has: 名字, public?: 布尔,默认 true }
 //           | { not: g } | { all: [g...] } | { any: [g...] }
 //     has x 对贡献者的标记求值:x 公开时看全部生效的贡献,私有时只看本标记的。
@@ -829,7 +829,7 @@ function mulberry32(seed) {
 
 // ---------------------------------------------------------------- 管理器
 //
-// 键卫生(keys/,docs/EDSL.md 10.18):默认的 keys: "scoped" 照 keys/theories/Scoped.v 实现。
+// 键卫生(keys/,edsl/EDSL.md 10.18):默认的 keys: "scoped" 照 keys/theories/Scoped.v 实现。
 //   - 运行时的键带作用域:fiber 提供名字 x 写的是键 `${scope}::${x}`,所以绑定永远不冲突(K1、K3)。作用域是
 //     规范路径:根是安装时给的实例 id(默认插件名),同一实例在旧 fiber 移除之前再装即拒绝;第 j 次 spawn 的
 //     子 fiber 是 `${scope}/${j}`(j 按本次加载计数);反应子 fiber 是 `${scope}/on:${事件}#${名字}`。
@@ -847,14 +847,14 @@ function mulberry32(seed) {
 // (difftest/rt/)。两者在核心报冲突处分开(keys/theories/ScopedCons.v 的三处)。
 class Manager {
   // world(组件名, 请求) -> 回答 | undefined(拒绝) | promise;抛错也是拒绝。见 ask。
-  // schedule(docs/EDSL.md 16):"patient" 只在没有别的生命周期步可走、也没有 fiber 在加载或卸载时才开始加载
+  // schedule(edsl/EDSL.md 16):"patient" 只在没有别的生命周期步可走、也没有 fiber 在加载或卸载时才开始加载
   // (theories/ReachPatient.v 的 Patient),于是一批输入之后每个 fiber 至多开始一次(reach_L4_patient,含 spawn),
   // 开始与转为 Active 时上游都是当前的(GlitchFresh 的 fresh_begin_patient、fresh_done_patient);"eager" 是原来的
   // 调度,哪个 fiber 能走就走,与 Cordis 一样既不耐心也不按秩,只留作对照。
   constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true, providersFirst = true } = {}) {
     this.world = world;
-    this.providersFirst = providersFirst; // 耐心调度下先开始提供者 (settle,docs/EDSL.md 第 19 节);关掉只为对照
-    // 离开 Active 时作废在途事件(docs/EVENTS.md 第 8 节 E6 末,EDSL.md 第 18 节):还没开始的反应子 fiber 立即处置
+    this.providersFirst = providersFirst; // 耐心调度下先开始提供者 (settle,edsl/EDSL.md 第 19 节);关掉只为对照
+    // 离开 Active 时作废在途事件(docs/PROPERTIES.md 第 8 节 E6 末,EDSL.md 第 18 节):还没开始的反应子 fiber 立即处置
     // (O-Dispose),不等卸载走到退役它(依赖者还装着时守卫 held 让卸载什么都撤不了)。处置了又不在装着的 fiber
     // 永远不会运行(EventsOrder.retired_never_runs)。voided 记下最近一次离开处置了谁,供对拍补上这些 O-Dispose
     this.voidOnLeave = voidOnLeave;
@@ -873,7 +873,7 @@ class Manager {
     // 要么已释放,要么释放失败而记为泄漏。泄漏只作诊断,不标在 fiber 上,卸载照常进行。
     this.released = [];
     this.leaked = [];
-    // 持久数据(docs/PERSIST.md 3.4):根的实例名 -> 数据。没有的取默认值(冷启动)。writes 记下每次生效的写入与升级,
+    // 持久数据(edsl/PERSIST.md 3.4):根的实例名 -> 数据。没有的取默认值(冷启动)。writes 记下每次生效的写入与升级,
     // 它们在演算里是输入(UUpd),不是程序的步,对拍时补上
     this.data = new Map();
     this.writes = [];
@@ -1321,7 +1321,7 @@ class Manager {
   forgetWorld(name) {
     for (const k of [...this.answers.keys()]) if (k.startsWith(`${name}\u0000`)) this.answers.delete(k);
   }
-  // 运行期会改的配置(docs/EDSL.md 10.35):配置是外部世界的一部分,改了配置就是换了世界。reconfigure 把记住的
+  // 运行期会改的配置(edsl/EDSL.md 10.35):配置是外部世界的一部分,改了配置就是换了世界。reconfigure 把记住的
   // 每个回答重新问一遍(names 给出时只问这些组件),回答变了的组件才 forgetWorld 并 restart 它的全部 fiber,其余
   // 不动。所以重载的粒度是"读了变化的那一项的组件",连同依赖它所提供的键的 fiber;同一个世界下的执行照旧合流。
   // 回答没变的组件重载了也得到同一个状态(在重命名意义下),省掉。世界给出异步回答时按变了算。返回重载了的组件名。
@@ -1562,7 +1562,7 @@ class Manager {
       };
       if (this.patient) {
         moved = pass(false);
-        // 键卫生下先开始提供者(docs/EDSL.md 第 19 节):某个导出依赖眼下由低优先级的候选提供(或没有),而更高优先级的导出者
+        // 键卫生下先开始提供者(edsl/EDSL.md 第 19 节):某个导出依赖眼下由低优先级的候选提供(或没有),而更高优先级的导出者
         // 正等着开始时,先不开始这个依赖者,免得它先按低优先级的选择加载、提供者上来以后再重来一次。都在等时照常开始
         if (!moved && ![...this.fibers.values()].some((f) => f.phase === "loading" || f.phase === "unloading"))
           moved = pass(true, ids.filter((id) => !this._awaitsBetter(this.fibers.get(id)))) || pass(true);

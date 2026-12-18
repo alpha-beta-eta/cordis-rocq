@@ -71,7 +71,7 @@
       cleared, and the fiber retried, once that view changes
       ([ViewFail.vquiet_current]); so there a failure caused by a
       dependency does recover by itself. Cordis's hot reload retries a
-      FAILED component at the next change to its file (docs/RELOAD.md
+      FAILED component at the next change to its file (docs/PROPERTIES.md
       section 2). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.

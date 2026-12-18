@@ -1,6 +1,6 @@
 # 模型扩展:可选依赖、编排者、交集生命期
 
-[PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 的"对形式化的影响"一节列出了真实 dsh 插件需要、而核心模型没有的机制。本文按影响的插件数排序,给出前三项的设计:
+[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 的"对形式化的影响"一节列出了真实 dsh 插件需要、而核心模型没有的机制。本文按影响的插件数排序,给出前三项的设计:
 
 1. 可选依赖;
 2. 编排者义务;
@@ -155,7 +155,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 服务假设 (`HRI`、`HCom` 等) 对表 `prog'` 的 `CoPair` 陈述,即对两个可能相遇的组件的任意变体中的操作陈述。
 同一个提供键的组件 `c` 的两个变体 `(c, S1)`、`(c, S2)` 提供同样的键,核心的 `CoPair` 豁免提供集合相交的一对,所以
-它们不算相遇 (原先的豁免只认"同一个组件",见 [REVIEW.md](REVIEW.md) O1 与第 6 节)。
+它们不算相遇 (原先的豁免只认"同一个组件",见 [REVIEW.md](review/REVIEW.md) O1 与第 6 节)。
 
 **控制状态** (`Ext/OptConfluence.v`,`xcontrol_confluence`)。从同一个满足核心不变式 `CInv` 的状态出发,两次只含扩展生命周期步 (`XLRun`)、终于静止且没有失败的执行,得到:
 
@@ -251,7 +251,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 - S1 中"读未注入的服务"只要声明为 `xopt`,就成为 ✓;
 - C2 中"按服务在不在决定登记什么",只要分支写成 `xbody` 的变体、且依赖出现时重载,就成为 ✓。
 
-审计中卡在 C2 上的 dsh-token-diet (按 `connection`、`sessionPersistence` 是否在场选传输) 即属此类。按 [PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) 的估计,多数这类插件能升一层;合流的推广 (1.5) 已经完成,被 spawn 的子插件也可以这样写。
+审计中卡在 C2 上的 dsh-token-diet (按 `connection`、`sessionPersistence` 是否在场选传输) 即属此类。按 [PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 的估计,多数这类插件能升一层;合流的推广 (1.5) 已经完成,被 spawn 的子插件也可以这样写。
 
 ### 1.7 可替换性 (`Ext/SubstOptional.v`)
 
@@ -624,7 +624,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | E3″ | 按电平的反应:作用域每个在场实例一个成员 (EDSL 的 `each`,3.3;成员按组件 `h e` 认,`h` 在在场实例上单射时才是每实例一个) | 已完成 (`Ext/Each.v`) |
 | E3′ | 例子 (`Ext/Examples.v`);`Decl`/`value_moves` 在扩展执行上 (`Ext/ExtOrdering.v`) | 已完成 |
 | E4 | 扩展版汇总定理 (`Ext/ExtSummary.v`):在核心汇总定理之上加入三项扩展的义务 | 已完成 |
-| E5 | 按扩展给 26 个插件重新分层 ([PLUGIN-AUDIT.md](PLUGIN-AUDIT.md) "按已形式化的扩展重新分层") | 已完成 |
+| E5 | 按扩展给 26 个插件重新分层 ([PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) "按已形式化的扩展重新分层") | 已完成 |
 
 ## 7. 局部回卷 (`Ext/Rewind.v`、`Examples/RewindEx.v`,已形式化)
 
@@ -667,4 +667,4 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
   `persist_agree_surv`:两次执行只要幸存者相同就一致,不要 `Fresh`,也不要表相同 (REVIEW3 B7)。
 - **实例。** `PersistEx`:`ex_upgrade`、`ex_handover`、`ex_rollback`、`ex_stale` (最后一次读取之后的写入破坏 `Fresh`);
   `upg_not_congruence`、`upg_renamed` (B3)、`write_breaks_old_ok` (B6)、`stale_but_same` (B7)。
-- **没做。** 运行中的读取 (RELOAD.md R5);演算内部发生的持久写入;C2 原计划的绑定内 Sₑ × Sₚ 拆分;持久值上比 `=` 粗的 ≃。
+- **没做。** 运行中的读取 (PROPERTIES.md 4.7 节 R5);演算内部发生的持久写入;C2 原计划的绑定内 Sₑ × Sₚ 拆分;持久值上比 `=` 粗的 ≃。

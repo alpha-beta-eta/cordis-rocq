@@ -6,7 +6,7 @@
 //                         原插件特意让这一行不等服务 (桌面端只在宿主启动时收集一次注入表).
 //   内层 edsl-whale-core  (webServer, credentials, connection; 可选 deepseekAccount, sessionTitle)
 //                         原插件 root.inject 回调的部分 (资源), 4 个监听器, 26 条路由, tapIndex.
-// 与原插件的差别都在生命周期上 (docs/EDSL.md 10.7): 路由中途撞名时已登记的部分撤销 (checker A 类),
+// 与原插件的差别都在生命周期上 (edsl/EDSL.md 10.7): 路由中途撞名时已登记的部分撤销 (checker A 类),
 // dns 解析序随外层卸载恢复 (B 类), 失败按视图记录 (P2).
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)

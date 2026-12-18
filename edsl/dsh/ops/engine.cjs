@@ -1,6 +1,6 @@
 "use strict";
 // dsh-ops 的资源:业务逻辑原样取自发布包 dsh-ops@0.5.5 (Apache-2.0),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 docs/EDSL.md 10.27。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.27。
 //
 // 原插件的 apply 是 async 的:root 上一个 ctx.effect (结果缓存的回收预算)、一次 inject(['agentPresets'])
 // (ops-ptc 预设),然后依次 await host.plugin 挂六个子插件 (runtime-settings、五个 consumer;自定义预设、
@@ -10,7 +10,7 @@
 //
 //   root    在只记录的假 ctx 上运行 apply 与 runtime-settings 的 apply:ctx.effect 当场运行,清理记下来,释放时逆序运行;
 //           inject 回调按深度优先的次序记下来,由程序逐个交给 part。五个 consumer-<模式> 只记名字、不运行 (见 consumer)。
-//   consumer 一个模式的 consumer (docs/EDSL.md 10.53):程序的模式包装按自己经外部读取读到的那几节配置获取它,
+//   consumer 一个模式的 consumer (edsl/EDSL.md 10.53):程序的模式包装按自己经外部读取读到的那几节配置获取它,
 //           它照原插件 index.js 算这个模式的 effective、调 applyResolvedMode;回调记在它自己的记录上,由这个模式的部件认领。
 //   part    用宿主服务调用父 (root 或外层部件) 记下的一个 inject 回调 (async,等它完成):监听器、提示段、provide、typert、预设、
 //           tools 的元层监听都只记下来,由程序经端口逐项登记;ctx.effect 当场运行,清理在释放时运行。
@@ -25,13 +25,13 @@
 //     args 数组的同一性在几个监听者之间共享一次归因) 换成外层的一个公开的 tools/change 监听器 (prepend):
 //     它把同一个 args 数组依次交给各回调记下的 dispatch 函数,形状与 internal/dispatch 相同。这是审计升级
 //     路径 (1) 的前半"改听公开的 tools/change"。宿主 (0.2.2) 的 tools/change 不带载荷,归因本来就只靠插件自己的窗口。
-//   - 图按平台生成 (docs/EDSL.md 10.28):Windows 上 consumer 多出 Bash 一组 inject,会话 Bash 的回调里再 inject 三组
+//   - 图按平台生成 (edsl/EDSL.md 10.28):Windows 上 consumer 多出 Bash 一组 inject,会话 Bash 的回调里再 inject 三组
 //     (嵌套部件,以外层部件为父,认领外层记下的清单)。部件按 (consumer, 依赖, 第几个) 认领回调,不按全局序号。
-//   - 模式的开关 (docs/EDSL.md 10.53):原插件的 apply 用整份配置一次挂五个 consumer,开关改一个 loader 就整条重挂。这里
+//   - 模式的开关 (edsl/EDSL.md 10.53):原插件的 apply 用整份配置一次挂五个 consumer,开关改一个 loader 就整条重挂。这里
 //     每个模式一个 consumer 资源,由程序的模式包装按这个模式那一节与 global、discovery、other 获取,包装按开关决定 spawn
 //     哪些部件。开关多出或少掉的回调与程序的分支不一致时:部件认领到的回调登记的东西不同即获取失败,没人认领的回调由
 //     诊断 unclaimed() 报出。条目配置里别的 (只能写在 YAML 里的) 字段这里不读,按原插件的默认值。
-//   - 每个 agent 由哪个模式覆盖 (docs/EDSL.md 10.49):原插件的门 (presets/builtin.js 的 modeGate) 看 agent 的预设是不是
+//   - 每个 agent 由哪个模式覆盖 (edsl/EDSL.md 10.49):原插件的门 (presets/builtin.js 的 modeGate) 看 agent 的预设是不是
 //     这个模式的预设 (consumer/identity.js 的 presetOf:agentPresets.composedPreset、会话投影、会话头)。这个判断
 //     搬进了程序:外层的 each agent 成员读 agent 的条目 { preset },按模式获取资源 cover (本文件的 cover),在覆盖表
 //     world.coverage 里登记 (模式, agent)。各 consumer 的 ctx 上的 agentPresets 换成覆盖表的视图:composedPreset 对
@@ -168,7 +168,7 @@ function fakeCtx(world, node, own, services, where) {
       // 子插件:同步运行它的 apply (原插件 await 的就是这一次加载)
       const name = String(p.name ?? "anon").replace(/^dsh-ops\//, "");
       world.children.push(name);
-      // consumer-<模式> 不在这里运行: 每个模式由程序的包装按自己那一节配置获取 consumer 资源 (docs/EDSL.md 10.53)
+      // consumer-<模式> 不在这里运行: 每个模式由程序的包装按自己那一节配置获取 consumer 资源 (edsl/EDSL.md 10.53)
       if (name.startsWith("consumer-")) return Promise.resolve();
       const child = { open: true, listeners: [], dispatch: [], cleanups: node.cleanups };
       const mode = name.startsWith("consumer-") ? name.slice("consumer-".length) : null;
@@ -337,7 +337,7 @@ const part = Object.freeze({
   },
 });
 
-// consumer: 一个模式的 consumer 子插件 (docs/EDSL.md 10.53)。原插件的 apply 对每个模式 host.plugin 一个
+// consumer: 一个模式的 consumer 子插件 (edsl/EDSL.md 10.53)。原插件的 apply 对每个模式 host.plugin 一个
 // consumer-<模式>, 用整份配置算出这个模式的 effective 再调 applyResolvedMode; 这里由程序的包装按模式获取,
 // 参数只有这个模式那一节 (cfg)、global、discovery 与 other (各自经外部读取 pluginConfig 读到), 所以改了一个模式的
 // 开关只有这个模式重新获取。effective 的算法是原插件 index.js 的那几行 (调它自己导出的函数, 不改写)。
@@ -402,7 +402,7 @@ function unclaimed() {
   return out;
 }
 
-// cover: 外层 each agent 的成员按程序的判断获取 (docs/EDSL.md 10.49)。engine 是 root 的记录, mode 是模式, agent 是
+// cover: 外层 each agent 的成员按程序的判断获取 (edsl/EDSL.md 10.49)。engine 是 root 的记录, mode 是模式, agent 是
 // 作用域实例 (宿主的 agent 对象)。获取即在覆盖表里登记 (模式, agent) 并通知各回调的门; 释放即撤下并通知。
 // 同一个 (模式, agent) 只能由一个成员持有。
 const cover = Object.freeze({

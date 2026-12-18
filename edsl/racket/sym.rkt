@@ -15,16 +15,16 @@
 ;;; ------------------------------------------------------------------
 ;;; 签名
 ;; ext: 外部读取 (errors/Async.v 的 EExt), 请求是值, 续延收到回答
-;; entry: 带作用域的子 fiber (each 的成员、on #:scope 的反应) 读自己实例条目的冻结值 (docs/EDSL.md 10.49);
+;; entry: 带作用域的子 fiber (each 的成员、on #:scope 的反应) 读自己实例条目的冻结值 (edsl/EDSL.md 10.49);
 ;; 条目键 s#i 是子 fiber 的依赖, 所以它总在场, 这一读就是 Ext/Each.v 里成员对条目键的 Read
-;; emit: 发出事件 (docs/EDSL.md 第 18 节). 不对应 Prog 的构造子: 运行时在这一刻替环境给出 Events.v 的 emit_labels
+;; emit: 发出事件 (edsl/EDSL.md 第 18 节). 不对应 Prog 的构造子: 运行时在这一刻替环境给出 Events.v 的 emit_labels
 ;; (一串 O-React), 程序接着走 rest
-;; data、update-data: 持久数据 (docs/PERSIST.md). data 读根这一段生命的数据, 不对应 Prog 的构造子 (数据是组件名的一部分,
-;; RELOAD.md 4.1); update-data 是写即更新, 运行时给根发一次 UUpd (Reload.v), 程序接着走
+;; data、update-data: 持久数据 (edsl/PERSIST.md). data 读根这一段生命的数据, 不对应 Prog 的构造子 (数据是组件名的一部分,
+;; PROPERTIES.md 4.4.1); update-data 是写即更新, 运行时给根发一次 UUpd (Reload.v), 程序接着走
 (struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
-;; 生成的目标平台 (docs/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
+;; 生成的目标平台 (edsl/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
 ;; 不是演算的一部分, 输出里没有它: 每个平台各得一张静态的图.
 (define current-platform (make-parameter "linux"))
 
@@ -121,12 +121,12 @@
             ,(run-under ast-sym p (new-gen)))))
 
 ;;; ------------------------------------------------------------------
-;;; 源码位置 (docs/EDSL.md 7: 生成的 JS 带 source map, 指回 EDSL 源码). 不是签名的一部分: lang.rkt 给每条语句包一层
+;;; 源码位置 (edsl/EDSL.md 7: 生成的 JS 带 source map, 指回 EDSL 源码). 不是签名的一部分: lang.rkt 给每条语句包一层
 ;;; (at/r 位置 repr), 位置是 (源文件 行 列); 只有 JS 生成用它, 别的解释原样交回 repr. OCaml 版没有源码位置, 不生成 map,
 ;;; 所以两版的 JS 只差末尾那行 sourceMappingURL (check.sh 比较时去掉它).
 ;; JS 生成的一行 (字符串, 按 eq 认) -> 语句的位置; 插件 -> define-plugin 的位置
 (define line-locs (make-weak-hasheq))
-;; 持久数据的声明 (docs/PERSIST.md 3.1): 'inherit, 或字段的列表 ((名字 类型 默认值) ...), 类型是 int、string、bool、
+;; 持久数据的声明 (edsl/PERSIST.md 3.1): 'inherit, 或字段的列表 ((名字 类型 默认值) ...), 类型是 int、string、bool、
 ;; (list string)、(list int). 同源码位置一样放在旁表里, plugin 结构体不变
 (define plugin-datas (make-weak-hasheq))
 (define (plugin-with-data p d) (hash-set! plugin-datas p d) p)
@@ -391,7 +391,7 @@
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
         [(spawn) (see! 'spawn (cadr ev))]
         [(resource entry emit) (void)]
-        ;; 持久数据 (docs/PERSIST.md): 读要有声明; 写只在反应里 (写即重载, 启动程序里写会自己重启自己), 字段要声明过
+        ;; 持久数据 (edsl/PERSIST.md): 读要有声明; 写只在反应里 (写即重载, 启动程序里写会自己重启自己), 字段要声明过
         [(data) (unless (plugin-data p) (err! "data without a data declaration"))]
         [(update-data)
          (unless reacting? (err! "update-data outside a reaction"))
@@ -419,14 +419,14 @@
   (values line errs (keys 'spawn)))
 
 ;;; ------------------------------------------------------------------
-;;; 链接期 (键卫生, docs/EDSL.md 10.18):
+;;; 链接期 (键卫生, edsl/EDSL.md 10.18):
 ;;; - 有秩: 依赖与 spawn 无环. 名字带来的边只有"导出者 -> 依赖这个导出名的插件"; 私有依赖只能指向祖先, 秩由
 ;;;   spawn 边给出 (keys/theories/ScopedLexicalRank.v: 只按原始名字匹配会在同名私有提供者分属不同分支时造出假环);
 ;;; - 私有依赖有祖先: 每条 spawn 路径上都有祖先私有地提供它 (keys/DESIGN.md 1.4);
 ;;; - kSub: 子插件依赖的导出名 (端口除外), 父插件也要声明 (keys/theories/ScopedSpawn.v);
 ;;; - 导出名有多个导出者时列出来作为诊断: 冲突是值, 按优先级选, 最高优先级并列时谁都不生效.
-;;; - 带谓词的贡献经过否定成环时列出来作为诊断 (docs/EDSL.md 10.51): 读这些名字得 unstratified, 是值, 不让谁失败.
-;;; - 私有名的贡献, 条件提到公开名时列出来作为诊断 (docs/EDSL.md 10.52, CONTRIB.md 第 4 节的 GuardsOwn).
+;;; - 带谓词的贡献经过否定成环时列出来作为诊断 (edsl/EDSL.md 10.51): 读这些名字得 unstratified, 是值, 不让谁失败.
+;;; - 私有名的贡献, 条件提到公开名时列出来作为诊断 (edsl/EDSL.md 10.52, CONTRIB.md 第 4 节的 GuardsOwn).
 (define (link-check ps)
   (define by-name (for/hash ([p ps]) (values (plugin-name p) p)))
   (define spawns (for/hash ([p ps]) (let-values ([(l e s) (analyze p)]) (values (plugin-name p) s))))
@@ -494,7 +494,7 @@
       (format "export ~a: ~a~a" k
               (string-join (for/list ([o owners]) (format "~a ~a" (car o) (cdr o))) ", ")
               (if (> (count (λ (o) (= (cdr o) top)) owners) 1) " (tie at top priority)" ""))))
-  ;; 贡献键 (docs/EDSL.md 10.19): 同一个公开名有多个插件贡献时列出来作为诊断 (冲突是值, 按优先级解析).
+  ;; 贡献键 (edsl/EDSL.md 10.19): 同一个公开名有多个插件贡献时列出来作为诊断 (冲突是值, 按优先级解析).
   ;; 只看 put 的值写成 record 字面量、name 是字面量的; prio 不是字面量的记作 ?. 端口与作用域端口不是 EDSL 键.
   (define (contribs p)
     (define out '())
@@ -538,7 +538,7 @@
    local-errors absent-errors ksub-errors shared public-shared (unstratified ps) (guard-public ps)))
 
 ;;; ------------------------------------------------------------------
-;;; 经过否定的环 (docs/EDSL.md 10.51, 10.33). 与 runtime/rt.js 的 effective 同一个算法, 只是多重集取程序里静态可见的
+;;; 经过否定的环 (edsl/EDSL.md 10.51, 10.33). 与 runtime/rt.js 的 effective 同一个算法, 只是多重集取程序里静态可见的
 ;;; 全部贡献 (每个 put 位置一份): 贡献键 k 上, 节点是公开名 "x", 或私有名 "x (in 插件)" (私有名的守卫只看本标记,
 ;;; 静态的标记取插件名); 一份贡献的节点依赖它守卫里的各个原子, 奇数个 not 之下是负边. 秩封顶 N = 节点数 + 1, 到顶
 ;;; 的节点是坏的. 只看写成字面量的 name、public 与 when; 守卫有一处不是字面量的贡献当作没有原子 (只会少报, 不会多报).

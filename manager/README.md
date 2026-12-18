@@ -36,7 +36,7 @@ sh build.sh          # 测试全部各层, 重新生成 diffs/
 | **M9 ctx 与 apply** | 插件写成"拿到 ctx 的一段代码"：`ctx-use`、`ctx-provide`、`ctx-plugin`、`ctx-on`（返回令牌）、`ctx-has?` | 程序 IR 不是用户写插件的样子 | ctx 对象；用定界续延把 apply 变回程序 IR，每次 ctx 调用是一个 await 点 | `apply(ctx)`、`ctx.plugin`、`ctx.on` |
 | **M10 配置** | 插件带 config；`#:schema`；`update!` 换配置后重新加载；`replace!` 原地换插件 | 改一个参数只能卸了重装 | config；换配置就是卸载后重新加载。不建模 `internal/update` 拦下重启 | `apply(ctx, config)`、`fiber.update`、`registry.replace` |
 | **M11 作用域与事件** | 沿父链查找服务；`isolate`；带顺序和选项的 emit | 子插件要用父插件的服务；两个插件抢同一个事件 | 作用域链；按键改名的隔离；`#:prepend`、`emit`、`bail` | `locate`、`isolate`、`ctx.emit`、`ctx.bail`（`intercept` 与其余 emit 方式没有做） |
-| **M12 去掉纪律** | 允许 `ctx.get`、迟登记的 disposer、并发撤销 | —— | 不加机制，而是放开限制（`ctx-get`、`ctx-mutate!`、`ctx-on-dispose`、`#:undo-order 'any`），每一处失效配一个反例 | 真实的 Cordis；接到 [checker/](../checker/) 和 [PLUGIN-AUDIT.md](../docs/PLUGIN-AUDIT.md) |
+| **M12 去掉纪律** | 允许 `ctx.get`、迟登记的 disposer、并发撤销 | —— | 不加机制，而是放开限制（`ctx-get`、`ctx-mutate!`、`ctx-on-dispose`、`#:undo-order 'any`），每一处失效配一个反例 | 真实的 Cordis；接到 [checker/](../checker/) 和 [PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md) |
 
 M12 是整个系列的结尾。前面各层讲 Cordis 能保证什么；最后一层讲真实的 Cordis 允许什么，以及这两者之间的落差。
 

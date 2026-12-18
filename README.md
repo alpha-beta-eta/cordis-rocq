@@ -5,115 +5,87 @@ A Rocq formalization of *A Programming Paradigm for Spatiotemporal Composability
 its use in dsh (DeepSeek Harness). The aim is to verify the lifecycle properties
 of dsh plugins; plugins' business logic is out of scope.
 
-- Three entry points to the results, one per reader, over one shared ledger of hypotheses
-  ([docs/LEDGER.md](docs/LEDGER.md): each hypothesis, who owns it, how it is checked, which properties use it,
-  the counterexample when it is dropped): [docs/PROMISES.md](docs/PROMISES.md) for users (what is promised
-  on install, uninstall, restart, upgrade, name clashes and failures), [docs/CONTRACT.md](docs/CONTRACT.md)
-  for plugin authors (obligations by tier, the guarantees they buy, the tools that check them), and
-  [docs/DIGEST.md](docs/DIGEST.md) for researchers (the transferable ideas, each with its theorem, the
-  counterexample marking its boundary, and prior work).
-- [docs/ROUTES.md](docs/ROUTES.md): the project's routes (formalization, notes, extensions, audit, EDSL,
-  lint, popularization, implementation verification), what each has done and what is left.
-- [docs/DESIGN.md](docs/DESIGN.md): principles, differences from the paper and
-  from Cordis (with proposals for Cordis), roadmap.
-- [docs/RULES.md](docs/RULES.md): the calculus and its proved properties.
-- [docs/EMIT-AUDIT.md](docs/EMIT-AUDIT.md): how dsh dispatches events, checked
-  against the confluence theorem's assumptions.
-- [docs/PLUGIN-AUDIT.md](docs/PLUGIN-AUDIT.md): the 26 most downloaded third-party
-  dsh plugins, graded against the four guarantee tiers of the summary theorem, and what
-  the model lacks, and re-graded under the three formalized extensions; per-plugin evidence in
-  [docs/plugin-audit/](docs/plugin-audit/).
-- [docs/PLUGIN-AUDIT2.md](docs/PLUGIN-AUDIT2.md): all 65 locally downloaded plugins re-audited
-  against the lattice of premises (liveness and recovery need neither the other's premises);
-  per-plugin evidence in [docs/plugin-audit2/](docs/plugin-audit2/).
-- [docs/PRIMITIVES.md](docs/PRIMITIVES.md): the external resources the audited plugins touch, split
-  into those whose inverse is a contribution (candidate host primitives for the EDSL's `resource`) and
-  those whose inverse overwrites state (left to host interface changes).
-- [docs/LAYERS.md](docs/LAYERS.md): design for overwrites as layers: each target has one owner,
-  plugins contribute layers (a value or a function wrapper), and the effective value is a fold over
-  the canonically ordered layers, so it depends on the set of live layers alone. Stage L1 (the
-  effective values and their corollaries) is formalized in `theories/Services/Layer.v`; so is stage L5,
-  combine targets on which the owner, not the layer, controls the call (layers take one of five roles
-  and only a unique claimer can keep the base from running).
-- [docs/REVIEW.md](docs/REVIEW.md): an independent reading of the theorem statements against these docs (2026-12-02): what each theorem says, where hypotheses make it weaker than claimed, and proposed fixes. [docs/REVIEW2.md](docs/REVIEW2.md): the second round (2026-12-16), over everything added since: no headline theorem is vacuous, one example is (S1); the rest are statements weaker than their docs, bundled premises, and trivial conclusions, with the coqc checks in [docs/review2/](docs/review2/). [docs/REVIEW3.md](docs/REVIEW3.md): the third round (2026-12-18), over the 12-17 additions, also asking whether each conclusion can be strengthened: nothing vacuous; one open question already has a (negative) answer (B1), and several premises turn out removable, with proofs in [docs/review3/](docs/review3/).
-- [docs/LOCALITY.md](docs/LOCALITY.md): a gap shared by the paper and the first version of this formalization: no
-  theorem bounded what one change or one bad plugin reaches. Confluence compares end states only, so a schedule that
-  restarts everything satisfies it; the summary theorem's hypotheses are global. Now proved (state 2026-12-16): a run
-  steps only fibers in the input's cone (L1–L3, with numeric bounds), each fiber begins at most once under stated
-  schedules (L4), the actual cone is tight (L5), guarantees per dependency-closed set (C-loc, Live-loc, Rec-loc, F),
-  failure as absence, monotonicity (M0–M3).
-- [docs/PROPERTIES.md](docs/PROPERTIES.md): big properties missing besides safety, liveness, recovery and
-  confluence and besides locality: substitutability of equivalent plugins, glitch freedom, event delivery,
-  state kept across reloads; plus two corollaries of existing theorems. A first version of substitutability is
-  formalized in `theories/Subst.v`: two catalogs related row by row, with bodies of one shape whose operations no
-  observer tells apart, run every execution in lockstep, also when the row is swapped mid-run. Relations are
-  indexed by key, so a plugin's private key may hold a different representation on each side
-  (`theories/Examples/SubstHandle.v`). `theories/SubstSkip.v` lets one side take extra operations on keys it
-  owns privately, an extra pure read just before an operation on the same key, or a private key it alone provides:
-  executions correspond in both directions up to a renaming of names, a star-diagram simulation.
-  `theories/SubstSummary.v` carries the summary theorem's hypotheses to the catalog with the row replaced, leaving
-  the new row a few checks of its own (its bound, its solo provides, the operation pairs it adds).
-  `theories/SubstConclude.v` carries two conclusions back instead, with no check on the new row: a quiet state is
-  settled, and two quiet executions from the same inputs agree on the shared keys.
-  `theories/Ext/SubstOptional.v` gives the two-way correspondence for tables with optional dependencies:
-  which optional keys are present agrees on related states, and runs ending quiet match runs ending quiet. Glitch freedom
-  in the FRP sense (one version of each key across a fiber's whole upstream, in every reachable state), and
-  currency at activation and once settled, are in `theories/Glitch.v`; `theories/GlitchTVC.v` adds that every
-  life, aborted ones included, reads a single version of each key it depends on, and `theories/GlitchFresh.v`
-  that after one input a fiber begins and activates only against an upstream that is current (with spawn and any inputs in flight, for patient
-  schedules, in `theories/GlitchPatient.v`; with spawn and one input, for safe runs, in `theories/GlitchSafe.v`); `theories/GlitchSerial.v`
-  shows every life serializes at its begin: it reads a committed snapshot of versions (which provision of each key, not the stored values, which another life may still change and roll back) and keeps it, none withdrawn, while installed;
-  `theories/GlitchCut.v` that each input cuts over at a single point, before which every read of the fiber it acts on is old
-  and after which every read is new (a serial order of inputs that every episode sees a prefix of is argued from these, not proved). Event delivery ([docs/EVENTS.md](docs/EVENTS.md)) models an emit as a list of reactions: `theories/Events.v` shows each live registration of an Active fiber not being disposed gets exactly one, and that the emit runs to the end when every registration names a handler of its component and handlers provide nothing (`emit_runs_reachable`), and `theories/EventsSurv.v` that the reaction-survival theorem holds for the bus (with no upstream premise when the emit starts at a quiet state) while the reaction-confluence theorem does not apply, since tokens and hook order are observable; `theories/EventsOrder.v` that handlers may start in any order, while deliveries are named in hook order and first in, first out (by construction, since delivery spawns the handler child at once), and that an in-flight event is dropped when its reactor retires the handler, though `theories/Examples/EmitInFlight.v` shows it can still be handled before that, while a dependent holds the unloading reactor. Reload ([docs/RELOAD.md](docs/RELOAD.md)) folds a plugin's persistent data into its component name: `theories/Ext/Reload.v` shows that updates and upgrades, interleaved in any way, end where a cold start of the survivors with their last data ends, that a rejected upgrade leaves the old version running (it is dropped before it is applied), and `theories/Examples/WriteNoRestart.v` that data written without a restart leaves an end that depends on when restarts happened, and `theories/Migrate.v` that a key whose representation changes can be switched in mid-run once the state on it is migrated (the stored state, the continuations of episodes in flight, the inverses held for undo): the run then stays in lockstep with the one that never switched (`theories/Examples/MigrateHandle.v`). The rest is design.
-- [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core (`theories/Ext/`,
-  which the core never imports): optional dependencies (formalized: rules, correspondence with the
-  core, safety, no deadlock, recovery, termination, confluence with spawn and under orchestration), orchestrator obligations (with supervisors as a kind of orchestrator, and their escalation, `Ext/Escalate.v`), intersection lifetimes, local rewind (`Ext/Rewind.v`: a fiber undoes, in stack order, down to its earliest operation on a changed key, keeps what lies below, and ends where a full reload ends) and a persistent table by key with an atomic upgrade (`Ext/Persist.v`) (all formalized). Recovery exactness also has a version that asks revert-independence only after the operation (`theories/RecoveryAfter.v`) and a reading as causal consistency (`theories/RecoveryLPU.v`: the real state matches the endpoint of the trace with the fiber's steps erased; linking that endpoint to the shadow store still uses `recovery_from_init`).
-- [checker/](checker/): cordis-check, which runs real dsh plugins on the real Cordis, enumerates
-  lifecycle call sequences, and reports the shortest sequences that break a tier of the summary
-  theorem; first-round report on the 26 audited plugins in [checker/REPORT.md](checker/REPORT.md),
-  per-plugin details in [checker/FINDINGS.md](checker/FINDINGS.md). It also holds a static scan of the plugins for
-  uninjected reads and name collisions (`scan.mjs`, agreeing with the audit on 24 of 26 plugins) a linearizability
-  test for service operations with awaits (`linear.mjs`), and a prediction, before start-up, of which plugins will
-  stay pending and why (`predict.mjs`, checked against a real Cordis run).
-- [tla/](tla/): a bounded TLA+ model of the calculus and of Cordis-like implementations, checked with TLC: a
-  two-phase `L-Begin` refines the calculus only with an epoch recheck at commit (without it, the stale-view TOCTOU of
-  DESIGN D6), and concurrent disposers break recovery once a fiber's undo items do not commute (difference e). A
-  local-rollback variant (`Rewind.tla`) stays safe and reaches the same final state as a full reload, provided a
-  rewinding fiber may always fall back to a full unload.
-- [iris/](iris/): the unloading guard implemented in HeapLang (reference count, CAS, explicit free) and proved safe in
-  Iris: a client reference keeps the state allocated, and a client running in parallel with the withdrawing owner never
-  gets stuck (`client_and_owner_safe`). Own build; the core does not depend on Iris.
-- [difftest/](difftest/): differential testing of the calculus against Cordis. Plugins generated from
-  one specification run on the real Cordis (dsh's vendored copy and upstream); every lifecycle event is
-  replayed on `step` extracted from `Calculus.v`, and the states are compared. About 270 000 orchestration
-  scripts; the only divergences are differences c (insert-time conflicts) and e (concurrent disposers),
-  each with a three-step witness. A first step toward the refinement of DESIGN D6.
-- [keys/](keys/): hygiene for keys, kept apart from the core (own build, `keys/build.sh`): a provided
-  service is private to the provider's subtree, scoped by instance, unless exported; an exported name
-  with several providers resolves to the unique highest priority, so a conflict is a value, not a
-  failure (done, with functional extensionality as the only axiom, used by conservativity and by the
-  equality of the composed tables (`ka_tables`, `ka_stable`):
-  reduction to the core, safety where insertion, spawn and reaction never
-  conflict, termination with rebinding, progress, confluence without and with spawn and under
-  interleaved orchestration with static assembly, and conservativity: with every name exported,
-  no private dependency and `kSub`, the extension and the core on the base table make the same moves, except
-  where the core reports a conflict, an instance id is reused, or a fiber with a stale selection
-  steps inertially). Ranks are by name, and a service exported inside a tree cannot be used by that
-  tree's own fibers ([keys/DESIGN.md](keys/DESIGN.md) 2.5).
-- [errors/](errors/): error handling brought into the model, kept apart from the formalization above
-  (own build, `errors/build.sh`): failures scoped to their view (done: safety, progress, termination under a new measure, and confluence that includes failed fibers, with spawn under a static obligation that makes spawns never conflict, and under interleaved orchestration with static assembly, under a new obligation that operations which may meet do not reject each other), an admission queue for conflicts with retired fibers (done), a superseded load does not fail (done: a refinement of the core,
-  so safety, progress and termination carry over), insert-time conflicts (the cordiverse/cordis#358
-  counterexample, computed), deterministic external reads (done: a core instance) and failing resource releases (done: nothing leaks silently); and which failures
-  confluence can include.
-- [layers/](layers/): the calculus presented in seven Racket layers (services, lifecycle,
-  dependencies, confluence, spawn, reactions, orchestration), each a self-contained file that
-  adds one concept, with runnable checks of what the layer earns and diffs between layers.
-- [manager/](manager/): plan for a progressive plugin manager in Racket, thirteen layers from a
-  bare registry to Cordis itself, each a working manager with one more user-visible feature.
-- [docs/OPLIB.md](docs/OPLIB.md): the contribution model, a restricted operation library
-  (read a frozen part, put a contribution) that meets the service hypotheses by construction.
+## Where to read
 
-Build (Rocq 9.1):
+Start with one of the three entry points, by reader. All three draw on one ledger of hypotheses,
+[docs/LEDGER.md](docs/LEDGER.md): what each hypothesis is, who is responsible for it, how it is checked,
+which properties use it, and the counterexample when it is dropped.
+
+- [docs/PROMISES.md](docs/PROMISES.md), for users: what is promised on install, uninstall, restart, upgrade,
+  name clashes and failures.
+- [docs/CONTRACT.md](docs/CONTRACT.md), for plugin authors: obligations by tier, the guarantees they buy,
+  the tools that check them.
+- [docs/DIGEST.md](docs/DIGEST.md), for researchers: the transferable ideas, each with its theorem, the
+  counterexample marking its boundary, and prior work.
+
+[docs/ROUTES.md](docs/ROUTES.md) indexes the project's routes (formalization, notes, extensions, audit, EDSL,
+lint, popularization, implementation verification): what each has done, what is left, and which documents
+hold the details.
+
+### The calculus and its properties (`docs/`)
+
+- [DESIGN.md](docs/DESIGN.md): principles, differences from the paper and from Cordis (with proposals for
+  Cordis), roadmap. [RULES.md](docs/RULES.md): the calculus and its proved properties.
+- [PROPERTIES.md](docs/PROPERTIES.md): big properties beyond safety, liveness, recovery and confluence:
+  substitutability (`Subst*.v`), glitch freedom (`Glitch*.v`), event delivery (§3, `Events*.v`) and state kept
+  across reloads (§4, `Ext/Reload.v`, `Migrate.v`).
+- [LOCALITY.md](docs/LOCALITY.md): what one change or one bad plugin reaches: a run steps only fibers in the
+  input's cone (L1–L5), guarantees per dependency-closed set (C-loc, Live-loc, Rec-loc, F), monotonicity (M0–M3).
+- [REACT-CONFLUENCE.md](docs/REACT-CONFLUENCE.md): confluence with run-time reactions.
+- [EXTENSIONS.md](docs/EXTENSIONS.md): extensions kept apart from the core in `theories/Ext/`: optional
+  dependencies, orchestrators and supervisors, intersection lifetimes, local rewind, a persistent table with
+  atomic upgrade.
+- Contributions instead of overwrites: [OPLIB.md](docs/OPLIB.md) (a restricted operation library that meets
+  the service hypotheses by construction), [CONTRIB.md](docs/CONTRIB.md) (contribution keys),
+  [LAYERS.md](docs/LAYERS.md) (overwrites as layers folded in canonical order, `theories/Services/Layer.v`).
+- [DIRECT-SEMANTICS.md](docs/DIRECT-SEMANTICS.md): background, the correspondence with extensible direct
+  semantics.
+- [review/](docs/review/README.md): three rounds of independent review of the theorem statements against these
+  documents, with the coqc checks.
+
+### dsh and its plugins
+
+- [docs/audit/](docs/audit/PLUGIN-AUDIT.md): the plugin audit (all 65 local plugins against the lattice of
+  premises; the earlier four-tier audit of the 26 most downloaded; how popularity was judged), per-plugin
+  evidence in [docs/audit/plugins/](docs/audit/plugins/), issues for plugin authors and their replies in
+  [docs/audit/issues/](docs/audit/issues/README.md), and how dsh dispatches events
+  ([EMIT-AUDIT.md](docs/audit/EMIT-AUDIT.md)).
+- [checker/](checker/README.md): cordis-check runs real dsh plugins on the real Cordis, enumerates lifecycle call
+  sequences, and reports the shortest sequences that break a tier of the summary theorem
+  ([REPORT.md](checker/REPORT.md), details in [FINDINGS.md](checker/FINDINGS.md)); also a static scan
+  (`scan.mjs`), a linearizability test (`linear.mjs`) and a start-up prediction (`predict.mjs`).
+- [difftest/](difftest/README.md): differential testing of the calculus against Cordis; plugins from one
+  specification run on the real Cordis and on `step` extracted from `Calculus.v`. About 270 000 scripts; the
+  only divergences are differences c and e, each with a three-step witness.
+
+### Writing plugins
+
+- [edsl/](edsl/README.md): a plugin EDSL whose plugins meet the component obligations by construction:
+  [TUTORIAL.md](edsl/TUTORIAL.md), [REFERENCE.md](edsl/REFERENCE.md), the design record
+  [EDSL.md](edsl/EDSL.md), persistent data and upgrade checks [PERSIST.md](edsl/PERSIST.md), and the host
+  resource primitives the audited plugins need [PRIMITIVES.md](edsl/PRIMITIVES.md).
+
+### Separate builds
+
+- [errors/](errors/README.md): error handling in the model (failures scoped to their view, an admission queue,
+  superseded loads, insert-time conflicts, deterministic external reads, failing releases).
+- [keys/](keys/README.md): key hygiene: a provided service is private to the provider's subtree unless
+  exported; several providers of an exported name resolve to the highest priority.
+- [tla/](tla/README.md): bounded TLA+ models of the calculus and of Cordis-like implementations (two-phase
+  `L-Begin` needs an epoch recheck; concurrent disposers break recovery; local rewind).
+- [iris/](iris/README.md): the unloading guard in HeapLang, proved safe in Iris.
+
+### Notes and explanations
+
+- [research/](research/README.md): where the calculus meets PL techniques: seven survey reports, follow-ups, the
+  close readings in `research_notes/`, the reading list, and the [Rust survey](research/rust/README.md).
+- [layers/](layers/README.md): the calculus in seven runnable Racket layers. [manager/](manager/README.md): plan
+  for a progressive plugin manager in Racket, thirteen layers from a bare registry to Cordis.
+- [popsci/](popsci/): popular articles on the ideas behind Cordis. [viz/](viz/DESIGN.md): visualization design.
+
+## Build
+
+Rocq 9.1:
 
 ```sh
 sh build.sh

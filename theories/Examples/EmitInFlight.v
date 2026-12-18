@@ -1,4 +1,4 @@
-(** * An in-flight event handled while its plugin unloads (docs/EVENTS.md, E6)
+(** * An in-flight event handled while its plugin unloads (docs/PROPERTIES.md, E6)
 
     The setting of [EmitUnload]: fiber B provides the bus key 0; fiber A
     depends on it, registers handlers 0 and 1 on it, and provides key 1,

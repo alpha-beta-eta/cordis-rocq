@@ -1,7 +1,7 @@
 # cordis-check
 
 在真实的 Cordis 上跑真实的 dsh 插件，枚举生命周期调用序列，以汇总定理 (`theories/Summary.v`) 的各层为判据，
-找出违反性质的**最短调用序列** (见证)。与 [../docs/PLUGIN-AUDIT.md](../docs/PLUGIN-AUDIT.md) 的人工审计互补：
+找出违反性质的**最短调用序列** (见证)。与 [../docs/audit/PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md) 的人工审计互补：
 审计读源码给出判定，checker 给出能重放的反例。
 
 它是具体执行加有界枚举，属于欠近似：报出的问题 (相对于宿主桩的语义) 一定真实存在，没报的不等于没有。

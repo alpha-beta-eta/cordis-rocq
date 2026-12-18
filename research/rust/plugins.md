@@ -2,7 +2,7 @@
 
 主要回答 R6(插件的加载与卸载),对照 F3(target 驱动)与 F10(热重载),顺带涉及 F2(守卫 `¬held`)、
 F6(父子 fiber)、F7(divert)。规则名见 [docs/RULES.md](../../docs/RULES.md),设计点见
-[docs/DESIGN.md](../../docs/DESIGN.md),插件问题的分类见 [docs/PLUGIN-AUDIT.md](../../docs/PLUGIN-AUDIT.md)。
+[docs/DESIGN.md](../../docs/DESIGN.md),插件问题的分类见 [../../docs/audit/PLUGIN-AUDIT.md](../../docs/audit/PLUGIN-AUDIT.md)。
 文中当作已有定理引用的 Rocq 名字都在 `theories/` 下检索确认过;候选课题里的新名字是提议。
 
 关于 Rust 生态现状的事实(库名、API、版本、WASI 状态)都在 2026-11-25 前后检索核对过,版本号取自 crates.io

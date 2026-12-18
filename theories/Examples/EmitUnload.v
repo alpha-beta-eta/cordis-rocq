@@ -1,4 +1,4 @@
-(** * Cordis delivers to an unloading fiber (docs/EVENTS.md, E3)
+(** * Cordis delivers to an unloading fiber (docs/PROPERTIES.md, E3)
 
     Fiber B provides the bus key 0. Fiber A depends on it, registers
     handler 0 on it, and provides key 1, on which fiber E depends. A
