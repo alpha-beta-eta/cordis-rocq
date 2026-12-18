@@ -1,6 +1,6 @@
 # mini-cordis（十二）：disposer 之外
 
-前面每一章都在增加保证。到最后这一篇，故意违反这些约定，看看 runtime 还能保证什么、不能保证什么。
+前面每一章都在增加保证。这一篇故意违反这些约定，观察 runtime 的实际行为。
 
 ## 用 `ctx.get` 读快照
 
@@ -13,7 +13,7 @@ const consumer = app.plugin((ctx: Context) => {
 })
 ```
 
-如果加载时 registry A 存在，这次调用把 `run_tests` 注册到 A。之后 provider A 卸载、provider B 安装，`ctx.get` 不会让这个插件重新加载，所以 A 里的旧注册留着，B 里没有 `run_tests`。
+如果加载时 registry A 存在，这次调用把 `run_tests` 注册到 A。之后 provider A 卸载、provider B 安装，插件没有声明依赖，保持原状，A 里的旧注册留着，B 里没有 `run_tests`。
 
 `inject` 是声明依赖并让 runtime 在依赖变化时重新安排；`ctx.get` 只是在调用那一刻读当前值。`test/12-boundaries.test.ts` 第一个测试展示这个结果。
 
@@ -28,7 +28,7 @@ ctx.effect(() => {
 })
 ```
 
-清理时 `wrong` 被关闭，`actual` 仍然开着。runtime 无法检查闭包里的对象是不是这次 effect 创建的那个。更直接地绕过 `ctx.effect()` 修改共享对象，同样不会进入恢复记录。
+清理时 `wrong` 被关闭，`actual` 仍然开着。runtime 调用闭包里的函数，对象正确性由插件作者负责。绕过 `ctx.effect()` 修改共享对象同样如此：改动留在环境里，恢复记录里没有它。
 
 ## 循环依赖
 
@@ -41,11 +41,11 @@ const app = install(
 )
 ```
 
-A 等 B 先提供 `b`，B 等 A 先提供 `a`，两个 fiber 永远停在 `waiting`。`test/12-boundaries.test.ts` 检查了这个状态。形式模型可以基于声明检测依赖环并报告问题；mini-cordis 没有做环检测，真实 Cordis 也没有在这里自动打破等待。如何拆分插件让依赖无环，需要作者决定。
+A 等 B 先提供 `b`，B 等 A 先提供 `a`，两个 fiber 停在 `waiting`。`test/12-boundaries.test.ts` 检查了这个状态。拆分插件、让依赖无环，由作者决定。
 
-## emission 不能撤回
+## emission
 
-effect 里打开的资源可以通过关闭操作撤销；已经发出去的消息不行：
+effect 里打开的资源通过关闭操作撤销；已经发出的消息留在外部：
 
 ```ts
 ctx.effect(() => {
@@ -54,18 +54,19 @@ ctx.effect(() => {
 })
 ```
 
-卸载插件后 `sent` 里仍然有 `'hello'`。这类操作叫 **emission**：HTTP 响应、写进数据库的记录、发给另一个进程的消息。延迟输出或业务补偿可以在一定程度上挽回影响，但无法让已经发出的内容从未发生。
+卸载插件后 `sent` 里仍然有 `'hello'`。这类操作叫 **emission**：HTTP 响应、写进数据库的记录、发给另一个进程的消息。延迟输出或业务补偿处理后续影响，已经发出的内容留在外部记录中。
 
-## 还没实现的边界
+## 实现范围
 
-除了上面四条，mini-cordis 还有几个明确的简化：
+mini-cordis 的其余范围：
 
-- `ctx.effect()` 不接受返回 Promise 或异步迭代器的 effect；
-- 没有隔离作用域和配置更新；
-- 提供冲突只在执行 `ctx.provide()` 时发现，不能像某些设计建议那样在安装前检查；
-- `committed` 视图只按 service key 记录 provider id，不检查接口版本或结构兼容性。
+- `ctx.effect()` 接收同步函数与同步 generator；
+- 服务按字符串 key 绑定，插件通过数组 `inject` 声明依赖；
+- 提供冲突在执行 `ctx.provide()` 时检查；
+- `committed` 视图按 service key 记录 provider id；
+- 配置更新、隔离作用域和接口版本校验由真实 Cordis 提供。
 
-draft 第 290 行以后把这些限制列成了 dynamic composition 的适用边界。运行时提供的是“在你遵守约定时，撤销和重新加载按预期工作”的保证；约定之外的副作用要靠作者自己处理。
+draft 第 290 行以后列出了 dynamic composition 的适用条件：遵守这些约定时，撤销和重新加载按预期工作；约定之外的副作用由作者处理。
 
 ## 练习
 

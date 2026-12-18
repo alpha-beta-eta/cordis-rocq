@@ -57,7 +57,7 @@ export class Context { ... }
 - 紧密写在代码块前的 `<!-- tangle: <目标路径> -->` 表示该块要被写入目标文件；没有指令的代码块只作为文章里的示意。
 - 多个块指向同一个目标时，按文中出现顺序拼接，块之间空一行。
 - `<!-- tangle-chunk: <名字> -->` 定义命名片段，在任意 tangle 块中单独一行写 `<<名字>>` 会展开它；引用处的前导缩进会加到片段每一行上。片段可以嵌套，循环引用和缺失片段会报错。
-- 目标路径必须是相对路径，不能逃出 `--root`。
+- 目标路径使用相对路径，并限制在 `--root` 内。
 
 命令：
 
@@ -70,19 +70,18 @@ node tools/tangle.ts --check --root . articles/*.md  # CI 检查产物与 Markdo
 
 - 第 1–13 章末尾的“本章示例与测试源码 / 本章测试源码”分别生成 `scenarios/` 和 `test/`；
 - `articles/appendix-runtime.md` 生成完整的 `src/runtime.ts`；
-- 正文里的其他代码块是逐步讲解用的片段，不参与 tangle；
-- 生成产物不提交，只维护 `articles/*.md`。工具本身的检查在 `tools/tangle.test.ts`。
+- 正文里的其他代码块用于逐步讲解；
+- 生成产物由 `.gitignore` 忽略，只维护 `articles/*.md`。工具本身的检查在 `tools/tangle.test.ts`。
 
-## 对真实实现的简化
+## 实现范围
 
-mini-cordis 是教学模型，不追求 API 全兼容。主要简化：
+- `ctx.effect()` 支持同步函数与同步 generator；
+- 插件通过字符串数组 `inject` 声明依赖，通过 `ctx.get(key)` 访问 service；
+- 子 fiber 先于父 fiber 的 effects 清理；
+- 提供冲突在执行 `ctx.provide()` 时检查；
+- `committed` 视图按 service key 记录 provider id。
 
-- `ctx.effect()` 只接受同步函数和同步 generator，不支持返回 Promise 或异步迭代器的 effect；
-- 插件用字符串数组声明 `inject`，用 `ctx.get(key)` 访问 service，不实现 `ctx.tools` 属性代理、隔离作用域、配置更新和事件系统；
-- 子 fiber 统一先于父 fiber 的 effects 清理，而真实 Cordis 中它是父 fiber 的一个 effect；
-- 提供冲突在 `ctx.provide()` 执行时发现，不在安装前预检；
-- 没有依赖环检测，没有 provider 接口版本校验；
-- `committed` 视图只按 service key 记录 provider id，不复刻真实 Cordis 的完整 epoch/配置机制。
+隔离作用域、配置更新、事件系统、provider 接口版本校验和异步 effect 属于真实 Cordis 的扩展。
 
 ## 事实基准
 

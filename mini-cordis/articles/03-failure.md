@@ -66,7 +66,7 @@ ctx.effect(function* () {
 
 runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存起来，然后继续执行 generator 的下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 捕获错误，执行已经收集的 disposer，再把错误抛出去。第二行失败时，第一行 `yield` 的 `close` 已经被收集，因此 runner 仍会被关闭。
 
-如果错误发生在第一个 `yield` 之前，例如 `startTestRunner()` 自己抛错，当前 effect 还没有交出任何 disposer。这种阶段的部分修改需要作者在步骤内部处理；runtime 拿不到可撤销的东西。
+第一个 `yield` 之前的错误由作者在步骤内部处理；runtime 的恢复记录从第一个 `yield` 开始。
 
 ## 测试
 
@@ -87,7 +87,7 @@ nix shell nixpkgs#nodejs_22 -c node --test test/03-failure.test.ts
 
 `vendor/cordis/src/fiber.ts` 的 effect 类型接受函数、generator、Promise 和异步迭代器。`ctx.effect(function* () { ... yield ... })` 的写法在 dsh 插件里很常见，例如 `tools.register()` 在 `packages/core/tools/src/index.ts` 里就是用 generator effect 注册 tool。
 
-和 draft 里提到的一致：generator 的每个 `yield` 都是一个恢复检查点。mini-cordis 目前只实现同步函数和同步 generator；异步 effect 和异步迭代器留给异步加载那一篇的边界说明。
+和 draft 里提到的一致：generator 的每个 `yield` 都是一个恢复检查点。mini-cordis 实现了同步函数和同步 generator，异步 effect 与异步迭代器属于真实 Cordis 的扩展。
 
 ## 练习
 

@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export interface SourceDocument {
@@ -241,20 +241,16 @@ function main(argv: string[]): number {
 
   for (const [target, content] of files) {
     const output = resolve(options.root, target)
-    const rel = relative(options.root, output)
-    if (rel.startsWith('..') || isAbsolute(rel)) {
-      throw new Error(`target escapes root: ${target}`)
-    }
     if (options.check) {
       const existing = existsSync(output) ? readFileSync(output, 'utf8') : null
       if (existing !== content) {
-        process.stderr.write(`out of date: ${rel}\n`)
+        process.stderr.write(`out of date: ${target}\n`)
         mismatches += 1
       }
     } else {
       mkdirSync(dirname(output), { recursive: true })
       writeFileSync(output, content)
-      process.stdout.write(`tangled: ${rel}\n`)
+      process.stdout.write(`tangled: ${target}\n`)
     }
   }
 

@@ -1,6 +1,6 @@
 # mini-cordis（八）：先停使用者
 
-第七篇里，provider A 退出时 consumer 先停用再重新等依赖。这一篇看清理顺序中更具体的一条约束：**使用者清理完之前，提供者不能先把自己的东西关掉**。
+第七篇里，provider A 退出时 consumer 先停用再重新等依赖。这一篇看清理顺序中更具体的一条约束：**使用者完成清理后，提供者再关闭自己的资源**。
 
 ## 清理时还要用服务
 
@@ -13,7 +13,7 @@
 
 C1 的清理函数需要调用 `db` 做最后的收尾，C3 的清理函数也需要调用 `api`。现在要卸载 P。
 
-如果 P 先关闭数据库连接，C1 清理时就无法访问 `db`。如果 C1 先把自己提供的 `api` 收掉，C3 清理时就无法访问 `api`。所以退出顺序受依赖关系约束：
+P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收走 `api`，C3 的清理函数就访问不到 `api`。所以退出顺序受依赖关系约束：
 
 - 依赖 P 的 C1、C2 要先于 P 完成清理；
 - 依赖 C1 的 C3 要先于 C1 完成清理；
@@ -64,11 +64,11 @@ get(key: string): unknown {
 }
 ```
 
-`committed` 要等整个 `#teardown()` 结束才清空。所以使用者在清理时还能访问它原来依赖的那份 service，而新的插件已经不能从环境里取得它。
+`committed` 要等整个 `#teardown()` 结束才清空。因此使用者在清理时仍能访问它原来依赖的那份 service；新插件只能看到环境当前的值。
 
 ## 和真实 Cordis 对照
 
-`vendor/cordis/src/reflect.ts` 的 `provide()` disposer 在删除 binding 后，会等待所有 direct dependents 的清理完成才结束。draft 第 245 行附近把退出顺序写成五个阶段，并说明 C2 与 C1、C3 之间没有额外顺序约束。mini-cordis 的 `#withdrawServices()` 更早地把 service 收走，顺序意图相同，代价是实现做了简化：同一 fiber 的多个 service 一起先撤，而且没有实现复杂的隔离作用域。
+`vendor/cordis/src/reflect.ts` 的 `provide()` disposer 在删除 binding 后，会等待所有 direct dependents 的清理完成才结束。draft 第 245 行附近把退出顺序写成五个阶段，并说明 C2 与 C1、C3 之间没有额外顺序约束。mini-cordis 的 `#withdrawServices()` 更早地把 service 收走，并一起处理同一 fiber 的多个 service；隔离作用域在真实 Cordis 中更细。
 
 ## 练习
 

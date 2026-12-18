@@ -12,9 +12,7 @@ await first.dispose()
 const second = app.plugin(plugin)
 ```
 
-`first.id` 和 `second.id` 一定不同；`Context` 的 id 来自只增不减的计数器。内存地址、临时对象、计数器都不会回到原值。要求卸载后所有内部状态逐字节恢复，既做不到，也不是我们真正需要的。
-
-需要的是：使用者通过环境提供的接口，分辨不出系统是否装过这个插件。
+`first.id` 和 `second.id` 一定不同；`Context` 的 id 来自只增不减的计数器。内存地址、临时对象、计数器都会留下痕迹。可观察的一致性只需要接口行为相同：使用者通过环境提供的接口分辨不出系统是否装过这个插件。
 
 ## 比较可观察结果
 
@@ -53,7 +51,7 @@ const after = { tools: tools.names(), state: second.state }
 
 1. 给 `ToolRegistry` 增加一个内部计数器，每次注册递增。重新安装插件后打印计数器，确认它和可观察结果不同。
 2. 在第二个测试里让系统乙使用不同的安装顺序，确认最终观察结果仍然相同。
-3. 在 `settle()` 之前观察 consumer 的状态，说明为什么不能在未达到 quiet 时比较两个系统。
+3. 在 `settle()` 之前观察 consumer 的状态，说明未达到 quiet 时比较两个系统会得到什么结果。
 
 ---
 

@@ -28,11 +28,11 @@
 
 dsh 的 `packages/core/tools/src/index.ts` 里，工具注册由 `register()` 完成，它内部使用 `ctx.effect(function* () { ... })`，并把 disposer 返回给调用方。这和 mini-cordis 里 `ctx.effect(() => registry.register(tool))` 的形状相同：注册操作交出撤销办法，effect 在 fiber 卸载时清理它。
 
-dsh 的 `tools` 是一个 service，provider 由插件提供。更换 provider 时，依赖 `tools` 的插件会被停用和重新加载；长期运行的 session 和 agent loop 不依赖 `tools` 的变化，因此可以继续。`draft.md` 第 62 行以后介绍了 dsh 的 pre-execute、guard、post-execute 等 tool 执行阶段，以及 session 的事件日志；这些是 mini-cordis 没有实现的 harness 外围部分。
+dsh 的 `tools` 是一个 service，provider 由插件提供。更换 provider 时，依赖 `tools` 的插件会被停用和重新加载；长期运行的 session 和 agent loop 不依赖 `tools` 的变化，因此可以继续。`draft.md` 第 62 行以后介绍了 dsh 的 pre-execute、guard、post-execute 等 tool 执行阶段，以及 session 的事件日志；这些属于 harness 的外围执行阶段和会话日志。
 
 `draft.md` 第 298 行给出了本文的 baseline：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`）与内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。实际 dsh 还支持通过 `setRoot()` 更换底层 root registry，这条路径保留已有的注册，和通过卸载 provider 替换 `tools` 的路径不同。
 
-dsh 当前版本是 Developer Preview，`SAFETY.md` 说明尚未经过安全审计；这里只讨论架构和生命周期设计，不代表可以直接用于生产环境。
+dsh 当前版本是 Developer Preview，`SAFETY.md` 说明尚未经过安全审计。
 
 ## 这个系列留下了什么
 
@@ -48,13 +48,13 @@ mini-cordis 最终实现的核心机制可以列成一张表：
 | 子 fiber | 长期状态与短生命周期注册分开 |
 | 异步 activation 编号 | 加载过程中的环境变化不会污染结果 |
 
-形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理，见 `../draft.md` 的附录。读者若想继续深入，可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现怎样处理这里被简化的配置、隔离、异步和错误情况。
+形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理，见 `../draft.md` 的附录。继续深入可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现里的配置、隔离、异步和错误处理。
 
 ## 练习
 
 1. 给 `ToolRegistry` 加一个执行前的 guard 列表，用 `ctx.effect` 登记和撤销 guard，模拟 dsh 的 `tools.guard()`。
 2. 把 session 改成也会在卸载时撤销自己的订阅；设计一次 provider 替换，确认订阅仍然存活。
-3. 阅读 `draft.md` 的适用边界，挑一条（例如循环依赖）在 mini-cordis 里写一个测试固定当前行为，并注明如果加入检测应该在哪里报错。
+3. 阅读 `draft.md` 第 290 行附近的条件，挑一条（例如循环依赖）在 mini-cordis 里写一个测试固定当前行为。
 
 ---
 

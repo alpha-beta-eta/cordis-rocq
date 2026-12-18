@@ -28,7 +28,7 @@ export class ToolRegistry {
 }
 ```
 
-`register` 把 tool 放进 `Map`，然后返回一个 **disposer**：一个无参数的函数，调用它就会把刚放进去的那一项删掉。除了 `register` 返回的这个函数，外面没有别的地方知道该怎么删除它。
+`register` 把 tool 放进 `Map`，然后返回一个 **disposer**：一个无参数的函数，调用它就会把刚放进去的那一项删掉。删除这一项需要调用 `register` 返回的这个函数。
 
 现在写一个插件，向表里登记 `run_tests`：
 
@@ -46,7 +46,7 @@ console.log(tools.names()) // []
 
 `install` 创建一个 `Context`，把插件函数传给它，然后返回这个 `Context`。插件通过 `ctx.effect` 做修改：传入的函数立即执行，返回值是撤销这次修改的 disposer。`ctx.dispose()` 则把插件登记过的 disposer 全部执行掉。
 
-这里把“修改”和“撤销修改”绑在了一起。插件不再需要单独写一份清理代码，也不必知道清理会在什么时候被调用：只要每个修改都经过 `ctx.effect()`，撤销就由 runtime 负责。
+这里把“修改”和“撤销修改”绑在了一起。插件只要写出修改的撤销办法，清理就由 runtime 负责：每个修改都经过 `ctx.effect()`，卸载时 runtime 调用对应的 disposer。
 
 ## 没有 `ctx.effect` 会怎样
 
@@ -134,12 +134,12 @@ nix shell nixpkgs#nodejs_22 -c node --test test/01-effect.test.ts
 
 四条测试都应该通过。
 
-## 目前还没处理的情况
+## 后续章节
 
 - **多个 effect 的顺序。** 见上面 `dispose()` 的说明。如果 effect A 创建了 effect B 依赖的东西，按登记顺序先撤 A 再撤 B，B 的清理就可能访问到已经不存在的对象。
 - **初始化中途失败。** 如果 `execute()` 已经改了一部分状态，然后在返回 disposer 之前抛错，当前实现没有记录可撤销的东西，已经做的修改会留在那里。
-- **disposer 是否撤对了对象。** runtime 只能保证调用你交出的函数。如果闭包捕获的是另一个对象，或者代码绕过了 `ctx.effect()` 直接改共享状态，runtime 都发现不了。
-- **generator 和异步 effect。** 现在 `execute()` 只能同步返回一个 disposer。真实 Cordis 还接受 generator 和异步形式，等后面需要时再加。
+- **disposer 对应的对象。** runtime 调用你交出的函数；闭包捕获的对象由插件作者负责。绕过 `ctx.effect()` 直接改共享状态的改动，恢复记录里没有它。
+- **generator 和异步 effect。** 同步 generator 在第 3 章加入，异步加载在第 10 章讨论；真实 Cordis 的 effect 支持函数、generator、Promise 和异步迭代器。
 
 ## 和真实 Cordis、dsh 对照
 

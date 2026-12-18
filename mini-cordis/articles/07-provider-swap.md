@@ -74,17 +74,17 @@ onServiceChange(): void | Promise<void> {
 
 `#afterDeactivate()` 做两件事：依赖齐了就重新 `schedule()`，不齐就把状态留在 `waiting` 并清空 `committed`。对 consumer 来说，provider 从 A 变成 B，就是一次“停用、等待、重新激活”。
 
-真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。`draft.md` 第 205 行附近描述了 A、B 替换的完整过程，mini-cordis 的 `committed` 是那个概念的简化版：每次重新激活都新建一个对象。
+真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。`draft.md` 第 205 行附近描述了 A、B 替换的完整过程，mini-cordis 的 `committed` 对应这个概念：每次重新激活时新建一份依赖映射。
 
-## 启用和激活不是一回事
+## 启用与激活
 
-`waiting` 的 consumer 并不是失败了。它仍然被配置启用了，只是依赖暂时不满足。`draft.md` 把这种状态称为 enabled 但尚未 active。`Context.state` 把这两个概念压在一个字段里，测试里用 `waiting` 表示“插件还在，等依赖”。
+`waiting` 表示 consumer 仍被配置启用，只是依赖暂时不满足。`draft.md` 把这两种状态称为 enabled 和 active。`Context.state` 把它们压在一个字段里，测试里用 `waiting` 表示“插件还在，等依赖”。
 
 `test/07-provider-swap.test.ts` 的两个测试覆盖了这个过程，并检查替换期间 consumer 没有被销毁。
 
 ## 和真实 Cordis 对照
 
-`vendor/cordis/src/reflect.ts` 的 `notify()` 在 service 变化时遍历依赖它的 fiber，调用 fiber 的刷新逻辑。真实 Cordis 会同时追踪 enabled、active、loading、unloading 等状态，还处理配置更新和隔离作用域。mini-cordis 只保留本篇用到的部分：`waiting`、`loading`、`active`、`failed`、`disposed`，以及 `committed` 视图。
+`vendor/cordis/src/reflect.ts` 的 `notify()` 在 service 变化时遍历依赖它的 fiber，调用 fiber 的刷新逻辑。真实 Cordis 追踪 enabled、active、loading、unloading 等状态，并处理配置更新和隔离作用域。mini-cordis 使用 `waiting`、`loading`、`active`、`failed`、`disposed` 状态和 `committed` 视图。
 
 ## 练习
 

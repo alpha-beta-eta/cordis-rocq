@@ -38,7 +38,7 @@ observations.push({
 
 `draft.md` 把前面的状态称为 **quiet**。在 quiet 状态比较时，插件经历的具体路径不影响结果。用形式模型的话说，从相同初始状态和相同编排输入出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence；这是 **confluence** 的结论。完整的定理前提见 `../draft.md` 的附录，包括完整声明依赖、无环、共享状态只经 context 修改、disposer 正确等。
 
-mini-cordis 的测试不是证明。它只是用具体例子演示了这个结论在有限场景下成立，也提醒我们：前面章节的每一条约定都是它成立的条件。
+这些测试用具体例子检查这个结论，也展示了前面章节每一条约定与这个结论的关系。
 
 ## 这两个机制在这里配合
 
@@ -50,12 +50,12 @@ mini-cordis 的测试不是证明。它只是用具体例子演示了这个结�
 ## 挑战
 
 1. 把三个插件改成四个，加入一个提供重复 service 的插件，观察它失败时其它插件是否仍到达相同最终状态。
-2. 让其中一个插件在 `apply` 里抛出错误，比较不同安装顺序下的结果。注意失败是否发生在依赖重新满足之后。
+2. 让其中一个插件在 `apply` 里抛出错误，比较不同安装顺序下的结果，记录失败发生在依赖重新满足之前还是之后。
 3. 用任意顺序重复运行 20 次，并给异步操作加入随机延迟，扩展第 10 章的测试。
 
 ## 和真实 Cordis 对照
 
-真实 Cordis 的 fiber 在依赖变化时通过 `notify()` 和刷新逻辑重新求值，机制与 mini-cordis 的 `onServiceChange()` 同类，但状态、配置和隔离作用域更细。draft 第 277 行以后讨论了 observational equivalence 与 confluence 的模型关系；第 298 行的 baseline 说明也提醒，真实 dsh 还支持 `setRoot()` 等 mini-cordis 没有模拟的路径。
+真实 Cordis 的 fiber 在依赖变化时通过 `notify()` 和刷新逻辑重新求值，机制与 mini-cordis 的 `onServiceChange()` 同类，状态、配置和隔离作用域更细。draft 第 277 行以后讨论了 observational equivalence 与 confluence 的模型关系；第 298 行的 baseline 说明也提到，真实 dsh 支持通过 `setRoot()` 替换底层 root registry。
 
 ---
 

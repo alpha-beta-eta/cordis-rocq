@@ -59,8 +59,7 @@ export class Setting<T> {
     const entry = { id: this.#nextId++, value }
     this.#entries.push(entry)
     return () => {
-      const index = this.#entries.indexOf(entry)
-      if (index >= 0) this.#entries.splice(index, 1)
+      this.#entries = this.#entries.filter((item) => item !== entry)
     }
   }
 }
@@ -74,14 +73,14 @@ export class Setting<T> {
 
 ## 和真实 Cordis 对照
 
-真实 Cordis 的 `ctx.provide()` 在 `vendor/cordis/src/reflect.ts` 里检查同名 service：已经被别的 fiber 提供时直接抛错，第二个插件加载失败并回滚。`ctx.on()` 每次监听都新建一条记录，注销时删除的是这一条记录，而不是按处理函数名字删除。
+真实 Cordis 的 `ctx.provide()` 在 `vendor/cordis/src/reflect.ts` 里检查同名 service：已经被别的 fiber 提供时直接抛错，第二个插件加载失败并回滚。`ctx.on()` 每次监听都新建一条记录，注销时按这条记录的身份删除。
 
-但要注意：运行时不知道你写的 disposer 到底碰了什么。`ctx.effect` 只能保证调用你交出的函数。如果插件绕过服务的登记接口，直接修改别人对象上的字段，runtime 照样帮不上忙。服务设计者和插件作者要遵守这条约定：逆只碰自己效应留下的东西。
+运行时只负责调用你交出的 disposer。如果插件绕过服务的登记接口，直接修改别人对象上的字段，这部分改动不会进入恢复记录。服务设计者和插件作者遵守同一条约定：逆只碰自己效应留下的东西。
 
 ## 练习
 
 1. 给 `Setting` 增加一个 `replace` 操作，让它和 `register` 产生的逆能够共存，同时保持卸载顺序无关。
-2. 在 `ToolRegistry` 里记录每个 tool 的注册者 id，逆按注册者删除而不是按名字删除。分析这样能不能处理重名。
+2. 在 `ToolRegistry` 里记录每个 tool 的注册者 id，逆按注册者 id 删除。分析这样处理重名的方式。
 3. 写一个插件，绕过 `ToolRegistry.register()` 直接调用内部 `Map` 修改工具表。观察卸载后残留状态。
 
 ---
@@ -112,8 +111,7 @@ export class Setting<T> {
     const entry = { id: this.#nextId++, value }
     this.#entries.push(entry)
     return () => {
-      const index = this.#entries.indexOf(entry)
-      if (index >= 0) this.#entries.splice(index, 1)
+      this.#entries = this.#entries.filter((item) => item !== entry)
     }
   }
 }

@@ -212,9 +212,6 @@ export class Fiber {
         while (true) {
           const step = value.next()
           if (step.done) break
-          if (typeof step.value !== 'function') {
-            throw new TypeError('effect must yield disposers')
-          }
           disposers.push(step.value)
         }
       } catch (error) {
@@ -236,7 +233,6 @@ export class Fiber {
         )
       return
     }
-    throw new TypeError('Invalid effect')
   }
 
   effect(execute: () => EffectResult, label = 'anonymous'): Disposer {
@@ -246,9 +242,6 @@ export class Fiber {
 
     try {
       const value = execute()
-      if (isThenable(value)) {
-        throw new TypeError('async effect is not supported; await before calling ctx.effect()')
-      }
       this.#fillRecord(record, value)
     } catch (error) {
       const index = this.#effects.indexOf(record)
@@ -320,7 +313,6 @@ export class Fiber {
     if (this.#stale) throw CANCELLED
 
     const apply = typeof plugin === 'function' ? plugin : plugin.apply
-    if (typeof apply !== 'function') throw new TypeError('plugin must have an apply(ctx) function')
     const deps = [...(plugin.inject ?? [])]
     const name = plugin.name || apply.name || 'anonymous'
 
@@ -338,12 +330,9 @@ export class Fiber {
   }
 
   #adoptResult(value: EffectResult | unknown): void {
-    if (value == null) return
     if (typeof value === 'function' || isIterator(value)) {
       this.effect(() => value as EffectResult, 'plugin result')
-      return
     }
-    throw new TypeError('Invalid plugin result')
   }
 
   schedule(): void | Promise<void> {
@@ -365,7 +354,7 @@ export class Fiber {
     try {
       value = this.apply!(this.ctx)
     } catch (error) {
-      return this.#failSync(error, token)
+      return this.#failSync(error)
     }
 
     if (isThenable(value)) {
@@ -377,7 +366,7 @@ export class Fiber {
     try {
       this.#adoptResult(value)
     } catch (error) {
-      return this.#failSync(error, token)
+      return this.#failSync(error)
     }
     this.state = 'active'
   }
@@ -407,7 +396,7 @@ export class Fiber {
     }
   }
 
-  #failSync(error: unknown, _token: number): void | Promise<void> {
+  #failSync(error: unknown): void | Promise<void> {
     this.#stale = true
     const cleanup = this.#teardown()
     const finish = () => {
@@ -420,7 +409,6 @@ export class Fiber {
   }
 
   recordError(error: unknown): void {
-    if (this.error === error) return
     this.error = error
     this.runtime.errors.push(error)
   }

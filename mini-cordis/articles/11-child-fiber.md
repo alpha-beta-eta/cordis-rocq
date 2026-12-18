@@ -49,7 +49,7 @@ return chainTasks(tasks)
 - 一起启动、一起停止的 effect 留在同一层；
 - 需要随其他 service 独立重载的部分放到子 fiber。
 
-这正是 draft 第 255 行附近讨论的 fiber 粒度问题。子 fiber 不必是另一种机制，它和顶层插件一样是一个带依赖的 fiber，只是父节点是创建它的 fiber。
+这正是 draft 第 255 行附近讨论的 fiber 粒度问题。子 fiber 和顶层插件都是带依赖的 fiber，区别在于父节点是创建它的 fiber。
 
 ## 和真实 Cordis 对照
 

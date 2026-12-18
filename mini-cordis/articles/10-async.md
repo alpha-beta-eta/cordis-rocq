@@ -58,11 +58,11 @@ slowCtx.state // 'active'
 nix shell nixpkgs#nodejs_22 -c node --test test/10-async.test.ts
 ```
 
-## 边界
+## 实现范围
 
-- **等待本身不能中断。** `delay(15)` 的定时器还在走，runtime 只能等 Promise 结束后丢弃过期结果，不能真的取消一个正在等待的 Promise。
-- **await 之前的修改不在恢复记录里。** 如果插件在 `await` 前直接修改了全局状态而没有经过 `ctx.effect()`，取消时撤销不了。
-- **mini-cordis 的 `ctx.effect()` 目前只支持同步函数和 generator。** 真实 Cordis 的 effect 还支持返回 Promise 和异步迭代器，mini 把异步操作放在 `apply` 的 `await` 中完成。
+- **等待中的 Promise 会运行到结束。** `delay(15)` 的定时器照常走完，runtime 在 Promise 结束后丢弃过期结果。
+- **await 之前的修改。** 插件在 `await` 前对全局状态的修改只有在经过 `ctx.effect()` 时才进入恢复记录。
+- **mini-cordis 的 `ctx.effect()` 支持同步函数和 generator。** 真实 Cordis 的 effect 还支持 Promise 和异步迭代器；mini-cordis 把异步操作放在 `apply` 的 `await` 中完成。
 
 ## 和真实 Cordis 对照
 
@@ -71,7 +71,7 @@ nix shell nixpkgs#nodejs_22 -c node --test test/10-async.test.ts
 ## 练习
 
 1. 在 `slow.apply` 的 `await` 前后各打印一次日志，观察取消时两次打印都发生，但注册没有发生。
-2. 让 `slow` 在 `await` 之后返回一个 disposer，而不是通过 `ctx.effect` 注册，检查过期时 dispose 是否会被调用（提示：看 `#adoptResult`）。
+2. 让 `slow` 在 `await` 之后直接返回一个 disposer，检查过期时 `#adoptResult` 如何处理它。
 3. 把 `delay(15)` 改成在 provider 卸载后立刻重新安装 provider B，确认旧加载不会被误认为新加载。
 
 ---

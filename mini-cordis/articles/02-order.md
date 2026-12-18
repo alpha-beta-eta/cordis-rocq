@@ -76,11 +76,11 @@ ctx.effect(function* () {
 
 baseline 同前：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
 
-`vendor/cordis/src/fiber.ts` 中 `effect()` 的注释写明：收集到的 disposer 在 effect 被释放时按逆序执行。真实实现还会在清理过程中等待异步 disposer，并处理并发调用的情况；mini-cordis 的 `chainTasks` 只保留了顺序等待这一部分。
+`vendor/cordis/src/fiber.ts` 中 `effect()` 的注释写明：收集到的 disposer 在 effect 被释放时按逆序执行。真实实现还会在清理过程中等待异步 disposer，并处理并发调用；mini-cordis 的 `chainTasks` 按顺序等待异步 disposer。
 
 ## 练习
 
-1. 给 `TestRunner` 增加一个“关闭后不能再取消订阅”的限制，确认按正序撤销时第二个 disposer 会抛错，而逆序不会。
+1. 给 `TestRunner` 增加一个“关闭后取消订阅会抛错”的限制，确认正序撤销时第二个 disposer 抛错，逆序撤销正常完成。
 2. 把 `ctx.effect` 的 generator 写成先 `yield` 后抛错，观察哪些 disposer 被调用。
 3. 修改 `#teardown()`，让 children 在 effects 之后清理，构造一个子 fiber 依赖父资源时的反例。
 
@@ -105,7 +105,6 @@ export class TestRunner {
   log: string[] = []
 
   start(): Disposer {
-    if (this.#running) throw new Error('runner is already running')
     this.#running = true
     this.log.push('start')
     return () => {
@@ -115,7 +114,6 @@ export class TestRunner {
   }
 
   onTestFinished(listener: (result: TestResult) => void): Disposer {
-    if (!this.#running) throw new Error('runner is not running')
     this.#listeners.add(listener)
     this.log.push('subscribe')
     return () => {
