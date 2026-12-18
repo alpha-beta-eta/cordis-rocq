@@ -87,7 +87,7 @@ provide(key: string, value: unknown): Disposer {
 }
 ```
 
-如果 key 已经被占用，`provide` 在 effect 里抛错；当前插件还在加载阶段，第 3 章的回滚会撤掉它已经做的事。`test/06-service.test.ts` 第三个测试检查同名 service 冲突。
+如果 key 已经被占用，`provide` 在 effect 里抛错；当前插件还在加载阶段，第 3 章的回滚会撤掉它已经做的事。
 
 `ctx.get(key)` 在插件激活后读到的，是 `committed` 里登记的那份实例；没有声明的 key 读取当前环境。这里先使用第一种情况，第 12 章会看第二种情况的问题。
 
@@ -95,7 +95,6 @@ provide(key: string, value: unknown): Disposer {
 
 1. 让 provider 在提供 `tools` 之前先登记一个自己的 effect，观察 provider 失败回滚时 consumer 的状态。
 2. 给 `ctx.inject` 的 callback 返回值加上清理函数，确认依赖失效时它会被调用。
-3. 写一个没有任何插件的程序，用 `ctx.get('tools')` 读取不存在的 service，确认返回 `undefined`。
 
 ---
 

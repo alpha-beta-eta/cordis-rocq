@@ -35,7 +35,7 @@ return chainTasks(tasks)
 
 这样外层插件退出时，先撤销所有子 fiber 的注册，再断开连接。
 
-`test/11-child-fiber.test.ts` 按这一过程检查：初始安装时连接建立一次，子 fiber 向 registry A 注册 `run_tests`；卸载 provider A 时只有子 fiber 撤销注册，连接计数仍为 1；安装 provider B 后子 fiber 重新注册到 B，连接没有重建；退出外层插件时，子 fiber 先撤销 B 中的注册，再断开连接。
+`test/11-child-fiber.test.ts` 记录了这个过程：provider 替换只让子 fiber 撤销旧注册并向新 registry 重新注册，连接只建立一次；外层插件退出时，子 fiber 先撤销注册，再断开连接。
 
 ## 拆分的依据
 
@@ -46,8 +46,7 @@ return chainTasks(tasks)
 ## 练习
 
 1. 在外层插件里再增加一个 `ctx.inject(['missing'], ...)`，确认父插件退出时等待中的子 fiber 也被销毁。
-2. 让子 fiber 的 callback 返回一个 disposer，代替 `toolCtx.effect()`，确认它也被收集。
-3. 比较两种写法在外层连接上的日志差异：整个插件声明 `inject: ['tools']` vs 使用子 fiber。
+2. 比较两种写法在外层连接上的日志差异：整个插件声明 `inject: ['tools']` vs 使用子 fiber。
 
 ---
 

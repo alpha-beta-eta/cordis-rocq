@@ -70,7 +70,7 @@ runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存
 
 ## 测试
 
-`test/03-failure.test.ts` 检查四种情况。插件登记 tool 后抛错时，错误抛出，工具表为空；一个 generator effect 中途抛错时，已 yield 的步骤被撤销；第一个 effect 成功、第二个 effect 中途失败时，两个 effect 的已完成步骤都被撤销；generator effect 成功时，按 yield 的逆序撤销。
+`test/03-failure.test.ts` 覆盖插件抛错、generator 中途抛错、两个 effect 部分失败以及 generator 正常完成后的清理顺序。
 
 运行：
 
@@ -81,8 +81,7 @@ nix shell nixpkgs#nodejs_22 -c node --test test/03-failure.test.ts
 ## 练习
 
 1. 写一个 generator effect，在 `yield` 之前就抛错，观察 runner 是否被关闭。解释为什么。
-2. 写一个插件做三步初始化，每步成功时打印日志、yield 清理函数，在第三步抛错。检查日志里的清理顺序。
-3. 让一个 disposer 返回 Promise，确认 `#teardown()` 会等它完成后才把 fiber 标成 `failed`。
+2. 让一个 disposer 返回 Promise，确认 `#teardown()` 会等它完成后才把 fiber 标成 `failed`。
 
 ---
 

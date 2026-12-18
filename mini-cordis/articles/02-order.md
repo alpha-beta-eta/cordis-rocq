@@ -46,7 +46,7 @@ install((ctx) => {
 
 ## 测试看到什么
 
-`test/02-order.test.ts` 里有两个测试。第一个依次登记两个普通 effect，卸载时的日志是 `undo-second`、`undo-first`；第二个先 `start()` 再 `onTestFinished()`，卸载日志是 `start`、`subscribe`、`unsubscribe`、`close`，并且 runner 已经停止。
+`test/02-order.test.ts` 用日志记录了两次卸载：普通 effect 逆序撤销；先订阅再启动的 runner 卸载时先 `unsubscribe` 再 `close`，并且 runner 已经停止。
 
 运行：
 
@@ -72,8 +72,7 @@ ctx.effect(function* () {
 ## 练习
 
 1. 给 `TestRunner` 增加一个“关闭后取消订阅会抛错”的限制，确认正序撤销时第二个 disposer 抛错，逆序撤销正常完成。
-2. 把 `ctx.effect` 的 generator 写成先 `yield` 后抛错，观察哪些 disposer 被调用。
-3. 修改 `#teardown()`，让 children 在 effects 之后清理，构造一个子 fiber 依赖父资源时的反例。
+2. 修改 `#teardown()`，让 children 在 effects 之后清理，构造一个子 fiber 依赖父资源时的反例。
 
 ---
 

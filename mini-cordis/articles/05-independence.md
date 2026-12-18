@@ -65,15 +65,14 @@ export class Setting<T> {
 
 ## 冲突时整体回滚
 
-如果 B 的插件先登记了 `list_files`，再登记已经存在的 `run_tests`，第二次登记抛错。因为还在加载阶段，第 3 章的失败回滚会撤销 B 已经做的 `list_files` 登记。A 的 `run_tests` 留下。第三个测试检查的就是这一点。
+如果 B 的插件先登记了 `list_files`，再登记已经存在的 `run_tests`，第二次登记抛错。因为还在加载阶段，第 3 章的失败回滚会撤销 B 已经做的 `list_files` 登记，A 的 `run_tests` 留下。
 
 运行时调用你交出的 disposer。服务设计者和插件作者遵守同一条约定：逆只碰自己效应留下的东西；绕过登记接口直接改别人对象字段的改动由插件作者负责。
 
 ## 练习
 
 1. 给 `Setting` 增加一个 `replace` 操作，让它和 `register` 产生的逆能够共存，同时保持卸载顺序无关。
-2. 在 `ToolRegistry` 里记录每个 tool 的注册者 id，逆按注册者 id 删除。分析这样处理重名的方式。
-3. 写一个插件，绕过 `ToolRegistry.register()` 直接调用内部 `Map` 修改工具表。观察卸载后残留状态。
+2. 写一个插件，绕过 `ToolRegistry.register()` 直接调用内部 `Map` 修改工具表。观察卸载后残留状态。
 
 ---
 

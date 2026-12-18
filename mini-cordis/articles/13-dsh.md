@@ -26,7 +26,6 @@ mini-cordis 最终实现的核心机制各自对应一项保证：`ctx.effect` �
 
 1. 给 `ToolRegistry` 加一个执行前的 guard 列表，用 `ctx.effect` 登记和撤销 guard，模拟 dsh 的 `tools.guard()`。
 2. 把 session 改成也会在卸载时撤销自己的订阅；设计一次 provider 替换，确认订阅仍然存活。
-3. 围绕一条约定（例如循环依赖）在 mini-cordis 里写一个测试固定当前行为。
 
 ---
 

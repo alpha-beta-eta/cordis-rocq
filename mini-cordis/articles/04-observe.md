@@ -26,11 +26,7 @@ const after = { tools: tools.names(), state: second.state }
 
 `first.id` 和 `second.id` 不同，但 `before` 和 `after` 相同：插件重新安装后，工具表里还是同样的 tool，插件状态也还是 `active`。
 
-`test/04-observe.test.ts` 第一个测试就是这件事。
-
-第二个测试比较两个不同的系统：系统甲先装 provider A 和 consumer，卸掉 A，再装 provider B；系统乙一开始就只装 provider B 和 consumer。
-
-两个系统的注册表对象、创建过程、经历的事件都不同，但它们稳定后对外表现相同：旧注册表为空，新注册表里只有 `run_tests`，consumer 处于 `active`。这就是后面会反复用到的比较方法。
+`test/04-observe.test.ts` 先比较同一插件重装前后的可观察状态，再比较经历 A→B 替换的系统与只装 provider B 的系统：注册表对象和创建过程不同，稳定后的工具表、consumer 状态相同。
 
 ## 稳定状态
 
@@ -47,8 +43,7 @@ const after = { tools: tools.names(), state: second.state }
 ## 练习
 
 1. 给 `ToolRegistry` 增加一个内部计数器，每次注册递增。重新安装插件后打印计数器，确认它和可观察结果不同。
-2. 在第二个测试里让系统乙使用不同的安装顺序，确认最终观察结果仍然相同。
-3. 在 `settle()` 之前观察 consumer 的状态，说明未达到 quiet 时比较两个系统会得到什么结果。
+2. 在 `settle()` 之前观察 consumer 的状态，说明未达到 quiet 时比较两个系统会得到什么结果。
 
 ---
 

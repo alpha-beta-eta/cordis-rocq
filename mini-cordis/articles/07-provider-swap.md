@@ -76,13 +76,12 @@ onServiceChange(): void | Promise<void> {
 
 `waiting` 表示 consumer 仍被配置启用，只是依赖暂时不满足。这两种状态分别叫 enabled 和 active。`Context.state` 把它们压在一个字段里，测试里用 `waiting` 表示“插件还在，等依赖”。
 
-`test/07-provider-swap.test.ts` 的两个测试覆盖了这个过程，并检查替换期间 consumer 没有被销毁。
+`test/07-provider-swap.test.ts` 覆盖了这个过程。
 
 ## 练习
 
 1. 在 consumer 的清理函数里打印 `ctx.get('tools')`，确认清理期间它仍然能拿到旧的 registry A。
 2. 连续安装 provider A、B（不卸载 A），观察第二次 `provide` 报错后的状态。
-3. 给 provider 增加一个在 `provide` 之后登记的 effect，观察 A 退出时 consumer 清理和 provider 清理的先后顺序。
 
 ---
 

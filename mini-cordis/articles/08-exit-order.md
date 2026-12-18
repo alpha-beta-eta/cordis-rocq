@@ -53,9 +53,8 @@ get(key: string): unknown {
 
 ## 练习
 
-1. 在测试里再加一个依赖 `api` 的插件，验证它也先于 C1 清理。
-2. 把 C1 改成在清理函数里调用 `ctx.get('api')`，观察 `committed` 里的值。
-3. 删除 `#withdrawServices()` 的提前调用，只依赖 `provide` effect 的 disposer，看看退出顺序会怎样变化。
+1. 把 C1 改成在清理函数里调用 `ctx.get('api')`，观察 `committed` 里的值。
+2. 删除 `#withdrawServices()` 的提前调用，只依赖 `provide` effect 的 disposer，看看退出顺序会怎样变化。
 
 ---
 
