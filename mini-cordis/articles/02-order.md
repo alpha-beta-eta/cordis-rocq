@@ -72,12 +72,6 @@ ctx.effect(function* () {
 
 这次 effect 内部的 disposer 也按 yield 的逆序执行：先 `subscription.dispose()`，再 `runner.close()`。这和第 3 章的失败回滚有关，那里会详细讲。
 
-## 和真实 Cordis 对照
-
-baseline 同前：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
-
-`vendor/cordis/src/fiber.ts` 中 `effect()` 的注释写明：收集到的 disposer 在 effect 被释放时按逆序执行。真实实现还会在清理过程中等待异步 disposer，并处理并发调用；mini-cordis 的 `chainTasks` 按顺序等待异步 disposer。
-
 ## 练习
 
 1. 给 `TestRunner` 增加一个“关闭后取消订阅会抛错”的限制，确认正序撤销时第二个 disposer 抛错，逆序撤销正常完成。

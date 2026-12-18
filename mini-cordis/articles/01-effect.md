@@ -1,6 +1,6 @@
 # mini-cordis（一）：效应与撤销
 
-这个系列写一个最小的插件运行时。每篇的代码都在 `mini-cordis/` 目录里，可以边读边运行。到系列结束时，这个运行时应该能在程序运行期间替换插件，并且能和 dsh 里内嵌的 Cordis 逐项对照。
+这个系列写一个最小的插件运行时。每篇的代码都在 `mini-cordis/` 目录里，可以边读边运行。到系列结束时，这个运行时能在程序运行期间替换插件，并在 `articles/appendix-mapping.md` 中列出它与真实 Cordis / dsh 实现位置的对应关系。
 
 这一篇的任务很简单：写一个能加载插件、也能卸载插件的运行时。卸载之后，插件对共享状态做的修改也要消失。
 
@@ -140,14 +140,6 @@ nix shell nixpkgs#nodejs_22 -c node --test test/01-effect.test.ts
 - **初始化中途失败。** 如果 `execute()` 已经改了一部分状态，然后在返回 disposer 之前抛错，当前实现没有记录可撤销的东西，已经做的修改会留在那里。
 - **disposer 对应的对象。** runtime 调用你交出的函数；闭包捕获的对象由插件作者负责。绕过 `ctx.effect()` 直接改共享状态的改动，恢复记录里没有它。
 - **generator 和异步 effect。** 同步 generator 在第 3 章加入，异步加载在第 10 章讨论；真实 Cordis 的 effect 支持函数、generator、Promise 和异步迭代器。
-
-## 和真实 Cordis、dsh 对照
-
-这一节的 baseline 与 `../draft.md` 相同：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
-
-- 真实 Cordis 的 `Context.effect()` 在 [`vendor/cordis/src/fiber.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/vendor/cordis/src/fiber.ts) 里。它的 `execute` 可以返回函数、generator、Promise 或异步迭代器；收集到的 disposer 在显式调用返回的 disposer 或 fiber 卸载时执行，每个 disposer 只生效一次。
-- 真实 Cordis 撤销时按登记顺序的**逆序**执行 disposer。mini-cordis 这一篇按登记顺序执行，下一篇会改过来。
-- dsh 的 `tools.register()` 在 [`packages/core/tools/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/core/tools/src/index.ts) 里通过 `ctx.effect(function* () { ... })` 完成注册，并把 disposer 返回给调用方。
 
 ## 练习
 

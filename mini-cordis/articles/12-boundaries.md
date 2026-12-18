@@ -66,7 +66,7 @@ mini-cordis 的其余范围：
 - `committed` 视图按 service key 记录 provider id；
 - 配置更新、隔离作用域和接口版本校验由真实 Cordis 提供。
 
-draft 第 290 行以后列出了 dynamic composition 的适用条件：遵守这些约定时，撤销和重新加载按预期工作；约定之外的副作用由作者处理。
+这些条件构成 dynamic composition 的适用条件：遵守它们时，撤销和重新加载按预期工作；约定之外的副作用由作者处理。
 
 ## 练习
 

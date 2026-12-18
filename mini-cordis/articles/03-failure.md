@@ -83,12 +83,6 @@ runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存
 nix shell nixpkgs#nodejs_22 -c node --test test/03-failure.test.ts
 ```
 
-## 和真实 Cordis 对照
-
-`vendor/cordis/src/fiber.ts` 的 effect 类型接受函数、generator、Promise 和异步迭代器。`ctx.effect(function* () { ... yield ... })` 的写法在 dsh 插件里很常见，例如 `tools.register()` 在 `packages/core/tools/src/index.ts` 里就是用 generator effect 注册 tool。
-
-和 draft 里提到的一致：generator 的每个 `yield` 都是一个恢复检查点。mini-cordis 实现了同步函数和同步 generator，异步 effect 与异步迭代器属于真实 Cordis 的扩展。
-
 ## 练习
 
 1. 写一个 generator effect，在 `yield` 之前就抛错，观察 runner 是否被关闭。解释为什么。

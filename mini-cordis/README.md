@@ -1,18 +1,19 @@
 # mini-cordis
 
-以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时，并逐项对照真实 Cordis 与 dsh。
+以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时；附录给出它与真实 Cordis / dsh 实现位置的对应表。
 
 ## 结构
 
-- `articles/`：第 1–13 章，按 *Write Yourself a Scheme in 48 Hours* 的节奏写成；每章末尾附有该章示例模块与测试的 tangle 源码；
+- `articles/`：第 1–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；每章末尾附有该章示例模块与测试的 tangle 源码；
 - `articles/appendix-runtime.md`：最终 `src/runtime.ts` 的完整 tangle 源码；
+- `articles/appendix-mapping.md`：真实 Cordis / dsh 实现位置到 mini-cordis 的对应表，每条对应都指向已经讲过的章节；
 - `tools/tangle.ts`：仓库内的轻量文学编程 tangle 工具；
 - `tools/tangle.test.ts`：tangle 工具自身的测试；
-- `src/`、`scenarios/`、`test/`：由 `articles/*.md` 生成的产物，已加入 `.gitignore`，不手工维护。
+- `src/`、`scenarios/`、`test/`：由 `articles/*.md` 生成的产物。
 
 ## 运行
 
-需要 Node 22（本环境没有全局 Node 时用 nix）。`npm test` 会先 tangle 再运行所有测试：
+需要 Node 22。`npm test` 会先 tangle 再运行所有测试：
 
 ```sh
 cd mini-cordis
@@ -43,7 +44,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts --root . articles/*.m
 | 12 | `articles/12-boundaries.md` | `test/12-boundaries.test.ts` | `ctx.get` 快照、错误 disposer、循环依赖、emission |
 | 13 | `articles/13-dsh.md` | `test/13-dsh.test.ts` | 回到 dsh 场景，替换 `tools` provider |
 
-## 文学编程（文档即代码）
+## 文学编程
 
 `tools/tangle.ts` 用标准 Markdown 代码块和 HTML 注释指令，把文章里的代码块抽取成真实文件：
 
@@ -62,7 +63,7 @@ export class Context { ... }
 命令：
 
 ```sh
-node tools/tangle.ts --root . articles/*.md           # 写出 src/、scenarios/、test/
+node tools/tangle.ts --root . articles/*.md          # 写出 src/、scenarios/、test/
 node tools/tangle.ts --check --root . articles/*.md  # CI 检查产物与 Markdown 源是否同步
 ```
 
@@ -71,7 +72,7 @@ node tools/tangle.ts --check --root . articles/*.md  # CI 检查产物与 Markdo
 - 第 1–13 章末尾的“本章示例与测试源码 / 本章测试源码”分别生成 `scenarios/` 和 `test/`；
 - `articles/appendix-runtime.md` 生成完整的 `src/runtime.ts`；
 - 正文里的其他代码块用于逐步讲解；
-- 生成产物由 `.gitignore` 忽略，只维护 `articles/*.md`。工具本身的检查在 `tools/tangle.test.ts`。
+- 仅维护 `articles/*.md`。工具本身的检查在 `tools/tangle.test.ts`。
 
 ## 实现范围
 
@@ -85,7 +86,7 @@ node tools/tangle.ts --check --root . articles/*.md  # CI 检查产物与 Markdo
 
 ## 事实基准
 
-除非文中另注，mini-cordis 的对照以 `../draft.md` 的 baseline 为准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
+除非文中另注，mini-cordis 的对照以如下 baseline 为准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
 
 相关实现位置：
 

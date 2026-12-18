@@ -66,10 +66,6 @@ get(key: string): unknown {
 
 `committed` 要等整个 `#teardown()` 结束才清空。因此使用者在清理时仍能访问它原来依赖的那份 service；新插件只能看到环境当前的值。
 
-## 和真实 Cordis 对照
-
-`vendor/cordis/src/reflect.ts` 的 `provide()` disposer 在删除 binding 后，会等待所有 direct dependents 的清理完成才结束。draft 第 245 行附近把退出顺序写成五个阶段，并说明 C2 与 C1、C3 之间没有额外顺序约束。mini-cordis 的 `#withdrawServices()` 更早地把 service 收走，并一起处理同一 fiber 的多个 service；隔离作用域在真实 Cordis 中更细。
-
 ## 练习
 
 1. 在测试里再加一个依赖 `api` 的插件，验证它也先于 C1 清理。

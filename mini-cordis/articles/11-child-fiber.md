@@ -49,13 +49,7 @@ return chainTasks(tasks)
 - 一起启动、一起停止的 effect 留在同一层；
 - 需要随其他 service 独立重载的部分放到子 fiber。
 
-这正是 draft 第 255 行附近讨论的 fiber 粒度问题。子 fiber 和顶层插件都是带依赖的 fiber，区别在于父节点是创建它的 fiber。
-
-## 和真实 Cordis 对照
-
-`vendor/cordis/src/registry.ts` 里 `ctx.inject()` 就是 `ctx.plugin({ inject, apply: callback })` 的简写，因此子 fiber 和普通插件使用同一套创建流程。真实 Cordis 中 fiber 可以随依赖变化经历多轮加载和停用；draft 把这种与线程、协程无关的生命周期结构称为 **fiber**。
-
-mini-cordis 把 children 统一放在 effects 之前清理，这比真实 Cordis 中“子插件作为父 fiber 的一个 effect 按登记顺序撤销”更简单；两类资源有交叉依赖时需要更细的安排。
+这就是 fiber 粒度问题：子 fiber 和顶层插件都是带依赖的 fiber，区别在于父节点是创建它的 fiber。
 
 ## 练习
 

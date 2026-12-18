@@ -94,12 +94,6 @@ provide(key: string, value: unknown): Disposer {
 
 `ctx.get(key)` 在插件激活后读到的，是 `committed` 里登记的那份实例；没有声明的 key 读取当前环境。这里先使用第一种情况，第 12 章会看第二种情况的问题。
 
-## 和真实 Cordis 对照
-
-baseline 同上。真实 Cordis 的 `ctx.provide()` 在 `vendor/cordis/src/reflect.ts` 里同样把自己登记成一个 effect，并在同名 service 已存在时抛错。Cordis 的 service 通常由继承 `Service` 的类提供，通过 `ctx.tools` 这样的属性访问；mini-cordis 使用 `ctx.get('tools')` 按字符串 key 读取。
-
-`ctx.inject(deps, callback)` 在 `vendor/cordis/src/registry.ts` 里是 `ctx.plugin({ inject, apply: callback })` 的简写。mini-cordis 的 `inject` 是字符串数组；真实 Cordis 支持带配置的对象形式，以及隔离作用域。
-
 ## 练习
 
 1. 让 provider 在提供 `tools` 之前先登记一个自己的 effect，观察 provider 失败回滚时 consumer 的状态。

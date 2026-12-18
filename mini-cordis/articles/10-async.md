@@ -64,10 +64,6 @@ nix shell nixpkgs#nodejs_22 -c node --test test/10-async.test.ts
 - **await 之前的修改。** 插件在 `await` 前对全局状态的修改只有在经过 `ctx.effect()` 时才进入恢复记录。
 - **mini-cordis 的 `ctx.effect()` 支持同步函数和 generator。** 真实 Cordis 的 effect 还支持 Promise 和异步迭代器；mini-cordis 把异步操作放在 `apply` 的 `await` 中完成。
 
-## 和真实 Cordis 对照
-
-`vendor/cordis/src/fiber.ts` 的 `Effect` 类型包括函数、Promise、同步/异步迭代器；清理过程中的异步 disposer 也由 runtime 等待。draft 第 44 行、198 行附近讨论了重试、取消和异步加载时上下文变化的问题。mini-cordis 的 activation 编号和 `stale` 标记是这个问题的一个最小实现，没有处理配置快照和 epoch 的完整细节。
-
 ## 练习
 
 1. 在 `slow.apply` 的 `await` 前后各打印一次日志，观察取消时两次打印都发生，但注册没有发生。
