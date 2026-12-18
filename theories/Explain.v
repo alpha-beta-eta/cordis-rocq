@@ -17,8 +17,12 @@
         without complete provision, [Total]);
       - a link [RVia m k p r]: [m] waits for [k], fiber [p] would provide
         it but is not Active, for the reason [r].
-      The chain is finite because every link climbs the ranks ([Hrank]).
-      Nothing about the cause is lost: [root_kind] reads the root cause
+      Along the chain the rank goes down ([Hrank]: a provider ranks below
+      its dependent); the chain is finite by its inductive definition, and
+      the rank is what guarantees that one can always be built. The chain
+      is one reason, not all of them: where several fibers could provide
+      the key, it follows the first one found. Nothing about the cause is
+      lost: [root_kind] reads the root cause
       off the chain, and [explain_sound] checks each kind against the
       state. The reasons are those a user can act on: insert a provider,
       reset a failed fiber, fix a component that does not provide what it
@@ -31,17 +35,32 @@
       since an Active provider that has not provided becomes a root cause
       of its own ([RUnprovided]); a failed fiber is covered too; and the
       reason is a value, checked against the state by [explain_sound].
+      Under [ActiveBinds] every reason of a fiber resting Inactive without
+      failure gives a [Structured.Blame] chain ([explains_blame]).
 
-    - Recovery once the cause is gone ([recover_auto]). A root that the
-      user inserted and never disposed stays, under the name its insertion
-      drew, with the component it was inserted with, however the run went
-      ([root_stays]). At every settled state where it has not failed, it
-      is Active exactly when [predict] says so of the components that are
-      live there ([root_predict]): whether it runs depends on the present
-      components alone, not on what happened before. So once the cause
-      disappears (the missing provider is inserted, the failed provider is
-      reset), the next settled state has it Active without the user
-      touching it ([recover_auto]).
+    - Recovery once the cause is gone ([recover_visible]). A root that
+      the user inserted and never disposed stays, under the name its
+      insertion drew, with the component it was inserted with, however the
+      run went ([root_stays]). At every settled state where it has not
+      failed, it is Active exactly when every key it declares is visible
+      (bound, its owner Active) ([active_iff_visible], [recover_visible]);
+      this needs nothing of the table: no rank, no bound, no complete
+      provision. So once the cause disappears (the missing provider is
+      inserted, the failed provider is reset) and the provider has
+      provided again, the next settled state has it Active without the
+      user touching it. [recover_auto] is the corollary with "every key
+      it declares has an Active provider" in place of "visible"; that
+      needs complete provision and a bound ([CInv0]), and without them it
+      is false (an Active provider that lists a key but never provides
+      it).
+
+      With complete provision and a rank, whether it runs is what
+      [predict] says of the components of the fibers that are live there,
+      that is present and not failed ([root_predict]; [root_predict_rank]
+      without the global bound on the rank). Which fibers have failed
+      depends on the history (a refused read, the order of two conflicting
+      provides); given those, whether the root runs depends on nothing
+      else.
 
       Failure is the boundary ([failed_stays]): a failed root stays failed
       under every step but its own reset or disposal, even after what made
@@ -57,7 +76,8 @@
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
-  Termination Confluence Glitch Predict Locality FailAbsent Dynamic Summary.
+  Termination Confluence Glitch Predict Locality FailAbsent Dynamic Summary ReactSurv Structured
+  ClosureLoc FailLoc.
 Import ListNotations.
 
 Section Explain.
@@ -189,6 +209,28 @@ Section Explain.
     intros W Hs Hn Ha; destruct (no_silent_failure γ n f W Hs Hn Ha) as [r Hr].
     exists r; split; [exact Hr | exact (explain_sound γ n r Hr)].
   Qed.
+
+  (** [Explains] generalizes [Structured.Blame]: under [ActiveBinds], a
+      reason for a fiber resting Inactive without failure gives a [Blame]
+      chain (the root [RUnprovided] cannot occur there). *)
+  Lemma explains_blame (γ : State) n r :
+    settled γ -> ActiveBinds Σ prog γ -> Explains γ n r ->
+    (exists f, fibers γ n = Some f /\ life f = Inactive Σ None) ->
+    Blame Σ prog γ n.
+  Proof.
+    intros St AB.
+    unfold fdeps, fprovs in *.
+    induction 1 as [n f e Hn Hl|n f k Hn Hl Hk Hb Hno|n f k p fp Hn Hl Hk Hb Hp Hin Ha
+                   |n f k p fp r Hn Hl Hk Hb Hp Hin Ha Hx IH]; intros (g & Hg & Hlg).
+    - rewrite Hn in Hg; injection Hg as <-; congruence.
+    - eapply bl_missing; [exact Hn | exact Hk | exact Hno].
+    - exfalso; exact (AB p fp k Hp Ha Hin Hb).
+    - pose proof (St p fp Hp) as Sp; unfold Progress.settled_fiber in Sp.
+      destruct (life fp) as [[e|]| | |] eqn:Hlp; try discriminate; try contradiction.
+      + eapply bl_failed; [exact Hn | exact Hk | exact Hp | exact Hin | exact Hlp].
+      + eapply bl_waits; [exact Hn | exact Hk | exact Hp | exact Hin | exact Hlp | exact (proj2 Sp)
+                         | exact (IH (ex_intro _ fp (conj Hp Hlp)))].
+  Qed.
   (** ** A root stays under its name *)
   Local Notation DRun := (DRun K_eq_dec Σ prog).
   Local Notation Inv0 := (Inv0 K_eq_dec Σ prog).
@@ -204,6 +246,43 @@ Section Explain.
     destruct (lg_at Σ γ rs ins L i n Hi) as [[_ Hin]|(f & Hf & Hp & Hc & Hdis)]; [contradiction|].
     exists f; repeat split; auto.
     destruct (disposed f) eqn:E; [exfalso; apply Hd; apply Hdis; reflexivity | reflexivity].
+  Qed.
+
+  (** ** Whether it runs: every declared key visible *)
+
+  (** At a settled state, a fiber that has not failed is Active exactly
+      when every key it declares is visible. No rank, no bound, no
+      complete provision, not even [WF]. *)
+  Lemma active_iff_visible (γ : State) n f :
+    settled γ -> fibers γ n = Some f -> failedb Σ f = false ->
+    (is_active (life f) = true <->
+     forall k, In k (cdeps (fcomp f)) -> exists p, visible Σ γ k = Some p).
+  Proof.
+    intros St Hn NF.
+    destruct (settled_shape_nf Σ prog γ n f St Hn NF) as [Hd [[Hl Ht]|(acc & w & Hl & Ht)]].
+    - split; [rewrite Hl; discriminate|].
+      intros Hv; destruct (Confluence.resolve_some Σ γ _ Hv) as [w Hw].
+      unfold Calculus.target in Ht; rewrite Hn, Hd in Ht; congruence.
+    - split; [intros _|rewrite Hl; reflexivity].
+      intros k Hk; unfold Calculus.target in Ht; rewrite Hn, Hd in Ht.
+      exact (ReactSurv.resolve_some Σ γ _ w k Ht Hk).
+  Qed.
+
+  (** A root that has not failed is Active at a settled state exactly
+      when every key it declares is visible: the same fiber, under the
+      same name, with no input of the user's. *)
+  Theorem recover_visible ins (γ : State) rs i n :
+    DRun (@init K Σ C) [] ins γ rs -> settled γ ->
+    nth_error rs i = Some n -> ~ In (IDis i) ins ->
+    exists f, fibers γ n = Some f /\ nth_error (icomps ins) i = Some (fcomp f) /\
+      (failedb Σ f = false ->
+       (is_active (life f) = true <->
+        forall k, In k (cdeps (fcomp f)) -> exists p, visible Σ γ k = Some p)).
+  Proof.
+    intros R St Hi Hd.
+    destruct (root_stays ins γ rs i n R Hi Hd) as (f & Hf & _ & Hc & _).
+    exists f; split; [exact Hf|split; [exact Hc|]].
+    intros NF; exact (active_iff_visible γ n f St Hf NF).
   Qed.
 
   (** ** Whether it runs depends on the present components alone *)
@@ -226,8 +305,40 @@ Section Explain.
     exact (predict_failed K_eq_dec Σ prog Kb rank Hrank Rb γ n f Hbnd CI St Hf E).
   Qed.
 
+  (** The same without a global bound on the rank: the fuel is the
+      root's own rank ([FailLoc.predict_failed_loc] on the components
+      ranked at most that). *)
+  Theorem root_predict_rank ins (γ : State) rs i n :
+    DRun (@init K Σ C) [] ins γ rs -> CInv0 K_eq_dec Σ prog Kb γ -> settled γ ->
+    nth_error rs i = Some n -> ~ In (IDis i) ins ->
+    exists f, fibers γ n = Some f /\ nth_error (icomps ins) i = Some (fcomp f) /\
+      (failedb Σ f = true \/
+       (is_active (life f) = true <->
+        Predict.predict K_eq_dec Σ prog (live_comps Σ γ) (rank (fcomp f)) (fcomp f) = true)).
+  Proof.
+    intros R CI St Hi Hd.
+    destruct (root_stays ins γ rs i n R Hi Hd) as (f & Hf & _ & Hc & _).
+    exists f; split; [exact Hf|split; [exact Hc|]].
+    destruct (failedb Σ f) eqn:E; [left; reflexivity|right].
+    set (ub := fun c => rank c <= rank (fcomp f)).
+    assert (Hcl : forall c c' k, ub c -> In k (cdeps c) -> In k (cprovs c') -> ub c').
+    { intros c c' k Hu Hk Hp; unfold ub in *.
+      assert (rank c' < rank c) by (apply Hrank; left; exists k; split; assumption); lia. }
+    assert (Hru : forall c c' k, ub c -> In k (cdeps c) -> In k (cprovs c') -> rank c' < rank c)
+      by (intros c c' k _ Hk Hp; apply Hrank; left; exists k; split; assumption).
+    assert (O : FailOK K_eq_dec Σ prog ub γ).
+    { constructor.
+      - exact (t_wf K_eq_dec Σ prog Kb γ (c0_t _ _ _ _ _ CI)).
+      - intros m fm Hm _; exact (St m fm Hm).
+      - intros m fm Hm _; exact (c0_pi _ _ _ _ _ CI m fm Hm). }
+    exact (predict_failed_loc K_eq_dec Σ prog ub Hcl rank Hru (rank (fcomp f)) (fun c Hu => Hu)
+             γ n f O Hf (le_n _) E).
+  Qed.
+
   (** Once every key it declares has an Active provider, it is Active:
-      the same fiber, under the same name, with no input of the user's. *)
+      [recover_visible] under [CInv0], where an Active provider has bound
+      each key it lists. Without [CInv0] this form is false; the form
+      without premises on the table is [recover_visible]. *)
   Theorem recover_auto ins (γ : State) rs i n :
     DRun (@init K Σ C) [] ins γ rs -> CInv0 K_eq_dec Σ prog Kb γ -> settled γ ->
     nth_error rs i = Some n -> ~ In (IDis i) ins ->
@@ -238,9 +349,12 @@ Section Explain.
        is_active (life f) = true).
   Proof.
     intros R CI St Hi Hd.
-    destruct (root_stays ins γ rs i n R Hi Hd) as (f & Hf & _ & Hc & _).
+    destruct (recover_visible ins γ rs i n R St Hi Hd) as (f & Hf & Hc & Iff).
     exists f; split; [exact Hf|split; [exact Hc|]].
-    intros E Hall; exact (proj2 (active_iff_nf K_eq_dec Σ prog Kb γ n f CI St Hf E) Hall).
+    intros E Hall; apply (proj2 (Iff E)).
+    intros k Hk; destruct (Hall k Hk) as (m & fm & Hm & Ha & Hp).
+    destruct (active_binds K_eq_dec Σ prog Kb γ m fm k CI Hm Ha Hp) as (b & Hb & Ho).
+    exists (pid Σ b); unfold Calculus.visible; rewrite Hb, Ho, Hm, Ha; reflexivity.
   Qed.
 
   (** ** A failure is not retried by the core *)

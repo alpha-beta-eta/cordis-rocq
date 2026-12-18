@@ -1,7 +1,7 @@
 (** * Hygienic keys: when the winner leaves, the next one takes over
 
-    A user expectation that was not yet a property (docs/PROMISES.md,
-    "not promised"): when two plugins export the same name, the one with
+    A user expectation (docs/PROMISES.md): when two plugins export the
+    same name, the one with
     the highest priority wins; when it leaves, the other takes over, and
     nobody has to reinsert the dependents or the loser.
 
@@ -30,18 +30,33 @@
         quiet is gone at the end;
       - [takeover]: the two together. From a reachable state, an execution
         that disposes the winner (or anything else, except the dependent)
-        and ends quiet leaves the dependent present; if the remaining
-        candidate [r] has the strictly highest priority it is Active and
-        bound to [r]'s scope; if the highest priority is tied it is not
-        Active and the tie is reported ([takeover_tied]).
+        and ends quiet leaves the dependent present, same base and scope:
+        this part is unconditional, and it is what is new ([root_persists]).
+        The rest is [quiet_takeover] at the endpoint, under premises about
+        the endpoint: if there the dependent has not failed, its private
+        dependencies are visible, and the remaining candidate [r] (Active
+        and having provided the name, [candidate]) has the strictly highest
+        priority, then the dependent is Active and bound to [r]'s scope.
+        That the remaining one is a candidate at the end, and that the
+        dependent has not failed at the end, are premises, not
+        conclusions. [takeover_sel] states the same with "the name is
+        resolved" ([select <> None]) in place of "strictly highest
+        candidate", which the latter implies ([select_top]). If the
+        highest priority is tied the dependent is not Active and the tie
+        is reported ([takeover_tied]).
     - [TakeoverEx]: two exporters of one name with priorities 20 and 10 and a
       dependent; the dependent binds to the first, both exporters are
       Active; the winner is disposed and, with no input from the user,
       the dependent reloads and binds to the other one. [takeover] is
       applied to this run, all its premises discharged by computation.
 
-    The loser does not reload: it was Active all along, under its own
-    scope, so it never conflicted with the winner ([Scoped.conflict_scope]).
+    Nothing here says the loser does not reload, and in general it may:
+    if the loser also depends on another name that only the winner
+    exports, it loses that dependency when the winner leaves. What does
+    hold is that the conflict itself neither fails the loser nor makes it
+    reload, since the two live in different scopes
+    ([Scoped.conflict_scope]); in [TakeoverEx] the loser is Active
+    throughout.
 
     No axiom: every theorem here is closed under the global context.
     Nothing in the core imports this file. *)
@@ -857,6 +872,30 @@ Section Takeover.
     split; [exact Ha|].
     intros y r s p Hy Hc Ho; rewrite <- Eb in Hy.
     rewrite (Hs y Hy); exact (select_top γ1 y r s p W1 Hc Ho).
+  Qed.
+
+  (** The same with "the name is resolved" in place of "strictly highest
+      candidate" (by [select_top] the latter implies the former): the
+      dependent is bound to the selected scope of each exported
+      dependency. *)
+  Theorem takeover_sel (γ0 γ1 : State) ls d fd :
+    KReachable γ0 -> krun γ0 ls = Some γ1 -> kquiet γ1 ->
+    fibers γ0 d = Some fd -> fparent fd = None -> disposed fd = false -> ~ In (ODispose d) ls ->
+    exists fd', fibers γ1 d = Some fd' /\ base (fcomp fd') = base (fcomp fd) /\
+      scope (fcomp fd') = scope (fcomp fd) /\
+      ((forall e, life fd' <> Inactive Σ (Some e)) ->
+       (forall x, In (Local x) (xdeps Σ (xprog (base (fcomp fd)))) ->
+                  visible Σ γ1 (assoc_or x (env (fcomp fd')), x) <> None) ->
+       (forall y, In y (globals (base (fcomp fd))) -> select γ1 y <> None) ->
+       is_active Σ (life fd') = true /\
+       forall y, In y (globals (base (fcomp fd))) -> assoc y (sel (fcomp fd')) = select γ1 y).
+  Proof.
+    intros R H Q Hd Hp Hdis Hni.
+    destruct (kreach_inv γ0 R) as [I0 SP0].
+    destruct (root_persists γ0 γ1 ls d fd I0 SP0 H Hd Hp Hdis Hni) as (fd' & H1 & Eb & Es & _ & _).
+    exists fd'; split; [exact H1|split; [exact Eb|split; [exact Es|]]].
+    rewrite <- Eb; intros Hnf Hloc Hsel.
+    exact (quiet_takeover γ1 d fd' (kinv_krun γ0 γ1 ls I0 H) Q H1 Hnf Hsel Hloc).
   Qed.
 
   (** If instead the highest priority left is tied, the dependent is not
