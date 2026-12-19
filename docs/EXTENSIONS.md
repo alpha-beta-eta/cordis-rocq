@@ -648,8 +648,17 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
   回卷中的撤空再卸载,然后套核心的 `exists_quiet`。前提是核心终止的那些:对 `drop` 封闭的表有秩与秩上界、程序体有界、`NoSpawn`、完整提供。
   这是 TLA `RQuietSettled` 的存在形式。`deeper_bound`、`deeper_bound_from`、`deeper_bound_wait`:fiber 一次不回到 `PRun` 的回卷里,
   再深一层的次数不超过它原来组件的依赖个数 (对带编排的执行也成立)。
-- **没做。** 公平终止:每次 (公平的) 回卷执行最终都回到 `PRun`。fiber 恢复以后还可以再回卷,要公平性和跨回卷的度量。
-  从带编排的执行到达的状态出发的活性 (反应破坏 `NoSpawnInv`)。合流仍以全部 `PRun` 为前提。带编排步的合流 (只有安全);提供键的 fiber 回卷。
+- **终止 (12-19,`Ext/RewindTerm.v`)。** 不带编排的扩展执行都有穷 (`rewind_terminates`:`ERel` 良基;`rewind_no_infinite`),
+  走不下去的状态全部回到 `PRun` 且静止 (`rewind_stuck`);两者合起来是 `rewind_converges`,对从全为 `PRun` 的 `CInv` 起点到达的状态成立。
+  也就是每次极大的执行都有穷,并以全部 `PRun`、静止结束,这是 TLA `RSettled`、`RConverges` 在没有编排时的形式。不要公平性:
+  TLA 用弱公平只是排除停在仍有步可走的状态,这里极大的执行不会停在那里,而无穷执行根本不存在。
+  理由是回卷的 fiber 不提供键,谁也不依赖它:它的步不改别的 fiber 的记录,也不改绑定的 pid 与所有者,因而不改别人的目标 (`LFrame`)。
+  度量按字典序:先是非叶 fiber (提供键的) 上核心的 `Phi` 向量 (`nonleaf_drop`,同 `Termination.phi_drop`),再是叶 fiber 上按阶段的量 `nu` 之和 (`leaf_measure`)。
+  `nu` 在 `PRun` 是核心的 `mu` 加上只在目标与视图不同 (`es_rewind` 唯一可走的时候) 才为正的一项;`PRew`、`PWait`、`PGive` 各是"当前组件的依赖数 × Big"加一个常数项,
+  `es_deeper` 让依赖数下降 (`deeper_progress`),`es_resume` 回到目标等于视图的 `PRun`;再回卷要目标再变,那只能来自非叶 fiber 的步,它让 `Phi` 下降 (`ext_drop`)。
+  前提是核心终止的那些 (`HK`、秩与上界、`NoSpawn`) 加 `Hdeps`、`Hprovs`;`rewind_converges` 为了沿执行保持 `CInv` 另要 `Hbody`、`Total`。不用公理。
+  实例 `RewindEx.rewind_instance_converges`。
+- **没做。** 从带编排的执行到达的状态出发的活性 (反应破坏 `NoSpawnInv`)。合流仍以全部 `PRun` 为前提。带编排步的合流 (只有安全);提供键的 fiber 回卷。
 
 ## 8. 持久表与原子升级 (`Ext/Persist.v`,已形式化)
 

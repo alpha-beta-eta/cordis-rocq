@@ -112,13 +112,13 @@
     [Confluence.control_confluence_st] and [StateConf.state_confluence_st]
     (the original theorems are now their corollaries; no signature changed).
 
-    Not covered. Fair termination: that every (fair) extended run
-    eventually returns to [AllRun] (TLA [RSettled], [RConverges]) is not
-    proved. The cycle [es_give; es_deeper []] is gone, and one rewind goes
-    deeper only boundedly often, but a run may still rewind the same fiber
-    again after it resumed, and the core steps can make keys change again;
-    a convergence proof would need a fairness assumption and a measure
-    across rewinds. The existence form is stated for runs without
+    Termination (TLA [RSettled], [RConverges]) is in [Ext/RewindTerm.v]:
+    every extended run without orchestration is finite
+    ([rewind_terminates]), and where one cannot go on every fiber is back
+    in [PRun] in a quiet state ([rewind_stuck], [rewind_converges]); no
+    fairness assumption is needed.
+
+    Not covered. Liveness is stated for runs without
     orchestration: reactions spawn children and break [NoSpawnInv], part
     of the [CInv] that core termination needs. Confluence still takes
     [AllRun] as a premise.
