@@ -96,15 +96,17 @@
   - 这是 Cordis 守卫（差异 g）的一个漏洞，出在单独撤销效应（差异 k、q）的路径上。
   - 演算里到不了这个状态：单独撤销一个效应就是 `O-Dispose` 它的子 fiber，子 fiber 被移除之前仍解析提供者的 provision，所以守卫 `held` 成立，提供者不撤回。`iris/Guard.v` 证的也是这件事：客户还持有引用时，状态不会被释放。
   - 2026-12-02 重测（`difftest/cordis/effect-inflight.mjs`，DESIGN.md 2.1 节）：上游 `1d10b98` 仍可复现；dsh 的分支不复现，dsh 在 `c5b1a79` 已经让效应在异步清理完成之前留在所有者的列表里，可以作为给上游的修法。
+  - 2026-12-06 上游关闭 #305，修复是 #316、#353，做法与 dsh 的相同（12-19 按上游 `dd7bc8c` 核对）。
+- 12-19：各文档里的建议汇成一份清单 [SUGGESTIONS.md](SUGGESTIONS.md)，按上游 `dd7bc8c` 重新核对了现状，排了提交的次序与形式。
 
 **还要做什么。**
+- 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 5 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
 - 差异 c 的其余部分还没提：
   - 一般情形下在插入时就检查冲突（强制执行 `Component.provide` 元数据，#307 之前叫 `Plugin.provide`）；
   - 依赖成环时永远 PENDING、不报错。
 
   这些可以等 #358 有回复再跟进，并附上 `Queue.v` 的结论。
-- 把建议 e、m、p 反馈给 Cordis，时间和形式待定（DESIGN.md 待定问题 3）。
-- 确认问题 p 是不是 Cordis 的问题，要写测试（DESIGN.md 待定问题 2）。
+- 把建议 e、m 反馈给 Cordis（p 上游已改，只剩 dsh 的分支要同步；次序见 SUGGESTIONS.md 第 5 节）。
 - 暂不做的：
   - 分层所有者的增量推导（LAYERS.md 3.2）；
   - E2d 留下的一条：把对账的终点 `G (kept ++ N)` 与 `G L` 联系起来（重排彼此独立的 `USpawn` 项，EXTENSIONS.md 2.6）。

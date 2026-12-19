@@ -17,6 +17,8 @@ which properties use it, and the counterexample when it is dropped.
   the tools that check them.
 - [docs/DIGEST.md](docs/DIGEST.md), for researchers: the transferable ideas, each with its theorem, the
   counterexample marking its boundary, and prior work.
+- [docs/SUGGESTIONS.md](docs/SUGGESTIONS.md), for Cordis maintainers: the changes the calculus suggests, with
+  the principle, the theorem and the reproduction behind each, checked against current upstream.
 
 [docs/ROUTES.md](docs/ROUTES.md) indexes the project's routes (formalization, notes, extensions, audit, EDSL,
 lint, popularization, implementation verification): what each has done, what is left, and which documents

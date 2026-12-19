@@ -70,7 +70,7 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 | d | 不变:`_checkImpl` 在通知时求值(`fiber.ts:482`)。`[Service.check]`(`service.ts:35`)仍由 loader 使用(`loader/src/index.ts:54`、`:61`) | 结论不变;dsh 两种方式都没有用到 |
 | l | `registry.replace()`(`registry.ts:187`)经 `fiber._replace`(`fiber.ts:496`)原地换组件,清除失败、revision 加一。**新(#398、#403)**:`update()` 先进队列(`fiber.ts:160`),与生命期串行,#194 因此关闭;已加载的 fiber 处理更新时进入新状态 UPDATING(`fiber.ts:607`),`internal/update` waterfall 的默认结尾仍是重启(`fiber.ts:611`);配置真正应用之后才 commit | 模型不变:UPDATING 是 Active 的一段,被拦下的热更新不改变生命周期状态,没被拦下的是 `O-Restart`。新出现一条模型外的路径:更新处理器抛错时,已加载的 fiber 直接失败(`fiber.ts:619-621`)。模型里只有加载中的失败 |
 | h | 不变:异步迭代器在每步之间检查 epoch(`fiber.ts:360`),在途的 `await iter.next()` 落地之后才退出,`finally` 里关闭迭代器(`fiber.ts:368`) | 与 dsh 分支相同,是 inertial 的,与模型一致(差异 h) |
-| g | 不变:卸载先等全部 provision 的依赖者退出,再启动任何 disposer(`fiber.ts:635`);单个 provide 的 disposer 也等(`reflect.ts:253-266`)。但单独撤销效应的路径上有漏洞,**#305 仍可复现**(见下) | 整体守卫与模型的 `held` 一致。演算里到不了 #305 的状态(RULES.md、`iris/Guard.v`) |
+| g | 不变:卸载先等全部 provision 的依赖者退出,再启动任何 disposer(`fiber.ts:635`);单个 provide 的 disposer 也等(`reflect.ts:253-266`)。但单独撤销效应的路径上有漏洞,**#305 仍可复现**(见下) | 整体守卫与模型的 `held` 一致。演算里到不了 #305 的状态（#305 已于 2026-12-06 由 #316、#353 修复关闭，见 [SUGGESTIONS.md](SUGGESTIONS.md) 第 1 节）(RULES.md、`iris/Guard.v`) |
 | n | 服务查找在隔离边界停止(`reflect.ts:114`) | 与 `Derived.scoped` 的键重命名一致 |
 | i | 失败的 fiber 只经 `update()` 或 `_replace()` 恢复(`fiber.ts:530`);对它 `restart()` 不起作用(`fiber.ts:531`)。**新(#400)**:dispose 一个失败的 fiber 时清除失败(`fiber.ts:215`) | 与 `O-Reset` 一致;`O-Restart` 只对 Loading、Active 的 fiber 可用,也一致;dispose 之后条目被移除,对应 `LRemove` |
 | a | **新(#398)**:七个状态,多了 UPDATING(`fiber.ts:90-98`),它与 ACTIVE 一样算可用(`fiber.ts:451`) | 四态的取舍不变,UPDATING 算 Active |
@@ -318,8 +318,8 @@ T 是玫瑰树,每项要么是 Σ 上的逆,要么是子上下文;Σ 不参与�
 1. ~~用户编写的 `ctx.effect` disposer 采用什么信任模型?~~ 已定,与论文一致:信任作者,运行时不检查。
    论文 §5.1.1 说,逆是否撤销了它所伴随的效应,是组件作者的义务,运行时不验证;键上发布的操作是否可交换(定义 46 的见证)同样不检查,是提供该键的组件的义务;义务的边界在 §6.1 划定。
    这里的对应:模型中的逆都由服务操作给出,所以这项义务落在服务作者身上(`Summary.Revertible`:操作良好、`G` 相关的操作撤销独立)。用户直接写的 disposer 不在模型内,disposer 失败也越过边界(差异 f)。
-2. p 是否确实是 Cordis 的问题,要写测试确认。
-3. 建议 c、e、m、p 什么时候、以什么形式反馈给 Cordis?(e 与 D6 的 epoch 检查现在有 TLA+ 的最短反例可附,见 [tla/README.md](../tla/README.md);m 有 `checker/scan.mjs` 的未注入读取清单。)
+2. ~~p 是否确实是 Cordis 的问题,要写测试确认。~~ 不必再测:上游已按 hook 身份注销(2.1 节),只剩 dsh 的分支要同步。
+3. 建议 c、e、m、p 什么时候、以什么形式反馈给 Cordis?(次序与形式见 [SUGGESTIONS.md](SUGGESTIONS.md) 第 5 节。)(e 与 D6 的 epoch 检查现在有 TLA+ 的最短反例可附,见 [tla/README.md](../tla/README.md);m 有 `checker/scan.mjs` 的未注入读取清单。)
 4. D6 的精化定理(逻辑原子的实现精化演算)是否形式化,以什么形式:在 Iris 中给原子三元组,
    还是只对 `prepare`/`commit` 形状的运行时证明它实现 `step`?Cordis 的 `emit` 是否在操作内部调用监听器,
    需要核对。(部分已定:后一种已做,`TwoPhase.v`;前一种只做了守卫一项,`iris/Guard.v`。`emit` 一问已核对(上游 `1d10b98`):`ctx.emit` 在调用者的栈上同步调用全部监听器(`events.ts:119-133`),所以服务操作里发出的事件,其监听器在这一步之内运行;#396 起一个监听器抛错不再挡住后面的监听器,全部跑完后合成 `AggregateError` 抛出;监听器返回的 promise 不等待。)
