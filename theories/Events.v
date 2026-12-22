@@ -1,4 +1,4 @@
-(** * Event delivery, E0 to E3 (docs/PROPERTIES.md, P3)
+(** * Event delivery, E0 to E3 (docs/properties/PROPERTIES.md, P3)
 
     Every key is an event bus ([Σ := RegBus nat], [EventBus.v]): its
     state is the ordered list of hooks, a hook is a token and a handler

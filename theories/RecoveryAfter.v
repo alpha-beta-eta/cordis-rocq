@@ -11,7 +11,7 @@
     empty bag, [a]'s inverse would remove [b]'s entry; but that state never
     occurs while [a]'s entry is pending.
 
-    The relativized route (research/recheck.md section 3, route 1): ask the
+    The relativized route (docs/research/recheck.md section 3, route 1): ask the
     shift only at states reached after [a] ran, [After (CoPair k a) a t]
     ([ServiceSeq.After]), the condition the confluence tier already asks
     ([Compose.RevAfter], [StateInv]'s [HRI]), plus its failure half: where

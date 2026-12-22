@@ -1,4 +1,4 @@
-(** * Local rewind (research/incremental.md topic B; tla/Rewind.tla)
+(** * Local rewind (docs/research/incremental.md topic B; tla/Rewind.tla)
 
     A fiber whose dependency changed need not unload completely. It undoes
     its items in stack order, back past the earliest one that touches a

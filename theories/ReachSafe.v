@@ -1,4 +1,4 @@
-(** * L4 with spawn, when no loading fiber rolls back its spawns (docs/LOCALITY.md, section 3.2)
+(** * L4 with spawn, when no loading fiber rolls back its spawns (docs/properties/LOCALITY.md, section 3.2)
 
     [ReachOnce.reach_L4] assumes no component body spawns, and
     [ReachSpawn.twice] shows that with spawn it fails already for one

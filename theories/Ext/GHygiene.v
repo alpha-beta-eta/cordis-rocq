@@ -1,4 +1,4 @@
-(** * Hygiene for guarded contributions (docs/CONTRIB.md, the [GContrib] row after E6d)
+(** * Hygiene for guarded contributions (docs/extensions/CONTRIB.md, the [GContrib] row after E6d)
 
     [Hygiene.v] lets a component read its own private names beside other
     components' contributions: a private name resolves among its tag's

@@ -1,4 +1,4 @@
-(** * Substitutability on the listener service (docs/PROPERTIES.md, P1)
+(** * Substitutability on the listener service (docs/properties/PROPERTIES.md, P1)
 
     Listener lists are compared up to permutation ([Listeners]): the startup
     model leaves dispatch out, so the order of registrations is not

@@ -1,4 +1,4 @@
-(** * L4 needs the whole state settled (docs/LOCALITY.md, section 3.2)
+(** * L4 needs the whole state settled (docs/properties/LOCALITY.md, section 3.2)
 
     L1 ([Reach.reach_L1_unsettled]) and L5 ([ReachTight.reach_L5]) need
     settledness only inside the reach. L4 ([ReachOnce.reach_L4]) does

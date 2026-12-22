@@ -1,4 +1,4 @@
-(** * Strict currency wherever Active fibers are current (Fresh, P2 of docs/PROPERTIES.md)
+(** * Strict currency wherever Active fibers are current (Fresh, P2 of docs/properties/PROPERTIES.md)
 
     [Glitch.v] says every fiber's upstream holds one version per key
     (P2c), and that a fiber activates against its current target (P2a).

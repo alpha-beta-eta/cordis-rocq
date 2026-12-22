@@ -1,4 +1,4 @@
-(** * Locality leftovers (docs/LOCALITY.md, section 5)
+(** * Locality leftovers (docs/properties/LOCALITY.md, section 5)
 
     Two gaps in [Locality.v]:
     - [settled_frame] covers only which fibers are Active. Bindings: for a

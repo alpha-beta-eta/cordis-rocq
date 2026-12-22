@@ -12,13 +12,13 @@
 | `hosts/dsh.json` | dsh 端口表:服务名、能否 read、put 值的形状;前端与 `runtime/dsh.js` 共用(见 edsl/EDSL.md 10.8) |
 | `runtime/rt.js` | 演算语义的 JS 运行时:键卫生(默认;`keys: "core"` 给对拍用)、LIFO 撤销、按令牌撤回、生成器逐步执行、可选依赖、资源与原语(计时器、子进程、调用期作用域、服务器与连接、文件监视器、Worker;异步获取:在途的获取先落地再卸载)、贡献键(标记、私有名与公开名、resolve 与 chain)、外部读取(世界按组件与请求记住回答)与失败的种类、失败按视图记录、restart |
 | `runtime/cordis.js` | 适配层:把生成的插件变成真实 Cordis 的插件(见 edsl/EDSL.md 10.5) |
-| `runtime/layers.js` | 分层的所有者(docs/LAYERS.md):层目标由宿主声明(`defineTargets`),put 往目标加一层,实际值从存活的层推导(值层取最高优先级、冲突用 base;包装层经蹦床按链调用),漂移检查;rt.js 与适配层共用 |
+| `runtime/layers.js` | 分层的所有者(docs/extensions/LAYERS.md):层目标由宿主声明(`defineTargets`),put 往目标加一层,实际值从存活的层推导(值层取最高优先级、冲突用 base;包装层经蹦床按链调用),漂移检查;rt.js 与适配层共用 |
 | `hosts/lab.json`、`runtime/lab.js` | 测试用的宿主 lab:层目标 `knob`(值层)、`greet`(包装层)、`mix`(组合层)、`dial`(值层,外部写入成为 base)与对象目标 `obj`,落在一个普通对象上 |
 | `runtime/dsh.js` | dsh 服务端口:`tools`、`webServer`、`events` 上的 put 落到宿主的登记 API,只读端口交出服务本身(见 edsl/EDSL.md 10.6) |
 | `dsh/whale/` | dsh-whale-widget 0.4.2 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`,装的是生成的 `out/racket/dsh.js`(见 edsl/EDSL.md 10.7);在真实宿主上运行:`checker/real/run.sh edsl-whale scenarios/edsl-whale.json link:<本目录的绝对路径>` |
 | `dsh/wmcp/` | dsh-windows-mcp 0.2.11 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`(见 edsl/EDSL.md 10.10);在真实宿主上运行:`checker/real/run.sh edsl-wmcp scenarios/edsl-wmcp.json link:<本目录的绝对路径>` |
 | `dsh/gate/` | 交集生命期的示例:每个 agent 都看不到演示插件的工具(程序在 `racket/dsh.rkt`,见 edsl/EDSL.md 10.9);在真实宿主上运行:`checker/real/run.sh edsl-gate scenarios/edsl-gate.json link:<demo 的绝对路径> link:<本目录的绝对路径>` |
-| `dsh/dns6/`、`dsh/dns4-ow/`、`dsh/dns6-ow/` | 改 dns 解析序的小插件(程序在 `racket/dsh.rkt`):`dns6` 用层目标 `dnsOrder`,两个 `-ow` 是覆盖式写法(`dsh/overwrite-dns.cjs`),只用来在真实宿主上对照(docs/LAYERS.md stage L4,`checker/real/run-l4.sh`) |
+| `dsh/dns6/`、`dsh/dns4-ow/`、`dsh/dns6-ow/` | 改 dns 解析序的小插件(程序在 `racket/dsh.rkt`):`dns6` 用层目标 `dnsOrder`,两个 `-ow` 是覆盖式写法(`dsh/overwrite-dns.cjs`),只用来在真实宿主上对照(docs/extensions/LAYERS.md stage L4,`checker/real/run-l4.sh`) |
 | `dsh/pet/` | dsh-pet 0.4.9 宿主半侧的 EDSL 改写:业务逻辑是原插件随包发布的 TypeScript 源码(`engine.cjs` 按 `src/host/index.ts` 装配),生命周期写在 `racket/dsh.rkt`(见 edsl/EDSL.md 10.21);在真实宿主上与原插件对照:`checker/real/run-pet.sh` |
 | `dsh/context/` | dsh-context 0.87.1 宿主半侧的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs` 在假 ctx 上跑原插件的 `apply`,每个 inject 回调一个子插件,共 18 个),生命周期写在 `racket/dsh.rkt`,工具归因(猴补丁)不运行(见 edsl/EDSL.md 10.26);Racket 版的子插件写成插件模板的调用,OCaml 版是函数加数据(edsl/EDSL.md 10.50) |
 | `dsh/ops/` | dsh-ops 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 与 runtime-settings,五个 consumer 各由一个模式包装按自己那一节配置获取(资源 `consumer.cjs`),每个 inject 回调一个部件(回调里再 inject 的是它的子部件),图按平台生成(Linux 11 个部件,Windows 46 个);模式表事件走引擎的总线,元层 `internal/dispatch` 换成公开的 `tools/change`;每个 agent 归哪个模式由外层的 `each agent` 读条目里的预设决定(资源 `cover.cjs` 登记覆盖表,原插件的门照它判断),挂工具的子 fiber 仍是载荷、由回调的资源兜住;模式开关在 Schemastery 的 Config 里标 volatile,改了只重挂那个模式的部件(见 edsl/EDSL.md 10.27、10.28、10.49、10.53);Racket 版的部件按家族写成插件模板,Windows 的 Bash 一组是顶层的 `for-literal`,OCaml 版是函数加数据(edsl/EDSL.md 10.50) |
@@ -47,7 +47,7 @@
 | `test/keys.js`、`test/keys.mjs` | 键卫生在 rt.js 与真实 Cordis 上:私有名按实例区分、私有依赖由祖先满足、导出名按优先级选与并列、子 fiber 继承选择、`keys: "core"`;Cordis 上导出名的选择器(K4)与守卫 |
 | `test/contrib.js`、`test/contrib.mjs` | 贡献键在 rt.js 与真实 Cordis 上:公开名按优先级解析、冲突是值、私有名按标记隔离、链的次序、与次序无关、标记不可伪造 |
 | `test/ext.js`、`test/ext.mjs` | 外部读取在 rt.js 与真实 Cordis 上:按回答分支、世界是确定的输入(记住回答、forgetWorld)、失败的种类、promise 回答 |
-| `test/layers.js`、`test/layers.mjs` | 分层在 rt.js 与真实 Cordis 上(`racket/layers.rkt` 生成的插件):冲突与优先级、链的次序、与次序和调度无关、覆盖式写法的对照、蹦床、漂移、被拒的 put、dsh 的 `dnsOrder`;组合层(docs/LAYERS.md 2.3):各角色的次序、认领与冲突、层截不住调用;并列报告与 `sig` 检查(2.4);对象目标的原子 put(2.5);外部写入成为 base 的策略(3.1);相对声明 `outside`(2.6) |
+| `test/layers.js`、`test/layers.mjs` | 分层在 rt.js 与真实 Cordis 上(`racket/layers.rkt` 生成的插件):冲突与优先级、链的次序、与次序和调度无关、覆盖式写法的对照、蹦床、漂移、被拒的 put、dsh 的 `dnsOrder`;组合层(docs/extensions/LAYERS.md 2.3):各角色的次序、认领与冲突、层截不住调用;并列报告与 `sig` 检查(2.4);对象目标的原子 put(2.5);外部写入成为 base 的策略(3.1);相对声明 `outside`(2.6) |
 | `test/scope.js` | 带作用域的反应(交集生命期)在 rt.js 上:两个方向的撤销与守卫 |
 | `test/guards.js` | 分析器报出的经过否定的环与 rt.js 对照:`guards` 这组贡献都无条件在场,报出的名字读出来恰好是 `unstratified`,别的都不是(edsl/EDSL.md 10.51) |
 | `test/each.js` | 按实例集合挂子 fiber(`each`)在 rt.js 上:先装的实例也有成员、成员读实例条目(`I.entry`)按谓词挂、实例数据变了即重载、两个方向的撤销、与次序和调度无关;别处 `entry` 即失败 |

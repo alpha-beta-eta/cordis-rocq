@@ -159,6 +159,6 @@ export function apply(ctx: Context) {
 - 63 个插件三轮审计明细：[PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md)
 - 真实宿主复现记录与细节：[FINDINGS.md](../checker/FINDINGS.md)
 - 32 个社区 Issue 追踪台账：[docs/audit/issues/README.md](../docs/audit/issues/README.md)
-- 宿主侧路由修复补丁与设计说明：[contrib-host.mjs](../checker/real/contrib-host.mjs)、[CONTRIB.md](../docs/CONTRIB.md)、[ROUTES.md](../docs/ROUTES.md)
+- 宿主侧路由修复补丁与设计说明：[contrib-host.mjs](../checker/real/contrib-host.mjs)、[CONTRIB.md](../docs/extensions/CONTRIB.md)、[ROUTES.md](../docs/ROUTES.md)
 - 15 个声明式重写代码与对照记录：[edsl/dsh/](../edsl/dsh/)、[checker/real/](../checker/real/)、[EDSL.md](../edsl/EDSL.md)
 - TypeScript 静态检查与自动化检测：[cordis-lint](https://github.com/Wybxc/cordis-lint)、[checker/cli.mjs](../checker/cli.mjs)、[checker/README.md](../checker/README.md)

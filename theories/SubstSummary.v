@@ -1,4 +1,4 @@
-(** * The summary theorem's hypotheses across a replaced row (docs/PROPERTIES.md, P1)
+(** * The summary theorem's hypotheses across a replaced row (docs/properties/PROPERTIES.md, P1)
 
     [SubstSkip.v] relates the executions of two catalogs. Here: when one
     row is replaced by a related one ([CompS]), which hypotheses of the

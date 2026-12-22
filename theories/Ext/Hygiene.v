@@ -1,4 +1,4 @@
-(** * Hygiene: the host tags every contribution (docs/CONTRIB.md, stage E6d)
+(** * Hygiene: the host tags every contribution (docs/extensions/CONTRIB.md, stage E6d)
 
     Components are written with contributions and reads whose tag they do
     not choose. The host fills it in: [hprog] rewrites the startup program

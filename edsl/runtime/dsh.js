@@ -62,7 +62,7 @@
 //   liveConfig 环境端口,只读:得到 { current() },载荷在调用期取根插件条目当时的配置 (volatile 字段取出值的拷贝)。
 //              loader 就地提交 volatile 字段时不重挂,current() 读到新值;读它的 fiber 卸载后调用即抛错。
 //              这是载荷在调用期读外部状态,不进程序的分支 (要按配置分支,用外部读取 pluginConfig,edsl/EDSL.md 10.45、10.46)
-//   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
+//   dnsOrder   层目标(docs/extensions/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
 //   credentials / deepseekAccount / sessionTitle / sessions / sessionController / agents / agentDefaultModel / llm /
@@ -96,7 +96,7 @@ const { defineTargets } = require("./layers.js");
 const dns = require("dns");
 const table = require("../hosts/dsh.json");
 
-// 写 dns 解析序的原函数。端口表给 dnsOrder 写 external: "base" 时(docs/LAYERS.md 3.1;现在没有开,理由见 L8 的结果),所有者装上期间把
+// 写 dns 解析序的原函数。端口表给 dnsOrder 写 external: "base" 时(docs/extensions/LAYERS.md 3.1;现在没有开,理由见 L8 的结果),所有者装上期间把
 // dns.setDefaultResultOrder 换成拦截函数:合法的值只换 base,不合法的照旧交给原函数(它会抛错);所有者的 set 绕过拦截。
 const setOrder = dns.setDefaultResultOrder;
 const ORDERS = ["ipv4first", "ipv6first", "verbatim"];

@@ -1,4 +1,4 @@
-(** * A per-fiber bound on the steps of a run (docs/LOCALITY.md, L3)
+(** * A per-fiber bound on the steps of a run (docs/properties/LOCALITY.md, L3)
 
     Counterpart of the paper's Theorem 73, S(n) <= (K+3)(V(n)+1): the
     steps a fiber takes are bounded by the number of times its target

@@ -1,4 +1,4 @@
-// scan.mjs — 静态扫描 dsh 插件 (research/effects-coeffects.md 课题 C 第 2 步):
+// scan.mjs — 静态扫描 dsh 插件 (docs/research/effects-coeffects.md 课题 C 第 2 步):
 // 收集 inject 声明、对宿主服务的读取、provide 的服务名与字面的登记名, 报告
 //   1. 未注入读取: 读了既没有 inject (含 ctx.inject 子 fiber 的列表) 也不是自己 provide 的服务 (审计的 S1);
 //   2. 跨插件撞名: 同一服务、同一登记方法、同一个字面名字, 被两个以上插件登记 (审计的 R3);

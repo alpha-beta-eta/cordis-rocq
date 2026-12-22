@@ -1,4 +1,4 @@
-(** * Eventually stable reconciliation (research/incremental.md, topic A)
+(** * Eventually stable reconciliation (docs/research/incremental.md, topic A)
 
     Anvil (Sun et al., OSDI 2024) states the correctness of a Kubernetes
     controller as ESR: once the desired state stops changing, the cluster

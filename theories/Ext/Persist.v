@@ -1,4 +1,4 @@
-(** * A persistent table by key and an atomic upgrade (research/components-dsu.md C2, steps 2–4)
+(** * A persistent table by key and an atomic upgrade (docs/research/components-dsu.md C2, steps 2–4)
 
     [Ext/Reload.v] puts a plugin's persistent data into its component
     name and makes every write an update, which restarts. This file adds
@@ -114,7 +114,7 @@
     would have to be one that [prog] cannot tell apart, i.e. a quotient of
     [V] taken beforehand. τ respects pointwise equality of tables
     ([migrate_ext]). Not covered: reads of the table by a running life
-    (docs/PROPERTIES.md 4.7, R5, deferred), and persistent writes performed inside the
+    (docs/properties/PROPERTIES.md 4.7, R5, deferred), and persistent writes performed inside the
     calculus rather than entered as inputs. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.

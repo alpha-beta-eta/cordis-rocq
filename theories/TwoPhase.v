@@ -1,4 +1,4 @@
-(** * A two-phase runtime simulates the calculus (research/concurrency.md C3, DESIGN D6)
+(** * A two-phase runtime simulates the calculus (docs/research/concurrency.md C3, DESIGN D6)
 
     An implementation cannot run a service operation as one atomic step
     when the operation awaits external data first: it prepares (awaits),

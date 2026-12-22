@@ -1,5 +1,5 @@
 (** * Emitting fibers: orchestration from inside the calculus
-    (docs/EXTENSIONS.md, section 2.5)
+    (docs/extensions/EXTENSIONS.md, section 2.5)
 
     [Ext/Orchestrator.v] models an orchestrator as a source of inputs
     ([Dynamic.Input]) outside the calculus: who issues them is not said, so

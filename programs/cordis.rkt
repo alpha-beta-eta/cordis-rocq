@@ -1,5 +1,5 @@
 #lang racket
-;对应 cordis-rocq 的 theories/Calculus.v (规则见 docs/RULES.md)
+;对应 cordis-rocq 的 theories/Calculus.v (规则见 docs/calculus/RULES.md)
 ;三项扩展 (可选依赖, 编排者, 交集生命期) 见 cordis3.rkt, 它复制了本文件的核心部分
 (struct op-result (state undo value))
 

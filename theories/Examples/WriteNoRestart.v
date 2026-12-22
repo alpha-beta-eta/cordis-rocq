@@ -1,4 +1,4 @@
-(** * Data written without a restart: two quiet ends (docs/PROPERTIES.md, R3)
+(** * Data written without a restart: two quiet ends (docs/properties/PROPERTIES.md, R3)
 
     Plugin A reads persistent data [w] when it loads and provides key 0
     with a state chosen by it: no hook for [w = 0], one hook for [w = 1].

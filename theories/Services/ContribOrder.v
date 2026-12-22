@@ -1,4 +1,4 @@
-(** * Canonical order for contributions (docs/CONTRIB.md, stage E6c)
+(** * Canonical order for contributions (docs/extensions/CONTRIB.md, stage E6c)
 
     A middleware chain is the list of contributions under one name, and
     its order is meaning: each handler sees what the one before it passed
@@ -115,7 +115,7 @@ Section Sort.
   Qed.
 End Sort.
 
-(** ** Sorting under relative constraints (docs/LAYERS.md 2.6)
+(** ** Sorting under relative constraints (docs/extensions/LAYERS.md 2.6)
 
     [before a b] asks [a] to come before [b]. [csort] repeatedly takes,
     among the elements left that nothing left asks to come before, the

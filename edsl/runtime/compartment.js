@@ -1,5 +1,5 @@
 "use strict";
-// compartment.js — 闭包载荷在 SES Compartment 里加载(edsl/EDSL.md 10.24;research/isolation.md 课题 2 第 2–4 步)。
+// compartment.js — 闭包载荷在 SES Compartment 里加载(edsl/EDSL.md 10.24;docs/research/isolation.md 课题 2 第 2–4 步)。
 //
 // 只在 EDSL_SES=1 且 realm 已经 lockdown(globalThis.Compartment 存在)时用;rt.js 的 load 对闭包角色改走这里,
 // 资源模块(逃生口,5.2)与 Worker 脚本照旧由 Node 加载。每次加载一个新的 Compartment:

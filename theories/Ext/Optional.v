@@ -1,4 +1,4 @@
-(** * Extension 1: optional dependencies (docs/EXTENSIONS.md, section 1)
+(** * Extension 1: optional dependencies (docs/extensions/EXTENSIONS.md, section 1)
 
     A component may declare keys it uses when they are there but does not
     wait for ([xopt]). Its startup program is chosen by which of them are

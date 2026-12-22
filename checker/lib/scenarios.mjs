@@ -1,6 +1,6 @@
 // 调用序列的生成. 每个场景都是 exec.mjs 能执行的 { host, actions }.
 //
-// 动作与演算规则的对应 (见 docs/RULES.md):
+// 动作与演算规则的对应 (见 docs/calculus/RULES.md):
 //   install  -> O-Insert        dispose  -> O-Dispose
 //   provide  -> 提供者的 O-Insert   withdraw -> 提供者的 O-Dispose
 //   fault    -> 让第 k 次宿主调用抛错, 即 apply 在第 k 个 L-Step 处 L-Fail

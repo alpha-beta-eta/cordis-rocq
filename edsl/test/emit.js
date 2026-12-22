@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/emit.js out/racket/examples.js
-// 发出事件 (edsl/EDSL.md 第 18 节, docs/PROPERTIES.md):
+// 发出事件 (edsl/EDSL.md 第 18 节, docs/properties/PROPERTIES.md):
 // - 生成的 door、bell: 宿主的 agent/created 到 door 的反应, 它发出 door/open, bell 的反应登记一个工具;
 // - 只投递给 Active (Events.v 的 deliver): 已处置或在卸载的插件收不到;
 // - 离开 Active 即作废在途事件 (rt.js 的 voidOnLeave): PROPERTIES.md 3.8 节 E6 的实例 (EmitInFlight.late_processing) 照写,

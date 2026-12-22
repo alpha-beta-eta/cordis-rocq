@@ -1,4 +1,4 @@
-(** * Failure is absence (docs/LOCALITY.md §4.2, F)
+(** * Failure is absence (docs/properties/LOCALITY.md §4.2, F)
 
     [Predict.predict_settled] reads the Active set of a settled state
     off its component list, but only when no fiber has failed. Here

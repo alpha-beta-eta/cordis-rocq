@@ -1,6 +1,6 @@
 (** * Liveness by closure (Live-loc)
 
-    docs/LOCALITY.md, Live-loc. Fix a set [U] of components (a boolean
+    docs/properties/LOCALITY.md, Live-loc. Fix a set [U] of components (a boolean
     [ub]) closed under providers of its dependencies, under components
     providing one of its keys, and under spawning in both directions. The
     obligations ([Bounded], a rank) are asked of [U] only; components

@@ -7,12 +7,12 @@
 //   - 插件体是生成器,每个 yield 是一个原子操作,两次 yield 之间都可以放弃加载;
 //   - 只能访问声明过的键。
 //
-// 服务只有贡献模型一种形状(docs/OPLIB.md):冻结部分 F + 贡献多重集 C。
+// 服务只有贡献模型一种形状(docs/extensions/OPLIB.md):冻结部分 F + 贡献多重集 C。
 // 运行时扩展了核心演算之外的几样东西:可选依赖(Ext/Optional.v)、资源(errors/Resource.v)、
 // 失败按视图记录(errors/ViewFail.v)、restart(O-Restart)。
 // 与外部世界的边界(EDSL.md 5.2):载荷闭包惰性构造(I.lazy),贡献出去的闭包随撤销作废(seal)。
 // 可选的模块闸门(gate.js,EDSL.md 10.22)在运行时按载荷 lint 的同一张表拒绝载荷 require 效应模块。
-// 分层(docs/LAYERS.md,layers.js):声明了宿主的插件,put 到宿主声明的层目标(端口表里带 layer 的端口)时,
+// 分层(docs/extensions/LAYERS.md,layers.js):声明了宿主的插件,put 到宿主声明的层目标(端口表里带 layer 的端口)时,
 // 往目标的所有者加一层,撤销即删这一层;层目标不是服务,不进 target。
 
 const path = require("path");
@@ -41,7 +41,7 @@ const I = {
   // 子 fiber 所在实例的条目的冻结值(edsl/EDSL.md 10.49):只在带作用域的子 fiber(each 的成员、on 的作用域子 fiber)
   // 里,读的是它依赖的条目键 `${name}#${i}`。条目键是它的依赖,总在场;读它与 read 那个键相同(恒等逆,不入栈)
   entry: () => ({ op: "entry" }),
-  // 发出事件(edsl/EDSL.md 第 18 节,docs/PROPERTIES.md 4.1):演算里不是程序的操作,是运行时在这一刻替环境给出的一串
+  // 发出事件(edsl/EDSL.md 第 18 节,docs/properties/PROPERTIES.md 4.1):演算里不是程序的操作,是运行时在这一刻替环境给出的一串
   // O-React(Events.v 的 emit_labels):每个 Active、没有被处置、挂了这个事件处理器的 fiber,每挂一次起一个反应子 fiber。
   // 载荷冻结。发出者自己在加载,收不到自己的事件
   emit: (event, value) => ({ op: "emit", event, value }),
@@ -105,7 +105,7 @@ function forClosure(x) {
   return e && !e.prim ? v : hardenOwned(v);
 }
 
-// EDSL_SES=1:交给闭包载荷构造的参数先 harden(research/isolation.md 课题 2 第 3 步,edsl/EDSL.md 10.24)。参数来自程序:
+// EDSL_SES=1:交给闭包载荷构造的参数先 harden(docs/research/isolation.md 课题 2 第 3 步,edsl/EDSL.md 10.24)。参数来自程序:
 // 字面量、F 里的值、事件载荷、原语的资源(原语交出的 pub、调用期作用域的 api)。harden 的是运行时自己的对象图:
 // 原型是 null 或已被 lockdown 冻结(内建原型)的对象与函数,连同它们的属性值,传递地冻结,所以一个载荷改不了别的载荷
 // 也拿到的对象(包括函数对象上的属性)。原型没有冻结的对象是宿主或 Node 的(子进程的 stdin/stdout 流、宿主插件的事件
@@ -671,7 +671,7 @@ function seal(x, cell) {
   return x;
 }
 // ---------------------------------------------------------------- 贡献键
-// docs/CONTRIB.md 与 theories/Services/Contrib.v、ContribOrder.v、Ext/Hygiene.v(edsl/EDSL.md 10.19)。
+// docs/extensions/CONTRIB.md 与 theories/Services/Contrib.v、ContribOrder.v、Ext/Hygiene.v(edsl/EDSL.md 10.19)。
 // 一份贡献是 (标记, 名字, 值):
 //   - 标记由运行时填,是贡献者 fiber 的作用域(键卫生的规范路径,不随调度变化,同一组件的两个实例也不同),
 //     插件伪造不了(H3):值里不许有 tag 字段;
@@ -854,7 +854,7 @@ class Manager {
   constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true, providersFirst = true } = {}) {
     this.world = world;
     this.providersFirst = providersFirst; // 耐心调度下先开始提供者 (settle,edsl/EDSL.md 第 19 节);关掉只为对照
-    // 离开 Active 时作废在途事件(docs/PROPERTIES.md 第 8 节 E6 末,EDSL.md 第 18 节):还没开始的反应子 fiber 立即处置
+    // 离开 Active 时作废在途事件(docs/properties/PROPERTIES.md 第 8 节 E6 末,EDSL.md 第 18 节):还没开始的反应子 fiber 立即处置
     // (O-Dispose),不等卸载走到退役它(依赖者还装着时守卫 held 让卸载什么都撤不了)。处置了又不在装着的 fiber
     // 永远不会运行(EventsOrder.retired_never_runs)。voided 记下最近一次离开处置了谁,供对拍补上这些 O-Dispose
     this.voidOnLeave = voidOnLeave;

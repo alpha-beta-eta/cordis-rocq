@@ -1,4 +1,4 @@
-(** * L4 fails with two inputs in flight (docs/LOCALITY.md, section 3.2)
+(** * L4 fails with two inputs in flight (docs/properties/LOCALITY.md, section 3.2)
 
     [ReachOnce.reach_L4]: one input at a settled state, then any run of
     lifecycle steps, and every fiber begins at most once. Here a second

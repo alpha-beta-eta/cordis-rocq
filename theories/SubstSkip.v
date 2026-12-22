@@ -1,4 +1,4 @@
-(** * Substitutability with skipped private steps (docs/PROPERTIES.md, P1, S1)
+(** * Substitutability with skipped private steps (docs/properties/PROPERTIES.md, P1, S1)
 
     [Subst.v] relates two catalogs whose bodies have the same shape, step
     for step. Here a body may also take operations the other does not

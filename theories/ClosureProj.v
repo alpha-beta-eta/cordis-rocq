@@ -1,4 +1,4 @@
-(** * Projecting a run onto a closed set of components (docs/LOCALITY.md §4.2, C-loc)
+(** * Projecting a run onto a closed set of components (docs/properties/LOCALITY.md §4.2, C-loc)
 
     The service-state part of C-loc. [U] ([ub]) is closed under
     providers and co-providers, under spawning both ways, and holds

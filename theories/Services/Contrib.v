@@ -1,4 +1,4 @@
-(** * Contribution keys (docs/CONTRIB.md, stage E6a)
+(** * Contribution keys (docs/extensions/CONTRIB.md, stage E6a)
 
     A registry whose table is derived, not mutated. Each fiber contributes
     tagged entries [(tag, name, value)]; the state is the multiset of live

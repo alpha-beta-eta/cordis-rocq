@@ -1,4 +1,4 @@
-(** * What else stays outside the reach (docs/LOCALITY.md, L2, L3)
+(** * What else stays outside the reach (docs/properties/LOCALITY.md, L2, L3)
 
     [Reach.v] shows that fibers outside the reach of an input keep their
     records along every lifecycle run from the state [γ1] after the

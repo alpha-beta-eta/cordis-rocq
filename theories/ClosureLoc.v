@@ -1,4 +1,4 @@
-(** * Activity of a closed set of components (docs/LOCALITY.md §4.2, C-loc)
+(** * Activity of a closed set of components (docs/properties/LOCALITY.md §4.2, C-loc)
 
     Let [U] be a set of components closed under providers: whatever may
     provide a key a component of [U] declares is in [U] ([Hclosed]), and

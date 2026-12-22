@@ -1,5 +1,5 @@
 (** * Substitutability for optional dependencies with failures scoped to
-      the view (docs/PROPERTIES.md, P1)
+      the view (docs/properties/PROPERTIES.md, P1)
 
     [OptionalViewFail.ovstep] is the optional calculus ([Ext/Optional.v])
     with the view-scoped failures of [ViewFail.v]: [L-Unloaded] records

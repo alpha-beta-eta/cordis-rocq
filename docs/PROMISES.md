@@ -4,7 +4,7 @@
 
 读之前要知道三件事：
 
-1. **这些是对演算的承诺，不是对今天的 Cordis 的承诺。** 演算与 Cordis 的差别见 [DESIGN.md](DESIGN.md) 第 2 节；"Cordis 现在"一栏给出 checker 在真实宿主上找到的反例（[checker/REPORT.md](../checker/REPORT.md)）。精化证明没有做，详见 [ROUTES.md](ROUTES.md) 第 8 条。
+1. **这些是对演算的承诺，不是对今天的 Cordis 的承诺。** 演算与 Cordis 的差别见 [DESIGN.md](calculus/DESIGN.md) 第 2 节；"Cordis 现在"一栏给出 checker 在真实宿主上找到的反例（[checker/REPORT.md](../checker/REPORT.md)）。精化证明没有做，详见 [ROUTES.md](ROUTES.md) 第 8 条。
 2. **承诺只覆盖守规矩的插件。** 守哪些规矩见 [CONTRACT.md](CONTRACT.md)。用猴补丁、`internal/*` 钩子、`globalThis` 跨实例共享的插件，不在任何一条承诺之内。审计过的 26 个热门插件里，这样的有 14 个（[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md)）。
 3. **"状态"只指宿主管理的状态。** 也就是服务绑定、登记的条目、插件之间共享的服务状态。进程监听器、`globalThis`、子进程、文件、DOM 不在内，除非插件经 EDSL 的 `resource` 原语获取它们（[EDSL.md](../edsl/EDSL.md) 5.2 节）。
 
@@ -59,7 +59,7 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](RULES.md)）；`errors/Counterexamples/Admit.core_refuses` | 无 | 运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)） |
+| 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](calculus/RULES.md)）；`errors/Counterexamples/Admit.core_refuses` | 无 | 运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)） |
 | 替换提供者时，新的先排队，旧的移除后自动接上 | `errors/Queue.q358_obs`、`qquiet_empty` | 扩展（接纳队列）；spawn 出的组件不与可插入的组件撞名 | 同上 |
 | 插件内部用的服务名互不冲突；同一个插件可以装两份 | `keys/ScopedSafety`（插入、spawn、反应永不冲突） | 扩展（键卫生）：服务默认私有，要给别人用须导出 | 不支持 |
 | 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence`；接手 `keys/Takeover.takeover`、`takeover_sel`（依赖者还是原来那个，绑到终点上选中的一方）、`takeover_tied`（剩下的并列时依赖者不运行，由 `tied` 报告）；实例 `TakeoverEx.ex_takeover` | 扩展（键卫生）；结论在静止的终点上。依赖者是用户插入、没有处置过的根；表有秩（按原始名字算；秩不必有上界，组件体也不必有界）、满足 kSub；私有依赖可见；"剩下的一方在终点被选中"、"依赖者在终点没有失败"是前提，定理新给出的是依赖者还是原来那个。败者是否要重新加载没有定理：它若还依赖赢家导出的别的名字，就会重载 | 输的一方只打一条警告；赢家停用后无人接手 |
@@ -80,7 +80,7 @@
 
 ## 没有承诺的
 
-- **插件之间的隔离。** 一个插件不能篡改另一个插件或宿主，这不是生命周期的问题，不在范围内（[research/isolation.md](../research/isolation.md)）。
-- **插件市场、自更新、bundle。** 编排别的插件的插件，义务在 [EXTENSIONS.md](EXTENSIONS.md) 的编排者一节，没有对用户的承诺。
-- **快慢。** 一次改动后的步数只有粗的上界，由波及集里每个秩的插件个数决定，与其余插件无关（`ReachCost.reach_L3_bound`）；单个插件的步数不超过一个加载周期的步数（3Kb+4，Kb 是插件体的效应数上界）乘它的依赖变化次数加二，依赖变化又只来自它所依赖的键的提供者的步，加上它被撤掉的那一次（`ReachFiber.fiber_bound`、`fiber_pre`）；没有时间的界（[LOCALITY.md](LOCALITY.md) 的 L3）。
+- **插件之间的隔离。** 一个插件不能篡改另一个插件或宿主，这不是生命周期的问题，不在范围内（[docs/research/isolation.md](research/isolation.md)）。
+- **插件市场、自更新、bundle。** 编排别的插件的插件，义务在 [EXTENSIONS.md](extensions/EXTENSIONS.md) 的编排者一节，没有对用户的承诺。
+- **快慢。** 一次改动后的步数只有粗的上界，由波及集里每个秩的插件个数决定，与其余插件无关（`ReachCost.reach_L3_bound`）；单个插件的步数不超过一个加载周期的步数（3Kb+4，Kb 是插件体的效应数上界）乘它的依赖变化次数加二，依赖变化又只来自它所依赖的键的提供者的步，加上它被撤掉的那一次（`ReachFiber.fiber_bound`、`fiber_pre`）；没有时间的界（[LOCALITY.md](properties/LOCALITY.md) 的 L3）。
 - **插件的业务逻辑对不对。** 不在范围内。

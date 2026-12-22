@@ -1,6 +1,6 @@
 # EDSL 的持久数据与升级检查：设计文档
 
-本文是 [EDSL.md](EDSL.md) 第 14 节第 3 项的设计，在动前端与运行时之前定下语言的形式、运行时的含义与升级检查器的判定。依据是 [PROPERTIES.md](../docs/PROPERTIES.md) 第 4 节 的 R1–R4、R6 与 [PROPERTIES.md](../docs/PROPERTIES.md) 第 1 节的可替换性（`Subst.v`、`SubstSkip.v`、`SubstSummary.v`、`SubstConclude.v`、`Migrate.v`）。状态截至 2026-12-17：设计定稿并已实现，实现与设计的出入见第 7 节。
+本文是 [EDSL.md](EDSL.md) 第 14 节第 3 项的设计，在动前端与运行时之前定下语言的形式、运行时的含义与升级检查器的判定。依据是 [PROPERTIES.md](../docs/properties/PROPERTIES.md) 第 4 节 的 R1–R4、R6 与 [PROPERTIES.md](../docs/properties/PROPERTIES.md) 第 1 节的可替换性（`Subst.v`、`SubstSkip.v`、`SubstSummary.v`、`SubstConclude.v`、`Migrate.v`）。状态截至 2026-12-17：设计定稿并已实现，实现与设计的出入见第 7 节。
 
 ## 1. 要什么
 

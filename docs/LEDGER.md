@@ -12,14 +12,14 @@
 
 ## 1. 服务一侧
 
-服务作者对自己的服务负责。贡献模型与操作库（[CONTRIB.md](CONTRIB.md)、[OPLIB.md](OPLIB.md)）里的服务，这些前提按构造成立。
+服务作者对自己的服务负责。贡献模型与操作库（[CONTRIB.md](extensions/CONTRIB.md)、[OPLIB.md](extensions/OPLIB.md)）里的服务，这些前提按构造成立。
 
 | 前提 | 一句话 | 检查方式 | 用到它的性质 | 去掉以后 |
 |---|---|---|---|---|
 | `WellBehaved`（`Service.v`） | 每个操作给出的逆，把状态恢复到操作之前（按 ≃） | 对每个服务证一次；贡献服务已证（`Contrib.contrib_well_behaved`）；汇总定理只对组件体里出现的操作要求（`OpUsed`，`RevertibleU`、`ConfHypsU`） | 恢复、合流 | 按回调注销监听器时，逆不精确（`EventBus.on_by_callback_not_witnessed`） |
 | `RevertIndep`（`Service.v`） | `G` 相关的两个操作，在不同令牌下撤销互不干扰 | 同上 | 恢复（`Revertible G` 的第二半） | — |
 | `ConfHyps`（`Compose.v`） | 合流一档的服务规格：操作与撤销的交换性等 | 同上；各服务分开证，对服务的和封闭（只对组件体里出现的操作也封闭，`ComposeU.sum_hyps_u`）；汇总定理用的是只对组件体里出现的操作的 `ConfHypsU`（`confhyps_u` 由 `ConfHyps` 推出） | 合流、重启不留痕迹、重载（能卸干净另有不要它的 `summary_clean0`） | — |
-| 逻辑原子（[DESIGN.md](DESIGN.md) D6） | 每个操作对抽象状态的修改集中在一个同步片段里，期间不调用会重入的回调 | `checker/linear.mjs` 测试；EDSL 与 `prepare/commit` 按构造 | 演算的全部定理要适用于真实代码，都要它（这是建模前提，不在 Rocq 里） | 先读、`await`、再按旧值写回会丢失更新（`checker/linear.mjs` 的对照组） |
+| 逻辑原子（[DESIGN.md](calculus/DESIGN.md) D6） | 每个操作对抽象状态的修改集中在一个同步片段里，期间不调用会重入的回调 | `checker/linear.mjs` 测试；EDSL 与 `prepare/commit` 按构造 | 演算的全部定理要适用于真实代码，都要它（这是建模前提，不在 Rocq 里） | 先读、`await`、再按旧值写回会丢失更新（`checker/linear.mjs` 的对照组） |
 
 ## 2. 插件一侧
 
@@ -60,7 +60,7 @@
 | 耐心的调度（`Patient`） | 只在没有别的生命周期步可走时才 `L-Begin` | 含 spawn 的 L4（`reach_L4_patient`）、含 spawn 的 Fresh | 真实 Cordis 不耐心，两个反例都复现了；EDSL 的 rt.js 默认耐心，适配层有可选的闸门（[EDSL.md](../edsl/EDSL.md) 第 16 节） |
 | 按秩调度（`RankOK`） | 秩更低的 fiber 都不能 `L-Leave` 时，才开始秩更高的（它们仍可加载、卸载、撤销） | 多输入、无 spawn 的 L4（`reach_L4_rank`，起点可以有 spawn 项） | `ReachTwice` 的坏调度正是违反它；按秩调度时无 spawn 也不能去（`ReachRankSpawn.rank_spawn_twice`） |
 | 对 U 公平（`FairU`） | U 有动作可走时，U 的某个 fiber 之后会走 | 局部活性第 3 层（`LiveLoc.eventually_settled`） | U 外的 fiber 可以一直占住调度（第 3 层的封闭条件已排除 U 外的依赖者） |
-| 依赖闭的组件集 U | U 对提供者封闭，C-loc 的服务状态部分还要求 `Foot(U) ⊆ U` | 故障隔离（`ClosureLoc`、`ClosureProj`、`RecoveryLoc`、`LiveLoc`） | U 外的插件成功或失败，会在 U 的键上留下不同的操作（[LOCALITY.md](LOCALITY.md) 第 4 节） |
+| 依赖闭的组件集 U | U 对提供者封闭，C-loc 的服务状态部分还要求 `Foot(U) ⊆ U` | 故障隔离（`ClosureLoc`、`ClosureProj`、`RecoveryLoc`、`LiveLoc`） | U 外的插件成功或失败，会在 U 的键上留下不同的操作（[LOCALITY.md](properties/LOCALITY.md) 第 4 节） |
 
 模型边界不是执行条件：重载模型（`Ext/Reload.v`）把数据并进组件名，改数据的输入只有更新与升级，都编译成处置加插入，所以模型里每个执行都"数据只经更新写入"。写了不重启不在模型内；它的后果另用两张表的拼接演示（`Examples/WriteNoRestart.write_no_restart`，终态取决于重启时机）。
 
@@ -108,4 +108,4 @@
 - **出错时前提最多。** 合流一档同时要服务规格、秩、`Covers` 和终态无失败（有界、秩的上界与完整提供已不要），而用户最需要保证的正是有插件出错的时候。errors/ 和故障隔离是两条补救的路，都还没有收进汇总定理。
 - **两条全局义务没有局部的替代。** 秩和 `Covers` 要知道整张表。开放世界检查（`OpenWorld.v`）把它们变成增量的链接期检查。12-15 有了原型 `checker/link/`，但还要宿主或插件市场在装插件时调用它；真实插件的清单来自 scan 这个 lint，有误报，逐组件的 `ProvOK`、`Bounded`（现在只给步数的数值界）也只有 EDSL 插件有结论。
 - **宿主一侧的前提只有测试。** 差异 c、e 和"每条规则一个同步片段"，都要靠精化证明才能变成定理（[ROUTES.md](ROUTES.md) 第 8 条，冻结）。
-- **执行条件在对外表述里容易丢。** L4 和 Fresh 的条件依赖调度。12-15 核对过真实 Cordis：既不耐心也不按秩，两个 L4 反例都复现了，能直接用的只有单输入、无 spawn 或执行安全的版本（[LOCALITY.md](LOCALITY.md) 第 3.2 节末）。`Unified.v` 的条款只收了这两种。
+- **执行条件在对外表述里容易丢。** L4 和 Fresh 的条件依赖调度。12-15 核对过真实 Cordis：既不耐心也不按秩，两个 L4 反例都复现了，能直接用的只有单输入、无 spawn 或执行安全的版本（[LOCALITY.md](properties/LOCALITY.md) 第 3.2 节末）。`Unified.v` 的条款只收了这两种。

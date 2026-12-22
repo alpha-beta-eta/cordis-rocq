@@ -1,4 +1,4 @@
-(** * Upstream-settled delivery is not enough (docs/REACT-CONFLUENCE.md, section 10)
+(** * Upstream-settled delivery is not enough (docs/properties/REACT-CONFLUENCE.md, section 10)
 
     [ReactTwo] compares two executions whose reactions are delivered at
     quiet states. Section 3 of the doc drafted a weaker premise: only the

@@ -1,4 +1,4 @@
-(** * Escalation and supervising non-root fibers (research topic 7, continued; research/concurrency.md C2)
+(** * Escalation and supervising non-root fibers (research topic 7, continued; docs/research/concurrency.md C2)
 
     [Ext/Supervisor.v] left two things out: what a supervisor does when a
     root's budget runs out (escalation), and supervising a fiber that is not
@@ -13,7 +13,7 @@
       supervision tree). [Dynamic.sl_reset] and [sl_restart] hold for every
       fiber, and the root ledger does not move when a fiber keeps its
       component, parent and disposal flag ([ledger_keep]), so no new ledger
-      is needed: the risk noted in research/concurrency.md C2 (canonical
+      is needed: the risk noted in docs/research/concurrency.md C2 (canonical
       names of children changing mid-run) does not arise for a supervisor
       that names fibers in the state it acts on;
     - giving up ([EGive i]): [O-Dispose] of the [i]-th inserted root, which

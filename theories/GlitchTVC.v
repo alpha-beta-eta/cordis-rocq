@@ -1,4 +1,4 @@
-(** * Each life reads a single version (P2-tvc of docs/PROPERTIES.md)
+(** * Each life reads a single version (P2-tvc of docs/properties/PROPERTIES.md)
 
     The counterpart of transactional version consistency (TVC): an
     episode is a transaction, its view the version it reads, and its

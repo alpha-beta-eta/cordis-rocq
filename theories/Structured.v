@@ -1,8 +1,8 @@
 (** * Structure of executions: scoped lifetimes, failure locality, blame (research topic 3)
 
     Three statements one can quote when comparing the calculus with
-    structured concurrency and supervision (research/concurrency.md C1 and
-    C4, research/session-types.md D). Each is a corollary of the
+    structured concurrency and supervision (docs/research/concurrency.md C1 and
+    C4, docs/research/session-types.md D). Each is a corollary of the
     invariants already proved; none adds a hypothesis on services.
 
     - Scoped lifetimes ([installed_closed], [gone_forever]). An installed

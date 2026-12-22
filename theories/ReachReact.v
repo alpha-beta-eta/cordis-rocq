@@ -1,4 +1,4 @@
-(** * Reach with reactions in the run (docs/LOCALITY.md §7 step 4)
+(** * Reach with reactions in the run (docs/properties/LOCALITY.md §7 step 4)
 
     [Reach.v] lets only lifecycle steps follow the input. Here the run
     may also contain reactions ([OReact x i]), at any fiber, inside or

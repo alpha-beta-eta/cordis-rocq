@@ -1,4 +1,4 @@
-(** * [reach_L4_rank] needs [Hns] (docs/LOCALITY.md, section 3.2)
+(** * [reach_L4_rank] needs [Hns] (docs/properties/LOCALITY.md, section 3.2)
 
     [ReachRank.reach_L4_rank] asks that no component body spawn ([Hns]).
     [ReachSpawn.twice_rank] breaks it from a start whose undo lists hold

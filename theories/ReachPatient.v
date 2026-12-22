@@ -1,4 +1,4 @@
-(** * L4 with spawn, for patient schedules (docs/LOCALITY.md, section 3.2)
+(** * L4 with spawn, for patient schedules (docs/properties/LOCALITY.md, section 3.2)
 
     With spawn, L4 fails for every schedule even after a single input
     ([ReachSpawn.twice]), and it fails for the rank-ordered schedule

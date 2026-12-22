@@ -1,4 +1,4 @@
-(** * Layers: overwrites as contributions (docs/LAYERS.md, stage L1)
+(** * Layers: overwrites as contributions (docs/extensions/LAYERS.md, stage L1)
 
     An overwrite reads the old value, writes a new one, and on undo writes
     the old one back. That is the variable store of [Tiers.v]: revertible
@@ -185,7 +185,7 @@ Section Layer.
 
   (** The base matters only when no value is set: with one value asked
       for, the effective value is that value whatever the base. An owner
-      that takes external writes as the new base (docs/LAYERS.md 3.1) thus
+      that takes external writes as the new base (docs/extensions/LAYERS.md 3.1) thus
       lets the layers keep winning over them. *)
   Theorem eff_val_base s x b1 b2 v :
     vals s x = [v] -> eff_val s x b1 = v /\ eff_val s x b2 = v.
@@ -344,7 +344,7 @@ Section Layer.
         change (filter _ [eB]) with (on x [eB]); rewrite (on_single eB x Hx); reflexivity.
   Qed.
 
-  (** ** Ties: layers whose order the tags decide (research/layers-advice.md, topic A)
+  (** ** Ties: layers whose order the tags decide (docs/research/layers-advice.md, topic A)
 
       [chain] breaks ties in priority by tag, so between layers of two
       plugins at the same priority, the order is fixed but nobody chose
@@ -401,7 +401,7 @@ Section Layer.
       prio (eval e1) <> prio (eval e2).
   Proof. exact (ties_nil (chain s x)). Qed.
 
-  (** ** Relative constraints (docs/LAYERS.md 2.6, research/layers-advice.md topic B)
+  (** ** Relative constraints (docs/extensions/LAYERS.md 2.6, docs/research/layers-advice.md topic B)
 
       A layer may ask to sit outside the layers of some tags ([louter]),
       as AspectJ's [declare precedence] does, instead of picking a number.
@@ -544,7 +544,7 @@ Section Layer.
              (F e2 N2) (F e1 N1) Hle (fun E => Hne (eq_sym E)) Hin Ec).
   Qed.
 
-  (** ** Locality: a target sees its own layers alone (docs/LAYERS.md 2.5)
+  (** ** Locality: a target sees its own layers alone (docs/extensions/LAYERS.md 2.5)
 
       An object target puts layers on several targets at once, all with
       the same tag, priority and sequence number. The effective values of
@@ -582,7 +582,7 @@ Section Layer.
     (forall base, eff_wrap (es ++ s) x base = eff_wrap s x base) /\ wparties (es ++ s) x = wparties s x.
   Proof. intros Hn; exact (eff_local (es ++ s) s x (on_other s es x Hn)). Qed.
 
-  (** ** L5: combination controlled by the owner (docs/LAYERS.md 2.3)
+  (** ** L5: combination controlled by the owner (docs/extensions/LAYERS.md 2.3)
 
       A wrap layer holds [next] and may never call it, hiding every layer
       inside it and the base. On a combine target a layer takes one of five

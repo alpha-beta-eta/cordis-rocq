@@ -1,4 +1,4 @@
-(** * Recovery for by-value contributions, through tokens (research/recheck.md 3)
+(** * Recovery for by-value contributions, through tokens (docs/research/recheck.md 3)
 
     [Contrib] withdraws a contribution by value: undoing [Contribute e]
     removes one copy of [e]. Two equal contributions from two fibers are

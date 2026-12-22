@@ -1,4 +1,4 @@
-(** * Reach of one input over a run (docs/LOCALITY.md, L1)
+(** * Reach of one input over a run (docs/properties/LOCALITY.md, L1)
 
     Start from a settled state [γ0] and apply one input [ℓ] at a fiber
     [n0]: an insertion, a disposal, a forced restart or a reset

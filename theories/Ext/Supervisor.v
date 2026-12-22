@@ -1,4 +1,4 @@
-(** * Supervisors as orchestration (research topic 7; research/concurrency.md C2)
+(** * Supervisors as orchestration (research topic 7; docs/research/concurrency.md C2)
 
     A supervisor watches the state and resets ([IReset]) or restarts
     ([IRestart]) the roots it supervises, within a budget per root (the

@@ -1,4 +1,4 @@
-(** * Strict currency after one input, for safe runs (Fresh, P2 of docs/PROPERTIES.md)
+(** * Strict currency after one input, for safe runs (Fresh, P2 of docs/properties/PROPERTIES.md)
 
     [GlitchFresh.v] proves Fresh wherever every Active fiber is current
     ([ActCur]). [ReachSafe.v] brings L4 back with spawn for safe runs: no

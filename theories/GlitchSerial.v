@@ -1,4 +1,4 @@
-(** * Episodes serialize at their begin (P2s, episode granularity; docs/PROPERTIES.md P2)
+(** * Episodes serialize at their begin (P2s, episode granularity; docs/properties/PROPERTIES.md P2)
 
     The opacity counterpart, for versions: an episode is a transaction,
     its reads are its view and its operations on keys it depends on, it

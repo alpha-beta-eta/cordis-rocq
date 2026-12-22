@@ -1,4 +1,4 @@
-(** * L4 in existential form (docs/LOCALITY.md, section 3.2)
+(** * L4 in existential form (docs/properties/LOCALITY.md, section 3.2)
 
     [ReachOnce.reach_L4] bounds every schedule after one input at a
     settled state; [ReachTwice] shows the bound fails for some schedules

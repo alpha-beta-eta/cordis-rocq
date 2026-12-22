@@ -1,4 +1,4 @@
-(** * L4 fails with spawn, already for one input (docs/LOCALITY.md, section 3.2)
+(** * L4 fails with spawn, already for one input (docs/properties/LOCALITY.md, section 3.2)
 
     [ReachOnce.reach_L4] assumes no component body spawns. Here one input
     at a settled state, then a run of lifecycle steps, and a fiber begins

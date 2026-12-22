@@ -1,4 +1,4 @@
-// 分层的对拍 (JS 一侧, docs/LAYERS.md stage L3): 随机的插件与随机调度在 edsl/runtime/rt.js 上运行, 宿主是 lab
+// 分层的对拍 (JS 一侧, docs/extensions/LAYERS.md stage L3): 随机的插件与随机调度在 edsl/runtime/rt.js 上运行, 宿主是 lab
 // (knob 值层, greet 包装层, mix 组合层). 每走一步记下累加器里存活的层, 以及所有者写到真实对象上的值, 交给 replay.ml 在
 // ExtractLayer.v 抽取的 eff_val、lparties、eff_wrap 上核对 (所有者的不变式: 真实对象等于存活层的 eff).
 // 同一个调度下, 每个插件还以覆盖式写法 (资源: acquire 记旧值再写, release 写回旧值) 写一个普通变量, 落定时检查

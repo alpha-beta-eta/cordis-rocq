@@ -1,5 +1,5 @@
 (** * Confluence with failures, carried to a rewritten catalog
-    (docs/PROPERTIES.md, P1)
+    (docs/properties/PROPERTIES.md, P1)
 
     [FailConf.vconfluence_failures] says that two quiet lifecycle runs from
     one reachable state of the [ViewFail] calculus fail at the same fibers

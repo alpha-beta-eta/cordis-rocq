@@ -1,6 +1,6 @@
-(** * L4 under rank-ordered scheduling (docs/LOCALITY.md, section 3.2)
+(** * L4 under rank-ordered scheduling (docs/properties/LOCALITY.md, section 3.2)
 
-    [research/incremental.md], topic D item 2: with several inputs in
+    [docs/research/incremental.md], topic D item 2: with several inputs in
     flight, [ReachTwice] shows a fiber may begin twice under some
     schedules. Here the schedule is constrained by rank: a fiber may take
     [L-Begin] only when no fiber of lower rank can take [L-Leave]

@@ -1,4 +1,4 @@
-(** * Reach of a change on the static assembly (docs/LOCALITY.md, M0–M2)
+(** * Reach of a change on the static assembly (docs/properties/LOCALITY.md, M0–M2)
 
     [Predict.act] reads a list of components and says which of them end
     Active. Read as Datalog it is a positive program, so:

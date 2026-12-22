@@ -437,15 +437,15 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/Superseded.v` | 4.0 | 完成 |
 | `theories/Counterexamples/Admit.v` | 4.1 | 完成 |
 | `theories/Queue.v` | 5.1 | 完成 |
-| `theories/SubstAsync.v` | 5.2 下的可替换性（docs/PROPERTIES.md P1） | 完成 |
+| `theories/SubstAsync.v` | 5.2 下的可替换性（docs/properties/PROPERTIES.md P1） | 完成 |
 | `theories/OptionalAsync.v` | 5.2 与可选依赖的组合：两种次序是同一张表，扩展版汇总定理的四层，义务在带读取的程序上陈述（edsl/EDSL.md 15.4） | 完成 |
 | `theories/AsyncIntersect.v` | 5.2 与反应（交集生命周期）的组合：两种次序是同一张表，安全、不死锁、恢复三层，合流不含反应（edsl/EDSL.md 第 17 节） | 完成 |
-| `theories/SubstFailConf.v` | 第 3 节第 2 层的合流搬到换行以后的表（docs/PROPERTIES.md P1） | 完成 |
-| `theories/SubstQueue.v` | 5.1 下的可替换性（docs/PROPERTIES.md P1）：执行双向对应，队列相同，静止时一起静止 | 完成 |
+| `theories/SubstFailConf.v` | 第 3 节第 2 层的合流搬到换行以后的表（docs/properties/PROPERTIES.md P1） | 完成 |
+| `theories/SubstQueue.v` | 5.1 下的可替换性（docs/properties/PROPERTIES.md P1）：执行双向对应，队列相同，静止时一起静止 | 完成 |
 | `theories/ViewFail.v` | 第 1 节：失败按视图记录；对应核心、安全性、quiet 时失败都在当前视图下 | 完成 |
-| `theories/SubstVF.v` | 第 1 节下的可替换性（docs/PROPERTIES.md P1） | 完成 |
+| `theories/SubstVF.v` | 第 1 节下的可替换性（docs/properties/PROPERTIES.md P1） | 完成 |
 | `theories/OptionalViewFail.v`、`theories/OptionalViewFailExamples.v` | 可选依赖下的完整失败视图、原生清除与卸载转移，及可达反例（见 [README.md](README.md#可选依赖下的失败视图)） | 完成 |
-| `theories/SubstOptionalVF.v` | 上一行合成的演算 `ovstep` 下的可替换性（docs/PROPERTIES.md P1） | 完成 |
+| `theories/SubstOptionalVF.v` | 上一行合成的演算 `ovstep` 下的可替换性（docs/properties/PROPERTIES.md P1） | 完成 |
 | `theories/VTermination.v` | 第 1 节：新度量下的终止 | 完成 |
 | `theories/Classify.v` | 第 3 节第 1 层：失败集合相同时控制状态合流 | 完成 |
 | `theories/IdealFail.v`、`theories/FailCrux.v`、`theories/FailConf.v` | 第 3 节第 2 层：每种失败都是理想失败（FailCrux，spawn 义务 B）；失败集合相同、合流包含失败（FailConf，不含 spawn） | 完成 |

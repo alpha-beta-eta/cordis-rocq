@@ -26,7 +26,7 @@
 //     是内层 fiber,外壳本身一直 Active。
 //
 // 服务有两种:
-//   - EDSL 自己的服务只有贡献模型一种形状(docs/OPLIB.md):键 k 的服务值是 Binding,冻结部分 F 加贡献
+//   - EDSL 自己的服务只有贡献模型一种形状(docs/extensions/OPLIB.md):键 k 的服务值是 Binding,冻结部分 F 加贡献
 //     多重集 C,在 Cordis 中的服务名是 svc(k)。
 //   - 宿主端口:键 k 对应宿主已有的服务(如 dsh 的 tools、webServer),由 definePort(host, k, port) 声明,
 //     只对声明了 host 的插件生效(插件对象的 host 字段;没有 host 的插件,同名键仍是 EDSL 键)。put 落到宿主的
@@ -188,7 +188,7 @@ const once = (f) => { let done = false; return () => { if (done) return; done = 
 const entryOf = (sc, ctx, v) => (typeof sc.entry === "function" ? freeze(sc.entry(ctx, v)) : undefined);
 const sameEntry = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// 插件 plugin 的键 k 是不是端口。层目标(docs/LAYERS.md,layers.js)也是端口:环境端口(不进 inject),put 往目标的
+// 插件 plugin 的键 k 是不是端口。层目标(docs/extensions/LAYERS.md,layers.js)也是端口:环境端口(不进 inject),put 往目标的
 // 所有者加一层,撤销即删这一层;与 rt.js 共用同一个所有者
 const layerPorts = new Map();
 function layerPort(host, k) {

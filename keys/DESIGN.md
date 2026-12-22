@@ -1,6 +1,6 @@
 # 键的卫生：默认私有，显式导出（设计）
 
-本目录把贡献键（[../docs/CONTRIB.md](../docs/CONTRIB.md)）的卫生思路从"键里面"推广到"键本身"：一个插件
+本目录把贡献键（[../docs/CONTRIB.md](../docs/extensions/CONTRIB.md)）的卫生思路从"键里面"推广到"键本身"：一个插件
 `provide` 的服务默认只给它自己的子树用，要给别的插件用必须显式导出；导出的名字有多个提供者时，冲突是一个
 确定的值，而不是失败。实现与证明的进度见第 6 节。
 
@@ -408,7 +408,7 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
 键卫生、外部读取（`errors/Async.v`）、可选依赖（`theories/Ext/Optional.v`）、交集生命期（`theories/Ext/Intersect.v`）
 都不是新演算：各自造一张核心组件表，扩展的每一步都归约为核心的一步。所以组合就是把造表的方式组合起来，各自的
 定理经同一张表搬过来。文件在 `keys/theories/`，要 `errors/` 先编译（`build.sh` 加了 `-Q ../errors/theories CordisErr`）。
-规格取自 docs/DIRECT-SEMANTICS.md 第 6 节：组合的次序无关；小语言的程序在大语言里意义不变。
+规格取自 docs/calculus/DIRECT-SEMANTICS.md 第 6 节：组合的次序无关；小语言的程序在大语言里意义不变。
 
 本节各组合的终止、进展与合流（`KeysAsyncLive`、`KeysOptionalLive`、`KeysIntersectLive`、`KeysTripleLive` 等）
 都经 `ScopedTerm`、`ScopedProgress` 等按原始名字算秩（`KAbove` 一类）。2.5 节与审查 K3 指出的限制在这里仍在：

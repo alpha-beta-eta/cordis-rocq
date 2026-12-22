@@ -1,6 +1,6 @@
 (** * Predicting the final configuration statically (research topic 5)
 
-    research/components-dsu.md C4: before running anything, compute from
+    docs/research/components-dsu.md C4: before running anything, compute from
     the component table which fibers end Active, and prove the prediction
     right. [Confluence.active_iff] says that at a settled state with no
     failure a fiber is Active exactly when every key it declares is

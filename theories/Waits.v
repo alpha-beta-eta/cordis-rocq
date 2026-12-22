@@ -1,4 +1,4 @@
-(** * Waiting and rank: deadlock freedom as one lemma (research/session-types.md, topic A)
+(** * Waiting and rank: deadlock freedom as one lemma (docs/research/session-types.md, topic A)
 
     [Progress.quiet_settled] proves that a stuck state is settled, with an
     induction along [Above] buried inside it. This file takes that

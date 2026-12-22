@@ -1,4 +1,4 @@
-(** * Substitutability (docs/PROPERTIES.md, P1)
+(** * Substitutability (docs/properties/PROPERTIES.md, P1)
 
     Two catalogs [prog1] and [prog2] over the same component names are
     related row by row ([CompR]): the same dependencies, provisions and

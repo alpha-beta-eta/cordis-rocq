@@ -22,7 +22,7 @@
 |---|---|---|
 | 你运行期间，你依赖的服务一直活着；你开始加载时，依赖都已就绪 | `Ordering.provider_outlives`、`begin_requires_deps` | 0 |
 | 你清理的时候，你依赖的服务还在，没有被拆掉一部分 | `Ordering.unload_waits` | 0 |
-| 你登记的效应按后进先出逐项撤销 | 演算的卸载规则（[RULES.md](RULES.md)） | 0（Cordis 并发撤销，见第 5 节） |
+| 你登记的效应按后进先出逐项撤销 | 演算的卸载规则（[RULES.md](calculus/RULES.md)） | 0（Cordis 并发撤销，见第 5 节） |
 | 你读到的依赖始终是同一份一致的快照；同一段生命里两次读同一个依赖，读到的是同一个版本 | `GlitchTVC.tvc_reachable`、`single_version`、`GlitchSerial.episode_serial` | 0 |
 | 提供者撤回后重新提供，你会重新加载，不会拿着过期的值继续运行 | DESIGN.md 差异 b；`NoReuse.no_use_after_withdraw` | 0 |
 | 事件只在你 Active 时送达，每条有效登记恰好一次 | `Events.emit_exact`、`emit_only_active` | 0（扩展模型；Cordis 会送给卸载中的插件，`Examples/EmitUnload.cordis_delivers_unloading`） |
@@ -41,7 +41,7 @@
 |---|---|---|---|---|---|
 | 0 | S1 只访问 inject 的服务和自己 provide 的服务 | 读什么就 inject 什么；可有可无的依赖声明为可选依赖 | `ctx.get` 读未注入的服务（dsh 非测试代码中 368 处） | 是 | `checker/scan.mjs`；EDSL 按构造 |
 | 0 | S2 provide 的键是静态的，不与别人冲突 | 在插件元数据里声明全部 provide | 运行时才决定 provide 什么；与别的插件同名 | 静态性：是；不冲突：否 | EDSL 按构造；冲突见第 4 节 |
-| 0 | S3 不越出模型 | 不用 `internal/*` 钩子，不猴补丁，不把效应挂到别人的 ctx 上，不编排别的插件 | 插件市场、自更新、替换 `globalThis.fetch`、改 `Fiber.prototype` | 是 | 审计；编排别的插件的，改按编排者义务（[EXTENSIONS.md](EXTENSIONS.md)） |
+| 0 | S3 不越出模型 | 不用 `internal/*` 钩子，不猴补丁，不把效应挂到别人的 ctx 上，不编排别的插件 | 插件市场、自更新、替换 `globalThis.fetch`、改 `Fiber.prototype` | 是 | 审计；编排别的插件的，改按编排者义务（[EXTENSIONS.md](extensions/EXTENSIONS.md)） |
 | 1 | L1 启动程序有界 | 启动时不做无界循环；汇总定理的活性不要它，只有步数的数值界、局部活性与几处扩展的终止要 | — | 是 | EDSL 按构造 |
 | 1 | L2 inject、provide、spawn 的关系无环 | 不依赖只有自己后代才会提供的服务 | — | 否 | EDSL 链接期检查；`checker/predict.mjs` |
 | 2 | R1 启动期的效应都登记在 fiber 上，中途抛错也一样 | 每做一个效应就立即登记它的逆，或者放进 `ctx.effect` | 先登记一批路由，最后才统一登记撤销：中途一次撞名，前面的就泄漏（checker A 类，5 个插件）；丢弃登记的返回值（A′ 类） | 是 | checker 的故障注入；EDSL 按构造 |
@@ -94,10 +94,10 @@
 
 ## 6. 服务作者
 
-写服务的人另有一份义务：每个操作给出精确的逆（`WellBehaved`），相关操作撤销互不干扰（`RevertIndep`），合流一档还要交换性（`ConfHyps`），以及操作和逆都逻辑原子（DESIGN.md D6）。其中精确的逆，以及合流一档里逆与状态无关、与令牌无关两条，汇总定理只对组件体里出现的操作要求（`RevertibleU`、`ConfHypsU`）；组件表用不到的操作不必满足。最省事的办法是用贡献模型与操作库（[CONTRIB.md](CONTRIB.md)、[OPLIB.md](OPLIB.md)）：只有读冻结部分与放一条贡献两种操作，这些义务按构造成立。逻辑原子性可以用 `checker/linear.mjs` 测。
+写服务的人另有一份义务：每个操作给出精确的逆（`WellBehaved`），相关操作撤销互不干扰（`RevertIndep`），合流一档还要交换性（`ConfHyps`），以及操作和逆都逻辑原子（DESIGN.md D6）。其中精确的逆，以及合流一档里逆与状态无关、与令牌无关两条，汇总定理只对组件体里出现的操作要求（`RevertibleU`、`ConfHypsU`）；组件表用不到的操作不必满足。最省事的办法是用贡献模型与操作库（[CONTRIB.md](extensions/CONTRIB.md)、[OPLIB.md](extensions/OPLIB.md)）：只有读冻结部分与放一条贡献两种操作，这些义务按构造成立。逻辑原子性可以用 `checker/linear.mjs` 测。
 
 ## 7. 契约没覆盖的
 
-- **别的插件不能篡改你。** 猴补丁、替换进程全局，不是生命周期能管的（[research/isolation.md](../research/isolation.md)）。
+- **别的插件不能篡改你。** 猴补丁、替换进程全局，不是生命周期能管的（[docs/research/isolation.md](research/isolation.md)）。
 - **外部 IO 的失败与重试。** 演算只保证生命周期步终止；`prepare` 永远不返回，不在保证之内。
 - **你的业务逻辑对不对。**

@@ -1,7 +1,7 @@
 (** * Event delivery, E6: order and the subscription boundary
-    (docs/PROPERTIES.md, P3)
+    (docs/properties/PROPERTIES.md, P3)
 
-    Two questions the P3 draft left open (research/reports, 2.9):
+    Two questions the P3 draft left open (docs/research/literature-properties.md, 2.9):
 
     - Order. In which order do events reach a handler? A delivery is an
       [O-React]: it spawns a handler child under the reactor. The

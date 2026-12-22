@@ -1,4 +1,4 @@
-(** * Reactions across two executions (docs/REACT-CONFLUENCE.md, section 9)
+(** * Reactions across two executions (docs/properties/REACT-CONFLUENCE.md, section 9)
 
     [ReactSurv] says, for one execution, which reactions survive. Here two
     executions take the same inputs in the same order: orchestration

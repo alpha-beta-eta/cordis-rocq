@@ -1,4 +1,4 @@
-(** * Strict currency with spawn, for patient schedules (Fresh, P2 of docs/PROPERTIES.md)
+(** * Strict currency with spawn, for patient schedules (Fresh, P2 of docs/properties/PROPERTIES.md)
 
     [GlitchFresh.v] proves Fresh after one input at a settled state,
     without spawn: a fiber begins, and activates, only against a view

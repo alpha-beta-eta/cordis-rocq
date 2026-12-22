@@ -1,4 +1,4 @@
-(** * Extension 3: effects with intersection lifetime (docs/EXTENSIONS.md, section 3)
+(** * Extension 3: effects with intersection lifetime (docs/extensions/EXTENSIONS.md, section 3)
 
     A plugin P attaches an effect to an agent A's context (restrict A's
     tools, add a plugin to A): the effect must go when either P or A ends.

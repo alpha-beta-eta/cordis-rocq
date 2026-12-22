@@ -458,7 +458,7 @@ dsh-web 全家桶 (task-board、web-ui-settings、market、plugin-manager、skil
 
 ### 按已形式化的扩展重新分层
 
-三项扩展已经在 Rocq 中证明 (`theories/Ext/`，汇总在 `Ext/ExtSummary.v`，说明见 [EXTENSIONS.md](../EXTENSIONS.md) 4.3 节)。本节按扩展汇总定理逐个插件重看：哪项扩展适用，要满足什么前提，在上一节的升级路径都做完之后能到哪一层。依据是各插件审计文件的逐条证据，另行逐一抽取核对过。
+三项扩展已经在 Rocq 中证明 (`theories/Ext/`，汇总在 `Ext/ExtSummary.v`，说明见 [EXTENSIONS.md](../extensions/EXTENSIONS.md) 4.3 节)。本节按扩展汇总定理逐个插件重看：哪项扩展适用，要满足什么前提，在上一节的升级路径都做完之后能到哪一层。依据是各插件审计文件的逐条证据，另行逐一抽取核对过。
 
 #### 三项扩展各自要求什么
 
@@ -530,7 +530,7 @@ dsh-web 全家桶 (task-board、web-ui-settings、market、plugin-manager、skil
    - 安全和活性的义务 (有界、有秩) 几乎所有插件都满足：活性一列没有 ✗，只有几处 △ (启动后的轮询应建模为反应)。
    - 差距集中在恢复与合流，又集中在少数几种可以机械检查的写法上。
    - 逐个插件的精化证明现在仍然证不出东西；检查器的首要用途是找 bug，并告诉作者差哪一层。
-2. **模型要补的东西**，按影响的插件数排序 (前三项已在 `theories/Ext/` 中形式化，见上一节与 [EXTENSIONS.md](../EXTENSIONS.md))：
+2. **模型要补的东西**，按影响的插件数排序 (前三项已在 `theories/Ext/` 中形式化，见上一节与 [EXTENSIONS.md](../extensions/EXTENSIONS.md))：
    - **可选依赖**：同时影响 S1 与 C2，涉及过半插件。必须规定依赖出现或消失时是否重载，否则合流取决于时机。
    - **编排者义务**：6 到 7 个插件本质上是编排者。
    - **交集生命期的效应**：挂在另一个 fiber 上，任一方结束即撤销。

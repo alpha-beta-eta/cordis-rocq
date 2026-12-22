@@ -1,5 +1,5 @@
 "use strict";
-// lab.js — 测试用的宿主 lab:有五个层目标(docs/LAYERS.md,layers.js),落在一个普通对象上,不碰进程状态。
+// lab.js — 测试用的宿主 lab:有五个层目标(docs/extensions/LAYERS.md,layers.js),落在一个普通对象上,不碰进程状态。
 // 端口表在 ../hosts/lab.json,前端按同一张表检查。require 一次即声明。
 //
 //   knob   值层,值域 a b c:put { set, prio? } 设 state.knob

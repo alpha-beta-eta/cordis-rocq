@@ -1,4 +1,4 @@
-(** * L2 and L3 with reactions in the run (docs/LOCALITY.md, L2, L3)
+(** * L2 and L3 with reactions in the run (docs/properties/LOCALITY.md, L2, L3)
 
     [ReachState.v] proves L2 and L3 along runs of lifecycle steps.
     Here the run may also contain reactions ([OReact x i]), at any fiber,

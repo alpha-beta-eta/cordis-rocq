@@ -31,12 +31,12 @@ sh errors/build.sh
 | `theories/Counterexamples/Admit.v` | 4.1：Cordis 接纳做法的反例（`O-Insert` 不检查冲突）下 #358 的两次执行 | 完成 |
 | `theories/Queue.v` | 5.1：与已退役 fiber 冲突时排队；对应核心执行，终止，quiet 时队列为空（spawn 的静态义务之下），#358 排队后只有一种结局（`q358_one_outcome`，从固定前缀之后穷举） | 完成 |
 | `theories/ViewFail.v` | 失败按视图记录：对应核心执行，安全性，quiet 时失败都在当前视图下，计算的对比例子 | 完成 |
-| `theories/SubstVF.v` | 失败按视图记录下的可替换性（docs/PROPERTIES.md P1）：一侧可多走私有步的两张表，执行双向对应，失败与记下的视图在改名下对应，静止时一起静止 | 完成 |
-| `theories/SubstAsync.v` | 外部读取下的可替换性（docs/PROPERTIES.md P1）：扩展程序上的关系 `EProgS`（两边读同一个请求），对每个外部世界展开后都是 `ProgS`，于是两张展开后的表执行双向对应；只在一侧读不行 | 完成 |
-| `theories/SubstFailConf.v` | 含失败的合流搬到换行以后的表（docs/PROPERTIES.md P1）：新表两次静止的生命周期执行在同样的 fiber 上以同样的标记失败，fiber、组件、活性与共享键的拥有者相同；新行不用检查任何东西 | 完成 |
-| `theories/SubstQueue.v` | 接纳队列下的可替换性（docs/PROPERTIES.md P1）：两张表的执行双向对应，队列与票号两边相同，静止（不能再接纳）时一起静止 | 完成 |
+| `theories/SubstVF.v` | 失败按视图记录下的可替换性（docs/properties/PROPERTIES.md P1）：一侧可多走私有步的两张表，执行双向对应，失败与记下的视图在改名下对应，静止时一起静止 | 完成 |
+| `theories/SubstAsync.v` | 外部读取下的可替换性（docs/properties/PROPERTIES.md P1）：扩展程序上的关系 `EProgS`（两边读同一个请求），对每个外部世界展开后都是 `ProgS`，于是两张展开后的表执行双向对应；只在一侧读不行 | 完成 |
+| `theories/SubstFailConf.v` | 含失败的合流搬到换行以后的表（docs/properties/PROPERTIES.md P1）：新表两次静止的生命周期执行在同样的 fiber 上以同样的标记失败，fiber、组件、活性与共享键的拥有者相同；新行不用检查任何东西 | 完成 |
+| `theories/SubstQueue.v` | 接纳队列下的可替换性（docs/properties/PROPERTIES.md P1）：两张表的执行双向对应，队列与票号两边相同，静止（不能再接纳）时一起静止 | 完成 |
 | `theories/OptionalViewFail.v` | 可选依赖下的失败视图：加载失败按当前完整视图归因，清除失败按下一次启动的完整视图判断；复用原生转移并保持状态良构性 | 完成 |
-| `theories/SubstOptionalVF.v` | 可选依赖下失败视图的可替换性（docs/PROPERTIES.md P1）：`OptionalViewFail` 合成的演算 `ovstep` 上，逐行 `XCompS` 相关的两张表执行双向对应，记下的视图在改名下对应；清除的判断两边一致（`clear_S`） | 完成 |
+| `theories/SubstOptionalVF.v` | 可选依赖下失败视图的可替换性（docs/properties/PROPERTIES.md P1）：`OptionalViewFail` 合成的演算 `ovstep` 上，逐行 `XCompS` 相关的两张表执行双向对应，记下的视图在改名下对应；清除的判断两边一致（`clear_S`） | 完成 |
 | `theories/OptionalViewFailExamples.v` | 可选提供者出现后，旧的失败可被清除，正在加载的过时失败转为无错误卸载并保留撤销记录 | 完成 |
 | `theories/VTermination.v` | 新度量下的终止：失败按视图记录之后生命周期步仍不会无限进行（`TermWF` 的良基度量，只要秩与上界，不要组件体有界） | 完成 |
 | `theories/Classify.v` | 合流包含失败，第 1 层：失败集合相同时控制状态合流（要 `Total`；从不经反应可达的状态出发、不要 `Total` 也不要失败集合相同的版本是 `FailConf.vcontrol_confluence_nt`） | 完成 |

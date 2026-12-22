@@ -1,4 +1,4 @@
-(** * Which reactions survive (docs/REACT-CONFLUENCE.md, Theorem B)
+(** * Which reactions survive (docs/properties/REACT-CONFLUENCE.md, Theorem B)
 
     Theorem A ([ReactConf.react_agree]) asks the caller for the surviving
     reactions ([RxMatch]). Here, for one execution: when [O-React n i] is
@@ -33,7 +33,7 @@
     ([react_survival_reach]).
 
     What is left to compare two executions is that their cones and hits
-    correspond; see docs/REACT-CONFLUENCE.md, section 8. *)
+    correspond; see docs/properties/REACT-CONFLUENCE.md, section 8. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering

@@ -21,7 +21,7 @@
       (still Active, but its target gone), the child is gone at every
       quiet end, whatever the schedule ([disposed_loses]).
 
-    The in-flight reload of docs/REACT-CONFLUENCE.md (section 1, point 3)
+    The in-flight reload of docs/properties/REACT-CONFLUENCE.md (section 1, point 3)
     is not covered: there the restarted provider is Unloading when the
     reaction is delivered, so the cone is not all Active. Nor can a
     member be Active under an old pid once its provider is Active again:

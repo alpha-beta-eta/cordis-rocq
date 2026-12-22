@@ -1,4 +1,4 @@
-(** * The summary theorem's conclusions across related catalogs (docs/PROPERTIES.md, P1)
+(** * The summary theorem's conclusions across related catalogs (docs/properties/PROPERTIES.md, P1)
 
     [SubstSummary.v] carries the summary theorem's hypotheses to the new
     catalog. Here the conclusions go across instead: every execution of

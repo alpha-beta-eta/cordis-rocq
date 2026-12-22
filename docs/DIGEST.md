@@ -4,9 +4,9 @@
 
 ## 1. 一段话
 
-对象是一个自足的生命周期演算（`theories/Calculus.v`，规则见 [RULES.md](RULES.md)）。它出自论文 *A Programming Paradigm for Spatiotemporal Composability*（arXiv:2608.25512v1）第 3–4 章，按插件运行时 Cordis 重新设计，但不以论文或 Cordis 为准。插件是服务操作上的程序：它依赖一些键、提供一些键，效应带精确的逆，卸载时逐项撤销；fiber 有四个状态，依赖变了就重新加载。整个 Rocq 开发约 10.8 万行，不用公理，在 Rocq 9.1 下编译（12-15 在 Rocq 9.0.1 下从头编译约四分钟）。
+对象是一个自足的生命周期演算（`theories/Calculus.v`，规则见 [RULES.md](calculus/RULES.md)）。它出自论文 *A Programming Paradigm for Spatiotemporal Composability*（arXiv:2608.25512v1）第 3–4 章，按插件运行时 Cordis 重新设计，但不以论文或 Cordis 为准。插件是服务操作上的程序：它依赖一些键、提供一些键，效应带精确的逆，卸载时逐项撤销；fiber 有四个状态，依赖变了就重新加载。整个 Rocq 开发约 10.8 万行，不用公理，在 Rocq 9.1 下编译（12-15 在 Rocq 9.0.1 下从头编译约四分钟）。
 
-调研的结论是（[research/README.md](../research/README.md)"总体结论"）：演算处在几个领域的交点上，每个方向都有精确的局部对应（自由单子与处理器、高阶锁、结构化并发、可逆计算的 Square Property、ESR），但下面三样东西，没有哪个领域同时具备：
+调研的结论是（[docs/research/README.md](research/README.md)"总体结论"）：演算处在几个领域的交点上，每个方向都有精确的局部对应（自由单子与处理器、高阶锁、结构化并发、可逆计算的 Square Property、ESR），但下面三样东西，没有哪个领域同时具备：
 
 - 共享可变服务上的精确撤销；
 - 动态满足的余效应（依赖在运行时出现、消失，插件随之加载、卸载）；
@@ -22,7 +22,7 @@
 
 - 定理：`Dynamic.dynamic_confluence`、`static_assembly`；`Ext/ESR.esr`。
 - 边界：OSGi DS 默认的 reluctant 策略破坏合流（`Counterexamples/Reluctant.reluctant_not_confluent`）；启动时实时读别人的贡献也破坏合流（`Examples/LiveReadSchedules.v`）；有失败的终态要另走 errors/ 的版本（errors/ 的 `DynamicF.vdynamic_agree`）。
-- 对照：DSU 与组件模型按计划执行重配置，Nix 靠构造保证结果唯一，Kubernetes 由用户写出期望状态（[research/incremental.md](../research/incremental.md)、[components-dsu.md](../research/components-dsu.md)）。
+- 对照：DSU 与组件模型按计划执行重配置，Nix 靠构造保证结果唯一，Kubernetes 由用户写出期望状态（[docs/research/incremental.md](research/incremental.md)、[components-dsu.md](research/components-dsu.md)）。
 
 ### 2.2 守卫是拓扑屏障："至多一次"不靠调度器
 
@@ -30,7 +30,7 @@
 
 - 定理：`ReachOnce.reach_L4`。
 - 边界：多个输入在途时不成立（`ReachTwice.two_inputs`）；有 spawn 时单输入也不成立（`ReachSpawn.twice`），按秩调度也救不了（`twice_rank`，起点没有 spawn 项时也不行，`ReachRankSpawn.rank_spawn_twice`）；起点必须整体落定，只要求波及集内落定不够（`ReachTwiceLocal.twice_local`）；耐心的调度下成立（`ReachPatient.reach_L4_patient`）；单输入时，只要加载失败的 fiber 不持有子 fiber，对所有调度也成立（`ReachSafe.reach_L4_safe`）。
-- 对照：pluto、PIE、Jane Street Incremental、Acar 的"至多一次"都靠调度器排序；Build Systems à la Carte 明说重启式调度器不是最小的（[LOCALITY.md](LOCALITY.md) 第 3 节、[research/locality.md](../research/locality.md)）。
+- 对照：pluto、PIE、Jane Street Incremental、Acar 的"至多一次"都靠调度器排序；Build Systems à la Carte 明说重启式调度器不是最小的（[LOCALITY.md](properties/LOCALITY.md) 第 3 节、[docs/research/locality.md](research/locality.md)）。
 
 ### 2.3 恢复精确性就是因果一致性
 
@@ -38,30 +38,30 @@
 
 - 定理：`Recovery.recovery_exact`；`Reversible.rews_cofinal`、`store_loop`、`store_square`、`omission_lpu`；一组 fiber 按任意顺序卸载（`RecoveryGroup.recoveryN_exact`；合流档的服务前提下 `RecoveryAfterGroup.recoveryN_from_init_after`）。
 - 边界：并发执行同一 fiber 的逆，逆不可交换时恢复失败（TLA+ 反例，[tla/](../tla/)）；按回调注销监听器不是精确的逆（`EventBus.on_by_callback_not_witnessed`）。
-- 对照：Lanese–Phillips–Ulidowski 的因果一致性。守卫比因果安全更强：它连与依赖者没有因果关系的效应也冻结了（[research/reversibility.md](../research/reversibility.md)）。
+- 对照：Lanese–Phillips–Ulidowski 的因果一致性。守卫比因果安全更强：它连与依赖者没有因果关系的效应也冻结了（[docs/research/reversibility.md](research/reversibility.md)）。
 
 ### 2.4 波及范围是一条可以证明的定理
 
 一次改动之后，依赖链之外的 fiber 一步都不走（L1）。L1 的波及集是静态的上近似，并不紧；对重启与撤除，实际波及集（按此刻的绑定与父子关系读出）里原本 Active 的 fiber，在任何走到静止的执行里都必定要动（L5；起点只要实际波及集里的 fiber 落定，系统别处可以还有执行在途）。合流只比较终态，"每次都全部重启"也满足合流；L1 排除了它。
 
 - 定理：`Reach.reach_L1`、`ReachMulti.reach_L1_multi`、`ReachReact.reach_react`、`ReachTight.reach_L5`、`reach_L5_dispose`。
-- 边界：L3 有两种数值界。按秩的粗界（`ReachCost.reach_L3_bound`，按波及集里每个秩的 fiber 数递归，每层平方一次；秩上界只取波及集中的组件及其可 spawn 的组件）；按 fiber 的界（`ReachFiber.fiber_bound`，S(n) ≤ (3Kb+4)·(V(n)+2) + 2(A−Kb)，论文定理 73 的形式，常数比 K+3 大是因为卸载按撤销项逐步走，只要组件不在自己之上，不要秩，[LOCALITY.md](LOCALITY.md) 第 3.2 节）。两种数值界都要程序有界；终止本身不要（`TermWF.termination_wf`）。
-- 对照：Kramer–Magee 把"不打扰未受影响的部分"写成设计目标而没有证明；Hammer 证了范围给定时的不可观察；pluto 的最小性只对一个算法成立（[research/locality.md](../research/locality.md)）。
+- 边界：L3 有两种数值界。按秩的粗界（`ReachCost.reach_L3_bound`，按波及集里每个秩的 fiber 数递归，每层平方一次；秩上界只取波及集中的组件及其可 spawn 的组件）；按 fiber 的界（`ReachFiber.fiber_bound`，S(n) ≤ (3Kb+4)·(V(n)+2) + 2(A−Kb)，论文定理 73 的形式，常数比 K+3 大是因为卸载按撤销项逐步走，只要组件不在自己之上，不要秩，[LOCALITY.md](properties/LOCALITY.md) 第 3.2 节）。两种数值界都要程序有界；终止本身不要（`TermWF.termination_wf`）。
+- 对照：Kramer–Magee 把"不打扰未受影响的部分"写成设计目标而没有证明；Hammer 证了范围给定时的不可观察；pluto 的最小性只对一个算法成立（[docs/research/locality.md](research/locality.md)）。
 
 ### 2.5 冲突是唯一的非单调来源
 
 把静态组装读成 Datalog，它是一个正程序，对插件集合无条件单调。实际组装里唯一的非单调是提供冲突：后到者失败，谁后到取决于调度，正是 CALM 所说"需要知道全体"的那一类。键卫生把冲突变成只取决于候选集合的值，单调性就回来了。
 
 - 定理：`Locality.act_mono`、`add_keeps`、`remove_frame`、`impact_exact`；开放世界的链接 `OpenWorld.link_checked`、`link_confluence`、`incremental`。
-- 边界：冲突是 M1 唯一的例外（[LOCALITY.md](LOCALITY.md) 第 5 节）。
-- 对照：CALM；Abate 等（ESEM 2009）的强依赖与影响集；Cardelli（POPL 1997）的链接检查。OSGi 服务查找并列时按注册次序决胜，依赖调度；"并列即等待"在检索到的系统里没有先例（[research/hygiene.md](../research/hygiene.md)）。
+- 边界：冲突是 M1 唯一的例外（[LOCALITY.md](properties/LOCALITY.md) 第 5 节）。
+- 对照：CALM；Abate 等（ESEM 2009）的强依赖与影响集；Cardelli（POPL 1997）的链接检查。OSGi 服务查找并列时按注册次序决胜，依赖调度；"并列即等待"在检索到的系统里没有先例（[docs/research/hygiene.md](research/hygiene.md)）。
 
 ### 2.6 故障隔离写成假设—保证
 
 一组依赖闭的插件，只要自身满足义务，它们的合流、恢复、活性就不受组外插件失败或违规的影响。对组外只假设安全性质，服务状态的部分另要求组内组件体里出现的操作满足合流一档的服务前提。
 
 - 定理：`ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.finitely_many_U`、`eventually_settled`。失败等同于不存在（`FailAbsent.fail_absent`、`fail_two`）要求整张表有秩、装着的组件都完整提供；局部版本（`FailLoc.fail_absent_loc`、`fail_two_loc`）只对一个对提供者封闭的组件集要求这些，组外的违规也隔离。
-- 边界：服务状态的部分必须要求组外插件不操作组内的键，否则组外插件一次成功、一次失败，就在组内的键上留下不同的操作；局部活性需要按动作的弱公平，因为组外的 fiber 可以一直占住调度，组内的秩也必须有上界（`LiveLocBound.live_loc_needs_bound`：组内无穷的 spawn 链）；证出的第 3 层要求组内外之间没有依赖边或 spawn 边，组外依赖者挡住组内的情形没有证（[LOCALITY.md](LOCALITY.md) 第 4 节）。
+- 边界：服务状态的部分必须要求组外插件不操作组内的键，否则组外插件一次成功、一次失败，就在组内的键上留下不同的操作；局部活性需要按动作的弱公平，因为组外的 fiber 可以一直占住调度，组内的秩也必须有上界（`LiveLocBound.live_loc_needs_bound`：组内无穷的 spawn 链）；证出的第 3 层要求组内外之间没有依赖边或 spawn 边，组外依赖者挡住组内的情形没有证（[LOCALITY.md](properties/LOCALITY.md) 第 4 节）。
 - 对照：Abadi–Lamport（只有安全性的环境假设才能组合）；seL4 的完整性证明（只对良构主体成立）。
 
 ### 2.7 无毛刺就是事务版本一致性
@@ -78,18 +78,18 @@
 
 - 定理：`Subst.step_rel`、`subst_midrun`、`SubstSkip.subst_skip`、`subst_skip_back`；`SubstConclude.confluence_back`。
 - 边界：状态表示变了的键不能在运行中途直接切换；先迁移状态（存储、在途续延、累加器里的逆）就可以，此后与不切换的执行逐步对应（`Migrate.migrate_midrun`）。迁移要有左逆，旧代码的每个操作要在新表示上有对应。
-- 对照：Leroy 的星形图加翻转引理；私有键就是 Ahmed 的"岛"，不需要演化世界或 prophecy（[research/research_notes/A组精读/](../research/research_notes/A组精读/README.md)）。
+- 对照：Leroy 的星形图加翻转引理；私有键就是 Ahmed 的"岛"，不需要演化世界或 prophecy（[docs/research/close-reading-a/](research/close-reading-a/README.md)）。
 
 ### 2.9 其余对应
 
 | 想法 | 位置 | 对照 |
 |---|---|---|
-| `Prog` 是操作签名上的自由单子，各种解释都是处理器；余效应的满足是动态的 | `Bridge.v`；EDSL | [research/effects-coeffects.md](../research/effects-coeffects.md) |
-| 父子生命期加依赖边构成 DAG；子失败不传给父；依赖者自动重启，相当于按依赖关系的 `rest_for_one` | `Ordering.parent_waits_child`、`Structured.v` | 结构化并发、Erlang 监督树（[research/concurrency.md](../research/concurrency.md)） |
-| 失败只对它所在的视图有效，依赖变了就清除 | `errors/ViewFail.v` | 构建系统"按输入缓存失败"；与 LVars 的 quasi-determinism 不同类（[research/failures.md](../research/failures.md)） |
-| 私有键按实例改名 | keys/ | 宏卫生（[research/hygiene.md](../research/hygiene.md)） |
-| 覆盖式改写变成对规范排序的层做折叠 | `Services/Layer.v` | CLOS 标准方法组合；Rewind（POPL 2027）是同一问题的反方向解法（[research/layers-advice.md](../research/layers-advice.md)、[retractable-folds.md](../research/retractable-folds.md)） |
-| 贡献是声明式数据，视图交给宿主，撤回不再是扩展点所有者的义务 | `Services/Contrib.v` | Eclipse、VS Code、IntelliJ 的扩展点（[research/extension-points.md](../research/extension-points.md)） |
+| `Prog` 是操作签名上的自由单子，各种解释都是处理器；余效应的满足是动态的 | `Bridge.v`；EDSL | [docs/research/effects-coeffects.md](research/effects-coeffects.md) |
+| 父子生命期加依赖边构成 DAG；子失败不传给父；依赖者自动重启，相当于按依赖关系的 `rest_for_one` | `Ordering.parent_waits_child`、`Structured.v` | 结构化并发、Erlang 监督树（[docs/research/concurrency.md](research/concurrency.md)） |
+| 失败只对它所在的视图有效，依赖变了就清除 | `errors/ViewFail.v` | 构建系统"按输入缓存失败"；与 LVars 的 quasi-determinism 不同类（[docs/research/failures.md](research/failures.md)） |
+| 私有键按实例改名 | keys/ | 宏卫生（[docs/research/hygiene.md](research/hygiene.md)） |
+| 覆盖式改写变成对规范排序的层做折叠 | `Services/Layer.v` | CLOS 标准方法组合；Rewind（POPL 2027）是同一问题的反方向解法（[docs/research/layers-advice.md](research/layers-advice.md)、[retractable-folds.md](research/retractable-folds.md)） |
+| 贡献是声明式数据，视图交给宿主，撤回不再是扩展点所有者的义务 | `Services/Contrib.v` | Eclipse、VS Code、IntelliJ 的扩展点（[docs/research/extension-points.md](research/extension-points.md)） |
 
 ## 3. 反例清单
 
@@ -120,21 +120,21 @@
 
 | 想看 | 入口 |
 |---|---|
-| 演算本身 | [RULES.md](RULES.md)、`theories/Calculus.v` |
+| 演算本身 | [RULES.md](calculus/RULES.md)、`theories/Calculus.v` |
 | 四层汇总定理 | `theories/Summary.v` |
 | 每条定理在哪个文件 | [README.md](../README.md) 的"Layout"表 |
-| 设计取舍、与论文和 Cordis 的差别 | [DESIGN.md](DESIGN.md) |
-| 原来四条之外的大性质 | [PROPERTIES.md](PROPERTIES.md)、[LOCALITY.md](LOCALITY.md) |
-| 扩展 | [EXTENSIONS.md](EXTENSIONS.md)、[errors/](../errors/)、[keys/](../keys/) |
+| 设计取舍、与论文和 Cordis 的差别 | [DESIGN.md](calculus/DESIGN.md) |
+| 原来四条之外的大性质 | [PROPERTIES.md](properties/PROPERTIES.md)、[LOCALITY.md](properties/LOCALITY.md) |
+| 扩展 | [EXTENSIONS.md](extensions/EXTENSIONS.md)、[errors/](../errors/)、[keys/](../keys/) |
 | 前提与反例 | [LEDGER.md](LEDGER.md) |
-| 文献对照 | [research/README.md](../research/README.md) |
+| 文献对照 | [docs/research/README.md](research/README.md) |
 
 除 README 外，设计文档与笔记基本是中文的。
 
 ## 6. 还开放的问题
 
 - **对实现的精化。** 证明 Cordis（或"适配层加 Cordis 控制层"）精化演算，是第 8 条路线，冻结。研究者最可能先问的就是这一条。
-- **一般性。** 这是"带可撤销效应的动态组件"的一般理论，还是 Cordis 的模型？与 OSGi、Erlang 监督树、Kubernetes 的 reconcile 循环、systemd 的单元依赖、VS Code 扩展宿主的对照散在 research/ 里，没有收拢成一个结论。
-- **统一的陈述。** 九条大性质（[PROPERTIES.md](PROPERTIES.md)、[LOCALITY.md](LOCALITY.md)）前提各不相同，没有合并成一个汇总定理。
-- **文献里有、这里还没有的。** 原子升级、可串行化视图的串行执行形式、全抽象的另一半、机密性（[research/reports/相关研究保证的大性质.md](../research/reports/相关研究保证的大性质.md)）。
+- **一般性。** 这是"带可撤销效应的动态组件"的一般理论，还是 Cordis 的模型？与 OSGi、Erlang 监督树、Kubernetes 的 reconcile 循环、systemd 的单元依赖、VS Code 扩展宿主的对照散在 docs/research/ 里，没有收拢成一个结论。
+- **统一的陈述。** 九条大性质（[PROPERTIES.md](properties/PROPERTIES.md)、[LOCALITY.md](properties/LOCALITY.md)）前提各不相同，没有合并成一个汇总定理。
+- **文献里有、这里还没有的。** 原子升级、可串行化视图的串行执行形式、全抽象的另一半、机密性（[docs/research/literature-properties.md）。
 - **定量。** 按 fiber 的步数界已有（`ReachFiber.v`，V(n) ≤ 1 + Σ_{m≺n} S(m) 同论文），每个 target 变化至多付一个加载周期 3Kb+4；时间与重启次数没有单独的界。

@@ -1,4 +1,4 @@
-(** * L1 with inputs during the run and unsettled starts (docs/LOCALITY.md, section 3.2)
+(** * L1 with inputs during the run and unsettled starts (docs/properties/LOCALITY.md, section 3.2)
 
     [Reach.reach_L1] applies one input at a settled state, then runs
     lifecycle steps only. Here the run may take orchestration inputs at

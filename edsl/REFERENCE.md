@@ -131,7 +131,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 `provide` 的逆是撤回绑定，`put` 的逆是按令牌撤回这一份贡献。值里的函数都包上可撤销的外壳：撤销对应的 `put` 或 `provide`
 时外壳作废，宿主再调用即抛 `revoked`。
 
-**EDSL 键上的贡献（edsl/EDSL.md 10.19，docs/CONTRIB.md）。** 一个 EDSL 键的服务值是冻结部分 F 加一个贡献的多重集。
+**EDSL 键上的贡献（edsl/EDSL.md 10.19，docs/extensions/CONTRIB.md）。** 一个 EDSL 键的服务值是冻结部分 F 加一个贡献的多重集。
 贡献是 record，下面几个字段有约定，其余随意：
 
 | 字段 | 含义 |
@@ -274,7 +274,7 @@ g ::= #t | "名字"                       ; 公开名出现
 
 宿主拒绝登记（如重名）即这一步失败，加载失败。登记返回的 disposer 收进撤销栈。
 
-**层目标（docs/LAYERS.md）。** 带 `layer` 的端口是宿主声明的层目标，由所有者持有、总在场，只能写进 `#:inject`。put 的值是一层，
+**层目标（docs/extensions/LAYERS.md）。** 带 `layer` 的端口是宿主声明的层目标，由所有者持有、总在场，只能写进 `#:inject`。put 的值是一层，
 实际值由所有者从全部存活的层推导：
 
 | 种类 | put 的写法 | 展开期检查 |

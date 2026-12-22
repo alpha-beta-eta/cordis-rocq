@@ -63,4 +63,4 @@ dshmarket 那一处违反是真实存在的：插件在 `ctx.inject(['webServer'
 - Cordis 的 `provide` 在同名服务已注册时抛错，演算里是等待。所以 `twice.mjs` 里 Y 先等 100ms，等 A 的 P 撤走以后再 spawn 自己的 P。
 - `twice_rank.mjs` 里"守卫拦住 X"由 R 的卸载要花 50ms 体现：X 重启后先等依赖者 R 卸载完，才处置自己的效应（包括子 fiber P），这段时间里 P 还可见，新插入的 D 就开始了。
 
-结论见 [LOCALITY.md](../../docs/LOCALITY.md) 第 3.2 节末。
+结论见 [LOCALITY.md](../../docs/properties/LOCALITY.md) 第 3.2 节末。

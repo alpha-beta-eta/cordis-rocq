@@ -1,4 +1,4 @@
-(** * L1 with inputs and reactions in one run (docs/LOCALITY.md, section 3.2)
+(** * L1 with inputs and reactions in one run (docs/properties/LOCALITY.md, section 3.2)
 
     [ReachMulti.v] lets the run take orchestration inputs at any point;
     [ReachReact.v] lets it take reactions at any point. Here a run takes

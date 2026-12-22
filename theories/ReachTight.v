@@ -1,4 +1,4 @@
-(** * The reach of a restart or a disposal cannot be shrunk (docs/LOCALITY.md, L5)
+(** * The reach of a restart or a disposal cannot be shrunk (docs/properties/LOCALITY.md, L5)
 
     Restart a fiber [n0] at a state [γ0], giving [γ1]. Read the
     actual reach [ConeA] off [γ0]'s bindings and parents. It holds [n0];

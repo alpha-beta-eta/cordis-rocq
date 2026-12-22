@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/layers.js out/racket/layers.js
-// 分层 (docs/LAYERS.md, stage L2) 在 runtime/rt.js 上: 目标的实际值由所有者 (runtime/layers.js) 从存活的层推导,
+// 分层 (docs/extensions/LAYERS.md, stage L2) 在 runtime/rt.js 上: 目标的实际值由所有者 (runtime/layers.js) 从存活的层推导,
 // 与安装次序、调度、谁先卸载无关 (Layer.v 的 eff_perm、layer_confluence、layer_recovery); 对照覆盖式写法 (layer_vs_store).
 // 宿主是测试用的 lab (runtime/lab.js): knob 是值层目标, greet 是包装层目标, 都落在 lab.state 上.
 
@@ -364,7 +364,7 @@ check("被拒的组合层 put: 一层取两种角色、认领缺 run、角色不
   all(m);
 });
 
-// ---------------------------------------------------------------- 课题 A: 并列报告与接口检查 (research/layers-advice.md)
+// ---------------------------------------------------------------- 课题 A: 并列报告与接口检查 (docs/research/layers-advice.md)
 const greetState = () => layers.layerState("lab", "greet");
 
 check("并列 (wparties): 链上与别的插件同优先级的包装层被报告, 次序由标记决定; 只剩一个插件在该优先级时不报 (ties_nil)", () => {
@@ -676,7 +676,7 @@ check("被拒的相对声明: outside 不是标记的列表; 值层没有 outsid
   all(m);
 });
 
-// ---------------------------------------------------------------- 所有者的增量推导 (research/retractable-folds.md 课题 1)
+// ---------------------------------------------------------------- 所有者的增量推导 (docs/research/retractable-folds.md 课题 1)
 // 所有者不再每次从全部层重算: 值层维护按优先级分格、按值计重数的索引, 包装层与组合层缓存排好的链.
 // 这里逐步核对它与纯的参照 (effVal、orderOf、effWrap、effComb) 在存活层上相同, 包括实际值的身份与冲突各方的次序.
 check("增量推导: 随机增删层, 每步所有者的实际值、冲突、各方等于 effVal; 缓存的链等于 orderOf; 调用等于 effWrap、effComb", () => {

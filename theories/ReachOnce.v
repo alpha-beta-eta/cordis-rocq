@@ -1,4 +1,4 @@
-(** * Each fiber begins at most once after one input (docs/LOCALITY.md, L4)
+(** * Each fiber begins at most once after one input (docs/properties/LOCALITY.md, L4)
 
     Start from a settled state [γ0] and apply one input at [n0]: an
     insertion, a disposal, a forced restart or a reset ([InputAt]),

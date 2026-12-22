@@ -1,4 +1,4 @@
-// SES 兼容性试验的预加载 (research/isolation.md 课题 2 第 1 步): 先 lockdown 整个 realm, 再跑原样的测试.
+// SES 兼容性试验的预加载 (docs/research/isolation.md 课题 2 第 1 步): 先 lockdown 整个 realm, 再跑原样的测试.
 // SES_DIR 指向装了 ses 的目录 (其下有 node_modules/ses); 不设时按普通的 require 查找.
 "use strict";
 const dir = process.env.SES_DIR;

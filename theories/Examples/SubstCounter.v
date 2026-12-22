@@ -1,4 +1,4 @@
-(** * Substitutability with skipped private steps (docs/PROPERTIES.md, P1, S1)
+(** * Substitutability with skipped private steps (docs/properties/PROPERTIES.md, P1, S1)
 
     A toy service of counters: [Incr] adds one and returns nothing (its
     output is 0), [Peek] reads the value; neither fails, and neither reads

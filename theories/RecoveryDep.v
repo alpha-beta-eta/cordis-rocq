@@ -21,7 +21,7 @@
     registers at startup. The other direction (the provider's pending
     inverse past a dependent's operation) is still asked: the shadow store
     keeps the dependent's operations while it skips the provider's, so the
-    provider's inverse must slide past them (research/reversibility.md
+    provider's inverse must slide past them (docs/research/reversibility.md
     topic 2 expected both; only this one falls to nesting). Reactions
     (children of [n] spawned by [O-React]) are covered by the same
     argument, since they are fibers like any other.

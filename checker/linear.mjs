@@ -1,4 +1,4 @@
-// linear.mjs — 服务操作的逻辑原子性测试 (DESIGN D6; research/verification.md T3)。
+// linear.mjs — 服务操作的逻辑原子性测试 (DESIGN D6; docs/research/verification.md T3)。
 //
 // D6 要求每个服务操作相对抽象状态逻辑原子: 有唯一的线性化点, 在那一点按规格作用, 点外看不出任何中间状态;
 // 它给出的逆同样如此。在 Node 里归结为三条可检查的条件:

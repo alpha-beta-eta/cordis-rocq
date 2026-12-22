@@ -1,4 +1,4 @@
-(** * Guarded contributions (docs/CONTRIB.md, on top of stages E6a-E6c)
+(** * Guarded contributions (docs/extensions/CONTRIB.md, on top of stages E6a-E6c)
 
     A contribution may carry a predicate: "this route exists only if some
     tool is contributed", "this middleware runs unless an override is

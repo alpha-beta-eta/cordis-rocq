@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/contrib.js out/racket/examples.js
-// 贡献键 (docs/CONTRIB.md, edsl/EDSL.md 10.19) 在 runtime/rt.js 上: 标记由运行时填 (贡献者的作用域), 私有名按标记隔离,
+// 贡献键 (docs/extensions/CONTRIB.md, edsl/EDSL.md 10.19) 在 runtime/rt.js 上: 标记由运行时填 (贡献者的作用域), 私有名按标记隔离,
 // 公开名按优先级解析、冲突是值, 链按全序排好; 推导只取决于存活贡献的多重集, 与安装次序、调度无关.
 
 const path = require("path");

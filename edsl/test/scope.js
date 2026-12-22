@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/scope.js
-// 带作用域的反应 (交集生命期, docs/EXTENSIONS.md 第 3 节) 在 runtime/rt.js 上:
+// 带作用域的反应 (交集生命期, docs/extensions/EXTENSIONS.md 第 3 节) 在 runtime/rt.js 上:
 // 插件 gate 对 agent/created 反应, 子 fiber 依赖该 agent 的条目键 agent#<id>, 在它上面登记一条限制.
 // 检查两个方向的撤销, 以及守卫: agent 卸载时, 在限制撤销之前它一项也不撤销.
 

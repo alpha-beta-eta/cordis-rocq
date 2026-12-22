@@ -1,4 +1,4 @@
-(** * Recovery as causal consistency (research/reversibility.md topic 1)
+(** * Recovery as causal consistency (docs/research/reversibility.md topic 1)
 
     Lanese, Phillips and Ulidowski axiomatise reversible systems by a few
     properties of a labelled transition system with independence: the Loop

@@ -15,10 +15,10 @@
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
 ;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (edsl/PRIMITIVES.md).
 ;;;
-;;; 层目标 (docs/LAYERS.md): 端口表里带 layer 的端口是宿主声明的层目标, 只能写进 #:inject. put 的值是一层:
+;;; 层目标 (docs/extensions/LAYERS.md): 端口表里带 layer 的端口是宿主声明的层目标, 只能写进 #:inject. put 的值是一层:
 ;;; 值层 (record [set v] [prio n]), v 写成字面量时要在端口表的 values 里; 包装层 (record [wrap (js ...)] [prio n]),
 ;;; wrap 不能是字面量; 组合层每层取一种角色 (record [observe|args|result|around (js ...)] [prio n]) 或
-;;; (record [claim (js ...)] [run (js ...)] [prio n]), 函数都不能是字面量 (docs/LAYERS.md 2.3).
+;;; (record [claim (js ...)] [run (js ...)] [prio n]), 函数都不能是字面量 (docs/extensions/LAYERS.md 2.3).
 ;;; prio 写成字面量时要是非负整数. 实际值由所有者从全部层推导 (runtime/layers.js).
 ;;;
 ;;; 宿主的作用域 (交集生命期, edsl/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
@@ -210,7 +210,7 @@
     (define spec (port-spec k))
     (when (and spec (not (hash-ref spec 'read #f)))
       (raise-syntax-error who (format "端口 ~a 不能 read" (syntax-e k)) k)))
-  ;; 对象目标 (docs/LAYERS.md 2.5): methods 写成 record 字面量, 每个字段是对象的一个成员, 值是那个成员的一层,
+  ;; 对象目标 (docs/extensions/LAYERS.md 2.5): methods 写成 record 字面量, 每个字段是对象的一个成员, 值是那个成员的一层,
   ;; 不能带 prio (成员的优先级是整个对象的); 成员的一层再按成员自己的端口检查.
   (define (object-check! k layer e)
     (syntax-parse e
@@ -279,7 +279,7 @@
                    (raise-syntax-error 'put "层的 prio 要是非负整数" v))]
          [(sig) (sig-check! k layer v)]
          [(outside)
-          ;; 相对声明 (docs/LAYERS.md 2.6): 标记的列表; 写成字面量时每一项都要是字符串
+          ;; 相对声明 (docs/extensions/LAYERS.md 2.6): 标记的列表; 写成字面量时每一项都要是字符串
           (syntax-parse v
             #:datum-literals (list)
             [(list t ...)
@@ -290,7 +290,7 @@
             [_ (when lit? (raise-syntax-error 'put (format "层目标 ~a 的 ~a 要写成 (list ...)" (syntax-e k) (syntax-e f)) v))])]
          [else (void)]))]))
 
-;; 层的 sig (接口要求, research/layers-advice.md 课题 A): 写成 record 字面量时, 目标要声明了 sig, 且字面量字段与之相同.
+;; 层的 sig (接口要求, docs/research/layers-advice.md 课题 A): 写成 record 字面量时, 目标要声明了 sig, 且字面量字段与之相同.
 ;; 不是字面量的由运行时查 (runtime/layers.js 的 checkSig).
 (define-for-syntax (sig-check! k layer v)
   (define tsig (hash-ref layer 'sig #f))

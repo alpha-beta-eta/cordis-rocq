@@ -1,4 +1,4 @@
-(** * Recovery exactness through causal consistency (research/reversibility.md topic 1, step 4)
+(** * Recovery exactness through causal consistency (docs/research/reversibility.md topic 1, step 4)
 
     [Reversible.v] states causal consistency for a labelled transition
     system with independence ([rews_cofinal]) and instantiates it on one

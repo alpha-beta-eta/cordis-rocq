@@ -1,5 +1,5 @@
 (** * Contribution keys under the recovery and confluence theorems
-      (docs/CONTRIB.md, stage E6b)
+      (docs/extensions/CONTRIB.md, stage E6b)
 
     - Confluent tier: contribution keys meet [ConfHyps] for the relation
       [contrib_meet], which allows any two contributions and any two reads

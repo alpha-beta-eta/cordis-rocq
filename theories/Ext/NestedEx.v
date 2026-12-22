@@ -1,4 +1,4 @@
-(** * A nested group, concretely (docs/EXTENSIONS.md, section 2.6)
+(** * A nested group, concretely (docs/extensions/EXTENSIONS.md, section 2.6)
 
     An instance of [Ext/Nested.v] in which every hypothesis of its
     end-to-end theorems holds, and an execution that uses

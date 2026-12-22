@@ -1,5 +1,5 @@
 "use strict";
-// layers.js — 分层的所有者(docs/LAYERS.md,stage L2;演算一侧是 theories/Services/Layer.v)。
+// layers.js — 分层的所有者(docs/extensions/LAYERS.md,stage L2;演算一侧是 theories/Services/Layer.v)。
 //
 // 覆盖式的写法是"读旧值、写新值、撤销时写回旧值",两个插件交错撤销就写错(Layer.v 的 layer_vs_store)。
 // 这里谁也不直接写目标:插件往目标加一层,目标的实际值由唯一的所有者从当前全部层推导出来,写到真实对象上;
@@ -225,7 +225,7 @@ function shapesOf(kind) {
   return [sh("observe"), sh("args"), sh("claim", "run"), sh("result"), sh("around")];
 }
 
-// 值层的增量推导(research/retractable-folds.md 课题 1):eff_val 是"取最高优先级、按值去重"的折叠,维护
+// 值层的增量推导(docs/research/retractable-folds.md 课题 1):eff_val 是"取最高优先级、按值去重"的折叠,维护
 // 优先级 -> (规范序列化 -> 要这个值的层,按加入的次序) 两级映射与当前最高优先级,增删一层只动它那一格,不扫全部层。
 // 实际值:最高那一格里恰好一个值就是它(代表取那一格里最早加入的层的 set,与 effVal 在 [...layers] 上取的相同),
 // 没有层或多于一个值就是 base。冲突各方只在 state() 时从最高那一格按全序排出来。结果与 effVal 逐项相同(测试核对)。

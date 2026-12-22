@@ -1,6 +1,6 @@
 (** * Reluctant optional references break confluence (research topic 5, second half)
 
-    research/components-dsu.md C1, step 3. OSGi Declarative Services binds
+    docs/research/components-dsu.md C1, step 3. OSGi Declarative Services binds
     an optional reference [0..1] under one of two policy options. The
     default, reluctant, does not reactivate a component when a service for
     an unbound optional reference appears later; greedy does. Extension 1

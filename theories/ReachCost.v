@@ -1,4 +1,4 @@
-(** * A numeric bound on the length of a run, paid by the reach (docs/LOCALITY.md, L3)
+(** * A numeric bound on the length of a run, paid by the reach (docs/properties/LOCALITY.md, L3)
 
     [ReachState.measure_frame] gives L3 in measure form: outside the
     reach the termination measure [Termination.Phi] is frozen, and every

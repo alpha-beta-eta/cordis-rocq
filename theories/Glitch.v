@@ -1,4 +1,4 @@
-(** * Glitch freedom (P2 of docs/PROPERTIES.md)
+(** * Glitch freedom (P2 of docs/properties/PROPERTIES.md)
 
     A glitch, in the FRP sense, is a computation that sees a new [a] with
     an old [b]. Here versions are pids, and a fiber's upstream closure is

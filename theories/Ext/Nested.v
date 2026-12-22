@@ -1,4 +1,4 @@
-(** * A group whose members are its spawned children (docs/EXTENSIONS.md, section 2.6)
+(** * A group whose members are its spawned children (docs/extensions/EXTENSIONS.md, section 2.6)
 
     The strict nested reading of a group: the members are spawned
     children of the group's fiber, and the group's keyed diff removes a
@@ -61,7 +61,7 @@
     orders); reconciling a group with an ancestor that is not an Active
     group (for instance a group spawned by an ordinary component, whose
     body cannot change); moving a live fiber from one group to another
-    (cordis#370): see docs/EXTENSIONS.md, section 2.6. *)
+    (cordis#370): see docs/extensions/EXTENSIONS.md, section 2.6. *)
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.

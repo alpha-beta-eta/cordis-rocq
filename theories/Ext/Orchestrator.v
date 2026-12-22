@@ -1,4 +1,4 @@
-(** * Extension 2: orchestrator obligations (docs/EXTENSIONS.md, section 2)
+(** * Extension 2: orchestrator obligations (docs/extensions/EXTENSIONS.md, section 2)
 
     Plugin markets, self-updaters and bundles install, remove and restart
     other plugins. What they install outlives them (it is written to

@@ -7,7 +7,7 @@
     one of its own keys before providing it ([EUnresolved]). This file
     replaces the three by one syntactic judgement on programs, checked
     per component, and proves what the check buys
-    (research/session-types.md topic B, research/effects-coeffects.md
+    (docs/research/session-types.md topic B, docs/research/effects-coeffects.md
     topic A):
 
     - [ProvOK d p S P]: [S] lists the keys already provided; an operation

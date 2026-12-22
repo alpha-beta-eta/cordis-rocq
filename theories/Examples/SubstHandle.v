@@ -1,4 +1,4 @@
-(** * Substitutability with a private representation (docs/PROPERTIES.md, P1)
+(** * Substitutability with a private representation (docs/properties/PROPERTIES.md, P1)
 
     A toy service of handles: [Alloc d] draws the handle [d + t] from the
     token [t] and records it, [Free h] drops [h]. A plugin keeps a private

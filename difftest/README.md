@@ -2,7 +2,7 @@
 
 在真实的 Cordis 上运行由同一份规格生成的插件，记下每个生命周期事件，再把事件序列在
 `theories/Calculus.v` 的 `step` 上重放：每个事件都必须是演算允许的一步，走完之后演算的状态必须与
-Cordis 的快照一致。这是 [DESIGN.md](../docs/DESIGN.md) D6"精化"的第一步：在证明精化之前，先用测试找出
+Cordis 的快照一致。这是 [DESIGN.md](../docs/calculus/DESIGN.md) D6"精化"的第一步：在证明精化之前，先用测试找出
 模型与实现对不上的地方，每一处都给出能重放的最短见证。
 
 它检查的方向是**实现 ⊆ 演算**：观察到的每个 Cordis 执行，都应当是演算的某个执行。反方向（演算能走的
@@ -183,7 +183,7 @@ UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
 
 ## 受控的完成时机（T2，2026-12-08）
 
-[research/verification.md](../research/verification.md) 的 T2：服务操作何时完成由测试决定，而不是一律同步完成。
+[docs/research/verification.md](../docs/research/verification.md) 的 T2：服务操作何时完成由测试决定，而不是一律同步完成。
 `DIFFTEST_SCHED=ctl sh run.sh 3`（fn 与 gen 写法；edsl 写法的适配层有自己串行的撤销栈，不在此列）。
 
 - **服务。** 登记表的 `register` 返回 promise，登记（以及名字已占用时的拒绝）在放行时才生效；返回的 disposer 也返回
@@ -528,7 +528,7 @@ unstratified；不带守卫的原对拍照旧全部一致。变异检查：秩�
 sh layers/run.sh 20000 1      # 随机运行次数, 种子
 ```
 
-分层的所有者（docs/LAYERS.md 第 3 节，stage L3）不在演算里，它的正确性是一个不变式：没有漂移时，任何时刻真实对象等于存活层的
+分层的所有者（docs/extensions/LAYERS.md 第 3 节，stage L3）不在演算里，它的正确性是一个不变式：没有漂移时，任何时刻真实对象等于存活层的
 `eff`。这里在随机调度下逐步检查它。`ExtractLayer.v` 的实例：标记、目标是自然数（knob 是 0，greet 是 1），层的值是
 `(prio, seq, v)`，`v` 是值层设的值或包装层的标签；全序是 `prio_le` 加（标记、seq、目标、v）决胜，即 layers.js 在一个目标上的
 次序；包装层的效应是把标签压进列表，所以以 `[]` 为 base 的 `eff_wrap` 是从外到内的标签。抽取到 `layers/layercalc.ml`

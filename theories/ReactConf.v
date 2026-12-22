@@ -1,4 +1,4 @@
-(** * Confluence with runtime reactions (docs/REACT-CONFLUENCE.md, Theorem A)
+(** * Confluence with runtime reactions (docs/properties/REACT-CONFLUENCE.md, Theorem A)
 
     The core's confluence theorems exclude [O-React]: the episode invariant
     ([Episode.EPInv]) reads an Active accumulator as a startup trace run to
@@ -26,7 +26,7 @@
 
     Out of scope: disposing a reaction child on its own ([O-Dispose] of a
     non-root breaks [SLInv]). Which reactions survive one execution is
-    [ReactSurv.react_survival] (docs/REACT-CONFLUENCE.md, Theorem B). *)
+    [ReactSurv.react_survival] (docs/properties/REACT-CONFLUENCE.md, Theorem B). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering

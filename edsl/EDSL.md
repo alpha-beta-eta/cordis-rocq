@@ -278,7 +278,7 @@ Rocq 证的是演算,生成的 JS 在真实 Cordis 上的行为与演算之间�
 EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行的对拍也已经做了(`DIFFTEST_STYLE=edsl`):
 除了宿主层的差异 c,与演算全部一致,差异 e 消失。
 
-`rt.js` 与抽取的 `step` 的对拍也已经做了(`difftest/rt/`,2026-11-29,research/README.md 课题 6):同一组用例
+`rt.js` 与抽取的 `step` 的对拍也已经做了(`difftest/rt/`,2026-11-29,docs/research/README.md 课题 6):同一组用例
 在 `rt.js` 上运行,每走一步就在演算上走对应的标签并比较状态,粒度比落定细。服务实例是贡献多重集
 (`Services/Listeners.v`)。结果与发现的 bug 见 difftest/README.md "rt.js 对拍"。
 
@@ -1452,7 +1452,7 @@ edsl-pet  inject webServer agentDefaultModel credentials llm commands connection
 
 lint 只看得到写在载荷里的 `require`(10.15 "是近似"):npm 包里面、运行时才发生的 `require` 都看不到。`edsl/runtime/gate.js`
 在 Node 的模块解析上装一个同步钩子(`module.registerHooks` 的 `resolve`),导入者是载荷时按它的角色拒绝 `effect-module` 禁止的
-内建模块。这是 research/isolation.md 课题 1 的做法,那里比较过的其余机制(SES、Worker 加权限模型等)都没有做。
+内建模块。这是 docs/research/isolation.md 课题 1 的做法,那里比较过的其余机制(SES、Worker 加权限模型等)都没有做。
 
 **查什么。** 表与 lint 是同一张(`runtime/roles.js`,lint.js 与闸门都从这里取):
 
@@ -1527,7 +1527,7 @@ Rocq 一侧的判断就成立。`ProvOK` 带来的结论(`provok_total`、`check
 
 ### 10.24 SES:lockdown 与 Compartment 里的闭包载荷(2026-12-01)
 
-research/isolation.md 课题 2。`test/ses/trial.sh` 对 check.sh 的 29 条运行时测试(rt.js 14 条、真实的 Cordis 12 条,以及 whale、
+docs/research/isolation.md 课题 2。`test/ses/trial.sh` 对 check.sh 的 29 条运行时测试(rt.js 14 条、真实的 Cordis 12 条,以及 whale、
 wmcp、pet 三个改写)各跑三遍,装 ses 1.15.0:
 
 | 运行方式 | 结果 |
@@ -1904,7 +1904,7 @@ spawn 这个平台上没有的插件、kSub、导出名多个提供者与并列�
 
 ### 10.31 SES:harden 交出的参数,npm 包按策略(2026-12-04)
 
-10.24 没有做的两步(research/isolation.md 课题 2 第 3、5 步)。
+10.24 没有做的两步(docs/research/isolation.md 课题 2 第 3、5 步)。
 
 **harden 交给闭包载荷构造的参数。** 参数来自程序:字面量、F 里的值、事件载荷、原语的资源。`EDSL_SES=1` 时 rt.js
 把它们 harden 之后再交出,于是一个载荷改不了别的载荷也拿到的对象,包括函数对象上的属性。范围是运行时自己的对象图:
@@ -2987,7 +2987,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 4. ~~**可选依赖的重载语义**:可选提供者出现时是否一定重载依赖者?不重载则合流取决于时机。~~
    已定为出现与消失都重载(EXTENSIONS.md 1.2);"出现时不重载"的写法不建模,运行期才读的服务放进反应。
 5. **载荷隔离的强度**:只靠 lint,还是在运行时用 `vm`/Realm 之类加一层隔离?(lint 已有,10.15;运行时的模块闸门已有,10.22,
-   只管 `effect-module` 一条,可选;research/isolation.md 的结论是不用 `vm`、ShadowRealm 与进程级权限模型。SES 的试验见 10.24:
+   只管 `effect-module` 一条,可选;docs/research/isolation.md 的结论是不用 `vm`、ShadowRealm 与进程级权限模型。SES 的试验见 10.24:
    lockdown 与 rt.js、真实的 Cordis、三个改写的 dsh 插件共存;闭包载荷可以选择在 Compartment 里加载。dsh 宿主与非 EDSL 插件
    不改代码就不能接受整个 realm 冻结,见 10.54:loader 里的 `with` 要 `unsafe-eval`,`Object.prototype.constructor` 上
    依赖的 override mistake 与宿主 `dsh-tools` 的判断要求相反。)

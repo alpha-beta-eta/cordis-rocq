@@ -1,4 +1,4 @@
-(** * No state to migrate (research/components-dsu.md C2, step 1)
+(** * No state to migrate (docs/research/components-dsu.md C2, step 1)
 
     DSU migrates state from an old version to a new one. In the core
     calculus there is nothing to migrate: when an Unloading provider

@@ -1,4 +1,4 @@
-(** * A group that reconciles its members (docs/EXTENSIONS.md, section 2.6)
+(** * A group that reconciles its members (docs/extensions/EXTENSIONS.md, section 2.6)
 
     The flat reading of a group: its members are roots, inserted and
     disposed through the record, and the group is an emitting fiber

@@ -76,7 +76,7 @@ let pluginConfig : ([> `PluginConfig ], read_cap) Port.t = Port.v ~host "pluginC
 let liveConfig : ([> `LiveConfig ], read_cap) Port.t = Port.v ~host "liveConfig"
 let entryId : ([> `EntryId ], read_cap) Port.t = Port.v ~host "entryId"
 
-(* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
+(* 层目标 (docs/extensions/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
 
 (* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert、commands、skills、events、settings 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
