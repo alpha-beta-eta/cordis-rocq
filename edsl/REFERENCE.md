@@ -112,6 +112,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `(x <- read k)` | 读 `k` 的冻结部分 F，绑定到 `x` | `k` 要在 `#:inject`、`#:local` 或 `#:provide` 里；自己提供的键要先 `provide` 再读（分析）；端口要标了 `read` |
 | `(x <- read? k)` | 读可选依赖：在场时是它的 F，缺席时是"缺席"，用 `(present? x)` 区分 | `k` 要在 `#:optional` 里 |
 | `(x <- ext e)` | 向外部世界问请求 `e`，绑定回答 | 无 |
+| `(x <- observe e)` | 持续的外部读取：同 `ext`，世界通知回答变了时重新问，变了即重载这个组件（edsl/EDSL.md 10.58） | 无 |
 | `(x <- entry)` | 所在作用域实例的条目（冻结） | 只能写在 `each` 与 `on #:scope` 的体里 |
 | `(x <- data)` | 根这一段生命的持久数据 | 插件要有 `#:data` |
 
@@ -126,8 +127,12 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | 请求 | 回答 |
 |---|---|
 | `(record [kind "file"] [path p] [as "text"/"json"])` | 文件的内容（UTF-8 文本，或解析后的 JSON）。`p` 是绝对路径或以 `~/` 开头；不存在答 `null`；相对路径、超过 1 MiB、不是普通文件、JSON 解析失败都拒绝 |
-| `(record [kind "setting"] [ns 条目] [field "a.b"])` | 宿主设置里配置条目 `ns` 当前的值（密钥已脱敏），`field` 取其中一项；条目或字段不在答 `null`。dsh 上配置一改（`loader/config-update`），读过设置的组件自动 `reconfigure` |
+| `(record [kind "setting"] [ns 条目] [field "a.b"])` | 宿主设置里配置条目 `ns` 当前的值（密钥已脱敏），`field` 取其中一项；条目或字段不在答 `null`。dsh 上用 `observe` 读时，配置一改就重新问 |
+| `(record [kind "tools"] [prefix p])` | 只在 dsh 上：当前登记的工具名（去重排序），给了 `prefix` 只要以它开头的。用 `observe` 读时随 `tools/change` 重新问 |
 | `(record [kind "display"])`、`(record [kind "env"] [name n])` | 只在 dsh 上：有没有图形显示；环境变量的值（没有答 `null`） |
+
+`observe` 的回答不要含自己的贡献：比如往 `tools` 登记工具的插件 `observe` 整张工具表，每次重载都改变回答，永不停。
+用 `prefix` 之类把自己排除在外。运行时不查这一点。
 
 ### 3.2 写与提供
 
@@ -390,7 +395,8 @@ const id = m.install(P.hello);
 m.settle();
 ```
 
-构造选项：`world`（外部世界，回答可以是 promise，`undefined` 或抛错是拒绝）；`schedule`（`"patient"` 默认，L4 与 Fresh 成立；
+构造选项：`world`（外部世界，回答可以是 promise，`undefined` 或抛错是拒绝；可以带 `world.watch(组件名, 请求, notify)`，
+给 `observe` 订阅，交回取消订阅的函数）；`schedule`（`"patient"` 默认，L4 与 Fresh 成立；
 `"eager"` 只作对照）；`keys`（`"scoped"` 默认；`"core"` 关掉键卫生，给对拍用）；`voidOnLeave`、`providersFirst`（默认开，关掉只为对照）。
 
 | 方法 | 作用 |

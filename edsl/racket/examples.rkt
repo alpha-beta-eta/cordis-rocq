@@ -100,6 +100,13 @@
   (p <- resource process "node" (list "-e" "process.stdin.resume()") (record [crash #t]))
   (put tools (record [name "backend"] [public #t] [prio 0] [exec (js "payload/pid.js" p)])))
 
+;; 持续的外部读取 (edsl/EDSL.md 10.58): 工具表里以 mcp__ 开头的名字, 表一变就重新问, 变了即重载, 工具交出的列表随之更新.
+;; 前缀把自己登记的 lister 排除在外: 回答若含自己的贡献, 每次重载都会改变回答, 永不停.
+(define-plugin lister
+  #:inject (tools)
+  (ts <- observe (record [kind "tools"] [prefix "mcp__"]))
+  (put tools (record [name "lister"] [public #t] [prio 0] [exec (js "payload/echo.js" ts)])))
+
 ;; 出站连接带重连策略 (10.56): 断开后按 50, 100, 200 毫秒重试三次, 都连不上才算最终关闭, 那时 relink 失败.
 (define-plugin relink
   #:inject (tools)

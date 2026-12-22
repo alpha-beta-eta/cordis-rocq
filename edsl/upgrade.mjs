@@ -31,7 +31,7 @@ const clip = (t, n = 100) => (t.length > n ? t.slice(0, n) + ' …' : t)
 const uniq = (xs) => [...new Set(xs)].sort()
 
 // 绑定变量的位置: 这一项是变量, 它的作用域是同一个节点里其后的各项
-const BINDER = { read: 2, 'read?': 2, ext: 2, entry: 1, data: 1, resource: 3, on: 2, each: 1 }
+const BINDER = { read: 2, 'read?': 2, ext: 2, observe: 2, entry: 1, data: 1, resource: 3, on: 2, each: 1 }
 // 程序节点 -> 续延的位置 (跳过私有步时用)
 const CONT = { put: 3, read: 3 }
 
@@ -78,7 +78,7 @@ function related(a, b, env, ctx, prov) {
         const pv2 = h === 'provide' ? new Set([...pv, x[1].str]) : pv
         return step(x[3], y[3], e, pv2)
       }
-      if (h === 'read' || h === 'read?' || h === 'ext' || h === 'resource' || h === 'entry' || h === 'data') {
+      if (h === 'read' || h === 'read?' || h === 'ext' || h === 'observe' || h === 'resource' || h === 'entry' || h === 'data') {
         const bi = BINDER[h]
         for (let i = 1; i < bi; i++) if (!same(x[i], y[i], e, null)) return false
         const e2 = new Map(e); e2.set(x[bi], y[bi])
@@ -116,7 +116,7 @@ function firstDiff(a, b, env = new Map()) {
   for (let i = 1; i < a.length; i++) {
     if (i === bi) { e = new Map(e); e.set(a[i], b[i]); continue }
     if (same(a[i], b[i], e, null)) continue
-    const sub = a[i], isProg = Array.isArray(sub) && /^(done|fail|read\??|ext|entry|data|update-data|put|provide|emit|spawn|resource|if|seq|on|each)$/.test(sub[0])
+    const sub = a[i], isProg = Array.isArray(sub) && /^(done|fail|read\??|ext|observe|entry|data|update-data|put|provide|emit|spawn|resource|if|seq|on|each)$/.test(sub[0])
     return isProg ? firstDiff(sub, b[i], e) : `${what}: ${clip(show(sub))} 变成 ${clip(show(b[i]))}`
   }
   return `${what} 变了`

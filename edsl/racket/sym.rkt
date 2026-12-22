@@ -14,7 +14,8 @@
 
 ;;; ------------------------------------------------------------------
 ;;; 签名
-;; ext: 外部读取 (errors/Async.v 的 EExt), 请求是值, 续延收到回答
+;; ext: 外部读取 (errors/Async.v 的 EExt), 请求是值, 续延收到回答. 第三个参数 w 为真时是持续的外部读取 observe
+;; (edsl/EDSL.md 10.58): 同一个读取, 另外让世界在回答变了时通知运行时, 运行时重新问、回答变了即重载 (Reconfigure.v)
 ;; entry: 带作用域的子 fiber (each 的成员、on #:scope 的反应) 读自己实例条目的冻结值 (edsl/EDSL.md 10.49);
 ;; 条目键 s#i 是子 fiber 的依赖, 所以它总在场, 这一读就是 Ext/Each.v 里成员对条目键的 Read
 ;; emit: 发出事件 (edsl/EDSL.md 第 18 节). 不对应 Prog 的构造子: 运行时在这一刻替环境给出 Events.v 的 emit_labels
@@ -79,7 +80,7 @@
        (λ (m) (λ (g) `(fail ,m)))
        (λ (k κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(read ,k ,x ,b))))
        (λ (k κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(read? ,k ,x ,b))))
-       (λ (e κ) (λ (g) (let ([ev (e g)]) (let-values ([(x b) (bind-var g κ)]) `(ext ,ev ,x ,b)))))
+       (λ (e κ [w #f]) (λ (g) (let ([ev (e g)]) (let-values ([(x b) (bind-var g κ)]) `(,(if w 'observe 'ext) ,ev ,x ,b)))))
        (λ (k e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(put ,k ,e ,p))))
        (λ (k e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(provide ,k ,e ,p))))
        (λ (c p) (λ (g) `(spawn ,(plugin-name c) ,(p g))))
@@ -180,9 +181,9 @@
                   (define x (fresh-var! g))
                   (cons (ln ind (format "const ~a = yield I.readOpt(~a);" x (json-str k)))
                         ((κ (λ (g) x)) g ind d))))
-       (λ (e κ) (λ (g ind d)
+       (λ (e κ [w #f]) (λ (g ind d)
                   (define x (fresh-var! g))
-                  (cons (ln ind (format "const ~a = yield I.ext(~a);" x (e g)))
+                  (cons (ln ind (format "const ~a = yield I.~a(~a);" x (if w "observe" "ext") (e g)))
                         ((κ (λ (g) x)) g ind d))))
        (λ (k e p) (λ (g ind d)
                     (define s (ln ind (format "yield I.put(~a, ~a);" (json-str k) (e g))))
@@ -333,7 +334,7 @@
        ;; 可以 put 到可选键 k (演算的可选依赖: 在场的可选键进入视图, 程序可以对它操作, Ext/Optional.v)
        (λ (k κ) (prefix `(read? ,k) (κ `(opt ,k))))
        ;; 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 (Async.unfold 把拒绝读成 PFail)
-       (λ (e κ) (append (prefix '(ext) (κ 'sym)) (list (list '(ext) 'fail))))
+       (λ (e κ [w #f]) (let ([ev (if w '(observe) '(ext))]) (append (prefix ev (κ 'sym)) (list (list ev 'fail)))))
        (λ (k e p) (prefix `(put ,k ,e) p))
        (λ (k e p) (prefix `(provide ,k) p))
        (λ (c p) (prefix `(spawn ,(plugin-name c)) p))

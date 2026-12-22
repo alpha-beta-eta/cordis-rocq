@@ -77,6 +77,7 @@ module Ast = struct
   let read k kont g = let x, b = bind g kont in L [ A "read"; S (Key.name k); A x; b ]
   let read_opt k kont g = let x, b = bind g kont in L [ A "read?"; S (Key.name k); A x; b ]
   let ext e kont g = let e = e g in let x, b = bind g kont in L [ A "ext"; e; A x; b ]
+  let observe e kont g = let e = e g in let x, b = bind g kont in L [ A "observe"; e; A x; b ]
   let put k e p g = let e = e g in let p = p g in L [ A "put"; S (Key.name k); e; p ]
   let provide k e p g = let e = e g in let p = p g in L [ A "provide"; S (Key.name k); e; p ]
   let spawn c p g = L [ A "spawn"; S c.name; p g ]
@@ -172,9 +173,11 @@ module Js = struct
     :: kont (fun _ -> x) g ind d
   let read k = read_gen "read" (Key.name k)
   let read_opt k = read_gen "readOpt" (Key.name k)
-  let ext e kont g ind d =
+  let ext_gen op e kont g ind d =
     let x = fresh_var g in
-    ln ind (Printf.sprintf "const %s = yield I.ext(%s);" x (e g)) :: kont (fun _ -> x) g ind d
+    ln ind (Printf.sprintf "const %s = yield I.%s(%s);" x op (e g)) :: kont (fun _ -> x) g ind d
+  let ext e = ext_gen "ext" e
+  let observe e = ext_gen "observe" e
   let put k e p g ind d =
     let s = ln ind (Printf.sprintf "yield I.put(%s, %s);" (json_str (Key.name k)) (e g)) in
     s :: p g ind d
@@ -333,6 +336,7 @@ module Ana = struct
   let read_opt k kont = prefix (ReadOpt (Key.name k)) (kont (Aopt (Key.name k)))
   (* 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 *)
   let ext _ kont = prefix Ext (kont Aother) @ [ ([ Ext ], false) ]
+  let observe = ext (* 分析里与 ext 相同: 回答取符号值, 另加拒绝即失败的路径 *)
   let put k e p = prefix (Put (Key.name k, e)) p
   let provide k _ p = prefix (Provide (Key.name k)) p
   let spawn (c : plugin) p = prefix (Spawn c.name) p

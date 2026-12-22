@@ -53,6 +53,7 @@ const KINDS = [
   [/^const x\d+ = yield I\.entry\(\)/, /^\([a-z0-9-]+ <- entry\)/],
   [/^const x\d+ = yield I\.data\(\)/, /^\([a-z0-9-]+ <- data\)/],
   [/^const x\d+ = yield I\.ext\(/, /^\([a-z0-9-]+ <- ext /],
+  [/^const x\d+ = yield I\.observe\(/, /^\([a-z0-9-]+ <- observe /],
   [/^const x\d+ = yield I\.resource\(/, /^\(([a-z0-9-]+ <- )?resource /],
   [/^if \(/, /^\((when|if) /],
   [/^L\d+: \{$/, /^\((when|if|platform-case) /],

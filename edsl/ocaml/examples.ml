@@ -112,6 +112,13 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "backend"); ("public", bool true); ("prio", int 0); ("exec", js "payload/pid.js" [ p ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
+  (* 持续的外部读取 (edsl/EDSL.md 10.58, 与 examples.rkt 相同) *)
+  let lister =
+    plugin ~name:"lister" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (observe (record [ ("kind", str "tools"); ("prefix", str "mcp__") ]) (fun ts ->
+           put tools (record [ ("name", str "lister"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ ts ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
   let relink =
     plugin ~name:"relink" ~inject:[ tools ] ~optional:[] ~provide:[]
       (connect (str "ws://127.0.0.1:18644/edsl")
@@ -174,5 +181,5 @@ module Make (S : Sym.S) = struct
       (spawn counter_view (on "count/bump" (fun ev -> update_data [ ("count", field ev "n") ] done_) done_)
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; echo; backend; relink; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; echo; backend; lister; relink; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter ]
 end

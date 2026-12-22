@@ -1,7 +1,7 @@
 "use strict";
-// 用法: node test/world.js
+// 用法: node test/world.js out/racket/examples.js
 // 外部世界里的读文件与读设置 (runtime/world.js, edsl/EDSL.md 10.57) 在 runtime/rt.js 上: 世界由 world.answer 拼成, settings 是桩.
-// 程序是手写的 (请求是数据, 两个前端照常生成, 不需要新的语言构造).
+// 程序多是手写的 (请求是数据). 持续的外部读取 observe (10.58): 生成的 lister 插件, 世界带 watch.
 
 const fs = require("fs");
 const os = require("os");
@@ -117,6 +117,51 @@ check("setting 改了: reconfigure 只重载回答变了的组件; 没有 settin
 check("不认识的 kind 交回 undefined (拒绝)", () => {
   assert.strictEqual(world.answer({ kind: "clock" }), undefined);
   assert.strictEqual(world.answer(null), undefined);
+});
+
+// ---------------------------------------------------------------- observe (10.58)
+const P = require(path.resolve(process.argv[2]));
+// 带 watch 的世界: 工具表是外部状态, 改了就通知订阅者
+const table = ["mcp__a", "other"];
+const subs = new Set();
+const live = (_, req) => req.kind === "tools" ? table.filter((n) => n.startsWith(req.prefix ?? "")).sort() : world.answer(req, { settings });
+live.watch = (_, req, notify) => { if (req.kind !== "tools") return undefined; subs.add(notify); return () => subs.delete(notify); };
+const change = (f) => { f(table); for (const n of [...subs]) n(); };
+
+check("observe: 回答变了即重载 (只这个组件), 变了的回答交给载荷; 没变的通知不重载", () => {
+  const w = new Manager({ world: live });
+  w.install(P.tools_host);
+  const id = w.install(P.lister);
+  w.settle();
+  const exec = () => w.contributions("tools").find((c) => c.name === "lister").exec("x");
+  assert.strictEqual(exec(), "mcp__a x");
+  assert.strictEqual(subs.size, 1);
+  change((t) => t.push("other2"));           // 前缀之外: 回答没变
+  w.settle();
+  assert.deepStrictEqual(w.observed, []);
+  change((t) => t.push("mcp__b"));
+  assert.deepStrictEqual(w.observed, ["lister"]);
+  w.settle();
+  assert.strictEqual(exec(), "mcp__a,mcp__b x");
+  assert.strictEqual(subs.size, 1, "旧的订阅随回答被忘掉而取消, 重载时订阅新的");
+  w.dispose(id);
+  w.settle();
+  w.forgetWorld("lister");
+  assert.strictEqual(subs.size, 0);
+});
+
+check("ext 读同一个请求不订阅, 不随世界变化重载; 世界没有 watch 时 observe 与 ext 相同", () => {
+  const w = new Manager({ world: live });
+  w.install(host);
+  w.install(reader("once", { kind: "tools" }));
+  w.settle();
+  assert.strictEqual(subs.size, 0);
+  const plain = new Manager({ world: (_, req) => req.kind === "tools" ? [...table] : undefined });
+  plain.install(host);
+  const id = plain.install({ name: "o", inject: ["tools"], optional: [], provide: [],
+    *body() { const v = yield I.observe({ kind: "tools" }); yield I.put("tools", { name: "o", v }); } });
+  plain.settle();
+  assert.strictEqual(plain.fibers.get(id).phase, "active");
 });
 
 fs.rmSync(dir, { recursive: true });

@@ -226,6 +226,20 @@ const backend = {
   },
 };
 
+const lister = {
+  name: "lister",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.observe({"kind": "tools", "prefix": "mcp__"});
+    yield I.put("tools", {"name": "lister", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", [x1])});
+    return;
+  },
+};
+
 const relink = {
   name: "relink",
   inject: ["tools"],
@@ -378,4 +392,4 @@ const counter = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, echo, backend, relink, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, echo, backend, lister, relink, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter };

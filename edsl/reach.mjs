@@ -30,7 +30,7 @@ function shape(body) {
     if (!Array.isArray(p)) return
     switch (p[0]) {
       case 'done': case 'fail': return
-      case 'read': case 'read?': case 'ext': return walk(p[3])
+      case 'read': case 'read?': case 'ext': case 'observe': return walk(p[3])
       case 'entry': case 'data': case 'update-data': return walk(p[2])
       case 'put': case 'provide': case 'emit': return walk(p[3])
       case 'spawn': out.spawns.push(p[1].str); return walk(p[2])

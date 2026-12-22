@@ -92,7 +92,7 @@
 //              其次会话头的 agentPreset。这两个服务是宿主的基础设施 (同 list 用的 agents),不算程序的依赖;不在即跳过。
 //              会话的 session/event (如 agent-preset/selected) 报告条目可能变了,适配层重新取,变了即重挂子 fiber。
 
-const { definePort, defineScope, useWorld, reconfigure } = require("./cordis.js");
+const { definePort, defineScope, useWorld } = require("./cordis.js");
 const { defineTargets } = require("./layers.js");
 const dns = require("dns");
 const table = require("../hosts/dsh.json");
@@ -298,41 +298,39 @@ for (const [name, meta] of Object.entries(table.scopes)) {
   defineScope("dsh", name, { ...scopeLife[name], ports });
 }
 
-// dsh 的世界 (外部读取的回答, edsl/EDSL.md 10.20、10.21、10.57): 显示环境、环境变量, 以及 world.js 的读文件与读设置.
-// 读设置要 settings 服务, 从提问的 fiber 的 ctx 取 (适配层把 ctx 作为第三个参数交来); 宿主的配置一有变动 (loader 的
-// loader/config-update, 每次条目的配置改动落到树上时发出), 就对读过设置的组件 reconfigure: 回答变了的才重载 (10.35).
-// 监听挂在提问的 fiber 上, 随它卸载摘下; 同一个 fiber 只挂一次.
+// dsh 的世界 (外部读取的回答, edsl/EDSL.md 10.20、10.21、10.57、10.58): 显示环境、环境变量, world.js 的读文件与读设置, 以及工具表.
+//   { kind: "tools", prefix? }  当前登记的工具名 (tools.getAll() 的 name, 去重排序), 给了 prefix 只要以它开头的
+// 读设置与工具表要宿主的服务, 从提问的 fiber 的 ctx 取 (适配层把 ctx 作为第三个参数交来).
+// watch 给 observe 用 (持续的外部读取, 10.58): setting 在 loader 发出 loader/config-update (条目的配置改动落到树上) 与任一 fiber
+// 的状态变化 (internal/status: 被改的条目重启之后, describe 才读得到新值) 时通知, tools 在 tools 服务发出 tools/change 时通知.
+// 通知只是"可能变了": 运行时重新问, 回答没变就不重载, 所以自己的重载引起的 internal/status 不会循环. 监听挂在提问的 fiber 上,
+// 随它卸载摘下, 也随取消订阅摘下. 别的请求不通知.
 const world = require("./world.js");
-const settingReaders = new Set();
-const watched = new WeakSet();
-let pending = false;
-function watchSettings(component, ctx) {
-  settingReaders.add(component);
-  const fiber = ctx?.fiber;
-  if (!fiber || watched.has(fiber)) return;
-  watched.add(fiber);
-  try {
-    ctx.on("loader/config-update", () => {
-      if (pending) return;
-      pending = true;
-      // 配置在这次事件之后才落到 fiber 上 (effectiveConfig), 等它落定再重新问
-      setTimeout(() => { pending = false; reconfigure([...settingReaders]); }, 0);
-    });
-  } catch { watched.delete(fiber); } // fiber 已不在 (重新问时交来的是旧的 ctx): 等下次提问再挂
+function service(ctx, name) {
+  try { return ctx?.get(name) ?? null; } catch { return null; }
+}
+function toolNames(req, tools) {
+  for (const k of Object.keys(req)) if (k !== "kind" && k !== "prefix") throw new Error(`tools: unknown field ${k}`);
+  if (req.prefix !== undefined && typeof req.prefix !== "string") throw new Error("tools: prefix must be a string");
+  if (!tools || typeof tools.getAll !== "function") throw new Error("tools: the host has no tools service");
+  const names = new Set(tools.getAll().map((t) => t.name).filter((n) => typeof n === "string"));
+  return [...names].filter((n) => req.prefix === undefined || n.startsWith(req.prefix)).sort();
 }
 function dshWorld(component, req, ctx = null) {
   if (req === null || typeof req !== "object") return undefined;
   if (req.kind === "display")
     return process.platform !== "linux" || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
   if (req.kind === "env" && typeof req.name === "string") return process.env[req.name] ?? null;
-  if (req.kind === "setting") {
-    let settings = null;
-    try { settings = ctx?.get("settings") ?? null; } catch { settings = null; }
-    if (ctx) watchSettings(component, ctx);
-    return world.answer(req, { settings });
-  }
-  return world.answer(req);
+  if (req.kind === "tools") return toolNames(req, service(ctx, "tools"));
+  return world.answer(req, { settings: service(ctx, "settings") });
 }
+const WATCH = { setting: ["loader/config-update", "internal/status"], tools: ["tools/change"] };
+dshWorld.watch = (_component, req, notify, ctx) => {
+  const evs = req && WATCH[req.kind];
+  if (!evs || !ctx) return undefined;
+  const offs = evs.map((ev) => ctx.on(ev, () => notify()));
+  return () => { for (const off of offs) off(); };
+};
 useWorld(dshWorld);
 
 module.exports = { dshWorld };

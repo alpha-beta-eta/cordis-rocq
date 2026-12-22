@@ -98,6 +98,8 @@ module type S = sig
   val read_opt : 'o Key.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 外部读取 (errors/Async.v 的 EExt): 请求是值, 续延收到回答 *)
   val ext : value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 持续的外部读取 (edsl/EDSL.md 10.58, 同 Racket 版的 (x <- observe e)): 同 ext, 世界通知回答变了时重新问, 变了即重载 *)
+  val observe : value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val put : 'a Key.t -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val provide : 'p Key.t -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val spawn : plugin -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog

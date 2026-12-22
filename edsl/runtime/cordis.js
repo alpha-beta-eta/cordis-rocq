@@ -234,18 +234,45 @@ const PENDING = Symbol("edsl.pending");
 const EXT = Symbol("edsl.ext");
 const worldState = { world: null, answers: new Map() };
 function useWorld(world) {
+  for (const a of worldState.answers.values()) unwatch(a);
   const old = { ...worldState };
   worldState.world = world; worldState.answers = new Map();
   return () => { worldState.world = old.world; worldState.answers = old.answers; };
 }
 function forgetWorld(name) {
-  for (const k of [...worldState.answers.keys()]) if (k.startsWith(name + "\u0000")) worldState.answers.delete(k);
+  for (const [k, a] of [...worldState.answers]) if (k.startsWith(name + "\u0000")) { worldState.answers.delete(k); unwatch(a); }
 }
-function askWorld(name, req, ctx = null) {
+// 持续的外部读取 (rt.js 的 I.observe 与 Manager._watch, edsl/EDSL.md 10.58): 第一次问时经 world.watch(组件, 请求, notify, ctx) 订阅,
+// 通知到来时下一轮事件循环对这个组件 reconfigure (同一轮里的多次通知并成一次; 世界常在宿主的登记调用里同步通知, 那时再读
+// 宿主的表可能撞上重入). 回答被忘掉时取消订阅
+function unwatch(a) {
+  a.forgotten = true;
+  if (a.unwatch) { try { a.unwatch(); } catch { /* 只是多一次通知 */ } }
+}
+const notified = new Set();
+// 订阅挂在提问的 fiber 上 (dsh 的世界用 ctx.on), 随它卸载摘下, 而记住的回答活得更久: 提问的 fiber 换了就换新的 ctx 重新订阅
+function watchWorld(name, a, ctx = a.ctx ?? null) {
+  if (typeof worldState.world?.watch !== "function") return;
+  if (a.unwatch && a.watchFiber === (ctx?.fiber ?? null)) return;
+  if (a.unwatch) { try { a.unwatch(); } catch { /* 旧的订阅已随旧 fiber 摘下 */ } }
+  a.ctx = ctx; a.watchFiber = ctx?.fiber ?? null;
+  a.unwatch = () => {};
+  const notify = () => {
+    if (a.forgotten || notified.has(name)) return;
+    notified.add(name);
+    setImmediate(() => { notified.delete(name); reconfigure([name]); });
+  };
+  try {
+    const u = worldState.world.watch(name, structuredClone(a.req), notify, a.ctx ?? null);
+    if (typeof u === "function") a.unwatch = u;
+  } catch { /* 世界不肯订阅: 与 ext 相同 */ }
+}
+function askWorld(name, req, ctx = null, watch = false) {
   const key = name + "\u0000" + canon(req);
-  if (worldState.answers.has(key)) return worldState.answers.get(key);
+  if (worldState.answers.has(key)) { const a = worldState.answers.get(key); if (watch) watchWorld(name, a, ctx); return a; }
   const a = { req, ctx, settled: false, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
   worldState.answers.set(key, a);
+  if (watch && worldState.world) watchWorld(name, a, ctx);
   const settle = (v) => {
     if (v === undefined) a.why = "refused";
     else { try { a.value = freeze(structuredClone(v)); a.ok = true; } catch (e) { a.why = `answer is not data (${e.message})`; } }
@@ -692,7 +719,7 @@ function makeApply(plugin, present, kx) {
           case "ext": {
             if (!askers.has(plugin.name)) askers.set(plugin.name, new Map());
             askers.get(plugin.name).set(ctx.fiber, entryId(entry));
-            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(ins.req), ctx);
+            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(ins.req), ctx, ins.watch === true);
             if (!a.settled) return { [EXT]: a };
             if (!a.ok) throw kinded(new Error(`external: ${a.why}`), "external");
             return a.value;

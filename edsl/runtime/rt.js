@@ -52,6 +52,9 @@ const I = {
   resource: (mod, args) => ({ op: "resource", mod, args }),
   // 外部读取(errors/Async.v 的 EExt):向外部世界问请求 req,按回答继续;外部拒绝时加载失败(种类 external)
   ext: (req) => ({ op: "ext", req }),
+  // 持续的外部读取(edsl/EDSL.md 10.58):同 ext,另外让世界在回答变了时通知(world.watch),运行时随即对这个组件 reconfigure:
+  // 重新问,回答变了的才重载(errors/theories/Reconfigure.v)。世界不会通知的(没有 watch)就与 ext 相同
+  observe: (req) => ({ op: "ext", req, watch: true }),
   fail: (why) => ({ op: "fail", why }),
   // 载荷闭包:加载时不运行任何载荷代码(连 require 也不做),宿主第一次调用时才构造。
   // 所以加载过程中载荷的效应为零,外部世界影响不了控制流;对它做条件判断只能得到常量
@@ -1027,7 +1030,8 @@ function mulberry32(seed) {
 // keys: "core" 是原来的核心语义(键是全局名字,插入、spawn、provide 时检查冲突),只给与核心演算的逐步对拍用
 // (difftest/rt/)。两者在核心报冲突处分开(keys/theories/ScopedCons.v 的三处)。
 class Manager {
-  // world(组件名, 请求) -> 回答 | undefined(拒绝) | promise;抛错也是拒绝。见 ask。
+  // world(组件名, 请求) -> 回答 | undefined(拒绝) | promise;抛错也是拒绝。见 ask。world.watch(组件名, 请求, notify) 可选:
+  // observe 的请求第一次问时调用它订阅,回答可能变了时世界调 notify(),交回取消订阅的函数(见 _watch)。
   // schedule(edsl/EDSL.md 16):"patient" 只在没有别的生命周期步可走、也没有 fiber 在加载或卸载时才开始加载
   // (theories/ReachPatient.v 的 Patient),于是一批输入之后每个 fiber 至多开始一次(reach_L4_patient,含 spawn),
   // 开始与转为 Active 时上游都是当前的(GlitchFresh 的 fresh_begin_patient、fresh_done_patient);"eager" 是原来的
@@ -1043,6 +1047,7 @@ class Manager {
     if (schedule !== "patient" && schedule !== "eager") throw new Error(`unknown schedule ${schedule}`);
     this.patient = schedule === "patient";
     this.answers = new Map(); // 组件名、\0、请求的规范序列化 -> 回答
+    this.observed = []; // observe 的通知引起的重载(组件名),按发生的次序
     if (keys !== "scoped" && keys !== "core") throw new Error(`unknown keys mode ${keys}`);
     this.scoped = keys === "scoped";
     this.next = 0;
@@ -1500,9 +1505,9 @@ class Manager {
   // 外部世界(errors/Async.v):world c : E -> option R 是确定的输入,一次运行里同一个请求同一个回答。运行时按
   // (组件, 请求的规范序列化)记住回答,拒绝也记住,所以这一点按构造成立;重新读世界是编排者替换组件的事:
   // forgetWorld(组件名) 之后 restart。回答经结构化克隆后深冻结,程序只能交给对象语言的组合子(如 if 的条件)。
-  ask(name, req) {
+  ask(name, req, watch = false) {
     const key = `${name}\u0000${canon(req)}`;
-    if (this.answers.has(key)) return this.answers.get(key);
+    if (this.answers.has(key)) { const a = this.answers.get(key); if (watch) this._watch(name, a); return a; }
     const a = { settled: false, ok: false, value: undefined, why: undefined, done: null, req };
     this.answers.set(key, a);
     const settle = (v) => {
@@ -1512,11 +1517,22 @@ class Manager {
     };
     const refuse = (e) => { a.why = String(e?.message ?? e); a.settled = true; };
     if (!this.world) { refuse("no world"); return a; }
+    if (watch) this._watch(name, a);
     let r;
     try { r = this.world(name, req); } catch (e) { refuse(e); return a; }
     if (r !== null && typeof r === "object" && typeof r.then === "function") a.done = Promise.resolve(r).then(settle, refuse);
     else settle(r);
     return a;
+  }
+  // observe 的订阅:每个记住的回答至多订阅一次(先 ext 后 observe 的同一个请求这时补上),回答被忘掉(forgetWorld)时取消。
+  // 通知即 reconfigure([组件名]),记进 observed;之后照常 settle(宿主驱动)
+  _watch(name, a) {
+    if (a.unwatch || typeof this.world?.watch !== "function") return;
+    a.unwatch = () => {};
+    try {
+      const u = this.world.watch(name, structuredClone(a.req), () => { if (!a.forgotten) this.observed.push(...this.reconfigure([name])); });
+      if (typeof u === "function") a.unwatch = u;
+    } catch (_) { /* 世界不肯订阅:与 ext 相同 */ }
   }
   _answer(f, a) {
     if (!a.ok) return this._fail(f, `external: ${a.why}`, "external");
@@ -1524,7 +1540,12 @@ class Manager {
     return "ext answered";
   }
   forgetWorld(name) {
-    for (const k of [...this.answers.keys()]) if (k.startsWith(`${name}\u0000`)) this.answers.delete(k);
+    for (const [k, a] of [...this.answers]) {
+      if (!k.startsWith(`${name}\u0000`)) continue;
+      this.answers.delete(k);
+      a.forgotten = true;
+      if (a.unwatch) { try { a.unwatch(); } catch (_) { /* 取消订阅失败只是多一次通知 */ } }
+    }
   }
   // 运行期会改的配置(edsl/EDSL.md 10.35):配置是外部世界的一部分,改了配置就是换了世界。reconfigure 把记住的
   // 每个回答重新问一遍(names 给出时只问这些组件),回答变了的组件才 forgetWorld 并 restart 它的全部 fiber,其余
@@ -1692,7 +1713,7 @@ class Manager {
       case "ext": {
         let req;
         try { req = structuredClone(ins.req); } catch (e) { return this._fail(f, `ext: request is not data (${e.message})`, "program"); }
-        const a = this.ask(f.plugin.name, req);
+        const a = this.ask(f.plugin.name, req, ins.watch === true);
         if (!a.settled) { f.pending = { ext: a }; return "ext (pending)"; }
         return this._answer(f, a);
       }

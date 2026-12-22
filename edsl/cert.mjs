@@ -88,7 +88,7 @@ function scan(body) {
       case 'done': case 'fail': return
       case 'read': f.read.add(p[1].str); return walk(p[3])
       case 'read?': f.optional++; f.read.add(p[1].str); return walk(p[3])
-      case 'ext': f.ext++; walkVal(p[1]); return walk(p[3])
+      case 'ext': case 'observe': f.ext++; walkVal(p[1]); return walk(p[3])
       case 'entry': f.entry++; return walk(p[2])
       case 'data': f.data++; return walk(p[2])
       case 'update-data': f.write++; walkVal(p[1]); return walk(p[2])
@@ -116,7 +116,7 @@ function events(body) {
     if (!Array.isArray(p)) return
     switch (p[0]) {
       case 'done': case 'fail': return
-      case 'read': case 'read?': case 'ext': return walk(p[3], top)
+      case 'read': case 'read?': case 'ext': case 'observe': return walk(p[3], top)
       case 'entry': case 'data': case 'update-data': return walk(p[2], top)
       case 'put': case 'provide': return walk(p[3], top)
       case 'spawn': top.spawns.add(p[1].str); return walk(p[2], top)
@@ -186,7 +186,7 @@ function analysisLines(text) {
 const FEATURES = {
   optional: ['可选依赖', 'Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应'],
   private: ['键卫生', 'keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)'],
-  ext: ['外部读取', 'errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败'],
+  ext: ['外部读取 (含 observe)', 'errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败. observe 的变化是换世界, 之后的重载是 Reconfigure.v'],
   resource: ['资源', 'errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)'],
   react: ['反应 (on、each)', 'Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心'],
   emit: ['发出事件', 'EDSL.md 第 18 节: 运行时替环境给出一串 O-React (Events.v 的 emit_labels), 只投递给 Active, 离开 Active 即作废在途事件; 事件图无环查在 B; 引起的反应属于接收者, 发出者卸载不撤销它们'],

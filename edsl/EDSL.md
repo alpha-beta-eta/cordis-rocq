@@ -703,7 +703,7 @@ edsl-wmcp-web           inject wmcp webServer,optional tools connection   ['webS
 **这次改写说明了什么。**
 
 - 交集生命期在真实插件上可用,但限制的内容是状态相关的,语言只能把它包成资源。要把它也放进语言,需要
-  "随外部状态变化的贡献"(如以工具表为依赖,变化即重载反应子 fiber),还没有设计。
+  "随外部状态变化的贡献"(如以工具表为依赖,变化即重载反应子 fiber),~~还没有设计~~。已有持续的外部读取 `observe`(10.58)。
 - 业务状态在模块顶层的插件,`apply` 只能跑一次;spawn 不带参数,经提供的键交句柄可行,但这个键是全局的,
   等键卫生(第 12 节)。(已解决,10.18:`wmcp` 改为私有名,两个子插件用 `#:local`。)
 - 不在 EDSL 里的:安装器改写补丁文件(配置编排,不是生命周期)、后台的版本检查(载荷在调用期之外发起的异步
@@ -3078,14 +3078,56 @@ reconnect 与 crash),两版输出逐字相同。
 
 - 世界要 settings 服务。适配层把提问的 fiber 的 ctx 作为世界的第三个参数交来(`askWorld(组件, 请求, ctx)`),dsh 的世界经
   `ctx.get("settings")` 取。这个参数不是语义的一部分:回答仍按(组件, 请求)记住,重新问时交的是第一次提问的那个 ctx。
-- 设置一改就要重新问。dsh 的 loader 在每次条目的配置改动落到树上时发出 `loader/config-update`;dsh 的世界在提问的 fiber
-  上挂一个监听(每个 fiber 一次,随它卸载摘下),收到后下一轮事件循环对读过设置的组件 `reconfigure`:回答变了的才重载
-  (10.35)。脱敏的密钥改了,回答不变,不重载。
+- 设置一改就要重新问。用 `ext` 读的只读一次,要重新读是编排者的 `reconfigure`;用 10.58 的 `observe` 读时,dsh 的世界在
+  loader 发出 `loader/config-update`(每次条目的配置改动落到树上)与任一 fiber 的状态变化时通知,运行时重新问,回答变了的
+  才重载(10.35)。脱敏的密钥改了,回答不变,不重载。(本节最初让读过设置的组件一律自动重载,10.58 改成只对 `observe`。)
 - rt.js 一侧没有 ctx,世界由测试或宿主拼:`new Manager({ world: (n, req) => world.answer(req, { settings }) })`。
 
 **测试。** `test/world.js`(rt.js,5 项):文本、JSON、`~/`、回答深冻结;不存在答 null 与六种拒绝;读设置的整条、一项、
 不在;设置改了只重载回答变了的组件;没有 settings 服务即拒绝。`test/world.mjs`(真实的 Cordis 加 dsh 的世界,3 项):
-脱敏的回答;`loader/config-update` 之后回答变了的重载、只改了密钥的不动;读文件的 null 与拒绝(FAILED,种类 external)。
+脱敏的回答;读文件的 null 与拒绝(FAILED,种类 external);`observe` 的那几项见 10.58。
+
+### 10.58 持续的外部读取 observe(2026-12-22)
+
+10.10 记下的缺口:dsh-windows-mcp 按 agent 限制工具,deny 集合随工具表、授权与展开变,`put` 只是一次静态的数据,所以限制只能
+包成资源。语言缺的是"随外部状态变化的贡献"。这里的做法是不给 put 加新语义,而让读取持续:
+
+```
+(x <- observe e)
+```
+
+与 `(x <- ext e)` 相同,是一次外部读取,回答只能交给对象语言的组合子;另外让世界在回答可能变了时通知运行时,运行时随即对这个
+组件 `reconfigure`(10.35):重新问,回答变了才重载,没变什么也不做。重载之后程序按新回答再走一遍,它的 put 随之换成新的,
+撤销照旧按 LIFO。所以贡献随外部状态变化,而每一次变化都是演算里已有的东西:换了一个世界(外部输入),接着 `Reconfigure.v`
+的那一步重载。同一个世界下的执行照旧合流;两次变化之间的终态由那时的世界决定。
+
+**世界的接口。** 世界(`world(组件, 请求, ctx?)`)可以带 `world.watch(组件, 请求, notify, ctx?)`:`observe` 的请求第一次问时
+运行时调用它订阅,回答可能变了时世界调 `notify()`,交回取消订阅的函数。回答被忘掉(`forgetWorld`,包括 reconfigure 里的
+那一次)即取消,重载时重新订阅。世界没有 `watch`,或者 `watch` 对这个请求交回 `undefined`,`observe` 就与 `ext` 相同。
+rt.js 里通知同步地 reconfigure(记进 `Manager.observed`),之后照常 settle;适配层把同一轮事件循环里的通知并成一次,在下一轮
+reconfigure:世界常在宿主的登记调用里同步通知,那时再读宿主的表可能撞上重入。适配层里订阅挂在提问的 fiber 上,提问的 fiber
+换了(重载、换实例)就换新的 ctx 重新订阅。
+
+**dsh 的世界。** 新请求 `{ kind: "tools", prefix? }`:当前登记的工具名(`tools.getAll()` 的 name,去重排序),给了 `prefix`
+只要以它开头的;`tools/change` 时通知。读设置(10.57)在 `loader/config-update` 与任一 fiber 的状态变化(被改的条目重启之后
+`describe` 才读得到新值)时通知。通知只是"可能变了",回答没变不重载,所以自己的重载引起的状态变化不会循环。
+
+**限度。** 回答若含自己的贡献,每次重载都会改变回答,永不停:往 `tools` 登记工具的插件 `observe` 整张工具表就是这样。
+示例 `lister` 用 `prefix` 把自己排除在外。运行时与分析器都不查这一点:回答由宿主的世界算,语言看不到它与端口的关系。要查,
+得在宿主表里声明"这种请求反映哪个端口",分析器再对 observe 了它又 put 到那个端口的插件报注意,没有做。
+wmcp 的门也还没有改写成 observe:deny 集合由授权与展开(原插件模块顶层的状态)和工具表一起算,算法在载荷里,
+程序拿到的工具名列表没法在对象语言里变成 deny 集合。observe 给出的是"读到的外部状态一变就重载"这一半;
+另一半(在程序里由外部状态算出贡献)仍受"对象语言只有组合子"的限制。
+
+**前端。** Racket 的 `(x <- observe e)`,OCaml 签名里的 `observe`;AST 的头是 `observe`(其余同 `ext`),JS 是
+`yield I.observe(e)`,分析里与 `ext` 相同(回答取符号值,另加拒绝即失败的路径)。`reach.mjs`、`cert.mjs`(计入外部读取,
+定理照旧是 Async.v,变化之后的重载是 Reconfigure.v)、`upgrade.mjs` 与 source map 的测试把它当 `ext`。示例多一个插件
+`lister`,两版输出逐字相同。
+
+**测试。** `test/world.js`(rt.js):生成的 lister 在带 `watch` 的世界里,回答变了即重载、前缀之外的变化不重载、旧订阅随
+回答被忘掉而取消;`ext` 读同一个请求不订阅;世界没有 `watch` 时 `observe` 与 `ext` 相同。`test/world.mjs`(真实的 Cordis 加
+dsh 的世界):`observe` 读设置在 `loader/config-update` 之后回答变了的重载、只改了密钥的不动、`ext` 读的不重载;生成的 lister
+随 `tools/change` 重载。
 
 ## 11. 待定问题
 

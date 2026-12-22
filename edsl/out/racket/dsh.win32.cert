@@ -153,7 +153,7 @@
 
 用到的扩展:
 - 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
-- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 外部读取 (含 observe): errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败. observe 的变化是换世界, 之后的重载是 Reconfigure.v
 - 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
 
 ## edsl-context: 合流
@@ -188,7 +188,7 @@
 用到的扩展:
 - 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
 - 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
-- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 外部读取 (含 observe): errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败. observe 的变化是换世界, 之后的重载是 Reconfigure.v
 - 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
 - 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
 
@@ -311,7 +311,7 @@
 
 用到的扩展:
 - 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
-- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 外部读取 (含 observe): errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败. observe 的变化是换世界, 之后的重载是 Reconfigure.v
 - 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
 - 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
 - 持久数据: edsl/PERSIST.md、PROPERTIES.md 4.4.1: 数据是组件名的一部分, 读不对应 Prog 的构造子 (按数据选出的程序); 写是根的 UUpd 输入, 先校验 (R2), 改回原值不动 (update_revert), 不重启的写写不出来 (R3)
@@ -347,7 +347,7 @@
 用到的扩展:
 - 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
 - 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
-- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 外部读取 (含 observe): errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败. observe 的变化是换世界, 之后的重载是 Reconfigure.v
 - 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
 
 ## edsl-prime-memory: 合流
@@ -365,6 +365,6 @@
 用到的扩展:
 - 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
 - 键卫生: keys/: 安全、恢复、合流 (ScopedConf), 与可选依赖、spawn 的组合已证 (KeysTripleConf)
-- 外部读取: errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败
+- 外部读取 (含 observe): errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败. observe 的变化是换世界, 之后的重载是 Reconfigure.v
 - 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
 

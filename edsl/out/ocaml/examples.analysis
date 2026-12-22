@@ -13,6 +13,7 @@ watcher: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 pool: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 echo: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 backend: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+lister: paths=2 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 relink: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 vault-reader: paths=1 maxlen=2 read=(secret) read?=() put=(secret) provide=() spawn=() OK
 vault: paths=1 maxlen=2 read=() read?=() put=() provide=(secret) spawn=(vault-reader) OK
@@ -34,6 +35,7 @@ rank door = 2
 rank echo = 2
 rank greeter = 2
 rank link = 2
+rank lister = 2
 rank pet = 1
 rank pet-helper = 2
 rank pool = 2

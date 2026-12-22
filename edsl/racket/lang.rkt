@@ -11,6 +11,7 @@
 ;;; 没有 #:host 的插件, 同名的键仍是普通的 EDSL 键.
 ;;;
 ;;; 外部读取: (x <- ext e) 向外部世界问请求 e, 按回答继续; 一次运行里同一个请求同一个回答, 外部拒绝即加载失败.
+;;; 持续的外部读取: (x <- observe e) 同 ext, 另外回答变了 (世界通知) 即重新问, 变了就重载这个组件 (edsl/EDSL.md 10.58).
 ;;;
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
 ;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (edsl/PRIMITIVES.md).
@@ -394,7 +395,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext entry put provide spawn on emit data update-data each resource when if fail platform-case
+  (define reserved '(read read? ext observe entry put provide spawn on emit data update-data each resource when if fail platform-case
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))
@@ -747,9 +748,9 @@
      ;; 端口形状等检查看到的就是字面量
      (define leaf?
        (syntax-parse #'s0
-         #:datum-literals (put provide resource emit <- ext)
+         #:datum-literals (put provide resource emit <- ext observe)
          [((~or put provide resource emit) . _) #t]
-         [(_ <- (~or resource ext) . _) #t]
+         [(_ <- (~or resource ext observe) . _) #t]
          [_ #f]))
      (with-syntax ([s (if leaf? (fold-literals #'s0) #'s0)])
        (if loc
@@ -758,7 +759,7 @@
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext entry data update-data put provide spawn on emit resource when if fail platform-case
+    #:datum-literals (<- read read? ext observe entry data update-data put provide spawn on emit resource when if fail platform-case
                       for-literal case-literal)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (edsl/EDSL.md 10.50): 展开成语句, 接在 rest 前面
@@ -791,6 +792,9 @@
     ;; 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
     [(_ (x:id <- ext e) rest ...)
      #'(ext/r (expr e) (λ (x) (stmts rest ...)))]
+    ;; 持续的外部读取 (edsl/EDSL.md 10.58): 同 ext, 世界通知回答变了时重新问
+    [(_ (x:id <- observe e) rest ...)
+     #'(ext/r (expr e) (λ (x) (stmts rest ...)) #t)]
     ;; 实例条目 (edsl/EDSL.md 10.49): 只在带作用域的子 fiber 里, 那里条目键是依赖, 总在场
     [(_ (x:id <- (~and e entry)) rest ...)
      (unless (syntax-parameter-value #'in-scope)
