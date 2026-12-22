@@ -152,3 +152,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1 ops-life-win scenari
 - 读 Cordis 的服务表，看服务归哪个插件。
 
 它不打补丁，也不注入故障。需要故障时，用真实世界里会发生的方式触发：先由驱动占住插件要用的一条路径，相当于另一个插件或同一插件的旧版本占了它。需要服务晚到时，停用再启用提供这个服务的 loader 条目，相当于提供者因配置变更或热重载而重启。驱动自己不 inject 任何服务，每次用到 webServer 时再读，所以停用 webServer 时驱动不会被一起卸载。场景的步骤见 `driver/index.mjs` 开头的注释。
+
+## 第三个宿主: dsh 0.3.0-rc.4
+
+`setup.sh` 末尾另装 `@deepseek-ai/dsh@0.3.0-rc.4` 到 `dsh-host-03` (它带的 Cordis 与 dsh `9e7a095` 里 vendored 的那份逐字节相同，Core 是上游 `v4.0.0-rc.12`)。任一场景加 `DSH_HOST=dsh-host-03` 即在它上面跑；插件声明的 dsh 版本不含 0.3 时宿主拒装，再加 `ALLOW_RISK=1`，`run.sh` 先用 `dsh plugin allow-version ... --accept-risk` 给每个 npm 插件登记版本豁免 (`link:` 的不登记)。
+
+为了在两个宿主上用同一份场景，驱动做了这几处适配：
+
+- 0.3 起插件路由也要登录，没有 cookie 是 401。`get` 遇到 401 就用宿主日志里的启动令牌换 cookie 再取一次；webServer 重启后旧 cookie 作废，也是 401，同样重换。
+- `agentTool` 按 agent 的工具清单判断看不看得见 (0.3 是 `tools.getAll(scope)`，0.2.2 是 `tools.definitions(scope)`)；0.3 的 `get(name, scope)` 不套用 restrict，两者不同时另记 `scopedGet`。
+- 0.3 起同名提示段可以叠放 (后登记的生效，撤掉后露出前一个)，`systemPrompt` 全局层上段的值是登记的数组；`sectionText` 取最后一项的定义，并记下叠了几层。0.2.2 重名登记抛错，所以"段名被占"一类场景在 0.3 上插件不再 FAILED，这是宿主语义的变化。
+
+EDSL 改写在 0.3 上的重跑结果见 `../../edsl/EDSL.md` 10.55。

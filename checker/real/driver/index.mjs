@@ -100,7 +100,16 @@ export function apply(ctx) {
   let lastAgent = null
   ctx.on('agent/created', (p) => { lastAgent = p?.agent ?? p }, { global: true })
   const squats = new Map()
-  let cookie = null // browserAuth 换来的浏览器 cookie, webPost 带上
+  let cookie = null // browserAuth 换来的浏览器 cookie, webPost 与 get 带上
+  // 用这个一次性宿主 (/tmp 下, 只有回环) 打在自己日志里的启动令牌换浏览器的 cookie, 与浏览器打开 dsh web 打印的地址相同
+  const signIn = async () => {
+    const log = fs.readFileSync(path.join(path.dirname(outFile), 'host.log'), 'utf8')
+    const token = [...log.matchAll(/[?&]token=([\w-]+)/g)].at(-1)?.[1] // webServer 重启会打出新令牌, 取最后一个
+    if (!token) return { note: 'no token in host.log' }
+    const res = await fetch(origin() + '/?token=' + token, { redirect: 'manual' })
+    cookie = (res.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ') || null
+    return { status: res.status, note: cookie ? 'cookie set' : 'no cookie' }
+  }
   const agents = new Map()
   const sessionIds = new Map() // sessionArchive: agent 的键 -> 会话 id
   const stubs = new Map() // stubServer: 端口 -> 收到的请求
@@ -187,7 +196,11 @@ export function apply(ctx) {
           }
           case 'unsquat': squats.get(step.path)?.(); squats.delete(step.path); record({ op: 'unsquat', path: step.path }); break
           case 'get': {
-            const res = await fetch(origin() + step.path)
+            // dsh 0.3 起插件路由也要登录 (没有 cookie 是 401); 0.2.2 不要. 遇到 401 先换 cookie 再取一次;
+            // webServer 重启后旧 cookie 作废, 也是 401, 同样重换
+            const get = () => fetch(origin() + step.path, cookie ? { headers: { cookie } } : {})
+            let res = await get()
+            if (res.status === 401 && (await signIn()).note === 'cookie set') res = await get()
             const body = (await res.text()).slice(0, 120)
             record({ op: 'get', label: step.label, path: step.path, status: res.status, body })
             break
@@ -219,7 +232,7 @@ export function apply(ctx) {
             break
           }
           case 'squatSection': {
-            // 驱动自己登记一个提示段, 占住别的插件要用的段名; 重名时 systemPrompt.section 抛错.
+            // 驱动自己登记一个提示段, 占住别的插件要用的段名; 0.2.2 重名时 systemPrompt.section 抛错, 0.3 起同名叠放 (后登记的生效).
             const dispose = ctx.get('systemPrompt').section({ name: step.name, order: 0, interpolate: false, text: '' })
             squats.set(`section:${step.name}`, dispose)
             record({ op: 'squatSection', name: step.name })
@@ -457,8 +470,12 @@ export function apply(ctx) {
           case 'agentTool': {
             const tools = ctx.get('tools')
             const agent = agents.get(step.id)?.agent
+            // agent 看得见与否按它的工具清单 (模型看到的那份) 判断: 0.2.2 是 definitions(scope), 0.3 是 getAll(scope).
+            // 0.3 的 get(name, scope) 不看 restrict, 只作对照记下 (scopedGet)
+            const list = agent ? (tools.getAll ?? tools.definitions).call(tools, agent) : null
             record({ op: 'agentTool', label: step.label, id: step.id, name: step.name,
-                     scoped: agent ? !!tools.get(step.name, agent) : null, global: !!tools.get(step.name) })
+                     scoped: list ? list.some((t) => t.name === step.name) : null,
+                     scopedGet: agent ? !!tools.get(step.name, agent) : null, global: !!tools.get(step.name) })
             break
           }
           case 'hooksOf': {
@@ -548,9 +565,12 @@ export function apply(ctx) {
               if (typeof t === 'function') { try { t = t() } catch (e) { t = `<throws ${e?.message}>` } }
               return t
             }
-            record({ op: 'sectionText', label: step.label, prefix: step.prefix, sections: hits.map(([n, v]) => {
+            // dsh 0.3 起同名段可叠放: 值是登记的数组 ({ definition }), 后登记的生效; 0.2.2 是单个定义 (重名抛错)
+            record({ op: 'sectionText', label: step.label, prefix: step.prefix, sections: hits.map(([n, raw]) => {
+              const stack = Array.isArray(raw) ? raw.length : undefined
+              const v = Array.isArray(raw) ? raw.at(-1)?.definition : raw
               const t = textOf(v)
-              return { name: n, order: v?.order ?? v?.def?.order, keys: Object.keys(v ?? {}), length: typeof t === 'string' ? t.length : null, head: typeof t === 'string' ? t.slice(0, 60) : String(t) }
+              return { name: n, order: v?.order ?? v?.def?.order, ...(stack === undefined ? {} : { stack }), keys: Object.keys(v ?? {}), length: typeof t === 'string' ? t.length : null, head: typeof t === 'string' ? t.slice(0, 60) : String(t) }
             }) })
             break
           }
@@ -562,14 +582,9 @@ export function apply(ctx) {
             break
           }
           case 'browserAuth': {
-            // 拿浏览器的 cookie: 这个一次性宿主 (/tmp 下, 只有回环) 把启动令牌打在自己的日志里, 用它换 cookie,
-            // 与浏览器打开 dsh web 打印的地址相同. 之后 webPost 带上 (插件自己的准入检查要它)
-            const log = fs.readFileSync(path.join(path.dirname(outFile), 'host.log'), 'utf8')
-            const token = /[?&]token=([\w-]+)/.exec(log)?.[1]
-            if (!token) { record({ op: 'browserAuth', label: step.label, note: 'no token in host.log' }); break }
-            const res = await fetch(origin() + '/?token=' + token, { redirect: 'manual' })
-            cookie = (res.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ') || null
-            record({ op: 'browserAuth', label: step.label, status: res.status, body: '', note: cookie ? 'cookie set' : 'no cookie' })
+            // 拿浏览器的 cookie, 之后 webPost 与 get 带上 (插件自己的准入检查要它)
+            const r = await signIn()
+            record({ op: 'browserAuth', label: step.label, ...(r.status ? { status: r.status, body: '' } : {}), note: r.note })
             break
           }
           case 'entryConfig': {

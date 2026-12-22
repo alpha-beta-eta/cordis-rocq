@@ -24,3 +24,9 @@ mkdir -p "$TOOLS/dsh-host-alpha" && cd "$TOOLS/dsh-host-alpha"
 [ -f package.json ] || echo '{"private":true}' > package.json
 [ -x node_modules/.bin/dsh ] || npm install --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.2.3-alpha.4
 echo "alpha host: dsh $(npx dsh --version)"
+# 第三个宿主 dsh 0.3.0-rc.4 (Cordis 是 dsh 9e7a095 那份, Core 是上游 rc.12): 场景加 DSH_HOST=dsh-host-03;
+# 声明的 dsh 版本不含 0.3 的插件装不上, 加 ALLOW_RISK=1 让 run.sh 先给它们登记版本豁免
+mkdir -p "$TOOLS/dsh-host-03" && cd "$TOOLS/dsh-host-03"
+[ -f package.json ] || echo '{"private":true}' > package.json
+[ -x node_modules/.bin/dsh ] || npm install --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.4
+echo "0.3 host: dsh $(npx dsh --version)"

@@ -2983,6 +2983,27 @@ lockdown 之后的 realm 里跑,当时说本仓库测不了。真实宿主的线
 这对 11 第 5 条的意思:运行时隔离若要用 SES,整个 realm 的 lockdown 不是插件作者一方能决定的,宿主先要能在
 lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已经可以,卡住的是宿主与它的依赖。
 
+### 10.55 在 dsh 0.3.0-rc.4 上重跑真实宿主(2026-12-22)
+
+10.21 起各改写的真实宿主对照原先都在 dsh `0.2.2-rc.5`(Core 是上游 rc.11)上跑。这里把全部 38 个场景(36 个加 qq 一对)在 `0.3.0-rc.4` 上重跑,并用同一版驱动在 `0.2.2-rc.5` 上再跑一遍作对照(`checker/real/README.md` "第三个宿主")。0.3 带的 Cordis 就是本文的基准(dsh `9e7a095`)。dsh-pet、dsh-ops、dsh-agent-compare、dsh-plugin-wallpaper-engine、dsh-skills-manager、dsh-onebot-qq、dsh-genui、dsh-prime-memory 声明的 dsh 版本不含 0.3,靠 `ALLOW_RISK=1` 的版本豁免才装得上。
+
+结论:没有一个改写在 0.3 上比原插件差。两个宿主之间的差异分成三类。
+
+| 类 | 场景 | 0.3 上看到的 | 原因 |
+|---|---|---|---|
+| 无差异 | demo、p2-demo、gate、whale、dns 三个、pet、deep-view、wallpaper-engine、onebot-qq | 除监听器表、index-inject 表的大小、epoch 计数外相同 | |
+| 宿主语义变了 | genui、ops-life 的"段名被占" | 驱动先占段名,插件照常 ACTIVE,段叠在驱动的上面 | 0.3 起同名提示段叠放(同一作用域里后登记的生效),不再抛 `is already registered`。原插件与改写一样 |
+| 原插件与宿主 API 不兼容,改写一并继承 | wmcp | restrict 不生效,agent 看得见 `windows_desktop` | 原插件的 `denyFor` 调 `tools.schemas()`,0.3 没有这个方法。改写复用原插件的引擎 |
+| | context | 每个阶段 2 个 fiber FAILED `Cannot read properties of undefined (reading 'bind')` | 原插件不加检查地 `sessionProjectionCache.cachedSnapshot.bind(...)`,0.3 没有 `cachedSnapshot` |
+| | ops-life、ops-switch | `cannot get property "root" without inject`,另有 `tools.executable is not a function` | 原插件对真实的 ctx 写 `ctx.root ?? ctx`(rc.12 起根是符号键,经代理读 `root` 抛错),并调 0.3 没有的 `tools.executable`。改写的引擎给原插件的假 ctx 已经是真实的根(`engine.cjs`),报错来自原插件拿到的宿主 ctx。改写拆成的 fiber 更多,所以 FAILED 的个数比原插件多 |
+| | memory-compare | 投影读数 ×0 | sessionProjections 的接口变了,原插件与改写一样 |
+| | image-gen | POST 答 503 `forbidden` | 原插件的准入在有 `connection` 时调 `connection.requestRejection(req)`,0.3 没有这个方法,抛错被它转成 503。改写的路由仍是原插件的 |
+| | agent-compare、skills-manager | GET 由 403 变 400;技能 provider 多了宿主自带的两个 | 宿主的回答与自带内容变了,原插件与改写一样 |
+| 原插件的"晚到即永远不"在 0.3 的启动次序下露出 | token-diet | 原插件首次装上时没有载体,插件重启后才有;改写首次装上就有 | 0.3 的 `connection.rpc.handle` 改为从调用者的 ctx 取 webServer;启动时 connection 先于 webServer 就绪,原插件这一次登记失败,退到 webServer 路由时 webServer 也还没就绪,之后不再重试(这正是 `token-diet-late-webserver` 要看的缺陷,0.2.2 上只在 webServer 停用再启用时出现)。改写的载体子 fiber 把 webServer 当作依赖(10.38),等它到了才登记 |
+| | qq-questions | 原插件首次装上时工具 0/1,重载后 1/1;改写始终 1/1 | 原插件不声明 tools,按 apply 那一刻它在不在登记工具(10.47 的 C2),0.2.2 上 tools 重启后工具就丢了;0.3 启动时 tools 晚于它就绪,同一个缺陷在首次装上时就出现 |
+
+改写这边只改了一处注释:`runtime/dsh.js` 里 `connection` 的 RPC 通道原先写"rpc.handle 经 connection 服务自己的 ctx 解析 webServer,第三方调用者一律抛错",那是 0.2.2 的行为;0.3 改为用调用者的 ctx,调用者 inject 了 webServer 就直接成功,退回 `register(ctx, ...)` 的分支在 0.3 上用不到。
+
 ## 11. 待定问题
 
 1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。(抽取随 ROUTES.md 第 8 条冻结,Racket 与 OCaml 两版暂时并行。)
