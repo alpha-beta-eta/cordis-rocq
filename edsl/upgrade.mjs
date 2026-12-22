@@ -84,7 +84,7 @@ function related(a, b, env, ctx, prov) {
         const e2 = new Map(e); e2.set(x[bi], y[bi])
         return step(x[bi + 1], y[bi + 1], e2, pv)
       }
-      if (h === 'spawn') return same(x[1], y[1], e, null) && step(x[2], y[2], e, pv)
+      if (h === 'spawn' || h === 'mount') return same(x[1], y[1], e, null) && step(x[2], y[2], e, pv)
       if (h === 'update-data') return same(x[1], y[1], e, null) && step(x[2], y[2], e, pv)
       if (h === 'if') return same(x[1], y[1], e, null) && step(x[2], y[2], e, pv) && step(x[3], y[3], e, pv)
       if (h === 'seq') return step(x[1], y[1], e, pv) && step(x[2], y[2], e, pv)
@@ -116,7 +116,7 @@ function firstDiff(a, b, env = new Map()) {
   for (let i = 1; i < a.length; i++) {
     if (i === bi) { e = new Map(e); e.set(a[i], b[i]); continue }
     if (same(a[i], b[i], e, null)) continue
-    const sub = a[i], isProg = Array.isArray(sub) && /^(done|fail|read\??|ext|observe|entry|data|update-data|put|provide|emit|spawn|resource|if|seq|on|each)$/.test(sub[0])
+    const sub = a[i], isProg = Array.isArray(sub) && /^(done|fail|read\??|ext|observe|entry|data|update-data|put|provide|emit|spawn|mount|resource|if|seq|on|each)$/.test(sub[0])
     return isProg ? firstDiff(sub, b[i], e) : `${what}: ${clip(show(sub))} 变成 ${clip(show(b[i]))}`
   }
   return `${what} 变了`

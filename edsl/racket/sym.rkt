@@ -83,7 +83,7 @@
        (λ (e κ [w #f]) (λ (g) (let ([ev (e g)]) (let-values ([(x b) (bind-var g κ)]) `(,(if w 'observe 'ext) ,ev ,x ,b)))))
        (λ (k e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(put ,k ,e ,p))))
        (λ (k e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(provide ,k ,e ,p))))
-       (λ (c p) (λ (g) `(spawn ,(plugin-name c) ,(p g))))
+       (λ (c p [m #f]) (λ (g) `(,(if m 'mount 'spawn) ,(plugin-name c) ,(p g))))
        (λ (ev κ p sc)
          (λ (g)
            (define x (string->symbol (fresh-var! g)))
@@ -191,8 +191,8 @@
        (λ (k e p) (λ (g ind d)
                     (define s (ln ind (format "yield I.provide(~a, ~a);" (json-str k) (e g))))
                     (cons s (p g ind d))))
-       (λ (c p) (λ (g ind d)
-                  (cons (ln ind (format "yield I.spawn(~a);" (js-ident (plugin-name c))))
+       (λ (c p [m #f]) (λ (g ind d)
+                  (cons (ln ind (format "yield I.~a(~a);" (if m "mount" "spawn") (js-ident (plugin-name c))))
                         (p g ind d))))
        (λ (ev κ p sc) (λ (g ind d)
                      (define x (fresh-var! g))
@@ -337,7 +337,8 @@
        (λ (e κ [w #f]) (let ([ev (if w '(observe) '(ext))]) (append (prefix ev (κ 'sym)) (list (list ev 'fail)))))
        (λ (k e p) (prefix `(put ,k ,e) p))
        (λ (k e p) (prefix `(provide ,k) p))
-       (λ (c p) (prefix `(spawn ,(plugin-name c)) p))
+       ;; mount 在分析里记作 (mount c): 秩、报告行里的 spawn= 与 spawn 一样算; 链接期的 kSub 与私有依赖不经它 (见 link-check)
+       (λ (c p [m #f]) (prefix `(,(if m 'mount 'spawn) ,(plugin-name c)) p))
        (λ (ev κ p sc) (prefix `(on ,ev ,(κ 'sym) ,(if sc (caddr sc) '())) p))
        (λ (ev e p) (prefix `(emit ,ev) p))
        ;; 条目键是子 fiber 的依赖, 不是插件声明的键: 不查声明, 只记下这一步
@@ -390,7 +391,7 @@
                    (set! provided (cons (cadr ev) provided))
                    (when reacting? (err! "provide in reaction ~a" (cadr ev)))
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
-        [(spawn) (see! 'spawn (cadr ev))]
+        [(spawn mount) (see! 'spawn (cadr ev))]
         [(resource entry emit) (void)]
         ;; 持久数据 (edsl/PERSIST.md): 读要有声明; 写只在反应里 (写即重载, 启动程序里写会自己重启自己), 字段要声明过
         [(data) (unless (plugin-data p) (err! "data without a data declaration"))]
@@ -419,6 +420,18 @@
             (if (null? errs) "OK" (string-append "ERRORS: " (string-join errs "; ")))))
   (values line errs (keys 'spawn)))
 
+;; 插件的 spawn 边与 mount 边 (各自排序去重; 同一个子插件可以两样都有)
+(define (edges p)
+  (define sp '()) (define mt '())
+  (define (walk path)
+    (for ([ev path] #:unless (symbol? ev))
+      (case (car ev)
+        [(spawn) (set! sp (cons (cadr ev) sp))]
+        [(mount) (set! mt (cons (cadr ev) mt))]
+        [(on) (for-each walk (caddr ev))])))
+  (for-each walk (run-under ana-sym p))
+  (values (sort (remove-duplicates sp) string<?) (sort (remove-duplicates mt) string<?)))
+
 ;;; ------------------------------------------------------------------
 ;;; 链接期 (键卫生, edsl/EDSL.md 10.18):
 ;;; - 有秩: 依赖与 spawn 无环. 名字带来的边只有"导出者 -> 依赖这个导出名的插件"; 私有依赖只能指向祖先, 秩由
@@ -431,6 +444,12 @@
 (define (link-check ps)
   (define by-name (for/hash ([p ps]) (values (plugin-name p) p)))
   (define spawns (for/hash ([p ps]) (let-values ([(l e s) (analyze p)]) (values (plugin-name p) s))))
+  ;; 挂进作用域实例上下文的边 (mount, edsl/EDSL.md 10.59) 与普通 spawn 的边分开: 挂进去的子插件是那个上下文的插件,
+  ;; 不继承父插件的选择 (kSub 不经 mount 边), 祖先的私有提供也不在那个上下文里 (经 mount 到达的私有依赖没有祖先)
+  (define-values (plain mounts)
+    (for/fold ([pl (hash)] [mt (hash)]) ([p ps])
+      (define-values (a b) (edges p))
+      (values (hash-set pl (plugin-name p) a) (hash-set mt (plugin-name p) b))))
   (define (exported p) (map car (plugin-exports p)))
   (define (private p) (filter (λ (k) (not (member k (exported p)))) (plugin-provide p)))
   (define (globals q) (filter (λ (k) (not (member k (plugin-ports q)))) (append (plugin-inject q) (plugin-optional q))))
@@ -451,8 +470,9 @@
     (and (pair? ps*)
          (for/and ([pn ps*])
            (define p (hash-ref by-name pn))
-           (or (member x (private p))
-               (and (not (member pn seen)) (local-ok? p x (cons pn seen)))))))
+           (and (not (member (plugin-name q) (hash-ref mounts pn)))
+                (or (member x (private p))
+                    (and (not (member pn seen)) (local-ok? p x (cons pn seen))))))))
   (define local-errors
     (for*/list ([q (sort ps string<? #:key plugin-name)] [x (plugin-local q)] #:unless (local-ok? q x))
       (format "local ~a of ~a: not provided privately by an ancestor on every spawn path" x (plugin-name q))))
@@ -464,7 +484,7 @@
       (format "spawn ~a of ~a: not generated for this platform" cn (plugin-name p))))
   (define ksub-errors
     (for*/list ([p (sort ps string<? #:key plugin-name)]
-                [cn (hash-ref spawns (plugin-name p))]
+                [cn (hash-ref plain (plugin-name p))]
                 #:when (hash-ref by-name cn #f)
                 [x (globals (hash-ref by-name cn))]
                 #:unless (member x (append (plugin-inject p) (plugin-optional p))))

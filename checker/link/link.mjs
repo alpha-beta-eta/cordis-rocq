@@ -225,7 +225,7 @@ export function fromEdsl(astText, analysisText) {
     const field = (f) => strs(new RegExp(`\\(${f}((?: "[^"]*")*)\\)`).exec(line)?.[1])
     const exp = /\(export((?: \("[^"]*" -?\d+\))*)\)/.exec(line)?.[1]
     out.push({ name: h[1], inject: field('inject'), optional: field('optional'), provide: strs(exp),
-      spawn: uniq([...line.matchAll(/\(spawn "([^"]*)"/g)].map((x) => x[1])), local: ok.get(h[1]) ?? null })
+      spawn: uniq([...line.matchAll(/\((?:spawn|mount) "([^"]*)"/g)].map((x) => x[1])), local: ok.get(h[1]) ?? null })
   }
   return out
 }

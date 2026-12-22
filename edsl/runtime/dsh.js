@@ -295,7 +295,7 @@ for (const [name, meta] of Object.entries(table.scopes)) {
     if (!scopePuts[name]?.[key]) throw new Error(`dsh.js: scope port ${name}.${key} has no register API`);
     ports[key] = { service: null, shapes: pm.put, put: scopePuts[name][key] };
   }
-  defineScope("dsh", name, { ...scopeLife[name], ports });
+  defineScope("dsh", name, { ...scopeLife[name], ports, name, mount: meta.mount === true });
 }
 
 // dsh 的世界 (外部读取的回答, edsl/EDSL.md 10.20、10.21、10.57、10.58): 显示环境、环境变量, world.js 的读文件与读设置, 以及工具表.

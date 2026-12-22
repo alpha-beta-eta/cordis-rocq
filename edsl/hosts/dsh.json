@@ -397,6 +397,7 @@
   },
   "scopes": {
     "agent": {
+      "mount": true,
       "ports": {
         "restrict": {
           "put": [

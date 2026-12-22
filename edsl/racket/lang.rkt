@@ -28,6 +28,8 @@
 ;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (edsl/EDSL.md 10.34): 每个实例 x 一个, 依赖它的条目,
 ;;; 端口同 #:scope 的反应; 与 on 不同, 不等事件, 插件装上时已有的实例也有. 按谓词挑实例写在 body 里.
 ;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (edsl/EDSL.md 10.49).
+;;; (mount p) 同 (spawn p), 只是把子插件挂在所在作用域实例的上下文里 (dsh 的 agent.ctx.plugin, edsl/EDSL.md 10.59): 只能写在
+;;; 端口表里标了 mount 的作用域的 each 与 on #:scope 的体里.
 ;;; 条目变了, 子 fiber 按新值重新加载 (条目键重新提供), 所以谓词读它就是"按谓词维持".
 ;;; (emit ev e) 发出事件 ev, 载荷 e (edsl/EDSL.md 第 18 节): 每个 Active、挂了 (on ev ...) 的 fiber 每挂一次起一个反应
 ;;; 子 fiber. 启动程序与反应里都能写. 处理器经 emit 与 spawn 连成的事件图不能有环 (契约证书的 B 查它).
@@ -81,6 +83,8 @@
 (define-syntax-parameter data-decl #f)
 ;; 带作用域的反应里: 该作用域的端口表 (符号 -> jsexpr); 别处为 #f
 (define-syntax-parameter in-scope #f)
+;; 所在作用域能不能挂子插件 (端口表里作用域的 mount, edsl/EDSL.md 10.59): (mount p) 只能写在这样的作用域的 each 与 on #:scope 体里
+(define-syntax-parameter in-scope-mount #f)
 
 (begin-for-syntax
   (define-runtime-path hosts-dir "../hosts")
@@ -395,7 +399,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext observe entry put provide spawn on emit data update-data each resource when if fail platform-case
+  (define reserved '(read read? ext observe entry put provide spawn mount on emit data update-data each resource when if fail platform-case
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))
@@ -759,7 +763,7 @@
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext observe entry data update-data put provide spawn on emit resource when if fail platform-case
+    #:datum-literals (<- read read? ext observe entry data update-data put provide spawn mount on emit resource when if fail platform-case
                       for-literal case-literal)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (edsl/EDSL.md 10.50): 展开成语句, 接在 rest 前面
@@ -842,13 +846,24 @@
      (with-syntax ([c (plugin-name-of #'nm #'nm)]) #'(spawn/r c (stmts rest ...)))]
     [(_ (spawn c:id) rest ...)
      #'(spawn/r c (stmts rest ...))]
+    ;; 挂进作用域实例的上下文 (edsl/EDSL.md 10.59)
+    [(_ (mount nm) rest ...)
+     (unless (syntax-parameter-value #'in-scope-mount)
+       (raise-syntax-error 'mount
+         (if (syntax-parameter-value #'in-scope)
+             "所在的作用域不能挂子插件 (端口表里它的 mount 不为真)"
+             "mount 只能写在 each 或 on #:scope 的体里 (别处没有可挂的实例)")
+         #'nm))
+     (with-syntax ([c (if (identifier? #'nm) #'nm (plugin-name-of #'nm #'nm))])
+       #'(spawn/r c (stmts rest ...) #t))]
     [(_ (on ev:str (x:id) #:scope s:id e body ...) rest ...)
      (define d (syntax-parameter-value #'declared))
      (define sc (hash-ref (list-ref d 4) (syntax-e #'s) #f))
      (unless sc (raise-syntax-error 'on (format "宿主没有作用域 ~a (要 #:host 且端口表的 scopes 中有它)" (syntax-e #'s)) #'s))
      (with-syntax ([sports (hash-ref sc 'ports)]
+                   [mnt (eq? (hash-ref sc 'mount #f) #t)]
                    [(pn ...) (sort (map symbol->string (hash-keys (hash-ref sc 'ports))) string<?)])
-       #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports]) (stmts body ...)))
+       #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports] [in-scope-mount mnt]) (stmts body ...)))
                (stmts rest ...)
                (list (symbol->string 's) (λ (x) (expr e)) (list pn ...))))]
     [(_ (each s:id (x:id) body ...) rest ...)
@@ -856,13 +871,14 @@
      (define sc (hash-ref (list-ref d 4) (syntax-e #'s) #f))
      (unless sc (raise-syntax-error 'each (format "宿主没有作用域 ~a (要 #:host 且端口表的 scopes 中有它)" (syntax-e #'s)) #'s))
      (with-syntax ([sports (hash-ref sc 'ports)]
+                   [mnt (eq? (hash-ref sc 'mount #f) #t)]
                    [(pn ...) (sort (map symbol->string (hash-keys (hash-ref sc 'ports))) string<?)])
        ;; 借 on/r 的口子: 事件为 #f 即 each, 作用域没有 of
-       #'(on/r #f (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports]) (stmts body ...)))
+       #'(on/r #f (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports] [in-scope-mount mnt]) (stmts body ...)))
                (stmts rest ...)
                (list (symbol->string 's) #f (list pn ...))))]
     [(_ (on ev:str (x:id) body ...) rest ...)
-     #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope #f]) (stmts body ...)))
+     #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope #f] [in-scope-mount #f]) (stmts body ...)))
              (stmts rest ...)
              #f)]
     ;; 发出事件 (edsl/EDSL.md 第 18 节): 事件名是字面量 (链接期按名字查事件环), 载荷是值, 运行时冻结

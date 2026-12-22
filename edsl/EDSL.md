@@ -235,7 +235,8 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 
 - ~~**交集生命周期**~~ 已支持(10.9):带作用域的反应 `(on ev (x) #:scope agent e …)` 即演算的 `I-React n i e`
   加上对 agent 条目键的依赖(EXTENSIONS.md 第 3 节,`Ext/Intersect.v`);`tools.restrict` 是 agent 作用域的端口。
-  把子插件挂进别人的上下文(dsh-ops 的 `agent.ctx.plugin`)还没有端口;dsh-ops 的改写(10.27)把它留在载荷里,由回调的资源兜住。
+  ~~把子插件挂进别人的上下文(dsh-ops 的 `agent.ctx.plugin`)还没有端口~~:有了 `(mount p)`(10.59);dsh-ops 的改写(10.27)
+  还没有改用它,仍把这一层留在载荷里,由回调的资源兜住。
 - **编排者**(dshmarket):需要另一套语言与义务。义务已经定下(O1–O5,`Ext/Orchestrator.v`),编排者是输入源
   而不是父 fiber,仍不放进插件 EDSL。
 - **元层**(猴补丁、`internal/get`、`internal/dispatch`):排除。
@@ -638,8 +639,8 @@ dispose 属主即结束 agent,`tools.get(name, agent)` 看 agent 作用域里的
 `ExtractRt.v` 抽取带处理器族的组件表与 `I-React`(放在 `ViewFail` 的 `vstep` 下),驱动的脚本多了 `emit e`。
 长度 4 的 182 856 次运行全部一致;反应子 fiber 不依赖作用域键、或去掉守卫 `held`,都会被查出。
 
-还没有做的:~~rt.js 对拍接 `Intersect.v`~~(已做,见上);作用域只有 dsh 的 `agent` 一个,端口只有 `restrict`(`agent.ctx.plugin`
-之类挂子插件的还没有);~~"对已有实例补做"的入口~~(`each`,10.34)。
+还没有做的:~~rt.js 对拍接 `Intersect.v`~~(已做,见上);作用域只有 dsh 的 `agent` 一个,端口只有 `restrict`(~~`agent.ctx.plugin`
+之类挂子插件的还没有~~,`mount` 见 10.59);~~"对已有实例补做"的入口~~(`each`,10.34)。
 
 ### 10.10 改写 dsh-windows-mcp(2026-11-29)
 
@@ -3128,6 +3129,46 @@ wmcp 的门也还没有改写成 observe:deny 集合由授权与展开(原插件
 回答被忘掉而取消;`ext` 读同一个请求不订阅;世界没有 `watch` 时 `observe` 与 `ext` 相同。`test/world.mjs`(真实的 Cordis 加
 dsh 的世界):`observe` 读设置在 `loader/config-update` 之后回答变了的重载、只改了密钥的不动、`ext` 读的不重载;生成的 lister
 随 `tools/change` 重载。
+
+### 10.59 挂进作用域实例的上下文 mount(2026-12-22)
+
+10.27、10.34 记下的缺口:dsh-ops 用 `agent.ctx.plugin` 把子插件挂进每个 agent 的上下文,子插件 `inject(['tools'])` 拿到的是
+那个 agent 自己的工具表,登记的工具只有这个 agent 看得到。`each` 已经给出"每个 agent 一个成员",缺的是"成员起的子插件跑在
+agent 的上下文里"。
+
+```
+(each agent (a)
+  (mount edsl-dsh-agent-tool))
+```
+
+**语义。** `(mount p)` 在演算里就是 `spawn p`:子 fiber 的程序、依赖、秩、撤销都一样,生命挂在父 fiber 的撤销栈上(父 fiber
+卸载时子 fiber 先于更早的效应撤销)。差别只在依赖从哪里解析:挂进去的子插件是作用域实例上下文里的插件,不继承父 fiber 的
+选择,像根 fiber 一样自己选;祖先私有地提供的键也不在那个上下文里。宿主据此把它经端口登记的东西落到实例自己的服务上
+(dsh 的 agent 上下文里 `tools` 是 agent 那一层)。只能写在带作用域的子 fiber 里(`each` 的成员与 `on … #:scope` 的反应),
+而且那个作用域要能挂子插件:端口表里作用域标 `"mount": true`,dsh 只有 `agent` 标了。
+
+**前端。** Racket 的 `(mount p)`:不在 `each` 或 `on #:scope` 的体里、或所在作用域没标 mount,展开期报错
+(`bad/mount-outside.rkt`)。OCaml 签名里 `mount : 's here -> 's Scope.mount -> plugin -> prog -> prog`:要反应或成员给的
+见证 `'s here`(`bad/mount_outside.ml`),再要只有标了 mount 的作用域给得出的 `'s Scope.mount`(`Dsh.agent_mount`;
+`Scope.mount` 对没标的作用域抛 `Invalid_argument`,在生成时)。AST 的头是 `mount`(其余同 `spawn`),JS 是
+`yield I.mount(p)`。分析里秩与报告行的 `spawn=` 把 mount 边与 spawn 边一样算;链接期 kSub(父插件要声明子插件依赖的导出名)
+不经 mount 边,私有依赖经 mount 边到达的算没有祖先(`bad/mount-local.rkt`)。checker/link 读 `.ast` 时把 mount 当 spawn 边
+(SpawnClosed 与秩);`reach.mjs`、`cert.mjs`、`upgrade.mjs` 也把它当 spawn。示例多两个插件:`edsl-dsh-agent-tool`(往 tools
+登记一个工具)与 `edsl-dsh-mount`(每个 agent 挂一个它),两版输出逐字相同。
+
+**运行时。** rt.js 没有宿主的上下文:`I.mount` 是带标记的 spawn,只查位置(不在带作用域的子 fiber 里即失败
+`mount outside a scoped child`),子 fiber 记为 `mounted`,按根 fiber 的方式解析依赖。适配层(cordis.js)取所在作用域实例
+的上下文(作用域描述的 `ctxOf`),在它上面 `plugin`;撤销栈上记的处置在子插件已随实例的上下文结束时什么也不做。键作用域
+(不是宿主的作用域)没有上下文,mount 在那里是失败。
+
+**测试。** `test/mount.js`(rt.js):父 fiber 不声明 tools 时 spawn 的子 fiber 卡住(kSub)、mount 的照常加载,实例与插件
+结束即撤下;不在带作用域的子 fiber 里(启动程序、普通反应)mount 是失败。`test/mount.mjs`(真实的 Cordis,agent 桩的上下文
+`isolate('tools')`,各有自己的工具表):生成的 `edsl-dsh-mount` 让先建与后建的 agent 各在自己的表上拿到工具,全局的表不动;
+agent 结束只撤它那份,插件结束全撤;停用再启用不重复;同样的成员写 spawn,工具落到全局的表上;不在作用域里与键作用域里
+mount 失败,什么也不登记。
+
+**限度。** dsh-ops 的改写还没有改用 mount:它的 attach 还由预设、会话事件与共享文件的租约决定(10.49 已把"哪个 agent 归哪个
+模式"搬进 `each`),把那一层搬出载荷是改写的事,不是语言缺的。私有依赖经 mount 到达时报的是通用的"不是每条路径上都有祖先"。
 
 ## 11. 待定问题
 

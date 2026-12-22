@@ -81,6 +81,7 @@ module Ast = struct
   let put k e p g = let e = e g in let p = p g in L [ A "put"; S (Key.name k); e; p ]
   let provide k e p g = let e = e g in let p = p g in L [ A "provide"; S (Key.name k); e; p ]
   let spawn c p g = L [ A "spawn"; S c.name; p g ]
+  let mount _ _ c p g = L [ A "mount"; S c.name; p g ]
   let on ev kont p g = let x, h = bind g kont in let p = p g in L [ A "on"; S ev; A x; h; p ]
   let emit ev e p g = let e = e g in let p = p g in L [ A "emit"; S ev; e; p ]
   let resource_ src args kont g =
@@ -186,6 +187,8 @@ module Js = struct
     s :: p g ind d
   let spawn (c : plugin) p g ind d =
     ln ind (Printf.sprintf "yield I.spawn(%s);" (js_ident c.name)) :: p g ind d
+  let mount _ _ (c : plugin) p g ind d =
+    ln ind (Printf.sprintf "yield I.mount(%s);" (js_ident c.name)) :: p g ind d
   let on ev kont p g ind d =
     let x = fresh_var g in
     let head = ln ind (Printf.sprintf "yield I.on(%s, function* (%s) {" (json_str ev) x) in
@@ -319,7 +322,7 @@ type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string 
 
 type ev =
   | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
-  | Spawn of string | On of string * path list * string list | Resource of string | Entry | Emit of string
+  | Spawn of string | Mount of string | On of string * path list * string list | Resource of string | Entry | Emit of string
   | Data | UpdateData of string list
 and path = ev list * bool
 
@@ -340,6 +343,8 @@ module Ana = struct
   let put k e p = prefix (Put (Key.name k, e)) p
   let provide k _ p = prefix (Provide (Key.name k)) p
   let spawn (c : plugin) p = prefix (Spawn c.name) p
+  (* mount 记作 Mount: 秩、报告行里的 spawn= 与 spawn 一样算; 链接期的 kSub 与私有依赖不经它 (同 Racket 版) *)
+  let mount _ _ (c : plugin) p = prefix (Mount c.name) p
   let on ev kont p = prefix (On (ev, kont Aother, [])) p
   let emit ev _ p = prefix (Emit ev) p
   let resource path _ kont = prefix (Resource path) (kont Aother)
@@ -411,7 +416,7 @@ module Ana = struct
               provided := k :: !provided;
               if reacting then err ("provide in reaction " ^ k);
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
-          | Spawn n -> see "spawn" n
+          | Spawn n | Mount n -> see "spawn" n
           | Ext -> ()
           | Resource _ | Entry | Emit _ -> ()
           (* 持久数据 (edsl/PERSIST.md, 同 Racket 版) *)
@@ -629,6 +634,16 @@ module Ana = struct
         @ spawns p)
     in
     let parents q = uniq_sorted (List.filter_map (fun p -> if List.mem q.name (spawns p) then Some p.name else None) ps) in
+    (* 挂进作用域实例上下文的边与普通 spawn 的边分开 (同 Racket 版的 link-check) *)
+    let edges p =
+      let sp = ref [] and mt = ref [] in
+      let rec walk (es, _) =
+        List.iter (function Spawn n -> sp := n :: !sp | Mount n -> mt := n :: !mt | On (_, hs, _) -> List.iter walk hs | _ -> ()) es
+      in
+      List.iter walk p.paths;
+      (uniq_sorted !sp, uniq_sorted !mt)
+    in
+    let plain p = fst (edges p) and mounts p = snd (edges p) in
     let rec local_ok q x seen =
       let ps' = parents q in
       ps' <> []
@@ -636,7 +651,9 @@ module Ana = struct
            (fun pn ->
              match by_name pn with
              | None -> false
-             | Some p -> List.mem x (private_ p) || ((not (List.mem pn seen)) && local_ok p x (pn :: seen)))
+             | Some p ->
+                 (not (List.mem q.name (mounts p)))
+                 && (List.mem x (private_ p) || ((not (List.mem pn seen)) && local_ok p x (pn :: seen))))
            ps'
     in
     let sorted = List.sort (fun a b -> compare a.name b.name) ps in
@@ -674,7 +691,7 @@ module Ana = struct
                       if List.mem x (p.d.inject @ p.d.optional) then None
                       else Some (Printf.sprintf "ksub %s: parent %s does not declare exported %s" cn p.name x))
                     (globals c))
-            (spawns p))
+            (plain p))
         sorted
     in
     let rank = Hashtbl.create 8 and cycle = ref None in

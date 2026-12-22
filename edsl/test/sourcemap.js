@@ -43,6 +43,7 @@ const KINDS = [
   [/^yield I\.put\(/, /^\(put /],
   [/^yield I\.provide\(/, /^\(provide /],
   [/^yield I\.spawn\(/, /^\(spawn /],
+  [/^yield I\.mount\(/, /^\(mount /],
   [/^yield I\.on\(/, /^\(on /],
   [/^yield I\.each\(/, /^\(each /],
   [/^yield I\.emit\(/, /^\(emit /],

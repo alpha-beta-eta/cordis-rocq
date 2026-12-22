@@ -36,6 +36,21 @@
     (when (eq? (field e preset) "minimal")
       (put restrict (record [deny (list "edsl_demo_echo")])))))
 
+;; 挂进 agent 的上下文 (edsl/EDSL.md 10.59): 每个 agent 挂一个子插件, 它登记的工具落在那个 agent 自己的 tools 上
+;; (dsh-ops 的 agent.ctx.plugin 的写法). agent 结束, 或本插件卸载, 子插件连同工具一起撤下.
+(define-plugin edsl-dsh-agent-tool
+  #:host dsh
+  #:inject (tools)
+  (put tools (record [name "edsl_agent_echo"] [description "EDSL tool mounted into one agent"]
+                     [parameters (record [type "object"] [properties (record)])]
+                     [output (record [schema (record [type "string"])] [render (js "dsh/demo/payload.cjs" "render")])]
+                     [execute (js "dsh/demo/payload.cjs" "execute" "agent")])))
+
+(define-plugin edsl-dsh-mount
+  #:host dsh
+  (each agent (a)
+    (mount edsl-dsh-agent-tool)))
+
 ;; dsh-whale-widget 0.4.2 的改写 (edsl/EDSL.md 10.7). 业务逻辑原样取自发布包, 见 ../dsh/whale/engine.cjs.
 ;; 内层: 原插件 root.inject 回调的部分. 四个服务作为能力交给资源; 资源记下原插件的路由, 监听器与
 ;; tapIndex, 这里逐项登记. 记下的清单与这里的不同时获取失败.

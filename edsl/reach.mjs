@@ -33,7 +33,7 @@ function shape(body) {
       case 'read': case 'read?': case 'ext': case 'observe': return walk(p[3])
       case 'entry': case 'data': case 'update-data': return walk(p[2])
       case 'put': case 'provide': case 'emit': return walk(p[3])
-      case 'spawn': out.spawns.push(p[1].str); return walk(p[2])
+      case 'spawn': case 'mount': out.spawns.push(p[1].str); return walk(p[2])
       case 'resource': return walk(p[4])
       case 'if': walk(p[2]); return walk(p[3])
       case 'seq': walk(p[1]); return walk(p[2])

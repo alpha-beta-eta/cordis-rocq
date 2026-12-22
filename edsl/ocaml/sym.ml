@@ -49,21 +49,26 @@ end
 module Scope : sig
   type 's t
   type ('s, 'cap) port
-  val v : host:string -> ports:string list -> string -> 's t   (* 只供宿主模块用 *)
+  (* 可挂子插件的能力 (edsl/EDSL.md 10.59): 只有端口表里标了 mount 的作用域给得出, mount 要它 *)
+  type 's mount
+  val v : host:string -> ports:string list -> ?mount:bool -> string -> 's t   (* 只供宿主模块用 *)
   val name : _ t -> string
   val host : _ t -> string
   val ports : _ t -> string list
   val port : 's t -> string -> ('s, 'cap) port
   val port_name : (_, _) port -> string
+  val mount : 's t -> 's mount
 end = struct
-  type 's t = { host : string; name : string; ports : string list }
+  type 's t = { host : string; name : string; ports : string list; mount : bool }
   type ('s, 'cap) port = string
-  let v ~host ~ports name = { host; name; ports = List.sort compare ports }
+  type 's mount = unit
+  let v ~host ~ports ?(mount = false) name = { host; name; ports = List.sort compare ports; mount }
   let name s = s.name
   let host s = s.host
   let ports s = s.ports
   let port s p = if List.mem p s.ports then p else invalid_arg ("no port " ^ p ^ " in scope " ^ s.name)
   let port_name p = p
+  let mount s = if s.mount then () else invalid_arg ("scope " ^ s.name ^ " cannot mount child plugins")
 end
 
 (* 插件的宿主: 由它声明的端口决定, 端口必须属于同一个宿主 *)
@@ -164,6 +169,9 @@ module type S = sig
   (* 子 fiber 所在实例的条目的冻结值 (edsl/EDSL.md 10.49, 同 Racket 版的 (v <- entry)): 要见证 's here, 所以只能
      写在 on_scoped 与 each_scoped 的处理器里; 条目变了子 fiber 按新值重新加载 *)
   val entry : 's here -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 把子插件挂在所在作用域实例的上下文里 (edsl/EDSL.md 10.59, 同 Racket 版的 (mount p)): 同 spawn, 另要见证 's here
+     (只能写在 on_scoped 与 each_scoped 的处理器里) 与这个作用域的 's Scope.mount (只有标了 mount 的作用域给得出) *)
+  val mount : 's here -> 's Scope.mount -> plugin -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 
   (* 持久数据 (edsl/PERSIST.md, 同 Racket 版的 (x <- data) 与 (update-data [f e] ...)): data 读根这一段生命的数据;
      update_data 写即更新 (运行时按新数据重启根), 只在反应里: 类型上要求 no_provide (反应体的类型), 分析器另查 *)

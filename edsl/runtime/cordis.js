@@ -657,6 +657,20 @@ function makeApply(plugin, present, kx) {
             return undefined;
           }
           case "spawn": {
+            if (ins.mount) {
+              // 挂进作用域实例的上下文 (rt.js 的 I.mount, edsl/EDSL.md 10.59): 子 fiber 是那个上下文的插件, inject 的服务按它解析
+              // (dsh 的 agent 上下文里 tools 是 agent 那一层). 生命仍由撤销栈管: 本 fiber 撤销时处置它; 实例先结束时它随实例的
+              // 上下文一起处置 (本 fiber 依赖实例, 也在卸载), 撤销栈上的处置这时什么也不做
+              const sc = plugin.scope;
+              if (!sc?.def) throw new Error("mount outside a scoped child of a host scope");
+              if (!sc.def.mount) throw new Error(`scope ${sc.def.name ?? ""} cannot mount child plugins`);
+              const target = sc.def.ctxOf(sc.value);
+              if (!target || typeof target.plugin !== "function") throw new Error("mount: the scope instance has no context");
+              const child = target.plugin(toCordis(ins.plugin, ckx(`${kx.scope}/${spawns++}`)));
+              const dispose = once(() => { if (child.uid !== null) return child.dispose(); });
+              acc.unshift(() => dispose());
+              return undefined;
+            }
             const child = ctx.plugin(toCordis(ins.plugin, ckx(`${kx.scope}/${spawns++}`)));
             const dispose = detach(ctx, child.dispose);
             acc.unshift(() => dispose());

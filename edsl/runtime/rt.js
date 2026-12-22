@@ -26,6 +26,11 @@ const I = {
   put: (key, value) => ({ op: "put", key, value }),
   provide: (key, value) => ({ op: "provide", key, value }),
   spawn: (plugin) => ({ op: "spawn", plugin }),
+  // 挂进作用域实例的上下文(edsl/EDSL.md 10.59):演算里与 spawn 相同(子 fiber 的程序、依赖、秩、撤销都一样),只能在带作用域的
+  // 子 fiber 里。区别只在宿主:适配层把子 fiber 挂在作用域实例的上下文上(dsh 的 agent.ctx.plugin),它经端口登记的东西落到
+  // 那个实例的服务上。rt.js 里没有宿主的上下文:只查位置,子 fiber 像根 fiber 一样自己解析依赖(不继承父 fiber 的选择,
+  // 也看不到父链上的私有提供),生命仍挂在父 fiber 的撤销栈上
+  mount: (plugin) => ({ op: "spawn", plugin, mount: true }),
   // scope(可选):{ name, of, ports }。带作用域的反应(交集生命期,EXTENSIONS.md 第 3 节):子 fiber 按事件
   // 载荷实例化(I-React n i e),另外依赖作用域实例的条目键 `${name}#${of(载荷)}`;处理器里 put 到 ports 中的
   // 名字,落到这个条目上(演算的编码:Restrict a 依赖 entry a,在 a 的注册表里登记一项)。于是作用域实例
@@ -1151,7 +1156,8 @@ class Manager {
   resolveGlobal(f, name) {
     if (!this.scoped) return this.visible(name);
     const sc = f.plugin.scope;
-    if (f.parent === null || (sc && sc.key === name)) return this.select(name).pid;
+    // 挂进实例上下文的子 fiber (I.mount) 是那个上下文的插件, 不继承父 fiber 的选择, 像根 fiber 一样自己选
+    if (f.parent === null || f.mounted || (sc && sc.key === name)) return this.select(name).pid;
     // 子 fiber 继承父 fiber 的选择(Scoped.inherit);父插件没有声明这个导出依赖时解析不了。继承来的选择还要是
     // 新鲜的(Scoped.fresh):等于现在选会选出的那个。更好的候选出现、出现并列之后它就过时了,target 为 ⊥,子 fiber
     // 不再开始、不再走,而是转去卸载(X-Divert / X-Leave),父 fiber 也一样过时,带着子树重来。
@@ -1164,7 +1170,7 @@ class Manager {
   }
   // 子 fiber 继承来的选择已经过时:父 fiber 的视图里这个名字有解析,而现在选出的不是它
   staleInherited(f, name) {
-    if (!this.scoped || f.parent === null) return false;
+    if (!this.scoped || f.parent === null || f.mounted) return false;
     const sc = f.plugin.scope;
     if (sc && sc.key === name) return false;
     const p = this.fibers.get(f.parent);
@@ -1175,6 +1181,7 @@ class Manager {
   // 私有依赖:沿父链找最近的、私有地提供 name 的祖先(Scoped 的 env)
   resolveLocal(f, name) {
     if (!this.scoped) return this.visible(name);
+    if (f.mounted) return null; // 父链上的私有提供不在实例的上下文里
     for (let a = this.fibers.get(f.parent); a; a = this.fibers.get(a.parent))
       if (this.isPrivate(a.plugin, name)) return this.visible(this.ownKey(a, name));
     return null;
@@ -1336,7 +1343,7 @@ class Manager {
   }
   _globalReason(f, k, seen) {
     const sc = f.plugin.scope;
-    if (this.scoped && f.parent !== null && !(sc && sc.key === k)) {
+    if (this.scoped && f.parent !== null && !f.mounted && !(sc && sc.key === k)) {
       const p = this.fibers.get(f.parent);
       if (!p || !p.view) return { kind: "parent", key: k, parent: p ? this.why(p.id, seen) : { fiber: f.parent, status: "gone" } };
       if (!Object.hasOwn(p.view, k) && !Object.hasOwn(p.view, "?" + k)) return { kind: "undeclared", key: k };
@@ -1667,12 +1674,14 @@ class Manager {
         return `provide ${ins.key}@${pid}`;
       }
       case "spawn": {
+        if (ins.mount && (!f.plugin.scope || typeof f.plugin.scope.key !== "string")) return this._fail(f, "mount outside a scoped child");
         // scoped:子 fiber 的作用域是新的,spawn 从不冲突(ScopedSafety.spawn_ok)
         if (!this.scoped)
           for (const g of this.fibers.values())
             for (const k of ins.plugin.provide)
               if (g.plugin.provide.includes(k)) return this._fail(f, `EConflict spawn ${k}`);
         const m = this._add(ins.plugin, f.id, `${f.scope}/${f.spawns++}`);
+        if (ins.mount) this.fibers.get(m).mounted = true;
         f.acc.unshift({ kind: "spawn", child: m });
         f.last = undefined;
         return `spawn ${ins.plugin.name}#${m}`;
