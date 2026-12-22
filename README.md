@@ -52,12 +52,12 @@ hold the details.
   evidence in [docs/audit/plugins/](docs/audit/plugins/), issues for plugin authors and their replies in
   [docs/audit/issues/](docs/audit/issues/README.md), and how dsh dispatches events
   ([EMIT-AUDIT.md](docs/audit/EMIT-AUDIT.md)).
-- [checker/](checker/README.md): cordis-check runs real dsh plugins on the real Cordis, enumerates lifecycle call
+- [checker/](checker/README.md): cordis-check runs real dsh plugins on the real Cordis (the copy vendored in dsh), enumerates lifecycle call
   sequences, and reports the shortest sequences that break a tier of the summary theorem
   ([REPORT.md](checker/REPORT.md), details in [FINDINGS.md](checker/FINDINGS.md)); also a static scan
   (`scan.mjs`), a linearizability test (`linear.mjs`) and a start-up prediction (`predict.mjs`).
 - [difftest/](difftest/README.md): differential testing of the calculus against Cordis; plugins from one
-  specification run on the real Cordis and on `step` extracted from `Calculus.v`. About 270 000 scripts; the
+  specification run on the real Cordis (by default the copy vendored in dsh) and on `step` extracted from `Calculus.v`. About 270 000 scripts; the
   only divergences are differences c and e, each with a three-step witness.
 
 ### Writing plugins

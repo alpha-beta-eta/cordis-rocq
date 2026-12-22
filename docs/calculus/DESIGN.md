@@ -65,7 +65,7 @@
 | r | 条目编码为键 | 手工"监听加检查" | 同 dsh |
 
 **详表(按 dsh 的 Cordis)。** "dsh 的 Cordis"一列引用的源文件都在 `D:\deepseek-harness\vendor\cordis\src` 下,行号按 dsh `9e7a095`
-(2026-12-22 核对;`fiber.ts` 与 `841f76d` 相同,`reflect.ts`、`events.ts` 的行号已更新)。
+(`fiber.ts` 与 dsh `841f76d` 相同;`reflect.ts`、`events.ts` 在那之后改过)。
 dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")是 dsh `fcc0ad4` 时的,没有重新核对。
 "取向"一列的含义:**Cordis** = 跟随 Cordis(这些条目上两个 Cordis 相同);**论文** = 跟随论文;**新** = 两者都不跟;
 **暂缓** = 第一版不做。
@@ -96,32 +96,32 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 
 上表是 dsh 的 Cordis。这里写演算与上游 `packages/core/src` 的差别,按 `8dece7f`(2026-12-21)只读代码核对,行号按 `8dece7f`(本地 `D:\cordis` 仍停在 `1d10b98`)。
 只列上游与 dsh 的 Cordis 不同,或上游另有变化的条目;没有列出的条目上游与 dsh 相同,结论见上表。
-此前对照过 `a6a38a0`(2026-11-06)与 `1d10b98`(2026-12-01);`1d10b98` 到 `8dece7f` 之间的变化在各行标出,difftest 与 #305 的复现没有在 `8dece7f` 上重跑。
+此前对照过 `a6a38a0`(2026-11-06)与 `1d10b98`(2026-12-01);`1d10b98` 到 `8dece7f` 之间的变化在各行标出。下文的单独见证脚本在 `8dece7f` 上重跑过,difftest 没有(适配层要先跟上 VALIDATING 等变化)。
 上游 #307 把 plugin 改名为 component,与演算的叫法一致;#461 把 `registry.ts` 改名为 `component.ts`;#415(12-06)删去了 `Component.provide`。
 
 | # | 上游现状 | 对结论的影响 |
 |---|---|---|
 | p | 已修复:按 hook 身份注销(`events.ts:338`),分发中途被注销的 hook 也会跳过(`removed` 标记,#242) | 建议已落实。dsh 的 Cordis 从 U4 起也按 hook 身份注销(dsh `events.ts:328-337`);dsh `841f76d` 及以前按回调注销 |
-| e | 仍然并发,按注册的逆序**启动**(`fiber.ts:789-791`,#296;#472 把 `DisposableList` 换成 `Set` 后仍是 `Promise.all`),注释约定互相依赖的效应放进同一个效应迭代器或服务;单个 `ctx.effect` 内部按 LIFO 串行(`drain`,`fiber.ts:203-245`)。dsh 的 Cordis 也按逆序启动(dsh `fiber.ts:742` 经 `DisposableList.clear()` 取逆序,rc.11 起如此;此前本文说 dsh 不按逆序启动,是错的) | 这是有意的设计,但最自然的写法不满足这个约定:子 fiber 不经 inject 就能读到父 fiber 提供的服务(`locate` 沿父链查找 `_provisions`,`reflect.ts:119-140`),它不在 `dependents` 中;provide 的 disposer 只让出一个微任务就把它从 `_provisions` 删掉(`reflect.ts:363-374`),子 fiber 的异步清理之后再读就会失败。按 LIFO 串行(模型的 `USpawn` 逐项等待)没有这个问题。**2026-12-02 重测**(`difftest/cordis/teardown-order.mjs`):上游 `1d10b98`、dsh 当前的分支、dsh `fcc0ad4` 时的快照结果相同。三种写法在运行时都读得到服务;清理时,子 fiber 直接 spawn 或放在与 provide 分开的效应里,读取都抛 `cannot get property "svc" without inject`,只有放进同一个效应迭代器才读得到(`8dece7f` 未重跑;上述两处代码与 `1d10b98` 相同) |
+| e | 仍然并发,按注册的逆序**启动**(`fiber.ts:789-791`,#296;#472 把 `DisposableList` 换成 `Set` 后仍是 `Promise.all`),注释约定互相依赖的效应放进同一个效应迭代器或服务;单个 `ctx.effect` 内部按 LIFO 串行(`drain`,`fiber.ts:203-245`)。dsh 的 Cordis 也按逆序启动(dsh `fiber.ts:742` 经 `DisposableList.clear()` 取逆序,rc.11 起如此) | 这是有意的设计,但最自然的写法不满足这个约定:子 fiber 不经 inject 就能读到父 fiber 提供的服务(`locate` 沿父链查找 `_provisions`,`reflect.ts:119-140`),它不在 `dependents` 中;provide 的 disposer 只让出一个微任务就把它从 `_provisions` 删掉(`reflect.ts:363-374`),子 fiber 的异步清理之后再读就会失败。按 LIFO 串行(模型的 `USpawn` 逐项等待)没有这个问题。`difftest/cordis/teardown-order.mjs` 在上游 `8dece7f` 与 dsh `9e7a095` 上结果相同(此前在上游 `1d10b98`、dsh `841f76d`、dsh `fcc0ad4` 上也一样)。三种写法在运行时都读得到服务;清理时,子 fiber 直接 spawn 或放在与 provide 分开的效应里,读取都抛 `cannot get property "svc" without inject`,只有放进同一个效应迭代器才读得到 |
 | c | 不变:冲突在 provide 时抛错(`reflect.ts:356`)。`Component.provide` 原先只有类型声明、只用作 `Service` 的默认名字,#415 起连同默认名字一起删去,`Service` 的名字由构造参数给出(`service.ts:57-74`);组件现在完全不声明提供集合 | 建议不变,只是要先加回声明。上游与论文的 O-Insert(插入时拒绝相交的提供集合)仍不一致。上游也不检查依赖是否无环:一个组件 inject 只有它自己的后代才会提供的服务时,它永远停在 PENDING,不报错(进展定理以 `Hwf` 排除这种情况) |
 | m | 不变:`ctx.get` 提供者可用就返回,不检查 inject;提供者不可用时才看调用者或祖先是否提供、是否注入(`reflect.ts:289-299`,#428、#452) | 建议不变 |
 | d | 不变:`check` 在通知时求值(`_resolveImpl`,`fiber.ts:954-963`,由 `_notify`、`_stage` 调用)。`[Service.check]`(`service.ts:14`、`:74`)仍在;loader 已由 spec、group、include 取代(#412),`8dece7f` 的 packages 里没有别处用它 | 结论不变;dsh 两种方式都没有用到 |
 | l | `components.replace()`(`component.ts:315`)经 `fiber._replace`(`fiber.ts:618-635`)原地换组件,按新组件重新校验配置,清除失败、epoch 加一。**新(#398、#403)**:`update()` 与生命期串行,#194 因此关闭。**新(#474、#479、#482)**:配置校验并入生命期,可以异步;各请求并发校验,最新的有效请求胜出,早的以 `UpdateSupersededError` 拒绝(`fiber.ts:588-599`、`:841-853`);校验失败只拒绝这次请求,保留当前配置。已加载的 fiber 处理更新时进入 UPDATING(`fiber.ts:808-814`),fiber 的 `update` 事件(即 `internal/update`)cascade 的默认结尾仍是重启(`fiber.ts:818-820`);请求被接受时才 commit(`fiber.ts:841-853`)。#476 起卸载时挂起的请求以 `DISPOSED` 拒绝 | 模型不变:UPDATING 是 Active 的一段,被拦下的热更新不改变生命周期状态,没被拦下的是 `O-Restart`。模型外的路径:更新处理器抛错时,已加载的 fiber 直接失败(`fiber.ts:827-832`);#479 起初始配置或换组件后的配置校验失败,fiber 不经 LOADING 直接 FAILED(`fiber.ts:729-738`)。模型里只有加载中的失败 |
 | h | 不变:异步迭代器在每步之间检查 epoch(`fiber.ts:1158`),在途的 `await iter.next()` 落地之后才退出,`finally` 里关闭迭代器(`fiber.ts:1166`) | 与 dsh 的 Cordis 相同,是 inertial 的,与模型一致(差异 h) |
-| g | 不变:卸载先等全部 provision 的依赖者退出,再启动任何 disposer(`fiber.ts:779`);单个 provide 的 disposer 也等(`reflect.ts:363-374`)。单独撤销效应的路径上原有漏洞 #305(见下),已于 2026-12-06 由 #316、#353 修复关闭:效应的包装留在所有者的列表里,直到它的清理完成(`fiber.ts:1048-1064`) | 整体守卫与模型的 `held` 一致。演算里到不了 #305 的状态(RULES.md);见 [SUGGESTIONS.md](../SUGGESTIONS.md) 第 1 节 |
+| g | 不变:卸载先等全部 provision 的依赖者退出,再启动任何 disposer(`fiber.ts:779`);单个 provide 的 disposer 也等(`reflect.ts:363-374`)。单独撤销效应的路径上原有漏洞 #305(见下),已于 2026-12-06 由 #353 修复关闭:效应的包装留在所有者的列表里,直到它的清理完成(`fiber.ts:1048-1064`) | 整体守卫与模型的 `held` 一致。演算里到不了 #305 的状态(RULES.md);见 [SUGGESTIONS.md](../SUGGESTIONS.md) 第 1 节 |
 | n | 服务查找在隔离边界停止(`reflect.ts:129-131`) | 与 `Derived.scoped` 的键重命名一致 |
 | i | 失败的 fiber 经 `update()`(被接受时,`fiber.ts:690-693`)、`_replace()`(`fiber.ts:633`)恢复;依赖变化不清除失败。**新(#419,12-06)**:`restart()` 也清除失败并重新加载(`fiber.ts:569-575`),此前对失败的 fiber 不起作用。**新(#400)**:dispose 一个失败的 fiber 时清除失败(`fiber.ts:397`) | 与 `O-Reset` 一致;对失败的 fiber 调 `restart()` 相当于 `O-Reset`,`O-Restart` 仍只对应 Loading、Active 的 fiber 上的 `restart()`;dispose 之后条目被移除,对应 `LRemove` |
 | a | **新(#398、#474)**:八个状态,多了 UPDATING 与 VALIDATING(`fiber.ts:54-71`)。UPDATING 与 ACTIVE 一样算可用(`isReady`,`fiber.ts:500`);VALIDATING 是加载前等待异步配置校验,不提供服务。#480 区分 liveness(`isLive`:LOADING、ACTIVE、UPDATING,`fiber.ts:492`)与 disposal(`isDisposed`,`fiber.ts:508`) | 四态的取舍不变,UPDATING 算 Active,VALIDATING 在加载之前,算 Inactive |
 | o | **新(#368)**:fiber 的行为由创建者在创建时传入(`Fiber.Options` 的 `config`、`commit`、`dispose` 回调,`fiber.ts:165-174`),`internal/commit` 事件已删除;#479 又删去了 `internal/config` 与组件注册表的 `config` 事件,配置校验改由 `Options.config` 包装;`internal/update` 仍在(`events.ts:386`) | 仍在模型外。loader(现为 spec,#412)用这些回调,不再靠全局监听器(#369) |
-| j | 不变(2026-12-22 核对代码并实验):子 fiber 的 dispose 是父 fiber 上的一个效应(`fiber.ts:369-399`),它等子 fiber 的 `_inertia` 结束(`fiber.ts:394`),所以父 fiber 卸载完成前子 fiber 已卸载完;父 fiber 的其他 disposer 与它并发(差异 e) | 与 dsh 的 Cordis 相同(dsh `fiber.ts:292-325`)。实验见下文 |
-| k | 不变(2026-12-22 核对代码并实验):`effect()`(`fiber.ts:1014-1087`)把效应体 return 或 yield 的 disposer 收作子项,返回的 disposer 可单独调用,调用后从 fiber 的列表中删掉(`finalize`,`fiber.ts:1051-1052`),卸载时不再重跑 | 与 dsh 的 Cordis 相同(dsh `fiber.ts:446-548` 的 `removeWrapper`)。上游另有 `leak`(见 q) |
+| j | 不变(核对过代码,也做了实验):子 fiber 的 dispose 是父 fiber 上的一个效应(`fiber.ts:369-399`),它等子 fiber 的 `_inertia` 结束(`fiber.ts:394`),所以父 fiber 卸载完成前子 fiber 已卸载完;父 fiber 的其他 disposer 与它并发(差异 e) | 与 dsh 的 Cordis 相同(dsh `fiber.ts:292-325`)。实验见下文 |
+| k | 不变(核对过代码,也做了实验):`effect()`(`fiber.ts:1014-1087`)把效应体 return 或 yield 的 disposer 收作子项,返回的 disposer 可单独调用,调用后从 fiber 的列表中删掉(`finalize`,`fiber.ts:1051-1052`),卸载时不再重跑 | 与 dsh 的 Cordis 相同(dsh `fiber.ts:446-548` 的 `removeWrapper`)。上游另有 `leak`(见 q) |
 | q | **新(#370)**:`fiber.leak(dispose)`(`fiber.ts:1097`)把一个 disposer 从 fiber 上摘下,由调用者负责;原先 loader 用它在 group 之间转移条目,`8dece7f` 中 include 用它自己管理根 group 的处置(`include/src/index.ts:323`) | 模型没有转移所有权的操作(EXTENSIONS.md 2.6) |
 
 **j、k 的实验**(`difftest/cordis/parent-child.mjs`)。在上游 `8dece7f` 与 dsh `9e7a095` 上跑出相同的结果:父插件先登记效应 early,再 spawn 一个清理要 50 ms 的子插件,再登记效应 late;dispose 父插件时 late、early 先撤销(逆序启动、不等子 fiber),子 fiber 的清理完成之后父插件的 dispose 才兑现。`ctx.effect` 返回的 disposer 单独调用后只撤销这一项,父插件卸载时撤销其余的、不重跑它。
 
-**#305。** `difftest/cordis/effect-inflight.mjs` 照 #305 的复现写,只把文件描述符换成一个"关闭"标记。上游 `1d10b98` 复现:依赖者的清理还在途,提供者就关了服务(#316、#353 修复后没有在新版上重跑)。dsh 的分支不复现,当前的和 `fcc0ad4` 时的快照都一样:dsh 在 `c5b1a79`("harden lifecycle ownership foundation")里让 `ctx.effect` 的包装留在所有者的列表里,直到它的异步清理完成(dsh `fiber.ts:513`、`:548`),所有者卸载时就会等它。这可以作为给上游的修法。
+**#305。** `difftest/cordis/effect-inflight.mjs` 照 #305 的复现写,只把文件描述符换成一个"关闭"标记。上游 `1d10b98` 复现:依赖者的清理还在途,提供者就关了服务;`8dece7f`(#353 修复之后)不复现。dsh 的 Cordis 不复现,dsh `9e7a095`、`841f76d`、`fcc0ad4` 都一样:dsh 在 `c5b1a79`("harden lifecycle ownership foundation")里让 `ctx.effect` 的包装留在所有者的列表里,直到它的异步清理完成(dsh `fiber.ts:513`、`:548`),所有者卸载时就会等它。这可以作为给上游的修法。
 
-**difftest。** 长度不超过 4 的编排脚本,在上游 `1d10b98`、dsh 当前的分支、dsh `fcc0ad4` 时的快照上各跑一遍(269 799 个用例),结果都只分歧于差异 c、e,5 组,每组用例数也相同。先要改适配层:上游 #401 把 `_error` 改名为 `_failure`,#398 加了 UPDATING。改之前,上游多出 16 组假分歧。
+**difftest。** 长度不超过 4 的编排脚本,在上游 `1d10b98`、dsh `841f76d`、dsh `fcc0ad4` 上各跑一遍(269 799 个用例),结果都只分歧于差异 c、e,5 组,每组用例数也相同。先要改适配层:上游 #401 把 `_error` 改名为 `_failure`,#398 加了 UPDATING。改之前,上游多出 16 组假分歧。
 
 ## 3. 形式化的结构性决定
 

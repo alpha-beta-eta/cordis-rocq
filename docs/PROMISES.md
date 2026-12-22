@@ -4,7 +4,7 @@
 
 读之前要知道三件事：
 
-1. **这些是对演算的承诺，不是对今天的 Cordis 的承诺。** 演算与 Cordis 的差别见 [DESIGN.md](calculus/DESIGN.md) 第 2 节；"Cordis 现在"一栏给出 checker 在真实宿主上找到的反例（[checker/REPORT.md](../checker/REPORT.md)）。精化证明没有做，详见 [ROUTES.md](ROUTES.md) 第 8 条。
+1. **这些是对演算的承诺，不是对今天的 Cordis 的承诺。** 演算与 Cordis 的差别见 [DESIGN.md](calculus/DESIGN.md) 第 2 节；"Cordis 现在"一栏没有另说时两个 Cordis（dsh 的与上游）都如此，其中的反例是 checker 在真实宿主（dsh 的 Cordis）上找到的（[checker/REPORT.md](../checker/REPORT.md)）。精化证明没有做，详见 [ROUTES.md](ROUTES.md) 第 8 条。
 2. **承诺只覆盖守规矩的插件。** 守哪些规矩见 [CONTRACT.md](CONTRACT.md)。用猴补丁、`internal/*` 钩子、`globalThis` 跨实例共享的插件，不在任何一条承诺之内。审计过的 26 个热门插件里，这样的有 14 个（[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md)）。
 3. **"状态"只指宿主管理的状态。** 也就是服务绑定、登记的条目、插件之间共享的服务状态。进程监听器、`globalThis`、子进程、文件、DOM 不在内，除非插件经 EDSL 的 `resource` 原语获取它们（[EDSL.md](../edsl/EDSL.md) 5.2 节）。
 
@@ -27,7 +27,7 @@
 | 卸掉一个插件以后，服务状态如同它从没装过 | `summary_recovery` | 插件用到的操作，服务的逆精确（`RevertibleU`），相遇的操作被覆盖（`Covers`） | 插件先做效应、后登记逆时，中途一次撞名就泄漏，再也装不回去（A 类，5 个插件）；正常卸载就残留路由（A′ 类，2 个插件） |
 | 一次卸掉一批（一个插件连同它的子插件，或者全部），也如同它们从没装过 | `summary_recovery_group` | 同上；组内可以按任意顺序卸载 | — |
 | 全部卸完，一个插件、一个绑定都不剩 | `summary_clean0` | 可达（经编排执行）、静止、依赖无环（`Above` 良基；有秩的版本是 `summary_clean0_r`）；允许失败（原来的 `summary_clean` 借用了合流一档的全部前提） | — |
-| 卸提供者时，依赖它的插件先停，全部停完才开始拆提供者 | `Ordering.unload_waits`、`provider_outlives` | 无 | 上游 #305 路径上，依赖者清理还在途，提供者就关了服务；dsh 的分支已修 |
+| 卸提供者时，依赖它的插件先停，全部停完才开始拆提供者 | `Ordering.unload_waits`、`provider_outlives` | 无 | 两个 Cordis 都如此。单独撤销效应的路径原有漏洞（上游 #305：依赖者清理还在途，提供者就关了服务），上游由 #353 修复，dsh 由 `c5b1a79` 修复 |
 | 卸掉以后，它提供过的东西不会再被任何插件用到 | `NoReuse.no_use_after_withdraw` | 无 | EDSL 另有运行时保证：卸载后闭包作废（`seal`） |
 
 外部资源释放失败时（`release` 抛错），受管状态照常撤销，资源记为泄漏，不会静默丢失（`errors/Resource.v` 的 `rinv_reachable`、`all_unloaded`）。
@@ -40,7 +40,7 @@
 |---|---|---|---|
 | 重启不留痕迹：不论中间重启过多少次，停下来时都和没重启一样 | `Dynamic.restart_invisible` | 合流一档：服务对插件用到的操作满足合流规格（`ConfHypsU`），插件无环（不要有界，也不要完整提供），终态无失败；允许失败的版本见 `errors/DynamicF.vrestart_invisible` | 服务重启一次，功能就静默消失（C2 类，4 个插件） |
 | 依赖重启时，只有直接或间接依赖它的插件跟着重启 | `reach_L1` | 起点落定 | — |
-| 跟着重启的插件，每个至多重启一次 | `reach_L4` | 起点落定、只有这一次输入、插件不 spawn，或插件 spawn 但没有带着子 fiber 加载失败（`reach_L4_safe`）；否则要求调度是耐心的（`reach_L4_patient`） | 未核对 Cordis 的调度是否满足 |
+| 跟着重启的插件，每个至多重启一次 | `reach_L4` | 起点落定、只有这一次输入、插件不 spawn，或插件 spawn 但没有带着子 fiber 加载失败（`reach_L4_safe`）；否则要求调度是耐心的（`reach_L4_patient`） | 两个 Cordis 的调度都不耐心，含 spawn 的两个反例都复现了（上游 `2d9c081`、dsh `fcc0ad4`，[LOCALITY.md](properties/LOCALITY.md) 第 3.2 节末） |
 | 重启期间，插件读到的依赖始终是同一份一致的快照，不会新旧混用 | `Glitch.glitch_free`、`GlitchTVC.tvc_reachable` | 无 | — |
 
 ## 升级与改配置

@@ -503,7 +503,7 @@ dsh-web 全家桶 (task-board、web-ui-settings、market、plugin-manager、skil
 
 - **dsh-agent-compare 的 runner 何时选**：在 `apply` 里选一次 (lib/host/index.js:352-361)，是启动分支，需要可选依赖。两者都不在时抛错的写法要改，见上表。
 - **`pluginManager.installBundle`/`updateBundle` 写不写 loader 条目**：先用 pnpm 装包，再调 `reload()`。有 HMR 时即 `hmr.reconcileProfile()`：重读 profile 的补丁、由 loader 重组条目 (`packages/boot/plugin-manager/src/index.ts:872`、`:1247`；`packages/boot/hmr/src/index.ts:930`)。没有 HMR 时改动留到下次启动。所以它是"外部世界的下载加经 loader 的编排"，在模型内。这同时改变了一处判断：dshmarket 的自更新 `reloadSelf` 只请宿主 `hmr.reconcileProfile()` (self-reload.js:158-183)，自己不写文件，也在模型内。dsh-remote 的 `reloadSelf` 自己清模块缓存、直接 dispose 再 init，仍在模型外。
-- **dsh-mnemon 的 `entry.parent.unlink`**：`EntryGroup.unlink` 只从父组的配置数组删掉这一项 (`vendor/loader/src/config/group.ts:31`)，loader 移动条目时也这样用 (`tree.ts:155`)。mnemon 只对 `disabled: true` 的重复策略行这样做 (bundle.js:15-24、57)，把它们移进自己的组，不涉及运行中的 fiber，算配置层面的条目移动。
+- **dsh-mnemon 的 `entry.parent.unlink`**：`EntryGroup.unlink` 只从父组的配置数组删掉这一项 (dsh `fcc0ad4` 的 `vendor/loader/src/config/group.ts:31`，dsh `9e7a095` 是 `:68`)，loader 移动条目时也这样用 (`tree.ts:155`，dsh `9e7a095` 是 `:196`)。mnemon 只对 `disabled: true` 的重复策略行这样做 (bundle.js:15-24、57)，把它们移进自己的组，不涉及运行中的 fiber，算配置层面的条目移动。
 - **dsh-windows-mcp 改写 `cordis.patch.yml`**：`writeBridgeOverride` (dependency.js:617-675) 改的正是 loader 组合条目所读的补丁文件，返回 `restartRequired`，不触发重组，由下次启动或下次 `reconcileProfile` 执行。算经 loader 的配置编排；但它直接 `writeFileSync`，绕过了 plugin-manager 的文件锁 (`withFileLock`)，与同时进行的 profile 改动可能互相覆盖。
 - **dsh-im 的 `connection.fetch`**：`connection` 是必需依赖 (plugin-src/host/index.mjs:35-39)，`ctx?.connection?.fetch` (216) 检查的是接口形状，不是存在性；`tools`/`systemPrompt` 的登记已在静态 inject 子 fiber 里 (199-207)。都不需要可选依赖。
 

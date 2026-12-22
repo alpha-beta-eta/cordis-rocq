@@ -6,6 +6,9 @@
 
 本文只做设计,不含证明与实现。服务一侧沿用 OPLIB.md 的贡献模型,本文讨论插件一侧。
 
+文中的 Cordis 指 dsh 的 Cordis(DeepSeek Harness `9e7a095` 里 vendored 的那份,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁),
+适配层与测试都跑在它上面;上游 Cordis(`8dece7f`)不同的地方随文注明。
+
 ## 1. 动机
 
 PLUGIN-AUDIT 的结论是:差距主要在"Cordis 允许什么"与"Cordis 保证什么"之间,改进方向是把隐含的纪律
@@ -37,7 +40,7 @@ PLUGIN-AUDIT 的结论是:差距主要在"Cordis 允许什么"与"Cordis 保证�
 | Cordis | 演算 | 垫片的做法 |
 |---|---|---|
 | `Promise.all` 并发执行 disposer | LIFO 串行撤销 | 串行、逆序执行撤销栈 |
-| 按回调身份注销 | 按令牌撤回 | `put` 返回按令牌撤回的 disposer |
+| 按回调身份注销(dsh `841f76d` 及以前;现在两个 Cordis 都按 hook 身份注销,与令牌相同) | 按令牌撤回 | `put` 返回按令牌撤回的 disposer |
 | 启动函数中可以任意 `await` | 每个服务操作是原子步 | 操作内部不 `await`,只在操作之间 |
 | `ctx.get` 可读任意服务 | 只能访问 d ∪ p | 只暴露声明过的键 |
 
@@ -364,16 +367,16 @@ dune 在 `/mnt/d` 上建不了 socket,构建目录要放在 Linux 文件系统�
 |---|---|
 | `Promise.all` 并发执行 fiber 上的 disposer(差异 e) | `apply` 交出的第一项是唯一的 fiber 级 disposer,它按逆序逐项 `await` 适配层自己的撤销栈。`ctx.provide`、`ctx.plugin`、`ctx.on` 的 disposer 一登记就从 fiber 上摘下,放进撤销栈。这是唯一碰 Cordis 内部(`fiber._disposables`)的地方 |
 | 启动函数中可以任意 `await` | `apply` 返回 async 生成器,一条指令一次迭代;Cordis 在两次迭代之间检查 epoch,变了就放弃加载 |
-| 按回调身份注销 | 贡献是条目对象,撤销时按身份删掉这一项,值经 `seal` 包装、撤销即作废 |
+| 按回调身份注销(dsh `841f76d` 及以前;现在两个 Cordis 都按 hook 身份) | 贡献是条目对象,撤销时按身份删掉这一项,值经 `seal` 包装、撤销即作废 |
 | `ctx.get` 可读任意服务 | 读写只按声明的 inject/optional/provide 解析;服务名是 `edsl_<键>` |
 
-守卫不用另做:Cordis 卸载提供者之前本来就先等全部依赖者卸载(`fiber.ts` 的 `_unload`)。
+守卫不用另做:Cordis 卸载提供者之前本来就先等全部依赖者卸载(dsh `fiber.ts:734-740` 的 `_unload`)。
 
 **可选依赖。** Cordis 没有可选依赖。有可选依赖的插件变成外壳 fiber:只 inject 必需依赖,监视可选依赖的
 提供者是否 Active,按在场集 S spawn 内层 fiber(inject 必需依赖 ∪ S),S 变了就卸载内层、按新的 S 重新
 spawn。语义就是 Ext/Optional.v 的"在场集变化时一律重载",区别在于重载的是内层,外壳的状态只反映必需依赖。
 
-**测试**(`test/cordis.mjs`,`check.sh` 的最后一步)。在 dsh 自带的 Cordis 上跑 `test/run.js` 的各项:
+**测试**(`test/cordis.mjs`,`check.sh` 的最后一步)。在 dsh 的 Cordis 上跑 `test/run.js` 的各项:
 静态组装、50 个随机安装顺序(安装之间随机让出事件循环)终态相同、卸载 pet 等于没装过、可选依赖出现和消失时
 重载、反应随父 fiber 撤销、撤走提供者时级联卸载、卸载后闭包作废、释放失败记为泄漏、程序失败时已登记的
 效应撤销;外加一项 Cordis 本身不保证的:父 fiber 等子 fiber 移除之后,才撤销 spawn 之前的效应。12 项全部通过。
@@ -410,9 +413,9 @@ spawn。语义就是 Ext/Optional.v 的"在场集变化时一律重载",区别�
   检查:`edsl/test/cordis.mjs` 一项(同一视图下停在 FAILED、restart 不清除、提供者消失即 PENDING、换了提供者
   即 ACTIVE;去掉这层即失败);difftest 的 edsl 写法改用 `ViewFail.v` 重放(difftest/README.md "EDSL 写法");
   真实宿主上无可选依赖的演示插件重跑 P2,撞名失败后重启 webServer 即恢复(10.6)。
-  (2026-12-22 注:以上按 dsh 自带的 Cordis。上游 #419 起 `restart()` 也清除失败(`8dece7f` 的 `fiber.ts:569-576`),
-  与演算的 ORestart 对失败的 fiber 不起作用不同;依赖换了实例仍不重跑。`8dece7f` 已没有 `_setEpoch`、`_error`,
-  适配层碰的这些内部要改过才能放到新的上游上,见 REFERENCE.md 9.2。)
+  (以上是 dsh 的 Cordis。上游 #419 起 `restart()` 也清除失败(上游 `fiber.ts:569-576`),
+  与演算的 ORestart 对失败的 fiber 不起作用不同;依赖换了实例仍不重跑。上游 `8dece7f` 已没有 `_setEpoch`、`_error`,
+  适配层碰的这些内部要改过才能放到上游上,见 REFERENCE.md 9.2。)
 
 ### 10.6 dsh 服务端口(2026-11-29)
 
@@ -885,7 +888,7 @@ OCaml 里是 `listen ?opts port handler k` 与 `connect ?opts url k`。调用期
 
 **等回答期间加载要被放弃时(依赖离开、dispose、restart),先让在途的获取落地,再照常卸载。** 转去卸载(divert)
 和 restart 都等回答:获取成功就照常提交进撤销栈,接着由卸载按 LIFO 释放;失败就什么也没有。这正是核心演算本来
-的规定:`may_step` 让在途的一步在目标变了之后落地(论文的 inertial host)。dsh 自带的 Cordis 也是这样做的,它卸载
+的规定:`may_step` 让在途的一步在目标变了之后落地(论文的 inertial host)。dsh 的 Cordis 也是这样做的,它卸载
 时先等在途的那次迭代。于是每个物理获取都进过撤销栈,#11 的精确结局(`all_unloaded_exact`)直接适用,
 errors/RESOURCE-EXACTNESS.md 末段说的"放弃的加载里从未提交的物理获取"在我们的运行时里不会出现。
 - rt.js:`Manager.step` 在 loading 时先看 `pending`,再看要不要转去卸载;restart 遇到在途的获取时推迟到提交之后
@@ -2302,8 +2305,9 @@ rt.js 一步实化一个,适配层一次同步实化所有缺成员的实例,终
 
 **`reconfigure`。** 与 rt.js 的 `Manager.reconfigure` 相同:重新问记住的每个回答(给了 `names` 就只问这些组件),回答变了的
 组件 `forgetWorld` 并重载它在 Cordis 上问过世界的 fiber。重载是 Cordis 的 restart 那一步(修订号加一再 `_refresh`),先清
-`_error`:失败的 fiber 在 Cordis 里只有 `update` 才会重来,而 `update` 要经 `internal/update` 的 waterfall,宿主可能拦下。
-(按 dsh 自带的版本。上游 `8dece7f` 里 `restart()` 也清除失败(#419),`update` 改经 fiber 自己的 `update` 事件 cascade
+`_error`:失败的 fiber 在 Cordis 里只有 `update` 才会重来,而 `update` 先发 `internal/commit`(宿主的 loader 据此写回配置),
+对已加载的 fiber 还要经 `internal/update` 的 waterfall,宿主可能拦下(失败的 fiber 不经 waterfall,直接 restart;dsh `fiber.ts:805-829`)。
+(以上是 dsh 的 Cordis。上游 `8dece7f` 里 `restart()` 也清除失败(#419),`update` 改经 fiber 自己的 `update` 事件 cascade
 (#448、#450,`fiber.ts:819`);`_revision`、`_refresh`、`_error` 都已没有。)
 这是适配层碰 Cordis 内部的又一处(`_revision`、`_refresh`、`_error`)。记住的回答原先以 NUL 分隔组件名与请求,源码里是
 裸的 NUL 字节,改写成 `\u0000` 转义,并把请求存进回答,`reconfigure` 要用它重新问。
@@ -3029,7 +3033,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 |---|---|
 | 前端与生成器 | "初始 AST 与 `Prog` 一一对应"只在设计上成立(3.3),没有机械化的桥;分析器(符号续延、`if` 取两支)是 `ProvOK` 的保守近似,论证是文字的(10.23) |
 | `rt.js` | 手写,与抽取的 `step` 逐步对拍(第 8 节);抽取路线冻结(第 9 节第 7 项) |
-| 适配层 `cordis.js` | 碰 Cordis 内部(`_disposables`、`_setEpoch`、`_error` 等,10.5;按 dsh 自带的版本,上游 `8dece7f` 已没有 `_setEpoch`、`_error`,见 REFERENCE.md 9.2);可选依赖的外壳与内层、键卫生的选择器与别名 fiber 只有测试与 `DIFFTEST_STYLE=edsl` 的对拍 |
+| 适配层 `cordis.js` | 碰 Cordis 内部(`_disposables`、`_setEpoch`、`_error` 等,10.5;按 dsh 的 Cordis,上游 `8dece7f` 已没有 `_setEpoch`、`_error`,见 REFERENCE.md 9.2);可选依赖的外壳与内层、键卫生的选择器与别名 fiber 只有测试与 `DIFFTEST_STYLE=edsl` 的对拍 |
 | 闭包作废 `seal` | 演算只说贡献撤走;宿主缓存的闭包调不到,是运行时加的机制,Rocq 里没有对应(5.2) |
 
 ### 13.2 相对保证:义务在载荷或原语
@@ -3352,7 +3356,7 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 - rt.js:指令 `I.emit` 调 `Manager.emit`;反应的 spawn 项标记为反应,`_leave`(离开 Active 与 `restart`)处置还没开始的反应子 fiber,
   记在 `voided` 里。
 - 适配层:`emit` 调 Cordis 的 `ctx.emit`(宿主与别的插件的监听器也收到,它们不经适配层);投递检查 `live()`;反应子 fiber 的程序
-  开始前记为在途,`internal/status` 报出本 fiber 离开 LOADING/ACTIVE 时处置在途的。(按 dsh 自带的 Cordis。上游 `8dece7f` 里
+  开始前记为在途,`internal/status` 报出本 fiber 离开 LOADING/ACTIVE 时处置在途的。(以上是 dsh 的 Cordis。上游 `8dece7f` 里
   `ctx.on`、`ctx.emit` 已弃用(#478,仍能用),`internal/status` 换成组件登记处自己的 `status` 事件(#448,`fiber.ts:720`;旧名的监听器转发过去,已弃用,`events.ts:385-403`)。)
 
 ### 18.3 检查

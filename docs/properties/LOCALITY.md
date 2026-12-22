@@ -155,12 +155,12 @@ L1 与 L4 合起来，才是构建系统最小性的完整对应物（第 8 节�
 - **spawn 为什么破坏它**（`twice`）。无 spawn 时，加载中的 fiber 失败不会拿走任何可见的东西；有了 spawn，它的子 fiber 可以在它加载期间就 Active，它一回卷，可见绑定就少了。按规范名计数也救不了。两条恢复的路：排除持有子 fiber 的加载失败（安全的执行，`twice_unsafe` 说 `twice` 不安全），或限制调度为耐心的（只在没有别的生命周期步可走时才开始，`twice_not_patient`、`twice_rank_not_patient`，第二轮审查 R6）。
 - **键卫生下的 L4**（对照，没有证明）。EDSL 的静态诊断在 rt.js 上对照时（[EDSL.md](../../edsl/EDSL.md) 第 19 节）查出，导出名有低优先级的候选时，耐心的调度也挡不住开始两次：最高优先级的导出者重启期间，选择回落到低优先级的候选。rt.js 在耐心调度里先开始提供者以后，五张表上都满足 L4。键卫生 × 耐心调度的 L4 还没有形式化。
 
-**真实 Cordis 满足哪一种条件**（上游 `2d9c081` 与 dsh 自带的那份核对，`8dece7f` 结论不变）。
+**真实 Cordis 满足哪一种条件**（两个 Cordis 都如此。实验在上游 `2d9c081` 与 dsh `fcc0ad4` 上跑；代码按上游 `8dece7f` 与 dsh `9e7a095` 核对过，结论不变）。
 
-- Cordis 没有全局调度器。一个 fiber 的依赖全部可解析时就立刻开始加载，不管别的 fiber 是否还在加载或卸载（`8dece7f` 的 `_notify`、`_advance`、`_load`，`fiber.ts:644-709`、`929-937`）。所以它既不保证耐心，也不保证按秩。安全也不由它保证：插件先 spawn 子 fiber、后加载失败，执行就不安全。
+- Cordis 没有全局调度器。一个 fiber 的依赖全部可解析时就立刻开始加载，不管别的 fiber 是否还在加载或卸载（上游的 `_notify`、`_advance`、`_load`，上游 `fiber.ts:644-709`、`929-937`；dsh 的 `_refresh`、`_setEpoch`，dsh `fiber.ts:639-668`）。所以它既不保证耐心，也不保证按秩。安全也不由它保证：插件先 spawn 子 fiber、后加载失败，执行就不安全。
 - 两个 spawn 反例都在真实 Cordis 上复现了（[checker/reach/](../../checker/reach/README.md)）：`twice` 与 `twice_rank`，D 都开始了两次。
 - 所以对 Cordis 能直接用的只有两条：无 spawn 时单输入的 `reach_L4`；含 spawn 时单输入且没有持有子 fiber 的加载失败的 `reach_L4_safe`。耐心与按秩的版本只能作为对 Cordis 的建议：若要保证至多重新开始一次，`L-Begin` 要等到别的生命周期步都走完。
-- 多输入的反例 `ReachTwice` 在 Cordis 上走不出来：提供者离开 ACTIVE 时 Cordis 同步通知依赖者，演算里"目标已失去、还没 `L-Leave`"的窗口不存在。例外是 UPDATING：更新处理器还没返回时窗口重新打开。Fresh 的对应情况见 [PROPERTIES.md](PROPERTIES.md) 第 2.5 节。
+- 多输入的反例 `ReachTwice` 在 Cordis 上走不出来：提供者离开 ACTIVE 时 Cordis 同步通知依赖者，演算里"目标已失去、还没 `L-Leave`"的窗口不存在。例外是上游的 UPDATING：更新处理器还没返回时窗口重新打开（dsh 的 Cordis 没有 UPDATING）。Fresh 的对应情况见 [PROPERTIES.md](PROPERTIES.md) 第 2.5 节。
 
 ### 3.3 为什么应当成立
 
@@ -265,7 +265,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 各步都已完成。其余事项：
 
 - **笔记。** 按 ROUTES.md 第 2 条的约定，核心的结果进 `dsh0.rkt`，以上各条都已写入 dsh0 的"波及范围"一节。
-- **对照 Cordis。** 论文算法 3（`notify`）只对 `fiber.inject` 含变动键的 fiber 调用 `refresh`，形状与 L1 一致。checker 的检测见 `checker/reach/l1.mjs`：随机组件表在上游与 dsh 自带的 Cordis 上各跑 2000 轮，没有违反，波及集外的 fiber 连 `refresh` 都没有被调用过；28 个真实插件逐个重启宿主服务，共 1428 个输入，有 1 处违反，出在 dshmarket。它在 webServer 作用域的 effect 里通过外层插件的 `ctx` 建 fiber，这个 fiber 挂在插件下面，却跟着 webServer 重启。这不是 Cordis 的调度违反 L1，而是 Cordis 允许 spawn 到别的作用域，演算的 spawn 只能建出自己的孩子；要把它纳入演算，波及集就得按建立者计算。详见 `checker/reach/README.md`。
+- **对照 Cordis。** 论文算法 3（`notify`）只对 `fiber.inject` 含变动键的 fiber 调用 `refresh`，形状与 L1 一致。checker 的检测见 `checker/reach/l1.mjs`：随机组件表在上游 `2d9c081` 与 dsh `fcc0ad4` 的 Cordis 上各跑 2000 轮，没有违反，波及集外的 fiber 连 `refresh` 都没有被调用过；28 个真实插件逐个重启宿主服务，共 1428 个输入，有 1 处违反，出在 dshmarket。它在 webServer 作用域的 effect 里通过外层插件的 `ctx` 建 fiber，这个 fiber 挂在插件下面，却跟着 webServer 重启。这不是 Cordis 的调度违反 L1，而是 Cordis 允许 spawn 到别的作用域，演算的 spawn 只能建出自己的孩子；要把它纳入演算，波及集就得按建立者计算。详见 `checker/reach/README.md`。
 - **对论文的建议。** L1 与 F 都已证，可以建议论文把 §5.3 的"reactivates only the dependents whose resolved dependency changed"落到一条定理上，并改正 §4.4 Failure 中"in nothing else"的说法。
 
 ## 8. 与已有调研的关系

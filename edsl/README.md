@@ -78,9 +78,11 @@
 | `test/memory.mjs` | prime-memory 改写在真实 Cordis 上 (宿主服务是桩, 原插件装在 `~/.cache/cordis-check/pm-orig` 或 `PRIME_MEMORY_ORIG`):工具、路由、命令、投影、监听器、设置页策略相同,tools 与 llm/webServer 重启时原插件的引擎重起 (改写不),llm 与 tools 缺席时原插件起不来 (改写照常),live 节热更新两边增删同样的工具组,已有的 agent 两边都补挂一次召回上下文,关掉捕获/召回两边监听器同数,卸载后两边什么都不留 |
 | `test/imagegen.mjs` | image-gen 改写在真实 Cordis 上 (宿主服务是桩, tools 与 systemPrompt 的登记 owned, 原插件在 `PLUGINS_ROOT` 或 `IMAGEGEN_ORIG`):工具定义、路由、上下文与监听器相同、volatile 配置热更新、systemPrompt 换实例时原插件的 credentials 监听器累积 (改写不)、tools 换实例只重载工具、准入检查、卸载后原插件的 OAuth 回调服务器还在听 (改写关掉)、工具名被占只坏那个工具、卸载无残留 |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
-| `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 自带的版本,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
+| `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 的 Cordis,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
 | `tutorial/` | 教程(TUTORIAL.md)的插件 `tutorial.rkt`、载荷 `payload/`、在 rt.js 上逐节断言的 `run.js`、在真实 Cordis 上的 `cordis.mjs`、被拒的反例 `bad/` |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |
+
+上面说的真实 Cordis 都是 dsh 的 Cordis:`checker/setup.sh` 复制到 `checker/.vendor/` 的那份,现为 dsh `9e7a095`(Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁),不是上游 Cordis;`checker/real/` 的真实宿主是发布版 dsh 0.2.2-rc.5(Core 是上游 rc.11)。
 
 在 WSL 中运行全部检查(需要 racket、opam 的 OCaml 与 dune、node;载荷 lint 与真实 Cordis 那两步需要 `checker/setup.sh` 准备的 TypeScript 与源码):
 

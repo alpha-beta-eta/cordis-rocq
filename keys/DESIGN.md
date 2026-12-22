@@ -5,7 +5,7 @@
 确定的值，而不是失败。实现与证明的进度见第 6 节。
 
 定位与 `errors/` 相同：目标是一个自足的演算，规则按原则取舍；Cordis 的现状是证据，不同之处整理成给 Cordis
-的建议。
+的建议。本文引用的 Cordis 行为（`isolate`、`locate`、`ctx.get`、provide 冲突）在 dsh 的 Cordis 与上游 Cordis 中相同。
 
 ## 0. 为什么
 
@@ -25,8 +25,8 @@
 | 不同插件用同一个内部服务名就会冲突；冲突只能在插入或 provide 时报告 | 差异 c；`errors/` 的 #358 分析 |
 | 同一个插件不能有两个实例，只要它提供任何键 | 核心的 `wf_disjoint` |
 | 子组件提供键时 spawn 可能冲突，于是需要 spawn 义务 B、接纳队列的 `HSpawnRoot` | `errors/FailCrux.v`、`errors/Queue.v` |
-| 子 fiber 不经 inject 就沿父链读到父 fiber 的服务，不在依赖者集合里，父 fiber 卸载时不等它（上游已由测试确认） | 差异 e |
-| `ctx.get` 可以读任何服务，dsh 非测试代码中 368 处 | 差异 m |
+| 子 fiber 不经 inject 就沿父链读到父 fiber 的服务，不在依赖者集合里，父 fiber 撤回服务时不等它（上游 `1d10b98` 与 dsh 的 Cordis 都由测试确认） | 差异 e |
+| `ctx.get` 可以读任何服务，dsh 非测试代码中 368 处（dsh `fcc0ad4` 时） | 差异 m |
 | 两个插件都提供 `dshRemote`：键层面的冲突，贡献键不覆盖 | CONTRIB.md 第 6 节 |
 
 前三条都来自"每个键都在一个全局命名空间里"；后三条都来自"读服务不必声明"。

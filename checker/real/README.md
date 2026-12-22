@@ -1,6 +1,6 @@
 # 在真实的 dsh 宿主上复现见证
 
-checker 的结论是相对于宿主桩而言的。这里用 npm 发布版的 dsh (`@deepseek-ai/dsh@0.2.2-rc.5`，2026-11-18) 起一个真实的 web 宿主，把要检查的插件和一个**驱动插件**装进一个全新的 profile，由驱动插件执行场景。
+checker 的结论是相对于宿主桩而言的。这里用 npm 发布版的 dsh (`@deepseek-ai/dsh@0.2.2-rc.5`，2026-11-18) 起一个真实的 web 宿主 (它带的是 dsh 的 Cordis 在 `dsh-v0.2.2-rc.5` 时的那份，Core 是上游 `v4.0.0-rc.11`，不是 checker 用的 `.vendor/`)，把要检查的插件和一个**驱动插件**装进一个全新的 profile，由驱动插件执行场景。
 
 在 WSL 中：
 
@@ -120,7 +120,7 @@ sh run-qqbot.sh
 # sessionProjections 重启, llm 与 webServer 缺席, live 节热更新, 经管理接口写开关 (看写进哪个条目), 停用; 场景由 make-memory.mjs 生成
 sh run-memory.sh
 # 第三轮审计的几条发现 (docs/audit/PLUGIN-AUDIT.md "第三轮"): modlens 与 dsh-m 的路由残留, task-board-team 的闸门, 两个 genui 的条目 id,
-# vision-router 与 vision-toolkit 的同名工具, hindsight 的脱离进程; team 在第二个宿主 dsh 0.2.3-alpha.4 上跑 (setup.sh 末尾装)
+# vision-router 与 vision-toolkit 的同名工具, hindsight 的脱离进程; team 在第二个宿主 dsh 0.2.3-alpha.4 (Core 是上游 rc.12) 上跑 (setup.sh 末尾装)
 sh run-newround.sh
 ```
 

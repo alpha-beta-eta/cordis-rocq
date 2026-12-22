@@ -77,7 +77,7 @@
 | dsh-token-diet (11 号) | webServer 重启一次后，`/token-diet` RPC 就再也不登记了 | 草稿写好了，标着暂不提；仓库自 2026-10-24 没有更新，别人提的 #1 也一直没人回 |
 | ds-harness-remote | 前缀路由没有随 webServer 重启换挂 | 上游已经在 #542 修好，并随 v0.6.8 发布 |
 
-**我们这边的更正。** workbuddy 的作者在 #323 里指出，我们对 Cordis 机制有一处说错了：嵌套的 `ctx.effect` 并不由外层 effect 收集，外层效应体抛错时也不会撤销它。内层 effect 挂在 fiber 上，要等 fiber 卸载才撤销。修法的结论不受影响 (照样不再泄漏)，只是撤销发生在停用插件时。#47 里同一处说法，以及另外两处不准确的地方，我们在 11-28 补了一条更正评论。
+**我们这边的更正。** workbuddy 的作者在 #323 里指出，我们对 dsh 的 Cordis 的机制有一处说错了：嵌套的 `ctx.effect` 并不由外层 effect 收集，外层效应体抛错时也不会撤销它。内层 effect 挂在 fiber 上，要等 fiber 卸载才撤销。修法的结论不受影响 (照样不再泄漏)，只是撤销发生在停用插件时。#47 里同一处说法，以及另外两处不准确的地方，我们在 11-28 补了一条更正评论。
 
 ## 核对口径
 
@@ -257,7 +257,7 @@ dsh 的 `webServer.register` 返回一个裸 disposer，不归任何 fiber 管�
 const registerRoute = (route) => ctx.effect(() => ctx.webServer.register(route))
 ```
 
-`ctx.effect` 返回的 disposer 可以重复调用 (Cordis 内部有 `disposing` 保护)，所以原来"收进数组、最后统一调用"的代码可以原样保留，不会重复撤销。
+`ctx.effect` 返回的 disposer 可以重复调用 (dsh 的 Cordis 内部有 `disposing` 保护)，所以原来"收进数组、最后统一调用"的代码可以原样保留，不会重复撤销。
 
 如果不想动登记方式，最小修法是在批量登记外面包一层：
 
@@ -419,7 +419,7 @@ promptCtx.inject(["credentials"], (credentialCtx) => { … })
 | 9 | [dsh-mobile-plugin#47](https://github.com/WNLUO/dsh-mobile-plugin/issues/47) | 刚提 | — | — |
 | 10 | [dsh-free-search#173](https://github.com/DDDMUC/dsh-free-search/issues/173) | 刚提 | — | — |
 
-**更正：嵌套 `ctx.effect` 不由外层 effect 收集。** workbuddy 的作者在 #323 里指出，我们说的"外层效应体抛错时 Cordis 撤销已收集的内层 effect"不对。核对 `.vendor/cordis/fiber.ts:424-567`，作者是对的：
+**更正：嵌套 `ctx.effect` 不由外层 effect 收集。** workbuddy 的作者在 #323 里指出，我们说的"外层效应体抛错时 Cordis 撤销已收集的内层 effect"不对。核对 `.vendor/cordis/fiber.ts:424-567`（当时 `checker/.vendor` 是 dsh `fcc0ad4` 的 Cordis，下面的行号都按它），作者是对的：
 
 - `effect()` 一开始就把自己的 wrapper 推进 **fiber** 的 `_disposables` (`:526`)；外层 effect 的 `collect` 只收效应体**返回**的 disposer (`:372-374`)，效应体里另调的 `ctx.effect` 不会成为它的子项；
 - 外层效应体抛错时 (`:529-542`)，只撤销外层自己收到的 disposer。内层 effect 仍挂在 fiber 上。apply 抛错只让 fiber 进入 FAILED (`:693-700`，只记 `_error`)，不会跑 `_disposables`；要等 fiber 卸载 (`_unload`，`:720`) 时才撤销。

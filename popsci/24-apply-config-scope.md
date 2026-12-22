@@ -115,7 +115,7 @@ M9 的纪律仍比 Cordis 严：共享状态只能经 `ctx-use` 改动，每个�
 M10 新增两个编排操作，都**不需要新的卸载机制**：
 
 - `update!` 换配置（Cordis 的 `fiber.update`）：在线或加载中的实例卸载，再按新配置加载。换配置就是"卸载后重新加载"，M3 已经会了。
-- `replace!` 原地换插件（Cordis 的 `registry.replace`，现在是 `ctx[Context.components].replace`）：实例编号不变，依赖它的实例照常跟着重载。
+- `replace!` 原地换插件（Cordis 的 `registry.replace`，现在是 `ctx[Context.components].replace`；dsh 自带的 Cordis 没有这个方法）：实例编号不变，依赖它的实例照常跟着重载。
 
 演示里有一幕值得注意：
 
@@ -126,7 +126,7 @@ M10 新增两个编排操作，都**不需要新的卸载机制**：
 
 加载失败的实例不会自动重试（第三篇），但换了配置就会。这正是修好一个坏配置的方法。
 
-M10 有一处没有建模：Cordis 允许插件监听 `internal/update`（现在的写法是 `ctx.fiber.on('update', ...)`，旧名已弃用），拦下重启，自己就地吸收新配置。那样一来，旧配置下做的事留在原处，不经撤销，不在本系列讨论的保证之内。
+M10 有一处没有建模：Cordis 允许插件监听 `internal/update`（上游现在的写法是 `ctx.fiber.on('update', ...)`，旧名已弃用；dsh 自带的 Cordis 仍是 `internal/update`），拦下重启，自己就地吸收新配置。那样一来，旧配置下做的事留在原处，不经撤销，不在本系列讨论的保证之内。
 
 ## M11：作用域与事件
 
@@ -167,8 +167,8 @@ M11 补上三件 Cordis 的 ctx 作用域带来的事。
 | 交集生命期 | 没有；靠手工簿记 |
 | `apply`、`ctx-use`、`ctx-provide`、`ctx-plugin`、`ctx-on` | `apply(ctx)`、`ctx.<服务>`、`ctx.provide`、`ctx.plugin`、`ctx.on` |
 | 每次 ctx 调用是一个 await 点 | 异步 `apply` 里的 `await` |
-| config、`#:schema` | `apply(ctx, config)`、插件的 `Config` schema（Cordis 的校验可以是异步的；不合法的初始配置让插件停在 FAILED，不合法的 `fiber.update` 被拒绝、原配置不变） |
-| `update!`、`replace!` | `fiber.update`、`registry.replace`（现为 `ctx[Context.components].replace`） |
+| config、`#:schema` | `apply(ctx, config)`、插件的 `Config` schema（上游 Cordis 的校验可以是异步的，dsh 自带的不支持异步校验；不合法的初始配置让插件停在 FAILED，不合法的 `fiber.update` 被拒绝、原配置不变） |
+| `update!`、`replace!` | `fiber.update`、`registry.replace`（现为 `ctx[Context.components].replace`；dsh 自带的没有） |
 | 沿父链查找 | `locate` |
 | `isolate` | `isolate` |
 | `emit`、`bail`、`#:prepend` | `ctx.emit`、`ctx.bail`、`ctx.on(..., { prepend: true })`（`Context` 上的这些事件方法已弃用，见第一篇） |

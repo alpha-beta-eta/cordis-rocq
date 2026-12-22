@@ -5,7 +5,7 @@ docs/research/verification.md T4。用模型检测回答在 Rocq 里改起来贵
 | 文件 | 内容 |
 |---|---|
 | `Calculus.tla` | 演算的小模型: 每个组件一个 fiber, 无 spawn、无反应; 程序先 provide, 再对每个依赖键写两次自己的槽 (值 1、值 2); 服务是"每个写者一个槽"的存储, 逆是写回被覆盖的值。不同写者的操作可交换 (演算的恢复定理适用), 同一 fiber 的两次写不可交换, 所以乱序撤销看得见。编排 (insert、dispose) 有预算 |
-| `Impl.tla` | Cordis 式实现: `L-Begin` 拆成"读目标"与"提交"两步 (中间是 await); 提交时可选做 epoch 复查 (`Recheck`); 撤销可选按任意次序 (`AnyOrder`, 即 `Promise.all` 并发跑 disposer, 差异 e)。精化映射: `Pending` 的 fiber 当作 Inactive |
+| `Impl.tla` | Cordis 式实现: `L-Begin` 拆成"读目标"与"提交"两步 (中间是 await); 提交时可选做 epoch 复查 (`Recheck`); 撤销可选按任意次序 (`AnyOrder`, 即 `Promise.all` 并发跑 disposer, 差异 e; dsh 的 Cordis 与上游都如此, 只是按登记的逆序启动)。精化映射: `Pending` 的 fiber 当作 Inactive |
 | `Rewind.tla` | 局部回卷 (docs/research/incremental.md 课题 B): 不提供键的 fiber 在部分依赖换了提供者时只撤到这些键上的操作之下, 保留其余, 等这些键重新可见后从回卷点继续 |
 | `Tables.tla` | 组件表: A 提供 k1; B 依赖 k1、提供 k2; C 依赖 k1 与 k2 |
 | `MC*.tla`, `*.cfg` | 模型与配置; `check.sh` 逐个跑 TLC 并比对期望 |

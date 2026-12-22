@@ -5,15 +5,15 @@
 读之前要知道三件事：
 
 1. **建议出自演算，不出自对 Cordis 的模仿。** 每条建议先有演算里的原则和定理，再拿 Cordis 的现状作对照（[DESIGN.md](calculus/DESIGN.md) 第 2 节的"取向"与"对 Cordis 的建议"两栏）。Cordis 已经做对的地方，演算跟着它，不在本文。
-2. **上游现状按 `8dece7f`（2026-12-21）核对。** 本地的 `D:\cordis` 还停在 `1d10b98`（12-01）。12-19 按 `dd7bc8c`（12-18）核对过一次；12-22 从 `origin` 导出 `8dece7f` 的 `packages/core` 与官方指南，只读代码重新核对了本文"上游现状"一栏与 DESIGN.md 2.1 节，行号按 `8dece7f`。没有在新版上重跑测试的，在"证据"一栏注明。
+2. **对照两个 Cordis。** 第 1–3 节的建议提给上游 Cordis，"上游现状"按 cordiverse/cordis 的 `8dece7f`（2026-12-21）核对，不带前缀的行号都是上游 `8dece7f` 的（本地的 `D:\cordis` 还停在 `1d10b98`）。第 4 节给 dsh，其中 dsh 的 Cordis（dsh 源码里 vendored 的那份）按 dsh `9e7a095` 核对。两个 Cordis 在各差异上的异同见 DESIGN.md 第 2 节的总表。没有在新版上重跑测试的，在"证据"一栏注明。
 3. **提不提、什么时候提，由人决定。** 本文只排出材料和次序（第 5 节）。对外提 issue 是对外的动作，每一条都要先确认。
 
 ## 1. 已经落实或已关闭的
 
 | # | 建议 | 结果 |
 |---|---|---|
-| p | 注销事件监听器按 hook 身份，而不是按回调 | 上游已改（`events.ts:338` 的 `_unregister`，#242 起分发中途注销的 hook 也跳过）。dsh 的 Cordis 也已同步（dsh `vendor/README.md` 的 U4 搬进 #242，见 4.3） |
-| #305 | 单独撤销效应时，依赖者的清理还在途，提供者就关了服务 | 2026-12-06 关闭，修复是 #316、#353。修法与 dsh 分支 `c5b1a79` 的相同：效应的包装留在所有者的列表里，直到异步清理完成（`fiber.ts:1048-1064`）。DESIGN.md 2.1 节已随之更新 |
+| p | 注销事件监听器按 hook 身份，而不是按回调 | 上游已改（上游 `events.ts:338` 的 `_unregister`，#242 起分发中途注销的 hook 也跳过）。dsh 的 Cordis 也已同步（dsh `vendor/README.md` 的 U4 搬进 #242，dsh `events.ts:328-337`，见 4.3） |
+| #305 | 单独撤销效应时，依赖者的清理还在途，提供者就关了服务 | 2026-12-06 关闭，修复是 #353。修法与 dsh 的 Cordis 早先的修复（dsh 提交 `c5b1a79`）相同：效应的包装留在所有者的列表里，直到异步清理完成（上游 `fiber.ts:1048-1064`，dsh `fiber.ts:548`）。`effect-inflight.mjs` 在上游 `8dece7f`、dsh `9e7a095` 上都不再复现。DESIGN.md 2.1 节已随之更新 |
 | #194 | `update()` 与生命期并发 | #398、#403 让更新进队列，与生命期串行，#194 关闭 |
 
 ## 2. 可以直接提的
@@ -45,7 +45,7 @@
 **原则与证据。**
 - 后注册的效应往往依赖先注册的（先建连接池，再在池上注册监听）。后进先出不需要额外假设就保证恢复精确（论文定理 16；`Recovery.v`）。
 - TLA+ 的最短反例：`tla/ImplAnyOrder.cfg`，并发撤销同一 fiber 的项违反 `Recovery`。
-- 最自然的写法不满足上游的约定：子 fiber 不经 inject 就能沿父链读到父 fiber 的服务（`locate`），它不在 `dependents` 里；provide 的逆只让出一个微任务就删掉服务，子 fiber 的异步清理之后再读就抛错。`difftest/cordis/teardown-order.mjs` 在 `1d10b98` 与两版 dsh 分支上都复现（2026-12-02），**没有在 `dd7bc8c`、`8dece7f` 上重跑**；读 `8dece7f` 的代码，`locate`（`reflect.ts:119-140`）与 provide 的逆（`reflect.ts:363-374`）同 `1d10b98`，按理仍复现。
+- 最自然的写法不满足上游的约定：子 fiber 不经 inject 就能沿父链读到父 fiber 的服务（`locate`），它不在 `dependents` 里；provide 的逆只让出一个微任务就删掉服务，子 fiber 的异步清理之后再读就抛错。`difftest/cordis/teardown-order.mjs` 在上游 `8dece7f` 与 dsh `9e7a095` 上都复现（此前在上游 `1d10b98`、dsh `841f76d`、`fcc0ad4` 上也复现）；相关代码是 `locate`（`reflect.ts:119-140`）与 provide 的逆（`reflect.ts:363-374`）。
 - difftest 约 27 万个编排脚本，分歧只出在差异 c 与 e（DESIGN.md 2.1 节末）。
 - 为并发能说的理由：卡住的 disposer 不拖住别的、快、依赖应当显式表达。来历：`395f0a3` 把"发出不等"改成 `Promise.all`，#296 只是把注释写成约定。科普第 2 篇的"Cordis 现在不这样做"要补上这段来历。
 
@@ -67,7 +67,7 @@
   错误记成失败，依赖者停在 FAILED，提供者回来也不再加载，只有手动 `restart()` 能解开。`8dece7f` 相同。
 - 原因：#467 把 epoch 改成计数器，依赖变化只更新暂存的绑定（`fiber.ts:939` 的 `_stage`），不推进 epoch，
   `_load` 因此把错误记成失败（`fiber.ts:755-761`）；之后 `_advanceInactive` 走 `_failure` 分支（`fiber.ts:700`）。
-- 复现：`difftest/cordis/load-fail-stale.mjs`（2026-12-22，在 `8dece7f`、`91f6069`、`2d9c081`、`1d10b98` 与 dsh 自带的版本上跑过；
+- 复现：`difftest/cordis/load-fail-stale.mjs`（2026-12-22，在上游 `8dece7f`、`91f6069`、`2d9c081`、`1d10b98` 与 dsh 的 Cordis（dsh `9e7a095`）上跑过，dsh 的 Cordis 与 #467 之前的上游一样重新加载、落在 ACTIVE；
   `KEEP=1` 是对照：提供者不走，各版都记成 FAILED）。加载中已经拿到的服务一直可用到加载结束，所以服务撤走本身不会让加载出错。
 - 建议：`_load` 判断作废时也看绑定，例如加载结束时暂存的绑定与提交的不同就只报告不记失败，与 #467 之前一致。
   这也合演算：errors/ 里失败按视图记录，视图变了失败就清除并重试（`ViewFail.v`）。
@@ -82,7 +82,7 @@
 | m | 读取未注入的服务时给出警告，或者提供显式的可选依赖 | 限定性由构造保证：局部视图只含已声明的依赖。可选依赖的演算 `Ext/Optional.v`。dsh 非测试代码里 `ctx.get` 有 368 处，清单见 `checker/scan.mjs` | `ctx.get` 仍不要求 inject：提供者可用就返回（`reflect.ts:289-299`）；#428、#452 只改了不可用时的判定与值的追踪 |
 | d | 可用性谓词 `check` 在提供时求值一次，或者删去 | 在通知时对可变的值重新求值，依赖者能否加载就取决于通知的时机，破坏合流。提供时求值就是程序自己的判断（`Derived.provide_checked`） | 仍在依赖者解析时求值（`_resolveImpl`，`fiber.ts:954-963`，每次通知经 `_stage` 调用）；dsh 不传 `check` |
 | L4 | 调度耐心一些：一个 fiber 开始加载之前，等别的生命周期步走完 | 含 spawn 时，只有耐心的调度才在任意执行里保证依赖者至多重新开始一次、读到的上游都是新的（`ReachPatient.v`、`GlitchPatient.v`；加载失败的 fiber 不持有子 fiber 的执行里对所有调度成立，`ReachSafe.v`、`GlitchSafe.v`）。反例 `twice`、`twice_rank` 在真实 Cordis 上复现（`checker/reach/`）。EDSL 的 rt.js 默认耐心（EDSL.md 第 16 节）。代价是延迟 | 依赖齐了就开始加载（按 `2d9c081` 核对，LOCALITY.md 3.2 节）。按 `8dece7f` 读代码仍是这样：提供者 `notify` 后依赖者立即 `_advance`（`reflect.ts:383-391`、`fiber.ts:929-937`），#474 加的 VALIDATING 只等配置校验，同步校验不停留（#482）。`twice`、`twice_rank` **没有在新版上重跑** |
-| 失败 | 失败记下它所在的视图，依赖换了提供者时清除并重试；至少让失败看得见 | 核心演算里失败的 fiber 要重置才重试（`Explain.failed_stays`），与 Cordis 一致；errors/ 的版本按视图记录，落定时留下的失败都针对当前依赖（`ViewFail.vquiet_current`）。不论哪种，没运行的插件总说得出原因（`Explain.no_silent_failure`）。真实宿主上：撞名失败以后重启 webServer，插件的路由从 1 条泄漏变成 0 条，表上只留一条过时的错误（checker/REPORT.md） | 有意不随依赖重跑（`8dece7f` 仍是：`_failure` 只由 `update`、`restart`、`_replace` 清除，`fiber.ts:569-575`、`:690-693`、`:633`）。"看得见"部分有进展：#463 的 `fiber.snapshot` 给出 FAILED 的 `reason` 与 PENDING 的 `missing`，#475 的 `fiber.settle()` 与 `await fiber` 对 PENDING、DISPOSED 也拒绝并说明原因（`fiber.ts:464-561`）。#479 起配置校验失败也记为 FAILED |
+| 失败 | 失败记下它所在的视图，依赖换了提供者时清除并重试；至少让失败看得见 | 核心演算里失败的 fiber 要重置才重试（`Explain.failed_stays`），与 Cordis 一致；errors/ 的版本按视图记录，落定时留下的失败都针对当前依赖（`ViewFail.vquiet_current`）。不论哪种，没运行的插件总说得出原因（`Explain.no_silent_failure`）。真实宿主上：撞名失败以后重启 webServer，插件的路由从 1 条泄漏变成 0 条，表上只留一条过时的错误（checker/REPORT.md） | 有意不随依赖重跑（`8dece7f` 仍是：`_failure` 只由 `update`、`restart`、`_replace` 与 dispose 清除，`fiber.ts:569-575`、`:690-693`、`:633`、`:397`）。"看得见"部分有进展：#463 的 `fiber.snapshot` 给出 FAILED 的 `reason` 与 PENDING 的 `missing`，#475 的 `fiber.settle()` 与 `await fiber` 对 PENDING、DISPOSED 也拒绝并说明原因（`fiber.ts:464-561`）。#479 起配置校验失败也记为 FAILED |
 | 撞名 | 服务名分导出与私有：私有键按实例自动分作用域；导出名撞了按优先级选一个，并列时谁都不生效并报告；赢家离开，另一个接手 | 键卫生的演算（`keys/`）：插入、spawn、反应永不冲突（`ScopedSafety`），合流 `kdynamic_confluence`，接手 `Takeover.takeover`、`takeover_sel`、`takeover_tied`。真实宿主：停用 `dshRemote` 的赢家以后，另一个插件不会接手（checker/REPORT.md P1）。写法草案见 keys/DESIGN.md 第 3 节 | 不支持 |
 | 升级 | 升级失败时保留旧版本：新版本到达 ACTIVE 之前保留旧配置，失败就退回 | 被拒绝的升级什么都不发生（`Ext/Reload.upgrade_rollback`，原子版 `Ext/Persist.upgrade_atomic_noop`）；拆成"处置、迁移、插入"的做法在拒收时已经丢了插件（`decompose_rejected`） | hmr 在新组件 apply 失败时仍让 fiber 留在 FAILED（`hmr/src/index.ts:756-759`，注释写明"No rollback"）。只换配置时上游已这样做：`fiber.update()` 校验失败只拒绝这次请求，保留当前配置，fiber 不失败（#474，官方指南 fiber.md"Triggering an Update"）；但校验通过、`update` 处理器抛错时 fiber 仍直接 FAILED（`fiber.ts:827-832`） |
 | 数据 | 区分配置与数据：写了要生效的走 `fiber.update`（即写即重启）；不必立刻生效的缓存不在 apply 里读来决定提供什么；模块级变量与 `globalThis` 上的状态交给配置或存储服务 | 写了不重启，终态取决于重启时机（`Examples/WriteNoRestart.v`）；持久表的写入不记逆、不重启（`Ext/Persist.v`）。PROPERTIES.md 4.6 节 | 不区分 |
@@ -110,7 +110,7 @@
 
 ### 4.4 文档约定
 
-不改行为，只把演算推出的约定写进 Cordis 的文档：
+不改行为，只把演算推出的约定写进 Cordis 的文档（差异 q、r 两个 Cordis 相同，上游与 dsh 的 Cordis 都适用）：
 
 - **启动时 spawn 的子 fiber 不单独 dispose；需要单独回收的子 fiber 在事件处理器或 `ctx.effect` 里动态创建**（差异 q）。启动时的子 fiber 被单独处置后，父 fiber 在一次执行里保留原生命期、在另一次里重新加载并重新 spawn，终态不同；合流定理以 `SLInv` 排除这种情况，这在 Cordis 里同样成立。不建议禁止，dsh 大量用到。
 - **依赖服务内部的条目，就把条目当作键**（差异 r）：登记条目的插件提供键 `entry X`，等它的插件声明依赖，加载与卸载的次序就由运行时保证（`begin_requires_deps`、`provider_outlives`），不必手写"监听登记事件加检查当前状态"。更进一步可以让插件以声明方式依赖条目。
@@ -125,7 +125,7 @@
 
 ### 还没核对的
 
-- 2.2 的 `teardown-order.mjs`、L4 的 `twice`、`twice_rank` 没有在 `dd7bc8c`、`8dece7f` 上重跑。
+- L4 的 `twice`、`twice_rank` 没有在 `8dece7f` 上重跑。
 - errors/DESIGN.md 2.3 节五条只读代码得出的问题，原按 `1d10b98` 之前的上游写；12-22 只读代码对照 `8dece7f`，五条都已不再出现（见该节括注），没有写测试，不列入本文。
-- DESIGN.md 2.1 节 12-22 已只读代码对照到 `8dece7f`；本地 `D:\cordis` 仍停在 `1d10b98`，difftest 没有在新版上重跑。
+- difftest 的编排脚本枚举没有在上游 `8dece7f` 上重跑（适配层要先跟上 VALIDATING 等变化）；单独的见证脚本已重跑。
 - #358 在 12-22 查仍开着，只有 12-12 那一条回复；到 `8dece7f` 为止没有提交引用它。

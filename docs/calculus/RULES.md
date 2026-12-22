@@ -126,7 +126,7 @@ held n acc     := ∃ UProv k pid ∈ acc. ∃ m ≠ n. resolves m pid
 | `O-Restart n` | `θₙ ∈ {Loading _ acc ω, Active acc ω}`,`τₙ = false` | `θₙ := Unloading acc ω None` |
 | `O-React n i` | `θₙ = Active acc ω`,`τₙ = false`,`reacts(cₙ)` 的第 i 项为 `c`,`p(c)` 不冲突 | `m := next`,`next += 1`;`F m := ⟨c, n, false, Inactive None⟩`;`θₙ := Active (USpawn m :: acc) ω` |
 
-`O-Restart` 对应 Cordis 的 `restart`:不管 target 是否改变,都强制卸载;卸载完成后 fiber 回到 `Inactive None`,由 `L-Begin` 重新加载。(上游 `restart` 对失败的 fiber 也可用,清除失败后重新加载,那一用法对应 `O-Reset`;见 DESIGN.md 2.1 节 i。)
+`O-Restart` 对应 Cordis 的 `restart`:不管 target 是否改变,都强制卸载;卸载完成后 fiber 回到 `Inactive None`,由 `L-Begin` 重新加载。(上游 `restart` 对失败的 fiber 也可用,清除失败后重新加载,那一用法对应 `O-Reset`;见 DESIGN.md 2.1 节 i。dsh 的 Cordis 的 `restart` 不清除失败,对失败的 fiber 不起作用,dsh `fiber.ts:790-795`、`:656`。)
 
 `O-React` 把一次事件反应建模成 `n` 的子 fiber:反应的操作就是子 fiber 的操作,构成一个运行期效应。提前撤销这个效应就是 `O-Dispose m`;`n` 卸载时会先等所有运行期子 fiber 退出(`parent_waits_child`)。
 

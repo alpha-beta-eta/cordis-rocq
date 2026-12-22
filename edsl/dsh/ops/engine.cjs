@@ -209,7 +209,9 @@ const root = Object.freeze({
   async acquire(services, want) {
     const mod = await load();
     const plugin = mod.apply ? mod : mod.default;
-    const realRoot = services.tools?.ctx?.root;
+    // dsh 的 Cordis 自 rc.12 起根是符号键 (Symbol.for('cordis.root')); 在插件的 ctx 上经代理读 ctx.root 会因未 inject 抛错
+    const toolsCtx = services.tools?.ctx;
+    const realRoot = toolsCtx && (toolsCtx[Symbol.for("cordis.root")] ?? toolsCtx.root);
     if (!realRoot) throw new Error("dsh-ops: cannot find the Cordis root on the tools service");
     const { tools: _tools, ...childServices } = services;
     const world = {

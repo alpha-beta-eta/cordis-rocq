@@ -174,8 +174,9 @@
 
 ## 2. Cordis 的现状（证据）
 
-依据：上游 `packages/core/src`，2026-12-22 按 `8dece7f`（2026-12-21）重核，行号指 `8dece7f`，除非注明。
-初稿按 `7f92195`（2026-11-07）与 dsh vendored 版本（`D:\deepseek-harness\vendor\cordis\src`，dsh `fcc0ad4`）写成；
+本节的 Cordis 指上游 Cordis：`packages/core/src`，按 `8dece7f`（2026-12-21）核对，行号指 `8dece7f`，除非注明。
+dsh 的 Cordis（dsh `9e7a095`，`D:\deepseek-harness\vendor\cordis\src`）不同的地方集中在本节末尾，行号标 dsh。
+初稿按上游 `7f92195`（2026-11-07）与 dsh 的 Cordis（dsh `fcc0ad4`）写成；
 只读代码和上游测试得出，没有另写测试复现。初稿时两份代码都没有 `AbortSignal` 与错误事件；`8dece7f` 有了
 `fiber.signal`（卸载开始时 abort，`fiber.ts:1192-1195`）和组件宿主上的 `error` 事件（`_reportError`，
 `component.ts:234-243`），原先记日志的地方都改为发这个事件。错误存在私有字段 `Fiber._failure`（`fiber.ts:277`），
@@ -205,7 +206,7 @@
   被取代的加载永远不会以 FAILED 结束（"cannot fail the new target"），这一点 Cordis 做对了；`update` 监听器失败有同样的守卫（`fiber.ts:830`）。
 - **promise 形式的 `apply` 不能中途取消**：`_load` 等整个 promise 完成，在此之前 `dispose()`、`restart()`
   的效果都推迟（`fiber.ts:645`，只有校验阶段可以打断）；`fiber.signal` 也要到 `_unload` 开始才 abort。
-  异步生成器在两次 `yield` 之间检查 epoch 并 `iter.return()`（`fiber.ts:1158-1166`；vendored 版本不调 `return()`）。
+  异步生成器在两次 `yield` 之间检查 epoch 并 `iter.return()`（`fiber.ts:1158-1166`；dsh 的 Cordis 不调 `return()`，dsh `fiber.ts:417-422`）。
 - `_failure` 由 `restart()`（`fiber.ts:574`，#419 起；初稿时 `restart()` 对 FAILED 无效）、被接受的 `update()`
   （`fiber.ts:691-693`）和 `_replace()`（`fiber.ts:633`）清除，对应 `O-Reset`；校验被拒造成的 FAILED，`restart()` 解不开，要有新配置通过校验（或 `_replace` 换组件后重新校验通过）才解除。
   依赖变化不会让 FAILED 的 fiber 重新加载（`fiber.ts:700`；`fiber.spec.ts:717` "does not retry a failed load when a service is replaced"），
@@ -213,19 +214,34 @@
 
 ### 2.3 顺带发现的 Cordis 问题
 
-初稿按 `7f92195` 只读代码得出，都没有写测试确认，留作 issue 候选。按 `8dece7f` 重核，五条都已不再出现（同样只读代码）：
+初稿按上游 `7f92195` 只读代码得出，都没有写测试确认，留作 issue 候选。按 `8dece7f` 重核，上游五条都已不再出现（同样只读代码）；dsh 的 Cordis 见本节末尾：
 
 1. 上游 `update()`/`_replace()` 作用于依赖缺失的 FAILED fiber 时，新 epoch 与旧 epoch 同为 INACTIVE，
    `_setEpoch` 提前返回，`state` 停在过时的 FAILED，不发 `internal/status`。
    （`8dece7f`：每次转移都由 `_updateState` 重算状态并发 `status`，清掉失败后依赖缺失即转 PENDING，`fiber.ts:690-697`、`711-720`；`fiber.spec.ts:273` 测了 `restart()` 的这一情形。）
 2. 上游对 PENDING 或 FAILED 的 fiber `dispose()` 不运行 `_unload`，失败之后登记在它上面的效应泄漏。
-   vendored 版本已修（总是 `_unload`）。（`8dece7f`：失败时已经卸载，不 live 的 fiber 不接受新效应，`fiber.ts:1015`。）
+   dsh 的 Cordis 已修（总是 `_unload`，dsh `fiber.ts:303-313`）。（`8dece7f`：失败时已经卸载，不 live 的 fiber 不接受新效应，`fiber.ts:1015`。）
 3. 构造期 `_refresh` 中 `internal/status` 监听器抛错，fiber 被置 `_error` 但 `apply` 照样运行，最终 FAILED
    且效应从不卸载；`_reload`/`_unload` 中它抛错会使 `inertia` 拒绝，并跳过依赖者通知。
    （`8dece7f`：`status` 等宿主事件经 `_callback` 调用，监听器出错只报告，`fiber.ts:720`、`1211-1219`。）
 4. 同一个 `ctx.effect` 内一个 disposer 抛错，同组剩下的 disposer 不再调用（2.1 表中）。（#414 已修。）
 5. 撤回 provide 时 `notify` 抛错，impl 已离开 `store` 却留在 `provisions` 中。
    （`8dece7f`：`notify` 路径上的 `check` 与状态监听器出错都只报告，`fiber.ts:957-962`、`720`，按代码不再抛出。）
+
+**dsh 的 Cordis（dsh `9e7a095`）与上文不同的地方**（同样只读代码）：
+
+- 没有 `fiber.signal`，也没有 `error` 事件，错误都记日志（dsh `fiber.ts:717`、`750`）；失败存在 `_error`（dsh `fiber.ts:238`），
+  六个状态，没有 VALIDATING、UPDATING（dsh `fiber.ts:177-184`、`602-607`）。
+- 配置校验在 `apply` 里做（dsh `fiber.ts:276`），初次校验被拒就是 `apply` 失败；`update()` 对已加载的 fiber 先同步校验，
+  被拒时直接抛给调用者，fiber 不动（dsh `fiber.ts:809`）。
+- `internal/update` 监听器抛错只传给 `update()` 的调用者，不置 `_error`（dsh `fiber.ts:827-840`）。
+- `restart()` 不清除 `_error`，只有 `update()` 清除（dsh `fiber.ts:790-796`、`812`）；FAILED 的 fiber 不随依赖变化重载（dsh `fiber.ts:655-656`）。
+- `effect` 只在 fiber 已 dispose 或 UNLOADING 时抛 `INACTIVE_EFFECT`（dsh `fiber.ts:447-450`）。
+- `await ctx.plugin(child)` 等 `fiber.await()`：子 fiber FAILED 时抛出它的错误，PENDING 时正常返回（dsh `registry.ts:331-334`、`fiber.ts:776-782`）。
+- 2.3 的第 1、4、5 条仍在：update 清掉 `_error` 后依赖仍缺失时 epoch 不变，`_setEpoch` 提前返回（dsh `fiber.ts:652-656`）；
+  同一个 `ctx.effect` 内的 disposer 没有逐个 `try/catch`，同步抛错中断循环，异步的经 `.then` 串起、拒绝后剩下的不再调用（dsh `fiber.ts:455-470`）；
+  撤回 provide 时先删 `store` 再 `notify`，`notify` 抛错就跳过 `provisions.delete`（dsh `reflect.ts:345-357`）。第 3 条：`internal/status`
+  监听器出错经 `emit` 汇成 `AggregateError`，从 `_updateState` 抛出（dsh `events.ts:242-256`、`fiber.ts:609-614`），后果没有逐条重推。
 
 ## 3. 合流包含失败（P1）
 
@@ -419,10 +435,12 @@ quiet 状态中每个失败的 fiber 都有唯一的失败种类，运行时可�
 | 4 | 把服务上的登记（不能失败）与资源的释放（可能失败、要记录）分开；每个 disposer 单独隔离 | 5.3；2.3 第 4 条 |
 | 5 | 2.3 中的代码问题 | 2.3 |
 
-按 `8dece7f` 核对（2026-12-22）：第 5 条的问题都已不再出现；第 4 条的后半（每个 disposer 单独隔离）已由 #414 做到，
+上游 `8dece7f`：第 5 条的问题都已不再出现；第 4 条的后半（每个 disposer 单独隔离）已由 #414 做到，
 释放失败经 `error` 事件报告，但登记与释放仍不分，失败也不进 fiber 状态；第 1–3 条未被采纳（`provide` 冲突仍在运行时抛错，#358 仍开着；第 1 条说的 `Plugin.provide` 元数据已在 #415
 从组件类型里去掉，`8dece7f` 没有任何静态的提供声明；
 失败不记视图、依赖变化不重试，程序失败与外部失败不区分）。
+dsh 的 Cordis（dsh `9e7a095`）：2.3 的第 1、4、5 条仍在，第 4 条的后半也没有做到（见第 2 节末尾）；`Plugin.provide`
+元数据还在（dsh `registry.ts:107-108`），只供读取，不强制；第 1–3 条同样未被采纳。
 
 ## 8. 与 difftest 的联系
 

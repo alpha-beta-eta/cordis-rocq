@@ -24,7 +24,7 @@ CHECK_REAL_DEPS=1 node --no-warnings --import ./register.mjs linear.mjs --creden
 node predict.mjs --check [--without 服务,服务]          # 启动前预测哪些插件会停下及原因, 再装到 Cordis 上对照
 ```
 
-基线与消融：`CHECK_TEMPLATES=plain,fault,late,restart` 只用其中几个模板产生见证 (默认全用)；`sh ablation.sh <输出目录> [配置...]` 依次跑六个配置 (只装上卸载再装、完整、去掉故障注入、去掉提供者重启、去掉服务晚到、去掉前两者)，跑完后由 `ablation-solo.sh` 把受负载影响的插件 (fiber 停在 LOADING 或有不稳定候选) 单独再跑一次，`node ablation-report.mjs <输出目录>` 按根因去重 (`ablation-defects.json`) 并汇总运行成本，写到 `reports/ablation.md`。要复现基准，`PLUGINS_ROOT` 下每个插件只放基准时的版本，`DSH_ROOT` 指向 dsh 在 `fcc0ad46` 的源码。
+基线与消融：`CHECK_TEMPLATES=plain,fault,late,restart` 只用其中几个模板产生见证 (默认全用)；`sh ablation.sh <输出目录> [配置...]` 依次跑六个配置 (只装上卸载再装、完整、去掉故障注入、去掉提供者重启、去掉服务晚到、去掉前两者)，跑完后由 `ablation-solo.sh` 把受负载影响的插件 (fiber 停在 LOADING 或有不稳定候选) 单独再跑一次，`node ablation-report.mjs <输出目录>` 按根因去重 (`ablation-defects.json`) 并汇总运行成本，写到 `reports/ablation.md`。要复现基准，`PLUGINS_ROOT` 下每个插件只放基准时的版本，`DSH_ROOT` 指向 dsh 在 `fcc0ad46` 的源码，并用它跑 `setup.sh` (那时 dsh 的 Cordis 的 Core 是上游 rc.11)。
 
 落定：每步最多等 `CHECK_SETTLE_MS` (默认 10000) 毫秒让 fiber 走出 LOADING，并等宿主连续 `CHECK_QUIET_POLLS` (默认 3) 轮轮询没有新的调用、登记或 fiber。故障注入按正常运行里那次调用的参数 (路由路径、段名等) 定位，不按第 k 次计数，免得几个子 fiber 并发调用时故障落点随调度变。
 
@@ -33,7 +33,8 @@ node predict.mjs --check [--without 服务,服务]          # 启动前预测哪
 第一轮的报告见 [REPORT.md](REPORT.md)，逐插件的细节见 [FINDINGS.md](FINDINGS.md)。在真实的 dsh 宿主上复现见证的工具在 [real/](real/)。
 
 首次运行时 `setup.sh` 把 dsh vendored 的 cordis、cosmokit、schemastery 源码复制到 `.vendor/`，并在
-`.vendor/SOURCE` 中记下 dsh 的提交。插件从 `PLUGINS_ROOT` (默认 `/mnt/d/dsh-plugins/<名字>/<版本>/package`)
+`.vendor/SOURCE` 中记下 dsh 的提交。所以这里说的真实的 Cordis 都是 dsh 的 Cordis (现为 dsh `9e7a095`，Core 是上游
+`v4.0.0-rc.12` 加 dsh 的补丁)，不是上游 Cordis。插件从 `PLUGINS_ROOT` (默认 `/mnt/d/dsh-plugins/<名字>/<版本>/package`)
 加载，其余 `@deepseek-ai/*` 包从 `DSH_ROOT/packages` (默认 `/mnt/d/deepseek-harness`) 只读加载。
 
 输出：`reports/<插件>.md` 是报告，`witnesses/*.json` 是见证 (场景加期望的差异)。

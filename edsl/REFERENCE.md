@@ -427,12 +427,12 @@ fiber.dispose();
 | `definePort(host, key, port)`、`defineScope(host, name, scope)` | 宿主声明端口与作用域（dsh 的在 `runtime/dsh.js`） |
 | `conflicts(root)`、`resources()`、`failureKind(…)` | 诊断 |
 
-适配层碰了 Cordis 的两处内部（fiber 的 disposer 列表、`_setEpoch`），见文件开头的注释。这些内部按的是 dsh 自带的版本
+适配层碰了 Cordis 的几处内部（fiber 的 disposer 列表 `_disposables`、`_setEpoch` 与 `_error`、重载用的 `_revision` 与 `_refresh`），见文件里的注释。这些内部按的是 dsh 的 Cordis
 （`checker/setup.sh` 复制到 `checker/.vendor/` 的那份，现为 dsh `9e7a095`，Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁）。
-根上下文按 `ctx[Symbol.for('cordis.root')]` 取（rc.12 起是符号键，经代理读 `ctx.root` 会因未 inject 而抛错），取不到再退回 `ctx.root`（rc.11）。上游 `8dece7f`（2026-12-21）已经没有 `_setEpoch` 与 `_error`
+根上下文按 `ctx[Symbol.for('cordis.root')]` 取（dsh 的 Cordis 自 rc.12 起是符号键，上游同，经代理读 `ctx.root` 会因未 inject 而抛错），取不到再退回 `ctx.root`（rc.11）。上游 `8dece7f`（2026-12-21）已经没有 `_setEpoch` 与 `_error`
 （epoch 改成 `_runner.epoch` 计数、失败记在 `_failure`，依赖换实例经 `_staged`/`_committed` 判断），disposer 列表换成了
-`Set`（#472）；卸载时 disposer 仍用 `Promise.all` 并发执行，只是按登记的逆序启动（`fiber.ts:786`）。适配层不改就不能放到
-新的上游上。上游还弃用了上面例子里的 `ctx.plugin`（改用 `ctx.use`）和 `Context` 上的事件方法 `ctx.on`、`ctx.emit` 等（#478），
+`Set`（#472）；卸载时 disposer 仍用 `Promise.all` 并发执行，只是按登记的逆序启动（上游 `fiber.ts:786`）。适配层不改就不能放到
+新的上游上。上游还弃用了上面例子里的 `ctx.plugin`（改用 #307 起就有的 `ctx.use`，#458 标为弃用）和 `Context` 上的事件方法 `ctx.on`、`ctx.emit` 等（#478），
 写法暂时仍能用。
 
 ### 9.3 生成的插件对象

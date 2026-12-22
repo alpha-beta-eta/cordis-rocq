@@ -9,7 +9,7 @@
 //   - 撤销按 LIFO 串行。Cordis 卸载 fiber 时用 Promise.all 并发执行 fiber 上登记的 disposer(差异 e)。
 //     所以 apply 交出的第一项是唯一的 fiber 级 disposer,它按逆序逐项 await 适配层自己维护的撤销栈 acc。
 //     ctx.provide、ctx.plugin、ctx.on 会把自己的 disposer 登记到 fiber 上,适配层立即把它摘下(detach),
-//     改放进 acc。这是适配层唯一碰 Cordis 内部(fiber._disposables)的地方。
+//     改放进 acc。这是适配层碰 Cordis 内部的第一处(fiber._disposables)。
 //   - 每个操作是一个原子步。apply 返回 async 生成器,每执行一条指令就交出一次;Cordis 在两次迭代之间
 //     检查 epoch,target 变了就停下(放弃加载),已登记的撤销照常执行。
 //   - 守卫。Cordis 卸载提供者之前先等全部依赖者卸载(fiber.ts 的 _unload),与演算的 held 相同。

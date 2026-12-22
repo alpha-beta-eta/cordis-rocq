@@ -166,7 +166,7 @@ P4 则是模型本身还不包含的东西。
   - **安全的执行**（[theories/GlitchSafe.v](../../theories/GlitchSafe.v)）：从落定的状态施加一个输入，此后任何一段安全的生命周期执行中（加载失败的 fiber 不持有 spawn 项，`ReachSafe.SafeRun`），不论怎样调度，组件体可以 spawn，都有 `fresh_begin_safe`、`fresh_done_safe`。反应作为单个输入时同样成立（`fresh_begin_react_safe`、`fresh_done_react_safe`）；没有加载失败时有推论 `fresh_begin_nofail`、`fresh_done_nofail`；无 spawn 时是推论 `fresh_begin`、`fresh_done`。
   - **耐心的调度**（[theories/GlitchPatient.v](../../theories/GlitchPatient.v)）：只在没有别的生命周期步可走时才 `L-Begin`（`ReachPatient.Patient`）。起点不必落定，输入可以多个，可以 spawn。`fresh_begin_patient`：开始一个 fiber 时依据的视图是 fresh 的，调度器只需在这一次开始之前等别的生命周期步走完（`fresh_begin_stuck`）。`fresh_done_patient`：执行中开始过的 fiber 激活时也是；"开始过"去不掉，起点上已经在加载的 fiber 可能在上游变了以后才走完加载。
   - **多输入、任意调度时不成立**：`twice_not_fresh`，就是 `ReachTwice.v` 的调度（A 组精读 p2_consistency.md 第 6 节，第二轮审查 G6）。
-  - **在真实 Cordis 上测过**（[checker/reach/](../../checker/reach/README.md)）。Cordis 在提供者离开 ACTIVE 时同步通知依赖者，目标已失去的 Active fiber 当场转入卸载，所以 `ReachTwice.v` 的反例在 Cordis 上走不出来，含 spawn 的两个 L4 反例里上游也都是当前的。唯一测到的违反在 UPDATING：更新处理器还没返回时，fiber 的上游重启了它仍然可用，这时插入的依赖者对着它开始并激活。要有更新输入在途才会这样，单输入、落定起点的 Fresh 不受影响。
+  - **在真实 Cordis 上测过**（[checker/reach/](../../checker/reach/README.md)）。Cordis 在提供者离开 ACTIVE 时同步通知依赖者，目标已失去的 Active fiber 当场转入卸载，所以 `ReachTwice.v` 的反例在 Cordis 上走不出来，含 spawn 的两个 L4 反例里上游也都是当前的。唯一测到的违反在上游的 UPDATING（dsh 的 Cordis 没有这个状态）：更新处理器还没返回时，fiber 的上游重启了它仍然可用，这时插入的依赖者对着它开始并激活。要有更新输入在途才会这样，单输入、落定起点的 Fresh 不受影响。
 - **P2s 事务粒度，每段生命在开始加载处串行化**（[theories/GlitchSerial.v](../../theories/GlitchSerial.v)）。一段生命是一个事务，到 Active 算提交，卸载算中止，串行化点是它的 `L-Begin`。`episode_serial`：开始那一步的视图就是目标，读到的每个 provide 都已提交且没有撤回；只要 fiber 一直装着（`Live`），视图就不变（`view_const`），读过的 provide 一个都没被撤回，累加器里依赖键上的每个操作读的都是视图记下的 pid。Loading、Active 与中止后的 Unloading 都成立。
   - 这里的"读到"指视图里的版本（pid），不是存储的值。同一键上别的 fiber 的操作可以穿插进来，包括后来失败并撤销的，所以值层面会读到未提交的写（第二轮审查 G2 的反例用计数器服务）。值层面的 opacity 要靠服务假设，例如同一键上的操作两两可交换，没有证。
   - 这一档一步就能说完，是因为演算里的读是可见的：视图存在 fiber 里，`held` 会查它，撤回要等所有读者先卸载。
@@ -194,13 +194,13 @@ P3 是关于单次执行的性质，不要求合流。两种调度下发出时 A
 
 ### 3.2 Cordis 现在怎么做
 
-依据是 `cordis-latest`（提交 97234d8）的 `packages/core/src/events.ts` 与 `fiber.ts`；2026-12-22 按 `8dece7f`（2026-12-21）重核，下面各条的行为不变，只有名字变了（见括注）。
+依据是上游 `8dece7f` 的 `packages/core/src/events.ts` 与 `fiber.ts`（本节最初按 `97234d8` 写，此后改了的名字见括注）。dsh 的 Cordis（`9e7a095`）下面各条的行为相同（按 hook 身份撤销是 U4 搬进来的上游 #242），差别只有三处：登记只要求 fiber 未处置、不在 UNLOADING（dsh `events.ts:357` 的 `assertActive`，`fiber.ts:447-450`）；包装监听器的是 `reflect.bind`（dsh `reflect.ts:459`）；没有 `fiber.signal`。
 
-- **登记。** `ctx.on` 先要求 fiber 在运行（`assertRunning`：LOADING、ACTIVE 或 UPDATING；`8dece7f` 改名为 `assertLive`，`events.ts:376`），再作为一个效应把 hook 对象放进该事件的 hook 列表（`push`，或 `prepend` 时 `unshift`），返回的撤销函数是 `unregister(name, hook)`。（#478 起 `Context` 上的事件方法 `ctx.on`、`ctx.emit` 等已弃用，仍转发到 `ctx[Context.events]`；新写法是在具体的类上用 `EventEmitter` 与 `EventEmitter.mixin()` 定义事件，登记与分发的逻辑相同。）
+- **登记。** `ctx.on` 先要求 fiber 在运行（`assertRunning`：LOADING、ACTIVE 或 UPDATING；`8dece7f` 改名为 `assertLive`，上游 `events.ts:356`、`fiber.ts:516-519`），再作为一个效应把 hook 对象放进该事件的 hook 列表（`push`，或 `prepend` 时 `unshift`），返回的撤销函数是 `unregister(name, hook)`。（#478 起 `Context` 上的事件方法 `ctx.on`、`ctx.emit` 等已弃用，仍转发到 `ctx[Context.events]`；新写法是在具体的类上用 `EventEmitter` 与 `EventEmitter.mixin()` 定义事件，登记与分发的逻辑相同。）
 - **撤销按 hook 本身。** `unregister` 先把 `hook.removed` 置真，再用 `hooks.indexOf(hook)` 找到它删掉。这是按身份删，不是按回调删。[EventBus.v](../../theories/Services/EventBus.v) 的 `OnByCallback` 与 `on_by_callback_not_witnessed` 对应的是旧版本的 `findIndex(hook => hook.callback === callback)`；在新版本里这个缺陷已经没有了，`EventBus.v` 里按令牌删的 `On` 正好是新版本的模型。
 - **分发先取快照，逐个再查。** `_resolve` 用 `filter` 复制出当时的 hook 列表；`emit`、`serial`、`bail`、`waterfall` 依次走这个副本，每个 hook 走到时若已 `removed` 就跳过，`parallel` 也在调用前查（#450 起 `parallel`、`serial`、`waterfall` 弃用，改名为 `emitAsync`、`bailAsync`、`cascade`）。所以分发期间新登记的 hook 收不到这一次，分发期间被撤销的 hook 也不会再被调用。文档注释的说法是 "every matching listener still registered when reached runs"。
 - **一个监听器出错不影响其他的。** `emit` 收集异常，最后合成一个 `AggregateError` 抛出；`parallel` 同样。`serial`、`bail` 遇到非空返回值就停，`waterfall` 由监听器自己决定是否调 `next()`。
-- **卸载期间仍然收事件。** `_unload` 先等所有依赖它的 fiber 卸载完（注释："the effects of this fiber are only disposed after every dependent has unloaded"），然后才倒序执行效应的撤销函数。监听器的 hook 只在它自己的撤销函数执行时才置 `removed`。中间这段时间，fiber 已经离开 ACTIVE，它的监听器却照常被调用。`reflect.bind` 包装监听器时也不查 fiber 的状态（`8dece7f` 为 `_bind`，`reflect.ts:489-498`）。`8dece7f` 的 `fiber.signal` 在卸载一开始就 abort（`fiber.ts:770-775`），插件可以自己在监听器里查它，但框架不替它挡。
+- **卸载期间仍然收事件。** `_unload` 先等所有依赖它的 fiber 卸载完（注释："the effects of this fiber are only disposed after every dependent has unloaded"），然后才倒序执行效应的撤销函数。监听器的 hook 只在它自己的撤销函数执行时才置 `removed`。中间这段时间，fiber 已经离开 ACTIVE，它的监听器却照常被调用。`reflect.bind` 包装监听器时也不查 fiber 的状态（`8dece7f` 为 `_bind`，上游 `reflect.ts:489-498`）。上游的 `fiber.signal` 在卸载一开始就 abort（上游 `fiber.ts:770-775`），插件可以自己在监听器里查它，但框架不替它挡。
 - **加载期间也收事件。** 登记只要求 LOADING 及以后，所以 fiber 在激活函数里登记以后、激活完成以前，发出的事件就会送到它。
 
 结论：Cordis 满足"不重"（按身份撤销），在快照与 `removed` 的意义下满足"不漏"，但不满足"不送给离开的人"，卸载中的 fiber 会收到事件，时间可以很长：它要等全部依赖者卸载完。
@@ -273,9 +273,9 @@ emit_labels γ e : list Label
 
 ### 3.6 对 Cordis 的建议
 
-可以在 Cordis 上直接检验的一条：**卸载先停止接收事件，再撤销登记。** 具体做法是 fiber 离开 ACTIVE 时就把它全部 hook 置 `removed`（或者 `emit` 走到 hook 时检查 `hook.ctx.fiber` 是否仍是 ACTIVE），而不是等全部依赖者卸载完、执行到该效应的撤销函数时才置。（`8dece7f` 仍是旧行为，未采纳。）
+可以在 Cordis 上直接检验的一条：**卸载先停止接收事件，再撤销登记。** 具体做法是 fiber 离开 ACTIVE 时就把它全部 hook 置 `removed`（或者 `emit` 走到 hook 时检查 `hook.ctx.fiber` 是否仍是 ACTIVE），而不是等全部依赖者卸载完、执行到该效应的撤销函数时才置。（两个 Cordis 都还是旧行为。）
 
-- 现在的行为下，正在卸载的插件仍会处理事件，而 fiber 的实例 `_instance` 在卸载一开始就已清掉，处理器面对的是拆了一半的插件。
+- 现在的行为下，正在卸载的插件仍会处理事件，而上游 fiber 的实例 `_instance` 在卸载一开始就已清掉（上游 `fiber.ts:766`），处理器面对的是拆了一半的插件。
 - 加载期间收事件是另一个问题：激活函数里先登记、后完成初始化的插件，可能在初始化完成前就收到事件。是否也要挡住，取决于 Cordis 是否把"登记即生效"当作有意的语义，需要问作者。
 
 ### 3.7 步骤
@@ -338,7 +338,7 @@ emit_labels γ e : list Label
 
 ### 4.2 Cordis 现在怎么做
 
-依据是 `cordis-latest`（提交 97234d8）的 `packages/core/src/fiber.ts`、`registry.ts`、`reflect.ts` 与 `packages/hmr/src/index.ts`；2026-12-22 按 `8dece7f`（2026-12-21）重核，行号已改成 `8dece7f` 的（`registry.ts` 在 #461 改名为 `component.ts`）。
+依据是上游 `8dece7f` 的 `packages/core/src/fiber.ts`、`component.ts`（#461 前叫 `registry.ts`）、`reflect.ts` 与 `packages/hmr/src/index.ts`，下面的行号都是上游的（本节最初按 `97234d8` 写）。dsh 的 Cordis（`9e7a095`）结论相同，只保留配置，细节不同：`update` 同步校验，失败时抛 `ValidationError`，没有并发更新，也没有 UPDATING，默认的重启经 `internal/update` 的 waterfall（dsh `fiber.ts:805-829`、`:80-88`）；没有 `registry.replace`，dsh 的 hmr 删掉旧插件、按原配置用新模块重新 `registry.plugin`（dsh `vendor/hmr/src/index.ts:353-375`），fiber 对象不跨热重载保留。
 
 - **更新配置默认就是重启。** `fiber.update(config)` 先用组件的 schema 校验（校验失败则拒绝更新，fiber 不动；#474 起校验可以异步，并发提交的更新里最后一个通过校验的胜出，较早的以 `UpdateSupersededError` 拒绝，fiber.ts:588-599、840-853），记下新配置，再在 UPDATING 状态下走 `update` 事件的 cascade（原 `internal/update` 的 waterfall，已弃用），末尾默认是 `_bump()`：版本号加一，旧的一段生命卸载，按新配置重新执行 apply（fiber.ts:816-821，注释 "the default tail restarts the execution"）。FAILED 的 fiber 接受更新时直接重新加载（fiber.ts:691-693）。
 - **就地更新是例外。** 如果当前这段生命登记了 `ctx.fiber.on('update', ...)`（旧写法 `ctx.on('internal/update', ...)`，#478 起弃用，仍转发）并且没有调用 `next()`，实例就留下来，自己处理新配置；这期间它提供的服务照常可用，依赖者不动（config.spec.ts:87-138、service.spec.ts:214-241）。

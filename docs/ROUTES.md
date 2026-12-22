@@ -77,12 +77,12 @@
 - [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)（2026-11-17，open，有一条回复，见 [SUGGESTIONS.md](SUGGESTIONS.md) 2.1 节）：重载提供者时，旧实例还在卸载，新实例永久 FAILED。这是差异 c 的一个实例：插入时不检查提供冲突，到 `provide` 时才抛错，而且不重试。issue 提的修法是与正在卸载的 fiber 冲突时等待，与 errors/ 的准入队列一致：`Admit.v` 算出两次执行，`Queue.v` 证明排队后只有一种结局（`q358_one_outcome`）。
 
 **别人提的、与本仓库相关的。**
-- [cordiverse/cordis#305](https://github.com/cordiverse/cordis/issues/305)（2026-11-10，Nada Amin，2026-12-06 已关闭）：手动调用 `ctx.effect` 返回的 disposer 之后，清理还在途，它依赖的提供者就可能先被卸载。原因是 effect 在调用清理函数之前就把自己从所有者列表里摘掉了，这是 Cordis 守卫（差异 g）在单独撤销效应（差异 k、q）路径上的漏洞。演算里到不了这个状态：被 `O-Dispose` 的子 fiber 移除之前仍解析提供者的 provision，守卫 `held` 不让提供者撤回。dsh 在 `c5b1a79` 已经让效应在异步清理完成之前留在所有者的列表里（`difftest/cordis/effect-inflight.mjs`），上游的修复 #316、#353 做法相同。
+- [cordiverse/cordis#305](https://github.com/cordiverse/cordis/issues/305)（2026-11-10，Nada Amin，2026-12-06 已关闭）：手动调用 `ctx.effect` 返回的 disposer 之后，清理还在途，它依赖的提供者就可能先被卸载。原因是 effect 在调用清理函数之前就把自己从所有者列表里摘掉了，这是 Cordis 守卫（差异 g）在单独撤销效应（差异 k、q）路径上的漏洞。演算里到不了这个状态：被 `O-Dispose` 的子 fiber 移除之前仍解析提供者的 provision，守卫 `held` 不让提供者撤回。dsh 在 `c5b1a79` 已经让效应在异步清理完成之前留在所有者的列表里（`difftest/cordis/effect-inflight.mjs`），上游的修复 #353 做法相同。
 
 **还要做什么。**
 - 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 5 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
 - 差异 c 的其余部分还没提：一般情形下在插入时就检查冲突（强制执行 `Component.provide` 元数据），依赖成环时永远 PENDING、不报错。可以等 #358 有回复再跟进，附上 `Queue.v` 的结论。
-- 把建议 e、m 反馈给 Cordis（p 上游与 dsh 的 Cordis 都已改）。按上游 `8dece7f`（2026-12-21）看，e、m 仍未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（`fiber.ts:786-802`），核心也仍没有可选依赖。
+- 把建议 e、m 反馈给 Cordis（p 上游与 dsh 的 Cordis 都已改）。上游 `8dece7f` 与 dsh `9e7a095` 的 e、m 都未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（上游 `fiber.ts:786-802`，dsh `fiber.ts:742`），核心也仍没有可选依赖。
 - 暂不做的：分层所有者的增量推导（LAYERS.md 3.2）；把对账的终点 `G (kept ++ N)` 与 `G L` 联系起来（EXTENSIONS.md 2.6）。
 
 ## 4. 插件审计
@@ -229,7 +229,7 @@
 - 课题线五项都有 Rocq 版：按状态的撤销独立（`RecoveryAfter.v`，PROPERTIES.md）；监督者的升级与监督非根 fiber（`Ext/Escalate.v`，EXTENSIONS.md 2.7）；LPU 第 4 步（`RecoveryLPU.v`）；局部回卷（`Ext/Rewind.v`、`Ext/RewindTerm.v`，EXTENSIONS.md 第 7 节）；持久表与原子升级（`Ext/Persist.v`，EXTENSIONS.md 第 8 节）。
 - 用户期望三条：不静默失败（`Explain.no_silent_failure`）；原因消失后自动恢复（`Explain.recover_visible`、`recover_auto`、`root_predict`，边界 `failed_stays`）；撞名时赢家离开另一方接手（`keys/Takeover.takeover`、`takeover_sel`、`takeover_tied`）。实例 `Examples/ExplainEx.v`、`TakeoverEx`。
 - 链接期检查原型 `checker/link/`（秩、`Covers`、提供集合两两不相交，按 `OpenWorld.link_checked` 增量）：dsh 宿主加 28 个真实插件，27 个增量通过，查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`。
-- 对照 Cordis：L1 的检测（`checker/reach/l1.mjs`）只在 dshmarket 上违反，原因是它 spawn 到了别的作用域；Cordis 依赖齐了就开始加载，既不耐心也不按秩，`twice` 与 `twice_rank` 在真实 Cordis 上复现了；Fresh 的唯一违反要有更新输入在途（`checker/reach/fresh_cases.mjs`）。
+- 对照 Cordis：L1 的检测（`checker/reach/l1.mjs`）只在 dshmarket 上违反，原因是它 spawn 到了别的作用域；Cordis 依赖齐了就开始加载，既不耐心也不按秩，`twice` 与 `twice_rank` 在真实 Cordis 上复现了；Fresh 的唯一违反在上游的 UPDATING，要有更新输入在途（`checker/reach/fresh_cases.mjs`；dsh 的 Cordis 没有 UPDATING）。
 
 **还要做什么。**
 - 课题线各项留下的：

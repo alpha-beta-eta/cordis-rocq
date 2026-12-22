@@ -12,14 +12,16 @@ Cordis 都能走）不检查；只在 Cordis 落定时要求演算也走不动�
 ## 运行
 
 在 WSL 中运行，需要 node 22 和 OCaml（opam 的 `ocamlopt`）。Cordis 源码与 TS 转译沿用
-[checker/](../checker/) 的加载钩子（首次运行时 `checker/setup.sh` 会准备好）。
+[checker/](../checker/) 的加载钩子（首次运行时 `checker/setup.sh` 会准备好）。默认测 dsh 的 Cordis：`checker/setup.sh`
+把 dsh 源码里 vendored 的那份复制到 `checker/.vendor/`，来源提交记在 `checker/.vendor/SOURCE`（现在是 dsh `9e7a095`）；
+`run.sh` 只在 `.vendor/` 不存在时才调用它，dsh 更新后要手动重跑 `sh checker/setup.sh`。`CORDIS_ENTRY` 换成别的 Cordis 源码。
 
 ```sh
 sh run.sh 4                       # 长度不超过 4 的编排脚本, 约 27 万个用例, 半分钟
 DIFFTEST_STYLE=gen NAME=dsh-gen sh run.sh 4          # 插件写成 async 生成器
 DIFFTEST_STYLE=edsl NAME=edsl sh run.sh 4            # 插件写成 EDSL 程序, 经 edsl/runtime/cordis.js 运行
 DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect NAME=edsl-intersect sh run.sh 4   # 带载荷的反应, 见"EDSL 写法"末尾
-CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis
+CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis (D:\cordis 停在 1d10b98; 8dece7f 要先改适配层, 见下文)
 DIFFTEST_MUTANT=fifo NAME=mutant-fifo sh run.sh 3     # 种一个已知错误, 检查测试本身
 DIFFTEST_SCHED=ctl NAME=t2 sh run.sh 3                # 服务操作的完成时机由测试控制 (T2), 见下文
 DIFFTEST_PERMUTE=1 DIFFTEST_SCHED=ctl NAME=t2p sh run.sh 3   # 再让模型一侧对可交换的逆换序 (T2 的后半)
@@ -180,7 +182,7 @@ UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
 同一目录下另有两个单独的见证脚本，用同样的加载钩子运行：`cordis/teardown-order.mjs`（差异 e：子 fiber 的
 异步清理读不到父 fiber 提供的服务）与 `cordis/effect-inflight.mjs`（cordis#305）。结果见 DESIGN.md 2.1 节。
 `cordis/parent-child.mjs`（2026-12-22）：差异 j、k，父 fiber 卸载完成前等子 fiber、`ctx.effect` 可单独撤销，上游 `8dece7f` 与 dsh `9e7a095` 相同，见 DESIGN.md 2.1 节。
-`cordis/load-fail-stale.mjs`（2026-12-22）：依赖换掉以后作废的加载出错，上游从 #467 起记成失败、依赖回来也不再加载，见 SUGGESTIONS.md 2.4 节。
+`cordis/load-fail-stale.mjs`（2026-12-22）：依赖换掉以后作废的加载出错，上游从 #467 起记成失败、依赖回来也不再加载（dsh `9e7a095` 照旧重新加载），见 SUGGESTIONS.md 2.4 节。
 
 ## 受控的完成时机（T2，2026-12-08）
 
@@ -196,7 +198,7 @@ UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
   撤销完成的次序。
 - **replay 不变。** 它照旧要求撤销按 LIFO 落在累加器的头上；T2 量的正是不按 LIFO 完成的有多少、是什么样子。
 
-结果（dsh vendored 的 Cordis，每个脚本 8 种放行次序；长度 4 用 8 个分片约 6 分钟）：
+结果（dsh vendored 的 Cordis，即当时 `checker/.vendor/` 里的那份；每个脚本 8 种放行次序；长度 4 用 8 个分片约 6 分钟）：
 
 | 长度 | 写法 | 用例 | 一致 | 差异 c | 子 fiber 早退 | 撤回先于撤销 | 同一 fiber 的撤销乱序 |
 |---|---|---|---|---|---|---|---|

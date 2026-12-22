@@ -335,7 +335,7 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 **按 spawn 嵌套的严格版本 (`Ext/Nested.v`、`Ext/NestedEx.v`,已形式化)。** 成员是 group fiber 的 spawn 子 fiber。障碍在于:按 id 对账要从累加器中间撤掉子 fiber,而 `WF` 要求子 fiber 在父累加器里有对应的 `USpawn` 项,`SLInv` 要求 Active fiber 的 spawn 项都活着 (差异 q),`EPInv` 要求累加器对得上 body 的轨迹。办法是让 group 的组件随成员列表一起变,并让撤下的子 fiber 当场离开 group:
 
 - group 组件是一族 `G l`:`G l` 的 body 依次 spawn `l` 中的成员,然后结束;依赖、提供、处理器都相同。`HG` 只对**可容许**的列表 (`Adm l`) 这样要求,每个 group 步都要落到可容许的列表上。`Adm` 由使用者给出,必须分层:核心的 `Hrank` 要求成员的秩高于 group,`G` 不能对所有列表都是 group,否则 `G []`、`G [G []]`… 会让秩无限下降。例如按深度分层,秩取"上界减深度"。
-- **Detach** (撤下 Active 的 group `n` 中位置 `j` 的成员 `m`),一步完成:`m` 退役;它的 `USpawn` 项从累加器中删去;`m` 的父指针改为 `None`,成为已退役的孤儿根,自己卸载,没有谁等它;group 的组件改为 `G (remn j l)`。这与上游一致:手动 dispose 的效应当即离开所有者的列表 (cordis#305;`8dece7f` 起异步撤销在完成之前仍留在所有者的列表里,`fiber.ts:1048-1064`,演算的孤儿没有谁等)。#305 的漏洞在这里不出现:守卫 `held` 看的是所有还解析某个 provision 的已安装 fiber,不是所有者的列表,孤儿卸载完之前,它依赖的提供者不撤回。
+- **Detach** (撤下 Active 的 group `n` 中位置 `j` 的成员 `m`),一步完成:`m` 退役;它的 `USpawn` 项从累加器中删去;`m` 的父指针改为 `None`,成为已退役的孤儿根,自己卸载,没有谁等它;group 的组件改为 `G (remn j l)`。这里与 Cordis 不同:两个 Cordis 里,手动 dispose 的效应 (子 fiber 的 dispose 也是父 fiber 上的一个效应) 在异步撤销完成之前仍留在所有者的列表里,所有者卸载时会等它 (上游由 #353 修 cordis#305 起,上游 `fiber.ts:1048-1064`;dsh 由 `c5b1a79` 起,dsh `fiber.ts:513-529`、`:548`),演算的孤儿没有谁等。#305 的漏洞在这里不出现:守卫 `held` 看的是所有还解析某个 provision 的已安装 fiber,不是所有者的列表,孤儿卸载完之前,它依赖的提供者不撤回。
 - **Adopt** (加入新成员 `c`):像 `O-React` 那样在未退役、Active 的 group 的累加器栈顶 spawn `c`,组件改为 `G (l ++ [c])`。
 - **成员也可以是 group。** 嵌套的 group 改了组件,它的父 group 的成员列表里记的还是旧组件,所以 group 步之后沿祖先链一直往上 **retag** 到根 (`Up`):每个祖先换成"把这个子 fiber 所在位置换成它的新组件"的列表。要求每个祖先都是 Active 的 group,retag 前后的列表都可容许。
 

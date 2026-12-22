@@ -34,8 +34,8 @@ deepseek-harness 源码。
 - 计时器的原语**宿主已经有**,审计里的计时器问题全是没用它。对 EDSL 来说只差把它接成端口或资源。
 - 子进程的缺口是**所有者**:`subprocess` 服务管住了进程(Job、scope),但它的生命期跟提供者走。要的原语是
   "随调用者 fiber 撤销而终止"的 spawn,即在调用者的 `ctx.effect` 里建一个 AbortController、把它的 signal 传给
-  `spawn`。Cordis 核心不给 fiber 一个 abort signal(`vendor/cordis/src` 里没有),只能这样拼。(上游 #441 起
-  有了 `fiber.signal`,fiber 开始卸载即 abort,`8dece7f` 的 `fiber.ts:1192`;dsh 自带的版本同步之后可以直接传它。)
+  `spawn`。dsh 的 Cordis 核心不给 fiber 一个 abort signal(dsh 的 `vendor/cordis/src` 里没有),只能这样拼。(上游 #441 起
+  有了 `fiber.signal`,fiber 开始卸载即 abort,上游 `8dece7f` 的 `fiber.ts:1192`;dsh 的 Cordis 同步之后可以直接传它。)
 - 监听端口的原语有登记名问题:端口号由插件选,与工具名、provider id 一样需要相遇受控,冲突应在获取时拒绝。
 - 短命子进程的逆是"终止",但它通常是工具或路由**调用期**的效应,属于 5.2 所说"闭包的作用域"那一类:要的是
   调用期也有一个随插件卸载而关闭的作用域,原语在那里获取。现在有了:原语 `calls`(EDSL.md 10.13)。

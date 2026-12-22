@@ -39,7 +39,7 @@
 
 | 档 | 义务 | 怎样做到 | 审计中常见的违反 | 自己能查？ | 工具 |
 |---|---|---|---|---|---|
-| 0 | S1 只访问 inject 的服务和自己 provide 的服务 | 读什么就 inject 什么；可有可无的依赖声明为可选依赖 | `ctx.get` 读未注入的服务（dsh 非测试代码中 368 处） | 是 | `checker/scan.mjs`；EDSL 按构造 |
+| 0 | S1 只访问 inject 的服务和自己 provide 的服务 | 读什么就 inject 什么；可有可无的依赖声明为可选依赖 | `ctx.get` 读未注入的服务（dsh 非测试代码中 368 处，dsh `fcc0ad4` 时） | 是 | `checker/scan.mjs`；EDSL 按构造 |
 | 0 | S2 provide 的键是静态的，不与别人冲突 | 在插件元数据里声明全部 provide | 运行时才决定 provide 什么；与别的插件同名 | 静态性：是；不冲突：否 | EDSL 按构造；冲突见第 4 节 |
 | 0 | S3 不越出模型 | 不用 `internal/*` 钩子，不猴补丁，不把效应挂到别人的 ctx 上，不编排别的插件 | 插件市场、自更新、替换 `globalThis.fetch`、改 `Fiber.prototype` | 是 | 审计；编排别的插件的，改按编排者义务（[EXTENSIONS.md](extensions/EXTENSIONS.md)） |
 | 1 | L1 启动程序有界 | 启动时不做无界循环；汇总定理的活性不要它，只有步数的数值界、局部活性与几处扩展的终止要 | — | 是 | EDSL 按构造 |
@@ -86,7 +86,7 @@
 
 ## 5. 宿主这边还欠你的
 
-契约是双向的。演算对宿主的要求，真实 Cordis 还有几处没做到（[LEDGER.md](LEDGER.md) 第 3 节）：
+契约是双向的。演算对宿主的要求，真实 Cordis 还有几处没做到，下面三处 dsh 的与上游的都如此（[LEDGER.md](LEDGER.md) 第 3 节）：
 
 - **撞名在插入时拒绝**（差异 c）：Cordis 在运行时 provide 才抛错。在这之前，S2 的"不冲突"只能靠你和别的作者协调。
 - **串行撤销**（差异 e）：Cordis 并发执行你的 disposer。互相依赖的效应，要么放进同一个 `ctx.effect`，要么用 EDSL 的适配层。
