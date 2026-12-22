@@ -229,6 +229,8 @@ const PENDING = Symbol("edsl.pending");
 // 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 与 rt.js 相同, 世界 world(组件名, 请求) 给回答 (可以是 promise),
 // undefined 或抛错是拒绝; 按 (组件, 请求的规范序列化) 记住回答, 一次运行里同一个请求同一个回答. useWorld 换世界
 // (连同记住的回答一起清掉), forgetWorld(组件名) 让这个组件下次重新问 (编排者替换组件时用).
+// 世界的第三个参数是提问的 fiber 的 ctx (edsl/EDSL.md 10.57): 宿主据此找它的服务 (dsh 的世界读设置要 settings), 不是语义的一部分,
+// 回答仍只由请求与外部世界决定; 重新问 (reconfigure) 时交的是第一次提问的那个 ctx.
 const EXT = Symbol("edsl.ext");
 const worldState = { world: null, answers: new Map() };
 function useWorld(world) {
@@ -239,10 +241,10 @@ function useWorld(world) {
 function forgetWorld(name) {
   for (const k of [...worldState.answers.keys()]) if (k.startsWith(name + "\u0000")) worldState.answers.delete(k);
 }
-function askWorld(name, req) {
+function askWorld(name, req, ctx = null) {
   const key = name + "\u0000" + canon(req);
   if (worldState.answers.has(key)) return worldState.answers.get(key);
-  const a = { req, settled: false, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
+  const a = { req, ctx, settled: false, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
   worldState.answers.set(key, a);
   const settle = (v) => {
     if (v === undefined) a.why = "refused";
@@ -252,7 +254,7 @@ function askWorld(name, req) {
   const refuse = (e) => { a.why = String(e?.message ?? e); a.settled = true; };
   if (!worldState.world) { refuse("no world"); return a; }
   let r;
-  try { r = worldState.world(name, req); } catch (e) { refuse(e); return a; }
+  try { r = worldState.world(name, req, ctx); } catch (e) { refuse(e); return a; }
   if (r !== null && typeof r === "object" && typeof r.then === "function") a.done = Promise.resolve(r).then(settle, refuse);
   else settle(r);
   return a;
@@ -270,7 +272,7 @@ function rerun(select, forget, pick) {
     const name = k.slice(0, k.indexOf("\u0000"));
     if (!select(name, a) || !a.settled || changed.has(name)) continue;
     let r;
-    try { r = a.local ? a.local() : worldState.world ? worldState.world(name, structuredClone(a.req)) : undefined; } catch { r = undefined; }
+    try { r = a.local ? a.local() : worldState.world ? worldState.world(name, structuredClone(a.req), a.ctx ?? null) : undefined; } catch { r = undefined; }
     const was = a.ok ? canon(a.value) : null;
     const now = r !== null && typeof r === "object" && typeof r.then === "function" ? "<pending>"
       : r === undefined ? null : canon(r);
@@ -690,7 +692,7 @@ function makeApply(plugin, present, kx) {
           case "ext": {
             if (!askers.has(plugin.name)) askers.set(plugin.name, new Map());
             askers.get(plugin.name).set(ctx.fiber, entryId(entry));
-            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(ins.req));
+            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(ins.req), ctx);
             if (!a.settled) return { [EXT]: a };
             if (!a.ok) throw kinded(new Error(`external: ${a.why}`), "external");
             return a.value;

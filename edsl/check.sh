@@ -149,6 +149,7 @@ node test/worker.js out/racket/examples.js
 node test/worker.js out/ocaml/examples.js
 node test/crash.js out/racket/examples.js   # 资源自己结束即外部失败、connect 的重连、worker 的 limits、tcp (edsl/EDSL.md 10.56)
 node test/crash.js out/ocaml/examples.js
+node test/world.js   # 外部世界里的读文件与读设置 (runtime/world.js, edsl/EDSL.md 10.57)
 node test/layers.js out/racket/layers.js
 node test/layers.js out/ocaml/layers.js
 node tutorial/run.js out/racket/tutorial.js   # 教程 (TUTORIAL.md) 第 1-6 节; 第 8 节在真实的 Cordis 一段
@@ -169,6 +170,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/world.mjs )   # dsh 的世界: 读设置与 loader/config-update
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js )
 # 适配层的耐心闸门 (edsl/EDSL.md 16): ReachSpawn 的两个反例, 闸门关着与开着; EDSL_PATIENT=1 sh check.sh 让整套真实 Cordis 测试都在闸门下跑
 ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/patient.mjs )

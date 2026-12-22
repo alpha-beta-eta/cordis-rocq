@@ -92,7 +92,7 @@
 //              其次会话头的 agentPreset。这两个服务是宿主的基础设施 (同 list 用的 agents),不算程序的依赖;不在即跳过。
 //              会话的 session/event (如 agent-preset/selected) 报告条目可能变了,适配层重新取,变了即重挂子 fiber。
 
-const { definePort, defineScope, useWorld } = require("./cordis.js");
+const { definePort, defineScope, useWorld, reconfigure } = require("./cordis.js");
 const { defineTargets } = require("./layers.js");
 const dns = require("dns");
 const table = require("../hosts/dsh.json");
@@ -298,12 +298,40 @@ for (const [name, meta] of Object.entries(table.scopes)) {
   defineScope("dsh", name, { ...scopeLife[name], ports });
 }
 
-function dshWorld(_component, req) {
+// dsh 的世界 (外部读取的回答, edsl/EDSL.md 10.20、10.21、10.57): 显示环境、环境变量, 以及 world.js 的读文件与读设置.
+// 读设置要 settings 服务, 从提问的 fiber 的 ctx 取 (适配层把 ctx 作为第三个参数交来); 宿主的配置一有变动 (loader 的
+// loader/config-update, 每次条目的配置改动落到树上时发出), 就对读过设置的组件 reconfigure: 回答变了的才重载 (10.35).
+// 监听挂在提问的 fiber 上, 随它卸载摘下; 同一个 fiber 只挂一次.
+const world = require("./world.js");
+const settingReaders = new Set();
+const watched = new WeakSet();
+let pending = false;
+function watchSettings(component, ctx) {
+  settingReaders.add(component);
+  const fiber = ctx?.fiber;
+  if (!fiber || watched.has(fiber)) return;
+  watched.add(fiber);
+  try {
+    ctx.on("loader/config-update", () => {
+      if (pending) return;
+      pending = true;
+      // 配置在这次事件之后才落到 fiber 上 (effectiveConfig), 等它落定再重新问
+      setTimeout(() => { pending = false; reconfigure([...settingReaders]); }, 0);
+    });
+  } catch { watched.delete(fiber); } // fiber 已不在 (重新问时交来的是旧的 ctx): 等下次提问再挂
+}
+function dshWorld(component, req, ctx = null) {
   if (req === null || typeof req !== "object") return undefined;
   if (req.kind === "display")
     return process.platform !== "linux" || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
   if (req.kind === "env" && typeof req.name === "string") return process.env[req.name] ?? null;
-  return undefined;
+  if (req.kind === "setting") {
+    let settings = null;
+    try { settings = ctx?.get("settings") ?? null; } catch { settings = null; }
+    if (ctx) watchSettings(component, ctx);
+    return world.answer(req, { settings });
+  }
+  return world.answer(req);
 }
 useWorld(dshWorld);
 

@@ -121,6 +121,14 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 组件的同一个请求总得到同一个回答（运行时记住回答，拒绝也记住）；回答经结构化克隆后深冻结。外部拒绝即加载失败，种类
 是 `external`，与程序自己的失败分开。要按新的外部状态重来，由编排者调用 `reconfigure`：重新问一遍，只重载回答变了的组件。
 
+世界能答什么由宿主决定。`runtime/world.js` 给出两种常用的（edsl/EDSL.md 10.57），dsh 的世界（`runtime/dsh.js`）都收：
+
+| 请求 | 回答 |
+|---|---|
+| `(record [kind "file"] [path p] [as "text"/"json"])` | 文件的内容（UTF-8 文本，或解析后的 JSON）。`p` 是绝对路径或以 `~/` 开头；不存在答 `null`；相对路径、超过 1 MiB、不是普通文件、JSON 解析失败都拒绝 |
+| `(record [kind "setting"] [ns 条目] [field "a.b"])` | 宿主设置里配置条目 `ns` 当前的值（密钥已脱敏），`field` 取其中一项；条目或字段不在答 `null`。dsh 上配置一改（`loader/config-update`），读过设置的组件自动 `reconfigure` |
+| `(record [kind "display"])`、`(record [kind "env"] [name n])` | 只在 dsh 上：有没有图形显示；环境变量的值（没有答 `null`） |
+
 ### 3.2 写与提供
 
 | 语句 | 含义 | 检查 |
@@ -426,7 +434,7 @@ fiber.dispose();
 | 导出 | 作用 |
 |---|---|
 | `contributions(ctx, key, scope?)` | 与 `Manager.contributions` 相同 |
-| `useWorld(world)`、`forgetWorld(name)`、`reconfigure(names?)` | 外部世界，同 `rt.js` |
+| `useWorld(world)`、`forgetWorld(name)`、`reconfigure(names?)` | 外部世界，同 `rt.js`；世界的第三个参数是提问的 fiber 的 `ctx`（宿主据此找服务） |
 | `usePatient(on)` | 适配层的耐心闸门（edsl/EDSL.md 16）；`EDSL_PATIENT=1` 让整套测试在闸门下跑 |
 | `useVoidOnLeave(on)` | 离开 Active 时作废在途事件，默认开 |
 | `useGate()` | 模块闸门 |
