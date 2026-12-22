@@ -191,7 +191,7 @@
 - 第 2 篇"Cordis 现在不这样做"补上并发撤销的来历与理由：`395f0a3` 把"发出不等"改成 `Promise.all`，cordiverse/cordis#296 只是把注释写成约定；可为并发说的理由是卡住的 disposer 不拖住别的、快、依赖应显式表达。
 - 核实第 1 篇"Koishi 建在 Cordis 上"；发知乎前确认 Markdown 与代码块的兼容。
 - 结语还没写。
-- manager/README 和各层注释里的内部术语（provision、视图、held 等）还没换，README 的定位也还没补上科普用途。
+- manager/README 已补上科普用途，内部术语在 README 里用平常的话说明（2026-12-22）。各层代码与注释里的名字没换：第二部分 22–24 篇逐字引用了这些代码与输出（`provision-ref`、`held?`、"原视图"），要换就连同引文一起换，换成什么词是写作上的决定。
 
 ## 8. Cordis 实现的完全形式化
 
