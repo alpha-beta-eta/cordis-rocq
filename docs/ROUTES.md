@@ -82,7 +82,7 @@
 **还要做什么。**
 - 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 5 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
 - 差异 c 的其余部分还没提：一般情形下在插入时就检查冲突（强制执行 `Component.provide` 元数据），依赖成环时永远 PENDING、不报错。可以等 #358 有回复再跟进，附上 `Queue.v` 的结论。
-- 把建议 e、m 反馈给 Cordis（p 上游已改，只剩 dsh 的分支要同步）。按上游 `8dece7f`（2026-12-21）看，e、m 仍未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（`fiber.ts:786-802`），核心也仍没有可选依赖。
+- 把建议 e、m 反馈给 Cordis（p 上游与 dsh 的 Cordis 都已改）。按上游 `8dece7f`（2026-12-21）看，e、m 仍未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（`fiber.ts:786-802`），核心也仍没有可选依赖。
 - 暂不做的：分层所有者的增量推导（LAYERS.md 3.2）；把对账的终点 `G (kept ++ N)` 与 `G L` 联系起来（EXTENSIONS.md 2.6）。
 
 ## 4. 插件审计

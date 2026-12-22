@@ -12,7 +12,7 @@
 
 | # | 建议 | 结果 |
 |---|---|---|
-| p | 注销事件监听器按 hook 身份，而不是按回调 | 上游已改（`events.ts:338` 的 `_unregister`，#242 起分发中途注销的 hook 也跳过）。dsh 的分支 4.2.0-alpha.2 仍按回调注销，要同步上游（见 4.3） |
+| p | 注销事件监听器按 hook 身份，而不是按回调 | 上游已改（`events.ts:338` 的 `_unregister`，#242 起分发中途注销的 hook 也跳过）。dsh 的 Cordis 也已同步（dsh `vendor/README.md` 的 U4 搬进 #242，见 4.3） |
 | #305 | 单独撤销效应时，依赖者的清理还在途，提供者就关了服务 | 2026-12-06 关闭，修复是 #316、#353。修法与 dsh 分支 `c5b1a79` 的相同：效应的包装留在所有者的列表里，直到异步清理完成（`fiber.ts:1048-1064`）。DESIGN.md 2.1 节已随之更新 |
 | #194 | `update()` 与生命期并发 | #398、#403 让更新进队列，与生命期串行，#194 关闭 |
 
@@ -104,9 +104,9 @@
 
 - `@deepseek-ai/cordis-plugin-loader` 只在配置描述是 Schemastery 时才认 volatile 标记（`equalExceptVolatile`、`_commitVolatile`）。dsh-ops 自己写的 Config 标了 volatile 也照样整项重挂（checker/FINDINGS.md，2026-12-08）。可以在文档里写明只认 Schemastery，或者让 loader 按标准接口读这个标记。
 
-### 4.3 dsh 的 Cordis 分支
+### 4.3 dsh 的 Cordis
 
-- 同步上游的 p（按 hook 身份注销）。
+- 同步上游的 p（按 hook 身份注销）：已落实，dsh `9e7a095` 的 U4 搬进了 #242。
 
 ### 4.4 文档约定
 

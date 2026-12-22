@@ -84,6 +84,10 @@ function useKeys(mode) {
   const old = keys.mode; keys.mode = mode;
   return () => { keys.mode = old; };
 }
+// 根上下文。dsh 的 Cordis 自 rc.12 (dsh 0.2.3-alpha) 起把 root 换成符号键 ctx[Context.root] (Symbol.for('cordis.root')),
+// 经代理读 ctx.root 会因未 inject 而抛错; 旧版 (rc.11) 只有 ctx.root。两版都支持。
+const ROOT = Symbol.for("cordis.root");
+const rootOf = (ctx) => ctx[ROOT] ?? ctx.root;
 const exportsByRoot = new WeakMap(); // 根上下文 -> 名字 -> (服务名 -> 优先级)
 const selectorsByRoot = new WeakMap(); // 根上下文 -> 名字 -> { tie }
 function candidates(root, k) {
@@ -104,7 +108,7 @@ function selectorApply(k, st) {
   return (ctx) => {
     let cur = null, winner = null, queue = Promise.resolve(), dead = false;
     const pick = () => {
-      const vis = [...candidates(ctx.root, k)].filter(([s]) => ctx.get(s) !== undefined);
+      const vis = [...candidates(rootOf(ctx), k)].filter(([s]) => ctx.get(s) !== undefined);
       if (vis.length === 0) { st.tie = false; return null; }
       const top = Math.max(...vis.map(([, p]) => p));
       const best = vis.filter(([, p]) => p === top);
@@ -148,7 +152,7 @@ function providedKeys(root) {
 }
 function keyInstances(ctx, name) {
   const pre = `${name}#`;
-  return [...providedKeys(ctx.root).keys()].filter((k) => k.startsWith(pre) && ctx.get(svc(k)) !== undefined)
+  return [...providedKeys(rootOf(ctx)).keys()].filter((k) => k.startsWith(pre) && ctx.get(svc(k)) !== undefined)
     .map((k) => k.slice(pre.length)).sort();
 }
 const unresolvedLocal = (k) => `edsl_unresolved_local_${enc(k)}`;
@@ -595,16 +599,16 @@ function makeApply(plugin, present, kx) {
             const name = !exported ? svcPrivate(kx.scope, ins.key) : scoped ? svcExport(kx.scope, ins.key) : svc(ins.key);
             const withdraw = detach(ctx, ctx.provide(name, b)); // 键已被占用时抛错,即 EConflict
             owned.set(ins.key, b);
-            const known = providedKeys(ctx.root);
+            const known = providedKeys(rootOf(ctx));
             known.set(ins.key, (known.get(ins.key) ?? 0) + 1);
             if (exported && scoped) {
-              candidates(ctx.root, ins.key).set(name, plugin.exports?.[ins.key] ?? 0);
-              ensureSelector(ctx.root, ins.key);
+              candidates(rootOf(ctx), ins.key).set(name, plugin.exports?.[ins.key] ?? 0);
+              ensureSelector(rootOf(ctx), ins.key);
             }
             hooks.observe("provide", ctx, ins.key, b);
             acc.unshift(async () => {
               await withdraw();
-              if (exported && scoped) candidates(ctx.root, ins.key).delete(name);
+              if (exported && scoped) candidates(rootOf(ctx), ins.key).delete(name);
               const c = known.get(ins.key) - 1;
               if (c) known.set(ins.key, c); else known.delete(ins.key);
               cell.revoked = true;
