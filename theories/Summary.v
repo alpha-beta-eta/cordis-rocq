@@ -6,28 +6,41 @@
     tiers, since recovery and confluence ask different things of the
     service; the obligations likewise come in two parts.
 
-    - Service, revertible tier ([Revertible G]): every operation is well
-      behaved, and operations related by [G] are revert-independent under
-      distinct tokens.
-    - Service, confluent tier ([ConfHyps Σ G], from [Compose.v]).
+    - Service, revertible tier ([RevertibleU G]): every operation some
+      component body may perform ([OpUsed]) is well behaved, and
+      operations related by [G] are revert-independent under distinct
+      tokens. [Revertible G] asks the first of every operation and implies
+      it ([revertible_u]).
+    - Service, confluent tier ([ConfHypsU Σ prog G], from [Compose.v]):
+      well-behavedness, uniform inverses and token irrelevance asked only
+      of the operations the bodies use; the service-wide [ConfHyps Σ G]
+      implies it ([confhyps_u]).
     - [G] covers the pairs the programs allow ([Covers G]).
-    - Component obligations ([Obligations]): programs are bounded, and a
-      bounded rank increases along [Above]. [Total] (every path to [Done]
-      provides every key the component may provide) is asked for
-      confluence only.
+    - Component obligations ([Obligations]): a bounded rank increases
+      along [Above]. Programs need not be bounded: termination holds
+      without it (TermWF.v). Only termination needs all of it. That a
+      quiet state is settled needs only [Above] to be
+      well-founded ([summary_settled]), or only a rank, with no bound
+      ([summary_settled_r]); confluence needs only a rank ([RankInc]).
+      Totality ([TotalProv]: every path to [Done] provides every key the
+      component may provide) is not asked: under the confluent tier the
+      agreement of two final states is proved without it (StateConf.v,
+      [confluence_no_total]; SpawnConf.v, [corr_pair_w]). Only the
+      control layer alone, with no service hypothesis, needs it
+      ([ConfNoTotal.control_confluence_needs_total]).
 
     Then, for every state reachable from the initial state:
     1. it is well formed (no hypothesis);
-    2. lifecycle steps from it terminate, and where none applies the state
-       is settled (obligations);
+    2. lifecycle steps from it terminate (obligations), and where none
+       applies the state is settled (a well-founded [Above], or a rank);
     3. a fiber that is not installed has left the store as the shadow
        execution without its operations would (revertible tier);
     4. two orchestrated executions with the same inputs that end quiet
        with no failed fiber agree up to renaming, and agree with static
-       assembly (confluent tier, obligations, [Total]); in particular,
+       assembly (confluent tier and a rank); in particular,
        when every component inserted was disposed again, such a state
        holds no fiber and no binding ([summary_clean]). That last part
-       needs only a rank with a bound, failures allowed
+       needs only a well-founded [Above] (or a rank), failures allowed
        ([summary_clean0], section 6).
 
     Every part is a corollary of a theorem proved elsewhere; this file
@@ -35,7 +48,7 @@
 
 From Stdlib Require Import List PeanoNat Lia Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
-  Recovery Progress Termination Confluence SpawnConf Dynamic Compose.
+  Recovery Progress Termination TermWF Confluence SpawnConf Dynamic Compose.
 Import ListNotations.
 
 Section Summary.
@@ -55,14 +68,43 @@ Section Summary.
     (forall a t, WellBehaved (Σ := Σ) a t) /\
     (forall a b ta tb, G a b -> ta <> tb -> RevertIndep (Σ := Σ) a ta b tb).
 
+  (** The same, with well-behavedness asked only of operations some
+      component body may perform: what the recovery proof uses. *)
+  Definition RevertibleU (G : Op Σ -> Op Σ -> Prop) : Prop :=
+    (forall a t, OpUsed Σ prog a -> WellBehaved (Σ := Σ) a t) /\
+    (forall a b ta tb, G a b -> ta <> tb -> RevertIndep (Σ := Σ) a ta b tb).
+
+  Lemma revertible_u G : Revertible G -> RevertibleU G.
+  Proof. intros [Hwb Hri]; split; [intros a t _; exact (Hwb a t) | exact Hri]. Qed.
+
   Definition Covers (G : Op Σ -> Op Σ -> Prop) : Prop :=
     forall k a b, CoPair Σ prog k a b -> G a b.
 
-  Definition Obligations (Kb : nat) (rank : C -> nat) (Rb : nat) : Prop :=
-    (forall c, Bounded Σ Kb (cbody c)) /\
+  (** A rank increasing along [Above], with a bound. No bound on the
+      programs: termination does not need one (TermWF.v). *)
+  Definition Obligations (rank : C -> nat) (Rb : nat) : Prop :=
     (forall c c', Above Σ prog c c' -> rank c < rank c') /\
     (forall c, rank c <= Rb).
 
+  (** A rank increasing along [Above], with no bound: the first part of
+      [Obligations]. *)
+  Definition RankInc (rank : C -> nat) : Prop :=
+    forall c c', Above Σ prog c c' -> rank c < rank c'.
+
+  Lemma obligations_rank rank Rb : Obligations rank Rb -> RankInc rank.
+  Proof. intros (Hr & _); exact Hr. Qed.
+
+  (** A rank with a bound makes [Above] well-founded. *)
+  Lemma obligations_wf rank Rb :
+    Obligations rank Rb -> well_founded (fun c' c => Above Σ prog c c').
+  Proof.
+    intros (Hrank & Hbnd).
+    apply (well_founded_lt_compat C (fun c => Rb - rank c)).
+    intros c' c HA; pose proof (Hrank c c' HA); pose proof (Hbnd c'); lia.
+  Qed.
+
+  (** No longer a premise of the confluence results below; kept for the
+      statements that still mention it. *)
   Definition TotalProv : Prop :=
     forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
 
@@ -71,25 +113,43 @@ Section Summary.
   Proof. intros [ls H]; exact (wf_reachable K_eq_dec Σ prog γ ls H). Qed.
 
   (** ** 2. Liveness: the obligations *)
-  Theorem summary_live Kb rank Rb (γ : State) :
-    Obligations Kb rank Rb -> Reachable γ ->
+
+  (** A quiet reachable state is settled: [Above] well-founded is enough,
+      neither bounded bodies nor a numeric rank are needed. *)
+  Theorem summary_settled (γ : State) :
+    well_founded (fun c' c => Above Σ prog c c') -> Reachable γ ->
+    quiet K_eq_dec Σ prog γ -> settled Σ prog γ.
+  Proof.
+    intros Hwf [ls H] Q.
+    destruct (progress_reachable K_eq_dec Σ prog Hwf ls γ H) as [S | (n & ℓ & γ' & Hin & Hs)];
+      [exact S|].
+    rewrite (Q n ℓ Hin) in Hs; discriminate.
+  Qed.
+
+  (** The same with a rank and no bound on it (the two premises do not
+      imply each other). *)
+  Theorem summary_settled_r rank (γ : State) :
+    RankInc rank -> Reachable γ -> quiet K_eq_dec Σ prog γ -> settled Σ prog γ.
+  Proof.
+    intros Hrank [ls H] Q.
+    pose proof (tinvw_reachable K_eq_dec Σ prog ls γ H) as T.
+    exact (quiet_settled_r K_eq_dec Σ prog rank γ Hrank (tw_wf _ _ _ _ T) (tw_inv2 _ _ _ _ T) Q).
+  Qed.
+
+  Theorem summary_live rank Rb (γ : State) :
+    Obligations rank Rb -> Reachable γ ->
     NoInfiniteRun K_eq_dec Σ prog γ /\
     (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
   Proof.
-    intros (HK & Hrank & Hbnd) [ls H]; split.
-    - exact (no_infinite_run_reachable K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd ls γ H).
-    - assert (Hwf : well_founded (fun c' c => Above Σ prog c c')).
-      { apply (well_founded_lt_compat C (fun c => Rb - rank c)).
-        intros c' c HA; pose proof (Hrank c c' HA); pose proof (Hbnd c'); lia. }
-      intros Q.
-      destruct (progress_reachable K_eq_dec Σ prog Hwf ls γ H) as [S | (n & ℓ & γ' & Hin & Hs)];
-        [exact S|].
-      rewrite (Q n ℓ Hin) in Hs; discriminate.
+    intros HO R; split.
+    - destruct HO as (Hrank & Hbnd); destruct R as [ls H].
+      exact (no_infinite_run_reachable_wf K_eq_dec Σ prog rank Rb Hrank Hbnd ls γ H).
+    - exact (summary_settled γ (obligations_wf rank Rb HO) R).
   Qed.
 
   (** ** 3. Recovery: the revertible tier *)
   Theorem summary_recovery G n ls (γ : State) σ :
-    Revertible G -> Covers G ->
+    RevertibleU G -> Covers G ->
     shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
     match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     forall k, match binds Σ γ k, σ k with
@@ -103,39 +163,42 @@ Section Summary.
              (fun k a b ta tb Cab Ht => Hri a b ta tb (HG k a b Cab) Ht) n ls γ σ).
   Qed.
 
-  (** ** 4. Confluence: the confluent tier, the obligations and [TotalProv] *)
-  Theorem summary_confluence G Kb rank Rb ins (γ1 γ2 : State) rs1 rs2 :
-    ConfHyps Σ G -> Covers G -> Obligations Kb rank Rb -> TotalProv ->
+  (** ** 4. Confluence: the confluent tier and a rank
+
+      No bounded bodies and no bound on the rank: two runs that both end
+      quiet need no termination argument. *)
+  Theorem summary_confluence G rank ins (γ1 γ2 : State) rs1 rs2 :
+    ConfHypsU Σ prog G -> Covers G -> RankInc rank ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ1 rs1 ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ2 rs2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     AgreeL Σ (slab rs1 ins) (slab rs2 ins) γ1 γ2.
   Proof.
-    intros H HG (HK & Hrank & Hbnd) Total.
-    exact (dynamic_confluence K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total
-             (wb_all _ (ch_wb _ _ H)) (ui_all _ (ch_ui _ _ H)) (ti_all _ (ch_ti _ _ H))
+    intros H HG Hrank.
+    exact (dynamic_confluence K_eq_dec Σ prog rank Hrank
+             (cu_wb H) (cu_ui H) (cu_ti H)
              (fun k a b ta tb g Cab Ht Hy x Hx =>
-                ch_ri _ _ H a b ta tb g (HG k a b Cab) Ht Hy x
+                cu_ri H a b ta tb g (HG k a b Cab) Ht Hy x
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))
-             (fun k a b ta tb Cab Ht => ch_com _ _ H a b ta tb (HG k a b Cab) Ht)
+             (fun k a b ta tb Cab Ht => cu_com H a b ta tb (HG k a b Cab) Ht)
              ins γ1 γ2 rs1 rs2).
   Qed.
 
-  Theorem summary_static G Kb rank Rb ins (γ γs : State) rs rss :
-    ConfHyps Σ G -> Covers G -> Obligations Kb rank Rb -> TotalProv ->
+  Theorem summary_static G rank ins (γ γs : State) rs rss :
+    ConfHypsU Σ prog G -> Covers G -> RankInc rank ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] (map IIns (scomps ins)) γs rss ->
     quiet K_eq_dec Σ prog γ -> quiet K_eq_dec Σ prog γs -> NoFailed Σ γ -> NoFailed Σ γs ->
     AgreeL Σ (slab rs ins)
              (slab rss (map IIns (scomps ins))) γ γs.
   Proof.
-    intros H HG (HK & Hrank & Hbnd) Total.
-    exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total
-             (wb_all _ (ch_wb _ _ H)) (ui_all _ (ch_ui _ _ H)) (ti_all _ (ch_ti _ _ H))
+    intros H HG Hrank.
+    exact (static_assembly K_eq_dec Σ prog rank Hrank
+             (cu_wb H) (cu_ui H) (cu_ti H)
              (fun k a b ta tb g Cab Ht Hy x Hx =>
-                ch_ri _ _ H a b ta tb g (HG k a b Cab) Ht Hy x
+                cu_ri H a b ta tb g (HG k a b Cab) Ht Hy x
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))
-             (fun k a b ta tb Cab Ht => ch_com _ _ H a b ta tb (HG k a b Cab) Ht)
+             (fun k a b ta tb Cab Ht => cu_com H a b ta tb (HG k a b Cab) Ht)
              ins γ γs rs rss).
   Qed.
   Lemma drun_wf_init (γ0 γ : State) rs ins rs' :
@@ -149,20 +212,20 @@ Section Summary.
       again, a quiet end state without failures holds no fiber and no
       binding, as if nothing had ever been installed. The instance of
       [summary_static] with no survivors. *)
-  Corollary summary_clean G Kb rank Rb ins (γ : State) rs :
-    ConfHyps Σ G -> Covers G -> Obligations Kb rank Rb -> TotalProv ->
+  Corollary summary_clean G rank ins (γ : State) rs :
+    ConfHypsU Σ prog G -> Covers G -> RankInc rank ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> scomps ins = [] ->
     quiet K_eq_dec Σ prog γ -> NoFailed Σ γ ->
     (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
   Proof.
-    intros H HG HO Total D E Hq Hnf.
+    intros H HG HO D E Hq Hnf.
     assert (D0 : DRun K_eq_dec Σ prog (@init K Σ C) [] (map IIns (scomps ins)) (@init K Σ C) [])
       by (rewrite E; apply dr_nil).
     assert (Hq0 : quiet K_eq_dec Σ prog (@init K Σ C)).
     { intros n ℓ Hl; cbn in Hl;
         repeat (destruct Hl as [<-|Hl]; [reflexivity|]); destruct Hl. }
     assert (Hnf0 : NoFailed Σ (@init K Σ C)) by (intros n f e Hf; discriminate).
-    destruct (summary_static G Kb rank Rb ins γ (@init K Σ C) rs [] H HG HO Total D D0 Hq Hq0 Hnf Hnf0)
+    destruct (summary_static G rank ins γ (@init K Σ C) rs [] H HG HO D D0 Hq Hq0 Hnf Hnf0)
       as (Hc1 & _ & _ & _ & Hm & _).
     assert (Hn : forall n, fibers Σ γ n = None).
     { intros n; destruct (fibers Σ γ n) as [f|] eqn:Hf; [|reflexivity].
@@ -173,14 +236,15 @@ Section Summary.
     destruct (wf_bind _ _ _ _ (drun_wf_init _ _ _ _ _ (wf_init K_eq_dec Σ prog) D) k b Hb) as (fo & Hfo & _).
     rewrite Hn in Hfo; discriminate.
   Qed.
-  (** ** 6. Nothing left after every insertion was disposed: only a rank
+  (** ** 6. Nothing left after every insertion was disposed
 
       [summary_clean] borrowed the hypotheses of [summary_static]. What
       the argument needs is less: well-formedness, the provision and
       [Inv2] invariants, spawn ownership, and that a parent is named
       below its child, all kept by every step with no hypothesis; the
-      root ledger, kept with those; and a rank, for a quiet state to be
-      settled. *)
+      root ledger, kept with those; and that the end state be settled
+      ([summary_clean_settled]). A quiet end is settled when [Above] is
+      well-founded ([summary_clean0]) or has a rank ([summary_clean0_r]). *)
   Definition ParLt (γ : State) : Prop :=
     forall m fm q, fibers Σ γ m = Some fm -> parent Σ fm = Some q -> q < m.
 
@@ -219,9 +283,9 @@ Section Summary.
 
   Lemma inv0_init : Inv0 (@init K Σ C).
   Proof.
-    pose proof (tinv_init K_eq_dec Σ prog 0) as T.
-    split; [exact (t_wf _ _ _ _ _ T) | exact (t_prov _ _ _ _ _ T) | exact (t_inv2 _ _ _ _ _ T)
-           | exact (t_so _ _ _ _ _ T) | intros m fm q Hm; discriminate].
+    pose proof (tinvw_init K_eq_dec Σ prog) as T.
+    split; [exact (tw_wf _ _ _ _ T) | exact (tw_prov _ _ _ _ T) | exact (tw_inv2 _ _ _ _ T)
+           | exact (tw_so _ _ _ _ T) | intros m fm q Hm; discriminate].
   Qed.
 
   Lemma inv0_step (γ γ' : State) ℓ : Inv0 γ -> step γ ℓ = Some γ' -> Inv0 γ'.
@@ -265,18 +329,13 @@ Section Summary.
     apply Nat.eqb_eq in Hd as ->; exact Hx.
   Qed.
 
-  Theorem summary_clean0 rank Rb ins (γ : State) rs :
-    (forall c c', Above Σ prog c c' -> rank c < rank c') -> (forall c, rank c <= Rb) ->
+  Theorem summary_clean_settled ins (γ : State) rs :
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> scomps ins = [] ->
-    quiet K_eq_dec Σ prog γ ->
+    settled Σ prog γ ->
     (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
   Proof.
-    intros Hrank Hbnd D E Hq.
+    intros D E S.
     destruct (drun_inv0 _ _ _ _ _ [] D (ledger_init Σ) inv0_init) as [L I]; cbn in L.
-    assert (Hwf : well_founded (fun c' c => Above Σ prog c c')).
-    { apply (well_founded_lt_compat C (fun c => Rb - rank c)).
-      intros c' c HA; pose proof (Hrank c c' HA); pose proof (Hbnd c'); lia. }
-    pose proof (quiet_settled K_eq_dec Σ prog Hwf γ (i0_wf _ I) (i0_inv2 _ I) Hq) as S.
     assert (Hn : forall n, fibers Σ γ n = None).
     { intros n; induction n as [n IH] using (well_founded_induction lt_wf).
       destruct (fibers Σ γ n) as [f|] eqn:Hf; [|reflexivity].
@@ -300,6 +359,34 @@ Section Summary.
     intros k; destruct (binds Σ γ k) as [b|] eqn:Hb; [|reflexivity].
     destruct (wf_bind _ _ _ _ (i0_wf _ I) k b Hb) as (fo & Hfo & _).
     rewrite Hn in Hfo; discriminate.
+  Qed.
+
+  Lemma drun_inv0_init ins (γ : State) rs :
+    DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> Inv0 γ.
+  Proof. intros D; exact (proj2 (drun_inv0 _ _ _ _ _ [] D (ledger_init Σ) inv0_init)). Qed.
+
+  (** Only [Above] well-founded: no bounded bodies, no numeric rank. *)
+  Theorem summary_clean0 ins (γ : State) rs :
+    well_founded (fun c' c => Above Σ prog c c') ->
+    DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> scomps ins = [] ->
+    quiet K_eq_dec Σ prog γ ->
+    (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
+  Proof.
+    intros Hwf D E Hq; pose proof (drun_inv0_init ins γ rs D) as I.
+    exact (summary_clean_settled ins γ rs D E
+             (quiet_settled K_eq_dec Σ prog Hwf γ (i0_wf _ I) (i0_inv2 _ I) Hq)).
+  Qed.
+
+  (** Only a rank, with no bound. *)
+  Theorem summary_clean0_r rank ins (γ : State) rs :
+    RankInc rank ->
+    DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> scomps ins = [] ->
+    quiet K_eq_dec Σ prog γ ->
+    (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
+  Proof.
+    intros Hrank D E Hq; pose proof (drun_inv0_init ins γ rs D) as I.
+    exact (summary_clean_settled ins γ rs D E
+             (quiet_settled_r K_eq_dec Σ prog rank γ Hrank (i0_wf _ I) (i0_inv2 _ I) Hq)).
   Qed.
 
 End Summary.

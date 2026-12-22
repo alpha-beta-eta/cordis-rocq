@@ -28,7 +28,7 @@
     Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool.
-From Cordis Require Import Prelude Service Calculus Preservation Progress Termination.
+From Cordis Require Import Prelude Service Calculus Preservation Progress Termination TermWF.
 Import ListNotations.
 
 Section Superseded.
@@ -216,30 +216,29 @@ Section Superseded.
   Qed.
 
   Section Term.
-    Variable Kb : nat.
-    Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
     Variable rank : C -> nat.
     Variable Rb : nat.
     Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
     Hypothesis Hbnd : forall c, rank c <= Rb.
 
-    Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+    Local Notation TInvW := (TInvW K_eq_dec Σ prog).
 
+    (** No bound on the bodies ([TermWF.termination_wf]). *)
     Definition sLStepRel (γ' γ : State) : Prop :=
-      TInv γ /\ exists n ℓ, In ℓ (lifecycle_labels n) /\ sstep γ ℓ = Some γ'.
+      TInvW γ /\ exists n ℓ, In ℓ (lifecycle_labels n) /\ sstep γ ℓ = Some γ'.
 
-    Theorem stermination (γ : State) : TInv γ -> Acc sLStepRel γ.
+    Theorem stermination (γ : State) : TInvW γ -> Acc sLStepRel γ.
     Proof.
-      intros I; apply (sacc TInv).
-      exact (termination K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd γ I).
+      intros I; apply (sacc TInvW).
+      exact (termination_wf K_eq_dec Σ prog rank Rb Hrank Hbnd γ I).
     Qed.
 
     Corollary stermination_reachable ls (γ : State) :
       srun_labels (@init K Σ C) ls = Some γ -> Acc sLStepRel γ.
     Proof.
       intros H; destruct (srun_core _ _ ls H) as [ls' Hr].
-      apply (sacc TInv).
-      exact (termination_reachable K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd ls' γ Hr).
+      apply (sacc TInvW).
+      exact (termination_wf K_eq_dec Σ prog rank Rb Hrank Hbnd γ (tinvw_reachable K_eq_dec Σ prog ls' γ Hr)).
     Qed.
   End Term.
 

@@ -172,8 +172,14 @@ DESIGN 第 2 节 e 条与 2.1 节记的正是这一点，上游的约定是"互�
 `_failure`，#398 加了 UPDATING 状态，`cordis/run.mjs` 与 `calc/replay.ml` 已兼容两边：UPDATING 算 Active，
 UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
 
+（2026-12-22 注：本地 `D:\cordis` 仍停在 `1d10b98`，上面"运行"一节的 `CORDIS_ENTRY=/mnt/d/cordis/...` 跑的就是它；上游已到
+`8dece7f`（2026-12-21），没有重跑。`8dece7f` 新增了 VALIDATING 状态（#474/#479，只在配置校验异步时出现）、去掉了
+`fiber.uid`（#470），并弃用了 `Context` 上的事件方法（#478，`root.emit` 仍能用），`cordis/run.mjs` 要先跟上这些再重跑。
+差异 e 的根源在 `8dece7f` 未变：卸载时仍按逆序启动全部 disposer、`Promise.all` 并发执行（`fiber.ts:786-802`）。）
+
 同一目录下另有两个单独的见证脚本，用同样的加载钩子运行：`cordis/teardown-order.mjs`（差异 e：子 fiber 的
 异步清理读不到父 fiber 提供的服务）与 `cordis/effect-inflight.mjs`（cordis#305）。结果见 DESIGN.md 2.1 节。
+`cordis/load-fail-stale.mjs`（2026-12-22）：依赖换掉以后作废的加载出错，上游从 #467 起记成失败、依赖回来也不再加载，见 SUGGESTIONS.md 2.4 节。
 
 ## 受控的完成时机（T2，2026-12-08）
 

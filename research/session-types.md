@@ -192,7 +192,7 @@ acquire/release 加上 Jacobs、Balzer 的拥有者回收纪律。
 
 所以等待关系包含在 `Above` 中,而 `Above` 良基(`Hwf`)。证明沿 `Above` 从上往下归纳:被等待的 `m` 秩更高,
 由归纳它不可能也停在 Unloading;它又不可能是 Loading(总能走或放弃)或 Active(提供者已离开 Active,它的 target
-已变,可以离开);所以它不是已安装的,矛盾。终止(`Termination.termination`)用同一个秩把度量分层成字典序向量,
+已变,可以离开);所以它不是已安装的,矛盾。终止(`TermWF.termination_wf`)用同一个秩把度量分层成字典序向量,
 关键引理是一个 fiber 的步骤不影响秩不高于它的 fiber(`lstep_effects`、`mu_other`)。
 
 **与优先级类型的对应。** Kobayashi、Padovani 的论证是:每个动作有优先级;一个进程只在优先级更低的义务都完成后

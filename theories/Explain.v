@@ -50,8 +50,8 @@
       provided again, the next settled state has it Active without the
       user touching it. [recover_auto] is the corollary with "every key
       it declares has an Active provider" in place of "visible"; that
-      needs complete provision and a bound ([CInv0]), and without them it
-      is false (an Active provider that lists a key but never provides
+      needs complete provision ([CInv0]; bodies need not be bounded), and
+      without it it is false (an Active provider that lists a key but never provides
       it).
 
       With complete provision and a rank, whether it runs is what
@@ -286,12 +286,11 @@ Section Explain.
   Qed.
 
   (** ** Whether it runs depends on the present components alone *)
-  Variable Kb : nat.
   Variable Rb : nat.
   Hypothesis Hbnd : forall c, rank c <= Rb.
 
   Theorem root_predict ins (γ : State) rs i n :
-    DRun (@init K Σ C) [] ins γ rs -> CInv0 K_eq_dec Σ prog Kb γ -> settled γ ->
+    DRun (@init K Σ C) [] ins γ rs -> CInv0 K_eq_dec Σ prog γ -> settled γ ->
     nth_error rs i = Some n -> ~ In (IDis i) ins ->
     exists f, fibers γ n = Some f /\ nth_error (icomps ins) i = Some (fcomp f) /\
       (failedb Σ f = true \/
@@ -302,14 +301,14 @@ Section Explain.
     destruct (root_stays ins γ rs i n R Hi Hd) as (f & Hf & _ & Hc & _).
     exists f; split; [exact Hf|split; [exact Hc|]].
     destruct (failedb Σ f) eqn:E; [left; reflexivity|right].
-    exact (predict_failed K_eq_dec Σ prog Kb rank Hrank Rb γ n f Hbnd CI St Hf E).
+    exact (predict_failed K_eq_dec Σ prog rank Hrank Rb γ n f (Hbnd (fcomp f)) CI St Hf E).
   Qed.
 
   (** The same without a global bound on the rank: the fuel is the
       root's own rank ([FailLoc.predict_failed_loc] on the components
       ranked at most that). *)
   Theorem root_predict_rank ins (γ : State) rs i n :
-    DRun (@init K Σ C) [] ins γ rs -> CInv0 K_eq_dec Σ prog Kb γ -> settled γ ->
+    DRun (@init K Σ C) [] ins γ rs -> CInv0 K_eq_dec Σ prog γ -> settled γ ->
     nth_error rs i = Some n -> ~ In (IDis i) ins ->
     exists f, fibers γ n = Some f /\ nth_error (icomps ins) i = Some (fcomp f) /\
       (failedb Σ f = true \/
@@ -328,11 +327,10 @@ Section Explain.
       by (intros c c' k _ Hk Hp; apply Hrank; left; exists k; split; assumption).
     assert (O : FailOK K_eq_dec Σ prog ub γ).
     { constructor.
-      - exact (t_wf K_eq_dec Σ prog Kb γ (c0_t _ _ _ _ _ CI)).
+      - exact (tw_wf K_eq_dec Σ prog γ (c0_t _ _ _ _ CI)).
       - intros m fm Hm _; exact (St m fm Hm).
-      - intros m fm Hm _; exact (c0_pi _ _ _ _ _ CI m fm Hm). }
-    exact (predict_failed_loc K_eq_dec Σ prog ub Hcl rank Hru (rank (fcomp f)) (fun c Hu => Hu)
-             γ n f O Hf (le_n _) E).
+      - intros m fm Hm _; exact (c0_pi _ _ _ _ CI m fm Hm). }
+    exact (predict_failed_loc K_eq_dec Σ prog ub Hcl rank Hru γ n f (rank (fcomp f)) O Hf (le_n _) E (le_n _)).
   Qed.
 
   (** Once every key it declares has an Active provider, it is Active:
@@ -340,7 +338,7 @@ Section Explain.
       each key it lists. Without [CInv0] this form is false; the form
       without premises on the table is [recover_visible]. *)
   Theorem recover_auto ins (γ : State) rs i n :
-    DRun (@init K Σ C) [] ins γ rs -> CInv0 K_eq_dec Σ prog Kb γ -> settled γ ->
+    DRun (@init K Σ C) [] ins γ rs -> CInv0 K_eq_dec Σ prog γ -> settled γ ->
     nth_error rs i = Some n -> ~ In (IDis i) ins ->
     exists f, fibers γ n = Some f /\ nth_error (icomps ins) i = Some (fcomp f) /\
       (failedb Σ f = false ->
@@ -353,7 +351,7 @@ Section Explain.
     exists f; split; [exact Hf|split; [exact Hc|]].
     intros E Hall; apply (proj2 (Iff E)).
     intros k Hk; destruct (Hall k Hk) as (m & fm & Hm & Ha & Hp).
-    destruct (active_binds K_eq_dec Σ prog Kb γ m fm k CI Hm Ha Hp) as (b & Hb & Ho).
+    destruct (active_binds K_eq_dec Σ prog γ m fm k CI Hm Ha Hp) as (b & Hb & Ho).
     exists (pid Σ b); unfold Calculus.visible; rewrite Hb, Ho, Hm, Ha; reflexivity.
   Qed.
 

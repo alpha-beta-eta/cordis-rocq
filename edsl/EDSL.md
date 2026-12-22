@@ -2,6 +2,7 @@
 
 目标:提供一个写插件的嵌入式语言,由它生成 Cordis 插件的 JS 代码,使组件义务(`Summary.v` 的
 有界、有秩、相遇受控、完整提供,以及 PLUGIN-AUDIT 的 S1–S3、L1、R1–R2，即上一轮的 (a)–(e))随构造成立,或在编译期、链接期检查。
+(2026-12-21 起 `Summary.v` 的活性只要有上界的秩,合流只要秩,都不再要有界与完整提供;语言照旧保证这两条,见 15.1。)
 
 本文只做设计,不含证明与实现。服务一侧沿用 OPLIB.md 的贡献模型,本文讨论插件一侧。
 
@@ -348,11 +349,11 @@ dune 在 `/mnt/d` 上建不了 socket,构建目录要放在 Linux 文件系统�
 - 没有和演算做差分测试,测试直接检查 `rt` 上的性质。(2026-11-29 已补上:对照物是 `difftest/` 抽取的 `step`,
   而不是 proto 的解释器,见第 8 节。)
 - 带谓词的贡献没有进语言,示例中的条件生效靠的是 view 解释贡献中的数据(`when` 字段)。(已进推导函数,10.33。)
-- 异步初始化、载荷 lint、source map 没有做。载荷义务(5.2)目前没有任何检查(2026-11-30 有了载荷 lint,见 10.15)。异步初始化的语义已定(6.2 第 4 条)。
+- 异步初始化、载荷 lint、source map 没有做。载荷义务(5.2)目前没有任何检查(2026-11-30 有了载荷 lint,见 10.15)。异步初始化的语义已定(6.2 第 4 条)。source map 见 10.30。
 - 载荷闭包调用期的作用域(卸载时停止它发起的异步工作、释放它获取的资源)没有做。(2026-11-30 已有,见 10.13。)
 - Rocq → OCaml → JS 的运行时抽取没有尝试(js_of_ocaml 已装好)。
 
-以上截至 2026-11-22 原型提交时;之后原型没有改动,演算一侧的进展对它的要求见第 12 节。
+以上截至 2026-11-22 原型提交时;此后的改动见 10.5 起各节,演算一侧的进展对它的要求见第 12 节。
 
 ### 10.5 Cordis 适配层(2026-11-29)
 
@@ -409,6 +410,9 @@ spawn。语义就是 Ext/Optional.v 的"在场集变化时一律重载",区别�
   检查:`edsl/test/cordis.mjs` 一项(同一视图下停在 FAILED、restart 不清除、提供者消失即 PENDING、换了提供者
   即 ACTIVE;去掉这层即失败);difftest 的 edsl 写法改用 `ViewFail.v` 重放(difftest/README.md "EDSL 写法");
   真实宿主上无可选依赖的演示插件重跑 P2,撞名失败后重启 webServer 即恢复(10.6)。
+  (2026-12-22 注:以上按 dsh 自带的 Cordis。上游 #419 起 `restart()` 也清除失败(`8dece7f` 的 `fiber.ts:569-576`),
+  与演算的 ORestart 对失败的 fiber 不起作用不同;依赖换了实例仍不重跑。`8dece7f` 已没有 `_setEpoch`、`_error`,
+  适配层碰的这些内部要改过才能放到新的上游上,见 REFERENCE.md 9.2。)
 
 ### 10.6 dsh 服务端口(2026-11-29)
 
@@ -625,14 +629,14 @@ dispose 属主即结束 agent,`tools.get(name, agent)` 看 agent 作用域里的
 
 对照 dsh-windows-mcp:它的限制只在 `agent/disposed` 时释放,插件卸载时不释放(PLUGIN-AUDIT,`lib/index.js`
 515–566);"停用插件"那一行就是它漏掉的方向。windows-mcp 还会在启用时对已有的 agent 补上限制(经
-`agents.list()`);EDSL 的反应只回应事件,这一点要另加一个"对已有实例"的入口,还没有做。
+`agents.list()`);EDSL 的反应只回应事件,这一点要另加一个"对已有实例"的入口,还没有做(后来的 `each` 即是,10.34)。
 
 **对拍(同日)。** rt.js 的带作用域的反应已与 `Ext/Intersect.v` 逐步对拍(difftest/README.md "rt.js 对拍"末段):
 `ExtractRt.v` 抽取带处理器族的组件表与 `I-React`(放在 `ViewFail` 的 `vstep` 下),驱动的脚本多了 `emit e`。
 长度 4 的 182 856 次运行全部一致;反应子 fiber 不依赖作用域键、或去掉守卫 `held`,都会被查出。
 
 还没有做的:~~rt.js 对拍接 `Intersect.v`~~(已做,见上);作用域只有 dsh 的 `agent` 一个,端口只有 `restrict`(`agent.ctx.plugin`
-之类挂子插件的还没有);"对已有实例补做"的入口。
+之类挂子插件的还没有);~~"对已有实例补做"的入口~~(`each`,10.34)。
 
 ### 10.10 改写 dsh-windows-mcp(2026-11-29)
 
@@ -839,7 +843,7 @@ OCaml 里是 `calls (fun c -> ...)`。`calls` 不要参数,句柄交给载荷后
 所以补了"不经 `within`"那一项)。Windows 上用一次性脚本手工跑过短命调用与关闭时终止在途调用,结果一致。
 
 还没有做的:~~载荷 lint(检查载荷不绕开作用域)~~(已有,10.15);作用域里的其余原语(监听端口的服务器、出站连接、Worker,
-PRIMITIVES.md 第 4 节第 3 项),它们一进原语库,作用域里也就有了。(服务器与出站连接已加,见 10.14;Worker 还没有。)
+PRIMITIVES.md 第 4 节第 3 项),它们一进原语库,作用域里也就有了。(服务器与出站连接已加,见 10.14;Worker 见 10.17。)
 
 ### 10.14 运行时的原语:监听端口的服务器、出站连接;异步获取(2026-11-30)
 
@@ -1233,7 +1237,7 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 适配层其余的测试(`cordis.mjs` 的 50 个随机安装顺序、whale、wmcp 等)经选择器链照过。Cordis 一侧的对拍用
 `useKeys("core")`,长度 4 的 269 799 个用例里分歧仍只有差异 c 的 1 452 个,与改动前相同。
 
-还没有做的:~~可选依赖、交集生命期与键卫生的组合的形式化~~(安全性与保守性已做,keys/DESIGN.md 第 7 节;终止与合流没有);真实宿主上的 wmcp
+还没有做的:~~可选依赖、交集生命期与键卫生的组合的形式化~~(安全性与保守性已做,keys/DESIGN.md 第 7 节;终止与合流后来也已证,10.36、13.6);真实宿主上的 wmcp
 场景没有用新版重跑(本地的桩测试 `test/wmcp.mjs` 照过)。
 
 长度 4 的键卫生逐步对拍(`difftest/keys/run.sh 4`)跑完:1 325 588 次运行全部一致。
@@ -1282,7 +1286,7 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
   不变)。端口与作用域端口不是 EDSL 键,不算。两版输出仍逐字相同。
 
 **不覆盖的。** 端口上的登记(webServer、tools 等宿主服务)不经这层:它们的冲突策略是宿主的事(CONTRIB.md 的 E6f 在
-dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)还没有放进推导函数。分层(LAYERS.md)建在这一层之上,演算一侧已证(L1,`Services/Layer.v`),运行时与语言已实现(L2,`runtime/layers.js`,LAYERS.md 第 5 节末尾),所有者已与抽取的 `eff` 逐步对拍(L3,difftest/README.md "分层的对拍"),whale 改写的 dns 已换成层并在真实宿主上对照过(L4,LAYERS.md 第 8 节末尾)。
+dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)还没有放进推导函数(后已放进,10.33)。分层(LAYERS.md)建在这一层之上,演算一侧已证(L1,`Services/Layer.v`),运行时与语言已实现(L2,`runtime/layers.js`,LAYERS.md 第 5 节末尾),所有者已与抽取的 `eff` 逐步对拍(L3,difftest/README.md "分层的对拍"),whale 改写的 dns 已换成层并在真实宿主上对照过(L4,LAYERS.md 第 8 节末尾)。
 
 **测试。**
 - `test/contrib.js`(rt.js,8 项):
@@ -1301,7 +1305,7 @@ dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)还没有放�
 不一致。这查的是推导函数本身;贡献随 fiber 存亡的部分由原有的两个逐步对拍(核心与键卫生)覆盖,加了标记之后两者仍然
 全部一致。
 
-还没有做的:谓词贡献;~~分层~~(已做,LAYERS.md L1–L4);OCaml 版对贡献字段的静态检查。
+还没有做的:~~谓词贡献~~(已做,10.33);~~分层~~(已做,LAYERS.md L1–L4);OCaml 版对贡献字段的静态检查。
 
 ### 10.20 外部读取(2026-11-30)
 
@@ -1363,7 +1367,7 @@ rt.js 是 `failure(id)`,返回 `{ kind, why }`;适配层把种类记在 Error �
 失败、不看回答、拒绝时不失败)都会被查出。失败种类的核对对原组件库与交集库同样生效,两者照样全部一致。
 
 **没有做的。** ~~dsh 宿主上还没有现成的世界~~ 已有一个最小的(显示环境与环境变量,10.21);读设置、读文件之类还没有,世界由谁给、给什么,是宿主的设计。外部读取没有进键卫生的
-对拍(`Scoped.v` 与 `Async.v` 已经合起来:`keys/theories/KeysAsync.v` 证明两种组合次序给出同一张核心表;对拍还没有接)。6.2 第 4 条的 dsh-pet 已改写(10.21),外部读取决定拉不拉起桌面 Helper。
+对拍(`Scoped.v` 与 `Async.v` 已经合起来:`keys/theories/KeysAsync.v` 证明两种组合次序给出同一张核心表;对拍还没有接,后已接,10.32)。6.2 第 4 条的 dsh-pet 已改写(10.21),外部读取决定拉不拉起桌面 Helper。
 
 ### 10.21 改写 dsh-pet(2026-11-30)
 
@@ -1756,7 +1760,7 @@ provide、typert、dispatch 个数)与程序写的不同即获取失败。监听
   支持 Windows 要两样东西:程序按平台生成,回调里再 inject 的嵌套部件。两样都在 10.28 里补上了。
 
 **测试**:真实的 dsh-ops 在桩上跑不起来,`edsl/test/ops.mjs`(真实 Cordis,宿主服务是桩,9 项,进了 `check.sh`)用的"原插件"
-是 `test/fixtures/ops-shape.mjs`:与 dsh-ops 0.5.5 同形(同样的六个子插件、11 个回调与依赖、监听器、族名加序号的段、provide、
+是 `test/fixtures/ops-shape.mjs`(10.53 起是目录 `test/fixtures/ops-shape/`):与 dsh-ops 0.5.5 同形(同样的六个子插件、11 个回调与依赖、监听器、族名加序号的段、provide、
 typert、异步的预设、`agent.ctx.plugin`、按 `ctx.root` 分的模块状态),所以它检查的是程序与引擎,与真实插件的对照在真实宿主上。
 各项:装上;读到的服务都声明了、没有越出的登记(诊断 `undeclared()`、`stray()` 为空);一个 consumer 发 `dsh-ops/modes` 时
 九个门都收到,宿主上没有这个事件的监听器;`tools/change` 把同一个 args 数组交给两个回调;agent 出现即挂九个子 fiber,
@@ -1850,11 +1854,11 @@ Linux);12 个提示段相同;停用后什么都不剩;诊断为空。段名被�
 10.27 相同。
 
 **测试**:`edsl/test/ops-win.mjs`(4 项,进了 `check.sh`)在真实 Cordis 上装 Windows 图,"原插件"是
-`test/fixtures/ops-shape.mjs` 的 Windows 形状(`OPS_SHAPE=win32`)。各项:46 个部件 ACTIVE、12 个段、十五个嵌套回调都在
+`test/fixtures/ops-shape/` 的 Windows 形状(`OPS_SHAPE=win32`)。各项:46 个部件 ACTIVE、12 个段、十五个嵌套回调都在
 运行;读到的服务都声明了;`jobs` 换实例只有五个 `[jobs]` 嵌套部件重载,外层的会话 Bash 与别的部件不动;卸载时嵌套部件
 先于外层清理,无残留。两个测试共用的桩宿主抽到 `test/fixtures/ops-host.mjs`。
 
-**程序由数据生成。**(2026-12-08 起不再生成:Racket 版改用插件模板写,OCaml 版本来就是函数加数据,两个生成器退役,
+**程序由数据生成。**(2026-12-08 起不再生成:Racket 版改用插件模板写,OCaml 版本来就是函数加数据,两个生成器退役并删去,
 见 10.50 的第 3 步。下面是当时的做法。)两个改写的部件几乎一样,只差依赖、登记的东西与平台:dsh-context 18 个,dsh-ops 在 Windows 上 46 个,
 两版前端各写一遍。这些程序由 `edsl/dsh/context/gen-program.rkt` 与 `edsl/dsh/ops/gen-program.rkt` 生成,数据是量出来的
 结构(每个部件的所在子插件、依赖、第几个、可选依赖、登记的事件与段、平台,外层的 inject 清单),写成 S 表达式。生成的
@@ -2019,7 +2023,7 @@ CONTRIB.md 第 4 节:私有贡献的守卫只提私有名时,私有读与别的�
   一步也不走;关掉即撤下,原来拒绝的项有了回答即重来;同一串变化在 50 个随机调度下终态相同。
 
 没有做的:~~适配层只有 `forgetWorld`,没有 `reconfigure`~~(已有,10.44);dsh-ops 的改写仍是默认配置下的
-一张图,开关还没有拆成键。原插件在 apply 时探测的环境事实(pwsh7 伴侣插件装没装)照 10.28 先当配置看。
+一张图,开关还没有拆成键(后已按模式开关拆开,10.53)。原插件在 apply 时探测的环境事实(pwsh7 伴侣插件装没装)照 10.28 先当配置看。
 
 ### 10.36 键卫生组合的尾巴(2026-12-04)
 
@@ -2030,7 +2034,7 @@ keys/DESIGN.md 第 7 节。安全性、对键的保守性与沿执行的不变�
   必需名(`OptNotReq`)、秩沿提供与依赖与 spawn 递增(`OAbove`),静止即落定还要父插件声明子插件的必需导出名(`OSub`)。三者
   同时组合(`KeysTripleLive.v`,只用 `functional_extensionality_dep`):`kttermination_reachable`、`ktquiet_settled_reachable`。
 - **没有做的:** 键 × 可选与三者组合的合流。`ScopedConf` 的论证让每个 fiber 的基不变,`orecomp` 却改在场的那一部分,两个终态
-  的在场集要在秩的归纳里证相等,是与 `ScopedConf` 同量级的改写。可选一侧的保守性同样没有做。
+  的在场集要在秩的归纳里证相等,是与 `ScopedConf` 同量级的改写。可选一侧的保守性同样没有做。(两者后来都已证,见 13.3、13.6。)
 - **适配层一侧。** `test/keys.mjs` 多两项,同一串事件在 rt.js 与适配层上走,每步之后的观察相同:可选依赖 × 键卫生(父子 fiber
   读到同一个胜出者,更好的出现即改读,并列读作缺席而不停住),带作用域的反应 × 键卫生(反应子 fiber 自己选作用域实例,
   更好的实例出现限制即改登记,并列时不登记)。适配层原有的选择器与别名 fiber 已经给出这两种组合,没有改代码。
@@ -2299,6 +2303,8 @@ rt.js 一步实化一个,适配层一次同步实化所有缺成员的实例,终
 **`reconfigure`。** 与 rt.js 的 `Manager.reconfigure` 相同:重新问记住的每个回答(给了 `names` 就只问这些组件),回答变了的
 组件 `forgetWorld` 并重载它在 Cordis 上问过世界的 fiber。重载是 Cordis 的 restart 那一步(修订号加一再 `_refresh`),先清
 `_error`:失败的 fiber 在 Cordis 里只有 `update` 才会重来,而 `update` 要经 `internal/update` 的 waterfall,宿主可能拦下。
+(按 dsh 自带的版本。上游 `8dece7f` 里 `restart()` 也清除失败(#419),`update` 改经 fiber 自己的 `update` 事件 cascade
+(#448、#450,`fiber.ts:819`);`_revision`、`_refresh`、`_error` 都已没有。)
 这是适配层碰 Cordis 内部的又一处(`_revision`、`_refresh`、`_error`)。记住的回答原先以 NUL 分隔组件名与请求,源码里是
 裸的 NUL 字节,改写成 `\u0000` 转义,并把请求存进回答,`reconfigure` 要用它重新问。
 
@@ -2311,7 +2317,7 @@ rt.js 相同。变异检查:不先记成员即栈溢出;实例结束不撤成员
 
 **没有做的。** dsh-ops 的改写换成 `each` 与按开关拆开的键:要把原插件"哪些 agent 被哪个模式覆盖"(看预设、会话投影与
 模式表)从载荷里搬进成员的程序,而成员在语言里还读不到条目的冻结值(10.34),宿主作用域的实例又是不透明的宿主对象。
-(覆盖已搬进程序,宿主作用域的条目由宿主描述,见 10.49;按开关拆开的键还没有。)
+(覆盖已搬进程序,宿主作用域的条目由宿主描述,见 10.49;按开关拆开见 10.53。)
 宿主作用域的 `list` 依赖宿主有列出实例的服务;dsh 有 `agents.list()`,别的作用域要各自补。
 
 ### 10.45 dsh-genui 宿主半侧的改写;适配层按条目读配置(2026-12-05)
@@ -2630,7 +2636,7 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
 新模式的获取,挂上。外层的 `agent/created` 监听器因此多一个(`each` 靠它得知新 agent),每个 agent 的成员另听它会话的
 `session/event`。
 
-**测试。** 形状替身 `test/fixtures/ops-shape.mjs` 的门改成原插件的样子(`presetOf` 与 `modeOf`,总线与换预设时重新协调),
+**测试。** 形状替身 `test/fixtures/ops-shape/` 的门改成原插件的样子(`presetOf` 与 `modeOf`,总线与换预设时重新协调),
 桩宿主的 agent 带会话头的预设。`test/ops.mjs`(11 项)新加:五个 agent 各选一个预设时,每个回调只挂它模式的那个 agent,
 没有预设的谁也不挂;换预设即换模式,选了不属于任何模式的预设即谁也不挂;没有预设登记处时没有预设的 agent 归 standard,
 登记处回来即撤。`test/ops-win.mjs`:每个 agent 只由它的模式挂(standard、cordis 各 4 个回调,其余 3 个)。变异检查:把生成
@@ -2975,7 +2981,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 
 ## 11. 待定问题
 
-1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
+1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。(抽取随 ROUTES.md 第 8 条冻结,Racket 与 OCaml 两版暂时并行。)
 2. ~~**谓词贡献中的否定**:分层,还是只允许正条件?~~ 已定为分层,在存活多重集上现算,经过否定的环读作 unstratified(10.33)。
 3. ~~**异步初始化**:外部读取操作,还是一律移到反应中?~~ 已定为确定的外部读取(`errors/Async.v`,6.2 第 4 条)。
 4. ~~**可选依赖的重载语义**:可选提供者出现时是否一定重载依赖者?不重载则合流取决于时机。~~
@@ -3023,7 +3029,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 |---|---|
 | 前端与生成器 | "初始 AST 与 `Prog` 一一对应"只在设计上成立(3.3),没有机械化的桥;分析器(符号续延、`if` 取两支)是 `ProvOK` 的保守近似,论证是文字的(10.23) |
 | `rt.js` | 手写,与抽取的 `step` 逐步对拍(第 8 节);抽取路线冻结(第 9 节第 7 项) |
-| 适配层 `cordis.js` | 碰 Cordis 内部(`_disposables`、`_setEpoch`、`_error` 等,10.5);可选依赖的外壳与内层、键卫生的选择器与别名 fiber 只有测试与 `DIFFTEST_STYLE=edsl` 的对拍 |
+| 适配层 `cordis.js` | 碰 Cordis 内部(`_disposables`、`_setEpoch`、`_error` 等,10.5;按 dsh 自带的版本,上游 `8dece7f` 已没有 `_setEpoch`、`_error`,见 REFERENCE.md 9.2);可选依赖的外壳与内层、键卫生的选择器与别名 fiber 只有测试与 `DIFFTEST_STYLE=edsl` 的对拍 |
 | 闭包作废 `seal` | 演算只说贡献撤走;宿主缓存的闭包调不到,是运行时加的机制,Rocq 里没有对应(5.2) |
 
 ### 13.2 相对保证:义务在载荷或原语
@@ -3198,9 +3204,9 @@ edsl-ops(examples 的 pet)的可选依赖 × 反应是部分证过的,活性与�
 | dsh-genui 0.3.4 | ✓ ✓ △ ✗ ✓ ✓ ✗ | 活性 | edsl-genui(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
 | dsh-image-gen 0.12.6(0.11.4) | △ ✓ ✗ △ ✓ ✓ △ | 活性 | edsl-image-gen(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
 | deep-view 0.1.2 | △ ✓ △ ✗ ✓ ✗ ✓ | 活性 | edsl-deep-view(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
-| dsh-windows-mcp 0.2.19(0.2.11) | ✗ ✓ ✗ △ ✗ ✗ △ | 不在模型内 | edsl-wmcp | △ ✓ △ △ ✓ ✓ △ | 合流(反应除外);可选 × 反应未证 |
+| dsh-windows-mcp 0.2.19(0.2.11) | ✗ ✓ ✗ △ ✗ ✗ △ | 不在模型内 | edsl-wmcp | △ ✓ △ △ ✓ ✓ △ | 合流(反应除外);可选 × 反应只证了安全与包含(第 17 节) |
 | dsh-context 0.91.0(0.87.1) | ✗ ✓ △ △ ✓ ✗ ✗ | 不在模型内 | edsl-context(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
-| dsh-ops 0.5.7(0.5.5) | ✗ △ ✗ ✗ △ ✗ ✗ | 不在模型内 | edsl-ops(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流(反应除外);可选 × 反应、外部读取 × 反应未证 |
+| dsh-ops 0.5.7(0.5.5) | ✗ △ ✗ ✗ △ ✗ ✗ | 不在模型内 | edsl-ops(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流(反应除外);可选 × 反应只证了安全与包含(第 17 节) |
 | dsh-prime-memory 0.31.0(0.26.72) | ✗ △ ✗ △ ✓ ✗ △ | 不在模型内 | edsl-prime-memory(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
 | @tencent-connect/dsh-qqbot 0.5.5 | ✗ △ ✗ ✗ ✓ ✗ ✗ | 不在模型内 | edsl-qqbot(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
 
@@ -3221,7 +3227,7 @@ edsl-ops(examples 的 pet)的可选依赖 × 反应是部分证过的,活性与�
 
 - **两种次序是同一张表**(`oa_tables`):先按世界展开每个变体、再做可选扩展的构造,与先把变体提升到 `(c, S)`、再做外部读取的
   构造,得到相等的核心表。于是可选扩展的定理(含 `ExtSummary.v` 的扩展版汇总定理)与外部读取的定理对组合都成立。用了函数外延。
-- **义务在带读取的程序上陈述,对每个世界成立**:每个变体有界(读取不计步)、秩沿从带读取的程序读出的依赖序 `OAAbove` 递增,
+- **义务在带读取的程序上陈述,对每个世界成立**:秩沿从带读取的程序读出的依赖序 `OAAbove` 递增且有上界(起初还要每个变体有界,读取不计步;2026-12-21 起不要),
   就得到 `XObligations`(`oa_obligations`);每个变体完整提供就得到 `XTotal`(`oa_total`)。
 - **四层**:`oa_wf`、`oa_live`、`oa_recovery`、`oa_confluence`,即 `ExtSummary` 的四层用在组合上,不用公理。服务一侧的
   `Covers` 同 `Async.v`,留在展开后的表上陈述:它读展开后程序的操作,随世界而变。
@@ -3232,7 +3238,7 @@ edsl-ops(examples 的 pet)的可选依赖 × 反应是部分证过的,活性与�
 ## 16. 耐心调度(2026-12-17)
 
 第 14 节第 2 项。L4(一批输入之后每个 fiber 至多开始一次)与 Fresh(开始与转为 Active 时整个上游都是当前的)在有 spawn 时
-只对耐心的调度成立(`ReachPatient.reach_L4_patient`、`GlitchFresh` 的 `fresh_begin_patient`、`fresh_done_patient`);按秩调度
+只对耐心的调度成立(`ReachPatient.reach_L4_patient`、`GlitchPatient` 的 `fresh_begin_patient`、`fresh_done_patient`);按秩调度
 不够(`ReachSpawn.twice_rank`)。耐心(`Patient`)是:只在没有别的生命周期步可走时才 `L-Begin`,这时没有 fiber 在加载或卸载,
 每个 Active 的 fiber 都与目标一致(`Progress.down_stuck`)。真实 Cordis 既不耐心也不按秩,两个反例都复现过(checker/reach/)。
 这是调度条件,不是插件义务,所以 Cordis 做不到不影响定理;rt.js 与适配层的调度归我们定。
@@ -3322,7 +3328,7 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 发出不是程序对键的操作,`Prog` 里没有对应的构造子。按 PROPERTIES.md 3.4.1,发出是运行时在这一刻替环境给出的一串 `O-React`
 (`Events.v` 的 `emit_labels`):每个 Active、没有被处置、挂了 `ev` 处理器的 fiber,每挂一次起一个反应子 fiber,按登记的
 次序。程序随后接着走。于是初始 AST 与 `Prog` 的对应(13.1)在 `emit` 处是"略去这一步,另记一串输入";`Events.v` 的
-`emit_exact`(恰好一次)、`emit_only_active`、`emit_fifo`、`emit_survival_quiet` 直接适用,反应的定理(第 13.3 节、
+`emit_exact`(恰好一次)、`emit_only_active`,`EventsOrder.v` 的 `emit_fifo`、`EventsSurv.v` 的 `emit_survival_quiet` 直接适用,反应的定理(第 13.3 节、
 `ExtSummary` 的交集一栏)也照常适用,因为发出引出的只是 `O-React`。
 
 - **只投递给 Active。** rt.js 原来就只投递给 Active(`Manager.emit`);适配层原来要等撤销栈走到这条登记才停止投递(Cordis 要等
@@ -3346,7 +3352,8 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 - rt.js:指令 `I.emit` 调 `Manager.emit`;反应的 spawn 项标记为反应,`_leave`(离开 Active 与 `restart`)处置还没开始的反应子 fiber,
   记在 `voided` 里。
 - 适配层:`emit` 调 Cordis 的 `ctx.emit`(宿主与别的插件的监听器也收到,它们不经适配层);投递检查 `live()`;反应子 fiber 的程序
-  开始前记为在途,`internal/status` 报出本 fiber 离开 LOADING/ACTIVE 时处置在途的。
+  开始前记为在途,`internal/status` 报出本 fiber 离开 LOADING/ACTIVE 时处置在途的。(按 dsh 自带的 Cordis。上游 `8dece7f` 里
+  `ctx.on`、`ctx.emit` 已弃用(#478,仍能用),`internal/status` 换成组件登记处自己的 `status` 事件(#448,`fiber.ts:720`;旧名的监听器转发过去,已弃用,`events.ts:385-403`)。)
 
 ### 18.3 检查
 

@@ -90,7 +90,7 @@ B、C、D 三组文献（[reading-list.md](../../reading-list.md)）按主题拆
 
 ### 3.3 完整性、权威、无干扰
 
-- **单步完整性要一个具名推论。** 现有的 `value_moves` 只管 pid 不变的绑定，还要补两种情形：新建绑定、撤回自己的提供。然后像 Sewell 那样做成自反、传递的关系。整次执行的版本已有（`state_frame`、`state_frame_react`）。
+- **单步完整性要一个具名推论。** 现有的 `value_moves` 只管 pid 不变的绑定，还要补两种情形：新建绑定、撤回自己的提供。然后像 Sewell 那样做成自反、传递的关系。整次执行的版本已有（`state_frame`（后拆为 `owner_frame`、`free_frame`）、`state_frame_react`）。
 - **权威封闭由构造成立。** 核心没有运行时授权，`prog` 是固定的。
 - **三条固有的信道，应当明说：**
   - **依赖者到提供者的时序。** 提供者的卸载要等依赖者（`withdraw_waits`）。这正是 Murray 用"跨分区的能力永不终结"堵住的那条信道，Cordis 堵不住。
@@ -114,7 +114,7 @@ B、C、D 三组文献（[reading-list.md](../../reading-list.md)）按主题拆
   - KLS 拿来比较的是"其余程序重新执行一遍"，我们只是同一条迹的投影。程序层面的版本要做成跨表的、形如 `Subst.Rel` 的陈述，属于模型扩展。
 - **Garcia-Molina 的语义原子性就是 LIFO 的 Unloading。** 他禁止反向步等待，我们允许等待，并用 `waits_above` 证明等待无环。
 - **Yu 的 CRDT 撤销。** 它在读取时过滤，相同的匿名操作算作一个意图，所以撤一个就撤了全部。我们按每次出现精确撤销。
-- **活性。** 前提的划分与 Padovani 一致：死锁自由只需要 `Above` 良基，终止还需要 `Bounded` 和秩。
+- **活性。** 前提的划分与 Padovani 一致：死锁自由只需要 `Above` 良基，终止还需要 `Bounded` 和秩（第四轮审查后：终止不要 `Bounded`，只要有上界的秩，`TermWF.termination_wf`；`Bounded` 只给步数的数值界）。
 - **两条具名推论。** 在 Rocq 里证"`Above` 无环 ⇒ 秩存在"（EDSL 已经算秩，但没有验证）；以及 Padovani 的字面形式"某条执行到达落定"。
 - **真实的缺口。** 自己 spawn 自己的组件违反秩义务，要换成按 fiber 的秩，属于模型扩展。
 
@@ -154,7 +154,7 @@ B、C、D 三组文献（[reading-list.md](../../reading-list.md)）按主题拆
 - **livepatch 与我们同一族，取舍相反。**
   - 每个任务一个版本，对应每段生命一个视图：Loading 和 Active 已有，Unloading 要把 P2-tvc 扩展过去。
   - 移除保证即 `withdraw_waits`。
-  - livepatch 承认迁移可能永不完成；我们靠 `Bounded` 证明终止。
+  - livepatch 承认迁移可能永不完成；我们靠 `Bounded` 证明终止（第四轮审查后：终止不要 `Bounded`，只要有上界的秩，`TermWF.termination_wf`；`Bounded` 只给步数的数值界）。
   - livepatch 允许新旧版本跨任务并存，我们每个键只有一个 pid，代价是依赖者要重启。`reach_L5` 证明这个代价减不下来。
 - **新的推论：运行中途换一行。** 运行中途把一行换成与它 `CompR` 相关的行：在途的段落走完旧的续延，新的段落用新的 body。由 `run_init`（同一张表给出 `Rel γ γ`）加 `run_rel` 得到。这就是 kGraft 的惰性切换，并且推广了 `catalog_switch`（后者要求两行相同）。
 - **Wasm 与 Swift。**

@@ -21,17 +21,22 @@
       state; so the two catalogs accept the same label lists
       ([run_same_labels]), are quiet at once ([rel_quiet]), settle at once
       ([rel_settled]) and fail at once ([rel_nofailed]).
-    - [subst_one]: replacing one row by a related one, when the other rows
-      touch public keys only ([Pub]: [R k] reflexive, related outputs
-      equal, every operation related to itself). On a key outside [Pub]
-      the two sides may keep different representations, say handles
-      offset by a constant (Examples/SubstHandle.v), as long as only the
-      replaced row touches it (Mitchell's representation independence).
+    - [subst_one]: replacing one row by a related one, when every other
+      row is related to itself. Touching public keys only ([Pub]: [R k]
+      reflexive, related outputs equal, every operation related to
+      itself) is one way to be ([compr_refl]), not the only one: a row
+      may touch a key outside [Pub] when it treats the difference of the
+      two sides parametrically ([CounterSelf.counter_self] in Examples/SubstHandle.v).
+      On a key outside [Pub] the two sides may keep different
+      representations, say handles offset by a constant
+      (Examples/SubstHandle.v), Mitchell's representation independence.
     - [subst_midrun]: switching the row in the middle of a run.
     - [rel_indist]: on a public key, related states are indistinguishable
       to every observer.
     - [subst_one_uniform], [subst_one_wb]: the first version, one relation
-      for every key and equal outputs.
+      for every key and equal outputs; [subst_one_wb] asks only the
+      operations the unchanged rows use to be well behaved
+      ([progr_wb_used]), the replaced row none.
 
     Programs of different shapes (one operation split into two, say) are
     out of scope: the correspondence is one step for one step, so names
@@ -39,7 +44,7 @@
 
 From Stdlib Require Import List PeanoNat Bool RelationClasses.
 From Cordis Require Import Prelude Service Calculus.
-From Cordis Require Progress Confluence Observe.
+From Cordis Require Progress Confluence Observe Recovery.
 Import ListNotations.
 
 Section Subst.
@@ -185,9 +190,6 @@ Section Subst.
     Qed.
 
     Lemma installed_rel l1 l2 : LifeR l1 l2 -> is_installed Σ l1 = is_installed Σ l2.
-    Proof. destruct l1, l2; cbn; intros Hl; try contradiction; reflexivity. Qed.
-
-    Lemma active_rel l1 l2 : LifeR l1 l2 -> is_active Σ l1 = is_active Σ l2.
     Proof. destruct l1, l2; cbn; intros Hl; try contradiction; reflexivity. Qed.
 
     Lemma resolves_rel m p : resolves Σ γ1 m p = resolves Σ γ2 m p.
@@ -525,7 +527,8 @@ Section Subst.
       program that only touches public keys is related to itself, whatever
       it does with the outputs. Keys outside [Pub] are where the two sides
       may differ in representation (a private store, handles); a row that
-      is not replaced must stay off them. *)
+      is not replaced and touches them must still be related to itself,
+      which [subst_one] asks directly. *)
   Definition Pub (k : K) : Prop :=
     (forall s, R k s s) /\ (forall o1 o2, O k o1 o2 -> o1 = o2) /\ (forall a, OpR k a a).
 
@@ -548,16 +551,17 @@ Section Subst.
   Proof. intros H; repeat split; apply progr_refl, H. Qed.
 
   (** Replacing the row of [c0] by a related component, when the other
-      rows touch public keys only. *)
+      rows are related to themselves (touching public keys only is
+      enough: [compr_refl]). *)
   Theorem subst_one (C_eq_dec : forall x y : C, {x = y} + {x <> y}) (prog : C -> Component) c0 c' :
-    (forall c, c <> c0 -> OnKeys Pub (body (prog c))) ->
+    (forall c, c <> c0 -> CompR (prog c) (prog c)) ->
     CompR (prog c0) c' ->
     let prog' := fun c => if C_eq_dec c c0 then c' else prog c in
     forall ls, optR Rel (run_labels K_eq_dec Σ prog (@init K Σ C) ls)
                         (run_labels K_eq_dec Σ prog' (@init K Σ C) ls).
   Proof.
     intros Ho Hc prog' ls; apply run_init.
-    intros c; unfold prog'; destruct (C_eq_dec c c0) as [->|Hne]; [exact Hc | apply compr_refl, Ho, Hne].
+    intros c; unfold prog'; destruct (C_eq_dec c c0) as [->|Hne]; [exact Hc | exact (Ho c Hne)].
   Qed.
 
   (** Every reachable state of a catalog related to itself is related to
@@ -658,7 +662,7 @@ Section Uniform.
                                   (run_labels K_eq_dec Σ prog' (@init K Σ C) ls).
   Proof.
     intros Hc; apply (subst_one K_eq_dec Σ RK OK C_eq_dec prog c0 c'); [|exact Hc].
-    intros c _; apply onkeys_all; intros k; apply uniform_pub; auto.
+    intros c _; apply compr_refl, onkeys_all; intros k; apply uniform_pub; auto.
   Qed.
 End Uniform.
 
@@ -679,13 +683,34 @@ Section WB.
   Qed.
 End WB.
 
-(** With [R] the service's ≃: when every operation is well behaved,
-    replacing one row by a component related up to ≃ leaves executions in
-    lockstep. *)
+(** A body whose operations are all well behaved is related to itself
+    up to ≃; operations it never performs do not matter. *)
+Lemma progr_wb_used {K : Type} (Σ : Service) {C : Type} (P : @Prog K Σ C) :
+  (forall a, Recovery.OpIn Σ a P -> forall t, WellBehaved (Σ := Σ) a t) ->
+  ProgR Σ (fun _ => @st_eq Σ) (fun _ => @eq (Out Σ)) P P.
+Proof.
+  induction P as [| |k a κ IH|k s P IH|c P IH]; intros W; constructor.
+  - intros t s1 s2 Hs.
+    pose proof (wb_respects a t (W a (Recovery.op_here Σ a k κ) t) s1 s2 Hs) as Hr.
+    pose proof (wb_inv a t (W a (Recovery.op_here Σ a k κ) t)) as Hi.
+    destruct (run a t s1) as [[[x1 g1] o1]|] eqn:E1, (run a t s2) as [[[x2 g2] o2]|] eqn:E2;
+      cbn in Hr; try contradiction; [|exact I].
+    destruct Hr as (Hx & Hg & Ho); split; [exact Hx|split; [|exact Ho]].
+    intros u1 u2 Hu; transitivity (g1 u2); [exact (Hi _ _ _ _ E1 u1 u2 Hu) | exact (Hg u2)].
+  - intros o1 o2 <-; apply IH; intros b Hb; apply W; eapply Recovery.op_cont; exact Hb.
+  - reflexivity.
+  - apply IH; intros b Hb; apply W; constructor; exact Hb.
+  - apply IH; intros b Hb; apply W; constructor; exact Hb.
+Qed.
+
+(** With [R] the service's ≃: when the operations the unchanged rows
+    perform are well behaved, replacing one row by a component related
+    up to ≃ leaves executions in lockstep. The new row's operations, and
+    operations no unchanged row performs, need nothing. *)
 Corollary subst_one_wb {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y})
     (Σ : Service) {C : Type} (C_eq_dec : forall x y : C, {x = y} + {x <> y})
-    (W : forall a t, WellBehaved (Σ := Σ) a t)
-    (prog : C -> Component Σ) c0 c' :
+    (prog : C -> Component Σ) c0 c'
+    (W : forall c, c <> c0 -> forall a, Recovery.OpIn Σ a (body Σ (prog c)) -> forall t, WellBehaved (Σ := Σ) a t) :
   CompR Σ (fun _ : K => @st_eq Σ) (fun _ => eq) (prog c0) c' ->
   let prog' := fun c => if C_eq_dec c c0 then c' else prog c in
   forall ls, optR (Rel Σ (fun _ => @st_eq Σ) (fun _ => eq))
@@ -693,5 +718,6 @@ Corollary subst_one_wb {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}
                (run_labels K_eq_dec Σ prog' (@init K Σ C) ls).
 Proof.
   intros Hc prog' ls.
-  exact (subst_one_uniform K_eq_dec Σ (@st_eq Σ) (fun s => reflexivity s) (wb_opr W) C_eq_dec prog c0 c' Hc ls).
+  apply (subst_one K_eq_dec Σ _ _ C_eq_dec prog c0 c'); [|exact Hc].
+  intros c Hne; repeat split; apply progr_wb_used, W, Hne.
 Qed.

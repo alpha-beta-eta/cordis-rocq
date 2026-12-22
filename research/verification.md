@@ -182,7 +182,7 @@ async 迭代器、`Promise.all`、epoch 检查(DESIGN 差异 e、h)。所以在�
   4. 在 Node 中用 fast-check 的状态机测试:命令是 `Insert c`、`Dispose i`、`Restart i`、`Reset i`(按插入序号,
      同 `Dynamic.v` 的 `Input`);每条命令后被测系统 settle,模型 `settle_model`,比较观察。
   5. 适配器把随机生成的 `Prog` 组件变成插件:`POp` 变成对一个宿主注册表服务的调用,`PProvide` 变成提供服务,
-     `PSpawn` 变成 `ctx.plugin`。生成器只产生满足 `Total`、有秩、`Bounded` 的组件(`Summary.v` 的义务)。
+     `PSpawn` 变成 `ctx.plugin`。生成器只产生满足 `Total`、有秩、`Bounded` 的组件(`Summary.v` 的义务;第四轮审查后 `Obligations` 不含 `Bounded`)。
      复用 checker 的 `exec.mjs` 进程隔离和 `cordisSnapshot()`。
   6. 有失败的组件单独一组:模型对每个可达 quiet 状态做有界穷举(终止定理保证有限),检查被测系统落在集合内。
 - **预期产出。** 对 `rt.js`:应完全一致,任何分歧都是可信基中的错误(EDSL.md 把垫片列为可信基)。

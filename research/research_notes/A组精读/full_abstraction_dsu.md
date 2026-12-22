@@ -196,14 +196,14 @@ CO-spec 像一个客户程序：开连接、发消息、断言收到的输出正
 
 ### 6.3 与 `Summary.v` 各层的关系
 
-`Summary.v` 的四层有三层对**所有**组件提出义务（`Obligations` 对所有 c 量化，`TotalProv`、`Covers G` 也是），它们是闭世界的陈述，对应 A07 §2.1 的 TP（完整程序的性质保持），不是 RTP。各层的鲁棒状况：
+`Summary.v` 的四层有三层对**所有**组件提出义务（`Obligations` 对所有 c 量化，`TotalProv`、`Covers G` 也是；第四轮审查后合流不再要 `TotalProv`），它们是闭世界的陈述，对应 A07 §2.1 的 TP（完整程序的性质保持），不是 RTP。各层的鲁棒状况：
 
 | 层 | 汇总定理的前提范围 | 鲁棒版本 | 状况 |
 |---|---|---|---|
 | 安全 | 无前提（`summary_wf`） | 本来就对任意组件表成立，相当于"robust safety"已经是平凡的鲁棒满足 | 已有 |
-| 活性 | 所有组件的 `Bounded` 与秩 | Live-loc：只要 U 的义务，U 外任意 | 已证（`LiveLoc.v`） |
-| 恢复精确 | 服务层所有操作 `WellBehaved`、全部操作对 `Covers` | Rec-loc：收窄到 n 可能操作的键 kn | 已证（`RecoveryLoc.v`） |
-| 合流 | 所有组件的义务、`TotalProv`、`Covers` | C-loc：只要 U 的义务，U 外任意 | 已证（`ClosureProj.v`） |
+| 活性 | 所有组件的 `Bounded` 与秩（第四轮审查后只要秩与上界；`LiveLoc` 仍要 U 有界） | Live-loc：只要 U 的义务，U 外任意 | 已证（`LiveLoc.v`） |
+| 恢复精确 | 服务层所有操作 `WellBehaved`（第四轮审查后只对组件体里出现的操作，`RevertibleU`）、全部操作对 `Covers` | Rec-loc：收窄到 n 可能操作的键 kn | 已证（`RecoveryLoc.v`） |
+| 合流 | 所有组件的义务（第四轮审查后只要秩，`RankInc`）、`TotalProv`（第四轮审查后不要）、`Covers` | C-loc：只要 U 的义务，U 外任意 | 已证（`ClosureProj.v`） |
 
 ### 6.4 候选陈述（文字）
 

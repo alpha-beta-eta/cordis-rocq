@@ -13,8 +13,10 @@
     [effect_exact]: once a runtime effect has come and gone, every binding's
     state is ≃ to the state the same execution reaches with the effect's
     operations left out, whatever the other fibers did meanwhile. This is
-    [Recovery.recovery_exact] for the child; it asks independence only of
-    operations two fibers may perform at one key ([CoPair]).
+    [Recovery.recovery_exact] for the child; it asks well-behavedness only
+    of operations some component body may perform ([OpUsed]), and
+    independence only of operations two fibers may perform at one key
+    ([CoPair]).
 
     A handler component provides no key in practice; [CoPair] then treats
     it as one that may run in several fibers at once, as handlers do (one
@@ -35,7 +37,9 @@ Section Runtime.
   Local Notation bst := (bst Σ).
   Local Notation step := (step K_eq_dec Σ prog).
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** Well behaved, asked only of operations some component body may
+      perform (as in [Recovery.v]). *)
+  Hypothesis Hwb : forall a t, OpUsed Σ prog a -> WellBehaved (Σ := Σ) a t.
   Hypothesis Hind : forall k a b ta tb, CoPair Σ prog k a b -> ta <> tb ->
     RevertIndep (Σ := Σ) a ta b tb.
 

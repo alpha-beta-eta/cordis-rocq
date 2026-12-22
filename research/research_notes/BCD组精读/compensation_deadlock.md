@@ -34,7 +34,7 @@
 4. **活性层与 Padovani 的两条性质一一对应。**
    - `summary_live` 的第二个合取项（静止则落定）就是 Padovani 定义 2.1(1) 的无死锁。
    - 第一个合取项（`NoInfiniteRun`）加上第二项，是 Padovani 在相关工作里引用的刻画"lock freedom = deadlock freedom ∧ termination"的强形式：所有调度都终止，而不是存在一条完成的路径。
-   - 分工也对得上：无死锁只要 `Above` 良基（Padovani 的无死锁允许负 level）；终止还要 `Bounded` 和有界的秩（Padovani 的无锁要求 level 是自然数，还要 tickets）。
+   - 分工也对得上：无死锁只要 `Above` 良基（Padovani 的无死锁允许负 level）；终止还要 `Bounded` 和有界的秩（Padovani 的无锁要求 level 是自然数，还要 tickets）（第四轮审查后：终止不要 `Bounded`，只要有上界的秩，`TermWF.termination_wf`；`Bounded` 只给步数的数值界）。
 5. **秩就是 level，但我们的义务已经是静态的，类型系统里难的部分（通道传递、递归、多态）在演算里不出现。**
    - 秩的推断就是在 `Above` 图上找最长路，EDSL 的 OCaml 分析器已经这样做（`edsl/ocaml/interp.ml` 的 `rank`），Rocq 里还没有验证过的版本。
    - Kobayashi 的规则 A′ 与 Padovani 的多态，指向一个真实的缺口：组件 spawn 自己（递归插件）时，`Above c c` 要求 `rank c < rank c`，现在的义务排除了这种表。放宽它需要按 fiber 定秩，并且另找终止的度量，这是模型扩展。
@@ -50,7 +50,7 @@
   2. g 与 b 可能给出的每个逆可交换。
 - **影子存储**（`Recovery.shadow_apply`）。固定 fiber n。每个事件照真实执行施加，但跳过 n 自己的 `EvOp` 与 `EvInv`；绑定的创建与删除照旧（包括 n 的 provision）。别的 fiber 的操作在影子上失败时保持原状态。
 - **`recovery_exact`**（`Recovery.v:1321`）：从 `WF`、`Prov` 且 n 没有挂起项的状态出发，执行任意标签序列，到 n 再次没有挂起项时，每个键上真实状态 ≃ 影子状态（两边同时有绑定或同时没有）。
-- **`summary_recovery`**（`Summary.v`）：从初态出发、n 未安装时的版本。前提是 `Revertible G`（所有操作良态，G 中的对在不同 token 下撤销独立）与 `Covers G`（程序可能在同一键上相遇的对 `CoPair` 都在 G 里）。
+- **`summary_recovery`**（`Summary.v`）：从初态出发、n 未安装时的版本。前提是 `Revertible G`（所有操作良态，G 中的对在不同 token 下撤销独立）与 `Covers G`（程序可能在同一键上相遇的对 `CoPair` 都在 G 里）。（第四轮审查后改为 `RevertibleU G`：良态只对组件体里出现的操作要求。）
 - **运行期效应**：`Runtime.effect_exact`，把 `recovery_exact` 用到反应产生的子 fiber 上。
 - **单服务的删除定理**：`Service.omission`。一个操作执行后跟着一串外来步，最后执行它的逆，结果 ≃ 同一串外来步从起点执行的结果，**并且外来操作看到的输出逐个相同**（`snd (exec ts s1) = snd (exec ts s0)`）。
 - **因果一致性的读法**：`Reversible.omission_lpu`。
@@ -59,7 +59,7 @@
 
 ### 1.2 活性
 
-- **`Obligations Kb rank Rb`**：每个组件的程序 `Bounded Kb`（每条路径至多 Kb 步，`Termination.v:55`）；`Above c c' → rank c < rank c'`；`rank c ≤ Rb`。
+- **`Obligations Kb rank Rb`**：每个组件的程序 `Bounded Kb`（每条路径至多 Kb 步，`Termination.v:55`）；`Above c c' → rank c < rank c'`；`rank c ≤ Rb`（第四轮审查后 `Obligations rank Rb` 只剩后两条）。
   - `Above c c'`（`Progress.v:356`）：c 提供 c' 声明的某个键，或者 c 可能 spawn c'（含反应处理器）。
 - **`summary_live`**：从可达状态出发，`NoInfiniteRun`（不存在无穷的生命周期步序列，`Termination.v:1067`），并且 `quiet → settled`。
 - **`Waits.v`**：把无死锁拆成三条引理。
@@ -281,7 +281,7 @@
   - Padovani 定理 3.5(1) 的证明（无穷的 level 链与通道有限矛盾）就是 `rank_progress`（良基序上不存在每个元素都等更高元素的非空集合）。
 - **分工也一样。**
   - 无死锁那一半，我们只要求 `Above` 的反关系良基（`Progress.progress_reachable`），不要求 `Bounded`，也不要求秩有界。Padovani 的无死锁允许整数 level（例 3.7 用负 level）。
-  - 无锁（终止）那一半，我们还要 `Bounded` 与有界的秩（`Termination.v` 的度量是按秩索引的向量，按字典序下降）。Padovani 的无锁要求 level 为自然数，还要 tickets 限制委托次数。tickets 与 `Bounded` 都是在给"一个东西还能走多少步"设上界。
+  - 无锁（终止）那一半，我们还要 `Bounded` 与有界的秩（`Termination.v` 的度量是按秩索引的向量，按字典序下降）。Padovani 的无锁要求 level 为自然数，还要 tickets 限制委托次数。tickets 与 `Bounded` 都是在给"一个东西还能走多少步"设上界。第四轮审查后终止不要 `Bounded`（`TermWF.termination_wf`：程序是归纳定义的，度量改为按程序结构的良基序），只要有界的秩。
 - **秩一身二用。** 在 π 演算里，无死锁用 Kobayashi/Padovani 的 level，终止用 Deng–Sangiorgi 的 level，两套方向相反（Padovani p. 8）。我们的秩同时承担两件事：`Waits.v` 里用于无死锁，`Termination.v` 里用于终止。能合一的原因是演算里没有通道传递，阻塞关系与 spawn 关系都沿同一张静态的 `Above` 图。
 
 ### 8.3 能不能静态地卸掉义务
@@ -331,7 +331,7 @@
 | Yu 多副本收敛 | 强最终一致 | 不适用 | 只有一个存储 |
 | Padovani 定义 2.1(1)、Kobayashi 定理 2 | 无死锁 | 已蕴含 | `summary_live` 第二项、`progress_reachable`、`quiet_settled_by_waits` |
 | Padovani 定义 2.1(2) | 无锁 | 已蕴含（更强的形式） | `summary_live`：`NoInfiniteRun` ∧ `quiet → settled` |
-| — | "存在一条到落定状态的生命周期执行" | 具名推论 | 由 `termination` 的可达性归纳与 `quiet` 可判定得到；现在只有 `LiveLoc` 里公平性下的 `eventually_settled` |
+| — | "存在一条到落定状态的生命周期执行" | 具名推论 | 由 `termination`（后改为 `TermWF.v` 的 `termination_wf`） 的可达性归纳与 `quiet` 可判定得到；现在只有 `LiveLoc` 里公平性下的 `eventually_settled` |
 | Kobayashi §3.7、Padovani §5 | 推断 level | 具名推论（Rocq 侧）；EDSL 已实现 | 有限表上"`Above` 无环 → 存在秩"，以及最长路算法的正确性；`OpenWorld.link_checked` 可复用 |
 | — | 推断 `Bounded` | 具名推论（只对 `Out` 有限或语法程序） | 一般的 `Bounded` 不可判定 |
 | Kobayashi A′、Padovani 多态 | 递归进程无死锁 | 模型扩展 | 自 spawn 的组件现在违反秩义务；无死锁那一半按 fiber 定秩应可得（推测），终止那一半要新度量 |

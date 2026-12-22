@@ -101,7 +101,7 @@
 | 效应安全:类型中没有的效应不会发生 | `Ordering.value_moves`、`decl_step`、`decl_reachable`(不变式 `Decl`:`UOp` 撤销项只出现在声明或提供该键的 fiber 中) | 近似 | 形状相同:"只有声明了键的 fiber 能改这个键的值"。但演算的保证由语义给出(`load_step` 对未声明的键直接失败 `EUnresolved`),不是类型 |
 | `bracket` / 获取与登记释放原子 | `load_step` 的 `POp` 分支:`run` 一次同时给出新状态与逆,写回与压栈在同一步 | 精确(设计层面) | Marlow 等要防的"获取之后、登记之前被打断",在演算里不可能发生。D6 的 `prepare`/`commit` 把这一点交给运行时保证 |
 | 不恢复的续延仍要终结(深终结、`finally`) | `PFail` 与操作失败都转入 `Unloading acc ω (Some ξ)`,随后 `L-Undo` 逐项撤销 | 精确 | 失败就是不恢复的操作。演算中失败一定触发全部已登记逆的执行,这正是审计项 R1"含中途抛错"要的性质 |
-| Runner 保证终结代码执行(λcoop) | `Termination.termination` 加 `Progress.progress`:卸载一定走完;`Recovery.recovery_exact`:走完后存储 ≃ 影子 | 近似 | λcoop 保证终结代码**运行**;演算还保证终结**正确**(≃ 略去该 fiber 的执行),代价是逆只能由服务操作给出,用户不能写任意终结器(DESIGN 差异 f) |
+| Runner 保证终结代码执行(λcoop) | `TermWF.termination_wf` 加 `Progress.progress`:卸载一定走完;`Recovery.recovery_exact`:走完后存储 ≃ 影子 | 近似 | λcoop 保证终结代码**运行**;演算还保证终结**正确**(≃ 略去该 fiber 的执行),代价是逆只能由服务操作给出,用户不能写任意终结器(DESIGN 差异 f) |
 | 可逆效应(逆箭头) | `Service.Witnessed`、`WellBehaved` | 形似 | Heunen 等研究的是整个计算可逆;演算只要求每个操作附带一个逆,而且逆只在应用处成立。可逆计算一侧见 reversibility.md |
 
 ### 2.3 依赖与余效应(F4)

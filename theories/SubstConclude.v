@@ -9,8 +9,10 @@
 
     - [drun_sim]: the simulation for executions driven by inputs
       ([Dynamic.DRun]); the names insertions drew stay related.
-    - [settled_back]: a reachable quiet state of the new catalog is
-      settled, when the old catalog meets the liveness obligations.
+    - [settled_back_wf]: a reachable quiet state of the new catalog is
+      settled, when [Above] of the old catalog is well-founded (a bounded
+      rank gives it; [settled_back] states it under the liveness
+      obligations).
     - [confluence_back]: two quiet executions of the new catalog from the
       same inputs agree on the shared keys ([AgreeOn]), when the old
       catalog meets the confluence hypotheses. A solo key is outside: its
@@ -380,20 +382,26 @@ Section Conclude.
   Qed.
 
   (** Liveness, its second half: a reachable quiet state of the new
-      catalog is settled. *)
-  Theorem settled_back Kb rank Rb (γ : State) :
-    Obligations Σ prog1 Kb rank Rb -> Reachable K_eq_dec Σ prog2 γ ->
+      catalog is settled. Only [Above] of the old catalog well-founded is
+      used: no bound on the bodies. *)
+  Theorem settled_back_wf (γ : State) :
+    well_founded (fun c' c => Above Σ prog1 c c') -> Reachable K_eq_dec Σ prog2 γ ->
     quiet K_eq_dec Σ prog2 γ -> settled Σ prog2 γ.
   Proof.
-    intros Ho [ls Hr] Q.
+    intros Hwf [ls Hr] Q.
     destruct (subst_skip_back K_eq_dec Σ R O G prog1 prog2 Hcat ls γ Hr) as (β & ls1 & δ & Hr1 & H & _).
     destruct (catch_up K_eq_dec Σ fR fO G prog2 prog1 hback β γ δ
                 (run_wf _ _ _ _ _ _ (W0 prog2) Hr) (run_wf _ _ _ _ _ _ (W0 prog1) Hr1) Q H)
       as (ls' & δ' & _ & Hr' & H' & Q').
     apply (proj2 (rel_settled Σ fR fO G prog2 prog1 hback β γ δ' H')).
     assert (Hre : Reachable K_eq_dec Σ prog1 δ') by (exists (ls1 ++ ls'); rewrite run_app, Hr1; exact Hr').
-    exact (proj2 (summary_live K_eq_dec Σ prog1 Kb rank Rb δ' Ho Hre) Q').
+    exact (summary_settled K_eq_dec Σ prog1 δ' Hwf Hre Q').
   Qed.
+
+  Corollary settled_back rank Rb (γ : State) :
+    Obligations Σ prog1 rank Rb -> Reachable K_eq_dec Σ prog2 γ ->
+    quiet K_eq_dec Σ prog2 γ -> settled Σ prog2 γ.
+  Proof. intros Ho; exact (settled_back_wf γ (obligations_wf Σ prog1 _ _ Ho)). Qed.
 
   (** An execution of the new catalog driven by inputs and ending quiet
       is traced back to one of the old, ending quiet. *)
@@ -421,20 +429,20 @@ Section Conclude.
 
   (** Confluence: two quiet executions of the new catalog from the same
       inputs agree on the shared keys. The new row checks nothing. *)
-  Theorem confluence_back Gs Kb rank Rb ins (γ1 γ2 : State) rs1 rs2 :
-    Compose.ConfHyps Σ Gs -> Covers Σ prog1 Gs -> Obligations Σ prog1 Kb rank Rb -> TotalProv Σ prog1 ->
+  Theorem confluence_back Gs rank ins (γ1 γ2 : State) rs1 rs2 :
+    Compose.ConfHyps Σ Gs -> Covers Σ prog1 Gs -> RankInc Σ prog1 rank ->
     Dynamic.DRun K_eq_dec Σ prog2 (@init K Σ C) [] ins γ1 rs1 ->
     Dynamic.DRun K_eq_dec Σ prog2 (@init K Σ C) [] ins γ2 rs2 ->
     quiet K_eq_dec Σ prog2 γ1 -> quiet K_eq_dec Σ prog2 γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     AgreeOn Σ (Shared Σ R O G) (Dynamic.slab rs1 ins) (Dynamic.slab rs2 ins) γ1 γ2.
   Proof.
-    intros Hch HG Ho T D1 D2 Q1 Q2 N1 N2.
+    intros Hch HG Ho D1 D2 Q1 Q2 N1 N2.
     destruct (drun_back _ _ _ D1 Q1) as (β1 & δ1 & rd1 & Dd1 & H1 & F1 & Q1').
     destruct (drun_back _ _ _ D2 Q2) as (β2 & δ2 & rd2 & Dd2 & H2 & F2 & Q2').
     pose proof (proj1 (rel_nofailed _ _ _ _ _ _ _ _ H1) N1) as N1'.
     pose proof (proj1 (rel_nofailed _ _ _ _ _ _ _ _ H2) N2) as N2'.
-    pose proof (summary_confluence K_eq_dec Σ prog1 Gs Kb rank Rb ins δ1 δ2 rd1 rd2
-                  Hch HG Ho T Dd1 Dd2 Q1' Q2' N1' N2') as A.
+    pose proof (summary_confluence K_eq_dec Σ prog1 Gs rank ins δ1 δ2 rd1 rd2
+                  (Compose.confhyps_u Σ prog1 Gs Hch) HG Ho Dd1 Dd2 Q1' Q2' N1' N2') as A.
     apply (agree_back Σ fR fO G prog2 (Shared Σ R O G) (Dynamic.slab rs1 ins) (Dynamic.slab rs2 ins)
              (Dynamic.slab rd1 ins) (Dynamic.slab rd2 ins) β1 β2 γ1 γ2 δ1 δ2); auto.
     - intros k (_ & Hg); exact Hg.
@@ -449,12 +457,9 @@ End Conclude.
 Lemma one_row {K : Type} (Σ : Service) {C : Type} (C_eq_dec : forall x y : C, {x = y} + {x <> y})
     (R : K -> St Σ -> St Σ -> Prop) (O : K -> Out Σ -> Out Σ -> Prop) (G : K -> bool)
     (prog : C -> @Component K Σ C) c0 c' :
-  (forall c, c <> c0 -> Subst.OnKeys Σ (Shared Σ R O G) (body Σ (prog c)) /\
-                        forall k, In k (deps Σ (prog c)) -> G k = false) ->
+  (forall c, c <> c0 -> CompS Σ R O G (prog c) (prog c)) ->
   CompS Σ R O G (prog c0) c' ->
   forall c, CompS Σ R O G (prog c) (if C_eq_dec c c0 then c' else prog c).
 Proof.
-  intros Ho Hc c; destruct (C_eq_dec c c0) as [->|Hne]; [exact Hc|].
-  destruct (Ho c Hne) as [Hb Hd].
-  split; [auto|]; split; [auto|]; split; [auto|]; split; [apply progs_refl, Hb | exact Hd].
+  intros Ho Hc c; destruct (C_eq_dec c c0) as [->|Hne]; [exact Hc | exact (Ho c Hne)].
 Qed.

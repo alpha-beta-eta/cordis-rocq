@@ -164,7 +164,7 @@ stabilize 的过程（第 111–122 行）："[stabilize] traverses the DAG in t
 |---|---|---|
 | `dynamic_agree` | `Dynamic.v:561` | 从初态出发的两次执行，幸存组件序列相同（`scomps ins1 = scomps ins2`），都静止、都无失败，则 `AgreeL` |
 | `static_assembly` | `Dynamic.v:602` | 上一条取另一方为"只按原顺序插入幸存组件"，即全新加载 |
-| `summary_static` | `Summary.v:120` | 同上，前提换成 `ConfHyps`、`Covers`、`Obligations`、`TotalProv` |
+| `summary_static` | `Summary.v:120` | 同上，前提换成 `ConfHyps`、`Covers`、`Obligations`、`TotalProv`（第四轮审查后为 `ConfHypsU`、`Covers`、`RankInc`） |
 | `esr` | `Ext/ESR.v:62` | 最后一个输入之后：任意调度都终止；停下的 quiet 状态是 settled；无失败时与静态组装 `AgreeL` |
 | `self_update` | `Ext/Orchestrator.v:205` | 先 dispose 旧版本、再插入新版本，任意交错，终点与只装幸存者一致 |
 | `install_order` | `Ext/Orchestrator.v:192` | 安装顺序是排列时，终点在置换下一致 |
@@ -185,7 +185,7 @@ stabilize 的过程（第 111–122 行）："[stabilize] traverses the DAG in t
 
 3. **无失败。** 核心版要求两边都无失败 fiber。按视图记录失败的版本 `vstatic_assembly` 去掉了这条前提，但它在 `errors/` 的独立构建里，没有和 `esr` 打包（`Ext/ESR.v` 开头的注释已经说明）。
 
-4. **按重命名与 ≃ 相等，不是逐位相等。** C14 的存储在去垃圾之后逐位相等，位置名也相同；演算按规范名对应，服务状态按 ≃。`AgreeL` 也不比较累加器。证明内部其实得到了更强的东西：`SpawnConf.corr_pair`（`SpawnConf.v:585`）说两个对应的 Active fiber 的理想轨迹 evs 相等，这相当于 C14 结论里"迹 T′1 相同"那一半，只是没有导出到 `AgreeL`。
+4. **按重命名与 ≃ 相等，不是逐位相等。** C14 的存储在去垃圾之后逐位相等，位置名也相同；演算按规范名对应，服务状态按 ≃。`AgreeL` 也不比较累加器。证明内部其实得到了更强的东西：`SpawnConf.corr_pair`（`SpawnConf.v:585`；后改为 `corr_pair_w`）说两个对应的 Active fiber 的理想轨迹 evs 相等，这相当于 C14 结论里"迹 T′1 相同"那一半，只是没有导出到 `AgreeL`。
 
 5. **反应。** 有反应存活时，终态不等于全新加载：全新加载没有反应，而存活的反应留下了 spawn 的子 fiber。这是设计如此。`react_agree`（`ReactConf.v:1156`）在"存活的反应相同"（`RxMatch`）的前提下给出一致；`react_static` 只覆盖没有反应存活的情形。C14 没有对应物，因为它的输入只有存储的变化。
 

@@ -42,7 +42,12 @@
       installed, every binding's state is ≃ the end of its trace with
       [n]'s steps erased: the causally equivalent trace in which [n] never
       ran. Hypotheses: those of [Recovery.recovery_from_init] ([Hwb],
-      [Hind]), nothing more.
+      [Hind]), nothing more; in particular [Hwb] only for the operations
+      some component body performs ([OpUsed]). The erasure of the store
+      LTS asks every operation to be well behaved; every operation on a
+      trace is one a body performs ([event_used], [trun_ok]), so the
+      erasure is applied in the service restricted to those operations
+      ([subΣ], [erase_cofinal_P]).
     - [shadows_agree]: the shadow store of [Recovery.v] and the erased
       trace agree up to ≃. Its proof calls [Recovery.recovery_from_init];
       no proof here reaches that theorem's conclusion without it.
@@ -386,6 +391,154 @@ Section Erase.
   Qed.
 End Erase.
 
+(** ** Restricting the operations
+
+    The erasure above asks every operation of the service to be well
+    behaved. A trace whose operations all satisfy [P] is a trace of the
+    service [subΣ P] whose operations are those satisfying [P]; under
+    well-behavedness for [P] alone, the erasure is applied there and the
+    result read back. *)
+Section Restrict.
+  Context {Σ : Service} (P : Op Σ -> Prop).
+
+  Definition subΣ : Service :=
+    {| St := St Σ; st_eq := @st_eq Σ; st_eq_equiv := @st_eq_equiv Σ;
+       Op := { a : Op Σ | P a }; Out := Out Σ;
+       run := fun a t s => run (proj1_sig a) t s |}.
+
+  Local Notation LabS := (@Reversible.Lab subΣ).
+  Local Notation LabT := (@Reversible.Lab Σ).
+  Local Notation CfgS := (@Reversible.Cfg subΣ).
+  Local Notation CfgT := (@Reversible.Cfg Σ).
+
+  Definition unlab (x : LabS) : LabT :=
+    match x with Reversible.Fw i a t => Reversible.Fw i (proj1_sig a) t | Reversible.Bw i => Reversible.Bw i end.
+  Definition unitem (it : @Reversible.Item subΣ) : @Reversible.Item Σ :=
+    let '(a, t, g) := it in (proj1_sig a, t, g).
+  Definition unot (x : @OT subΣ) : @OT Σ := let '(a, t) := x in (proj1_sig a, t).
+
+  Definition OkLab (x : LabT) : Prop :=
+    match x with Reversible.Fw _ a _ => P a | Reversible.Bw _ => True end.
+
+  Definition RelC (c : CfgT) (c' : CfgS) : Prop :=
+    fst c = fst c' /\ forall i, snd c i = map unitem (snd c' i).
+
+  Lemma lift_labels τ : Forall OkLab τ -> exists τ', τ = map unlab τ'.
+  Proof.
+    induction 1 as [|x τ Hx _ [τ' E]]; [exists []; reflexivity|].
+    destruct x as [i a t|i].
+    - exists (@Reversible.Fw subΣ i (exist P a Hx) t :: τ'); cbn; rewrite E; reflexivity.
+    - exists (Reversible.Bw i :: τ'); cbn; rewrite E; reflexivity.
+  Qed.
+
+  Lemma str_relC x c c' d : RelC c c' -> str (unlab x) c = Some d ->
+    exists d', str x c' = Some d' /\ RelC d d'.
+  Proof.
+    destruct c as [s st], c' as [s' st']; intros [E1 E2] H; cbn in E1, E2; subst s'.
+    destruct x as [i a t|i]; cbn in H |- *.
+    - destruct (run (proj1_sig a) t s) as [[[s1 g] o]|]; [|discriminate]; injection H as <-.
+      eexists; split; [reflexivity|]; split; [reflexivity|].
+      intros j; cbn; unfold Reversible.supd; destruct (Nat.eqb j i); cbn; [rewrite E2; reflexivity | apply E2].
+    - rewrite E2 in H; destruct (st' i) as [|[[a0 t0] g0] r]; cbn in H; [discriminate|].
+      injection H as <-; eexists; split; [reflexivity|]; split; [reflexivity|].
+      intros j; cbn; unfold Reversible.supd; destruct (Nat.eqb j i); [reflexivity | apply E2].
+  Qed.
+
+  Lemma str_relC' x c c' d' : RelC c c' -> str x c' = Some d' ->
+    exists d, str (unlab x) c = Some d /\ RelC d d'.
+  Proof.
+    destruct c as [s st], c' as [s' st']; intros [E1 E2] H; cbn in E1, E2; subst s'.
+    destruct x as [i a t|i]; cbn in H |- *.
+    - destruct (run (proj1_sig a) t s) as [[[s1 g] o]|]; [|discriminate]; injection H as <-.
+      eexists; split; [reflexivity|]; split; [reflexivity|].
+      intros j; cbn; unfold Reversible.supd; destruct (Nat.eqb j i); cbn; [rewrite E2; reflexivity | apply E2].
+    - rewrite E2; destruct (st' i) as [|[[a0 t0] g0] r]; cbn in H |- *; [discriminate|].
+      injection H as <-; eexists; split; [reflexivity|]; split; [reflexivity|].
+      intros j; cbn; unfold Reversible.supd; destruct (Nat.eqb j i); [reflexivity | apply E2].
+  Qed.
+
+  Lemma exec_relC τ' : forall c c' d, RelC c c' -> exec str c (map unlab τ') = Some d ->
+    exists d', exec str c' τ' = Some d' /\ RelC d d'.
+  Proof.
+    induction τ' as [|x τ' IH]; intros c c' d R H; cbn in H |- *.
+    - injection H as <-; eauto.
+    - destruct (str (unlab x) c) as [c1|] eqn:E; [|discriminate].
+      destruct (str_relC x c c' c1 R E) as (c1' & -> & R1).
+      exact (IH c1 c1' d R1 H).
+  Qed.
+
+  Lemma exec_relC' τ' : forall c c' d', RelC c c' -> exec str c' τ' = Some d' ->
+    exists d, exec str c (map unlab τ') = Some d /\ RelC d d'.
+  Proof.
+    induction τ' as [|x τ' IH]; intros c c' d' R H; cbn in H |- *.
+    - injection H as <-; eauto.
+    - destruct (str x c') as [c1'|] eqn:E; [|discriminate].
+      destruct (str_relC' x c c' c1' R E) as (c1 & -> & R1).
+      exact (IH c1 c1' d' R1 H).
+  Qed.
+
+  Lemma erase_unlab n τ' : erase n (map unlab τ') = map unlab (erase n τ').
+  Proof.
+    unfold erase; induction τ' as [|x τ' IH]; [reflexivity|].
+    destruct x as [i a t|i]; cbn; destruct (Nat.eqb i n); cbn; rewrite IH; reflexivity.
+  Qed.
+
+  Lemma sstep_unlab x ss ss' : (forall j, ss j = map unot (ss' j)) ->
+    forall j, sstep (unlab x) ss j = map unot (sstep x ss' j).
+  Proof.
+    intros E j; destruct x as [i a t|i]; cbn; unfold tupd; destruct (Nat.eqb j i); cbn; rewrite ?E; try reflexivity.
+    destruct (ss' i) as [|y l]; reflexivity.
+  Qed.
+
+  Lemma condw_unlab n τ' : forall ss ss', (forall j, ss j = map unot (ss' j)) ->
+    condw n ss (map unlab τ') -> condw n ss' τ'.
+  Proof.
+    induction τ' as [|x τ' IH]; intros ss ss' E H; cbn in H |- *; [exact I|].
+    destruct H as [Hl Hc]; split.
+    - intros Hx a ta Hin.
+      assert (Hin' : In (proj1_sig a, ta) (ss n)) by (rewrite E; exact (in_map unot _ (a, ta) Hin)).
+      assert (Hx' : thread (unlab x) <> n) by (destruct x; exact Hx).
+      specialize (Hl Hx' _ _ Hin').
+      destruct x as [j b tb|j]; [exact Hl|].
+      intros b tb Hh; apply (Hl (proj1_sig b) tb).
+      rewrite E; destruct (ss' j) as [|y l]; cbn in Hh |- *; [discriminate|].
+      injection Hh as ->; reflexivity.
+    - exact (IH _ _ (sstep_unlab x ss ss' E) Hc).
+  Qed.
+
+  Lemma ots_relC c c' : RelC c c' -> forall j, ots c j = map unot (ots c' j).
+  Proof.
+    intros [_ E] j; unfold ots; rewrite E, !map_map; apply map_ext.
+    intros [[a t] g]; reflexivity.
+  Qed.
+
+  Lemma wb_sub (HwbP : forall a t, P a -> WellBehaved (Σ := Σ) a t) (a : Op subΣ) t :
+    WellBehaved (Σ := subΣ) a t.
+  Proof. destruct (HwbP (proj1_sig a) t (proj2_sig a)) as [W1 W2 W3]; constructor; assumption. Qed.
+
+  (** [erase_cofinal] for a trace whose operations satisfy [P], with
+      well-behavedness asked of those only. *)
+  Theorem erase_cofinal_P (HwbP : forall a t, P a -> WellBehaved (Σ := Σ) a t) n s0 τ d :
+    Forall OkLab τ ->
+    exec str (s0, fun _ => []) τ = Some d -> snd d n = [] -> condw n (ots (s0, fun _ => [])) τ ->
+    exists d', exec str (s0, fun _ => []) (erase n τ) = Some d' /\ fst d ≃ fst d'.
+  Proof.
+    intros Ok H H1 Hc.
+    destruct (lift_labels τ Ok) as [τ' ->].
+    assert (R0 : RelC (s0, fun _ => []) (s0, fun _ => [])) by (split; reflexivity).
+    destruct (exec_relC τ' _ _ d R0 H) as (e & He & [Ee Re]).
+    assert (He1 : snd e n = []) by (rewrite Re in H1; exact (map_eq_nil _ _ H1)).
+    assert (Hc' : condw n (ots ((s0, fun _ => []) : CfgS)) τ')
+      by exact (condw_unlab n τ' _ _ (ots_relC _ _ R0) Hc).
+    destruct (erase_cofinal (Σ := subΣ) (wb_sub HwbP) n
+                (s0, fun _ => []) τ' e (fun i => Forall_nil _) eq_refl He He1 Hc')
+      as (e' & He' & [Es _]).
+    destruct (exec_relC' (erase n τ') _ _ e' R0 He') as (d' & Hd' & [Ed _]).
+    exists d'; split; [rewrite erase_unlab; exact Hd'|].
+    rewrite Ee, Ed; exact Es.
+  Qed.
+End Restrict.
+
 (** ** The calculus projected onto one binding *)
 Section Project.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
@@ -419,7 +572,9 @@ Section Project.
   Local Notation str := (@str Σ).
   Local Notation sexec := (exec str).
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** Well behaved, asked only of operations some component body may
+      perform (as in [Recovery.v]). *)
+  Hypothesis Hwb : forall a t, OpUsed Σ prog a -> WellBehaved (Σ := Σ) a t.
   Hypothesis Hind : forall k a b ta tb, CoPair Σ prog k a b -> ta <> tb ->
     RevertIndep (Σ := Σ) a ta b tb.
 
@@ -428,9 +583,6 @@ Section Project.
 
   Lemma keqb_t : keqb K_eq_dec k k = true.
   Proof. unfold keqb; destruct (K_eq_dec k k); congruence. Qed.
-
-  Lemma keqb_f k' : k' <> k -> keqb K_eq_dec k' k = false.
-  Proof. unfold keqb; destruct (K_eq_dec k' k); congruence. Qed.
 
   (** The operation items an accumulator holds on the binding [(k, p)],
       most recent first: token and inverse. *)
@@ -957,6 +1109,46 @@ Section Project.
                 (Track_step γ γ1 ℓ tr W PV Hs HT) H).
   Qed.
 
+  (** Every operation on a trace is one some component body performs. *)
+  Lemma event_used (γ : State) ℓ m k' a t : Prov γ -> event γ ℓ = EvOp Σ m k' a t -> OpUsed Σ prog a.
+  Proof.
+    intros PV E.
+    destruct ℓ; cbn [Recovery.event] in E; try discriminate;
+      repeat (match type of E with context [match ?x with _ => _ end] =>
+                let H := fresh "H" in destruct x eqn:H end); try discriminate.
+    injection E as <- <- <- <-.
+    eapply opat_used, loading_op; eassumption.
+  Qed.
+
+  Definition TrOk (tr : TR) : Prop :=
+    match tr with Some (_, _, τ) => Forall (OkLab (OpUsed Σ prog)) τ | None => True end.
+
+  Lemma trun_ok (γ : State) ls tr γ' tr' :
+    WF γ -> Prov γ -> TrOk tr -> trun γ ls tr = Some (γ', tr') -> TrOk tr'.
+  Proof.
+    revert γ tr; induction ls as [|ℓ ls IH]; cbn; intros γ tr W PV HT H.
+    - injection H as <- <-; exact HT.
+    - destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
+      refine (IH γ1 _ (preservation K_eq_dec Σ prog γ γ1 ℓ W Hs) (prov_step K_eq_dec Σ prog γ γ1 ℓ W PV Hs) _ H).
+      unfold tstep, tstep_e.
+      destruct (event γ ℓ) as [|m k' a t|m k' g|k' s0|k'] eqn:Ee.
+      + exact HT.
+      + destruct tr as [[[p s0] τ]|]; [|exact I]; cbn in HT |- *.
+        apply Forall_app; split; [exact HT|]; unfold proj_e.
+        destruct (keqb K_eq_dec k' k); [|constructor].
+        destruct (binds γ k) as [b|]; [|constructor].
+        destruct (Nat.eqb (pid b) p); [|constructor].
+        destruct (run a t (bst b)); constructor; [|constructor].
+        exact (event_used γ ℓ m k' a t PV Ee).
+      + destruct tr as [[[p s0] τ]|]; [|exact I]; cbn in HT |- *.
+        apply Forall_app; split; [exact HT|]; unfold proj_e.
+        destruct (keqb K_eq_dec k' k); [|constructor].
+        destruct (binds γ k) as [b|]; [|constructor].
+        destruct (Nat.eqb (pid b) p); repeat constructor.
+      + destruct (keqb K_eq_dec k' k); [cbn; constructor | exact HT].
+      + destruct (keqb K_eq_dec k' k); [exact I | exact HT].
+  Qed.
+
   Lemma trun_total (γ : State) ls γ' tr :
     run_labels K_eq_dec Σ prog γ ls = Some γ' -> exists tr', trun γ ls tr = Some (γ', tr').
   Proof.
@@ -991,12 +1183,12 @@ Section Project.
     intros Hrun Hn.
     assert (T0 : Track (@init K Σ C) None) by (unfold Track; cbn; exact I).
     destruct (trun_inv _ ls None γ tr (wf_init K_eq_dec Σ prog) (prov_init Σ prog) T0 Hrun) as (_ & _ & HT).
+    pose proof (trun_ok _ ls None γ tr (wf_init K_eq_dec Σ prog) (prov_init Σ prog) I Hrun) as Ok.
     unfold Track in HT; destruct (binds γ k) as [b|], tr as [[[p s0] τ]|]; try exact HT.
     destruct HT as (Hp & st & Hex & Htg & _ & Hc); split; [exact Hp|].
     assert (Hst : st n = []).
     { pose proof (Htg n) as E; rewrite (pacc_not_installed γ Hn) in E; exact (map_tg_nil _ E). }
-    destruct (erase_cofinal Hwb n (s0, empty_stk) τ (bst b, st) (fun i => Forall_nil _) eq_refl Hex Hst Hc)
-      as (d' & Hd' & [Es _]).
+    destruct (erase_cofinal_P (OpUsed Σ prog) Hwb n s0 τ (bst b, st) Ok Hex Hst Hc) as (d' & Hd' & Es).
     exists d'; split; [exact Hd' | exact Es].
   Qed.
 

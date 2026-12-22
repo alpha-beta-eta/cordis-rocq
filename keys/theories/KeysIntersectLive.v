@@ -199,8 +199,8 @@ Section KeysIntersectLive.
   Proof. intros XP c c' H; exact (kidsB_spawns γ c c' XP H). Qed.
 
   (** ** Switching tables *)
-  Lemma ktinv_R Kb rs1 rs2 (γ : State) :
-    KTInv N_eq_dec Σ (tableR rs1) Kb γ -> KSpawnProv Σ (tableR rs2) γ -> KTInv N_eq_dec Σ (tableR rs2) Kb γ.
+  Lemma ktinv_R rs1 rs2 (γ : State) :
+    KTInv N_eq_dec Σ (tableR rs1) γ -> KSpawnProv Σ (tableR rs2) γ -> KTInv N_eq_dec Σ (tableR rs2) γ.
   Proof.
     intros [[W P U _ S] LB] X; split; [|exact LB].
     split; [exact (wf_R rs1 rs2 γ W) | exact (prov_R rs1 rs2 γ P) | exact U | exact X | exact (si_R rs1 rs2 γ S)].
@@ -210,18 +210,12 @@ Section KeysIntersectLive.
   Proof. intros a Ha; apply in_or_app; right; exact Ha. Qed.
 
   (** ** The invariant *)
-  Variable Kb : nat.
-  Hypothesis iHK : forall c, Termination.Bounded Σ Kb (ibody Σ (iprog c)).
-
-  Lemma HK_R rs : forall c, Termination.Bounded Σ Kb (Scoped.xbody Σ (tableR rs c)).
-  Proof. intros c; exact (iHK c). Qed.
-
   Definition IKInv (γ : State) : Prop :=
-    KTInv N_eq_dec Σ (tableR (kidsB γ)) Kb γ /\ IKSpawnProv γ /\ RS γ.
+    KTInv N_eq_dec Σ (tableR (kidsB γ)) γ /\ IKSpawnProv γ /\ RS γ.
 
   Lemma ikinv_init : IKInv (@init Key Σ XC).
   Proof.
-    split; [exact (ktinv_init N_eq_dec Σ (tableR (kidsB (@init Key Σ XC))) Kb)|].
+    split; [exact (ktinv_init N_eq_dec Σ (tableR (kidsB (@init Key Σ XC))))|].
     split; [intros x f m fm H; discriminate | exact (gstate_init Σ _ _)].
   Qed.
 
@@ -243,12 +237,12 @@ Section KeysIntersectLive.
   Proof.
     intros [T [XP _]] R' H.
     set (rs := fun c => rsE x c ++ kidsB γ c) in H.
-    assert (T0 : KTInv N_eq_dec Σ (tableR rs) Kb γ).
-    { apply (ktinv_R Kb (kidsB γ) rs γ T).
+    assert (T0 : KTInv N_eq_dec Σ (tableR rs) γ).
+    { apply (ktinv_R (kidsB γ) rs γ T).
       apply kspawnprov_R; [exact (wf_R _ rs γ (ki_wf _ _ _ _ (proj1 T))) | intros c; apply kidsB_incl]. }
-    pose proof (ktinv_step N_eq_dec Σ C_eq_dec (tableR rs) Kb (HK_R rs) γ γ' ℓ T0 H) as T1.
+    pose proof (ktinv_step N_eq_dec Σ C_eq_dec (tableR rs) γ γ' ℓ T0 H) as T1.
     split; [|split; [|exact R']].
-    - apply (ktinv_R Kb rs (kidsB γ') γ' T1).
+    - apply (ktinv_R rs (kidsB γ') γ' T1).
       apply kspawnprov_R; [exact (wf_R _ _ γ' (ki_wf _ _ _ _ (proj1 T1))) | intros c; apply incl_refl].
     - intros q f m fm Hq Hu Hm.
       exact (spawns_R γ rs _ _ (rsok_kids γ x XP) (ki_spawn _ _ _ _ (proj1 T1) q f m fm Hq Hu Hm)).
@@ -309,16 +303,16 @@ Section KeysIntersectLive.
     intros I.
     set (rs := kidsB γ).
     assert (Ok : RsOK γ rs) by exact (rsok_kids0 γ (proj1 (proj2 I))).
-    pose proof (ktermination N_eq_dec Σ C_eq_dec (tableR rs) Kb (HK_R rs) rank Rb (rank_R γ rs Ok) Hbnd γ
+    pose proof (ktermination N_eq_dec Σ C_eq_dec (tableR rs) rank Rb (rank_R γ rs Ok) Hbnd γ
                   (proj1 I)) as A.
-    assert (G : forall γ1, Acc (KLStepRel N_eq_dec Σ (tableR rs) Kb) γ1 ->
-                KTInv N_eq_dec Σ (tableR rs) Kb γ1 -> IKInv γ1 -> Acc KILStepRel γ1).
+    assert (G : forall γ1, Acc (KLStepRel N_eq_dec Σ (tableR rs)) γ1 ->
+                KTInv N_eq_dec Σ (tableR rs) γ1 -> IKInv γ1 -> Acc KILStepRel γ1).
     { intros γ1 A1; induction A1 as [γ1 _ IH]; intros T1 I1.
       constructor; intros γ2 [_ (n & ℓ & Hin & H)].
       pose proof H as H'; rewrite (kistep_lifecycle γ1 rs n ℓ I1 Hin) in H'.
       apply IH.
       - split; [exact T1 | exists n, ℓ; auto].
-      - exact (ktinv_step N_eq_dec Σ C_eq_dec (tableR rs) Kb (HK_R rs) γ1 γ2 ℓ T1 H').
+      - exact (ktinv_step N_eq_dec Σ C_eq_dec (tableR rs) γ1 γ2 ℓ T1 H').
       - exact (ikinv_step L γ1 γ2 _ I1 H). }
     exact (G γ A (proj1 I) I).
   Qed.
@@ -367,7 +361,7 @@ Section KeysIntersectLive.
     assert (Ok : RsOK γ rs) by exact (rsok_kids0 γ (proj1 (proj2 I))).
     assert (Q' : kquiet N_eq_dec Σ (tableR rs) γ).
     { intros n ℓ Hin; rewrite <- (kistep_lifecycle γ rs n ℓ I Hin); exact (Q n ℓ Hin). }
-    exact (kquiet_settled N_eq_dec Σ (tableR rs) rank Rb (rank_R γ rs Ok) Hbnd (sub_R γ rs Ok) γ
+    exact (kquiet_settled N_eq_dec Σ (tableR rs) rank (rank_R γ rs Ok) (sub_R γ rs Ok) γ
              (proj1 (proj1 I)) Q').
   Qed.
 

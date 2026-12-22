@@ -35,7 +35,8 @@ disposer 的恢复只对彼此可交换的逆成立。这两条是 DESIGN 中给
 ## 不覆盖的
 
 - 模型是演算的另一份写法, 与 Rocq 的 `Calculus.v` 之间没有机械的对应; 两边一致只靠逐条对照规则。
-- 局部回卷只在模型里查过, Rocq 里没有对应的扩展与合流证明。
+- 局部回卷后来在 Rocq 里做成了扩展 (`theories/Ext/Rewind.v`: 安全、恢复、与整体重载合流 `rewind_confluence`;
+  `theories/Ext/RewindTerm.v`: 终止), 但与这里的模型同样没有机械的对应。
 - 没有 spawn、反应、重启、失败重置, 也没有可选依赖 (T4 第 4 条, M7 的活锁) 与服务内部的 await (那是 T3,
   见 `checker/linear.mjs`)。
 - 有界: 3 个组件、2 个键、预算 6。

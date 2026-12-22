@@ -1,6 +1,6 @@
 # 含运行期反应的合流（陈述草案）
 
-现有的合流定理（`Dynamic.dynamic_confluence`、`dynamic_agree`、`static_assembly`）排除 `O-React`。论文的定理 80 也一样：论文的演算里 Active 的 fiber 不再走步，外部输入只有插入和退役。本文起草把反应纳入合流的陈述。定理 A 与推论 A1 已在 `theories/ReactConf.v` 中证明，形式化版本与下文草案的差别见第 7 节。定理 B 的核心，即单次执行的存活判据，已在 `theories/ReactSurv.v` 中证明（第 8 节）。两次执行之间的比较，在反应都于静止状态送达时已在 `theories/ReactTwo.v` 中证明（第 9 节）。只要求上游静止的版本不成立，反例在 `theories/ReactRace.v` 中（第 10 节）。
+现有的合流定理（`Dynamic.dynamic_confluence`、`dynamic_agree`、`static_assembly`）排除 `O-React`。论文的定理 80 也一样：论文的演算里 Active 的 fiber 不再走步，外部输入只有插入和退役。本文起草把反应纳入合流的陈述。定理 A 与推论 A1 已在 `theories/ReactConf.v` 中证明，形式化版本与下文草案的差别见第 7 节。定理 B 的核心，即单次执行的存活判据，已在 `theories/ReactSurv.v` 中证明（第 8 节）。两次执行之间的比较，在反应都于静止状态送达时已在 `theories/ReactTwo.v` 中证明（第 9 节）。只要求上游静止的版本不成立，反例在 `theories/Counterexamples/ReactRace.v` 中（第 10 节）。
 
 ## 1. 反应怎样破坏合流
 
@@ -70,7 +70,7 @@ checker 可以直接测第 3 点：在提供者重启之后、依赖者卸载之
 
 | 名称 | 内容 |
 |---|---|
-| `eplR`、`EPInvR`、`PInvR` | 情节不变式的反应版：Active fiber 的累加器是"若干反应 spawn 压在一条跑完的启动轨迹之上"，`Corr acc (map TSpawn rs ++ evs)`，`rs` 是反应的组件，新的在前 |
+| `eplR`、`EPInvR`、`PInvR` | 情节不变式的反应版（`PInvR` 是 `TInvW`、`SInvW` 加 `EPInvR`，不含 `ProvideInv`）：Active fiber 的累加器是"若干反应 spawn 压在一条跑完的启动轨迹之上"，`Corr acc (map TSpawn rs ++ evs)`，`rs` 是反应的组件，新的在前 |
 | `pinv_stepR` | 每一步都保持 `PInvR`，包括 `O-React`（`ep_reactR`） |
 | `sl_react`、`rk_react`、`ledger_rk` | `O-React` 保持 `SLInv`、根与根账本 |
 | `Rx γ n rs`、`RxMatch` | `n` 是 Active，留在它累加器上的反应组件是 `rs`；`RxMatch` 要求规范名相同的 fiber 留下的反应列表相同 |
@@ -79,7 +79,7 @@ checker 可以直接测第 3 点：在提供者重启之后、依赖者卸载之
 | `react_confluence` | 输入相同的特例 |
 | `react_static`（推论 A1） | 终态没有留下任何反应时，与留下的根的静态组装（`static_assembly` 的那次执行）满足 `AgreeL` |
 
-`Print Assumptions` 对 `react_agree`、`react_static` 都是 "Closed under the global context"。核心只改了一处：`Dynamic.ledger_orch` 的前提从 `PInv` 放宽为 `SInv`（它本来只用到 `SInv`）。
+`Print Assumptions` 对 `react_agree`、`react_static` 都是 "Closed under the global context"。前提是秩沿 `Above` 递增（不要上界，也不要程序有界；`final_agreeR` 的归纳深度取终态在场组件的最大秩）与服务的合流假设（12-21 起不要 `Total`，REVIEW4 retry total3），其中 `Hwb`、`HUI`、`HTI` 只对组件体里出现的操作要求。核心只改了一处：`Dynamic.ledger_orch` 的前提从 `PInv` 放宽为 `SInv`（它本来只用到 `SInv`）。
 
 与第 3 节草案的差别：
 
@@ -101,7 +101,7 @@ checker 可以直接测第 3 点：在提供者重启之后、依赖者卸载之
 | `hit_loses` | `γ` 静止且子 fiber 仍在时，`ls` 中没有命中 |
 | `react_survival` | 两者合起来：`γ` 静止时，子 fiber 留下当且仅当 `ls` 中没有命中 |
 
-`Print Assumptions` 对 `react_survival`、`survive_no_hit` 都是 "Closed under the global context"。前提只有 `SInv γ0` 与 `Up`。不需要 `PInvR`，也不需要"无失败"。
+`Print Assumptions` 对 `react_survival`、`survive_no_hit` 都是 "Closed under the global context"。前提只有 `Up`，加上起点满足每一步都保持的 `TInvW γ0`（良构、`Prov`、`Inv2`、spawn 所有权），`hit_loses` 与 `react_survival` 再要 `Above` 良基。不要秩的数值界、`Total`，对服务也什么都不要求，所以单次执行的判据对任意组件表、任意服务成立。起点由 init 经任意标签可达时，不变式也不必给出（`react_survival_reach`）。不需要 `PInvR`，也不需要"无失败"。
 
 证明的两个方向：
 
@@ -114,6 +114,10 @@ checker 可以直接测第 3 点：在提供者重启之后、依赖者卸载之
 2. **重启子 fiber 不是命中。** 子 fiber 卸载后会按目标重新加载，仍然存在。所以这里说的存活是"子 fiber 还在"。子 fiber 还在时，它的 `USpawn` 必在 `n` 的累加器上（`wf_parent`），是定理 A 中 `Rx` 所列的反应之一。反过来不一定成立：单独撤销子 fiber 会在 `n` 的累加器上留下失效的 `USpawn`（第 7 节第 4 条）。
 3. **嵌套反应已包含在内。** 锥对父 fiber 封闭，反应子 fiber 自己的反应也照样适用。第 6 节第 1 条在单次执行这一层已不成问题。
 4. **插入从不命中。** 这是推论 B1 在单次执行中的形态：反应在上游静止时送达之后，之后无论插入什么，它都不会因此丢失。
+
+**锥中成员只要求 Active**（2026-12-20，[theories/ReactActive.v](../theories/ReactActive.v)）。把 `Up` 换成更弱的 `UpA`：锥中每个成员都是 Active，不要求视图等于目标。判据变成 `react_survival_active`：`γ` 静止时，子 fiber 留下当且仅当 `Up` 成立且 `ls` 中没有命中。不需要新的活性引理：在良构状态上，锥中成员都 Active 时，视图过期只可能来自处置。未处置的 Active 成员的视图按序列出它声明的键，每个键带着当前绑定的 pid；绑定的所有者在锥中、是 Active，这个键就以同一个 pid 可见，于是目标等于视图（`target_active`）。所以 `Up` 当且仅当锥中没有已处置的成员（`up_iff`）；有成员已被 `O-Dispose`、还没 `L-Leave` 时，送达的反应必丢（`disposed_loses`）。前提是 `TInvW γ0` 与 `Above` 良基，起点可达时不必给出不变式（`react_survival_active_reach`）。
+
+这条定理不覆盖第 1 节第 3 条的"重载在途"：那里刚被重启的提供者 P 在卸载，不是 Active，锥不全是 Active，所以"重载在途时送达的反应必丢"不由它得出。也不会出现提供者又 Active、成员还对着旧 pid Active 的状态：提供者重新加载之前要先撤回旧绑定，良构不允许成员的视图还指着它。
 
 两次执行之间的比较，即第 3 节的定理 B 本身，见第 9 节。由 `react_survival`，两次执行的 `Surv` 相同，归结为两边在规范名下的锥相同、命中相同。命中是编排者的输入，输入相同时命中对应。剩下要证的是：反应送达时两边的锥对应。
 
@@ -131,7 +135,7 @@ checker 可以直接测第 3 点：在提供者重启之后、依赖者卸载之
 | `two_survive` | 两次执行从 `init` 出发，输入相同（次序也相同），都以静止状态结束。那么第 t 次反应的子 fiber 在一边终态中存在，当且仅当在另一边终态中存在 |
 | `two_agree` | 再设两边终态都没有失败的 fiber，则两个终态满足 `AgreeL`，根按插入序号命名 |
 
-`Print Assumptions` 对两者都是 "Closed under the global context"。
+`Print Assumptions` 对两者都是 "Closed under the global context"。前提是有上界的秩与服务的合流假设（12-21 起不要 `Total`）；`Hwb`、`HUI`、`HTI` 只对组件体里出现的操作要求，组件表用不到的服务操作不必满足它们。秩的上界只用来得到 `Above` 良基（`react_survival`、`up_quiet` 要）。
 
 证明对反应次数做强归纳。考虑第 t 次送达，设两边送达时的状态是 `δa`、`δb`，目标的规范名是 `x`：
 
@@ -149,7 +153,7 @@ checker 可以直接测第 3 点：在提供者重启之后、依赖者卸载之
 3. **输入的次序完全相同。** `dynamic_agree` 允许根的输入不同，只要求留下的根组件相同。这里没有做这种推广。
 4. **嵌套反应已包含在内。** `RR` 的目标可以是任何规范名，包括反应子 fiber 及其后代。
 
-## 10. 反例：上游静止不够（`theories/ReactRace.v`）
+## 10. 反例：上游静止不够（`theories/Counterexamples/ReactRace.v`）
 
 第 3 节的定理 B 只要求送达时上游静止。这不够。反例只用一个键 `kk`：
 

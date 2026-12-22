@@ -13,9 +13,15 @@
     the private key, so replacing one version by the other leaves every
     execution in lockstep ([subst_handles]), and the public key's state is
     the same on both sides ([handles_public]). This is Mitchell's
-    representation independence, for a plugin's private state. *)
+    representation independence, for a plugin's private state.
 
-From Stdlib Require Import List PeanoNat Bool RelationClasses.
+    Staying off the private key is more than [subst_one] asks: an
+    unchanged row need only be related to itself. [CounterSelf] gives a
+    row on a key whose two sides differ (a counter stored off by one, so
+    the key is not [Pub]): the row is related to itself ([counter_self])
+    though it does not touch public keys only ([counter_not_pub]). *)
+
+From Stdlib Require Import List PeanoNat Bool RelationClasses ZArith Lia.
 From Cordis Require Import Prelude Service Calculus Subst.
 Import ListNotations.
 
@@ -107,7 +113,7 @@ Section Handles.
                  (run_labels Bool.bool_dec Handles prog' (@init bool Handles C) ls).
   Proof.
     intros E Ho prog'; apply (subst_one Bool.bool_dec Handles RH OH C_eq_dec prog c0).
-    - intros c Hc; apply (onkeys_mono Handles (fun k => k = true)); [|exact (Ho c Hc)].
+    - intros c Hc; apply compr_refl, (onkeys_mono Handles (fun k => k = true)); [|exact (Ho c Hc)].
       intros k ->; exact pub_true.
     - rewrite E; repeat split; apply user_rel.
   Qed.
@@ -132,3 +138,34 @@ Section Handles.
     - destruct (binds Handles γ1 false), (binds Handles γ2 false); cbn in Hf |- *; tauto.
   Qed.
 End Handles.
+
+(** ** An unchanged row off the public keys, related to itself *)
+Module CounterSelf.
+  Inductive IOp := Incr.
+  Definition zrun (a : IOp) (t : Tok) (s : Z) : option (Z * (Z -> Z) * unit) :=
+    Some ((s + 1)%Z, fun x => (x - 1)%Z, tt).
+  Definition ZS : Service := {| St := Z; st_eq := eq; st_eq_equiv := eq_equivalence;
+    Op := IOp; Out := unit; run := zrun |}.
+
+  (** One key; the right side stores the counter one higher. *)
+  Definition RZ (k : unit) (s1 s2 : Z) : Prop := s2 = (s1 + 1)%Z.
+  Definition OZ (k : unit) (o1 o2 : unit) : Prop := o1 = o2.
+
+  Definition row : @Component unit ZS unit :=
+    @mkComponent unit ZS unit [] [] (@POp unit ZS unit tt Incr (fun _ => PDone)) [].
+
+  Lemma counter_self : CompR ZS RZ OZ row row.
+  Proof.
+    split; [reflexivity|]; split; [reflexivity|]; split; [reflexivity|].
+    constructor; [|intros; constructor].
+    intros t s1 s2 H; cbn in *; unfold RZ, FunR, OZ in *; split; [lia|split; [|reflexivity]].
+    intros u1 u2 Hu; lia.
+  Qed.
+
+  Lemma counter_not_pub : ~ OnKeys ZS (Pub ZS RZ OZ) (body ZS row).
+  Proof.
+    intros H; cbn in H; inversion H; subst.
+    match goal with Hk : Pub _ _ _ _ |- _ => destruct Hk as (Hr & _) end.
+    specialize (Hr 0%Z); unfold RZ in Hr; lia.
+  Qed.
+End CounterSelf.

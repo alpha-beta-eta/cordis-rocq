@@ -190,15 +190,15 @@ Section Spec.
         transitivity (h (g x)); [apply Hc | apply Hh; exact Hxy].
   Qed.
 
+  (** The witness is asked only of this run ([g s1 ≃ s0]); [Witnessed a ta]
+      gives it for every run of [a] under [ta]. *)
   Theorem omission (a : Op Σ) (ta : Tok) (s0 s1 : St Σ) g o (ts : list Step) :
-    Witnessed a ta ->
-    run a ta s0 = Some (s1, g, o) ->
+    run a ta s0 = Some (s1, g, o) -> g s1 ≃ s0 ->
     Forall (admissible g) ts ->
     g (fst (exec ts s1)) ≃ fst (exec ts s0) /\ snd (exec ts s1) = snd (exec ts s0).
   Proof.
-    intros Hw Hrun Hts.
-    apply exec_shift; [exact Hts|].
-    exact (Hw _ _ _ _ Hrun).
+    intros _ Hw Hts.
+    apply exec_shift; [exact Hts | exact Hw].
   Qed.
 
   (** Revert-independence makes every foreign operation admissible, and

@@ -34,7 +34,7 @@
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
   Termination Confluence Dynamic Reach ReachTight.
-From Cordis Require ReachOnce ReachSpawn ReactRace.
+From Cordis Require ReachOnce Counterexamples.ReachSpawn Counterexamples.ReactRace ReachExists.
 Import ListNotations.
 
 Section ReachSafe.
@@ -67,13 +67,11 @@ Section ReachSafe.
   Local Notation begins := ReachOnce.begins.
   Local Notation Lifecycle := ReachOnce.Lifecycle.
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
 
-  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
-  Local Notation DInv := (ReachOnce.DInv K_eq_dec Σ prog Kb).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
+  Local Notation DInv := (ReachOnce.DInv K_eq_dec Σ prog).
 
   (** ** Safe runs *)
 
@@ -166,7 +164,7 @@ Section ReachSafe.
   (** ** The up phase, with spawn *)
 
   Record UInvS (γ : State) : Prop := {
-    us_t : TInv γ;
+    us_t : TInvW γ;
     us_act : forall y fy acc w, fibers γ y = Some fy -> life fy = Active Σ acc w ->
       target γ y = Some w;
     us_load : forall y fy P acc w, fibers γ y = Some fy -> life fy = Loading Σ P acc w ->
@@ -189,9 +187,9 @@ Section ReachSafe.
     UInvS γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' ->
     visible γ k = Some p -> visible γ' k = Some p.
   Proof.
-    intros U Hin Hs Hv; pose proof (us_t _ U) as T; pose proof (t_wf _ _ _ _ _ T) as W.
+    intros U Hin Hs Hv; pose proof (us_t _ U) as T; pose proof (tw_wf _ _ _ _ T) as W.
     destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hfx].
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hfx)
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hfx)
       as (E1 & _ & _ & _ & E5).
     unfold Calculus.visible in Hv.
     destruct (binds γ k) as [b|] eqn:Hb; [|discriminate].
@@ -234,7 +232,7 @@ Section ReachSafe.
     (forall y, y <> x -> fibers γ' y = fibers γ y \/ (fibers γ y = None /\ idle γ' y)) /\
     exists fx L, fibers γ x = Some fx /\ fibers γ' x = Some (mkF fx L) /\ L <> Inactive Σ None.
   Proof.
-    intros U Hsafe Hin Hs; pose proof (us_t _ U) as T; pose proof (t_wf _ _ _ _ _ T) as W.
+    intros U Hsafe Hin Hs; pose proof (us_t _ U) as T; pose proof (tw_wf _ _ _ _ T) as W.
     destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hfx].
     (* every case ends with a new record [mkF fx L] for [x], and the other
        fibers unchanged or newly created idle *)
@@ -258,7 +256,7 @@ Section ReachSafe.
         by (intros; eapply (target_keep γ γ' x ℓ x fx (mkF fx L)); eauto).
       split; [|split].
       - constructor.
-        + exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ T Hs).
+        + exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ T Hs).
         + intros y fy acc w Hy Hl; destruct (Nat.eq_dec y x) as [->|Hyx].
           * rewrite Hx' in Hy; injection Hy as <-; cbn in Hl; exact (TKx w (HA acc w Hl)).
           * destruct (Hoth y Hyx) as [E|(_ & c & E)]; rewrite E in Hy;
@@ -365,27 +363,27 @@ Section ReachSafe.
 
     Lemma d_to_u γ γ' : DInv n0 γ -> step γ (LBegin n0) = Some γ' -> UInvS γ'.
     Proof.
-      intros D Hs; pose proof (ReachOnce.d_t _ _ _ _ _ _ D) as T.
+      intros D Hs; pose proof (ReachOnce.d_t _ _ _ _ _ D) as T.
       destruct (lstep_present K_eq_dec Σ prog γ γ' n0 (LBegin n0) (or_introl eq_refl) Hs) as [f0 H0].
       pose proof (ReachOnce.begin_inactive K_eq_dec Σ prog γ γ' n0 f0 Hs H0) as Hl0.
       destruct (ReachOnce.inactive_step K_eq_dec Σ prog γ γ' n0 f0 None (LBegin n0) H0 Hl0 (or_introl eq_refl) Hs)
         as [(_ & w & _ & Ht & ->)|(E & _)]; [|discriminate].
-      pose proof (ReachOnce.no_down K_eq_dec Σ prog Kb rank Hrank n0 γ f0 None D H0 Hl0) as ND.
+      pose proof (ReachOnce.no_down K_eq_dec Σ prog rank Hrank n0 γ f0 None D H0 Hl0) as ND.
       set (L := Loading Σ (cbody (fcomp f0)) [] w).
       assert (Hv : forall k, visible (set_life Σ γ n0 f0 L) k = visible γ k)
         by (intros k; apply ReachOnce.vis_set_life; [exact H0|rewrite Hl0; reflexivity]).
       assert (Htg : forall y, target (set_life Σ γ n0 f0 L) y = target γ y)
         by (intros y; apply ReachOnce.target_set_life; [exact H0|exact Hv]).
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ _ (LBegin n0) T Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ _ (LBegin n0) T Hs).
       - intros y fy acc w' Hy Hl; rewrite Htg; rewrite fibers_set_life in Hy.
         destruct (Nat.eqb_spec y n0) as [->|Hyn]; [injection Hy as <-; cbn in Hl; discriminate|].
-        destruct (ReachOnce.d_act _ _ _ _ _ _ D y fy acc w' Hy Hl) as [H|H]; [exact H|].
+        destruct (ReachOnce.d_act _ _ _ _ _ D y fy acc w' Hy Hl) as [H|H]; [exact H|].
         exfalso; apply (ND y fy Hyn Hy); right; left; exists acc, w'; auto.
       - intros y fy P acc w' Hy Hl; rewrite Htg; rewrite fibers_set_life in Hy.
         destruct (Nat.eqb_spec y n0) as [->|Hyn].
         + injection Hy as <-; cbn in Hl; subst L; injection Hl as <- <- <-; exact Ht.
-        + exfalso; exact (ReachOnce.d_load _ _ _ _ _ _ D y fy P acc w' Hy Hl).
+        + exfalso; exact (ReachOnce.d_load _ _ _ _ _ D y fy P acc w' Hy Hl).
       - intros y fy acc w' z Hy Hl; rewrite fibers_set_life in Hy.
         destruct (Nat.eqb_spec y n0) as [->|Hyn]; [injection Hy as <-; cbn in Hl; discriminate|].
         exfalso; apply (ND y fy Hyn Hy); left; exists acc, w', z; exact Hl.
@@ -395,8 +393,8 @@ Section ReachSafe.
         + destruct (disposed fy) eqn:Hd; [exfalso|reflexivity].
           destruct (life fy) as [z|P acc w'|acc w'|acc w' z] eqn:Hl.
           * apply (ND y fy Hyn Hy); right; right; exists z; auto.
-          * exact (ReachOnce.d_load _ _ _ _ _ _ D y fy P acc w' Hy Hl).
-          * destruct (ReachOnce.d_act _ _ _ _ _ _ D y fy acc w' Hy Hl) as [H|H].
+          * exact (ReachOnce.d_load _ _ _ _ _ D y fy P acc w' Hy Hl).
+          * destruct (ReachOnce.d_act _ _ _ _ _ D y fy acc w' Hy Hl) as [H|H].
             -- rewrite (undisposed γ y fy w' Hy H) in Hd; discriminate.
             -- apply (ND y fy Hyn Hy); right; left; exists acc, w'; auto.
           * apply (ND y fy Hyn Hy); left; exists acc, w', z; exact Hl.
@@ -413,7 +411,7 @@ Section ReachSafe.
       assert (Hl' : Lifecycle ls) by (intros ℓ' H; apply Hl; right; exact H).
       destruct ℓ as [c|m|m|m|m|m|m|m|m|m|m|m i|m];
         try (cbn [begins]; apply (IH γa);
-             [apply (ReachOnce.dinv_step K_eq_dec Σ prog Kb HK rank Hrank n0 γ γa x _ D Hin);
+             [apply (ReachOnce.dinv_step K_eq_dec Σ prog rank Hrank n0 γ γa x _ D Hin);
                 [discriminate|exact Hs]
              |exact Hl'|exact Hsf|exact Hr]).
       assert (x = m) as -> by (cbn in Hin; intuition congruence).
@@ -422,7 +420,7 @@ Section ReachSafe.
       destruct (ReachOnce.inactive_step K_eq_dec Σ prog γ γa m fm None (LBegin m) Hfm Hli Hin Hs)
         as [(_ & w & _ & Ht & Ha)|(E & _)]; [|discriminate].
       destruct (Nat.eq_dec m n0) as [->|Hmn];
-        [|rewrite (ReachOnce.d_idle _ _ _ _ _ _ D m fm Hmn Hfm Hli) in Ht; discriminate].
+        [|rewrite (ReachOnce.d_idle _ _ _ _ _ D m fm Hmn Hfm Hli) in Ht; discriminate].
       pose proof (d_to_u γ γa D Hs) as Ua.
       destruct (u_count γa ls γ' n Ua Hl' Hsf Hr) as [H1 H2].
       cbn [begins]; destruct (Nat.eqb_spec n0 n) as [->|Hn]; [|cbn [Nat.add]; exact H1].
@@ -439,16 +437,16 @@ Section ReachSafe.
       component bodies may spawn, and every fiber name begins at most
       once. *)
   Theorem reach_L4_safe γ0 ℓ0 n0 γ1 ls γ n :
-    TInv γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γ1 ->
+    TInvW γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γ1 ->
     Lifecycle ls -> SafeRun γ1 ls -> run_labels K_eq_dec Σ prog γ1 ls = Some γ -> begins n ls <= 1.
   Proof.
     intros T0 Hset Hi Hs Hl Hsf Hr.
-    exact (d_count n0 γ1 ls γ n (ReachOnce.dinv_input K_eq_dec Σ prog Kb HK n0 γ0 ℓ0 γ1 T0 Hset Hi Hs) Hl Hsf Hr).
+    exact (d_count n0 γ1 ls γ n (ReachOnce.dinv_input K_eq_dec Σ prog n0 γ0 ℓ0 γ1 T0 Hset Hi Hs) Hl Hsf Hr).
   Qed.
 
   (** The same when no load fails in the run. *)
   Corollary reach_L4_nofail γ0 ℓ0 n0 γ1 ls γ n :
-    TInv γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γ1 ->
+    TInvW γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γ1 ->
     Lifecycle ls -> NoFailRun γ1 ls -> run_labels K_eq_dec Σ prog γ1 ls = Some γ -> begins n ls <= 1.
   Proof.
     intros T0 Hset Hi Hs Hl Hnf Hr.
@@ -457,12 +455,12 @@ Section ReachSafe.
 
   (** A reaction at a settled state as the one input. *)
   Theorem reach_L4_react_safe γ0 n i γ1 ls γ x :
-    TInv γ0 -> settled Σ prog γ0 -> step γ0 (OReact n i) = Some γ1 ->
+    TInvW γ0 -> settled Σ prog γ0 -> step γ0 (OReact n i) = Some γ1 ->
     Lifecycle ls -> SafeRun γ1 ls -> run_labels K_eq_dec Σ prog γ1 ls = Some γ -> begins x ls <= 1.
   Proof.
     intros T0 Hset Hs Hl Hsf Hr.
     exact (d_count (next Σ γ0) γ1 ls γ x
-             (ReachOnce.dinv_react K_eq_dec Σ prog Kb HK (next Σ γ0) γ0 n i γ1 T0 Hset eq_refl Hs) Hl Hsf Hr).
+             (ReachOnce.dinv_react K_eq_dec Σ prog (next Σ γ0) γ0 n i γ1 T0 Hset eq_refl Hs) Hl Hsf Hr).
   Qed.
 End ReachSafe.
 
@@ -471,10 +469,104 @@ End ReachSafe.
 Corollary twice_unsafe : ~ SafeRun Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progS ReachSpawn.g1 ReachSpawn.run1.
 Proof.
   intros Hsf.
-  destruct ReachSpawn.spawn_hyps as (HK & Hr & T0 & Hset & Hi & Hs & _).
+  destruct ReachSpawn.spawn_hyps as (_ & Hr & T0 & Hset & Hi & Hs & _).
   destruct ReachSpawn.twice as (Hl & Hrun & Hb).
-  pose proof (reach_L4_safe Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progS 2 HK ReachSpawn.rankS Hr
+  pose proof (reach_L4_safe Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progS ReachSpawn.rankS Hr
                 ReachSpawn.g0 (OInsert 0) (next ReachSpawn.ΣT ReachSpawn.g0) ReachSpawn.g1
-                ReachSpawn.run1 ReachSpawn.gr 1 T0 Hset Hi Hs Hl Hsf Hrun) as H.
+                ReachSpawn.run1 ReachSpawn.gr 1 (tinv_w _ _ _ _ _ T0) Hset Hi Hs Hl Hsf Hrun) as H.
   rewrite Hb in H; lia.
 Qed.
+
+(** ** Teardown-first runs with spawn
+
+    [ReachExists.reach_L4_tfirst] assumes no body spawns. Its up phase
+    starts at a state meeting [ReachOnce.UInv] ([ReachExists.stuck_uinv]),
+    which is stronger than [UInvS] ([uinv_uinvS]), so [u_count] applies
+    once the part from the first [L-Begin] on is safe ([TFirstS],
+    [reach_L4_tfirst_safe]). Without spawn that part is always safe
+    ([tfirst_of_hns]), which gives the original theorem back. *)
+Section TFirstSafe.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+  Variable rank : C -> nat.
+  Variable Rb : nat.
+  Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
+  Hypothesis Hbnd : forall c, rank c <= Rb.
+  Local Notation step := (step K_eq_dec Σ prog).
+  Local Notation notbegin := ReachExists.notbegin.
+
+  (** [ReachExists.TFirst], and safe from the first [L-Begin] on. *)
+  Inductive TFirstS : State Σ -> list (@Label C) -> Prop :=
+  | ts_nil γ : TFirstS γ []
+  | ts_begin γ n ls :
+      (forall m ℓ, In ℓ (lifecycle_labels m) -> notbegin ℓ = true -> step γ ℓ = None) ->
+      SafeRun K_eq_dec Σ prog γ (LBegin n :: ls) ->
+      TFirstS γ (LBegin n :: ls)
+  | ts_other γ ℓ γ1 ls : notbegin ℓ = true -> step γ ℓ = Some γ1 -> TFirstS γ1 ls -> TFirstS γ (ℓ :: ls).
+
+  Lemma uinv_uinvS γ : ReachOnce.UInv K_eq_dec Σ prog γ -> UInvS K_eq_dec Σ prog γ.
+  Proof.
+    intros [T A L U D]; split; [exact T|exact A| |exact U|exact D].
+    intros y fy P acc w Hy Hl; exact (proj1 (L y fy P acc w Hy Hl)).
+  Qed.
+
+  (** L4 for every teardown-first run, with spawn in bodies: it suffices
+      that the run is safe from its first [L-Begin] on. *)
+  Theorem reach_L4_tfirst_safe (γ γ' : State Σ) ls n :
+    TInvW K_eq_dec Σ prog γ -> TFirstS γ ls -> ReachOnce.Lifecycle ls ->
+    run_labels K_eq_dec Σ prog γ ls = Some γ' -> ReachOnce.begins n ls <= 1.
+  Proof.
+    intros T H; revert γ' T; induction H as [γ|γ m ls Hst Hsf|γ ℓ γ1 ls Hnb Hs H IH]; intros γ' T Hl Hr.
+    - cbn; lia.
+    - exact (proj1 (u_count K_eq_dec Σ prog rank Hrank γ (LBegin m :: ls) γ' n
+                      (uinv_uinvS γ (ReachExists.stuck_uinv K_eq_dec Σ prog rank Rb Hrank Hbnd γ T Hst))
+                      Hl Hsf Hr)).
+    - cbn [run_labels] in Hr; rewrite Hs in Hr.
+      assert (E : ReachOnce.begins n (ℓ :: ls) = ReachOnce.begins n ls)
+        by (destruct ℓ; try discriminate; reflexivity).
+      rewrite E; apply (IH γ' (tinvw_step K_eq_dec Σ prog γ γ1 ℓ T Hs)); [|exact Hr].
+      intros ℓ' H'; exact (Hl ℓ' (or_intror H')).
+  Qed.
+
+  (** [ReachExists.reach_L4_tfirst] is the special case: without spawn in
+      bodies, every lifecycle run from a [ReachOnce.UInv] state is safe. *)
+  Section Hns.
+    Hypothesis Hns : forall c c', ~ SpawnIn Σ c' (body Σ (prog c)).
+
+    Lemma uinv_safe γ ls :
+      ReachOnce.UInv K_eq_dec Σ prog γ -> ReachOnce.Lifecycle ls -> SafeRun K_eq_dec Σ prog γ ls.
+    Proof.
+      revert γ; induction ls as [|ℓ ls IH]; intros γ U Hl; cbn; [exact I|].
+      destruct (Hl ℓ (or_introl eq_refl)) as [x Hin].
+      destruct (step γ ℓ) as [γa|] eqn:Hs.
+      - destruct (ReachOnce.uinv_step K_eq_dec Σ prog rank Hrank Hns γ γa x ℓ U Hin Hs) as [Ua _].
+        split; [|exact (IH γa Ua (fun ℓ' H => Hl ℓ' (or_intror H)))].
+        intros γ' y fy P acc w fy' acc' w' e Hs' _ _ Hy' Hl'.
+        rewrite Hs in Hs'; injection Hs' as <-.
+        exact (proj2 (ReachOnce.u_unl _ _ _ _ Ua y fy' acc' w' (Some e) Hy' Hl')).
+      - split; [|exact I].
+        intros γ' y fy P acc w fy' acc' w' e Hs'; congruence.
+    Qed.
+
+    Lemma tfirst_of_hns γ ls :
+      TInvW K_eq_dec Σ prog γ -> ReachExists.TFirst K_eq_dec Σ prog γ ls -> ReachOnce.Lifecycle ls ->
+      TFirstS γ ls.
+    Proof.
+      intros T H; revert T; induction H as [γ|γ m ls Hst|γ ℓ γ1 ls Hnb Hs H IH]; intros T Hl.
+      - constructor.
+      - constructor; [exact Hst|].
+        apply uinv_safe; [|exact Hl].
+        exact (ReachExists.stuck_uinv K_eq_dec Σ prog rank Rb Hrank Hbnd γ T Hst).
+      - apply (ts_other γ ℓ γ1 ls Hnb Hs).
+        apply IH; [exact (tinvw_step K_eq_dec Σ prog γ γ1 ℓ T Hs)|].
+        intros ℓ' H'; exact (Hl ℓ' (or_intror H')).
+    Qed.
+
+    Corollary reach_L4_tfirst_again (γ γ' : State Σ) ls n :
+      TInvW K_eq_dec Σ prog γ -> ReachExists.TFirst K_eq_dec Σ prog γ ls -> ReachOnce.Lifecycle ls ->
+      run_labels K_eq_dec Σ prog γ ls = Some γ' -> ReachOnce.begins n ls <= 1.
+    Proof.
+      intros T H Hl Hr; exact (reach_L4_tfirst_safe γ γ' ls n T (tfirst_of_hns γ ls T H Hl) Hl Hr).
+    Qed.
+  End Hns.
+End TFirstSafe.

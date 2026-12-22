@@ -88,13 +88,8 @@ Section Reconfigure.
   Qed.
 
   (** ** Through the core *)
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
   Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
     run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
@@ -122,7 +117,9 @@ Section Reconfigure.
       AgreeL Σ (slab rs1 ins1) (fun n => π (slab rs2 ins2 n)) γ1 γ2.
   Proof.
     intros R1 R2 E1 E2.
-    apply (dynamic_agree_perm K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+    apply (dynamic_agree_perm K_eq_dec Σ prog rank Hrank (fun a t _ => Hwb a t)
+             (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
+             (fun a t t' s _ => HTI a t t' s) HRI HCom
              ins1 ins2 γ1 γ2 rs1 rs2 R1 R2).
     unfold SameOutcome; rewrite E1, E2; apply reconfigure_outcome.
   Qed.

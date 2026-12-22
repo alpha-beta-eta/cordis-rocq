@@ -5,7 +5,10 @@
     orchestration inputs interleaved in any way with extended lifecycle
     steps, and end quiet with no failed fiber, agree up to renaming once
     their Inactive fibers' stale presence is normalised, when their inputs
-    leave the same surviving base components in the same order.
+    leave the same surviving base components in the same order; in any
+    order, with the root labels matched through an injection
+    ([xdynamic_agree_perm], the counterpart of
+    [Orchestrator.dynamic_agree_perm]).
 
     The inputs, the root labels ([slab]) and the list lemmas are the
     core's ([Dynamic.v]). What changes:
@@ -19,10 +22,10 @@
       step, which keeps it ([OptSpawn.xp_core]).
     - The final comparison is [OptSpawn.final_agreeX]. *)
 
-From Stdlib Require Import List PeanoNat Bool Lia.
+From Stdlib Require Import List PeanoNat Bool Lia Permutation FinFun.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
-From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState ProjEpisode Ext.OptSpawn.
+From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState ProjEpisode HandlerTables RootLedger Ext.OptSpawn.
 Import ListNotations.
 
 Section OptDynamic.
@@ -51,18 +54,15 @@ Section OptDynamic.
   Local Notation xprovs c := (xprovs Σ (xprog c)).
 
   (** ** Hypotheses, as for [xspawn_confluence] *)
-  Variable Kb : nat.
-  Hypothesis xHK : forall c T, Bounded Σ Kb (xbody Σ (xprog c) T).
   Variable xrank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', XAbove Σ xprog c c' -> xrank c < xrank c'.
-  Hypothesis Hbnd : forall c, xrank c <= Rb.
-  Hypothesis xTotal : forall c T k, In k (xprovs c) -> AllDoneProv Σ k (xbody Σ (xprog c) T).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** [Hwb], [HUI], [HTI] are asked only of the operations some variant body performs. *)
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog').
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
-    match run a t s, run a t' s with
+    OpUsed a -> match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
     | _, _ => False
@@ -74,13 +74,13 @@ Section OptDynamic.
     Commute (Σ := Σ) a ta b tb.
 
   Local Notation rank' := (fun x : CC => xrank (fst x)).
-  Local Notation XP := (XP K_eq_dec Σ C_eq_dec xprog Kb).
+  Local Notation XP := (XP K_eq_dec Σ C_eq_dec xprog).
   Local Notation SLInv := (SLInv Σ).
   Local Notation xp_core :=
-    (xp_core K_eq_dec Σ C_eq_dec xprog Kb xHK xrank Hrank xTotal Hwb HUI HTI HRI HCom).
+    (xp_core K_eq_dec Σ C_eq_dec xprog xrank Hrank Hwb HUI HTI HRI HCom).
   Local Notation xstep_inv :=
-    (xstep_inv K_eq_dec Σ C_eq_dec xprog Kb xHK xrank Hrank xTotal Hwb HUI HTI HRI HCom).
-  Local Notation TG γ := (tblR K_eq_dec Σ xprog (RG K_eq_dec Σ C_eq_dec xprog [γ])).
+    (xstep_inv K_eq_dec Σ C_eq_dec xprog xrank Hrank Hwb HUI HTI HRI HCom).
+  Local Notation TG γ := (tblR Σ prog' (RG Σ prog' (kids K_eq_dec Σ C_eq_dec) [γ])).
 
   (** ** Executions *)
   Inductive XDRun : State -> list nat -> list Input -> State -> list nat -> Prop :=
@@ -92,29 +92,13 @@ Section OptDynamic.
       olabel rs x = Some ℓ -> step γ ℓ = Some γ1 -> XDRun γ1 (radd Σ rs γ x) ins γ2 rs2 ->
       XDRun γ rs (x :: ins) γ2 rs2.
 
-  (** The base components inserted, in order. *)
-  Definition xicomps (ins : list Input) : list C := map fst (icomps ins).
-
-  (** ** The root ledger, by base component *)
-  Record XLedger (γ : State) (rs : list nat) (done : list Input) : Prop := {
-    xg_len : length rs = length (icomps done);
-    xg_nodup : NoDup rs;
-    xg_lt : forall n, In n rs -> n < next γ;
-    xg_dis : forall i, In (IDis i) done -> i < length rs;
-    xg_at : forall i n, nth_error rs i = Some n ->
-      (fibers γ n = None /\ In (IDis i) done) \/
-      (exists f, fibers γ n = Some f /\ fparent f = None /\
-         nth_error (xicomps done) i = Some (fst (fcomp f)) /\ (disposed f = true <-> In (IDis i) done));
-    xg_root : forall n f, fibers γ n = Some f -> fparent f = None -> In n rs
-  }.
+  (** ** The root ledger, by base component ([RootLedger]) *)
+  Definition xrec (x c : CC) : Prop := fst x = fst c.
+  Local Notation XLedger := (Ledger Σ xrec).
+  Local Notation core_frame := (RootLedger.core_frame K_eq_dec Σ prog').
 
   Lemma xledger_init : XLedger (@init K Σ CC) [] [].
-  Proof.
-    split; cbn; try (intros; contradiction); try reflexivity; [constructor | | ].
-    - intros [|i] n E; discriminate.
-    - intros n f E; discriminate.
-  Qed.
-
+  Proof. exact (ledger_init Σ xrec). Qed.
   (** What a lifecycle step may do to fibers. *)
   Definition XFrame (γ γ' : State) : Prop :=
     next γ <= next γ' /\
@@ -125,52 +109,26 @@ Section OptDynamic.
   Lemma xledger_frame (γ γ' : State) rs done :
     XLedger γ rs done -> XFrame γ γ' -> XLedger γ' rs done.
   Proof.
-    intros L (Hnx & Hnew & Hpar & [RK1 RK2]).
-    split; [exact (xg_len _ _ _ L) | exact (xg_nodup _ _ _ L) | | exact (xg_dis _ _ _ L) | |].
-    - intros n Hn; pose proof (xg_lt _ _ _ L n Hn); lia.
-    - intros i n Hn.
-      pose proof (xg_lt _ _ _ L n (nth_error_In _ _ Hn)) as Hlt.
-      destruct (xg_at _ _ _ L i n Hn) as [[N D]|(f & Hf & Pf & Cf & Df)].
-      + left; split; [|exact D].
-        destruct (fibers γ' n) as [f'|] eqn:E; [|reflexivity].
-        pose proof (Hnew n f' N E); lia.
-      + destruct (fibers γ' n) as [f'|] eqn:E.
-        * right; exists f'.
-          assert (Pf' : fparent f' = None) by (rewrite (Hpar n f f' Hf E); exact Pf).
-          destruct (RK1 n f' E Pf') as (f0 & H0 & _ & C0 & D0).
-          rewrite Hf in H0; injection H0 as <-.
-          split; [reflexivity|]; split; [exact Pf'|]; split; [rewrite <- C0; exact Cf|].
-          rewrite <- D0; exact Df.
-        * left; split; [reflexivity|]; apply Df.
-          destruct (disposed f) eqn:Hd; [reflexivity|].
-          destruct (RK2 n f Hf Pf Hd) as (f' & Hf' & _); congruence.
-    - intros n f' Hn Hp; destruct (RK1 n f' Hn Hp) as (f & Hf & Pf & _); exact (xg_root _ _ _ L n f Hf Pf).
+    intros L (Hnx & Hnew & Hpar & [RK1 RK2]); apply (ledger_frame Σ xrec γ γ' rs done L).
+    split; [exact Hnx|]; split; [exact Hnew|]; split; [exact Hpar|]; split.
+    - intros m f' Hm Pm; destruct (RK1 m f' Hm Pm) as (f & Hf & Pf & Ef & Df).
+      exists f; split; [exact Hf|]; split; [exact Pf|]; split; [|exact Df].
+      unfold xrec; intros x Ex; rewrite Ex; exact Ef.
+    - intros m f Hm Pm Dm; destruct (RK2 m f Hm Pm Dm) as (f' & Hf' & _); exists f'; exact Hf'.
   Qed.
-
-  Lemma core_frame (γ γ' : State) ℓ :
-    WF K_eq_dec Σ prog' γ -> step γ ℓ = Some γ' ->
-    next γ <= next γ' /\
-    (forall n f', fibers γ n = None -> fibers γ' n = Some f' -> next γ <= n) /\
-    (forall n f f', fibers γ n = Some f -> fibers γ' n = Some f' -> fparent f' = fparent f).
-  Proof.
-    intros W H; split; [exact (step_next K_eq_dec Σ prog' γ γ' ℓ H)|]; split.
-    - intros n f' N E; destruct (new_fiber K_eq_dec Σ prog' γ γ' ℓ n f' W H N E) as [-> _]; lia.
-    - intros n f f' Hf Hf'; exact (proj1 (proj2 (fiber_step K_eq_dec Σ prog' γ γ' ℓ n f f' W H Hf Hf'))).
-  Qed.
-
   Lemma xstep_frame (γ γ' : State) n ℓ :
     XP γ -> SLInv γ -> In ℓ (@lifecycle_labels C n) -> xstep γ ℓ = Some γ' -> XFrame γ γ'.
   Proof.
     intros P SL Hin H.
     destruct (xstep_inv γ γ' n ℓ P SL Hin H) as (_ & _ & RK).
     assert (Wx : forall γx, XP γx -> WF K_eq_dec Σ prog' γx).
-    { intros γx Px; exact (proj1 (sinv_parts K_eq_dec Σ xprog Kb _ γx (pb_s _ _ _ _ _ _ (xp_p _ _ _ _ _ _ Px)))). }
+    { intros γx Px; exact (proj1 (pinvB_parts K_eq_dec Σ _ _ _ γx (xp_p _ _ _ _ _ Px))). }
     pose proof (Wx γ P) as W.
     split; [|split; [|split; [|exact RK]]];
       destruct (xstep_core K_eq_dec Σ xprog γ γ' ℓ H) as [St|[(m & f & _ & Hm & Hl & St)|(m & St)]];
       try (destruct (core_frame γ γ' _ W St) as (A & B & C'); assumption).
     all: assert (Hi : is_installed (life f) = false) by (rewrite Hl; reflexivity).
-    all: pose proof (xp_rf K_eq_dec Σ C_eq_dec xprog Kb γ _ P (rf_recomp Σ xprog γ m f Hm Hi)) as Pr;
+    all: pose proof (xp_rf K_eq_dec Σ C_eq_dec xprog γ _ P (rf_recomp Σ xprog γ m f Hm Hi)) as Pr;
       rewrite <- recomp_with in Pr;
       destruct (core_frame _ γ' _ (Wx _ Pr) St) as (A & B & C').
     - exact A.
@@ -186,107 +144,18 @@ Section OptDynamic.
   Qed.
 
   (** ** Orchestration steps keep the ledger *)
-  Lemma xledger_setf (γ : State) rs done x i n f f' :
-    XLedger γ rs done -> nth_error rs i = Some n -> fibers γ n = Some f ->
-    fcomp f' = fcomp f -> fparent f' = fparent f ->
-    icomps [x] = [] -> (forall j, In (IDis j) [x] -> j = i) ->
-    (disposed f' = true <-> disposed f = true \/ In (IDis i) [x]) ->
-    XLedger (set_fiber Σ γ n f') rs (done ++ [x]).
-  Proof.
-    intros L Hn Hf Ec Ep Ex Hx Hd.
-    assert (F : forall m, fibers (set_fiber Σ γ n f') m = if Nat.eqb m n then Some f' else fibers γ m)
-      by (intros; reflexivity).
-    assert (Di : forall j, In (IDis j) (done ++ [x]) <-> In (IDis j) done \/ (j = i /\ In (IDis j) [x])).
-    { intros j; rewrite in_app_iff; split; [intros [A|A]; [left; exact A | right; split; [exact (Hx j A) | exact A]]|].
-      intros [A|[_ A]]; [left | right]; exact A. }
-    assert (Ic : icomps (done ++ [x]) = icomps done) by (rewrite icomps_app, Ex, app_nil_r; reflexivity).
-    assert (Ix : xicomps (done ++ [x]) = xicomps done) by (unfold xicomps; rewrite Ic; reflexivity).
-    split; [rewrite Ic; exact (xg_len _ _ _ L) | exact (xg_nodup _ _ _ L) | exact (xg_lt _ _ _ L) | | |].
-    - intros j Hj; apply Di in Hj as [Hj|[-> _]]; [exact (xg_dis _ _ _ L j Hj)|].
-      apply nth_error_Some; congruence.
-    - intros j m Hm; rewrite F, Ix.
-      destruct (Nat.eqb_spec m n) as [->|Hne].
-      + assert (j = i) as ->.
-        { apply (proj1 (NoDup_nth_error rs) (xg_nodup _ _ _ L) j i); [apply nth_error_Some | ]; congruence. }
-        destruct (xg_at _ _ _ L i n Hn) as [[N _]|(f0 & Hf0 & Pf0 & Cf0 & Df0)]; [congruence|].
-        rewrite Hf in Hf0; injection Hf0 as <-.
-        right; exists f'; split; [reflexivity|]; split; [congruence|]; split; [rewrite Ec; exact Cf0|].
-        rewrite Hd, Df0, Di; split; [intros [A|A]; [left; exact A | right; split; [reflexivity | exact A]]|].
-        intros [A|[_ A]]; [left | right]; exact A.
-      + assert (Hji : j <> i) by (intros ->; congruence).
-        destruct (xg_at _ _ _ L j m Hm) as [[N D]|(f0 & Hf0 & Pf0 & Cf0 & Df0)].
-        * left; split; [exact N | apply Di; left; exact D].
-        * right; exists f0; repeat split; try assumption.
-          -- intros A; apply Di; left; apply Df0; exact A.
-          -- intros A; apply Df0; apply Di in A as [A|[E _]]; [exact A | contradiction].
-    - intros m fm Hm Hp; rewrite F in Hm.
-      destruct (Nat.eqb_spec m n) as [->|]; [exact (nth_error_In _ _ Hn)|].
-      exact (xg_root _ _ _ L m fm Hm Hp).
-  Qed.
-
   Lemma xledger_orch (γ γ' : State) rs done x ℓ :
     XLedger γ rs done -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
     XLedger γ' (radd Σ rs γ x) (done ++ [x]).
   Proof.
-    intros L Ho H.
-    destruct x as [c|i|i|i]; cbn [olabel] in Ho.
-    - injection Ho as <-; cbn [Calculus.step] in H.
+    intros L Ho H; destruct x as [c|i|i|i]; cbn [olabel] in Ho.
+    { injection Ho as <-; cbn [Calculus.step] in H.
       destruct (conflict K_eq_dec Σ prog' γ c); [discriminate|]; injection H as <-.
-      cbn [radd].
-      assert (Ic : icomps (done ++ [IIns c]) = icomps done ++ [c]) by (rewrite icomps_app; reflexivity).
-      assert (Ix : xicomps (done ++ [IIns c]) = xicomps done ++ [fst c])
-        by (unfold xicomps; rewrite Ic, map_app; reflexivity).
-      pose proof (xg_lt _ _ _ L) as Lt.
-      assert (Nin : ~ In (next γ) rs) by (intros A; pose proof (Lt _ A); lia).
-      set (nf := mkFiber Σ c None false (Inactive Σ None)).
-      assert (F : forall m, fibers (bump Σ (with_fibers Σ γ (fupd Σ (fibers γ) (next γ) (Some nf)))) m =
-                            if Nat.eqb m (next γ) then Some nf else fibers γ m) by (intros; reflexivity).
-      assert (Di : forall j, In (IDis j) (done ++ [IIns c]) <-> In (IDis j) done).
-      { intros j; rewrite in_app_iff; cbn; split; [intros [A|[A|[]]]; [exact A | discriminate] | intros A; left; exact A]. }
-      assert (Lx : length (xicomps done) = length rs) by (unfold xicomps; rewrite length_map; symmetry; exact (xg_len _ _ _ L)).
-      split.
-      + rewrite Ic, !length_app, (xg_len _ _ _ L); reflexivity.
-      + apply NoDup_app; [exact (xg_nodup _ _ _ L) | constructor; [intros [] | constructor] |].
-        intros a A [<-|[]]; exact (Nin A).
-      + intros n Hn; cbn; apply in_app_iff in Hn as [Hn|[<-|[]]]; [pose proof (Lt n Hn); lia | lia].
-      + intros j Hj; apply Di in Hj; rewrite length_app; pose proof (xg_dis _ _ _ L j Hj); cbn; lia.
-      + intros j n Hn; rewrite F, Di, Ix.
-        destruct (Nat.lt_ge_cases j (length rs)) as [Hj|Hj].
-        * rewrite nth_error_app1 in Hn by exact Hj.
-          assert (Hne : n <> next γ) by (intros ->; exact (Nin (nth_error_In _ _ Hn))).
-          rewrite (proj2 (Nat.eqb_neq n (next γ)) Hne).
-          destruct (xg_at _ _ _ L j n Hn) as [A|(f & Hf & Pf & Cf & Df)]; [left; exact A|].
-          right; exists f; repeat split; try assumption;
-            [| intros A; apply Di; exact (proj1 Df A) | intros A; apply Df, Di; exact A].
-          rewrite nth_error_app1; [exact Cf|]; rewrite Lx; exact Hj.
-        * rewrite nth_error_app2 in Hn by exact Hj.
-          destruct (j - length rs) as [|q] eqn:Eq; cbn in Hn; [|destruct q; discriminate].
-          injection Hn as <-; rewrite Nat.eqb_refl.
-          right; exists nf; split; [reflexivity|]; split; [reflexivity|]; split.
-          -- rewrite nth_error_app2 by (rewrite Lx; exact Hj).
-             rewrite Lx, Eq; reflexivity.
-          -- cbn; split; [discriminate | intros A; apply Di in A; pose proof (xg_dis _ _ _ L j A); lia].
-      + intros n f Hn Hp; rewrite F in Hn; apply in_app_iff.
-        destruct (Nat.eqb_spec n (next γ)) as [->|]; [right; left; reflexivity|].
-        left; exact (xg_root _ _ _ L n f Hn Hp).
-    - destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
-      cbn [Calculus.step] in H; destruct (fibers γ n) as [f|] eqn:Hf; [|discriminate]; injection H as <-.
-      apply (xledger_setf γ rs done _ i n f _ L Hn Hf); try reflexivity.
-      + intros j [E|[]]; injection E as ->; reflexivity.
-      + cbn; split; [intros _; right; left; reflexivity | reflexivity].
-    - destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
-      destruct (restart_shape K_eq_dec Σ prog' γ γ' n H) as (f & acc & w & Hf & _ & _ & ->).
-      apply (xledger_setf γ rs done _ i n f _ L Hn Hf); try reflexivity.
-      + intros j [E|[]]; discriminate.
-      + cbn; split; [intros A; left; exact A | intros [A|[E|[]]]; [exact A | discriminate]].
-    - destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
-      cbn [Calculus.step] in H; destruct (fibers γ n) as [f|] eqn:Hf; [|discriminate].
-      destruct (life f) as [[z|]| | |]; try discriminate; injection H as <-.
-      apply (xledger_setf γ rs done _ i n f _ L Hn Hf); try reflexivity.
-      + intros j [E|[]]; discriminate.
-      + cbn; split; [intros A; left; exact A | intros [A|[E|[]]]; [exact A | discriminate]].
+      exact (ledger_insert Σ xrec γ rs done c c L eq_refl). }
+    all: destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-;
+      eapply (ledger_noins K_eq_dec Σ prog' xrec γ γ' rs done _ i n _ L Hn); [|exact H];
+      first [left; split; reflexivity | right; left; split; reflexivity | right; right; split; reflexivity].
   Qed.
-
   (** ** Along an execution *)
   Lemma xdrun_inv (γ γ' : State) rs ins rs' done :
     XDRun γ rs ins γ' rs' -> XLedger γ rs done -> XP γ -> SLInv γ ->
@@ -300,15 +169,15 @@ Section OptDynamic.
     - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
       apply IH; [exact (xledger_orch γ γ1 rs done x ℓ L Ho Hs)
                 | exact (xp_core γ γ1 ℓ P (olabel_not_react rs x ℓ Ho) Hs) |].
-      pose proof (pb_s _ _ _ _ _ _ (xp_p _ _ _ _ _ _ P)) as SI.
+      pose proof (pb_t _ _ _ _ _ (xp_p _ _ _ _ _ P)) as TI; pose proof (pb_s _ _ _ _ _ (xp_p _ _ _ _ _ P)) as SI.
       assert (HT : Calculus.step K_eq_dec Σ (TG γ) γ ℓ = Some γ1)
         by (rewrite step_tbl; [exact Hs | exact (olabel_not_react rs x ℓ Ho)]).
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
-      + injection Ho as <-; exact (sl_insertS K_eq_dec Σ (TG γ) Kb γ γ1 c SI SL HT).
+      + injection Ho as <-; exact (sl_insertS_w K_eq_dec Σ (TG γ) γ γ1 c SI SL HT).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
-        destruct (xg_at _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].
+        destruct (lg_at _ _ _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].
         * cbn [Calculus.step] in Hs; rewrite N in Hs; discriminate.
-        * exact (sl_disposeS K_eq_dec Σ (TG γ) Kb γ γ1 n f SI SL Hf Pf HT).
+        * exact (sl_disposeS_w K_eq_dec Σ (TG γ) γ γ1 n f TI SL Hf Pf HT).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
         exact (sl_restart K_eq_dec Σ prog' γ γ1 n SL Hs).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
@@ -338,51 +207,32 @@ Section OptDynamic.
     nth_error (sroots rs ins) (slab rs ins n) = Some n /\
     nth_error (xscomps ins) (slab rs ins n) = Some (fst (fcomp f)).
   Proof.
-    intros L St NF Hn Pn.
-    pose proof (nth_pos rs n (xg_root _ _ _ L n f Hn Pn)) as E.
-    destruct (settled_shape Σ prog' γ n f St NF Hn) as [Hd _].
-    destruct (xg_at _ _ _ L _ n E) as [[N _]|(f0 & Hf0 & _ & Cf & Df)]; [congruence|].
-    rewrite Hn in Hf0; injection Hf0 as <-.
-    assert (Lv : live_ix ins (pos rs n) = true) by (apply live_ix_spec; intros A; apply Df in A; congruence).
-    pose proof (keepi_nth (live_ix ins) rs 0 _ n E Lv) as En.
-    assert (Es : slab rs ins n = cnt (live_ix ins) 0 (pos rs n)).
-    { exact (pos_nth _ _ n (keepi_nodup _ _ _ (xg_nodup _ _ _ L)) En). }
-    split; [rewrite Es; exact En|].
-    unfold xicomps in Cf; apply map_nth_error_inv in Cf as (c & Cc & Ec); rewrite <- Ec.
-    unfold xscomps, scomps; rewrite Es; apply map_nth_error.
-    exact (keepi_nth (live_ix ins) (icomps ins) 0 _ _ Cc Lv).
+    intros L St NF Hn Pn; destruct (final_slab Σ prog' xrec γ rs ins n f L St NF Hn Pn) as (A & x & Cs & R).
+    split; [exact A|]; exact (eq_trans (map_nth_error fst _ _ Cs) (f_equal Some R)).
   Qed.
 
+  (** Every surviving base component is a root's, at its label. *)
+  Lemma xroot_at (γ : State) rs ins p c :
+    XLedger γ rs ins -> nth_error (xscomps ins) p = Some c ->
+    exists n f, fibers γ n = Some f /\ fparent f = None /\ slab rs ins n = p /\ fst (fcomp f) = c.
+  Proof.
+    intros L Cs; unfold xscomps in Cs; apply map_nth_error_inv in Cs as (x & Cs & <-).
+    destruct (root_at Σ xrec γ rs ins p x L Cs) as (n & f & Hf & Pf & Sl & R).
+    exists n, f; split; [exact Hf|]; split; [exact Pf|]; split; [exact Sl | symmetry; exact R].
+  Qed.
   Lemma xledger_rootinj (γ : State) rs ins :
     XLedger γ rs ins -> settled Σ prog' γ -> NoFailed Σ γ -> RootInj Σ (slab rs ins) γ.
-  Proof.
-    intros L St NF n n' f f' Hn Pn Hn' Pn' E.
-    destruct (xfinal_slab γ rs ins n f L St NF Hn Pn) as (A & _).
-    destruct (xfinal_slab γ rs ins n' f' L St NF Hn' Pn') as (B & _).
-    rewrite E in A; congruence.
-  Qed.
-
+  Proof. exact (ledger_rootinj Σ prog' xrec γ rs ins). Qed.
   Lemma xledger_match (γ1 γ2 : State) rs1 rs2 ins1 ins2 :
     XLedger γ1 rs1 ins1 -> XLedger γ2 rs2 ins2 -> xscomps ins1 = xscomps ins2 ->
     settled Σ prog' γ1 -> NoFailed Σ γ1 ->
     RootsMatchX Σ (slab rs1 ins1) (slab rs2 ins2) γ1 γ2.
   Proof.
     intros L1 L2 Es St NF n f1 Hn Pn.
-    destruct (xfinal_slab γ1 rs1 ins1 n f1 L1 St NF Hn Pn) as (_ & Cs).
-    rewrite Es in Cs; unfold xscomps, scomps in Cs.
-    apply map_nth_error_inv in Cs as (c & Cs & Ec).
-    destruct (keepi_surj _ _ _ _ _ Cs) as (i & Lv & Ci & Ei); cbn in Lv.
-    assert (Hi : i < length rs2) by (rewrite (xg_len _ _ _ L2); apply nth_error_Some; intros N; unfold Optional.C' in *; rewrite Ei in N; discriminate N).
-    destruct (nth_error rs2 i) as [n2|] eqn:E2; [|apply nth_error_None in E2; lia].
-    destruct (xg_at _ _ _ L2 i n2 E2) as [[_ D]|(f2 & Hf2 & Pf2 & Cf2 & _)].
-    { apply live_ix_spec in Lv; contradiction. }
-    exists n2, f2; split; [exact Hf2|]; split; [exact Pf2|]; split.
-    - pose proof (keepi_nth (live_ix ins2) rs2 0 i n2 E2 Lv) as En.
-      change (slab rs2 ins2 n2) with (pos (keepi (live_ix ins2) rs2 0) n2).
-      rewrite (pos_nth _ _ n2 (keepi_nodup _ _ _ (xg_nodup _ _ _ L2)) En); exact Ci.
-    - unfold xicomps in Cf2; rewrite (map_nth_error fst _ _ Ei) in Cf2; congruence.
+    destruct (xfinal_slab γ1 rs1 ins1 n f1 L1 St NF Hn Pn) as (_ & Cs); rewrite Es in Cs.
+    destruct (xroot_at γ2 rs2 ins2 _ _ L2 Cs) as (n2 & f2 & Hf2 & Pf2 & Sl & Cf).
+    exists n2, f2; auto.
   Qed.
-
   (** ** Confluence under interleaved orchestration *)
 
   Theorem xdynamic_agree ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
@@ -393,17 +243,17 @@ Section OptDynamic.
   Proof.
     intros R1 R2 Es Q1 Q2 NF1 NF2.
     assert (SL0 : SLInv (@init K Σ CC)) by (split; intros; discriminate).
-    pose proof (xp_init K_eq_dec Σ C_eq_dec xprog Kb) as P0.
+    pose proof (xp_init K_eq_dec Σ C_eq_dec xprog) as P0.
     destruct (xdrun_inv _ _ _ _ _ [] R1 xledger_init P0 SL0) as (L1 & P1 & S1).
     destruct (xdrun_inv _ _ _ _ _ [] R2 xledger_init P0 SL0) as (L2 & P2 & S2).
     cbn [app] in L1, L2.
-    destruct (final_norm K_eq_dec Σ C_eq_dec xprog Kb xrank Rb Hrank Hbnd γ1 P1 S1 Q1 NF1) as (P1' & S1' & St1 & NF1').
-    destruct (final_norm K_eq_dec Σ C_eq_dec xprog Kb xrank Rb Hrank Hbnd γ2 P2 S2 Q2 NF2) as (P2' & S2' & St2 & NF2').
-    pose proof (fresh_norm K_eq_dec Σ C_eq_dec xprog Kb xrank Rb Hrank Hbnd γ1 P1 Q1 NF1) as Fr1.
-    pose proof (fresh_norm K_eq_dec Σ C_eq_dec xprog Kb xrank Rb Hrank Hbnd γ2 P2 Q2 NF2) as Fr2.
+    destruct (final_norm K_eq_dec Σ C_eq_dec xprog xrank Hrank γ1 P1 S1 Q1 NF1) as (P1' & S1' & St1 & NF1').
+    destruct (final_norm K_eq_dec Σ C_eq_dec xprog xrank Hrank γ2 P2 S2 Q2 NF2) as (P2' & S2' & St2 & NF2').
+    pose proof (fresh_norm K_eq_dec Σ C_eq_dec xprog xrank Hrank γ1 P1 Q1 NF1) as Fr1.
+    pose proof (fresh_norm K_eq_dec Σ C_eq_dec xprog xrank Hrank γ2 P2 Q2 NF2) as Fr2.
     pose proof (xledger_rf γ1 _ rs1 ins1 L1 (rf_norm Σ xprog γ1)) as L1'.
     pose proof (xledger_rf γ2 _ rs2 ins2 L2 (rf_norm Σ xprog γ2)) as L2'.
-    apply (final_agreeX K_eq_dec Σ C_eq_dec xprog Kb xrank Rb Hrank Hbnd Hwb HTI HCom); try assumption.
+    apply (final_agreeX K_eq_dec Σ C_eq_dec xprog xrank Hrank Hwb HTI HCom); try assumption.
     - exact (xledger_rootinj _ rs1 ins1 L1' St1 NF1').
     - exact (xledger_rootinj _ rs2 ins2 L2' St2 NF2').
     - exact (xledger_match _ _ rs1 rs2 ins1 ins2 L1' L2' Es St1 NF1').
@@ -427,5 +277,51 @@ Section OptDynamic.
   Proof.
     intros R Rs; apply (xdynamic_agree ins _ γ γs rs rss R Rs).
     unfold xscomps; rewrite scomps_static; reflexivity.
+  Qed.
+
+  (** ** Up to a permutation of the surviving base components *)
+
+  (** Counterpart of [Orchestrator.dynamic_agree_perm]: the surviving base
+      components need only be a permutation of each other; the root labels
+      then correspond through an injection [π]. *)
+  Theorem xdynamic_agree_perm ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
+    XDRun (@init K Σ CC) [] ins1 γ1 rs1 -> XDRun (@init K Σ CC) [] ins2 γ2 rs2 ->
+    Permutation (xscomps ins1) (xscomps ins2) ->
+    xquiet K_eq_dec Σ xprog γ1 -> xquiet K_eq_dec Σ xprog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
+      AgreeL Σ (slab rs1 ins1) (fun n => π (slab rs2 ins2 n)) (norm γ1) (norm γ2).
+  Proof.
+    intros R1 R2 SO Q1 Q2 NF1 NF2.
+    apply Permutation_nth_error_bis in SO as (π & Inj & Bf & Hπ).
+    exists π; split; [exact Inj|].
+    assert (SL0 : SLInv (@init K Σ CC)) by (split; intros; discriminate).
+    pose proof (xp_init K_eq_dec Σ C_eq_dec xprog) as P0.
+    destruct (xdrun_inv _ _ _ _ _ [] R1 xledger_init P0 SL0) as (L1 & P1 & S1).
+    destruct (xdrun_inv _ _ _ _ _ [] R2 xledger_init P0 SL0) as (L2 & P2 & S2).
+    cbn [app] in L1, L2.
+    destruct (final_norm K_eq_dec Σ C_eq_dec xprog xrank Hrank γ1 P1 S1 Q1 NF1) as (P1' & S1' & St1 & NF1').
+    destruct (final_norm K_eq_dec Σ C_eq_dec xprog xrank Hrank γ2 P2 S2 Q2 NF2) as (P2' & S2' & St2 & NF2').
+    pose proof (fresh_norm K_eq_dec Σ C_eq_dec xprog xrank Hrank γ1 P1 Q1 NF1) as Fr1.
+    pose proof (fresh_norm K_eq_dec Σ C_eq_dec xprog xrank Hrank γ2 P2 Q2 NF2) as Fr2.
+    pose proof (xledger_rf γ1 _ rs1 ins1 L1 (rf_norm Σ xprog γ1)) as L1'.
+    pose proof (xledger_rf γ2 _ rs2 ins2 L2 (rf_norm Σ xprog γ2)) as L2'.
+    assert (Sur : bSurjective (length (xscomps ins1)) π)
+      by (apply (bInjective_bSurjective Bf); intros x y _ _ E; exact (Inj x y E)).
+    apply (final_agreeX K_eq_dec Σ C_eq_dec xprog xrank Hrank Hwb HTI HCom); try assumption.
+    - exact (xledger_rootinj _ rs1 ins1 L1' St1 NF1').
+    - intros n n' f f' Hn Pn Hn' Pn' E.
+      exact (xledger_rootinj _ rs2 ins2 L2' St2 NF2' n n' f f' Hn Pn Hn' Pn' (Inj _ _ E)).
+    - intros n1 f1 Hn1 Pn1.
+      destruct (xfinal_slab _ rs1 ins1 n1 f1 L1' St1 NF1' Hn1 Pn1) as (_ & Cs1).
+      assert (Hp : slab rs1 ins1 n1 < length (xscomps ins1)) by (apply nth_error_Some; congruence).
+      destruct (Sur _ Hp) as (q & Hq & Eq).
+      assert (Cs2 : nth_error (xscomps ins2) q = Some (fst (fcomp f1))) by (rewrite Hπ, Eq; exact Cs1).
+      destruct (xroot_at _ rs2 ins2 q _ L2' Cs2) as (n2 & f2 & Hf2 & Pf2 & Sl2 & Cf2).
+      exists n2, f2; split; [exact Hf2|]; split; [exact Pf2|]; split; [rewrite Sl2; exact Eq | exact Cf2].
+    - intros n2 f2 Hn2 Pn2.
+      destruct (xfinal_slab _ rs2 ins2 n2 f2 L2' St2 NF2' Hn2 Pn2) as (_ & Cs2).
+      rewrite Hπ in Cs2.
+      destruct (xroot_at _ rs1 ins1 _ _ L1' Cs2) as (n1 & f1 & Hf1 & Pf1 & Sl1 & Cf1).
+      exists n1, f1; split; [exact Hf1|]; split; [exact Pf1|]; split; [exact Sl1 | exact Cf1].
   Qed.
 End OptDynamic.

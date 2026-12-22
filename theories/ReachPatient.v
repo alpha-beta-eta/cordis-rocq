@@ -24,8 +24,8 @@
     ([reach_L4_exists_spawn]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
-From Cordis Require Import Prelude Service Calculus Preservation Ordering Progress Termination.
-From Cordis Require Confluence Dynamic ReachOnce ReachExists ReachSpawn.
+From Cordis Require Import Prelude Service Calculus Preservation Ordering Progress Termination TermWF.
+From Cordis Require Confluence Dynamic ReachOnce ReachExists Counterexamples.ReachSpawn.
 Import ListNotations.
 
 Section ReachPatient.
@@ -53,14 +53,12 @@ Section ReachPatient.
   Local Notation pid := (pid Σ).
   Local Notation owner := (owner Σ).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
   Hypothesis Hbnd : forall c, rank c <= Rb.
 
-  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
   Local Notation DownStuck := (DownStuck K_eq_dec Σ prog).
 
   Lemma lstep_present γ γ' n ℓ :
@@ -124,11 +122,11 @@ Section ReachPatient.
        exists f', fibers γ' y = Some f' /\ life f' = Inactive Σ None).
 
   Lemma other_eff γ γ' x ℓ fx y :
-    TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
+    TInvW γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
     y <> x -> OtherEff γ γ' fx y.
   Proof.
     intros T Hin Hs Hx Hy; unfold OtherEff.
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & E2 & _).
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & E2 & _).
     destruct (fibers γ y) as [fy|] eqn:Hfy.
     - destruct (E1 y fy Hy Hfy) as [H|[H Hsp]]; [left; exact H|].
       right; left; exists fy; auto.
@@ -143,7 +141,7 @@ Section ReachPatient.
     forall m fm, In (USpawn Σ m) acc -> fibers γ m = Some fm -> exists z, life fm = Inactive Σ z.
 
   Record PInv (γ : State) : Prop := {
-    p_t : TInv γ;
+    p_t : TInvW γ;
     p_act : forall y fy acc w, fibers γ y = Some fy -> life fy = Active Σ acc w ->
       target γ y = Some w;
     p_load : forall y fy P acc w, fibers γ y = Some fy -> life fy = Loading Σ P acc w ->
@@ -169,9 +167,9 @@ Section ReachPatient.
     PInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' ->
     visible γ k = Some p -> visible γ' k = Some p.
   Proof.
-    intros U Hin Hs Hv; pose proof (p_t _ U) as T; pose proof (t_wf _ _ _ _ _ T) as W.
+    intros U Hin Hs Hv; pose proof (p_t _ U) as T; pose proof (tw_wf _ _ _ _ T) as W.
     destruct (lstep_present γ γ' x ℓ Hin Hs) as [fx Hfx].
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hfx)
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hfx)
       as (E1 & _ & _ & _ & E5).
     unfold Calculus.visible in Hv.
     destruct (binds γ k) as [b|] eqn:Hb; [|discriminate].
@@ -228,8 +226,8 @@ Section ReachPatient.
     (forall n, ℓ = LBegin n -> Calm γ) ->
     PInv γ' /\ (forall fx', fibers γ' x = Some fx' -> life fx' <> Inactive Σ None).
   Proof.
-    intros U Hin Hs Hx HC; pose proof (p_t _ U) as T; pose proof (t_wf _ _ _ _ _ T) as W.
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (_ & _ & E3 & _).
+    intros U Hin Hs Hx HC; pose proof (p_t _ U) as T; pose proof (tw_wf _ _ _ _ T) as W.
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (_ & _ & E3 & _).
     pose proof (fun y => other_eff γ γ' x ℓ fx y T Hin Hs Hx) as OE.
     (* the stepper's children are idle *)
     assert (SK : Kids γ (acc_of Σ (life fx))).
@@ -272,7 +270,7 @@ Section ReachPatient.
                     PInv γ' /\ (forall fx', fibers γ' x = Some fx' -> life fx' <> Inactive Σ None)).
     { intros XL; split; [|intros fx' H; exact (proj1 (XL fx' H))].
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ T Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ T Hs).
       - intros y fy acc w Hy Hl; destruct (Nat.eq_dec y x) as [->|Hyx].
         + destruct (XL fy Hy) as (_ & HA & _); destruct (E3 fy Hy) as [Hc Hd].
           exact (TK x fx fy w Hx Hy Hc Hd (HA acc w Hl)).
@@ -358,11 +356,11 @@ Section ReachPatient.
 
   (** ** Where no step but [L-Begin] applies *)
 
-  Lemma stuck_pinv (γ : State) : TInv γ -> DownStuck γ -> PInv γ /\ Calm γ.
+  Lemma stuck_pinv (γ : State) : TInvW γ -> DownStuck γ -> PInv γ /\ Calm γ.
   Proof.
     intros T D.
     pose proof (down_stuck K_eq_dec Σ prog (Confluence.Hwf Σ prog rank Rb Hrank Hbnd) γ
-                  (t_wf _ _ _ _ _ T) (t_inv2 _ _ _ _ _ T) D) as G.
+                  (tw_wf _ _ _ _ T) (tw_inv2 _ _ _ _ T) D) as G.
     split; [split; [exact T| | |]|].
     - intros y fy acc w Hy Hl; pose proof (G y fy Hy) as Gy; rewrite Hl in Gy; exact Gy.
     - intros y fy P acc w Hy Hl; pose proof (G y fy Hy) as Gy; rewrite Hl in Gy; contradiction.
@@ -389,7 +387,7 @@ Section ReachPatient.
   Proof.
     intros U H; revert U; induction H as [γ|γ ℓ γa ls Hs HB H IH]; intros U Hl;
       [cbn; split; [lia|discriminate]|].
-    pose proof (p_t _ U) as T; pose proof (t_wf _ _ _ _ _ T) as W.
+    pose proof (p_t _ U) as T; pose proof (tw_wf _ _ _ _ T) as W.
     destruct (Hl ℓ (or_introl eq_refl)) as [x Hin].
     destruct (lstep_present γ γa x ℓ Hin Hs) as [fx Hfx].
     assert (HC : forall m, ℓ = LBegin m -> Calm γ)
@@ -421,13 +419,13 @@ Section ReachPatient.
   Qed.
 
   (** L4 with spawn: every patient lifecycle run, from any state meeting
-      [TInv], begins each fiber at most once. *)
+      [TInvW], begins each fiber at most once. *)
   Theorem reach_L4_patient γ ls n :
-    TInv γ -> Patient γ ls -> Lifecycle ls -> begins n ls <= 1.
+    TInvW γ -> Patient γ ls -> Lifecycle ls -> begins n ls <= 1.
   Proof.
     intros T H; revert T; induction H as [γ|γ ℓ γa ls Hs HB H IH]; intros T Hl; [cbn; lia|].
     destruct ℓ as [c|m|m|m|m|m|m|m|m|m|m|m i|m];
-      try (cbn [begins]; apply (IH (tinv_step K_eq_dec Σ prog Kb HK γ γa _ T Hs));
+      try (cbn [begins]; apply (IH (tinvw_step K_eq_dec Σ prog γ γa _ T Hs));
            intros ℓ' H'; exact (Hl ℓ' (or_intror H'))).
     destruct (stuck_pinv γ T (HB m eq_refl)) as [U _].
     exact (proj1 (p_count γ (LBegin m :: ls) n U (pt_cons γ (LBegin m) γa ls Hs HB H) Hl)).
@@ -459,20 +457,20 @@ Section ReachPatient.
   Qed.
 
   Theorem patient_exists (γ : State) :
-    TInv γ -> exists ls γ',
+    TInvW γ -> exists ls γ',
       Lifecycle ls /\ Patient γ ls /\ run_labels γ ls = Some γ' /\ quiet K_eq_dec Σ prog γ'.
   Proof.
     intros T.
-    pose proof (termination K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd γ T) as A.
+    pose proof (termination_wf K_eq_dec Σ prog rank Rb Hrank Hbnd γ T) as A.
     revert T; induction A as [γ _ IH]; intros T.
-    pose proof (t_wf _ _ _ _ _ T) as W.
+    pose proof (tw_wf _ _ _ _ T) as W.
     assert (Go : forall n ℓ γ1, In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ1 ->
                  (forall m, ℓ = LBegin m -> DownStuck γ) ->
                  exists ls γ', Lifecycle ls /\ Patient γ ls /\ run_labels γ ls = Some γ' /\
                                quiet K_eq_dec Σ prog γ').
     { intros n ℓ γ1 Hin Hs HB.
       destruct (IH γ1 (conj T (ex_intro _ n (ex_intro _ ℓ (conj Hin Hs))))
-                   (tinv_step K_eq_dec Σ prog Kb HK γ γ1 ℓ T Hs)) as (ls & δ & Hl & Hp & Hr & Hq).
+                   (tinvw_step K_eq_dec Σ prog γ γ1 ℓ T Hs)) as (ls & δ & Hl & Hp & Hr & Hq).
       exists (ℓ :: ls), δ; split; [|split; [|split]].
       - intros ℓ' [<-|H]; [exists n; exact Hin | exact (Hl ℓ' H)].
       - exact (pt_cons γ ℓ γ1 ls Hs HB Hp).
@@ -493,7 +491,7 @@ Section ReachPatient.
 
   (** L4 in existential form, with spawn. *)
   Corollary reach_L4_exists_spawn (γ : State) :
-    TInv γ -> exists ls γ',
+    TInvW γ -> exists ls γ',
       Lifecycle ls /\ run_labels γ ls = Some γ' /\ quiet K_eq_dec Σ prog γ' /\
       forall n, begins n ls <= 1.
   Proof.
@@ -507,26 +505,25 @@ Section ReachPatient.
       Lifecycle ls /\ run_labels γ ls = Some γ' /\ quiet K_eq_dec Σ prog γ' /\
       forall n, begins n ls <= 1.
   Proof.
-    intros H; exact (reach_L4_exists_spawn γ (tinv_reachable K_eq_dec Σ prog Kb HK ls0 γ H)).
+    intros H; exact (reach_L4_exists_spawn γ (tinvw_reachable K_eq_dec Σ prog ls0 γ H)).
   Qed.
 
 End ReachPatient.
 
-(** Neither spawn counterexample of [ReachSpawn.v] is a patient run: in
+(** Neither spawn counterexample of [Counterexamples/ReachSpawn.v] is a patient run: in
     [twice] D begins while A is still loading, in [twice_rank] D begins
     while R can still [L-Leave]. Both follow from [reach_L4_patient], since
     each run begins a fiber twice. *)
 
-Lemma run_tinv_spawn (prog : nat -> @Component nat ReachSpawn.ΣT nat) Kb
-  (HK : forall c, Bounded ReachSpawn.ΣT Kb (body ReachSpawn.ΣT (prog c))) :
+Lemma run_tinv_spawn (prog : nat -> @Component nat ReachSpawn.ΣT nat) :
   forall L (γ γ' : @State nat ReachSpawn.ΣT nat),
-    TInv Nat.eq_dec ReachSpawn.ΣT prog Kb γ ->
+    TInvW Nat.eq_dec ReachSpawn.ΣT prog γ ->
     Calculus.run_labels Nat.eq_dec ReachSpawn.ΣT prog γ L = Some γ' ->
-    TInv Nat.eq_dec ReachSpawn.ΣT prog Kb γ'.
+    TInvW Nat.eq_dec ReachSpawn.ΣT prog γ'.
 Proof.
   induction L as [|ℓ L IH]; intros γ γ' T H; cbn in H; [injection H as <-; exact T|].
   destruct (Calculus.step Nat.eq_dec ReachSpawn.ΣT prog γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
-  exact (IH γ1 γ' (tinv_step Nat.eq_dec ReachSpawn.ΣT prog Kb HK γ γ1 ℓ T Hs) H).
+  exact (IH γ1 γ' (tinvw_step Nat.eq_dec ReachSpawn.ΣT prog γ γ1 ℓ T Hs) H).
 Qed.
 
 Lemma run_getR (γ : @State nat ReachSpawn.ΣT nat) L :
@@ -535,18 +532,18 @@ Lemma run_getR (γ : @State nat ReachSpawn.ΣT nat) L :
   Some (ReachSpawn.get (Calculus.run_labels Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progR γ L)).
 Proof. destruct (Calculus.run_labels _ _ _ γ L); [reflexivity|congruence]. Qed.
 
-Lemma tinv_h0 : TInv Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progR 2 ReachSpawn.h0.
+Lemma tinv_h0 : TInvW Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progR ReachSpawn.h0.
 Proof.
-  apply (run_tinv_spawn ReachSpawn.progR 2 ReachSpawn.hypR_HK
+  apply (run_tinv_spawn ReachSpawn.progR
     [OInsert 0; OInsert 3; LBegin 0; LStep 0; LStep 0; LStep 0; LBegin 3; LStep 3; LStep 3; LBegin 1; LStep 1]
     (@init nat ReachSpawn.ΣT nat));
-    [exact (tinv_init _ _ _ _)|].
+    [exact (tinvw_init _ _ _)|].
   unfold ReachSpawn.h0; apply run_getR; vm_compute; discriminate.
 Qed.
 
-Lemma tinv_h2 : TInv Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progR 2 ReachSpawn.h2.
+Lemma tinv_h2 : TInvW Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progR ReachSpawn.h2.
 Proof.
-  apply (run_tinv_spawn ReachSpawn.progR 2 ReachSpawn.hypR_HK [OInsert 2; ORestart 0] ReachSpawn.h0);
+  apply (run_tinv_spawn ReachSpawn.progR [OInsert 2; ORestart 0] ReachSpawn.h0);
     [exact tinv_h0|].
   unfold ReachSpawn.h2; apply run_getR; vm_compute; discriminate.
 Qed.
@@ -558,11 +555,11 @@ Corollary twice_not_patient :
   ~ Patient Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progS ReachSpawn.g1 ReachSpawn.run1.
 Proof.
   intros P.
-  destruct ReachSpawn.spawn_hyps as (HK & Hr & T0 & _ & _ & Hs & _).
+  destruct ReachSpawn.spawn_hyps as (_ & Hr & T0 & _ & _ & Hs & _).
   destruct ReachSpawn.twice as (Hl & _ & Hb).
-  pose proof (reach_L4_patient Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progS 2 HK
+  pose proof (reach_L4_patient Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progS
                ReachSpawn.rankS 5 Hr rankS_bnd ReachSpawn.g1 ReachSpawn.run1 1
-               (tinv_step _ _ _ _ HK _ _ _ T0 Hs) P Hl) as H.
+               (tinvw_step _ _ _ _ _ _ (tinv_w _ _ _ _ _ T0) Hs) P Hl) as H.
   rewrite Hb in H; lia.
 Qed.
 
@@ -574,7 +571,7 @@ Corollary twice_rank_not_patient :
 Proof.
   intros P.
   destruct ReachSpawn.twice_rank as (_ & _ & Hb & _).
-  pose proof (reach_L4_patient Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progR 2 ReachSpawn.hypR_HK
+  pose proof (reach_L4_patient Nat.eq_dec ReachSpawn.ΣT ReachSpawn.progR
                ReachSpawn.rankR 4 ReachSpawn.hypR_rank rankR_bnd ReachSpawn.h2 ReachSpawn.run2 5
                tinv_h2 P lifecycle_run2) as H.
   rewrite Hb in H; lia.

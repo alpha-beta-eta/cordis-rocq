@@ -26,9 +26,10 @@
       owner undoes nothing and retires no child;
     - [oi_of_optional]: with handlers that do not look at the payload, the
       composition is the optional extension;
-      [oi_of_intersect]: with no optional key, at a state whose fibers
-      chose none, a step is the intersection extension's step over the
-      same component type.
+      [oi_of_intersect]: at a state whose fibers all still see the
+      presence they chose (in particular, with no optional key, a state
+      whose fibers chose none), a step is the intersection extension's
+      step over the same component type.
 
     Liveness and recovery are not re-proved for the composition: they hold
     for each extension alone ([ExtSummary] sections 1 and 3), and neither
@@ -176,8 +177,10 @@ Section OptIntersect.
 
   (** ** Conservativity *)
 
-  (** With no optional key, at a state whose fibers chose none, a step is
-      the intersection extension's step over the same component type. *)
+  (** At a state whose fibers all still see the presence they chose
+      ([Optional.AllFresh]), a step is the intersection extension's step
+      over the same component type; with no optional key, every state
+      whose fibers chose none is such a state ([Optional.plain_allfresh]). *)
   Definition itab (x : C') : @Intersect.IComponent K Σ C' E :=
     let c := progX None x in
     Intersect.mkI Σ (deps Σ c) (provs Σ c) (body Σ c)
@@ -192,13 +195,13 @@ Section OptIntersect.
   Qed.
 
   Theorem oi_of_intersect (γ : State) :
-    (forall c, oopt (oprog c) = []) -> Optional.Plain Σ γ ->
+    Optional.AllFresh K_eq_dec Σ (xtab None) γ ->
     (forall ℓ, oistep γ (OICore ℓ) = Intersect.istep K_eq_dec Σ itab γ (Intersect.ICore (Optional.xlab ℓ))) /\
     (forall n i e, oistep γ (OIReact n i e) = Intersect.istep K_eq_dec Σ itab γ (Intersect.IReact n i e)).
   Proof.
-    intros N Pl; split.
+    intros AF; split.
     - intros ℓ; cbn [oistep Intersect.istep].
-      rewrite (Optional.xstep_conservative K_eq_dec Σ (xtab None) γ ℓ (fun c => N c) Pl).
+      rewrite (Optional.xstep_conservative K_eq_dec Σ (xtab None) γ ℓ AF).
       rewrite (itab_tables None); reflexivity.
     - intros n i e; cbn [oistep Intersect.istep]; rewrite (itab_tables (Some e)); reflexivity.
   Qed.

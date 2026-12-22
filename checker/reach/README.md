@@ -1,6 +1,6 @@
 # reach：L1、L4 与 Fresh 在真实 Cordis 上
 
-`theories/ReachSpawn.v` 的两个反例照原样写成插件，在真实 Cordis 上运行，数 D 的组件体执行了几次（演算里的 `L-Begin`）。`fresh.mjs` 再检查 Fresh（`theories/GlitchFresh.v`）：组件体开始执行与转为 ACTIVE 时，整个上游是不是当前的。
+`theories/Counterexamples/ReachSpawn.v` 的两个反例照原样写成插件，在真实 Cordis 上运行，数 D 的组件体执行了几次（演算里的 `L-Begin`）。`fresh.mjs` 再检查 Fresh（`theories/GlitchFresh.v`）：组件体开始执行与转为 ACTIVE 时，整个上游是不是当前的。
 
 | 脚本 | 对应 | 输入 | 结果 |
 |---|---|---|---|

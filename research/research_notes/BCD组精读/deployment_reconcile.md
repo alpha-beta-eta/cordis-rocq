@@ -92,7 +92,7 @@ grep 没有找到的：任何以 batch、atomic、rollback 命名的定理；"�
 
 **对应。** `Ext/ESR.v` 的 `esr`：最后一个输入之后，生命周期步对任何调度都有限（`NoInfiniteRun`）；任何走到静止的生命周期延续都落定，并且无失败时与幸存者的静态组装按改名一致。`esr_unique` 说期望状态是输入的函数。**分级：已蕴含（具名）。** 差别：
 
-- 我们不需要公平。`termination` 是对所有调度的强正规化，Anvil 需要弱公平是因为它的环境会一直扰动。
+- 我们不需要公平。`termination`（后改为 `TermWF.v` 的 `termination_wf`） 是对所有调度的强正规化，Anvil 需要弱公平是因为它的环境会一直扰动。
 - "期望最终不变"在我们这里是"输入有限"（Orchestrator 的义务 O2）。外层 □ 对应于 `esr` 对任意有限输入前缀成立。
 - "稳定"在我们这里平凡：静止状态没有生命周期规则可用，下一个输入之前什么都不变。Anvil 的稳定性违反来自第二个写者，我们以 `wf_disjoint`（每键一个提供者）静态排除了它，见旧笔记 Q1。
 - `match` 在核心里以无失败为条件；`errors/` 的 `vstatic_assembly` 去掉了这一条，但 `Ext/ESR.v` 没有把两者打包成一条（文件头注释已说明）。
@@ -123,7 +123,7 @@ Kivi 把 Kubernetes 控制器与事件建模为进程，用模型检查穷举交
 - **小规模假设**（§1，第 3 页；§4.2）："if a cluster setup can violate an intent, then it can do so at relatively small scale"，并明说"it does not guarantee zero false negatives; confidence in the no-violation response is empirical"。
 - **建模限制**（附录，第 20 页）："We put one control loop into an atomic step"；振荡只检查少数关键变量上是否出现环，"it is possible the loop we found does not cause permanent oscillation"。
 
-**对应。** 无振荡是 `termination` 与 `summary_live` 的通俗说法，对所有规模、所有调度成立，旧笔记已写。"意外对象生命周期"里与我们相关的一种是"无关对象被意外驱逐"，对应 `reach_L1` 与 `state_frame`（锥外记录与绑定不变）。拓扑与数量两类是集群领域的性质。**分级：振荡、无关生命周期已蕴含；拓扑与数量不适用。** Kivi 把一个控制循环当作原子步，与我们一步一个标签的粒度相同；`TwoPhase.v` 处理了实现不能原子执行一步的情形，Kivi 没有对应的讨论。
+**对应。** 无振荡是 `termination` 与 `summary_live` 的通俗说法，对所有规模、所有调度成立，旧笔记已写。"意外对象生命周期"里与我们相关的一种是"无关对象被意外驱逐"，对应 `reach_L1` 与 `state_frame`（后拆为 `owner_frame`、`free_frame`；锥外记录与绑定不变）。拓扑与数量两类是集群领域的性质。**分级：振荡、无关生命周期已蕴含；拓扑与数量不适用。** Kivi 把一个控制循环当作原子步，与我们一步一个标签的粒度相同；`TwoPhase.v` 处理了实现不能原子执行一步的情形，Kivi 没有对应的讨论。
 
 ### 1.5 Boyer、Gruber、Pous（C16，ICSE 2013）
 

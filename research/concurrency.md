@@ -116,7 +116,7 @@
 | `mask` 区间内延迟异步异常 | 落地的若干 `L-Step` | 形似 | `mask` 可无限期延迟;演算中落地有界(`Bounded Kb`,`Termination.mu` 中 `2·Kb + 1 + …` 一项) |
 | `bracket`:获取与登记释放之间不插入异步异常 | `L-Step` 一步内写回 `s'` 并压入 `UOp pid g` | 精确 | 演算把"操作与它的逆同时登记"做成规则的原子性;`Recovery.recovery_exact` 依赖它 |
 | 清理不可被取消(`bracket` 释放在屏蔽下、Trio shield、Eio `on_release`) | `Unloading` 没有出口规则回到 Loading/Active;`O-Restart` 只作用于 Loading/Active | 精确 | 而且逆是全函数(DESIGN 差异 f),不会像 Haskell 的释放那样再抛异常 |
-| `uninterruptibleMask` 可能导致不可杀的线程 | 卸载中的等待(`held`、`USpawn`) | 近似 | 演算中等待必然结束:`Progress.progress`、`Termination.termination`;Haskell 无此保证 |
+| `uninterruptibleMask` 可能导致不可杀的线程 | 卸载中的等待(`held`、`USpawn`) | 近似 | 演算中等待必然结束:`Progress.progress`、`TermWF.termination_wf`;Haskell 无此保证 |
 | λæ 的中断与中断处理器 | target 变化(由 `O-Dispose`、`O-Restart`、提供者离开引起) | 形似 | λæ 的计算可以对中断编程;Cordis 插件看不到 target 变化,反应由运行时规则固定 |
 | OTP `one_for_one` + `temporary` | `Fail` 停在 `Inactive (Some ξ)`,不自动重试 | 精确 | |
 | OTP `one_for_one` + `permanent`/`transient` | 外部发 `O-Reset n`(或 `O-Restart n`) | 近似 | 重启由编排者决定,演算本身不重试;对应 DESIGN 差异 i |
@@ -142,7 +142,7 @@
    这是一个按依赖关系计算的 rest_for_one,而且有合流定理保证终态与调度无关(`Dynamic.dynamic_agree`)。
 3. **恢复精确性。** 结构化并发只保证"子任务结束了",不说它留下的状态。Cordis 证明了 fiber 卸载完毕后存储 ≃ 略去它全部操作的影子存储
    (`Recovery.recovery_exact`,运行期效应为 `Runtime.effect_exact`)。
-4. **取消必然完成。** 卸载中的等待有终止证明(`Termination.termination`),这依赖程序有界与秩有界。
+4. **取消必然完成。** 卸载中的等待有终止证明(原为 `Termination.termination`,依赖程序有界与秩有界;第四轮审查后只依赖秩有界,`TermWF.termination_wf`,前者已删去)。
    结构化并发的运行时不保证子任务响应取消。
 
 **结构化并发有而演算没有的。**

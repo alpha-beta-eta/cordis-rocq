@@ -192,26 +192,11 @@ Section Stores.
   Lemma forall2_refl l : Forall GoodItem l -> Forall2 ItemRel l l.
   Proof. induction 1; constructor; [apply itemrel_refl|]; assumption. Qed.
 
-  Lemma forall2_good_l l1 l2 : Forall2 ItemRel l1 l2 -> Forall GoodItem l1.
-  Proof.
-    induction 1 as [|x y l1 l2 Hxy _ IH]; [constructor|]; constructor; [|exact IH].
-    destruct x as [[a t] g], y as [[b u] h]; cbn in Hxy |- *; tauto.
-  Qed.
-
-  Lemma forall2_good_r l1 l2 : Forall2 ItemRel l1 l2 -> Forall GoodItem l2.
-  Proof.
-    induction 1 as [|x y l1 l2 Hxy _ IH]; [constructor|]; constructor; [|exact IH].
-    destruct x as [[a t] g], y as [[b u] h]; cbn in Hxy |- *; tauto.
-  Qed.
-
   Lemma seqc_trans c1 c2 c3 : seqc c1 c2 -> seqc c2 c3 -> seqc c1 c3.
   Proof.
     intros [E1 F1] [E2 F2]; split; [transitivity (fst c2); assumption|].
     intros i; exact (forall2_trans _ _ _ (F1 i) (F2 i)).
   Qed.
-
-  Lemma seqc_good c d : seqc c d -> SGood c /\ SGood d.
-  Proof. intros [_ F]; split; intros i; [exact (forall2_good_l _ _ (F i)) | exact (forall2_good_r _ _ (F i))]. Qed.
 
   Lemma seqc_refl c : SGood c -> seqc c c.
   Proof. intros G; split; [reflexivity|]; intros i; exact (forall2_refl _ (G i)). Qed.
@@ -291,9 +276,6 @@ Section Stores.
 
   Lemma supd_same st i l : supd st i l i = l.
   Proof. unfold supd; rewrite Nat.eqb_refl; reflexivity. Qed.
-
-  Lemma supd_comm st i j l m : i <> j -> forall k, supd (supd st i l) j m k = supd (supd st j m) i l k.
-  Proof. intros H k; unfold supd; destruct (Nat.eqb_spec k j), (Nat.eqb_spec k i); subst; congruence. Qed.
 
   (** The Square Property is [RevertIndep]: its first half for a foreign
       forward step, its second half for a foreign backward step. *)

@@ -23,7 +23,7 @@ Cordis 是一个用 TypeScript 写的插件框架，Koishi 等项目建在它上
 ```ts
 export function apply(ctx: Context) {
   ctx.effect(() => {
-    const timer = setInterval(() => ctx.logger.info('tick'), 1000)
+    const timer = setInterval(() => console.log('tick'), 1000)
     return () => clearInterval(timer)
   })
 }
@@ -40,6 +40,8 @@ dispose()
 ```
 
 `ctx.on` 在内部就是一个 `ctx.effect`：把一个新的监听记录放进列表，返回"把这条记录从列表里删掉"。一个效应可以提前单独撤销，也可以等插件卸载时统一撤销，用的是同一个逆。
+
+（2026-12-20 起，`Context` 上的 `ctx.on`、`ctx.emit` 等事件方法标为弃用（#478），仍然能用；新的写法是由提供事件的服务用 `EventEmitter` 定义自己的事件，插件写成 `ctx.bot.on('message', ...)` 这样。监听照样登记在调用它的插件身上，返回的同样是撤销函数。本系列沿用 `ctx.on` 的写法。）
 
 ## 逆和效应一起诞生
 

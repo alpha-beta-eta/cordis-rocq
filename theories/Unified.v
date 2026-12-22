@@ -15,14 +15,21 @@
     - none: [Safety], [GlitchP] (P2c, P2-tvc, P2s at transaction grain),
       [SubstP] (P1, P4 migration), [IsolationP] (C-loc, whose premises,
       rank and complete provision on the set only, are inside the clause);
-    - [Ranked Kb rank], bounded bodies and a rank: [ReachP] (L1), [OnceP]
-      (L4), [FreshP] (Fresh);
-    - [Obligations Kb rank Rb]: [Liveness];
-    - [RankB rank Rb], a rank with a bound: [CleanP];
-    - [RecTier G], the recovery tier [Revertible G] and [Covers G]:
-      [RecoveryP];
-    - [ConfTier G Kb rank Rb], the confluence tier [ConfHyps Σ G],
-      [Covers G], [Obligations] and [TotalProv]: [ConfluenceP].
+    - [Ranked rank], a rank (no bound on it, no bound on the bodies):
+      [ReachP] (L1), [OnceP] (L4), [FreshP] (Fresh);
+    - [Obligations rank Rb], a rank with a bound (no bound on the
+      bodies, TermWF.v): [Terminates];
+    - [WfAbove], [Above] well-founded (a rank with a bound gives it,
+      [rankb_wf]): [SettledP], [CleanP];
+    - [RecTier G], the recovery tier [RevertibleU Σ prog G] and
+      [Covers G]: [RecoveryP];
+    - [ConfTier G rank], the confluence tier [ConfHypsU Σ prog G],
+      [Covers G] and a rank ([RankInc]): [ConfluenceP]. No [TotalProv]:
+      confluence under the service tier does not need it (StateConf.v,
+      SpawnConf.v).
+      Neither bounded bodies nor a bound on the rank. Both tiers ask
+      well-behavedness (and, for confluence, uniform inverses and token
+      irrelevance) only of operations some component body performs.
     The two tiers do not imply each other ([Services/Tiers.v]), and the
     relations of [RecTier] and [ConfTier] are chosen apart: a service
     that meets one tier only (a variable store meets recovery) still gets
@@ -30,8 +37,9 @@
 
     The clauses:
     1. [Safety]: reachable states are well formed;
-    2. [Liveness]: lifecycle steps from a reachable state terminate, and
-       a quiet one is settled;
+    2. [Terminates]: lifecycle steps from a reachable state terminate;
+       [SettledP]: a quiet reachable state is settled ([Liveness] is the
+       two together);
     3. [RecoveryP]: an uninstalled fiber leaves the store as if its
        operations had never run;
     4. [ConfluenceP]: quiet, unfailed ends of runs with the same inputs
@@ -62,7 +70,8 @@
     P3 and P4's reload fix the service or the shape of the component
     names, so they are instances, stated after the section:
     [unified_events] for the event bus, [unified_reload] for components
-    paired with their data ([ConfTier] only).
+    paired with their data (the confluence tier [ConfTier] of that
+    table).
 
     The patient versions of L4 and Fresh, and the local forms of
     recovery and liveness ([RecoveryLoc.v], [LiveLoc.v]), have premises
@@ -70,7 +79,7 @@
     fairness condition, an invariant on a set); they stay in their
     files. *)
 
-From Stdlib Require Import List PeanoNat Lia.
+From Stdlib Require Import List PeanoNat Lia Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence SpawnConf Dynamic Compose Summary.
 From Cordis Require Reach ReachOnce ReachSafe ClosureLoc Glitch GlitchTVC GlitchSerial
@@ -90,49 +99,53 @@ Section Unified.
 
   (** ** The premises
 
-      Each clause asks only what its proof uses. [Ranked]: every body is
-      bounded and providers rank below their dependents (the first two
-      parts of [Obligations]). [RecTier G]: the recovery tier of the
+      Each clause asks only what its proof uses. [Ranked]: providers rank
+      below their dependents (the first part of [Obligations]); bodies
+      need not be bounded. [RecTier G]: the recovery tier of the
       service and the table's [Covers G]. [ConfTier G]: the confluence
-      tier of the service, [Covers G], all of [Obligations] and
-      [TotalProv]. The two tiers may use different relations: they do
-      not imply each other ([Services/Tiers.v]). *)
-  Definition Ranked (Kb : nat) (rank : C -> nat) : Prop :=
-    (forall c, Bounded Σ Kb (body Σ (prog c))) /\
-    (forall c c', Above Σ prog c c' -> rank c < rank c').
+      tier of the service, [Covers G] and a rank ([RankInc], the first part
+      of [Obligations]). The two tiers may use different
+      relations: they do not imply each other ([Services/Tiers.v]). *)
+  Definition Ranked (rank : C -> nat) : Prop :=
+    forall c c', Above Σ prog c c' -> rank c < rank c'.
 
   Record RecTier (G : Op Σ -> Op Σ -> Prop) : Prop := {
-    rt_rev : Revertible Σ G;
+    rt_rev : RevertibleU Σ prog G;
     rt_covers : Covers Σ prog G }.
 
-  Record ConfTier (G : Op Σ -> Op Σ -> Prop) (Kb : nat) (rank : C -> nat) (Rb : nat) : Prop := {
-    cf_conf : ConfHyps Σ G;
+  Record ConfTier (G : Op Σ -> Op Σ -> Prop) (rank : C -> nat) : Prop := {
+    cf_conf : ConfHypsU Σ prog G;
     cf_covers : Covers Σ prog G;
-    cf_obl : Obligations Σ prog Kb rank Rb;
-    cf_total : TotalProv Σ prog }.
+    cf_rank : RankInc Σ prog rank }.
 
-  Lemma obligations_ranked Kb rank Rb : Obligations Σ prog Kb rank Rb -> Ranked Kb rank.
-  Proof. intros (HK & Hr & _); exact (conj HK Hr). Qed.
+  Lemma obligations_ranked rank Rb : Obligations Σ prog rank Rb -> Ranked rank.
+  Proof. intros (Hr & _); exact Hr. Qed.
 
   (** The earlier single premise: both tiers under one relation. It is
       the conjunction of [RecTier G] and [ConfTier G] for the same [G],
       so it holds for no table over a service that meets one tier only. *)
-  Record Contract (G : Op Σ -> Op Σ -> Prop) (Kb : nat) (rank : C -> nat) (Rb : nat) : Prop := {
+  Record Contract (G : Op Σ -> Op Σ -> Prop) (rank : C -> nat) (Rb : nat) : Prop := {
     ct_rev : Revertible Σ G;
     ct_conf : ConfHyps Σ G;
     ct_covers : Covers Σ prog G;
-    ct_obl : Obligations Σ prog Kb rank Rb;
+    ct_obl : Obligations Σ prog rank Rb;
     ct_total : TotalProv Σ prog }.
 
-  Lemma contract_rec G Kb rank Rb : Contract G Kb rank Rb -> RecTier G.
-  Proof. intros []; split; assumption. Qed.
+  Lemma contract_rec G rank Rb : Contract G rank Rb -> RecTier G.
+  Proof. intros [Hr _ Hg _ _]; split; [exact (revertible_u Σ prog G Hr) | exact Hg]. Qed.
 
-  Lemma contract_conf G Kb rank Rb : Contract G Kb rank Rb -> ConfTier G Kb rank Rb.
-  Proof. intros []; split; assumption. Qed.
+  Lemma contract_conf G rank Rb : Contract G rank Rb -> ConfTier G rank.
+  Proof. intros [_ Hc Hg Ho _]; split; [exact (confhyps_u Σ prog G Hc) | exact Hg | exact (obligations_rank Σ prog _ _ Ho)]. Qed.
 
   (** ** The clauses *)
   Definition Safety : Prop :=
     forall γ : State, Reachable γ -> WF K_eq_dec Σ prog γ.
+
+  Definition Terminates : Prop :=
+    forall γ : State, Reachable γ -> NoInfiniteRun K_eq_dec Σ prog γ.
+
+  Definition SettledP : Prop :=
+    forall γ : State, Reachable γ -> quiet γ -> settled Σ prog γ.
 
   Definition Liveness : Prop :=
     forall γ : State, Reachable γ ->
@@ -170,6 +183,15 @@ Section Unified.
   (** A rank with a bound, the last two parts of [Obligations]. *)
   Definition RankB (rank : C -> nat) (Rb : nat) : Prop :=
     (forall c c', Above Σ prog c c' -> rank c < rank c') /\ (forall c, rank c <= Rb).
+
+  (** [Above] well-founded: all that quiet-is-settled and [CleanP] use. *)
+  Definition WfAbove : Prop := well_founded (fun c' c => Above Σ prog c c').
+
+  Lemma rankb_wf rank Rb : RankB rank Rb -> WfAbove.
+  Proof.
+    intros [Hr Hb]; apply (well_founded_lt_compat C (fun c => Rb - rank c)).
+    intros c' c HA; pose proof (Hr c c' HA); pose proof (Hb c'); lia.
+  Qed.
 
   (** One input at a reachable settled state ([γ0], label [ℓ0] acting on
       fiber [n0]), the state [γ1] right after it. *)
@@ -298,8 +320,17 @@ Section Unified.
         exact (Migrate.migrate_midrun K_eq_dec Σ μ ν μo νo μa Hν Hνo HμA ik prog prog').
   Qed.
 
-  Lemma unified_liveness Kb rank Rb : Obligations Σ prog Kb rank Rb -> Liveness.
-  Proof. intros Ho γ R; exact (summary_live K_eq_dec Σ prog Kb rank Rb γ Ho R). Qed.
+  Lemma unified_terminates rank Rb : Obligations Σ prog rank Rb -> Terminates.
+  Proof. intros Ho γ R; exact (proj1 (summary_live K_eq_dec Σ prog rank Rb γ Ho R)). Qed.
+
+  Lemma unified_settled : WfAbove -> SettledP.
+  Proof. intros Hwf γ R Q; exact (summary_settled K_eq_dec Σ prog γ Hwf R Q). Qed.
+
+  Lemma unified_liveness rank Rb : Obligations Σ prog rank Rb -> Liveness.
+  Proof.
+    intros Ho γ R; split; [exact (unified_terminates rank Rb Ho γ R)|].
+    exact (unified_settled (obligations_wf Σ prog rank Rb Ho) γ R).
+  Qed.
 
   Lemma unified_recovery G : RecTier G -> RecoveryP.
   Proof.
@@ -307,20 +338,15 @@ Section Unified.
     exact (summary_recovery K_eq_dec Σ prog G n ls γ σ Hr Hg).
   Qed.
 
-  Lemma unified_confluence G Kb rank Rb : ConfTier G Kb rank Rb -> ConfluenceP.
+  Lemma unified_confluence G rank : ConfTier G rank -> ConfluenceP.
   Proof.
-    intros [Hc Hg Ho Ht]; split.
-    - intros ins γ1 γ2 rs1 rs2; exact (summary_confluence K_eq_dec Σ prog G Kb rank Rb ins γ1 γ2 rs1 rs2 Hc Hg Ho Ht).
-    - intros ins γ γs rs rss; exact (summary_static K_eq_dec Σ prog G Kb rank Rb ins γ γs rs rss Hc Hg Ho Ht).
+    intros [Hc Hg Hr]; split.
+    - intros ins γ1 γ2 rs1 rs2; exact (summary_confluence K_eq_dec Σ prog G rank ins γ1 γ2 rs1 rs2 Hc Hg Hr).
+    - intros ins γ γs rs rss; exact (summary_static K_eq_dec Σ prog G rank ins γ γs rs rss Hc Hg Hr).
   Qed.
 
-  Lemma unified_clean rank Rb : RankB rank Rb -> CleanP.
-  Proof.
-    intros [Hr Hb] ins γ rs; exact (summary_clean0 K_eq_dec Σ prog rank Rb ins γ rs Hr Hb).
-  Qed.
-
-  Lemma obligations_rankb Kb rank Rb : Obligations Σ prog Kb rank Rb -> RankB rank Rb.
-  Proof. intros (_ & Hr & Hb); exact (conj Hr Hb). Qed.
+  Lemma unified_clean : WfAbove -> CleanP.
+  Proof. intros Hwf ins γ rs; exact (summary_clean0 K_eq_dec Σ prog ins γ rs Hwf). Qed.
 
   Lemma isolation_global rank :
     (forall c c', Above Σ prog c c' -> rank c < rank c') -> TotalProv Σ prog -> IsolationG.
@@ -332,27 +358,26 @@ Section Unified.
   Qed.
 
   Section RankedProofs.
-    Variables (Kb : nat) (rank : C -> nat).
-    Hypothesis HR : Ranked Kb rank.
-    Let HK : forall c, Bounded Σ Kb (body Σ (prog c)) := proj1 HR.
-    Let Hrank : forall c c', Above Σ prog c c' -> rank c < rank c' := proj2 HR.
+    Variable rank : C -> nat.
+    Hypothesis HR : Ranked rank.
+    Let Hrank : forall c c', Above Σ prog c c' -> rank c < rank c' := HR.
 
-    Lemma one_tinv γ0 ℓ0 n0 γ1 : OneInput γ0 ℓ0 n0 γ1 -> TInv K_eq_dec Σ prog Kb γ0.
-    Proof. intros ([ls R] & _); exact (tinv_reachable K_eq_dec Σ prog Kb HK ls γ0 R). Qed.
+    Lemma one_tinv γ0 ℓ0 n0 γ1 : OneInput γ0 ℓ0 n0 γ1 -> TInvW K_eq_dec Σ prog γ0.
+    Proof. intros ([ls R] & _); exact (tinvw_reachable K_eq_dec Σ prog ls γ0 R). Qed.
 
     Lemma unified_reach : ReachP.
     Proof.
       intros γ0 ℓ0 n0 γ1 γ n I L Z; pose proof (one_tinv _ _ _ _ I) as T.
       destruct I as (_ & S & In0 & Hs).
-      exact (Reach.reach_L1 K_eq_dec Σ prog Kb HK rank Hrank γ0 ℓ0 n0 γ1 γ n T S In0 Hs L Z).
+      exact (Reach.reach_L1 K_eq_dec Σ prog γ0 ℓ0 n0 γ1 γ n T (or_introl (Reach.irr_of_rank Σ prog rank Hrank)) S In0 Hs L Z).
     Qed.
 
     Lemma unified_once : OnceP.
     Proof.
       intros γ0 ℓ0 n0 γ1 ls γ n I Lc O Hr; pose proof (one_tinv _ _ _ _ I) as T.
       destruct I as (_ & S & In0 & Hs); destruct O as [NS|Sf].
-      - exact (ReachOnce.reach_L4 K_eq_dec Σ prog Kb HK rank Hrank NS γ0 ℓ0 n0 γ1 ls γ n T S In0 Hs Lc Hr).
-      - exact (ReachSafe.reach_L4_safe K_eq_dec Σ prog Kb HK rank Hrank γ0 ℓ0 n0 γ1 ls γ n T S In0 Hs Lc Sf Hr).
+      - exact (ReachOnce.reach_L4 K_eq_dec Σ prog rank Hrank NS γ0 ℓ0 n0 γ1 ls γ n T S In0 Hs Lc Hr).
+      - exact (ReachSafe.reach_L4_safe K_eq_dec Σ prog rank Hrank γ0 ℓ0 n0 γ1 ls γ n T S In0 Hs Lc Sf Hr).
     Qed.
 
     Lemma unified_fresh : FreshP.
@@ -360,12 +385,12 @@ Section Unified.
       split.
       - intros γ0 ℓ0 n0 γ1 ls γ γ' x I Lc O Hr Hb; pose proof (one_tinv _ _ _ _ I) as T.
         destruct I as (_ & S & In0 & Hs); destruct O as [NS|Sf].
-        + exact (GlitchFresh.fresh_begin K_eq_dec Σ prog Kb HK rank Hrank NS γ0 ℓ0 n0 γ1 ls γ γ' x T S In0 Hs Lc Hr Hb).
-        + exact (GlitchSafe.fresh_begin_safe K_eq_dec Σ prog Kb HK rank Hrank γ0 ℓ0 n0 γ1 ls γ γ' x T S In0 Hs Lc Sf Hr Hb).
+        + exact (GlitchSafe.fresh_begin K_eq_dec Σ prog rank Hrank NS γ0 ℓ0 n0 γ1 ls γ γ' x T S In0 Hs Lc Hr Hb).
+        + exact (GlitchSafe.fresh_begin_safe K_eq_dec Σ prog rank Hrank γ0 ℓ0 n0 γ1 ls γ γ' x T S In0 Hs Lc Sf Hr Hb).
       - intros γ0 ℓ0 n0 γ1 ls γ γ' x f acc w I Lc O Hr Hf Hl Hst; pose proof (one_tinv _ _ _ _ I) as T.
         destruct I as (_ & S & In0 & Hs); destruct O as [NS|Sf].
-        + exact (GlitchFresh.fresh_done K_eq_dec Σ prog Kb HK rank Hrank NS γ0 ℓ0 n0 γ1 ls γ γ' x f acc w T S In0 Hs Lc Hr Hf Hl Hst).
-        + exact (GlitchSafe.fresh_done_safe K_eq_dec Σ prog Kb HK rank Hrank γ0 ℓ0 n0 γ1 ls γ γ' x f acc w T S In0 Hs Lc Sf Hr Hf Hl Hst).
+        + exact (GlitchSafe.fresh_done K_eq_dec Σ prog rank Hrank NS γ0 ℓ0 n0 γ1 ls γ γ' x f acc w T S In0 Hs Lc Hr Hf Hl Hst).
+        + exact (GlitchSafe.fresh_done_safe K_eq_dec Σ prog rank Hrank γ0 ℓ0 n0 γ1 ls γ γ' x f acc w T S In0 Hs Lc Sf Hr Hf Hl Hst).
     Qed.
   End RankedProofs.
 
@@ -373,36 +398,39 @@ Section Unified.
   Theorem unified_clauses :
     (* no premise *)
     Safety /\ GlitchP /\ SubstP /\ IsolationP /\
-    (* bounded bodies and a rank *)
-    (forall Kb rank, Ranked Kb rank -> ReachP /\ OnceP /\ FreshP) /\
-    (forall Kb rank Rb, Obligations Σ prog Kb rank Rb -> Liveness) /\
+    (* a rank *)
+    (forall rank, Ranked rank -> ReachP /\ OnceP /\ FreshP) /\
     (* a rank with a bound *)
-    (forall rank Rb, RankB rank Rb -> CleanP) /\
+    (forall rank Rb, Obligations Σ prog rank Rb -> Terminates) /\
+    (* [Above] well-founded *)
+    (WfAbove -> SettledP /\ CleanP) /\
     (* the recovery tier *)
     (forall G, RecTier G -> RecoveryP) /\
     (* the confluence tier *)
-    (forall G Kb rank Rb, ConfTier G Kb rank Rb -> ConfluenceP).
+    (forall G rank, ConfTier G rank -> ConfluenceP).
   Proof.
     refine (conj unified_safety (conj unified_glitch (conj unified_subst (conj unified_isolation
-              (conj _ (conj unified_liveness (conj unified_clean (conj unified_recovery unified_confluence)))))))).
-    intros Kb rank HR; exact (conj (unified_reach Kb rank HR) (conj (unified_once Kb rank HR) (unified_fresh Kb rank HR))).
+              (conj _ (conj unified_terminates (conj (fun H => conj (unified_settled H) (unified_clean H))
+              (conj unified_recovery unified_confluence)))))))).
+    intros rank HR; exact (conj (unified_reach rank HR) (conj (unified_once rank HR) (unified_fresh rank HR))).
   Qed.
 
   (** With both tiers under one relation, as before. *)
-  Corollary unified G Kb rank Rb :
-    Contract G Kb rank Rb ->
+  Corollary unified G rank Rb :
+    Contract G rank Rb ->
     Safety /\ Liveness /\ RecoveryP /\ ConfluenceP /\ CleanP /\
     ReachP /\ OnceP /\ IsolationG /\ GlitchP /\ FreshP /\ SubstP.
   Proof.
     intros H.
-    pose proof (contract_conf _ _ _ _ H) as Hc.
-    pose proof (obligations_ranked _ _ _ (cf_obl _ _ _ _ Hc)) as HR.
-    refine (conj unified_safety (conj (unified_liveness _ _ _ (cf_obl _ _ _ _ Hc))
-              (conj (unified_recovery _ (contract_rec _ _ _ _ H)) (conj (unified_confluence _ _ _ _ Hc)
-              (conj (unified_clean _ _ (obligations_rankb _ _ _ (cf_obl _ _ _ _ Hc)))
-              (conj (unified_reach _ _ HR) (conj (unified_once _ _ HR)
-              (conj (isolation_global rank (proj2 HR) (cf_total _ _ _ _ Hc))
-              (conj unified_glitch (conj (unified_fresh _ _ HR) unified_subst)))))))))).
+    pose proof (contract_conf _ _ _ H) as Hc.
+    pose proof (obligations_ranked _ _ (ct_obl _ _ _ H)) as HR.
+    pose proof (ct_obl _ _ _ H) as Ho.
+    refine (conj unified_safety (conj (unified_liveness _ _ Ho)
+              (conj (unified_recovery _ (contract_rec _ _ _ H)) (conj (unified_confluence _ _ Hc)
+              (conj (unified_clean (obligations_wf Σ prog _ _ Ho))
+              (conj (unified_reach _ HR) (conj (unified_once _ HR)
+              (conj (isolation_global rank HR (ct_total _ _ _ H))
+              (conj unified_glitch (conj (unified_fresh _ HR) unified_subst)))))))))).
   Qed.
 End Unified.
 
@@ -467,15 +495,15 @@ Section UnifiedReload.
         AgreeL Σ (slab rs (Reload.compile ok ins))
           (fun n => π (slab rss (map IIns (Reload.survivors ok ins)) n)) γ γs.
 
-  Theorem unified_reload G Kb rank Rb :
-    ConfTier Σ prog G Kb rank Rb -> ReloadP.
+  Theorem unified_reload G rank :
+    ConfTier Σ prog G rank -> ReloadP.
   Proof.
-    intros [Hc HG (HK & Hrank & Hbnd) Ht].
-    exact (Reload.upgrade_static K_eq_dec Σ prog ok Kb HK rank Rb Hrank Hbnd Ht
-             (ch_wb _ _ Hc) (ch_ui _ _ Hc) (ch_ti _ _ Hc)
+    intros [Hc HG Hrank].
+    exact (Reload.upgrade_static K_eq_dec Σ prog ok rank Hrank
+             (cu_wb Hc) (cu_ui Hc) (cu_ti Hc)
              (fun k a b ta tb g Cab Hne Hy x Hx =>
-                ch_ri _ _ Hc a b ta tb g (HG k a b Cab) Hne Hy x
+                cu_ri Hc a b ta tb g (HG k a b Cab) Hne Hy x
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))
-             (fun k a b ta tb Cab Hne => ch_com _ _ Hc a b ta tb (HG k a b Cab) Hne)).
+             (fun k a b ta tb Cab Hne => cu_com Hc a b ta tb (HG k a b Cab) Hne)).
   Qed.
 End UnifiedReload.

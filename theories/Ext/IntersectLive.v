@@ -10,10 +10,12 @@
     invariant [ISpawnProv] (a child is spawned by its parent's program or
     is an instance of one of its handler families) carries over from step
     to step. The rank must rise along provision, spawn, and every handler
-    instance ([IAbove]). *)
+    instance ([IAbove]). Neither termination ([itermination], through
+    [TermWF.termination_wf]) nor no-deadlock ([iquiet_settled]) asks the
+    bodies to be bounded. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Wf_nat.
-From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress Waits Termination.
+From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress Waits Termination TermWF.
 From Cordis Require Import Ext.Intersect.
 Import ListNotations.
 
@@ -40,8 +42,6 @@ Section IntersectLive.
   Definition IAbove (c c' : C) : Prop :=
     (exists k, In k (iprovs Σ (iprog c)) /\ In k (ideps Σ (iprog c'))) \/ ISpawns c c'.
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (ibody Σ (iprog c)).
   Variable rank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', IAbove c c' -> rank c < rank c'.
@@ -114,9 +114,6 @@ Section IntersectLive.
   Lemma prov_untbl (γ0 : State) x (γ : State) : Prov Σ (tbl γ0 x) γ -> Prov Σ progN γ.
   Proof. intros [P T]; split; assumption. Qed.
 
-  Lemma HK_tbl (γ0 : State) x : forall c, Bounded Σ Kb (body Σ (tbl γ0 x c)).
-  Proof. intros c; exact (HK c). Qed.
-
   (** Steps under [progN] or an instantiated table are steps under [tbl]. *)
   Lemma core_tbl (γ0 γ γ' : State) ℓ :
     step K_eq_dec Σ progN γ ℓ = Some γ' -> step K_eq_dec Σ (tbl γ0 None) γ ℓ = Some γ'.
@@ -142,13 +139,44 @@ Section IntersectLive.
     rewrite E'; exact H.
   Qed.
 
-  (** ** The invariant *)
+  (** ** The invariant of no-deadlock: no spawn ownership, and it holds
+      with no bound on the bodies *)
+  Record IW (γ : State) : Prop := {
+    iw_wf : WF K_eq_dec Σ progN γ;
+    iw_prov : Prov Σ progN γ;
+    iw_pid : PidUnique Σ γ;
+    iw_spawn : ISpawnProv γ
+  }.
+
+  Lemma iw_tbl_step (γ γ' : State) x ℓ : IW γ -> step K_eq_dec Σ (tbl γ x) γ ℓ = Some γ' -> IW γ'.
+  Proof.
+    intros [W P U X] H.
+    pose proof (wf_tbl γ x γ W) as Wt.
+    pose proof (prov_tbl γ x γ P) as Pt.
+    pose proof (inv2_tbl γ x W U) as It.
+    pose proof (preservation K_eq_dec Σ (tbl γ x) γ γ' ℓ Wt H) as Wt'.
+    pose proof (prov_step K_eq_dec Σ (tbl γ x) γ γ' ℓ Wt Pt H) as Pt'.
+    destruct (inv2_step K_eq_dec Σ (tbl γ x) γ γ' ℓ Wt Pt It H) as [U' Sp'].
+    split; [exact (wf_untbl γ x γ' Wt') | exact (prov_untbl γ x γ' Pt') | exact U' |].
+    intros q f m fm Hq Hu Hm; exact (spawns_tbl γ x _ _ X (Sp' q f m fm Hq Hu Hm)).
+  Qed.
+
+  Theorem iw_reachable (γ : State) : IReachable K_eq_dec Σ iprog γ -> IW γ.
+  Proof.
+    apply irun_inv.
+    - split; [exact (wf_init K_eq_dec Σ progN) | exact (prov_init Σ progN) | ..]; cbn; intros; discriminate.
+    - intros γ0 γ1 ℓ I; destruct ℓ as [ℓ|n i e]; cbn [Intersect.istep]; intros H.
+      + exact (iw_tbl_step γ0 γ1 None ℓ I (core_tbl γ0 γ0 γ1 ℓ H)).
+      + exact (iw_tbl_step γ0 γ1 (Some e) _ I (react_tbl γ0 γ0 γ1 n i e H)).
+  Qed.
+
+  (** ** The invariant of termination: [IW] and spawn ownership (no load
+      bound: [TermWF.v] does not need one) *)
   Record IInv (γ : State) : Prop := {
     ii_wf : WF K_eq_dec Σ progN γ;
     ii_prov : Prov Σ progN γ;
     ii_pid : PidUnique Σ γ;
     ii_spawn : ISpawnProv γ;
-    ii_lb : LoadBound Σ Kb γ;
     ii_so : SpawnOwn Σ γ
   }.
 
@@ -157,20 +185,20 @@ Section IntersectLive.
     split; [exact (wf_init K_eq_dec Σ progN) | exact (prov_init Σ progN) | ..]; cbn; intros; discriminate.
   Qed.
 
-  Lemma tinv_tbl (γ : State) x : IInv γ -> TInv K_eq_dec Σ (tbl γ x) Kb γ.
+  Lemma tinv_tbl (γ : State) x : IInv γ -> TInvW K_eq_dec Σ (tbl γ x) γ.
   Proof.
-    intros [W P U X LB SO].
-    exact (Build_TInv _ _ _ _ _ (wf_tbl γ x γ W) (prov_tbl γ x γ P) (inv2_tbl γ x W U) LB SO).
+    intros [W P U X SO].
+    exact (Build_TInvW _ _ _ _ (wf_tbl γ x γ W) (prov_tbl γ x γ P) (inv2_tbl γ x W U) SO).
   Qed.
 
   (** A step under [tbl γ x] keeps the invariant. *)
   Lemma iinv_tbl_step (γ γ' : State) x ℓ :
     IInv γ -> step K_eq_dec Σ (tbl γ x) γ ℓ = Some γ' -> IInv γ'.
   Proof.
-    intros I H; pose proof (proj2 (conj I I)) as [_ _ _ X _ _].
-    destruct (tinv_step K_eq_dec Σ (tbl γ x) Kb (HK_tbl γ x) γ γ' ℓ (tinv_tbl γ x I) H)
-      as [W' P' [U' Sp'] LB' SO'].
-    split; [exact (wf_untbl γ x γ' W') | exact (prov_untbl γ x γ' P') | exact U' | | exact LB' | exact SO'].
+    intros I H; pose proof (proj2 (conj I I)) as [_ _ _ X _].
+    destruct (tinvw_step K_eq_dec Σ (tbl γ x) γ γ' ℓ (tinv_tbl γ x I) H)
+      as [W' P' [U' Sp'] SO'].
+    split; [exact (wf_untbl γ x γ' W') | exact (prov_untbl γ x γ' P') | exact U' | | exact SO'].
     intros q f m fm Hq Hu Hm; exact (spawns_tbl γ x _ _ X (Sp' q f m fm Hq Hu Hm)).
   Qed.
 
@@ -191,13 +219,12 @@ Section IntersectLive.
   Lemma acc_transfer (T : C -> @Component K Σ C) :
     (forall γ γ' ℓ, (exists n, In ℓ (@lifecycle_labels C n)) ->
        step K_eq_dec Σ progN γ ℓ = Some γ' -> step K_eq_dec Σ T γ ℓ = Some γ') ->
-    (forall c, Bounded Σ Kb (body Σ (T c))) ->
-    forall γ, Acc (LStepRel K_eq_dec Σ T Kb) γ -> TInv K_eq_dec Σ T Kb γ -> IInv γ -> Acc ILStepRel γ.
+    forall γ, Acc (LStepRelW K_eq_dec Σ T) γ -> TInvW K_eq_dec Σ T γ -> IInv γ -> Acc ILStepRel γ.
   Proof.
-    intros Hst HKT γ A; induction A as [γ _ IH]; intros T0 I0.
+    intros Hst γ A; induction A as [γ _ IH]; intros T0 I0.
     constructor; intros γ1 [_ (n & ℓ & Hin & H)].
     pose proof (Hst γ γ1 ℓ (ex_intro _ n Hin) H) as HT.
-    apply IH; [split; [exact T0 | exists n, ℓ; auto] | exact (tinv_step K_eq_dec Σ T Kb HKT γ γ1 ℓ T0 HT) |].
+    apply IH; [split; [exact T0 | exists n, ℓ; auto] | exact (tinvw_step K_eq_dec Σ T γ γ1 ℓ T0 HT) |].
     exact (iinv_step γ γ1 (ICore ℓ) I0 H).
   Qed.
 
@@ -205,7 +232,7 @@ Section IntersectLive.
   Proof.
     intros I.
     pose proof (tinv_tbl γ None I) as T.
-    pose proof (termination K_eq_dec Σ (tbl γ None) Kb (HK_tbl γ None) rank Rb
+    pose proof (termination_wf K_eq_dec Σ (tbl γ None) rank Rb
                   (fun c c' HA => above_tbl γ None c c' (ii_spawn _ I) HA) Hbnd γ T) as A.
     apply (acc_transfer (tbl γ None)); auto.
     intros γ1 γ1' ℓ _ H; exact (core_tbl γ γ1 γ1' ℓ H).
@@ -237,17 +264,24 @@ Section IntersectLive.
   Proof. intros R; exact (ino_infinite_run γ (iinv_reachable γ R)). Qed.
 
   (** ** No deadlock *)
+
+  (** No bound on the bodies: [IW] suffices, and every reachable state
+      has it ([iquiet_settled_reachable]). *)
   Theorem iquiet_settled (γ : State) :
-    IInv γ -> quiet K_eq_dec Σ progN γ -> settled Σ progN γ.
+    IW γ -> quiet K_eq_dec Σ progN γ -> settled Σ progN γ.
   Proof.
     intros I Q.
     assert (Hwf : well_founded (fun c' c => Above Σ (tbl γ None) c c')).
     { apply (well_founded_lt_compat C (fun c => Rb - rank c)).
-      intros c' c HA; pose proof (above_tbl γ None c c' (ii_spawn _ I) HA); pose proof (Hbnd c'); lia. }
+      intros c' c HA; pose proof (above_tbl γ None c c' (iw_spawn _ I) HA); pose proof (Hbnd c'); lia. }
     assert (Q' : quiet K_eq_dec Σ (tbl γ None) γ).
     { intros n ℓ Hin; pose proof (Q n ℓ Hin) as Qn.
       destruct ℓ; try exact Qn; cbn in Hin; intuition discriminate. }
-    exact (quiet_settled_by_waits K_eq_dec Σ (tbl γ None) Hwf γ (wf_tbl γ None γ (ii_wf _ I))
-             (inv2_tbl γ None (ii_wf _ I) (ii_pid _ I)) Q').
+    exact (quiet_settled_by_waits K_eq_dec Σ (tbl γ None) Hwf γ (wf_tbl γ None γ (iw_wf _ I))
+             (inv2_tbl γ None (iw_wf _ I) (iw_pid _ I)) Q').
   Qed.
+
+  Corollary iquiet_settled_reachable (γ : State) :
+    IReachable K_eq_dec Σ iprog γ -> quiet K_eq_dec Σ progN γ -> settled Σ progN γ.
+  Proof. intros R; exact (iquiet_settled γ (iw_reachable γ R)). Qed.
 End IntersectLive.

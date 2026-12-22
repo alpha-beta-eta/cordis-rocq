@@ -58,8 +58,6 @@ Section OptConfluence.
   Local Notation xprovs c := (xprovs Σ (xprog c)).
 
   (** ** Hypotheses, on base components *)
-  Variable Kb : nat.
-  Hypothesis xHK : forall c T, Bounded Σ Kb (xbody Σ (xprog c) T).
   Variable xrank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', XAbove Σ xprog c c' -> xrank c < xrank c'.
@@ -69,18 +67,11 @@ Section OptConfluence.
   Hypothesis xTotal : forall c T k, In k (xprovs c) -> AllDoneProv Σ k (xbody Σ (xprog c) T).
 
   (** ** The core hypotheses for [prog'] *)
-  Lemma bounded_lift j (P : @Prog K Σ C) : Bounded Σ j P -> Bounded Σ j (lift Σ P).
-  Proof.
-    intros H; induction H; cbn; constructor; auto.
-  Qed.
 
   Lemma adp_lift k (P : @Prog K Σ C) : AllDoneProv Σ k P -> AllDoneProv Σ k (lift Σ P).
   Proof.
     intros H; induction H; cbn; constructor; auto.
   Qed.
-
-  Lemma HK' : forall x, Bounded Σ Kb (body Σ (prog' x)).
-  Proof. intros x; apply bounded_lift, xHK. Qed.
 
   Lemma NoSpawn' : forall x y, ~ SpawnIn Σ y (body Σ (prog' x)).
   Proof.
@@ -105,16 +96,16 @@ Section OptConfluence.
       apply in_map_iff in Hr as (c & <- & Hc); exact Hc.
   Qed.
 
-  Local Notation CInv := (CInv K_eq_dec Σ prog' Kb).
-  Local Notation cinv_step := (cinv_step K_eq_dec Σ prog' Kb HK' NoSpawn' Total').
+  Local Notation CInv := (CInv K_eq_dec Σ prog').
+  Local Notation cinv_step := (cinv_step K_eq_dec Σ prog' NoSpawn' Total').
   Local Notation lstep_static :=
-    (lstep_static K_eq_dec Σ prog' Kb (fun x => xrank (fst x)) Hrank' NoSpawn').
+    (lstep_static K_eq_dec Σ prog' (fun x => xrank (fst x)) Hrank' NoSpawn').
 
   (** ** The two non-core moves keep [CInv] *)
   Lemma cinv_recomp (γ : State) n f :
     CInv γ -> fibers γ n = Some f -> life f = Inactive Σ None -> CInv (recomp γ n f).
   Proof.
-    intros [[W P [U Sp] LB SO] PI NS] Hn Hl.
+    intros [[W P [U Sp] SO] PI NS] Hn Hl.
     assert (Hi : is_installed Σ (life f) = false) by (rewrite Hl; reflexivity).
     assert (Hb : forall m fm, fibers (recomp γ n f) m = Some fm ->
                  (m = n /\ life fm = Inactive Σ None) \/ (m <> n /\ fibers γ m = Some fm)).
@@ -134,9 +125,6 @@ Section OptConfluence.
     - split; [exact U'|].
       intros x fx m fm Hx Hu; destruct (Hacc x fx Hx) as (fx0 & Hx0 & E).
       rewrite E in Hu; destruct (NS x fx0 m Hx0 Hu).
-    - intros m fm P0 acc w Hm Hlm; destruct (Hb m fm Hm) as [[_ E]|[_ Hm0]].
-      + rewrite E in Hlm; discriminate.
-      + exact (LB m fm P0 acc w Hm0 Hlm).
     - intros x fx m fm Hx Hu; destruct (Hacc x fx Hx) as (fx0 & Hx0 & E).
       rewrite E in Hu; destruct (NS x fx0 m Hx0 Hu).
     - intros m fm Hm; destruct (Hb m fm Hm) as [[_ E]|[_ Hm0]].
@@ -205,9 +193,6 @@ Section OptConfluence.
     destruct Hin as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]; cbn; tauto.
   Qed.
 
-  Lemma not_react_lc n ℓ : In ℓ (@lifecycle_labels CC n) -> forall m i, ℓ <> OReact m i.
-  Proof. intros Hin m i E; subst ℓ; cbn in Hin; intuition discriminate. Qed.
-
   Lemma xstep_cinv (γ γ' : State) n ℓ :
     CInv γ -> In ℓ (@lifecycle_labels C n) -> xstep γ ℓ = Some γ' -> CInv γ' /\ XStatic γ γ'.
   Proof.
@@ -238,7 +223,7 @@ Section OptConfluence.
   (** ** Final states *)
   Lemma xinv_of (γ : State) : CInv γ -> XInv K_eq_dec Σ xprog γ.
   Proof.
-    intros [[W P [U _] _ _] _ NS]; split; auto.
+    intros [[W P [U _] _] _ NS]; split; auto.
     intros x fx m fm Hx Hu; destruct (NS x fx m Hx Hu).
   Qed.
 
@@ -248,8 +233,8 @@ Section OptConfluence.
     (forall n f acc w, fibers γ n = Some f -> life f = Active Σ acc w -> fresh γ f = true).
   Proof.
     intros I Q.
-    exact (xquiet_settled K_eq_dec Σ C_eq_dec xprog xrank Rb
-             (fun c c' H => Hrank c c' H) Hbnd γ (xinv_of γ I) Q).
+    exact (xquiet_settled K_eq_dec Σ C_eq_dec xprog
+             (xrank_wf Σ xprog xrank Rb (fun c c' H => Hrank c c' H) Hbnd) γ (xinv_of γ I) Q).
   Qed.
 
   Lemma active_visible (γ : State) m fm k :
@@ -257,7 +242,7 @@ Section OptConfluence.
     exists p, visible Σ γ k = Some p.
   Proof.
     intros I Hm Ha Hk.
-    destruct (active_binds K_eq_dec Σ prog' Kb γ m fm k (cinv_0 _ _ _ _ _ I) Hm Ha Hk) as (b & Hb & Ho).
+    destruct (active_binds K_eq_dec Σ prog' γ m fm k (cinv_0 _ _ _ _ I) Hm Ha Hk) as (b & Hb & Ho).
     exists (pid Σ b); unfold visible; rewrite Hb, Ho, Hm, Ha; reflexivity.
   Qed.
 
@@ -272,7 +257,7 @@ Section OptConfluence.
   Proof.
     intros I Q NF Hn.
     destruct (final_settled γ I Q) as [St _].
-    pose proof (active_iff K_eq_dec Σ prog' Kb γ n f (cinv_0 _ _ _ _ _ I) St NF Hn) as A.
+    pose proof (active_iff K_eq_dec Σ prog' γ n f (cinv_0 _ _ _ _ I) St NF Hn) as A.
     split.
     - intros Ha k Hk; apply (proj1 A Ha k).
       unfold Optional.prog'; cbn [deps]; apply in_or_app; left; exact Hk.
@@ -425,8 +410,8 @@ Section OptConfluence.
       assert (O : forall m, option_map owner (binds γ1 k) = Some m <->
                             option_map owner (binds γ2 k) = Some m).
       { intros m.
-        rewrite (owner_iff K_eq_dec Σ prog' Kb γ1 k m (cinv_0 _ _ _ _ _ C1) St1 NF1),
-                (owner_iff K_eq_dec Σ prog' Kb γ2 k m (cinv_0 _ _ _ _ _ C2) St2 NF2).
+        rewrite (owner_iff K_eq_dec Σ prog' γ1 k m (cinv_0 _ _ _ _ C1) St1 NF1),
+                (owner_iff K_eq_dec Σ prog' γ2 k m (cinv_0 _ _ _ _ C2) St2 NF2).
         split; intros (fm & Hm & Ha & Hp).
         - assert (Hm2 : exists f, fibers γ2 m = Some f) by (apply Dom; eauto).
           destruct Hm2 as [fm2 Hm2]; destruct (Act m fm fm2 Hm Hm2) as [Ec Ea].

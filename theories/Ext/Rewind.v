@@ -62,8 +62,9 @@
       reactions included) from an [SInv] state, [INV] holds: the effect
       state of every binding equals the replay of the operations still
       held, so the undone items leave no trace. Assumes only what
-      [StateInv.sinv_step] assumes ([HK], [Total], [Hwb], [HUI], [HRI]; no
-      rank, no [NoSpawn]); [ext_sinv] is the step lemma.
+      [StateInv.sinv_step] assumes ([Total], [Hwb], [HUI], [HRI]; no
+      bound on the bodies, no rank, no [NoSpawn]); [ext_sinv] is the step
+      lemma.
     - Confluence, a relative form of TLA [Canonical].
       [rewind_confluence]: under the hypotheses of core confluence
       ([Confluence.control_confluence], [StateConf.state_confluence]), an
@@ -73,7 +74,8 @@
       components and activity, the owners of the keys, and the binding
       states up to [≃]. [rewind_confluence_hyps] states it under
       [Compose.ConfHyps]. No counterexample was needed: it holds under
-      the core hypotheses plus the table hypotheses. This is not
+      the core hypotheses plus the table hypotheses; like core confluence
+      it needs a rank but neither a bound on it nor bounded bodies. This is not
       literally TLA's [Canonical], which is a property of each settled
       state checked on all runs with [Insert]/[Dispose]. Here (1) the end
       state is compared with that of another, quiet and failure-free,
@@ -85,15 +87,19 @@
       fiber is rewinding.
 
     - Liveness, existence form (TLA [RQuietSettled]). [rewind_settles]:
-      from any state with [CInv] and [PhI] there is an extended run without
+      from any state with [TInvW] (no load bound) and [PhI] there is
+      an extended run without
       orchestration to a state with every fiber in [PRun] that is [quiet]
       for the core rules. Every fiber not in [PRun] gives up ([es_give] by
       [ORestart], or [LDivert] when disposed), undoes its items (they are
       all operations, so [held] never blocks) and unloads completely; then
       the core [Confluence.exists_quiet] applies. Assumes what that needs
-      ([HK], a rank on the table with a bound [Rb], [NoSpawn], [Total]),
-      besides the table hypotheses. [rewind_settles_run]: the same from
-      every state reached by [ERun false] from a [CInv] start in [PRun].
+      (a rank on the table with a bound [Rb]; no bound on the bodies, no
+      [NoSpawn], no [Total]), besides the table hypotheses. [rewind_settles_run]: the
+      same from every state reached by [ERun b] (with or without
+      orchestration) from a [TInvW] start in [PRun]; [rewind_settles_orch]:
+      from every state an extended run from [init] reaches, reactions
+      included.
     - Bounded deepening. [deeper_progress]: an [es_deeper] step drops at
       least one key the fiber still declares. [deeper_bound]: along a
       stretch of an extended run in which fiber [n] is never in [PRun]
@@ -104,7 +110,11 @@
       the earlier rule allowed is no longer an extended step.
 
     Proof. The new transitions only swap one fiber's record while keeping
-    its items ([Section Swap], [sw_main]); every other step is core. Along
+    its items ([Section Swap], [sw_main]); every other step is core. The
+    invariants of confluence and recovery ([PostW], the [_post_w] lemmas)
+    leave out the load bound, and so does termination ([Ext/RewindTerm.v]
+    runs on [TInvW]); [Post] and [RCInv], with [HK], keep it for
+    [ext_tinv_run]. Along
     a run, [EStatic] keeps the original component of each fiber
     ([orig]) and its presence, which is what [Confluence] needs of a run.
     The core theorems are applied through two refactored forms that take
@@ -112,13 +122,13 @@
     [Confluence.control_confluence_st] and [StateConf.state_confluence_st]
     (the original theorems are now their corollaries; no signature changed).
 
-    Not covered. Fair termination: that every (fair) extended run
-    eventually returns to [AllRun] (TLA [RSettled], [RConverges]) is not
-    proved. The cycle [es_give; es_deeper []] is gone, and one rewind goes
-    deeper only boundedly often, but a run may still rewind the same fiber
-    again after it resumed, and the core steps can make keys change again;
-    a convergence proof would need a fairness assumption and a measure
-    across rewinds. The existence form is stated for runs without
+    Termination (TLA [RSettled], [RConverges]) is in [Ext/RewindTerm.v]:
+    every extended run without orchestration is finite
+    ([rewind_terminates]), and where one cannot go on every fiber is back
+    in [PRun] in a quiet state ([rewind_stuck], [rewind_converges]); no
+    fairness assumption is needed.
+
+    Not covered. Liveness is stated for runs without
     orchestration: reactions spawn children and break [NoSpawnInv], part
     of the [CInv] that core termination needs. Confluence still takes
     [AllRun] as a premise.
@@ -290,12 +300,11 @@ Section Rewind.
     Lemma sw_nochild : SpawnOwn Σ γ -> forall x fx, fibers γ x = Some fx -> ~ In (USpawn Σ n) (acc_of (life fx)).
     Proof. intros SO x fx Hx Hin; pose proof (SO x fx n f Hx Hin Hn) as E; rewrite Hpar in E; discriminate. Qed.
 
-    Lemma sw_tinv : TInv K_eq_dec Σ prog Kb γ ->
+    Lemma sw_tinvw : TInvW K_eq_dec Σ prog γ ->
       (forall P acc w, life f' = Loading Σ P acc w -> Sub Σ P (cbody (fcomp f'))) ->
-      (forall P acc w, life f' = Loading Σ P acc w -> length acc <= Kb /\ Bounded Σ (Kb - length acc) P) ->
-      TInv K_eq_dec Σ prog Kb γ'.
+      TInvW K_eq_dec Σ prog γ'.
     Proof.
-      intros [W Pv J2 LB SO] Hsub Hlb; split.
+      intros [W Pv J2 SO] Hsub; split.
       - exact (sw_wf W).
       - split.
         + intros m fm; rewrite sw_fib; destruct (Nat.eqb_spec m n) as [->|].
@@ -316,15 +325,21 @@ Section Rewind.
           rewrite sw_fib in Hm; destruct (Nat.eqb_spec m n) as [->|].
           { exfalso; exact (sw_nochild SO x fx Hx0 Hin). }
           exact (i2_spawn Σ prog γ J2 x fx m fm Hx0 Hin Hm).
-      - intros m fm P acc w; rewrite sw_fib; destruct (Nat.eqb_spec m n) as [->|].
-        + intros [= <-]; apply Hlb.
-        + apply LB.
       - intros x fx m fm Hx Hin Hm.
         destruct (sw_acc x fx Hx) as (fx0 & Hx0 & Ex & [->|<-]); try rewrite Ex in Hin.
         { rewrite Hn in Hx0; injection Hx0 as <-; exfalso; exact (Hnosp m Hin). }
         rewrite sw_fib in Hm; destruct (Nat.eqb_spec m n) as [->|].
         { exfalso; exact (sw_nochild SO x fx Hx0 Hin). }
         exact (SO x fx m fm Hx0 Hin Hm).
+    Qed.
+
+    Lemma sw_lb : LoadBound Σ Kb γ ->
+      (forall P acc w, life f' = Loading Σ P acc w -> length acc <= Kb /\ Bounded Σ (Kb - length acc) P) ->
+      LoadBound Σ Kb γ'.
+    Proof.
+      intros LB Hlb m fm P acc w; rewrite sw_fib; destruct (Nat.eqb_spec m n) as [->|].
+      + intros [= <-]; apply Hlb.
+      + apply LB.
     Qed.
 
     Lemma sw_ns : NoSpawnInv Σ γ -> NoSpawnInv Σ γ'.
@@ -344,14 +359,13 @@ Section Rewind.
       - destruct (sw_acc_back m fm Hm) as (fm1 & H1 & E); rewrite <- E in I; exists m, fm1, g; auto.
     Qed.
 
-    Lemma sw_sinv : SInv K_eq_dec Σ prog Kb γ ->
+    Lemma sw_sinv : SInv K_eq_dec Σ prog γ ->
       (forall P acc w, life f' = Loading Σ P acc w -> Sub Σ P (cbody (fcomp f'))) ->
-      (forall P acc w, life f' = Loading Σ P acc w -> length acc <= Kb /\ Bounded Σ (Kb - length acc) P) ->
-      PIF Σ prog f' -> SInv K_eq_dec Σ prog Kb γ'.
+      PIF Σ prog f' -> SInv K_eq_dec Σ prog γ'.
     Proof.
-      intros [[T PI] G I] Hsub Hlb Hp.
+      intros [[T PI] G I] Hsub Hp.
       split; [split| |].
-      - exact (sw_tinv T Hsub Hlb).
+      - exact (sw_tinvw T Hsub).
       - exact (sw_pi PI Hp).
       - intros m fm; rewrite sw_fib; destruct (Nat.eqb_spec m n) as [->|].
         + intros [= <-]; pose proof (G n f Hn) as Gf; unfold GF, uacc in *; rewrite Hacc, Hbd; exact Gf.
@@ -363,15 +377,14 @@ Section Rewind.
         + intros [Hi1 Ho]; apply HL; split; [apply sw_item; exact Hi1 | exact Ho].
     Qed.
 
-    Lemma sw_pinv : PInv K_eq_dec Σ prog Kb γ ->
+    Lemma sw_pinv : PInv K_eq_dec Σ prog γ ->
       (forall P acc w, life f' = Loading Σ P acc w -> Sub Σ P (cbody (fcomp f'))) ->
-      (forall P acc w, life f' = Loading Σ P acc w -> length acc <= Kb /\ Bounded Σ (Kb - length acc) P) ->
       PIF Σ prog f' -> epl γ (fcomp f') (life f') ->
-      PInv K_eq_dec Σ prog Kb γ'.
+      PInv K_eq_dec Σ prog γ'.
     Proof.
-      intros [SI E] Hsub Hlb Hp He.
-      pose proof (t_so _ _ _ _ _ (c0_t _ _ _ _ _ (s_c _ _ _ _ _ SI))) as SO.
-      split; [exact (sw_sinv SI Hsub Hlb Hp)|].
+      intros [SI E] Hsub Hp He.
+      pose proof (tw_so _ _ _ _ (c0_t _ _ _ _ (s_c _ _ _ _ SI))) as SO.
+      split; [exact (sw_sinv SI Hsub Hp)|].
       intros m fm; rewrite sw_fib; destruct (Nat.eqb_spec m n) as [->|Hmn].
         + intros [= <-]; apply (epl_frame γ); auto.
           intros x Hx; rewrite Hacc in Hx; exfalso; exact (Hnosp x Hx).
@@ -379,19 +392,18 @@ Section Rewind.
           intros x Hx; rewrite sw_fib; destruct (Nat.eqb_spec x n) as [->|]; [|reflexivity].
           exfalso; exact (sw_nochild SO m fm Hm Hx).
     Qed.
-    Lemma sw_main : TInv K_eq_dec Σ prog Kb γ ->
+    Lemma sw_main : TInvW K_eq_dec Σ prog γ ->
       (forall P acc w, life f' = Loading Σ P acc w -> Sub Σ P (cbody (fcomp f'))) ->
-      (forall P acc w, life f' = Loading Σ P acc w -> length acc <= Kb /\ Bounded Σ (Kb - length acc) P) ->
-      PIF Σ prog f' -> (PInv K_eq_dec Σ prog Kb γ -> epl γ (fcomp f') (life f')) ->
-      TInv K_eq_dec Σ prog Kb γ' /\ (ProvideInv Σ prog γ -> ProvideInv Σ prog γ') /\
-      (NoSpawnInv Σ γ -> NoSpawnInv Σ γ') /\ (PInv K_eq_dec Σ prog Kb γ -> PInv K_eq_dec Σ prog Kb γ') /\
-      (SInv K_eq_dec Σ prog Kb γ -> SInv K_eq_dec Σ prog Kb γ').
+      PIF Σ prog f' -> (PInv K_eq_dec Σ prog γ -> epl γ (fcomp f') (life f')) ->
+      TInvW K_eq_dec Σ prog γ' /\ (ProvideInv Σ prog γ -> ProvideInv Σ prog γ') /\
+      (NoSpawnInv Σ γ -> NoSpawnInv Σ γ') /\ (PInv K_eq_dec Σ prog γ -> PInv K_eq_dec Σ prog γ') /\
+      (SInv K_eq_dec Σ prog γ -> SInv K_eq_dec Σ prog γ').
     Proof.
-      intros T Hsub Hlb Hp He; split; [exact (sw_tinv T Hsub Hlb)|]; split; [|split; [|split]].
+      intros T Hsub Hp He; split; [exact (sw_tinvw T Hsub)|]; split; [|split; [|split]].
       - intros PI; exact (sw_pi PI Hp).
       - exact sw_ns.
-      - intros PV; exact (sw_pinv PV Hsub Hlb Hp (He PV)).
-      - intros SI; exact (sw_sinv SI Hsub Hlb Hp).
+      - intros PV; exact (sw_pinv PV Hsub Hp (He PV)).
+      - intros SI; exact (sw_sinv SI Hsub Hp).
     Qed.
   End Swap.
   (** ** Dropping keys from a view, and traces under fewer dependencies *)
@@ -708,11 +720,6 @@ Section Rewind.
       destruct (life fn); try discriminate; destruct (_ && _); [|discriminate]; injection H as <-; other.
   Qed.
 
-  Lemma frame_none γ γ' n m : Frame γ γ' n -> m <> n -> fibers γ' m = None -> fibers γ m = None.
-  Proof.
-    intros Fr Hm H; destruct (Fr m Hm) as [E|[(fm & d & H1 & H2)|E]]; [congruence | congruence | exact E].
-  Qed.
-
   Lemma phi_step b γ ph γ' ph' :
     WF γ -> PhI γ ph -> EStep b γ ph γ' ph' -> PhI γ' ph'.
   Proof.
@@ -828,8 +835,28 @@ Section Rewind.
 
   Definition Post (γ γ' : State) : Prop :=
     TInv K_eq_dec Σ prog Kb γ' /\ (ProvideInv Σ prog γ -> ProvideInv Σ prog γ') /\
-    (NoSpawnInv Σ γ -> NoSpawnInv Σ γ') /\ (PInv K_eq_dec Σ prog Kb γ -> PInv K_eq_dec Σ prog Kb γ') /\
-    (SInv K_eq_dec Σ prog Kb γ -> SInv K_eq_dec Σ prog Kb γ').
+    (NoSpawnInv Σ γ -> NoSpawnInv Σ γ') /\ (PInv K_eq_dec Σ prog γ -> PInv K_eq_dec Σ prog γ') /\
+    (SInv K_eq_dec Σ prog γ -> SInv K_eq_dec Σ prog γ').
+
+  (** The same without the load bound: no [HK] needed to keep it. *)
+  Definition PostW (γ γ' : State) : Prop :=
+    TInvW K_eq_dec Σ prog γ' /\ (ProvideInv Σ prog γ -> ProvideInv Σ prog γ') /\
+    (NoSpawnInv Σ γ -> NoSpawnInv Σ γ') /\ (PInv K_eq_dec Σ prog γ -> PInv K_eq_dec Σ prog γ') /\
+    (SInv K_eq_dec Σ prog γ -> SInv K_eq_dec Σ prog γ').
+
+  Lemma post_of_w γ γ' : PostW γ γ' -> LoadBound Σ Kb γ' -> Post γ γ'.
+  Proof. intros (T & E) LB; split; [exact (tinvw_tinv _ _ _ _ _ T LB) | exact E]. Qed.
+
+  (** [Confluence.CInv] with the load bound. Termination no longer needs
+      the bound ([RewindTerm.cinv_tn], [RewindTerm.rcinv_tn]). *)
+  Record RCInv (γ : State) : Prop := {
+    rc_t : TInv K_eq_dec Σ prog Kb γ;
+    rc_pi : ProvideInv Σ prog γ;
+    rc_ns : NoSpawnInv Σ γ
+  }.
+
+  Lemma rc_cinv γ : RCInv γ -> Confluence.CInv K_eq_dec Σ prog γ.
+  Proof. intros [T PI NS]; exact (Build_CInv K_eq_dec Σ prog γ (tinv_w _ _ _ _ _ T) PI NS). Qed.
 
   (** A fiber that provides nothing has no provide item. *)
   Lemma noprov_acc γ n f k p : WF γ -> fibers γ n = Some f -> cprovs (fcomp f) = [] ->
@@ -849,19 +876,19 @@ Section Rewind.
     rewrite Ho, Hn in Hfo; injection Hfo as <-; unfold fprovs in Hk; rewrite Hpv in Hk; discriminate.
   Qed.
 
-  Lemma done_post γ ph n f ks acc w P :
-    TInv K_eq_dec Σ prog Kb γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PRew ks ->
+  Lemma done_post_w γ ph n f ks acc w P :
+    TInvW K_eq_dec Σ prog γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PRew ks ->
     life f = Unloading Σ acc w None ->
     (exists evs, Tr (drop (fcomp f) ks) (rho γ (wdrop ks w)) evs P /\
                  Corr γ (drop (fcomp f) ks) (wdrop ks w) acc evs) ->
-    Post γ (set_fiber Σ γ n (mkFiber Σ (drop (fcomp f) ks) (parent f) (disposed f) (Loading Σ P acc (wdrop ks w)))).
+    PostW γ (set_fiber Σ γ n (mkFiber Σ (drop (fcomp f) ks) (parent f) (disposed f) (Loading Σ P acc (wdrop ks w)))).
   Proof.
     intros T PI Hn Hp Hl (evs & Htr & Hco).
-    pose proof (t_wf _ _ _ _ _ T) as W.
+    pose proof (tw_wf _ _ _ _ T) as W.
     pose proof (ph_f _ _ PI n) as F; rewrite Hp, Hn in F; cbn in F.
     destruct F as (f0 & acc0 & w0 & [= <-] & Hpar & Hpv & Hl0 & Hns).
     rewrite Hl in Hl0; injection Hl0 as <- <-.
-    refine (sw_main γ n f _ Hn Hpar _ _ _ _ _ _ _ _ T _ _ _ _); cbn [Calculus.parent Calculus.comp Calculus.life].
+    refine (sw_main γ n f _ Hn Hpar _ _ _ _ _ _ _ _ T _ _ _); cbn [Calculus.parent Calculus.comp Calculus.life].
     - exact Hpar.
     - rewrite Hl; reflexivity.
     - rewrite Hl; reflexivity.
@@ -873,7 +900,6 @@ Section Rewind.
     - intros _; cbn; rewrite map_fst_wdrop, Hdeps.
       pose proof (wf_view_keys _ _ _ _ W n f Hn) as E; rewrite Hl in E; unfold fdeps in E; cbn in E; rewrite (E eq_refl); reflexivity.
     - intros P' acc' w' [= <- <- <-]; exact (tr_sub _ _ _ _ _ _ _ Htr).
-    - intros P' acc' w' [= <- <- <-]; rewrite (corr_len _ _ _ _ _ Hco); exact (tr_bounded _ _ _ _ (HK _) Htr).
     - unfold PIF; cbn; rewrite Hprovs, Hpv; intros k [].
     - intros _; cbn; exists evs; split; assumption.
   Qed.
@@ -888,19 +914,19 @@ Section Rewind.
       first [exact IH | rewrite IH; reflexivity].
   Qed.
 
-  Lemma deeper_post γ ph n f c ks ks' acc w P :
-    TInv K_eq_dec Σ prog Kb γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PGive c -> fcomp f = drop c ks ->
+  Lemma deeper_post_w γ ph n f c ks ks' acc w P :
+    TInvW K_eq_dec Σ prog γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PGive c -> fcomp f = drop c ks ->
     life f = Unloading Σ acc w None ->
     (exists evs, Tr (drop c (ks ++ ks')) (rho γ (wdrop ks' w)) evs P /\
                  Corr γ (drop c (ks ++ ks')) (wdrop ks' w) acc evs) ->
-    Post γ (set_fiber Σ γ n (mkFiber Σ (drop c (ks ++ ks')) (parent f) (disposed f) (Loading Σ P acc (wdrop ks' w)))).
+    PostW γ (set_fiber Σ γ n (mkFiber Σ (drop c (ks ++ ks')) (parent f) (disposed f) (Loading Σ P acc (wdrop ks' w)))).
   Proof.
     intros T PI Hn Hp Hc Hl (evs & Htr & Hco).
-    pose proof (t_wf _ _ _ _ _ T) as W.
+    pose proof (tw_wf _ _ _ _ T) as W.
     pose proof (ph_f _ _ PI n) as F; rewrite Hp, Hn in F; cbn in F.
     destruct F as (f0 & ks0 & acc0 & w0 & z0 & [= <-] & Hpar & Hc0 & Hl0 & Hns & Hpc).
     rewrite Hl in Hl0; injection Hl0 as <- <- <-.
-    refine (sw_main γ n f _ Hn Hpar _ _ _ _ _ _ _ _ T _ _ _ _); cbn [Calculus.parent Calculus.comp Calculus.life].
+    refine (sw_main γ n f _ Hn Hpar _ _ _ _ _ _ _ _ T _ _ _); cbn [Calculus.parent Calculus.comp Calculus.life].
     - exact Hpar.
     - rewrite Hl; reflexivity.
     - rewrite Hl; reflexivity.
@@ -913,24 +939,23 @@ Section Rewind.
       pose proof (wf_view_keys _ _ _ _ W n f Hn) as E; rewrite Hl in E; unfold fdeps in E; cbn in E.
       rewrite (E eq_refl), Hc, Hdeps; apply kdrop_app.
     - intros P' acc' w' [= <- <- <-]; exact (tr_sub _ _ _ _ _ _ _ Htr).
-    - intros P' acc' w' [= <- <- <-]; rewrite (corr_len _ _ _ _ _ Hco); exact (tr_bounded _ _ _ _ (HK _) Htr).
     - unfold PIF; cbn; rewrite Hprovs, Hpc; intros k [].
     - intros _; cbn; exists evs; split; assumption.
   Qed.
 
-  Lemma resume_post γ ph n f c ks P acc w t :
-    TInv K_eq_dec Σ prog Kb γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PWait c ks ->
+  Lemma resume_post_w γ ph n f c ks P acc w t :
+    TInvW K_eq_dec Σ prog γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PWait c ks ->
     life f = Loading Σ P acc w -> resolve Σ γ (cdeps c) = Some t -> wdrop ks t = w ->
-    Post γ (set_fiber Σ γ n (mkFiber Σ c (parent f) false (Loading Σ P acc t))).
+    PostW γ (set_fiber Σ γ n (mkFiber Σ c (parent f) false (Loading Σ P acc t))).
   Proof.
     intros T PI Hn Hp Hl Hr Hw.
-    pose proof (t_wf _ _ _ _ _ T) as W.
+    pose proof (tw_wf _ _ _ _ T) as W.
     pose proof (ph_f _ _ PI n) as F; rewrite Hp, Hn in F; cbn in F.
     destruct F as (f0 & P0 & acc0 & w0 & [= <-] & Hpar & Hpvc & Hc & Hl0 & Hns).
     rewrite Hl in Hl0; injection Hl0 as <- <- <-.
     assert (Hpv : cprovs (fcomp f) = []) by (rewrite Hc, Hprovs; exact Hpvc).
     destruct (resolve_spec Σ γ _ t Hr) as [Hkeys Hvis].
-    refine (sw_main γ n f _ Hn Hpar _ _ _ _ _ _ _ _ T _ _ _ _); cbn [Calculus.parent Calculus.comp Calculus.life].
+    refine (sw_main γ n f _ Hn Hpar _ _ _ _ _ _ _ _ T _ _ _); cbn [Calculus.parent Calculus.comp Calculus.life].
     - exact Hpar.
     - rewrite Hl; reflexivity.
     - rewrite Hl; reflexivity.
@@ -941,11 +966,10 @@ Section Rewind.
       exists b; repeat split; auto; exact (noprov_owner γ n f k b W Hn Hpv Hb).
     - intros _; exact Hkeys.
     - intros P' acc' w' [= <- <- <-].
-      pose proof (proj1 (pv_fib Σ prog γ (t_prov _ _ _ _ _ T) n f Hn) P acc w Hl) as Hs.
+      pose proof (proj1 (pv_fib Σ prog γ (tw_prov _ _ _ _ T) n f Hn) P acc w Hl) as Hs.
       rewrite Hc, Hbody in Hs; exact Hs.
-    - intros P' acc' w' [= <- <- <-]; exact (t_lb _ _ _ _ _ T n f P acc w Hn Hl).
     - unfold PIF; cbn; rewrite Hpvc; intros k [].
-    - intros PV; pose proof (p_e _ _ _ _ _ PV n f Hn) as E; rewrite Hl, Hc in E; cbn in E |- *.
+    - intros PV; pose proof (p_e _ _ _ _ PV n f Hn) as E; rewrite Hl, Hc in E; cbn in E |- *.
       destruct E as (evs & Htr & Hco); subst w.
       destruct (tr_widen γ c ks t P acc evs Htr Hco) as [T' C'].
       + intros k p Hin; apply (noprov_acc γ n f k p W Hn Hpv); rewrite Hl; exact Hin.
@@ -953,17 +977,17 @@ Section Rewind.
       + exists evs; split; assumption.
   Qed.
 
-  Lemma unloaded_post γ ph n c γ1 f1 :
-    TInv K_eq_dec Σ prog Kb γ1 -> PhI γ ph -> ph n = PGive c -> step γ (LUnloaded n) = Some γ1 ->
+  Lemma unloaded_post_w γ ph n c γ1 f1 :
+    TInvW K_eq_dec Σ prog γ1 -> PhI γ ph -> ph n = PGive c -> step γ (LUnloaded n) = Some γ1 ->
     fibers γ1 n = Some f1 ->
-    Post γ1 (set_fiber Σ γ1 n (mkFiber Σ c (parent f1) (disposed f1) (life f1))).
+    PostW γ1 (set_fiber Σ γ1 n (mkFiber Σ c (parent f1) (disposed f1) (life f1))).
   Proof.
     intros T1 PI Hp H H1.
     pose proof (ph_f _ _ PI n) as F; rewrite Hp in F; cbn in F.
     destruct F as (f & ks & acc & w & z & Hn & Hpar & Hc & Hl).
     destruct (unloaded_shape γ γ1 n f H Hn) as (w' & z' & Hl' & ->).
     rewrite fibers_set_life, Nat.eqb_refl in H1; injection H1 as <-; cbn [Calculus.parent Calculus.comp Calculus.life Calculus.disposed].
-    refine (sw_main _ n (mkFiber Σ (fcomp f) (parent f) (disposed f) (Inactive Σ z')) _ _ Hpar _ _ _ _ _ _ _ _ T1 _ _ _ _);
+    refine (sw_main _ n (mkFiber Σ (fcomp f) (parent f) (disposed f) (Inactive Σ z')) _ _ Hpar _ _ _ _ _ _ _ _ T1 _ _ _);
       cbn [Calculus.parent Calculus.comp Calculus.life].
     - rewrite fibers_set_life, Nat.eqb_refl; reflexivity.
     - exact Hpar.
@@ -975,9 +999,56 @@ Section Rewind.
     - intros k p [].
     - discriminate.
     - discriminate.
-    - discriminate.
     - exact I.
     - intros _; exact I.
+  Qed.
+
+  (** With the load bound, for termination: the reloaded body is bounded
+      ([HK]), and the other changes keep the record's load. *)
+  Lemma done_post γ ph n f ks acc w P :
+    TInv K_eq_dec Σ prog Kb γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PRew ks ->
+    life f = Unloading Σ acc w None ->
+    (exists evs, Tr (drop (fcomp f) ks) (rho γ (wdrop ks w)) evs P /\
+                 Corr γ (drop (fcomp f) ks) (wdrop ks w) acc evs) ->
+    Post γ (set_fiber Σ γ n (mkFiber Σ (drop (fcomp f) ks) (parent f) (disposed f) (Loading Σ P acc (wdrop ks w)))).
+  Proof.
+    intros T PI Hn Hp Hl Htr; apply post_of_w; [exact (done_post_w γ ph n f ks acc w P (tinv_w _ _ _ _ _ T) PI Hn Hp Hl Htr)|].
+    apply (sw_lb γ n _ (t_lb _ _ _ _ _ T)); cbn [Calculus.life].
+    destruct Htr as (evs & Htr & Hco).
+    intros P' acc' w' [= <- <- <-]; rewrite (corr_len _ _ _ _ _ Hco); exact (tr_bounded _ _ _ _ (HK _) Htr).
+  Qed.
+
+  Lemma deeper_post γ ph n f c ks ks' acc w P :
+    TInv K_eq_dec Σ prog Kb γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PGive c -> fcomp f = drop c ks ->
+    life f = Unloading Σ acc w None ->
+    (exists evs, Tr (drop c (ks ++ ks')) (rho γ (wdrop ks' w)) evs P /\
+                 Corr γ (drop c (ks ++ ks')) (wdrop ks' w) acc evs) ->
+    Post γ (set_fiber Σ γ n (mkFiber Σ (drop c (ks ++ ks')) (parent f) (disposed f) (Loading Σ P acc (wdrop ks' w)))).
+  Proof.
+    intros T PI Hn Hp Hc Hl Htr; apply post_of_w; [exact (deeper_post_w γ ph n f c ks ks' acc w P (tinv_w _ _ _ _ _ T) PI Hn Hp Hc Hl Htr)|].
+    apply (sw_lb γ n _ (t_lb _ _ _ _ _ T)); cbn [Calculus.life].
+    destruct Htr as (evs & Htr & Hco).
+    intros P' acc' w' [= <- <- <-]; rewrite (corr_len _ _ _ _ _ Hco); exact (tr_bounded _ _ _ _ (HK _) Htr).
+  Qed.
+
+  Lemma resume_post γ ph n f c ks P acc w t :
+    TInv K_eq_dec Σ prog Kb γ -> PhI γ ph -> fibers γ n = Some f -> ph n = PWait c ks ->
+    life f = Loading Σ P acc w -> resolve Σ γ (cdeps c) = Some t -> wdrop ks t = w ->
+    Post γ (set_fiber Σ γ n (mkFiber Σ c (parent f) false (Loading Σ P acc t))).
+  Proof.
+    intros T PI Hn Hp Hl Hr Hw; apply post_of_w; [exact (resume_post_w γ ph n f c ks P acc w t (tinv_w _ _ _ _ _ T) PI Hn Hp Hl Hr Hw)|].
+    apply (sw_lb γ n _ (t_lb _ _ _ _ _ T)); cbn [Calculus.life].
+    intros P' acc' w' [= <- <- <-]; exact (t_lb _ _ _ _ _ T n f P acc w Hn Hl).
+  Qed.
+
+  Lemma unloaded_post γ ph n c γ1 f1 :
+    TInv K_eq_dec Σ prog Kb γ1 -> PhI γ ph -> ph n = PGive c -> step γ (LUnloaded n) = Some γ1 ->
+    fibers γ1 n = Some f1 ->
+    Post γ1 (set_fiber Σ γ1 n (mkFiber Σ c (parent f1) (disposed f1) (life f1))).
+  Proof.
+    intros T1 PI Hp H H1; apply post_of_w; [exact (unloaded_post_w γ ph n c γ1 f1 (tinv_w _ _ _ _ _ T1) PI Hp H H1)|].
+    apply (sw_lb γ1 n _ (t_lb _ _ _ _ _ T1)); cbn [Calculus.life].
+    intros P' acc' w' Hl'; exact (t_lb _ _ _ _ _ T1 n f1 P' acc' w' H1 Hl').
   Qed.
   (** ** Well-formedness alone: [WF] and [PhI] are kept by every extended
       step, with no rank and no bound on the bodies (as for the core
@@ -1076,6 +1147,32 @@ Section Rewind.
     destruct (ext_tinv b γ ph γ1 ph1 T PI S); auto.
   Qed.
 
+  (** Without the load bound: [TInvW] and the phases are kept by every
+      extended step with no bound on the bodies (no [HK]). *)
+  Theorem ext_tinvw b γ ph γ' ph' :
+    TInvW K_eq_dec Σ prog γ -> PhI γ ph -> EStep b γ ph γ' ph' ->
+    TInvW K_eq_dec Σ prog γ' /\ PhI γ' ph'.
+  Proof.
+    intros T PI H; split; [|exact (phi_step b γ ph γ' ph' (tw_wf _ _ _ _ T) PI H)].
+    pose (ts := tinvw_step K_eq_dec Σ prog).
+    destruct H as [γ ph n ℓ γ' Hp Hin H|γ ph ℓ γ' _ Ho H|γ ph n f ks γ' Hn Hp Hpar Hpv Hns [H|H]
+                  |γ ph n γ' Hp H|γ ph n ks γ' Hp H|γ ph n f ks acc w P Hn Hp Hl HKp Htr
+                  |γ ph n f c ks P acc w t Hn Hp Hl Hd Hr Hw|γ ph n c ks γ' Hp [H|H]|γ ph n f c ks ks' acc w P Hn Hp Hc Hl HKp Hne Hnew Htr|γ ph n c γ1 f1 Hp H H1];
+      try exact (ts _ _ _ T H).
+    - exact (proj1 (done_post_w γ ph n f ks acc w P T PI Hn Hp Hl Htr)).
+    - exact (proj1 (resume_post_w γ ph n f c ks P acc w t T PI Hn Hp Hl Hr Hw)).
+    - exact (proj1 (deeper_post_w γ ph n f c ks ks' acc w P T PI Hn Hp Hc Hl Htr)).
+    - exact (proj1 (unloaded_post_w γ ph n c γ1 f1 (ts _ _ _ T H) PI Hp H H1)).
+  Qed.
+
+  Theorem ext_tinvw_run b γ ph γ' ph' :
+    TInvW K_eq_dec Σ prog γ -> PhI γ ph -> ERun b γ ph γ' ph' ->
+    TInvW K_eq_dec Σ prog γ' /\ PhI γ' ph'.
+  Proof.
+    intros T PI R; induction R as [|γ ph γ1 ph1 γ2 ph2 S R IH]; [auto|].
+    destruct (ext_tinvw b γ ph γ1 ph1 T PI S); auto.
+  Qed.
+
   (** Every state reachable from the empty one with rewinds and
       orchestration is well formed. *)
   Corollary ext_wf γ ph : ERun true (@init K Σ C) (fun _ => PRun) γ ph -> WF γ.
@@ -1166,8 +1263,6 @@ Section Rewind.
   Section Conf.
     Variable rank : C -> nat.
     Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-    Variable Rb : nat.
-    Hypothesis Hbnd : forall c, rank c <= Rb.
     Hypothesis NoSpawn : forall c c', ~ SpawnIn Σ c' (cbody c).
     Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
     Local Notation OpUsed := (Recovery.OpUsed Σ prog).
@@ -1188,24 +1283,24 @@ Section Rewind.
     Hypothesis HCom : forall (k : K) (a b : Op Σ) (ta tb : nat), CoPair k a b -> ta <> tb ->
       Commute (Σ := Σ) a ta b tb.
 
-    Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
-    Local Notation PInv := (PInv K_eq_dec Σ prog Kb).
+    Local Notation CInv := (CInv K_eq_dec Σ prog).
+    Local Notation PInv := (PInv K_eq_dec Σ prog).
 
     Lemma core_cp γ γ' ℓ : (forall n i, ℓ <> OReact n i) -> CInv γ -> PInv γ -> step γ ℓ = Some γ' ->
       CInv γ' /\ PInv γ'.
     Proof.
       intros Hr C0 P0 H; split.
-      - exact (cinv_step K_eq_dec Σ prog Kb HK NoSpawn Total γ γ' ℓ Hr C0 H).
-      - exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom γ γ' ℓ Hr P0 H).
+      - exact (cinv_step K_eq_dec Σ prog NoSpawn Total γ γ' ℓ Hr C0 H).
+      - exact (pinv_step K_eq_dec Σ prog rank Hrank Total Hwb HUI HTI HRI HCom γ γ' ℓ Hr P0 H).
     Qed.
 
-    Lemma post_cp γ γ' : CInv γ -> PInv γ -> Post γ γ' -> CInv γ' /\ PInv γ'.
+    Lemma post_cp γ γ' : CInv γ -> PInv γ -> PostW γ γ' -> CInv γ' /\ PInv γ'.
     Proof.
       intros [T PI NS] P0 (T' & E1 & E2 & E3 & _); split; [split|]; auto.
     Qed.
 
     Lemma lc_static γ γ' n (ℓ : @Label C) : CInv γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> Static Σ γ γ'.
-    Proof. intros C0 Hin Hs; exact (lstep_static K_eq_dec Σ prog Kb rank Hrank NoSpawn γ γ' ℓ C0 (ex_intro _ n Hin) Hs). Qed.
+    Proof. intros C0 Hin Hs; exact (lstep_static K_eq_dec Σ prog rank Hrank NoSpawn γ γ' ℓ C0 (ex_intro _ n Hin) Hs). Qed.
 
     Lemma lc_not_react n (ℓ : @Label C) : In ℓ (lifecycle_labels n) -> forall m i, ℓ <> OReact m i.
     Proof. intros Hin m i ->; cbn in Hin; intuition discriminate. Qed.
@@ -1217,8 +1312,8 @@ Section Rewind.
       CInv γ' /\ PInv γ' /\ PhI γ' ph' /\ StepSt γ ph γ' ph'.
     Proof.
       intros C0 P0 PI H.
-      pose proof (c_t _ _ _ _ _ C0) as T.
-      assert (Hph : PhI γ' ph') by exact (phi_step false γ ph γ' ph' (t_wf _ _ _ _ _ T) PI H).
+      pose proof (c_t _ _ _ _ C0) as T.
+      assert (Hph : PhI γ' ph') by exact (phi_step false γ ph γ' ph' (tw_wf _ _ _ _ T) PI H).
       destruct H as [γ ph n ℓ γ' Hp Hin H|γ ph ℓ γ' Hf Ho H|γ ph n f ks γ' Hn Hp Hpar Hpv Hns H
                     |γ ph n γ' Hp H|γ ph n ks γ' Hp H|γ ph n f ks acc w P Hn Hp Hl HKp Htr
                     |γ ph n f c ks P acc w t Hn Hp Hl Hd Hr Hw|γ ph n c ks γ' Hp H|γ ph n f c ks ks' acc w P Hn Hp Hc Hl HKp Hne Hnew Htr|γ ph n c γ1 f1 Hp H H1].
@@ -1238,10 +1333,10 @@ Section Rewind.
       - destruct (core_cp γ γ' (LUnloaded n) ltac:(discriminate) C0 P0 H) as [C1 P1].
         f3; apply stepst_static; [exact (lc_static γ γ' n (LUnloaded n) C0 ltac:(cbn; tauto) H)|].
         apply cls_phset; rewrite Hp; reflexivity.
-      - destruct (post_cp _ _ C0 P0 (done_post γ ph n f ks acc w P T PI Hn Hp Hl Htr)) as [C1 P1].
+      - destruct (post_cp _ _ C0 P0 (done_post_w γ ph n f ks acc w P T PI Hn Hp Hl Htr)) as [C1 P1].
         f3; apply (stepst_set_fiber γ ph n f); auto.
         unfold orig, phset; rewrite Nat.eqb_refl, Hp; reflexivity.
-      - destruct (post_cp _ _ C0 P0 (resume_post γ ph n f c ks P acc w t T PI Hn Hp Hl Hr Hw)) as [C1 P1].
+      - destruct (post_cp _ _ C0 P0 (resume_post_w γ ph n f c ks P acc w t T PI Hn Hp Hl Hr Hw)) as [C1 P1].
         f3; apply (stepst_set_fiber γ ph n f); auto.
         unfold orig, phset; rewrite Nat.eqb_refl, Hp; reflexivity.
       - assert (Hc : CInv γ' /\ PInv γ' /\ Static Σ γ γ').
@@ -1252,11 +1347,11 @@ Section Rewind.
             exact (lc_static γ γ' n (LDivert n) C0 ltac:(cbn; tauto) H). }
         destruct Hc as (C1 & P1 & St); f3.
         apply stepst_static; [exact St|]; apply cls_phset; rewrite Hp; reflexivity.
-      - destruct (post_cp _ _ C0 P0 (deeper_post γ ph n f c ks ks' acc w P T PI Hn Hp Hc Hl Htr)) as [C1 P1].
+      - destruct (post_cp _ _ C0 P0 (deeper_post_w γ ph n f c ks ks' acc w P T PI Hn Hp Hc Hl Htr)) as [C1 P1].
         f3; apply (stepst_set_fiber γ ph n f); auto.
         unfold orig, phset; rewrite Nat.eqb_refl, Hp; reflexivity.
       - destruct (core_cp γ γ1 (LUnloaded n) ltac:(discriminate) C0 P0 H) as [C1 P1].
-        destruct (post_cp _ _ C1 P1 (unloaded_post γ ph n c γ1 f1 (c_t _ _ _ _ _ C1) PI Hp H H1)) as [C2 P2].
+        destruct (post_cp _ _ C1 P1 (unloaded_post_w γ ph n c γ1 f1 (c_t _ _ _ _ C1) PI Hp H H1)) as [C2 P2].
         f3.
         apply (stepst_trans γ ph γ1 ph).
         + apply stepst_static; [|auto].
@@ -1297,19 +1392,19 @@ Section Rewind.
       (forall k b1 b2, binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> bst Σ b1 ≃ bst Σ b2).
     Proof.
       intros P0 NS0 R1 AR R2 Q1 Q2 NF1 NF2.
-      assert (C0 : CInv γ0) by exact (Build_CInv K_eq_dec Σ prog Kb γ0 (c0_t _ _ _ _ _ (s_c _ _ _ _ _ (p_s _ _ _ _ _ P0)))
-                                         (c0_pi _ _ _ _ _ (s_c _ _ _ _ _ (p_s _ _ _ _ _ P0))) NS0).
+      assert (C0 : CInv γ0) by exact (Build_CInv K_eq_dec Σ prog γ0 (c0_t _ _ _ _ (s_c _ _ _ _ (p_s _ _ _ _ P0)))
+                                         (c0_pi _ _ _ _ (s_c _ _ _ _ (p_s _ _ _ _ P0))) NS0).
       destruct (ext_run γ0 γ1 ph1 C0 P0 R1) as (C1 & P1 & _ & [E1 E2]).
       assert (St1 : Static Σ γ0 γ1).
       { split; [|exact E2].
         intros m fm H; destruct (E1 m fm H) as (f0 & H0 & Eo & Ed); exists f0; split; [exact H0|split; [|exact Ed]].
         unfold orig in Eo; rewrite (AR m) in Eo; exact Eo. }
-      destruct (lrun_static K_eq_dec Σ prog Kb HK rank Hrank NoSpawn Total γ0 γ2 C0 R2) as [C2 St2].
-      pose proof (lrun_pinv K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom γ0 γ2 P0 R2) as P2.
-      destruct (control_confluence_st K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ0 γ1 γ2 C1 St1 C2 St2 Q1 Q2 NF1 NF2)
+      destruct (lrun_static K_eq_dec Σ prog rank Hrank NoSpawn Total γ0 γ2 C0 R2) as [C2 St2].
+      pose proof (lrun_pinv K_eq_dec Σ prog rank Hrank Total Hwb HUI HTI HRI HCom γ0 γ2 P0 R2) as P2.
+      destruct (control_confluence_st K_eq_dec Σ prog rank Hrank γ0 γ1 γ2 (cinv_0 _ _ _ _ C1) St1 (cinv_0 _ _ _ _ C2) St2 Q1 Q2 NF1 NF2)
         as (Hex & Hcomp & Hown).
       split; [exact Hex|]; split; [exact Hcomp|]; split; [exact Hown|].
-      exact (state_confluence_st K_eq_dec Σ prog Kb rank Rb Hrank Hbnd Hwb HTI HCom γ1 γ2 P1 P2 Hex Hcomp Hown Q1 Q2 NF1 NF2).
+      exact (state_confluence_st K_eq_dec Σ prog rank Hrank Hwb HTI HCom γ1 γ2 P1 P2 Hex Hcomp Hown Q1 Q2).
     Qed.
     (** Recovery: along a rewinding run, every binding's state is, up to ≃,
         its initial state followed by exactly the operations still held in
@@ -1319,33 +1414,33 @@ Section Rewind.
         orchestrate, reactions included: [StateInv.sinv_step] covers every
         core label. *)
     Lemma ext_sinv b γ ph γ' ph' :
-      SInv K_eq_dec Σ prog Kb γ -> PhI γ ph -> EStep b γ ph γ' ph' ->
-      SInv K_eq_dec Σ prog Kb γ' /\ PhI γ' ph'.
+      SInv K_eq_dec Σ prog γ -> PhI γ ph -> EStep b γ ph γ' ph' ->
+      SInv K_eq_dec Σ prog γ' /\ PhI γ' ph'.
     Proof.
       intros S0 PI H.
-      pose proof (c0_t _ _ _ _ _ (s_c _ _ _ _ _ S0)) as T.
-      split; [|exact (phi_step b γ ph γ' ph' (t_wf _ _ _ _ _ T) PI H)].
-      pose (ss := sinv_step K_eq_dec Σ prog Kb HK Total Hwb HUI HRI).
+      pose proof (c0_t _ _ _ _ (s_c _ _ _ _ S0)) as T.
+      split; [|exact (phi_step b γ ph γ' ph' (tw_wf _ _ _ _ T) PI H)].
+      pose (ss := sinv_step K_eq_dec Σ prog Total Hwb HUI HRI).
       destruct H as [γ ph n ℓ γ' Hp Hin H|γ ph ℓ γ' _ Ho H|γ ph n f ks γ' Hn Hp Hpar Hpv Hns [H|H]
                     |γ ph n γ' Hp H|γ ph n ks γ' Hp H|γ ph n f ks acc w P Hn Hp Hl HKp Htr
                     |γ ph n f c ks P acc w t Hn Hp Hl Hd Hr Hw|γ ph n c ks γ' Hp [H|H]|γ ph n f c ks ks' acc w P Hn Hp Hc Hl HKp Hne Hnew Htr|γ ph n c γ1 f1 Hp H H1];
         try exact (ss _ _ _ S0 H).
-      - exact (proj2 (proj2 (proj2 (proj2 (done_post γ ph n f ks acc w P T PI Hn Hp Hl Htr)))) S0).
-      - exact (proj2 (proj2 (proj2 (proj2 (resume_post γ ph n f c ks P acc w t T PI Hn Hp Hl Hr Hw)))) S0).
-      - exact (proj2 (proj2 (proj2 (proj2 (deeper_post γ ph n f c ks ks' acc w P T PI Hn Hp Hc Hl Htr)))) S0).
+      - exact (proj2 (proj2 (proj2 (proj2 (done_post_w γ ph n f ks acc w P T PI Hn Hp Hl Htr)))) S0).
+      - exact (proj2 (proj2 (proj2 (proj2 (resume_post_w γ ph n f c ks P acc w t T PI Hn Hp Hl Hr Hw)))) S0).
+      - exact (proj2 (proj2 (proj2 (proj2 (deeper_post_w γ ph n f c ks ks' acc w P T PI Hn Hp Hc Hl Htr)))) S0).
       - pose proof (ss _ _ _ S0 H) as S1.
-        exact (proj2 (proj2 (proj2 (proj2 (unloaded_post γ ph n c γ1 f1 (c0_t _ _ _ _ _ (s_c _ _ _ _ _ S1)) PI Hp H H1)))) S1).
+        exact (proj2 (proj2 (proj2 (proj2 (unloaded_post_w γ ph n c γ1 f1 (c0_t _ _ _ _ (s_c _ _ _ _ S1)) PI Hp H H1)))) S1).
     Qed.
 
     Corollary rewind_no_trace b γ0 γ ph :
-      SInv K_eq_dec Σ prog Kb γ0 -> ERun b γ0 (fun _ => PRun) γ ph -> INV Σ γ.
+      SInv K_eq_dec Σ prog γ0 -> ERun b γ0 (fun _ => PRun) γ ph -> INV Σ γ.
     Proof.
       intros S0 R.
-      assert (G : forall γa pha γb phb, ERun b γa pha γb phb -> SInv K_eq_dec Σ prog Kb γa -> PhI γa pha ->
-                SInv K_eq_dec Σ prog Kb γb).
+      assert (G : forall γa pha γb phb, ERun b γa pha γb phb -> SInv K_eq_dec Σ prog γa -> PhI γa pha ->
+                SInv K_eq_dec Σ prog γb).
       { intros γa pha γb phb Rab; induction Rab as [|γa pha γ1 ph1 γ2 ph2 S Rab IH]; [auto|].
         intros Sa PIa; destruct (ext_sinv b γa pha γ1 ph1 Sa PIa S); auto. }
-      exact (s_inv _ _ _ _ _ (G _ _ _ _ R S0 (phi_init _))).
+      exact (s_inv _ _ _ _ (G _ _ _ _ R S0 (phi_init _))).
     Qed.
   End Conf.
 
@@ -1356,14 +1451,12 @@ Section Rewind.
     Context (G : Op Σ -> Op Σ -> Prop) (HG0 : ConfHyps Σ G).
     Variable rank : C -> nat.
     Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-    Variable Rb : nat.
-    Hypothesis Hbnd : forall c, rank c <= Rb.
     Hypothesis NoSpawn : forall c c', ~ SpawnIn Σ c' (cbody c).
     Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
     Hypothesis HG : forall k a b, Recovery.CoPair Σ prog k a b -> G a b.
 
     Theorem rewind_confluence_hyps (γ0 γ1 γ2 : State) ph1 :
-      PInv K_eq_dec Σ prog Kb γ0 -> NoSpawnInv Σ γ0 ->
+      PInv K_eq_dec Σ prog γ0 -> NoSpawnInv Σ γ0 ->
       ERun false γ0 (fun _ => PRun) γ1 ph1 -> AllRun ph1 -> LRun K_eq_dec Σ prog γ0 γ2 ->
       quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
       NoFailed Σ γ1 -> NoFailed Σ γ2 ->
@@ -1373,7 +1466,7 @@ Section Rewind.
       (forall k, option_map owner (binds γ1 k) = option_map owner (binds γ2 k)) /\
       (forall k b1 b2, binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> bst Σ b1 ≃ bst Σ b2).
     Proof.
-      exact (rewind_confluence rank Hrank Rb Hbnd NoSpawn Total
+      exact (rewind_confluence rank Hrank NoSpawn Total
                (wb_all _ (ch_wb _ _ HG0)) (ui_all _ (ch_ui _ _ HG0)) (ti_all _ (ch_ti _ _ HG0))
                (fun k a b ta tb g Cab Ht Hy x Hx =>
                   ch_ri _ _ HG0 a b ta tb g (HG k a b Cab) Ht Hy x
@@ -1523,61 +1616,46 @@ Section Rewind.
     Hypothesis Hbnd : forall c, rank c <= Rb.
     Hypothesis NoSpawn : forall c c', ~ SpawnIn Σ c' (cbody c).
     Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-    Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
+    Local Notation CInv := RCInv.
 
-    Local Ltac cs X Y := refine (cinv_step K_eq_dec Σ prog Kb HK NoSpawn Total _ _ _ _ X Y); intros ? ? ?; discriminate.
-
-    Lemma post_c γ γ' : CInv γ -> Post γ γ' -> CInv γ'.
-    Proof. intros [T PI NS] (T' & E1 & E2 & _); split; auto. Qed.
-
-    (** [CInv] is kept by every extended step without orchestration. *)
-    Lemma ext_cinv γ ph γ' ph' : CInv γ -> PhI γ ph -> EStep false γ ph γ' ph' -> CInv γ' /\ PhI γ' ph'.
+    Lemma rcinv_step γ γ' ℓ : (forall n i, ℓ <> OReact n i) -> CInv γ -> step γ ℓ = Some γ' -> CInv γ'.
     Proof.
-      intros C0 PI H.
-      pose proof (c_t _ _ _ _ _ C0) as T.
-      split; [|exact (phi_step false γ ph γ' ph' (t_wf _ _ _ _ _ T) PI H)].
-      destruct H as [γ ph n ℓ γ' Hp Hin H|γ ph ℓ γ' Hf Ho H|γ ph n f ks γ' Hn Hp Hpar Hpv Hns [H|H]
-                    |γ ph n γ' Hp H|γ ph n ks γ' Hp H|γ ph n f ks acc w P Hn Hp Hl HKp Htr
-                    |γ ph n f c ks P acc w t Hn Hp Hl Hd Hr Hw|γ ph n c ks γ' Hp [H|H]|γ ph n f c ks ks' acc w P Hn Hp Hc Hl HKp Hne Hnew Htr|γ ph n c γ1 f1 Hp H H1].
-      - apply (cinv_step K_eq_dec Σ prog Kb HK NoSpawn Total γ γ' ℓ); [|exact C0|exact H].
-        intros m i ->; cbn in Hin; intuition discriminate.
-      - discriminate.
-      - cs C0 H. - cs C0 H. - cs C0 H. - cs C0 H.
-      - exact (post_c _ _ C0 (done_post γ ph n f ks acc w P T PI Hn Hp Hl Htr)).
-      - exact (post_c _ _ C0 (resume_post γ ph n f c ks P acc w t T PI Hn Hp Hl Hr Hw)).
-      - cs C0 H. - cs C0 H.
-      - exact (post_c _ _ C0 (deeper_post γ ph n f c ks ks' acc w P T PI Hn Hp Hc Hl Htr)).
-      - assert (C1 : CInv γ1) by cs C0 H.
-        exact (post_c _ _ C1 (unloaded_post γ ph n c γ1 f1 (c_t _ _ _ _ _ C1) PI Hp H H1)).
+      intros Hr C0 H; destruct (cinv_step K_eq_dec Σ prog NoSpawn Total γ γ' ℓ Hr (rc_cinv γ C0) H) as [_ PI NS].
+      split; [exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ (rc_t _ C0) H) | exact PI | exact NS].
     Qed.
 
-    Lemma ext_cinv_run γ ph γ' ph' : CInv γ -> PhI γ ph -> ERun false γ ph γ' ph' -> CInv γ' /\ PhI γ' ph'.
-    Proof.
-      intros C0 PI R; induction R as [|γ ph γ1 ph1 γ2 ph2 S R IH]; [auto|].
-      destruct (ext_cinv γ ph γ1 ph1 C0 PI S); auto.
-    Qed.
-
-    (** The existence liveness theorem. *)
+    (** The existence liveness theorem. Only [TInvW] (no load bound, no
+        [ProvideInv], no [NoSpawnInv]), so neither [HK], [NoSpawn] nor
+        [Total] is used: [settle_all] needs [WF], [ext_tinvw_run] keeps
+        [TInvW], and [Confluence.exists_quiet] needs only [TInvW]. *)
     Theorem rewind_settles γ ph :
-      CInv γ -> PhI γ ph ->
+      TInvW K_eq_dec Σ prog γ -> PhI γ ph ->
       exists γ' ph', ERun false γ ph γ' ph' /\ AllRun ph' /\ quiet K_eq_dec Σ prog γ'.
     Proof.
-      intros C0 PI.
-      destruct (settle_all γ ph (t_wf _ _ _ _ _ (c_t _ _ _ _ _ C0)) PI) as (γ1 & ph1 & R1 & A1).
-      destruct (ext_cinv_run γ ph γ1 ph1 C0 PI R1) as [C1 _].
-      destruct (exists_quiet K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd NoSpawn Total γ1 C1) as (γ' & R2 & Q).
+      intros T PI.
+      destruct (settle_all γ ph (tw_wf _ _ _ _ T) PI) as (γ1 & ph1 & R1 & A1).
+      destruct (ext_tinvw_run false γ ph γ1 ph1 T PI R1) as [T1 _].
+      destruct (exists_quiet K_eq_dec Σ prog rank Rb Hrank Hbnd γ1 T1) as (γ' & R2 & Q).
       exists γ', ph1; split; [eapply erun_app; [exact R1 | exact (lrun_erun_ph γ1 γ' ph1 A1 R2)]|auto].
     Qed.
 
     (** In particular from every state an extended run reaches from a
-        [CInv] start with every fiber in [PRun]. *)
-    Corollary rewind_settles_run γ0 γ ph :
-      CInv γ0 -> ERun false γ0 (fun _ => PRun) γ ph ->
+        [TInvW] start with every fiber in [PRun], with or without
+        orchestration (reactions included). *)
+    Corollary rewind_settles_run b γ0 γ ph :
+      TInvW K_eq_dec Σ prog γ0 -> ERun b γ0 (fun _ => PRun) γ ph ->
       exists γ' ph', ERun false γ ph γ' ph' /\ AllRun ph' /\ quiet K_eq_dec Σ prog γ'.
     Proof.
-      intros C0 R; destruct (ext_cinv_run γ0 _ γ ph C0 (phi_init γ0) R) as [Cg PI].
-      exact (rewind_settles γ ph Cg PI).
+      intros T0 R; destruct (ext_tinvw_run b γ0 _ γ ph T0 (phi_init γ0) R) as [Tg PI].
+      exact (rewind_settles γ ph Tg PI).
     Qed.
+
+    (** From every state an extended run from [init] reaches, any
+        orchestration and reactions included. *)
+    Corollary rewind_settles_orch γ ph :
+      ERun true (@init K Σ C) (fun _ => PRun) γ ph ->
+      exists γ' ph', ERun false γ ph γ' ph' /\ AllRun ph' /\ quiet K_eq_dec Σ prog γ'.
+    Proof. exact (rewind_settles_run true _ γ ph (tinvw_init K_eq_dec Σ prog)). Qed.
   End Live.
   (** ** A rewind goes deeper at most [|cdeps c|] times
 

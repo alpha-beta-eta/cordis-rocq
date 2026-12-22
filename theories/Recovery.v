@@ -7,11 +7,15 @@
     is created and removed as in the real store, but [n]'s own operations
     and undos are skipped. The invariant: for every key, applying [n]'s
     pending inverses on that binding (last in, first out) to the real state
-    gives, up to ≃, the shadow state. Once [n] holds no pending operation
-    (for instance after it unloaded), the real store agrees with the
-    shadow: [n] withdrew its own contribution and nothing else.
+    gives, up to ≃, the shadow state. So, key by key, once [n] holds no
+    pending operation on a key the real state there agrees with the shadow
+    ([recovery_key], [recovery_from_init_key]), and once it holds none at
+    all (for instance after it unloaded) the whole store does
+    ([recovery_exact], [recovery_from_init]): [n] withdrew its own
+    contribution and nothing else.
 
-    Hypotheses: every operation is well behaved, and any two operations
+    Hypotheses: every operation some component body may perform
+    ([OpUsed]) is well behaved, and any two operations
     that components may perform, under distinct tokens, are
     revert-independent (Service.v). *)
 
@@ -56,15 +60,6 @@ Section Recovery.
   | at_cont k' b κ o : OpAt k a (κ o) -> OpAt k a (POp k' b κ)
   | at_prov k' s P : OpAt k a P -> OpAt k a (PProvide k' s P)
   | at_spawn c P : OpAt k a P -> OpAt k a (PSpawn c P).
-
-  Lemma OpAt_OpIn k a P : OpAt k a P -> OpIn a P.
-  Proof.
-    intros H; induction H.
-    - apply op_here.
-    - eapply op_cont; eauto.
-    - apply op_prov; auto.
-    - apply op_spawn; auto.
-  Qed.
 
   (** [Sub P Q]: [P] is what remains of [Q] after some steps. *)
   Inductive Sub : Prog -> Prog -> Prop :=
@@ -111,25 +106,12 @@ Section Recovery.
     destruct (K_eq_dec k' k'); [reflexivity | contradiction].
   Qed.
 
-  Lemma overlaps_self (l : list K) : overlaps K_eq_dec l l = false -> l = [].
-  Proof.
-    destruct l as [|k l]; [reflexivity|]; intros H; exfalso.
-    unfold overlaps, kmem, keqb in H; cbn in H.
-    destruct (K_eq_dec k k); [cbn in H; discriminate | contradiction].
-  Qed.
-
   (** An operation some component's body may perform. The service
       hypotheses of the confluence proof are asked of these only. *)
   Definition OpUsed (a : Op Σ) : Prop := exists c k, OpAt k a (cbody c).
 
   Lemma opat_used c k a : OpAt k a (cbody c) -> OpUsed a.
   Proof. intros H; exists c, k; exact H. Qed.
-
-  Lemma copair_used_l k a b : CoPair k a b -> OpUsed a.
-  Proof. intros (c & _ & H & _); exists c, k; exact H. Qed.
-
-  Lemma copair_used_r k a b : CoPair k a b -> OpUsed b.
-  Proof. intros (_ & c & _ & H & _); exists c, k; exact H. Qed.
 
   Lemma CoPair_sym k a b : CoPair k a b -> CoPair k b a.
   Proof.
@@ -599,9 +581,6 @@ Section Recovery.
   Lemma keqb_refl k : keqb K_eq_dec k k = true.
   Proof. unfold keqb; destruct (K_eq_dec k k); congruence. Qed.
 
-  Lemma keqb_neq k k' : k <> k' -> keqb K_eq_dec k k' = false.
-  Proof. unfold keqb; destruct (K_eq_dec k k'); congruence. Qed.
-
   Lemma pend_list_uop_same k p t g l :
     pend_list k p (UOp Σ k p t g :: l) = g :: pend_list k p l.
   Proof. cbn; rewrite keqb_refl, Nat.eqb_refl; reflexivity. Qed.
@@ -685,7 +664,9 @@ Section Recovery.
   Qed.
 
   (** ** The shadow store and the invariant *)
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** Well behaved, asked only of operations some component body may
+      perform. *)
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   (** Withdrawing one fiber's operation is not disturbed by another fiber's
       operation at the same key. *)
   Hypothesis Hind : forall k a b ta tb, CoPair k a b -> ta <> tb ->
@@ -763,8 +744,8 @@ Section Recovery.
   Lemma pend_respects (γ : State) k p g :
     Prov γ -> In g (pend_list k p (pacc γ n)) -> respects (Σ := Σ) g.
   Proof.
-    intros PV Hin; destruct (pend_good γ k p g PV Hin) as (fn & t & a & _ & _ & _ & _ & s & s' & o & Hr).
-    exact (wb_inv a t (Hwb a t) s s' g o Hr).
+    intros PV Hin; destruct (pend_good γ k p g PV Hin) as (fn & t & a & _ & _ & _ & Ha & s & s' & o & Hr).
+    exact (wb_inv a t (Hwb a t (ex_intro _ _ (ex_intro _ _ Ha))) s s' g o Hr).
   Qed.
 
   Lemma pacc_set_life (γ1 : State) x f (l : Life) :
@@ -954,7 +935,7 @@ Section Recovery.
     assert (Hix : In (UOp Σ k p t h) (acc_of (life f))) by (rewrite Hl; left; reflexivity).
     destruct (proj2 (pv_fib _ PV x f Hx) k p t h Hix)
       as (_ & _ & b & s & s' & o & Hb & Hrun).
-    exact (wb_inv b t (Hwb b t) s s' h o Hrun).
+    exact (wb_inv b t (Hwb b t (ex_intro _ _ (ex_intro _ _ Hb))) s s' h o Hrun).
   Qed.
 
   (** The pid of a new provision is not pending. *)
@@ -1039,7 +1020,7 @@ Section Recovery.
           transitivity (apply_all (pend_list k (pid b) acc) (bst b)); [|exact HRk].
           apply apply_all_respects.
           -- intros g' Hin; rewrite <- Hpx in Hin; exact (pend_respects γ k _ g' PV Hin).
-          -- exact (wb_witness a (next γ) (Hwb a (next γ)) (bst b) s' g o Hrun).
+          -- exact (wb_witness a (next γ) (Hwb a (next γ) (ex_intro _ _ (ex_intro _ _ (loading_op γ n f k a κ acc w PV Hx Hl)))) (bst b) s' g o Hrun).
         * unfold keqb in Ek; destruct (K_eq_dec k' k) as [|Hne]; [discriminate|].
           pose proof (HR k') as HRk'; unfold Rk, pend in HRk'.
           destruct (binds γ k') as [b'|]; [|exact HRk'].
@@ -1052,7 +1033,7 @@ Section Recovery.
           destruct (Nat.eqb_spec n x); [congruence | exact E]. }
         pose proof (SA x f k a κ acc w b Hx Hl Hxn Hob) as Hsh.
         set (G := pend_list k (pid b) (pacc γ n)) in *.
-        pose proof (wb_respects a (next γ) (Hwb a (next γ)) _ _ HRk) as Hres.
+        pose proof (wb_respects a (next γ) (Hwb a (next γ) (ex_intro _ _ (ex_intro _ _ (loading_op γ x f k a κ acc w PV Hx Hl)))) _ _ HRk) as Hres.
         destruct (run a (next γ) (bst b)) as [[[s' h] o]|] eqn:Hrun.
         * destruct (run a (next γ) (apply_all G (bst b))) as [[[x2 h2] o2]|];
             cbn in Hsh; [|contradiction].
@@ -1111,11 +1092,6 @@ Section Recovery.
       destruct (Nat.eqb_spec n (next γ)) as [->|_]; [|reflexivity].
       rewrite (fresh_none K_eq_dec Σ prog γ W); reflexivity.
   Qed.
-
-  Lemma R_load (γ : State) x f P acc w σ :
-    WF γ -> Prov γ -> ShiftOK γ -> R γ σ -> fibers γ x = Some f -> life f = Loading Σ P acc w ->
-    R (load_step K_eq_dec Σ prog γ x f P acc w) (shadow_apply (event_load γ x f P w) σ).
-  Proof. intros W PV SO; exact (R_load_at γ x f P acc w σ W PV (shift_at_ok γ W PV SO)). Qed.
 
   (** ** An undo step *)
   Lemma R_undo_at (γ γ' : State) x f u acc w z σ :
@@ -1203,13 +1179,6 @@ Section Recovery.
       injection H as <-; cbn [shadow_apply].
       apply Hpop; [reflexivity | reflexivity | reflexivity].
   Qed.
-
-  Lemma R_undo (γ γ' : State) x f u acc w z σ :
-    WF γ -> Prov γ -> CommOK γ -> R γ σ -> fibers γ x = Some f ->
-    life f = Unloading Σ (u :: acc) w z -> held Σ γ x (u :: acc) = false ->
-    undo_step K_eq_dec Σ γ x f u acc w z = Some γ' ->
-    R γ' (shadow_apply (event_undo γ x u) σ).
-  Proof. intros W PV CO; exact (R_undo_at γ γ' x f u acc w z σ W PV (comm_at_ok γ W PV CO)). Qed.
 
   (** ** Every step preserves the invariant *)
   Theorem R_step_at (γ γ' : State) ℓ σ :
@@ -1376,12 +1345,42 @@ Section Recovery.
 
   (** ** Recovery exactness
 
-      Start from a state where [n] holds no pending operation, run any
-      execution, and end at a state where [n] again holds none (for
-      instance, [n] has unloaded, or never loaded). Then the real store
-      agrees with the shadow store, which applied every other fiber's
-      operations and undos but none of [n]'s. *)
+      Start from a state where [n] holds no pending operation and run any
+      execution. Key by key, the real store agrees with the shadow store,
+      which applied every other fiber's operations and undos but none of
+      [n]'s: the two always bind the same keys, and at every key where [n]
+      holds nothing pending (it never touched the key, or has undone all it
+      did there) the states are ≃, even while [n] is still installed
+      ([recovery_key]). When [n] holds nothing pending at all at the end
+      (for instance, [n] has unloaded, or never loaded), this is every key
+      ([recovery_exact]). *)
   Definition no_pending (γ : State) : Prop := forall k p, pend_list k p (pacc γ n) = [].
+
+  Lemma R_key (γ : State) σ : R γ σ ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => pend_list k (pid b) (pacc γ n) = [] -> bst b ≃ s
+              | None, None => True
+              | _, _ => False
+              end.
+  Proof.
+    intros HR k; specialize (HR k); unfold Rk, pend in HR.
+    destruct (binds γ k) as [b|], (σ k); try exact HR.
+    intros E; rewrite E in HR; exact HR.
+  Qed.
+
+  Theorem recovery_key (γ0 : State) ls γ σ :
+    WF γ0 -> Prov γ0 -> no_pending γ0 ->
+    shadow_run γ0 ls (store γ0) = Some (γ, σ) ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => pend_list k (pid b) (pacc γ n) = [] -> bst b ≃ s
+              | None, None => True
+              | _, _ => False
+              end.
+  Proof.
+    intros W PV H0 Hrun.
+    destruct (recovery γ0 ls (store γ0) γ σ W PV (R_store γ0 H0) Hrun) as (_ & _ & HR).
+    exact (R_key γ σ HR).
+  Qed.
 
   Theorem recovery_exact (γ0 : State) ls γ σ :
     WF γ0 -> Prov γ0 -> no_pending γ0 ->
@@ -1393,9 +1392,9 @@ Section Recovery.
               end.
   Proof.
     intros W PV H0 Hrun H1 k.
-    destruct (recovery γ0 ls (store γ0) γ σ W PV (R_store γ0 H0) Hrun) as (_ & _ & HR).
-    specialize (HR k); unfold Rk, pend in HR.
-    destruct (binds γ k) as [b|]; [rewrite H1 in HR|]; exact HR.
+    pose proof (recovery_key γ0 ls γ σ W PV H0 Hrun k) as Hk.
+    destruct (binds γ k) as [b|], (σ k); try exact Hk.
+    exact (Hk (H1 k (pid b))).
   Qed.
 
   Lemma no_pending_inactive (γ : State) :
@@ -1404,6 +1403,23 @@ Section Recovery.
   Proof.
     intros H k p; unfold pacc; destruct (fibers γ n) as [f|]; [|reflexivity].
     destruct (life f); cbn in H |- *; first [reflexivity | discriminate].
+  Qed.
+
+  (** From the initial state, key by key, with nothing asked of the end
+      state. *)
+  Corollary recovery_from_init_key ls γ σ :
+    shadow_run (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => pend_list k (pid b) (pacc γ n) = [] -> bst b ≃ s
+              | None, None => True
+              | _, _ => False
+              end.
+  Proof.
+    intros Hrun.
+    apply (recovery_key (@init K Σ C) ls); auto.
+    - exact (wf_init K_eq_dec Σ prog).
+    - exact prov_init.
+    - intros k p; reflexivity.
   Qed.
 
   (** From the initial state: whenever [n] is not installed, the store is,

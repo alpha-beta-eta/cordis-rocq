@@ -4,10 +4,11 @@
     The bus of [Events] ([EventBus.RegBus]) has only registrations; an
     emit is the list of reactions [Events.emit_labels].
 
-    - Theorem B applies. Its three conditions on the service hold for the
-      bus outright ([bus_wb], [bus_ui], [bus_ri]), so the state invariant
-      holds along every run ([bus_sinv_run]) and [ReactSurv.react_survival]
-      needs nothing of the bus ([bus_react_survival]).
+    - Theorem B applies: [ReactSurv.react_survival] asks nothing of the
+      service, only that [Above] be well-founded ([bus_react_survival]).
+      The conditions [StateInv] asks of a service also hold for the bus
+      outright ([bus_wb], [bus_ui], [bus_ri]), so with [TotalProv] the
+      state invariant holds along every run ([bus_sinv_run]).
     - Theorem A does not. It asks that the token not be seen
       ([ReactConf.react_agree]'s HTI); the bus keeps each hook under its
       token, so two tokens give two states ([bus_not_token_irrelevant]).
@@ -63,33 +64,41 @@ Section EventsSurv.
          end).
   Proof. intros H; specialize (H (ROn nat 0) 0 1 []); cbn in H; destruct H as [H _]; discriminate. Qed.
 
-  Section Surv.
-    Context (Kb : nat).
-    Hypothesis HK : forall c, Bounded Bus Kb (body Bus (prog c)).
+  Section SInvRun.
     Hypothesis Total : forall c k, In k (provs Bus (prog c)) -> AllDoneProv Bus k (body Bus (prog c)).
 
-    Local Notation SInv := (SInv K_eq_dec Bus prog Kb).
+    Local Notation SInv := (SInv K_eq_dec Bus prog).
 
     Lemma bus_sinv_run (γ γ' : State) ls : SInv γ -> run γ ls = Some γ' -> SInv γ'.
     Proof.
       revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ I H; [congruence|].
       destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
-      exact (IH γ1 (sinv_step K_eq_dec Bus prog Kb HK Total (wb_all _ bus_wb) (ui_all _ bus_ui) bus_ri γ γ1 ℓ I Hs) H).
+      exact (IH γ1 (sinv_step K_eq_dec Bus prog Total (wb_all _ bus_wb) (ui_all _ bus_ui) bus_ri γ γ1 ℓ I Hs) H).
     Qed.
+  End SInvRun.
 
-    Context (rank : C -> nat) (Rb : nat).
-    Hypothesis Hrank : forall c c', Above Bus prog c c' -> rank c < rank c'.
-    Hypothesis Hbnd : forall c, rank c <= Rb.
+  (** ** Theorem B and the emit: only well-foundedness of [Above] *)
+  Section Surv.
+    Hypothesis HwfA : well_founded (fun c' c : C => Above Bus prog c c').
+
+    Local Notation TInvW := (TInvW K_eq_dec Bus prog).
+
+    Lemma bus_tinvw_run (γ γ' : State) ls : TInvW γ -> run γ ls = Some γ' -> TInvW γ'.
+    Proof.
+      revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ I H; [congruence|].
+      destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
+      exact (IH γ1 (tinvw_step K_eq_dec Bus prog γ γ1 ℓ I Hs) H).
+    Qed.
 
     (** Theorem B for the bus: nothing is asked of the service. *)
     Theorem bus_react_survival (γ0 γ1 : State) n i :
-      SInv γ0 -> step γ0 (OReact n i) = Some γ1 ->
+      TInvW γ0 -> step γ0 (OReact n i) = Some γ1 ->
       (forall x, ReactSurv.Cone Bus prog γ1 n x ->
          exists f acc w, fibers Bus γ1 x = Some f /\ life Bus f = Calculus.Active Bus acc w /\ target Bus prog γ1 x = Some w) ->
       forall (γ : State) ls, run γ1 ls = Some γ -> quiet K_eq_dec Bus prog γ ->
         (exists fm, fibers Bus γ (next Bus γ0) = Some fm) <->
         (forall ℓ, In ℓ ls -> ~ ReactSurv.Hit Bus prog γ0 γ1 n ℓ).
-    Proof. exact (react_survival K_eq_dec Bus prog Kb HK rank Rb Hrank Hbnd Total bus_wb bus_ui bus_ri γ0 γ1 n i). Qed.
+    Proof. exact (react_survival K_eq_dec Bus prog HwfA γ0 γ1 n i). Qed.
 
     (** An emit is reactions only. *)
     Lemma emit_labels_react (γ : State) k ℓ : In ℓ (emit_labels K_eq_dec γ k) -> exists n i, ℓ = OReact n i.
@@ -118,7 +127,7 @@ Section EventsSurv.
         (forall ℓ, In ℓ ls -> ~ ReactSurv.Hit Bus prog γa γb n ℓ).
     Proof.
       intros H0 E Ha Hb Up Hr Hq.
-      assert (Sa : SInv γa) by exact (bus_sinv_run γ0 γa pre (bus_sinv_run _ γ0 ls0 (sinv_init K_eq_dec Bus prog Kb) H0) Ha).
+      assert (Sa : TInvW γa) by exact (bus_tinvw_run γ0 γa pre (tinvw_reachable K_eq_dec Bus prog ls0 γ0 H0) Ha).
       rewrite (bus_react_survival γa γb n i Sa Hb Up γ _ Hr Hq).
       assert (Npost : forall ℓ, In ℓ post -> ~ ReactSurv.Hit Bus prog γa γb n ℓ).
       { intros ℓ Hin Hh.
@@ -132,14 +141,14 @@ Section EventsSurv.
     (** Reactions only, from a state where every installed fiber is Active
         under its target, keep it so. *)
     Lemma au_reacts (γ γ' : State) ls :
-      SInv γ -> ReactTwo.AU Bus prog γ -> (forall ℓ, In ℓ ls -> exists m j, ℓ = OReact m j) ->
+      TInvW γ -> ReactTwo.AU Bus prog γ -> (forall ℓ, In ℓ ls -> exists m j, ℓ = OReact m j) ->
       run γ ls = Some γ' -> ReactTwo.AU Bus prog γ'.
     Proof.
       revert γ; induction ls as [|ℓ ls IH]; cbn; intros γ I A Hr H; [injection H as <-; exact A|].
       destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
       destruct (Hr ℓ (or_introl eq_refl)) as (m & j & ->).
-      apply (IH γ1); [exact (sinv_step K_eq_dec Bus prog Kb HK Total (wb_all _ bus_wb) (ui_all _ bus_ui) bus_ri γ γ1 _ I Hs)
-                     | exact (ReactTwo.au_react K_eq_dec Bus prog Kb γ γ1 m j I A Hs)
+      apply (IH γ1); [exact (tinvw_step K_eq_dec Bus prog γ γ1 _ I Hs)
+                     | exact (ReactTwo.au_react K_eq_dec Bus prog γ γ1 m j (tw_wf K_eq_dec Bus prog γ I) A Hs)
                      | intros ℓ' Hin; exact (Hr ℓ' (or_intror Hin)) | exact H].
     Qed.
 
@@ -156,13 +165,13 @@ Section EventsSurv.
         (forall ℓ, In ℓ ls -> ~ ReactSurv.Hit Bus prog γa γb n ℓ).
     Proof.
       intros H0 Q0 E Ha Hb Hr Hq.
-      assert (S0 : SInv γ0) by exact (bus_sinv_run _ γ0 ls0 (sinv_init K_eq_dec Bus prog Kb) H0).
-      assert (Sa : SInv γa) by exact (bus_sinv_run γ0 γa pre S0 Ha).
+      assert (S0 : TInvW γ0) by exact (tinvw_reachable K_eq_dec Bus prog ls0 γ0 H0).
+      assert (Sa : TInvW γa) by exact (bus_tinvw_run γ0 γa pre S0 Ha).
       assert (Aa : ReactTwo.AU Bus prog γa).
-      { apply (au_reacts γ0 γa pre S0 (ReactTwo.au_quiet K_eq_dec Bus prog Kb rank Rb Hrank Hbnd γ0 S0 Q0)); [|exact Ha].
+      { apply (au_reacts γ0 γa pre S0 (ReactTwo.au_quiet K_eq_dec Bus prog HwfA γ0 S0 Q0)); [|exact Ha].
         intros ℓ Hin; apply (emit_labels_react γ0 k); rewrite E; apply in_or_app; left; exact Hin. }
       exact (emit_survival ls0 γ0 γa γb γ k pre n i post ls H0 E Ha Hb
-               (ReactTwo.up_au K_eq_dec Bus prog Kb γa γb n i Sa Aa Hb) Hr Hq).
+               (ReactTwo.up_au K_eq_dec Bus prog γa γb n i (tw_wf K_eq_dec Bus prog γa Sa) Aa Hb) Hr Hq).
     Qed.
   End Surv.
 End EventsSurv.

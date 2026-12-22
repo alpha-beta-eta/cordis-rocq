@@ -29,7 +29,10 @@
     - [reach_L1_react]: one input ([InputAt]) at a settled state, then
       such a run. When no reaction fires this is [Reach.reach_L1],
       except that the reach follows a reached fiber's possible
-      reactions too. *)
+      reactions too.
+
+    The start state is [Reach.SelfFree]: no component spawns itself, or
+    (as at every reachable state) a parent is named below its child. *)
 
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
@@ -65,12 +68,8 @@ Section ReachReact.
   Local Notation cbody c := (body Σ (prog c)).
   Local Notation creacts c := (reacts Σ (prog c)).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
-  Variable rank : C -> nat.
-  Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
 
-  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
 
   (** ** Spawns and reactions *)
 
@@ -140,7 +139,7 @@ Section ReachReact.
 
   (** What a reaction step does. *)
   Lemma react_shape γ γ' x i :
-    TInv γ -> step γ (OReact x i) = Some γ' ->
+    TInvW γ -> step γ (OReact x i) = Some γ' ->
     exists f acc w c, fibers γ x = Some f /\ life f = Active Σ acc w /\
       nth_error (creacts (fcomp f)) i = Some c /\ x <> next γ /\
       fibers γ' x = Some (mkFiber (fcomp f) (parent f) (disposed f)
@@ -156,7 +155,7 @@ Section ReachReact.
     match type of Hs with context [if ?b then _ else _] => destruct b end; [discriminate|].
     injection Hs as <-.
     assert (Hx : x <> next γ).
-    { pose proof (wf_names _ _ _ _ (t_wf _ _ _ _ _ T) x f Hf); lia. }
+    { pose proof (wf_names _ _ _ _ (tw_wf _ _ _ _ T) x f Hf); lia. }
     exists f, acc, w, c; split; [reflexivity|split; [exact Hl|split; [exact Hc|split; [exact Hx|]]]].
     split; [rewrite fibers_set_life, Nat.eqb_refl; reflexivity|].
     split.
@@ -196,7 +195,7 @@ Section ReachReact.
       (exists m0 f0, ConeR m0 /\ fibers γ1 m0 = Some f0 /\ c = fcomp f0) \/ Handler c.
 
     Record RRInv (γ : State) : Prop := {
-      q_t : TInv γ;
+      q_t : TInvW γ;
       q_out : forall n f1, ~ InR n -> fibers γ1 n = Some f1 ->
         exists f, fibers γ n = Some f /\ Grown f1 f;
       q_keys : forall n fn k, ~ InR n -> fibers γ1 n = Some fn ->
@@ -205,10 +204,12 @@ Section ReachReact.
         fcomp f = fcomp f1;
       q_new : forall m fm, fibers γ m = Some fm -> fibers γ1 m = None ->
         ~ ~ (exists c0, Src c0 /\ RStar c0 (fcomp fm));
-      q_next : next γ1 <= next γ }.
+      q_next : next γ1 <= next γ;
+      q_sf : SelfFree Σ prog γ }.
 
-    Hypothesis Ht1 : TInv γ1.
+    Hypothesis Ht1 : TInvW γ1.
     Hypothesis Hout : forall n f, fibers γ1 n = Some f -> ~ ConeR n -> settled_fiber γ1 n f.
+    Hypothesis Hsf1 : SelfFree Σ prog γ1.
 
     Lemma rr_init : RRInv γ1.
     Proof.
@@ -224,7 +225,7 @@ Section ReachReact.
       binds γ1 k = Some b -> ~ InR (owner b).
     Proof.
       intros Hn Hf Hk Hb.
-      destruct (wf_bind _ _ _ _ (t_wf _ _ _ _ _ Ht1) k b Hb) as (fo & Ho & _ & Hkm & _).
+      destruct (wf_bind _ _ _ _ (tw_wf _ _ _ _ Ht1) k b Hb) as (fo & Ho & _ & Hkm & _).
       intros [Hc|Hno]; [|congruence].
       apply Hn; left; apply (cr_feed (owner b) n fo fn Hc Ho Hf).
       exists (fcomp fo), k; split; [constructor|split; [|exact Hk]].
@@ -245,7 +246,7 @@ Section ReachReact.
         cbn [option_map] in Ha; try discriminate; [|reflexivity].
       unfold po in Ha; injection Ha as Hp Ho; rewrite Hp, Ho.
       pose proof (owner_out n f1 k b1 Hn Hf1 Hk Hb1) as Hob.
-      destruct (wf_bind _ _ _ _ (t_wf _ _ _ _ _ Ht1) k b1 Hb1) as (fo1 & Hfo1 & _).
+      destruct (wf_bind _ _ _ _ (tw_wf _ _ _ _ Ht1) k b1 Hb1) as (fo1 & Hfo1 & _).
       destruct (q_out _ R (owner b1) fo1 Hob Hfo1) as (fo & Hfo & Hg).
       rewrite Hfo, Hfo1, (grown_active fo1 fo Hg); reflexivity.
     Qed.
@@ -269,10 +270,10 @@ Section ReachReact.
       assert (Hn : ~ ~ InR n).
       { intros Hn; rewrite (outside_stuck γ n ℓ R Hn Hin) in Hs; discriminate. }
       destruct (lstep_present K_eq_dec Σ prog γ γ' n ℓ Hin Hs) as [fn Hfn].
-      destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn (q_t _ R) Hin Hs Hfn)
+      destruct (lstep_effects_sf K_eq_dec Σ prog γ γ' n ℓ fn (q_t _ R) (q_sf _ R) Hin Hs Hfn)
         as (E1 & E2 & E3 & E4 & E5).
       pose proof (step_next K_eq_dec Σ prog γ γ' ℓ Hs) as Hnext.
-      pose proof (t_wf _ _ _ _ _ Ht1) as W1.
+      pose proof (tw_wf _ _ _ _ Ht1) as W1.
       (* a key the stepping fiber provides feeds reached fibers only *)
       assert (Hfeed : forall x fx k, fibers γ1 x = Some fx -> In k (cdeps (fcomp fx)) ->
                  In k (cprovs (fcomp fn)) -> ~ ~ ConeR x).
@@ -288,12 +289,12 @@ Section ReachReact.
           + apply Hc; apply cr_seed; right; exists c0, fx; split; [exact Hh|split; [exact Hx|]].
             exists (fcomp fn), k; split; [exact Hst|split; [exact Hp|exact Hk]]. }
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ (q_t _ R) Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ (q_t _ R) Hs).
       - intros x f1 Hx Hx1.
         assert (Hxn : x <> n) by (intros ->; exact (Hn Hx)).
         destruct (q_out _ R x f1 Hx Hx1) as (fx & Hxγ & Hg).
         destruct (E1 x fx Hxn Hxγ) as [H|[H Hsp]]; [exists fx; split; [exact H|exact Hg]|exfalso].
-        pose proof (t_so _ _ _ _ _ (q_t _ R) n fn x fx Hfn Hsp Hxγ) as Hpar.
+        pose proof (tw_so _ _ _ _ (q_t _ R) n fn x fx Hfn Hsp Hxγ) as Hpar.
         destruct Hg as (_ & Hp & _); rewrite Hp in Hpar.
         apply Hn; intros [HC|HN].
         + apply Hx; left; exact (cr_child x n f1 Hx1 Hpar HC).
@@ -331,20 +332,21 @@ Section ReachReact.
                apply Hneg; exists c0; split; [exact Hsrc|].
                exact (rs_spawn _ _ _ Hst Hsp).
       - pose proof (q_next _ R); lia.
+      - exact (selffree_step K_eq_dec Σ prog γ γ' ℓ (q_t _ R) (q_sf _ R) Hs).
     Qed.
 
     (** A reaction that fires keeps the invariant, wherever it fires. *)
     Lemma rr_react γ γ' x i :
       RRInv γ -> Fired x i -> step γ (OReact x i) = Some γ' -> RRInv γ'.
     Proof.
-      intros R Hfi Hs; pose proof (t_wf _ _ _ _ _ Ht1) as W1.
+      intros R Hfi Hs; pose proof (tw_wf _ _ _ _ Ht1) as W1.
       destruct (react_shape γ γ' x i (q_t _ R) Hs)
         as (f & acc & w & c & Hf & Hl & Hc & Hxm & Hx' & Hm' & Hoth & Hb & Hnx).
       assert (Hm1 : fibers γ1 (next γ) = None).
       { destruct (fibers γ1 (next γ)) as [g|] eqn:E; [|reflexivity].
         pose proof (wf_names _ _ _ _ W1 _ _ E); pose proof (q_next _ R); lia. }
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' _ (q_t _ R) Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ γ' _ (q_t _ R) Hs).
       - intros y f1 Hy Hy1.
         assert (Hym : y <> next γ) by congruence.
         destruct (q_out _ R y f1 Hy Hy1) as (fy & Hyγ & Hg).
@@ -373,6 +375,7 @@ Section ReachReact.
                exact (rs_react _ _ _ Hst (nth_error_In _ _ Hc)).
           * rewrite (Hoth y Hyx Hym) in Hy'; exact (q_new _ R y g Hy' Hy1).
       - pose proof (q_next _ R); lia.
+      - exact (selffree_step K_eq_dec Σ prog γ γ' _ (q_t _ R) (q_sf _ R) Hs).
     Qed.
 
     (** A label of the run: a lifecycle step, or a reaction that fires. *)
@@ -422,16 +425,16 @@ Section ReachReact.
   (** Reactions alone: from a settled state, a run of lifecycle steps and
       reactions moves only the reach of the handlers that fire. *)
   Theorem reach_react γ0 ls γ n :
-    TInv γ0 -> settled Σ prog γ0 -> ReactRun ls ->
+    TInvW γ0 -> SelfFree Σ prog γ0 -> settled Σ prog γ0 -> ReactRun ls ->
     run_labels K_eq_dec Σ prog γ0 ls = Some γ ->
     ~ InR γ0 (fun _ => False) (FiredIn ls) n ->
     exists f0 f, fibers γ0 n = Some f0 /\ fibers γ n = Some f /\ Grown f0 f /\
       target γ n = target γ0 n /\
       forall ℓ, In ℓ (lifecycle_labels n) -> step γ ℓ = None.
   Proof.
-    intros T0 Hset Hl Hr Hn.
+    intros T0 P0 Hset Hl Hr Hn.
     exact (outside_frozen_react γ0 (fun _ => False) (FiredIn ls) T0
-             (fun x f Hx _ => Hset x f Hx) ls γ n (react_run_r ls Hl) Hr Hn).
+             (fun x f Hx _ => Hset x f Hx) P0 ls γ n (react_run_r ls Hl) Hr Hn).
   Qed.
 
   Lemma cone_react γ1 n0 F n : ConeN Σ prog γ1 (eq n0) n -> ConeR γ1 (eq n0) F n.
@@ -449,24 +452,27 @@ Section ReachReact.
       spawn items, keeps its target from before the input, and no
       lifecycle rule applies to it. *)
   Theorem reach_L1_react γ0 ℓ n0 γ1 ls γ n :
-    TInv γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
+    TInvW γ0 -> SelfFree Σ prog γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
     ReactRun ls -> run_labels K_eq_dec Σ prog γ1 ls = Some γ ->
     ~ InR γ1 (eq n0) (FiredIn ls) n ->
     exists f0 f, fibers γ0 n = Some f0 /\ fibers γ n = Some f /\ Grown f0 f /\
       target γ n = target γ0 n /\
       forall ℓ', In ℓ' (lifecycle_labels n) -> step γ ℓ' = None.
   Proof.
-    intros T0 Hset Hi Hs Hl Hr Hn.
-    pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 ℓ T0 Hs) as T1.
+    intros T0 P0 Hset Hi Hs Hl Hr Hn.
+    pose proof (tinvw_step K_eq_dec Σ prog γ0 γ1 ℓ T0 Hs) as T1.
+    pose proof (selffree_step K_eq_dec Σ prog γ0 γ1 ℓ T0 P0 Hs) as Hsf1.
     assert (Hout : forall x f, fibers γ1 x = Some f -> ~ ConeR γ1 (eq n0) (FiredIn ls) x ->
                      settled_fiber γ1 x f).
-    { intros x f Hx Hc; apply (input_out K_eq_dec Σ prog Kb HK γ0 ℓ n0 γ1 T0 Hset Hi Hs x f Hx).
+    { intros x f Hx Hc; apply (input_out K_eq_dec Σ prog γ0 ℓ n0 γ1 T0 Hset Hi Hs x f Hx).
       intros H; exact (Hc (cone_react γ1 n0 _ x H)). }
-    destruct (outside_frozen_react γ1 (eq n0) (FiredIn ls) T1 Hout ls γ n
+    destruct (outside_frozen_react γ1 (eq n0) (FiredIn ls) T1 Hout Hsf1 ls γ n
                 (react_run_r ls Hl) Hr Hn) as (f1 & f & Hf1 & Hf & Hg & Ht & Hst).
-    destruct (input_frame K_eq_dec Σ prog Kb γ0 γ1 ℓ n0 n f1 T1 Hi Hs Hf1
+    destruct (input_frame K_eq_dec Σ prog γ0 γ1 ℓ n0 n f1 T1 Hi Hs Hf1
                 (fun H => Hn (or_introl (cone_react γ1 n0 _ n H)))) as [Hf0 Ht0].
     exists f1, f; split; [exact Hf0|split; [exact Hf|split; [exact Hg|split; [|exact Hst]]]].
     rewrite Ht, Ht0; reflexivity.
   Qed.
+
+
 End ReachReact.

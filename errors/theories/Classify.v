@@ -32,8 +32,6 @@ Section Classify.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
   Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
   Variable rank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
@@ -49,8 +47,8 @@ Section Classify.
   Local Notation fcomp := (Calculus.comp Σ).
   Local Notation cdeps c := (deps Σ (prog c)).
   Local Notation cprovs c := (provs Σ (prog c)).
-  Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
-  Local Notation CInv0 := (CInv0 K_eq_dec Σ prog Kb).
+  Local Notation CInv := (CInv K_eq_dec Σ prog).
+  Local Notation CInv0 := (CInv0 K_eq_dec Σ prog).
   Local Notation VState := (@VState K Σ C).
   Local Notation vstep := (vstep K_eq_dec Σ prog).
   Local Notation vcore := (ViewFail.vcore Σ).
@@ -75,7 +73,7 @@ Section Classify.
     CInv (vcore vs) -> vlife ℓ -> vstep vs ℓ = Some vs' -> Static Σ (vcore vs) (vcore vs').
   Proof.
     intros I [(n & ℓ0 & Hin & ->)|(n & ->)] H.
-    - exact (lstep_static K_eq_dec Σ prog Kb rank Hrank NoSpawn _ _ ℓ0 I (ex_intro _ n Hin)
+    - exact (lstep_static K_eq_dec Σ prog rank Hrank NoSpawn _ _ ℓ0 I (ex_intro _ n Hin)
                (vstep_core K_eq_dec Σ prog vs vs' _ H)).
     - pose proof (vstep_core K_eq_dec Σ prog vs vs' _ H) as Hs; cbn [vlabel step] in Hs.
       destruct (fibers Σ (vcore vs) n) as [f|] eqn:Hn; [|discriminate].
@@ -99,7 +97,7 @@ Section Classify.
       + intros m f0 H _; eauto.
     - destruct (vlstep_static vs vs1 ℓ I0 Hl Hs) as [S1 S2].
       pose proof (vstep_core K_eq_dec Σ prog vs vs1 _ Hs) as Hc.
-      destruct (IH (cinv_step K_eq_dec Σ prog Kb HK NoSpawn Total _ _ _ (vlife_core_label ℓ Hl) I0 Hc)
+      destruct (IH (cinv_step K_eq_dec Σ prog NoSpawn Total _ _ _ (vlife_core_label ℓ Hl) I0 Hc)
                    (vinv_step K_eq_dec Σ prog vs vs1 ℓ V0 Hs)) as (I2 & V2 & T1 & T2).
       split; [exact I2|]; split; [exact V2|]; split.
       + intros m fm H; destruct (T1 m fm H) as (f1 & H1 & Hc1 & Hd1).
@@ -128,8 +126,8 @@ Section Classify.
   Proof.
     intros I Q.
     apply (quiet_settled K_eq_dec Σ prog (Hwf Σ prog rank Rb Hrank Hbnd) (vcore vs));
-      [exact (t_wf K_eq_dec Σ prog Kb _ (c_t K_eq_dec Σ prog Kb _ I))
-      | exact (t_inv2 K_eq_dec Σ prog Kb _ (c_t K_eq_dec Σ prog Kb _ I)) | exact (vquiet_quiet vs Q)].
+      [exact (tw_wf K_eq_dec Σ prog _ (c_t K_eq_dec Σ prog _ I))
+      | exact (tw_inv2 K_eq_dec Σ prog _ (c_t K_eq_dec Σ prog _ I)) | exact (vquiet_quiet vs Q)].
   Qed.
 
   (** A settled fiber is Inactive without a target, Active at its target, or
@@ -159,13 +157,13 @@ Section Classify.
        exists m fm, fibers Σ γ m = Some fm /\ is_active Σ (life Σ fm) = true /\ In k (cprovs (fcomp fm))).
   Proof.
     intros CI St Hn NF.
-    pose proof (t_wf K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb _ CI)) as W.
+    pose proof (tw_wf K_eq_dec Σ prog γ (c0_t K_eq_dec Σ prog _ CI)) as W.
     destruct (vsettled_shape γ n f St Hn) as [Hd [[Hl Ht]|[(acc & w & Hl & Ht)|(e & Hl)]]].
     - split; [rewrite Hl; discriminate|].
       intros Hall; exfalso.
       assert (Hv : forall k, In k (cdeps (fcomp f)) -> exists p, visible Σ γ k = Some p).
       { intros k Hk; destruct (Hall k Hk) as (m & fm & Hm & Ha & Hp).
-        destruct (active_binds K_eq_dec Σ prog Kb γ m fm k CI Hm Ha Hp) as (b & Hb & Ho).
+        destruct (active_binds K_eq_dec Σ prog γ m fm k CI Hm Ha Hp) as (b & Hb & Ho).
         exists (pid Σ b); unfold visible; rewrite Hb, Ho, Hm, Ha; reflexivity. }
       destruct (resolve_some Σ γ _ Hv) as [w Hw].
       unfold target in Ht; rewrite Hn, Hd in Ht; congruence.
@@ -190,7 +188,7 @@ Section Classify.
      exists fm, fibers Σ γ m = Some fm /\ is_active Σ (life Σ fm) = true /\ In k (cprovs (fcomp fm))).
   Proof.
     intros CI St.
-    pose proof (t_wf K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb _ CI)) as W.
+    pose proof (tw_wf K_eq_dec Σ prog γ (c0_t K_eq_dec Σ prog _ CI)) as W.
     split.
     - destruct (binds Σ γ k) as [b|] eqn:Hb; cbn; [intros [= <-] | discriminate].
       destruct (wf_bind K_eq_dec Σ prog γ W k b Hb) as (fo & Ho & Hio & Hko & _).
@@ -198,7 +196,7 @@ Section Classify.
       destruct (vsettled_shape γ _ fo St Ho) as [_ [[Hl _]|[(acc & w & Hl & _)|(e & Hl)]]];
         rewrite Hl in *; [discriminate | reflexivity | discriminate].
     - intros (fm & Hm & Ha & Hk).
-      destruct (active_binds K_eq_dec Σ prog Kb γ m fm k CI Hm Ha Hk) as (b & Hb & Ho).
+      destruct (active_binds K_eq_dec Σ prog γ m fm k CI Hm Ha Hk) as (b & Hb & Ho).
       rewrite Hb; cbn; congruence.
   Qed.
 
@@ -273,7 +271,7 @@ Section Classify.
         { intros (f' & e & Hf' & Hl); rewrite Hf in Hf'; injection Hf' as <-; rewrite Hl in Ha; discriminate. }
         split; [intros Hfl; apply NF, HF, Hfl|].
         intros k Hk; rewrite <- Efc in Hk.
-        destruct (proj1 (vactive_iff γ n f (cinv_0 K_eq_dec Σ prog Kb _ CI) St Hf NF) Ha k Hk)
+        destruct (proj1 (vactive_iff γ n f (cinv_0 K_eq_dec Σ prog _ CI) St Hf NF) Ha k Hk)
           as (m & fm & Hm & Ham & Hp).
         assert (Dm : D m) by (apply (Pres γ TS St m); eauto).
         destruct Dm as (f0 & H0 & Hd0).
@@ -282,7 +280,7 @@ Section Classify.
         rewrite <- (Comp γ TS m fm (fcomp f0) Hm (ex_intro _ f0 (conj H0 eq_refl))); exact Hp.
       - intros [Hg Hall]; exists f; split; [exact Hf|].
         assert (NF : ~ Failed γ n) by (intros Hfl; apply Hg, HF, Hfl).
-        apply (proj2 (vactive_iff γ n f (cinv_0 K_eq_dec Σ prog Kb _ CI) St Hf NF)).
+        apply (proj2 (vactive_iff γ n f (cinv_0 K_eq_dec Σ prog _ CI) St Hf NF)).
         intros k Hk; rewrite Efc in Hk.
         destruct (Hall k Hk) as (m & c' & Hm & Hc' & HSm & Hp).
         apply HS in HSm; destruct HSm as (fm & Hfm & Ha).
@@ -314,8 +312,8 @@ Section Classify.
       assert (Own : forall m, option_map (owner Σ) (binds Σ γ1 k) = Some m <->
                               option_map (owner Σ) (binds Σ γ2 k) = Some m).
       { intros m.
-        rewrite (vowner_iff γ1 k m (cinv_0 K_eq_dec Σ prog Kb _ C1) St1),
-                (vowner_iff γ2 k m (cinv_0 K_eq_dec Σ prog Kb _ C2) St2).
+        rewrite (vowner_iff γ1 k m (cinv_0 K_eq_dec Σ prog _ C1) St1),
+                (vowner_iff γ2 k m (cinv_0 K_eq_dec Σ prog _ C2) St2).
         split.
         - intros (fm & Hm & Ha & Hp).
           assert (Dm : D m) by (apply (Pres γ1 (conj T1 U1) St1); eauto).

@@ -78,7 +78,7 @@ JS 的 generator 是一次性续体,restart 只能从头重跑组件体,不能�
 
 | extended-direct-semantics | keys/ |
 |---|---|
-| 区域只回答对**自己的**位置的 `Der`/`Set`,别的上交 | 键 `(n, x)` 属于 fiber `n`,`PProvide x` 只写自己的键,别的 fiber 碰不到(DESIGN.md 1.1) |
+| 区域只回答对**自己的**位置的 `Der`/`Set`,别的上交 | 键 `(n, x)` 属于 fiber `n`,`PProvide x` 只写自己的键,别的 fiber 碰不到(keys/DESIGN.md 1.1) |
 | 位置逃出区域后悬空,请求上交到顶层报 `dangling location` | 提供者不再 Active,键不可见,依赖它的视图为 ⊥(核心的 `visible`) |
 | 区域不自己数位置,向最外层存储要 `Fresh`,否则回滚后旧位置与新位置别名 | 根的作用域 `[Rt (xinst c)]` 由编排者给出,`X-Insert` 拒绝已被占用的实例 id;作用域与调度无关,所以两次执行的键逐一对应(`ScopedDynamic.v`) |
 | 变量 `x` 的意义是请求 `VarReq x`,由最近的闭包处理器回答 | `Local x` 沿父链找最近的私有提供者(词法作用域,与 Cordis 的 `locate` 一致),`Global x` 在导出名空间里选择 |

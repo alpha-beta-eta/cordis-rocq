@@ -13,7 +13,7 @@
 | `runtime/rt.js` | 演算语义的 JS 运行时:键卫生(默认;`keys: "core"` 给对拍用)、LIFO 撤销、按令牌撤回、生成器逐步执行、可选依赖、资源与原语(计时器、子进程、调用期作用域、服务器与连接、文件监视器、Worker;异步获取:在途的获取先落地再卸载)、贡献键(标记、私有名与公开名、resolve 与 chain)、外部读取(世界按组件与请求记住回答)与失败的种类、失败按视图记录、restart |
 | `runtime/cordis.js` | 适配层:把生成的插件变成真实 Cordis 的插件(见 edsl/EDSL.md 10.5) |
 | `runtime/layers.js` | 分层的所有者(docs/LAYERS.md):层目标由宿主声明(`defineTargets`),put 往目标加一层,实际值从存活的层推导(值层取最高优先级、冲突用 base;包装层经蹦床按链调用),漂移检查;rt.js 与适配层共用 |
-| `hosts/lab.json`、`runtime/lab.js` | 测试用的宿主 lab:两个层目标 `knob`(值层)、`greet`(包装层),落在一个普通对象上 |
+| `hosts/lab.json`、`runtime/lab.js` | 测试用的宿主 lab:层目标 `knob`(值层)、`greet`(包装层)、`mix`(组合层)、`dial`(值层,外部写入成为 base)与对象目标 `obj`,落在一个普通对象上 |
 | `runtime/dsh.js` | dsh 服务端口:`tools`、`webServer`、`events` 上的 put 落到宿主的登记 API,只读端口交出服务本身(见 edsl/EDSL.md 10.6) |
 | `dsh/whale/` | dsh-whale-widget 0.4.2 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`,装的是生成的 `out/racket/dsh.js`(见 edsl/EDSL.md 10.7);在真实宿主上运行:`checker/real/run.sh edsl-whale scenarios/edsl-whale.json link:<本目录的绝对路径>` |
 | `dsh/wmcp/` | dsh-windows-mcp 0.2.11 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`(见 edsl/EDSL.md 10.10);在真实宿主上运行:`checker/real/run.sh edsl-wmcp scenarios/edsl-wmcp.json link:<本目录的绝对路径>` |

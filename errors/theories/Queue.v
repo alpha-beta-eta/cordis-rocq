@@ -36,7 +36,7 @@
     Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
-From Cordis Require Import Prelude Service Calculus Preservation Progress Termination Recovery.
+From Cordis Require Import Prelude Service Calculus Preservation Progress Termination TermWF Recovery.
 Import ListNotations.
 
 Section Queue.
@@ -180,25 +180,23 @@ Section Queue.
 
   (** ** Termination *)
   Section Term.
-    Variable Kb : nat.
-    Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
     Variable rank : C -> nat.
     Variable Rb : nat.
     Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
     Hypothesis Hbnd : forall c, rank c <= Rb.
 
-    Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+    Local Notation TInvW := (TInvW K_eq_dec Σ prog).
 
     Definition qLStepRel (qs' qs : QState) : Prop :=
-      TInv (core qs) /\
+      TInvW (core qs) /\
       (qstep qs QAdmit = Some qs' \/
        exists n ℓ, In ℓ (lifecycle_labels n) /\ qstep qs (QCore ℓ) = Some qs').
 
-    Lemma qacc_len k : forall qs, length (queue qs) = k -> TInv (core qs) -> Acc qLStepRel qs.
+    Lemma qacc_len k : forall qs, length (queue qs) = k -> TInvW (core qs) -> Acc qLStepRel qs.
     Proof.
       induction k as [k IHk] using (well_founded_induction Wf_nat.lt_wf).
-      assert (G : forall γ, Acc (LStepRel K_eq_dec Σ prog Kb) γ ->
-                  forall qs, core qs = γ -> length (queue qs) = k -> TInv γ -> Acc qLStepRel qs).
+      assert (G : forall γ, Acc (LStepRelW K_eq_dec Σ prog) γ ->
+                  forall qs, core qs = γ -> length (queue qs) = k -> TInvW γ -> Acc qLStepRel qs).
       { intros γ A; induction A as [γ _ IHA]; intros qs Hc Hk I.
         constructor; intros qs' [_ [Ha|(n & ℓ & Hin & Hs)]].
         - cbn [qstep] in Ha.
@@ -206,20 +204,20 @@ Section Queue.
           destruct (step (core qs) (OInsert c)) as [γ'|] eqn:Hs; [|discriminate].
           injection Ha as <-.
           apply (IHk (length q)); [cbn in Hk; lia | reflexivity |].
-          exact (tinv_step K_eq_dec Σ prog Kb HK _ _ _ (eq_ind _ _ I _ (eq_sym Hc)) Hs).
+          exact (tinvw_step K_eq_dec Σ prog _ _ _ (eq_ind _ _ I _ (eq_sym Hc)) Hs).
         - destruct (qcore_lifecycle qs qs' n ℓ Hin Hs) as [Hs' Hq'].
           rewrite Hc in Hs'.
           apply (IHA (core qs')).
           + split; [exact I|]; exists n, ℓ; auto.
           + reflexivity.
           + rewrite Hq'; exact Hk.
-          + exact (tinv_step K_eq_dec Σ prog Kb HK _ _ _ I Hs'). }
+          + exact (tinvw_step K_eq_dec Σ prog _ _ _ I Hs'). }
       intros qs Hk I.
-      exact (G (core qs) (termination K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd _ I)
+      exact (G (core qs) (termination_wf K_eq_dec Σ prog rank Rb Hrank Hbnd _ I)
                qs eq_refl Hk I).
     Qed.
 
-    Theorem qtermination (qs : QState) : TInv (core qs) -> Acc qLStepRel qs.
+    Theorem qtermination (qs : QState) : TInvW (core qs) -> Acc qLStepRel qs.
     Proof. apply (qacc_len (length (queue qs))); reflexivity. Qed.
 
     Corollary qtermination_reachable (qs : QState) ls :
@@ -227,13 +225,13 @@ Section Queue.
     Proof.
       intros H; apply qtermination.
       destruct (qrun_core _ _ ls H) as [ls' Hr].
-      assert (G : forall γ0 ls γ, TInv γ0 ->
-                  run_labels K_eq_dec Σ prog γ0 ls = Some γ -> TInv γ).
+      assert (G : forall γ0 ls γ, TInvW γ0 ->
+                  run_labels K_eq_dec Σ prog γ0 ls = Some γ -> TInvW γ).
       { intros γ0 ls0; revert γ0; induction ls0 as [|ℓ ls0 IH]; cbn; intros γ0 γ1 I0 Hr0.
         - injection Hr0 as <-; exact I0.
         - destruct (step γ0 ℓ) as [γ0'|] eqn:Hs; [|discriminate].
-          exact (IH γ0' γ1 (tinv_step K_eq_dec Σ prog Kb HK γ0 γ0' ℓ I0 Hs) Hr0). }
-      exact (G _ ls' _ (tinv_init K_eq_dec Σ prog Kb) Hr).
+          exact (IH γ0' γ1 (tinvw_step K_eq_dec Σ prog γ0 γ0' ℓ I0 Hs) Hr0). }
+      exact (G _ ls' _ (tinvw_init K_eq_dec Σ prog) Hr).
     Qed.
 
     (** ** A quiet state has an empty queue *)
@@ -262,7 +260,7 @@ Section Queue.
     Definition QRoot (qs : QState) : Prop := forall e, In e (queue qs) -> rootb (snd e) = true.
 
     Definition QInv (qs : QState) : Prop :=
-      TInv (core qs) /\ QDisj (queue qs) /\ QLive qs /\ QRoot qs.
+      TInvW (core qs) /\ QDisj (queue qs) /\ QLive qs /\ QRoot qs.
 
     Lemma overlaps_nil_r (l : list K) : overlaps l [] = false.
     Proof. induction l; cbn; auto. Qed.
@@ -290,7 +288,7 @@ Section Queue.
         [O-Insert]: it was there before, with the same component and not
         retired, or it is a spawned child. *)
     Lemma live_after (γ γ' : State) ℓ x fx' :
-      TInv γ -> step γ ℓ = Some γ' -> (forall c, ℓ <> OInsert c) ->
+      TInvW γ -> step γ ℓ = Some γ' -> (forall c, ℓ <> OInsert c) ->
       fibers Σ γ' x = Some fx' -> disposed Σ fx' = false ->
       (exists fx, fibers Σ γ x = Some fx /\ comp Σ fx = comp Σ fx' /\ disposed Σ fx = false) \/
       exists c, Spawns Σ prog c (comp Σ fx').
@@ -303,7 +301,7 @@ Section Queue.
       { intros n Hin.
         destruct (fibers Σ γ n) as [fn|] eqn:Hn;
           [|rewrite (step_absent K_eq_dec Σ prog γ n ℓ Hn Hin) in H; discriminate].
-        destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn I Hin H Hn)
+        destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' n ℓ fn I Hin H Hn)
           as (E1 & E2 & E3 & _ & _).
         destruct (fibers Σ γ x) as [fx|] eqn:Hx0.
         - destruct (Nat.eq_dec x n) as [->|Hxn].
@@ -348,7 +346,7 @@ Section Queue.
     Qed.
 
     Lemma qlive_core (qs : QState) ℓ γ' :
-      TInv (core qs) -> QLive qs -> QRoot qs -> step (core qs) ℓ = Some γ' -> (forall c, ℓ <> OInsert c) ->
+      TInvW (core qs) -> QLive qs -> QRoot qs -> step (core qs) ℓ = Some γ' -> (forall c, ℓ <> OInsert c) ->
       QLive (mkQ γ' (queue qs) (ticket qs)).
     Proof.
       intros I L Rt H Hno e x fx' He Hx Hd; cbn in *.
@@ -380,7 +378,7 @@ Section Queue.
         + intros e x fx He Hx Hd; cbn in *.
           apply in_app_or in He as [He|[<-|[]]]; [exact (L e x fx He Hx Hd)|cbn].
           assert (Hn : In x (names Σ (core qs))).
-          { exact (in_names K_eq_dec Σ prog _ x fx (t_wf K_eq_dec Σ prog Kb _ I) Hx). }
+          { exact (in_names K_eq_dec Σ prog _ x fx (tw_wf K_eq_dec Σ prog _ I) Hx). }
           pose proof (existsb_false _ _ _ El Hn) as Hf; cbn in Hf; rewrite Hx, Hd in Hf; exact Hf.
         + intros e He; cbn in He; apply in_app_or in He as [He|[<-|[]]]; [exact (Rt e He) | exact Er].
       - (* QCancel *)
@@ -394,7 +392,7 @@ Section Queue.
         destruct (step (core qs) (OInsert c)) as [γ'|] eqn:Hs; [|discriminate].
         injection H as <-; cbn [core queue ticket] in *.
         destruct D as [D0 D].
-        split; [exact (tinv_step K_eq_dec Σ prog Kb HK _ _ _ I Hs)|]; split; [exact D|]; split.
+        split; [exact (tinvw_step K_eq_dec Σ prog _ _ _ I Hs)|]; split; [exact D|]; split.
         + intros e x fx He Hx Hd; cbn [core queue ticket] in *.
           cbn [step] in Hs; destruct (conflict K_eq_dec Σ prog (core qs) c); [discriminate|].
           injection Hs as <-; cbn in Hx; unfold fupd in Hx.
@@ -408,7 +406,7 @@ Section Queue.
         { destruct ℓ; try (exfalso; exact (Hno _ eq_refl));
             (destruct (step (core qs) _); [injection H as <-; auto | discriminate]). }
         destruct H' as (Hs & Hq & Ht); destruct qs' as [γ' q' t']; cbn in *; subst q' t'.
-        split; [exact (tinv_step K_eq_dec Σ prog Kb HK _ _ _ I Hs)|]; split; [exact D|]; split.
+        split; [exact (tinvw_step K_eq_dec Σ prog _ _ _ I Hs)|]; split; [exact D|]; split.
         + exact (qlive_core qs ℓ γ' I L Rt Hs Hno).
         + exact Rt.
     Qed.
@@ -421,7 +419,7 @@ Section Queue.
         - injection H as <-; exact I0.
         - destruct (qstep qs0 ℓ) as [qs0'|] eqn:Hs; [|discriminate].
           exact (IH qs0' qs1 (qinv_step qs0 qs0' ℓ I0 Hs) H). }
-      apply G; split; [exact (tinv_init K_eq_dec Σ prog Kb)|]; split; [exact I|]; split.
+      apply G; split; [exact (tinvw_init K_eq_dec Σ prog)|]; split; [exact I|]; split.
       - intros e x fx [].
       - intros e [].
     Qed.

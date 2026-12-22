@@ -15,9 +15,10 @@
       is of a declared key not yet provided; [Done] is reached only once
       every declared key is provided;
     - [provok_total]: a table whose programs pass the check meets
-      [TotalProv], so the summary theorem's confluence tier holds with the
-      hypothesis replaced by the check ([summary_confluence_checked],
-      [summary_static_checked]);
+      [TotalProv]. The summary theorem's confluence tier no longer asks
+      [TotalProv] (Summary.v), so [summary_confluence_checked] and
+      [summary_static_checked] are now [summary_confluence] and
+      [summary_static] restated; the check is kept for what follows;
     - [provinv_reachable]: along every execution, the rest of each Loading
       fiber's program passes the check against the keys its accumulator has
       provided;
@@ -377,26 +378,28 @@ Section ProvCheck.
              (provinv_reachable γ ls Ck R n f P acc w Hn Hl) f' acc' w' z Hn' Hl').
   Qed.
 
-  (** ** The summary theorem with the check in place of [TotalProv] *)
-  Theorem summary_confluence_checked G Kb rank Rb ins (γ1 γ2 : State) rs1 rs2 :
-    ConfHyps Σ G -> Covers Σ prog G -> Obligations Σ prog Kb rank Rb -> Checked ->
+  (** ** The summary theorem
+
+      Once stated with the check in place of [TotalProv]; neither is a
+      premise any more, so these restate [summary_confluence] and
+      [summary_static]. *)
+  Theorem summary_confluence_checked G rank ins (γ1 γ2 : State) rs1 rs2 :
+    ConfHypsU Σ prog G -> Covers Σ prog G -> RankInc Σ prog rank ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ1 rs1 ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ2 rs2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     AgreeL Σ (slab rs1 ins) (slab rs2 ins) γ1 γ2.
   Proof.
-    intros H HG HO Ck; exact (summary_confluence K_eq_dec Σ prog G Kb rank Rb ins γ1 γ2 rs1 rs2
-                                H HG HO (provok_total Ck)).
+    exact (summary_confluence K_eq_dec Σ prog G rank ins γ1 γ2 rs1 rs2).
   Qed.
 
-  Theorem summary_static_checked G Kb rank Rb ins (γ γs : State) rs rss :
-    ConfHyps Σ G -> Covers Σ prog G -> Obligations Σ prog Kb rank Rb -> Checked ->
+  Theorem summary_static_checked G rank ins (γ γs : State) rs rss :
+    ConfHypsU Σ prog G -> Covers Σ prog G -> RankInc Σ prog rank ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] (map IIns (scomps ins)) γs rss ->
     quiet K_eq_dec Σ prog γ -> quiet K_eq_dec Σ prog γs -> NoFailed Σ γ -> NoFailed Σ γs ->
     AgreeL Σ (slab rs ins) (slab rss (map IIns (scomps ins))) γ γs.
   Proof.
-    intros H HG HO Ck; exact (summary_static K_eq_dec Σ prog G Kb rank Rb ins γ γs rs rss
-                                H HG HO (provok_total Ck)).
+    exact (summary_static K_eq_dec Σ prog G rank ins γ γs rs rss).
   Qed.
 End ProvCheck.

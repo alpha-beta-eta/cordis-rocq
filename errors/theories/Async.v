@@ -36,7 +36,7 @@
     Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool.
-From Cordis Require Import Prelude Service Calculus Preservation Progress Termination Recovery
+From Cordis Require Import Prelude Service Calculus Preservation Progress Termination TermWF Recovery
   Confluence.
 Import ListNotations.
 
@@ -164,17 +164,18 @@ Section Async.
     Lemma Hrank' : forall c c', Above Σ prog' c c' -> rank c < rank c'.
     Proof. intros c c' H; exact (EHrank c c' (above_eabove c c' H)). Qed.
 
-    (** Lifecycle steps terminate, whatever the world answers. *)
+    (** Lifecycle steps terminate, whatever the world answers. No bound on
+        the bodies ([TermWF.termination_wf]). *)
     Theorem atermination (γ : @State K Σ C) :
-      TInv K_eq_dec Σ prog' Kb γ -> Acc (LStepRel K_eq_dec Σ prog' Kb) γ.
-    Proof. exact (termination K_eq_dec Σ prog' Kb HK' rank Rb Hrank' Hbnd γ). Qed.
+      TInvW K_eq_dec Σ prog' γ -> Acc (LStepRelW K_eq_dec Σ prog') γ.
+    Proof. exact (termination_wf K_eq_dec Σ prog' rank Rb Hrank' Hbnd γ). Qed.
 
     Hypothesis ENoSpawn : forall c c', ~ ESpawnIn c' (xbody (xprog c)).
     Hypothesis ETotal : forall c k, In k (xprovs (xprog c)) -> EAllDoneProv k (xbody (xprog c)).
 
     (** Control confluence against a fixed world. *)
     Theorem acontrol_confluence (γ0 γ1 γ2 : @State K Σ C) :
-      CInv K_eq_dec Σ prog' Kb γ0 -> LRun K_eq_dec Σ prog' γ0 γ1 -> LRun K_eq_dec Σ prog' γ0 γ2 ->
+      CInv K_eq_dec Σ prog' γ0 -> LRun K_eq_dec Σ prog' γ0 γ1 -> LRun K_eq_dec Σ prog' γ0 γ2 ->
       quiet K_eq_dec Σ prog' γ1 -> quiet K_eq_dec Σ prog' γ2 ->
       NoFailed Σ γ1 -> NoFailed Σ γ2 ->
       (forall n, (exists f, fibers Σ γ1 n = Some f) <-> (exists f, fibers Σ γ2 n = Some f)) /\
@@ -182,7 +183,7 @@ Section Async.
          comp Σ f1 = comp Σ f2 /\ is_active Σ (life Σ f1) = is_active Σ (life Σ f2)) /\
       (forall k, option_map (owner Σ) (binds Σ γ1 k) = option_map (owner Σ) (binds Σ γ2 k)).
     Proof.
-      apply (control_confluence K_eq_dec Σ prog' Kb HK' rank Rb Hrank' Hbnd).
+      apply (control_confluence K_eq_dec Σ prog' rank Hrank').
       - intros c c' H; exact (ENoSpawn c c' (spawn_unfold _ c' _ H)).
       - intros c k Hk; exact (eadp_unfold _ k _ (ETotal c k Hk)).
     Qed.

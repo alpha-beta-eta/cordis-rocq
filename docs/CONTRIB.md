@@ -88,14 +88,16 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 
 启动程序在贡献键上只做 `Contribute`，`Covers contrib_meet` 就自动成立，不需要逐对检查名字。运行期的分派 (处理请求、调用中间件) 发生在反应或宿主里，不在启动程序中。
 
+定理实际用的是更宽的关系 `vmeet`：只排除读取与它**看得见**的贡献相遇，`visible_to q x e = false` 时 (别的名字，或别的标记下的私有名) 读取可以与贡献相遇 (`vmeet_hyps`)。它包含 `contrib_meet` (`meet_vmeet`) 与 E6d 的 `hyg_meet`；对应的静态检查是 `covers_vis`：同一个键上，任何启动期的读取都看不见任何组件在那里贡献的条目。所以插件的义务收窄为"启动期不读它看得见的别人的贡献"。`vmeet` 不适用于 `GContrib` 与一般的 `RSvc`：守卫与置换不变的读取可以看所有条目。
+
 ### 冻结读取与实时读取
 
 [OPLIB 第 7 节](OPLIB.md#7-要做的事)中的
 [`FrozenContrib`](../theories/Services/FrozenContrib.v) 让 `FrozenRead` 只观察提供者在发布时
 确定的冻结数据。放入贡献及其撤回只改变贡献多重集，因此读取与放入贡献可交换，
 `frozen_contrib_hyps` 在全操作相遇关系下建立 `ConfHyps`。E6 的 `Contrib` 允许服务操作读取
-实时贡献并解析当前登记。这类读取可能随贡献次序改变结果，所以现有的 `contrib_meet` 排除读取与贡献
-之间的相遇，程序须满足 `Covers contrib_meet`。这两种代数分别服务于启动期读取稳定发布数据和按
+实时贡献并解析当前登记。这类读取可能随贡献次序改变结果，所以 `vmeet` 排除读取与它看得见的贡献
+之间的相遇，程序须满足 `Covers vmeet` (`Covers contrib_meet` 推出它)。这两种代数分别服务于启动期读取稳定发布数据和按
 实时贡献解析登记的需求。
 
 ## 4. 要证的命题
@@ -118,16 +120,19 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 |---|---|
 | `contrib_hyps` | `ConfHyps Contrib contrib_meet`：合流层的服务假设全部成立。`contrib_meet` 允许任意两次贡献、任意两次读取，只排除贡献与读取相遇 |
 | `covers_no_read` | 组件的启动程序在贡献键上从不 `Read`，`Covers contrib_meet` 就成立，不论贡献什么名字 |
-| `contrib_confluence` | 汇总定理的合流层读到 `resolve` 上：两次编排执行静止且无失败时，两边都绑定的键上，每个名字解析结果相同 |
+| `vmeet_hyps`、`vmeet_revafter_full` | `ConfHyps Contrib vmeet` 与 `RevAfterFull Contrib vmeet`：读取只与看不见的贡献相遇时，合流层的服务假设与"操作之后"的撤销独立都成立 |
+| `covers_meet_vmeet`、`covers_rev_vmeet`、`covers_vis` | `Covers contrib_meet`、`Covers contrib_rev` 都推出 `Covers vmeet`；`covers_vis` 是只看程序的检查 |
+| `contrib_confluence` | 汇总定理的合流层读到 `resolve` 上：两次编排执行静止且无失败时，两边都绑定的键上，每个名字解析结果相同。前提 `Covers vmeet` |
 | `contrib_static` | 同上，与静态组装比较 |
-| `contrib_revertible` | 恢复层的服务假设对 `contrib_rev` 成立：`contrib_meet` 再要求两次贡献的条目不同 |
+| `contrib_revertible` | 恢复层的服务假设对 `contrib_rev` 成立：`contrib_meet` 再要求两次贡献的条目不同。下面的恢复推论已不需要它 |
 | `covers_rev_no_read` | 不读，且没有两个 fiber 会贡献同一个条目时，`Covers contrib_rev` 成立 |
-| `contrib_recovery` | 汇总定理的恢复层读到 `resolve` 上：fiber 卸载后，每个名字的解析结果与略去它全部操作的影子执行相同 |
-| `contrib_meet_recovery` | ([`TokenRefine.v`](../theories/Services/TokenRefine.v)) 恢复在 `contrib_meet` 下也成立，两个 fiber 可以贡献同一条目：`Contrib` 上的运行与 `TokenContrib` 上的同一串标签逐步相关，令牌版的恢复擦除令牌后就是按值的恢复，且精确到排列。前提是提供的初始状态为空 |
+| `contrib_recovery_perm` | 任何满足 `Covers vmeet` 的程序，fiber 卸载后，每个键上的多重集与略去它全部操作的影子执行相差一个排列。两个 fiber 可以贡献同一条目，对提供的初始状态没有要求。经 `RecoveryAfter.summary_recovery_after` |
+| `contrib_recovery` | 汇总定理的恢复层读到 `resolve` 上：fiber 卸载后，每个名字的解析结果与略去它全部操作的影子执行相同。前提 `Covers vmeet`，由 `contrib_recovery_perm` 推出 |
+| `contrib_meet_recovery`、`contrib_noread_recovery` | ([`TokenRefine.v`](../theories/Services/TokenRefine.v)) `contrib_meet` 下的恢复，精确到排列，由 `contrib_recovery_perm` 与 `covers_meet_vmeet` 推出，不要求提供的初始状态为空。经令牌模拟的旧证法留作 `contrib_meet_recovery_tok`（要求初始状态为空）：`Contrib` 上的运行与 `TokenContrib` 上的同一串标签逐步相关，令牌版的恢复擦除令牌后就是按值的恢复，说明按令牌撤回精化按值撤回 |
 
 原计划的 `contrib_no_fail` 不单独陈述：`contribute_total` (E6a) 已经说明 `Contribute` 从不失败，撞名因此不会让 fiber 失败，合流定理的 `NoFailed` 前提不会因撞名而落空。
 
-**恢复层为什么要求条目不同。** 汇总定理的恢复层要求逆在**任意**状态上都与对方的操作独立 (`RevertIndep`)，而不只是在操作发生之后的状态上 (合流层的 `RevAfter`)。从一个不含 `e` 的状态里删一个 `e` 什么也不做，再补上一个 `e` 就多出来了，所以两次相同的贡献在这样的状态上不独立。这些状态在真实执行中到不了，但定理的陈述覆盖它们。E6d 的标记让不同组件的条目天然不同；剩下的情形是同一个组件的两个副本 (不提供键、可以有多个 fiber 的组件) 贡献同一条目，需要单独排除，或者把恢复定理的前提也弱化到"操作发生之后"。后者是对核心的改进，留作未决问题。对 `Contrib` 本身另有一条不改核心的路，已经走通：`TokenRefine.v` 的 `contrib_meet_recovery` 经令牌版得到 `contrib_meet` 下的恢复 (见待定问题 6)。
+**恢复层为什么要求条目不同。** 汇总定理的恢复层要求逆在**任意**状态上都与对方的操作独立 (`RevertIndep`)，而不只是在操作发生之后的状态上 (合流层的 `RevAfter`)。从一个不含 `e` 的状态里删一个 `e` 什么也不做，再补上一个 `e` 就多出来了，所以两次相同的贡献在这样的状态上不独立。这些状态在真实执行中到不了，但定理的陈述覆盖它们。E6d 的标记让不同组件的条目天然不同；剩下的情形是同一个组件的两个副本 (不提供键、可以有多个 fiber 的组件) 贡献同一条目，需要单独排除，或者把恢复定理的前提也弱化到"操作发生之后"。后者已经做了：`RecoveryAfter.summary_recovery_after` 只在操作之后要求撤销独立 (合流层的 `RevAfter` 加失败的一半，`RevAfterFull`)，`contrib_recovery_perm` 由它得到 `Covers vmeet` 下的恢复，条目可以相同 (待定问题 6)。原先另走的一条路是 `TokenRefine.v` 经令牌版得到 `contrib_meet` 下的恢复 (`contrib_meet_recovery_tok`)。
 
 `Services/ContribOrder.v` (E6c，已完成，不依赖任何公理)：
 
@@ -137,11 +142,13 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 | `prio_order` | "优先级高者在前，同优先级按任意全序决胜"本身是全序。宿主按这个规则排序即可满足前提 |
 | `chain_perm` | 名字 `x` 下的链 (该名字的全部贡献，排好序) 只取决于多重集 |
 | `parties_perm`、`parties_in` | 冲突各方 (最高优先级的贡献，排好序) 只取决于多重集，且都是 `q` 看得见的存活贡献。这补上了 E6a 里 `RConflict` 不列出各方的缺口 |
-| `chain_confluence`、`chain_static` | 汇总定理读到链与冲突各方上：两次调度、以及静态组装，在每个名字下得到同一条链、同一组冲突方。这是 `Listeners.v` 给不出的结论 |
+| `chain_confluence`、`chain_static` | 汇总定理读到链与冲突各方上：两次调度、以及静态组装，在每个名字下得到同一条链、同一组冲突方。这是 `Listeners.v` 给不出的结论。前提 `Covers vmeet` |
 
 链只决定谁先运行，不让两个互不交换的处理器变得一致；它让结果只取决于贡献的集合，这正是合流所要求的。
 
 `Ext/Hygiene.v` (E6d，已完成，不依赖任何公理)。组件表 `hprog` 把组件 `c` 启动程序里的每个贡献改成带标记 `c`，每次读取改成以 `c` 的身份读 (`retag`)；依赖、提供、子组件、处理器都不变。
+
+论证只用到读取的两条性质：只看条目的多重集，别的标记下的贡献不动私有名的读取 (`read_other_cons`)。所以文件开头的节 `HygieneR` 对 `RSvc` 的任意读取证一次 (`rhyg_*`)，下表的命题是它取 `resolve` 的实例 (`Contrib` 按定义就是这个 `RSvc`)；`Ext/GHygiene.v` 是取 `hread` 的实例 (2026-12-22)。
 
 | 命题 | 内容 |
 |---|---|
@@ -149,8 +156,9 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 | `hyg_hyps` | 合流层的服务假设对 `hyg_meet` 成立。它比 E6b 的 `contrib_meet` 宽：允许读取与**别的标记**下的贡献相遇，只要读的是私有名 |
 | `hyg_revertible` | 恢复层的服务假设对 `hyg_rev` 成立 (`hyg_meet` 再要求两次贡献的条目不同) |
 | `hyg_covers` | 只看程序形状就能得到覆盖条件：启动期只读私有名 (`ReadsOwn`)，且读取的组件提供某个键、因而同一时刻只有一个 fiber |
-| `hyg_covers_rev` | 再加上贡献的组件同一时刻只有一个 fiber (`ContribSingle`)，恢复层的覆盖条件也成立：不同组件的条目标记不同，自然不同 |
-| `hyg_confluence`、`hyg_static`、`hyg_recovery` | 汇总定理对改写后的组件表读到 `resolve` 上;合流两条同时给出 `AgreeL`(同一组键有绑定、所有者对应) |
+| `hyg_covers_rev` | 再加上贡献的组件同一时刻只有一个 fiber (`ContribSingle`)，恢复层的覆盖条件也成立：不同组件的条目标记不同，自然不同。`hyg_recovery` 已不经过它 |
+| `hyg_vmeet` | `hyg_meet` 包含于 `vmeet` |
+| `hyg_confluence`、`hyg_static`、`hyg_recovery` | 汇总定理对改写后的组件表读到 `resolve` 上;合流两条同时给出 `AgreeL`(同一组键有绑定、所有者对应)。`hyg_recovery` 只要 `ReadsOwn`，不要 `ContribSingle`：由 `ContribConf.contrib_recovery` 与 `hyg_covers` 推出 |
 
 这一层解决了原来的未决问题 1：组件在启动期读自己的私有名是允许的，它与别的组件的贡献可交换 (`read_other_cons`)。代价是读取的组件要单实例：同一个组件的两个 fiber 标记相同，彼此的贡献会出现在对方的私有名里。
 
@@ -168,7 +176,7 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 | `effective_sound` | 好节点上的贡献生效当且仅当它的守卫在生效的贡献上成立 |
 | `stratified_no_bad`、`stratified_gok` | 有一个分层函数 (正边不升、负边严格降) 时没有坏节点，每次读都是 `GOk` |
 | `neg_two_fixpoints`、`neg_both_bad` | 互相否定的两份贡献有两个不动点、没有最小的；两个节点都是坏的 |
-| `gcontrib_hyps`、`gcontrib_revertible`、`gcontrib_confluence`、`gcontrib_recovery` | 读取换成 `gresolve` 的服务 (经一般的 `RSvc`：读取是任一个置换不变的函数) 满足合流与恢复层的服务假设，汇总定理照旧适用 |
+| `gcontrib_hyps`、`gcontrib_revertible`、`gcontrib_confluence`、`gcontrib_recovery` | 读取换成 `gresolve` 的服务 (经一般的 `RSvc`：读取是任一个置换不变的函数) 满足合流与恢复层的服务假设，汇总定理照旧适用。合流仍要 `Covers contrib_meet`；恢复经 `RecoveryAfter` 只要 `Covers contrib_meet` (`rsvc_recovery` 对一般 `RSvc` 只要 `Covers rmeet`)，条目可以相同 |
 
 `Ext/GHygiene.v` (`GContrib` 的键卫生一层，E6d 的类比，2026-12-08，不依赖任何公理)。E6d 的 `read_other_cons` 对
 `gresolve` 不再无条件成立：私有贡献的守卫可以提公开名，公开名的节点收所有标记的贡献；秩的封顶也数全部节点。
@@ -180,9 +188,9 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 | `gresolve_private_local` (在 `ContribGuard.v`) | `resolve_private_local` 的守卫版：标记 q 的私有贡献的守卫只提私有名 (`PrivClosed`) 时，q 读私有名只看 `own q s`，即 q 在私有节点上的贡献。两边封顶不同，秩照样相同：小的封顶截住同一个迭代 (`rank_filter`)；整体上好的节点在部分上也好，因为整体的秩给部分一个分层 (`bad_own`，经 `stratified_no_bad`)；各层的生效贡献也相同 (`strata_own`) |
 | `hread`、`hread_closed` | 卫生层的读取：私有名在 `own q s` 上求值，公开名照旧。条目都守条件 (`EntryClosed`) 的状态上它就是 `gresolve` |
 | `ghprog_tagged`、`ghprog_closed` | 改写同 E6d；程序里的私有贡献守条件 (`GuardsOwn`) 时，改写后贡献的条目都守条件 |
-| `ghyg_hyps`、`ghyg_revertible` | 读取换成 `hread` 的服务 `GH` 满足合流与恢复层的服务假设，相遇关系同 `hyg_meet`、`hyg_rev` |
+| `ghyg_hyps`、`ghyg_revertible` | 读取换成 `hread` 的服务 `GH` 满足合流与恢复层的服务假设，相遇关系同 `hyg_meet`、`hyg_rev`。这些以及下面两行都是 `Hygiene.HygieneR` 取 `rd := hread` 的实例，所需的两条是 `hread_perm` 与 `gread_other_cons` |
 | `ghyg_covers`、`ghyg_covers_rev` | 覆盖条件同 E6d，只看程序形状 (`GReadsOwn`、`GContribSingle`) |
-| `ghyg_confluence`、`ghyg_static`、`ghyg_recovery` | 汇总定理：终态按置换相同，所以 `gresolve` 在每个名字下都相同 (公开名也是)，合流一条同时给出 `hread` 相同与 `AgreeL` |
+| `ghyg_confluence`、`ghyg_static`、`ghyg_recovery` | 汇总定理：终态按置换相同，所以 `gresolve` 在每个名字下都相同 (公开名也是)，合流一条同时给出 `hread` 相同与 `AgreeL`。`ghyg_recovery` 只要 `GReadsOwn`，不要 `GContribSingle` (经 `RecoveryAfter`) |
 
 为什么要换服务：服务假设对所有状态成立，而状态里可能有不守条件的条目 (提供者给的初始状态里就可能有)，在那样的状态上
 `gresolve` 的私有读会随别的标记的贡献变。`GH` 与 `GContrib` 的状态、操作都相同，读取只在不守条件的状态上不同
@@ -207,6 +215,7 @@ ctx.webServer.register({ path: 'state', handler })
 ctx.webServer.register({ path: '/token-diet', public: true, handler })
 
 // 中间件：按 (priority, entry-id) 排序，与装载次序无关
+// (上游 #478 起 Context 上的 ctx.on 已弃用；改成宿主用 EventEmitter 定义的事件时，on 的写法相同)
 ctx.on('tools/pre-execute', handler, { priority: 10 })
 ```
 
@@ -313,4 +322,4 @@ DSH_HOST=dsh-host-contrib sh run.sh whale-contrib scenarios/whale.json dsh-whale
 3. **`chain_perm` 要求全序。** 两个条目在 (优先级, 标记, 值的键) 上完全相同时，它们是同一个组件的两次相同贡献，排序结果仍唯一。但"值的键"在宿主里要能比较，处理器函数本身不可比较，需要用登记时给的名字。
 4. **与 `Registry` 的关系。** `Registry` 的"先到者生效"不是置换不变的，所以 `Registry` 不是贡献键的特例。两者会长期并存：现有的 owned 登记 (`tools.register`) 满足 `Registry` 的前提即可，贡献键给想要"按构造合流"的宿主一个更强的选项。
 5. **键层面的推广。** 若把 `PProvide` 的冲突也改成"候选都挂着，按优先级确定一个"，`dshRemote` 一类问题也能按构造合流。这需要改演算的绑定规则，与本文分开做。
-6. **其他服务的恢复前提能否弱化到"操作发生之后"。** 合流层用的 `RevAfter` 只在操作已经发生的状态上要求独立。恢复层的 `RevertIndep` 要求在任意状态上独立，所以按值撤回的抽象 `Contrib` 使用 `contrib_rev`。按令牌撤回的 `TokenContrib` 已经在 `contrib_meet` 下满足原有恢复定理。[`TokenRefine.v`](../theories/Services/TokenRefine.v) 把这个结论搬回 `Contrib`：两边的运行逐步模拟 (`sim_step`、`sim_run`)，由 `token_contrib_recovery` 擦除令牌得到 `contrib_meet_recovery`，前提是提供的初始状态为空 (初始条目没有令牌)。核心恢复定理能否改用 `RevAfter`，以及这是否足以支持 `Listeners`，仍待单独评估；[research/recheck.md](../research/recheck.md) 第 3 节的补记说明直接替换不够。另一条正交的收窄 (按操作对) 做了一半：[`RecoveryDep.v`](../theories/RecoveryDep.v) 去掉了“依赖者的逆对提供者自己的操作”这一类对，反方向与按状态的一条仍未做。
+6. ~~**其他服务的恢复前提能否弱化到"操作发生之后"。**~~ 已解决：[`RecoveryAfter.v`](../theories/RecoveryAfter.v) 的 `summary_recovery_after` 只在操作之后要求撤销独立 (`RevAfterFull`：合流层的 `RevAfter` 加上"`b` 失败时撤掉 `a` 以后仍失败"，操作从不失败的服务由 `revafter_full_total` 得到)，不要求逆之间可交换。由它，`Contrib` 在 `Covers vmeet` 下恢复，条目可以相同、对初始状态没有要求 (`contrib_recovery_perm`、`contrib_recovery`)；`RSvc` 在 `Covers rmeet` 下恢复 (`rsvc_recovery`)；`Layer.layer_recovery`、`comb_recovery`、`Ext/Hygiene.hyg_recovery`、`Ext/GHygiene.ghyg_recovery` 都改由它推出，`contrib_rev`、`ContribSingle` 一类前提不再需要。`TokenRefine.v` 的令牌模拟 (`contrib_meet_recovery_tok`) 不再是恢复的必经之路，只说明按令牌撤回精化按值撤回。`Listeners` 与 `FrozenContrib` 在全关系下也由它得到恢复 (`listeners_recovery`、`frozen_recovery`)。另一条正交的收窄 (按操作对) 做了一半：[`RecoveryDep.v`](../theories/RecoveryDep.v) 去掉了“依赖者的逆对提供者自己的操作”这一类对，反方向与按状态的一条仍未做。

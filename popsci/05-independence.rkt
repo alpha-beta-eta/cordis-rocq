@@ -22,7 +22,7 @@
     ((plugin-load p) p)
     (set-plugin-state! p 'active)))
 
-;;; 做法一: 改共享的值 (第 1 篇的写法), 逆恢复原值
+;;; 反例: 改共享的值 (第 1 篇的写法), 逆恢复原值
 (define prompt "$ ")
 (define (set-prompt value)
   (lambda ()
@@ -30,7 +30,7 @@
     (set! prompt value)
     (lambda () (set! prompt old))))
 
-;;; 做法二: 各交一份登记, 当前值由仍在场的登记推出来
+;;; 做法三: 各交一份登记, 当前值由仍在场的登记推出来
 ;登记是 (编号 . 值); 后登记的胜出, 没有登记时用默认值
 (define prompt-entries '())
 (define next-id 0)
@@ -61,14 +61,14 @@
   (define (plain name effect)
     (make-plugin name (lambda (p) (perform! p effect))))
 
-  (printf "做法一: 改共享的值\n")
+  (printf "反例: 改共享的值\n")
   (define a1 (plain "a" (set-prompt "λ> ")))
   (define b1 (plain "b" (set-prompt "# ")))
   (install! a1) (install! b1)
   (dispose! a1) (printf "  卸掉 a: 提示符 ~s\n" prompt)
   (dispose! b1) (printf "  卸掉 b: 提示符 ~s\n" prompt)
 
-  (printf "做法二: 各交一份登记\n")
+  (printf "做法三: 各交一份登记\n")
   (define a2 (plain "a" (want-prompt "λ> ")))
   (define b2 (plain "b" (want-prompt "# ")))
   (install! a2) (install! b2)

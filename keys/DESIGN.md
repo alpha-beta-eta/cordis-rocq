@@ -105,7 +105,7 @@ select x := 候选中优先级最高者；
 `LexicalAbove` 纳入创建边，以及从每个同名 exporter 到公开命名依赖的边。后一种依赖可以是全局依赖，
 也可以是在某个有效上下文中由最近的导出祖先满足的局部依赖。仅私有的局部依赖继续沿真实祖先路径得到秩约束。
 这是构造重命名表的 `KAbove` 的充分条件。它仍然会为公开名字保守地纳入可能不会获选的 exporter。
-`contextual_clones_terminate` 在秩和程序长度有界时实例化该表的既有终止定理。
+`contextual_clones_terminate` 在秩有界时实例化该表的既有终止定理。
 
 重命名保持最近祖先、物理作用域、源名字、程序长度约束和 `AllDoneProv`。已满足加载守卫且目标键空闲时，
 导出的 `PProvide` 执行一次上游 `LStep`，在实际作用域下写入唯一的公开键，其余绑定不变。公开候选证明要求
@@ -164,7 +164,7 @@ select x := 候选中优先级最高者；
 
 ### 2.5 证出来的前提与上面的计划有何不同（2026-12-02 审查后）
 
-上面 2.3、2.4 是计划。定理实际的前提如下（审查见 [../docs/review/REVIEW.md](../docs/review/REVIEW.md) 第 5、6 节）。
+上面 2.3、2.4 是计划。定理实际的前提如下（审查记录第 5、6 节，docs/review/REVIEW.md 已删除，见提交 7bf8708）。
 
 - **相遇。** 服务假设 `HRI`、`HCom`、`HNoRej` 对 `prog'` 上核心的 `CoPair` 陈述，`c`、`c'` 取遍全部 `XC` 记录。
   核心的 `CoPair` 豁免提供集合相交的一对组件。`prog'` 的组件提供的键都在自己的作用域上，所以作用域相同、都提供了
@@ -189,7 +189,7 @@ select x := 候选中优先级最高者；
   `lexical_spawn_confluence` 对应 `kspawn_confluence`（终态 `norm` 上 `Agree`，`select`、`tied` 相同）；
   `lexical_control_confluence` 对应 `kcontrol_confluence`（不 spawn 的表；同样的 fiber 与 base、scope、env、活跃性、
   Active 时的选择，同一个键的所有者，同样的候选），不需要服务义务。起点的不变式在克隆表一侧由编排执行给出：
-  `kdrun_inv` 给 `PInv`、`SLInv`、`SI`，`kdrun_kcinv` 给 `KCInv`（编排输入是不带反应的核心步，`cinv_step` 适用）。
+  `kdrun_inv` 给 `PInv`（12-21 起是不含 `ProvideInv` 的 `PInvW`，不要 `kTotal`）、`SLInv`、`SI`，`kdrun_kcinv` 给 `KCInv`（编排输入是不带反应的核心步，`cinv_step` 适用）。
   生命周期执行由 `klrun_sim` 搬到克隆表。
 - **`roots` 只能取全体；克隆结构可以自动给出。** 模拟要求每个组件有一个祖先为空的根克隆，又要求每个克隆的祖先是
   合法上下文，两者合起来推出每个组件都在 `roots` 里（`roots_total`）：定理看上去对任意 `roots` 成立，实际只能取全体。
@@ -284,16 +284,18 @@ spawn 是新的。
 同一反应处理器并发触发两次，两个子 fiber 各自提供私有 `state`。
 
 **`ScopedTerm.v`（已完成，不用任何公理）**：扩展的生命周期步单独不能无限进行（`ktermination`、
-`kno_infinite_run`），从任何可达状态出发都如此（`ktermination_reachable`）。做法照 `theories/Ext/OptTermination.v`。
+`kno_infinite_run`），从任何可达状态出发都如此（`ktermination_reachable`）。和 `theories/Ext/OptTermination.v` 一样是
+`theories/Ext/Reselect.v` 的实例：X-Begin 的准备是 `kprep`（子 fiber 要求选择当前，根先 `recomp`），度量是
+`Reselect.muR`，不要组件体有界。
 
 - 秩义务 `KAbove`：名字的提供者（私有或导出）低于依赖这个名字的组件（`Local` 或 `Global`）；父组件低于它
   spawn 的组件。于是导出者低于 `Global` 依赖者，改绑只由更低秩的步骤触发。
-- 度量 `kmu` 与核心同形，两处改动：Loading / Active 的 fiber "在目标上"要求选择仍是当前的、核心目标等于视图
-  （`ktis`）；卸载将完或 Inactive 的 fiber 是否会再开始，看的是重新选择之后的目标（`bt`）。
+- 度量 `Reselect.muR` 是 `TermWF` 的度量加两处改动：Loading / Active 的 fiber "在目标上"要求选择仍是当前的、核心目标等于视图
+  （`Reselect.rtis`）；卸载将完或 Inactive 的 fiber 是否会再开始，看的是重新选择之后的目标（`bt`）。
 - 关键的稳定性：`n` 的一步不改变秩不高于 `n` 的 fiber 依赖的名字上的键的可见性，也不改变这些名字的选择
   （`vis_stable`、`select_stable`）。后者要用作用域唯一（`ScopedSafety.SI`）：只有作用域为 `s` 的 fiber 在 `s`
   上绑定。
-- 核心的 `lstep_effects`、`tinv_step` 经表 `progG γ` 复用：X-Begin 重选子 fiber 的选择、X-React 给父 fiber 盖戳，
+- 核心的 `lstep_effects_w`、`tinvw_step` 经表 `progG γ` 复用：X-Begin 重选子 fiber 的选择、X-React 给父 fiber 盖戳，
   子 fiber 的组件不再字面上是父组件创建的那个，只有基组件对得上（`KSpawnProv`）；`progG γ` 把在场子 fiber 的
   组件加进父组件的处理器列表，满足核心的 `Inv2`。
 
@@ -306,7 +308,8 @@ settled（`kquiet_settled`，可达状态见 `kquiet_settled_reachable`）：
   某个导出依赖没有唯一候选（没有候选，或最高优先级并列，`tied` 报告），或某个依赖键不可见。
 
 核心定理不能像 `Ext/OptProgress.v` 那样经表套用：过时的选择可能仍能解析，核心的 `L-Begin` 可用而 X-Begin
-被挡住，扩展的 quiet 状态未必是核心意义上的 quiet。证明照核心的写，归纳沿秩（`KAbove`）。
+被挡住，扩展的 quiet 状态未必是核心意义上的 quiet。证明是 `theories/Ext/Reselect.v` 的 `rquiet_settled` 的实例
+（12-22），归纳沿秩（`KAbove`），不要秩的上界。
 
 **`ScopedConf.v`（已完成，不用任何公理）**：控制层合流，组件不 spawn（与核心 `Confluence.v` 相同的范围）。
 从同一状态出发、各自以 quiet 且无失败结束的两次扩展生命周期执行，结果有（`kcontrol_confluence`）：
@@ -317,9 +320,12 @@ settled（`kquiet_settled`，可达状态见 `kquiet_settled_reachable`）：
 - 每个导出名的候选列表相同，因而解析相同、并列（冲突诊断）也相同（`kselect_confluence`）；
 - 每个 Active fiber 的导出依赖选择相同。
 
-不动点方程换了形式：quiet 无失败的状态中，fiber 是 Active 的当且仅当重新选择后有目标（`act_bt`，来自
-`ScopedProgress`）。这个目标只读依赖名字上的键是否可见（提供者秩更低）和导出依赖的候选（秩也更低），所以两个
-终态的活跃性沿秩归纳一致，其余随之而来。核心的 `active_iff`、`owner_iff` 不能直接用：quiet 的扩展状态中，
+不动点方程换了形式：quiet 无失败的状态中，fiber 是 Active 的当且仅当重新选择后有目标（`Reselect.ract_bt`，
+来自 `ScopedProgress`）。这个目标只读依赖名字上的键是否可见（提供者秩更低）和导出依赖的候选（秩也更低，
+`kbt_agree`），所以两个终态的活跃性沿秩归纳一致，其余随之而来。这段归纳是重选扩展共有的，写在
+`theories/Ext/Reselect.v`（`rcontrol_confluence`，12-22）：扩展给出沿执行固定的部分（这里是 `kstat`：基组件、
+作用域、私有环境）、目标读哪些键（依赖名字）以及 `kbt_agree`，通用定理给出同样的 fiber、活跃性、可见性与键的
+所有者；候选与选择由本文件从可见性推出（`cand_from`）。核心的 `active_iff`、`owner_iff` 不能直接用：quiet 的扩展状态中，
 Inactive fiber 过时的选择可能仍能解析，状态未必是核心意义上的 settled；只复用 `active_binds`。
 
 **`ScopedSpawn.v`（已完成，不用任何公理）**：带 spawn 的合流，含服务状态（核心 `SpawnConf.v` 的对应）。
@@ -534,8 +540,8 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | `si_orecomp` | `OptNotReq` 下 `orecomp` 保持 `SI`：子 fiber 的选择仍是从父 fiber 继承的 |
 | `okinv_step`、`okinv_reachable` | `OptNotReq` 下每一步保持 `OKInv`，可达状态都满足 |
 | `expected_stable`、`stable_fiber'` | 秩不高于走步 fiber 的 fiber，其期望的在场集合、`ofr`、`bt'`、目标都不变：根读可选名的 `select`（提供者秩更低），子读父 fiber 的选择（一步不改） |
-| `kophi_refiber` | 重选一个 Inactive fiber（`orecomp`、`recomp`）不改度量 |
-| `kophi_drop`、`kotermination`、`kotermination_reachable`、`kono_infinite_run` | `OptNotReq` 与秩义务 `OAbove`（沿提供、到必需与可选的依赖者、沿 `Sp` 上升）下，`kostep` 的生命周期步单独终止 |
+| `refiber_stable` | 重选一个 Inactive fiber（`orecomp`、`recomp`）不改各 fiber 的 `bt'`，也不改其他 fiber 的 `ofr` |
+| `obprep`、`prep_o`、`kostep_rl`、`kotermination`、`kotermination_reachable`、`kono_infinite_run` | `OptNotReq` 与秩义务 `OAbove`（沿提供、到必需与可选的依赖者、沿 `Sp` 上升）下，`kostep` 的生命周期步单独终止：`kostep` 的生命周期步就是 `Reselect.rlstep`（准备 `obprep` 先 `orecomp` 再 `kprep`），终止由 `Reselect.rtermination_by` 给出，不要组件体有界 |
 | `koquiet_settled`、`koquiet_settled_reachable` | 再加静态义务 `OSub`（父组件把所 spawn 的组件的必需导出名声明为必需），没有生命周期步可走的状态是 `kosettled` 的：没有 Loading、Unloading，Active 的在目标上且两种选择都当前，Inactive 的没有被 dispose，没有错误的话两种都选后没有目标 |
 
 `KeysTripleLive.v`（唯一的公理是函数外延性，来自 `own_resolved`）：三者组合的生命周期步在每个 `Resolved` 状态上就是
@@ -551,12 +557,14 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 
 `KeysOptionalConf.v`（不用任何公理，2026-12-05）：键 × 可选依赖的控制合流，范围同 `ScopedConf`（组件不 spawn，起点满足 `CInv`），
 另要求起点的 fiber 都是根。沿执行固定的是基组件的第一个分量（`OStatic`）；quiet 状态上 fiber 的在场集合就是它会选的（`ofr`），
-由可选名的解析读出，其提供者秩更低（`OAbove`），所以 `ScopedConf` 的秩归纳照走，目标换成 `bt'`。
+由可选名的解析读出，其提供者秩更低（`OAbove`），所以 `ScopedConf` 的秩归纳照走，目标换成 `bt'`。12-22 起同样是
+`Reselect.rcontrol_confluence` 的实例：固定部分 `ostat`，不变式 `KOR`（`KOI` 加每个 fiber 都是根），目标读必需依赖与
+可选名上的键（`kobt_agree`）。
 
 | 定理 | 内容 |
 |---|---|
 | `kostep_koi`、`klrun_koi` | 生命周期步保持 `CInv ∧ OKInv`，并保持 `OStatic`（fiber、基组件的第一个分量、作用域、私有环境、dispose 标记、父 fiber） |
-| `koshape`、`act_bt'`、`owner_ko` | quiet 且无失败的状态上，fiber 要么 Inactive 且 `bt'` 无定义，要么 Active、在目标上且两种选择当前；Active 当且仅当 `bt'` 有定义；键的绑定者就是能提供它的 Active fiber |
+| `koshape`、`ocand_from`、`kobt_agree` | quiet 且无失败的状态上，fiber 要么 Inactive 且 `bt'` 无定义，要么 Active、在目标上且两种选择当前；可见性一致时候选一致；必需依赖与可选名上的键可见性一致时 `bt'` 同样有定义 |
 | `kocontrol_confluence`、`koselect_confluence` | 两个结束于 quiet 且无失败的执行：同样的 fiber，同样的基组件第一个分量、作用域、私有环境与活跃性，Active 的 fiber 基组件（含在场集合）与选择相同；同样的键所有者、候选、解析与平局 |
 
 `KeysOptionalSpawn.v`（不用任何公理，2026-12-05）：键 × 可选依赖带 spawn 的合流，对应 `ScopedSpawn.kspawn_confluence`。
@@ -567,10 +575,17 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | 定理 | 内容 |
 |---|---|
 | `orf2_pinv`、`orf2_sl`、`orf2_orecomp` | 只改 Inactive fiber、保留基组件第一个分量的重写保持 `PInv`、`SLInv`；`orecomp` 就是这样的重写（子 fiber 上是恒等） |
-| `kostep_inv`、`kolrun_inv` | 生命周期步保持 `PInv ∧ SLInv ∧ OKInv`，根保留基组件第一个分量、作用域、私有环境、tick 与 dispose 标记 |
+| `kostep_inv`、`kolrun_inv` | 生命周期步保持 `PInv ∧ SLInv ∧ OKInv`（`PInv` 12-21 起是 `PInvW`，不要 `oTotal`），根保留基组件第一个分量、作用域、私有环境、tick 与 dispose 标记 |
 | `final_onorm`、`fresh_onorm`、`pfresh_onorm` | quiet 且无失败的状态，把 Inactive 根换成下一次 begin 会选的在场集合与选择（`onorm`）后是核心的终态，每个 fiber 的选择当前，每个根的在场集合当前 |
 | `corr_stepO`、`final_agreeO` | 按秩归纳：对应的根先由更低秩的导出者得到相同的在场集合，再得到相同的选择 |
 | `kospawn_confluence` | 两个结束于 quiet 且无失败的执行，`onorm` 之后在改名下一致（同样的组件与活跃性、对应的绑定者、≃ 的服务状态），每个导出名解析相同、平局相同 |
+
+`KeysOptionalDynamic.v`（不用任何公理，2026-12-22）：键 × 可选依赖与编排交错的合流，对应 `ScopedDynamic` 与
+`Ext/OptDynamic.v`，范围同 `KeysOptionalSpawn`（`ONoOpt`）。输入插入的是 `oprog` 的组件，`kostep` 以空在场集合插入
+（`olab`），作用域由实例 id 给出。根的在场集合会在 begin 时重选，所以根账本只记基组件的第一个分量和插入给出的形状
+（`krec`：作用域 `[Rt (oinst c)]`、私有环境为空、tick 为 0），生命周期步保持的正是 `OKRootKeep` 固定的那些。若两次执行
+的输入留下同样的存活组件、次序相同，`onorm` 之后按标签对应，每个导出名解析相同、平局相同（`kodynamic_agree`）；推论
+`kodynamic_confluence`、`kostatic_assembly`。最后的比较是 `KeysOptionalSpawn.final_agreeO`。
 
 `KeysOptionalSpawnB.v`（不用任何公理，2026-12-08）：去掉 `ONoOpt`，子组件也可以声明可选名。子 fiber 第一次 begin 时
 `orecomp` 把父 fiber spawn 的 `(c, [])` 换成按父 fiber 的选择读出的 `(c, S)`，选择也跟着继承，核心有两处精确的检查不再成立，

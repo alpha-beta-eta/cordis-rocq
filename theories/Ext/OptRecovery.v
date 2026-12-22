@@ -39,7 +39,7 @@ Section OptRecovery.
   Local Notation WF := (WF K_eq_dec Σ prog').
   Local Notation Prov := (Prov Σ prog').
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Hypothesis Hwb : forall a t, Recovery.OpUsed Σ prog' a -> WellBehaved (Σ := Σ) a t.
   Hypothesis Hind : forall k a b ta tb, CoPair Σ prog' k a b -> ta <> tb ->
     RevertIndep (Σ := Σ) a ta b tb.
 
@@ -124,14 +124,6 @@ Section OptRecovery.
         | None => None
         end
     end.
-
-  Lemma xshadow_run_total (γ : State) ls σ γ' :
-    xrun K_eq_dec Σ xprog γ ls = Some γ' -> exists σ', xshadow_run γ ls σ = Some (γ', σ').
-  Proof.
-    revert γ σ; induction ls as [|ℓ ls IH]; cbn; intros γ σ H.
-    - injection H as <-; eauto.
-    - destruct (xstep γ ℓ); [apply IH; exact H | discriminate].
-  Qed.
 
   Theorem xrecovery (γ : State) ls σ γ' σ' :
     WF γ -> Prov γ -> R γ σ -> xshadow_run γ ls σ = Some (γ', σ') ->

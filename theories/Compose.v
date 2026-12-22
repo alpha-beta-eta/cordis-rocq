@@ -2,8 +2,12 @@
 
     1. [ConfHyps Σ R]: the service hypotheses the confluence theorems use,
        for a relation [R] on operations: [R a b] when a and b may meet, that
-       is, when two fibers may perform them at one key.
-       [service_confluence] instantiates [spawn_confluence] from them; it
+       is, when two fibers may perform them at one key. It speaks of the
+       service alone. [ConfHypsU Σ prog R] asks well-behavedness, uniform
+       inverses and token irrelevance only of the operations some component
+       body of [prog] may perform ([Recovery.OpUsed]), which is all the
+       confluence proofs use; [confhyps_u] derives it from [ConfHyps].
+       [service_confluence] instantiates [spawn_confluence] from it; it
        asks [R] to cover the pairs the programs allow ([CoPair]).
     2. [Sum Σ1 Σ2]: two services side by side. A state belongs to one of
        them; an operation of one service fails on a state of the other.
@@ -44,34 +48,66 @@ Record ConfHyps (Σ : Service) (G : Op Σ -> Op Σ -> Prop) : Prop := {
   ch_com : ComG Σ G
 }.
 
+(** The same, with the first three asked only of the operations some
+    component body of [prog] may perform. *)
+Record ConfHypsU {K : Type} (Σ : Service) {C : Type} (prog : C -> @Component K Σ C)
+    (G : Op Σ -> Op Σ -> Prop) : Prop := {
+  cu_wb : forall a t, OpUsed Σ prog a -> WellBehaved (Σ := Σ) a t;
+  cu_ui : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
+    OpUsed Σ prog a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) ->
+    fun_eq (Σ := Σ) g1 g2;
+  cu_ti : forall (a : Op Σ) (t t' : nat) (s : St Σ),
+    OpUsed Σ prog a ->
+    match run a t s, run a t' s with
+    | None, None => True
+    | Some (s1, _, o1), Some (s2, _, o2) => s1 ≃ s2 /\ o1 = o2
+    | _, _ => False
+    end;
+  cu_ri : RevAfter Σ G;
+  cu_com : ComG Σ G
+}.
+Arguments cu_wb {K Σ C prog G} _ _ _ _.
+Arguments cu_ui {K Σ C prog G} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments cu_ti {K Σ C prog G} _ _ _ _ _ _.
+Arguments cu_ri {K Σ C prog G} _ _ _ _ _ _ _ _ _ _ _.
+Arguments cu_com {K Σ C prog G} _ _ _ _ _ _ _.
+
+Lemma confhyps_u {K : Type} (Σ : Service) {C : Type} (prog : C -> @Component K Σ C) G :
+  ConfHyps Σ G -> ConfHypsU Σ prog G.
+Proof.
+  intros H; split.
+  - exact (wb_all _ (ch_wb _ _ H)).
+  - exact (ui_all _ (ch_ui _ _ H)).
+  - exact (ti_all _ (ch_ti _ _ H)).
+  - exact (ch_ri _ _ H).
+  - exact (ch_com _ _ H).
+Qed.
+
 (** ** Confluence from the bundle *)
 Section Generic.
-  Context {Σ : Service} (G : Op Σ -> Op Σ -> Prop) (H : ConfHyps Σ G).
+  Context {Σ : Service} (G : Op Σ -> Op Σ -> Prop).
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
   Context {C : Type} (prog : C -> @Component K Σ C).
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
+  (** The service hypotheses, asked only of operations the bodies use. *)
+  Hypothesis H : ConfHypsU Σ prog G.
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (provs Σ (prog c)) -> AllDoneProv Σ k (body Σ (prog c)).
   (** Every pair of operations two fibers may perform at one key is in [G]. *)
   Hypothesis HG : forall k a b, CoPair Σ prog k a b -> G a b.
 
   Theorem service_confluence (γ0 γ1 γ2 : State Σ) :
-    PInv K_eq_dec Σ prog Kb γ0 -> SLInv Σ γ0 ->
+    PInvW K_eq_dec Σ prog γ0 -> SLInv Σ γ0 ->
     LRun K_eq_dec Σ prog γ0 γ1 -> LRun K_eq_dec Σ prog γ0 γ2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 ->
     NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     Agree Σ γ1 γ2.
   Proof.
-    exact (spawn_confluence K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total
-             (wb_all _ (ch_wb _ _ H)) (ui_all _ (ch_ui _ _ H)) (ti_all _ (ch_ti _ _ H))
+    exact (spawn_confluence K_eq_dec Σ prog rank Hrank
+             (cu_wb H) (cu_ui H) (cu_ti H)
              (fun k a b ta tb g Cab Ht Hy x Hx =>
-                ch_ri _ _ H a b ta tb g (HG k a b Cab) Ht Hy x
+                cu_ri H a b ta tb g (HG k a b Cab) Ht Hy x
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))
-             (fun k a b ta tb Cab Ht => ch_com _ _ H a b ta tb (HG k a b Cab) Ht)
+             (fun k a b ta tb Cab Ht => cu_com H a b ta tb (HG k a b Cab) Ht)
              γ0 γ1 γ2).
   Qed.
 End Generic.

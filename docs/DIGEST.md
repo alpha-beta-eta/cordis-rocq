@@ -4,7 +4,7 @@
 
 ## 1. 一段话
 
-对象是一个自足的生命周期演算（`theories/Calculus.v`，规则见 [RULES.md](RULES.md)）。它出自论文 *A Programming Paradigm for Spatiotemporal Composability*（arXiv:2608.25512v1）第 3–4 章，按插件运行时 Cordis 重新设计，但不以论文或 Cordis 为准。插件是服务操作上的程序：它依赖一些键、提供一些键，效应带精确的逆，卸载时逐项撤销；fiber 有四个状态，依赖变了就重新加载。整个 Rocq 开发约 8.8 万行，不用公理，用 Rocq 9.0.1 约四分钟编完（README 写的是 9.1）。
+对象是一个自足的生命周期演算（`theories/Calculus.v`，规则见 [RULES.md](RULES.md)）。它出自论文 *A Programming Paradigm for Spatiotemporal Composability*（arXiv:2608.25512v1）第 3–4 章，按插件运行时 Cordis 重新设计，但不以论文或 Cordis 为准。插件是服务操作上的程序：它依赖一些键、提供一些键，效应带精确的逆，卸载时逐项撤销；fiber 有四个状态，依赖变了就重新加载。整个 Rocq 开发约 10.8 万行，不用公理，在 Rocq 9.1 下编译（12-15 在 Rocq 9.0.1 下从头编译约四分钟）。
 
 调研的结论是（[research/README.md](../research/README.md)"总体结论"）：演算处在几个领域的交点上，每个方向都有精确的局部对应（自由单子与处理器、高阶锁、结构化并发、可逆计算的 Square Property、ESR），但下面三样东西，没有哪个领域同时具备：
 
@@ -21,7 +21,7 @@
 没有人写出期望状态，但合流定理说任意调度、任意安装顺序的终态都等于静态组装，于是静态组装就是期望状态。由此得到一条与 Anvil（OSDI 2024）同形的最终稳定协调（ESR）定理，而且对每个调度都成立，不需要公平性。
 
 - 定理：`Dynamic.dynamic_confluence`、`static_assembly`；`Ext/ESR.esr`。
-- 边界：OSGi DS 默认的 reluctant 策略破坏合流（`Ext/Reluctant.reluctant_not_confluent`）；启动时实时读别人的贡献也破坏合流（`Examples/LiveReadSchedules.v`）；有失败的终态要另走 errors/ 的版本（`errors/DynamicF.vdynamic_agree`）。
+- 边界：OSGi DS 默认的 reluctant 策略破坏合流（`Counterexamples/Reluctant.reluctant_not_confluent`）；启动时实时读别人的贡献也破坏合流（`Examples/LiveReadSchedules.v`）；有失败的终态要另走 errors/ 的版本（errors/ 的 `DynamicF.vdynamic_agree`）。
 - 对照：DSU 与组件模型按计划执行重配置，Nix 靠构造保证结果唯一，Kubernetes 由用户写出期望状态（[research/incremental.md](../research/incremental.md)、[components-dsu.md](../research/components-dsu.md)）。
 
 ### 2.2 守卫是拓扑屏障："至多一次"不靠调度器
@@ -29,23 +29,23 @@
 卸载守卫（还有依赖者时不撤销提供者的任何一项）让一次改动的波及集先自上而下卸载完，提供者才重新加载。于是单个输入之后，每个 fiber 至多重新开始一次，对所有调度成立。
 
 - 定理：`ReachOnce.reach_L4`。
-- 边界：多个输入在途时不成立（`ReachTwice.two_inputs`）；有 spawn 时单输入也不成立（`ReachSpawn.twice`），按秩调度也救不了（`twice_rank`）；耐心的调度下成立（`ReachPatient.reach_L4_patient`）；单输入时，只要加载失败的 fiber 不持有子 fiber，对所有调度也成立（`ReachSafe.reach_L4_safe`）。
+- 边界：多个输入在途时不成立（`ReachTwice.two_inputs`）；有 spawn 时单输入也不成立（`ReachSpawn.twice`），按秩调度也救不了（`twice_rank`，起点没有 spawn 项时也不行，`ReachRankSpawn.rank_spawn_twice`）；起点必须整体落定，只要求波及集内落定不够（`ReachTwiceLocal.twice_local`）；耐心的调度下成立（`ReachPatient.reach_L4_patient`）；单输入时，只要加载失败的 fiber 不持有子 fiber，对所有调度也成立（`ReachSafe.reach_L4_safe`）。
 - 对照：pluto、PIE、Jane Street Incremental、Acar 的"至多一次"都靠调度器排序；Build Systems à la Carte 明说重启式调度器不是最小的（[LOCALITY.md](LOCALITY.md) 第 3 节、[research/locality.md](../research/locality.md)）。
 
 ### 2.3 恢复精确性就是因果一致性
 
 卸载一个插件以后，存储等于一个跳过它全部操作的影子执行（按 ≃）。在服务存储上，`Witnessed` 就是 Loop Lemma，`RevertIndep` 就是 Square Property，于是按交换独立步和抵消改写迹，终点不变。
 
-- 定理：`Recovery.recovery_exact`；`Reversible.rews_cofinal`、`store_loop`、`store_square`、`omission_lpu`；一组 fiber 按任意顺序卸载（`RecoveryGroup.recoveryN_exact`）。
+- 定理：`Recovery.recovery_exact`；`Reversible.rews_cofinal`、`store_loop`、`store_square`、`omission_lpu`；一组 fiber 按任意顺序卸载（`RecoveryGroup.recoveryN_exact`；合流档的服务前提下 `RecoveryAfterGroup.recoveryN_from_init_after`）。
 - 边界：并发执行同一 fiber 的逆，逆不可交换时恢复失败（TLA+ 反例，[tla/](../tla/)）；按回调注销监听器不是精确的逆（`EventBus.on_by_callback_not_witnessed`）。
 - 对照：Lanese–Phillips–Ulidowski 的因果一致性。守卫比因果安全更强：它连与依赖者没有因果关系的效应也冻结了（[research/reversibility.md](../research/reversibility.md)）。
 
 ### 2.4 波及范围是一条可以证明的定理
 
-一次改动之后，依赖链之外的 fiber 一步都不走（L1）。L1 的波及集是静态的上近似，并不紧；对重启，实际波及集（按此刻的绑定与父子关系读出）里原本 Active 的 fiber，在任何走到静止的执行里都必定要动（L5）。合流只比较终态，"每次都全部重启"也满足合流；L1 排除了它。
+一次改动之后，依赖链之外的 fiber 一步都不走（L1）。L1 的波及集是静态的上近似，并不紧；对重启与撤除，实际波及集（按此刻的绑定与父子关系读出）里原本 Active 的 fiber，在任何走到静止的执行里都必定要动（L5；起点只要实际波及集里的 fiber 落定，系统别处可以还有执行在途）。合流只比较终态，"每次都全部重启"也满足合流；L1 排除了它。
 
-- 定理：`Reach.reach_L1`、`ReachMulti.reach_L1_multi`、`ReachReact.reach_react`、`ReachTight.reach_L5`。
-- 边界：L3 有两种数值界。按秩的粗界（`ReachCost.reach_L3_bound`，按波及集里每个秩的 fiber 数递归，每层平方一次）；按 fiber 的界（`ReachFiber.fiber_bound`，S(n) ≤ (3Kb+4)·(V(n)+2) + 2(A−Kb)，论文定理 73 的形式，常数比 K+3 大是因为卸载按撤销项逐步走，[LOCALITY.md](LOCALITY.md) 第 3.2 节）。
+- 定理：`Reach.reach_L1`、`ReachMulti.reach_L1_multi`、`ReachReact.reach_react`、`ReachTight.reach_L5`、`reach_L5_dispose`。
+- 边界：L3 有两种数值界。按秩的粗界（`ReachCost.reach_L3_bound`，按波及集里每个秩的 fiber 数递归，每层平方一次；秩上界只取波及集中的组件及其可 spawn 的组件）；按 fiber 的界（`ReachFiber.fiber_bound`，S(n) ≤ (3Kb+4)·(V(n)+2) + 2(A−Kb)，论文定理 73 的形式，常数比 K+3 大是因为卸载按撤销项逐步走，只要组件不在自己之上，不要秩，[LOCALITY.md](LOCALITY.md) 第 3.2 节）。两种数值界都要程序有界；终止本身不要（`TermWF.termination_wf`）。
 - 对照：Kramer–Magee 把"不打扰未受影响的部分"写成设计目标而没有证明；Hammer 证了范围给定时的不可观察；pluto 的最小性只对一个算法成立（[research/locality.md](../research/locality.md)）。
 
 ### 2.5 冲突是唯一的非单调来源
@@ -58,10 +58,10 @@
 
 ### 2.6 故障隔离写成假设—保证
 
-一组依赖闭的插件，只要自身满足义务，它们的合流、恢复、活性就不受组外插件失败或违规的影响。对组外只假设安全性质，服务状态的部分另要求整个服务满足合流一档的服务前提。
+一组依赖闭的插件，只要自身满足义务，它们的合流、恢复、活性就不受组外插件失败或违规的影响。对组外只假设安全性质，服务状态的部分另要求组内组件体里出现的操作满足合流一档的服务前提。
 
 - 定理：`ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.finitely_many_U`、`eventually_settled`。失败等同于不存在（`FailAbsent.fail_absent`、`fail_two`）要求整张表有秩、装着的组件都完整提供；局部版本（`FailLoc.fail_absent_loc`、`fail_two_loc`）只对一个对提供者封闭的组件集要求这些，组外的违规也隔离。
-- 边界：服务状态的部分必须要求组外插件不操作组内的键，否则组外插件一次成功、一次失败，就在组内的键上留下不同的操作；局部活性需要按动作的弱公平，因为组外的 fiber 可以一直占住调度；证出的第 3 层要求组内外之间没有依赖边或 spawn 边，组外依赖者挡住组内的情形没有证（[LOCALITY.md](LOCALITY.md) 第 4 节）。
+- 边界：服务状态的部分必须要求组外插件不操作组内的键，否则组外插件一次成功、一次失败，就在组内的键上留下不同的操作；局部活性需要按动作的弱公平，因为组外的 fiber 可以一直占住调度，组内的秩也必须有上界（`LiveLocBound.live_loc_needs_bound`：组内无穷的 spawn 链）；证出的第 3 层要求组内外之间没有依赖边或 spawn 边，组外依赖者挡住组内的情形没有证（[LOCALITY.md](LOCALITY.md) 第 4 节）。
 - 对照：Abadi–Lamport（只有安全性的环境假设才能组合）；seL4 的完整性证明（只对良构主体成立）。
 
 ### 2.7 无毛刺就是事务版本一致性
@@ -69,7 +69,7 @@
 把一段生命看成事务：视图是它读的版本，累加器是迹，到 Active 算提交，卸载算中止。每段生命，包括被中止的，都只读一个版本；它在开始加载处串行化，读到一份已提交的版本快照并一直保持（快照指读哪个 provision 的哪个版本，不是存储的值：值上会读到别的生命尚未提交、之后被撤销的写）；每个输入在一个切换点生效。
 
 - 定理：`Glitch.glitch_free`（FRP 意义的无毛刺）、`GlitchTVC.tvc_reachable`、`GlitchSerial.episode_serial`、`GlitchCut.v`。
-- 边界：一致性对所有调度成立，当前性不是：Fresh 只在单输入（`GlitchFresh.v`，含 spawn 时要求执行安全，`GlitchSafe.v`）或耐心调度（`GlitchPatient.v`）下成立；与真实串行执行比较状态的形式没有证。
+- 边界：一致性对所有调度成立，当前性不是：Fresh 只在单输入（`GlitchSafe.v`，含 spawn 时要求执行安全；共用的一步在 `GlitchFresh.v`）或耐心调度（`GlitchPatient.v`）下成立；与真实串行执行比较状态的形式没有证。
 - 对照：FRP 的无毛刺；事务内存的 opacity，后者要求被中止的事务也一致，`tvc_reachable` 覆盖了这一点。
 
 ### 2.8 可替换性是带名字双射的星形模拟
@@ -100,21 +100,21 @@
 | 两个输入在途，依赖者开始两次 | `ReachTwice.two_inputs` | L4 要单输入 |
 | 加载中的父 fiber 回卷，拿走已 Active 的子 fiber | `ReachSpawn.twice`、`twice_rank` | L4 要无 spawn，或耐心的调度，或失败的加载不持有子 fiber（`ReachSafe`） |
 | 不同父 fiber spawn 的提供者竞争同一个键 | `ReactRace.upstream_race` | 含反应的合流只要求上游静止不够 |
-| reluctant 策略 | `Ext/Reluctant.reluctant_not_confluent` | 依赖变了要重新加载，合流才成立 |
+| reluctant 策略 | `Counterexamples/Reluctant.reluctant_not_confluent` | 依赖变了要重新加载，合流才成立 |
 | 启动时实时读别人的贡献 | `Examples/LiveReadSchedules.v` | `Covers` 不能放过读与贡献这一对 |
 | 按回调注销监听器 | `EventBus.on_by_callback_not_witnessed` | 逆要精确 |
 | Cordis 把事件送给卸载中的插件 | `Examples/EmitUnload.cordis_delivers_unloading` | 投递要求只送给 Active |
 | 写了数据却不重启 | `Examples/WriteNoRestart.write_no_restart` | 重载模型里数据只能经更新改变，不重启的写入不在模型内 |
-| Cordis 的接纳做法：同样的输入，结局取决于调度 | `errors/Admit.v` | 冲突要在插入时判定，或者排队 |
+| Cordis 的接纳做法：同样的输入，结局取决于调度 | `errors/Counterexamples/Admit.v` | 冲突要在插入时判定，或者排队 |
 | 两个根各私有地提供对方读的名字，按名字的秩不存在 | `keys/ScopedLexicalSimExamples.v` | 键卫生要按词法的秩 |
 | 两段式 `L-Begin` 提交前不复查目标；并发撤销同一 fiber | [tla/](../tla/) | 控制规则要原子；同一 fiber 内要串行 |
 
 ## 4. 和真实系统的接触
 
-- **审计**：npm 上下载量最高的 26 个 dsh 插件，按汇总定理的四层逐个判定（[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md)）。没有一个到合流一层，14 个不在模型内。
+- **审计**：按前提的格重审本地下载的全部 65 个 dsh 插件（2026-12-17，[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 第一部分）：9 个到合流，41 个不在模型内（其中编排者 13）。更早按汇总定理四层审 npm 下载量最高的 26 个时，没有一个到合流一层，14 个不在模型内。
 - **checker**：在真实 Cordis 上枚举调用序列，在 16 个插件上找到 50 个最短见证，主要问题都在真实宿主上复现（[checker/REPORT.md](../checker/REPORT.md)）。给插件作者提了 32 条 issue，截至 12-09 修复关闭 21 条。
 - **差分测试**：约 27 万个编排脚本，在真实 Cordis 上记录事件、在抽取出的 `step` 上重放，只在两处设计差别上分歧（[difftest/](../difftest/)）。
-- **其他**：守卫在 HeapLang 里的 Iris 证明（[iris/](../iris/)）；Cordis 式实现的 TLA+ 有界模型（[tla/](../tla/)）；向上游提了 [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)。
+- **其他**：Cordis 式实现的 TLA+ 有界模型（[tla/](../tla/)）；向上游提了 [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)。
 
 ## 5. 怎么读这个仓库
 

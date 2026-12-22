@@ -17,7 +17,7 @@
     write is an update, which restarts ([update_static]). *)
 
 From Stdlib Require Import List PeanoNat.
-From Cordis Require Import Prelude Service Calculus EventBus ReactRace.
+From Cordis Require Import Prelude Service Calculus EventBus Counterexamples.ReactRace.
 Import ListNotations.
 
 Inductive Comp := CA.

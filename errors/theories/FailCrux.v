@@ -75,16 +75,13 @@ Section FailCrux.
   Local Notation cdeps c := (deps Σ (prog c)).
 
   (** ** Hypotheses *)
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
   Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
 
-  Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
-  Local Notation CInv0 := (CInv0 K_eq_dec Σ prog Kb).
+  Local Notation CInv := (CInv K_eq_dec Σ prog).
+  Local Notation CInv0 := (CInv0 K_eq_dec Σ prog).
 
   Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
@@ -113,53 +110,62 @@ Section FailCrux.
   Local Notation PendList := (@PendList K Σ C) (only parsing).
   Local Notation BindInv := (@BindInv K Σ C) (only parsing).
   Local Notation INV := (@INV K Σ C) (only parsing).
-  Local Notation SInv := (@SInv K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation sinv_init := (@sinv_init K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation sinv_prov := (@sinv_prov K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation sinv_wf := (@sinv_wf K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation SInv := (@SInv K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sinv_init := (@sinv_init K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sinv_prov := (@sinv_prov K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sinv_wf := (@sinv_wf K K_eq_dec Σ C prog) (only parsing).
   Local Notation sorted_gt_unique := (@sorted_gt_unique K Σ) (only parsing).
   Local Notation sorted_head_max := (@sorted_head_max K Σ) (only parsing).
   Local Notation sorted_suffix := (@sorted_suffix K Σ) (only parsing).
   Local Notation Sub_OpIn := (@Sub_OpIn K Σ C) (only parsing).
-  Local Notation uacc_bound := (@uacc_bound K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation item_lt := (@item_lt K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation item_pid_lt := (@item_pid_lt K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation item_op := (@item_op K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation item_unique := (@item_unique K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation tok_owner := (@tok_owner K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation uacc_bound := (@uacc_bound K K_eq_dec Σ C prog) (only parsing).
+  Local Notation item_lt := (@item_lt K K_eq_dec Σ C prog) (only parsing).
+  Local Notation item_pid_lt := (@item_pid_lt K K_eq_dec Σ C prog) (only parsing).
+  Local Notation item_op := (@item_op K K_eq_dec Σ C prog) (only parsing).
+  Local Notation item_unique := (@item_unique K K_eq_dec Σ C prog) (only parsing).
+  Local Notation tok_owner := (@tok_owner K K_eq_dec Σ C prog) (only parsing).
   Local Notation tokOwner := (@tokOwner K Σ C) (only parsing).
-  Local Notation tokOwner_spec := (@tokOwner_spec K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation copair_fibers := (@copair_fibers K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation pend_cross := (@pend_cross K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation tokOwner_spec := (@tokOwner_spec K K_eq_dec Σ C prog) (only parsing).
+  Local Notation copair_fibers := (@copair_fibers K K_eq_dec Σ C prog) (only parsing).
+  Local Notation pend_cross := (@pend_cross K K_eq_dec Σ C prog) (only parsing).
   Local Notation item_split := (@item_split K Σ C) (only parsing).
   Local Notation item_relife := (@item_relife K Σ C) (only parsing).
   Local Notation FR := (@FR K Σ C) (only parsing).
   Local Notation FRB := (@FRB K Σ C) (only parsing).
   Local Notation item_back := (@item_back K Σ C) (only parsing).
   Local Notation item_fwd := (@item_fwd K Σ C) (only parsing).
-  Local Notation gf_one := (@gf_one K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation gf_one := (@gf_one K K_eq_dec Σ C prog) (only parsing).
   Local Notation gf_nil := (@gf_nil K Σ C prog) (only parsing).
-  Local Notation gf_frame := (@gf_frame K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation inv_keep := (@inv_keep K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation inv_frame := (@inv_frame K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation sinv_frame := (@sinv_frame K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation gf_frame := (@gf_frame K K_eq_dec Σ C prog) (only parsing).
+  Local Notation inv_keep := (@inv_keep K K_eq_dec Σ C prog) (only parsing).
+  Local Notation inv_frame := (@inv_frame K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sinv_frame := (@sinv_frame K K_eq_dec Σ C prog) (only parsing).
   Local Notation fr_set := (@fr_set K Σ C) (only parsing).
   Local Notation frb_set := (@frb_set K Σ C) (only parsing).
   Local Notation fr_upd := (@fr_upd K Σ C) (only parsing).
-  Local Notation sinv_relife := (@sinv_relife K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation sinv_op := (@sinv_op K K_eq_dec Σ C prog Kb Hwb) (only parsing).
-  Local Notation sinv_provide := (@sinv_provide K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation item_pop := (@item_pop K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation gf_pop := (@gf_pop K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation sinv_pop_hit := (@sinv_pop_hit K K_eq_dec Σ C prog Kb Hwb HUI HRI) (only parsing).
-  Local Notation sinv_pop_miss := (@sinv_pop_miss K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation sinv_relife := (@sinv_relife K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sinv_op := (@sinv_op K K_eq_dec Σ C prog Hwb) (only parsing).
+  Local Notation sinv_provide := (@sinv_provide K K_eq_dec Σ C prog) (only parsing).
+  Local Notation item_pop := (@item_pop K K_eq_dec Σ C prog) (only parsing).
+  Local Notation gf_pop := (@gf_pop K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sinv_pop_hit := (@sinv_pop_hit K K_eq_dec Σ C prog Hwb HUI HRI) (only parsing).
+  Local Notation sinv_pop_miss := (@sinv_pop_miss K K_eq_dec Σ C prog) (only parsing).
   Local Notation fr_upd1 := (@fr_upd1 K Σ C) (only parsing).
   Local Notation frb_upd1 := (@frb_upd1 K Σ C) (only parsing).
-  Local Notation sinv_step := (@sinv_step K K_eq_dec Σ C prog Kb HK Total Hwb HUI HRI) (only parsing).
-  Local Notation Build_SInv := (@Build_SInv K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation s_c := (@s_c K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation s_gf := (@s_gf K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation s_inv := (@s_inv K K_eq_dec Σ C prog Kb) (only parsing).
+  Local Notation Build_SInv := (@Build_SInv K K_eq_dec Σ C prog) (only parsing).
+  Local Notation s_c := (@s_c K K_eq_dec Σ C prog) (only parsing).
+  Local Notation s_gf := (@s_gf K K_eq_dec Σ C prog) (only parsing).
+  Local Notation s_inv := (@s_inv K K_eq_dec Σ C prog) (only parsing).
+  Local Notation SInvW := (@SInvW K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sinvw_wf := (@sinvw_wf K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sinvw_prov := (@sinvw_prov K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sw_inv := (@sw_inv K K_eq_dec Σ C prog) (only parsing).
+  Local Notation sw_gf := (@sw_gf K K_eq_dec Σ C prog) (only parsing).
+  Local Notation pend_cross_w := (@pend_cross_w K K_eq_dec Σ C prog) (only parsing).
+  Local Notation uacc_bound_w := (@uacc_bound_w K K_eq_dec Σ C prog) (only parsing).
+  Local Notation item_op_w := (@item_op_w K K_eq_dec Σ C prog) (only parsing).
+  Local Notation tokOwner_spec_w := (@tokOwner_spec_w K K_eq_dec Σ C prog) (only parsing).
+  Local Notation copair_fibers_w := (@copair_fibers_w K K_eq_dec Σ C prog) (only parsing).
 
   Local Notation Itm := (K * nat * nat * (S -> S))%type.
   Local Ltac dif H := match type of H with context [if ?b then _ else _] => destruct b end.
@@ -197,16 +203,16 @@ Section FailCrux.
 
   (** ** A rejected operation is rejected ideally *)
   Lemma op_fail_ideal (γ : State) n f k a κ acc w b :
-    SInv γ -> EPInv γ ->
+    SInvW γ -> EPInv γ ->
     fibers γ n = Some f -> life f = Loading Σ (POp k a κ) acc w ->
     op_binding K_eq_dec Σ prog γ n f k w = Some b -> run a (next γ) (bst b) = None ->
     IdealFailsAs (fcomp f) (rho γ w) EOp.
   Proof.
     intros SI EP Hn Hl Hob Hr.
-    pose proof (sinv_wf γ SI) as W.
+    pose proof (sinvw_wf γ SI) as W.
     pose proof (EP n f Hn) as Ef; rewrite Hl in Ef; destruct Ef as (evs & T & Co).
     pose proof (op_binding_spec K_eq_dec Σ prog γ n f k w b Hob) as Hb.
-    destruct (s_inv _ SI k b Hb) as (s0 & L & s & Hi & PL & R & Eq).
+    destruct (sw_inv _ SI k b Hb) as (s0 & L & s & Hi & PL & R & Eq).
     assert (Hres : resolveI (fcomp f) (rho γ w) evs k = Some s0 /\
                    (if kmem K_eq_dec k (cdeps (fcomp f)) then lookup_view K_eq_dec k w = Some (pid b)
                     else In (UProv Σ k (pid b)) acc)).
@@ -224,12 +230,12 @@ Section FailCrux.
         destruct (corr_find γ (fcomp f) w acc evs k (pid b) Co U Hup) as (s1 & Hi1 & Hf1).
         rewrite Hf1; congruence. }
     destruct Hres as [Hres Hif].
-    pose proof (proj1 (pv_fib Σ prog γ (sinv_prov γ SI) n f Hn) _ _ _ Hl) as Hsub.
+    pose proof (proj1 (pv_fib Σ prog γ (sinvw_prov γ SI) n f Hn) _ _ _ Hl) as Hsub.
     assert (Hopa : OpAt Σ k a (cbody (fcomp f))) by exact (Sub_OpAt Σ k a _ _ Hsub (at_here Σ k a κ)).
     destruct PL as [Hs HL].
     set (own := flab onat_eq_dec (tokOwner γ) (Some n) L).
     set (oth := fnot onat_eq_dec (tokOwner γ) (Some n) L).
-    pose proof (pend_cross γ k (pid b) L SI (conj Hs HL)) as CR.
+    pose proof (pend_cross_w γ k (pid b) L SI (conj Hs HL)) as CR.
     destruct (replay_shuffle_ex (CoPair k) Hwb (HCom k) onat_eq_dec (tokOwner γ) L (own ++ oth) s0 s CR
                 (flab_partition onat_eq_dec (tokOwner γ) (Some n) L) R) as (sL & R' & Es).
     apply replay_app in R' as (sO & Rown & Roth).
@@ -239,11 +245,11 @@ Section FailCrux.
     { intros b0 u Hin; unfold oth, fnot in Hin; apply filter_In in Hin as [Hin Hlab]; cbn in Hlab.
       destruct (onat_eq_dec (tokOwner γ u) (Some n)) as [_|Nl]; [discriminate|].
       destruct (proj1 (HL b0 u) Hin) as [(m & fm & g' & Hm & I') Hb0].
-      split; [|pose proof (uacc_bound γ m fm k (pid b) u g' SI Hm I'); lia].
-      rewrite (tokOwner_spec γ m fm k (pid b) u g' SI Hm I') in Nl.
-      destruct (item_op γ m fm k (pid b) u g' SI Hm I') as (b1 & Hb1 & Hop1).
+      split; [|pose proof (uacc_bound_w γ m fm k (pid b) u g' SI Hm I'); lia].
+      rewrite (tokOwner_spec_w γ m fm k (pid b) u g' SI Hm I') in Nl.
+      destruct (item_op_w γ m fm k (pid b) u g' SI Hm I') as (b1 & Hb1 & Hop1).
       rewrite Hb0 in Hb1; injection Hb1 as <-.
-      apply (copair_fibers γ m fm n f k b0 a SI); [congruence | exact Hm | exact Hn | exact Hop1 | exact Hopa]. }
+      apply (copair_fibers_w γ m fm n f k b0 a SI); [congruence | exact Hm | exact Hn | exact Hop1 | exact Hopa]. }
     (* the operation is rejected before the others' operations too *)
     assert (HrO : run a (next γ) sO = None).
     { destruct (run a (next γ) sO) eqn:E; [|reflexivity]; exfalso.
@@ -252,11 +258,11 @@ Section FailCrux.
     { pose proof (wf_uprov_unique K_eq_dec Σ prog γ W n f Hn) as U; rewrite Hl in U.
       apply sorted_items_eq.
       - unfold own, flab; apply ss_filter; exact Hs.
-      - rewrite map_rev; apply ss_rev_nat, itemsF_sorted; exact (proj1 (s_gf _ SI n f Hn)).
+      - rewrite map_rev; apply ss_rev_nat, itemsF_sorted; exact (proj1 (sw_gf _ SI n f Hn)).
       - intros [a' t]; rewrite <- in_rev, in_itemsF; unfold own; rewrite in_flab; cbn; split.
         + intros [Hin Hlab].
           apply HL in Hin as [(m & fm & g' & Hm & I') Ho].
-          rewrite (tokOwner_spec γ m fm k (pid b) t g' SI Hm I') in Hlab; injection Hlab as ->.
+          rewrite (tokOwner_spec_w γ m fm k (pid b) t g' SI Hm I') in Hlab; injection Hlab as ->.
           rewrite Hn in Hm; injection Hm as <-; exists (pid b), g'; auto.
         + intros (q & g' & I' & Ho).
           assert (Hq : q = pid b).
@@ -265,7 +271,7 @@ Section FailCrux.
             destruct (kmem K_eq_dec k (cdeps (fcomp f))); [congruence|].
             exact (upu_unique acc k q (pid b) U Hc Hif). }
           subst q; split; [apply HL; split; [exists n, f, g'; auto | exact Ho]|].
-          exact (tokOwner_spec γ n f k (pid b) t g' SI Hn I'). }
+          exact (tokOwner_spec_w γ n f k (pid b) t g' SI Hn I'). }
     assert (Ef : map fst own = map fst (ownIt k evs)).
     { rewrite Eown, map_rev; unfold Episode.ownIt; rewrite map_map; cbn; rewrite map_id.
       unfold uacc; rewrite Hl; cbn [Calculus.acc_of]; rewrite (corr_ops γ _ _ _ _ k Co); reflexivity. }
@@ -361,13 +367,13 @@ Section FailCrux.
   Qed.
 
   Theorem load_fail_ideal (γ : State) n f P acc w acc' w' z :
-    SInv γ -> EPInv γ -> RootInv γ -> fibers γ n = Some f -> life f = Loading Σ P acc w ->
+    TInvW K_eq_dec Σ prog γ -> SInvW γ -> EPInv γ -> RootInv γ -> fibers γ n = Some f -> life f = Loading Σ P acc w ->
     fibers (load_step K_eq_dec Σ prog γ n f P acc w) n =
       Some (mkFiber Σ (fcomp f) (parent f) (disposed f) (Unloading Σ acc' w' (Some z))) ->
     IdealFailsAs (fcomp f) (rho γ w) z.
   Proof.
-    intros SI EP RI Hn Hl H.
-    pose proof (sinv_wf γ SI) as W.
+    intros TI SI EP RI Hn Hl H.
+    pose proof (sinvw_wf γ SI) as W.
     pose proof (EP n f Hn) as Ef; rewrite Hl in Ef; destruct Ef as (evs & T & Co).
     assert (Rl : forall γ1 l, fibers (set_life Σ γ1 n f l) n =
                    Some (mkFiber Σ (fcomp f) (parent f) (disposed f) l))
@@ -418,7 +424,7 @@ Section FailCrux.
         [|cbn [load_step] in H; rewrite Hcf, Rl in H; discriminate].
       exfalso.
       assert (Hsp : SpawnIn Σ c' (cbody (fcomp f))).
-      { pose proof (proj1 (pv_fib Σ prog γ (sinv_prov γ SI) n f Hn) _ _ _ Hl) as Hsub.
+      { pose proof (proj1 (pv_fib Σ prog γ (sinvw_prov γ SI) n f Hn) _ _ _ Hl) as Hsub.
         exact (SpawnIn_Sub Σ c' _ _ Hsub (spi_here Σ c' P')). }
       unfold conflict in Hcf; apply existsb_exists in Hcf as (m & _ & Hm).
       destruct (fibers γ m) as [fm|] eqn:Hfm; [|discriminate].
@@ -426,7 +432,7 @@ Section FailCrux.
       pose proof (overlaps_nonnil _ _ Hm) as Hne.
       destruct (parent fm) as [q|] eqn:Hp.
       + destruct (wf_parent K_eq_dec Σ prog γ W m fm q Hfm Hp) as (fq & Hq & _ & Hin).
-        pose proof (i2_spawn Σ prog γ (t_inv2 K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb γ (s_c γ SI)))
+        pose proof (i2_spawn Σ prog γ (tw_inv2 K_eq_dec Σ prog γ TI)
                       q fq m fm Hq Hin Hfm) as Hsq.
         rewrite Ec in Hsq.
         pose proof (HKidUnique _ _ _ Hsp Hsq Hne) as Eq.
@@ -710,27 +716,27 @@ Section FailCrux.
       + destruct (Same _ Hm eq_refl) as [X|[]]; left; exact X.
   Qed.
 
-  Local Notation PInv := (PInv K_eq_dec Σ prog Kb).
+  Local Notation PInvW := (PInvW K_eq_dec Σ prog).
 
   Lemma same_comp (γ γ' : State) ℓ m f fm' :
-    SInv γ -> step γ ℓ = Some γ' -> fibers γ m = Some f -> fibers γ' m = Some fm' -> fcomp fm' = fcomp f.
+    TInvW K_eq_dec Σ prog γ -> SInvW γ -> step γ ℓ = Some γ' -> fibers γ m = Some f -> fibers γ' m = Some fm' -> fcomp fm' = fcomp f.
   Proof.
-    intros SI H Hf Hm.
-    pose proof (sinv_wf γ SI) as W.
-    destruct (step_names K_eq_dec Σ prog Kb rank Hrank γ γ' ℓ (c0_t K_eq_dec Σ prog Kb _ (s_c γ SI)) H
+    intros TI SI H Hf Hm.
+    pose proof (sinvw_wf γ SI) as W.
+    destruct (step_names K_eq_dec Σ prog rank Hrank γ γ' ℓ TI H
                 m fm' Hm (wf_names K_eq_dec Σ prog γ W m f Hf)) as (f0 & Hf0 & Hc).
     rewrite Hf in Hf0; injection Hf0 as <-; congruence.
   Qed.
 
   (** ** Every step keeps the failure invariant *)
   Theorem finv_step (vs vs' : VState) ℓ :
-    PInv (vcore vs) -> RootInv (vcore vs) -> FailInv vs -> vstep vs ℓ = Some vs' -> FailInv vs'.
+    PInvW (vcore vs) -> RootInv (vcore vs) -> FailInv vs -> vstep vs ℓ = Some vs' -> FailInv vs'.
   Proof.
-    intros [SI EP] RI (F1 & F2 & F3) H.
+    intros [TI SI EP] RI (F1 & F2 & F3) H.
     pose proof (vstep_core K_eq_dec Σ prog vs vs' ℓ H) as Hs.
     pose proof (vstep_fview K_eq_dec Σ prog vs vs' ℓ H) as HF.
     destruct (step_inilog _ _ _ Hs) as [Hnx Hini].
-    pose proof (sinv_wf _ SI) as W.
+    pose proof (sinvw_wf _ SI) as W.
     set (γ := vcore vs) in *; set (γ' := vcore vs') in *.
     assert (Keep : forall w, (forall k p, In (k, p) w -> p < next γ) ->
               forall c e, IdealFailsAs c (rho γ w) e -> IdealFailsAs c (rho γ' w) e).
@@ -752,8 +758,8 @@ Section FailCrux.
         as [(fm & acc & Hf & Hc & Hlf)|(fm & P & acc & Hf & Hlf & Hls)].
       + rewrite <- Hc; apply Keep; [|exact (F1 m fm acc w e Hf Hlf)].
         intros k p Hin; apply (VP m fm Hf k); rewrite Hlf; exact Hin.
-      + rewrite (same_comp γ γ' _ m fm fm' SI Hs Hf Hm).
-        apply Keep; [|exact (load_fail_ideal γ m fm P acc w acc' w e SI EP RI Hf Hlf Hls)].
+      + rewrite (same_comp γ γ' _ m fm fm' TI SI Hs Hf Hm).
+        apply Keep; [|exact (load_fail_ideal γ m fm P acc w acc' w e TI SI EP RI Hf Hlf Hls)].
         intros k p Hin; apply (VP m fm Hf k); rewrite Hlf; exact Hin.
     - intros m fm' e Hm Hl.
       destruct (failed_after K_eq_dec Σ prog γ γ' _ m fm' e Hs Hm Hl) as [(f & Hf & Hlf)|HU].
@@ -763,7 +769,7 @@ Section FailCrux.
           destruct ℓ as [[c|n0|n0|n0|n0|n0|n0|n0|n0|n0|n0|n0 i|n0]|n0]; try exact Hw.
           unfold vupd; destruct (Nat.eqb_spec m n0) as [->|]; [|exact Hw].
           exfalso; cbn [vlabel Calculus.step] in Hs; fold γ in Hs; rewrite Hf, Hlf in Hs; discriminate.
-        * rewrite (same_comp γ γ' _ m f fm' SI Hs Hf Hm).
+        * rewrite (same_comp γ γ' _ m f fm' TI SI Hs Hf Hm).
           exact (Keep w (F3 m w Hw) _ _ Hid).
       + destruct ℓ as [ℓ0|n0]; cbn [vlabel] in HU; [|discriminate]; subst ℓ0.
         pose proof Hs as Hs0; cbn [vlabel Calculus.step] in Hs0.
@@ -792,22 +798,22 @@ Section FailCrux.
 
   Corollary finv_reachable (vs : VState) ls :
     vrun_labels K_eq_dec Σ prog (vinit Σ) ls = Some vs -> NoReact ls -> RootOK ls ->
-    PInv (vcore vs) /\ FailInv vs.
+    PInvW (vcore vs) /\ FailInv vs.
   Proof.
-    assert (G : forall vs0 ls vs, PInv (vcore vs0) -> RootInv (vcore vs0) -> FailInv vs0 ->
+    assert (G : forall vs0 ls vs, PInvW (vcore vs0) -> RootInv (vcore vs0) -> FailInv vs0 ->
                 vrun_labels K_eq_dec Σ prog vs0 ls = Some vs -> NoReact ls -> RootOK ls ->
-                PInv (vcore vs) /\ FailInv vs).
+                PInvW (vcore vs) /\ FailInv vs).
     { intros vs0 ls0; revert vs0; induction ls0 as [|ℓ ls0 IH]; cbn; intros vs0 vs1 P0 R0 F0 H NR RO.
       - injection H as <-; auto.
       - destruct (ViewFail.vstep K_eq_dec Σ prog vs0 ℓ) as [vs0'|] eqn:Hs; [|discriminate].
         pose proof (vstep_core K_eq_dec Σ prog vs0 vs0' ℓ Hs) as Hc.
         apply (IH vs0'); [| exact (root_step _ _ _ R0 Hc (RO ℓ (or_introl eq_refl)))
                           | exact (finv_step vs0 vs0' ℓ P0 R0 F0 Hs) | exact H | |].
-        + exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _
+        + exact (pinvw_step K_eq_dec Σ prog rank Hrank (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _
                    (NR ℓ (or_introl eq_refl)) P0 Hc).
         + intros ℓ' Hin; exact (NR ℓ' (or_intror Hin)).
         + intros ℓ' Hin; exact (RO ℓ' (or_intror Hin)). }
-    intros H NR RO; apply (G (vinit Σ) ls vs); [exact (pinv_init K_eq_dec Σ prog Kb)
+    intros H NR RO; apply (G (vinit Σ) ls vs); [exact (pinvw_init K_eq_dec Σ prog)
                                               | intros m fm Hm; discriminate | | exact H | exact NR | exact RO].
     split; [intros n f acc w e Hn; discriminate|]; split; [intros n f e Hn; discriminate|].
     intros n w Hw; discriminate.
@@ -852,7 +858,7 @@ Section FailCrux.
       as [St _].
     pose proof (St n f Hn) as Sf; unfold settled_fiber in Sf; rewrite Hl in Sf.
     split; [exact Sf|].
-    destruct (finv_reachable vs ls H NR RO) as [[_ EP] _].
+    destruct (finv_reachable vs ls H NR RO) as [[_ _ EP] _].
     pose proof (EP n f Hn) as E; rewrite Hl in E; destruct E as (evs & T & _).
     exists evs; exact T.
   Qed.

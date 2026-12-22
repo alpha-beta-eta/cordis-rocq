@@ -78,7 +78,7 @@
 | 1 | 可计算的精化版 `step`(有限映射、二进制数,去掉鬼字段)与可判定的 `WF` | assurance V1 | 小到中 |
 | 2 | 控制投影 `ctl_step`:把服务状态和插件程序从 `step` 中剥出去,作为 Rust 纯核的精确接口 | assurance V2 | 中 |
 | 3 | 守卫的可计算形式:用反向索引实现 `¬held`,并证明它与 `resolves` 一致 | language L3 | 小 |
-| 4 | 宿主包装把插件义务变成定理:操作预算给出 `Bounded`,`totalize` 给出 `TotalProv`,注册表命名空间给出 `Covers G` | plugins P2 | 小到中 |
+| 4 | 宿主包装把插件义务变成定理:操作预算给出 `Bounded`(第四轮审查后只给数值界),`totalize` 给出 `TotalProv`(第四轮审查后合流已不要它),注册表命名空间给出 `Covers G` | plugins P2 | 小到中 |
 | 5 | 代码回收时机:组件最后一个 fiber 移除后,`step` 不再读它的程序 | plugins P3 | 小 |
 
 第 4 项和总调研第一梯队的课题 1(提供状态的静态判断)是同一个目标的两种做法:一个在运行时包装,一个做静态检查。可以一起做。
@@ -103,7 +103,7 @@
 
 - **未核实条目。** 三份报告标为未核实的分别有 4、7、13 条。assurance 的 13 条多数是工具特性表中的空格,例如某工具是否支持内部可变性,不是文献书目。各条都已在报告中注明。
 - **抽查结果。** 我另外抽查了两项:WASI 0.3.0 于 2026-06-11 发布;rocq-rust-extraction 0.2.1 依赖 Rocq 9.1 范围。两项都属实。
-- **定理名。** 报告里被当作已有定理引用的 Rocq 名字都在仓库中。查不到的名字要么是 Rust API(如 `strong_count`、`join_next`),要么是提议的新名字(如 `ctl_step`、`step_fm`、`held_stable`)。
+- **定理名。** 报告里被当作已有定理引用的 Rocq 名字都在仓库中(其后 `termination`、`no_infinite_run` 改为 `TermWF.v` 的 `_wf` 版本)。查不到的名字要么是 Rust API(如 `strong_count`、`join_next`),要么是提议的新名字(如 `ctl_step`、`step_fm`、`held_stable`)。
 
 ## 附：调研计划:Rust 版 Cordis
 

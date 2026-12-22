@@ -280,7 +280,7 @@ orchestrator 的 `OInsert` 另算：只新增一个 fiber。
 
 **1.2 整段执行。** 按 Sewell 的 Lemma 1、2，把 `Integ` 推广到一组作用者 A 的关系 `IntegA`，它自反、传递，于是"一段只由 A 走步的执行满足 `IntegA`"是对执行归纳的一行证明。
 
-**以输入为单位的整段版本已经证过**：`ReachState.state_frame`（ReachState.v:208）的第二个合取说，没有任何从波及集出发、经 spawn 可达的组件声明的键（`ReachDecl`），在整段执行中绑定完全不变；含反应的版本是 `ReachStateR.state_frame_react`。所以先前调研报告第 311 行把"权威上界的整段版本"列为待做，只对"以 fiber 为单位"的版本成立；以输入为单位的版本就是 L2。
+**以输入为单位的整段版本已经证过**：`ReachState.state_frame`（ReachState.v:208；后拆成两条，这一合取现为 `ReachState.free_frame`）的第二个合取说，没有任何从波及集出发、经 spawn 可达的组件声明的键（`ReachDecl`），在整段执行中绑定完全不变；含反应的版本是 `ReachStateR.state_frame_react`。所以先前调研报告第 311 行把"权威上界的整段版本"列为待做，只对"以 fiber 为单位"的版本成立；以输入为单位的版本就是 L2。
 
 **1.3 "或被授予"。** 核心演算没有运行期授予：权限是组件表 `prog` 的静态声明，`prog` 在整个执行中不变。
 
@@ -305,7 +305,7 @@ orchestrator 的 `OInsert` 另算：只新增一个 fiber。
 **2.2 以输入为单位：已证。** 对 orchestrator 加在 P 上的一个输入（插入、撤除、强制重启、重置），从落定状态出发：
 
 - 生命周期的波及就是 L1（`Reach.reach_L1`）；
-- 状态的波及就是 L2（`ReachState.state_frame`，`ReachDecl`）。
+- 状态的波及就是 L2（`ReachState.free_frame`，`ReachDecl`）。
 
 两者合起来是 Miller 意义下"这个输入的拓扑权威界（TA）"，并且已经包括了生命周期途径。失败也一样：`FailAbsent.fail_two` 说两个终态的差别限于失败 fiber 的波及集。**等级：已由现有定理蕴含（具名定理已有）。**
 
@@ -456,7 +456,7 @@ L5（`ReachTight.v`）已经说明波及集中原本 Active 的 fiber 在强制�
 
 先前调研报告指 `research/reports/相关研究保证的大性质.md`，下文称"报告"。
 
-1. **报告第 21、139、311 行"权威上界"。** `value_moves` 是**权限**上界的单步形式，不是 Miller 意义的权威上界。以输入为单位的整段权威（拓扑界）已经由 L1、L2（`reach_L1`、`state_frame`、`state_frame_react`）与 `fail_two` 证明。缺的是以 fiber 为单位、对一组作用者的整段完整性关系（具名推论，1.1–1.2 节），以及跨两张表的对手版本（2.3 节）。
+1. **报告第 21、139、311 行"权威上界"。** `value_moves` 是**权限**上界的单步形式，不是 Miller 意义的权威上界。以输入为单位的整段权威（拓扑界）已经由 L1、L2（`reach_L1`、`state_frame`（后拆为 `owner_frame`、`free_frame`）、`state_frame_react`）与 `fail_two` 证明。缺的是以 fiber 为单位、对一组作用者的整段完整性关系（具名推论，1.1–1.2 节），以及跨两张表的对手版本（2.3 节）。
 2. **报告第 146、260、330 行"机密性是空白"。** 不准确。终态、终止不敏感的非干扰对 `Hfoot` 封闭的集合已经成立（`closure_state`、`closure_stateR`）。缺的是过程中的观察与 purge 形式（3.3 节）。
 3. **报告第 143 行"防御一致性：缺失"。** 结论对，原因要补：它不是演算层可以补的定理，取决于服务。演算层能做的只是限制每个键对外开放的操作（模型扩展，2.4 节）。
 4. **报告第 260 行"恢复精确也可以读成时间上的非干扰，与 Goguen–Meseguer 的 purge 同构"。** 方向对，但要注意 purge 删的是标签，而恢复精确撤销的是一个 fiber 的全部效果，并且要求 `Revertible`。两者在"删去 n 的全部动作，其余所见不变"这一点上同形，名字与可用性的问题同 3.3(a)。

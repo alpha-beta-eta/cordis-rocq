@@ -14,7 +14,11 @@
        step there ([sim_step]) and lowers it; a step outside changes the
        projection only in the values of bindings ([ExtV]), which the
        measure does not read. The C-loc proof needed more ([Foot(U) ⊆
-       U]) because it compared values; counting steps does not.
+       U]) because it compared values; counting steps does not. The
+       bound on the rank of [U] ([Hbnd]) is needed although the
+       conclusion does not mention it: [LiveLocBound.live_loc_needs_bound]
+       is an infinite spawn chain inside [U] meeting every other
+       hypothesis, with infinitely many steps of [U].
 
     2. Local deadlock freedom ([local_progress]), for any set [pb] closed
        upward (users of its keys, spawned components): [pb] is settled,
@@ -61,9 +65,6 @@ Section ExtV.
     v_fib : forall m, fibers γ' m = fibers γ m;
     v_bind : forall k, shape (binds γ' k) = shape (binds γ k)
   }.
-
-  Lemma extv_refl γ : ExtV γ γ.
-  Proof. constructor; auto. Qed.
 
   Lemma extv_trans γ1 γ2 γ3 : ExtV γ1 γ2 -> ExtV γ2 γ3 -> ExtV γ1 γ3.
   Proof.

@@ -179,7 +179,7 @@ Section Tokenized.
     Proof.
       intros HG HS Hn k.
       exact (summary_recovery K_eq_dec TS prog meet n ls γ σ
-               token_contrib_revertible HG HS Hn k).
+               (revertible_u TS prog _ token_contrib_revertible) HG HS Hn k).
     Qed.
   End RecoveryCorollary.
 
@@ -215,14 +215,6 @@ Section Tokenized.
     intro Repeated. apply in_map_iff in Repeated as (other & Same & Member).
     apply filter_In in Member as [At _]. apply Fresh.
     apply in_map_iff. now exists other.
-  Qed.
-
-  Lemma fresh_put_accepted e t s :
-    ~ In t (map fst s) ->
-    @run TokenContrib (Contribute e) t s = Some ((t, e) :: s, withdraw_token t, None).
-  Proof.
-    intro Fresh. cbn [TokenContrib run token_run].
-    destruct (token_live t s) eqn:Live; [exfalso; now apply token_live_iff in Live|reflexivity].
   Qed.
 
   (** The insertion test belongs to the physical representation. Every

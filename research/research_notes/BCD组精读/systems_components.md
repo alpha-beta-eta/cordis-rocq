@@ -12,7 +12,7 @@
 ## 0. 简短结论
 
 1. **livepatch 的一致性模型与我们是同一族，粒度相同，取舍相反。** 它保证每个任务在安全点切换、任务内只用一个版本；我们保证每个 fiber 的一段生命只对着一个视图，这一半已经由 `fiber_step`（视图不变）和 `EPInv` 里的 `Corr`（依赖键上的操作项都对着视图里的 pid）给出，P2-tvc 只差把 `Unloading` 纳入。区别在全局：livepatch 允许新旧版本在不同任务里并存，换取服务不中断；我们每个键同时只有一个 pid（`wf_view`、`wf_disjoint`），换取全局一致，代价是依赖者必须重启，`reach_L5` 证明这一代价不可省。
-2. **livepatch 的"迁移完成后旧代码无人使用"就是我们的 `withdraw_waits`、`unload_waits`，已证。** "转换可能无限期挂起"在我们这里不会发生，因为 `Bounded` 义务给了它缺的那一条：每个 fiber 有限步内到达安全点。
+2. **livepatch 的"迁移完成后旧代码无人使用"就是我们的 `withdraw_waits`、`unload_waits`，已证。** "转换可能无限期挂起"在我们这里不会发生，因为 `Bounded` 义务给了它缺的那一条：每个 fiber 有限步内到达安全点（第四轮审查后这一条由程序的有限性本身给出，不要 `Bounded`，`TermWF.termination_wf`）。
 3. **eBPF 的 link 替换（钩子不变、程序换掉）在现有演算里不成立，并且有定理说明为什么：** `reach_L5` 说重启时锥内每个 Active 的依赖者都必须动。最接近 link 替换的是一个还没写的推论：在执行中途把组件表的一行换成 `CompR` 相关的一行，在途的 episode 继续跑旧的续延，新的 episode 用新程序体，两边一步对一步不可区分。它由 `run_init`（取两边同表，得到 `Rel γ γ`）加 `run_rel` 几行可得，是 `CatalogExtension.catalog_switch` 的"相关行"版本，也正是 kGraft 的惰性切换语义。
 4. **Swift 的区域隔离与 Wasm 的 own/borrow 句柄，对应的是我们的拥有者与 pid 检查，但我们没有所有权转移。** "资源释放后不会再被调用"（Wasm Explainer 的三条保证之一）就是报告里已列的"撤回后无使用"，仍是具名推论。"声明过的依赖不会因解析失败出错"已证：`ProvCheck.checked_no_self_fail`。所有权在 fiber 之间转手、Swift 式的 transfer，模型里没有，属于模型扩展，P4 的状态交接会用到。
 5. **BIP 保持的组合性质，我们都有对应，而且多数更强；BIP 没有提供一个我们缺的组合活性模型。** Gössler–Sifakis 的"无死锁组件的组合无死锁"（Corollary 1）对应 `summary_live` 的按行义务加 `Above` 无环；"个体无死锁"（Theorem 2，子图对前驱封闭）对应 `LiveLoc.v` 的 `local_progress`、`finitely_many_U`、`eventually_settled`，而且我们给的是"终将"，BIP 给的只是"存在一条续延"。BIP 能补给我们的只有两点：一是用"无可行回路"代替"秩"这种更细的结构条件（模型扩展，优先级低）；二是"两张满足义务的表合起来仍满足义务"可以写成一条具名推论，方便对外讲组合性。输入不停时的活性，BIP 也没有给。
@@ -127,7 +127,7 @@
 | 任务内只用一个版本 | `fiber_step` + `EPInv`/`Corr`（Loading、Active）；Unloading 部分即 P2-tvc | Loading/Active **已蕴含**；Unloading **具名推论**（P2-tvc） |
 | 子任务、中断继承父任务的版本 | 每键一个绑定 + `wf_view`：任意两个已安装 fiber 在共同键上同 pid | **已蕴含**（更强） |
 | 转换完成后旧代码无人使用（不 force 时） | `withdraw_waits`、`unload_waits`、`withdraw_blocked` | **已证** |
-| 转换可能无限期挂起（反面） | `summary_live`：输入停止后终止并落定，靠 `Bounded` | **已证**（我们更强） |
+| 转换可能无限期挂起（反面） | `summary_live`：输入停止后终止并落定，靠 `Bounded`（第四轮审查后只靠有上界的秩） | **已证**（我们更强） |
 | 一次只有一个转换 | `reach_L4` 的单输入前提 | **已证**（作为前提出现） |
 | 转换可中途反向 | 加载侧：`L-Divert` + `recovery_exact`；卸载侧不可撤回 | 加载侧**已蕴含**；卸载侧**不适用**（设计） |
 | 补丁栈、多版本并存 | 每键一个绑定，`wf_disjoint` | **不适用**（相反取舍） |
@@ -331,7 +331,7 @@ Gössler–Sifakis 2005 的结果是纸面证明，Basu 2011 是工具加案例�
 
 **BIP 的"无死锁"比我们的活性弱。** BIP 的无死锁只是"没有汇点状态"。演算里编排输入总是可用的，这个意义下的死锁根本不会发生；我们证的是更强的东西：输入停下后生命周期步终止，且静止即落定（`summary_live`）。
 
-**全局：已证，形状相同。** Corollary 1 的结构是"局部条件推出组合后的全局性质"。`summary_live` 的义务 `Obligations` 也是这个结构：`Bounded` 按行给，秩沿 `Above` 递增。秩是全局的，但它存在当且仅当 `Above` 在表上无环（`Progress.v` 的 `Hwf` 正是 `Above` 的良基性），这是一个结构条件，与 BIP Theorem 1 的"依赖图无可行回路"同类。我们的守卫不引入死锁，靠的是 `Waits.v` 的 `waits_above`、`rank_progress`：被挡住的 fiber 等的总是秩更高、能走一步的 fiber。这与 BIP"优先级只在更高者可行时才屏蔽"（Baranov–Bliudze Lemma 3.8）是同一条设计原则。
+**全局：已证，形状相同。** Corollary 1 的结构是"局部条件推出组合后的全局性质"。`summary_live` 的义务 `Obligations` 也是这个结构：`Bounded` 按行给，秩沿 `Above` 递增（第四轮审查后 `Obligations` 不含 `Bounded`）。秩是全局的，但它存在当且仅当 `Above` 在表上无环（`Progress.v` 的 `Hwf` 正是 `Above` 的良基性），这是一个结构条件，与 BIP Theorem 1 的"依赖图无可行回路"同类。我们的守卫不引入死锁，靠的是 `Waits.v` 的 `waits_above`、`rank_progress`：被挡住的 fiber 等的总是秩更高、能走一步的 fiber。这与 BIP"优先级只在更高者可行时才屏蔽"（Baranov–Bliudze Lemma 3.8）是同一条设计原则。
 
 **个体：已证，而且更强。** BIP Theorem 2 要求子图 G 包含其全部前驱，结论是"存在一条续延让 k 参与"，是可能性。`LiveLoc.v` 有三层：
 
@@ -404,9 +404,9 @@ Gössler–Sifakis 2005 的结果是纸面证明，Basu 2011 是工具加案例�
 - `ProvCheck.v`：`provok_no_self_fail`:304，`checked_no_self_fail`:365。
 - `Subst.v`：`step_rel`:362，`run_rel`:443，`run_init`、`run_same_labels`:458，`progr_refl`:513，`compr_refl`:518，`subst_one`:522，`subst_one_wb`:573。没有名为 `rel_refl` 的引理；`Rel γ γ` 可由 `run_init` 取同一张表得到。
 - `CatalogExtension.v`：`catalog_switch`:264（要求旧切片上的行逐字相等）。
-- `ReachTight.v`：`ConeA`:276，`cone_actual_in`:308，`reach_L5`:403。`ReachOnce.v`：`reach_L4`:917。`ReachExists.v`：`reach_L4_exists`:139。`ReachTwice.v`：`two_inputs`:187。
+- `ReachTight.v`：`ConeA`:276，`cone_actual_in`:308，`reach_L5`:403。`ReachOnce.v`：`reach_L4`:917。`ReachExists.v`：`reach_L4_exists`:139。`Counterexamples/ReachTwice.v`：`two_inputs`:187。
 - `LiveLoc.v`：`local_progress`:465，`finitely_many_U`:670，`eventually_settled`:706，`out_persist`:726，`wfair_fairU`:813，`eventually_settled_wf`:824，`stays_settled`:867，`settles_for_good`:883。
-- `Waits.v`：`rank_progress`:35，`waits_above`:102。`Progress.v`：`Above`:356，`quiet_settled`:541，`progress_reachable`:580。`Termination.v`：`termination`:1050，`no_infinite_run_reachable`:1105。
+- `Waits.v`：`rank_progress`:35，`waits_above`:102。`Progress.v`：`Above`:356，`quiet_settled`:541，`progress_reachable`:580。`Termination.v`：`termination`:1050，`no_infinite_run_reachable`:1105（两者后删去，由 `TermWF.v` 的 `termination_wf`、`no_infinite_run_reachable_wf` 承担）。
 - `Confluence.v`：`active_iff`:445，`fix_unique`:497。`Predict.v`：`predict_settled`:100，`predict_static`:138。`Dynamic.v`：`dynamic_agree`:561，`static_assembly`:602。
 - `Locality.v`：`add_keeps`:146，`add_frame`:151。`TwoPhase.v`：`rstep_sim`:96，`rrun_reachable`:136，`rt_live`:143。`Ext/Supervisor.v`：`sup_agree`:191，`sup_static`:206。`NoMigration.v`：`withdraw_no_items`:239，`withdraw_initial`:310。`Recovery.v`：`recovery_exact`:1321。`Calculus.v`：`restart_shape`:462。`Compose.v`：`sum_hyps`:301。
 

@@ -177,7 +177,7 @@ Gupta 等人的计数算法 [GMS93] 为每个派生元组记录派生次数,删�
 | Emacs `add-hook`/`remove-hook` 用 `equal` 去重与删除 | `equal_puts_not_revert_independent`;对照 `frozen_revert_after`、`listeners_revert_after` | 近似 | 都是按值撤回的问题。集合语义在可达状态上就错;多重集加 `remove_first` 只在不可达状态上错 |
 | G-Set | 只有 `Put` 没有撤回的 C | 精确 | 多重集版本(带重数) |
 | 2P-Set 墓碑 | 无 | 形似 | 本仓库不需要墓碑:撤回只来自贡献者自己,且在加入之后 |
-| U-Set(元素唯一,删除在加入之后) | `TokenContrib`:`tokens_unique`、`fresh_put_accepted`、按令牌撤回 | 精确(单副本时) | 令牌即唯一性;"删除在加入之后"由撤销日志的 LIFO 保证 |
+| U-Set(元素唯一,删除在加入之后) | `TokenContrib`:`tokens_unique`、`fresh_tokens_preserve_unique_ownership`、按令牌撤回 | 精确(单副本时) | 令牌即唯一性;"删除在加入之后"由撤销日志的 LIFO 保证 |
 | OR-Set 的 `remove(e)`(删除观察到的全部标记) | 无;`TokenContrib` 只撤回自己的令牌 | 近似 | 数据结构相同,删除语义不同。OR-Set 的删除者可以删别人加的 e |
 | 擦除标记后的 OR-Set 查询 | `accepted_run_erases_to_contrib`、`withdraw_live_token_erases_to_one_copy` | 近似 | 都是"带标记的实现,对外按值呈现";`TokenContrib` 擦除后保留重数,OR-Set 的 lookup 去重 |
 | CmRDT 交换性(只在可达状态上) | `RevAfter`、`ComG`(`Compose.v`) | 近似 | 本仓库的 `Commute` 对任意状态陈述,`RevAfter` 只对 `After` 状态 |

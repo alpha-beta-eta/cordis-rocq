@@ -20,7 +20,10 @@
 
     The invariant ([SInvR]) is [ReachReact.RRInv] plus the facts of
     [ReachState.SInv], with one more: an outside fiber at which no
-    reaction fires keeps its record exactly ([sr_quiet]). *)
+    reaction fires keeps its record exactly ([sr_quiet]).
+
+    The start state is [Reach.SelfFree]: no component spawns itself, or
+    (as at every reachable state) a parent is named below its child. *)
 
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
@@ -54,11 +57,9 @@ Section ReachStateR.
   Local Notation Grown := (Grown Σ).
 
   Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
   Variable rank : C -> nat.
-  Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
 
-  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
   Local Notation contrib := (contrib K_eq_dec Σ prog Kb rank).
   Local Notation mu := (mu K_eq_dec Σ prog Kb).
 
@@ -77,17 +78,18 @@ Section ReachStateR.
   Local Notation ConeR := (ConeR Σ prog γ1 S0 Fired).
   Local Notation InR := (InR Σ prog γ1 S0 Fired).
   Local Notation Src := (Src Σ prog γ1 S0 Fired).
-  Local Notation RRInv := (RRInv K_eq_dec Σ prog Kb γ1 S0 Fired).
+  Local Notation RRInv := (RRInv K_eq_dec Σ prog γ1 S0 Fired).
 
-  Hypothesis Ht1 : TInv γ1.
+  Hypothesis Ht1 : TInvW γ1.
   Hypothesis Hd1 : Decl γ1.
   Hypothesis Hout : forall n f, fibers γ1 n = Some f -> ~ ConeR n -> settled_fiber γ1 n f.
+  Hypothesis Hsf1 : SelfFree Σ prog γ1.
 
-  Local Notation q_out := (q_out K_eq_dec Σ prog Kb γ1 S0 Fired).
-  Local Notation q_new := (q_new K_eq_dec Σ prog Kb γ1 S0 Fired).
-  Local Notation q_comp := (q_comp K_eq_dec Σ prog Kb γ1 S0 Fired).
-  Local Notation q_next := (q_next K_eq_dec Σ prog Kb γ1 S0 Fired).
-  Local Notation q_t := (q_t K_eq_dec Σ prog Kb γ1 S0 Fired).
+  Local Notation q_out := (q_out K_eq_dec Σ prog γ1 S0 Fired).
+  Local Notation q_new := (q_new K_eq_dec Σ prog γ1 S0 Fired).
+  Local Notation q_comp := (q_comp K_eq_dec Σ prog γ1 S0 Fired).
+  Local Notation q_next := (q_next K_eq_dec Σ prog γ1 S0 Fired).
+  Local Notation q_t := (q_t K_eq_dec Σ prog γ1 S0 Fired).
 
   (** A key declared by a component descending from the reach, or from a
       handler that fires. *)
@@ -124,7 +126,7 @@ Section ReachStateR.
   Lemma srinv_init : SInvR γ1.
   Proof.
     constructor.
-    - exact (rr_init K_eq_dec Σ prog Kb γ1 S0 Fired Ht1).
+    - exact (rr_init K_eq_dec Σ prog γ1 S0 Fired Ht1 Hsf1).
     - exact Hd1.
     - intros; unfold Reach.KeyAgree; reflexivity.
     - intros; reflexivity.
@@ -138,16 +140,17 @@ Section ReachStateR.
   Proof.
     intros S Hin Hs; pose proof (sr_r _ S) as R.
     assert (Hn : ~ ~ InR n).
-    { intros Hn; rewrite (outside_stuck K_eq_dec Σ prog Kb γ1 S0 Fired Ht1 Hout γ n ℓ R Hn Hin) in Hs.
+    { intros Hn; rewrite (outside_stuck K_eq_dec Σ prog γ1 S0 Fired Ht1 Hout γ n ℓ R Hn Hin) in Hs.
       discriminate. }
     destruct (lstep_present K_eq_dec Σ prog γ γ' n ℓ Hin Hs) as [fn Hfn].
     pose proof (q_t γ R) as T.
-    pose proof (t_wf _ _ _ _ _ T) as W.
-    pose proof (t_wf _ _ _ _ _ Ht1) as W1.
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn T Hin Hs Hfn)
+    pose proof (tw_wf _ _ _ _ T) as W.
+    pose proof (tw_wf _ _ _ _ Ht1) as W1.
+    destruct (lstep_effects_sf K_eq_dec Σ prog γ γ' n ℓ fn T
+                (ReachReact.q_sf K_eq_dec Σ prog γ1 S0 Fired γ R) Hin Hs Hfn)
       as (E1 & E2 & E3 & E4 & E5).
     constructor.
-    - exact (rr_lstep K_eq_dec Σ prog Kb HK rank Hrank γ1 S0 Fired Ht1 Hout γ γ' n ℓ R Hin Hs).
+    - exact (rr_lstep K_eq_dec Σ prog γ1 S0 Fired Ht1 Hout γ γ' n ℓ R Hin Hs).
     - exact (decl_step K_eq_dec Σ prog γ γ' ℓ W (sr_decl _ S) Hs).
     - (* bindings owned outside keep pid and owner *)
       intros k b1 Hb1 Ho; pose proof (sr_own _ S k b1 Hb1 Ho) as Ha.
@@ -192,8 +195,8 @@ Section ReachStateR.
         * rewrite (E4 eq_refl); reflexivity.
       + destruct (fibers γ m) as [fm|] eqn:Hm.
         * destruct (E1 m fm Hmn Hm) as [H|[H Hsp']]; rewrite H; [reflexivity|exfalso].
-          pose proof (t_so _ _ _ _ _ T n fn m fm Hfn Hsp' Hm) as P1.
-          pose proof (t_so _ _ _ _ _ T x fx m fm Hxγ Hsp0 Hm) as P2.
+          pose proof (tw_so _ _ _ _ T n fn m fm Hfn Hsp' Hm) as P1.
+          pose proof (tw_so _ _ _ _ T x fx m fm Hxγ Hsp0 Hm) as P2.
           rewrite P1 in P2; injection P2 as E; apply Hn; rewrite E; exact Hx.
         * destruct (fibers γ' m) as [fm'|] eqn:Hm'; [|reflexivity].
           destruct (E2 m fm' Hm Hm') as [-> _]; exfalso.
@@ -208,7 +211,7 @@ Section ReachStateR.
       pose proof (sr_quiet _ S x f1 Hx Hfx Hx1) as Hxγ.
       assert (Hxn : x <> n) by (intros ->; exact (Hn Hx)).
       destruct (E1 x f1 Hxn Hxγ) as [H|[H Hsp]]; [exact H|exfalso].
-      pose proof (t_so _ _ _ _ _ T n fn x f1 Hfn Hsp Hxγ) as Hpar.
+      pose proof (tw_so _ _ _ _ T n fn x f1 Hfn Hsp Hxγ) as Hpar.
       apply Hn; intros [HC|HN].
       + apply Hx; left; exact (cr_child Σ prog γ1 S0 Fired x n f1 Hx1 Hpar HC).
       + destruct (wf_parent _ _ _ _ W1 x f1 n Hx1 Hpar) as (fq & Hq & _); congruence.
@@ -218,14 +221,14 @@ Section ReachStateR.
     SInvR γ -> Fired x i -> step γ (OReact x i) = Some γ' -> SInvR γ'.
   Proof.
     intros S Hfi Hs; pose proof (sr_r _ S) as R.
-    pose proof (t_wf _ _ _ _ _ Ht1) as W1.
-    pose proof (t_wf _ _ _ _ _ (q_t γ R)) as W.
-    destruct (react_shape K_eq_dec Σ prog Kb γ γ' x i (q_t γ R) Hs)
+    pose proof (tw_wf _ _ _ _ Ht1) as W1.
+    pose proof (tw_wf _ _ _ _ (q_t γ R)) as W.
+    destruct (react_shape K_eq_dec Σ prog γ γ' x i (q_t γ R) Hs)
       as (f & acc & w & c & Hf & Hl & Hc & Hxm & Hx' & Hnew & Hoth & Hb & Hnx).
     assert (Old : forall m fm1, fibers γ1 m = Some fm1 -> m <> next γ).
     { intros m fm1 Hm1 ->; pose proof (wf_names _ _ _ _ W1 _ _ Hm1); pose proof (q_next γ R); lia. }
     constructor.
-    - exact (rr_react K_eq_dec Σ prog Kb HK γ1 S0 Fired Ht1 γ γ' x i R Hfi Hs).
+    - exact (rr_react K_eq_dec Σ prog γ1 S0 Fired Ht1 γ γ' x i R Hfi Hs).
     - exact (decl_step K_eq_dec Σ prog γ γ' _ W (sr_decl _ S) Hs).
     - intros k b1 Hb1 Ho; unfold Reach.KeyAgree; rewrite Hb; exact (sr_own _ S k b1 Hb1 Ho).
     - intros k Hk; rewrite Hb; exact (sr_free _ S k Hk).
@@ -269,13 +272,13 @@ Section ReachStateR.
     SInvR γ -> ~ InR x -> fibers γ1 x = Some f -> mu γ x f = mu γ1 x f.
   Proof.
     intros S Hx Hf; pose proof (sr_r _ S) as R.
-    pose proof (target_keep K_eq_dec Σ prog Kb γ1 S0 Fired Ht1 γ x f R Hx Hf) as Ht.
+    pose proof (target_keep K_eq_dec Σ prog γ1 S0 Fired Ht1 γ x f R Hx Hf) as Ht.
     assert (Hw : forall l, (forall m, In (USpawn Σ m) l -> In (USpawn Σ m) (acc_of (life f))) ->
                Wt Σ γ l = Wt Σ γ1 l).
     { intros l Hl; apply Wt_ext; intros m Hm; specialize (Hl m Hm).
       destruct (fibers γ1 m) as [fm1|] eqn:Hm1.
-      - exact (sr_kid _ S m fm1 x Hm1 (t_so _ _ _ _ _ Ht1 x f m fm1 Hf Hl Hm1) Hx).
-      - pose proof (wf_spawn_lt _ _ _ _ (t_wf _ _ _ _ _ Ht1) x f m Hf Hl).
+      - exact (sr_kid _ S m fm1 x Hm1 (tw_so _ _ _ _ Ht1 x f m fm1 Hf Hl Hm1) Hx).
+      - pose proof (wf_spawn_lt _ _ _ _ (tw_wf _ _ _ _ Ht1) x f m Hf Hl).
         unfold Termination.childflag; rewrite Hm1.
         destruct (fibers γ m) as [fm|] eqn:Hm'; [|reflexivity].
         pose proof (sr_fresh _ S m fm Hm' Hm1); lia. }
@@ -301,14 +304,12 @@ Section InputR.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
   Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
   Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
   Variable rank : C -> nat.
-  Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
 
   (** L2 and L3 after one input at a settled state, then any run of
       lifecycle steps and reactions. *)
   Theorem reach_L2_L3_react γ0 ℓ n0 γ1 ls γ :
-    TInv K_eq_dec Σ prog Kb γ0 -> Decl K_eq_dec Σ prog γ0 -> settled Σ prog γ0 ->
+    TInvW K_eq_dec Σ prog γ0 -> SelfFree Σ prog γ0 -> Decl K_eq_dec Σ prog γ0 -> settled Σ prog γ0 ->
     InputAt Σ γ0 ℓ n0 -> step K_eq_dec Σ prog γ0 ℓ = Some γ1 ->
     ReactRun ls -> run_labels K_eq_dec Σ prog γ1 ls = Some γ ->
     (forall k b1, binds Σ γ1 k = Some b1 -> ~ InR Σ prog γ1 (eq n0) (FiredIn ls) (owner Σ b1) ->
@@ -317,18 +318,21 @@ Section InputR.
     (forall x r, ~ InR Σ prog γ1 (eq n0) (FiredIn ls) x -> (forall i, ~ FiredIn ls x i) ->
        contrib K_eq_dec Σ prog Kb rank γ r x = contrib K_eq_dec Σ prog Kb rank γ1 r x).
   Proof.
-    intros Ht0 Hd0 Hset Hi Hs Hl Hr.
-    pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 ℓ Ht0 Hs) as Ht1.
-    pose proof (decl_step K_eq_dec Σ prog γ0 γ1 ℓ (t_wf _ _ _ _ _ Ht0) Hd0 Hs) as Hd1.
+    intros Ht0 P0 Hd0 Hset Hi Hs Hl Hr.
+    pose proof (tinvw_step K_eq_dec Σ prog γ0 γ1 ℓ Ht0 Hs) as Ht1.
+    pose proof (decl_step K_eq_dec Σ prog γ0 γ1 ℓ (tw_wf _ _ _ _ Ht0) Hd0 Hs) as Hd1.
+    pose proof (selffree_step K_eq_dec Σ prog γ0 γ1 ℓ Ht0 P0 Hs) as Hsf1.
     assert (Hout : forall x f, fibers Σ γ1 x = Some f -> ~ ConeR Σ prog γ1 (eq n0) (FiredIn ls) x ->
                      settled_fiber Σ prog γ1 x f).
-    { intros x f Hx Hc; apply (input_out K_eq_dec Σ prog Kb HK γ0 ℓ n0 γ1 Ht0 Hset Hi Hs x f Hx).
+    { intros x f Hx Hc; apply (input_out K_eq_dec Σ prog γ0 ℓ n0 γ1 Ht0 Hset Hi Hs x f Hx).
       intros H; exact (Hc (cone_react Σ prog γ1 n0 _ x H)). }
     pose proof (react_run_r ls Hl) as HL.
-    destruct (state_frame_react K_eq_dec Σ prog Kb HK rank Hrank γ1 (eq n0) (FiredIn ls) Ht1 Hd1 Hout ls γ HL Hr)
+    destruct (state_frame_react K_eq_dec Σ prog γ1 (eq n0) (FiredIn ls) Ht1 Hd1 Hout Hsf1 ls γ HL Hr)
       as [A B].
     split; [exact A|split; [exact B|]].
     intros x r Hx Hfx.
-    exact (measure_frame_react K_eq_dec Σ prog Kb HK rank Hrank γ1 (eq n0) (FiredIn ls) Ht1 Hd1 Hout ls γ x r HL Hr Hx Hfx).
+    exact (measure_frame_react K_eq_dec Σ prog Kb rank γ1 (eq n0) (FiredIn ls) Ht1 Hd1 Hout Hsf1
+             ls γ x r HL Hr Hx Hfx).
   Qed.
+
 End InputR.

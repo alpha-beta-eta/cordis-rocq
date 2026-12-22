@@ -166,7 +166,7 @@ M6 的测试拿同一个场景（装 shell、toolkit、core、git、bus、watche
 | 撤到子插件那一项时等它退出完 | Cordis 按逆序启动撤销，不等前一项完成（第二篇的建议） |
 | `react!`：一次反应是一个子实例 | 事件处理器里的 `ctx.effect` 或 `ctx.plugin` |
 | 一步一步走，remaining | 异步的 `apply`，每个 `await` 是一个间隙 |
-| 中途改道 | epoch 变化后撤掉过时的加载 |
+| 中途改道 | 依赖换了或 epoch 变化后撤掉过时的加载 |
 | 随机调度测试 | —— |
 
 三层的完整代码：[M4.rkt](../manager/M4.rkt)、[M5.rkt](../manager/M5.rkt)、[M6.rkt](../manager/M6.rkt)。

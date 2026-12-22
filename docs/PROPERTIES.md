@@ -20,9 +20,9 @@
 | 层 | 一句话 | 定理 | 前提 |
 |---|---|---|---|
 | 安全 | 用到的东西都还活着；提供者比依赖者活得久 | `summary_wf`；`provider_outlives`、`begin_requires_deps`（`Ordering.v`） | 无 |
-| 活性 | 输入停下来以后，系统会静止，并且静止时已经落定 | `summary_live` | 组件义务（`Bounded`、秩） |
-| 恢复精确性 | 一个插件卸载以后，服务状态等价于它从来没装过 | `summary_recovery`（`recovery_exact`）；运行期效应 `effect_exact` | `Revertible G`、`Covers G` |
-| 合流 | 终点只由插件集合决定，与调度、安装顺序无关，并且等于静态组装 | `summary_confluence`、`summary_static`（`dynamic_agree`）；含反应 `react_agree` | 再加 `ConfHyps`、`TotalProv`，终态无失败 |
+| 活性 | 输入停下来以后，系统会静止，并且静止时已经落定 | `summary_live` | 组件义务（有上界的秩；不要 `Bounded`，`TermWF.termination_wf`）；"静止即落定"只要 `Above` 良基（`summary_settled`） |
+| 恢复精确性 | 一个插件卸载以后，服务状态等价于它从来没装过 | `summary_recovery`（`recovery_exact`）；运行期效应 `effect_exact` | `RevertibleU G`（良态只对组件体里出现的操作）、`Covers G` |
+| 合流 | 终点只由插件集合决定，与调度、安装顺序无关，并且等于静态组装 | `summary_confluence`、`summary_static`（`dynamic_agree`）；含反应 `react_agree` | `ConfHypsU G`、`Covers G`、秩（不要 `Bounded`，也不要秩有上界），终态无失败；12-21 起不要 `TotalProv`（只看控制层时才必需，`ConfNoTotal.control_confluence_needs_total`） |
 
 这四条都在回答"整个系统的状态对不对"。它们没有回答的问题有两类：
 
@@ -63,7 +63,7 @@ P4 则是模型本身还不包含的东西。
 ### 1.5 难点
 
 - **≈ 怎么定义。** 程序可能 spawn、可能声明反应处理器，子组件也是表里的行。所以 ≈ 应当是组件表上的关系（每一行等价，spawn 与反应的目标也对应），而不是单个组件上的关系。
-- **秩与界。** 活性要求的 `Bounded` 与秩是按行给的。等价的两个组件步数可以不同，所以对应只能是"若干步对若干步"，而不是逐步对应。
+- **秩与界。** 活性要求的秩（以及步数的数值界要的 `Bounded`）是按行给的。等价的两个组件步数可以不同，所以对应只能是"若干步对若干步"，而不是逐步对应。
 - **名字。** spawn 出的子 fiber 按父亲命名（`SpawnConf.CN`）。两边的子 fiber 名字要对得上，否则对应关系要带改名。
 - **失败。** 先只考虑等价的两个组件在同样条件下都失败或都不失败的情形，与 errors/ 的扩展分开处理。
 
@@ -91,7 +91,7 @@ P4 则是模型本身还不包含的东西。
 - `run_rel`、`run_init`、`run_same_labels`：上面一条推广到任意标签序列。从初态出发，两张表接受的执行完全相同，一步对一步。
 - `rel_quiet`、`rel_settled`、`rel_nofailed`：相关的两个状态同时静止、同时落定、同时无失败。
 - `opr_admissible`、`rel_indist`：R 自反并且每个操作与自身相关时，R 是 `Observe.v` 意义下可容许的等价，所以对应键上的两个服务状态对任何观察者都不可区分（`Indist`）。
-- `subst_one`：只换一行时的形式，未改动的行由自反性与自身相关（`compr_refl`）。`subst_one_wb`：R 取服务的 ≃、所有操作良态时，每个操作都与自身相关（`wb_opr`），于是只需检查换上去的那一行与原来的相关。
+- `subst_one`：只换一行时的形式，未改动的行由自反性与自身相关（`compr_refl`）。`subst_one_wb`：R 取服务的 ≃、未改动的行用到的操作良态时，这些操作都与自身相关（`wb_opr`、`progr_wb_used`），于是只需检查换上去的那一行与原来的相关。
 - 实例 `subst_prepend`：监听器服务按置换比较状态（启动模型里分发不在内，见 3.2 节），于是追加回调（`LOn`，Cordis 的 `push`）与前插回调（`LPrepend`，`unshift`）是相关操作。一个插件的程序把所有追加都改成前插以后，任何执行都与原来一步对一步地对应。
 
 "其余插件观察到的一切不变"体现在两处：一是所有 fiber 的生命周期形状与视图逐步相同；二是每个操作在两边的输出在 `O k` 下相关，所以未改动的插件在两边沿同一条分支继续；未改动的行只碰公共键（`Pub`，`subst_one` 的前提）时，这些输出相等，状态对任何观察者不可区分（`rel_indist`）。`subst_midrun` 本身对任意 R、O 成立，取全关系时它不说明外界看不出区别（第二轮审查 S2）。
@@ -104,7 +104,7 @@ P4 则是模型本身还不包含的东西。
 
 - 关系变成两族：`R k` 比较键 k 上的服务状态，`O k` 比较键 k 上操作的输出。`OpR k` 只要求输出 `O k` 相关，不要求相等；`ProgR` 里两个续延在 `O k` 相关的输出上相关即可。
 - 公共键（`Pub k`）：`R k` 自反，`O k` 相关的输出相等，每个操作与自身相关。只碰公共键的程序与自身相关（`progr_refl`，条件写成语法上的 `OnKeys Pub`），不论它怎样使用输出。
-- `subst_one` 的前提相应变成：被换的那一行相关，其余各行只碰公共键。公共键以外的键上，两边可以用不同的表示，只要别的行不碰它。`rel_indist` 只对公共键陈述。
+- `subst_one` 的前提相应变成：被换的那一行相关，其余各行与自身相关（`CompR`）；只碰公共键是一个充分条件（`compr_refl`）。公共键以外的键上，两边可以用不同的表示，只要别的行不碰它，或者碰它的方式与自身相关。`rel_indist` 只对公共键陈述。
 - `subst_midrun` 多了一个前提：旧表与自身相关。表示改变的键不能在运行中途直接切换，已有的状态要先迁移，这属于 P4。迁移已证（`Migrate.migrate_midrun`，12-15，见 4.8 节 R6）：按键给出状态、输出与操作的迁移，切换时改写存储、在途续延与累加器里的逆，此后与不切换的执行逐步对应，不再要求旧表与自身相关。
 - 第一版是 `R k` 取同一个 R、`O k` 取相等的实例：`subst_one_uniform`、`subst_one_wb`，`SubstOn.v` 改用这一形式，内容不变。
 - 新实例 `theories/Examples/SubstHandle.v`：一个插件在私有键上分配句柄，两个版本分别从偏移 0 与 d 取号。任何对所有键一样、要求输出相等的关系都不能把两者联系起来，因为句柄不同；按键索引就很直接：私有键上状态与输出都差一个平移 d，公共键上取相等。于是 `subst_handles` 说两张表的执行一步对一步地对应，`handles_public` 说公共键上的状态两边相同、私有键上差一个平移。这是 Mitchell 的表示无关性，落在插件的私有状态上。
@@ -126,7 +126,7 @@ P4 则是模型本身还不包含的东西。
 - **单步。** `step_sim`：左侧走一步，右侧先补走若干内部步（被跳过的操作或它的撤销），然后要么不再走（左侧这一步本身就是跳过），要么走一个在 β 下对应的标签。β 只增不减。这是 Leroy 的 star 图。
 - **执行。** `run_sim`、`subst_skip`：左表的每个执行都有右表的一个执行与之对应，终态相关；去掉全部 `L-Step` 与 `L-Undo` 以后（不只是被跳过的那些），其余标签逐个对应（`TraceR`）；实质内容主要在终态的 `Rel` 上。
 - **反方向。** `subst_skip_back`：把关系读反（`comps_flip`），再用同一条定理。不需要状态上的翻转引理。
-- **只换一行。** `subst_one_skip`：被换的那一行与新行 `CompS` 相关，其余各行只碰公共键（`Pub`），则两个方向都成立。
+- **只换一行。** `subst_one_skip`：被换的那一行与新行 `CompS` 相关，其余各行与自身 `CompS` 相关，则两个方向都成立。
 - **对应的状态同意什么。** `rel_nofailed`：同时有失败或同时没有。`rel_indist`：公共键上的状态对任何观察者都不可区分。`rel_settled`：同时落定或同时不落定。`settled` 只允许 Inactive 与 Active 的 fiber，它们不欠内部步，所以不用追平。
 - **追平（2026-12-13）。** `quiet` 不再同时成立：右侧一个正在卸载的 fiber，可能还压着被跳过操作的撤销项。`catch_up` 说，左侧静止时，右侧只走内部步就能到达静止状态，并且仍然相关。证明分三步：
   - 静止状态里没有 Loading 的 fiber：`LStep` 与 `LDivert` 总有一个可用（`loading_not_quiet`）。
@@ -140,21 +140,21 @@ P4 则是模型本身还不包含的东西。
   - **单侧绑定。** `r_bind` 对单侧键只要求一元的条件：状态与另一侧的某个状态相关，pid 不在 β 里（`BindR`）。这就是一元不变式，不用另立参数：被跳过的操作和它的撤销本来就保持这一条。pid 不在 β 里由 `r_glt1`、`r_glt2` 维持：单侧绑定的 pid 小于计数器，β 往后加入的名字都更大。
   - **撤销项与卸载。** 单侧 provide 的撤销项只在一侧（`AS_provL`、`AS_provR`）。视图里的 pid 都在 β 里，所以没有人解析单侧的 pid（`relied_free1`），这一项不会挡住卸载（`held_S`）。这需要撤销表里单侧键的 pid 不在 β 里（`FreeL`、`FreeR`），由 `WF` 推出（`free_of1`）。它与 β 反单调，不能放进 `AccS`，所以作为前提传给撤销与追平的引理。
   - **回合里 provide 过的键分两侧记。** `ProgS` 的索引从一个集合变成两个，每侧各一个，`HOK` 把它们和撤销表对上。单侧键还要反方向的一条：撤销表里有它的 provide 项，就一定记在集合里。单侧 provide 的前提是这一侧还没 provide 过，于是撤销表里没有这一项，而 `WF` 说只有本 fiber 可能绑定这个键，所以它没有绑定，provide 一定成功（`unbound`）。
-  - **代价。** 其余各行要只碰共享键（`Shared`：公共且不是单侧键），也不依赖单侧键。`rel_indist` 多一个前提：键不是单侧键。追平与静止的定理要两侧的 `WF`，从初始状态出发的执行自动满足。
+  - **代价。** 其余各行要与自身 `CompS` 相关；只碰共享键（`Shared`：公共且不是单侧键）、也不依赖单侧键是一个充分条件（`comps_self`）。`rel_indist` 多一个前提：键不是单侧键。追平与静止的定理要两侧的 `WF`，从初始状态出发的执行自动满足。
   - 实例 `subst_bare`：带计数器的版本 provide 私有键并维护它，另一个版本根本不 provide 这个键。原来的 `subst_counter` 也改用单侧键：两边各自 provide，互不配对。
 - **汇总定理的前提（2026-12-14）。** `SubstSummary.v`：换掉一行以后，汇总定理的哪些前提能从旧表搬到新表，新行还要自己检查什么。
   - **秩。** 新表的 `Above` 含在旧表的里面（`above_back`）：依赖与提供逐行相等，`ProgS` 从不跳过 spawn，新体里的 spawn 在旧体里也有（`spawnin_back`）。秩和它的界原样搬过去。
-  - **`Bounded`。** 搬不过去。一侧可以多走被跳过的步，`ProgS` 对多走几步没有上界：操作下面的跳过可以随输出不同而不同。新行自己给界，其余各行沿用（`obligations_subst`）。
-  - **`TotalProv`。** 非单侧键搬得过去（`adp_forth`）：配对的 provide 两侧都有。单侧键可能只有一侧 provide，新行自己检查（`totalprov_subst`）。
+  - **`Bounded`。** 搬不过去。一侧可以多走被跳过的步，`ProgS` 对多走几步没有上界：操作下面的跳过可以随输出不同而不同。不过新表也用不着它：12-21 起终止不要有界（`TermWF.termination_wf`），`Obligations` 只是秩加上界，`obligations_subst` 只要旧表的秩与上界，新行什么都不用查。静止即落定只要旧表 `Above` 良基（`summary_settled_subst`），合流只要旧表的秩（`rankinc_subst`）。
+  - **`TotalProv`。** 非单侧键搬得过去（`adp_forth`）：配对的 provide 两侧都有。单侧键可能只有一侧 provide，新行自己检查（`totalprov_subst`）。12-21 起合流不要 `TotalProv`，`summary_confluence_subst` 也就不要这一项。
   - **`Covers`。** 两个旧行之间的操作对已经覆盖；涉及新行操作的对要重新检查（`NewPairs`、`covers_subst`）。新行的操作是别的操作，没有什么把它们和服务上的关系 `G` 联系起来。
   - **服务的两档**（`Revertible`、`ConfHyps`）只讲服务，不用搬。
   - **输出关系上的两个条件。** 新侧的每个输出都与旧侧的某个输出相关（`OSurj`），且输出类型非空。有了它们，新体的每条路径都能追回旧体的一条路径。
-  - `summary_live_subst`、`summary_recovery_subst`、`summary_confluence_subst` 把它们合起来：旧表满足汇总定理的前提，新行通过上面几项检查，新表就有活性、恢复精确性与合流。
-  - 实例：只改写的版本通过新行的检查（`plain_checks`）。完全不 provide 私有键的版本通不过：它声明了这个键却从不 provide，`TotalProv` 不成立（`bare_not_total`），合流的前提搬不到它的表上。它的结论仍然能经模拟搬过去，见下一条。
+  - `summary_live_subst`、`summary_recovery_subst`、`summary_confluence_subst` 把它们合起来：旧表满足汇总定理的前提，新行通过上面几项检查，新表就有活性、恢复精确性与合流。被换掉的旧行不必满足它自己的配对（`Covers` 只要求两行都不是它的配对，`OldPairs`），新行也不必有界；秩（以及需要时的 `TotalProv`）仍包括旧行，新行的边与 provide 要经它搬回（`above_back`、`adp_forth`）。
+  - 实例：只改写的版本通过新行的检查（`plain_checks`）。完全不 provide 私有键的版本通不过：它声明了这个键却从不 provide，`TotalProv` 不成立（`bare_not_total`）。12-21 起合流不要 `TotalProv`，这已不挡合流；它的结论也能经模拟搬过去，见下一条。
 - **汇总定理的结论（2026-12-14）。** `SubstConclude.v`：不搬前提，把新表的执行追回旧表（`subst_skip_back`），在旧表上用汇总定理，再把结论经关系带回来。新行什么都不用检查：不要界，不要 `TotalProv`，也不要新的操作对。也不要 `OSurj`。
   - **由输入驱动的执行。** 合流讲的是 `Dynamic.DRun`：生命周期步随处可走，输入按顺序。`drun_sim` 是这种执行的模拟：同样的输入，插入取到的根名单在 β 下逐个相关。插入要一步对一步（`insert_sim`，补在 `SubstSkip.v`），这样新取的两个名字恰好被 β 连起来。再加上追平（`catch_up`），新表一次以静止结束的执行，对应旧表一次以静止结束的执行（`drun_back`）。
-  - **静止即稳定**（`settled_back`）：旧表满足活性的义务，新表可达的静止状态就是稳定的。由 `rel_settled` 带回来。
-  - **合流**（`confluence_back`）：旧表满足合流的全部前提，新表从同样输入出发、以静止且无失败结束的两次执行，在共享键上一致（`AgreeOn`）。`AgreeOn` 就是 `SpawnConf.AgreeL`，只是后三条只对共享键要求，状态的比较换成观察下不可区分（`Observe.Indist`）。根的标签由 `slab_F2` 带过 β；子名要求 spawn 的顺序被 β 保持（`accs_spawns`：`AccS` 从不跳过 spawn 项）。
+  - **静止即稳定**（`settled_back_wf`）：旧表的 `Above` 良基（有上界的秩给出它；`settled_back` 是活性义务下的推论），新表可达的静止状态就是稳定的。由 `rel_settled` 带回来。
+  - **合流**（`confluence_back`）：旧表满足合流的前提（`ConfHyps`、`Covers`、秩；不要 `Bounded`、秩的上界与 `TotalProv`），新表从同样输入出发、以静止且无失败结束的两次执行，在共享键上一致（`AgreeOn`）。`AgreeOn` 就是 `SpawnConf.AgreeL`，只是后三条只对共享键要求，状态的比较换成观察下不可区分（`Observe.Indist`）。根的标签由 `slab_F2` 带过 β；子名要求 spawn 的顺序被 β 保持（`accs_spawns`：`AccS` 从不跳过 spawn 项）。
   - **为什么只在共享键上。** 单侧键的绑定两边不必对应，bare 版的表里根本没有这个绑定。共享键上两边的状态之间隔着 `R`，所以得到的是不可区分而不是 `≃`：旧表的两个终态之间是 `≃`，再由 `ConfHyps` 里的良态（`wb_indist`）化成不可区分，两头各接一段 `R`（`Pub` 推出 `R k` 蕴含不可区分）。
   - 实例 `bare_conclusions`：旧表满足汇总定理的前提时，不 provide 私有键的版本的表也有静止即稳定与公共键上的合流。第二轮审查（S1）发现原先的计数器服务因为 `Put` 的逆依赖状态而对任何关系都不满足 `ConfHyps`，合流这一半是空真的。现在去掉了从未用过的 `Put`，`Incr` 的输出改为常量，两次增量连同输出都可交换（`counters_confhyps`）；`bare_instance` 给出一张满足全部前提的具体表（公共键的提供者、带计数的插件、另一个写者，都做增量），`bare_runs` 算出换行以后的表确实运行，公共键上两次增量都落下。
 - **失败按视图记录（2026-12-14）。** `errors/theories/SubstVF.v`：errors/ 的 `ViewFail` 演算里每个 fiber 还记着上次卸载时的视图（`fview`），目标变了以后运行时清掉旧的失败（`VClear`）。可替换性在这里同样成立，关系是 `SubstSkip.Rel` 加上一条：对应 fiber 记下的视图在改名下对应（`FR`）。
@@ -175,6 +175,7 @@ P4 则是模型本身还不包含的东西。
 - **可选依赖（2026-12-14）。** `theories/Ext/SubstOptional.v`：两张带可选依赖的组件表（`Ext/Optional.v`），逐行 `XCompS` 相关：必需、可选、提供的键与反应相同，对每个在场集 `S`，两边的变体 `xbody _ (∈ S)` 按 `SubstSkip.v` 相关；可选键不能是单侧键。
   - **扩展规则读的比核心多。** `X-Begin` 按哪些可选键可见来选在场集，`X-Step`、`X-Divert`、`X-Leave` 要问在场集是否仍是当前的（`fresh`）。非单侧键的可见性在相关状态上两边一致（`SubstSkip.visible_S`），所以在场集与 `fresh` 两边一致（`present_S`、`fresh_S`），重选在场集保持关系（`recomp_S`）。
   - **右边的内部步也要是扩展步。** 内部 `L-Step` 只在 fiber 的在场集仍是当前时才是扩展步。为此 `SubstSkip.Sim` 现在记下每个内部步做了什么（`IRun`）：内部 `L-Step` 只为对上左边的 `L-Step` 而走，在对应的 fiber 上，不改任何键的可见性与任何 fiber 的组件（`Frame`）；内部 `L-Undo` 只为对上 `L-Undo`、`L-RetireChild`、`L-Unloaded` 而走。于是对应的 fiber 一路保持当前（`irun_x`）。改动只加在 `Sim` 的末尾，下游四处取用 `step_sim` 的地方各多一个下划线。
+  - **变体只读可选键时**（`XLocal`），只需对 `S ⊆ xopt` 的在场集检查两边的变体相关（`Ext/SubstOptSub.xcomps_sub` 由此推出 `XCompS`）。不加 `XLocal` 也行（12-21，`Ext/SubstOptSub.v`）：只要两边变体对 `S ⊆ xopt` 相关（`XCompSub`），从 init 出发的结论都成立（`xsubst_sub`、`xsubst_quiet_sub`、`xsubst_back_sub`、`xsubst_quiet_back_sub`）。证法不动模拟，改表：把每行规范化（`xnorm`，在 T 处的变体取原变体在 `filter T xopt` 处的值，`xcomps_norm`），从 init 出发的执行只经过规范行，两张表在这些行上相同，经 `CatalogExtension` 搬运。`xstep_sim` 本身仍对全部 `S`：它从任意相关状态出发，那里 fiber 的在场集可以任意。
   - **结论。** `xstep_sim`、`xrun_sim`、`xsubst`：左表的每次扩展执行都对应右表的一次扩展执行，终态相关，标签对应；`xsubst_back` 是反方向（`xcomps_flip`）。在场集变了的 `X-Divert`、`X-Leave` 两边同时走（两边的 `fresh` 相同），其余标签按核心的 `step_sim`。
   - **以静止结束**（`xsubst_quiet`、`xsubst_quiet_back`）：左边以扩展的静止（`xquiet`）结束的执行，对应右边一次也以扩展的静止结束的执行。三步：扩展的静止推出核心读法下的静止（`xquiet_core`；核心能开始的 fiber，重选在场集以后扩展也能开始，`OptProgress.begin_recomp`；在场集过时的 Loading 或 Active fiber 可以走扩展的 divert 或 leave）；追平只走 `L-Undo`（`SubstSkip.catch_up_undo`，原来的 `catch_up` 由它推出），扩展照核心的规则读这一步；右边追平到核心静止以后，扩展的静止由左边带过来（`xquiet_transfer`：`X-Begin` 经 `recomp_S` 与 `target_S`，过时的 divert、leave 经 `fresh_S`）。
 - **可选依赖下的失败视图（2026-12-14）。** `errors/theories/SubstOptionalVF.v`：`OptionalViewFail.v` 原先只给了几种单独的转移，现在合成一个演算（`ovstep`）：核心标签走可选演算的步，`L-Unloaded` 另记下卸载时的视图，`VClear` 是 `clear_failure`。逐行 `XCompS` 相关的两张表，执行双向对应（`ovsubst`、`ovsubst_back`），关系是 `Rel` 加上记下的视图在改名下对应（`SubstVF.FR`）。
@@ -191,7 +192,7 @@ P4 则是模型本身还不包含的东西。
 
 **还没做的。**
 
-- 活性与恢复精确性只走前提的搬运（`summary_live_subst`、`summary_recovery_subst`），结论本身在新表上已经成立，所以不算缺口，只是证法不同。经模拟直接搬的路不打算走：活性的前一半（没有无穷执行），新侧被跳过的步对应旧侧的零步，模拟不排除新侧只走跳过步的无穷执行，要给跳过步一个良基的度量，而这正是新表上的 `Bounded` 已经给出的；恢复精确性讲的是执行与它自己的影子状态，换到新表要另一种陈述。
+- 活性与恢复精确性只走前提的搬运（`summary_live_subst`、`summary_recovery_subst`），结论本身在新表上已经成立，所以不算缺口，只是证法不同。经模拟直接搬的路不打算走：活性的前一半（没有无穷执行），新侧被跳过的步对应旧侧的零步，模拟不排除新侧只走跳过步的无穷执行，要给跳过步一个良基的度量；现在新表的终止由 `TermWF` 直接给出（程序本身良基，不要 `Bounded`），也就用不着这条路；恢复精确性讲的是执行与它自己的影子状态，换到新表要另一种陈述。
 - errors/ 的各演算都有了可替换性（失败按视图记录、接纳队列、外部读取、可选依赖下的失败视图，见上面各条）；含失败的合流已经搬过去，但不含失败视图所指的初始状态（`rho`，读幽灵记录）。要搬它，`Rel` 得加一条幽灵记录 `inilog` 在 pid 改名下按 R 对应，并在 `step_sim` 的每种情形里证它保持；单侧的私有 provide 在一侧记下初始状态、另一侧没有，要另外处理。即使做了，结论也只能是"两边的 `rho` 都与旧表上同一个值按 R 对应"，R 不是函数时推不出新表上相等。所以暂不做。
 - 1.6 节说的 EDSL 改写对照：要对每个改写过的插件给出与原插件的 `ProgR`，但原插件是 TS 代码，不在模型里，这一条暂时只能是方向。
 
@@ -249,18 +250,18 @@ P2a 才是用户关心的那条："插件跑完一遍启动代码、开始对外
 
 - **Fresh 单输入时的严格当前性（2026-12-14）。** [theories/GlitchFresh.v](../theories/GlitchFresh.v)。P2a 只说 fiber 激活时自己的视图等于目标；Fresh 说它的整个上游都是当前的：上游闭包里每个键都在记下的 pid 下可见，沿途每个 fiber 都是 Active，目标等于视图（`Fresh`）。
   - `fresh_of`：在每个 Active fiber 的目标都等于视图的状态里（`ActCur`），键都可见的视图就是 fresh 的。这是 `Glitch.settled_current` 把"落定"放宽成 `ActCur`。
-  - 在落定状态上施加一个输入以后，在 `ReachOnce.v` 的假设下（体有界、有秩、没有 spawn），生命周期执行的每个状态都在下行段或上行段（`phase_run`）。凡是有 fiber 开始加载，`ActCur` 都成立：上行段由 `UInv` 给出；下行段里只有输入所在的 fiber 能开始（`begin_n0`），那时别的都没在动（`no_down`）。
-  - `fresh_begin`、`fresh_done`：fiber 开始加载与激活时，所依据的视图都是 fresh 的。
+  - `fresh_begin_of`、`fresh_done_of`（12-21）：在 `ActCur` 状态上开始加载或激活的 fiber，所依据的视图都是 fresh 的。各种调度类只需证明开始与激活处 `ActCur` 成立，Fresh 都从这里得出：单输入（`GlitchSafe.v`，见下下条）、耐心调度（`GlitchPatient.v`，见下一条）。
+  - 单输入、没有 spawn（`GlitchSafe.v` 的 `fresh_begin`、`fresh_done`；此前在 `GlitchFresh.v` 里单独证明，12-21 起是推论）：在落定状态上施加一个输入以后，在 `ReachOnce.v` 的假设下（有秩、没有 spawn；不要体有界），每段生命周期执行都是安全的（`GlitchSafe.dinv_safe`：下行段里没有 fiber 在加载，上行段由 `ReachSafe.uinv_safe`），于是由安全执行的版本得出：fiber 开始加载与激活时，所依据的视图都是 fresh 的。
   - 多输入时不成立，`ReachTwice.v` 的调度就是反例（A 组精读 p2_consistency.md 第 6 节；`GlitchFresh.v` 的 `twice_not_fresh`，12-16，第二轮审查 G6）。有 spawn 时 L4 在耐心的调度下成立（LOCALITY 第 3.2 节的 `ReachPatient.v`），Fresh 也一样，见下一条；单输入、执行安全（加载失败的 fiber 不持有子 fiber）时 L4 对所有调度成立（`ReachSafe.v`），Fresh 也一样，见再下一条。
 
 - **Fresh 在耐心的调度下，含 spawn（2026-12-14）。** [theories/GlitchPatient.v](../theories/GlitchPatient.v)。耐心的调度只在没有别的生命周期步可走时才 `L-Begin`（`ReachPatient.Patient`）。从任何满足 `TInv` 的状态出发，不论有多少输入在途，组件体可以 spawn：
-  - `fresh_begin_patient`：耐心的执行开始一个 fiber 时，所依据的视图是 fresh 的。那一刻没有 fiber 在加载或卸载，Active 的都与 target 一致（`ReachPatient.stuck_pinv`），这正是 `ActCur`，再用 `fresh_of`。
+  - `fresh_begin_patient`：耐心的执行开始一个 fiber 时，所依据的视图是 fresh 的。定理只看这一次开始：调度器只需在开始一个 fiber 之前等别的生命周期步都走完（`DownStuck`），此前怎么调度、来过几个输入都无所谓（`patient_begin_stuck` 说耐心的执行满足它；`fresh_begin_stuck` 是那一刻的陈述）。那一刻没有 fiber 在加载或卸载，Active 的都与 target 一致（`ReachPatient.stuck_pinv`），这正是 `ActCur`，再用 `fresh_of`。
   - `fresh_done_patient`：执行中开始过的 fiber 激活时，所依据的视图是 fresh 的。耐心的执行一旦开始过任何 fiber，此后每个状态都满足 `ReachPatient.PInv`（`pinv_after_begin`），其中一条就是 `ActCur`。"开始过"这个前提去不掉：起点上已经在加载的 fiber，可能在上游变了以后才走完加载。
   - 与单输入版本相比，起点不必落定，输入可以多个，可以 spawn；代价是限制了调度。多输入时 `ReachTwice.v` 的坏调度不耐心：D 开始时 A 还能 `L-Leave`。
 
 - **Fresh 在安全的执行里，含 spawn（2026-12-15）。** [theories/GlitchSafe.v](../theories/GlitchSafe.v)。安全的执行里加载失败的 fiber 不持有 spawn 项（`ReachSafe.SafeRun`；没有加载失败即可）。从落定的 γ₀ 出发施加一个输入，此后任何一段安全的生命周期执行中，不论怎样调度，组件体可以 spawn：
   - `fresh_begin_safe`：开始一个 fiber 时，所依据的视图是 fresh 的；`fresh_done_safe`：激活一个 fiber 时也是。
-  - 证法与 `GlitchFresh.v` 相同，只把上行段的不变式换成 `ReachSafe.UInvS`：执行中每个状态在下行段（`DInv`）或上行段（`UInvS`）（`phase_run`）；开始时 `ActCur` 成立，上行段由 `UInvS`，下行段只有 n₀ 能开始，那时别的都不在动（`actcur_begin`）。
+  - 证法：执行中每个状态在下行段（`DInv`）或上行段（`UInvS`）（`phase_run`）；开始时 `ActCur` 成立，上行段由 `UInvS`，下行段只有 n₀ 能开始，那时别的都不在动（`actcur_begin`），再用 `GlitchFresh.fresh_begin_of`。
   - 与耐心版本相比，激活的 fiber 不必在执行中开始过：单输入、落定起点时，起点上没有 fiber 在加载。反应作为单个输入时同样成立（`fresh_begin_react_safe`、`fresh_done_react_safe`）；没有加载失败的执行有推论 `fresh_begin_nofail`、`fresh_done_nofail`。
   - 在真实 Cordis 上测过（2026-12-15，[checker/reach/](../checker/reach/README.md)）：Cordis 在提供者离开 ACTIVE 时同步通知依赖者，目标已失去的 Active fiber 当场转入卸载，所以多输入的反例 `ReachTwice.v` 在 Cordis 上走不出来，含 spawn 的两个 L4 反例里上游也都是当前的。唯一测到的违反在 UPDATING：更新处理器还没返回时，fiber 的上游重启了它仍然可用，这时插入的依赖者对着它开始并激活。要有更新输入在途才会这样，单输入、落定起点的 Fresh 不受影响。
 
@@ -296,13 +297,13 @@ P3 是关于单次执行的性质，不要求合流。两种调度下发出时 A
 
 ### 3.2 Cordis 现在怎么做
 
-依据是 `cordis-latest`（提交 97234d8）的 `packages/core/src/events.ts` 与 `fiber.ts`。
+依据是 `cordis-latest`（提交 97234d8）的 `packages/core/src/events.ts` 与 `fiber.ts`；2026-12-22 按 `8dece7f`（2026-12-21）重核，下面各条的行为不变，只有名字变了（见括注）。
 
-- **登记。** `ctx.on` 先要求 fiber 在运行（`assertRunning`：LOADING、ACTIVE 或 UPDATING），再作为一个效应把 hook 对象放进该事件的 hook 列表（`push`，或 `prepend` 时 `unshift`），返回的撤销函数是 `unregister(name, hook)`。
+- **登记。** `ctx.on` 先要求 fiber 在运行（`assertRunning`：LOADING、ACTIVE 或 UPDATING；`8dece7f` 改名为 `assertLive`，`events.ts:376`），再作为一个效应把 hook 对象放进该事件的 hook 列表（`push`，或 `prepend` 时 `unshift`），返回的撤销函数是 `unregister(name, hook)`。（#478 起 `Context` 上的事件方法 `ctx.on`、`ctx.emit` 等已弃用，仍转发到 `ctx[Context.events]`；新写法是在具体的类上用 `EventEmitter` 与 `EventEmitter.mixin()` 定义事件，登记与分发的逻辑相同。）
 - **撤销按 hook 本身。** `unregister` 先把 `hook.removed` 置真，再用 `hooks.indexOf(hook)` 找到它删掉。这是按身份删，不是按回调删。[EventBus.v](../theories/Services/EventBus.v) 的 `OnByCallback` 与 `on_by_callback_not_witnessed` 对应的是旧版本的 `findIndex(hook => hook.callback === callback)`；在新版本里这个缺陷已经没有了，`EventBus.v` 里按令牌删的 `On` 正好是新版本的模型。
-- **分发先取快照，逐个再查。** `_resolve` 用 `filter` 复制出当时的 hook 列表；`emit`、`serial`、`bail`、`waterfall` 依次走这个副本，每个 hook 走到时若已 `removed` 就跳过，`parallel` 也在调用前查。所以分发期间新登记的 hook 收不到这一次，分发期间被撤销的 hook 也不会再被调用。文档注释的说法是 "every matching listener still registered when reached runs"。
+- **分发先取快照，逐个再查。** `_resolve` 用 `filter` 复制出当时的 hook 列表；`emit`、`serial`、`bail`、`waterfall` 依次走这个副本，每个 hook 走到时若已 `removed` 就跳过，`parallel` 也在调用前查（#450 起 `parallel`、`serial`、`waterfall` 弃用，改名为 `emitAsync`、`bailAsync`、`cascade`）。所以分发期间新登记的 hook 收不到这一次，分发期间被撤销的 hook 也不会再被调用。文档注释的说法是 "every matching listener still registered when reached runs"。
 - **一个监听器出错不影响其他的。** `emit` 收集异常，最后合成一个 `AggregateError` 抛出；`parallel` 同样。`serial`、`bail` 遇到非空返回值就停，`waterfall` 由监听器自己决定是否调 `next()`。
-- **卸载期间仍然收事件。** `_unload` 先等所有依赖它的 fiber 卸载完（注释："the effects of this fiber are only disposed after every dependent has unloaded"），然后才倒序执行效应的撤销函数。监听器的 hook 只在它自己的撤销函数执行时才置 `removed`。中间这段时间，fiber 已经离开 ACTIVE，它的监听器却照常被调用。`reflect.bind` 包装监听器时也不查 fiber 的状态。
+- **卸载期间仍然收事件。** `_unload` 先等所有依赖它的 fiber 卸载完（注释："the effects of this fiber are only disposed after every dependent has unloaded"），然后才倒序执行效应的撤销函数。监听器的 hook 只在它自己的撤销函数执行时才置 `removed`。中间这段时间，fiber 已经离开 ACTIVE，它的监听器却照常被调用。`reflect.bind` 包装监听器时也不查 fiber 的状态（`8dece7f` 为 `_bind`，`reflect.ts:489-498`）。`8dece7f` 的 `fiber.signal` 在卸载一开始就 abort（`fiber.ts:770-775`），插件可以自己在监听器里查它，但框架不替它挡。
 - **加载期间也收事件。** 登记只要求 LOADING 及以后，所以 fiber 在激活函数里登记以后、激活完成以前，发出的事件就会送到它。
 
 结论：Cordis 满足"不重"（按身份撤销），在快照与 `removed` 的意义下满足"不漏"，但不满足"不送给离开的人"，卸载中的 fiber 会收到事件，时间可以很长：它要等全部依赖者卸载完。
@@ -340,7 +341,7 @@ emit_labels γ e : list Label
 - 主张本身要求离开的人收不到。
 - 给 Loading 或 Unloading 的 fiber spawn 反应子 fiber，会把 `USpawn` 压在启动轨迹中间或卸载途中，`ReactConf` 的不变式（`eplR`：反应 spawn 只在 Active 累加器的轨迹之上）不再成立。只送给 Active，`O-React` 原有的前提正好够用。
 
-另写一个忠于 Cordis 的变体 `emit_labels_c`：不查 Active，只查 hook 还在。它不能直接用 `O-React` 表示（`O-React` 要求 Active），只用来陈述反例。
+另写一个忠于 Cordis 的变体 `emit_targets_c`（得到的是 (fiber, 处理器) 表，不是标签）：不查 Active，只查 hook 还在。它不能直接用 `O-React` 表示（`O-React` 要求 Active），只用来陈述反例。
 
 #### 3.4.2 两段式分发（以后）
 
@@ -370,7 +371,7 @@ emit_labels γ e : list Label
 #### 3.5.3 不送给离开的人
 
 - 对 `emit_labels`：产生的每个 `OReact n i`，n 在发出时是 Active。由定义直接得到，值得写出来，因为下一条说明它不是平凡的。
-- 对 `emit_labels_c`（Cordis 的行为）：给一个具体实例。fiber B 提供事件总线，fiber A 依赖它并登记了监听器，A 还提供一个键给 fiber E。强制重启 A（`O-Restart A`）以后，A 进入卸载，但只要 E 还装着、还依赖 A 的那个键，守卫 `held` 就不让 A 撤销任何一项，包括它的登记；在这之间发出事件，`emit_labels_c` 送给 A。这是一个反例定理，不是不变式。它在演算里重现了第 3.2 节说的 Cordis 行为：撤销要等全部依赖者先卸载。
+- 对 `emit_targets_c`（Cordis 的行为）：给一个具体实例。fiber B 提供事件总线，fiber A 依赖它并登记了监听器，A 还提供一个键给 fiber E。强制重启 A（`O-Restart A`）以后，A 进入卸载，但只要 E 还装着、还依赖 A 的那个键，守卫 `held` 就不让 A 撤销任何一项，包括它的登记；在这之间发出事件，`emit_targets_c` 送给 A。这是一个反例定理，不是不变式。它在演算里重现了第 3.2 节说的 Cordis 行为：撤销要等全部依赖者先卸载。
 
 #### 3.5.4 与已有定理的连接
 
@@ -381,7 +382,7 @@ emit_labels γ e : list Label
 
 ### 3.6 对 Cordis 的建议
 
-可以在 Cordis 上直接检验的一条：**卸载先停止接收事件，再撤销登记。** 具体做法是 fiber 离开 ACTIVE 时就把它全部 hook 置 `removed`（或者 `emit` 走到 hook 时检查 `hook.ctx.fiber` 是否仍是 ACTIVE），而不是等全部依赖者卸载完、执行到该效应的撤销函数时才置。
+可以在 Cordis 上直接检验的一条：**卸载先停止接收事件，再撤销登记。** 具体做法是 fiber 离开 ACTIVE 时就把它全部 hook 置 `removed`（或者 `emit` 走到 hook 时检查 `hook.ctx.fiber` 是否仍是 ACTIVE），而不是等全部依赖者卸载完、执行到该效应的撤销函数时才置。（`8dece7f` 仍是旧行为，未采纳。）
 
 - 现在的行为下，正在卸载的插件仍会处理事件，而 fiber 的实例 `_instance` 在卸载一开始就已清掉，处理器面对的是拆了一半的插件。
 - 加载期间收事件是另一个问题：激活函数里先登记、后完成初始化的插件，可能在初始化完成前就收到事件。是否也要挡住，取决于 Cordis 是否把"登记即生效"当作有意的语义，需要问作者。
@@ -414,14 +415,14 @@ emit_labels γ e : list Label
 
 - **E2，恰好一次。** `emit_exact`：在不变式 `EInv` 下（可达状态都满足，见 `einv_run`），对绑定着的事件键，`emit_labels` 背后有一张 (令牌, fiber, 处理器) 表 `L`，发出的反应就是 `L` 依次映成的 `O-React`；`L` 里令牌不重复；三元组在 `L` 里，当且仅当那个 fiber 是 Active、没有被处置，并且在当前 pid 下持有这个令牌的一条处理器登记。不漏是"当"的方向，不重是令牌不重复加上一条登记只由一个 fiber 持有。顺序就是 hook 列表的顺序。
 - **只送给 Active。** `emit_only_active` 是 E2 的推论。
-- **发出能走完（2026-12-16，第二轮审查 G1）。** 原先 `deliver` 只查 Active，而 `O-React` 还拒绝已处置的反应者：反应者被处置以后仍是 Active，它的 `O-React` 走不了，整次发出在可达状态卡住，"恰好一次"只是对标签列表说的。现在 `deliver` 与 `Active` 都要求没有被处置，与 `O-React` 的守卫一致；`emit_runs` 证明，当这次发出的每个处理器编号都有对应的处理器、处理器组件不提供键时，整串反应都能走完（`EmitStep` 存在）：每次反应只 spawn 一个新的子 fiber、给反应者加一个撤销项，后面的反应者仍是 Active、未处置。处理器编号有效可以从组件推出（`emit_runs_reachable`）：不变式 `OpSrc` 说累加器里的每个操作项都是它所在 fiber 的组件体里的一个操作做出来的，记录 `oplog` 记下了是哪一个；初始成立，每一步保持（`osrc_step`：操作项只由 `L-Step` 从正在加载的程序取出，那是组件体的残余；令牌的记录只在取出时写一次；没有一步改 fiber 的组件）。于是只要每个组件体里的登记都指向本组件的处理器（`HandlersNamed`），处理器组件不提供键，provide 时登记表为空，可达状态上的每次发出都能走完。`Examples/EmitInFlight.v` 的 `emit_always_runs` 把它用在 3.5.3 节的组件表上。
+- **发出能走完（2026-12-16，第二轮审查 G1）。** 原先 `deliver` 只查 Active，而 `O-React` 还拒绝已处置的反应者：反应者被处置以后仍是 Active，它的 `O-React` 走不了，整次发出在可达状态卡住，"恰好一次"只是对标签列表说的。现在 `deliver` 与 `Active` 都要求没有被处置，与 `O-React` 的守卫一致；`emit_runs` 证明，当这次发出的每个处理器编号都有对应的处理器、处理器组件不提供键时，整串反应都能走完（`EmitStep` 存在）：每次反应只 spawn 一个新的子 fiber、给反应者加一个撤销项，后面的反应者仍是 Active、未处置。处理器编号有效可以从组件推出（`emit_runs_reachable`）：不变式 `OpSrc` 说累加器里的每个操作项都是它所在 fiber 的组件体里的一个操作做出来的，记录 `oplog` 记下了是哪一个；初始成立，每一步保持（`osrc_step`：操作项只由 `L-Step` 从正在加载的程序取出，那是组件体的残余；令牌的记录只在取出时写一次；没有一步改 fiber 的组件）。于是只要每个组件体里的登记都指向本组件的处理器（`HandlersNamed`），处理器组件不提供键，provide 时登记表为空，可达状态上的每次发出都能走完。不提供键只需对被某个组件体里的登记点名的处理器要求（`EventsReg.RegQuiet`、`emit_runs_reg`；原陈述由它推出，`emit_runs_reachable_of`），表里没被登记的处理器可以提供键。`Examples/EmitInFlight.v` 的 `emit_always_runs` 把它用在 3.5.3 节的组件表上。
 - **E3，Cordis 的行为。** `emit_targets_c` 照 Cordis 的分发：凡是还登记着的 hook 都调用，不看 fiber 的状态。`Examples/EmitUnload.v` 的 `cordis_delivers_unloading` 走 3.5.3 节的实例：B 提供总线键，A 依赖它、登记处理器、提供另一个键给 E；强制重启 A 以后 A 在卸载，但 E 还装着，守卫 `held` 不让 A 撤销任何一项（`LUndo` 走不了），它的 hook 还在。这时 `emit_targets_c` 送给 A，`emit_labels` 什么都不送。整条执行用 `vm_compute` 核对。
 - **与 3.5.2 节的出入。** 原设想按"出现次数"陈述，但标签的相等要求组件类型可判定，于是改成上面"存在一张表"的形式，它同时给出了顺序。
 
 **E4（2026-12-14）。** [theories/EventsSurv.v](../theories/EventsSurv.v)，129 行；另在 [EventBus.v](../theories/Services/EventBus.v) 加了登记总线 `RegBus`。
 
-- **换服务。** 定理 A、B 对服务的前提（良好行为、逆与状态无关）都是对服务的*每个*操作陈述的，不只是组件体里出现的。`OnByCallback` 的逆不是逆（`on_by_callback_not_witnessed`），所以完整的 `EventBus` 上这两条前提就不成立，无论程序怎么写。发出本来就不是组件体的操作（3.4.1 节），于是 `Events.v` 改用 `RegBus`：hook 与登记都一样，操作只有 `ROn`、`RPrepend`。E1 的第一条前提（不用 `OnByCallback`）因此并进了服务的类型，`OpLog` 也不再需要区分登记与 `Emit`；E1–E3 的结论不变。
-- **定理 B 成立。** 对 `RegBus`，三条服务前提都无条件成立：`regbus_well_behaved`；`regbus_inv_uniform`，逆总是去掉自己的令牌；`regbus_shifted`，任意两次令牌不同的登记可撤销独立，所以不必看是不是共同提供者对。于是 `bus_sinv_run`：状态不变式 `SInv` 沿任何执行成立；`bus_react_survival`：`react_survival` 对总线不再要求服务的任何东西，剩下的只是对组件表的前提（有界、秩、provide 都会完成）与上游落定 `Up`。
+- **换服务。** 定理 A、B 对服务的前提（良好行为、逆与状态无关）当时都是对服务的*每个*操作陈述的，不只是组件体里出现的（第四轮以后，定理 A 与 `ReactTwo` 只对组件体里出现的操作要求，单次执行的 `react_survival` 不再要求服务的任何东西）。`OnByCallback` 的逆不是逆（`on_by_callback_not_witnessed`），所以完整的 `EventBus` 上这两条前提就不成立，无论程序怎么写。发出本来就不是组件体的操作（3.4.1 节），于是 `Events.v` 改用 `RegBus`：hook 与登记都一样，操作只有 `ROn`、`RPrepend`。E1 的第一条前提（不用 `OnByCallback`）因此并进了服务的类型，`OpLog` 也不再需要区分登记与 `Emit`；E1–E3 的结论不变。
+- **定理 B 成立。** 对 `RegBus`，三条服务前提都无条件成立：`regbus_well_behaved`；`regbus_inv_uniform`，逆总是去掉自己的令牌；`regbus_shifted`，任意两次令牌不同的登记可撤销独立，所以不必看是不是共同提供者对。于是 `bus_sinv_run`：状态不变式 `SInv` 沿任何执行成立；`bus_react_survival`：`react_survival` 对总线不再要求服务的任何东西，剩下的只是对组件表的前提（有界、秩、provide 都会完成）与上游落定 `Up`。（第四轮 SG7 以后，`bus_react_survival` 只要 `Above` 良基、起点满足 `TInvW` 与 `Up`；`bus_sinv_run` 仍要 provide 都会完成。）
 - **定理 A 用不上。** 它要求令牌不可见（HTI），而 `bus_not_token_irrelevant`：用令牌 0 和 1 各登记一次，得到两个不同的状态；它要求共同提供者对的操作可交换，而 `regbus_not_commute`：两次 `ROn` 的顺序看得见。这不是证法的缺口：hook 列表的顺序本来就是分发的顺序，两次执行登记的顺序不同，终态就真的不同。所以 3.5.4 节的第一、三条要另起炉灶，要么按 hook 的多重集陈述（忘掉顺序与令牌），要么只比较分发的结果；这里没有做。
 - **发出的反应能否留下。** `emit_survival`：从可达状态在键 `k` 上发出，`emit_labels` 依次是 `pre`、`O-React n i`、`post`。若 `n` 反应时上游已落定（`Up`），那么此后经 `post` 再接 `ls` 到达静止，子 fiber 留下当且仅当 `ls` 里没有标签击中它（`Hit`：处置或重启它的上游，或处置子 fiber 本身）。发出的其余部分永远不会击中它，因为 `emit_labels` 只有反应（`emit_labels_react`）。
 - **没做的。** `Up` 仍是前提：在静止状态下，Active 的反应者的上游是否都 Active 且视图等于目标，需要一条"静止即落定"的引理，`ClosureProj` 有一个按组件集合的版本（`USettled`），还没有接上。（已补上，见下一段。）
@@ -429,8 +430,8 @@ emit_labels γ e : list Label
 **在静止状态发出（2026-12-14）。** `EventsSurv.v` 的 `emit_survival_quiet` 去掉了 `Up`：从一个可达的静止状态发出时，发出里的每个反应都在上游落定时送达，排在它前面的反应不碍事；它的子 fiber 留到静止终点，当且仅当发出以后没有标签击中它。
 
 - **为什么不能直接用 `ReactTwo.up_quiet`。** 它只管在静止状态下走的那一个反应。一次发出是一串反应，第二个反应走的时候，第一个反应刚 spawn 的子 fiber 还是 Inactive，目标却可能不空，可以 `L-Begin`，所以状态已经不静止了。
-- **换一个不变式。** `ReactTwo.AU`：每个装着的 fiber 都是 Active，视图等于目标。静止状态满足它（`au_quiet`，经 `quiet_settled`，用的是活性的义务）。一次反应保持它（`au_react`）：反应只改反应者的累加器、加一个 Inactive 的子 fiber，绑定不变，可见性不变，所以除了子 fiber 以外目标都不变；子 fiber 没装着，不受约束。由 `AU` 与 `WF` 得到 `Up`（`up_au`）：锥里的成员都装着，父亲由 `wf_parent` 给出，提供者由 `wf_bind` 给出。
-- 前提只多了活性的义务（秩与它的界），总线本身仍然什么都不用满足。
+- **换一个不变式。** `ReactTwo.AU`：每个装着的 fiber 都是 Active，视图等于目标。静止状态满足它（`au_quiet`，经 `quiet_settled`，只要 `Above` 良基）。一次反应保持它（`au_react`）：反应只改反应者的累加器、加一个 Inactive 的子 fiber，绑定不变，可见性不变，所以除了子 fiber 以外目标都不变；子 fiber 没装着，不受约束。由 `AU` 与 `WF` 得到 `Up`（`up_au`）：锥里的成员都装着，父亲由 `wf_parent` 给出，提供者由 `wf_bind` 给出。
+- 前提只多了 `Above` 良基（`emit_survival`、`emit_survival_quiet` 不要秩的数值界、`Bounded` 或 `TotalProv`），总线本身仍然什么都不用满足。
 
 **E6，顺序与订阅区间的边界（2026-12-15）。** [theories/EventsOrder.v](../theories/EventsOrder.v)、[theories/Examples/EmitInFlight.v](../theories/Examples/EmitInFlight.v)。回答[调研报告](../research/reports/相关研究保证的大性质.md) 2.9 节的两问。
 
@@ -463,20 +464,20 @@ emit_labels γ e : list Label
 
 ### 4.2 Cordis 现在怎么做
 
-依据是 `cordis-latest`（提交 97234d8）的 `packages/core/src/fiber.ts`、`registry.ts`、`reflect.ts` 与 `packages/hmr/src/index.ts`。
+依据是 `cordis-latest`（提交 97234d8）的 `packages/core/src/fiber.ts`、`registry.ts`、`reflect.ts` 与 `packages/hmr/src/index.ts`；2026-12-22 按 `8dece7f`（2026-12-21）重核，行号已改成 `8dece7f` 的（`registry.ts` 在 #461 改名为 `component.ts`）。
 
-- **更新配置默认就是重启。** `fiber.update(config)` 先用组件的 schema 校验（校验失败则拒绝更新，fiber 不动），记下新配置，再在 UPDATING 状态下走 `internal/update` 的 waterfall，末尾默认是 `_bump()`：版本号加一，旧的一段生命卸载，按新配置重新执行 apply（fiber.ts:742-746，注释 "the default tail restarts the execution"）。
-- **就地更新是例外。** 如果当前这段生命登记了 `ctx.on('internal/update', ...)` 并且没有调用 `next()`，实例就留下来，自己处理新配置；这期间它提供的服务照常可用，依赖者不动（update.spec.ts:9-51、service.spec.ts:235-266）。
-- **fiber 的身份跨重启保留。** Fiber 对象、`uid`、`ctx`、`config`、`parent` 都不变（fiber.ts:181、228-229）。效应、子 fiber、实例、它提供的服务都不保留：每次 provide 都新建一个带新 uid 的 `Impl`（reflect.ts:296），依赖者的 epoch 里含这个 uid，所以提供者重启，依赖者也重启。
-- **替换实现保留配置。** `registry.replace(old, new)` 让每个活着的 fiber 换成新组件、用原来的配置重启（fiber.ts:623-639）；新组件抛错时 fiber 留在 FAILED，不回滚（replace.spec.ts:224-233）。
-- **热重载只换模块，不带运行时状态。** hmr 先把新模块全部导入并校验，失败就只恢复模块缓存，这是它唯一的回滚，此时还没碰任何 fiber；然后同步地对每个变了的组件调 `registry.replace`，等各 fiber 落定（index.ts:526-754）。注释："No rollback: a component that fails to apply is left FAILED ... It keeps its parent and config, so the next change to the file retries it."（index.ts:745-748）。hmr 里没有 `dispose(data)`、`accept` 一类把运行时状态交给新模块的机制。
+- **更新配置默认就是重启。** `fiber.update(config)` 先用组件的 schema 校验（校验失败则拒绝更新，fiber 不动；#474 起校验可以异步，并发提交的更新里最后一个通过校验的胜出，较早的以 `UpdateSupersededError` 拒绝，fiber.ts:588-599、840-853），记下新配置，再在 UPDATING 状态下走 `update` 事件的 cascade（原 `internal/update` 的 waterfall，已弃用），末尾默认是 `_bump()`：版本号加一，旧的一段生命卸载，按新配置重新执行 apply（fiber.ts:816-821，注释 "the default tail restarts the execution"）。FAILED 的 fiber 接受更新时直接重新加载（fiber.ts:691-693）。
+- **就地更新是例外。** 如果当前这段生命登记了 `ctx.fiber.on('update', ...)`（旧写法 `ctx.on('internal/update', ...)`，#478 起弃用，仍转发）并且没有调用 `next()`，实例就留下来，自己处理新配置；这期间它提供的服务照常可用，依赖者不动（config.spec.ts:87-138、service.spec.ts:214-241）。
+- **fiber 的身份跨重启保留。** Fiber 对象、`id`（原 `uid`，#470 起与处置状态分开）、`ctx`、`config`、`parent` 都不变（fiber.ts:265、346-347）。效应、子 fiber、实例、它提供的服务都不保留：每次 provide 都新建一个 `Impl` 对象（reflect.ts:354），依赖者提交的视图里记的就是这个对象（fiber.ts:966-974），所以提供者重启，依赖者也重启。
+- **替换实现保留配置。** `registry.replace(old, new)` 让每个登记着的 fiber 换成新组件、用原来的配置重新校验并重启（component.ts:315-339、fiber.ts:618-635）；新组件抛错时 fiber 留在 FAILED，不回滚（replace.spec.ts:291-300）。
+- **热重载只换模块，不带运行时状态。** hmr 先把新模块全部导入并校验，失败就只恢复模块缓存，这是它唯一的回滚，此时还没碰任何 fiber；然后同步地对每个变了的组件调 `registry.replace`，等各 fiber 落定（index.ts:536-764）。注释："No rollback: a component that fails to apply is left FAILED ... It keeps its parent and config, so the next change to the file retries it."（index.ts:756-758）。hmr 里没有 `dispose(data)`、`accept` 一类把运行时状态交给新模块的机制。
 - **核心没有持久化。** core 里没有文件、存储或数据库；持久化完全交给插件。审计里见到的做法有：写配置条目（经 loader，见 EXTENSIONS 2.5 节）、写自己的文件（dsh-agent-compare 启动时读写文件系统）、把状态挂在模块级变量或 `globalThis` 上使它跨插件重载存活（dsh-windows-mcp 的按会话 Map，见 [PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md)）。
 
 结论：Cordis 保留的只有配置，重启、替换、热重载都按"配置不变，其余重来"处理；运行时数据要么写到外部，要么挂在模块外的全局变量上，后者不受框架管理。
 
 ### 4.3 演算现在有什么
 
-- **卸载时没有可迁移的东西。** `NoMigration.v` 的 `withdraw_initial`：在服务的逆与状态无关、满足 `RevAfter`、组件完整提供时，提供者撤回 provision 的那一刻，绑定状态 ≃ provide 时的初始状态。演算跟踪的状态全是效应状态，重载以后会原样重建。所以要保留的东西只能放在演算跟踪的状态之外。
+- **卸载时没有可迁移的东西。** `NoMigration.v` 的 `withdraw_initial`：在组件体里出现的操作良态、逆与状态无关，服务满足 `RevAfter` 时（不要完整提供，也不要有界），提供者撤回 provision 的那一刻，绑定状态 ≃ provide 时的初始状态。演算跟踪的状态全是效应状态，重载以后会原样重建。所以要保留的东西只能放在演算跟踪的状态之外。
 - **重启与重置不留痕迹。** `Dynamic.restart_invisible`：插入与处置相同的两段历史，不论中间有哪些重启与重置，静止时终态一致。`back_to_old`：插入再处置，如同没插入。
 - **终态等于静态组装。** `Dynamic.static_assembly`（合流一档的前提下）：任意交错的插入、处置、重启以后，终态与只按顺序插入幸存组件的执行一致。`Ext/Orchestrator.v` 的 `self_update` 就是它：自更新（处置旧版本、插入新版本）的终态与直接安装幸存组件一致。
 - **持久配置已有一种模型。** EXTENSIONS 2.5 节（`Ext/Emit.v`）把持久配置建成一份输入记录，fiber 可以往里写编排输入。那里的"配置"决定装哪些组件，不是组件读到的数据。
@@ -533,7 +534,7 @@ emit_labels γ e : list Label
 
 - **把会被重载读到的运行时数据交给配置或显式的存储服务。** 挂在模块级变量或 `globalThis` 上的状态（审计里的按会话 Map、闸门标志）不受框架管理，热重载、停用再启用以后是否还在、是否一致，取决于模块缓存是否被换掉。
 - **区分配置与数据。** 写了要生效的数据（配置）走 `fiber.update`，即写即重启；写了不必立刻生效的数据（缓存），不要在 apply 里读来决定提供什么，否则落入 4.5.3 节的反例。
-- **就地更新是另一种语义。** `internal/update` 里不调 `next()` 的监听器让实例带着旧的效应接受新配置，对应 OSGi DS 的 dynamic 策略（[research/components-dsu.md](../research/components-dsu.md) 课题 C5）。它不在本模型里；用它的插件自己负责新配置下效应的正确性。
+- **就地更新是另一种语义。** `update` 事件（原 `internal/update`）里不调 `next()` 的监听器让实例带着旧的效应接受新配置，对应 OSGi DS 的 dynamic 策略（[research/components-dsu.md](../research/components-dsu.md) 课题 C5）。它不在本模型里；用它的插件自己负责新配置下效应的正确性。
 - **升级失败时保留旧版本可用。** hmr 在新组件 apply 失败时让 fiber 留在 FAILED。若在新版本到达 ACTIVE 之前保留旧版本的配置并能退回（全有或全无的升级），用户不会因为一次坏的升级失去这个插件。演算里对应 `back_to_old` 加 errors/ 的失败。
 
 ### 4.7 步骤与估计
@@ -562,7 +563,7 @@ R1 的难点在编译：`IUpd i` 按插入序号指称根，编译成 `IDis i; I
 
 **R2（2026-12-14）。** 同一文件，现在共 592 行。
 
-- **校验。** 编译器多了一个参数 `ok : C0 → D → bool`，即各版本对数据的检查，对应 Cordis 用组件的 schema 校验配置。插入、更新、升级的数据通不过检查就丢掉这条输入，插件保持原样，与 Cordis 拒绝校验失败的更新一致（update.spec.ts:556-584）。R1 的三条定理对任何 `ok` 都成立，取恒真就是原来不校验的版本。
+- **校验。** 编译器多了一个参数 `ok : C0 → D → bool`，即各版本对数据的检查，对应 Cordis 用组件的 schema 校验配置。插入、更新、升级的数据通不过检查就丢掉这条输入，插件保持原样，与 Cordis 拒绝校验失败的更新一致（update.spec.ts:556-584；`8dece7f` 为 config.spec.ts:1043-1072）。R1 的三条定理对任何 `ok` 都成立，取恒真就是原来不校验的版本。
 - **升级。** `UUpg p c' τ` 把插件 p 的 `(c, d)` 换成 `(c', τ d)`，编译成与更新相同的处置加插入；表上不变式的这一步与更新共用一条引理（`tinv_replace`）。
 - **定理。** `upgrade_static`：在 R1 的结论之外，每个幸存插件的数据都通过它所属版本的检查（`survivors_ok`），所以终态是新版本可以接受的一次冷启动的终态。`Valid c c' τ`：凡 c 接受的数据，τ 变换以后 c' 都接受，这是 GJB96 的有效性在数据上的形式；有了它，升级一定生效（`upgrade_valid`）。没有它，变换后的数据被拒绝时这次升级不发生，旧版本照常运行，终态与没尝试过升级一样（`upgrade_rollback`）。
 - **与 4.5.2 节的出入。** 原设想把有效性当作定理的前提；实际让编译器带上校验以后，"幸存者都有效"无条件成立，有效性只用来保证升级生效。被拒绝的升级退回旧版本，是第 4.6 节最后一条建议（升级失败时保留旧版本）的静态形式；Cordis 现在的做法是让 fiber 留在 FAILED，那属于 apply 时的失败，不是数据校验的失败，要到 errors/ 里才能谈。
@@ -577,7 +578,7 @@ R1 的难点在编译：`IUpd i` 按插入序号指称根，编译成 `IDis i; I
 
 **R4（2026-12-14）。** 加在 `Ext/Reload.v`，现在共 632 行。
 
-- `reload_wf`、`reload_recovery`：带更新与升级的执行编译以后就是编排执行，所以编排者扩展的 `orch_wf`、`orch_recovery` 直接适用：可达状态良构；没有安装的 fiber 在效应状态里不留痕迹（影子存储存在，到达该状态的每个影子执行都与它一致）。前提与 `orch_recovery` 相同（`Revertible`、`Covers`），不需要合流一档的前提。
+- `reload_wf`、`reload_recovery`：带更新与升级的执行编译以后就是编排执行，所以编排者扩展的 `orch_wf`、`orch_recovery` 直接适用：可达状态良构；没有安装的 fiber 在效应状态里不留痕迹（影子存储存在，到达该状态的每个影子执行都与它一致）。前提与 `orch_recovery` 相同（`RevertibleU`、`Covers`），不需要合流一档的前提。
 - `restart_keeps`：重启、重置以后插件表不变，也就是数据不变。数据跟着输入走，卸载只是生命周期步，碰不到它。
 - 至此 R1–R4 都已完成。剩下的是 R5：给状态加持久表与读原语，覆盖读写不重启的数据；R3 说明那种写法下终态一般不唯一，所以暂不做。
 
@@ -598,10 +599,10 @@ R1 的难点在编译：`IUpd i` 按插入序号指称根，编译成 `IDis i; I
 这两条都不是新性质，只是值得写成具名推论或在对外介绍中单独点出，因为它们是最容易向人解释的形式。
 
 - **能卸干净。** 依次卸载全部插件，落定以后的状态等于什么都没装过的初始状态。
-  - 已写成具名推论 `summary_clean`（[theories/Summary.v](../theories/Summary.v)，2026-12-14）：在汇总定理合流一档的前提下，插入过的组件都又处置掉了（`scomps ins = []`），以静止、无失败结束的执行里一个 fiber、一个绑定都不剩。12-16 起有只要秩的版本 `summary_clean0`：不要服务规格、`Covers`、`Bounded`、`TotalProv`，也不要求无失败（审查 I7）。证明换了不变式：根账本只靠良构与 spawn 所有权保持（`Dynamic.ledger_life_w`、`ledger_orch_w`），父的名字小于子（`ParLt`）由每一步保持。
+  - 已写成具名推论 `summary_clean`（[theories/Summary.v](../theories/Summary.v)，2026-12-14）：在汇总定理合流一档的前提下，插入过的组件都又处置掉了（`scomps ins = []`），以静止、无失败结束的执行里一个 fiber、一个绑定都不剩。12-16 起有只要秩的版本 `summary_clean0`：不要服务规格、`Covers`、`Bounded`、`TotalProv`，也不要求无失败（审查 I7）；现在它只要 `Above` 良基，只要无上界的秩的是 `summary_clean0_r`。`summary_clean` 本身也只要合流档（`ConfHypsU`、`Covers`、`RankInc`），不要 `TotalProv`。证明换了不变式：根账本只靠良构与 spawn 所有权保持（`Dynamic.ledger_life_w`、`ledger_orch_w`），父的名字小于子（`ParLt`）由每一步保持。
   - 证法正是 `summary_static` 在 `scomps ins = []` 时的实例：另一侧的 `DRun` 留在 `init`。原先要核对的一点这样解决：`AgreeL` 的第一条给每个 fiber 一个规范名，第五条要求 `init` 里有对应的 fiber，而 `init` 里没有，所以一个 fiber 也不剩；绑定的拥有者都是装着的 fiber（`wf_bind`），所以也不剩绑定。
   - "等于初始状态"指 fiber 与绑定。计数器 `next` 与两份幽灵日志不回到初值，它们不影响任何规则能否走。
-  - 另一种读法从恢复精确性出发，已写成（2026-12-14）[theories/RecoveryGroup.v](../theories/RecoveryGroup.v) 的 `recoveryN_exact`、`summary_recovery_group`：可判定的一组 fiber 都不再装着时，真实存储在 ≃ 下等于一个只跳过这组 fiber 的操作与撤销、其余照做的影子存储。前提与单 fiber 的 `summary_recovery` 完全相同（`Revertible` 与 `Covers`），不要求活性义务、`TotalProv`、静止或无失败；组里的 fiber 可以按任意顺序卸载，与组外的步骤任意交错。组取全体插件时就是"卸干净"在恢复一档的说法；组取一个插件和它的子 fiber 时是"连同子 fiber 一起卸掉"。
+  - 另一种读法从恢复精确性出发，已写成（2026-12-14）[theories/RecoveryGroup.v](../theories/RecoveryGroup.v) 的 `recoveryN_exact`、`summary_recovery_group`：可判定的一组 fiber 都不再装着时，真实存储在 ≃ 下等于一个只跳过这组 fiber 的操作与撤销、其余照做的影子存储。前提与单 fiber 的 `summary_recovery` 完全相同（`RevertibleU` 与 `Covers`），不要求活性义务、`TotalProv`、静止或无失败；组里的 fiber 可以按任意顺序卸载，与组外的步骤任意交错。组取全体插件时就是"卸干净"在恢复一档的说法；组取一个插件和它的子 fiber 时是"连同子 fiber 一起卸掉"。12-20 起也有合流档的版本（`RecoveryAfterGroup.recoveryN_from_init_after`、`summary_recovery_group_after`：服务满足 `RevAfterFull G`、`Covers G`，组件体里出现的操作良态、逆与状态无关，不要 `Hind`），以及两种版本的逐键结论（`recoveryN_key`、`recoveryN_key_after`：组内 fiber 在某键上都没有待撤项时，这个键的状态就 ≃ 影子）。
   - 这一种不能由单 fiber 的定理对插件个数归纳得到：单 fiber 定理的影子执行只是存储上的函数，不是演算的执行，不能再对它用一次定理。所以改写了不变式：每个键上，组内各 fiber 待撤销的逆按某种交错（保持每个 fiber 自己的后进先出）作用于真实值，得到影子值。交错记成带 fiber 标签的表，每个 fiber 的顺序是按标签过滤出来的子表（`Tagged`）。组内 fiber 撤销时，它最近的逆不一定在表头，要越过别的 fiber 的逆移到表头；用的是单 fiber 证明里已有的 `pend_commute`（同一键上不同 fiber 的逆可交换），所以不需要新的前提。
 - **安装顺序无关。** 已经证明，但不是 `summary_static`（它要求两边 `scomps` 相同，而 `scomps` 是有序表）：排列版本是 `Ext/Orchestrator.v` 的 `install_order` 与 `dynamic_agree_perm`，只对被接受的插入成立，因为冲突的插入先到先得。对外介绍时要带上这个限定。（2026-12-13 B/C/D 组精读更正，见 [综合](../research/research_notes/BCD组精读/README.md) 第 2 节。）
 

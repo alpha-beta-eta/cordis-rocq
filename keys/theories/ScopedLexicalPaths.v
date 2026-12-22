@@ -146,18 +146,16 @@ Section Paths.
     Proof.
       exact (lexical_quiet_settled N_eq_dec C_eq_dec Σ source_table psource pancestry pchild pslot proot
                pchild_source pchild_ancestry proot_source proot_ancestry proot_slot
-               path_eq_dec rank Rb every increases bounded pcontexts kSub γ).
+               path_eq_dec rank every increases pcontexts kSub γ).
     Qed.
 
-    Variable Kb : nat.
-    Hypothesis kHK : forall c, Termination.Bounded Σ Kb (xbody Σ (source_table c)).
 
     Theorem path_termination (γ : SState) :
-      KReachable N_eq_dec Σ source_table γ -> Acc (KLStepRel N_eq_dec Σ source_table Kb) γ.
+      KReachable N_eq_dec Σ source_table γ -> Acc (KLStepRel N_eq_dec Σ source_table) γ.
     Proof.
       exact (lexical_termination N_eq_dec C_eq_dec Σ source_table psource pancestry pchild pslot proot
                pchild_source pchild_ancestry proot_source proot_ancestry proot_slot
-               path_eq_dec rank Rb every increases bounded pcontexts Kb kHK γ).
+               path_eq_dec rank Rb every increases bounded pcontexts γ).
     Qed.
 
     Corollary path_no_infinite_run (γ : SState) :
@@ -168,10 +166,9 @@ Section Paths.
     Proof.
       exact (lexical_no_infinite_run N_eq_dec C_eq_dec Σ source_table psource pancestry pchild pslot proot
                pchild_source pchild_ancestry proot_source proot_ancestry proot_slot
-               path_eq_dec rank Rb every increases bounded pcontexts Kb kHK γ).
+               path_eq_dec rank Rb every increases bounded pcontexts γ).
     Qed.
 
-    Hypothesis kTotal : forall c y, In y (xprovs Σ source_table c) -> AllDoneProv Σ y (xbody Σ (source_table c)).
     Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
     Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
       run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
@@ -199,7 +196,7 @@ Section Paths.
     Proof.
       exact (lexical_dynamic_agree N_eq_dec C_eq_dec Σ source_table psource pancestry pchild pslot proot
                pchild_source pchild_ancestry proot_source proot_ancestry proot_slot
-               rank Rb every increases bounded pcontexts kSub Kb kHK kTotal Hwb HUI HTI HRI HCom
+               rank Rb every increases bounded pcontexts kSub Hwb HUI HTI HRI HCom
                ins1 ins2 γ1 γ2 rs1 rs2).
     Qed.
 
@@ -239,10 +236,13 @@ Section Paths.
     Proof.
       exact (lexical_spawn_confluence N_eq_dec C_eq_dec Σ source_table psource pancestry pchild pslot proot
                pchild_source pchild_ancestry proot_source proot_ancestry proot_slot
-               rank Rb every increases bounded pcontexts kSub Kb kHK kTotal Hwb HUI HTI HRI HCom
+               rank Rb every increases bounded pcontexts kSub Hwb HUI HTI HRI HCom
                ins rs γ0 γ1 γ2).
     Qed.
 
+    (** Control confluence alone, without the service hypotheses, asks
+        totality ([ConfNoTotal.control_confluence_needs_total]). *)
+    Hypothesis kTotal : forall c y, In y (xprovs Σ source_table c) -> AllDoneProv Σ y (xbody Σ (source_table c)).
     Hypothesis kNoSpawn : forall c c', ~ SpawnIn Σ c' (xbody Σ (source_table c)).
 
     Theorem path_control_confluence ins rs (γ0 γ1 γ2 : SState) :
@@ -262,7 +262,7 @@ Section Paths.
     Proof.
       exact (lexical_control_confluence N_eq_dec C_eq_dec Σ source_table psource pancestry pchild pslot proot
                pchild_source pchild_ancestry proot_source proot_ancestry proot_slot
-               rank Rb every increases bounded pcontexts kSub Kb kHK kTotal kNoSpawn
+               rank every increases pcontexts kSub kTotal kNoSpawn
                ins rs γ0 γ1 γ2).
     Qed.
   End Inherit.

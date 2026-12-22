@@ -13,11 +13,10 @@
     discharged: [no_silent_failure_root] gives B a reason at the first
     settled state ([b_explained]); [recover_visible] and [recover_auto]
     give B Active at the second ([b_recovers_vis], [b_recovers_auto]),
-    the latter with its [CInv0] obtained from a bound and complete
-    provision ([cinv0_reachable]). *)
+    the latter with its [CInv0] obtained from complete provision ([cinv0_reachable]). *)
 
 From Stdlib Require Import List PeanoNat Lia.
-From Cordis Require Import Prelude Service Calculus Preservation Progress ReactRace ReachTwice
+From Cordis Require Import Prelude Service Calculus Preservation Progress Counterexamples.ReactRace Counterexamples.ReachTwice
   Termination Confluence Summary Structured FailAbsent Dynamic Explain.
 From Cordis Require Import Services.EventBus.
 Import ListNotations.
@@ -93,9 +92,6 @@ Proof.
   - destruct c; cbn in Hs; contradiction.
 Qed.
 
-Lemma bounded2 : forall c, Bounded Bus 2 (body Bus (prog c)).
-Proof. intros []; cbn; repeat constructor. Qed.
-
 Lemma total : TotalProv Bus prog.
 Proof. intros [] k Hk; cbn in Hk; repeat destruct Hk as [<-|Hk]; try contradiction; cbn; constructor. Qed.
 
@@ -152,15 +148,14 @@ Proof.
   intros k [<-|[]]; eexists; vm_compute; reflexivity.
 Qed.
 
-Lemma cinv_g2 : CInv0 Nat.eq_dec Bus prog 2 g2.
-Proof. exact (cinv0_reachable Nat.eq_dec Bus prog 2 _ g2 bounded2 total run_g2). Qed.
+Lemma cinv_g2 : CInv0 Nat.eq_dec Bus prog g2.
+Proof. exact (cinv0_reachable Nat.eq_dec Bus prog _ g2 total run_g2). Qed.
 
-(** [recover_auto] applied, its [CInv0] from a bound and complete
-    provision. *)
+(** [recover_auto] applied, its [CInv0] from complete provision. *)
 Example b_recovers_auto :
   exists f, fibers Bus g2 1 = Some f /\ comp Bus f = CB /\ is_active Bus (life Bus f) = true.
 Proof.
-  destruct (recover_auto Nat.eq_dec Bus prog 2 _ g2 _ 1 1 drun_g2 cinv_g2 settled_g2 eq_refl
+  destruct (recover_auto Nat.eq_dec Bus prog _ g2 _ 1 1 drun_g2 cinv_g2 settled_g2 eq_refl
               ltac:(cbn; intuition discriminate)) as (f & Hf & Hc & Imp).
   exists f; split; [exact Hf|]; split; [cbn in Hc; congruence|].
   assert (Hf' := Hf); vm_compute in Hf'; injection Hf' as <-.

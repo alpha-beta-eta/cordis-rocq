@@ -19,12 +19,12 @@
     quiet state is the one it would choose ([ofr], from
     [KeysOptionalLive.koquiet_settled]), and that is read off the
     resolution of its optional names, whose providers have lower rank
-    ([OAbove]). So the induction on the rank of [ScopedConf] goes through
-    with the target after choosing both ([bt']) in place of [bt]: at a
-    quiet state with no failure a fiber is Active iff [bt'] is defined
-    ([act_bt']), and [bt'] reads the visibility of keys named by required
+    ([OAbove]). So [Reselect.rcontrol_confluence] applies as for
+    [ScopedConf], with the target after choosing both ([bt']) in place of
+    [bt]: at a quiet state with no failure a fiber is Active iff [bt'] is
+    defined, and [bt'] reads the visibility of keys named by required
     dependencies and optional names, and the candidates for exported and
-    optional names, all with providers of lower rank.
+    optional names, all with providers of lower rank ([kobt_agree]).
 
     Scope, as for [ScopedConf]: components that spawn nothing (a reaction
     child is not a lifecycle step), from a state of [CInv] (no spawn undo
@@ -32,13 +32,14 @@
     selection, which is not fixed along the run for an Inactive parent;
     with no spawn there is no child. The hypotheses are those of
     [KeysOptionalLive] ([OptNotReq], [OAbove], [OSub]) and of
-    [ScopedConf] (bounded bodies, every path to [Done] provides).
+    [ScopedConf] (every path to [Done] provides; bodies need not be
+    bounded).
 
     Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery
-  Progress Termination Confluence.
+  Progress Termination Confluence Ext.Reselect.
 From CordisKeys Require Import Scoped ScopedSafety ScopedTerm ScopedProgress ScopedConf
   KeysOptional KeysOptionalLive.
 Import ListNotations.
@@ -92,18 +93,14 @@ Section KeysOptionalConf.
   Variable Sp : C -> C -> Prop.
   Hypothesis Sp_body : forall c T d, SpawnIn Σ d (obody Σ (oprog c) T) -> Sp c d.
   Hypothesis Sp_reacts : forall c d, In d (oreacts Σ (oprog c)) -> Sp c d.
-  Variable Kb : nat.
-  Hypothesis oHK : forall c T, Termination.Bounded Σ Kb (obody Σ (oprog c) T).
   Variable orank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c d, OAbove Σ oprog Sp c d -> orank c < orank d.
-  Hypothesis Hbnd : forall c, orank c <= Rb.
   Hypothesis Onr : OptNotReq Σ oprog.
   Hypothesis oSub : OSub Σ oprog Sp.
   Hypothesis oNoSpawn : forall c T d, ~ SpawnIn Σ d (obody Σ (oprog c) T).
   Hypothesis oTotal : forall c T y, In y (oprovs c) -> AllDoneProv Σ y (obody Σ (oprog c) T).
 
-  Local Notation OKInv := (OKInv N_eq_dec Σ C_eq_dec oprog Sp Kb).
+  Local Notation OKInv := (OKInv N_eq_dec Σ C_eq_dec oprog Sp).
   Local Notation bt' := (bt' N_eq_dec Σ oprog rsX).
   Local Notation obase := (obase N_eq_dec Σ oprog).
   Local Notation oxc := (oxc N_eq_dec Σ oprog).
@@ -112,14 +109,6 @@ Section KeysOptionalConf.
   Definition xr (x : CC) : nat := orank (fst x).
 
   (** ** The keys hypotheses for the table [T] *)
-  Lemma tHK : forall x, Termination.Bounded Σ Kb (xbody Σ (T x)).
-  Proof.
-    intros x; cbn.
-    assert (B : forall j (P : @Prog N Σ C), Termination.Bounded Σ j P -> Termination.Bounded Σ j (@olift N Σ C P))
-      by (intros j P H; induction H; cbn; constructor; auto).
-    apply B, oHK.
-  Qed.
-
   Lemma spawnin_olift' d (P : @Prog N Σ C) :
     SpawnIn Σ d (@olift N Σ C P) -> exists d0, SpawnIn Σ d0 P.
   Proof.
@@ -157,16 +146,16 @@ Section KeysOptionalConf.
   Qed.
 
   (** ** The invariant *)
-  Definition KOI (γ : State) : Prop := CInv Kb γ /\ OKInv γ.
+  Definition KOI (γ : State) : Prop := CInv γ /\ OKInv γ.
 
   Lemma koi_si (γ : State) : KOI γ -> SI γ.
   Proof. intros [_ [[K _] _]]; exact (si_K N_eq_dec Σ oprog _ rsX γ (ki_si _ _ _ _ K)). Qed.
 
-  Lemma koi_kc (γ : State) : KOI γ -> KCInv N_eq_dec Σ T Kb γ.
+  Lemma koi_kc (γ : State) : KOI γ -> KCInv N_eq_dec Σ T γ.
   Proof. intros I; split; [exact (proj1 I) | exact (koi_si γ I)]. Qed.
 
   Lemma koi_wf (γ : State) : KOI γ -> WF γ.
-  Proof. intros I; exact (t_wf _ _ _ _ _ (c_t _ _ _ _ _ (proj1 I))). Qed.
+  Proof. intros I; exact (tw_wf _ _ _ _ (c_t _ _ _ _ (proj1 I))). Qed.
 
   Lemma fibers_orecomp (γ : State) n f m :
     fibers (orecomp γ n f) m =
@@ -175,11 +164,11 @@ Section KeysOptionalConf.
   Proof. rewrite orecomp_eq; reflexivity. Qed.
 
   Lemma cinv_orecomp (γ : State) n f :
-    KOI γ -> fibers γ n = Some f -> life f = Inactive Σ None -> CInv Kb (orecomp γ n f).
+    KOI γ -> fibers γ n = Some f -> life f = Inactive Σ None -> CInv (orecomp γ n f).
   Proof.
     intros [CI OI] Hn Hl.
-    destruct CI as [[W P [U Sp'] LB SO] PI NS].
-    destruct (okinv_orecomp N_eq_dec Σ C_eq_dec oprog Sp Kb Onr γ n f OI Hn Hl) as [[[W' P' U' _ _] _] _].
+    destruct CI as [[W P [U Sp'] SO] PI NS].
+    destruct (okinv_orecomp N_eq_dec Σ C_eq_dec oprog Sp Onr γ n f OI Hn Hl) as [[[W' P' U' _ _] _] _].
     pose proof (wf_K N_eq_dec Σ oprog _ rsX _ W') as W''.
     assert (Hb : forall m fm, fibers (orecomp γ n f) m = Some fm ->
                  (m = n /\ life fm = Inactive Σ None) \/ (m <> n /\ fibers γ m = Some fm)).
@@ -195,9 +184,6 @@ Section KeysOptionalConf.
     - split; [exact U'|].
       intros x fx m fm Hx Hu; destruct (Hacc x fx Hx) as (fx0 & Hx0 & E).
       rewrite E in Hu; destruct (NS x fx0 m Hx0 Hu).
-    - intros m fm P0 acc w Hm Hlm; destruct (Hb m fm Hm) as [[_ E]|[_ Hm0]].
-      + rewrite E in Hlm; discriminate.
-      + exact (LB m fm P0 acc w Hm0 Hlm).
     - intros x fx m fm Hx Hu; destruct (Hacc x fx Hx) as (fx0 & Hx0 & E).
       rewrite E in Hu; destruct (NS x fx0 m Hx0 Hu).
     - intros m fm Hm; destruct (Hb m fm Hm) as [[_ E]|[_ Hm0]].
@@ -275,19 +261,19 @@ Section KeysOptionalConf.
     KOI γ -> In ℓ (@lifecycle_labels C n) -> kostep γ ℓ = Some γ' -> KOI γ' /\ OStatic γ γ'.
   Proof.
     intros I Hin H.
-    pose proof (okinv_step N_eq_dec Σ C_eq_dec oprog Sp Sp_body Sp_reacts Kb oHK Onr γ γ' ℓ (proj2 I) H) as O'.
+    pose proof (okinv_step N_eq_dec Σ C_eq_dec oprog Sp Sp_body Sp_reacts Onr γ γ' ℓ (proj2 I) H) as O'.
     destruct (kostep_cases' N_eq_dec Σ oprog γ γ' ℓ H)
       as [S|[(q & f & _ & Hq & Hl & S)|(q & f & acc & w & Hq & _ & Hl & ->)]].
     - change (kstep γ (olab ℓ) = Some γ') in S.
-      destruct (kstep_cinv N_eq_dec Σ T Kb tHK xr tRank tNoSpawn tTotal γ γ' n (olab ℓ) (koi_kc γ I)
+      destruct (kstep_cinv N_eq_dec Σ T xr tRank tNoSpawn tTotal γ γ' n (olab ℓ) (koi_kc γ I)
                   (olab_lifecycle ℓ n Hin) S) as [[C' _] K].
       split; [split; [exact C' | exact O'] | exact (ostatic_kstep γ γ' n _ I (olab_lifecycle ℓ n Hin) S K)].
     - change (kstep (orecomp γ q f) (LBegin q) = Some γ') in S.
       assert (I1 : KOI (orecomp γ q f)).
       { split; [exact (cinv_orecomp γ q f I Hq Hl)|].
-        exact (okinv_orecomp N_eq_dec Σ C_eq_dec oprog Sp Kb Onr γ q f (proj2 I) Hq Hl). }
+        exact (okinv_orecomp N_eq_dec Σ C_eq_dec oprog Sp Onr γ q f (proj2 I) Hq Hl). }
       assert (Hin1 : In (@LBegin CC q) (lifecycle_labels q)) by (cbn; auto).
-      destruct (kstep_cinv N_eq_dec Σ T Kb tHK xr tRank tNoSpawn tTotal _ γ' q _ (koi_kc _ I1) Hin1 S)
+      destruct (kstep_cinv N_eq_dec Σ T xr tRank tNoSpawn tTotal _ γ' q _ (koi_kc _ I1) Hin1 S)
         as [[C' _] K].
       split; [split; [exact C' | exact O']|].
       apply (ostatic_trans _ (orecomp γ q f)); [|exact (ostatic_kstep _ γ' q _ I1 Hin1 S K)].
@@ -305,13 +291,13 @@ Section KeysOptionalConf.
           by (intros a b; destruct (life f); discriminate).
         assert (Hlc : is_lifecycle (match life f with Loading _ _ _ _ => @LDivert XC q | _ => LLeave q end))
           by (exists q; destruct (life f); cbn; tauto).
-        pose proof (cinv_step kdec Σ prog' Kb (HK' N_eq_dec Σ T Kb tHK) (NoSpawn' N_eq_dec Σ T tNoSpawn)
+        pose proof (cinv_step kdec Σ prog' (NoSpawn' N_eq_dec Σ T tNoSpawn)
                       (Total' N_eq_dec Σ T tTotal) γ _ _ NR (proj1 I) St) as C'.
         split; [split; [exact C' | exact O']|].
         apply (ostatic_core γ _ _ (koi_wf γ I) St).
-        exact (static_k Σ γ _ (lstep_static kdec Σ prog' Kb (fun x => xr (base x)) (Hrank' N_eq_dec Σ T xr tRank tNoSpawn) (NoSpawn' N_eq_dec Σ T tNoSpawn) γ _ _ (proj1 I) Hlc St)).
+        exact (static_k Σ γ _ (lstep_static kdec Σ prog' (fun x => xr (base x)) (Hrank' N_eq_dec Σ T xr tRank tNoSpawn) (NoSpawn' N_eq_dec Σ T tNoSpawn) γ _ _ (proj1 I) Hlc St)).
       + assert (NR : forall a b, @ORestart XC q <> OReact a b) by (intros a b E; discriminate E).
-        pose proof (cinv_step kdec Σ prog' Kb (HK' N_eq_dec Σ T Kb tHK) (NoSpawn' N_eq_dec Σ T tNoSpawn)
+        pose proof (cinv_step kdec Σ prog' (NoSpawn' N_eq_dec Σ T tNoSpawn)
                       (Total' N_eq_dec Σ T tTotal) γ _ _ NR (proj1 I) St) as C'.
         split; [split; [exact C' | exact O']|].
         exact (ostatic_core γ _ _ (koi_wf γ I) St (kstatic_restart N_eq_dec Σ T γ _ q St)).
@@ -331,7 +317,7 @@ Section KeysOptionalConf.
 
   Lemma final_kosettled (γ : State) : KOI γ -> koquiet γ -> kosettled γ.
   Proof.
-    intros I Q; exact (koquiet_settled N_eq_dec Σ C_eq_dec oprog Sp Sp_body Sp_reacts Kb orank Rb Hrank Hbnd
+    intros I Q; exact (koquiet_settled N_eq_dec Σ C_eq_dec oprog Sp Sp_body Sp_reacts orank Hrank
                          Onr oSub γ (proj2 I) Q).
   Qed.
 
@@ -350,39 +336,6 @@ Section KeysOptionalConf.
       + unfold Calculus.target in Ht; rewrite Hn in Ht; destruct (disposed f); [discriminate | reflexivity].
       + right; exists acc, w; split; [reflexivity|]; split; [exact Ht | exact F].
     - destruct Sf.
-  Qed.
-
-  (** At a quiet state with no failure, a fiber is Active iff choosing both
-      presence and selection would give it a target. *)
-  Lemma act_bt' (γ : State) n f :
-    KOI γ -> koquiet γ -> NoFailed Σ γ -> fibers γ n = Some f ->
-    (is_active (life f) = true <-> bt' γ n <> None).
-  Proof.
-    intros I Q NF Hn.
-    destruct (koshape γ n f (final_kosettled γ I Q) NF Hn) as [_ [[Hl Hb]|(acc & w & Hl & Ht & F)]].
-    - rewrite Hl; split; [discriminate | intros E; contradiction].
-    - rewrite Hl; split; [intros _ | reflexivity].
-      rewrite (bt'_ofr N_eq_dec Σ oprog rsX γ n f Hn F), Ht; discriminate.
-  Qed.
-
-  (** A key is bound by [m] iff [m] is Active and may provide it. *)
-  Lemma owner_ko (γ : State) k m :
-    KOI γ -> koquiet γ -> NoFailed Σ γ ->
-    (option_map owner (binds γ k) = Some m <->
-     exists fm, fibers γ m = Some fm /\ is_active (life fm) = true /\ In k (provs Σ (prog' (fcomp fm)))).
-  Proof.
-    intros I Q NF.
-    pose proof (koi_wf γ I) as W.
-    pose proof (final_kosettled γ I Q) as St.
-    split.
-    - destruct (binds γ k) as [b|] eqn:Hb; cbn; [intros [= <-] | discriminate].
-      destruct (wf_bind kdec Σ prog' γ W k b Hb) as (fo & Ho & Hio & Hko & _).
-      exists fo; split; [exact Ho|]; split; [|exact (kmem_In kdec k _ Hko)].
-      destruct (koshape γ _ fo St NF Ho) as [_ [[Hl _]|(acc & w & Hl & _)]];
-        rewrite Hl in *; [discriminate | reflexivity].
-    - intros (fm & Hm & Ha & Hk).
-      destruct (active_provides N_eq_dec Σ T Kb γ m fm k (koi_kc γ I) Hm Ha Hk) as (b & Hb & Ho).
-      rewrite Hb; cbn; congruence.
   Qed.
 
   (** ** What a fiber reads, from the first component of its base *)
@@ -449,7 +402,94 @@ Section KeysOptionalConf.
     fparent f = None -> expected γ f = present γ (fst (base (fcomp f))).
   Proof. intros P; unfold KeysOptional.expected; cbv zeta; rewrite P; reflexivity. Qed.
 
-  (** ** Control confluence *)
+  (** ** Control confluence, as an instance of [Reselect.rcontrol_confluence]
+
+      The part fixed along a run is the first component of the base, the
+      scope and the private environment ([ostat]); [bt'] reads the
+      visibility of keys named by required dependencies and optional
+      names ([orel]), and through the candidates for these names
+      ([ocand_from]), all provided by fibers of lower rank. *)
+  Definition ostat (x : XC) := (fst (base x), scope x, env x).
+
+  Lemma ostat_eq (x y : XC) :
+    ostat x = ostat y -> fst (base x) = fst (base y) /\ scope x = scope y /\ env x = env y.
+  Proof. unfold ostat; intros E; inversion E; auto. Qed.
+
+  Definition KOR (γ : State) : Prop := KOI γ /\ Roots γ.
+
+  Lemma ostatic_r (γ0 γ : State) : OStatic γ0 γ -> RStatic Σ _ ostat γ0 γ.
+  Proof.
+    intros [T1 U]; split; [|exact U].
+    intros m fm H; destruct (T1 m fm H) as (f0 & H0 & Eb & Es & Ee & Ed & _).
+    exists f0; unfold ostat; rewrite Eb, Es, Ee; auto.
+  Qed.
+
+  Lemma ostatic_roots (γ0 γ : State) : OStatic γ0 γ -> Roots γ0 -> Roots γ.
+  Proof.
+    intros [T1 _] Rt m fm H; destruct (T1 m fm H) as (f0 & H0 & _ & _ & _ & _ & Hp).
+    rewrite Hp; exact (Rt m f0 H0).
+  Qed.
+
+  Lemma orel (c c' : XC) k :
+    In (snd k) (odn (fst (base c))) \/ In (snd k) (oopt (fst (base c))) ->
+    In k (provs Σ (prog' c')) -> orank (fst (base c')) < orank (fst (base c)).
+  Proof. intros Hk Hp; apply Hrank; left; exists (snd k); split; [exact (provs_in _ k Hp) | exact Hk]. Qed.
+
+  (** Candidates from visibility. *)
+  Lemma ocand_from (γ1 γ2 : State) y :
+    KOR γ1 -> KOR γ2 -> StatAgree Σ _ ostat γ1 γ2 ->
+    (forall s, Vis Σ γ1 (s, y) <-> Vis Σ γ2 (s, y)) -> candidates γ1 y = candidates γ2 y.
+  Proof.
+    intros C1 C2 [Dom Sta] HV.
+    pose proof (koi_wf γ1 (proj1 C1)) as W1.
+    pose proof (koi_wf γ2 (proj1 C2)) as W2.
+    rewrite (candidates_ext N_eq_dec Σ T γ1 y (next Σ γ1 + next Σ γ2) W1) by lia.
+    rewrite (candidates_ext N_eq_dec Σ T γ2 y (next Σ γ1 + next Σ γ2) W2) by lia.
+    apply omap_ext_in; intros m _.
+    destruct (fibers γ1 m) as [fm1|] eqn:H1, (fibers γ2 m) as [fm2|] eqn:H2.
+    - destruct (Sta m fm1 fm2 H1 H2) as [Ek _]; apply ostat_eq in Ek as (Eb & Es & _).
+      exact (cand_eq γ1 γ2 y m fm1 fm2 H1 H2 Eb Es (HV _)).
+    - exfalso; destruct (proj1 (Dom m) (ex_intro _ fm1 H1)) as [f F]; congruence.
+    - exfalso; destruct (proj2 (Dom m) (ex_intro _ fm2 H2)) as [f F]; congruence.
+    - unfold Scoped.candidate; rewrite H1, H2; reflexivity.
+  Qed.
+
+  (** [bt'] is defined alike when the keys named by required dependencies
+      and optional names are equally visible. *)
+  Lemma kobt_agree (γ1 γ2 : State) n f1 f2 :
+    KOR γ1 -> KOR γ2 -> StatAgree Σ _ ostat γ1 γ2 -> fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
+    (forall k, In (snd k) (odn (fst (base (fcomp f1)))) \/ In (snd k) (oopt (fst (base (fcomp f1)))) ->
+       Vis Σ γ1 k <-> Vis Σ γ2 k) ->
+    (bt' γ1 n <> None <-> bt' γ2 n <> None).
+  Proof.
+    intros C1 C2 SA H1 H2 VisN.
+    destruct (proj2 SA n f1 f2 H1 H2) as [Ek Ed]; apply ostat_eq in Ek as (Eb & _ & Ee).
+    pose proof (proj2 C1 n f1 H1) as P1; pose proof (proj2 C2 n f2 H2) as P2.
+    assert (SelO : forall y, In y (odn (fst (base (fcomp f1)))) \/ In y (oopt (fst (base (fcomp f1)))) ->
+              select γ2 y = select γ1 y).
+    { intros y Hy; unfold Scoped.select; rewrite (ocand_from γ1 γ2 y C1 C2 SA); [reflexivity|].
+      intros s; exact (VisN (s, y) Hy). }
+    assert (Eexp : expected γ1 f1 = expected γ2 f2).
+    { rewrite (expected_root γ1 f1 P1), (expected_root γ2 f2 P2), <- Eb.
+      unfold KeysOptional.present; apply filter_ext_in; intros y Hy.
+      unfold Scoped.selected; rewrite (sel_X γ1 y), (sel_X γ2 y), (SelO y (or_intror Hy)); reflexivity. }
+    assert (Eob : obase γ1 f1 = obase γ2 f2)
+      by (unfold KeysOptionalLive.obase; rewrite Eb, Eexp; reflexivity).
+    assert (SelG : forall y, In y (globals (obase γ1 f1)) -> select γ2 y = select γ1 y).
+    { intros y Hy; unfold KeysOptionalLive.obase in Hy; rewrite globals_K in Hy.
+      apply in_app_or in Hy as [Hy|Hy]; apply SelO; [left; exact (og_odn _ _ Hy) | right].
+      unfold KeysOptional.chosen in Hy; apply filter_In in Hy as [_ Hy]; exact (nmem_In' N_eq_dec _ _ Hy). }
+    unfold KeysOptionalLive.bt'; rewrite H1, H2, <- Ed.
+    destruct (disposed f1); [tauto|].
+    rewrite <- Eob, (all_selected_ext N_eq_dec Σ T γ1 γ2 _ SelG).
+    destruct (all_selected γ1 (obase γ1 f1)); [|tauto].
+    rewrite <- (deps_rcomp_static N_eq_dec Σ T γ1 γ2 (oxc γ1 f1) (oxc γ2 f2) Eob Ee).
+    - apply resolve_some_iff; intros k Hk.
+      apply VisN; exact (dnames_T _ _ (deps_keyof N_eq_dec Σ T _ k Hk)).
+    - change (base (oxc γ1 f1)) with (obase γ1 f1); change (base (oxc γ2 f2)) with (obase γ2 f2).
+      rewrite <- Eob; symmetry; exact (choose_ext N_eq_dec Σ T γ1 γ2 _ SelG).
+  Qed.
+
   Theorem kocontrol_confluence (γ0 γ1 γ2 : State) :
     KOI γ0 -> Roots γ0 -> KOLRun γ0 γ1 -> KOLRun γ0 γ2 ->
     koquiet γ1 -> koquiet γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
@@ -462,160 +502,55 @@ Section KeysOptionalConf.
     (forall y, candidates γ1 y = candidates γ2 y).
   Proof.
     intros I0 Rt R1 R2 Q1 Q2 NF1 NF2.
-    destruct (klrun_koi γ0 γ1 I0 R1) as [C1 [T1 U1]].
-    destruct (klrun_koi γ0 γ2 I0 R2) as [C2 [T2 U2]].
-    pose proof (final_kosettled γ1 C1 Q1) as St1.
-    pose proof (final_kosettled γ2 C2 Q2) as St2.
-    pose proof (koi_wf γ1 C1) as W1.
-    pose proof (koi_wf γ2 C2) as W2.
-    (* the domain is fixed by the start state *)
-    assert (Dom : forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)).
-    { assert (Pres : forall γ, OStatic γ0 γ -> kosettled γ -> NoFailed Σ γ ->
-                forall n, (exists f, fibers γ n = Some f) <->
-                          exists f0, fibers γ0 n = Some f0 /\ disposed f0 = false).
-      { intros γ [Ta Ub] St NF n; split.
-        - intros [f Hf]; destruct (Ta n f Hf) as (f0 & H0 & _ & _ & _ & Hd & _).
-          exists f0; split; [exact H0|].
-          rewrite <- Hd; exact (proj1 (koshape γ n f St NF Hf)).
-        - intros (f0 & H0 & Hd); exact (Ub n f0 H0 Hd). }
-      intros n; rewrite (Pres γ1 (conj T1 U1) St1 NF1 n), (Pres γ2 (conj T2 U2) St2 NF2 n); reflexivity. }
-    (* static data agree; every fiber is a root *)
-    assert (Sta : forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
-              fst (base (fcomp f1)) = fst (base (fcomp f2)) /\ scope (fcomp f1) = scope (fcomp f2) /\
-              env (fcomp f1) = env (fcomp f2) /\ disposed f1 = disposed f2 /\
-              fparent f1 = None /\ fparent f2 = None).
-    { intros n f1 f2 H1 H2.
-      destruct (T1 n f1 H1) as (f0 & H0 & Hb1 & Hs1 & He1 & Hd1 & Hp1).
-      destruct (T2 n f2 H2) as (f0' & H0' & Hb2 & Hs2 & He2 & Hd2 & Hp2).
-      rewrite H0 in H0'; injection H0' as <-.
-      pose proof (Rt n f0 H0) as Hr; repeat split; congruence. }
-    (* visibility of a key from the activity of its providers *)
-    assert (VisFrom : forall k,
-              (forall m fm1 fm2, fibers γ1 m = Some fm1 -> fibers γ2 m = Some fm2 ->
-                 In (snd k) (oprovs (fst (base (fcomp fm1)))) -> is_active (life fm1) = is_active (life fm2)) ->
-              ((exists p, visible Σ γ1 k = Some p) <-> (exists p, visible Σ γ2 k = Some p))).
-    { intros k HA; rewrite (vis_k N_eq_dec Σ T Kb γ1 k (koi_kc γ1 C1)), (vis_k N_eq_dec Σ T Kb γ2 k (koi_kc γ2 C2)).
-      split; intros (m & fm & Hm & Ha & Hk).
-      - destruct (proj1 (Dom m) (ex_intro _ fm Hm)) as [fm2 Hm2].
-        destruct (Sta m fm fm2 Hm Hm2) as (Eb & Es & _).
-        exists m, fm2; split; [exact Hm2|]; split; [rewrite <- (HA m fm fm2 Hm Hm2 (provs_in _ k Hk)); exact Ha|].
-        rewrite <- (provs_ostatic _ _ Eb Es); exact Hk.
-      - destruct (proj2 (Dom m) (ex_intro _ fm Hm)) as [fm1 Hm1].
-        destruct (Sta m fm1 fm Hm1 Hm) as (Eb & Es & _).
-        rewrite <- (provs_ostatic _ _ Eb Es) in Hk.
-        exists m, fm1; split; [exact Hm1|]; split; [rewrite (HA m fm1 fm Hm1 Hm (provs_in _ k Hk)); exact Ha|].
-        exact Hk. }
-    (* candidates from visibility *)
-    assert (CandFrom : forall y,
-              (forall s, (exists p, visible Σ γ1 (s, y) = Some p) <-> (exists p, visible Σ γ2 (s, y) = Some p)) ->
-              candidates γ1 y = candidates γ2 y).
-    { intros y HV.
-      rewrite (candidates_ext N_eq_dec Σ T γ1 y (next Σ γ1 + next Σ γ2) W1) by lia.
-      rewrite (candidates_ext N_eq_dec Σ T γ2 y (next Σ γ1 + next Σ γ2) W2) by lia.
-      apply omap_ext_in; intros m _.
-      destruct (fibers γ1 m) as [fm1|] eqn:H1, (fibers γ2 m) as [fm2|] eqn:H2.
-      - destruct (Sta m fm1 fm2 H1 H2) as (Eb & Es & _).
-        pose proof (cand_eq γ1 γ2 y m fm1 fm2 H1 H2 Eb Es (HV _)) as X; first [exact X | exact (eq_sym X) | rewrite H1, H2 in X; exact X | rewrite H1, H2 in X; exact (eq_sym X)].
-      - exfalso; destruct (proj1 (Dom m) (ex_intro _ fm1 H1)) as [f F]; congruence.
-      - exfalso; destruct (proj2 (Dom m) (ex_intro _ fm2 H2)) as [f F]; congruence.
-      - unfold Scoped.candidate; rewrite H1, H2; reflexivity. }
-    (* activity agrees, by induction on the rank *)
-    assert (Act : forall r n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
-              orank (fst (base (fcomp f1))) < r -> is_active (life f1) = is_active (life f2)).
-    { induction r as [|r IH]; intros n f1 f2 H1 H2 Hr; [lia|].
-      destruct (Sta n f1 f2 H1 H2) as (Eb & Es & Ee & Ed & P1 & P2).
-      (* keys named by [n]'s required dependencies and optional names *)
-      assert (VisN : forall k, In (snd k) (odn (fst (base (fcomp f1)))) \/ In (snd k) (oopt (fst (base (fcomp f1)))) ->
-                ((exists p, visible Σ γ1 k = Some p) <-> (exists p, visible Σ γ2 k = Some p))).
-      { intros k Hk; apply VisFrom; intros m fm1 fm2 Hm1 Hm2 Hp.
-        apply (IH m fm1 fm2 Hm1 Hm2).
-        assert (orank (fst (base (fcomp fm1))) < orank (fst (base (fcomp f1))))
-          by (apply Hrank; left; exists (snd k); split; [exact Hp | exact Hk]).
-        lia. }
-      assert (SelO : forall y, In y (odn (fst (base (fcomp f1)))) \/ In y (oopt (fst (base (fcomp f1)))) ->
-                select γ2 y = select γ1 y).
-      { intros y Hy; unfold Scoped.select; rewrite (CandFrom y); [reflexivity|].
-        intros s; exact (VisN (s, y) Hy). }
-      assert (Eexp : expected γ1 f1 = expected γ2 f2).
-      { rewrite (expected_root γ1 f1 P1), (expected_root γ2 f2 P2), <- Eb.
-        unfold KeysOptional.present; apply filter_ext_in; intros y Hy.
-        unfold Scoped.selected; rewrite (sel_X γ1 y), (sel_X γ2 y), (SelO y (or_intror Hy)); reflexivity. }
-      assert (Eob : obase γ1 f1 = obase γ2 f2)
-        by (unfold KeysOptionalLive.obase; rewrite Eb, Eexp; reflexivity).
-      assert (SelG : forall y, In y (globals (obase γ1 f1)) -> select γ2 y = select γ1 y).
-      { intros y Hy; unfold KeysOptionalLive.obase in Hy; rewrite globals_K in Hy.
-        apply in_app_or in Hy as [Hy|Hy]; apply SelO; [left; exact (og_odn _ _ Hy) | right].
-        unfold KeysOptional.chosen in Hy; apply filter_In in Hy as [_ Hy]; exact (nmem_In' N_eq_dec _ _ Hy). }
-      assert (Ebt : bt' γ1 n <> None <-> bt' γ2 n <> None).
-      { unfold KeysOptionalLive.bt'; rewrite H1, H2, <- Ed.
-        destruct (disposed f1); [tauto|].
-        rewrite <- Eob, (all_selected_ext N_eq_dec Σ T γ1 γ2 _ SelG).
-        destruct (all_selected γ1 (obase γ1 f1)); [|tauto].
-        rewrite <- (deps_rcomp_static N_eq_dec Σ T γ1 γ2 (oxc γ1 f1) (oxc γ2 f2) Eob Ee).
-        - apply resolve_some_iff; intros k Hk.
-          apply VisN; exact (dnames_T _ _ (deps_keyof N_eq_dec Σ T _ k Hk)).
-        - change (base (oxc γ1 f1)) with (obase γ1 f1); change (base (oxc γ2 f2)) with (obase γ2 f2).
-          rewrite <- Eob; symmetry; exact (choose_ext N_eq_dec Σ T γ1 γ2 _ SelG). }
-      pose proof (act_bt' γ1 n f1 C1 Q1 NF1 H1) as A1.
-      pose proof (act_bt' γ2 n f2 C2 Q2 NF2 H2) as A2.
-      destruct (is_active (life f1)), (is_active (life f2)); try reflexivity; exfalso.
-      - discriminate (proj2 A2 (proj1 Ebt (proj1 A1 eq_refl))).
-      - discriminate (proj2 A1 (proj2 Ebt (proj1 A2 eq_refl))). }
-    assert (ActAll : forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
-              is_active (life f1) = is_active (life f2))
-      by (intros n f1 f2 H1 H2; exact (Act (S (orank (fst (base (fcomp f1))))) n f1 f2 H1 H2 ltac:(lia))).
-    assert (Vis : forall k, (exists p, visible Σ γ1 k = Some p) <-> (exists p, visible Σ γ2 k = Some p))
-      by (intros k; apply VisFrom; intros m fm1 fm2 Hm1 Hm2 _; exact (ActAll m fm1 fm2 Hm1 Hm2)).
+    destruct (klrun_koi γ0 γ1 I0 R1) as [I1 T1].
+    destruct (klrun_koi γ0 γ2 I0 R2) as [I2 T2].
+    assert (C1 : KOR γ1) by (split; [exact I1 | exact (ostatic_roots _ _ T1 Rt)]).
+    assert (C2 : KOR γ2) by (split; [exact I2 | exact (ostatic_roots _ _ T2 Rt)]).
+    pose proof (final_kosettled γ1 I1 Q1) as St1.
+    pose proof (final_kosettled γ2 I2 Q2) as St2.
+    destruct (rcontrol_confluence kdec Σ prog' ofr bt' (fun x => orank (fst (base x))) KOR
+                (fun γ I => koi_wf γ (proj1 I))
+                (fun γ I => cinv_0 _ _ _ _ (proj1 (proj1 I)))
+                (fun γ n f _ Hn F => bt'_ofr N_eq_dec Σ oprog rsX γ n f Hn F)
+                _ ostat
+                (fun x y E => let '(conj Eb (conj Es _)) := ostat_eq x y E in provs_ostatic x y Eb Es)
+                (fun c k => In (snd k) (odn (fst (base c))) \/ In (snd k) (oopt (fst (base c))))
+                orel kobt_agree
+                γ0 γ1 γ2 (ostatic_r _ _ T1) (ostatic_r _ _ T2) C1 C2 St1 St2 NF1 NF2)
+      as (SA & ActAll & VisA & Own).
     assert (Cand : forall y, candidates γ1 y = candidates γ2 y)
-      by (intros y; apply CandFrom; intros s; apply Vis).
+      by (intros y; apply (ocand_from γ1 γ2 y C1 C2 SA); intros s; apply VisA).
     assert (SelAll : forall y, select γ1 y = select γ2 y)
       by (intros y; unfold Scoped.select; rewrite Cand; reflexivity).
-    split; [exact Dom|]; split; [|split; [|exact Cand]].
-    - intros n f1 f2 H1 H2.
-      destruct (Sta n f1 f2 H1 H2) as (Eb & Es & Ee & _ & P1 & P2).
-      pose proof (ActAll n f1 f2 H1 H2) as Ea.
-      split; [exact Eb|]; split; [exact Es|]; split; [exact Ee|]; split; [exact Ea|].
-      intros A1.
-      destruct (koshape γ1 n f1 St1 NF1 H1) as [_ [[Hl _]|(acc1 & w1 & Hl1 & _ & F1)]];
-        [rewrite Hl in A1; discriminate|].
-      assert (A2 : is_active (life f2) = true) by congruence.
-      destruct (koshape γ2 n f2 St2 NF2 H2) as [_ [[Hl _]|(acc2 & w2 & Hl2 & _ & F2)]];
-        [rewrite Hl in A2; discriminate|].
-      unfold KeysOptionalLive.ofr in F1, F2.
-      apply andb_true_iff in F1 as [F1 Fo1]; apply andb_true_iff in F2 as [F2 Fo2].
-      assert (Eexp : expected γ1 f1 = expected γ2 f2).
-      { rewrite (expected_root γ1 f1 P1), (expected_root γ2 f2 P2), <- Eb.
-        unfold KeysOptional.present; apply filter_ext; intros y.
-        unfold Scoped.selected; rewrite (sel_X γ1 y), (sel_X γ2 y), SelAll; reflexivity. }
-      assert (Eb' : base (fcomp f1) = base (fcomp f2)).
-      { pose proof (ofresh_expected N_eq_dec Σ oprog γ1 f1 Fo1) as X1.
-        pose proof (ofresh_expected N_eq_dec Σ oprog γ2 f2 Fo2) as X2.
-        destruct (base (fcomp f1)) as [c1 S1], (base (fcomp f2)) as [c2 S2]; cbn in *; congruence. }
-      split; [exact Eb'|].
-      unfold Scoped.fresh in F1, F2; apply andb_true_iff in F1 as [_ F1]; apply andb_true_iff in F2 as [_ F2].
-      destruct (list_eq_dec (Scoped.ns_eq_dec N_eq_dec) (sel (fcomp f1)) (choose γ1 (base (fcomp f1)))) as [E1|];
-        [|discriminate].
-      destruct (list_eq_dec (Scoped.ns_eq_dec N_eq_dec) (sel (fcomp f2)) (choose γ2 (base (fcomp f2)))) as [E2|];
-        [|discriminate].
-      rewrite E1, E2, <- Eb'; unfold Scoped.choose; apply map_ext; intros y; rewrite SelAll; reflexivity.
-    - intros k.
-      assert (O : forall m, option_map owner (binds γ1 k) = Some m <->
-                            option_map owner (binds γ2 k) = Some m).
-      { intros m; rewrite (owner_ko γ1 k m C1 Q1 NF1), (owner_ko γ2 k m C2 Q2 NF2).
-        split; intros (fm & Hm & Ha & Hp).
-        - destruct (proj1 (Dom m) (ex_intro _ fm Hm)) as [fm2 Hm2].
-          destruct (Sta m fm fm2 Hm Hm2) as (Eb & Es & _).
-          exists fm2; split; [exact Hm2|]; split; [rewrite <- (ActAll m fm fm2 Hm Hm2); exact Ha|].
-          rewrite <- (provs_ostatic _ _ Eb Es); exact Hp.
-        - destruct (proj2 (Dom m) (ex_intro _ fm Hm)) as [fm1 Hm1].
-          destruct (Sta m fm1 fm Hm1 Hm) as (Eb & Es & _).
-          exists fm1; split; [exact Hm1|]; split; [rewrite (ActAll m fm1 fm Hm1 Hm); exact Ha|].
-          rewrite (provs_ostatic _ _ Eb Es); exact Hp. }
-      destruct (option_map owner (binds γ1 k)) as [m1|] eqn:O1,
-               (option_map owner (binds γ2 k)) as [m2|] eqn:O2; try reflexivity.
-      + pose proof (proj1 (O m1) eq_refl) as E; congruence.
-      + pose proof (proj1 (O m1) eq_refl) as E; congruence.
-      + pose proof (proj2 (O m2) eq_refl) as E; congruence.
+    split; [exact (proj1 SA)|]; split; [|split; [exact Own | exact Cand]].
+    intros n f1 f2 H1 H2.
+    destruct (proj2 SA n f1 f2 H1 H2) as [Ek _]; apply ostat_eq in Ek as (Eb & Es & Ee).
+    pose proof (proj2 C1 n f1 H1) as P1; pose proof (proj2 C2 n f2 H2) as P2.
+    pose proof (ActAll n f1 f2 H1 H2) as Ea.
+    split; [exact Eb|]; split; [exact Es|]; split; [exact Ee|]; split; [exact Ea|].
+    intros A1.
+    destruct (koshape γ1 n f1 St1 NF1 H1) as [_ [[Hl _]|(acc1 & w1 & Hl1 & _ & F1)]];
+      [rewrite Hl in A1; discriminate|].
+    assert (A2 : is_active (life f2) = true) by congruence.
+    destruct (koshape γ2 n f2 St2 NF2 H2) as [_ [[Hl _]|(acc2 & w2 & Hl2 & _ & F2)]];
+      [rewrite Hl in A2; discriminate|].
+    unfold KeysOptionalLive.ofr in F1, F2.
+    apply andb_true_iff in F1 as [F1 Fo1]; apply andb_true_iff in F2 as [F2 Fo2].
+    assert (Eexp : expected γ1 f1 = expected γ2 f2).
+    { rewrite (expected_root γ1 f1 P1), (expected_root γ2 f2 P2), <- Eb.
+      unfold KeysOptional.present; apply filter_ext; intros y.
+      unfold Scoped.selected; rewrite (sel_X γ1 y), (sel_X γ2 y), SelAll; reflexivity. }
+    assert (Eb' : base (fcomp f1) = base (fcomp f2)).
+    { pose proof (ofresh_expected N_eq_dec Σ oprog γ1 f1 Fo1) as X1.
+      pose proof (ofresh_expected N_eq_dec Σ oprog γ2 f2 Fo2) as X2.
+      destruct (base (fcomp f1)) as [c1 S1], (base (fcomp f2)) as [c2 S2]; cbn in *; congruence. }
+    split; [exact Eb'|].
+    unfold Scoped.fresh in F1, F2; apply andb_true_iff in F1 as [_ F1]; apply andb_true_iff in F2 as [_ F2].
+    destruct (list_eq_dec (Scoped.ns_eq_dec N_eq_dec) (sel (fcomp f1)) (choose γ1 (base (fcomp f1)))) as [E1|];
+      [|discriminate].
+    destruct (list_eq_dec (Scoped.ns_eq_dec N_eq_dec) (sel (fcomp f2)) (choose γ2 (base (fcomp f2)))) as [E2|];
+      [|discriminate].
+    rewrite E1, E2, <- Eb'; unfold Scoped.choose; apply map_ext; intros y; rewrite SelAll; reflexivity.
   Qed.
 
   (** The same resolution, and the same conflicts reported. *)

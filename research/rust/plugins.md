@@ -235,12 +235,12 @@ WASM 形态下,私有内存随 `Store` 丢弃而回收,宿主侧资源放在 `Re
 | 第 0 层的隐含前提 S1(只访问 `d ∪ p`) | 宿主:类型系统,每个依赖作为参数传入 | 插件:可以绕过(全进程地址空间,`unsafe`) | 宿主:导入静态、句柄不可伪造 | 宿主,"诚实但出错的作者"级:只给能力对象;反射等手段仍可能绕过 |
 | S2(provide 的键静态、不冲突) | 宿主:清单检查于 `O-Insert` | 宿主:清单检查 | 宿主:清单检查 | 宿主:清单检查 |
 | S3(无猴补丁、全局共享、元层钩子、借用别人的 ctx) | 宿主,前提是禁 `static mut` 与 `unsafe`(可用 lint 强制) | 插件 | 宿主(3.2) | 部分由宿主:SES 式冻结加每插件 `Compartment`;Node API 要么不给,要么成为新的越界口子 |
-| `Obligations`:`Bounded Kb` | 插件 | 插件 | 宿主可以强制:按操作计数,超过 `Kb` 即 `Fail`(课题 P2);fuel/epoch 只限制计算量 | 宿主可强制操作计数 |
+| `Obligations`:`Bounded Kb`(第四轮审查后已不在 `Obligations` 里,只给步数的数值界) | 插件 | 插件 | 宿主可以强制:按操作计数,超过 `Kb` 即 `Fail`(课题 P2);fuel/epoch 只限制计算量 | 宿主可强制操作计数 |
 | `Obligations`:秩沿 `Above` 递增、有上界 | 宿主:插入时对清单做无环检查 | 同左 | 同左 | 同左 |
 | `Revertible G`(操作良好、撤销独立) | 服务 | 服务 | 宿主自带服务:服务作者;插件提供的服务:插件 | 同 WASM |
 | `Covers G`(`CoPair ⊆ G`) | 插件(相遇受控) | 插件 | 注册表类服务可由宿主强制命名空间,其余仍是插件 | 同 WASM |
 | `ConfHyps Σ G` | 服务 | 服务 | 同 `Revertible` | 同 `Revertible` |
-| `TotalProv` | 插件,或由宿主包装(课题 P2) | 同左 | 宿主包装:`Done` 时未提供全部 `p` 即 `Fail` | 同左 |
+| `TotalProv`(第四轮审查后合流已不要它) | 插件,或由宿主包装(课题 P2) | 同左 | 宿主包装:`Done` 时未提供全部 `p` 即 `Fail` | 同左 |
 | D6 原子性(每个操作是一个原子步) | 宿主:服务操作是同步函数 | 宿主,但插件可在操作中途经别的路径改状态 | 宿主:导入函数同步执行即原子;异步导入取 `prepare`/`commit` 形状;组件模型限制重入 | 宿主:op 在 Rust 一侧同步执行 |
 | `Prov`(逆都来自程序中的操作) | 宿主:不提供裸 disposer 接口 | 宿主同样可以不提供,但插件能自带析构逻辑 | 宿主:插件无法向宿主累加器写入任意代码 | 宿主:不暴露 `ctx.effect` 式的裸 disposer,或把它算作越界 |
 | C4(不直接 dispose 启动时 spawn 的子 fiber) | 宿主:不导出该操作 | 同左 | 同左 | 同左 |
@@ -291,7 +291,7 @@ WASM 形态下,私有内存随 `Store` 丢弃而回收,宿主侧资源放在 `Re
      `budget_bounded : Bounded Kb (budget Kb P)`,且 `Bounded Kb P` 时 `budget Kb P = P`。
   2. **完整提供**:`totalize ps P` 沿路径记录已提供的键,在 `Done` 处若未提供全部 `ps` 则 `Fail EUnresolved`。
      证明 `totalize_total : AllDoneProv` 对 `ps` 中每个键成立,且对已满足 `TotalProv` 的程序不改变。
-     这样 `summary_confluence` 的 `TotalProv` 前提可以对包装后的组件表去掉;代价是原来"漏提供"的执行变成失败,
+     这样 `summary_confluence` 的 `TotalProv` 前提可以对包装后的组件表去掉(第四轮审查后 `summary_confluence` 已不要 `TotalProv`);代价是原来"漏提供"的执行变成失败,
      被 `NoFailed` 排除,这与差异 c"冲突在插入时拒绝而不是运行时吞掉"是同一方向。
   3. **注册表命名空间**:把注册表操作的名字与 fiber 所属组件配对,证明不同组件的注册从不同名,从而注册操作
      落在 `RegistryConf.v` 的 `reg_meet` 内,`Covers G` 对注册表成立。

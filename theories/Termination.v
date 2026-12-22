@@ -1,21 +1,32 @@
-(** * Progress (R3, fourth part, continued): termination
+(** * Progress (R3, fourth part, continued): the numeric termination measure
 
     Counterpart of the second half of the paper's Theorem 73: lifecycle
-    steps alone cannot go on for ever.
+    steps alone cannot go on for ever. The theorem itself is
+    [TermWF.termination_wf], which needs only a rank increasing along
+    [Above] with a bound. This file keeps the paper's numeric measure,
+    which asks more and gives more: the bounds on the length of a run
+    ([ReachCost], [ReachFiber]) and the frame of L3 ([ReachState]) are
+    read off it, and so are the extensions' termination proofs that still
+    follow it.
 
-    Hypotheses:
+    Hypotheses of the measure:
     - a rank on components, increasing along [Above] (a component that
       provides a key another declares, or may spawn it, has a lower rank),
       with ranks bounded by [R];
     - every component's program performs at most [K] steps on any path
       (the paper's len(e) ≤ K).
 
-    The proof gives every fiber a measure μ: an upper bound on the steps it
-    can still take while its target stays as it is. The measure of a state
-    is the vector whose r-th entry is the sum of μ over the fibers of rank
-    r. A step of a fiber [n] leaves the fibers of rank at most that of [n]
+    Every fiber gets a measure μ: an upper bound on the steps it can still
+    take while its target stays as it is. The measure of a state is the
+    vector whose r-th entry is the sum of μ over the fibers of rank r. A
+    step of a fiber [n] leaves the fibers of rank at most that of [n]
     alone, apart from [n] itself, whose μ drops; so the vector drops
-    lexicographically. Fibers of higher rank may change arbitrarily. *)
+    lexicographically ([phi_drop]). Fibers of higher rank may change
+    arbitrarily.
+
+    The invariants [TInvW] and [TInv] and the effect lemmas of a
+    lifecycle step live here too. [lstep_effects_irr_w] needs of the rank
+    only that no component spawns (or reacts to) itself. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Wf_nat Compare_dec.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress.
@@ -87,6 +98,23 @@ Section Termination.
     t_lb : LoadBound γ;
     t_so : SpawnOwn γ
   }.
+
+  (** [TInv] without the load bound. Only the termination measure reads
+      [LoadBound], and only its preservation needs [HK]; [TInvW] is kept by
+      every step with no program hypothesis ([tinvw_step]). The confluence
+      chain (Confluence.v onward) is built on [TInvW]. *)
+  Record TInvW (γ : State) : Prop := {
+    tw_wf : WF γ;
+    tw_prov : Prov γ;
+    tw_inv2 : Inv2 γ;
+    tw_so : SpawnOwn γ
+  }.
+
+  Lemma tinv_w (γ : State) : TInv γ -> TInvW γ.
+  Proof. intros [W PV I2 _ SO]; split; assumption. Qed.
+
+  Lemma tinvw_tinv (γ : State) : TInvW γ -> LoadBound γ -> TInv γ.
+  Proof. intros [W PV I2 SO] LB; split; assumption. Qed.
 
   Lemma tinv_init : TInv (@init K Σ C).
   Proof.
@@ -265,6 +293,19 @@ Section Termination.
       (apply (so_relife γ); auto; intros m Hm; rewrite Hl; exact Hm).
   Qed.
 
+  Theorem tinvw_step (γ γ' : State) ℓ : TInvW γ -> step γ ℓ = Some γ' -> TInvW γ'.
+  Proof.
+    intros [W PV I2 SO] H.
+    split; [exact (preservation K_eq_dec Σ prog γ γ' ℓ W H) | exact (prov_step K_eq_dec Σ prog γ γ' ℓ W PV H)
+           | exact (inv2_step K_eq_dec Σ prog γ γ' ℓ W PV I2 H) | exact (so_step γ γ' ℓ W SO H)].
+  Qed.
+
+  Lemma tinvw_init : TInvW (@init K Σ C).
+  Proof.
+    split; [exact (wf_init K_eq_dec Σ prog) | exact (prov_init Σ prog) | exact (inv2_init Σ prog)
+           | intros x f m fm H; discriminate].
+  Qed.
+
   Theorem tinv_step (γ γ' : State) ℓ : TInv γ -> step γ ℓ = Some γ' -> TInv γ'.
   Proof.
     intros [W PV I2 LB SO] H.
@@ -433,11 +474,133 @@ Section Termination.
     destruct (K_eq_dec k k0) as [->|_]; [right; right; exact Hk | left; reflexivity].
   Qed.
 
-  Lemma lstep_effects (γ γ' : State) (n : nat) (ℓ : @Label C) (fn : Fiber) :
-    TInv γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> fibers γ n = Some fn ->
+  (** The proof needs only that [n] holds no spawn item for itself
+      ([Hown]); [Hirr] gives that through [Inv2], [Summary.ParLt] directly
+      ([Reach.selffree_own]). *)
+  Lemma lstep_effects_own_w (γ γ' : State) (n : nat) (ℓ : @Label C) (fn : Fiber) :
+    TInvW γ -> ~ In (USpawn Σ n) (acc_of (life fn)) ->
+    In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> fibers γ n = Some fn ->
     Effects γ γ' n fn.
   Proof.
-    intros [W PV I2 LB SO] Hin H Hn.
+    intros [W PV I2 SO] Hown Hin H Hn.
+    cbn in Hin.
+    repeat (destruct Hin as [<-|Hin]; [cbn [step] in H; rewrite Hn in H|]); [| | | | | | | |destruct Hin].
+    - (* LBegin *)
+      destruct (life fn) as [[z|]| | |]; try discriminate.
+      destruct (target γ n); [|discriminate]; injection H as <-.
+      apply effects_relife; auto; apply bok_same; reflexivity.
+    - (* LStep *)
+      destruct (life fn) as [|P acc w| |] eqn:Hl; try discriminate.
+      destruct (may_step K_eq_dec Σ prog γ n P w); [|discriminate]; injection H as <-.
+      pose proof (proj1 (pv_fib Σ prog γ PV n fn Hn) P acc w Hl) as Hsub.
+      destruct P as [| |k a κ|k s P'|c P'].
+      + apply effects_relife; auto; apply bok_same; reflexivity.
+      + apply effects_relife; auto; apply bok_same; reflexivity.
+      + rewrite (load_step_op K_eq_dec Σ prog γ n fn k a κ acc w).
+        destruct (op_binding K_eq_dec Σ prog γ n fn k w) as [b|] eqn:Hob.
+        2: { apply effects_relife; auto; apply bok_same; reflexivity. }
+        pose proof (op_binding_spec K_eq_dec Σ prog γ n fn k w b Hob) as Hb.
+        destruct (run a (next γ) (bst Σ b)) as [[[s' g] o]|].
+        * apply effects_relife; auto.
+          apply (bok_update γ _ fn k b s' Hb); intros; reflexivity.
+        * apply effects_relife; auto; apply bok_same; reflexivity.
+      + cbn [load_step].
+        destruct (kmem K_eq_dec k (provs Σ (prog (fcomp fn)))) eqn:Hk.
+        2: { apply effects_relife; auto; apply bok_same; reflexivity. }
+        destruct (binds γ k).
+        { apply effects_relife; auto; apply bok_same; reflexivity. }
+        apply effects_relife; auto.
+        apply (bok_own γ _ fn k (Some (mkBinding Σ (next γ) n s)) Hk); intros; reflexivity.
+      + cbn [load_step].
+        destruct (conflict K_eq_dec Σ prog γ c).
+        { apply effects_relife; auto; apply bok_same; reflexivity. }
+        pose proof (wf_names K_eq_dec Σ prog γ W n fn Hn) as HnN.
+        split; [|split; [|split; [|split]]].
+        * intros x fx Hxn Hx; left; rewrite fibers_set_life.
+          destruct (Nat.eqb_spec x n); [contradiction|]; cbn; unfold fupd.
+          destruct (Nat.eqb_spec x (next γ)) as [->|_];
+            [apply (wf_names K_eq_dec Σ prog γ W) in Hx; lia | exact Hx].
+        * intros x fx' Hx Hx'; rewrite fibers_set_life in Hx'.
+          destruct (Nat.eqb_spec x n) as [->|_]; [congruence|]; cbn in Hx'; unfold fupd in Hx'.
+          destruct (Nat.eqb_spec x (next γ)) as [->|_]; [|congruence].
+          injection Hx' as <-; cbn; split; [reflexivity|].
+          apply (SpawnIn_Sub Σ c (PSpawn c P')); [exact Hsub | apply spi_here].
+        * intros fn' H; rewrite fibers_set_life, Nat.eqb_refl in H; injection H as <-; auto.
+        * rewrite fibers_set_life, Nat.eqb_refl; discriminate.
+        * apply bok_same; reflexivity.
+    - (* LDivert *)
+      destruct (life fn) as [|P acc w| |]; try discriminate.
+      destruct (target_is K_eq_dec Σ prog γ n w); [discriminate|]; injection H as <-.
+      apply effects_relife; auto; apply bok_same; reflexivity.
+    - (* LLeave *)
+      destruct (life fn) as [| |acc w|]; try discriminate.
+      destruct (target_is K_eq_dec Σ prog γ n w); [discriminate|]; injection H as <-.
+      apply effects_relife; auto; apply bok_same; reflexivity.
+    - (* LUndo *)
+      destruct (life fn) as [| | |[|u acc] w z] eqn:Hl; try discriminate.
+      unheld H.
+      destruct u as [k p t g|k p|m]; cbn [undo_step] in H.
+      + destruct (binds γ k) as [b|] eqn:Hb.
+        * destruct (Nat.eqb (pid b) p); injection H as <-; apply effects_relife; auto.
+          -- apply (bok_update γ _ fn k b (g (bst Σ b)) Hb); intros; reflexivity.
+          -- apply bok_same; reflexivity.
+        * injection H as <-; apply effects_relife; auto; apply bok_same; reflexivity.
+      + destruct (relied Σ γ n p); [discriminate|].
+        assert (Hu : In (UProv Σ k p) (acc_of (life fn))) by (rewrite Hl; left; reflexivity).
+        destruct (wf_uprov K_eq_dec Σ prog γ W n fn k p Hn Hu) as (b0 & Hb0 & _ & Ho0).
+        destruct (wf_bind K_eq_dec Σ prog γ W k b0 Hb0) as (fo & Ho & _ & Hko & _).
+        rewrite Ho0, Hn in Ho; injection Ho as <-.
+        destruct (binds γ k) as [b|] eqn:Hb.
+        * destruct (Nat.eqb (pid b) p); injection H as <-; apply effects_relife; auto.
+          -- apply (bok_own γ _ fn k None Hko); intros; reflexivity.
+          -- apply bok_same; reflexivity.
+        * injection H as <-; apply effects_relife; auto; apply bok_same; reflexivity.
+      + destruct (fibers γ m); [discriminate|]; injection H as <-.
+        apply effects_relife; auto; apply bok_same; reflexivity.
+    - (* LRetireChild *)
+      destruct (life fn) as [| | |[|[k p t g|k p|mm] acc] w z] eqn:Hl; try discriminate.
+      destruct (fibers γ mm) as [g|] eqn:Hg; [|discriminate].
+      unheld H; destruct (disposed g) eqn:Hd; [discriminate|]; injection H as <-.
+      assert (Hin : In (USpawn Σ mm) (acc_of (life fn))) by (rewrite Hl; left; reflexivity).
+      assert (Hmn : mm <> n).
+      { intros ->; apply Hown; left; reflexivity. }
+      split; [|split; [|split; [|split]]].
+      + intros x fx Hxn Hx; cbn; unfold fupd.
+        destruct (Nat.eqb_spec x mm) as [->|_]; [|left; exact Hx].
+        right; rewrite Hg in Hx; injection Hx as <-; split; [reflexivity | exact Hin].
+      + intros x fx' Hx Hx'; apply fibers_set_fiber_inv in Hx' as [[-> _]|[_ Hx']]; congruence.
+      + intros fn' Hn'; apply fibers_set_fiber_inv in Hn' as [[E _]|[_ Hn']]; [congruence|].
+        rewrite Hn in Hn'; injection Hn' as <-; auto.
+      + cbn; unfold fupd; destruct (Nat.eqb_spec n mm) as [E|_]; [congruence|].
+        rewrite Hn; discriminate.
+      + apply bok_same; reflexivity.
+    - (* LUnloaded *)
+      destruct (life fn) as [| | |[|u acc] w z]; try discriminate; injection H as <-.
+      apply effects_relife; auto; apply bok_same; reflexivity.
+    - (* LRemove *)
+      destruct (life fn) as [z| | |]; try discriminate.
+      destruct (disposed fn) eqn:Hd; [|discriminate]; cbn in H.
+      destruct (negb (has_child Σ γ n)); [|discriminate]; injection H as <-.
+      split; [|split; [|split; [|split]]].
+      + intros x fx Hxn Hx; left; cbn; unfold fupd.
+        destruct (Nat.eqb_spec x n); [contradiction | exact Hx].
+      + intros x fx' Hx; cbn; unfold fupd.
+        destruct (Nat.eqb_spec x n); [discriminate | congruence].
+      + intros fn'; cbn; unfold fupd; rewrite Nat.eqb_refl; discriminate.
+      + intros _; exact Hd.
+      + apply bok_same; reflexivity.
+  Qed.
+
+  (** Needs only [TInvW], and of the rank only that no component spawns
+      (or reacts to) itself ([Hirr]): a fiber never holds a spawn item for
+      itself. [lstep_effects_w] is the form with the rank, [lstep_effects]
+      the [TInv] form. *)
+  Lemma lstep_effects_irr_w (Hirr : forall c, ~ Spawns Σ prog c c)
+      (γ γ' : State) (n : nat) (ℓ : @Label C) (fn : Fiber) :
+    TInvW γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> fibers γ n = Some fn ->
+    Effects γ γ' n fn.
+  Proof.
+    intros [W PV I2 SO] Hin H Hn.
     cbn in Hin.
     repeat (destruct Hin as [<-|Hin]; [cbn [step] in H; rewrite Hn in H|]); [| | | | | | | |destruct Hin].
     - (* LBegin *)
@@ -520,7 +683,7 @@ Section Termination.
       assert (Hmn : mm <> n).
       { intros ->; rewrite Hn in Hg; injection Hg as <-.
         pose proof (i2_spawn Σ prog γ I2 n fn n fn Hn Hin Hn) as HS.
-        pose proof (Hrank (fcomp fn) (fcomp fn) (or_intror HS)); lia. }
+        exact (Hirr _ HS). }
       split; [|split; [|split; [|split]]].
       + intros x fx Hxn Hx; cbn; unfold fupd.
         destruct (Nat.eqb_spec x mm) as [->|_]; [|left; exact Hx].
@@ -548,6 +711,19 @@ Section Termination.
       + apply bok_same; reflexivity.
   Qed.
 
+  Lemma lstep_effects_w (γ γ' : State) (n : nat) (ℓ : @Label C) (fn : Fiber) :
+    TInvW γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> fibers γ n = Some fn ->
+    Effects γ γ' n fn.
+  Proof.
+    apply lstep_effects_irr_w.
+    intros c HS; pose proof (Hrank c c (or_intror HS)); lia.
+  Qed.
+
+  Lemma lstep_effects (γ γ' : State) (n : nat) (ℓ : @Label C) (fn : Fiber) :
+    TInv γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> fibers γ n = Some fn ->
+    Effects γ γ' n fn.
+  Proof. intros I; exact (lstep_effects_w γ γ' n ℓ fn (tinv_w γ I)). Qed.
+
   (** ** Ranks along providers and children *)
   Lemma prov_rank (fo fm : Fiber) (k : K) :
     kmem K_eq_dec k (fprovs Σ prog fo) = true -> In k (deps Σ (prog (fcomp fm))) ->
@@ -556,33 +732,38 @@ Section Termination.
     intros Hk Hd; apply Hrank; left; exists k; split; [exact (kmem_In K_eq_dec k _ Hk) | exact Hd].
   Qed.
 
-  Lemma child_rank (γ : State) (n : nat) (fn : Fiber) (x : nat) (fx : Fiber) :
-    TInv γ -> fibers γ n = Some fn -> In (USpawn Σ x) (acc_of (life fn)) ->
+  Lemma child_rank_w (γ : State) (n : nat) (fn : Fiber) (x : nat) (fx : Fiber) :
+    TInvW γ -> fibers γ n = Some fn -> In (USpawn Σ x) (acc_of (life fn)) ->
     fibers γ x = Some fx -> frank fn < frank fx.
   Proof.
     intros I Hn Hin Hx; apply Hrank; right.
-    exact (i2_spawn Σ prog γ (t_inv2 _ I) n fn x fx Hn Hin Hx).
+    exact (i2_spawn Σ prog γ (tw_inv2 _ I) n fn x fx Hn Hin Hx).
   Qed.
 
+  Lemma child_rank (γ : State) (n : nat) (fn : Fiber) (x : nat) (fx : Fiber) :
+    TInv γ -> fibers γ n = Some fn -> In (USpawn Σ x) (acc_of (life fn)) ->
+    fibers γ x = Some fx -> frank fn < frank fx.
+  Proof. intros I; exact (child_rank_w γ n fn x fx (tinv_w γ I)). Qed.
+
   (** Fibers of rank at most that of [n], other than [n], are untouched. *)
-  Lemma lower_same (γ γ' : State) (n : nat) (fn : Fiber) (x : nat) (fx : Fiber) :
-    TInv γ -> Effects γ γ' n fn -> fibers γ n = Some fn ->
+  Lemma lower_same_w (γ γ' : State) (n : nat) (fn : Fiber) (x : nat) (fx : Fiber) :
+    TInvW γ -> Effects γ γ' n fn -> fibers γ n = Some fn ->
     x <> n -> fibers γ x = Some fx -> frank fx <= frank fn -> fibers γ' x = Some fx.
   Proof.
     intros I [E1 _] Hn Hxn Hx Hr.
     destruct (E1 x fx Hxn Hx) as [H|[_ Hin]]; [exact H|].
-    pose proof (child_rank γ n fn x fx I Hn Hin Hx); lia.
+    pose proof (child_rank_w γ n fn x fx I Hn Hin Hx); lia.
   Qed.
 
   (** ** Targets of fibers of rank at most that of [n] do not move *)
-  Lemma visible_stable (γ γ' : State) (n : nat) (fn fm : Fiber) (k : K) :
-    TInv γ -> Effects γ γ' n fn -> fibers γ n = Some fn ->
+  Lemma visible_stable_w (γ γ' : State) (n : nat) (fn fm : Fiber) (k : K) :
+    TInvW γ -> Effects γ γ' n fn -> fibers γ n = Some fn ->
     In k (deps Σ (prog (fcomp fm))) -> frank fm <= frank fn ->
     visible Σ γ' k = visible Σ γ k.
   Proof.
     intros I EF Hn Hk Hr.
     pose proof EF as (_ & _ & _ & _ & EB).
-    pose proof (t_wf _ I) as W.
+    pose proof (tw_wf _ I) as W.
     assert (Owner : forall b, binds γ k = Some b ->
               fibers γ' (owner b) = fibers γ (owner b)).
     { intros b Hb.
@@ -591,7 +772,7 @@ Section Termination.
       { intros Heq; rewrite Heq, Hn in Ho; injection Ho as <-.
         pose proof (prov_rank fn fm k Hko Hk); lia. }
       pose proof (prov_rank fo fm k Hko Hk).
-      rewrite Ho; exact (lower_same γ γ' n fn (owner b) fo I EF Hn Hon Ho ltac:(lia)). }
+      rewrite Ho; exact (lower_same_w γ γ' n fn (owner b) fo I EF Hn Hon Ho ltac:(lia)). }
     destruct (EB k) as [Eq|[(b & b' & Hb & Hb' & Hp & Ho)|Hkm]].
     - unfold visible; rewrite Eq.
       destruct (binds γ k) as [b|] eqn:Hb; [|reflexivity].
@@ -609,16 +790,23 @@ Section Termination.
     intros k' Hk'; apply H; right; exact Hk'.
   Qed.
 
-  Lemma target_stable (γ γ' : State) (n : nat) (fn : Fiber) (m : nat) (fm fm' : Fiber) :
-    TInv γ -> Effects γ γ' n fn -> fibers γ n = Some fn ->
+  Lemma target_stable_w (γ γ' : State) (n : nat) (fn : Fiber) (m : nat) (fm fm' : Fiber) :
+    TInvW γ -> Effects γ γ' n fn -> fibers γ n = Some fn ->
     fibers γ m = Some fm -> fibers γ' m = Some fm' ->
     fcomp fm' = fcomp fm -> disposed fm' = disposed fm -> frank fm <= frank fn ->
     target γ' m = target γ m.
   Proof.
     intros I EF Hn Hm Hm' Hc Hd Hr; unfold target; rewrite Hm, Hm', Hd, Hc.
     destruct (disposed fm); [reflexivity|].
-    apply resolve_stable; intros k Hk; exact (visible_stable γ γ' n fn fm k I EF Hn Hk Hr).
+    apply resolve_stable; intros k Hk; exact (visible_stable_w γ γ' n fn fm k I EF Hn Hk Hr).
   Qed.
+
+  Lemma target_stable (γ γ' : State) (n : nat) (fn : Fiber) (m : nat) (fm fm' : Fiber) :
+    TInv γ -> Effects γ γ' n fn -> fibers γ n = Some fn ->
+    fibers γ m = Some fm -> fibers γ' m = Some fm' ->
+    fcomp fm' = fcomp fm -> disposed fm' = disposed fm -> frank fm <= frank fn ->
+    target γ' m = target γ m.
+  Proof. intros I; exact (target_stable_w γ γ' n fn m fm fm' (tinv_w γ I)). Qed.
 
   Lemma target_is_stable (γ γ' : State) m w :
     target γ' m = target γ m ->
@@ -686,10 +874,10 @@ Section Termination.
   Qed.
 
   (** A fiber is not its own child. *)
-  Lemma own_item_ne (γ : State) (n : nat) (fn : Fiber) (x : nat) :
-    TInv γ -> fibers γ n = Some fn -> In (USpawn Σ x) (acc_of (life fn)) -> x <> n.
+  Lemma own_item_ne_w (γ : State) (n : nat) (fn : Fiber) (x : nat) :
+    TInvW γ -> fibers γ n = Some fn -> In (USpawn Σ x) (acc_of (life fn)) -> x <> n.
   Proof.
-    intros I Hn Hin ->; pose proof (child_rank γ n fn n fn I Hn Hin Hn); lia.
+    intros I Hn Hin ->; pose proof (child_rank_w γ n fn n fn I Hn Hin Hn); lia.
   Qed.
 
   Lemma childflag_relife (γ γ1 : State) n f (l : Life) x :
@@ -710,7 +898,7 @@ Section Termination.
     pose proof EF as (_ & _ & E3 & _ & _).
     assert (Ht : forall fn', fibers γ' n = Some fn' -> target γ' n = target γ n).
     { intros fn' Hn'; destruct (E3 fn' Hn') as [Hc Hd].
-      exact (target_stable γ γ' n fn n fn fn' I EF Hn Hn Hn' Hc Hd (le_n _)). }
+      exact (target_stable_w γ γ' n fn n fn fn' (tinv_w _ I) EF Hn Hn Hn' Hc Hd (le_n _)). }
     assert (Hrl : forall γ1 (l : Life), fibers (set_life Σ γ1 n fn l) n =
                     Some (mkFiber Σ (fcomp fn) (parent fn) (disposed fn) l))
       by (intros; rewrite fibers_set_life, Nat.eqb_refl; reflexivity).
@@ -820,7 +1008,7 @@ Section Termination.
       unfold mu; cbn [life]; rewrite Hl, Hti, Ht.
       unfold muU; rewrite (Wt_ext γ _ acc); [unfold dflag; cbn; lia|].
       intros x Hx; apply childflag_relife; [reflexivity|].
-      apply (own_item_ne γ n fn x I Hn); rewrite Hl; exact Hx.
+      apply (own_item_ne_w γ n fn x (tinv_w _ I) Hn); rewrite Hl; exact Hx.
     - (* LUndo *)
       destruct (life fn) as [| | |[|u acc] w z] eqn:Hl; try discriminate.
       unheld H.
@@ -830,13 +1018,13 @@ Section Termination.
       unfold muU; cbn [Wt].
       rewrite (Wt_ext γ _ acc); [unfold dflag; cbn; destruct u; cbn; lia|].
       intros x Hx; apply childflag_relife; [exact E|].
-      apply (own_item_ne γ n fn x I Hn); rewrite Hl; right; exact Hx.
+      apply (own_item_ne_w γ n fn x (tinv_w _ I) Hn); rewrite Hl; right; exact Hx.
     - (* LRetireChild *)
       destruct (life fn) as [| | |[|[k p t g|k p|mm] acc] w z] eqn:Hl; try discriminate.
       destruct (fibers γ mm) as [g|] eqn:Hg; [|discriminate].
       unheld H; destruct (disposed g) eqn:Hdg; [discriminate|]; injection H as <-.
       assert (Hmn : mm <> n)
-        by (apply (own_item_ne γ n fn mm I Hn); rewrite Hl; left; reflexivity).
+        by (apply (own_item_ne_w γ n fn mm (tinv_w _ I) Hn); rewrite Hl; left; reflexivity).
       assert (Hn' : fibers (set_fiber Σ γ mm (mkFiber Σ (fcomp g) (parent g) true (life g))) n
                     = Some fn).
       { cbn; unfold fupd; destruct (Nat.eqb_spec n mm); [congruence | exact Hn]. }
@@ -877,9 +1065,9 @@ Section Termination.
   Proof.
     intros I Hin H Hn Hmn Hm Hr.
     pose proof (lstep_effects γ γ' n ℓ fn I Hin H Hn) as EF.
-    pose proof (lower_same γ γ' n fn m fm I EF Hn Hmn Hm Hr) as Hm'.
+    pose proof (lower_same_w γ γ' n fn m fm (tinv_w _ I) EF Hn Hmn Hm Hr) as Hm'.
     split; [exact Hm'|].
-    pose proof (target_stable γ γ' n fn m fm fm I EF Hn Hm Hm' eq_refl eq_refl Hr) as Ht.
+    pose proof (target_stable_w γ γ' n fn m fm fm (tinv_w _ I) EF Hn Hm Hm' eq_refl eq_refl Hr) as Ht.
     assert (Hfl : forall x, In (USpawn Σ x) (acc_of (life fm)) -> childflag γ' x = childflag γ x).
     { intros x Hx; destruct EF as (E1 & E2 & E3 & E5 & _).
       unfold childflag.
@@ -1052,43 +1240,28 @@ Section Termination.
   Definition LStepRel (γ' γ : State) : Prop :=
     TInv γ /\ exists n ℓ, In ℓ (lifecycle_labels n) /\ step γ ℓ = Some γ'.
 
-  (** Lifecycle steps alone always terminate. *)
-  Theorem termination (γ : State) : TInv γ -> Acc LStepRel γ.
-  Proof.
-    assert (G : forall v, Acc (lexR Rb) v ->
-                forall γ, TInv γ -> (forall r, Phi γ r = v r) -> Acc LStepRel γ).
-    { intros v Hacc; induction Hacc as [v _ IH]; intros γ0 I E.
-      constructor; intros γ1 [I0 (n & ℓ & Hin & H)].
-      destruct (phi_drop γ0 γ1 n ℓ I0 Hin H) as (r & Hr & Heq & Hlt).
-      apply (IH (Phi γ1)); [| exact (tinv_step γ0 γ1 ℓ I0 H) | intros; reflexivity].
-      exists r; split; [exact Hr|]; split.
-      - intros i Hi; rewrite <- E; apply Heq; exact Hi.
-      - rewrite <- E; exact Hlt. }
-    intros I; exact (G (Phi γ) (lexR_wf Rb _) γ I (fun _ => eq_refl)).
-  Qed.
+  (** Termination itself is [TermWF.termination_wf], which needs neither
+      [HK] nor this measure; [TermWF.termination_of_wf] gives it in the
+      form [Acc LStepRel]. *)
 
   (** There is no infinite sequence of lifecycle steps from [γ]. Unlike
       [Acc LStepRel γ], which holds trivially where [TInv] fails, this
-      says what it says at every state. *)
+      says what it says at every state ([TermWF.no_infinite_run_wf]). *)
   Definition NoInfiniteRun (γ : State) : Prop :=
     ~ exists g : nat -> State, g 0 = γ /\
         forall i, exists n ℓ, In ℓ (lifecycle_labels n) /\ step (g i) ℓ = Some (g (S i)).
 
-  (** Equivalently: there is no infinite sequence of lifecycle steps. *)
-  Corollary no_infinite_run (γ : State) :
-    TInv γ ->
-    ~ exists g : nat -> State, g 0 = γ /\
-        forall i, exists n ℓ, In ℓ (lifecycle_labels n) /\ step (g i) ℓ = Some (g (S i)).
+  (** [TInvW] at every reachable state, with no hypothesis. *)
+  Corollary tinvw_reachable ls (γ : State) :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> TInvW γ.
   Proof.
-    intros I (g & G0 & Gs).
-    assert (Inv : forall i, TInv (g i)).
-    { induction i as [|i IH]; [rewrite G0; exact I|].
-      destruct (Gs i) as (n & ℓ & _ & H); exact (tinv_step _ _ ℓ IH H). }
-    assert (A : forall x, Acc LStepRel x -> forall i, g i = x -> False).
-    { intros x Hx; induction Hx as [x _ IHx]; intros i Ei.
-      refine (IHx (g (S i)) _ (S i) eq_refl).
-      rewrite <- Ei; split; [exact (Inv i) | exact (Gs i)]. }
-    exact (A γ (termination γ I) 0 G0).
+    assert (G : forall γ0 ls γ, TInvW γ0 ->
+                run_labels K_eq_dec Σ prog γ0 ls = Some γ -> TInvW γ).
+    { intros γ0 ls0; revert γ0; induction ls0 as [|ℓ ls0 IH]; cbn; intros γ0 γ1 I0 H.
+      - injection H as <-; exact I0.
+      - destruct (step γ0 ℓ) as [γ0'|] eqn:Hs; [|discriminate].
+        exact (IH γ0' γ1 (tinvw_step γ0 γ0' ℓ I0 Hs) H). }
+    intros H; exact (G _ ls γ tinvw_init H).
   Qed.
 
   (** From the initial state, after any orchestrated execution. *)
@@ -1104,11 +1277,4 @@ Section Termination.
     intros H; exact (G _ ls γ tinv_init H).
   Qed.
 
-  Corollary termination_reachable ls (γ : State) :
-    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> Acc LStepRel γ.
-  Proof. intros H; apply termination; exact (tinv_reachable ls γ H). Qed.
-
-  Corollary no_infinite_run_reachable ls (γ : State) :
-    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> NoInfiniteRun γ.
-  Proof. intros H; exact (no_infinite_run γ (tinv_reachable ls γ H)). Qed.
 End Termination.

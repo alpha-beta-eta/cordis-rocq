@@ -25,8 +25,8 @@
 
     The obligations of the extended summary are stated on extended
     programs, so that they hold for every world: [oa_obligations] gives
-    [XObligations] from bounded variants, counting a read as free, and a
-    rank read off the extended programs ([OAAbove]); [oa_total] gives
+    [XObligations] from a rank read off the extended programs
+    ([OAAbove]); [oa_total] gives
     [XTotal]. [oa_wf], [oa_live], [oa_recovery] and [oa_confluence] are the
     four tiers of [ExtSummary] for the composition. As in [Async.v], the
     service hypotheses ([Covers]) stay on the unfolded table: they read the
@@ -144,14 +144,12 @@ Section OptionalAsync.
     right; left; exists T; exact (Async.spawn_unfold Σ E R _ c' _ HS).
   Qed.
 
-  Theorem oa_obligations Kb rank Rb :
-    (forall c T, Async.EBounded Σ E R Kb (obody (oprog c) T)) ->
+  Theorem oa_obligations rank Rb :
     (forall c c', OAAbove c c' -> rank c < rank c') ->
     (forall c, rank c <= Rb) ->
-    ExtSummary.XObligations Σ table_u Kb rank Rb.
+    ExtSummary.XObligations Σ table_u rank Rb.
   Proof.
-    intros HK Hrank Hbnd; split; [|split].
-    - intros c T; exact (Async.ebounded_unfold Σ E R _ _ _ (HK c T)).
+    intros Hrank Hbnd; split.
     - intros c c' H; exact (Hrank c c' (oa_above c c' H)).
     - exact Hbnd.
   Qed.
@@ -168,8 +166,7 @@ Section OptionalAsync.
     Optional.XReachable K_eq_dec Σ table_u γ -> Preservation.WF K_eq_dec Σ prog' γ.
   Proof. exact (ExtSummary.xsum_wf K_eq_dec Σ table_u γ). Qed.
 
-  Theorem oa_live Kb rank Rb (γ : @State K Σ CC) :
-    (forall c T, Async.EBounded Σ E R Kb (obody (oprog c) T)) ->
+  Theorem oa_live rank Rb (γ : @State K Σ CC) :
     (forall c c', OAAbove c c' -> rank c < rank c') ->
     (forall c, rank c <= Rb) ->
     Optional.XReachable K_eq_dec Σ table_u γ ->
@@ -179,8 +176,8 @@ Section OptionalAsync.
      forall n f acc w, fibers Σ γ n = Some f -> life Σ f = Active Σ acc w ->
                        Optional.fresh K_eq_dec Σ table_u γ f = true).
   Proof.
-    intros HK Hrank Hbnd.
-    exact (ExtSummary.xsum_live K_eq_dec Σ C_eq_dec table_u Kb rank Rb γ (oa_obligations Kb rank Rb HK Hrank Hbnd)).
+    intros Hrank Hbnd.
+    exact (ExtSummary.xsum_live K_eq_dec Σ C_eq_dec table_u rank Rb γ (oa_obligations rank Rb Hrank Hbnd)).
   Qed.
 
   Theorem oa_recovery G n ls (γ : @State K Σ CC) σ :
@@ -192,14 +189,12 @@ Section OptionalAsync.
               | None, None => True
               | _, _ => False
               end.
-  Proof. exact (ExtSummary.xsum_recovery K_eq_dec Σ table_u G n ls γ σ). Qed.
+  Proof. intros Hr; exact (ExtSummary.xsum_recovery K_eq_dec Σ table_u G n ls γ σ (revertible_u Σ _ G Hr)). Qed.
 
-  Theorem oa_confluence G Kb rank Rb ins1 ins2 (γ1 γ2 : @State K Σ CC) rs1 rs2 :
+  Theorem oa_confluence G rank Rb ins1 ins2 (γ1 γ2 : @State K Σ CC) rs1 rs2 :
     ConfHyps Σ G -> Covers Σ prog' G ->
-    (forall c T, Async.EBounded Σ E R Kb (obody (oprog c) T)) ->
     (forall c c', OAAbove c c' -> rank c < rank c') ->
     (forall c, rank c <= Rb) ->
-    (forall c T k, In k (oprovs (oprog c)) -> Async.EAllDoneProv Σ E R k (obody (oprog c) T)) ->
     OptDynamic.XDRun K_eq_dec Σ table_u (@init K Σ CC) [] ins1 γ1 rs1 ->
     OptDynamic.XDRun K_eq_dec Σ table_u (@init K Σ CC) [] ins2 γ2 rs2 ->
     OptDynamic.xscomps ins1 = OptDynamic.xscomps ins2 ->
@@ -208,9 +203,9 @@ Section OptionalAsync.
     SpawnConf.AgreeL Σ (Dynamic.slab rs1 ins1) (Dynamic.slab rs2 ins2)
       (OptState.norm Σ table_u γ1) (OptState.norm Σ table_u γ2).
   Proof.
-    intros H HG HK Hrank Hbnd HT.
-    exact (ExtSummary.xsum_confluence K_eq_dec Σ C_eq_dec table_u G Kb rank Rb ins1 ins2 γ1 γ2 rs1 rs2
-             H HG (oa_obligations Kb rank Rb HK Hrank Hbnd) (oa_total HT)).
+    intros H HG Hrank Hbnd.
+    exact (ExtSummary.xsum_confluence K_eq_dec Σ C_eq_dec table_u G rank Rb ins1 ins2 γ1 γ2 rs1 rs2
+             (confhyps_u Σ _ G H) HG (oa_obligations rank Rb Hrank Hbnd)).
   Qed.
 End OptionalAsync.
 

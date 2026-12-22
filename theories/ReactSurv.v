@@ -26,6 +26,12 @@
       is every member ([all_intact]). So no member was broken
       ([hit_loses]).
 
+    Nothing is asked of the service or of the components: the invariant
+    carried is [Termination.TInvW], which every step keeps; [hit_loses]
+    adds only that [Above] be well-founded. From any state reachable
+    from [init], by any labels, no invariant need be supplied either
+    ([react_survival_reach]).
+
     What is left to compare two executions is that their cones and hits
     correspond; see docs/REACT-CONFLUENCE.md, section 8. *)
 
@@ -61,29 +67,32 @@ Section ReactSurv.
   Local Notation cbody c := (body Σ (prog c)).
   Local Notation cprovs c := (provs Σ (prog c)).
 
-  (** ** Hypotheses (those [StateInv.sinv_step] and [Progress.quiet_settled] use) *)
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
-  Variable rank : C -> nat.
-  Variable Rb : nat.
-  Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
-  Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
-  Hypothesis HRI : forall (k : K) (a b : Op Σ) (ta tb : nat) (g : S -> S), (@Recovery.CoPair K Σ C prog) k a b -> ta <> tb ->
-    yields (Σ := Σ) a ta g ->
-    forall x, After ((@Recovery.CoPair K Σ C prog) k a) a ta x -> shifted_ok (Σ := Σ) g (run b tb x) (run b tb (g x)).
+  (** ** Hypotheses
 
-  Local Notation SInv := (@SInv K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation sinv_step := (@sinv_step K K_eq_dec Σ C prog Kb HK Total (wb_all _ Hwb) (ui_all _ HUI) HRI) (only parsing).
-  Local Notation sinv_wf := (@sinv_wf K K_eq_dec Σ C prog Kb) (only parsing).
-  Local Notation uacc_bound := (@uacc_bound K K_eq_dec Σ C prog Kb) (only parsing).
+      None for the structural part: the invariant carried along the run is
+      [Termination.TInvW] (WF, Prov, Inv2, SpawnOwn), which every step keeps
+      with no hypothesis on the components or the service
+      ([tinvw_step]). [hit_loses] and [react_survival] add only
+      well-foundedness of [Above], to turn a quiet end into a settled one
+      ([Progress.quiet_settled]). *)
+  Hypothesis HwfA : well_founded (fun c' c : C => Above Σ prog c c').
+
+  Local Notation SInv := (TInvW K_eq_dec Σ prog) (only parsing).
+  Local Notation sinv_step := (tinvw_step K_eq_dec Σ prog) (only parsing).
+  Local Notation sinv_wf := (tw_wf K_eq_dec Σ prog) (only parsing).
   Local Notation in_uops := (@in_uops K Σ) (only parsing).
 
-  Lemma sinv_tinv (γ : State) : SInv γ -> TInv K_eq_dec Σ prog Kb γ.
-  Proof. intros SI; exact (c0_t K_eq_dec Σ prog Kb γ (s_c K_eq_dec Σ prog Kb γ SI)). Qed.
+  (** Every [StateInv.SInv] state is a [TInvW] state. *)
+  Lemma sinv_tinv (γ : State) : StateInv.SInv K_eq_dec Σ prog γ -> TInvW K_eq_dec Σ prog γ.
+  Proof. intros SI; exact (c0_t K_eq_dec Σ prog γ (s_c K_eq_dec Σ prog γ SI)). Qed.
+
+  Lemma uacc_bound (γ : State) m f k p t g :
+    SInv γ -> fibers γ m = Some f -> In (k, p, t, g) (@uacc K Σ C f) -> p < next γ /\ t < next γ.
+  Proof.
+    intros SI Hm I; unfold uacc in I; apply in_uops in I.
+    destruct (proj2 (pv_fib Σ prog γ (tw_prov K_eq_dec Σ prog γ SI) m f Hm) k p t g I) as (Hp & Ht & _).
+    auto.
+  Qed.
 
   (** * Per-step facts about one fiber and one binding *)
 
@@ -469,7 +478,7 @@ Section ReactSurv.
     Lemma ginv_step (γ γ' : State) ℓ : RInv γ -> GInv γ -> ~ Hit ℓ -> step γ ℓ = Some γ' -> GInv γ'.
     Proof.
       intros R G NH H; pose proof (sinv_wf γ (r_s _ R)) as W.
-      pose proof (t_so K_eq_dec Σ prog Kb γ (sinv_tinv γ (r_s _ R))) as SO.
+      pose proof (tw_so K_eq_dec Σ prog γ (r_s _ R)) as SO.
       (* a fiber held by a member is never retired *)
       assert (NoRet : forall x f, fibers γ x = Some f -> (exists q, parent f = Some q /\ Cone q) ->
                 forall y fy acc w z, fibers γ y = Some fy -> life fy = Unloading Σ (USpawn Σ x :: acc) w z -> False).
@@ -683,9 +692,9 @@ Section ReactSurv.
       pose proof (rinv_run γ1 γa l1 rinv_1 Ha) as Ra.
       pose proof (rinv_step γa γb ℓ Ra Hs) as R2.
       pose proof (rinv_run γb γ l2 R2 Hb) as R.
-      pose proof (sinv_tinv γ (r_s _ R)) as T.
-      pose proof (quiet_settled K_eq_dec Σ prog (Hwf Σ prog rank Rb Hrank Hbnd) γ
-                    (t_wf K_eq_dec Σ prog Kb γ T) (t_inv2 K_eq_dec Σ prog Kb γ T) Q) as ST.
+      pose proof (r_s _ R) as T.
+      pose proof (quiet_settled K_eq_dec Σ prog HwfA γ
+                    (tw_wf K_eq_dec Σ prog γ T) (tw_inv2 K_eq_dec Σ prog γ T) Q) as ST.
       pose proof (all_intact γ R ST Hm) as AI.
       destruct (hit_broken γa γb ℓ Hs Hh) as [(x & f1 & A & w & Hc & H1 & Hl1 & B)|D].
       - pose proof (broken_run γb γ l2 x f1 A w R2 Hb H1 Hl1 (cone_acc x f1 A w Hc H1 Hl1) B) as B'.
@@ -715,3 +724,23 @@ Section ReactSurv.
     Qed.
   End Cone.
 End ReactSurv.
+
+(** Theorem B for one execution from any state reachable from [init] by any
+    labels (orchestration, reactions, lifecycle), with no service or
+    program hypothesis besides well-foundedness of [Above]. *)
+Corollary react_survival_reach {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y})
+  (Σ : Service) {C : Type} (prog : C -> @Component K Σ C)
+  (HwfA : well_founded (fun c' c : C => Above Σ prog c c'))
+  (pre : list (@Label C)) (γ0 γ1 : State Σ) n i :
+  run_labels K_eq_dec Σ prog (@init K Σ C) pre = Some γ0 ->
+  forall (HR : step K_eq_dec Σ prog γ0 (OReact n i) = Some γ1),
+  (forall x, Cone Σ prog γ1 n x ->
+     exists f acc w, fibers Σ γ1 x = Some f /\ life Σ f = Active Σ acc w /\ target Σ prog γ1 x = Some w) ->
+  forall (γ : State Σ) ls,
+  run_labels K_eq_dec Σ prog γ1 ls = Some γ -> quiet K_eq_dec Σ prog γ ->
+  (exists fm, fibers Σ γ (next Σ γ0) = Some fm) <-> (forall ℓ, In ℓ ls -> ~ Hit Σ prog γ0 γ1 n ℓ).
+Proof.
+  intros Hpre HR Up γ ls H Q.
+  exact (react_survival K_eq_dec Σ prog HwfA γ0 γ1 n i
+           (tinvw_reachable K_eq_dec Σ prog pre γ0 Hpre) HR Up γ ls H Q).
+Qed.

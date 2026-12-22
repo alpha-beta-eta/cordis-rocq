@@ -51,7 +51,7 @@ peeker 偷看 tools 里有几个条目，记在自己提供的 stats 里：
 
 ## 二、做了事不交出逆
 
-`ctx-mutate!` 直接改服务的状态，不交出逆，相当于 Cordis 里直接改别人的对象（俗称猴补丁）。`ctx-on-dispose` 另外登记一个 disposer，相当于 `ctx.effect` 的清理函数，或者 `ctx.on('dispose', ...)`。
+`ctx-mutate!` 直接改服务的状态，不交出逆，相当于 Cordis 里直接改别人的对象（俗称猴补丁）。`ctx-on-dispose` 另外登记一个 disposer，相当于 `ctx.effect` 的清理函数（上游 Cordis 早已去掉 `dispose` 事件，有些插件里还能见到的 `ctx.on('dispose', ...)` 是旧写法）。
 
 **根本没有逆。** patcher 往 tools 里塞了一项，移除以后，那一项留在了 tools 里：
 

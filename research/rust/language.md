@@ -188,7 +188,7 @@ ABA:一个位置的值从 A 变成 B 又变回 A,观察者以为没变。在身�
 | `Fail` 路径(`?`、提前 `return Err`) | `PFail` 总成立 | 精确 | 错误路径不需要满足 `Provides ⊆ S` |
 | 过程宏生成键标记类型 | 键 `K` 相等可判定 | 近似 | 标记类型的身份由路径决定;同名不同 crate 的键要靠路径区分,对应 `Derived.scoped` 的键重命名 |
 | 跨插件的 `p` 不相交 | `O-Insert` 的前提;`wf_disjoint` | 冲突(类型层做不到) | 插件独立编译、运行期加载,只能在插入时检查(DESIGN 差异 c 的建议) |
-| `Above` 无环、`Bounded` | `progress`、`termination` 的假设 | 冲突(类型层做不到) | 全局性质,宜做成插件清单的链接期检查(README 第一梯队课题 5) |
+| `Above` 无环、`Bounded` | `progress`、`termination`(现 `termination_wf`)的假设(第四轮审查后终止只要秩,`Bounded` 只给数值界) | 冲突(类型层做不到) | 全局性质,宜做成插件清单的链接期检查(README 第一梯队课题 5) |
 | 启动时 `spawn` 不返回句柄或返回无 `dispose` 的令牌 | `SLInv`;差异 q;session-types 课题 C | 精确 | Rust 不需要线性:不给句柄就没人能 dispose;TS 版做不到真正强制,Rust 可以 |
 | 反应中创建的子 fiber 返回 `ChildHandle`,`dispose(self)` | `O-React` + `O-Dispose m`;`effect_exact` | 近似 | 仿射句柄够用:忘了 dispose,父卸载时 `USpawn` 仍会回收 |
 | `#[must_use]` | 无 | 形似 | 只是 warn,不能表达"必须 dispose";演算也不需要 |

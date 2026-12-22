@@ -23,7 +23,7 @@
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
-  Recovery Progress Termination Confluence StateInv Episode Dynamic.
+  Recovery Progress Termination Confluence StateInv Episode Dynamic SpawnConf.
 From CordisErr Require Import IdealFail ViewFail Classify FailCrux StateConfF SpawnConfF.
 Import ListNotations.
 
@@ -42,14 +42,11 @@ Section DynamicF.
   Local Notation vcore := (ViewFail.vcore Σ).
   Local Notation vstep := (ViewFail.vstep K_eq_dec Σ prog).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
-  Local Notation PInv := (PInv K_eq_dec Σ prog Kb).
+  Local Notation PInvW := (PInvW K_eq_dec Σ prog).
   Variable rank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
   Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
   Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
     run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
@@ -115,33 +112,34 @@ Section DynamicF.
   Qed.
 
   Lemma drunv_inv (vs vs' : VState) rs ins rs' done :
-    DRunV vs rs ins vs' rs' -> Ledger Σ (vcore vs) rs done -> PInv (vcore vs) ->
+    DRunV vs rs ins vs' rs' -> Ledger Σ (vcore vs) rs done -> PInvW (vcore vs) ->
     SpawnConf.SLInv Σ (vcore vs) ->
-    Ledger Σ (vcore vs') rs' (done ++ ins) /\ PInv (vcore vs') /\ SpawnConf.SLInv Σ (vcore vs').
+    Ledger Σ (vcore vs') rs' (done ++ ins) /\ PInvW (vcore vs') /\ SpawnConf.SLInv Σ (vcore vs').
   Proof.
     intros R; revert done;
       induction R as [vs rs|vs rs ins ℓ vs1 vs2 rs2 Hl Hs R IH|vs rs x ins ℓ vs1 vs2 rs2 Ho Hs R IH];
       intros done L P SL.
     - rewrite app_nil_r; auto.
     - pose proof (vstep_core K_eq_dec Σ prog vs vs1 ℓ Hs) as Hc.
-      pose proof (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _
+      pose proof (pinvw_step K_eq_dec Σ prog rank Hrank (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _
                     (vlife_core_label ℓ Hl) P Hc) as P1.
       destruct Hl as [(n & ℓ0 & Hin & ->)|(n & ->)]; cbn [vlabel] in Hc.
-      + apply IH; [exact (ledger_life K_eq_dec Σ prog Kb _ _ rs done ℓ0 L P (ex_intro _ n Hin) Hc)
-                  | exact P1 | exact (SpawnConf.sl_step K_eq_dec Σ prog Kb _ _ ℓ0 P SL (ex_intro _ n Hin) Hc)].
+      + apply IH; [exact (ledger_life_w K_eq_dec Σ prog _ _ rs done ℓ0 L (pinvw_wf K_eq_dec Σ prog _ P)
+                           (tw_so K_eq_dec Σ prog _ (pw_t K_eq_dec Σ prog _ P)) (ex_intro _ n Hin) Hc)
+                  | exact P1 | exact (SpawnConf.sl_step_w K_eq_dec Σ prog _ _ ℓ0 P SL (ex_intro _ n Hin) Hc)].
       + apply IH; [exact (ledger_oreset _ _ rs done n L Hc) | exact P1
                   | exact (sl_reset K_eq_dec Σ prog _ _ n SL Hc)].
     - pose proof (vstep_core K_eq_dec Σ prog vs vs1 _ Hs) as Hc; cbn [vlabel] in Hc.
       replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch K_eq_dec Σ prog Kb _ _ rs done x ℓ L (p_s _ _ _ _ _ P) Ho Hc)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ ℓ
+      apply IH; [exact (ledger_orch_w K_eq_dec Σ prog _ _ rs done x ℓ L (pinvw_wf K_eq_dec Σ prog _ P) Ho Hc)
+                | exact (pinvw_step K_eq_dec Σ prog rank Hrank (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ ℓ
                            (olabel_not_react rs x ℓ Ho) P Hc) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
-      + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog Kb _ _ c P SL Hc).
+      + injection Ho as <-; exact (sl_insert_w K_eq_dec Σ prog _ _ c P SL Hc).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
         destruct (lg_at Σ _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].
         * cbn [Calculus.step] in Hc; rewrite N in Hc; discriminate.
-        * exact (sl_dispose K_eq_dec Σ prog Kb _ _ n f P SL Hf Pf Hc).
+        * exact (sl_dispose_w K_eq_dec Σ prog _ _ n f P SL Hf Pf Hc).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
         exact (sl_restart K_eq_dec Σ prog _ _ n SL Hc).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
@@ -244,23 +242,23 @@ Section DynamicF.
     assert (SL0 : SpawnConf.SLInv Σ (@init K Σ C)) by (split; intros; discriminate).
     assert (Fin : forall ins vs rs, DRunV (vinit Σ) [] ins vs rs -> RootIns ins -> vquiet K_eq_dec Σ prog vs ->
               Ledger Σ (vcore vs) rs ins /\ settled Σ prog (vcore vs) /\
-              FinalS K_eq_dec Σ prog Kb (vcore vs) /\ FailChar K_eq_dec Σ prog (vcore vs)).
+              FinalS K_eq_dec Σ prog (vcore vs) /\ FailChar K_eq_dec Σ prog (vcore vs)).
     { intros ins vs rs R Ri Q.
-      destruct (drunv_inv _ _ _ _ _ [] R (ledger_init Σ) (pinv_init K_eq_dec Σ prog Kb) SL0)
+      destruct (drunv_inv _ _ _ _ _ [] R (ledger_init Σ) (pinvw_init K_eq_dec Σ prog) SL0)
         as (L & P & SL); cbn [app] in L.
       destruct (drunv_vrun _ _ _ _ _ R) as (ls & H & N & O).
       destruct (vquiet_current K_eq_dec Σ prog (Hwf Σ prog rank Rb Hrank Hbnd) vs ls H Q) as [St _].
       split; [exact L|]; split; [exact St|]; split.
       - split; [split; [exact P | exact St]|].
-        destruct SL as [a b c]; exact (SpawnConfF.Build_SLInv Σ _ a b c).
+        destruct SL as [a b c]; exact (SpawnConf.Build_SLInv Σ _ a b c).
       - intros n f e Hf Hl.
-        destruct (quiet_failed_mark K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+        destruct (quiet_failed_mark K_eq_dec Σ prog rank Rb Hrank Hbnd Hwb HUI HTI HRI HCom
                     HNoRej HProv rootb HKidDisj HKidRoot HKidUnique HKidParent HKidOnce vs ls H N (O Ri) Q
                     n f e Hf Hl) as (w & Ht & _ & Hi).
         exists w; split; [exact Ht | exact Hi]. }
     destruct (Fin ins1 vs1 rs1 R1 RI1 Q1) as (L1 & St1 & F1 & FC1).
     destruct (Fin ins2 vs2 rs2 R2 RI2 Q2) as (L2 & St2 & F2 & FC2).
-    exact (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd Hwb HTI HCom _ _ _ _ F1 F2 FC1 FC2
+    exact (final_agree K_eq_dec Σ prog rank Hrank Hwb HTI HCom _ _ _ _ F1 F2 FC1 FC2
              (ledger_rootinj _ rs1 ins1 L1 St1) (ledger_rootinj _ rs2 ins2 L2 St2)
              (ledger_match _ _ rs1 rs2 ins1 ins2 L1 L2 Es St1)
              (ledger_match _ _ rs2 rs1 ins2 ins1 L2 L1 (eq_sym Es) St2)).

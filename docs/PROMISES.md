@@ -14,7 +14,7 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 装上以后，系统会停下来；停下来时，每个没在运行的插件都缺了某个依赖 | `summary_live`、`Glitch.inactive_missing` | 插件有界、依赖无环 | 依赖成环时永远停在 PENDING，不报错 |
+| 装上以后，系统会停下来；停下来时，每个没在运行的插件都缺了某个依赖 | `summary_live`、`Glitch.inactive_missing` | 依赖无环（有上界的秩；不要插件有界，`TermWF.termination_wf`）；"停下来时缺依赖"只要依赖无环（`summary_settled`） | 依赖成环时永远停在 PENDING，不报错 |
 | 装之前就能预测哪些插件会卡住，以及卡在哪条缺失的依赖链上 | `Predict.predict_settled`、`Structured.blame_chain` | 依赖无环；预测对落定、无失败的状态准确 | `checker/predict.mjs` 已对照真实 Cordis |
 | 装一个插件，不会惊动与它无关的插件：依赖链之外的插件一步都不走 | `reach_L1`、`reach_L1_multi` | 起点落定；多个输入的版本取所有输入的波及集之并 | — |
 | 加一个插件，不会让原本在运行的插件停下来 | `Locality.add_keeps`、`add_frame`、`settled_frame` | 新插件与已有插件没有提供冲突；前两条讲静态组装，搬到状态上要落定、无失败、整张表有秩 | — |
@@ -24,9 +24,9 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 卸掉一个插件以后，服务状态如同它从没装过 | `summary_recovery` | 服务的逆精确（`Revertible`），相遇的操作被覆盖（`Covers`） | 插件先做效应、后登记逆时，中途一次撞名就泄漏，再也装不回去（A 类，5 个插件）；正常卸载就残留路由（A′ 类，2 个插件） |
+| 卸掉一个插件以后，服务状态如同它从没装过 | `summary_recovery` | 插件用到的操作，服务的逆精确（`RevertibleU`），相遇的操作被覆盖（`Covers`） | 插件先做效应、后登记逆时，中途一次撞名就泄漏，再也装不回去（A 类，5 个插件）；正常卸载就残留路由（A′ 类，2 个插件） |
 | 一次卸掉一批（一个插件连同它的子插件，或者全部），也如同它们从没装过 | `summary_recovery_group` | 同上；组内可以按任意顺序卸载 | — |
-| 全部卸完，一个插件、一个绑定都不剩 | `summary_clean0` | 可达（经编排执行）、静止、有秩；允许失败（原来的 `summary_clean` 借用了合流一档的全部前提） | — |
+| 全部卸完，一个插件、一个绑定都不剩 | `summary_clean0` | 可达（经编排执行）、静止、依赖无环（`Above` 良基；有秩的版本是 `summary_clean0_r`）；允许失败（原来的 `summary_clean` 借用了合流一档的全部前提） | — |
 | 卸提供者时，依赖它的插件先停，全部停完才开始拆提供者 | `Ordering.unload_waits`、`provider_outlives` | 无 | 上游 #305 路径上，依赖者清理还在途，提供者就关了服务；dsh 的分支已修 |
 | 卸掉以后，它提供过的东西不会再被任何插件用到 | `NoReuse.no_use_after_withdraw` | 无 | EDSL 另有运行时保证：卸载后闭包作废（`seal`） |
 
@@ -38,7 +38,7 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 重启不留痕迹：不论中间重启过多少次，停下来时都和没重启一样 | `Dynamic.restart_invisible` | 合流一档：服务满足 `ConfHyps`，插件有界、无环、完整提供，终态无失败；允许失败的版本见 `errors/DynamicF.vrestart_invisible` | 服务重启一次，功能就静默消失（C2 类，4 个插件） |
+| 重启不留痕迹：不论中间重启过多少次，停下来时都和没重启一样 | `Dynamic.restart_invisible` | 合流一档：服务对插件用到的操作满足合流规格（`ConfHypsU`），插件无环（不要有界，也不要完整提供），终态无失败；允许失败的版本见 `errors/DynamicF.vrestart_invisible` | 服务重启一次，功能就静默消失（C2 类，4 个插件） |
 | 依赖重启时，只有直接或间接依赖它的插件跟着重启 | `reach_L1` | 起点落定 | — |
 | 跟着重启的插件，每个至多重启一次 | `reach_L4` | 起点落定、只有这一次输入、插件不 spawn，或插件 spawn 但没有带着子 fiber 加载失败（`reach_L4_safe`）；否则要求调度是耐心的（`reach_L4_patient`） | 未核对 Cordis 的调度是否满足 |
 | 重启期间，插件读到的依赖始终是同一份一致的快照，不会新旧混用 | `Glitch.glitch_free`、`GlitchTVC.tvc_reachable` | 无 | — |
@@ -50,7 +50,7 @@
 | 改配置等于卸旧装新，最终结果和直接装新的一样 | `Dynamic.dynamic_agree` | 合流一档 | dsh 换模块版本时正是这样做的 |
 | 不论更新、升级怎样交错，最终结果等于每个插件带着最后的数据冷启动 | `Ext/Reload.update_static`、`upgrade_static` | 扩展模型（数据并进组件名；模型里数据只能经更新改变，不重启的写入不在模型内） | 写了数据却不重启，结果取决于重启时机（`Examples/WriteNoRestart.v`） |
 | 新版本不接受旧数据时，这次升级不生效，旧版本照常运行 | `Ext/Reload.upgrade_rollback` | 同上；被拒绝的升级在编译时就丢掉了，没有"先试新版本再退回"的过程 | — |
-| 运行中途把一个插件换成外界看不出区别的实现，其余插件观察到的一切都不变 | `Subst.subst_midrun`（只换一行、其余行只碰公共键时是 `subst_one` 加 `rel_indist`） | 新旧两行逐行相关；"看不出区别"要靠关系 R、O 本身选得细（公共键上 R 自反、相关输出相等），`subst_midrun` 对任意 R、O 成立，取全关系时公共键上两边的状态可以不同；状态表示变了的键要先迁移（下一行） | — |
+| 运行中途把一个插件换成外界看不出区别的实现，其余插件观察到的一切都不变 | `Subst.subst_midrun`（只换一行、其余行与自身相关时是 `subst_one` 加 `rel_indist`；只碰公共键是一个充分条件） | 新旧两行逐行相关；"看不出区别"要靠关系 R、O 本身选得细（公共键上 R 自反、相关输出相等），`subst_midrun` 对任意 R、O 成立，取全关系时公共键上两边的状态可以不同；状态表示变了的键要先迁移（下一行） | — |
 | 运行中途换成状态表示不同的新版本，先迁移已有的状态，此后与不换的执行一步对一步地对应 | `Migrate.migrate_midrun`、`migrate_one` | 迁移有左逆；服务的每个操作在每个键上都在新表示上有对应（`HμA`，不只旧代码用到的）；新旧两行在迁移的图下逐行相关 | — |
 
 ## 撞名
@@ -59,10 +59,10 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](RULES.md)）；`errors/Admit.core_refuses` | 无 | 运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)） |
+| 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](RULES.md)）；`errors/Counterexamples/Admit.core_refuses` | 无 | 运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)） |
 | 替换提供者时，新的先排队，旧的移除后自动接上 | `errors/Queue.q358_obs`、`qquiet_empty` | 扩展（接纳队列）；spawn 出的组件不与可插入的组件撞名 | 同上 |
 | 插件内部用的服务名互不冲突；同一个插件可以装两份 | `keys/ScopedSafety`（插入、spawn、反应永不冲突） | 扩展（键卫生）：服务默认私有，要给别人用须导出 | 不支持 |
-| 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence`；接手 `keys/Takeover.takeover`、`takeover_sel`（依赖者还是原来那个，绑到终点上选中的一方）、`takeover_tied`（剩下的并列时依赖者不运行，由 `tied` 报告）；实例 `TakeoverEx.ex_takeover` | 扩展（键卫生）；结论在静止的终点上。依赖者是用户插入、没有处置过的根；表有秩（按原始名字算）、有界、满足 kSub；私有依赖可见；"剩下的一方在终点被选中"、"依赖者在终点没有失败"是前提，定理新给出的是依赖者还是原来那个。败者是否要重新加载没有定理：它若还依赖赢家导出的别的名字，就会重载 | 输的一方只打一条警告；赢家停用后无人接手 |
+| 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence`；接手 `keys/Takeover.takeover`、`takeover_sel`（依赖者还是原来那个，绑到终点上选中的一方）、`takeover_tied`（剩下的并列时依赖者不运行，由 `tied` 报告）；实例 `TakeoverEx.ex_takeover` | 扩展（键卫生）；结论在静止的终点上。依赖者是用户插入、没有处置过的根；表有秩（按原始名字算；秩不必有上界，组件体也不必有界）、满足 kSub；私有依赖可见；"剩下的一方在终点被选中"、"依赖者在终点没有失败"是前提，定理新给出的是依赖者还是原来那个。败者是否要重新加载没有定理：它若还依赖赢家导出的别的名字，就会重载 | 输的一方只打一条警告；赢家停用后无人接手 |
 | 路由、工具名、提示段撞名时，结果是一个确定的值，与安装顺序无关 | `Services/Contrib.resolve_perm` | 扩展（贡献键） | 撞名抛错，或者被"复用"给别的插件 |
 
 ## 出错
@@ -71,11 +71,11 @@
 |---|---|---|---|
 | 失败的插件就像没装：其余插件是否在运行，与不装它时相同 | `FailAbsent.fail_absent`；局部版本 `FailLoc.fail_absent_loc` | 落定状态；只覆盖谁在运行。全局版本要整张表有秩、装着的组件都完整提供；局部版本只对一个对提供者封闭的组件集要求秩与完整提供 | — |
 | 一个插件失败，影响不出依赖它的那部分 | `FailAbsent.fail_two`、`fail_dependent`；局部版本 `FailLoc.fail_two_loc`、`fail_dependent_loc` | 落定状态；只覆盖谁在运行，不覆盖服务状态。全局版本要整张表有秩、装着的组件都完整提供；局部版本只对提供者闭包要求 | — |
-| 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键，并且 U 的组件会做的操作满足 `WellBehaved`、`UniformInv`、`TokIrr`；恢复只讲 n 卸载后仍存在的情形；活性第 3 层要求这组与组外之间没有依赖边或 spawn 边，并对这组公平 | — |
+| 一组守规矩、自成一体的插件，不受组外插件出错或违规的影响 | `ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.eventually_settled` | 这组插件依赖闭并满足义务；服务状态的部分还要求组外插件不操作组内的键，并且 U 的组件会做的操作满足 `WellBehaved`、`UniformInv`、`TokIrr`；恢复只要 n 在执行中以那个组件出现过，终态里 n 可以已不存在；`closure_state` 的两次执行只要求 U 留下的根组件序列相同，组外的插入、撤销、重启可以不同；活性第 3 层要求这组与组外之间没有依赖边或 spawn 边，并对这组公平 | — |
 | 加载半途中依赖变了，这次加载的失败不记下来 | `errors/Superseded.sfail_current` | 扩展（errors/） | — |
 | 停下来时，留下的每个失败都是针对当前的依赖：依赖变了的失败已经清除并重试 | `errors/ViewFail.vquiet_current` | 扩展（失败按视图记录） | 失败的插件不随依赖恢复而重跑，路由从 1 条泄漏变成 0 条 |
 | 一个插件没在运行时，总说得出原因：一条沿着它声明的键、和本该提供这个键的插件走下去的链，终点是某个插件的失败（带错误种类，撞名记为 `EConflict`）、某个键没有任何装着的插件提供，或者某个运行着的插件没有提供它声明要提供的键 | `Explain.no_silent_failure`、`explain_sound`（推广 `Structured.blame_chain`，不再要求完整提供）；实例 `Examples/ExplainEx` | 落定状态；整张表有秩（没有秩时，互相依赖的两个插件可以都说不出原因）。给出的是一条原因，不是全部 | — |
-| 缺依赖而没运行的插件，依赖回来以后自己运行，不用重装：还是原来那个插件、原来的名字；落定时它在运行，当且仅当它声明的键都有人提供 | `Explain.recover_visible`、`recover_auto`、`root_predict`、`root_stays`；实例 `Examples/ExplainEx` | 落定状态；用户插入、没有处置过的插件；它自己没有失败。`recover_visible` 只要这些；`recover_auto` 把"键都有人提供"换成"提供者在运行"，为此要整张表有界、装着的组件都完整提供（`CInv0`），否则为假。`root_predict` 说是否运行只取决于现在装着哪些没失败的插件，要整张表有秩；哪些插件失败与历史有关 | — |
+| 缺依赖而没运行的插件，依赖回来以后自己运行，不用重装：还是原来那个插件、原来的名字；落定时它在运行，当且仅当它声明的键都有人提供 | `Explain.recover_visible`、`recover_auto`、`root_predict`、`root_stays`；实例 `Examples/ExplainEx` | 落定状态；用户插入、没有处置过的插件；它自己没有失败。`recover_visible` 只要这些；`recover_auto` 把"键都有人提供"换成"提供者在运行"，为此要装着的组件都完整提供（`CInv0`，组件体不必有界），否则为假。`root_predict` 说是否运行只取决于现在装着哪些没失败的插件，要整张表有秩（它还要秩有上界，`root_predict_rank` 不要）；哪些插件失败与历史有关 | — |
 | 核心里失败的插件不会自己重试，原因消失以后也不会，要用户或监督者重置它；errors/ 里因依赖而起的失败在依赖变化时清除并重试 | `Explain.failed_stays`；`errors/ViewFail.vquiet_current`；监督者 `Ext/Supervisor.v`、`Ext/Escalate.v` | 这一条是边界，不是保证 | hmr 在组件文件下次改动时重试 FAILED 的组件 |
 
 ## 没有承诺的

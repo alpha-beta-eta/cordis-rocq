@@ -75,13 +75,11 @@ Section KeysTripleLive.
   Qed.
 
   (** ** The invariant *)
-  Variable Kb : nat.
-  Hypothesis tHK : forall c T, Termination.Bounded Σ Kb (tbody Σ (tprog c) T).
 
-  Definition TTInv (γ : State) : Prop := OKInv N_eq_dec Σ C_eq_dec oN TSpawns Kb γ /\ RS γ.
+  Definition TTInv (γ : State) : Prop := OKInv N_eq_dec Σ C_eq_dec oN TSpawns γ /\ RS γ.
 
   Lemma ttinv_init : TTInv (@init Key Σ XC).
-  Proof. split; [exact (okinv_init N_eq_dec Σ C_eq_dec oN TSpawns Kb) | exact (gstate_init Σ _ _)]. Qed.
+  Proof. split; [exact (okinv_init N_eq_dec Σ C_eq_dec oN TSpawns) | exact (gstate_init Σ _ _)]. Qed.
 
   Theorem ttinv_step (L : TLinked Σ tprog) (Onr : KeysTriple.OptNotReq Σ tprog) (γ γ' : State) ℓ :
     TTInv γ -> ktstep γ ℓ = Some γ' -> TTInv γ'.
@@ -89,15 +87,15 @@ Section KeysTripleLive.
     intros [I R] H; split; [|exact (rs_ktstep N_eq_dec Σ tprog L Onr γ γ' ℓ R H)].
     destruct ℓ as [ℓ|n i e].
     - rewrite (ktstep_core_kostep γ ℓ (rs_resolved Σ _ γ R)) in H.
-      exact (okinv_step N_eq_dec Σ C_eq_dec oN TSpawns tsp_body tsp_reacts Kb tHK Onr γ γ' ℓ I H).
+      exact (okinv_step N_eq_dec Σ C_eq_dec oN TSpawns tsp_body tsp_reacts Onr γ γ' ℓ I H).
     - cbn [KeysTriple.ktstep] in H.
       set (oE := oprogE Σ tprog (Some e)).
       assert (H1 : Scoped.kstep N_eq_dec Σ (tableK (rsX Σ oE)) γ (OReact n i) = Some γ') by exact H.
       set (rs := fun x => rsX Σ oE x ++ kidsB γ x).
       pose proof (react_K N_eq_dec Σ oN (rsX Σ oE) rs γ γ' n i (fun c => ex_intro _ (kidsB γ c) eq_refl) H1) as H2.
       destruct I as [T XP].
-      assert (T0 : KTInv N_eq_dec Σ (tableK rs) Kb γ).
-      { apply (ktinv_K N_eq_dec Σ oN Kb (rsP N_eq_dec Σ C_eq_dec oN γ) rs γ T).
+      assert (T0 : KTInv N_eq_dec Σ (tableK rs) γ).
+      { apply (ktinv_K N_eq_dec Σ oN (rsP N_eq_dec Σ C_eq_dec oN γ) rs γ T).
         apply (kspawnprov_K N_eq_dec Σ C_eq_dec oN γ rs); [exact (wf_K N_eq_dec Σ oN _ rs γ (ki_wf _ _ _ _ (proj1 T))) |].
         intros c a Ha; apply in_or_app; right; exact Ha. }
       assert (Ok : RsOK TSpawns rs).
@@ -105,8 +103,8 @@ Section KeysTripleLive.
         - unfold rsX in Hy; cbn in Hy; rewrite map_map in Hy.
           apply in_map_iff in Hy as (h & <- & Hh); right; exists h, e; split; [exact Hh | reflexivity].
         - exact (kidsB_spawns N_eq_dec Σ C_eq_dec TSpawns γ x y XP Hy). }
-      apply (okinv_after N_eq_dec Σ C_eq_dec oN TSpawns tsp_body Kb rs γ' Ok).
-      exact (ktinv_step N_eq_dec Σ (cdec N_eq_dec C_eq_dec) (tableK rs) Kb (HK_K N_eq_dec Σ oN Kb tHK rs)
+      apply (okinv_after N_eq_dec Σ C_eq_dec oN TSpawns tsp_body rs γ' Ok).
+      exact (ktinv_step N_eq_dec Σ (cdec N_eq_dec C_eq_dec) (tableK rs)
                γ γ' (OReact n i) T0 H2).
   Qed.
 
@@ -136,9 +134,9 @@ Section KeysTripleLive.
   Theorem kttermination (γ : State) : TTInv γ -> Acc KTLStepRel γ.
   Proof.
     intros I.
-    pose proof (kotermination N_eq_dec Σ C_eq_dec oN TSpawns tsp_body tsp_reacts Kb tHK orank Rb Hrank Hbnd Onr
+    pose proof (kotermination N_eq_dec Σ C_eq_dec oN TSpawns tsp_body tsp_reacts orank Rb Hrank Hbnd Onr
                   γ (proj1 I)) as A.
-    assert (G : forall γ1, Acc (KOLStepRel N_eq_dec Σ C_eq_dec oN TSpawns Kb) γ1 -> TTInv γ1 -> Acc KTLStepRel γ1).
+    assert (G : forall γ1, Acc (KOLStepRel N_eq_dec Σ C_eq_dec oN TSpawns) γ1 -> TTInv γ1 -> Acc KTLStepRel γ1).
     { intros γ1 A1; induction A1 as [γ1 _ IH]; intros I1.
       constructor; intros γ2 [_ (n & ℓ & Hin & H)].
       apply IH; [| exact (ttinv_step L Onr γ1 γ2 _ I1 H)].
@@ -182,7 +180,7 @@ Section KeysTripleLive.
     intros I Q.
     assert (Q' : koquiet N_eq_dec Σ oN γ).
     { intros n ℓ Hin; rewrite <- (ktstep_core_kostep γ ℓ (rs_resolved Σ _ γ (proj2 I))); exact (Q n ℓ Hin). }
-    exact (koquiet_settled N_eq_dec Σ C_eq_dec oN TSpawns tsp_body tsp_reacts Kb orank Rb Hrank Hbnd Onr osub_T
+    exact (koquiet_settled N_eq_dec Σ C_eq_dec oN TSpawns tsp_body tsp_reacts orank Hrank Onr osub_T
              γ (proj1 I) Q').
   Qed.
 

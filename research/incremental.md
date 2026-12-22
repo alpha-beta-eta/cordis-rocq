@@ -11,7 +11,7 @@
 简短的回答:
 
 1. 是,而且比一般的协调循环强。演算的 target 只由当前状态决定(level-triggered),生命周期只执行有限步(不需要公平性假设),停下来的状态稳定,并且与调度无关、等于静态组装。Kubernetes 和 Anvil 没有第三点,因为它们的期望状态是用户直接写出来的;演算里没有显式的期望状态,合流正是让"期望状态"有定义的那个定理。
-2. ESR 的"最终达到"对应 `termination_reachable` 加 `quiet_settled`(打包为 `orch_live`),"之后一直保持"在演算里平凡成立,"达到的是期望状态"对应 `static_assembly` / `dynamic_agree`。见第 2 节的表和第 3.1 节。
+2. ESR 的"最终达到"对应 `no_infinite_run_reachable_wf` 加 `quiet_settled`(打包为 `orch_live`),"之后一直保持"在演算里平凡成立,"达到的是期望状态"对应 `static_assembly` / `dynamic_agree`。见第 2 节的表和第 3.1 节。
 3. 能,但代价落在两处:差异 g 的整体守卫(`unload_waits`)和不变式 `WF` 中"已安装 fiber 的 ω 的定义域恰为 d"。合流在第 2 层服务假设下多半能保住,这是本文最有意思的发现:理想轨迹(`Episode.v`)只依赖所解析 provision 的**初始**状态和本 fiber 自己的操作,所以别的 fiber 在后缀上的重做不影响它。提前截断(early cutoff)在本演算中基本做不到,原因是服务状态共享且可变,依赖者的写入住在提供者的绑定里。见第 3.3、4 节。
 
 ## 1. 领域概览
@@ -112,9 +112,9 @@ Build Systems à la Carte [MokhovMPJ18, MokhovMPJ20] 把构建系统分解为两
 | level-triggered:动作只取决于当前状态 | `target n`(`Calculus.v`,只读 `τ` 与 `visible`,即当前 `B` 与 provider 的生命周期) | 精确 | target 是状态的函数,不读历史。可选依赖扩展在"在场集合"变化时重载(`Ext/Optional.v` 的说明),正是为了让终态不依赖 provider 出现的时机 |
 | 期望状态 `desire(d)` 不再变化 | 最后一个编排输入之后(`DRun`,`Ext/Orchestrator.v` 的义务 O2:输入有限) | 近似 | ESR 的 d 是用户写下的描述;演算的"期望"由幸存组件序列 `scomps` 隐式决定 |
 | `match(d)` | 稳定 `settled`(`Progress.v`)且终态与静态组装在重命名意义下一致(`static_assembly`、`AgreeL`) | 近似 | Anvil 的 match 是对集群状态的谓词;演算没有显式的期望描述,"期望状态"由合流定义 |
-| ESR 的"最终"(◇) | `termination_reachable`、`no_infinite_run`(`Termination.v`)+ `quiet_settled`(`Progress.v`);打包为 `summary_live`、`orch_live` | 近似(演算更强) | 演算对**每个**调度都终止,不需要公平性;Anvil 在弱公平性下证明 |
+| ESR 的"最终"(◇) | `termination_wf`、`no_infinite_run_reachable_wf`(`TermWF.v`)+ `quiet_settled`(`Progress.v`);打包为 `summary_live`、`orch_live` | 近似(演算更强) | 演算对**每个**调度都终止,不需要公平性;Anvil 在弱公平性下证明 |
 | ESR 的"一直保持"(□) | Rocq 的 `quiet`(`Calculus.v`:没有生命周期规则可用) | 精确(封闭模型中平凡) | 没有编排输入时状态不再改变。Kubernetes 中这一条不平凡,因为环境会扰动 |
-| Anvil 引理 2:从任意状态出发 | `termination_reachable`、`progress_reachable`:从初始状态经任意执行(含编排步)到达的状态 | 近似 | 演算的"任意"限于满足不变式的可达状态;Anvil 的 `any_state()` 包括崩溃留下的任意残留 |
+| Anvil 引理 2:从任意状态出发 | `no_infinite_run_reachable_wf`、`progress_reachable`:从初始状态经任意执行(含编排步)到达的状态 | 近似 | 演算的"任意"限于满足不变式的可达状态;Anvil 的 `any_state()` 包括崩溃留下的任意残留 |
 | 故障最终停止 | `Fail` 停在 `Inactive (Some ξ)`,`O-Reset` 由外部触发;合流以"没有失败 fiber"为前提 | 近似 | 演算不自动重试,失败是终态的一部分 |
 | 控制器之间的冲突最终停止 | `O-Insert` 前提:`p` 两两不相交;共享状态上的冲突由 `HCom`、`HRI` 处理 | 近似 | 演算静态排除"两个 owner 争同一个对象",Kubernetes 只能假设冲突最终停止 |
 | 前台级联删除:`deletionTimestamp` + finalizer,先删 dependents | `τ`(`O-Dispose`)、`L-RetireChild`、`parent_waits_child`、`L-Remove` | 近似 | Kubernetes 先删所有 dependents 再删 owner;演算按 LIFO 撤到 `USpawn m` 时才请子 fiber 退出,晚于 spawn 的效应先撤 |

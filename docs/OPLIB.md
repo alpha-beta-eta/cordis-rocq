@@ -6,8 +6,7 @@
 **Rocq 进度。** 第 7 节的第 2 项和第 4 项由 [FrozenContrib.v](../theories/Services/FrozenContrib.v)
 完成。`frozen_contrib_hyps` 建立全操作相遇关系下的 `ConfHyps`。
 `frozen_host_view_respects` 表明，宿主观察对贡献置换不变时，服务状态等价推出观察结果相同。
-第 1 项从 `RevAfter` 推出一般的恢复精确性，以及第 3 项将 `Listeners` 和 `Registry` 恢复为统一代数的实例，
-都仍待完成。第 1 项的令牌化撤销备选路线由 [TokenContrib.v](../theories/Services/TokenContrib.v) 实现，`token_contrib_recovery` 在完整的 `contrib_meet` 下直接满足原有恢复定理；[TokenRefine.v](../theories/Services/TokenRefine.v) 的 `contrib_meet_recovery` 又把它搬回按值撤回的 `Contrib`（要求 provision 初始为空），所以按值贡献的恢复已有，缺的只是一般的核心定理（以及非空冻结部分的 `FrozenContrib`）。
+第 1 项从 `RevAfter` 推出一般的恢复精确性已由 [RecoveryAfter.v](../theories/RecoveryAfter.v) 完成：`summary_recovery_after` 只在操作之后要求撤销独立，`frozen_recovery`、`listeners_recovery` 由它对任意程序（相等的贡献也可以）给出恢复。第 3 项将 `Listeners` 和 `Registry` 恢复为统一代数的实例仍待完成。第 1 项的令牌化撤销备选路线由 [TokenContrib.v](../theories/Services/TokenContrib.v) 实现，`token_contrib_recovery` 在完整的 `contrib_meet` 下直接满足原有恢复定理；[TokenRefine.v](../theories/Services/TokenRefine.v) 里经令牌模拟的 `contrib_meet_recovery_tok`（要求 provision 初始为空）把它搬回按值撤回的 `Contrib`，现在的 `contrib_meet_recovery` 则经 `RecoveryAfter` 得到，不要求初始为空。
 
 冻结读取与 E6 实时读取的取舍见 [CONTRIB.md](CONTRIB.md#冻结读取与实时读取)。
 [LiveReadSchedules.v](../theories/Examples/LiveReadSchedules.v) 中的两条已检查调度在同一提供者代际读取
@@ -116,9 +115,10 @@ view : F × Multiset C → R
 
 **Rocq:**
 
-1. **待完成。** 从 `RevAfter` (RA) 推出恢复精确性。`Recovery.recovery_exact` 与
-   `Runtime.effect_exact` 现在要求的 `Hind` 是在所有状态上成立的撤销独立。按值撤回不满足它。
+1. **已完成。** 从 `RevAfter` (RA) 推出恢复精确性。`Recovery.recovery_exact` 与
+   `Runtime.effect_exact` 要求的 `Hind` 是在所有状态上成立的撤销独立。按值撤回不满足它。
    在不含 c 的状态上，撤回 c 会撤掉别人刚放进去的 c。RA 则限定逆操作应用于放入之后的可达状态。
+   [RecoveryAfter.v](../theories/RecoveryAfter.v) 的 `summary_recovery_after` 只要 RA (加失败的一半，`RevAfterFull`)，`frozen_recovery` 是它在 `FrozenContrib` 上的实例。
    按令牌撤回的备选路线已由 [TokenContrib.v](../theories/Services/TokenContrib.v) 实现 (`token_contrib_recovery`)，不需要改动核心定理。
 2. **已完成。** [FrozenContrib.v](../theories/Services/FrozenContrib.v) 定义冻结数据与贡献多重集，
    使用 `Listeners.v` 的引理建立 `ConfHyps FrozenContrib (fun _ _ => True)`。

@@ -59,8 +59,8 @@ Section ESR.
     - exact (dr_orch K_eq_dec Σ prog γ rs x ins ℓ γ1 _ rs2 Ho Hs (IH L)).
   Qed.
 
-  Theorem esr G Kb rank Rb ins (γ : State) rs :
-    ConfHyps Σ G -> Covers Σ prog G -> Obligations Σ prog Kb rank Rb -> TotalProv Σ prog ->
+  Theorem esr G rank Rb ins (γ : State) rs :
+    ConfHypsU Σ prog G -> Covers Σ prog G -> Obligations Σ prog rank Rb ->
     DRun (@init K Σ C) [] ins γ rs ->
     (* eventually: every schedule of lifecycle steps from [γ] is finite *)
     NoInfiniteRun K_eq_dec Σ prog γ /\
@@ -74,21 +74,21 @@ Section ESR.
          quiet K_eq_dec Σ prog γs -> NoFailed Σ γs ->
          AgreeL Σ (slab rs ins) (slab rss (map IIns (scomps ins))) γ' γs).
   Proof.
-    intros H HG O T R; split.
-    - exact (proj1 (orch_live K_eq_dec Σ prog Kb rank Rb ins γ rs O R)).
+    intros H HG O R; split.
+    - exact (proj1 (orch_live K_eq_dec Σ prog rank Rb ins γ rs O R)).
     - intros γ' L Q.
       pose proof (drun_lrun _ _ _ _ _ _ R L) as R'.
-      split; [exact (proj2 (orch_live K_eq_dec Σ prog Kb rank Rb ins γ' rs O R') Q)|].
+      split; [exact (proj2 (orch_live K_eq_dec Σ prog rank Rb ins γ' rs O R') Q)|].
       intros N γs rss Rs Qs Ns.
-      exact (summary_static K_eq_dec Σ prog G Kb rank Rb ins γ' γs rs rss H HG O T R' Rs Q Qs N Ns).
+      exact (summary_static K_eq_dec Σ prog G rank ins γ' γs rs rss H HG (obligations_rank _ _ _ _ O) R' Rs Q Qs N Ns).
   Qed.
 
   (** Two schedules after the same inputs end alike: the desired state is
       a function of the inputs. *)
-  Corollary esr_unique G Kb rank Rb ins (γ1 γ2 : State) rs1 rs2 :
-    ConfHyps Σ G -> Covers Σ prog G -> Obligations Σ prog Kb rank Rb -> TotalProv Σ prog ->
+  Corollary esr_unique G rank ins (γ1 γ2 : State) rs1 rs2 :
+    ConfHypsU Σ prog G -> Covers Σ prog G -> RankInc Σ prog rank ->
     DRun (@init K Σ C) [] ins γ1 rs1 -> DRun (@init K Σ C) [] ins γ2 rs2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     AgreeL Σ (slab rs1 ins) (slab rs2 ins) γ1 γ2.
-  Proof. exact (summary_confluence K_eq_dec Σ prog G Kb rank Rb ins γ1 γ2 rs1 rs2). Qed.
+  Proof. exact (summary_confluence K_eq_dec Σ prog G rank ins γ1 γ2 rs1 rs2). Qed.
 End ESR.

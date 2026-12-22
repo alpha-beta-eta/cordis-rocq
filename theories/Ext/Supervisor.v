@@ -24,9 +24,13 @@
       [Dynamic.dynamic_agree] once the supervisor's inputs are shown
       invisible to it ([scomps_strip], [slab_strip]). The exception
       "failures break confluence" shrinks to "a failure that persists after
-      the retries";
+      the retries"; [sup_agree_perm]: survivors the same up to order
+      suffice, the root labels then matched through an injection;
     - [sup_rest_for_one]: at such a final state, a fiber whose declared
-      keys are all provided by Active fibers is Active. Restarting a
+      keys are all provided by Active fibers is Active;
+      [sup_rest_for_one_vis] asks only that the fiber has not failed and
+      sees each of its keys, with [Above] well-founded (no rank, no
+      [Total], no failure elsewhere). Restarting a
       provider brings its dependents back without the supervisor naming
       them: rest_for_one along dependency edges is the targets' work.
 
@@ -34,10 +38,10 @@
     out changes the survivors) and supervising non-root fibers (O1); both
     are in [Ext/Escalate.v]. *)
 
-From Stdlib Require Import List PeanoNat Bool Lia.
+From Stdlib Require Import List PeanoNat Bool Lia Permutation.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic Compose
-  Summary Structured.
+  Summary Structured FailAbsent Explain.
 From Cordis Require Import Ext.Orchestrator.
 Import ListNotations.
 
@@ -151,28 +155,26 @@ Section Supervisor.
     exact (orch_wf K_eq_dec Σ prog ins γ rs D).
   Qed.
 
-  Theorem sup_live pol user B Kb rank Rb (γ : State) rs :
-    Obligations Σ prog Kb rank Rb -> SRun pol (@init K Σ C) [] user B γ rs ->
+  Theorem sup_live pol user B rank Rb (γ : State) rs :
+    Obligations Σ prog rank Rb -> SRun pol (@init K Σ C) [] user B γ rs ->
     NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
   Proof.
     intros O R; destruct (srun_drun pol _ _ _ _ _ _ R) as (ins & D & _).
-    exact (orch_live K_eq_dec Σ prog Kb rank Rb ins γ rs O D).
+    exact (orch_live K_eq_dec Σ prog rank Rb ins γ rs O D).
   Qed.
 
   (** ** Tier 3: retries do not change the outcome *)
   Section Agree.
-    Variable Kb : nat.
-    Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
     Variable rank : C -> nat.
-    Variable Rb : nat.
     Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-    Hypothesis Hbnd : forall c, rank c <= Rb.
     Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-    Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+    (** [Hwb], [HUI], [HTI] are asked only of the operations some component body performs. *)
+    Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+    Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
     Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-      run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+      OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
     Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
-      match run a t s, run a t' s with
+      OpUsed a -> match run a t s, run a t' s with
       | None, None => True
       | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
       | _, _ => False
@@ -199,9 +201,27 @@ Section Supervisor.
       destruct (srun_drun pol1 _ _ _ _ _ _ R1) as (ins1 & D1 & E1 & _).
       destruct (srun_drun pol2 _ _ _ _ _ _ R2) as (ins2 & D2 & E2 & _).
       rewrite <- (sup_slab rs1 ins1 user1 E1), <- (sup_slab rs2 ins2 user2 E2).
-      apply (dynamic_agree K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom
+      apply (dynamic_agree K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom
                ins1 ins2 γ1 γ2 rs1 rs2 D1 D2); try assumption.
       rewrite (sup_scomps ins1 user1 E1), (sup_scomps ins2 user2 E2); exact Es.
+    Qed.
+
+    (** The users' surviving components need only be a permutation of
+        each other; the root labels then correspond through an injection. *)
+    Theorem sup_agree_perm pol1 pol2 user1 user2 B1 B2 (γ1 γ2 : State) rs1 rs2 :
+      SRun pol1 (@init K Σ C) [] user1 B1 γ1 rs1 -> SRun pol2 (@init K Σ C) [] user2 B2 γ2 rs2 ->
+      Permutation (scomps user1) (scomps user2) ->
+      quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+      exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
+        AgreeL Σ (slab rs1 user1) (fun n => π (slab rs2 user2 n)) γ1 γ2.
+    Proof.
+      intros R1 R2 Es Q1 Q2 NF1 NF2.
+      destruct (srun_drun pol1 _ _ _ _ _ _ R1) as (ins1 & D1 & E1 & _).
+      destruct (srun_drun pol2 _ _ _ _ _ _ R2) as (ins2 & D2 & E2 & _).
+      rewrite <- (sup_slab rs1 ins1 user1 E1), <- (sup_slab rs2 ins2 user2 E2).
+      apply (dynamic_agree_perm K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom
+               ins1 ins2 γ1 γ2 rs1 rs2 D1 D2); try assumption.
+      unfold SameOutcome; rewrite (sup_scomps ins1 user1 E1), (sup_scomps ins2 user2 E2); exact Es.
     Qed.
 
     Corollary sup_static pol user B (γ γs : State) rs rss :
@@ -214,7 +234,7 @@ Section Supervisor.
       destruct (srun_drun pol _ _ _ _ _ _ R) as (ins & D & E & _).
       rewrite <- (sup_slab rs ins user E).
       rewrite <- (sup_scomps ins user E) in Rs |- *.
-      exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom
+      exact (static_assembly K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom
                ins γ γs rs rss D Rs Q Qs NF NFs).
     Qed.
 
@@ -230,11 +250,29 @@ Section Supervisor.
       intros R Q NF Hn Hall.
       destruct (srun_drun pol _ _ _ _ _ _ R) as (ins & D & _).
       destruct (drun_labels K_eq_dec Σ prog _ _ _ _ _ D) as (ls & Hls).
-      pose proof (cinv0_reachable K_eq_dec Σ prog Kb ls γ HK Total Hls) as CI.
+      pose proof (cinv0_reachable K_eq_dec Σ prog ls γ Total Hls) as CI.
       assert (St : settled Σ prog γ).
-      { exact (proj2 (summary_live K_eq_dec Σ prog Kb rank Rb γ
-                        (conj HK (conj Hrank Hbnd)) (ex_intro _ ls Hls)) Q). }
-      exact (proj2 (active_iff K_eq_dec Σ prog Kb γ n f CI St NF Hn) Hall).
+      { exact (summary_settled_r K_eq_dec Σ prog rank γ Hrank (ex_intro _ ls Hls) Q). }
+      exact (proj2 (active_iff K_eq_dec Σ prog γ n f CI St NF Hn) Hall).
     Qed.
   End Agree.
+
+  (** rest_for_one by visibility: at a quiet state reached by a supervised
+      execution, a fiber that has not failed and sees every key it
+      declares is Active. Only [Above] well-founded is needed: no rank, no
+      [Total], and no failure elsewhere. This holds at every quiet
+      reachable state, supervised or not. *)
+  Theorem sup_rest_for_one_vis pol user B (γ : State) rs n f :
+    well_founded (fun c' c => Above Σ prog c c') ->
+    SRun pol (@init K Σ C) [] user B γ rs ->
+    quiet K_eq_dec Σ prog γ -> fibers γ n = Some f -> failedb Σ f = false ->
+    (forall k, In k (deps Σ (prog (fcomp f))) -> exists p, visible Σ γ k = Some p) ->
+    is_active Σ (life f) = true.
+  Proof.
+    intros Hwf R Q Hn Hf Hall.
+    destruct (srun_drun pol _ _ _ _ _ _ R) as (ins & D & _).
+    destruct (drun_labels K_eq_dec Σ prog _ _ _ _ _ D) as (ls & Hls).
+    pose proof (summary_settled K_eq_dec Σ prog γ Hwf (ex_intro _ ls Hls) Q) as St.
+    exact (proj2 (active_iff_visible Σ prog γ n f St Hn Hf) Hall).
+  Qed.
 End Supervisor.

@@ -11,16 +11,16 @@
     - an Active fiber's target is its view and its selection is current;
     - no fiber is Loading or Unloading.
 
-    The core theorem cannot be applied through a table as in
-    [Ext/OptProgress.v]: X-Begin may be blocked where the core [L-Begin]
-    would fire (a stale selection still resolves), so the extended state
-    need not be quiet in the core sense. The proof follows the core's
-    instead, with the induction along ranks ([KAbove]).
+    The core theorem cannot be applied as it stands: X-Begin may be
+    blocked where the core [L-Begin] would fire (a stale selection still
+    resolves), so the extended state need not be quiet in the core sense.
+    It is an instance of [Ext/Reselect.v]'s [rquiet_settled], which reads
+    the Inactive fibers through [bt]; no bound on the rank is needed.
 
     Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Wf_nat.
-From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress.
+From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress Ext.Reselect.
 From CordisKeys Require Import Scoped ScopedSafety ScopedTerm.
 Import ListNotations.
 
@@ -55,9 +55,7 @@ Section ScopedProgress.
   Local Notation KInv := (KInv N_eq_dec Σ xprog).
 
   Variable xrank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', KAbove Σ xprog c c' -> xrank c < xrank c'.
-  Hypothesis Hbnd : forall c, xrank c <= Rb.
   (** A parent declares every exported name its children depend on. *)
   Hypothesis kSub : forall c c', KSpawns Σ xprog c c' -> forall y, In y (globals c') -> In y (globals c).
 
@@ -104,141 +102,51 @@ Section ScopedProgress.
       destruct (list_eq_dec _ _ _) as [_|Q']; [reflexivity | contradiction].
   Qed.
 
-  (** ** Stuck extended states are settled *)
+  (** The rank rises along the static [Above] of [prog']. *)
+  Lemma above_k (x y : XC) : Above Σ prog' x y -> xrank (base x) < xrank (base y).
+  Proof.
+    intros [(k & Hp & Hd)|[Hs|Hr]]; apply Hrank.
+    - left; exists (snd k); split.
+      + cbn [Scoped.prog' provs] in Hp; apply in_map_iff in Hp as (y0 & <- & Hy0); exact Hy0.
+      + exact (deps_keyof N_eq_dec Σ xprog _ k Hd).
+    - right; left; cbn [body Scoped.prog'] in Hs; eapply spawnin_lift; exact Hs.
+    - right; right; cbn [Scoped.prog' reacts] in Hr; eapply handlers_in; exact Hr.
+  Qed.
+
+  (** ** Stuck extended states are settled
+
+      An instance of [Reselect.rquiet_settled]: preparing is [kprep], the
+      target after choosing is [bt]. A root's
+      [kprep] fails exactly when it cannot choose ([bt = None]); a child's
+      cannot fail at a quiet state, since its parent is Active and current
+      ([child_fresh]). *)
   Theorem kquiet_settled (γ : State) : KInv γ -> kquiet γ -> ksettled γ.
   Proof.
-    intros KI Q; pose proof KI as [W _ PU SP _].
-    assert (NoLoad : forall m fm P acc w, fibers γ m = Some fm ->
-              life fm = Loading Σ P acc w -> False).
-    { intros m fm P acc w Hm Hl.
-      pose proof (Q m (LStep m) ltac:(cbn; tauto)) as E1.
-      pose proof (Q m (LDivert m) ltac:(cbn; tauto)) as E2.
-      cbn [Scoped.kstep] in E1, E2; rewrite Hm in E1, E2.
-      destruct (fresh γ fm).
-      - cbn [Calculus.step] in E1, E2; rewrite Hm, Hl in E1, E2.
-        destruct P; cbn [may_step] in E1; try discriminate;
-          destruct (target_is kdec Σ prog' γ m w); discriminate.
-      - rewrite Hl in E2; discriminate. }
-    assert (NoLeave : forall m fm acc w, fibers γ m = Some fm ->
-              life fm = Active Σ acc w -> target γ m = Some w /\ fresh γ fm = true).
-    { intros m fm acc w Hm Hl.
-      pose proof (Q m (LLeave m) ltac:(cbn; tauto)) as E.
-      cbn [Scoped.kstep] in E; rewrite Hm in E.
-      destruct (fresh γ fm) eqn:F; [|rewrite Hl in E; discriminate].
-      cbn [Calculus.step] in E; rewrite Hm, Hl in E.
-      destruct (target_is kdec Σ prog' γ m w) eqn:Et; [|discriminate].
-      apply (target_is_spec kdec Σ prog') in Et; auto. }
-    assert (Hlc : forall n ℓ, In ℓ (@lifecycle_labels C n) -> In ℓ (@lifecycle_labels C n)) by auto.
-    assert (QU : forall n, step γ (LUndo n) = None /\ step γ (LRetireChild n) = None /\
-                           step γ (LUnloaded n) = None /\ step γ (LRemove n) = None).
-    { intros n; repeat split;
-        [exact (Q n (LUndo n) ltac:(cbn; tauto)) | exact (Q n (LRetireChild n) ltac:(cbn; tauto))
-        | exact (Q n (LUnloaded n) ltac:(cbn; tauto)) | exact (Q n (LRemove n) ltac:(cbn; tauto))]. }
-    (* No fiber is Unloading, by induction along ranks (downwards from [Rb]). *)
-    assert (NoU : forall d n f, Rb - frank f = d -> fibers γ n = Some f ->
-              forall acc w z, life f <> Unloading Σ acc w z).
-    { intros d; induction d as [d IH] using (well_founded_induction lt_wf).
-      intros n f Ed Hn acc w z Hl.
-      destruct acc as [|u acc].
-      { pose proof (proj1 (proj2 (proj2 (QU n)))) as E.
-        cbn [Calculus.step] in E; rewrite Hn, Hl in E; discriminate. }
-      pose proof (proj1 (QU n)) as E.
-      cbn [Calculus.step] in E; rewrite Hn, Hl in E.
-      assert (Blocked : forall m fm, fibers γ m = Some fm -> frank f < frank fm ->
-                target γ m = None -> is_installed Σ (life fm) = true -> False).
-      { intros m fm Hm HA Ht Hi.
-        destruct (life fm) as [z'|P acc' w'|acc' w'|acc' w' z'] eqn:Hlm.
-        - discriminate.
-        - exact (NoLoad m fm P acc' w' Hm Hlm).
-        - destruct (NoLeave m fm acc' w' Hm Hlm) as [Ht' _]; congruence.
-        - pose proof (Hbnd (base (fcomp fm))).
-          exact (IH (Rb - frank fm) ltac:(lia) m fm eq_refl Hm acc' w' z' Hlm). }
-      assert (NoRelied : forall k p, In (UProv Σ k p) (u :: acc) ->
-                relied Σ γ n p = true -> False).
-      { intros k p Hu0 Hr.
-        unfold relied in Hr; apply existsb_exists in Hr as (m & _ & Hm).
-        apply andb_true_iff in Hm as [Hmn Hres].
-        apply negb_true_iff, Nat.eqb_neq in Hmn.
-        unfold resolves in Hres.
-        destruct (fibers γ m) as [fm|] eqn:Hfm; [|discriminate].
-        apply andb_true_iff in Hres as [Hinst Hex].
-        apply existsb_exists in Hex as ([k' p'] & Hin' & Hp'); cbn in Hp'.
-        apply Nat.eqb_eq in Hp'; subst p'.
-        assert (Hu : In (UProv Σ k p) (acc_of Σ (life f))) by (rewrite Hl; exact Hu0).
-        destruct (wf_uprov kdec Σ prog' γ W n f k p Hn Hu) as (b0 & Hb0 & Hpb0 & Hob0).
-        destruct (wf_view kdec Σ prog' γ W m fm k' p Hfm Hin') as (b1 & Hb1 & Hpb1 & _).
-        assert (Hkk : k' = k) by (apply (PU k' k b1 b0 Hb1 Hb0); congruence).
-        subst k'.
-        assert (Hkd : In k (deps Σ (prog' (fcomp fm)))).
-        { pose proof (wf_view_keys kdec Σ prog' γ W m fm Hfm Hinst) as Hk.
-          unfold fdeps in Hk; rewrite <- Hk; apply in_map_iff; exists (k, p); auto. }
-        apply (Blocked m fm Hfm); [| |exact Hinst].
-        + apply Hrank; left; exists (snd k); split; [|exact (deps_keyof N_eq_dec Σ xprog _ k Hkd)].
-          destruct (wf_bind kdec Σ prog' γ W k b0 Hb0) as (fo & Ho & _ & Hko & _).
-          rewrite Hob0, Hn in Ho; injection Ho as <-.
-          exact (provs_name N_eq_dec Σ xprog _ k Hko).
-        + apply (target_none Σ prog' γ m fm k Hfm Hkd).
-          unfold visible; rewrite Hb0, Hob0, Hn, Hl; reflexivity. }
-      assert (Hh : held Σ γ n (u :: acc) = false).
-      { destruct (held Σ γ n (u :: acc)) eqn:Hh; [|reflexivity].
-        exfalso; unfold held in Hh; apply existsb_exists in Hh as (u' & Hin & Hu').
-        destruct u' as [k p t g|k p|m]; try discriminate.
-        exact (NoRelied k p Hin Hu'). }
-      rewrite Hh in E.
-      destruct u as [k p t g|k p|m]; cbn [undo_step] in E.
-      - destruct (binds γ k) as [b|]; [destruct (Nat.eqb (pid Σ b) p)|]; discriminate.
-      - destruct (relied Σ γ n p) eqn:Hr.
-        + exact (NoRelied k p (or_introl eq_refl) Hr).
-        + destruct (binds γ k) as [b|]; [destruct (Nat.eqb (pid Σ b) p)|]; discriminate.
-      - destruct (fibers γ m) as [fm|] eqn:Hfm; [|discriminate].
-        pose proof (proj1 (proj2 (QU n))) as E4.
-        cbn [Calculus.step] in E4; rewrite Hn, Hl, Hfm, Hh in E4; cbn [orb] in E4.
-        destruct (disposed fm) eqn:Hd; [|discriminate].
-        assert (HA : frank f < frank fm).
-        { apply Hrank; right.
-          apply (SP n f m fm Hn); [rewrite Hl; left; reflexivity | exact Hfm]. }
-        destruct (is_installed Σ (life fm)) eqn:Hi.
-        + apply (Blocked m fm Hfm HA); [|exact Hi].
-          unfold Calculus.target; rewrite Hfm, Hd; reflexivity.
-        + destruct (life fm) as [z'| | |] eqn:Hlm; try discriminate.
-          pose proof (proj2 (proj2 (proj2 (QU m)))) as E5.
-          cbn [Calculus.step] in E5; rewrite Hfm, Hlm, Hd in E5.
-          rewrite (has_child_inactive kdec Σ prog' γ m fm W Hfm) in E5 by (rewrite Hlm; reflexivity).
-          discriminate. }
-    intros n f Hn; unfold ksettled_fiber.
-    assert (Hdisp : (exists z, life f = Inactive Σ z) -> disposed f = false).
-    { intros [z Hl]; destruct (disposed f) eqn:Hd; [|reflexivity].
-      pose proof (proj2 (proj2 (proj2 (QU n)))) as E.
-      cbn [Calculus.step] in E; rewrite Hn, Hl, Hd in E.
-      rewrite (has_child_inactive kdec Σ prog' γ n f W Hn) in E by (rewrite Hl; reflexivity).
-      discriminate. }
-    destruct (life f) as [[e|]|P acc w|acc w|acc w z] eqn:Hl.
-    - exact (Hdisp (ex_intro _ _ eq_refl)).
-    - split; [exact (Hdisp (ex_intro _ _ eq_refl))|].
-      pose proof (Q n (LBegin n) ltac:(cbn; tauto)) as E.
-      cbn [Scoped.kstep] in E; rewrite Hn, Hl in E.
+    intros KI Q.
+    refine (rquiet_settled kdec Σ prog' fresh (kprep N_eq_dec Σ xprog) bt (fun x => xrank (base x)) KInv
+              (fun γ I => ki_wf _ _ _ _ I) (fun γ I => ki_pid _ _ _ _ I) (fun γ _ => above_k)
+              (fun γ x f m fm I Hx Hu Hm => Hrank _ _ (or_intror (ki_spawn _ _ _ _ I x f m fm Hx Hu Hm)))
+              _ _ γ KI _).
+    - intros γ0 γ1 n f _ Hn Hl E; unfold ScopedTerm.kprep in E.
       destruct (fparent f) as [q|] eqn:Hp.
-      { (* a child: its parent is Active and current, so it is current too *)
-        destruct (wf_parent kdec Σ prog' γ W n f q Hn Hp) as (fq & Hq & Iq & _).
-        assert (Fq : fresh γ fq = true).
-        { destruct (life fq) as [zq|Pq accq wq|accq wq|accq wq zq] eqn:Lq; try discriminate Iq.
-          - exfalso; exact (NoLoad q fq Pq accq wq Hq Lq).
-          - exact (proj2 (NoLeave q fq accq wq Hq Lq)).
-          - exfalso; exact (NoU _ q fq eq_refl Hq accq wq zq Lq). }
-        pose proof (child_fresh γ n f q fq KI Hn Hp Hq Fq) as Ff.
-        rewrite Ff in E; cbn [Calculus.step] in E; rewrite Hn, Hl in E.
-        rewrite (bt_fresh N_eq_dec Σ xprog γ n f Hn Ff).
-        destruct (target γ n); [discriminate | reflexivity]. }
-      destruct (all_selected γ (base (fcomp f))) eqn:A.
-      + rewrite <- (bt_recomp N_eq_dec Σ xprog γ n f Hn A).
-        cbn [Calculus.step] in E.
-        unfold Scoped.recomp in E at 1; rewrite fibers_refiber, Nat.eqb_refl in E.
-        cbn [Calculus.life] in E; rewrite Hl in E.
-        destruct (target (recomp γ n f) n); [discriminate | reflexivity].
-      + unfold ScopedTerm.bt; rewrite Hn, A; destruct (disposed f); reflexivity.
-    - exfalso; exact (NoLoad n f P acc w Hn Hl).
-    - exact (NoLeave n f acc w Hn Hl).
-    - exact (NoU _ n f eq_refl Hn acc w z Hl).
+      + destruct (fresh γ0 f) eqn:F; [|discriminate]; injection E as <-.
+        exists f; split; [exact Hn|]; split; [reflexivity|].
+        exact (bt_fresh N_eq_dec Σ xprog γ0 n f Hn F).
+      + destruct (all_selected γ0 (base (fcomp f))) eqn:A; [|discriminate]; injection E as <-.
+        eexists; split; [unfold Scoped.recomp; rewrite fibers_refiber, Nat.eqb_refl; reflexivity|].
+        split; [reflexivity|].
+        symmetry; exact (bt_recomp N_eq_dec Σ xprog γ0 n f Hn A).
+    - intros γ0 n f I QR Hn Hl Hd E; unfold ScopedTerm.kprep in E.
+      destruct (fparent f) as [q|] eqn:Hp.
+      + destruct (fresh γ0 f) eqn:F; [discriminate|exfalso].
+        destruct (wf_parent kdec Σ prog' γ0 (ki_wf _ _ _ _ I) n f q Hn Hp) as (fq & Hq & Iq & _).
+        pose proof (QR q fq Hq) as Rq.
+        destruct (life fq) eqn:Lq; try discriminate Iq; try contradiction.
+        rewrite (child_fresh γ0 n f q fq I Hn Hp Hq Rq) in F; discriminate.
+      + destruct (all_selected γ0 (base (fcomp f))) eqn:A; [discriminate|].
+        unfold ScopedTerm.bt; rewrite Hn, A; destruct (disposed f); reflexivity.
+    - intros n ℓ Hin; destruct (lc_klab Σ xprog γ n ℓ Hin) as (ℓ0 & Hin0 & ->).
+      rewrite <- (kstep_rl N_eq_dec Σ xprog γ n ℓ0 Hin0); exact (Q n ℓ0 Hin0).
   Qed.
 
   (** ** Why an Inactive fiber gets no target *)

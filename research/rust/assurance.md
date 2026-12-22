@@ -215,7 +215,7 @@ B 的生成代码当 oracle 用时没有内存问题(每个测试用例一个区
 | Kani 的有界证明 | `preservation` 在固定规模下的实例 | 近似 | 有界,对象是 Rust 纯核而不是 Rocq 定义 |
 | Verus 的 spec fn 与 exec fn 之间的精化 | `ctl_step` 与纯核 | 近似 | spec 要从 Rocq 手抄 |
 | Verus tokenized state machine 把全局状态机分成各线程持有的令牌 | 每个 fiber 独占自己的累加器 `acc`;绑定由 owner 持有(`WF` 中的 owner 条款) | 形似 | 演算是单个转移系统,没有分片;D6 已说明 `L-Step` 只有服务操作需要原子,正是因为 `acc` 归 fiber 独占 |
-| Anvil 的 ESR(最终协调到期望状态并保持) | `termination`、`quiet_settled`、`dynamic_agree` | 近似 | 见 incremental.md;Anvil 要公平性,演算的收敛对每个调度成立 |
+| Anvil 的 ESR(最终协调到期望状态并保持) | `termination`(现 `termination_wf`)、`quiet_settled`、`dynamic_agree` | 近似 | 见 incremental.md;Anvil 要公平性,演算的收敛对每个调度成立 |
 | shuttle、loom 探索的交错 | 演算中不同 fiber 的标签任意交错;D6 的原子性前提 | 近似 | 工具探索的是真实线程或任务的交错,演算的交错以规则为粒度 |
 | PCT 的"缺陷深度" | 无 | 形似 | 只是测试策略 |
 | 取消(丢弃 future) | `L-Divert`;D6 的"放弃" | 近似 | 在 `commit` 之前丢弃时精确;之后不可能丢弃(同一次处理) |
@@ -241,7 +241,7 @@ B 的生成代码当 oracle 用时没有内存问题(每个测试用例一个区
 3. **交错与合流。** 工具验证的是单个函数的功能正确性。演算的恢复精确性、合流是关于交错执行的定理,已在 Rocq 中证明;
    Rust 一侧只需要逐步的模拟("纯核的每一步就是 `ctl_step` 的一步"),交错留在 Rocq。这是按 1.7 节组织的主要收益:
    需要工具证明的东西从"并发系统精化"降到了"顺序函数相等"。
-4. **活性。** 演算证明了终止(`termination`、`no_infinite_run`)与无死锁(`progress`、`quiet_settled`)。
+4. **活性。** 演算证明了终止(`termination`、`no_infinite_run`,后改为 `TermWF.v` 的 `termination_wf`、`no_infinite_run_wf`)与无死锁(`progress`、`quiet_settled`)。
    在 Rust 工具里只有 Verus 加 Anvil 式的 TLA 嵌入做过活性;但纯核每一步都终止,纯核与 `ctl_step` 逐步相等之后,
    生命周期步的终止直接从 Rocq 传过来,外壳只需保证"会调用 `step`"。
 5. **鬼字段。** `oplog`、`inilog` 只为元理论存在。Rust 纯核不要它们;Rocq 侧要有一条引理说明 `step` 的非鬼部分不读它们

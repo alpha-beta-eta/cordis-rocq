@@ -17,7 +17,7 @@
     chain, the counterpart of the paper's assumption that ≺ is acyclic and
     registration bounded. *)
 
-From Stdlib Require Import List PeanoNat Bool Lia.
+From Stdlib Require Import List PeanoNat Bool Lia Wf_nat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery.
 Import ListNotations.
 
@@ -413,11 +413,48 @@ Section Progress.
   Definition DownStuck (γ : State) : Prop :=
     forall n ℓ, In ℓ (lifecycle_labels n) -> ℓ <> LBegin n -> step γ ℓ = None.
 
+  (** [Above] restricted to components of fibers present in [γ]: the
+      proofs below only look upward at fibers of [γ], so this is all the
+      well-foundedness they use. It follows from [Hwf] ([present_wf]), and
+      from a rank increasing along [Above] with no bound, since [γ] has
+      finitely many fibers ([present_wf_rank]). *)
+  Definition AboveIn (γ : State) (c' c : C) : Prop :=
+    Above c c' /\ exists n f, fibers γ n = Some f /\ fcomp f = c'.
+
+  Lemma present_wf (γ : State) : well_founded (AboveIn γ).
+  Proof.
+    intros c; induction (Hwf c) as [c _ IH]; constructor; intros c' [HA _]; exact (IH c' HA).
+  Qed.
+
+  (** The largest rank among the fibers of [γ]. *)
+  Definition max_rank (rank : C -> nat) (γ : State) : nat :=
+    list_max (map (fun n => match fibers γ n with Some f => rank (fcomp f) | None => 0 end)
+                  (names Σ γ)).
+
+  Lemma max_rank_spec (rank : C -> nat) (γ : State) m fm :
+    WF γ -> fibers γ m = Some fm -> rank (fcomp fm) <= max_rank rank γ.
+  Proof.
+    intros W Hm.
+    pose proof (proj1 (list_max_le _ _) (le_n (max_rank rank γ))) as F; unfold max_rank at 1 in F.
+    rewrite Forall_forall in F; apply F, in_map_iff; exists m; rewrite Hm; split; [reflexivity|].
+    exact (in_names K_eq_dec Σ prog γ m fm W Hm).
+  Qed.
+
+  Lemma present_wf_rank (rank : C -> nat) (γ : State) :
+    (forall c c', Above c c' -> rank c < rank c') -> WF γ -> well_founded (AboveIn γ).
+  Proof.
+    intros Hrank W.
+    apply (well_founded_lt_compat C (fun c => max_rank rank γ - rank c)).
+    intros c' c [HA (m & fm & Hm & <-)]; pose proof (Hrank c _ HA).
+    pose proof (max_rank_spec rank γ m fm W Hm); lia.
+  Qed.
+
   (** Where only [L-Begin] may still apply, nothing is Loading or
       Unloading, nothing is disposed, and every Active fiber agrees with
-      its target. *)
-  Theorem down_stuck (γ : State) :
-    WF γ -> Inv2 γ -> DownStuck γ ->
+      its target. Stated with the well-foundedness of [AboveIn γ] only;
+      [down_stuck] below is the form under [Hwf]. *)
+  Theorem down_stuck_in (γ : State) :
+    WF γ -> Inv2 γ -> well_founded (AboveIn γ) -> DownStuck γ ->
     forall n f, fibers γ n = Some f ->
       match life f with
       | Inactive _ _ => disposed f = false
@@ -425,7 +462,7 @@ Section Progress.
       | _ => False
       end.
   Proof.
-    intros W [PU SP] QU.
+    intros W [PU SP] HwfIn QU.
     (* A Loading fiber can always step or divert; an Active fiber whose
        target has changed can always leave. *)
     assert (NoLoad : forall m fm P acc w, fibers γ m = Some fm ->
@@ -446,7 +483,7 @@ Section Progress.
     (* No fiber is Unloading, by induction along [Above]. *)
     assert (NoU : forall c n f, fibers γ n = Some f -> fcomp f = c ->
               forall acc w z, life f <> Unloading Σ acc w z).
-    { intros c; induction (Hwf c) as [c _ IH].
+    { intros c; induction (HwfIn c) as [c _ IH].
       intros n f Hn Hc acc w z Hl.
       destruct acc as [|u acc].
       { pose proof (QU n (LUnloaded n) ltac:(cbn; tauto) ltac:(discriminate)) as E.
@@ -462,7 +499,8 @@ Section Progress.
         - discriminate.
         - exact (NoLoad m fm P acc' w' Hm Hlm).
         - apply (NoLeave m fm acc' w' Hm Hlm); rewrite Ht; discriminate.
-        - exact (IH (fcomp fm) HA m fm Hm eq_refl acc' w' z' Hlm). }
+        - exact (IH (fcomp fm) (conj HA (ex_intro _ m (ex_intro _ fm (conj Hm eq_refl))))
+                    m fm Hm eq_refl acc' w' z' Hlm). }
       (* No provision still pending in [n]'s accumulator is relied on: the
          fiber resolving it would be blocking [n]. *)
       assert (NoRelied : forall k p, In (UProv Σ k p) (u :: acc) ->
@@ -537,12 +575,22 @@ Section Progress.
     - exact (NoU (fcomp f) n f Hn eq_refl acc w z Hl).
   Qed.
 
+  Theorem down_stuck (γ : State) :
+    WF γ -> Inv2 γ -> DownStuck γ ->
+    forall n f, fibers γ n = Some f ->
+      match life f with
+      | Inactive _ _ => disposed f = false
+      | Active _ _ w => target γ n = Some w
+      | _ => False
+      end.
+  Proof. intros W I; exact (down_stuck_in γ W I (present_wf γ)). Qed.
+
   (** ** Stuck states are settled *)
-  Theorem quiet_settled (γ : State) :
-    WF γ -> Inv2 γ -> quiet K_eq_dec Σ prog γ -> settled γ.
+  Theorem quiet_settled_in (γ : State) :
+    WF γ -> Inv2 γ -> well_founded (AboveIn γ) -> quiet K_eq_dec Σ prog γ -> settled γ.
   Proof.
-    intros W I Q n f Hn.
-    pose proof (down_stuck γ W I (fun n ℓ Hin _ => Q n ℓ Hin) n f Hn) as D.
+    intros W I HwfIn Q n f Hn.
+    pose proof (down_stuck_in γ W I HwfIn (fun n ℓ Hin _ => Q n ℓ Hin) n f Hn) as D.
     unfold settled_fiber.
     destruct (life f) as [[e|]|P acc w|acc w|acc w z] eqn:Hl; try exact D; try contradiction.
     split; [exact D|].
@@ -550,6 +598,17 @@ Section Progress.
     pose proof (Q n (LBegin n) ltac:(cbn; tauto)) as E.
     cbn [step] in E; rewrite Hn, Hl, Ht in E; discriminate.
   Qed.
+
+  Theorem quiet_settled (γ : State) :
+    WF γ -> Inv2 γ -> quiet K_eq_dec Σ prog γ -> settled γ.
+  Proof. intros W I; exact (quiet_settled_in γ W I (present_wf γ)). Qed.
+
+  (** A rank increasing along [Above] is enough, with no bound on it and
+      without [Hwf]. *)
+  Theorem quiet_settled_r (rank : C -> nat) (γ : State) :
+    (forall c c', Above c c' -> rank c < rank c') ->
+    WF γ -> Inv2 γ -> quiet K_eq_dec Σ prog γ -> settled γ.
+  Proof. intros Hrank W I; exact (quiet_settled_in γ W I (present_wf_rank rank γ Hrank W)). Qed.
 
   (** ** Progress *)
   Definition enabled (γ : State) : bool :=

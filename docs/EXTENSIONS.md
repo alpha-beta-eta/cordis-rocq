@@ -66,7 +66,7 @@ if (llm) { ... 登记 A ... } else { ... 登记 B ... }
 - 出现和消失两个方向都重载。
 - 否则 S 取决于提供者恰好何时激活,终态与调度有关,合流必然失败。
 - "可选依赖出现时不重载"的写法不建模。它只能保住第 0–2 层;运行期才去读的服务应放进反应 (`O-React`)。
-  这样写合流就不成立:`theories/Ext/Reluctant.v` 把它写成 `rstep` (只在选中的可选键消失时重载,即 OSGi DS 默认的 reluctant 策略),在 `Ext/Examples.v` 的系统上,同样的输入、两种调度都停在无失败的 quiet 状态,B 的在场集与登记的工具却不同 (`reluctant_not_confluent`)。
+  这样写合流就不成立:`theories/Counterexamples/Reluctant.v` 把它写成 `rstep` (只在选中的可选键消失时重载,即 OSGi DS 默认的 reluctant 策略),在 `Ext/Examples.v` 的系统上,同样的输入、两种调度都停在无失败的 quiet 状态,B 的在场集与登记的工具却不同 (`reluctant_not_confluent`)。
 
 **可选依赖不阻止激活。** fiber 是否 Active 只取决于必需依赖。
 
@@ -101,7 +101,8 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
   - 换组件 (`recomp`) 再走核心 `L-Begin`;
   - 核心的 `O-Restart`。在场集变化而核心目标未变时的 `X-Divert`/`X-Leave` 就是 `O-Restart`:fiber 未退役,否则核心目标已是 ⊥,走的是核心 `L-Divert`/`L-Leave`。
 - `xstep_fresh`:反过来,在场集未变的 fiber 上,`X-Step`/`X-Divert`/`X-Leave` 就是核心规则。
-- `xstep_conservative` (保守性):没有任何可选依赖时 (`NoOpt`),在所有组件都是 (c, []) 的状态上 (`Plain`),扩展的一步就是 `prog'` 下核心的一步。
+- `xstep_conservative` (保守性):在每个 fiber 的在场集都是当前的状态上 (`AllFresh`),扩展的一步就是 `prog'` 下核心的一步。没有任何可选依赖 (`NoOpt`) 而所有组件都是 (c, []) (`Plain`) 是它的特例 (`plain_allfresh`)。
+- `xrun_conservative`:`NoOpt` 时整段扩展执行就是核心执行 (从初始状态出发是 `xrun_conservative_init`),扩展可达的状态都是 `Plain` 的 (`plain_xreachable`)。证明用核心的 `CatalogExtension.catalog_step_preserved`,不逐条规则证。
 
 ### 1.4 哪些定理成立
 
@@ -110,7 +111,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 | 0 安全 | **保守**。`WF` 只在 fiber 已安装时读依赖,且提供集合与 S 无关,所以给 Inactive 的 fiber 换组件保持 `WF` (`wf_recomp`)。其余步由核心 `preservation` 保持。于是核心 `Ordering` 的单步定理 (`provider_outlives`、`withdraw_waits`、`unload_waits`、`parent_waits_child` 等) 在每个扩展可达状态上成立,对其中的核心步直接适用 | `wf_recomp`、`xpreservation`、`xwf_reachable` |
 | 1 活性:不死锁 | **保守**,经过一处转换,见下文 | `xquiet_settled`、`xquiet_settled_reachable` |
 | 1 活性:终止 | **推广**,已证。见 1.4.1 | `xtermination`、`xno_infinite_run`、`xtermination_reachable` |
-| 2 恢复 | **保守**,已证。重选在场集不碰存储和累加器,保持核心的不变式 `R` (`R_transfer`) 与 `Prov` (`prov_recomp`);其余步就是核心步,用核心的 `R_step`。覆盖任意扩展执行 (含编排与 `O-React`) | `xrecovery_exact`、`xrecovery_from_init` (`Ext/OptRecovery.v`) |
+| 2 恢复 | **保守**,已证。重选在场集不碰存储和累加器,保持核心的不变式 `R` (`R_transfer`) 与 `Prov` (`prov_recomp`);其余步就是核心步,用核心的 `R_step`。覆盖任意扩展执行 (含编排与 `O-React`)。良态只对某个变体体里出现的操作要求 (`Recovery.OpUsed`,对 `prog'`) | `xrecovery_exact`、`xrecovery_from_init` (`Ext/OptRecovery.v`) |
 | 3 合流:控制状态,不含 spawn | **推广**,已证。见 1.5 | `xcontrol_confluence` |
 | 3 合流:服务状态,不含 spawn | **推广**,已证。见 1.5 | `xstate_confluence` |
 | 3 合流:含 spawn | **推广**,已证,子组件也可以有可选依赖。见 1.5 | `xspawn_confluence` |
@@ -118,44 +119,44 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 #### 1.4.1 终止 (`Ext/OptTermination.v`)
 
-核心的度量不能照用。它读核心目标,而一个可选依赖刚出现的 fiber 核心目标没变,却必须重载。新的度量 `xmu` 与核心的形状相同,只改两处:
+核心的度量不能照用。它读核心目标,而一个可选依赖刚出现的 fiber 核心目标没变,却必须重载。可选依赖、键、键 × 可选依赖三者是同一种"重选扩展",度量与下降的论证写在一个通用文件里 (`Ext/Reselect.v`),它是 `TermWF.v` 的良基度量,只改两处:
 
-- 加载中或 Active 的 fiber 算"在目标上",要求在场集仍是当前的,且核心目标等于它的视图 (`xtis`)。
-- 卸载将尽或 Inactive 的 fiber 会不会再加载,按它重选在场集后的目标判断 (`bt`)。
+- 加载中或 Active 的 fiber 算"在目标上",要求它的选择 (这里是在场集) 仍是当前的,且核心目标等于它的视图 (`rtis`)。
+- 卸载将尽或 Inactive 的 fiber 会不会再加载,按它重选之后的目标判断 (`bt`)。
 
-状态的度量和核心一样,是按秩分层求和的向量,每一步都使它按字典序下降 (`xphi_drop`)。
+状态的度量和核心一样,是按秩分层的向量,每一步都使它按字典序下降 (`Reselect.phiR_drop`)。程序不必有界。
 
-**成立的原因。** 一个 fiber 的一步,不改变秩不高于它的 fiber 所读的键 (必需与可选) 的可见性,也就不改变它们的在场集 (`vis_stable`、`present_stable`)。这依赖秩沿可选依赖边也递增。
+**成立的原因。** 一个 fiber 的一步,不改变秩不高于它的 fiber 所读的键 (必需与可选) 的可见性,也就不改变它们的在场集 (`vis_stable`、`present_stable`)。这依赖秩沿可选依赖边也递增。这一条是可选依赖自己的部分,作为 `Reselect` 的前提 `HS` 交出去 (`stable_fiber`);重选只改被重选的 fiber 的组件,也交出去 (`prep_recomp`)。
 
 **复用核心。**
-- 核心的 `lstep_effects`、`tinv_step` 经 `OptProgress.progG` 使用。这张表满足核心的 `Inv2`,而 `prog'` 在子 fiber 重选在场集后未必满足。
-- 不变式是 `XTInv`:`XInv` 加上核心的 `LoadBound`、`SpawnOwn`。
+- 核心的 `lstep_effects_w`、`tinvw_step` 经 `OptProgress.progG` 使用 (`Reselect.tab`)。这张表满足核心的 `Inv2`,而 `prog'` 在子 fiber 重选在场集后未必满足。
+- 不变式是 `XTInv`:`XInv` 加上核心的 `SpawnOwn`。
 
 **结论。**
 - `xtermination`:满足 `XTInv` 的状态在扩展生命周期步下可及 (Acc)。
 - `xno_infinite_run`:不存在无限的扩展生命周期步序列。
 - `xtermination_reachable`:任意扩展执行 (含编排与反应) 到达的状态都是如此;不带不变式的形式是 `xno_infinite_run_reachable`,汇总定理 `xsum_live` 用它。
 
-不依赖任何公理。
+不依赖任何公理,也不要变体有界。
 
 **不死锁定理的转换。** 核心 `quiet_settled` 要求 `Inv2`,其中一条是"子 fiber 的组件是父组件可能创建的"。X-Begin 会把子 fiber 的组件从 (c, []) 换成 (c, S),这条不再字面成立;按基组件 c 来说仍然成立 (`XSpawnProv`)。
 
 - 于是把核心定理用在表 `progG γ` 上。它与 `prog'` 只差在处理器列表:`progG γ` 把 γ 中现存子 fiber 的组件加了进去。
 - 生命周期规则不读处理器列表,所以两张表的生命周期步相同 (`step_G`)。
-- 良基性由基组件上的秩给出 (`above_G`)。
+- 良基性由基组件上 `XAbove` 的良基给出 (`above_G`、`wf_G_above`)。`xquiet_settled` 只要 `XAbove` 良基 (`Hwf`),不要秩;有秩且有上界时由 `xrank_wf` 得到。
 
 结论:扩展意义下静止的状态,按核心的意义是稳定的 (`settled`);而且每个 Active 的 fiber 的在场集都是当前的 (`fresh`)。扩展可达状态满足所需的不变式 (`XInv`:`WF`、`Prov`、pid 唯一、`XSpawnProv`,见 `xinv_reachable`)。
 
 ### 1.5 合流
 
-对应核心第 3 层的前两部分 (`Confluence.control_confluence`、`StateConf.state_confluence`,组件不 spawn)。在核心的条件 (程序有界、秩有界、完整提供、服务的合流假设、终态无失败) 之外,对基组件再要求:
+对应核心第 3 层的前两部分 (`Confluence.control_confluence`、`StateConf.state_confluence`,组件不 spawn)。在核心的条件 (秩、服务的合流假设、终态无失败;核心的服务状态合流 (`StateConf.confluence_no_total`) 已不要程序有界、秩的上界与完整提供,控制状态的 `control_confluence` 不要程序有界与秩的上界,仍要完整提供) 之外,对基组件再要求:
 
-- 每个变体 `xbody c T` 都有界、不 spawn,并且完整提供 c 可能提供的每个键 (`xHK`、`xNoSpawn`、`xTotal`);
-- 秩沿可选依赖边也递增 (`XAbove`)。
+- 每个变体 `xbody c T` 都不 spawn (`xNoSpawn`);变体不必有界。只看控制状态 (`xcontrol_confluence`) 时还要每个变体都完整提供 c 可能提供的每个键 (`xTotal`),服务状态、含 spawn 与编排交错的各档 12-21 起不要 (REVIEW4 retry total3);
+- 秩沿可选依赖边也递增 (`XAbove`);控制状态一档仍要有上界 (`Hbnd`:只用来经 `xrank_wf` 得到 `XAbove` 良基,供 `xquiet_settled`),`xconfluence_no_total` 不要。
 
-服务假设 (`HRI`、`HCom` 等) 对表 `prog'` 的 `CoPair` 陈述,即对两个可能相遇的组件的任意变体中的操作陈述。
+服务假设 (`HRI`、`HCom` 等) 对表 `prog'` 的 `CoPair` 陈述,即对两个可能相遇的组件的任意变体中的操作陈述;`Hwb`、`HUI`、`HTI` 只对某个变体体里出现的操作 (`OpUsed`,对 `prog'`) 要求。
 同一个提供键的组件 `c` 的两个变体 `(c, S1)`、`(c, S2)` 提供同样的键,核心的 `CoPair` 豁免提供集合相交的一对,所以
-它们不算相遇 (原先的豁免只认"同一个组件",见 [REVIEW.md](review/REVIEW.md) O1 与第 6 节)。
+它们不算相遇 (原先的豁免只认"同一个组件",见第一轮审查记录 REVIEW.md O1 与第 6 节;审查记录已删除,见提交 7bf8708)。
 
 **控制状态** (`Ext/OptConfluence.v`,`xcontrol_confluence`)。从同一个满足核心不变式 `CInv` 的状态出发,两次只含扩展生命周期步 (`XLRun`)、终于静止且没有失败的执行,得到:
 
@@ -172,7 +173,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
    - 这个方程只涉及基组件,不涉及 Inactive fiber 可能过时的 S。沿秩它只有一个解 (`xfix_unique`)。
 3. **在场集。** 静止时,一个键可见当且仅当它由 Active 的 fiber 提供 (`visible_iff`)。提供者与 Active 集合都相同,所以在场集相同。再由 `xquiet_settled`,Active fiber 的 S 就是当前在场集。
 
-**服务状态** (`Ext/OptState.v`,`xstate_confluence`)。在上述条件下,两次执行的终态中同一个键上的绑定,服务状态 ≃。复用核心的第 2 层,改动两处:
+**服务状态** (`Ext/OptState.v`,`xstate_confluence`)。在上述条件下,两次执行的终态中同一个键上的绑定,服务状态 ≃。12-21 起 (REVIEW4 retry total3) 起点只要 `PInvW` 与 `NoSpawnInv`,不要 `xTotal` 与 `Hbnd`:它是 `xconfluence_no_total` 的最后一部分,后者走核心 `StateConf.confluence_no_total` 的路线,同时给出控制状态的结论,对基组件的秩做一次归纳比较活跃性、Active fiber 的在场集与轨迹 (`xagree`,在场集由更低秩上的绑定读出,`vis_move`),不规范化终态,最后套核心的 `state_agree`。原来的路线仍留在文件里,要 `xTotal`;它复用核心的第 2 层,改动两处:
 
 - **不变式 `PInv`。** 对 Inactive fiber 换组件 (只要基组件不变) 保持 `PInv` (`RF`、`rf_pinv`),因为 Inactive fiber 不持有撤销项,也没有轨迹。`O-Restart` 与核心步由核心的 `pinv_step` 保持。
 - **规范化终态 (`norm`)。** 终态中 Inactive fiber 的 S 可能过时,两个终态的组件在那里未必相等,所以先把每个 Inactive fiber 的 S 换成终态的在场集。
@@ -200,6 +201,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 1. **按基组件读的轨迹不变式** (`ProjEpisode.v`)。把核心中 `EPInv`、`PInv` 及用到它们的合流部分照抄一份,唯一的改动是把 `Corr` 读在投影状态上 (`proj`:每个 fiber 的组件换成它的基 `bse c`,这里 bse (c, S) = (c, [])),spawn 事件于是只和子 fiber 的基组件比较。这份照抄对任意组件类型与 `bse` 成立,只要 spawn 目标是它自己的基 (`Hbse`)、`bse` 不改变秩 (`Hbse_rank`);`bse` 取恒等时它就是核心。内容:
    - `PInvB` 沿表的每一步保持 (`pinv_stepB`),证明是核心的;名字保留基组件 (`NamesFixedB`)。
    - 核心的 `SpawnConf.sl_step`、`rk_step`、`Dynamic.sl_insert`、`sl_dispose` 要求 `PInv`,实际只用 `SInv`,这里改成只要 `SInv` (`sl_stepS`、`rk_stepS`、`sl_insertS`、`sl_disposeS`)。
+   - 12-21 起 `PInvB` 是 `TInvW`、`SInvW` 加 `EPInvB`,不含 `ProvideInv`,所以 `final_agreeB`、`final_agreeG` 以及下面的 `final_agreeX`、`xspawn_confluence`、`xdynamic_agree` 都不要 `xTotal` (REVIEW4 retry total3;绑定沿相同的轨迹搬过去,`transferB`、`bind_moveB`)。
    - 终态 (`final_fiberB`、`final_itemsB`、`final_blocksB`) 与秩归纳 (`corr_pairB`、`corr_stepB`、`final_agreeB`)。两个对应的 fiber 起初只知道基组件相同;它们的组件相同,由调用者在每个秩上、凭更低秩上的对应给出 (`FillAt`)。一般形式 `final_agreeG` 把根的配对 (`RootsMatchG`) 与补上组件的两步 (根的 `FillRootAt`、子 fiber 的 `FillChildAt`) 都作为参数,`final_agreeB` 是它的特例;键 × 可选的合流 (`keys/theories/KeysOptionalSpawnB.v`) 用的是一般形式,根按基组件第一个分量、作用域、私有环境与 tick 配对。
 2. **只差处理器列表的表。** 在状态 γ 上,核心引理用于表 `TG [γ]`:它就是 `prog'`,只在处理器列表里加上 γ 中现有子 fiber 的组件 (同 `OptProgress.progG`)。这张表满足核心的 `Inv2`。
    - 除 `O-React` 外没有规则读处理器列表,所以它与 `prog'` 走相同的步 (`step_tbl`)。
@@ -225,7 +227,8 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 - 生命周期步是 `xstep`。
 
 **定理。**
-- `xdynamic_agree`:两次执行的输入留下相同的幸存**基**组件序列 (`xscomps`) 时,规范化后的终态在重命名意义下一致。根以它在幸存者中的位置 (核心的 `slab`) 为标签。
+- `xdynamic_agree`:两次执行的输入留下相同的幸存**基**组件序列 (`xscomps`) 时,规范化后的终态在重命名意义下一致。根以它在幸存者中的位置 (核心的 `slab`) 为标签。这一组 (`xdynamic_agree`、`xdynamic_confluence`、`xstatic_assembly`、`xdynamic_agree_perm`) 只要秩,不要秩的上界 (12-20):规范化 (`final_norm`、`fresh_norm`) 改用只要秩的 `OptProgress.xquiet_settled_r`。
+- `xdynamic_agree_perm`:两次执行的幸存基组件序列互为排列时,规范化后的终态在某个单射 π 下一致,即可选依赖下安装顺序无关。
 - `xdynamic_confluence`:输入相同时的特例。
 - `xstatic_assembly`:任意执行的终态,与"只按原插入顺序各插入一次幸存组件"的执行的终态一致。
 
@@ -255,7 +258,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 ### 1.7 可替换性 (`Ext/SubstOptional.v`)
 
-两张带可选依赖的表,逐行声明相同的必需、可选、提供的键与反应,对每个在场集两边的变体按 `SubstSkip.v` 相关 (`XCompS`),可选键都不是单侧键。那么扩展执行双向对应 (`xsubst`、`xsubst_back`)。
+两张带可选依赖的表,逐行声明相同的必需、可选、提供的键与反应,对每个在场集两边的变体按 `SubstSkip.v` 相关 (`XCompS`),可选键都不是单侧键。那么扩展执行双向对应 (`xsubst`、`xsubst_back`)。变体只读本行的可选键时 (`XLocal`),两边的变体只需对 `S ⊆ xopt` 的在场集相关 (`Ext/SubstOptSub.xcomps_sub` 由此推出 `XCompS`)。不加 `XLocal` 也行 (12-21,`Ext/SubstOptSub.v`):两边变体对 `S ⊆ xopt` 相关 (`XCompSub`) 时,从 init 出发的执行双向对应 (`xsubst_sub`、`xsubst_quiet_sub`、`xsubst_back_sub`、`xsubst_quiet_back_sub`)。证法把每行规范化 (`xnorm`、`xcomps_norm`),从 init 出发的执行只经过规范行,再用 `CatalogExtension` 搬运;`xstep_sim` 本身仍对全部在场集。
 
 - 非单侧键的可见性在相关状态上两边一致,所以在场集与"在场集仍是当前的"两边一致 (`present_S`、`fresh_S`),重选在场集保持关系 (`recomp_S`)。
 - 右边为追上左边而走的内部 `L-Step` 都在对应的 fiber 上,不改可见性与组件,所以一路保持当前 (`irun_x`,用 `SubstSkip.Sim` 记下的 `IRun`)。
@@ -309,6 +312,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
   - 第二次执行的根按排列重新标号:标准库的 `Permutation_nth_error_bis` 给出一个单射 π,有界单射即满射 (`bInjective_bSurjective`)。
   - 其余交给核心的 `SpawnConf.final_agree`。
   - 核心的 `dynamic_agree` 要求存活组件顺序相同,这里去掉了这个要求。
+- 第 3 层的前提是核心合流的那些:秩 (不要程序有界与秩上界,12-21 起也不要完整提供),服务的 `Hwb`、`HUI`、`HTI` 只对组件体里出现的操作 (`OpUsed`) 要求。`install_order`、`self_update` 同样。
 - `install_order`:插件市场按下载完成的任意顺序安装同一组插件,终态一致。
 - `self_update`:自更新 (dispose 旧版本、插入新版本,穿插在任意时刻) 的终态与直接安装存活组件一致。这就是核心的 `static_assembly`。
 
@@ -327,8 +331,11 @@ O1 内建在 `Input` 中:输入只能按插入序号指称根。O4、O5 在模�
 - `sup_agree`、`sup_static`:两次监督执行只要用户的输入留下同样的存活组件,终态 quiet 且无失败,就在重命名意义下
   一致,并与静态组装一致,与重试的次数、时机无关。原因是存活组件 (`scomps`) 只看插入与 dispose
   (`scomps_strip`、`slab_strip`),剩下的就是核心的 `dynamic_agree`。"失败是合流唯一的例外"缩小成"重试之后仍失败"。
+- `sup_agree_perm`:同样的前提,用户输入留下的存活组件只需互为排列,结论带一个单射 π。
 - `sup_rest_for_one`:这样的终态里,声明的键都由 Active 的 fiber 提供的 fiber 就是 Active。提供者重启后,依赖者
-  不必由监督者点名就会回来:沿依赖边的 rest_for_one 由目标完成。
+  不必由监督者点名就会回来:沿依赖边的 rest_for_one 由目标完成。前提只要秩与完整提供。
+  `sup_rest_for_one_vis` 是可见性形式:只要 `Above` 良基,任何监督执行到达的静止终态里 (允许别处有失败),
+  没有失败、声明的键都可见的 fiber 就是 Active;不要秩、`Total` 与终态无失败。
 
 这一节不覆盖升级与监督非根 fiber,见 2.7。
 
@@ -339,6 +346,7 @@ O1 内建在 `Input` 中:输入只能按插入序号指称根。O4、O5 在模�
 - `ledger_keep`:fiber 的组件、父 fiber、处置标记不变时根台账不动,所以监督子 fiber 不需要新台账。
 - 第 0–2 层原样成立 (`erun_wf`、`erun_live`、`erun_recovery`);修复次数不超过各节点预算之和 (`erun_budget`)。
 - `esc_agree`、`esc_static`、`esc_same_gives`:用户输入加被放弃的根留下的幸存者相同,终态就在改名下一致,并与静态组装一致。
+  幸存者只需互为排列的版本是 `esc_agree_perm`。前提是编排者第 3 层的那些 (服务前提只对 `OpUsed`),另加完整提供 (`Total`,经核心的 `pinv_step`)。
   各层的重试与中间层的升级都看不见,看得见的只有顶层放弃根。
 - OTP 的升级写成策略 (`otp_fix`、`otp_give`):失败的 fiber 由监督链上第一个还有预算的节点付账,上层节点可以重启祖先 fiber
   (整棵子树重来),整条链用完才放弃根。付账的节点与被重启的层级没有挂钩,所以 `otp_fix` 比 OTP 宽。
@@ -401,7 +409,7 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 |---|---|---|
 | 结果确定 (O3) | 对账之后,存活组件是 `R` 中不属于本 group 的存活组件,接上 `L`,相差一个排列。只要求 `L` 没有重复 | `reconcile_outcome` |
 | 不打转 (O2) | 对同一个 `L` 再对账一次,什么也不写。group 收到它已经实现的配置时不编排;dsh-free-search 的写回循环 (PLUGIN-AUDIT.md) 正是缺这一条。要求 `L` 没有重复且只含成员 (非成员不会被保留,每次都会重新插入) | `reconcile_fix` |
-| 对账发出即完成 | 记录以这次对账结尾的执行,队列清空、终态 quiet 且无失败时,与从头加载"非成员的存活组件加 `L`"在重命名意义下一致 | `reconcile_complete` |
+| 对账发出即完成 | 记录以这次对账结尾的执行,终态 quiet 且无失败时,与从头加载"非成员的存活组件加 `L`"在重命名意义下一致;终态的待执行队列任意 | `reconcile_complete` |
 
 最后一条就是论文"a reconciliation is complete once its instantiations and retirements have been issued"在扁平读法下的证明。
 
@@ -429,7 +437,8 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
   某个上界的列表才可容许,秩取"上界减深度"。
 - **Detach** (撤下 Active 的 group `n` 中位置 `j` 的成员 `m`),一步完成:`m` 退役;它的 `USpawn` 项从累加器中删去;`m` 的
   父指针改为 `None`,成为已退役的孤儿根,自己卸载,没有谁等它;group 的组件改为 `G (remn j l)`。这与上游一致:手动 dispose
-  的效应当即离开所有者的列表 (cordis#305)。#305 的漏洞在这里不出现:守卫 `held` 看的是所有还解析某个 provision 的已安装
+  的效应当即离开所有者的列表 (cordis#305)。(`8dece7f` 起有出入:#353 之后,异步撤销在完成之前仍留在所有者的列表里,
+  所有者卸载时会等它,撤销完成才离开,`fiber.ts:1048-1064`;同步撤销仍当即离开。演算的孤儿没有谁等。)#305 的漏洞在这里不出现:守卫 `held` 看的是所有还解析某个 provision 的已安装
   fiber,不是所有者的列表,孤儿卸载完之前,它依赖的提供者不撤回。
 - **Adopt** (加入新成员 `c`):像 `O-React` 那样在未退役、Active 的 group 的累加器栈顶 spawn `c`,组件改为 `G (l ++ [c])`。
 - **成员也可以是 group,深度不超过 `Adm` 允许的上界。** 嵌套的 group 改了组件,它的父 group 的成员列表里记的还是旧组件。
@@ -449,11 +458,11 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 
 | 结论 | 内容 | Rocq |
 |---|---|---|
-| 不变式 | Detach、Adopt 加上沿祖先链的 retag 保持 `PInv` (`SInv`:TInv 的 WF、Prov、Inv2、LoadBound、SpawnOwn,ProvideInv,GF,INV;以及 `EPInv`) 和 `SLInv`。父指针变 `None` 的风险:`WF` 只对有父的 fiber 要求父累加器里有它的项;别的 fiber 不持有 `m` 的项,由 `SpawnOwn` 保证。`nested_reachable` (执行到达的状态都满足不变式) 还带着核心 `pinv_step` 对生命周期步要的假设 (`HK`、`Hrank`、`Total` 与服务假设),`detach_inv` 等只要 `HG` | `detach_inv`、`adopt_inv`、`retag_inv`、`nested_reachable` |
+| 不变式 | Detach、Adopt 加上沿祖先链的 retag 保持 `PInv` (`SInv`:`TInvW` 的 WF、Prov、Inv2、SpawnOwn,ProvideInv,GF,INV;以及 `EPInv`) 和 `SLInv`。父指针变 `None` 的风险:`WF` 只对有父的 fiber 要求父累加器里有它的项;别的 fiber 不持有 `m` 的项,由 `SpawnOwn` 保证。`nested_reachable` (执行到达的状态都满足不变式) 还带着核心 `pinv_step` 对生命周期步要的假设 (`Hrank`、`Total` 与服务假设;不要 `HK`),`detach_inv` 等只要 `HG` | `detach_inv`、`adopt_inv`、`retag_inv`、`nested_reachable` |
 | 合流 | 编排输入、group 步、生命周期步任意交错的两次执行,终态 quiet 且无失败,存活根的当前组件依次相同时,在重命名意义下一致 | `nested_agree` |
 | 静态组装 | 这样的终态与从头依次插入存活根的当前组件一致 | `nested_static` |
 | 对账发出即完成 | `greconcile i anc l L`:group 在插入序号 `i` 的根之下,沿路径 `anc` (各祖先的成员列表与子 fiber 的位置;group 就是根时为空)。走它的成员 `l`,`L` 中每个组件保留第一个成员,其余在当前位置 Detach;再按 `L` 的次序 Adopt 没有保留下来的组件。每一步带着上一步 retag 之后的路径 (`retag`;原先每步都用同一条 `anc`,嵌套 group 的第二步走不通,REVIEW.md N2,已改)。记录以它结尾的执行,终态 quiet 且无失败时,与从头加载一致,其中 group 是 `G (kept ++ N)`:留下的成员按原来的次序,接上新成员;它上面的各层 group 的列表里也换成这个组件 | `nested_complete` |
-| 不是空真 | 一个具体实例 (`Kb = 2`,深度 2):根 group `G [G [a; b]]`,内层 group 从 `[a; b]` 对账到 `[b; c]`,发出两个 group 输入 (Detach `a`、Adopt `c`),各自爬到根。脚本由计算执行 (`grun`,`grun_sound` 把它变成 `GDRun`),终态 quiet 且无失败;从头加载 `G [G [b; c]]` 也执行到底;两者代入 `nested_complete`。所有假设 (`HG`、`HK`、`Hrank`、`Hbnd`、`Total`、服务假设) 都满足,服务没有操作 | `ex_complete` (`Ext/NestedEx.v`) |
+| 不是空真 | 一个具体实例 (深度 2):根 group `G [G [a; b]]`,内层 group 从 `[a; b]` 对账到 `[b; c]`,发出两个 group 输入 (Detach `a`、Adopt `c`),各自爬到根。脚本由计算执行 (`grun`,`grun_sound` 把它变成 `GDRun`),终态 quiet 且无失败;从头加载 `G [G [b; c]]` 也执行到底;两者代入 `nested_complete`。所有假设 (`HG`、`Hrank`、`Total`、服务假设) 都满足,服务没有操作 | `ex_complete` (`Ext/NestedEx.v`) |
 | 新列表 | `kept ++ N` 是 `L` 的一个排列 (只要求 `L` 没有重复),`kept` 取自 `l` | `reconcile_perm`、`kept_sub` |
 
 终点是 `G (kept ++ N)`,不是 `G L`。两者 spawn 次序不同,把它们联系起来要重排彼此独立的 `USpawn` 项,是另一条定理,这里不做。
@@ -469,7 +478,7 @@ group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` �
 
 ### 3.1 编码
 
-插件 P 给 agent A 的上下文挂一个效应 (例如 `tools.restrict`、`agent.ctx.plugin`),要求 P 与 A 任一方结束时撤销。核心已有的机制可以表达它:
+插件 P 给 agent A 的上下文挂一个效应 (例如 `tools.restrict`、`agent.ctx.plugin`;上游已弃用 `ctx.plugin`,新写法 `ctx.use`),要求 P 与 A 任一方结束时撤销。核心已有的机制可以表达它:
 
 - 效应是 P 的一个**反应子 fiber** (`O-React`)。
 - 这个子 fiber 声明依赖 A 的条目键 (例如 `agent A`,用差异 r 的"条目即键"编码)。
@@ -492,8 +501,8 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 |---|---|---|
 | 0 安全 | **保守**:`WF` 不读处理器列表 | `ipreservation`、`iwf_reachable` |
 | 包含 | **保守**:效应的生命期在父 fiber 与它所解析的每个提供者的生命期之内;提供者的 provision 仍被解析时,它的卸载整体停住,一项也不撤销 | `effect_within`、`unload_blocked_i`、`withdraw_blocked_i`、`parent_waits_i` |
-| 1 活性 | **推广**:秩沿提供、spawn 与每个处理器实例递增 (`IAbove`)。核心的 `termination`、`quiet_settled` 用于一张按状态选的表 `tbl`:它的处理器列表含当前这一步的实例与现存子 fiber 的组件,因而满足核心的 `Inv2`;基层不变式 `ISpawnProv` (子 fiber 由父程序 spawn,或是父组件某个处理器族的实例) 逐步传下去 | `itermination`、`itermination_reachable`、`iquiet_settled` (`IntersectLive.v`) |
-| 2 恢复 | **保守**:独立性对任意两个组件 (含任意处理器实例) 可能在同一键上执行的操作陈述,即核心的 `CoPair progN`,它本来就遍历所有组件。同一处理器族的不同实例两两相遇受控,通常由登记名带 agent id 得到 | `irecovery_exact`、`ieffect_exact` |
+| 1 活性 | **推广**:秩沿提供、spawn 与每个处理器实例递增 (`IAbove`)。核心的 `termination_wf`、`quiet_settled` 用于一张按状态选的表 `tbl`:它的处理器列表含当前这一步的实例与现存子 fiber 的组件,因而满足核心的 `Inv2`;基层不变式 `ISpawnProv` (子 fiber 由父程序 spawn,或是父组件某个处理器族的实例) 逐步传下去。终止与不死锁都不要程序有界,只要秩与上界 (12-21 起终止经 `TermWF.termination_wf`,不变式 `IInv` 不再含载入界);`iquiet_settled` 只用不变式 `IW` (WF、Prov、pid 唯一、`ISpawnProv`),每个可达状态都满足 (`iw_reachable`) | `itermination`、`itermination_reachable`、`iquiet_settled`、`iquiet_settled_reachable` (`IntersectLive.v`) |
+| 2 恢复 | **保守**:独立性对任意两个组件 (含任意处理器实例) 可能在同一键上执行的操作陈述,即核心的 `CoPair progN`,它本来就遍历所有组件。同一处理器族的不同实例两两相遇受控,通常由登记名带 agent id 得到。良态只对组件体里出现的操作要求 (`Recovery.OpUsed`,对 `progN`) | `irecovery_exact`、`ieffect_exact` |
 | 3 合流 | **不覆盖**:与核心一样,合流不含 `O-React` | — |
 
 `ieffect_exact` 是交集生命期的恢复结论:效应 fiber 出现之前到它不再安装之后 (agent 结束、插件卸载,或被直接 dispose),每个绑定都 ≃ 同一次执行中略去该效应全部操作的结果,不论其他 fiber 同时做了什么。
@@ -512,9 +521,9 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 `I-React` 按边沿:事件来了才实例化,插件之后才装、事件早已发过的实例没有效应。EDSL 的 `each`(EDSL.md 10.34)按电平:作用域每个在场的实例一个成员。它不是新规则,是带守卫的 `I-React n i e`:实例的条目键 `ent e` 有可见的提供者,`n` 还没有 `e` 的成员 (`EGuard`)。
 
-- 每个带 `each` 的执行都是 `Intersect.v` 的执行 (`ereach_ireach`),3.2 的安全、包含、终止、不死锁原样成立 (`ewf_reachable`、`einv_reachable`、`equiet_settled`)。
+- 每个带 `each` 的执行都是 `Intersect.v` 的执行 (`ereach_ireach`),3.2 的安全、包含、终止、不死锁原样成立 (`ewf_reachable`、`einv_reachable`、`equiet_settled`;终止与不死锁都不要程序有界,不死锁从 `IReachable` 出发)。
 - 守卫不会造第二个成员 (`each_once`);成员不提供键 (`NoProv`) 时,落定的状态上守卫满足的步一定能走 (`guard_runs`)。
-- 电平 (`each_level`):静止且没有 `each` 步可走时,每个带处理器族 `h` 的 Active fiber 对每个条目可见的实例 `e` 都有成员 `h e`,而且已落定。与"整族装上、缺席实例的成员停在 Inactive"在这样的状态下看不出区别。
+- 电平 (`each_level`,同样从 `IReachable` 出发,不要程序有界):静止且没有 `each` 步可走时,每个带处理器族 `h` 的 Active fiber 对每个条目可见的实例 `e` 都有成员 `h e`,而且已落定。与"整族装上、缺席实例的成员停在 Inactive"在这样的状态下看不出区别。
 
 不依赖任何公理。
 
@@ -524,7 +533,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 - 每一步都是某张表 `prog' (xtab x)` 的核心步、重选在场集后的核心 `L-Begin`,或核心 `O-Restart` (`oistep_core`);
 - 安全:`WF` 沿每个执行成立 (`oiwf_reachable`);包含与 3.2 的 `isum_wf` 相同 (`oi_contained`);
-- 保守性:处理器不看负载时组合就是可选扩展 (`oi_of_optional`);没有可选键、fiber 都没选可选键时,一步就是交集扩展在同一组件类型上的一步 (`oi_of_intersect`)。
+- 保守性:处理器不看负载时组合就是可选扩展 (`oi_of_optional`);在场集都是当前的状态上 (`Optional.AllFresh`,对 `xtab None`;没有可选键、fiber 都没选可选键是它的特例),一步就是交集扩展在同一组件类型上的一步 (`oi_of_intersect`)。
 
 活性与恢复**没有**为组合重证:两个扩展各自成立,但不能靠换表搬过来,因为反应子 fiber 由可选扩展没有的规则造出,在场集由交集扩展没有的规则重选。合流不覆盖,同核心。保守性两条用函数外延性 (换表),其余不依赖公理。
 
@@ -562,25 +571,25 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 ### 4.2 谁能改变一个值 (`Ext/ExtOrdering.v`)
 
 核心的 `Ordering.decl_step`、`value_moves` (论文定理 70(3) 后半) 对两项改变了步骤关系的扩展照样成立:
-- **可选依赖** (`xdecl_step`、`xdecl_reachable`、`xvalue_moves`):一个绑定在保持 pid 的一步中,值要么不变,要么被某个 fiber 的 `L-Step` 或 `L-Undo` 改变,而这个 fiber 的基组件读取或提供这个键 (必需依赖、可选依赖或提供)。重选在场集只动 Inactive 的 fiber,它不持有撤销项,也不改任何绑定。
+- **可选依赖** (`xdecl_step`、`xdecl_reachable`、`xvalue_moves`):一个绑定在保持 pid 的一步中,值要么不变,要么被某个 fiber 的 `L-Step` 或 `L-Undo` 改变,而这个 fiber 的当前组件声明这个键 (`prog'` 下的 `Declares`:按在场集过滤后的依赖,或提供;`declares_x` 推出"基组件读取或提供"的旧形式)。重选在场集只动 Inactive 的 fiber,它不持有撤销项,也不改任何绑定。
 - **带参数的反应** (`idecl_step`、`idecl_reachable`、`ivalue_moves`):实例化后的组件表声明的键相同。
 
 ### 4.3 扩展版汇总定理 (`Ext/ExtSummary.v`)
 
-仿照核心的 `Summary.v`:对每项扩展,把组件表 (或编排者) 要满足的义务打包,给出它们换来的各层保证。服务规格沿用核心的两档:可撤销档 `Revertible G` 与可合流档 `ConfHyps Σ G`,且 `G` 覆盖程序允许的操作对 (`Covers`)。
+仿照核心的 `Summary.v`:对每项扩展,把组件表 (或编排者) 要满足的义务打包,给出它们换来的各层保证。服务规格沿用核心的两档:可撤销档 `RevertibleU Σ prog G` 与可合流档 `ConfHypsU Σ prog G`,只对扩展的核心表里某个组件体出现的操作要求 (`Recovery.OpUsed`;可选依赖对 `prog'`,交集生命期对 `progN`),且 `G` 覆盖程序允许的操作对 (`Covers`)。
 
 | 层 | 可选依赖 | 编排者 | 交集生命期 |
 |---|---|---|---|
 | 0 安全 | 无假设 (`xsum_wf`) | 无假设 (`orch_wf`) | 无假设,另有包含性质 (`isum_wf`) |
 | 1 活性 | `XObligations` (`xsum_live`) | `Obligations` (`orch_live`) | `IObligations` (`isum_live`) |
 | 2 恢复 | 可撤销档 (`xsum_recovery`) | 可撤销档 (`orch_recovery`) | 可撤销档 (`isum_recovery`) |
-| 3 合流 | 可合流档、`XObligations`、`XTotal` (`xsum_confluence`) | 可合流档、`Obligations`、`TotalProv`、`SameOutcome` (`osum_confluence`) | 不覆盖 |
+| 3 合流 | 可合流档、`XObligations` (其中秩的上界一条不用;12-21 起不要 `XTotal`) (`xsum_confluence`) | 可合流档、秩 (`RankInc`)、`SameOutcome` (`osum_confluence`) | 不覆盖 |
 
 各项义务的含义:
-- `XObligations`:每个变体有界;秩有界,并沿提供、spawn、处理器与可选依赖递增。
-- `XTotal`:每个变体都完整提供。
-- `IObligations`:程序有界;秩有界,并沿提供、spawn 与每个处理器实例递增。
-- 编排者的义务就是核心的 `Obligations`、`TotalProv`,外加 O3 (`SameOutcome`:存活组件是同一个多重集)。
+- `XObligations`:秩有界,并沿提供、spawn、处理器与可选依赖递增 (不要变体有界)。
+- `XTotal`:每个变体都完整提供。定义保留,`xsum_confluence` 12-21 起不要它 (REVIEW4 retry total3)。
+- `IObligations`:秩有界,并沿提供、spawn 与每个处理器实例递增 (12-21 起不要程序有界)。
+- 编排者的义务就是核心的 `Obligations` (12-21 起就是秩加上界,不含程序有界;第 3 层只用其中的秩),外加 O3 (`SameOutcome`:存活组件是同一个多重集)。
 
 每条都是扩展文件中已证定理的推论,这个文件只负责打包假设、检查它们拼得起来 (指与定理的前提拼得起来;文件中没有
 具体实例)。它们都不依赖任何公理。与核心 `Summary.v` 的差别:可选依赖的第 3 层比较的是规范化的终态 `norm γ`,
@@ -602,7 +611,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 | §4.4 Configuration:"one such component bound to two payloads is two components" | 交集生命期:处理器族的实例 `h e` 各是一个组件 | **同一想法,用在别处**。论文把载荷绑定在插入时 (配置),这里绑定在反应时 (事件载荷)。论文没有 `O-React`,交集生命期是新的 |
 | §4.4 Configuration、定理 70:L-Unload 的守卫让撤回排在它引起的停用之后 | 核心的 `held`,交集生命期的 `unload_blocked_i` | **依赖它**。效应在 agent 上下文的任何部分拆除之前撤销,正是因为整个卸载被守卫停住 |
 | §5.1.4 Algorithm 6:经代理读未声明的键抛 `UNDECLARED_ACCESS`,而 `ctx.get` "never fails" | 可选依赖 | **论文未覆盖**。审计中的 S1/C2 写法正是绕道 `ctx.get`;可选依赖给它一个有保证的形式 |
-| §5.2.1:组件只在部分配置下装上它声明的键时,加载结果"answers to those configurations as well" | 可选依赖要求每个变体都完整提供 (`xTotal`) | **相关**。在场集相当于一种由环境决定的配置,完整提供要对每一种成立 |
+| §5.2.1:组件只在部分配置下装上它声明的键时,加载结果"answers to those configurations as well" | 可选依赖的控制状态合流要求每个变体都完整提供 (`xTotal`;服务假设齐全时各档都不要) | **相关**。在场集相当于一种由环境决定的配置,完整提供要对每一种成立 |
 
 ## 6. 路线
 
@@ -635,21 +644,32 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
   回卷阶段就是核心的 `Unloading`,TLA 的 `Rewind`、`RewUndo`、`Give` 是核心步,`RewDone`、`Resume` 是新步,`Deeper` 写成 `es_give; es_undo*; es_deeper`。`es_deeper` 要求进展 (12-18):新去掉的键 `ks'` 非空,且都是 c 的依赖、不在已去掉的 `ks` 里,
   对应 TLA `Deeper` 的 `Changed # {}`;于是每次再深一层,当前组件的依赖严格变少 (`deeper_progress`)。
   恢复点由前提给出 (`Tr`/`Corr`:`drop c ks` 的一段轨迹产生了保留的项),规则只陈述它正确,不计算它。
-- **定理。** `ext_tinv_run`、`ext_wf`:TInv 与阶段不变式沿扩展执行保持 (要程序体有界,不要秩),可达状态 WF (只要 `drop` 的两条前提,与核心的 `wf_reachable` 同样)。`lrun_erun`:核心执行就是始终在 `PRun` 的扩展执行。
-  `rewind_no_trace`:从 `SInv` 的状态出发,沿任何扩展执行 (含编排步与反应) `INV` 保持,撤掉的项在效应状态里不留痕迹;不要秩,也不要 `NoSpawn`。`rewind_confluence` (及 `ConfHyps` 版 `rewind_confluence_hyps`):
+- **定理。** `ext_tinv_run`、`ext_wf`:TInv 与阶段不变式沿扩展执行保持 (要程序体有界,不要秩;不含载入界的 `TInvW` 版 `ext_tinvw_run` 连有界也不要),可达状态 WF (只要 `drop` 的两条前提,与核心的 `wf_reachable` 同样)。`lrun_erun`:核心执行就是始终在 `PRun` 的扩展执行。
+  `rewind_no_trace`:从 `SInv` 的状态出发,沿任何扩展执行 (含编排步与反应) `INV` 保持,撤掉的项在效应状态里不留痕迹;不要秩、程序体有界,也不要 `NoSpawn`。`rewind_confluence` (及 `ConfHyps` 版 `rewind_confluence_hyps`):
   从同一个状态出发的回卷执行与核心执行,都静止、无失败、前者全部回到 `PRun` 时,在场集、各 fiber 的组件与是否 Active、键的所有者、
   绑定状态 (≃) 都一致。这对应 TLA 的 `Canonical`,但是相对陈述:要另一次静止、无失败的核心执行作对照,
-  "全部回到 `PRun`"是前提,起点阶段必须全是 `PRun`;TLA 在带编排的每个落定状态上无条件检查 (REVIEW3 C3)。安全一侧不要秩 (REVIEW3 C5)。为此 `Confluence.v`、`StateConf.v` 抽出以终态不变式为前提的 `control_confluence_st`、`state_confluence_st`。
+  "全部回到 `PRun`"是前提,起点阶段必须全是 `PRun`;TLA 在带编排的每个落定状态上无条件检查 (REVIEW3 C3)。安全一侧不要秩 (REVIEW3 C5)。`rewind_confluence` 要秩 (无上界)、`NoSpawn`、`Total` 与服务前提 (`Hwb`、`HUI`、`HTI` 只对组件体里出现的操作),不要程序体有界。为此 `Confluence.v`、`StateConf.v` 抽出以终态不变式为前提的 `control_confluence_st`、`state_confluence_st` (前者的终态只要 `CInv0`)。
 - **实例。** `RewindEx.v`:D 在键 0、1 上登记,键 1 的提供者重启,D 只撤到键 1 的操作之下,保留键 0 的那一项 (`kept_nonempty`),等待、恢复、重新登记;
   `rewind_instance` 给出全部前提。`rewind_loop_gone`:REVIEW3 C4 的无进展循环在收紧后的规则下不再是一步。
 - **撤销按栈序。** 撤到变化键上最早的那项操作之下,之后的操作 (包括未变键上的) 都撤掉再重做;`ks` 在 Rocq 里也不必是变化的键。
-- **活性 (12-18)。** `rewind_settles`、`rewind_settles_run`:从满足 `CInv`、阶段不变式的状态 (例如从全为 `PRun` 的起点经不带编排的扩展执行到达的状态)
-  出发,总有一段不带编排的扩展执行到达全部 `PRun` 且静止的状态。做法是让等待中的 fiber 放弃 (`ORestart`,已处置的用 `LDivert`),
-  回卷中的撤空再卸载,然后套核心的 `exists_quiet`。前提是核心终止的那些:对 `drop` 封闭的表有秩与秩上界、程序体有界、`NoSpawn`、完整提供。
+- **活性 (12-18)。** `rewind_settles`:从满足 `TInvW`、阶段不变式的状态出发,总有一段不带编排的扩展执行到达全部 `PRun` 且静止的状态;
+  `rewind_settles_run`:起点满足 `TInvW`、全为 `PRun`,经任意扩展执行 (可带编排,含反应) 到达的状态都如此;`rewind_settles_orch`:从 `init` 出发的任意扩展执行。
+  做法是让等待中的 fiber 放弃 (`ORestart`,已处置的用 `LDivert`),
+  回卷中的撤空再卸载,然后套核心的 `exists_quiet`。前提是核心终止的那些:对 `drop` 封闭的表有秩与秩上界 (12-21 起不要程序体有界);不要 `NoSpawn`,也不要完整提供。
   这是 TLA `RQuietSettled` 的存在形式。`deeper_bound`、`deeper_bound_from`、`deeper_bound_wait`:fiber 一次不回到 `PRun` 的回卷里,
   再深一层的次数不超过它原来组件的依赖个数 (对带编排的执行也成立)。
-- **没做。** 公平终止:每次 (公平的) 回卷执行最终都回到 `PRun`。fiber 恢复以后还可以再回卷,要公平性和跨回卷的度量。
-  从带编排的执行到达的状态出发的活性 (反应破坏 `NoSpawnInv`)。合流仍以全部 `PRun` 为前提。带编排步的合流 (只有安全);提供键的 fiber 回卷。
+- **终止 (12-19,`Ext/RewindTerm.v`)。** 不带编排的扩展执行都有穷 (`rewind_terminates`:`ERel` 良基;`rewind_no_infinite`),
+  走不下去的状态全部回到 `PRun` 且静止 (`rewind_stuck`,只要 `WF` 与 `Hprovs`,所以对带编排的执行到达的状态也成立,`Rewind.ext_wf_run`);两者合起来是 `rewind_converges`,对从全为 `PRun`、满足 `TN` (`TInvW` 与 `LeafNS`:叶子 fiber 的累加器里没有 spawn 项) 的起点到达的状态成立。12-22 起度量改走 `TermWF`:非叶 fiber 用 `PhiW` 的向量,叶 fiber 用 (类别, 已声明键数, `muW`) 的三元组按名字排成的表 (`ListDec`),不再要程序有界 (`Kb`、`HK` 删去)。
+  `rewind_converges_orch`:起点满足 `TN`,中间可以穿插编排步,反应只限非叶组件的 (`NRRun`、`NonLeafReact`,12-20),到达的状态同样如此;从 `init` 出发由 `tn_init` 给出起点。
+  也就是每次极大的执行都有穷,并以全部 `PRun`、静止结束,这是 TLA `RSettled`、`RConverges` 在没有编排时的形式。不要公平性:
+  TLA 用弱公平只是排除停在仍有步可走的状态,这里极大的执行不会停在那里,而无穷执行根本不存在。
+  理由是回卷的 fiber 不提供键,谁也不依赖它:它的步不改别的 fiber 的记录,也不改绑定的 pid 与所有者,因而不改别人的目标 (`LFrame`)。
+  度量按字典序:先是非叶 fiber (提供键的) 上 `TermWF.PhiW` 的向量 (`PhiA`;`nonleaf_drop`,同 `TermWF.phiW_drop`),再是叶 fiber 上按阶段的三元组 `nuE` 按名字排成的表 (`Bs`,按 `ListDec`;`leaf_measure`)。
+  `nuE` 在 `PRun` 的类别是 0,只在目标与视图不同 (`es_rewind` 唯一可走的时候) 时是 3;`PRew` 是 2;`PWait`、`PGive` 是 1,第二个分量是当前组件的依赖数,
+  `es_deeper` 让依赖数下降 (`deeper_progress`),`es_resume` 回到目标等于视图的 `PRun`;再回卷要目标再变,那只能来自非叶 fiber 的步,它让 `PhiA` 下降 (`ext_drop`)。
+  前提是秩与上界、`Hdeps`、`Hprovs`、`Hbody` (保持 `TInvW`),以及叶子组件的程序体不 spawn (`NoSpawnLeaf`,12-20 由 `NoSpawn` 减弱而来;非叶组件可以 spawn,也可以反应)。核心终止本身不要它 (秩经 `Above` 处理 spawn),这里要:叶子的度量与 `LFrame` 用到叶子的累加器里没有 spawn 项 (`LeafNS`);叶子的一步不改任何 `childflag` (`cf_frame`),非叶 spawn 出的 fiber 秩更高,不碰更低的层。不要 `HK`、`Total`。不用公理。
+  实例 `RewindEx.rewind_instance_converges`。
+- **没做。** 含叶子反应的编排之后的终止 (叶子的反应破坏 `LeafNS`;存在形式的活性已有,`rewind_settles_orch`);完全去掉 `NoSpawnLeaf` (叶子 spawn 时子 fiber 的权重随 childflag 变,要按秩分层的叶子度量)。合流仍以全部 `PRun` 为前提。带编排步的合流 (只有安全);提供键的 fiber 回卷。
 
 ## 8. 持久表与原子升级 (`Ext/Persist.v`,已形式化)
 
@@ -663,7 +683,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
   `upgrade_decompose`、`upgrade_same_runs`:被接受的升级与 `[PDis p; PMig (pkeys c') τ; PIns c']` 编译出同样的输入,执行完全相同 (Hayden 定理 1 的对应物;
   在这种编码下按定义成立)。只在升级是最后一个输入时成立,不是同余:原子升级保留插件序号 p,拆开的做法给新版本一个新序号,
   后面的输入指称 p 时两边不同 (REVIEW3 B3)。"原子"指决定全有或全无;演算里两种做法都有一段新旧版本都不在的窗口。`upgrade_atomic_noop`、`decompose_rejected`:两者只在拒收时不同。`PValid`、`pupgrade_valid`:GJB96 有效性作为 τ 的义务;"写入守 schema"没有形式化,是对当前表的裸前提 (REVIEW3 B6)。
-  `persist_static`、`persist_cold`、`persist_agree`:合流以持久表为输入,每个幸存者都读到终态的表时等于按终态的表冷启动。
+  `persist_static`、`persist_cold`、`persist_agree`:合流以持久表为输入,每个幸存者都读到终态的表时等于按终态的表冷启动;`persist_agree` 只要两边的表在幸存版本读的键上一致,别的键可以不同。合流一档的服务前提只对组件体里出现的操作要求,程序前提只有秩 (12-21 起不要完整提供)。
   `persist_agree_surv`:两次执行只要幸存者相同就一致,不要 `Fresh`,也不要表相同 (REVIEW3 B7)。
 - **实例。** `PersistEx`:`ex_upgrade`、`ex_handover`、`ex_rollback`、`ex_stale` (最后一次读取之后的写入破坏 `Fresh`);
   `upg_not_congruence`、`upg_renamed` (B3)、`write_breaks_old_ok` (B6)、`stale_but_same` (B7)。

@@ -7,7 +7,7 @@
 ;     按读到的在不在决定做什么, 结果就取决于提供者恰好何时上线 (合流失效);
 ;     第7层的可选依赖正是为这种写法准备的.
 ;  2. ctx-mutate!: 直接改服务的状态, 不交出逆 (Cordis: 猴补丁, 裸改动).
-;     ctx-on-dispose: 另外登记一个 disposer (Cordis: ctx.effect 返回的清理函数, 或 ctx.on('dispose')).
+;     ctx-on-dispose: 另外登记一个 disposer (Cordis: ctx.effect 返回的清理函数; 早期版本的 ctx.on('dispose') 上游已去掉).
 ;     两者之间失败, 或根本忘了登记, 改动就留下了 (恢复精确性失效). 正确的写法是每做一件事立即登记它的逆.
 ;     disposer 自己抛出异常时, 同 Cordis 吞掉, 卸载照常继续, 它要撤的改动留下.
 ;  3. make-manager #:undo-order 'any: 一个实例的 disposer 以任意次序执行 (Cordis: 并发执行).

@@ -233,7 +233,7 @@ TVC 的"事务"对应 episode，"版本"对应视图 w，traceOK 对应 `Corr` �
 
 ## 6. 问题 2：ReachTwice 与各性质
 
-`theories/ReachTwice.v` 的实例：E 提供 k0，A 依赖 k0 并提供 k1，D 依赖 k1。g0 落定，E（fiber 0）、A（fiber 1）为 Active。输入 1 插入 D（fiber 4），输入 2 强制重启 E。`bad = [LBegin 4; LLeave 1; LDivert 4; …]`，`good = [LLeave 1; …]`。定理 `two_inputs`：两条调度都走到静止，`bad` 中 fiber 4 开始两次，`good` 中一次，终态 fiber 与绑定相同。
+`theories/Counterexamples/ReachTwice.v` 的实例：E 提供 k0，A 依赖 k0 并提供 k1，D 依赖 k1。g0 落定，E（fiber 0）、A（fiber 1）为 Active。输入 1 插入 D（fiber 4），输入 2 强制重启 E。`bad = [LBegin 4; LLeave 1; LDivert 4; …]`，`good = [LLeave 1; …]`。定理 `two_inputs`：两条调度都走到静止，`bad` 中 fiber 4 开始两次，`good` 中一次，终态 fiber 与绑定相同。
 
 另外在 scratch 文件里用 `vm_compute` 核对了 g2 的状态和一个变体调度（**未入库，只是检查**）：
 

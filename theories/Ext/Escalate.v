@@ -47,7 +47,8 @@
       intermediate escalations of a supervision tree, are invisible;
       only the top-level decision to give up a root is visible;
       [esc_same_gives]: same user inputs and the same set of given-up roots
-      suffice;
+      suffice; [esc_agree_perm]: survivors the same up to order suffice,
+      the root labels then matched through an injection;
     - [otp_acts_only_on_failure]: under the OTP policy the supervisor acts
       only when a state the run passes through has a failed fiber; this
       holds for any program and any run. [otp_no_fail] is the global form:
@@ -87,7 +88,7 @@
     supervisor would shift the insertion indices the user's later inputs
     name; [Ext/Reload.v]'s plugin naming would be the way to add it). *)
 
-From Stdlib Require Import List PeanoNat Bool Lia.
+From Stdlib Require Import List PeanoNat Bool Lia Permutation FinFun.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic Compose
   Summary.
@@ -199,31 +200,22 @@ Section Escalate.
       ERun (@init K Σ C) [] user B γ rs log -> Reachable K_eq_dec Σ prog γ.
     Proof. intros R; exact (erun_labels _ _ _ _ _ _ _ R). Qed.
 
-    Lemma erun_trans (γ : State) rs user B γ' rs' log :
-      ERun γ rs user B γ' rs' log ->
-      forall ls γ0, run_labels K_eq_dec Σ prog γ0 ls = Some γ ->
-      exists ls', run_labels K_eq_dec Σ prog γ0 ls' = Some γ'.
-    Proof.
-      intros R ls γ0 H; destruct (erun_labels _ _ _ _ _ _ _ R) as (ls2 & H2).
-      exists (ls ++ ls2); rewrite rl_app, H; exact H2.
-    Qed.
-
     (** *** Tier 0: safety *)
     Theorem erun_wf user B (γ : State) rs log :
       ERun (@init K Σ C) [] user B γ rs log -> WF K_eq_dec Σ prog γ.
     Proof. intros R; exact (summary_wf K_eq_dec Σ prog γ (erun_reachable user B γ rs log R)). Qed.
 
     (** *** Tier 1: after the last action, lifecycle steps terminate *)
-    Theorem erun_live Kb rank Rb user B (γ : State) rs log :
-      Obligations Σ prog Kb rank Rb -> ERun (@init K Σ C) [] user B γ rs log ->
+    Theorem erun_live rank Rb user B (γ : State) rs log :
+      Obligations Σ prog rank Rb -> ERun (@init K Σ C) [] user B γ rs log ->
       NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
     Proof.
-      intros O R; exact (summary_live K_eq_dec Σ prog Kb rank Rb γ O (erun_reachable user B γ rs log R)).
+      intros O R; exact (summary_live K_eq_dec Σ prog rank Rb γ O (erun_reachable user B γ rs log R)).
     Qed.
 
     (** *** Tier 2: a fiber not installed left no trace *)
     Theorem erun_recovery G n user B (γ : State) rs log :
-      Revertible Σ G -> Covers Σ prog G -> ERun (@init K Σ C) [] user B γ rs log ->
+      RevertibleU Σ prog G -> Covers Σ prog G -> ERun (@init K Σ C) [] user B γ rs log ->
       match fibers γ n with Some f => is_installed Σ (life f) = false | None => True end ->
       (exists ls σ, shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ)) /\
       forall ls σ,
@@ -328,18 +320,16 @@ Section Escalate.
 
   (** ** Tier 3 *)
   Section Agree.
-    Variable Kb : nat.
-    Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
     Variable rank : C -> nat.
-    Variable Rb : nat.
     Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-    Hypothesis Hbnd : forall c, rank c <= Rb.
     Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-    Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+    (** [Hwb], [HUI], [HTI] are asked only of the operations some component body performs. *)
+    Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+    Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
     Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-      run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+      OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
     Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
-      match run a t s, run a t' s with
+      OpUsed a -> match run a t s, run a t' s with
       | None, None => True
       | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
       | _, _ => False
@@ -350,12 +340,12 @@ Section Escalate.
     Hypothesis HCom : forall (k : K) (a b : Op Σ) (ta tb : nat), CoPair Σ prog k a b -> ta <> tb ->
       Commute (Σ := Σ) a ta b tb.
 
-    Local Notation PInv := (PInv K_eq_dec Σ prog Kb).
+    Local Notation PInv := (PInv K_eq_dec Σ prog).
 
     Lemma pinv_st (γ γ' : State) ℓ :
       (forall n i, ℓ <> OReact n i) -> PInv γ -> step γ ℓ = Some γ' -> PInv γ'.
     Proof.
-      exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI)
+      exact (pinv_step K_eq_dec Σ prog rank Hrank Total Hwb HUI HTI
                HRI HCom γ γ' ℓ).
     Qed.
 
@@ -370,19 +360,19 @@ Section Escalate.
                      |γ rs user B i n γ1 γ2 rs2 log Hp Hn Hs R IH];
         intros done L P SL; unfold eff in *.
       - cbn; rewrite app_nil_r; auto.
-      - apply IH; [exact (ledger_life K_eq_dec Σ prog Kb γ γ1 rs done ℓ L P Hl Hs)
+      - apply IH; [exact (ledger_life K_eq_dec Σ prog γ γ1 rs done ℓ L P Hl Hs)
                   | exact (pinv_st γ γ1 ℓ (lifecycle_not_react ℓ Hl) P Hs)
-                  | exact (sl_step K_eq_dec Σ prog Kb γ γ1 ℓ P SL Hl Hs)].
+                  | exact (sl_step K_eq_dec Σ prog γ γ1 ℓ P SL Hl Hs)].
       - replace (done ++ (x :: user) ++ map IDis (gives log))
           with ((done ++ [x]) ++ user ++ map IDis (gives log)) by (rewrite <- app_assoc; reflexivity).
-        apply IH; [exact (ledger_orch K_eq_dec Σ prog Kb γ γ1 rs done x ℓ L (p_s _ _ _ _ _ P) Ho Hs)
+        apply IH; [exact (ledger_orch K_eq_dec Σ prog γ γ1 rs done x ℓ L (p_s _ _ _ _ P) Ho Hs)
                   | exact (pinv_st γ γ1 ℓ (olabel_not_react rs x ℓ Ho) P Hs) |].
         destruct x as [c|i|i|i]; cbn [olabel] in Ho.
-        + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog Kb γ γ1 c P SL Hs).
+        + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog γ γ1 c P SL Hs).
         + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
           destruct (lg_at _ _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].
           * cbn [Calculus.step] in Hs; rewrite N in Hs; discriminate.
-          * exact (sl_dispose K_eq_dec Σ prog Kb γ γ1 n f P SL Hf Pf Hs).
+          * exact (sl_dispose K_eq_dec Σ prog γ γ1 n f P SL Hf Pf Hs).
         + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
           exact (sl_restart K_eq_dec Σ prog γ γ1 n SL Hs).
         + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
@@ -391,12 +381,12 @@ Section Escalate.
                               | exact (pinv_st γ γ1 (alab a) (alab_not_react a) P Hs)
                               | exact (sl_act γ γ1 a SL Hs)].
       - assert (Ho : olabel rs (@IDis C i) = Some (ODispose n)) by (cbn; rewrite Hn; reflexivity).
-        pose proof (ledger_orch K_eq_dec Σ prog Kb γ γ1 rs done (IDis i) _ L (p_s _ _ _ _ _ P) Ho Hs) as L1.
+        pose proof (ledger_orch K_eq_dec Σ prog γ γ1 rs done (IDis i) _ L (p_s _ _ _ _ P) Ho Hs) as L1.
         cbn [radd] in L1.
         assert (SL1 : SLInv γ1).
         { destruct (lg_at _ _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].
           - cbn [Calculus.step] in Hs; rewrite N in Hs; discriminate.
-          - exact (sl_dispose K_eq_dec Σ prog Kb γ γ1 n f P SL Hf Pf Hs). }
+          - exact (sl_dispose K_eq_dec Σ prog γ γ1 n f P SL Hf Pf Hs). }
         destruct (IH (done ++ [IDis i]) L1 (pinv_st γ γ1 _ (olabel_not_react rs _ _ Ho) P Hs) SL1)
           as (L2 & P2 & S2).
         split; [|split; assumption].
@@ -415,15 +405,51 @@ Section Escalate.
       AgreeL Σ (slab rs1 d1) (slab rs2 d2) γ1 γ2.
     Proof.
       intros L1 P1 S1 L2 P2 S2 Es Q1 Q2 NF1 NF2.
-      pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ1 P1 S1 Q1 NF1) as F1.
-      pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ2 P2 S2 Q2 NF2) as F2.
+      pose proof (quiet_final K_eq_dec Σ prog rank Hrank γ1 P1 S1 Q1 NF1) as F1.
+      pose proof (quiet_final K_eq_dec Σ prog rank Hrank γ2 P2 S2 Q2 NF2) as F2.
       pose proof (proj1 (proj2 (proj1 F1))) as St1; pose proof (proj1 (proj2 (proj1 F2))) as St2.
-      apply (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd (wb_all _ Hwb) (ti_all _ HTI) HCom);
+      apply (final_agree K_eq_dec Σ prog rank Hrank Hwb HTI HCom);
         try assumption.
       - exact (ledger_rootinj Σ prog γ1 rs1 d1 L1 St1 NF1).
       - exact (ledger_rootinj Σ prog γ2 rs2 d2 L2 St2 NF2).
       - exact (ledger_match Σ prog γ1 γ2 rs1 rs2 d1 d2 L1 L2 Es St1 NF1).
       - exact (ledger_match Σ prog γ2 γ1 rs2 rs1 d2 d1 L2 L1 (eq_sym Es) St2 NF2).
+    Qed.
+
+    (** The same when the survivors are only a permutation of each other:
+        the root labels correspond through an injection [π]. *)
+    Lemma agree_ledgers_perm (γ1 γ2 : State) rs1 rs2 d1 d2 :
+      Ledger γ1 rs1 d1 -> PInv γ1 -> SLInv γ1 ->
+      Ledger γ2 rs2 d2 -> PInv γ2 -> SLInv γ2 ->
+      Permutation (scomps d1) (scomps d2) ->
+      quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+      exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
+        AgreeL Σ (slab rs1 d1) (fun n => π (slab rs2 d2 n)) γ1 γ2.
+    Proof.
+      intros L1 P1 S1 L2 P2 S2 SO Q1 Q2 NF1 NF2.
+      apply Permutation_nth_error_bis in SO as (π & Inj & Bf & Hπ).
+      exists π; split; [exact Inj|].
+      pose proof (quiet_final K_eq_dec Σ prog rank Hrank γ1 P1 S1 Q1 NF1) as F1.
+      pose proof (quiet_final K_eq_dec Σ prog rank Hrank γ2 P2 S2 Q2 NF2) as F2.
+      pose proof (proj1 (proj2 (proj1 F1))) as St1; pose proof (proj1 (proj2 (proj1 F2))) as St2.
+      assert (Sur : bSurjective (length (scomps d1)) π)
+        by (apply (bInjective_bSurjective Bf); intros x y _ _ E; exact (Inj x y E)).
+      apply (final_agree K_eq_dec Σ prog rank Hrank Hwb HTI HCom); try assumption.
+      - exact (ledger_rootinj Σ prog γ1 rs1 d1 L1 St1 NF1).
+      - intros n n' f f' Hn Pn Hn' Pn' E.
+        exact (ledger_rootinj Σ prog γ2 rs2 d2 L2 St2 NF2 n n' f f' Hn Pn Hn' Pn' (Inj _ _ E)).
+      - intros n1 f1 Hn1 Pn1.
+        destruct (final_slab Σ prog γ1 rs1 d1 n1 f1 L1 St1 NF1 Hn1 Pn1) as (_ & _ & Cs1).
+        assert (Hp : slab rs1 d1 n1 < length (scomps d1)) by (apply nth_error_Some; congruence).
+        destruct (Sur _ Hp) as (q & Hq & Eq).
+        assert (Cs2 : nth_error (scomps d2) q = Some (fcomp f1)) by (rewrite Hπ, Eq; exact Cs1).
+        destruct (root_at Σ γ2 rs2 d2 q _ L2 Cs2) as (n2 & f2 & Hf2 & Pf2 & Sl2 & Cf2).
+        exists n2, f2; split; [exact Hf2|]; split; [exact Pf2|]; split; [rewrite Sl2; exact Eq | exact Cf2].
+      - intros n2 f2 Hn2 Pn2.
+        destruct (final_slab Σ prog γ2 rs2 d2 n2 f2 L2 St2 NF2 Hn2 Pn2) as (_ & _ & Cs2).
+        rewrite Hπ in Cs2.
+        destruct (root_at Σ γ1 rs1 d1 _ _ L1 Cs2) as (n1 & f1 & Hf1 & Pf1 & Sl1 & Cf1).
+        exists n1, f1; split; [exact Hf1|]; split; [exact Pf1|]; split; [exact Sl1 | exact Cf1].
     Qed.
 
     Lemma erun_inv0 pfix pgive user B (γ : State) rs log :
@@ -432,7 +458,7 @@ Section Escalate.
     Proof.
       intros R.
       assert (SL0 : SLInv (@init K Σ C)) by (split; intros; discriminate).
-      exact (erun_inv pfix pgive _ _ _ _ _ _ _ [] R (ledger_init Σ) (pinv_init K_eq_dec Σ prog Kb) SL0).
+      exact (erun_inv pfix pgive _ _ _ _ _ _ _ [] R (ledger_init Σ) (pinv_init K_eq_dec Σ prog) SL0).
     Qed.
 
     (** Two supervised executions, under any policies and budgets, whose
@@ -450,6 +476,21 @@ Section Escalate.
       exact (agree_ledgers γ1 γ2 rs1 rs2 _ _ L1 P1 S1 L2 P2 S2 Es Q1 Q2 NF1 NF2).
     Qed.
 
+    (** The same when the survivors are only a permutation of each other. *)
+    Theorem esc_agree_perm pfix1 pgive1 pfix2 pgive2 user1 user2 B1 B2 (γ1 γ2 : State) rs1 rs2 log1 log2 :
+      ERun pfix1 pgive1 (@init K Σ C) [] user1 B1 γ1 rs1 log1 ->
+      ERun pfix2 pgive2 (@init K Σ C) [] user2 B2 γ2 rs2 log2 ->
+      Permutation (scomps (eff user1 log1)) (scomps (eff user2 log2)) ->
+      quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+      exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
+        AgreeL Σ (slab rs1 (eff user1 log1)) (fun n => π (slab rs2 (eff user2 log2) n)) γ1 γ2.
+    Proof.
+      intros R1 R2 Es Q1 Q2 NF1 NF2.
+      destruct (erun_inv0 _ _ _ _ _ _ _ R1) as (L1 & P1 & S1).
+      destruct (erun_inv0 _ _ _ _ _ _ _ R2) as (L2 & P2 & S2).
+      exact (agree_ledgers_perm γ1 γ2 rs1 rs2 _ _ L1 P1 S1 L2 P2 S2 Es Q1 Q2 NF1 NF2).
+    Qed.
+
     (** And with a plain installation of the survivors. *)
     Corollary esc_static pfix pgive user B (γ γs : State) rs rss log :
       ERun pfix pgive (@init K Σ C) [] user B γ rs log ->
@@ -460,8 +501,8 @@ Section Escalate.
       intros R Rs Q Qs NF NFs.
       destruct (erun_inv0 _ _ _ _ _ _ _ R) as (L1 & P1 & S1).
       assert (SL0 : SLInv (@init K Σ C)) by (split; intros; discriminate).
-      destruct (drun_inv K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI)
-                  HRI HCom _ _ _ _ _ [] Rs (ledger_init Σ) (pinv_init K_eq_dec Σ prog Kb) SL0) as (L2 & P2 & S2).
+      destruct (drun_inv K_eq_dec Σ prog rank Hrank Total Hwb HUI HTI
+                  HRI HCom _ _ _ _ _ [] Rs (ledger_init Σ) (pinv_init K_eq_dec Σ prog) SL0) as (L2 & P2 & S2).
       cbn [app] in L2.
       apply (agree_ledgers γ γs rs rss _ _ L1 P1 S1 L2 P2 S2); try assumption.
       rewrite scomps_static; reflexivity.

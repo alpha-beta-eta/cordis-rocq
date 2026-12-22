@@ -20,7 +20,7 @@
     is used only by the second phase. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
-From Cordis Require Import Prelude Service Calculus Preservation Progress Termination.
+From Cordis Require Import Prelude Service Calculus Preservation Progress Termination TermWF.
 From Cordis Require Confluence ReachOnce.
 Import ListNotations.
 
@@ -37,21 +37,19 @@ Section ReachExists.
   Local Notation begins := (@ReachOnce.begins C).
   Local Notation Lifecycle := (@ReachOnce.Lifecycle C).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
   Hypothesis Hbnd : forall c, rank c <= Rb.
   Hypothesis Hns : forall c c', ~ SpawnIn Σ c' (cbody c).
 
-  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
 
-  Lemma tinv_run (γ γ' : State) ls : TInv γ -> run_labels γ ls = Some γ' -> TInv γ'.
+  Lemma tinv_run (γ γ' : State) ls : TInvW γ -> run_labels γ ls = Some γ' -> TInvW γ'.
   Proof.
     revert γ; induction ls as [|ℓ ls IH]; intros γ T H; cbn in H; [congruence|].
     destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
-    exact (IH γ1 (tinv_step K_eq_dec Σ prog Kb HK γ γ1 ℓ T Hs) H).
+    exact (IH γ1 (tinvw_step K_eq_dec Σ prog γ γ1 ℓ T Hs) H).
   Qed.
 
   (** ** Running a class of lifecycle steps until none applies *)
@@ -63,21 +61,21 @@ Section ReachExists.
                                 (lifecycle_labels n)) (names Σ γ).
 
     Lemma run_until (γ : State) :
-      TInv γ -> exists ls δ,
+      TInvW γ -> exists ls δ,
         Lifecycle ls /\ (forall ℓ, In ℓ ls -> ok ℓ = true) /\ run_labels γ ls = Some δ /\
         forall n ℓ, In ℓ (lifecycle_labels n) -> ok ℓ = true -> step δ ℓ = None.
     Proof.
       intros T.
-      pose proof (termination K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd γ T) as A.
+      pose proof (termination_wf K_eq_dec Σ prog rank Rb Hrank Hbnd γ T) as A.
       revert T; induction A as [γ _ IH]; intros T.
-      pose proof (t_wf K_eq_dec Σ prog Kb γ T) as W.
+      pose proof (tw_wf K_eq_dec Σ prog γ T) as W.
       destruct (enabled_ok γ) eqn:E.
       - apply existsb_exists in E as (n & _ & E).
         apply existsb_exists in E as (ℓ & Hin & E).
         apply andb_true_iff in E as [Hok E].
         destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
         destruct (IH γ1 (conj T (ex_intro _ n (ex_intro _ ℓ (conj Hin Hs))))
-                     (tinv_step K_eq_dec Σ prog Kb HK γ γ1 ℓ T Hs)) as (ls & δ & Hl & Ho & Hr & Hst).
+                     (tinvw_step K_eq_dec Σ prog γ γ1 ℓ T Hs)) as (ls & δ & Hl & Ho & Hr & Hst).
         exists (ℓ :: ls), δ; split; [|split; [|split]].
         + intros ℓ' [<-|H]; [exists n; exact Hin | exact (Hl ℓ' H)].
         + intros ℓ' [<-|H]; [exact Hok | exact (Ho ℓ' H)].
@@ -117,15 +115,15 @@ Section ReachExists.
 
   (** ** Where the first phase stops, the up phase starts *)
   Lemma stuck_uinv (δ : State) :
-    TInv δ -> (forall n ℓ, In ℓ (lifecycle_labels n) -> notbegin ℓ = true -> step δ ℓ = None) ->
-    ReachOnce.UInv K_eq_dec Σ prog Kb δ.
+    TInvW δ -> (forall n ℓ, In ℓ (lifecycle_labels n) -> notbegin ℓ = true -> step δ ℓ = None) ->
+    ReachOnce.UInv K_eq_dec Σ prog δ.
   Proof.
     intros T S.
     assert (D : DownStuck K_eq_dec Σ prog δ).
     { intros n ℓ Hin Hne; apply (S n ℓ Hin).
       destruct ℓ; try reflexivity; exfalso; apply Hne; cbn in Hin; intuition congruence. }
     pose proof (down_stuck K_eq_dec Σ prog (Confluence.Hwf Σ prog rank Rb Hrank Hbnd) δ
-                  (t_wf _ _ _ _ _ T) (t_inv2 _ _ _ _ _ T) D) as G.
+                  (tw_wf _ _ _ _ T) (tw_inv2 _ _ _ _ T) D) as G.
     split; [exact T| | | |].
     - intros y fy acc w Hy Hl; pose proof (G y fy Hy) as Gy; rewrite Hl in Gy; exact Gy.
     - intros y fy P acc w Hy Hl; pose proof (G y fy Hy) as Gy; rewrite Hl in Gy; contradiction.
@@ -137,7 +135,7 @@ Section ReachExists.
 
   (** ** L4, existential form *)
   Theorem reach_L4_exists (γ : State) :
-    TInv γ -> exists ld lu γ',
+    TInvW γ -> exists ld lu γ',
       Lifecycle (ld ++ lu) /\ run_labels γ (ld ++ lu) = Some γ' /\ quiet K_eq_dec Σ prog γ' /\
       (forall n, begins n ld = 0) /\ (forall n, begins n (ld ++ lu) <= 1).
   Proof.
@@ -151,7 +149,7 @@ Section ReachExists.
     - intros n ℓ Hin; exact (Hq n ℓ Hin eq_refl).
     - intros n; exact (begins_none n ld Hnb).
     - intros n; rewrite begins_app, (begins_none n ld Hnb); cbn [Nat.add].
-      exact (proj1 (ReachOnce.u_count K_eq_dec Σ prog Kb HK rank Hrank Hns δ lu γ' n
+      exact (proj1 (ReachOnce.u_count K_eq_dec Σ prog rank Hrank Hns δ lu γ' n
                       (stuck_uinv δ Tδ Hst) Hlu Hru)).
   Qed.
 
@@ -162,7 +160,7 @@ Section ReachExists.
       Lifecycle (ld ++ lu) /\ run_labels γ (ld ++ lu) = Some γ' /\ quiet K_eq_dec Σ prog γ' /\
       (forall n, begins n ld = 0) /\ (forall n, begins n (ld ++ lu) <= 1).
   Proof.
-    intros H; exact (reach_L4_exists γ (tinv_reachable K_eq_dec Σ prog Kb HK ls γ H)).
+    intros H; exact (reach_L4_exists γ (tinvw_reachable K_eq_dec Σ prog ls γ H)).
   Qed.
 
   (** ** L4 for every teardown-first run
@@ -170,8 +168,10 @@ Section ReachExists.
       The schedule class behind [reach_L4_exists]: the first [L-Begin]
       happens only once no other lifecycle step applies; after that
       anything goes. Every run of this class, from any state meeting
-      [TInv] and whatever inputs are in flight, begins each fiber at most
-      once. *)
+      [TInvW] and whatever inputs are in flight, begins each fiber at most
+      once. Bodies may spawn if the run is safe from its first [L-Begin]
+      on: [ReachSafe.reach_L4_tfirst_safe], of which this is the case
+      without spawn. *)
   Inductive TFirst : State -> list (@Label C) -> Prop :=
   | tf_nil γ : TFirst γ []
   | tf_begin γ n ls :
@@ -180,15 +180,15 @@ Section ReachExists.
   | tf_other γ ℓ γ1 ls : notbegin ℓ = true -> step γ ℓ = Some γ1 -> TFirst γ1 ls -> TFirst γ (ℓ :: ls).
 
   Theorem reach_L4_tfirst (γ γ' : State) ls n :
-    TInv γ -> TFirst γ ls -> Lifecycle ls -> run_labels γ ls = Some γ' -> begins n ls <= 1.
+    TInvW γ -> TFirst γ ls -> Lifecycle ls -> run_labels γ ls = Some γ' -> begins n ls <= 1.
   Proof.
     intros T H; revert γ' T; induction H as [γ|γ m ls Hst|γ ℓ γ1 ls Hnb Hs H IH]; intros γ' T Hl Hr.
     - cbn; lia.
-    - exact (proj1 (ReachOnce.u_count K_eq_dec Σ prog Kb HK rank Hrank Hns γ (LBegin m :: ls) γ' n
+    - exact (proj1 (ReachOnce.u_count K_eq_dec Σ prog rank Hrank Hns γ (LBegin m :: ls) γ' n
                       (stuck_uinv γ T Hst) Hl Hr)).
     - cbn [run_labels] in Hr; rewrite Hs in Hr.
       assert (E : begins n (ℓ :: ls) = begins n ls) by (destruct ℓ; try discriminate; reflexivity).
-      rewrite E; apply (IH γ' (tinv_step K_eq_dec Σ prog Kb HK γ γ1 ℓ T Hs)); [|exact Hr].
+      rewrite E; apply (IH γ' (tinvw_step K_eq_dec Σ prog γ γ1 ℓ T Hs)); [|exact Hr].
       intros ℓ' H'; exact (Hl ℓ' (or_intror H')).
   Qed.
 End ReachExists.

@@ -65,13 +65,6 @@ Section Order.
     pose proof (Dynamic.step_next K_eq_dec Σ prog γ γ1 ℓ Hs); pose proof (IH γ1 H); lia.
   Qed.
 
-  Lemma run_wf (γ γ' : State) ls : WF γ -> run γ ls = Some γ' -> WF γ'.
-  Proof.
-    revert γ; induction ls as [|ℓ ls IH]; intros γ W H; cbn [Calculus.run_labels] in H; [injection H as <-; exact W|].
-    destruct (step γ ℓ) as [γ1|] eqn:Hs; [|discriminate].
-    exact (IH γ1 (preservation K_eq_dec Σ prog γ γ1 ℓ W Hs) H).
-  Qed.
-
   (** ** Order of delivery *)
 
   (** A reaction spawns its handler child under the next name. *)
@@ -114,24 +107,6 @@ Section Order.
     rewrite Ho; [exact Hx| |].
     - intros ->; rewrite Hn in Hx; injection Hx as <-; congruence.
     - pose proof (wf_names K_eq_dec Σ prog γ W x g Hx); lia.
-  Qed.
-
-  (** Reactions keep the reactors' components and Active lives. *)
-  Lemma rx_back L : forall (γ γ' : State) x f',
-    WF γ -> run γ (rx L) = Some γ' -> fibers γ' x = Some f' -> x < next γ ->
-    exists f, fibers γ x = Some f /\ fcomp f' = fcomp f /\
-      (Calculus.is_active Σ (life f') = true -> Calculus.is_active Σ (life f) = true).
-  Proof.
-    induction L as [|[n i] L IH]; intros γ γ' x f' W H Hx Hlt; cbn [Calculus.run_labels rx map fst snd] in H.
-    { injection H as <-; exists f'; auto. }
-    destruct (step γ (OReact n i)) as [γ1|] eqn:Hs; [|discriminate].
-    destruct (react_shape γ γ1 n i W Hs) as (f & c & acc & w & Hn & Hl & _ & Hnx & _ & Hn1 & Ho).
-    destruct (IH γ1 γ' x f' (preservation K_eq_dec Σ prog γ γ1 _ W Hs) H Hx ltac:(lia))
-      as (f1 & Hx1 & Hc & Ha).
-    destruct (Nat.eq_dec x n) as [->|Hxn].
-    - rewrite Hn1 in Hx1; injection Hx1 as <-; exists f; split; [exact Hn|split; [exact Hc|]].
-      rewrite Hl; reflexivity.
-    - rewrite (Ho x Hxn ltac:(lia)) in Hx1; exists f1; auto.
   Qed.
 
   (** The handler children of a list of reactions take consecutive names,

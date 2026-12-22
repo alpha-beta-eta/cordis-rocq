@@ -26,8 +26,9 @@
       that correspond once internal labels are dropped ([TraceR]).
     - [subst_skip_back]: the other direction, by flipping the relations
       ([comps_flip]).
-    - [subst_one_skip]: replacing one row, the other rows on public keys
-      ([Pub]).
+    - [subst_one_skip]: replacing one row, the other rows related to
+      themselves ([CompS]); touching shared keys only and depending on no
+      solo key is enough ([comps_self]).
     - [rel_nofailed], [rel_indist]: related states fail at once, and their
       public keys are indistinguishable to every observer.
 
@@ -181,27 +182,6 @@ Section Skip.
     deps c1 = deps c2 /\ provs c1 = provs c2 /\ reacts c1 = reacts c2 /\
     ProgS (deps c1) (provs c1) (fun _ => False) (fun _ => False) (body c1) (body c2) /\
     (forall k, In k (deps c1) -> G k = false).
-
-  Lemma progs_weaken D Pr H1 H2 P1 P2 : ProgS D Pr H1 H2 P1 P2 ->
-    forall H1' H2', (forall k, H1 k <-> H1' k) -> (forall k, H2 k <-> H2' k) -> ProgS D Pr H1' H2' P1 P2.
-  Proof.
-    induction 1 as [H1 H2|H1 H2|H1 H2 k a1 a2 κ1 κ2 Hg Ha _ IH|H1 H2 k s1 s2 P1 P2 Hg Hs _ IH|H1 H2 c P1 P2 _ IH
-                   |H1 H2 k a κ P2 Hk Hd Hsk _ IH|H1 H2 k a P1 κ Hk Hd Hsk _ IH
-                   |H1 H2 k a κ a2 κ2 Hg Hsk _ IH|H1 H2 k a1 κ1 a κ Hg Hsk _ IH
-                   |H1 H2 k s P1 P2 Hg Hin Hn Hs _ IH|H1 H2 k s P1 P2 Hg Hin Hn Hs _ IH];
-      intros H1' H2' E1 E2.
-    - constructor.
-    - constructor.
-    - constructor; auto.
-    - constructor; auto; apply IH; intros k'; [rewrite E1 | rewrite E2]; tauto.
-    - constructor; auto.
-    - apply PS_SkipL; auto; apply E1, Hk.
-    - apply PS_SkipR; auto; apply E2, Hk.
-    - apply PS_ReadL; auto.
-    - apply PS_ReadR; auto.
-    - apply PS_ProvL; auto; [rewrite <- E1; exact Hn|]; apply IH; auto; intros k'; rewrite E1; tauto.
-    - apply PS_ProvR; auto; [rewrite <- E2; exact Hn|]; apply IH; auto; intros k'; rewrite E2; tauto.
-  Qed.
 
   (** ** Renaming
 
@@ -620,15 +600,6 @@ Section Skip.
     Proof. apply rel_keep; cbn; auto; try lia; apply H. Qed.
 
     Lemma rel_log_op_r t a : Rel β γ1 (log_op Σ γ2 t a).
-    Proof. apply rel_keep; cbn; auto; try lia; apply H. Qed.
-
-    Lemma rel_log_ini p1 p2 s1 s2 : Rel β (log_ini Σ γ1 p1 s1) (log_ini Σ γ2 p2 s2).
-    Proof. apply rel_keep; cbn; auto; try lia; apply H. Qed.
-
-    Lemma rel_log_ini_l p1 s1 : Rel β (log_ini Σ γ1 p1 s1) γ2.
-    Proof. apply rel_keep; cbn; auto; try lia; apply H. Qed.
-
-    Lemma rel_log_ini_r p2 s2 : Rel β γ1 (log_ini Σ γ2 p2 s2).
     Proof. apply rel_keep; cbn; auto; try lia; apply H. Qed.
 
     Lemma rel_set_fiber n m f1 f2 : β n m -> FibS β f1 f2 ->
@@ -2408,15 +2379,26 @@ Section Flip.
   Proof. exact (subst_skip K_eq_dec Σ fR fO G prog2 prog1 (fun c => comps_flip _ _ (Hcat c)) ls2 γ2). Qed.
 End Flip.
 
-(** Replacing the row of [c0], when the other rows touch shared keys
-    only and depend on none of the solo keys [G]: executions correspond
-    in both directions. *)
+(** A component that touches shared keys only and depends on none of the
+    solo keys [G] is related to itself. *)
+Lemma comps_self {K : Type} (Σ : Service) {C : Type}
+    (R : K -> St Σ -> St Σ -> Prop) (O : K -> Out Σ -> Out Σ -> Prop) (G : K -> bool)
+    (c : @Component K Σ C) :
+  Subst.OnKeys Σ (Shared Σ R O G) (body Σ c) -> (forall k, In k (deps Σ c) -> G k = false) ->
+  CompS Σ R O G c c.
+Proof.
+  intros Hb Hd; split; [auto|]; split; [auto|]; split; [auto|]; split; [apply progs_refl, Hb | exact Hd].
+Qed.
+
+(** Replacing the row of [c0], when the other rows are related to
+    themselves (touching shared keys only and depending on none of the
+    solo keys [G] is enough: [comps_self]): executions correspond in both
+    directions. *)
 Theorem subst_one_skip {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y})
     (Σ : Service) {C : Type} (C_eq_dec : forall x y : C, {x = y} + {x <> y})
     (R : K -> St Σ -> St Σ -> Prop) (O : K -> Out Σ -> Out Σ -> Prop) (G : K -> bool)
     (prog : C -> @Component K Σ C) c0 c' :
-  (forall c, c <> c0 -> Subst.OnKeys Σ (Shared Σ R O G) (body Σ (prog c)) /\
-                        forall k, In k (deps Σ (prog c)) -> G k = false) ->
+  (forall c, c <> c0 -> CompS Σ R O G (prog c) (prog c)) ->
   CompS Σ R O G (prog c0) c' ->
   let prog' := fun c => if C_eq_dec c c0 then c' else prog c in
   (forall ls1 γ1, run_labels K_eq_dec Σ prog (@init K Σ C) ls1 = Some γ1 ->
@@ -2428,8 +2410,6 @@ Theorem subst_one_skip {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}
 Proof.
   intros Ho Hc prog'.
   assert (Hcat : forall c, CompS Σ R O G (prog c) (prog' c)).
-  { intros c; unfold prog'; destruct (C_eq_dec c c0) as [->|Hne]; [exact Hc|].
-    destruct (Ho c Hne) as [Hb Hd].
-    split; [auto|]; split; [auto|]; split; [auto|]; split; [apply progs_refl, Hb | exact Hd]. }
+  { intros c; unfold prog'; destruct (C_eq_dec c c0) as [->|Hne]; [exact Hc | exact (Ho c Hne)]. }
   split; [exact (subst_skip K_eq_dec Σ R O G prog prog' Hcat) | exact (subst_skip_back K_eq_dec Σ R O G prog prog' Hcat)].
 Qed.

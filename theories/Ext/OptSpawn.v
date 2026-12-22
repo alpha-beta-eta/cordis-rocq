@@ -39,7 +39,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
-From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState ProjEpisode.
+From Cordis Require Import Ext.Optional Ext.OptProgress Ext.OptConfluence Ext.OptState ProjEpisode HandlerTables.
 Import ListNotations.
 
 Section OptSpawn.
@@ -73,19 +73,16 @@ Section OptSpawn.
   Local Notation xprovs c := (xprovs Σ (xprog c)).
 
   (** ** Hypotheses *)
-  Variable Kb : nat.
-  Hypothesis xHK : forall c T, Bounded Σ Kb (xbody Σ (xprog c) T).
   Variable xrank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', XAbove Σ xprog c c' -> xrank c < xrank c'.
-  Hypothesis Hbnd : forall c, xrank c <= Rb.
-  Hypothesis xTotal : forall c T k, In k (xprovs c) -> AllDoneProv Σ k (xbody Σ (xprog c) T).
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** [Hwb], [HUI], [HTI] are asked only of the operations some variant body performs. *)
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog').
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
-    match run a t s, run a t' s with
+    OpUsed a -> match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
     | _, _ => False
@@ -118,23 +115,32 @@ Section OptSpawn.
       apply in_map_iff in Hr as (c & <- & Hc); exact Hc.
   Qed.
 
-  Local Notation HK' := (HK' K_eq_dec Σ xprog Kb xHK).
-  Local Notation Total' := (Total' K_eq_dec Σ xprog xTotal).
+  Definition bse' (x : CC) : CC := (fst x, []).
 
-  (** ** Tables that differ from [prog'] only in their handler lists *)
-  Definition tblR (R : CC -> list CC) (x : CC) : @Component K Σ CC :=
-    mkComponent (deps Σ (prog' x)) (provs Σ (prog' x)) (body Σ (prog' x)) (R x).
+  (** ** Tables that differ from [prog'] only in their handler lists
+      ([HandlerTables]): [prog'] with the components of the children
+      present in the states [γs] added as handlers. *)
+  Lemma kids_in (γ : State) x f m fm :
+    WF γ -> fibers γ x = Some f -> In (USpawn Σ m) (acc_of (life f)) -> fibers γ m = Some fm ->
+    In (fcomp fm) (kids K_eq_dec Σ C_eq_dec γ (fcomp f)).
+  Proof.
+    intros W Hx Hu Hm; unfold kids; apply in_flat_map; exists x; split; [exact (in_names K_eq_dec Σ prog' γ x f W Hx)|].
+    rewrite Hx; match goal with |- context [if ?d then _ else _] => destruct d as [_|N]; [|contradiction N; reflexivity] end.
+    unfold spawned_comps; apply in_flat_map; exists (USpawn Σ m); split; [exact Hu|].
+    rewrite Hm; left; reflexivity.
+  Qed.
 
-  (** [prog'] with the components of the children present in the states
-      [γs] added as handlers. *)
-  Definition RG (γs : list State) (x : CC) : list CC :=
-    reacts Σ (prog' x) ++ flat_map (fun γ => kids K_eq_dec Σ C_eq_dec γ x) γs.
-
+  Local Notation tblR := (HandlerTables.tblR Σ prog').
+  Local Notation RG := (HandlerTables.RG Σ prog' (kids K_eq_dec Σ C_eq_dec)).
   Local Notation TG γs := (tblR (RG γs)).
-
-  Lemma step_tbl R (γ : State) ℓ :
-    (forall n i, ℓ <> OReact n i) -> Calculus.step K_eq_dec Σ (tblR R) γ ℓ = step γ ℓ.
-  Proof. intros H; destruct ℓ; try reflexivity; exfalso; eapply H; reflexivity. Qed.
+  Local Notation step_tbl := (HandlerTables.step_tbl K_eq_dec Σ prog').
+  Local Notation inv2_TG := (HandlerTables.inv2_TG K_eq_dec Σ prog' _ kids_in).
+  Local Notation pinvB_conv := (HandlerTables.pinvB_conv K_eq_dec Σ prog' bse').
+  Local Notation wf_of_tbl := (HandlerTables.wf_of_tbl K_eq_dec Σ prog').
+  Local Notation wf_to_tbl := (HandlerTables.wf_to_tbl K_eq_dec Σ prog').
+  Local Notation tr_conv := (HandlerTables.tr_conv K_eq_dec Σ prog').
+  Local Notation corr_conv := (HandlerTables.corr_conv K_eq_dec Σ prog').
+  Local Notation pinvB_parts := (HandlerTables.pinvB_parts K_eq_dec Σ prog' bse').
 
   Lemma above_TG γs x y :
     Forall (XSpawnProv Σ xprog) γs -> Above Σ (TG γs) x y -> rank' x < rank' y.
@@ -142,79 +148,14 @@ Section OptSpawn.
     intros XP [(k & Hp & Hd)|[Hs|Hr]].
     - apply (Hrank2 x y); left; exists k; split; [exact Hp | exact Hd].
     - apply (Hrank2 x y); right; left; exact Hs.
-    - unfold tblR, RG in Hr; cbn [reacts] in Hr; apply in_app_or in Hr as [Hr|Hr].
+    - apply RG_kids in Hr as [Hr|(γ & Hγ & Hr)].
       + apply (Hrank2 x y); right; right; exact Hr.
-      + apply in_flat_map in Hr as (γ & Hγ & Hr).
-        apply Hrank; right.
+      + apply Hrank; right.
         apply (spawns_G K_eq_dec Σ C_eq_dec xprog γ x y (proj1 (Forall_forall _ _) XP γ Hγ)).
         right; unfold progG; cbn [reacts]; apply in_or_app; right; exact Hr.
   Qed.
 
-  Lemma inv2_TG γs (γ : State) : In γ γs -> WF γ -> PidUnique Σ γ -> Inv2 Σ (TG γs) γ.
-  Proof.
-    intros Hin W U; split; [exact U|].
-    intros x f m fm Hx Hu Hm; right.
-    unfold tblR, RG; cbn [reacts]; apply in_or_app; right; apply in_flat_map; exists γ; split; [exact Hin|].
-    unfold kids; apply in_flat_map; exists x; split; [exact (in_names K_eq_dec Σ prog' γ x f W Hx)|].
-    rewrite Hx; match goal with |- context [if ?d then _ else _] => destruct d as [_|N]; [|contradiction N; reflexivity] end.
-    unfold spawned_comps; apply in_flat_map; exists (USpawn Σ m); split; [exact Hu|].
-    rewrite Hm; left; reflexivity.
-  Qed.
-
-  (** *** The core's invariants do not read handler lists *)
-  Lemma wf_of_tbl R (γ : State) : Preservation.WF K_eq_dec Σ (tblR R) γ -> WF γ.
-  Proof. intros W; destruct W; split; assumption. Qed.
-
-  Lemma wf_to_tbl R (γ : State) : WF γ -> Preservation.WF K_eq_dec Σ (tblR R) γ.
-  Proof. intros W; destruct W; split; assumption. Qed.
-
-  Lemma prov_of_tbl R (γ : State) : Prov Σ (tblR R) γ -> Prov Σ prog' γ.
-  Proof. intros [P T]; split; assumption. Qed.
-
-  Lemma sinv_conv R1 R2 (γ : State) :
-    SInv K_eq_dec Σ (tblR R1) Kb γ -> Inv2 Σ (tblR R2) γ -> SInv K_eq_dec Σ (tblR R2) Kb γ.
-  Proof.
-    intros [[[W [PF PT] _ LB SO] PI] G I] I2.
-    split; [split; [split|]|..].
-    - exact (wf_to_tbl R2 γ (wf_of_tbl R1 γ W)).
-    - split; assumption.
-    - exact I2.
-    - exact LB.
-    - exact SO.
-    - exact PI.
-    - exact G.
-    - exact I.
-  Qed.
-
-  Lemma tr_conv R1 R2 c ρ evs P :
-    Tr K_eq_dec Σ (tblR R1) c ρ evs P -> Tr K_eq_dec Σ (tblR R2) c ρ evs P.
-  Proof.
-    intros H; induction H as [|evs k a κ s0 s1 s' g o T IH R Rp X|evs k s P T IH|evs c' P T IH].
-    - exact (tr_nil K_eq_dec Σ (tblR R2) c ρ).
-    - eapply tr_op; [exact IH | exact R | exact Rp | exact X].
-    - apply tr_prov; exact IH.
-    - apply tr_spawn; exact IH.
-  Qed.
-
-  Lemma corr_conv R1 R2 (γ : State) c w acc evs :
-    Corr K_eq_dec Σ (tblR R1) γ c w acc evs -> Corr K_eq_dec Σ (tblR R2) γ c w acc evs.
-  Proof.
-    intros H; induction H as [|k p t g a acc evs H IH Ho Hr|k p s acc evs H IH Hi|m c' acc evs H IH Hc].
-    - apply co_nil.
-    - apply co_op; [exact IH | exact Ho | exact Hr].
-    - apply co_prov; [exact IH | exact Hi].
-    - apply co_spawn; [exact IH | exact Hc].
-  Qed.
-
   (** *** The table's hypotheses *)
-  Definition bse' (x : CC) : CC := (fst x, []).
-
-  Lemma HK_T R : forall x, Bounded Σ Kb (body Σ (tblR R x)).
-  Proof. exact HK'. Qed.
-
-  Lemma Total_T R : forall x k, In k (provs Σ (tblR R x)) -> AllDoneProv Σ k (body Σ (tblR R x)).
-  Proof. exact Total'. Qed.
-
   Lemma HRI_T R : forall (k : K) (a b : Op Σ) (ta tb : nat) (g : S -> S),
     CoPair Σ (tblR R) k a b -> ta <> tb -> yields (Σ := Σ) a ta g ->
     forall x, After (CoPair Σ (tblR R) k a) a ta x -> shifted_ok (Σ := Σ) g (run b tb x) (run b tb (g x)).
@@ -232,20 +173,8 @@ Section OptSpawn.
   Lemma Hbse_rank : forall c, rank' (bse' c) = rank' c.
   Proof. reflexivity. Qed.
 
-  Local Notation PInvB R := (PInvB K_eq_dec Σ (tblR R) Kb bse').
-  Local Notation EPInvB R := (EPInvB K_eq_dec Σ (tblR R) bse').
+  Local Notation PInvB R := (PInvB K_eq_dec Σ (tblR R) bse').
 
-  Lemma ep_conv R1 R2 (γ : State) : EPInvB R1 γ -> EPInvB R2 γ.
-  Proof.
-    intros E m f H; specialize (E m f H); unfold eplB in *.
-    destruct (life f); try exact Logic.I; destruct E as (evs & T & Co); exists evs;
-      split; first [exact (tr_conv R1 R2 _ _ _ _ T) | exact (corr_conv R1 R2 _ _ _ _ _ Co)].
-  Qed.
-
-  Lemma pinvB_conv R1 R2 (γ : State) : PInvB R1 γ -> Inv2 Σ (tblR R2) γ -> PInvB R2 γ.
-  Proof.
-    intros [SI EP] I2; split; [exact (sinv_conv R1 R2 γ SI I2) | exact (ep_conv R1 R2 γ EP)].
-  Qed.
 
   (** ** The invariant along extended executions *)
   Record XP (γ : State) : Prop := {
@@ -256,19 +185,13 @@ Section OptSpawn.
   Lemma xp_init : XP (@init K Σ CC).
   Proof.
     split; [cbn; intros; discriminate|].
-    exact (pinvB_init K_eq_dec Σ (TG [@init K Σ CC]) Kb bse').
+    exact (pinvB_init K_eq_dec Σ (TG [@init K Σ CC]) bse').
   Qed.
 
-  Lemma sinv_parts R (γ : State) :
-    SInv K_eq_dec Σ (tblR R) Kb γ -> WF γ /\ Prov Σ prog' γ /\ PidUnique Σ γ.
-  Proof.
-    intros [[[W P I2 _ _] _] _ _]; split; [exact (wf_of_tbl R γ W)|].
-    split; [exact (prov_of_tbl R γ P) | exact (i2_pid Σ _ γ I2)].
-  Qed.
 
   Lemma xinv_xp (γ : State) : XP γ -> XInv K_eq_dec Σ xprog γ.
   Proof.
-    intros [XS [SI _]]; destruct (sinv_parts _ γ SI) as (W & P & U).
+    intros [XS PB]; destruct (pinvB_parts _ γ PB) as (W & P & U).
     exact (Build_XInv K_eq_dec Σ xprog γ W P U XS).
   Qed.
 
@@ -280,10 +203,10 @@ Section OptSpawn.
   Proof.
     intros P NR H; pose proof (xinv_xp γ P) as XI; destruct P as [XS P].
     assert (HT : Calculus.step K_eq_dec Σ (TG [γ]) γ ℓ = Some γ') by (rewrite step_tbl; assumption).
-    pose proof (pinv_stepB K_eq_dec Σ (TG [γ]) Kb (HK_T _) rank' (Hrank_T γ XS) (Total_T _)
-                  (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) (HRI_T _) (HCom_T _) bse' (Hbse_T _) γ γ' ℓ NR P HT) as P'.
+    pose proof (pinv_stepB K_eq_dec Σ (TG [γ]) rank' (Hrank_T γ XS)
+                  Hwb HUI HTI (HRI_T _) (HCom_T _) bse' (Hbse_T _) γ γ' ℓ NR P HT) as P'.
     pose proof (xinv_core K_eq_dec Σ C_eq_dec xprog γ γ' ℓ XI H) as [_ _ _ XS'].
-    destruct (sinv_parts _ γ' (pb_s _ _ _ _ _ _ P')) as (W' & _ & U').
+    destruct (pinvB_parts _ γ' P') as (W' & _ & U').
     split; [exact XS' | exact (pinvB_conv _ _ γ' P' (inv2_TG [γ'] γ' (or_introl eq_refl) W' U'))].
   Qed.
 
@@ -293,7 +216,7 @@ Section OptSpawn.
 
   Lemma xp_rf (γ : State) F : XP γ -> RF Σ γ F -> XP (with_fibers Σ γ F).
   Proof.
-    intros [XS [[[[W [PF PT] I2 LB SO] PI] SG SI] EP]] R; pose proof R as [R1 R2].
+    intros [XS [[W [PF PT] I2 SO] [_ SG SI] EP]] R; pose proof R as [R1 R2].
     set (γF := with_fibers Σ γ F).
     (* a fiber holding an item is installed, so unchanged *)
     assert (Hacc : forall x fx u, F x = Some fx -> In u (acc_of (life fx)) -> fibers γ x = Some fx).
@@ -308,9 +231,8 @@ Section OptSpawn.
       pose proof (Hacc x fx _ Hx Hu) as Hx0.
       destruct (R1 m fm Hm) as (fm0 & Hm0 & _ & _ & _ & Ec & _).
       rewrite Ec; exact (XS x fx m fm0 Hx0 Hu Hm0).
-    - split; [split; [split; [split|]|..]|].
-      + exact (wf_to_tbl _ γF W').
-      + split.
+    - assert (TF : TInvW K_eq_dec Σ (TG [γF]) γF).
+      { split; [exact (wf_to_tbl _ γF W')| split | exact (inv2_TG [γF] γF (or_introl eq_refl) W' U')|].
         * intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & _ & _ & _ & E).
           destruct (is_installed (life fm0)) eqn:Hi.
           -- rewrite (E eq_refl); exact (PF m fm0 H0).
@@ -319,17 +241,11 @@ Section OptSpawn.
         * intros m1 m2 f1 f2 k1 p1 g1 k2 p2 g2 t Hne H1 H2 I1 I2'.
           destruct (R1 m1 f1 H1) as (f1' & H1' & E1 & _), (R1 m2 f2 H2) as (f2' & H2' & Ee & _).
           rewrite E1 in I1; rewrite Ee in I2'; exact (PT m1 m2 f1' f2' k1 p1 g1 k2 p2 g2 t Hne H1' H2' I1 I2').
-      + exact (inv2_TG [γF] γF (or_introl eq_refl) W' U').
-      + intros m fm P acc w H Hl; destruct (R1 m fm H) as (fm0 & H0 & El & _).
-        rewrite El in Hl; exact (LB m fm0 P acc w H0 Hl).
-      + intros x fx m fm Hx Hu Hm; cbn [Calculus.fibers with_fibers] in Hx, Hm.
-        pose proof (Hacc x fx _ Hx Hu) as Hx0.
-        destruct (R1 m fm Hm) as (fm0 & Hm0 & _ & Ep & _).
-        rewrite Ep; exact (SO x fx m fm0 Hx0 Hu Hm0).
-      + intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & _ & _ & _ & E).
-        destruct (is_installed (life fm0)) eqn:Hi.
-        * rewrite (E eq_refl); exact (PI m fm0 H0).
-        * unfold PIF; rewrite El; destruct (life fm0); try discriminate; exact Logic.I.
+        * intros x fx m fm Hx Hu Hm; cbn [Calculus.fibers with_fibers] in Hx, Hm.
+          pose proof (Hacc x fx _ Hx Hu) as Hx0.
+          destruct (R1 m fm Hm) as (fm0 & Hm0 & _ & Ep & _).
+          rewrite Ep; exact (SO x fx m fm0 Hx0 Hu Hm0). }
+      split; [exact TF | split; [split; [exact (tw_wf _ _ _ _ TF) | exact (tw_prov _ _ _ _ TF)] | |] |].
       + intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & _ & _ & _ & E).
         destruct (is_installed (life fm0)) eqn:Hi.
         * rewrite (E eq_refl); exact (SG m fm0 H0).
@@ -424,10 +340,10 @@ Section OptSpawn.
     intros P SL Hlc H.
     pose proof (lifecycle_not_react _ Hlc) as NR.
     assert (HT : Calculus.step K_eq_dec Σ (TG [γ]) γ ℓ = Some γ') by (rewrite step_tbl; assumption).
-    pose proof (pb_s _ _ _ _ _ _ (xp_p γ P)) as SI.
+    pose proof (pb_t _ _ _ _ _ (xp_p γ P)) as TI; pose proof (pb_s _ _ _ _ _ (xp_p γ P)) as SI.
     split; [exact (xp_core γ γ' ℓ P NR H)|].
-    split; [exact (sl_stepS K_eq_dec Σ (TG [γ]) Kb γ γ' ℓ SI SL Hlc HT)|].
-    exact (xrk_of _ _ (rk_stepS K_eq_dec Σ (TG [γ]) Kb γ γ' ℓ SI Hlc HT)).
+    split; [exact (sl_stepS_w K_eq_dec Σ (TG [γ]) γ γ' ℓ TI SI SL Hlc HT)|].
+    exact (xrk_of _ _ (rk_stepS_w K_eq_dec Σ (TG [γ]) γ γ' ℓ TI SI Hlc HT)).
   Qed.
 
   Lemma xstep_inv (γ γ' : State) n ℓ :
@@ -478,7 +394,7 @@ Section OptSpawn.
     XP (norm γ) /\ SLInv Σ (norm γ) /\ settled Σ prog' (norm γ) /\ NoFailed Σ (norm γ).
   Proof.
     intros P SL Q NF.
-    destruct (xquiet_settled K_eq_dec Σ C_eq_dec xprog xrank Rb Hrank Hbnd γ (xinv_xp γ P) Q) as [St _].
+    destruct (xquiet_settled_r K_eq_dec Σ C_eq_dec xprog xrank Hrank γ (xinv_xp γ P) Q) as [St _].
     split; [exact (xp_rf γ _ P (rf_norm Σ xprog γ))|].
     split; [exact (rf_sl γ _ SL (rf_norm Σ xprog γ))|]; split.
     - intros n fm H; unfold OptState.norm in H; cbn [Calculus.fibers with_fibers] in H.
@@ -516,7 +432,7 @@ Section OptSpawn.
     XP γ -> xquiet K_eq_dec Σ xprog γ -> NoFailed Σ γ -> Fresh (norm γ).
   Proof.
     intros P Q NF n fm H.
-    destruct (xquiet_settled K_eq_dec Σ C_eq_dec xprog xrank Rb Hrank Hbnd γ (xinv_xp γ P) Q) as [St Fr].
+    destruct (xquiet_settled_r K_eq_dec Σ C_eq_dec xprog xrank Hrank γ (xinv_xp γ P) Q) as [St Fr].
     rewrite present_norm.
     unfold OptState.norm in H; cbn [Calculus.fibers with_fibers] in H.
     destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate]; cbn in H; injection H as <-.
@@ -529,52 +445,52 @@ Section OptSpawn.
   Qed.
 
   (** ** Two final states, under one table *)
-  Local Notation FinalSB γs := (FinalSB K_eq_dec Σ (TG γs) Kb bse').
+  Local Notation FinalSB γs := (FinalSB K_eq_dec Σ (TG γs) bse').
   Local Notation CorrespB γs := (CorrespB K_eq_dec Σ (TG γs) rank' bse').
 
   Lemma finalSB_of γs (γ : State) :
     In γ γs -> XP γ -> SLInv Σ γ -> settled Σ prog' γ -> NoFailed Σ γ -> FinalSB γs γ.
   Proof.
     intros Hin P SL St NF.
-    destruct (sinv_parts _ γ (pb_s _ _ _ _ _ _ (xp_p γ P))) as (W & _ & U).
+    destruct (pinvB_parts _ γ (xp_p γ P)) as (W & _ & U).
     split; [|exact SL]; split; [exact (pinvB_conv _ _ γ (xp_p γ P) (inv2_TG γs γ Hin W U))|].
     split; [exact St | exact NF].
   Qed.
 
   (** *** Presence follows the correspondence at lower ranks *)
-  Lemma vis_active R (γ : State) k :
-    CInv0 K_eq_dec Σ (tblR R) Kb γ ->
-    (is_visible Σ γ k = true <->
-     exists m fm, fibers γ m = Some fm /\ is_active (life fm) = true /\ In k (provs Σ (prog' (fcomp fm)))).
-  Proof.
-    intros CI; pose proof (wf_of_tbl R γ (t_wf K_eq_dec Σ (tblR R) Kb γ (c0_t _ _ _ _ _ CI))) as W.
-    unfold is_visible, visible; split.
-    - destruct (binds γ k) as [b|] eqn:Hb; [|discriminate].
-      destruct (fibers γ (owner b)) as [fo|] eqn:Ho; [|discriminate].
-      destruct (is_active (life fo)) eqn:Ha; [|discriminate]; intros _.
-      destruct (wf_bind K_eq_dec Σ prog' γ W k b Hb) as (fo' & Ho' & _ & Hk & _).
-      rewrite Ho in Ho'; injection Ho' as <-.
-      exists (owner b), fo; repeat split; auto; exact (kmem_In K_eq_dec k _ Hk).
-    - intros (m & fm & Hm & Ha & Hk).
-      destruct (active_binds K_eq_dec Σ (tblR R) Kb γ m fm k CI Hm Ha Hk) as (b & Hb & Ho).
-      rewrite Hb, Ho, Hm, Ha; reflexivity.
-  Qed.
 
+  (** A visible key moves to the corresponding state along equal
+      traces ([ProjEpisode.transferB]): no provision invariant. *)
   Lemma vis_transfer γs la lb (γa γb : State) r c k :
     Forall (XSpawnProv Σ xprog) γs ->
     FinalSB γs γa -> FinalSB γs γb -> CorrespB γs la lb γa γb r -> xrank c <= r -> In k (xopt c) ->
     is_visible Σ γa k = true -> is_visible Σ γb k = true.
   Proof.
     intros XS Fa Fb Cab Hr Hk Va.
-    pose proof (pb_s _ _ _ _ _ _ (proj1 (proj1 Fa))) as SIa.
-    pose proof (pb_s _ _ _ _ _ _ (proj1 (proj1 Fb))) as SIb.
-    apply (vis_active _ γa k (s_c _ _ _ _ _ SIa)) in Va as (m & fm & Hm & Ham & Hp).
+    pose proof (pb_s _ _ _ _ _ (proj1 (proj1 Fa))) as SIa.
+    pose proof (sinvw_wf K_eq_dec Σ (TG γs) γa SIa) as Wa.
+    pose proof (sinvw_wf K_eq_dec Σ (TG γs) γb (pb_s _ _ _ _ _ (proj1 (proj1 Fb)))) as Wb.
+    unfold is_visible, visible in Va |- *.
+    destruct (binds γa k) as [b|] eqn:Hb; [|discriminate].
+    destruct (fibers γa (owner b)) as [fm|] eqn:Hm; [|discriminate].
+    destruct (is_active (life fm)) eqn:Ham; [|discriminate].
+    destruct (wf_bind K_eq_dec Σ prog' γa (wf_of_tbl _ γa Wa) k b Hb) as (fm' & Hm' & _ & Hp & _).
+    rewrite Hm in Hm'; injection Hm' as <-.
+    apply (kmem_In K_eq_dec) in Hp.
     assert (Hlt : rank' (fcomp fm) < r).
     { assert (HA : XAbove Σ xprog (fst (fcomp fm)) c) by (left; exists k; split; [exact Hp | right; exact Hk]).
       pose proof (Hrank _ _ HA); cbn; lia. }
-    destruct (cn_total K_eq_dec Σ (TG γs) Kb la γa m fm SIa (proj2 Fa) Hm) as [y Hy].
-    destruct (Cab y m fm Hy Hm Hlt) as (nb & fb & _ & Hb & Hc & Hact & _).
-    apply (vis_active _ γb k (s_c _ _ _ _ _ SIb)); exists nb, fb; rewrite Hc, Hact; auto.
+    destruct (cn_total_w K_eq_dec Σ (TG γs) la γa _ fm SIa (proj2 Fa) Hm) as [y Hy].
+    destruct (Cab y _ fm Hy Hm Hlt) as (nb & fb & _ & Hfb & _ & Hact & Hev).
+    rewrite Ham in Hact.
+    destruct (final_fiberB K_eq_dec Σ (TG γs) bse' γa _ fm (proj1 Fa) Hm) as [E|(acca & wa & evsa & La & Ta & Ca)];
+      [rewrite E in Ham; discriminate|].
+    destruct (final_fiberB K_eq_dec Σ (TG γs) bse' γb nb fb (proj1 Fb) Hfb) as [E|(accb & wb & evsb & Lb & Tb & Cb)];
+      [rewrite E in Hact; discriminate|].
+    pose proof (Hev acca wa evsa accb wb evsb La Lb Ta Ca Tb Cb) as <-.
+    destruct (transferB K_eq_dec Σ (TG γs) bse' γa γb (owner b) nb fm fb acca wa accb wb evsa k b
+                Wa Wb Hm Hfb La Lb Ca Cb Hb eq_refl) as (bb & Hbb & Hob & _).
+    rewrite Hbb, Hob, Hfb, Hact; reflexivity.
   Qed.
 
   Lemma present_corr γs la lb (γa γb : State) r c :
@@ -627,8 +543,8 @@ Section OptSpawn.
       by (constructor; [exact (xp_xs _ P1) | constructor; [exact (xp_xs _ P2) | constructor]]).
     assert (F1 : FinalSB γs γ1) by (apply finalSB_of; [left; reflexivity | assumption..]).
     assert (F2 : FinalSB γs γ2) by (apply finalSB_of; [right; left; reflexivity | assumption..]).
-    apply (final_agreeB K_eq_dec Σ (TG γs) Kb rank' Rb (fun x y => above_TG γs x y XS) (fun x => Hbnd (fst x))
-             (wb_all _ Hwb) (ti_all _ HTI) (HCom_T _) bse' Hbse_rank l1 l2 γ1 γ2 F1 F2 RI1 RI2 (rm_bse _ _ _ _ RM12) (rm_bse _ _ _ _ RM21)).
+    apply (final_agreeB K_eq_dec Σ (TG γs) rank' (fun x y => above_TG γs x y XS)
+             Hwb HTI (HCom_T _) bse' Hbse_rank l1 l2 γ1 γ2 F1 F2 RI1 RI2 (rm_bse _ _ _ _ RM12) (rm_bse _ _ _ _ RM21)).
     intros r C12 C21; split.
     - exact (fill γs l1 l2 γ1 γ2 r XS F1 F2 Fr1 Fr2 C12 C21).
     - exact (fill γs l2 l1 γ2 γ1 r XS F2 F1 Fr2 Fr1 C21 C12).

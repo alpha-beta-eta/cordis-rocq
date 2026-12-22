@@ -261,13 +261,6 @@ Section Seq.
       - contradiction.
     Qed.
 
-    Lemma flab_same_in l1 l2 x : (forall λ, flab λ l1 = flab λ l2) -> In x l2 -> In x l1.
-    Proof.
-      intros E Hx.
-      assert (H : In x (flab (lab (snd x)) l2)) by (apply in_flab; auto).
-      rewrite <- E in H; apply in_flab in H as [H _]; exact H.
-    Qed.
-
     Lemma flab_nil_all l : (forall λ, flab λ l = []) -> l = [].
     Proof.
       destruct l as [|y l]; [reflexivity|]; intros H.
@@ -545,17 +538,6 @@ Section SeqAll.
   Hypothesis HCom : forall (a b : Op Σ) (ta tb : nat), M a b -> ta <> tb ->
     Commute (Σ := Σ) a ta b tb.
 
-  Lemma replay_respects (l : list Item) (s x s' : S) :
-    Replay l s s' -> s ≃ x -> exists x', Replay l x x' /\ s' ≃ x'.
-  Proof. intros H E; exact (replay_respects_on (fun _ => True) (wb_all _ Hwb) l s x s' (allp_true _) H E). Qed.
-
-  Lemma replay_shift (P : S -> Prop) (g : S -> S) (l : list Item) (x s y : S) :
-    respects (Σ := Σ) g ->
-    (forall b tb, In (b, tb) l -> forall z, P z -> shifted_ok (Σ := Σ) g (run b tb z) (run b tb (g z))) ->
-    (forall b tb, In (b, tb) l -> forall z z' h o, P z -> run b tb z = Some (z', h, o) -> P z') ->
-    P x -> Replay l x s -> y ≃ g x -> exists s', Replay l y s' /\ s' ≃ g s.
-  Proof. exact (fun Hg Hsh Hcl HP H E => replay_shift_on (fun _ => True) (wb_all _ Hwb) P g l x s y (allp_true _) Hg Hsh Hcl HP H E). Qed.
-
   Lemma replay_remove (a : Op Σ) t g (l1 l2 : list Item) (s0 s : S) :
     (forall b tb, In (b, tb) l2 -> M a b /\ tb <> t) ->
     yields (Σ := Σ) a t g ->
@@ -567,18 +549,6 @@ Section SeqAll.
     map fst l = map fst l' -> Replay l s s1 ->
     forall x, s ≃ x -> exists x1, Replay l' x x1 /\ s1 ≃ x1.
   Proof. exact (replay_tokens_on (fun _ => True) (wb_all _ Hwb) (ti_all _ HTI) l l' s s1 (allp_true _)). Qed.
-
-  Lemma replay_swap (a : Op Σ) t b u (l : list Item) (s s2 : S) :
-    M a b -> t <> u ->
-    Replay ((a, t) :: (b, u) :: l) s s2 ->
-    exists s2', Replay ((b, u) :: (a, t) :: l) s s2' /\ s2 ≃ s2'.
-  Proof. exact (replay_swap_on M (fun _ => True) (wb_all _ Hwb) HCom a t b u l s s2 (allp_true _)). Qed.
-
-  Lemma move_front (p : list Item) y q (s0 s : S) :
-    (forall z, In z p -> M (fst z) (fst y) /\ snd z <> snd y) ->
-    Replay (p ++ y :: q) s0 s ->
-    exists s', Replay (y :: p ++ q) s0 s' /\ s ≃ s'.
-  Proof. exact (move_front_on M (fun _ => True) (wb_all _ Hwb) HCom p y q s0 s (allp_true _)). Qed.
 
   Section ShuffleAll.
     Context {L : Type} (L_eq_dec : forall x y : L, {x = y} + {x <> y}) (lab : nat -> L).
@@ -593,16 +563,6 @@ Section SeqAll.
       Replay l1 s0 s1 -> Replay l2 s0' s2 -> s1 ≃ s2.
     Proof. exact (replay_shuffle_on M (fun _ => True) (wb_all _ Hwb) HCom L_eq_dec lab l1 l2 s0 s0' s1 s2 (allp_true _) (allp_true _)). Qed.
   End ShuffleAll.
-
-  Lemma swap_blocks (B1 B2 r : list Item) (s0 s : S) :
-    (forall x y, In x B1 -> In y B2 -> M (fst x) (fst y) /\ snd x <> snd y) ->
-    Replay (B1 ++ B2 ++ r) s0 s -> exists s', Replay (B2 ++ B1 ++ r) s0 s' /\ s ≃ s'.
-  Proof. exact (swap_blocks_on M (fun _ => True) (wb_all _ Hwb) HCom B1 B2 r s0 s (allp_true _)). Qed.
-
-  Lemma replay_blocks_perm (bs bs' : list (list Item)) (s0 s : S) :
-    Permutation bs bs' -> CrossB M bs -> Replay (concat bs) s0 s ->
-    exists s', Replay (concat bs') s0 s' /\ s ≃ s'.
-  Proof. exact (replay_blocks_perm_on M (fun _ => True) (wb_all _ Hwb) HMs HCom bs bs' s0 s (allp_true _)). Qed.
 
   Lemma replay_blocks (bs1 bs2 : list (list Item)) (s0 s1 s2 : S) :
     CrossB M bs1 ->

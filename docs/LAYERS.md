@@ -244,7 +244,7 @@ archive-manager 往 `workspaceRegistry` 上新增 35 个方法,那应当另 prov
 | `layer_vs_store` | 对照:同样的操作序列,变量存储(`Tiers.v` 第 3 节)在两个写者交错撤销时终态不同,`Layer` 相同。这是本文的动机写成定理 |
 
 启动期不读目标的实际值:读 `eff` 就是对贡献键的 `Read`,与别人的层不可交换(`contribute_read_not_commute`),
-所以落在 `contrib_meet` 的排除里。运行期经蹦床的调用是分派,不在启动程序中。
+所以落在 `contrib_meet` 的排除里(`vmeet` 也排除它:所有者读得到全部层)。运行期经蹦床的调用是分派,不在启动程序中。
 
 **已证(L1,2026-11-30)。** `Layer.v` 与上表的出入:
 
@@ -253,8 +253,9 @@ archive-manager 往 `workspaceRegistry` 上新增 35 个方法,那应当另 prov
   包装层与冲突各方三者对置换不变,值层直接由 `top_perm` 得到,不经 `parties_perm`。
 - 另有四条刻画值层的引理:没有层时是 base(`eff_val_absent`),单独一层即其值(`eff_val_single`),最高优先级的层都要
   同一个值时不算冲突(`eff_val_agree`,两个插件都要 `ipv4first`),要不同的值时用 base 并报告各方(`eff_val_conflict`)。
-- 汇总推论读到 `LayersAgree`(三者同时相同)上:`layer_confluence`、`layer_static` 在 `contrib_meet` 下,
-  `layer_recovery` 在 `contrib_rev` 下,即 E6d 的标记让两个组件的层互不相同。
+- 汇总推论读到 `LayersAgree`(三者同时相同)上:`layer_confluence`、`layer_static`、`layer_recovery` 都在 `vmeet` 下
+  (`Covers vmeet`;`contrib_meet` 推出它)。恢复原先在 `contrib_rev` 下,要两个组件的层互不相同;现在经
+  `ContribConf.contrib_recovery_perm`(`RecoveryAfter`)只要 `vmeet`,两个组件放同一层也可以。`comb_*` 同样。
 - `layer_vs_store` 为了用 `Tiers.v` 的变量存储,多 import 了 `Tiers`。写法:A 设 x,B 设 x,先撤销 A。变量存储
   写回 A 之前的值,即两者都没装时的值,与只有 B 的影子执行不同(前提 `s0 x ≠ b`);层的写法剩下 `[eB]`,
   值层得 B 的值,包装层得 B 包住 base,都与影子执行相同。
