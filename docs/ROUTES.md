@@ -98,7 +98,7 @@
 - cordis-check 预印本（[preprint/](../preprint/README.md)）与 checker 报告（[checker-report/](../checker-report/)）都有中英稿。
 
 **还要做什么。**
-- 线性一致性还没测的：webServer、tools 的第 2 条（通知时机）；settings/config-editor。
+- 线性一致性：~~webServer、tools 的第 2 条（通知时机）~~ 已测，都可线性化（`checker/linear.mjs --tools`、`--webserver`，2026-12-22）；settings/config-editor 离开真实的 loader 装不起来，没测，读代码的结论记在 checker/README.md。
 - 和第 6 条划清 `scan.mjs` 的边界。
 - 预印本填上作者与可用性 URL；checker 的数字变了，预印本与 checker 报告要一起同步。
 - 开着、无回复的 5 条 issue 继续跟；dsh-pet#457 在真实宿主上的复现还没做。

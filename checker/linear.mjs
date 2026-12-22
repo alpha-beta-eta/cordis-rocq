@@ -17,6 +17,12 @@
 //                                                dsh 的 storage-domain 表 (KvTable), 介质是带延迟与写失败的内存实现
 //   CHECK_REAL_DEPS=1 node --import ./register.mjs linear.mjs --credentials [轮数]
 //                                                dsh 的 credentials-local (要真的 yaml 与 chokidar, 见 README)
+//   node --import ./register.mjs linear.mjs --webserver [轮数]
+//                                                dsh 的 webServer 的具名路由 (register 与它的 disposer); 读经 readResource,
+//                                                资源里随机延迟. 没有提交时的监听器, 条件 2 是空的
+//   node --import ./register.mjs linear.mjs --tools [轮数]
+//                                                dsh 的 tools 服务 (register 的逆即 unregister); 写是 add: 名字已登记即失败.
+//                                                tools/change 的监听器里重入读工具表、有时再登记, 测通知时机 (条件 2)
 // 结果写到 reports/linear*.md; 找到违例时给出最短的那段历史。
 import fs from 'node:fs'
 import os from 'node:os'
@@ -58,14 +64,15 @@ async function history(target, rnd, clients, perClient) {
     if (nestedLeft > 0 && rnd() < 0.25) {
       nestedLeft--
       const k = pick(), v = `${who}${clock}`
-      pending.push(call(who, { f: 'set', k, v }, () => store.set(k, v)))
+      const f = target.ops.includes('add') ? 'add' : 'set'
+      pending.push(call(who, { f, k, v }, () => store[f](k, v)))
     }
   }
   store = await target.make(rnd, { changed: (k) => reenter('L', k), inUpdate: (k) => reenter('U', k) })
   await Promise.all(Array.from({ length: clients }, async (_, c) => {
     for (let i = 0; i < perClient; i++) {
       const r = rnd(), k = pick()
-      if (r < 0.35) { const v = `${c}.${i}`; await call(c, { f: 'set', k, v }, () => store.set(k, v)) }
+      if (r < 0.35) { const v = `${c}.${i}`, f = target.ops.includes('add') ? 'add' : 'set'; await call(c, { f, k, v }, () => store[f](k, v)) }
       else if (r < 0.47) await call(c, { f: 'unset', k }, () => store.unset(k))
       else if (r < 0.62 && target.ops.includes('update')) await call(c, { f: 'update', k, v: `+${c}${i}` }, () => store.update(k, `+${c}${i}`))
       else if (r < 0.72 && target.ops.includes('deleteMany')) {
@@ -82,6 +89,12 @@ async function history(target, rnd, clients, perClient) {
 // ---- 规格与 Wing–Gong
 // 失败的写 (err) 必须没有效果; update 在键不在时必须失败; unset 若返回布尔值, 要等于键原来在不在
 function step(state, e) {
+  // add: 键已在即失败 (失败没有效果), 键不在即加上
+  if (e.f === 'add') {
+    const has = Object.hasOwn(state, e.k)
+    if (e.err !== undefined) return has ? state : null
+    return has ? null : { ...state, [e.k]: e.v }
+  }
   if (e.err !== undefined) return e.f === 'get' ? null : state
   switch (e.f) {
     case 'set': return { ...state, [e.k]: e.v }
@@ -137,7 +150,7 @@ async function trial(target) {
     failed += h.filter((e) => e.err !== undefined).length
     if (!linearizable(h) && (bad === null || h.length < bad.length)) bad = h
   }
-  return { name: target.name, ran, bad, ops, hits, nested, failed }
+  return { name: target.name, ran, bad, ops, hits, nested, failed, add: target.ops.includes('add') }
 }
 
 const show = (h) => h.slice().sort((x, y) => x.inv - y.inv).map((e) => {
@@ -222,7 +235,92 @@ async function credentialsTarget() {
   }
 }
 
+// dsh 的 tools 服务: 真实的 ToolsService 装在 Cordis 上, 根是 NativeToolRegistry, systemPrompt 是桩. add = register (名字已登记
+// 即抛错), unset = 调 register 交回的 disposer (客户端按名字记着; 没有即返回 false), get = getAll() 里这个名字的 description.
+// 监听器挂在 tools/change 上: register 与 disposer 都同步通知, 监听器里同步读工具表 (条件 2), 有时再登记一个 (重入的写)
+async function toolsTarget() {
+  let mod, Context
+  try {
+    mod = await import('@deepseek-ai/dsh-tools')
+    ;({ Context } = await import('@deepseek-ai/cordis'))
+  } catch (e) { return { skip: `cannot load tools: ${e.message}` } }
+  // NativeToolRegistry 只按类型导出, 取源文件 (dsh 自己的根注册表插件也是这样建根的)
+  let NativeToolRegistry
+  try { ({ NativeToolRegistry } = await import('@deepseek-ai/dsh-tools/native-registry')) } catch (e) { return { skip: `cannot load the native registry: ${e.message}` } }
+  const { ToolsService } = mod
+  const tick = () => new Promise((r) => setImmediate(r))
+  return {
+    name: 'tools (dsh)', ops: ['add'],
+    async make(rnd, hooks) {
+      const root = new Context()
+      root.plugin({ name: 'system-prompt-stub', apply: (ctx) => {
+        ctx.provide('systemPrompt', { tools() {}, section() { return () => {} }, getSectionOrder: () => 0 })
+      } })
+      root.plugin(ToolsService)
+      for (let i = 0; i < 20 && !root.get('tools'); i++) await tick()
+      const svc = root.get('tools')
+      if (!svc) throw new Error('tools service did not start')
+      svc.setRoot(new NativeToolRegistry())
+      const held = new Map()
+      const def = (k, v) => ({ name: k, description: v, parameters: { type: 'object', properties: {} },
+        output: { schema: { type: 'string' }, render: () => [] }, execute: async () => '' })
+      const read = (k) => svc.getAll().find((t) => t.name === k)?.description
+      let closing = false // 收尾时撤掉剩下的登记不算历史里的操作, 它引起的通知也不记
+      root.on('tools/change', () => { if (!closing) hooks.changed() })
+      return {
+        add: (k, v) => { const d = svc.register(def(k, v)); held.set(k, d) },
+        unset: (k) => { const d = held.get(k); if (!d) return false; held.delete(k); d(); return true },
+        get: async (k) => read(k), peek: read,
+        dispose: async () => { closing = true; for (const d of held.values()) d(); held.clear() },
+      }
+    },
+  }
+}
+
+// dsh 的 webServer: 真实的 WebServer 装在 Cordis 上 (127.0.0.1, 端口由系统选). add = 注册路径 /k 的 exact 资源路由 (同一路径
+// 已注册即抛错), unset = 调 register 交回的 disposer, get = readResource 读 /k: 200 时是资源交回的正文 (登记时的值), 404 是不在.
+// 资源的回答随机延迟 (await 跨过别的客户端的注册与撤销), 选路由在 await 之前, 所以读的线性化点是选路由的那一刻.
+async function webServerTarget() {
+  let WebServer, Context
+  try {
+    ;({ WebServer } = await import('@deepseek-ai/dsh-host-webserver'))
+    ;({ Context } = await import('@deepseek-ai/cordis'))
+  } catch (e) { return { skip: `cannot load webserver: ${e.message}` } }
+  const tick = () => new Promise((r) => setImmediate(r))
+  return {
+    name: 'webServer named routes (dsh)', ops: ['add'],
+    async make(rnd) {
+      const root = new Context()
+      const fork = root.plugin(WebServer, { host: '127.0.0.1', port: 0 })
+      for (let i = 0; i < 200 && !root.get('webServer'); i++) await tick()
+      const svc = root.get('webServer')
+      if (!svc) throw new Error('webServer did not start')
+      const held = new Map()
+      const peer = { signal: new AbortController().signal }
+      const read = async (k) => {
+        const res = await svc.readResource(new Request(`http://127.0.0.1/${k}`), peer)
+        if (res.status === 404) return undefined
+        if (res.status !== 200) throw new Error(`status ${res.status}`)
+        return await res.text()
+      }
+      return {
+        add: (k, v) => {
+          const d = svc.register({ kind: 'exact', path: `/${k}`, auth: 'anonymous',
+            resource: async () => { await pause(rnd); return new Response(v) } })
+          held.set(k, d)
+        },
+        unset: (k) => { const d = held.get(k); if (!d) return false; held.delete(k); d(); return true },
+        get: read,
+        peek: () => { throw new Error('no reentrant reads: webServer has no commit listener') },
+        dispose: async () => { for (const d of held.values()) d(); held.clear(); await fork.dispose?.() },
+      }
+    },
+  }
+}
+
 const targets = args.includes('--storage') ? [await storageTarget()]
+  : args.includes('--webserver') ? [await webServerTarget()]
+  : args.includes('--tools') ? [await toolsTarget()]
   : args.includes('--credentials') ? [await credentialsTarget()]
   : [fixture('SnapshotStore (read, await, write back)', SnapshotStore),
      fixture('EagerBatchStore (notifies in the middle of a batch)', EagerBatchStore),
@@ -239,9 +337,10 @@ for (const r of results) {
   const line = (r.bad ? `${r.name}: NOT atomic (shortest violating history: ${r.bad.length} operations)` : `${r.name}: atomic in all ${r.ran} histories`) + ` (${stats})`
   console.log(line)
   md.push(`## ${r.name}`, '', (r.bad ? `不是逻辑原子的。最短的违例历史 (${r.bad.length} 个操作, [调用, 返回] 为逻辑时刻):` : `${r.ran} 段历史全部可线性化。`) +
-    ` 共 ${r.ops} 个操作, 重入 ${r.nested} 个, 失败 ${r.failed} 个, ${r.hits} 个 get 读到了值。`, '')
+    ` 共 ${r.ops} 个操作, 重入 ${r.nested} 个, 失败 ${r.failed} 个, ${r.hits} 个 get 读到了值。` +
+    (r.add ? ' 写是 add (名字已登记即失败), 这里的失败都是名字已登记。' : ''), '')
   if (r.bad) { md.push('```', show(r.bad), '```', ''); console.log(show(r.bad)) }
 }
-const file = args.includes('--storage') ? 'linear-storage.md' : args.includes('--credentials') ? 'linear-credentials.md' : 'linear.md'
+const file = args.includes('--storage') ? 'linear-storage.md' : args.includes('--tools') ? 'linear-tools.md' : args.includes('--webserver') ? 'linear-webserver.md' : args.includes('--credentials') ? 'linear-credentials.md' : 'linear.md'
 fs.mkdirSync(path.join(here, 'reports'), { recursive: true })
 fs.writeFileSync(path.join(here, 'reports', file), md.join('\n') + '\n')
