@@ -122,7 +122,7 @@
 |---|---|
 | 演算本身 | [RULES.md](calculus/RULES.md)、`theories/Calculus.v` |
 | 四层汇总定理 | `theories/Summary.v` |
-| 每条定理在哪个文件 | [README.md](../README.md) 的"Layout"表 |
+| 每条定理在哪个文件 | [README.md](../README.md) 的"Layout"与"Metatheory map"两张表 |
 | 设计取舍、与论文和 Cordis 的差别 | [DESIGN.md](calculus/DESIGN.md) |
 | 原来四条之外的大性质 | [PROPERTIES.md](properties/PROPERTIES.md)、[LOCALITY.md](properties/LOCALITY.md) |
 | 扩展 | [EXTENSIONS.md](extensions/EXTENSIONS.md)、[errors/](../errors/)、[keys/](../keys/) |
