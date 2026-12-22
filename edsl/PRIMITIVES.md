@@ -78,6 +78,9 @@ deepseek-harness 源码。
    `(resource connect url [opts])`,WebSocket,有获取超时。两者都是异步获取:加载要被放弃时先让在途的获取
    落地、提交进撤销栈,再照常卸载,所以每个物理获取都由撤销栈释放。Worker **已完成**(EDSL.md 10.17):
    `(resource worker path [opts])`,释放即 terminate,线程里的句柄随线程拆除;线程里起的子进程逃得出去,lint 禁止。
+   2026-12-22(EDSL.md 10.56)补上了几处空缺:裸 TCP 服务器 `(resource tcp port handler [opts])`;`connect` 的内置重连策略
+   (`reconnect`);Worker 的 `limits`(resourceLimits);线程里起的子进程登记给主线程、释放时一并终止;以及 `process`、`worker`、
+   `connect` 的 `crash`:资源自己结束即所在 fiber 外部失败,"后端挂了"由生命周期处理。
 4. **客户端的 DOM 节点、全局监听、监视器**:等 EDSL 覆盖客户端时再做。服务端的文件监视器**已完成**
    (EDSL.md 10.16):`(resource watch path handler [opts])`,释放即关闭,每个监视器各是撤销栈上的一项。
 

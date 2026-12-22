@@ -4,7 +4,7 @@
 波及集里每个 fiber 至多重新开始加载一次 (L4; 核心已证, 键卫生下的优先级回退靠 rt.js 先开始提供者, 只有对照);
 步数不超过 L3 的粗界 (ReachCost, 依赖整张表的秩上界, 很粗). 不含反应与 each 的成员.
 
-- tools-host: 波及 17 个组件, 每个至多一次 (alias, bell, counter, counter-view, daemon, greeter, link, pet, pet-helper, pool, runner, shell, shell-plus, ticker, watcher, web); 步数界 约 10^13 (按秩 1/14/2, Kb 5, A 8, Rb 2)
+- tools-host: 波及 20 个组件, 每个至多一次 (alias, backend, bell, counter, counter-view, daemon, echo, greeter, link, pet, pet-helper, pool, relink, runner, shell, shell-plus, ticker, watcher, web); 步数界 约 10^13 (按秩 1/17/2, Kb 5, A 8, Rb 2)
 - config: 波及 3 个组件, 每个至多一次 (pet, pet-helper); 步数界 约 10^12 (按秩 1/1/1, Kb 5, A 6, Rb 2)
 - shell: 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
 - alias: 波及 1 个组件, 每个至多一次; 步数界 32800 (按秩 0/1, Kb 1, A 1, Rb 2)
@@ -17,9 +17,12 @@
 - link: 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
 - watcher: 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
 - pool: 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
+- echo: 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
+- backend: 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
+- relink: 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
 - vault-reader (子组件): 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
 - vault: 波及 2 个组件, 每个至多一次 (vault-reader); 步数界 172554561680 (按秩 1/1, Kb 2, A 2, Rb 2)
-- tools-mirror: 波及 17 个组件, 每个至多一次 (alias, bell, counter, counter-view, daemon, greeter, link, pet, pet-helper, pool, runner, shell, shell-plus, ticker, watcher, web); 步数界 约 10^13 (按秩 1/14/2, Kb 5, A 8, Rb 2)
+- tools-mirror: 波及 20 个组件, 每个至多一次 (alias, backend, bell, counter, counter-view, daemon, echo, greeter, link, pet, pet-helper, pool, relink, runner, shell, shell-plus, ticker, watcher, web); 步数界 约 10^13 (按秩 1/17/2, Kb 5, A 8, Rb 2)
 - greeter: 波及 1 个组件, 每个至多一次; 步数界 64040 (按秩 0/1, Kb 2, A 2, Rb 2)
 - shell-plus: 波及 1 个组件, 每个至多一次; 步数界 32800 (按秩 0/1, Kb 1, A 1, Rb 2)
 - door: 波及 1 个组件, 每个至多一次; 步数界 52614299634 (按秩 1, Kb 1, A 2, Rb 2)

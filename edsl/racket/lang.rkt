@@ -112,8 +112,30 @@
   ;; watch 要路径与处理器, 选项可省: 路径写成字面量时要是非空字符串, 选项写成 (record ...) 时字段只能是
   ;; recursive, 写成字面量时要是布尔.
   ;; worker 要脚本路径 (相对 edsl/), 选项可省: 路径写成字面量时要是非空字符串, 选项写成 (record ...) 时字段
-  ;; 只能是 data (交给线程的 workerData).
-  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2)))
+  ;; 只能是 data (交给线程的 workerData)、limits (Worker 的 resourceLimits, 写成 record 字面量时字段只能是那四个, 字面量要是正数)
+  ;; 与 crash.
+  ;; tcp 同 listen, 只是不经 HTTP (每个连接交给处理器).
+  ;; crash (process、connect、worker 的选项, edsl/EDSL.md 10.56) 写成字面量时要是布尔; connect 另有 reconnect, 写成 record
+  ;; 字面量时字段只能是 delay 与 tries, 字面量要是正整数.
+  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2) (tcp 2 3)))
+  (define (opt-literal? v) (not (or (pair? v) (symbol? v))))
+  (define (check-crash! who v)
+    (define b (syntax-e v))
+    (when (and (opt-literal? b) (not (boolean? b)))
+      (raise-syntax-error 'resource (format "~a 的 crash 要是布尔, 给了 ~a" who b) v)))
+  ;; 选项 record 字面量的检查: fields 是允许的字段名, check 对每个字段 (名字, 值) 再查
+  (define (check-opts! who e fields [check void])
+    (syntax-parse e
+      #:datum-literals (record)
+      [(record [f:id v] ...)
+       (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))])
+         (unless (memq (syntax-e f) fields)
+           (raise-syntax-error 'resource (format "~a 没有选项 ~a (有: ~a)" who (syntax-e f)
+                                                 (string-join (map symbol->string fields) ", "))
+                               f))
+         (when (eq? (syntax-e f) 'crash) (check-crash! who v))
+         (check (syntax-e f) v))]
+      [_ (void)]))
   (define (check-prim! p args)
     (define n (assq (syntax-e p) prims))
     (unless n
@@ -144,41 +166,31 @@
             (when (and (not (pair? v)) (not (symbol? v)) (not (string? v)))
               (raise-syntax-error 'resource "process 的参数要是字符串" e)))]
          [_ (void)])
-       (when (= (length as) 3)
-         (syntax-parse (caddr as)
-           #:datum-literals (record)
-           [(record [f:id _] ...)
-            (for ([f (syntax->list #'(f ...))])
-              (unless (memq (syntax-e f) '(cwd env))
-                (raise-syntax-error 'resource (format "process 没有选项 ~a (有: cwd, env)" (syntax-e f)) f)))]
-           [_ (void)]))]
-      [(listen)
+       (when (= (length as) 3) (check-opts! "process" (caddr as) '(cwd env crash)))]
+      [(listen tcp)
        (define port (syntax-e (car as)))
        (when (and (not (pair? port)) (not (symbol? port)) (not (and (exact-integer? port) (<= 0 port 65535))))
-         (raise-syntax-error 'resource (format "listen 的端口要是 0 到 65535 的整数, 给了 ~a" port) (car as)))
-       (when (= (length as) 3)
-         (syntax-parse (caddr as)
-           #:datum-literals (record)
-           [(record [f:id _] ...)
-            (for ([f (syntax->list #'(f ...))])
-              (unless (eq? (syntax-e f) 'host)
-                (raise-syntax-error 'resource (format "listen 没有选项 ~a (有: host)" (syntax-e f)) f)))]
-           [_ (void)]))]
+         (raise-syntax-error 'resource (format "~a 的端口要是 0 到 65535 的整数, 给了 ~a" (syntax-e p) port) (car as)))
+       (when (= (length as) 3) (check-opts! (symbol->string (syntax-e p)) (caddr as) '(host)))]
       [(connect)
        (define url (syntax-e (car as)))
        (when (and (not (pair? url)) (not (symbol? url)) (not (and (string? url) (regexp-match? #rx"^wss?://" url))))
          (raise-syntax-error 'resource "connect 的 URL 要以 ws:// 或 wss:// 开头" (car as)))
        (when (= (length as) 2)
-         (syntax-parse (cadr as)
-           #:datum-literals (record)
-           [(record [f:id v] ...)
-            (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))])
-              (unless (eq? (syntax-e f) 'timeout)
-                (raise-syntax-error 'resource (format "connect 没有选项 ~a (有: timeout)" (syntax-e f)) f))
-              (define ms (syntax-e v))
-              (when (and (not (pair? ms)) (not (symbol? ms)) (not (and (exact-integer? ms) (> ms 0))))
-                (raise-syntax-error 'resource (format "connect 的超时要是正整数毫秒, 给了 ~a" ms) v)))]
-           [_ (void)]))]
+         (check-opts! "connect" (cadr as) '(timeout reconnect crash)
+           (λ (f v)
+             (case f
+               [(timeout)
+                (define ms (syntax-e v))
+                (when (and (opt-literal? ms) (not (and (exact-integer? ms) (> ms 0))))
+                  (raise-syntax-error 'resource (format "connect 的超时要是正整数毫秒, 给了 ~a" ms) v))]
+               [(reconnect)
+                (check-opts! "connect 的 reconnect" v '(delay tries)
+                  (λ (g w)
+                    (define n (syntax-e w))
+                    (when (and (opt-literal? n) (not (and (exact-integer? n) (> n 0))))
+                      (raise-syntax-error 'resource (format "connect 的 reconnect 的 ~a 要是正整数, 给了 ~a" g n) w))))]
+               [else (void)]))))]
       [(watch)
        (define p (syntax-e (car as)))
        (when (and (not (pair? p)) (not (symbol? p)) (not (and (string? p) (> (string-length p) 0))))
@@ -199,13 +211,14 @@
        (when (and (not (pair? p)) (not (symbol? p)) (not (and (string? p) (> (string-length p) 0))))
          (raise-syntax-error 'resource "worker 的脚本要是非空字符串 (相对 edsl/ 的路径)" (car as)))
        (when (= (length as) 2)
-         (syntax-parse (cadr as)
-           #:datum-literals (record)
-           [(record [f:id _] ...)
-            (for ([f (syntax->list #'(f ...))])
-              (unless (eq? (syntax-e f) 'data)
-                (raise-syntax-error 'resource (format "worker 没有选项 ~a (有: data)" (syntax-e f)) f)))]
-           [_ (void)]))]))
+         (check-opts! "worker" (cadr as) '(data limits crash)
+           (λ (f v)
+             (when (eq? f 'limits)
+               (check-opts! "worker 的 limits" v '(maxOldGenerationSizeMb maxYoungGenerationSizeMb codeRangeSizeMb stackSizeMb)
+                 (λ (g w)
+                   (define n (syntax-e w))
+                   (when (and (opt-literal? n) (not (and (real? n) (> n 0))))
+                     (raise-syntax-error 'resource (format "worker 的 limits 的 ~a 要是正数, 给了 ~a" g n) w))))))))]))
   (define (port-read! who k)
     (define spec (port-spec k))
     (when (and spec (not (hash-ref spec 'read #f)))

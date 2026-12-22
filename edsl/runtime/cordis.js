@@ -51,7 +51,7 @@
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
 const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon,
-  dataFields, dataValid, dataRecover } = require("./rt.js");
+  dataFields, dataValid, dataRecover, withCrash } = require("./rt.js");
 const layers = require("./layers.js");
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
@@ -351,6 +351,17 @@ function kinded(e, kind) {
   return err;
 }
 const failureKind = (fiber) => fiber._error ? (fiber._error.kind ?? "operation") : null;
+// Active 的 fiber 外部失败 (rt.js 的 Manager.crash): 与 Cordis 自己记加载失败的写法相同 (fiber.ts 的 _reload: 记下 _error,
+// epoch 置为 INACTIVE), 再像 _setEpoch 那样开始卸载; 已有生命周期在途时由它的收尾看见 epoch 变了而卸载. 失败的视图是当时的
+// 视图 (viewFail 的 FVIEW), 依赖换了才清除
+function crashActive(fiber, why) {
+  if (fiber.uid === null || fiber._error || fiber._runner.epoch === "__INACTIVE__") return;
+  fiber[FVIEW] = viewOf(fiber._runner.epoch);
+  fiber._error = kinded(new Error(`crash: ${why}`), "external");
+  fiber._runner.epoch = "__INACTIVE__";
+  if (fiber.inertia) return;
+  fiber._updateState(() => { fiber.inertia = fiber._unload(); return UNLOADING; });
+}
 
 // ctx.provide/ctx.plugin/ctx.on 返回的 disposer 已登记在 fiber 上;摘下来,由 acc 负责
 function detach(ctx, dispose) {
@@ -672,7 +683,7 @@ function makeApply(plugin, present, kx) {
             return undefined;
           }
           case "resource": {
-            const h = ins.mod.acquire(...ins.args.map(unwrap));
+            const h = withCrash(onCrash, () => ins.mod.acquire(...ins.args.map(unwrap)));
             if (h !== null && typeof h === "object" && typeof h.then === "function") return { [PENDING]: h, mod: ins.mod };
             return commit(ins.mod, h);
           }
@@ -780,6 +791,15 @@ function makeApply(plugin, present, kx) {
             throw new Error(`bad instruction ${ins.op}`);
         }
       };
+      // 资源自己结束 (rt.js 的 withCrash 与 Manager.crash, edsl/EDSL.md 10.56): 加载中的由指令循环在下一条指令前抛出
+      // (种类 external), Active 的经 crashActive 记为失败并卸载. 撤销栈已经在跑 (dead) 时资源正被释放, 不算
+      let crashed = null;
+      const onCrash = (why) => {
+        if (dead || crashed !== null) return;
+        crashed = why;
+        if (loaded) crashActive(ctx.fiber, why);
+      };
+      const crashCheck = () => { if (crashed !== null) throw kinded(new Error(`crash: ${crashed}`), "external"); };
       // 获取入撤销栈,交回程序的是不透明句柄(rt.js 的 handle)
       const commit = (mod, h) => {
         const token = resources.next++;
@@ -803,7 +823,7 @@ function makeApply(plugin, present, kx) {
       while (true) {
         let r;
         try { r = gen.next(last); } catch (e) { throw kinded(e, "program"); }
-        if (r.done) { loaded = true; return; }
+        if (r.done) { crashCheck(); loaded = true; return; }
         try { last = exec(r.value); } catch (e) { throw kinded(e, "operation"); }
         if (last !== null && typeof last === "object" && EXT in last) {
           // 外部读取在等回答 (rt.js 同一处): 回答到来后继续, 拒绝即加载失败 (种类 external)
@@ -822,6 +842,7 @@ function makeApply(plugin, present, kx) {
           if (dead) throw new Error(`${plugin.name}: the undo stack ran while an acquisition was in flight`);
           last = commit(mod, value);
         }
+        crashCheck();
         yield; // 一条指令一次迭代,Cordis 在下一次 next 之前检查 epoch
       }
     })();

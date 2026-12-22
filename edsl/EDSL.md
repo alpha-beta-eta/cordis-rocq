@@ -763,7 +763,7 @@ OCaml 里是 `process ?opts cmd args k`。选项可省,只有 `cwd` 与 `env`;`e
 - **强制终止**:没有"先请求退出、超时再杀"的体面关闭。那要异步的 release,而演算里释放是一个原子步。要体面
   关闭,由载荷在调用期自己关;release 是兜底。
 - **自行退出**:撤销栈上的那一项照旧留着(与 `timeout` 到时相同),不触发重载:进程退出不是演算里的事件。
-  载荷经 `exited` 得知。要让"后端挂了"驱动生命周期,需要把它做成事件或外部失败,还没有设计。
+  载荷经 `exited` 得知。~~要让"后端挂了"驱动生命周期,需要把它做成事件或外部失败,还没有设计。~~ 已做成外部失败,选项 `crash`(10.56)。
 - **载荷拿到什么**:句柄交给载荷时换成 `{ pid, stdin, stdout, stderr, exited }`,拿不到 `ChildProcess`,
   所以载荷 kill 不了、unref 不了它,也不会让它脱离所有者。管道在载荷取用之前不流动。
 - **没有用 dsh 的 `subprocess` 服务**:它的进程随**提供者**撤销,不随调用者(PRIMITIVES.md 第 1 节),
@@ -945,7 +945,7 @@ Windows 上用一次性脚本跑过:端口冲突被拒、释放后立刻重新�
    套接字没有读数据,处于暂停状态,读不到对端的 FIN,也就永远不会触发 `close`。服务端加上 `resume()` 之后,
    超时那一刻连接就关掉了。
 
-还没有做的:~~Worker~~(已有,10.17);`listen` 只有 HTTP,没有裸 TCP;连接没有内置的重连策略;`listen` 没有获取超时(绑定不经
+还没有做的:~~Worker~~(已有,10.17);~~`listen` 只有 HTTP,没有裸 TCP;连接没有内置的重连策略~~(已有 `tcp` 与 `reconnect`,10.56);`listen` 没有获取超时(绑定不经
 DNS,几乎是瞬时的)。
 
 ### 10.15 载荷 lint(2026-11-30)
@@ -1115,7 +1115,7 @@ cluster、动态 require 照报)。
 
 Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、terminate 后退出、线程里的服务器随之关闭。
 
-还没有做的:`resourceLimits` 等其余 Worker 选项;线程里的子进程只能靠 lint 拦。
+还没有做的:~~`resourceLimits` 等其余 Worker 选项;线程里的子进程只能靠 lint 拦~~(已有 `limits`,线程里的子进程登记给主线程,10.56)。
 
 ### 10.18 键卫生(2026-11-30)
 
@@ -3003,6 +3003,64 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 | | qq-questions | 原插件首次装上时工具 0/1,重载后 1/1;改写始终 1/1 | 原插件不声明 tools,按 apply 那一刻它在不在登记工具(10.47 的 C2),0.2.2 上 tools 重启后工具就丢了;0.3 启动时 tools 晚于它就绪,同一个缺陷在首次装上时就出现 |
 
 改写这边只改了一处注释:`runtime/dsh.js` 里 `connection` 的 RPC 通道原先写"rpc.handle 经 connection 服务自己的 ctx 解析 webServer,第三方调用者一律抛错",那是 0.2.2 的行为;0.3 改为用调用者的 ctx,调用者 inject 了 webServer 就直接成功,退回 `register(ctx, ...)` 的分支在 0.3 上用不到。
+
+### 10.56 资源自己结束、重连、裸 TCP 与 Worker 的空缺(2026-12-22)
+
+10.12–10.17 的原语各留了几处"还没有做的"。这一节把它们补上,语言、两个前端与运行时一起改。
+
+**资源自己结束即外部失败。** 原来子进程自己退出、线程自己退出、连接被对端断开,撤销栈上的那一项照旧留着,
+不触发重载,"后端挂了"只有载荷经 `exited`、`closed` 知道,生命周期不知道。现在 `process`、`worker`、`connect` 多一个
+选项 `crash`(布尔,默认假):为真时资源自己结束即所在 fiber 外部失败(`rt.js` 的 `Manager.crash`)。
+
+- Active 的 fiber 离开 Active(在途事件照样作废,同 `restart`),卸载完停在 Inactive,失败种类是 `external`
+  (errors/AsyncKind.v 的三种之一);加载中的放弃加载;正在等异步获取的,等它落地、进撤销栈之后再失败,所以 10.14 的
+  "每个物理获取都进过撤销栈"不变。
+- 失败对卸载时的视图有效(errors/ViewFail.v 的 VClear):依赖换了提供者或消失即清除、重新加载;`restart` 对失败的
+  fiber 不起作用(同演算的 ORestart);`reset` 清除。所以"后端挂了"之后的恢复要么等依赖变,要么由宿主决定重来,
+  不会自己反复重启。
+- 卸载时由撤销栈释放的不算:release 先作废,资源随后的退出事件不再上报。调用期作用域里没有所在 fiber,
+  `c.process` 之类带 `crash` 即被拒。
+- 演算里没有"Active 的 fiber 失败"这一步。它读作"重载(O-Restart)之后,同一个视图下的加载在这个资源的获取处被外部
+  拒绝"的缩写,区别只在不重放获取之前的前缀:那段前缀的效应在重载里先做后撤,终态相同。这是读法,没有在 Rocq 里证。
+- 运行时的做法:获取时 `withCrash` 交出"所在 fiber 的失败入口",原语的 `acquire` 当场取走(`takeCrash`)。
+  Cordis 适配层里,加载中的由指令循环在下一条指令前抛出(种类 external),Active 的照 Cordis 自己记加载失败的写法
+  (`fiber.ts` 的 `_reload`:记下 `_error`,epoch 置为 INACTIVE)再开始卸载,失败的视图记在 `viewFail` 的 FVIEW 上,
+  依赖换了才清除。
+
+**connect 的重连。** 选项 `reconnect` 是 `(record [delay 毫秒] [tries 次数])`(默认 1000 与 5)。断开后第 n 次尝试在
+delay·2^(n−1) 毫秒后发起,每次尝试同样有获取超时;连上即恢复,交给载荷的句柄不变,`reconnect` 监听器被调用,
+计数清零;tries 次都连不上才算最终关闭,这时 `close` 监听器被调用、`closed` 兑现,带 `crash` 的再让 fiber 失败。
+断开期间 `send` 抛错(句柄的 `connected` 为假),不排队,要不要补发是载荷的事。重连是这一项资源内部的事,不经
+撤销栈,不触发重载;释放时取消等着的尝试、关掉在途的连接。第一次就连不上仍是获取被拒,不重试:那时 fiber 还在加载,
+失败是确定的回答。
+
+**裸 TCP。** `(s <- resource tcp port handler [opts])` 与 `listen` 相同,只是不经 HTTP:每个进来的连接
+(`net.Socket`,宿主的对象,不冻结)交给处理器。端口号是登记名,与 `listen` 共用操作系统的端口空间,被占即获取被拒;
+释放即停止监听并销毁开着的连接。调用期作用域里是 `c.tcp`。
+
+**Worker 的 limits。** 选项 `limits` 交给 Node 的 `resourceLimits`,字段只能是 `maxOldGenerationSizeMb`、
+`maxYoungGenerationSizeMb`、`codeRangeSizeMb`、`stackSizeMb`,值是正数。撞上限制时 V8 终止线程(退出码 1),
+带 `crash` 的 fiber 随之失败。
+
+**线程里的子进程。** 10.17 说线程里起的子进程逃出 terminate,只能靠 lint 拦,闸门开着时在运行时拒绝 `require`,
+但闸门看不到 `process.getBuiltinModule`。现在 worker 原语开的线程都预加载 `runtime/worker-children.js`(与闸门开不开
+无关):它把 `child_process` 模块对象上的 `spawn`、`fork`、`exec`、`execFile` 换成登记版,每起一个子进程就经
+BroadcastChannel 把 pid 报给主线程,退出时再报一次;释放 worker 时主线程终止还活着的那些(POSIX 上 SIGKILL 这个进程,
+Windows 上 `taskkill /T`),释放之后才报到的当场终止。换的是模块对象,所以 `getBuiltinModule` 拿到的也是登记版。
+限度:POSIX 上只到子进程这一层,孙进程不在逆之内;`*Sync` 不换(返回时子进程已经结束);收尸本是线程的事件循环
+的事,线程已拆,终止了的子进程留作僵尸,直到宿主进程退出。lint 对 Worker 脚本仍禁 `child_process`(写法上的检查
+照旧),闸门仍在线程里拒绝它的 `require`;登记是兜底。
+
+**前端。** Racket 版在展开期查选项的字段名,`crash` 的字面量要是布尔,`reconnect` 的字面量要是正整数,`limits` 的
+字段只能是那四个、字面量要是正数(反例 `bad/prim-crash.rkt`、`prim-reconnect.rkt`、`prim-limits.rkt`、`prim-tcp.rkt`,
+`prim-worker.rkt` 改为拼错的 `resourceLimits`)。OCaml 版的签名多一个 `tcp`,选项照旧是 `value`,字面量不查(与 10.14
+以来的其余选项相同)。`examples` 多三个插件 `echo`(tcp)、`backend`(process 带 crash)、`relink`(connect 带
+reconnect 与 crash),两版输出逐字相同。
+
+**测试。** `test/crash.js`(rt.js,两版的输出各跑一次)与 `test/crash.mjs`(真实的 Cordis):tcp 的往返、端口冲突与
+卸载;process 带与不带 crash;失败对视图有效;crash 发生在等异步获取时;作用域里拒绝 crash;worker 带 crash、limits
+撞上限制;connect 的重连、tries 用尽、等重试时释放。`test/worker.js` 原来断言"线程里的子进程在 terminate 之后还活着",
+改为断言它被终止,另加闸门看不到的 `getBuiltinModule` 一例。`check.sh` 整套通过。
 
 ## 11. 待定问题
 

@@ -146,6 +146,21 @@ function timerArgs(name, ms, f) {
   if (name === "interval" && ms === 0) throw new Error("interval: delay must be positive");
   if (typeof f !== "function") throw new Error(`${name}: handler is not a function`);
 }
+// 资源自己结束即所在 fiber 外部失败(edsl/EDSL.md 10.56):process、worker、connect 带选项 crash #t 时,进程或线程自己退出、
+// 连接断开且不再重连,都报给获取它的 fiber(Manager.crash,适配层同名),fiber 按外部失败卸载,失败对这个视图有效
+// (errors/ViewFail.v)。获取时运行时用 withCrash 交出"所在 fiber 的失败入口";acquire 当场取走(takeCrash),之后的
+// 回调只在资源还没释放时才报。调用期作用域(c.process 之类)里没有所在 fiber,带 crash 即获取被拒。
+let crashOwner = null;
+function withCrash(cb, fn) { const old = crashOwner; crashOwner = cb; try { return fn(); } finally { crashOwner = old; } }
+function takeCrash(name, opts) {
+  if (opts.crash === undefined || opts.crash === false) return null;
+  if (opts.crash !== true) throw new Error(`${name}: crash must be a boolean`);
+  if (crashOwner === null) throw new Error(`${name}: crash needs an owning fiber (not available in a call scope)`);
+  const cb = crashOwner;
+  let done = false;
+  return (why) => { if (!done) { done = true; cb(`${name} ${why}`); } };
+}
+
 const prims = {
   interval: {
     acquire(ms, f) {
@@ -190,7 +205,52 @@ const prims = {
     acquire(p, opts) { return workerOwned(p, opts); },
     release(w) { stopWorker(w); },
   },
+  tcp: {
+    acquire(port, handler, opts) { return tcpOwned(port, handler, opts); },
+    release(s) { closeTcp(s); },
+  },
 };
+
+// 裸 TCP 服务器:(s <- resource tcp port handler [opts])。与 listen 相同,只是不经 HTTP:每个进来的连接交给
+// handler(socket)(net.Socket,宿主的对象,不冻结),通常是载荷闭包,第一个连接到来时才构造。端口号是登记名,
+// 与 listen 共用操作系统的端口空间,被占即获取被拒;opts 只有 host(IP 字面量,默认 127.0.0.1)。释放 = 停止监听,
+// 并销毁所有还开着的连接;释放之后到来的连接直接销毁。载荷经句柄拿到 { port, host }。
+const tcps = new WeakMap();
+function tcpOwned(port, handler, opts = {}) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`tcp: bad port ${port}`);
+  if (typeof handler !== "function") throw new Error("tcp: handler is not a function");
+  if (opts === null || typeof opts !== "object") throw new Error("tcp: options must be a record");
+  for (const k of Object.keys(opts)) if (k !== "host") throw new Error(`tcp: unknown option ${k}`);
+  const host = opts.host ?? "127.0.0.1";
+  if (typeof host !== "string" || net.isIP(host) === 0) throw new Error(`tcp: host must be an IP literal, got ${host}`);
+  const st = { server: null, sockets: new Set(), live: true };
+  st.server = net.createServer((s) => {
+    if (!st.live) { s.destroy(); return; }
+    st.sockets.add(s);
+    s.on("close", () => st.sockets.delete(s));
+    s.on("error", () => {});
+    handler(s);
+  });
+  return new Promise((resolve, reject) => {
+    const fail = (e) => reject(new Error(`tcp: ${host}:${port} ${e.code ?? e.message}`));
+    st.server.once("error", fail);
+    st.server.listen(port, host, () => {
+      st.server.removeListener("error", fail);
+      st.server.on("error", () => {});
+      const pub = Object.freeze({ port: st.server.address().port, host });
+      tcps.set(pub, st);
+      resolve(pub);
+    });
+  });
+}
+function closeTcp(pub) {
+  const st = tcps.get(pub);
+  if (!st || !st.live) return;
+  st.live = false;
+  st.server.close();
+  for (const s of st.sockets) s.destroy();
+  st.sockets.clear();
+}
 
 // 监听端口的 HTTP 服务器:(s <- resource listen port handler [opts])。获取 = 在 host:port 上监听(port 为 0 时
 // 由系统选),handler 是请求处理器(通常是载荷闭包,第一个请求到来时才构造);释放 = 停止监听,并销毁所有
@@ -247,43 +307,60 @@ function closeListen(pub) {
   st.sockets.clear();
 }
 
-// 出站的 WebSocket 连接:(w <- resource connect url)。获取 = 连上(open 之后才兑现;连不上即获取被拒,
+// 出站的 WebSocket 连接:(w <- resource connect url [opts])。获取 = 连上(open 之后才兑现;连不上即获取被拒,
 // fiber 失败);释放 = 关闭连接。用运行时自带的 WebSocket(Node 22 起是全局的),没有它的运行时获取即失败。
-// 载荷经句柄拿到 { url, protocol, send(data), on(event, f), closed }:event 是 "message"(f 收到字符串或
-// Buffer)或 "close";closed 在连接关闭时兑现 { code, reason }。拿不到 WebSocket 对象本身。
+// 载荷经句柄拿到 { url, protocol, send(data), on(event, f), closed, connected }:event 是 "message"(f 收到字符串或
+// Buffer)、"close"(连接最终关闭,f 收到 { code, reason })或 "reconnect"(断开之后又连上,f 收到第几次连上);
+// closed 在连接最终关闭时兑现 { code, reason };connected 是现在连着没有。拿不到 WebSocket 对象本身。
 // 释放之后不再有消息交给载荷,send 即抛错;底层套接字在关闭握手完成(或超时)后释放。
-// 对端断开时撤销栈上的那一项照旧留着(与子进程自行退出相同),不触发重载;重连是载荷的事,在调用期作用域里
-// 用 c.connect 与 c.timeout 写(断开即移出作用域)。
 // 获取超时:opts.timeout 毫秒(默认 10000)之内没连上,就放弃这次连接,获取被拒。在途的获取会挡住 fiber 的
 // 卸载(Manager.step 的 loading),超时给这段等待一个上界。
+//
+// 对端断开(edsl/EDSL.md 10.56):
+//   - 没有 reconnect 时连接就此关闭,撤销栈上的那一项照旧留着(与子进程自行退出相同);
+//   - opts.reconnect 是 { delay, tries }(毫秒,默认 1000;次数,默认 5):断开后第 n 次尝试在 delay·2^(n-1) 毫秒后发起,
+//     每次尝试同样有获取超时;连上即恢复(交给载荷的句柄不变,"reconnect" 监听器被调用),计数清零;tries 次都连不上
+//     才算最终关闭。断开期间 send 抛错(connected 为假),不排队:要不要补发是载荷的事。重连是这一项资源内部的事,
+//     不经撤销栈,不触发重载;释放时取消等着的尝试、关掉在途的连接;
+//   - opts.crash #t:最终关闭即所在 fiber 外部失败(见 withCrash)。
 const conns = new WeakMap();
 const CONNECT_TIMEOUT = 10000;
 function connectOwned(url, opts = {}) {
   if (opts === null || typeof opts !== "object") throw new Error("connect: options must be a record");
-  for (const k of Object.keys(opts)) if (k !== "timeout") throw new Error(`connect: unknown option ${k}`);
+  for (const k of Object.keys(opts))
+    if (k !== "timeout" && k !== "reconnect" && k !== "crash") throw new Error(`connect: unknown option ${k}`);
   const ms = opts.timeout ?? CONNECT_TIMEOUT;
   if (!Number.isInteger(ms) || ms <= 0) throw new Error(`connect: bad timeout ${ms}`);
+  let retry = null;
+  if (opts.reconnect !== undefined) {
+    const r = opts.reconnect;
+    if (r === null || typeof r !== "object") throw new Error("connect: reconnect must be a record");
+    for (const k of Object.keys(r)) if (k !== "delay" && k !== "tries") throw new Error(`connect: reconnect has no option ${k}`);
+    retry = { delay: r.delay ?? 1000, tries: r.tries ?? 5 };
+    if (!Number.isInteger(retry.delay) || retry.delay <= 0) throw new Error(`connect: bad reconnect delay ${retry.delay}`);
+    if (!Number.isInteger(retry.tries) || retry.tries <= 0) throw new Error(`connect: bad reconnect tries ${retry.tries}`);
+  }
   if (typeof url !== "string" || !/^wss?:\/\//.test(url)) throw new Error(`connect: bad url ${url}`);
   if (typeof globalThis.WebSocket !== "function") throw new Error("connect: this runtime has no WebSocket");
-  const ws = new globalThis.WebSocket(url);
-  ws.binaryType = "arraybuffer";
-  const st = { ws, live: true, listeners: { message: [], close: [] } };
-  let opened = false;
-  const closed = new Promise((resolve) => {
-    ws.addEventListener("close", (ev) => {
-      const r = Object.freeze({ code: ev.code, reason: ev.reason });
-      if (st.live && opened) for (const f of st.listeners.close) f(r);
-      resolve(r);
-    });
-  });
-  ws.addEventListener("message", (ev) => {
-    if (!st.live) return;
-    const d = typeof ev.data === "string" ? ev.data : Buffer.from(ev.data);
-    for (const f of st.listeners.message) f(d);
-  });
-  return new Promise((resolve, reject) => {
-    const c = clock;
-    let timedOut = false;
+  const crash = takeCrash("connect", opts);
+  const c = clock;
+  const st = { ws: null, live: true, up: false, timer: null, last: null, end: null, clock: c, listeners: { message: [], close: [], reconnect: [] } };
+  let finish;
+  const closed = new Promise((resolve) => { finish = resolve; });
+  let ended = false;
+  const end = (r) => {
+    st.last = r;
+    if (ended) return;
+    ended = true;
+    if (st.live) for (const f of st.listeners.close) f(r);
+    finish(r);
+    if (st.live && crash) crash(`closed (${r.code})`);
+  };
+  // 一次连接尝试:兑现为连上的 WebSocket,连不上或超时即拒绝。连上之后的消息与关闭接到 st 上
+  const attempt = () => new Promise((resolve, reject) => {
+    const ws = new globalThis.WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    let opened = false, timedOut = false;
     const timer = c.setTimeout(() => {
       if (opened) return;
       timedOut = true;
@@ -292,31 +369,68 @@ function connectOwned(url, opts = {}) {
     }, ms);
     ws.addEventListener("open", () => {
       c.clearTimeout(timer);
-      if (timedOut) { try { ws.close(1000); } catch (_) { /* 已经在关闭 */ } return; }
+      if (timedOut || (st.ws !== null && !st.live)) { try { ws.close(1000); } catch (_) { /* 已经在关闭 */ } return; }
       opened = true;
-      const pub = Object.freeze({
-        url, protocol: ws.protocol, closed,
-        send(data) { if (!st.live) throw new Error("connect: connection released"); ws.send(data); },
-        on(event, f) {
-          if (!(event in st.listeners)) throw new Error(`connect: unknown event ${event}`);
-          if (typeof f !== "function") throw new Error("connect: listener is not a function");
-          st.listeners[event].push(f);
-        },
-      });
-      conns.set(pub, st);
-      resolve(pub);
+      resolve(ws);
     });
     ws.addEventListener("error", () => {
       if (opened || timedOut) return;
       c.clearTimeout(timer);
       reject(new Error(`connect: cannot connect to ${url}`));
     });
+    ws.addEventListener("message", (ev) => {
+      if (!st.live || st.ws !== ws) return;
+      const d = typeof ev.data === "string" ? ev.data : Buffer.from(ev.data);
+      for (const f of st.listeners.message) f(d);
+    });
+    ws.addEventListener("close", (ev) => {
+      if (!opened || st.ws !== ws) return;
+      st.up = false;
+      const r = Object.freeze({ code: ev.code, reason: ev.reason });
+      if (!st.live || retry === null) { end(r); return; }
+      redial(1, r);
+    });
+  });
+  st.end = end;
+  const redial = (n, last) => {
+    st.last = last;
+    if (!st.live) { end(last); return; }
+    if (n > retry.tries) { end(last); return; }
+    st.timer = c.setTimeout(() => {
+      st.timer = null;
+      if (!st.live) { end(last); return; }
+      attempt().then((ws) => {
+        if (!st.live) { try { ws.close(1000); } catch (_) { /* 已经在关闭 */ } end(last); return; }
+        st.ws = ws; st.up = true;
+        for (const f of st.listeners.reconnect) f(n);
+      }, () => redial(n + 1, last));
+    }, retry.delay * 2 ** (n - 1));
+  };
+  return attempt().then((ws) => {
+    st.ws = ws; st.up = true;
+    const pub = Object.freeze({
+      url, protocol: ws.protocol, closed,
+      get connected() { return st.live && st.up; },
+      send(data) {
+        if (!st.live) throw new Error("connect: connection released");
+        if (!st.up) throw new Error("connect: disconnected");
+        st.ws.send(data);
+      },
+      on(event, f) {
+        if (!(event in st.listeners)) throw new Error(`connect: unknown event ${event}`);
+        if (typeof f !== "function") throw new Error("connect: listener is not a function");
+        st.listeners[event].push(f);
+      },
+    });
+    conns.set(pub, st);
+    return pub;
   });
 }
 function closeConnect(pub) {
   const st = conns.get(pub);
   if (!st || !st.live) return;
   st.live = false;
+  if (st.timer !== null) { st.clock.clearTimeout(st.timer); st.timer = null; st.end(st.last); return; } // 断开着,在等下一次尝试
   try { st.ws.close(1000); } catch (_) { /* 已经在关闭 */ }
 }
 
@@ -357,6 +471,10 @@ function closeWatch(pub) {
 // Worker 线程:(w <- resource worker path [opts])。获取 = 在新线程里运行脚本 path(与载荷一样相对 edsl/ 解析);
 // 释放 = terminate()。opts 只有 data:交给线程的 workerData(程序里的数据,结构化克隆)。
 //
+// opts 是 data、limits 与 crash(edsl/EDSL.md 10.56):limits 是 Worker 的 resourceLimits(maxOldGenerationSizeMb、
+// maxYoungGenerationSizeMb、codeRangeSizeMb、stackSizeMb,正数),超出即线程被 V8 终止(退出码 1,error 事件报
+// ERR_WORKER_OUT_OF_MEMORY);crash #t 时线程自己退出即所在 fiber 外部失败(见 withCrash)。
+//
 // 获取是同步的:脚本不存在时当场被拒。不等 online:脚本不存在时 Node 也先发 online、再报 MODULE_NOT_FOUND,
 // online 当不了"获取成功"的信号。脚本顶层抛错(线程起来之后才知道)时线程退出,撤销栈上的那一项照旧留着,
 // 与子进程自行退出相同,不触发重载;载荷经 on("error") 与 exited 得知。
@@ -364,7 +482,9 @@ function closeWatch(pub) {
 // 逆:terminate() 让线程尽快停下;线程拆除时,它自己的事件循环上的句柄(计时器、服务器与套接字、监视器、
 // 嵌套的 Worker)一并关掉,所以线程里的效应不需要逐个登记。终止是请求:线程在下一个机会停下,句柄在拆除时关掉,
 // 通常几十毫秒(与 process 原语的 SIGKILL 同理,release 不等)。逃出线程的不在逆之内:线程里起的子进程是操作系统
-// 进程,terminate 之后照样活着。所以载荷 lint 对 Worker 脚本放行计时器、全局、模块级状态与顶层效应(它们都随线程
+// 进程,terminate 之后照样活着:线程预加载 worker-children.js,把线程里起的子进程登记给主线程,释放时一并终止(10.56;
+// POSIX 上只到子进程这一层,孙进程不在逆之内;收尸本是线程的事件循环的事,线程已拆,终止了的子进程留作僵尸,
+// 直到宿主进程退出,它不再占用别的东西)。载荷 lint 仍对 Worker 脚本放行计时器、全局、模块级状态与顶层效应(它们都随线程
 // 拆除),禁 child_process 与 cluster(lint.js 的 worker 角色);模块闸门开着时,线程里的这类 require 在运行时被拒
 // (gate.js,线程以 --require 预加载 gate-worker.js)。
 //
@@ -372,17 +492,65 @@ function closeWatch(pub) {
 // "exit";exited 在线程退出时兑现退出码。拿不到 Worker 对象本身。释放之后不再有消息交给载荷,postMessage 即抛错。
 const workerThreads = require("worker_threads"); // 调用时才取 Worker,测试可以换掉它
 const workers = new WeakMap();
+const LIMITS = ["maxOldGenerationSizeMb", "maxYoungGenerationSizeMb", "codeRangeSizeMb", "stackSizeMb"];
+let workerSeq = 0;
+// 线程的 execArgv:闸门开着时用 gate.workerOptions 给的(去掉了 ESM 预加载,带上 gate-worker.js),否则继承本进程的;
+// 都再预加载 worker-children.js(登记线程里起的子进程)
+function workerExecArgv() {
+  const o = gate.workerOptions();
+  return [...(o.execArgv ?? process.execArgv), "--require", path.join(__dirname, "worker-children.js")];
+}
+// 终止线程里起的、还活着的子进程:POSIX 上 SIGKILL 这个进程(它不是进程组长,它再起的孙进程不在逆之内),Windows 上
+// taskkill /T 按父子关系终止进程树。进程已经不在即什么也不做
+function killChild(pid) {
+  if (process.platform === "win32") {
+    try { childProcess.execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }); }
+    catch (_) { /* 已经不在 */ }
+    return;
+  }
+  try { process.kill(pid, "SIGKILL"); } catch (e) { if (e.code !== "ESRCH") throw e; }
+}
 function workerOwned(p, opts = {}) {
   if (typeof p !== "string" || p === "") throw new Error(`worker: bad script ${JSON.stringify(p)}`);
   if (opts === null || typeof opts !== "object") throw new Error("worker: options must be a record");
-  for (const k of Object.keys(opts)) if (k !== "data") throw new Error(`worker: unknown option ${k}`);
+  for (const k of Object.keys(opts))
+    if (k !== "data" && k !== "limits" && k !== "crash") throw new Error(`worker: unknown option ${k}`);
+  let resourceLimits;
+  if (opts.limits !== undefined) {
+    const l = opts.limits;
+    if (l === null || typeof l !== "object") throw new Error("worker: limits must be a record");
+    for (const [k, v] of Object.entries(l)) {
+      if (!LIMITS.includes(k)) throw new Error(`worker: limits has no field ${k} (has: ${LIMITS.join(", ")})`);
+      if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) throw new Error(`worker: limit ${k} must be a positive number`);
+    }
+    resourceLimits = { ...l };
+  }
   const file = path.resolve(root, p);
   if (!fsMod.existsSync(file) || !fsMod.statSync(file).isFile()) throw new Error(`worker: no script ${p}`);
-  const w = new workerThreads.Worker(file, { workerData: opts.data, ...gate.workerOptions() });
-  const st = { w, live: true, listeners: { message: [], error: [], exit: [] } };
+  const crash = takeCrash("worker", opts);
+  const chName = `edsl.children.${process.pid}.${workerSeq++}`;
+  const children = new Set();
+  const ch = new BroadcastChannel(chName);
+  ch.unref();
+  const st = { w: null, live: true, children, ch, listeners: { message: [], error: [], exit: [] } };
+  ch.onmessage = (ev) => {
+    const pid = ev.data;
+    if (pid < 0) { children.delete(-pid); return; }
+    if (st.live) children.add(pid); else killChild(pid); // 释放之后才报到的:当场终止
+  };
+  workerThreads.setEnvironmentData("edsl.children", chName);
+  let w;
+  try {
+    w = new workerThreads.Worker(file, { workerData: opts.data, resourceLimits, execArgv: workerExecArgv() });
+  } catch (e) { ch.close(); throw e; } finally { workerThreads.setEnvironmentData("edsl.children", undefined); }
+  st.w = w;
   const exited = new Promise((resolve) => w.on("exit", (code) => {
-    if (st.live) for (const f of st.listeners.exit) f(code);
+    const live = st.live;
+    if (live) for (const f of st.listeners.exit) f(code);
     resolve(code);
+    if (live && crash) crash(`exited (${code})`);
+    // 线程退出前报出的 pid 可能还在路上:再等一轮事件循环才关频道
+    setImmediate(() => { if (!st.live) for (const pid of children) killChild(pid); ch.close(); });
   }));
   w.on("message", (m) => { if (st.live) for (const f of st.listeners.message) f(m); });
   w.on("error", (e) => { if (st.live) for (const f of st.listeners.error) f(String(e?.message ?? e)); });
@@ -403,6 +571,10 @@ function stopWorker(pub) {
   if (!st || !st.live) return;
   st.live = false;
   st.w.terminate().catch(() => {});
+  const errs = [];
+  for (const pid of st.children) { try { killChild(pid); } catch (e) { errs.push(`${pid}: ${e.message}`); } }
+  st.children.clear();
+  if (errs.length) throw new Error(`worker: cannot kill child process(es) ${errs.join("; ")}`);
 }
 
 // 调用期作用域:(c <- resource calls)。载荷闭包在调用期(工具执行、路由处理器)发起的工作,原先不归任何人:
@@ -412,7 +584,8 @@ function stopWorker(pub) {
 //   c.process(cmd, args, opts)   同 process 原语;进程退出时即运行它的逆(POSIX 上清理组里的残余)并移出作用域
 //   c.run(cmd, args, opts)       短命子进程:关掉 stdin,收集输出,兑现 { code, signal, stdout, stderr }
 //   c.timeout(ms, f)、c.interval(ms, f)   同计时器原语;单次的到时即移出作用域
-//   c.listen(port, handler, opts)、c.connect(url, opts)   同 listen、connect 原语,兑现获取到的东西;连接断开即移出
+//   c.listen(port, handler, opts)、c.tcp(port, handler, opts)、c.connect(url, opts)   同 listen、tcp、connect 原语,
+//                                兑现获取到的东西;连接最终关闭即移出。这几个与 process、worker 在作用域里都不收 crash
 //   c.watch(path, handler, opts)  同 watch 原语
 //   c.worker(path, opts)          同 worker 原语;线程退出即移出
 //   c.release(x)                 提前释放上面任一项获取的东西
@@ -488,6 +661,7 @@ function openScope() {
     // 作用域关闭是撤销栈上的一个原子步,等不了回答);否则登记。连接断开即移出作用域。
     listen(port, handler, opts) { live(); return later(prims.listen, prims.listen.acquire(port, handler, opts)); },
     connect(url, opts) { live(); return later(prims.connect, prims.connect.acquire(url, opts)); },
+    tcp(port, handler, opts) { live(); return later(prims.tcp, prims.tcp.acquire(port, handler, opts)); },
     worker(p, opts) {
       live();
       const w = prims.worker.acquire(p, opts);
@@ -549,7 +723,9 @@ function closeScope(api) {
 //   - 强制终止,没有"先请求退出、超时再杀"的体面关闭:那要异步的 release,演算里释放是一个原子步。
 //     要体面关闭,由载荷在调用期自己关(例如向 stdin 写退出命令);release 是兜底。
 //   - 子进程自己退出时撤销栈上的这一项照旧留着(与 timeout 到时相同),release 在 POSIX 上只清理组里的
-//     残余。退出不是演算里的事件,不触发重载;载荷经 exited 得知。
+//     残余。默认退出不触发重载,载荷经 exited 得知;opts.crash #t 时自己退出即所在 fiber 外部失败(见 withCrash,
+//     edsl/EDSL.md 10.56),"后端挂了"就由生命周期处理:fiber 卸载、依赖它的跟着卸载,换了视图或 restart 再来。
+//     opts 于是是 cwd、env 与 crash。
 const childProcess = require("child_process");
 const owned = new WeakMap(); // 交给载荷的对象 -> { child, exited }
 function spawnOwned(cmd, args = [], opts = {}) {
@@ -558,18 +734,23 @@ function spawnOwned(cmd, args = [], opts = {}) {
     throw new Error("process: arguments must be a list of strings");
   if (opts === null || typeof opts !== "object") throw new Error("process: options must be a record");
   for (const k of Object.keys(opts))
-    if (k !== "cwd" && k !== "env") throw new Error(`process: unknown option ${k}`);
+    if (k !== "cwd" && k !== "env" && k !== "crash") throw new Error(`process: unknown option ${k}`);
   if (opts.cwd !== undefined && typeof opts.cwd !== "string") throw new Error("process: cwd must be a string");
   const env = opts.env ?? {};
   if (env === null || typeof env !== "object" || !Object.values(env).every((v) => typeof v === "string"))
     throw new Error("process: env must be a record of strings");
+  const crash = takeCrash("process", opts);
   const child = childProcess.spawn(cmd, [...args], {
     cwd: opts.cwd, env: { ...process.env, ...env }, stdio: "pipe",
     detached: process.platform !== "win32", windowsHide: true,
   });
   const st = { child, exited: false };
   const exited = new Promise((resolve) => {
-    child.on("exit", (code, signal) => { st.exited = true; resolve(Object.freeze({ code, signal })); });
+    child.on("exit", (code, signal) => {
+      st.exited = true;
+      resolve(Object.freeze({ code, signal }));
+      if (crash && !st.done) crash(`exited (${signal ?? code})`);
+    });
   });
   child.on("error", () => {}); // 启动失败由下面同步报告;之后的错误(如 kill 失败)由 release 报告
   if (child.pid === undefined) throw new Error(`process: cannot start ${cmd}`);
@@ -1008,6 +1189,24 @@ class Manager {
     return true;
   }
 
+  // 资源自己结束(edsl/EDSL.md 10.56,见 withCrash):所在 fiber 外部失败。Active 的离开 Active(同 restart 的 _leave,
+  // 在途事件照样作废),加载中的放弃加载;都记下种类 external 的失败,卸载完之后停在 Inactive,失败对卸载时的视图有效
+  // (errors/ViewFail.v):依赖换了提供者或消失即清除、重新加载,restart 不起作用,reset 清除。正在等异步获取的,
+  // 等它落地提交之后再失败(同 restart 的 restartAfter),所以在途的物理获取照样进撤销栈。
+  // 演算里没有 Active 的 fiber 失败这一步;它读作"重载(O-Restart)之后,同一个视图下的加载在这个资源的获取处被外部拒绝"
+  // 的缩写,区别只在不重放获取之前的前缀。返回是否记下了这次失败。
+  crash(id, why) {
+    const f = this.fibers.get(id);
+    if (!f || f.disposed || f.error !== null) return false;
+    if (f.phase === "loading") {
+      if (f.pending) { f.crashAfter = why; return true; }
+      this._abandon(f);
+    } else if (f.phase === "active") this._leave(f);
+    else return false;
+    f.error = `crash: ${why}`; f.failKind = "external"; f.phase = "unloading";
+    return true;
+  }
+
   // O-React:对每个 Active 且挂了 event 处理器的 fiber,插入一个反应子 fiber
   emit(event, arg) {
     for (const f of [...this.fibers.values()]) {
@@ -1236,8 +1435,14 @@ class Manager {
           const p = f.pending;
           if (!p.settled) return null;
           f.pending = null;
-          if (!p.ok) { f.restartAfter = false; return this._fail(f, `acquire: ${p.err?.message ?? p.err}`); }
+          if (!p.ok) { f.restartAfter = false; f.crashAfter = null; return this._fail(f, `acquire: ${p.err?.message ?? p.err}`); }
           const r = this._commit(f, p.mod, p.value);
+          if (f.crashAfter) {
+            const why = f.crashAfter;
+            f.crashAfter = null; f.restartAfter = false;
+            this._abandon(f); f.error = `crash: ${why}`; f.failKind = "external"; f.phase = "unloading";
+            return `${r}, crash`;
+          }
           if (f.restartAfter) { f.restartAfter = false; this._abandon(f); f.phase = "unloading"; return `${r}, restart`; }
           return r;
         }
@@ -1471,7 +1676,8 @@ class Manager {
       }
       case "resource": {
         let h;
-        try { h = ins.mod.acquire(...ins.args.map(unwrap)); } catch (e) { return this._fail(f, `acquire: ${e.message}`); }
+        try { h = withCrash((why) => this.crash(f.id, why), () => ins.mod.acquire(...ins.args.map(unwrap))); }
+        catch (e) { return this._fail(f, `acquire: ${e.message}`); }
         if (h !== null && typeof h === "object" && typeof h.then === "function") {
           // 异步获取:这一步只发出请求(演算的外部读取),回答到来后的那一步才提交或失败
           // (errors/DESIGN.md D6 的 prepare/commit)。等回答期间 fiber 不走,见 step 的 loading。
@@ -1632,6 +1838,6 @@ class Manager {
   }
 }
 
-module.exports = { I, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap,
+module.exports = { I, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash,
   dataFields, dataValid, dataDefaults, dataMigrate, dataRecover,
   checkContribution, resolveContrib, chainContrib, canon };

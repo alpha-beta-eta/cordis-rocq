@@ -110,18 +110,22 @@ module type S = sig
   (* 运行时的原语 (rt.js 的 prims, edsl/PRIMITIVES.md), 逆由运行时给出: 毫秒数, 回调 (通常是载荷闭包) *)
   val interval : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val timeout : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
-  (* 长寿子进程: 命令, 参数列表, 可省的选项 (record: cwd, env); 释放即终止整棵进程树 *)
+  (* 长寿子进程: 命令, 参数列表, 可省的选项 (record: cwd, env, crash); 释放即终止整棵进程树; crash 为真时自己退出即所在
+     fiber 外部失败 (edsl/EDSL.md 10.56) *)
   val process : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 调用期作用域: 句柄交给载荷, 载荷在调用期经它获取子进程与计时器; 释放即关闭, 逆序释放其中仍持有的项 *)
   val calls : (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 监听端口的 HTTP 服务器: 端口 (0 由系统选), 请求处理器, 可省的选项 (record: host); 异步获取, 端口被占即获取被拒 *)
   val listen : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
-  (* 出站的 WebSocket 连接: URL, 可省的选项 (record: timeout, 获取超时的毫秒数); 异步获取, 连上才算获取到 *)
+  (* 出站的 WebSocket 连接: URL, 可省的选项 (record: timeout 获取超时的毫秒数, reconnect 重连策略 (record: delay, tries),
+     crash); 异步获取, 连上才算获取到 *)
   val connect : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 文件监视器: 路径, 事件处理器, 可省的选项 (record: recursive); 路径不存在即获取被拒 *)
   val watch : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
-  (* Worker 线程: 脚本路径 (相对 edsl/), 可省的选项 (record: data); 释放即 terminate *)
+  (* Worker 线程: 脚本路径 (相对 edsl/), 可省的选项 (record: data, limits, crash); 释放即 terminate, 连同线程里起的子进程 *)
   val worker : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 裸 TCP 服务器: 端口 (0 由系统选), 连接处理器, 可省的选项 (record: host); 同 listen, 只是不经 HTTP *)
+  val tcp : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 

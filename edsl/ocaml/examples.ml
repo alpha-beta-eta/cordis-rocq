@@ -99,6 +99,27 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "square"); ("public", bool true); ("prio", int 0); ("exec", js "payload/ask.js" [ w ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
+  (* 裸 TCP 服务器、后端挂了即失败、出站连接带重连策略 (edsl/EDSL.md 10.56, 与 examples.rkt 相同) *)
+  let echo =
+    plugin ~name:"echo" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (tcp (int 0) (js "payload/echo-tcp.js" [ str "echo" ]) (fun s ->
+           put tools (record [ ("name", str "echo"); ("public", bool true); ("prio", int 0); ("exec", js "payload/addr.js" [ s ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
+  let backend =
+    plugin ~name:"backend" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (process (str "node") (list [ str "-e"; str "process.stdin.resume()" ]) ~opts:(record [ ("crash", bool true) ]) (fun p ->
+           put tools (record [ ("name", str "backend"); ("public", bool true); ("prio", int 0); ("exec", js "payload/pid.js" [ p ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
+  let relink =
+    plugin ~name:"relink" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (connect (str "ws://127.0.0.1:18644/edsl")
+         ~opts:(record [ ("reconnect", record [ ("delay", int 50); ("tries", int 3) ]); ("crash", bool true) ])
+         (fun w ->
+           put tools (record [ ("name", str "relink"); ("public", bool true); ("prio", int 0); ("exec", js "payload/wsend.js" [ w ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
   (* 键卫生: 私有名与私有依赖, 导出名的优先级 (与 examples.rkt 相同) *)
   let vault_reader =
     plugin ~name:"vault-reader" ~inject:[] ~local:[ secret ] ~optional:[] ~provide:[]
@@ -153,5 +174,5 @@ module Make (S : Sym.S) = struct
       (spawn counter_view (on "count/bump" (fun ev -> update_data [ ("count", field ev "n") ] done_) done_)
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter ]
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; echo; backend; relink; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter ]
 end

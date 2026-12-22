@@ -198,6 +198,48 @@ const pool = {
   },
 };
 
+const echo = {
+  name: "echo",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(prim("tcp"), [0, I.lazy("payload/echo-tcp.js", ["echo"])]);
+    yield I.put("tools", {"name": "echo", "public": true, "prio": 0, "exec": I.lazy("payload/addr.js", [x1])});
+    return;
+  },
+};
+
+const backend = {
+  name: "backend",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(prim("process"), ["node", ["-e", "process.stdin.resume()"], {"crash": true}]);
+    yield I.put("tools", {"name": "backend", "public": true, "prio": 0, "exec": I.lazy("payload/pid.js", [x1])});
+    return;
+  },
+};
+
+const relink = {
+  name: "relink",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(prim("connect"), ["ws://127.0.0.1:18644/edsl", {"reconnect": {"delay": 50, "tries": 3}, "crash": true}]);
+    yield I.put("tools", {"name": "relink", "public": true, "prio": 0, "exec": I.lazy("payload/wsend.js", [x1])});
+    return;
+  },
+};
+
 const vault_reader = {
   name: "vault-reader",
   inject: [],
@@ -336,5 +378,5 @@ const counter = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter };
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, echo, backend, relink, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter };
 //# sourceMappingURL=examples.js.map

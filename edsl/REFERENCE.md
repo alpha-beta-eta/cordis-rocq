@@ -294,14 +294,19 @@ g ::= #t | "名字"                       ; 公开名出现
 |---|---|---|
 | `interval` | 毫秒（> 0）、回调 | 周期计时器；释放先作废回调再清除，排队的回调不再运行 |
 | `timeout` | 毫秒（≥ 0）、回调 | 单次计时器 |
-| `process` | 命令（非空字符串）、参数 `(list 字符串 …)`、可选 `(record [cwd …] [env …])` | 长寿子进程，获取即启动；释放终止整棵进程树。句柄交给载荷后拿到管道 |
+| `process` | 命令（非空字符串）、参数 `(list 字符串 …)`、可选 `(record [cwd …] [env …] [crash 布尔])` | 长寿子进程，获取即启动；释放终止整棵进程树。句柄交给载荷后拿到管道 |
 | `calls` | 无 | 调用期作用域：交给载荷，载荷在调用期经它获取的东西随插件卸载释放（7.2 节） |
 | `listen` | 端口（0–65535，0 由系统选）、处理器、可选 `(record [host …])` | HTTP 服务器；端口冲突即加载失败；释放即停止监听并销毁连接 |
-| `connect` | URL（`ws://` 或 `wss://`）、可选 `(record [timeout 毫秒])` | 出站 WebSocket，连上才算获取到；释放即关闭 |
+| `connect` | URL（`ws://` 或 `wss://`）、可选 `(record [timeout 毫秒] [reconnect (record [delay 毫秒] [tries 次数])] [crash 布尔])` | 出站 WebSocket，连上才算获取到；释放即关闭。带 `reconnect` 时断开后按 delay·2^(n−1) 重试，tries 次都失败才算最终关闭 |
 | `watch` | 路径（非空字符串）、处理器、可选 `(record [recursive 布尔])` | 文件监视器；路径不存在即加载失败；释放后不再有事件 |
-| `worker` | 脚本路径（相对 `edsl/`）、可选 `(record [data …])` | Worker 线程；释放即 terminate，线程里的句柄一并关掉 |
+| `worker` | 脚本路径（相对 `edsl/`）、可选 `(record [data …] [limits (record …)] [crash 布尔])` | Worker 线程；释放即 terminate，线程里的句柄一并关掉，线程里起的子进程一并终止。`limits` 是 Node 的 `resourceLimits`（`maxOldGenerationSizeMb`、`maxYoungGenerationSizeMb`、`codeRangeSizeMb`、`stackSizeMb`） |
+| `tcp` | 端口（0–65535）、连接处理器、可选 `(record [host …])` | 裸 TCP 服务器，同 `listen`，只是每个连接（`net.Socket`）交给处理器 |
 
 回调与处理器通常是载荷闭包 `(js …)`，第一次被调用时才构造。
+
+`crash #t`（`process`、`connect`、`worker`）：资源自己结束（进程或线程自己退出，连接最终关闭）即所在 fiber 外部失败。
+fiber 卸载，依赖它的跟着卸载；失败对当时的视图有效，依赖换了提供者才清除，`restart` 不起作用，`reset` 清除（edsl/EDSL.md 10.56）。
+不带 `crash` 时资源自己结束不影响生命周期，载荷经 `exited`、`closed` 得知。卸载时释放的不算。
 
 ## 7. 载荷
 
@@ -334,13 +339,13 @@ g ::= #t | "名字"                       ; 公开名出现
 | `c.process(cmd, args, opts)` | 起子进程，退出即移出作用域 |
 | `c.run(cmd, args, opts)` | 起子进程并等它结束，得到 `{ code, signal, stdout, stderr }` |
 | `c.timeout(ms, f)`、`c.interval(ms, f)` | 计时器 |
-| `c.listen(…)`、`c.connect(…)` | 异步获取；兑现时作用域已关就立即释放并拒绝 |
+| `c.listen(…)`、`c.tcp(…)`、`c.connect(…)` | 异步获取；兑现时作用域已关就立即释放并拒绝 |
 | `c.worker(…)`、`c.watch(…)` | 同原语 |
 | `c.release(x)` | 提前释放经这个作用域获取的 `x` |
 | `c.within(async (k) => …)` | 开一个子作用域，`fn` 结束（兑现或拒绝）即关闭 |
 | `c.signal`、`c.active` | 作用域关闭时触发的 `AbortSignal`；当前持有的项数 |
 
-作用域关闭以后再获取即抛错。
+作用域关闭以后再获取即抛错。作用域里没有所在 fiber，选项 `crash` 在这里被拒。
 
 ### 7.3 lint、闸门与 SES
 
@@ -398,6 +403,7 @@ m.settle();
 | `binding(name)` | 绑定本身（`F` 与 `C`） |
 | `resources()` | `{ held, released, leaked }` |
 | `failure(id)` | `{ kind, why }` 或 `null`；`kind` 是 `operation` 或 `external` 等 |
+| `crash(id, why)` | 这个 fiber 外部失败（`crash` 选项走的就是它），返回是否记下；`reset(id)` 清除 Inactive 的 fiber 的失败 |
 | `why(id)`、`explain(id)` | 为什么没在运行：结构化的原因树与它的文字形式 |
 | `conflicts()` | 当前并列的导出名 |
 | `snapshot()` | 绑定与 fiber 状态的规范序列化，用来比较终态 |

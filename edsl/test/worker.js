@@ -1,7 +1,7 @@
 "use strict";
 // 用法: node test/worker.js out/racket/examples.js
 // 原语 worker (Worker 线程, edsl/EDSL.md 10.17) 在 runtime/rt.js 上: 生成的 pool 插件, 外加 test/workers/ 下的
-// 线程脚本检查 terminate 拆掉线程里的句柄、逃出线程的子进程、脚本不存在与顶层抛错, 以及调用期作用域里的 c.worker.
+// 线程脚本检查 terminate 拆掉线程里的句柄、线程里起的子进程随之终止 (10.56)、脚本不存在与顶层抛错, 以及调用期作用域里的 c.worker.
 
 const path = require("path");
 const http = require("http");
@@ -25,7 +25,9 @@ const get = (url) => new Promise((resolve) => {
   http.get(url, { agent: false }, (res) => { let s = ""; res.on("data", (d) => (s += d)); res.on("end", () => resolve(s)); })
     .on("error", (e) => resolve(`ERR ${e.code}`));
 });
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== "ESRCH"; } };
+// 僵尸 (已终止、没有收尸) 不算活着: 线程里起的子进程由线程的事件循环收尸, 线程拆掉之后没人收 (Linux 上读 /proc)
+const zombie = (pid) => { try { return /\) Z /.test(require("fs").readFileSync(`/proc/${pid}/stat`, "utf8")); } catch (_) { return false; } };
+const alive = (pid) => { try { process.kill(pid, 0); return !zombie(pid); } catch (e) { return e.code !== "ESRCH"; } };
 const program = (name, args) => ({ name, inject: [], optional: [], provide: [], *body() { yield I.resource(prim("worker"), args); } });
 const first = (w, event) => new Promise((r) => w.on(event, r));
 
@@ -88,8 +90,8 @@ const first = (w, event) => new Promise((r) => w.on(event, r));
     await within(w.exited);
   });
 
-  await check("逃出线程的不在逆之内: 线程里起的子进程在 terminate 之后还活着 (所以 lint 禁 child_process)", async () => {
-    // 模块闸门 (EDSL_GATE=1) 会在线程里拒绝这个 require (test/gate.js 查); 这里演示的正是它要挡的, 暂时关掉
+  await check("线程里起的子进程登记给主线程 (worker-children.js): terminate 之后它也被终止", async () => {
+    // 模块闸门 (EDSL_GATE=1) 会在线程里拒绝这个 require (test/gate.js 查); 这里看的是闸门关着时的逆, 暂时关掉
     const off = gate.active() ? gate.useGate() : null;
     if (off) off();
     try {
@@ -97,12 +99,30 @@ const first = (w, event) => new Promise((r) => w.on(event, r));
       m.settle();
       const [w] = handles(m, b);
       const { child } = await within(first(w, "message"));
+      assert.ok(alive(child));
+      await sleep(50); // pid 经 BroadcastChannel 报到主线程
       m.dispose(b);
       m.settle();
       await within(w.exited);
-      assert.ok(alive(child));
-      process.kill(child, "SIGKILL");
+      for (let i = 0; i < 50 && alive(child); i++) await sleep(20);
+      assert.ok(!alive(child));
     } finally { if (off) gate.useGate(); }
+  });
+
+  await check("闸门看不到的 process.getBuiltinModule 也登记上; 已经退出的子进程不再算", async () => {
+    const b = m.install(program("builtin", ["test/workers/builtin.js"]));
+    m.settle();
+    const [w] = handles(m, b);
+    const { child, brief } = await within(first(w, "message"));
+    for (let i = 0; i < 50 && alive(brief); i++) await sleep(20);
+    await sleep(50);
+    const leaked = m.resources().leaked.length;
+    m.dispose(b);
+    m.settle();
+    await within(w.exited);
+    for (let i = 0; i < 50 && alive(child); i++) await sleep(20);
+    assert.ok(!alive(child));
+    assert.strictEqual(m.resources().leaked.length, leaked);
   });
 
   await check("脚本不存在: 获取同步被拒 (不等 online), fiber 失败, 已获取的前缀照常释放", () => {
