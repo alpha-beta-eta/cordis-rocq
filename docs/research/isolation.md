@@ -113,7 +113,7 @@ grep 了 `D:\cordis\packages` 的源码(core、loader、loader-utils、hmr 等,�
 - hmr 与 loader-utils 读 Node 的内部模块表:要么 `--expose-internals`,要么原生插件 `node-addon-require-builtin`
   (`loader-utils/src/internal.ts:127-133`),并清 `require.cache`。进程级权限模型下后者需要 `--allow-addons`。
 - dsh 宿主本身的代码不在本机,**未查**。审计里有插件猴补丁 `ChildProcess.prototype.spawn`、服务实例与其原型
-  (PLUGIN-AUDIT.md 第 80 行),说明同一进程里的第三方插件会改共享对象,这与"整个 realm lockdown"直接冲突。
+  (PLUGIN-AUDIT.md 第二部分"不在模型内的原因可以归成五类"),说明同一进程里的第三方插件会改共享对象,这与"整个 realm lockdown"直接冲突。
 
 实测 `--frozen-intrinsics`(Node 自带的、与 lockdown 冻结内建对象同类的实验开关,只作用于主上下文 [node-cli]):
 `edsl/test` 下 rt.js 一层的 `run`、`scope`、`prim`、`calls`、`net`、`watch`、`worker`、`contrib` 全部照过,包含其中用到的全部
