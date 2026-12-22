@@ -49,13 +49,13 @@
 | b | ω 记 provision 身份 | 一致 | 一致 |
 | c | 组件静态声明提供集合,插入时拒绝冲突 | provide 时才抛错 | 同 dsh;#415 起组件连提供集合的声明也没有了 |
 | d | 不加 check | 通知时求值;dsh 不用 | 同 dsh |
-| e | 单个 fiber 内按 LIFO 串行撤销 | `Promise.all` 并发,按登记顺序启动 | `Promise.all` 并发,按逆序启动 |
+| e | 单个 fiber 内按 LIFO 串行撤销 | `Promise.all` 并发,按逆序启动 | 同 dsh |
 | f | 逆不会失败(越界) | 记日志后吞掉 | 同 dsh |
 | g | 守卫 `held` 作用于整个卸载 | 一致;#305 的路径没有漏洞(P2) | 一致;#305 于 12-06 修复 |
 | h | 在途的步可以落地 | 一致(inertial) | 一致 |
 | i | 失败后由 `O-Reset` 重试 | `update()` 清除失败;`restart()` 不清除 | `update()`、`restart()`(#419)、换组件、dispose(#400)都清除失败 |
-| j | 父 fiber 撤到 `USpawn` 时等子 fiber | 一致 | 一致 |
-| k | 运行期效应编码为 `O-React` 子 fiber | `ctx.effect` 子效应树 | 同 dsh |
+| j | 父 fiber 撤到 `USpawn` 时等子 fiber,之后才撤更早的项 | 父 fiber 卸载完成前等子 fiber 卸载完;父 fiber 其余的 disposer 不等,并发执行(差异 e) | 同 dsh |
+| k | 运行期效应编码为 `O-React` 子 fiber | `ctx.effect` 子效应树,每个效应可单独撤销 | 同 dsh |
 | l | `O-Restart`;换配置是撤掉加插入 | `restart`;`update` 经 `internal/update` 可被拦下 | 另有原地换组件、UPDATING、异步配置校验(#398、#474、#479) |
 | m | 只能读声明过的依赖 | `ctx.get` 绕过 inject | 同 dsh |
 | n | isolate 即键重命名 | 一致 | 一致 |
@@ -77,7 +77,7 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 | b | 承诺视图 ω 记录什么 | 记录每次 provide 的身份 `impl.uid`(`fiber.ts:647`) | Cordis | ω : d → ProvisionId。提供者撤掉再重新提供时,依赖它的 fiber 会重新加载,这样依赖者绝不会拿着过期的值继续运行 | — |
 | c | 提供集合 | provide 在运行时执行,重名时抛错(`reflect.ts:324`, `reflect.ts:337`) | 论文 | 组件静态声明 p,运行时实际 provide 的键必须落在 p 内(这是插件义务)。O-Insert 的前提保证不同 fiber 的 p 两两不相交。论文的做法相同:组件声明它的提供集合,fiber 的表只含其中的键(定义 48),O-Insert 的最后一个前提不接纳与已有 fiber 的提供集合相交的组件,单一提供者由此保证(§4.2.1)。依赖关系 ≺ 是否无环因此可以静态判定,而进展和合流都需要无环 | 强制执行已有的 `Plugin.provide` 元数据,在插入 fiber 时就拒绝冲突,而不是等到运行时失败。论文的演算本身就这样要求,运行时抛错是实现与论文的差距 |
 | d | 提供方的可用性谓词 `check` | 有(`reflect.ts:141`)。每次通知依赖者时(`fiber.ts:625` 的 `_checkImpl`)对当前的值求一次;dsh 从不传 check | 新(派生) | 不加规则。若在提供时求值,check 就是程序自己能做的判断:`Derived.provide_checked`(检查通过才 provide)。Cordis 在任意通知时刻对可变的值重新求值,依赖者能否加载就取决于通知的时机,这会破坏合流 | 在提供时求值一次,或者删去(dsh 未使用) |
-| e | 卸载时 disposer 的执行顺序 | `Promise.all` 并发执行(`fiber.ts:742`) | 论文 | 单个 fiber 内部按 LIFO 顺序**串行**执行。后注册的效应往往依赖先注册的效应(例如先建连接池,再在池上注册监听),LIFO 不需要任何额外假设就能保证正确(Thm 16) | 改为串行 LIFO,或者只对声明为独立的效应并发(判据见 D6:逆以任意顺序施加结果都 ≃) |
+| e | 卸载时 disposer 的执行顺序 | `Promise.all` 并发执行,按登记的逆序启动(`fiber.ts:742`;`DisposableList.clear()` 返回逆序,`utils.ts:28-31`) | 论文 | 单个 fiber 内部按 LIFO 顺序**串行**执行。后注册的效应往往依赖先注册的效应(例如先建连接池,再在池上注册监听),LIFO 不需要任何额外假设就能保证正确(Thm 16) | 改为串行 LIFO,或者只对声明为独立的效应并发(判据见 D6:逆以任意顺序施加结果都 ≃) |
 | f | 逆(disposer)失败 | 记录日志后吞掉(`fiber.ts:750`) | 新 | 理论中逆是全函数,不会失败。disposer 失败属于越过边界,不在保证范围内 | — |
 | g | 守卫 | 每个 provision 维护 `dependents` 集合(`fiber.ts:738`);卸载先等全部 provision 的依赖者退出,再启动任何 disposer | Cordis | 按绑定判断"是否仍被依赖"(`resolves`),但守卫 `held` 作用于整个卸载:只要还有 provision 被别的已安装 fiber 解析,就不撤销任何一项、不请子 fiber 退出。依赖者因此在提供者的全部效应都还在时完成卸载(`unload_waits`)。早先只在 `UProv` 一项上设守卫,提供者会先撤掉 provide 之后的效应,依赖者看到被拆了一部分的服务 | — |
 | h | 中途放弃加载(divert) | 异步迭代器只在两次迭代之间检查是否放弃;检查通过后发出的那次 `await iter.next()`,即使等待期间 epoch 变了,返回后它给出的逆也照样收进累加器,然后才停(`fiber.ts:417-421`)。同步迭代器一次跑完(`fiber.ts:403-410`)。这就是论文 §4.4 所说的 inertial:`L-Divert` 只取"让在途迭代落地"一支 | 论文(两支都保留) | 每次服务操作是一个原子步。target 变化后,`L-Step` 仍可再走(落地),`L-Divert` 随时可以放弃;只有收尾的 `Done` 要求 `target n = ω`(同论文 `L-Finish`,也同 Cordis:reload 结束时 target 已转向就直接进入 UNLOADING)。论文的 inertial 宿主只落地一次迭代,这里允许落地任意多步,所以 Cordis 的两种行为(异步迭代器落地在途的一次,同步迭代器跑完)都是演算的执行,各定理覆盖它们。见 D6"在途操作" | — |
@@ -102,7 +102,7 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 | # | 上游现状 | 对结论的影响 |
 |---|---|---|
 | p | 已修复:按 hook 身份注销(`events.ts:338`),分发中途被注销的 hook 也会跳过(`removed` 标记,#242) | 建议已落实。dsh 的 Cordis 从 U4 起也按 hook 身份注销(dsh `events.ts:328-337`);dsh `841f76d` 及以前按回调注销 |
-| e | 仍然并发,按注册的逆序**启动**(`fiber.ts:789-791`,#296;#472 把 `DisposableList` 换成 `Set` 后仍是 `Promise.all`),注释约定互相依赖的效应放进同一个效应迭代器或服务;单个 `ctx.effect` 内部按 LIFO 串行(`drain`,`fiber.ts:203-245`)。dsh 的 Cordis 连逆序启动也没有(dsh `fiber.ts:742`) | 这是有意的设计,但最自然的写法不满足这个约定:子 fiber 不经 inject 就能读到父 fiber 提供的服务(`locate` 沿父链查找 `_provisions`,`reflect.ts:119-140`),它不在 `dependents` 中;provide 的 disposer 只让出一个微任务就把它从 `_provisions` 删掉(`reflect.ts:363-374`),子 fiber 的异步清理之后再读就会失败。按 LIFO 串行(模型的 `USpawn` 逐项等待)没有这个问题。**2026-12-02 重测**(`difftest/cordis/teardown-order.mjs`):上游 `1d10b98`、dsh 当前的分支、dsh `fcc0ad4` 时的快照结果相同。三种写法在运行时都读得到服务;清理时,子 fiber 直接 spawn 或放在与 provide 分开的效应里,读取都抛 `cannot get property "svc" without inject`,只有放进同一个效应迭代器才读得到(`8dece7f` 未重跑;上述两处代码与 `1d10b98` 相同) |
+| e | 仍然并发,按注册的逆序**启动**(`fiber.ts:789-791`,#296;#472 把 `DisposableList` 换成 `Set` 后仍是 `Promise.all`),注释约定互相依赖的效应放进同一个效应迭代器或服务;单个 `ctx.effect` 内部按 LIFO 串行(`drain`,`fiber.ts:203-245`)。dsh 的 Cordis 也按逆序启动(dsh `fiber.ts:742` 经 `DisposableList.clear()` 取逆序,rc.11 起如此;此前本文说 dsh 不按逆序启动,是错的) | 这是有意的设计,但最自然的写法不满足这个约定:子 fiber 不经 inject 就能读到父 fiber 提供的服务(`locate` 沿父链查找 `_provisions`,`reflect.ts:119-140`),它不在 `dependents` 中;provide 的 disposer 只让出一个微任务就把它从 `_provisions` 删掉(`reflect.ts:363-374`),子 fiber 的异步清理之后再读就会失败。按 LIFO 串行(模型的 `USpawn` 逐项等待)没有这个问题。**2026-12-02 重测**(`difftest/cordis/teardown-order.mjs`):上游 `1d10b98`、dsh 当前的分支、dsh `fcc0ad4` 时的快照结果相同。三种写法在运行时都读得到服务;清理时,子 fiber 直接 spawn 或放在与 provide 分开的效应里,读取都抛 `cannot get property "svc" without inject`,只有放进同一个效应迭代器才读得到(`8dece7f` 未重跑;上述两处代码与 `1d10b98` 相同) |
 | c | 不变:冲突在 provide 时抛错(`reflect.ts:356`)。`Component.provide` 原先只有类型声明、只用作 `Service` 的默认名字,#415 起连同默认名字一起删去,`Service` 的名字由构造参数给出(`service.ts:57-74`);组件现在完全不声明提供集合 | 建议不变,只是要先加回声明。上游与论文的 O-Insert(插入时拒绝相交的提供集合)仍不一致。上游也不检查依赖是否无环:一个组件 inject 只有它自己的后代才会提供的服务时,它永远停在 PENDING,不报错(进展定理以 `Hwf` 排除这种情况) |
 | m | 不变:`ctx.get` 提供者可用就返回,不检查 inject;提供者不可用时才看调用者或祖先是否提供、是否注入(`reflect.ts:289-299`,#428、#452) | 建议不变 |
 | d | 不变:`check` 在通知时求值(`_resolveImpl`,`fiber.ts:954-963`,由 `_notify`、`_stage` 调用)。`[Service.check]`(`service.ts:14`、`:74`)仍在;loader 已由 spec、group、include 取代(#412),`8dece7f` 的 packages 里没有别处用它 | 结论不变;dsh 两种方式都没有用到 |
@@ -113,7 +113,11 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 | i | 失败的 fiber 经 `update()`(被接受时,`fiber.ts:690-693`)、`_replace()`(`fiber.ts:633`)恢复;依赖变化不清除失败。**新(#419,12-06)**:`restart()` 也清除失败并重新加载(`fiber.ts:569-575`),此前对失败的 fiber 不起作用。**新(#400)**:dispose 一个失败的 fiber 时清除失败(`fiber.ts:397`) | 与 `O-Reset` 一致;对失败的 fiber 调 `restart()` 相当于 `O-Reset`,`O-Restart` 仍只对应 Loading、Active 的 fiber 上的 `restart()`;dispose 之后条目被移除,对应 `LRemove` |
 | a | **新(#398、#474)**:八个状态,多了 UPDATING 与 VALIDATING(`fiber.ts:54-71`)。UPDATING 与 ACTIVE 一样算可用(`isReady`,`fiber.ts:500`);VALIDATING 是加载前等待异步配置校验,不提供服务。#480 区分 liveness(`isLive`:LOADING、ACTIVE、UPDATING,`fiber.ts:492`)与 disposal(`isDisposed`,`fiber.ts:508`) | 四态的取舍不变,UPDATING 算 Active,VALIDATING 在加载之前,算 Inactive |
 | o | **新(#368)**:fiber 的行为由创建者在创建时传入(`Fiber.Options` 的 `config`、`commit`、`dispose` 回调,`fiber.ts:165-174`),`internal/commit` 事件已删除;#479 又删去了 `internal/config` 与组件注册表的 `config` 事件,配置校验改由 `Options.config` 包装;`internal/update` 仍在(`events.ts:386`) | 仍在模型外。loader(现为 spec,#412)用这些回调,不再靠全局监听器(#369) |
+| j | 不变(2026-12-22 核对代码并实验):子 fiber 的 dispose 是父 fiber 上的一个效应(`fiber.ts:369-399`),它等子 fiber 的 `_inertia` 结束(`fiber.ts:394`),所以父 fiber 卸载完成前子 fiber 已卸载完;父 fiber 的其他 disposer 与它并发(差异 e) | 与 dsh 的 Cordis 相同(dsh `fiber.ts:292-325`)。实验见下文 |
+| k | 不变(2026-12-22 核对代码并实验):`effect()`(`fiber.ts:1014-1087`)把效应体 return 或 yield 的 disposer 收作子项,返回的 disposer 可单独调用,调用后从 fiber 的列表中删掉(`finalize`,`fiber.ts:1051-1052`),卸载时不再重跑 | 与 dsh 的 Cordis 相同(dsh `fiber.ts:446-548` 的 `removeWrapper`)。上游另有 `leak`(见 q) |
 | q | **新(#370)**:`fiber.leak(dispose)`(`fiber.ts:1097`)把一个 disposer 从 fiber 上摘下,由调用者负责;原先 loader 用它在 group 之间转移条目,`8dece7f` 中 include 用它自己管理根 group 的处置(`include/src/index.ts:323`) | 模型没有转移所有权的操作(EXTENSIONS.md 2.6) |
+
+**j、k 的实验**(`difftest/cordis/parent-child.mjs`)。在上游 `8dece7f` 与 dsh `9e7a095` 上跑出相同的结果:父插件先登记效应 early,再 spawn 一个清理要 50 ms 的子插件,再登记效应 late;dispose 父插件时 late、early 先撤销(逆序启动、不等子 fiber),子 fiber 的清理完成之后父插件的 dispose 才兑现。`ctx.effect` 返回的 disposer 单独调用后只撤销这一项,父插件卸载时撤销其余的、不重跑它。
 
 **#305。** `difftest/cordis/effect-inflight.mjs` 照 #305 的复现写,只把文件描述符换成一个"关闭"标记。上游 `1d10b98` 复现:依赖者的清理还在途,提供者就关了服务(#316、#353 修复后没有在新版上重跑)。dsh 的分支不复现,当前的和 `fcc0ad4` 时的快照都一样:dsh 在 `c5b1a79`("harden lifecycle ownership foundation")里让 `ctx.effect` 的包装留在所有者的列表里,直到它的异步清理完成(dsh `fiber.ts:513`、`:548`),所有者卸载时就会等它。这可以作为给上游的修法。
 

@@ -179,6 +179,7 @@ UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
 
 同一目录下另有两个单独的见证脚本，用同样的加载钩子运行：`cordis/teardown-order.mjs`（差异 e：子 fiber 的
 异步清理读不到父 fiber 提供的服务）与 `cordis/effect-inflight.mjs`（cordis#305）。结果见 DESIGN.md 2.1 节。
+`cordis/parent-child.mjs`（2026-12-22）：差异 j、k，父 fiber 卸载完成前等子 fiber、`ctx.effect` 可单独撤销，上游 `8dece7f` 与 dsh `9e7a095` 相同，见 DESIGN.md 2.1 节。
 `cordis/load-fail-stale.mjs`（2026-12-22）：依赖换掉以后作废的加载出错，上游从 #467 起记成失败、依赖回来也不再加载，见 SUGGESTIONS.md 2.4 节。
 
 ## 受控的完成时机（T2，2026-12-08）
