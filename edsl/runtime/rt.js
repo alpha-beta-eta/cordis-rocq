@@ -217,6 +217,8 @@ const prims = {
     acquire(port, handler, opts) { return tcpOwned(port, handler, opts); },
     release(s) { closeTcp(s); },
   },
+  // 客户端原语 (edsl/EDSL.md 10.60): dom-node、dom-listen、dom-watch, 在不依赖 Node 的 dom.js 里, 获取时才读 globalThis.document
+  ...require("./dom.js"),
 };
 
 // 裸 TCP 服务器:(s <- resource tcp port handler [opts])。与 listen 相同,只是不经 HTTP:每个进来的连接交给

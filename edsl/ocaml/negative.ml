@@ -1,4 +1,5 @@
-(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,early,cycle,local-root,ksub,platform-absent,opt-put}.rkt 相同) *)
+(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,early,cycle,local-root,ksub,platform-absent,opt-put}.rkt 相同;
+   contrib-tag 与 contrib-prio 在 Racket 版是展开期错误, 这里由分析器拒绝) *)
 open Keys
 
 module Partial (S : Sym.S) = struct
@@ -67,4 +68,22 @@ module Platform_absent (S : Sym.S) = struct
   let win_child = plugin ~name:"win-child" ~inject:[] ~optional:[] ~provide:[] (done_ : (_, _, _) prog)
   let parent = plugin ~name:"parent" ~inject:[] ~optional:[] ~provide:[] (spawn win_child done_ : (_, _, _) prog)
   let plugins = (if Sym.on_platform [ "win32" ] then [ win_child ] else []) @ [ parent ]
+end
+
+module Contrib_tag (S : Sym.S) = struct
+  open S
+  (* 贡献带 tag: 标记由运行时按贡献者填 (宿主侧的 H3) *)
+  let forger = plugin ~name:"forger" ~inject:[ tools ] ~optional:[] ~provide:[]
+                 (put tools (record [ ("name", str "ls"); ("tag", str "tools-host") ]) done_ : ([ `Tools ], _, _) prog)
+  let plugins = [ forger ]
+end
+
+module Contrib_prio (S : Sym.S) = struct
+  open S
+  (* 贡献的 public 要是布尔, prio 要是非负整数 *)
+  let sloppy = plugin ~name:"sloppy" ~inject:[ tools ] ~optional:[] ~provide:[]
+                 (put tools (record [ ("name", str "ls"); ("public", str "yes") ]) done_ : ([ `Tools ], _, _) prog)
+  let negative = plugin ~name:"negative" ~inject:[ tools ] ~optional:[] ~provide:[]
+                   (put tools (record [ ("name", str "ls"); ("prio", int (-1)) ]) done_ : ([ `Tools ], _, _) prog)
+  let plugins = [ sloppy; negative ]
 end

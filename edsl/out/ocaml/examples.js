@@ -392,4 +392,19 @@ const counter = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, echo, backend, lister, relink, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter };
+const badge = {
+  name: "badge",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(prim("dom-node"), ["#toolbar", "span", {"attrs": {"class": "edsl-badge", "data-count": "0"}, "text": "-"}]);
+    const x2 = yield I.resource(prim("dom-listen"), ["window", "keydown", I.lazy("payload/dom.js", ["key", x1]), {"passive": true}]);
+    const x3 = yield I.resource(prim("dom-watch"), ["#log", I.lazy("payload/dom.js", ["count", x1]), {"childList": true, "subtree": true}]);
+    return;
+  },
+};
+
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, echo, backend, lister, relink, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter, badge };

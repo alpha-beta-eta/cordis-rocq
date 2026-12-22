@@ -170,3 +170,10 @@
   (spawn counter-view)
   (on "count/bump" (ev)
     (update-data [count (field ev n)])))
+
+;; 客户端 (edsl/EDSL.md 10.60): 工具栏上挂一个徽标, 全局 keydown 时显示按下的键, #log 下每多一个子节点就加一.
+;; 三项都在撤销栈上: 插件卸载即摘下徽标、摘掉监听器、断开监视器.
+(define-plugin badge
+  (n <- resource dom-node "#toolbar" "span" (record [attrs (record [class "edsl-badge"] [data-count "0"])] [text "-"]))
+  (resource dom-listen "window" "keydown" (js "payload/dom.js" "key" n) (record [passive #t]))
+  (resource dom-watch "#log" (js "payload/dom.js" "count" n) (record [childList #t] [subtree #t])))

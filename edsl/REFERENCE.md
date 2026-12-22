@@ -317,6 +317,12 @@ g ::= #t | "名字"                       ; 公开名出现
 | `watch` | 路径（非空字符串）、处理器、可选 `(record [recursive 布尔])` | 文件监视器；路径不存在即加载失败；释放后不再有事件 |
 | `worker` | 脚本路径（相对 `edsl/`）、可选 `(record [data …] [limits (record …)] [crash 布尔])` | Worker 线程；释放即 terminate，线程里的句柄一并关掉，线程里起的子进程一并终止。`limits` 是 Node 的 `resourceLimits`（`maxOldGenerationSizeMb`、`maxYoungGenerationSizeMb`、`codeRangeSizeMb`、`stackSizeMb`） |
 | `tcp` | 端口（0–65535）、连接处理器、可选 `(record [host …])` | 裸 TCP 服务器，同 `listen`，只是每个连接（`net.Socket`）交给处理器 |
+| `dom-node` | 父选择器、标签、可选 `(record [attrs (record …)] [text 字符串])` | 客户端：建元素挂到选择器找到的元素末尾，释放即摘下；找不到即加载失败。`attrs` 的值是字符串，不收 `on*`（行为经载荷挂在句柄上）。句柄是元素 |
+| `dom-listen` | 目标（`"window"` 或 `"document"`）、事件名、处理器、可选 `(record [capture 布尔] [passive 布尔])` | 客户端全局监听器；释放即摘掉，之后排队的事件不再交给处理器 |
+| `dom-watch` | 选择器、处理器、可选 `(record [childList …] [attributes …] [characterData …] [subtree …])`（布尔，默认只有 `childList`） | 客户端 DOM 监视器（MutationObserver）；找不到即加载失败；释放即断开 |
+
+三个客户端原语在 `runtime/dom.js`，不依赖 Node，获取时才读 `globalThis.document`（edsl/EDSL.md 10.60）。生成的模块仍从
+`rt.js` 取运行时；在浏览器里跑还要把 rt.js 拆出 Node 部分，没有做。
 
 回调与处理器通常是载荷闭包 `(js …)`，第一次被调用时才构造。
 
@@ -379,7 +385,7 @@ lint 不做数据流，闸门有已知漏洞（edsl/EDSL.md 10.22），都是"�
 | 时机 | 检查 | 出错时 |
 |---|---|---|
 | 展开期（`raco make`） | 键已声明且种类对；端口的 read、put 形状、层；作用域端口只在作用域里；`entry` 只在作用域里；`provide` 不在反应里；`update-data` 只在反应里且字段存在；`#:data` 的类型与默认值；原语的名字、参数个数与字面量参数；贡献字段的类型、不写 `tag`；平台名；模板不递归、参数个数；表达式只能是第 4 节的形式 | Racket 的语法错误，指向源码位置 |
-| 分析（`gen.rkt`，`sym.rkt`） | 每条到末尾的路径恰好提供每个声明的键一次；自己的键 provide 之后才用；往可选依赖 put 在在场测试之内；路径长度（有界） | `.report` 里的"错误"，不生成 JS |
+| 分析（`gen.rkt`，`sym.rkt`） | 每条到末尾的路径恰好提供每个声明的键一次；自己的键 provide 之后才用；往可选依赖 put 在在场测试之内；路径长度（有界）；OCaml 版另查贡献字段（Racket 版在展开期查） | `.report` 里的"错误"，不生成 JS |
 | 链接期（整张表） | 依赖与 spawn 无环（给出秩）；子插件的私有依赖在每条 spawn 路径上都有祖先提供；子插件依赖的导出名父插件也声明了；spawn 的插件在这个平台上生成了 | 同上 |
 | 链接期，只作诊断 | 导出名有多个提供者或最高优先级并列；同一个键上可能有同名的贡献；经过否定的守卫环；私有名的守卫提到公开名 | `.report` 里的"注意" |
 | 证书（`cert.mjs`） | 按前提的格逐条判定 ✓、△、✗，加上用到的扩展与没有证过的组合 | `check.sh` 遇 ✗ 失败 |

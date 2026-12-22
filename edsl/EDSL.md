@@ -1017,7 +1017,7 @@ terminate 时它的句柄一并关掉。所以计时器、线程自己的全局�
 - dsh-windows-mcp 0.2.11 报 13 处。
 
 还没有做的:没有数据流,见上;~~监视器(`fs.watch`)还没有原语~~(已有,10.16);lint 只覆盖服务端的载荷,客户端
-(DOM)还没有 EDSL。
+(DOM)~~还没有 EDSL~~ 有了最小的一份原语(10.60)。
 
 ### 10.16 运行时的原语:文件监视器(2026-11-30)
 
@@ -1065,7 +1065,7 @@ OCaml 里是 `watch ?opts path handler k`,调用期作用域里是 `c.watch(path
 
 Windows 上用一次性脚本跑过:路径不存在被拒,递归事件收到,释放后没有新事件、监视器句柄归零。
 
-还没有做的:客户端(DOM)的监视器,等 EDSL 覆盖客户端时再做。
+还没有做的:~~客户端(DOM)的监视器,等 EDSL 覆盖客户端时再做~~(`dom-watch`,10.60)。
 
 ### 10.17 运行时的原语:Worker 线程(2026-11-30)
 
@@ -1284,7 +1284,10 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 **静态检查。**
 - 展开期(Racket):put 到 EDSL 键、值写成 record 字面量时,`tag` 字段报错,`name`、`public`、`prio` 写成字面量时查
   类型。反例 `racket/bad/contrib-tag.rkt`、`contrib-prio.rkt`。OCaml 版的 record 是字符串字段的列表,类型上查不了,
-  靠运行时。
+  ~~靠运行时~~;2026-12-22 起由分析器查同样的几条(分析解释保留了字面量与 record 的结构,对 EDSL 键的 put,端口与作用域
+  端口除外):`contribution to K carries tag`、`name is not a string`、`public is not a boolean`、`prio is not a
+  non-negative integer`,分析不通过即不生成 JS。反例 `ocaml/negative.ml` 的 `Contrib_tag`、`Contrib_prio`(`gen.exe
+  contrib-tag`、`contrib-prio`)。Racket 版在展开期就拒绝,到不了分析,所以两版的报告行不会因此不同。
 - 链接期:同一个公开名有多个插件贡献时列出来作为诊断(`contrib tools ls (public): shell 0, shell-plus 5`),最高优先级
   并列时加注。为此分析解释保留了字面量与 record 的结构(两版一样,每次 put 仍只记一个事件,分析报告里的路径长度
   不变)。端口与作用域端口不是 EDSL 键,不算。两版输出仍逐字相同。
@@ -1309,7 +1312,7 @@ dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)还没有放�
 不一致。这查的是推导函数本身;贡献随 fiber 存亡的部分由原有的两个逐步对拍(核心与键卫生)覆盖,加了标记之后两者仍然
 全部一致。
 
-还没有做的:~~谓词贡献~~(已做,10.33);~~分层~~(已做,LAYERS.md L1–L4);OCaml 版对贡献字段的静态检查。
+还没有做的:~~谓词贡献~~(已做,10.33);~~分层~~(已做,LAYERS.md L1–L4);~~OCaml 版对贡献字段的静态检查~~(已做,见上)。
 
 ### 10.20 外部读取(2026-11-30)
 
@@ -3169,6 +3172,39 @@ mount 失败,什么也不登记。
 
 **限度。** dsh-ops 的改写还没有改用 mount:它的 attach 还由预设、会话事件与共享文件的租约决定(10.49 已把"哪个 agent 归哪个
 模式"搬进 `each`),把那一层搬出载荷是改写的事,不是语言缺的。私有依赖经 mount 到达时报的是通用的"不是每条路径上都有祖先"。
+
+### 10.60 客户端原语:节点、全局监听、DOM 监视器(2026-12-22)
+
+PRIMITIVES.md 的审计在客户端列了三类没有逆、或者有逆也没人调的东西:DOM 节点(deep-view、qqbot 的 `<style>`、genui 的
+`<script>`)、全局监听(prime-memory 的 `window.addEventListener`)、DOM 监视器(archive-manager、skills-manager 监视
+`document.body`)。服务端的同类东西早已是原语(计时器、监视器),客户端缺的是同样的三项:
+
+```
+(n <- resource dom-node "#toolbar" "span" (record [attrs (record [class "edsl-badge"])] [text "-"]))
+(resource dom-listen "window" "keydown" (js "payload/dom.js" "key" n))
+(resource dom-watch "#log" (js "payload/dom.js" "count" n) (record [childList #t] [subtree #t]))
+```
+
+**语义。** 与别的原语一样是演算的外部资源(`errors/Resource.v`):获取成功即撤销栈上一项,释放由运行时给出;获取被拒即加载
+失败,先拿到的按 LIFO 撤掉。`dom-node` 建元素挂到选择器找到的元素末尾,释放即摘下;`dom-listen` 只收 `window` 与
+`document` 两个目标(元素上的监听由载荷经节点句柄挂,随节点摘下而去,不需要单独的逆);`dom-watch` 是 MutationObserver,
+释放即断开。监听器与监视器释放时先作废再摘,宿主已排进队列的回调不再交给处理器(与计时器相同)。页面不满足(没有 document、
+选择器找不到元素)是获取被拒。`attrs` 不收 `on*`:行内处理器是一段不经载荷的脚本,行为一律经载荷挂在句柄上。
+
+**实现。** 三个原语在 `runtime/dom.js`,不依赖 Node,只在获取时读 `globalThis.document`、`window`、`MutationObserver`;
+rt.js 的 `prims` 指向它们,所以 Manager 与适配层不用改。前端:Racket 的原语表多三行,字面量参数在展开期查(选择器、事件名
+非空,标签是元素名,`dom-listen` 的目标,选项字段与类型,`on*` 属性;`bad/prim-dom-attr.rkt`、`prim-dom-target.rkt`、
+`prim-dom-watch.rkt`);OCaml 签名多 `dom_node`、`dom_listen`、`dom_watch`。AST 是 `(resource dom-node …)`,JS 是
+`prim("dom-node")`。示例多一个插件 `badge`,两版输出逐字相同。
+
+**测试。** `test/dom.js`(rt.js,两版示例各跑一遍,假 DOM):badge 挂上徽标、keydown 显示按键、`#log` 子树里的新节点计数;
+卸载全撤,之后的事件什么也不做,没有持有的资源;没有 `#log` 时加载失败,已挂的徽标与监听器也撤掉;运行时的参数检查。
+`test/dom.mjs`(真实的 Cordis):装上与卸载、页面不满足时 fiber 失败且不留东西。
+
+**限度。** 这是"客户端 EDSL"的最小一份:原语与检查有了,生成的模块还从 `rt.js` 取运行时,而 rt.js 顶层要 `fs`、`net`、
+`child_process`,不能直接打包进浏览器;要在真实页面上跑,得把 Manager 与适配层里与 Node 无关的部分拆出来,再定客户端插件
+怎么拿到宿主的端口(dsh 客户端的 `commandUi`、`sidebarRight` 之类)。lint 的客户端角色也没有做(lint 是别人的路线)。
+`customElements.define` 没有逆(PRIMITIVES.md),不做成原语。
 
 ## 11. 待定问题
 

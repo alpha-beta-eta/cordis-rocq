@@ -95,6 +95,9 @@ module Ast = struct
   let calls kont = resource_ (A "calls") [] kont
   let listen ?opts port h = resource_ (A "listen") (port :: h :: Option.to_list opts)
   let tcp ?opts port h = resource_ (A "tcp") (port :: h :: Option.to_list opts)
+  let dom_node ?opts parent tag = resource_ (A "dom-node") (parent :: tag :: Option.to_list opts)
+  let dom_listen ?opts target ev h = resource_ (A "dom-listen") (target :: ev :: h :: Option.to_list opts)
+  let dom_watch ?opts sel h = resource_ (A "dom-watch") (sel :: h :: Option.to_list opts)
   let connect ?opts url = resource_ (A "connect") (url :: Option.to_list opts)
   let watch ?opts p h = resource_ (A "watch") (p :: h :: Option.to_list opts)
   let worker ?opts p = resource_ (A "worker") (p :: Option.to_list opts)
@@ -212,6 +215,9 @@ module Js = struct
   let calls kont = resource_ "prim(\"calls\")" [] kont
   let listen ?opts port h = resource_ "prim(\"listen\")" (port :: h :: Option.to_list opts)
   let tcp ?opts port h = resource_ "prim(\"tcp\")" (port :: h :: Option.to_list opts)
+  let dom_node ?opts parent tag = resource_ "prim(\"dom-node\")" (parent :: tag :: Option.to_list opts)
+  let dom_listen ?opts target ev h = resource_ "prim(\"dom-listen\")" (target :: ev :: h :: Option.to_list opts)
+  let dom_watch ?opts sel h = resource_ "prim(\"dom-watch\")" (sel :: h :: Option.to_list opts)
   let connect ?opts url = resource_ "prim(\"connect\")" (url :: Option.to_list opts)
   let watch ?opts p h = resource_ "prim(\"watch\")" (p :: h :: Option.to_list opts)
   let worker ?opts p = resource_ "prim(\"worker\")" (p :: Option.to_list opts)
@@ -354,6 +360,9 @@ module Ana = struct
   let calls kont = prefix (Resource "calls") (kont Aother)
   let listen ?opts:_ _ _ kont = prefix (Resource "listen") (kont Aother)
   let tcp ?opts:_ _ _ kont = prefix (Resource "tcp") (kont Aother)
+  let dom_node ?opts:_ _ _ kont = prefix (Resource "dom-node") (kont Aother)
+  let dom_listen ?opts:_ _ _ _ kont = prefix (Resource "dom-listen") (kont Aother)
+  let dom_watch ?opts:_ _ _ kont = prefix (Resource "dom-watch") (kont Aother)
   let connect ?opts:_ _ kont = prefix (Resource "connect") (kont Aother)
   let watch ?opts:_ _ _ kont = prefix (Resource "watch") (kont Aother)
   let worker ?opts:_ _ kont = prefix (Resource "worker") (kont Aother)
@@ -406,8 +415,24 @@ module Ana = struct
           | Read k -> see "read" k; own k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
           | ReadOpt k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
           | Present k -> present := k :: !present
-          | Put (k, _) ->
+          | Put (k, e) ->
               see "put" k; own k;
+              (* 贡献键 (edsl/EDSL.md 10.19, 同 Racket 版展开期的 contrib-check!): 对 EDSL 键 put 的 record 字面量, tag 由运行时填,
+                 不能写; name 是字符串, public 是布尔, prio 是非负整数 (写成字面量时查, 不是字面量的由运行时查). 端口与作用域
+                 端口的值由形状管, 这里不查 *)
+              (match e with
+               | Arec kvs when not (mem k (p.d.ports @ scoped)) ->
+                   List.iter
+                     (fun (f, v) ->
+                       match (f, v) with
+                       | "tag", _ -> err ("contribution to " ^ k ^ " carries tag")
+                       | "name", (Alit_i _ | Alit_b _) -> err ("contribution to " ^ k ^ ": name is not a string")
+                       | "public", (Alit_s _ | Alit_i _) -> err ("contribution to " ^ k ^ ": public is not a boolean")
+                       | "prio", (Alit_s _ | Alit_b _) -> err ("contribution to " ^ k ^ ": prio is not a non-negative integer")
+                       | "prio", Alit_i n when n < 0 -> err ("contribution to " ^ k ^ ": prio is not a non-negative integer")
+                       | _ -> ())
+                     kvs
+               | _ -> ());
               if mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped) then ()
               else if mem k p.d.optional then (if not (mem k !present) then err ("put to optional key " ^ k ^ " outside a presence test"))
               else err ("undeclared key " ^ k)

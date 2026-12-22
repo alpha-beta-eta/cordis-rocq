@@ -122,7 +122,20 @@
   ;; tcp 同 listen, 只是不经 HTTP (每个连接交给处理器).
   ;; crash (process、connect、worker 的选项, edsl/EDSL.md 10.56) 写成字面量时要是布尔; connect 另有 reconnect, 写成 record
   ;; 字面量时字段只能是 delay 与 tries, 字面量要是正整数.
-  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2) (tcp 2 3)))
+  ;; 客户端原语 (edsl/EDSL.md 10.60, runtime/dom.js): dom-node 要父选择器与标签, 选项可省 (attrs 写成 record 字面量时属性名不能
+  ;; 以 on 开头, 字面量值要是字符串; text 字面量要是字符串); dom-listen 要目标 ("window" 或 "document")、事件名与处理器, 选项
+  ;; capture、passive 是布尔; dom-watch 要选择器与处理器, 选项 childList、attributes、characterData、subtree 是布尔.
+  ;; 选择器与事件名写成字面量时要是非空字符串, 标签要是元素名.
+  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2) (tcp 2 3)
+                  (dom-node 2 3) (dom-listen 3 4) (dom-watch 2 3)))
+  (define (check-nonempty! who what v)
+    (define d (syntax-e v))
+    (when (and (opt-literal? d) (not (and (string? d) (> (string-length d) 0))))
+      (raise-syntax-error 'resource (format "~a 的~a要是非空字符串" who what) v)))
+  (define ((check-bools who) f v)
+    (define b (syntax-e v))
+    (when (and (opt-literal? b) (not (boolean? b)))
+      (raise-syntax-error 'resource (format "~a 的 ~a 要是布尔, 给了 ~a" who f b) v)))
   (define (opt-literal? v) (not (or (pair? v) (symbol? v))))
   (define (check-crash! who v)
     (define b (syntax-e v))
@@ -211,6 +224,40 @@
               (when (and (not (pair? b)) (not (symbol? b)) (not (boolean? b)))
                 (raise-syntax-error 'resource (format "watch 的 recursive 要是布尔, 给了 ~a" b) v)))]
            [_ (void)]))]
+      [(dom-node)
+       (check-nonempty! "dom-node" "父选择器" (car as))
+       (define tag (syntax-e (cadr as)))
+       (when (and (opt-literal? tag) (not (and (string? tag) (regexp-match? #rx"^[A-Za-z][A-Za-z0-9-]*$" tag))))
+         (raise-syntax-error 'resource (format "dom-node 的标签要是元素名, 给了 ~a" tag) (cadr as)))
+       (when (= (length as) 3)
+         (check-opts! "dom-node" (caddr as) '(attrs text)
+           (λ (f v)
+             (case f
+               [(text) (define t (syntax-e v))
+                       (when (and (opt-literal? t) (not (string? t)))
+                         (raise-syntax-error 'resource "dom-node 的 text 要是字符串" v))]
+               [(attrs)
+                (syntax-parse v
+                  #:datum-literals (record)
+                  [(record [a:id w] ...)
+                   (for ([a (syntax->list #'(a ...))] [w (syntax->list #'(w ...))])
+                     (when (regexp-match? #rx"^[oO][nN]" (symbol->string (syntax-e a)))
+                       (raise-syntax-error 'resource
+                         (format "dom-node 的属性 ~a 是行内处理器: 行为经载荷挂在节点句柄上" (syntax-e a)) a))
+                     (define d (syntax-e w))
+                     (when (and (opt-literal? d) (not (string? d)))
+                       (raise-syntax-error 'resource (format "dom-node 的属性 ~a 要是字符串" (syntax-e a)) w)))]
+                  [_ (void)])]))))]
+      [(dom-listen)
+       (define t (syntax-e (car as)))
+       (when (and (opt-literal? t) (not (member t '("window" "document"))))
+         (raise-syntax-error 'resource (format "dom-listen 的目标只能是 \"window\" 或 \"document\", 给了 ~s" t) (car as)))
+       (check-nonempty! "dom-listen" "事件名" (cadr as))
+       (when (= (length as) 4) (check-opts! "dom-listen" (cadddr as) '(capture passive) (check-bools "dom-listen")))]
+      [(dom-watch)
+       (check-nonempty! "dom-watch" "选择器" (car as))
+       (when (= (length as) 3)
+         (check-opts! "dom-watch" (caddr as) '(childList attributes characterData subtree) (check-bools "dom-watch")))]
       [(worker)
        (define p (syntax-e (car as)))
        (when (and (not (pair? p)) (not (symbol? p)) (not (and (string? p) (> (string-length p) 0))))

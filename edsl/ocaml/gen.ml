@@ -37,6 +37,8 @@ let () =
     | "cycle" -> (module Negative.Cycle)
     | "local-root" -> (module Negative.Local_root)
     | "ksub" -> (module Negative.Ksub)
+    | "contrib-tag" -> (module Negative.Contrib_tag)
+    | "contrib-prio" -> (module Negative.Contrib_prio)
     | "platform-absent" -> (module Negative.Platform_absent)
     | "dsh" -> (module Dsh_plugins.Make)
     | "layers" -> (module Layer_plugins.Make)

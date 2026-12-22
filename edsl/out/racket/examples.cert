@@ -340,3 +340,18 @@
 - 反应 (on、each): Ext/Intersect.v、Ext/Each.v: 安全、终止、不死锁、恢复已证; 合流不含反应, 同核心
 - 持久数据: edsl/PERSIST.md、PROPERTIES.md 4.4.1: 数据是组件名的一部分, 读不对应 Prog 的构造子 (按数据选出的程序); 写是根的 UUpd 输入, 先校验 (R2), 改回原值不动 (update_revert), 不重启的写写不出来 (R3)
 
+## badge: 合流
+
+组件 (1): badge
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 3 步); 秩经链接期检查 (0–0)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 3 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 资源: errors/Resource.v、ResourceExactness.v: 每步都是核心步 (rrun_core), 释放失败记为泄漏; 原语的逆是真的逆是义务 (EDSL.md 13.2)
+

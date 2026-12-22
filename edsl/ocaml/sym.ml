@@ -133,6 +133,13 @@ module type S = sig
   val worker : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 裸 TCP 服务器: 端口 (0 由系统选), 连接处理器, 可省的选项 (record: host); 同 listen, 只是不经 HTTP *)
   val tcp : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 客户端原语 (edsl/EDSL.md 10.60, runtime/dom.js). 页面上的节点: 父选择器, 标签, 可省的选项 (record: attrs, text);
+     释放即摘下, 句柄是元素 *)
+  val dom_node : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 全局监听器: 目标 ("window" 或 "document"), 事件名, 处理器, 可省的选项 (record: capture, passive) *)
+  val dom_listen : ?opts:value -> value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* DOM 监视器 (MutationObserver): 选择器, 处理器, 可省的选项 (record: childList, attributes, characterData, subtree) *)
+  val dom_watch : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 

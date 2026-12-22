@@ -24,8 +24,10 @@ door: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
 bell: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
 counter-view: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 counter: paths=1 maxlen=2 read=() read?=() put=() provide=() spawn=(counter-view) OK
+badge: paths=1 maxlen=3 read=() read?=() put=() provide=() spawn=() OK
 rank alias = 2
 rank backend = 2
+rank badge = 2
 rank bell = 2
 rank config = 0
 rank counter = 1

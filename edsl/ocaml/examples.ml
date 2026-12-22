@@ -181,5 +181,17 @@ module Make (S : Sym.S) = struct
       (spawn counter_view (on "count/bump" (fun ev -> update_data [ ("count", field ev "n") ] done_) done_)
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; echo; backend; lister; relink; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter ]
+  (* 客户端 (edsl/EDSL.md 10.60, 同 Racket 版): 工具栏上的徽标, 全局 keydown, #log 下的变动 *)
+  let badge =
+    let p = "payload/dom.js" in
+    plugin ~name:"badge" ~inject:[] ~optional:[] ~provide:[]
+      (dom_node (str "#toolbar") (str "span")
+         ~opts:(record [ ("attrs", record [ ("class", str "edsl-badge"); ("data-count", str "0") ]); ("text", str "-") ])
+         (fun n ->
+           dom_listen (str "window") (str "keydown") (js p [ str "key"; n ]) ~opts:(record [ ("passive", bool true) ]) (fun _ ->
+               dom_watch (str "#log") (js p [ str "count"; n ]) ~opts:(record [ ("childList", bool true); ("subtree", bool true) ])
+                 (fun _ -> done_)))
+        : (_, _, _) prog)
+
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; echo; backend; lister; relink; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter; badge ]
 end

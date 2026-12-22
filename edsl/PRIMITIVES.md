@@ -81,7 +81,8 @@ deepseek-harness 源码。
    2026-12-22(EDSL.md 10.56)补上了几处空缺:裸 TCP 服务器 `(resource tcp port handler [opts])`;`connect` 的内置重连策略
    (`reconnect`);Worker 的 `limits`(resourceLimits);线程里起的子进程登记给主线程、释放时一并终止;以及 `process`、`worker`、
    `connect` 的 `crash`:资源自己结束即所在 fiber 外部失败,"后端挂了"由生命周期处理。
-4. **客户端的 DOM 节点、全局监听、监视器**:等 EDSL 覆盖客户端时再做。服务端的文件监视器**已完成**
+4. **客户端的 DOM 节点、全局监听、监视器**:~~等 EDSL 覆盖客户端时再做~~ 原语已有(EDSL.md 10.60):`dom-node`、`dom-listen`、
+   `dom-watch`,各是撤销栈上的一项,在假 DOM 上测过;生成的模块还不能直接在浏览器里跑。服务端的文件监视器**已完成**
    (EDSL.md 10.16):`(resource watch path handler [opts])`,释放即关闭,每个监视器各是撤销栈上的一项。
 
 第 2 节的覆盖式写法不进原语库,作为对宿主的建议,与 PLUGIN-AUDIT.md 末尾的建议合并。
