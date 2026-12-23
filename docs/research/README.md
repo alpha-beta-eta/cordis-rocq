@@ -26,6 +26,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | [close-reading-a/](close-reading-a/README.md) A 组精读(2026-12-13,四份笔记加综合) | P1 不同形状用 Leroy star 图加翻转引理,关系带名字部分双射 β,私有键即 Ahmed 的"岛",不需要演化世界或 prophecy;分 S0 按键索引带 β、S1 私有操作跳过、S2 私有 provide 与纯读取。P2 先证闭包一致 P2c(FRP 意义的无毛刺),ReachTwice 不是毛刺。 |
 | [close-reading-bcd/](close-reading-bcd/README.md) B、C、D 组精读(2026-12-13,七份笔记加综合) | 文献承诺的大多已证或几步可得(从头一致、链接可靠、ESR、安装顺序无关、终态无干扰、lock freedom、BIP 组合);真正要扩模型的是 P3 emission、P4 持久表与迁移、批次在途隐藏、所有权转移;列出九条便宜的具名推论;更正 PROPERTIES.md 第 5 节与大性质报告的四处说法。 |
 | [reading-list.md](reading-list.md) 待读文献的链接(2026-12-13) | 上一份报告之后待找文献的链接,分四组(无毛刺与可替换性的后续;事件投递、跨重载状态、批次原子与权威;待补核;未检索的系统),逐条打开核对过,并注明哪些没有开放全文。 |
+| [shigma/](shigma/README.md) Shigma 的设计决策(2026-12-23,对照 SUGGESTIONS.md) | 汇总 cordiverse/cordis 全部 issue 与 PR 里作者说过的决策,195 条,引文逐字核对。默认并发、依赖要显式表达(#196、#418);`ctx.get` 是认可的"可能在"通道,可选依赖有意删除(#97、#454);恢复由外部驱动,被取代的加载的失败不算数(#165、#189)。据此改写了建议 2.2、2.3、2.4 与 m。 |
 
 ## 现状(2026-11-30 核对;第一、二梯队状态 12-01 更新,第三梯队 12-02;2026-12-22 再核对)
 

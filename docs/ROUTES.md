@@ -84,7 +84,7 @@
 **还要做什么。**
 - 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 5 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
 - 差异 c 的其余部分还没提（SUGGESTIONS.md 第 3 节的 c）：让组件声明提供集合，插入时就检查冲突；依赖成环时现在永远 PENDING、不报错。上游 #415 已删去 `Component.provide`，要先加回这项元数据，是接口改动，所以以讨论的形式提，等 #358 有回复再跟进。
-- 把建议 e、m 反馈给 Cordis（p 上游与 dsh 的 Cordis 都已改）。上游 `8dece7f` 与 dsh `9e7a095` 的 e、m 都未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（上游 `fiber.ts:786-802`，dsh `fiber.ts:742`），核心也仍没有可选依赖。可选依赖上游原有、`b4b5501` 有意删去，加回的请求 #97 被作者以四条理由关闭（SUGGESTIONS.md 第 3 节 m）；m 因此收窄为二选一的写法与读取未注入服务的警告，"有就额外做"改作文档约定（嵌套 `ctx.inject`）。
+- 把建议 e、m 反馈给 Cordis（p 上游与 dsh 的 Cordis 都已改）。上游 `8dece7f` 与 dsh `9e7a095` 的 e、m 都未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（上游 `fiber.ts:786-802`，dsh `fiber.ts:742`），核心也仍没有可选依赖。可选依赖上游原有、`b4b5501` 有意删去，加回的请求 #97 被作者以四条理由关闭（SUGGESTIONS.md 第 3 节 m）；m 因此只留二选一的写法，"有就额外做"改作文档约定（嵌套 `ctx.inject`）。作者在 issue 与 PR 里的设计决策汇总在 [research/shigma/](research/shigma/README.md)，SUGGESTIONS.md 各条已据此改写（2.2 改为补齐 #196，2.3 作为 #242 的延伸，2.4 是 #189 那项保证的回退）。
 - 暂不做的：分层所有者的增量推导（LAYERS.md 3.2）；把对账的终点 `G (kept ++ N)` 与 `G L` 联系起来（EXTENSIONS.md 2.6）。
 
 ## 4. 插件审计
