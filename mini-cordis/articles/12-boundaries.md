@@ -60,8 +60,7 @@ ctx.effect(() => {
 
 ## 测试
 
-<!-- tangle: test/12-boundaries.test.ts -->
-```ts
+``` {.ts file=test/12-boundaries.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

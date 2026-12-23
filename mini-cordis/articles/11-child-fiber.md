@@ -26,9 +26,8 @@ Fiber 的 `children` 数组保存子 fiber。第 2 章的 `#teardown()` 先清�
 
 `test/11-child-fiber.test.ts` 记录了这个过程：provider 替换只让子 fiber 撤销旧注册并向新 registry 重新注册，连接只建立一次；外层插件退出时，子 fiber 先撤销注册，再断开连接。
 
-`Fiber` 的字段和依赖判断来自各章片段，这里给出创建和子 fiber 相关的部分：
+完整运行时见附录；这里先看 `Fiber` 的字段、依赖判断和创建子 fiber 的部分：
 
-<!-- tangle-chunk: fiber/core -->
 ```ts
 export class Fiber {
   readonly id: number
@@ -86,7 +85,6 @@ export class Fiber {
 
 子 fiber 通过 `spawn()` 创建并挂到父 fiber 下：
 
-<!-- tangle-chunk: fiber/spawn -->
 ```ts
   spawn(plugin: Plugin): Context {
     if (this.state === 'disposed') throw new Error('context is already disposed')
@@ -112,7 +110,6 @@ export class Fiber {
 
 `Context` 的构造函数创建或接收 fiber，其余方法转发给所在 fiber 或 runtime：
 
-<!-- tangle-chunk: context/base -->
 ```ts
 export class Context {
   readonly id: number
@@ -138,7 +135,6 @@ export class Context {
   }
 ```
 
-<!-- tangle-chunk: context/rest -->
 ```ts
   provide(key: string, value: unknown): Disposer {
     return this.fiber.provide(key, value)
@@ -168,7 +164,6 @@ export class Context {
 
 `install` 创建根 context，再把传入的插件挂上去：
 
-<!-- tangle-chunk: runtime/install -->
 ```ts
 export function install(...plugins: Plugin[]): Context {
   const root = new Context()
@@ -185,8 +180,7 @@ export function install(...plugins: Plugin[]): Context {
 
 ## 测试
 
-<!-- tangle: test/11-child-fiber.test.ts -->
-```ts
+``` {.ts file=test/11-child-fiber.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

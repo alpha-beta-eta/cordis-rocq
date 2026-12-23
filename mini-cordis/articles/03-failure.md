@@ -19,7 +19,6 @@ install((ctx) => {
 
 所以 `install` 在抛出错误前，需要把这次加载已经登记过的 effect 全部撤掉。runtime 里发生这件事的地方在 `Fiber.#failSync()`：
 
-<!-- tangle-chunk: fiber/fail-sync -->
 ```ts
   #failSync(error: unknown): void | Promise<void> {
     this.#stale = true
@@ -72,7 +71,6 @@ ctx.effect(function* () {
 
 runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存起来，然后继续执行 generator 的下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 捕获错误，执行已经收集的 disposer，再把错误抛出去。第二行失败时，第一行 `yield` 的 `close` 已经被收集，因此 runner 仍会被关闭。完整运行时中的 `Fiber.effect()` 与 `#fillRecord()` 如下：
 
-<!-- tangle-chunk: fiber/effect -->
 ```ts
   #assertCanEffect(): void {
     if (this.state === 'disposed') throw new Error('context is already disposed')
@@ -159,8 +157,7 @@ runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存
 nix shell nixpkgs#nodejs_22 -c node --test test/03-failure.test.ts
 ```
 
-<!-- tangle: test/03-failure.test.ts -->
-```ts
+``` {.ts file=test/03-failure.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

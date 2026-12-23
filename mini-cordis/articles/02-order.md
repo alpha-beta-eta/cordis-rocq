@@ -6,8 +6,7 @@
 
 `scenarios/test-runner.ts` 里的 `TestRunner` 可以启动，也可以注册测试结束时的回调。`start()` 和 `onTestFinished()` 都返回 disposer：
 
-<!-- tangle: scenarios/test-runner.ts -->
-```ts
+``` {.ts file=scenarios/test-runner.ts}
 import type { Disposer } from '../src/runtime.ts'
 
 export interface TestResult {
@@ -65,7 +64,6 @@ install((ctx) => {
 
 同一个插件内部的 effect 有明确的登记顺序，所以撤销顺序可以反过来。第 1 章的 `src/mini.ts` 在 `dispose()` 里按登记顺序执行记录；把遍历倒过来并逐条等待，就得到逆序清理。完整运行时把清理放进 `Fiber.#teardown()`：
 
-<!-- tangle-chunk: fiber/teardown -->
 ```ts
   #teardown(): void | Promise<void> {
     const children = this.children.splice(0).reverse()
@@ -79,7 +77,6 @@ install((ctx) => {
 
 清理会用到公共类型、两个类型判断和一个顺序执行器：
 
-<!-- tangle-chunk: runtime/header -->
 ```ts
 export type Disposer = () => void | Promise<void>
 
@@ -109,7 +106,6 @@ const CANCELLED = Symbol('cancelled')
 
 `EffectResult` 是 effect 可以返回的形态，`Plugin` 描述插件的 `apply` 与依赖声明，`FiberState` 列出生命周期状态；`CANCELLED` 在异步加载过期时作为取消信号。
 
-<!-- tangle-chunk: runtime/helpers -->
 ```ts
 function isThenable(value: unknown): value is PromiseLike<unknown> {
   return value != null && typeof (value as { then?: unknown }).then === 'function'
@@ -172,8 +168,7 @@ ctx.effect(function* () {
 
 ## 测试
 
-<!-- tangle: test/02-order.test.ts -->
-```ts
+``` {.ts file=test/02-order.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

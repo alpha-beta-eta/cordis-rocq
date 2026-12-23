@@ -38,7 +38,6 @@ slowCtx.state // 'active'
 
 如果插件在 `await` 之后没有调用 `ctx.effect()`，`#finishAsync()` 在 Promise 完成后同样会检查编号，发现过期就放弃这次结果。这样旧的一次加载不会把注册写进已经不存在的 provider。调度和异步完成的实现在 `schedule()`、`#finishAsync()` 与 `#adoptResult()` 中：
 
-<!-- tangle-chunk: fiber/async -->
 ```ts
   #adoptResult(value: EffectResult | unknown): void {
     if (typeof value === 'function' || isIterator(value)) {
@@ -120,8 +119,7 @@ slowCtx.state // 'active'
 nix shell nixpkgs#nodejs_22 -c node --test test/10-async.test.ts
 ```
 
-<!-- tangle: test/10-async.test.ts -->
-```ts
+``` {.ts file=test/10-async.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

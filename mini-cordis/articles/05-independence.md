@@ -36,8 +36,7 @@ const setPrompt = (value: string) => (ctx: Context) => {
 
 `scenarios/settings.ts` 把提示符改成第 3 种：
 
-<!-- tangle: scenarios/settings.ts -->
-```ts
+``` {.ts file=scenarios/settings.ts}
 import type { Disposer } from '../src/runtime.ts'
 
 export class Setting<T> {
@@ -74,8 +73,7 @@ export class Setting<T> {
 
 ## 测试
 
-<!-- tangle: test/05-independence.test.ts -->
-```ts
+``` {.ts file=test/05-independence.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

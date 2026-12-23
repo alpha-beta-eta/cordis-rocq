@@ -42,8 +42,7 @@ const after = { tools: tools.names(), state: second.state }
 
 ## 测试
 
-<!-- tangle: test/04-observe.test.ts -->
-```ts
+``` {.ts file=test/04-observe.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

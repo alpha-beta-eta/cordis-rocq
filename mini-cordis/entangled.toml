@@ -1,0 +1,8 @@
+version = "2.0"
+watch_list = ["articles/*.md"]
+ignore_list = ["build/**"]
+annotation = "naked"
+
+languages = [
+  { name = "TypeScript", identifiers = ["ts", "typescript"], comment = { open = "//" } },
+]

@@ -1,31 +1,31 @@
 # mini-cordis
 
-以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时；附录给出它与真实 Cordis / dsh 实现位置的对应表。
+以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时；附录给出完整运行时源码与真实 Cordis / dsh 实现位置的对应表。
 
-读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题、dsh 做了哪些不同选择，以及其他 harness 为什么采用别的设计边界；第 1 章先给出一个可直接运行的起步版本；第 2–13 章逐步把完整运行时写出来；附录对应真实实现。
+读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题、dsh 做了哪些不同选择，以及其他 harness 为什么采用别的设计边界；第 1 章先给出一个可直接运行的起步版本；第 2–13 章逐项解释完整运行时的机制；附录给出完整源码和真实实现对应。
 
 ## 结构
 
-- `articles/`：第 0–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；示例、测试与运行时片段直接写在对应章节里；
+- `articles/`：第 0–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；示例、测试和机制摘录直接写在对应章节里；
+- `articles/appendix-runtime.md`：完整 `src/runtime.ts` 的源码；
 - `articles/appendix-mapping.md`：真实 Cordis / dsh 实现位置到 mini-cordis 的对应表，每条对应都指向已经讲过的章节；
-- `tools/tangle.ts`：仓库内的轻量文学编程 tangle 工具；
-- `tools/tangle.test.ts`：tangle 工具自身的测试；
+- `entangled.toml`：Entangled 的 tangle 配置；
 - `src/mini.ts`：第 1 章可独立运行的起步版本；
 - `src/`、`scenarios/`、`test/`：由 `articles/*.md` 生成的产物。
 
 ## 运行方式
 
-需要 Node 22。`npm test` 会先 tangle 再运行所有测试：
+需要 Node 22 和 Entangled。`npm test` 会先用 Entangled 生成源码，再运行所有章节测试：
 
 ```sh
 cd mini-cordis
-nix shell nixpkgs#nodejs_22 -c npm test
+nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c npm test
 ```
 
 手动生成并只跑某一章：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts --root . articles/*.md && node --test test/02-order.test.ts'
+nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node --test test/02-order.test.ts'
 ```
 
 ## 章节目录
@@ -49,36 +49,25 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts --root . articles/*.m
 
 ## 文学编程
 
-`tools/tangle.ts` 用标准 Markdown 代码块和 HTML 注释指令，把文章里的代码块抽取成真实文件：
+文章用 [Entangled](https://entangled.github.io/) 做 noweb 风格的 tangle。代码块沿用 Pandoc 的 fenced code 属性：带 `file=` 的块写入目标文件，带 `#名字` 的块定义命名片段，普通代码块只用于文章说明。
 
 ````markdown
-<!-- tangle: versions/ch01/src/runtime.ts -->
-```ts
-export class Context { ... }
+``` {.ts file=src/example.ts}
+const answer = 42
 ```
 ````
 
-- `<!-- tangle: <目标路径> -->` 写在代码块前，把这个块写入目标文件；多个块指向同一目标时按出现顺序拼接。
-- `<!-- tangle-chunk: <名字> -->` 定义一个命名片段；在 tangle 块或片段里单独写 `<<名字>>` 会展开它，引用处的前导缩进会加到片段每一行上。片段可以嵌套，循环引用和缺失片段会报错。
-- `<!-- tangle-assemble: <目标路径> <<片段1>> <<片段2>> ... -->` 用一个不可见的 HTML 注释作为组装清单，按顺序取出各章定义的片段，拼成目标文件；清单中的片段名在每个输入文档集合里只需定义一次。
-- 目标路径使用相对路径，并限制在 `--root` 内。
+- `file=<路径>`：把代码块写入目标文件；同一目标名下的多个块按出现顺序拼接。
+- `#<名字>`：定义命名片段；在代码块中用单独一行的 `<<名字>>` 引用它，可以跨文件引用、拼接重复定义，并保留引用处的缩进。
+- 片段本身不会写出文件；只有带 `file=` 的块是输出文件的根。想让一个文件由多个片段组成，在根块里按需要的顺序列出 `<<片段>>` 即可。
 
-例如 `articles/01-effect.md` 开头的 `tangle-assemble` 清单把各章的运行时片段组装成 `src/runtime.ts`，各片段本身出现在讲解对应机制的小节里；示例和测试的完整源码直接放在所属章节。
-
-命令：
+`entangled.toml` 把 `articles/*.md` 设为输入，并为 Entangled 注册 TypeScript 语言；`annotation = "naked"` 让生成的源码不带来源注释。生成文件不手工维护，命令为：
 
 ```sh
-node tools/tangle.ts --root . articles/*.md          # 写出 src/、scenarios/、test/
-node tools/tangle.ts --check --root . articles/*.md  # CI 检查产物与 Markdown 源是否同步
+nix shell nixpkgs#entangled -c entangled tangle
 ```
 
-当前迁移状态：
-
-- 第 1 章给出可直接运行的 `src/mini.ts`，本章测试针对它；
-- `articles/01-effect.md` 开头的清单组装 `src/runtime.ts`；完整运行时的片段分布在后续章节，没有单独的完整源码附录；从第 2 章起的测试针对完整运行时；
-- 第 1、2、5 章的示例小节直接写出 `scenarios/` 源文件；每章的“测试”小节直接写出 `test/` 源文件；没有章末代码附录；
-- 正文里用于说明演进过程的短小示意块不参与 tangle；
-- 仅维护 `articles/*.md`。工具本身的检查在 `tools/tangle.test.ts`。
+`articles/appendix-runtime.md` 的代码块写出完整 `src/runtime.ts`；前文章节中的运行时块是说明用的摘录，不参与 tangle。第 1、2、5 章的示例小节写出 `scenarios/` 源文件，每章的“测试”小节写出 `test/` 源文件。`.entangled/` 与生成目录均已忽略。如果删除了生成目录，或 Entangled 报出 undead / 冲突，先删掉 `.entangled/` 再运行 tangle。
 
 ## 实现范围
 

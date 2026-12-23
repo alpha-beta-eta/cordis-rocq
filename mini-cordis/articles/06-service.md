@@ -55,7 +55,6 @@ tools.names() // [ 'run_tests' ]
 
 Fiber 除了自己的 effect 列表，还保存 `deps` 和一份 `committed` 视图。`Runtime` 维护 `services: Map<string, ServiceRecord>`，记录、通知和清理服务都由它处理：
 
-<!-- tangle-chunk: runtime/service-record -->
 ```ts
 interface ServiceRecord {
   key: string
@@ -65,7 +64,6 @@ interface ServiceRecord {
 }
 ```
 
-<!-- tangle-chunk: runtime/runtime-class -->
 ```ts
 export class Runtime {
   readonly services = new Map<string, ServiceRecord>()
@@ -135,7 +133,6 @@ export class Runtime {
 
 每次 `ctx.provide()` 都作为一个 effect 执行：
 
-<!-- tangle-chunk: fiber/provide -->
 ```ts
   provide(key: string, value: unknown): Disposer {
     return this.effect(() => {
@@ -167,8 +164,7 @@ export class Runtime {
 
 ## 测试
 
-<!-- tangle: test/06-service.test.ts -->
-```ts
+``` {.ts file=test/06-service.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

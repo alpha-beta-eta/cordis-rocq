@@ -24,8 +24,7 @@ mini-cordis 最终实现的核心机制各自对应一项保证：`ctx.effect` �
 
 ## 测试
 
-<!-- tangle: test/13-dsh.test.ts -->
-```ts
+``` {.ts file=test/13-dsh.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

@@ -36,8 +36,7 @@ observations.push({
 
 ## 测试
 
-<!-- tangle: test/09-convergence.test.ts -->
-```ts
+``` {.ts file=test/09-convergence.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
