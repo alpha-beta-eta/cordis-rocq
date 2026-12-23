@@ -117,6 +117,13 @@ async 迭代器、`Promise.all`、epoch 检查(DESIGN 差异 e、h)。所以在�
 - **interaction trees** [Xia 2020]:Rocq 中表示不纯程序的余归纳自由单子,可抽取执行;
   Li 等 [Li 2021] 用它写非确定的服务器模型,导出测试器检查 Apache、Nginx。我们的 `Prog`
   (`POp k a κ` 带续延)是一个有限的、签名固定的自由单子,与之近似。
+- **choice trees** [Chappe 2025]:ITrees 的非确定版本,树上有外部事件、内部步骤和延迟的分支三种节点,
+  并在其上建立强、弱互模拟与模拟的等式理论(带 up-to 技术),以及到 ITrees 的解释与精化。它的协作式多线程案例
+  (第 8 节)分三步:先把线程表示成确定的树,`Yield`、`Fork` 只是事件;再用一遍调度引入全部交错;最后解释状态。
+  这与我们"组件程序确定、非确定在调度层"的分法相同。`rt.js` 的耐心调度是其中一种调度,"它精化演算"可以用
+  CTrees 的精化与模拟陈述,现在由 `difftest` 对拍检验,证明属于 ROUTES 第 8 条(冻结)。若以后把不终止的插件程序
+  (常驻的事件循环)放进 `Prog`,它的余归纳等价理论是现成的工具;代价是依赖 ITrees 与 coq-coinduction,
+  核心不用公理这一点能否保持未核实。
 
 ## 2. 对照表
 
@@ -140,6 +147,7 @@ async 迭代器、`Promise.all`、epoch 检查(DESIGN 差异 e、h)。所以在�
 | TLA+ 精化映射 | DESIGN 差异 a:FAILED = `Inactive (Some ξ)`,DISPOSED = 条目不存在 | 精确(形状) | 映射已经写在 DESIGN 里,差的是把它写成 TLA+ |
 | 带公平性的活性 | `progress`、`termination`、`quiet_settled` | 近似 | Rocq 证的是只走生命周期步时终止、静止即稳定;TLA+ 可以在编排输入穿插时陈述"最终落定" |
 | 自由单子 / interaction trees | `Prog`(`POp k a κ`、`PProvide`、`PSpawn`) | 近似 | `Prog` 是归纳的,有限;事件签名固定 |
+| 表示与调度分开(choice trees 的协作式多线程) | `Prog` 确定;调度的非确定在 `step` 的标签选择;`rt.js` 的耐心调度 | 近似 | CTrees 的程序是余归纳的,调度器在 Rocq 里写出;我们的调度量化在定理里,`rt.js` 只由对拍检验 |
 | 抽取参考实现 + 一致性测试(JSRef) | 抽取 `step` 对照 Cordis(课题 T1) | 近似 | 方法同构 |
 | 调度控制(PULSE、fast-check 调度器、NodeRacer) | checker 没有;REPORT 的 C 类"预测的次序依赖在真实宿主上没有出现" | 近似 | checker 无法控制异步交错,只能观察 |
 
@@ -266,6 +274,7 @@ T2 依赖 T1;T4 用于回答 Cordis 改动建议的取舍;T6 后置。
 - [Arts 2006] Thomas Arts, John Hughes, Joakim Johansson, Ulf Wiger. Testing telecoms software with Quviq QuickCheck. ACM SIGPLAN Erlang Workshop, 2006, pp. 2–10.
 - [Bodin 2014] Martin Bodin, Arthur Charguéraud, Daniele Filaretti, Philippa Gardner, Sergio Maffeis, Daiva Naudžiūnienė, Alan Schmitt, Gareth Smith. A Trusted Mechanised JavaScript Specification. POPL 2014, pp. 87–100.
 - [Chajed 2019] Tej Chajed, Joseph Tassarotti, M. Frans Kaashoek, Nickolai Zeldovich. Verifying concurrent, crash-safe systems with Perennial. SOSP 2019.
+- [Chappe 2025] Nicolas Chappe, Paul He, Ludovic Henrio, Eleftherios Ioannidis, Yannick Zakowski, Steve Zdancewic. Choice Trees: Representing and Reasoning About Nondeterministic, Recursive, and Impure Programs in Rocq. Journal of Functional Programming 35, e21, 2025, doi:10.1017/S0956796825100105。(期刊扩展版;会议版 Choice Trees: Representing Nondeterministic, Recursive, and Impure Programs in Coq,POPL 2023,作者无 Ioannidis。)
 - [Cirstea 2024] Horatiu Cirstea, Markus A. Kuppe, Benjamin Loillier, Stephan Merz. Validating Traces of Distributed Programs Against TLA+ Specifications. SEFM 2024, LNCS(arXiv:2404.16075)。
 - [Claessen 2000] Koen Claessen, John Hughes. QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs. ICFP 2000, pp. 268–279.
 - [Claessen 2009] Koen Claessen, Michał Pałka, Nicholas Smallbone, John Hughes, Hans Svensson, Thomas Arts, Ulf Wiger. Finding Race Conditions in Erlang with QuickCheck and PULSE. ICFP 2009, pp. 149–160.(作者表以 DBLP 为准,有的来源少列 Svensson。)
