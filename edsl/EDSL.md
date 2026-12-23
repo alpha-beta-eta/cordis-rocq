@@ -236,7 +236,7 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 - ~~**交集生命周期**~~ 已支持(10.9):带作用域的反应 `(on ev (x) #:scope agent e …)` 即演算的 `I-React n i e`
   加上对 agent 条目键的依赖(EXTENSIONS.md 第 3 节,`Ext/Intersect.v`);`tools.restrict` 是 agent 作用域的端口。
   ~~把子插件挂进别人的上下文(dsh-ops 的 `agent.ctx.plugin`)还没有端口~~:有了 `(mount p)`(10.59);dsh-ops 的改写(10.27)
-  还没有改用它,仍把这一层留在载荷里,由回调的资源兜住。
+  不改用它(理由见 10.59),仍把这一层留在载荷里,由回调的资源兜住。
 - **编排者**(dshmarket):需要另一套语言与义务。义务已经定下(O1–O5,`Ext/Orchestrator.v`),编排者是输入源
   而不是父 fiber,仍不放进插件 EDSL。
 - **元层**(猴补丁、`internal/get`、`internal/dispatch`):排除。
@@ -3170,8 +3170,18 @@ agent 的上下文里"。
 agent 结束只撤它那份,插件结束全撤;停用再启用不重复;同样的成员写 spawn,工具落到全局的表上;不在作用域里与键作用域里
 mount 失败,什么也不登记。
 
-**限度。** dsh-ops 的改写还没有改用 mount:它的 attach 还由预设、会话事件与共享文件的租约决定(10.49 已把"哪个 agent 归哪个
-模式"搬进 `each`),把那一层搬出载荷是改写的事,不是语言缺的。私有依赖经 mount 到达时报的是通用的"不是每条路径上都有祖先"。
+**限度。** 私有依赖经 mount 到达时报的是通用的"不是每条路径上都有祖先"。
+
+**dsh-ops 的改写不改用 mount(2026-12-23 决定)。** 改写复用原插件(dsh-ops 0.5.5)按 agent 的那层代码,而那层代码自己在
+宿主给的 agent 对象上建子 fiber:`publication/native.js`、`publication/ptc.js`、`discovery/controller.js`、
+`integration/diagnostics.js`、`session-shells.js` 五处 `agent.ctx.plugin({ inject: ['tools'], apply(scoped) { entry.ctx = scoped } })`,
+之后经 `entry.ctx` 登记工具。agent 对象直接来自宿主,引擎看不到这次调用,没法把它转到程序 mount 的子插件上。要转,只能交给
+原插件包装过的 agent,让 `ctx.plugin` 通到程序;但原插件处处拿 agent 与宿主交来的 agent 比同一性(工具调用的 `exec.agent`、
+`when` 的 `activation.agent`、提示段的 `context.scope`、传给 `tools.executable` 的 agent,20 个文件里 74 处),每一处都得在
+包装与真实之间翻译,还要重跑真实宿主上的对照。即使做了也覆盖不全:原插件还直接用 `agent.ctx.effect`、
+`agent.ctx.on('agent/pre-step')`、`agent.ctx.tools.restrict`,不经子 fiber。而"哪些 agent 挂、何时挂"已经在程序里
+(10.49 的 `cover` 资源驱动原插件的 reconcile),剩下的只是子 fiber 由谁建。所以不做:mount 留给不复用原插件按 agent
+那层代码的改写(新写的插件,或把那层也改写掉的版本)。
 
 ### 10.60 客户端原语:节点、全局监听、DOM 监视器(2026-12-22)
 

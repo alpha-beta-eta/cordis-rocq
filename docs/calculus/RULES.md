@@ -3,6 +3,9 @@
 本文是 [DESIGN.md](DESIGN.md) 的 R0 产物:给出 v1 演算的语法、状态、派生概念和全部规则,
 以及要证明的性质。记号尽量贴近将来的 Rocq 定义。
 
+演算的文字描述以本文为准:博客笔记 `dsh0.rkt` 讲的是同一套内容,改动先落在这里与 `theories/`,笔记随后跟上。
+各条结论在 Rocq 中的名字与文件见 [THEOREMS.md](THEOREMS.md),由 `check-theorems.py` 对照 `theories/` 检查。
+
 ## 0. 参数
 
 | 参数 | 含义 |

@@ -6,9 +6,9 @@
 | # | 路线 | 当前取舍 | 状态 |
 |---|---|---|---|
 | 1 | 形式化 Cordis 论文 | 主线 | 核心完成，没有缺口；四轮审查的发现都已处理 |
-| 2 | 重构 Cordis 论文 | 进行中 | 笔记 dsh0–dsh5 覆盖核心、扩展、键卫生、错误处理、贡献与分层、相邻框架 |
+| 2 | 重构 Cordis 论文 | 进行中 | 笔记三篇：dsh0 核心，dsh1 扩展（含键卫生、错误处理、贡献与分层、两两组合），dsh2 相邻框架；没有待补的 |
 | 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；建议汇成 SUGGESTIONS.md，差异 c 的一部分已提为 cordis#358 |
-| 4 | 插件审计 | 进行中 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue；预印本与 checker 报告有中英稿 |
+| 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue；预印本与 checker 报告有中英稿 |
 | 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
 | 7 | Cordis 科普 | 进行中 | 第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
@@ -49,17 +49,19 @@
 
 **结果。** 笔记在博客仓库 alpha-beta-eta.github.io 的 `source/` 下：
 - `dsh0.rkt`：对核心的完整描述，核心本身的结果都进这里。正文是服务、程序、fiber、派生概念、规则、元理论；附录 A 单组件语义，B 服务的等价，C 逐条对照论文，D Rocq 定理对应表。已写入的除 R0–R7 与汇总定理外，还有无毛刺、`NoReuse`、生命期嵌套与归因链、无死锁、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流、`ProvCheck`、波及范围全部（L1–L5、F、C-loc、Live-loc、Rec-loc、M0–M3）、可替换性与迁移、事件投递、只在操作之后要求撤销独立、不静默失败与自动恢复，以及按第四轮审查改过的活性前提。
-- `dsh1.rkt`：扩展（可选依赖、编排者、交集生命期）与按扩展给插件重新分层，含监督者与升级、发出编排的 fiber、group 的对账、reluctant 反例、ESR、按电平的反应、持久表与原子升级、局部回卷（含终止）。
-- `dsh2.rkt`：键的卫生（keys/），含词法模拟、组合与撞名接手。
-- `dsh3.rkt`：错误处理（errors/）：失败按视图记录、合流包含失败、接纳队列、外部读取、资源释放失败、经键交出的句柄。
-- `dsh4.rkt`：贡献键、受限的操作库、分层（CONTRIB.md、OPLIB.md、LAYERS.md）。
-- `dsh5.rkt`：与相邻框架的对照（`TwoPhase`、`Reversible`、LPU 第 4 步、无毛刺的几档）。
+- `dsh1.rkt`：核心之外的扩展，原来的笔记 1–4 在 2026-12-23 合成这一页，分六章：
+  1. 扩展（可选依赖、编排者、交集生命期）与按扩展给插件重新分层，含监督者与升级、发出编排的 fiber、group 的对账、reluctant 反例、ESR、按电平的反应、持久表与原子升级、局部回卷（含终止）。
+  2. 键的卫生（keys/），含词法模拟与撞名接手。
+  3. 错误处理（errors/）：失败按视图记录、合流包含失败、接纳队列、外部读取、资源释放失败、经键交出的句柄。
+  4. 贡献键、受限的操作库、分层（CONTRIB.md、OPLIB.md、LAYERS.md）。
+  5. 扩展的组合：总表，键与其他扩展，可选依赖与交集生命期（`Ext/OptIntersect.v`，只有安全与保守性），外部读取与可选依赖、与交集生命期（`OptionalAsync.v`、`AsyncIntersect.v`）；三处组合各附与上游 Cordis（`8dece7f`）、dsh 的 Cordis（`9e7a095`）的差别。
+  6. Rocq 对应，按前四章分节。
+- `dsh2.rkt`：与相邻框架的对照（`TwoPhase`、`Reversible`、LPU 第 4 步、无毛刺的几档）。原来是 `dsh5.rkt`，2026-12-23 改名；`dsh3`–`dsh5` 这三个地址不再使用。
 - `dsh.rkt`：更早的一版，只有"可撤销效应"和"反应式余效应"两节。
-- 仓库里的 [RULES.md](calculus/RULES.md) 与 `dsh0.rkt` 讲的是同一套内容。`CatalogExtension` 是证明用的基础设施，`tla/` 的有界模型不进笔记。
+- 第四轮审查之后的加强（去掉程序有界、服务层合流不要完整提供、变体并入主文件后的定理名）已同步进当时的 dsh0–dsh5（博客 `943401e`，2026-12-22）；各篇附录表里的 Rocq 名都在仓库中找得到（2026-12-23 核对）。
+- 仓库里的 [RULES.md](calculus/RULES.md) 与 `dsh0.rkt` 讲的是同一套内容，以 RULES.md 为准（2026-12-23 定）：改动先落在 RULES.md 与 `theories/`，笔记随后跟上。定理对应表收进仓库，即 [THEOREMS.md](calculus/THEOREMS.md)，由 `check-theorems.py` 对照 `theories/` 检查；初版取自 `dsh0.rkt` 附录 D，63 行都通过；附录 D 已改为引用它（博客 `943401e`），"几点说明"与命名对照留在笔记里。`CatalogExtension` 是证明用的基础设施，`tla/` 的有界模型不进笔记。
 
-**还要做什么。**
-- 核对第四轮审查之后的加强（去掉程序有界、服务层合流不要完整提供、变体并入主文件后的定理名）是否在各篇笔记与附录 D 里都已同步。
-- 定 RULES.md 与 `dsh0.rkt` 谁为准，避免两边分别维护。
+**还要做什么。** 暂无。新的结果按上面的约定先进 RULES.md 或各扩展文档，再同步到对应的笔记。
 
 ## 3. 扩展或修改 Cordis 的设计
 
@@ -81,13 +83,15 @@
 
 **还要做什么。**
 - 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 5 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
-- 差异 c 的其余部分还没提：一般情形下在插入时就检查冲突（强制执行 `Component.provide` 元数据），依赖成环时永远 PENDING、不报错。可以等 #358 有回复再跟进，附上 `Queue.v` 的结论。
-- 把建议 e、m 反馈给 Cordis（p 上游与 dsh 的 Cordis 都已改）。上游 `8dece7f` 与 dsh `9e7a095` 的 e、m 都未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（上游 `fiber.ts:786-802`，dsh `fiber.ts:742`），核心也仍没有可选依赖。
+- 差异 c 的其余部分还没提（SUGGESTIONS.md 第 3 节的 c）：让组件声明提供集合，插入时就检查冲突；依赖成环时现在永远 PENDING、不报错。上游 #415 已删去 `Component.provide`，要先加回这项元数据，是接口改动，所以以讨论的形式提，等 #358 有回复再跟进。
+- 把建议 e、m 反馈给 Cordis（p 上游与 dsh 的 Cordis 都已改）。上游 `8dece7f` 与 dsh `9e7a095` 的 e、m 都未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（上游 `fiber.ts:786-802`，dsh `fiber.ts:742`），核心也仍没有可选依赖。可选依赖上游原有、`b4b5501` 有意删去，加回的请求 #97 被作者以四条理由关闭（SUGGESTIONS.md 第 3 节 m）；m 因此收窄为二选一的写法与读取未注入服务的警告，"有就额外做"改作文档约定（嵌套 `ctx.inject`）。
 - 暂不做的：分层所有者的增量推导（LAYERS.md 3.2）；把对账的终点 `G (kept ++ N)` 与 `G L` 联系起来（EXTENSIONS.md 2.6）。
 
 ## 4. 插件审计
 
 **目标。** 枚举调用序列，并给 Cordis 本体插桩，检查真实 dsh 插件。
+
+**当前取舍（2026-12-23）。** 插件审计改在单独的仓库里做：[cordis-check](https://github.com/alpha-beta-eta/cordis-check)（动态检查，在真实 Cordis 上跑插件）与 [cordis-check0](https://github.com/alpha-beta-eta/cordis-check0)（笔记与静态扫描器）。本仓库的 `checker/` 封存：保持现状、仍可运行（`edsl/check.sh` 用到 `checker/link/` 与 `checker/setup.sh`），不再加新功能或新结论。下面的结果是封存时的状态；"还要做什么"里与审计相关的各项随之移到那两个仓库。预印本（`preprint/`）与 checker 报告（`checker-report/`）留在本仓库，照常维护。
 
 **结果。**
 - 人工审计：[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 先按四档审了 26 个插件，再按前提的格重审了本地全部 65 个；[EMIT-AUDIT.md](audit/EMIT-AUDIT.md) 审了 dsh 的事件分发；[PRIMITIVES.md](../edsl/PRIMITIVES.md) 统计插件碰到的外部资源。
@@ -117,7 +121,7 @@
 - 按 2026-12-09 以后的形式化排的五项后续（EDSL.md 第 14 节）都已做：契约证书（第 15 节）、耐心调度（第 16 节）、持久数据与升级检查器（第 20 节）、`emit`（第 18 节）、波及范围的静态预测（第 19 节）。
 
 **还要做什么。**
-- 2026-12-22 补齐了语言本身缺的几项（10.56–10.60，OCaml 版的贡献字段检查见 10.19）。由此剩下的：dsh-ops 的改写还没改用 `mount`；wmcp 的门还没改用 `observe`（deny 集合要在载荷里算）；客户端原语有了，生成的模块还不能直接在浏览器里跑（rt.js 要拆出 Node 部分，客户端插件怎么拿宿主端口也没定）。
+- 2026-12-22 补齐了语言本身缺的几项（10.56–10.60，OCaml 版的贡献字段检查见 10.19）。由此剩下的：dsh-ops 的改写决定不改用 `mount`（原插件按 agent 的代码自己在宿主的 agent 上建子 fiber，还拿 agent 与宿主交来的比同一性，理由见 EDSL.md 10.59）；wmcp 的门还没改用 `observe`（deny 集合要在载荷里算）；客户端原语有了，生成的模块还不能直接在浏览器里跑（rt.js 要拆出 Node 部分，客户端插件怎么拿宿主端口也没定）。
 - Windows 真实宿主上的开关场景没有跑。
 - dsh-genui 的档位搬进持久数据以后，真实宿主上的场景没有重跑。
 - 键卫生下的 L4：rt.js 先开始提供者以后五张表上成立，没有证明（LOCALITY.md 第 3.2 节）。

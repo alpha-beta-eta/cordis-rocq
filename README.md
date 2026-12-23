@@ -27,7 +27,9 @@ hold the details.
 ### The calculus and its properties (`docs/`)
 
 - [DESIGN.md](docs/calculus/DESIGN.md): principles, differences from the paper and from Cordis (with proposals for
-  Cordis), roadmap. [RULES.md](docs/calculus/RULES.md): the calculus and its proved properties.
+  Cordis), roadmap. [RULES.md](docs/calculus/RULES.md): the calculus and its proved properties (authoritative over the blog note
+  `dsh0.rkt`); [THEOREMS.md](docs/calculus/THEOREMS.md): each result's Rocq names and files, checked by
+  `check-theorems.py`.
 - [PROPERTIES.md](docs/properties/PROPERTIES.md): big properties beyond safety, liveness, recovery and confluence:
   substitutability (`Subst*.v`), glitch freedom (`Glitch*.v`), event delivery (§3, `Events*.v`) and state kept
   across reloads (§4, `Ext/Reload.v`, `Migrate.v`).
@@ -56,6 +58,10 @@ hold the details.
   sequences, and reports the shortest sequences that break a tier of the summary theorem
   ([REPORT.md](checker/REPORT.md), details in [FINDINGS.md](checker/FINDINGS.md)); also a static scan
   (`scan.mjs`), a linearizability test (`linear.mjs`) and a start-up prediction (`predict.mjs`).
+  **Frozen since 2026-12-23:** plugin auditing continues in
+  [cordis-check](https://github.com/alpha-beta-eta/cordis-check) (the dynamic checker) and
+  [cordis-check0](https://github.com/alpha-beta-eta/cordis-check0) (notes and the static scanner). The code stays
+  runnable, since `edsl/check.sh` uses `checker/link/` and `checker/setup.sh`, but gets no new work.
 - [difftest/](difftest/README.md): differential testing of the calculus against Cordis; plugins from one
   specification run on the real Cordis (by default the copy vendored in dsh) and on `step` extracted from `Calculus.v`. About 270 000 scripts; the
   only divergences are differences c and e, each with a three-step witness.

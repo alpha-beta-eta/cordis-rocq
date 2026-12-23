@@ -10,7 +10,8 @@
       [n]'s accumulator (a client reference, which the guard [held] waits
       on) or because [m] is a child whose [USpawn] is there;
     - [waits_above]: [m] sits above [n] along [Above], so waiting climbs a
-      well-founded order. The client case is Principle 5 of the paper read
+      well-founded order. The client case is Principle 5 of Jacobs and Balzer's
+      higher-order locks (POPL 2023) read
       as an invariant: the one owner reference of a binding is its
       [UProv], and every client reference comes from a fiber above it
       ([client_above]);

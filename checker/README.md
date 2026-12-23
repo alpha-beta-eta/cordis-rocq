@@ -4,6 +4,8 @@
 找出违反性质的**最短调用序列** (见证)。与 [../docs/audit/PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md) 的人工审计互补：
 审计读源码给出判定，checker 给出能重放的反例。
 
+> **已封存（2026-12-23）。** 插件审计改在单独的仓库里做：动态检查在 [cordis-check](https://github.com/alpha-beta-eta/cordis-check)，笔记与静态扫描在 [cordis-check0](https://github.com/alpha-beta-eta/cordis-check0)。本目录保持现状、仍可运行（`edsl/check.sh` 用到 `link/` 与 `setup.sh`），不再加新功能或新结论；查出的新问题记到那两个仓库。
+
 它是具体执行加有界枚举，属于欠近似：报出的问题 (相对于宿主桩的语义) 一定真实存在，没报的不等于没有。
 
 ## 运行
