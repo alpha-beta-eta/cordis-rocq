@@ -45,12 +45,26 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
 
     const finish = () => {
       this.#run = null
-      const cleanup = this.#teardown()
       const after = () => {
         this.committed.clear()
         if (this.state !== 'disposed') this.state = 'waiting'
       }
-      if (isThenable(cleanup)) return cleanup.then(after)
+      let cleanup: void | Promise<void>
+      try {
+        cleanup = this.#teardown()
+      } catch (error) {
+        after()
+        throw error
+      }
+      if (isThenable(cleanup)) {
+        return cleanup.then(
+          () => after(),
+          (error) => {
+            after()
+            throw error
+          },
+        )
+      }
       after()
     }
 
@@ -74,7 +88,6 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
 
     const finish = () => {
       this.#run = null
-      const cleanup = this.#teardown()
       const after = () => {
         this.committed.clear()
         this.runtime.fibers.delete(this)
@@ -83,7 +96,22 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
           if (index >= 0) this.parent.children.splice(index, 1)
         }
       }
-      if (isThenable(cleanup)) return cleanup.then(after)
+      let cleanup: void | Promise<void>
+      try {
+        cleanup = this.#teardown()
+      } catch (error) {
+        after()
+        throw error
+      }
+      if (isThenable(cleanup)) {
+        return cleanup.then(
+          () => after(),
+          (error) => {
+            after()
+            throw error
+          },
+        )
+      }
       after()
     }
 

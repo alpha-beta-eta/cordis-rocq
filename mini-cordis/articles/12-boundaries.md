@@ -56,6 +56,10 @@ ctx.effect(() => {
 
 卸载插件后 `sent` 里仍然有 `'hello'`。这类操作叫 **emission**：HTTP 响应、写进数据库的记录、发给另一个进程的消息。延迟输出或业务补偿处理后续影响，已经发出的内容留在外部记录中。
 
+## 清理中的异常
+
+disposer 抛错时，同一次清理中剩下的 disposer 仍然要执行。`chainTasks()` 记录第一个错误，等所有任务跑完后再抛给调用方；`dispose()` 和 `deactivate()` 在抛出之前仍会完成自己状态和父子关系的清理。测试分别覆盖同步抛错和异步拒绝。
+
 这些条件构成 dynamic composition 的适用条件：遵守它们时，撤销和重新加载按预期工作；约定之外的副作用由作者处理。
 
 ## 测试
@@ -142,6 +146,38 @@ test('已经发出的消息是 emission，卸载不能撤回它', async () => {
 
   await ctx.dispose()
   assert.deepEqual(sent, ['hello'])
+})
+
+test('同步 disposer 抛错后，同一次清理中的其他 disposer 仍然执行', async () => {
+  const log: string[] = []
+  const ctx = install((ctx) => {
+    ctx.effect(() => () => log.push('first'))
+    ctx.effect(() => () => {
+      log.push('second')
+      throw new Error('cleanup failed')
+    })
+    ctx.effect(() => () => log.push('third'))
+  })
+
+  await assert.rejects(async () => ctx.dispose(), /cleanup failed/)
+  assert.deepEqual(log, ['third', 'second', 'first'])
+  assert.equal(ctx.disposed, true)
+})
+
+test('异步 disposer 拒绝后，同一次清理中的其他 disposer 仍然执行', async () => {
+  const log: string[] = []
+  const ctx = install((ctx) => {
+    ctx.effect(() => () => log.push('first'))
+    ctx.effect(() => async () => {
+      log.push('second')
+      throw new Error('async cleanup failed')
+    })
+    ctx.effect(() => () => log.push('third'))
+  })
+
+  await assert.rejects(async () => ctx.dispose(), /async cleanup failed/)
+  assert.deepEqual(log, ['third', 'second', 'first'])
+  assert.equal(ctx.disposed, true)
 })
 ```
 

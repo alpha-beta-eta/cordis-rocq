@@ -117,17 +117,36 @@ function isIterator(value: unknown): value is Iterator<Disposer, unknown, unknow
 
 function chainTasks(tasks: Array<() => void | Promise<void>>): void | Promise<void> {
   let index = 0
-  while (index < tasks.length) {
-    const result = tasks[index++]()
-    if (isThenable(result)) {
-      let task = Promise.resolve(result)
-      while (index < tasks.length) {
-        const next = tasks[index++]
-        task = task.then(() => next())
-      }
-      return task
+  let failed = false
+  let firstError: unknown
+
+  const record = (error: unknown) => {
+    if (!failed) {
+      failed = true
+      firstError = error
     }
   }
+
+  const run = (): void | Promise<void> => {
+    while (index < tasks.length) {
+      let result: void | Promise<void>
+      try {
+        result = tasks[index++]()
+      } catch (error) {
+        record(error)
+        continue
+      }
+      if (isThenable(result)) {
+        return Promise.resolve(result).then(run, (error) => {
+          record(error)
+          return run()
+        })
+      }
+    }
+    if (failed) throw firstError
+  }
+
+  return run()
 }
 
 interface EffectRecord {
@@ -137,7 +156,7 @@ interface EffectRecord {
 }
 ```
 
-`splice(0)` 取出所有记录，`.reverse()` 把它们倒过来。`chainTasks` 按数组顺序执行：同步 disposer 当场执行，遇到返回 Promise 的就等它完成再执行下一个。这样 `subscribe` 先被撤销，`start` 后关闭。
+`splice(0)` 取出所有记录，`.reverse()` 把它们倒过来。`chainTasks` 按数组顺序执行：同步 disposer 当场执行，遇到返回 Promise 的就等它完成再执行下一个。某个 disposer 抛错时，它先记下第一个错误，继续执行剩下的 disposer，最后再把错误抛出去。这样 `subscribe` 先被撤销，`start` 后关闭；一次清理失败也不会把其他清理跳过去。
 
 `deactivate()` 和 `dispose()` 都通过 `#teardown()` 清理，因此依赖变化时的停用和最终卸载使用同一套顺序。
 

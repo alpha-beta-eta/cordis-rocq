@@ -99,8 +99,12 @@ slowCtx.state // 'active'
         if (this.state !== 'disposed') this.state = 'waiting'
         return
       }
-      const cleanup = this.#teardown()
-      if (isThenable(cleanup)) await cleanup
+      try {
+        const cleanup = this.#teardown()
+        if (isThenable(cleanup)) await cleanup
+      } catch (cleanupError) {
+        this.runtime.errors.push(cleanupError)
+      }
       this.state = 'failed'
       this.recordError(error)
     }

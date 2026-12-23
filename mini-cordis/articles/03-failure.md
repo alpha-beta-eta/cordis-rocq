@@ -22,13 +22,27 @@ install((ctx) => {
 ``` {.ts #fiber/fail-sync}
   #failSync(error: unknown): void | Promise<void> {
     this.#stale = true
-    const cleanup = this.#teardown()
     const finish = () => {
       this.state = 'failed'
       this.recordError(error)
       throw error
     }
-    if (isThenable(cleanup)) return cleanup.then(finish, finish)
+    let cleanup: void | Promise<void>
+    try {
+      cleanup = this.#teardown()
+    } catch (cleanupError) {
+      this.runtime.errors.push(cleanupError)
+      return finish()
+    }
+    if (isThenable(cleanup)) {
+      return cleanup.then(
+        () => finish(),
+        (cleanupError) => {
+          this.runtime.errors.push(cleanupError)
+          return finish()
+        },
+      )
+    }
     return finish()
   }
 
@@ -38,7 +52,7 @@ install((ctx) => {
   }
 ```
 
-`#teardown()` 就是上一篇清理 fiber 的函数：按逆序执行已经登记的 effect。清理完以后 fiber 标成 `failed`，错误照原样抛出。调用方仍然能看到 `missing config`，只是环境里不再有半截状态。
+`#teardown()` 就是上一篇清理 fiber 的函数：按逆序执行已经登记的 effect。清理完以后 fiber 标成 `failed`，错误照原样抛出。调用方仍然能看到 `missing config`，只是环境里不再有半截状态。如果清理中的 disposer 也抛错，错误会记进 `runtime.errors`，但不会覆盖最初导致失败的那个错误。
 
 ## effect 内部的半截状态
 
@@ -104,13 +118,17 @@ runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存
           disposers.push(step.value)
         }
       } catch (error) {
-        const cleanup = chainTasks(
-          disposers
-            .slice()
-            .reverse()
-            .map((disposer) => () => disposer()),
-        )
-        if (isThenable(cleanup)) this.runtime.track(cleanup)
+        try {
+          const cleanup = chainTasks(
+            disposers
+              .slice()
+              .reverse()
+              .map((disposer) => () => disposer()),
+          )
+          if (isThenable(cleanup)) this.runtime.track(cleanup)
+        } catch (cleanupError) {
+          this.runtime.errors.push(cleanupError)
+        }
         throw error
       }
       record.dispose = () =>

@@ -71,6 +71,7 @@ nix shell nixpkgs#entangled -c entangled tangle
 ## 实现范围
 
 - `ctx.effect()` 支持同步函数与同步 generator；
+- disposer 抛错后继续执行剩余清理，最后把第一个错误抛给调用方；
 - 插件通过字符串数组 `inject` 声明依赖，通过 `ctx.get(key)` 访问 service；
 - 子 fiber 先于父 fiber 的 effects 清理；
 - 提供冲突在执行 `ctx.provide()` 时检查；
