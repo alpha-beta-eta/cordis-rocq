@@ -68,7 +68,8 @@
 ### 3.4 运行时
 
 - **rt.js。** `Manager` 多一张表 `data`：根的实例名 → 数据。根插入时取表里的值（没有就取默认值，即冷启动），按 `#:data` 校验。`I.data()` 交出冻结的当前值；`I.updateData(patch)` 找到根，校验、比较、记下、`restart`。`Manager.upgrade(id, plugin)` 换版本：迁移数据（第 4.3 节）、校验，通过则处置旧根、插入新根，否则不动，报告退回。
-- **适配层。** 数据放在 Cordis 的配置里：条目根 fiber 的 `config.edslData`。读从 `config` 取；写调条目根 fiber 的 `fiber.update({ ...config, edslData })`，这正是 Cordis 默认的写即重启：适配层所在的 dsh 的 Cordis 里，`fiber.update` 走 `internal/update` 的 waterfall，默认尾巴是 `restart`（上游的默认尾巴是 `_bump`，PROPERTIES.md 4.2 节）。`fiber.update` 还发出 `internal/commit`，dsh 的 loader 据此把配置写回磁盘，所以数据跨进程保留，不需要另建存储。校验在调用 `update` 之前做，通不过就不调。
+- **适配层。** 数据放在 Cordis 的配置里：条目根 fiber 的 `config.edslData`。读从 `config` 取；写调条目根 fiber 的 `fiber.update({ ...config, edslData })`，这正是 Cordis 默认的写即重启：适配层所在的 dsh 的 Cordis 里，`fiber.update` 走 `internal/update` 的 waterfall，默认尾巴是 `restart`（上游的默认尾巴是 `_bump`，PROPERTIES.md 4.2 节）。`fiber.update` 还发出 `internal/commit`，loader 据此改条目的选项。校验在调用 `update` 之前做，通不过就不调。
+  落盘另有两处要宿主配合（2026-12-23 在真实的 dsh 上查出，edsl/EDSL.md 20.6）：loader 按插件的 `Config` 简化后写回选项，Schemastery 会丢掉没声明的 `edslData`，所以带数据的插件导出的 `Config` 经适配层的 `keepData` 包一层；dsh 的 loader 不把 bundle 层插入的条目写回磁盘，所以适配层留了 `useDataWriter`，`runtime/dsh.js` 用它经宿主的 `configEditor.edit` 写进 profile 的补丁层（settings 写配置也是这条路），没有 `configEditor` 时退回 `fiber.update`。
 - **对拍。** 写入在演算里是输入，不是程序的步；rt.js 记下它，对拍时补一条输入。
 
 ## 4. 升级检查器

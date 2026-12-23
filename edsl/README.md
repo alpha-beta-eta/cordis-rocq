@@ -16,7 +16,7 @@
 | `hosts/lab.json`、`runtime/lab.js` | 测试用的宿主 lab:层目标 `knob`(值层)、`greet`(包装层)、`mix`(组合层)、`dial`(值层,外部写入成为 base)与对象目标 `obj`,落在一个普通对象上 |
 | `runtime/dsh.js` | dsh 服务端口:`tools`、`webServer`、`events` 上的 put 落到宿主的登记 API,只读端口交出服务本身(见 edsl/EDSL.md 10.6) |
 | `dsh/whale/` | dsh-whale-widget 0.4.2 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`,装的是生成的 `out/racket/dsh.js`(见 edsl/EDSL.md 10.7);在真实宿主上运行:`checker/real/run.sh edsl-whale scenarios/edsl-whale.json link:<本目录的绝对路径>` |
-| `dsh/wmcp/` | dsh-windows-mcp 0.2.11 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`(见 edsl/EDSL.md 10.10);在真实宿主上运行:`checker/real/run.sh edsl-wmcp scenarios/edsl-wmcp.json link:<本目录的绝对路径>` |
+| `dsh/wmcp/` | dsh-windows-mcp 0.2.11 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`(见 edsl/EDSL.md 10.10);每个 agent 的门是资源也是外部读取的来源,原插件在 agent 的替身上算 deny 集合,程序经 `observe` 读到后自己 `put restrict`(10.61);在真实宿主上运行:`checker/real/run.sh edsl-wmcp scenarios/edsl-wmcp.json link:<本目录的绝对路径>` |
 | `dsh/gate/` | 交集生命期的示例:每个 agent 都看不到演示插件的工具(程序在 `racket/dsh.rkt`,见 edsl/EDSL.md 10.9);在真实宿主上运行:`checker/real/run.sh edsl-gate scenarios/edsl-gate.json link:<demo 的绝对路径> link:<本目录的绝对路径>` |
 | `dsh/dns6/`、`dsh/dns4-ow/`、`dsh/dns6-ow/` | 改 dns 解析序的小插件(程序在 `racket/dsh.rkt`):`dns6` 用层目标 `dnsOrder`,两个 `-ow` 是覆盖式写法(`dsh/overwrite-dns.cjs`),只用来在真实宿主上对照(docs/extensions/LAYERS.md stage L4,`checker/real/run-l4.sh`) |
 | `dsh/pet/` | dsh-pet 0.4.9 宿主半侧的 EDSL 改写:业务逻辑是原插件随包发布的 TypeScript 源码(`engine.cjs` 按 `src/host/index.ts` 装配),生命周期写在 `racket/dsh.rkt`(见 edsl/EDSL.md 10.21);在真实宿主上与原插件对照:`checker/real/run-pet.sh` |
@@ -62,7 +62,7 @@
 | `test/scope.mjs` | 同上,经适配层在真实 Cordis 上(agent 是桩),含前端生成的 gate |
 | `test/each.mjs` | `each` 经适配层在真实 Cordis 上:键作用域与 `test/each.js` 同样的检查且每步终态与 rt.js 相同;宿主作用域(dsh 的 agent,桩)先建的 agent 也有成员、两个方向的撤销、停用再启用、`agents` 晚到;前端生成的 `edsl-dsh-each`;实例条目:宿主作用域的 `{ preset }` 按谓词挂、会话换预设即按新条目重挂、`composedPreset` 优先、`on #:scope` 的子 fiber 也能读、前端生成的 `edsl-dsh-each-preset` |
 | `test/config.mjs` | `reconfigure` 经适配层在真实 Cordis 上:与 `test/config.js` 同样的程序,只重载回答变了的组件、别的贡献对象不换、FAILED 的开关按新世界重来、只问给出的组件,终态与 rt.js 相同 |
-| `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致 |
+| `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致,deny 集合变了经 `observe` 换成新的限制 |
 | `test/pet.mjs` | pet 改写在真实 Cordis 上(宿主服务是桩):登记与源码相同、卸载无残留(含语音实现与计时器)、再装、撞名回滚、外部读取决定 Helper、可选依赖 |
 | `test/context.mjs` | dsh-context 改写在真实 Cordis 上(宿主服务是桩):登记与原插件相同、原插件读的服务都已声明、归因不运行、卸载无残留、再装、撞名只坏那一条路由、可选依赖出现时重载 |
 | `test/ops-win.mjs` | dsh-ops 改写的 Windows 图(`out/racket/dsh.win32.js`,原插件换成 `test/fixtures/ops-shape` 的 Windows 形状):46 个部件、嵌套回调都在运行、读到的服务都已声明、服务换实例只重载依赖它的嵌套部件、嵌套部件先于外层清理、关掉 `global.bash` 只撤 Bash 一组再开回来、卸载无残留 |

@@ -232,7 +232,13 @@ const edsl_wmcp = {
     yield I.put("events", {"event": "tools/change", "handler": I.lazy("dsh/wmcp/payload.cjs", ["listener", x3, "tools/change"])});
     yield I.on("agent/created", function* (x4) {
       const x5 = yield I.resource(payload("dsh/wmcp/agent.cjs"), [x3, x4["agent"]]);
-      return;
+      const x6 = yield I.observe({"kind": "source", "of": x5});
+      if (x6["any"]) {
+        yield I.put("restrict", {"deny": x6["deny"]});
+        return;
+      } else {
+        return;
+      }
     }, {"name": "agent", "of": (x4) => x4["agent"], "ports": ["restrict"]});
     yield I.spawn(edsl_wmcp_tools);
     yield I.spawn(edsl_wmcp_web);

@@ -77,13 +77,61 @@ const I = {
 // 再构造即抛错。因为句柄只能在 resource 之后用到,用到它的 put 必然更晚入栈、更早撤销,
 // 所以闭包作废总在资源释放之前:这就是载荷闭包随插件卸载而关闭的调用期作用域(EDSL.md 5.2)。
 const handles = new WeakMap();
+let handleSeq = 0;
 // mod:获取它的模块;原语给出的资源(pub、调用期作用域)是运行时自己的对象,资源模块给出的是逃生口自己的(见 hardenOwned)
 function handle(value, mod = null) {
   const h = Object.freeze(Object.create(null));
-  handles.set(h, { value, live: true, prim: mod !== null && Object.values(prims).includes(mod) });
+  handles.set(h, { value, mod, id: handleSeq++, live: true, prim: mod !== null && Object.values(prims).includes(mod) });
   return h;
 }
-function release(h) { const e = handles.get(h); if (e) e.live = false; }
+function release(h) {
+  const e = handles.get(h);
+  if (!e) return;
+  e.live = false;
+  sources.delete(`<source#${e.id}>`);
+  // 作为来源时的订阅随资源释放取消 (记住的回答比资源活得久, 见 withSources)
+  for (const u of [...(e.unsubs ?? [])]) { try { u(); } catch (_) { /* 只是多一次通知 */ } }
+  e.unsubs = null;
+}
+
+// 资源作来源(edsl/EDSL.md 10.61):外部读取 { kind: "source", of: 句柄, key? } 由句柄背后的资源模块作答,模块给出
+// read(资源, key) -> 数据,可选 watch(资源, key, notify) -> 取消订阅。资源模块的状态对演算是外部世界的一部分(与宿主的
+// 工具表同类),所以回答照旧按(组件, 请求)记住,observe 照旧在通知后 reconfigure。请求里的句柄换成 "<source#号>" 再进
+// 规范序列化:句柄没有内容,号由运行时按获取的次序发,只区分是哪一次获取。资源释放即不再作答(拒绝)。
+const sources = new Map(); // "<source#号>" -> handles 的条目
+function sourceReq(req) {
+  if (req === null || typeof req !== "object" || req.kind !== "source") return req;
+  for (const k of Object.keys(req)) if (!["kind", "of", "key"].includes(k)) throw new Error(`source: unknown field ${k}`);
+  const e = req.of !== null && typeof req.of === "object" ? handles.get(req.of) : undefined;
+  if (!e) throw new Error("source: of is not a resource handle");
+  if (!e.live) throw new Error("source: resource already released");
+  if (e.prim || typeof e.mod?.read !== "function") throw new Error("source: the resource module has no read");
+  const ref = `<source#${e.id}>`;
+  sources.set(ref, e);
+  return req.key === undefined ? { kind: "source", of: ref } : { kind: "source", of: ref, key: req.key };
+}
+// 来源已释放(那次获取已撤销):记住的这个回答属于死掉的获取,reconfigure 不再重问它
+const staleSource = (req) => req?.kind === "source" && !sources.has(req.of);
+// 包一层世界:来源请求由资源模块作答,其余交给 world(可以为 null)
+function withSources(world) {
+  const w = (name, req, ctx) => {
+    if (req?.kind !== "source") return world ? world(name, req, ctx) : undefined;
+    const e = sources.get(req.of);
+    if (!e || !e.live) throw new Error("source: resource already released");
+    const v = e.mod.read(e.value, req.key ?? null);
+    return v === undefined ? null : v;
+  };
+  w.watch = (name, req, notify, ctx) => {
+    if (req?.kind !== "source") return typeof world?.watch === "function" ? world.watch(name, req, notify, ctx) : undefined;
+    const e = sources.get(req.of);
+    if (!e || !e.live || typeof e.mod.watch !== "function") return undefined;
+    const u = e.mod.watch(e.value, req.key ?? null, notify);
+    if (typeof u !== "function") return undefined;
+    (e.unsubs ??= new Set()).add(u);
+    return () => { e.unsubs?.delete(u); u(); };
+  };
+  return w;
+}
 function unwrap(a) {
   const e = a !== null && typeof a === "object" ? handles.get(a) : undefined;
   if (!e) return a;
@@ -1044,7 +1092,7 @@ class Manager {
   // 开始与转为 Active 时上游都是当前的(GlitchFresh 的 fresh_begin_patient、fresh_done_patient);"eager" 是原来的
   // 调度,哪个 fiber 能走就走,与 Cordis 一样既不耐心也不按秩,只留作对照。
   constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true, providersFirst = true } = {}) {
-    this.world = world;
+    this.world = world; // 经 set world 包上来源(withSources)
     this.providersFirst = providersFirst; // 耐心调度下先开始提供者 (settle,edsl/EDSL.md 第 19 节);关掉只为对照
     // 离开 Active 时作废在途事件(docs/properties/PROPERTIES.md 第 8 节 E6 末,EDSL.md 第 18 节):还没开始的反应子 fiber 立即处置
     // (O-Dispose),不等卸载走到退役它(依赖者还装着时守卫 held 让卸载什么都撤不了)。处置了又不在装着的 fiber
@@ -1514,6 +1562,8 @@ class Manager {
   // 外部世界(errors/Async.v):world c : E -> option R 是确定的输入,一次运行里同一个请求同一个回答。运行时按
   // (组件, 请求的规范序列化)记住回答,拒绝也记住,所以这一点按构造成立;重新读世界是编排者替换组件的事:
   // forgetWorld(组件名) 之后 restart。回答经结构化克隆后深冻结,程序只能交给对象语言的组合子(如 if 的条件)。
+  get world() { return this._world; }
+  set world(w) { this._world = withSources(w); this._rawWorld = w; }
   ask(name, req, watch = false) {
     const key = `${name}\u0000${canon(req)}`;
     if (this.answers.has(key)) { const a = this.answers.get(key); if (watch) this._watch(name, a); return a; }
@@ -1525,7 +1575,7 @@ class Manager {
       a.settled = true;
     };
     const refuse = (e) => { a.why = String(e?.message ?? e); a.settled = true; };
-    if (!this.world) { refuse("no world"); return a; }
+    if (!this._rawWorld && req?.kind !== "source") { refuse("no world"); return a; }
     if (watch) this._watch(name, a);
     let r;
     try { r = this.world(name, req); } catch (e) { refuse(e); return a; }
@@ -1564,7 +1614,7 @@ class Manager {
     const changed = new Set();
     for (const [k, a] of this.answers) {
       const name = k.slice(0, k.indexOf("\u0000"));
-      if ((names && !names.includes(name)) || !a.settled || changed.has(name)) continue;
+      if ((names && !names.includes(name)) || !a.settled || changed.has(name) || staleSource(a.req)) continue;
       let r;
       try { r = this.world ? this.world(name, a.req) : undefined; } catch (e) { r = undefined; }
       const was = a.ok ? canon(a.value) : null;
@@ -1723,7 +1773,7 @@ class Manager {
       }
       case "ext": {
         let req;
-        try { req = structuredClone(ins.req); } catch (e) { return this._fail(f, `ext: request is not data (${e.message})`, "program"); }
+        try { req = structuredClone(sourceReq(ins.req)); } catch (e) { return this._fail(f, `ext: request is not data (${e.message})`, "program"); }
         const a = this.ask(f.plugin.name, req, ins.watch === true);
         if (!a.settled) { f.pending = { ext: a }; return "ext (pending)"; }
         return this._answer(f, a);
@@ -1870,6 +1920,6 @@ class Manager {
   }
 }
 
-module.exports = { I, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash,
+module.exports = { I, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
   dataFields, dataValid, dataDefaults, dataMigrate, dataRecover,
   checkContribution, resolveContrib, chainContrib, canon };

@@ -222,7 +222,8 @@
   (put webServer (record [path "/dsh-windows-mcp/settings"] [handler (js "dsh/wmcp/payload.cjs" "route" h "/dsh-windows-mcp/settings")])))
 
 ;; 外层: 原插件的 apply (root 资源), 把句柄提供给子 fiber; 原插件 root 上的两个监听器 (pre-step 是 waterfall,
-;; 交回 next() 的结果); 每个 agent 一个门 (带作用域的反应里的 agent 资源: agent 结束或本插件卸载即撤掉限制).
+;; 交回 next() 的结果); 每个 agent 一个门 (带作用域的反应): 门是资源, 原插件在 agent 的替身上算出 deny 集合;
+;; 程序经 observe 读这个来源 (edsl/EDSL.md 10.61), 自己 put 限制, 集合变了只重载这个 agent 所在的反应.
 (define-plugin edsl-wmcp
   #:host dsh
   #:inject (events)
@@ -236,7 +237,10 @@
   (put events (record [event "agent/pre-step"] [handler (js "dsh/wmcp/payload.cjs" "listener" e "agent/pre-step")]))
   (put events (record [event "tools/change"] [handler (js "dsh/wmcp/payload.cjs" "listener" e "tools/change")]))
   (on "agent/created" (ev) #:scope agent (field ev agent)
-    (resource "dsh/wmcp/agent.cjs" e (field ev agent)))
+    (g <- resource "dsh/wmcp/agent.cjs" e (field ev agent))
+    (d <- observe (record [kind "source"] [of g]))
+    (when (field d any)
+      (put restrict (record [deny (field d deny)]))))
   (spawn edsl-wmcp-tools)
   (spawn edsl-wmcp-web))
 

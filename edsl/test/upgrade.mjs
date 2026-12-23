@@ -98,9 +98,10 @@ check('真实的升级: dsh 7547a17 → 1f829a6 (dsh-ops 按模式开关拆开, 
   assert.strictEqual(verdict(r, 'edsl-ops-minimal').why, '头部变了: local')
   assert.ok(r.link.ok)
   // genui 的档位搬进持久数据 (EDSL.md 20.6): 三行要重启, 外层的数据声明是新的 (全取默认值, 没选过即照旧读配置);
-  // 新增的两行是 mount 的示例 (EDSL.md 10.59)
+  // wmcp 的门改用 observe (EDSL.md 10.61): 外层 edsl-wmcp 一行要重启 (反应体变了); 新增的两行是 mount 的示例 (EDSL.md 10.59)
   const g = judge(read('fixtures/upgrade/dsh-1f829a6.ast'), read('../out/racket/dsh.ast'), read('../out/racket/dsh.analysis'))
-  assert.deepStrictEqual(g.count, { 不变: 115, 要重启: 3, 新增: 2 })
+  assert.deepStrictEqual(g.count, { 不变: 114, 要重启: 4, 新增: 2 })
+  assert.deepStrictEqual(g.verdicts.filter((v) => v.verdict === '要重启').map((v) => v.name).sort(), ['edsl-genui', 'edsl-genui-api', 'edsl-genui-prompt', 'edsl-wmcp'])
   assert.deepStrictEqual(g.verdicts.filter((v) => v.verdict === '新增').map((v) => v.name).sort(), ['edsl-dsh-agent-tool', 'edsl-dsh-mount'])
   assert.strictEqual(verdict(g, 'edsl-genui').why, '头部变了: data')
   assert.deepStrictEqual(verdict(g, 'edsl-genui').migration, { carried: [], defaulted: ['chosen', 'mode', 'show'], lost: [], dropped: [] })

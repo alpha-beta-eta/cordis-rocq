@@ -2937,7 +2937,13 @@ Racket 版用模板写(`if-on`、`when-on`、`when-dynamic`、`if-shell`、`nati
 监听器的差别与 10.27、10.49 相同:原插件的 `dsh-ops/modes` 与 `internal/dispatch` 在改写里是引擎的总线与
 `tools/change`,改写的外部读取多一个 `loader/volatile-update`。
 
-**还没做的。** Windows 的真实宿主没有跑这个场景,只有桩宿主上的 `test/ops-win.mjs`。重载的粒度是一节配置,不是
+**Windows 的真实宿主(2026-12-23,`run.ps1`,同一场景)。** 结果与 Linux 一致:15 步里 75 次工具清单(每步五个 agent)两边
+逐项相同;改写的根 fiber 一次没重挂(版本号一直是 `0:41`),原插件每改一次开关都整项重挂;诊断(未声明、越界、未认领)一直为空。
+提示段的集合每步相同,只差原插件给重名段发的序号后缀(如 `discovery-tools:2` 对 `:5`、`mode-ptc` 对 `mode-ptc:3`):后缀由原插件
+模块里的计数器发,改写每重新获取一次 consumer 就加一,旧段已撤,数目不变。条目配置两边写法不同(原插件的 Config 不是
+Schemastery,loader 存整份;改写的 Config 是 Schemastery,只存改过的项),同 Linux。
+
+**还没做的。**重载的粒度是一节配置,不是
 一个开关:改了 `global` 的任何一项,五个 consumer 都重新获取,哪怕它的结构不变(比如 `ptc.dynamicTools` 只改工具)。
 `other.pwsh7Link` 只影响有效模式的计算,标了 volatile,但没有单独测。
 
@@ -3120,7 +3126,7 @@ reconfigure:世界常在宿主的登记调用里同步通知,那时再读宿主�
 示例 `lister` 用 `prefix` 把自己排除在外。运行时与分析器都不查这一点:回答由宿主的世界算,语言看不到它与端口的关系。要查,
 得在宿主表里声明"这种请求反映哪个端口",分析器再对 observe 了它又 put 到那个端口的插件报注意,没有做。
 wmcp 的门也还没有改写成 observe:deny 集合由授权与展开(原插件模块顶层的状态)和工具表一起算,算法在载荷里,
-程序拿到的工具名列表没法在对象语言里变成 deny 集合。observe 给出的是"读到的外部状态一变就重载"这一半;
+程序拿到的工具名列表没法在对象语言里变成 deny 集合。(已做,10.61:资源模块当来源,集合在载荷里算,限制由程序 put。)observe 给出的是"读到的外部状态一变就重载"这一半;
 另一半(在程序里由外部状态算出贡献)仍受"对象语言只有组合子"的限制。
 
 **前端。** Racket 的 `(x <- observe e)`,OCaml 签名里的 `observe`;AST 的头是 `observe`(其余同 `ext`),JS 是
@@ -3215,6 +3221,58 @@ rt.js 的 `prims` 指向它们,所以 Manager 与适配层不用改。前端:Rac
 `child_process`,不能直接打包进浏览器;要在真实页面上跑,得把 Manager 与适配层里与 Node 无关的部分拆出来,再定客户端插件
 怎么拿到宿主的端口(dsh 客户端的 `commandUi`、`sidebarRight` 之类)。lint 的客户端角色也没有做(lint 是别人的路线)。
 `customElements.define` 没有逆(PRIMITIVES.md),不做成原语。
+
+### 10.61 资源作来源;wmcp 的门改用 observe(2026-12-23)
+
+10.58 留下的:wmcp 的门没法改写成 `observe`。deny 集合由原插件模块顶层的状态(各会话的授权、展开过的工具)与工具表一起算,
+算法在载荷里,对象语言只有组合子,拿到工具名列表也变不成 deny 集合。改写原先把整个门包成资源:获取时在宿主 agent 上调用原插件
+的 `agent/created` 监听器,由原插件自己 `restrict`,之后的重算(`tools/change`、`agent/pre-step`、开关、展开工具)也都是原插件
+直接改宿主 agent 的工具表。限制是载荷的效应,撤销靠原插件的 `agent/disposed` 写对(5.2 的载荷义务)。
+
+**做法:让资源模块当外部读取的来源。** 计算留在载荷,效应搬回程序:
+
+```
+(on "agent/created" (ev) #:scope agent (field ev agent)
+  (g <- resource "dsh/wmcp/agent.cjs" e (field ev agent))
+  (d <- observe (record [kind "source"] [of g]))
+  (when (field d any)
+    (put restrict (record [deny (field d deny)]))))
+```
+
+- **语义。** 请求 `{ kind: "source", of: 句柄, key? }` 由句柄背后的资源模块作答:模块除了 `acquire`、`release`,再给
+  `read(资源, key)`(交回数据)与可选的 `watch(资源, key, notify)`(交回取消订阅)。资源模块的状态对演算是外部世界的一部分,
+  与宿主的工具表同类,所以这仍是 10.20 的外部读取:回答按(组件,请求)记住,`observe` 在通知后 reconfigure,回答变了才重载
+  (`Reconfigure.v`)。句柄没有内容,请求里的句柄换成运行时按获取次序发的号(`<source#号>`)再进规范序列化,两次获取是两个
+  来源。资源释放即不再作答,作为来源时的订阅随之取消;reconfigure 不再重问已释放的来源(那次获取已经撤销)。不是资源句柄、
+  原语、没有 `read` 的模块都是程序错误。
+- **wmcp。** 门资源给原插件一个 agent 的**替身**:同一个宿主 agent 始终是同一个替身(原插件的 `WeakMap`、`Set` 照旧可用),
+  替身的工具表把 `restrict` 记下来而不落到宿主。原插件只经三处拿到 agent,都换成替身:root 上监听器的载荷、工具与调度守卫的
+  `exec.agent`、`agents` 服务的 `list()`(10.59 说 dsh-ops 有 74 处,这里只有这三处,所以能做)。`read` 交回
+  `{ any, deny }`(deny 排好序),`watch` 在原插件改了记下的集合时通知(原插件撤旧、登新在同一次调用里,通知并到微任务末尾)。
+  程序 `put restrict`,撤销由运行时给出;原插件碰不到宿主 agent 的工具表。冻结的对象上 Proxy 不能改写属性,替身退成以原对象
+  为原型的对象。
+- **重载的粒度。** reconfigure 按组件,反应子 fiber 的组件是 `edsl-wmcp/on:agent/created`,所有 agent 的门同属一个组件:一个
+  agent 的集合变了,所有 agent 的门重新获取(原插件的 `agent/disposed` 再 `agent/created`),各自的限制撤下再登记。终态正确,
+  代价是 O(agent 数) 次重挂。要按成员重载,reconfigure 得按 fiber 记回答,没有做。
+- **义务。** 原来是"原插件的 `agent/disposed` 撤掉 `agent/created` 挂的限制"(释放是获取的逆,纯义务);现在限制是程序的贡献,
+  剩下的是 `read` 无外部效应、`watch` 在集合变了时通知。通知漏了只是限制旧一些,不会留下撤不掉的东西。
+
+**实现。** `rt.js`:`handle` 记下模块与号;`sourceReq` 在请求进规范序列化之前把句柄换成号并查形状;`withSources(world)` 包一层
+世界,来源请求由模块作答,其余交给原来的世界;`release` 取消订阅。`Manager` 的 `world` 是访问器,设置时包上。适配层
+(`cordis.js`)同样包,`rerun` 跳过已释放的来源。前端不用改:请求就是一个含句柄的记录,两版生成的 AST、分析与 JS 逐字相同。
+
+**测试。** `test/world.js`(rt.js)多三项:来源的回答由 `read` 给出,两次获取不撞;资源通知后重新问、变了重载(重新获取资源)、
+旧订阅随释放取消;普通值、原语、没有 `read` 的模块都是程序错误。`test/wmcp.mjs`(真实的 Cordis)多一项:登记一个桥接工具并发
+`tools/change`,原插件在替身上重算,程序经 `observe` 读到新集合,a1 上换成一份新的限制(始终只有一份);同一个集合再通知一次不重载;
+撤掉工具回到原样。原有的七项照旧通过,其中"插件卸载时 agent 上的限制撤销"现在由撤销栈给出。升级检查器把 `edsl-wmcp` 报为要重启
+(反应体变了)。
+
+**在真实宿主上重跑**(`checker/real/run.sh edsl-wmcp scenarios/edsl-wmcp.json`,dsh 0.2.2-rc.5):与 10.10 表里"改写"一列逐行相同:
+装上时 a1 看不见展开工具;停用后路由与工具都撤、驱动占住同名工具时 a1 中看得见(限制随撤销栈撤下);再启用 6 条新路由;
+a2 出现即受限;webServer 重启后路由重新登记、a2 仍受限;最后停用不剩路由。场景里没有改变 deny 集合的步骤(要真实的
+MCP 桥登记 `mcp__windows__*` 工具,WSL 上没有),这一条只在 `test/wmcp.mjs` 上查。
+
+**没做的。** 按成员重载见上。
 
 ## 11. 待定问题
 
@@ -3770,5 +3828,22 @@ L4 对它没有证明,这是一个反例。rt.js 的耐心调度因此加了一�
 升级检查器把这次搬迁也报出来:`test/fixtures/upgrade/dsh-1f829a6.ast`(搬迁前)到现在,不变 115、要重启 3(外层的数据声明是新的,
 三个字段都取默认值,即没选过、照旧读配置;提示与端点子 fiber 的头部变了),新表整张重查通过。`check.sh` 整套通过。
 
-没有重跑的:真实宿主上的 `checker/real/run-genui.sh`(场景里 POST 之后的步骤按原来的粒度写,要跟着改),以及 dsh 的 loader
-把带 `edslData` 的配置写回磁盘这一步(条目的 `Config` 取自原插件,不认这个字段;`fiber.config` 是原样的配置,应当照写,没有验证)。
+**在真实宿主上重跑(2026-12-23,`checker/real/run-genui.sh`,dsh 0.2.2-rc.5)。** 场景多记两样:条目配置里的 `edslData`
+(loader 记着的选项)与 profile 的 `cordis.patch.yml` 里这个条目的那几行。第一次重跑查出数据**根本没有持久**,两处:
+
+1. loader 收到 `internal/commit` 时按插件的 `Config` 简化后写回选项(`schema.simplify(config)`)。`Config` 取自原插件,是
+   Schemastery 的 object,简化只留声明过的键,其余都是默认值时整份简化成 `null`,`edslData` 两种情况都丢掉。数据只活在
+   `fiber.config` 里,条目一重装就退回配置里的旧档位字段。修法:适配层的 `keepData(Config)` 包一层,`simplify` 之后把
+   `edslData` 放回去,其余(校验、默认值、volatile 标记)照旧;`dsh/genui/index.mjs` 导出包过的。`test/genui.mjs` 多一项,
+   用原插件的 Config 复现丢失,再查包过的留下。
+2. 修了第一处,loader 的选项里有了 `edslData`,重装也还在,可磁盘上仍然没有:loader 只把根配置文件里的条目写回磁盘,bundle 层
+   插入的条目(插件包自己的 `cordis.patch.yml` 插入的,EDSL 改写都是)的改动留在内存里,宿主一重启就没了。原插件的档位能落盘,
+   是因为它经 settings 写,而 settings 走 `configEditor.edit(条目, change)`:在 profile 的 `cordis.patch.yml` 里写这个条目的
+   `config`,再让 loader reconcile。修法:适配层加 `useDataWriter`,宿主有自己的持久化时由它写;`runtime/dsh.js` 注册一个,
+   有 `configEditor` 服务就经它只改 `edslData` 一项(条目随 reconcile 带着新配置重启,与 `fiber.update` 的写即重启同一个结果),
+   没有就退回 `fiber.update`(桩宿主、测试)。
+
+修完的结果:每次写数据,profile 的 `cordis.patch.yml` 里多一行 `edsl-genui` 的 `config.edslData`;条目重装后档位与按钮都是
+写过的值(数据优先于配置里的档位字段);settings 停用期间写也照常落盘。其余步骤与原插件的对照同搬迁前(段名被占只坏提示子 fiber,
+占位撤掉、systemPrompt 重启后恢复;停用后不剩段与路由)。数据跨**宿主进程**保留这一步(停掉宿主再起)没有单独跑,依据是
+configEditor 写的就是宿主启动时读的那个补丁层。

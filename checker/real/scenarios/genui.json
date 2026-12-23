@@ -37,7 +37,8 @@
   "keys": [
    "promptMode",
    "promptEnabled",
-   "showPromptToggle"
+   "showPromptToggle",
+   "edslData"
   ],
   "label": "装上后"
  },
@@ -79,8 +80,16 @@
   "keys": [
    "promptMode",
    "promptEnabled",
-   "showPromptToggle"
+   "showPromptToggle",
+   "edslData"
   ],
+  "label": "POST plus 后"
+ },
+ {
+  "op": "fileGrep",
+  "path": "$DSH_HOME/profiles/web/cordis.patch.yml",
+  "match": "id: genui",
+  "context": 9,
   "label": "POST plus 后"
  },
  {
@@ -131,7 +140,8 @@
   "keys": [
    "promptMode",
    "promptEnabled",
-   "showPromptToggle"
+   "showPromptToggle",
+   "edslData"
   ],
   "label": "只改按钮后"
  },
@@ -177,6 +187,24 @@
  {
   "op": "get",
   "path": "/api/dsh-genui/prompt",
+  "label": "POST mini 后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "genui",
+  "keys": [
+   "promptMode",
+   "promptEnabled",
+   "showPromptToggle",
+   "edslData"
+  ],
+  "label": "POST mini 后"
+ },
+ {
+  "op": "fileGrep",
+  "path": "$DSH_HOME/profiles/web/cordis.patch.yml",
+  "match": "id: genui",
+  "context": 9,
   "label": "POST mini 后"
  },
  {
@@ -251,7 +279,8 @@
   "keys": [
    "promptMode",
    "promptEnabled",
-   "showPromptToggle"
+   "showPromptToggle",
+   "edslData"
   ],
   "label": "settings 回来"
  },
@@ -332,7 +361,8 @@
   "keys": [
    "promptMode",
    "promptEnabled",
-   "showPromptToggle"
+   "showPromptToggle",
+   "edslData"
   ],
   "label": "config 写 plus 后"
  },
@@ -378,6 +408,24 @@
  {
   "op": "get",
   "path": "/api/dsh-genui/prompt",
+  "label": "条目重装后"
+ },
+ {
+  "op": "entryConfig",
+  "id": "genui",
+  "keys": [
+   "promptMode",
+   "promptEnabled",
+   "showPromptToggle",
+   "edslData"
+  ],
+  "label": "条目重装后"
+ },
+ {
+  "op": "fileGrep",
+  "path": "$DSH_HOME/profiles/web/cordis.patch.yml",
+  "match": "id: genui",
+  "context": 9,
   "label": "条目重装后"
  },
  {
@@ -447,7 +495,8 @@
   "keys": [
    "promptMode",
    "promptEnabled",
-   "showPromptToggle"
+   "showPromptToggle",
+   "edslData"
   ],
   "label": "off 重装后"
  },
