@@ -51,6 +51,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `ExtractKeysExt.v`、`keysext/` | rt.js 的键卫生与可选依赖、交集生命期的组合，对 `keys/theories/KeysOptional.v` 的 `kostep` 与 `KeysIntersect.v` 的 `kistep`，见下文"键卫生组合的对拍" |
 | `ExtractCompose.v`、`compose/` | 不经 rt.js：每种小语言（核心、键、可选依赖、交集生命期）的程序与它所在的组合（`kstep`、`kostep`、`kistep`）锁步走遍有界的全部交错，见下文"小语言在组合里" |
 | `ExtractLayer.v`、`layers/` | rt.js 的分层所有者 (`edsl/runtime/layers.js`) 在随机调度下的每一步，对 `Layer.v` 的 `eff_val`、`lparties`、`eff_wrap`，见下文"分层的对拍" |
+| `ExtractRewind.v`、`rewind/` | rt.js 的局部回卷（freer 形式的程序）对 `Ext/Rewind.v` 的 `EStep`，见下文"局部回卷的对拍" |
 
 ## 怎样对应
 
@@ -643,6 +644,56 @@ COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试
 
 变异检查（预算 3）：组合按相反的在场与否选程序体（swap）4 469 次无法解释的分歧，都在可选依赖一组；反应在另一个载荷处实例化
 （react）64 次，在两组带处理器的对拍里；组合丢掉程序体末尾的那个操作（undo）17 262 次，在所有用到组合的对拍里。
+
+## 局部回卷的对拍（2026-12-23）
+
+rt.js 的局部回卷（[EDSL.md](../edsl/EDSL.md) 第 21 节）对 `theories/Ext/Rewind.v` 的扩展步 `EStep`。
+
+```sh
+sh rewind/run.sh 3              # 长度不超过 3 的脚本, 4 个调度 (顺序与种子 1-3)
+sh rewind/run.sh 4              # 长度 4, 约 29 万次运行
+RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
+```
+
+改了演算之后在仓库根目录重新抽取：`coqc -Q theories Cordis difftest/ExtractRewind.v`。
+
+**可执行的 `EStep`。** `EStep` 是关系，有两处要变成函数。
+- 组件表 `drop` 由前提 `Hdeps`、`Hprovs`、`Hbody` 刻画。`ExtractRewind.v` 把组件取成"基本组件的编号与去掉的键"这一对 `(i, ks)`，`drop (i, ks) ks' = (i, ks ++ ks')`，三条前提按定义成立。
+- `es_done`、`es_deeper` 的恢复点 P 由前提 `∃ evs, Tr … ∧ Corr …` 给出。`rwalk` 沿留下的项（从旧到新）走去掉键之后的程序体，逐项检查 `Tr` 与 `Corr` 对它的要求：下一条指令是这个键上的操作，键在依赖里，在视图里解析到这一项的 pid，鬼日志里有这个操作，提供有初值。服务的输出是 `tt`，续延就调 `κ tt`。
+
+`restep` 按 fiber 所处的阶段分派核心标签：`PRun` 走 `es_run`，`PRew`、`PGive` 只有 `LUndo` 与 `LUnloaded`，编排标签按 `orch_ok`。其余规则各有一个标签。演算是确定的，选择都在标签里（ks、ks'、放弃时用 `ORestart` 还是 `LDivert`），由 rt.js 的事件给出。
+
+**对应。** rt.js 多了五种事件：`rewind`、`done`、`resume`、`give`、`deeper`，映射见 `rewind/replay.ml` 的文件头。等着的 fiber 被 `restart` 时映射为 `es_give`。
+
+**比较的内容。**
+- 每一步之后比较的内容与 rt.js 对拍相同，fiber 的状态多三种：`REWINDING`、`WAITING`、`GIVING`，分别对应 `PRew`、`PWait`、`PGive`。
+- 每个 put 都要是演算程序的下一条指令。所以 `done`、`resume`、`deeper` 之后，rt.js 从撤销栈里记下的节点续上的指令，要与 `rwalk` 读出的程序逐条相同。
+- rt.js 落定时，演算里不能有：正常的 fiber 还能走的生命周期标签、回卷中或放弃中的 fiber、能续上的等待，以及留下的键已经变了的等待。
+
+**用例。** 组件库在 `rewind/run.mjs`：
+- 两个提供者 c0、c1；
+- 依赖两个键、按不同次序 put 的回卷组件 c2、c3、c8；
+- 依赖链上的 c4（提供 2，依赖 0）与 c5（依赖 2、1）；
+- 标了 rewind 但 spawn 的 c6，它不能回卷；
+- 普通的 c7。
+
+动作是 insert、dispose、restart，每个之后 settle。回卷至少要装好两个提供者、一个回卷组件，再改一个提供者，共四步，等待中再被改动要五步以上。所以除了长度不超过 n 的全部脚本，还枚举"先装 c0、c1，再走至多 n 步"的脚本。
+
+**结果。** 全部一致：
+- 长度 3、4 个调度，17 980 次运行；
+- 长度 4、4 个调度，287 492 次运行。其中 rewind 与 done 各 56 568 次，resume 29 556 次，give 3 664 次，deeper 2 416 次。
+
+等着的 fiber 被 restart、被 dispose，两种情形都出现了（长度 3、两个调度时各 12 次）。直接用 rt.js 自己的 `settle` 的测试在 `edsl/test/rewind.js`。
+
+**自检。** 长度 3、两个调度，三个故意改坏的版本都被查出：
+- `restart-body`：回卷后从头重跑，而不是从记下的节点续上，这正是生成器能做到的。232 次分歧，都是 `instr`：rt.js 在 k0 上 put，演算的下一条是 k1 上的。
+- `no-kept`：不等撤到只剩留下的键就 done。840 次，`es_done` 不可用。
+- `resume-early`：等着时不看去掉的键回没回来就续上。840 次，`es_resume` 不可用。
+
+**局限。**
+- 只有 put（`Services/Listeners.v`），没有读，也没有带输出的操作。
+- 不含失败（核心规则，不是 `ViewFail`）。
+- `rwalk` 满足 `Tr`/`Corr` 没有证明。所以对拍查的是"rt.js 续上的程序就是沿留下的项读出的那个"，不是"它满足 `es_done` 的前提"。
 
 ## 下一步
 

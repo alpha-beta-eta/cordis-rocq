@@ -1,0 +1,91 @@
+"use strict";
+// 用法: node test/rewind.js
+// 局部回卷 (edsl/EDSL.md 21, theories/Ext/Rewind.v): freer 形式的程序在一个依赖换了提供者时只撤到不再碰它的地方,
+// 留下的 put 不动 (token 不变), 那个键回来之后从撤到的节点继续. 逐步对照演算的是 difftest/rewind/; 这里在 rt.js 自己的
+// settle 下看结局.
+
+const assert = require("assert");
+const { I, Manager } = require("../runtime/rt.js");
+
+let checks = 0;
+function check(name, f) { f(); checks++; console.log(`ok - ${name}`); }
+
+const prov = (k) => ({ name: `P${k}`, inject: [], local: [], optional: [], provide: [k], body: function* () { yield I.provide(k, {}); } });
+// freer 程序: 指令表 -> 节点
+const freer = (ops) => { const node = (j) => (j === ops.length ? { done: true } : { op: ops[j], next: () => node(j + 1) }); return node(0); };
+const rew = (ops, extra = {}) => ({ name: "R", inject: ["a", "b"], local: [], optional: [], provide: [], freer: true, rewind: true, body: () => freer(ops()), ...extra });
+const tokens = (m, k) => m.bindings.get(k).C.map((c) => c.token);
+
+check("先 put b 再 put a: a 换了提供者, b 上的 put 留着, 从 put a 继续", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const r = m.install(rew(() => [I.put("b", 1), I.put("a", 2)]));
+  m.settle();
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  const tb = tokens(m, "b"), ta = tokens(m, "a");
+  const from = m.log.length;
+  m.restart(pa); m.settle();
+  const log = m.log.slice(from).filter((l) => l.startsWith(`#${r} `));
+  assert.deepStrictEqual(log, [`#${r} rewind a leave`, `#${r} undo put`, `#${r} done`, `#${r} resume`, log[4], `#${r} active`]);
+  assert.match(log[4], /^#\d+ put a#\d+$/);
+  assert.deepStrictEqual(tokens(m, "b"), tb);         // 留下的贡献就是原来那个
+  assert.notDeepStrictEqual(tokens(m, "a"), ta);
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+});
+
+check("先 put a: 撤空, 从头再跑 (es_done 在空栈上)", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const r = m.install(rew(() => [I.put("a", 1), I.put("b", 2)]));
+  m.settle();
+  const tb = tokens(m, "b");
+  m.restart(pa); m.settle();
+  assert.notDeepStrictEqual(tokens(m, "b"), tb);
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.deepStrictEqual(m.bindings.get("a").C.map((c) => c.value), [1]);
+});
+
+check("等着时 a 不回来: 停在 Loading, 不挡别的 fiber 开始; restart 放弃, 全部撤走", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const r = m.install(rew(() => [I.put("b", 1), I.put("a", 2)]));
+  m.settle();
+  m.dispose(pa); m.settle();
+  const f = m.fibers.get(r);
+  assert.ok(f.wait && f.phase === "loading");
+  assert.strictEqual(m.bindings.get("b").C.length, 1);
+  const q = m.install({ ...prov("c"), name: "Q" }); m.settle();   // 耐心调度: 等着的 fiber 不算在加载
+  assert.strictEqual(m.fibers.get(q).phase, "active");
+  assert.ok(m.restart(r)); m.settle();
+  assert.strictEqual(m.fibers.get(r).phase, "inactive");
+  assert.strictEqual(m.bindings.get("b").C.length, 0);
+});
+
+check("等着时留下的 b 也变了: 放弃途中撤到不碰 b, 再等两个键 (es_deeper)", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); const pb = m.install(prov("b"));
+  const r = m.install(rew(() => [I.put("b", 1), I.put("a", 2)]));
+  m.settle();
+  m.dispose(pa); m.settle();
+  m.restart(pb); m.settle();
+  const f = m.fibers.get(r);
+  assert.ok(m.log.some((l) => l === `#${r} give divert`) && m.log.some((l) => l === `#${r} deeper b`));
+  assert.deepStrictEqual(f.wait.ks.sort(), ["a", "b"]);
+  m.install(prov("a")); m.settle();
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value), [1]);
+});
+
+check("生成器写的、spawn 过的、没标 rewind 的照常卸载", () => {
+  for (const extra of [{ rewind: false }, { freer: false, body: function* () { yield I.put("b", 1); yield I.put("a", 2); } }]) {
+    const m = new Manager({ keys: "core" });
+    const pa = m.install(prov("a")); m.install(prov("b"));
+    const r = m.install(rew(() => [I.put("b", 1), I.put("a", 2)], extra));
+    m.settle();
+    m.restart(pa); m.settle();
+    assert.ok(!m.log.some((l) => l.startsWith(`#${r} rewind`)));
+    assert.strictEqual(m.fibers.get(r).phase, "active");
+  }
+});
+
+console.log(`${checks} checks passed`);

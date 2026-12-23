@@ -3863,3 +3863,44 @@ examples 仍有 1 次重启里有 fiber 开始两次。
 写过的值(数据优先于配置里的档位字段);settings 停用期间写也照常落盘。其余步骤与原插件的对照同搬迁前(段名被占只坏提示子 fiber,
 占位撤掉、systemPrompt 重启后恢复;停用后不剩段与路由)。数据跨**宿主进程**保留这一步(停掉宿主再起)没有单独跑,依据是
 configEditor 写的就是宿主启动时读的那个补丁层。
+
+## 21. 局部回卷(2026-12-23)
+
+`theories/Ext/Rewind.v` 的局部回卷在 rt.js 上的实现,程序写成 freer 形式。Cordis fork 上的版本(`0c7f4ce`)只能重跑程序、按位置认回留下的效应(docs/SUGGESTIONS.md 8.1 第 2 条);这里从撤到的地方真正续上,并与演算逐步对拍(difftest/README.md"局部回卷的对拍")。
+
+### 21.1 写法
+
+插件声明 `freer: true` 时,`body()` 交回一个节点,而不是生成器:
+
+```js
+{ op: I.put("b", 1), next: (out) => /* 下一个节点 */ }   // 一条指令和它的续延
+{ done: true }                                         // 加载完
+```
+
+节点是值,同一个节点可以再走一次。`_run` 每把一项压进撤销栈,就在这一项上记下交出这条指令的节点(`at`)。回卷之后从栈顶那一项的 `at` 继续,即对它调 `next`。生成器做不到这一点:它只能跑一次,也不能复制。不声明 `freer` 的插件照旧用生成器,行为不变。
+
+演算的程序本来就是这个形状:`POp k a κ` 里的 κ 就是 `next`。
+
+### 21.2 规则
+
+一个 fiber 声明了 `rewind: true` 和 `freer: true`、是根 fiber、不提供、没 spawn 过,并且不在键卫生模式下,它的 target 变了时不整个卸载,而是:
+
+| rt.js 的一步 | Rewind.v | 做什么 |
+|---|---|---|
+| `rewind ks divert\|leave` | `es_rewind` | 转去卸载(`f.rew`),ks 是声明的依赖里解析变了的键 |
+| `done` | `es_done` | 撤销栈只剩不在 ks 上的 put(`Kept`)时,回到 Loading 并等着(`f.wait`)。视图去掉 ks,程序换成栈顶的 `at` |
+| `resume` | `es_resume` | 等着时,全部依赖都能解析、留下的键没变,就换上完整的视图,照常加载 |
+| `give divert`,或 `restart` | `es_give` | 等着时留下的键变了、被 dispose 或 restart,就放弃(`f.give`),转去卸载 |
+| `deeper ks'` | `es_deeper` | 放弃途中又有键变了(ks'),而栈里只剩不碰 ks' 的项,就带着 ks ++ ks' 再等 |
+| `undo`、`unloaded` | `es_undo`、`es_rew_unloaded`、`es_unloaded` | 撤不到 `Kept` 就一直撤,卸载完回到普通的 fiber |
+
+演算允许的比 rt.js 做的多:ks 可以任取,`Kept` 成立后还可以接着撤,被 dispose 的 fiber 也可以更深地回卷。rt.js 每处都取一个确定的选择:ks 取变了的键,`Kept` 一成立就停,dispose 之后不再回卷。
+
+等着的 fiber 处在 Loading,视图里没有去掉的键,所以不挡那些键的提供者卸载(守卫 `held` 只看视图)。它也不挡耐心调度(第 16 节):"没有 fiber 在加载"不把等着的算进去,否则去掉的键的提供者永远开始不了。
+
+### 21.3 前提与局限
+
+- **续延要能调第二次。** 后缀不能改写前缀捕获的可变状态,状态要放在续延的参数里。手写的节点不检查这一点;由 DSL 生成时可以按构造保证。
+- **输出。** rt.js 只在 put 上回卷,put 的输出是 `undefined`,所以续上时调 `next(undefined)`,这对应 `Services/Listeners.v` 的输出 `tt`。有输出的操作(读)要在撤销栈里连输出一起记下。现在读不入栈(第 2 节),回卷时读的结果怎样认,还没有做。
+- **前端还不生成 freer 形式。** 现在只有手写插件能用。OCaml 前端的写法本来就是续延式的(`… done_`、`rest`),改成生成节点是直接的事;Racket 前端要换掉生成器的模板。
+- **恢复点由 rt.js 计算,演算只给前提。** `es_done` 的程序 P 由前提 `Tr`/`Corr` 刻画,规则本身不计算它。对拍用 `ExtractRewind.v` 的 `rwalk` 沿留下的项走程序体,读出前提要求的程序,再要求 rt.js 续上之后每一步的指令都与它相同。`rwalk` 满足前提这一点没有证明。

@@ -125,6 +125,7 @@ node test/scope.js
 node test/each.js
 node test/config.js
 node test/why.js
+node test/rewind.js    # 局部回卷 (edsl/EDSL.md 21): freer 程序从撤到的节点继续, 等待、放弃、更深的回卷
 node test/patient.js   # 耐心调度 (edsl/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
 node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
 node test/emit.js out/ocaml/examples.js

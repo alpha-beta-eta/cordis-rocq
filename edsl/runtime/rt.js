@@ -1057,6 +1057,25 @@ const sameView =(a, b) => {
   const ka = Object.keys(a), kb = Object.keys(b);
   return ka.length === kb.length && ka.every((k) => a[k] === b[k]);
 };
+// freer 形式的程序(edsl/EDSL.md 第 21 节):节点是 { op: 指令, next: (输出) => 节点 } 或 { done: true }。
+// 与生成器不同,节点是值:同一个节点可以再走一次,所以回卷之后能从撤销栈里记下的节点继续(theories/Ext/Rewind.v 的 es_done)。
+// freerGen 把它包成 _run 用的生成器接口;at 是交出了指令、还在等输出的那个节点(started 时)。
+function freerGen(node, started = false) {
+  let cur = node;
+  return {
+    next(v) {
+      if (started) cur = cur.next(v);
+      started = true;
+      return cur.done ? { done: true } : { done: false, value: cur.op };
+    },
+    at() { return cur; },
+    return() {},
+  };
+}
+const startBody = (plugin) => (plugin.freer ? freerGen(plugin.body()) : plugin.body());
+const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k)) r[k] = w[k]; return r; };
+// Rewind.v 的 Kept:撤销栈里只剩不在 ks 上的 put
+const keptBy = (ks, acc) => acc.every((u) => u.kind === "put" && !ks.includes(u.key));
 function mulberry32(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -1247,8 +1266,10 @@ class Manager {
     const f = this.fibers.get(id);
     if (!f || f.disposed || (f.phase !== "loading" && f.phase !== "active")) return false;
     if (f.pending) { f.restartAfter = true; return true; }
-    if (f.phase === "loading") { this._abandon(f); f.phase = "unloading"; }
-    else this._leave(f);
+    if (f.phase === "loading") {
+      if (f.wait) { f.give = { ks: f.wait.ks }; f.wait = null; }
+      this._abandon(f); f.phase = "unloading";
+    } else this._leave(f);
     return true;
   }
 
@@ -1474,11 +1495,12 @@ class Manager {
         if (!f.disposed && f.error === null && t !== null) {
           if (!begin) return null;
           f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; f.spawns = 0; f.lseq = new Map();
-          f.gen = f.plugin.body();
+          f.gen = startBody(f.plugin);
           return "begin";
         }
         return null;
       case "loading":
+        if (f.wait) return this._waitStep(f);
         if (f.pending?.ext) {
           // 在等外部读取的回答:同下面的异步获取,回答到来之前 fiber 什么也不做,到来后在这一步里继续或失败
           const a = f.pending.ext;
@@ -1509,15 +1531,76 @@ class Manager {
           if (f.restartAfter) { f.restartAfter = false; this._abandon(f); f.phase = "unloading"; return `${r}, restart`; }
           return r;
         }
-        if (!sameView(t, f.view)) { this._abandon(f); f.phase = "unloading"; return "divert"; }
+        if (!sameView(t, f.view)) {
+          const ks = this._rewindKeys(f);
+          this._abandon(f); f.phase = "unloading";
+          if (ks) { f.rew = { ks }; return `rewind ${ks.join(",")} divert`; }
+          return "divert";
+        }
         return this._run(f);
       case "active":
-        if (!sameView(t, f.view)) { this._leave(f); return "leave"; }
+        if (!sameView(t, f.view)) {
+          const ks = this._rewindKeys(f);
+          this._leave(f);
+          if (ks) { f.rew = { ks }; return `rewind ${ks.join(",")} leave`; }
+          return "leave";
+        }
         return this._each(f);
-      case "unloading":
-        return this._undo(f);
+      case "unloading": {
+        if (f.rew && !f.disposed && keptBy(f.rew.ks, f.acc)) {
+          const { ks } = f.rew;
+          f.rew = null;
+          return this._resumeFrom(f, ks, ks, "done");
+        }
+        if (f.give && !f.disposed) {
+          const ks2 = this._changedKeys(f, f.give.ks);
+          if (ks2.length > 0 && keptBy(ks2, f.acc)) {
+            const { ks } = f.give;
+            f.give = null;
+            return this._resumeFrom(f, ks.concat(ks2), ks2, `deeper ${ks2.join(",")}`);
+          }
+        }
+        const r = this._undo(f);
+        if (r === "unloaded") { f.rew = null; f.give = null; }
+        return r;
+      }
     }
   }
+  // ---- 局部回卷(theories/Ext/Rewind.v,edsl/EDSL.md 第 21 节)
+  // 声明 rewind 的 freer 插件,作为根 fiber、不提供、没 spawn 过时,target 变了只撤到不再碰变了的键(es_rewind、es_done),
+  // 带着没撤的 put 等在 Loading(f.wait,视图去掉那些键):变了的键回来、留下的键没变,就从撤到的地方继续(es_resume);
+  // 留下的键变了、被 dispose 或 restart 就放弃(es_give,f.give),全部卸载,途中又能撤到只碰新变的键时再等(es_deeper)。
+  // 变了的键:声明的依赖里,现在的解析与视图里不同的(skip 里的不算)
+  _changedKeys(f, skip = []) {
+    return f.plugin.inject.filter((k) => !skip.includes(k) && this.resolveGlobal(f, k) !== f.view[k]);
+  }
+  _rewindKeys(f) {
+    const p = f.plugin;
+    if (!p.rewind || !p.freer || f.parent !== null || p.provide.length > 0 || f.disposed || this.scoped) return null;
+    if (f.acc.some((u) => u.kind === "spawn")) return null;
+    const ks = this._changedKeys(f);
+    return ks.length > 0 ? ks : null;
+  }
+  // 回到 Loading:已去掉的键共 ks,这次去掉 drop;从撤销栈顶那一项记下的节点继续(栈空就从头)
+  _resumeFrom(f, ks, drop, msg) {
+    f.wait = { ks };
+    f.phase = "loading";
+    f.view = dropView(f.view, drop);
+    f.last = undefined;
+    f.gen = f.acc.length > 0 ? freerGen(f.acc[0].at, true) : startBody(f.plugin);
+    return msg;
+  }
+  _waitStep(f) {
+    const { ks } = f.wait;
+    if (f.disposed || this._changedKeys(f, ks).length > 0) {
+      f.wait = null; f.give = { ks }; this._abandon(f); f.phase = "unloading";
+      return "give divert";
+    }
+    const t = this.target(f);
+    if (t !== null && sameView(dropView(t, ks), f.view)) { f.wait = null; f.view = t; return "resume"; }
+    return null;
+  }
+
   // 放弃加载只在没有在途获取时发生(step 先让它落地),所以这里不会丢下物理获取
   // Active -> Unloading;voidOnLeave 时处置还没开始的反应子 fiber(在途事件)
   _leave(f) {
@@ -1647,6 +1730,12 @@ class Manager {
   }
 
   _run(f) {
+    const n = f.acc.length;
+    const msg = this._run1(f);
+    if (f.plugin.freer && f.gen && f.acc.length > n) f.acc[0].at = f.gen.at();
+    return msg;
+  }
+  _run1(f) {
     let r;
     try { r = f.gen.next(f.last); } catch (e) { return this._fail(f, `exception: ${e.message}`, "program"); }
     if (r.done) { f.gen = null; f.phase = "active"; return "active"; }
@@ -1853,7 +1942,7 @@ class Manager {
         moved = pass(false);
         // 键卫生下等导出者(keys/theories/KeysPatient.v 的 KPatient,edsl/EDSL.md 19.2):要开始的 fiber 与每个 Active 的
         // fiber 都受保护时才开始,免得依赖者先按低优先级的选择加载、更高的导出者上来以后再重来一次。都挡住时照常开始,记一次 fallbacks
-        if (!moved && ![...this.fibers.values()].some((f) => f.phase === "loading" || f.phase === "unloading")) {
+        if (!moved && ![...this.fibers.values()].some((f) => (f.phase === "loading" && !f.wait) || f.phase === "unloading")) {
           const allOk = !this._unguardedActive();
           moved = (allOk && pass(true, ids.filter((id) => this._guarded(this.fibers.get(id)))));
           if (!moved) { moved = pass(true); if (moved && this.providersFirst && this.scoped) this.fallbacks++; }
