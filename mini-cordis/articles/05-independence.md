@@ -30,9 +30,9 @@ const setPrompt = (value: string) => (ctx: Context) => {
 
 前两章的 `ToolRegistry` 没有这个问题。A 登记 `run_tests`，B 登记 `list_files`，每个 tool 用名字标识自己。A 的撤销操作删除 `run_tests`，根本碰不到 B 的 `list_files`。
 
-所以服务设计者可以选择：给每份登记一个身份，撤销时按身份删除；或者规定同一项只能有一个主人，撞名时后来的插件失败并回滚；或者不直接改共享值，让插件交一份登记，当前值从所有仍有效的登记推出来。
+所以共享对象设计者可以选择：给每份登记一个身份，撤销时按身份删除；或者规定同一项只能由一个插件登记，撞名时后来的插件失败并回滚；或者不直接改共享值，让插件提交一份登记，当前值从所有仍有效的登记计算出来。
 
-`ToolRegistry.register()` 用的是第 1 种：tool 名是身份，重名抛错。`test/05-independence.test.ts` 第一个测试验证两个插件登记不同 tool 时各撤各的。
+`ToolRegistry.register()` 用的是第一种方案：tool 名是身份，重名抛错。`test/05-independence.test.ts` 第一个测试验证两个插件登记不同 tool 时各撤各的。
 
 `scenarios/settings.ts` 把提示符改成第 3 种：
 
@@ -69,7 +69,7 @@ export class Setting<T> {
 
 如果 B 的插件先登记了 `list_files`，再登记已经存在的 `run_tests`，第二次登记抛错。因为还在加载阶段，第 3 章的失败回滚会撤销 B 已经做的 `list_files` 登记，A 的 `run_tests` 留下。
 
-运行时调用插件提交的 disposer。服务设计者和插件作者遵守同一条约定：撤销操作只碰自己 effect 留下的东西；绕过登记接口直接修改别人对象字段的改动由插件作者负责。
+运行时调用插件提交的 disposer。接口设计者和插件作者遵守同一条约定：撤销操作只碰自己 effect 留下的东西；绕过登记接口直接修改别人对象字段的改动由插件作者负责。
 
 ## 测试
 

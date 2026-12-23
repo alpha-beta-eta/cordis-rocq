@@ -15,9 +15,11 @@
 | Cordis 的 `Service` 类与 `ctx.tools` 属性访问；`inject` 支持数组和带配置的对象 | 第 6 章（只讲字符串 key） | `ServiceRecord`、`Fiber.provide()`、`Context.get(key)`；`inject` 使用字符串数组 |
 | [dsh `packages/core/tools/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/core/tools/src/index.ts) 的 `register()`：通过 `ctx.effect(function* () { ... })` 注册 tool，并把 disposer 返回给调用方 | 第 2–3、13 章 | `scenarios/tools.ts` 的 `ToolRegistry.register()` 与 `test/13-dsh.test.ts` 的 `testRunnerPlugin` |
 | observational equivalence、quiet 状态与 confluence 结论（形式模型） | 第 4、9、12–13 章 | `settle()`、可观察状态断言、`test/04-observe.test.ts`、`test/09-convergence.test.ts`、`test/12-boundaries.test.ts` |
-| 共享状态的独立撤销约定（形式模型前提） | 第 5、12 章 | `Setting` 的身份登记、`ToolRegistry` 重名回滚、循环依赖与 emission 边界 |
+| 共享状态的独立撤销约定（形式模型前提） | 第 5 章 | `Setting` 的身份登记、`ToolRegistry` 重名回滚 |
+| 无环依赖前提（形式模型前提） | 第 9、12 章 | 循环依赖停在 `waiting`、quiet 状态下的顺序无关性比较 |
+| emission 边界 | 第 12 章 | 已发出消息不可撤销、disposer 关闭错误对象 |
 
-核心方法索引：`Fiber.#teardown()` 见第 2 章；`#failSync()` 见第 3 章；`provide()` 见第 6 章；`onServiceChange()` 见第 7 章；`#withdrawServices()` 见第 8 章；`schedule()` 与 `#finishAsync()` 见第 10 章；`Fiber` 字段、构造函数、`spawn()`、`Context` 转发和 `install()` 见第 11 章。
+核心方法索引：`Fiber.effect()`、`#fillRecord()`、`#runRecord()` 见第 1–3 章；`#teardown()` 见第 2 章；`#failSync()` 见第 3 章；`Runtime.track()`、`settle()`、`notify()`、`Fiber.provide()` 见第 6 章；`onServiceChange()` 见第 7 章；`#withdrawServices()`、`deactivate()`、`dispose()`、`Fiber.get()` 见第 8 章；`schedule()`、`#finishAsync()` 见第 10 章；`Fiber` 字段、构造函数、`spawn()`、`Context.inject()`、其余 `Context` 转发和 `install()` 见第 11 章。
 
 ## 具体差异
 

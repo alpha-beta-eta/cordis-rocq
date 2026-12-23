@@ -32,7 +32,7 @@ observations.push({
 
 ## 两个机制的配合
 
-`committed` 视图让 consumer 知道当前该用哪个 provider，`waiting` 让依赖未到的插件先等待，provider 就绪时 runtime 自动重新安排。两个机制合在一起，把“按什么顺序装”从用户的问题里拿掉了。用户声明哪些插件在场，各插件声明需要哪些 service，runtime 自行推进到稳定状态。
+`committed` 视图记录 consumer 激活时实际拿到的 provider，`waiting` 让依赖未满足的插件先等待，provider 就绪时 runtime 自动重新安排。两者共同消除了安装顺序问题：用户只需声明安装哪些插件，各插件声明所需的 service，runtime 会推进到稳定状态。
 
 ## 测试
 

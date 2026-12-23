@@ -4,7 +4,7 @@
 
 ## 提供与使用
 
-`ctx.provide(name, value)` 把一个有名字的值放进共享环境，返回撤销它的 disposer。插件用 `inject: ['name']` 或 `ctx.inject(['name'], callback)` 声明依赖，等依赖可用时才执行。
+`ctx.provide(name, value)` 把一个有名字的值放进共享环境，返回撤销它的 disposer。插件用 `inject: ['name']` 声明依赖，等依赖可用时才执行。`ctx.inject(['name'], callback)` 是创建子 fiber 的简写，第 11 章展开；本章只用 `inject` 字段。
 
 一个提供 `tools` 的插件：
 
@@ -40,7 +40,7 @@ const consumerCtx = app.fiber.children[0].ctx
 consumerCtx.state // 'waiting'
 ```
 
-consumer 的 `apply` 没有执行，工具表是空的。等 `app.plugin(provider)` 把 `tools` 放进环境后，runtime 会通知依赖 `tools` 的 fiber，consumer 自动进入加载，完成一次 `apply`：
+consumer 的 `apply` 没有执行，工具表是空的。等 `app.plugin(provider)` 把 `tools` 放进环境后，runtime 会通知依赖 `tools` 的 fiber，consumer 随即进入 `loading` 状态并执行一次 `apply`：
 
 ```ts
 app.plugin(provider)
@@ -234,4 +234,4 @@ test('同名 service 不能同时由两个 provider 提供', async () => {
 ## 练习
 
 1. 让 provider 在提供 `tools` 之前先登记一个自己的 effect，观察 provider 失败回滚时 consumer 的状态。
-2. 给 `ctx.inject` 的 callback 返回值加上清理函数，确认依赖失效时它会被调用。
+2. 给 consumer 增加第二个依赖（例如 `config`），只在提供一个 service 时观察 `waiting`，补齐两个后再观察激活。

@@ -1,4 +1,4 @@
-# mini-cordis（七）：提供者替换
+# mini-cordis（七）：provider 替换
 
 第 6 章里 `tools` 只有一个 provider。本章把旧的 provider 卸掉，再装一个新的，看看依赖它的插件会经历什么。
 
@@ -226,6 +226,39 @@ test('替换过 provider 的系统与一开始就只有新 provider 的系统对
     newRegistry: replaced.newRegistry,
     consumerState: replaced.consumerState,
   })
+})
+
+test('consumer 在 provider 替换后重新激活失败时只记录一次错误并移除 child', async () => {
+  const registryA = new ToolRegistry()
+  const registryB = new ToolRegistry()
+  let applies = 0
+  const consumer = {
+    inject: ['tools'],
+    apply(ctx: import('../src/runtime.ts').Context) {
+      applies += 1
+      if (applies > 1) throw new Error('reload failed')
+      ctx.effect(() => {})
+    },
+  }
+
+  const app = install()
+  const providerA = app.plugin((ctx) => ctx.provide('tools', registryA))
+  const consumerCtx = app.plugin(consumer)
+  await app.settle()
+  assert.equal(consumerCtx.state, 'active')
+
+  await providerA.dispose()
+  app.plugin((ctx) => ctx.provide('tools', registryB))
+  await app.settle()
+
+  assert.equal(consumerCtx.state, 'failed')
+  assert.equal(app.fiber.children.includes(consumerCtx.fiber), false)
+  assert.equal(app.runtime.fibers.has(consumerCtx.fiber), false)
+  assert.equal(
+    app.runtime.errors.filter((error) => error instanceof Error && error.message === 'reload failed').length,
+    1,
+  )
+  await app.dispose()
 })
 ```
 

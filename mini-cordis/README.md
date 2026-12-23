@@ -39,7 +39,7 @@ nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node
 | 5 | `articles/05-independence.md` | `test/05-independence.test.ts` | 各撤各的：身份、登记、冲突回滚 |
 | 6 | `articles/06-service.md` | `test/06-service.test.ts` | `provide` / `inject`，等待依赖 |
 | 7 | `articles/07-provider-swap.md` | `test/07-provider-swap.test.ts` | provider A 换成 B，consumer 停用并重载 |
-| 8 | `articles/08-exit-order.md` | `test/08-exit-order.test.ts` | 先停使用者，再撤提供者 |
+| 8 | `articles/08-exit-order.md` | `test/08-exit-order.test.ts` | consumer 清理完，provider 再关闭 |
 | 9 | `articles/09-convergence.md` | `test/09-convergence.test.ts` | 安装顺序不影响最终可观察状态 |
 | 10 | `articles/10-async.md` | `test/10-async.test.ts` | 异步加载与途中环境变化 |
 | 11 | `articles/11-child-fiber.md` | `test/11-child-fiber.test.ts` | 子 fiber 与生命周期粒度 |
@@ -81,7 +81,7 @@ nix shell nixpkgs#entangled -c entangled tangle
 
 ## 事实基准
 
-除非文中另注，mini-cordis 的对照以如下 baseline 为准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
+除非文中另注，mini-cordis 的对照以如下基准为准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
 
 相关实现位置：
 

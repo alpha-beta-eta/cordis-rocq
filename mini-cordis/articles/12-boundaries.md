@@ -1,23 +1,25 @@
-# mini-cordis（十二）：运行时的边界
+# mini-cordis（十二）：边界与保障
 
-前面各章逐步增加保证。本章故意违反这些约定，观察 runtime 的实际行为。
+前面各章逐步增加保证。本章同时查看这些保证的边界和例外：有些约定被故意违反，有些机制也会超出模型的保护范围。
 
 ## `ctx.get` 的读取语义
 
-不声明 `inject`，直接在插件加载时读一次：
+不声明 `inject`，在加载时读一次并登记注册：
 
 ```ts
-const consumer = app.plugin((ctx: Context) => {
-  const registry = ctx.get('tools') as ToolRegistry | undefined
-  registry?.register(runTestsTool)
+const consumer = app.plugin({
+  apply(ctx) {
+    const registry = ctx.get('tools') as ToolRegistry | undefined
+    if (registry) ctx.effect(() => registry.register(runTestsTool))
+  },
 })
 ```
 
-如果加载时 registry A 存在，这次调用把 `run_tests` 注册到 A。之后 provider A 卸载、provider B 安装，插件没有声明依赖，保持原状，A 里的旧注册留着，B 里没有 `run_tests`。
+如果加载时 registry A 存在，这次注册通过 `ctx.effect()` 登记，之后 provider A 卸载、provider B 安装，插件没有声明依赖，保持 `active`，A 里的注册留着，B 里没有 `run_tests`。这是缺少 `inject` 造成的边界。
 
-`inject` 是声明依赖并让 runtime 在依赖变化时重新安排；`ctx.get` 只是在调用那一刻读当前值。`test/12-boundaries.test.ts` 第一个测试展示这个结果。
+另一个独立问题是绕过 `ctx.effect()` 直接修改对象：`ctx.get` 只是读取当前值，这种修改没有恢复记录，卸载后也会留下。第 5 章已经讨论过。`inject` 声明依赖并让 runtime 在依赖变化时重新安排；`test/12-boundaries.test.ts` 第一个测试展示缺少 `inject` 的结果。
 
-## disposer 的对象错误
+## disposer 关闭了错误对象
 
 runtime 能做的只有调用插件提交的函数。这个插件：
 
@@ -28,7 +30,7 @@ ctx.effect(() => {
 })
 ```
 
-清理时 `wrong` 被关闭，`actual` 仍然开着。runtime 只能调用插件提交的函数，对象正确性由插件作者负责。绕过 `ctx.effect()` 修改共享对象同样如此：改动留在环境里，恢复记录里没有它。
+清理时 `wrong` 被关闭，`actual` 仍然开着。对象正确性由插件作者负责；绕过 `ctx.effect()` 修改共享对象同样如此：改动留在环境里，恢复记录里没有它。
 
 ## 循环依赖
 
@@ -60,7 +62,7 @@ ctx.effect(() => {
 
 disposer 抛错时，同一次清理中剩下的 disposer 仍然要执行。如第 2 章所述，`chainTasks()` 会记录第一个错误，等所有任务跑完后再抛给调用方；`dispose()` 和 `deactivate()` 在抛出之前仍会完成自己状态和父子关系的清理。测试分别覆盖同步抛错和异步拒绝。
 
-这些条件构成 dynamic composition 的适用条件：遵守它们时，撤销和重新加载按预期工作；约定之外的副作用由作者处理。
+满足这些条件时，dynamic composition 才能按预期工作；约定之外的副作用由作者处理。
 
 ## 测试
 
@@ -77,9 +79,11 @@ test('ctx.get 读到的只是当前快照，不会让插件随 provider 变化�
 
   const app = install()
   const a = app.plugin((ctx) => ctx.provide('tools', registryA))
-  const consumer = app.plugin((ctx: Context) => {
-    const registry = ctx.get('tools') as ToolRegistry | undefined
-    registry?.register(runTestsTool)
+  const consumerCtx = app.plugin({
+    apply(ctx: Context) {
+      const registry = ctx.get('tools') as ToolRegistry | undefined
+      if (registry) ctx.effect(() => registry.register(runTestsTool))
+    },
   })
   await app.settle()
   assert.deepEqual(registryA.names(), ['run_tests'])
@@ -90,7 +94,7 @@ test('ctx.get 读到的只是当前快照，不会让插件随 provider 变化�
 
   assert.deepEqual(registryA.names(), ['run_tests'])
   assert.deepEqual(registryB.names(), [])
-  assert.equal(consumer.state, 'active')
+  assert.equal(consumerCtx.state, 'active')
   await app.dispose()
 })
 

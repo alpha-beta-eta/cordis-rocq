@@ -1,6 +1,6 @@
-# mini-cordis（八）：使用者的退出顺序
+# mini-cordis（八）：consumer 的退出顺序
 
-第 7 章里，provider A 退出时 consumer 先停用再重新等依赖。本章看清理顺序中更具体的一条约束：**使用者完成清理后，提供者再关闭自己的资源**。
+第 7 章里，provider A 退出时 consumer 先停用，再等待依赖重新满足。本章看清理顺序中更具体的一条约束：**consumer 完成清理后，provider 才能关闭自己的资源**。
 
 ## 清理阶段的服务使用
 
@@ -90,11 +90,7 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
       this.#run = null
       const after = () => {
         this.committed.clear()
-        this.runtime.fibers.delete(this)
-        if (this.parent) {
-          const index = this.parent.children.indexOf(this)
-          if (index >= 0) this.parent.children.splice(index, 1)
-        }
+        this.#detach()
       }
       let cleanup: void | Promise<void>
       try {
@@ -141,7 +137,7 @@ C1 的清理函数调用 `ctx.get('db')`，C3 的清理函数调用 `ctx.get('ap
   }
 ```
 
-`committed` 要等整个 `#teardown()` 结束才清空。因此使用者在清理时仍能访问它原来依赖的那份 service；新插件只能看到环境当前的值。
+`committed` 要等整个 `#teardown()` 结束才清空。因此 consumer 在清理时仍能访问它原来依赖的那份 service；新插件只能看到环境当前的值。
 
 ## 测试
 
@@ -153,12 +149,13 @@ import { Context, install } from '../src/runtime.ts'
 
 test('撤销 provider 时先停完 consumer，再执行 provider 的清理', async () => {
   const log: string[] = []
+  const db = { name: 'db' }
   const api = { name: 'api' }
   const app = install()
 
   const provider = app.plugin((ctx) => {
     log.push('P:up')
-    ctx.provide('db', { name: 'db' })
+    ctx.provide('db', db)
     ctx.effect(() => () => log.push('P:down'))
   })
 
@@ -169,7 +166,7 @@ test('撤销 provider 时先停完 consumer，再执行 provider 的清理', asy
       ctx.provide('api', api)
       ctx.effect(() => () => {
         log.push('C1:down')
-        assert.equal(ctx.get('db') !== undefined, true)
+        assert.equal(ctx.get('db'), db)
       })
     },
   })

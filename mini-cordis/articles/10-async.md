@@ -1,6 +1,6 @@
 # mini-cordis（十）：异步加载
 
-到目前为止，插件在 `apply` 里一口气做完所有事。真实插件经常要等待：连服务器、读文件、请求网络。本章处理加载过程中需要等待的情况。
+到目前为止，插件在 `apply` 里同步完成所有工作。真实插件经常要等待：连接服务器、读取文件或发起网络请求。本章处理加载过程中需要等待的情况。
 
 ## 异步插件
 
@@ -34,9 +34,9 @@ slowCtx.state // 'active'
 
 例如 `slow` 正在等待 15 毫秒，第 5 毫秒时 provider A 被卸载。A 的 `provide` disposer 通知 `slow`，`slow` 还在 `loading`。`deactivate()` 把 fiber 的 activation 编号加一，把 `stale` 标成 `true`，撤走这个 fiber 自己提供的 service（如果有），然后等当前正在进行的 `#finishAsync()` 结束，再做清理。
 
-等 `delay(15)` 返回时，`slow` 的代码继续执行，第一件事是调用 `ctx.get('tools')` 或 `ctx.effect()`。`ctx.effect()` 在 `#assertCanEffect()` 里发现 `stale`，抛出内部的 `CANCELLED`。异步 `apply` 被这个异常中断，`#finishAsync()` 发现 activation 编号已经变了，不再把 fiber 标成 `active`，也不记录为失败，而是让它停在 `waiting`。
+等 `delay(15)` 返回时，`slow` 的代码继续执行，第一件事是调用 `ctx.get('tools')` 或 `ctx.effect()`。`ctx.effect()` 在 `#assertCanEffect()` 里发现 `stale`，抛出内部的 `CANCELLED`。异步 `apply` 被这个异常中断，`#finishAsync()` 发现 activation 编号已经变了，直接返回，不把 fiber 标成 `active` 或 `failed`；随后 `deactivate()` 在这次加载结束后完成清理，并把它放回 `waiting`。
 
-如果插件在 `await` 之后没有调用 `ctx.effect()`，`#finishAsync()` 在 Promise 完成后同样会检查编号，发现过期就放弃这次结果。这样旧的一次加载不会把注册写进已经不存在的 provider。调度和异步完成的实现在 `schedule()`、`#finishAsync()` 与 `#adoptResult()` 中：
+如果插件在 `await` 之后没有调用 `ctx.effect()`，`#finishAsync()` 在 Promise 完成后同样会检查编号，发现过期就直接返回，不把 fiber 标成 `active`。状态从 `loading` 回到 `waiting` 由调用停用的 `deactivate()`/`dispose()` 在这次加载结束后统一收尾。`ctx.get()` 仍会返回 `committed` 里的旧实例，直接修改旧对象不属于恢复记录；经 `ctx.effect()` 登记的操作则会在 `#assertCanEffect()` 中因 `stale` 被拒绝，不会落到旧 provider 上。调度和异步完成的实现在 `schedule()`、`#finishAsync()` 与 `#adoptResult()` 中：
 
 ``` {.ts #fiber/async}
   #adoptResult(value: unknown): void {
@@ -84,21 +84,12 @@ slowCtx.state // 'active'
   async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> {
     try {
       const value = await promise
-      if (token !== this.#activation || this.state === 'disposed') {
-        if (this.state !== 'disposed') this.state = 'waiting'
-        return
-      }
+      if (token !== this.#activation || this.state === 'disposed') return
       this.#adoptResult(value)
-      if (token !== this.#activation || this.state === 'disposed') {
-        if (this.state !== 'disposed') this.state = 'waiting'
-        return
-      }
+      if (token !== this.#activation || this.state === 'disposed') return
       this.state = 'active'
     } catch (error) {
-      if (token !== this.#activation || this.state === 'disposed') {
-        if (this.state !== 'disposed') this.state = 'waiting'
-        return
-      }
+      if (token !== this.#activation || this.state === 'disposed') return
       try {
         const cleanup = this.#teardown()
         if (isThenable(cleanup)) await cleanup
@@ -107,13 +98,14 @@ slowCtx.state // 'active'
       }
       this.state = 'failed'
       this.recordError(error)
+      this.#detach()
     }
   }
 ```
 
 之后新的 provider B 就绪，runtime 再次通知 `slow`，它从 `waiting` 重新开始一次 `apply`，这次向 B 注册。
 
-等待中的 Promise 会运行到结束：`delay(15)` 的定时器照常走完，runtime 在 Promise 结束后丢弃过期结果。插件在 `await` 前对全局状态的修改只有在经过 `ctx.effect()` 时才进入恢复记录。同步 `apply` 抛错会从 `plugin()` 直接抛出并移除 child；异步 `apply` 拒绝时无法同步抛出，fiber 停在 `failed`，错误记录在 `runtime.errors`。
+等待中的 Promise 会运行到结束：`delay(15)` 的定时器照常走完，runtime 在 Promise 结束后丢弃过期结果。插件在 `await` 前对全局状态的修改只有在经过 `ctx.effect()` 时才进入恢复记录。同步 `apply` 抛错且清理能同步完成时，错误从 `plugin()` 直接抛出并移除 child；回滚含异步 disposer 时，清理完成后 fiber 停在 `failed`、child 被移除，错误记入 `runtime.errors`。异步 `apply` 拒绝时同样停在 `failed` 并记录错误。
 
 ## 测试
 
@@ -166,12 +158,16 @@ test('加载途中 provider 退出，旧加载不会完成注册，新 provider 
   const registryA = new ToolRegistry()
   const registryB = new ToolRegistry()
   const log: string[] = []
+  let releaseGate!: () => void
+  const gate = new Promise<void>((resolve) => {
+    releaseGate = resolve
+  })
 
   const slow = {
     inject: ['tools'],
     async apply(ctx: Context) {
       log.push('start load')
-      await delay(15)
+      await gate
       const registry = ctx.get('tools') as ToolRegistry
       ctx.effect(() => {
         const dispose = registry.register(runTestsTool)
@@ -189,8 +185,10 @@ test('加载途中 provider 退出，旧加载不会完成注册，新 provider 
   const slowCtx = app.plugin(slow)
   assert.equal(slowCtx.state, 'loading')
 
-  await delay(5)
-  await a.dispose()
+  const disposing = a.dispose()
+  assert.equal(slowCtx.state, 'loading')
+  releaseGate()
+  await disposing
   await app.settle()
   assert.equal(slowCtx.state, 'waiting')
   assert.deepEqual(registryA.names(), [])
@@ -203,6 +201,32 @@ test('加载途中 provider 退出，旧加载不会完成注册，新 provider 
   assert.deepEqual(registryA.names(), [])
   assert.deepEqual(registryB.names(), ['run_tests'])
   assert.equal(log.filter((entry) => entry === 'registered').length, 1)
+  await app.dispose()
+})
+
+test('同步 apply 抛错且回滚含异步 disposer 时，清理后移除 child 并只记录一次错误', async () => {
+  let releaseGate!: () => void
+  const gate = new Promise<void>((resolve) => {
+    releaseGate = resolve
+  })
+  const app = install()
+  const failingCtx = app.plugin((ctx) => {
+    ctx.effect(() => async () => {
+      await gate
+    })
+    throw new Error('sync cleanup boom')
+  })
+  assert.equal(failingCtx.state, 'loading')
+
+  releaseGate()
+  await app.settle()
+  assert.equal(failingCtx.state, 'failed')
+  assert.equal(app.fiber.children.length, 0)
+  assert.equal(app.runtime.fibers.size, 0)
+  assert.equal(
+    app.runtime.errors.filter((error) => error instanceof Error && error.message === 'sync cleanup boom').length,
+    1,
+  )
   await app.dispose()
 })
 

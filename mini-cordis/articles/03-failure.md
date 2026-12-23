@@ -17,7 +17,7 @@ install((ctx) => {
 
 第一行 effect 已经执行，`run_tests` 进了工具表；第二行抛出错误。如果把错误直接抛给调用方，工具表里就会留下一个属于“没装成功”的插件的 tool。以后修好配置再装一次，会撞上重名。
 
-所以 `install` 在抛出错误前，需要把这次加载已经登记过的 effect 全部撤掉。runtime 里发生这件事的地方在 `Fiber.#failSync()`：
+所以 `install` 在抛出错误前，需要把这次加载已经登记过的 effect 全部撤掉。runtime 在 `Fiber.#failSync()` 中完成这次回滚：
 
 ``` {.ts #fiber/fail-sync}
   #failSync(error: unknown): void | Promise<void> {
@@ -25,34 +25,40 @@ install((ctx) => {
     const finish = () => {
       this.state = 'failed'
       this.recordError(error)
+      this.#detach()
+    }
+    const fail = () => {
+      finish()
       throw error
     }
-    let cleanup: void | Promise<void>
+
+    let cleanup: void | Promise<void> | null = null
     try {
       cleanup = this.#teardown()
     } catch (cleanupError) {
       this.runtime.errors.push(cleanupError)
-      return finish()
+      fail()
     }
     if (isThenable(cleanup)) {
       return cleanup.then(
         () => finish(),
         (cleanupError) => {
           this.runtime.errors.push(cleanupError)
-          return finish()
+          finish()
         },
       )
     }
-    return finish()
+    fail()
   }
 
   recordError(error: unknown): void {
     this.error = error
+    if (this.runtime.errors.includes(error)) return
     this.runtime.errors.push(error)
   }
 ```
 
-`#teardown()` 就是上一篇清理 fiber 的函数：按逆序执行已经登记的 effect。清理完以后 fiber 标成 `failed`，错误照原样抛出。调用方仍然能看到 `missing config`，只是环境里不再有半截状态。如果清理中的 disposer 也抛错，错误会记进 `runtime.errors`，但不会覆盖最初导致失败的那个错误。
+`#teardown()` 就是上一篇清理 fiber 的函数：按逆序执行已经登记的 effect。清理同步完成时，fiber 标成 `failed`，原始错误直接抛给调用方；清理含异步 disposer 时，`#failSync()` 返回 Promise，等清理结束后再把 fiber 标成 `failed`、移除 child 并记录错误。无论哪条路径，失败 fiber 都会从父子列表和 `runtime.fibers` 中移除。调用方在同步路径仍能看到 `missing config`，环境里不会再留下半截状态。同一错误对象只会记入 `runtime.errors` 一次；清理中的 disposer 也抛错时，该错误同样记入，但不会覆盖最初导致失败的错误。
 
 ## effect 内部的半截状态
 

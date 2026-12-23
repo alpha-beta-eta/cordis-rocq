@@ -14,7 +14,7 @@
 
 dsh 的 `tools` 由插件作为 service 提供；provider 更换时，依赖 `tools` 的插件停用并重新加载，长期运行的 session 和 agent loop 继续。`test/13-dsh.test.ts` 的 `testRunnerPlugin` 展示了这一模式。
 
-dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(function* () { ... })` 注册 tool 并返回 disposer。实现位置的完整对应与 baseline 见[附录：与真实 Cordis / dsh 的对应](appendix-mapping.md)。dsh 当前版本是 Developer Preview，`SAFETY.md` 说明尚未经过安全审计。
+dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(function* () { ... })` 注册 tool 并返回 disposer。实现位置的完整对应与基准见[附录：与真实 Cordis / dsh 的对应](appendix-mapping.md)。dsh 当前版本是 Developer Preview，`SAFETY.md` 说明尚未经过安全审计。
 
 ## 系列的机制总结
 
@@ -24,9 +24,9 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 | 逆序清理、generator 逐步 yield | 依赖顺序正确，初始化失败能回滚 |
 | `provide` / `inject` 与等待 | 插件只声明依赖，由 runtime 安排加载 |
 | `committed` 视图与重新激活 | provider 更换后 consumer 自动跟上 |
-| 先撤服务再清理 | 使用者在 provider 关闭前完成清理 |
+| 先撤 service 再清理 | consumer 在 provider 关闭前完成清理 |
 | 子 fiber | 长期状态与短生命周期注册分开 |
-| 异步 activation 编号 | 加载过程中的环境变化不污染结果 |
+| 异步 activation | 加载过程中的环境变化不污染结果 |
 
 形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理。继续深入可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现里的配置、隔离、异步和错误处理。
 

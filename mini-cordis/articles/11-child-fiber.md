@@ -81,7 +81,17 @@ export class Fiber {
   #committedMatches(): boolean {
     return this.deps.every((key) => this.committed.get(key) === this.runtime.services.get(key))
   }
+
+  #detach(): void {
+    this.runtime.fibers.delete(this)
+    if (this.parent) {
+      const index = this.parent.children.indexOf(this)
+      if (index >= 0) this.parent.children.splice(index, 1)
+    }
+  }
 ```
+
+`#detach()` 把 fiber 从 `runtime.fibers` 和父 fiber 的 `children` 中移除；卸载、失败回滚和重新激活失败都用它收尾。
 
 子 fiber 通过 `spawn()` 创建并挂到父 fiber 下：
 
@@ -241,8 +251,14 @@ test('子 fiber 随 tools 替换，外层连接保持不动', async () => {
   await app.settle()
   assert.equal(connections, 0)
   assert.deepEqual(registryB.names(), [])
-  assert.equal(log.filter((entry) => entry === 'register:tool').length, 2)
-  assert.equal(log.filter((entry) => entry === 'unregister:tool').length, 2)
+  assert.deepEqual(log, [
+    'connect',
+    'register:tool',
+    'unregister:tool',
+    'register:tool',
+    'unregister:tool',
+    'disconnect',
+  ])
   await app.dispose()
 })
 
@@ -271,3 +287,4 @@ test('父插件退出时先清理子 fiber，再清理父插件的资源', async
 
 1. 在外层插件里再增加一个 `ctx.inject(['missing'], ...)`，确认父插件退出时等待中的子 fiber 也被销毁。
 2. 比较两种写法在外层连接上的日志差异：整个插件声明 `inject: ['tools']` vs 使用子 fiber。
+3. 给 `ctx.inject` 的 callback 返回值加上清理函数，确认依赖失效时它会被调用。

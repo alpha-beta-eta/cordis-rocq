@@ -6,7 +6,7 @@
 
 第 1 章的 `src/mini.ts` 让 `Context` 直接持有 effect。完整运行时拆成三个对象：`Runtime` 保存 `services`、`fibers` 和 `errors`，负责 `notify()` 与 `settle()`；`Fiber` 保存生命周期、子 fiber、依赖、`committed` 和 `#effects`；`Context` 把 `effect()`、`plugin()`、`provide()`、`get()`、`dispose()` 等调用转发给所在的 `Fiber`。
 
-下面各章按机制展开这些对象。第 2–3 章修改 `Fiber.#teardown()` 和 `#failSync()`；第 6 章给出 `Runtime`、`Fiber` 的服务字段与 `provide()`；第 7–9 章展开 `onServiceChange()` 与 `committed`；第 10 章给出 `schedule()` 和异步加载；第 11 章补齐 `Fiber` 的字段、构造函数、`spawn()`、`Context` 的其余转发和 `install()`。后面代码里尚未定义的字段和方法，按这张分工理解即可。
+下面各章按机制展开这些对象。第 2–3 章修改 `Fiber.#teardown()` 与 `#failSync()`；第 6 章给出 `Runtime`、`Fiber` 的服务字段与 `provide()`；第 7 章展开 `onServiceChange()` 与 `committed`；第 8 章给出 `#withdrawServices()`、`deactivate()`、`dispose()` 与清理期间的 `get()`；第 9 章验证安装顺序无关性；第 10 章给出 `schedule()` 和异步加载；第 11 章补齐 `Fiber` 字段、构造函数、`spawn()`、`Context` 的其余转发和 `install()`。后面代码里尚未定义的字段和方法，按这张分工理解即可。
 
 ## runner 的启动与事件订阅
 
@@ -169,7 +169,7 @@ interface EffectRecord {
 
 ## 测试观察到的清理顺序
 
-`test/02-order.test.ts` 用日志记录了两次卸载：普通 effect 逆序撤销；先订阅再启动的 runner 卸载时先 `unsubscribe` 再 `close`，并且 runner 已经停止。
+`test/02-order.test.ts` 用日志记录了两次卸载：普通 effect 逆序撤销；先启动再订阅的 runner 卸载时先 `unsubscribe` 再 `close`，并且 runner 已经停止。
 
 运行：
 
