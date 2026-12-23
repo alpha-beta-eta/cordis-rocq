@@ -164,5 +164,68 @@ check("ext 读同一个请求不订阅, 不随世界变化重载; 世界没有 w
   assert.strictEqual(plain.fibers.get(id).phase, "active");
 });
 
+// 资源作来源 (edsl/EDSL.md 10.61): { kind: "source", of: 句柄, key? } 由资源模块的 read/watch 作答, 不经世界
+const counter = {
+  acquire(start) { return { n: start, subs: new Set(), released: false }; },
+  release(r) { r.released = true; },
+  read(r, key) { return key === "double" ? r.n * 2 : r.n; },
+  watch(r, _key, notify) { r.subs.add(notify); return () => r.subs.delete(notify); },
+};
+const bump = (r) => { r.n++; for (const f of [...r.subs]) f(); };
+let held = null, loads = 0;
+const sourced = (name, key) => ({ name, inject: ["tools"], optional: [], provide: [],
+  *body() {
+    loads++;
+    const h = yield I.resource(counter, [10]);
+    const v = yield I.observe(key === undefined ? { kind: "source", of: h } : { kind: "source", of: h, key });
+    yield I.put("tools", { name, v });
+  } });
+
+check("source: 回答由资源模块的 read 给出 (没有世界也行); 两次获取是两个来源, 请求不撞", () => {
+  const s = new Manager({});
+  s.install(host);
+  s.install(sourced("c1"));
+  s.install(sourced("c2", "double"));
+  s.settle();
+  const got = (n) => s.contributions("tools").find((c) => c.name === n)?.v;
+  assert.deepStrictEqual([got("c1"), got("c2")], [10, 20]);
+});
+
+check("source 的 observe: 资源通知后重新问, 回答变了重载 (重新获取资源, 读新的); 卸载后订阅随资源释放", () => {
+  const mod = { ...counter, acquire(start) { held = counter.acquire(start + (loads > 1 ? 5 : 0)); return held; } };
+  loads = 0;
+  const s = new Manager({});
+  s.install(host);
+  const id = s.install({ name: "w", inject: ["tools"], optional: [], provide: [],
+    *body() { loads++; const h = yield I.resource(mod, [1]); const v = yield I.observe({ kind: "source", of: h }); yield I.put("tools", { name: "w", v }); } });
+  s.settle();
+  const got = () => s.contributions("tools").find((c) => c.name === "w")?.v;
+  assert.strictEqual(got(), 1);
+  const first = held;
+  bump(first);
+  s.settle();
+  assert.strictEqual(loads, 2);
+  assert.ok(first.released);
+  assert.strictEqual(got(), 6);
+  assert.strictEqual(first.subs.size, 0, "the old subscription was not dropped");
+  s.dispose(id);
+  s.settle();
+  assert.ok(held.released);
+  assert.strictEqual(held.subs.size, 0);
+});
+
+check("source 的请求要求句柄来自有 read 的资源模块: 普通值、原语、没有 read 的模块都失败 (种类 program)", () => {
+  const s = new Manager({});
+  const bad = (name, mk) => s.install({ name, inject: [], optional: [], provide: [],
+    *body() { const of = yield* mk(); yield I.ext({ kind: "source", of }); } });
+  const ids = [
+    bad("plain", function* () { return {}; }),
+    bad("noread", function* () { return yield I.resource({ acquire: () => ({}), release() {} }, []); }),
+    bad("extra", function* () { const h = yield I.resource(counter, [0]); return { h }; }),
+  ];
+  s.settle();
+  for (const id of ids) assert.strictEqual(s.failure(id)?.kind, "program", String(id));
+});
+
 fs.rmSync(dir, { recursive: true });
 console.log(`${checks} checks passed`);

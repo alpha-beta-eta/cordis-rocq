@@ -13,7 +13,7 @@ import assert from 'node:assert'
 import { Context } from '@deepseek-ai/cordis'
 
 const require = createRequire(import.meta.url)
-const { toCordis } = require('../runtime/cordis.js')
+const { toCordis, keepData } = require('../runtime/cordis.js')
 require('../runtime/dsh.js')
 const { edsl_genui } = require('../out/racket/dsh.js')
 const { load } = require('../dsh/genui/engine.cjs')
@@ -287,6 +287,26 @@ await check('卸载: 两边都不剩段与路由; 再装照常', async () => {
     await h.settle()
     assert.strictEqual(h.routes.size, 3, which)
   })
+})
+
+await check('loader 写回配置按 Config 简化 (internal/commit 里 schema.simplify): 原插件的 Config 丢掉 edslData, keepData 包过的留下', async () => {
+  // 真实宿主上 (checker/real/run-genui.sh) 数据只活在内存里、条目重装即丢, 原因在这一步; dsh/genui/index.mjs 导出的是包过的
+  const C = original.Config
+  assert.strictEqual(typeof C?.simplify, 'function', 'the original Config is not Schemastery')
+  const data = { chosen: true, mode: 'plus', show: false }
+  const raw = { ...CONFIG, edslData: data }
+  const plus = { ...CONFIG, promptMode: 'plus', edslData: data }
+  // 其余都是默认值时整份简化成 null; 有别的非默认字段时只留声明过的键. 两种都丢掉 edslData
+  assert.strictEqual(C.simplify(raw), null)
+  assert.deepStrictEqual(C.simplify(plus), { promptMode: 'plus' })
+  const K = keepData(C)
+  assert.deepStrictEqual(K.simplify(raw), { edslData: data })
+  assert.deepStrictEqual(K.simplify(plus), { promptMode: 'plus', edslData: data })
+  assert.strictEqual(K.simplify(CONFIG), null)
+  // 解析照旧 (volatile 字段是新包的引用, 比读出来的值)
+  const [k, c] = [K(CONFIG), C(CONFIG)]
+  for (const f of ['promptMode', 'promptEnabled', 'showPromptToggle']) assert.strictEqual(k[f].get(), c[f].get(), f)
+  assert.deepStrictEqual([k.sectionName, k.sectionOrder], [c.sectionName, c.sectionOrder])
 })
 
 out(`${checks} checks passed`)

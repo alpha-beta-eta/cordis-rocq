@@ -303,7 +303,10 @@ module Make (S : Sym.S) = struct
                      (put_port events (D.listener ~event:(str "agent/pre-step") ~handler:(js wp [ str "listener"; e; str "agent/pre-step" ]))
                         (put_port events (D.listener ~event:(str "tools/change") ~handler:(js wp [ str "listener"; e; str "tools/change" ]))
                            (on_scoped "agent/created" agent (fun ev -> field ev "agent")
-                              (fun ev _ -> resource "dsh/wmcp/agent.cjs" [ e; field ev "agent" ] (fun _ -> done_))
+                              (fun ev here ->
+                                resource "dsh/wmcp/agent.cjs" [ e; field ev "agent" ] (fun g ->
+                                    observe (record [ ("kind", str "source"); ("of", g) ]) (fun d ->
+                                        if_ (field d "any") (put_scoped here restrict (D.deny (field d "deny")) done_) done_)))
                               (spawn wmcp_tools (spawn wmcp_web done_))))))))
         : ([ `Wmcp | `Events ], [ `Sessions | `Agents ], [ `Wmcp ]) prog)
 

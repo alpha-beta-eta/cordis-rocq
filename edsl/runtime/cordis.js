@@ -51,7 +51,7 @@
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
 const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon,
-  dataFields, dataValid, dataRecover, withCrash } = require("./rt.js");
+  dataFields, dataValid, dataRecover, withCrash, sourceReq, withSources, staleSource } = require("./rt.js");
 const layers = require("./layers.js");
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
@@ -232,12 +232,13 @@ const PENDING = Symbol("edsl.pending");
 // 世界的第三个参数是提问的 fiber 的 ctx (edsl/EDSL.md 10.57): 宿主据此找它的服务 (dsh 的世界读设置要 settings), 不是语义的一部分,
 // 回答仍只由请求与外部世界决定; 重新问 (reconfigure) 时交的是第一次提问的那个 ctx.
 const EXT = Symbol("edsl.ext");
-const worldState = { world: null, answers: new Map() };
+// w 是包了来源请求的世界 (rt.js 的 withSources, edsl/EDSL.md 10.61): { kind: "source" } 由资源模块作答, 其余交给 world
+const worldState = { world: null, w: withSources(null), answers: new Map() };
 function useWorld(world) {
   for (const a of worldState.answers.values()) unwatch(a);
   const old = { ...worldState };
-  worldState.world = world; worldState.answers = new Map();
-  return () => { worldState.world = old.world; worldState.answers = old.answers; };
+  worldState.world = world; worldState.w = withSources(world); worldState.answers = new Map();
+  return () => { worldState.world = old.world; worldState.w = old.w; worldState.answers = old.answers; };
 }
 function forgetWorld(name) {
   for (const [k, a] of [...worldState.answers]) if (k.startsWith(name + "\u0000")) { worldState.answers.delete(k); unwatch(a); }
@@ -252,7 +253,7 @@ function unwatch(a) {
 const notified = new Set();
 // 订阅挂在提问的 fiber 上 (dsh 的世界用 ctx.on), 随它卸载摘下, 而记住的回答活得更久: 提问的 fiber 换了就换新的 ctx 重新订阅
 function watchWorld(name, a, ctx = a.ctx ?? null) {
-  if (typeof worldState.world?.watch !== "function") return;
+  if (typeof worldState.world?.watch !== "function" && a.req?.kind !== "source") return;
   if (a.unwatch && a.watchFiber === (ctx?.fiber ?? null)) return;
   if (a.unwatch) { try { a.unwatch(); } catch { /* 旧的订阅已随旧 fiber 摘下 */ } }
   a.ctx = ctx; a.watchFiber = ctx?.fiber ?? null;
@@ -263,7 +264,7 @@ function watchWorld(name, a, ctx = a.ctx ?? null) {
     setImmediate(() => { notified.delete(name); reconfigure([name]); });
   };
   try {
-    const u = worldState.world.watch(name, structuredClone(a.req), notify, a.ctx ?? null);
+    const u = worldState.w.watch(name, structuredClone(a.req), notify, a.ctx ?? null);
     if (typeof u === "function") a.unwatch = u;
   } catch { /* 世界不肯订阅: 与 ext 相同 */ }
 }
@@ -272,16 +273,16 @@ function askWorld(name, req, ctx = null, watch = false) {
   if (worldState.answers.has(key)) { const a = worldState.answers.get(key); if (watch) watchWorld(name, a, ctx); return a; }
   const a = { req, ctx, settled: false, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
   worldState.answers.set(key, a);
-  if (watch && worldState.world) watchWorld(name, a, ctx);
+  if (watch && (worldState.world || req?.kind === "source")) watchWorld(name, a, ctx);
   const settle = (v) => {
     if (v === undefined) a.why = "refused";
     else { try { a.value = freeze(structuredClone(v)); a.ok = true; } catch (e) { a.why = `answer is not data (${e.message})`; } }
     a.settled = true;
   };
   const refuse = (e) => { a.why = String(e?.message ?? e); a.settled = true; };
-  if (!worldState.world) { refuse("no world"); return a; }
+  if (!worldState.world && req?.kind !== "source") { refuse("no world"); return a; }
   let r;
-  try { r = worldState.world(name, req, ctx); } catch (e) { refuse(e); return a; }
+  try { r = worldState.w(name, req, ctx); } catch (e) { refuse(e); return a; }
   if (r !== null && typeof r === "object" && typeof r.then === "function") a.done = Promise.resolve(r).then(settle, refuse);
   else settle(r);
   return a;
@@ -297,9 +298,9 @@ function rerun(select, forget, pick) {
   const changed = new Set();
   for (const [k, a] of worldState.answers) {
     const name = k.slice(0, k.indexOf("\u0000"));
-    if (!select(name, a) || !a.settled || changed.has(name)) continue;
+    if (!select(name, a) || !a.settled || changed.has(name) || staleSource(a.req)) continue;
     let r;
-    try { r = a.local ? a.local() : worldState.world ? worldState.world(name, structuredClone(a.req), a.ctx ?? null) : undefined; } catch { r = undefined; }
+    try { r = a.local ? a.local() : worldState.world || a.req?.kind === "source" ? worldState.w(name, structuredClone(a.req), a.ctx ?? null) : undefined; } catch { r = undefined; }
     const was = a.ok ? canon(a.value) : null;
     const now = r !== null && typeof r === "object" && typeof r.then === "function" ? "<pending>"
       : r === undefined ? null : canon(r);
@@ -336,6 +337,33 @@ const unwrapConfig = (v) => {
 // 持久数据 (edsl/PERSIST.md 3.4): 放在条目根 fiber 的配置里 (config.edslData)。写即 fiber.update, 正是 Cordis 默认的写即重启
 // (update 的默认尾巴 restart, 宿主可以经 internal/update 拦下), 宿主的 loader 收到 internal/commit 把配置写回磁盘, 数据跨进程保留。
 // 读从 config 取 (update 同步换掉 config, 重启后的加载读到新值); 不合声明时按自动迁移 τ 恢复 (rt.js 的 dataRecover)
+// 宿主的 loader 提交配置时按插件的 Config 简化 (dsh 的 cordis-plugin-loader: internal/commit 里 schema.simplify(config)), Schemastery
+// 的 object 简化只留声明过的键 (其余都是默认值时整份简化成 null), 条目配置里的 edslData 因此在写回 loader 与磁盘时被丢掉, 只活在内存里, 条目一重装就没了
+// (checker/real/run-genui.sh, edsl/EDSL.md 20.6). 带持久数据的插件导出的 Config 经 keepData 包一层: simplify 之后把 edslData 放回去,
+// 其余 (校验、默认值、volatile 标记) 照旧是原来的 Config。没有 Config (undefined) 时 loader 原样写, 不用包
+function keepData(Config) {
+  if (Config === undefined || Config === null) return Config;
+  return new Proxy(Config, {
+    get(t, p) {
+      const v = Reflect.get(t, p, t);
+      if (p !== "simplify" || typeof v !== "function") return typeof v === "function" ? v.bind(t) : v;
+      return function (config, ...rest) {
+        const out = v.call(t, config, ...rest);
+        const d = config !== null && typeof config === "object" ? config.edslData : undefined;
+        if (d === undefined) return out;
+        // 其余都等于默认值时 Schemastery 简化成 null (整份配置省掉), 这时只留数据
+        if (out === null || out === undefined) return { edslData: d };
+        return typeof out === "object" ? { ...out, edslData: d } : out;
+      };
+    },
+  });
+}
+// 持久数据怎样写: 默认 fiber.update (Cordis 的写即重启; loader 收到 internal/commit 改条目的选项)。可是 loader 只把根配置文件
+// 里的条目写回磁盘, bundle 层插入的条目 (插件包自己的 cordis.patch.yml 插入的, EDSL 改写都是) 的改动只留在内存里, 宿主一重启
+// 就没了 (checker/real/run-genui.sh)。宿主有自己的持久化时经 useDataWriter 换掉: writer(条目根 fiber, 新配置, ctx) 交回
+// promise 即由它写 (写完要让条目带着新配置重启), 交回 undefined 退回 fiber.update。dsh 的见 runtime/dsh.js (configEditor)
+let dataWriter = null;
+function useDataWriter(f) { const old = dataWriter; dataWriter = f; return () => { dataWriter = old; }; }
 function dataNow(entry, fields) { return dataRecover(fields, unwrapConfig(entry.config ?? {})?.edslData); }
 function configOf(entry, req) {
   const all = unwrapConfig(entry._effectiveConfig ?? entry.config ?? {});
@@ -733,7 +761,7 @@ function makeApply(plugin, present, kx) {
           case "ext": {
             if (!askers.has(plugin.name)) askers.set(plugin.name, new Map());
             askers.get(plugin.name).set(ctx.fiber, entryId(entry));
-            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(ins.req), ctx, ins.watch === true);
+            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(sourceReq(ins.req)), ctx, ins.watch === true);
             if (!a.settled) return { [EXT]: a };
             if (!a.ok) throw kinded(new Error(`external: ${a.why}`), "external");
             return a.value;
@@ -762,7 +790,9 @@ function makeApply(plugin, present, kx) {
             const next = { ...cur, ...unwrap(ins.patch) };
             if (!dataValid(fs, next)) { ctx.logger.warn(`${plugin.name}: updateData rejected`); return undefined; }
             if (canon(next) === canon(cur)) return undefined;
-            const r = entry.update({ ...(entry.config ?? {}), edslData: structuredClone(next) });
+            const config = { ...(entry.config ?? {}), edslData: structuredClone(next) };
+            let r = dataWriter ? dataWriter(entry, config, ctx) : undefined;
+            if (r === undefined) r = entry.update(config);
             if (r && typeof r.then === "function") r.then(undefined, (e) => ctx.logger.error(e));
             return undefined;
           }
@@ -953,4 +983,4 @@ function contributions(ctx, key, scope) {
   return b ? b.C.map((e) => e.value) : null;
 }
 
-module.exports = { I, payload, useGate, usePatient, useVoidOnLeave, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };
+module.exports = { I, payload, useGate, usePatient, useVoidOnLeave, toCordis, keepData, useDataWriter, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };

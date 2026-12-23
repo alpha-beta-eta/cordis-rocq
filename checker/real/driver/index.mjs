@@ -30,6 +30,7 @@ import { createRequire } from 'node:module'
 //   { op: 'restartEach', names, ms?, label }  插件名在 names 里的条目逐个停用再启用, 记下重启后不在 ACTIVE 的 fiber
 //   { op: 'realm', label }               这个 realm 是否已 lockdown (全局 lockdown、harden, 原始对象冻结了没有)
 //   { op: 'entryConfig', id, keys, label } 条目配置 (loader 记着的选项) 里的这些键
+//   { op: 'fileGrep', path, match, context?, label }  文本文件里含 match 的行 (path 可以 $DSH_HOME 开头)
 //   { op: 'services', name, label }       记下服务 name 由哪个插件提供
 //   { op: 'fibers', id, label, errorChars?, stack? } 记下条目 id 下所有 fiber 的状态 (错误信息截到 errorChars 个字符, 默认 160;
 //   stack 为真时报调用栈而不只是消息)
@@ -711,6 +712,15 @@ export function apply(ctx) {
               await new Promise(r => setTimeout(r, 20))
             }
             record({ op: 'waitJsonTime', label: step.label, note: `${step.key}=${due ? new Date(due).toISOString() : due}, 现在 ${new Date().toISOString()}` })
+            break
+          }
+          case 'fileGrep': {
+            // 文本文件 path 里含 match 的行 (前后各带 context 行); 用来看 loader 写回磁盘的配置
+            const p = step.path.replace(/^\$DSH_HOME/, process.env.DSH_HOME ?? '')
+            let lines; try { lines = fs.readFileSync(p, 'utf8').split('\n') } catch (e) { record({ op: 'fileGrep', label: step.label, note: `${step.path}: ${e.code ?? e}` }); break }
+            const c = step.context ?? 0, hit = new Set()
+            lines.forEach((l, i) => { if (l.includes(step.match)) for (let j = Math.max(0, i - c); j <= Math.min(lines.length - 1, i + c); j++) hit.add(j) })
+            record({ op: 'fileGrep', label: step.label, note: `${step.path} 含 ${step.match}: ${hit.size ? [...hit].sort((a, b) => a - b).map(j => lines[j].trim()).join(' | ').slice(0, 900) : '(无)'}` })
             break
           }
           case 'readJson': {

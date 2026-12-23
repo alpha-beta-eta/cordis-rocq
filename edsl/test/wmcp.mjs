@@ -141,6 +141,28 @@ await check('webServer 重启: 路由撤销后重新登记; 门不受影响, a1 
   assert.deepStrictEqual(h.denied('a1'), ['windows_desktop'])
 })
 
+await check('deny 集合变了 (桥接工具登记, tools/change): 原插件在替身上重算, 程序经 observe 读到新集合, 换成一份新的限制 (edsl/EDSL.md 10.61)', async () => {
+  const mine = () => h.restrictions.filter((r) => r.agent === 'a1')
+  assert.strictEqual(mine().length, 1)
+  const before = mine()[0]
+  const off = h.tools.register({ name: 'mcp__windows__Screenshot' })
+  h.root.emit('tools/change')
+  await h.settle()
+  assert.deepStrictEqual(h.denied('a1'), ['mcp__windows__Screenshot', 'windows_desktop'])
+  assert.strictEqual(mine().length, 1, 'the old restriction was not withdrawn')
+  assert.notStrictEqual(mine()[0], before)
+  // 同一个集合再通知一次: 回答没变, 不重载, 限制还是那一份
+  const same = mine()[0]
+  h.root.emit('tools/change')
+  await h.settle()
+  assert.strictEqual(mine()[0], same)
+  off()
+  h.root.emit('tools/change')
+  await h.settle()
+  assert.deepStrictEqual(h.denied('a1'), ['windows_desktop'])
+  assert.strictEqual(mine().length, 1)
+})
+
 await check('a1 结束: 它的限制撤销', async () => {
   a1.fiber.dispose()
   await h.settle()

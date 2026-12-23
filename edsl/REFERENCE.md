@@ -130,6 +130,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `(record [kind "setting"] [ns 条目] [field "a.b"])` | 宿主设置里配置条目 `ns` 当前的值（密钥已脱敏），`field` 取其中一项；条目或字段不在答 `null`。dsh 上用 `observe` 读时，配置一改就重新问 |
 | `(record [kind "tools"] [prefix p])` | 只在 dsh 上：当前登记的工具名（去重排序），给了 `prefix` 只要以它开头的。用 `observe` 读时随 `tools/change` 重新问 |
 | `(record [kind "display"])`、`(record [kind "env"] [name n])` | 只在 dsh 上：有没有图形显示；环境变量的值（没有答 `null`） |
+| `(record [kind "source"] [of h] [key k])` | 任何宿主：由资源句柄 `h` 背后的资源模块作答（`read(资源, key)`；`key` 可省）。模块给出 `watch(资源, key, notify)` 时，`observe` 在它通知后重新问。资源释放后不再作答；`h` 不是资源模块的句柄、或模块没有 `read`，是程序错误（edsl/EDSL.md 10.61） |
 
 `observe` 的回答不要含自己的贡献：比如往 `tools` 登记工具的插件 `observe` 整张工具表，每次重载都改变回答，永不停。
 用 `prefix` 之类把自己排除在外。运行时不查这一点。

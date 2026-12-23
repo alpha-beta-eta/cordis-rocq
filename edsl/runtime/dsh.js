@@ -92,7 +92,7 @@
 //              其次会话头的 agentPreset。这两个服务是宿主的基础设施 (同 list 用的 agents),不算程序的依赖;不在即跳过。
 //              会话的 session/event (如 agent-preset/selected) 报告条目可能变了,适配层重新取,变了即重挂子 fiber。
 
-const { definePort, defineScope, useWorld } = require("./cordis.js");
+const { definePort, defineScope, useWorld, useDataWriter } = require("./cordis.js");
 const { defineTargets } = require("./layers.js");
 const dns = require("dns");
 const table = require("../hosts/dsh.json");
@@ -332,5 +332,17 @@ dshWorld.watch = (_component, req, notify, ctx) => {
   return () => { for (const off of offs) off(); };
 };
 useWorld(dshWorld);
+
+// 持久数据落盘 (edsl/PERSIST.md 3.4, runtime/cordis.js 的 useDataWriter): dsh 的 loader 不把 bundle 层插入的条目的改动写回磁盘,
+// settings 写配置走的是 configEditor.edit(条目, change): 在 profile 的 cordis.patch.yml 里写这个条目的 config, 再让 loader
+// reconcile (条目带着新配置重启, 与 fiber.update 的写即重启同一个结果)。这里同样写, 只改 edslData 一项。宿主没有 configEditor
+// (桩宿主、别的 profile) 或条目不归 loader 管时交回 undefined, 退回 fiber.update
+useDataWriter((fiber, config, ctx) => {
+  let editor;
+  try { editor = ctx.get?.("configEditor"); } catch { editor = undefined; }
+  const row = fiber.entry;
+  if (!editor || typeof editor.edit !== "function" || !row) return undefined;
+  return editor.edit(row, (raw) => ({ ...(raw ?? {}), edslData: structuredClone(config.edslData) }));
+});
 
 module.exports = { dshWorld };
