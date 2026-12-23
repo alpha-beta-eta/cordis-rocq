@@ -96,6 +96,21 @@
 
 这些建议会改变 Cordis 的行为或接口。演算里有定理，但值不值得改取决于作者的取舍。"作者的相关决定"一栏写明他已经说过什么，提的时候要从那里接着说。
 
+**fork 里的实现（12-23）。** 本节十条都已在私有 fork 实现，不等作者表态；用法写在 fork 的 `docs/guide/advanced/declarations.md`，与上游的差异汇总在 fork 的 `FORK.md`。各条的分支与取舍：
+
+| # | fork 分支 | 做法 | 与演算或建议的差别 |
+|---|---|---|---|
+| c | `feat/declared-provisions` | 组件可声明 `provide: [...]`。插入时与在场 fiber 的声明及当前绑定对照：与未在处置的 fiber 撞名，或者插入后依赖成环，`use()` 抛错；与正在处置的 fiber 撞名时放行，由 2.1 的等待接上。声明了的组件只能 provide 声明的名字 | 只有声明了的组件参与检查，未声明的照旧在 `provide` 时才发现冲突。成环只沿"声明或当前绑定的提供者"找，spawn 边不在内。演算的排队在插入前，这里的等待在 `provide` 时（见 2.1） |
+| m | `feat/optional-services` | 组件字段 `optional: [...]`，`fiber.present(name)` 判断在不在。在场集在加载开始时固定，在场的可读、被持有；出现、消失、换实现都重载 | 照 `Ext/Optional.v`。不是 #97 的 `required: false`：不进 `inject`，属性读不在场的服务照旧抛错 |
+| d | `feat/check-at-provide` | `check` 在 `provide` 时以值为 `this` 求值一次，不过就不提供，名字留给别人 | **不兼容**：不再按依赖者的 ctx 求值，通知也不再重新求值。`[Service.check]` 在 `Service` 构造函数里求值，早于子类字段初始化 |
+| L4 | `feat/patient-scheduling` | 组件字段 `patient: true`：除自己与祖先外没有 fiber 在 LOADING、UNLOADING 时才开始加载；等待期间 PENDING 但未落定 | 按组件选择，不是全局策略，所以只保证耐心的那些 fiber。祖先豁免，避免父 fiber 加载中 spawn 的子 fiber 被自己挡住。没有实现 `KPatient` 的"等导出者"一条。cordis-check 的 `twice` 的 restart 情形写成了测试：不耐心开始两次，耐心开始一次 |
+| 失败 | `feat/retry-failure-on-new-view` | 失败记下它所用的绑定；必需的服务都在、且至少一个换了实现时清除失败并重新加载 | 演算（`ViewFail.v` 的 `VClear`）视图一变就清除，依赖消失也算；fork 在依赖缺席期间保留 FAILED，让原因看得见，等依赖回来且换了实现再重试 |
+| 撞名 | `feat/exported-and-private-services` | `provide: { export: { name: { priority } }, private: [...] }`。私有名字按 fiber 隔离，与对它的 ctx 做 `isolate` 相同；导出名字绑定到就绪者中唯一的最高优先级，并列时不绑定并经 `error` 事件报告一次，赢家离开或不再就绪时下一个接手，更高优先级的就绪后接过 | 不做 `KPatient` 的"等导出者"。依赖者照旧写 `inject: ['x']`，没有 `local:` 前缀：私有名字靠隔离自动解析到最近的祖先。数组形式保持 c 的独占语义，不改成"同优先级的导出" |
+| 升级 | `feat/upgrade-rollback`、`fix/rollback-followups` | `replace(old, new, { rollback: true })`：新组件第一次加载失败就退回旧组件，失败照旧报告；到达 ACTIVE 后保留。hmr 改用它。退回后，文件的模块导出的是失败的那版，所以登记表记下"从哪个组件退回"，下一次替换失败的组件时一并带上退回的 fiber，下次编辑照样生效 | 只做代码。配置更新不回滚：作者的设计是"接受的配置保留"（#245、#474），无效配置已由校验在应用前拒绝，这对应演算里"检查不过就不升级"；演算没有"先试再退回"的定理，所以不把它推到配置上 |
+| 外部 | `feat/resources-and-external` | `fiber.external(key, read)`：同一组件、同一 key 跨重启得到同一回答，拒绝也记住并以 `ExternalError` 抛出；替换组件或 `registry.forget()` 后重新读 | 回答不做 `structuredClone` 与冻结（rt.js 的 `ask` 做）。缓存挂在组件的 runtime 上，`replace` 并入已登记的组件时沿用那份缓存 |
+| 释放 | `feat/resources-and-external` | `fiber.resource(acquire, release, label?)`：登记不会失败；`release` 抛错时经新的 `leak` 事件报告一次，卸载继续，不算 fiber 失败 | 只覆盖经 `resource()` 获取的资源；普通 effect 的 disposer 抛错照旧经 `error` 报告 |
+| 数据 | `docs/declarations-and-conventions` | 写成约定（fork 的 `conventions.md` 末节），不改行为 | 没有给数据一个类似 EDSL `#:data` 的接口 |
+
 | # | 建议 | 原则与依据 | 上游现状 | 作者的相关决定 |
 |---|---|---|---|---|
 | c | 组件声明提供集合，插入时对照已有组件检查，撞名的不让装；依赖成环在插入时报错 | 演算的 `O-Insert` 不接纳与已有 fiber 的提供集合相交的组件，论文 §4.2.1 同样要求。单一提供者由此得到保证，依赖是否无环也就能静态判定，进展与合流都要用到无环（`Hwf`）。现在撞名时谁失败，取决于谁先运行到 `provide`，结果因而依赖网络快慢；按插入检查以后，被拒的总是配置里后写的那一个（科普第 12 篇）。真实插件：dsh-remote 与 ds-harness-remote 争 `dshRemote`，输的一方只打警告就继续运行（checker/REPORT.md R3）；链接期检查原型 `checker/link/` 在 28 个真实插件上查出这一对 | 冲突在 `provide` 运行到时才抛错（`reflect.ts:356`）。组件不声明提供集合。依赖成环时永远停在 PENDING、不报错；#475 起 `await fiber` 以带 `missing` 的 `FiberError('PENDING')` 拒绝（`fiber.ts:546-561`），看得到缺哪个服务，但不指出是环。dsh 的 Cordis 还留着 `provide` 这个类型字段（dsh `registry.ts:108`），同样不检查 | #415（`dfb8318`，12-06）删掉了 `Component.provide`，它原先只是类型声明、用作 `Service` 的默认名字；PR 正文为空，理由未说明。他处理服务名冲突的办法是约定与结构：用 `std:` 命名空间隔开第三方服务与以后新增的官方服务（#383："so that a service name chosen by a third-party component cannot collide with an official service added later"）；把可多实例的 proxy 改成普通插件（#391）。同向的先例：fs 要求挂载前缀互不相交，重叠时 `mount()` 抛错（#411）。提这条要加回一项元数据，是接口改动，宜先问 #415 删除的理由，并引 #411 |
@@ -152,6 +167,8 @@
 ### 5.4 文档约定
 
 不改行为，只把演算推出的约定写进 Cordis 的文档。差异 q、r 在两个 Cordis 上相同，下面各条对上游与 dsh 的 Cordis 都适用。
+
+五条都已写进 fork 的 `docs/guide/advanced/conventions.md`（分支 `docs/declarations-and-conventions`）。最后一条已有答案：fiber 每次重跑都拿到**同一个** ctx（fork 的测试 "passes the same context to every run of a fiber"），所以按 ctx 判断"已经跑过"会在重启后误判。第二条上游的 `effects.md` 已有一节（Concurrent and Serial Teardown），约定页只给例子并链过去。
 
 - **"有就额外做点什么"写成嵌套的 `ctx.inject`，不用 `ctx.get`**（第 4 节第 2 条）。`ctx.inject(['foo'], ctx => ...)` 在 `foo` 出现时加载、消失时卸载，生命周期由运行时管；`ctx.get` 只读一次，`foo` 后来出现或换了实例都不知道。这是作者在 #97 里给的写法。dsh 的 368 处 `ctx.get` 有一部分可以照此改写。
 - **依赖先登记者的效应，从组件 yield 出来**（第 4 节第 1 条）。yield 出来的 disposer 按后进先出串行（#418），直接登记的效应彼此并发；同一个效应迭代器内部同样串行（#296）。
