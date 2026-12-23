@@ -51,7 +51,9 @@
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
 const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon,
-  dataFields, dataValid, dataRecover, withCrash, sourceReq, withSources, staleSource } = require("./rt.js");
+  dataFields, dataValid, dataRecover, withCrash, sourceReq, withSources, staleSource, fromFreer } = require("./rt.js");
+// freer 形式的程序(声明 rewind 的插件,EDSL.md 第 21 节)在 Cordis 上照常从头跑:按节点逐条交出指令。Cordis 不能从中间续上
+const asGen = (x) => (typeof x?.[Symbol.iterator] === "function" ? x : fromFreer(x));
 const layers = require("./layers.js");
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
@@ -723,7 +725,7 @@ function makeApply(plugin, present, kx) {
               const a = plugin.host ? arg : freeze(arg);
               // 在途事件:反应子 fiber 的程序还没开始。本 fiber 离开 Active 时处置它们(watchLeave)
               const st = { started: false, dispose: null };
-              let child = { ...react, body: function* () { st.started = true; inflight.delete(st); return yield* ins.handler(a); } };
+              let child = { ...react, body: function* () { st.started = true; inflight.delete(st); return yield* asGen(ins.handler(a)); } };
               const tag = `${kx.scope}/on:${String(ins.event)}#${reacts++}`;
               if (sc) {
                 const v = ins.scope.of(a);
@@ -891,7 +893,7 @@ function makeApply(plugin, present, kx) {
         return hd;
       };
 
-      const gen = plugin.body();
+      const gen = asGen(plugin.body());
       let last;
       while (true) {
         let r;

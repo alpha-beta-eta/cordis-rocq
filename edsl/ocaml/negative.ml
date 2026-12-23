@@ -87,3 +87,12 @@ module Contrib_prio (S : Sym.S) = struct
                    (put tools (record [ ("name", str "ls"); ("prio", int (-1)) ]) done_ : ([ `Tools ], _, _) prog)
   let plugins = [ sloppy; negative ]
 end
+
+(* #:rewind 的插件提供名字 (与 ../racket/bad/rewind-provide.rkt 相同; Racket 版是展开期错误, 这里是生成时的 invalid_arg) *)
+module Rewind_provide (S : Sym.S) = struct
+  open S
+  let host =
+    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ] ~rewind:true
+      (provide tools (record [ ("kind", str "tools") ]) done_ : ([ `Tools ], _, [ `Tools ]) prog)
+  let plugins = [ host ]
+end

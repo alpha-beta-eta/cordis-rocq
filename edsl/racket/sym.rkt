@@ -10,7 +10,7 @@
          resource/r if/r seq/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string
-         at/r plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data)
+         at/r plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data plugin-with-rewind plugin-rewind?)
 
 ;;; ------------------------------------------------------------------
 ;;; 签名
@@ -119,6 +119,7 @@
             (provide ,@(plugin-provide p))
             (export ,@(for/list ([e (plugin-exports p)]) (list (car e) (cdr e))))
             ,@(if (plugin-data p) (list (data-sx (plugin-data p))) '())
+            ,@(if (plugin-rewind? p) '((rewind)) '())
             ,(run-under ast-sym p (new-gen)))))
 
 ;;; ------------------------------------------------------------------
@@ -132,6 +133,10 @@
 (define plugin-datas (make-weak-hasheq))
 (define (plugin-with-data p d) (hash-set! plugin-datas p d) p)
 (define (plugin-data p) (hash-ref plugin-datas p #f))
+;; #:rewind (edsl/EDSL.md 21): JS 生成 freer 形式, AST 多一项 (rewind)
+(define plugin-rewinds (make-weak-hasheq))
+(define (plugin-with-rewind p rw) (when rw (hash-set! plugin-rewinds p #t)) p)
+(define (plugin-rewind? p) (hash-ref plugin-rewinds p #f))
 (define (data-default-sx v) (if (list? v) `(list ,@v) v))
 (define (data-sx d)
   (if (eq? d 'inherit) '(data inherit)
@@ -169,72 +174,94 @@
       (format "prim(~a)" (json-str (symbol->string path)))
       (format "payload(~a)" (json-str path))))
 
+;; 声明 #:rewind 的插件 (edsl/EDSL.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
+;; done 是 return { done: true };. 其余插件照旧生成生成器. 两种形式由 instr 统一产生 (与 OCaml 版的 instr 相同)
+(define current-freer (make-parameter #f))
+(define (done-stmt) (if (current-freer) "return { done: true };" "return;"))
+;; 一条指令: x 是绑定输出的变量 (#f 不绑定), rest 是 (缩进 -> 行) 的余下程序
+(define (instr ind x op rest)
+  (if (current-freer)
+      (append (list (ln ind (format "return { op: ~a, next: (~a) => {" op (or x "")))) (rest (add1 ind)) (list (ln ind "} };")))
+      (cons (ln ind (if x (format "const ~a = yield ~a;" x op) (format "yield ~a;" op))) (rest ind))))
+;; 带处理器的指令 (on、each): head 是处理器之前的部分, tail 是处理器之后的参数; 先生成处理器, 再生成余下程序
+(define (handler ind head x h tail rest)
+  (define hs (h (add1 ind)))
+  (define rs (rest (if (current-freer) (add1 ind) ind)))
+  (if (current-freer)
+      (append (list (ln ind (format "return { op: ~a(~a) => {" head x))) hs
+              (list (ln ind (format "}~a), next: () => {" tail))) rs (list (ln ind "} };")))
+      (append (list (ln ind (format "yield ~afunction* (~a) {" head x))) hs
+              (list (ln ind (format "}~a);" tail))) rs)))
+
 (define js-sym
   (sym (λ () (λ (g ind d) (list (ln ind d))))
-       (λ (m) (λ (g ind d) (list (ln ind (format "yield I.fail(~a);" (json-str m)))
-                                 (ln ind "return;"))))
+       (λ (m) (λ (g ind d) (if (current-freer)
+                               (list (ln ind (format "return { op: I.fail(~a), next: null };" (json-str m))))
+                               (list (ln ind (format "yield I.fail(~a);" (json-str m)))
+                                     (ln ind "return;")))))
        (λ (k κ) (λ (g ind d)
                   (define x (fresh-var! g))
-                  (cons (ln ind (format "const ~a = yield I.read(~a);" x (json-str k)))
-                        ((κ (λ (g) x)) g ind d))))
+                  (instr ind x (format "I.read(~a)" (json-str k)) (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (k κ) (λ (g ind d)
                   (define x (fresh-var! g))
-                  (cons (ln ind (format "const ~a = yield I.readOpt(~a);" x (json-str k)))
-                        ((κ (λ (g) x)) g ind d))))
+                  (instr ind x (format "I.readOpt(~a)" (json-str k)) (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (e κ [w #f]) (λ (g ind d)
                   (define x (fresh-var! g))
-                  (cons (ln ind (format "const ~a = yield I.~a(~a);" x (if w "observe" "ext") (e g)))
-                        ((κ (λ (g) x)) g ind d))))
+                  (define op (format "I.~a(~a)" (if w "observe" "ext") (e g)))
+                  (instr ind x op (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (k e p) (λ (g ind d)
-                    (define s (ln ind (format "yield I.put(~a, ~a);" (json-str k) (e g))))
-                    (cons s (p g ind d))))
+                    (define op (format "I.put(~a, ~a)" (json-str k) (e g)))
+                    (instr ind #f op (λ (ind) (p g ind d)))))
        (λ (k e p) (λ (g ind d)
-                    (define s (ln ind (format "yield I.provide(~a, ~a);" (json-str k) (e g))))
-                    (cons s (p g ind d))))
+                    (define op (format "I.provide(~a, ~a)" (json-str k) (e g)))
+                    (instr ind #f op (λ (ind) (p g ind d)))))
        (λ (c p [m #f]) (λ (g ind d)
-                  (cons (ln ind (format "yield I.~a(~a);" (if m "mount" "spawn") (js-ident (plugin-name c))))
-                        (p g ind d))))
+                  (instr ind #f (format "I.~a(~a)" (if m "mount" "spawn") (js-ident (plugin-name c)))
+                         (λ (ind) (p g ind d)))))
        (λ (ev κ p sc) (λ (g ind d)
                      (define x (fresh-var! g))
                      (define head
-                       (if ev (ln ind (format "yield I.on(~a, function* (~a) {" (json-str ev) x))
-                           (ln ind (format "yield I.each({\"name\": ~a, \"ports\": ~a}, function* (~a) {"
-                                           (json-str (car sc)) (js-array (caddr sc)) x))))
+                       (if ev (format "I.on(~a, " (json-str ev))
+                           (format "I.each({\"name\": ~a, \"ports\": ~a}, " (json-str (car sc)) (js-array (caddr sc)))))
                      (define sco (and sc ev (format "{\"name\": ~a, \"of\": (~a) => ~a, \"ports\": ~a}"
                                                     (json-str (car sc)) x (((cadr sc) (λ (g) x)) g)
                                                     (js-array (caddr sc)))))
-                     (define h ((κ (λ (g) x)) g (add1 ind) "return;"))
-                     (define tail (if sco (format "}, ~a);" sco) "});"))
-                     (append (list head) h (list (ln ind tail)) (p g ind d))))
+                     (handler ind head x (λ (i) ((κ (λ (g) x)) g i (done-stmt)))
+                              (if sco (format ", ~a" sco) "") (λ (i) (p g i d)))))
        (λ (ev e p) (λ (g ind d)
-                     (define s (ln ind (format "yield I.emit(~a, ~a);" (json-str ev) (e g))))
-                     (cons s (p g ind d))))
+                     (define op (format "I.emit(~a, ~a)" (json-str ev) (e g)))
+                     (instr ind #f op (λ (ind) (p g ind d)))))
        (λ (κ) (λ (g ind d)
                 (define x (fresh-var! g))
-                (cons (ln ind (format "const ~a = yield I.entry();" x))
-                      ((κ (λ (g) x)) g ind d))))
+                (instr ind x "I.entry()" (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (κ) (λ (g ind d)
                 (define x (fresh-var! g))
-                (cons (ln ind (format "const ~a = yield I.data();" x))
-                      ((κ (λ (g) x)) g ind d))))
+                (instr ind x "I.data()" (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (e p) (λ (g ind d)
-                  (define s (ln ind (format "yield I.updateData(~a);" (e g))))
-                  (cons s (p g ind d))))
+                  (define op (format "I.updateData(~a)" (e g)))
+                  (instr ind #f op (λ (ind) (p g ind d)))))
        (λ (path args κ) (λ (g ind d)
                           (define as (string-join (for/list ([a args]) (a g)) ", "))
                           (define x (fresh-var! g))
-                          (cons (ln ind (format "const ~a = yield I.resource(~a, [~a]);" x (resource-src path) as))
-                                ((κ (λ (g) x)) g ind d))))
+                          (instr ind x (format "I.resource(~a, [~a])" (resource-src path) as)
+                                 (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (c a b) (λ (g ind d)
                     (define cs (c g))
                     (define as (a g (add1 ind) d))
                     (define bs (b g (add1 ind) d))
                     (append (list (ln ind (format "if (~a) {" cs))) as
                             (list (ln ind "} else {")) bs (list (ln ind "}")))))
+       ;; freer 形式里 break 跨不过续延的函数边界: a 之后的 b 写成一个局部函数, a 走完调它
        (λ (a b) (λ (g ind d)
                   (define l (fresh-label! g))
-                  (define as (a g (add1 ind) (format "break ~a;" l)))
-                  (append (list (ln ind (format "~a: {" l))) as (list (ln ind "}")) (b g ind d))))
+                  (cond
+                    [(current-freer)
+                     (define as (a g ind (format "return ~a();" l)))
+                     (define bs (b g (add1 ind) d))
+                     (append (list (ln ind (format "const ~a = () => {" l))) bs (list (ln ind "};")) as)]
+                    [else
+                     (define as (a g (add1 ind) (format "break ~a;" l)))
+                     (append (list (ln ind (format "~a: {" l))) as (list (ln ind "}")) (b g ind d))])))
        (λ (v) (λ (g) (cond [(string? v) (json-str v)]
                            [(exact-integer? v) (number->string v)]
                            [v "true"] [else "false"])))
@@ -251,7 +278,8 @@
        (λ (a) (λ (g) (format "(!~a)" (a g))))))
 
 (define (render-js-plugin p)
-  (define body (run-under js-sym p (new-gen) 2 "return;"))
+  (define rw (plugin-rewind? p))
+  (define body (parameterize ([current-freer rw]) (run-under js-sym p (new-gen) 2 (done-stmt))))
   (append
    (list (let ([l (format "const ~a = {" (js-ident (plugin-name p)))])
            (when (plugin-loc p) (hash-set! line-locs l (plugin-loc p)))
@@ -264,7 +292,9 @@
          (ln 1 (format "provide: ~a," (js-array (plugin-provide p))))
          (ln 1 (format "exports: {~a}," (string-join (for/list ([e (plugin-exports p)]) (format "~a: ~a" (json-str (car e)) (cdr e))) ", "))))
    (if (plugin-data p) (list (ln 1 (data-js (plugin-data p)))) '())
-   (list (ln 1 "body: function* () {"))
+   (if rw
+       (list (ln 1 "freer: true,") (ln 1 "rewind: true,") (ln 1 "body: () => {"))
+       (list (ln 1 "body: function* () {")))
    body
    (list (ln 1 "},") "};" "")))
 

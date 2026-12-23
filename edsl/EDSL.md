@@ -3863,3 +3863,57 @@ examples 仍有 1 次重启里有 fiber 开始两次。
 写过的值(数据优先于配置里的档位字段);settings 停用期间写也照常落盘。其余步骤与原插件的对照同搬迁前(段名被占只坏提示子 fiber,
 占位撤掉、systemPrompt 重启后恢复;停用后不剩段与路由)。数据跨**宿主进程**保留这一步(停掉宿主再起)没有单独跑,依据是
 configEditor 写的就是宿主启动时读的那个补丁层。
+
+## 21. 局部回卷(2026-12-23)
+
+`theories/Ext/Rewind.v` 的局部回卷在 rt.js 上的实现,程序写成 freer 形式。Cordis fork 上的版本(`c24e2f1`)只能重跑程序、按位置认回留下的效应(docs/SUGGESTIONS.md 8.1 第 2 条);这里从撤到的地方真正续上,并与演算逐步对拍(difftest/README.md"局部回卷的对拍")。
+
+### 21.1 写法
+
+插件声明 `freer: true` 时,`body()` 交回一个节点,而不是生成器:
+
+```js
+{ op: I.put("b", 1), next: (out) => /* 下一个节点 */ }   // 一条指令和它的续延
+{ done: true }                                         // 加载完
+```
+
+节点是值,同一个节点可以再走一次。`_run` 每把一项压进撤销栈,就在这一项上记下交出这条指令的节点(`at`)。回卷之后从栈顶那一项的 `at` 继续,即对它调 `next`。生成器做不到这一点:它只能跑一次,也不能复制。不声明 `freer` 的插件照旧用生成器,行为不变。
+
+演算的程序本来就是这个形状:`POp k a κ` 里的 κ 就是 `next`。
+
+### 21.2 规则
+
+一个 fiber 声明了 `rewind: true` 和 `freer: true`、是根 fiber、不提供、没 spawn 过,它的 target 变了时不整个卸载,而是:
+
+| rt.js 的一步 | Rewind.v | 做什么 |
+|---|---|---|
+| `rewind ks divert\|leave` | `es_rewind` | 转去卸载(`f.rew`),ks 是声明的依赖里解析变了的键 |
+| `done` | `es_done` | 撤销栈只剩不碰 ks 的 put 与读(`Kept`)时,回到 Loading 并等着(`f.wait`)。视图去掉 ks,程序换成栈顶的 `at` |
+| `resume` | `es_resume` | 等着时,全部依赖都能解析、留下的键没变,就换上完整的视图,照常加载 |
+| `give divert`,或 `restart` | `es_give` | 等着时留下的键变了、被 dispose 或 restart,就放弃(`f.give`),转去卸载 |
+| `deeper ks'` | `es_deeper` | 放弃途中又有键变了(ks'),而栈里只剩不碰 ks' 的项,就带着 ks ++ ks' 再等 |
+| `undo`、`unloaded` | `es_undo`、`es_rew_unloaded`、`es_unloaded` | 撤不到 `Kept` 就一直撤,卸载完回到普通的 fiber |
+
+演算允许的比 rt.js 做的多:ks 可以任取,`Kept` 成立后还可以接着撤,被 dispose 的 fiber 也可以更深地回卷。rt.js 每处都取一个确定的选择:ks 取变了的键,`Kept` 一成立就停,dispose 之后不再回卷。
+
+等着的 fiber 处在 Loading,视图里没有去掉的键,所以不挡那些键的提供者卸载(守卫 `held` 只看视图)。它也不挡耐心调度(第 16 节):"没有 fiber 在加载"不把等着的算进去,否则去掉的键的提供者永远开始不了。
+
+### 21.3 前端
+
+两版前端都可以声明回卷:Racket 写 `#:rewind`,OCaml 写 `~rewind:true`。声明了的插件生成 freer 形式,其余插件的输出一个字节都不变。
+
+- **形式。** 每条指令是 `return { op: 指令, next: (输出) => { 余下 } };`,`done` 是 `return { done: true };`,`fail` 是 `return { op: I.fail(…), next: null };`。
+- **处理器。** `on`、`each` 的处理器写成 `(x) => { … }`,也是 freer 形式。运行时给反应子 fiber 带上父插件的 `freer`。
+- **顺序组合。** 生成器形式里,`(when c s)` 之后的语句靠带标签的块和 `break` 接上;freer 形式里 `break` 跨不过续延的函数边界,于是把后面的语句写成局部函数 `const L1 = () => { … };`,两个分支走完都 `return L1();`。
+- **AST。** 多一项 `(rewind)`。链接检查、证书、波及分析、升级检查照常读它。
+- **拒绝。** 声明了回卷又提供或导出,Racket 版在展开期报错,OCaml 版在生成时报错(`invalid_arg`)。rt.js 只回卷不提供的根 fiber。被 spawn 的插件、spawn 过的插件声明了也不回卷,只是照常卸载,这一点没有做成静态检查。
+
+这正是 21.4 第一条所说的"由 DSL 生成时按构造保证":语言里没有可变变量,前缀绑定的值只经续延的参数流到后缀,续延调第二次时看到的是同一组值。示例是 `racket/rewind.rkt` 与 `ocaml/rewind_plugins.ml`(两版逐字相同),`test/rewind.js` 在 rt.js 上跑它们:换了 config 的提供者之后,读 config 之前的 put 留着,之后的重做,反应照常。
+
+### 21.4 前提与局限
+
+- **续延要能调第二次。** 后缀不能改写前缀捕获的可变状态,状态要放在续延的参数里。手写的节点不检查这一点;前端生成的按构造满足(21.3)。
+- **输出。** 撤销栈的每一项除了节点,还记下这条指令的输出,续上时把它交给 `next`。put 的输出是 `undefined`,对应 `Services/Listeners.v` 的输出 `tt`;读的输出是读到的值。对拍覆盖 put 与读(difftest/README.md"局部回卷的对拍"),读到的值除外:演算的输出是 `tt`。
+- **读入栈。** 生成器写的插件,读不入撤销栈(第 2 节)。freer 插件的读入栈,逆是恒等,和演算一样(演算的读也是 `POp`)。否则,按换掉的键上读到的值做的 put 不在那个键上,`Kept` 会把它留下,留下的就是按旧值做的效应。读入栈之后,这样的 put 压在读的上面,要撤到读之前才算 `Kept`。比较用插件写的名字(`name`),所以键卫生模式下也能回卷。
+- **Cordis 上照常从头跑。** `runtime/cordis.js` 遇到节点就用 `fromFreer` 逐条交出指令,和生成器一样跑;Cordis 不能从中间续上。
+- **恢复点由 rt.js 计算,演算只给前提。** `es_done` 的程序 P 由前提 `Tr`/`Corr` 刻画,规则本身不计算它。对拍用 `ExtractRewind.v` 的 `rwalk` 沿留下的项走程序体,读出前提要求的程序,再要求 rt.js 续上之后每一步的指令都与它相同。`rwalk` 满足前提这一点没有证明。

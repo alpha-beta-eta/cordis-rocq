@@ -192,7 +192,9 @@ module type S = sig
   val plugin :
     name:string -> ?host:string -> inject:'a Key.t list -> ?ports:'a Port.decl list -> ?local:'a Key.t list ->
     optional:'o Key.t list -> ?optional_ports:'o Port.decl list -> provide:'p Key.t list ->
-    ?export:('p Key.t * int) list -> ?data:Data.decl -> ('a, 'o, 'p) prog -> plugin
+    ?export:('p Key.t * int) list -> ?data:Data.decl -> ?rewind:bool -> ('a, 'o, 'p) prog -> plugin
+  (* ?rewind (edsl/EDSL.md 21): 依赖换了提供者时只撤到不再碰它的地方, 再从那里续上. JS 生成 freer 形式的程序;
+     不能与 provide、export 同用 (rt.js 只回卷不提供的根 fiber) *)
 end
 
 (* 与 Racket 版的 when 展开方式相同, 以便两边的 AST 逐字一致 *)

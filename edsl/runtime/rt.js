@@ -1057,6 +1057,27 @@ const sameView =(a, b) => {
   const ka = Object.keys(a), kb = Object.keys(b);
   return ka.length === kb.length && ka.every((k) => a[k] === b[k]);
 };
+// freer 形式的程序(edsl/EDSL.md 第 21 节):节点是 { op: 指令, next: (输出) => 节点 } 或 { done: true }。
+// 与生成器不同,节点是值:同一个节点可以再走一次,所以回卷之后能从撤销栈里记下的节点继续(theories/Ext/Rewind.v 的 es_done)。
+// freerGen 把它包成 _run 用的生成器接口;at 是交出了指令、还在等输出的那个节点(started 时)。
+function freerGen(node, started = false) {
+  let cur = node;
+  return {
+    next(v) {
+      if (started) cur = cur.next(v);
+      started = true;
+      return cur.done ? { done: true } : { done: false, value: cur.op };
+    },
+    at() { return cur; },
+    return() {},
+  };
+}
+const startBody = (plugin) => (plugin.freer ? freerGen(plugin.body()) : plugin.body());
+// 在只认生成器的地方(edsl/runtime/cordis.js)跑 freer 程序:按节点逐条交出指令。不能续上,只能从头跑
+function* fromFreer(node) { while (!node.done) node = node.next(yield node.op); }
+const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k)) r[k] = w[k]; return r; };
+// Rewind.v 的 Kept:撤销栈里只剩不碰 ks 的 put 与读(freer 插件的读入栈,见 _run)。比较的是插件写的名字
+const keptBy = (ks, acc) => acc.every((u) => (u.kind === "put" || u.kind === "read") && !ks.includes(u.name));
 function mulberry32(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -1247,8 +1268,10 @@ class Manager {
     const f = this.fibers.get(id);
     if (!f || f.disposed || (f.phase !== "loading" && f.phase !== "active")) return false;
     if (f.pending) { f.restartAfter = true; return true; }
-    if (f.phase === "loading") { this._abandon(f); f.phase = "unloading"; }
-    else this._leave(f);
+    if (f.phase === "loading") {
+      if (f.wait) { f.give = { ks: f.wait.ks }; f.wait = null; }
+      this._abandon(f); f.phase = "unloading";
+    } else this._leave(f);
     return true;
   }
 
@@ -1280,7 +1303,7 @@ class Manager {
         const a = freeze(arg);
         let child = {
           name: `${p.name}/on:${event}`, inject: p.inject, local: p.local ?? [], optional: p.optional,
-          provide: [], exports: {}, body: () => u.handler(a),
+          provide: [], exports: {}, body: () => u.handler(a), freer: p.freer,
         };
         if (u.scope) {
           const key = `${u.scope.name}#${u.scope.of(a)}`;
@@ -1312,7 +1335,7 @@ class Manager {
         const p = f.plugin, key = `${u.scope.name}#${i}`;
         const child = {
           name: `${p.name}/each:${key}`, inject: [...p.inject, key], local: p.local ?? [], optional: p.optional,
-          provide: [], exports: {}, body: () => u.handler(i), scope: { key, ports: u.scope.ports ?? [] },
+          provide: [], exports: {}, body: () => u.handler(i), freer: p.freer, scope: { key, ports: u.scope.ports ?? [] },
         };
         const m = this._add(child, f.id, `${f.scope}/each:${key}`);
         u.members.set(i, m);
@@ -1474,11 +1497,12 @@ class Manager {
         if (!f.disposed && f.error === null && t !== null) {
           if (!begin) return null;
           f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; f.spawns = 0; f.lseq = new Map();
-          f.gen = f.plugin.body();
+          f.gen = startBody(f.plugin);
           return "begin";
         }
         return null;
       case "loading":
+        if (f.wait) return this._waitStep(f);
         if (f.pending?.ext) {
           // 在等外部读取的回答:同下面的异步获取,回答到来之前 fiber 什么也不做,到来后在这一步里继续或失败
           const a = f.pending.ext;
@@ -1509,15 +1533,76 @@ class Manager {
           if (f.restartAfter) { f.restartAfter = false; this._abandon(f); f.phase = "unloading"; return `${r}, restart`; }
           return r;
         }
-        if (!sameView(t, f.view)) { this._abandon(f); f.phase = "unloading"; return "divert"; }
+        if (!sameView(t, f.view)) {
+          const ks = this._rewindKeys(f);
+          this._abandon(f); f.phase = "unloading";
+          if (ks) { f.rew = { ks }; return `rewind ${ks.join(",")} divert`; }
+          return "divert";
+        }
         return this._run(f);
       case "active":
-        if (!sameView(t, f.view)) { this._leave(f); return "leave"; }
+        if (!sameView(t, f.view)) {
+          const ks = this._rewindKeys(f);
+          this._leave(f);
+          if (ks) { f.rew = { ks }; return `rewind ${ks.join(",")} leave`; }
+          return "leave";
+        }
         return this._each(f);
-      case "unloading":
-        return this._undo(f);
+      case "unloading": {
+        if (f.rew && !f.disposed && keptBy(f.rew.ks, f.acc)) {
+          const { ks } = f.rew;
+          f.rew = null;
+          return this._resumeFrom(f, ks, ks, "done");
+        }
+        if (f.give && !f.disposed) {
+          const ks2 = this._changedKeys(f, f.give.ks);
+          if (ks2.length > 0 && keptBy(ks2, f.acc)) {
+            const { ks } = f.give;
+            f.give = null;
+            return this._resumeFrom(f, ks.concat(ks2), ks2, `deeper ${ks2.join(",")}`);
+          }
+        }
+        const r = this._undo(f);
+        if (r === "unloaded") { f.rew = null; f.give = null; }
+        return r;
+      }
     }
   }
+  // ---- 局部回卷(theories/Ext/Rewind.v,edsl/EDSL.md 第 21 节)
+  // 声明 rewind 的 freer 插件,作为根 fiber、不提供、没 spawn 过时,target 变了只撤到不再碰变了的键(es_rewind、es_done),
+  // 带着没撤的 put 等在 Loading(f.wait,视图去掉那些键):变了的键回来、留下的键没变,就从撤到的地方继续(es_resume);
+  // 留下的键变了、被 dispose 或 restart 就放弃(es_give,f.give),全部卸载,途中又能撤到只碰新变的键时再等(es_deeper)。
+  // 变了的键:声明的依赖里,现在的解析与视图里不同的(skip 里的不算)
+  _changedKeys(f, skip = []) {
+    return f.plugin.inject.filter((k) => !skip.includes(k) && this.resolveGlobal(f, k) !== f.view[k]);
+  }
+  _rewindKeys(f) {
+    const p = f.plugin;
+    if (!p.rewind || !p.freer || f.parent !== null || p.provide.length > 0 || f.disposed) return null;
+    if (f.acc.some((u) => u.kind === "spawn")) return null;
+    const ks = this._changedKeys(f);
+    return ks.length > 0 ? ks : null;
+  }
+  // 回到 Loading:已去掉的键共 ks,这次去掉 drop;从撤销栈顶那一项记下的节点继续(栈空就从头)
+  _resumeFrom(f, ks, drop, msg) {
+    f.wait = { ks };
+    f.phase = "loading";
+    f.view = dropView(f.view, drop);
+    f.last = f.acc.length > 0 ? f.acc[0].out : undefined;
+    f.gen = f.acc.length > 0 ? freerGen(f.acc[0].at, true) : startBody(f.plugin);
+    return msg;
+  }
+  _waitStep(f) {
+    const { ks } = f.wait;
+    if (f.disposed || this._changedKeys(f, ks).length > 0) {
+      f.wait = null; f.give = { ks }; this._abandon(f); f.phase = "unloading";
+      return "give divert";
+    }
+    const t = this.target(f);
+    if (t !== null && sameView(dropView(t, ks), f.view)) { f.wait = null; f.view = t; return "resume"; }
+    return null;
+  }
+
   // 放弃加载只在没有在途获取时发生(step 先让它落地),所以这里不会丢下物理获取
   // Active -> Unloading;voidOnLeave 时处置还没开始的反应子 fiber(在途事件)
   _leave(f) {
@@ -1647,6 +1732,13 @@ class Manager {
   }
 
   _run(f) {
+    const n = f.acc.length;
+    const msg = this._run1(f);
+    // freer:每项记下交出它的节点与这条指令的输出,回卷之后从这里续上(_resumeFrom)
+    if (f.plugin.freer && f.gen && f.acc.length > n) { f.acc[0].at = f.gen.at(); f.acc[0].out = f.last; }
+    return msg;
+  }
+  _run1(f) {
     let r;
     try { r = f.gen.next(f.last); } catch (e) { return this._fail(f, `exception: ${e.message}`, "program"); }
     if (r.done) { f.gen = null; f.phase = "active"; return "active"; }
@@ -1656,10 +1748,15 @@ class Manager {
         const b = this._resolve(f, ins.key);
         if (b === undefined) return this._fail(f, `undeclared key ${ins.key}`);
         if (b === null) {
-          if (ins.op === "readOpt") { f.last = null; return `readOpt ${ins.key} = null`; }
+          if (ins.op === "readOpt") {
+            f.last = null;
+            if (f.plugin.freer) f.acc.unshift({ kind: "read", name: ins.key });
+            return `readOpt ${ins.key} = null`;
+          }
           return this._fail(f, `cannot resolve ${ins.key}`);
         }
-        f.last = b.F; // 恒等逆,不入栈
+        f.last = b.F; // 恒等逆。生成器写的不入栈;freer 的入栈,回卷时据此知道后缀用过哪些键上读到的值(演算的 POp 都入栈)
+        if (f.plugin.freer) f.acc.unshift({ kind: "read", name: ins.key });
         return `read ${ins.key}`;
       }
       case "entry": {
@@ -1709,7 +1806,7 @@ class Manager {
         if (!sc) { try { checkContribution(ins.value); } catch (e) { return this._fail(f, `put ${ins.key}: ${e.message}`); } }
         // 标记由运行时填:贡献者 fiber 的作用域(贡献键的 H3)
         b.C.push({ token, tag: f.scope, value: seal(sc ? { port: ins.key, value: ins.value } : ins.value, cell) });
-        f.acc.unshift({ kind: "put", key: this.byPid.get(b.pid), pid: b.pid, token, cell });
+        f.acc.unshift({ kind: "put", key: this.byPid.get(b.pid), name: ins.key, pid: b.pid, token, cell });
         f.last = undefined;
         return `put ${ins.key}#${token}`;
       }
@@ -1813,7 +1910,7 @@ class Manager {
         }
         break;
       }
-      case "on": case "each": break;
+      case "on": case "each": case "read": break;
       case "layer": u.undo(); u.cell.revoked = true; break;
       case "resource":
         release(u.hd);
@@ -1853,7 +1950,7 @@ class Manager {
         moved = pass(false);
         // 键卫生下等导出者(keys/theories/KeysPatient.v 的 KPatient,edsl/EDSL.md 19.2):要开始的 fiber 与每个 Active 的
         // fiber 都受保护时才开始,免得依赖者先按低优先级的选择加载、更高的导出者上来以后再重来一次。都挡住时照常开始,记一次 fallbacks
-        if (!moved && ![...this.fibers.values()].some((f) => f.phase === "loading" || f.phase === "unloading")) {
+        if (!moved && ![...this.fibers.values()].some((f) => (f.phase === "loading" && !f.wait) || f.phase === "unloading")) {
           const allOk = !this._unguardedActive();
           moved = (allOk && pass(true, ids.filter((id) => this._guarded(this.fibers.get(id)))));
           if (!moved) { moved = pass(true); if (moved && this.providersFirst && this.scoped) this.fallbacks++; }
@@ -1938,6 +2035,6 @@ class Manager {
   }
 }
 
-module.exports = { I, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
+module.exports = { I, freerGen, fromFreer, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
   dataFields, dataValid, dataDefaults, dataMigrate, dataRecover,
   checkContribution, resolveContrib, chainContrib, canon };

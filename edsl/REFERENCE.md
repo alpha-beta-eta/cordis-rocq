@@ -74,6 +74,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
   #:provide (k …)
   #:export (k-或-[k 优先级] …)
   #:data 数据声明
+  #:rewind              ; 可选
   语句 …)
 ```
 
@@ -89,6 +90,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `#:host 宿主` | 读 `hosts/<宿主>.json`，其中的键成为宿主端口（第 5 节） | |
 | `#:platform (平台 …)` | 只在列出的平台上生成；平台名只能是 `linux`、`win32`、`darwin` | spawn 别的平台上的插件是链接期错误 |
 | `#:data …` | 持久数据（第 3.5 节） | |
+| `#:rewind` | 局部回卷（edsl/EDSL.md 第 21 节）：依赖换了提供者时只撤到不再碰它的地方，再从那里续上。生成 freer 形式的 `body`（第 9.3 节） | 不能与 `#:provide`、`#:export` 同用（展开期错误）。只有根插件、没 spawn 过时才回卷，否则照常卸载 |
 
 一个名字只能是一种依赖（`inject`、`optional`、`local` 之一），也只能是私有或导出之一；同一个列表里不能重复。
 
@@ -473,6 +475,9 @@ const hello = {
   body: function* () { yield I.put("tools", { … exec: I.lazy("tutorial/payload/greet.js", ["Hello"]) }); },
 };
 ```
+
+写了 `#:rewind` 的插件多 `freer: true, rewind: true` 两个字段，`body` 交回 freer 形式的节点，而不是生成器：每条语句是
+`return { op: I.put(…), next: (x1) => { 余下 } };`，末尾是 `return { done: true };`（edsl/EDSL.md 第 21 节）。
 
 写了 `#:host` 的插件还有 `host` 字段。`body` 是生成器，每条语句交出一条指令（`I.read`、`I.readOpt`、`I.put`、`I.provide`、`I.spawn`、`I.on`、`I.each`、`I.entry`、`I.emit`、
 `I.data`、`I.updateData`、`I.resource`、`I.ext`、`I.fail`），读的结果由运行时送回生成器。手写这样的对象也能装进 `rt.js`，

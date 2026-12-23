@@ -58,7 +58,14 @@ const KINDS = [
   [/^const x\d+ = yield I\.resource\(/, /^\(([a-z0-9-]+ <- )?resource /],
   [/^if \(/, /^\((when|if) /],
   [/^L\d+: \{$/, /^\((when|if|platform-case) /],
+  [/^const L\d+ = \(\) => \{$/, /^\((when|if|platform-case) /],   // freer 形式的顺序组合 (edsl/EDSL.md 21)
 ];
+// freer 形式 (#:rewind 的插件) 的指令行 return { op: I.x(…), next: (x1) => { 读作生成器形式的 const x1 = yield I.x(…)
+const asGenLine = (l) => {
+  if (!l.startsWith("return { op: I.")) return l;
+  const bind = /next: \((x\d+)\) => \{$/.exec(l);
+  return (bind ? `const ${bind[1]} = yield ` : "yield ") + l.slice("return { op: ".length);
+};
 // 指令行: 每一条都要有位置
 const INSTR = /^(yield I\.|const x\d+ = yield I\.)/;
 
@@ -77,7 +84,7 @@ for (const file of process.argv.slice(2)) {
   const sources = map.sources.map((s) => fs.readFileSync(path.join(path.dirname(mapFile), s), "utf8").split("\n"));
   let mapped = 0;
   js.forEach((raw, g) => {
-    const l = raw.trim();
+    const l = asGenLine(raw.trim());
     const loc = at.get(g);
     if (INSTR.test(l)) assert.ok(loc, `${file}:${g + 1} has no source position: ${l}`);
     if (!loc) return;

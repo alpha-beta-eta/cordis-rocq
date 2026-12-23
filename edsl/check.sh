@@ -6,8 +6,8 @@ cd "$(dirname "$0")"
 export DUNE_BUILD_DIR=${DUNE_BUILD_DIR:-/tmp/edsl-ocaml-build}   # /mnt 上 dune 无法建 socket
 
 echo "### Racket"
-( cd racket && raco make examples.rkt dsh.rkt layers.rkt guards.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt dsh.rkt win32 >/dev/null && racket gen.rkt layers.rkt >/dev/null && racket gen.rkt guards.rkt >/dev/null )
-for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside mount-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker prim-limits prim-crash prim-reconnect prim-tcp prim-dom-attr prim-dom-target prim-dom-watch layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg tmpl-plugin-body tmpl-stmt-top tmpl-plugin-later tmpl-name tmpl-dup-name tmpl-ellipsis tmpl-append data-undeclared data-write-startup data-field data-default data-type; do
+( cd racket && raco make examples.rkt dsh.rkt layers.rkt guards.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt dsh.rkt win32 >/dev/null && racket gen.rkt layers.rkt >/dev/null && racket gen.rkt guards.rkt >/dev/null && raco make rewind.rkt && racket gen.rkt rewind.rkt >/dev/null )
+for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside mount-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker prim-limits prim-crash prim-reconnect prim-tcp prim-dom-attr prim-dom-target prim-dom-watch layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg tmpl-plugin-body tmpl-stmt-top tmpl-plugin-later tmpl-name tmpl-dup-name tmpl-ellipsis tmpl-append data-undeclared data-write-startup data-field data-default data-type rewind-provide; do
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
@@ -37,17 +37,17 @@ for f in partial cycle; do
 done
 
 echo "### OCaml"
-( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" guards ../out/ocaml >/dev/null )
+( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" guards ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" rewind ../out/ocaml >/dev/null )
 sh ocaml/check-bad.sh >/tmp/edsl-ocaml-bad.out 2>&1 || { cat /tmp/edsl-ocaml-bad.out; exit 1; }
 grep '^rejected' /tmp/edsl-ocaml-bad.out
-for s in partial early opt-put cycle local-root ksub contrib-tag contrib-prio platform-absent; do
+for s in partial early opt-put cycle local-root ksub contrib-tag contrib-prio platform-absent rewind-provide; do
   if "$DUNE_BUILD_DIR/default/gen.exe" "$s" /tmp >/dev/null 2>&1; then echo "ocaml $s 不应通过"; exit 1; fi
   echo "rejected ocaml $s by analysis"
 done
 
 echo "### 两版输出比较"
 # Racket 版的 JS 末尾多一行 sourceMappingURL (source map 只由 Racket 前端生成, 它有源码位置), 比较时去掉
-for set in examples dsh dsh.win32 layers guards; do
+for set in examples dsh dsh.win32 layers guards rewind; do
   for ext in ast analysis; do
     cmp "out/racket/$set.$ext" "out/ocaml/$set.$ext" && echo "$set.$ext identical"
   done
@@ -56,14 +56,14 @@ for set in examples dsh dsh.win32 layers guards; do
 done
 
 echo "### 作者的话 (explain.rkt): OCaml 版的分析报告给出同样的消息 (只少 Racket 版带的位置)"
-for set in examples dsh dsh.win32 layers guards; do
+for set in examples dsh dsh.win32 layers guards rewind; do
   racket racket/explain.rkt "out/ocaml/$set.analysis" > /tmp/edsl-ocaml.report
   sed 's/^[^ ]*\.rkt:[0-9]*: //' "out/racket/$set.report" | cmp - /tmp/edsl-ocaml.report && echo "$set.report identical"
 done
 
 echo "### 链接期检查 (checker/link/) 与契约证书 (cert.mjs, edsl/EDSL.md 15): .ast 两版相同, 只看 Racket 版"
 node test/cert.mjs
-for set in examples dsh dsh.win32 layers guards; do
+for set in examples dsh dsh.win32 layers guards rewind; do
   node ../checker/link/cli.mjs check --conflicts warn "out/racket/$set.ast" >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
   node cert.mjs "out/racket/$set.ast" > "out/racket/$set.cert"
   if grep -q '^- [A-Z] ✗' "out/racket/$set.cert"; then grep -B12 '^- [A-Z] ✗' "out/racket/$set.cert"; exit 1; fi
@@ -76,8 +76,8 @@ if grep -q '^- [A-Z] ✗' out/racket/tutorial.cert; then grep -B12 '^- [A-Z] ✗
 echo "tutorial: link OK; $(grep -c '^## ' out/racket/tutorial.cert) certificates"
 
 echo "### 波及范围 (reach.mjs, edsl/EDSL.md 19): 静态的波及集、至多一次与步数界, 在 rt.js 的骨架上对照"
-for set in examples dsh dsh.win32 layers guards; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
-node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.win32.ast out/racket/layers.ast out/racket/guards.ast
+for set in examples dsh dsh.win32 layers guards rewind; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
+node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.win32.ast out/racket/layers.ast out/racket/guards.ast out/racket/rewind.ast
 
 echo "### 升级检查 (upgrade.mjs, edsl/EDSL.md 20, edsl/PERSIST.md 4): 小表上的各种判定, 与 dsh 的一次真实升级"
 node test/upgrade.mjs
@@ -85,7 +85,7 @@ node upgrade.mjs test/fixtures/upgrade/dsh-7547a17.ast test/fixtures/upgrade/dsh
 node upgrade.mjs test/fixtures/upgrade/dsh-1f829a6.ast out/racket/dsh.ast | sed -n 3p
 
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
-node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js
+node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/rewind.js
 
 echo "### 经过否定的环 (edsl/EDSL.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
 grep -q '注意: 往 tools 登记的 x、y 的条件经过 "没有" 互相依赖' out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
@@ -109,7 +109,7 @@ echo "模板展开出的语句报错时附上展开栈"
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh
 node test/lint.js out/racket/examples.js out/racket/dsh.js
-node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
+node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js out/racket/rewind.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
@@ -125,6 +125,7 @@ node test/scope.js
 node test/each.js
 node test/config.js
 node test/why.js
+node test/rewind.js out/racket/rewind.js; node test/rewind.js out/ocaml/rewind.js | tail -1   # 局部回卷 (edsl/EDSL.md 21): freer 程序从撤到的节点继续, 等待、放弃、更深的回卷
 node test/patient.js   # 耐心调度 (edsl/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
 node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
 node test/emit.js out/ocaml/examples.js
