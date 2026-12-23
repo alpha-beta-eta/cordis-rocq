@@ -205,3 +205,24 @@
 - difftest 的编排脚本枚举没有在上游 `8dece7f` 上重跑，适配层要先跟上 VALIDATING 等变化；单独的见证脚本已重跑。
 - #358 在 12-23 查仍开着，只有 12-12 那一条回复；到 `8dece7f`（12-23 仍是上游最新）为止，没有提交引用它。
 - 作者决策的汇总只覆盖 issue 与 PR；不经 PR 的直接提交只有提交信息（如 `b4b5501`），他的不少 PR 正文为空（如 #415）。
+
+## 7. 改写中的发现（12-23）
+
+在 fork 里实现第 2、3 节时碰到的、事先不知道的事。7.1 是 Cordis 自身的，行号按 fork 的 `main`（`d439976`）或注明的上游版本；7.2 是我们自己的改动留下的问题；运行环境的事记在 fork 的 `FORK.md`。
+
+### 7.1 关于 Cordis
+
+1. **`fiber.leak()` 身兼两职。** 上游的 `_collect`（把一个效应收进收集它的那个效应节点，例如 effect 迭代器 yield 出来的 disposer）内部调用 `leak()`，而公开的 `leak()` 的意思是"本 fiber 不再负责它"，例如 include 把子 fiber 交给别处（`packages/include/src/index.ts:323`）。前者仍归本 fiber 处置，后者不归。2.2 的第一版按"被 leak 的子 fiber 不等"写，结果把挪进效应节点的子 fiber 也当成了交出去的，`teardown-order.mjs` 的 `separate` 写法因此仍然复现。fork 拆成内部的 `_unlist` 与公开的 `leak()`（`515a9d8`）。上游以后若在 `leak()` 上挂别的语义，会碰到同一个问题。
+2. **暂存的绑定在卸载后就地修改。** `_staged` 与 `_committed` 共用一个对象，直到第一次变化才复制，但复制只在 `_staged === _committed` 时发生。fiber 卸载后 `_committed` 是 `undefined`，此后的 `_stage` 直接改 `_staged`。所以凡是要留存"当时的绑定"的地方都得自己复制，按引用存会被悄悄改掉。"失败"一条的第一版就是按引用记的，重新提供后新旧绑定看起来一样，重试从不触发；改成复制后才生效（`6cb0abd`）。
+3. **2.4 只差一个条件。** "绑定变了，这次执行就不能再提交"已经有现成的判断 `_committable()`，`_advanceActive` 用它决定是否卸载；#467 只是在 `_load` 的出错分支里没有用它。这支持把 2.4 当作 #189 的回退来提，而不是新要求。
+4. **`check` 在仓库里没有使用者，测试拿它当后门。** 上游非测试代码里没有一处传 `check` 或定义 `[Service.check]`。用到它的只有两个测试，做法都是改变量、再 `notify`，让一个绑定在不撤回的情况下"不可用"。d 改成提供时求值以后，这个手法没了：其中一个测试换成了对新语义的测试，另一个（"re-resolves the services of all names"，测 `setInject` 重新解析全部名字）没有别的办法构造场景，删掉了，`setInject` 的这一点现在没有测试覆盖。另外 `[Service.check]` 在 `Service` 基类构造函数里求值，早于子类字段初始化，提供时求值的 check 看不到子类自己的状态（第 3 节 d 行已注明）。
+5. **退回升级不只是 fiber 的事。** `replace(old, new)` 删掉 `old` 的 runtime 记录并把 `old` 别名到 `new`；hmr 记的"这个文件现在的组件"是新模块导出的 `new`。fiber 退回 `old` 以后，下一次编辑执行 `replace(new, newer)`，`new` 的 runtime 里已经没有 fiber，编辑落空。hmr 自己的测试（"leaves a fiber failed…"改写后的"…retries"一步）抓到了这一点。fork 让登记表记下"哪些 runtime 是从某个组件退回来的"（`2502eb0`）。演算的原子升级 `PUpg` 保留插件下标，也是把"这是哪个组件"与"跑的是哪个版本"分开。
+6. **"升级"不能推到配置上。** 配置更新失败时回滚的版本弄坏了上游 11 个测试，它们写的正是作者的规则："the update is applied before the chain runs, so the chain cannot reject it"（`config.spec.ts`），对应 #245、#474。演算也没有"先试新版本再退回"的定理（`Ext/Reload.v` 只在迁移后的数据通不过检查时整体不升级，那对应配置校验）。第 3 节"升级"一行原把"update 处理器抛错时 FAILED"放在同一格，读起来像连配置一起，这里更正：建议只针对代码。
+7. **重跑拿到同一个 ctx。** 5.4 最后一条问的事已由测试确定（fork "passes the same context to every run of a fiber"）。
+8. **排队前跑过的 `apply` 只回滚效应。** #358 的复现里依赖者读到的 id 是 `[1, 3]`：被挡下的那次加载在 `provide` 之前已经 `++id`。这正是 errors/DESIGN.md 5.1 节说的"提供集合运行时才知道"的代价，现在有了具体例子。声明了 `provide` 的组件（c）在插入时就查冲突，与正在处置的 fiber 撞名时仍然要靠 2.1 的等待，代价相同。
+
+### 7.2 我们自己的改动
+
+1. **两种"等待"的落定语义不一致。** 2.1 中排在正在处置的旧实例后面的 fiber 是已落定的 PENDING（快照带 `waiting`），`await fiber` 立即拒绝；L4 中等待开始的耐心 fiber 是未落定的 PENDING，`await fiber` 一直等。两种等待都必然结束，2.1 先写，L4 时才意识到问题。这会让 loader 一类 `await` 新装插件的调用者，在 #358 的场景里收到一个随后就失效的拒绝。倾向于把 2.1 也改成未落定，尚未改。
+2. **`await fiber` 的拒绝容易误踩。** 写测试时三次在提供者就绪前 `await` 依赖者，得到"pending"拒绝。这不是 fork 引入的，但与上一条相关：已落定的 PENDING 就拒绝，调用者分不清"缺依赖"和"马上就好"。
+3. **"失败"一条与演算的差别是有意的。** 演算视图一变就清除失败，fork 在依赖缺席期间保留 FAILED（第 3 节"失败"一行）。这让同一组事件下 fork 与演算的状态序列不同，以后若在 fork 上跑 difftest，这里会报分歧，要当作已知差异处理。
