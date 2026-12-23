@@ -82,9 +82,9 @@
 - [cordiverse/cordis#305](https://github.com/cordiverse/cordis/issues/305)（2026-11-10，Nada Amin，2026-12-06 已关闭）：手动调用 `ctx.effect` 返回的 disposer 之后，清理还在途，它依赖的提供者就可能先被卸载。原因是 effect 在调用清理函数之前就把自己从所有者列表里摘掉了，这是 Cordis 守卫（差异 g）在单独撤销效应（差异 k、q）路径上的漏洞。演算里到不了这个状态：被 `O-Dispose` 的子 fiber 移除之前仍解析提供者的 provision，守卫 `held` 不让提供者撤回。dsh 在 `c5b1a79` 已经让效应在异步清理完成之前留在所有者的列表里（`difftest/cordis/effect-inflight.mjs`），上游的修复 #353 做法相同。
 
 **还要做什么。**
-- 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 5 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
-- 差异 c 的其余部分还没提（SUGGESTIONS.md 第 3 节的 c）：让组件声明提供集合，插入时就检查冲突；依赖成环时现在永远 PENDING、不报错。上游 #415 已删去 `Component.provide`，要先加回这项元数据，是接口改动，所以以讨论的形式提，等 #358 有回复再跟进。
-- 把建议 e、m 反馈给 Cordis（p 上游与 dsh 的 Cordis 都已改）。上游 `8dece7f` 与 dsh `9e7a095` 的 e、m 都未改：卸载时 disposer 仍按逆序启动、`Promise.all` 并发执行（上游 `fiber.ts:786-802`，dsh `fiber.ts:742`），核心也仍没有可选依赖。可选依赖上游原有、`b4b5501` 有意删去，加回的请求 #97 被作者以四条理由关闭（SUGGESTIONS.md 第 3 节 m）；m 因此只留二选一的写法，"有就额外做"改作文档约定（嵌套 `ctx.inject`）。作者在 issue 与 PR 里的设计决策汇总在 [research/shigma/](research/shigma/README.md)，SUGGESTIONS.md 各条已据此改写（2.2 改为补齐 #196，2.3 作为 #242 的延伸，2.4 是 #189 那项保证的回退）。
+- 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 6 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
+- 差异 c 的其余部分还没提（SUGGESTIONS.md 第 3 节的 c）：让组件声明提供集合，插入时就检查冲突；依赖成环时现在永远 PENDING、不报错。上游 #415 已删去 `Component.provide`（理由未说明），要先加回这项元数据，是接口改动，所以以讨论的形式提：等 #358 有回复，先问 #415 删除的理由，引 #411（fs 挂载前缀不相交）作同向的先例。
+- SUGGESTIONS.md 已按作者在 issue 与 PR 里的设计决策（汇总在 [research/shigma/](research/shigma/README.md)）整篇重写：第 2 节是作者已有决定下的遗漏与回退（2.2 补齐 #196，2.3 是 #242 的延伸，2.4 是 #189 那项保证的回退），第 3 节要先讨论，第 4 节是作者已作相反取舍、不再提的。e 的默认串行（#144 被 #196 取代，#418 让 yield 成为可选的串行）与加回可选依赖（#97）都在第 4 节，演算保留自己的选择，只把对应的写法转成文档约定。m 只留二选一的写法。
 - 暂不做的：分层所有者的增量推导（LAYERS.md 3.2）；把对账的终点 `G (kept ++ N)` 与 `G L` 联系起来（EXTENSIONS.md 2.6）。
 
 ## 4. 插件审计

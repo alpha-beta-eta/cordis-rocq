@@ -38,7 +38,7 @@
 
 两者相差四个 rc,dsh 又有自己的补丁,所以一条差别可能只对其中一个成立(例如差异 e 两边都有但不一样,差异 p 两边都已修)。
 下面先给总表,每格只写结论;总表之后的详表按 dsh 的 Cordis 写,2.1 节按上游写。建议也分对象:给上游的见
-[SUGGESTIONS.md](../SUGGESTIONS.md) 第 2、3 节,给 dsh 的 Cordis 的见同文 4.3 节。
+[SUGGESTIONS.md](../SUGGESTIONS.md) 第 2、3 节,给 dsh 的 Cordis 的见同文 5.3 节;作者已作相反取舍、不再提的见同文第 4 节。
 
 **总表。**
 
@@ -349,7 +349,7 @@ T 是玫瑰树,每项要么是 Σ 上的逆,要么是子上下文;Σ 不参与�
 论文 §5.1.1 说,逆是否撤销了它所伴随的效应,是组件作者的义务,运行时不验证;键上发布的操作是否可交换(定义 46 的见证)同样不检查,是提供该键的组件的义务;义务的边界在 §6.1 划定。
 这里的对应:模型中的逆都由服务操作给出,所以这项义务落在服务作者身上(`Summary.RevertibleU`:组件体里出现的操作良好、`G` 相关的操作撤销独立)。用户直接写的 disposer 不在模型内,disposer 失败也越过边界(差异 f)。
 
-1. 建议 c、e、m、p 什么时候、以什么形式反馈给 Cordis?(次序与形式见 [SUGGESTIONS.md](../SUGGESTIONS.md) 第 5 节。)(e 与 D6 的 epoch 检查现在有 TLA+ 的最短反例可附,见 [tla/README.md](../../tla/README.md);m 有 `checker/scan.mjs` 的未注入读取清单。)
+1. 建议 c、e、m、p 什么时候、以什么形式反馈给 Cordis?(次序与形式见 [SUGGESTIONS.md](../SUGGESTIONS.md) 第 6 节;e 的默认串行作者已拒绝,见同文第 4 节。)(e 与 D6 的 epoch 检查现在有 TLA+ 的最短反例可附,见 [tla/README.md](../../tla/README.md);m 有 `checker/scan.mjs` 的未注入读取清单。)
 2. D6 的精化定理(逻辑原子的实现精化演算)是否形式化,以什么形式:在 Iris 中给原子三元组,
    还是只对 `prepare`/`commit` 形状的运行时证明它实现 `step`?Cordis 的 `emit` 是否在操作内部调用监听器,
    需要核对。(部分已定:后一种已做,`TwoPhase.v`;前一种只做过守卫一项(`iris/Guard.v`,已删除,见提交 7bf8708)。`emit` 一问已核对(上游 `1d10b98`;`8dece7f` 相同,`events.ts:189-203`,#478 起 `ctx.emit` 弃用,改在具体服务的 `EventEmitter` 上 `emit`):`ctx.emit` 在调用者的栈上同步调用全部监听器(`events.ts:119-133`),所以服务操作里发出的事件,其监听器在这一步之内运行;#396 起一个监听器抛错不再挡住后面的监听器,全部跑完后合成 `AggregateError` 抛出;监听器返回的 promise 不等待。)
