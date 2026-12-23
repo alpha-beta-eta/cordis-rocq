@@ -30,6 +30,8 @@
 
 这几条都有定理，也在真实 Cordis 上复现过，改动范围小。除 2.1 外，每一条都能指到作者自己说过的原则，只是现在的实现没有做到。所以提法都是"补齐某个已有决定"，不要求作者改变取舍。
 
+2.2、2.3、2.4 已在我们的私有 fork（`alpha-beta-eta/cordis`，本地 `D:\cordis-fork`，约定见其 `FORK.md`）里实现：每条一个从上游 `8dece7f` 切出的分支、一个提交，带测试，合进 fork 的 `main`（`73f0ada`）。提 issue 时可以附上这些提交作为建议的改法。fork 的 `main` 上，core 的测试全过，三条对应的复现脚本都不再复现，没有改动的 `effect-inflight.mjs` 照旧不复现。
+
 ### 2.1 与正在卸载的旧实例撞名时排队（已提为 #358）
 
 - **上游现状。** 冲突在 `provide` 运行到时才抛错（`reflect.ts:356`），不重试。重载提供者时，旧实例还在卸载，新实例撞名后永久 FAILED。
@@ -51,6 +53,7 @@
   - 或者让父 fiber 撤销 provide 之前，先等自己的子 fiber 退出。这是演算的差异 j。
 
   两种都不改变效应之间并发的默认。
+- **fork 里的实现。** 分支 `fix/wait-children-reading-ancestor-provision`，提交 `515a9d8`，取第二种做法的变体：fiber 卸载、撤销效应期间，`provide` 的逆在等完依赖者之后，再等这个 fiber 的子 fiber 全部处置完，才删掉服务。效应仍然并发启动。经 `fiber.leak()` 移走的子 fiber 不等；为此把 `leak()` 与内部"把收集到的效应挪进所属效应节点"的那一步分开（后者原先也调用 `leak()`）。`teardown-order.mjs` 在 fork 上 `direct`、`separate`、`same` 三种写法都读到服务。
 - **原则与证据。**
   - `difftest/cordis/teardown-order.mjs` 的 `direct` 写法（`ctx.provide` 之后直接 `ctx.plugin(child)`）是最自然的写法，它在上游 `8dece7f` 与 dsh `9e7a095` 上都复现，此前在上游 `1d10b98`、dsh `841f76d`、`fcc0ad4` 上也复现。只有把两者放进同一个效应迭代器的 `same` 写法读得到。
   - 演算里，`USpawn` 在后进先出序列中的等待（`parent_waits_child`）与守卫 `held` 一起，保证依赖者在提供者的全部效应都还在时卸载（RULES.md 4.2 节）。
@@ -67,6 +70,7 @@
   - 他还要求不为每个监听器在每次分发时分配包装函数，改为在调用前检查 `hook.removed`。
   - #332："By design, a listener is registered and removed synchronously."
 - **建议。** fiber 离开 ACTIVE 时，把它的 hook 全部置 `removed`；或者分发走到 hook 时，检查它的 fiber 是否仍 `isReady`。两种都只在调用前看一个标记，不新建包装。
+- **fork 里的实现。** 分支 `fix/skip-hooks-of-inactive-fibers`，提交 `f99ab14`，取第二种做法：各分发方式（含 `cascade` 与 `error` 事件的上报）在调用前检查 `hook.removed || !hook.ctx.fiber.isLive`。用 `isLive` 而不是 `isReady`，与 #480 的 `assertLive` 一致，所以 LOADING 期间登记的监听器照样收到事件，上面"要问作者的一点"维持现状。指南 `fiber.md` 的 Liveness 一段相应补了一句。复现脚本 `difftest/cordis/emit-unloading.mjs`（12-23）：上游 `8dece7f` 与 dsh `9e7a095` 都把事件投给 UNLOADING 的提供者，fork 不投。
 - **原则与证据。**
   - 演算：登记精确、投递恰好一次、只投递给 Active（`Events.v` 的 `hook_exact`、`emit_exact`）。Cordis 现在的行为是反例 `Examples/EmitUnload.v` 的 `cordis_delivers_unloading`。顺序与订阅区间的边界见 `EventsOrder.v`、`Examples/EmitInFlight.v`。
   - EDSL 的 rt.js 与适配层已经这样做（`useVoidOnLeave`，EDSL.md 第 18 节），在真实 Cordis 上对照过。
@@ -81,6 +85,7 @@
   - 原因：#467 把 epoch 改成计数器，依赖变化只更新暂存的绑定（`fiber.ts:939` 的 `_stage`），不推进 epoch，`_load` 因此把错误记成失败（`fiber.ts:755-761`），之后 `_advanceInactive` 走 `_failure` 分支（`fiber.ts:700`）。
 - **作者的相关决定。** #189（2026-10-10）："Skip superseded loads and prevent their failures from overriding the new target"。依赖换掉以后的那次加载，正是被取代的加载。#467 是性能改动（按声明的服务建索引），描述里没有提到这一变化。
 - **建议。** `_load` 判断作废时也看绑定。例如加载结束时，暂存的绑定与提交的不同，就只报告、不记失败，与 #467 之前一致。是否有意为之还没确认，提问时引 #189。
+- **fork 里的实现。** 分支 `fix/superseded-load-binding`，提交 `8c64241`：`_load` 出错时，只有 epoch 未变且暂存的绑定仍可提交（`_committable()`）才记失败。`load-fail-stale.mjs` 在 fork 上落在 ACTIVE；`KEEP=1` 的对照照旧 FAILED。
 - **原则与证据。**
   - 复现：`difftest/cordis/load-fail-stale.mjs`（2026-12-22），在上游 `8dece7f`、`91f6069`、`2d9c081`、`1d10b98` 与 dsh 的 Cordis（dsh `9e7a095`）上跑过。dsh 的 Cordis 与 #467 之前的上游一样，重新加载后落在 ACTIVE。`KEEP=1` 是对照：提供者不走时，各版都记成 FAILED。
   - 加载中已经拿到的服务一直可用到加载结束，所以服务撤走本身不会让加载出错；会走到这条路径的，是加载因别的原因出错、依赖又恰好在此时离开。
