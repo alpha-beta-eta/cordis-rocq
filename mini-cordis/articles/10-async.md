@@ -116,7 +116,7 @@ slowCtx.state // 'active'
 `test/10-async.test.ts` 检查正常异步加载、加载途中 provider 变化，以及异步插件失败后的回滚。运行：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c node --test test/10-async.test.ts
+nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node --test test/10-async.test.ts'
 ```
 
 ``` {.ts file=test/10-async.test.ts}

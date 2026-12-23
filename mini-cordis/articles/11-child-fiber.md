@@ -250,15 +250,19 @@ test('父插件退出时先清理子 fiber，再清理父插件的资源', async
   const app = install()
   const parent = app.plugin((ctx) => {
     ctx.effect(() => () => log.push('parent effect'))
-    ctx.inject(['missing'], () => {})
+    ctx.inject(['service'], (child) => {
+      child.effect(() => () => log.push('child effect'))
+    })
     ctx.effect(() => () => log.push('parent effect 2'))
   })
+  app.plugin((ctx) => ctx.provide('service', true))
   await app.settle()
-  assert.equal(parent.fiber.children[0].state, 'waiting')
+  assert.equal(parent.fiber.children[0].state, 'active')
 
   await parent.dispose()
-  assert.deepEqual(log, ['parent effect 2', 'parent effect'])
+  assert.deepEqual(log, ['child effect', 'parent effect 2', 'parent effect'])
   assert.equal(parent.fiber.children.length, 0)
+  await app.dispose()
 })
 ```
 

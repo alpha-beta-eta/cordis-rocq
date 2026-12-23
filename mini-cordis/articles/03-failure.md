@@ -154,7 +154,7 @@ runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存
 运行：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c node --test test/03-failure.test.ts
+nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node --test test/03-failure.test.ts'
 ```
 
 ``` {.ts file=test/03-failure.test.ts}

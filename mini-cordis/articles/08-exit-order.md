@@ -103,7 +103,7 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
 
 ## 清理期间的旧服务视图
 
-第 3、4 步里，C1 的清理函数调用 `ctx.get('db')`，C3 的清理函数调用 `ctx.get('api')`。此时环境里的 service 已经被撤掉了，但它们的 `committed` 视图里还保留着激活时的实例：
+C1 的清理函数调用 `ctx.get('db')`，C3 的清理函数调用 `ctx.get('api')`。此时环境里的 service 已经被撤掉了，但它们的 `committed` 视图里还保留着激活时的实例：
 
 ``` {.ts #fiber/get}
   get(key: string): unknown {

@@ -148,7 +148,7 @@ interface EffectRecord {
 运行：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c node --test test/02-order.test.ts
+nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node --test test/02-order.test.ts'
 ```
 
 ## generator effect 的顺序

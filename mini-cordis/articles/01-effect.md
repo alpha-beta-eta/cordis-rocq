@@ -1,6 +1,6 @@
 # mini-cordis（一）：效应与撤销
 
-这个系列写一个最小的插件运行时。第 1 章先给出一个完整、可运行的起步版本；后续章节逐项补上清理顺序、失败回滚、服务依赖和异步加载，把命名片段扩展成仓库里的 `src/runtime.ts`。每章的代码都在 `mini-cordis/` 目录里，可以边读边运行；附录列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
+这个系列写一个最小的插件运行时。第 1 章先给出一个完整、可运行的起步版本；后续章节逐项补上清理顺序、失败回滚、服务依赖和异步加载，逐步补齐其余命名片段，组成仓库里的 `src/runtime.ts`。每章的代码都在 `mini-cordis/` 目录里，可以边读边运行；附录列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
 
 这一篇的任务很简单：写一个能加载插件、也能卸载插件的运行时。卸载之后，插件对共享状态做的修改也要消失。
 
@@ -146,7 +146,7 @@ export function install(plugin: Plugin): Context {
 
 这个起步版本已经能加载插件、登记修改并卸载。它按登记顺序撤销，初始化失败时也还没有回滚；第 2、3 章会修正这两点。本章的测试针对 `src/mini.ts`，从第 2 章起的测试针对完整运行时。
 
-完整运行时的源码仍由正文里的命名片段组成：每个片段写在解释它的章节中；`src/runtime.ts` 的根块只决定片段按什么顺序展开：
+完整运行时的源码由正文里的命名片段组成：每个片段写在解释它的章节中；`src/runtime.ts` 的根块只决定片段按什么顺序展开：
 
 ``` {.ts #runtime file=src/runtime.ts}
 <<runtime/header>>
@@ -178,7 +178,7 @@ export function install(plugin: Plugin): Context {
 `test/01-effect.test.ts` 检查 disposer 在卸载时执行、手动执行后不重复、以及已卸载 context 的行为。运行：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c node --test test/01-effect.test.ts
+nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node --test test/01-effect.test.ts'
 ```
 
 ``` {.ts file=test/01-effect.test.ts}

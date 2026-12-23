@@ -149,11 +149,7 @@ export class Runtime {
       const notified = this.runtime.notify(key)
       if (isThenable(notified)) this.runtime.track(notified)
 
-      return () => {
-        if (this.runtime.services.get(key) !== record) return
-        this.runtime.services.delete(key)
-        return this.runtime.notify(key)
-      }
+      return () => this.runtime.removeService(record)
     }, `provide(${key})`)
   }
 ```

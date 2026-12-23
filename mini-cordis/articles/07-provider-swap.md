@@ -73,7 +73,7 @@ Fiber 在开始激活时把依赖对应的 service 记进 `committed`。provider
 
 ## 启用与激活
 
-`waiting` 表示 consumer 仍被配置启用，只是依赖暂时不满足。这两种状态分别叫 enabled 和 active。`Context.state` 把它们压在一个字段里，测试里用 `waiting` 表示“插件还在，等依赖”。
+Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖满足、已经激活。mini-cordis 把这两种信息压进 `Context.state`：`waiting` 表示启用但等依赖，`active` 表示已激活。测试里用 `waiting` 表示“插件还在，等依赖”。
 
 `test/07-provider-swap.test.ts` 覆盖了这个过程。
 
