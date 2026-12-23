@@ -226,3 +226,32 @@
 1. **两种"等待"的落定语义不一致。** 2.1 中排在正在处置的旧实例后面的 fiber 是已落定的 PENDING（快照带 `waiting`），`await fiber` 立即拒绝；L4 中等待开始的耐心 fiber 是未落定的 PENDING，`await fiber` 一直等。两种等待都必然结束，2.1 先写，L4 时才意识到问题。这会让 loader 一类 `await` 新装插件的调用者，在 #358 的场景里收到一个随后就失效的拒绝。倾向于把 2.1 也改成未落定，尚未改。
 2. **`await fiber` 的拒绝容易误踩。** 写测试时三次在提供者就绪前 `await` 依赖者，得到"pending"拒绝。这不是 fork 引入的，但与上一条相关：已落定的 PENDING 就拒绝，调用者分不清"缺依赖"和"马上就好"。
 3. **"失败"一条与演算的差别是有意的。** 演算视图一变就清除失败，fork 在依赖缺席期间保留 FAILED（第 3 节"失败"一行）。这让同一组事件下 fork 与演算的状态序列不同，以后若在 fork 上跑 difftest，这里会报分歧，要当作已知差异处理。
+
+## 8. 扩展在 fork 上的试验（12-23）
+
+把 `docs/extensions/` 里设想的扩展放进私有 fork（`main` 在 `1f069f6`），看它们碰上真实的 Cordis 会怎样。五项做成独立的包，一项改核心；各有测试，全量测试的失败与上游 `8dece7f` 在同一环境下逐条相同（WSL 上的 39 个环境失败），新加 45 个测试全过。
+
+| 扩展 | fork 里的形式 | 提交 | 演算 |
+|---|---|---|---|
+| 贡献键（CONTRIB.md） | `@cordisjs/contrib` | `89f13e2` | `Services/Contrib.v`、`ContribGuard.v` |
+| 分层（LAYERS.md） | `@cordisjs/layers` | `51d22e7` | `Services/Layer.v` |
+| 按实例挂子 fiber、交集生命期 | `@cordisjs/each` | `3689e33` | `Ext/Each.v`、`Ext/Intersect.v` |
+| 监督者与失败升级（EXTENSIONS.md 2.4、2.7） | `@cordisjs/supervisor` | `6443ac1` | `Ext/Supervisor.v`、`Ext/Escalate.v` |
+| 持久表与原子升级（EXTENSIONS.md 第 8 节） | `@cordisjs/persist` | `d1aa26b` | `Ext/Persist.v` |
+| 局部回卷（EXTENSIONS.md 第 7 节） | 核心：组件声明 `rewind: true` | `0c7f4ce` | `Ext/Rewind.v` |
+
+前三项的推导是 edsl 运行时的移植（`rt.js` 的 `resolveContrib`、`chainContrib`，`layers.js`，`cordis.js` 的 `each`），那里已与抽取的 Rocq 定义对拍过；这次只是让普通的 Cordis 插件不经 EDSL 也能用。
+
+### 8.1 发现
+
+1. **只有回卷真要改核心。** 原先估计监督者与持久表也要改核心，结果都只用公开接口：监督者靠 `restart()` 清除失败（上游 #419）与状态事件，持久表靠 fork 已有的 `replace(..., { rollback: true })` 与 `replace` 事件。反过来，edsl 的 Cordis 适配层在 dsh 的 Cordis 上要碰的内部（`_setEpoch`、`_error`、`_revision`、`_refresh`，EDSL.md 10.5、10.44），在 fork 上都用不着了：失败按视图记录已经是核心的行为。各包用到的只有标了 `@experimental` 的 `internal/status`、`internal/service` 事件和 `ServiceRegistry.store`，库作者要观察生命周期，没有更正式的入口。
+2. **回卷在 JS 里只能"重跑再按位置接回"。** `Ext/Rewind.v` 的程序体是一列操作，回卷后从切点接着执行。Cordis 的 `apply` 是不透明的函数，不能从中间续上，只能从头重跑，把切点之前的效应按位置认回来（比较 setup 的源码与标签），像 React 的 hooks。这带来两个演算里没有的问题：
+   - 留下的效应拿着第一次运行的闭包。前缀里的处理器与重跑后新建的处理器各看各的局部变量（测试 "keeps the closures of the run that created a kept effect"：`[[1, 1], [2, 0]]`）。演算的程序体没有局部状态，所以不出这个问题。
+   - 认回只能是启发式的：源码相同而捕获的值不同，查不出来。认不上时整体重载，这一步是安全的，但"源码相同"不等于"同一个操作"。
+   所以回卷适合状态都在效应与服务里的程序。EDSL 的程序就是一列指令，rt.js 能真正从切点续上；在 Cordis 上它只能是作者自己声明、自己担保的优化。
+3. **"操作在哪个键上"要靠访问记录近似。** 演算里每个操作写明它用的键。fork 记的是加载期间第一次经 `ctx[name]` 读服务的位置，切点取变化服务第一次被读之前。加载之后才发生的读取（事件处理器里）不记，好在那时经 `ctx` 读到的已经是新的服务。
+4. **守卫在 Cordis 上只在依赖服务时才有。** `each` 的服务作用域让成员 inject 实例的服务，成员的效应在提供者卸载之前撤销（测试里的次序 `member … down`、`agent … down`），这就是演算的 `held`，Cordis 免费给了。宿主作用域与 `within` 观察的是不提供服务的对象，只能事后撤销，与 EDSL.md 10.9 记的差别相同。
+5. **Cordis 没有与调度无关的 fiber 名字。** 贡献的标记与层的全序都要一个与调度无关的名字。`fiber.id` 按分配次序，不能用；包里用组件名的路径，同一父 fiber 下同一组件的两个实例共用一个标记，正是 `Ext/Hygiene.v` 记下的局限（EDSL 用作用域路径补上了）。group 的成员有 `id`，可以拿来补，但核心没有统一的规范名（演算的 `CName`）。
+6. **原子升级加上代码回滚，表也要跟着退。** `Persist.v` 的 `PUpg` 只在新版本拒收迁移后的数据时什么都不做；fork 的 `replace` 还会在新版本第一次加载失败时退回旧版本。这时表已经迁移过，必须一起恢复，并且要在 `replace` 事件里同步恢复：退回之后旧版本马上重新加载，晚一步它就按迁移后的值拍了快照。演算没有这一步，测试 "goes back with the code" 是唯一的检查。
+7. **原子性要求键只属于一个 fiber。** 同一组件有多个 fiber 时，一个退回、一个升级成功，共享的表项没有一致的状态。`PUpg` 按插件序号 p 指称单个根，包里也只接受单个 fiber。
+8. **监督者的预算随加载重建，自然就是 OTP 的语义。** 监督者是它所在 fiber 的一次加载的效应，上层重启子树时下层监督者重新建立、预算重满，不用另外记账。另一面：fork 的失败 fiber 在依赖换实现时会自动重试，这种重试不经监督者、不扣预算，两种重试的计数是分开的。
