@@ -1,4 +1,4 @@
-# mini-cordis（一）：效应与撤销
+# mini-cordis（一）：effect 与撤销
 
 这个系列写一个最小的插件运行时。第 1 章先给出一个完整、可运行的起步版本；后续章节逐项补上清理顺序、失败回滚、服务依赖和异步加载，逐步补齐其余命名片段，组成仓库里的 `src/runtime.ts`。每章的代码都在 `mini-cordis/` 目录里，可以边读边运行；文中的路径都相对 `mini-cordis/`，`src/`、`scenarios/`、`test/` 由正文代码块生成，不手工修改。命令通过 Nix 提供 Node 22 和 Entangled，`npm test` 会先 tangle 再跑全部测试。附录列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
 
@@ -208,13 +208,21 @@ test('显式调用返回的 disposer，不会再被卸载重复执行', async ()
 
 test('卸载可以重复调用', async () => {
   const tools = new ToolRegistry()
+  let calls = 0
   const ctx = install((ctx) => {
-    ctx.effect(() => tools.register(runTestsTool))
+    ctx.effect(() => {
+      const unregisterTool = tools.register(runTestsTool)
+      return () => {
+        calls += 1
+        unregisterTool()
+      }
+    })
   })
 
   await ctx.dispose()
   await ctx.dispose()
   assert.deepEqual(tools.names(), [])
+  assert.equal(calls, 1)
 })
 
 test('已经卸载的 context 不能再登记 effect', async () => {

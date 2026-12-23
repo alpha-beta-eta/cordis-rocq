@@ -1,6 +1,6 @@
 # 附录：与真实 Cordis / dsh 的对应
 
-本附录把真实 Cordis 与 dsh 中的实现位置，对应到本系列已经讲过的机制，以及第 1 章根块引用各章片段组装成的 `src/runtime.ts`。基准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
+本附录把真实 Cordis 与 dsh 中的实现位置，对应到本系列已经讲过的机制，以及第 1 章根块引用各章片段组装成的 `src/runtime.ts`。它是读完正文后的索引，不是前置知识地图。基准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
 
 ## 实现对应
 
@@ -16,6 +16,8 @@
 | [dsh `packages/core/tools/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/core/tools/src/index.ts) 的 `register()`：通过 `ctx.effect(function* () { ... })` 注册 tool，并把 disposer 返回给调用方 | 第 2–3、13 章 | `scenarios/tools.ts` 的 `ToolRegistry.register()` 与 `test/13-dsh.test.ts` 的 `testRunnerPlugin` |
 | observational equivalence、quiet 状态与 confluence 结论（形式模型） | 第 4、9、12–13 章 | `settle()`、可观察状态断言、`test/04-observe.test.ts`、`test/09-convergence.test.ts`、`test/12-boundaries.test.ts` |
 | 共享状态的独立撤销约定（形式模型前提） | 第 5、12 章 | `Setting` 的身份登记、`ToolRegistry` 重名回滚、循环依赖与 emission 边界 |
+
+核心方法索引：`Fiber.#teardown()` 见第 2 章；`#failSync()` 见第 3 章；`provide()` 见第 6 章；`onServiceChange()` 见第 7 章；`#withdrawServices()` 见第 8 章；`schedule()` 与 `#finishAsync()` 见第 10 章；`Fiber` 字段、构造函数、`spawn()`、`Context` 转发和 `install()` 见第 11 章。
 
 ## 具体差异
 

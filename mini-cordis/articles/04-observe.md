@@ -38,7 +38,7 @@ const after = { tools: tools.names(), state: second.state }
 
 如果只看所有 service 的对外操作及其结果，把两个在 quiet 状态下表现相同的系统看作等价，这个关系就是 **observational equivalence**。mini-cordis 的测试只检查了少量操作（`names()`、`get()`、状态），但它和形式模型里比较接口行为的思路一致。
 
-继续往下走，我们会让查询、安装、卸载和 provider 替换都发生，再检查得到的最终状态是否只由当前配置决定。这是 **confluence** 的直观内容，第 9 章和第 13 章会再回到它。形式模型给出了这个等价关系和 confluence 的完整定义与前提。
+后续章节会让查询、安装、卸载和 provider 替换都发生，再检查得到的最终状态是否只由当前配置决定。这是 **confluence** 的直观内容，第 9 章和第 13 章会再回到它。形式模型给出了这个等价关系和 confluence 的完整定义与前提。
 
 ## 测试
 

@@ -96,8 +96,20 @@ test('ctx.get 读到的只是当前快照，不会让插件随 provider 变化�
 
 test('runtime 只调用 disposer，不能判断它是否关闭了正确的对象', async () => {
   const log: string[] = []
-  const actual = { close: () => log.push('close:actual') }
-  const wrong = { close: () => log.push('close:wrong') }
+  const actual = {
+    closed: false,
+    close: () => {
+      actual.closed = true
+      log.push('close:actual')
+    },
+  }
+  const wrong = {
+    closed: false,
+    close: () => {
+      wrong.closed = true
+      log.push('close:wrong')
+    },
+  }
 
   const ctx = install((ctx) => {
     ctx.effect(() => {
@@ -108,6 +120,8 @@ test('runtime 只调用 disposer，不能判断它是否关闭了正确的对象
   await ctx.dispose()
 
   assert.deepEqual(log, ['open:actual', 'close:wrong'])
+  assert.equal(actual.closed, false)
+  assert.equal(wrong.closed, true)
 })
 
 test('互相等待的循环依赖停在等待状态', async () => {
