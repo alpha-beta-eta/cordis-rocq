@@ -30,13 +30,14 @@
 
 这几条都有定理，也在真实 Cordis 上复现过，改动范围小。除 2.1 外，每一条都能指到作者自己说过的原则，只是现在的实现没有做到。所以提法都是"补齐某个已有决定"，不要求作者改变取舍。
 
-2.2、2.3、2.4 已在我们的私有 fork（`alpha-beta-eta/cordis`，本地 `D:\cordis-fork`，约定见其 `FORK.md`）里实现：每条一个从上游 `8dece7f` 切出的分支、一个提交，带测试，合进 fork 的 `main`（`73f0ada`）。提 issue 时可以附上这些提交作为建议的改法。fork 的 `main` 上，core 的测试全过，三条对应的复现脚本都不再复现，没有改动的 `effect-inflight.mjs` 照旧不复现。
+第 2 节四条都已在我们的私有 fork（`alpha-beta-eta/cordis`，本地 `D:\cordis-fork`，约定见其 `FORK.md`）里实现：每条一个从上游 `8dece7f` 切出的分支、一个提交，带测试，合进 fork 的 `main`（2.2–2.4 为 `73f0ada`，2.1 为 `62c0f2b`）。提 issue 时可以附上这些提交作为建议的改法。fork 的 `main` 上，core 的测试全过，四条对应的复现脚本都不再复现，没有改动的 `effect-inflight.mjs` 照旧不复现。
 
 ### 2.1 与正在卸载的旧实例撞名时排队（已提为 #358）
 
 - **上游现状。** 冲突在 `provide` 运行到时才抛错（`reflect.ts:356`），不重试。重载提供者时，旧实例还在卸载，新实例撞名后永久 FAILED。
 - **作者的相关决定。** 没有直接表态。#358 在 12-12 有一条回复（asukaminato0721，不是作者）：上游 `f54ace1` 起，独立的提供者不等 `dispose()` 就重新插入，不需要依赖者也必然失败。
 - **建议。** 与正在卸载的旧实例撞名时排队，旧实例移除后自动接上。
+- **fork 里的实现。** 分支 `feat/queue-retiring-provider`，提交 `17448cf`（另有一个只改测试类型的 `a3046d6`）。Cordis 在插入时不知道提供集合，演算的 `Q-Insert` 排队做不到，只能在 `provide` 撞名时处理：占着名字的 fiber 已开始处置（`isDisposed`）时，`provide` 抛 `RetiringConflictError`；以它结束的加载不报错、不记失败，回滚已登记的效应，停在 PENDING（快照带 `waiting: ['svc']`），旧绑定一从 store 删掉就重新加载。与未在处置的提供者撞名照旧失败，对应演算里对未退役 fiber 的拒绝。与演算的差别：排队前已经跑了一部分 `apply`（效应会回滚，但 `apply` 里的非效应副作用不会），这正是 errors/DESIGN.md 5.1 节说的"运行时才知道提供集合"的代价。`await fiber` 在等待期间按 PENDING 拒绝，消息写明在等哪个服务。复现脚本 `difftest/cordis/reload-conflict.mjs`（12-23）：上游 `8dece7f` 与 dsh `9e7a095` 上新实例 FAILED、依赖者 PENDING，fork 上两者都 ACTIVE。
 - **原则与证据。** 排队后只有一种结局：`errors/theories/Queue.v`（`q358_queued`、`q358_blocked`、`q358_obs`、`q358_one_outcome`），可替换性见 `SubstQueue.v`。不排队时，`Admit.v` 算出两种执行。
 
 ### 2.2 经祖先 provide 读服务的子 fiber，卸载时也要等（补齐 #196）
