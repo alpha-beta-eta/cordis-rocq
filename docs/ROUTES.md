@@ -123,7 +123,7 @@
 **还要做什么。**
 - 2026-12-22 补齐了语言本身缺的几项（10.56–10.60，OCaml 版的贡献字段检查见 10.19）。由此剩下的：dsh-ops 的改写决定不改用 `mount`（原插件按 agent 的代码自己在宿主的 agent 上建子 fiber，还拿 agent 与宿主交来的比同一性，理由见 EDSL.md 10.59）；客户端原语有了，生成的模块还不能直接在浏览器里跑（rt.js 要拆出 Node 部分，客户端插件怎么拿宿主端口也没定）。
 - 2026-12-23 做完的三项：wmcp 的门改用 `observe`，办法是让资源模块当外部读取的来源，deny 集合在载荷里算，限制由程序 `put`（EDSL.md 10.61；重载按组件，所有 agent 的门一起重挂，按成员重载没做）；Windows 真实宿主上的开关场景，与 Linux 一致（10.53）；dsh-genui 在真实宿主上重跑，查出持久数据根本没落盘（loader 按原插件的 Config 简化时丢掉 `edslData`，bundle 层插入的条目的改动也不写回磁盘），适配层加了 `keepData` 与 `useDataWriter`，dsh 上经 `configEditor` 写进 profile 补丁层，重跑通过（20.6）。
-- 键卫生下的 L4：2026-12-23 证了（`keys/theories/KeysPatient.v`，LOCALITY.md 第 3.2 节）。条件 `KPatient` 是耐心之外再等导出者：开始时该 fiber 与每个 Active fiber 的导出依赖上，还可能上来的导出者都要低于某个在场的候选；只保安全，没有活性。rt.js 的 `providersFirst` 比它弱，有反例（`Counter.twice_patient`）；rt.js 还没改。
+- 键卫生下的 L4：2026-12-23 证了（`keys/theories/KeysPatient.v`，LOCALITY.md 第 3.2 节）。条件 `KPatient` 是耐心之外再等导出者：开始时该 fiber 与每个 Active fiber 的导出依赖上，还可能上来的导出者都要低于某个在场的候选；只保安全，没有活性。rt.js 原来的 `providersFirst` 比它弱，有反例（`Counter.twice_patient`），已改用 `KPatient`，挡住所有开始时照常开始并计数（EDSL.md 19.2）。
 - 宿主语言用哪一个，原本看抽取路线；抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。演算执行这个解释被逐步对拍取代，不再做。
 
 ## 6. 静态分析与 lint 辅助写插件

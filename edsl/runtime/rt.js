@@ -1093,7 +1093,8 @@ class Manager {
   // 调度,哪个 fiber 能走就走,与 Cordis 一样既不耐心也不按秩,只留作对照。
   constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true, providersFirst = true } = {}) {
     this.world = world; // 经 set world 包上来源(withSources)
-    this.providersFirst = providersFirst; // 耐心调度下先开始提供者 (settle,edsl/EDSL.md 第 19 节);关掉只为对照
+    this.providersFirst = providersFirst; // 耐心调度下等导出者 (settle,keys/theories/KeysPatient.v 的 KPatient,edsl/EDSL.md 19.2);关掉只为对照
+    this.fallbacks = 0; // 守卫挡住所有开始、照常开始的次数:这些开始不在 kreach_L4_patient 的保证之内
     // 离开 Active 时作废在途事件(docs/properties/PROPERTIES.md 第 8 节 E6 末,EDSL.md 第 18 节):还没开始的反应子 fiber 立即处置
     // (O-Dispose),不等卸载走到退役它(依赖者还装着时守卫 held 让卸载什么都撤不了)。处置了又不在装着的 fiber
     // 永远不会运行(EventsOrder.retired_never_runs)。voided 记下最近一次离开处置了谁,供对拍补上这些 O-Dispose
@@ -1850,29 +1851,46 @@ class Manager {
       };
       if (this.patient) {
         moved = pass(false);
-        // 键卫生下先开始提供者(edsl/EDSL.md 第 19 节):某个导出依赖眼下由低优先级的候选提供(或没有),而更高优先级的导出者
-        // 正等着开始时,先不开始这个依赖者,免得它先按低优先级的选择加载、提供者上来以后再重来一次。都在等时照常开始
-        if (!moved && ![...this.fibers.values()].some((f) => f.phase === "loading" || f.phase === "unloading"))
-          moved = pass(true, ids.filter((id) => !this._awaitsBetter(this.fibers.get(id)))) || pass(true);
+        // 键卫生下等导出者(keys/theories/KeysPatient.v 的 KPatient,edsl/EDSL.md 19.2):要开始的 fiber 与每个 Active 的
+        // fiber 都受保护时才开始,免得依赖者先按低优先级的选择加载、更高的导出者上来以后再重来一次。都挡住时照常开始,记一次 fallbacks
+        if (!moved && ![...this.fibers.values()].some((f) => f.phase === "loading" || f.phase === "unloading")) {
+          const allOk = !this._unguardedActive();
+          moved = (allOk && pass(true, ids.filter((id) => this._guarded(this.fibers.get(id)))));
+          if (!moved) { moved = pass(true); if (moved && this.providersFirst && this.scoped) this.fallbacks++; }
+        }
       } else moved = pass(true);
       if (!moved) return n;
     }
     throw new Error("settle: no quiescence");
   }
 
-  // f 的某个导出依赖,有比眼下的选择优先级更高的导出者在 Inactive、有 target(下一步就能开始)
-  _awaitsBetter(f) {
-    if (!this.providersFirst || !this.scoped || !f || f.phase !== "inactive" || f.parent !== null) return false;
-    for (const name of [...f.plugin.inject, ...(f.plugin.optional ?? [])]) {
-      const cur = this.select(name);
-      const top = cur.cands.length ? Math.max(...cur.cands.map((c) => c.prio)) : -Infinity;
-      for (const m of this.fibers.values()) {
-        if (m === f || m.phase !== "inactive" || m.disposed || m.error !== null) continue;
-        const ex = this.exportsOf(m.plugin);
-        if (!Object.hasOwn(ex, name) || ex[name] <= top) continue;
-        if (this.target(m) !== null) return true;
+  // 守卫(KeysPatient.v 的 Unthreat):导出名 name 上,每个还可能变成 Active 的 fiber(不 Active、没失败,Pending),
+  // 连同它可能 spawn 出的插件,若导出 name,优先级都严格低于某个在场的候选。可能 spawn 谁取 plugin.spawns(静态的上界,
+  // 插件对象可选的字段);没给就只算插件自己。与演算的一处不同:rt.js 里失败的 fiber 在 target 变了以后会清掉错误重来(step 的
+  // "clear"),演算要 O-Reset;这里照演算,把失败的当作不会再上来
+  _spawnClosure(plugin) {
+    const seen = new Set(), todo = [plugin];
+    while (todo.length) { const p = todo.pop(); if (seen.has(p)) continue; seen.add(p); for (const q of p.spawns ?? []) todo.push(q); }
+    return seen;
+  }
+  _unthreat(name) {
+    const cands = this.select(name).cands;
+    for (const m of this.fibers.values()) {
+      if (m.phase === "active" || m.error !== null) continue;
+      for (const p of this._spawnClosure(m.plugin)) {
+        const ex = this.exportsOf(p);
+        if (Object.hasOwn(ex, name) && !cands.some((c) => c.prio > ex[name])) return false;
       }
     }
+    return true;
+  }
+  // Guarded:f 的每个导出依赖都受保护(关掉 providersFirst 或不是键卫生时恒真)
+  _guarded(f) {
+    if (!this.providersFirst || !this.scoped || !f) return true;
+    return [...f.plugin.inject, ...(f.plugin.optional ?? [])].every((name) => this._unthreat(name));
+  }
+  _unguardedActive() {
+    for (const f of this.fibers.values()) if (f.phase === "active" && !this._guarded(f)) return true;
     return false;
   }
 
