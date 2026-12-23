@@ -39,7 +39,7 @@ slowCtx.state // 'active'
 如果插件在 `await` 之后没有调用 `ctx.effect()`，`#finishAsync()` 在 Promise 完成后同样会检查编号，发现过期就放弃这次结果。这样旧的一次加载不会把注册写进已经不存在的 provider。调度和异步完成的实现在 `schedule()`、`#finishAsync()` 与 `#adoptResult()` 中：
 
 ``` {.ts #fiber/async}
-  #adoptResult(value: EffectResult | unknown): void {
+  #adoptResult(value: unknown): void {
     if (typeof value === 'function' || isIterator(value)) {
       this.effect(() => value as EffectResult, 'plugin result')
     }
@@ -60,7 +60,7 @@ slowCtx.state // 'active'
       this.deps.map((key) => [key, this.runtime.services.get(key)!]),
     )
 
-    let value: EffectResult
+    let value: PluginResult
     try {
       value = this.apply!(this.ctx)
     } catch (error) {
@@ -113,7 +113,7 @@ slowCtx.state // 'active'
 
 之后新的 provider B 就绪，runtime 再次通知 `slow`，它从 `waiting` 重新开始一次 `apply`，这次向 B 注册。
 
-等待中的 Promise 会运行到结束：`delay(15)` 的定时器照常走完，runtime 在 Promise 结束后丢弃过期结果。插件在 `await` 前对全局状态的修改只有在经过 `ctx.effect()` 时才进入恢复记录。
+等待中的 Promise 会运行到结束：`delay(15)` 的定时器照常走完，runtime 在 Promise 结束后丢弃过期结果。插件在 `await` 前对全局状态的修改只有在经过 `ctx.effect()` 时才进入恢复记录。同步 `apply` 抛错会从 `plugin()` 直接抛出并移除 child；异步 `apply` 拒绝时无法同步抛出，fiber 停在 `failed`，错误记录在 `runtime.errors`。
 
 ## 测试
 

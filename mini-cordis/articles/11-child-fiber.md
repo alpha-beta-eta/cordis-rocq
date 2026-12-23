@@ -36,7 +36,7 @@ export class Fiber {
   readonly parent: Fiber | null
   readonly children: Fiber[] = []
   readonly deps: string[]
-  readonly apply: ((ctx: Context) => EffectResult) | null
+  readonly apply: ((ctx: Context) => PluginResult) | null
   readonly name: string
 
   state: FiberState
@@ -51,7 +51,7 @@ export class Fiber {
   constructor(
     runtime: Runtime,
     parent: Fiber | null,
-    apply: ((ctx: Context) => EffectResult) | null,
+    apply: ((ctx: Context) => PluginResult) | null,
     deps: string[],
     name: string,
   ) {
@@ -102,6 +102,7 @@ export class Fiber {
     } catch (error) {
       const index = this.children.indexOf(child)
       if (index >= 0) this.children.splice(index, 1)
+      this.runtime.fibers.delete(child)
       throw error
     }
     return child.ctx
@@ -148,7 +149,7 @@ export class Context {
     return this.fiber.spawn(plugin)
   }
 
-  inject(deps: readonly string[], callback: (ctx: Context) => EffectResult): Context {
+  inject(deps: readonly string[], callback: (ctx: Context) => PluginResult): Context {
     return this.plugin({ inject: deps, apply: callback })
   }
 

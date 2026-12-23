@@ -1,6 +1,6 @@
 # mini-cordis（四）：可观察等价
 
-前几篇一直在说“撤干净”。撤干净有一个程度问题：卸载之后，系统要和安装前完全一样吗？
+前几篇讨论的是卸载后的清理是否彻底。清理彻底有一个程度问题：卸载之后，系统要和安装前完全一样吗？
 
 看一眼 `Context` 的编号：
 
@@ -26,13 +26,13 @@ const after = { tools: tools.names(), state: second.state }
 
 `first.id` 和 `second.id` 不同，但 `before` 和 `after` 相同：插件重新安装后，工具表里还是同样的 tool，插件状态也还是 `active`。
 
-`test/04-observe.test.ts` 先比较同一插件重装前后的可观察状态，再比较经历 A→B 替换的系统与只装 provider B 的系统：注册表对象和创建过程不同，稳定后的工具表、consumer 状态相同。
+`test/04-observe.test.ts` 比较同一插件重装前后的可观察状态：内部编号不同，工具表和插件状态相同。provider 替换后的可观察比较需要第 6–7 章的 service 与替换机制，放在 `test/07-provider-swap.test.ts`。
 
 ## 稳定状态
 
 比较之前要等到系统不再变化。我们的 runtime 用 `await app.settle()` 等待所有异步加载和清理结束。为了让比较有定义，系统必须到达一个稳定状态：没有 fiber 正在加载，也没有正在执行的清理。
 
-我们把这种稳定状态叫 **quiet**。只有在 quiet 状态比较两个系统，结果才有意义。替换过程中工具表可以短暂地空一下，已经发出的输出也不会因为后来的恢复而改变。
+我们把这种稳定状态叫 **quiet**。只有在 quiet 状态比较两个系统，结果才有意义。替换过程中工具表可以短暂为空，已经发出的输出也不会因为后来的恢复而改变。
 
 ## 与形式模型的关系
 
@@ -73,59 +73,6 @@ test('重新安装后内部编号不同，可观察到的工具表一致', async
   assert.deepEqual(empty, [])
   assert.deepEqual(after, before)
   await app.dispose()
-})
-
-test('替换过 provider 的系统与一开始就只有新 provider 的系统对外一致', async () => {
-  const consumer = {
-    inject: ['tools'],
-    apply(ctx: import('../src/runtime.ts').Context) {
-      const tools = ctx.get('tools') as ToolRegistry
-      ctx.effect(() => tools.register(runTestsTool))
-    },
-  }
-
-  const replaced = await (async () => {
-    const oldRegistry = new ToolRegistry()
-    const newRegistry = new ToolRegistry()
-    const app = install()
-    const oldProvider = app.plugin((ctx) => ctx.provide('tools', oldRegistry))
-    const consumerCtx = app.plugin(consumer)
-    await app.settle()
-    await oldProvider.dispose()
-    app.plugin((ctx) => ctx.provide('tools', newRegistry))
-    await app.settle()
-    const result = {
-      oldRegistry: oldRegistry.names(),
-      newRegistry: newRegistry.names(),
-      consumerState: consumerCtx.state,
-    }
-    await app.dispose()
-    return result
-  })()
-
-  const fresh = await (async () => {
-    const oldRegistry = new ToolRegistry()
-    const newRegistry = new ToolRegistry()
-    const app = install(
-      (ctx) => ctx.provide('tools', newRegistry),
-      consumer,
-    )
-    await app.settle()
-    const result = {
-      oldRegistry: oldRegistry.names(),
-      newRegistry: newRegistry.names(),
-      consumerState: 'active',
-    }
-    await app.dispose()
-    return result
-  })()
-
-  assert.deepEqual(replaced, fresh)
-  assert.deepEqual(replaced, {
-    oldRegistry: [],
-    newRegistry: ['run_tests'],
-    consumerState: 'active',
-  })
 })
 ```
 

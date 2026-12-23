@@ -60,11 +60,12 @@ install((ctx) => {
 
 ```ts
 ctx.effect(() => {
-  const runner = startTestRunner()
-  const subscription = runner.onTestFinished(handleResult) // 这里抛错
+  const runner = new TestRunner()
+  const stop = runner.start()
+  const unsubscribe = runner.onTestFinished(handleResult)
   return () => {
-    subscription.dispose()
-    runner.close()
+    unsubscribe()
+    stop()
   }
 })
 ```
@@ -75,15 +76,13 @@ generator effect 把每一步的 disposer 分开交出来：
 
 ```ts
 ctx.effect(function* () {
-  const runner = startTestRunner()
-  yield () => runner.close()
-
-  const subscription = runner.onTestFinished(handleResult)
-  yield () => subscription.dispose()
+  const runner = new TestRunner()
+  yield runner.start()
+  yield runner.onTestFinished(handleResult)
 })
 ```
 
-runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存起来，然后继续执行 generator 的下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 捕获错误，执行已经收集的 disposer，再把错误抛出去。第二行失败时，第一行 `yield` 的 `close` 已经被收集，因此 runner 仍会被关闭。完整运行时中的 `Fiber.effect()` 与 `#fillRecord()` 如下：
+runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存起来，然后继续执行 generator 的下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 捕获错误，执行已经收集的 disposer，再把错误抛出去。第二行失败时，第一行 `yield` 的关闭函数已经被收集，因此 runner 仍会被关闭。同步 disposer 会在抛错前执行完；如果已收集的 disposer 返回 Promise，清理结果交给 `runtime.track()` 跟踪，不阻塞原始错误的抛出。完整运行时中的 `Fiber.effect()` 与 `#fillRecord()` 如下：
 
 ``` {.ts #fiber/effect}
   #assertCanEffect(): void {
@@ -100,7 +99,7 @@ runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存
     return record.dispose()
   }
 
-  #fillRecord(record: EffectRecord, value: EffectResult | unknown): void {
+  #fillRecord(record: EffectRecord, value: EffectResult): void {
     if (value == null) {
       record.dispose = () => {}
       return

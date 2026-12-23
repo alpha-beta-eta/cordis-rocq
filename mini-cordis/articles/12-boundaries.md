@@ -28,7 +28,7 @@ ctx.effect(() => {
 })
 ```
 
-清理时 `wrong` 被关闭，`actual` 仍然开着。runtime 调用闭包里的函数，对象正确性由插件作者负责。绕过 `ctx.effect()` 修改共享对象同样如此：改动留在环境里，恢复记录里没有它。
+清理时 `wrong` 被关闭，`actual` 仍然开着。runtime 只能调用插件提交的函数，对象正确性由插件作者负责。绕过 `ctx.effect()` 修改共享对象同样如此：改动留在环境里，恢复记录里没有它。
 
 ## 循环依赖
 
@@ -58,7 +58,7 @@ ctx.effect(() => {
 
 ## 清理中的异常
 
-disposer 抛错时，同一次清理中剩下的 disposer 仍然要执行。`chainTasks()` 记录第一个错误，等所有任务跑完后再抛给调用方；`dispose()` 和 `deactivate()` 在抛出之前仍会完成自己状态和父子关系的清理。测试分别覆盖同步抛错和异步拒绝。
+disposer 抛错时，同一次清理中剩下的 disposer 仍然要执行。如第 2 章所述，`chainTasks()` 会记录第一个错误，等所有任务跑完后再抛给调用方；`dispose()` 和 `deactivate()` 在抛出之前仍会完成自己状态和父子关系的清理。测试分别覆盖同步抛错和异步拒绝。
 
 这些条件构成 dynamic composition 的适用条件：遵守它们时，撤销和重新加载按预期工作；约定之外的副作用由作者处理。
 
@@ -108,7 +108,6 @@ test('runtime 只调用 disposer，不能判断它是否关闭了正确的对象
   await ctx.dispose()
 
   assert.deepEqual(log, ['open:actual', 'close:wrong'])
-  assert.equal(actual.close !== undefined, true)
 })
 
 test('互相等待的循环依赖停在等待状态', async () => {

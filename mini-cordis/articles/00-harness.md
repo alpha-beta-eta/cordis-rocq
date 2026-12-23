@@ -2,7 +2,7 @@
 
 同一个 LLM，在对话界面里只能给出修改建议；放进 coding agent 后，它却能搜索仓库、编辑文件、运行测试，再根据失败输出继续调整。差别来自模型之外：谁执行动作、给模型看什么信息、哪些操作允许发生。
 
-这样的程序称为 **harness**。它维护 session，组织本轮 context，按权限、审批和错误处理等 policies 执行模型给出的动作，再把结果整理成下一轮输入。
+这样的程序称为 **harness**。它维护 session，组织本轮上下文，按权限、审批和错误处理等策略执行模型给出的动作，再把结果整理成下一轮输入。
 
 ```text
              [1] tool call                              [2] find and execute
@@ -13,7 +13,7 @@
              [4] tool result                           [3] execution result
 ```
 
-## Harness 设计对模型表现的影响
+## harness 设计对模型表现的影响
 
 [SWE-agent](https://arxiv.org/html/2405.15793v3) 在 SWE-bench Lite 上使用同一个 GPT-4 Turbo：只有 shell 的 agent 解决率是 11.0%，配有 agent-computer interface 的 SWE-agent 是 18.0%。同一个任务里，文件查看窗口取 100 行时解决率为 18.0%，30 行时为 14.3%，直接展示完整文件时降到 12.7%。信息的形式和数量同样影响结果。
 
@@ -43,7 +43,7 @@ Tool 描述、结果裁剪、错误反馈和编辑接口都属于 harness 的设
 
 Cordis 用 **fiber** 追踪每个 component 实例的生命周期，用 **effect** 记录可撤销的修改，用 **service** 和 `inject` 声明彼此依赖。`ctx.effect()` 返回 disposer；清理时 disposer 按逆序执行；依赖缺失时 fiber 停在等待状态，提供者更换后重新激活。替换因此变成局部操作：只处理依赖链上的 component，其余部分继续运行。
 
-形式模型把这些性质写成 revertible effect、reactive coeffect 与 confluence 定理，并给出它们成立所需的条件；完整模型见 [Cordis 论文](https://arxiv.org/pdf/2608.25512v1)。mini-cordis 会把这些条件逐章变成可运行的代码。
+形式模型把这些性质写成可撤销的修改（revertible effect）、依赖变化后的重新求值（reactive coeffect），以及 confluence 定理。，并给出它们成立所需的条件；完整模型见 [Cordis 论文](https://arxiv.org/pdf/2608.25512v1)。mini-cordis 会把这些条件逐章变成可运行的代码。
 
 ## dsh 的选择
 
@@ -61,8 +61,8 @@ Harness 的设计空间里有多条路。dsh 选择进程内动态组合，与�
 
 普通 agent loop 通常不需要声明依赖、保存提交视图、处理等待、取消和退出顺序；临时在进程内实现这些机制，容易留下旧引用或半截状态。动态加载第三方 plugin 还增加了信任边界、权限检查和接口兼容问题，dsh 当前版本仍是 Developer Preview，[SAFETY.md](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/SAFETY.zh.md) 说明尚未经过安全审计。dsh 的起点也在影响选择：它建立在 Cordis 的插件框架上，从一开始就把 component 边界放进 session、tools、loop 和界面；在已经成型的单体 harness 上后补这些边界，需要改动大量共享状态和启动流程。
 
-这些选择服务于长期运行的交互式 agent、多个可替换 provider 和插件生态；如果系统的主要目标是每次任务重启、使用固定工具集或强隔离扩展，按进程重启或进程间扩展更容易维护。理解这些取舍之后，再来看 Cordis 的每个机制，会更容易判断它适合放在哪里。
+这些选择服务于长期运行的交互式 agent、多个可替换 provider 和插件生态；如果系统的主要目标是每次任务重启、使用固定工具集或强隔离扩展，按进程重启或进程间扩展更容易维护。这些取舍决定了动态重载适合放在系统的哪一层。
 
 ## 阅读路径
 
-第 1 章先写出可直接运行的起步版本，完成插件加载、effect 登记和卸载；第 2–3 章把清理改成逆序并补上失败回滚；第 4–9 章加入 service、依赖、provider 替换、退出顺序和稳定状态；第 10–12 章处理异步加载、子 fiber 和运行时的约束；第 13 章回到 dsh 的 `tools` 替换场景。完整运行时由第 1 章的根块引用各章讲解的命名片段展开而成；附录给出真实 Cordis / dsh 实现位置与本系列的对应。
+第 1 章先写出可直接运行的起步版本，完成插件加载、effect 登记和卸载；第 2–3 章把清理改成逆序并补上失败回滚；第 4 章只比较同一插件重装前后的可观察结果；第 5–9 章加入独立的撤销、service、依赖、provider 替换、退出顺序和稳定状态；第 10–12 章处理异步加载、子 fiber 和运行时的约束；第 13 章回到 dsh 的 `tools` 替换场景。完整运行时由第 1 章的根块引用各章讲解的命名片段展开而成；附录给出真实 Cordis / dsh 实现位置与本系列的对应。

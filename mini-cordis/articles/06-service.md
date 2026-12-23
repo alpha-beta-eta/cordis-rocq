@@ -28,7 +28,7 @@ const consumer = {
 }
 ```
 
-`tools` 是 service 的 key，`ctx.provide('tools', tools)` 把这个值绑定到 key 上。consumer 的 `inject: ['tools']` 不包含值本身，它只声明“我需要这个 key”。两者通过 key 相遇。
+`tools` 是 service 的 key，`ctx.provide('tools', tools)` 把这个值绑定到 key 上。consumer 的 `inject: ['tools']` 不包含值本身，只声明“需要这个 key”；provider 提供该 key 对应的值。
 
 ## 依赖等待
 
@@ -226,6 +226,7 @@ test('同名 service 不能同时由两个 provider 提供', async () => {
     /already provided/,
   )
   assert.equal(app.fiber.children.length, 1)
+  assert.equal(app.runtime.fibers.size, 1)
   await app.dispose()
 })
 ```

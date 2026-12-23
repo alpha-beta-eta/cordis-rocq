@@ -2,6 +2,12 @@
 
 清理动作如果按登记顺序执行，会出问题。这一篇用 runner 的例子说明原因，再把撤销顺序改成逆序。
 
+## 完整运行时的骨架
+
+第 1 章的 `src/mini.ts` 让 `Context` 直接持有 effect。完整运行时拆成三个对象：`Runtime` 保存 `services`、`fibers` 和 `errors`，负责 `notify()` 与 `settle()`；`Fiber` 保存生命周期、子 fiber、依赖、`committed` 和 `#effects`；`Context` 把 `effect()`、`plugin()`、`provide()`、`get()`、`dispose()` 等调用转发给所在的 `Fiber`。
+
+下面各章按机制展开这些对象。第 2–3 章修改 `Fiber.#teardown()` 和 `#failSync()`；第 6 章给出 `Runtime`、`Fiber` 的服务字段与 `provide()`；第 7–9 章展开 `onServiceChange()` 与 `committed`；第 10 章给出 `schedule()` 和异步加载；第 11 章补齐 `Fiber` 的字段、构造函数、`spawn()`、`Context` 的其余转发和 `install()`。后面代码里尚未定义的字段和方法，按这张分工理解即可。
+
 ## runner 的启动与事件订阅
 
 `scenarios/test-runner.ts` 里的 `TestRunner` 可以启动，也可以注册测试结束时的回调。`start()` 和 `onTestFinished()` 都返回 disposer：
@@ -84,15 +90,16 @@ export type EffectResult =
   | void
   | Disposer
   | Iterator<Disposer, unknown, unknown>
-  | Promise<unknown>
+
+export type PluginResult = EffectResult | Promise<unknown>
 
 export interface PluginObject {
   name?: string
   inject?: readonly string[]
-  apply: (ctx: Context) => EffectResult
+  apply: (ctx: Context) => PluginResult
 }
 
-export type PluginFunction = ((ctx: Context) => EffectResult) & {
+export type PluginFunction = ((ctx: Context) => PluginResult) & {
   name?: string
   inject?: readonly string[]
 }
@@ -104,7 +111,7 @@ export type FiberState = 'waiting' | 'loading' | 'active' | 'failed' | 'disposed
 const CANCELLED = Symbol('cancelled')
 ```
 
-`EffectResult` 是 effect 可以返回的形态，`Plugin` 描述插件的 `apply` 与依赖声明，`FiberState` 列出生命周期状态；`CANCELLED` 在异步加载过期时作为取消信号。
+`EffectResult` 是 `ctx.effect()` 的同步回调可以返回的形态：空值、disposer 或同步 generator。`PluginResult` 在此基础上允许插件 `apply()` 返回 Promise，交给异步加载处理；`Plugin` 描述插件的 `apply` 与依赖声明，`FiberState` 列出生命周期状态；`CANCELLED` 在异步加载过期时作为取消信号。
 
 ``` {.ts #runtime/helpers}
 function isThenable(value: unknown): value is PromiseLike<unknown> {
@@ -156,7 +163,7 @@ interface EffectRecord {
 }
 ```
 
-`splice(0)` 取出所有记录，`.reverse()` 把它们倒过来。`chainTasks` 按数组顺序执行：同步 disposer 当场执行，遇到返回 Promise 的就等它完成再执行下一个。某个 disposer 抛错时，它先记下第一个错误，继续执行剩下的 disposer，最后再把错误抛出去。这样 `subscribe` 先被撤销，`start` 后关闭；一次清理失败也不会把其他清理跳过去。
+`splice(0)` 取出所有记录，`.reverse()` 把它们倒过来。`chainTasks` 按数组顺序执行：同步 disposer 当场执行，遇到返回 Promise 的就等它完成再执行下一个。某个 disposer 抛错时，它先记下第一个错误，继续执行剩下的 disposer，最后再把错误抛出去。这样 `subscribe` 先被撤销，`start` 后关闭；一次清理失败也不会跳过其他清理。
 
 `deactivate()` 和 `dispose()` 都通过 `#teardown()` 清理，因此依赖变化时的停用和最终卸载使用同一套顺序。
 
@@ -176,14 +183,13 @@ nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node
 
 ```ts
 ctx.effect(function* () {
-  const runner = startTestRunner()
-  yield () => runner.close()
-  const subscription = runner.onTestFinished(handleResult)
-  yield () => subscription.dispose()
+  const runner = new TestRunner()
+  yield runner.start()
+  yield runner.onTestFinished(handleResult)
 })
 ```
 
-这次 effect 内部的 disposer 也按 yield 的逆序执行：先 `subscription.dispose()`，再 `runner.close()`。这和第 3 章的失败回滚有关，那里会详细讲。
+这次 effect 内部的 disposer 也按 yield 的逆序执行：先取消订阅，再关闭 runner。这和第 3 章的失败回滚有关，那里会详细讲。
 
 ## 测试
 

@@ -18,7 +18,7 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 
 ## 系列的机制总结
 
-mini-cordis 最终实现的核心机制各自对应一项保证：`ctx.effect` 返回 disposer，使修改能被撤销；逆序清理和 generator 逐步 yield 保证依赖顺序正确、失败能回滚；`provide` / `inject` 与等待让插件只声明依赖，由 runtime 安排加载；`committed` 视图与重新激活让 provider 更换后 consumer 自动跟上；先撤服务再清理让使用者在 provider 关闭前完成清理；子 fiber 把长期状态与短生命周期注册分开；异步 activation 编号让加载过程中的环境变化不污染结果。
+mini-cordis 最终实现的核心机制各自对应一项保证：`ctx.effect` 返回 disposer，使修改能被撤销；逆序清理和 generator 逐步 yield 保证依赖顺序正确、失败能回滚；`provide` / `inject` 与等待让插件只声明依赖，由 runtime 安排加载。`committed` 视图与重新激活让 provider 更换后 consumer 自动跟上；先撤服务再清理让使用者在 provider 关闭前完成清理；子 fiber 把长期状态与短生命周期注册分开；异步 activation 编号让加载过程中的环境变化不污染结果。
 
 形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理。继续深入可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现里的配置、隔离、异步和错误处理。
 
@@ -36,11 +36,17 @@ test('在运行中替换 tools provider，会话保留，tool 改由新 registry
   const log: string[] = []
   const registryA = new ToolRegistry()
   const registryB = new ToolRegistry()
-  const sessionMessages = ['user: fix failing test']
+  const sessionMessages: string[] = []
 
   const session = (ctx: Context) => {
     log.push('session:start')
-    ctx.effect(() => () => log.push('session:end'))
+    ctx.effect(() => {
+      sessionMessages.push('user: fix failing test')
+      return () => {
+        sessionMessages.length = 0
+        log.push('session:end')
+      }
+    })
   }
 
   const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: Context) => {
@@ -61,9 +67,9 @@ test('在运行中替换 tools provider，会话保留，tool 改由新 registry
         },
       }
       log.push('test-runner:register')
-      ctx.effect(() => {
+      ctx.effect(function* () {
         const dispose = registry.register(tool)
-        return () => {
+        yield () => {
           log.push('test-runner:unregister')
           dispose()
         }
@@ -81,6 +87,9 @@ test('在运行中替换 tools provider，会话保留，tool 改由新 registry
   assert.equal(await registryA.get('run_tests')?.run?.(), 'all tests passed')
 
   await providerA.dispose()
+  await app.settle()
+  assert.equal(sessionCtx.state, 'active')
+  assert.deepEqual(sessionMessages, ['user: fix failing test'])
   app.plugin(provider('B', registryB))
   await app.settle()
 
@@ -102,7 +111,9 @@ test('在运行中替换 tools provider，会话保留，tool 改由新 registry
   ])
 
   await app.dispose()
+  assert.equal(log.filter((entry) => entry === 'test-runner:unregister').length, 2)
   assert.equal(log.includes('session:end'), true)
+  assert.deepEqual(sessionMessages, [])
 })
 ```
 

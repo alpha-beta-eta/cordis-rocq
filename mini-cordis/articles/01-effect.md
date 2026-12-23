@@ -1,6 +1,6 @@
 # mini-cordis（一）：效应与撤销
 
-这个系列写一个最小的插件运行时。第 1 章先给出一个完整、可运行的起步版本；后续章节逐项补上清理顺序、失败回滚、服务依赖和异步加载，逐步补齐其余命名片段，组成仓库里的 `src/runtime.ts`。每章的代码都在 `mini-cordis/` 目录里，可以边读边运行；附录列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
+这个系列写一个最小的插件运行时。第 1 章先给出一个完整、可运行的起步版本；后续章节逐项补上清理顺序、失败回滚、服务依赖和异步加载，逐步补齐其余命名片段，组成仓库里的 `src/runtime.ts`。每章的代码都在 `mini-cordis/` 目录里，可以边读边运行；文中的路径都相对 `mini-cordis/`，`src/`、`scenarios/`、`test/` 由正文代码块生成，不手工修改。命令通过 Nix 提供 Node 22 和 Entangled，`npm test` 会先 tangle 再跑全部测试。附录列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
 
 这一篇的任务很简单：写一个能加载插件、也能卸载插件的运行时。卸载之后，插件对共享状态做的修改也要消失。
 
@@ -48,7 +48,7 @@ export const runTestsTool: Tool = {
 
 `register` 把 tool 放进 `Map`，然后返回一个 **disposer**：一个无参数的函数，调用它就会把刚放进去的那一项删掉。删除这一项需要调用 `register` 返回的这个函数。
 
-现在写一个插件，向表里登记 `run_tests`：
+现在写一个插件，向表里登记 `run_tests`（下面的片段省略 import，完整文件见下文 `src/mini.ts`）：
 
 ```ts
 const tools = new ToolRegistry()
@@ -122,9 +122,19 @@ export class Context {
   async dispose(): Promise<void> {
     if (this.#disposed) return
     this.#disposed = true
+    let failed = false
+    let firstError: unknown
     for (const record of this.#effects.splice(0)) {
-      await this.#run(record)
+      try {
+        await this.#run(record)
+      } catch (error) {
+        if (!failed) {
+          failed = true
+          firstError = error
+        }
+      }
     }
+    if (failed) throw firstError
   }
 }
 
@@ -142,36 +152,11 @@ export function install(plugin: Plugin): Context {
 
 `effect()` 返回另一个函数。它和 `dispose()` 都通过 `#run()` 执行记录的 disposer。`#run()` 先检查 `done`，第一次调用时把它设成 `true`，然后才调用真正的 disposer。这样同一个 disposer 最多执行一次，不管外面手动调了几次、卸载又调了几次。
 
-`dispose()` 先设置 `#disposed`，再把 `#effects` 清空并逐条执行；清空可以避免清理过程中发生的登记被卷进来。它返回一个 Promise，所以 disposer 可以是异步函数。`install()` 创建 context、执行插件；插件直接返回 disposer 时，也把它当作一条 effect 登记。
+`dispose()` 先设置 `#disposed`，再把 `#effects` 清空并逐条执行；清空可以避免清理过程中发生的登记被卷进来。它返回一个 Promise，所以 disposer 可以是异步函数。某条 disposer 抛错时，`dispose()` 记下第一个错误，继续执行剩余记录，最后再把该错误抛出。`install()` 创建 context、执行插件；插件直接返回 disposer 时，也把它当作一条 effect 登记。
 
-这个起步版本已经能加载插件、登记修改并卸载。它按登记顺序撤销，初始化失败时也还没有回滚；第 2、3 章会修正这两点。本章的测试针对 `src/mini.ts`，从第 2 章起的测试针对完整运行时。
+这个起步版本已经能加载插件、登记修改并卸载。它按登记顺序撤销，初始化失败时也还没有回滚；第 2、3 章会修正这两点。
 
-完整运行时的源码由正文里的命名片段组成：每个片段写在解释它的章节中；`src/runtime.ts` 的根块只决定片段按什么顺序展开：
-
-``` {.ts #runtime file=src/runtime.ts}
-<<runtime/header>>
-
-<<runtime/helpers>>
-<<runtime/service-record>>
-
-<<runtime/runtime-class>>
-
-<<fiber/core>>
-<<fiber/effect>>
-<<fiber/provide>>
-<<fiber/get>>
-<<fiber/teardown>>
-<<fiber/withdraw>>
-<<fiber/spawn>>
-<<fiber/async>>
-<<fiber/fail-sync>>
-<<fiber/service-change>>
-<<fiber/deactivate-dispose>>
-
-<<context/base>>
-<<context/rest>>
-<<runtime/install>>
-```
+`src/mini.ts` 是本章的起步原型：`Context` 直接保存 effect，`install` 只接收一个函数插件。完整运行时把 effect 记录移进 `Fiber`，`Context` 只做转发；`install` 改为接收多个函数或对象插件，并新增 `plugin()`、`settle()`、`provide()`、`get()`、`inject()`。本章测试运行 `src/mini.ts`，第 2 章起的测试运行完整运行时。
 
 ## 测试
 
@@ -205,9 +190,14 @@ test('显式调用返回的 disposer，不会再被卸载重复执行', async ()
   let calls = 0
 
   const ctx = install((ctx) => {
-    const unregister = ctx.effect(() => tools.register(runTestsTool))
+    const unregister = ctx.effect(() => {
+      const unregisterTool = tools.register(runTestsTool)
+      return () => {
+        calls += 1
+        unregisterTool()
+      }
+    })
     unregister()
-    calls += 1
   })
 
   assert.deepEqual(tools.names(), [])
@@ -233,9 +223,53 @@ test('已经卸载的 context 不能再登记 effect', async () => {
 
   assert.throws(() => ctx.effect(() => {}), /already disposed/)
 })
+
+test('disposer 抛错后仍会执行剩余记录', async () => {
+  const log: string[] = []
+  const ctx = install((ctx) => {
+    ctx.effect(() => () => log.push('first'))
+    ctx.effect(() => () => {
+      log.push('second')
+      throw new Error('mini cleanup failed')
+    })
+    ctx.effect(() => () => log.push('third'))
+  })
+
+  await assert.rejects(async () => ctx.dispose(), /mini cleanup failed/)
+  assert.deepEqual(log, ['first', 'second', 'third'])
+})
 ```
 
 ## 练习
 
 1. 在 `scenarios/tools.ts` 里再加一个 `list_files` tool，写一个插件用两次 `ctx.effect()` 分别登记这两个 tool。检查 `dispose()` 之后两个都从表里消失。
 2. 修改 `Context.effect()`：手动调用返回的 disposer 时，把对应记录从 `#effects` 中删掉。对比 `done` 标记的做法，说明哪种更适合异步 disposer。
+
+## 完整运行时的组装
+
+完整运行时源码由正文中的命名片段组成：每个片段写在解释它的章节里；`src/runtime.ts` 的根块只决定片段按什么顺序展开：
+
+``` {.ts #runtime file=src/runtime.ts}
+<<runtime/header>>
+
+<<runtime/helpers>>
+<<runtime/service-record>>
+
+<<runtime/runtime-class>>
+
+<<fiber/core>>
+<<fiber/effect>>
+<<fiber/provide>>
+<<fiber/get>>
+<<fiber/teardown>>
+<<fiber/withdraw>>
+<<fiber/spawn>>
+<<fiber/async>>
+<<fiber/fail-sync>>
+<<fiber/service-change>>
+<<fiber/deactivate-dispose>>
+
+<<context/base>>
+<<context/rest>>
+<<runtime/install>>
+```

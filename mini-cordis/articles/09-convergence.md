@@ -18,21 +18,21 @@ tools provider -> api provider -> list_files 的登记者
 observations.push({
   order,
   tools: tools.names(),
-  states: app.fiber.children.map((fiber) => fiber.state),
+  states: Object.fromEntries(
+    app.fiber.children.map((fiber) => [fiber.name, fiber.state]),
+  ),
 })
 ```
 
-6 次运行的工具表都是 `['list_files', 'run_tests']`，fiber 状态都是 `active`。去掉排列序号后，6 份观察结果完全相同。
+6 次运行的工具表都是 `['list_files', 'run_tests']`，每个命名插件的状态都是 `active`。去掉排列序号后，6 份观察结果完全相同。
 
 ## quiet 状态
 
-比较发生在 `settle()` 之后。此时没有正在进行的加载或清理，每个 fiber 都停在稳定的 `active`、`waiting` 或 `failed` 等状态。
-
-这种稳定状态叫 **quiet**。在 quiet 状态比较时，插件经历的具体路径不影响结果。用形式模型的话说，从相同初始状态和相同编排输入出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence；这是 **confluence** 的结论。完整的定理前提包括完整声明依赖、无环、共享状态只经 context 修改、disposer 正确等。
+比较发生在 `settle()` 之后。此时没有正在进行的加载或清理，每个 fiber 都停在稳定的 `active`、`waiting` 或 `failed` 等状态。如第 4 章所定义，这种稳定状态是 **quiet**：在 quiet 状态比较时，插件经历的具体路径不影响结果。用形式模型的话说，从相同初始状态和相同编排输入出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence；这是 **confluence** 的结论。完整的定理前提包括完整声明依赖、无环、共享状态只经 context 修改、disposer 正确等；循环依赖的反例见第 12 章。
 
 ## 两个机制的配合
 
-`committed` 视图让 consumer 知道当前该用哪个 provider，`waiting` 让依赖未到的插件先等待，provider 就绪时 runtime 自动重新安排。两个机制合在一起，把“按什么顺序装”从用户的问题里拿掉了。用户声明哪些插件在场，申请书里需要哪些 service，runtime 自己追上一个稳定状态。
+`committed` 视图让 consumer 知道当前该用哪个 provider，`waiting` 让依赖未到的插件先等待，provider 就绪时 runtime 自动重新安排。两个机制合在一起，把“按什么顺序装”从用户的问题里拿掉了。用户声明哪些插件在场，各插件声明需要哪些 service，runtime 自行推进到稳定状态。
 
 ## 测试
 
@@ -60,11 +60,15 @@ test('同一组插件以任意顺序安装，稳定后的可观察状态相同',
     const tools = new ToolRegistry()
     const api = { tools }
     const providers: Plugin[] = [
-      (ctx) => {
-        ctx.effect(() => tools.register(runTestsTool))
-        ctx.provide('tools', tools)
+      {
+        name: 'tools',
+        apply(ctx) {
+          ctx.effect(() => tools.register(runTestsTool))
+          ctx.provide('tools', tools)
+        },
       },
       {
+        name: 'api',
         inject: ['tools'],
         apply(ctx) {
           const registry = ctx.get('tools') as ToolRegistry
@@ -72,6 +76,7 @@ test('同一组插件以任意顺序安装，稳定后的可观察状态相同',
         },
       },
       {
+        name: 'list',
         inject: ['api'],
         apply(ctx) {
           const service = ctx.get('api') as typeof api
@@ -87,13 +92,19 @@ test('同一组插件以任意顺序安装，稳定后的可观察状态相同',
     observations.push({
       order,
       tools: tools.names(),
-      states: app.fiber.children.map((fiber) => fiber.state),
+      states: Object.fromEntries(
+        app.fiber.children.map((fiber) => [fiber.name, fiber.state]),
+      ),
     })
     await app.dispose()
   }
 
   const normalized = observations.map((entry) => {
-    const { order: _order, ...rest } = entry as { order: number[]; tools: string[]; states: string[] }
+    const { order: _order, ...rest } = entry as {
+      order: number[]
+      tools: string[]
+      states: Record<string, string>
+    }
     return rest
   })
   for (const entry of normalized) {
@@ -101,12 +112,12 @@ test('同一组插件以任意顺序安装，稳定后的可观察状态相同',
   }
   assert.deepEqual(normalized[0], {
     tools: ['list_files', 'run_tests'],
-    states: ['active', 'active', 'active'],
+    states: { tools: 'active', api: 'active', list: 'active' },
   })
 })
 ```
 
-## 挑战
+## 练习
 
 1. 让其中一个插件在 `apply` 里抛出错误，比较不同安装顺序下的结果，记录失败发生在依赖重新满足之前还是之后。
 2. 用任意顺序重复运行 20 次，并给异步操作加入随机延迟，扩展第 10 章的测试。

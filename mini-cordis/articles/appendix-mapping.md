@@ -12,9 +12,10 @@
 | [`vendor/cordis/src/reflect.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/vendor/cordis/src/reflect.ts) 的 `provide()`：把服务登记为一个 effect；同名服务已存在时抛错；disposer 删除 binding 后等待 direct dependents 完成清理 | 第 6–8 章 | `Fiber.provide()`、`Runtime.removeService()`、`Fiber.#withdrawServices()`、`Fiber.#teardown()` |
 | `reflect.ts` 的 `notify()` 与 fiber 刷新：服务变化时重新求值依赖它的 fiber | 第 6–9 章 | `Runtime.notify()`、`Fiber.onServiceChange()`、`#committedMatches()`、`#afterDeactivate()` |
 | [`vendor/cordis/src/registry.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/vendor/cordis/src/registry.ts) 的 `ctx.inject(deps, callback)`：`ctx.plugin({ inject, apply: callback })` 的简写，创建子 fiber | 第 6、11 章 | `Context.inject()`、`Context.plugin()`、`Fiber.spawn()` |
-| Cordis 的 `Service` 类与 `ctx.tools` 属性访问；`inject` 支持数组和带配置的对象 | 第 6、7 章 | `ServiceRecord`、`Fiber.provide()`、`Context.get(key)`；`inject` 使用字符串数组 |
-| [dsh `packages/core/tools/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/core/tools/src/index.ts) 的 `register()`：通过 `ctx.effect(function* () { ... })` 注册 tool，并把 disposer 返回给调用方 | 第 13 章 | `scenarios/tools.ts` 的 `ToolRegistry.register()` 与 `test/13-dsh.test.ts` 的 `testRunnerPlugin` |
-| observational equivalence、quiet 状态与 confluence 结论（形式模型） | 第 4、9、12 章 | `settle()`、可观察状态断言、`test/04-observe.test.ts`、`test/09-convergence.test.ts`、`test/12-boundaries.test.ts` |
+| Cordis 的 `Service` 类与 `ctx.tools` 属性访问；`inject` 支持数组和带配置的对象 | 第 6 章（只讲字符串 key） | `ServiceRecord`、`Fiber.provide()`、`Context.get(key)`；`inject` 使用字符串数组 |
+| [dsh `packages/core/tools/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/core/tools/src/index.ts) 的 `register()`：通过 `ctx.effect(function* () { ... })` 注册 tool，并把 disposer 返回给调用方 | 第 2–3、13 章 | `scenarios/tools.ts` 的 `ToolRegistry.register()` 与 `test/13-dsh.test.ts` 的 `testRunnerPlugin` |
+| observational equivalence、quiet 状态与 confluence 结论（形式模型） | 第 4、9、12–13 章 | `settle()`、可观察状态断言、`test/04-observe.test.ts`、`test/09-convergence.test.ts`、`test/12-boundaries.test.ts` |
+| 共享状态的独立撤销约定（形式模型前提） | 第 5、12 章 | `Setting` 的身份登记、`ToolRegistry` 重名回滚、循环依赖与 emission 边界 |
 
 ## 具体差异
 
