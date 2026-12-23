@@ -1,6 +1,6 @@
 # 附录：与真实 Cordis / dsh 的对应
 
-本附录把真实 Cordis 与 dsh 中的实现位置，对应到本系列已经讲过的机制，以及[附录：完整运行时源码](appendix-runtime.md)中的 `src/runtime.ts`。基准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
+本附录把真实 Cordis 与 dsh 中的实现位置，对应到本系列已经讲过的机制，以及第 1 章根块引用各章片段组装成的 `src/runtime.ts`。基准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
 
 ## 实现对应
 

@@ -43,7 +43,7 @@ consumer 的 `apply` 又被执行了一次，这次 `ctx.get('tools')` 返回 re
 
 Fiber 在开始激活时把依赖对应的 service 记进 `committed`。provider 的身份记录在 `ServiceRecord.id` 上；运行时环境和 `committed` 不一致时，这个 fiber 需要重新评估：
 
-```ts
+``` {.ts #fiber/service-change}
   onServiceChange(): void | Promise<void> {
     if (this.state === 'disposed') return
 

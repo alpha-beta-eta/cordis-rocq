@@ -64,7 +64,7 @@ install((ctx) => {
 
 同一个插件内部的 effect 有明确的登记顺序，所以撤销顺序可以反过来。第 1 章的 `src/mini.ts` 在 `dispose()` 里按登记顺序执行记录；把遍历倒过来并逐条等待，就得到逆序清理。完整运行时把清理放进 `Fiber.#teardown()`：
 
-```ts
+``` {.ts #fiber/teardown}
   #teardown(): void | Promise<void> {
     const children = this.children.splice(0).reverse()
     const effects = this.#effects.splice(0).reverse()
@@ -77,7 +77,7 @@ install((ctx) => {
 
 清理会用到公共类型、两个类型判断和一个顺序执行器：
 
-```ts
+``` {.ts #runtime/header}
 export type Disposer = () => void | Promise<void>
 
 export type EffectResult =
@@ -106,7 +106,7 @@ const CANCELLED = Symbol('cancelled')
 
 `EffectResult` 是 effect 可以返回的形态，`Plugin` 描述插件的 `apply` 与依赖声明，`FiberState` 列出生命周期状态；`CANCELLED` 在异步加载过期时作为取消信号。
 
-```ts
+``` {.ts #runtime/helpers}
 function isThenable(value: unknown): value is PromiseLike<unknown> {
   return value != null && typeof (value as { then?: unknown }).then === 'function'
 }

@@ -14,7 +14,7 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从环境里撤走：
 
-```ts
+``` {.ts #fiber/withdraw}
   #withdrawServices(): void | Promise<void> {
     const records = [...this.runtime.services.values()].filter((record) => record.owner === this)
     for (const record of records) {
@@ -35,7 +35,7 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
 
 `deactivate()` 和 `dispose()` 都先调用 `#withdrawServices()`，等它返回的通知链完成，再运行自己的清理。退出从 P 开始：`db` 从环境里消失，依赖 `db` 的 C1、C2 收到通知并进入停用。C1 停用时先撤走 `api`，C3 收到通知并完成清理；随后 C1 完成清理，C2 完成清理，P 最后执行自己的 disposer。两个退出入口共用下方这套结构：
 
-```ts
+``` {.ts #fiber/deactivate-dispose}
   deactivate(): void | Promise<void> {
     if (this.state === 'disposed' || this.state === 'waiting') return
     const wasLoading = this.state === 'loading'
@@ -105,7 +105,7 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
 
 第 3、4 步里，C1 的清理函数调用 `ctx.get('db')`，C3 的清理函数调用 `ctx.get('api')`。此时环境里的 service 已经被撤掉了，但它们的 `committed` 视图里还保留着激活时的实例：
 
-```ts
+``` {.ts #fiber/get}
   get(key: string): unknown {
     const committed = this.committed.get(key)
     if (committed) return committed.value

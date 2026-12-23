@@ -1,13 +1,12 @@
 # mini-cordis
 
-以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时；附录给出完整运行时源码与真实 Cordis / dsh 实现位置的对应表。
+以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时；运行时由正文里的命名片段组装，附录给出它与真实 Cordis / dsh 实现位置的对应表。
 
-读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题、dsh 做了哪些不同选择，以及其他 harness 为什么采用别的设计边界；第 1 章先给出一个可直接运行的起步版本；第 2–13 章逐项解释完整运行时的机制；附录给出完整源码和真实实现对应。
+读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题、dsh 做了哪些不同选择，以及其他 harness 为什么采用别的设计边界；第 1 章先给出一个可直接运行的起步版本；第 2–13 章逐项解释完整运行时的机制；附录给出真实实现对应。
 
 ## 结构
 
-- `articles/`：第 0–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；示例、测试和机制摘录直接写在对应章节里；
-- `articles/appendix-runtime.md`：完整 `src/runtime.ts` 的源码；
+- `articles/`：第 0–13 章，参考 *Write Yourself a Scheme in 48 Hours* 的节奏写成；示例、测试和运行时命名片段直接写在对应章节里；
 - `articles/appendix-mapping.md`：真实 Cordis / dsh 实现位置到 mini-cordis 的对应表，每条对应都指向已经讲过的章节；
 - `entangled.toml`：Entangled 的 tangle 配置；
 - `src/mini.ts`：第 1 章可独立运行的起步版本；
@@ -67,7 +66,7 @@ const answer = 42
 nix shell nixpkgs#entangled -c entangled tangle
 ```
 
-`articles/appendix-runtime.md` 的代码块写出完整 `src/runtime.ts`；前文章节中的运行时块是说明用的摘录，不参与 tangle。第 1、2、5 章的示例小节写出 `scenarios/` 源文件，每章的“测试”小节写出 `test/` 源文件。`.entangled/` 与生成目录均已忽略。如果删除了生成目录，或 Entangled 报出 undead / 冲突，先删掉 `.entangled/` 再运行 tangle。
+`articles/01-effect.md` 的 `#runtime` 根块写出 `src/runtime.ts`：它引用后续章节讲解的命名片段（如第 2 章的 `#runtime/header`、第 3 章的 `#fiber/effect`、第 11 章的 `#context/base`）。这样文件顺序由根块决定，片段可以按讲解顺序出现在文章里；这些代码块既显示在正文里，也参与生成。第 1、2、5 章的示例小节写出 `scenarios/` 源文件，每章的“测试”小节写出 `test/` 源文件。所有生成源码都来自正文代码块；`.entangled/` 与生成目录均已忽略。如果删除了生成目录，或 Entangled 报出 undead / 冲突，先删掉 `.entangled/` 再运行 tangle。
 
 ## 实现范围
 

@@ -55,7 +55,7 @@ tools.names() // [ 'run_tests' ]
 
 Fiber 除了自己的 effect 列表，还保存 `deps` 和一份 `committed` 视图。`Runtime` 维护 `services: Map<string, ServiceRecord>`，记录、通知和清理服务都由它处理：
 
-```ts
+``` {.ts #runtime/service-record}
 interface ServiceRecord {
   key: string
   value: unknown
@@ -64,7 +64,7 @@ interface ServiceRecord {
 }
 ```
 
-```ts
+``` {.ts #runtime/runtime-class}
 export class Runtime {
   readonly services = new Map<string, ServiceRecord>()
   readonly fibers = new Set<Fiber>()
@@ -133,7 +133,7 @@ export class Runtime {
 
 每次 `ctx.provide()` 都作为一个 effect 执行：
 
-```ts
+``` {.ts #fiber/provide}
   provide(key: string, value: unknown): Disposer {
     return this.effect(() => {
       if (this.runtime.services.has(key)) {
