@@ -1,6 +1,6 @@
 # mini-cordis（六）：服务和依赖
 
-前面的插件都是独立的。一个插件把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给插件的。这一篇让插件把 registry 或者其他能力提供给别的插件使用。
+前面的插件都是独立的。一个插件把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给插件的。本章让插件把 registry 或者其他能力提供给别的插件使用。
 
 ## 提供与使用
 
@@ -53,7 +53,7 @@ tools.names() // [ 'run_tests' ]
 
 ## runtime 表示
 
-Fiber 除了自己的 effect 列表，还保存 `deps` 和一份 `committed` 视图。`Runtime` 维护 `services: Map<string, ServiceRecord>`，记录、通知和清理服务都由它处理：
+Fiber 除了自己的 effect 列表，还保存 `deps` 和一份 `committed` 视图。`committed` 保存 fiber 本次激活时实际拿到的依赖实例，用来判断 provider 更换后是否需要重新加载，也供清理期间读取；第 7 章会展开它的更新方式。`Runtime` 维护 `services: Map<string, ServiceRecord>`，记录、通知和清理服务都由它处理：
 
 ``` {.ts #runtime/service-record}
 interface ServiceRecord {

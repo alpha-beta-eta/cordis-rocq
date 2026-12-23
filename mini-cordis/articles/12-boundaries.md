@@ -1,6 +1,6 @@
 # mini-cordis（十二）：运行时的边界
 
-前面每一章都在增加保证。这一篇故意违反这些约定，观察 runtime 的实际行为。
+前面各章逐步增加保证。本章故意违反这些约定，观察 runtime 的实际行为。
 
 ## `ctx.get` 的读取语义
 
@@ -19,7 +19,7 @@ const consumer = app.plugin((ctx: Context) => {
 
 ## disposer 的对象错误
 
-runtime 能做的只有调用你交出的函数。这个插件：
+runtime 能做的只有调用插件提交的函数。这个插件：
 
 ```ts
 ctx.effect(() => {

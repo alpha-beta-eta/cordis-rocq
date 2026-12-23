@@ -1,6 +1,6 @@
 # mini-cordis（七）：提供者替换
 
-第六篇里 `tools` 只有一个 provider。这一篇把旧的 provider 卸掉，再装一个新的，看看依赖它的插件会经历什么。
+第 6 章里 `tools` 只有一个 provider。本章把旧的 provider 卸掉，再装一个新的，看看依赖它的插件会经历什么。
 
 ## A 到 B 的替换
 
@@ -69,7 +69,7 @@ Fiber 在开始激活时把依赖对应的 service 记进 `committed`。provider
 
 `#afterDeactivate()` 做两件事：依赖齐了就重新 `schedule()`，不齐就把状态留在 `waiting` 并清空 `committed`。对 consumer 来说，provider 从 A 变成 B，就是一次“停用、等待、重新激活”。
 
-真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念：每次重新激活时新建一份依赖映射。
+真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念：每次重新激活时新建一份依赖映射；target view 不单独保存，而是直接比较当前环境和 `committed`。
 
 ## 启用与激活
 

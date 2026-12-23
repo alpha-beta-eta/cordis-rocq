@@ -1,6 +1,6 @@
 # mini-cordis（二）：撤销的顺序
 
-清理动作如果按登记顺序执行，会出问题。这一篇用 runner 的例子说明原因，再把撤销顺序改成逆序。
+清理动作如果按登记顺序执行，会出问题。本章用 runner 的例子说明原因，再把撤销顺序改成逆序。
 
 ## 完整运行时的骨架
 
@@ -111,7 +111,7 @@ export type FiberState = 'waiting' | 'loading' | 'active' | 'failed' | 'disposed
 const CANCELLED = Symbol('cancelled')
 ```
 
-`EffectResult` 是 `ctx.effect()` 的同步回调可以返回的形态：空值、disposer 或同步 generator。`PluginResult` 在此基础上允许插件 `apply()` 返回 Promise，交给异步加载处理；`Plugin` 描述插件的 `apply` 与依赖声明，`FiberState` 列出生命周期状态；`CANCELLED` 在异步加载过期时作为取消信号。
+`EffectResult` 是 `ctx.effect()` 的同步回调可以返回的形态：空值、disposer 或同步 generator。`PluginResult` 在此基础上允许插件 `apply()` 返回 Promise，交给异步加载处理；`Plugin` 描述插件的 `apply` 与依赖声明。`FiberState` 列出生命周期状态：`waiting` 等待依赖，`loading` 正在执行 `apply`，`active` 已激活，`failed` 初始化失败，`disposed` 已卸载；`CANCELLED` 在异步加载过期时作为取消信号。
 
 ``` {.ts #runtime/helpers}
 function isThenable(value: unknown): value is PromiseLike<unknown> {
@@ -179,7 +179,7 @@ nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node
 
 ## generator effect 的顺序
 
-`ctx.effect()` 还可以接收一个 generator。generator 每 `yield` 一个 disposer，runtime 会把它收到这次 effect 自己的列表里：
+`ctx.effect()` 还可以接收一个 generator。generator 函数调用后不会一次执行完：每次 `next()` 执行到下一个 `yield` 暂停，并把 yield 的值交出来；再次 `next()` 从暂停处继续。generator 每 `yield` 一个 disposer，runtime 会把它收到这次 effect 自己的列表里：
 
 ```ts
 ctx.effect(function* () {
