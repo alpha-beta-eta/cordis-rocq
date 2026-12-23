@@ -30,11 +30,14 @@
 
 这几条都有定理，也在真实 Cordis 上复现过，改动范围小。除 2.1 外，每一条都能指到作者自己说过的原则，只是现在的实现没有做到。所以提法都是"补齐某个已有决定"，不要求作者改变取舍。
 
+第 2 节四条都已在我们的私有 fork（`alpha-beta-eta/cordis`，本地 `D:\cordis-fork`，约定见其 `FORK.md`）里实现：每条一个从上游 `8dece7f` 切出的分支、一个提交，带测试，合进 fork 的 `main`（2.2–2.4 为 `73f0ada`，2.1 为 `62c0f2b`）。提 issue 时可以附上这些提交作为建议的改法。fork 的 `main` 上，core 的测试全过，四条对应的复现脚本都不再复现，没有改动的 `effect-inflight.mjs` 照旧不复现。
+
 ### 2.1 与正在卸载的旧实例撞名时排队（已提为 #358）
 
 - **上游现状。** 冲突在 `provide` 运行到时才抛错（`reflect.ts:356`），不重试。重载提供者时，旧实例还在卸载，新实例撞名后永久 FAILED。
 - **作者的相关决定。** 没有直接表态。#358 在 12-12 有一条回复（asukaminato0721，不是作者）：上游 `f54ace1` 起，独立的提供者不等 `dispose()` 就重新插入，不需要依赖者也必然失败。
 - **建议。** 与正在卸载的旧实例撞名时排队，旧实例移除后自动接上。
+- **fork 里的实现。** 分支 `feat/queue-retiring-provider`，提交 `46ea981`。Cordis 在插入时不知道提供集合，演算的 `Q-Insert` 排队做不到，只能在 `provide` 撞名时处理：占着名字的 fiber 已开始处置（`isDisposed`）时，`provide` 抛 `RetiringConflictError`；以它结束的加载不报错、不记失败，回滚已登记的效应，停在 PENDING（快照带 `waiting: ['svc']`），旧绑定一从 store 删掉就重新加载。与未在处置的提供者撞名照旧失败，对应演算里对未退役 fiber 的拒绝。与演算的差别：排队前已经跑了一部分 `apply`（效应会回滚，但 `apply` 里的非效应副作用不会），这正是 errors/DESIGN.md 5.1 节说的"运行时才知道提供集合"的代价。`await fiber` 在等待期间按 PENDING 拒绝，消息写明在等哪个服务。复现脚本 `difftest/cordis/reload-conflict.mjs`（12-23）：上游 `8dece7f` 与 dsh `9e7a095` 上新实例 FAILED、依赖者 PENDING，fork 上两者都 ACTIVE。
 - **原则与证据。** 排队后只有一种结局：`errors/theories/Queue.v`（`q358_queued`、`q358_blocked`、`q358_obs`、`q358_one_outcome`），可替换性见 `SubstQueue.v`。不排队时，`Admit.v` 算出两种执行。
 
 ### 2.2 经祖先 provide 读服务的子 fiber，卸载时也要等（补齐 #196）
@@ -51,6 +54,7 @@
   - 或者让父 fiber 撤销 provide 之前，先等自己的子 fiber 退出。这是演算的差异 j。
 
   两种都不改变效应之间并发的默认。
+- **fork 里的实现。** 分支 `fix/wait-children-reading-ancestor-provision`，提交 `515a9d8`，取第二种做法的变体：fiber 卸载、撤销效应期间，`provide` 的逆在等完依赖者之后，再等这个 fiber 的子 fiber 全部处置完，才删掉服务。效应仍然并发启动。经 `fiber.leak()` 移走的子 fiber 不等；为此把 `leak()` 与内部"把收集到的效应挪进所属效应节点"的那一步分开（后者原先也调用 `leak()`）。`teardown-order.mjs` 在 fork 上 `direct`、`separate`、`same` 三种写法都读到服务。
 - **原则与证据。**
   - `difftest/cordis/teardown-order.mjs` 的 `direct` 写法（`ctx.provide` 之后直接 `ctx.plugin(child)`）是最自然的写法，它在上游 `8dece7f` 与 dsh `9e7a095` 上都复现，此前在上游 `1d10b98`、dsh `841f76d`、`fcc0ad4` 上也复现。只有把两者放进同一个效应迭代器的 `same` 写法读得到。
   - 演算里，`USpawn` 在后进先出序列中的等待（`parent_waits_child`）与守卫 `held` 一起，保证依赖者在提供者的全部效应都还在时卸载（RULES.md 4.2 节）。
@@ -67,6 +71,7 @@
   - 他还要求不为每个监听器在每次分发时分配包装函数，改为在调用前检查 `hook.removed`。
   - #332："By design, a listener is registered and removed synchronously."
 - **建议。** fiber 离开 ACTIVE 时，把它的 hook 全部置 `removed`；或者分发走到 hook 时，检查它的 fiber 是否仍 `isReady`。两种都只在调用前看一个标记，不新建包装。
+- **fork 里的实现。** 分支 `fix/skip-hooks-of-inactive-fibers`，提交 `f99ab14`，取第二种做法：各分发方式（含 `cascade` 与 `error` 事件的上报）在调用前检查 `hook.removed || !hook.ctx.fiber.isLive`。用 `isLive` 而不是 `isReady`，与 #480 的 `assertLive` 一致，所以 LOADING 期间登记的监听器照样收到事件，上面"要问作者的一点"维持现状。指南 `fiber.md` 的 Liveness 一段相应补了一句。复现脚本 `difftest/cordis/emit-unloading.mjs`（12-23）：上游 `8dece7f` 与 dsh `9e7a095` 都把事件投给 UNLOADING 的提供者，fork 不投。
 - **原则与证据。**
   - 演算：登记精确、投递恰好一次、只投递给 Active（`Events.v` 的 `hook_exact`、`emit_exact`）。Cordis 现在的行为是反例 `Examples/EmitUnload.v` 的 `cordis_delivers_unloading`。顺序与订阅区间的边界见 `EventsOrder.v`、`Examples/EmitInFlight.v`。
   - EDSL 的 rt.js 与适配层已经这样做（`useVoidOnLeave`，EDSL.md 第 18 节），在真实 Cordis 上对照过。
@@ -81,6 +86,7 @@
   - 原因：#467 把 epoch 改成计数器，依赖变化只更新暂存的绑定（`fiber.ts:939` 的 `_stage`），不推进 epoch，`_load` 因此把错误记成失败（`fiber.ts:755-761`），之后 `_advanceInactive` 走 `_failure` 分支（`fiber.ts:700`）。
 - **作者的相关决定。** #189（2026-10-10）："Skip superseded loads and prevent their failures from overriding the new target"。依赖换掉以后的那次加载，正是被取代的加载。#467 是性能改动（按声明的服务建索引），描述里没有提到这一变化。
 - **建议。** `_load` 判断作废时也看绑定。例如加载结束时，暂存的绑定与提交的不同，就只报告、不记失败，与 #467 之前一致。是否有意为之还没确认，提问时引 #189。
+- **fork 里的实现。** 分支 `fix/superseded-load-binding`，提交 `8c64241`：`_load` 出错时，只有 epoch 未变且暂存的绑定仍可提交（`_committable()`）才记失败。`load-fail-stale.mjs` 在 fork 上落在 ACTIVE；`KEEP=1` 的对照照旧 FAILED。
 - **原则与证据。**
   - 复现：`difftest/cordis/load-fail-stale.mjs`（2026-12-22），在上游 `8dece7f`、`91f6069`、`2d9c081`、`1d10b98` 与 dsh 的 Cordis（dsh `9e7a095`）上跑过。dsh 的 Cordis 与 #467 之前的上游一样，重新加载后落在 ACTIVE。`KEEP=1` 是对照：提供者不走时，各版都记成 FAILED。
   - 加载中已经拿到的服务一直可用到加载结束，所以服务撤走本身不会让加载出错；会走到这条路径的，是加载因别的原因出错、依赖又恰好在此时离开。
@@ -89,6 +95,21 @@
 ## 3. 要先讨论的：作者没有表态，或者有理由要正面回应
 
 这些建议会改变 Cordis 的行为或接口。演算里有定理，但值不值得改取决于作者的取舍。"作者的相关决定"一栏写明他已经说过什么，提的时候要从那里接着说。
+
+**fork 里的实现（12-23）。** 本节十条都已在私有 fork 实现，不等作者表态；用法写在 fork 的 `docs/guide/advanced/declarations.md`，与上游的差异汇总在 fork 的 `FORK.md`。各条的分支与取舍：
+
+| # | fork 分支 | 做法 | 与演算或建议的差别 |
+|---|---|---|---|
+| c | `feat/declared-provisions` | 组件可声明 `provide: [...]`。插入时与在场 fiber 的声明及当前绑定对照：与未在处置的 fiber 撞名，或者插入后依赖成环，`use()` 抛错；与正在处置的 fiber 撞名时放行，由 2.1 的等待接上。声明了的组件只能 provide 声明的名字 | 只有声明了的组件参与检查，未声明的照旧在 `provide` 时才发现冲突。成环只沿"声明或当前绑定的提供者"找，spawn 边不在内。演算的排队在插入前，这里的等待在 `provide` 时（见 2.1） |
+| m | `feat/optional-services` | 组件字段 `optional: [...]`，`fiber.present(name)` 判断在不在。在场集在加载开始时固定，在场的可读、被持有；出现、消失、换实现都重载 | 照 `Ext/Optional.v`。不是 #97 的 `required: false`：不进 `inject`，属性读不在场的服务照旧抛错 |
+| d | `feat/check-at-provide` | `check` 在 `provide` 时以值为 `this` 求值一次，不过就不提供，名字留给别人 | **不兼容**：不再按依赖者的 ctx 求值，通知也不再重新求值。`[Service.check]` 在 `Service` 构造函数里求值，早于子类字段初始化 |
+| L4 | `feat/patient-scheduling` | 组件字段 `patient: true`：除自己与祖先外没有 fiber 在 LOADING、UNLOADING 时才开始加载；等待期间 PENDING 但未落定 | 按组件选择，不是全局策略，所以只保证耐心的那些 fiber。祖先豁免，避免父 fiber 加载中 spawn 的子 fiber 被自己挡住。没有实现 `KPatient` 的"等导出者"一条。cordis-check 的 `twice` 的 restart 情形写成了测试：不耐心开始两次，耐心开始一次 |
+| 失败 | `feat/retry-failure-on-new-view` | 失败记下它所用的绑定；必需的服务都在、且至少一个换了实现时清除失败并重新加载 | 演算（`ViewFail.v` 的 `VClear`）视图一变就清除，依赖消失也算；fork 在依赖缺席期间保留 FAILED，让原因看得见，等依赖回来且换了实现再重试 |
+| 撞名 | `feat/exported-and-private-services` | `provide: { export: { name: { priority } }, private: [...] }`。私有名字按 fiber 隔离，与对它的 ctx 做 `isolate` 相同；导出名字绑定到就绪者中唯一的最高优先级，并列时不绑定并经 `error` 事件报告一次，赢家离开或不再就绪时下一个接手，更高优先级的就绪后接过 | 不做 `KPatient` 的"等导出者"。依赖者照旧写 `inject: ['x']`，没有 `local:` 前缀：私有名字靠隔离自动解析到最近的祖先。数组形式保持 c 的独占语义，不改成"同优先级的导出" |
+| 升级 | `feat/upgrade-rollback`、`fix/rollback-followups` | `replace(old, new, { rollback: true })`：新组件第一次加载失败就退回旧组件，失败照旧报告；到达 ACTIVE 后保留。hmr 改用它。退回后，文件的模块导出的是失败的那版，所以登记表记下"从哪个组件退回"，下一次替换失败的组件时一并带上退回的 fiber，下次编辑照样生效 | 只做代码。配置更新不回滚：作者的设计是"接受的配置保留"（#245、#474），无效配置已由校验在应用前拒绝，这对应演算里"检查不过就不升级"；演算没有"先试再退回"的定理，所以不把它推到配置上 |
+| 外部 | `feat/resources-and-external` | `fiber.external(key, read)`：同一组件、同一 key 跨重启得到同一回答，拒绝也记住并以 `ExternalError` 抛出；替换组件或 `registry.forget()` 后重新读 | 回答不做 `structuredClone` 与冻结（rt.js 的 `ask` 做）。缓存挂在组件的 runtime 上，`replace` 并入已登记的组件时沿用那份缓存 |
+| 释放 | `feat/resources-and-external` | `fiber.resource(acquire, release, label?)`：登记不会失败；`release` 抛错时经新的 `leak` 事件报告一次，卸载继续，不算 fiber 失败 | 只覆盖经 `resource()` 获取的资源；普通 effect 的 disposer 抛错照旧经 `error` 报告 |
+| 数据 | `docs/declarations-and-conventions` | 写成约定（fork 的 `conventions.md` 末节），不改行为 | 没有给数据一个类似 EDSL `#:data` 的接口 |
 
 | # | 建议 | 原则与依据 | 上游现状 | 作者的相关决定 |
 |---|---|---|---|---|
@@ -147,6 +168,8 @@
 
 不改行为，只把演算推出的约定写进 Cordis 的文档。差异 q、r 在两个 Cordis 上相同，下面各条对上游与 dsh 的 Cordis 都适用。
 
+五条都已写进 fork 的 `docs/guide/advanced/conventions.md`（分支 `docs/declarations-and-conventions`）。最后一条已有答案：fiber 每次重跑都拿到**同一个** ctx（fork 的测试 "passes the same context to every run of a fiber"），所以按 ctx 判断"已经跑过"会在重启后误判。第二条上游的 `effects.md` 已有一节（Concurrent and Serial Teardown），约定页只给例子并链过去。
+
 - **"有就额外做点什么"写成嵌套的 `ctx.inject`，不用 `ctx.get`**（第 4 节第 2 条）。`ctx.inject(['foo'], ctx => ...)` 在 `foo` 出现时加载、消失时卸载，生命周期由运行时管；`ctx.get` 只读一次，`foo` 后来出现或换了实例都不知道。这是作者在 #97 里给的写法。dsh 的 368 处 `ctx.get` 有一部分可以照此改写。
 - **依赖先登记者的效应，从组件 yield 出来**（第 4 节第 1 条）。yield 出来的 disposer 按后进先出串行（#418），直接登记的效应彼此并发；同一个效应迭代器内部同样串行（#296）。
 - **启动时 spawn 的子 fiber 不单独 dispose；需要单独回收的子 fiber，在事件处理器或 `ctx.effect` 里动态创建**（差异 q）。启动时的子 fiber 被单独处置后，父 fiber 在一次执行里保留原生命期，在另一次里重新加载并重新 spawn，终态不同。合流定理以 `SLInv` 排除这种情况，这在 Cordis 里同样成立。不建议禁止，dsh 大量用到。
@@ -182,3 +205,53 @@
 - difftest 的编排脚本枚举没有在上游 `8dece7f` 上重跑，适配层要先跟上 VALIDATING 等变化；单独的见证脚本已重跑。
 - #358 在 12-23 查仍开着，只有 12-12 那一条回复；到 `8dece7f`（12-23 仍是上游最新）为止，没有提交引用它。
 - 作者决策的汇总只覆盖 issue 与 PR；不经 PR 的直接提交只有提交信息（如 `b4b5501`），他的不少 PR 正文为空（如 #415）。
+
+## 7. 改写中的发现（12-23）
+
+在 fork 里实现第 2、3 节时碰到的、事先不知道的事。7.1 是 Cordis 自身的，行号按 fork 的 `main`（`e5507bd`）或注明的上游版本；7.2 是我们自己的改动留下的问题；运行环境的事记在 fork 的 `FORK.md`。
+
+### 7.1 关于 Cordis
+
+1. **`fiber.leak()` 身兼两职。** 上游的 `_collect`（把一个效应收进收集它的那个效应节点，例如 effect 迭代器 yield 出来的 disposer）内部调用 `leak()`，而公开的 `leak()` 的意思是"本 fiber 不再负责它"，例如 include 把子 fiber 交给别处（`packages/include/src/index.ts:323`）。前者仍归本 fiber 处置，后者不归。2.2 的第一版按"被 leak 的子 fiber 不等"写，结果把挪进效应节点的子 fiber 也当成了交出去的，`teardown-order.mjs` 的 `separate` 写法因此仍然复现。fork 拆成内部的 `_unlist` 与公开的 `leak()`（`515a9d8`）。上游以后若在 `leak()` 上挂别的语义，会碰到同一个问题。
+2. **暂存的绑定在卸载后就地修改。** `_staged` 与 `_committed` 共用一个对象，直到第一次变化才复制，但复制只在 `_staged === _committed` 时发生。fiber 卸载后 `_committed` 是 `undefined`，此后的 `_stage` 直接改 `_staged`。所以凡是要留存"当时的绑定"的地方都得自己复制，按引用存会被悄悄改掉。"失败"一条的第一版就是按引用记的，重新提供后新旧绑定看起来一样，重试从不触发；改成复制后才生效（`6cb0abd`）。
+3. **2.4 只差一个条件。** "绑定变了，这次执行就不能再提交"已经有现成的判断 `_committable()`，`_advanceActive` 用它决定是否卸载；#467 只是在 `_load` 的出错分支里没有用它。这支持把 2.4 当作 #189 的回退来提，而不是新要求。
+4. **`check` 在仓库里没有使用者，测试拿它当后门。** 上游非测试代码里没有一处传 `check` 或定义 `[Service.check]`。用到它的只有两个测试，做法都是改变量、再 `notify`，让一个绑定在不撤回的情况下"不可用"。d 改成提供时求值以后，这个手法没了：其中一个测试换成了对新语义的测试，另一个（"re-resolves the services of all names"，测 `setInject` 重新解析全部名字）没有别的办法构造场景，删掉了，`setInject` 的这一点现在没有测试覆盖。另外 `[Service.check]` 在 `Service` 基类构造函数里求值，早于子类字段初始化，提供时求值的 check 看不到子类自己的状态（第 3 节 d 行已注明）。
+5. **退回升级不只是 fiber 的事。** `replace(old, new)` 删掉 `old` 的 runtime 记录并把 `old` 别名到 `new`；hmr 记的"这个文件现在的组件"是新模块导出的 `new`。fiber 退回 `old` 以后，下一次编辑执行 `replace(new, newer)`，`new` 的 runtime 里已经没有 fiber，编辑落空。hmr 自己的测试（"leaves a fiber failed…"改写后的"…retries"一步）抓到了这一点。fork 让登记表记下"哪些 runtime 是从某个组件退回来的"（并进了 `0e0ddc2`）。演算的原子升级 `PUpg` 保留插件下标，也是把"这是哪个组件"与"跑的是哪个版本"分开。
+6. **"升级"不能推到配置上。** 配置更新失败时回滚的版本弄坏了上游 11 个测试，它们写的正是作者的规则："the update is applied before the chain runs, so the chain cannot reject it"（`config.spec.ts`），对应 #245、#474。演算也没有"先试新版本再退回"的定理（`Ext/Reload.v` 只在迁移后的数据通不过检查时整体不升级，那对应配置校验）。第 3 节"升级"一行原把"update 处理器抛错时 FAILED"放在同一格，读起来像连配置一起，这里更正：建议只针对代码。
+7. **重跑拿到同一个 ctx。** 5.4 最后一条问的事已由测试确定（fork "passes the same context to every run of a fiber"）。
+8. **排队前跑过的 `apply` 只回滚效应。** #358 的复现里依赖者读到的 id 是 `[1, 3]`：被挡下的那次加载在 `provide` 之前已经 `++id`。这正是 errors/DESIGN.md 5.1 节说的"提供集合运行时才知道"的代价，现在有了具体例子。声明了 `provide` 的组件（c）在插入时就查冲突，与正在处置的 fiber 撞名时仍然要靠 2.1 的等待，代价相同。
+
+### 7.2 我们自己的改动
+
+1. **两种"等待"的落定语义不一致。** 2.1 中排在正在处置的旧实例后面的 fiber 是已落定的 PENDING（快照带 `waiting`），`await fiber` 立即拒绝；L4 中等待开始的耐心 fiber 是未落定的 PENDING，`await fiber` 一直等。两种等待都必然结束，2.1 先写，L4 时才意识到问题。这会让 loader 一类 `await` 新装插件的调用者，在 #358 的场景里收到一个随后就失效的拒绝。倾向于把 2.1 也改成未落定，尚未改。
+2. **`await fiber` 的拒绝容易误踩。** 写测试时三次在提供者就绪前 `await` 依赖者，得到"pending"拒绝。这不是 fork 引入的，但与上一条相关：已落定的 PENDING 就拒绝，调用者分不清"缺依赖"和"马上就好"。
+3. **"失败"一条与演算的差别是有意的。** 演算视图一变就清除失败，fork 在依赖缺席期间保留 FAILED（第 3 节"失败"一行）。这让同一组事件下 fork 与演算的状态序列不同，以后若在 fork 上跑 difftest，这里会报分歧，要当作已知差异处理。
+
+## 8. 扩展在 fork 上的试验（12-23）
+
+把 `docs/extensions/` 里设想的扩展放进私有 fork（`main` 在 `c24e2f1`），看它们碰上真实的 Cordis 会怎样。五项做成独立的包，一项改核心；各有测试，全量测试的失败与上游 `8dece7f` 在同一环境下逐条相同（WSL 上的 39 个环境失败），新加 45 个测试全过。
+
+| 扩展 | fork 里的形式 | 提交 | 演算 |
+|---|---|---|---|
+| 贡献键（CONTRIB.md） | `@cordisjs/contrib` | `e11577b` | `Services/Contrib.v`、`ContribGuard.v` |
+| 分层（LAYERS.md） | `@cordisjs/layers` | `d8bec31` | `Services/Layer.v` |
+| 按实例挂子 fiber、交集生命期 | `@cordisjs/each` | `08e2bc2` | `Ext/Each.v`、`Ext/Intersect.v` |
+| 监督者与失败升级（EXTENSIONS.md 2.4、2.7） | `@cordisjs/supervisor` | `d4d15d8` | `Ext/Supervisor.v`、`Ext/Escalate.v` |
+| 持久表与原子升级（EXTENSIONS.md 第 8 节） | `@cordisjs/persist` | `e6225a7` | `Ext/Persist.v` |
+| 局部回卷（EXTENSIONS.md 第 7 节） | 核心：组件声明 `rewind: true` | `c24e2f1` | `Ext/Rewind.v` |
+
+前三项的推导是 edsl 运行时的移植（`rt.js` 的 `resolveContrib`、`chainContrib`，`layers.js`，`cordis.js` 的 `each`），那里已与抽取的 Rocq 定义对拍过；这次只是让普通的 Cordis 插件不经 EDSL 也能用。
+
+### 8.1 发现
+
+1. **只有回卷真要改核心。** 原先估计监督者与持久表也要改核心，结果都只用公开接口：监督者靠 `restart()` 清除失败（上游 #419）与状态事件，持久表靠 fork 已有的 `replace(..., { rollback: true })` 与 `replace` 事件。反过来，edsl 的 Cordis 适配层在 dsh 的 Cordis 上要碰的内部（`_setEpoch`、`_error`、`_revision`、`_refresh`，EDSL.md 10.5、10.44），在 fork 上都用不着了：失败按视图记录已经是核心的行为。各包用到的只有标了 `@experimental` 的 `internal/status`、`internal/service` 事件和 `ServiceRegistry.store`，库作者要观察生命周期，没有更正式的入口。
+2. **回卷在 JS 里只能"重跑再按位置接回"。** `Ext/Rewind.v` 的程序体是一列操作，回卷后从切点接着执行。Cordis 的 `apply` 是不透明的函数，不能从中间续上，只能从头重跑，把切点之前的效应按位置认回来（比较 setup 的源码与标签），像 React 的 hooks。这带来两个演算里没有的问题：
+   - 留下的效应拿着第一次运行的闭包。前缀里的处理器与重跑后新建的处理器各看各的局部变量（测试 "keeps the closures of the run that created a kept effect"：`[[1, 1], [2, 0]]`）。演算的程序体没有局部状态，所以不出这个问题。
+   - 认回只能是启发式的：源码相同而捕获的值不同，查不出来。认不上时整体重载，这一步是安全的，但"源码相同"不等于"同一个操作"。
+   所以回卷适合状态都在效应与服务里的程序。EDSL 的程序就是一列指令，rt.js 能真正从切点续上；在 Cordis 上它只能是作者自己声明、自己担保的优化。
+3. **"操作在哪个键上"要靠访问记录近似。** 演算里每个操作写明它用的键。fork 记的是加载期间第一次经 `ctx[name]` 读服务的位置，切点取变化服务第一次被读之前。加载之后才发生的读取（事件处理器里）不记，好在那时经 `ctx` 读到的已经是新的服务。
+4. **守卫在 Cordis 上只在依赖服务时才有。** `each` 的服务作用域让成员 inject 实例的服务，成员的效应在提供者卸载之前撤销（测试里的次序 `member … down`、`agent … down`），这就是演算的 `held`，Cordis 免费给了。宿主作用域与 `within` 观察的是不提供服务的对象，只能事后撤销，与 EDSL.md 10.9 记的差别相同。
+5. **Cordis 没有与调度无关的 fiber 名字。** 贡献的标记与层的全序都要一个与调度无关的名字。`fiber.id` 按分配次序，不能用；包里用组件名的路径，同一父 fiber 下同一组件的两个实例共用一个标记，正是 `Ext/Hygiene.v` 记下的局限（EDSL 用作用域路径补上了）。group 的成员有 `id`，可以拿来补，但核心没有统一的规范名（演算的 `CName`）。
+6. **原子升级加上代码回滚，表也要跟着退。** `Persist.v` 的 `PUpg` 只在新版本拒收迁移后的数据时什么都不做；fork 的 `replace` 还会在新版本第一次加载失败时退回旧版本。这时表已经迁移过，必须一起恢复，并且要在 `replace` 事件里同步恢复：退回之后旧版本马上重新加载，晚一步它就按迁移后的值拍了快照。演算没有这一步，测试 "goes back with the code" 是唯一的检查。
+7. **原子性要求键只属于一个 fiber。** 同一组件有多个 fiber 时，一个退回、一个升级成功，共享的表项没有一致的状态。`PUpg` 按插件序号 p 指称单个根，包里也只接受单个 fiber。
+8. **监督者的预算随加载重建，自然就是 OTP 的语义。** 监督者是它所在 fiber 的一次加载的效应，上层重启子树时下层监督者重新建立、预算重满，不用另外记账。另一面：fork 的失败 fiber 在依赖换实现时会自动重试，这种重试不经监督者、不扣预算，两种重试的计数是分开的。
