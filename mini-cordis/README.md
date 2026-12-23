@@ -2,7 +2,7 @@
 
 以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时；附录给出它与真实 Cordis / dsh 实现位置的对应表。
 
-读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题、dsh 做了哪些不同选择，以及其他 harness 为什么采用别的设计边界；第 1–13 章逐步写出运行时；附录对应真实实现。
+读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题、dsh 做了哪些不同选择，以及其他 harness 为什么采用别的设计边界；第 1 章先给出一个可直接运行的起步版本；第 2–13 章逐步把完整运行时写出来；附录对应真实实现。
 
 ## 结构
 
@@ -10,6 +10,7 @@
 - `articles/appendix-mapping.md`：真实 Cordis / dsh 实现位置到 mini-cordis 的对应表，每条对应都指向已经讲过的章节；
 - `tools/tangle.ts`：仓库内的轻量文学编程 tangle 工具；
 - `tools/tangle.test.ts`：tangle 工具自身的测试；
+- `src/mini.ts`：第 1 章可独立运行的起步版本；
 - `src/`、`scenarios/`、`test/`：由 `articles/*.md` 生成的产物。
 
 ## 运行方式
@@ -32,7 +33,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts --root . articles/*.m
 | 章 | 文章 | 测试 | 内容 |
 |---|---|---|---|
 | 0 | `articles/00-harness.md` | — | harness 的作用、Cordis 动机、dsh 的设计取舍与其他 harness 的边界 |
-| 1 | `articles/01-effect.md` | `test/01-effect.test.ts` | `effect` 交出 disposer，卸载时执行 |
+| 1 | `articles/01-effect.md` | `test/01-effect.test.ts` | 可运行的起步版本 `src/mini.ts`：`effect` 交出 disposer，卸载时执行 |
 | 2 | `articles/02-order.md` | `test/02-order.test.ts` | 逆序撤销、generator effect 的顺序 |
 | 3 | `articles/03-failure.md` | `test/03-failure.test.ts` | 初始化失败回滚、generator 逐步 yield |
 | 4 | `articles/04-observe.md` | `test/04-observe.test.ts` | 只比较可观察结果、quiet 状态 |
@@ -73,7 +74,8 @@ node tools/tangle.ts --check --root . articles/*.md  # CI 检查产物与 Markdo
 
 当前迁移状态：
 
-- `articles/01-effect.md` 开头的清单组装 `src/runtime.ts`；运行时片段分布在对应章节，没有单独的完整源码附录；
+- 第 1 章给出可直接运行的 `src/mini.ts`，本章测试针对它；
+- `articles/01-effect.md` 开头的清单组装 `src/runtime.ts`；完整运行时的片段分布在后续章节，没有单独的完整源码附录；从第 2 章起的测试针对完整运行时；
 - 第 1、2、5 章的示例小节直接写出 `scenarios/` 源文件；每章的“测试”小节直接写出 `test/` 源文件；没有章末代码附录；
 - 正文里用于说明演进过程的短小示意块不参与 tangle；
 - 仅维护 `articles/*.md`。工具本身的检查在 `tools/tangle.test.ts`。

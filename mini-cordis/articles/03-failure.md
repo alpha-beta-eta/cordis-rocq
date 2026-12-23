@@ -70,7 +70,82 @@ ctx.effect(function* () {
 })
 ```
 
-runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存起来，然后继续执行 generator 的下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 捕获错误，执行已经收集的 disposer，再把错误抛出去。第二行失败时，第一行 `yield` 的 `close` 已经被收集，因此 runner 仍会被关闭。
+runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存起来，然后继续执行 generator 的下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 捕获错误，执行已经收集的 disposer，再把错误抛出去。第二行失败时，第一行 `yield` 的 `close` 已经被收集，因此 runner 仍会被关闭。完整运行时中的 `Fiber.effect()` 与 `#fillRecord()` 如下：
+
+<!-- tangle-chunk: fiber/effect -->
+```ts
+  #assertCanEffect(): void {
+    if (this.state === 'disposed') throw new Error('context is already disposed')
+    if (this.state !== 'loading' && this.state !== 'active') {
+      throw new Error('cannot create effect on inactive context')
+    }
+    if (this.#stale) throw CANCELLED
+  }
+
+  #runRecord(record: EffectRecord): void | Promise<void> {
+    if (record.done) return
+    record.done = true
+    return record.dispose()
+  }
+
+  #fillRecord(record: EffectRecord, value: EffectResult | unknown): void {
+    if (value == null) {
+      record.dispose = () => {}
+      return
+    }
+    if (typeof value === 'function') {
+      record.dispose = value as Disposer
+      return
+    }
+    if (isIterator(value)) {
+      const disposers: Disposer[] = []
+      try {
+        while (true) {
+          const step = value.next()
+          if (step.done) break
+          disposers.push(step.value)
+        }
+      } catch (error) {
+        const cleanup = chainTasks(
+          disposers
+            .slice()
+            .reverse()
+            .map((disposer) => () => disposer()),
+        )
+        if (isThenable(cleanup)) this.runtime.track(cleanup)
+        throw error
+      }
+      record.dispose = () =>
+        chainTasks(
+          disposers
+            .slice()
+            .reverse()
+            .map((disposer) => () => disposer()),
+        )
+      return
+    }
+  }
+
+  effect(execute: () => EffectResult, label = 'anonymous'): Disposer {
+    this.#assertCanEffect()
+    const record: EffectRecord = { dispose: () => {}, done: false, label }
+    this.#effects.push(record)
+
+    try {
+      const value = execute()
+      this.#fillRecord(record, value)
+    } catch (error) {
+      const index = this.#effects.indexOf(record)
+      if (index >= 0) this.#effects.splice(index, 1)
+      record.done = true
+      throw error
+    }
+
+    return () => this.runtime.track(this.#runRecord(record))
+  }
+```
+
+`#assertCanEffect()` 检查 context 状态和过期标记；`#runRecord()` 用 `done` 保证同一个 disposer 最多执行一次。`#fillRecord()` 保存函数 disposer，也负责 generator 的逐步 yield。
 
 第一个 `yield` 之前的错误由作者在步骤内部处理；runtime 的恢复记录从第一个 `yield` 开始。
 

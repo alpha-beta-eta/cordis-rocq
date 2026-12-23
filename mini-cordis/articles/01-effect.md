@@ -1,6 +1,6 @@
 # mini-cordis（一）：效应与撤销
 
-这个系列写一个最小的插件运行时。每篇的代码都在 `mini-cordis/` 目录里，可以边读边运行。到系列结束时，这个运行时能在程序运行期间替换插件，并在 `articles/appendix-mapping.md` 中列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
+这个系列写一个最小的插件运行时。第 1 章先给出一个完整、可运行的起步版本；后续章节逐项补上清理顺序、失败回滚、服务依赖和异步加载，把它扩展成仓库里的 `src/runtime.ts`。每章的代码都在 `mini-cordis/` 目录里，可以边读边运行；附录列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
 
 <!-- tangle-assemble: src/runtime.ts <<runtime/header>> <<runtime/helpers>> <<runtime/service-record>> <<runtime/runtime-class>> <<fiber/core>> <<fiber/effect>> <<fiber/provide>> <<fiber/get>> <<fiber/teardown>> <<fiber/withdraw>> <<fiber/spawn>> <<fiber/async>> <<fiber/fail-sync>> <<fiber/service-change>> <<fiber/deactivate-dispose>> <<context/base>> <<context/rest>> <<runtime/install>> -->
 
@@ -12,7 +12,7 @@
 
 <!-- tangle: scenarios/tools.ts -->
 ```ts
-import type { Disposer } from '../src/runtime.ts'
+import type { Disposer } from '../src/mini.ts'
 
 export interface Tool {
   name: string
@@ -84,153 +84,71 @@ tools.set('run_tests', runTestsTool)
 
 `ctx.effect` 的写法把这件事变成一个固定形式：修改在 `effect` 里做，撤销办法作为返回值交出来。runtime 只做一件事——把这些返回值记下来，卸载时逐个调用。
 
-## 运行时骨架
+## 可运行的起步版本
 
-`src/runtime.ts` 由各章的片段组成。这里先给出公共类型、effect 的核心实现和 `install`；清理、服务、依赖和异步的片段在后面的对应章节出现，最后由开头的清单组装成完整文件。
+把前面的例子写成文件，就是 `src/mini.ts` 的全部内容。`Context` 保存这个插件登记过的 effect，`install` 创建 context 并执行插件：
 
-<!-- tangle-chunk: runtime/header -->
+<!-- tangle: src/mini.ts -->
 ```ts
 export type Disposer = () => void | Promise<void>
 
-export type EffectResult =
-  | void
-  | Disposer
-  | Iterator<Disposer, unknown, unknown>
-  | Promise<unknown>
-
-export interface PluginObject {
-  name?: string
-  inject?: readonly string[]
-  apply: (ctx: Context) => EffectResult
+interface EffectRecord {
+  dispose: Disposer
+  done: boolean
 }
 
-export type PluginFunction = ((ctx: Context) => EffectResult) & {
-  name?: string
-  inject?: readonly string[]
-}
+export class Context {
+  #effects: EffectRecord[] = []
+  #disposed = false
 
-export type Plugin = PluginFunction | PluginObject
-
-export type FiberState = 'waiting' | 'loading' | 'active' | 'failed' | 'disposed'
-
-const CANCELLED = Symbol('cancelled')
-```
-
-`Disposer` 是清理函数；`EffectResult` 是 effect 可以返回的形态；`Plugin` 描述插件的 `apply` 与依赖声明；`FiberState` 列出生命周期状态。`CANCELLED` 在异步加载过期时作为取消信号。
-
-<!-- tangle-chunk: fiber/effect -->
-```ts
-  #assertCanEffect(): void {
-    if (this.state === 'disposed') throw new Error('context is already disposed')
-    if (this.state !== 'loading' && this.state !== 'active') {
-      throw new Error('cannot create effect on inactive context')
-    }
-    if (this.#stale) throw CANCELLED
+  get disposed(): boolean {
+    return this.#disposed
   }
 
-  #runRecord(record: EffectRecord): void | Promise<void> {
+  effect(execute: () => Disposer | void): Disposer {
+    if (this.#disposed) throw new Error('context is already disposed')
+
+    const disposer = execute()
+    const record: EffectRecord = {
+      dispose: disposer ?? (() => {}),
+      done: false,
+    }
+    this.#effects.push(record)
+    return () => this.#run(record)
+  }
+
+  #run(record: EffectRecord): void | Promise<void> {
     if (record.done) return
     record.done = true
     return record.dispose()
   }
 
-  #fillRecord(record: EffectRecord, value: EffectResult | unknown): void {
-    if (value == null) {
-      record.dispose = () => {}
-      return
-    }
-    if (typeof value === 'function') {
-      record.dispose = value as Disposer
-      return
-    }
-    if (isIterator(value)) {
-      const disposers: Disposer[] = []
-      try {
-        while (true) {
-          const step = value.next()
-          if (step.done) break
-          disposers.push(step.value)
-        }
-      } catch (error) {
-        const cleanup = chainTasks(
-          disposers
-            .slice()
-            .reverse()
-            .map((disposer) => () => disposer()),
-        )
-        if (isThenable(cleanup)) this.runtime.track(cleanup)
-        throw error
-      }
-      record.dispose = () =>
-        chainTasks(
-          disposers
-            .slice()
-            .reverse()
-            .map((disposer) => () => disposer()),
-        )
-      return
+  async dispose(): Promise<void> {
+    if (this.#disposed) return
+    this.#disposed = true
+    for (const record of this.#effects.splice(0)) {
+      await this.#run(record)
     }
   }
+}
 
-  effect(execute: () => EffectResult, label = 'anonymous'): Disposer {
-    this.#assertCanEffect()
-    const record: EffectRecord = { dispose: () => {}, done: false, label }
-    this.#effects.push(record)
+export type Plugin = (ctx: Context) => Disposer | void
 
-    try {
-      const value = execute()
-      this.#fillRecord(record, value)
-    } catch (error) {
-      const index = this.#effects.indexOf(record)
-      if (index >= 0) this.#effects.splice(index, 1)
-      record.done = true
-      throw error
-    }
-
-    return () => this.runtime.track(this.#runRecord(record))
-  }
-```
-
-`Fiber.effect()` 先用 `#assertCanEffect()` 检查 context 状态和过期标记，然后创建 `EffectRecord`、执行 `execute()`，把返回值交给 `#fillRecord()`。后者保存函数 disposer，也负责 generator 的逐步 yield（第 3 章展开）。`#runRecord()` 用 `done` 保证同一个 disposer 最多执行一次。
-
-<!-- tangle-chunk: context/base -->
-```ts
-export class Context {
-  readonly id: number
-  readonly runtime: Runtime
-  readonly fiber: Fiber
-
-  constructor(runtime?: Runtime, fiber?: Fiber) {
-    this.runtime = runtime ?? new Runtime()
-    this.fiber = fiber ?? new Fiber(this.runtime, null, null, [], 'root')
-    this.id = this.fiber.id
-  }
-
-  get state(): FiberState {
-    return this.fiber.state
-  }
-
-  get disposed(): boolean {
-    return this.fiber.state === 'disposed'
-  }
-
-  effect(execute: () => EffectResult, label?: string): Disposer {
-    return this.fiber.effect(execute, label)
-  }
-```
-
-`Context` 是 fiber 的转发层：`effect()` 调用所在 fiber 的 `effect()`，其他方法在各章逐步补上。一个插件在加载时收到 context，因而所有修改都记在这个 fiber 的 effect 列表里。
-
-<!-- tangle-chunk: runtime/install -->
-```ts
-export function install(...plugins: Plugin[]): Context {
-  const root = new Context()
-  for (const plugin of plugins) root.plugin(plugin)
-  return root
+export function install(plugin: Plugin): Context {
+  const ctx = new Context()
+  const result = plugin(ctx)
+  if (typeof result === 'function') ctx.effect(() => result)
+  return ctx
 }
 ```
 
-`install()` 创建根 context，把每个插件挂上去。到这里，插件可以登记 effect 并交出 disposer；清理顺序和失败回滚分别由第 2、3 章补全。
+`#effects` 保存登记过的每一条 effect，每条记录里有 disposer 和一个 `done` 标记；`#disposed` 记录 context 是否已经卸载。已经卸载的 context 不能再接受修改，所以 `effect()` 一开始就检查 `#disposed`。接着它执行 `execute()`，拿到 disposer，存成一条记录；如果 `execute()` 没有返回函数，就存一个什么都不做的函数。
+
+`effect()` 返回另一个函数。它和 `dispose()` 都通过 `#run()` 执行记录的 disposer。`#run()` 先检查 `done`，第一次调用时把它设成 `true`，然后才调用真正的 disposer。这样同一个 disposer 最多执行一次，不管外面手动调了几次、卸载又调了几次。
+
+`dispose()` 先设置 `#disposed`，再把 `#effects` 清空并逐条执行；清空可以避免清理过程中发生的登记被卷进来。它返回一个 Promise，所以 disposer 可以是异步函数。`install()` 创建 context、执行插件；插件直接返回 disposer 时，也把它当作一条 effect 登记。
+
+这个起步版本已经能加载插件、登记修改并卸载。它按登记顺序撤销，初始化失败时也还没有回滚；第 2、3 章会修正这两点。仓库里的 `src/runtime.ts` 是后续章节片段组装的完整版本；本章的测试针对 `src/mini.ts`，从第 2 章起的测试针对完整运行时。
 
 ## 测试
 
@@ -245,7 +163,7 @@ nix shell nixpkgs#nodejs_22 -c node --test test/01-effect.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { Context, install } from '../src/runtime.ts'
+import { Context, install } from '../src/mini.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 
 test('卸载插件后，它登记的 tool 随之消失', async () => {

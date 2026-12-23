@@ -110,7 +110,33 @@ export class Fiber {
   }
 ```
 
-`Context` 的其余方法直接转发给所在 fiber 或 runtime：
+`Context` 的构造函数创建或接收 fiber，其余方法转发给所在 fiber 或 runtime：
+
+<!-- tangle-chunk: context/base -->
+```ts
+export class Context {
+  readonly id: number
+  readonly runtime: Runtime
+  readonly fiber: Fiber
+
+  constructor(runtime?: Runtime, fiber?: Fiber) {
+    this.runtime = runtime ?? new Runtime()
+    this.fiber = fiber ?? new Fiber(this.runtime, null, null, [], 'root')
+    this.id = this.fiber.id
+  }
+
+  get state(): FiberState {
+    return this.fiber.state
+  }
+
+  get disposed(): boolean {
+    return this.fiber.state === 'disposed'
+  }
+
+  effect(execute: () => EffectResult, label?: string): Disposer {
+    return this.fiber.effect(execute, label)
+  }
+```
 
 <!-- tangle-chunk: context/rest -->
 ```ts
@@ -137,6 +163,17 @@ export class Fiber {
   settle(): Promise<void> {
     return this.runtime.settle()
   }
+}
+```
+
+`install` 创建根 context，再把传入的插件挂上去：
+
+<!-- tangle-chunk: runtime/install -->
+```ts
+export function install(...plugins: Plugin[]): Context {
+  const root = new Context()
+  for (const plugin of plugins) root.plugin(plugin)
+  return root
 }
 ```
 
