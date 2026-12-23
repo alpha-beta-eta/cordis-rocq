@@ -3703,6 +3703,22 @@ L4 对它没有证明,这是一个反例。rt.js 的耐心调度因此加了一�
 369 次重启都满足 L4;关掉作对照,examples 有 1 次重启里有 fiber 开始两次。这只是对照,没有证明;键卫生 × 耐心调度的 L4 留作
 形式化的后续。
 
+2026-12-23 补了形式化(`keys/theories/KeysPatient.v`,LOCALITY.md 第 3.2 节),结论两条:
+
+- `providersFirst` 一般不够。反例:P 导出 z;H 依赖 z,以优先级 1 导出 tools;L 以优先级 0 导出 tools;D 依赖 tools。落定以后
+  重启 P,H 跟着下去,等 P 时没有 target,`providersFirst` 不拦 D;D 选 L 开始,P、H 上来以后 D 再开始一次
+  (`Counter.twice_patient`,计算验证)。五张表的 369 次重启没有碰到这种形状。
+- 证明了的条件是 `KPatient`:开始 n 时,n 与每个 Active fiber 的每个导出依赖上,所有还可能变成 Active 的 fiber 及其可能 spawn
+  的组件,若导出这个名字,优先级都严格低于某个在场的候选。它只保安全:一个永远上不来的高优先级导出者会让依赖者永远不开始。
+  rt.js 若照搬,要保留现在"都在等时照常开始"的退路,走了退路的那次就不在定理的保证之内。
+
+随后 rt.js 改用这个条件(`_guarded`、`_unthreat`,选项名仍是 `providersFirst`,默认打开):耐心调度里,要开始的 fiber 与每个
+Active 的 fiber 都受保护时才开始;都挡住时照常开始,记进 `Manager.fallbacks`。可能 spawn 谁取插件对象可选的 `spawns` 字段
+(静态上界),没给就只算插件自己,这时 spawn 出来的导出者不在守卫之内。与演算的一处不同:rt.js 里失败的 fiber 在 target 变了以后
+会清掉错误重来,守卫照演算把失败的当作不会再上来。`test/patient.js` 加了上面的反例(不等导出者时 D 开始两次;等时 50 个随机
+次序都只一次、不走退路);`test/reach.mjs` 的骨架给出 `spawns`,五张表 380 次重启都满足 L4,没有一次走退路,关掉作对照
+examples 仍有 1 次重启里有 fiber 开始两次。
+
 `check.sh` 生成 `.reach` 并跑 `test/reach.mjs`,整套通过。
 
 ## 20. 持久数据与升级检查(2026-12-17)

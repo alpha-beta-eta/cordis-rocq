@@ -32,3 +32,4 @@ theories/KeysTripleLive.v
 theories/KeysTripleConf.v
 theories/ExamplesConf.v
 theories/Takeover.v
+theories/KeysPatient.v

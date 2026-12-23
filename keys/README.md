@@ -37,5 +37,6 @@
 | `theories/Examples.v` | 两个实例、导出名并列、更高优先级者胜出、改绑、同一处理器并发触发，均为计算验证 |
 | `theories/ExamplesConf.v` | 端到端实例：对 `Examples.v` 的表证明 `kdynamic_confluence` 的全部前提，代入两种交错的真实执行（并列、优先级、私有键）；私有地提供名字的组件不与自己相遇（`no_copair`） |
 | `theories/Takeover.v` | 赢家离开后另一方接手（docs/PROMISES.md）：quiet 的可达状态上严格最高优先级的候选被选中（`select_top`），未失败、导出依赖都已解析且私有依赖可见的 fiber 是 Active 的（`quiet_takeover`）；执行中没有处置的根一直在场（`root_persists`）；处置赢家之后依赖者还是原来那个，终点上剩下的一方是严格最高的候选、依赖者没有失败时绑到它（`takeover`、`takeover_sel`，并列时 `takeover_tied`）；实例 `TakeoverEx`（秩按原始名字算，不要上界） |
+| `theories/KeysPatient.v` | 键卫生下的 L4（docs/properties/LOCALITY.md 第 3.2 节）：只靠耐心的调度会让依赖者开始两次，加上 rt.js 的 `providersFirst` 也一样（`Counter.twice_patient`，计算验证）；耐心且受保护的调度（`KPatient`：开始时，该 fiber 与每个 Active fiber 的导出依赖上，还可能上来的导出者都低于某个在场的候选）下，从满足 `KTInv` 的任何状态出发，生命周期执行每个 fiber 至多开始一次（`kreach_L4_patient`，含 spawn；秩按原始名字算，要上界）；组件不 spawn 时条件可判定（`kpatient_b`）；实例 `Counter.guarded_once` |
 | `theories/ScopedLexicalExamples.v` | 两个不相交的私有子树、原始按名秩的反例、遮蔽、私有并导出的单次提供、局部捕获与公开优先级的实际读取 |
 | `theories/ScopedLexicalSimExamples.v` | 两个分支各私有地提供对方所读的名字：按名秩不存在，但 `ScopedLexicalSim.v` 的全部前提成立，得到进展、终止与合流（`two_branch_progress`、`two_branch_termination`、`two_branch_confluence`）；同一张表经 `ScopedLexicalPaths.v` 只给出子组件列表（`TwoBranchPaths`，含 `paths_spawn_confluence`）；两个不 spawn 的根各私有地提供对方所读的名字，按名秩不存在（`name_rank_impossible`），控制层合流仍成立（`TwoRoots.two_roots_control`） |

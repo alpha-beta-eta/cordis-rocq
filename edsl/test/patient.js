@@ -162,4 +162,34 @@ check("随机组件表: 一批输入之后耐心地落定, 每个 fiber 至多�
   console.log(`  ${runs} 批输入 (${inputs} 个输入), 耐心调度 ${beganOnce} 批都至多开始一次, ${freshChecks} 次 Fresh 检查; 对照: 原来的调度 ${eagerTwice} 批里有 fiber 开始两次, ${eagerStale} 次开始或转为 Active 时上游过时`);
 });
 
+// KeysPatient.Counter (keys/theories/KeysPatient.v, edsl/EDSL.md 19.2): P 导出 z; H 依赖 z, 以优先级 1 导出 svc; L 以优先级 0 导出 svc;
+// D 依赖 svc. 落定后重启 P: H 跟着下去, 等 P 时没有 target. 只靠耐心 (以及原来只等"有 target 的更高导出者"的规则) D 先按 L 开始,
+// P、H 上来以后再开始一次; 等导出者 (KPatient) 时 D 等到 H 上来才开始, 只一次, 也不走退路.
+function counter(opts, seed) {
+  const xp = (name, { inject = [], exports = {} } = {}) => ({
+    name, inject, local: [], optional: [], provide: Object.keys(exports), exports,
+    body: function* () { for (const k of Object.keys(exports)) yield I.provide(k, { kind: name }); },
+  });
+  const D = xp("D", { inject: ["svc"] }), L = xp("L", { exports: { svc: 0 } });
+  const H = xp("H", { inject: ["z"], exports: { svc: 1 } }), P = xp("P", { exports: { z: 0 } });
+  const m = new Manager(opts);
+  const d = m.install(D); m.install(L); m.install(H); const p = m.install(P);
+  m.settle();
+  assert.equal(m.fibers.get(d).phase, "active");
+  const from = m.log.length;
+  assert.ok(m.restart(p));
+  m.settle({ seed });
+  return { m, d: begins(m, from).get(d) ?? 0, max: maxBegins(m, from) };
+}
+check("KeysPatient.Counter: 只靠耐心 D 开始两次, 等导出者时一次", () => {
+  const off = counter({ providersFirst: false }, null);
+  assert.equal(off.d, 2, "对照: 不等导出者, 按编号次序 D 先开始");
+  for (let seed = 0; seed < 50; seed++) {
+    const on = counter({}, seed);
+    assert.equal(on.max, 1, `seed ${seed}: 有 fiber 开始了 ${on.max} 次`);
+    assert.equal(on.m.fallbacks, 0, `seed ${seed}: 走了退路`);
+    assert.equal(on.m.fibers.get(0).phase, "active");
+  }
+});
+
 console.log(`${checks} checks passed`);

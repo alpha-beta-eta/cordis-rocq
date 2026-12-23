@@ -148,12 +148,16 @@ L1 与 L4 合起来，才是构建系统最小性的完整对应物（第 8 节�
 | 有 spawn | 多个输入 | 按秩 | 不成立：`ReachSpawn.twice_rank`、`ReachRankSpawn.rank_spawn_twice` |
 | 有 spawn | 单个输入，起点落定 | 任意，但执行安全（`SafeRun`） | 成立：`ReachSafe.reach_L4_safe`；没有加载失败 `reach_L4_nofail`；反应作输入 `reach_L4_react_safe`；先拆后建 `reach_L4_tfirst_safe` |
 | 有 spawn | 满足 `TInvW` 的任何状态 | 耐心（`Patient`） | 成立：`ReachPatient.reach_L4_patient`；存在形式 `reach_L4_exists_spawn`、`reach_L4_reachable_spawn` |
+| 键卫生（keys/） | 单个输入（重启），起点落定 | 耐心；或耐心加 rt.js 的 `providersFirst` | 不成立：`KeysPatient.Counter.twice_patient` |
+| 键卫生（keys/），有 spawn | 满足 `KTInv` 的任何状态（可达状态都满足） | 耐心且受保护（`KPatient`） | 成立：`KeysPatient.kreach_L4_patient`；实例 `Counter.guarded_once` |
 
 - **单输入为什么成立**（`reach_L4`）。以起点 n₀ 自己的 `L-Begin` 为界分两段。之前是下行段（`DInv`）：没有 fiber 在加载，可见绑定只减不增，n₀ 以外谁也不能开始；每个"在下行"的 fiber 都有一个秩更低的原因（`cause`），n₀ 回到 Inactive 时对秩归纳得没有别的 fiber 在下行（`no_down`）。之后是上行段（`UInv`）：每个 Active 或 Loading 的 fiber 的 target 都等于视图，开始过的 fiber 不会回到可开始的状态。
 - **多输入为什么不成立**（`two_inputs`）。第一个输入还没落定，第二个输入就让依赖者的提供者离开；在提供者走 `L-Leave` 之前，依赖者可以对着旧实例开始，随后 divert、再开始一次。起点只要求波及集内落定也不够（`twice_local`）。
 - **按秩**：fiber 只在秩比它低的 fiber 都不能 `L-Leave` 时开始。证明取不变式 `Hold`：牢固（`Firm`：Active、target 等于视图、解析到的提供者也牢固），或注定失效（`TD`，被父退役以后 target 永远是 None）。`ReachTwice.v` 的坏调度正是违反这一条。
 - **spawn 为什么破坏它**（`twice`）。无 spawn 时，加载中的 fiber 失败不会拿走任何可见的东西；有了 spawn，它的子 fiber 可以在它加载期间就 Active，它一回卷，可见绑定就少了。按规范名计数也救不了。两条恢复的路：排除持有子 fiber 的加载失败（安全的执行，`twice_unsafe` 说 `twice` 不安全），或限制调度为耐心的（只在没有别的生命周期步可走时才开始，`twice_not_patient`、`twice_rank_not_patient`，第二轮审查 R6）。
-- **键卫生下的 L4**（对照，没有证明）。EDSL 的静态诊断在 rt.js 上对照时（[EDSL.md](../../edsl/EDSL.md) 第 19 节）查出，导出名有低优先级的候选时，耐心的调度也挡不住开始两次：最高优先级的导出者重启期间，选择回落到低优先级的候选。rt.js 在耐心调度里先开始提供者以后，五张表上都满足 L4。键卫生 × 耐心调度的 L4 还没有形式化。
+- **键卫生下的 L4**（[keys/theories/KeysPatient.v](../../keys/theories/KeysPatient.v)）。导出名的选择取当时唯一最高优先级的可见候选。依赖者若在更高优先级的导出者还没上来时开始，就选中低的；那个导出者变成 Active 以后，依赖者的选择过时，只好离开再开始一次。EDSL 的静态诊断在 rt.js 上对照时（[EDSL.md](../../edsl/EDSL.md) 第 19 节）先查出这一点。耐心挡不住（`Counter.twice_patient`：P 导出 z，H 依赖 z、以优先级 1 导出 svc，L 以优先级 0 导出 svc，D 依赖 svc；落定以后重启 P，H 跟着下去，D 先开始，选了 L）。rt.js 的修补 `providersFirst`（有更高优先级的导出者 Inactive 且有 target 时先不开始）在同一条执行里也放行：那时 H 在等 P，没有 target。
+  `KPatient` 在耐心之外要求：`L-Begin n` 时，n 与每个 Active fiber 都受保护（`Guarded`）。它们依赖的每个导出名 y 上，凡是还可能变成 Active 的 fiber（不 Active、没失败，`Pending`），连同它可能 spawn 出的组件（`KReach`），要么不导出 y，要么导出的优先级严格低于某个在场的候选（`Unthreat`）。于是候选只增不减，新增的都在顶之下，没有选择会过时；扩展步就是核心步（根的 `X-Begin` 先选好选择），`ReachPatient` 的不变式 `PInv` 按每一步当前状态的表 `progG γ` 带过去。前提只多了按原始名字算的秩（`KAbove`）及其上界。保护所有 Active fiber 这一条是为第一次开始：起点上 Active 的 fiber 可能受威胁，它日后离开会带走在它之后开始的依赖者。
+  这个条件只保安全。一个永远上不来的导出者（它自己的依赖缺着）会让它导出的名字一直不受保护，依赖这些名字的 fiber 在 `KPatient` 下永远不开始；若某个 Active fiber 受这样的导出者威胁，一切开始都被挡住。所以没有 `patient_exists` 那样的存在定理，`Counter.guarded_once` 只说明前提在一个实例上都能满足。把"还可能变成 Active"收窄到真正有望上来的导出者、从而得到活性，还没做。rt.js 的耐心调度已改用这个条件，挡住所有开始时照常开始并计数（EDSL.md 19.2）。不 spawn 时条件可判定，检查器是 `kpatient_b`（`kpatient_b_sound`）。
 
 **真实 Cordis 满足哪一种条件**（两个 Cordis 都如此。实验在上游 `2d9c081` 与 dsh `fcc0ad4` 上跑；代码按上游 `8dece7f` 与 dsh `9e7a095` 核对过，结论不变）。
 
@@ -256,7 +260,7 @@ M1、M2 与合流放在一起就得到 L1 的终点版本；L1 本身比它们�
 | 1 | M0、M1、M2 | `Locality.v`、`LocalityBinds.v` |
 | 2 | L1，含 spawn；中途输入与不落定的起点 | `Reach.v`、`ReachMulti.v` |
 | 3 | L2、L3、L5 | `ReachState.v`、`ReachCost.v`、`ReachFiber.v`、`ReachTight.v` |
-| 3' | L4 | `ReachOnce.v`、`ReachExists.v`、`ReachRank.v`、`ReachSafe.v`、`ReachPatient.v`；反例在 `Counterexamples/` |
+| 3' | L4 | `ReachOnce.v`、`ReachExists.v`、`ReachRank.v`、`ReachSafe.v`、`ReachPatient.v`；反例在 `Counterexamples/`；键卫生下的在 `keys/theories/KeysPatient.v` |
 | 4 | 反应作为输入 | `ReachReact.v`、`ReachStateR.v`、`ReachMR.v`；L5 的 `ReachTight.v` 本身允许反应 |
 | 5 | C-loc、F | `ClosureLoc.v`、`ClosureProj.v`、`FailAbsent.v`、`FailLoc.v` |
 | 6 | Live-loc | `LiveLoc.v` |
