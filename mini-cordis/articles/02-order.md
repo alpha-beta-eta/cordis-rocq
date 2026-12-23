@@ -163,7 +163,7 @@ interface EffectRecord {
 }
 ```
 
-`splice(0)` 取出所有记录，`.reverse()` 把它们倒过来。`chainTasks` 按数组顺序执行：同步 disposer 当场执行，遇到返回 Promise 的就等它完成再执行下一个。某个 disposer 抛错时，它先记下第一个错误，继续执行剩下的 disposer，最后再把错误抛出去。这样 `subscribe` 先被撤销，`start` 后关闭；一次清理失败也不会跳过其他清理。
+`splice(0)` 取出所有记录，`.reverse()` 把它们倒过来。`chainTasks` 按数组顺序执行：同步 disposer 当场执行，遇到返回 Promise 的就等它完成再执行下一个。某个 disposer 抛错时，它先记下第一个错误，继续执行剩下的 disposer，最后再把错误抛出去。这样 `subscribe` 先被撤销，`start` 后关闭；一次清理失败也不会跳过其他清理。`#runRecord()` 与 effect 的记录方式在第 3 章给出。
 
 `deactivate()` 和 `dispose()` 都通过 `#teardown()` 清理，因此依赖变化时的停用和最终卸载使用同一套顺序。
 
