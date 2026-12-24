@@ -50,16 +50,19 @@ const KINDS = [
   [/^yield I\.updateData\(/, /^\(update-data /],
   [/^yield I\.fail\(/, /^\(fail /],
   [/^yield I\.try\(/, /^\(try /],   // 选择点 (edsl/EDSL.md 22)
+  [/^yield I\.par\(/, /^\(par /],   // 并发 (edsl/EDSL.md 25)
+  [/^const x\d+ = (?!yield )/, /^\(loop /],   // 有界循环的列表 (edsl/EDSL.md 24)
   [/^const x\d+ = yield I\.read\(/, /^\([a-z0-9-]+ <- read /],
   [/^const x\d+ = yield I\.readOpt\(/, /^\([a-z0-9-]+ <- read\? /],
+  [/^const x\d+ = yield I\.await\(/, /^\([a-z0-9-]+ <- await /],   // 加载中途等待 (edsl/EDSL.md 26)
   [/^const x\d+ = yield I\.entry\(\)/, /^\([a-z0-9-]+ <- entry\)/],
   [/^const x\d+ = yield I\.data\(\)/, /^\([a-z0-9-]+ <- data\)/],
   [/^const x\d+ = yield I\.ext\(/, /^\([a-z0-9-]+ <- ext /],
   [/^const x\d+ = yield I\.observe\(/, /^\([a-z0-9-]+ <- observe /],
   [/^const x\d+ = yield I\.resource\(/, /^\(([a-z0-9-]+ <- )?resource /],
   [/^if \(/, /^\((when|if) /],
-  [/^L\d+: \{$/, /^\((when|if|platform-case) /],
-  [/^const L\d+ = \(\) => \{$/, /^\((when|if|platform-case|try) /],   // freer 形式的顺序组合 (edsl/EDSL.md 21)
+  [/^L\d+: \{$/, /^\((when|if|platform-case|loop) /],
+  [/^const L\d+ = \(\) => \{$/, /^\((when|if|platform-case|try|loop|par) /],   // freer 形式的顺序组合 (edsl/EDSL.md 21)
 ];
 // freer 形式 (#:rewind 的插件) 的指令行 return { op: I.x(…), next: (x1) => { 读作生成器形式的 const x1 = yield I.x(…)
 const asGenLine = (l) => {
@@ -68,7 +71,7 @@ const asGenLine = (l) => {
   return (bind ? `const ${bind[1]} = yield ` : "yield ") + l.slice("return { op: ".length);
 };
 // 指令行: 每一条都要有位置 (关选择点的 I.endTry() 是生成的, 不对应语句)
-const INSTR = /^(yield I\.(?!endTry)|const x\d+ = yield I\.)/;
+const INSTR = /^(yield I\.(?!endTry|fail\("loop: )|const x\d+ = yield I\.)/;
 
 let checks = 0;
 const ok = (msg) => { checks++; console.log(`ok - ${msg}`); };

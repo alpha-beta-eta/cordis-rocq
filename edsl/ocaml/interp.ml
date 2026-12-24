@@ -106,6 +106,13 @@ module Ast = struct
   let if_ c a b g = let c = c g in let a = a g in let b = b g in L [ A "if"; c; a; b ]
   let seq a b g = let a = a g in let b = b g in L [ A "seq"; a; b ]
   let try_ a b g = let a = a g in let b = b g in L [ A "try"; a; b ]
+  let await k kont g = let x, b = bind g kont in L [ A "await"; S (Key.name k); A x; b ]
+  let par bs g =
+    if List.length bs < 2 then invalid_arg "par: at least two branches";
+    L (A "par" :: List.map (fun b -> b g) bs)
+  let loop ~max e kont g =
+    if max < 1 then invalid_arg "loop: max must be positive";
+    let e = e g in let x, b = bind g kont in L [ A "loop"; e; I max; A x; b ]
   let str s _ = L [ A "lit"; S s ]
   let int n _ = L [ A "lit"; I n ]
   let bool b _ = L [ A "lit"; B b ]
@@ -169,7 +176,7 @@ let js_array ss = "[" ^ String.concat ", " (List.map json_str ss) ^ "]"
 (* 声明 rewind 的插件 (edsl/EDSL.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
    done 是 return { done: true };. 其余插件照旧生成生成器. 两种形式由 instr 统一产生 *)
 let freer = ref false
-(* 生成器形式的试渲染里见到 try_: 插件改用 freer 形式重新生成 (render_plugin) *)
+(* 生成器形式的试渲染里见到 try_ 或 par: 插件改用 freer 形式重新生成 (render_plugin) *)
 let saw_try = ref false
 let done_stmt () = if !freer then "return { done: true };" else "return;"
 (* 一条指令: x 是绑定输出的变量 (没有就不绑定), rest 是按缩进生成的余下程序 *)
@@ -267,6 +274,32 @@ module Js = struct
       let a = a g (ind + 1) (Printf.sprintf "break %s;" l) in
       let b = b g ind d in
       [ ln ind (l ^ ": {") ] @ a @ [ ln ind "}" ] @ b
+  (* 有界循环: 先查 e 是长度至多 max 的列表 (否则程序失败). 生成器形式是 for ... of, 每一项走完 continue; freer 形式里
+     continue 跨不过续延的函数边界, 写成按下标递归的局部函数 L(i), 每一项走完调 L(i + 1), 走到末尾接 d *)
+  let loop ~max e kont g ind d =
+    if max < 1 then invalid_arg "loop: max must be positive";
+    let xs = fresh_var g in
+    let l = fresh_label g in
+    let i = fresh_var g in
+    let x = fresh_var g in
+    let es = e g in
+    let bad = json_str (Printf.sprintf "loop: not a list of at most %d" max) in
+    let check = [ ln ind (Printf.sprintf "const %s = %s;" xs es);
+                  ln ind (Printf.sprintf "if (!(Array.isArray(%s) && %s.length <= %d)) {" xs xs max) ] in
+    if !freer then
+      check
+      @ [ ln (ind + 1) (Printf.sprintf "return { op: I.fail(%s), next: null };" bad); ln ind "}";
+          ln ind (Printf.sprintf "const %s = (%s) => {" l i);
+          ln (ind + 1) (Printf.sprintf "if (%s === %s.length) {" i xs); ln (ind + 2) d; ln (ind + 1) "}";
+          ln (ind + 1) (Printf.sprintf "const %s = %s[%s];" x xs i) ]
+      @ kont (fun _ -> x) g (ind + 1) (Printf.sprintf "return %s(%s + 1);" l i)
+      @ [ ln ind "};"; ln ind (Printf.sprintf "return %s(0);" l) ]
+    else
+      check
+      @ [ ln (ind + 1) (Printf.sprintf "yield I.fail(%s);" bad); ln (ind + 1) "return;"; ln ind "}";
+          ln ind (Printf.sprintf "for (const %s of %s) {" x xs) ]
+      @ kont (fun _ -> x) g (ind + 1) "continue;"
+      @ [ ln ind "}"; ln ind d ]
   (* 选择点 (rt.js 的 I.try、I.endTry): handler 是一个节点 (立即调用的函数交回它), 主体走完先交出 I.endTry() 再接 d.
      handler 先生成 (输出里在前) *)
   let try_ a b g ind d =
@@ -275,6 +308,19 @@ module Js = struct
       let hs = b g (ind + 1) d in
       let bs = a g (ind + 1) (Printf.sprintf "return { op: I.endTry(), next: () => { %s } };" d) in
       (ln ind "return { op: I.try((() => {" :: hs) @ (ln ind "})()), next: () => {" :: bs) @ [ ln ind "} };" ]
+  (* 加载中途等待 (rt.js 的 I.await): 读法同 read; 生成器形式里见到它也改用 freer 形式 (就地续上要从节点重走) *)
+  let await k kont g ind d = if not !freer then (saw_try := true; []) else read_gen "await" (Key.name k) kont g ind d
+  (* 并发 (rt.js 的 I.par): 每个分支是一个节点 (立即调用的函数交回它), 走到 { done: true }; 全走完接 d *)
+  let par bs g ind d =
+    if List.length bs < 2 then invalid_arg "par: at least two branches";
+    if not !freer then (saw_try := true; [])
+    else
+      let bs = List.map (fun b -> b g (ind + 1) (done_stmt ())) bs in
+      let rec join = function
+        | [] -> []
+        | [ b ] -> b
+        | b :: rest -> b @ (ln ind "})(), (() => {" :: join rest) in
+      (ln ind "return { op: I.par([(() => {" :: join bs) @ [ ln ind "})()]), next: () => {"; ln (ind + 1) d; ln ind "} };" ]
   let str s _ = json_str s
   let int n _ = string_of_int n
   let bool b _ = if b then "true" else "false"
@@ -374,7 +420,7 @@ type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string 
 type ev =
   | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
   | Spawn of string | Mount of string | On of string * path list * string list | Resource of string | Entry | Emit of string
-  | Data | UpdateData of string list | Try
+  | Data | UpdateData of string list | Try | Par of string list | Await of string
 and path = ev list * bool
 
 module Ana = struct
@@ -414,9 +460,20 @@ module Ana = struct
   let if_ c a b = match c with Apresent k -> prefix (Present k) a @ b | _ -> a @ b
   (* try: 主体与 handler 的路径都列出 (主体失败的路径也查声明), 开头记一个 Try *)
   let try_ a b = prefix Try (a @ b)
+  (* 有界循环: 值不是列表的失败路径, 零次, 每条到末尾的体路径重复 max 次 (循环里 provide 于是被"提供两次"查到),
+     体里失败的路径照原样 *)
+  let loop ~max _ kont =
+    ([], false) :: ([], true)
+    :: List.map (fun (es, d) -> if d then (List.concat (List.init max (fun _ -> es)), true) else (es, false)) (kont Aother)
   let seq a b =
     List.concat_map (fun (ea, da) -> if da then List.map (fun (eb, db) -> (ea @ eb, db)) b
                                      else [ (ea, da) ]) a
+  (* par: 各分支的路径依次接起来 (检查只看一条路径上有什么, 不看次序), 开头记一个 Par, 带上分支里写了的 try、await *)
+  let par bs =
+    let has f = List.exists (List.exists (fun (es, _) -> List.exists f es)) bs in
+    let bad = (if has (( = ) Try) then [ "try" ] else []) @ (if has (function Await _ -> true | _ -> false) then [ "await" ] else []) in
+    prefix (Par bad) (List.fold_left seq done_ bs)
+  let await k kont = prefix (Await (Key.name k)) (kont Aother)
   let str s = Alit_s s let int n = Alit_i n let bool b = Alit_b b
   let field _ _ = Aother let record kvs = Arec kvs let list es = Alist es
   let present = function Aopt k -> Apresent k | _ -> Aother
@@ -461,6 +518,8 @@ module Ana = struct
         (function
           | Read k -> see "read" k; own k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
           | ReadOpt k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
+          (* 加载中途等待 (edsl/EDSL.md 26): 等的是可选键 *)
+          | Await k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
           | Present k -> present := k :: !present
           | Put (k, e) ->
               see "put" k; own k;
@@ -493,6 +552,11 @@ module Ana = struct
           | Try ->
               if reacting then err "try in reaction";
               if p.d.provide <> [] then err "try in a plugin that provides"
+          (* 并发 (edsl/EDSL.md 25): rt.js 只在不提供的根 fiber 上交错 *)
+          | Par bad ->
+              List.iter (fun f -> err (f ^ " inside a par branch")) bad;
+              if reacting then err "par in reaction";
+              if p.d.provide <> [] then err "par in a plugin that provides"
           | Ext -> ()
           | Resource _ | Entry | Emit _ -> ()
           (* 持久数据 (edsl/PERSIST.md, 同 Racket 版) *)

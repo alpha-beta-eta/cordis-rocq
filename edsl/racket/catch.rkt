@@ -1,5 +1,5 @@
 #lang s-exp "lang.rkt"
-;;; 局部 catch (edsl/EDSL.md 22). 同一组插件在 ../ocaml/catch_plugins.ml 中用 OCaml 版写了一遍, 两边生成的 AST 与 JS 应逐字相同.
+;;; 局部 catch (edsl/EDSL.md 22)、有界循环 (第 24 节)、fiber 内的并发 (第 25 节) 与加载中途等待 (第 26 节). 同一组插件在 ../ocaml/catch_plugins.ml 中用 OCaml 版写了一遍, 两边生成的 AST 与 JS 应逐字相同.
 
 (define-plugin tools-host
   #:export (tools)
@@ -7,7 +7,7 @@
 
 (define-plugin config
   #:export (config)
-  (provide config (record [enabled #f] [prefix "pet"])))
+  (provide config (record [enabled #f] [prefix "pet"] [names (list "ls" "cat")])))
 
 ;; 按配置登记一个带前缀的工具; 配置关着时主体失败: 撤掉刚登记的那个, 改登记 plain.
 ;; try 之前登记的 base 留着, 之后的 tail 两条路都走.
@@ -28,3 +28,38 @@
               (fail "b"))
              (else (fail "inner"))))
        (else (put tools (record [name "c"] [public #t] [prio 0] [exec (js "payload/echo.js" "c")])))))
+
+;; 有界循环: 对配置里的每个名字登记一个工具, 至多 4 个; 名字多于 4 个或不是列表时加载失败. 失败由 try 接住, 改登记 none
+(define-plugin lister
+  #:inject (tools config)
+  (cfg <- read config)
+  (try ((loop (n (field cfg names)) #:max 4
+          (put tools (record [name n] [public #t] [prio 0] [exec (js "payload/echo.js" n)]))))
+       (else (put tools (record [name "none"] [public #t] [prio 0] [exec (js "payload/echo.js" "none")]))))
+  (put tools (record [name "listed"] [public #t] [prio 0] [exec (js "payload/echo.js" "listed")])))
+
+;; 不带 try 的循环生成生成器形式 (for ... of); 名字太多时整个加载失败
+(define-plugin plain-lister
+  #:inject (tools config)
+  (cfg <- read config)
+  (loop (n (field cfg names)) #:max 4
+    (when (not (eq? n "cat"))
+      (put tools (record [name "plain-x"] [public #f] [prio 0] [exec (js "payload/echo.js" n)]))))
+  (put tools (record [name "plain-done"] [public #t] [prio 0] [exec (js "payload/echo.js" "plain-done")])))
+;; 并发: 两个分支各问一次外部世界, 一个在等回答时另一个照走; 两个都登记完再登记 gathered.
+;; 外部拒绝 (外部失败) 不被接住, 整个加载失败
+(define-plugin gatherer
+  #:inject (tools)
+  (par ((a <- ext (record [ask "left"]))
+        (put tools (record [name "left"] [public #t] [prio 0] [exec (js "payload/echo.js" a)])))
+       ((b <- ext (record [ask "right"]))
+        (put tools (record [name "right"] [public #t] [prio 0] [exec (js "payload/echo.js" b)]))))
+  (put tools (record [name "gathered"] [public #t] [prio 0] [exec (js "payload/echo.js" "gathered")])))
+;; 加载中途等待: 先登记 early, 再等可选的 config; config 还没有时停在这里 (不挡别的插件开始),
+;; 出现后就地续上 (early 不撤), 按它的前缀登记
+(define-plugin late-namer
+  #:inject (tools)
+  #:optional (config)
+  (put tools (record [name "early"] [public #t] [prio 0] [exec (js "payload/echo.js" "early")]))
+  (cfg <- await config)
+  (put tools (record [name (field cfg prefix)] [public #t] [prio 0] [exec (js "payload/echo.js" (field cfg prefix))])))

@@ -30,13 +30,14 @@ function shape(body) {
     if (!Array.isArray(p)) return
     switch (p[0]) {
       case 'done': case 'fail': return
-      case 'read': case 'read?': case 'ext': case 'observe': return walk(p[3])
+      case 'read': case 'read?': case 'await': case 'ext': case 'observe': return walk(p[3])
       case 'entry': case 'data': case 'update-data': return walk(p[2])
       case 'put': case 'provide': case 'emit': return walk(p[3])
       case 'spawn': case 'mount': out.spawns.push(p[1].str); return walk(p[2])
-      case 'resource': return walk(p[4])
+      case 'resource': case 'loop': return walk(p[4])
       case 'if': walk(p[2]); return walk(p[3])
       case 'seq': case 'try': walk(p[1]); return walk(p[2])
+      case 'par': p.slice(1).forEach((b) => walk(b)); return
       case 'on': case 'each': out.reacts++; return walk(p[p.length - 1])
       default: throw new Error(`unknown form ${p[0]}`)
     }

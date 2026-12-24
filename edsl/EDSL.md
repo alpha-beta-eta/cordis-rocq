@@ -3977,3 +3977,195 @@ return { op: I.try((() => { /* handler 的节点 */ })()), next: () => {
 - **合流与终止没有证明。** catch 让加载的结局取决于它的失败。程序失败在固定视图下是确定的,所以合流应当保持,但没有证明。终止要求 handler 不绕回主体:前端写出的选择点只会从主体换到 handler,对拍的实例(`(i, sw)` 里 sw 只增不减)也是这样,但没有给出度量。
 - **在 Cordis 上不接。** `fromFreer` 跳过两条控制指令,直接走主体:主体里的失败照常让加载失败。
 - **恢复点由 rt.js 计算,演算只给前提。** 同 21.4 末条:对拍用 `ExtractCatch.v` 的 `cwalk` 沿留下的项走 handler 那一路的程序,读出前提要求的程序,再要求 rt.js 之后每一步的指令都与它相同。`cwalk` 满足前提这一点没有证明。
+
+## 23. 试运行(2026-12-24)
+
+`Manager.dryRun(what, { instance, limit })` 按现在的状态把一次加载走一遍,不改状态,也不执行效应。它交回会走的每条指令、结局和留下的效应。`what` 有两种:
+
+- 已安装的 fiber 的 id:当作它此刻从头加载,它自己现有的绑定不算冲突;
+- 一个插件对象:当作此刻装上的根。
+
+### 23.1 做什么,不做什么
+
+| 指令 | 试运行里 |
+|---|---|
+| `read`、`readOpt`、`entry`、`data`、`await` | 照常解析,交回真的值;freer 插件的读记进效应(同 rt.js 入栈) |
+| `put`、`provide`、`spawn`、`on`、`each` | 只记下。`provide` 只与别人的绑定或自己重复的冲突 |
+| `emit` | 不投递 |
+| `updateData` | 不写 |
+| `resource` | 不获取,句柄是占位 `{ dryRun: true }`。DSL 只能把句柄交给载荷,所以占位不影响控制流 |
+| `ext` | 用记住的回答(`this.answers`),没有就停下 |
+| `par` | 按 rt.js 的默认挑法(轮流)交错 |
+
+选择点照 rt.js 的规则接住失败(`_catchable` 的那些前提),撤到帧的深度,改走 handler。
+
+结局(`outcome`)有六种:
+
+| 结局 | 含义 |
+|---|---|
+| `active` | 走完 |
+| `failed` | 加载失败。效应为空:失败的加载什么也不留 |
+| `blocked` | 依赖不在,开始不了 |
+| `needs-world` | 要问一个还没记住回答的 `ext` |
+| `waits` | `await` 的键不在(第 26 节) |
+| `limit` | 走满了步数上限 |
+
+### 23.2 预测成立的条件
+
+条件是:从现在到这个 fiber 加载完,别的 fiber 一步也不走。演算里 fiber 自己的 `LStep` 只看视图与绑定,所以这时预测等于真的加载。别的 fiber 走了,视图或绑定就可能变,预测作废。
+
+这一点没有证明,有测试。`test/dryrun.js` 跑 2000 个随机程序(带 `try`、`provide`、`fail` 与读),比较三样:预测与一次独自加载相同,试运行前后状态的规范序列化(`snapshot()`)不变。另查了已安装的 fiber、`needs-world`、资源与 `emit`,以及生成的 `namer`、`nested`。`test/par.js` 末项对带 `par` 的随机程序也查了一遍。
+
+## 24. 有界循环(2026-12-24)
+
+```racket
+(loop (n (field cfg names)) #:max 4
+  (put tools (record [name n] …)))
+```
+
+OCaml 写 `loop ~max:4 e (fun n -> …)`。语义是:对列表 `e` 的每一项走一遍体,再接着往下。`e` 不是列表,或长过上界,就是程序失败(`loop: not a list of at most 4`),可以被 `try` 接住。
+
+**上界是写在源码里的正整数常量。** 启动程序因此仍然有界(第 19 节的 L1,`Bounded`)。演算本来就允许按读到的值决定程序走向(续延 κ 依赖输出),循环只是把有限次的展开写短了。不需要新的演算规则。
+
+**两种生成形式。**
+
+- 生成器形式:`for (const x of xs) { …; continue; }`。
+- freer 形式:按下标递归的局部函数 `const L = (i) => { … return L(i + 1); }; return L(0);`。`continue` 跨不过续延的函数边界,所以要这样写。
+
+插件里同时有 `try` 等时会改用 freer 形式。
+
+**分析。** 循环有四类路径:
+
+- 值不对时的失败路径;
+- 走零次的路径;
+- 每条走到体末尾的路径重复上界那么多次;
+- 体里失败的路径,照原样。
+
+所以循环里 `provide` 会被拒:零次的路径漏了 provide,两次的路径提供了两次。反例是 `racket/bad/loop-provide.rkt` 与 `Negative.Loop_provide`。
+
+**示例与测试。** 示例是 `racket/catch.rkt` 的 `lister`(try 包着循环)与 `plain-lister`(生成器形式),OCaml 版逐字相同。`test/loop.js` 检查以下几点:
+
+- 两种形式;
+- 超过上界时 `lister` 改走 handler,`plain-lister` 整个失败;
+- 列表变了与空列表;
+- 值不是列表;
+- freer 形式的重跑。
+
+## 25. fiber 内的并发(2026-12-24)
+
+```racket
+(par ((a <- ext (record [ask "left"]))
+      (put tools (record [name "left"] … (js "payload/echo.js" a))))
+     ((b <- ext (record [ask "right"]))
+      (put tools (record [name "right"] …))))
+(put tools (record [name "gathered"] …))
+```
+
+OCaml 写 `par [ a; b ]`。`par` 至少要两个分支。各分支交错着走,全走完再接着往下。分支里绑定的名字出不了分支。
+
+### 25.1 运行时
+
+生成的是 freer 形式:
+
+```js
+return { op: I.par([(() => { /* 分支 0 */ })(), (() => { /* 分支 1 */ })()]), next: () => { /* 余下 */ } };
+```
+
+每个分支是一个走到 `{ done: true }` 的节点。
+
+**不提供的根 fiber 上真的交错。** fiber 记着一组分支(`f.threads`),每步挑一个分支走一条指令。默认轮流;构造选项 `threads: 种子` 改成随机挑,这是对拍用的。一个分支在等外部回答(`ext`、异步获取)时,别的分支照走。各分支共用撤销栈,分支里压的项标上 `par`。
+
+几条规则:
+
+- **到了的回答先落地。** 这一步就是那个分支的那条指令,在交错里排在这里。
+- **分支失败。** 这个分支停下,别的分支不再开始新指令。在途的回答都落地之后,整个加载才失败(`f.failAfter`)。之后落地又失败的丢掉,只算先失败的那个。`par` 外面的 `try` 照常接住。
+- **视图变了、`restart`、`crash`。** 都等在途的回答落地,再转去卸载。不分支的加载本来就这样等。
+- **别处依次走。** 子 fiber、提供者,以及分支里嵌套的 `par`,都是一个分支走完再走下一个(`chainFreer`)。这是交错的一种,也是固定的一种。
+- **分支里不能有选择点和等待。** 分支里的 `try` 是程序失败:撤到它的栈深,会连别的分支的项一起撤掉。键不在时分支里的 `await` 也是程序失败:分支停下时别的分支的项撤不回来。
+- **回卷不从分支里的项续上。** `keptBy` 要求栈顶不是 `par` 项:续上的位置只记了一个分支。
+
+在 Cordis 上(`fromFreer`)依次走各分支。
+
+### 25.2 演算
+
+`theories/Ext/Par.v`。一次加载走出的交错,是按指令生效的次序排成的一个顺序程序。在途的指令生效在它落地的那一步;它不读视图和绑定,所以早发出去不改变什么。`ps_pick` 让 Inactive 的根换成同一个插件的另一个交错(`sib`,所提供的键相同),之后照常加载。
+
+交错是边走边定的,所以这一步要事后读:给定一次运行时的加载,交错就是它走出的次序,开始之前换成的就是这个组件。`Catch.v` 的 `cs_home` 是只有一个固定兄弟的特例。
+
+证明的是 `par_wf_run` 与 `par_no_trace`,`prun_core` 说核心的运行都是扩展的运行。换组件时 fiber 什么也不持有,`Rewind.v` 的换记录引理照用。
+
+### 25.3 对拍
+
+运行时那一侧(交错的读法要靠它成立)由 `test/par.js` 对拍。做法:
+
+1. 生成随机程序:`par` 嵌套至多三层,分支里有 put、read、ext、fail 与嵌套 par,par 外有 try。
+2. 用随机的分支挑法、随机到来的异步回答跑一次。
+3. 从日志取出走出的交错:立即走完的指令记在走的那一步;在途的记在落地的那一步;推迟的失败排在之后落地的回答后面。
+4. 把程序里的 `par` 换成按这个交错逐条交出各分支指令的顺序程序,在不交错的运行时下再跑一遍。不交错的部分由 `difftest/rt` 对拍演算。
+5. 比较这个 fiber 的每一步日志、结局、撤销栈与绑定。
+
+20000 个随机程序全部一致。其中走了交错的 5002 个,分支等过回答的 1392 个,失败 5371 个,被 try 接住 880 个。`check.sh` 每次跑 2000 个。
+
+### 25.4 前端
+
+- **AST。** 多一种形式 `(par 分支 …)`,`reach.mjs`、`cert.mjs`、`upgrade.mjs` 逐个分支往下走。
+- **生成形式。** 用了 `par` 的插件生成 freer 形式(同 `try`)。
+- **分析。** 各分支的路径依次接起来。检查只看一条路径上有什么,不看次序,所以这样接与任何交错的结果都相同。
+- **拒绝。** 分析器拒绝四种写法:`par in a plugin that provides`、`par in reaction`、`try inside a par branch`、`await inside a par branch`。反例是 `racket/bad/par-provide.rkt`、`par-try.rkt`、`par-await.rkt` 与 OCaml 的 `Negative.Par_provide`、`Par_try`、`Par_await`。
+- **示例。** `racket/catch.rkt` 的 `gatherer`(两边逐字相同)。`test/par.js` 在生成的模块上查:`left` 等回答时 `right` 先登记,两个都到了再登记 `gathered`。
+
+### 25.5 局限
+
+- **交错的读法由测试支撑,没有证明。** 证明的只是换组件这一步保持不变式。
+- **终止与合流不覆盖。** 它们都是关于固定组件的,换组件后的运行是两次换之间的核心运行。
+- **没有共享变量,分支之间也不传值。** 分支只能通过各自的效应互相看见。启动程序看不到贡献(第 3.1 节),所以分支之间实际上看不见彼此。
+
+## 26. 加载中途等待(2026-12-24)
+
+```racket
+(define-plugin late-namer
+  #:inject (tools)
+  #:optional (config)
+  (put tools (record [name "early"] …))
+  (cfg <- await config)
+  (put tools (record [name (field cfg prefix)] …)))
+```
+
+OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:在场时与 `read` 相同;不在时不失败,fiber 停在这条指令上(`f.awaiting`),等它出现。
+
+### 26.1 运行时
+
+**停着的 fiber 仍是 Loading,但不算在加载。** 耐心调度照样开始别的 fiber,提供 `k` 的那个也就能开始。不这样,等待者与提供者会互相等。`explain` 报告它在等哪个键,以及那个键为什么不在。
+
+**键出现即视图变了。** 不提供的根 freer fiber(没 spawn 过、没 dispose)走第 21 节的局部回卷,不必声明 `rewind`:
+
+1. 只撤碰过 `k` 的项,例如之前 `readOpt k` 得到 null 的那一读和它之后的项;
+2. 从撤到的地方续上,重走到 `await`,这回读到值。
+
+之前的项留着,token 不变。别的 fiber(生成器形式、提供者)照常卸载、重新加载。
+
+为此 `_changedKeys` 也比较可选键(视图里记作 `?k`),`dropView` 去掉 `k` 时连 `?k` 一起去掉。以前声明了 `rewind`、又有可选依赖的插件,可选键一变就整个卸载;现在也按它回卷。
+
+### 26.2 演算
+
+`await k` 就是对可选键的 `read k`,只是运行时在键缺席时不走这一步。缺席时走这一步会失败,不走则什么也不改变;调度本来就可以不走任何一步。所以停着的运行仍是演算的运行。键出现后,走的是 `Rewind.v` 的三步:
+
+- `es_rewind`:撤掉碰过 `k` 的项;
+- `es_done`:停在去掉 `k` 的视图上;
+- `es_resume`:换回完整的视图,接着走。
+
+要说明的是:`Rewind.v` 的视图只有核心的依赖键,可选键是 `Ext/Optional.v` 的扩展,这两个扩展的组合没有证明。由测试支撑:`test/await.js` 跑随机程序(带 put、read、`readOpt k`、多个 `await k`,三成是生成器形式),比较先装等待者、后装提供者,与先装提供者的一次加载,结局相同。3000 个里就地续上 2145 个,重新加载 855 个。另查了:
+
+- token 不变、不撤;
+- 撤到那一读之前;
+- 生成器形式与提供者整个重来;
+- 不挡耐心调度;
+- `dispose`、`restart`、试运行(`waits`)与 `explain`;
+- 分支里的 `await`。
+
+### 26.3 前端
+
+- **形式。** AST 多 `(await k x 体)`,同 `read?` 那样绑定。
+- **生成形式。** 用了它的插件生成 freer 形式:就地续上要从节点重走。
+- **检查。** 展开期查 `k` 在 `#:optional` 里;OCaml 版由键的类型查(`'o Key.t`)。分析里与 `read?` 一样记进报告行的 `read?=`。
+- **示例。** `late-namer`,两边逐字相同。`test/await.js` 在生成的模块上查:先装停在 `await config` 上,`config` 装上后登记,`early` 不撤。

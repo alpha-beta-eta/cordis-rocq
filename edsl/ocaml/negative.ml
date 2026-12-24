@@ -88,6 +88,47 @@ module Contrib_prio (S : Sym.S) = struct
   let plugins = [ sloppy; negative ]
 end
 
+(* 循环里 provide (与 ../racket/bad/loop-provide.rkt 相同): 零次的路径漏了 provide, 两次的提供两次, 分析器拒绝 (edsl/EDSL.md 24) *)
+module Loop_provide (S : Sym.S) = struct
+  open S
+  let host =
+    plugin ~name:"host" ~inject:[ config ] ~optional:[] ~provide:[] ~export:[ (tools, 0) ]
+      (read config (fun cfg -> loop ~max:2 (field cfg "names") (fun n -> provide tools (record [ ("kind", n) ]) done_))
+        : ([ `Tools | `Config ], _, [ `Tools ]) prog)
+  let plugins = [ host ]
+end
+
+(* 提供名字的插件写了 par (与 ../racket/bad/par-provide.rkt 相同): 分析器拒绝 (edsl/EDSL.md 25) *)
+module Par_provide (S : Sym.S) = struct
+  open S
+  let host =
+    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ]
+      (provide tools (record [ ("kind", str "tools") ]) (par [ fail "x"; done_ ]) : ([ `Tools ], _, [ `Tools ]) prog)
+  let plugins = [ host ]
+end
+
+(* par 的分支里写了 try_ (与 ../racket/bad/par-try.rkt 相同): 分析器拒绝 (edsl/EDSL.md 25) *)
+module Par_try (S : Sym.S) = struct
+  open S
+  let racer =
+    plugin ~name:"racer" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (par [ try_ (fail "x") done_;
+             put tools (record [ ("name", str "b"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "b" ]) ]) done_ ]
+        : ([ `Tools ], _, _) prog)
+  let plugins = [ racer ]
+end
+
+(* par 的分支里写了 await (与 ../racket/bad/par-await.rkt 相同): 分析器拒绝 (edsl/EDSL.md 26) *)
+module Par_await (S : Sym.S) = struct
+  open S
+  let racer =
+    plugin ~name:"racer" ~inject:[ tools ] ~optional:[ config ] ~provide:[]
+      (par [ await config (fun _ -> done_);
+             put tools (record [ ("name", str "b"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "b" ]) ]) done_ ]
+        : ([ `Tools ], [ `Config ], _) prog)
+  let plugins = [ racer ]
+end
+
 (* 提供名字的插件写了 try_ (与 ../racket/bad/try-provide.rkt 相同): 分析器拒绝 (edsl/EDSL.md 22) *)
 module Try_provide (S : Sym.S) = struct
   open S

@@ -48,6 +48,10 @@ let () =
     | "catch" -> (module Catch_plugins.Make)
     | "try-provide" -> (module Negative.Try_provide)
     | "try-react" -> (module Negative.Try_react)
+    | "loop-provide" -> (module Negative.Loop_provide)
+    | "par-provide" -> (module Negative.Par_provide)
+    | "par-try" -> (module Negative.Par_try)
+    | "par-await" -> (module Negative.Par_await)
     | s -> failwith ("unknown set " ^ s)
   in
   run m (match platform with Some p -> set ^ "." ^ p | None -> set) out

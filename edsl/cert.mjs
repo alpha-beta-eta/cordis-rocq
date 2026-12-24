@@ -87,7 +87,7 @@ function scan(body) {
     switch (p[0]) {
       case 'done': case 'fail': return
       case 'read': f.read.add(p[1].str); return walk(p[3])
-      case 'read?': f.optional++; f.read.add(p[1].str); return walk(p[3])
+      case 'read?': case 'await': f.optional++; f.read.add(p[1].str); return walk(p[3])
       case 'ext': case 'observe': f.ext++; walkVal(p[1]); return walk(p[3])
       case 'entry': f.entry++; return walk(p[2])
       case 'data': f.data++; return walk(p[2])
@@ -98,8 +98,12 @@ function scan(body) {
       case 'emit': f.emit++; walkVal(p[2]); return walk(p[3])
       // (resource 载荷路径 (参数 ..) 变量 续延)
       case 'resource': f.resource++; walkVal(p[2]); return walk(p[4])
+      // (loop 列表 上界 变量 体): 有界循环 (edsl/EDSL.md 24)
+      case 'loop': walkVal(p[1]); return walk(p[4])
       case 'if': if (hasJs(p[1])) f.jsCond++; walk(p[2]); return walk(p[3])
       case 'seq': case 'try': walk(p[1]); return walk(p[2])
+      // (par 分支 ...): fiber 内的并发 (edsl/EDSL.md 25)
+      case 'par': p.slice(1).forEach((b) => walk(b)); return
       case 'on': f.on++; walk(p[p.length - 2]); return walk(p[p.length - 1])
       case 'each': f.each++; walk(p[p.length - 2]); return walk(p[p.length - 1])
       default: throw new Error(`unknown form ${p[0]}`)
@@ -116,14 +120,15 @@ function events(body) {
     if (!Array.isArray(p)) return
     switch (p[0]) {
       case 'done': case 'fail': return
-      case 'read': case 'read?': case 'ext': case 'observe': return walk(p[3], top)
+      case 'read': case 'read?': case 'await': case 'ext': case 'observe': return walk(p[3], top)
       case 'entry': case 'data': case 'update-data': return walk(p[2], top)
       case 'put': case 'provide': return walk(p[3], top)
       case 'spawn': case 'mount': top.spawns.add(p[1].str); return walk(p[2], top)
       case 'emit': top.emits.add(p[1].str); return walk(p[3], top)
-      case 'resource': return walk(p[4], top)
+      case 'resource': case 'loop': return walk(p[4], top)
       case 'if': walk(p[2], top); return walk(p[3], top)
       case 'seq': case 'try': walk(p[1], top); return walk(p[2], top)
+      case 'par': p.slice(1).forEach((b) => walk(b, top)); return
       case 'on': {
         const h = { event: p[1].str, emits: new Set(), spawns: new Set() }
         out.handlers.push(h)
