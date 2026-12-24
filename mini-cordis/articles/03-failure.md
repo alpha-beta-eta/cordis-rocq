@@ -58,7 +58,7 @@ install((ctx) => {
   }
 ```
 
-`#teardown()` 就是上一篇清理 fiber 的函数：按逆序执行已经登记的 effect。清理同步完成时，fiber 标成 `failed`，原始错误直接抛给调用方；清理含异步 disposer 时，`#failSync()` 返回 Promise，等清理结束后再把 fiber 标成 `failed`、移除 child 并记录错误。无论哪条路径，失败 fiber 都会从父子列表和 `runtime.fibers` 中移除。调用方在同步路径仍能看到 `missing config`，环境里不会再留下半截状态。同一错误对象只会记入 `runtime.errors` 一次；清理中的 disposer 也抛错时，该错误同样记入，但不会覆盖最初导致失败的错误。
+`#teardown()` 就是上一篇清理 fiber 的函数：按逆序执行已经登记的 effect。清理同步完成时，fiber 标成 `failed`，原始错误直接抛给调用方；清理含异步 disposer 时，`#failSync()` 返回 Promise，等清理结束后再把 fiber 标成 `failed`、移除 child 并记录错误，后一种情况的原始错误不直接抛给调用方，只记入 `runtime.errors`。无论哪条路径，失败 fiber 都会从父子列表和 `runtime.fibers` 中移除。调用方在同步路径仍能看到 `missing config`，环境里不会再留下半截状态。同一错误对象只会记入 `runtime.errors` 一次；清理中的 disposer 也抛错时，该错误同样记入，但不会覆盖最初导致失败的错误。
 
 ## effect 内部的半截状态
 

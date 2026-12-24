@@ -51,7 +51,7 @@ dsh 把 “Everything is a Plugin” 用在整个产品上。模型适配器、t
 
 tool 调用经过明确的阶段：执行前，`tools/pre-execute` 事件瀑布流可以给出 allow、deny 或 ask，ask 触发一次性审批；获准后，`ctx.tools.guard()` 登记的守卫检查这次调用；tool 主体执行完，进入 `tools/post-execute` 和 `tools/result` 阶段。
 
-session 是一份仅追加的事件日志。模型请求和 tool 结果作为事实写入日志，模型可见的历史从日志派生；模型请求能根据日志及其引用的不可变对象重建，用于恢复、回放和检查模型当时看到的输入。
+session 是一份仅追加的事件日志。模型请求和 tool 结果作为事实写入日志，模型可见的历史从日志派生；模型可见的历史能根据日志及其引用的不可变对象重建，用于恢复、回放和检查模型当时看到的输入。
 
 ## 其他 harness 的设计边界与取舍
 

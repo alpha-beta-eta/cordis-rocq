@@ -35,8 +35,8 @@ const consumer = {
 安装 consumer 时，如果还没有 provider：
 
 ```ts
-const app = install(consumer)
-const consumerCtx = app.fiber.children[0].ctx
+const app = install()
+const consumerCtx = app.plugin(consumer)
 consumerCtx.state // 'waiting'
 ```
 
@@ -186,8 +186,8 @@ test('依赖缺失时插件等待，provider 就绪后自动加载', async () =>
     },
   }
 
-  const app = install(consumer)
-  const consumerCtx = app.fiber.children[0].ctx
+  const app = install()
+  const consumerCtx = app.plugin(consumer)
   assert.equal(consumerCtx.state, 'waiting')
   assert.deepEqual(tools.names(), [])
 

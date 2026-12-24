@@ -10,6 +10,7 @@ const first = app.plugin(plugin)
 await app.settle()
 await first.dispose()
 const second = app.plugin(plugin)
+await app.settle()
 ```
 
 `first.id` 和 `second.id` 一定不同；`Context` 的 id 来自只增不减的计数器。内存地址、临时对象、计数器都会留下痕迹。可观察的一致性只需要接口行为相同：使用者通过环境提供的接口分辨不出系统是否装过这个插件。
@@ -30,7 +31,7 @@ const after = { tools: tools.names(), state: second.state }
 
 ## 稳定状态
 
-比较之前要等到系统不再变化。runtime 用 `await app.settle()` 等待所有异步加载和清理结束；`Runtime.track()` 与 `settle()` 的实现见第 6 章，这里把它当作等待稳定状态的入口。为了让比较有定义，系统必须到达一个稳定状态：没有 fiber 正在加载，也没有正在执行的清理。
+比较之前要等到系统不再变化。runtime 用 `await app.settle()` 等待已通过 `Runtime.track()` 跟踪的异步加载和清理；`track()` 与 `settle()` 的实现见第 6 章，这里把它当作等待稳定状态的入口。直接调用 `dispose()` 的异步清理不经过 `track()`，要由调用方自己 `await`。为了让比较有定义，系统必须到达一个稳定状态：没有 fiber 正在加载，也没有正在执行的清理。
 
 这种稳定状态称为 **quiet**。只有在 quiet 状态比较两个系统，结果才有意义。等待期间工具表可以短暂为空，已经发出的输出也不会因为后来的恢复而改变。
 

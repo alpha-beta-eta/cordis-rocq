@@ -8,7 +8,7 @@
 
 运行时先启动 session，再启动 provider A，然后启动 testRunner，由它向 registry A 注册 `run_tests`。通过 registry A 调用 `run_tests` 返回 `all tests passed` 后，卸载 provider A，旧的 `run_tests` 被注销；接着启动 provider B，testRunner 重新激活并向 registry B 注册 `run_tests`。会话保持 `active`，消息内容没有变化，通过 registry B 再次调用 `run_tests` 得到同样结果。
 
-日志里可以看到 `session:start` 只出现一次，`session:end` 只在最后整体退出时出现；`test-runner:register` 和 `test-runner:unregister` 各出现两次。
+日志里可以看到 `session:start` 只出现一次，`session:end` 只在最后整体退出时出现；`test-runner:register` 出现两次，`test-runner:unregister` 在 provider A 退出和最后整体退出时各出现一次。
 
 ## dsh 中的对应位置
 

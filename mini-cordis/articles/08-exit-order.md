@@ -33,7 +33,7 @@ mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从�
   }
 ```
 
-`deactivate()` 和 `dispose()` 都先调用 `#withdrawServices()`，等它返回的通知链完成，再运行自己的清理。退出从 P 开始：`db` 从环境里消失，依赖 `db` 的 C1、C2 收到通知并进入停用。C1 停用时先撤走 `api`，C3 收到通知并完成清理；随后 C1 完成清理，C2 完成清理，P 最后执行自己的 disposer。代码里带 `wasLoading`、`#run`、`#activation`、`#stale` 的分支用于异步加载过期的情况，第 10 章会解释；这里先看同步退出部分。两个退出入口共用下方这套结构：
+`deactivate()` 和 `dispose()` 都先调用 `#withdrawServices()`，等它返回的通知链完成，再运行自己的清理。退出从 P 开始：`db` 从环境里消失，依赖 `db` 的 C1、C2 收到通知并进入停用。C1 停用时先撤走 `api`，C3 收到通知并完成清理；随后 C1、C2 完成清理（二者先后不作规定），P 最后执行自己的 disposer。代码里带 `wasLoading`、`#run`、`#activation`、`#stale` 的分支用于异步加载过期的情况，第 10 章会解释；这里先看同步退出部分。两个退出入口共用下方这套结构：
 
 ``` {.ts #fiber/deactivate-dispose}
   deactivate(): void | Promise<void> {

@@ -158,4 +158,4 @@ test('撞名 tool 的插件整体回滚，先登记的插件不受影响', () =>
 ## 练习
 
 1. 给 `Setting` 增加一个 `replace` 操作，让它和 `register` 产生的撤销操作能够共存，同时保持卸载顺序无关。
-2. 写一个插件，绕过 `ToolRegistry.register()` 直接调用内部 `Map` 修改工具表。观察卸载后残留状态。
+2. 先给 `ToolRegistry` 增加一个返回内部 `#tools` 的调试方法，再写一个插件绕过 `register()` 直接对它 `set`/`delete`。观察卸载后残留状态，并说明为什么 `register()` 的 disposer 接管不了这种改动。

@@ -152,7 +152,7 @@ export function install(plugin: Plugin): Context {
 
 `effect()` 返回另一个函数。它和 `dispose()` 都通过 `#run()` 执行记录的 disposer。`#run()` 先检查 `done`，第一次调用时把它设成 `true`，然后才调用真正的 disposer。这样同一个 disposer 最多执行一次，不管外面手动调了几次、卸载又调了几次。
 
-`dispose()` 先设置 `#disposed`，再把 `#effects` 清空并逐条执行；清空可以避免清理过程中发生的登记被卷进来。它返回一个 Promise，所以 disposer 可以是异步函数。某条 disposer 抛错时，`dispose()` 记下第一个错误，继续执行剩余记录，最后再把该错误抛出。`install()` 创建 context、执行插件；插件直接返回 disposer 时，也把它当作一条 effect 登记。
+`dispose()` 先设置 `#disposed`，再用 `splice(0)` 取走全部记录并逐条执行；`#disposed` 守卫使清理过程中新登记的 effect 被拒绝，取走的快照不会被清理中的登记追加。它返回一个 Promise，所以 disposer 可以是异步函数。某条 disposer 抛错时，`dispose()` 记下第一个错误，继续执行剩余记录，最后再把该错误抛出。`install()` 创建 context、执行插件；插件直接返回 disposer 时，也把它当作一条 effect 登记。
 
 这个起步版本已经能加载插件、登记修改并卸载。它按登记顺序撤销，初始化失败时也还没有回滚；第 2、3 章会修正这两点。
 
