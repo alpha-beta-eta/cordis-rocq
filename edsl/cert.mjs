@@ -75,7 +75,8 @@ export function header(form) {
 
 // 体里的事件: 特性、资源、条件里的载荷值、对键的操作
 function scan(body) {
-  const f = { optional: 0, ext: 0, resource: 0, on: 0, each: 0, entry: 0, guard: 0, jsCond: 0, emit: 0, data: 0, write: 0, put: new Set(), read: new Set() }
+  const f = { optional: 0, ext: 0, resource: 0, on: 0, each: 0, entry: 0, guard: 0, jsCond: 0, emit: 0, data: 0, write: 0,
+    try: 0, loop: 0, par: 0, await: 0, put: new Set(), read: new Set() }
   const hasJs = (e) => Array.isArray(e) && (e[0] === 'js' || e.some(hasJs))
   const walkVal = (e) => {
     if (!Array.isArray(e)) return
@@ -87,7 +88,8 @@ function scan(body) {
     switch (p[0]) {
       case 'done': case 'fail': return
       case 'read': f.read.add(p[1].str); return walk(p[3])
-      case 'read?': case 'await': f.optional++; f.read.add(p[1].str); return walk(p[3])
+      case 'read?': f.optional++; f.read.add(p[1].str); return walk(p[3])
+      case 'await': f.optional++; f.await++; f.read.add(p[1].str); return walk(p[3])
       case 'ext': case 'observe': f.ext++; walkVal(p[1]); return walk(p[3])
       case 'entry': f.entry++; return walk(p[2])
       case 'data': f.data++; return walk(p[2])
@@ -99,11 +101,12 @@ function scan(body) {
       // (resource 载荷路径 (参数 ..) 变量 续延)
       case 'resource': f.resource++; walkVal(p[2]); return walk(p[4])
       // (loop 列表 上界 变量 体): 有界循环 (edsl/EDSL.md 24)
-      case 'loop': walkVal(p[1]); return walk(p[4])
+      case 'loop': f.loop++; walkVal(p[1]); return walk(p[4])
       case 'if': if (hasJs(p[1])) f.jsCond++; walk(p[2]); return walk(p[3])
-      case 'seq': case 'try': walk(p[1]); return walk(p[2])
+      case 'seq': walk(p[1]); return walk(p[2])
+      case 'try': f.try++; walk(p[1]); return walk(p[2])
       // (par 分支 ...): fiber 内的并发 (edsl/EDSL.md 25)
-      case 'par': p.slice(1).forEach((b) => walk(b)); return
+      case 'par': f.par++; p.slice(1).forEach((b) => walk(b)); return
       case 'on': f.on++; walk(p[p.length - 2]); return walk(p[p.length - 1])
       case 'each': f.each++; walk(p[p.length - 2]); return walk(p[p.length - 1])
       default: throw new Error(`unknown form ${p[0]}`)
@@ -197,6 +200,11 @@ const FEATURES = {
   emit: ['发出事件', 'EDSL.md 第 18 节: 运行时替环境给出一串 O-React (Events.v 的 emit_labels), 只投递给 Active, 离开 Active 即作废在途事件; 事件图无环查在 B; 引起的反应属于接收者, 发出者卸载不撤销它们'],
   data: ['持久数据', 'edsl/PERSIST.md、PROPERTIES.md 4.4.1: 数据是组件名的一部分, 读不对应 Prog 的构造子 (按数据选出的程序); 写是根的 UUpd 输入, 先校验 (R2), 改回原值不动 (update_revert), 不重启的写写不出来 (R3)'],
   guard: ['带谓词的贡献', 'Services/ContribGuard.v: 推导函数已证; 经过否定的环读作 unstratified (值)'],
+  // 控制 (edsl/EDSL.md 第 22、24、25、26 节): 都只在 rt.js 上; Cordis 上 (cordis.js) try 不接、par 依次走
+  try: ['局部 catch (try)', 'Ext/Catch.v: 安全与恢复已证; rt.js 与它逐步对拍; 合流与终止没有证明, 外部失败不接'],
+  loop: ['有界循环 (loop)', '上界是常量, 展开后是有限的核心程序, 不需要新规则; 分析按上界展开路径'],
+  par: ['fiber 内的并发 (par)', 'Ext/Par.v: 换成另一个交错 (ps_pick) 保持安全与恢复; 运行时走出的交错就是那个组件, 由 test/par.js 对拍支撑'],
+  await: ['加载中途等待 (await)', 'Ext/RewindOpt.v: 可选键上的就地续上 (ro_grow) 保持安全与恢复; 停在键缺席处是不走这一步; rt.js 的停止点满足前提由 test/await.js 支撑'],
 }
 
 // 程序一侧的扩展两两组合: 已证的组合 (EDSL.md 13.3; keys/theories/KeysOptional*.v、KeysAsync.v、KeysIntersect.v;
@@ -255,6 +263,7 @@ export function certify(astText, analysisText) {
       optional: sum('optional') > 0, private: priv, ext: sum('ext') > 0, resource: sum('resource') > 0,
       react: sum('on') + sum('each') > 0, guard: sum('guard') > 0, emit: sum('emit') > 0,
       data: sum('data') + sum('write') > 0 || members.some((n) => by.get(n).data),
+      try: sum('try') > 0, loop: sum('loop') > 0, par: sum('par') > 0, await: sum('await') > 0,
     }
     const atom = (v, why) => ({ v, why })
     const atoms = {

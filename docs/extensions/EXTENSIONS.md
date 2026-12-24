@@ -592,4 +592,11 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 - **运行时一侧由对拍支撑。** 交错的读法要运行时做到三点:分支失败时不再开始新指令,等在途的落地再失败;视图变了等落地再卸载;只在不提供的根上交错。`edsl/test/par.js` 把每次加载的日志与它走出的交错的顺序程序对拍:随机分支挑法与随机到来的回答,20 000 个程序全部一致。
 - **没做。** 终止与合流 (关于固定组件);分支之间传值;分支里的选择点与等待 (都是程序失败)。
 
-加载中途等待 (edsl/EDSL.md 第 26 节) 不另加规则:`await k` 是对可选键的 `read k`,运行时在键缺席时不走它;键出现后走 `Rewind.v` 的 `es_rewind`、`es_done`、`es_resume`。`Rewind.v` 与 `Optional.v` 的组合没有证过,由 `edsl/test/await.js` 的随机对比支撑 (先等后到与先到结局相同)。
+## 11. 可选依赖上的局部回卷 (`Ext/RewindOpt.v`,已形式化)
+
+加载中途等待 (edsl/EDSL.md 第 26 节):`await k` 是对可选键的 `read k`,运行时在键缺席时不走它。键出现 (或可选键消失) 时,fiber 不必整个重载,只撤碰过它的项。这是局部回卷 (第 7 节) 与可选依赖 (第 1 节) 的组合。
+
+- **编码。** 基础是 `Optional.v`:组件 `(c, S)`,`prog'` 把在场的 `S` 加进依赖、按 `S` 选程序体。扩展步是 `Optional.v` 的 `xstep` (`ro_x`),加上 `ro_grow`:不提供、没 spawn 过、没 dispose 的根,在转去卸载之后、没有失败时,可以停在撤到一半处,变成 `(c, present γ c)` 的 `Loading P acc w'`。其中 `w'` 是新依赖此刻 `resolve` 出的视图,`P` 由前提给出 (`Tr`/`Corr`,同 `es_done`)。它是 `es_done` 紧接 `es_resume`,中间换在场集;续上时新视图已经齐了,不需要去掉键的那个组件。
+- **安全与恢复。** `ro_wf_step`、`ro_wf_run` 不假设什么;`ro_sinvw_step`、`ro_no_trace` 的前提同 `StateInv.sinvw_step`;`rorun_x` 是保守性。`ro_grow_empty`:全部撤光时前提总成立,这一步就是 `Optional.v` 的重载。`ro_kept_pid`:留下的、碰新依赖的操作,都是在新视图给的 pid 下做的。
+- **证法。** `ro_grow` 是换记录、保留项:`Rewind.v` 的 `sw_wf`、`sw_item`、`sw_acc` 与 `Catch.v` 的 `corr_logged`、`tr_opat` 照用;新视图的义务来自 `resolve_spec`、`visible_spec`。`Optional.v` 的步是 `prog'` 的核心步,或者对非活动 fiber 重选在场集再 `L-Begin`:`WF` 用 `wf_recomp`,其余用这里的 `rc_sinvw`。
+- **没做。** 组合的合流、终止与活性 (各自单独成立);外部失败;提供者与 spawn 过的 fiber 仍整个重载。rt.js 的停止点 (第一个不再有项碰变了的键的地方) 满足前提这一点,由 `edsl/test/await.js` 的随机对比支撑 (先等后到与先到结局相同)。

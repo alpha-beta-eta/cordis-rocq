@@ -73,7 +73,7 @@ const I = {
   par: (branches) => ({ op: "par", branches }),
   // 加载中途等待(edsl/EDSL.md 第 26 节):读一个键,它不在视图里时不失败,fiber 停在这条指令上(仍是 Loading,但不算在加载:
   // 耐心调度照样开始别的 fiber)。键出现即视图变了:不提供的根 freer fiber 只撤掉碰过它的项、从撤到的地方续上
-  // (theories/Ext/Rewind.v 的 es_rewind、es_done、es_resume,不必声明 rewind),别的照常卸载、重新加载。
+  // (theories/Ext/RewindOpt.v 的 ro_grow:Rewind.v 的 es_done、es_resume 加上换在场集,不必声明 rewind),别的照常卸载、重新加载。
   // 演算里它就是对可选键的 read,只是运行时不在键缺席时走这一步(不走的步不改变什么)
   await: (key) => ({ op: "await", key }),
   // 载荷闭包:加载时不运行任何载荷代码(连 require 也不做),宿主第一次调用时才构造。
