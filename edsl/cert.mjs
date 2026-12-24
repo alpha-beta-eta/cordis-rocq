@@ -99,7 +99,7 @@ function scan(body) {
       // (resource 载荷路径 (参数 ..) 变量 续延)
       case 'resource': f.resource++; walkVal(p[2]); return walk(p[4])
       case 'if': if (hasJs(p[1])) f.jsCond++; walk(p[2]); return walk(p[3])
-      case 'seq': walk(p[1]); return walk(p[2])
+      case 'seq': case 'try': walk(p[1]); return walk(p[2])
       case 'on': f.on++; walk(p[p.length - 2]); return walk(p[p.length - 1])
       case 'each': f.each++; walk(p[p.length - 2]); return walk(p[p.length - 1])
       default: throw new Error(`unknown form ${p[0]}`)
@@ -123,7 +123,7 @@ function events(body) {
       case 'emit': top.emits.add(p[1].str); return walk(p[3], top)
       case 'resource': return walk(p[4], top)
       case 'if': walk(p[2], top); return walk(p[3], top)
-      case 'seq': walk(p[1], top); return walk(p[2], top)
+      case 'seq': case 'try': walk(p[1], top); return walk(p[2], top)
       case 'on': {
         const h = { event: p[1].str, emits: new Set(), spawns: new Set() }
         out.handlers.push(h)

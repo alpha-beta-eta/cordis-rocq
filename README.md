@@ -171,6 +171,7 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | `Ext/Hygiene.v`, `Ext/GHygiene.v` | hygiene for contributions and guarded contributions (CONTRIB.md E6d) |
 | `Ext/Reload.v`, `Ext/Persist.v` | P4: persistent data in the component name; a persistent table with atomic upgrade |
 | `Ext/Rewind.v`, `Ext/RewindTerm.v`, `Examples/RewindEx.v` | local rewind (docs/research/incremental.md topic B): safety, confluence, liveness, termination |
+| `Ext/Catch.v` | local catch (`try A else B`, edsl/EDSL.md 22): safety and recovery |
 | `Ext/ExtOrdering.v`, `Ext/Examples.v`, `Ext/ExtSummary.v` | who may move a value on extended runs; worked examples; the summary theorem for the three extensions |
 
 ## Metatheory map

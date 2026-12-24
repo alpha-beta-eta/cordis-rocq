@@ -820,7 +820,7 @@
 (define-syntax (stmts1 stx)
   (syntax-parse stx
     #:datum-literals (<- read read? ext observe entry data update-data put provide spawn mount on emit resource when if fail platform-case
-                      for-literal case-literal)
+                      for-literal case-literal try else)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (edsl/EDSL.md 10.50): 展开成语句, 接在 rest 前面
     [(_ (for-literal ([m:id src]) s ...) rest ...)
@@ -955,6 +955,10 @@
     [(_ (when c s ...) rest ...+) #'(seq/r (stmts (when c s ...)) (stmts rest ...))]
     [(_ (if c (s ...) (t ...))) #'(if/r (expr c) (stmts s ...) (stmts t ...))]
     [(_ (if c (s ...) (t ...)) rest ...+) #'(seq/r (stmts (if c (s ...) (t ...))) (stmts rest ...))]
+    ;; 局部 catch (edsl/EDSL.md 22): 主体中途失败时撤到 try 之前, 改走 else 的语句
+    [(_ (try (s ...) (else h ...))) #'(try/r (stmts s ...) (stmts h ...))]
+    ;; 原样交回 try 语句 (而不是重新拼一个), 它的源码位置才留得住 (生成的 I.try 行要指回它)
+    [(_ (~and t (try (s ...) (else h ...))) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
     ;; 模板调用 (edsl/EDSL.md 10.50)
     [(_ (~and call (t:id a ...)) rest ...)
      #:when (template-ref #'t)

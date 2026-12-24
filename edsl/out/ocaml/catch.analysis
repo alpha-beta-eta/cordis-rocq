@@ -1,0 +1,8 @@
+tools-host: paths=1 maxlen=1 read=() read?=() put=() provide=(tools) spawn=() OK
+config: paths=1 maxlen=1 read=() read?=() put=() provide=(config) spawn=() OK
+namer: paths=3 maxlen=5 read=(config) read?=() put=(tools) provide=() spawn=() OK
+nested: paths=3 maxlen=4 read=() read?=() put=(tools) provide=() spawn=() OK
+rank config = 0
+rank namer = 1
+rank nested = 1
+rank tools-host = 0

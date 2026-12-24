@@ -142,6 +142,10 @@ module type S = sig
   val dom_watch : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
+  (* 局部 catch (edsl/EDSL.md 22, 同 Racket 版的 (try (s ...) (else h ...))): try_ body handler. body 中途失败 (fail 或操作失败) 时
+     撤到 try 之前, 改走 handler; 两条都走完接着往下. 用了它的插件生成 freer 形式. 只在不提供、不导出的插件的启动程序里
+     (分析器查); 外部失败 (ext 被拒等) 不接 *)
+  val try_ : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
 
   val str : string -> value
   val int : int -> value

@@ -3917,3 +3917,63 @@ configEditor 写的就是宿主启动时读的那个补丁层。
 - **读入栈。** 生成器写的插件,读不入撤销栈(第 2 节)。freer 插件的读入栈,逆是恒等,和演算一样(演算的读也是 `POp`)。否则,按换掉的键上读到的值做的 put 不在那个键上,`Kept` 会把它留下,留下的就是按旧值做的效应。读入栈之后,这样的 put 压在读的上面,要撤到读之前才算 `Kept`。比较用插件写的名字(`name`),所以键卫生模式下也能回卷。
 - **Cordis 上照常从头跑。** `runtime/cordis.js` 遇到节点就用 `fromFreer` 逐条交出指令,和生成器一样跑;Cordis 不能从中间续上。
 - **恢复点由 rt.js 计算,演算只给前提。** `es_done` 的程序 P 由前提 `Tr`/`Corr` 刻画,规则本身不计算它。对拍用 `ExtractRewind.v` 的 `rwalk` 沿留下的项走程序体,读出前提要求的程序,再要求 rt.js 续上之后每一步的指令都与它相同。`rwalk` 满足前提这一点没有证明。
+
+## 22. 局部 catch(2026-12-24)
+
+有了 freer 形式(第 21 节),程序可以标一个选择点:`try A else B`。A 中途失败时,fiber 不整个卸载,而是撤到选择点,保留之前的项,改走 B。演算一侧是 `theories/Ext/Catch.v`,rt.js 与它逐步对拍(difftest/README.md"局部 catch 的对拍")。
+
+### 22.1 写法
+
+```racket
+(try ((put tools (record [name (field cfg prefix)] …))
+      (when (not (field cfg enabled)) (fail "disabled")))
+     (else (put tools (record [name "plain"] …))))
+```
+
+OCaml 写 `try_ 主体 handler`。两条路走完都接着往下。生成的 JS 是 freer 形式,用两条控制指令:
+
+```js
+return { op: I.try((() => { /* handler 的节点 */ })()), next: () => {
+  /* 主体; 走完是 */ return { op: I.endTry(), next: () => { /* 余下 */ } };
+} };
+```
+
+`I.try(handler)` 开一个选择点,`handler` 是节点,而不是函数。`I.endTry()` 关掉最近开的那个。两条都不是演算的步:`freerGen` 在交出下一条指令之前就处理掉它们,不进撤销栈,也不出现在 rt.js 的日志里。
+
+用了 `try` 的插件自动生成 freer 形式,不必另外声明。前端先按生成器形式试渲染一遍,见到 `try` 就改用 freer 形式重来。生成的插件有 `freer: true`,但没有 `rewind: true`。
+
+### 22.2 规则
+
+`_ctl` 在 `I.try` 处记下一帧 `{depth: 撤销栈的长度, handler}`,在 `I.endTry` 处弹掉。每压一项进撤销栈,这一项也记下当时开着的帧(`frames`),这样局部回卷续上时(第 21 节)也能恢复它们。
+
+加载中失败时,如果还有开着的帧,且 fiber 满足下面的条件,就记下最内层的那一帧(`f.catching`):
+
+- 是根 fiber;
+- 不提供;
+- 没 dispose;
+- 撤销栈里没有 spawn 项;
+- 失败是程序失败(`fail`、抛错)或操作失败(被拒、解析不了)。
+
+| rt.js 的一步 | Catch.v | 做什么 |
+|---|---|---|
+| `undo` | 核心的 `LUndo` | 照常一项项撤 |
+| `catch` | `cs_catch` | 撤到这一帧记下的栈深时,回到 Loading:错误清掉,程序换成 handler,外层的帧照旧开着 |
+| `begin` | `cs_home`,然后 `LBegin` | 重新加载从主体开始:上回走过的 handler 不算数 |
+
+撤到栈深之前被 dispose 的,不再接,一直卸载到底。handler 里再失败,由外层的帧接住(嵌套);没有外层的帧就整个卸载。
+
+演算允许的比 rt.js 做的多。`cs_catch` 不规定在哪个栈深接,只要求留下的项恰好是 handler 那一路的一段前缀(`Tr`/`Corr`);它也不管 `endTry`。rt.js 取一个确定的选择:最内层的开着的帧,撤到它的栈深就接。这样留下的正是选择点之前的项。主体做过的项都撤掉了,哪里也不再持有,所以不留痕迹(`catch_no_trace`)。
+
+### 22.3 前端
+
+- **AST。** 多一种形式 `(try 主体 handler)`。`reach.mjs`、`cert.mjs`、`upgrade.mjs` 把它当作 `seq` 那样往两边走。
+- **分析。** 路径开头记一个 `(try)`,主体与 handler 的路径都列出。主体失败的路径也检查声明。
+- **拒绝。** 分析器拒绝两种写法:`try in a plugin that provides`(提供或导出了名字),`try in reaction`(写在反应里)。rt.js 在这两处都不接,try 写了也不起作用。反例是 `racket/bad/try-provide.rkt`、`racket/bad/try-react.rkt` 与 OCaml 版的 `Negative.Try_provide`、`Try_react`。spawn 过的插件也不接,这一点没有做成静态检查。
+- **示例。** `racket/catch.rkt` 与 `ocaml/catch_plugins.ml`,两版逐字相同。`test/catch.js` 在 rt.js 上跑它们,另有手写节点的检查:撤到选择点、嵌套、关掉之后的失败、重新加载回到主体、提供者与 dispose 了的不接。
+
+### 22.4 前提与局限
+
+- **外部失败不接。** `ext` 被拒、子进程崩溃之类取决于世界与调度。接住它们,加载的结局就随世界与调度变了。程序失败与操作失败在同一个视图下是确定的。
+- **合流与终止没有证明。** catch 让加载的结局取决于它的失败。程序失败在固定视图下是确定的,所以合流应当保持,但没有证明。终止要求 handler 不绕回主体:前端写出的选择点只会从主体换到 handler,对拍的实例(`(i, sw)` 里 sw 只增不减)也是这样,但没有给出度量。
+- **在 Cordis 上不接。** `fromFreer` 跳过两条控制指令,直接走主体:主体里的失败照常让加载失败。
+- **恢复点由 rt.js 计算,演算只给前提。** 同 21.4 末条:对拍用 `ExtractCatch.v` 的 `cwalk` 沿留下的项走 handler 那一路的程序,读出前提要求的程序,再要求 rt.js 之后每一步的指令都与它相同。`cwalk` 满足前提这一点没有证明。

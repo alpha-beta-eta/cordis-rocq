@@ -61,6 +61,11 @@ const I = {
   // 重新问,回答变了的才重载(errors/theories/Reconfigure.v)。世界不会通知的(没有 watch)就与 ext 相同
   observe: (req) => ({ op: "ext", req, watch: true }),
   fail: (why) => ({ op: "fail", why }),
+  // 局部 catch(edsl/EDSL.md 第 22 节,theories/Ext/Catch.v):只在 freer 程序里。{ op: I.try(handler), next: () => 主体 } 开一个
+  // 选择点,主体走完交出 I.endTry() 关掉它。主体中途失败(程序失败或操作失败)时,撤到选择点,从 handler 继续(handler 也是节点)。
+  // 两条都不是演算的步:由 freerGen 在交出下一条指令之前处理掉
+  try: (handler) => ({ op: "try", handler }),
+  endTry: () => ({ op: "endTry" }),
   // 载荷闭包:加载时不运行任何载荷代码(连 require 也不做),宿主第一次调用时才构造。
   // 所以加载过程中载荷的效应为零,外部世界影响不了控制流;对它做条件判断只能得到常量
   // (函数恒为真,=== 恒为假)。
@@ -1060,21 +1065,28 @@ const sameView =(a, b) => {
 // freer 形式的程序(edsl/EDSL.md 第 21 节):节点是 { op: 指令, next: (输出) => 节点 } 或 { done: true }。
 // 与生成器不同,节点是值:同一个节点可以再走一次,所以回卷之后能从撤销栈里记下的节点继续(theories/Ext/Rewind.v 的 es_done)。
 // freerGen 把它包成 _run 用的生成器接口;at 是交出了指令、还在等输出的那个节点(started 时)。
-function freerGen(node, started = false) {
+// ctl(指令) 处理选择点的两条控制指令(I.try、I.endTry),它们不交给 _run
+function freerGen(node, started = false, ctl = null) {
   let cur = node;
   return {
     next(v) {
       if (started) cur = cur.next(v);
       started = true;
+      while (!cur.done && (cur.op.op === "try" || cur.op.op === "endTry")) {
+        if (ctl) ctl(cur.op);
+        cur = cur.next(undefined);
+      }
       return cur.done ? { done: true } : { done: false, value: cur.op };
     },
     at() { return cur; },
     return() {},
   };
 }
-const startBody = (plugin) => (plugin.freer ? freerGen(plugin.body()) : plugin.body());
-// 在只认生成器的地方(edsl/runtime/cordis.js)跑 freer 程序:按节点逐条交出指令。不能续上,只能从头跑
-function* fromFreer(node) { while (!node.done) node = node.next(yield node.op); }
+// 在只认生成器的地方(edsl/runtime/cordis.js)跑 freer 程序:按节点逐条交出指令。不能续上,只能从头跑;
+// 选择点不起作用(直接走主体),主体里的失败照常让加载失败
+function* fromFreer(node) {
+  while (!node.done) node = (node.op.op === "try" || node.op.op === "endTry") ? node.next(undefined) : node.next(yield node.op);
+}
 const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k)) r[k] = w[k]; return r; };
 // Rewind.v 的 Kept:撤销栈里只剩不碰 ks 的 put 与读(freer 插件的读入栈,见 _run)。比较的是插件写的名字
 const keptBy = (ks, acc) => acc.every((u) => (u.kind === "put" || u.kind === "read") && !ks.includes(u.name));
@@ -1497,7 +1509,7 @@ class Manager {
         if (!f.disposed && f.error === null && t !== null) {
           if (!begin) return null;
           f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; f.spawns = 0; f.lseq = new Map();
-          f.gen = startBody(f.plugin);
+          f.gen = this._startBody(f);
           return "begin";
         }
         return null;
@@ -1549,6 +1561,15 @@ class Manager {
         }
         return this._each(f);
       case "unloading": {
+        if (f.catching && f.disposed) f.catching = null;
+        if (f.catching && f.acc.length === f.catching.depth) {
+          const { handler, outer } = f.catching;
+          f.catching = null; f.error = null; f.failKind = null;
+          f.phase = "loading"; f.last = undefined;
+          f.frames = outer;
+          f.gen = freerGen(handler, false, this._ctl(f));
+          return "catch";
+        }
         if (f.rew && !f.disposed && keptBy(f.rew.ks, f.acc)) {
           const { ks } = f.rew;
           f.rew = null;
@@ -1563,7 +1584,7 @@ class Manager {
           }
         }
         const r = this._undo(f);
-        if (r === "unloaded") { f.rew = null; f.give = null; }
+        if (r === "unloaded") { f.rew = null; f.give = null; f.catching = null; }
         return r;
       }
     }
@@ -1589,8 +1610,25 @@ class Manager {
     f.phase = "loading";
     f.view = dropView(f.view, drop);
     f.last = f.acc.length > 0 ? f.acc[0].out : undefined;
-    f.gen = f.acc.length > 0 ? freerGen(f.acc[0].at, true) : startBody(f.plugin);
+    f.frames = f.acc.length > 0 ? [...(f.acc[0].frames ?? [])] : [];
+    f.gen = f.acc.length > 0 ? freerGen(f.acc[0].at, true, this._ctl(f)) : this._startBody(f);
     return msg;
+  }
+  // ---- 局部 catch(theories/Ext/Catch.v,edsl/EDSL.md 第 22 节)
+  _startBody(f) {
+    f.frames = [];
+    return f.plugin.freer ? freerGen(f.plugin.body(), false, this._ctl(f)) : f.plugin.body();
+  }
+  _ctl(f) {
+    return (ins) => {
+      if (ins.op === "try") f.frames.push({ depth: f.acc.length, handler: ins.handler });
+      else f.frames.pop();
+    };
+  }
+  // Catch.v 的 cs_catch 的前提:根 fiber,不提供,没 spawn 过,没 dispose;失败是程序失败或操作失败(外部失败不接)
+  _catchable(f) {
+    return f.parent === null && f.plugin.provide.length === 0 && !f.disposed &&
+      (f.failKind === "program" || f.failKind === "operation") && !f.acc.some((u) => u.kind === "spawn");
   }
   _waitStep(f) {
     const { ks } = f.wait;
@@ -1734,8 +1772,14 @@ class Manager {
   _run(f) {
     const n = f.acc.length;
     const msg = this._run1(f);
-    // freer:每项记下交出它的节点与这条指令的输出,回卷之后从这里续上(_resumeFrom)
-    if (f.plugin.freer && f.gen && f.acc.length > n) { f.acc[0].at = f.gen.at(); f.acc[0].out = f.last; }
+    // freer:每项记下交出它的节点、这条指令的输出和那时开着的选择点,回卷之后从这里续上(_resumeFrom)
+    if (f.plugin.freer && f.gen && f.acc.length > n) { f.acc[0].at = f.gen.at(); f.acc[0].out = f.last; f.acc[0].frames = [...f.frames]; }
+    // 加载中失败,且有开着的选择点:记下最内层的那个,卸载撤到它的栈深时转去 handler(unloading 的 catch)
+    if (f.plugin.freer && f.phase === "unloading" && f.error !== null && f.frames?.length > 0 && this._catchable(f)) {
+      const top = f.frames[f.frames.length - 1];
+      f.catching = { depth: top.depth, handler: top.handler, outer: f.frames.slice(0, -1) };
+    }
+    if (f.phase !== "loading") f.frames = [];
     return msg;
   }
   _run1(f) {
