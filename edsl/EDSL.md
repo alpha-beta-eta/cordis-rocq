@@ -4148,13 +4148,38 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 
 ### 26.2 演算
 
-`await k` 就是对可选键的 `read k`,只是运行时在键缺席时不走这一步。缺席时走这一步会失败,不走则什么也不改变;调度本来就可以不走任何一步。所以停着的运行仍是演算的运行。键出现后,走的是 `Rewind.v` 的三步:
+`await k` 就是对可选键的 `read k`,只是运行时在键缺席时不走这一步。缺席时走这一步会失败,不走则什么也不改变;调度本来就可以不走任何一步。所以停着的运行仍是演算的运行。
 
-- `es_rewind`:撤掉碰过 `k` 的项;
-- `es_done`:停在去掉 `k` 的视图上;
-- `es_resume`:换回完整的视图,接着走。
+键出现后的就地续上是 `theories/Ext/RewindOpt.v`(2026-12-24 补证),它把 `Rewind.v` 与 `Ext/Optional.v` 合在一起。`Optional.v` 里,fiber 的组件是一对 `(c, S)`:基础组件,加上开始加载时在场的可选键。在场集一变就重载。`RewindOpt.v` 在 `Optional.v` 的扩展步之外加一条 `ro_grow`,前提如下:
 
-要说明的是:`Rewind.v` 的视图只有核心的依赖键,可选键是 `Ext/Optional.v` 的扩展,这两个扩展的组合没有证明。由测试支撑:`test/await.js` 跑随机程序(带 put、read、`readOpt k`、多个 `await k`,三成是生成器形式),比较先装等待者、后装提供者,与先装提供者的一次加载,结局相同。3000 个里就地续上 2145 个,重新加载 855 个。另查了:
+- fiber 在转去卸载之后、没有失败;
+- 是不提供、没 spawn 过、没 dispose 的根。
+
+这时它可以停在撤到一半的地方,变成 `(c, present γ c)` 的 Loading:
+
+- 留下的项不动;
+- 视图是新的依赖此刻解析出的(`resolve`);
+- 续上的程序由前提给出,同 `es_done`、`cs_catch`:新组件按新视图的一段轨迹(`Tr`),恰好产生了留下的项(`Corr`)。
+
+它相当于 `Rewind.v` 的 `es_done` 紧接 `es_resume`,中间按 `Optional.v` 的 `X-Begin` 换在场集。新视图在续上时已经齐了,所以不需要去掉键的那个组件。
+
+| rt.js 的一步 | RewindOpt.v |
+|---|---|
+| `rewind k divert` | `ro_x`:`Optional.v` 的转去卸载(在场集变了) |
+| `undo` | `ro_x`:核心的 `LUndo` |
+| `done` 之后 `resume` | `ro_grow` |
+
+证明的定理:
+
+- `ro_wf_run`:安全,什么也不假设;
+- `ro_no_trace`:恢复,撤掉的项不留痕迹,前提同 `StateInv.sinvw_step`;
+- `rorun_x`:`Optional.v` 的运行都是扩展的运行;
+- `ro_grow_empty`:全部撤光时前提总能满足,这一步就是 `Optional.v` 的重载;
+- `ro_kept_pid`:留下的、碰新依赖的项,都是在新视图给的那个 pid 下做的。所以碰了换过提供者的键的项,以及碰了消失的可选键的项,都留不下。
+
+`Print Assumptions` 是 closed。
+
+演算不规定撤到哪里。rt.js 的停止点满足前提这一点没有证明,由测试支撑:`test/await.js` 跑随机程序(带 put、read、`readOpt k`、多个 `await k`,三成是生成器形式),比较先装等待者、后装提供者,与先装提供者的一次加载,结局相同。3000 个里就地续上 2145 个,重新加载 855 个。另查了:
 
 - token 不变、不撤;
 - 撤到那一读之前;

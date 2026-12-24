@@ -160,6 +160,7 @@ theories/Ext/GHygiene.v
 theories/Ext/Rewind.v
 theories/Ext/Catch.v
 theories/Ext/Par.v
+theories/Ext/RewindOpt.v
 theories/Ext/RewindTerm.v
 theories/Examples/RewindEx.v
 theories/Unified.v
