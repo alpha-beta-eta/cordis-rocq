@@ -36,7 +36,7 @@ function shape(body) {
       case 'spawn': case 'mount': out.spawns.push(p[1].str); return walk(p[2])
       case 'resource': return walk(p[4])
       case 'if': walk(p[2]); return walk(p[3])
-      case 'seq': walk(p[1]); return walk(p[2])
+      case 'seq': case 'try': walk(p[1]); return walk(p[2])
       case 'on': case 'each': out.reacts++; return walk(p[p.length - 1])
       default: throw new Error(`unknown form ${p[0]}`)
     }

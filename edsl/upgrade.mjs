@@ -87,7 +87,7 @@ function related(a, b, env, ctx, prov) {
       if (h === 'spawn' || h === 'mount') return same(x[1], y[1], e, null) && step(x[2], y[2], e, pv)
       if (h === 'update-data') return same(x[1], y[1], e, null) && step(x[2], y[2], e, pv)
       if (h === 'if') return same(x[1], y[1], e, null) && step(x[2], y[2], e, pv) && step(x[3], y[3], e, pv)
-      if (h === 'seq') return step(x[1], y[1], e, pv) && step(x[2], y[2], e, pv)
+      if (h === 'seq' || h === 'try') return step(x[1], y[1], e, pv) && step(x[2], y[2], e, pv)
       if (h === 'on' || h === 'each') {
         // 反应在 Active 之后运行, 自己的键都已提供
         const bi = BINDER[h]

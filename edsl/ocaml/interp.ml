@@ -105,6 +105,7 @@ module Ast = struct
   let worker ?opts p = resource_ (A "worker") (p :: Option.to_list opts)
   let if_ c a b g = let c = c g in let a = a g in let b = b g in L [ A "if"; c; a; b ]
   let seq a b g = let a = a g in let b = b g in L [ A "seq"; a; b ]
+  let try_ a b g = let a = a g in let b = b g in L [ A "try"; a; b ]
   let str s _ = L [ A "lit"; S s ]
   let int n _ = L [ A "lit"; I n ]
   let bool b _ = L [ A "lit"; B b ]
@@ -168,6 +169,8 @@ let js_array ss = "[" ^ String.concat ", " (List.map json_str ss) ^ "]"
 (* 声明 rewind 的插件 (edsl/EDSL.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
    done 是 return { done: true };. 其余插件照旧生成生成器. 两种形式由 instr 统一产生 *)
 let freer = ref false
+(* 生成器形式的试渲染里见到 try_: 插件改用 freer 形式重新生成 (render_plugin) *)
+let saw_try = ref false
 let done_stmt () = if !freer then "return { done: true };" else "return;"
 (* 一条指令: x 是绑定输出的变量 (没有就不绑定), rest 是按缩进生成的余下程序 *)
 let instr ind ?x op rest =
@@ -264,6 +267,14 @@ module Js = struct
       let a = a g (ind + 1) (Printf.sprintf "break %s;" l) in
       let b = b g ind d in
       [ ln ind (l ^ ": {") ] @ a @ [ ln ind "}" ] @ b
+  (* 选择点 (rt.js 的 I.try、I.endTry): handler 是一个节点 (立即调用的函数交回它), 主体走完先交出 I.endTry() 再接 d.
+     handler 先生成 (输出里在前) *)
+  let try_ a b g ind d =
+    if not !freer then (saw_try := true; [])
+    else
+      let hs = b g (ind + 1) d in
+      let bs = a g (ind + 1) (Printf.sprintf "return { op: I.endTry(), next: () => { %s } };" d) in
+      (ln ind "return { op: I.try((() => {" :: hs) @ (ln ind "})()), next: () => {" :: bs) @ [ ln ind "} };" ]
   let str s _ = json_str s
   let int n _ = string_of_int n
   let bool b _ = if b then "true" else "false"
@@ -326,10 +337,17 @@ module Js = struct
       ln 1 (Printf.sprintf "exports: {%s},"
               (String.concat ", " (List.map (fun (s, n) -> Printf.sprintf "%s: %d" (json_str s) n) p.d.exports))) ]
     @ (match p.d.data with Some dd -> [ ln 1 (data_js dd) ] | None -> [])
-    @ (if p.d.rewind then [ ln 1 "freer: true,"; ln 1 "rewind: true,"; ln 1 "body: () => {" ] else [ ln 1 "body: function* () {" ])
-    @ (freer := p.d.rewind;
-       let b = p.body (new_gen ()) 2 (done_stmt ()) in
-       freer := false; b)
+    @ (* 生成器形式先试一遍: 用了 try_ 的插件 (saw_try) 也生成 freer 形式 *)
+    (saw_try := false;
+     freer := p.d.rewind;
+     let b = p.body (new_gen ()) 2 (done_stmt ()) in
+     let b = if !saw_try && not p.d.rewind then (freer := true; p.body (new_gen ()) 2 (done_stmt ())) else b in
+     let fr = !freer in
+     freer := false;
+     (if p.d.rewind then [ ln 1 "freer: true,"; ln 1 "rewind: true,"; ln 1 "body: () => {" ]
+      else if fr then [ ln 1 "freer: true,"; ln 1 "body: () => {" ]
+      else [ ln 1 "body: function* () {" ])
+     @ b)
     @ [ ln 1 "},"; "};"; "" ]
 
   let render_module ps =
@@ -356,7 +374,7 @@ type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string 
 type ev =
   | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
   | Spawn of string | Mount of string | On of string * path list * string list | Resource of string | Entry | Emit of string
-  | Data | UpdateData of string list
+  | Data | UpdateData of string list | Try
 and path = ev list * bool
 
 module Ana = struct
@@ -394,6 +412,8 @@ module Ana = struct
   let watch ?opts:_ _ _ kont = prefix (Resource "watch") (kont Aother)
   let worker ?opts:_ _ kont = prefix (Resource "worker") (kont Aother)
   let if_ c a b = match c with Apresent k -> prefix (Present k) a @ b | _ -> a @ b
+  (* try: 主体与 handler 的路径都列出 (主体失败的路径也查声明), 开头记一个 Try *)
+  let try_ a b = prefix Try (a @ b)
   let seq a b =
     List.concat_map (fun (ea, da) -> if da then List.map (fun (eb, db) -> (ea @ eb, db)) b
                                      else [ (ea, da) ]) a
@@ -469,6 +489,10 @@ module Ana = struct
               if reacting then err ("provide in reaction " ^ k);
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
           | Spawn n | Mount n -> see "spawn" n
+          (* 局部 catch (edsl/EDSL.md 22): rt.js 只在不提供的根 fiber 上接住失败 *)
+          | Try ->
+              if reacting then err "try in reaction";
+              if p.d.provide <> [] then err "try in a plugin that provides"
           | Ext -> ()
           | Resource _ | Entry | Emit _ -> ()
           (* 持久数据 (edsl/PERSIST.md, 同 Racket 版) *)

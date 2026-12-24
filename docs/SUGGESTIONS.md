@@ -279,3 +279,7 @@
 
 fork 的 TS 一侧没有改，仍是重跑加认回。
 
+（2026-12-24）freer 编码顺带给了更强的控制流。rt.js 上做了局部 catch：程序标选择点 `try A else B`，A 中途失败时撤到选择点，保留之前的项，改走 B（edsl/EDSL.md 第 22 节）。演算一侧是 `Ext/Catch.v`，证了安全与恢复（`catch_no_trace`）。与 `CStep` 逐步对拍，长度 4 的脚本、4 个调度，383 844 次运行全部一致，其中 catch 615 336 次。两版前端都有 `try` 语句。
+
+做的时候发现一点：catch 换上的 handler 不能一直留着。演算的第一版让 fiber 的组件永久换成 `alt c j`，于是重新加载时直接走 handler；rt.js 重新加载从主体开始。补了一条 `cs_home`（非活动的根回到 `home c`），对拍才对得上。
+

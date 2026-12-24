@@ -44,6 +44,12 @@
              p k k k)]
     [(regexp #rx"^a path to done provides (.+) twice$" (list _ k))
      (format "插件 ~a 有一种走法提供了两次 ~a: 第二次会因为 ~a 已被占用而失败, 整个插件随之卸下." p k k)]
+    [(regexp #rx"^try in reaction$")
+     (format "插件 ~a 在反应里写了 try: 反应跑在子 fiber 上, 失败了不会被接住, 只会整个卸下. 把 try 写在启动程序里." p)]
+    [(regexp #rx"^try in a plugin that provides$")
+     (format (string-append "插件 ~a 提供或导出了名字, 又写了 try: 提供者的失败不会被接住 (别的插件可能已经看见了它提供的键), "
+                            "try 不起作用. 把要接住失败的部分拆成一个不提供的插件.")
+             p)]
     [_ (format "插件 ~a: ~a" p e)]))
 
 ;; 一行分析报告 -> (list 种类 插件名 消息) 的列表; 种类是 'error 或 'note, 插件名用来找位置

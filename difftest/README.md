@@ -52,6 +52,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `ExtractCompose.v`、`compose/` | 不经 rt.js：每种小语言（核心、键、可选依赖、交集生命期）的程序与它所在的组合（`kstep`、`kostep`、`kistep`）锁步走遍有界的全部交错，见下文"小语言在组合里" |
 | `ExtractLayer.v`、`layers/` | rt.js 的分层所有者 (`edsl/runtime/layers.js`) 在随机调度下的每一步，对 `Layer.v` 的 `eff_val`、`lparties`、`eff_wrap`，见下文"分层的对拍" |
 | `ExtractRewind.v`、`rewind/` | rt.js 的局部回卷（freer 形式的程序）对 `Ext/Rewind.v` 的 `EStep`，见下文"局部回卷的对拍" |
+| `ExtractCatch.v`、`catch/` | rt.js 的局部 catch（freer 程序的选择点）对 `Ext/Catch.v` 的 `CStep`，见下文"局部 catch 的对拍" |
 
 ## 怎样对应
 
@@ -706,6 +707,59 @@ RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 - 操作只有 put 与读，输出都是 `tt`。读到的值演算不建模，续上时 rt.js 交回记下的值，这一点不在对拍之内。
 - 不含失败（核心规则，不是 `ViewFail`）。
 - `rwalk` 满足 `Tr`/`Corr` 没有证明。所以对拍查的是"rt.js 续上的程序就是沿留下的项读出的那个"，不是"它满足 `es_done` 的前提"。
+
+## 局部 catch 的对拍（2026-12-24）
+
+rt.js 的局部 catch（[EDSL.md](../edsl/EDSL.md) 第 22 节）对 `theories/Ext/Catch.v` 的扩展步 `CStep`。
+
+```sh
+sh catch/run.sh 3              # 长度不超过 3 的脚本, 4 个调度
+sh catch/run.sh 4              # 长度 4, 约 38 万次运行
+RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
+```
+
+改了演算之后在仓库根目录重新抽取：`coqc -Q theories Cordis difftest/ExtractCatch.v`。
+
+**服务。** 与局部回卷的对拍相同：`Services/Listeners.v` 的贡献，加上逆为恒等的读。
+
+**可执行的 `CStep`。**
+- **程序。** 测试程序写成 `TProg`：核心的指令，加上选择点 `TTry j 主体 handler 余下`。组件取成 `(i, sw)`，即基本组件 i，选择点集合 sw 里的都换成 handler。它的程序体由 `tres` 把每个选择点解成主体或 handler，再接上余下。`alt (i, sw) j = (i, j :: sw)`，`home (i, sw) = (i, [])`，`Hdeps`、`Hprovs`、`Hhprovs` 按定义成立。
+- **恢复点。** `cs_catch` 的程序 P 由前提 `∃ evs, Tr … ∧ Corr …` 给出。`cwalk` 沿留下的项（从旧到新）走 `alt c j` 的程序体，逐项检查前提的要求，与 `ExtractRewind.v` 的 `rwalk` 相同。
+- **标签。** 核心标签、`CCatch n j`、`CHome n`。
+
+**对应。** rt.js 多一种事件 `catch i j`，j 是 handler 节点上记的选择点编号（测试程序自己记的，rt.js 不知道它）。rt.js 的 `begin` 之前，fiber 的组件若有换过的选择点，先走 `CHome`。rt.js 的 `clear`（失败的 fiber 视图变了，清掉错误）对应 `OReset`。
+
+**比较的内容。**
+- 每一步之后比较 fiber 的状态与绑定，同 rt.js 对拍。
+- put、读、provide、`fail`、加载完都要是演算程序的下一条指令。所以 catch 之后，rt.js 走 handler 的指令要与 `cwalk` 读出的程序逐条相同。
+- rt.js 落定时，演算里不能还有生命周期标签能走。
+
+**用例。** 组件库在 `catch/run.mjs`：
+- 两个提供者 c0、c1；
+- c2：put、选择点（主体 put 后失败，handler put）、put；
+- c3：嵌套，内层 handler 也失败，由外层接住；
+- c4：失败在选择点关掉之后，整个卸载；
+- c5：主体与 handler 里都有读；
+- c6：没有依赖，在栈深 0 处接住，handler 是空的；
+- c7：两个先后的选择点；
+- c8：提供键 2 又写了选择点，失败时不接；
+- c9：依赖 c8 的键 2。
+
+动作与脚本的枚举同局部回卷的对拍。
+
+**结果。** 全部一致：
+- 长度 3、4 个调度，22 500 次运行，其中 catch 25 648 次，失败 32 180 次；
+- 长度 4、4 个调度，383 844 次运行，其中 catch 615 336 次，失败 770 004 次。
+
+**自检。** 长度 3、两个调度（11 250 次运行），三个故意改坏的版本都被查出：
+- `no-undo`：一失败就转去 handler，不撤主体做过的项。4 596 次分歧，都是 `cs_catch` 不可用：留下的项里有主体的 put，`cwalk` 在 handler 那一路上走不过去。
+- `wrong-depth`：记的栈深多一项，主体的第一项留下了。4 596 次，同上。
+- `catch-provider`：提供者也接。1 490 次，`cs_catch` 不可用（前提要求不提供）。
+
+**局限。**
+- 失败只有程序失败（`fail`）。演算的操作服务不会拒绝，外部失败不在 `Catch.v` 之内。
+- 演算允许的接法比 rt.js 多（22.2）。比如 `endTry` 不弹帧，在演算里也是允许的 catch，所以对拍查不出这类改动：它查的是 rt.js 的每次 catch 都安全，不查 rt.js 接在了约定的地方。后者由 `edsl/test/catch.js` 看结局。
+- `cwalk` 满足 `Tr`/`Corr` 没有证明。
 
 ## 下一步
 

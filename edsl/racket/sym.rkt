@@ -7,7 +7,7 @@
 (require racket/string racket/list)
 (provide (struct-out plugin) current-sym current-platform
          done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r emit/r entry/r data/r update-data/r
-         resource/r if/r seq/r
+         resource/r if/r seq/r try/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string
          at/r plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data plugin-with-rewind plugin-rewind?)
@@ -22,7 +22,8 @@
 ;; (一串 O-React), 程序接着走 rest
 ;; data、update-data: 持久数据 (edsl/PERSIST.md). data 读根这一段生命的数据, 不对应 Prog 的构造子 (数据是组件名的一部分,
 ;; PROPERTIES.md 4.4.1); update-data 是写即更新, 运行时给根发一次 UUpd (Reload.v), 程序接着走
-(struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq
+;; try: 局部 catch (edsl/EDSL.md 22). (try/r 主体 handler): 主体中途失败时撤到 try 之前, 改走 handler
+(struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq try
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
 ;; 生成的目标平台 (edsl/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
@@ -39,7 +40,7 @@
   [done/r sym-done] [fail/r sym-fail] [read/r sym-read] [read?/r sym-read?] [ext/r sym-ext]
   [put/r sym-put] [provide/r sym-provide] [spawn/r sym-spawn] [on/r sym-on] [emit/r sym-emit] [entry/r sym-entry]
   [data/r sym-data] [update-data/r sym-update-data]
-  [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq]
+  [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq] [try/r sym-try]
   [lit/r sym-lit] [field/r sym-field] [record/r sym-record] [list/r sym-list] [present/r sym-present]
   [js/r sym-js] [eq/r sym-eq] [not/r sym-not])
 
@@ -103,6 +104,7 @@
                                  `(resource ,path ,as ,x ,b))))
        (λ (c a b) (λ (g) (let* ([c (c g)] [a (a g)] [b (b g)]) `(if ,c ,a ,b))))
        (λ (a b) (λ (g) (let* ([a (a g)] [b (b g)]) `(seq ,a ,b))))
+       (λ (a b) (λ (g) (let* ([a (a g)] [b (b g)]) `(try ,a ,b))))
        (λ (v) (λ (g) `(lit ,v)))
        (λ (e f) (λ (g) `(field ,(e g) ,f)))
        (λ (kvs) (λ (g) `(record ,@(for/list ([kv kvs]) (list (car kv) ((cdr kv) g))))))
@@ -177,6 +179,8 @@
 ;; 声明 #:rewind 的插件 (edsl/EDSL.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
 ;; done 是 return { done: true };. 其余插件照旧生成生成器. 两种形式由 instr 统一产生 (与 OCaml 版的 instr 相同)
 (define current-freer (make-parameter #f))
+;; 生成器形式的试渲染里见到 try: 插件改用 freer 形式重新生成 (render-js-plugin, 同 OCaml 版的 saw_try)
+(define saw-try (make-parameter #f))
 (define (done-stmt) (if (current-freer) "return { done: true };" "return;"))
 ;; 一条指令: x 是绑定输出的变量 (#f 不绑定), rest 是 (缩进 -> 行) 的余下程序
 (define (instr ind x op rest)
@@ -262,6 +266,16 @@
                     [else
                      (define as (a g (add1 ind) (format "break ~a;" l)))
                      (append (list (ln ind (format "~a: {" l))) as (list (ln ind "}")) (b g ind d))])))
+       ;; 选择点 (rt.js 的 I.try、I.endTry): handler 是一个节点 (立即调用的函数交回它), 主体走完先交出 I.endTry() 再接 d.
+       ;; handler 先生成 (输出里在前)
+       (λ (a b) (λ (g ind d)
+                  (cond
+                    [(not (current-freer)) (set-box! (saw-try) #t) '()]
+                    [else
+                     (define hs (b g (add1 ind) d))
+                     (define bs (a g (add1 ind) (format "return { op: I.endTry(), next: () => { ~a } };" d)))
+                     (append (list (ln ind "return { op: I.try((() => {")) hs
+                             (list (ln ind "})()), next: () => {")) bs (list (ln ind "} };")))])))
        (λ (v) (λ (g) (cond [(string? v) (json-str v)]
                            [(exact-integer? v) (number->string v)]
                            [v "true"] [else "false"])))
@@ -279,7 +293,13 @@
 
 (define (render-js-plugin p)
   (define rw (plugin-rewind? p))
-  (define body (parameterize ([current-freer rw]) (run-under js-sym p (new-gen) 2 (done-stmt))))
+  ;; 生成器形式先试一遍: 用了 try 的插件也生成 freer 形式
+  (define seen (box #f))
+  (define body0 (parameterize ([current-freer rw] [saw-try seen]) (run-under js-sym p (new-gen) 2 (done-stmt))))
+  (define fr (or rw (unbox seen)))
+  (define body (if (and fr (not rw))
+                   (parameterize ([current-freer #t] [saw-try seen]) (run-under js-sym p (new-gen) 2 (done-stmt)))
+                   body0))
   (append
    (list (let ([l (format "const ~a = {" (js-ident (plugin-name p)))])
            (when (plugin-loc p) (hash-set! line-locs l (plugin-loc p)))
@@ -292,9 +312,9 @@
          (ln 1 (format "provide: ~a," (js-array (plugin-provide p))))
          (ln 1 (format "exports: {~a}," (string-join (for/list ([e (plugin-exports p)]) (format "~a: ~a" (json-str (car e)) (cdr e))) ", "))))
    (if (plugin-data p) (list (ln 1 (data-js (plugin-data p)))) '())
-   (if rw
-       (list (ln 1 "freer: true,") (ln 1 "rewind: true,") (ln 1 "body: () => {"))
-       (list (ln 1 "body: function* () {")))
+   (cond [rw (list (ln 1 "freer: true,") (ln 1 "rewind: true,") (ln 1 "body: () => {"))]
+         [fr (list (ln 1 "freer: true,") (ln 1 "body: () => {"))]
+         [else (list (ln 1 "body: function* () {"))])
    body
    (list (ln 1 "},") "};" "")))
 
@@ -381,6 +401,8 @@
                            (if (eq? (last pa) 'done)
                                (for/list ([pb b]) (append (drop-right pa 1) pb))
                                (list pa)))))
+       ;; try: 主体与 handler 的路径都列出 (主体失败的路径也查声明), 开头记一个 (try)
+       (λ (a b) (prefix '(try) (append a b)))
        ;; 值: 字面量、record 与 list 保留结构 (链接期看贡献的 name、public、prio 与守卫 when), 其余是不透明的 'sym
        (λ (v) `(lit ,v)) (λ (e f) 'sym) (λ (kvs) `(record ,@kvs)) (λ (es) `(list ,@es))
        (λ (e) (if (and (pair? e) (eq? (car e) 'opt)) `(present ,(cadr e)) 'sym))
@@ -422,6 +444,9 @@
                    (when reacting? (err! "provide in reaction ~a" (cadr ev)))
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
         [(spawn mount) (see! 'spawn (cadr ev))]
+        ;; 局部 catch (edsl/EDSL.md 22): rt.js 只在不提供的根 fiber 上接住失败
+        [(try) (when reacting? (err! "try in reaction"))
+               (unless (null? prv) (err! "try in a plugin that provides"))]
         [(resource entry emit) (void)]
         ;; 持久数据 (edsl/PERSIST.md): 读要有声明; 写只在反应里 (写即重载, 启动程序里写会自己重启自己), 字段要声明过
         [(data) (unless (plugin-data p) (err! "data without a data declaration"))]

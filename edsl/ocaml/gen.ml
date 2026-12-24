@@ -45,6 +45,9 @@ let () =
     | "guards" -> (module Guards.Make)
     | "rewind" -> (module Rewind_plugins.Make)
     | "rewind-provide" -> (module Negative.Rewind_provide)
+    | "catch" -> (module Catch_plugins.Make)
+    | "try-provide" -> (module Negative.Try_provide)
+    | "try-react" -> (module Negative.Try_react)
     | s -> failwith ("unknown set " ^ s)
   in
   run m (match platform with Some p -> set ^ "." ^ p | None -> set) out
