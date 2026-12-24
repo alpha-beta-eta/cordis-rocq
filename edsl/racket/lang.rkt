@@ -36,6 +36,8 @@
 ;;; 持久数据 (edsl/PERSIST.md): #:data ([f 类型 默认值] ...) 声明根的数据, 类型是 int、string、bool、(list string)、
 ;;; (list int), 默认值是字面量 (列表写成 (list v ...)); 子插件写 #:data inherit 读祖先根的数据. (x <- data) 读,
 ;;; (update-data [f e] ...) 写 (只在反应里): 写即更新, 运行时按新数据重启根 (PROPERTIES.md 4.4.1).
+;;; 局部回卷 (edsl/EDSL.md 21): #:rewind 的插件在依赖换了提供者时只撤到不再碰它的地方, 再从那里续上;
+;;; JS 生成 freer 形式. 不能与 #:provide、#:export 同用.
 ;;;
 ;;; 键卫生 (keys/, edsl/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
@@ -683,7 +685,8 @@
               (~optional (~seq #:optional (o:id ...)))
               (~optional (~seq #:provide (p:id ...)))
               (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...)))
-              (~optional (~seq #:data dspec)))
+              (~optional (~seq #:data dspec))
+              (~optional (~and rw #:rewind)))
         ...
         body ...)
      (set! plugin-names (cons (syntax-local-introduce #'name) plugin-names))
@@ -711,6 +714,9 @@
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
      (for ([f (or (attribute pf) '())]) (check-platform! f))
      (define dat (and (attribute dspec) (parse-data #'dspec)))
+     ;; #:rewind (edsl/EDSL.md 21): rt.js 只回卷不提供的根 fiber
+     (when (and (attribute rw) (pair? (append (ids 'p) (ids 'x))))
+       (raise-syntax-error 'define-plugin "#:rewind 的插件不能 #:provide 或 #:export" (attribute rw)))
      (with-syntax ([(i ...) (ids 'i)]
                    [dat dat]
                    [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]
@@ -724,9 +730,11 @@
                    [ports ports]
                    [scopes scopes]
                    [(pfs ...) (map (λ (f) (symbol->string (syntax-e f))) (or (attribute pf) '()))]
-                   [wrap (if (attribute pf) #'with-platforms #'begin0)])
+                   [wrap (if (attribute pf) #'with-platforms #'begin0)]
+                   [rewind? (and (attribute rw) #t)])
        #`(define name
           (plugin-at
+          (plugin-with-rewind
           (plugin-with-data
           (wrap
            (plugin (symbol->string 'name)
@@ -743,6 +751,7 @@
                        (stmts body ...))))
            '(pfs ...))
           'dat)
+          'rewind?)
           '#,(or (loc-of stx) #f))))]))
 
 ;; #:data 的展开期检查 (edsl/PERSIST.md 3.1): 'inherit, 或 ((名字 类型 默认值) ...), 名字是字符串, 默认值是 jsexpr 式的

@@ -43,6 +43,8 @@ let () =
     | "dsh" -> (module Dsh_plugins.Make)
     | "layers" -> (module Layer_plugins.Make)
     | "guards" -> (module Guards.Make)
+    | "rewind" -> (module Rewind_plugins.Make)
+    | "rewind-provide" -> (module Negative.Rewind_provide)
     | s -> failwith ("unknown set " ^ s)
   in
   run m (match platform with Some p -> set ^ "." ^ p | None -> set) out

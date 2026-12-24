@@ -88,4 +88,41 @@ check("生成器写的、spawn 过的、没标 rewind 的照常卸载", () => {
   }
 });
 
+// 前端生成的 freer 插件 (racket/rewind.rkt、ocaml/rewind_plugins.ml), 在默认的键卫生模式下: node test/rewind.js out/racket/rewind.js
+if (process.argv[2]) {
+  const P = require(require("path").resolve(process.argv[2]));
+  const contribs = (m) => {
+    const out = [];
+    for (const [k, b] of m.bindings) if (k.endsWith("::tools")) for (const c of b.C) out.push({ token: c.token, v: c.value });
+    return out;
+  };
+  const named = (m, n) => contribs(m).filter((c) => c.v.name === n);
+  check("生成的插件: config 换了提供者, tag 留着, 读 config 之后的重做, 反应照常", () => {
+    const m = new Manager();
+    m.install(P.tools_host); const cfg = m.install(P.config); const t = m.install(P.tagger);
+    m.settle();
+    assert.strictEqual(m.fibers.get(t).phase, "active");
+    const tag = named(m, "tag")[0].token, pet = named(m, "pet")[0].token, tagged = named(m, "tagged")[0].token;
+    const from = m.log.length;
+    m.restart(cfg); m.settle();
+    const log = m.log.slice(from).filter((l) => l.startsWith(`#${t} `)).map((l) => l.slice(String(t).length + 2));
+    assert.strictEqual(log[0], "rewind config leave");
+    assert.ok(log.includes("undo read") && log.includes("done") && log.includes("resume"));
+    assert.ok(!log.includes("unloaded"));
+    assert.strictEqual(m.fibers.get(t).phase, "active");
+    assert.strictEqual(named(m, "tag")[0].token, tag);            // 读 config 之前的 put 留着
+    assert.notStrictEqual(named(m, "pet")[0].token, pet);         // 按读到的值做的 put 重做了
+    assert.notStrictEqual(named(m, "tagged")[0].token, tagged);
+    m.emit("agent/created", { agent: "a1" }); m.settle();         // 反应的登记是续上之后重做的
+    assert.ok(contribs(m).some((c) => c.v.restrict === "a1"));
+  });
+  check("fromFreer: 生成的插件在只认生成器的地方从头跑", () => {
+    const { fromFreer } = require("../runtime/rt.js");
+    const g = fromFreer(P.tagger.body());
+    const ops = [g.next().value.op, g.next().value.op, g.next({ enabled: false, prefix: "p" }).value.op, g.next().value.op];
+    assert.deepStrictEqual(ops, ["put", "read", "on", "put"]);
+    assert.strictEqual(g.next().done, true);
+  });
+}
+
 console.log(`${checks} checks passed`);

@@ -1073,9 +1073,11 @@ function freerGen(node, started = false) {
   };
 }
 const startBody = (plugin) => (plugin.freer ? freerGen(plugin.body()) : plugin.body());
+// 在只认生成器的地方(edsl/runtime/cordis.js)跑 freer 程序:按节点逐条交出指令。不能续上,只能从头跑
+function* fromFreer(node) { while (!node.done) node = node.next(yield node.op); }
 const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k)) r[k] = w[k]; return r; };
-// Rewind.v 的 Kept:撤销栈里只剩不在 ks 上的 put
-const keptBy = (ks, acc) => acc.every((u) => u.kind === "put" && !ks.includes(u.key));
+// Rewind.v 的 Kept:撤销栈里只剩不碰 ks 的 put 与读(freer 插件的读入栈,见 _run)。比较的是插件写的名字
+const keptBy = (ks, acc) => acc.every((u) => (u.kind === "put" || u.kind === "read") && !ks.includes(u.name));
 function mulberry32(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -1301,7 +1303,7 @@ class Manager {
         const a = freeze(arg);
         let child = {
           name: `${p.name}/on:${event}`, inject: p.inject, local: p.local ?? [], optional: p.optional,
-          provide: [], exports: {}, body: () => u.handler(a),
+          provide: [], exports: {}, body: () => u.handler(a), freer: p.freer,
         };
         if (u.scope) {
           const key = `${u.scope.name}#${u.scope.of(a)}`;
@@ -1333,7 +1335,7 @@ class Manager {
         const p = f.plugin, key = `${u.scope.name}#${i}`;
         const child = {
           name: `${p.name}/each:${key}`, inject: [...p.inject, key], local: p.local ?? [], optional: p.optional,
-          provide: [], exports: {}, body: () => u.handler(i), scope: { key, ports: u.scope.ports ?? [] },
+          provide: [], exports: {}, body: () => u.handler(i), freer: p.freer, scope: { key, ports: u.scope.ports ?? [] },
         };
         const m = this._add(child, f.id, `${f.scope}/each:${key}`);
         u.members.set(i, m);
@@ -1576,7 +1578,7 @@ class Manager {
   }
   _rewindKeys(f) {
     const p = f.plugin;
-    if (!p.rewind || !p.freer || f.parent !== null || p.provide.length > 0 || f.disposed || this.scoped) return null;
+    if (!p.rewind || !p.freer || f.parent !== null || p.provide.length > 0 || f.disposed) return null;
     if (f.acc.some((u) => u.kind === "spawn")) return null;
     const ks = this._changedKeys(f);
     return ks.length > 0 ? ks : null;
@@ -1586,7 +1588,7 @@ class Manager {
     f.wait = { ks };
     f.phase = "loading";
     f.view = dropView(f.view, drop);
-    f.last = undefined;
+    f.last = f.acc.length > 0 ? f.acc[0].out : undefined;
     f.gen = f.acc.length > 0 ? freerGen(f.acc[0].at, true) : startBody(f.plugin);
     return msg;
   }
@@ -1732,7 +1734,8 @@ class Manager {
   _run(f) {
     const n = f.acc.length;
     const msg = this._run1(f);
-    if (f.plugin.freer && f.gen && f.acc.length > n) f.acc[0].at = f.gen.at();
+    // freer:每项记下交出它的节点与这条指令的输出,回卷之后从这里续上(_resumeFrom)
+    if (f.plugin.freer && f.gen && f.acc.length > n) { f.acc[0].at = f.gen.at(); f.acc[0].out = f.last; }
     return msg;
   }
   _run1(f) {
@@ -1745,10 +1748,15 @@ class Manager {
         const b = this._resolve(f, ins.key);
         if (b === undefined) return this._fail(f, `undeclared key ${ins.key}`);
         if (b === null) {
-          if (ins.op === "readOpt") { f.last = null; return `readOpt ${ins.key} = null`; }
+          if (ins.op === "readOpt") {
+            f.last = null;
+            if (f.plugin.freer) f.acc.unshift({ kind: "read", name: ins.key });
+            return `readOpt ${ins.key} = null`;
+          }
           return this._fail(f, `cannot resolve ${ins.key}`);
         }
-        f.last = b.F; // 恒等逆,不入栈
+        f.last = b.F; // 恒等逆。生成器写的不入栈;freer 的入栈,回卷时据此知道后缀用过哪些键上读到的值(演算的 POp 都入栈)
+        if (f.plugin.freer) f.acc.unshift({ kind: "read", name: ins.key });
         return `read ${ins.key}`;
       }
       case "entry": {
@@ -1798,7 +1806,7 @@ class Manager {
         if (!sc) { try { checkContribution(ins.value); } catch (e) { return this._fail(f, `put ${ins.key}: ${e.message}`); } }
         // 标记由运行时填:贡献者 fiber 的作用域(贡献键的 H3)
         b.C.push({ token, tag: f.scope, value: seal(sc ? { port: ins.key, value: ins.value } : ins.value, cell) });
-        f.acc.unshift({ kind: "put", key: this.byPid.get(b.pid), pid: b.pid, token, cell });
+        f.acc.unshift({ kind: "put", key: this.byPid.get(b.pid), name: ins.key, pid: b.pid, token, cell });
         f.last = undefined;
         return `put ${ins.key}#${token}`;
       }
@@ -1902,7 +1910,7 @@ class Manager {
         }
         break;
       }
-      case "on": case "each": break;
+      case "on": case "each": case "read": break;
       case "layer": u.undo(); u.cell.revoked = true; break;
       case "resource":
         release(u.hd);
@@ -2027,6 +2035,6 @@ class Manager {
   }
 }
 
-module.exports = { I, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
+module.exports = { I, freerGen, fromFreer, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
   dataFields, dataValid, dataDefaults, dataMigrate, dataRecover,
   checkContribution, resolveContrib, chainContrib, canon };
