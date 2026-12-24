@@ -5,9 +5,10 @@
     ([INV]); every step keeps this ([sinv_step]). The ghost logs [oplog] and
     [inilog] name the operations and the initial states.
 
-    [SInv] carries the configuration invariant [CInv0], whose load bound
-    and provision parts need bounded bodies ([HK]) and complete provision
-    ([Total]) to be kept. The rest of the argument uses only its
+    [SInv] carries the configuration invariant [CInv0], whose provision
+    part needs complete provision ([Total]) to be kept (bounded bodies are
+    not needed: [CInv0] is built on [TInvW], without the load bound). The
+    rest of the argument uses only its
     well-formedness and provider parts; [SInvW] keeps just those, and every
     step keeps it with no program hypothesis ([sinvw_step], [sinvw_run],
     [sinvw_reach]).
@@ -50,16 +51,12 @@ Section StateInv.
   Local Notation cdeps c := (deps Σ (prog c)).
 
   (** ** Hypotheses *)
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
   Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
 
-  Local Notation CInv := (CInv K_eq_dec Σ prog Kb).
-  Local Notation CInv0 := (CInv0 K_eq_dec Σ prog Kb).
+  Local Notation CInv := (CInv K_eq_dec Σ prog).
+  Local Notation CInv0 := (CInv0 K_eq_dec Σ prog).
   (** Operations two fibers may perform at one key ([Recovery.CoPair]). *)
   Local Notation CoPair := (Recovery.CoPair Σ prog).
   Local Notation CoPair_sym := (Recovery.CoPair_sym Σ prog).
@@ -138,8 +135,8 @@ Section StateInv.
 
   (** The same invariant with only well-formedness and provider bookkeeping
       in place of [CInv0]. Every step keeps it with no program hypothesis
-      ([sinvw_step]): [HK] and [Total] serve only the load bound and the
-      provision invariant of [CInv0], which [SInv] carries but never uses.
+      ([sinvw_step]): [Total] serves only the provision invariant of
+      [CInv0], which [SInv] carries but never uses.
       The lemmas below are proved for [SInvW]; the [SInv] versions follow. *)
   Definition WP (γ : State) : Prop := WF γ /\ Prov Σ prog γ.
 
@@ -151,8 +148,8 @@ Section StateInv.
 
   Lemma cinv0_wp (γ : State) : CInv0 γ -> WP γ.
   Proof.
-    intros CI; pose proof (c0_t K_eq_dec Σ prog Kb γ CI) as T.
-    exact (conj (t_wf K_eq_dec Σ prog Kb γ T) (t_prov K_eq_dec Σ prog Kb γ T)).
+    intros CI; pose proof (c0_t K_eq_dec Σ prog γ CI) as T.
+    exact (conj (tw_wf K_eq_dec Σ prog γ T) (tw_prov K_eq_dec Σ prog γ T)).
   Qed.
 
   Lemma sinv_sinvw (γ : State) : SInv γ -> SInvW γ.
@@ -179,7 +176,7 @@ Section StateInv.
     intros k b H; discriminate.
   Qed.
   Lemma sinv_init : SInv (@init K Σ C).
-  Proof. exact (sinvw_sinv _ (cinv_0 K_eq_dec Σ prog Kb _ (cinv_init K_eq_dec Σ prog Kb)) sinvw_init). Qed.
+  Proof. exact (sinvw_sinv _ (cinv_0 K_eq_dec Σ prog _ (cinv_init K_eq_dec Σ prog)) sinvw_init). Qed.
 
   Lemma sinvw_prov (γ : State) : SInvW γ -> Prov Σ prog γ.
   Proof. intros SI; exact (proj2 (sw_c _ SI)). Qed.
@@ -1088,7 +1085,7 @@ Section StateInv.
   Qed.
   Theorem sinv_step (γ γ' : State) ℓ : SInv γ -> step γ ℓ = Some γ' -> SInv γ'.
   Proof.
-    intros SI H; apply sinvw_sinv; [exact (cinv0_step K_eq_dec Σ prog Kb HK Total γ γ' ℓ (s_c _ SI) H)|].
+    intros SI H; apply sinvw_sinv; [exact (cinv0_step K_eq_dec Σ prog Total γ γ' ℓ (s_c _ SI) H)|].
     exact (sinvw_step γ γ' ℓ (sinv_sinvw γ SI) H).
   Qed.
 

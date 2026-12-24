@@ -1,4 +1,4 @@
-(** * Each fiber begins at most once after one input (docs/LOCALITY.md, L4)
+(** * Each fiber begins at most once after one input (docs/properties/LOCALITY.md, L4)
 
     Start from a settled state [γ0] and apply one input at [n0]: an
     insertion, a disposal, a forced restart or a reset ([InputAt]),
@@ -74,14 +74,12 @@ Section ReachOnce.
   Local Notation cbody c := (body Σ (prog c)).
   Local Notation WF := (WF K_eq_dec Σ prog).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
   (** No component body spawns. *)
   Hypothesis Hns : forall c c', ~ SpawnIn Σ c' (cbody c).
 
-  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
 
   Definition mkF (fx : Fiber) (L : Life) : Fiber :=
     mkFiber (fcomp fx) (parent fx) (disposed fx) L.
@@ -300,14 +298,14 @@ Section ReachOnce.
   (** A lifecycle step at [x] leaves every other fiber as it was, or
       disposes it when it is a child [x] holds; it creates none. *)
   Lemma others γ γ' x ℓ fx y fy' :
-    TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
+    TInvW γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
     y <> x -> fibers γ' y = Some fy' ->
     exists fy, fibers γ y = Some fy /\
       (fy' = fy \/ (fy' = mkFiber (fcomp fy) (parent fy) true (life fy) /\
                     In (USpawn Σ y) (acc_of (life fx)))).
   Proof.
     intros T Hin Hs Hx Hy Hy'.
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & E2 & _).
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & E2 & _).
     destruct (fibers γ y) as [fy|] eqn:Hfy.
     - exists fy; split; [reflexivity|].
       destruct (E1 y fy Hy Hfy) as [H|[H Hsp]]; rewrite H in Hy'; injection Hy' as <-;
@@ -345,7 +343,7 @@ Section ReachOnce.
 
   (** [others] for a stepping fiber that is not Loading, without [Hns]. *)
   Lemma others_nl γ γ' x ℓ fx y fy' :
-    TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
+    TInvW γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
     (forall P acc w, life fx <> Loading Σ P acc w) ->
     y <> x -> fibers γ' y = Some fy' ->
     exists fy, fibers γ y = Some fy /\
@@ -353,7 +351,7 @@ Section ReachOnce.
                     In (USpawn Σ y) (acc_of (life fx)))).
   Proof.
     intros T Hin Hs Hx Hnl Hy Hy'.
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & _).
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & _).
     destruct (fibers γ y) as [fy|] eqn:Hfy.
     - exists fy; split; [reflexivity|].
       destruct (E1 y fy Hy Hfy) as [H|[H Hsp]]; rewrite H in Hy'; injection Hy' as <-;
@@ -362,12 +360,12 @@ Section ReachOnce.
   Qed.
 
   Lemma kept γ γ' x ℓ fx y fy :
-    TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
+    TInvW γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ x = Some fx ->
     y <> x -> fibers γ y = Some fy ->
     exists fy', fibers γ' y = Some fy' /\ life fy' = life fy.
   Proof.
     intros T Hin Hs Hx Hy Hfy.
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & _).
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & _).
     destruct (E1 y fy Hy Hfy) as [H|[H _]]; eexists; split; [exact H|reflexivity|exact H|reflexivity].
   Qed.
 
@@ -389,7 +387,7 @@ Section ReachOnce.
   (** ** The up phase: nothing leaves *)
 
   Record UInv (γ : State) : Prop := {
-    u_t : TInv γ;
+    u_t : TInvW γ;
     u_act : forall y fy acc w, fibers γ y = Some fy -> life fy = Active Σ acc w ->
       target γ y = Some w;
     u_load : forall y fy P acc w, fibers γ y = Some fy -> life fy = Loading Σ P acc w ->
@@ -411,9 +409,9 @@ Section ReachOnce.
     UInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' ->
     visible γ k = Some p -> visible γ' k = Some p.
   Proof.
-    intros U Hin Hs Hv; pose proof (u_t _ U) as T; pose proof (t_wf _ _ _ _ _ T) as W.
+    intros U Hin Hs Hv; pose proof (u_t _ U) as T; pose proof (tw_wf _ _ _ _ T) as W.
     destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hfx].
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hfx)
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hfx)
       as (E1 & _ & _ & _ & E5).
     unfold Calculus.visible in Hv.
     destruct (binds γ k) as [b|] eqn:Hb; [|discriminate].
@@ -457,7 +455,7 @@ Section ReachOnce.
   Proof.
     intros U Hin Hs; pose proof (u_t _ U) as T.
     destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hfx].
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hfx)
+    destruct (lstep_effects_w K_eq_dec Σ prog rank Hrank γ γ' x ℓ fx T Hin Hs Hfx)
       as (E1 & _).
     assert (Hoth : forall y, y <> x -> fibers γ' y = fibers γ y).
     { intros y Hy; destruct (fibers γ' y) as [fy'|] eqn:Hy'.
@@ -485,7 +483,7 @@ Section ReachOnce.
                 target γ' y = Some w)
         by (intros; eapply target_keep_U; eassumption).
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ T Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ T Hs).
       - intros y fy acc w Hy Hl; destruct (Nat.eq_dec y x) as [->|Hyx].
         + rewrite Hx' in Hy; injection Hy as <-; cbn in Hl.
           exact (TK x fx _ w Hfx Hx' eq_refl eq_refl (HA acc w Hl)).
@@ -601,7 +599,7 @@ Section ReachOnce.
       In (USpawn Σ x) (acc_of (life fy)).
 
     Record DInv (γ : State) : Prop := {
-      d_t : TInv γ;
+      d_t : TInvW γ;
       d_load : forall y fy P acc w, fibers γ y = Some fy -> life fy <> Loading Σ P acc w;
       d_idle : forall y fy, y <> n0 -> fibers γ y = Some fy -> life fy = Inactive Σ None ->
         target γ y = None;
@@ -618,13 +616,13 @@ Section ReachOnce.
       exists y fy, fibers γ y = Some fy /\ rank (fcomp fy) < rank (fcomp fx) /\
         (y = n0 \/ DownF γ y fy) /\ Link fy x fx.
     Proof.
-      intros D Hx Hfx Hd; pose proof (d_t _ D) as T; pose proof (t_wf _ _ _ _ _ T) as W.
+      intros D Hx Hfx Hd; pose proof (d_t _ D) as T; pose proof (tw_wf _ _ _ _ T) as W.
       destruct (disposed fx) eqn:Hdisp.
       - destruct (d_disp _ D x fx Hx Hfx Hdisp) as (z & fz & Hp & Hz & acc & w & e & Hl).
         destruct (wf_parent _ _ _ _ W x fx z Hfx Hp) as (fz' & Hz' & _ & Hsp).
         rewrite Hz in Hz'; injection Hz' as <-.
         exists z, fz; split; [exact Hz|split].
-        + exact (child_rank K_eq_dec Σ prog Kb rank Hrank γ z fz x fx T Hz Hsp Hfx).
+        + exact (child_rank_w K_eq_dec Σ prog rank Hrank γ z fz x fx T Hz Hsp Hfx).
         + split; [right; left; exists acc, w, e; exact Hl|right; exact Hsp].
       - assert (Hi : is_installed Σ (life fx) = true /\ target γ x = None).
         { destruct Hd as [(acc & w & z & Hl)|[(acc & w & Hl & Ht)|(z & Hl & Hd')]].
@@ -674,7 +672,7 @@ Section ReachOnce.
 
     (** The stepping fiber's own change in the down phase. *)
     Lemma own_D γ γ' x fx ℓ :
-      TInv γ -> fibers γ x = Some fx -> (forall P acc w, life fx <> Loading Σ P acc w) ->
+      TInvW γ -> fibers γ x = Some fx -> (forall P acc w, life fx <> Loading Σ P acc w) ->
       (forall acc w, life fx = Active Σ acc w -> target γ x = Some w \/ target γ x = None) ->
       In ℓ (lifecycle_labels x) -> ℓ <> LBegin x -> step γ ℓ = Some γ' ->
       (exists z, life fx = Inactive Σ z /\ fibers γ' x = None) \/
@@ -704,7 +702,7 @@ Section ReachOnce.
           rewrite Hf, fibers_set_life, Nat.eqb_refl; reflexivity.
         + left.
           assert (Hmx : m <> x).
-          { apply (own_item_ne K_eq_dec Σ prog Kb rank Hrank γ x fx m T Hx).
+          { apply (own_item_ne_w K_eq_dec Σ prog rank Hrank γ x fx m T Hx).
             rewrite Hl; left; reflexivity. }
           unfold Calculus.set_fiber, with_fibers, fupd; cbn [Calculus.fibers].
           destruct (Nat.eqb_spec x m); [congruence|exact Hx].
@@ -714,9 +712,9 @@ Section ReachOnce.
     Lemma dinv_step γ γ' x ℓ :
       DInv γ -> In ℓ (lifecycle_labels x) -> ℓ <> LBegin x -> step γ ℓ = Some γ' -> DInv γ'.
     Proof.
-      intros D Hin Hne Hs; pose proof (d_t _ D) as T; pose proof (t_wf _ _ _ _ _ T) as W.
-      pose proof (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ T Hs) as T'.
-      pose proof (t_wf _ _ _ _ _ T') as W'.
+      intros D Hin Hne Hs; pose proof (d_t _ D) as T; pose proof (tw_wf _ _ _ _ T) as W.
+      pose proof (tinvw_step K_eq_dec Σ prog γ γ' ℓ T Hs) as T'.
+      pose proof (tw_wf _ _ _ _ T') as W'.
       destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hfx].
       pose proof (fun P acc w => d_load _ D x fx P acc w Hfx) as NL.
       pose proof (own_D γ γ' x fx ℓ T Hfx NL (fun acc w => d_act _ D x fx acc w Hfx) Hin Hne Hs) as Own.
@@ -814,7 +812,7 @@ Section ReachOnce.
           destruct (Unl z fz y Hz Hsp (or_intror (ex_intro _ acc (ex_intro _ w (ex_intro _ e Hl)))))
             as (fz' & Hz' & HU).
           exists z, fz'; split; [rewrite Hp; exact Hpz|split; [exact Hz'|exact HU]].
-        + pose proof (t_so _ _ _ _ _ T x fx y fy Hfx Hsp Hy) as Hpx.
+        + pose proof (tw_so _ _ _ _ T x fx y fy Hfx Hsp Hy) as Hpx.
           destruct (Unl x fx y Hfx Hsp (or_introl eq_refl)) as (fx' & Hx' & HU).
           exists x, fx'; split; [rewrite Hp; exact Hpx|split; [exact Hx'|exact HU]].
     Qed.
@@ -834,7 +832,7 @@ Section ReachOnce.
       assert (Htg : forall y, target (set_life Σ γ n0 f0 L) y = target γ y)
         by (intros y; apply target_set_life; [exact H0|exact Hv]).
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ _ (LBegin n0) T Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ _ (LBegin n0) T Hs).
       - intros y fy acc w' Hy Hl; rewrite Htg; rewrite fibers_set_life in Hy.
         destruct (Nat.eqb_spec y n0) as [->|Hyn]; [injection Hy as <-; cbn in Hl; discriminate|].
         destruct (d_act _ D y fy acc w' Hy Hl) as [H|H]; [exact H|].
@@ -889,12 +887,12 @@ Section ReachOnce.
     (** The state right after one input at a settled state starts the
         down phase. *)
     Lemma dinv_input γ0 ℓ0 γ1 :
-      TInv γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γ1 -> DInv γ1.
+      TInvW γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γ1 -> DInv γ1.
     Proof.
       intros T0 Hset Hi Hs.
-      pose proof (t_wf _ _ _ _ _ T0) as W0.
-      pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 ℓ0 T0 Hs) as T1.
-      pose proof (t_wf _ _ _ _ _ T1) as W1.
+      pose proof (tw_wf _ _ _ _ T0) as W0.
+      pose proof (tinvw_step K_eq_dec Σ prog γ0 γ1 ℓ0 T0 Hs) as T1.
+      pose proof (tw_wf _ _ _ _ T1) as W1.
       destruct (input_shape K_eq_dec Σ prog γ0 γ1 ℓ0 n0 Hi Hs) as [_ Hoth].
       (* what the input did to [n0] *)
       assert (N0 : forall f1, fibers γ1 n0 = Some f1 ->
@@ -965,11 +963,11 @@ Section ReachOnce.
         [n0 = next γ0] is the fiber it acts on, and the reacting fiber
         only gains the spawn item. *)
     Lemma dinv_react γ0 n i γ1 :
-      TInv γ0 -> settled Σ prog γ0 -> n0 = next Σ γ0 -> step γ0 (OReact n i) = Some γ1 -> DInv γ1.
+      TInvW γ0 -> settled Σ prog γ0 -> n0 = next Σ γ0 -> step γ0 (OReact n i) = Some γ1 -> DInv γ1.
     Proof.
       intros T0 Hset Hn0 Hs.
-      pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 _ T0 Hs) as T1.
-      pose proof (t_wf _ _ _ _ _ T0) as W0.
+      pose proof (tinvw_step K_eq_dec Σ prog γ0 γ1 _ T0 Hs) as T1.
+      pose proof (tw_wf _ _ _ _ T0) as W0.
       cbn [step] in Hs.
       destruct (fibers γ0 n) as [f|] eqn:Hf; [|discriminate].
       destruct (life f) as [z|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
@@ -1043,7 +1041,7 @@ Section ReachOnce.
   (** L4. One input at a settled state, then any run of lifecycle steps:
       without spawns, every fiber name begins at most once. *)
   Theorem reach_L4 γ0 ℓ0 n0 γ1 ls γ n :
-    TInv γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γ1 ->
+    TInvW γ0 -> settled Σ prog γ0 -> InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γ1 ->
     Lifecycle ls -> run_labels K_eq_dec Σ prog γ1 ls = Some γ -> begins n ls <= 1.
   Proof.
     intros T0 Hset Hi Hs Hl Hr.
@@ -1055,7 +1053,7 @@ Section ReachOnce.
       once. The handler is a component like any other, so it does not
       spawn either. *)
   Theorem reach_L4_react γ0 n i γ1 ls γ x :
-    TInv γ0 -> settled Σ prog γ0 -> step γ0 (OReact n i) = Some γ1 ->
+    TInvW γ0 -> settled Σ prog γ0 -> step γ0 (OReact n i) = Some γ1 ->
     Lifecycle ls -> run_labels K_eq_dec Σ prog γ1 ls = Some γ -> begins x ls <= 1.
   Proof.
     intros T0 Hset Hs Hl Hr.

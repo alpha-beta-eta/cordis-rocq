@@ -1,4 +1,4 @@
-(** * Glitch freedom (P2 of docs/PROPERTIES.md)
+(** * Glitch freedom (P2 of docs/properties/PROPERTIES.md)
 
     A glitch, in the FRP sense, is a computation that sees a new [a] with
     an old [b]. Here versions are pids, and a fiber's upstream closure is
@@ -59,18 +59,6 @@ Section Glitch.
         as (b & fo & Hb & Hp & _ & Hfo & Hi).
       exists b, fo; auto.
     - exact IH.
-  Qed.
-
-  (** Every upstream chain passes through installed fibers only. *)
-  Lemma up_provider_installed (γ : State) n f k' b :
-    WF K_eq_dec Σ prog γ -> fibers γ n = Some f -> In (k', pid b) (view_of (life f)) ->
-    binds γ k' = Some b ->
-    exists fo, fibers γ (owner b) = Some fo /\ is_installed (life fo) = true.
-  Proof.
-    intros W Hn Hin Hb.
-    destruct (provider_outlives K_eq_dec Σ prog γ n f k' (pid b) W Hn Hin)
-      as (b' & fo & Hb' & Hp & _ & Hfo & Hi).
-    rewrite Hb in Hb'; injection Hb' as <-; exists fo; auto.
   Qed.
 
   (** The closure is a function, across all fibers at once. *)

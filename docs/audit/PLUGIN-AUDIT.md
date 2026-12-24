@@ -10,7 +10,7 @@
 
 ## 第一部分：按前提的格
 
-2026-12-17。旧审计（第二部分）按四档的链打分：一层算可达，要求该层与以下各层都没有 ✗。但前提构成一个格，不是一条链（[CONTRACT.md](../CONTRACT.md) 开头、[LEDGER.md](../LEDGER.md) 第 6 节、笔记 dsh0 汇总一节末的表）：活性与恢复互不需要对方的前提。本文按格重新审计本地下载的全部插件，取每个包在本地的最新版本。每个插件的证据在 [plugins/](plugins/) 下各一份：先是本轮，旧审计的那一份附在后面（"第一轮审计"一节），保持原样。
+2026-12-17。旧审计（第二部分）按四档的链打分：一层算可达，要求该层与以下各层都没有 ✗。但前提构成一个格，不是一条链（[CONTRACT.md](../CONTRACT.md) 开头、[LEDGER.md](../LEDGER.md) 第 6 节、笔记 dsh0 汇总一节末的表）：活性与恢复互不需要对方的前提。本文按格重新审计本地下载的全部插件，取每个包在本地的最新版本。
 
 ### 1. 方法
 
@@ -23,10 +23,10 @@
 | 原子 | 检查项 | 在定理里是什么 |
 |---|---|---|
 | M 生命周期在模型内 | S1、S2、S3 | 插件的生命周期行为是演算的一个组件 |
-| B 有界、有秩 | L1、L2 | `Bounded`、秩 |
+| B 有界、有秩 | L1、L2 | `Bounded`、秩（现在活性只要有上界的秩，合流只要秩，`Bounded` 只给步数的数值界；下面的判定沿用审计时的组合） |
 | E 效应在模型内 | R1、R2、R4 | 效应都是带逆的操作，挂在 fiber 上。定理里不出现（演算按构造满足），它决定真实插件在存储这一层是否与模型一致 |
 | K 相遇受控 | R3 | `Covers` |
-| T 完整提供 | C1 | `TotalProv` |
+| T 完整提供 | C1 | `TotalProv`（现在合流不再要它，见 `summary_confluence`；下面的判定沿用审计时的组合） |
 | D 启动确定 | C2、C4、C5 | 演算的程序只能按操作结果分支（C2、C5），合流只对根 fiber 用 `O-Dispose`（C4） |
 | V 服务的合流档 | C3 | `ConfHyps` 中逆与状态无关的一条，取决于插件所用的服务 |
 
@@ -169,11 +169,7 @@ S1 的判定也统一了：读未注入的服务记 △（旧审计有几处记 
 
 **排查对象**：npm 上月下载量最高的 26 个第三方 dsh 插件，2026-11-23 统计，用 `api.npmjs.org` 的 last-month 数据。
 
-> 补记 (2026-12-17)：前提构成一个格，活性与恢复互不需要对方的前提。按格对本地下载的全部 65 个插件重新审计，见第一部分；本部分保持原样。
-
-> 补记 (2026-12-06)：只看 npm 下载量会偏 (发版勤的包被镜像同步刷高)。多来源的热门判定与新下载的插件见第三部分。
-
-> 补记 (2026-12-06)：三轮审计与真实宿主复现中的缺陷，已按仓库整理成给插件作者的 issue 草稿，见 [issues/](issues/README.md)，尚未提交。同日对着各插件 npm 最新版与源码仓库 HEAD 复核：56 条中 42 条仍存在，8 条已修复，3 条部分修复，3 条已在源码修复但未发布。
+> 本部分保持三轮审计时的原样。按格对全部 65 个插件的重审见第一部分；只看 npm 下载量会偏，多来源的热门判定见第三部分；三轮审计与真实宿主复现中的缺陷已整理成给插件作者的 issue，提交了 32 条，见 [issues/](issues/README.md)。
 
 - 排除目录与数据包：`dsh-plugin-catalog`、`dsh-plugin-updates`。
 - 排除不是 Cordis 插件的包：`cc-safety-net` 是给多个 agent CLI 共用的钩子程序。
@@ -188,9 +184,9 @@ S1 的判定也统一了：读未注入的服务记 △（旧审计有几处记 
 | 层 | 汇总定理给的保证 | 插件侧要检查的前提 |
 |---|---|---|
 | 0 安全 | 良构、提供者比依赖者活得久 (演算本身无假设) | 插件的行为落在模型内：S1 只访问 inject ∪ 自己 provide 的键；S2 provide 的键静态、不冲突；S3 无 `internal/*` 钩子、无猴补丁、不挂到别人的 ctx 上、不自行编排别的插件 |
-| 1 活性 | 生命周期步终止，静止即稳定 | L1 启动程序有界；L2 inject/provide/spawn 无环 |
+| 1 活性 | 生命周期步终止，静止即稳定 | L1 启动程序有界；L2 inject/provide/spawn 无环（现在活性只要 L2） |
 | 2 恢复 | 卸载后存储 ≃ 略去它全部操作的影子 | R1 启动期效应都登记在 fiber 上 (含中途抛错)；R2 运行期效应由子 fiber/`ctx.effect` 承载；R3 相遇受控 (登记名不与别的插件撞)；R4 区分应登记的临时资源与有意持久的外部状态 |
-| 3 合流 | 干净终态在重命名意义下与调度无关，并等于静态组装 | C1 完整提供；C2 启动分支不依赖调度 (未注入服务在不在、分发结果、环境探测)；C3 所用服务的逆与状态无关；C4 不直接 dispose 启动时 spawn 的子 fiber；C5 启动期不读有序分发的结果 |
+| 3 合流 | 干净终态在重命名意义下与调度无关，并等于静态组装 | C1 完整提供 (现在不再是合流的前提)；C2 启动分支不依赖调度 (未注入服务在不在、分发结果、环境探测)；C3 所用服务的逆与状态无关；C4 不直接 dispose 启动时 spawn 的子 fiber；C5 启动期不读有序分发的结果 |
 
 **判定**：✓ 满足；△ 需要标注、小重构或依赖一个约定；✗ 照现写法不满足。
 
@@ -305,25 +301,14 @@ C2 的主体是"读未注入的服务，按它在不在决定登记什么"，与
 
 #### 5. 与上一轮相比 (6 个插件)
 
-- **dshmarket** 1.73.18 → 1.80.0：
-  - 纠正上一轮：1.73.18 的路由其实已经经 `host.effect` 登记，缺口只在中途抛错和两个模块级 setter。
-  - 补记上一轮漏掉的一处：`net.js` 清掉 undici 的 `globalDispatcher`。
-  - 新增：经 `hmr.reconcileProfile()` 热替换自身；`llm`、`agentDefaultModel`、`hmr` 三个未注入读取；默认开启的匿名遥测心跳；一个新的 `globalThis` 槽。
-- **dsh-windows-mcp** 0.2.8 → 0.2.11：
-  - Computer Use 开关不再写 `state.json`，改为模块级的按会话 Map，跨插件重载存活。
-  - 新增未注入读取 `sessions`。
-  - 路由泄漏仍在 (`lib/index.js:1409-1414`)。
-- **dsh-pet** 0.4.7 → 0.4.9：
-  - 退步：新增 `setCityProvider`，并把 4 个内置语音实现写进模块级注册表，没有 disposer。
-  - 客户端猴补丁 `commandUi.candidates` 在 0.4.7 就已存在，上一轮漏记。
-- **dsh-context** 0.83.1 → 0.87.1：
-  - 仍猴补丁 `tools.register`、监听 `internal/get`。
-  - 新增：启动即自动回填 (可中止)、两条路由、两个可选读取。
-  - 除此之外，路由、投影、提示段、worker、计时器都已挂到 fiber 上。
-- **dsh-whale-widget** 0.4.2：发布包未变。补记它往宿主的 `webserver/index-inject` 表里 push 的一行没有逆。
-- **dsh-ops** 0.5.4 → 0.5.5：
-  - 改进：去掉了 `forceDefaultOpsPtc`，拆除不再恢复默认预设，所以拆除与下次启动之间的顺序依赖 (`settlePendingRestore`) 和状态相关的逆都消失了。
-  - `internal/dispatch` 与 5 处 `agent.ctx.plugin` 仍在。
+上一轮 (2026-11-12) 审过的 6 个插件按最新版重审，变化如下：
+
+- **dshmarket** 1.73.18 → 1.80.0：纠正上一轮，路由其实已经经 `host.effect` 登记，缺口只在中途抛错和两个模块级 setter；补记 `net.js` 清掉 undici 的 `globalDispatcher`；新增经 `hmr.reconcileProfile()` 热替换自身、三个未注入读取、默认开启的匿名遥测心跳、一个新的 `globalThis` 槽。
+- **dsh-windows-mcp** 0.2.8 → 0.2.11：Computer Use 开关改为模块级的按会话 Map，跨插件重载存活；新增未注入读取 `sessions`；路由泄漏仍在 (`lib/index.js:1409-1414`)。
+- **dsh-pet** 0.4.7 → 0.4.9：退步，新增 `setCityProvider`，4 个内置语音实现写进模块级注册表、没有 disposer；客户端猴补丁 `commandUi.candidates` 上一轮漏记。
+- **dsh-context** 0.83.1 → 0.87.1：仍猴补丁 `tools.register`、监听 `internal/get`；其余路由、投影、提示段、worker、计时器都已挂到 fiber 上。
+- **dsh-whale-widget** 0.4.2：发布包未变，补记往 `webserver/index-inject` 表里 push 的一行没有逆。
+- **dsh-ops** 0.5.4 → 0.5.5：去掉了 `forceDefaultOpsPtc`，拆除与下次启动之间的顺序依赖和状态相关的逆都消失了；`internal/dispatch` 与 5 处 `agent.ctx.plugin` 仍在。
 
 ### 第三轮：多来源热门的新插件 (2026-12-06)
 
@@ -458,13 +443,13 @@ dsh-web 全家桶 (task-board、web-ui-settings、market、plugin-manager、skil
 
 ### 按已形式化的扩展重新分层
 
-三项扩展已经在 Rocq 中证明 (`theories/Ext/`，汇总在 `Ext/ExtSummary.v`，说明见 [EXTENSIONS.md](../EXTENSIONS.md) 4.3 节)。本节按扩展汇总定理逐个插件重看：哪项扩展适用，要满足什么前提，在上一节的升级路径都做完之后能到哪一层。依据是各插件审计文件的逐条证据，另行逐一抽取核对过。
+三项扩展已经在 Rocq 中证明 (`theories/Ext/`，汇总在 `Ext/ExtSummary.v`，说明见 [EXTENSIONS.md](../extensions/EXTENSIONS.md) 4.3 节)。本节按扩展汇总定理逐个插件重看：哪项扩展适用，要满足什么前提，在上一节的升级路径都做完之后能到哪一层。依据是各插件审计文件的逐条证据，另行逐一抽取核对过。
 
 #### 三项扩展各自要求什么
 
 | 扩展 | 插件要做的 | 运行时或宿主要提供的 | 换来的层 |
 |---|---|---|---|
-| 可选依赖 (`xsum_*`) | 把"按服务在不在分支"的启动写成按在场集选变体；每个变体都完整提供 (`XTotal`)；秩沿可选依赖边也递增 | 声明式可选依赖，并在依赖出现或消失时重载 fiber。Cordis 现在没有，这是对它的建议 (差异 m) | 0–3。子组件 (被 spawn 的、处理器) 也可以声明可选依赖 (E1f) |
+| 可选依赖 (`xsum_*`) | 把"按服务在不在分支"的启动写成按在场集选变体；每个变体都完整提供 (`XTotal`，现在合流不再要它)；秩沿可选依赖边也递增 | 声明式可选依赖，并在依赖出现或消失时重载 fiber。Cordis 现在没有，这是对它的建议 (差异 m) | 0–3。子组件 (被 spawn 的、处理器) 也可以声明可选依赖 (E1f) |
 | 编排者 (`orch_*`、`osum_confluence`) | 只经 loader 条目编排 (写条目，由 loader 协调)；输入有限；存活组件只由配置决定 (O3)；不在自己的启动程序里自我重启 | loader 的条目接口 (已有)；包的安装与下载属于外部世界，不在模型内 | 0–3。第 3 层只要求存活组件相同，顺序可以不同 |
 | 交集生命期 (`isum_*`) | 挂在 agent 上的效应写成插件的反应子 fiber，依赖该 agent 的条目键 | 每个 agent 的上下文暴露成一个键 ("条目即键")；`agent/created` 这类事件带上 agent id，能按载荷运行处理器 | 0–2，另有包含性质：效应在插件与 agent 两者的生命期之内，agent 卸载被守卫停住直到效应撤销。合流与核心一样不含运行期反应 |
 
@@ -518,7 +503,7 @@ dsh-web 全家桶 (task-board、web-ui-settings、market、plugin-manager、skil
 
 - **dsh-agent-compare 的 runner 何时选**：在 `apply` 里选一次 (lib/host/index.js:352-361)，是启动分支，需要可选依赖。两者都不在时抛错的写法要改，见上表。
 - **`pluginManager.installBundle`/`updateBundle` 写不写 loader 条目**：先用 pnpm 装包，再调 `reload()`。有 HMR 时即 `hmr.reconcileProfile()`：重读 profile 的补丁、由 loader 重组条目 (`packages/boot/plugin-manager/src/index.ts:872`、`:1247`；`packages/boot/hmr/src/index.ts:930`)。没有 HMR 时改动留到下次启动。所以它是"外部世界的下载加经 loader 的编排"，在模型内。这同时改变了一处判断：dshmarket 的自更新 `reloadSelf` 只请宿主 `hmr.reconcileProfile()` (self-reload.js:158-183)，自己不写文件，也在模型内。dsh-remote 的 `reloadSelf` 自己清模块缓存、直接 dispose 再 init，仍在模型外。
-- **dsh-mnemon 的 `entry.parent.unlink`**：`EntryGroup.unlink` 只从父组的配置数组删掉这一项 (`vendor/loader/src/config/group.ts:31`)，loader 移动条目时也这样用 (`tree.ts:155`)。mnemon 只对 `disabled: true` 的重复策略行这样做 (bundle.js:15-24、57)，把它们移进自己的组，不涉及运行中的 fiber，算配置层面的条目移动。
+- **dsh-mnemon 的 `entry.parent.unlink`**：`EntryGroup.unlink` 只从父组的配置数组删掉这一项 (dsh `fcc0ad4` 的 `vendor/loader/src/config/group.ts:31`，dsh `9e7a095` 是 `:68`)，loader 移动条目时也这样用 (`tree.ts:155`，dsh `9e7a095` 是 `:196`)。mnemon 只对 `disabled: true` 的重复策略行这样做 (bundle.js:15-24、57)，把它们移进自己的组，不涉及运行中的 fiber，算配置层面的条目移动。
 - **dsh-windows-mcp 改写 `cordis.patch.yml`**：`writeBridgeOverride` (dependency.js:617-675) 改的正是 loader 组合条目所读的补丁文件，返回 `restartRequired`，不触发重组，由下次启动或下次 `reconcileProfile` 执行。算经 loader 的配置编排；但它直接 `writeFileSync`，绕过了 plugin-manager 的文件锁 (`withFileLock`)，与同时进行的 profile 改动可能互相覆盖。
 - **dsh-im 的 `connection.fetch`**：`connection` 是必需依赖 (plugin-src/host/index.mjs:35-39)，`ctx?.connection?.fetch` (216) 检查的是接口形状，不是存在性；`tools`/`systemPrompt` 的登记已在静态 inject 子 fiber 里 (199-207)。都不需要可选依赖。
 
@@ -530,7 +515,7 @@ dsh-web 全家桶 (task-board、web-ui-settings、market、plugin-manager、skil
    - 安全和活性的义务 (有界、有秩) 几乎所有插件都满足：活性一列没有 ✗，只有几处 △ (启动后的轮询应建模为反应)。
    - 差距集中在恢复与合流，又集中在少数几种可以机械检查的写法上。
    - 逐个插件的精化证明现在仍然证不出东西；检查器的首要用途是找 bug，并告诉作者差哪一层。
-2. **模型要补的东西**，按影响的插件数排序 (前三项已在 `theories/Ext/` 中形式化，见上一节与 [EXTENSIONS.md](../EXTENSIONS.md))：
+2. **模型要补的东西**，按影响的插件数排序 (前三项已在 `theories/Ext/` 中形式化，见上一节与 [EXTENSIONS.md](../extensions/EXTENSIONS.md))：
    - **可选依赖**：同时影响 S1 与 C2，涉及过半插件。必须规定依赖出现或消失时是否重载，否则合流取决于时机。
    - **编排者义务**：6 到 7 个插件本质上是编排者。
    - **交集生命期的效应**：挂在另一个 fiber 上，任一方结束即撤销。
@@ -547,7 +532,7 @@ dsh-web 全家桶 (task-board、web-ui-settings、market、plugin-manager、skil
 
 ## 第三部分：热门插件的多来源判定 (2026-12-06)
 
-之前 (docs/audit/PLUGIN-AUDIT.md) 的"热门"只看一个数：npm 上月下载量。这一版换成四个来源，各自排名，至少两个来源进前 40 才算热门。
+第二部分的"热门"只看一个数：npm 上月下载量。这一版换成四个来源，各自排名，至少两个来源进前 40 才算热门。
 
 ### 四个来源
 

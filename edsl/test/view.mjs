@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/view.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/view.mjs
 // deep-view 0.1.2 宿主半侧的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/view 装) 在真实的 Cordis 上, 宿主服务是桩.
 // 业务逻辑是原插件的发布包, 从 $PLUGINS_ROOT/deep-view/0.1.2/package 读 (或 $VIEW_ORIG 指向 src/host/install.js).
 // 检查: 程序登记的工具定义与原插件 defineTool 的结果逐字段相同; 工具、监听器、路由共享同一个待答视图的存储;

@@ -26,9 +26,10 @@
 //              (dsh 前端经连接发来的 POST 等),owned(经调用者的 ctx.effect),重名抛错。read 得到 connection 服务本身
 //              put({ channel, handler }) → connection.rpc.handle(channel, handler):一个 RPC 通道 (宿主在效应里用调用者的
 //              webServer 登记 prefix 路由,替它做浏览器的认证),owned。宿主要求调用者 inject 了 webServer。
-//              这一版宿主的 rpc.handle 经 connection 服务自己的 ctx 解析 webServer (Cordis 的 shadow),第三方调用者一律
+//              dsh 0.2.2 的 rpc.handle 经 connection 服务自己的 ctx 解析 webServer (Cordis 的 shadow),第三方调用者一律
 //              抛 "cannot get property "webServer" without inject" (checker/FINDINGS.md, token-diet 一节);这时改用同一个
-//              服务的 register(调用者的 ctx, channel, handler):rpc.handle 本来就转给它,只是 owner 换成真正的调用者
+//              服务的 register(调用者的 ctx, channel, handler):rpc.handle 本来就转给它,只是 owner 换成真正的调用者。
+//              0.3 的 rpc.handle 已用调用者的 ctx (EDSL.md 10.55),调用者 inject 了 webServer 就直接成功,不走这个分支
 //   sessionProjections
 //              put({ key, stateVersion, define, onHandle? }) → sessionProjections.register(define()),owned。
 //              define 是载荷 thunk,交出完整的投影定义 (init/apply/wire 都是载荷的闭包),它的 key、stateVersion 必须与
@@ -62,7 +63,7 @@
 //   liveConfig 环境端口,只读:得到 { current() },载荷在调用期取根插件条目当时的配置 (volatile 字段取出值的拷贝)。
 //              loader 就地提交 volatile 字段时不重挂,current() 读到新值;读它的 fiber 卸载后调用即抛错。
 //              这是载荷在调用期读外部状态,不进程序的分支 (要按配置分支,用外部读取 pluginConfig,edsl/EDSL.md 10.45、10.46)
-//   dnsOrder   层目标(docs/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
+//   dnsOrder   层目标(docs/extensions/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
 //   credentials / deepseekAccount / sessionTitle / sessions / sessionController / agents / agentDefaultModel / llm /
@@ -91,12 +92,12 @@
 //              其次会话头的 agentPreset。这两个服务是宿主的基础设施 (同 list 用的 agents),不算程序的依赖;不在即跳过。
 //              会话的 session/event (如 agent-preset/selected) 报告条目可能变了,适配层重新取,变了即重挂子 fiber。
 
-const { definePort, defineScope, useWorld } = require("./cordis.js");
+const { definePort, defineScope, useWorld, useDataWriter } = require("./cordis.js");
 const { defineTargets } = require("./layers.js");
 const dns = require("dns");
 const table = require("../hosts/dsh.json");
 
-// 写 dns 解析序的原函数。端口表给 dnsOrder 写 external: "base" 时(docs/LAYERS.md 3.1;现在没有开,理由见 L8 的结果),所有者装上期间把
+// 写 dns 解析序的原函数。端口表给 dnsOrder 写 external: "base" 时(docs/extensions/LAYERS.md 3.1;现在没有开,理由见 L8 的结果),所有者装上期间把
 // dns.setDefaultResultOrder 换成拦截函数:合法的值只换 base,不合法的照旧交给原函数(它会抛错);所有者的 set 绕过拦截。
 const setOrder = dns.setDefaultResultOrder;
 const ORDERS = ["ipv4first", "ipv6first", "verbatim"];
@@ -294,16 +295,54 @@ for (const [name, meta] of Object.entries(table.scopes)) {
     if (!scopePuts[name]?.[key]) throw new Error(`dsh.js: scope port ${name}.${key} has no register API`);
     ports[key] = { service: null, shapes: pm.put, put: scopePuts[name][key] };
   }
-  defineScope("dsh", name, { ...scopeLife[name], ports });
+  defineScope("dsh", name, { ...scopeLife[name], ports, name, mount: meta.mount === true });
 }
 
-function dshWorld(_component, req) {
+// dsh 的世界 (外部读取的回答, edsl/EDSL.md 10.20、10.21、10.57、10.58): 显示环境、环境变量, world.js 的读文件与读设置, 以及工具表.
+//   { kind: "tools", prefix? }  当前登记的工具名 (tools.getAll() 的 name, 去重排序), 给了 prefix 只要以它开头的
+// 读设置与工具表要宿主的服务, 从提问的 fiber 的 ctx 取 (适配层把 ctx 作为第三个参数交来).
+// watch 给 observe 用 (持续的外部读取, 10.58): setting 在 loader 发出 loader/config-update (条目的配置改动落到树上) 与任一 fiber
+// 的状态变化 (internal/status: 被改的条目重启之后, describe 才读得到新值) 时通知, tools 在 tools 服务发出 tools/change 时通知.
+// 通知只是"可能变了": 运行时重新问, 回答没变就不重载, 所以自己的重载引起的 internal/status 不会循环. 监听挂在提问的 fiber 上,
+// 随它卸载摘下, 也随取消订阅摘下. 别的请求不通知.
+const world = require("./world.js");
+function service(ctx, name) {
+  try { return ctx?.get(name) ?? null; } catch { return null; }
+}
+function toolNames(req, tools) {
+  for (const k of Object.keys(req)) if (k !== "kind" && k !== "prefix") throw new Error(`tools: unknown field ${k}`);
+  if (req.prefix !== undefined && typeof req.prefix !== "string") throw new Error("tools: prefix must be a string");
+  if (!tools || typeof tools.getAll !== "function") throw new Error("tools: the host has no tools service");
+  const names = new Set(tools.getAll().map((t) => t.name).filter((n) => typeof n === "string"));
+  return [...names].filter((n) => req.prefix === undefined || n.startsWith(req.prefix)).sort();
+}
+function dshWorld(component, req, ctx = null) {
   if (req === null || typeof req !== "object") return undefined;
   if (req.kind === "display")
     return process.platform !== "linux" || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
   if (req.kind === "env" && typeof req.name === "string") return process.env[req.name] ?? null;
-  return undefined;
+  if (req.kind === "tools") return toolNames(req, service(ctx, "tools"));
+  return world.answer(req, { settings: service(ctx, "settings") });
 }
+const WATCH = { setting: ["loader/config-update", "internal/status"], tools: ["tools/change"] };
+dshWorld.watch = (_component, req, notify, ctx) => {
+  const evs = req && WATCH[req.kind];
+  if (!evs || !ctx) return undefined;
+  const offs = evs.map((ev) => ctx.on(ev, () => notify()));
+  return () => { for (const off of offs) off(); };
+};
 useWorld(dshWorld);
+
+// 持久数据落盘 (edsl/PERSIST.md 3.4, runtime/cordis.js 的 useDataWriter): dsh 的 loader 不把 bundle 层插入的条目的改动写回磁盘,
+// settings 写配置走的是 configEditor.edit(条目, change): 在 profile 的 cordis.patch.yml 里写这个条目的 config, 再让 loader
+// reconcile (条目带着新配置重启, 与 fiber.update 的写即重启同一个结果)。这里同样写, 只改 edslData 一项。宿主没有 configEditor
+// (桩宿主、别的 profile) 或条目不归 loader 管时交回 undefined, 退回 fiber.update
+useDataWriter((fiber, config, ctx) => {
+  let editor;
+  try { editor = ctx.get?.("configEditor"); } catch { editor = undefined; }
+  const row = fiber.entry;
+  if (!editor || typeof editor.edit !== "function" || !row) return undefined;
+  return editor.edit(row, (raw) => ({ ...(raw ?? {}), edslData: structuredClone(config.edslData) }));
+});
 
 module.exports = { dshWorld };

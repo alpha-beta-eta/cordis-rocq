@@ -1,4 +1,4 @@
-(** * L1 with inputs during the run and unsettled starts (docs/LOCALITY.md, section 3.2)
+(** * L1 with inputs during the run and unsettled starts (docs/properties/LOCALITY.md, section 3.2)
 
     [Reach.reach_L1] applies one input at a settled state, then runs
     lifecycle steps only. Here the run may take orchestration inputs at
@@ -25,7 +25,10 @@
     The invariant [MInv] is [Reach.RInv] with one change: a fiber created
     during the run descends through spawns from a reached fiber of [γ1]
     or from a component in [SeedC]. An inserted fiber is of a [SeedC]
-    component; a key it may provide feeds only fibers in the seed. *)
+    component; a key it may provide feeds only fibers in the seed.
+
+    The start state is [Reach.SelfFree]: no component spawns itself, or
+    (as at every reachable state) a parent is named below its child. *)
 
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Progress Termination Dynamic Reach.
@@ -54,12 +57,8 @@ Section ReachMulti.
   Local Notation FeedsS := (FeedsS Σ prog).
   Local Notation KeyAgree := (@KeyAgree K Σ C).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
-  Variable rank : C -> nat.
-  Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
 
-  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
 
   Section Run.
     Variable γ1 : State.
@@ -79,7 +78,7 @@ Section ReachMulti.
       (exists m0 f0, Cone m0 /\ fibers γ1 m0 = Some f0 /\ fcomp f0 = c) \/ SeedC c.
 
     Record MInv (γ : State) : Prop := {
-      m_t : TInv γ;
+      m_t : TInvW γ;
       m_out : forall n, ~ InZ n -> fibers γ n = fibers γ1 n;
       m_keys : forall n fn k, ~ InZ n -> fibers γ1 n = Some fn ->
         In k (cdeps (fcomp fn)) -> KeyAgree γ γ1 k;
@@ -87,10 +86,12 @@ Section ReachMulti.
         fcomp f = fcomp f1;
       m_new : forall m fm, fibers γ m = Some fm -> fibers γ1 m = None ->
         ~ ~ (exists c, Src c /\ SpawnStar c (fcomp fm));
-      m_next : next γ1 <= next γ }.
+      m_next : next γ1 <= next γ;
+      m_sf : SelfFree Σ prog γ }.
 
-    Hypothesis Ht1 : TInv γ1.
+    Hypothesis Ht1 : TInvW γ1.
     Hypothesis Hout : forall n f, fibers γ1 n = Some f -> ~ Cone n -> settled_fiber γ1 n f.
+    Hypothesis Hsf1 : SelfFree Σ prog γ1.
 
     Lemma minv_init : MInv γ1.
     Proof.
@@ -105,7 +106,7 @@ Section ReachMulti.
       binds γ1 k = Some b -> ~ InZ (owner b).
     Proof.
       intros Hn Hf Hk Hb.
-      destruct (wf_bind _ _ _ _ (t_wf _ _ _ _ _ Ht1) k b Hb) as (fo & Ho & _ & Hkm & _).
+      destruct (wf_bind _ _ _ _ (tw_wf _ _ _ _ Ht1) k b Hb) as (fo & Ho & _ & Hkm & _).
       intros [Hc|Hno]; [|congruence].
       apply Hn; left; apply (cn_feed Σ prog γ1 SeedM (owner b) n fo fn Hc Ho Hf).
       exists (fcomp fo), k; split; [constructor|split; [|exact Hk]].
@@ -143,10 +144,10 @@ Section ReachMulti.
       assert (Hn : ~ ~ InZ n).
       { intros Hn; rewrite (outside_stuck γ n ℓ R Hn Hin) in Hs; discriminate. }
       destruct (lstep_present K_eq_dec Σ prog γ γ' n ℓ Hin Hs) as [fn Hfn].
-      destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn (m_t _ R) Hin Hs Hfn)
+      destruct (lstep_effects_sf K_eq_dec Σ prog γ γ' n ℓ fn (m_t _ R) (m_sf _ R) Hin Hs Hfn)
         as (E1 & E2 & E3 & E4 & E5).
       pose proof (step_next K_eq_dec Σ prog γ γ' ℓ Hs) as Hnext.
-      pose proof (t_wf _ _ _ _ _ Ht1) as W1.
+      pose proof (tw_wf _ _ _ _ Ht1) as W1.
       (* a key the stepping fiber provides feeds reached fibers only *)
       assert (Hfeed : forall x fx k, fibers γ1 x = Some fx -> In k (cdeps (fcomp fx)) ->
                  In k (cprovs (fcomp fn)) -> ~ ~ Cone x).
@@ -162,14 +163,14 @@ Section ReachMulti.
           + apply Hc; apply cn_seed; right; exists c, fx; split; [exact HS|split; [exact Hx|]].
             exists (fcomp fn), k; split; [exact Hss|split; [exact Hp|exact Hk]]. }
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ (m_t _ R) Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ (m_t _ R) Hs).
       - (* outside records *)
         intros x Hx.
         assert (Hxn : x <> n) by (intros ->; exact (Hn Hx)).
         destruct (fibers γ1 x) as [fx|] eqn:Hx1; [|exfalso; apply Hx; right; exact Hx1].
         pose proof (m_out _ R x Hx) as Hxγ; rewrite Hx1 in Hxγ.
         destruct (E1 x fx Hxn Hxγ) as [H|[H Hsp]]; [exact H|exfalso].
-        pose proof (t_so _ _ _ _ _ (m_t _ R) n fn x fx Hfn Hsp Hxγ) as Hpar.
+        pose proof (tw_so _ _ _ _ (m_t _ R) n fn x fx Hfn Hsp Hxγ) as Hpar.
         apply Hn; intros [HC|HN].
         + apply Hx; left; exact (cn_child Σ prog γ1 SeedM x n fx Hx1 Hpar HC).
         + destruct (wf_parent _ _ _ _ W1 x fx n Hx1 Hpar) as (fq & Hq & _); congruence.
@@ -209,6 +210,7 @@ Section ReachMulti.
                apply Hneg; exists c; split; [exact Hc|].
                apply (ss_step Σ prog _ (fcomp fn)); [exact Hss|exact Hsp].
       - pose proof (m_next _ R); lia.
+      - exact (selffree_step K_eq_dec Σ prog γ γ' ℓ (m_t _ R) (m_sf _ R) Hs).
     Qed.
 
     (** An insertion of a [SeedC] component keeps the invariant. *)
@@ -216,7 +218,7 @@ Section ReachMulti.
       MInv γ -> SeedC c -> step γ (OInsert c) = Some γ' -> MInv γ'.
     Proof.
       intros R Hc Hs.
-      pose proof (t_wf _ _ _ _ _ Ht1) as W1.
+      pose proof (tw_wf _ _ _ _ Ht1) as W1.
       pose proof (m_next _ R) as Hle.
       assert (Hs' := Hs); cbn [step] in Hs'.
       destruct (conflict K_eq_dec Σ prog γ c); [discriminate|]; injection Hs' as <-.
@@ -228,7 +230,7 @@ Section ReachMulti.
       { destruct (fibers γ1 (next γ)) as [f|] eqn:E; [|reflexivity].
         pose proof (wf_names _ _ _ _ W1 _ _ E); lia. }
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ _ _ (m_t _ R) Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ _ _ (m_t _ R) Hs).
       - intros x Hx; rewrite Old; [exact (m_out _ R x Hx)|].
         intros ->; apply Hx; right; exact New.
       - intros x fx k Hx Hx1 Hk; exact (m_keys _ R x fx k Hx Hx1 Hk).
@@ -241,6 +243,7 @@ Section ReachMulti.
           intros Hneg; apply Hneg; exists c; split; [right; exact Hc|constructor].
         + rewrite (Old m Hmn) in Hm'; exact (m_new _ R m fm Hm' Hm1).
       - cbn; lia.
+      - exact (selffree_step K_eq_dec Σ prog γ _ _ (m_t _ R) (m_sf _ R) Hs).
     Qed.
 
     (** A disposal, restart or reset at a fiber not outside the reach
@@ -262,7 +265,7 @@ Section ReachMulti.
         - destruct (life f) as [[e|]| | |]; try discriminate; injection Hs as <-; cbn in H';
             unfold fupd in H'; rewrite Nat.eqb_refl in H'; injection H' as <-; exists f; auto. }
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ (m_t _ R) Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ (m_t _ R) Hs).
       - intros y Hy; assert (y <> x) by (intros ->; exact (Hx Hy)).
         rewrite (Hf y H); exact (m_out _ R y Hy).
       - intros y fy k Hy Hy1 Hk; unfold KeyAgree, Reach.KeyAgree; rewrite Hb.
@@ -276,6 +279,7 @@ Section ReachMulti.
         + destruct (Hc fm Hm') as (f0 & H0 & E); rewrite E; exact (m_new _ R x f0 H0 Hm1).
         + rewrite (Hf m Hmx) in Hm'; exact (m_new _ R m fm Hm' Hm1).
       - pose proof (m_next _ R); pose proof (step_next K_eq_dec Σ prog γ γ' ℓ Hs); lia.
+      - exact (selffree_step K_eq_dec Σ prog γ γ' ℓ (m_t _ R) (m_sf _ R) Hs).
     Qed.
 
     (** Runs: lifecycle steps, and the inputs the seed allows. *)
@@ -311,12 +315,13 @@ Section ReachMulti.
 
   (** ** Settled starts *)
   Corollary reach_L1_multi γ0 Seed SeedC γ n :
-    TInv γ0 -> settled Σ prog γ0 -> MRun γ0 Seed SeedC γ0 γ -> ~ InZ Σ prog γ0 (SeedM γ0 Seed SeedC) n ->
+    TInvW γ0 -> SelfFree Σ prog γ0 -> settled Σ prog γ0 -> MRun γ0 Seed SeedC γ0 γ ->
+    ~ InZ Σ prog γ0 (SeedM γ0 Seed SeedC) n ->
     fibers γ n = fibers γ0 n /\ target γ n = target γ0 n /\
     forall ℓ, In ℓ (lifecycle_labels n) -> step γ ℓ = None.
   Proof.
-    intros T S Hr Hn.
-    exact (outside_frozen_multi γ0 Seed SeedC T (fun x f Hx _ => S x f Hx) γ n Hr Hn).
+    intros T P S Hr Hn.
+    exact (outside_frozen_multi γ0 Seed SeedC T (fun x f Hx _ => S x f Hx) P γ n Hr Hn).
   Qed.
 
   (** ** Unsettled starts: the unsettled fibers join the seed *)
@@ -337,16 +342,18 @@ Section ReachMulti.
     exists f, fibers γ0 n = Some f /\ ~ settled_fiber γ0 n f.
 
   Corollary reach_L1_unsettled γ0 Seed SeedC γ n :
-    TInv γ0 ->
+    TInvW γ0 -> SelfFree Σ prog γ0 ->
     let Seed' := fun x => Seed x \/ Unsettled γ0 x in
     MRun γ0 Seed' SeedC γ0 γ -> ~ InZ Σ prog γ0 (SeedM γ0 Seed' SeedC) n ->
     fibers γ n = fibers γ0 n /\ target γ n = target γ0 n /\
     forall ℓ, In ℓ (lifecycle_labels n) -> step γ ℓ = None.
   Proof.
-    intros T Seed' Hr Hn.
-    apply (outside_frozen_multi γ0 Seed' SeedC T); [|exact Hr|exact Hn].
+    intros T P Seed' Hr Hn.
+    apply (outside_frozen_multi γ0 Seed' SeedC T); [|exact P|exact Hr|exact Hn].
     intros x f Hx Hc.
     destruct (settled_fiber_dec γ0 x f) as [H|H]; [exact H|exfalso].
     apply Hc; apply cn_seed; left; right; exists f; auto.
   Qed.
+
+
 End ReachMulti.

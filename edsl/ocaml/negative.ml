@@ -1,4 +1,5 @@
-(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,early,cycle,local-root,ksub,platform-absent,opt-put}.rkt 相同) *)
+(* 类型检查通过, 但分析器或链接期检查拒绝的插件 (与 ../racket/bad/{partial,early,cycle,local-root,ksub,platform-absent,opt-put}.rkt 相同;
+   contrib-tag 与 contrib-prio 在 Racket 版是展开期错误, 这里由分析器拒绝) *)
 open Keys
 
 module Partial (S : Sym.S) = struct
@@ -67,4 +68,96 @@ module Platform_absent (S : Sym.S) = struct
   let win_child = plugin ~name:"win-child" ~inject:[] ~optional:[] ~provide:[] (done_ : (_, _, _) prog)
   let parent = plugin ~name:"parent" ~inject:[] ~optional:[] ~provide:[] (spawn win_child done_ : (_, _, _) prog)
   let plugins = (if Sym.on_platform [ "win32" ] then [ win_child ] else []) @ [ parent ]
+end
+
+module Contrib_tag (S : Sym.S) = struct
+  open S
+  (* 贡献带 tag: 标记由运行时按贡献者填 (宿主侧的 H3) *)
+  let forger = plugin ~name:"forger" ~inject:[ tools ] ~optional:[] ~provide:[]
+                 (put tools (record [ ("name", str "ls"); ("tag", str "tools-host") ]) done_ : ([ `Tools ], _, _) prog)
+  let plugins = [ forger ]
+end
+
+module Contrib_prio (S : Sym.S) = struct
+  open S
+  (* 贡献的 public 要是布尔, prio 要是非负整数 *)
+  let sloppy = plugin ~name:"sloppy" ~inject:[ tools ] ~optional:[] ~provide:[]
+                 (put tools (record [ ("name", str "ls"); ("public", str "yes") ]) done_ : ([ `Tools ], _, _) prog)
+  let negative = plugin ~name:"negative" ~inject:[ tools ] ~optional:[] ~provide:[]
+                   (put tools (record [ ("name", str "ls"); ("prio", int (-1)) ]) done_ : ([ `Tools ], _, _) prog)
+  let plugins = [ sloppy; negative ]
+end
+
+(* 循环里 provide (与 ../racket/bad/loop-provide.rkt 相同): 零次的路径漏了 provide, 两次的提供两次, 分析器拒绝 (edsl/EDSL.md 24) *)
+module Loop_provide (S : Sym.S) = struct
+  open S
+  let host =
+    plugin ~name:"host" ~inject:[ config ] ~optional:[] ~provide:[] ~export:[ (tools, 0) ]
+      (read config (fun cfg -> loop ~max:2 (field cfg "names") (fun n -> provide tools (record [ ("kind", n) ]) done_))
+        : ([ `Tools | `Config ], _, [ `Tools ]) prog)
+  let plugins = [ host ]
+end
+
+(* 提供名字的插件写了 par (与 ../racket/bad/par-provide.rkt 相同): 分析器拒绝 (edsl/EDSL.md 25) *)
+module Par_provide (S : Sym.S) = struct
+  open S
+  let host =
+    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ]
+      (provide tools (record [ ("kind", str "tools") ]) (par [ fail "x"; done_ ]) : ([ `Tools ], _, [ `Tools ]) prog)
+  let plugins = [ host ]
+end
+
+(* par 的分支里写了 try_ (与 ../racket/bad/par-try.rkt 相同): 分析器拒绝 (edsl/EDSL.md 25) *)
+module Par_try (S : Sym.S) = struct
+  open S
+  let racer =
+    plugin ~name:"racer" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (par [ try_ (fail "x") done_;
+             put tools (record [ ("name", str "b"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "b" ]) ]) done_ ]
+        : ([ `Tools ], _, _) prog)
+  let plugins = [ racer ]
+end
+
+(* par 的分支里写了 await (与 ../racket/bad/par-await.rkt 相同): 分析器拒绝 (edsl/EDSL.md 26) *)
+module Par_await (S : Sym.S) = struct
+  open S
+  let racer =
+    plugin ~name:"racer" ~inject:[ tools ] ~optional:[ config ] ~provide:[]
+      (par [ await config (fun _ -> done_);
+             put tools (record [ ("name", str "b"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "b" ]) ]) done_ ]
+        : ([ `Tools ], [ `Config ], _) prog)
+  let plugins = [ racer ]
+end
+
+(* 提供名字的插件写了 try_ (与 ../racket/bad/try-provide.rkt 相同): 分析器拒绝 (edsl/EDSL.md 22) *)
+module Try_provide (S : Sym.S) = struct
+  open S
+  let host =
+    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ]
+      (provide tools (record [ ("kind", str "tools") ]) (try_ (fail "x") done_) : ([ `Tools ], _, [ `Tools ]) prog)
+  let plugins = [ host ]
+end
+
+(* 反应里写了 try_ (与 ../racket/bad/try-react.rkt 相同): 分析器拒绝 (edsl/EDSL.md 22) *)
+module Try_react (S : Sym.S) = struct
+  open S
+  let watcher =
+    plugin ~name:"watcher" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (on "agent/created"
+         (fun ev ->
+           try_
+             (put tools (record [ ("restrict", field ev "agent"); ("deny", str "rm") ]) (fail "x"))
+             (put tools (record [ ("restrict", field ev "agent"); ("deny", str "ls") ]) done_))
+         done_
+        : ([ `Tools ], _, _) prog)
+  let plugins = [ watcher ]
+end
+
+(* #:rewind 的插件提供名字 (与 ../racket/bad/rewind-provide.rkt 相同; Racket 版是展开期错误, 这里是生成时的 invalid_arg) *)
+module Rewind_provide (S : Sym.S) = struct
+  open S
+  let host =
+    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ] ~rewind:true
+      (provide tools (record [ ("kind", str "tools") ]) done_ : ([ `Tools ], _, [ `Tools ]) prog)
+  let plugins = [ host ]
 end

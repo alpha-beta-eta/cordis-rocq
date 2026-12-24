@@ -26,8 +26,8 @@
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering Recovery
   Progress Termination Confluence StateInv Episode StateConf Compose Registry RegistryConf.
-From Cordis Require ReactRace.
-From Cordis Require Import Ext.Rewind.
+From Cordis Require Counterexamples.ReactRace.
+From Cordis Require Import Ext.Rewind Ext.RewindTerm.
 Import ListNotations.
 
 Definition ΣR : Service := Registry nat nat Nat.eq_dec.
@@ -269,36 +269,38 @@ Proof. vr. Qed.
 Lemma full_ok : runR g0 full = Some s1.
 Proof. vr. Qed.
 
-Lemma pinv_g0 : PInv Nat.eq_dec ΣR progR 2 g0.
+Lemma pinv_g0 : PInv Nat.eq_dec ΣR progR g0.
 Proof.
   apply (run_inv _ (fun g g' ℓ Hr P H =>
-           pinv_step Nat.eq_dec ΣR progR 2 HK_R rankR Hrank_R total_R
+           pinv_step Nat.eq_dec ΣR progR rankR Hrank_R total_R
              (wb_all _ (ch_wb _ _ HR)) (ui_all _ (ch_ui _ _ HR)) (ti_all _ (ch_ti _ _ HR))
              (fun k a b ta tb g Cab Ht Hy x Hx =>
                 ch_ri _ _ HR a b ta tb g (HG_R k a b Cab) Ht Hy x
                   (ServiceSeq.after_mono _ _ (fun b' => HG_R k a b') a ta x Hx))
              (fun k a b ta tb Cab Ht => ch_com _ _ HR a b ta tb (HG_R k a b Cab) Ht)
-             g g' ℓ Hr P H) pre _ _ pre_ok); [noreact | exact (pinv_init Nat.eq_dec ΣR progR 2)].
+             g g' ℓ Hr P H) pre _ _ pre_ok); [noreact | exact (pinv_init Nat.eq_dec ΣR progR)].
 Qed.
 
-Lemma cinv_g0 : CInv Nat.eq_dec ΣR progR 2 g0.
+Lemma cinv_g0 : RCInv Nat.eq_dec ΣR progR 2 g0.
 Proof.
-  apply (run_inv _ (fun g g' ℓ Hr C H => cinv_step Nat.eq_dec ΣR progR 2 HK_R nospawn_R total_R g g' ℓ Hr C H)
-           pre _ _ pre_ok); [noreact | exact (cinv_init Nat.eq_dec ΣR progR 2)].
+  apply (run_inv _ (fun g g' ℓ Hr C H => rcinv_step Nat.eq_dec ΣR progR 2 HK_R nospawn_R total_R g g' ℓ Hr C H)
+           pre _ _ pre_ok); [noreact|].
+  pose proof (cinv_init Nat.eq_dec ΣR progR) as C0.
+  split; [exact (tinv_init Nat.eq_dec ΣR progR 2) | exact (c_pi _ _ _ _ C0) | exact (c_ns _ _ _ _ C0)].
 Qed.
 
 Lemma wf_s1 : WF Nat.eq_dec ΣR progR s1.
 Proof.
   apply (t_wf Nat.eq_dec ΣR progR 2).
   apply (run_inv _ (fun g g' ℓ _ T H => tinv_step Nat.eq_dec ΣR progR 2 HK_R g g' ℓ T H) full _ _ full_ok);
-    [noreact | exact (c_t _ _ _ _ _ cinv_g0)].
+    [noreact | exact (rc_t _ _ _ _ _ cinv_g0)].
 Qed.
 
 Lemma wf_r11 : WF Nat.eq_dec ΣR progR r11.
 Proof.
   apply (t_wf Nat.eq_dec ΣR progR 2).
   exact (proj1 (ext_tinv_run Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body 2 HK_R
-                  false _ _ _ _ (c_t _ _ _ _ _ cinv_g0) (phi_init _ _ _ _) rew_run)).
+                  false _ _ _ _ (rc_t _ _ _ _ _ cinv_g0) (phi_init _ _ _ _) rew_run)).
 Qed.
 
 (** The two runs above satisfy every premise of [rewind_confluence_hyps]. *)
@@ -309,10 +311,10 @@ Theorem rewind_instance :
   (forall k, option_map (owner ΣR) (binds ΣR r11 k) = option_map (owner ΣR) (binds ΣR s1 k)) /\
   (forall k b1 b2, binds ΣR r11 k = Some b1 -> binds ΣR s1 k = Some b2 -> bst ΣR b1 ≃ bst ΣR b2).
 Proof.
-  apply (rewind_confluence_hyps Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body 2 HK_R
-           (reg_meet nat nat) HR rankR Hrank_R 1 ltac:(intros [| |]; cbn; lia) nospawn_R total_R HG_R g0 r11 s1 ph1).
+  apply (rewind_confluence_hyps Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body
+           (reg_meet nat nat) HR rankR Hrank_R nospawn_R total_R HG_R g0 r11 s1 ph1).
   - exact pinv_g0.
-  - exact (c_ns _ _ _ _ _ cinv_g0).
+  - exact (rc_ns _ _ _ _ _ cinv_g0).
   - exact rew_run.
   - exact ph1_run.
   - exact full_run.
@@ -320,6 +322,20 @@ Proof.
   - apply (ReactRace.quietb_ok Nat.eq_dec ΣR progR _ wf_s1); vr.
   - apply (ReactRace.nofailb_ok Nat.eq_dec ΣR progR _ wf_r11); vr.
   - apply (ReactRace.nofailb_ok Nat.eq_dec ΣR progR _ wf_s1); vr.
+Qed.
+
+(** Every extended run without orchestration from [g0] or from [r11]
+    stops, and where it stops every fiber is back in [PRun] and the state
+    is quiet ([RewindTerm.rewind_converges]); the hypotheses hold here. *)
+Theorem rewind_instance_converges γ ph :
+  ERun Nat.eq_dec ΣR progR dropR false g0 (fun _ => PRun) γ ph ->
+  (~ exists g : nat -> @State nat ΣR Cm * @Ph nat Cm, g 0 = (γ, ph) /\
+       forall i, ES (fst (g i)) (snd (g i)) (fst (g (S i))) (snd (g (S i)))) /\
+  ((forall γ' ph', ~ ES γ ph γ' ph') -> AllRun ph /\ quiet Nat.eq_dec ΣR progR γ).
+Proof.
+  exact (rewind_converges Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body
+           rankR Hrank_R 1 ltac:(intros [| |]; cbn; lia) (fun c c' _ => nospawn_R c c') g0 γ ph
+           (rcinv_tn Nat.eq_dec ΣR progR 2 g0 cinv_g0)).
 Qed.
 
 (** ** The cycle without progress is gone (TLA [Deeper] needs [Changed # {}])

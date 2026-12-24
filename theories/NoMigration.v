@@ -1,18 +1,19 @@
-(** * No state to migrate (research/components-dsu.md C2, step 1)
+(** * No state to migrate (docs/research/components-dsu.md C2, step 1)
 
     DSU migrates state from an old version to a new one. In the core
     calculus there is nothing to migrate: when an Unloading provider
     withdraws a provision ([L-Undo] on its [UProv]), the binding's state is,
     up to ≃, the initial state the provision was created with
     ([withdraw_initial]; on reachable states [withdraw_initial_reachable]).
-    This needs, of the section's hypotheses, [Bounded] bodies ([HK]),
-    complete provision ([Total]), well-behaved operations ([Hwb]),
-    inverses that do not depend on the state ([HUI], i.e. [UniformInv])
-    and the confluence tier's [RevAfter] ([HRI]); the theorem itself asks
-    [SInv] and [OpSrc] of the state. Without them it fails: the variable
+    This needs well-behaved operations ([Hwb]) and inverses that do not
+    depend on the state ([HUI], i.e. [UniformInv]), both only for the
+    operations some body performs ([OpUsed]), and the confluence tier's
+    [RevAfter] ([HRI]); no program hypothesis (no bounded bodies, no
+    complete provision). The theorem itself asks [SInvW] and [OpSrc] of
+    the state. Without them it fails: the variable
     store is not [UniformInv], and a provider of x = 0 with two dependents
     setting x := 1 and x := 2, unloaded in insertion order, withdraws the
-    provision holding x = 1 (docs/review/REVIEW.md, M1).
+    provision holding x = 1 (review 1, item M1).
     Under them, every operation on the provision has been undone by then:
     the dependents', because the guard [held] waited for them to unload;
     the provider's own, because they sit above the [UProv] in its
@@ -290,42 +291,30 @@ Section Initial.
   Local Notation cbody c := (body Σ (prog c)).
   Local Notation cprovs c := (provs Σ (prog c)).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
-  Variable rank : C -> nat.
-  Variable Rb : nat.
-  Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** No program hypothesis: [SInvW] (the invariant without the bounded
+      bodies part) holds along every execution under these three alone,
+      [Hwb] and [HUI] only for operations some body performs. *)
+  Hypothesis Hwb : forall a t, OpUsed Σ prog a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
-  Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
-    match run a t s, run a t' s with
-    | None, None => True
-    | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
-    | _, _ => False
-    end.
+    OpUsed Σ prog a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HRI : forall (k : K) (a b : Op Σ) (ta tb : nat) (g : S -> S), CoPair Σ prog k a b -> ta <> tb ->
     yields (Σ := Σ) a ta g ->
     forall x, After (CoPair Σ prog k a) a ta x -> shifted_ok (Σ := Σ) g (run b tb x) (run b tb (g x)).
-  Hypothesis HCom : forall (k : K) (a b : Op Σ) (ta tb : nat), CoPair Σ prog k a b -> ta <> tb ->
-    Commute (Σ := Σ) a ta b tb.
 
-  Local Notation SInv := (SInv K_eq_dec Σ prog Kb).
+  Local Notation SInvW := (SInvW K_eq_dec Σ prog).
 
   (** At the step that withdraws a provision, its state is ≃ the state it
       was created with: unloading leaves nothing behind to migrate. *)
   Theorem withdraw_initial (γ : @State K Σ C) n f k p acc w z b :
-    SInv γ -> OpSrc K_eq_dec Σ prog γ ->
+    SInvW γ -> OpSrc K_eq_dec Σ prog γ ->
     fibers Σ γ n = Some f -> life Σ f = Unloading Σ (UProv Σ k p :: acc) w z ->
     held Σ γ n (UProv Σ k p :: acc) = false ->
     binds Σ γ k = Some b -> pid Σ b = p ->
     exists s0, inilog Σ γ p = Some s0 /\ bst Σ b ≃ s0.
   Proof.
     intros SI OS Hn Hl Hh Hb Hp.
-    pose proof (sinv_wf K_eq_dec Σ prog Kb γ SI) as W.
-    destruct (s_inv K_eq_dec Σ prog Kb γ SI k b Hb)
+    pose proof (sinvw_wf K_eq_dec Σ prog γ SI) as W.
+    destruct (sw_inv K_eq_dec Σ prog γ SI k b Hb)
       as (s0 & L & s & Hi & [_ HL] & Hr & Hs).
     rewrite Hp in Hi, HL.
     assert (L0 : L = []).
@@ -345,10 +334,6 @@ Section Initial.
     exists s0, inilog Σ γ p = Some s0 /\ bst Σ b ≃ s0.
   Proof.
     intros R; apply withdraw_initial; [|exact (opsrc_reachable K_eq_dec Σ prog ls γ R)].
-    assert (G : forall γ0, SInv γ0 -> run_labels K_eq_dec Σ prog γ0 ls = Some γ -> SInv γ).
-    { clear R; induction ls as [|ℓ ls IH]; intros γ0 SI H; cbn in H; [injection H as <-; exact SI|].
-      destruct (step K_eq_dec Σ prog γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
-      exact (IH γ1 (sinv_step K_eq_dec Σ prog Kb HK Total (wb_all _ Hwb) (ui_all _ HUI) HRI γ0 γ1 ℓ SI Hs) H). }
-    exact (G _ (sinv_init K_eq_dec Σ prog Kb) R).
+    exact (sinvw_reach K_eq_dec Σ prog Hwb HUI HRI γ ls R).
   Qed.
 End Initial.

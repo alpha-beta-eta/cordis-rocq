@@ -11,7 +11,7 @@
     empty bag, [a]'s inverse would remove [b]'s entry; but that state never
     occurs while [a]'s entry is pending.
 
-    The relativized route (research/recheck.md section 3, route 1): ask the
+    The relativized route (docs/research/recheck.md section 3, route 1): ask the
     shift only at states reached after [a] ran, [After (CoPair k a) a t]
     ([ServiceSeq.After]), the condition the confluence tier already asks
     ([Compose.RevAfter], [StateInv]'s [HRI]), plus its failure half: where
@@ -55,10 +55,16 @@
       [Hind] nor [RecoveryDep]'s narrower [HindD] holds there
       ([ex_not_hind], [ex_not_hind_dep]); [ex_recovery] does.
 
+    [RecoveryAfterGroup.v] carries this over to a group of fibers
+    ([RecoveryGroup.v]) and gives the per-key form
+    ([recovery_key_after], as [Recovery.recovery_key]).
+
     Hypotheses, against [Recovery.recovery_from_init]: well-behaved
     operations ([Hwb], as there), uniform inverses ([HUI],
     [Compose.UniformInv]: an operation's inverse does not depend on the
-    state it ran at), and [HRA] for [CoPair] pairs, in place of [Hind]. No
+    state it ran at), both asked only of operations some component body
+    may perform ([OpUsed]), and [HRA] for [CoPair] pairs, in place of
+    [Hind]. No
     program hypothesis (bounded bodies, complete provision, rank) is asked,
     as in [Recovery.recovery_from_init].
     [Hind] gives [HRA] ([hind_hra]: [HRA] is the shift half of
@@ -74,12 +80,12 @@
     its provider's operation) are dropped from [Hind] ([CoPairD]); the
     other direction, the provider's pending inverse past a dependent's
     operation, stays under [Hind]. Here every [CoPair] pair, in both
-    directions, is asked only [HRA]. The two are not stacked into one
-    theorem asking [HRA] of [CoPairD] only: [SInvW] is kept by
-    [StateInv.sinvw_step], which asks [HRI] of every [CoPair] pair, and
-    dropping the dependent-to-provider pairs there would need [LoadFree]
-    (the provider's operations on its provision come before any dependent's)
-    inside [StateInv]'s removal argument, which this file does not redo. *)
+    directions, is asked only [HRA]. The two are stacked in
+    [RecoveryAfterLoc.v] ([recovery_dep_after]: [HRA] of [CoPairD] pairs
+    only), with [StateInvLoc.v] redoing [StateInv]'s removal argument under
+    [LoadFree] (the provider's operations on its provision come before any
+    dependent's); the same file gives the by-fiber form of [RecoveryLoc.v]
+    ([recovery_loc_after]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Recovery
@@ -94,9 +100,12 @@ Section Remove.
   Local Notation Item := (Op Σ * nat)%type.
 
   Variable M : Op Σ -> Op Σ -> Prop.
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** The operations the history may hold: well-behavedness and uniform
+      inverses are asked of these only. *)
+  Variable Ok : Op Σ -> Prop.
+  Hypothesis Hwb : forall a t, Ok a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    Ok a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   (** The shift, at states after [a], with its failure half. *)
   Hypothesis HRA : forall (a b : Op Σ) (ta tb : nat) (g : S -> S), M a b -> ta <> tb ->
     yields (Σ := Σ) a ta g ->
@@ -149,8 +158,8 @@ Section Remove.
     apply IH; [intros; apply H; right; auto | apply H; [left; reflexivity | exact Hxy]].
   Qed.
 
-  Lemma yields_respects a t g : yields (Σ := Σ) a t g -> respects (Σ := Σ) g.
-  Proof. intros (s & s' & o & Hr); exact (wb_inv a t (Hwb a t) s s' g o Hr). Qed.
+  Lemma yields_respects a t g : Ok a -> yields (Σ := Σ) a t g -> respects (Σ := Σ) g.
+  Proof. intros Ha (s & s' & o & Hr); exact (wb_inv a t (Hwb a t Ha) s s' g o Hr). Qed.
 
   (** Two shifts in a row, the second one past ≃. *)
   Lemma shifted_comp (f f' : S -> S) r0 r1 r1' r2' r2 :
@@ -270,10 +279,15 @@ Section Remove.
       injection E as -> _; exfalso; apply NT; exact (in_map snd _ _ I).
   Qed.
 
-  Lemma owned_respects λ L A : Owned λ L A -> forall g, In g (map snd A) -> respects (Σ := Σ) g.
+  Lemma owned_respects λ L A : AllP Ok L -> Owned λ L A -> forall g, In g (map snd A) -> respects (Σ := Σ) g.
   Proof.
-    intros (_ & _ & Hin & _) g I; apply in_map_iff in I as ([t g'] & <- & I); cbn.
-    destruct (Hin t g' I) as (_ & a & _ & Hy); exact (yields_respects a t g' Hy).
+    intros HP (_ & _ & Hin & _) g I; apply in_map_iff in I as ([t g'] & <- & I); cbn.
+    destruct (Hin t g' I) as (_ & a & IL & Hy); exact (yields_respects a t g' (HP _ IL) Hy).
+  Qed.
+
+  Lemma allp_mid (l1 l2 : list Item) x : AllP Ok (l1 ++ x :: l2) -> AllP Ok (l1 ++ l2).
+  Proof.
+    apply allp_incl; intros y I; apply in_app_iff in I as [I|I]; apply in_or_app; [left | right; right]; exact I.
   Qed.
 
   Lemma drop_owned_split λ (l1 l2 : list Item) a1 t1 :
@@ -286,10 +300,10 @@ Section Remove.
   (** Undoing the owned items, most recent first, removes them from the
       history. *)
   Theorem remove_owned λ L A s0 s :
-    CrossL L -> Owned λ L A -> Replay L s0 s ->
+    AllP Ok L -> CrossL L -> Owned λ L A -> Replay L s0 s ->
     exists s', Replay (drop λ L) s0 s' /\ apply_all Σ (map snd A) s ≃ s'.
   Proof.
-    revert L s; induction A as [|[t1 g1] A IH]; intros L s HC HO H.
+    revert L s; induction A as [|[t1 g1] A IH]; intros L s HP HC HO H.
     - (* nothing owned: dropping changes nothing *)
       assert (E : drop λ L = L).
       { destruct HO as (_ & _ & _ & Hcomp).
@@ -303,28 +317,27 @@ Section Remove.
       { intros b tb I; destruct (Hl2 b tb I) as [Hn Hlt]; split; [|lia].
         apply (HC (a1, t1) (b, tb)); [apply in_or_app; right; left; reflexivity
                                      | apply in_or_app; right; right; exact I | cbn; congruence]. }
-      destruct (replay_remove_on M (fun _ => True) (fun a t _ => Hwb a t)
-                  (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
-                  HRA_ok a1 t1 g1 l1 l2 s0 s (fun _ _ => I) Hm Hy H) as (s1 & R1 & E1).
+      destruct (replay_remove_on M Ok Hwb HUI
+                  HRA_ok a1 t1 g1 l1 l2 s0 s HP Hm Hy H) as (s1 & R1 & E1).
       assert (HC' : CrossL (l1 ++ l2)).
       { apply (crossl_incl (l1 ++ (a1, t1) :: l2)); [|exact HC].
         intros y I; apply in_app_iff in I as [I|I]; apply in_or_app; [left | right; right]; exact I. }
-      destruct (IH (l1 ++ l2) s1 HC' HO' R1) as (s' & R' & E').
+      destruct (IH (l1 ++ l2) s1 (allp_mid _ _ _ HP) HC' HO' R1) as (s' & R' & E').
       exists s'; split; [rewrite (drop_owned_split λ l1 l2 a1 t1 El Hl2); exact R'|].
       cbn [map apply_all].
       transitivity (apply_all Σ (map snd A) s1); [|exact E'].
-      apply (respects_apply_all _ (owned_respects λ _ A HO')); exact E1.
+      apply (respects_apply_all _ (owned_respects λ _ A (allp_mid _ _ _ HP) HO')); exact E1.
   Qed.
 
   (** Undoing the owned items moves past an operation that every owned
       operation may meet. *)
   Theorem shift_owned λ L A s0 s b T :
-    CrossL L -> Owned λ L A -> Replay L s0 s ->
+    AllP Ok L -> Ok b -> CrossL L -> Owned λ L A -> Replay L s0 s ->
     (forall t g a, In (t, g) A -> In (a, t) L -> M a b) ->
     (forall t g, In (t, g) A -> t <> T) ->
     shifted (Σ := Σ) (apply_all Σ (map snd A)) (run b T s) (run b T (apply_all Σ (map snd A) s)).
   Proof.
-    revert L s; induction A as [|[t1 g1] A IH]; intros L s HC HO H Hb HT.
+    revert L s; induction A as [|[t1 g1] A IH]; intros L s HP Okb HC HO H Hb HT.
     - cbn [map apply_all]; apply shifted_id.
     - destruct (owned_split λ L t1 g1 A HO) as (a1 & l1 & l2 & EL & Hy & El & Hl2 & HO').
       subst L.
@@ -338,23 +351,22 @@ Section Remove.
         by exact (replay_after a1 t1 l2 y1 s (af_run (M a1) a1 t1 y y1 g' o Hr) Hl Hm).
       assert (Mb : M a1 b) by (apply (Hb t1 g1 a1 (or_introl eq_refl)); apply in_or_app; right; left; reflexivity).
       pose proof (HRA a1 b t1 T g1 Mb (HT t1 g1 (or_introl eq_refl)) Hy s Haft) as Sh1.
-      destruct (replay_remove_on M (fun _ => True) (fun a t _ => Hwb a t)
-                  (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
-                  HRA_ok a1 t1 g1 l1 l2 s0 s (fun _ _ => I) Hm Hy H) as (s1 & R1 & E1).
+      destruct (replay_remove_on M Ok Hwb HUI
+                  HRA_ok a1 t1 g1 l1 l2 s0 s HP Hm Hy H) as (s1 & R1 & E1).
       assert (HC' : CrossL (l1 ++ l2)).
       { apply (crossl_incl (l1 ++ (a1, t1) :: l2)); [|exact HC].
         intros y0 I; apply in_app_iff in I as [I|I]; apply in_or_app; [left | right; right]; exact I. }
       assert (Hb' : forall t g a, In (t, g) A -> In (a, t) (l1 ++ l2) -> M a b).
       { intros t g a IA I; apply (Hb t g a (or_intror IA)).
         apply in_app_iff in I as [I|I]; apply in_or_app; [left | right; right]; exact I. }
-      pose proof (IH (l1 ++ l2) s1 HC' HO' R1 Hb' (fun t g IA => HT t g (or_intror IA))) as Sh2.
-      pose proof (respects_apply_all _ (owned_respects _ _ A HO')) as Hres.
+      pose proof (IH (l1 ++ l2) s1 (allp_mid _ _ _ HP) Okb HC' HO' R1 Hb' (fun t g IA => HT t g (or_intror IA))) as Sh2.
+      pose proof (respects_apply_all _ (owned_respects _ _ A (allp_mid _ _ _ HP) HO')) as Hres.
       cbn [map apply_all].
       apply (shifted_comp g1 (apply_all Σ (map snd A)) _ _ (run b T s1)
                (run b T (apply_all Σ (map snd A) s1)) _ Hres Sh1).
-      + apply (wb_respects b T (Hwb b T)); exact E1.
+      + apply (wb_respects b T (Hwb b T Okb)); exact E1.
       + exact Sh2.
-      + apply (wb_respects b T (Hwb b T)); apply Hres; symmetry; exact E1.
+      + apply (wb_respects b T (Hwb b T Okb)); apply Hres; symmetry; exact E1.
   Qed.
 End Remove.
 
@@ -380,9 +392,12 @@ Section RecoveryAfter.
   Local Notation cprovs c := (provs Σ (prog c)).
   Local Notation CoPair := (CoPair Σ prog).
 
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  Local Notation OpUsed := (OpUsed Σ prog).
+  (** Well behaved, uniform inverses: asked only of operations some
+      component body may perform. *)
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HRA : forall (k : K) (a b : Op Σ) (ta tb : nat) (g : S -> S), CoPair k a b -> ta <> tb ->
     yields (Σ := Σ) a ta g ->
     forall x, After (CoPair k a) a ta x -> shifted (Σ := Σ) g (run b tb x) (run b tb (g x)).
@@ -391,8 +406,7 @@ Section RecoveryAfter.
 
   Lemma sinv_step_after (γ γ' : State) ℓ : SInvW γ -> step γ ℓ = Some γ' -> SInvW γ'.
   Proof.
-    exact (sinvw_step K_eq_dec Σ prog (fun a t _ => Hwb a t)
-             (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
+    exact (sinvw_step K_eq_dec Σ prog Hwb HUI
              (fun k a b ta tb g Hc Ht Hy x Hx => shifted_ok_of g _ _ (HRA k a b ta tb g Hc Ht Hy x Hx))
              γ γ' ℓ).
   Qed.
@@ -502,16 +516,18 @@ Section RecoveryAfter.
       apply in_pitems in IA.
       assert (Iu : In (k, pid b, t, g) (uacc Σ fn)) by (apply in_uops; exact IA).
       pose proof (proj2 (uacc_bound_w K_eq_dec Σ prog γ n fn k (pid b) t g SI Hn Iu)); lia. }
-    pose proof (shift_owned (CoPair k) Hwb HUI (HRA k) (tokOwner Σ γ) (Some n) L A s0 s
-                  a (next γ) HC HO Rp Hb' HT) as Sh.
+    pose proof (pend_used_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HP.
+    pose proof (opat_used Σ prog _ _ _ Ha) as Ua.
+    pose proof (shift_owned (CoPair k) OpUsed Hwb HUI (HRA k) (tokOwner Σ γ) (Some n) L A s0 s
+                  a (next γ) HP Ua HC HO Rp Hb' HT) as Sh.
     unfold A in Sh; rewrite pitems_snd in Sh.
     pose proof (respects_apply_all (pend_list K_eq_dec Σ k (pid b) (pacc Σ γ n))) as Hres.
     assert (Hres' : respects (Σ := Σ) (apply_all Σ (pend_list K_eq_dec Σ k (pid b) (pacc Σ γ n)))).
-    { apply Hres; rewrite <- pitems_snd; exact (owned_respects Hwb _ _ _ _ HO). }
+    { apply Hres; rewrite <- pitems_snd; exact (owned_respects OpUsed Hwb _ _ _ _ HP HO). }
     apply (shifted_transfer _ _ (run a (next γ) s) (run a (next γ) (apply_all Σ (pend_list K_eq_dec Σ k (pid b) (pacc Σ γ n)) s)) _ Hres');
       [| exact Sh |].
-    - apply (wb_respects a (next γ) (Hwb a (next γ))); exact Eq.
-    - apply (wb_respects a (next γ) (Hwb a (next γ))); apply Hres'; symmetry; exact Eq.
+    - apply (wb_respects a (next γ) (Hwb a (next γ) Ua)); exact Eq.
+    - apply (wb_respects a (next γ) (Hwb a (next γ) Ua)); apply Hres'; symmetry; exact Eq.
   Qed.
 
   Theorem comm_at_sinv (γ : State) : SInvW γ -> CommAt K_eq_dec Σ n γ.
@@ -520,6 +536,7 @@ Section RecoveryAfter.
     destruct (sw_inv _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
     pose proof (owned_at γ k b L n SI Hb HPL) as HO.
     pose proof (pend_cross_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HC.
+    pose proof (pend_used_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HP.
     set (lab := tokOwner Σ γ) in *.
     assert (Hu : uacc Σ f = (k, pid b, t, h) :: uops Σ acc) by (unfold uacc; rewrite Hl; reflexivity).
     assert (Ix : In (k, pid b, t, h) (uacc Σ f)) by (rewrite Hu; left; reflexivity).
@@ -543,30 +560,35 @@ Section RecoveryAfter.
       rewrite Hu in I'; destruct I' as [E'|I'].
       - injection E' as E3 _; lia.
       - pose proof (sorted_head_max Σ _ _ _ Hsf I') as Hlt'; unfold itok in Hlt'; cbn in Hlt'; lia. }
-    rewrite EL in Rp.
-    destruct (replay_remove_on (CoPair k) (fun _ => True) (fun a t _ => Hwb a t)
-                (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
-                (HRA_ok (CoPair k) (HRA k)) bb t h l1 l2 s0 s (fun _ _ => I) Hm Hyh Rp) as (s1 & R1 & E1).
+    rewrite EL in Rp, HP.
+    pose proof (opat_used Σ prog _ _ _ Hopb) as Ub.
+    destruct (replay_remove_on (CoPair k) OpUsed Hwb HUI
+                (HRA_ok (CoPair k) (HRA k)) bb t h l1 l2 s0 s HP Hm Hyh Rp) as (s1 & R1 & E1).
     assert (Hn : lab t <> Some n) by (rewrite Hlt; intros E; injection E as E; exact (Hxn E)).
     rewrite EL in HO, HC.
     pose proof (owned_remove_other lab (Some n) l1 bb t l2 _ HO Hn) as HO'.
     assert (HC' : CrossL (CoPair k) lab (l1 ++ l2)).
     { apply (crossl_incl (CoPair k) lab (l1 ++ (bb, t) :: l2)); [|exact HC].
       intros y I; apply in_app_iff in I as [I|I]; apply in_or_app; [left | right; right]; exact I. }
-    destruct (remove_owned (CoPair k) Hwb HUI (HRA k) lab (Some n) _ _ s0 s1 HC' HO' R1) as (s2 & R2 & E2).
-    destruct (remove_owned (CoPair k) Hwb HUI (HRA k) lab (Some n) _ _ s0 s HC HO Rp) as (s3 & R3 & E3).
+    destruct (remove_owned (CoPair k) OpUsed Hwb HUI (HRA k) lab (Some n) _ _ s0 s1
+                (allp_mid OpUsed _ _ _ HP) HC' HO' R1) as (s2 & R2 & E2).
+    destruct (remove_owned (CoPair k) OpUsed Hwb HUI (HRA k) lab (Some n) _ _ s0 s HP HC HO Rp) as (s3 & R3 & E3).
     rewrite drop_app, (drop_cons_out lab (Some n) (bb, t) l2 Hn) in R3.
     assert (Hm' : forall c tc, In (c, tc) (drop lab (Some n) l2) -> CoPair k bb c /\ tc <> t).
     { intros c tc I; apply in_drop in I as [I _]; exact (Hm c tc I). }
-    destruct (replay_remove_on (CoPair k) (fun _ => True) (fun a t _ => Hwb a t)
-                (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
-                (HRA_ok (CoPair k) (HRA k)) bb t h _ _ s0 s3 (fun _ _ => I) Hm' Hyh R3) as (s4 & R4 & E4).
+    assert (HP3 : AllP OpUsed (drop lab (Some n) l1 ++ (bb, t) :: drop lab (Some n) l2)).
+    { refine (allp_incl OpUsed _ _ _ HP); intros y I.
+      apply in_app_iff in I as [I|[<-|I]]; apply in_or_app;
+        [left; exact (proj1 (proj1 (in_drop lab _ _ _) I)) | right; left; reflexivity
+        | right; right; exact (proj1 (proj1 (in_drop lab _ _ _) I))]. }
+    destruct (replay_remove_on (CoPair k) OpUsed Hwb HUI
+                (HRA_ok (CoPair k) (HRA k)) bb t h _ _ s0 s3 HP3 Hm' Hyh R3) as (s4 & R4 & E4).
     rewrite drop_app in R2.
     pose proof (replay_det _ _ _ _ R2 R4) as E24.
-    pose proof (owned_respects Hwb _ _ _ _ HO) as HG.
+    pose proof (owned_respects OpUsed Hwb _ _ _ _ HP HO) as HG.
     rewrite pitems_snd in HG, E2, E3.
     pose proof (respects_apply_all _ HG) as Hres.
-    pose proof (yields_respects Hwb bb t h Hyh) as Hhr.
+    pose proof (yields_respects OpUsed Hwb bb t h Ub Hyh) as Hhr.
     transitivity s2.
     - transitivity (apply_all Σ (pend_list K_eq_dec Σ k (pid b) (pacc Σ γ n)) (h s)).
       + apply Hres, Hhr; exact Eq.
@@ -684,8 +706,11 @@ Section SummaryAfter.
       the failure half, and without commutation or token irrelevance), for
       any program. *)
   Theorem summary_recovery_after G n ls (γ : @State K Σ C) σ :
-    (forall a t, WellBehaved (Σ := Σ) a t) -> UniformInv Σ -> RevAfterFull Σ G ->
-    Covers Σ prog G ->
+    (forall a t, OpUsed Σ prog a -> WellBehaved (Σ := Σ) a t) ->
+    (forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
+      OpUsed Σ prog a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) ->
+      fun_eq (Σ := Σ) g1 g2) ->
+    RevAfterFull Σ G -> Covers Σ prog G ->
     shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
     match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     forall k, match binds Σ γ k, σ k with
@@ -720,8 +745,8 @@ Section Instances.
               end.
   Proof.
     apply (summary_recovery_after K_eq_dec _ prog (fun _ _ => True)).
-    - exact (frozen_well_behaved F Cc c_eq_dec).
-    - exact (frozen_inverse_uniform F Cc c_eq_dec).
+    - intros a t _; exact (frozen_well_behaved F Cc c_eq_dec a t).
+    - intros a t s1 s2 s1' s2' g1 g2 o1 o2 _; exact (frozen_inverse_uniform F Cc c_eq_dec a t s1 s2 s1' s2' g1 g2 o1 o2).
     - apply revafter_full_total; [exact (frozen_revert_after F Cc c_eq_dec)|].
       intros [|c] t s'; discriminate.
     - intros k a b _; exact I.
@@ -740,8 +765,8 @@ Section Instances.
               end.
   Proof.
     apply (summary_recovery_after K_eq_dec _ prog (fun _ _ => True)).
-    - exact (listeners_well_behaved Cb cb_eq_dec).
-    - exact (listeners_inverse_uniform Cb cb_eq_dec).
+    - intros a t _; exact (listeners_well_behaved Cb cb_eq_dec a t).
+    - intros a t s1 s2 s1' s2' g1 g2 o1 o2 _; exact (listeners_inverse_uniform Cb cb_eq_dec a t s1 s2 s1' s2' g1 g2 o1 o2).
     - intros a b ta tb g _ _ Hy x Hx; exact (listeners_revert_after Cb cb_eq_dec _ a b ta tb g Hy x Hx).
     - intros k a b _; exact I.
   Qed.

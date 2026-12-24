@@ -1,4 +1,4 @@
-(** * Extension 3: effects with intersection lifetime (docs/EXTENSIONS.md, section 3)
+(** * Extension 3: effects with intersection lifetime (docs/extensions/EXTENSIONS.md, section 3)
 
     A plugin P attaches an effect to an agent A's context (restrict A's
     tools, add a plugin to A): the effect must go when either P or A ends.
@@ -188,7 +188,9 @@ Section Intersect.
   Proof. exact (parent_waits_child K_eq_dec Σ progN γ γ' n f m acc w z). Qed.
 
   (** ** Recovery *)
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** Only the operations some component body performs; the tables share
+      their bodies, so this is the same for every handler instance. *)
+  Hypothesis Hwb : forall a t, Recovery.OpUsed Σ progN a -> WellBehaved (Σ := Σ) a t.
   (** Any two operations two components may perform at one key, the
       components including every handler instance. *)
   Hypothesis Hind : forall k a b ta tb, CoPair Σ progN k a b -> ta <> tb ->

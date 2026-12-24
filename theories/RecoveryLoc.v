@@ -24,13 +24,26 @@
     The invariant [RL] adds this equality to [Recovery.R].
 
     The component of [n] enters as an invariant of the execution ([CI]);
-    [recovery_loc_present] derives it when [n] is still present at the
-    end, and [summary_recovery_loc] restates the summary theorem's
-    recovery tier under the narrowed hypotheses. *)
+    [recovery_loc_seen] derives it when [n] was present with [cn] at some
+    point of the execution, whether or not it is still present at the end
+    (it may have been removed after unloading); [recovery_loc_present] is
+    the case where it is present at the end. [recovery_key_loc] and
+    [recovery_exact_loc] start from any state where [n] holds nothing
+    pending, and read the conclusion key by key. [summary_recovery_loc]
+    restates the summary theorem's recovery tier under the narrowed
+    hypotheses.
+
+    [HindL] enters the invariant at two places only, stated at the current
+    binding state and at the keys of [kn] ([ShiftAtL], [CommAtL], as
+    [Recovery.ShiftAt] and [Recovery.CommAt]); [RL_step_at] takes them as
+    premises, and [RecoveryAfterLoc.v] supplies them from the confluence
+    tier's invariant instead of [HindL]. [RL_step_at] is the one-fiber
+    case of [RecoveryGroup.RNL_step_at]: [RL] is [RecoveryGroup.RNL] for
+    the group [{n}] ([RL_RNL], [RNL_RL]). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Summary.
-From Cordis Require ReactSurv Dynamic RecoveryDep.
+From Cordis Require ReactSurv Dynamic RecoveryDep RecoveryGroup.
 Import ListNotations.
 
 Section RecoveryLoc.
@@ -83,23 +96,7 @@ Section RecoveryLoc.
   (** The fiber [n], when present, is of component [cn]. *)
   Definition CI (γ : State) : Prop := forall fn, fibers γ n = Some fn -> fcomp fn = cn.
 
-  (** ** [n]'s pending inverses lie in [kn] *)
-  Lemma pend_kn (γ : State) k p g :
-    Prov γ -> CI γ -> In g (pend_list k p (pacc γ n)) -> kn k = true.
-  Proof.
-    intros PV HC Hin.
-    destruct (pend_good K_eq_dec Σ prog n γ k p g PV Hin) as (fn & t & a & Hn & _ & _ & Ha & _).
-    rewrite (HC fn Hn) in Ha; exact (Hkn k a Ha).
-  Qed.
-
-  Lemma pend_list_nil (γ : State) k p :
-    Prov γ -> CI γ -> kn k = false -> pend_list k p (pacc γ n) = [].
-  Proof.
-    intros PV HC Hk.
-    destruct (pend_list k p (pacc γ n)) as [|g l] eqn:E; [reflexivity|].
-    assert (Hin : In g (pend_list k p (pacc γ n))) by (rewrite E; left; reflexivity).
-    rewrite (pend_kn γ k p g PV HC Hin) in Hk; discriminate.
-  Qed.
+  (** ** [n]'s pending inverses respect ≃ *)
 
   Lemma pend_respects_loc (γ : State) k p g :
     Prov γ -> CI γ -> In g (pend_list k p (pacc γ n)) -> respects (Σ := Σ) g.
@@ -209,17 +206,6 @@ Section RecoveryLoc.
     intros y; exact (proj2 (HRI g Hy) h y (ex_intro _ s (ex_intro _ s' (ex_intro _ o Hrun)))).
   Qed.
 
-  Lemma undo_inv_respects_loc (γ : State) x f k p t h acc w z :
-    Prov γ -> fibers γ x = Some f -> kn k = true ->
-    life f = Unloading Σ (UOp Σ k p t h :: acc) w z -> respects (Σ := Σ) h.
-  Proof.
-    intros PV Hx Hk Hl.
-    assert (Hix : In (UOp Σ k p t h) (acc_of (life f))) by (rewrite Hl; left; reflexivity).
-    destruct (proj2 (pv_fib _ _ _ PV x f Hx) k p t h Hix)
-      as (_ & _ & b & s & s' & o & Hb & Hrun).
-    exact (wb_inv b t (HwbL k b t (fcomp f) Hk Hb) s s' h o Hrun).
-  Qed.
-
   (** ** The invariant *)
   Definition RL (γ : State) (σ : Store Σ) : Prop :=
     forall k, Rk (binds γ k) (σ k) (pend γ k) /\ (kn k = false -> σ k = store γ k).
@@ -227,416 +213,140 @@ Section RecoveryLoc.
   Lemma RL_R γ σ : RL γ σ -> R K_eq_dec Σ n γ σ.
   Proof. intros H k; exact (proj1 (H k)). Qed.
 
-  Lemma RL_transfer (γ γ' : State) σ :
-    (forall k, binds γ' k = binds γ k) ->
-    (forall k p, pend_list k p (pacc γ' n) = pend_list k p (pacc γ n)) ->
-    RL γ σ -> RL γ' σ.
+  (** ** What the invariant needs, at the current state
+
+      As [Recovery.ShiftAt] and [Recovery.CommAt], at the keys of [kn]
+      only: [n]'s pending inverses, applied together, move past a foreign
+      operation and commute with a foreign undo at the current binding
+      state. [HindL] gives both ([shift_atL_loc], [comm_atL_loc]);
+      [RecoveryAfterLoc.v] gets them from a state invariant instead. *)
+  Definition ShiftAtL (γ : State) : Prop :=
+    forall x f k a κ acc w b,
+      fibers γ x = Some f -> life f = Loading Σ (POp k a κ) acc w -> x <> n ->
+      op_binding K_eq_dec Σ prog γ x f k w = Some b -> kn k = true ->
+      shifted (Σ := Σ) (apply_all (pend_list k (pid b) (pacc γ n))) (run a (next γ) (bst b))
+        (run a (next γ) (apply_all (pend_list k (pid b) (pacc γ n)) (bst b))).
+
+  Definition CommAtL (γ : State) : Prop :=
+    forall x f k t h acc w z b,
+      fibers γ x = Some f -> life f = Unloading Σ (UOp Σ k (pid b) t h :: acc) w z -> x <> n ->
+      held Σ γ x (UOp Σ k (pid b) t h :: acc) = false -> binds γ k = Some b -> kn k = true ->
+      apply_all (pend_list k (pid b) (pacc γ n)) (h (bst b))
+        ≃ h (apply_all (pend_list k (pid b) (pacc γ n)) (bst b)).
+
+  Lemma shift_atL_loc (γ : State) : WF γ -> Prov γ -> CI γ -> LoadFree γ -> ShiftAtL γ.
   Proof.
-    intros Hb Hp HR k; destruct (HR k) as [H1 H2]; split.
-    - unfold pend in *; rewrite Hb; destruct (binds γ k); [rewrite Hp|]; exact H1.
-    - intros E; rewrite (H2 E); unfold store; rewrite Hb; reflexivity.
+    intros W PV HC LF x f k a κ acc w b Hx Hl Hxn Hob _.
+    exact (shifted_all Σ a (next γ) (pend_list k (pid b) (pacc γ n))
+             (pend_shift_loc γ x f k a κ acc w b W PV HC LF Hx Hl Hxn Hob) (bst b)).
   Qed.
 
-  Lemma RL_transfer' (γ γ' : State) σ :
-    (forall k, binds γ' k = binds γ k) -> (forall k, pend γ' k = pend γ k) ->
-    RL γ σ -> RL γ' σ.
+  Lemma comm_atL_loc (γ : State) : WF γ -> Prov γ -> CI γ -> CommAtL γ.
   Proof.
-    intros Hb Hp HR k; destruct (HR k) as [H1 H2]; split.
-    - rewrite Hb, Hp; exact H1.
-    - intros E; rewrite (H2 E); unfold store; rewrite Hb; reflexivity.
+    intros W PV HC x f k t h acc w z b Hx Hl Hxn Hh Hb _.
+    exact (commute_all Σ (pend_list k (pid b) (pacc γ n)) h
+             (pend_commute_loc γ x f k (pid b) t h acc w z W PV HC Hx Hl Hxn Hh
+                (ex_intro _ b (conj Hb eq_refl))) (bst b)).
   Qed.
 
-  (** Only key [k] changed. *)
-  Lemma RL_at (γ γ' : State) σ σ' k :
-    RL γ σ ->
-    (forall k', k' <> k -> binds γ' k' = binds γ k' /\ σ' k' = σ k' /\ pend γ' k' = pend γ k') ->
-    Rk (binds γ' k) (σ' k) (pend γ' k) -> (kn k = false -> σ' k = store γ' k) ->
-    RL γ' σ'.
+  (** ** Every step preserves the invariant
+
+      The case of [RecoveryGroup.RNL_step_at] where the group is [n]
+      alone: [RL] is [RecoveryGroup.RNL] for that group ([RL_RNL],
+      [RNL_RL]), [CI] gives [RecoveryGroup.GOp], and [ShiftAtL], [CommAtL]
+      give their group counterparts. *)
+  Local Notation inn := (fun m => Nat.eqb m n).
+  Local Notation blk γ k p := (RecoveryGroup.blk K_eq_dec Σ inn γ k p).
+
+  Lemma tagged_n (γ : State) k p G :
+    RecoveryGroup.Tagged Σ (blk γ k p) G -> map snd G = pend_list k p (pacc γ n).
   Proof.
-    intros HR Ho H1 H2 k'.
-    destruct (K_eq_dec k' k) as [->|Hne]; [split; assumption|].
-    destruct (Ho k' Hne) as (Eb & Es & Ep); destruct (HR k') as [A B]; split.
-    - rewrite Eb, Es, Ep; exact A.
-    - intros E; rewrite Es, (B E); unfold store; rewrite Eb; reflexivity.
+    intros HT.
+    assert (E : forall e, In e G -> fst e = n).
+    { intros [m g] Hin.
+      destruct (RecoveryGroup.tagged_good K_eq_dec Σ inn γ k p G m g HT Hin) as [Hm _].
+      apply Nat.eqb_eq; exact Hm. }
+    transitivity (blk γ k p n); [|unfold RecoveryGroup.blk; rewrite Nat.eqb_refl; reflexivity].
+    rewrite <- (HT n); unfold RecoveryGroup.tag; clear HT.
+    induction G as [|[m g] G IH]; [reflexivity|].
+    assert (Em : m = n) by exact (E _ (or_introl eq_refl)); subst m.
+    cbn [filter fst]; rewrite Nat.eqb_refl; cbn [map snd].
+    rewrite IH; [reflexivity|]; intros e He; exact (E e (or_intror He)).
   Qed.
 
-  Lemma bupd_other (β : K -> option (Binding Σ)) k o k' :
-    k' <> k -> bupd K_eq_dec Σ β k o k' = β k'.
-  Proof. intros H; unfold bupd, keqb; destruct (K_eq_dec k' k); [contradiction|reflexivity]. Qed.
-
-  Lemma bupd_same (β : K -> option (Binding Σ)) k o : bupd K_eq_dec Σ β k o k = o.
-  Proof. unfold bupd, keqb; destruct (K_eq_dec k k); [reflexivity|contradiction]. Qed.
-
-  Lemma supd_other (σ : Store Σ) k o k' : k' <> k -> supd K_eq_dec Σ σ k o k' = σ k'.
-  Proof. intros H; unfold supd, keqb; destruct (K_eq_dec k' k); [contradiction|reflexivity]. Qed.
-
-  Lemma supd_same (σ : Store Σ) k o : supd K_eq_dec Σ σ k o k = o.
-  Proof. unfold supd, keqb; destruct (K_eq_dec k k); [reflexivity|contradiction]. Qed.
-  Lemma frame_other (γ γ1 : State) x f (l : Life) σ k os :
-    x <> n -> (forall k', k' <> k -> binds γ1 k' = binds γ k') -> pacc γ1 n = pacc γ n ->
-    forall k', k' <> k ->
-      binds (set_life Σ γ1 x f l) k' = binds γ k' /\ supd K_eq_dec Σ σ k os k' = σ k' /\
-      pend (set_life Σ γ1 x f l) k' = pend γ k'.
+  Lemma tag_single m (l : list (S -> S)) :
+    RecoveryGroup.tag Σ m (map (fun g => (n, g)) l) = if Nat.eqb m n then l else [].
   Proof.
-    intros Hxn Hb Hp k' Hne.
-    assert (Eb : binds (set_life Σ γ1 x f l) k' = binds γ k') by exact (Hb k' Hne).
-    split; [exact Eb | split; [apply supd_other; exact Hne|]].
-    unfold Recovery.pend; rewrite Eb, pacc_set_life.
-    destruct (Nat.eqb_spec n x); [congruence|]; rewrite Hp; reflexivity.
+    unfold RecoveryGroup.tag; induction l as [|g l IH]; cbn [map filter fst];
+      [destruct (Nat.eqb m n); reflexivity|].
+    rewrite (Nat.eqb_sym n m); destruct (Nat.eqb m n); cbn [map snd]; rewrite IH; reflexivity.
   Qed.
 
-  (** ** A Loading step *)
-  Lemma RL_load (γ : State) x f P acc w σ :
-    WF γ -> Prov γ -> CI γ -> LoadFree γ -> RL γ σ -> fibers γ x = Some f -> life f = Loading Σ P acc w ->
-    RL (load_step K_eq_dec Σ prog γ x f P acc w) (shadow_apply (event_load K_eq_dec Σ prog γ x f P w) σ).
+  Lemma RL_RNL (γ : State) σ : RL γ σ -> RecoveryGroup.RNL K_eq_dec Σ inn kn γ σ.
   Proof.
-    intros W PV HC LF HR Hx Hl.
-    assert (Hpx : pacc γ x = acc) by (unfold Recovery.pacc; rewrite Hx, Hl; reflexivity).
-    assert (Hkeep : forall γ1 (l : Life),
-              (forall k, binds γ1 k = binds γ k) -> fibers γ1 = fibers γ ->
-              (forall k p, pend_list k p (acc_of l) = pend_list k p acc) ->
-              RL (set_life Σ γ1 x f l) σ).
-    { intros γ1 l Hb Hf Hp; apply (RL_transfer γ); [exact Hb | | exact HR].
-      apply (pend_list_keep K_eq_dec Σ n γ γ1 x f l Hx); [unfold Recovery.pacc; rewrite Hf; reflexivity|].
-      intros k p; rewrite Hp, Hl; reflexivity. }
-    destruct P as [| |k a κ|k s P'|c P'].
-    - cbn [load_step event_load Recovery.shadow_apply]; apply Hkeep; reflexivity.
-    - cbn [load_step event_load Recovery.shadow_apply]; apply Hkeep; reflexivity.
-    - (* an operation *)
-      rewrite load_step_op; cbn [event_load].
-      destruct (op_binding K_eq_dec Σ prog γ x f k w) as [b|] eqn:Hob.
-      2: { cbn [Recovery.shadow_apply]; apply Hkeep; reflexivity. }
-      pose proof (op_binding_spec K_eq_dec Σ prog γ x f k w b Hob) as Hb.
-      pose proof (loading_op Σ prog γ x f k a κ acc w PV Hx Hl) as Ha.
-      destruct (HR k) as [HRk HEk]; unfold Rk, Recovery.pend in HRk; rewrite Hb in HRk.
-      destruct (σ k) as [s0|] eqn:Hσk; [|contradiction].
-      cbn [Recovery.shadow_apply].
-      destruct (Nat.eqb_spec x n) as [->|Hxn].
-      + (* [n]'s own operation: the shadow does not move *)
-        assert (Hkk : kn k = true) by (rewrite (HC f Hx) in Ha; exact (Hkn k a Ha)).
-        destruct (run a (next γ) (bst b)) as [[[s' g] o]|] eqn:Hrun.
-        2: { apply Hkeep; reflexivity. }
-        apply (RL_at γ _ σ σ k HR).
-        * intros k' Hne; split; [|split; [reflexivity|]].
-          -- exact (bupd_other (binds γ) k _ k' Hne).
-          -- unfold Recovery.pend; rewrite pacc_set_life, Nat.eqb_refl.
-             cbn [set_life set_fiber with_fibers with_binds bump log_op log_ini binds acc_of].
-             rewrite bupd_other by exact Hne.
-             destruct (binds γ k') as [b'|]; [|reflexivity].
-             rewrite pend_list_uop_other by (left; exact (fun E => Hne (eq_sym E))).
-             rewrite Hpx; reflexivity.
-        * unfold Rk, Recovery.pend; rewrite pacc_set_life, Nat.eqb_refl.
-          cbn [set_life set_fiber with_fibers with_binds bump log_op log_ini binds acc_of].
-          rewrite bupd_same, Hσk; cbn [pid bst].
-          rewrite pend_list_uop_same; cbn [Recovery.apply_all].
-          rewrite Hpx in HRk.
-          transitivity (apply_all (pend_list k (pid b) acc) (bst b)); [|exact HRk].
-          apply apply_all_respects.
-          -- intros g' Hin; rewrite <- Hpx in Hin; exact (pend_respects_loc γ k _ g' PV HC Hin).
-          -- exact (wb_witness a (next γ) (HwbL k a (next γ) (fcomp f) Hkk Ha) (bst b) s' g o Hrun).
-        * intros E; rewrite Hkk in E; discriminate.
-      + (* a foreign operation *)
-        destruct (kn k) eqn:Ek.
-        * (* where [n] may operate: as in [Recovery] *)
-          pose proof (shifted_all Σ a (next γ) (pend_list k (pid b) (pacc γ n))
-                        (pend_shift_loc γ x f k a κ acc w b W PV HC LF Hx Hl Hxn Hob) (bst b)) as Hsh.
-          pose proof (wb_respects a (next γ) (HwbL k a (next γ) (fcomp f) Ek Ha) _ _ HRk) as Hres.
-          destruct (run a (next γ) (bst b)) as [[[s' h] o]|] eqn:Hrun.
-          -- destruct (run a (next γ) (apply_all (pend_list k (pid b) (pacc γ n)) (bst b)))
-               as [[[x2 h2] o2]|]; cbn in Hsh; [|contradiction].
-             destruct Hsh as [Ex2 _].
-             destruct (run a (next γ) s0) as [[[y h3] o3]|] eqn:Hy0; cbn in Hres; [|contradiction].
-             destruct Hres as [Ey _].
-             apply (RL_at γ _ σ _ k HR).
-             ++ apply frame_other; [exact Hxn | intros k' Hne; exact (bupd_other (binds γ) k _ k' Hne) | reflexivity].
-             ++ unfold Rk, Recovery.pend; rewrite pacc_set_life.
-                destruct (Nat.eqb_spec n x) as [E|_]; [congruence|].
-                cbn [set_life set_fiber with_fibers with_binds bump log_op log_ini binds].
-                rewrite bupd_same, supd_same, Hσk, Hy0; cbn [pid bst].
-                transitivity x2; [symmetry; exact Ex2 | exact Ey].
-             ++ intros E; congruence.
-          -- destruct (run a (next γ) (apply_all (pend_list k (pid b) (pacc γ n)) (bst b)))
-               as [[[x2 h2] o2]|]; cbn in Hsh; [contradiction|].
-             destruct (run a (next γ) s0) as [[[y h3] o3]|] eqn:Hy0; cbn in Hres; [contradiction|].
-             apply (RL_at γ _ σ _ k HR).
-             ++ apply frame_other; [exact Hxn | intros; reflexivity | reflexivity].
-             ++ unfold Rk, Recovery.pend; rewrite pacc_set_life.
-                destruct (Nat.eqb_spec n x) as [E|_]; [congruence|].
-                cbn [set_life set_fiber with_fibers with_binds bump binds].
-                rewrite Hb, supd_same, Hσk, Hy0; exact HRk.
-             ++ intros E; congruence.
-        * (* elsewhere the two stores are equal *)
-          assert (Es0 : s0 = bst b).
-          { pose proof (HEk eq_refl) as E; unfold Recovery.store in E; rewrite Hb in E.
-            injection E as E; exact E. }
-          subst s0.
-          pose proof (pend_list_nil γ k (pid b) PV HC Ek) as Hnil.
-          destruct (run a (next γ) (bst b)) as [[[s' h] o]|] eqn:Hrun.
-          -- apply (RL_at γ _ σ _ k HR).
-             ++ apply frame_other; [exact Hxn | intros k' Hne; exact (bupd_other (binds γ) k _ k' Hne) | reflexivity].
-             ++ unfold Rk, Recovery.pend; rewrite pacc_set_life.
-                destruct (Nat.eqb_spec n x) as [E|_]; [congruence|].
-                cbn [set_life set_fiber with_fibers with_binds bump log_op log_ini binds].
-                rewrite bupd_same, supd_same, Hσk, Hrun; cbn [pid bst].
-                unfold Recovery.pacc in Hnil |- *; cbn [bump log_op with_binds fibers]; rewrite Hnil; cbn; reflexivity.
-             ++ intros _; unfold Recovery.store.
-                cbn [set_life set_fiber with_fibers with_binds bump log_op log_ini binds].
-                rewrite bupd_same, supd_same, Hσk, Hrun; reflexivity.
-          -- apply (RL_at γ _ σ _ k HR).
-             ++ apply frame_other; [exact Hxn | intros; reflexivity | reflexivity].
-             ++ unfold Rk, Recovery.pend; rewrite pacc_set_life.
-                destruct (Nat.eqb_spec n x) as [E|_]; [congruence|].
-                cbn [set_life set_fiber with_fibers with_binds bump binds].
-                rewrite Hb, supd_same, Hσk, Hrun; exact HRk.
-             ++ intros _; unfold Recovery.store.
-                cbn [set_life set_fiber with_fibers with_binds bump binds].
-                rewrite Hb, supd_same, Hσk, Hrun; reflexivity.
-    - (* a provision *)
-      cbn [load_step event_load].
-      destruct (kmem K_eq_dec k (provs Σ (prog (fcomp f)))) eqn:Hk.
-      2: { cbn [Recovery.shadow_apply]; apply Hkeep; reflexivity. }
-      destruct (binds γ k) as [b|] eqn:Hb.
-      { cbn [Recovery.shadow_apply]; apply Hkeep; reflexivity. }
-      cbn [Recovery.shadow_apply].
-      match goal with |- RL ?γ' _ =>
-        assert (Hpl : forall k0 p0, pend_list k0 p0 (pacc γ' n) = pend_list k0 p0 (pacc γ n))
-      end.
-      { intros k0 p0; rewrite pacc_set_life; cbn [acc_of].
-        destruct (Nat.eqb_spec n x) as [->|_]; [rewrite Hpx|]; reflexivity. }
-      match goal with |- RL ?γ' _ =>
-        assert (Hbd : forall k0, binds γ' k0 =
-                  if keqb K_eq_dec k0 k then Some (mkBinding Σ (next γ) x s) else binds γ k0)
-          by reflexivity
-      end.
-      apply (RL_at γ _ σ _ k HR).
-      + intros k' Hne.
-        assert (Eb : keqb K_eq_dec k' k = false) by (unfold keqb; destruct (K_eq_dec k' k); [contradiction|reflexivity]).
-        split; [rewrite Hbd, Eb; reflexivity | split; [apply supd_other; exact Hne|]].
-        unfold Recovery.pend; rewrite Hbd, Eb.
-        destruct (binds γ k'); [apply Hpl | reflexivity].
-      + unfold Rk, Recovery.pend; rewrite Hbd, keqb_refl, supd_same, Hpl; cbn [pid bst].
-        rewrite (pend_fresh K_eq_dec Σ prog n γ k PV); cbn; reflexivity.
-      + intros _; unfold Recovery.store; rewrite Hbd, keqb_refl, supd_same; reflexivity.
-    - (* a spawn *)
-      cbn [load_step event_load Recovery.shadow_apply].
-      destruct (conflict K_eq_dec Σ prog γ c); [apply Hkeep; reflexivity|].
-      apply (RL_transfer γ); [intros; reflexivity | | exact HR].
-      intros k p; rewrite pacc_set_life.
-      destruct (Nat.eqb_spec n x) as [->|Hnx]; [rewrite Hpx; reflexivity|].
-      unfold Recovery.pacc; cbn; unfold fupd.
-      destruct (Nat.eqb_spec n (next γ)) as [->|_]; [|reflexivity].
-      rewrite (fresh_none K_eq_dec Σ prog γ W); reflexivity.
-  Qed.
-  (** ** An undo step *)
-  Lemma RL_undo (γ γ' : State) x f u acc w z σ :
-    WF γ -> Prov γ -> CI γ -> RL γ σ -> fibers γ x = Some f ->
-    life f = Unloading Σ (u :: acc) w z -> held Σ γ x (u :: acc) = false ->
-    undo_step K_eq_dec Σ γ x f u acc w z = Some γ' ->
-    RL γ' (shadow_apply (event_undo Σ γ x u) σ).
-  Proof.
-    intros W PV HC HR Hx Hl Hh H.
-    assert (Hpx : pacc γ x = u :: acc) by (unfold Recovery.pacc; rewrite Hx, Hl; reflexivity).
-    assert (Hpn : forall γ1, fibers γ1 = fibers γ ->
-              pacc (set_life Σ γ1 x f (Unloading Σ acc w z)) n
-              = if Nat.eqb n x then acc else pacc γ n).
-    { intros γ1 E; rewrite pacc_set_life; destruct (Nat.eqb n x); [reflexivity|].
-      unfold Recovery.pacc; rewrite E; reflexivity. }
-    assert (Hpop : forall γ1, fibers γ1 = fibers γ -> (forall k, binds γ1 k = binds γ k) ->
-              (forall k b, binds γ k = Some b ->
-                 pend_list k (pid b) (u :: acc) = pend_list k (pid b) acc) ->
-              RL (set_life Σ γ1 x f (Unloading Σ acc w z)) σ).
-    { intros γ1 Ef Eb Hu; apply (RL_transfer' γ); [exact Eb | | exact HR].
-      intros k; unfold Recovery.pend; cbn [set_life set_fiber with_fibers binds]; rewrite Eb.
-      destruct (binds γ k) as [b|] eqn:Hb; [|reflexivity].
-      rewrite Hpn by exact Ef.
-      destruct (Nat.eqb_spec n x) as [->|_]; [|reflexivity].
-      rewrite Hpx; symmetry; exact (Hu k b Hb). }
-    destruct u as [k p t g|k p|m]; cbn [undo_step event_undo] in *.
-    - destruct (binds γ k) as [b|] eqn:Hb.
-      2: { injection H as <-; cbn [Recovery.shadow_apply].
-           apply Hpop; [reflexivity | reflexivity|].
-           intros k0 b0 Hb0; apply pend_list_uop_other; left; congruence. }
-      destruct (Nat.eqb_spec (pid b) p) as [Hp|Hp].
-      2: { injection H as <-; cbn [Recovery.shadow_apply].
-           apply Hpop; [reflexivity | reflexivity|].
-           intros k0 b0 Hb0; apply pend_list_uop_other.
-           destruct (K_eq_dec k k0) as [->|Hne]; [right; congruence | left; exact Hne]. }
-      subst p; injection H as <-.
-      destruct (HR k) as [HRk HEk]; unfold Rk, Recovery.pend in HRk; rewrite Hb in HRk.
-      destruct (σ k) as [s0|] eqn:Hσk; [|contradiction].
-      cbn [Recovery.shadow_apply].
-      destruct (Nat.eqb_spec x n) as [->|Hxn].
-      + (* [n]'s own undo *)
-        assert (Hkk : kn k = true).
-        { apply (pend_kn γ k (pid b) g PV HC); rewrite Hpx, pend_list_uop_same; left; reflexivity. }
-        apply (RL_at γ _ σ σ k HR).
-        * intros k' Hne; split; [exact (bupd_other (binds γ) k _ k' Hne) | split; [reflexivity|]].
-          unfold Recovery.pend; rewrite Hpn by reflexivity; rewrite Nat.eqb_refl.
-          cbn [set_life set_fiber with_fibers with_binds binds]; rewrite bupd_other by exact Hne.
-          destruct (binds γ k') as [b'|]; [|reflexivity].
-          rewrite Hpx, pend_list_uop_other by (left; exact (fun E => Hne (eq_sym E))); reflexivity.
-        * unfold Rk, Recovery.pend; rewrite Hpn by reflexivity; rewrite Nat.eqb_refl.
-          cbn [set_life set_fiber with_fibers with_binds binds]; rewrite bupd_same, Hσk; cbn [pid bst].
-          rewrite Hpx, pend_list_uop_same in HRk; exact HRk.
-        * intros E; congruence.
-      + (* a foreign undo *)
-        destruct (kn k) eqn:Ek.
-        * pose proof (commute_all Σ (pend_list k (pid b) (pacc γ n)) g
-                        (pend_commute_loc γ x f k (pid b) t g acc w z W PV HC Hx Hl Hxn Hh
-                           (ex_intro _ b (conj Hb eq_refl))) (bst b)) as Hc.
-          pose proof (undo_inv_respects_loc γ x f k (pid b) t g acc w z PV Hx Ek Hl _ _ HRk) as Hg.
-          apply (RL_at γ _ σ _ k HR).
-          -- apply frame_other; [exact Hxn | intros k' Hne; exact (bupd_other (binds γ) k _ k' Hne) | reflexivity].
-          -- unfold Rk, Recovery.pend; rewrite pacc_set_life.
-             destruct (Nat.eqb_spec n x) as [E|_]; [congruence|].
-             cbn [set_life set_fiber with_fibers with_binds binds].
-             rewrite bupd_same, supd_same, Hσk; cbn [pid bst option_map].
-             transitivity (g (apply_all (pend_list k (pid b) (pacc γ n)) (bst b))); [exact Hc | exact Hg].
-          -- intros E; congruence.
-        * assert (Es0 : s0 = bst b).
-          { pose proof (HEk eq_refl) as E; unfold Recovery.store in E; rewrite Hb in E.
-            injection E as E; exact E. }
-          subst s0.
-          pose proof (pend_list_nil γ k (pid b) PV HC Ek) as Hnil.
-          apply (RL_at γ _ σ _ k HR).
-          -- apply frame_other; [exact Hxn | intros k' Hne; exact (bupd_other (binds γ) k _ k' Hne) | reflexivity].
-          -- unfold Rk, Recovery.pend; rewrite pacc_set_life.
-             destruct (Nat.eqb_spec n x) as [E|_]; [congruence|].
-             cbn [set_life set_fiber with_fibers with_binds binds].
-             rewrite bupd_same, supd_same, Hσk; cbn [pid bst option_map].
-             unfold Recovery.pacc in Hnil |- *; cbn [with_binds fibers]; rewrite Hnil; cbn; reflexivity.
-          -- intros _; unfold Recovery.store.
-             cbn [set_life set_fiber with_fibers with_binds binds].
-             rewrite bupd_same, supd_same, Hσk; reflexivity.
-    - destruct (relied Σ γ x p) eqn:Hr; [discriminate|].
-      destruct (binds γ k) as [b|] eqn:Hb.
-      2: { injection H as <-; cbn [Recovery.shadow_apply].
-           apply Hpop; [reflexivity | reflexivity | reflexivity]. }
-      destruct (Nat.eqb_spec (pid b) p) as [Hp|Hp].
-      2: { injection H as <-; cbn [Recovery.shadow_apply].
-           apply Hpop; [reflexivity | reflexivity | reflexivity]. }
-      injection H as <-; cbn [Recovery.shadow_apply].
-      apply (RL_at γ _ σ _ k HR).
-      + intros k' Hne; split; [exact (bupd_other (binds γ) k _ k' Hne) | split; [apply supd_other; exact Hne|]].
-        unfold Recovery.pend; rewrite Hpn by reflexivity.
-        cbn [set_life set_fiber with_fibers with_binds binds]; rewrite bupd_other by exact Hne.
-        destruct (binds γ k') as [b'|]; [|reflexivity].
-        destruct (Nat.eqb_spec n x) as [->|_]; [rewrite Hpx|]; reflexivity.
-      + unfold Rk, Recovery.pend.
-        cbn [set_life set_fiber with_fibers with_binds binds]; rewrite bupd_same, supd_same; exact I.
-      + intros _; unfold Recovery.store.
-        cbn [set_life set_fiber with_fibers with_binds binds]; rewrite bupd_same, supd_same; reflexivity.
-    - destruct (fibers γ m); [discriminate|].
-      injection H as <-; cbn [Recovery.shadow_apply].
-      apply Hpop; [reflexivity | reflexivity | reflexivity].
+    intros HR; split; [|intros k Hk; exact (proj2 (HR k) Hk)].
+    intros k; destruct (HR k) as [H _]; unfold Rk, Recovery.pend in H.
+    destruct (binds γ k) as [b|], (σ k) as [s|]; try exact H.
+    exists (map (fun g => (n, g)) (pend_list k (pid b) (pacc γ n))); split.
+    - intros m; rewrite tag_single; unfold RecoveryGroup.blk.
+      destruct (Nat.eqb_spec m n) as [->|_]; reflexivity.
+    - assert (Em : forall l : list (S -> S), map snd (map (fun g => (n, g)) l) = l)
+        by (induction l as [|g l IH]; cbn; [reflexivity | rewrite IH; reflexivity]).
+      rewrite Em; exact H.
   Qed.
 
-  (** ** Every step preserves the invariant *)
+  Lemma RNL_RL (γ : State) σ : RecoveryGroup.RNL K_eq_dec Σ inn kn γ σ -> RL γ σ.
+  Proof.
+    intros [HR O] k; split; [|exact (O k)].
+    specialize (HR k); unfold Rk, Recovery.pend.
+    destruct (binds γ k) as [b|], (σ k) as [s|]; try exact HR.
+    destruct HR as (G & HT & HA); rewrite <- (tagged_n γ k (pid b) G HT); exact HA.
+  Qed.
+
+  Lemma gop_n (γ : State) : CI γ -> RecoveryGroup.GOp Σ prog inn kn γ.
+  Proof.
+    intros HC m fm k a Hm Hf Ha; apply Nat.eqb_eq in Hm; subst m.
+    rewrite (HC fm Hf) in Ha; exact (Hkn k a Ha).
+  Qed.
+
+  Lemma shift_atNL_n (γ : State) : ShiftAtL γ -> RecoveryGroup.ShiftAtNL K_eq_dec Σ prog inn kn γ.
+  Proof.
+    intros SA x f k a κ acc w b G Hx Hl Hxn Hob Hk HT.
+    rewrite (tagged_n γ k (pid b) G HT).
+    apply Nat.eqb_neq in Hxn.
+    exact (SA x f k a κ acc w b Hx Hl Hxn Hob Hk).
+  Qed.
+
+  Lemma comm_atNL_n (γ : State) : CommAtL γ -> RecoveryGroup.CommAtNL K_eq_dec Σ inn kn γ.
+  Proof.
+    intros CA x f k t h acc w z b pre post Hx Hl Hh Hb Hk HT Hpre Hpost.
+    destruct (Nat.eqb_spec x n) as [->|Hxn].
+    - (* [n]'s own undo: nothing of [n] precedes its first inverse *)
+      destruct pre as [|[m g] pre]; [reflexivity|].
+      assert (Hin : In (m, g) (((m, g) :: pre) ++ post)) by (left; reflexivity).
+      destruct (RecoveryGroup.tagged_good K_eq_dec Σ inn γ k (pid b) _ m g HT Hin) as [Hm _].
+      apply Nat.eqb_eq in Hm; exfalso; exact (Hpre (m, g) (or_introl eq_refl) Hm).
+    - assert (Hp : post = []) by (apply Hpost; reflexivity).
+      subst post; rewrite app_nil_r in HT; rewrite (tagged_n γ k (pid b) pre HT).
+      exact (CA x f k t h acc w z b Hx Hl Hxn Hh Hb Hk).
+  Qed.
+
+  Theorem RL_step_at (γ γ' : State) ℓ σ :
+    WF γ -> Prov γ -> CI γ -> ShiftAtL γ -> CommAtL γ -> RL γ σ -> step γ ℓ = Some γ' ->
+    RL γ' (shadow_apply (event K_eq_dec Σ prog γ ℓ) σ).
+  Proof.
+    intros W PV HC SA CA HR H.
+    exact (RNL_RL γ' _ (RecoveryGroup.RNL_step_at K_eq_dec Σ prog inn kn HwbL γ γ' ℓ σ W PV
+             (gop_n γ HC) (shift_atNL_n γ SA) (comm_atNL_n γ CA) (RL_RNL γ σ HR) H)).
+  Qed.
+
   Theorem RL_step (γ γ' : State) ℓ σ :
     WF γ -> Prov γ -> CI γ -> LoadFree γ -> RL γ σ -> step γ ℓ = Some γ' ->
     RL γ' (shadow_apply (event K_eq_dec Σ prog γ ℓ) σ).
   Proof.
-    intros W PV HC LF HR H.
-    assert (Keep : forall γ1 x f (l : Life),
-              fibers γ x = Some f -> fibers γ1 = fibers γ ->
-              (forall k, binds γ1 k = binds γ k) -> acc_of l = acc_of (life f) ->
-              RL (set_life Σ γ1 x f l) σ).
-    { intros γ1 x f l Hx Ef Eb Ea; apply (RL_transfer γ); [exact Eb | | exact HR].
-      apply (pend_list_keep K_eq_dec Σ n γ γ1 x f l Hx); [unfold Recovery.pacc; rewrite Ef; reflexivity|].
-      intros; rewrite Ea; reflexivity. }
-    destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x].
-    - (* OInsert *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
-      apply (RL_transfer γ); [intros; reflexivity | | exact HR].
-      intros k p; unfold Recovery.pacc; cbn; unfold fupd.
-      destruct (Nat.eqb_spec n (next γ)) as [->|_]; [|reflexivity].
-      rewrite (fresh_none K_eq_dec Σ prog γ W); reflexivity.
-    - (* ODispose *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate]; injection H as <-.
-      apply (RL_transfer γ); [intros; reflexivity | | exact HR].
-      intros k p; unfold Recovery.pacc; cbn; unfold fupd.
-      destruct (Nat.eqb_spec n x) as [->|_]; [rewrite Hx|]; reflexivity.
-    - (* OReset *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [[z|]| | |] eqn:Hl; try discriminate; injection H as <-.
-      apply Keep; auto; rewrite Hl; reflexivity.
-    - (* LBegin *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [[z|]| | |] eqn:Hl; try discriminate.
-      destruct (target Σ prog γ x); [|discriminate]; injection H as <-.
-      apply Keep; auto; rewrite Hl; reflexivity.
-    - (* LStep *)
-      cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
-      destruct (may_step K_eq_dec Σ prog γ x P w) eqn:Ht; [|discriminate].
-      injection H as <-.
-      rewrite (event_LStep K_eq_dec Σ prog γ x f P acc w Hx Hl Ht).
-      apply RL_load; auto.
-    - (* LDivert *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
-      destruct (target_is K_eq_dec Σ prog γ x w); [discriminate|]; injection H as <-.
-      apply Keep; auto; rewrite Hl; reflexivity.
-    - (* LLeave *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [| |acc w|] eqn:Hl; try discriminate.
-      destruct (target_is K_eq_dec Σ prog γ x w); [discriminate|]; injection H as <-.
-      apply Keep; auto; rewrite Hl; reflexivity.
-    - (* LUndo *)
-      cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [| | |[|u acc] w z] eqn:Hl; try discriminate.
-      unheld H.
-      rewrite (event_LUndo K_eq_dec Σ prog γ x f u acc w z Hx Hl).
-      eapply RL_undo; eauto.
-    - (* LRetireChild *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [| | |[|[k p t g|k p|m0] acc] w z]; try discriminate.
-      destruct (fibers γ m0) as [g|] eqn:Hg; [|discriminate].
-      unheld H; destruct (Calculus.disposed Σ g); [discriminate|]; injection H as <-.
-      apply (RL_transfer γ); [intros; reflexivity | | exact HR].
-      intros k p; unfold Recovery.pacc; cbn; unfold fupd.
-      destruct (Nat.eqb_spec n m0) as [->|_]; [rewrite Hg|]; reflexivity.
-    - (* LUnloaded *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [| | |[|u acc] w z] eqn:Hl; try discriminate.
-      injection H as <-; apply Keep; auto; rewrite Hl; reflexivity.
-    - (* LRemove *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [z| | |] eqn:Hl; try discriminate.
-      destruct (Calculus.disposed Σ f && negb (has_child Σ γ x)); [|discriminate].
-      injection H as <-.
-      apply (RL_transfer γ); [intros; reflexivity | | exact HR].
-      intros k p; unfold Recovery.pacc; cbn; unfold fupd.
-      destruct (Nat.eqb_spec n x) as [->|_]; [rewrite Hx, Hl|]; reflexivity.
-    - (* OReact *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (life f) as [| |acc w|] eqn:Hl; try discriminate.
-      destruct (nth_error (reacts Σ (prog (fcomp f))) i) as [c|]; [|discriminate].
-      destruct (Calculus.disposed Σ f || conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
-      apply (RL_transfer γ); [intros; reflexivity | | exact HR].
-      intros k p; unfold Recovery.pacc; cbn; unfold fupd.
-      destruct (Nat.eqb_spec n x) as [->|_]; [rewrite Hx, Hl; reflexivity|].
-      destruct (Nat.eqb_spec n (next γ)) as [->|_]; [|reflexivity].
-      rewrite (fresh_none K_eq_dec Σ prog γ W); reflexivity.
-    - (* ORestart *)
-      cbn [Recovery.event Recovery.shadow_apply]; cbn [step] in H.
-      destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
-      destruct (Calculus.disposed Σ f); [discriminate|].
-      destruct (life f) as [|P acc w|acc w|] eqn:Hl; try discriminate; injection H as <-;
-      (apply Keep; auto; rewrite Hl; reflexivity).
+    intros W PV HC LF; exact (RL_step_at γ γ' ℓ σ W PV HC (shift_atL_loc γ W PV HC LF) (comm_atL_loc γ W PV HC)).
   Qed.
+
   (** ** Executions *)
 
   (** [P] holds at every state an execution passes through. *)
@@ -685,7 +395,47 @@ Section RecoveryLoc.
     rewrite (no_pending_inactive K_eq_dec Σ n γ Hn) in H1; exact H1.
   Qed.
 
-  (** ** [n]'s component along an execution where [n] survives *)
+  (** From any state where [n] holds nothing pending, along an execution
+      on which [n] keeps component [cn]: key by key, the two stores bind
+      the same keys, agree up to ≃ wherever [n] holds nothing pending
+      ([recovery_key_loc]), and are equal outside [kn]; everywhere once [n]
+      holds nothing pending at all ([recovery_exact_loc], the counterpart
+      of [Recovery.recovery_exact]). [LoadFree] holds on every reachable
+      state ([RecoveryDep.loadfree_init], [RecoveryDep.loadfree_step]). *)
+  Theorem recovery_key_loc (γ0 γ : State) ls (σ : Store Σ) :
+    WF γ0 -> Prov γ0 -> LoadFree γ0 -> no_pending K_eq_dec Σ n γ0 -> Along CI γ0 ls ->
+    shadow_run K_eq_dec Σ prog n γ0 ls (store γ0) = Some (γ, σ) ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => pend_list k (pid b) (pacc γ n) = [] -> bst b ≃ s
+              | None, None => True
+              | _, _ => False
+              end /\
+              (kn k = false -> σ k = store γ k).
+  Proof.
+    intros W PV LF H0 HA Hrun k.
+    assert (R0 : RL γ0 (store γ0)).
+    { intros k'; split; [exact (R_store K_eq_dec Σ n γ0 H0 k') | intros _; reflexivity]. }
+    destruct (recovery_loc γ0 ls _ γ σ W PV LF R0 HA Hrun) as (_ & _ & _ & HR).
+    split; [exact (R_key K_eq_dec Σ n γ σ (RL_R γ σ HR) k) | exact (proj2 (HR k))].
+  Qed.
+
+  Theorem recovery_exact_loc (γ0 γ : State) ls (σ : Store Σ) :
+    WF γ0 -> Prov γ0 -> LoadFree γ0 -> no_pending K_eq_dec Σ n γ0 -> Along CI γ0 ls ->
+    shadow_run K_eq_dec Σ prog n γ0 ls (store γ0) = Some (γ, σ) -> no_pending K_eq_dec Σ n γ ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => bst b ≃ s
+              | None, None => True
+              | _, _ => False
+              end /\
+              (kn k = false -> σ k = store γ k).
+  Proof.
+    intros W PV LF H0 HA Hrun H1 k.
+    destruct (recovery_key_loc γ0 γ ls σ W PV LF H0 HA Hrun k) as [Hk E]; split; [|exact E].
+    destruct (binds γ k) as [b|], (σ k); try exact Hk.
+    exact (Hk (H1 k (pid b))).
+  Qed.
+
+  (** ** [n]'s component along an execution *)
   Lemma gone_stays (γ γe : State) ls :
     run_labels K_eq_dec Σ prog γ ls = Some γe -> n < next γ -> fibers γ n = None ->
     fibers γe n = None.
@@ -715,22 +465,72 @@ Section RecoveryLoc.
         rewrite (gone_stays γ1 γe ls H ltac:(lia) Hf1) in He; discriminate.
   Qed.
 
-  Lemma along_present (γ γe : State) ls fe :
-    run_labels K_eq_dec Σ prog γ ls = Some γe -> WF γ ->
-    fibers γe n = Some fe -> fcomp fe = cn -> Along CI γ ls.
+  (** Once [n] is gone it stays gone, so [CI] holds trivially. *)
+  Lemma along_absent ls : forall (γ : State), n < next γ -> fibers γ n = None -> Along CI γ ls.
   Proof.
-    revert γ; induction ls as [|ℓ ls IH]; intros γ H W He Ec.
-    - cbn in H |- *; injection H as <-; split; [|exact I].
-      intros fn Hn; congruence.
-    - split.
-      + intros fn Hn; rewrite <- Ec; symmetry; exact (comp_persists γ γe (ℓ :: ls) fn fe H W Hn He).
-      + cbn in H |- *; destruct (step γ ℓ) as [γ1|] eqn:Hs; [|exact I].
-        exact (IH γ1 H (preservation K_eq_dec Σ prog γ γ1 ℓ W Hs) He Ec).
+    induction ls as [|ℓ ls IH]; intros γ Hlt Hn; cbn; split; try (intros fn E; congruence).
+    - exact I.
+    - destruct (step γ ℓ) as [γ1|] eqn:Hs; [|exact I].
+      pose proof (ReactSurv.step_next' K_eq_dec Σ prog γ γ1 ℓ Hs).
+      apply IH; [lia|].
+      destruct (fibers γ1 n) as [f1|] eqn:Hf1; [|reflexivity].
+      destruct (ReactSurv.fiber_step K_eq_dec Σ prog γ γ1 ℓ n f1 Hs Hf1 ltac:(lia)) as (f & Hf & _); congruence.
   Qed.
 
-  (** [n] is present at the end, not installed (it failed, was reset or
-      unloaded and waits for removal): its component is known, and only
-      what that component can reach is asked of the service. *)
+  (** From a state where [n] is present with [cn], forward. *)
+  Lemma along_forward ls : forall (γ : State) f,
+    WF γ -> fibers γ n = Some f -> fcomp f = cn -> Along CI γ ls.
+  Proof.
+    induction ls as [|ℓ ls IH]; intros γ f W Hn Ec; cbn; split; try (intros fn E; congruence).
+    - exact I.
+    - destruct (step γ ℓ) as [γ1|] eqn:Hs; [|exact I].
+      pose proof (wf_names K_eq_dec Σ prog γ W n f Hn) as Hlt.
+      pose proof (ReactSurv.step_next' K_eq_dec Σ prog γ γ1 ℓ Hs).
+      destruct (fibers γ1 n) as [f1|] eqn:Hf1.
+      + destruct (ReactSurv.fiber_step K_eq_dec Σ prog γ γ1 ℓ n f1 Hs Hf1 ltac:(lia)) as (f0 & Hf0 & Ec' & _).
+        rewrite Hn in Hf0; injection Hf0 as <-.
+        exact (IH γ1 f1 (preservation K_eq_dec Σ prog γ γ1 ℓ W Hs) Hf1 ltac:(congruence)).
+      + apply along_absent; [lia | exact Hf1].
+  Qed.
+
+  (** [n] is present with [cn] at some state the execution passes
+      through: [CI] holds along all of it (before, by [comp_persists];
+      after, by [along_forward]). *)
+  Lemma along_seen ls1 ls2 : forall (γ γ1 : State) f1,
+    WF γ -> run_labels K_eq_dec Σ prog γ ls1 = Some γ1 ->
+    fibers γ1 n = Some f1 -> fcomp f1 = cn -> Along CI γ (ls1 ++ ls2).
+  Proof.
+    induction ls1 as [|ℓ ls1 IH]; intros γ γ1 f1 W H Hn1 Ec.
+    - cbn in H; injection H as <-; exact (along_forward ls2 γ f1 W Hn1 Ec).
+    - split.
+      + intros fn Hn; rewrite <- Ec; symmetry.
+        exact (comp_persists γ γ1 (ℓ :: ls1) fn f1 H W Hn Hn1).
+      + cbn in H |- *; destruct (step γ ℓ) as [γ' |] eqn:Hs; [|exact I].
+        exact (IH γ' γ1 f1 (preservation K_eq_dec Σ prog γ γ' ℓ W Hs) H Hn1 Ec).
+  Qed.
+
+  (** [n] was present with component [cn] at some point of the execution
+      (after [ls1]); at the end it is not installed, or gone (removed after
+      unloading): its component is known, and only what that component can
+      reach is asked of the service. *)
+  Corollary recovery_loc_seen ls1 ls2 (γ1 γ : State) f1 σ :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls1 = Some γ1 -> fibers γ1 n = Some f1 -> fcomp f1 = cn ->
+    shadow_run K_eq_dec Σ prog n (@init K Σ C) (ls1 ++ ls2) (fun _ => None) = Some (γ, σ) ->
+    match fibers γ n with Some f => is_installed Σ (life f) = false | None => True end ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => bst b ≃ s
+              | None, None => True
+              | _, _ => False
+              end /\
+              (kn k = false -> σ k = store γ k).
+  Proof.
+    intros H1 Hn1 Ec Hrun Hn.
+    apply (recovery_loc_from_init (ls1 ++ ls2) γ σ Hrun); [|exact Hn].
+    exact (along_seen ls1 ls2 _ γ1 f1 (wf_init K_eq_dec Σ prog) H1 Hn1 Ec).
+  Qed.
+
+  (** The special case: [n] is present at the end, not installed (it
+      failed, was reset or unloaded and waits for removal). *)
   Corollary recovery_loc_present ls (γ : State) σ fn :
     shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
     fibers γ n = Some fn -> fcomp fn = cn -> is_installed Σ (life fn) = false ->
@@ -742,10 +542,8 @@ Section RecoveryLoc.
               (kn k = false -> σ k = store γ k).
   Proof.
     intros Hrun Hn Ec Hi.
-    apply (recovery_loc_from_init ls γ σ Hrun).
-    - exact (along_present _ γ ls fn (shadow_run_sound K_eq_dec Σ prog n _ ls _ γ σ Hrun)
-               (wf_init K_eq_dec Σ prog) Hn Ec).
-    - rewrite Hn; exact Hi.
+    apply (recovery_loc_seen ls [] γ γ fn σ); [| exact Hn | exact Ec | rewrite app_nil_r; exact Hrun | rewrite Hn; exact Hi].
+    exact (shadow_run_sound K_eq_dec Σ prog n _ ls _ γ σ Hrun).
   Qed.
 End RecoveryLoc.
 
@@ -789,19 +587,21 @@ Section SummaryLoc.
   Lemma coversd_coversn G cn : RecoveryDep.CoversD Σ prog G -> CoversN cn G.
   Proof. intros H k a b c' Ha Hb D Hd; apply (H k a b); exists cn, c'; auto. Qed.
 
-  Theorem summary_recovery_loc G cn kn n ls (γ : @State K Σ C) σ fn :
+  Theorem summary_recovery_loc G cn kn n ls1 ls2 (γ1 γ : @State K Σ C) f1 σ :
     RevertibleN cn kn G -> CoversN cn G ->
-    shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
-    fibers Σ γ n = Some fn -> Calculus.comp Σ fn = cn -> is_installed Σ (life Σ fn) = false ->
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls1 = Some γ1 ->
+    fibers Σ γ1 n = Some f1 -> Calculus.comp Σ f1 = cn ->
+    shadow_run K_eq_dec Σ prog n (@init K Σ C) (ls1 ++ ls2) (fun _ => None) = Some (γ, σ) ->
+    match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     forall k, match binds Σ γ k, σ k with
               | Some b, Some s => bst Σ b ≃ s
               | None, None => True
               | _, _ => False
               end.
   Proof.
-    intros (Hkn & Hwb & Hri) HG Hrun Hn Ec Hi k.
-    exact (proj1 (recovery_loc_present K_eq_dec Σ prog n cn kn Hkn Hwb
+    intros (Hkn & Hwb & Hri) HG H1 Hn1 Ec Hrun Hn k.
+    exact (proj1 (recovery_loc_seen K_eq_dec Σ prog n cn kn Hkn Hwb
                     (fun k a b ta tb c' Ha Hb D Hd Ht => Hri a b ta tb (HG k a b c' Ha Hb D Hd) Ht)
-                    ls γ σ fn Hrun Hn Ec Hi k)).
+                    ls1 ls2 γ1 γ f1 σ H1 Hn1 Ec Hrun Hn k)).
   Qed.
 End SummaryLoc.

@@ -1,5 +1,5 @@
 ------------------------------ MODULE Rewind ------------------------------
-(* Local rollback (research/incremental.md topic B): when the providers of
+(* Local rollback (docs/research/incremental.md topic B): when the providers of
    some of a fiber's keys change, the fiber undoes only back past its
    operations on those keys, waits for them to be visible again, and
    resumes its program from there, keeping the operations on the other keys.

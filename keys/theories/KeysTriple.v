@@ -11,7 +11,7 @@
     [KeysIntersect.tableE iprogT x], the intersection construction applied
     to the pair components ([iprogT]); the two are the same table
     ([tables_agree]), which is the order-independence of
-    docs/DIRECT-SEMANTICS.md, section 6.
+    docs/calculus/DIRECT-SEMANTICS.md, section 6.
 
     The rules:
     - [T-Begin n]: re-choose presence ([KeysOptional.orecomp]), then let a

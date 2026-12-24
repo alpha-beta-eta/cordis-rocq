@@ -76,7 +76,7 @@ let pluginConfig : ([> `PluginConfig ], read_cap) Port.t = Port.v ~host "pluginC
 let liveConfig : ([> `LiveConfig ], read_cap) Port.t = Port.v ~host "liveConfig"
 let entryId : ([> `EntryId ], read_cap) Port.t = Port.v ~host "entryId"
 
-(* 层目标 (docs/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
+(* 层目标 (docs/extensions/LAYERS.md): 进程的 dns 默认解析序, 值层 *)
 let dnsOrder : ([> `DnsOrder ], dns_layer put_cap) Port.t = Port.v ~host "dnsOrder"
 
 (* tools、webServer、connection、sessionProjections、systemPrompt、agentPresets、typert、commands、skills、events、settings 也能 read (得到服务本身, 载荷查询用). 同一个端口, 只读的那一面另起一个值:
@@ -94,7 +94,9 @@ let events_view : ([> `Events ], read_cap) Port.t = Port.v ~host "events"
 let settings_view : ([> `Settings ], read_cap) Port.t = Port.v ~host "settings"
 
 (* 作用域 agent: 实例是 agent/created 载荷里的 agent; restrict 落到它的 tools.restrict *)
-let agent : agent Scope.t = Scope.v ~host ~ports:[ "restrict" ] "agent"
+let agent : agent Scope.t = Scope.v ~host ~ports:[ "restrict" ] ~mount:true "agent"
+(* agent 能挂子插件 (edsl/EDSL.md 10.59): mount 进它的子插件跑在 agent 的上下文里 (agent.ctx.plugin) *)
+let agent_mount : agent Scope.mount = Scope.mount agent
 let restrict : (agent, restriction put_cap) Scope.port = Scope.port agent "restrict"
 
 module Make (S : Sym.S) = struct

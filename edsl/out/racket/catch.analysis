@@ -1,0 +1,16 @@
+tools-host: paths=1 maxlen=1 read=() read?=() put=() provide=(tools) spawn=() OK
+config: paths=1 maxlen=1 read=() read?=() put=() provide=(config) spawn=() OK
+namer: paths=3 maxlen=5 read=(config) read?=() put=(tools) provide=() spawn=() OK
+nested: paths=3 maxlen=4 read=() read?=() put=(tools) provide=() spawn=() OK
+lister: paths=4 maxlen=7 read=(config) read?=() put=(tools) provide=() spawn=() OK
+plain-lister: paths=4 maxlen=6 read=(config) read?=() put=(tools) provide=() spawn=() OK
+gatherer: paths=3 maxlen=6 read=() read?=() put=(tools) provide=() spawn=() OK
+late-namer: paths=1 maxlen=3 read=() read?=(config) put=(tools) provide=() spawn=() OK
+rank config = 0
+rank gatherer = 1
+rank late-namer = 1
+rank lister = 1
+rank namer = 1
+rank nested = 1
+rank plain-lister = 1
+rank tools-host = 0

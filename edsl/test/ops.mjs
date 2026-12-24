@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/ops.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/ops.mjs
 // dsh-ops 0.5.5 宿主半侧的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/ops 装) 在真实的 Cordis 上, 宿主服务是桩.
 // 真实的 dsh-ops 要宿主的内部模块 (@deepseek-ai/dsh-scope、dsh-app-boot), 桩上跑不起来; 这里的"原插件"是
 // fixtures/ops-shape/index.mjs, 与 dsh-ops 0.5.5 同形 (同样的子插件、inject 回调、监听器、段、provide、typert、预设、

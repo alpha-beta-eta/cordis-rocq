@@ -1,4 +1,4 @@
-(** * Extension 2: orchestrator obligations (docs/EXTENSIONS.md, section 2)
+(** * Extension 2: orchestrator obligations (docs/extensions/EXTENSIONS.md, section 2)
 
     Plugin markets, self-updaters and bundles install, remove and restart
     other plugins. What they install outlives them (it is written to
@@ -71,17 +71,17 @@ Section Orchestrator.
 
   (** ** Tier 1: after the last input, lifecycle steps terminate, and a
       state where none applies is settled *)
-  Theorem orch_live Kb rank Rb ins (γ : State) rs :
-    Obligations Σ prog Kb rank Rb -> DRun (@init K Σ C) [] ins γ rs ->
+  Theorem orch_live rank Rb ins (γ : State) rs :
+    Obligations Σ prog rank Rb -> DRun (@init K Σ C) [] ins γ rs ->
     NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
-  Proof. intros O R; exact (summary_live K_eq_dec Σ prog Kb rank Rb γ O (drun_reachable ins γ rs R)). Qed.
+  Proof. intros O R; exact (summary_live K_eq_dec Σ prog rank Rb γ O (drun_reachable ins γ rs R)). Qed.
 
   (** ** Tier 2: a fiber that is not installed has left no trace
 
       A shadow store for [n] exists, and every shadow run that reaches [γ]
       (in particular the one this execution gives) agrees with [γ]. *)
   Theorem orch_recovery G n ins (γ : State) rs :
-    Revertible Σ G -> Covers Σ prog G -> DRun (@init K Σ C) [] ins γ rs ->
+    RevertibleU Σ prog G -> Covers Σ prog G -> DRun (@init K Σ C) [] ins γ rs ->
     match fibers γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     (exists ls σ, shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ)) /\
     forall ls σ,
@@ -104,18 +104,15 @@ Section Orchestrator.
   (** O3: the two orchestrations leave the same surviving components. *)
   Definition SameOutcome (ins1 ins2 : list Input) : Prop := Permutation (scomps ins1) (scomps ins2).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** [Hwb], [HUI], [HTI] are asked only of the operations some component body performs. *)
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
-    match run a t s, run a t' s with
+    OpUsed a -> match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
     | _, _ => False
@@ -156,18 +153,18 @@ Section Orchestrator.
     apply Permutation_nth_error_bis in SO as (π & Inj & Bf & Hπ).
     exists π; split; [exact Inj|].
     assert (SL0 : SLInv Σ (@init K Σ C)) by (split; intros; discriminate).
-    pose proof (pinv_init K_eq_dec Σ prog Kb) as P0.
-    destruct (drun_inv K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _ _ _ []
+    pose proof (pinvw_init K_eq_dec Σ prog) as P0.
+    destruct (drun_inv_w K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom _ _ _ _ _ []
                 R1 (ledger_init Σ) P0 SL0) as (L1 & P1 & S1).
-    destruct (drun_inv K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom _ _ _ _ _ []
+    destruct (drun_inv_w K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom _ _ _ _ _ []
                 R2 (ledger_init Σ) P0 SL0) as (L2 & P2 & S2).
     cbn [app] in L1, L2.
-    pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ1 P1 S1 Q1 NF1) as F1.
-    pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ2 P2 S2 Q2 NF2) as F2.
+    pose proof (quiet_final_w K_eq_dec Σ prog rank Hrank γ1 P1 S1 Q1 NF1) as F1.
+    pose proof (quiet_final_w K_eq_dec Σ prog rank Hrank γ2 P2 S2 Q2 NF2) as F2.
     pose proof (proj1 (proj2 (proj1 F1))) as St1; pose proof (proj1 (proj2 (proj1 F2))) as St2.
     assert (Sur : bSurjective (length (scomps ins1)) π)
       by (apply (bInjective_bSurjective Bf); intros x y _ _ E; exact (Inj x y E)).
-    apply (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd (wb_all _ Hwb) (ti_all _ HTI) HCom); try assumption.
+    apply (final_agree_w K_eq_dec Σ prog rank Hrank Hwb HTI HCom); try assumption.
     - exact (ledger_rootinj Σ prog γ1 rs1 ins1 L1 St1 NF1).
     - intros n n' f f' Hn Pn Hn' Pn' E.
       exact (ledger_rootinj Σ prog γ2 rs2 ins2 L2 St2 NF2 n n' f f' Hn Pn Hn' Pn' (Inj _ _ E)).
@@ -207,6 +204,6 @@ Section Orchestrator.
     quiet K_eq_dec Σ prog γ -> quiet K_eq_dec Σ prog γs -> NoFailed Σ γ -> NoFailed Σ γs ->
     AgreeL Σ (slab rs ins) (slab rss (map IIns (scomps ins))) γ γs.
   Proof.
-    exact (static_assembly K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom ins γ γs rs rss).
+    exact (static_assembly K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom ins γ γs rs rss).
   Qed.
 End Orchestrator.

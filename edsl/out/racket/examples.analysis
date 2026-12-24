@@ -11,6 +11,10 @@ web: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 link: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 watcher: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 pool: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+echo: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+backend: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+lister: paths=2 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
+relink: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 vault-reader: paths=1 maxlen=2 read=(secret) read?=() put=(secret) provide=() spawn=() OK
 vault: paths=1 maxlen=2 read=() read?=() put=() provide=(secret) spawn=(vault-reader) OK
 tools-mirror: paths=1 maxlen=1 read=() read?=() put=() provide=(tools) spawn=() OK
@@ -20,18 +24,24 @@ door: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
 bell: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
 counter-view: paths=1 maxlen=2 read=() read?=() put=(tools) provide=() spawn=() OK
 counter: paths=1 maxlen=2 read=() read?=() put=() provide=() spawn=(counter-view) OK
+badge: paths=1 maxlen=3 read=() read?=() put=() provide=() spawn=() OK
 rank alias = 2
+rank backend = 2
+rank badge = 2
 rank bell = 2
 rank config = 0
 rank counter = 1
 rank counter-view = 2
 rank daemon = 2
 rank door = 2
+rank echo = 2
 rank greeter = 2
 rank link = 2
+rank lister = 2
 rank pet = 1
 rank pet-helper = 2
 rank pool = 2
+rank relink = 2
 rank runner = 2
 rank shell = 2
 rank shell-plus = 2

@@ -1,6 +1,7 @@
 (** * F on a set closed under providers, where the global F says nothing
 
-    The table of review I1 (docs/review/review2/checks/iso/F1.v): component 0
+    The table of review I1 (docs/review/review2/checks/iso/F1.v, deleted;
+    see commit 4b81248): component 0
     declares key 0 and never provides it; component 1 fails; component 2
     has no dependency and provides nothing; component 3 provides the key
     it declares, so no rank exists for the whole table, and is never
@@ -12,7 +13,7 @@
 
 From Stdlib Require Import List PeanoNat Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Progress Termination Confluence.
-From Cordis Require Import FailAbsent ClosureLoc FailLoc ReachTwice.
+From Cordis Require Import FailAbsent ClosureLoc FailLoc Counterexamples.ReachTwice.
 Import ListNotations.
 
 Definition progF (c : nat) : @Component nat ΣT nat :=
@@ -77,7 +78,7 @@ Proof.
 Qed.
 
 (** The global premise fails at [gF], and no rank exists for the table. *)
-Lemma gF_not_cinv0 Kb : ~ CInv0 Nat.eq_dec ΣT progF Kb gF.
+Lemma gF_not_cinv0 : ~ CInv0 Nat.eq_dec ΣT progF gF.
 Proof.
   intros [_ PI].
   assert (H0 : exists f, fibers ΣT gF 0 = Some f) by (vm_compute; eexists; reflexivity).
@@ -106,7 +107,7 @@ Proof.
   assert (H1 : exists f, fibers ΣT gG 1 = Some f) by (vm_compute; eexists; reflexivity).
   destruct H2 as [f Hf]; destruct H1 as [f' Hf'].
   exists f, f'; split; [exact Hf|]; split; [exact Hf'|]; split.
-  - apply (fail_absent_loc Nat.eq_dec ΣT progF U U_closed (fun _ => 0) U_rank 0 (fun c _ => le_n 0)
+  - apply (fail_absent_loc Nat.eq_dec ΣT progF U U_closed (fun _ => 0) U_rank
              gF gG 2 f 1 f' ok_F ok_G live_same Hf); [| exact Hf' | ..];
       revert Hf Hf'; vm_compute; intros Hf Hf'; injection Hf as <-; injection Hf' as <-; reflexivity.
   - revert Hf; vm_compute; intros Hf; injection Hf as <-; reflexivity.

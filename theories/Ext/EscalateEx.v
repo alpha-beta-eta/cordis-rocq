@@ -26,8 +26,8 @@
       although the run [runa] meets none.
     - [gives_depend_on_schedule_conf]: the same under every confluence
       premise of [Escalate.esc_agree] (a service with no operations, so
-      [Hwb], [HUI], [HTI], [HRI], [HCom] hold vacuously, and [Bounded],
-      rank and [Total] hold). Roots P (0) and Q (1) each spawn a child
+      [Hwb], [HUI], [HTI], [HRI], [HCom] hold vacuously, and the rank
+      and [Total] hold). Roots P (0) and Q (1) each spawn a child
       providing key 0; a spawn conflict is decided first come first
       served, so whichever child is spawned second makes its root fail on
       every retry, and that root is given up: [[1]] in one schedule, [[0]]
@@ -38,7 +38,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic Compose
-  Summary ReactRace ReachTwice.
+  Summary Counterexamples.ReactRace Counterexamples.ReachTwice.
 From Cordis Require Import Ext.Orchestrator Ext.Supervisor Ext.Escalate.
 Import ListNotations.
 
@@ -178,9 +178,6 @@ Module Retries.
     giv 0 0 0; lif (@LRemove nat 0); exact (er_nil _ _ _ _ _ _ _ _).
   Qed.
 
-  Lemma HK : forall c, Bounded ΣT 0 (body ΣT (prog c)).
-  Proof. intros [|c]; constructor. Qed.
-
   Lemma Hrank : forall c c', Above ΣT prog c c' -> 0 < 0.
   Proof.
     intros c c' [(k & Hp & _)|[Hs|Hr]].
@@ -222,7 +219,7 @@ Module Retries.
     AgreeL ΣT (slab [0; 1] (eff user log1)) (slab [0; 1] (eff user log2)) (st L1) (st L2).
   Proof.
     split; [reflexivity|]; split; [reflexivity|]; split; [reflexivity|]; split; [reflexivity|].
-    apply (esc_same_gives Nat.eq_dec ΣT prog 0 HK (fun _ => 0) 0 Hrank (fun _ => le_n 0) Total
+    apply (esc_same_gives Nat.eq_dec ΣT prog (fun _ => 0) Hrank Total
              (fun a => match a with end) (fun a => match a with end) (fun a => match a with end)
              (fun k a => match a with end) (fun k a => match a with end)
              pf pg pf pg user (fun _ => 1) (fun _ => 2) (st L1) (st L2) [0; 1] [0; 1] log1 log2 run1 run2).
@@ -292,9 +289,6 @@ Module Child.
     exact (er_nil _ _ _ _ _ _ _ _).
   Qed.
 
-  Lemma HK : forall c, Bounded ΣT 1 (body ΣT (prog c)).
-  Proof. intros [|[|[|c]]]; cbn; repeat constructor. Qed.
-
   Definition rank (c : nat) : nat := match c with 2 => 0 | _ => 1 end.
 
   Lemma Hrank : forall c c', Above ΣT prog c c' -> rank c < rank c'.
@@ -326,7 +320,7 @@ Module Child.
   Proof.
     assert (Es : scomps (eff user log) = []) by reflexivity.
     split; [reflexivity|]; split; [exact Es|]; split; [exact q|]; split; [exact nf|].
-    apply (esc_static Nat.eq_dec ΣT prog 1 HK rank 1 Hrank (fun c => ltac:(destruct c as [|[|[|c]]]; cbn; lia)) Total
+    apply (esc_static Nat.eq_dec ΣT prog rank Hrank Total
              (fun a => match a with end) (fun a => match a with end) (fun a => match a with end)
              (fun k a => match a with end) (fun k a => match a with end)
              pf pg user (fun _ => 1) (st L) (@init nat ΣT nat) [0] [] log run).
@@ -495,7 +489,7 @@ End Schedule.
 (** ** 4. Under the confluence tier too: a spawn-conflict race
 
     A service with no operations, so every confluence premise of
-    [esc_agree] holds ([HK], [Hrank], [Total], [Hwb], [HCom] below; [HUI],
+    [esc_agree] holds ([Hrank], [Total], [Hwb], [HCom] below; [HUI],
     [HTI], [HRI] likewise, [Op ΣT] being empty). Roots P (0) and Q (1)
     each spawn a child providing key 0 (components 2 and 3). Whichever
     child is spawned first stays; the other root fails with [EConflict] on
@@ -571,8 +565,6 @@ Module Race.
   Proof. intros n f e H; destruct n as [|[|[|n]]]; vm_compute in H; try discriminate; injection H as <-; discriminate. Qed.
 
   (** The confluence-tier premises of [esc_agree] hold for this table. *)
-  Lemma HK : forall c, Bounded ΣT 1 (body ΣT (prog c)).
-  Proof. intros [|[|c]]; cbn; repeat constructor. Qed.
   Definition rank (c : nat) : nat := match c with 0 | 1 => 0 | _ => 1 end.
   Lemma Hrank : forall c c', Above ΣT prog c c' -> rank c < rank c'.
   Proof.

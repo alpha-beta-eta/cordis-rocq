@@ -18,7 +18,7 @@ mkdir -p "$WORK" "$HERE/.out"
 REPLAY=$(sh "$HERE/calc/build.sh")
 [ -d "$HERE/../checker/.vendor" ] || sh "$HERE/../checker/setup.sh"
 cd "$HERE/cordis"
-RUN="node --no-warnings --import ../../checker/register.mjs run.mjs"
+RUN="node --no-warnings --import ../../edsl/register.mjs run.mjs"
 GEN=gen.mjs
 [ "${DIFFTEST_LIB:-core}" = intersect ] && GEN=gen-intersect.mjs   # 带载荷的反应, 只用 edsl 写法
 node $GEN "$LEN" > "$WORK/cases.json"

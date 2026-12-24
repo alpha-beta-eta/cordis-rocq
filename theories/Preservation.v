@@ -239,9 +239,6 @@ Section Preservation.
   Lemma wf_log_op (γ : State) t a : WF γ -> WF (log_op Σ γ t a).
   Proof. intros [W1 W2 W3 W4 W5 W6 W7 W8 W9 W10]; split; cbn [next fibers binds log_op]; auto. Qed.
 
-  Lemma wf_log_ini (γ : State) p s : WF γ -> WF (log_ini Σ γ p s).
-  Proof. intros [W1 W2 W3 W4 W5 W6 W7 W8 W9 W10]; split; cbn [next fibers binds log_ini]; auto. Qed.
-
   (** ** Simple rules *)
   Ltac step_inv H :=
     cbn [step] in H;
@@ -412,9 +409,6 @@ Section Preservation.
     intros Hn; unfold target; rewrite Hn.
     destruct (disposed f); [discriminate | auto].
   Qed.
-
-  Lemma active_installed (l : Life) : is_active Σ l = true -> is_installed l = true.
-  Proof. destruct l; cbn; congruence. Qed.
 
   (** ** Updating the state of a binding *)
   Lemma wf_bind_state (γ : State) k b s' :

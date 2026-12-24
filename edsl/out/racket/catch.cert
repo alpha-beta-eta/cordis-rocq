@@ -1,0 +1,122 @@
+# 契约证书: catch.ast
+
+判定: ✓ 按构造或经检查; △ 另靠一条约定 (载荷纪律或宿主服务的规格); ✗ 检查不过.
+证书是自动算出的, 不是机械化验证的: 插件满足前提这一段靠分析器与前端 (edsl/EDSL.md 13.1).
+
+## tools-host: 合流
+
+组件 (1): tools-host
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 1 步); 秩经链接期检查 (0–0)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+## config: 合流
+
+组件 (1): config
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 1 步); 秩经链接期检查 (0–0)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+## namer: 合流
+
+组件 (1): namer
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 5 步); 秩经链接期检查 (1–1)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 局部 catch (try): Ext/Catch.v: 安全与恢复已证; rt.js 与它逐步对拍; 合流与终止没有证明, 外部失败不接
+
+## nested: 合流
+
+组件 (1): nested
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 4 步); 秩经链接期检查 (1–1)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 局部 catch (try): Ext/Catch.v: 安全与恢复已证; rt.js 与它逐步对拍; 合流与终止没有证明, 外部失败不接
+
+## lister: 合流
+
+组件 (1): lister
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 7 步); 秩经链接期检查 (1–1)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 局部 catch (try): Ext/Catch.v: 安全与恢复已证; rt.js 与它逐步对拍; 合流与终止没有证明, 外部失败不接
+- 有界循环 (loop): 上界是常量, 展开后是有限的核心程序, 不需要新规则; 分析按上界展开路径
+
+## plain-lister: 合流
+
+组件 (1): plain-lister
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 6 步); 秩经链接期检查 (1–1)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 有界循环 (loop): 上界是常量, 展开后是有限的核心程序, 不需要新规则; 分析按上界展开路径
+
+## gatherer: 合流
+
+组件 (1): gatherer
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 6 步); 秩经链接期检查 (1–1)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 外部读取 (含 observe): errors/Async.v: 按世界展开就是核心程序, 定理对同一个世界成立; 外部拒绝是失败, 合流要终态无失败. observe 的变化是换世界, 之后的重载是 Reconfigure.v
+- fiber 内的并发 (par): Ext/Par.v: 换成另一个交错 (ps_pick) 保持安全与恢复; 运行时走出的交错就是那个组件, 由 test/par.js 对拍支撑
+
+## late-namer: 合流
+
+组件 (1): late-namer
+
+- M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 3 步); 秩经链接期检查 (1–1)
+- E ✓ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber)
+- K ✓ EDSL 取 G 为全关系, 只碰 EDSL 自己的贡献键
+- T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
+- V ✓ 贡献服务已证 (Contrib.v)
+
+用到的扩展:
+- 可选依赖: Ext/Optional.v, ExtSummary.v: 四层都已证; 合流比较规范化的终态, 没有静态组装的对应
+- 加载中途等待 (await): Ext/RewindOpt.v: 可选键上的就地续上 (ro_grow) 保持安全与恢复; 停在键缺席处是不走这一步; rt.js 的停止点满足前提由 test/await.js 支撑
+

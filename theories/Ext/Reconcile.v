@@ -1,4 +1,4 @@
-(** * A group that reconciles its members (docs/EXTENSIONS.md, section 2.6)
+(** * A group that reconciles its members (docs/extensions/EXTENSIONS.md, section 2.6)
 
     The flat reading of a group: its members are roots, inserted and
     disposed through the record, and the group is an emitting fiber
@@ -22,8 +22,8 @@
       orchestrate, which is O2's "no loop" for this emitter
       (cf. dsh-free-search's write-back loop, docs/audit/PLUGIN-AUDIT.md).
     - [reconcile_complete]: an execution whose record ends with the
-      reconciliation, once the queue is empty and the state quiet with no
-      failed fiber, agrees up to renaming with loading the non-member
+      reconciliation, once the state is quiet with no failed fiber
+      (whatever is left in the event queue), agrees up to renaming with loading the non-member
       survivors and [L] from scratch. This is the paper's claim (§5.2.1,
       after Theorem 80) for the group's keyed diff, in the flat reading.
 
@@ -418,13 +418,8 @@ Section Complete.
     cbn in H; rewrite icomps_app; cbn; rewrite length_app; lia.
   Qed.
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
   Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
     run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
@@ -448,8 +443,8 @@ Section Complete.
   Definition scratch (R : list Input) (L : list C) : list Input :=
     map IIns (filter (fun c => negb (mem c)) (scomps R) ++ L).
 
-  Theorem reconcile_complete (γ γs : State) rs rss R L :
-    ERun K_eq_dec Σ prog E emit (@init K Σ C) [] [] [] γ rs (R ++ reconcile R L) [] ->
+  Theorem reconcile_complete (γ γs : State) rs rss R L p :
+    ERun K_eq_dec Σ prog E emit (@init K Σ C) [] [] [] γ rs (R ++ reconcile R L) p ->
     NoDup L ->
     DRun (@init K Σ C) [] (scratch R L) γs rss ->
     quiet K_eq_dec Σ prog γ -> quiet K_eq_dec Σ prog γs -> NoFailed Σ γ -> NoFailed Σ γs ->
@@ -458,7 +453,9 @@ Section Complete.
   Proof.
     intros Er NL Ds Q Qs NF NFs.
     pose proof (erun_init K_eq_dec Σ prog E emit _ _ _ _ Er) as D.
-    apply (dynamic_agree_perm K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+    apply (dynamic_agree_perm K_eq_dec Σ prog rank Hrank (fun a t _ => Hwb a t)
+             (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
+             (fun a t t' s _ => HTI a t t' s) HRI HCom
              _ _ γ γs rs rss D Ds); try assumption.
     unfold SameOutcome, scratch; rewrite scomps_static.
     exact (reconcile_outcome C_eq_dec mem R L (bdis_prefix R _ γ rs D) NL).
@@ -518,9 +515,9 @@ Section GroupKey.
     subst p; exists b, fo; repeat split; assumption.
   Qed.
 
-  Theorem group_scope E (emit : C -> E -> list Input -> list Input) Kb rank Rb
+  Theorem group_scope E (emit : C -> E -> list Input -> list Input) rank
       (γ : State) rs h p n f :
-    Obligations Σ prog Kb rank Rb -> TotalProv Σ prog ->
+    RankInc Σ prog rank -> TotalProv Σ prog ->
     ERun K_eq_dec Σ prog E emit (@init K Σ C) [] [] [] γ rs h p ->
     quiet K_eq_dec Σ prog γ -> NoFailed Σ γ -> fibers γ n = Some f -> mem (fcomp f) = true ->
     (is_active Σ (life f) = true <->
@@ -530,9 +527,9 @@ Section GroupKey.
   Proof.
     intros O Tot R Q NF Hn Mf.
     destruct (drun_labels K_eq_dec Σ prog _ _ _ _ _ (erun_init K_eq_dec Σ prog E emit _ _ _ _ R)) as (ls & Hls).
-    pose proof (cinv0_reachable K_eq_dec Σ prog Kb ls γ (proj1 O) Tot Hls) as CI.
-    pose proof (proj2 (summary_live K_eq_dec Σ prog Kb rank Rb γ O (ex_intro _ ls Hls)) Q) as St.
-    rewrite (active_iff K_eq_dec Σ prog Kb γ n f CI St NF Hn); split.
+    pose proof (cinv0_reachable K_eq_dec Σ prog ls γ Tot Hls) as CI.
+    pose proof (summary_settled_r K_eq_dec Σ prog rank γ O (ex_intro _ ls Hls) Q) as St.
+    rewrite (active_iff K_eq_dec Σ prog γ n f CI St NF Hn); split.
     - intros H; split; [exact (H gk (Hmem _ Mf))|]; intros k Hk _; exact (H k Hk).
     - intros [Hg Ho] k Hk; destruct (K_eq_dec k gk) as [->|Hne]; [exact Hg | exact (Ho k Hk Hne)].
   Qed.

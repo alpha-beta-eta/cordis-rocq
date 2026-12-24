@@ -99,6 +99,34 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "square"); ("public", bool true); ("prio", int 0); ("exec", js "payload/ask.js" [ w ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
+  (* 裸 TCP 服务器、后端挂了即失败、出站连接带重连策略 (edsl/EDSL.md 10.56, 与 examples.rkt 相同) *)
+  let echo =
+    plugin ~name:"echo" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (tcp (int 0) (js "payload/echo-tcp.js" [ str "echo" ]) (fun s ->
+           put tools (record [ ("name", str "echo"); ("public", bool true); ("prio", int 0); ("exec", js "payload/addr.js" [ s ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
+  let backend =
+    plugin ~name:"backend" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (process (str "node") (list [ str "-e"; str "process.stdin.resume()" ]) ~opts:(record [ ("crash", bool true) ]) (fun p ->
+           put tools (record [ ("name", str "backend"); ("public", bool true); ("prio", int 0); ("exec", js "payload/pid.js" [ p ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
+  (* 持续的外部读取 (edsl/EDSL.md 10.58, 与 examples.rkt 相同) *)
+  let lister =
+    plugin ~name:"lister" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (observe (record [ ("kind", str "tools"); ("prefix", str "mcp__") ]) (fun ts ->
+           put tools (record [ ("name", str "lister"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ ts ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
+  let relink =
+    plugin ~name:"relink" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (connect (str "ws://127.0.0.1:18644/edsl")
+         ~opts:(record [ ("reconnect", record [ ("delay", int 50); ("tries", int 3) ]); ("crash", bool true) ])
+         (fun w ->
+           put tools (record [ ("name", str "relink"); ("public", bool true); ("prio", int 0); ("exec", js "payload/wsend.js" [ w ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+
   (* 键卫生: 私有名与私有依赖, 导出名的优先级 (与 examples.rkt 相同) *)
   let vault_reader =
     plugin ~name:"vault-reader" ~inject:[] ~local:[ secret ] ~optional:[] ~provide:[]
@@ -153,5 +181,17 @@ module Make (S : Sym.S) = struct
       (spawn counter_view (on "count/bump" (fun ev -> update_data [ ("count", field ev "n") ] done_) done_)
         : ([ `Tools ], _, _) prog)
 
-  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter ]
+  (* 客户端 (edsl/EDSL.md 10.60, 同 Racket 版): 工具栏上的徽标, 全局 keydown, #log 下的变动 *)
+  let badge =
+    let p = "payload/dom.js" in
+    plugin ~name:"badge" ~inject:[] ~optional:[] ~provide:[]
+      (dom_node (str "#toolbar") (str "span")
+         ~opts:(record [ ("attrs", record [ ("class", str "edsl-badge"); ("data-count", str "0") ]); ("text", str "-") ])
+         (fun n ->
+           dom_listen (str "window") (str "keydown") (js p [ str "key"; n ]) ~opts:(record [ ("passive", bool true) ]) (fun _ ->
+               dom_watch (str "#log") (js p [ str "count"; n ]) ~opts:(record [ ("childList", bool true); ("subtree", bool true) ])
+                 (fun _ -> done_)))
+        : (_, _, _) prog)
+
+  let plugins = [ tools_host; config; shell; alias; pet_helper; pet; ticker; daemon; runner; web; link; watcher; pool; echo; backend; lister; relink; vault_reader; vault; tools_mirror; greeter; shell_plus; door; bell; counter_view; counter; badge ]
 end

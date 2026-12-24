@@ -1,5 +1,5 @@
 // 波及范围的静态诊断 (edsl/EDSL.md 第 14 节第 5 项, 结果见第 19 节): 对 EDSL 生成的一张组件表, 回答"改了 X (重载、重启或处置
-// X) 会重启谁、至多几次、至多多少步". 按 docs/LOCALITY.md 3.1、3.2 节:
+// X) 会重启谁、至多几次、至多多少步". 按 docs/properties/LOCALITY.md 3.1、3.2 节:
 //
 // - 波及集 Cone(X) (L1、L2): 含 X、声明了集合中某个组件可能导出的名字的组件 (依赖或可选依赖)、集合中组件的 spawn 后代, 取最小的
 //   这样的集合. 按组件表静态计算, 是实际走步集合的上近似: 波及集之外 Active 的 fiber 一步也不走 (ReachFrame.v), 波及集之外
@@ -30,13 +30,14 @@ function shape(body) {
     if (!Array.isArray(p)) return
     switch (p[0]) {
       case 'done': case 'fail': return
-      case 'read': case 'read?': case 'ext': return walk(p[3])
+      case 'read': case 'read?': case 'await': case 'ext': case 'observe': return walk(p[3])
       case 'entry': case 'data': case 'update-data': return walk(p[2])
       case 'put': case 'provide': case 'emit': return walk(p[3])
-      case 'spawn': out.spawns.push(p[1].str); return walk(p[2])
-      case 'resource': return walk(p[4])
+      case 'spawn': case 'mount': out.spawns.push(p[1].str); return walk(p[2])
+      case 'resource': case 'loop': return walk(p[4])
       case 'if': walk(p[2]); return walk(p[3])
-      case 'seq': walk(p[1]); return walk(p[2])
+      case 'seq': case 'try': walk(p[1]); return walk(p[2])
+      case 'par': p.slice(1).forEach((b) => walk(b)); return
       case 'on': case 'each': out.reacts++; return walk(p[p.length - 1])
       default: throw new Error(`unknown form ${p[0]}`)
     }

@@ -1,5 +1,5 @@
 (** * Emitting fibers: orchestration from inside the calculus
-    (docs/EXTENSIONS.md, section 2.5)
+    (docs/extensions/EXTENSIONS.md, section 2.5)
 
     [Ext/Orchestrator.v] models an orchestrator as a source of inputs
     ([Dynamic.Input]) outside the calculus: who issues them is not said, so
@@ -113,10 +113,10 @@ Section Emit.
     ERun (@init K Σ C) [] [] [] γ rs h p -> WF K_eq_dec Σ prog γ.
   Proof. intros R; exact (orch_wf K_eq_dec Σ prog h γ rs (erun_init γ rs h p R)). Qed.
 
-  Theorem emit_live Kb rank Rb (γ : State) rs h p :
-    Obligations Σ prog Kb rank Rb -> ERun (@init K Σ C) [] [] [] γ rs h p ->
+  Theorem emit_live rank Rb (γ : State) rs h p :
+    Obligations Σ prog rank Rb -> ERun (@init K Σ C) [] [] [] γ rs h p ->
     NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
-  Proof. intros O R; exact (orch_live K_eq_dec Σ prog Kb rank Rb h γ rs O (erun_init γ rs h p R)). Qed.
+  Proof. intros O R; exact (orch_live K_eq_dec Σ prog rank Rb h γ rs O (erun_init γ rs h p R)). Qed.
 
   Theorem emit_recovery G n (γ : State) rs h p :
     Revertible Σ G -> Covers Σ prog G -> ERun (@init K Σ C) [] [] [] γ rs h p ->
@@ -129,17 +129,12 @@ Section Emit.
                 | None, None => True
                 | _, _ => False
                 end.
-  Proof. intros Rv Cv R; exact (orch_recovery K_eq_dec Σ prog G n h γ rs Rv Cv (erun_init γ rs h p R)). Qed.
+  Proof. intros Rv Cv R; exact (orch_recovery K_eq_dec Σ prog G n h γ rs (revertible_u Σ prog G Rv) Cv (erun_init γ rs h p R)). Qed.
 
   (** ** Tier 3: O3, stated of the histories *)
   Section Agree.
-    Variable Kb : nat.
-    Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
     Variable rank : C -> nat.
-    Variable Rb : nat.
     Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-    Hypothesis Hbnd : forall c, rank c <= Rb.
-    Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
     Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
     Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
       run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
@@ -162,7 +157,9 @@ Section Emit.
       exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\ AgreeL Σ (slab rs1 h1) (fun n => π (slab rs2 h2 n)) γ1 γ2.
     Proof.
       intros R1 R2 SO.
-      exact (dynamic_agree_perm K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+      exact (dynamic_agree_perm K_eq_dec Σ prog rank Hrank (fun a t _ => Hwb a t)
+               (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => HUI a t s1 s2 s1' s2' g1 g2 o1 o2)
+               (fun a t t' s _ => HTI a t t' s) HRI HCom
                h1 h2 γ1 γ2 rs1 rs2 (erun_init _ _ _ _ R1) (erun_init _ _ _ _ R2) SO).
     Qed.
   End Agree.

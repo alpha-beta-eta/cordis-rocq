@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/scope.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/scope.mjs
 // 带作用域的反应 (交集生命期) 经适配层在真实的 Cordis 上, dsh 的 agent 用桩:
 // agent 是一个 Cordis fiber, 它的 ctx 即 agent.ctx; agent/created 与 agent/disposed 的载荷带 agent 对象
 // (dsh docs/subsystems/core: register 发 agent/created, agent 的 fiber dispose 时发 agent/disposed);

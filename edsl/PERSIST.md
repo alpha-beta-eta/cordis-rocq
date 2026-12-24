@@ -1,6 +1,6 @@
 # EDSL 的持久数据与升级检查：设计文档
 
-本文是 [EDSL.md](EDSL.md) 第 14 节第 3 项的设计，在动前端与运行时之前定下语言的形式、运行时的含义与升级检查器的判定。依据是 [PROPERTIES.md](../docs/PROPERTIES.md) 第 4 节 的 R1–R4、R6 与 [PROPERTIES.md](../docs/PROPERTIES.md) 第 1 节的可替换性（`Subst.v`、`SubstSkip.v`、`SubstSummary.v`、`SubstConclude.v`、`Migrate.v`）。状态截至 2026-12-17：设计定稿并已实现，实现与设计的出入见第 7 节。
+本文是 [EDSL.md](EDSL.md) 第 14 节第 3 项的设计，在动前端与运行时之前定下语言的形式、运行时的含义与升级检查器的判定。依据是 [PROPERTIES.md](../docs/properties/PROPERTIES.md) 第 4 节 的 R1–R4、R6 与 [PROPERTIES.md](../docs/properties/PROPERTIES.md) 第 1 节的可替换性（`Subst.v`、`SubstSkip.v`、`SubstSummary.v`、`SubstConclude.v`、`Migrate.v`）。状态截至 2026-12-17：设计定稿并已实现，实现与设计的出入见第 7 节。
 
 ## 1. 要什么
 
@@ -11,14 +11,14 @@
 
 | 结果 | 内容 | 对语言的含义 |
 |---|---|---|
-| RELOAD 4.1 | 数据是组件名的一部分：`prog : C × D → Component`，`(c, d)` 是读到数据 d 的组件 c | 读数据不是操作，是组件名的一部分；一段生命里数据不变 |
+| PROPERTIES 4.4.1 | 数据是组件名的一部分：`prog : C × D → Component`，`(c, d)` 是读到数据 d 的组件 c | 读数据不是操作，是组件名的一部分；一段生命里数据不变 |
 | `Reload.update_static`、`update_agree`、`update_revert`（R1） | 更新编译成处置加插入；静止、无失败的终态只取决于每个插件最后一次的数据 | 写即更新：写一次就是一次 `UUpd`；改回原值如同没改 |
 | `upgrade_static`、`upgrade_valid`、`upgrade_rollback`（R2） | 编译器带校验 `ok : C → D → bool`；通不过就丢掉这条输入。`Valid c c' τ` 时升级一定生效，否则退回旧版本 | 写入与升级都先校验；迁移 τ 有效时升级一定生效，否则保留旧版本 |
 | `WriteNoRestart.write_no_restart`（R3） | 启动时读、运行时写、不重启的数据，终态取决于重启在写入前还是后 | 语言里没有不重启的写 |
 | `reload_recovery`、`restart_keeps`（R4） | 恢复精确性照常；重启、重置不改数据 | 卸载碰不到数据；重启以后读到的还是原值 |
 | `Subst.subst_midrun`（P1） | 在旧表下走过任意一段以后换成逐行 `CompR` 相关的新表，与不换的执行相关 | 同形状的新版本可以中途换，不必重启 |
 | `SubstSkip.subst_skip`、`SubstConclude`（S1、S2） | `ProgS`：一侧可以多做自己提供的、没人依赖的键上的操作，多做纯读取，多 provide 一个单侧的私有键；共享键上外界看不出区别，汇总定理的结论经模拟搬过来 | 只差私有步的新版本换上以后外界看不出区别 |
-| `SubstSummary`（前提的搬运） | 秩搬得过去（`above_back`）；`Bounded` 新行自己给界；`TotalProv` 单侧键新行自己查；`Covers` 新的操作对要重查 | 能换的升级只重查新行：分析器对新行的界与完整提供 |
+| `SubstSummary`（前提的搬运） | 秩搬得过去（`above_back`）；`Bounded` 搬不过去，但终止已不要它（`summary_live_subst`）；`TotalProv` 单侧键新行自己查（合流已不要它）；`Covers` 新的操作对要重查 | 能换的升级只重查新行：分析器对新行的界与完整提供 |
 | `Migrate.migrate_midrun`（R6） | 状态表示改变的键，按键给出迁移以后可以中途换 | 这一版不做（第 6 节） |
 
 ## 3. 语言
@@ -68,7 +68,8 @@
 ### 3.4 运行时
 
 - **rt.js。** `Manager` 多一张表 `data`：根的实例名 → 数据。根插入时取表里的值（没有就取默认值，即冷启动），按 `#:data` 校验。`I.data()` 交出冻结的当前值；`I.updateData(patch)` 找到根，校验、比较、记下、`restart`。`Manager.upgrade(id, plugin)` 换版本：迁移数据（第 4.3 节）、校验，通过则处置旧根、插入新根，否则不动，报告退回。
-- **适配层。** 数据放在 Cordis 的配置里：条目根 fiber 的 `config.edslData`。读从 `config` 取；写调条目根 fiber 的 `fiber.update({ ...config, edslData })`，这正是 Cordis 默认的写即重启（`fiber.update` 的默认尾巴 `_bump`，RELOAD 第 2 节）。宿主的 loader 会把配置写回磁盘，所以数据跨进程保留，不需要另建存储。校验在调用 `update` 之前做，通不过就不调。
+- **适配层。** 数据放在 Cordis 的配置里：条目根 fiber 的 `config.edslData`。读从 `config` 取；写调条目根 fiber 的 `fiber.update({ ...config, edslData })`，这正是 Cordis 默认的写即重启：适配层所在的 dsh 的 Cordis 里，`fiber.update` 走 `internal/update` 的 waterfall，默认尾巴是 `restart`（上游的默认尾巴是 `_bump`，PROPERTIES.md 4.2 节）。`fiber.update` 还发出 `internal/commit`，loader 据此改条目的选项。校验在调用 `update` 之前做，通不过就不调。
+  落盘另有两处要宿主配合（2026-12-23 在真实的 dsh 上查出，edsl/EDSL.md 20.6）：loader 按插件的 `Config` 简化后写回选项，Schemastery 会丢掉没声明的 `edslData`，所以带数据的插件导出的 `Config` 经适配层的 `keepData` 包一层；dsh 的 loader 不把 bundle 层插入的条目写回磁盘，所以适配层留了 `useDataWriter`，`runtime/dsh.js` 用它经宿主的 `configEditor.edit` 写进 profile 的补丁层（settings 写配置也是这条路），没有 `configEditor` 时退回 `fiber.update`。
 - **对拍。** 写入在演算里是输入，不是程序的步；rt.js 记下它，对拍时补一条输入。
 
 ## 4. 升级检查器
@@ -87,7 +88,7 @@
 
 ### 4.2 只重查新行
 
-`SubstSummary` 说能换的升级里，秩原样搬过去，`Bounded` 与单侧键的 `TotalProv` 新行自己查，`Covers` 只重查涉及新行操作的对。EDSL 里这三样都来自分析器对新行的那一行（`maxlen`、`OK`），EDSL 的贡献键取 G 为全关系，`Covers` 不用查。所以对"同形状"与"只差私有步"的插件，检查器只看新 `.analysis` 里这一行，不重跑整张表的链接期检查。要重启的升级照常：新表整张重查（`checker/link/` 的 `checkIn`）。
+`SubstSummary` 说能换的升级里，秩原样搬过去，`Bounded` 已不需要（终止只要秩），单侧键的 `TotalProv` 新行自己查，`Covers` 只重查涉及新行操作的对。EDSL 里这些都来自分析器对新行的那一行（`maxlen`、`OK`），EDSL 的贡献键取 G 为全关系，`Covers` 不用查。所以对"同形状"与"只差私有步"的插件，检查器只看新 `.analysis` 里这一行，不重跑整张表的链接期检查。要重启的升级照常：新表整张重查（`checker/link/` 的 `checkIn`）。
 
 ### 4.3 数据的迁移
 
@@ -114,7 +115,7 @@
 
 ## 6. 不做的
 
-- **不重启的数据**（RELOAD 的 R5）：R3 说明终态一般不唯一，语言不提供。
+- **不重启的数据**（PROPERTIES.md 第 4 节的 R5）：R3 说明终态一般不唯一，语言不提供。
 - **中途换的数据迁移**（`Migrate.v`）：那是效应状态的迁移，EDSL 的效应状态都在贡献键上，表示由运行时定，不随插件版本变；这一版没有需要它的场合。
 - **迁移函数**：见 4.3 节。
 - **改写过的插件搬进新构造。** 改写里真正持久的状态只有 dsh-genui 的提示模式：工具调用期由载荷闭包经 `settings.update` 写进宿主的配置条目，原插件也读那个条目（`pluginConfig`）。语言里的写是反应里的一步，要搬就得让路由处理器经 `events` 发一个事件、由反应 `update-data`，数据也就从宿主的条目格式换成 `edslData`，与原插件对照的测试要跟着改。这一版先在 examples 里演示，genui 的搬迁另做。

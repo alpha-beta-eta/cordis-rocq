@@ -16,6 +16,10 @@
       ([Ledger]) shows that both final states hold, at each index not
       disposed, a root of the inserted component, and nothing else.
 
+    No totality ([Total]) is asked: the invariant carried along is
+    [PInvW] ([drun_inv_w]), and [final_agree_w] needs no provision
+    invariant ([SpawnConf.v]).
+
     Out of scope, as for [spawn_confluence]: [O-React] (runtime effects;
     ReactConf.v covers them, given the reactions that survive), and
     disposing a fiber that is not a root (it breaks [SLInv]). *)
@@ -45,12 +49,8 @@ Section Dynamic.
   Local Notation cprovs c := (provs Σ (prog c)).
 
   (** ** Hypotheses, as for [spawn_confluence] *)
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
   Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
   Local Notation OpUsed := (Recovery.OpUsed Σ prog).
   Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
@@ -69,7 +69,7 @@ Section Dynamic.
   Hypothesis HCom : forall (k : K) (a b : Op Σ) (ta tb : nat), (@CoPair K Σ C prog) k a b -> ta <> tb ->
     Commute (Σ := Σ) a ta b tb.
 
-  Local Notation PInv := (PInv K_eq_dec Σ prog Kb).
+  Local Notation PInv := (PInv K_eq_dec Σ prog).
   Local Notation SLInv := (SLInv Σ).
 
   (** ** Orchestration inputs, by insertion index *)
@@ -132,12 +132,6 @@ Section Dynamic.
     induction rs as [|m rs IH]; intros H; [destruct H|]; cbn.
     destruct (Nat.eqb_spec n m) as [->|Hne]; [reflexivity|].
     destruct H as [->|H]; [congruence | exact (IH H)].
-  Qed.
-
-  Lemma pos_inj rs n n' : In n rs -> In n' rs -> pos rs n = pos rs n' -> n = n'.
-  Proof.
-    intros H H' E; pose proof (nth_pos rs n H) as A; pose proof (nth_pos rs n' H') as B.
-    rewrite E in A; congruence.
   Qed.
 
   (** ** The root ledger
@@ -206,9 +200,9 @@ Section Dynamic.
     Ledger γ rs done -> PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> Ledger γ' rs done.
   Proof.
     intros L P Hl H.
-    pose proof (p_s _ _ _ _ _ P) as SI.
-    exact (ledger_life_w γ γ' rs done ℓ L (sinv_wf K_eq_dec Σ prog Kb γ SI)
-             (t_so K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb γ (s_c _ _ _ _ _ SI))) Hl H).
+    pose proof (p_s _ _ _ _ P) as SI.
+    exact (ledger_life_w γ γ' rs done ℓ L (sinv_wf K_eq_dec Σ prog γ SI)
+             (tw_so K_eq_dec Σ prog γ (c0_t K_eq_dec Σ prog γ (s_c _ _ _ _ SI))) Hl H).
   Qed.
 
   (** Rewriting one root's entry, keeping its component and parent. *)
@@ -314,17 +308,17 @@ Section Dynamic.
   Qed.
 
   Lemma ledger_orch (γ γ' : State) rs done x ℓ :
-    Ledger γ rs done -> SInv K_eq_dec Σ prog Kb γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
+    Ledger γ rs done -> SInv K_eq_dec Σ prog γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
     Ledger γ' (radd rs γ x) (done ++ [x]).
-  Proof. intros L SI; exact (ledger_orch_w γ γ' rs done x ℓ L (sinv_wf K_eq_dec Σ prog Kb γ SI)). Qed.
+  Proof. intros L SI; exact (ledger_orch_w γ γ' rs done x ℓ L (sinv_wf K_eq_dec Σ prog γ SI)). Qed.
 
   (** ** [SLInv] under orchestration *)
-  Lemma sl_insert (γ γ' : State) c :
-    PInv γ -> SLInv γ -> step γ (OInsert c) = Some γ' -> SLInv γ'.
+  Lemma sl_insert_w (γ γ' : State) c :
+    PInvW K_eq_dec Σ prog γ -> SLInv γ -> step γ (OInsert c) = Some γ' -> SLInv γ'.
   Proof.
     intros P SL H; cbn [Calculus.step] in H.
     destruct (conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
-    pose proof (sinv_wf K_eq_dec Σ prog Kb γ (p_s _ _ _ _ _ P)) as W.
+    pose proof (pinvw_wf K_eq_dec Σ prog γ P) as W.
     set (nf := mkFiber Σ c None false (Inactive Σ None)).
     assert (F : forall m, fibers (bump Σ (with_fibers Σ γ (fupd Σ (fibers γ) (next γ) (Some nf)))) m =
                           if Nat.eqb m (next γ) then Some nf else fibers γ m) by (intros; reflexivity).
@@ -343,14 +337,18 @@ Section Dynamic.
       + exact (sl_par _ _ SL m fm q Hm Hq).
   Qed.
 
+  Lemma sl_insert (γ γ' : State) c :
+    PInv γ -> SLInv γ -> step γ (OInsert c) = Some γ' -> SLInv γ'.
+  Proof. intros P; exact (sl_insert_w γ γ' c (pinv_pinvw K_eq_dec Σ prog γ P)). Qed.
+
   (** Disposing a root: no fiber lists a root among its spawns. *)
-  Lemma sl_dispose (γ γ' : State) n f :
-    PInv γ -> SLInv γ -> fibers γ n = Some f -> parent f = None ->
+  Lemma sl_dispose_w (γ γ' : State) n f :
+    PInvW K_eq_dec Σ prog γ -> SLInv γ -> fibers γ n = Some f -> parent f = None ->
     step γ (ODispose n) = Some γ' -> SLInv γ'.
   Proof.
     intros P SL Hf Pf H; cbn [Calculus.step] in H; rewrite Hf in H; injection H as <-.
-    pose proof (c0_t K_eq_dec Σ prog Kb γ (s_c _ _ _ _ _ (p_s _ _ _ _ _ P))) as TI.
-    pose proof (t_so K_eq_dec Σ prog Kb γ TI) as SO.
+    pose proof (pw_t _ _ _ _ P) as TI.
+    pose proof (tw_so K_eq_dec Σ prog γ TI) as SO.
     set (f' := mkFiber Σ (fcomp f) (parent f) true (life f)).
     assert (F : forall m, fibers (set_fiber Σ γ n f') m = if Nat.eqb m n then Some f' else fibers γ m)
       by (intros; reflexivity).
@@ -370,6 +368,11 @@ Section Dynamic.
     - intros m fm q Hm Hq; destruct (Lf m fm Hm) as (f0 & H0 & _ & Ep); rewrite Ep in Hq.
       exact (sl_par _ _ SL m f0 q H0 Hq).
   Qed.
+
+  Lemma sl_dispose (γ γ' : State) n f :
+    PInv γ -> SLInv γ -> fibers γ n = Some f -> parent f = None ->
+    step γ (ODispose n) = Some γ' -> SLInv γ'.
+  Proof. intros P; exact (sl_dispose_w γ γ' n f (pinv_pinvw K_eq_dec Σ prog γ P)). Qed.
 
   Lemma sl_restart (γ γ' : State) n :
     SLInv γ -> step γ (ORestart n) = Some γ' -> SLInv γ'.
@@ -400,12 +403,12 @@ Section Dynamic.
       intros done L P SL.
     - rewrite app_nil_r; auto.
     - apply IH; [exact (ledger_life γ γ1 rs done ℓ L P Hl Hs)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
+                | exact (pinv_step K_eq_dec Σ prog rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
                            (lifecycle_not_react ℓ Hl) P Hs)
-                | exact (sl_step K_eq_dec Σ prog Kb γ γ1 ℓ P SL Hl Hs)].
+                | exact (sl_step K_eq_dec Σ prog γ γ1 ℓ P SL Hl Hs)].
     - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L (p_s _ _ _ _ _ P) Ho Hs)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
+      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L (p_s _ _ _ _ P) Ho Hs)
+                | exact (pinv_step K_eq_dec Σ prog rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
                            (olabel_not_react rs x ℓ Ho) P Hs) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
       + injection Ho as <-; exact (sl_insert γ γ1 c P SL Hs).
@@ -413,6 +416,34 @@ Section Dynamic.
         destruct (lg_at _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].
         * cbn [Calculus.step] in Hs; rewrite N in Hs; discriminate.
         * exact (sl_dispose γ γ1 n f P SL Hf Pf Hs).
+      + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
+        exact (sl_restart γ γ1 n SL Hs).
+      + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
+        exact (sl_reset γ γ1 n SL Hs).
+  Qed.
+
+  (** The same with [PInvW]: no [Total]. *)
+  Lemma drun_inv_w (γ γ' : State) rs ins rs' done :
+    DRun γ rs ins γ' rs' -> Ledger γ rs done -> PInvW K_eq_dec Σ prog γ -> SLInv γ ->
+    Ledger γ' rs' (done ++ ins) /\ PInvW K_eq_dec Σ prog γ' /\ SLInv γ'.
+  Proof.
+    intros R; revert done; induction R as [γ rs|γ rs ins ℓ γ1 γ2 rs2 Hl Hs R IH|γ rs x ins ℓ γ1 γ2 rs2 Ho Hs R IH];
+      intros done L P SL.
+    - rewrite app_nil_r; auto.
+    - apply IH; [exact (ledger_life_w γ γ1 rs done ℓ L (pinvw_wf K_eq_dec Σ prog γ P) (tw_so K_eq_dec Σ prog γ (pw_t _ _ _ _ P)) Hl Hs)
+                | exact (pinvw_step K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom γ γ1 ℓ
+                           (lifecycle_not_react ℓ Hl) P Hs)
+                | exact (sl_step_w K_eq_dec Σ prog γ γ1 ℓ P SL Hl Hs)].
+    - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
+      apply IH; [exact (ledger_orch_w γ γ1 rs done x ℓ L (pinvw_wf K_eq_dec Σ prog γ P) Ho Hs)
+                | exact (pinvw_step K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom γ γ1 ℓ
+                           (olabel_not_react rs x ℓ Ho) P Hs) |].
+      destruct x as [c|i|i|i]; cbn [olabel] in Ho.
+      + injection Ho as <-; exact (sl_insert_w γ γ1 c P SL Hs).
+      + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
+        destruct (lg_at _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].
+        * cbn [Calculus.step] in Hs; rewrite N in Hs; discriminate.
+        * exact (sl_dispose_w γ γ1 n f P SL Hf Pf Hs).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
         exact (sl_restart γ γ1 n SL Hs).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
@@ -582,13 +613,13 @@ Section Dynamic.
   Proof.
     intros R1 R2 Es Q1 Q2 NF1 NF2.
     assert (SL0 : SLInv (@init K Σ C)) by (split; intros; discriminate).
-    destruct (drun_inv _ _ _ _ _ [] R1 ledger_init (pinv_init K_eq_dec Σ prog Kb) SL0) as (L1 & P1 & S1).
-    destruct (drun_inv _ _ _ _ _ [] R2 ledger_init (pinv_init K_eq_dec Σ prog Kb) SL0) as (L2 & P2 & S2).
+    destruct (drun_inv_w _ _ _ _ _ [] R1 ledger_init (pinvw_init K_eq_dec Σ prog) SL0) as (L1 & P1 & S1).
+    destruct (drun_inv_w _ _ _ _ _ [] R2 ledger_init (pinvw_init K_eq_dec Σ prog) SL0) as (L2 & P2 & S2).
     cbn [app] in L1, L2.
-    pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ1 P1 S1 Q1 NF1) as F1.
-    pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ2 P2 S2 Q2 NF2) as F2.
+    pose proof (quiet_final_w K_eq_dec Σ prog rank Hrank γ1 P1 S1 Q1 NF1) as F1.
+    pose proof (quiet_final_w K_eq_dec Σ prog rank Hrank γ2 P2 S2 Q2 NF2) as F2.
     pose proof (proj1 (proj2 (proj1 F1))) as St1; pose proof (proj1 (proj2 (proj1 F2))) as St2.
-    apply (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd Hwb HTI HCom); try assumption.
+    apply (final_agree_w K_eq_dec Σ prog rank Hrank Hwb HTI HCom); try assumption.
     - exact (ledger_rootinj γ1 rs1 ins1 L1 St1 NF1).
     - exact (ledger_rootinj γ2 rs2 ins2 L2 St2 NF2).
     - exact (ledger_match γ1 γ2 rs1 rs2 ins1 ins2 L1 L2 Es St1 NF1).

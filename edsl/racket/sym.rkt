@@ -7,21 +7,26 @@
 (require racket/string racket/list)
 (provide (struct-out plugin) current-sym current-platform
          done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r emit/r entry/r data/r update-data/r
-         resource/r if/r seq/r
+         resource/r if/r seq/r try/r loop/r par/r await/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string
-         at/r plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data)
+         at/r plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data plugin-with-rewind plugin-rewind?)
 
 ;;; ------------------------------------------------------------------
 ;;; 签名
-;; ext: 外部读取 (errors/Async.v 的 EExt), 请求是值, 续延收到回答
+;; ext: 外部读取 (errors/Async.v 的 EExt), 请求是值, 续延收到回答. 第三个参数 w 为真时是持续的外部读取 observe
+;; (edsl/EDSL.md 10.58): 同一个读取, 另外让世界在回答变了时通知运行时, 运行时重新问、回答变了即重载 (Reconfigure.v)
 ;; entry: 带作用域的子 fiber (each 的成员、on #:scope 的反应) 读自己实例条目的冻结值 (edsl/EDSL.md 10.49);
 ;; 条目键 s#i 是子 fiber 的依赖, 所以它总在场, 这一读就是 Ext/Each.v 里成员对条目键的 Read
 ;; emit: 发出事件 (edsl/EDSL.md 第 18 节). 不对应 Prog 的构造子: 运行时在这一刻替环境给出 Events.v 的 emit_labels
 ;; (一串 O-React), 程序接着走 rest
 ;; data、update-data: 持久数据 (edsl/PERSIST.md). data 读根这一段生命的数据, 不对应 Prog 的构造子 (数据是组件名的一部分,
 ;; PROPERTIES.md 4.4.1); update-data 是写即更新, 运行时给根发一次 UUpd (Reload.v), 程序接着走
-(struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq
+;; try: 局部 catch (edsl/EDSL.md 22). (try/r 主体 handler): 主体中途失败时撤到 try 之前, 改走 handler
+;; loop: 有界循环 (edsl/EDSL.md 24). (loop/r 列表 上界 κ): 对列表的每一项 x 走 (κ x); 不是列表或长过上界时程序失败
+;; par: fiber 内的并发 (edsl/EDSL.md 25). (par/r (list 分支 ...)): 至少两个分支交错着走, 全走完再接着往下
+;; await: 加载中途等待 (edsl/EDSL.md 26). (await/r 可选键 κ): 读这个键; 它不在时停下等它出现
+(struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq try loop par await
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
 ;; 生成的目标平台 (edsl/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
@@ -38,7 +43,7 @@
   [done/r sym-done] [fail/r sym-fail] [read/r sym-read] [read?/r sym-read?] [ext/r sym-ext]
   [put/r sym-put] [provide/r sym-provide] [spawn/r sym-spawn] [on/r sym-on] [emit/r sym-emit] [entry/r sym-entry]
   [data/r sym-data] [update-data/r sym-update-data]
-  [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq]
+  [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq] [try/r sym-try] [loop/r sym-loop] [par/r sym-par] [await/r sym-await]
   [lit/r sym-lit] [field/r sym-field] [record/r sym-record] [list/r sym-list] [present/r sym-present]
   [js/r sym-js] [eq/r sym-eq] [not/r sym-not])
 
@@ -79,10 +84,10 @@
        (λ (m) (λ (g) `(fail ,m)))
        (λ (k κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(read ,k ,x ,b))))
        (λ (k κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(read? ,k ,x ,b))))
-       (λ (e κ) (λ (g) (let ([ev (e g)]) (let-values ([(x b) (bind-var g κ)]) `(ext ,ev ,x ,b)))))
+       (λ (e κ [w #f]) (λ (g) (let ([ev (e g)]) (let-values ([(x b) (bind-var g κ)]) `(,(if w 'observe 'ext) ,ev ,x ,b)))))
        (λ (k e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(put ,k ,e ,p))))
        (λ (k e p) (λ (g) (let* ([e (e g)] [p (p g)]) `(provide ,k ,e ,p))))
-       (λ (c p) (λ (g) `(spawn ,(plugin-name c) ,(p g))))
+       (λ (c p [m #f]) (λ (g) `(,(if m 'mount 'spawn) ,(plugin-name c) ,(p g))))
        (λ (ev κ p sc)
          (λ (g)
            (define x (string->symbol (fresh-var! g)))
@@ -102,6 +107,10 @@
                                  `(resource ,path ,as ,x ,b))))
        (λ (c a b) (λ (g) (let* ([c (c g)] [a (a g)] [b (b g)]) `(if ,c ,a ,b))))
        (λ (a b) (λ (g) (let* ([a (a g)] [b (b g)]) `(seq ,a ,b))))
+       (λ (a b) (λ (g) (let* ([a (a g)] [b (b g)]) `(try ,a ,b))))
+       (λ (e n κ) (λ (g) (let ([ev (e g)]) (let-values ([(x b) (bind-var g κ)]) `(loop ,ev ,n ,x ,b)))))
+       (λ (bs) (λ (g) `(par ,@(for/list ([b bs]) (b g)))))
+       (λ (k κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(await ,k ,x ,b))))
        (λ (v) (λ (g) `(lit ,v)))
        (λ (e f) (λ (g) `(field ,(e g) ,f)))
        (λ (kvs) (λ (g) `(record ,@(for/list ([kv kvs]) (list (car kv) ((cdr kv) g))))))
@@ -118,6 +127,7 @@
             (provide ,@(plugin-provide p))
             (export ,@(for/list ([e (plugin-exports p)]) (list (car e) (cdr e))))
             ,@(if (plugin-data p) (list (data-sx (plugin-data p))) '())
+            ,@(if (plugin-rewind? p) '((rewind)) '())
             ,(run-under ast-sym p (new-gen)))))
 
 ;;; ------------------------------------------------------------------
@@ -131,6 +141,10 @@
 (define plugin-datas (make-weak-hasheq))
 (define (plugin-with-data p d) (hash-set! plugin-datas p d) p)
 (define (plugin-data p) (hash-ref plugin-datas p #f))
+;; #:rewind (edsl/EDSL.md 21): JS 生成 freer 形式, AST 多一项 (rewind)
+(define plugin-rewinds (make-weak-hasheq))
+(define (plugin-with-rewind p rw) (when rw (hash-set! plugin-rewinds p #t)) p)
+(define (plugin-rewind? p) (hash-ref plugin-rewinds p #f))
 (define (data-default-sx v) (if (list? v) `(list ,@v) v))
 (define (data-sx d)
   (if (eq? d 'inherit) '(data inherit)
@@ -168,72 +182,142 @@
       (format "prim(~a)" (json-str (symbol->string path)))
       (format "payload(~a)" (json-str path))))
 
+;; 声明 #:rewind 的插件 (edsl/EDSL.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
+;; done 是 return { done: true };. 其余插件照旧生成生成器. 两种形式由 instr 统一产生 (与 OCaml 版的 instr 相同)
+(define current-freer (make-parameter #f))
+;; 生成器形式的试渲染里见到 try: 插件改用 freer 形式重新生成 (render-js-plugin, 同 OCaml 版的 saw_try)
+(define saw-try (make-parameter #f))
+(define (done-stmt) (if (current-freer) "return { done: true };" "return;"))
+;; 一条指令: x 是绑定输出的变量 (#f 不绑定), rest 是 (缩进 -> 行) 的余下程序
+(define (instr ind x op rest)
+  (if (current-freer)
+      (append (list (ln ind (format "return { op: ~a, next: (~a) => {" op (or x "")))) (rest (add1 ind)) (list (ln ind "} };")))
+      (cons (ln ind (if x (format "const ~a = yield ~a;" x op) (format "yield ~a;" op))) (rest ind))))
+;; 带处理器的指令 (on、each): head 是处理器之前的部分, tail 是处理器之后的参数; 先生成处理器, 再生成余下程序
+(define (handler ind head x h tail rest)
+  (define hs (h (add1 ind)))
+  (define rs (rest (if (current-freer) (add1 ind) ind)))
+  (if (current-freer)
+      (append (list (ln ind (format "return { op: ~a(~a) => {" head x))) hs
+              (list (ln ind (format "}~a), next: () => {" tail))) rs (list (ln ind "} };")))
+      (append (list (ln ind (format "yield ~afunction* (~a) {" head x))) hs
+              (list (ln ind (format "}~a);" tail))) rs)))
+
 (define js-sym
   (sym (λ () (λ (g ind d) (list (ln ind d))))
-       (λ (m) (λ (g ind d) (list (ln ind (format "yield I.fail(~a);" (json-str m)))
-                                 (ln ind "return;"))))
+       (λ (m) (λ (g ind d) (if (current-freer)
+                               (list (ln ind (format "return { op: I.fail(~a), next: null };" (json-str m))))
+                               (list (ln ind (format "yield I.fail(~a);" (json-str m)))
+                                     (ln ind "return;")))))
        (λ (k κ) (λ (g ind d)
                   (define x (fresh-var! g))
-                  (cons (ln ind (format "const ~a = yield I.read(~a);" x (json-str k)))
-                        ((κ (λ (g) x)) g ind d))))
+                  (instr ind x (format "I.read(~a)" (json-str k)) (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (k κ) (λ (g ind d)
                   (define x (fresh-var! g))
-                  (cons (ln ind (format "const ~a = yield I.readOpt(~a);" x (json-str k)))
-                        ((κ (λ (g) x)) g ind d))))
-       (λ (e κ) (λ (g ind d)
+                  (instr ind x (format "I.readOpt(~a)" (json-str k)) (λ (ind) ((κ (λ (g) x)) g ind d)))))
+       (λ (e κ [w #f]) (λ (g ind d)
                   (define x (fresh-var! g))
-                  (cons (ln ind (format "const ~a = yield I.ext(~a);" x (e g)))
-                        ((κ (λ (g) x)) g ind d))))
+                  (define op (format "I.~a(~a)" (if w "observe" "ext") (e g)))
+                  (instr ind x op (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (k e p) (λ (g ind d)
-                    (define s (ln ind (format "yield I.put(~a, ~a);" (json-str k) (e g))))
-                    (cons s (p g ind d))))
+                    (define op (format "I.put(~a, ~a)" (json-str k) (e g)))
+                    (instr ind #f op (λ (ind) (p g ind d)))))
        (λ (k e p) (λ (g ind d)
-                    (define s (ln ind (format "yield I.provide(~a, ~a);" (json-str k) (e g))))
-                    (cons s (p g ind d))))
-       (λ (c p) (λ (g ind d)
-                  (cons (ln ind (format "yield I.spawn(~a);" (js-ident (plugin-name c))))
-                        (p g ind d))))
+                    (define op (format "I.provide(~a, ~a)" (json-str k) (e g)))
+                    (instr ind #f op (λ (ind) (p g ind d)))))
+       (λ (c p [m #f]) (λ (g ind d)
+                  (instr ind #f (format "I.~a(~a)" (if m "mount" "spawn") (js-ident (plugin-name c)))
+                         (λ (ind) (p g ind d)))))
        (λ (ev κ p sc) (λ (g ind d)
                      (define x (fresh-var! g))
                      (define head
-                       (if ev (ln ind (format "yield I.on(~a, function* (~a) {" (json-str ev) x))
-                           (ln ind (format "yield I.each({\"name\": ~a, \"ports\": ~a}, function* (~a) {"
-                                           (json-str (car sc)) (js-array (caddr sc)) x))))
+                       (if ev (format "I.on(~a, " (json-str ev))
+                           (format "I.each({\"name\": ~a, \"ports\": ~a}, " (json-str (car sc)) (js-array (caddr sc)))))
                      (define sco (and sc ev (format "{\"name\": ~a, \"of\": (~a) => ~a, \"ports\": ~a}"
                                                     (json-str (car sc)) x (((cadr sc) (λ (g) x)) g)
                                                     (js-array (caddr sc)))))
-                     (define h ((κ (λ (g) x)) g (add1 ind) "return;"))
-                     (define tail (if sco (format "}, ~a);" sco) "});"))
-                     (append (list head) h (list (ln ind tail)) (p g ind d))))
+                     (handler ind head x (λ (i) ((κ (λ (g) x)) g i (done-stmt)))
+                              (if sco (format ", ~a" sco) "") (λ (i) (p g i d)))))
        (λ (ev e p) (λ (g ind d)
-                     (define s (ln ind (format "yield I.emit(~a, ~a);" (json-str ev) (e g))))
-                     (cons s (p g ind d))))
+                     (define op (format "I.emit(~a, ~a)" (json-str ev) (e g)))
+                     (instr ind #f op (λ (ind) (p g ind d)))))
        (λ (κ) (λ (g ind d)
                 (define x (fresh-var! g))
-                (cons (ln ind (format "const ~a = yield I.entry();" x))
-                      ((κ (λ (g) x)) g ind d))))
+                (instr ind x "I.entry()" (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (κ) (λ (g ind d)
                 (define x (fresh-var! g))
-                (cons (ln ind (format "const ~a = yield I.data();" x))
-                      ((κ (λ (g) x)) g ind d))))
+                (instr ind x "I.data()" (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (e p) (λ (g ind d)
-                  (define s (ln ind (format "yield I.updateData(~a);" (e g))))
-                  (cons s (p g ind d))))
+                  (define op (format "I.updateData(~a)" (e g)))
+                  (instr ind #f op (λ (ind) (p g ind d)))))
        (λ (path args κ) (λ (g ind d)
                           (define as (string-join (for/list ([a args]) (a g)) ", "))
                           (define x (fresh-var! g))
-                          (cons (ln ind (format "const ~a = yield I.resource(~a, [~a]);" x (resource-src path) as))
-                                ((κ (λ (g) x)) g ind d))))
+                          (instr ind x (format "I.resource(~a, [~a])" (resource-src path) as)
+                                 (λ (ind) ((κ (λ (g) x)) g ind d)))))
        (λ (c a b) (λ (g ind d)
                     (define cs (c g))
                     (define as (a g (add1 ind) d))
                     (define bs (b g (add1 ind) d))
                     (append (list (ln ind (format "if (~a) {" cs))) as
                             (list (ln ind "} else {")) bs (list (ln ind "}")))))
+       ;; freer 形式里 break 跨不过续延的函数边界: a 之后的 b 写成一个局部函数, a 走完调它
        (λ (a b) (λ (g ind d)
                   (define l (fresh-label! g))
-                  (define as (a g (add1 ind) (format "break ~a;" l)))
-                  (append (list (ln ind (format "~a: {" l))) as (list (ln ind "}")) (b g ind d))))
+                  (cond
+                    [(current-freer)
+                     (define as (a g ind (format "return ~a();" l)))
+                     (define bs (b g (add1 ind) d))
+                     (append (list (ln ind (format "const ~a = () => {" l))) bs (list (ln ind "};")) as)]
+                    [else
+                     (define as (a g (add1 ind) (format "break ~a;" l)))
+                     (append (list (ln ind (format "~a: {" l))) as (list (ln ind "}")) (b g ind d))])))
+       ;; 选择点 (rt.js 的 I.try、I.endTry): handler 是一个节点 (立即调用的函数交回它), 主体走完先交出 I.endTry() 再接 d.
+       ;; handler 先生成 (输出里在前)
+       (λ (a b) (λ (g ind d)
+                  (cond
+                    [(not (current-freer)) (set-box! (saw-try) #t) '()]
+                    [else
+                     (define hs (b g (add1 ind) d))
+                     (define bs (a g (add1 ind) (format "return { op: I.endTry(), next: () => { ~a } };" d)))
+                     (append (list (ln ind "return { op: I.try((() => {")) hs
+                             (list (ln ind "})()), next: () => {")) bs (list (ln ind "} };")))])))
+       ;; 有界循环: 先查是长度至多 n 的列表 (否则程序失败). 生成器形式是 for ... of, 每一项走完 continue; freer 形式里
+       ;; continue 跨不过续延的函数边界, 写成按下标递归的局部函数 L(i), 每一项走完调 L(i + 1), 走到末尾接 d (同 OCaml 版)
+       (λ (e n κ) (λ (g ind d)
+                    (define xs (fresh-var! g)) (define l (fresh-label! g)) (define i (fresh-var! g)) (define x (fresh-var! g))
+                    (define es (e g))
+                    (define bad (json-str (format "loop: not a list of at most ~a" n)))
+                    (define check (list (ln ind (format "const ~a = ~a;" xs es))
+                                        (ln ind (format "if (!(Array.isArray(~a) && ~a.length <= ~a)) {" xs xs n))))
+                    (if (current-freer)
+                        (append check
+                                (list (ln (add1 ind) (format "return { op: I.fail(~a), next: null };" bad)) (ln ind "}")
+                                      (ln ind (format "const ~a = (~a) => {" l i))
+                                      (ln (add1 ind) (format "if (~a === ~a.length) {" i xs)) (ln (+ ind 2) d) (ln (add1 ind) "}")
+                                      (ln (add1 ind) (format "const ~a = ~a[~a];" x xs i)))
+                                ((κ (λ (g) x)) g (add1 ind) (format "return ~a(~a + 1);" l i))
+                                (list (ln ind "};") (ln ind (format "return ~a(0);" l))))
+                        (append check
+                                (list (ln (add1 ind) (format "yield I.fail(~a);" bad)) (ln (add1 ind) "return;") (ln ind "}")
+                                      (ln ind (format "for (const ~a of ~a) {" x xs)))
+                                ((κ (λ (g) x)) g (add1 ind) "continue;")
+                                (list (ln ind "}") (ln ind d))))))
+       ;; 并发 (rt.js 的 I.par): 每个分支是一个节点 (立即调用的函数交回它), 走到 { done: true }; 全走完接 d (同 OCaml 版)
+       (λ (bs) (λ (g ind d)
+                 (cond
+                   [(not (current-freer)) (set-box! (saw-try) #t) '()]
+                   [else
+                    (define rs (for/list ([b bs]) (b g (add1 ind) (done-stmt))))
+                    (append (list (ln ind "return { op: I.par([(() => {"))
+                            (append* (add-between rs (list (ln ind "})(), (() => {"))))
+                            (list (ln ind "})()]), next: () => {") (ln (add1 ind) d) (ln ind "} };")))])))
+       ;; 加载中途等待 (rt.js 的 I.await): 读法同 read; 生成器形式里见到它也改用 freer 形式 (同 OCaml 版)
+       (λ (k κ) (λ (g ind d)
+                  (if (current-freer)
+                      (let ([x (fresh-var! g)])
+                        (instr ind x (format "I.await(~a)" (json-str k)) (λ (ind) ((κ (λ (g) x)) g ind d))))
+                      (begin (set-box! (saw-try) #t) '()))))
        (λ (v) (λ (g) (cond [(string? v) (json-str v)]
                            [(exact-integer? v) (number->string v)]
                            [v "true"] [else "false"])))
@@ -250,7 +334,14 @@
        (λ (a) (λ (g) (format "(!~a)" (a g))))))
 
 (define (render-js-plugin p)
-  (define body (run-under js-sym p (new-gen) 2 "return;"))
+  (define rw (plugin-rewind? p))
+  ;; 生成器形式先试一遍: 用了 try 的插件也生成 freer 形式
+  (define seen (box #f))
+  (define body0 (parameterize ([current-freer rw] [saw-try seen]) (run-under js-sym p (new-gen) 2 (done-stmt))))
+  (define fr (or rw (unbox seen)))
+  (define body (if (and fr (not rw))
+                   (parameterize ([current-freer #t] [saw-try seen]) (run-under js-sym p (new-gen) 2 (done-stmt)))
+                   body0))
   (append
    (list (let ([l (format "const ~a = {" (js-ident (plugin-name p)))])
            (when (plugin-loc p) (hash-set! line-locs l (plugin-loc p)))
@@ -263,7 +354,9 @@
          (ln 1 (format "provide: ~a," (js-array (plugin-provide p))))
          (ln 1 (format "exports: {~a}," (string-join (for/list ([e (plugin-exports p)]) (format "~a: ~a" (json-str (car e)) (cdr e))) ", "))))
    (if (plugin-data p) (list (ln 1 (data-js (plugin-data p)))) '())
-   (list (ln 1 "body: function* () {"))
+   (cond [rw (list (ln 1 "freer: true,") (ln 1 "rewind: true,") (ln 1 "body: () => {"))]
+         [fr (list (ln 1 "freer: true,") (ln 1 "body: () => {"))]
+         [else (list (ln 1 "body: function* () {"))])
    body
    (list (ln 1 "},") "};" "")))
 
@@ -333,10 +426,11 @@
        ;; 可以 put 到可选键 k (演算的可选依赖: 在场的可选键进入视图, 程序可以对它操作, Ext/Optional.v)
        (λ (k κ) (prefix `(read? ,k) (κ `(opt ,k))))
        ;; 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 (Async.unfold 把拒绝读成 PFail)
-       (λ (e κ) (append (prefix '(ext) (κ 'sym)) (list (list '(ext) 'fail))))
+       (λ (e κ [w #f]) (let ([ev (if w '(observe) '(ext))]) (append (prefix ev (κ 'sym)) (list (list ev 'fail)))))
        (λ (k e p) (prefix `(put ,k ,e) p))
        (λ (k e p) (prefix `(provide ,k) p))
-       (λ (c p) (prefix `(spawn ,(plugin-name c)) p))
+       ;; mount 在分析里记作 (mount c): 秩、报告行里的 spawn= 与 spawn 一样算; 链接期的 kSub 与私有依赖不经它 (见 link-check)
+       (λ (c p [m #f]) (prefix `(,(if m 'mount 'spawn) ,(plugin-name c)) p))
        (λ (ev κ p sc) (prefix `(on ,ev ,(κ 'sym) ,(if sc (caddr sc) '())) p))
        (λ (ev e p) (prefix `(emit ,ev) p))
        ;; 条目键是子 fiber 的依赖, 不是插件声明的键: 不查声明, 只记下这一步
@@ -349,6 +443,23 @@
                            (if (eq? (last pa) 'done)
                                (for/list ([pb b]) (append (drop-right pa 1) pb))
                                (list pa)))))
+       ;; try: 主体与 handler 的路径都列出 (主体失败的路径也查声明), 开头记一个 (try)
+       (λ (a b) (prefix '(try) (append a b)))
+       ;; 有界循环: 值不是列表的失败路径, 零次, 每条到末尾的体路径重复 n 次 (循环里 provide 于是被"提供两次"查到), 体里失败的照原样
+       (λ (e n κ) (append '((fail) (done))
+                          (for/list ([pb (κ 'sym)])
+                            (if (eq? (last pb) 'done)
+                                (append (append* (for/list ([_ n]) (drop-right pb 1))) '(done))
+                                pb))))
+       ;; par: 各分支的路径依次接起来 (检查只看一条路径上有什么, 不看次序), 开头记一个 (par 分支里写了的 try、await) (同 OCaml 版)
+       (λ (bs) (let* ([has (λ (tag) (for*/or ([b bs] [pb b]) (for/or ([ev pb]) (and (pair? ev) (eq? (car ev) tag)))))]
+                      [bad (append (if (has 'try) '("try") '()) (if (has 'await) '("await") '()))]
+                      [seq2 (λ (a b) (append* (for/list ([pa a])
+                                                (if (eq? (last pa) 'done)
+                                                    (for/list ([pb b]) (append (drop-right pa 1) pb))
+                                                    (list pa)))))])
+                 (prefix `(par ,@bad) (for/fold ([acc '((done))]) ([b bs]) (seq2 acc b)))))
+       (λ (k κ) (prefix `(await ,k) (κ 'sym)))
        ;; 值: 字面量、record 与 list 保留结构 (链接期看贡献的 name、public、prio 与守卫 when), 其余是不透明的 'sym
        (λ (v) `(lit ,v)) (λ (e f) 'sym) (λ (kvs) `(record ,@kvs)) (λ (es) `(list ,@es))
        (λ (e) (if (and (pair? e) (eq? (car e) 'opt)) `(present ,(cadr e)) 'sym))
@@ -379,6 +490,9 @@
                 (unless (member (cadr ev) (append inj prv)) (err! "undeclared key ~a" (cadr ev)))]
         [(read?) (see! 'read? (cadr ev))
                  (unless (member (cadr ev) opt) (err! "undeclared optional key ~a" (cadr ev)))]
+        ;; 加载中途等待 (edsl/EDSL.md 26): 等的是可选键
+        [(await) (see! 'read? (cadr ev))
+                 (unless (member (cadr ev) opt) (err! "undeclared optional key ~a" (cadr ev)))]
         [(present) (set! present (cons (cadr ev) present))]
         [(put) (see! 'put (cadr ev)) (own! (cadr ev))
                (cond [(member (cadr ev) (append inj prv scoped)) (void)]
@@ -389,7 +503,14 @@
                    (set! provided (cons (cadr ev) provided))
                    (when reacting? (err! "provide in reaction ~a" (cadr ev)))
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
-        [(spawn) (see! 'spawn (cadr ev))]
+        [(spawn mount) (see! 'spawn (cadr ev))]
+        ;; 局部 catch (edsl/EDSL.md 22): rt.js 只在不提供的根 fiber 上接住失败
+        [(try) (when reacting? (err! "try in reaction"))
+               (unless (null? prv) (err! "try in a plugin that provides"))]
+        ;; 并发 (edsl/EDSL.md 25): rt.js 只在不提供的根 fiber 上交错; 分支里的 try 是程序失败
+        [(par) (for ([f (cdr ev)]) (err! "~a inside a par branch" f))
+               (when reacting? (err! "par in reaction"))
+               (unless (null? prv) (err! "par in a plugin that provides"))]
         [(resource entry emit) (void)]
         ;; 持久数据 (edsl/PERSIST.md): 读要有声明; 写只在反应里 (写即重载, 启动程序里写会自己重启自己), 字段要声明过
         [(data) (unless (plugin-data p) (err! "data without a data declaration"))]
@@ -418,6 +539,18 @@
             (if (null? errs) "OK" (string-append "ERRORS: " (string-join errs "; ")))))
   (values line errs (keys 'spawn)))
 
+;; 插件的 spawn 边与 mount 边 (各自排序去重; 同一个子插件可以两样都有)
+(define (edges p)
+  (define sp '()) (define mt '())
+  (define (walk path)
+    (for ([ev path] #:unless (symbol? ev))
+      (case (car ev)
+        [(spawn) (set! sp (cons (cadr ev) sp))]
+        [(mount) (set! mt (cons (cadr ev) mt))]
+        [(on) (for-each walk (caddr ev))])))
+  (for-each walk (run-under ana-sym p))
+  (values (sort (remove-duplicates sp) string<?) (sort (remove-duplicates mt) string<?)))
+
 ;;; ------------------------------------------------------------------
 ;;; 链接期 (键卫生, edsl/EDSL.md 10.18):
 ;;; - 有秩: 依赖与 spawn 无环. 名字带来的边只有"导出者 -> 依赖这个导出名的插件"; 私有依赖只能指向祖先, 秩由
@@ -430,6 +563,12 @@
 (define (link-check ps)
   (define by-name (for/hash ([p ps]) (values (plugin-name p) p)))
   (define spawns (for/hash ([p ps]) (let-values ([(l e s) (analyze p)]) (values (plugin-name p) s))))
+  ;; 挂进作用域实例上下文的边 (mount, edsl/EDSL.md 10.59) 与普通 spawn 的边分开: 挂进去的子插件是那个上下文的插件,
+  ;; 不继承父插件的选择 (kSub 不经 mount 边), 祖先的私有提供也不在那个上下文里 (经 mount 到达的私有依赖没有祖先)
+  (define-values (plain mounts)
+    (for/fold ([pl (hash)] [mt (hash)]) ([p ps])
+      (define-values (a b) (edges p))
+      (values (hash-set pl (plugin-name p) a) (hash-set mt (plugin-name p) b))))
   (define (exported p) (map car (plugin-exports p)))
   (define (private p) (filter (λ (k) (not (member k (exported p)))) (plugin-provide p)))
   (define (globals q) (filter (λ (k) (not (member k (plugin-ports q)))) (append (plugin-inject q) (plugin-optional q))))
@@ -450,8 +589,9 @@
     (and (pair? ps*)
          (for/and ([pn ps*])
            (define p (hash-ref by-name pn))
-           (or (member x (private p))
-               (and (not (member pn seen)) (local-ok? p x (cons pn seen)))))))
+           (and (not (member (plugin-name q) (hash-ref mounts pn)))
+                (or (member x (private p))
+                    (and (not (member pn seen)) (local-ok? p x (cons pn seen))))))))
   (define local-errors
     (for*/list ([q (sort ps string<? #:key plugin-name)] [x (plugin-local q)] #:unless (local-ok? q x))
       (format "local ~a of ~a: not provided privately by an ancestor on every spawn path" x (plugin-name q))))
@@ -463,7 +603,7 @@
       (format "spawn ~a of ~a: not generated for this platform" cn (plugin-name p))))
   (define ksub-errors
     (for*/list ([p (sort ps string<? #:key plugin-name)]
-                [cn (hash-ref spawns (plugin-name p))]
+                [cn (hash-ref plain (plugin-name p))]
                 #:when (hash-ref by-name cn #f)
                 [x (globals (hash-ref by-name cn))]
                 #:unless (member x (append (plugin-inject p) (plugin-optional p))))

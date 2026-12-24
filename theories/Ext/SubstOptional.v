@@ -1,4 +1,4 @@
-(** * Substitutability for optional dependencies (docs/PROPERTIES.md, P1)
+(** * Substitutability for optional dependencies (docs/properties/PROPERTIES.md, P1)
 
     [SubstSkip.v] relates two catalogs of core components. Here the two
     catalogs are tables of components with optional dependencies

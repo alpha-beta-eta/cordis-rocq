@@ -38,7 +38,7 @@
    and after every event, an Unloading fiber whose head is USpawn m with m
    already removed takes its LUndo (Cordis has no event for it).
 
-   DIFFTEST_PERMUTE=1 (T2's second half, research/verification.md): when
+   DIFFTEST_PERMUTE=1 (T2's second half, docs/research/verification.md): when
    Cordis completes an undo (or retires a child) whose item is not the head
    of the accumulator, but commutes with every item ahead of it, the model
    moves it to the head first and goes on; the case then reads

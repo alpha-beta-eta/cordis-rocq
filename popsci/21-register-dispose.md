@@ -135,7 +135,7 @@ M1 的管理器没有办法检查这一点。它依赖每个服务自己的设�
 
 | manager | Cordis |
 |---|---|
-| 插件 = 名字 + 一串操作 | `ctx.plugin(plugin)`，插件是 `apply(ctx)` |
+| 插件 = 名字 + 一串操作 | `ctx.plugin(plugin)`（已弃用，现为 `ctx.use`），插件是 `apply(ctx)` |
 | 操作交出的逆 | `ctx.effect` 返回的 disposer、`ctx.on` 返回的取消函数 |
 | 撤销栈，后进先出 | 插件的效应列表，按登记的逆序启动 disposer |
 | `dispose!` | `fiber.dispose()` |

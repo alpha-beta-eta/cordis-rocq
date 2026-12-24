@@ -1,5 +1,5 @@
 // 在真实的 Cordis 上跑测试用例, 记下每个生命周期事件和事件发生时的状态快照, 写成 replay 读的文本格式.
-// 用法 (WSL): node --import ../../checker/register.mjs run.mjs <cases.json> <out.txt> [i/N]
+// 用法 (WSL): node --import ../../edsl/register.mjs run.mjs <cases.json> <out.txt> [i/N]
 // 给出 i/N 时只跑编号模 N 余 i 的用例 (并行用).
 //
 // cases.json 是 { lib: [组件], cases: [用例] }, 用例里没有 comps 时用 lib. 用例:
@@ -45,7 +45,7 @@ const ck = (key) => {
   const m = SCOPE && new RegExp(`^${SCOPE.name}[#_]([0-9]+)$`).exec(key)
   return m ? SCOPE.base + Number(m[1]) : Number(key)
 }
-// DIFFTEST_SCHED=ctl (T2, research/verification.md): 测试服务的操作与它的逆都是 promise, 何时完成由测试决定.
+// DIFFTEST_SCHED=ctl (T2, docs/research/verification.md): 测试服务的操作与它的逆都是 promise, 何时完成由测试决定.
 // 登记 (与名字已占用时的拒绝) 在放行时生效, 撤销也在放行时生效; 插件等登记完成再走下一条指令. 用例的 sched
 // 是一串选择: 事件循环空下来而有在途的操作时, 放行一个, 选择 0 放最早发起的, 1 放最晚发起的; 选择用完之后
 // 一律放最早的. Cordis 卸载时并发启动全部 disposer (Promise.all), 放行次序于是决定撤销完成的次序.

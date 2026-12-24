@@ -6,7 +6,7 @@
     hypothesis of [kdynamic_confluence] is proved for that table, and the
     theorem is applied to two real runs.
 
-    - Static hypotheses: [Kb = 2], a rank [rk] with bound 2, complete
+    - Static hypotheses: a rank [rk] with bound 2, complete
       provision, [kSub], and the service hypotheses. [HRI] and [HCom] hold
       because every operation of the table is [Register 7 42], after which
       a second registration always fails.
@@ -34,9 +34,6 @@ Definition rk (c : nat) : nat :=
   match c with 0 | 1 | 2 => 0 | 3 => 1 | 5 => 2 | 6 => 0 | 7 => 1 | 8 => 1 | 9 => 2 | _ => 0 end.
 
 Ltac cases c := destruct c as [|[|[|[|[|[|[|[|[|[|[|c]]]]]]]]]]].
-
-Lemma ex_kHK : forall c, Termination.Bounded ΣR 2 (xbody ΣR (xprogEx c)).
-Proof. intros c; cases c; cbn; repeat constructor. Qed.
 
 Lemma ex_spawn c c' : KSpawns ΣR xprogEx c c' ->
   (c' = 5 /\ (c = 4 \/ c = 10 \/ c > 10)) \/ (c = 8 /\ c' = 9) \/ (c = 6 /\ c' = 7).
@@ -224,7 +221,7 @@ Theorem e2e :
 Proof.
   pose proof (mrun_kdrun _ _ _ _ _ runA) as RA; rewrite insA in RA.
   pose proof (mrun_kdrun _ _ _ _ _ runB) as RB; rewrite insB in RB.
-  exact (kdynamic_confluence Nat.eq_dec ΣR xprogEx 2 ex_kHK rk 2 ex_Hrank ex_Hbnd ex_kTotal ex_kSub
+  exact (kdynamic_confluence Nat.eq_dec ΣR xprogEx rk 2 ex_Hrank ex_Hbnd ex_kSub
            ex_Hwb ex_HUI ex_HTI ex_HRI ex_HCom ins γA γB _ _ RA RB quietA quietB nfA nfB).
 Qed.
 

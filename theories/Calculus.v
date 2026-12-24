@@ -1,6 +1,6 @@
 (** * The dynamic composition calculus, v1 (R2)
 
-    See docs/RULES.md. Every rule is a case of one function
+    See docs/calculus/RULES.md. Every rule is a case of one function
     [step : State -> Label -> option State]; [None] means the rule does not
     apply. v1 uses one service Σ for every key; several services are combined
     into one beforehand. *)

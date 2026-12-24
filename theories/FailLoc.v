@@ -9,8 +9,9 @@
 
     - [Hclosed]: whoever provides a key a component of [U] declares is in
       [U];
-    - [HrankU], [HbndU]: providers rank below their dependents inside
-      [U], with a bound on [U];
+    - [HrankU]: providers rank below their dependents inside [U] (no
+      bound on the rank is needed: the fuel of [predict] need only reach
+      the rank of the component asked about);
     - on the state ([FailOK]): well formed; the fibers of [U] settled
       ([URestF]) and providing what they declare ([ProvideOn], which
       holds at every reachable state as soon as the components of [U]
@@ -53,8 +54,6 @@ Section FailLoc.
   Hypothesis Hclosed : forall c c' k, ub c -> In k (cdeps c) -> In k (cprovs c') -> ub c'.
   Variable rank : C -> nat.
   Hypothesis HrankU : forall c c' k, ub c -> In k (cdeps c) -> In k (cprovs c') -> rank c' < rank c.
-  Variable Rb : nat.
-  Hypothesis HbndU : forall c, ub c -> rank c <= Rb.
 
   (** The fibers of [U] are settled; failed ones included. *)
   Definition URestF (γ : State) : Prop :=
@@ -126,11 +125,11 @@ Section FailLoc.
   Qed.
 
   (** ** The prediction, failures left out, on [U] *)
-  Theorem predict_failed_loc (γ : State) n f :
-    FailOK γ -> fibers γ n = Some f -> ub (fcomp f) -> failedb f = false ->
+  Theorem predict_failed_loc (γ : State) n f Rb :
+    FailOK γ -> fibers γ n = Some f -> ub (fcomp f) -> failedb f = false -> rank (fcomp f) <= Rb ->
     (is_active (life f) = true <-> predict (live_comps γ) Rb (fcomp f) = true).
   Proof.
-    intros O Hn Hu Hnf.
+    intros O Hn Hu Hnf Hbnd.
     pose proof (fo_wf _ O) as W.
     set (L := live_comps γ).
     assert (HL : forall c, In c L <-> Live γ c) by (intros c; exact (live_comps_spec K_eq_dec Σ prog γ c W)).
@@ -160,7 +159,7 @@ Section FailLoc.
         apply (IH m fm ltac:(lia) Hm Um Hnfm); exact Hac. }
     unfold Predict.predict.
     rewrite (act_stable_loc L (S Rb) (S (rank (fcomp f))) (fcomp f) Hu)
-      by (pose proof (HbndU (fcomp f) Hu); lia).
+      by lia.
     exact (G (S (rank (fcomp f))) n f (Nat.lt_succ_diag_r _) Hn Hu Hnf).
   Qed.
 
@@ -174,8 +173,10 @@ Section FailLoc.
   Proof.
     intros O O' HA Hn Hnf Hn' Hnf' Hc Hu Nc.
     pose proof (fo_wf _ O) as W; pose proof (fo_wf _ O') as W'.
-    pose proof (predict_failed_loc γ n f O Hn Hu Hnf) as E.
-    pose proof (predict_failed_loc γ' n' f' O' Hn' (eq_ind _ ub Hu _ Hc) Hnf') as E'.
+    set (Rb := rank (fcomp f)).
+    pose proof (predict_failed_loc γ n f Rb O Hn Hu Hnf (le_n _)) as E.
+    pose proof (predict_failed_loc γ' n' f' Rb O' Hn' (eq_ind _ ub Hu _ Hc) Hnf'
+                  ltac:(unfold Rb; rewrite Hc; lia)) as E'.
     rewrite <- Hc in E'.
     assert (HL : AgreeOut P (live_comps γ) (live_comps γ')).
     { intros c Hp; rewrite (live_comps_spec K_eq_dec Σ prog γ c W), (live_comps_spec K_eq_dec Σ prog γ' c W').
@@ -252,11 +253,11 @@ End FailLoc.
 (** The global theorems are the instance [U] = everything: [CInv0] gives
     [ProvideOn] and well-formedness, a settled state rests everywhere. *)
 Lemma failok_global {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y})
-  (Σ : Service) {C : Type} (prog : C -> @Component K Σ C) Kb (γ : @State K Σ C) :
-  CInv0 K_eq_dec Σ prog Kb γ -> settled Σ prog γ -> FailOK K_eq_dec Σ prog (fun _ => True) γ.
+  (Σ : Service) {C : Type} (prog : C -> @Component K Σ C) (γ : @State K Σ C) :
+  CInv0 K_eq_dec Σ prog γ -> settled Σ prog γ -> FailOK K_eq_dec Σ prog (fun _ => True) γ.
 Proof.
   intros CI St; pose proof CI as [I PI]; constructor.
-  - exact (t_wf K_eq_dec Σ prog Kb γ (c0_t K_eq_dec Σ prog Kb γ CI)).
+  - exact (tw_wf K_eq_dec Σ prog γ (c0_t K_eq_dec Σ prog γ CI)).
   - intros n f Hn _; exact (St n f Hn).
   - intros n f Hn _; exact (PI n f Hn).
 Qed.

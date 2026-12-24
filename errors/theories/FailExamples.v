@@ -22,6 +22,7 @@
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode.
+From Cordis Require SpawnConf.
 From CordisErr Require Import IdealFail ViewFail Classify FailCrux FailConf SpawnConfF.
 Import ListNotations.
 
@@ -39,9 +40,6 @@ Module ReadFail.
     else @mkComponent nat RS bool [0] [] (POp 0 (tt : Op RS) (fun o : Out RS => if o then PFail else PDone)) [].
 
   Definition rk (c : bool) : nat := if c then 0 else 1.
-
-  Lemma hK : forall c, Bounded RS 1 (body RS (prg c)).
-  Proof. destruct c; cbn; repeat constructor; intros []; constructor. Qed.
 
   Lemma hNoSpawn : forall c c', ~ SpawnIn RS c' (body RS (prg c)).
   Proof.
@@ -166,7 +164,7 @@ Module ReadFail.
     VLRun Nat.eq_dec RS prg V0 vs2 -> vquiet Nat.eq_dec RS prg vs2 -> Failed RS (vcore RS vs2) 1.
   Proof.
     intros R2 Q2.
-    destruct (vconfluence_failures Nat.eq_dec RS prg 1 hK rk 1 hrank ltac:(intros []; cbn; lia) hTotal
+    destruct (vconfluence_failures Nat.eq_dec RS prg rk 1 hrank ltac:(intros []; cbn; lia)
                 hWb hUI hTI hRI hCom hNoRej hNoSpawn hProv V0 V1 vs2 ls0 H0 NR R1 R2 Q1 Q2) as [[FF _] _].
     apply FF; exact F1.
   Qed.
@@ -235,9 +233,6 @@ Module SpawnFail.
         match goal with H2 : SpawnIn _ _ PDone |- _ => inversion H2 end.
     - intros [-> ->]; cbn; constructor; constructor.
   Qed.
-
-  Lemma hK : forall c, Bounded RS 2 (body RS (prg c)).
-  Proof. destruct c; cbn; repeat constructor. Qed.
 
   Lemma hrank : forall c c', Above RS prg c c' -> rk c < rk c'.
   Proof.
@@ -342,7 +337,7 @@ Module SpawnFail.
   Lemma RO : RootOK rootb ls0.
   Proof. intros l I c E; cbn in I; destruct I as [<-|[]]; cbn in E; injection E as <-; reflexivity. Qed.
 
-  Lemma SL0 : SpawnConfF.SLInv RS (vcore RS V0).
+  Lemma SL0 : SpawnConf.SLInv RS (vcore RS V0).
   Proof.
     vm_compute. split.
     - intros n f m Hn; destruct n as [|n]; [injection Hn as <-; intros []|discriminate].
@@ -357,8 +352,8 @@ Module SpawnFail.
     SpawnConfF.Agree RS (vcore RS V1) (vcore RS vs2) /\ Failed RS (vcore RS V1) 2.
   Proof.
     intros R2 Q2; split; [|exact (proj1 F1)].
-    exact (vspawn_confluence Nat.eq_dec RS prg 2 hK rk 1 hrank ltac:(intros []; cbn; auto)
-             hTotal hWb hUI hTI hRI hCom hNoRej hProv rootb hKidDisj hKidRoot hKidUnique hKidParent hKidOnce
+    exact (vspawn_confluence Nat.eq_dec RS prg rk 1 hrank ltac:(intros []; cbn; auto)
+             hWb hUI hTI hRI hCom hNoRej hProv rootb hKidDisj hKidRoot hKidUnique hKidParent hKidOnce
              V0 V1 vs2 ls0 H0 NR RO SL0 R1 R2 Q1 Q2).
   Qed.
 End SpawnFail.

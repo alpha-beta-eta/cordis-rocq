@@ -1,5 +1,5 @@
 #lang s-exp "lang.rkt"
-;;; 分层 (docs/LAYERS.md) 的示例插件, 宿主是测试用的 lab (../hosts/lab.json, ../runtime/lab.js): knob 是值层目标
+;;; 分层 (docs/extensions/LAYERS.md) 的示例插件, 宿主是测试用的 lab (../hosts/lab.json, ../runtime/lab.js): knob 是值层目标
 ;;; (值域 a b c), greet 是包装层目标. 同一组插件在 ../ocaml/layer_plugins.ml 中用 OCaml 版写了一遍,
 ;;; 两边生成的 AST 与 JS 应逐字相同. 测试在 ../test/layers.js (rt.js) 与 ../test/layers.mjs (真实 Cordis).
 
@@ -42,7 +42,7 @@
   #:inject (knob)
   (put knob (record [set "c"])))
 
-;; 组合层 (docs/LAYERS.md 2.3): mix 是组合目标, 每层只取一种角色, 拿不到 next.
+;; 组合层 (docs/extensions/LAYERS.md 2.3): mix 是组合目标, 每层只取一种角色, 拿不到 next.
 ;; 改参数与改结果: 参数后面追加 A, 结果前面加上 A
 (define-plugin mix-a
   #:host lab

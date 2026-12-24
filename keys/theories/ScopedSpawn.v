@@ -34,7 +34,7 @@
 
 From Stdlib Require Import List PeanoNat Bool Lia RelationClasses Permutation Sorted Wf_nat.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
-  Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
+  Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic Refiber.
 From CordisKeys Require Import Scoped ScopedSafety ScopedTerm ScopedProgress ScopedConf.
 Import ListNotations.
 
@@ -81,13 +81,10 @@ Section ScopedSpawn.
   Local Notation dnames c := (map dname (xdeps Σ (xprog c))).
 
   (** ** Hypotheses *)
-  Variable Kb : nat.
-  Hypothesis kHK : forall c, Termination.Bounded Σ Kb (xbody Σ (xprog c)).
   Variable xrank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', KAbove Σ xprog c c' -> xrank c < xrank c'.
   Hypothesis Hbnd : forall c, xrank c <= Rb.
-  Hypothesis kTotal : forall c y, In y (xprovs c) -> AllDoneProv Σ y (xbody Σ (xprog c)).
   (** A parent declares every exported name its children depend on. *)
   Hypothesis kSub : forall c c', KSpawns Σ xprog c c' -> forall y, In y (globals c') -> In y (globals c).
 
@@ -119,18 +116,17 @@ Section ScopedSpawn.
     - right; right; cbn [Scoped.prog' reacts] in Hr; exact (handlers_in N_eq_dec Σ xprog _ _ _ _ Hr).
   Qed.
 
-  Local Notation HK' := (HK' N_eq_dec Σ xprog Kb kHK).
-  Local Notation Total' := (Total' N_eq_dec Σ xprog kTotal).
-  Local Notation PInv := (PInv kdec Σ prog' Kb).
-  Local Notation SInv := (SInv kdec Σ prog' Kb).
-  Local Notation TInv := (TInv kdec Σ prog' Kb).
+  (** The invariants are the core's no-[Total] ones ([PInvW], [FinalSW]):
+      nothing below reads the provision invariant, so no totality is asked. *)
+  Local Notation PInv := (PInvW kdec Σ prog').
+  Local Notation TInv := (TInvW kdec Σ prog').
   Local Notation pinv_step :=
-    (pinv_step kdec Σ prog' Kb HK' rank' Hrank2 Total' (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom).
-  Local Notation FinalS := (FinalS kdec Σ prog' Kb).
-  Local Notation Final := (Final kdec Σ prog' Kb).
+    (pinvw_step kdec Σ prog' rank' Hrank2 (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom).
+  Local Notation FinalS := (FinalSW kdec Σ prog').
+  Local Notation Final := (FinalW kdec Σ prog').
 
   Lemma pinv_tinv (γ : State) : PInv γ -> TInv γ.
-  Proof. intros P; exact (c0_t _ _ _ _ _ (s_c _ _ _ _ _ (p_s _ _ _ _ _ P))). Qed.
+  Proof. intros P; exact (pw_t _ _ _ _ P). Qed.
 
   Lemma xc_eta (x : XC) : x = mkXC (base x) (scope x) (env x) (sel x) (tick x).
   Proof. destruct x; reflexivity. Qed.
@@ -152,142 +148,40 @@ Section ScopedSpawn.
     RF γ F /\
     (forall m fm fm0, F m = Some fm -> fibers γ m = Some fm0 -> fparent fm0 <> None -> fm = fm0).
 
+  (** [RF] is [Refiber.RFk] with base, scope, environment and tick kept. *)
+  Definition kkeep (x y : XC) : Prop :=
+    base x = base y /\ scope x = scope y /\ env x = env y /\ tick x = tick y.
+
+  Lemma kkeep_provs x y : kkeep x y -> provs Σ (prog' x) = provs Σ (prog' y).
+  Proof. intros (Eb & Es & _); cbn [Scoped.prog' provs]; rewrite Eb, Es; reflexivity. Qed.
+
+  Lemma rf_k (γ : State) F : RF γ F -> RFk Σ kkeep γ F.
+  Proof.
+    intros [R1 R2]; split; [|exact R2].
+    intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & Ep & Ed & Eb & Es & Ee & Et & Ei).
+    exists fm0; unfold kkeep; auto 10.
+  Qed.
+
+  Lemma rf2_k (γ : State) F : RF2 γ F -> RFk2 Σ kkeep γ F.
+  Proof. intros [R E2]; exact (conj (rf_k γ F R) E2). Qed.
+
   Lemma rf_installed (γ : State) F m fm0 :
     RF γ F -> fibers γ m = Some fm0 -> is_installed (life fm0) = true -> F m = Some fm0.
-  Proof.
-    intros [R1 R2] H0 Hi; destruct (R2 m fm0 H0) as [fm Hm].
-    destruct (R1 m fm Hm) as (fm0' & H0' & _ & _ & _ & _ & _ & _ & _ & E).
-    rewrite H0 in H0'; injection H0' as <-; rewrite Hm, (E Hi); reflexivity.
-  Qed.
-
-  Lemma fprovs_bs (f f' : Fiber) :
-    base (fcomp f) = base (fcomp f') -> scope (fcomp f) = scope (fcomp f') ->
-    fprovs Σ prog' f = fprovs Σ prog' f'.
-  Proof. intros Eb Es; unfold fprovs; cbn [Scoped.prog' provs]; rewrite Eb, Es; reflexivity. Qed.
-
+  Proof. intros R; exact (rfk_installed Σ kkeep γ F m fm0 (rf_k γ F R)). Qed.
   Lemma rf_wf (γ : State) F : WF γ -> RF γ F -> WF (with_fibers Σ γ F).
-  Proof.
-    intros W R; pose proof R as [R1 R2].
-    destruct W as [Wn Wp Ws Wpar Wd Wv Wk Wb Wu Wuu]; split; cbn [Calculus.next Calculus.binds Calculus.fibers with_fibers] in *.
-    - intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & _); eauto.
-    - exact Wp.
-    - intros m fm m' H I; destruct (R1 m fm H) as (fm0 & H0 & El & _); rewrite El in I; eauto.
-    - intros m fm q H Hq; destruct (R1 m fm H) as (fm0 & H0 & _ & Ep & _); rewrite Ep in Hq.
-      destruct (Wpar m fm0 q H0 Hq) as (fq & Hq0 & Iq & Uq).
-      exists fq; split; [exact (rf_installed γ F q fq R Hq0 Iq) | auto].
-    - intros m m' fm fm' Hne H H'.
-      destruct (R1 m fm H) as (fm0 & H0 & _ & _ & _ & Eb & Es & _).
-      destruct (R1 m' fm' H') as (fm0' & H0' & _ & _ & _ & Eb' & Es' & _).
-      rewrite (fprovs_bs _ _ Eb Es), (fprovs_bs _ _ Eb' Es'); eauto.
-    - intros m fm k p H I; destruct (R1 m fm H) as (fm0 & H0 & El & _); rewrite El in I; eauto.
-    - intros m fm H I; destruct (R1 m fm H) as (fm0 & H0 & El & _ & _ & _ & _ & _ & _ & Eq).
-      rewrite El in I; rewrite (Eq I); eauto.
-    - intros k b Hb; destruct (Wb k b Hb) as (fo & Ho & Io & Ko & Uo).
-      exists fo; repeat split; auto; exact (rf_installed γ F _ fo R Ho Io).
-    - intros m fm k p H I; destruct (R1 m fm H) as (fm0 & H0 & El & _); rewrite El in I; eauto.
-    - intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & _).
-      pose proof (Wuu m fm0 H0) as U; rewrite El; exact U.
-  Qed.
-
+  Proof. intros W R; exact (rfk_wf kdec Σ prog' kkeep kkeep_provs γ F W (rf_k γ F R)). Qed.
   Lemma rf_item (γ : State) F k p t :
     RF γ F -> (Item Σ (with_fibers Σ γ F) k p t <-> Item Σ γ k p t).
-  Proof.
-    intros [R1 R2]; unfold Item, uacc; cbn [Calculus.fibers with_fibers]; split.
-    - intros (m & fm & g & H & I); destruct (R1 m fm H) as (fm0 & H0 & El & _).
-      rewrite El in I; eauto.
-    - intros (m & fm0 & g & H0 & I); destruct (R2 m fm0 H0) as [fm H].
-      destruct (R1 m fm H) as (fm0' & H0' & El & _); rewrite H0 in H0'; injection H0' as <-.
-      exists m, fm, g; rewrite El; auto.
-  Qed.
-
+  Proof. intros R; exact (rfk_item Σ kkeep γ F k p t (rf_k γ F R)). Qed.
   Lemma acc_installed (l : @Life Key Σ XC) u : In u (acc_of l) -> is_installed l = true.
   Proof. destruct l; cbn; [intros []|reflexivity..]. Qed.
 
   Lemma rf2_tinv (γ : State) F : TInv γ -> RF2 γ F -> TInv (with_fibers Σ γ F).
-  Proof.
-    intros [W [PF PT] [U Sp] LB SO] [R E2]; pose proof R as [R1 R2].
-    assert (Hpar : forall x fx m, F x = Some fx -> In (USpawn Σ m) (acc_of (life fx)) ->
-              fibers γ x = Some fx /\
-              forall fm, F m = Some fm -> fibers γ m = Some fm /\ fparent fm = Some x).
-    { intros x fx m Hx Hu.
-      destruct (R1 x fx Hx) as (fx0 & Hx0 & El & _ & _ & _ & _ & _ & _ & Ei).
-      assert (Ins : is_installed (life fx0) = true) by (rewrite El in Hu; exact (acc_installed _ _ Hu)).
-      pose proof (Ei Ins) as Efx; subst fx; split; [exact Hx0|].
-      intros fm Hm; destruct (R1 m fm Hm) as (fm0 & Hm0 & _ & Ep & _).
-      pose proof (SO x fx0 m fm0 Hx0 Hu Hm0) as Hp0.
-      rewrite (E2 m fm fm0 Hm Hm0 ltac:(rewrite Hp0; discriminate)); auto. }
-    split.
-    - exact (rf_wf γ F W R).
-    - split.
-      + intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & _ & _ & _ & _ & _ & _ & E).
-        destruct (is_installed (life fm0)) eqn:Hi.
-        * rewrite (E eq_refl); exact (PF m fm0 H0).
-        * destruct (life fm0) as [z| | |] eqn:L; try discriminate.
-          exact (ProvF_inactive Σ prog' _ fm z El).
-      + intros m1 m2 f1 f2 k1 p1 g1 k2 p2 g2 t Hne H1 H2 I1 I2.
-        destruct (R1 m1 f1 H1) as (f1' & H1' & E1 & _), (R1 m2 f2 H2) as (f2' & H2' & Ee & _).
-        rewrite E1 in I1; rewrite Ee in I2; exact (PT m1 m2 f1' f2' k1 p1 g1 k2 p2 g2 t Hne H1' H2' I1 I2).
-    - split; [exact U|].
-      intros x fx m fm Hx Hu Hm; destruct (Hpar x fx m Hx Hu) as [Hx0 Hc].
-      destruct (Hc fm Hm) as [Hm0 _]; exact (Sp x fx m fm Hx0 Hu Hm0).
-    - intros m fm P acc w H Hl; destruct (R1 m fm H) as (fm0 & H0 & El & _).
-      rewrite El in Hl; exact (LB m fm0 P acc w H0 Hl).
-    - intros x fx m fm Hx Hu Hm; destruct (Hpar x fx m Hx Hu) as [_ Hc].
-      exact (proj2 (Hc fm Hm)).
-  Qed.
-
+  Proof. intros T R; exact (rfk2_tinv kdec Σ prog' kkeep kkeep_provs γ F T (rf2_k γ F R)). Qed.
   Lemma rf2_pinv (γ : State) F : PInv γ -> RF2 γ F -> PInv (with_fibers Σ γ F).
-  Proof.
-    intros [[[T PI] SG SI0] EP] R2; pose proof R2 as [R E2]; pose proof R as [R1 R0].
-    pose proof (rf2_tinv γ F T R2) as T'.
-    pose proof T as [_ _ _ _ SO].
-    split; [split; [split|..]|].
-    - exact T'.
-    - intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & _ & _ & _ & _ & _ & _ & E).
-      destruct (is_installed (life fm0)) eqn:Hi.
-      + rewrite (E eq_refl); exact (PI m fm0 H0).
-      + unfold PIF; rewrite El; destruct (life fm0); try discriminate; exact Logic.I.
-    - intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & _ & _ & _ & _ & _ & _ & E).
-      destruct (is_installed (life fm0)) eqn:Hi.
-      + rewrite (E eq_refl); exact (SG m fm0 H0).
-      + unfold GF, uacc; rewrite El; destruct (life fm0); try discriminate; cbn.
-        split; [constructor | intros k p t g []].
-    - intros k b Hb; destruct (SI0 k b Hb) as (s0 & L & s & Hi & [Hs HL] & Rp & E).
-      exists s0, L, s; split; [exact Hi|]; split; [split; [exact Hs|]|split; [exact Rp | exact E]].
-      intros a t; rewrite (HL a t); cbn [Calculus.oplog with_fibers].
-      rewrite (rf_item γ F k (pid Σ b) t R); reflexivity.
-    - intros m fm H; destruct (R1 m fm H) as (fm0 & H0 & El & _ & _ & _ & _ & _ & _ & E).
-      destruct (is_installed (life fm0)) eqn:Hi.
-      + rewrite (E eq_refl); pose proof (EP m fm0 H0) as Ep.
-        assert (Hcorr : forall c w acc evs, acc = acc_of (life fm0) ->
-                  Corr kdec Σ prog' γ c w acc evs ->
-                  Corr kdec Σ prog' (with_fibers Σ γ F) c w acc evs).
-        { intros c w acc evs Ea Co; apply (corr_mono kdec Σ prog' γ _ c w acc evs Co);
-            [intros; reflexivity | intros; reflexivity|].
-          intros x Hx fm' Hm'; cbn [Calculus.fibers with_fibers] in Hm'.
-          destruct (R1 x fm' Hm') as (fx0 & Hx0 & _).
-          rewrite Ea in Hx; pose proof (SO m fm0 x fx0 H0 Hx Hx0) as Hp.
-          rewrite (E2 x fm' fx0 Hm' Hx0 ltac:(rewrite Hp; discriminate)); eauto. }
-        unfold epl in *; destruct (life fm0) as [|P acc w|acc w|] eqn:L; try exact Logic.I;
-          destruct Ep as (evs & Tr0 & Co); exists evs; split; try exact Tr0;
-          apply Hcorr; auto.
-      + unfold epl; rewrite El; destruct (life fm0); try discriminate; exact Logic.I.
-  Qed.
-
+  Proof. intros P R; exact (rfk2_pinv kdec Σ prog' kkeep kkeep_provs γ F P (rf2_k γ F R)). Qed.
   Lemma rf2_sl (γ : State) F : SLInv Σ γ -> RF2 γ F -> SLInv Σ (with_fibers Σ γ F).
-  Proof.
-    intros SL [R _]; pose proof R as [R1 R2].
-    split; cbn [Calculus.fibers with_fibers].
-    - intros n f m H Hin; destruct (R1 n f H) as (f0 & H0 & El & _).
-      rewrite El in Hin |- *; destruct (sl_live _ _ SL n f0 m H0 Hin) as [Hh|(fm0 & Hm0 & Hd)];
-        [left; exact Hh | right].
-      destruct (R2 m fm0 Hm0) as [fm Hm]; destruct (R1 m fm Hm) as (fm0' & Hm0' & _ & _ & Ed & _).
-      rewrite Hm0 in Hm0'; injection Hm0' as <-; exists fm; split; [exact Hm | congruence].
-    - intros n f H; destruct (R1 n f H) as (f0 & H0 & El & _); rewrite El; exact (sl_nodup _ _ SL n f0 H0).
-    - intros m fm q H Hq; destruct (R1 m fm H) as (fm0 & H0 & _ & Ep & _).
-      rewrite Ep in Hq; exact (sl_par _ _ SL m fm0 q H0 Hq).
-  Qed.
-
+  Proof. intros SL [R _]; exact (rfk_sl Σ kkeep γ F SL (rf_k γ F R)). Qed.
   Lemma si_rf (γ : State) F : WF γ -> SI γ -> RF2 γ F -> SI (with_fibers Σ γ F).
   Proof.
     intros W S0 [R E2]; pose proof R as [R1 R2].
@@ -396,7 +290,7 @@ Section ScopedSpawn.
     PInv γ' /\ SLInv Σ γ' /\ SI γ' /\ KRootKeep γ γ'.
   Proof.
     intros P SL S0 Hin H.
-    pose proof (t_wf _ _ _ _ _ (pinv_tinv γ P)) as W.
+    pose proof (tw_wf _ _ _ _ (pinv_tinv γ P)) as W.
     pose proof (si_kstep N_eq_dec Σ xprog γ γ' ℓ W S0 H) as S'.
     destruct (kstep_core N_eq_dec Σ xprog γ γ' ℓ H)
       as [St|[(m & f & _ & Hm & Hl & _ & Hpm & St)|[(m & St)|(m & i & f & E & _)]]].
@@ -404,9 +298,9 @@ Section ScopedSpawn.
       { exists n; cbn in Hin |- *.
         destruct Hin as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]; cbn; tauto. }
       split; [exact (pinv_step γ γ' _ (lifecycle_not_react _ Hlc) P St)|].
-      split; [exact (sl_step kdec Σ prog' Kb γ γ' _ P SL Hlc St)|].
+      split; [exact (sl_step_w kdec Σ prog' γ γ' _ P SL Hlc St)|].
       split; [exact S'|].
-      exact (krk_of _ _ (rk_step kdec Σ prog' Kb γ γ' _ P Hlc St)).
+      exact (krk_of _ _ (rk_step_w kdec Σ prog' γ γ' _ P Hlc St)).
     - assert (Hlc : is_lifecycle (@LBegin XC m)) by (exists m; cbn; auto).
       assert (Hi : is_installed (life f) = false) by (rewrite Hl; reflexivity).
       pose proof (rf2_recomp γ m f Hm Hi Hpm) as R2.
@@ -414,9 +308,9 @@ Section ScopedSpawn.
       pose proof (krk_rf γ _ (proj1 R2)) as Kr.
       rewrite <- recomp_with in Pr, SLr, Kr.
       split; [exact (pinv_step _ γ' _ (lifecycle_not_react _ Hlc) Pr St)|].
-      split; [exact (sl_step kdec Σ prog' Kb _ γ' _ Pr SLr Hlc St)|].
+      split; [exact (sl_step_w kdec Σ prog' _ γ' _ Pr SLr Hlc St)|].
       split; [exact S'|].
-      exact (krk_trans _ _ _ Kr (krk_of _ _ (rk_step kdec Σ prog' Kb _ γ' _ Pr Hlc St))).
+      exact (krk_trans _ _ _ Kr (krk_of _ _ (rk_step_w kdec Σ prog' _ γ' _ Pr Hlc St))).
     - assert (NR : forall a b, @ORestart XC m <> OReact a b) by (intros a b E; discriminate E).
       split; [exact (pinv_step γ γ' _ NR P St)|].
       split; [exact (sl_restart kdec Σ prog' γ γ' m SL St)|].
@@ -499,7 +393,7 @@ Section ScopedSpawn.
 
   Lemma spawns_base (γ : State) : TInv γ -> KSpawnProv Σ xprog γ.
   Proof.
-    intros [_ _ [_ Sp] _ _] x f m fm Hx Hu Hm.
+    intros [_ _ [_ Sp] _] x f m fm Hx Hu Hm.
     destruct (Sp x f m fm Hx Hu Hm) as [Hs|Hr].
     - left; cbn [Scoped.prog' body] in Hs; exact (spawnin_lift N_eq_dec Σ xprog _ _ _ _ Hs).
     - right; cbn [Scoped.prog' reacts] in Hr; exact (handlers_in N_eq_dec Σ xprog _ _ _ _ Hr).
@@ -507,7 +401,7 @@ Section ScopedSpawn.
 
   Lemma kinv_tinv (γ : State) : TInv γ -> SI γ -> KInv N_eq_dec Σ xprog γ.
   Proof.
-    intros T S0; pose proof T as [W P [U _] _ _].
+    intros T S0; pose proof T as [W P [U _] _].
     split; [exact W | exact P | exact U | exact (spawns_base γ T) | exact S0].
   Qed.
 
@@ -523,7 +417,7 @@ Section ScopedSpawn.
     fresh γ f = true.
   Proof.
     intros KI Q NF Hn Hq.
-    pose proof (kquiet_settled N_eq_dec Σ xprog xrank Rb Hrank Hbnd kSub γ KI Q) as St.
+    pose proof (kquiet_settled N_eq_dec Σ xprog xrank Hrank kSub γ KI Q) as St.
     destruct (wf_parent kdec Σ prog' γ (ki_wf _ _ _ _ KI) n f q Hn Hq) as (fq & Hfq & Iq & _).
     destruct (kshape N_eq_dec Σ xprog γ q fq St NF Hfq) as [_ [[Lq _]|(accq & wq & Lq & _ & Fq)]];
       [rewrite Lq in Iq; discriminate|].
@@ -546,8 +440,8 @@ Section ScopedSpawn.
     PInv γ -> SLInv Σ γ -> SI γ -> kquiet γ -> NoFailed Σ γ -> FinalS (norm γ).
   Proof.
     intros P SL S0 Q NF.
-    pose proof (pinv_tinv γ P) as T; pose proof (t_wf _ _ _ _ _ T) as W.
-    pose proof (kquiet_settled N_eq_dec Σ xprog xrank Rb Hrank Hbnd kSub γ (kinv_tinv γ T S0) Q) as St.
+    pose proof (pinv_tinv γ P) as T; pose proof (tw_wf _ _ _ _ T) as W.
+    pose proof (kquiet_settled N_eq_dec Σ xprog xrank Hrank kSub γ (kinv_tinv γ T S0) Q) as St.
     split; [|exact (rf2_sl γ _ SL (rf2_norm γ))].
     split; [exact (rf2_pinv γ _ P (rf2_norm γ))|]; split.
     - intros n fm H; unfold norm in H; cbn [Calculus.fibers with_fibers] in H.
@@ -606,7 +500,7 @@ Section ScopedSpawn.
   Proof.
     intros P S0 Q NF n fm H.
     pose proof (pinv_tinv γ P) as T.
-    pose proof (kquiet_settled N_eq_dec Σ xprog xrank Rb Hrank Hbnd kSub γ (kinv_tinv γ T S0) Q) as St.
+    pose proof (kquiet_settled N_eq_dec Σ xprog xrank Hrank kSub γ (kinv_tinv γ T S0) Q) as St.
     unfold norm in H |- *; rewrite (choose_rf γ _ _ (rf_norm γ)).
     cbn [Calculus.fibers with_fibers] in H.
     destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate]; cbn in H; injection H as <-.
@@ -626,11 +520,11 @@ Section ScopedSpawn.
 
   (** ** Selections follow the correspondence at lower ranks *)
   Lemma vis_scope (γ : State) a fa y :
-    CInv0 kdec Σ prog' Kb γ -> SI γ -> fibers γ a = Some fa ->
+    CInv0 kdec Σ prog' γ -> SI γ -> fibers γ a = Some fa ->
     ((exists p, visible Σ γ (scope (fcomp fa), y) = Some p) <->
      is_active (life fa) = true /\ In y (xprovs (base (fcomp fa)))).
   Proof.
-    intros CI S0 Ha; pose proof (t_wf _ _ _ _ _ (c0_t _ _ _ _ _ CI)) as W; split.
+    intros CI S0 Ha; pose proof (tw_wf _ _ _ _ (c0_t _ _ _ _ CI)) as W; split.
     - intros [p Hv]; unfold visible in Hv.
       destruct (binds γ (scope (fcomp fa), y)) as [b|] eqn:Hb; [|discriminate].
       destruct (fibers γ (owner b)) as [fo|] eqn:Ho; [|discriminate].
@@ -645,27 +539,77 @@ Section ScopedSpawn.
     - intros [Hac Hy].
       assert (Hk : In (scope (fcomp fa), y) (provs Σ (prog' (fcomp fa))))
         by (cbn [Scoped.prog' provs]; apply in_map; exact Hy).
-      destruct (active_binds kdec Σ prog' Kb γ a fa _ CI Ha Hac Hk) as (b & Hb & Ho).
+      destruct (active_binds kdec Σ prog' γ a fa _ CI Ha Hac Hk) as (b & Hb & Ho).
       exists (pid Σ b); unfold visible; rewrite Hb, Ho, Ha, Hac; reflexivity.
+  Qed.
+
+  (** A key at a fiber's own scope, visible, is bound by that fiber, which is Active. *)
+  Lemma vis_own (γ : State) a fa y p :
+    WF γ -> SI γ -> fibers γ a = Some fa -> visible Σ γ (scope (fcomp fa), y) = Some p ->
+    exists b, binds γ (scope (fcomp fa), y) = Some b /\ owner b = a /\ is_active (life fa) = true.
+  Proof.
+    intros W S0 Ha Hv; unfold visible in Hv.
+    destruct (binds γ (scope (fcomp fa), y)) as [b|] eqn:Hb; [|discriminate].
+    destruct (fibers γ (owner b)) as [fo|] eqn:Ho; [|discriminate].
+    destruct (is_active (life fo)) eqn:Hac; [|discriminate].
+    destruct (wf_bind kdec Σ prog' γ W _ b Hb) as (fo' & Ho' & _ & Hk & _).
+    rewrite Ho in Ho'; injection Ho' as <-.
+    unfold fprovs in Hk; cbn [Scoped.prog' provs] in Hk.
+    apply (kmem_provs N_eq_dec Σ xprog) in Hk; cbn in Hk.
+    pose proof (si_uniq _ _ _ _ S0 _ a fo fa Ho Ha (eq_sym Hk)) as Eo.
+    rewrite Eo, Ha in Ho; injection Ho as <-; exists b; auto.
+  Qed.
+
+  (** Two corresponding fibers with one trace: a key visible at the scope
+      of the one is visible at the scope of the other. No provision
+      invariant: the binding moves along the trace ([StateConf.transfer]). *)
+  Lemma vis_move (γa γb : State) a fa b fb y p :
+    FinalS γa -> FinalS γb -> SI γa ->
+    fibers γa a = Some fa -> fibers γb b = Some fb -> fcomp fb = fcomp fa ->
+    is_active (life fb) = is_active (life fa) ->
+    (forall acca wa evsa accb wb evsb, life fa = Active Σ acca wa -> life fb = Active Σ accb wb ->
+       Tr kdec Σ prog' (fcomp fa) (rho kdec Σ γa wa) evsa PDone -> Corr kdec Σ prog' γa (fcomp fa) wa acca evsa ->
+       Tr kdec Σ prog' (fcomp fb) (rho kdec Σ γb wb) evsb PDone -> Corr kdec Σ prog' γb (fcomp fb) wb accb evsb ->
+       evsa = evsb) ->
+    visible Σ γa (scope (fcomp fa), y) = Some p ->
+    exists q, visible Σ γb (scope (fcomp fb), y) = Some q.
+  Proof.
+    intros Fa Fb Sa Ha Hb Ec Eact Htr Hv.
+    pose proof (pinvw_wf _ _ _ _ (proj1 (proj1 Fa))) as Wa; pose proof (pinvw_wf _ _ _ _ (proj1 (proj1 Fb))) as Wb.
+    destruct (vis_own γa a fa y p Wa Sa Ha Hv) as (ba & Hba & Hoa & Haa).
+    destruct (final_fiber_w kdec Σ prog' γa a fa (proj1 Fa) Ha) as [E|(acca & wa & evsa & La & Ta & Ca)];
+      [rewrite E in Haa; discriminate|].
+    rewrite Haa in Eact.
+    destruct (final_fiber_w kdec Σ prog' γb b fb (proj1 Fb) Hb) as [E|(accb & wb & evsb & Lb & Tb & Cb)];
+      [rewrite E in Eact; discriminate|].
+    pose proof (Htr acca wa evsa accb wb evsb La Lb Ta Ca Tb Cb) as <-.
+    destruct (transfer kdec Σ prog' γa γb a b fa fb acca wa accb wb evsa _ ba Wa Wb Ha Hb La Lb Ca Cb Hba Hoa)
+      as (bb & Hbb & Hob & _).
+    exists (pid Σ bb); unfold visible; rewrite Ec, Hbb, Hob, Hb, Lb; reflexivity.
   Qed.
 
   Lemma candidate_corr (γa γb : State) a fa b fb y :
     FinalS γa -> FinalS γb -> SI γa -> SI γb ->
     fibers γa a = Some fa -> fibers γb b = Some fb -> fcomp fb = fcomp fa ->
     is_active (life fb) = is_active (life fa) ->
+    (forall acca wa evsa accb wb evsb, life fa = Active Σ acca wa -> life fb = Active Σ accb wb ->
+       Tr kdec Σ prog' (fcomp fa) (rho kdec Σ γa wa) evsa PDone -> Corr kdec Σ prog' γa (fcomp fa) wa acca evsa ->
+       Tr kdec Σ prog' (fcomp fb) (rho kdec Σ γb wb) evsb PDone -> Corr kdec Σ prog' γb (fcomp fb) wb accb evsb ->
+       evsa = evsb) ->
     candidate γa y a = candidate γb y b.
   Proof.
-    intros Fa Fb Sa Sb Ha Hb Ec Eact.
-    pose proof (s_c _ _ _ _ _ (p_s _ _ _ _ _ (proj1 (proj1 Fa)))) as CIa.
-    pose proof (s_c _ _ _ _ _ (p_s _ _ _ _ _ (proj1 (proj1 Fb)))) as CIb.
+    intros Fa Fb Sa Sb Ha Hb Ec Eact Htr.
+    pose proof (vis_move γa γb a fa b fb y) as Mab.
+    pose proof (vis_move γb γa b fb a fa y) as Mba.
     unfold Scoped.candidate; rewrite Ha, Hb, Ec.
     destruct (nmem N_eq_dec y (xexports Σ (xprog (base (fcomp fa))))); [|reflexivity].
-    pose proof (vis_scope γa a fa y CIa Sa Ha) as Va.
-    pose proof (vis_scope γb b fb y CIb Sb Hb) as Vb; rewrite Ec, Eact in Vb.
     destruct (visible Σ γa (scope (fcomp fa), y)) as [p1|] eqn:V1,
              (visible Σ γb (scope (fcomp fa), y)) as [p2|] eqn:V2; try reflexivity.
-    - exfalso; destruct (proj2 Vb (proj1 Va (ex_intro _ p1 eq_refl))) as [p E]; discriminate.
-    - exfalso; destruct (proj2 Va (proj1 Vb (ex_intro _ p2 eq_refl))) as [p E]; discriminate.
+    - exfalso; destruct (Mab p1 Fa Fb Sa Ha Hb Ec Eact Htr eq_refl) as [q E]; rewrite Ec in E; congruence.
+    - exfalso; rewrite <- Ec in V2.
+      destruct (Mba p2 Fb Fa Sb Hb Ha (eq_sym Ec) (eq_sym Eact)) as [q E]; [| exact V2 |].
+      + intros accb wb evsb acca wa evsa Lb La Tb Cb Ta Ca; symmetry; exact (Htr acca wa evsa accb wb evsb La Lb Ta Ca Tb Cb).
+      + congruence.
   Qed.
 
   Lemma omap_flat {A B} (g : A -> option B) l :
@@ -722,8 +666,8 @@ Section ScopedSpawn.
     select γa y = select γb y /\ tied N_eq_dec Σ xprog γa y = tied N_eq_dec Σ xprog γb y.
   Proof.
     intros Fa Fb Sa Sb RIa RIb Cab Cba HE.
-    pose proof (p_s _ _ _ _ _ (proj1 (proj1 Fa))) as SIa; pose proof (p_s _ _ _ _ _ (proj1 (proj1 Fb))) as SIb.
-    pose proof (sinv_wf _ _ _ _ _ SIa) as Wa; pose proof (sinv_wf _ _ _ _ _ SIb) as Wb.
+    pose proof (pw_s _ _ _ _ (proj1 (proj1 Fa))) as SIa; pose proof (pw_s _ _ _ _ (proj1 (proj1 Fb))) as SIb.
+    pose proof (sinvw_wf _ _ _ _ SIa) as Wa; pose proof (sinvw_wf _ _ _ _ SIb) as Wb.
     apply select_perm; unfold Scoped.candidates, names; rewrite !omap_flat.
     apply perm_concat.
     apply (perm_bij_blocks _ _ (fun a b => exists x fa, CN Σ la γa a x /\ CN Σ lb γb b x /\
@@ -733,7 +677,7 @@ Section ScopedSpawn.
       unfold Scoped.candidate in Ec; destruct (fibers γa a) as [fa|] eqn:Ha; [|discriminate].
       destruct (nmem N_eq_dec y (xexports Σ (xprog (base (fcomp fa))))) eqn:Ex; [|discriminate].
       assert (Hr : rank' (fcomp fa) < r) by (apply HE; exact (nmem_In N_eq_dec y _ Ex)).
-      destruct (cn_total kdec Σ prog' Kb la γa a fa SIa (proj2 Fa) Ha) as [x Hx].
+      destruct (cn_total_w kdec Σ prog' la γa a fa SIa (proj2 Fa) Ha) as [x Hx].
       destruct (Cab x a fa Hx Ha Hr) as (b & fb & Hxb & Hb & _).
       exists b; split; [apply in_seq; pose proof (wf_names kdec Σ prog' γb Wb b fb Hb); lia|].
       exists x, fa; auto.
@@ -741,7 +685,7 @@ Section ScopedSpawn.
       unfold Scoped.candidate in Ec; destruct (fibers γb b) as [fb|] eqn:Hb; [|discriminate].
       destruct (nmem N_eq_dec y (xexports Σ (xprog (base (fcomp fb))))) eqn:Ex; [|discriminate].
       assert (Hr : rank' (fcomp fb) < r) by (apply HE; exact (nmem_In N_eq_dec y _ Ex)).
-      destruct (cn_total kdec Σ prog' Kb lb γb b fb SIb (proj2 Fb) Hb) as [x Hx].
+      destruct (cn_total_w kdec Σ prog' lb γb b fb SIb (proj2 Fb) Hb) as [x Hx].
       destruct (Cba x b fb Hx Hb Hr) as (a & fa & Hxa & Ha & Hc & _).
       exists a; split; [apply in_seq; pose proof (wf_names kdec Σ prog' γa Wa a fa Ha); lia|].
       exists x, fa; split; [exact Hxa|]; split; [exact Hx|]; split; [exact Ha|]; rewrite Hc; exact Hr.
@@ -750,9 +694,9 @@ Section ScopedSpawn.
     - intros a a' b (x & fa & Ha & Hb & _) (x' & fa' & Ha' & Hb' & _).
       rewrite (cn_fun Σ lb γb b x x' (proj2 Fb) Hb Hb') in Ha; exact (cn_inj Σ la γa a a' x' RIa Ha Ha').
     - intros a b (x & fa & Hxa & Hxb & Ha & Hr).
-      destruct (Cab x a fa Hxa Ha Hr) as (b' & fb & Hxb' & Hb & Hc & Hact & _).
+      destruct (Cab x a fa Hxa Ha Hr) as (b' & fb & Hxb' & Hb & Hc & Hact & Htr).
       rewrite <- (cn_inj Σ lb γb b b' x RIb Hxb Hxb') in Hb.
-      rewrite (candidate_corr γa γb a fa b fb y Fa Fb Sa Sb Ha Hb Hc Hact); reflexivity.
+      rewrite (candidate_corr γa γb a fa b fb y Fa Fb Sa Sb Ha Hb Hc Hact Htr); reflexivity.
   Qed.
 
   (** ** The rank induction, with roots matched up to the selection *)
@@ -782,14 +726,14 @@ Section ScopedSpawn.
   Proof.
     intros Fa Fb Sa Sb Fra Frb RIa RIb RM IHab IHba x na fa CNa Ha Hr.
     assert (Hr' : rank' (fcomp fa) <= r) by (cbn in Hr |- *; lia).
-    pose proof (p_s _ _ _ _ _ (proj1 (proj1 Fb))) as SIb.
+    pose proof (pw_t _ _ _ _ (proj1 (proj1 Fb))) as TIb.
     assert (Find : exists nb fb, CN Σ lb γb nb x /\ fibers γb nb = Some fb /\ fcomp fb = fcomp fa).
     { inversion CNa as [n f Hn Hp|n f p fp y j Hn Hp Hfp Hy Hj]; subst; rewrite Ha in Hn; injection Hn as <-.
       - destruct (RM na fa Ha Hp) as (nb & fb & Hfb & Hpb & Hl & Eb & Es & Ee & Et).
         exists nb, fb; split; [rewrite <- Hl; exact (cn_root Σ lb γb nb fb Hfb Hpb)|]; split; [exact Hfb|].
         rewrite (xc_eta (fcomp fb)), (xc_eta (fcomp fa)), (Fra na fa Ha), (Frb nb fb Hfb), Eb, Es, Ee, Et.
         f_equal; symmetry; exact (choose_corr la lb γa γb r _ Fa Fb Sa Sb RIa RIb IHab IHba Hr').
-      - destruct (final_fiber kdec Σ prog' Kb γa p fp (proj1 Fa) Hfp) as [E|(accp & wp & evp & Lp & Tp & Cp)].
+      - destruct (final_fiber_w kdec Σ prog' γa p fp (proj1 Fa) Hfp) as [E|(accp & wp & evp & Lp & Tp & Cp)].
         { unfold SpawnAt in Hj; rewrite E in Hj; cbn in Hj; destruct j; discriminate. }
         unfold SpawnAt in Hj; rewrite Lp in Hj; cbn [acc_of] in Hj.
         destruct (f2_nth _ _ _ j na (f2_rev _ _ _ (corr_f2 _ _ _ _ _ _ _ _ Cp)) Hj) as (c' & Hc' & Hca).
@@ -800,7 +744,7 @@ Section ScopedSpawn.
         { pose proof (Hrank2 (fcomp fp) c' (or_intror (or_introl Hsp))); rewrite <- Ec in *; lia. }
         destruct (IHab y p fp Hy Hfp Hrp) as (pb & fpb & CNpb & Hfpb & Hcpb & Hapb & Hevp).
         rewrite Lp in Hapb; cbn in Hapb.
-        destruct (final_fiber kdec Σ prog' Kb γb pb fpb (proj1 Fb) Hfpb) as [E|(accpb & wpb & evpb & Lpb & Tpb & Cpb)];
+        destruct (final_fiber_w kdec Σ prog' γb pb fpb (proj1 Fb) Hfpb) as [E|(accpb & wpb & evpb & Lpb & Tpb & Cpb)];
           [rewrite E in Hapb; discriminate|].
         pose proof (Hevp accp wp evp accpb wpb evpb Lp Lpb Tp Cp Tpb Cpb) as Eev.
         rewrite Eev in Hc'.
@@ -809,12 +753,12 @@ Section ScopedSpawn.
         { rewrite Lpb; apply (proj2 (in_rev _ _)); exact (nth_error_In _ _ Hnb). }
         destruct (sl_live _ _ (proj2 Fb) pb fpb nb Hfpb Inb) as [(a1 & w1 & z1 & E)|(fb & Hfb & _)];
           [rewrite Lpb in E; discriminate|].
-        pose proof (t_so kdec Σ prog' Kb γb (c0_t kdec Σ prog' Kb γb (s_c _ _ _ _ _ SIb)) pb fpb nb fb Hfpb
+        pose proof (tw_so kdec Σ prog' γb TIb pb fpb nb fb Hfpb
                       (proj1 (in_spawns _ _ _) Inb) Hfb) as Hpar.
         exists nb, fb; split; [|split; [exact Hfb | rewrite (Hcb fb Hfb); exact (eq_sym Ec)]].
         apply (cn_child Σ lb γb nb fb pb fpb y j Hfb Hpar Hfpb CNpb); unfold SpawnAt; rewrite Lpb; exact Hnb. }
     destruct Find as (nb & fb & CNb & Hb & Hc).
-    destruct (corr_pair kdec Σ prog' Kb rank' Hrank2 (wb_all _ Hwb) la lb γa γb r na fa nb fb Fa Fb IHab IHba Ha Hb Hc Hr')
+    destruct (corr_pair_w kdec Σ prog' rank' Hrank2 (wb_all _ Hwb) la lb γa γb r na fa nb fb Fa Fb IHab IHba Ha Hb Hc Hr')
       as [Hact Htr].
     exists nb, fb; auto.
   Qed.
@@ -845,26 +789,27 @@ Section ScopedSpawn.
     pose proof (proj1 (proj1 F1)) as P1; pose proof (proj1 (proj1 F2)) as P2.
     destruct (corresp_allX l1 l2 γ1 γ2 F1 F2 Si1 Si2 Fr1 Fr2 RI1 RI2 RM12 RM21 (Datatypes.S Rb)) as [C12 C21].
     assert (Hr : forall c : XC, rank' c < Datatypes.S Rb) by (intros c; pose proof (Hbnd (base c)); cbn; lia).
-    pose proof (p_s _ _ _ _ _ P1) as SI1; pose proof (p_s _ _ _ _ _ P2) as SI2.
-    pose proof (sinv_wf _ _ _ _ _ SI1) as W1; pose proof (sinv_wf _ _ _ _ _ SI2) as W2.
+    pose proof (pw_s _ _ _ _ P1) as SI1; pose proof (pw_s _ _ _ _ P2) as SI2.
+    pose proof (sinvw_wf _ _ _ _ SI1) as W1; pose proof (sinvw_wf _ _ _ _ SI2) as W2.
     assert (Own : forall la lb (γa γb : State) (Fa : FinalS γa) (Fb : FinalS γb),
               Corresp la lb γa γb (Datatypes.S Rb) ->
               forall k ba x, binds γa k = Some ba -> CN Σ la γa (owner ba) x ->
               exists bb, binds γb k = Some bb /\ CN Σ lb γb (owner bb) x).
     { intros la lb γa γb Fa Fb Cab k ba x Hba Hx.
-      pose proof (p_s _ _ _ _ _ (proj1 (proj1 Fa))) as SIa; pose proof (p_s _ _ _ _ _ (proj1 (proj1 Fb))) as SIb.
-      destruct (wf_bind kdec Σ prog' γa (sinv_wf _ _ _ _ _ SIa) k ba Hba) as (fo & Hfo & _ & Hkp & Hup).
-      destruct (final_fiber kdec Σ prog' Kb γa _ fo (proj1 Fa) Hfo) as [E|(acc & w & evs & Lo & _ & _)];
+      pose proof (pinvw_wf _ _ _ _ (proj1 (proj1 Fa))) as Wa; pose proof (pinvw_wf _ _ _ _ (proj1 (proj1 Fb))) as Wb.
+      destruct (wf_bind kdec Σ prog' γa Wa k ba Hba) as (fo & Hfo & _ & _ & Hup).
+      destruct (final_fiber_w kdec Σ prog' γa _ fo (proj1 Fa) Hfo) as [E|(acc & w & evs & Lo & To & Co)];
         [rewrite E in Hup; destruct Hup|].
-      destruct (Cab x _ fo Hx Hfo (Hr _)) as (ob & fob & CNb & Hfob & Hc & Ha & _).
+      destruct (Cab x _ fo Hx Hfo (Hr _)) as (ob & fob & CNb & Hfob & _ & Ha & Hev).
       rewrite Lo in Ha; cbn in Ha.
-      assert (Hkb : In k (provs Σ (prog' (fcomp fob)))) by (rewrite Hc; exact (kmem_In kdec k _ Hkp)).
-      pose proof (proj2 (owner_iff kdec Σ prog' Kb γb k ob (s_c _ _ _ _ _ SIb) (proj1 (proj2 (proj1 Fb)))
-                           (proj2 (proj2 (proj1 Fb)))) (ex_intro _ fob (conj Hfob (conj Ha Hkb)))) as E.
-      destruct (binds γb k) as [bb|]; [|discriminate]; injection E as E.
-      exists bb; split; [reflexivity | rewrite E; exact CNb]. }
-    split; [intros n f H; exact (cn_total kdec Σ prog' Kb l1 γ1 n f SI1 S1 H)|].
-    split; [intros n f H; exact (cn_total kdec Σ prog' Kb l2 γ2 n f SI2 S2 H)|].
+      destruct (final_fiber_w kdec Σ prog' γb ob fob (proj1 Fb) Hfob) as [E|(accb & wb & evsb & Lb & Tb & Cb)];
+        [rewrite E in Ha; discriminate|].
+      pose proof (Hev acc w evs accb wb evsb Lo Lb To Co Tb Cb) as <-.
+      destruct (transfer kdec Σ prog' γa γb (owner ba) ob fo fob acc w accb wb evs k ba Wa Wb Hfo Hfob Lo Lb Co Cb Hba eq_refl)
+        as (bb & Hbb & Hob & _).
+      exists bb; split; [exact Hbb | rewrite Hob; exact CNb]. }
+    split; [intros n f H; exact (cn_total_w kdec Σ prog' l1 γ1 n f SI1 S1 H)|].
+    split; [intros n f H; exact (cn_total_w kdec Σ prog' l2 γ2 n f SI2 S2 H)|].
     split; [intros n x x'; exact (cn_fun Σ l1 γ1 n x x' S1)|].
     split; [intros n x x'; exact (cn_fun Σ l2 γ2 n x x' S2)|].
     split.
@@ -876,18 +821,18 @@ Section ScopedSpawn.
     split; [exact (Own l1 l2 γ1 γ2 F1 F2 C12)|].
     split; [exact (Own l2 l1 γ2 γ1 F2 F1 C21)|].
     intros k b1 b2 Hb1 Hb2.
-    destruct (s_inv _ _ _ _ _ SI1 k b1 Hb1) as (s01 & L1 & s1 & Hi1 & PL1 & Rp1 & E1).
-    destruct (s_inv _ _ _ _ _ SI2 k b2 Hb2) as (s02 & L2 & s2 & Hi2 & PL2 & Rp2 & E2).
+    destruct (sw_inv _ _ _ _ SI1 k b1 Hb1) as (s01 & L1 & s1 & Hi1 & PL1 & Rp1 & E1).
+    destruct (sw_inv _ _ _ _ SI2 k b2 Hb2) as (s02 & L2 & s2 & Hi2 & PL2 & Rp2 & E2).
     destruct (wf_bind kdec Σ prog' γ1 W1 k b1 Hb1) as (fo1 & Hfo1 & _ & _ & Hup1).
     destruct (wf_bind kdec Σ prog' γ2 W2 k b2 Hb2) as (fo2 & Hfo2 & _ & _ & Hup2).
-    destruct (cn_total kdec Σ prog' Kb l1 γ1 _ fo1 SI1 S1 Hfo1) as [x Hx].
+    destruct (cn_total_w kdec Σ prog' l1 γ1 _ fo1 SI1 S1 Hfo1) as [x Hx].
     destruct (Own l1 l2 γ1 γ2 F1 F2 C12 k b1 x Hb1 Hx) as (b2' & Hb2' & Hx2).
     rewrite Hb2 in Hb2'; injection Hb2' as <-.
     destruct (C12 x _ fo1 Hx Hfo1 (Hr _)) as (o2 & fo2' & CN2 & Hfo2' & Hc0 & Ha0 & Htr).
     rewrite <- (cn_inj Σ l2 γ2 _ _ x RI2 Hx2 CN2) in Hfo2'; rewrite Hfo2 in Hfo2'; injection Hfo2' as <-.
-    destruct (final_fiber kdec Σ prog' Kb γ1 _ fo1 (proj1 F1) Hfo1) as [E|(acc1 & w1 & evs1 & L1' & T1 & C1)];
+    destruct (final_fiber_w kdec Σ prog' γ1 _ fo1 (proj1 F1) Hfo1) as [E|(acc1 & w1 & evs1 & L1' & T1 & C1)];
       [rewrite E in Hup1; destruct Hup1|].
-    destruct (final_fiber kdec Σ prog' Kb γ2 _ fo2 (proj1 F2) Hfo2) as [E|(acc2 & w2 & evs2 & L2' & T2 & C2)];
+    destruct (final_fiber_w kdec Σ prog' γ2 _ fo2 (proj1 F2) Hfo2) as [E|(acc2 & w2 & evs2 & L2' & T2 & C2)];
       [rewrite E in Hup2; destruct Hup2|].
     pose proof (Htr acc1 w1 evs1 acc2 w2 evs2 L1' L2' T1 C1 T2 C2) as Eev.
     pose proof (wf_uprov_unique kdec Σ prog' γ1 W1 _ fo1 Hfo1) as U1; rewrite L1' in U1, Hup1.
@@ -895,9 +840,9 @@ Section ScopedSpawn.
     destruct (corr_find kdec Σ prog' γ1 _ w1 acc1 evs1 k (pid Σ b1) C1 U1 Hup1) as (s1' & Hi1' & Hf1).
     destruct (corr_find kdec Σ prog' γ2 _ w2 acc2 evs2 k (pid Σ b2) C2 U2 Hup2) as (s2' & Hi2' & Hf2).
     assert (s02 = s01) by (rewrite Eev in Hf1; congruence); subst s02.
-    destruct (final_blocks kdec Σ prog' Kb (wb_all _ Hwb) HCom γ1 k b1 L1 (Calculus.next Σ γ1) s01 s1 (proj1 F1) (le_n _) Hb1 PL1 Rp1)
+    destruct (final_blocks_w kdec Σ prog' (wb_all _ Hwb) HCom γ1 k b1 L1 (Calculus.next Σ γ1) s01 s1 (proj1 F1) (le_n _) Hb1 PL1 Rp1)
       as (x1 & X1 & Ex1).
-    destruct (final_blocks kdec Σ prog' Kb (wb_all _ Hwb) HCom γ2 k b2 L2 (Calculus.next Σ γ2) s01 s2 (proj1 F2) (le_n _) Hb2 PL2 Rp2)
+    destruct (final_blocks_w kdec Σ prog' (wb_all _ Hwb) HCom γ2 k b2 L2 (Calculus.next Σ γ2) s01 s2 (proj1 F2) (le_n _) Hb2 PL2 Rp2)
       as (x2 & X2 & Ex2).
     assert (EM : Permutation (filter nonnil (map (map fst) (map (blockAt kdec Σ γ1 k) (seq 0 (Calculus.next Σ γ1)))))
                              (filter nonnil (map (map fst) (map (blockAt kdec Σ γ2 k) (seq 0 (Calculus.next Σ γ2)))))).
@@ -905,11 +850,11 @@ Section ScopedSpawn.
       apply (perm_bij_blocks _ _ (fun a b => exists x, CN Σ l1 γ1 a x /\ CN Σ l2 γ2 b x));
         [apply seq_NoDup | apply seq_NoDup | | | | |].
       - intros a _; unfold blockAt, itemsAt; destruct (fibers γ1 a) as [fa|] eqn:Ha; [|left; reflexivity].
-        right; destruct (cn_total kdec Σ prog' Kb l1 γ1 a fa SI1 S1 Ha) as [y Hy].
+        right; destruct (cn_total_w kdec Σ prog' l1 γ1 a fa SI1 S1 Ha) as [y Hy].
         destruct (C12 y a fa Hy Ha (Hr _)) as (b & fb & Hyb & Hb & _).
         exists b; split; [apply in_seq; pose proof (wf_names kdec Σ prog' γ2 W2 b fb Hb); lia | exists y; auto].
       - intros b _; unfold blockAt, itemsAt; destruct (fibers γ2 b) as [fb|] eqn:Hb; [|left; reflexivity].
-        right; destruct (cn_total kdec Σ prog' Kb l2 γ2 b fb SI2 S2 Hb) as [y Hy].
+        right; destruct (cn_total_w kdec Σ prog' l2 γ2 b fb SI2 S2 Hb) as [y Hy].
         destruct (C21 y b fb Hy Hb (Hr _)) as (a & fa & Hya & Ha & _).
         exists a; split; [apply in_seq; pose proof (wf_names kdec Σ prog' γ1 W1 a fa Ha); lia | exists y; auto].
       - intros a b b' (y & Ha & Hb) (y' & Ha' & Hb').
@@ -921,8 +866,8 @@ Section ScopedSpawn.
         destruct (C12 y a fa Ha Hfa (Hr _)) as (b' & fb' & Hb' & Hfb' & _ & Hact & Htr').
         rewrite <- (cn_inj Σ l2 γ2 _ _ y RI2 Hb Hb') in Hfb'; rewrite Hfb in Hfb'; injection Hfb' as <-.
         unfold blockAt, itemsAt; rewrite Hfa, Hfb, !map_rev; f_equal.
-        destruct (final_fiber kdec Σ prog' Kb γ1 a fa (proj1 F1) Hfa) as [Ea|(acca & wa & evsa & La & Ta & Ca)];
-          destruct (final_fiber kdec Σ prog' Kb γ2 b fb (proj1 F2) Hfb) as [Eb|(accb & wb & evsb & Lb & Tb & Cb)].
+        destruct (final_fiber_w kdec Σ prog' γ1 a fa (proj1 F1) Hfa) as [Ea|(acca & wa & evsa & La & Ta & Ca)];
+          destruct (final_fiber_w kdec Σ prog' γ2 b fb (proj1 F2) Hfb) as [Eb|(accb & wb & evsb & Lb & Tb & Cb)].
         + unfold uacc; rewrite Ea, Eb; reflexivity.
         + rewrite Ea, Lb in Hact; discriminate.
         + rewrite La, Eb in Hact; discriminate.
@@ -930,7 +875,7 @@ Section ScopedSpawn.
           rewrite (corr_ops kdec Σ prog' γ1 _ _ _ _ k Ca), (corr_ops kdec Σ prog' γ2 _ _ _ _ k Cb); f_equal.
           exact (Htr' acca wa evsa accb wb evsb La Lb Ta Ca Tb Cb). }
     pose proof (replay_blocks (CoPair Σ prog' k) Hwb HTI (CoPair_sym k) (HCom k) _ _ s01 x1 x2
-                  (blocks_cross kdec Σ prog' Kb γ1 k _ SI1 (seq_NoDup _ _)) EM X1 X2) as Es.
+                  (blocks_cross_w kdec Σ prog' γ1 k _ SI1 (seq_NoDup _ _)) EM X1 X2) as Es.
     transitivity s1; [exact E1|]; transitivity x1; [exact Ex1|]; transitivity x2; [exact Es|].
     transitivity s2; symmetry; assumption.
   Qed.
@@ -967,8 +912,8 @@ Section ScopedSpawn.
     destruct (klrun_inv γ0 γ2 P0 S0 I0 R2) as (P2 & S2 & I2 & K2).
     pose proof (final_norm2 γ1 P1 S1 I1 Q1 NF1) as F1; pose proof (final_norm2 γ2 P2 S2 I2 Q2 NF2) as F2.
     pose proof (fresh_norm γ1 P1 I1 Q1 NF1) as Fr1; pose proof (fresh_norm γ2 P2 I2 Q2 NF2) as Fr2.
-    pose proof (si_rf γ1 _ (t_wf _ _ _ _ _ (pinv_tinv γ1 P1)) I1 (rf2_norm γ1)) as N1;
-    pose proof (si_rf γ2 _ (t_wf _ _ _ _ _ (pinv_tinv γ2 P2)) I2 (rf2_norm γ2)) as N2.
+    pose proof (si_rf γ1 _ (tw_wf _ _ _ _ (pinv_tinv γ1 P1)) I1 (rf2_norm γ1)) as N1;
+    pose proof (si_rf γ2 _ (tw_wf _ _ _ _ (pinv_tinv γ2 P2)) I2 (rf2_norm γ2)) as N2.
     pose proof (krk_trans _ _ _ K1 (krk_rf γ1 _ (rf_norm γ1))) as K1'.
     pose proof (krk_trans _ _ _ K2 (krk_rf γ2 _ (rf_norm γ2))) as K2'.
     assert (RI : forall γ : State, RootInj Σ (fun n => n) γ) by (intros γ n n' f f' _ _ _ _ E; exact E).
@@ -985,4 +930,164 @@ Section ScopedSpawn.
     rewrite (tied_rf γ1 _ y (rf_norm γ1)), (tied_rf γ2 _ y (rf_norm γ2)) in Et.
     auto.
   Qed.
+  (** ** Control confluence without [kTotal]
+
+      When bodies spawn nothing and no accumulator holds a spawn item at
+      the start, every fiber is a root and the renaming of
+      [kspawn_confluence] is the identity. That gives the conclusions of
+      [ScopedConf.kcontrol_confluence] with no [kTotal] (the candidate
+      lists are replaced by what they are read for: [select] and [tied]),
+      and the services' states agree as well. *)
+  Section NoSpawn.
+  Hypothesis kNoSpawn : forall c c', ~ SpawnIn Σ c' (xbody Σ (xprog c)).
+
+  Lemma NoSpawnK : forall x y, ~ SpawnIn Σ y (body Σ (prog' x)).
+  Proof.
+    intros x y H; cbn [Scoped.prog' body] in H.
+    exact (kNoSpawn _ _ (spawnin_lift N_eq_dec Σ xprog _ _ _ _ H)).
+  Qed.
+
+  Lemma kstep_ns (γ γ' : State) n ℓ :
+    PInv γ -> NoSpawnInv Σ γ -> In ℓ (@lifecycle_labels C n) -> kstep γ ℓ = Some γ' -> NoSpawnInv Σ γ'.
+  Proof.
+    intros P NS Hin H.
+    destruct (kstep_core N_eq_dec Σ xprog γ γ' ℓ H)
+      as [St|[(m & f & _ & Hm & Hl & _ & Hpm & St)|[(m & St)|(m & i & f & E & _)]]].
+    - assert (Hlc : is_lifecycle (klab Σ xprog γ ℓ)).
+      { exists n; cbn in Hin |- *.
+        destruct Hin as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]; cbn; tauto. }
+      exact (ns_step kdec Σ prog' NoSpawnK γ γ' _ (lifecycle_not_react _ Hlc) (pinv_tinv γ P) NS St).
+    - assert (Hlc : is_lifecycle (@LBegin XC m)) by (exists m; cbn; auto).
+      assert (Hi : is_installed (life f) = false) by (rewrite Hl; reflexivity).
+      pose proof (rf2_recomp γ m f Hm Hi Hpm) as R2.
+      pose proof (rf2_pinv γ _ P R2) as Pr; rewrite <- recomp_with in Pr.
+      assert (NSr : NoSpawnInv Σ (recomp γ m f)).
+      { intros q fq x Hq; destruct (proj1 (proj1 R2) q fq Hq) as (fq0 & Hq0 & El & _).
+        rewrite El; exact (NS q fq0 x Hq0). }
+      exact (ns_step kdec Σ prog' NoSpawnK _ γ' _ (lifecycle_not_react _ Hlc) (pinv_tinv _ Pr) NSr St).
+    - assert (NR : forall a b, @ORestart XC m <> OReact a b) by (intros a b E; discriminate E).
+      exact (ns_step kdec Σ prog' NoSpawnK γ γ' _ NR (pinv_tinv γ P) NS St).
+    - subst ℓ; exfalso; cbn in Hin; intuition discriminate.
+  Qed.
+
+  Lemma klrun_ns (γ0 γ : State) :
+    PInv γ0 -> SLInv Σ γ0 -> SI γ0 -> NoSpawnInv Σ γ0 -> KLRun γ0 γ -> NoSpawnInv Σ γ.
+  Proof.
+    intros P0 S0 I0 N0 R; induction R as [γ|γ n ℓ γ1 γ2 Hin Hs R IH]; [exact N0|].
+    destruct (kstep_inv γ γ1 n ℓ P0 S0 I0 Hin Hs) as (P1 & S1 & I1 & _).
+    exact (IH P1 S1 I1 (kstep_ns γ γ1 n ℓ P0 N0 Hin Hs)).
+  Qed.
+
+  Lemma ns_root (γ : State) n f :
+    Preservation.WF kdec Σ prog' γ -> NoSpawnInv Σ γ -> fibers γ n = Some f -> fparent f = None.
+  Proof.
+    intros W NS Hn; destruct (fparent f) as [q|] eqn:Hp; [|reflexivity].
+    destruct (wf_parent _ _ _ _ W n f q Hn Hp) as (fq & Hq & _ & Hu).
+    destruct (NS q fq n Hq Hu).
+  Qed.
+
+  Lemma norm_fibers (γ : State) n g :
+    fibers (norm γ) n = Some g -> exists f, fibers γ n = Some f /\ g = nfib γ f.
+  Proof.
+    intros H; cbn in H; destruct (fibers γ n) as [f|]; [|discriminate].
+    injection H as <-; exists f; auto.
+  Qed.
+
+  Lemma nfib_fields (γ : State) f :
+    fparent (nfib γ f) = fparent f /\ life (nfib γ f) = life f /\
+    base (fcomp (nfib γ f)) = base (fcomp f) /\ scope (fcomp (nfib γ f)) = scope (fcomp f) /\
+    env (fcomp (nfib γ f)) = env (fcomp f) /\
+    (is_installed (life f) = true -> nfib γ f = f).
+  Proof.
+    destruct f as [x p d l]; unfold nfib; cbn [Calculus.parent Calculus.life Calculus.comp].
+    destruct p as [q|]; [repeat split; auto|].
+    destruct (is_installed l); [repeat split; auto|].
+    repeat split; try reflexivity; intros E; discriminate E.
+  Qed.
+
+  Lemma cn_roots (γ : State) n x :
+    (forall m g, fibers γ m = Some g -> fparent g = None) -> CN Σ (fun n => n) γ n x -> x = CRoot n.
+  Proof.
+    intros Hr H; destruct H as [n f Hn Hp|n f p fp x j Hn Hp _ _ _]; [reflexivity|].
+    rewrite (Hr n f Hn) in Hp; discriminate.
+  Qed.
+
+  Theorem kcontrol_confluence_nt (γ0 γ1 γ2 : State) :
+    PInv γ0 -> SLInv Σ γ0 -> SI γ0 -> NoSpawnInv Σ γ0 ->
+    KLRun γ0 γ1 -> KLRun γ0 γ2 ->
+    kquiet γ1 -> kquiet γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
+    (forall n, (exists f, fibers γ1 n = Some f) <-> (exists f, fibers γ2 n = Some f)) /\
+    (forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
+       base (fcomp f1) = base (fcomp f2) /\ scope (fcomp f1) = scope (fcomp f2) /\
+       env (fcomp f1) = env (fcomp f2) /\ is_active (life f1) = is_active (life f2) /\
+       (is_active (life f1) = true -> sel (fcomp f1) = sel (fcomp f2))) /\
+    (forall k, option_map owner (binds γ1 k) = option_map owner (binds γ2 k)) /\
+    (forall k b1 b2, binds γ1 k = Some b1 -> binds γ2 k = Some b2 -> bst b1 ≃ bst b2) /\
+    (forall y, select γ1 y = select γ2 y /\ tied N_eq_dec Σ xprog γ1 y = tied N_eq_dec Σ xprog γ2 y).
+  Proof.
+    intros P0 S0 I0 N0 R1 R2 Q1 Q2 NF1 NF2.
+    destruct (kspawn_confluence γ0 γ1 γ2 P0 S0 I0 R1 R2 Q1 Q2 NF1 NF2) as [A Sel].
+    destruct A as (_ & _ & _ & _ & M12 & M21 & B12 & B21 & BS).
+    destruct (klrun_inv γ0 γ1 P0 S0 I0 R1) as (P1 & _ & _ & _).
+    destruct (klrun_inv γ0 γ2 P0 S0 I0 R2) as (P2 & _ & _ & _).
+    pose proof (tw_wf _ _ _ _ (pinv_tinv γ1 P1)) as W1.
+    pose proof (tw_wf _ _ _ _ (pinv_tinv γ2 P2)) as W2.
+    pose proof (klrun_ns γ0 γ1 P0 S0 I0 N0 R1) as N1.
+    pose proof (klrun_ns γ0 γ2 P0 S0 I0 N0 R2) as N2.
+    assert (Rt : forall γ, Preservation.WF kdec Σ prog' γ -> NoSpawnInv Σ γ ->
+                 forall m g, fibers (norm γ) m = Some g -> fparent g = None).
+    { intros γ W NS m g Hg; destruct (norm_fibers γ m g Hg) as (f & Hf & ->).
+      rewrite (proj1 (nfib_fields γ f)); exact (ns_root γ m f W NS Hf). }
+    assert (Cn : forall γ, Preservation.WF kdec Σ prog' γ -> NoSpawnInv Σ γ ->
+                 forall m f, fibers γ m = Some f -> CN Σ (fun n => n) (norm γ) m (CRoot m)).
+    { intros γ W NS m f Hf.
+      apply (cn_root Σ (fun n => n) (norm γ) m (nfib γ f)); [cbn; rewrite Hf; reflexivity|].
+      rewrite (proj1 (nfib_fields γ f)); exact (ns_root γ m f W NS Hf). }
+    (* the fiber at the same name on the other side *)
+    assert (Mt12 : forall n f1, fibers γ1 n = Some f1 -> exists f2, fibers γ2 n = Some f2 /\
+               fcomp (nfib γ2 f2) = fcomp (nfib γ1 f1) /\ is_active (life f2) = is_active (life f1)).
+    { intros n f1 H1.
+      assert (H1' : fibers (norm γ1) n = Some (nfib γ1 f1)) by (cbn; rewrite H1; reflexivity).
+      destruct (M12 (CRoot n) n _ (Cn γ1 W1 N1 n f1 H1) H1') as (n2 & g2 & C2 & G2 & Ec & Ea).
+      pose proof (cn_roots _ n2 _ (Rt γ2 W2 N2) C2) as E; injection E as <-.
+      destruct (norm_fibers γ2 n g2 G2) as (f2 & F2 & ->).
+      exists f2; split; [exact F2|]; split; [exact Ec|].
+      rewrite <- (proj1 (proj2 (nfib_fields γ2 f2))), Ea, (proj1 (proj2 (nfib_fields γ1 f1))); reflexivity. }
+    assert (Mt21 : forall n f2, fibers γ2 n = Some f2 -> exists f1, fibers γ1 n = Some f1).
+    { intros n f2 H2.
+      assert (H2' : fibers (norm γ2) n = Some (nfib γ2 f2)) by (cbn; rewrite H2; reflexivity).
+      destruct (M21 (CRoot n) n _ (Cn γ2 W2 N2 n f2 H2) H2') as (n1 & g1 & C1 & G1 & _).
+      pose proof (cn_roots _ n1 _ (Rt γ1 W1 N1) C1) as E; injection E as <-.
+      destruct (norm_fibers γ1 n g1 G1) as (f1 & F1 & _); exists f1; exact F1. }
+    split; [|split; [|split; [|split]]].
+    - intros n; split; [intros [f1 H1]; destruct (Mt12 n f1 H1) as (f2 & H2 & _); exists f2; exact H2|].
+      intros [f2 H2]; exact (Mt21 n f2 H2).
+    - intros n f1 f2 H1 H2.
+      destruct (Mt12 n f1 H1) as (f2' & H2' & Ec & Ea); rewrite H2 in H2'; injection H2' as <-.
+      destruct (nfib_fields γ1 f1) as (_ & _ & Eb1 & Es1 & Ee1 & Ei1).
+      destruct (nfib_fields γ2 f2) as (_ & _ & Eb2 & Es2 & Ee2 & Ei2).
+      split; [rewrite <- Eb1, <- Eb2, Ec; reflexivity|].
+      split; [rewrite <- Es1, <- Es2, Ec; reflexivity|].
+      split; [rewrite <- Ee1, <- Ee2, Ec; reflexivity|].
+      split; [symmetry; exact Ea|].
+      intros Ha.
+      assert (Ins : forall l : @Calculus.Life Key Σ XC, is_active l = true -> is_installed l = true) by (intros [] H; first [discriminate | reflexivity]).
+      rewrite <- (Ei1 (Ins _ Ha)), <- (Ei2 (Ins _ ltac:(rewrite Ea; exact Ha))), Ec; reflexivity.
+    - intros k; destruct (binds γ1 k) as [b1|] eqn:Hb1, (binds γ2 k) as [b2|] eqn:Hb2; cbn.
+      + destruct (wf_bind _ _ _ _ W1 k b1 Hb1) as (fo & Ho & _).
+        destruct (B12 k b1 _ Hb1 (Cn γ1 W1 N1 _ fo Ho)) as (bb & Hbb & Cb).
+        change (binds γ2 k = Some bb) in Hbb; rewrite Hb2 in Hbb; injection Hbb as <-.
+        pose proof (cn_roots _ _ _ (Rt γ2 W2 N2) Cb) as E; injection E as E; rewrite E; reflexivity.
+      + destruct (wf_bind _ _ _ _ W1 k b1 Hb1) as (fo & Ho & _).
+        destruct (B12 k b1 _ Hb1 (Cn γ1 W1 N1 _ fo Ho)) as (bb & Hbb & _).
+        change (binds γ2 k = Some bb) in Hbb; congruence.
+      + destruct (wf_bind _ _ _ _ W2 k b2 Hb2) as (fo & Ho & _).
+        destruct (B21 k b2 _ Hb2 (Cn γ2 W2 N2 _ fo Ho)) as (bb & Hbb & _).
+        change (binds γ1 k = Some bb) in Hbb; congruence.
+      + reflexivity.
+    - exact BS.
+    - exact Sel.
+  Qed.
+  End NoSpawn.
+
 End ScopedSpawn.

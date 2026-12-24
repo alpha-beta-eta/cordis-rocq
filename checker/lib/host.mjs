@@ -35,7 +35,7 @@ function owned(world, ctx, site, table, key, view) {
   }, site)
 }
 
-// 贡献模式 (CHECK_CONTRIB=1, docs/CONTRIB.md 的 E6e): 宿主满足 H1, 所有登记都经调用者的 fiber (owned);
+// 贡献模式 (CHECK_CONTRIB=1, docs/extensions/CONTRIB.md 的 E6e): 宿主满足 H1, 所有登记都经调用者的 fiber (owned);
 // 撞名不抛错, 由 world 按多重集记下 (H2). 用来检验"宿主改成贡献键之后, 哪些见证会消失".
 export const CONTRIB = process.env.CHECK_CONTRIB === '1'
 

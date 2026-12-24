@@ -8,7 +8,7 @@
 
 ## 0. 准备
 
-要 Racket、Node（22 以上）；第 8 节还要先跑一次 `checker/setup.sh` 准备 Cordis 的源码。`check.sh` 在 WSL 里跑，下面的命令也是。
+要 Racket、Node（22 以上）；第 8 节还要先跑一次 `checker/setup.sh` 准备 dsh 的 Cordis 的源码。`check.sh` 在 WSL 里跑，下面的命令也是。
 
 生成插件（在 `edsl/racket/` 下）：
 
@@ -434,7 +434,7 @@ node lint.js out/racket/tutorial.js                                          # �
 `reach.mjs` 的一行，例如 `settings: 波及 2 个组件, 每个至多一次 (greeter)`：重启 `settings` 只会让 `greeter` 跟着重来，而且至多
 一次。`lint.js` 找出这张表用到的五个载荷，列出唯一的逃生口 `tutorial/payload/store.js`，报告没有问题。
 
-**真实的 Cordis。** 生成的插件经适配层 `runtime/cordis.js` 变成普通的 Cordis 插件：
+**真实的 Cordis。** 这里的 Cordis 是 dsh 的 Cordis（`checker/setup.sh` 从 dsh 仓库复制的那份，现为 dsh `9e7a095`），不是上游 Cordis。生成的插件经适配层 `runtime/cordis.js` 变成普通的 Cordis 插件：
 
 ```js
 import { Context } from '@deepseek-ai/cordis'
@@ -451,7 +451,7 @@ contributions(root, 'tools')   // greet、list、write
 `tutorial/cordis.mjs` 把第 2、3 节的过程在真实的 Cordis 上重走一遍，结果相同。在仓库根目录下运行：
 
 ```sh
-node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
+node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
 ```
 
 适配层替插件补上 Cordis 本身不给的东西：撤销按后进先出串行执行（Cordis 本来并发执行 disposer）、可选依赖、失败按视图记录、
@@ -461,7 +461,7 @@ node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl
 
 - 碰宿主已有的服务（dsh 的 `tools`、`webServer`、agent 作用域）：`#:host dsh`，端口表 `hosts/dsh.json`，REFERENCE.md 第 5 节；
   改写真实插件的例子在 `racket/dsh.rkt`，每个改写在 edsl/EDSL.md 第 10 节有一小节。
-- 多个插件写同一个宿主值（解析序、包装函数）：层目标，docs/LAYERS.md。
+- 多个插件写同一个宿主值（解析序、包装函数）：层目标，docs/extensions/LAYERS.md。
 - 调用期才起子进程、开计时器：原语 `calls`，REFERENCE.md 7.2 节。
 - 重复的结构：语句模板与插件模板，REFERENCE.md 3.7 节。
 - 换版本：`upgrade.mjs` 判定一次升级能不能中途换，edsl/PERSIST.md 第 4 节。

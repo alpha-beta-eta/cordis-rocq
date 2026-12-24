@@ -122,9 +122,6 @@ Section ListenerTiers.
     - destruct (cb_eq_dec y ca); [reflexivity | cbn; f_equal; exact IH].
   Qed.
 
-  Lemma rf_cons_other ca cb x : ca <> cb -> rf ca (cb :: x) = cb :: rf ca x.
-  Proof. intros Hne; cbn; destruct (cb_eq_dec cb ca); [congruence | reflexivity]. Qed.
-
   Lemma rf_comm ca cb x : ca <> cb -> rf ca (rf cb x) = rf cb (rf ca x).
   Proof.
     intros Hne; induction x as [|y x IH]; cbn; [reflexivity|].

@@ -1,4 +1,4 @@
-(** * Migrating the handle plugin in mid-run (docs/PROPERTIES.md, R6)
+(** * Migrating the handle plugin in mid-run (docs/properties/PROPERTIES.md, R6)
 
     The plugin of Examples/SubstHandle.v keeps a private store of handles
     on key [false]; version 0 allocates from offset 0, version [d] from

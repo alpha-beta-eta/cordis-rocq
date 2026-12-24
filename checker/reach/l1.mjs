@@ -1,4 +1,4 @@
-// L1 (theories/Reach.v 的 reach_L1, docs/LOCALITY.md) 在真实 Cordis 上: 在落定的状态施加一个输入, 落定以后,
+// L1 (theories/Reach.v 的 reach_L1, docs/properties/LOCALITY.md) 在真实 Cordis 上: 在落定的状态施加一个输入, 落定以后,
 // 波及集外的 fiber 记录不变、目标不变、没有走过生命周期步.
 //
 // 波及集照 Reach.ConeN: 种子 n0; 依赖某个键的 fiber, 而这个键由已波及的 fiber (或它的子孙) 提供; 已波及 fiber 的子 fiber;

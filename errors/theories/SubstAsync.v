@@ -1,4 +1,4 @@
-(** * Substitutability with external reads (docs/PROPERTIES.md, P1)
+(** * Substitutability with external reads (docs/properties/PROPERTIES.md, P1)
 
     [Async.v] lets a program read the outside world ([EExt e κ]); against
     a fixed world the extended table unfolds to an ordinary core table

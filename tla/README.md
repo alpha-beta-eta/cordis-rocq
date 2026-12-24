@@ -1,12 +1,12 @@
 # TLA+ 模型: 演算与 Cordis 式实现的有界精化
 
-research/verification.md T4。用模型检测回答在 Rocq 里改起来贵的问题: 放宽某个原子性假设会不会坏、坏在哪里。
+docs/research/verification.md T4。用模型检测回答在 Rocq 里改起来贵的问题: 放宽某个原子性假设会不会坏、坏在哪里。
 
 | 文件 | 内容 |
 |---|---|
 | `Calculus.tla` | 演算的小模型: 每个组件一个 fiber, 无 spawn、无反应; 程序先 provide, 再对每个依赖键写两次自己的槽 (值 1、值 2); 服务是"每个写者一个槽"的存储, 逆是写回被覆盖的值。不同写者的操作可交换 (演算的恢复定理适用), 同一 fiber 的两次写不可交换, 所以乱序撤销看得见。编排 (insert、dispose) 有预算 |
-| `Impl.tla` | Cordis 式实现: `L-Begin` 拆成"读目标"与"提交"两步 (中间是 await); 提交时可选做 epoch 复查 (`Recheck`); 撤销可选按任意次序 (`AnyOrder`, 即 `Promise.all` 并发跑 disposer, 差异 e)。精化映射: `Pending` 的 fiber 当作 Inactive |
-| `Rewind.tla` | 局部回卷 (research/incremental.md 课题 B): 不提供键的 fiber 在部分依赖换了提供者时只撤到这些键上的操作之下, 保留其余, 等这些键重新可见后从回卷点继续 |
+| `Impl.tla` | Cordis 式实现: `L-Begin` 拆成"读目标"与"提交"两步 (中间是 await); 提交时可选做 epoch 复查 (`Recheck`); 撤销可选按任意次序 (`AnyOrder`, 即 `Promise.all` 并发跑 disposer, 差异 e; dsh 的 Cordis 与上游都如此, 只是按登记的逆序启动)。精化映射: `Pending` 的 fiber 当作 Inactive |
+| `Rewind.tla` | 局部回卷 (docs/research/incremental.md 课题 B): 不提供键的 fiber 在部分依赖换了提供者时只撤到这些键上的操作之下, 保留其余, 等这些键重新可见后从回卷点继续 |
 | `Tables.tla` | 组件表: A 提供 k1; B 依赖 k1、提供 k2; C 依赖 k1 与 k2 |
 | `MC*.tla`, `*.cfg` | 模型与配置; `check.sh` 逐个跑 TLC 并比对期望 |
 
@@ -35,7 +35,8 @@ disposer 的恢复只对彼此可交换的逆成立。这两条是 DESIGN 中给
 ## 不覆盖的
 
 - 模型是演算的另一份写法, 与 Rocq 的 `Calculus.v` 之间没有机械的对应; 两边一致只靠逐条对照规则。
-- 局部回卷只在模型里查过, Rocq 里没有对应的扩展与合流证明。
+- 局部回卷后来在 Rocq 里做成了扩展 (`theories/Ext/Rewind.v`: 安全、恢复、与整体重载合流 `rewind_confluence`;
+  `theories/Ext/RewindTerm.v`: 终止), 但与这里的模型同样没有机械的对应。
 - 没有 spawn、反应、重启、失败重置, 也没有可选依赖 (T4 第 4 条, M7 的活锁) 与服务内部的 await (那是 T3,
   见 `checker/linear.mjs`)。
 - 有界: 3 个组件、2 个键、预算 6。

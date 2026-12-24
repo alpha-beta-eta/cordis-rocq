@@ -16,12 +16,16 @@
     - The core asks that the relation "provides a key the other declares,
       or may spawn it" have no infinite ascending chain; the core theorem
       used is [Waits.quiet_settled_by_waits], so waiting climbs that
-      relation by [waits_above]. Here a rank on base
-      components rises along required and optional dependencies and along
-      spawns ([XAbove]); optional edges are needed, or two components each
-      optional on the other could reload each other forever. *)
+      relation by [waits_above]. Here the relation [XAbove] on base
+      components (required and optional dependencies, and spawns) must be
+      well-founded ([Hwf]); a rank rising along it with a bound is one way
+      to get that ([xrank_wf]). A rank rising along [XAbove] with no bound
+      is enough too ([xquiet_settled_r], from [Progress.quiet_settled_r]:
+      a state has finitely many fibers). Optional edges are needed, or two
+      components each optional on the other could reload each other
+      forever. *)
 
-From Stdlib Require Import List PeanoNat Bool Lia Wf_nat.
+From Stdlib Require Import List PeanoNat Bool Lia Wf_nat Inclusion Inverse_Image Wellfounded.
 From Cordis Require Import Prelude Service Calculus Preservation Recovery Progress Waits.
 From Cordis Require Import Ext.Optional.
 Import ListNotations.
@@ -244,15 +248,12 @@ Section OptProgress.
                (In k (xdeps Σ (xprog c')) \/ In k (xopt Σ (xprog c')))) \/
     XSpawns c c'.
 
-  Variable xrank : C -> nat.
-  Variable Rb : nat.
-  Hypothesis Hrank : forall c c', XAbove c c' -> xrank c < xrank c'.
-  Hypothesis Hbnd : forall c, xrank c <= Rb.
-
-  Lemma above_G (γ : State) x y :
-    XSpawnProv γ -> Above Σ (progG γ) x y -> xrank (fst x) < xrank (fst y).
+  (** An [Above] edge of [progG γ] is an [XAbove] edge of the base
+      components. *)
+  Lemma above_G_x (γ : State) x y :
+    XSpawnProv γ -> Above Σ (progG γ) x y -> XAbove (fst x) (fst y).
   Proof.
-    intros XP [(k & Hp & Hd)|Hs]; apply Hrank.
+    intros XP [(k & Hp & Hd)|Hs].
     - left; exists k; split; [exact Hp|].
       unfold progG, Optional.prog' in Hd; cbn [deps] in Hd.
       apply in_app_or in Hd as [Hd|Hd]; [left; exact Hd|].
@@ -262,12 +263,33 @@ Section OptProgress.
     - right; exact (spawns_G γ x y XP Hs).
   Qed.
 
+  (** A rank on base components, rising along [XAbove], with a bound,
+      makes [XAbove] well-founded; that is all no-deadlock uses. *)
+  Lemma xrank_wf (xrank : C -> nat) (Rb : nat) :
+    (forall c c', XAbove c c' -> xrank c < xrank c') -> (forall c, xrank c <= Rb) ->
+    well_founded (fun c' c => XAbove c c').
+  Proof.
+    intros Hr Hb; apply (well_founded_lt_compat _ (fun c => Rb - xrank c)).
+    intros y x HA; pose proof (Hr x y HA); pose proof (Hb y); lia.
+  Qed.
+
+  Variable xrank : C -> nat.
+  Hypothesis Hrank : forall c c', XAbove c c' -> xrank c < xrank c'.
+
+  Lemma above_G (γ : State) x y :
+    XSpawnProv γ -> Above Σ (progG γ) x y -> xrank (fst x) < xrank (fst y).
+  Proof. intros XP HA; exact (Hrank _ _ (above_G_x γ x y XP HA)). Qed.
+
+  (** [XAbove] well-founded: no rank and no bound on it are needed. *)
+  Hypothesis Hwf : well_founded (fun c' c => XAbove c c').
+
   Lemma wf_G_above (γ : State) :
     XSpawnProv γ -> well_founded (fun y x => Above Σ (progG γ) x y).
   Proof.
     intros XP.
-    apply (well_founded_lt_compat _ (fun x => Rb - xrank (fst x))).
-    intros y x HA; pose proof (above_G γ x y XP HA); pose proof (Hbnd (fst y)); lia.
+    apply (Wellfounded.Inclusion.wf_incl _ _ (fun y x => XAbove (fst x) (fst y))).
+    - intros y x H; exact (above_G_x γ x y XP H).
+    - exact (wf_inverse_image _ _ (fun c' c => XAbove c c') fst Hwf).
   Qed.
 
   (** ** Quiet extended states are settled *)
@@ -407,4 +429,21 @@ Section OptProgress.
     settled Σ prog' γ /\
     (forall n f acc w, fibers γ n = Some f -> life f = Active Σ acc w -> fresh γ f = true).
   Proof. intros R; exact (xquiet_settled γ (xinv_reachable γ R)). Qed.
+
+  (** No deadlock from the rank alone, with no bound on it: the state has
+      finitely many fibers ([Progress.quiet_settled_r]). *)
+  Theorem xquiet_settled_r (γ : State) :
+    XInv γ -> xquiet γ ->
+    settled Σ prog' γ /\
+    (forall n f acc w, fibers γ n = Some f -> life f = Active Σ acc w -> fresh γ f = true).
+  Proof.
+    intros [W P U X] Q; split.
+    - exact (quiet_settled_r K_eq_dec Σ (progG γ) (fun x => xrank (fst x)) γ (fun x y => above_G γ x y X)
+               (wf_G γ γ W) (inv2_G γ W U) (core_quiet γ Q)).
+    - intros n f acc w Hn Hl.
+      destruct (fresh γ f) eqn:E; [reflexivity|exfalso].
+      pose proof (Q n (LLeave n) ltac:(cbn; auto)) as Hq; cbn [Optional.xstep] in Hq.
+      rewrite Hn, E, Hl in Hq; discriminate Hq.
+  Qed.
+
 End OptProgress.

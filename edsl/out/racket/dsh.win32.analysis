@@ -2,11 +2,13 @@ edsl-dsh-demo: paths=1 maxlen=3 read=() read?=() put=(tools webServer) provide=(
 edsl-dsh-gate: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
 edsl-dsh-each: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
 edsl-dsh-each-preset: paths=1 maxlen=1 read=() read?=() put=(restrict) provide=() spawn=() OK
+edsl-dsh-agent-tool: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
+edsl-dsh-mount: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=(edsl-dsh-agent-tool) OK
 edsl-whale-core: paths=1 maxlen=36 read=(connection credentials) read?=(deepseekAccount sessionTitle) put=(events webServer) provide=() spawn=() OK
 edsl-whale: paths=1 maxlen=4 read=() read?=() put=(dnsOrder events) provide=() spawn=(edsl-whale-core) OK
 edsl-wmcp-tools: paths=1 maxlen=6 read=(tools wmcp) read?=() put=(tools) provide=() spawn=() OK
 edsl-wmcp-web: paths=1 maxlen=11 read=(webServer wmcp) read?=(connection tools) put=(webServer) provide=() spawn=() OK
-edsl-wmcp: paths=1 maxlen=9 read=() read?=(agents sessions) put=(events) provide=(wmcp) spawn=(edsl-wmcp-tools edsl-wmcp-web) OK
+edsl-wmcp: paths=1 maxlen=9 read=() read?=(agents sessions) put=(events restrict) provide=(wmcp) spawn=(edsl-wmcp-tools edsl-wmcp-web) OK
 edsl-dns6: paths=1 maxlen=1 read=() read?=() put=(dnsOrder) provide=() spawn=() OK
 edsl-dns4-ow: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
 edsl-dns6-ow: paths=1 maxlen=1 read=() read?=() put=() provide=() spawn=() OK
@@ -186,10 +188,12 @@ rank edsl-deep-view-tool = 3
 rank edsl-dns4-ow = 3
 rank edsl-dns6 = 3
 rank edsl-dns6-ow = 3
+rank edsl-dsh-agent-tool = 3
 rank edsl-dsh-demo = 3
 rank edsl-dsh-each = 3
 rank edsl-dsh-each-preset = 3
 rank edsl-dsh-gate = 3
+rank edsl-dsh-mount = 2
 rank edsl-genui = 2
 rank edsl-genui-api = 3
 rank edsl-genui-prompt = 3

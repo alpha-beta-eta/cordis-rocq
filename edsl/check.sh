@@ -6,12 +6,12 @@ cd "$(dirname "$0")"
 export DUNE_BUILD_DIR=${DUNE_BUILD_DIR:-/tmp/edsl-ocaml-build}   # /mnt 上 dune 无法建 socket
 
 echo "### Racket"
-( cd racket && raco make examples.rkt dsh.rkt layers.rkt guards.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt dsh.rkt win32 >/dev/null && racket gen.rkt layers.rkt >/dev/null && racket gen.rkt guards.rkt >/dev/null )
-for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg tmpl-plugin-body tmpl-stmt-top tmpl-plugin-later tmpl-name tmpl-dup-name tmpl-ellipsis tmpl-append data-undeclared data-write-startup data-field data-default data-type; do
+( cd racket && raco make examples.rkt dsh.rkt layers.rkt guards.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt dsh.rkt win32 >/dev/null && racket gen.rkt layers.rkt >/dev/null && racket gen.rkt guards.rkt >/dev/null && raco make rewind.rkt && racket gen.rkt rewind.rkt >/dev/null && raco make catch.rkt && racket gen.rkt catch.rkt >/dev/null )
+for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside mount-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker prim-limits prim-crash prim-reconnect prim-tcp prim-dom-attr prim-dom-target prim-dom-watch layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg tmpl-plugin-body tmpl-stmt-top tmpl-plugin-later tmpl-name tmpl-dup-name tmpl-ellipsis tmpl-append data-undeclared data-write-startup data-field data-default data-type rewind-provide; do
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
-for f in partial early opt-put cycle local-root ksub platform-absent platform-none; do
+for f in partial early opt-put cycle local-root ksub mount-local platform-absent platform-none try-provide try-react loop-provide par-provide par-try par-await; do
   if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>/tmp/err); then
     echo "bad/$f.rkt 不应通过"; exit 1; fi
   rm -f "out/racket/$f.analysis" "out/racket/$f.ast" "out/racket/$f.report"
@@ -37,16 +37,17 @@ for f in partial cycle; do
 done
 
 echo "### OCaml"
-( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" guards ../out/ocaml >/dev/null )
-sh ocaml/check-bad.sh >/dev/null 2>&1 || true
-for s in partial early opt-put cycle local-root ksub platform-absent; do
+( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" guards ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" rewind ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" catch ../out/ocaml >/dev/null )
+sh ocaml/check-bad.sh >/tmp/edsl-ocaml-bad.out 2>&1 || { cat /tmp/edsl-ocaml-bad.out; exit 1; }
+grep '^rejected' /tmp/edsl-ocaml-bad.out
+for s in partial early opt-put cycle local-root ksub contrib-tag contrib-prio platform-absent rewind-provide try-provide try-react loop-provide par-provide par-try par-await; do
   if "$DUNE_BUILD_DIR/default/gen.exe" "$s" /tmp >/dev/null 2>&1; then echo "ocaml $s 不应通过"; exit 1; fi
   echo "rejected ocaml $s by analysis"
 done
 
 echo "### 两版输出比较"
 # Racket 版的 JS 末尾多一行 sourceMappingURL (source map 只由 Racket 前端生成, 它有源码位置), 比较时去掉
-for set in examples dsh dsh.win32 layers guards; do
+for set in examples dsh dsh.win32 layers guards rewind catch; do
   for ext in ast analysis; do
     cmp "out/racket/$set.$ext" "out/ocaml/$set.$ext" && echo "$set.$ext identical"
   done
@@ -55,14 +56,14 @@ for set in examples dsh dsh.win32 layers guards; do
 done
 
 echo "### 作者的话 (explain.rkt): OCaml 版的分析报告给出同样的消息 (只少 Racket 版带的位置)"
-for set in examples dsh dsh.win32 layers guards; do
+for set in examples dsh dsh.win32 layers guards rewind catch; do
   racket racket/explain.rkt "out/ocaml/$set.analysis" > /tmp/edsl-ocaml.report
   sed 's/^[^ ]*\.rkt:[0-9]*: //' "out/racket/$set.report" | cmp - /tmp/edsl-ocaml.report && echo "$set.report identical"
 done
 
 echo "### 链接期检查 (checker/link/) 与契约证书 (cert.mjs, edsl/EDSL.md 15): .ast 两版相同, 只看 Racket 版"
 node test/cert.mjs
-for set in examples dsh dsh.win32 layers guards; do
+for set in examples dsh dsh.win32 layers guards rewind catch; do
   node ../checker/link/cli.mjs check --conflicts warn "out/racket/$set.ast" >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
   node cert.mjs "out/racket/$set.ast" > "out/racket/$set.cert"
   if grep -q '^- [A-Z] ✗' "out/racket/$set.cert"; then grep -B12 '^- [A-Z] ✗' "out/racket/$set.cert"; exit 1; fi
@@ -75,8 +76,8 @@ if grep -q '^- [A-Z] ✗' out/racket/tutorial.cert; then grep -B12 '^- [A-Z] ✗
 echo "tutorial: link OK; $(grep -c '^## ' out/racket/tutorial.cert) certificates"
 
 echo "### 波及范围 (reach.mjs, edsl/EDSL.md 19): 静态的波及集、至多一次与步数界, 在 rt.js 的骨架上对照"
-for set in examples dsh dsh.win32 layers guards; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
-node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.win32.ast out/racket/layers.ast out/racket/guards.ast
+for set in examples dsh dsh.win32 layers guards rewind catch; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
+node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.win32.ast out/racket/layers.ast out/racket/guards.ast out/racket/rewind.ast out/racket/catch.ast
 
 echo "### 升级检查 (upgrade.mjs, edsl/EDSL.md 20, edsl/PERSIST.md 4): 小表上的各种判定, 与 dsh 的一次真实升级"
 node test/upgrade.mjs
@@ -84,7 +85,7 @@ node upgrade.mjs test/fixtures/upgrade/dsh-7547a17.ast test/fixtures/upgrade/dsh
 node upgrade.mjs test/fixtures/upgrade/dsh-1f829a6.ast out/racket/dsh.ast | sed -n 3p
 
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
-node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js
+node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/rewind.js out/racket/catch.js
 
 echo "### 经过否定的环 (edsl/EDSL.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
 grep -q '注意: 往 tools 登记的 x、y 的条件经过 "没有" 互相依赖' out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
@@ -108,13 +109,13 @@ echo "模板展开出的语句报错时附上展开栈"
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh
 node test/lint.js out/racket/examples.js out/racket/dsh.js
-node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
+node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js out/racket/rewind.js out/racket/catch.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
 node test/gate.js
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/gate.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/gate.mjs edsl/out/racket/examples.js )
 export EDSL_GATE=1   # 之后的运行时测试 (rt.js 与真实的 Cordis) 都在闸门下跑
 
 echo "### 生命周期测试"
@@ -124,6 +125,37 @@ node test/scope.js
 node test/each.js
 node test/config.js
 node test/why.js
+node test/rewind.js out/racket/rewind.js; node test/rewind.js out/ocaml/rewind.js | tail -1   # 局部回卷 (edsl/EDSL.md 21): freer 程序从撤到的节点继续, 等待、放弃、更深的回卷
+node test/catch.js out/racket/catch.js; node test/catch.js out/ocaml/catch.js | tail -1
+node test/dryrun.js out/racket/catch.js; node test/dryrun.js out/ocaml/catch.js | tail -1   # 试运行 (edsl/EDSL.md 23): 预测等于单独加载的结果, 不改状态
+node test/loop.js out/racket/catch.js; node test/loop.js out/ocaml/catch.js | tail -1
+node test/par.js 2000 out/racket/catch.js; node test/par.js 2000 out/ocaml/catch.js | tail -1
+node test/await.js 2000 out/racket/catch.js; node test/await.js 2000 out/ocaml/catch.js | tail -1   # 加载中途等待 (edsl/EDSL.md 26): 先等后到与先到结局相同   # fiber 内的并发 (edsl/EDSL.md 25): 与走出的交错的顺序程序对拍   # 有界循环 (edsl/EDSL.md 24)   # 局部 catch (edsl/EDSL.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
+echo "### Cordis 的版本与代际 (edsl/EDSL.md 28): 每份认得的 Cordis 上核对身份、指纹, 适配层支持的能用, 不支持的拒绝, 冒名与混用被拒"
+( cd .. && EXPECT=@deepseek-ai/cordis@4.2.1 node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs | tail -1 )
+version_on() { # 期望的身份, 入口; 入口不在就跳过
+  if [ -f "$2" ]; then ( cd .. && CORDIS_ENTRY="$2" EXPECT="$1" node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs | tail -1 )
+  else echo "(跳过 $1: 没有 $2)"; fi
+}
+version_on cordis@4.0.0-rc.14 "${CORDIS_RC14:-/mnt/d/cordis/packages/core/src/index.ts}"
+version_on cordis@4.0.0-rc.15 "${CORDIS_RC15:-/mnt/d/cordis-latest/packages/core/src/index.ts}"
+# 上游 rc.16 取 fork 的镜像分支 upstream-main (只快进, 等于上游), 导出到缓存里, 按提交号分目录
+FORK_DIR="${FORK:-/mnt/d/cordis-fork}"
+if [ -d "$FORK_DIR/.git" ]; then
+  RC16_COMMIT=$(git -C "$FORK_DIR" rev-parse --short upstream-main)
+  RC16_DIR="$HOME/.cache/cordis-edsl/upstream-$RC16_COMMIT"
+  [ -f "$RC16_DIR/packages/core/src/index.ts" ] || { mkdir -p "$RC16_DIR" && git -C "$FORK_DIR" archive upstream-main packages/core | tar -x -C "$RC16_DIR"; }
+  version_on cordis@4.0.0-rc.16 "$RC16_DIR/packages/core/src/index.ts"
+fi
+version_on cordis@4.0.0-rc.16+fork "$FORK_DIR/packages/core/src/index.ts"
+
+echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/EDSL.md 27)"
+# fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
+if [ -f "${FORK:-/mnt/d/cordis-fork}/packages/freer/lib/index.js" ]; then
+  FORK="${FORK:-/mnt/d/cordis-fork}" node test/fork.mjs 500
+else
+  echo "(跳过: 没有找到构建好的 fork, 设 FORK 指向 cordis-fork 的检出)"
+fi
 node test/patient.js   # 耐心调度 (edsl/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
 node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
 node test/emit.js out/ocaml/examples.js
@@ -147,82 +179,93 @@ node test/watch.js out/racket/examples.js
 node test/watch.js out/ocaml/examples.js
 node test/worker.js out/racket/examples.js
 node test/worker.js out/ocaml/examples.js
+node test/crash.js out/racket/examples.js   # 资源自己结束即外部失败、connect 的重连、worker 的 limits、tcp (edsl/EDSL.md 10.56)
+node test/crash.js out/ocaml/examples.js
+node test/dom.js out/racket/examples.js   # 客户端原语: 节点、全局监听器、DOM 监视器, 假 DOM 上 (edsl/EDSL.md 10.60)
+node test/dom.js out/ocaml/examples.js
+node test/mount.js   # 挂进作用域实例的上下文: 演算里同 spawn, 只查位置 (edsl/EDSL.md 10.59)
+node test/world.js out/racket/examples.js   # 读文件与读设置 (runtime/world.js, edsl/EDSL.md 10.57), 持续的外部读取 observe (10.58)
+node test/world.js out/ocaml/examples.js
 node test/layers.js out/racket/layers.js
 node test/layers.js out/ocaml/layers.js
 node tutorial/run.js out/racket/tutorial.js   # 教程 (TUTORIAL.md) 第 1-6 节; 第 8 节在真实的 Cordis 一段
 
 echo "### 真实的 Cordis (经 runtime/cordis.js)"
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/cordis.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/scope.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/each.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/config.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/contrib.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ext.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/proc.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/calls.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/net.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/cordis.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/scope.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/each.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/config.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/contrib.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/ext.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/proc.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/calls.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/net.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/mount.mjs )   # mount: 子插件的登记落在 agent 自己的 tools 上
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/dom.mjs )   # 客户端原语经适配层
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/world.mjs edsl/out/racket/examples.js )   # dsh 的世界: 读设置、工具表与 observe
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js )
 # 适配层的耐心闸门 (edsl/EDSL.md 16): ReachSpawn 的两个反例, 闸门关着与开着; EDSL_PATIENT=1 sh check.sh 让整套真实 Cordis 测试都在闸门下跑
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/patient.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/emit.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/persist.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/patient.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/emit.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/persist.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
 echo "### dsh-whale-widget 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WHALE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-whale-widget/0.4.2/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/whale.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/whale.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-whale-widget@0.4.2, 设 PLUGINS_ROOT 或 WHALE_ORIG)"
 fi
 
 echo "### dsh-windows-mcp 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WMCP_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-windows-mcp/0.2.11/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/wmcp.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/wmcp.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-windows-mcp@0.2.11, 设 PLUGINS_ROOT 或 WMCP_ORIG)"
 fi
 
 echo "### dsh-pet 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${PET_ROOT:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-pet/0.4.9/package}/src/host/index.ts" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/pet.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/pet.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-pet@0.4.9 的源码, 设 PLUGINS_ROOT 或 PET_ROOT)"
 fi
 
 echo "### dsh-context 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${CONTEXT_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-context/0.87.1/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/context.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/context.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-context@0.87.1, 设 PLUGINS_ROOT 或 CONTEXT_ORIG)"
 fi
 
 echo "### dsh-ops 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件换成同形的 test/fixtures/ops-shape)"
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/ops.mjs )
 echo "### dsh-ops 改写的 Windows 图 (嵌套部件; 原插件换成 ops-shape 的 Windows 形状)"
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops-win.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/ops-win.mjs )
 
 echo "### dsh-token-diet 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${DIET_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-token-diet/0.1.0/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/diet.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/diet.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-token-diet@0.1.0, 设 PLUGINS_ROOT 或 DIET_ORIG)"
 fi
 
 echo "### deep-view 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${VIEW_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/deep-view/0.1.2/package/src/host/install.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/view.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/view.mjs )
 else
   echo "(跳过: 没有找到原插件 deep-view@0.1.2, 设 PLUGINS_ROOT 或 VIEW_ORIG)"
 fi
 
 echo "### dsh-agent-compare 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${COMPARE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/compare.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/compare.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-agent-compare@3.3.0, 设 PLUGINS_ROOT 或 COMPARE_ORIG)"
 fi
@@ -230,14 +273,14 @@ fi
 echo "### dsh-plugin-wallpaper-engine 主行的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 # 原插件静态 import 八个子包, 要装好的依赖树: npm install dsh-plugin-wallpaper-engine@1.4.3, WE_ORIG 指向其中的 lib/index.js
 if [ -n "$WE_ORIG" ] && [ -f "$WE_ORIG" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/wallpaper.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/wallpaper.mjs )
 else
   echo "(跳过: 设 WE_ORIG 指向装好的 dsh-plugin-wallpaper-engine@1.4.3 的 lib/index.js)"
 fi
 
 echo "### @michengai/dsh-skills-manager 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${SM_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/skills.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/skills.mjs )
 else
   echo "(跳过: 没有找到原插件 @michengai/dsh-skills-manager@1.5.0, 设 PLUGINS_ROOT 或 SM_ORIG)"
 fi
@@ -246,21 +289,21 @@ echo "### dsh-onebot-qq 主条目的 EDSL 改写 (真实的 Cordis, 宿主服务
 # 原插件要连同依赖装好: npm install --legacy-peer-deps dsh-onebot-qq@0.11.0 @deepseek-ai/schemastery, 再把宿主的
 # @deepseek-ai/{cordis,dsh-agent,dsh-llm,dsh-session,dsh-tools,dsh-typert-protocol} 链进去; OB_ORIG 指向其中的 lib/index.js
 if [ -n "$OB_ORIG" ] && [ -f "$OB_ORIG" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/onebot.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot.mjs )
 else
   echo "(跳过: 设 OB_ORIG 指向装好的 dsh-onebot-qq@0.11.0 的 lib/index.js)"
 fi
 
 echo "### dsh-genui 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件经 settings 写 volatile 字段, 改写的档位是持久数据)"
 if [ -f "${GENUI_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-genui/0.3.4/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/genui.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/genui.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-genui@0.3.4, 设 PLUGINS_ROOT 或 GENUI_ORIG)"
 fi
 
 echo "### dsh-image-gen 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 订阅登录一项在 1455 端口起原插件的 OAuth 回调服务器)"
 if [ -f "${IMAGEGEN_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-image-gen/0.11.4/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/imagegen.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/imagegen.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-image-gen@0.11.4, 设 PLUGINS_ROOT 或 IMAGEGEN_ORIG)"
 fi
@@ -268,7 +311,7 @@ fi
 echo "### @tencent-connect/dsh-qqbot 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩, QQ 一侧是回环上的假网关)"
 # 原插件要连同依赖装好 (发布包里没有 node_modules): npm install @tencent-connect/dsh-qqbot@0.5.5 到 ~/.cache/cordis-check/qqbot-orig
 if [ -f "${QQBOT_ORIG:-$HOME/.cache/cordis-check/qqbot-orig/node_modules/@tencent-connect/dsh-qqbot/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/qqbot.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/qqbot.mjs )
 else
   echo "(跳过: 没有找到装好的原插件 @tencent-connect/dsh-qqbot@0.5.5, 见 edsl/test/qqbot.mjs 开头, 或设 QQBOT_ORIG)"
 fi
@@ -277,7 +320,7 @@ echo "### dsh-prime-memory 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主
 # 原插件要连同依赖装好: npm install dsh-prime-memory@0.26.72 到 ~/.cache/cordis-check/pm-orig, 它的 peer 依赖 (@deepseek-ai/dsh-llm、
 # dsh-tools、dsh-home-paths) 链到 dsh-host 里装好的那份 (见 edsl/test/memory.mjs 开头)
 if [ -f "${PRIME_MEMORY_ORIG:-$HOME/.cache/cordis-check/pm-orig/node_modules/dsh-prime-memory/dist/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/memory.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/memory.mjs )
 else
   echo "(跳过: 没有找到装好的原插件 dsh-prime-memory@0.26.72, 见 edsl/test/memory.mjs 开头, 或设 PRIME_MEMORY_ORIG)"
 fi

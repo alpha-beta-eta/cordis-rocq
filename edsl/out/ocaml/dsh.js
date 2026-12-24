@@ -75,6 +75,37 @@ const edsl_dsh_each_preset = {
   },
 };
 
+const edsl_dsh_agent_tool = {
+  name: "edsl-dsh-agent-tool",
+  host: "dsh",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("tools", {"name": "edsl_agent_echo", "description": "EDSL tool mounted into one agent", "parameters": {"type": "object", "properties": {}}, "output": {"schema": {"type": "string"}, "render": I.lazy("dsh/demo/payload.cjs", ["render"])}, "execute": I.lazy("dsh/demo/payload.cjs", ["execute", "agent"])});
+    return;
+  },
+};
+
+const edsl_dsh_mount = {
+  name: "edsl-dsh-mount",
+  host: "dsh",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.each({"name": "agent", "ports": ["restrict"]}, function* (x1) {
+      yield I.mount(edsl_dsh_agent_tool);
+      return;
+    });
+    return;
+  },
+};
+
 const edsl_whale_core = {
   name: "edsl-whale-core",
   host: "dsh",
@@ -201,7 +232,13 @@ const edsl_wmcp = {
     yield I.put("events", {"event": "tools/change", "handler": I.lazy("dsh/wmcp/payload.cjs", ["listener", x3, "tools/change"])});
     yield I.on("agent/created", function* (x4) {
       const x5 = yield I.resource(payload("dsh/wmcp/agent.cjs"), [x3, x4["agent"]]);
-      return;
+      const x6 = yield I.observe({"kind": "source", "of": x5});
+      if (x6["any"]) {
+        yield I.put("restrict", {"deny": x6["deny"]});
+        return;
+      } else {
+        return;
+      }
     }, {"name": "agent", "of": (x4) => x4["agent"], "ports": ["restrict"]});
     yield I.spawn(edsl_wmcp_tools);
     yield I.spawn(edsl_wmcp_web);
@@ -2784,4 +2821,4 @@ const edsl_prime_memory = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_dsh_each_preset, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_discovery_0, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_discovery_0, edsl_ops_cordis_replace, edsl_ops_minimal_mode, edsl_ops_standard_mode, edsl_ops_ptc_mode, edsl_ops_ops_ptc_mode, edsl_ops_cordis_mode, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen, edsl_qqbot_routes, edsl_qqbot_events, edsl_qqbot_questions, edsl_qqbot_send_file, edsl_qqbot_describe_image, edsl_qqbot_services, edsl_qqbot, edsl_prime_memory_settings, edsl_prime_memory_llm, edsl_prime_memory_agents, edsl_prime_memory_default_model, edsl_prime_memory_routes, edsl_prime_memory_commands, edsl_prime_memory_slots_projection, edsl_prime_memory_recall_projection, edsl_prime_memory_events, edsl_prime_memory_tools, edsl_prime_memory_tools_room, edsl_prime_memory_tools_mutate, edsl_prime_memory_tools_graph, edsl_prime_memory_tools_ruminate, edsl_prime_memory_tools_conflict, edsl_prime_memory_tools_graph_admin, edsl_prime_memory_tools_legacy, edsl_prime_memory_tools_skills, edsl_prime_memory_live, edsl_prime_memory };
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_dsh_each_preset, edsl_dsh_agent_tool, edsl_dsh_mount, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_discovery_0, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_discovery_0, edsl_ops_cordis_replace, edsl_ops_minimal_mode, edsl_ops_standard_mode, edsl_ops_ptc_mode, edsl_ops_ops_ptc_mode, edsl_ops_cordis_mode, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen, edsl_qqbot_routes, edsl_qqbot_events, edsl_qqbot_questions, edsl_qqbot_send_file, edsl_qqbot_describe_image, edsl_qqbot_services, edsl_qqbot, edsl_prime_memory_settings, edsl_prime_memory_llm, edsl_prime_memory_agents, edsl_prime_memory_default_model, edsl_prime_memory_routes, edsl_prime_memory_commands, edsl_prime_memory_slots_projection, edsl_prime_memory_recall_projection, edsl_prime_memory_events, edsl_prime_memory_tools, edsl_prime_memory_tools_room, edsl_prime_memory_tools_mutate, edsl_prime_memory_tools_graph, edsl_prime_memory_tools_ruminate, edsl_prime_memory_tools_conflict, edsl_prime_memory_tools_graph_admin, edsl_prime_memory_tools_legacy, edsl_prime_memory_tools_skills, edsl_prime_memory_live, edsl_prime_memory };

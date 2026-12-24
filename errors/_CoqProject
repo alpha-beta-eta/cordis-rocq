@@ -2,7 +2,7 @@
 -Q theories CordisErr
 
 theories/Superseded.v
-theories/Admit.v
+theories/Counterexamples/Admit.v
 theories/Queue.v
 theories/ViewFail.v
 theories/SubstVF.v

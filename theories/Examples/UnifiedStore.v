@@ -52,7 +52,7 @@ Qed.
 (** The recovery tier holds, with a non-empty [Covers]. *)
 Lemma store_rec_tier : Unified.RecTier VS prog (Tiers.var_tier nat nat).
 Proof.
-  split; [exact (Tiers.store_revertible nat nat Nat.eq_dec)|].
+  split; [exact (revertible_u VS prog _ (Tiers.store_revertible nat nat Nat.eq_dec))|].
   intros k a b (c & c' & Ha & Hb & Hd).
   apply ops_of in Ha; apply ops_of in Hb.
   destruct c, c'; try contradiction; subst; unfold Tiers.var_tier; cbn; try discriminate;
@@ -66,13 +66,9 @@ Proof.
   intros k [<-|[]] [H|[]]; discriminate.
 Qed.
 
-Lemma store_obligations : Obligations VS prog 2 rank 1.
+Lemma store_obligations : Obligations VS prog rank 1.
 Proof.
-  split; [|split].
-  - intros []; cbn.
-    + apply (bd_prov VS 1); apply bd_done.
-    + apply (bd_op VS 1); intros _; apply (bd_prov VS 0); apply bd_done.
-    + apply (bd_op VS 1); intros _; apply (bd_prov VS 0); apply bd_done.
+  split.
   - intros c c' HA; unfold Above in HA; destruct HA as [(k & Hp & Hd) | [Hs | Hs]].
     + destruct c, c'; cbn in Hp, Hd; unfold rank;
         repeat (destruct Hp as [Hp|Hp]); repeat (destruct Hd as [Hd|Hd]); subst; try lia; try discriminate; try contradiction.
@@ -83,14 +79,19 @@ Proof.
 Qed.
 
 (** The confluence tier fails for every relation, as does the earlier
-    single premise. *)
-Lemma store_no_conf_tier G Kb rk Rb : ~ Unified.ConfTier VS prog G Kb rk Rb.
+    single premise: [W1]'s operation already has an inverse that depends
+    on the state. *)
+Lemma store_no_conf_tier G rk : ~ Unified.ConfTier VS prog G rk.
 Proof.
-  intros H; exact (Tiers.store_not_confluent nat nat Nat.eq_dec 0 0 1 ltac:(discriminate) G (Unified.cf_conf _ _ _ _ _ _ H)).
+  intros H.
+  assert (U : OpUsed VS prog (Tiers.SetVar nat nat 1 5)) by (exists W1, 0; cbn; constructor).
+  pose proof (Compose.cu_ui (Unified.cf_conf _ _ _ _ H) (Tiers.SetVar nat nat 1 5) 0 (fun _ => 0) (fun _ => 1)
+                _ _ _ _ tt tt U eq_refl eq_refl (fun _ => 0) 1) as E.
+  cbn in E; unfold Tiers.vupd in E; destruct (Nat.eq_dec 1 1); [discriminate | contradiction].
 Qed.
 
-Lemma store_no_contract G Kb rk Rb : ~ Unified.Contract VS prog G Kb rk Rb.
-Proof. intros H; exact (store_no_conf_tier _ _ _ _ (Unified.contract_conf _ _ _ _ _ _ H)). Qed.
+Lemma store_no_contract G rk Rb : ~ Unified.Contract VS prog G rk Rb.
+Proof. intros H; exact (store_no_conf_tier _ _ (Unified.contract_conf _ _ _ _ _ H)). Qed.
 
 (** Every clause but confluence. *)
 Theorem store_clauses :
@@ -101,10 +102,10 @@ Theorem store_clauses :
   Unified.CleanP Nat.eq_dec VS prog /\ Unified.RecoveryP Nat.eq_dec VS prog.
 Proof.
   destruct (Unified.unified_clauses Nat.eq_dec VS prog) as (Hs & Hg & Hu & Hi & Hr & Hl & Hcl & Hrec & _).
-  destruct (Hr 2 rank (Unified.obligations_ranked VS prog _ _ _ store_obligations)) as (H1 & H4 & Hf).
+  destruct (Hr rank (Unified.obligations_ranked VS prog _ _ store_obligations)) as (H1 & H4 & Hf).
   exact (conj Hs (conj Hg (conj Hu (conj Hi (conj H1 (conj H4 (conj Hf
-           (conj (Hl _ _ _ store_obligations)
-           (conj (Hcl _ _ (Unified.obligations_rankb VS prog _ _ _ store_obligations))
+           (conj (Unified.unified_liveness Nat.eq_dec VS prog _ _ store_obligations)
+           (conj (proj2 (Hcl (obligations_wf VS prog _ _ store_obligations)))
                  (Hrec _ store_rec_tier)))))))))).
 Qed.
 

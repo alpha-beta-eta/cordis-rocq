@@ -9,7 +9,7 @@
 //   - 撤销按 LIFO 串行。Cordis 卸载 fiber 时用 Promise.all 并发执行 fiber 上登记的 disposer(差异 e)。
 //     所以 apply 交出的第一项是唯一的 fiber 级 disposer,它按逆序逐项 await 适配层自己维护的撤销栈 acc。
 //     ctx.provide、ctx.plugin、ctx.on 会把自己的 disposer 登记到 fiber 上,适配层立即把它摘下(detach),
-//     改放进 acc。这是适配层唯一碰 Cordis 内部(fiber._disposables)的地方。
+//     改放进 acc。这是适配层碰 Cordis 内部的第一处(fiber._disposables)。
 //   - 每个操作是一个原子步。apply 返回 async 生成器,每执行一条指令就交出一次;Cordis 在两次迭代之间
 //     检查 epoch,target 变了就停下(放弃加载),已登记的撤销照常执行。
 //   - 守卫。Cordis 卸载提供者之前先等全部依赖者卸载(fiber.ts 的 _unload),与演算的 held 相同。
@@ -26,7 +26,7 @@
 //     是内层 fiber,外壳本身一直 Active。
 //
 // 服务有两种:
-//   - EDSL 自己的服务只有贡献模型一种形状(docs/OPLIB.md):键 k 的服务值是 Binding,冻结部分 F 加贡献
+//   - EDSL 自己的服务只有贡献模型一种形状(docs/extensions/OPLIB.md):键 k 的服务值是 Binding,冻结部分 F 加贡献
 //     多重集 C,在 Cordis 中的服务名是 svc(k)。
 //   - 宿主端口:键 k 对应宿主已有的服务(如 dsh 的 tools、webServer),由 definePort(host, k, port) 声明,
 //     只对声明了 host 的插件生效(插件对象的 host 字段;没有 host 的插件,同名键仍是 EDSL 键)。put 落到宿主的
@@ -51,8 +51,32 @@
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
 const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon,
-  dataFields, dataValid, dataRecover } = require("./rt.js");
+  dataFields, dataValid, dataRecover, withCrash, sourceReq, withSources, staleSource, fromFreer } = require("./rt.js");
+// freer 形式的程序(声明 rewind 的插件,EDSL.md 第 21 节)在 Cordis 上照常从头跑:按节点逐条交出指令。Cordis 不能从中间续上
+const asGen = (x) => (typeof x?.[Symbol.iterator] === "function" ? x : fromFreer(x));
 const layers = require("./layers.js");
+const versions = require("./cordis-versions.js");
+
+// 所用的 Cordis(edsl/EDSL.md 第 28 节)。适配层碰 Cordis 的内部,只对版本表里标了支持的版本成立,所以先认人:
+// 身份 { name, version } 来自 useCordis 或 edsl/register.mjs(加载钩子选了哪份 Cordis,就记下它的 package.json);
+// Fiber 来自 useCordis 的参数,或按身份里的入口 require(与插件、宿主 import 到的是同一个模块实例)。
+// 版本不在表里、实物的代际与版本对不上、或适配层不支持这个版本,toCordis 就抛错;apply 时再核对
+// fiber 是不是这份 Cordis 的(两份 Cordis 混用时对不上)
+let declared = null, profile = null;
+function useCordis(id) { declared = id; profile = null; return cordisProfile(); }
+function cordisProfile() {
+  if (profile) return profile;
+  const id = declared ?? globalThis[Symbol.for("cordis-edsl.cordis")];
+  if (!id) throw new Error("cordis.js: 不知道用的是哪个 Cordis: 先 useCordis({ name, version, Fiber }), 或经 edsl/register.mjs 运行");
+  const Fiber = id.Fiber ?? (id.entry ? require(id.entry).Fiber : undefined);
+  if (typeof Fiber !== "function") throw new Error(`cordis.js: 拿不到 ${id.name}@${id.version} 的 Fiber`);
+  profile = Object.freeze({ ...versions.identify(id, Fiber.prototype, "adapter"), Fiber, from: id.source ?? null });
+  return profile;
+}
+function checkFiber(fiber) {
+  const p = cordisProfile();
+  if (!(fiber instanceof p.Fiber)) throw new Error(`cordis.js: 这个 fiber 不是 ${p.key} 的 (混用了两份 Cordis)`);
+}
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
 
@@ -84,6 +108,10 @@ function useKeys(mode) {
   const old = keys.mode; keys.mode = mode;
   return () => { keys.mode = old; };
 }
+// 根上下文。dsh 的 Cordis 自 rc.12 (dsh 0.2.3-alpha) 起把 root 换成符号键 ctx[Context.root] (Symbol.for('cordis.root')),
+// 经代理读 ctx.root 会因未 inject 而抛错; 旧版 (rc.11) 只有 ctx.root。两版都支持。
+const ROOT = Symbol.for("cordis.root");
+const rootOf = (ctx) => ctx[ROOT] ?? ctx.root;
 const exportsByRoot = new WeakMap(); // 根上下文 -> 名字 -> (服务名 -> 优先级)
 const selectorsByRoot = new WeakMap(); // 根上下文 -> 名字 -> { tie }
 function candidates(root, k) {
@@ -104,7 +132,7 @@ function selectorApply(k, st) {
   return (ctx) => {
     let cur = null, winner = null, queue = Promise.resolve(), dead = false;
     const pick = () => {
-      const vis = [...candidates(ctx.root, k)].filter(([s]) => ctx.get(s) !== undefined);
+      const vis = [...candidates(rootOf(ctx), k)].filter(([s]) => ctx.get(s) !== undefined);
       if (vis.length === 0) { st.tie = false; return null; }
       const top = Math.max(...vis.map(([, p]) => p));
       const best = vis.filter(([, p]) => p === top);
@@ -148,7 +176,7 @@ function providedKeys(root) {
 }
 function keyInstances(ctx, name) {
   const pre = `${name}#`;
-  return [...providedKeys(ctx.root).keys()].filter((k) => k.startsWith(pre) && ctx.get(svc(k)) !== undefined)
+  return [...providedKeys(rootOf(ctx)).keys()].filter((k) => k.startsWith(pre) && ctx.get(svc(k)) !== undefined)
     .map((k) => k.slice(pre.length)).sort();
 }
 const unresolvedLocal = (k) => `edsl_unresolved_local_${enc(k)}`;
@@ -188,7 +216,7 @@ const once = (f) => { let done = false; return () => { if (done) return; done = 
 const entryOf = (sc, ctx, v) => (typeof sc.entry === "function" ? freeze(sc.entry(ctx, v)) : undefined);
 const sameEntry = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// 插件 plugin 的键 k 是不是端口。层目标(docs/LAYERS.md,layers.js)也是端口:环境端口(不进 inject),put 往目标的
+// 插件 plugin 的键 k 是不是端口。层目标(docs/extensions/LAYERS.md,layers.js)也是端口:环境端口(不进 inject),put 往目标的
 // 所有者加一层,撤销即删这一层;与 rt.js 共用同一个所有者
 const layerPorts = new Map();
 function layerPort(host, k) {
@@ -225,30 +253,60 @@ const PENDING = Symbol("edsl.pending");
 // 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 与 rt.js 相同, 世界 world(组件名, 请求) 给回答 (可以是 promise),
 // undefined 或抛错是拒绝; 按 (组件, 请求的规范序列化) 记住回答, 一次运行里同一个请求同一个回答. useWorld 换世界
 // (连同记住的回答一起清掉), forgetWorld(组件名) 让这个组件下次重新问 (编排者替换组件时用).
+// 世界的第三个参数是提问的 fiber 的 ctx (edsl/EDSL.md 10.57): 宿主据此找它的服务 (dsh 的世界读设置要 settings), 不是语义的一部分,
+// 回答仍只由请求与外部世界决定; 重新问 (reconfigure) 时交的是第一次提问的那个 ctx.
 const EXT = Symbol("edsl.ext");
-const worldState = { world: null, answers: new Map() };
+// w 是包了来源请求的世界 (rt.js 的 withSources, edsl/EDSL.md 10.61): { kind: "source" } 由资源模块作答, 其余交给 world
+const worldState = { world: null, w: withSources(null), answers: new Map() };
 function useWorld(world) {
+  for (const a of worldState.answers.values()) unwatch(a);
   const old = { ...worldState };
-  worldState.world = world; worldState.answers = new Map();
-  return () => { worldState.world = old.world; worldState.answers = old.answers; };
+  worldState.world = world; worldState.w = withSources(world); worldState.answers = new Map();
+  return () => { worldState.world = old.world; worldState.w = old.w; worldState.answers = old.answers; };
 }
 function forgetWorld(name) {
-  for (const k of [...worldState.answers.keys()]) if (k.startsWith(name + "\u0000")) worldState.answers.delete(k);
+  for (const [k, a] of [...worldState.answers]) if (k.startsWith(name + "\u0000")) { worldState.answers.delete(k); unwatch(a); }
 }
-function askWorld(name, req) {
+// 持续的外部读取 (rt.js 的 I.observe 与 Manager._watch, edsl/EDSL.md 10.58): 第一次问时经 world.watch(组件, 请求, notify, ctx) 订阅,
+// 通知到来时下一轮事件循环对这个组件 reconfigure (同一轮里的多次通知并成一次; 世界常在宿主的登记调用里同步通知, 那时再读
+// 宿主的表可能撞上重入). 回答被忘掉时取消订阅
+function unwatch(a) {
+  a.forgotten = true;
+  if (a.unwatch) { try { a.unwatch(); } catch { /* 只是多一次通知 */ } }
+}
+const notified = new Set();
+// 订阅挂在提问的 fiber 上 (dsh 的世界用 ctx.on), 随它卸载摘下, 而记住的回答活得更久: 提问的 fiber 换了就换新的 ctx 重新订阅
+function watchWorld(name, a, ctx = a.ctx ?? null) {
+  if (typeof worldState.world?.watch !== "function" && a.req?.kind !== "source") return;
+  if (a.unwatch && a.watchFiber === (ctx?.fiber ?? null)) return;
+  if (a.unwatch) { try { a.unwatch(); } catch { /* 旧的订阅已随旧 fiber 摘下 */ } }
+  a.ctx = ctx; a.watchFiber = ctx?.fiber ?? null;
+  a.unwatch = () => {};
+  const notify = () => {
+    if (a.forgotten || notified.has(name)) return;
+    notified.add(name);
+    setImmediate(() => { notified.delete(name); reconfigure([name]); });
+  };
+  try {
+    const u = worldState.w.watch(name, structuredClone(a.req), notify, a.ctx ?? null);
+    if (typeof u === "function") a.unwatch = u;
+  } catch { /* 世界不肯订阅: 与 ext 相同 */ }
+}
+function askWorld(name, req, ctx = null, watch = false) {
   const key = name + "\u0000" + canon(req);
-  if (worldState.answers.has(key)) return worldState.answers.get(key);
-  const a = { req, settled: false, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
+  if (worldState.answers.has(key)) { const a = worldState.answers.get(key); if (watch) watchWorld(name, a, ctx); return a; }
+  const a = { req, ctx, settled: false, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
   worldState.answers.set(key, a);
+  if (watch && (worldState.world || req?.kind === "source")) watchWorld(name, a, ctx);
   const settle = (v) => {
     if (v === undefined) a.why = "refused";
     else { try { a.value = freeze(structuredClone(v)); a.ok = true; } catch (e) { a.why = `answer is not data (${e.message})`; } }
     a.settled = true;
   };
   const refuse = (e) => { a.why = String(e?.message ?? e); a.settled = true; };
-  if (!worldState.world) { refuse("no world"); return a; }
+  if (!worldState.world && req?.kind !== "source") { refuse("no world"); return a; }
   let r;
-  try { r = worldState.world(name, req); } catch (e) { refuse(e); return a; }
+  try { r = worldState.w(name, req, ctx); } catch (e) { refuse(e); return a; }
   if (r !== null && typeof r === "object" && typeof r.then === "function") a.done = Promise.resolve(r).then(settle, refuse);
   else settle(r);
   return a;
@@ -264,9 +322,9 @@ function rerun(select, forget, pick) {
   const changed = new Set();
   for (const [k, a] of worldState.answers) {
     const name = k.slice(0, k.indexOf("\u0000"));
-    if (!select(name, a) || !a.settled || changed.has(name)) continue;
+    if (!select(name, a) || !a.settled || changed.has(name) || staleSource(a.req)) continue;
     let r;
-    try { r = a.local ? a.local() : worldState.world ? worldState.world(name, structuredClone(a.req)) : undefined; } catch { r = undefined; }
+    try { r = a.local ? a.local() : worldState.world || a.req?.kind === "source" ? worldState.w(name, structuredClone(a.req), a.ctx ?? null) : undefined; } catch { r = undefined; }
     const was = a.ok ? canon(a.value) : null;
     const now = r !== null && typeof r === "object" && typeof r.then === "function" ? "<pending>"
       : r === undefined ? null : canon(r);
@@ -303,6 +361,33 @@ const unwrapConfig = (v) => {
 // 持久数据 (edsl/PERSIST.md 3.4): 放在条目根 fiber 的配置里 (config.edslData)。写即 fiber.update, 正是 Cordis 默认的写即重启
 // (update 的默认尾巴 restart, 宿主可以经 internal/update 拦下), 宿主的 loader 收到 internal/commit 把配置写回磁盘, 数据跨进程保留。
 // 读从 config 取 (update 同步换掉 config, 重启后的加载读到新值); 不合声明时按自动迁移 τ 恢复 (rt.js 的 dataRecover)
+// 宿主的 loader 提交配置时按插件的 Config 简化 (dsh 的 cordis-plugin-loader: internal/commit 里 schema.simplify(config)), Schemastery
+// 的 object 简化只留声明过的键 (其余都是默认值时整份简化成 null), 条目配置里的 edslData 因此在写回 loader 与磁盘时被丢掉, 只活在内存里, 条目一重装就没了
+// (checker/real/run-genui.sh, edsl/EDSL.md 20.6). 带持久数据的插件导出的 Config 经 keepData 包一层: simplify 之后把 edslData 放回去,
+// 其余 (校验、默认值、volatile 标记) 照旧是原来的 Config。没有 Config (undefined) 时 loader 原样写, 不用包
+function keepData(Config) {
+  if (Config === undefined || Config === null) return Config;
+  return new Proxy(Config, {
+    get(t, p) {
+      const v = Reflect.get(t, p, t);
+      if (p !== "simplify" || typeof v !== "function") return typeof v === "function" ? v.bind(t) : v;
+      return function (config, ...rest) {
+        const out = v.call(t, config, ...rest);
+        const d = config !== null && typeof config === "object" ? config.edslData : undefined;
+        if (d === undefined) return out;
+        // 其余都等于默认值时 Schemastery 简化成 null (整份配置省掉), 这时只留数据
+        if (out === null || out === undefined) return { edslData: d };
+        return typeof out === "object" ? { ...out, edslData: d } : out;
+      };
+    },
+  });
+}
+// 持久数据怎样写: 默认 fiber.update (Cordis 的写即重启; loader 收到 internal/commit 改条目的选项)。可是 loader 只把根配置文件
+// 里的条目写回磁盘, bundle 层插入的条目 (插件包自己的 cordis.patch.yml 插入的, EDSL 改写都是) 的改动只留在内存里, 宿主一重启
+// 就没了 (checker/real/run-genui.sh)。宿主有自己的持久化时经 useDataWriter 换掉: writer(条目根 fiber, 新配置, ctx) 交回
+// promise 即由它写 (写完要让条目带着新配置重启), 交回 undefined 退回 fiber.update。dsh 的见 runtime/dsh.js (configEditor)
+let dataWriter = null;
+function useDataWriter(f) { const old = dataWriter; dataWriter = f; return () => { dataWriter = old; }; }
 function dataNow(entry, fields) { return dataRecover(fields, unwrapConfig(entry.config ?? {})?.edslData); }
 function configOf(entry, req) {
   const all = unwrapConfig(entry._effectiveConfig ?? entry.config ?? {});
@@ -347,6 +432,17 @@ function kinded(e, kind) {
   return err;
 }
 const failureKind = (fiber) => fiber._error ? (fiber._error.kind ?? "operation") : null;
+// Active 的 fiber 外部失败 (rt.js 的 Manager.crash): 与 Cordis 自己记加载失败的写法相同 (fiber.ts 的 _reload: 记下 _error,
+// epoch 置为 INACTIVE), 再像 _setEpoch 那样开始卸载; 已有生命周期在途时由它的收尾看见 epoch 变了而卸载. 失败的视图是当时的
+// 视图 (viewFail 的 FVIEW), 依赖换了才清除
+function crashActive(fiber, why) {
+  if (fiber.uid === null || fiber._error || fiber._runner.epoch === "__INACTIVE__") return;
+  fiber[FVIEW] = viewOf(fiber._runner.epoch);
+  fiber._error = kinded(new Error(`crash: ${why}`), "external");
+  fiber._runner.epoch = "__INACTIVE__";
+  if (fiber.inertia) return;
+  fiber._updateState(() => { fiber.inertia = fiber._unload(); return UNLOADING; });
+}
 
 // ctx.provide/ctx.plugin/ctx.on 返回的 disposer 已登记在 fiber 上;摘下来,由 acc 负责
 function detach(ctx, dispose) {
@@ -423,6 +519,7 @@ function makeApply(plugin, present, kx) {
   const localName = (k) => kx.env.get(k) ?? unresolvedLocal(k);
   // 箭头函数:普通 function 会被 Cordis 当成类(isConstructor),用 new 调用
   return (ctx, config) => {
+    checkFiber(ctx.fiber);
     viewFail(ctx.fiber);
     const entry = kx.entry ?? ctx.fiber; // 所在条目的根 fiber (pluginConfig 的回答从它取)
     const entryFiber = entry; // 端口的 put 要它 (dsh 的 settings.configure 按条目根 fiber 记策略); 下面的块里 entry 另有所指
@@ -595,16 +692,16 @@ function makeApply(plugin, present, kx) {
             const name = !exported ? svcPrivate(kx.scope, ins.key) : scoped ? svcExport(kx.scope, ins.key) : svc(ins.key);
             const withdraw = detach(ctx, ctx.provide(name, b)); // 键已被占用时抛错,即 EConflict
             owned.set(ins.key, b);
-            const known = providedKeys(ctx.root);
+            const known = providedKeys(rootOf(ctx));
             known.set(ins.key, (known.get(ins.key) ?? 0) + 1);
             if (exported && scoped) {
-              candidates(ctx.root, ins.key).set(name, plugin.exports?.[ins.key] ?? 0);
-              ensureSelector(ctx.root, ins.key);
+              candidates(rootOf(ctx), ins.key).set(name, plugin.exports?.[ins.key] ?? 0);
+              ensureSelector(rootOf(ctx), ins.key);
             }
             hooks.observe("provide", ctx, ins.key, b);
             acc.unshift(async () => {
               await withdraw();
-              if (exported && scoped) candidates(ctx.root, ins.key).delete(name);
+              if (exported && scoped) candidates(rootOf(ctx), ins.key).delete(name);
               const c = known.get(ins.key) - 1;
               if (c) known.set(ins.key, c); else known.delete(ins.key);
               cell.revoked = true;
@@ -613,6 +710,20 @@ function makeApply(plugin, present, kx) {
             return undefined;
           }
           case "spawn": {
+            if (ins.mount) {
+              // 挂进作用域实例的上下文 (rt.js 的 I.mount, edsl/EDSL.md 10.59): 子 fiber 是那个上下文的插件, inject 的服务按它解析
+              // (dsh 的 agent 上下文里 tools 是 agent 那一层). 生命仍由撤销栈管: 本 fiber 撤销时处置它; 实例先结束时它随实例的
+              // 上下文一起处置 (本 fiber 依赖实例, 也在卸载), 撤销栈上的处置这时什么也不做
+              const sc = plugin.scope;
+              if (!sc?.def) throw new Error("mount outside a scoped child of a host scope");
+              if (!sc.def.mount) throw new Error(`scope ${sc.def.name ?? ""} cannot mount child plugins`);
+              const target = sc.def.ctxOf(sc.value);
+              if (!target || typeof target.plugin !== "function") throw new Error("mount: the scope instance has no context");
+              const child = target.plugin(toCordis(ins.plugin, ckx(`${kx.scope}/${spawns++}`)));
+              const dispose = once(() => { if (child.uid !== null) return child.dispose(); });
+              acc.unshift(() => dispose());
+              return undefined;
+            }
             const child = ctx.plugin(toCordis(ins.plugin, ckx(`${kx.scope}/${spawns++}`)));
             const dispose = detach(ctx, child.dispose);
             acc.unshift(() => dispose());
@@ -637,7 +748,7 @@ function makeApply(plugin, present, kx) {
               const a = plugin.host ? arg : freeze(arg);
               // 在途事件:反应子 fiber 的程序还没开始。本 fiber 离开 Active 时处置它们(watchLeave)
               const st = { started: false, dispose: null };
-              let child = { ...react, body: function* () { st.started = true; inflight.delete(st); return yield* ins.handler(a); } };
+              let child = { ...react, body: function* () { st.started = true; inflight.delete(st); return yield* asGen(ins.handler(a)); } };
               const tag = `${kx.scope}/on:${String(ins.event)}#${reacts++}`;
               if (sc) {
                 const v = ins.scope.of(a);
@@ -668,14 +779,14 @@ function makeApply(plugin, present, kx) {
             return undefined;
           }
           case "resource": {
-            const h = ins.mod.acquire(...ins.args.map(unwrap));
+            const h = withCrash(onCrash, () => ins.mod.acquire(...ins.args.map(unwrap)));
             if (h !== null && typeof h === "object" && typeof h.then === "function") return { [PENDING]: h, mod: ins.mod };
             return commit(ins.mod, h);
           }
           case "ext": {
             if (!askers.has(plugin.name)) askers.set(plugin.name, new Map());
             askers.get(plugin.name).set(ctx.fiber, entryId(entry));
-            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(ins.req));
+            const a = ins.req?.kind === "pluginConfig" ? askConfig(plugin.name, ins.req, entry) : askWorld(plugin.name, structuredClone(sourceReq(ins.req)), ctx, ins.watch === true);
             if (!a.settled) return { [EXT]: a };
             if (!a.ok) throw kinded(new Error(`external: ${a.why}`), "external");
             return a.value;
@@ -704,7 +815,9 @@ function makeApply(plugin, present, kx) {
             const next = { ...cur, ...unwrap(ins.patch) };
             if (!dataValid(fs, next)) { ctx.logger.warn(`${plugin.name}: updateData rejected`); return undefined; }
             if (canon(next) === canon(cur)) return undefined;
-            const r = entry.update({ ...(entry.config ?? {}), edslData: structuredClone(next) });
+            const config = { ...(entry.config ?? {}), edslData: structuredClone(next) };
+            let r = dataWriter ? dataWriter(entry, config, ctx) : undefined;
+            if (r === undefined) r = entry.update(config);
             if (r && typeof r.then === "function") r.then(undefined, (e) => ctx.logger.error(e));
             return undefined;
           }
@@ -776,6 +889,15 @@ function makeApply(plugin, present, kx) {
             throw new Error(`bad instruction ${ins.op}`);
         }
       };
+      // 资源自己结束 (rt.js 的 withCrash 与 Manager.crash, edsl/EDSL.md 10.56): 加载中的由指令循环在下一条指令前抛出
+      // (种类 external), Active 的经 crashActive 记为失败并卸载. 撤销栈已经在跑 (dead) 时资源正被释放, 不算
+      let crashed = null;
+      const onCrash = (why) => {
+        if (dead || crashed !== null) return;
+        crashed = why;
+        if (loaded) crashActive(ctx.fiber, why);
+      };
+      const crashCheck = () => { if (crashed !== null) throw kinded(new Error(`crash: ${crashed}`), "external"); };
       // 获取入撤销栈,交回程序的是不透明句柄(rt.js 的 handle)
       const commit = (mod, h) => {
         const token = resources.next++;
@@ -794,12 +916,12 @@ function makeApply(plugin, present, kx) {
         return hd;
       };
 
-      const gen = plugin.body();
+      const gen = asGen(plugin.body());
       let last;
       while (true) {
         let r;
         try { r = gen.next(last); } catch (e) { throw kinded(e, "program"); }
-        if (r.done) { loaded = true; return; }
+        if (r.done) { crashCheck(); loaded = true; return; }
         try { last = exec(r.value); } catch (e) { throw kinded(e, "operation"); }
         if (last !== null && typeof last === "object" && EXT in last) {
           // 外部读取在等回答 (rt.js 同一处): 回答到来后继续, 拒绝即加载失败 (种类 external)
@@ -818,6 +940,7 @@ function makeApply(plugin, present, kx) {
           if (dead) throw new Error(`${plugin.name}: the undo stack ran while an acquisition was in flight`);
           last = commit(mod, value);
         }
+        crashCheck();
         yield; // 一条指令一次迭代,Cordis 在下一次 next 之前检查 epoch
       }
     })();
@@ -827,6 +950,7 @@ function makeApply(plugin, present, kx) {
 // 有可选依赖的插件:外壳按在场集 spawn 内层
 function makeShell(plugin, kx) {
   return (ctx, config) => {
+    checkFiber(ctx.fiber);
     let cur = null, curSet = null, queue = Promise.resolve(), dead = false;
     const presentSet = () => plugin.optional.filter((k) => ambient(plugin, k) || ctx.get(cname(plugin, k)) !== undefined);
     const same = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
@@ -864,6 +988,7 @@ const localInject = (plugin, kx) => (plugin.local ?? []).map((k) => kx.env.get(k
 // 不带选项的调用按插件对象缓存(同一个对象交给 Cordis 两次是同一个插件)。
 const cache = new WeakMap();
 function toCordis(plugin, opts) {
+  cordisProfile();
   if (!opts) {
     let p = cache.get(plugin);
     if (!p) { p = build(plugin, { scope: plugin.name, env: new Map() }); cache.set(plugin, p); }
@@ -885,4 +1010,4 @@ function contributions(ctx, key, scope) {
   return b ? b.C.map((e) => e.value) : null;
 }
 
-module.exports = { I, payload, useGate, usePatient, useVoidOnLeave, toCordis, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };
+module.exports = { useCordis, cordisProfile, I, payload, useGate, usePatient, useVoidOnLeave, toCordis, keepData, useDataWriter, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };

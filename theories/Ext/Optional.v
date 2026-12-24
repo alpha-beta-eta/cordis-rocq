@@ -1,4 +1,4 @@
-(** * Extension 1: optional dependencies (docs/EXTENSIONS.md, section 1)
+(** * Extension 1: optional dependencies (docs/extensions/EXTENSIONS.md, section 1)
 
     A component may declare keys it uses when they are there but does not
     wait for ([xopt]). Its startup program is chosen by which of them are
@@ -19,13 +19,16 @@
     - a reload because the present set changed: the core [O-Restart].
     ([xstep_core]). Re-choosing [S] for an Inactive fiber keeps the core
     invariant [WF] ([wf_recomp]), so the core [preservation] gives safety
-    for every extended execution ([xwf_reachable]); with no optional key
-    anywhere the extended step is the core step ([xstep_conservative]).
+    for every extended execution ([xwf_reachable]). The extended step is
+    the core step at every state whose fibers still see the presence they
+    chose ([xstep_conservative]); with no optional key anywhere every
+    reachable state is such a state, and [xrun] is the core run
+    ([plain_xreachable], [xrun_conservative]).
 
     Nothing in the core imports this file. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
-From Cordis Require Import Prelude Service Calculus Preservation.
+From Cordis Require Import Prelude Service Calculus Preservation Progress CatalogExtension.
 Import ListNotations.
 
 Section Optional.
@@ -234,9 +237,16 @@ Section Optional.
       rewrite Hn, Hf; reflexivity.
   Qed.
 
-  (** Conservativity: when no component has an optional key, re-choosing
-      presence changes nothing, and the extended step is the core step of
-      [prog'] at every state whose fibers have chosen no optional key. *)
+  (** Conservativity: at a state whose fibers all still see the presence
+      they chose ([AllFresh]), re-choosing presence changes nothing, and
+      the extended step is the core step of [prog'] ([xstep_conservative]),
+      optional keys declared or not. With no optional key anywhere
+      ([NoOpt]), every state whose fibers have chosen no optional key
+      ([Plain]) is such a state ([plain_allfresh]), and every reachable
+      state is [Plain] ([plain_xreachable]), so [xrun] is the core run of
+      [prog'] ([xrun_conservative]). *)
+  Definition AllFresh (γ : State) : Prop := forall n f, fibers γ n = Some f -> fresh γ f = true.
+
   Definition NoOpt : Prop := forall c, xopt (xprog c) = [].
 
   Definition Plain (γ : State) : Prop := forall n f, fibers γ n = Some f -> snd (fcomp f) = [].
@@ -247,35 +257,99 @@ Section Optional.
     rewrite N; cbn; reflexivity.
   Qed.
 
-  Lemma recomp_plain (γ : State) n f :
-    NoOpt -> fibers γ n = Some f -> snd (fcomp f) = [] -> recomp γ n f = γ.
+  Lemma plain_allfresh (γ : State) : NoOpt -> Plain γ -> AllFresh γ.
+  Proof. intros N P n f Hn; exact (fresh_plain γ f N (P n f Hn)). Qed.
+
+  Lemma recomp_fresh (γ : State) n f :
+    fibers γ n = Some f -> fresh γ f = true -> recomp γ n f = γ.
   Proof.
-    intros N Hn E; unfold recomp, present; rewrite N; cbn.
+    intros Hn Hf; unfold fresh in Hf.
+    destruct (list_eq_dec K_eq_dec (present γ (fst (fcomp f))) (snd (fcomp f))) as [E|];
+      [|discriminate].
+    unfold recomp; rewrite E.
     destruct γ as [nx F B ol il]; cbn in *; unfold set_fiber, with_fibers; cbn.
     f_equal; apply functional_extensionality; intros m.
     unfold fupd; destruct (Nat.eqb_spec m n) as [->|]; [|reflexivity].
-    rewrite Hn; destruct f as [[c S] q d l]; cbn in *; subst S; reflexivity.
+    rewrite Hn; destruct f as [[c S] q d l]; reflexivity.
   Qed.
 
   Theorem xstep_conservative (γ : State) ℓ :
-    NoOpt -> Plain γ -> xstep γ ℓ = step γ (xlab ℓ).
+    AllFresh γ -> xstep γ ℓ = step γ (xlab ℓ).
   Proof.
-    intros N Pl.
+    intros AF.
     destruct ℓ as [c|n|n|n|n|n|n|n|n|n|n|n i|n]; cbn [xstep xlab]; try reflexivity.
     - destruct (fibers γ n) as [f|] eqn:Hn.
       + destruct (life f) as [[z|]| | |] eqn:Hl;
           try (cbn [Calculus.step]; rewrite Hn, Hl; reflexivity).
-        rewrite (recomp_plain γ n f N Hn (Pl n f Hn)); reflexivity.
+        rewrite (recomp_fresh γ n f Hn (AF n f Hn)); reflexivity.
       + cbn [Calculus.step]; rewrite Hn; reflexivity.
     - destruct (fibers γ n) as [f|] eqn:Hn.
-      + rewrite (fresh_plain γ f N (Pl n f Hn)); reflexivity.
+      + rewrite (AF n f Hn); reflexivity.
       + cbn [Calculus.step]; rewrite Hn; reflexivity.
     - destruct (fibers γ n) as [f|] eqn:Hn.
-      + rewrite (fresh_plain γ f N (Pl n f Hn)); reflexivity.
+      + rewrite (AF n f Hn); reflexivity.
       + cbn [Calculus.step]; rewrite Hn; reflexivity.
     - destruct (fibers γ n) as [f|] eqn:Hn.
-      + rewrite (fresh_plain γ f N (Pl n f Hn)); reflexivity.
+      + rewrite (AF n f Hn); reflexivity.
       + cbn [Calculus.step]; rewrite Hn; reflexivity.
+  Qed.
+
+  (** Along executions: every component [prog'] can create has chosen no
+      optional key, so a core step of a lifted label keeps [Plain]. *)
+  Definition Unc (x : C') : Prop := snd x = [].
+
+  Lemma spawnin_lift d P : SpawnIn Σ d (lift P) -> Unc d.
+  Proof.
+    induction P as [| |k a κ IH|k st Q IH|c Q IH]; intros H; cbn in H; inversion H; subst.
+    - eapply IH; eassumption.
+    - eapply IH; eassumption.
+    - reflexivity.
+    - eapply IH; eassumption.
+  Qed.
+
+  Lemma unc_closed : forall x d, Unc x -> Spawns Σ prog' x d -> Unc d.
+  Proof.
+    intros x d _ [H|H]; cbn in H.
+    - exact (spawnin_lift d _ H).
+    - apply in_map_iff in H as (c & <- & _); reflexivity.
+  Qed.
+
+  Local Notation CS := (catalog_state Σ Unc).
+
+  Lemma cs_plain (γ : State) : CS γ -> Plain γ.
+  Proof. intros H n f Hn; exact (proj1 (H n f Hn)). Qed.
+
+  Lemma cs_xstep (γ γ' : State) ℓ : NoOpt -> CS γ -> xstep γ ℓ = Some γ' -> CS γ'.
+  Proof.
+    intros N H S.
+    rewrite (xstep_conservative γ ℓ (plain_allfresh γ N (cs_plain γ H))) in S.
+    refine (catalog_step_preserved K_eq_dec Σ prog' Unc unc_closed γ γ' (xlab ℓ) H _ S).
+    destruct ℓ; cbn; try exact I; reflexivity.
+  Qed.
+
+  Theorem xrun_conservative (γ : State) ls :
+    NoOpt -> CS γ -> xrun γ ls = run_labels K_eq_dec Σ prog' γ (map xlab ls).
+  Proof.
+    intros N; revert γ; induction ls as [|ℓ ls IH]; intros γ H; [reflexivity|]; cbn.
+    pose proof (fun γ' => cs_xstep γ γ' ℓ N H) as Hc.
+    rewrite (xstep_conservative γ ℓ (plain_allfresh γ N (cs_plain γ H))) in Hc |- *.
+    destruct (step γ (xlab ℓ)) as [γ'|] eqn:S; [|reflexivity].
+    exact (IH γ' (Hc γ' eq_refl)).
+  Qed.
+
+  Corollary xrun_conservative_init ls :
+    NoOpt -> xrun (@init K Σ C') ls = run_labels K_eq_dec Σ prog' (@init K Σ C') (map xlab ls).
+  Proof. intros N; exact (xrun_conservative _ ls N (catalog_state_init Σ Unc)). Qed.
+
+  Theorem plain_xreachable (γ : State) : NoOpt -> XReachable γ -> Plain γ.
+  Proof.
+    intros N [ls H]; apply cs_plain.
+    assert (G : forall γ0, CS γ0 -> xrun γ0 ls = Some γ -> CS γ).
+    { clear H; induction ls as [|ℓ ls IH]; cbn; intros γ0 C0 H0.
+      - injection H0 as <-; exact C0.
+      - destruct (xstep γ0 ℓ) as [γ1|] eqn:S; [|discriminate].
+        exact (IH γ1 (cs_xstep γ0 γ1 ℓ N C0 S) H0). }
+    exact (G _ (catalog_state_init Σ Unc) H).
   Qed.
 
   (** ** Safety: [WF] holds along every extended execution *)

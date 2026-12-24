@@ -198,6 +198,62 @@ const pool = {
   },
 };
 
+const echo = {
+  name: "echo",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(prim("tcp"), [0, I.lazy("payload/echo-tcp.js", ["echo"])]);
+    yield I.put("tools", {"name": "echo", "public": true, "prio": 0, "exec": I.lazy("payload/addr.js", [x1])});
+    return;
+  },
+};
+
+const backend = {
+  name: "backend",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(prim("process"), ["node", ["-e", "process.stdin.resume()"], {"crash": true}]);
+    yield I.put("tools", {"name": "backend", "public": true, "prio": 0, "exec": I.lazy("payload/pid.js", [x1])});
+    return;
+  },
+};
+
+const lister = {
+  name: "lister",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.observe({"kind": "tools", "prefix": "mcp__"});
+    yield I.put("tools", {"name": "lister", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", [x1])});
+    return;
+  },
+};
+
+const relink = {
+  name: "relink",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(prim("connect"), ["ws://127.0.0.1:18644/edsl", {"reconnect": {"delay": 50, "tries": 3}, "crash": true}]);
+    yield I.put("tools", {"name": "relink", "public": true, "prio": 0, "exec": I.lazy("payload/wsend.js", [x1])});
+    return;
+  },
+};
+
 const vault_reader = {
   name: "vault-reader",
   inject: [],
@@ -336,4 +392,19 @@ const counter = {
   },
 };
 
-module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter };
+const badge = {
+  name: "badge",
+  inject: [],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(prim("dom-node"), ["#toolbar", "span", {"attrs": {"class": "edsl-badge", "data-count": "0"}, "text": "-"}]);
+    const x2 = yield I.resource(prim("dom-listen"), ["window", "keydown", I.lazy("payload/dom.js", ["key", x1]), {"passive": true}]);
+    const x3 = yield I.resource(prim("dom-watch"), ["#log", I.lazy("payload/dom.js", ["count", x1]), {"childList": true, "subtree": true}]);
+    return;
+  },
+};
+
+module.exports = { tools_host, config, shell, alias, pet_helper, pet, ticker, daemon, runner, web, link, watcher, pool, echo, backend, lister, relink, vault_reader, vault, tools_mirror, greeter, shell_plus, door, bell, counter_view, counter, badge };

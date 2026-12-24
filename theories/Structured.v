@@ -1,8 +1,8 @@
 (** * Structure of executions: scoped lifetimes, failure locality, blame (research topic 3)
 
     Three statements one can quote when comparing the calculus with
-    structured concurrency and supervision (research/concurrency.md C1 and
-    C4, research/session-types.md D). Each is a corollary of the
+    structured concurrency and supervision (docs/research/concurrency.md C1 and
+    C4, docs/research/session-types.md D). Each is a corollary of the
     invariants already proved; none adds a hypothesis on services.
 
     - Scoped lifetimes ([installed_closed], [gone_forever]). An installed
@@ -361,37 +361,37 @@ Section Structured.
     Qed.
   End Chain.
 
-  (** [Confluence.CInv0] holds at every reachable state of a bounded table
-      meeting [TotalProv]. *)
-  Lemma cinv0_reachable Kb ls (γ : State) :
-    (forall c, Bounded Σ Kb (body Σ (prog c))) -> TotalProv Σ prog ->
-    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> CInv0 K_eq_dec Σ prog Kb γ.
+  (** [Confluence.CInv0] holds at every reachable state of a table
+      meeting [TotalProv]; bodies need not be bounded. *)
+  Lemma cinv0_reachable ls (γ : State) :
+    TotalProv Σ prog ->
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> CInv0 K_eq_dec Σ prog γ.
   Proof.
-    intros HK Total R.
-    assert (G : forall γ0 ls, CInv0 K_eq_dec Σ prog Kb γ0 ->
-              run_labels K_eq_dec Σ prog γ0 ls = Some γ -> CInv0 K_eq_dec Σ prog Kb γ).
+    intros Total R.
+    assert (G : forall γ0 ls, CInv0 K_eq_dec Σ prog γ0 ->
+              run_labels K_eq_dec Σ prog γ0 ls = Some γ -> CInv0 K_eq_dec Σ prog γ).
     { intros γ0 ls0; revert γ0; induction ls0 as [|ℓ ls0 IH]; intros γ0 I H; cbn in H.
       - injection H as <-; exact I.
       - destruct (step γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
-        exact (IH γ1 (cinv0_step K_eq_dec Σ prog Kb HK Total γ0 γ1 ℓ I Hs) H). }
-    exact (G _ ls (cinv_0 K_eq_dec Σ prog Kb _ (cinv_init K_eq_dec Σ prog Kb)) R).
+        exact (IH γ1 (cinv0_step K_eq_dec Σ prog Total γ0 γ1 ℓ I Hs) H). }
+    exact (G _ ls (cinv_0 K_eq_dec Σ prog _ (cinv_init K_eq_dec Σ prog)) R).
   Qed.
 
-  (** At a quiet reachable state of a table meeting the obligations and
+  (** At a quiet reachable state of a table with a rank and meeting
       [TotalProv], every fiber resting Inactive without failure has a
-      blame chain. *)
-  Corollary blame_chain_reachable Kb rank Rb ls (γ : State) n f :
-    Obligations Σ prog Kb rank Rb -> TotalProv Σ prog ->
+      blame chain. Neither bounded bodies nor a bound on the rank are
+      needed. *)
+  Corollary blame_chain_reachable rank ls (γ : State) n f :
+    RankInc Σ prog rank -> TotalProv Σ prog ->
     run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ -> quiet K_eq_dec Σ prog γ ->
     fibers γ n = Some f -> life f = Inactive Σ None -> Blame γ n.
   Proof.
-    intros HO Total R Q Hn Hl.
-    pose proof HO as (HK & Hrank & _).
-    pose proof (cinv0_reachable Kb ls γ HK Total R) as CI.
+    intros Hrank Total R Q Hn Hl.
+    pose proof (cinv0_reachable ls γ Total R) as CI.
     apply (blame_chain rank Hrank γ n f (wf_reachable K_eq_dec Σ prog γ ls R)
-             (proj2 (summary_live K_eq_dec Σ prog Kb rank Rb γ HO (ex_intro _ ls R)) Q)).
+             (summary_settled_r K_eq_dec Σ prog rank γ Hrank (ex_intro _ ls R) Q)).
     - intros o fo k Ho Ha Hk Hb.
-      destruct (active_binds K_eq_dec Σ prog Kb γ o fo k CI Ho Ha Hk) as (b & Hb' & _); congruence.
+      destruct (active_binds K_eq_dec Σ prog γ o fo k CI Ho Ha Hk) as (b & Hb' & _); congruence.
     - exact Hn.
     - exact Hl.
   Qed.

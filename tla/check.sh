@@ -1,5 +1,5 @@
 #!/bin/sh
-# TLC 检查 (research/verification.md T4; tla/README.md). 在 WSL 中运行:
+# TLC 检查 (docs/research/verification.md T4; tla/README.md). 在 WSL 中运行:
 #   JAVA=<java> TLA2TOOLS=<tla2tools.jar> sh check.sh
 # 期望: MCCalc 与 ImplRecheck 通过; ImplNoRecheck 违反 IViewBound, 也不精化演算; ImplAnyOrder 违反 IRecovery.
 cd "$(dirname "$0")"

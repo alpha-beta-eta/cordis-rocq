@@ -1,6 +1,6 @@
 ---------------------------- MODULE Calculus ----------------------------
 (* A small, bounded rendering of the lifecycle calculus (theories/Calculus.v,
-   docs/RULES.md) for model checking (research/verification.md T4).
+   docs/calculus/RULES.md) for model checking (docs/research/verification.md T4).
 
    One fiber per component, no spawn, no reactions. A component's program
    provides its keys (ProvSeq), then writes twice to its own slot on each key

@@ -1,4 +1,4 @@
-(** * A two-phase runtime simulates the calculus (research/concurrency.md C3, DESIGN D6)
+(** * A two-phase runtime simulates the calculus (docs/research/concurrency.md C3, DESIGN D6)
 
     An implementation cannot run a service operation as one atomic step
     when the operation awaits external data first: it prepares (awaits),
@@ -19,14 +19,16 @@
     ([rstep_sim]). So every runtime execution projects to an execution of
     the calculus ([rrun_reachable]) and the summary theorem's safety,
     liveness and recovery tiers hold of every state it reaches
-    ([rt_wf], [rt_live], [rt_recovery]), under either strategy. The commit
+    ([rt_wf], [rt_live], [rt_recovery], the last under the narrower
+    premises of [RecoveryDep.summary_recovery_dep]), under either
+    strategy. The commit
     must compute the operation on the store at commit time: preparing a
     result and writing it back later is the read-await-write that
     [checker/linear.mjs] catches, and is no step of the calculus. *)
 
 From Stdlib Require Import List PeanoNat Bool.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
-  Termination Confluence SpawnConf Dynamic Compose Summary.
+  Termination Confluence SpawnConf Dynamic Compose Summary RecoveryDep.
 Import ListNotations.
 
 Section TwoPhase.
@@ -140,14 +142,18 @@ Section TwoPhase.
   Theorem rt_wf σ xs r : rrun σ rinit xs = Some r -> WF K_eq_dec Σ prog (rst r).
   Proof. intros H; exact (summary_wf K_eq_dec Σ prog _ (rrun_reachable σ xs r H)). Qed.
 
-  Theorem rt_live σ Kb rank Rb xs r :
-    Obligations Σ prog Kb rank Rb -> rrun σ rinit xs = Some r ->
+  Theorem rt_live σ rank Rb xs r :
+    Obligations Σ prog rank Rb -> rrun σ rinit xs = Some r ->
     NoInfiniteRun K_eq_dec Σ prog (rst r) /\
     (quiet K_eq_dec Σ prog (rst r) -> settled Σ prog (rst r)).
-  Proof. intros O H; exact (summary_live K_eq_dec Σ prog Kb rank Rb _ O (rrun_reachable σ xs r H)). Qed.
+  Proof. intros O H; exact (summary_live K_eq_dec Σ prog rank Rb _ O (rrun_reachable σ xs r H)). Qed.
 
+  (** Recovery under the weakest service premises the recovery tier has:
+      well-behavedness only for operations the bodies perform
+      ([RevertibleU]), independence only for the pairs [CoversD] covers
+      (not a dependent's operation against its provider's). *)
   Theorem rt_recovery σ G n xs r :
-    Revertible Σ G -> Covers Σ prog G -> rrun σ rinit xs = Some r ->
+    RevertibleU Σ prog G -> CoversD Σ prog G -> rrun σ rinit xs = Some r ->
     match fibers (rst r) n with Some f => is_installed Σ (life f) = false | None => True end ->
     (exists ls σs, shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (rst r, σs)) /\
     forall ls σs,
@@ -162,7 +168,7 @@ Section TwoPhase.
     - destruct (rrun_labels σ rinit xs r H) as (ls & Hls).
       destruct (shadow_run_total K_eq_dec Σ prog n _ ls (fun _ => None) _ Hls) as (σs & Hs).
       exists ls, σs; exact Hs.
-    - intros ls σs Hs; exact (summary_recovery K_eq_dec Σ prog G n ls _ σs Rv Cv Hs Hn).
+    - intros ls σs Hs; exact (summary_recovery_dep K_eq_dec Σ prog G n ls _ σs Rv Cv Hs Hn).
   Qed.
 
   (** Aborting is exactly the calculus's divert: it happens only when the

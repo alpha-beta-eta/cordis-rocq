@@ -1,4 +1,4 @@
-(** * Reload keeps persistent data, R1, R2 and R4 (docs/PROPERTIES.md, P4)
+(** * Reload keeps persistent data, R1, R2 and R4 (docs/properties/PROPERTIES.md, P4)
 
     A plugin's persistent data is part of its component name: the table
     is [prog : C0 * D -> Component], and [(c, d)] is component [c] having
@@ -141,9 +141,6 @@ Section Table.
     - intros j H; lia.
     - intros j [].
   Qed.
-
-  Lemma icomps_one (x : Input) : icomps [x] = match x with IIns c => [c] | _ => [] end.
-  Proof. destruct x; reflexivity. Qed.
 
   Lemma nth_some_lt {A} (l : list A) j a : nth_error l j = Some a -> j < length l.
   Proof. intros E; apply nth_error_Some; congruence. Qed.
@@ -508,18 +505,15 @@ Section Reload.
   Local Notation S := (St Σ).
   Context (ok : C0 -> D -> bool).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (provs Σ (prog c)) -> AllDoneProv Σ k (body Σ (prog c)).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** [Hwb], [HUI], [HTI] are asked only of the operations some component body performs. *)
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
-    match run a t s, run a t' s with
+    OpUsed a -> match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
     | _, _ => False
@@ -534,7 +528,7 @@ Section Reload.
   Local Notation quiet := (quiet K_eq_dec Σ prog).
 
   Local Notation agree_perm :=
-    (dynamic_agree_perm K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom).
+    (dynamic_agree_perm K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom).
 
   (** Two histories leaving the same surviving plugins with the same last
       data, in any order, agree up to renaming. *)
@@ -618,7 +612,7 @@ Section Recovery.
   Proof. exact (orch_wf K_eq_dec Σ prog (compile ok ins) γ rs). Qed.
 
   Theorem reload_recovery G n ins (γ : State) rs :
-    Revertible Σ G -> Covers Σ prog G -> Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (compile ok ins) γ rs ->
+    RevertibleU Σ prog G -> Covers Σ prog G -> Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (compile ok ins) γ rs ->
     match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     (exists ls σ, shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ)) /\
     forall ls σ,

@@ -34,7 +34,8 @@ deepseek-harness 源码。
 - 计时器的原语**宿主已经有**,审计里的计时器问题全是没用它。对 EDSL 来说只差把它接成端口或资源。
 - 子进程的缺口是**所有者**:`subprocess` 服务管住了进程(Job、scope),但它的生命期跟提供者走。要的原语是
   "随调用者 fiber 撤销而终止"的 spawn,即在调用者的 `ctx.effect` 里建一个 AbortController、把它的 signal 传给
-  `spawn`。Cordis 核心不给 fiber 一个 abort signal(`vendor/cordis/src` 里没有),只能这样拼。
+  `spawn`。dsh 的 Cordis 核心不给 fiber 一个 abort signal(dsh 的 `vendor/cordis/src` 里没有),只能这样拼。(上游 #441 起
+  有了 `fiber.signal`,fiber 开始卸载即 abort,上游 `8dece7f` 的 `fiber.ts:1192`;dsh 的 Cordis 同步之后可以直接传它。)
 - 监听端口的原语有登记名问题:端口号由插件选,与工具名、provider id 一样需要相遇受控,冲突应在获取时拒绝。
 - 短命子进程的逆是"终止",但它通常是工具或路由**调用期**的效应,属于 5.2 所说"闭包的作用域"那一类:要的是
   调用期也有一个随插件卸载而关闭的作用域,原语在那里获取。现在有了:原语 `calls`(EDSL.md 10.13)。
@@ -50,7 +51,7 @@ deepseek-harness 源码。
 | `globalThis` 槽、模块级 setter | session-superagent、ds-harness-remote、cost-meter、mobile-plugin、dshmarket、archive-manager、genui (`__dshGenuiCss`);onebot-qq (`configureSendSegments`)、dsh-im (`setImTranslator`)、dsh-pet (`setDefaultLogger`)、dshmarket (`setModelAccess`) | 跨实例共享改为服务;模块级配置改为闭包内状态 |
 | "设为 v" 的配置写 | free-search (`settings.mutate("web")`、`web.searchProviderId = id`)、genui (提示档位) | 贡献一个带标记的候选,由宿主按规则选 (CONTRIB.md 的贡献键);genui 改为登记固定名的提示段、按档位惰性求值 |
 
-有所有者的目标可以用分层改写成贡献,拿回合流,设计见 [LAYERS.md](../docs/LAYERS.md)。
+有所有者的目标可以用分层改写成贡献,拿回合流,设计见 [LAYERS.md](../docs/extensions/LAYERS.md)。
 这些都是审计里 S3 或 C3 的项。它们的逆依赖当时的状态,原语库收不进来;问题要靠宿主换接口解决,不是插件侧
 能组合好的。
 
@@ -77,7 +78,11 @@ deepseek-harness 源码。
    `(resource connect url [opts])`,WebSocket,有获取超时。两者都是异步获取:加载要被放弃时先让在途的获取
    落地、提交进撤销栈,再照常卸载,所以每个物理获取都由撤销栈释放。Worker **已完成**(EDSL.md 10.17):
    `(resource worker path [opts])`,释放即 terminate,线程里的句柄随线程拆除;线程里起的子进程逃得出去,lint 禁止。
-4. **客户端的 DOM 节点、全局监听、监视器**:等 EDSL 覆盖客户端时再做。服务端的文件监视器**已完成**
+   2026-12-22(EDSL.md 10.56)补上了几处空缺:裸 TCP 服务器 `(resource tcp port handler [opts])`;`connect` 的内置重连策略
+   (`reconnect`);Worker 的 `limits`(resourceLimits);线程里起的子进程登记给主线程、释放时一并终止;以及 `process`、`worker`、
+   `connect` 的 `crash`:资源自己结束即所在 fiber 外部失败,"后端挂了"由生命周期处理。
+4. **客户端的 DOM 节点、全局监听、监视器**:~~等 EDSL 覆盖客户端时再做~~ 原语已有(EDSL.md 10.60):`dom-node`、`dom-listen`、
+   `dom-watch`,各是撤销栈上的一项,在假 DOM 上测过;生成的模块还不能直接在浏览器里跑。服务端的文件监视器**已完成**
    (EDSL.md 10.16):`(resource watch path handler [opts])`,释放即关闭,每个监视器各是撤销栈上的一项。
 
 第 2 节的覆盖式写法不进原语库,作为对宿主的建议,与 PLUGIN-AUDIT.md 末尾的建议合并。

@@ -17,9 +17,10 @@ let rec sx_to_string = function
 (* 插件声明: 键与端口的名字, 宿主由端口决定. 键卫生 (edsl/EDSL.md 10.18): provide 是私有的名字接着导出的名字,
    exports 是导出名与优先级, local 是私有依赖; ports 是 inject 与 optional 里的宿主端口 (只给链接期检查用). *)
 type decl = { host : string option; inject : string list; local : string list; optional : string list;
-              provide : string list; exports : (string * int) list; ports : string list; data : Data.decl option }
+              provide : string list; exports : (string * int) list; ports : string list; data : Data.decl option;
+              rewind : bool }
 
-let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data () =
+let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?(rewind = false) () =
   let hosts = List.map Port.decl_host ports @ List.map Port.decl_host optional_ports in
   let host = host_of (match host with Some h -> h :: hosts | None -> hosts) in
   let exports = List.map (fun (k, n) -> (Key.name k, n)) export in
@@ -30,6 +31,7 @@ let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~e
   in
   dup "dependency" (names inject @ names local @ names optional);
   dup "provided name" (names provide @ List.map fst exports);
+  if rewind && (provide <> [] || exports <> []) then invalid_arg "a rewind plugin cannot provide or export";
   { host;
     inject = names inject @ List.map Port.decl_name ports;
     local = names local;
@@ -37,7 +39,7 @@ let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~e
     provide = names provide @ List.map fst exports;
     exports;
     ports = List.map Port.decl_name ports @ List.map Port.decl_name optional_ports;
-    data }
+    data; rewind }
 
 (* 数据声明的渲染 (与 Racket 版的 data-sx、data-js 逐字相同) *)
 let data_type = function
@@ -77,9 +79,11 @@ module Ast = struct
   let read k kont g = let x, b = bind g kont in L [ A "read"; S (Key.name k); A x; b ]
   let read_opt k kont g = let x, b = bind g kont in L [ A "read?"; S (Key.name k); A x; b ]
   let ext e kont g = let e = e g in let x, b = bind g kont in L [ A "ext"; e; A x; b ]
+  let observe e kont g = let e = e g in let x, b = bind g kont in L [ A "observe"; e; A x; b ]
   let put k e p g = let e = e g in let p = p g in L [ A "put"; S (Key.name k); e; p ]
   let provide k e p g = let e = e g in let p = p g in L [ A "provide"; S (Key.name k); e; p ]
   let spawn c p g = L [ A "spawn"; S c.name; p g ]
+  let mount _ _ c p g = L [ A "mount"; S c.name; p g ]
   let on ev kont p g = let x, h = bind g kont in let p = p g in L [ A "on"; S ev; A x; h; p ]
   let emit ev e p g = let e = e g in let p = p g in L [ A "emit"; S ev; e; p ]
   let resource_ src args kont g =
@@ -92,11 +96,23 @@ module Ast = struct
   let process ?opts cmd args = resource_ (A "process") (cmd :: args :: Option.to_list opts)
   let calls kont = resource_ (A "calls") [] kont
   let listen ?opts port h = resource_ (A "listen") (port :: h :: Option.to_list opts)
+  let tcp ?opts port h = resource_ (A "tcp") (port :: h :: Option.to_list opts)
+  let dom_node ?opts parent tag = resource_ (A "dom-node") (parent :: tag :: Option.to_list opts)
+  let dom_listen ?opts target ev h = resource_ (A "dom-listen") (target :: ev :: h :: Option.to_list opts)
+  let dom_watch ?opts sel h = resource_ (A "dom-watch") (sel :: h :: Option.to_list opts)
   let connect ?opts url = resource_ (A "connect") (url :: Option.to_list opts)
   let watch ?opts p h = resource_ (A "watch") (p :: h :: Option.to_list opts)
   let worker ?opts p = resource_ (A "worker") (p :: Option.to_list opts)
   let if_ c a b g = let c = c g in let a = a g in let b = b g in L [ A "if"; c; a; b ]
   let seq a b g = let a = a g in let b = b g in L [ A "seq"; a; b ]
+  let try_ a b g = let a = a g in let b = b g in L [ A "try"; a; b ]
+  let await k kont g = let x, b = bind g kont in L [ A "await"; S (Key.name k); A x; b ]
+  let par bs g =
+    if List.length bs < 2 then invalid_arg "par: at least two branches";
+    L (A "par" :: List.map (fun b -> b g) bs)
+  let loop ~max e kont g =
+    if max < 1 then invalid_arg "loop: max must be positive";
+    let e = e g in let x, b = bind g kont in L [ A "loop"; e; I max; A x; b ]
   let str s _ = L [ A "lit"; S s ]
   let int n _ = L [ A "lit"; I n ]
   let bool b _ = L [ A "lit"; B b ]
@@ -133,8 +149,8 @@ module Ast = struct
   let data kont g = let x, b = bind g kont in L [ A "data"; A x; b ]
   let update_data kvs p g = let e = record kvs g in let p = p g in L [ A "update-data"; e; p ]
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data body =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data (); body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind (); body }
 
   let render p =
     sx_to_string
@@ -146,6 +162,7 @@ module Ast = struct
            L (A "provide" :: List.map (fun s -> S s) p.d.provide);
            L (A "export" :: List.map (fun (s, n) -> L [ S s; I n ]) p.d.exports) ]
           @ (match p.d.data with Some d -> [ data_sx d ] | None -> [])
+          @ (if p.d.rewind then [ L [ A "rewind" ] ] else [])
           @ [ p.body (new_gen ()) ]))
 end
 
@@ -156,6 +173,33 @@ let ln ind s = String.make (2 * ind) ' ' ^ s
 let js_ident s = String.map (fun c -> if c = '-' then '_' else c) s
 let js_array ss = "[" ^ String.concat ", " (List.map json_str ss) ^ "]"
 
+(* 声明 rewind 的插件 (edsl/EDSL.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
+   done 是 return { done: true };. 其余插件照旧生成生成器. 两种形式由 instr 统一产生 *)
+let freer = ref false
+(* 生成器形式的试渲染里见到 try_ 或 par: 插件改用 freer 形式重新生成 (render_plugin) *)
+let saw_try = ref false
+let done_stmt () = if !freer then "return { done: true };" else "return;"
+(* 一条指令: x 是绑定输出的变量 (没有就不绑定), rest 是按缩进生成的余下程序 *)
+let instr ind ?x op rest =
+  if !freer then
+    (ln ind (Printf.sprintf "return { op: %s, next: (%s) => {" op (Option.value x ~default:"")) :: rest (ind + 1))
+    @ [ ln ind "} };" ]
+  else
+    ln ind (match x with Some x -> Printf.sprintf "const %s = yield %s;" x op | None -> Printf.sprintf "yield %s;" op)
+    :: rest ind
+(* 带处理器的指令 (on、each): head 是 I.on(…, 之前的部分, tail 是处理器之后的参数 *)
+let handler ind head x h tail rest =
+  if !freer then
+    let hs = h (ind + 1) in
+    let rs = rest (ind + 1) in
+    (ln ind (Printf.sprintf "return { op: %s(%s) => {" head x) :: hs)
+    @ (ln ind (Printf.sprintf "}%s), next: () => {" tail) :: rs) @ [ ln ind "} };" ]
+  else
+    let hs = h (ind + 1) in
+    let rs = rest ind in
+    (ln ind (Printf.sprintf "yield %sfunction* (%s) {" head x) :: hs)
+    @ (ln ind (Printf.sprintf "}%s);" tail) :: rs)
+
 module Js = struct
   type ('a, 'o, 'p) prog = gen -> int -> string -> string list
   type value = gen -> string
@@ -164,46 +208,53 @@ module Js = struct
 
   let done_ _ ind d = [ ln ind d ]
   let fail m _ ind _ =
-    [ ln ind (Printf.sprintf "yield I.fail(%s);" (json_str m)); ln ind "return;" ]
+    if !freer then [ ln ind (Printf.sprintf "return { op: I.fail(%s), next: null };" (json_str m)) ]
+    else [ ln ind (Printf.sprintf "yield I.fail(%s);" (json_str m)); ln ind "return;" ]
   let read_gen op k kont g ind d =
     let x = fresh_var g in
-    ln ind (Printf.sprintf "const %s = yield I.%s(%s);" x op (json_str k))
-    :: kont (fun _ -> x) g ind d
+    instr ind ~x (Printf.sprintf "I.%s(%s)" op (json_str k)) (fun ind -> kont (fun _ -> x) g ind d)
   let read k = read_gen "read" (Key.name k)
   let read_opt k = read_gen "readOpt" (Key.name k)
-  let ext e kont g ind d =
+  let ext_gen op e kont g ind d =
     let x = fresh_var g in
-    ln ind (Printf.sprintf "const %s = yield I.ext(%s);" x (e g)) :: kont (fun _ -> x) g ind d
+    let op = Printf.sprintf "I.%s(%s)" op (e g) in
+    instr ind ~x op (fun ind -> kont (fun _ -> x) g ind d)
+  let ext e = ext_gen "ext" e
+  let observe e = ext_gen "observe" e
   let put k e p g ind d =
-    let s = ln ind (Printf.sprintf "yield I.put(%s, %s);" (json_str (Key.name k)) (e g)) in
-    s :: p g ind d
+    let op = Printf.sprintf "I.put(%s, %s)" (json_str (Key.name k)) (e g) in
+    instr ind op (fun ind -> p g ind d)
   let provide k e p g ind d =
-    let s = ln ind (Printf.sprintf "yield I.provide(%s, %s);" (json_str (Key.name k)) (e g)) in
-    s :: p g ind d
+    let op = Printf.sprintf "I.provide(%s, %s)" (json_str (Key.name k)) (e g) in
+    instr ind op (fun ind -> p g ind d)
   let spawn (c : plugin) p g ind d =
-    ln ind (Printf.sprintf "yield I.spawn(%s);" (js_ident c.name)) :: p g ind d
+    instr ind (Printf.sprintf "I.spawn(%s)" (js_ident c.name)) (fun ind -> p g ind d)
+  let mount _ _ (c : plugin) p g ind d =
+    instr ind (Printf.sprintf "I.mount(%s)" (js_ident c.name)) (fun ind -> p g ind d)
+  (* 处理器与余下程序按渲染顺序生成 (先处理器), 名字计数与生成器形式相同 *)
+  let with_handler ind head x h tail p g d = handler ind head x h tail (fun i -> p g i d)
   let on ev kont p g ind d =
     let x = fresh_var g in
-    let head = ln ind (Printf.sprintf "yield I.on(%s, function* (%s) {" (json_str ev) x) in
-    let h = kont (fun _ -> x) g (ind + 1) "return;" in
-    let tail = ln ind "});" in
-    let rest = p g ind d in
-    (head :: h) @ (tail :: rest)
+    let h i = kont (fun _ -> x) g i (done_stmt ()) in
+    with_handler ind (Printf.sprintf "I.on(%s, " (json_str ev)) x h "" p g d
   let emit ev e p g ind d =
-    let s = ln ind (Printf.sprintf "yield I.emit(%s, %s);" (json_str ev) (e g)) in
-    s :: p g ind d
+    let op = Printf.sprintf "I.emit(%s, %s)" (json_str ev) (e g) in
+    instr ind op (fun ind -> p g ind d)
   (* src: 载荷模块 payload("路径") 或原语 prim("名字") *)
   let resource_ src args kont g ind d =
     let args = String.concat ", " (List.map (fun a -> a g) args) in
     let x = fresh_var g in
-    let s = ln ind (Printf.sprintf "const %s = yield I.resource(%s, [%s]);" x src args) in
-    s :: kont (fun _ -> x) g ind d
+    instr ind ~x (Printf.sprintf "I.resource(%s, [%s])" src args) (fun ind -> kont (fun _ -> x) g ind d)
   let resource path = resource_ (Printf.sprintf "payload(%s)" (json_str path))
   let interval ms f = resource_ "prim(\"interval\")" [ ms; f ]
   let timeout ms f = resource_ "prim(\"timeout\")" [ ms; f ]
   let process ?opts cmd args = resource_ "prim(\"process\")" (cmd :: args :: Option.to_list opts)
   let calls kont = resource_ "prim(\"calls\")" [] kont
   let listen ?opts port h = resource_ "prim(\"listen\")" (port :: h :: Option.to_list opts)
+  let tcp ?opts port h = resource_ "prim(\"tcp\")" (port :: h :: Option.to_list opts)
+  let dom_node ?opts parent tag = resource_ "prim(\"dom-node\")" (parent :: tag :: Option.to_list opts)
+  let dom_listen ?opts target ev h = resource_ "prim(\"dom-listen\")" (target :: ev :: h :: Option.to_list opts)
+  let dom_watch ?opts sel h = resource_ "prim(\"dom-watch\")" (sel :: h :: Option.to_list opts)
   let connect ?opts url = resource_ "prim(\"connect\")" (url :: Option.to_list opts)
   let watch ?opts p h = resource_ "prim(\"watch\")" (p :: h :: Option.to_list opts)
   let worker ?opts p = resource_ "prim(\"worker\")" (p :: Option.to_list opts)
@@ -212,11 +263,64 @@ module Js = struct
     let a = a g (ind + 1) d in
     let b = b g (ind + 1) d in
     [ ln ind (Printf.sprintf "if (%s) {" cs) ] @ a @ [ ln ind "} else {" ] @ b @ [ ln ind "}" ]
+  (* freer 形式里 break 跨不过续延的函数边界, a 之后的 b 写成一个局部函数, a 走完调它 *)
   let seq a b g ind d =
     let l = fresh_label g in
-    let a = a g (ind + 1) (Printf.sprintf "break %s;" l) in
-    let b = b g ind d in
-    [ ln ind (l ^ ": {") ] @ a @ [ ln ind "}" ] @ b
+    if !freer then
+      let a = a g ind (Printf.sprintf "return %s();" l) in
+      let b = b g (ind + 1) d in
+      [ ln ind (Printf.sprintf "const %s = () => {" l) ] @ b @ [ ln ind "};" ] @ a
+    else
+      let a = a g (ind + 1) (Printf.sprintf "break %s;" l) in
+      let b = b g ind d in
+      [ ln ind (l ^ ": {") ] @ a @ [ ln ind "}" ] @ b
+  (* 有界循环: 先查 e 是长度至多 max 的列表 (否则程序失败). 生成器形式是 for ... of, 每一项走完 continue; freer 形式里
+     continue 跨不过续延的函数边界, 写成按下标递归的局部函数 L(i), 每一项走完调 L(i + 1), 走到末尾接 d *)
+  let loop ~max e kont g ind d =
+    if max < 1 then invalid_arg "loop: max must be positive";
+    let xs = fresh_var g in
+    let l = fresh_label g in
+    let i = fresh_var g in
+    let x = fresh_var g in
+    let es = e g in
+    let bad = json_str (Printf.sprintf "loop: not a list of at most %d" max) in
+    let check = [ ln ind (Printf.sprintf "const %s = %s;" xs es);
+                  ln ind (Printf.sprintf "if (!(Array.isArray(%s) && %s.length <= %d)) {" xs xs max) ] in
+    if !freer then
+      check
+      @ [ ln (ind + 1) (Printf.sprintf "return { op: I.fail(%s), next: null };" bad); ln ind "}";
+          ln ind (Printf.sprintf "const %s = (%s) => {" l i);
+          ln (ind + 1) (Printf.sprintf "if (%s === %s.length) {" i xs); ln (ind + 2) d; ln (ind + 1) "}";
+          ln (ind + 1) (Printf.sprintf "const %s = %s[%s];" x xs i) ]
+      @ kont (fun _ -> x) g (ind + 1) (Printf.sprintf "return %s(%s + 1);" l i)
+      @ [ ln ind "};"; ln ind (Printf.sprintf "return %s(0);" l) ]
+    else
+      check
+      @ [ ln (ind + 1) (Printf.sprintf "yield I.fail(%s);" bad); ln (ind + 1) "return;"; ln ind "}";
+          ln ind (Printf.sprintf "for (const %s of %s) {" x xs) ]
+      @ kont (fun _ -> x) g (ind + 1) "continue;"
+      @ [ ln ind "}"; ln ind d ]
+  (* 选择点 (rt.js 的 I.try、I.endTry): handler 是一个节点 (立即调用的函数交回它), 主体走完先交出 I.endTry() 再接 d.
+     handler 先生成 (输出里在前) *)
+  let try_ a b g ind d =
+    if not !freer then (saw_try := true; [])
+    else
+      let hs = b g (ind + 1) d in
+      let bs = a g (ind + 1) (Printf.sprintf "return { op: I.endTry(), next: () => { %s } };" d) in
+      (ln ind "return { op: I.try((() => {" :: hs) @ (ln ind "})()), next: () => {" :: bs) @ [ ln ind "} };" ]
+  (* 加载中途等待 (rt.js 的 I.await): 读法同 read; 生成器形式里见到它也改用 freer 形式 (就地续上要从节点重走) *)
+  let await k kont g ind d = if not !freer then (saw_try := true; []) else read_gen "await" (Key.name k) kont g ind d
+  (* 并发 (rt.js 的 I.par): 每个分支是一个节点 (立即调用的函数交回它), 走到 { done: true }; 全走完接 d *)
+  let par bs g ind d =
+    if List.length bs < 2 then invalid_arg "par: at least two branches";
+    if not !freer then (saw_try := true; [])
+    else
+      let bs = List.map (fun b -> b g (ind + 1) (done_stmt ())) bs in
+      let rec join = function
+        | [] -> []
+        | [ b ] -> b
+        | b :: rest -> b @ (ln ind "})(), (() => {" :: join rest) in
+      (ln ind "return { op: I.par([(() => {" :: join bs) @ [ ln ind "})()]), next: () => {"; ln (ind + 1) d; ln ind "} };" ]
   let str s _ = json_str s
   let int n _ = string_of_int n
   let bool b _ = if b then "true" else "false"
@@ -232,8 +336,8 @@ module Js = struct
 
   let shaped = record
   let put_port k e p g ind d =
-    let s = ln ind (Printf.sprintf "yield I.put(%s, %s);" (json_str (Port.name k)) (e g)) in
-    s :: p g ind d
+    let op = Printf.sprintf "I.put(%s, %s)" (json_str (Port.name k)) (e g) in
+    instr ind op (fun ind -> p g ind d)
   let read_port k = read_gen "read" (Port.name k)
   let read_port_opt k = read_gen "readOpt" (Port.name k)
   let put_port_opt = put_port
@@ -241,40 +345,32 @@ module Js = struct
   type 's here = unit
   let on_scoped ev sc of_ kont p g ind d =
     let x = fresh_var g in
-    let head = ln ind (Printf.sprintf "yield I.on(%s, function* (%s) {" (json_str ev) x) in
     let sco =
       Printf.sprintf "{\"name\": %s, \"of\": (%s) => %s, \"ports\": %s}" (json_str (Scope.name sc)) x
         (of_ (fun _ -> x) g) (js_array (Scope.ports sc))
     in
-    let h = kont (fun _ -> x) () g (ind + 1) "return;" in
-    let tail = ln ind (Printf.sprintf "}, %s);" sco) in
-    let rest = p g ind d in
-    (head :: h) @ (tail :: rest)
+    let h i = kont (fun _ -> x) () g i (done_stmt ()) in
+    with_handler ind (Printf.sprintf "I.on(%s, " (json_str ev)) x h (", " ^ sco) p g d
   let each_scoped sc kont p g ind d =
     let x = fresh_var g in
-    let head =
-      ln ind (Printf.sprintf "yield I.each({\"name\": %s, \"ports\": %s}, function* (%s) {" (json_str (Scope.name sc))
-                (js_array (Scope.ports sc)) x)
-    in
-    let h = kont (fun _ -> x) () g (ind + 1) "return;" in
-    let tail = ln ind "});" in
-    let rest = p g ind d in
-    (head :: h) @ (tail :: rest)
+    let head = Printf.sprintf "I.each({\"name\": %s, \"ports\": %s}, " (json_str (Scope.name sc)) (js_array (Scope.ports sc)) in
+    let h i = kont (fun _ -> x) () g i (done_stmt ()) in
+    with_handler ind head x h "" p g d
   let put_scoped () k e p g ind d =
-    let s = ln ind (Printf.sprintf "yield I.put(%s, %s);" (json_str (Scope.port_name k)) (e g)) in
-    s :: p g ind d
+    let op = Printf.sprintf "I.put(%s, %s)" (json_str (Scope.port_name k)) (e g) in
+    instr ind op (fun ind -> p g ind d)
   let entry () kont g ind d =
     let x = fresh_var g in
-    ln ind (Printf.sprintf "const %s = yield I.entry();" x) :: kont (fun _ -> x) g ind d
+    instr ind ~x "I.entry()" (fun ind -> kont (fun _ -> x) g ind d)
   let data kont g ind d =
     let x = fresh_var g in
-    ln ind (Printf.sprintf "const %s = yield I.data();" x) :: kont (fun _ -> x) g ind d
+    instr ind ~x "I.data()" (fun ind -> kont (fun _ -> x) g ind d)
   let update_data kvs p g ind d =
-    let s = ln ind (Printf.sprintf "yield I.updateData(%s);" (record kvs g)) in
-    s :: p g ind d
+    let op = Printf.sprintf "I.updateData(%s)" (record kvs g) in
+    instr ind op (fun ind -> p g ind d)
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data body =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data (); body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind (); body }
 
   let render_plugin p =
     [ Printf.sprintf "const %s = {" (js_ident p.name);
@@ -287,8 +383,17 @@ module Js = struct
       ln 1 (Printf.sprintf "exports: {%s},"
               (String.concat ", " (List.map (fun (s, n) -> Printf.sprintf "%s: %d" (json_str s) n) p.d.exports))) ]
     @ (match p.d.data with Some dd -> [ ln 1 (data_js dd) ] | None -> [])
-    @ [ ln 1 "body: function* () {" ]
-    @ p.body (new_gen ()) 2 "return;"
+    @ (* 生成器形式先试一遍: 用了 try_ 的插件 (saw_try) 也生成 freer 形式 *)
+    (saw_try := false;
+     freer := p.d.rewind;
+     let b = p.body (new_gen ()) 2 (done_stmt ()) in
+     let b = if !saw_try && not p.d.rewind then (freer := true; p.body (new_gen ()) 2 (done_stmt ())) else b in
+     let fr = !freer in
+     freer := false;
+     (if p.d.rewind then [ ln 1 "freer: true,"; ln 1 "rewind: true,"; ln 1 "body: () => {" ]
+      else if fr then [ ln 1 "freer: true,"; ln 1 "body: () => {" ]
+      else [ ln 1 "body: function* () {" ])
+     @ b)
     @ [ ln 1 "},"; "};"; "" ]
 
   let render_module ps =
@@ -314,8 +419,8 @@ type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string 
 
 type ev =
   | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
-  | Spawn of string | On of string * path list * string list | Resource of string | Entry | Emit of string
-  | Data | UpdateData of string list
+  | Spawn of string | Mount of string | On of string * path list * string list | Resource of string | Entry | Emit of string
+  | Data | UpdateData of string list | Try | Par of string list | Await of string
 and path = ev list * bool
 
 module Ana = struct
@@ -331,9 +436,12 @@ module Ana = struct
   let read_opt k kont = prefix (ReadOpt (Key.name k)) (kont (Aopt (Key.name k)))
   (* 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 *)
   let ext _ kont = prefix Ext (kont Aother) @ [ ([ Ext ], false) ]
+  let observe = ext (* 分析里与 ext 相同: 回答取符号值, 另加拒绝即失败的路径 *)
   let put k e p = prefix (Put (Key.name k, e)) p
   let provide k _ p = prefix (Provide (Key.name k)) p
   let spawn (c : plugin) p = prefix (Spawn c.name) p
+  (* mount 记作 Mount: 秩、报告行里的 spawn= 与 spawn 一样算; 链接期的 kSub 与私有依赖不经它 (同 Racket 版) *)
+  let mount _ _ (c : plugin) p = prefix (Mount c.name) p
   let on ev kont p = prefix (On (ev, kont Aother, [])) p
   let emit ev _ p = prefix (Emit ev) p
   let resource path _ kont = prefix (Resource path) (kont Aother)
@@ -342,13 +450,30 @@ module Ana = struct
   let process ?opts:_ _ _ kont = prefix (Resource "process") (kont Aother)
   let calls kont = prefix (Resource "calls") (kont Aother)
   let listen ?opts:_ _ _ kont = prefix (Resource "listen") (kont Aother)
+  let tcp ?opts:_ _ _ kont = prefix (Resource "tcp") (kont Aother)
+  let dom_node ?opts:_ _ _ kont = prefix (Resource "dom-node") (kont Aother)
+  let dom_listen ?opts:_ _ _ _ kont = prefix (Resource "dom-listen") (kont Aother)
+  let dom_watch ?opts:_ _ _ kont = prefix (Resource "dom-watch") (kont Aother)
   let connect ?opts:_ _ kont = prefix (Resource "connect") (kont Aother)
   let watch ?opts:_ _ _ kont = prefix (Resource "watch") (kont Aother)
   let worker ?opts:_ _ kont = prefix (Resource "worker") (kont Aother)
   let if_ c a b = match c with Apresent k -> prefix (Present k) a @ b | _ -> a @ b
+  (* try: 主体与 handler 的路径都列出 (主体失败的路径也查声明), 开头记一个 Try *)
+  let try_ a b = prefix Try (a @ b)
+  (* 有界循环: 值不是列表的失败路径, 零次, 每条到末尾的体路径重复 max 次 (循环里 provide 于是被"提供两次"查到),
+     体里失败的路径照原样 *)
+  let loop ~max _ kont =
+    ([], false) :: ([], true)
+    :: List.map (fun (es, d) -> if d then (List.concat (List.init max (fun _ -> es)), true) else (es, false)) (kont Aother)
   let seq a b =
     List.concat_map (fun (ea, da) -> if da then List.map (fun (eb, db) -> (ea @ eb, db)) b
                                      else [ (ea, da) ]) a
+  (* par: 各分支的路径依次接起来 (检查只看一条路径上有什么, 不看次序), 开头记一个 Par, 带上分支里写了的 try、await *)
+  let par bs =
+    let has f = List.exists (List.exists (fun (es, _) -> List.exists f es)) bs in
+    let bad = (if has (( = ) Try) then [ "try" ] else []) @ (if has (function Await _ -> true | _ -> false) then [ "await" ] else []) in
+    prefix (Par bad) (List.fold_left seq done_ bs)
+  let await k kont = prefix (Await (Key.name k)) (kont Aother)
   let str s = Alit_s s let int n = Alit_i n let bool b = Alit_b b
   let field _ _ = Aother let record kvs = Arec kvs let list es = Alist es
   let present = function Aopt k -> Apresent k | _ -> Aother
@@ -369,8 +494,8 @@ module Ana = struct
   let data kont = prefix Data (kont Aother)
   let update_data kvs p = prefix (UpdateData (List.map fst kvs)) p
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data paths =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data (); paths }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind paths =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind (); paths }
 
   let uniq_sorted l = List.sort_uniq compare l
 
@@ -393,9 +518,27 @@ module Ana = struct
         (function
           | Read k -> see "read" k; own k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
           | ReadOpt k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
+          (* 加载中途等待 (edsl/EDSL.md 26): 等的是可选键 *)
+          | Await k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
           | Present k -> present := k :: !present
-          | Put (k, _) ->
+          | Put (k, e) ->
               see "put" k; own k;
+              (* 贡献键 (edsl/EDSL.md 10.19, 同 Racket 版展开期的 contrib-check!): 对 EDSL 键 put 的 record 字面量, tag 由运行时填,
+                 不能写; name 是字符串, public 是布尔, prio 是非负整数 (写成字面量时查, 不是字面量的由运行时查). 端口与作用域
+                 端口的值由形状管, 这里不查 *)
+              (match e with
+               | Arec kvs when not (mem k (p.d.ports @ scoped)) ->
+                   List.iter
+                     (fun (f, v) ->
+                       match (f, v) with
+                       | "tag", _ -> err ("contribution to " ^ k ^ " carries tag")
+                       | "name", (Alit_i _ | Alit_b _) -> err ("contribution to " ^ k ^ ": name is not a string")
+                       | "public", (Alit_s _ | Alit_i _) -> err ("contribution to " ^ k ^ ": public is not a boolean")
+                       | "prio", (Alit_s _ | Alit_b _) -> err ("contribution to " ^ k ^ ": prio is not a non-negative integer")
+                       | "prio", Alit_i n when n < 0 -> err ("contribution to " ^ k ^ ": prio is not a non-negative integer")
+                       | _ -> ())
+                     kvs
+               | _ -> ());
               if mem k (p.d.inject @ p.d.local @ p.d.provide @ scoped) then ()
               else if mem k p.d.optional then (if not (mem k !present) then err ("put to optional key " ^ k ^ " outside a presence test"))
               else err ("undeclared key " ^ k)
@@ -404,7 +547,16 @@ module Ana = struct
               provided := k :: !provided;
               if reacting then err ("provide in reaction " ^ k);
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
-          | Spawn n -> see "spawn" n
+          | Spawn n | Mount n -> see "spawn" n
+          (* 局部 catch (edsl/EDSL.md 22): rt.js 只在不提供的根 fiber 上接住失败 *)
+          | Try ->
+              if reacting then err "try in reaction";
+              if p.d.provide <> [] then err "try in a plugin that provides"
+          (* 并发 (edsl/EDSL.md 25): rt.js 只在不提供的根 fiber 上交错 *)
+          | Par bad ->
+              List.iter (fun f -> err (f ^ " inside a par branch")) bad;
+              if reacting then err "par in reaction";
+              if p.d.provide <> [] then err "par in a plugin that provides"
           | Ext -> ()
           | Resource _ | Entry | Emit _ -> ()
           (* 持久数据 (edsl/PERSIST.md, 同 Racket 版) *)
@@ -622,6 +774,16 @@ module Ana = struct
         @ spawns p)
     in
     let parents q = uniq_sorted (List.filter_map (fun p -> if List.mem q.name (spawns p) then Some p.name else None) ps) in
+    (* 挂进作用域实例上下文的边与普通 spawn 的边分开 (同 Racket 版的 link-check) *)
+    let edges p =
+      let sp = ref [] and mt = ref [] in
+      let rec walk (es, _) =
+        List.iter (function Spawn n -> sp := n :: !sp | Mount n -> mt := n :: !mt | On (_, hs, _) -> List.iter walk hs | _ -> ()) es
+      in
+      List.iter walk p.paths;
+      (uniq_sorted !sp, uniq_sorted !mt)
+    in
+    let plain p = fst (edges p) and mounts p = snd (edges p) in
     let rec local_ok q x seen =
       let ps' = parents q in
       ps' <> []
@@ -629,7 +791,9 @@ module Ana = struct
            (fun pn ->
              match by_name pn with
              | None -> false
-             | Some p -> List.mem x (private_ p) || ((not (List.mem pn seen)) && local_ok p x (pn :: seen)))
+             | Some p ->
+                 (not (List.mem q.name (mounts p)))
+                 && (List.mem x (private_ p) || ((not (List.mem pn seen)) && local_ok p x (pn :: seen))))
            ps'
     in
     let sorted = List.sort (fun a b -> compare a.name b.name) ps in
@@ -667,7 +831,7 @@ module Ana = struct
                       if List.mem x (p.d.inject @ p.d.optional) then None
                       else Some (Printf.sprintf "ksub %s: parent %s does not declare exported %s" cn p.name x))
                     (globals c))
-            (spawns p))
+            (plain p))
         sorted
     in
     let rank = Hashtbl.create 8 and cycle = ref None in

@@ -1,6 +1,6 @@
 // 教程 (../TUTORIAL.md) 第 8 节: 同样的插件经适配层 runtime/cordis.js 放到真实的 Cordis 上.
 // 用法 (WSL, 仓库根目录下, 先跑过 checker/setup.sh):
-//   node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
+//   node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
 
 import { createRequire } from 'node:module'
 import assert from 'node:assert'

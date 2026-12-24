@@ -125,7 +125,7 @@ function useGate(opts = {}) {
 // worker 原语开线程时的选项:闸门开着就让线程预加载 gate-worker.js。execArgv 写出来就替换掉继承的,所以带上
 // 本进程的,但去掉 --import/--loader 一类 ESM 预加载:Node 22 上线程里既有 module.register 的异步钩子、又有
 // registerHooks 的同步钩子时,之后的每个 import 都抛 ERR_METHOD_NOT_IMPLEMENTED(resolveSync,实测 22.22.1;
-// 主线程没有这个问题)。所以闸门开着时,线程不继承这类预加载(checker/register.mjs 就是一个)。
+// 主线程没有这个问题)。所以闸门开着时,线程不继承这类预加载(edsl/register.mjs 就是一个)。
 const ESM_PRELOADS = new Set(["--import", "--loader", "--experimental-loader"]);
 function workerOptions() {
   if (hooks === null) return {};

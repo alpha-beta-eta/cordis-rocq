@@ -2,7 +2,7 @@
 
 在真实的 Cordis 上运行由同一份规格生成的插件，记下每个生命周期事件，再把事件序列在
 `theories/Calculus.v` 的 `step` 上重放：每个事件都必须是演算允许的一步，走完之后演算的状态必须与
-Cordis 的快照一致。这是 [DESIGN.md](../docs/DESIGN.md) D6"精化"的第一步：在证明精化之前，先用测试找出
+Cordis 的快照一致。这是 [DESIGN.md](../docs/calculus/DESIGN.md) D6"精化"的第一步：在证明精化之前，先用测试找出
 模型与实现对不上的地方，每一处都给出能重放的最短见证。
 
 它检查的方向是**实现 ⊆ 演算**：观察到的每个 Cordis 执行，都应当是演算的某个执行。反方向（演算能走的
@@ -12,18 +12,22 @@ Cordis 都能走）不检查；只在 Cordis 落定时要求演算也走不动�
 ## 运行
 
 在 WSL 中运行，需要 node 22 和 OCaml（opam 的 `ocamlopt`）。Cordis 源码与 TS 转译沿用
-[checker/](../checker/) 的加载钩子（首次运行时 `checker/setup.sh` 会准备好）。
+[checker/](../checker/) 的加载钩子（首次运行时 `checker/setup.sh` 会准备好）。默认测 dsh 的 Cordis：`checker/setup.sh`
+把 dsh 源码里 vendored 的那份复制到 `checker/.vendor/`，来源提交记在 `checker/.vendor/SOURCE`（现在是 dsh `9e7a095`）；
+`run.sh` 只在 `.vendor/` 不存在时才调用它，dsh 更新后要手动重跑 `sh checker/setup.sh`。`CORDIS_ENTRY` 换成别的 Cordis 源码。
 
 ```sh
 sh run.sh 4                       # 长度不超过 4 的编排脚本, 约 27 万个用例, 半分钟
 DIFFTEST_STYLE=gen NAME=dsh-gen sh run.sh 4          # 插件写成 async 生成器
 DIFFTEST_STYLE=edsl NAME=edsl sh run.sh 4            # 插件写成 EDSL 程序, 经 edsl/runtime/cordis.js 运行
 DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect NAME=edsl-intersect sh run.sh 4   # 带载荷的反应, 见"EDSL 写法"末尾
-CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis
+CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis (D:\cordis 停在 1d10b98; 8dece7f 要先改适配层, 见下文)
 DIFFTEST_MUTANT=fifo NAME=mutant-fifo sh run.sh 3     # 种一个已知错误, 检查测试本身
 DIFFTEST_SCHED=ctl NAME=t2 sh run.sh 3                # 服务操作的完成时机由测试控制 (T2), 见下文
 DIFFTEST_PERMUTE=1 DIFFTEST_SCHED=ctl NAME=t2p sh run.sh 3   # 再让模型一侧对可交换的逆换序 (T2 的后半)
 ```
+
+（2026-12-24）EDSL 写法经 `edsl/runtime/cordis.js`，它现在先认 Cordis 的版本与代际，只支持 dsh 带的 `@deepseek-ai/cordis@4.2.1`（edsl/EDSL.md 第 28 节）。所以 `DIFFTEST_STYLE=edsl` 配上 `CORDIS_ENTRY` 指向上游时，用例在 `toCordis` 处就被拒。核心组件库的写法不经适配层，不受影响。
 
 汇总写到 `.out/summary-<NAME>.md`：按分歧归组，每组给出最短见证和到分歧为止的事件。
 `calc/calculus.ml` 是抽取出来的代码，已提交；改了演算之后在仓库根目录重新抽取：
@@ -49,6 +53,8 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `ExtractKeysExt.v`、`keysext/` | rt.js 的键卫生与可选依赖、交集生命期的组合，对 `keys/theories/KeysOptional.v` 的 `kostep` 与 `KeysIntersect.v` 的 `kistep`，见下文"键卫生组合的对拍" |
 | `ExtractCompose.v`、`compose/` | 不经 rt.js：每种小语言（核心、键、可选依赖、交集生命期）的程序与它所在的组合（`kstep`、`kostep`、`kistep`）锁步走遍有界的全部交错，见下文"小语言在组合里" |
 | `ExtractLayer.v`、`layers/` | rt.js 的分层所有者 (`edsl/runtime/layers.js`) 在随机调度下的每一步，对 `Layer.v` 的 `eff_val`、`lparties`、`eff_wrap`，见下文"分层的对拍" |
+| `ExtractRewind.v`、`rewind/` | rt.js 的局部回卷（freer 形式的程序）对 `Ext/Rewind.v` 的 `EStep`，见下文"局部回卷的对拍" |
+| `ExtractCatch.v`、`catch/` | rt.js 的局部 catch（freer 程序的选择点）对 `Ext/Catch.v` 的 `CStep`，见下文"局部 catch 的对拍" |
 
 ## 怎样对应
 
@@ -172,12 +178,19 @@ DESIGN 第 2 节 e 条与 2.1 节记的正是这一点，上游的约定是"互�
 `_failure`，#398 加了 UPDATING 状态，`cordis/run.mjs` 与 `calc/replay.ml` 已兼容两边：UPDATING 算 Active，
 UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
 
+（2026-12-22 注：本地 `D:\cordis` 仍停在 `1d10b98`，上面"运行"一节的 `CORDIS_ENTRY=/mnt/d/cordis/...` 跑的就是它；上游已到
+`8dece7f`（2026-12-21），没有重跑。`8dece7f` 新增了 VALIDATING 状态（#474/#479，只在配置校验异步时出现）、去掉了
+`fiber.uid`（#470），并弃用了 `Context` 上的事件方法（#478，`root.emit` 仍能用），`cordis/run.mjs` 要先跟上这些再重跑。
+差异 e 的根源在 `8dece7f` 未变：卸载时仍按逆序启动全部 disposer、`Promise.all` 并发执行（`fiber.ts:786-802`）。）
+
 同一目录下另有两个单独的见证脚本，用同样的加载钩子运行：`cordis/teardown-order.mjs`（差异 e：子 fiber 的
 异步清理读不到父 fiber 提供的服务）与 `cordis/effect-inflight.mjs`（cordis#305）。结果见 DESIGN.md 2.1 节。
+`cordis/parent-child.mjs`（2026-12-22）：差异 j、k，父 fiber 卸载完成前等子 fiber、`ctx.effect` 可单独撤销，上游 `8dece7f` 与 dsh `9e7a095` 相同，见 DESIGN.md 2.1 节。
+`cordis/load-fail-stale.mjs`（2026-12-22）：依赖换掉以后作废的加载出错，上游从 #467 起记成失败、依赖回来也不再加载（dsh `9e7a095` 照旧重新加载），见 SUGGESTIONS.md 2.4 节。
 
 ## 受控的完成时机（T2，2026-12-08）
 
-[research/verification.md](../research/verification.md) 的 T2：服务操作何时完成由测试决定，而不是一律同步完成。
+[docs/research/verification.md](../docs/research/verification.md) 的 T2：服务操作何时完成由测试决定，而不是一律同步完成。
 `DIFFTEST_SCHED=ctl sh run.sh 3`（fn 与 gen 写法；edsl 写法的适配层有自己串行的撤销栈，不在此列）。
 
 - **服务。** 登记表的 `register` 返回 promise，登记（以及名字已占用时的拒绝）在放行时才生效；返回的 disposer 也返回
@@ -189,7 +202,7 @@ UPDATING 到 UNLOADING 按 ACTIVE 到 UNLOADING 处理。
   撤销完成的次序。
 - **replay 不变。** 它照旧要求撤销按 LIFO 落在累加器的头上；T2 量的正是不按 LIFO 完成的有多少、是什么样子。
 
-结果（dsh vendored 的 Cordis，每个脚本 8 种放行次序；长度 4 用 8 个分片约 6 分钟）：
+结果（dsh vendored 的 Cordis，即当时 `checker/.vendor/` 里的那份；每个脚本 8 种放行次序；长度 4 用 8 个分片约 6 分钟）：
 
 | 长度 | 写法 | 用例 | 一致 | 差异 c | 子 fiber 早退 | 撤回先于撤销 | 同一 fiber 的撤销乱序 |
 |---|---|---|---|---|---|---|---|
@@ -522,7 +535,7 @@ unstratified；不带守卫的原对拍照旧全部一致。变异检查：秩�
 sh layers/run.sh 20000 1      # 随机运行次数, 种子
 ```
 
-分层的所有者（docs/LAYERS.md 第 3 节，stage L3）不在演算里，它的正确性是一个不变式：没有漂移时，任何时刻真实对象等于存活层的
+分层的所有者（docs/extensions/LAYERS.md 第 3 节，stage L3）不在演算里，它的正确性是一个不变式：没有漂移时，任何时刻真实对象等于存活层的
 `eff`。这里在随机调度下逐步检查它。`ExtractLayer.v` 的实例：标记、目标是自然数（knob 是 0，greet 是 1），层的值是
 `(prio, seq, v)`，`v` 是值层设的值或包装层的标签；全序是 `prio_le` 加（标记、seq、目标、v）决胜，即 layers.js 在一个目标上的
 次序；包装层的效应是把标签压进列表，所以以 `[]` 为 base 的 `eff_wrap` 是从外到内的标签。抽取到 `layers/layercalc.ml`
@@ -634,6 +647,121 @@ COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试
 
 变异检查（预算 3）：组合按相反的在场与否选程序体（swap）4 469 次无法解释的分歧，都在可选依赖一组；反应在另一个载荷处实例化
 （react）64 次，在两组带处理器的对拍里；组合丢掉程序体末尾的那个操作（undo）17 262 次，在所有用到组合的对拍里。
+
+## 局部回卷的对拍（2026-12-23）
+
+rt.js 的局部回卷（[EDSL.md](../edsl/EDSL.md) 第 21 节）对 `theories/Ext/Rewind.v` 的扩展步 `EStep`。
+
+```sh
+sh rewind/run.sh 3              # 长度不超过 3 的脚本, 4 个调度 (顺序与种子 1-3)
+sh rewind/run.sh 4              # 长度 4, 约 50 万次运行
+RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
+```
+
+改了演算之后在仓库根目录重新抽取：`coqc -Q theories Cordis difftest/ExtractRewind.v`。
+
+**服务。**（2026-12-24 起）在 `Services/Listeners.v` 的贡献之外，多一个读 `RRead`：状态不变，逆是恒等，输出 `tt`。读和别的操作一样入撤销栈（`UOp`），`Kept` 也算它，所以在换掉的键上读过之后做的 put，要撤到读之前。rt.js 的 freer 插件的读入栈，就是为了这一点（EDSL.md 21.4）。rt.js 把读到的值交给程序，演算不建模这个值，测试程序也不用它。
+
+**可执行的 `EStep`。** `EStep` 是关系，有两处要变成函数。
+- 组件表 `drop` 由前提 `Hdeps`、`Hprovs`、`Hbody` 刻画。`ExtractRewind.v` 把组件取成"基本组件的编号与去掉的键"这一对 `(i, ks)`，`drop (i, ks) ks' = (i, ks ++ ks')`，三条前提按定义成立。
+- `es_done`、`es_deeper` 的恢复点 P 由前提 `∃ evs, Tr … ∧ Corr …` 给出。`rwalk` 沿留下的项（从旧到新）走去掉键之后的程序体，逐项检查 `Tr` 与 `Corr` 对它的要求：下一条指令是这个键上的操作，键在依赖里，在视图里解析到这一项的 pid，鬼日志里有这个操作，提供有初值。服务的输出是 `tt`，续延就调 `κ tt`。
+
+`restep` 按 fiber 所处的阶段分派核心标签：`PRun` 走 `es_run`，`PRew`、`PGive` 只有 `LUndo` 与 `LUnloaded`，编排标签按 `orch_ok`。其余规则各有一个标签。演算是确定的，选择都在标签里（ks、ks'、放弃时用 `ORestart` 还是 `LDivert`），由 rt.js 的事件给出。
+
+**对应。** rt.js 多了五种事件：`rewind`、`done`、`resume`、`give`、`deeper`，映射见 `rewind/replay.ml` 的文件头。等着的 fiber 被 `restart` 时映射为 `es_give`。
+
+**比较的内容。**
+- 每一步之后比较的内容与 rt.js 对拍相同，fiber 的状态多三种：`REWINDING`、`WAITING`、`GIVING`，分别对应 `PRew`、`PWait`、`PGive`。
+- 每个 put 与读都要是演算程序的下一条指令。所以 `done`、`resume`、`deeper` 之后，rt.js 从撤销栈里记下的节点续上的指令，要与 `rwalk` 读出的程序逐条相同。
+- rt.js 落定时，演算里不能有：正常的 fiber 还能走的生命周期标签、回卷中或放弃中的 fiber、能续上的等待，以及留下的键已经变了的等待。
+
+**用例。** 组件库在 `rewind/run.mjs`：
+- 两个提供者 c0、c1；
+- 依赖两个键、按不同次序 put 的回卷组件 c2、c3、c8；
+- 依赖链上的 c4（提供 2，依赖 0）与 c5（依赖 2、1）；
+- 标了 rewind 但 spawn 的 c6，它不能回卷；
+- 普通的 c7；
+- 带读的回卷组件 c9、c10。c9 读 0 之后在 1 上 put，0 换了就要撤空，从头读起；c10 在 0 上 put、读 1、再在 0 上 put，1 换了就撤到第一个 put，从读 1 处续上。
+
+动作是 insert、dispose、restart，每个之后 settle。回卷至少要装好两个提供者、一个回卷组件，再改一个提供者，共四步，等待中再被改动要五步以上。所以除了长度不超过 n 的全部脚本，还枚举"先装 c0、c1，再走至多 n 步"的脚本。
+
+**结果。** 全部一致：
+- 长度 3、4 个调度，17 980 次运行；
+- 长度 4、4 个调度，287 492 次运行。其中 rewind 与 done 各 56 568 次，resume 29 556 次，give 3 664 次，deeper 2 416 次。
+
+（2026-12-24）加上读之后，仍然全部一致：
+- 长度 3、4 个调度，27 708 次运行；
+- 长度 4、4 个调度，502 084 次运行。其中 rewind 与 done 各 121 624 次，resume 63 236 次，give 7 008 次，deeper 4 624 次。
+
+在长度 4、顺序调度下，从读处续上的有 1 250 次（c10 的读 1），撤空后从头读起的有 3 512 次（c9）。
+
+等着的 fiber 被 restart、被 dispose，两种情形都出现了（长度 3、两个调度时各 12 次）。直接用 rt.js 自己的 `settle` 的测试在 `edsl/test/rewind.js`。
+
+**自检。** 长度 3、两个调度，三个故意改坏的版本都被查出：
+- `restart-body`：回卷后从头重跑，而不是从记下的节点续上，这正是生成器能做到的。232 次分歧，都是 `instr`：rt.js 在 k0 上 put，演算的下一条是 k1 上的。
+- `no-kept`：不等撤到只剩留下的键就 done。840 次，`es_done` 不可用。
+- `resume-early`：等着时不看去掉的键回没回来就续上。840 次，`es_resume` 不可用。
+
+加上读之后又加了一个，长度 3、两个调度时四个都被查出（restart-body 432 次，no-kept 与 resume-early 各 1 544 次）：
+- `no-read-stack`：读不入栈，生成器插件就是这样。共 828 次分歧：502 次 `es_done` 不可用，因为演算的栈顶还有读；326 次贡献不符，rt.js 留下了按换掉的键读过之后做的 put。
+
+**局限。**
+- 操作只有 put 与读，输出都是 `tt`。读到的值演算不建模，续上时 rt.js 交回记下的值，这一点不在对拍之内。
+- 不含失败（核心规则，不是 `ViewFail`）。
+- `rwalk` 满足 `Tr`/`Corr` 没有证明。所以对拍查的是"rt.js 续上的程序就是沿留下的项读出的那个"，不是"它满足 `es_done` 的前提"。
+
+## 局部 catch 的对拍（2026-12-24）
+
+rt.js 的局部 catch（[EDSL.md](../edsl/EDSL.md) 第 22 节）对 `theories/Ext/Catch.v` 的扩展步 `CStep`。
+
+```sh
+sh catch/run.sh 3              # 长度不超过 3 的脚本, 4 个调度
+sh catch/run.sh 4              # 长度 4, 约 38 万次运行
+RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
+```
+
+改了演算之后在仓库根目录重新抽取：`coqc -Q theories Cordis difftest/ExtractCatch.v`。
+
+**服务。** 与局部回卷的对拍相同：`Services/Listeners.v` 的贡献，加上逆为恒等的读。
+
+**可执行的 `CStep`。**
+- **程序。** 测试程序写成 `TProg`：核心的指令，加上选择点 `TTry j 主体 handler 余下`。组件取成 `(i, sw)`，即基本组件 i，选择点集合 sw 里的都换成 handler。它的程序体由 `tres` 把每个选择点解成主体或 handler，再接上余下。`alt (i, sw) j = (i, j :: sw)`，`home (i, sw) = (i, [])`，`Hdeps`、`Hprovs`、`Hhprovs` 按定义成立。
+- **恢复点。** `cs_catch` 的程序 P 由前提 `∃ evs, Tr … ∧ Corr …` 给出。`cwalk` 沿留下的项（从旧到新）走 `alt c j` 的程序体，逐项检查前提的要求，与 `ExtractRewind.v` 的 `rwalk` 相同。
+- **标签。** 核心标签、`CCatch n j`、`CHome n`。
+
+**对应。** rt.js 多一种事件 `catch i j`，j 是 handler 节点上记的选择点编号（测试程序自己记的，rt.js 不知道它）。rt.js 的 `begin` 之前，fiber 的组件若有换过的选择点，先走 `CHome`。rt.js 的 `clear`（失败的 fiber 视图变了，清掉错误）对应 `OReset`。
+
+**比较的内容。**
+- 每一步之后比较 fiber 的状态与绑定，同 rt.js 对拍。
+- put、读、provide、`fail`、加载完都要是演算程序的下一条指令。所以 catch 之后，rt.js 走 handler 的指令要与 `cwalk` 读出的程序逐条相同。
+- rt.js 落定时，演算里不能还有生命周期标签能走。
+
+**用例。** 组件库在 `catch/run.mjs`：
+- 两个提供者 c0、c1；
+- c2：put、选择点（主体 put 后失败，handler put）、put；
+- c3：嵌套，内层 handler 也失败，由外层接住；
+- c4：失败在选择点关掉之后，整个卸载；
+- c5：主体与 handler 里都有读；
+- c6：没有依赖，在栈深 0 处接住，handler 是空的；
+- c7：两个先后的选择点；
+- c8：提供键 2 又写了选择点，失败时不接；
+- c9：依赖 c8 的键 2。
+
+动作与脚本的枚举同局部回卷的对拍。
+
+**结果。** 全部一致：
+- 长度 3、4 个调度，22 500 次运行，其中 catch 25 648 次，失败 32 180 次；
+- 长度 4、4 个调度，383 844 次运行，其中 catch 615 336 次，失败 770 004 次。
+
+**自检。** 长度 3、两个调度（11 250 次运行），三个故意改坏的版本都被查出：
+- `no-undo`：一失败就转去 handler，不撤主体做过的项。4 596 次分歧，都是 `cs_catch` 不可用：留下的项里有主体的 put，`cwalk` 在 handler 那一路上走不过去。
+- `wrong-depth`：记的栈深多一项，主体的第一项留下了。4 596 次，同上。
+- `catch-provider`：提供者也接。1 490 次，`cs_catch` 不可用（前提要求不提供）。
+
+**局限。**
+- 失败只有程序失败（`fail`）。演算的操作服务不会拒绝，外部失败不在 `Catch.v` 之内。
+- 演算允许的接法比 rt.js 多（22.2）。比如 `endTry` 不弹帧，在演算里也是允许的 catch，所以对拍查不出这类改动：它查的是 rt.js 的每次 catch 都安全，不查 rt.js 接在了约定的地方。后者由 `edsl/test/catch.js` 看结局。
+- `cwalk` 满足 `Tr`/`Corr` 没有证明。
 
 ## 下一步
 

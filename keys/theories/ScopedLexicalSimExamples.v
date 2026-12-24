@@ -85,9 +85,6 @@ Module TwoBranches.
     forall y, In y (globals Σ source_table c') -> In y (globals Σ source_table c).
   Proof. intros _ y H; destruct (no_globals c' y H). Qed.
 
-  Lemma bounded_bodies c : Termination.Bounded Σ 2 (xbody Σ (source_table c)).
-  Proof. destruct c as [|[|[|[|c]]]]; cbn; repeat constructor. Qed.
-
   Lemma total c y : In y (xprovs Σ source_table c) -> AllDoneProv Σ y (xbody Σ (source_table c)).
   Proof. destruct c as [|[|[|[|c]]]]; cbn; intros H; intuition (subst; constructor). Qed.
 
@@ -132,16 +129,16 @@ Module TwoBranches.
   Proof.
     exact (lexical_quiet_settled Nat.eq_dec Nat.eq_dec Σ source_table source clone_ancestry child slot Root
              child_source child_ancestry (fun _ => eq_refl) (fun _ => eq_refl) root_slot
-             clone_eq_dec branch_rank 1 every rank_increases rank_bounded contexts sub γ).
+             clone_eq_dec branch_rank every rank_increases contexts sub γ).
   Qed.
 
   (** Termination of lifecycle steps for the two branches. *)
   Theorem two_branch_termination γ :
-    KReachable Nat.eq_dec Σ source_table γ -> Acc (KLStepRel Nat.eq_dec Σ source_table 2) γ.
+    KReachable Nat.eq_dec Σ source_table γ -> Acc (KLStepRel Nat.eq_dec Σ source_table) γ.
   Proof.
     exact (lexical_termination Nat.eq_dec Nat.eq_dec Σ source_table source clone_ancestry child slot Root
              child_source child_ancestry (fun _ => eq_refl) (fun _ => eq_refl) root_slot
-             clone_eq_dec branch_rank 1 every rank_increases rank_bounded contexts 2 bounded_bodies γ).
+             clone_eq_dec branch_rank 1 every rank_increases rank_bounded contexts γ).
   Qed.
 
   (** Keys confluence under interleaved orchestration for the two branches. *)
@@ -158,7 +155,7 @@ Module TwoBranches.
     exact (lexical_dynamic_agree Nat.eq_dec Nat.eq_dec Σ source_table source clone_ancestry child slot Root
              child_source child_ancestry (fun _ => eq_refl) (fun _ => eq_refl) root_slot
              branch_rank 1 every rank_increases rank_bounded contexts sub
-             2 bounded_bodies total well_behaved undo_independent token_independent
+             well_behaved undo_independent token_independent
              (fun k a b _ _ _ C => match no_copair k a b C with end)
              (fun k a b _ _ C => match no_copair k a b C with end)
              ins1 ins2 γ1 γ2 rs1 rs2).
@@ -214,7 +211,7 @@ Module TwoBranchPaths.
     ksettled Nat.eq_dec Σ source_table γ.
   Proof.
     exact (path_quiet_settled Nat.eq_dec Nat.eq_dec Σ source_table children children_spec
-             branch_rank 1 rank_ok rank_bounded sub γ).
+             branch_rank rank_ok sub γ).
   Qed.
 
   Theorem paths_no_infinite_run γ :
@@ -224,7 +221,7 @@ Module TwoBranchPaths.
           kstep Nat.eq_dec Σ source_table (g i) ℓ = Some (g (S i)).
   Proof.
     exact (path_no_infinite_run Nat.eq_dec Nat.eq_dec Σ source_table children children_spec
-             branch_rank 1 rank_ok rank_bounded 2 bounded_bodies γ).
+             branch_rank 1 rank_ok rank_bounded γ).
   Qed.
 
   Theorem paths_confluence ins1 ins2 γ1 γ2 rs1 rs2 :
@@ -239,7 +236,7 @@ Module TwoBranchPaths.
   Proof.
     exact (path_dynamic_agree Nat.eq_dec Nat.eq_dec Σ source_table children children_spec
              branch_rank 1 rank_ok rank_bounded sub
-             2 bounded_bodies total well_behaved undo_independent token_independent
+             well_behaved undo_independent token_independent
              (fun k a b _ _ _ C => match no_copair k a b C with end)
              (fun k a b _ _ C => match no_copair k a b C with end)
              ins1 ins2 γ1 γ2 rs1 rs2).
@@ -257,7 +254,7 @@ Module TwoBranchPaths.
   Proof.
     exact (path_spawn_confluence Nat.eq_dec Nat.eq_dec Σ source_table children children_spec
              branch_rank 1 rank_ok rank_bounded sub
-             2 bounded_bodies total well_behaved undo_independent token_independent
+             well_behaved undo_independent token_independent
              (fun k a b _ _ _ C => match no_copair k a b C with end)
              (fun k a b _ _ C => match no_copair k a b C with end)
              ins rs γ0 γ1 γ2).
@@ -312,15 +309,9 @@ Module TwoRoots.
     destruct a as [|[|a]]; inversion Export.
   Qed.
 
-  Lemma rank_bounded (c : nat) : (fun _ : nat => 0) c <= 0.
-  Proof. reflexivity. Qed.
-
   Lemma sub c c' : KSpawns Σ table c c' ->
     forall y, In y (globals Σ table c') -> In y (globals Σ table c).
   Proof. intros H; destruct (no_creates _ _ H). Qed.
-
-  Lemma bounded_bodies c : Termination.Bounded Σ 2 (xbody Σ (table c)).
-  Proof. destruct c as [|[|c]]; cbn; repeat constructor. Qed.
 
   Lemma total c y : In y (xprovs Σ table c) -> AllDoneProv Σ y (xbody Σ (table c)).
   Proof. destruct c as [|[|c]]; cbn; intros H; intuition (subst; constructor). Qed.
@@ -341,8 +332,8 @@ Module TwoRoots.
     (forall y, candidates Nat.eq_dec Σ table γ1 y = candidates Nat.eq_dec Σ table γ2 y).
   Proof.
     exact (path_control_confluence Nat.eq_dec Nat.eq_dec Σ table children children_spec
-             (fun _ => 0) 0 (path_rank Nat.eq_dec Σ table (fun _ => 0) disjoint global_increases)
-             rank_bounded sub 2 bounded_bodies total no_spawn ins rs γ0 γ1 γ2).
+             (fun _ => 0) (path_rank Nat.eq_dec Σ table (fun _ => 0) disjoint global_increases)
+             sub total no_spawn ins rs γ0 γ1 γ2).
   Qed.
 End TwoRoots.
 

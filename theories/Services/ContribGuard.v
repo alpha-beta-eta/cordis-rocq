@@ -1,4 +1,4 @@
-(** * Guarded contributions (docs/CONTRIB.md, on top of stages E6a-E6c)
+(** * Guarded contributions (docs/extensions/CONTRIB.md, on top of stages E6a-E6c)
 
     A contribution may carry a predicate: "this route exists only if some
     tool is contributed", "this middleware runs unless an override is
@@ -41,11 +41,15 @@
       reads of the nodes on it [GUnstrat] until one side goes away.
     - At the service level ([GContrib]) only [Read] changes, and the
       hypotheses of [ContribConf.v] carry over with the permutation lemma
-      ([gcontrib_well_behaved], [gcontrib_hyps]). *)
+      ([gcontrib_well_behaved], [gcontrib_hyps]). Recovery holds under
+      [contrib_meet] itself, through [RecoveryAfter] ([rsvc_recovery],
+      [gcontrib_recovery]): two fibers may contribute the same entry. The
+      wider [ContribConf.vmeet] does not carry over: a guard, or a general
+      [rd], may look at entries the read does not see. *)
 
 From Stdlib Require Import RelationClasses List PeanoNat Bool Permutation Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Recovery Compose
-  Confluence SpawnConf Dynamic Summary Listeners Contrib ContribConf ContribOrder.
+  Confluence SpawnConf Dynamic Summary RecoveryAfter Listeners Contrib ContribConf ContribOrder.
 Import ListNotations.
 
 Inductive Guard (Name : Type) : Type :=
@@ -248,7 +252,8 @@ Section ReadSvc.
            | exact rsvc_revert_after | exact rsvc_com].
   Qed.
 
-  (** Revertible tier, with distinct entries as in [ContribConf.v]. *)
+  (** Revertible tier, with distinct entries as in [ContribConf.v] (not
+      needed by [rsvc_recovery]). *)
   Definition rrev (a b : Op RSvc) : Prop :=
     match a, b with
     | Contribute e, Contribute e' => e <> e'
@@ -278,14 +283,6 @@ Section ReadSvc.
   Section Cover.
     Context {K : Type} {C : Type} (prog : C -> @Component K RSvc C).
 
-    Lemma rsvc_covers_no_read :
-      (forall c k q x, ~ OpAt RSvc k (Read q x) (body RSvc (prog c))) ->
-      Covers RSvc prog rmeet.
-    Proof.
-      intros NR k a b (c & c' & Ha & Hb & _).
-      destruct a as [e|q x]; [|exfalso; exact (NR c k q x Ha)].
-      destruct b as [e'|q x]; [exact I | exfalso; exact (NR c' k q x Hb)].
-    Qed.
   End Cover.
 
   (** Through the summary theorem, as [contrib_confluence]. *)
@@ -293,23 +290,25 @@ Section ReadSvc.
     Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
     Context {C : Type} (prog : C -> @Component K RSvc C).
 
-    Theorem rsvc_confluence Kb rank Rb ins (γ1 γ2 : @State K RSvc C) rs1 rs2 :
-      Covers RSvc prog rmeet -> Obligations RSvc prog Kb rank Rb -> TotalProv RSvc prog ->
+    Theorem rsvc_confluence rank ins (γ1 γ2 : @State K RSvc C) rs1 rs2 :
+      Covers RSvc prog rmeet -> RankInc RSvc prog rank ->
       DRun K_eq_dec RSvc prog (@init K RSvc C) [] ins γ1 rs1 ->
       DRun K_eq_dec RSvc prog (@init K RSvc C) [] ins γ2 rs2 ->
       quiet K_eq_dec RSvc prog γ1 -> quiet K_eq_dec RSvc prog γ2 -> NoFailed RSvc γ1 -> NoFailed RSvc γ2 ->
       forall k b1 b2, binds RSvc γ1 k = Some b1 -> binds RSvc γ2 k = Some b2 ->
         forall q x, rd (bst RSvc b1) q x = rd (bst RSvc b2) q x.
     Proof.
-      intros HG HO HT R1 R2 Q1 Q2 N1 N2 k b1 b2 H1 H2 q x.
-      pose proof (summary_confluence K_eq_dec RSvc prog rmeet Kb rank Rb ins γ1 γ2 rs1 rs2
-                    rsvc_hyps HG HO HT R1 R2 Q1 Q2 N1 N2) as A.
+      intros HG HO R1 R2 Q1 Q2 N1 N2 k b1 b2 H1 H2 q x.
+      pose proof (summary_confluence K_eq_dec RSvc prog rmeet rank ins γ1 γ2 rs1 rs2
+                    (confhyps_u RSvc prog _ rsvc_hyps) HG HO R1 R2 Q1 Q2 N1 N2) as A.
       apply rd_perm.
       destruct A as (_ & _ & _ & _ & _ & _ & _ & _ & St); exact (St k b1 b2 H1 H2).
     Qed.
 
+    (** Recovery under [rmeet], through [RecoveryAfter]: contributions
+        never fail, so [RevAfter] is enough. *)
     Theorem rsvc_recovery n ls (γ : @State K RSvc C) σ :
-      Covers RSvc prog rrev ->
+      Covers RSvc prog rmeet ->
       shadow_run K_eq_dec RSvc prog n (@init K RSvc C) ls (fun _ => None) = Some (γ, σ) ->
       match fibers RSvc γ n with Some f => is_installed RSvc (life RSvc f) = false | None => True end ->
       forall k, match binds RSvc γ k, σ k with
@@ -319,7 +318,12 @@ Section ReadSvc.
                 end.
     Proof.
       intros HG HS Hn k.
-      pose proof (summary_recovery K_eq_dec RSvc prog rrev n ls γ σ rsvc_revertible HG HS Hn k) as H.
+      pose proof (summary_recovery_after K_eq_dec RSvc prog rmeet n ls γ σ
+                    (fun a t _ => rsvc_well_behaved a t)
+                    (fun a t s1 s2 s1' s2' g1 g2 o1 o2 _ => rsvc_inverse_uniform a t s1 s2 s1' s2' g1 g2 o1 o2)
+                    (revafter_full_total _ _ rsvc_revert_after
+                       (fun a t s => match a with Contribute e => ltac:(discriminate) | Read q x => ltac:(discriminate) end))
+                    HG HS Hn k) as H.
       destruct (binds RSvc γ k), (σ k); try exact H.
       intros q x; apply rd_perm; exact H.
     Qed.
@@ -1496,19 +1500,19 @@ Section Guarded.
     Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
     Context {C : Type} (prog : C -> @Component K GContrib C).
 
-    Theorem gcontrib_confluence Kb rank Rb ins (γ1 γ2 : @State K GContrib C) rs1 rs2 :
+    Theorem gcontrib_confluence rank ins (γ1 γ2 : @State K GContrib C) rs1 rs2 :
       Covers GContrib prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
-      Obligations GContrib prog Kb rank Rb -> TotalProv GContrib prog ->
+      RankInc GContrib prog rank ->
       DRun K_eq_dec GContrib prog (@init K GContrib C) [] ins γ1 rs1 ->
       DRun K_eq_dec GContrib prog (@init K GContrib C) [] ins γ2 rs2 ->
       quiet K_eq_dec GContrib prog γ1 -> quiet K_eq_dec GContrib prog γ2 ->
       NoFailed GContrib γ1 -> NoFailed GContrib γ2 ->
       forall k b1 b2, binds GContrib γ1 k = Some b1 -> binds GContrib γ2 k = Some b2 ->
         forall q x, gresolve (bst GContrib b1) q x = gresolve (bst GContrib b2) q x.
-    Proof. exact (rsvc_confluence _ _ _ _ _ _ _ gresolve gresolve_perm K_eq_dec prog Kb rank Rb ins γ1 γ2 rs1 rs2). Qed.
+    Proof. exact (rsvc_confluence _ _ _ _ _ _ _ gresolve gresolve_perm K_eq_dec prog rank ins γ1 γ2 rs1 rs2). Qed.
 
     Theorem gcontrib_recovery n ls (γ : @State K GContrib C) σ :
-      Covers GContrib prog (contrib_rev Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+      Covers GContrib prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
       shadow_run K_eq_dec GContrib prog n (@init K GContrib C) ls (fun _ => None) = Some (γ, σ) ->
       match fibers GContrib γ n with Some f => is_installed GContrib (life GContrib f) = false | None => True end ->
       forall k, match binds GContrib γ k, σ k with

@@ -1,4 +1,4 @@
-(** * Substitutability on the listener service (docs/PROPERTIES.md, P1)
+(** * Substitutability on the listener service (docs/properties/PROPERTIES.md, P1)
 
     Listener lists are compared up to permutation ([Listeners]): the startup
     model leaves dispatch out, so the order of registrations is not
@@ -65,7 +65,7 @@ Section SubstOn.
                  (run_labels K_eq_dec L prog' (@init K L C) ls).
   Proof.
     intros c' prog'.
-    apply (subst_one_wb K_eq_dec L C_eq_dec (listeners_well_behaved Cb cb_eq_dec) prog c0 c').
+    apply (subst_one_wb K_eq_dec L C_eq_dec prog c0 c' (fun _ _ a _ t => listeners_well_behaved Cb cb_eq_dec a t)).
     repeat split; cbn; [reflexivity..|]; apply prepend_all_rel.
   Qed.
 End SubstOn.

@@ -1,4 +1,4 @@
-(* 分层 (docs/LAYERS.md) 的示例插件, 与 ../racket/layers.rkt 是同一组, 两边生成的 AST 与 JS 应逐字相同. *)
+(* 分层 (docs/extensions/LAYERS.md) 的示例插件, 与 ../racket/layers.rkt 是同一组, 两边生成的 AST 与 JS 应逐字相同. *)
 open Sym
 open Lab
 
@@ -34,7 +34,7 @@ module Make (S : Sym.S) = struct
     plugin ~name:"layer-c" ~inject:[] ~ports:[ Port.decl knob ] ~optional:[] ~provide:[]
       (put_port knob (L.set `C) done_ : ([ `Knob ], _, _) prog)
 
-  (* 组合层 (docs/LAYERS.md 2.3) *)
+  (* 组合层 (docs/extensions/LAYERS.md 2.3) *)
   let m role label = js "payload/mix.js" [ str role; str label ]
 
   let mix_a =

@@ -8,6 +8,8 @@
 - edsl-dsh-gate: 波及 1 个组件, 每个至多一次; 步数界 约 10^22 (按秩 1, Kb 1, A 2, Rb 3)
 - edsl-dsh-each: 波及 1 个组件, 每个至多一次; 步数界 约 10^22 (按秩 1, Kb 1, A 2, Rb 3)
 - edsl-dsh-each-preset: 波及 1 个组件, 每个至多一次; 步数界 约 10^22 (按秩 1, Kb 1, A 2, Rb 3)
+- edsl-dsh-agent-tool: 波及 1 个组件, 每个至多一次; 步数界 34426912800 (按秩 0/1, Kb 1, A 1, Rb 3)
+- edsl-dsh-mount: 波及 1 个组件, 每个至多一次; 步数界 约 10^22 (按秩 1, Kb 1, A 2, Rb 3)
 - edsl-whale-core (子组件): 波及 1 个组件, 每个至多一次; 步数界 约 10^17 (按秩 0/1, Kb 36, A 36, Rb 3)
 - edsl-whale: 波及 2 个组件, 每个至多一次 (edsl-whale-core); 步数界 约 10^37 (按秩 1/1, Kb 36, A 36, Rb 3)
 - edsl-wmcp-tools (子组件): 波及 1 个组件, 每个至多一次; 步数界 约 10^13 (按秩 0/1, Kb 6, A 6, Rb 3)

@@ -12,7 +12,8 @@
     Loading, before anyone resolves it ([LoadFree]); it undoes only once
     nobody resolves it (the guard [held]). So [CoPairD], [CoPair] without
     those pairs, is enough ([recovery_from_init_dep],
-    [summary_recovery_dep]).
+    [summary_recovery_dep]; from any start where [n] holds nothing
+    pending, key by key, [recovery_key_dep] and [recovery_exact_dep]).
 
     In service terms: a dependent's operations on a provider's provision
     need not be revert-independent of the provider's own operations on it.
@@ -20,10 +21,14 @@
     registers at startup. The other direction (the provider's pending
     inverse past a dependent's operation) is still asked: the shadow store
     keeps the dependent's operations while it skips the provider's, so the
-    provider's inverse must slide past them (research/reversibility.md
+    provider's inverse must slide past them (docs/research/reversibility.md
     topic 2 expected both; only this one falls to nesting). Reactions
     (children of [n] spawned by [O-React]) are covered by the same
-    argument, since they are fibers like any other. *)
+    argument, since they are fibers like any other.
+
+    [RecoveryAfterLoc.recovery_dep_after] is the counterpart from the
+    confluence tier: no commutation of inverses, the shift asked at
+    [After] states, all of it only of [CoPairD] pairs. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
@@ -227,7 +232,9 @@ Section RecoveryDep.
   Qed.
 
   (** ** Recovery under [CoPairD] *)
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** Well behaved, asked only of operations some component body may
+      perform (as in [Recovery.v]). *)
+  Hypothesis Hwb : forall a t, OpUsed Σ prog a -> WellBehaved (Σ := Σ) a t.
 
   Theorem recovery_dep (γ : State) ls σ γ' σ' :
     WF γ -> Prov Σ prog γ -> LoadFree γ -> R K_eq_dec Σ n γ σ ->
@@ -241,6 +248,42 @@ Section RecoveryDep.
                 (prov_step K_eq_dec Σ prog γ γ1 ℓ W PV Hs) (loadfree_step γ γ1 ℓ W LF Hs)
                 (R_step_ok K_eq_dec Σ prog Hwb n γ γ1 ℓ σ W PV
                    (shift_ok_dep γ W PV LF) (comm_ok_dep γ W) HR Hs) H).
+  Qed.
+
+  (** From any state where [n] holds nothing pending and no provision is
+      resolved while its provider is Loading ([LoadFree]; every reachable
+      state, [loadfree_init], [loadfree_step]), key by key: the two stores
+      bind the same keys, and they agree up to ≃ wherever [n] holds nothing
+      pending ([recovery_key_dep]); everywhere once [n] holds nothing
+      pending at all ([recovery_exact_dep], the counterpart of
+      [Recovery.recovery_exact]). *)
+  Theorem recovery_key_dep (γ0 : State) ls γ σ :
+    WF γ0 -> Prov Σ prog γ0 -> LoadFree γ0 -> no_pending K_eq_dec Σ n γ0 ->
+    shadow_run K_eq_dec Σ prog n γ0 ls (store Σ γ0) = Some (γ, σ) ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => pend_list K_eq_dec Σ k (pid b) (pacc Σ γ n) = [] -> bst Σ b ≃ s
+              | None, None => True
+              | _, _ => False
+              end.
+  Proof.
+    intros W PV LF H0 Hrun.
+    destruct (recovery_dep γ0 ls _ γ σ W PV LF (R_store K_eq_dec Σ n γ0 H0) Hrun) as (_ & _ & _ & HR).
+    exact (R_key K_eq_dec Σ n γ σ HR).
+  Qed.
+
+  Theorem recovery_exact_dep (γ0 : State) ls γ σ :
+    WF γ0 -> Prov Σ prog γ0 -> LoadFree γ0 -> no_pending K_eq_dec Σ n γ0 ->
+    shadow_run K_eq_dec Σ prog n γ0 ls (store Σ γ0) = Some (γ, σ) -> no_pending K_eq_dec Σ n γ ->
+    forall k, match binds γ k, σ k with
+              | Some b, Some s => bst Σ b ≃ s
+              | None, None => True
+              | _, _ => False
+              end.
+  Proof.
+    intros W PV LF H0 Hrun H1 k.
+    pose proof (recovery_key_dep γ0 ls γ σ W PV LF H0 Hrun k) as Hk.
+    destruct (binds γ k) as [b|], (σ k); try exact Hk.
+    exact (Hk (H1 k (pid b))).
   Qed.
 
   Corollary recovery_from_init_dep ls (γ : State) σ :
@@ -272,7 +315,7 @@ Section SummaryDep.
     forall k a b, CoPairD Σ prog k a b -> G a b.
 
   Theorem summary_recovery_dep G n ls (γ : @State K Σ C) σ :
-    Revertible Σ G -> CoversD G ->
+    RevertibleU Σ prog G -> CoversD G ->
     shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
     match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     forall k, match binds Σ γ k, σ k with

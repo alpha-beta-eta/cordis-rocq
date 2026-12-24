@@ -1,4 +1,4 @@
-(** * Substitutability with skipped private steps (docs/PROPERTIES.md, P1, S1)
+(** * Substitutability with skipped private steps (docs/properties/PROPERTIES.md, P1, S1)
 
     A toy service of counters: [Incr] adds one and returns nothing (its
     output is 0), [Peek] reads the value; neither fails, and neither reads
@@ -155,10 +155,9 @@ Section Counter.
                          forall k, In k (deps Counters (prog c)) -> k = true.
 
   Lemma others_ok prog c0 : Others prog c0 -> forall c, c <> c0 ->
-    Subst.OnKeys Counters (Shared Counters RC OC GC) (body Counters (prog c)) /\
-    forall k, In k (deps Counters (prog c)) -> GC k = false.
+    CompS Counters RC OC GC (prog c) (prog c).
   Proof.
-    intros Ho c Hc; destruct (Ho c Hc) as [Hb Hd]; split.
+    intros Ho c Hc; destruct (Ho c Hc) as [Hb Hd]; apply comps_self.
     - apply (Subst.onkeys_mono Counters (fun k => k = true)); [|exact Hb].
       intros k ->; exact shared_true.
     - intros k Hk; rewrite (Hd k Hk); reflexivity.
@@ -253,14 +252,9 @@ Section Counter.
   Proof. intros k o2; exists o2; destruct k; cbn; auto. Qed.
 
   Lemma plain_checks work :
-    Termination.Bounded Counters 2 (body Counters (comp_of (plain work))) /\
     (forall k, In k (provs Counters (comp_of (plain work))) -> GC k = true ->
        Confluence.AllDoneProv Counters k (body Counters (comp_of (plain work)))).
-  Proof.
-    split.
-    - cbn; apply Termination.bd_prov, Termination.bd_op; intros _; apply Termination.bd_done.
-    - intros k [<-|[]] _; cbn; apply Confluence.adp_here.
-  Qed.
+  Proof. intros k [<-|[]] _; cbn; apply Confluence.adp_here. Qed.
 
   Lemma bare_not_total work : ~ Confluence.AllDoneProv Counters false (body Counters (comp_of (bare work))).
   Proof.
@@ -270,14 +264,14 @@ Section Counter.
 
   (** ** The conclusions carried back ([SubstConclude.v])
 
-      The bare row fails [TotalProv], so the hypotheses do not carry to its
-      catalog. The conclusions do: when the old catalog meets the summary
+      The bare row fails [TotalProv] (which confluence no longer asks); the
+      conclusions carry to its catalog: when the old catalog meets the summary
       theorem's hypotheses, a quiet state of the new one is settled, and
       two quiet executions from the same inputs agree on the shared key. *)
-  Corollary bare_conclusions (prog : C -> Component) c0 work Gs Kb rank Rb :
+  Corollary bare_conclusions (prog : C -> Component) c0 work Gs rank Rb :
     prog c0 = comp_of (traced work) -> Others prog c0 ->
     Compose.ConfHyps Counters Gs -> Summary.Covers Counters prog Gs ->
-    Summary.Obligations Counters prog Kb rank Rb -> Summary.TotalProv Counters prog ->
+    Summary.Obligations Counters prog rank Rb ->
     let prog' := fun c => if C_eq_dec c c0 then comp_of (bare work) else prog c in
     (forall γ, Summary.Reachable Bool.bool_dec Counters prog' γ -> quiet Bool.bool_dec Counters prog' γ ->
        Progress.settled Counters prog' γ) /\
@@ -289,14 +283,14 @@ Section Counter.
        SubstConclude.AgreeOn Counters (Shared Counters RC OC GC)
          (Dynamic.slab rs1 ins) (Dynamic.slab rs2 ins) γ1 γ2).
   Proof.
-    intros E Ho Hch HG Hob T prog'.
+    intros E Ho Hch HG Hob prog'.
     assert (Hcat : forall c, CompS Counters RC OC GC (prog c) (prog' c)).
     { apply SubstConclude.one_row; [apply others_ok, Ho | rewrite E; apply traced_bare]. }
     split.
-    - intros γ; exact (SubstConclude.settled_back Bool.bool_dec Counters RC OC GC prog prog' Hcat Kb rank Rb γ Hob).
+    - intros γ; exact (SubstConclude.settled_back Bool.bool_dec Counters RC OC GC prog prog' Hcat rank Rb γ Hob).
     - intros ins γ1 γ2 rs1 rs2;
-        exact (SubstConclude.confluence_back Bool.bool_dec Counters RC OC GC prog prog' Hcat Gs Kb rank Rb
-                 ins γ1 γ2 rs1 rs2 Hch HG Hob T).
+        exact (SubstConclude.confluence_back Bool.bool_dec Counters RC OC GC prog prog' Hcat Gs rank
+                 ins γ1 γ2 rs1 rs2 Hch HG (Summary.obligations_rank _ _ _ _ Hob)).
   Qed.
 End Counter.
 
@@ -329,7 +323,7 @@ Qed.
 
 Lemma progI_hyps :
   Others progI CT /\ Compose.ConfHyps Counters GI /\ Summary.Covers Counters progI GI /\
-  Summary.Obligations Counters progI 4 rankI 1 /\ Summary.TotalProv Counters progI.
+  Summary.Obligations Counters progI rankI 1 /\ Summary.TotalProv Counters progI.
 Proof.
   split; [|split; [exact counters_confhyps|split; [|split]]].
   - intros [] Hc; [| contradiction Hc; reflexivity |]; cbn; split.
@@ -338,12 +332,7 @@ Proof.
     + apply Subst.OK_Op; [reflexivity | intros _; apply Subst.OK_Done].
     + intros k [<-|[]]; reflexivity.
   - intros k a b (c & c' & Ha & Hb & _); left; split; eapply progI_incr; eassumption.
-  - split; [|split].
-    + intros []; cbn.
-      * apply Termination.bd_prov, Termination.bd_done.
-      * apply Termination.bd_prov, Termination.bd_op; intros _; apply Termination.bd_op; intros _;
-          apply Termination.bd_op; intros _; apply Termination.bd_done.
-      * apply Termination.bd_op; intros _; apply Termination.bd_done.
+  - split.
     + intros c c' [(k & Hp & Hd) | [Hs | Hs]].
       * destruct c, c'; cbn in Hp, Hd; cbn;
           repeat match goal with H : _ \/ _ |- _ => destruct H as [?|H] | H : False |- _ => destruct H end;
@@ -361,8 +350,8 @@ Qed.
     is settled, and quiet unfailed executions from the same inputs agree
     on the public key. *)
 Definition bare_instance :=
-  let '(conj Ho (conj Hch (conj HG (conj Hob T)))) := progI_hyps in
-  bare_conclusions CI_eq_dec progI CT Incr GI 4 rankI 1 eq_refl Ho Hch HG Hob T.
+  let '(conj Ho (conj Hch (conj HG (conj Hob _)))) := progI_hyps in
+  bare_conclusions CI_eq_dec progI CT Incr GI rankI 1 eq_refl Ho Hch HG Hob.
 
 (** And the bare catalog does run: both writers increment the public key. *)
 Example bare_runs :

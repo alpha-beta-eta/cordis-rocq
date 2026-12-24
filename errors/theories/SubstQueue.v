@@ -1,4 +1,4 @@
-(** * Substitutability under the admission queue (docs/PROPERTIES.md, P1)
+(** * Substitutability under the admission queue (docs/properties/PROPERTIES.md, P1)
 
     [SubstSkip.v] relates the executions of two catalogs whose bodies may
     take skipped private steps. Here the same holds for the calculus of

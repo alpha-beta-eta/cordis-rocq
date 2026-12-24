@@ -758,9 +758,7 @@ Section LexicalRank.
       Context (C_eq_dec : forall a b : C, {a = b} + {a <> b}).
       Context (clone_eq_dec : forall a b : Clone, {a = b} + {a <> b}).
       Local Notation name_eq := (lexical_name_eq_dec N_eq_dec C_eq_dec).
-      Context (body_bound rank_bound : nat).
-      Hypothesis bounded_bodies :
-        forall c, Termination.Bounded Σ body_bound (Scoped.xbody Σ (source_table c)).
+      Context (rank_bound : nat).
       Hypothesis bounded_ranks : forall c, rank c <= rank_bound.
 
       (** Existing termination can be instantiated on the constructed
@@ -768,15 +766,11 @@ Section LexicalRank.
       Corollary contextual_clones_terminate (state : @State (Scoped.Key (N := Name)) Σ
                                                         (@Scoped.XC Name Clone)) :
         Scoped.KReachable name_eq Σ rekey_table state ->
-        Acc (ScopedTerm.KLStepRel name_eq Σ rekey_table body_bound) state.
+        Acc (ScopedTerm.KLStepRel name_eq Σ rekey_table) state.
       Proof.
         intro Reachable.
-        assert (Bound : forall clone, Termination.Bounded Σ body_bound
-                           (Scoped.xbody Σ (rekey_table clone))).
-        { intro clone. cbn [rekey_table Scoped.xbody].
-          now apply rekey_program_keeps_bound. }
         exact (ScopedTerm.ktermination_reachable name_eq Σ clone_eq_dec rekey_table
-                 body_bound Bound (fun a => rank (source a)) rank_bound
+                 (fun a => rank (source a)) rank_bound
                  contextual_rank_recovers_kabove (fun a => bounded_ranks (source a)) state Reachable).
       Qed.
     End Termination.

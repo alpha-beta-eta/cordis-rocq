@@ -1,4 +1,4 @@
-// E6f (docs/CONTRIB.md): 造一份实现了贡献键 H1、H2 的真实 dsh 宿主, 不碰基线.
+// E6f (docs/extensions/CONTRIB.md): 造一份实现了贡献键 H1、H2 的真实 dsh 宿主, 不碰基线.
 //
 //   node contrib-host.mjs <TOOLS 目录>
 //

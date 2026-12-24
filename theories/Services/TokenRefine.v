@@ -1,4 +1,4 @@
-(** * Recovery for by-value contributions, through tokens (research/recheck.md 3)
+(** * Recovery for by-value contributions, through tokens (docs/research/recheck.md 3)
 
     [Contrib] withdraws a contribution by value: undoing [Contribute e]
     removes one copy of [e]. Two equal contributions from two fibers are
@@ -15,13 +15,22 @@
     run of the calculus over [Contrib], and the same labels over
     [TokenContrib], stay related at every step, the shadow execution that
     skips a fiber included ([sim_step]). The by-value recovery theorem
-    follows from the token one ([contrib_meet_recovery]): [Contrib] gets
-    recovery under [contrib_meet], equal contributions allowed.
+    follows from the token one ([contrib_meet_recovery_tok]): [Contrib]
+    gets recovery under [contrib_meet], equal contributions allowed.
 
     Programs are translated by keeping every operation and turning each
-    provision's initial bag into an empty token list, so the theorem asks
+    provision's initial bag into an empty token list, so that route asks
     that provisions start empty ([EmptyP]): an initial entry would need a
-    token that no later operation draws. *)
+    token that no later operation draws.
+
+    Recovery itself no longer needs the simulation.
+    [RecoveryAfter.summary_recovery_after] asks revert-independence only
+    after the operation ran, which [Contrib] has under the wider
+    [ContribConf.vmeet] ([ContribConf.contrib_recovery_perm]).
+    [contrib_meet_recovery] and [contrib_noread_recovery] are its special
+    cases, for any program, without [EmptyP]. What the simulation still
+    shows is that withdrawal by token refines withdrawal by value along
+    whole runs. *)
 
 From Stdlib Require Import RelationClasses List PeanoNat Bool Permutation Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Compose Summary
@@ -290,9 +299,6 @@ Section TokenRefine.
     intros Hne I; unfold withdraw_token, EventBus.remove_tok; apply filter_In; split; [exact I|].
     cbn; destruct (Nat.eqb_spec t t'); [contradiction | reflexivity].
   Qed.
-
-  Lemma erase_cons t e s : erase ((t, e) :: s) = e :: erase s.
-  Proof. reflexivity. Qed.
 
   (** ** Updating the fibers *)
   Lemma fibopt_upd ol (Fa : nat -> option (@Fiber K CS C)) (Fc : nat -> option (@Fiber K TS C)) m oa oc :
@@ -1181,8 +1187,9 @@ Section TokenRefine.
       ([token_contrib_recovery]); erasing the tokens gives the by-value
       states back up to permutation. The price is [Hempty]: provisions
       start empty, since the token build's states are not the by-value
-      ones. *)
-  Theorem contrib_meet_recovery ls (γ : SA) σ :
+      ones. [contrib_meet_recovery] below states the same without
+      [Hempty], from [ContribConf.contrib_recovery_perm]. *)
+  Theorem contrib_meet_recovery_tok ls (γ : SA) σ :
     Covers CS proga (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
     shadow_run K_eq_dec CS proga n (@init K CS C) ls (fun _ => None) = Some (γ, σ) ->
     match fibers CS γ n with Some f => is_installed CS (life CS f) = false | None => True end ->
@@ -1210,8 +1217,40 @@ Section TokenRefine.
     transitivity (erase sc); [apply erase_owned_perm, R | exact St].
   Qed.
 
+End TokenRefine.
+
+(** ** Recovery by value under [contrib_meet], for any program
+
+    The by-value statements without [Hempty]: special cases of
+    [ContribConf.contrib_recovery_perm], which goes through
+    [RecoveryAfter] and not through tokens. *)
+Section ByValue.
+  Context (Tag Name V : Type).
+  Context (tag_eq_dec : forall x y : Tag, {x = y} + {x <> y}).
+  Context (name_eq_dec : forall x y : Name, {x = y} + {x <> y}).
+  Context (v_eq_dec : forall x y : V, {x = y} + {x <> y}).
+  Context (public : Name -> bool) (prio : V -> nat).
+  Context {K C : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Local Notation CS := (Contrib Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio).
+  Context (proga : C -> @Component K CS C).
+  Variable n : nat.
+
+  Theorem contrib_meet_recovery ls (γ : @State K CS C) σ :
+    Covers CS proga (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+    shadow_run K_eq_dec CS proga n (@init K CS C) ls (fun _ => None) = Some (γ, σ) ->
+    match fibers CS γ n with Some f => is_installed CS (life CS f) = false | None => True end ->
+    forall k, match binds CS γ k, σ k with
+              | Some b, Some s => Permutation (bst CS b) s
+              | None, None => True
+              | _, _ => False
+              end.
+  Proof.
+    intros HG; apply (contrib_recovery_perm Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio K_eq_dec proga).
+    exact (covers_meet_vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio proga HG).
+  Qed.
+
   (** Startup programs that never read meet under [contrib_meet]. *)
-  Corollary contrib_noread_recovery ls (γ : SA) σ :
+  Corollary contrib_noread_recovery ls (γ : @State K CS C) σ :
     (forall c k q x, ~ OpAt CS k (Read q x) (body CS (proga c))) ->
     shadow_run K_eq_dec CS proga n (@init K CS C) ls (fun _ => None) = Some (γ, σ) ->
     match fibers CS γ n with Some f => is_installed CS (life CS f) = false | None => True end ->
@@ -1221,5 +1260,4 @@ Section TokenRefine.
               | _, _ => False
               end.
   Proof. intros NR; apply contrib_meet_recovery, covers_no_read, NR. Qed.
-
-End TokenRefine.
+End ByValue.

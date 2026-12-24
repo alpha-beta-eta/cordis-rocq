@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/wmcp.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/wmcp.mjs
 // dsh-windows-mcp 的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/wmcp 装) 在真实的 Cordis 上, 宿主服务是桩:
 // tools (登记, 守卫, 工具表), webServer (重名抛错, 裸 disposer), agent (一个 fiber, 它的 ctx 上的 tools 能 restrict).
 // 原插件从 $PLUGINS_ROOT/dsh-windows-mcp/0.2.11/package 读 (或 $WMCP_ORIG).
@@ -139,6 +139,28 @@ await check('webServer 重启: 路由撤销后重新登记; 门不受影响, a1 
   await h.settle()
   assert.deepStrictEqual(h.routes(), ROUTES)
   assert.deepStrictEqual(h.denied('a1'), ['windows_desktop'])
+})
+
+await check('deny 集合变了 (桥接工具登记, tools/change): 原插件在替身上重算, 程序经 observe 读到新集合, 换成一份新的限制 (edsl/EDSL.md 10.61)', async () => {
+  const mine = () => h.restrictions.filter((r) => r.agent === 'a1')
+  assert.strictEqual(mine().length, 1)
+  const before = mine()[0]
+  const off = h.tools.register({ name: 'mcp__windows__Screenshot' })
+  h.root.emit('tools/change')
+  await h.settle()
+  assert.deepStrictEqual(h.denied('a1'), ['mcp__windows__Screenshot', 'windows_desktop'])
+  assert.strictEqual(mine().length, 1, 'the old restriction was not withdrawn')
+  assert.notStrictEqual(mine()[0], before)
+  // 同一个集合再通知一次: 回答没变, 不重载, 限制还是那一份
+  const same = mine()[0]
+  h.root.emit('tools/change')
+  await h.settle()
+  assert.strictEqual(mine()[0], same)
+  off()
+  h.root.emit('tools/change')
+  await h.settle()
+  assert.deepStrictEqual(h.denied('a1'), ['windows_desktop'])
+  assert.strictEqual(mine().length, 1)
 })
 
 await check('a1 结束: 它的限制撤销', async () => {

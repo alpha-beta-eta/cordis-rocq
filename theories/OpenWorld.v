@@ -20,8 +20,10 @@
       neither depends on a key one of them provides nor is created by
       one), and the pairs of operations one component of [S] and one of
       [P] may perform at one key are covered. The per-component parts
-      ([ProvOK], [Bounded]) need nothing; the rank of [S ++ P] is [S]'s
-      rank, with [P]'s new components placed above it.
+      ([ProvOK]) need nothing; the rank of [S ++ P] is [S]'s rank, with
+      [P]'s new components placed above it (this is what the bound [ck_rb]
+      is for). Bounded bodies are not part of the check: confluence does
+      not need them.
 
     Cardelli's lemma also asks the exports to be disjoint. Here that is
     not part of the check: a root insertion that conflicts is refused by
@@ -52,10 +54,9 @@ Section OpenWorld.
   Definition Disj (c c' : C) : Prop := forall k', In k' (cprovs c) -> ~ In k' (cprovs c').
 
   (** ** The obligations of a list of components *)
-  Record CheckedIn (L : list C) (Kb : nat) (rank : C -> nat) (Rb : nat)
+  Record CheckedIn (L : list C) (rank : C -> nat) (Rb : nat)
       (G : Op Σ -> Op Σ -> Prop) : Prop := {
     ck_prov : forall c, In c L -> ProvOK Σ (cdeps c) (cprovs c) [] (cbody c);
-    ck_bnd : forall c, In c L -> Bounded Σ Kb (cbody c);
     ck_rank : forall c c', In c L -> In c' L -> Above Σ prog c c' -> rank c < rank c';
     ck_rb : forall c, In c L -> rank c <= Rb;
     ck_cov : forall k a b c c', In c L -> In c' L ->
@@ -75,32 +76,31 @@ Section OpenWorld.
   Definition link_rank (S : list C) (rS : C -> nat) (RS : nat) (rP : C -> nat) (c : C) : nat :=
     if in_dec C_eq_dec c S then rS c else RS + 1 + rP c.
 
-  Theorem link_checked S P Kb rS RS rP RP G :
-    CheckedIn S Kb rS RS G -> CheckedIn P Kb rP RP G -> Compat S P G ->
-    CheckedIn (S ++ P) Kb (link_rank S rS RS rP) (RS + 1 + RP) G.
+  Theorem link_checked S P rS RS rP RP G :
+    CheckedIn S rS RS G -> CheckedIn P rP RP G -> Compat S P G ->
+    CheckedIn (S ++ P) (link_rank S rS RS rP) (RS + 1 + RP) G.
   Proof.
     intros HS HP HC; split.
-    - intros c Hc; apply in_app_or in Hc as [Hc|Hc]; [exact (ck_prov _ _ _ _ _ HS c Hc) | exact (ck_prov _ _ _ _ _ HP c Hc)].
-    - intros c Hc; apply in_app_or in Hc as [Hc|Hc]; [exact (ck_bnd _ _ _ _ _ HS c Hc) | exact (ck_bnd _ _ _ _ _ HP c Hc)].
+    - intros c Hc; apply in_app_or in Hc as [Hc|Hc]; [exact (ck_prov _ _ _ _ HS c Hc) | exact (ck_prov _ _ _ _ HP c Hc)].
     - intros c c' Hc Hc' HA; unfold link_rank.
       destruct (in_dec C_eq_dec c S) as [Hs|Hs], (in_dec C_eq_dec c' S) as [Hs'|Hs'].
-      + exact (ck_rank _ _ _ _ _ HS c c' Hs Hs' HA).
-      + pose proof (ck_rb _ _ _ _ _ HS c Hs); lia.
+      + exact (ck_rank _ _ _ _ HS c c' Hs Hs' HA).
+      + pose proof (ck_rb _ _ _ _ HS c Hs); lia.
       + apply in_app_or in Hc as [Hc|Hc]; [contradiction|].
         exfalso; exact (cp_below _ _ _ HC c c' Hc Hs Hs' HA).
       + apply in_app_or in Hc as [Hc|Hc]; [contradiction|].
         apply in_app_or in Hc' as [Hc'|Hc']; [contradiction|].
-        pose proof (ck_rank _ _ _ _ _ HP c c' Hc Hc' HA); lia.
+        pose proof (ck_rank _ _ _ _ HP c c' Hc Hc' HA); lia.
     - intros c Hc; unfold link_rank.
-      destruct (in_dec C_eq_dec c S) as [Hs|Hs]; [pose proof (ck_rb _ _ _ _ _ HS c Hs); lia|].
+      destruct (in_dec C_eq_dec c S) as [Hs|Hs]; [pose proof (ck_rb _ _ _ _ HS c Hs); lia|].
       apply in_app_or in Hc as [Hc|Hc]; [contradiction|].
-      pose proof (ck_rb _ _ _ _ _ HP c Hc); lia.
+      pose proof (ck_rb _ _ _ _ HP c Hc); lia.
     - intros k a b c c' Hc Hc' Ha Hb D.
       apply in_app_or in Hc as [Hc|Hc], Hc' as [Hc'|Hc'].
-      + exact (ck_cov _ _ _ _ _ HS k a b c c' Hc Hc' Ha Hb D).
+      + exact (ck_cov _ _ _ _ HS k a b c c' Hc Hc' Ha Hb D).
       + exact (cp_cov _ _ _ HC k a b c c' (or_introl (conj Hc Hc')) Ha Hb D).
       + exact (cp_cov _ _ _ HC k a b c c' (or_intror (conj Hc Hc')) Ha Hb D).
-      + exact (ck_cov _ _ _ _ _ HP k a b c c' Hc Hc' Ha Hb D).
+      + exact (ck_cov _ _ _ _ HP k a b c c' Hc Hc' Ha Hb D).
   Qed.
 
   Lemma link_closed S P : SpawnClosed S -> SpawnClosed P -> SpawnClosed (S ++ P).
@@ -121,16 +121,13 @@ Section OpenWorld.
   Lemma progL_out L c : ~ In c L -> progL L c = empty.
   Proof. intros H; unfold progL; destruct (in_dec C_eq_dec c L); [contradiction | reflexivity]. Qed.
 
-  Lemma no_spawn_done c : ~ SpawnIn Σ c (@PDone K Σ C).
-  Proof. intros H; inversion H. Qed.
-
   Lemma no_op_done k a : ~ OpAt Σ k a (body Σ empty).
   Proof. intros H; inversion H. Qed.
 
   Section Cut.
     Variable L : list C.
-    Variables (Kb : nat) (rank : C -> nat) (Rb : nat) (G : Op Σ -> Op Σ -> Prop).
-    Hypothesis HL : CheckedIn L Kb rank Rb G.
+    Variables (rank : C -> nat) (Rb : nat) (G : Op Σ -> Op Σ -> Prop).
+    Hypothesis HL : CheckedIn L rank Rb G.
     Hypothesis Hcl : SpawnClosed L.
 
     Local Notation pL := (progL L).
@@ -159,25 +156,13 @@ Section OpenWorld.
         right; exact Hs'.
     Qed.
 
-    Lemma obligations_L : Obligations Σ pL Kb rankL Rb.
+    (** Confluence needs only the rank: no bound on bodies or on ranks. *)
+    Lemma rank_L : RankInc Σ pL rankL.
     Proof.
-      split; [|split].
-      - intros c; destruct (in_dec C_eq_dec c L) as [Hc|Hc].
-        + rewrite (progL_in L c Hc); exact (ck_bnd _ _ _ _ _ HL c Hc).
-        + rewrite (progL_out L c Hc); apply bd_done.
-      - intros c c' HA; destruct (above_L c c' HA) as (Hc & Hc' & HA').
-        unfold rankL; destruct (in_dec C_eq_dec c L); [|contradiction].
-        destruct (in_dec C_eq_dec c' L); [|contradiction].
-        exact (ck_rank _ _ _ _ _ HL c c' Hc Hc' HA').
-      - intros c; unfold rankL; destruct (in_dec C_eq_dec c L) as [Hc|Hc]; [exact (ck_rb _ _ _ _ _ HL c Hc)|lia].
-    Qed.
-
-    Lemma total_L : TotalProv Σ pL.
-    Proof.
-      intros c k Hk; destruct (in_dec C_eq_dec c L) as [Hc|Hc].
-      - rewrite (progL_in L c Hc) in Hk |- *.
-        exact (provok_adp K_eq_dec Σ _ _ _ _ (ck_prov _ _ _ _ _ HL c Hc) k Hk (fun E => E)).
-      - rewrite (progL_out L c Hc) in Hk; destruct Hk.
+      intros c c' HA; destruct (above_L c c' HA) as (Hc & Hc' & HA').
+      unfold rankL; destruct (in_dec C_eq_dec c L); [|contradiction].
+      destruct (in_dec C_eq_dec c' L); [|contradiction].
+      exact (ck_rank _ _ _ _ HL c c' Hc Hc' HA').
     Qed.
 
     Lemma covers_L : Covers Σ pL G.
@@ -188,7 +173,7 @@ Section OpenWorld.
       destruct (in_dec C_eq_dec c' L) as [Hc'|Hc'].
       2: { rewrite (progL_out L c' Hc') in Hb; exfalso; exact (no_op_done k b Hb). }
       rewrite (progL_in L c Hc) in Ha, D; rewrite (progL_in L c' Hc') in Hb, D.
-      exact (ck_cov _ _ _ _ _ HL k a b c c' Hc Hc' Ha Hb D).
+      exact (ck_cov _ _ _ _ HL k a b c c' Hc Hc' Ha Hb D).
     Qed.
 
     (** The same executions under both tables. *)
@@ -251,8 +236,8 @@ Section OpenWorld.
       intros H Hi D1 D2 Q1 Q2 N1 N2.
       destruct (drun_L _ _ _ _ _ D1 (catalog_state_init Σ old) Hi) as [D1' C1].
       destruct (drun_L _ _ _ _ _ D2 (catalog_state_init Σ old) Hi) as [D2' C2].
-      exact (summary_confluence K_eq_dec Σ pL G Kb rankL Rb ins γ1 γ2 rs1 rs2 H covers_L obligations_L
-               total_L D1' D2' (quiet_L γ1 C1 Q1) (quiet_L γ2 C2 Q2) N1 N2).
+      exact (summary_confluence K_eq_dec Σ pL G rankL ins γ1 γ2 rs1 rs2 (confhyps_u Σ pL G H) covers_L rank_L
+               D1' D2' (quiet_L γ1 C1 Q1) (quiet_L γ2 C2 Q2) N1 N2).
     Qed.
 
     Lemma keepi_In {A} f (l : list A) j x : In x (keepi f l j) -> In x l.
@@ -276,15 +261,15 @@ Section OpenWorld.
       { intros c Hc; rewrite icomps_map in Hc; apply Hi; exact (keepi_In _ _ _ _ Hc). }
       destruct (drun_L _ _ _ _ _ D1 (catalog_state_init Σ old) Hi) as [D1' C1].
       destruct (drun_L _ _ _ _ _ D2 (catalog_state_init Σ old) Hi2) as [D2' C2].
-      exact (summary_static K_eq_dec Σ pL G Kb rankL Rb ins γ γs rs rss H covers_L obligations_L
-               total_L D1' D2' (quiet_L γ C1 Q1) (quiet_L γs C2 Q2) N1 N2).
+      exact (summary_static K_eq_dec Σ pL G rankL ins γ γs rs rss (confhyps_u Σ pL G H) covers_L rank_L
+               D1' D2' (quiet_L γ C1 Q1) (quiet_L γs C2 Q2) N1 N2).
     Qed.
   End Cut.
 
   (** ** M3: linking two checked lists *)
-  Corollary link_confluence S P Kb rS RS rP RP G ins (γ1 γ2 : State) rs1 rs2 :
+  Corollary link_confluence S P rS RS rP RP G ins (γ1 γ2 : State) rs1 rs2 :
     ConfHyps Σ G ->
-    CheckedIn S Kb rS RS G -> CheckedIn P Kb rP RP G -> Compat S P G ->
+    CheckedIn S rS RS G -> CheckedIn P rP RP G -> Compat S P G ->
     SpawnClosed S -> SpawnClosed P ->
     (forall c, In c (icomps ins) -> In c (S ++ P)) ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ1 rs1 ->
@@ -293,8 +278,8 @@ Section OpenWorld.
     AgreeL Σ (slab rs1 ins) (slab rs2 ins) γ1 γ2.
   Proof.
     intros H HS HP HC CS CP.
-    exact (open_confluence (S ++ P) Kb (link_rank S rS RS rP) (RS + 1 + RP) G
-             (link_checked S P Kb rS RS rP RP G HS HP HC) (link_closed S P CS CP) ins γ1 γ2 rs1 rs2 H).
+    exact (open_confluence (S ++ P) (link_rank S rS RS rP) (RS + 1 + RP) G
+             (link_checked S P rS RS rP RP G HS HP HC) (link_closed S P CS CP) ins γ1 γ2 rs1 rs2 H).
   Qed.
 
   (** Incremental assembly: insert [S], let it settle (or not), then
@@ -302,9 +287,9 @@ Section OpenWorld.
       settling once, and with static assembly. Both are executions of the
       inputs [map IIns (S ++ P)]: what differs is only where the lifecycle
       steps fall between the insertions. *)
-  Corollary incremental S P Kb rS RS rP RP G (γ1 γ2 : State) rs1 rs2 :
+  Corollary incremental S P rS RS rP RP G (γ1 γ2 : State) rs1 rs2 :
     ConfHyps Σ G ->
-    CheckedIn S Kb rS RS G -> CheckedIn P Kb rP RP G -> Compat S P G ->
+    CheckedIn S rS RS G -> CheckedIn P rP RP G -> Compat S P G ->
     SpawnClosed S -> SpawnClosed P ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] (map IIns S ++ map IIns P) γ1 rs1 ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] (map IIns (S ++ P)) γ2 rs2 ->
@@ -313,7 +298,7 @@ Section OpenWorld.
   Proof.
     intros H HS HP HC CS CP D1 D2.
     rewrite <- map_app in D1.
-    apply (link_confluence S P Kb rS RS rP RP G _ γ1 γ2 rs1 rs2 H HS HP HC CS CP); [|exact D1 | exact D2].
+    apply (link_confluence S P rS RS rP RP G _ γ1 γ2 rs1 rs2 H HS HP HC CS CP); [|exact D1 | exact D2].
     intros c Hc; rewrite icomps_map in Hc; exact Hc.
   Qed.
 End OpenWorld.

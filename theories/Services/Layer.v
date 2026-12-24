@@ -1,4 +1,4 @@
-(** * Layers: overwrites as contributions (docs/LAYERS.md, stage L1)
+(** * Layers: overwrites as contributions (docs/extensions/LAYERS.md, stage L1)
 
     An overwrite reads the old value, writes a new one, and on undo writes
     the old one back. That is the variable store of [Tiers.v]: revertible
@@ -26,7 +26,9 @@
       the same value do not conflict;
     - [layer_confluence], [layer_static], [layer_recovery]: the summary
       theorems read through [eff_val], [eff_wrap] and [lparties], as
-      corollaries of the contribution-key results;
+      corollaries of the contribution-key results; all three ask only
+      [Covers ContribConf.vmeet] (recovery allows two fibers to add the
+      same layer);
     - [layer_vs_store]: the motivating case. Two writers set one target,
       and the first one is undone first. The store ends at the value
       before both, not the second writer's; the layers end at the second
@@ -151,8 +153,6 @@ Section Layer.
   Qed.
 
   (** ** What a value layer yields *)
-  Lemma top_nil : top [] = [].
-  Proof. reflexivity. Qed.
 
   Theorem eff_val_absent s x base : on x s = [] -> eff_val s x base = base.
   Proof. intros H; unfold eff_val, vals; rewrite H; reflexivity. Qed.
@@ -185,7 +185,7 @@ Section Layer.
 
   (** The base matters only when no value is set: with one value asked
       for, the effective value is that value whatever the base. An owner
-      that takes external writes as the new base (docs/LAYERS.md 3.1) thus
+      that takes external writes as the new base (docs/extensions/LAYERS.md 3.1) thus
       lets the layers keep winning over them. *)
   Theorem eff_val_base s x b1 b2 v :
     vals s x = [v] -> eff_val s x b1 = v /\ eff_val s x b2 = v.
@@ -250,43 +250,43 @@ Section Layer.
     Qed.
 
     (** Two orchestrated runs set every target alike. *)
-    Theorem layer_confluence Kb rank Rb ins (γ1 γ2 : @State K CS C) rs1 rs2 :
-      Covers CS prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
-      Obligations CS prog Kb rank Rb -> TotalProv CS prog ->
+    Theorem layer_confluence rank ins (γ1 γ2 : @State K CS C) rs1 rs2 :
+      Covers CS prog (vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+      RankInc CS prog rank ->
       DRun K_eq_dec CS prog (@init K CS C) [] ins γ1 rs1 ->
       DRun K_eq_dec CS prog (@init K CS C) [] ins γ2 rs2 ->
       quiet K_eq_dec CS prog γ1 -> quiet K_eq_dec CS prog γ2 -> NoFailed CS γ1 -> NoFailed CS γ2 ->
       forall k b1 b2, binds CS γ1 k = Some b1 -> binds CS γ2 k = Some b2 ->
         LayersAgree (bst CS b1) (bst CS b2).
     Proof.
-      intros HG HO HT R1 R2 Q1 Q2 N1 N2.
+      intros HG HO R1 R2 Q1 Q2 N1 N2.
       exact (agree_layers _ _ γ1 γ2
-               (summary_confluence K_eq_dec CS prog _ Kb rank Rb ins γ1 γ2 rs1 rs2
-                  (contrib_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
-                  HG HO HT R1 R2 Q1 Q2 N1 N2)).
+               (summary_confluence K_eq_dec CS prog _ rank ins γ1 γ2 rs1 rs2
+                  (confhyps_u CS prog _ (vmeet_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio))
+                  HG HO R1 R2 Q1 Q2 N1 N2)).
     Qed.
 
     (** An orchestrated run sets every target as static assembly does. *)
-    Theorem layer_static Kb rank Rb ins (γ γs : @State K CS C) rs rss :
-      Covers CS prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
-      Obligations CS prog Kb rank Rb -> TotalProv CS prog ->
+    Theorem layer_static rank ins (γ γs : @State K CS C) rs rss :
+      Covers CS prog (vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+      RankInc CS prog rank ->
       DRun K_eq_dec CS prog (@init K CS C) [] ins γ rs ->
       DRun K_eq_dec CS prog (@init K CS C) [] (map IIns (scomps ins)) γs rss ->
       quiet K_eq_dec CS prog γ -> quiet K_eq_dec CS prog γs -> NoFailed CS γ -> NoFailed CS γs ->
       forall k b bs, binds CS γ k = Some b -> binds CS γs k = Some bs ->
         LayersAgree (bst CS b) (bst CS bs).
     Proof.
-      intros HG HO HT R1 R2 Q1 Q2 N1 N2.
+      intros HG HO R1 R2 Q1 Q2 N1 N2.
       exact (agree_layers _ _ γ γs
-               (summary_static K_eq_dec CS prog _ Kb rank Rb ins γ γs rs rss
-                  (contrib_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
-                  HG HO HT R1 R2 Q1 Q2 N1 N2)).
+               (summary_static K_eq_dec CS prog _ rank ins γ γs rs rss
+                  (confhyps_u CS prog _ (vmeet_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio))
+                  HG HO R1 R2 Q1 Q2 N1 N2)).
     Qed.
 
     (** After a fiber is gone, every target is set as in the shadow
         execution that never ran it: nobody wrote an old value back. *)
     Theorem layer_recovery n ls (γ : @State K CS C) σ :
-      Covers CS prog (contrib_rev Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+      Covers CS prog (vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
       shadow_run K_eq_dec CS prog n (@init K CS C) ls (fun _ => None) = Some (γ, σ) ->
       match fibers CS γ n with Some f => is_installed CS (life CS f) = false | None => True end ->
       forall k, match binds CS γ k, σ k with
@@ -296,9 +296,8 @@ Section Layer.
                 end.
     Proof.
       intros HG HS Hn k.
-      pose proof (summary_recovery K_eq_dec CS prog _ n ls γ σ
-                    (contrib_revertible Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
-                    HG HS Hn k) as H.
+      pose proof (contrib_recovery_perm Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio
+                    K_eq_dec prog n ls γ σ HG HS Hn k) as H.
       destruct (binds CS γ k), (σ k); try exact H.
       exact (eff_perm _ _ H).
     Qed.
@@ -345,7 +344,7 @@ Section Layer.
         change (filter _ [eB]) with (on x [eB]); rewrite (on_single eB x Hx); reflexivity.
   Qed.
 
-  (** ** Ties: layers whose order the tags decide (research/layers-advice.md, topic A)
+  (** ** Ties: layers whose order the tags decide (docs/research/layers-advice.md, topic A)
 
       [chain] breaks ties in priority by tag, so between layers of two
       plugins at the same priority, the order is fixed but nobody chose
@@ -402,7 +401,7 @@ Section Layer.
       prio (eval e1) <> prio (eval e2).
   Proof. exact (ties_nil (chain s x)). Qed.
 
-  (** ** Relative constraints (docs/LAYERS.md 2.6, research/layers-advice.md topic B)
+  (** ** Relative constraints (docs/extensions/LAYERS.md 2.6, docs/research/layers-advice.md topic B)
 
       A layer may ask to sit outside the layers of some tags ([louter]),
       as AspectJ's [declare precedence] does, instead of picking a number.
@@ -545,7 +544,7 @@ Section Layer.
              (F e2 N2) (F e1 N1) Hle (fun E => Hne (eq_sym E)) Hin Ec).
   Qed.
 
-  (** ** Locality: a target sees its own layers alone (docs/LAYERS.md 2.5)
+  (** ** Locality: a target sees its own layers alone (docs/extensions/LAYERS.md 2.5)
 
       An object target puts layers on several targets at once, all with
       the same tag, priority and sequence number. The effective values of
@@ -583,7 +582,7 @@ Section Layer.
     (forall base, eff_wrap (es ++ s) x base = eff_wrap s x base) /\ wparties (es ++ s) x = wparties s x.
   Proof. intros Hn; exact (eff_local (es ++ s) s x (on_other s es x Hn)). Qed.
 
-  (** ** L5: combination controlled by the owner (docs/LAYERS.md 2.3)
+  (** ** L5: combination controlled by the owner (docs/extensions/LAYERS.md 2.3)
 
       A wrap layer holds [next] and may never call it, hiding every layer
       inside it and the base. On a combine target a layer takes one of five
@@ -818,40 +817,40 @@ Section Layer.
         exact (comb_perm _ _ (St k b1 b2 H1 H2)).
       Qed.
 
-      Theorem comb_confluence Kb rank Rb ins (γ1 γ2 : @State K CS C) rs1 rs2 :
-        Covers CS prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
-        Obligations CS prog Kb rank Rb -> TotalProv CS prog ->
+      Theorem comb_confluence rank ins (γ1 γ2 : @State K CS C) rs1 rs2 :
+        Covers CS prog (vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+        RankInc CS prog rank ->
         DRun K_eq_dec CS prog (@init K CS C) [] ins γ1 rs1 ->
         DRun K_eq_dec CS prog (@init K CS C) [] ins γ2 rs2 ->
         quiet K_eq_dec CS prog γ1 -> quiet K_eq_dec CS prog γ2 -> NoFailed CS γ1 -> NoFailed CS γ2 ->
         forall k b1 b2, binds CS γ1 k = Some b1 -> binds CS γ2 k = Some b2 ->
           CombAgree (bst CS b1) (bst CS b2).
       Proof.
-        intros HG HO HT R1 R2 Q1 Q2 N1 N2.
+        intros HG HO R1 R2 Q1 Q2 N1 N2.
         exact (agree_comb _ _ γ1 γ2
-                 (summary_confluence K_eq_dec CS prog _ Kb rank Rb ins γ1 γ2 rs1 rs2
-                    (contrib_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
-                    HG HO HT R1 R2 Q1 Q2 N1 N2)).
+                 (summary_confluence K_eq_dec CS prog _ rank ins γ1 γ2 rs1 rs2
+                    (confhyps_u CS prog _ (vmeet_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio))
+                    HG HO R1 R2 Q1 Q2 N1 N2)).
       Qed.
 
-      Theorem comb_static Kb rank Rb ins (γ γs : @State K CS C) rs rss :
-        Covers CS prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
-        Obligations CS prog Kb rank Rb -> TotalProv CS prog ->
+      Theorem comb_static rank ins (γ γs : @State K CS C) rs rss :
+        Covers CS prog (vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+        RankInc CS prog rank ->
         DRun K_eq_dec CS prog (@init K CS C) [] ins γ rs ->
         DRun K_eq_dec CS prog (@init K CS C) [] (map IIns (scomps ins)) γs rss ->
         quiet K_eq_dec CS prog γ -> quiet K_eq_dec CS prog γs -> NoFailed CS γ -> NoFailed CS γs ->
         forall k b bs, binds CS γ k = Some b -> binds CS γs k = Some bs ->
           CombAgree (bst CS b) (bst CS bs).
       Proof.
-        intros HG HO HT R1 R2 Q1 Q2 N1 N2.
+        intros HG HO R1 R2 Q1 Q2 N1 N2.
         exact (agree_comb _ _ γ γs
-                 (summary_static K_eq_dec CS prog _ Kb rank Rb ins γ γs rs rss
-                    (contrib_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
-                    HG HO HT R1 R2 Q1 Q2 N1 N2)).
+                 (summary_static K_eq_dec CS prog _ rank ins γ γs rs rss
+                    (confhyps_u CS prog _ (vmeet_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio))
+                    HG HO R1 R2 Q1 Q2 N1 N2)).
       Qed.
 
       Theorem comb_recovery n ls (γ : @State K CS C) σ :
-        Covers CS prog (contrib_rev Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+        Covers CS prog (vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
         shadow_run K_eq_dec CS prog n (@init K CS C) ls (fun _ => None) = Some (γ, σ) ->
         match fibers CS γ n with Some f => is_installed CS (life CS f) = false | None => True end ->
         forall k, match binds CS γ k, σ k with
@@ -861,9 +860,8 @@ Section Layer.
                   end.
       Proof.
         intros HG HS Hn k.
-        pose proof (summary_recovery K_eq_dec CS prog _ n ls γ σ
-                      (contrib_revertible Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
-                      HG HS Hn k) as H.
+        pose proof (contrib_recovery_perm Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio
+                      K_eq_dec prog n ls γ σ HG HS Hn k) as H.
         destruct (binds CS γ k), (σ k); try exact H.
         exact (comb_perm _ _ H).
       Qed.

@@ -1,4 +1,4 @@
-(** * Failure is absence (docs/LOCALITY.md §4.2, F)
+(** * Failure is absence (docs/properties/LOCALITY.md §4.2, F)
 
     [Predict.predict_settled] reads the Active set of a settled state
     off its component list, but only when no fiber has failed. Here
@@ -52,11 +52,10 @@ Section FailAbsent.
   Local Notation predict := (predict K_eq_dec Σ prog).
   Local Notation Cone := (Cone Σ prog).
 
-  Variable Kb : nat.
   Variable rank : C -> nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
 
-  Local Notation CInv0 := (CInv0 K_eq_dec Σ prog Kb).
+  Local Notation CInv0 := (CInv0 K_eq_dec Σ prog).
 
   Definition failedb (f : Fiber) : bool :=
     match life f with Calculus.Inactive _ (Some _) => true | _ => false end.
@@ -110,13 +109,13 @@ Section FailAbsent.
        exists m fm, fibers γ m = Some fm /\ is_active (life fm) = true /\ In k (cprovs (fcomp fm))).
   Proof.
     intros CI St Hn NF.
-    pose proof (t_wf K_eq_dec Σ prog Kb γ (c0_t _ _ _ _ _ CI)) as W.
+    pose proof (tw_wf K_eq_dec Σ prog γ (c0_t _ _ _ _ CI)) as W.
     destruct (settled_shape_nf γ n f St Hn NF) as [Hd [[Hl Ht]|(acc & w & Hl & Ht)]].
     - split; [rewrite Hl; discriminate|].
       intros Hall; exfalso.
       assert (Hv : forall k, In k (cdeps (fcomp f)) -> exists p, visible Σ γ k = Some p).
       { intros k Hk; destruct (Hall k Hk) as (m & fm & Hm & Ha & Hp).
-        destruct (active_binds K_eq_dec Σ prog Kb γ m fm k CI Hm Ha Hp) as (b & Hb & Ho).
+        destruct (active_binds K_eq_dec Σ prog γ m fm k CI Hm Ha Hp) as (b & Hb & Ho).
         exists (pid Σ b); unfold Calculus.visible; rewrite Hb, Ho, Hm, Ha; reflexivity. }
       destruct (resolve_some Σ γ _ Hv) as [w Hw].
       unfold Calculus.target in Ht; rewrite Hn, Hd in Ht; congruence.
@@ -134,15 +133,18 @@ Section FailAbsent.
       exact (kmem_In K_eq_dec k _ Hko).
   Qed.
 
-  (** ** The prediction, failures left out *)
+  (** ** The prediction, failures left out
+
+      Any fuel at least the rank of the fiber's own component will do; no
+      bound on the rank of the whole table is needed. *)
 
   Theorem predict_failed Rb (γ : State) n f :
-    (forall c, rank c <= Rb) ->
+    rank (fcomp f) <= Rb ->
     CInv0 γ -> settled Σ prog γ -> fibers γ n = Some f -> failedb f = false ->
     (is_active (life f) = true <-> predict (live_comps γ) Rb (fcomp f) = true).
   Proof.
     intros Hbnd CI St Hn Hnf.
-    pose proof (t_wf K_eq_dec Σ prog Kb γ (c0_t _ _ _ _ _ CI)) as W.
+    pose proof (tw_wf K_eq_dec Σ prog γ (c0_t _ _ _ _ CI)) as W.
     set (L := live_comps γ).
     assert (HL : forall c, In c L <-> Live γ c) by (intros c; exact (live_comps_spec γ c W)).
     assert (G : forall r n f, rank (fcomp f) < r -> fibers γ n = Some f -> failedb f = false ->
@@ -173,25 +175,28 @@ Section FailAbsent.
         apply (IH m fm ltac:(lia) Hm Hnfm); exact Hac. }
     unfold Predict.predict.
     rewrite (act_stable K_eq_dec Σ prog rank Hrank L (S Rb) (S (rank (fcomp f))) (fcomp f))
-      by (pose proof (Hbnd (fcomp f)); lia).
+      by lia.
     exact (G (S (rank (fcomp f))) n f (Nat.lt_succ_diag_r _) Hn Hnf).
   Qed.
 
-  (** ** Outside the cone of what differs, activity agrees *)
+  (** ** Outside the cone of what differs, activity agrees
 
-  Theorem fail_frame Rb (P : C -> Prop) (γ γ' : State) n f n' f' :
-    (forall c, rank c <= Rb) ->
+      No bound on the rank: the fuel is the rank of the component asked
+      about. *)
+
+  Theorem fail_frame (P : C -> Prop) (γ γ' : State) n f n' f' :
     CInv0 γ -> settled Σ prog γ -> CInv0 γ' -> settled Σ prog γ' ->
     (forall c, ~ P c -> (Live γ c <-> Live γ' c)) ->
     fibers γ n = Some f -> failedb f = false -> fibers γ' n' = Some f' -> failedb f' = false ->
     fcomp f = fcomp f' -> ~ Cone P (fcomp f) ->
     is_active (life f) = is_active (life f').
   Proof.
-    intros Hbnd CI St CI' St' HA Hn Hnf Hn' Hnf' Hc Nc.
-    pose proof (t_wf K_eq_dec Σ prog Kb γ (c0_t _ _ _ _ _ CI)) as W.
-    pose proof (t_wf K_eq_dec Σ prog Kb γ' (c0_t _ _ _ _ _ CI')) as W'.
-    pose proof (predict_failed Rb γ n f Hbnd CI St Hn Hnf) as E.
-    pose proof (predict_failed Rb γ' n' f' Hbnd CI' St' Hn' Hnf') as E'.
+    intros CI St CI' St' HA Hn Hnf Hn' Hnf' Hc Nc.
+    pose proof (tw_wf K_eq_dec Σ prog γ (c0_t _ _ _ _ CI)) as W.
+    pose proof (tw_wf K_eq_dec Σ prog γ' (c0_t _ _ _ _ CI')) as W'.
+    set (Rb := rank (fcomp f)).
+    pose proof (predict_failed Rb γ n f (le_n _) CI St Hn Hnf) as E.
+    pose proof (predict_failed Rb γ' n' f' ltac:(unfold Rb; rewrite Hc; lia) CI' St' Hn' Hnf') as E'.
     rewrite <- Hc in E'.
     assert (HL : AgreeOut P (live_comps γ) (live_comps γ')).
     { intros c Hp; rewrite (live_comps_spec γ c W), (live_comps_spec γ' c W'); exact (HA c Hp). }
@@ -205,18 +210,17 @@ Section FailAbsent.
   (** F: a settled state with failures agrees on activity with the static
       assembly of the components that did not fail, read as any settled
       state with no failure whose components are those. *)
-  Theorem fail_absent Rb (γ γ' : State) n f n' f' :
-    (forall c, rank c <= Rb) ->
+  Theorem fail_absent (γ γ' : State) n f n' f' :
     CInv0 γ -> settled Σ prog γ -> CInv0 γ' -> settled Σ prog γ' -> NoFailed Σ γ' ->
     (forall c, Live γ c <-> exists m fm, fibers γ' m = Some fm /\ fcomp fm = c) ->
     fibers γ n = Some f -> failedb f = false -> fibers γ' n' = Some f' -> fcomp f = fcomp f' ->
     is_active (life f) = is_active (life f').
   Proof.
-    intros Hbnd CI St CI' St' NF' HL Hn Hnf Hn' Hc.
+    intros CI St CI' St' NF' HL Hn Hnf Hn' Hc.
     assert (Hnf' : forall m fm, fibers γ' m = Some fm -> failedb fm = false).
     { intros m fm Hm; unfold failedb; destruct (life fm) as [[e|]| | |] eqn:Hl; try reflexivity.
       exfalso; exact (NF' m fm e Hm Hl). }
-    apply (fail_frame Rb (fun _ => False) γ γ' n f n' f' Hbnd CI St CI' St'); auto.
+    apply (fail_frame (fun _ => False) γ γ' n f n' f' CI St CI' St'); auto.
     - intros c _; rewrite (HL c); split.
       + intros (m & fm & Hm & <-); exists m, fm; split; [exact Hm|split; [exact (Hnf' m fm Hm)|reflexivity]].
       + intros (m & fm & Hm & _ & <-); exists m, fm; auto.
@@ -231,8 +235,7 @@ Section FailAbsent.
   (** Two settled states with the same components, failures anywhere:
       outside the cone of the components that failed in either, no fiber
       has failed and activity agrees. *)
-  Theorem fail_two Rb (γ γ' : State) n f n' f' :
-    (forall c, rank c <= Rb) ->
+  Theorem fail_two (γ γ' : State) n f n' f' :
     CInv0 γ -> settled Σ prog γ -> CInv0 γ' -> settled Σ prog γ' ->
     (forall c, (exists m fm, fibers γ m = Some fm /\ fcomp fm = c) <->
                (exists m fm, fibers γ' m = Some fm /\ fcomp fm = c)) ->
@@ -240,7 +243,7 @@ Section FailAbsent.
     ~ Cone (fun c => FailedC γ c \/ FailedC γ' c) (fcomp f) ->
     failedb f = false /\ failedb f' = false /\ is_active (life f) = is_active (life f').
   Proof.
-    intros Hbnd CI St CI' St' HP Hn Hn' Hc Nc.
+    intros CI St CI' St' HP Hn Hn' Hc Nc.
     assert (Hnf : failedb f = false).
     { destruct (failedb f) eqn:E; [exfalso|reflexivity].
       apply Nc; apply cone_base; left; exists n, f; auto. }
@@ -248,7 +251,7 @@ Section FailAbsent.
     { destruct (failedb f') eqn:E; [exfalso|reflexivity].
       apply Nc; apply cone_base; right; exists n', f'; auto. }
     split; [exact Hnf|split; [exact Hnf'|]].
-    apply (fail_frame Rb (fun c => FailedC γ c \/ FailedC γ' c) γ γ' n f n' f' Hbnd CI St CI' St'); auto.
+    apply (fail_frame (fun c => FailedC γ c \/ FailedC γ' c) γ γ' n f n' f' CI St CI' St'); auto.
     intros c Hp.
     assert (N1 : forall m fm, fibers γ m = Some fm -> fcomp fm = c -> failedb fm = false).
     { intros m fm Hm Hcm; destruct (failedb fm) eqn:E; [|reflexivity].

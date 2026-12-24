@@ -170,8 +170,8 @@ M3 还加了 `reset!`：加载失败的实例不会自动重试（第三篇）�
 |---|---|
 | `provides`、`serve` | `ctx.provide` |
 | `deps`；依赖不可用时停在 inactive | `inject`；PENDING |
-| 每次提供的新编号 | `impl.uid` |
-| 加载时记下的依赖（视图） | 由依赖的 `uid` 拼成的 epoch |
+| 每次提供的新编号 | 每次 `ctx.provide` 新建的提供记录（早先是 `impl.uid`，dsh 自带的 Cordis 仍是） |
+| 加载时记下的依赖（视图） | fiber 记下的这次加载拿到的各份提供记录（早先是由依赖的 `uid` 拼成的 epoch，dsh 自带的 Cordis 仍是） |
 | 守卫 | 提供者卸载时等 `dependents` 全部退出 |
 | `restart!` | `fiber.restart()` |
 | 装进来时拒绝同名的提供 | Cordis 在 `ctx.provide` 时抛错（第五篇的建议） |

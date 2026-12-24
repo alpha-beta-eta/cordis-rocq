@@ -1,4 +1,4 @@
-(** * A group whose members are its spawned children (docs/EXTENSIONS.md, section 2.6)
+(** * A group whose members are its spawned children (docs/extensions/EXTENSIONS.md, section 2.6)
 
     The strict nested reading of a group: the members are spawned
     children of the group's fiber, and the group's keyed diff removes a
@@ -61,7 +61,7 @@
     orders); reconciling a group with an ancestor that is not an Active
     group (for instance a group spawned by an ordinary component, whose
     body cannot change); moving a live fiber from one group to another
-    (cordis#370): see docs/EXTENSIONS.md, section 2.6. *)
+    (cordis#370): see docs/extensions/EXTENSIONS.md, section 2.6. *)
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.
@@ -111,15 +111,6 @@ Section Lists.
   Lemma remn_mid (pre suf : list A) a : remn (length pre) (pre ++ a :: suf) = pre ++ suf.
   Proof. induction pre as [|b pre IH]; cbn; [reflexivity | f_equal; exact IH]. Qed.
 
-  Lemma remn_len j l : j < length l -> length (remn j l) = pred (length l).
-  Proof.
-    revert j; induction l as [|a l IH]; intros [|j] H; cbn in H |- *; try lia.
-    rewrite IH by lia; destruct l; cbn in *; lia.
-  Qed.
-
-  Lemma remn_le j l : length (remn j l) <= length l.
-  Proof. revert j; induction l as [|a l IH]; intros [|j]; cbn; try lia; specialize (IH j); lia. Qed.
-
   (** Replace the element at position [i]. *)
   Fixpoint upd_nth (i : nat) (x : A) (l : list A) : list A :=
     match l, i with
@@ -143,8 +134,6 @@ Section Lists.
   Lemma upd_nth_twice i x y l : upd_nth i y (upd_nth i x l) = upd_nth i y l.
   Proof. revert i; induction l as [|a l IH]; intros [|i]; cbn; f_equal; auto. Qed.
 
-  Lemma upd_nth_app1 i x l1 l2 : i < length l1 -> upd_nth i x (l1 ++ l2) = upd_nth i x l1 ++ l2.
-  Proof. revert i; induction l1 as [|a l1 IH]; intros [|i] H; cbn in *; try lia; auto; f_equal; apply IH; lia. Qed.
 End Lists.
 
 Lemma remn_map {A B} (g : A -> B) j l : remn j (map g l) = map g (remn j l).
@@ -230,7 +219,6 @@ Section Nested.
   Fixpoint gbody (l : list C) : Prog :=
     match l with [] => PDone | c :: l' => PSpawn c (gbody l') end.
 
-  Variable Kb : nat.
   Variable G : list C -> C.
   (** The member lists a group may have: [HG] speaks only of them, and
       every group step must land in one. Closing it under detaching,
@@ -239,7 +227,7 @@ Section Nested.
   Variable Adm : list C -> Prop.
   (* [gprovs] is forced empty as soon as some [Adm l] holds: [gbody l]
      has no [PProvide], and [Total] asks each declared key to be provided
-     on every path to [Done] (docs/review/review2/checks/ext/q6.v). *)
+     on every path to [Done] (review 2, check q6). *)
   Variables (gdeps gprovs : list K) (greacts : list C).
   Hypothesis HG : forall l, Adm l -> prog (G l) = mkComponent gdeps gprovs (gbody l) greacts.
 
@@ -301,8 +289,8 @@ Section Nested.
     Forall2 (CompAt γ) ms L -> Corr γ c w (map USpawn ms) (map TSpawn L).
   Proof. intros H; induction H as [|m c' ms L Hc H IH]; cbn; [apply co_nil | apply co_spawn; assumption]. Qed.
 
-  Local Notation PInv := (PInv K_eq_dec Σ prog Kb).
-  Local Notation SInv := (SInv K_eq_dec Σ prog Kb).
+  Local Notation PInv := (PInv K_eq_dec Σ prog).
+  Local Notation SInv := (SInv K_eq_dec Σ prog).
   Local Notation SLInv := (SLInv Σ).
 
   (** An Active group's accumulator holds one spawn item per member,
@@ -312,7 +300,7 @@ Section Nested.
     exists ms, acc = map USpawn ms /\ Forall2 (CompAt γ) ms (rev l).
   Proof.
     intros P Hn Hl Hc Hk.
-    pose proof (p_e _ _ _ _ _ P n f Hn) as E; rewrite Hl in E; destruct E as (evs & T & Co).
+    pose proof (p_e _ _ _ _ P n f Hn) as E; rewrite Hl in E; destruct E as (evs & T & Co).
     rewrite Hc in T, Co.
     destruct (tr_g_inv _ l _ _ _ (G_body l Hk) T) as (pre & suf & El & Es & Ee).
     destruct suf; [|discriminate]; rewrite app_nil_r in El; subst pre evs.
@@ -325,7 +313,7 @@ Section Nested.
     SInv γ -> fibers γ x = Some fx -> In (USpawn y) (acc_of (life fx)) -> fibers γ y = Some fy ->
     parent fy = Some x.
   Proof.
-    intros SI Hx Hin Hy; exact (t_so _ _ _ _ _ (c0_t _ _ _ _ _ (s_c _ _ _ _ _ SI)) x fx y fy Hx Hin Hy).
+    intros SI Hx Hin Hy; exact (tw_so _ _ _ _ (c0_t _ _ _ _ (s_c _ _ _ _ SI)) x fx y fy Hx Hin Hy).
   Qed.
 
   Lemma child_ne (γ : State) x fx y fy :
@@ -448,7 +436,7 @@ Section Nested.
     epl K_eq_dec Σ prog δ (fcomp fx) (life fx).
   Proof.
     intros SI EP Hx Ei Eo Hc; apply (epl_mono γ δ _ _ (EP x fx Hx) Ei Eo).
-    intros y Hin fy' Hy; exact (Hc y fy' Hy (wf_spawn_lt _ _ _ _ (sinv_wf _ _ _ _ _ SI) x fx y Hx Hin)).
+    intros y Hin fy' Hy; exact (Hc y fy' Hy (wf_spawn_lt _ _ _ _ (sinv_wf _ _ _ _ SI) x fx y Hx Hin)).
   Qed.
 
   (** ** The invariant with a hole
@@ -475,7 +463,6 @@ Section Nested.
     h_prov : Prov Σ prog γ;
     h_pu : PidUnique Σ γ;
     h_sp : SpawnProvH γ x c;
-    h_lb : LoadBound Σ Kb γ;
     h_so : SpawnOwn Σ γ;
     h_pi : ProvideInv Σ prog γ;
     h_gf : forall m f, fibers γ m = Some f -> GF Σ prog γ f;
@@ -507,7 +494,6 @@ Section Nested.
     - split; [exact (h_pu _ _ _ H)|].
       intros y fy m fm Hy Hin Hm; pose proof (h_sp _ _ _ H y fy m fm Hy Hin Hm) as S0.
       destruct (Nat.eqb_spec m x) as [->|]; [exfalso; exact (NC y fy Hy Hin) | exact S0].
-    - exact (h_lb _ _ _ H).
     - exact (h_so _ _ _ H).
     - exact (h_pi _ _ _ H).
     - exact (h_gf _ _ _ H).
@@ -536,9 +522,9 @@ Section Nested.
     PInv γ -> SLInv γ -> Detach γ n j l γ' -> PInvH γ' n (G l) /\ SLInv γ'.
   Proof.
     intros P SL D; destruct D as [f acc w m fm Hn Hl Hc Hk Hk2 Hj Hm].
-    pose proof (p_s _ _ _ _ _ P) as SI; pose proof (p_e _ _ _ _ _ P) as EP.
-    pose proof (sinv_wf _ _ _ _ _ SI) as W.
-    pose proof (c0_t _ _ _ _ _ (s_c _ _ _ _ _ SI)) as TI.
+    pose proof (p_s _ _ _ _ P) as SI; pose proof (p_e _ _ _ _ P) as EP.
+    pose proof (sinv_wf _ _ _ _ SI) as W.
+    pose proof (c0_t _ _ _ _ (s_c _ _ _ _ SI)) as TI.
     destruct (grp_acc γ n f acc w l P Hn Hl Hc Hk) as (ms & -> & F).
     assert (Hjm : nth_error (rev ms) j = Some m).
     { rewrite <- map_rev in Hj; exact (nth_map_inv USpawn ltac:(intros a b E; injection E; auto) _ _ _ Hj). }
@@ -634,7 +620,7 @@ Section Nested.
     { split.
       - exact W'.
       - (* Prov *)
-        destruct (t_prov _ _ _ _ _ TI) as [PV1 PV2]; split.
+        destruct (tw_prov _ _ _ _ TI) as [PV1 PV2]; split.
         + intros x fx Hx; destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(_ & _ & H)]].
           * split; [intros P0 a0 w0 E; discriminate | intros k p t g Hin; exfalso; exact (uop_spawns _ _ _ _ _ Hin)].
           * exact (PV1 m fm Hm).
@@ -648,9 +634,9 @@ Section Nested.
           intros m1 m2 f1 f2 k1 p1 g1 k2 p2 g2 t Hne H1 H2 I1 I2.
           destruct (Ub _ _ _ _ _ _ H1 I1) as (g1' & G1 & J1); destruct (Ub _ _ _ _ _ _ H2 I2) as (g2' & G2 & J2).
           exact (PV2 m1 m2 g1' g2' k1 p1 g1 k2 p2 g2 t Hne G1 G2 J1 J2).
-      - exact (i2_pid _ _ _ (t_inv2 _ _ _ _ _ TI)).
+      - exact (i2_pid _ _ _ (tw_inv2 _ _ _ _ TI)).
       - (* SpawnProv, with the hole at the group *)
-        destruct (t_inv2 _ _ _ _ _ TI) as [PU SP].
+        destruct (tw_inv2 _ _ _ _ TI) as [PU SP].
         intros x fx y fy Hx Hin Hy.
         destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(Hxn & Hxm & H)]].
         + cbn in Hin; apply in_uspawns in Hin.
@@ -664,13 +650,8 @@ Section Nested.
         + destruct (Nat.eqb_spec y n) as [->|Hyn].
           * rewrite <- Hc; exact (SP x fx n f H Hin Hn).
           * destruct (Cb y fy Hy Hyn) as (fy0 & Hy0 & Ec); rewrite <- Ec; exact (SP x fx y fy0 H Hin Hy0).
-      - (* LoadBound *)
-        intros x fx P0 a0 w0 Hx Hl0; destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(_ & _ & H)]].
-        + discriminate.
-        + exact (t_lb _ _ _ _ _ TI m fm P0 a0 w0 Hm Hl0).
-        + exact (t_lb _ _ _ _ _ TI x fx P0 a0 w0 H Hl0).
       - (* SpawnOwn *)
-        pose proof (t_so _ _ _ _ _ TI) as SO.
+        pose proof (tw_so _ _ _ _ TI) as SO.
         intros x fx y fy Hx Hin Hy.
         destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(Hxn & Hxm & H)]].
         + cbn in Hin; apply in_uspawns in Hin; pose proof (proj2 (proj1 (Kms y) Hin)) as Hym.
@@ -684,15 +665,15 @@ Section Nested.
           { intros ->; rewrite (SO x fx m fm H Hin Hm) in Pm; injection Pm; auto. }
           destruct (Pb y fy Hy Hym) as (fy0 & Hy0 & Ep); rewrite <- Ep; exact (SO x fx y fy0 H Hin Hy0).
       - (* ProvideInv *)
-        pose proof (c0_pi _ _ _ _ _ (s_c _ _ _ _ _ SI)) as PI.
+        pose proof (c0_pi _ _ _ _ (s_c _ _ _ _ SI)) as PI.
         intros x fx Hx; destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(_ & _ & H)]].
         + unfold PIF; cbn; intros k Hk0; rewrite (G_provs l' Hk') in Hk0.
           pose proof (PI n f Hn) as Pf; unfold PIF in Pf; rewrite Hl, Hc, (G_provs l Hk) in Pf.
           destruct (Pf k Hk0) as (p & Hp); exfalso; exact (uprov_spawns _ _ _ Hp).
         + exact (PI m fm Hm).
         + exact (PI x fx H).
-      - exact (gf_frame _ _ _ _ γ γ' SI FRx (fun t _ => eq_refl)).
-      - apply (inv_frame _ _ _ _ γ γ' SI (fun k b Hb => Hb) (fun p _ => eq_refl) (fun t _ => eq_refl)).
+      - exact (gf_frame _ _ _ γ γ' SI FRx (fun t _ => eq_refl)).
+      - apply (inv_frame _ _ _ γ γ' SI (fun k b Hb => Hb) (fun p _ => eq_refl) (fun t _ => eq_refl)).
         intros k b t _; split; [apply item_back; exact FRx | apply item_fwd; exact FRBx].
       - (* EPInv, with the hole at the group *)
         intros fx' Hfx'; rewrite Ln in Hfx'; injection Hfx' as <-; fold δ.
@@ -751,9 +732,9 @@ Section Nested.
     PInv γ -> SLInv γ -> Adopt γ n l c γ' -> PInvH γ' n (G l) /\ SLInv γ'.
   Proof.
     intros P SL D; destruct D as [f acc w Hn Hl Hd Hc Hk Hk' Hcf].
-    pose proof (p_s _ _ _ _ _ P) as SI; pose proof (p_e _ _ _ _ _ P) as EP.
-    pose proof (sinv_wf _ _ _ _ _ SI) as W.
-    pose proof (c0_t _ _ _ _ _ (s_c _ _ _ _ _ SI)) as TI.
+    pose proof (p_s _ _ _ _ P) as SI; pose proof (p_e _ _ _ _ P) as EP.
+    pose proof (sinv_wf _ _ _ _ SI) as W.
+    pose proof (c0_t _ _ _ _ (s_c _ _ _ _ SI)) as TI.
     destruct (grp_acc γ n f acc w l P Hn Hl Hc Hk) as (ms & -> & F).
     set (l' := l ++ [c]) in *.
     set (N := next γ).
@@ -829,7 +810,7 @@ Section Nested.
     split.
     { split.
       - exact W'.
-      - destruct (t_prov _ _ _ _ _ TI) as [PV1 PV2]; split.
+      - destruct (tw_prov _ _ _ _ TI) as [PV1 PV2]; split.
         + intros x fx Hx; destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(_ & _ & H)]].
           * split; [intros P0 a0 w0 E; discriminate|].
             intros k p t g [E|Hin]; [discriminate | exfalso; exact (uop_spawns _ _ _ _ _ Hin)].
@@ -844,8 +825,8 @@ Section Nested.
           intros m1 m2 f1 f2 k1 p1 g1 k2 p2 g2 t Hne H1 H2 I1 I2.
           destruct (Ub _ _ _ _ _ _ H1 I1) as (g1' & G1 & J1); destruct (Ub _ _ _ _ _ _ H2 I2) as (g2' & G2 & J2).
           exact (PV2 m1 m2 g1' g2' k1 p1 g1 k2 p2 g2 t Hne G1 G2 J1 J2).
-      - exact (i2_pid _ _ _ (t_inv2 _ _ _ _ _ TI)).
-      - destruct (t_inv2 _ _ _ _ _ TI) as [PU SP].
+      - exact (i2_pid _ _ _ (tw_inv2 _ _ _ _ TI)).
+      - destruct (tw_inv2 _ _ _ _ TI) as [PU SP].
         intros x fx y fy Hx Hin Hy.
         destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(Hxn & HxN & H)]].
         + change (In (USpawn y) (map USpawn (N :: ms))) in Hin; apply in_uspawns in Hin.
@@ -858,9 +839,7 @@ Section Nested.
           destruct (Nat.eqb_spec y n) as [->|Hyn].
           { rewrite <- Hc; exact (SP x fx n f H Hin Hn). }
           destruct (Cb y fy Hy Hyn Hlt) as (fy0 & Hy0 & Ec); rewrite <- Ec; exact (SP x fx y fy0 H Hin Hy0).
-      - intros x fx P0 a0 w0 Hx Hl0; destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(_ & _ & H)]];
-          [discriminate | discriminate | exact (t_lb _ _ _ _ _ TI x fx P0 a0 w0 H Hl0)].
-      - pose proof (t_so _ _ _ _ _ TI) as SO.
+      - pose proof (tw_so _ _ _ _ TI) as SO.
         intros x fx y fy Hx Hin Hy.
         destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(Hxn & HxN & H)]].
         + destruct Hin as [E|Hin].
@@ -872,15 +851,15 @@ Section Nested.
           destruct (Nat.eq_dec y n) as [->|Hyn].
           { rewrite Ln in Hy; injection Hy as <-; exact (SO x fx n f H Hin Hn). }
           destruct (Lc y fy Hy) as [[E _]|[[E _]|(_ & _ & H0)]]; [contradiction | lia | exact (SO x fx y fy H Hin H0)].
-      - pose proof (c0_pi _ _ _ _ _ (s_c _ _ _ _ _ SI)) as PI.
+      - pose proof (c0_pi _ _ _ _ (s_c _ _ _ _ SI)) as PI.
         intros x fx Hx; destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(_ & _ & H)]].
         + unfold PIF; cbn; intros k Hk0; rewrite (G_provs l' Hk') in Hk0.
           pose proof (PI n f Hn) as Pf; unfold PIF in Pf; rewrite Hl, Hc, (G_provs l Hk) in Pf.
           destruct (Pf k Hk0) as (p & Hp); exfalso; exact (uprov_spawns _ _ _ Hp).
         + exact Logic.I.
         + exact (PI x fx H).
-      - exact (gf_frame _ _ _ _ γ γ' SI FRx (fun t _ => eq_refl)).
-      - apply (inv_frame _ _ _ _ γ γ' SI (fun k b Hb => Hb) (fun p _ => eq_refl) (fun t _ => eq_refl)).
+      - exact (gf_frame _ _ _ γ γ' SI FRx (fun t _ => eq_refl)).
+      - apply (inv_frame _ _ _ γ γ' SI (fun k b Hb => Hb) (fun p _ => eq_refl) (fun t _ => eq_refl)).
         intros k b t _; split; [apply item_back; exact FRx | apply item_fwd; exact FRBx].
       - intros fx' Hfx'; rewrite Ln in Hfx'; injection Hfx' as <-; fold δ.
         intros x fx Hx; destruct (Lc x fx Hx) as [[-> ->]|[[-> ->]|(Hxn & HxN & H)]].
@@ -917,11 +896,6 @@ Section Nested.
   Qed.
 
   (** ** Retagging a parent group *)
-  Lemma f2_len {A B} (R : A -> B -> Prop) l1 l2 i u :
-    Forall2 R l1 l2 -> nth_error l1 i = Some u -> exists v, nth_error l2 i = Some v.
-  Proof.
-    intros H; revert i; induction H as [|x y l1 l2 Rxy H IH]; intros [|i] E; cbn in E |- *; try discriminate; eauto.
-  Qed.
 
   Lemma f2_upd {A B} (R R' : A -> B -> Prop) l1 l2 k a b :
     Forall2 R l1 l2 -> nth_error l1 k = Some a -> R' a b ->
@@ -1041,9 +1015,6 @@ Section Nested.
           -- exfalso; rewrite Hx in Hm; injection Hm as <-.
              rewrite (h_so _ _ _ H y fy x fx H0 Hin Hx) in Px; injection Px; auto.
           -- pose proof (S0 m fm H0 Hin Hm) as S1; rewrite (proj2 (Nat.eqb_neq m x) Hmx) in S1; exact S1.
-    - intros y fy P0 a0 w0 Hy Hl0; destruct (Lc y fy Hy) as [[-> ->]|[_ H0]].
-      + cbn in Hl0; rewrite Hl in Hl0; discriminate.
-      + exact (h_lb _ _ _ H y fy P0 a0 w0 H0 Hl0).
     - intros y fy m fm Hy Hin Hm.
       destruct (Bk _ _ Hy) as (fy0 & Hy0 & _ & Ey & _); destruct (Bk _ _ Hm) as (fm0 & Hm0 & Em & _).
       rewrite Em; rewrite Ey in Hin; exact (h_so _ _ _ H y fy0 m fm0 Hy0 Hin Hm0).
@@ -1292,8 +1263,8 @@ Section Nested.
     GLedger γ rs done -> PInv γ -> is_lifecycle ℓ -> step γ ℓ = Some γ' -> GLedger γ' rs done.
   Proof.
     intros L P Hl H.
-    pose proof (sinv_wf _ _ _ _ _ (p_s _ _ _ _ _ P)) as W.
-    destruct (rk_step K_eq_dec Σ prog Kb γ γ' ℓ P Hl H) as [RK1 RK2].
+    pose proof (sinv_wf _ _ _ _ (p_s _ _ _ _ P)) as W.
+    destruct (rk_step K_eq_dec Σ prog γ γ' ℓ P Hl H) as [RK1 RK2].
     pose proof (step_next K_eq_dec Σ prog γ γ' ℓ H) as Hnx.
     split; [exact (gl_len _ _ _ L) | exact (gl_nodup _ _ _ L) | | exact (gl_dis _ _ _ L) | |].
     - intros n Hn; pose proof (gl_lt _ _ _ L n Hn); lia.
@@ -1456,11 +1427,8 @@ Section Nested.
   Qed.
 
   (** ** Hypotheses, as for [Dynamic.dynamic_agree] *)
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
   Hypothesis Total : forall c k, In k (cprovs c) -> AllDoneProv Σ k (cbody c).
   Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
@@ -1488,19 +1456,19 @@ Section Nested.
       intros done L P SL.
     - rewrite app_nil_r; auto.
     - apply IH; [exact (gledger_life γ γ1 rs done ℓ L P Hl Hs)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom γ γ1 ℓ
+                | exact (pinv_step K_eq_dec Σ prog rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom γ γ1 ℓ
                            (lifecycle_not_react ℓ Hl) P Hs)
-                | exact (sl_step K_eq_dec Σ prog Kb γ γ1 ℓ P SL Hl Hs)].
+                | exact (sl_step K_eq_dec Σ prog γ γ1 ℓ P SL Hl Hs)].
     - replace (done ++ GIn x :: ins) with ((done ++ [GIn x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
       apply IH; [exact (gledger_orch γ γ1 rs done x ℓ L Ho Hs)
-                | exact (pinv_step K_eq_dec Σ prog Kb HK rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom γ γ1 ℓ
+                | exact (pinv_step K_eq_dec Σ prog rank Hrank Total (wb_all _ Hwb) (ui_all _ HUI) (ti_all _ HTI) HRI HCom γ γ1 ℓ
                            (olabel_not_react rs x ℓ Ho) P Hs) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
-      + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog Kb γ γ1 c P SL Hs).
+      + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog γ γ1 c P SL Hs).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
         destruct (gl_at _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].
         * cbn [Calculus.step] in Hs; rewrite N in Hs; discriminate.
-        * exact (sl_dispose K_eq_dec Σ prog Kb γ γ1 n f P SL Hf Pf Hs).
+        * exact (sl_dispose K_eq_dec Σ prog γ γ1 n f P SL Hf Pf Hs).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
         exact (sl_restart K_eq_dec Σ prog γ γ1 n SL Hs).
       + destruct (nth_error rs i) as [n|] eqn:Hn; cbn in Ho; [|discriminate]; injection Ho as <-.
@@ -1517,8 +1485,8 @@ Section Nested.
       assert (L1n : fibers γ1 n = Some f1) by (rewrite L1, Nat.eqb_refl; reflexivity).
       assert (Hmin : In (USpawn m) (acc_of (life f))).
       { pose proof (nth_error_In _ _ Hj) as H0; apply in_rev in H0; rewrite Hl; exact H0. }
-      assert (Pm : parent fm = Some n) by exact (child_parent γ n f m fm (p_s _ _ _ _ _ P) Hf Hmin Hm).
-      assert (Hnm : n < m) by exact (child_ne γ n f m fm (p_s _ _ _ _ _ P) SL Hf Hmin Hm).
+      assert (Pm : parent fm = Some n) by exact (child_parent γ n f m fm (p_s _ _ _ _ P) Hf Hmin Hm).
+      assert (Hnm : n < m) by exact (child_ne γ n f m fm (p_s _ _ _ _ P) SL Hf Hmin Hm).
       destruct (up_facts _ _ _ _ _ f1 U L1n) as (En & Eb & Dom & (fr & fr' & Hr & Hr' & Pr & Pr' & Dr & Cr) & Ro & Rn).
       pose proof (up_le _ _ _ _ _ U (sl_par _ _ SL1)) as Hrn.
       assert (Rn0 : parent f = None -> r = n) by (intros P0; exact (proj1 (up_root_inv _ _ _ _ _ _ U L1n P0))).
@@ -1547,7 +1515,7 @@ Section Nested.
       destruct (adopt_inv γ γ1 γ2 n l c anc r P SL A U) as [P2 SL2].
       apply IH; [|exact P2 | exact SL2].
       destruct (adopt_invH γ γ1 n l c P SL A) as [_ SL1].
-      pose proof (sinv_wf _ _ _ _ _ (p_s _ _ _ _ _ P)) as W.
+      pose proof (sinv_wf _ _ _ _ (p_s _ _ _ _ P)) as W.
       destruct A as [f acc w Hf Hl Hd Hc Hk Hk2 Hcf].
       set (f1 := mkFiber Σ (G (l ++ [c])) (parent f) (disposed f) (Active Σ (USpawn (next γ) :: acc) w)) in *.
       set (γ1 := adopt_st γ n f c (l ++ [c]) acc w) in *.
@@ -1647,13 +1615,13 @@ Section Nested.
   Proof.
     intros R1 R2 Es Q1 Q2 NF1 NF2.
     assert (SL0 : SLInv (@init K Σ C)) by (split; intros; discriminate).
-    destruct (gdrun_inv _ _ _ _ _ [] R1 gledger_init (pinv_init K_eq_dec Σ prog Kb) SL0) as (L1 & P1 & S1).
-    destruct (gdrun_inv _ _ _ _ _ [] R2 gledger_init (pinv_init K_eq_dec Σ prog Kb) SL0) as (L2 & P2 & S2).
+    destruct (gdrun_inv _ _ _ _ _ [] R1 gledger_init (pinv_init K_eq_dec Σ prog) SL0) as (L1 & P1 & S1).
+    destruct (gdrun_inv _ _ _ _ _ [] R2 gledger_init (pinv_init K_eq_dec Σ prog) SL0) as (L2 & P2 & S2).
     cbn [app] in L1, L2.
-    pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ1 P1 S1 Q1 NF1) as F1.
-    pose proof (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ2 P2 S2 Q2 NF2) as F2.
+    pose proof (quiet_final K_eq_dec Σ prog rank Hrank γ1 P1 S1 Q1 NF1) as F1.
+    pose proof (quiet_final K_eq_dec Σ prog rank Hrank γ2 P2 S2 Q2 NF2) as F2.
     pose proof (proj1 (proj2 (proj1 F1))) as St1; pose proof (proj1 (proj2 (proj1 F2))) as St2.
-    apply (final_agree K_eq_dec Σ prog Kb rank Rb Hrank Hbnd (wb_all _ Hwb) (ti_all _ HTI) HCom); try assumption.
+    apply (final_agree K_eq_dec Σ prog rank Hrank (wb_all _ Hwb) (ti_all _ HTI) HCom); try assumption.
     - exact (gledger_rootinj γ1 rs1 ins1 L1 St1 NF1).
     - exact (gledger_rootinj γ2 rs2 ins2 L2 St2 NF2).
     - exact (gledger_match γ1 γ2 rs1 rs2 ins1 ins2 L1 L2 Es St1 NF1).
@@ -1665,7 +1633,7 @@ Section Nested.
     GDRun (@init K Σ C) [] ins γ rs -> PInv γ /\ SLInv γ.
   Proof.
     intros R; assert (SL0 : SLInv (@init K Σ C)) by (split; intros; discriminate).
-    destruct (gdrun_inv _ _ _ _ _ [] R gledger_init (pinv_init K_eq_dec Σ prog Kb) SL0) as (_ & P & S'); auto.
+    destruct (gdrun_inv _ _ _ _ _ [] R gledger_init (pinv_init K_eq_dec Σ prog) SL0) as (_ & P & S'); auto.
   Qed.
 
   (** At a quiet state with no failed fiber the orphans are gone: every
@@ -1677,8 +1645,8 @@ Section Nested.
   Proof.
     intros R Q NF Hn Pn.
     assert (SL0 : SLInv (@init K Σ C)) by (split; intros; discriminate).
-    destruct (gdrun_inv _ _ _ _ _ [] R gledger_init (pinv_init K_eq_dec Σ prog Kb) SL0) as (L & P & S').
-    pose proof (proj1 (proj2 (proj1 (quiet_final K_eq_dec Σ prog Kb rank Rb Hrank Hbnd γ P S' Q NF)))) as St.
+    destruct (gdrun_inv _ _ _ _ _ [] R gledger_init (pinv_init K_eq_dec Σ prog) SL0) as (L & P & S').
+    pose proof (proj1 (proj2 (proj1 (quiet_final K_eq_dec Σ prog rank Hrank γ P S' Q NF)))) as St.
     destruct (settled_shape Σ prog γ n f St NF Hn) as [Hd _].
     destruct (gl_root _ _ _ L n f Hn Pn) as [A|A]; [auto | congruence].
   Qed.

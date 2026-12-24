@@ -5,7 +5,7 @@
 // edslData 里, 经 fiber.update 写 (loader 收到 internal/commit 写回), 选过以后优先于那三个字段.
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
-const { toCordis } = require('../../runtime/cordis.js')
+const { toCordis, keepData } = require('../../runtime/cordis.js')
 const { edsl_genui } = require('../../out/racket/dsh.js')
 const { load } = require('./engine.cjs')
 
@@ -13,4 +13,5 @@ const plugin = toCordis(edsl_genui)
 export const name = plugin.name
 export const inject = plugin.inject
 export const apply = plugin.apply
-export const Config = (await load()).Config
+// keepData: loader 按这个 Config 简化后写回配置, 要把 edslData 留下 (runtime/cordis.js)
+export const Config = keepData((await load()).Config)

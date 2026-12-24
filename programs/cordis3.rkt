@@ -1,5 +1,5 @@
 #lang racket
-;cordis.rkt 加上三项扩展, 对应 cordis-rocq 的 theories/Ext/ (设计见 docs/EXTENSIONS.md).
+;cordis.rkt 加上三项扩展, 对应 cordis-rocq 的 theories/Ext/ (设计见 docs/extensions/EXTENSIONS.md).
 ;核心部分从 cordis.rkt 复制而来, 两个文件互不依赖; 核心改动时两边都要改.
 ;扩展:
 ;  1. 可选依赖: 插件声明 optional, 有就用, 没有不等. 开始加载时在场的可选依赖进入视图,

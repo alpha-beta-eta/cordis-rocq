@@ -115,7 +115,7 @@ M9 的纪律仍比 Cordis 严：共享状态只能经 `ctx-use` 改动，每个�
 M10 新增两个编排操作，都**不需要新的卸载机制**：
 
 - `update!` 换配置（Cordis 的 `fiber.update`）：在线或加载中的实例卸载，再按新配置加载。换配置就是"卸载后重新加载"，M3 已经会了。
-- `replace!` 原地换插件（Cordis 的 `registry.replace`）：实例编号不变，依赖它的实例照常跟着重载。
+- `replace!` 原地换插件（Cordis 的 `registry.replace`，现在是 `ctx[Context.components].replace`；dsh 自带的 Cordis 没有这个方法）：实例编号不变，依赖它的实例照常跟着重载。
 
 演示里有一幕值得注意：
 
@@ -126,7 +126,7 @@ M10 新增两个编排操作，都**不需要新的卸载机制**：
 
 加载失败的实例不会自动重试（第三篇），但换了配置就会。这正是修好一个坏配置的方法。
 
-M10 有一处没有建模：Cordis 允许插件监听 `internal/update`，拦下重启，自己就地吸收新配置。那样一来，旧配置下做的事留在原处，不经撤销，不在本系列讨论的保证之内。
+M10 有一处没有建模：Cordis 允许插件监听 `internal/update`（上游现在的写法是 `ctx.fiber.on('update', ...)`，旧名已弃用；dsh 自带的 Cordis 仍是 `internal/update`），拦下重启，自己就地吸收新配置。那样一来，旧配置下做的事留在原处，不经撤销，不在本系列讨论的保证之内。
 
 ## M11：作用域与事件
 
@@ -134,7 +134,7 @@ M11 补上三件 Cordis 的 ctx 作用域带来的事。
 
 **沿父链查找服务。** 子插件不声明依赖，也能用祖先提供的服务（Cordis 的 `locate`）。workspace 提供 `files`，再装上 editor；editor 没有声明依赖，沿父链找到了 `files`。
 
-先提供、再装子插件时，这是安全的：父插件按后进先出卸载，editor 在 `files` 撤回之前就退出了。反过来，先装 editor、再提供 `files`，`files` 就会先于 editor 撤回，editor 的撤销落空。这正是第二篇和第八篇提到的那个口子：没有声明的使用者，守卫看不见它，只能靠撤销的顺序来保护。
+先提供、再装子插件时，这是安全的：父插件按后进先出卸载，editor 在 `files` 撤回之前就退出了。反过来，先装 editor、再提供 `files`，`files` 就会先于 editor 撤回，editor 的撤销落空。这正是第八篇提到的那个口子：没有声明的使用者，守卫看不见它，只能靠撤销的顺序来保护。
 
 **隔离。** `isolate` 把一个插件（连同它的子插件和处理器）里的某个服务名改掉（Cordis 的 `isolate`）。改名后的服务是另一个服务，两个作用域各有一份，互不冲突。演示里在作用域 sandbox 里另装了一套 core 和 toolkit，和外面的 `tools` 互不干扰。这不需要新机制，只是改名，等于给第五篇的"一个名字只有一个主人"开了一个口子：在不同作用域里，同一个名字可以各有主人。
 
@@ -167,10 +167,10 @@ M11 补上三件 Cordis 的 ctx 作用域带来的事。
 | 交集生命期 | 没有；靠手工簿记 |
 | `apply`、`ctx-use`、`ctx-provide`、`ctx-plugin`、`ctx-on` | `apply(ctx)`、`ctx.<服务>`、`ctx.provide`、`ctx.plugin`、`ctx.on` |
 | 每次 ctx 调用是一个 await 点 | 异步 `apply` 里的 `await` |
-| config、`#:schema` | `apply(ctx, config)`、插件的 `Config` schema |
-| `update!`、`replace!` | `fiber.update`、`registry.replace` |
+| config、`#:schema` | `apply(ctx, config)`、插件的 `Config` schema（上游 Cordis 的校验可以是异步的，dsh 自带的不支持异步校验；不合法的初始配置让插件停在 FAILED，不合法的 `fiber.update` 被拒绝、原配置不变） |
+| `update!`、`replace!` | `fiber.update`、`registry.replace`（现为 `ctx[Context.components].replace`；dsh 自带的没有） |
 | 沿父链查找 | `locate` |
 | `isolate` | `isolate` |
-| `emit`、`bail`、`#:prepend` | `ctx.emit`、`ctx.bail`、`ctx.on(..., { prepend: true })` |
+| `emit`、`bail`、`#:prepend` | `ctx.emit`、`ctx.bail`、`ctx.on(..., { prepend: true })`（`Context` 上的这些事件方法已弃用，见第一篇） |
 
 五层的完整代码：[M7.rkt](../manager/M7.rkt)、[M8.rkt](../manager/M8.rkt)、[M9.rkt](../manager/M9.rkt)、[M10.rkt](../manager/M10.rkt)、[M11.rkt](../manager/M11.rkt)。

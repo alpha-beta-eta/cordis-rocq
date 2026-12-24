@@ -86,14 +86,12 @@ Section AsyncIntersect.
     right; left; exact (Async.spawn_unfold Σ Q R _ c' _ HS).
   Qed.
 
-  Theorem ai_obligations Kb rank Rb :
-    (forall c, Async.EBounded Σ Q R Kb (abody (aprog c))) ->
+  Theorem ai_obligations rank Rb :
     (forall c c', AIAbove c c' -> rank c < rank c') ->
     (forall c, rank c <= Rb) ->
-    ExtSummary.IObligations Σ table_u Kb rank Rb.
+    ExtSummary.IObligations Σ table_u rank Rb.
   Proof.
-    intros HK Hrank Hbnd; split; [|split].
-    - intros c; exact (Async.ebounded_unfold Σ Q R _ _ _ (HK c)).
+    intros Hrank Hbnd; split.
     - intros c c' H; exact (Hrank c c' (ai_above c c' H)).
     - exact Hbnd.
   Qed.
@@ -105,16 +103,15 @@ Section AsyncIntersect.
     Intersect.IReachable K_eq_dec Σ table_u γ -> Preservation.WF K_eq_dec Σ progN γ.
   Proof. intros Rc; exact (proj1 (ExtSummary.isum_wf K_eq_dec Σ table_u γ Rc)). Qed.
 
-  Theorem ai_live Kb rank Rb (γ : @State K Σ C) :
-    (forall c, Async.EBounded Σ Q R Kb (abody (aprog c))) ->
+  Theorem ai_live rank Rb (γ : @State K Σ C) :
     (forall c c', AIAbove c c' -> rank c < rank c') ->
     (forall c, rank c <= Rb) ->
     Intersect.IReachable K_eq_dec Σ table_u γ ->
     IntersectLive.INoInfiniteRun K_eq_dec Σ table_u γ /\
     (quiet K_eq_dec Σ progN γ -> Progress.settled Σ progN γ).
   Proof.
-    intros HK Hrank Hbnd.
-    exact (ExtSummary.isum_live K_eq_dec Σ C_eq_dec table_u Kb rank Rb γ (ai_obligations Kb rank Rb HK Hrank Hbnd)).
+    intros Hrank Hbnd.
+    exact (ExtSummary.isum_live K_eq_dec Σ C_eq_dec table_u rank Rb γ (ai_obligations rank Rb Hrank Hbnd)).
   Qed.
 
   Theorem ai_recovery G n ls (γ : @State K Σ C) σ :
@@ -126,7 +123,7 @@ Section AsyncIntersect.
               | None, None => True
               | _, _ => False
               end.
-  Proof. exact (ExtSummary.isum_recovery K_eq_dec Σ table_u G n ls γ σ). Qed.
+  Proof. intros Hr; exact (ExtSummary.isum_recovery K_eq_dec Σ table_u G n ls γ σ (revertible_u Σ _ G Hr)). Qed.
 End AsyncIntersect.
 
 Print Assumptions ai_tables.

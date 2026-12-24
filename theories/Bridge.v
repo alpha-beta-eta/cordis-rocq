@@ -22,7 +22,7 @@
 
     3. Definition 44 (key commutativity) implies the calculus's hypotheses:
        revert-independence and commutation ([paper_revert_indep],
-       [paper_commute]), hence the bundle [ConfHyps] the generic
+       [paper_commute]), hence the bundle [ConfHypsU] the generic
        confluence theorem takes ([paper_confhyps]) and the hypothesis of
        recovery exactness ([paper_hind]). The theorems of §4 therefore hold
        under the paper's own assumption (Definition 46 makes every key
@@ -502,11 +502,22 @@ Section KeyCommutative.
 
   (** The bundle the generic confluence theorem takes, from Definition 44 on
       the pairs that may meet, together with well-behavedness, uniform
-      inverses, and token irrelevance. *)
-  Corollary paper_confhyps (G : Op Σ -> Op Σ -> Prop) :
-    (forall a t, WellBehaved (Σ := Σ) a t) -> UniformInv Σ -> TokIrr Σ ->
+      inverses, and token irrelevance, these three asked only of the
+      operations some component body of [prog] may perform. *)
+  Corollary paper_confhyps {K C : Type} (prog : C -> @Component K Σ C) (G : Op Σ -> Op Σ -> Prop) :
+    (forall a t, OpUsed Σ prog a -> WellBehaved (Σ := Σ) a t) ->
+    (forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
+      OpUsed Σ prog a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) ->
+      fun_eq (Σ := Σ) g1 g2) ->
+    (forall (a : Op Σ) (t t' : nat) (s : St Σ),
+      OpUsed Σ prog a ->
+      match run a t s, run a t' s with
+      | None, None => True
+      | Some (s1, _, o1), Some (s2, _, o2) => s1 ≃ s2 /\ o1 = o2
+      | _, _ => False
+      end) ->
     (forall a b ta tb, G a b -> ta <> tb -> PaperIndep a ta b tb) ->
-    ConfHyps Σ G.
+    ConfHypsU Σ prog G.
   Proof.
     intros Hwb HUI HTI HP; split; [exact Hwb | exact HUI | exact HTI | |].
     - intros a b ta tb g Hab Ht Hy x HA.

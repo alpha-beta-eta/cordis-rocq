@@ -49,21 +49,26 @@ end
 module Scope : sig
   type 's t
   type ('s, 'cap) port
-  val v : host:string -> ports:string list -> string -> 's t   (* 只供宿主模块用 *)
+  (* 可挂子插件的能力 (edsl/EDSL.md 10.59): 只有端口表里标了 mount 的作用域给得出, mount 要它 *)
+  type 's mount
+  val v : host:string -> ports:string list -> ?mount:bool -> string -> 's t   (* 只供宿主模块用 *)
   val name : _ t -> string
   val host : _ t -> string
   val ports : _ t -> string list
   val port : 's t -> string -> ('s, 'cap) port
   val port_name : (_, _) port -> string
+  val mount : 's t -> 's mount
 end = struct
-  type 's t = { host : string; name : string; ports : string list }
+  type 's t = { host : string; name : string; ports : string list; mount : bool }
   type ('s, 'cap) port = string
-  let v ~host ~ports name = { host; name; ports = List.sort compare ports }
+  type 's mount = unit
+  let v ~host ~ports ?(mount = false) name = { host; name; ports = List.sort compare ports; mount }
   let name s = s.name
   let host s = s.host
   let ports s = s.ports
   let port s p = if List.mem p s.ports then p else invalid_arg ("no port " ^ p ^ " in scope " ^ s.name)
   let port_name p = p
+  let mount s = if s.mount then () else invalid_arg ("scope " ^ s.name ^ " cannot mount child plugins")
 end
 
 (* 插件的宿主: 由它声明的端口决定, 端口必须属于同一个宿主 *)
@@ -98,6 +103,8 @@ module type S = sig
   val read_opt : 'o Key.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 外部读取 (errors/Async.v 的 EExt): 请求是值, 续延收到回答 *)
   val ext : value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 持续的外部读取 (edsl/EDSL.md 10.58, 同 Racket 版的 (x <- observe e)): 同 ext, 世界通知回答变了时重新问, 变了即重载 *)
+  val observe : value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val put : 'a Key.t -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val provide : 'p Key.t -> value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val spawn : plugin -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
@@ -110,20 +117,45 @@ module type S = sig
   (* 运行时的原语 (rt.js 的 prims, edsl/PRIMITIVES.md), 逆由运行时给出: 毫秒数, 回调 (通常是载荷闭包) *)
   val interval : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val timeout : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
-  (* 长寿子进程: 命令, 参数列表, 可省的选项 (record: cwd, env); 释放即终止整棵进程树 *)
+  (* 长寿子进程: 命令, 参数列表, 可省的选项 (record: cwd, env, crash); 释放即终止整棵进程树; crash 为真时自己退出即所在
+     fiber 外部失败 (edsl/EDSL.md 10.56) *)
   val process : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 调用期作用域: 句柄交给载荷, 载荷在调用期经它获取子进程与计时器; 释放即关闭, 逆序释放其中仍持有的项 *)
   val calls : (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 监听端口的 HTTP 服务器: 端口 (0 由系统选), 请求处理器, 可省的选项 (record: host); 异步获取, 端口被占即获取被拒 *)
   val listen : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
-  (* 出站的 WebSocket 连接: URL, 可省的选项 (record: timeout, 获取超时的毫秒数); 异步获取, 连上才算获取到 *)
+  (* 出站的 WebSocket 连接: URL, 可省的选项 (record: timeout 获取超时的毫秒数, reconnect 重连策略 (record: delay, tries),
+     crash); 异步获取, 连上才算获取到 *)
   val connect : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 文件监视器: 路径, 事件处理器, 可省的选项 (record: recursive); 路径不存在即获取被拒 *)
   val watch : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
-  (* Worker 线程: 脚本路径 (相对 edsl/), 可省的选项 (record: data); 释放即 terminate *)
+  (* Worker 线程: 脚本路径 (相对 edsl/), 可省的选项 (record: data, limits, crash); 释放即 terminate, 连同线程里起的子进程 *)
   val worker : ?opts:value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 裸 TCP 服务器: 端口 (0 由系统选), 连接处理器, 可省的选项 (record: host); 同 listen, 只是不经 HTTP *)
+  val tcp : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 客户端原语 (edsl/EDSL.md 10.60, runtime/dom.js). 页面上的节点: 父选择器, 标签, 可省的选项 (record: attrs, text);
+     释放即摘下, 句柄是元素 *)
+  val dom_node : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 全局监听器: 目标 ("window" 或 "document"), 事件名, 处理器, 可省的选项 (record: capture, passive) *)
+  val dom_listen : ?opts:value -> value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* DOM 监视器 (MutationObserver): 选择器, 处理器, 可省的选项 (record: childList, attributes, characterData, subtree) *)
+  val dom_watch : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   val if_ : value -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
   val seq : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
+  (* 局部 catch (edsl/EDSL.md 22, 同 Racket 版的 (try (s ...) (else h ...))): try_ body handler. body 中途失败 (fail 或操作失败) 时
+     撤到 try 之前, 改走 handler; 两条都走完接着往下. 用了它的插件生成 freer 形式. 只在不提供、不导出的插件的启动程序里
+     (分析器查); 外部失败 (ext 被拒等) 不接 *)
+  val try_ : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
+  (* 有界循环 (edsl/EDSL.md 24, 同 Racket 版的 (loop (x e) #:max n s ...)): loop ~max e body 对列表 e 的每一项 x 走 body x,
+     再接着往下. e 不是列表或长过 max 时程序失败. max 是正的整数常量, 启动程序因此仍然有界 *)
+  val loop : max:int -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* fiber 内的并发 (edsl/EDSL.md 25, 同 Racket 版的 (par (s ...) (s ...) ...)): par [a; b; ...] 把至少两个分支交错着走,
+     全走完再接着往下; 一个分支等外部回答时别的分支照走. 分支里绑定的名字出不了分支. 用了它的插件生成 freer 形式;
+     只在不提供、不导出的插件的启动程序里 (分析器查), 分支里不能再写 try *)
+  val par : ('a, 'o, 'p) prog list -> ('a, 'o, 'p) prog
+  (* 加载中途等待 (edsl/EDSL.md 26, 同 Racket 版的 (x <- await k)): 读可选键 k; k 不在时不失败, 停在这里等它出现.
+     不提供的根上就地续上 (只撤碰过 k 的项), 别处整个重新加载. 用了它的插件生成 freer 形式; 不能写在 par 的分支里 *)
+  val await : 'o Key.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
 
   val str : string -> value
   val int : int -> value
@@ -158,6 +190,14 @@ module type S = sig
   (* 子 fiber 所在实例的条目的冻结值 (edsl/EDSL.md 10.49, 同 Racket 版的 (v <- entry)): 要见证 's here, 所以只能
      写在 on_scoped 与 each_scoped 的处理器里; 条目变了子 fiber 按新值重新加载 *)
   val entry : 's here -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 把子插件挂在所在作用域实例的上下文里 (edsl/EDSL.md 10.59, 同 Racket 版的 (mount p)): 同 spawn, 另要见证 's here
+     (只能写在 on_scoped 与 each_scoped 的处理器里) 与这个作用域的 's Scope.mount (只有标了 mount 的作用域给得出) *)
+  val mount : 's here -> 's Scope.mount -> plugin -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
+
+  (* 持久数据 (edsl/PERSIST.md, 同 Racket 版的 (x <- data) 与 (update-data [f e] ...)): data 读根这一段生命的数据;
+     update_data 写即更新 (运行时按新数据重启根), 只在反应里: 类型上要求 no_provide (反应体的类型), 分析器另查 *)
+  val data : (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  val update_data : (string * value) list -> ('a, 'o, no_provide) prog -> ('a, 'o, no_provide) prog
 
   (* 持久数据 (edsl/PERSIST.md, 同 Racket 版的 (x <- data) 与 (update-data [f e] ...)): data 读根这一段生命的数据;
      update_data 写即更新 (运行时按新数据重启根), 只在反应里: 类型上要求 no_provide (反应体的类型), 分析器另查 *)
@@ -171,7 +211,9 @@ module type S = sig
   val plugin :
     name:string -> ?host:string -> inject:'a Key.t list -> ?ports:'a Port.decl list -> ?local:'a Key.t list ->
     optional:'o Key.t list -> ?optional_ports:'o Port.decl list -> provide:'p Key.t list ->
-    ?export:('p Key.t * int) list -> ?data:Data.decl -> ('a, 'o, 'p) prog -> plugin
+    ?export:('p Key.t * int) list -> ?data:Data.decl -> ?rewind:bool -> ('a, 'o, 'p) prog -> plugin
+  (* ?rewind (edsl/EDSL.md 21): 依赖换了提供者时只撤到不再碰它的地方, 再从那里续上. JS 生成 freer 形式的程序;
+     不能与 provide、export 同用 (rt.js 只回卷不提供的根 fiber) *)
 end
 
 (* 与 Racket 版的 when 展开方式相同, 以便两边的 AST 逐字一致 *)

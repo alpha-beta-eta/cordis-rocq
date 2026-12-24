@@ -3,16 +3,17 @@
     Counterpart of [Summary.v] for the three extensions: for each, the
     obligations a component table (or an orchestrator) has to meet, bundled,
     and the guarantee tiers they buy. The service specification is the
-    core's: the revertible tier [Revertible G] and the confluent tier
-    [ConfHyps Σ G], with [G] covering the pairs of operations the programs
-    allow ([Covers]).
+    core's: the revertible tier [RevertibleU Σ prog G] and the confluent
+    tier [ConfHypsU Σ prog G], asked only of the operations some component
+    body performs ([Recovery.OpUsed], for the extension's core table), with
+    [G] covering the pairs of operations the programs allow ([Covers]).
 
     | tier | optional dependencies | orchestrators | intersection lifetimes |
     |---|---|---|---|
     | 0 safety | no hypothesis | no hypothesis | no hypothesis; containment |
     | 1 liveness | [XObligations] | [Obligations] | [IObligations] |
     | 2 recovery | revertible tier | revertible tier | revertible tier |
-    | 3 confluence | confluent tier, [XObligations], [XTotal] | confluent tier, [Obligations], [TotalProv], same outcome up to order | not covered |
+    | 3 confluence | confluent tier, [XObligations] | confluent tier, a rank ([RankInc]), same outcome up to order | not covered |
 
     Every statement is a corollary of a theorem proved in the extension's
     own files; this file only bundles the hypotheses and checks that they
@@ -35,10 +36,9 @@ Section OptSummary.
   Local Notation State := (@State K Σ CC).
   Local Notation prog' := (prog' K_eq_dec Σ xprog).
 
-  (** Every variant is bounded; a bounded rank rises along provision,
-      spawn, handlers, and optional dependencies. *)
-  Definition XObligations (Kb : nat) (xrank : C -> nat) (Rb : nat) : Prop :=
-    (forall c T, Bounded Σ Kb (xbody Σ (xprog c) T)) /\
+  (** A bounded rank rises along provision, spawn, handlers, and optional
+      dependencies. The programs need not be bounded. *)
+  Definition XObligations (xrank : C -> nat) (Rb : nat) : Prop :=
     (forall c c', XAbove Σ xprog c c' -> xrank c < xrank c') /\
     (forall c, xrank c <= Rb).
 
@@ -49,21 +49,21 @@ Section OptSummary.
   Theorem xsum_wf (γ : State) : XReachable K_eq_dec Σ xprog γ -> WF K_eq_dec Σ prog' γ.
   Proof. exact (xwf_reachable K_eq_dec Σ xprog γ). Qed.
 
-  Theorem xsum_live Kb xrank Rb (γ : State) :
-    XObligations Kb xrank Rb -> XReachable K_eq_dec Σ xprog γ ->
+  Theorem xsum_live xrank Rb (γ : State) :
+    XObligations xrank Rb -> XReachable K_eq_dec Σ xprog γ ->
     XNoInfiniteRun K_eq_dec Σ xprog γ /\
     (xquiet K_eq_dec Σ xprog γ ->
      settled Σ prog' γ /\
      forall n f acc w, fibers Σ γ n = Some f -> life Σ f = Active Σ acc w ->
                        fresh K_eq_dec Σ xprog γ f = true).
   Proof.
-    intros (HK & Hrank & Hbnd) R; split.
-    - exact (xno_infinite_run_reachable K_eq_dec Σ C_eq_dec xprog Kb HK xrank Rb Hrank Hbnd γ R).
-    - exact (xquiet_settled_reachable K_eq_dec Σ C_eq_dec xprog xrank Rb Hrank Hbnd γ R).
+    intros (Hrank & Hbnd) R; split.
+    - exact (xno_infinite_run_reachable K_eq_dec Σ C_eq_dec xprog xrank Rb Hrank Hbnd γ R).
+    - exact (xquiet_settled_reachable K_eq_dec Σ C_eq_dec xprog (xrank_wf Σ xprog xrank Rb Hrank Hbnd) γ R).
   Qed.
 
   Theorem xsum_recovery G n ls (γ : State) σ :
-    Revertible Σ G -> Covers Σ prog' G ->
+    RevertibleU Σ prog' G -> Covers Σ prog' G ->
     xshadow_run K_eq_dec Σ xprog n (@init K Σ CC) ls (fun _ => None) = Some (γ, σ) ->
     match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     forall k, match binds Σ γ k, σ k with
@@ -77,21 +77,21 @@ Section OptSummary.
              (fun k a b ta tb Cab Ht => Hri a b ta tb (HG k a b Cab) Ht) n ls γ σ).
   Qed.
 
-  Theorem xsum_confluence G Kb xrank Rb ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
-    ConfHyps Σ G -> Covers Σ prog' G -> XObligations Kb xrank Rb -> XTotal ->
+  Theorem xsum_confluence G xrank Rb ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
+    ConfHypsU Σ prog' G -> Covers Σ prog' G -> XObligations xrank Rb ->
     XDRun K_eq_dec Σ xprog (@init K Σ CC) [] ins1 γ1 rs1 ->
     XDRun K_eq_dec Σ xprog (@init K Σ CC) [] ins2 γ2 rs2 ->
     xscomps ins1 = xscomps ins2 ->
     xquiet K_eq_dec Σ xprog γ1 -> xquiet K_eq_dec Σ xprog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     AgreeL Σ (slab rs1 ins1) (slab rs2 ins2) (norm Σ xprog γ1) (norm Σ xprog γ2).
   Proof.
-    intros H HG (HK & Hrank & Hbnd) Total.
-    exact (xdynamic_agree K_eq_dec Σ C_eq_dec xprog Kb HK xrank Rb Hrank Hbnd Total
-             (ch_wb _ _ H) (ch_ui _ _ H) (ch_ti _ _ H)
+    intros H HG (Hrank & _).
+    exact (xdynamic_agree K_eq_dec Σ C_eq_dec xprog xrank Hrank
+             (cu_wb H) (cu_ui H) (cu_ti H)
              (fun k a b ta tb g Cab Ht Hy x Hx =>
-                ch_ri _ _ H a b ta tb g (HG k a b Cab) Ht Hy x
+                cu_ri H a b ta tb g (HG k a b Cab) Ht Hy x
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))
-             (fun k a b ta tb Cab Ht => ch_com _ _ H a b ta tb (HG k a b Cab) Ht)
+             (fun k a b ta tb Cab Ht => cu_com H a b ta tb (HG k a b Cab) Ht)
              ins1 ins2 γ1 γ2 rs1 rs2).
   Qed.
 End OptSummary.
@@ -108,20 +108,20 @@ Section OrchSummary.
       they ask the orchestrator for nothing beyond issuing [Input]s (O1, O2).
       Tier 3 asks, of two orchestrations, the same surviving components in
       any order (O3). *)
-  Theorem osum_confluence G Kb rank Rb ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
-    ConfHyps Σ G -> Covers Σ prog G -> Obligations Σ prog Kb rank Rb -> TotalProv Σ prog ->
+  Theorem osum_confluence G rank ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
+    ConfHypsU Σ prog G -> Covers Σ prog G -> RankInc Σ prog rank ->
     DRun (@init K Σ C) [] ins1 γ1 rs1 -> DRun (@init K Σ C) [] ins2 γ2 rs2 ->
     SameOutcome ins1 ins2 ->
     quiet K_eq_dec Σ prog γ1 -> quiet K_eq_dec Σ prog γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     exists π, (forall x y, π x = π y -> x = y) /\ AgreeL Σ (slab rs1 ins1) (fun n => π (slab rs2 ins2 n)) γ1 γ2.
   Proof.
-    intros H HG (HK & Hrank & Hbnd) Total.
-    exact (dynamic_agree_perm K_eq_dec Σ prog Kb HK rank Rb Hrank Hbnd Total
-             (ch_wb _ _ H) (ch_ui _ _ H) (ch_ti _ _ H)
+    intros H HG Hrank.
+    exact (dynamic_agree_perm K_eq_dec Σ prog rank Hrank
+             (cu_wb H) (cu_ui H) (cu_ti H)
              (fun k a b ta tb g Cab Ht Hy x Hx =>
-                ch_ri _ _ H a b ta tb g (HG k a b Cab) Ht Hy x
+                cu_ri H a b ta tb g (HG k a b Cab) Ht Hy x
                   (after_mono _ _ (fun b' => HG k a b') a ta x Hx))
-             (fun k a b ta tb Cab Ht => ch_com _ _ H a b ta tb (HG k a b Cab) Ht)
+             (fun k a b ta tb Cab Ht => cu_com H a b ta tb (HG k a b Cab) Ht)
              ins1 ins2 γ1 γ2 rs1 rs2).
   Qed.
 End OrchSummary.
@@ -136,10 +136,10 @@ Section ISummary.
   Local Notation progN := (progE Σ iprog None).
   Local Notation istep := (istep K_eq_dec Σ iprog).
 
-  (** Programs are bounded; a bounded rank rises along provision, spawn,
-      and every handler instance. *)
-  Definition IObligations (Kb : nat) (rank : C -> nat) (Rb : nat) : Prop :=
-    (forall c, Bounded Σ Kb (ibody Σ (iprog c))) /\
+  (** A bounded rank rises along provision, spawn, and every handler
+      instance. Programs need not be bounded ([IntersectLive.itermination]
+      goes through [TermWF.termination_wf]). *)
+  Definition IObligations (rank : C -> nat) (Rb : nat) : Prop :=
     (forall c c', IAbove Σ iprog c c' -> rank c < rank c') /\
     (forall c, rank c <= Rb).
 
@@ -168,20 +168,19 @@ Section ISummary.
       exact (unload_blocked_i K_eq_dec Σ iprog γ n f acc w z k p m fm k' W Hn Hl Hu Hmn Hm Hv).
   Qed.
 
-  Theorem isum_live Kb rank Rb (γ : State) :
-    IObligations Kb rank Rb -> IReachable K_eq_dec Σ iprog γ ->
+  Theorem isum_live rank Rb (γ : State) :
+    IObligations rank Rb -> IReachable K_eq_dec Σ iprog γ ->
     INoInfiniteRun K_eq_dec Σ iprog γ /\ (quiet K_eq_dec Σ progN γ -> settled Σ progN γ).
   Proof.
-    intros (HK & Hrank & Hbnd) R; split.
-    - exact (ino_infinite_run_reachable K_eq_dec Σ C_eq_dec iprog Kb HK rank Rb Hrank Hbnd γ R).
-    - exact (iquiet_settled K_eq_dec Σ C_eq_dec iprog Kb rank Rb Hrank Hbnd γ
-               (iinv_reachable K_eq_dec Σ C_eq_dec iprog Kb HK γ R)).
+    intros (Hrank & Hbnd) R; split.
+    - exact (ino_infinite_run_reachable K_eq_dec Σ C_eq_dec iprog rank Rb Hrank Hbnd γ R).
+    - exact (iquiet_settled_reachable K_eq_dec Σ C_eq_dec iprog rank Rb Hrank Hbnd γ R).
   Qed.
 
   (** An effect, from before its fiber exists to after it is gone, leaves
       every binding as if it had never run. *)
   Theorem isum_recovery G n ls (γ : State) σ :
-    Revertible Σ G -> Covers Σ progN G ->
+    RevertibleU Σ progN G -> Covers Σ progN G ->
     ishadow_run K_eq_dec Σ iprog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
     match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     forall k, match binds Σ γ k, σ k with

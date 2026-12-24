@@ -12,7 +12,7 @@
 ;取舍与义务: 效应不随 A 结束而移除, 换来的是不需要新的规则. 代价是一条编排者义务: agent 编号不复用.
 ;  复用时, 停在 inactive 的旧效应会在新 agent 的上下文里重新加载 (测试中有反例). dsh 的 agent 编号不复用;
 ;  需要"一次性"语义时, P 可以在"agent 结束"事件的处理器里 dispose! 这个子实例.
-;  对应 programs/cordis3.rkt 的扩展3 (见 docs/EXTENSIONS.md 第3节).
+;  对应 programs/cordis3.rkt 的扩展3 (见 docs/extensions/EXTENSIONS.md 第3节).
 ;留给下一层的问题: 到这里插件还是一段程序 (数据), 而 Cordis 的插件是拿到 ctx 的一段代码.
 (provide (all-defined-out))
 

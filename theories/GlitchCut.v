@@ -1,4 +1,4 @@
-(** * Each input cuts over at one point (P2s, input granularity; docs/PROPERTIES.md P2)
+(** * Each input cuts over at one point (P2s, input granularity; docs/properties/PROPERTIES.md P2)
 
     At input granularity a transaction is an input together with its
     propagation, and serializability asks for an order of the inputs such

@@ -409,12 +409,10 @@ Section Takeover.
   Local Notation assoc_or := (assoc_or N_eq_dec).
 
   Variable xrank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', KAbove Σ xprog c c' -> xrank c < xrank c'.
-  Hypothesis Hbnd : forall c, xrank c <= Rb.
   Hypothesis kSub : forall c c', KSpawns Σ xprog c c' -> forall y, In y (globals c') -> In y (globals c).
 
-  Local Notation ksettled_of γ KI Q := (kquiet_settled N_eq_dec Σ xprog xrank Rb Hrank Hbnd kSub γ KI Q).
+  Local Notation ksettled_of γ KI Q := (kquiet_settled N_eq_dec Σ xprog xrank Hrank kSub γ KI Q).
 
   (** *** Resolution *)
   Lemma omap_in {A B : Type} (g : A -> option B) l b :
@@ -975,9 +973,6 @@ Module TakeoverEx.
     - destruct c as [|[|[|c]]]; cbn in Hs; contradiction.
   Qed.
 
-  Lemma HbndT : forall c, xrankT c <= 1.
-  Proof. intros [|[|[|c]]]; cbn; lia. Qed.
-
   Lemma kSubT : forall c c', KSpawns ΣR xprogT c c' -> forall y, In y (globals ΣR xprogT c') -> In y (globals ΣR xprogT c).
   Proof.
     intros c c' [Hs|Hs]; destruct c as [|[|[|c]]]; cbn in Hs;
@@ -1020,7 +1015,7 @@ Module TakeoverEx.
     is_active ΣR (life ΣR fdB) = true /\ assoc Nat.eq_dec svc (sel (comp ΣR fdB)) = Some [Rt 1].
   Proof.
     assert (R : KReachable Nat.eq_dec ΣR xprogT gA) by (exists l0; exact EA).
-    destruct (takeover Nat.eq_dec ΣR Nat.eq_dec xprogT xrankT 1 HrankT HbndT kSubT gA gB l1 2 fdA
+    destruct (takeover Nat.eq_dec ΣR Nat.eq_dec xprogT xrankT HrankT kSubT gA gB l1 2 fdA
                 R EB quietB HdA ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)
                 ltac:(unfold l1; cbn [In]; intuition discriminate))
       as (fd' & H1 & Eb & _ & Imp).
@@ -1061,7 +1056,7 @@ Module TakeoverEx.
     pose proof EB as H.
     assert (E : l1 = [] ++ ODispose 0 :: tl l1) by reflexivity.
     rewrite E in H.
-    exact (winner_gone Nat.eq_dec ΣR Nat.eq_dec xprogT xrankT 1 HrankT HbndT kSubT gA gB [] (tl l1) 0
+    exact (winner_gone Nat.eq_dec ΣR Nat.eq_dec xprogT xrankT HrankT kSubT gA gB [] (tl l1) 0
               (proj1 (kreach_inv Nat.eq_dec ΣR Nat.eq_dec xprogT gA (ex_intro _ l0 EA))) H quietB).
   Qed.
 End TakeoverEx.

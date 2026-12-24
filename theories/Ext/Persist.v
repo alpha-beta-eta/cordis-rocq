@@ -1,4 +1,4 @@
-(** * A persistent table by key and an atomic upgrade (research/components-dsu.md C2, steps 2–4)
+(** * A persistent table by key and an atomic upgrade (docs/research/components-dsu.md C2, steps 2–4)
 
     [Ext/Reload.v] puts a plugin's persistent data into its component
     name and makes every write an update, which restarts. This file adds
@@ -102,7 +102,8 @@
       ([persist_agree_surv]): neither needs [Fresh] and their tables may
       differ, only what the survivors read matters
       ([PersistEx.stale_but_same]); in particular two histories whose
-      survivors read the same table and agree on the versions agree
+      survivors read the final table, agree on the versions and whose
+      tables agree on the keys the survivors read agree
       ([persist_agree]). A write after the
       last read breaks [Fresh] ([ex_stale]): the end is then a start from
       the old data, which [Examples/WriteNoRestart.v] shows can differ, on
@@ -113,7 +114,7 @@
     would have to be one that [prog] cannot tell apart, i.e. a quotient of
     [V] taken beforehand. τ respects pointwise equality of tables
     ([migrate_ext]). Not covered: reads of the table by a running life
-    (docs/PROPERTIES.md 4.7, R5, deferred), and persistent writes performed inside the
+    (docs/properties/PROPERTIES.md 4.7, R5, deferred), and persistent writes performed inside the
     calculus rather than entered as inputs. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.
@@ -139,9 +140,6 @@ Section Table.
     fun k => if inb k ks then τ k (pt k) else pt k.
   Definition write (k : K) (f : V -> V) (pt : PT) : PT :=
     fun k' => if K_eq_dec k' k then f (pt k') else pt k'.
-
-  Lemma snap_ext pt1 pt2 ks : (forall k, pt1 k = pt2 k) -> snap pt1 ks = snap pt2 ks.
-  Proof. intros E; apply map_ext; intros k; rewrite E; reflexivity. Qed.
 
   (** τ respects pointwise equality of tables. *)
   Lemma migrate_ext ks τ pt1 pt2 : (forall k, pt1 k = pt2 k) -> forall k, migrate ks τ pt1 k = migrate ks τ pt2 k.
@@ -350,18 +348,15 @@ Section Persist.
   Local Notation S := (St Σ).
   Context (pkeys : C0 -> list K) (ok : C0 -> D -> bool) (pt0 : K -> V).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
   Variable rank : C -> nat.
-  Variable Rb : nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (provs Σ (prog c)) -> AllDoneProv Σ k (body Σ (prog c)).
-  Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
+  (** [Hwb], [HUI], [HTI] are asked only of the operations some component body performs. *)
+  Local Notation OpUsed := (Recovery.OpUsed Σ prog).
+  Hypothesis Hwb : forall a t, OpUsed a -> WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
-    run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
+    OpUsed a -> run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
   Hypothesis HTI : forall (a : Op Σ) (t t' : nat) (s : S),
-    match run a t s, run a t' s with
+    OpUsed a -> match run a t s, run a t' s with
     | None, None => True
     | Some (s1, _, o1), Some (s2, _, o2) => @st_eq Σ s1 s2 /\ o1 = o2
     | _, _ => False
@@ -390,7 +385,7 @@ Section Persist.
     exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
       AgreeL Σ (slab rs (pcompile ins)) (fun n => π (slab rss (map IIns (psurvivors ins)) n)) γ γs.
   Proof.
-    exact (update_static K_eq_dec Σ prog ok Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom (pcomp ins) γ γs rs rss).
+    exact (update_static K_eq_dec Σ prog ok rank Hrank Hwb HUI HTI HRI HCom (pcomp ins) γ γs rs rss).
   Qed.
 
   (** When every survivor read the final table, the end is a cold start
@@ -414,15 +409,16 @@ Section Persist.
     exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
       AgreeL Σ (slab rs1 (pcompile ins1)) (fun n => π (slab rs2 (pcompile ins2) n)) γ1 γ2.
   Proof.
-    exact (update_agree K_eq_dec Σ prog ok Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom (pcomp ins1) (pcomp ins2) γ1 γ2 rs1 rs2).
+    exact (update_agree K_eq_dec Σ prog ok rank Hrank Hwb HUI HTI HRI HCom (pcomp ins1) (pcomp ins2) γ1 γ2 rs1 rs2).
   Qed.
 
-  (** Two histories whose survivors read the same table and agree on the
-      versions, in any order, agree: a special case of
-      [persist_agree_surv]. *)
+  (** Two histories whose survivors read the final table, agree on the
+      versions, in any order, and whose tables agree on the keys the
+      surviving versions read, agree: a special case of
+      [persist_agree_surv]. Keys no survivor reads may differ. *)
   Theorem persist_agree ins1 ins2 (γ1 γ2 : State) rs1 rs2 :
     Fresh ins1 -> Fresh ins2 -> Permutation (pversions ins1) (pversions ins2) ->
-    (forall k, ptab ins1 k = ptab ins2 k) ->
+    (forall c k, In c (pversions ins1) -> In k (pkeys c) -> ptab ins1 k = ptab ins2 k) ->
     DRun (pcompile ins1) γ1 rs1 -> DRun (pcompile ins2) γ2 rs2 ->
     quiet γ1 -> quiet γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     exists π : nat -> nat, (forall x y, π x = π y -> x = y) /\
@@ -431,8 +427,8 @@ Section Persist.
     intros F1 F2 Pm Et.
     apply persist_agree_surv.
     rewrite (fresh_cold K_eq_dec pkeys ok pt0 ins1 F1), (fresh_cold K_eq_dec pkeys ok pt0 ins2 F2).
-    unfold cold; rewrite (map_ext (fun c => (c, snap (ptab ins1) (pkeys c))) (fun c => (c, snap (ptab ins2) (pkeys c))))
-      by (intros c; rewrite (snap_ext _ _ _ Et); reflexivity).
+    unfold cold; rewrite (map_ext_in (fun c => (c, snap (ptab ins1) (pkeys c))) (fun c => (c, snap (ptab ins2) (pkeys c))))
+      by (intros c Hc; f_equal; apply map_ext_in; intros k Hk; rewrite (Et c k Hc Hk); reflexivity).
     apply Permutation_map, Pm.
   Qed.
 End Persist.
@@ -453,17 +449,17 @@ Section Tiers.
 
   (** Tier 1: after the last input, lifecycle steps terminate, and a state
       where none applies is settled ([orch_live] on the compiled inputs). *)
-  Theorem persist_live Kb rank Rb ins (γ : State) rs :
-    Obligations Σ prog Kb rank Rb ->
+  Theorem persist_live rank Rb ins (γ : State) rs :
+    Obligations Σ prog rank Rb ->
     Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (pcompile ins) γ rs ->
     NoInfiniteRun K_eq_dec Σ prog γ /\ (quiet K_eq_dec Σ prog γ -> settled Σ prog γ).
-  Proof. exact (orch_live K_eq_dec Σ prog Kb rank Rb (pcompile ins) γ rs). Qed.
+  Proof. exact (orch_live K_eq_dec Σ prog rank Rb (pcompile ins) γ rs). Qed.
 
   (** Tier 2 on Sₑ: a fiber that is not installed left no trace in the
       calculus state; the persistent table is not part of it, and
       unloading does not change it ([table_keeps]). *)
   Theorem persist_recovery G n ins (γ : State) rs :
-    Revertible Σ G -> Covers Σ prog G -> Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (pcompile ins) γ rs ->
+    RevertibleU Σ prog G -> Covers Σ prog G -> Dynamic.DRun K_eq_dec Σ prog (@init K Σ C) [] (pcompile ins) γ rs ->
     match fibers Σ γ n with Some f => is_installed Σ (life Σ f) = false | None => True end ->
     (exists ls σ, shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ)) /\
     forall ls σ,

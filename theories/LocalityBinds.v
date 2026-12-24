@@ -1,4 +1,4 @@
-(** * Locality leftovers (docs/LOCALITY.md, section 5)
+(** * Locality leftovers (docs/properties/LOCALITY.md, section 5)
 
     Two gaps in [Locality.v]:
     - [settled_frame] covers only which fibers are Active. Bindings: for a
@@ -28,17 +28,17 @@ Section Binds.
   Local Notation cdeps c := (deps Σ (prog c)).
   Local Notation Cone := (Locality.Cone Σ prog).
 
-  Lemma local_ok_out Kb (P : C -> Prop) (γ : State) :
-    CInv0 K_eq_dec Σ prog Kb γ -> settled Σ prog γ -> NoFailed Σ γ ->
+  Lemma local_ok_out (P : C -> Prop) (γ : State) :
+    CInv0 K_eq_dec Σ prog γ -> settled Σ prog γ -> NoFailed Σ γ ->
     LocalOK K_eq_dec Σ prog (fun c => ~ Cone P c) γ.
   Proof.
     intros I S NF; constructor.
-    - exact (t_wf _ _ _ _ _ (c0_t _ _ _ _ _ I)).
+    - exact (tw_wf _ _ _ _ (c0_t _ _ _ _ I)).
     - intros n f Hn _; exact (S n f Hn).
     - intros n f Hn _; unfold failedb.
       destruct (life Σ f) as [[e|]| | |] eqn:Hl; try reflexivity.
       exfalso; exact (NF n f e Hn Hl).
-    - intros n f Hn _; exact (c0_pi _ _ _ _ _ I n f Hn).
+    - intros n f Hn _; exact (c0_pi _ _ _ _ I n f Hn).
   Qed.
 
   (** Outside the cone, bindings agree: a key that only components
@@ -46,9 +46,9 @@ Section Binds.
       by fibers of the same component. *)
   Theorem settled_frame_binds (rank : C -> nat)
       (Hrank : forall c c', Above Σ prog c c' -> rank c < rank c')
-      Kb (P : C -> Prop) (γ γ' : State) (L L' : list C) k b :
-    CInv0 K_eq_dec Σ prog Kb γ -> settled Σ prog γ -> NoFailed Σ γ ->
-    CInv0 K_eq_dec Σ prog Kb γ' -> settled Σ prog γ' -> NoFailed Σ γ' ->
+      (P : C -> Prop) (γ γ' : State) (L L' : list C) k b :
+    CInv0 K_eq_dec Σ prog γ -> settled Σ prog γ -> NoFailed Σ γ ->
+    CInv0 K_eq_dec Σ prog γ' -> settled Σ prog γ' -> NoFailed Σ γ' ->
     (forall c, In c L <-> exists m fm, fibers Σ γ m = Some fm /\ comp Σ fm = c) ->
     (forall c, In c L' <-> exists m fm, fibers Σ γ' m = Some fm /\ comp Σ fm = c) ->
     AgreeOut P L L' ->
@@ -60,7 +60,7 @@ Section Binds.
   Proof.
     intros I S NF I' S' NF' HL HL' HA Hk Hb.
     apply (closure_binds K_eq_dec Σ prog (fun c => ~ Cone P c)) with (rank := rank) (γ := γ);
-      [| | apply (local_ok_out Kb); assumption | apply (local_ok_out Kb); assumption | | exact Hk | exact Hb].
+      [| | apply local_ok_out; assumption | apply local_ok_out; assumption | | exact Hk | exact Hb].
     - intros c c' k' Hu Hd Hp Hc'; apply Hu.
       apply (cone_step Σ prog (fun _ => True) P c' c Hc' Logic.I); exists k'; split; assumption.
     - intros c c' k' _ Hd Hp; apply Hrank; left; exists k'; split; assumption.

@@ -86,6 +86,23 @@ module Make (S : Sym.S) = struct
          done_
         : (_, _, _) prog)
 
+  (* 挂进 agent 的上下文 (同 Racket 版): 每个 agent 挂一个子插件, 它登记的工具落在那个 agent 自己的 tools 上 *)
+  let agent_tool =
+    let p = "dsh/demo/payload.cjs" in
+    plugin ~name:"edsl-dsh-agent-tool" ~inject:[] ~ports:[ Port.decl tools ] ~optional:[] ~provide:[]
+      (put_port tools
+         (D.tool ~name:(str "edsl_agent_echo") ~description:(str "EDSL tool mounted into one agent")
+            ~parameters:(record [ ("type", str "object"); ("properties", record []) ])
+            ~output:(record [ ("schema", record [ ("type", str "string") ]); ("render", js p [ str "render" ]) ])
+            ~execute:(js p [ str "execute"; str "agent" ]) ())
+         done_
+        : ([ `Tools ], _, _) prog)
+
+  let mount_agent =
+    plugin ~name:"edsl-dsh-mount" ~host:Dsh.host ~inject:[] ~optional:[] ~provide:[]
+      (each_scoped agent (fun _ here -> mount here agent_mount agent_tool done_) done_
+        : (_, _, _) prog)
+
   (* dsh-whale-widget 0.4.2 的改写. 内层: 原插件 root.inject 回调的部分 *)
   let w = "dsh/whale/payload.cjs"
 
@@ -286,7 +303,10 @@ module Make (S : Sym.S) = struct
                      (put_port events (D.listener ~event:(str "agent/pre-step") ~handler:(js wp [ str "listener"; e; str "agent/pre-step" ]))
                         (put_port events (D.listener ~event:(str "tools/change") ~handler:(js wp [ str "listener"; e; str "tools/change" ]))
                            (on_scoped "agent/created" agent (fun ev -> field ev "agent")
-                              (fun ev _ -> resource "dsh/wmcp/agent.cjs" [ e; field ev "agent" ] (fun _ -> done_))
+                              (fun ev here ->
+                                resource "dsh/wmcp/agent.cjs" [ e; field ev "agent" ] (fun g ->
+                                    observe (record [ ("kind", str "source"); ("of", g) ]) (fun d ->
+                                        if_ (field d "any") (put_scoped here restrict (D.deny (field d "deny")) done_) done_)))
                               (spawn wmcp_tools (spawn wmcp_web done_))))))))
         : ([ `Wmcp | `Events ], [ `Sessions | `Agents ], [ `Wmcp ]) prog)
 
@@ -1855,7 +1875,7 @@ module Make (S : Sym.S) = struct
         : ([ `PluginConfig | `LiveConfig | `EntryId ], [ `WebStartup ], [ `Memory ]) prog)
 
   let plugins =
-    [ demo; gate; each_gate; each_preset; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
+    [ demo; gate; each_gate; each_preset; agent_tool; mount_agent; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
         compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare;
         we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine;

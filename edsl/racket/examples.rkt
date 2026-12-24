@@ -88,6 +88,32 @@
   (w <- resource worker "payload/square.js" (record [data (record [factor 3])]))
   (put tools (record [name "square"] [public #t] [prio 0] [exec (js "payload/ask.js" w)])))
 
+;; 裸 TCP 服务器 (edsl/EDSL.md 10.56): 同 listen, 每个连接交给处理器. 工具交出实际的地址.
+(define-plugin echo
+  #:inject (tools)
+  (s <- resource tcp 0 (js "payload/echo-tcp.js" "echo"))
+  (put tools (record [name "echo"] [public #t] [prio 0] [exec (js "payload/addr.js" s)])))
+
+;; 后端挂了即失败 (10.56): crash 为真时子进程自己退出, backend 按外部失败卸载, 它登记的工具随之撤回.
+(define-plugin backend
+  #:inject (tools)
+  (p <- resource process "node" (list "-e" "process.stdin.resume()") (record [crash #t]))
+  (put tools (record [name "backend"] [public #t] [prio 0] [exec (js "payload/pid.js" p)])))
+
+;; 持续的外部读取 (edsl/EDSL.md 10.58): 工具表里以 mcp__ 开头的名字, 表一变就重新问, 变了即重载, 工具交出的列表随之更新.
+;; 前缀把自己登记的 lister 排除在外: 回答若含自己的贡献, 每次重载都会改变回答, 永不停.
+(define-plugin lister
+  #:inject (tools)
+  (ts <- observe (record [kind "tools"] [prefix "mcp__"]))
+  (put tools (record [name "lister"] [public #t] [prio 0] [exec (js "payload/echo.js" ts)])))
+
+;; 出站连接带重连策略 (10.56): 断开后按 50, 100, 200 毫秒重试三次, 都连不上才算最终关闭, 那时 relink 失败.
+(define-plugin relink
+  #:inject (tools)
+  (w <- resource connect "ws://127.0.0.1:18644/edsl"
+       (record [reconnect (record [delay 50] [tries 3])] [crash #t]))
+  (put tools (record [name "relink"] [public #t] [prio 0] [exec (js "payload/wsend.js" w)])))
+
 ;; 键卫生 (edsl/EDSL.md 10.18): vault 私有地提供 secret, 只有它 spawn 的 vault-reader 看得见 (#:local);
 ;; 两个 vault 实例各有各的 secret, 互不相干.
 (define-plugin vault-reader
@@ -144,3 +170,10 @@
   (spawn counter-view)
   (on "count/bump" (ev)
     (update-data [count (field ev n)])))
+
+;; 客户端 (edsl/EDSL.md 10.60): 工具栏上挂一个徽标, 全局 keydown 时显示按下的键, #log 下每多一个子节点就加一.
+;; 三项都在撤销栈上: 插件卸载即摘下徽标、摘掉监听器、断开监视器.
+(define-plugin badge
+  (n <- resource dom-node "#toolbar" "span" (record [attrs (record [class "edsl-badge"] [data-count "0"])] [text "-"]))
+  (resource dom-listen "window" "keydown" (js "payload/dom.js" "key" n) (record [passive #t]))
+  (resource dom-watch "#log" (js "payload/dom.js" "count" n) (record [childList #t] [subtree #t])))

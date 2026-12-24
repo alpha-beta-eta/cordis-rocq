@@ -47,17 +47,13 @@ Section KeysTripleConf.
   Local Notation T := (tableK N_eq_dec Σ oN (KeysOptionalLive.rsX Σ oN)).
   Local Notation prog' := (Scoped.prog' N_eq_dec Σ T).
   (** ** Hypotheses *)
-  Variable Kb : nat.
-  Hypothesis tHK : forall c T, Termination.Bounded Σ Kb (tbody Σ (tprog c) T).
-  Local Notation TTInv := (TTInv N_eq_dec Σ C_eq_dec tprog Kb).
+  Local Notation TTInv := (TTInv N_eq_dec Σ C_eq_dec tprog).
   Variable orank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c d, OAbove Σ oN TSpawns c d -> orank c < orank d.
   Hypothesis Hbnd : forall c, orank c <= Rb.
   Hypothesis L : TLinked Σ tprog.
   Hypothesis Onr : KeysTriple.OptNotReq Σ tprog.
-  Hypothesis tTotal : forall c T y, In y (tprivs Σ (tprog c) ++ texports Σ (tprog c)) ->
-    AllDoneProv Σ y (tbody Σ (tprog c) T).
 
   Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
@@ -84,7 +80,7 @@ Section KeysTripleConf.
     TTInv γ0 -> KTLRun γ0 γ -> KOLRun N_eq_dec Σ oN γ0 γ /\ TTInv γ.
   Proof.
     intros I0 R; induction R as [γ|γ n ℓ γ1 γ2 Hin Hs R IH]; [split; [constructor | exact I0]|].
-    pose proof (ttinv_step N_eq_dec Σ C_eq_dec tprog Kb tHK L Onr γ γ1 _ I0 Hs) as I1.
+    pose proof (ttinv_step N_eq_dec Σ C_eq_dec tprog L Onr γ γ1 _ I0 Hs) as I1.
     destruct (IH I1) as [R' I2]; split; [|exact I2].
     rewrite (ktstep_core_kostep N_eq_dec Σ tprog γ ℓ (rs_resolved Σ _ γ (proj2 I0))) in Hs.
     exact (kolr_cons N_eq_dec Σ oN γ n ℓ γ1 γ2 Hin Hs R').
@@ -101,7 +97,7 @@ Section KeysTripleConf.
 
   (** ** Confluence with spawn *)
   Theorem ktspawn_confluence (γ0 γ1 γ2 : State) :
-    OIB N_eq_dec Σ C_eq_dec oN TSpawns Kb γ0 -> TTInv γ0 ->
+    OIB N_eq_dec Σ C_eq_dec oN TSpawns γ0 -> TTInv γ0 ->
     KTLRun γ0 γ1 -> KTLRun γ0 γ2 ->
     ktquiet γ1 -> ktquiet γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
     Agree Σ (onormB N_eq_dec Σ oN γ1) (onormB N_eq_dec Σ oN γ2) /\
@@ -111,15 +107,15 @@ Section KeysTripleConf.
     intros O0 I0 R1 R2 Q1 Q2 NF1 NF2.
     destruct (ktlrun_kolrun γ0 γ1 I0 R1) as [R1' I1].
     destruct (ktlrun_kolrun γ0 γ2 I0 R2) as [R2' I2].
-    exact (kospawn_confluenceB N_eq_dec Σ C_eq_dec oN TSpawns (tsp_body Σ tprog) (tsp_reacts Σ tprog) Kb tHK
-             orank Rb Hrank Hbnd Onr (osub_T Σ tprog L) tTotal Hwb HUI HTI HRI HCom
+    exact (kospawn_confluenceB N_eq_dec Σ C_eq_dec oN TSpawns (tsp_body Σ tprog) (tsp_reacts Σ tprog)
+             orank Rb Hrank Hbnd Onr (osub_T Σ tprog L) Hwb HUI HTI HRI HCom
              γ0 γ1 γ2 O0 R1' R2' (ktquiet_koquiet γ1 I1 Q1) (ktquiet_koquiet γ2 I2 Q2) NF1 NF2).
   Qed.
 
   (** The theorem's hypotheses on the start state hold initially. *)
-  Lemma ktstart_init : OIB N_eq_dec Σ C_eq_dec oN TSpawns Kb (@init Key Σ XC) /\ TTInv (@init Key Σ XC).
+  Lemma ktstart_init : OIB N_eq_dec Σ C_eq_dec oN TSpawns (@init Key Σ XC) /\ TTInv (@init Key Σ XC).
   Proof.
-    split; [exact (oib_init N_eq_dec Σ C_eq_dec oN TSpawns Kb) | exact (ttinv_init N_eq_dec Σ C_eq_dec tprog Kb)].
+    split; [exact (oib_init N_eq_dec Σ C_eq_dec oN TSpawns) | exact (ttinv_init N_eq_dec Σ C_eq_dec tprog)].
   Qed.
 
   Corollary ktspawn_confluence_init (γ1 γ2 : State) :

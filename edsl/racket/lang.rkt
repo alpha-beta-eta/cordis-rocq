@@ -11,14 +11,15 @@
 ;;; 没有 #:host 的插件, 同名的键仍是普通的 EDSL 键.
 ;;;
 ;;; 外部读取: (x <- ext e) 向外部世界问请求 e, 按回答继续; 一次运行里同一个请求同一个回答, 外部拒绝即加载失败.
+;;; 持续的外部读取: (x <- observe e) 同 ext, 另外回答变了 (世界通知) 即重新问, 变了就重载这个组件 (edsl/EDSL.md 10.58).
 ;;;
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
 ;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (edsl/PRIMITIVES.md).
 ;;;
-;;; 层目标 (docs/LAYERS.md): 端口表里带 layer 的端口是宿主声明的层目标, 只能写进 #:inject. put 的值是一层:
+;;; 层目标 (docs/extensions/LAYERS.md): 端口表里带 layer 的端口是宿主声明的层目标, 只能写进 #:inject. put 的值是一层:
 ;;; 值层 (record [set v] [prio n]), v 写成字面量时要在端口表的 values 里; 包装层 (record [wrap (js ...)] [prio n]),
 ;;; wrap 不能是字面量; 组合层每层取一种角色 (record [observe|args|result|around (js ...)] [prio n]) 或
-;;; (record [claim (js ...)] [run (js ...)] [prio n]), 函数都不能是字面量 (docs/LAYERS.md 2.3).
+;;; (record [claim (js ...)] [run (js ...)] [prio n]), 函数都不能是字面量 (docs/extensions/LAYERS.md 2.3).
 ;;; prio 写成字面量时要是非负整数. 实际值由所有者从全部层推导 (runtime/layers.js).
 ;;;
 ;;; 宿主的作用域 (交集生命期, edsl/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
@@ -27,12 +28,16 @@
 ;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (edsl/EDSL.md 10.34): 每个实例 x 一个, 依赖它的条目,
 ;;; 端口同 #:scope 的反应; 与 on 不同, 不等事件, 插件装上时已有的实例也有. 按谓词挑实例写在 body 里.
 ;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (edsl/EDSL.md 10.49).
+;;; (mount p) 同 (spawn p), 只是把子插件挂在所在作用域实例的上下文里 (dsh 的 agent.ctx.plugin, edsl/EDSL.md 10.59): 只能写在
+;;; 端口表里标了 mount 的作用域的 each 与 on #:scope 的体里.
 ;;; 条目变了, 子 fiber 按新值重新加载 (条目键重新提供), 所以谓词读它就是"按谓词维持".
 ;;; (emit ev e) 发出事件 ev, 载荷 e (edsl/EDSL.md 第 18 节): 每个 Active、挂了 (on ev ...) 的 fiber 每挂一次起一个反应
 ;;; 子 fiber. 启动程序与反应里都能写. 处理器经 emit 与 spawn 连成的事件图不能有环 (契约证书的 B 查它).
 ;;; 持久数据 (edsl/PERSIST.md): #:data ([f 类型 默认值] ...) 声明根的数据, 类型是 int、string、bool、(list string)、
 ;;; (list int), 默认值是字面量 (列表写成 (list v ...)); 子插件写 #:data inherit 读祖先根的数据. (x <- data) 读,
 ;;; (update-data [f e] ...) 写 (只在反应里): 写即更新, 运行时按新数据重启根 (PROPERTIES.md 4.4.1).
+;;; 局部回卷 (edsl/EDSL.md 21): #:rewind 的插件在依赖换了提供者时只撤到不再碰它的地方, 再从那里续上;
+;;; JS 生成 freer 形式. 不能与 #:provide、#:export 同用.
 ;;;
 ;;; 键卫生 (keys/, edsl/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
@@ -80,6 +85,8 @@
 (define-syntax-parameter data-decl #f)
 ;; 带作用域的反应里: 该作用域的端口表 (符号 -> jsexpr); 别处为 #f
 (define-syntax-parameter in-scope #f)
+;; 所在作用域能不能挂子插件 (端口表里作用域的 mount, edsl/EDSL.md 10.59): (mount p) 只能写在这样的作用域的 each 与 on #:scope 体里
+(define-syntax-parameter in-scope-mount #f)
 
 (begin-for-syntax
   (define-runtime-path hosts-dir "../hosts")
@@ -112,8 +119,43 @@
   ;; watch 要路径与处理器, 选项可省: 路径写成字面量时要是非空字符串, 选项写成 (record ...) 时字段只能是
   ;; recursive, 写成字面量时要是布尔.
   ;; worker 要脚本路径 (相对 edsl/), 选项可省: 路径写成字面量时要是非空字符串, 选项写成 (record ...) 时字段
-  ;; 只能是 data (交给线程的 workerData).
-  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2)))
+  ;; 只能是 data (交给线程的 workerData)、limits (Worker 的 resourceLimits, 写成 record 字面量时字段只能是那四个, 字面量要是正数)
+  ;; 与 crash.
+  ;; tcp 同 listen, 只是不经 HTTP (每个连接交给处理器).
+  ;; crash (process、connect、worker 的选项, edsl/EDSL.md 10.56) 写成字面量时要是布尔; connect 另有 reconnect, 写成 record
+  ;; 字面量时字段只能是 delay 与 tries, 字面量要是正整数.
+  ;; 客户端原语 (edsl/EDSL.md 10.60, runtime/dom.js): dom-node 要父选择器与标签, 选项可省 (attrs 写成 record 字面量时属性名不能
+  ;; 以 on 开头, 字面量值要是字符串; text 字面量要是字符串); dom-listen 要目标 ("window" 或 "document")、事件名与处理器, 选项
+  ;; capture、passive 是布尔; dom-watch 要选择器与处理器, 选项 childList、attributes、characterData、subtree 是布尔.
+  ;; 选择器与事件名写成字面量时要是非空字符串, 标签要是元素名.
+  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2) (tcp 2 3)
+                  (dom-node 2 3) (dom-listen 3 4) (dom-watch 2 3)))
+  (define (check-nonempty! who what v)
+    (define d (syntax-e v))
+    (when (and (opt-literal? d) (not (and (string? d) (> (string-length d) 0))))
+      (raise-syntax-error 'resource (format "~a 的~a要是非空字符串" who what) v)))
+  (define ((check-bools who) f v)
+    (define b (syntax-e v))
+    (when (and (opt-literal? b) (not (boolean? b)))
+      (raise-syntax-error 'resource (format "~a 的 ~a 要是布尔, 给了 ~a" who f b) v)))
+  (define (opt-literal? v) (not (or (pair? v) (symbol? v))))
+  (define (check-crash! who v)
+    (define b (syntax-e v))
+    (when (and (opt-literal? b) (not (boolean? b)))
+      (raise-syntax-error 'resource (format "~a 的 crash 要是布尔, 给了 ~a" who b) v)))
+  ;; 选项 record 字面量的检查: fields 是允许的字段名, check 对每个字段 (名字, 值) 再查
+  (define (check-opts! who e fields [check void])
+    (syntax-parse e
+      #:datum-literals (record)
+      [(record [f:id v] ...)
+       (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))])
+         (unless (memq (syntax-e f) fields)
+           (raise-syntax-error 'resource (format "~a 没有选项 ~a (有: ~a)" who (syntax-e f)
+                                                 (string-join (map symbol->string fields) ", "))
+                               f))
+         (when (eq? (syntax-e f) 'crash) (check-crash! who v))
+         (check (syntax-e f) v))]
+      [_ (void)]))
   (define (check-prim! p args)
     (define n (assq (syntax-e p) prims))
     (unless n
@@ -144,41 +186,31 @@
             (when (and (not (pair? v)) (not (symbol? v)) (not (string? v)))
               (raise-syntax-error 'resource "process 的参数要是字符串" e)))]
          [_ (void)])
-       (when (= (length as) 3)
-         (syntax-parse (caddr as)
-           #:datum-literals (record)
-           [(record [f:id _] ...)
-            (for ([f (syntax->list #'(f ...))])
-              (unless (memq (syntax-e f) '(cwd env))
-                (raise-syntax-error 'resource (format "process 没有选项 ~a (有: cwd, env)" (syntax-e f)) f)))]
-           [_ (void)]))]
-      [(listen)
+       (when (= (length as) 3) (check-opts! "process" (caddr as) '(cwd env crash)))]
+      [(listen tcp)
        (define port (syntax-e (car as)))
        (when (and (not (pair? port)) (not (symbol? port)) (not (and (exact-integer? port) (<= 0 port 65535))))
-         (raise-syntax-error 'resource (format "listen 的端口要是 0 到 65535 的整数, 给了 ~a" port) (car as)))
-       (when (= (length as) 3)
-         (syntax-parse (caddr as)
-           #:datum-literals (record)
-           [(record [f:id _] ...)
-            (for ([f (syntax->list #'(f ...))])
-              (unless (eq? (syntax-e f) 'host)
-                (raise-syntax-error 'resource (format "listen 没有选项 ~a (有: host)" (syntax-e f)) f)))]
-           [_ (void)]))]
+         (raise-syntax-error 'resource (format "~a 的端口要是 0 到 65535 的整数, 给了 ~a" (syntax-e p) port) (car as)))
+       (when (= (length as) 3) (check-opts! (symbol->string (syntax-e p)) (caddr as) '(host)))]
       [(connect)
        (define url (syntax-e (car as)))
        (when (and (not (pair? url)) (not (symbol? url)) (not (and (string? url) (regexp-match? #rx"^wss?://" url))))
          (raise-syntax-error 'resource "connect 的 URL 要以 ws:// 或 wss:// 开头" (car as)))
        (when (= (length as) 2)
-         (syntax-parse (cadr as)
-           #:datum-literals (record)
-           [(record [f:id v] ...)
-            (for ([f (syntax->list #'(f ...))] [v (syntax->list #'(v ...))])
-              (unless (eq? (syntax-e f) 'timeout)
-                (raise-syntax-error 'resource (format "connect 没有选项 ~a (有: timeout)" (syntax-e f)) f))
-              (define ms (syntax-e v))
-              (when (and (not (pair? ms)) (not (symbol? ms)) (not (and (exact-integer? ms) (> ms 0))))
-                (raise-syntax-error 'resource (format "connect 的超时要是正整数毫秒, 给了 ~a" ms) v)))]
-           [_ (void)]))]
+         (check-opts! "connect" (cadr as) '(timeout reconnect crash)
+           (λ (f v)
+             (case f
+               [(timeout)
+                (define ms (syntax-e v))
+                (when (and (opt-literal? ms) (not (and (exact-integer? ms) (> ms 0))))
+                  (raise-syntax-error 'resource (format "connect 的超时要是正整数毫秒, 给了 ~a" ms) v))]
+               [(reconnect)
+                (check-opts! "connect 的 reconnect" v '(delay tries)
+                  (λ (g w)
+                    (define n (syntax-e w))
+                    (when (and (opt-literal? n) (not (and (exact-integer? n) (> n 0))))
+                      (raise-syntax-error 'resource (format "connect 的 reconnect 的 ~a 要是正整数, 给了 ~a" g n) w))))]
+               [else (void)]))))]
       [(watch)
        (define p (syntax-e (car as)))
        (when (and (not (pair? p)) (not (symbol? p)) (not (and (string? p) (> (string-length p) 0))))
@@ -194,23 +226,58 @@
               (when (and (not (pair? b)) (not (symbol? b)) (not (boolean? b)))
                 (raise-syntax-error 'resource (format "watch 的 recursive 要是布尔, 给了 ~a" b) v)))]
            [_ (void)]))]
+      [(dom-node)
+       (check-nonempty! "dom-node" "父选择器" (car as))
+       (define tag (syntax-e (cadr as)))
+       (when (and (opt-literal? tag) (not (and (string? tag) (regexp-match? #rx"^[A-Za-z][A-Za-z0-9-]*$" tag))))
+         (raise-syntax-error 'resource (format "dom-node 的标签要是元素名, 给了 ~a" tag) (cadr as)))
+       (when (= (length as) 3)
+         (check-opts! "dom-node" (caddr as) '(attrs text)
+           (λ (f v)
+             (case f
+               [(text) (define t (syntax-e v))
+                       (when (and (opt-literal? t) (not (string? t)))
+                         (raise-syntax-error 'resource "dom-node 的 text 要是字符串" v))]
+               [(attrs)
+                (syntax-parse v
+                  #:datum-literals (record)
+                  [(record [a:id w] ...)
+                   (for ([a (syntax->list #'(a ...))] [w (syntax->list #'(w ...))])
+                     (when (regexp-match? #rx"^[oO][nN]" (symbol->string (syntax-e a)))
+                       (raise-syntax-error 'resource
+                         (format "dom-node 的属性 ~a 是行内处理器: 行为经载荷挂在节点句柄上" (syntax-e a)) a))
+                     (define d (syntax-e w))
+                     (when (and (opt-literal? d) (not (string? d)))
+                       (raise-syntax-error 'resource (format "dom-node 的属性 ~a 要是字符串" (syntax-e a)) w)))]
+                  [_ (void)])]))))]
+      [(dom-listen)
+       (define t (syntax-e (car as)))
+       (when (and (opt-literal? t) (not (member t '("window" "document"))))
+         (raise-syntax-error 'resource (format "dom-listen 的目标只能是 \"window\" 或 \"document\", 给了 ~s" t) (car as)))
+       (check-nonempty! "dom-listen" "事件名" (cadr as))
+       (when (= (length as) 4) (check-opts! "dom-listen" (cadddr as) '(capture passive) (check-bools "dom-listen")))]
+      [(dom-watch)
+       (check-nonempty! "dom-watch" "选择器" (car as))
+       (when (= (length as) 3)
+         (check-opts! "dom-watch" (caddr as) '(childList attributes characterData subtree) (check-bools "dom-watch")))]
       [(worker)
        (define p (syntax-e (car as)))
        (when (and (not (pair? p)) (not (symbol? p)) (not (and (string? p) (> (string-length p) 0))))
          (raise-syntax-error 'resource "worker 的脚本要是非空字符串 (相对 edsl/ 的路径)" (car as)))
        (when (= (length as) 2)
-         (syntax-parse (cadr as)
-           #:datum-literals (record)
-           [(record [f:id _] ...)
-            (for ([f (syntax->list #'(f ...))])
-              (unless (eq? (syntax-e f) 'data)
-                (raise-syntax-error 'resource (format "worker 没有选项 ~a (有: data)" (syntax-e f)) f)))]
-           [_ (void)]))]))
+         (check-opts! "worker" (cadr as) '(data limits crash)
+           (λ (f v)
+             (when (eq? f 'limits)
+               (check-opts! "worker 的 limits" v '(maxOldGenerationSizeMb maxYoungGenerationSizeMb codeRangeSizeMb stackSizeMb)
+                 (λ (g w)
+                   (define n (syntax-e w))
+                   (when (and (opt-literal? n) (not (and (real? n) (> n 0))))
+                     (raise-syntax-error 'resource (format "worker 的 limits 的 ~a 要是正数, 给了 ~a" g n) w))))))))]))
   (define (port-read! who k)
     (define spec (port-spec k))
     (when (and spec (not (hash-ref spec 'read #f)))
       (raise-syntax-error who (format "端口 ~a 不能 read" (syntax-e k)) k)))
-  ;; 对象目标 (docs/LAYERS.md 2.5): methods 写成 record 字面量, 每个字段是对象的一个成员, 值是那个成员的一层,
+  ;; 对象目标 (docs/extensions/LAYERS.md 2.5): methods 写成 record 字面量, 每个字段是对象的一个成员, 值是那个成员的一层,
   ;; 不能带 prio (成员的优先级是整个对象的); 成员的一层再按成员自己的端口检查.
   (define (object-check! k layer e)
     (syntax-parse e
@@ -279,7 +346,7 @@
                    (raise-syntax-error 'put "层的 prio 要是非负整数" v))]
          [(sig) (sig-check! k layer v)]
          [(outside)
-          ;; 相对声明 (docs/LAYERS.md 2.6): 标记的列表; 写成字面量时每一项都要是字符串
+          ;; 相对声明 (docs/extensions/LAYERS.md 2.6): 标记的列表; 写成字面量时每一项都要是字符串
           (syntax-parse v
             #:datum-literals (list)
             [(list t ...)
@@ -290,7 +357,7 @@
             [_ (when lit? (raise-syntax-error 'put (format "层目标 ~a 的 ~a 要写成 (list ...)" (syntax-e k) (syntax-e f)) v))])]
          [else (void)]))]))
 
-;; 层的 sig (接口要求, research/layers-advice.md 课题 A): 写成 record 字面量时, 目标要声明了 sig, 且字面量字段与之相同.
+;; 层的 sig (接口要求, docs/research/layers-advice.md 课题 A): 写成 record 字面量时, 目标要声明了 sig, 且字面量字段与之相同.
 ;; 不是字面量的由运行时查 (runtime/layers.js 的 checkSig).
 (define-for-syntax (sig-check! k layer v)
   (define tsig (hash-ref layer 'sig #f))
@@ -381,7 +448,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext entry put provide spawn on emit data update-data each resource when if fail platform-case
+  (define reserved '(read read? ext observe entry put provide spawn mount on emit data update-data each resource when if fail platform-case try loop par await
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))
@@ -618,7 +685,8 @@
               (~optional (~seq #:optional (o:id ...)))
               (~optional (~seq #:provide (p:id ...)))
               (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...)))
-              (~optional (~seq #:data dspec)))
+              (~optional (~seq #:data dspec))
+              (~optional (~and rw #:rewind)))
         ...
         body ...)
      (set! plugin-names (cons (syntax-local-introduce #'name) plugin-names))
@@ -646,6 +714,9 @@
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
      (for ([f (or (attribute pf) '())]) (check-platform! f))
      (define dat (and (attribute dspec) (parse-data #'dspec)))
+     ;; #:rewind (edsl/EDSL.md 21): rt.js 只回卷不提供的根 fiber
+     (when (and (attribute rw) (pair? (append (ids 'p) (ids 'x))))
+       (raise-syntax-error 'define-plugin "#:rewind 的插件不能 #:provide 或 #:export" (attribute rw)))
      (with-syntax ([(i ...) (ids 'i)]
                    [dat dat]
                    [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]
@@ -659,9 +730,11 @@
                    [ports ports]
                    [scopes scopes]
                    [(pfs ...) (map (λ (f) (symbol->string (syntax-e f))) (or (attribute pf) '()))]
-                   [wrap (if (attribute pf) #'with-platforms #'begin0)])
+                   [wrap (if (attribute pf) #'with-platforms #'begin0)]
+                   [rewind? (and (attribute rw) #t)])
        #`(define name
           (plugin-at
+          (plugin-with-rewind
           (plugin-with-data
           (wrap
            (plugin (symbol->string 'name)
@@ -678,6 +751,7 @@
                        (stmts body ...))))
            '(pfs ...))
           'dat)
+          'rewind?)
           '#,(or (loc-of stx) #f))))]))
 
 ;; #:data 的展开期检查 (edsl/PERSIST.md 3.1): 'inherit, 或 ((名字 类型 默认值) ...), 名字是字符串, 默认值是 jsexpr 式的
@@ -734,9 +808,9 @@
      ;; 端口形状等检查看到的就是字面量
      (define leaf?
        (syntax-parse #'s0
-         #:datum-literals (put provide resource emit <- ext)
+         #:datum-literals (put provide resource emit <- ext observe)
          [((~or put provide resource emit) . _) #t]
-         [(_ <- (~or resource ext) . _) #t]
+         [(_ <- (~or resource ext observe) . _) #t]
          [_ #f]))
      (with-syntax ([s (if leaf? (fold-literals #'s0) #'s0)])
        (if loc
@@ -745,8 +819,8 @@
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext entry data update-data put provide spawn on emit resource when if fail platform-case
-                      for-literal case-literal)
+    #:datum-literals (<- read read? ext observe entry data update-data put provide spawn mount on emit resource when if fail platform-case
+                      for-literal case-literal try else loop par await)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (edsl/EDSL.md 10.50): 展开成语句, 接在 rest 前面
     [(_ (for-literal ([m:id src]) s ...) rest ...)
@@ -778,6 +852,9 @@
     ;; 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
     [(_ (x:id <- ext e) rest ...)
      #'(ext/r (expr e) (λ (x) (stmts rest ...)))]
+    ;; 持续的外部读取 (edsl/EDSL.md 10.58): 同 ext, 世界通知回答变了时重新问
+    [(_ (x:id <- observe e) rest ...)
+     #'(ext/r (expr e) (λ (x) (stmts rest ...)) #t)]
     ;; 实例条目 (edsl/EDSL.md 10.49): 只在带作用域的子 fiber 里, 那里条目键是依赖, 总在场
     [(_ (x:id <- (~and e entry)) rest ...)
      (unless (syntax-parameter-value #'in-scope)
@@ -797,6 +874,10 @@
        (for ([f (syntax->list #'(f ...))] #:unless (member (symbol->string (syntax-e f)) dd))
          (raise-syntax-error 'update-data (format "数据没有字段 ~a" (syntax-e f)) f)))
      #'(update-data/r (expr (record [f e] ...)) (stmts rest ...))]
+    ;; 加载中途等待 (edsl/EDSL.md 26): 读可选键 k, 它不在时停下等它出现
+    [(_ (x:id <- await k:id) rest ...)
+     (check-key! 'await #'k '(optional))
+     #'(await/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
     [(_ (x:id <- read? k:id) rest ...)
      (check-key! 'read? #'k '(optional))
      (port-read! 'read? #'k)
@@ -825,13 +906,24 @@
      (with-syntax ([c (plugin-name-of #'nm #'nm)]) #'(spawn/r c (stmts rest ...)))]
     [(_ (spawn c:id) rest ...)
      #'(spawn/r c (stmts rest ...))]
+    ;; 挂进作用域实例的上下文 (edsl/EDSL.md 10.59)
+    [(_ (mount nm) rest ...)
+     (unless (syntax-parameter-value #'in-scope-mount)
+       (raise-syntax-error 'mount
+         (if (syntax-parameter-value #'in-scope)
+             "所在的作用域不能挂子插件 (端口表里它的 mount 不为真)"
+             "mount 只能写在 each 或 on #:scope 的体里 (别处没有可挂的实例)")
+         #'nm))
+     (with-syntax ([c (if (identifier? #'nm) #'nm (plugin-name-of #'nm #'nm))])
+       #'(spawn/r c (stmts rest ...) #t))]
     [(_ (on ev:str (x:id) #:scope s:id e body ...) rest ...)
      (define d (syntax-parameter-value #'declared))
      (define sc (hash-ref (list-ref d 4) (syntax-e #'s) #f))
      (unless sc (raise-syntax-error 'on (format "宿主没有作用域 ~a (要 #:host 且端口表的 scopes 中有它)" (syntax-e #'s)) #'s))
      (with-syntax ([sports (hash-ref sc 'ports)]
+                   [mnt (eq? (hash-ref sc 'mount #f) #t)]
                    [(pn ...) (sort (map symbol->string (hash-keys (hash-ref sc 'ports))) string<?)])
-       #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports]) (stmts body ...)))
+       #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports] [in-scope-mount mnt]) (stmts body ...)))
                (stmts rest ...)
                (list (symbol->string 's) (λ (x) (expr e)) (list pn ...))))]
     [(_ (each s:id (x:id) body ...) rest ...)
@@ -839,13 +931,14 @@
      (define sc (hash-ref (list-ref d 4) (syntax-e #'s) #f))
      (unless sc (raise-syntax-error 'each (format "宿主没有作用域 ~a (要 #:host 且端口表的 scopes 中有它)" (syntax-e #'s)) #'s))
      (with-syntax ([sports (hash-ref sc 'ports)]
+                   [mnt (eq? (hash-ref sc 'mount #f) #t)]
                    [(pn ...) (sort (map symbol->string (hash-keys (hash-ref sc 'ports))) string<?)])
        ;; 借 on/r 的口子: 事件为 #f 即 each, 作用域没有 of
-       #'(on/r #f (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports]) (stmts body ...)))
+       #'(on/r #f (λ (x) (syntax-parameterize ([reacting? #t] [in-scope 'sports] [in-scope-mount mnt]) (stmts body ...)))
                (stmts rest ...)
                (list (symbol->string 's) #f (list pn ...))))]
     [(_ (on ev:str (x:id) body ...) rest ...)
-     #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope #f]) (stmts body ...)))
+     #'(on/r 'ev (λ (x) (syntax-parameterize ([reacting? #t] [in-scope #f] [in-scope-mount #f]) (stmts body ...)))
              (stmts rest ...)
              #f)]
     ;; 发出事件 (edsl/EDSL.md 第 18 节): 事件名是字面量 (链接期按名字查事件环), 载荷是值, 运行时冻结
@@ -866,6 +959,16 @@
     [(_ (when c s ...) rest ...+) #'(seq/r (stmts (when c s ...)) (stmts rest ...))]
     [(_ (if c (s ...) (t ...))) #'(if/r (expr c) (stmts s ...) (stmts t ...))]
     [(_ (if c (s ...) (t ...)) rest ...+) #'(seq/r (stmts (if c (s ...) (t ...))) (stmts rest ...))]
+    ;; 局部 catch (edsl/EDSL.md 22): 主体中途失败时撤到 try 之前, 改走 else 的语句
+    [(_ (try (s ...) (else h ...))) #'(try/r (stmts s ...) (stmts h ...))]
+    ;; 有界循环 (edsl/EDSL.md 24): 对列表 e 的每一项 x 走 s ..., 上界 n 是正的整数常量
+    [(_ (loop (x:id e) #:max n:exact-positive-integer s ...)) #'(loop/r (expr e) 'n (λ (x) (stmts s ...)))]
+    [(_ (~and t (loop . _)) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
+    ;; 原样交回 try 语句 (而不是重新拼一个), 它的源码位置才留得住 (生成的 I.try 行要指回它)
+    [(_ (~and t (try (s ...) (else h ...))) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
+    ;; fiber 内的并发 (edsl/EDSL.md 25): 至少两个分支, 交错着走, 全走完再往下; 分支里绑定的名字出不了分支
+    [(_ (par (s ...) (t ...) ...+)) #'(par/r (list (stmts s ...) (stmts t ...) ...))]
+    [(_ (~and p (par . _)) rest ...+) #'(seq/r (stmts p) (stmts rest ...))]
     ;; 模板调用 (edsl/EDSL.md 10.50)
     [(_ (~and call (t:id a ...)) rest ...)
      #:when (template-ref #'t)

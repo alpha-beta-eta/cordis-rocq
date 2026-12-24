@@ -76,16 +76,20 @@
 
 **另外两块。**
 
-1. **终止（已完成，`VTermination.v`，约 550 行，没有新公理）。** 不能从核心搬：`VClear` 之后 fiber 会重新
-   加载，增加工作量，而核心的度量 `Termination.mu` 把失败的 fiber 记为几乎为零。新度量 `vmu` 只在三处与
-   `mu` 不同：视图过时的失败 fiber 记为"比有同样 target 的 `Inactive None` 多一步"；视图过时、带错误的
-   Unloading fiber 记为撤销项加收尾再加同样的量；target 已转向的 Loading fiber 比核心多 1（它现在可能以
-   过时的失败结束，比 divert 多走一步）。证明沿用 `Termination.v` 的结构：走一步的 fiber 的度量下降
-   （`vmu_drop`）；秩不高于它的其他 fiber 不变（`vmu_other`）；于是按秩的字典序下降（`vphi_drop`）；
+1. **终止（已完成，`VTermination.v`，约 500 行，没有新公理）。** 不能从核心搬：`VClear` 之后 fiber 会重新
+   加载，增加工作量，而核心的度量 `Termination.mu` 把失败的 fiber 记为几乎为零。新度量 `vmuW` 是
+   `TermWF.muW`（层级、程序、计数的三元组，按字典序，程序按直接子项序），只在两处不同：视图过时的失败
+   fiber 记为"比有同样 target 的 `Inactive None` 多一步"（target 存在时是第 2 层计数 1，否则第 0 层）；
+   视图过时、带错误的 Unloading fiber 记为撤销项加收尾再加同样的量。target 已转向的 Loading fiber 在
+   `muW` 里已是第 3 层，高于过时失败能记的任何量，所以它以过时的失败结束时多走的一步由层级支付，不用
+   组件体的上界。证明沿用 `TermWF.v` 的结构：走一步的 fiber 的度量下降（`vmuW_drop`，不涉及失败的情形
+   直接用 `muW_drop`）；秩不高于它的其他 fiber 不变（`vmuW_other`，经 `muW_other`）；于是按秩的字典序下降（`vphi_drop`）；
    `VClear` 只降低本 fiber 的度量，其余全不变（`vclear_drop`、`vclear_other`）。结论：生命周期步（核心的
    加上 `VClear`）不会无限进行（`vtermination`、`vtermination_reachable`）。核心关于 target、撤销权重、
-   秩的引理（`lstep_effects`、`target_stable`、`mu_other`、`Wt_*`、`own_item_ne`）原样复用。成立的原因
+   秩的引理（`lstep_effects_w`、`target_stable_w`、`muW_drop`、`muW_other`、`Wt_*`、`own_item_ne_w`）原样复用。成立的原因
    与核心相同：失败的视图过时，只能是更低秩的提供者换了一次提供，而那一步已经让更低秩的度量下降。
+   只要秩与上界（`Hrank`、`Hbnd`），不要组件体有界，不变式是 `TInvW`（原来的数值度量 `vmu` 要 `Kb`，
+   已换掉）。
 2. **合流包含失败（`Classify.v`）。** 这是主体中最大的一块，拆成两层，先做不含 spawn 的版本。
 
    **第 1 层（已完成）：失败集合相同时，控制状态合流。** `vcontrol_confluence`：从同一个状态出发、只走生命周期
@@ -95,7 +99,7 @@
    （`fix_unique_guard`）。稳定状态的形状多一种"失败"（`vsettled_shape`）。核心的 `Total`（走到 `Done` 的
    路径都提供声明的键）本来就允许程序在某些路径上失败，不用改。
 
-   **第 2 层（已完成）：两次执行的失败集合相同。** `IdealFail.v`（约 120 行）与 `FailCrux.v`（约 900 行），
+   **第 2 层（已完成）：两次执行的失败集合相同。** `IdealFail.v`（约 190 行）与 `FailCrux.v`（约 900 行），
    没有新公理。主定理 `vconfluence_failures`：从不经 `O-React` 可达的状态出发、只走生命周期步（含 `VClear`）、终于 quiet 的
    两次执行，失败的 fiber 相同，fiber 集合、组件、Active 集合、每个键的提供者也相同。
 
@@ -118,8 +122,9 @@
 
    **服务状态（已完成，`StateConfF.v`）。** 核心 `StateConf.v` 对"没有失败的 fiber"的依赖只在一条引理里：终态
    的 fiber 要么是未失败的 Inactive，要么是带完整理想轨迹的 Active（`final_fiber`）。失败的 fiber 也是 Inactive，
-   累加器为空，所以其余证明不受影响。`StateConfF.v` 复制 `StateConf.v` 到 `final_evs` 为止，`Final` 不再要求
-   `NoFailed`，`final_fiber` 允许任意错误标记；`state_confluence` 改写为以控制层的一致为前提的 `state_agree`。
+   累加器为空，所以其余证明不受影响。2026-12-21 起这部分直接在核心里证：`StateConf.FinalE`（`PInvW` 加落定，
+   不要求 `NoFailed`）、允许任意错误标记的 `final_fiber_e`，以及以控制层的一致为前提的 `state_agree_e`；核心的
+   `Final`、`FinalW` 版本都是推论。此前 `StateConfF.v` 把 `StateConf.v` 复制到 `final_evs` 为止，现在只剩下面一条。
    `vstate_confluence` 与 `vconfluence_failures` 合起来：两次执行终态中每个绑定的服务状态 ≃。
 
    **含 spawn（已完成，`SpawnConfF.v`，义务 B）。** spawn 冲突导致的失败由调度决定（两个父 fiber 是否同时
@@ -141,13 +146,15 @@
    不含 spawn 时 B 平凡成立（`FailConf.v` 这样实例化）。
 
    为此 `FailCrux.v` 的义务从"不 spawn"放宽为 B，跨两次执行的不含 spawn 部分移到 `FailConf.v`。
-   `SpawnConfF.v` 复制核心 `SpawnConf.v`：
+   `SpawnConfF.v` 只证与失败有关的部分，不看失败的部分（`SLInv`、规范名 `CN`、根的保持 `RootKeep`、`roots_match_e`、块引理）直接用核心 `SpawnConf.v` 的（2026-12-21 前是复制的）：
 
-   - `Final` 取自 `StateConfF.v`（不要求 `NoFailed`）；
+   - `Final` 是核心的 `StateConf.FinalE`（不要求 `NoFailed`）；
    - 沿规范名的对应（`Corresp`）多一项"失败标记相同"（`failmark`，没有失败时为 `None`）；归纳步 `corr_pair` 按 `failed_same` 的办法把 fiber 分成
      无 target、Active（理想轨迹走到 `Done`）、失败（理想轨迹失败）三类，两次执行中它看到同样的初始状态，
      所以类别相同；
-   - `final_agree`：根对应的两个终态在重命名意义下一致，失败的 fiber 也对应，标记相同（`AgreeL` 多一项）；
+   - `final_agree`：根对应的两个终态在重命名意义下一致，失败的 fiber 也对应，标记相同（`AgreeL` 多一项）。
+     归纳本身是核心的 `SpawnConf.final_agree_g`（2026-12-22 起对标记与终态参数化），这里只给出标记 `failmark`、
+     终态 `FX`（`FinalS` 加 `FailChar`）与归纳步 `corr_pair`；
    - `vspawn_confluence`：从不经 `O-React` 可达、且满足 `SLInv` 的状态出发、只走生命周期步（含 `VClear`）、终于
      quiet 的两次执行在重命名意义下一致。`SLInv` 与核心 `spawn_confluence` 的前提相同，不能由可达性卸下：处置一个
      spawn 出的子 fiber（`O-Dispose` 不限根）会使它不成立；只处置根的编排（`DynamicF.v`）保持它。`VClear` 即 `O-Reset`，补证了它保持 `SLInv` 与根 fiber（`sl_oreset`、`rk_oreset`）。
@@ -167,48 +174,74 @@
 
 ## 2. Cordis 的现状（证据）
 
-依据：上游 `D:\cordis\packages\core\src`（`7f92195`，2026-11-07）与 dsh vendored 版本
-（`D:\deepseek-harness\vendor\cordis\src`，dsh `fcc0ad4`）。只读代码和上游测试得出，没有另写测试复现。
-行号指上游，除非注明。两份代码没有 `AbortSignal`，也没有 `internal/error` 事件；错误存在私有字段
-`Fiber._error`（`fiber.ts:130`），状态由 `_getState()` 按 `uid === null` → DISPOSED、`_error` → FAILED、
-epoch ≠ INACTIVE → ACTIVE、否则 PENDING 的顺序算出（`fiber.ts:365-370`）。
+本节的 Cordis 指上游 Cordis：`packages/core/src`，按 `8dece7f`（2026-12-21）核对，行号指 `8dece7f`，除非注明。
+dsh 的 Cordis（dsh `9e7a095`，`D:\deepseek-harness\vendor\cordis\src`）不同的地方集中在本节末尾，行号标 dsh。
+初稿按上游 `7f92195`（2026-11-07）与 dsh 的 Cordis（dsh `fcc0ad4`）写成；
+只读代码和上游测试得出，没有另写测试复现。初稿时两份代码都没有 `AbortSignal` 与错误事件；`8dece7f` 有了
+`fiber.signal`（卸载开始时 abort，`fiber.ts:1192-1195`）和组件宿主上的 `error` 事件（`_reportError`，
+`component.ts:234-243`），原先记日志的地方都改为发这个事件。错误存在私有字段 `Fiber._failure`（`fiber.ts:277`），
+配置校验的拒绝另存在 `_validation` 里；状态存在 `_state`，每次转移时由 `_getState()` 按 `_disposed` → DISPOSED、
+失败（`_failure` 或校验被拒）→ FAILED、有已提交的依赖视图 → ACTIVE、否则 PENDING 的顺序算出（`fiber.ts:729-739`），
+加载、更新、卸载、校验中则是对应的中间状态（`VALIDATING` 由 #479 加入）。
 
 ### 2.1 各类错误
 
 | 错误 | Cordis 的处理 | 终态 | 对照原则 |
 |---|---|---|---|
-| `apply` 同步抛错、promise 拒绝（含 await 的外部 IO）、生成器 `next()` 抛错 | `_reload` 捕获（`fiber.ts:462-470`），记日志；epoch 未变时置 `_error`，然后 `_unload` 撤掉已登记的效应 | FAILED | 程序失败与外部失败不区分（P4） |
-| `provide` 的键已登记 | `reflect.ts:225` 抛错，在 `apply` 中即 `apply` 失败。旧 owner 的 `uid` 置空并**不**删除它的 impl，impl 要等它的撤回 disposer 运行（`reflect.ts:234`），而 `_unload` 先等全部依赖者退出（`fiber.ts:485-487`） | FAILED，旧绑定删掉之后也不重试 | 违反 P2、P1（#358） |
-| 运行期 `provide`、`ctx.effect` 抛错（如在监听器里） | 只抛给调用者 | fiber 状态不变 | 符合 P3 |
-| fiber 级 disposer 抛错 | `_unload` 中每个顶层 disposer 单独 `try/catch` 记日志，`Promise.all` 照常完成（`fiber.ts:492-502`） | 与没出错时相同，不置 `_error` | 符合 P3；服务登记与资源释放不分，泄漏没有记录（P4） |
-| 同一个 `ctx.effect` 内的子 disposer 抛错 | 子 disposer 按顺序串行；同步抛错会中断循环，而条目已经 `splice(0)` 移走，**同组剩下的 disposer 不再调用**；异步拒绝时后面的 `.then(dispose)` 同样跳过（`fiber.ts:298-311`，vendored `fiber.ts:437-446` 相同） | 泄漏同组较早登记的资源 | 违反 P3：一项失败连带别的项 |
-| 依赖缺失 | 不是错误，epoch 为 INACTIVE（`fiber.ts:418-430`） | PENDING | 符合 P2 |
-| 提供者失败 | 依赖者被通知后卸载 | 依赖者 PENDING，不是 FAILED；提供者经 `update()` 恢复后自动重载 | 符合 P3 |
-| 子 fiber 失败 | 只记在子 fiber 上；父 fiber 的 `apply` 若 `await ctx.plugin(child)` 则父 fiber 也失败 | | 显式等待时传播，其余符合 P3 |
-| 父 fiber 失败、重启、dispose | `_unload` 运行子 fiber 的 dispose 效应 | 子 fiber DISPOSED | 与核心的 `L-RetireChild` 一致 |
+| `apply` 同步抛错、promise 拒绝（含 await 的外部 IO）、生成器 `next()` 抛错 | `_load` 捕获（`fiber.ts:755-761`），发 `error` 事件；epoch 未变时置 `_failure`，然后 `_advanceActive` 进入 `_unload` 撤掉已登记的效应 | FAILED | 程序失败与外部失败不区分（P4） |
+| 配置校验失败（#474/#479 起校验并入生命周期，可异步） | 初次加载与 `_replace` 的校验被拒时记在 `_validation`，发 `error` 事件，不运行 `apply`（`fiber.ts:855-865`、`700-701`）；`update()` 的校验被拒只拒绝那次调用返回的 promise，fiber 不动（`fiber.ts:867-882`） | 前者 FAILED；后者不变 | 符合 P3 |
+| `update` 监听器（`ctx.fiber.on('update')`，旧写法 `internal/update` 已弃用）抛错 | `_update` 捕获，epoch 未变时置 `_failure` 并卸载（`fiber.ts:825-833`） | FAILED | 同第一行 |
+| `provide` 的键已登记 | `reflect.ts:355-356` 抛错，在 `apply` 中即 `apply` 失败。旧 owner 的绑定要等它的撤回 disposer 运行才从 `store` 删掉（`reflect.ts:364`），而 `_unload` 先等全部依赖者退出（`fiber.ts:779-781`） | FAILED，旧绑定删掉之后也不重试 | 违反 P2、P1（#358） |
+| 运行期 `provide`、`ctx.effect` 抛错（如在监听器里） | 只抛给调用者；同步 setup 抛错时已收集的 disposer 当场回滚（`fiber.ts:1028-1046`）。fiber 不 live 时 `effect` 直接抛 `FiberError('NOT_LIVE')`（`fiber.ts:1015`） | fiber 状态不变 | 符合 P3 |
+| fiber 级 disposer 抛错 | `_unload` 中每个顶层 disposer 单独 `try/catch`，发 `error` 事件，`Promise.all` 照常完成（`fiber.ts:789-802`） | 与没出错时相同，不置 `_failure` | 符合 P3；服务登记与资源释放不分，泄漏只经 `error` 事件报告，不进 fiber 状态（P4） |
+| 同一个 `ctx.effect` 内的子 disposer 抛错 | `drain` 按登记的逆序逐个调用，每个单独 `try/catch`，同步、异步都不中断，多个错误合成 `SuppressedError` 再抛给上一层（`fiber.ts:203-245`，#414 起）。初稿时（`7f92195`）同步抛错会中断循环，同组剩下的 disposer 不再调用 | 同组其余资源照常释放 | 符合 P3（初稿时违反） |
+| 依赖缺失 | 不是错误，`_committable()` 为假，不加载（`fiber.ts:696-697`、`966-974`） | PENDING | 符合 P2 |
+| 提供者失败 | 提供者离开 ready 时通知依赖者（`fiber.ts:722-726`），依赖者卸载 | 依赖者 PENDING，不是 FAILED；提供者经 `restart()`、`update()` 恢复后自动重载 | 符合 P3 |
+| 子 fiber 失败 | 只记在子 fiber 上；父 fiber 的 `apply` 若 `await ctx.use(child)`（`ctx.plugin` 已弃用）则父 fiber 也失败；`8dece7f` 的 fiber 是 thenable，子 fiber 落定在 PENDING 时 `await` 也以 `FiberError('PENDING')` 拒绝（`fiber.ts:546-562`） | | 显式等待时传播，其余符合 P3 |
+| 父 fiber 失败、重启、dispose | 子 fiber 是父 fiber 上的一个效应（`fiber.ts:369`），`_unload` 运行它 | 子 fiber DISPOSED | 与核心的 `L-RetireChild` 一致 |
 
 ### 2.2 时机与失败之后
 
-- **加载中途 target 转向，之后 `apply` 失败**：`fiber.ts:466` 的守卫使错误只记日志，不置 `_error`。
-  被取代的加载永远不会以 FAILED 结束（"cannot fail the new target"），这一点 Cordis 做对了。
-- **promise 形式的 `apply` 不能中途取消**：`_reload` 等整个 promise 完成，在此之前 `dispose()`、`restart()`
-  都挂起。异步生成器在两次 `yield` 之间检查 epoch 并 `iter.return()`（vendored 版本不调 `return()`）。
-- `_error` 只由 `update()`（`fiber.ts:543`）和 `_replace()`（`fiber.ts:413`）清除，对应 `O-Reset`；
-  `restart()` 对 FAILED 无效（`fiber.ts:436`）；依赖变化不会让 FAILED 的 fiber 重新加载（`fiber.spec.ts:93`），
+- **加载中途 target 转向，之后 `apply` 失败**：`fiber.ts:758` 的守卫使错误只报告，不置 `_failure`。
+  被取代的加载永远不会以 FAILED 结束（"cannot fail the new target"），这一点 Cordis 做对了；`update` 监听器失败有同样的守卫（`fiber.ts:830`）。
+- **promise 形式的 `apply` 不能中途取消**：`_load` 等整个 promise 完成，在此之前 `dispose()`、`restart()`
+  的效果都推迟（`fiber.ts:645`，只有校验阶段可以打断）；`fiber.signal` 也要到 `_unload` 开始才 abort。
+  异步生成器在两次 `yield` 之间检查 epoch 并 `iter.return()`（`fiber.ts:1158-1166`；dsh 的 Cordis 不调 `return()`，dsh `fiber.ts:417-422`）。
+- `_failure` 由 `restart()`（`fiber.ts:574`，#419 起；初稿时 `restart()` 对 FAILED 无效）、被接受的 `update()`
+  （`fiber.ts:691-693`）和 `_replace()`（`fiber.ts:633`）清除，对应 `O-Reset`；校验被拒造成的 FAILED，`restart()` 解不开，要有新配置通过校验（或 `_replace` 换组件后重新校验通过）才解除。
+  依赖变化不会让 FAILED 的 fiber 重新加载（`fiber.ts:700`；`fiber.spec.ts:717` "does not retry a failed load when a service is replaced"），
   这正是第 1 节反例的情形。
 
 ### 2.3 顺带发现的 Cordis 问题
 
-只读代码得出，都还没有写测试确认，留作 issue 候选：
+初稿按上游 `7f92195` 只读代码得出，都没有写测试确认，留作 issue 候选。按 `8dece7f` 重核，上游五条都已不再出现（同样只读代码）；dsh 的 Cordis 见本节末尾：
 
 1. 上游 `update()`/`_replace()` 作用于依赖缺失的 FAILED fiber 时，新 epoch 与旧 epoch 同为 INACTIVE，
    `_setEpoch` 提前返回，`state` 停在过时的 FAILED，不发 `internal/status`。
+   （`8dece7f`：每次转移都由 `_updateState` 重算状态并发 `status`，清掉失败后依赖缺失即转 PENDING，`fiber.ts:690-697`、`711-720`；`fiber.spec.ts:273` 测了 `restart()` 的这一情形。）
 2. 上游对 PENDING 或 FAILED 的 fiber `dispose()` 不运行 `_unload`，失败之后登记在它上面的效应泄漏。
-   vendored 版本已修（总是 `_unload`）。
+   dsh 的 Cordis 已修（总是 `_unload`，dsh `fiber.ts:303-313`）。（`8dece7f`：失败时已经卸载，不 live 的 fiber 不接受新效应，`fiber.ts:1015`。）
 3. 构造期 `_refresh` 中 `internal/status` 监听器抛错，fiber 被置 `_error` 但 `apply` 照样运行，最终 FAILED
    且效应从不卸载；`_reload`/`_unload` 中它抛错会使 `inertia` 拒绝，并跳过依赖者通知。
-4. 同一个 `ctx.effect` 内一个 disposer 抛错，同组剩下的 disposer 不再调用（2.1 表中）。
+   （`8dece7f`：`status` 等宿主事件经 `_callback` 调用，监听器出错只报告，`fiber.ts:720`、`1211-1219`。）
+4. 同一个 `ctx.effect` 内一个 disposer 抛错，同组剩下的 disposer 不再调用（2.1 表中）。（#414 已修。）
 5. 撤回 provide 时 `notify` 抛错，impl 已离开 `store` 却留在 `provisions` 中。
+   （`8dece7f`：`notify` 路径上的 `check` 与状态监听器出错都只报告，`fiber.ts:957-962`、`720`，按代码不再抛出。）
+
+**dsh 的 Cordis（dsh `9e7a095`）与上文不同的地方**（同样只读代码）：
+
+- 没有 `fiber.signal`，也没有 `error` 事件，错误都记日志（dsh `fiber.ts:717`、`750`）；失败存在 `_error`（dsh `fiber.ts:238`），
+  六个状态，没有 VALIDATING、UPDATING（dsh `fiber.ts:177-184`、`602-607`）。
+- 配置校验在 `apply` 里做（dsh `fiber.ts:276`），初次校验被拒就是 `apply` 失败；`update()` 对已加载的 fiber 先同步校验，
+  被拒时直接抛给调用者，fiber 不动（dsh `fiber.ts:809`）。
+- `internal/update` 监听器抛错只传给 `update()` 的调用者，不置 `_error`（dsh `fiber.ts:827-840`）。
+- `restart()` 不清除 `_error`，只有 `update()` 清除（dsh `fiber.ts:790-796`、`812`）；FAILED 的 fiber 不随依赖变化重载（dsh `fiber.ts:655-656`）。
+- `effect` 只在 fiber 已 dispose 或 UNLOADING 时抛 `INACTIVE_EFFECT`（dsh `fiber.ts:447-450`）。
+- `await ctx.plugin(child)` 等 `fiber.await()`：子 fiber FAILED 时抛出它的错误，PENDING 时正常返回（dsh `registry.ts:331-334`、`fiber.ts:776-782`）。
+- 2.3 的第 1、4、5 条仍在：update 清掉 `_error` 后依赖仍缺失时 epoch 不变，`_setEpoch` 提前返回（dsh `fiber.ts:652-656`）；
+  同一个 `ctx.effect` 内的 disposer 没有逐个 `try/catch`，同步抛错中断循环，异步的经 `.then` 串起、拒绝后剩下的不再调用（dsh `fiber.ts:455-470`）；
+  撤回 provide 时先删 `store` 再 `notify`，`notify` 抛错就跳过 `provisions.delete`（dsh `reflect.ts:345-357`）。第 3 条：`internal/status`
+  监听器出错经 `emit` 汇成 `AggregateError`，从 `_updateState` 抛出（dsh `events.ts:242-256`、`fiber.ts:609-614`），后果没有逐条重推。
 
 ## 3. 合流包含失败（P1）
 
@@ -232,7 +265,7 @@ epoch ≠ INACTIVE → ACTIVE、否则 PENDING 的顺序算出（`fiber.ts:365-3
 **目标定理。** 在核心的服务假设与组件义务、加上这两条义务之下，相同编排输入（含 `O-Reset`）的两次执行，
 quiet 终态在重命名意义下一致，**包括哪些 fiber 失败、带什么标记、在什么视图下失败**。
 
-（审查后补证，见 [../docs/review/REVIEW.md](../docs/review/REVIEW.md) F1 与第 9 节：`vconfluence_failures`、`vspawn_confluence`、
+（审查后补证，审查记录 F1 与第 9 节（docs/review/REVIEW.md 已删除，见提交 7bf8708）：`vconfluence_failures`、`vspawn_confluence`、
 `vdynamic_*` 都比较错误标记；视图在不含 spawn 的情形比较，即 `vconfluence_failures` 与 `failed_agree`：对应的失败 fiber
 的 `fview` 在依赖上解析到相同的初始状态。视图里的 pid 本身随调度不同，所以"相同视图"只能这样陈述。含 spawn 的
 `AgreeL` 不比较视图。）
@@ -255,7 +288,7 @@ quiet 终态在重命名意义下一致，**包括哪些 fiber 失败、带什�
 | 每个 `sstep` 执行都是核心的执行；核心保持的性质 `sstep` 也保持 | `srun_core`、`sinv_step` |
 | 安全性 | `swf_reachable` |
 | 两者在同样的标签上可走，静止相同；进展 | `sstep_some`、`squiet_iff`、`sprogress_reachable` |
-| 终止 | `stermination`、`stermination_reachable` |
+| 终止（只要秩与上界，不要组件体有界，2026-12-21） | `stermination`、`stermination_reachable` |
 | 加载以失败结束，只发生在 target 仍是这次加载承诺的视图时 | `sfail_current` |
 
 ### 4.1 Cordis 接纳做法的反例（`Admit.v`）
@@ -293,7 +326,8 @@ target 从未改变，所以第 1 节的规则救不了它：这是接纳的问�
 
 1. 与核心的对应：每个 `qstep` 或者不改核心状态（`Q-Insert`、`Q-Cancel`），或者是核心的一步（`L-Admit` 是
    核心的 `O-Insert`，其余标签原样）。所以每次执行对应一次核心执行，名字一致，不需要重命名；安全性由此得到。
-2. 终止：生命周期步（核心的加上 `L-Admit`）不会无限进行（队列长度与核心度量的字典序）。
+2. 终止：生命周期步（核心的加上 `L-Admit`）不会无限进行（队列长度与核心度量的字典序）。2026-12-21 起核心部分
+   用 `TermWF` 的良基关系，`qtermination` 只要秩与上界，不要组件体有界。
 3. 进展：quiet 状态中队列为空。理由：quiet 时核心状态稳定，稳定状态中没有退役的 fiber；队首只可能被未退役的
    fiber 挡住，而不变式排除了这一点。保持这个不变式需要知道新出现的未退役 fiber 只来自 `L-Admit` 和 spawn，
    且 spawn 出的子组件不与队列中的组件相交（第 3 节的第二条义务）。
@@ -339,7 +373,8 @@ target 从未改变，所以第 1 节的规则救不了它：这是接纳的问�
 有界（读取不计步，`ebounded_unfold`）、走到 `Done` 的路径提供声明的键（`eadp_unfold`）、spawn 与秩按扩展
 程序判断（`spawn_unfold`、`above_eabove`）。失败合流另需的 `HProv`、`HKidOnce` 与服务假设 `HNoRej`、`HRI`、
 `HCom` 没有提升：后三条以 `CoPair` 为前提，`CoPair` 看展开后的程序里有哪些操作，所以随世界变化，要对展开后的
-表逐个世界验证。`atermination` 与 `acontrol_confluence` 示范两条核心定理这样使用。
+表逐个世界验证。`atermination` 与 `acontrol_confluence` 示范两条核心定理这样使用；2026-12-21 起 `atermination` 经
+`TermWF` 只要秩与上界，有界一条（`ebounded_unfold`）只给数值界用。
 合流说的是相同输入的执行，世界是输入之一：同一个世界下的两次运行结论一致。
 
 **外部失败的归因（`AsyncKind.v`，已完成）。** 展开之后，外部拒绝与程序自己的 `EFail` 在核心状态里都是
@@ -400,6 +435,13 @@ quiet 状态中每个失败的 fiber 都有唯一的失败种类，运行时可�
 | 4 | 把服务上的登记（不能失败）与资源的释放（可能失败、要记录）分开；每个 disposer 单独隔离 | 5.3；2.3 第 4 条 |
 | 5 | 2.3 中的代码问题 | 2.3 |
 
+上游 `8dece7f`：第 5 条的问题都已不再出现；第 4 条的后半（每个 disposer 单独隔离）已由 #414 做到，
+释放失败经 `error` 事件报告，但登记与释放仍不分，失败也不进 fiber 状态；第 1–3 条未被采纳（`provide` 冲突仍在运行时抛错，#358 仍开着；第 1 条说的 `Plugin.provide` 元数据已在 #415
+从组件类型里去掉，`8dece7f` 没有任何静态的提供声明；
+失败不记视图、依赖变化不重试，程序失败与外部失败不区分）。
+dsh 的 Cordis（dsh `9e7a095`）：2.3 的第 1、4、5 条仍在，第 4 条的后半也没有做到（见第 2 节末尾）；`Plugin.provide`
+元数据还在（dsh `registry.ts:107-108`），只供读取，不强制；第 1–3 条同样未被采纳。
+
 ## 8. 与 difftest 的联系
 
 difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证据。组件规格新增 `['ext', ok]` 和释放会失败的
@@ -411,16 +453,17 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | 文件 | 内容 | 状态 |
 |---|---|---|
 | `theories/Superseded.v` | 4.0 | 完成 |
-| `theories/Admit.v` | 4.1 | 完成 |
+| `theories/Counterexamples/Admit.v` | 4.1 | 完成 |
 | `theories/Queue.v` | 5.1 | 完成 |
-| `theories/SubstAsync.v` | 5.2 下的可替换性（docs/PROPERTIES.md P1） | 完成 |
+| `theories/SubstAsync.v` | 5.2 下的可替换性（docs/properties/PROPERTIES.md P1） | 完成 |
 | `theories/OptionalAsync.v` | 5.2 与可选依赖的组合：两种次序是同一张表，扩展版汇总定理的四层，义务在带读取的程序上陈述（edsl/EDSL.md 15.4） | 完成 |
 | `theories/AsyncIntersect.v` | 5.2 与反应（交集生命周期）的组合：两种次序是同一张表，安全、不死锁、恢复三层，合流不含反应（edsl/EDSL.md 第 17 节） | 完成 |
-| `theories/SubstFailConf.v` | 第 3 节第 2 层的合流搬到换行以后的表（docs/PROPERTIES.md P1） | 完成 |
-| `theories/SubstQueue.v` | 5.1 下的可替换性（docs/PROPERTIES.md P1）：执行双向对应，队列相同，静止时一起静止 | 完成 |
+| `theories/SubstFailConf.v` | 第 3 节第 2 层的合流搬到换行以后的表（docs/properties/PROPERTIES.md P1） | 完成 |
+| `theories/SubstQueue.v` | 5.1 下的可替换性（docs/properties/PROPERTIES.md P1）：执行双向对应，队列相同，静止时一起静止 | 完成 |
 | `theories/ViewFail.v` | 第 1 节：失败按视图记录；对应核心、安全性、quiet 时失败都在当前视图下 | 完成 |
+| `theories/SubstVF.v` | 第 1 节下的可替换性（docs/properties/PROPERTIES.md P1） | 完成 |
 | `theories/OptionalViewFail.v`、`theories/OptionalViewFailExamples.v` | 可选依赖下的完整失败视图、原生清除与卸载转移，及可达反例（见 [README.md](README.md#可选依赖下的失败视图)） | 完成 |
-| `theories/SubstOptionalVF.v` | 上一行合成的演算 `ovstep` 下的可替换性（docs/PROPERTIES.md P1） | 完成 |
+| `theories/SubstOptionalVF.v` | 上一行合成的演算 `ovstep` 下的可替换性（docs/properties/PROPERTIES.md P1） | 完成 |
 | `theories/VTermination.v` | 第 1 节：新度量下的终止 | 完成 |
 | `theories/Classify.v` | 第 3 节第 1 层：失败集合相同时控制状态合流 | 完成 |
 | `theories/IdealFail.v`、`theories/FailCrux.v`、`theories/FailConf.v` | 第 3 节第 2 层：每种失败都是理想失败（FailCrux，spawn 义务 B）；失败集合相同、合流包含失败（FailConf，不含 spawn） | 完成 |

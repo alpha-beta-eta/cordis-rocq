@@ -1,5 +1,5 @@
 "use strict";
-// 闭包载荷经策略用 npm 包 (research/isolation.md 课题 2 第 5 步). 包来自 dsh-remote 的 node_modules, 不在就跳过.
+// 闭包载荷经策略用 npm 包 (docs/research/isolation.md 课题 2 第 5 步). 包来自 dsh-remote 的 node_modules, 不在就跳过.
 // 运行: EDSL_SES=1 EDSL_SES_POLICY=test/ses/npm/policy.json SES_DIR=... node -r ./test/ses/lockdown.cjs test/ses/npm.js
 const assert = require("assert");
 const fs = require("fs");

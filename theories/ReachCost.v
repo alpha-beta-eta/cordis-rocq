@@ -1,4 +1,4 @@
-(** * A numeric bound on the length of a run, paid by the reach (docs/LOCALITY.md, L3)
+(** * A numeric bound on the length of a run, paid by the reach (docs/properties/LOCALITY.md, L3)
 
     [ReachState.measure_frame] gives L3 in measure form: outside the
     reach the termination measure [Termination.Phi] is frozen, and every
@@ -10,15 +10,19 @@
     is in [Z] or not yet allocated at [γb] ([inb]). Consider a run of
     lifecycle steps whose every step is taken by an inside fiber
     ([InRun]). Let [c r] be the number of fibers of [Z] at [γb] of rank
-    [r], and [A] a bound, at least [Kb], on the lengths of their undo
-    lists. Then the run has at most [Lb c (S Rb)] steps
+    [r], [A] a bound, at least [Kb], on the lengths of their undo
+    lists, and [Rb] a bound on the ranks of the components the fibers of
+    [Z] may come to spawn ([SpawnStar], their own included; [HbZ]): no
+    rank elsewhere in the table is bounded. Then the run has at most
+    [Lb c (S Rb)] steps
     ([cost_bound]), where with [M = 2A + 6Kb + 24]
 
       Lb c 0 = 0,
       Lb c (r+1) = Lb c r + M c(r) + Lb c r * M * (c(r) + Lb c r).
 
     The bound depends only on [Kb], [Rb], [A] and the counts [c]: not on
-    any fiber outside [Z].
+    any fiber outside [Z], nor on the rank of any component they cannot
+    spawn.
 
     The argument, rank by rank ([at_rank]):
     - each inside fiber contributes at most [M] to the measure of its
@@ -35,7 +39,8 @@
 
     After one input at a settled state, take for [Z] any list that
     covers the fibers of the reach at [γ1] ([reach_L3_bound]): every
-    step is inside by [ReachState.run_steps_inside], so the length of
+    step is inside, by [Reach.reach_run] and [Reach.outside_stuck]
+    (no [Decl] needed), so the length of
     any lifecycle run from [γ1] is bounded by the reach alone. The bound
     is coarse (iterated quadratic in the rank); the per-fiber bound in
     the form of the paper's Theorem 73 is [ReachFiber.fiber_bound]. *)
@@ -45,6 +50,97 @@ From Cordis Require Import Prelude Service Calculus Preservation Ordering Recove
   Termination Confluence Dynamic Locality Reach.
 From Cordis Require ReachState ReachOnce ReachSafe.
 Import ListNotations.
+
+(** [acc_step] needs of the ranks only that no component spawns itself
+    ([Hirr]); [ReachFiber] uses this form. *)
+Section AccIrr.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation Fiber := (@Fiber K Σ C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation life := (life Σ).
+  Local Notation acc_of := (acc_of Σ).
+  Local Notation step := (step K_eq_dec Σ prog).
+
+  Variable Kb : nat.
+  Hypothesis HK : forall c, Bounded Σ Kb (body Σ (prog c)).
+  Hypothesis Hirr : forall c, ~ Spawns Σ prog c c.
+
+  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+
+  (** A fiber is not its own child ([Termination.own_item_ne]). *)
+  Lemma own_item_ne_irr (γ : State) (n : nat) (fn : Fiber) (x : nat) :
+    TInv γ -> fibers γ n = Some fn -> In (USpawn Σ x) (acc_of (life fn)) -> x <> n.
+  Proof.
+    intros I Hn Hin ->.
+    exact (Hirr _ (i2_spawn Σ prog γ (t_inv2 _ _ _ _ _ I) n fn n fn Hn Hin Hn)).
+  Qed.
+
+  Lemma acc_step_irr γ γ' x ℓ m f' :
+    TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ' m = Some f' ->
+    length (acc_of (life f')) <= Kb \/
+    exists f, fibers γ m = Some f /\ length (acc_of (life f')) <= length (acc_of (life f)).
+  Proof.
+    intros T Hin Hs Hm'; pose proof (t_wf _ _ _ _ _ T) as W.
+    pose proof (t_lb _ _ _ _ _ T) as LB.
+    pose proof (t_lb _ _ _ _ _ (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ T Hs)) as LB'.
+    destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hx].
+    destruct (Reach.lstep_effects_irr K_eq_dec Σ prog Hirr γ γ' x ℓ fx (tinv_w K_eq_dec Σ prog Kb γ T) Hin Hs Hx) as (E1 & _).
+    assert (SL : forall L y, fibers (set_life Σ γ x fx L) y =
+                   if Nat.eqb y x then Some (ReachOnce.mkF Σ fx L) else fibers γ y)
+      by (intros; rewrite fibers_set_life; reflexivity).
+    (* the stepper's new life, when it is [Loading]: bounded by [Kb] *)
+    assert (Lo : forall P acc w, life f' = Loading Σ P acc w -> length (acc_of (life f')) <= Kb).
+    { intros P acc w E; rewrite E; cbn; exact (proj1 (LB' m f' P acc w Hm' E)). }
+    destruct (Nat.eq_dec m x) as [->|Hmx].
+    - destruct (life fx) as [z|P acc w|acc w|acc w z] eqn:Hl.
+      + destruct (ReachOnce.inactive_step K_eq_dec Σ prog γ γ' x fx z ℓ Hx Hl Hin Hs)
+          as [(_ & w & _ & _ & ->)|(_ & _ & Hn)].
+        * rewrite SL, Nat.eqb_refl in Hm'; injection Hm' as <-; cbn; left; lia.
+        * congruence.
+      + left; pose proof (proj1 (LB x fx P acc w Hx Hl)) as Hb.
+        destruct (ReachOnce.loading_step K_eq_dec Σ prog γ γ' x fx P acc w ℓ Hx Hl Hin Hs)
+          as [(_ & ->)|(_ & ->)].
+        * destruct (ReachOnce.load_life K_eq_dec Σ prog γ x fx P acc w) as (L & Hx' & HLc).
+          rewrite Hx' in Hm'; injection Hm' as <-; cbn [ReachOnce.mkF Calculus.life].
+          destruct HLc as [(_ & ->)|[(e & ->)|(P' & u & -> & _)]]; cbn; [lia|lia|].
+          exact (proj1 (LB' x _ P' (u :: acc) w Hx' eq_refl)).
+        * rewrite SL, Nat.eqb_refl in Hm'; injection Hm' as <-; cbn; lia.
+      + destruct (ReachOnce.active_leave K_eq_dec Σ prog γ γ' x fx acc w ℓ Hx Hl Hin Hs) as (_ & ->).
+        rewrite SL, Nat.eqb_refl in Hm'; injection Hm' as <-; right; exists fx; split; [exact Hx|]; rewrite Hl; cbn; lia.
+      + destruct (ReachOnce.unloading_step2 K_eq_dec Σ prog γ γ' x fx acc w z ℓ Hx Hl Hin Hs)
+          as [(u & acc' & -> & _ & Hu)|[(mm & acc' & g & -> & Hg & ->)|(-> & ->)]].
+        * destruct (ReachTight.undo_step_shape K_eq_dec Σ γ γ' x fx u acc' w z Hu) as (Hf & _).
+          rewrite Hf, SL, Nat.eqb_refl in Hm'; injection Hm' as <-.
+          right; exists fx; split; [exact Hx|]; rewrite Hl; cbn; lia.
+        * assert (Hne : mm <> x).
+          { apply (own_item_ne_irr γ x fx mm T Hx); rewrite Hl; left; reflexivity. }
+          unfold Calculus.set_fiber, with_fibers, fupd in Hm'; cbn [Calculus.fibers] in Hm'.
+          destruct (Nat.eqb_spec x mm); [congruence|].
+          right; exists fx; split; [exact Hx|]; rewrite Hm' in Hx; injection Hx as ->; lia.
+        * rewrite SL, Nat.eqb_refl in Hm'; injection Hm' as <-; cbn; left; lia.
+    - destruct (fibers γ m) as [fm|] eqn:Hm.
+      + right; exists fm; split; [reflexivity|].
+        destruct (E1 m fm Hmx Hm) as [H|[H _]]; rewrite H in Hm'; injection Hm' as <-; cbn; lia.
+      + left.
+        destruct (life fx) as [z|P acc w|acc w|acc w z] eqn:Hl;
+          [| |exfalso; rewrite (ReachOnce.no_new K_eq_dec Σ prog γ γ' x ℓ fx m Hin Hs Hx
+                                 ltac:(intros ? ? ? E; rewrite Hl in E; discriminate) Hm) in Hm';
+                       discriminate
+             |exfalso; rewrite (ReachOnce.no_new K_eq_dec Σ prog γ γ' x ℓ fx m Hin Hs Hx
+                                 ltac:(intros ? ? ? E; rewrite Hl in E; discriminate) Hm) in Hm';
+                       discriminate].
+        * exfalso; rewrite (ReachOnce.no_new K_eq_dec Σ prog γ γ' x ℓ fx m Hin Hs Hx
+                             ltac:(intros ? ? ? E; rewrite Hl in E; discriminate) Hm) in Hm'; discriminate.
+        * destruct (ReachOnce.loading_step K_eq_dec Σ prog γ γ' x fx P acc w ℓ Hx Hl Hin Hs)
+            as [(_ & ->)|(_ & ->)].
+          -- destruct (ReachSafe.load_fibers K_eq_dec Σ prog γ x fx P acc w m W Hmx) as [E|(_ & c & E)];
+               rewrite E in Hm'; [congruence|injection Hm' as <-; cbn; lia].
+          -- rewrite SL in Hm'; apply Nat.eqb_neq in Hmx; rewrite Hmx in Hm'; congruence.
+  Qed.
+End AccIrr.
 
 Section Cost.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
@@ -67,7 +163,6 @@ Section Cost.
   Variable rank : C -> nat.
   Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
   Variable Rb : nat.
-  Hypothesis Hbnd : forall c, rank c <= Rb.
 
   Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
   Local Notation contrib := (contrib K_eq_dec Σ prog Kb rank).
@@ -150,64 +245,7 @@ Section Cost.
     TInv γ -> In ℓ (lifecycle_labels x) -> step γ ℓ = Some γ' -> fibers γ' m = Some f' ->
     length (acc_of (life f')) <= Kb \/
     exists f, fibers γ m = Some f /\ length (acc_of (life f')) <= length (acc_of (life f)).
-  Proof.
-    intros T Hin Hs Hm'; pose proof (t_wf _ _ _ _ _ T) as W.
-    pose proof (t_lb _ _ _ _ _ T) as LB.
-    pose proof (t_lb _ _ _ _ _ (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ T Hs)) as LB'.
-    destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hx].
-    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx T Hin Hs Hx) as (E1 & _).
-    assert (SL : forall L y, fibers (set_life Σ γ x fx L) y =
-                   if Nat.eqb y x then Some (ReachOnce.mkF Σ fx L) else fibers γ y)
-      by (intros; rewrite fibers_set_life; reflexivity).
-    (* the stepper's new life, when it is [Loading]: bounded by [Kb] *)
-    assert (Lo : forall P acc w, life f' = Loading Σ P acc w -> length (acc_of (life f')) <= Kb).
-    { intros P acc w E; rewrite E; cbn; exact (proj1 (LB' m f' P acc w Hm' E)). }
-    destruct (Nat.eq_dec m x) as [->|Hmx].
-    - destruct (life fx) as [z|P acc w|acc w|acc w z] eqn:Hl.
-      + destruct (ReachOnce.inactive_step K_eq_dec Σ prog γ γ' x fx z ℓ Hx Hl Hin Hs)
-          as [(_ & w & _ & _ & ->)|(_ & _ & Hn)].
-        * rewrite SL, Nat.eqb_refl in Hm'; injection Hm' as <-; cbn; left; lia.
-        * congruence.
-      + left; pose proof (proj1 (LB x fx P acc w Hx Hl)) as Hb.
-        destruct (ReachOnce.loading_step K_eq_dec Σ prog γ γ' x fx P acc w ℓ Hx Hl Hin Hs)
-          as [(_ & ->)|(_ & ->)].
-        * destruct (ReachOnce.load_life K_eq_dec Σ prog γ x fx P acc w) as (L & Hx' & HLc).
-          rewrite Hx' in Hm'; injection Hm' as <-; cbn [ReachOnce.mkF Calculus.life].
-          destruct HLc as [(_ & ->)|[(e & ->)|(P' & u & -> & _)]]; cbn; [lia|lia|].
-          exact (proj1 (LB' x _ P' (u :: acc) w Hx' eq_refl)).
-        * rewrite SL, Nat.eqb_refl in Hm'; injection Hm' as <-; cbn; lia.
-      + destruct (ReachOnce.active_leave K_eq_dec Σ prog γ γ' x fx acc w ℓ Hx Hl Hin Hs) as (_ & ->).
-        rewrite SL, Nat.eqb_refl in Hm'; injection Hm' as <-; right; exists fx; split; [exact Hx|]; rewrite Hl; cbn; lia.
-      + destruct (ReachOnce.unloading_step2 K_eq_dec Σ prog γ γ' x fx acc w z ℓ Hx Hl Hin Hs)
-          as [(u & acc' & -> & _ & Hu)|[(mm & acc' & g & -> & Hg & ->)|(-> & ->)]].
-        * destruct (ReachTight.undo_step_shape K_eq_dec Σ γ γ' x fx u acc' w z Hu) as (Hf & _).
-          rewrite Hf, SL, Nat.eqb_refl in Hm'; injection Hm' as <-.
-          right; exists fx; split; [exact Hx|]; rewrite Hl; cbn; lia.
-        * assert (Hne : mm <> x).
-          { apply (own_item_ne K_eq_dec Σ prog Kb rank Hrank γ x fx mm T Hx); rewrite Hl; left; reflexivity. }
-          unfold Calculus.set_fiber, with_fibers, fupd in Hm'; cbn [Calculus.fibers] in Hm'.
-          destruct (Nat.eqb_spec x mm); [congruence|].
-          right; exists fx; split; [exact Hx|]; rewrite Hm' in Hx; injection Hx as ->; lia.
-        * rewrite SL, Nat.eqb_refl in Hm'; injection Hm' as <-; cbn; left; lia.
-    - destruct (fibers γ m) as [fm|] eqn:Hm.
-      + right; exists fm; split; [reflexivity|].
-        destruct (E1 m fm Hmx Hm) as [H|[H _]]; rewrite H in Hm'; injection Hm' as <-; cbn; lia.
-      + left.
-        destruct (life fx) as [z|P acc w|acc w|acc w z] eqn:Hl;
-          [| |exfalso; rewrite (ReachOnce.no_new K_eq_dec Σ prog γ γ' x ℓ fx m Hin Hs Hx
-                                 ltac:(intros ? ? ? E; rewrite Hl in E; discriminate) Hm) in Hm';
-                       discriminate
-             |exfalso; rewrite (ReachOnce.no_new K_eq_dec Σ prog γ γ' x ℓ fx m Hin Hs Hx
-                                 ltac:(intros ? ? ? E; rewrite Hl in E; discriminate) Hm) in Hm';
-                       discriminate].
-        * exfalso; rewrite (ReachOnce.no_new K_eq_dec Σ prog γ γ' x ℓ fx m Hin Hs Hx
-                             ltac:(intros ? ? ? E; rewrite Hl in E; discriminate) Hm) in Hm'; discriminate.
-        * destruct (ReachOnce.loading_step K_eq_dec Σ prog γ γ' x fx P acc w ℓ Hx Hl Hin Hs)
-            as [(_ & ->)|(_ & ->)].
-          -- destruct (ReachSafe.load_fibers K_eq_dec Σ prog γ x fx P acc w m W Hmx) as [E|(_ & c & E)];
-               rewrite E in Hm'; [congruence|injection Hm' as <-; cbn; lia].
-          -- rewrite SL in Hm'; apply Nat.eqb_neq in Hmx; rewrite Hmx in Hm'; congruence.
-  Qed.
+  Proof. exact (acc_step_irr K_eq_dec Σ prog Kb HK (Reach.irr_of_rank Σ prog rank Hrank) γ γ' x ℓ m f'). Qed.
 
   (** ** Contributions at a step (from [Termination.phi_drop]) *)
   Lemma contrib_step γ γ' n ℓ fn :
@@ -255,6 +293,9 @@ Section Cost.
   Variable A : nat.
   Hypothesis HA : Kb <= A.
   Hypothesis HZ : forall m f, In m Z -> fibers γb m = Some f -> length (acc_of (life f)) <= A.
+  (** Only the components a fiber of [Z] may come to spawn ([SpawnStar])
+      need rank at most [Rb]; nothing else in the table is bounded. *)
+  Hypothesis HbZ : forall m f e, In m Z -> fibers γb m = Some f -> SpawnStar Σ prog (fcomp f) e -> rank e <= Rb.
 
   Definition inb (m : nat) : bool := existsb (Nat.eqb m) Z || Nat.leb (next γb) m.
 
@@ -414,14 +455,58 @@ Section Cost.
       (Nat.eqb_spec (lrank γ ℓ) r); lia.
   Qed.
 
-  Lemma length_below γ ls γ' : run_labels γ ls = Some γ' -> length ls = below γ (S Rb) ls.
+  (** A component is good when everything it may come to spawn has rank
+      at most [Rb]; inside fibers stay good along the run ([rb_step]),
+      so every step of the run has rank at most [Rb]. *)
+  Definition Good (c : C) : Prop := forall e, SpawnStar Σ prog c e -> rank e <= Rb.
+
+  Lemma ss_left c d e : SpawnIn Σ d (cbody c) -> SpawnStar Σ prog d e -> SpawnStar Σ prog c e.
   Proof.
-    revert γ; induction ls as [|ℓ ls IH]; intros γ Hr; cbn [run_labels length below] in Hr |- *; [reflexivity|].
-    destruct (step γ ℓ) as [γa|]; [|discriminate].
-    rewrite (IH γa Hr).
+    intros H1 H2; induction H2 as [d|d d' e' _ IH Hs].
+    - exact (ss_step Σ prog c c d (ss_refl Σ prog c) H1).
+    - exact (ss_step Σ prog c d' e' (IH H1) Hs).
+  Qed.
+
+  Definition RB (γ : State) : Prop := forall m f, inb m = true -> fibers γ m = Some f -> Good (fcomp f).
+
+  Lemma rb_init : TInv γb -> RB γb.
+  Proof.
+    intros T m f Hi Hm e He; apply inb_spec in Hi as [Hz|Hn]; [exact (HbZ m f e Hz Hm He)|].
+    pose proof (wf_names _ _ _ _ (t_wf _ _ _ _ _ T) m f Hm); lia.
+  Qed.
+
+  Lemma rb_step γ γ' x ℓ :
+    Inv γ -> RB γ -> In ℓ (lifecycle_labels x) -> inb x = true -> step γ ℓ = Some γ' -> RB γ'.
+  Proof.
+    intros I R Hin Hx Hs.
+    destruct (lstep_present K_eq_dec Σ prog γ γ' x ℓ Hin Hs) as [fx Hfx].
+    destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' x ℓ fx (i_t _ I) Hin Hs Hfx)
+      as (E1 & E2 & E3 & _ & _).
+    intros m f' Hm Hm'.
+    destruct (Nat.eq_dec m x) as [->|Hmx].
+    - destruct (E3 f' Hm') as [Hc _]; rewrite Hc; exact (R x fx Hx Hfx).
+    - destruct (fibers γ m) as [fm|] eqn:Hfm.
+      + destruct (E1 m fm Hmx Hfm) as [H|[H _]]; rewrite H in Hm'; injection Hm' as <-;
+          exact (R m fm Hm Hfm).
+      + destruct (E2 m f' Hfm Hm') as [_ Hsp].
+        intros e He; apply (R x fx Hx Hfx); exact (ss_left _ _ _ Hsp He).
+  Qed.
+
+  Lemma length_below γ ls γ' :
+    Inv γ -> RB γ -> Lifecycle ls -> InRun γ ls ->
+    run_labels γ ls = Some γ' -> length ls = below γ (S Rb) ls.
+  Proof.
+    revert γ; induction ls as [|ℓ ls IH]; intros γ I R Hl Hir Hr;
+      cbn [run_labels length below InRun] in Hr, Hir |- *; [reflexivity|].
+    destruct (step γ ℓ) as [γa|] eqn:Hs; [|discriminate].
+    destruct Hir as [Hix Hir].
+    destruct (Hl ℓ (or_introl eq_refl)) as [x Hin].
+    rewrite (IH γa (inv_step γ γa x ℓ I Hin Hs) (rb_step γ γa x ℓ I R Hin (Hix x Hin) Hs)
+               (fun ℓ' H => Hl ℓ' (or_intror H)) Hir Hr).
     assert (lrank γ ℓ <= Rb).
-    { unfold lrank; destruct (label_fiber ℓ); [|lia].
-      destruct (fibers γ _); [apply Hbnd|lia]. }
+    { unfold lrank; rewrite (label_fiber_of ℓ x Hin).
+      destruct (fibers γ x) as [f|] eqn:Hf; [|lia].
+      exact (R x f (Hix x Hin) Hf (fcomp f) (ss_refl Σ prog _)). }
     destruct (Nat.ltb_spec (lrank γ ℓ) (S Rb)); lia.
   Qed.
 
@@ -493,7 +578,7 @@ Section Cost.
       intros m Hm; unfold ind; destruct (inb m); [|reflexivity].
       destruct (fibers γb m) as [f|] eqn:E; [|reflexivity].
       pose proof (wf_names _ _ _ _ (t_wf _ _ _ _ _ T) m f E); lia. }
-    rewrite (length_below γb ls γe Hr).
+    rewrite (length_below γb ls γe I (rb_init T) Hl Hir Hr).
     assert (G : forall r, below γb r ls <= Lb c0 r).
     { induction r as [|r IH]; cbn [Lb].
       - rewrite below_0; lia.
@@ -518,36 +603,53 @@ Section Cost.
     - exact (lr_cons K_eq_dec Σ prog γ ℓ' γa γ' Hl Hs' (IH Hl' Hs)).
   Qed.
 
+  (** Names allocated during a run from [γb] are at least [next γb]. *)
+  Lemma fresh_run γ γ' : LRun γ γ' -> TInv γ -> next γb <= next γ ->
+    (forall m fm, fibers γ m = Some fm -> fibers γb m = None -> next γb <= m) ->
+    forall m fm, fibers γ' m = Some fm -> fibers γb m = None -> next γb <= m.
+  Proof.
+    induction 1 as [γ|γ ℓ γa γc [n Hin] Hs _ IH]; intros T Hn F; [exact F|].
+    apply IH.
+    - exact (tinv_step K_eq_dec Σ prog Kb HK γ γa ℓ T Hs).
+    - pose proof (step_next K_eq_dec Σ prog γ γa ℓ Hs); lia.
+    - destruct (lstep_present K_eq_dec Σ prog γ γa n ℓ Hin Hs) as [fn Hfn].
+      destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γa n ℓ fn T Hin Hs Hfn) as (_ & E2 & _).
+      intros m fm Hm Hb.
+      destruct (fibers γ m) as [fm0|] eqn:Hm0; [exact (F m fm0 Hm0 Hb)|].
+      destruct (E2 m fm Hm0 Hm) as [-> _]; exact Hn.
+  Qed.
+
   (** L3 with a number. One input at a settled state gives [γb]; let [Z]
       list (at least) the fibers of its reach at [γb], with undo lists
       within [A]. Every lifecycle run from [γb] has at most
       [Lb c0 (S Rb)] steps, where [c0 r] counts the fibers of [Z] of rank
       [r]: nothing outside the reach enters the bound. *)
   Theorem reach_L3_bound γ0 ℓ0 n0 ls γ :
-    TInv γ0 -> Decl K_eq_dec Σ prog γ0 -> settled Σ prog γ0 ->
+    TInv γ0 -> settled Σ prog γ0 ->
     InputAt Σ γ0 ℓ0 n0 -> step γ0 ℓ0 = Some γb ->
     (forall m f, fibers γb m = Some f -> ConeN Σ prog γb (eq n0) m -> In m Z) ->
     Lifecycle ls -> run_labels γb ls = Some γ -> length ls <= Lb c0 (S Rb).
   Proof.
-    intros T0 Hd0 Hset Hi Hs Hcov Hl Hr.
+    intros T0 Hset Hi Hs Hcov Hl Hr.
     pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γb ℓ0 T0 Hs) as T1.
-    pose proof (decl_step K_eq_dec Σ prog γ0 γb ℓ0 (t_wf _ _ _ _ _ T0) Hd0 Hs) as Hd1.
-    pose proof (input_out K_eq_dec Σ prog Kb HK γ0 ℓ0 n0 γb T0 Hset Hi Hs) as Hout.
+    pose proof (input_out K_eq_dec Σ prog γ0 ℓ0 n0 γb (tinv_w K_eq_dec Σ prog Kb γ0 T0) Hset Hi Hs) as Hout.
     assert (G : forall l γa, LRun γb γa -> Lifecycle l -> run_labels γa l = Some γ -> InRun γa l).
     { induction l as [|ℓ ls' IH]; intros γa HL Hl' Hr'; cbn [InRun]; [exact I|].
       cbn [Calculus.run_labels] in Hr'; destruct (step γa ℓ) as [γc|] eqn:Hs'; [|discriminate].
       split.
       - intros x Hin.
-        pose proof (ReachState.run_steps_inside K_eq_dec Σ prog Kb HK rank Hrank γb (eq n0) T1 Hd1 Hout
-                      γa γc x ℓ HL Hin Hs') as NN.
+        destruct (reach_run K_eq_dec Σ prog γb (eq n0) (tinv_w K_eq_dec Σ prog Kb γb T1) Hout γb γa HL
+                    (rinv_init K_eq_dec Σ prog γb (eq n0) (tinv_w K_eq_dec Σ prog Kb γb T1))
+                    (or_introl (irr_of_rank Σ prog rank Hrank))) as [R _].
         destruct (inb x) eqn:E; [reflexivity|exfalso].
         assert (Fresh : fibers γb x = None -> False).
         { intros Hn.
           destruct (lstep_present K_eq_dec Σ prog γa γc x ℓ Hin Hs') as [fx Hx].
-          pose proof (ReachState.sinv_run K_eq_dec Σ prog Kb HK rank Hrank γb (eq n0) T1 Hout γb γa HL
-                        (ReachState.sinv_init K_eq_dec Σ prog Kb γb (eq n0) T1 Hd1)) as S.
-          pose proof (ReachState.s_fresh _ _ _ _ _ _ _ S x fx Hx Hn).
+          pose proof (fresh_run γb γa HL T1 (le_n _) (fun m fm H H' => ltac:(congruence)) x fx Hx Hn).
           assert (inb x = true) by (apply inb_spec; right; lia); congruence. }
+        assert (NN : ~ ~ InZ Σ prog γb (eq n0) x).
+        { intros Hz; rewrite (outside_stuck K_eq_dec Σ prog γb (eq n0) (tinv_w K_eq_dec Σ prog Kb γb T1) Hout γa x ℓ R Hz Hin) in Hs'.
+          discriminate. }
         apply NN; intros [Hc|Hn]; [|exact (Fresh Hn)].
         destruct (fibers γb x) as [f|] eqn:Hf; [|exact (Fresh eq_refl)].
         assert (inb x = true) by (apply inb_spec; left; exact (Hcov x f Hf Hc)); congruence.
@@ -556,3 +658,4 @@ Section Cost.
     exact (cost_bound ls γ T1 Hl (G ls γb (lr_nil K_eq_dec Σ prog γb) Hl Hr) Hr).
   Qed.
 End Cost.
+

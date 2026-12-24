@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/net.mjs edsl/out/racket/examples.js
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/net.mjs edsl/out/racket/examples.js
 // 原语 listen 与 connect 在真实的 Cordis 上 (经 runtime/cordis.js 的异步获取): 与 rt.js 用同一份实现.
 
 import assert from 'node:assert'

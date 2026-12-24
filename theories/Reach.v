@@ -1,4 +1,4 @@
-(** * Reach of one input over a run (docs/LOCALITY.md, L1)
+(** * Reach of one input over a run (docs/properties/LOCALITY.md, L1)
 
     Start from a settled state [γ0] and apply one input [ℓ] at a fiber
     [n0]: an insertion, a disposal, a forced restart or a reset
@@ -47,7 +47,122 @@
 From Stdlib Require Import List Bool Lia PeanoNat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
   Termination Confluence Dynamic.
+From Cordis Require Summary.
 Import ListNotations.
+
+(** ** What a lifecycle step does, without a rank
+
+    [Termination.lstep_effects] carries the global [Hrank], but uses it
+    only once: a fiber never holds a spawn item for itself, because its
+    component does not spawn (or react to) itself.
+    [Termination.lstep_effects_irr_w] takes just that ([Hirr]);
+    [lstep_effects_irr] is its [TInvW] form; [irr_of_rank] and [irr_of_wf]
+    derive [Hirr] from a rank or from the well-foundedness of [Above]. A provide cycle
+    elsewhere in the component table (two components providing a key the
+    other depends on) breaks [Hrank] but not [Hirr]. What the proof
+    really uses is that the stepper holds no spawn item for itself
+    ([Termination.lstep_effects_own_w]). That also follows from a fact
+    about states: a parent is named below its child ([Summary.ParLt]),
+    kept by every step and true at [init]. [SelfFree] is either one; it
+    is kept by every step ([selffree_step]), and the theorems of the reach
+    family take it of the start state. So a component may spawn copies of
+    itself, as long as the start is reachable ([reachable_tinv_par]). *)
+Section Irr.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation Fiber := (@Fiber K Σ C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation binds := (binds Σ).
+  Local Notation next := (next Σ).
+  Local Notation life := (life Σ).
+  Local Notation fcomp := (Calculus.comp Σ).
+  Local Notation parent := (Calculus.parent Σ).
+  Local Notation disposed := (Calculus.disposed Σ).
+  Local Notation acc_of := (acc_of Σ).
+  Local Notation pid := (pid Σ).
+  Local Notation owner := (owner Σ).
+  Local Notation step := (step K_eq_dec Σ prog).
+  Local Notation target := (target Σ prog).
+  Local Notation SpawnIn := (SpawnIn Σ).
+  Local Notation cbody c := (body Σ (prog c)).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
+  Local Notation Effects := (Effects K_eq_dec Σ prog).
+
+  Hypothesis Hirr : forall c, ~ Spawns Σ prog c c.
+
+  Lemma lstep_effects_irr (γ γ' : State) (n : nat) (ℓ : @Label C) (fn : Fiber) :
+    TInvW γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' ->
+    fibers γ n = Some fn -> Effects γ γ' n fn.
+  Proof. exact (lstep_effects_irr_w K_eq_dec Σ prog Hirr γ γ' n ℓ fn). Qed.
+End Irr.
+
+Lemma irr_of_rank {K} (Σ : Service) {C} (prog : C -> @Component K Σ C) rank :
+  (forall c c', Above Σ prog c c' -> rank c < rank c') -> forall c, ~ Spawns Σ prog c c.
+Proof. intros H c Hs; pose proof (H c c (or_intror Hs)); lia. Qed.
+
+Lemma irr_of_wf {K} (Σ : Service) {C} (prog : C -> @Component K Σ C) :
+  well_founded (fun c' c => Above Σ prog c c') -> forall c, ~ Spawns Σ prog c c.
+Proof.
+  intros Hwf c; induction (Hwf c) as [c _ IH]; intros Hs.
+  exact (IH c (or_intror Hs) Hs).
+Qed.
+
+Section Self.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation fibers := (fibers Σ).
+  Local Notation life := (life Σ).
+  Local Notation acc_of := (acc_of Σ).
+  Local Notation step := (step K_eq_dec Σ prog).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
+
+  (** No fiber holds a spawn item for itself, two ways: no component
+      spawns (or reacts with) itself, or a parent is named below its
+      child. *)
+  Definition SelfFree (γ : State) : Prop :=
+    (forall c, ~ Spawns Σ prog c c) \/ Summary.ParLt Σ γ.
+
+  Lemma selffree_step γ γ' ℓ : TInvW γ -> SelfFree γ -> step γ ℓ = Some γ' -> SelfFree γ'.
+  Proof.
+    intros T [H|P] Hs; [left; exact H|right].
+    exact (Summary.parlt_step K_eq_dec Σ prog γ γ' ℓ (tw_wf _ _ _ _ T) P Hs).
+  Qed.
+
+  Lemma selffree_own γ n fn :
+    TInvW γ -> SelfFree γ -> fibers γ n = Some fn -> ~ In (USpawn Σ n) (acc_of (life fn)).
+  Proof.
+    intros T [H|P] Hn Hin.
+    - exact (H _ (i2_spawn Σ prog γ (tw_inv2 _ _ _ _ T) n fn n fn Hn Hin Hn)).
+    - pose proof (tw_so _ _ _ _ T n fn n fn Hn Hin Hn) as Hp.
+      pose proof (P n fn n Hn Hp); lia.
+  Qed.
+
+  Lemma lstep_effects_sf γ γ' n ℓ fn :
+    TInvW γ -> SelfFree γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' ->
+    fibers γ n = Some fn -> Effects K_eq_dec Σ prog γ γ' n fn.
+  Proof.
+    intros T S Hin Hs Hn.
+    exact (lstep_effects_own_w K_eq_dec Σ prog γ γ' n ℓ fn T (selffree_own γ n fn T S Hn) Hin Hs Hn).
+  Qed.
+
+  (** Every reachable state meets [TInvW] and [ParLt]. *)
+  Lemma reachable_tinv_par γ : Summary.Reachable K_eq_dec Σ prog γ -> TInvW γ /\ Summary.ParLt Σ γ.
+  Proof.
+    assert (G : forall ls γ0 γ, TInvW γ0 -> Summary.ParLt Σ γ0 ->
+                  run_labels K_eq_dec Σ prog γ0 ls = Some γ -> TInvW γ /\ Summary.ParLt Σ γ).
+    { induction ls as [|ℓ ls IH]; intros γ0 γ2 T P H; cbn in H; [injection H as <-; auto|].
+      destruct (step γ0 ℓ) as [γa|] eqn:Hs; [|discriminate].
+      exact (IH γa γ2 (tinvw_step K_eq_dec Σ prog γ0 γa ℓ T Hs)
+               (Summary.parlt_step K_eq_dec Σ prog γ0 γa ℓ (tw_wf _ _ _ _ T) P Hs) H). }
+    intros [ls Hr].
+    exact (G ls _ γ (tinvw_init K_eq_dec Σ prog)
+             (Summary.i0_par _ _ _ _ (Summary.inv0_init K_eq_dec Σ prog)) Hr).
+  Qed.
+End Self.
 
 Section Reach.
   Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
@@ -73,12 +188,9 @@ Section Reach.
   Local Notation cbody c := (body Σ (prog c)).
   Local Notation LRun := (LRun K_eq_dec Σ prog).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Bounded Σ Kb (cbody c).
-  Variable rank : C -> nat.
-  Hypothesis Hrank : forall c c', Above Σ prog c c' -> rank c < rank c'.
+  Local Notation SelfFree := (SelfFree Σ prog).
 
-  Local Notation TInv := (TInv K_eq_dec Σ prog Kb).
+  Local Notation TInvW := (TInvW K_eq_dec Σ prog).
 
   (** ** Targets read through bindings *)
 
@@ -174,7 +286,7 @@ Section Reach.
     Definition InZ (n : nat) : Prop := ConeN n \/ fibers γ1 n = None.
 
     Record RInv (γ : State) : Prop := {
-      r_t : TInv γ;
+      r_t : TInvW γ;
       r_out : forall n, ~ InZ n -> fibers γ n = fibers γ1 n;
       r_keys : forall n fn k, ~ InZ n -> fibers γ1 n = Some fn ->
         In k (cdeps (fcomp fn)) -> KeyAgree γ γ1 k;
@@ -185,7 +297,7 @@ Section Reach.
                            SpawnStar (fcomp f0) (fcomp fm));
       r_next : next γ1 <= next γ }.
 
-    Hypothesis Ht1 : TInv γ1.
+    Hypothesis Ht1 : TInvW γ1.
     Hypothesis Hout : forall n f, fibers γ1 n = Some f -> ~ ConeN n -> settled_fiber γ1 n f.
 
     Lemma rinv_init : RInv γ1.
@@ -202,7 +314,7 @@ Section Reach.
       binds γ1 k = Some b -> ~ InZ (owner b).
     Proof.
       intros Hn Hf Hk Hb.
-      destruct (wf_bind _ _ _ _ (t_wf _ _ _ _ _ Ht1) k b Hb) as (fo & Ho & _ & Hkm & _).
+      destruct (wf_bind _ _ _ _ (tw_wf _ _ _ _ Ht1) k b Hb) as (fo & Ho & _ & Hkm & _).
       intros [Hc|Hno]; [|congruence].
       apply Hn; left; apply (cn_feed (owner b) n fo fn Hc Ho Hf).
       exists (fcomp fo), k; split; [constructor|split; [|exact Hk]].
@@ -232,18 +344,19 @@ Section Reach.
       exact (Hout n f Hf (fun Hc => Hn (or_introl Hc))).
     Qed.
 
-    (** One lifecycle step keeps the invariant. *)
-    Lemma reach_step γ γ' n ℓ :
-      RInv γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> RInv γ'.
+    (** One lifecycle step keeps the invariant, given what the step does
+        ([reach_step_eff] needs no [SelfFree]; the other files of the
+        reach family use it with their own invariants). *)
+    Lemma reach_step_eff γ γ' n ℓ fn :
+      RInv γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> fibers γ n = Some fn ->
+      Termination.Effects K_eq_dec Σ prog γ γ' n fn -> RInv γ'.
     Proof.
-      intros R Hin Hs.
+      intros R Hin Hs Hfn EF.
       assert (Hn : ~ ~ InZ n).
       { intros Hn; rewrite (outside_stuck γ n ℓ R Hn Hin) in Hs; discriminate. }
-      destruct (lstep_present γ γ' n ℓ Hin Hs) as [fn Hfn].
-      destruct (lstep_effects K_eq_dec Σ prog Kb rank Hrank γ γ' n ℓ fn (r_t _ R) Hin Hs Hfn)
-        as (E1 & E2 & E3 & E4 & E5).
+      destruct EF as (E1 & E2 & E3 & E4 & E5).
       pose proof (step_next K_eq_dec Σ prog γ γ' ℓ Hs) as Hnext.
-      pose proof (t_wf _ _ _ _ _ Ht1) as W1.
+      pose proof (tw_wf _ _ _ _ Ht1) as W1.
       (* a key the stepping fiber provides feeds reached fibers only *)
       assert (Hfeed : forall x fx k, fibers γ1 x = Some fx -> In k (cdeps (fcomp fx)) ->
                  In k (cprovs (fcomp fn)) -> ~ ~ ConeN x).
@@ -257,14 +370,14 @@ Section Reach.
           apply Hc; apply (cn_feed m0 x f0 fx HC Hf0 Hx).
           exists (fcomp fn), k; split; [exact Hss|split; [exact Hp|exact Hk]]. }
       constructor.
-      - exact (tinv_step K_eq_dec Σ prog Kb HK γ γ' ℓ (r_t _ R) Hs).
+      - exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ (r_t _ R) Hs).
       - (* outside records *)
         intros x Hx.
         assert (Hxn : x <> n) by (intros ->; exact (Hn Hx)).
         destruct (fibers γ1 x) as [fx|] eqn:Hx1; [|exfalso; apply Hx; right; exact Hx1].
         pose proof (r_out _ R x Hx) as Hxγ; rewrite Hx1 in Hxγ.
         destruct (E1 x fx Hxn Hxγ) as [H|[H Hsp]]; [exact H|exfalso].
-        pose proof (t_so _ _ _ _ _ (r_t _ R) n fn x fx Hfn Hsp Hxγ) as Hpar.
+        pose proof (tw_so _ _ _ _ (r_t _ R) n fn x fx Hfn Hsp Hxγ) as Hpar.
         apply Hn; intros [HC|HN].
         + apply Hx; left; exact (cn_child x n fx Hx1 Hpar HC).
         + destruct (wf_parent _ _ _ _ W1 x fx n Hx1 Hpar) as (fq & Hq & _); congruence.
@@ -306,19 +419,29 @@ Section Reach.
       - pose proof (r_next _ R); lia.
     Qed.
 
-    Lemma reach_run γ γ' : LRun γ γ' -> RInv γ -> RInv γ'.
+    Lemma reach_step γ γ' n ℓ :
+      RInv γ -> SelfFree γ -> In ℓ (lifecycle_labels n) -> step γ ℓ = Some γ' -> RInv γ' /\ SelfFree γ'.
     Proof.
-      induction 1 as [γ|γ ℓ γa γb [n Hin] Hs _ IH]; intros R; [exact R|].
-      exact (IH (reach_step γ γa n ℓ R Hin Hs)).
+      intros R S Hin Hs.
+      destruct (lstep_present γ γ' n ℓ Hin Hs) as [fn Hfn].
+      split; [|exact (selffree_step K_eq_dec Σ prog γ γ' ℓ (r_t _ R) S Hs)].
+      exact (reach_step_eff γ γ' n ℓ fn R Hin Hs Hfn
+               (lstep_effects_sf K_eq_dec Σ prog γ γ' n ℓ fn (r_t _ R) S Hin Hs Hfn)).
+    Qed.
+
+    Lemma reach_run γ γ' : LRun γ γ' -> RInv γ -> SelfFree γ -> RInv γ' /\ SelfFree γ'.
+    Proof.
+      induction 1 as [γ|γ ℓ γa γb [n Hin] Hs _ IH]; intros R S; [auto|].
+      destruct (reach_step γ γa n ℓ R S Hin Hs) as [R' S']; exact (IH R' S').
     Qed.
 
     (** L1 from [γ1]: outside the reach nothing moves. *)
     Theorem outside_frozen γ n :
-      LRun γ1 γ -> ~ InZ n ->
+      SelfFree γ1 -> LRun γ1 γ -> ~ InZ n ->
       fibers γ n = fibers γ1 n /\ target γ n = target γ1 n /\
       forall ℓ, In ℓ (lifecycle_labels n) -> step γ ℓ = None.
     Proof.
-      intros Hr Hn; pose proof (reach_run γ1 γ Hr rinv_init) as R.
+      intros S1 Hr Hn; destruct (reach_run γ1 γ Hr rinv_init S1) as [R _].
       split; [exact (r_out _ R n Hn)|split].
       - destruct (fibers γ1 n) as [f|] eqn:Hf; [|exfalso; apply Hn; right; exact Hf].
         exact (target_keep γ n f R Hn Hf).
@@ -357,7 +480,7 @@ Section Reach.
   (** Outside the reach of [n0], [γ1] reads as [γ0]: same record, same
       target, so still settled. *)
   Lemma input_frame γ0 γ1 ℓ n0 x f :
-    TInv γ1 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
+    TInvW γ1 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
     fibers γ1 x = Some f -> ~ ConeN γ1 (eq n0) x ->
     fibers γ0 x = Some f /\ target γ1 x = target γ0 x.
   Proof.
@@ -369,7 +492,7 @@ Section Reach.
     apply (target_eq γ1 γ0 x f Hx Hx0); intros k Hk.
     apply visible_eq; [unfold KeyAgree; rewrite Hb; reflexivity|].
     intros b Hbk; apply Hf; intros Ho.
-    destruct (wf_bind _ _ _ _ (t_wf _ _ _ _ _ Ht1) k b Hbk) as (fo & Hfo & _ & Hkm & _).
+    destruct (wf_bind _ _ _ _ (tw_wf _ _ _ _ Ht1) k b Hbk) as (fo & Hfo & _ & Hkm & _).
     apply Hc; apply (cn_feed γ1 (eq n0) (owner b) x fo f); [constructor; symmetry; exact Ho|exact Hfo|exact Hx|].
     exists (fcomp fo), k; split; [constructor|split; [|exact Hk]].
     exact (kmem_In K_eq_dec k _ Hkm).
@@ -378,11 +501,11 @@ Section Reach.
   (** After one input at a settled state, every fiber outside the reach
       is settled at [γ1]: the hypothesis [outside_frozen] needs. *)
   Lemma input_out γ0 ℓ n0 γ1 :
-    TInv γ0 -> settled Σ prog γ0 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
+    TInvW γ0 -> settled Σ prog γ0 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
     forall x f, fibers γ1 x = Some f -> ~ ConeN γ1 (eq n0) x -> settled_fiber γ1 x f.
   Proof.
     intros Ht0 Hset Hi Hs x f Hx Hc.
-    pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 ℓ Ht0 Hs) as Ht1.
+    pose proof (tinvw_step K_eq_dec Σ prog γ0 γ1 ℓ Ht0 Hs) as Ht1.
     destruct (input_frame γ0 γ1 ℓ n0 x f Ht1 Hi Hs Hx Hc) as [Hx0 Ht].
     apply (settled_fiber_eq γ0 γ1 x f); [symmetry; exact Ht|exact (Hset x f Hx0)].
   Qed.
@@ -393,15 +516,16 @@ Section Reach.
       particular an outside fiber that was Active stays Active with the
       same view, and one that was Inactive is never begun. *)
   Theorem reach_L1 γ0 ℓ n0 γ1 γ n :
-    TInv γ0 -> settled Σ prog γ0 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
+    TInvW γ0 -> SelfFree γ0 -> settled Σ prog γ0 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
     LRun γ1 γ -> ~ InZ γ1 (eq n0) n ->
     fibers γ n = fibers γ0 n /\ target γ n = target γ0 n /\
     forall ℓ', In ℓ' (lifecycle_labels n) -> step γ ℓ' = None.
   Proof.
-    intros Ht0 Hset Hi Hs Hr Hn.
-    pose proof (tinv_step K_eq_dec Σ prog Kb HK γ0 γ1 ℓ Ht0 Hs) as Ht1.
+    intros Ht0 S0 Hset Hi Hs Hr Hn.
+    pose proof (tinvw_step K_eq_dec Σ prog γ0 γ1 ℓ Ht0 Hs) as Ht1.
+    pose proof (selffree_step K_eq_dec Σ prog γ0 γ1 ℓ Ht0 S0 Hs) as S1.
     pose proof (input_out γ0 ℓ n0 γ1 Ht0 Hset Hi Hs) as Hout.
-    destruct (outside_frozen γ1 (eq n0) Ht1 Hout γ n Hr Hn) as (Hf & Ht & Hst).
+    destruct (outside_frozen γ1 (eq n0) Ht1 Hout γ n S1 Hr Hn) as (Hf & Ht & Hst).
     destruct (fibers γ1 n) as [f|] eqn:Hf1; [|exfalso; apply Hn; right; exact Hf1].
     destruct (input_frame γ0 γ1 ℓ n0 n f Ht1 Hi Hs Hf1 (fun Hc => Hn (or_introl Hc)))
       as [Hx0 Ht0'].
@@ -410,10 +534,24 @@ Section Reach.
 
   (** The same read the other way: whatever changed is not outside. *)
   Corollary reach_changed γ0 ℓ n0 γ1 γ n :
-    TInv γ0 -> settled Σ prog γ0 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
+    TInvW γ0 -> SelfFree γ0 -> settled Σ prog γ0 -> InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
     LRun γ1 γ -> fibers γ n <> fibers γ0 n -> ~ ~ InZ γ1 (eq n0) n.
   Proof.
-    intros Ht0 Hset Hi Hs Hr Hd Hn.
-    apply Hd; exact (proj1 (reach_L1 γ0 ℓ n0 γ1 γ n Ht0 Hset Hi Hs Hr Hn)).
+    intros Ht0 S0 Hset Hi Hs Hr Hd Hn.
+    apply Hd; exact (proj1 (reach_L1 γ0 ℓ n0 γ1 γ n Ht0 S0 Hset Hi Hs Hr Hn)).
+  Qed.
+
+  (** L1 at a reachable settled state: no hypothesis on the components
+      (not even bounded bodies), and a component may spawn copies of
+      itself. *)
+  Corollary reach_L1_reachable γ0 ℓ n0 γ1 γ n :
+    Summary.Reachable K_eq_dec Σ prog γ0 -> settled Σ prog γ0 ->
+    InputAt γ0 ℓ n0 -> step γ0 ℓ = Some γ1 ->
+    LRun γ1 γ -> ~ InZ γ1 (eq n0) n ->
+    fibers γ n = fibers γ0 n /\ target γ n = target γ0 n /\
+    forall ℓ', In ℓ' (lifecycle_labels n) -> step γ ℓ' = None.
+  Proof.
+    intros Hre; destruct (reachable_tinv_par K_eq_dec Σ prog γ0 Hre) as [T P].
+    exact (reach_L1 γ0 ℓ n0 γ1 γ n T (or_intror P)).
   Qed.
 End Reach.

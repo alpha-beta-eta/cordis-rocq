@@ -1,4 +1,4 @@
-(** * Canonical order for contributions (docs/CONTRIB.md, stage E6c)
+(** * Canonical order for contributions (docs/extensions/CONTRIB.md, stage E6c)
 
     A middleware chain is the list of contributions under one name, and
     its order is meaning: each handler sees what the one before it passed
@@ -16,7 +16,9 @@
       break ties, meets the hypotheses, so a plugin that must run earlier
       raises its priority instead of loading first;
     - [chain_confluence], [chain_static]: through the summary theorem, two
-      schedules (and static assembly) build the same chain for every name.
+      schedules (and static assembly) build the same chain for every name,
+      under [ContribConf.vmeet] (a read may meet a contribution it cannot
+      see).
 
     The order says which handler runs first; it does not make two handlers
     that do not commute agree. It makes the result depend on the set of
@@ -113,7 +115,7 @@ Section Sort.
   Qed.
 End Sort.
 
-(** ** Sorting under relative constraints (docs/LAYERS.md 2.6)
+(** ** Sorting under relative constraints (docs/extensions/LAYERS.md 2.6)
 
     [before a b] asks [a] to come before [b]. [csort] repeatedly takes,
     among the elements left that nothing left asks to come before, the
@@ -540,9 +542,9 @@ Section Chains.
       split; [intros x; exact (chain_perm _ _ x P) | intros q x; exact (parties_perm _ _ q x P)].
     Qed.
 
-    Theorem chain_confluence Kb rank Rb ins (γ1 γ2 : @State K CS C) rs1 rs2 :
-      Covers CS prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
-      Obligations CS prog Kb rank Rb -> TotalProv CS prog ->
+    Theorem chain_confluence rank ins (γ1 γ2 : @State K CS C) rs1 rs2 :
+      Covers CS prog (vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+      RankInc CS prog rank ->
       DRun K_eq_dec CS prog (@init K CS C) [] ins γ1 rs1 ->
       DRun K_eq_dec CS prog (@init K CS C) [] ins γ2 rs2 ->
       quiet K_eq_dec CS prog γ1 -> quiet K_eq_dec CS prog γ2 -> NoFailed CS γ1 -> NoFailed CS γ2 ->
@@ -550,16 +552,16 @@ Section Chains.
         (forall x, chain (bst CS b1) x = chain (bst CS b2) x) /\
         (forall q x, parties (bst CS b1) q x = parties (bst CS b2) q x).
     Proof.
-      intros HG HO HT R1 R2 Q1 Q2 N1 N2.
+      intros HG HO R1 R2 Q1 Q2 N1 N2.
       exact (agree_chain _ _ γ1 γ2
-               (summary_confluence K_eq_dec CS prog _ Kb rank Rb ins γ1 γ2 rs1 rs2
-                  (contrib_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
-                  HG HO HT R1 R2 Q1 Q2 N1 N2)).
+               (summary_confluence K_eq_dec CS prog _ rank ins γ1 γ2 rs1 rs2
+                  (confhyps_u CS prog _ (vmeet_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio))
+                  HG HO R1 R2 Q1 Q2 N1 N2)).
     Qed.
 
-    Theorem chain_static Kb rank Rb ins (γ γs : @State K CS C) rs rss :
-      Covers CS prog (contrib_meet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
-      Obligations CS prog Kb rank Rb -> TotalProv CS prog ->
+    Theorem chain_static rank ins (γ γs : @State K CS C) rs rss :
+      Covers CS prog (vmeet Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio) ->
+      RankInc CS prog rank ->
       DRun K_eq_dec CS prog (@init K CS C) [] ins γ rs ->
       DRun K_eq_dec CS prog (@init K CS C) [] (map IIns (scomps ins)) γs rss ->
       quiet K_eq_dec CS prog γ -> quiet K_eq_dec CS prog γs -> NoFailed CS γ -> NoFailed CS γs ->
@@ -567,11 +569,11 @@ Section Chains.
         (forall x, chain (bst CS b) x = chain (bst CS bs) x) /\
         (forall q x, parties (bst CS b) q x = parties (bst CS bs) q x).
     Proof.
-      intros HG HO HT R1 R2 Q1 Q2 N1 N2.
+      intros HG HO R1 R2 Q1 Q2 N1 N2.
       exact (agree_chain _ _ γ γs
-               (summary_static K_eq_dec CS prog _ Kb rank Rb ins γ γs rs rss
-                  (contrib_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio)
-                  HG HO HT R1 R2 Q1 Q2 N1 N2)).
+               (summary_static K_eq_dec CS prog _ rank ins γ γs rs rss
+                  (confhyps_u CS prog _ (vmeet_hyps Tag Name V tag_eq_dec name_eq_dec v_eq_dec public prio))
+                  HG HO R1 R2 Q1 Q2 N1 N2)).
     Qed.
   End Summaries.
 End Chains.

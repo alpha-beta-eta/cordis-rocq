@@ -1,5 +1,5 @@
 (** * Confluence with failures, carried to a rewritten catalog
-    (docs/PROPERTIES.md, P1)
+    (docs/properties/PROPERTIES.md, P1)
 
     [FailConf.vconfluence_failures] says that two quiet lifecycle runs from
     one reachable state of the [ViewFail] calculus fail at the same fibers
@@ -285,13 +285,10 @@ Section Concl.
   Local Notation cbody c := (body Σ (prog1 c)).
   Local Notation CoPair := (Recovery.CoPair Σ prog1).
 
-  Variable Kb : nat.
-  Hypothesis HK : forall c, Termination.Bounded Σ Kb (cbody c).
   Variable rank : C -> nat.
   Variable Rb : nat.
   Hypothesis Hrank : forall c c', Progress.Above Σ prog1 c c' -> rank c < rank c'.
   Hypothesis Hbnd : forall c, rank c <= Rb.
-  Hypothesis Total : forall c k, In k (provs Σ (prog1 c)) -> Confluence.AllDoneProv Σ k (cbody c).
   Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
   Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : S) (g1 g2 : S -> S) (o1 o2 : Out Σ),
     run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
@@ -315,11 +312,10 @@ Section Concl.
   Lemma old_conf : OldConf K_eq_dec Σ prog1.
   Proof.
     intros vs0 vs1 vs2 ls0 H0 N0 R1 R2 Q1 Q2.
-    pose proof (cinv_vreach K_eq_dec Σ prog1 Kb HK Total NoSpawn vs0 ls0 H0 N0) as I0.
-    pose proof (vinv_reachable K_eq_dec Σ prog1 vs0 ls0 H0) as V0.
-    destruct (vlrun_static K_eq_dec Σ prog1 Kb HK rank Hrank NoSpawn Total vs0 vs1 I0 V0 R1) as (_ & _ & S1).
-    destruct (vlrun_static K_eq_dec Σ prog1 Kb HK rank Hrank NoSpawn Total vs0 vs2 I0 V0 R2) as (_ & _ & S2).
-    destruct (vconfluence_failures K_eq_dec Σ prog1 Kb HK rank Rb Hrank Hbnd Total Hwb HUI HTI HRI HCom
+    destruct (tns_vreach K_eq_dec Σ prog1 NoSpawn vs0 ls0 H0 N0) as [I0 NS0].
+    destruct (vlrun_static_w K_eq_dec Σ prog1 rank Hrank NoSpawn vs0 vs1 I0 NS0 R1) as (_ & _ & S1).
+    destruct (vlrun_static_w K_eq_dec Σ prog1 rank Hrank NoSpawn vs0 vs2 I0 NS0 R2) as (_ & _ & S2).
+    destruct (vconfluence_failures K_eq_dec Σ prog1 rank Rb Hrank Hbnd Hwb HUI HTI HRI HCom
                 HNoRej NoSpawn HProv vs0 vs1 vs2 ls0 H0 N0 R1 R2 Q1 Q2) as ((FF & FM) & FP & FC & FO).
     split; [exact S1|]; split; [exact S2|]; split; [exact FF|]; split.
     - intros n f1 f2 e1 e2 E1 L1 E2 L2; exact (proj1 (FM n f1 f2 e1 e2 E1 L1 E2 L2)).

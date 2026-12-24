@@ -19,7 +19,7 @@
     extension (stated for [Scoped.prog'] of any table) holds for the
     composition read one way, and every theorem of the external-read
     extension (stated for any table) holds for it read the other way;
-    the order of composition does not matter (docs/DIRECT-SEMANTICS.md,
+    the order of composition does not matter (docs/calculus/DIRECT-SEMANTICS.md,
     section 6, first property).
 
     [ka_stable]: a program without reads ([embed]) unfolds to itself under

@@ -53,30 +53,28 @@ Import ListNotations.
 Section KDRunControl.
   Context {N C : Type} (N_eq_dec : forall a b : N, {a = b} + {a <> b}).
   Context (Σ : Service) (xprog : C -> @XComponent N Σ C).
-  Variable Kb : nat.
-  Hypothesis kHK : forall c, Termination.Bounded Σ Kb (xbody Σ (xprog c)).
   Variable xrank : C -> nat.
   Hypothesis Hrank : forall c c', KAbove Σ xprog c c' -> xrank c < xrank c'.
   Hypothesis kNoSpawn : forall c c', ~ SpawnIn Σ c' (xbody Σ (xprog c)).
   Hypothesis kTotal : forall c y, In y (xprovs Σ xprog c) -> AllDoneProv Σ y (xbody Σ (xprog c)).
 
   Lemma kdrun_kcinv γ rs ins γ' rs' :
-    KDRun N_eq_dec Σ xprog γ rs ins γ' rs' -> KCInv N_eq_dec Σ xprog Kb γ -> KCInv N_eq_dec Σ xprog Kb γ'.
+    KDRun N_eq_dec Σ xprog γ rs ins γ' rs' -> KCInv N_eq_dec Σ xprog γ -> KCInv N_eq_dec Σ xprog γ'.
   Proof.
     induction 1 as [γ rs|γ rs ins n ℓ γ1 γ2 rs2 Hl Hs Rn IH|γ rs x ins ℓ γ1 γ2 rs2 Ho Hs Rn IH]; intros I.
     - exact I.
-    - exact (IH (proj1 (kstep_cinv N_eq_dec Σ xprog Kb kHK xrank Hrank kNoSpawn kTotal γ γ1 n ℓ I Hl Hs))).
+    - exact (IH (proj1 (kstep_cinv N_eq_dec Σ xprog xrank Hrank kNoSpawn kTotal γ γ1 n ℓ I Hl Hs))).
     - apply IH. destruct I as [CI S0]. split.
-      + exact (cinv_step (key_eq_dec N_eq_dec) Σ (prog' N_eq_dec Σ xprog) Kb
-                 (HK' N_eq_dec Σ xprog Kb kHK) (NoSpawn' N_eq_dec Σ xprog kNoSpawn)
+      + exact (cinv_step (key_eq_dec N_eq_dec) Σ (prog' N_eq_dec Σ xprog)
+                 (NoSpawn' N_eq_dec Σ xprog kNoSpawn)
                  (Total' N_eq_dec Σ xprog kTotal) γ γ1 _ (klab_not_react Σ xprog rs x ℓ γ Ho) CI
                  (korch_core N_eq_dec Σ xprog γ γ1 rs x ℓ Ho Hs)).
-      + exact (si_kstep N_eq_dec Σ xprog γ γ1 ℓ (t_wf _ _ _ _ _ (c_t _ _ _ _ _ CI)) S0 Hs).
+      + exact (si_kstep N_eq_dec Σ xprog γ γ1 ℓ (tw_wf _ _ _ _ (c_t _ _ _ _ CI)) S0 Hs).
   Qed.
 
-  Lemma kcinv_init : KCInv N_eq_dec Σ xprog Kb (@init (@Key N) Σ (@XC N C)).
+  Lemma kcinv_init : KCInv N_eq_dec Σ xprog (@init (@Key N) Σ (@XC N C)).
   Proof.
-    split; [exact (cinv_init (key_eq_dec N_eq_dec) Σ (prog' N_eq_dec Σ xprog) Kb)|exact (si_init N_eq_dec Σ xprog)].
+    split; [exact (cinv_init (key_eq_dec N_eq_dec) Σ (prog' N_eq_dec Σ xprog))|exact (si_init N_eq_dec Σ xprog)].
   Qed.
 End KDRunControl.
 
@@ -1938,12 +1936,9 @@ Section LexicalSim.
     Proof.
       intros Rg Q; destruct (sim_reachable γ Rg) as (δ & Rd & B).
       apply (ksettled_R γ δ B).
-      exact (kquiet_settled_reachable name_eq Σ clone_eq_dec rtab (fun a => rank (source a)) Rb rHrank
-               (fun a => bounded (source a)) rkSub δ Rd (kquiet_R γ δ B Q)).
+      exact (kquiet_settled_reachable name_eq Σ clone_eq_dec rtab (fun a => rank (source a)) rHrank rkSub δ Rd (kquiet_R γ δ B Q)).
     Qed.
 
-    Variable Kb : nat.
-    Hypothesis kHK : forall c, Termination.Bounded Σ Kb (xbody Σ (source_table c)).
     Hypothesis kTotal : forall c y, In y (xprovs Σ source_table c) -> AllDoneProv Σ y (xbody Σ (source_table c)).
     Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
     Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
@@ -1962,47 +1957,41 @@ Section LexicalSim.
     Hypothesis HCom : forall (k : RK) (a b : Op Σ) (ta tb : nat), CoPair Σ rprog' k a b -> ta <> tb ->
       Commute (Σ := Σ) a ta b tb.
 
-    Lemma rkHK a : Termination.Bounded Σ Kb (xbody Σ (rtab a)).
-    Proof.
-      cbn [rekey_table xbody]; exact (rekey_program_keeps_bound N_eq_dec Σ source_table source ancestry child
-                                        a Kb _ (kHK (source a))).
-    Qed.
-
     Lemma rkTotal a y : In y (xprovs Σ rtab a) -> AllDoneProv Σ y (xbody Σ (rtab a)).
     Proof. exact (rekey_table_preserves_total_provision N_eq_dec Σ source_table source ancestry child slot kTotal a y). Qed.
 
     (** Termination for the source table: a lifecycle step of the source
         is matched by one of the renamed table, which terminates. *)
-    Lemma rktinv_reachable (δ : RState) : KReachable name_eq Σ rtab δ -> KTInv name_eq Σ rtab Kb δ.
+    Lemma rktinv_reachable (δ : RState) : KReachable name_eq Σ rtab δ -> KTInv name_eq Σ rtab δ.
     Proof.
       intros [ls H].
-      assert (G : forall δ0, KTInv name_eq Σ rtab Kb δ0 -> krun name_eq Σ rtab δ0 ls = Some δ ->
-                             KTInv name_eq Σ rtab Kb δ).
+      assert (G : forall δ0, KTInv name_eq Σ rtab δ0 -> krun name_eq Σ rtab δ0 ls = Some δ ->
+                             KTInv name_eq Σ rtab δ).
       { clear H; induction ls as [|ℓ ls IH]; cbn; intros δ0 I0 H0.
         - injection H0 as <-; exact I0.
         - destruct (rkstep δ0 ℓ) as [δ1|] eqn:Hs; [|discriminate].
-          exact (IH δ1 (ktinv_step name_eq Σ clone_eq_dec rtab Kb rkHK δ0 δ1 ℓ I0 Hs) H0). }
-      exact (G _ (ktinv_init name_eq Σ rtab Kb) H).
+          exact (IH δ1 (ktinv_step name_eq Σ clone_eq_dec rtab δ0 δ1 ℓ I0 Hs) H0). }
+      exact (G _ (ktinv_init name_eq Σ rtab) H).
     Qed.
 
     Lemma acc_back (δ : RState) :
-      Acc (KLStepRel name_eq Σ rtab Kb) δ -> KTInv name_eq Σ rtab Kb δ ->
-      forall γ : SState, Bundle γ δ -> Acc (KLStepRel N_eq_dec Σ source_table Kb) γ.
+      Acc (KLStepRel name_eq Σ rtab) δ -> KTInv name_eq Σ rtab δ ->
+      forall γ : SState, Bundle γ δ -> Acc (KLStepRel N_eq_dec Σ source_table) γ.
     Proof.
       intros A; induction A as [δ _ IH]; intros I γ B.
       constructor; intros γ1 (_ & n & ℓ & Hin & H).
       pose proof (sim_kstep γ δ ℓ B) as S; rewrite H in S.
       destruct (rkstep δ (mapl ℓ)) as [δ1|] eqn:E; cbn in S; [|contradiction].
-      apply (IH δ1); [| exact (ktinv_step name_eq Σ clone_eq_dec rtab Kb rkHK δ δ1 _ I E) | exact S].
+      apply (IH δ1); [| exact (ktinv_step name_eq Σ clone_eq_dec rtab δ δ1 _ I E) | exact S].
       exact (conj I (ex_intro _ n (ex_intro _ (mapl ℓ) (conj (lifecycle_map n ℓ Hin) E)))).
     Qed.
 
     Theorem lexical_termination (γ : SState) :
-      KReachable N_eq_dec Σ source_table γ -> Acc (KLStepRel N_eq_dec Σ source_table Kb) γ.
+      KReachable N_eq_dec Σ source_table γ -> Acc (KLStepRel N_eq_dec Σ source_table) γ.
     Proof.
       intros Rg; destruct (sim_reachable γ Rg) as (δ & Rd & B).
       apply (acc_back δ); [| exact (rktinv_reachable δ Rd) | exact B].
-      exact (ktermination_reachable name_eq Σ clone_eq_dec rtab Kb rkHK (fun a => rank (source a)) Rb rHrank
+      exact (ktermination_reachable name_eq Σ clone_eq_dec rtab (fun a => rank (source a)) Rb rHrank
                (fun a => bounded (source a)) δ Rd).
     Qed.
 
@@ -2020,19 +2009,19 @@ Section LexicalSim.
         induction ls as [|ℓ0 ls IHl]; cbn; intros γ0 Hl.
         - injection Hl as ->; rewrite H; reflexivity.
         - destruct (skstep γ0 ℓ0); [exact (IHl _ Hl) | discriminate]. }
-      assert (A : forall x, Acc (KLStepRel N_eq_dec Σ source_table Kb) x -> forall i, g i = x -> False).
+      assert (A : forall x, Acc (KLStepRel N_eq_dec Σ source_table) x -> forall i, g i = x -> False).
       { intros x Hx; induction Hx as [x _ IHx]; intros i Ei.
         refine (IHx (g (S i)) _ (S i) eq_refl).
         rewrite <- Ei; split; [|exact (Gs i)].
         destruct (Rch i) as [ls Hl].
-        assert (G : forall γ0, KTInv N_eq_dec Σ source_table Kb γ0 ->
+        assert (G : forall γ0, KTInv N_eq_dec Σ source_table γ0 ->
                                krun N_eq_dec Σ source_table γ0 ls = Some (g i) ->
-                               KTInv N_eq_dec Σ source_table Kb (g i)).
+                               KTInv N_eq_dec Σ source_table (g i)).
         { clear Hl; induction ls as [|ℓ ls IH]; cbn; intros γ0 I0 H0.
           - injection H0 as <-; exact I0.
           - destruct (skstep γ0 ℓ) as [γ1|] eqn:Hs; [|discriminate].
-            exact (IH γ1 (ktinv_step N_eq_dec Σ C_eq_dec source_table Kb kHK γ0 γ1 ℓ I0 Hs) H0). }
-        exact (G _ (ktinv_init N_eq_dec Σ source_table Kb) Hl). }
+            exact (IH γ1 (ktinv_step N_eq_dec Σ C_eq_dec source_table γ0 γ1 ℓ I0 Hs) H0). }
+        exact (G _ (ktinv_init N_eq_dec Σ source_table) Hl). }
       exact (A γ (lexical_termination γ Rg) 0 G0).
     Qed.
 
@@ -2051,8 +2040,8 @@ Section LexicalSim.
       destruct (sim_kdrun _ _ _ _ _ R1 _ bundle_init) as (δ1 & D1 & B1).
       destruct (sim_kdrun _ _ _ _ _ R2 _ bundle_init) as (δ2 & D2 & B2).
       assert (Es' : scomps (map mapi ins1) = scomps (map mapi ins2)) by (rewrite !scomps_map, Es; reflexivity).
-      destruct (kdynamic_agree name_eq Σ rtab Kb rkHK (fun a => rank (source a)) Rb rHrank
-                  (fun a => bounded (source a)) rkTotal rkSub Hwb HUI HTI HRI HCom
+      destruct (kdynamic_agree name_eq Σ rtab (fun a => rank (source a)) Rb rHrank
+                  (fun a => bounded (source a)) rkSub Hwb HUI HTI HRI HCom
                   (map mapi ins1) (map mapi ins2) δ1 δ2 rs1 rs2 D1 D2 Es'
                   (kquiet_R γ1 δ1 B1 Q1) (kquiet_R γ2 δ2 B2 Q2)
                   (nofailed_R γ1 δ1 (proj2 (proj2 (proj2 (proj2 B1)))) NF1)
@@ -2120,13 +2109,13 @@ Section LexicalSim.
       intros D L1 L2 Q1 Q2 NF1 NF2.
       destruct (sim_kdrun _ _ _ _ _ D _ bundle_init) as (δ0 & D0 & B0).
       assert (SL0 : SLInv Σ (@init RK Σ RX)) by (split; intros; discriminate).
-      destruct (kdrun_inv name_eq Σ rtab Kb rkHK (fun a => rank (source a)) rHrank rkTotal Hwb HUI HTI HRI HCom
-                  _ _ _ _ _ [] D0 (kledger_init Σ rtab) (pinv_init rdec Σ rprog' Kb) SL0 (si_init name_eq Σ rtab))
+      destruct (kdrun_inv name_eq Σ rtab (fun a => rank (source a)) rHrank Hwb HUI HTI HRI HCom
+                  _ _ _ _ _ [] D0 (kledger_init Σ rtab) (pinvw_init rdec Σ rprog') SL0 (si_init name_eq Σ rtab))
         as (_ & P0 & S0 & I0).
       destruct (klrun_sim γ0 γ1 L1 δ0 B0) as (δ1 & Rn1 & B1).
       destruct (klrun_sim γ0 γ2 L2 δ0 B0) as (δ2 & Rn2 & B2).
-      destruct (kspawn_confluence name_eq Σ rtab Kb rkHK (fun a => rank (source a)) Rb rHrank
-                  (fun a => bounded (source a)) rkTotal rkSub Hwb HUI HTI HRI HCom
+      destruct (kspawn_confluence name_eq Σ rtab (fun a => rank (source a)) Rb rHrank
+                  (fun a => bounded (source a)) rkSub Hwb HUI HTI HRI HCom
                   δ0 δ1 δ2 P0 S0 I0 Rn1 Rn2 (kquiet_R γ1 δ1 B1 Q1) (kquiet_R γ2 δ2 B2 Q2)
                   (nofailed_R γ1 δ1 (proj2 (proj2 (proj2 (proj2 B1)))) NF1)
                   (nofailed_R γ2 δ2 (proj2 (proj2 (proj2 (proj2 B2)))) NF2)) as [A Sel].
@@ -2171,13 +2160,12 @@ Section LexicalSim.
     Proof.
       intros D L1 L2 Q1 Q2 NF1 NF2.
       destruct (sim_kdrun _ _ _ _ _ D _ bundle_init) as (δ0 & D0 & B0).
-      assert (I0 : KCInv name_eq Σ rtab Kb δ0)
-        by exact (kdrun_kcinv name_eq Σ rtab Kb rkHK (fun a => rank (source a)) rHrank rkNoSpawn rkTotal
-                    _ _ _ _ _ D0 (kcinv_init name_eq Σ rtab Kb)).
+      assert (I0 : KCInv name_eq Σ rtab δ0)
+        by exact (kdrun_kcinv name_eq Σ rtab (fun a => rank (source a)) rHrank rkNoSpawn rkTotal
+                    _ _ _ _ _ D0 (kcinv_init name_eq Σ rtab)).
       destruct (klrun_sim γ0 γ1 L1 δ0 B0) as (δ1 & Rn1 & B1).
       destruct (klrun_sim γ0 γ2 L2 δ0 B0) as (δ2 & Rn2 & B2).
-      destruct (kcontrol_confluence name_eq Σ rtab Kb rkHK (fun a => rank (source a)) Rb rHrank
-                  (fun a => bounded (source a)) rkNoSpawn rkTotal rkSub
+      destruct (kcontrol_confluence name_eq Σ rtab (fun a => rank (source a)) rHrank rkNoSpawn rkTotal rkSub
                   δ0 δ1 δ2 I0 Rn1 Rn2 (kquiet_R γ1 δ1 B1 Q1) (kquiet_R γ2 δ2 B2 Q2)
                   (nofailed_R γ1 δ1 (proj2 (proj2 (proj2 (proj2 B1)))) NF1)
                   (nofailed_R γ2 δ2 (proj2 (proj2 (proj2 (proj2 B2)))) NF2))

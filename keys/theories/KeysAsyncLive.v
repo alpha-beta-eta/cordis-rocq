@@ -62,35 +62,30 @@ Section KeysAsyncLive.
   Proof. reflexivity. Qed.
 
   Section Obligations.
-    Variable Kb : nat.
-    Hypothesis EHK : forall c, EBounded Σ E R Kb (body c).
     Variable xrank : C -> nat.
     Variable Rb : nat.
     Hypothesis Hrank : forall c c', KAAbove c c' -> xrank c < xrank c'.
     Hypothesis Hbnd : forall c, xrank c <= Rb.
-
-    Lemma ka_HK world : forall c, Termination.Bounded Σ Kb (Scoped.xbody Σ (tu world c)).
-    Proof. intros c; exact (ka_bounded Σ E R kprog world c Kb (EHK c)). Qed.
 
     Lemma ka_Hrank world : forall c c', KAbove Σ (tu world) c c' -> xrank c < xrank c'.
     Proof. intros c c' H; exact (Hrank c c' (ka_rank world c c' H)). Qed.
 
     (** ** Termination, under every world *)
     Theorem ka_termination world (γ : @State (@Key N) Σ (@XC N C)) :
-      KTInv N_eq_dec Σ (tu world) Kb γ -> Acc (KLStepRel N_eq_dec Σ (tu world) Kb) γ.
-    Proof. exact (ktermination N_eq_dec Σ C_eq_dec (tu world) Kb (ka_HK world) xrank Rb (ka_Hrank world) Hbnd γ). Qed.
+      KTInv N_eq_dec Σ (tu world) γ -> Acc (KLStepRel N_eq_dec Σ (tu world)) γ.
+    Proof. exact (ktermination N_eq_dec Σ C_eq_dec (tu world) xrank Rb (ka_Hrank world) Hbnd γ). Qed.
 
     Theorem ka_termination_reachable world (γ : @State (@Key N) Σ (@XC N C)) :
-      KReachable N_eq_dec Σ (tu world) γ -> Acc (KLStepRel N_eq_dec Σ (tu world) Kb) γ.
+      KReachable N_eq_dec Σ (tu world) γ -> Acc (KLStepRel N_eq_dec Σ (tu world)) γ.
     Proof.
-      exact (ktermination_reachable N_eq_dec Σ C_eq_dec (tu world) Kb (ka_HK world) xrank Rb (ka_Hrank world) Hbnd γ).
+      exact (ktermination_reachable N_eq_dec Σ C_eq_dec (tu world) xrank Rb (ka_Hrank world) Hbnd γ).
     Qed.
 
     Theorem ka_no_infinite_run world (γ : @State (@Key N) Σ (@XC N C)) :
-      KTInv N_eq_dec Σ (tu world) Kb γ ->
+      KTInv N_eq_dec Σ (tu world) γ ->
       ~ exists g : nat -> @State (@Key N) Σ (@XC N C), g 0 = γ /\
           forall i, exists n ℓ, In ℓ (@lifecycle_labels C n) /\ kstep N_eq_dec Σ (tu world) (g i) ℓ = Some (g (S i)).
-    Proof. exact (kno_infinite_run N_eq_dec Σ C_eq_dec (tu world) Kb (ka_HK world) xrank Rb (ka_Hrank world) Hbnd γ). Qed.
+    Proof. exact (kno_infinite_run N_eq_dec Σ C_eq_dec (tu world) xrank Rb (ka_Hrank world) Hbnd γ). Qed.
 
     (** ** No deadlock, under every world *)
     Hypothesis kaSub : forall c c', KASpawns c c' -> forall y, In y (kglobals c') -> In y (kglobals c).
@@ -101,7 +96,7 @@ Section KeysAsyncLive.
 
     Theorem ka_quiet_settled world (γ : @State (@Key N) Σ (@XC N C)) :
       KInv N_eq_dec Σ (tu world) γ -> kquiet N_eq_dec Σ (tu world) γ -> ksettled N_eq_dec Σ (tu world) γ.
-    Proof. exact (kquiet_settled N_eq_dec Σ (tu world) xrank Rb (ka_Hrank world) Hbnd (ka_sub world) γ). Qed.
+    Proof. exact (kquiet_settled N_eq_dec Σ (tu world) xrank (ka_Hrank world) (ka_sub world) γ). Qed.
 
     Theorem ka_quiet_settled_reachable world (γ : @State (@Key N) Σ (@XC N C)) :
       KReachable N_eq_dec Σ (tu world) γ -> kquiet N_eq_dec Σ (tu world) γ -> ksettled N_eq_dec Σ (tu world) γ.
@@ -121,7 +116,7 @@ Section KeysAsyncLive.
     Proof. intros c y H; exact (ka_alldoneprov Σ E R kprog world c y (kaTotal c y H)). Qed.
 
     Theorem ka_control_confluence world (γ0 γ1 γ2 : @State (@Key N) Σ (@XC N C)) :
-      KCInv N_eq_dec Σ (tu world) Kb γ0 ->
+      KCInv N_eq_dec Σ (tu world) γ0 ->
       KLRun N_eq_dec Σ (tu world) γ0 γ1 -> KLRun N_eq_dec Σ (tu world) γ0 γ2 ->
       kquiet N_eq_dec Σ (tu world) γ1 -> kquiet N_eq_dec Σ (tu world) γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
       (forall n, (exists f, fibers Σ γ1 n = Some f) <-> (exists f, fibers Σ γ2 n = Some f)) /\
@@ -132,7 +127,7 @@ Section KeysAsyncLive.
       (forall k, option_map (owner Σ) (binds Σ γ1 k) = option_map (owner Σ) (binds Σ γ2 k)) /\
       (forall y, candidates N_eq_dec Σ (tu world) γ1 y = candidates N_eq_dec Σ (tu world) γ2 y).
     Proof.
-      apply (kcontrol_confluence N_eq_dec Σ (tu world) Kb (ka_HK world) xrank Rb (ka_Hrank world) Hbnd
+      apply (kcontrol_confluence N_eq_dec Σ (tu world) xrank (ka_Hrank world)
                (ka_nospawn world) (ka_total world) (ka_sub world)).
     Qed.
 
@@ -140,8 +135,6 @@ Section KeysAsyncLive.
         ([HRI], [HCom]) read the table, so they are for that world. *)
     Section Spawn.
       Variable world : C -> E -> option R.
-      Hypothesis kaTotalS : forall c y, In y (kprivs Σ E R (kprog c) ++ kexports Σ E R (kprog c)) ->
-                                        EAllDoneProv Σ E R y (body c).
       Hypothesis Hwb : forall a t, WellBehaved (Σ := Σ) a t.
       Hypothesis HUI : forall (a : Op Σ) (t : nat) (s1 s2 s1' s2' : St Σ) (g1 g2 : St Σ -> St Σ) (o1 o2 : Out Σ),
         run a t s1 = Some (s1', g1, o1) -> run a t s2 = Some (s2', g2, o2) -> fun_eq (Σ := Σ) g1 g2.
@@ -159,7 +152,7 @@ Section KeysAsyncLive.
         CoPair Σ (Scoped.prog' N_eq_dec Σ (tu world)) k a b -> ta <> tb -> Commute (Σ := Σ) a ta b tb.
 
       Theorem ka_spawn_confluence (γ0 γ1 γ2 : @State (@Key N) Σ (@XC N C)) :
-        PInv (key_eq_dec N_eq_dec) Σ (Scoped.prog' N_eq_dec Σ (tu world)) Kb γ0 -> SLInv Σ γ0 ->
+        PInvW (key_eq_dec N_eq_dec) Σ (Scoped.prog' N_eq_dec Σ (tu world)) γ0 -> SLInv Σ γ0 ->
         SI N_eq_dec Σ (tu world) γ0 ->
         KLRun N_eq_dec Σ (tu world) γ0 γ1 -> KLRun N_eq_dec Σ (tu world) γ0 γ2 ->
         kquiet N_eq_dec Σ (tu world) γ1 -> kquiet N_eq_dec Σ (tu world) γ2 -> NoFailed Σ γ1 -> NoFailed Σ γ2 ->
@@ -167,8 +160,7 @@ Section KeysAsyncLive.
         (forall y, select N_eq_dec Σ (tu world) γ1 y = select N_eq_dec Σ (tu world) γ2 y /\
                    tied N_eq_dec Σ (tu world) γ1 y = tied N_eq_dec Σ (tu world) γ2 y).
       Proof.
-        apply (kspawn_confluence N_eq_dec Σ (tu world) Kb (ka_HK world) xrank Rb (ka_Hrank world) Hbnd
-                 (fun c y H => ka_alldoneprov Σ E R kprog world c y (kaTotalS c y H)) (ka_sub world)
+        apply (kspawn_confluence N_eq_dec Σ (tu world) xrank Rb (ka_Hrank world) Hbnd (ka_sub world)
                  Hwb HUI HTI HRI HCom).
       Qed.
     End Spawn.

@@ -1,6 +1,6 @@
 (** * Predicting the final configuration statically (research topic 5)
 
-    research/components-dsu.md C4: before running anything, compute from
+    docs/research/components-dsu.md C4: before running anything, compute from
     the component table which fibers end Active, and prove the prediction
     right. [Confluence.active_iff] says that at a settled state with no
     failure a fiber is Active exactly when every key it declares is
@@ -97,9 +97,10 @@ Section Predict.
   Qed.
 
   (** ** The prediction is right at every settled state *)
-  Theorem predict_settled Kb Rb (γ : State) L n f :
-    (forall c, rank c <= Rb) ->
-    CInv0 K_eq_dec Σ prog Kb γ -> settled Σ prog γ -> NoFailed Σ γ ->
+  (** The fuel [Rb] need only bound the ranks of the components in [L]. *)
+  Theorem predict_settled Rb (γ : State) L n f :
+    (forall c, In c L -> rank c <= Rb) ->
+    CInv0 K_eq_dec Σ prog γ -> settled Σ prog γ -> NoFailed Σ γ ->
     (forall c, In c L <-> exists m fm, fibers γ m = Some fm /\ fcomp fm = c) ->
     fibers γ n = Some f ->
     (is_active (life f) = true <-> predict L Rb (fcomp f) = true).
@@ -108,7 +109,7 @@ Section Predict.
     assert (G : forall r n f, rank (fcomp f) < r -> fibers γ n = Some f ->
               (is_active (life f) = true <-> act L (S (rank (fcomp f))) (fcomp f) = true)).
     { induction r as [|r IH]; intros n0 f0 Hr H0; [lia|].
-      rewrite (active_iff K_eq_dec Σ prog Kb γ n0 f0 CI St NF H0); cbn [act].
+      rewrite (active_iff K_eq_dec Σ prog γ n0 f0 CI St NF H0); cbn [act].
       rewrite forallb_forall; split.
       - intros Hall k Hk; apply existsb_exists.
         destruct (Hall k Hk) as (m & fm & Hm & Ha & Hp).
@@ -130,27 +131,31 @@ Section Predict.
         exists m, fm; split; [exact Hm|]; split; [|exact Hp].
         apply (IH m fm ltac:(lia) Hm); exact Hac. }
     unfold predict.
-    rewrite (act_stable L (S Rb) (S (rank (fcomp f))) (fcomp f)) by (pose proof (Hbnd (fcomp f)); lia).
+    assert (HfL : In (fcomp f) L) by (apply HL; eauto).
+    rewrite (act_stable L (S Rb) (S (rank (fcomp f))) (fcomp f)) by (pose proof (Hbnd (fcomp f) HfL); lia).
     exact (G (S (rank (fcomp f))) n f (Nat.lt_succ_diag_r _) Hn).
   Qed.
 
-  (** ** Without spawns, the outcome is known from the start *)
-  Theorem predict_static Kb Rb (γ0 γ : State) n f :
-    (forall c, Bounded Σ Kb (body Σ (prog c))) -> (forall c, rank c <= Rb) ->
+  (** ** Without spawns, the outcome is known from the start
+
+      Bodies need not be bounded, and the fuel [Rb] need only bound the
+      ranks of the components present at [γ0]. *)
+  Theorem predict_static Rb (γ0 γ : State) n f :
+    (forall c, In c (present_comps γ0) -> rank c <= Rb) ->
     (forall c c', ~ SpawnIn Σ c' (body Σ (prog c))) ->
     (forall c k, In k (cprovs c) -> AllDoneProv Σ k (body Σ (prog c))) ->
-    CInv K_eq_dec Σ prog Kb γ0 -> LRun K_eq_dec Σ prog γ0 γ ->
+    CInv K_eq_dec Σ prog γ0 -> LRun K_eq_dec Σ prog γ0 γ ->
     quiet K_eq_dec Σ prog γ -> NoFailed Σ γ -> fibers γ n = Some f ->
     (is_active (life f) = true <-> predict (present_comps γ0) Rb (fcomp f) = true).
   Proof.
-    intros HK Hbnd NoSpawn Total I0 R Q NF Hn.
-    destruct (lrun_static K_eq_dec Σ prog Kb HK rank Hrank NoSpawn Total γ0 γ I0 R) as [CI [T U]].
-    pose proof (t_wf K_eq_dec Σ prog Kb γ (c_t _ _ _ _ _ CI)) as W.
-    pose proof (t_wf K_eq_dec Σ prog Kb γ0 (c_t _ _ _ _ _ I0)) as W0.
+    intros Hbnd NoSpawn Total I0 R Q NF Hn.
+    destruct (lrun_static K_eq_dec Σ prog rank Hrank NoSpawn Total γ0 γ I0 R) as [CI [T U]].
+    pose proof (tw_wf K_eq_dec Σ prog γ (c_t _ _ _ _ CI)) as W.
+    pose proof (tw_wf K_eq_dec Σ prog γ0 (c_t _ _ _ _ I0)) as W0.
     assert (St : settled Σ prog γ)
-      by exact (quiet_settled_by_waits K_eq_dec Σ prog (Hwf Σ prog rank Rb Hrank Hbnd) γ W
-                  (t_inv2 K_eq_dec Σ prog Kb γ (c_t _ _ _ _ _ CI)) Q).
-    apply (predict_settled Kb Rb γ _ n f Hbnd (cinv_0 K_eq_dec Σ prog Kb γ CI) St NF); [|exact Hn].
+      by exact (quiet_settled_r K_eq_dec Σ prog rank γ Hrank W
+                  (tw_inv2 K_eq_dec Σ prog γ (c_t _ _ _ _ CI)) Q).
+    apply (predict_settled Rb γ _ n f Hbnd (cinv_0 K_eq_dec Σ prog γ CI) St NF); [|exact Hn].
     intros c; rewrite (present_comps_spec γ0 c W0); split.
     - intros (m & f0 & H0 & Hd & <-).
       destruct (U m f0 H0 Hd) as [fm Hm].

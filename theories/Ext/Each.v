@@ -18,7 +18,10 @@
     So every execution with each-steps is an execution of [Intersect.v]
     ([ereach_ireach]), and its theorems hold as they are: safety,
     containment, recovery of an effect, termination and no deadlock
-    ([ewf_reachable], [einv_reachable], [equiet_settled]).
+    ([ewf_reachable], [einv_reachable], [equiet_settled]). None of them,
+    nor the level below, needs a bound on the bodies; no deadlock and the
+    level hold at every state an execution of [Intersect.v] reaches,
+    each-steps or not.
 
     What the guard adds is the level ([each_level]): at a quiet state where
     no each-step is enabled, every Active fiber that has a handler family
@@ -174,24 +177,25 @@ Section Each.
   Qed.
 
   Section Live.
-    Variable Kb : nat.
-    Hypothesis HK : forall c, Termination.Bounded Σ Kb (ibody Σ (iprog c)).
     Variable rank : C -> nat.
     Variable Rb : nat.
     Hypothesis Hrank : forall c c', IAbove Σ iprog c c' -> rank c < rank c'.
     Hypothesis Hbnd : forall c, rank c <= Rb.
 
-    Corollary einv_reachable (γ : State) : EReach γ -> IInv K_eq_dec Σ iprog Kb γ.
-    Proof. intros R; exact (iinv_reachable K_eq_dec Σ C_eq_dec iprog Kb HK γ (ereach_ireach γ R)). Qed.
+    Corollary einv_reachable (γ : State) : EReach γ -> IInv K_eq_dec Σ iprog γ.
+    Proof. intros R; exact (iinv_reachable K_eq_dec Σ C_eq_dec iprog γ (ereach_ireach γ R)). Qed.
 
-    Corollary equiet_settled (γ : State) : EReach γ -> quiet K_eq_dec Σ progN γ -> settled Σ progN γ.
-    Proof. intros R Q; exact (iquiet_settled K_eq_dec Σ C_eq_dec iprog Kb rank Rb Hrank Hbnd γ (einv_reachable γ R) Q). Qed.
+    (** No bound on the bodies, and any execution of [Intersect.v], each-steps
+        or not, will do. *)
+    Corollary equiet_settled (γ : State) :
+      IReachable K_eq_dec Σ iprog γ -> quiet K_eq_dec Σ progN γ -> settled Σ progN γ.
+    Proof. exact (iquiet_settled_reachable K_eq_dec Σ C_eq_dec iprog rank Rb Hrank Hbnd γ). Qed.
 
     (** No each-step is enabled. *)
     Definition EachQuiet (γ : State) : Prop := forall n i e γ', ~ EStep γ (EEach n i e) γ'.
 
     Theorem each_level (γ : State) n f acc w i h e :
-      EReach γ -> quiet K_eq_dec Σ progN γ -> EachQuiet γ ->
+      IReachable K_eq_dec Σ iprog γ -> quiet K_eq_dec Σ progN γ -> EachQuiet γ ->
       fibers γ n = Some f -> life f = Active Σ acc w ->
       nth_error (ireacts Σ (iprog (fcomp f))) i = Some h ->
       visible Σ γ (ent e) <> None ->
@@ -200,11 +204,11 @@ Section Each.
       intros R Q EQ Hn Hl Hh Hv.
       pose proof (equiet_settled γ R Q) as S.
       destruct (memberb γ n (h e)) eqn:Hm.
-      - apply (memberb_spec γ n (h e) (ewf_reachable γ R)) in Hm as (m & g & Hg & Hq & Hc).
+      - apply (memberb_spec γ n (h e) (iwf_reachable K_eq_dec Σ iprog γ R)) in Hm as (m & g & Hg & Hq & Hc).
         exists m, g; repeat split; auto.
       - assert (G : EGuard γ n i e).
         { exists f, acc, w, h; repeat split; auto.
-          intros M; apply (memberb_spec γ n (h e) (ewf_reachable γ R)) in M; congruence. }
+          intros M; apply (memberb_spec γ n (h e) (iwf_reachable K_eq_dec Σ iprog γ R)) in M; congruence. }
         destruct (guard_runs γ n i e S G) as [γ' Hs].
         exfalso; exact (EQ n i e γ' (es_each γ n i e γ' G Hs)).
     Qed.

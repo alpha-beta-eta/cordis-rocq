@@ -1,4 +1,4 @@
-(** * Event delivery, E0 to E3 (docs/PROPERTIES.md, P3)
+(** * Event delivery, E0 to E3 (docs/properties/PROPERTIES.md, P3)
 
     Every key is an event bus ([Σ := RegBus nat], [EventBus.v]): its
     state is the ordered list of hooks, a hook is a token and a handler
@@ -36,8 +36,9 @@
     handler) list behind [emit_labels] has no token twice and holds
     exactly those registrations, so nothing is lost, nothing doubled,
     and nothing goes to a fiber that is not Active ([emit_only_active]).
-    The emit runs to the end ([emit_runs]) when its handler indices name
-    handlers and handlers provide nothing. That the indices name handlers
+    The emit runs to the end ([emit_runs]) at any well-formed state when
+    each of its handler indices names a handler that provides nothing;
+    handlers the emit does not reach may provide. That the indices name handlers
     follows from the components ([emit_runs_reachable]): every operation
     item on an accumulator was made by an operation of its fiber's body,
     as the log records ([OpSrc], kept by every step, [osrc_step]).
@@ -204,9 +205,6 @@ Section Events.
   Proof.
     destruct a; cbn; intros H; destruct (mem nat t s); try discriminate; injection H as _ <- _; reflexivity.
   Qed.
-
-  Lemma reg_of a : exists i, IsReg a i.
-  Proof. destruct a as [i|i]; exists i; unfold IsReg; auto. Qed.
 
   (** *** An operation *)
   Lemma parts_op (γ γ' : State) x k b a s' g o :
@@ -812,8 +810,9 @@ Section Events.
       [deliver] asks what [O-React] asks of the reactor: Active and not
       being disposed. Two more things can stop a reaction: a handler index
       with no handler, and a handler component whose provides clash. When
-      every handler index of the emit names a handler and handlers
-      provide nothing, the whole emit runs ([emit_runs]): each reaction
+      every handler index of the emit names a handler that provides
+      nothing, the whole emit runs ([emit_runs]), from a state that is
+      only well formed: each reaction
       only spawns a fresh child and adds its undo item to the reactor, so
       the reactors still to come stay Active and not disposed. *)
   Lemma emit_label_shape (γ : State) k ℓ :
@@ -868,27 +867,38 @@ Section Events.
   Qed.
 
   Theorem emit_runs (γ : State) k :
-    EInv γ ->
-    (forall c c', In c (reacts Bus (prog c')) -> provs Bus (prog c) = []) ->
+    WF γ ->
     (forall n f i, In (OReact n i) (emit_labels γ k) -> fibers Bus γ n = Some f ->
-       nth_error (reacts Bus (prog (comp Bus f))) i <> None) ->
+       exists c, nth_error (reacts Bus (prog (comp Bus f))) i = Some c /\ provs Bus (prog c) = []) ->
     exists γ', EmitStep γ k γ'.
   Proof.
-    intros I Hh Hi; destruct I as (W & _).
+    intros W Hi.
     assert (Gen : forall ls, (forall ℓ, In ℓ ls -> In ℓ (emit_labels γ k)) ->
                   forall δ, Keep γ δ -> exists δ', run δ ls = Some δ').
     { induction ls as [|ℓ ls IH]; intros Hsub δ HK; [exists δ; reflexivity|].
       destruct (emit_label_shape γ k ℓ (Hsub ℓ (or_introl eq_refl))) as (n & i & f & -> & Hf & Ha & Hd).
       destruct (proj2 HK n f Hf Ha Hd) as (f' & Hf' & Ec & Ea' & Ed').
       destruct (life Bus f') as [| |acc w|] eqn:Hl; try discriminate.
-      pose proof (Hi n f i (Hsub _ (or_introl eq_refl)) Hf) as Hn.
-      destruct (nth_error (reacts Bus (prog (comp Bus f))) i) as [c|] eqn:Hc; [|contradiction].
+      destruct (Hi n f i (Hsub _ (or_introl eq_refl)) Hf) as (c & Hc & Hp).
       rewrite <- Ec in Hc.
-      destruct (keep_react γ δ n i f' acc w c W HK Hf' Hl Ed' Hc
-                  (Hh c (comp Bus f') (nth_error_In _ _ Hc))) as (δ' & Hs & HK').
+      destruct (keep_react γ δ n i f' acc w c W HK Hf' Hl Ed' Hc Hp) as (δ' & Hs & HK').
       destruct (IH (fun ℓ' H => Hsub ℓ' (or_intror H)) δ' HK') as (δ'' & Hr).
       exists δ''; cbn [run_labels]; rewrite Hs; exact Hr. }
     exact (Gen (emit_labels γ k) (fun _ H => H) γ (keep_refl γ)).
+  Qed.
+
+  (** Handler indices that name handlers, when handlers provide nothing,
+      give [emit_runs]'s premise. *)
+  Lemma emit_handlers (γ : State) k :
+    (forall c c', In c (reacts Bus (prog c')) -> provs Bus (prog c) = []) ->
+    (forall n f i, In (OReact n i) (emit_labels γ k) -> fibers Bus γ n = Some f ->
+       nth_error (reacts Bus (prog (comp Bus f))) i <> None) ->
+    forall n f i, In (OReact n i) (emit_labels γ k) -> fibers Bus γ n = Some f ->
+      exists c, nth_error (reacts Bus (prog (comp Bus f))) i = Some c /\ provs Bus (prog c) = [].
+  Proof.
+    intros Hh Hi n f i Hin Hf; pose proof (Hi n f i Hin Hf) as Hn.
+    destruct (nth_error (reacts Bus (prog (comp Bus f))) i) as [c|] eqn:Hc; [|contradiction].
+    exists c; split; [reflexivity | exact (Hh c (comp Bus f) (nth_error_In _ _ Hc))].
   Qed.
 
   (** From the components alone: at a reachable state, when every
@@ -905,7 +915,7 @@ Section Events.
     intros H Hh HN.
     pose proof (einv_run HE _ γ ls einv_init H) as I.
     pose proof (osrc_run _ γ ls (wf_init K_eq_dec Bus prog) (prov_init Bus prog) osrc_init H) as O.
-    exact (emit_runs γ k I Hh (emit_named γ k I O HN)).
+    exact (emit_runs γ k (proj1 I) (emit_handlers γ k Hh (emit_named γ k I O HN))).
   Qed.
 
   (** ** E3: Cordis' delivery, for comparison *)

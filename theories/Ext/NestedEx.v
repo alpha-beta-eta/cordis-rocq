@@ -1,7 +1,7 @@
-(** * A nested group, concretely (docs/EXTENSIONS.md, section 2.6)
+(** * A nested group, concretely (docs/extensions/EXTENSIONS.md, section 2.6)
 
     An instance of [Ext/Nested.v] in which every hypothesis of its
-    end-to-end theorems holds, with [Kb = 2], and an execution that uses
+    end-to-end theorems holds, and an execution that uses
     them: a root group [R = G [G [a; b]]] whose member is itself a group;
     the inner group reconciles from [[a; b]] to [[b; c]]. The keyed diff
     issues two group inputs (detach [a], adopt [c]), each climbing to [R].
@@ -91,20 +91,6 @@ Proof.
     unfold adm_b in E; apply andb_true_iff in E as [_ E]; apply Nat.leb_le in E.
     unfold rank0; lia.
   - destruct c as [n|l]; cbn in Hr; [destruct Hr|]; destruct (adm_b l); destruct Hr.
-Qed.
-
-Lemma rank_bnd c : rank0 c <= 2.
-Proof. unfold rank0; lia. Qed.
-
-Lemma bounded0 c : Bounded Σ0 2 (body Σ0 (prog0 c)).
-Proof.
-  destruct c as [n|l]; cbn; [apply bd_done|].
-  destruct (adm_b l) eqn:E; [|apply bd_done].
-  unfold adm_b in E; apply andb_true_iff in E as [E _]; apply Nat.leb_le in E.
-  destruct l as [|x [|y [|z l]]]; cbn in E |- *; try lia.
-  - apply bd_done.
-  - apply bd_spawn, bd_done.
-  - apply bd_spawn, bd_spawn, bd_done.
 Qed.
 
 Lemma total0 c k : In k (provs Σ0 (prog0 c)) -> AllDoneProv Σ0 k (body Σ0 (prog0 c)).
@@ -204,9 +190,9 @@ Lemma wf_of ins (γ : @State K0 Σ0 T) rs :
   GDRun Nat.eq_dec Σ0 prog0 Grp Adm (@init K0 Σ0 T) [] ins γ rs -> WF Nat.eq_dec Σ0 prog0 γ.
 Proof.
   intros R0.
-  destruct (nested_reachable Nat.eq_dec Σ0 prog0 2 Grp Adm [] [] [] HG0 bounded0 rank0 rank_ok total0
+  destruct (nested_reachable Nat.eq_dec Σ0 prog0 Grp Adm [] [] [] HG0 rank0 rank_ok total0
               Hwb0 HUI0 HTI0 HRI0 HCom0 ins γ rs R0) as [P _].
-  exact (sinv_wf _ _ _ _ _ (p_s _ _ _ _ _ P)).
+  exact (sinv_wf _ _ _ _ (p_s _ _ _ _ P)).
 Qed.
 
 (** ** The end-to-end theorem, applied *)
@@ -215,7 +201,7 @@ Theorem ex_complete :
 Proof.
   pose proof (wf_of _ _ _ run_gdrun) as Wf.
   pose proof (wf_of _ _ _ (drun_gdrun _ _ _ Grp Adm _ _ _ _ _ scratch_drun)) as Ws.
-  apply (nested_complete Nat.eq_dec Σ0 prog0 2 Grp Adm [] [] [] HG0 bounded0 rank0 2 rank_ok rank_bnd total0
+  apply (nested_complete Nat.eq_dec Σ0 prog0 Grp Adm [] [] [] HG0 rank0 rank_ok total0
            Hwb0 HUI0 HTI0 HRI0 HCom0 T_eq_dec pre 0 anc0 [a; b] L γf γs [0] [0] run_gdrun).
   - vm_compute; reflexivity.
   - exact scratch_drun.

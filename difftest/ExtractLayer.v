@@ -17,7 +17,7 @@
     [layers/replay.ml] checks them against these. Nothing here is
     proved. Compile from the repository root with [-Q theories Cordis].
 
-    Target 2 is the combine target [mix] (docs/LAYERS.md 2.3). Its
+    Target 2 is the combine target [mix] (docs/extensions/LAYERS.md 2.3). Its
     effective function takes one argument [a] and returns a list; the
     base gives [[99; a]]. A layer's role is [v mod 5]: 0 observes, 1 maps
     the argument [a] to [2 * a + v] (not commutative, so the order shows),
@@ -25,7 +25,7 @@
     puts [v] in front of the result, 4 is an around observer.
     [layers/run.mjs] builds the same functions on the JS side.
 
-    Relative constraints (docs/LAYERS.md 2.6): a wrap or combine layer's
+    Relative constraints (docs/extensions/LAYERS.md 2.6): a wrap or combine layer's
     value encodes its plugin, [v / 50] (wrap labels and combine values are
     both [5 * (10 * plugin + j) + r]); a layer whose [v / 5] is a multiple
     of 3 asks to sit outside the layers of plugin (plugin + 1) mod 3, so

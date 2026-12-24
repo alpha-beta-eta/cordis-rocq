@@ -1,4 +1,4 @@
-(** * Reach of a change on the static assembly (docs/LOCALITY.md, M0–M2)
+(** * Reach of a change on the static assembly (docs/properties/LOCALITY.md, M0–M2)
 
     [Predict.act] reads a list of components and says which of them end
     Active. Read as Datalog it is a positive program, so:
@@ -19,7 +19,8 @@
       within the list ([ConeIn]), so the cone cannot be shrunk;
     - [settled_frame]: through [predict_settled], two settled states with
       no failure whose present components agree outside [P] agree on the
-      activity of every fiber whose component is outside [Cone P].
+      activity of every fiber whose component is outside [Cone P]; no
+      bound on the rank is asked (the fuel is the largest rank present).
 
     The cone is computed from the component table alone, so it
     over-approximates the set whose prediction changes. Only the Active
@@ -83,18 +84,9 @@ Section Locality.
 
   Definition Cone (P : C -> Prop) : C -> Prop := ConeIn (fun _ => True) P.
 
-  Lemma conein_cone M P c : ConeIn M P c -> Cone P c.
-  Proof.
-    induction 1 as [c Pc|c' c _ IH _ F]; [exact (cone_base _ P c Pc)|].
-    exact (cone_step _ P c' c IH I F).
-  Qed.
-
   (** Two lists agree outside [P]. *)
   Definition AgreeOut (P : C -> Prop) (L L' : list C) : Prop :=
     forall c, ~ P c -> (In c L <-> In c L').
-
-  Lemma agree_sym P L L' : AgreeOut P L L' -> AgreeOut P L' L.
-  Proof. intros H c Hc; symmetry; exact (H c Hc). Qed.
 
   (** ** Outside the cone the prediction does not move *)
 
@@ -242,22 +234,35 @@ Section Locality.
 
   (** ** At settled states *)
 
+  Lemma in_list_max_rank (rank : C -> nat) (l : list C) c : In c l -> rank c <= list_max (map rank l).
+  Proof.
+    intros Hc.
+    assert (H : Forall (fun x => x <= list_max (map rank l)) (map rank l)) by (apply list_max_le; reflexivity).
+    rewrite Forall_forall in H; apply H, in_map, Hc.
+  Qed.
+
   (** Two settled states with no failure whose present components agree
-      outside [P] agree on the activity of fibers outside [P]'s cone. *)
+      outside [P] agree on the activity of fibers outside [P]'s cone. No
+      bound on the rank is needed: the lists of present components are
+      finite, and the fuel is the largest rank in them. *)
   Theorem settled_frame (rank : C -> nat) (Hrank : forall c c', Above Σ prog c c' -> rank c < rank c')
-      Kb Rb P (γ γ' : State) L L' n f n' f' :
-    (forall c, rank c <= Rb) ->
-    CInv0 K_eq_dec Σ prog Kb γ -> settled Σ prog γ -> NoFailed Σ γ ->
-    CInv0 K_eq_dec Σ prog Kb γ' -> settled Σ prog γ' -> NoFailed Σ γ' ->
+      P (γ γ' : State) L L' n f n' f' :
+    CInv0 K_eq_dec Σ prog γ -> settled Σ prog γ -> NoFailed Σ γ ->
+    CInv0 K_eq_dec Σ prog γ' -> settled Σ prog γ' -> NoFailed Σ γ' ->
     (forall c, In c L <-> exists m fm, fibers γ m = Some fm /\ fcomp fm = c) ->
     (forall c, In c L' <-> exists m fm, fibers γ' m = Some fm /\ fcomp fm = c) ->
     AgreeOut P L L' ->
     fibers γ n = Some f -> fibers γ' n' = Some f' -> fcomp f = fcomp f' -> ~ Cone P (fcomp f) ->
     is_active (life f) = is_active (life f').
   Proof.
-    intros Hbnd CI St NF CI' St' NF' HL HL' HA Hn Hn' Hc Nc.
-    pose proof (predict_settled K_eq_dec Σ prog rank Hrank Kb Rb γ L n f Hbnd CI St NF HL Hn) as E.
-    pose proof (predict_settled K_eq_dec Σ prog rank Hrank Kb Rb γ' L' n' f' Hbnd CI' St' NF' HL' Hn') as E'.
+    intros CI St NF CI' St' NF' HL HL' HA Hn Hn' Hc Nc.
+    set (Rb := list_max (map rank (L ++ L'))).
+    assert (B : forall c, In c L -> rank c <= Rb)
+      by (intros c Hc'; apply in_list_max_rank, in_or_app; left; exact Hc').
+    assert (B' : forall c, In c L' -> rank c <= Rb)
+      by (intros c Hc'; apply in_list_max_rank, in_or_app; right; exact Hc').
+    pose proof (predict_settled K_eq_dec Σ prog rank Hrank Rb γ L n f B CI St NF HL Hn) as E.
+    pose proof (predict_settled K_eq_dec Σ prog rank Hrank Rb γ' L' n' f' B' CI' St' NF' HL' Hn') as E'.
     rewrite <- Hc in E'.
     pose proof (predict_frame P L L' Rb (fcomp f) HA Nc) as F.
     apply eq_true_iff_eq; rewrite E, E', F; reflexivity.

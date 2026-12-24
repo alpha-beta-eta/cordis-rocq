@@ -2,8 +2,12 @@
 
 目标:提供一个写插件的嵌入式语言,由它生成 Cordis 插件的 JS 代码,使组件义务(`Summary.v` 的
 有界、有秩、相遇受控、完整提供,以及 PLUGIN-AUDIT 的 S1–S3、L1、R1–R2，即上一轮的 (a)–(e))随构造成立,或在编译期、链接期检查。
+(2026-12-21 起 `Summary.v` 的活性只要有上界的秩,合流只要秩,都不再要有界与完整提供;语言照旧保证这两条,见 15.1。)
 
 本文只做设计,不含证明与实现。服务一侧沿用 OPLIB.md 的贡献模型,本文讨论插件一侧。
+
+文中的 Cordis 指 dsh 的 Cordis(DeepSeek Harness `9e7a095` 里 vendored 的那份,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁),
+适配层与测试都跑在它上面;上游 Cordis(`8dece7f`)不同的地方随文注明。
 
 ## 1. 动机
 
@@ -36,7 +40,7 @@ PLUGIN-AUDIT 的结论是:差距主要在"Cordis 允许什么"与"Cordis 保证�
 | Cordis | 演算 | 垫片的做法 |
 |---|---|---|
 | `Promise.all` 并发执行 disposer | LIFO 串行撤销 | 串行、逆序执行撤销栈 |
-| 按回调身份注销 | 按令牌撤回 | `put` 返回按令牌撤回的 disposer |
+| 按回调身份注销(dsh `841f76d` 及以前;现在两个 Cordis 都按 hook 身份注销,与令牌相同) | 按令牌撤回 | `put` 返回按令牌撤回的 disposer |
 | 启动函数中可以任意 `await` | 每个服务操作是原子步 | 操作内部不 `await`,只在操作之间 |
 | `ctx.get` 可读任意服务 | 只能访问 d ∪ p | 只暴露声明过的键 |
 
@@ -231,7 +235,8 @@ Racket 桩,分析器当作未知。载荷若捕获 `ctx`、碰 `globalThis` 或�
 
 - ~~**交集生命周期**~~ 已支持(10.9):带作用域的反应 `(on ev (x) #:scope agent e …)` 即演算的 `I-React n i e`
   加上对 agent 条目键的依赖(EXTENSIONS.md 第 3 节,`Ext/Intersect.v`);`tools.restrict` 是 agent 作用域的端口。
-  把子插件挂进别人的上下文(dsh-ops 的 `agent.ctx.plugin`)还没有端口;dsh-ops 的改写(10.27)把它留在载荷里,由回调的资源兜住。
+  ~~把子插件挂进别人的上下文(dsh-ops 的 `agent.ctx.plugin`)还没有端口~~:有了 `(mount p)`(10.59);dsh-ops 的改写(10.27)
+  不改用它(理由见 10.59),仍把这一层留在载荷里,由回调的资源兜住。
 - **编排者**(dshmarket):需要另一套语言与义务。义务已经定下(O1–O5,`Ext/Orchestrator.v`),编排者是输入源
   而不是父 fiber,仍不放进插件 EDSL。
 - **元层**(猴补丁、`internal/get`、`internal/dispatch`):排除。
@@ -277,7 +282,7 @@ Rocq 证的是演算,生成的 JS 在真实 Cordis 上的行为与演算之间�
 EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行的对拍也已经做了(`DIFFTEST_STYLE=edsl`):
 除了宿主层的差异 c,与演算全部一致,差异 e 消失。
 
-`rt.js` 与抽取的 `step` 的对拍也已经做了(`difftest/rt/`,2026-11-29,research/README.md 课题 6):同一组用例
+`rt.js` 与抽取的 `step` 的对拍也已经做了(`difftest/rt/`,2026-11-29,docs/research/README.md 课题 6):同一组用例
 在 `rt.js` 上运行,每走一步就在演算上走对应的标签并比较状态,粒度比落定细。服务实例是贡献多重集
 (`Services/Listeners.v`)。结果与发现的 bug 见 difftest/README.md "rt.js 对拍"。
 
@@ -348,11 +353,11 @@ dune 在 `/mnt/d` 上建不了 socket,构建目录要放在 Linux 文件系统�
 - 没有和演算做差分测试,测试直接检查 `rt` 上的性质。(2026-11-29 已补上:对照物是 `difftest/` 抽取的 `step`,
   而不是 proto 的解释器,见第 8 节。)
 - 带谓词的贡献没有进语言,示例中的条件生效靠的是 view 解释贡献中的数据(`when` 字段)。(已进推导函数,10.33。)
-- 异步初始化、载荷 lint、source map 没有做。载荷义务(5.2)目前没有任何检查(2026-11-30 有了载荷 lint,见 10.15)。异步初始化的语义已定(6.2 第 4 条)。
+- 异步初始化、载荷 lint、source map 没有做。载荷义务(5.2)目前没有任何检查(2026-11-30 有了载荷 lint,见 10.15)。异步初始化的语义已定(6.2 第 4 条)。source map 见 10.30。
 - 载荷闭包调用期的作用域(卸载时停止它发起的异步工作、释放它获取的资源)没有做。(2026-11-30 已有,见 10.13。)
 - Rocq → OCaml → JS 的运行时抽取没有尝试(js_of_ocaml 已装好)。
 
-以上截至 2026-11-22 原型提交时;之后原型没有改动,演算一侧的进展对它的要求见第 12 节。
+以上截至 2026-11-22 原型提交时;此后的改动见 10.5 起各节,演算一侧的进展对它的要求见第 12 节。
 
 ### 10.5 Cordis 适配层(2026-11-29)
 
@@ -363,16 +368,16 @@ dune 在 `/mnt/d` 上建不了 socket,构建目录要放在 Linux 文件系统�
 |---|---|
 | `Promise.all` 并发执行 fiber 上的 disposer(差异 e) | `apply` 交出的第一项是唯一的 fiber 级 disposer,它按逆序逐项 `await` 适配层自己的撤销栈。`ctx.provide`、`ctx.plugin`、`ctx.on` 的 disposer 一登记就从 fiber 上摘下,放进撤销栈。这是唯一碰 Cordis 内部(`fiber._disposables`)的地方 |
 | 启动函数中可以任意 `await` | `apply` 返回 async 生成器,一条指令一次迭代;Cordis 在两次迭代之间检查 epoch,变了就放弃加载 |
-| 按回调身份注销 | 贡献是条目对象,撤销时按身份删掉这一项,值经 `seal` 包装、撤销即作废 |
+| 按回调身份注销(dsh `841f76d` 及以前;现在两个 Cordis 都按 hook 身份) | 贡献是条目对象,撤销时按身份删掉这一项,值经 `seal` 包装、撤销即作废 |
 | `ctx.get` 可读任意服务 | 读写只按声明的 inject/optional/provide 解析;服务名是 `edsl_<键>` |
 
-守卫不用另做:Cordis 卸载提供者之前本来就先等全部依赖者卸载(`fiber.ts` 的 `_unload`)。
+守卫不用另做:Cordis 卸载提供者之前本来就先等全部依赖者卸载(dsh `fiber.ts:734-740` 的 `_unload`)。
 
 **可选依赖。** Cordis 没有可选依赖。有可选依赖的插件变成外壳 fiber:只 inject 必需依赖,监视可选依赖的
 提供者是否 Active,按在场集 S spawn 内层 fiber(inject 必需依赖 ∪ S),S 变了就卸载内层、按新的 S 重新
 spawn。语义就是 Ext/Optional.v 的"在场集变化时一律重载",区别在于重载的是内层,外壳的状态只反映必需依赖。
 
-**测试**(`test/cordis.mjs`,`check.sh` 的最后一步)。在 dsh 自带的 Cordis 上跑 `test/run.js` 的各项:
+**测试**(`test/cordis.mjs`,`check.sh` 的最后一步)。在 dsh 的 Cordis 上跑 `test/run.js` 的各项:
 静态组装、50 个随机安装顺序(安装之间随机让出事件循环)终态相同、卸载 pet 等于没装过、可选依赖出现和消失时
 重载、反应随父 fiber 撤销、撤走提供者时级联卸载、卸载后闭包作废、释放失败记为泄漏、程序失败时已登记的
 效应撤销;外加一项 Cordis 本身不保证的:父 fiber 等子 fiber 移除之后,才撤销 spawn 之前的效应。12 项全部通过。
@@ -409,6 +414,9 @@ spawn。语义就是 Ext/Optional.v 的"在场集变化时一律重载",区别�
   检查:`edsl/test/cordis.mjs` 一项(同一视图下停在 FAILED、restart 不清除、提供者消失即 PENDING、换了提供者
   即 ACTIVE;去掉这层即失败);difftest 的 edsl 写法改用 `ViewFail.v` 重放(difftest/README.md "EDSL 写法");
   真实宿主上无可选依赖的演示插件重跑 P2,撞名失败后重启 webServer 即恢复(10.6)。
+  (以上是 dsh 的 Cordis。上游 #419 起 `restart()` 也清除失败(上游 `fiber.ts:569-576`),
+  与演算的 ORestart 对失败的 fiber 不起作用不同;依赖换了实例仍不重跑。上游 `8dece7f` 已没有 `_setEpoch`、`_error`,
+  适配层碰的这些内部要改过才能放到上游上,见 REFERENCE.md 9.2。)
 
 ### 10.6 dsh 服务端口(2026-11-29)
 
@@ -625,14 +633,14 @@ dispose 属主即结束 agent,`tools.get(name, agent)` 看 agent 作用域里的
 
 对照 dsh-windows-mcp:它的限制只在 `agent/disposed` 时释放,插件卸载时不释放(PLUGIN-AUDIT,`lib/index.js`
 515–566);"停用插件"那一行就是它漏掉的方向。windows-mcp 还会在启用时对已有的 agent 补上限制(经
-`agents.list()`);EDSL 的反应只回应事件,这一点要另加一个"对已有实例"的入口,还没有做。
+`agents.list()`);EDSL 的反应只回应事件,这一点要另加一个"对已有实例"的入口,还没有做(后来的 `each` 即是,10.34)。
 
 **对拍(同日)。** rt.js 的带作用域的反应已与 `Ext/Intersect.v` 逐步对拍(difftest/README.md "rt.js 对拍"末段):
 `ExtractRt.v` 抽取带处理器族的组件表与 `I-React`(放在 `ViewFail` 的 `vstep` 下),驱动的脚本多了 `emit e`。
 长度 4 的 182 856 次运行全部一致;反应子 fiber 不依赖作用域键、或去掉守卫 `held`,都会被查出。
 
-还没有做的:~~rt.js 对拍接 `Intersect.v`~~(已做,见上);作用域只有 dsh 的 `agent` 一个,端口只有 `restrict`(`agent.ctx.plugin`
-之类挂子插件的还没有);"对已有实例补做"的入口。
+还没有做的:~~rt.js 对拍接 `Intersect.v`~~(已做,见上);作用域只有 dsh 的 `agent` 一个,端口只有 `restrict`(~~`agent.ctx.plugin`
+之类挂子插件的还没有~~,`mount` 见 10.59);~~"对已有实例补做"的入口~~(`each`,10.34)。
 
 ### 10.10 改写 dsh-windows-mcp(2026-11-29)
 
@@ -696,7 +704,7 @@ edsl-wmcp-web           inject wmcp webServer,optional tools connection   ['webS
 **这次改写说明了什么。**
 
 - 交集生命期在真实插件上可用,但限制的内容是状态相关的,语言只能把它包成资源。要把它也放进语言,需要
-  "随外部状态变化的贡献"(如以工具表为依赖,变化即重载反应子 fiber),还没有设计。
+  "随外部状态变化的贡献"(如以工具表为依赖,变化即重载反应子 fiber),~~还没有设计~~。已有持续的外部读取 `observe`(10.58)。
 - 业务状态在模块顶层的插件,`apply` 只能跑一次;spawn 不带参数,经提供的键交句柄可行,但这个键是全局的,
   等键卫生(第 12 节)。(已解决,10.18:`wmcp` 改为私有名,两个子插件用 `#:local`。)
 - 不在 EDSL 里的:安装器改写补丁文件(配置编排,不是生命周期)、后台的版本检查(载荷在调用期之外发起的异步
@@ -756,7 +764,7 @@ OCaml 里是 `process ?opts cmd args k`。选项可省,只有 `cwd` 与 `env`;`e
 - **强制终止**:没有"先请求退出、超时再杀"的体面关闭。那要异步的 release,而演算里释放是一个原子步。要体面
   关闭,由载荷在调用期自己关;release 是兜底。
 - **自行退出**:撤销栈上的那一项照旧留着(与 `timeout` 到时相同),不触发重载:进程退出不是演算里的事件。
-  载荷经 `exited` 得知。要让"后端挂了"驱动生命周期,需要把它做成事件或外部失败,还没有设计。
+  载荷经 `exited` 得知。~~要让"后端挂了"驱动生命周期,需要把它做成事件或外部失败,还没有设计。~~ 已做成外部失败,选项 `crash`(10.56)。
 - **载荷拿到什么**:句柄交给载荷时换成 `{ pid, stdin, stdout, stderr, exited }`,拿不到 `ChildProcess`,
   所以载荷 kill 不了、unref 不了它,也不会让它脱离所有者。管道在载荷取用之前不流动。
 - **没有用 dsh 的 `subprocess` 服务**:它的进程随**提供者**撤销,不随调用者(PRIMITIVES.md 第 1 节),
@@ -839,7 +847,7 @@ OCaml 里是 `calls (fun c -> ...)`。`calls` 不要参数,句柄交给载荷后
 所以补了"不经 `within`"那一项)。Windows 上用一次性脚本手工跑过短命调用与关闭时终止在途调用,结果一致。
 
 还没有做的:~~载荷 lint(检查载荷不绕开作用域)~~(已有,10.15);作用域里的其余原语(监听端口的服务器、出站连接、Worker,
-PRIMITIVES.md 第 4 节第 3 项),它们一进原语库,作用域里也就有了。(服务器与出站连接已加,见 10.14;Worker 还没有。)
+PRIMITIVES.md 第 4 节第 3 项),它们一进原语库,作用域里也就有了。(服务器与出站连接已加,见 10.14;Worker 见 10.17。)
 
 ### 10.14 运行时的原语:监听端口的服务器、出站连接;异步获取(2026-11-30)
 
@@ -881,7 +889,7 @@ OCaml 里是 `listen ?opts port handler k` 与 `connect ?opts url k`。调用期
 
 **等回答期间加载要被放弃时(依赖离开、dispose、restart),先让在途的获取落地,再照常卸载。** 转去卸载(divert)
 和 restart 都等回答:获取成功就照常提交进撤销栈,接着由卸载按 LIFO 释放;失败就什么也没有。这正是核心演算本来
-的规定:`may_step` 让在途的一步在目标变了之后落地(论文的 inertial host)。dsh 自带的 Cordis 也是这样做的,它卸载
+的规定:`may_step` 让在途的一步在目标变了之后落地(论文的 inertial host)。dsh 的 Cordis 也是这样做的,它卸载
 时先等在途的那次迭代。于是每个物理获取都进过撤销栈,#11 的精确结局(`all_unloaded_exact`)直接适用,
 errors/RESOURCE-EXACTNESS.md 末段说的"放弃的加载里从未提交的物理获取"在我们的运行时里不会出现。
 - rt.js:`Manager.step` 在 loading 时先看 `pending`,再看要不要转去卸载;restart 遇到在途的获取时推迟到提交之后
@@ -938,7 +946,7 @@ Windows 上用一次性脚本跑过:端口冲突被拒、释放后立刻重新�
    套接字没有读数据,处于暂停状态,读不到对端的 FIN,也就永远不会触发 `close`。服务端加上 `resume()` 之后,
    超时那一刻连接就关掉了。
 
-还没有做的:~~Worker~~(已有,10.17);`listen` 只有 HTTP,没有裸 TCP;连接没有内置的重连策略;`listen` 没有获取超时(绑定不经
+还没有做的:~~Worker~~(已有,10.17);~~`listen` 只有 HTTP,没有裸 TCP;连接没有内置的重连策略~~(已有 `tcp` 与 `reconnect`,10.56);`listen` 没有获取超时(绑定不经
 DNS,几乎是瞬时的)。
 
 ### 10.15 载荷 lint(2026-11-30)
@@ -1009,7 +1017,7 @@ terminate 时它的句柄一并关掉。所以计时器、线程自己的全局�
 - dsh-windows-mcp 0.2.11 报 13 处。
 
 还没有做的:没有数据流,见上;~~监视器(`fs.watch`)还没有原语~~(已有,10.16);lint 只覆盖服务端的载荷,客户端
-(DOM)还没有 EDSL。
+(DOM)~~还没有 EDSL~~ 有了最小的一份原语(10.60)。
 
 ### 10.16 运行时的原语:文件监视器(2026-11-30)
 
@@ -1057,7 +1065,7 @@ OCaml 里是 `watch ?opts path handler k`,调用期作用域里是 `c.watch(path
 
 Windows 上用一次性脚本跑过:路径不存在被拒,递归事件收到,释放后没有新事件、监视器句柄归零。
 
-还没有做的:客户端(DOM)的监视器,等 EDSL 覆盖客户端时再做。
+还没有做的:~~客户端(DOM)的监视器,等 EDSL 覆盖客户端时再做~~(`dom-watch`,10.60)。
 
 ### 10.17 运行时的原语:Worker 线程(2026-11-30)
 
@@ -1108,7 +1116,7 @@ cluster、动态 require 照报)。
 
 Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、terminate 后退出、线程里的服务器随之关闭。
 
-还没有做的:`resourceLimits` 等其余 Worker 选项;线程里的子进程只能靠 lint 拦。
+还没有做的:~~`resourceLimits` 等其余 Worker 选项;线程里的子进程只能靠 lint 拦~~(已有 `limits`,线程里的子进程登记给主线程,10.56)。
 
 ### 10.18 键卫生(2026-11-30)
 
@@ -1233,7 +1241,7 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 适配层其余的测试(`cordis.mjs` 的 50 个随机安装顺序、whale、wmcp 等)经选择器链照过。Cordis 一侧的对拍用
 `useKeys("core")`,长度 4 的 269 799 个用例里分歧仍只有差异 c 的 1 452 个,与改动前相同。
 
-还没有做的:~~可选依赖、交集生命期与键卫生的组合的形式化~~(安全性与保守性已做,keys/DESIGN.md 第 7 节;终止与合流没有);真实宿主上的 wmcp
+还没有做的:~~可选依赖、交集生命期与键卫生的组合的形式化~~(安全性与保守性已做,keys/DESIGN.md 第 7 节;终止与合流后来也已证,10.36、13.6);真实宿主上的 wmcp
 场景没有用新版重跑(本地的桩测试 `test/wmcp.mjs` 照过)。
 
 长度 4 的键卫生逐步对拍(`difftest/keys/run.sh 4`)跑完:1 325 588 次运行全部一致。
@@ -1276,13 +1284,16 @@ Windows 上用一次性脚本跑过:脚本不存在被拒、消息往返、termi
 **静态检查。**
 - 展开期(Racket):put 到 EDSL 键、值写成 record 字面量时,`tag` 字段报错,`name`、`public`、`prio` 写成字面量时查
   类型。反例 `racket/bad/contrib-tag.rkt`、`contrib-prio.rkt`。OCaml 版的 record 是字符串字段的列表,类型上查不了,
-  靠运行时。
+  ~~靠运行时~~;2026-12-22 起由分析器查同样的几条(分析解释保留了字面量与 record 的结构,对 EDSL 键的 put,端口与作用域
+  端口除外):`contribution to K carries tag`、`name is not a string`、`public is not a boolean`、`prio is not a
+  non-negative integer`,分析不通过即不生成 JS。反例 `ocaml/negative.ml` 的 `Contrib_tag`、`Contrib_prio`(`gen.exe
+  contrib-tag`、`contrib-prio`)。Racket 版在展开期就拒绝,到不了分析,所以两版的报告行不会因此不同。
 - 链接期:同一个公开名有多个插件贡献时列出来作为诊断(`contrib tools ls (public): shell 0, shell-plus 5`),最高优先级
   并列时加注。为此分析解释保留了字面量与 record 的结构(两版一样,每次 put 仍只记一个事件,分析报告里的路径长度
   不变)。端口与作用域端口不是 EDSL 键,不算。两版输出仍逐字相同。
 
 **不覆盖的。** 端口上的登记(webServer、tools 等宿主服务)不经这层:它们的冲突策略是宿主的事(CONTRIB.md 的 E6f 在
-dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)还没有放进推导函数。分层(LAYERS.md)建在这一层之上,演算一侧已证(L1,`Services/Layer.v`),运行时与语言已实现(L2,`runtime/layers.js`,LAYERS.md 第 5 节末尾),所有者已与抽取的 `eff` 逐步对拍(L3,difftest/README.md "分层的对拍"),whale 改写的 dns 已换成层并在真实宿主上对照过(L4,LAYERS.md 第 8 节末尾)。
+dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)还没有放进推导函数(后已放进,10.33)。分层(LAYERS.md)建在这一层之上,演算一侧已证(L1,`Services/Layer.v`),运行时与语言已实现(L2,`runtime/layers.js`,LAYERS.md 第 5 节末尾),所有者已与抽取的 `eff` 逐步对拍(L3,difftest/README.md "分层的对拍"),whale 改写的 dns 已换成层并在真实宿主上对照过(L4,LAYERS.md 第 8 节末尾)。
 
 **测试。**
 - `test/contrib.js`(rt.js,8 项):
@@ -1301,7 +1312,7 @@ dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)还没有放�
 不一致。这查的是推导函数本身;贡献随 fiber 存亡的部分由原有的两个逐步对拍(核心与键卫生)覆盖,加了标记之后两者仍然
 全部一致。
 
-还没有做的:谓词贡献;~~分层~~(已做,LAYERS.md L1–L4);OCaml 版对贡献字段的静态检查。
+还没有做的:~~谓词贡献~~(已做,10.33);~~分层~~(已做,LAYERS.md L1–L4);~~OCaml 版对贡献字段的静态检查~~(已做,见上)。
 
 ### 10.20 外部读取(2026-11-30)
 
@@ -1362,8 +1373,8 @@ rt.js 是 `failure(id)`,返回 `{ kind, why }`;适配层把种类记在 Error �
 核对 rt 报的失败种类。带读取的组件库(8 个组件,每个脚本四种世界)长度 3 的 74 352 次、长度 4 的 1 147 280 次运行全部一致;三个变异(拒绝报成程序
 失败、不看回答、拒绝时不失败)都会被查出。失败种类的核对对原组件库与交集库同样生效,两者照样全部一致。
 
-**没有做的。** ~~dsh 宿主上还没有现成的世界~~ 已有一个最小的(显示环境与环境变量,10.21);读设置、读文件之类还没有,世界由谁给、给什么,是宿主的设计。外部读取没有进键卫生的
-对拍(`Scoped.v` 与 `Async.v` 已经合起来:`keys/theories/KeysAsync.v` 证明两种组合次序给出同一张核心表;对拍还没有接)。6.2 第 4 条的 dsh-pet 已改写(10.21),外部读取决定拉不拉起桌面 Helper。
+**没有做的。** ~~dsh 宿主上还没有现成的世界~~ 已有一个最小的(显示环境与环境变量,10.21);~~读设置、读文件之类还没有~~(已有,10.57),世界由谁给、给什么,是宿主的设计。外部读取没有进键卫生的
+对拍(`Scoped.v` 与 `Async.v` 已经合起来:`keys/theories/KeysAsync.v` 证明两种组合次序给出同一张核心表;对拍还没有接,后已接,10.32)。6.2 第 4 条的 dsh-pet 已改写(10.21),外部读取决定拉不拉起桌面 Helper。
 
 ### 10.21 改写 dsh-pet(2026-11-30)
 
@@ -1448,7 +1459,7 @@ edsl-pet  inject webServer agentDefaultModel credentials llm commands connection
 
 lint 只看得到写在载荷里的 `require`(10.15 "是近似"):npm 包里面、运行时才发生的 `require` 都看不到。`edsl/runtime/gate.js`
 在 Node 的模块解析上装一个同步钩子(`module.registerHooks` 的 `resolve`),导入者是载荷时按它的角色拒绝 `effect-module` 禁止的
-内建模块。这是 research/isolation.md 课题 1 的做法,那里比较过的其余机制(SES、Worker 加权限模型等)都没有做。
+内建模块。这是 docs/research/isolation.md 课题 1 的做法,那里比较过的其余机制(SES、Worker 加权限模型等)都没有做。
 
 **查什么。** 表与 lint 是同一张(`runtime/roles.js`,lint.js 与闸门都从这里取):
 
@@ -1466,7 +1477,7 @@ lint 只看得到写在载荷里的 `require`(10.15 "是近似"):npm 包里面�
 
 Worker 脚本在自己的线程里查:同步钩子不被线程继承,闸门开着时 worker 原语开线程以 `--require runtime/gate-worker.js` 预加载,
 线程的入口脚本按 Worker 脚本的角色查。线程不继承 `--import`/`--loader` 一类预加载:Node 22 上线程里同时有 `module.register` 的
-异步钩子与同步钩子时,之后的每个 `import` 都抛 `ERR_METHOD_NOT_IMPLEMENTED`(实测,主线程没有这个问题;`checker/register.mjs`
+异步钩子与同步钩子时,之后的每个 `import` 都抛 `ERR_METHOD_NOT_IMPLEMENTED`(实测,主线程没有这个问题;`edsl/register.mjs`
 就是这样一个预加载,`test/gate.mjs` 的 Worker 一项查的正是它)。
 
 **宿主不受影响。** 导入者不是载荷时钩子什么也不做:rt.js、cordis.js、dsh.js、Cordis、测试自己照样 `require("child_process")`
@@ -1523,7 +1534,7 @@ Rocq 一侧的判断就成立。`ProvOK` 带来的结论(`provok_total`、`check
 
 ### 10.24 SES:lockdown 与 Compartment 里的闭包载荷(2026-12-01)
 
-research/isolation.md 课题 2。`test/ses/trial.sh` 对 check.sh 的 29 条运行时测试(rt.js 14 条、真实的 Cordis 12 条,以及 whale、
+docs/research/isolation.md 课题 2。`test/ses/trial.sh` 对 check.sh 的 29 条运行时测试(rt.js 14 条、真实的 Cordis 12 条,以及 whale、
 wmcp、pet 三个改写)各跑三遍,装 ses 1.15.0:
 
 | 运行方式 | 结果 |
@@ -1756,7 +1767,7 @@ provide、typert、dispatch 个数)与程序写的不同即获取失败。监听
   支持 Windows 要两样东西:程序按平台生成,回调里再 inject 的嵌套部件。两样都在 10.28 里补上了。
 
 **测试**:真实的 dsh-ops 在桩上跑不起来,`edsl/test/ops.mjs`(真实 Cordis,宿主服务是桩,9 项,进了 `check.sh`)用的"原插件"
-是 `test/fixtures/ops-shape.mjs`:与 dsh-ops 0.5.5 同形(同样的六个子插件、11 个回调与依赖、监听器、族名加序号的段、provide、
+是 `test/fixtures/ops-shape.mjs`(10.53 起是目录 `test/fixtures/ops-shape/`):与 dsh-ops 0.5.5 同形(同样的六个子插件、11 个回调与依赖、监听器、族名加序号的段、provide、
 typert、异步的预设、`agent.ctx.plugin`、按 `ctx.root` 分的模块状态),所以它检查的是程序与引擎,与真实插件的对照在真实宿主上。
 各项:装上;读到的服务都声明了、没有越出的登记(诊断 `undeclared()`、`stray()` 为空);一个 consumer 发 `dsh-ops/modes` 时
 九个门都收到,宿主上没有这个事件的监听器;`tools/change` 把同一个 args 数组交给两个回调;agent 出现即挂九个子 fiber,
@@ -1850,11 +1861,11 @@ Linux);12 个提示段相同;停用后什么都不剩;诊断为空。段名被�
 10.27 相同。
 
 **测试**:`edsl/test/ops-win.mjs`(4 项,进了 `check.sh`)在真实 Cordis 上装 Windows 图,"原插件"是
-`test/fixtures/ops-shape.mjs` 的 Windows 形状(`OPS_SHAPE=win32`)。各项:46 个部件 ACTIVE、12 个段、十五个嵌套回调都在
+`test/fixtures/ops-shape/` 的 Windows 形状(`OPS_SHAPE=win32`)。各项:46 个部件 ACTIVE、12 个段、十五个嵌套回调都在
 运行;读到的服务都声明了;`jobs` 换实例只有五个 `[jobs]` 嵌套部件重载,外层的会话 Bash 与别的部件不动;卸载时嵌套部件
 先于外层清理,无残留。两个测试共用的桩宿主抽到 `test/fixtures/ops-host.mjs`。
 
-**程序由数据生成。**(2026-12-08 起不再生成:Racket 版改用插件模板写,OCaml 版本来就是函数加数据,两个生成器退役,
+**程序由数据生成。**(2026-12-08 起不再生成:Racket 版改用插件模板写,OCaml 版本来就是函数加数据,两个生成器退役并删去,
 见 10.50 的第 3 步。下面是当时的做法。)两个改写的部件几乎一样,只差依赖、登记的东西与平台:dsh-context 18 个,dsh-ops 在 Windows 上 46 个,
 两版前端各写一遍。这些程序由 `edsl/dsh/context/gen-program.rkt` 与 `edsl/dsh/ops/gen-program.rkt` 生成,数据是量出来的
 结构(每个部件的所在子插件、依赖、第几个、可选依赖、登记的事件与段、平台,外层的 inject 清单),写成 S 表达式。生成的
@@ -1900,7 +1911,7 @@ spawn 这个平台上没有的插件、kSub、导出名多个提供者与并列�
 
 ### 10.31 SES:harden 交出的参数,npm 包按策略(2026-12-04)
 
-10.24 没有做的两步(research/isolation.md 课题 2 第 3、5 步)。
+10.24 没有做的两步(docs/research/isolation.md 课题 2 第 3、5 步)。
 
 **harden 交给闭包载荷构造的参数。** 参数来自程序:字面量、F 里的值、事件载荷、原语的资源。`EDSL_SES=1` 时 rt.js
 把它们 harden 之后再交出,于是一个载荷改不了别的载荷也拿到的对象,包括函数对象上的属性。范围是运行时自己的对象图:
@@ -2019,7 +2030,7 @@ CONTRIB.md 第 4 节:私有贡献的守卫只提私有名时,私有读与别的�
   一步也不走;关掉即撤下,原来拒绝的项有了回答即重来;同一串变化在 50 个随机调度下终态相同。
 
 没有做的:~~适配层只有 `forgetWorld`,没有 `reconfigure`~~(已有,10.44);dsh-ops 的改写仍是默认配置下的
-一张图,开关还没有拆成键。原插件在 apply 时探测的环境事实(pwsh7 伴侣插件装没装)照 10.28 先当配置看。
+一张图,开关还没有拆成键(后已按模式开关拆开,10.53)。原插件在 apply 时探测的环境事实(pwsh7 伴侣插件装没装)照 10.28 先当配置看。
 
 ### 10.36 键卫生组合的尾巴(2026-12-04)
 
@@ -2030,7 +2041,7 @@ keys/DESIGN.md 第 7 节。安全性、对键的保守性与沿执行的不变�
   必需名(`OptNotReq`)、秩沿提供与依赖与 spawn 递增(`OAbove`),静止即落定还要父插件声明子插件的必需导出名(`OSub`)。三者
   同时组合(`KeysTripleLive.v`,只用 `functional_extensionality_dep`):`kttermination_reachable`、`ktquiet_settled_reachable`。
 - **没有做的:** 键 × 可选与三者组合的合流。`ScopedConf` 的论证让每个 fiber 的基不变,`orecomp` 却改在场的那一部分,两个终态
-  的在场集要在秩的归纳里证相等,是与 `ScopedConf` 同量级的改写。可选一侧的保守性同样没有做。
+  的在场集要在秩的归纳里证相等,是与 `ScopedConf` 同量级的改写。可选一侧的保守性同样没有做。(两者后来都已证,见 13.3、13.6。)
 - **适配层一侧。** `test/keys.mjs` 多两项,同一串事件在 rt.js 与适配层上走,每步之后的观察相同:可选依赖 × 键卫生(父子 fiber
   读到同一个胜出者,更好的出现即改读,并列读作缺席而不停住),带作用域的反应 × 键卫生(反应子 fiber 自己选作用域实例,
   更好的实例出现限制即改登记,并列时不登记)。适配层原有的选择器与别名 fiber 已经给出这两种组合,没有改代码。
@@ -2298,7 +2309,10 @@ rt.js 一步实化一个,适配层一次同步实化所有缺成员的实例,终
 
 **`reconfigure`。** 与 rt.js 的 `Manager.reconfigure` 相同:重新问记住的每个回答(给了 `names` 就只问这些组件),回答变了的
 组件 `forgetWorld` 并重载它在 Cordis 上问过世界的 fiber。重载是 Cordis 的 restart 那一步(修订号加一再 `_refresh`),先清
-`_error`:失败的 fiber 在 Cordis 里只有 `update` 才会重来,而 `update` 要经 `internal/update` 的 waterfall,宿主可能拦下。
+`_error`:失败的 fiber 在 Cordis 里只有 `update` 才会重来,而 `update` 先发 `internal/commit`(宿主的 loader 据此写回配置),
+对已加载的 fiber 还要经 `internal/update` 的 waterfall,宿主可能拦下(失败的 fiber 不经 waterfall,直接 restart;dsh `fiber.ts:805-829`)。
+(以上是 dsh 的 Cordis。上游 `8dece7f` 里 `restart()` 也清除失败(#419),`update` 改经 fiber 自己的 `update` 事件 cascade
+(#448、#450,`fiber.ts:819`);`_revision`、`_refresh`、`_error` 都已没有。)
 这是适配层碰 Cordis 内部的又一处(`_revision`、`_refresh`、`_error`)。记住的回答原先以 NUL 分隔组件名与请求,源码里是
 裸的 NUL 字节,改写成 `\u0000` 转义,并把请求存进回答,`reconfigure` 要用它重新问。
 
@@ -2311,7 +2325,7 @@ rt.js 相同。变异检查:不先记成员即栈溢出;实例结束不撤成员
 
 **没有做的。** dsh-ops 的改写换成 `each` 与按开关拆开的键:要把原插件"哪些 agent 被哪个模式覆盖"(看预设、会话投影与
 模式表)从载荷里搬进成员的程序,而成员在语言里还读不到条目的冻结值(10.34),宿主作用域的实例又是不透明的宿主对象。
-(覆盖已搬进程序,宿主作用域的条目由宿主描述,见 10.49;按开关拆开的键还没有。)
+(覆盖已搬进程序,宿主作用域的条目由宿主描述,见 10.49;按开关拆开见 10.53。)
 宿主作用域的 `list` 依赖宿主有列出实例的服务;dsh 有 `agents.list()`,别的作用域要各自补。
 
 ### 10.45 dsh-genui 宿主半侧的改写;适配层按条目读配置(2026-12-05)
@@ -2630,7 +2644,7 @@ Worker),之后登记 15 个监听器(`session/event`、`agent/created`、`agent/
 新模式的获取,挂上。外层的 `agent/created` 监听器因此多一个(`each` 靠它得知新 agent),每个 agent 的成员另听它会话的
 `session/event`。
 
-**测试。** 形状替身 `test/fixtures/ops-shape.mjs` 的门改成原插件的样子(`presetOf` 与 `modeOf`,总线与换预设时重新协调),
+**测试。** 形状替身 `test/fixtures/ops-shape/` 的门改成原插件的样子(`presetOf` 与 `modeOf`,总线与换预设时重新协调),
 桩宿主的 agent 带会话头的预设。`test/ops.mjs`(11 项)新加:五个 agent 各选一个预设时,每个回调只挂它模式的那个 agent,
 没有预设的谁也不挂;换预设即换模式,选了不属于任何模式的预设即谁也不挂;没有预设登记处时没有预设的 agent 归 standard,
 登记处回来即撤。`test/ops-win.mjs`:每个 agent 只由它的模式挂(standard、cordis 各 4 个回调,其余 3 个)。变异检查:把生成
@@ -2923,7 +2937,13 @@ Racket 版用模板写(`if-on`、`when-on`、`when-dynamic`、`if-shell`、`nati
 监听器的差别与 10.27、10.49 相同:原插件的 `dsh-ops/modes` 与 `internal/dispatch` 在改写里是引擎的总线与
 `tools/change`,改写的外部读取多一个 `loader/volatile-update`。
 
-**还没做的。** Windows 的真实宿主没有跑这个场景,只有桩宿主上的 `test/ops-win.mjs`。重载的粒度是一节配置,不是
+**Windows 的真实宿主(2026-12-23,`run.ps1`,同一场景)。** 结果与 Linux 一致:15 步里 75 次工具清单(每步五个 agent)两边
+逐项相同;改写的根 fiber 一次没重挂(版本号一直是 `0:41`),原插件每改一次开关都整项重挂;诊断(未声明、越界、未认领)一直为空。
+提示段的集合每步相同,只差原插件给重名段发的序号后缀(如 `discovery-tools:2` 对 `:5`、`mode-ptc` 对 `mode-ptc:3`):后缀由原插件
+模块里的计数器发,改写每重新获取一次 consumer 就加一,旧段已撤,数目不变。条目配置两边写法不同(原插件的 Config 不是
+Schemastery,loader 存整份;改写的 Config 是 Schemastery,只存改过的项),同 Linux。
+
+**还没做的。**重载的粒度是一节配置,不是
 一个开关:改了 `global` 的任何一项,五个 consumer 都重新获取,哪怕它的结构不变(比如 `ptc.dynamicTools` 只改工具)。
 `other.pwsh7Link` 只影响有效模式的计算,标了 volatile,但没有单独测。
 
@@ -2973,15 +2993,296 @@ lockdown 之后的 realm 里跑,当时说本仓库测不了。真实宿主的线
 这对 11 第 5 条的意思:运行时隔离若要用 SES,整个 realm 的 lockdown 不是插件作者一方能决定的,宿主先要能在
 lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已经可以,卡住的是宿主与它的依赖。
 
+### 10.55 在 dsh 0.3.0-rc.4 上重跑真实宿主(2026-12-22)
+
+10.21 起各改写的真实宿主对照原先都在 dsh `0.2.2-rc.5`(Core 是上游 rc.11)上跑。这里把全部 38 个场景(36 个加 qq 一对)在 `0.3.0-rc.4` 上重跑,并用同一版驱动在 `0.2.2-rc.5` 上再跑一遍作对照(`checker/real/README.md` "第三个宿主")。0.3 带的 Cordis 就是本文的基准(dsh `9e7a095`)。dsh-pet、dsh-ops、dsh-agent-compare、dsh-plugin-wallpaper-engine、dsh-skills-manager、dsh-onebot-qq、dsh-genui、dsh-prime-memory 声明的 dsh 版本不含 0.3,靠 `ALLOW_RISK=1` 的版本豁免才装得上。
+
+结论:没有一个改写在 0.3 上比原插件差。两个宿主之间的差异分成三类。
+
+| 类 | 场景 | 0.3 上看到的 | 原因 |
+|---|---|---|---|
+| 无差异 | demo、p2-demo、gate、whale、dns 三个、pet、deep-view、wallpaper-engine、onebot-qq | 除监听器表、index-inject 表的大小、epoch 计数外相同 | |
+| 宿主语义变了 | genui、ops-life 的"段名被占" | 驱动先占段名,插件照常 ACTIVE,段叠在驱动的上面 | 0.3 起同名提示段叠放(同一作用域里后登记的生效),不再抛 `is already registered`。原插件与改写一样 |
+| 原插件与宿主 API 不兼容,改写一并继承 | wmcp | restrict 不生效,agent 看得见 `windows_desktop` | 原插件的 `denyFor` 调 `tools.schemas()`,0.3 没有这个方法。改写复用原插件的引擎 |
+| | context | 每个阶段 2 个 fiber FAILED `Cannot read properties of undefined (reading 'bind')` | 原插件不加检查地 `sessionProjectionCache.cachedSnapshot.bind(...)`,0.3 没有 `cachedSnapshot` |
+| | ops-life、ops-switch | `cannot get property "root" without inject`,另有 `tools.executable is not a function` | 原插件对真实的 ctx 写 `ctx.root ?? ctx`(rc.12 起根是符号键,经代理读 `root` 抛错),并调 0.3 没有的 `tools.executable`。改写的引擎给原插件的假 ctx 已经是真实的根(`engine.cjs`),报错来自原插件拿到的宿主 ctx。改写拆成的 fiber 更多,所以 FAILED 的个数比原插件多 |
+| | memory-compare | 投影读数 ×0 | sessionProjections 的接口变了,原插件与改写一样 |
+| | image-gen | POST 答 503 `forbidden` | 原插件的准入在有 `connection` 时调 `connection.requestRejection(req)`,0.3 没有这个方法,抛错被它转成 503。改写的路由仍是原插件的 |
+| | agent-compare、skills-manager | GET 由 403 变 400;技能 provider 多了宿主自带的两个 | 宿主的回答与自带内容变了,原插件与改写一样 |
+| 原插件的"晚到即永远不"在 0.3 的启动次序下露出 | token-diet | 原插件首次装上时没有载体,插件重启后才有;改写首次装上就有 | 0.3 的 `connection.rpc.handle` 改为从调用者的 ctx 取 webServer;启动时 connection 先于 webServer 就绪,原插件这一次登记失败,退到 webServer 路由时 webServer 也还没就绪,之后不再重试(这正是 `token-diet-late-webserver` 要看的缺陷,0.2.2 上只在 webServer 停用再启用时出现)。改写的载体子 fiber 把 webServer 当作依赖(10.38),等它到了才登记 |
+| | qq-questions | 原插件首次装上时工具 0/1,重载后 1/1;改写始终 1/1 | 原插件不声明 tools,按 apply 那一刻它在不在登记工具(10.47 的 C2),0.2.2 上 tools 重启后工具就丢了;0.3 启动时 tools 晚于它就绪,同一个缺陷在首次装上时就出现 |
+
+改写这边只改了一处注释:`runtime/dsh.js` 里 `connection` 的 RPC 通道原先写"rpc.handle 经 connection 服务自己的 ctx 解析 webServer,第三方调用者一律抛错",那是 0.2.2 的行为;0.3 改为用调用者的 ctx,调用者 inject 了 webServer 就直接成功,退回 `register(ctx, ...)` 的分支在 0.3 上用不到。
+
+### 10.56 资源自己结束、重连、裸 TCP 与 Worker 的空缺(2026-12-22)
+
+10.12–10.17 的原语各留了几处"还没有做的"。这一节把它们补上,语言、两个前端与运行时一起改。
+
+**资源自己结束即外部失败。** 原来子进程自己退出、线程自己退出、连接被对端断开,撤销栈上的那一项照旧留着,
+不触发重载,"后端挂了"只有载荷经 `exited`、`closed` 知道,生命周期不知道。现在 `process`、`worker`、`connect` 多一个
+选项 `crash`(布尔,默认假):为真时资源自己结束即所在 fiber 外部失败(`rt.js` 的 `Manager.crash`)。
+
+- Active 的 fiber 离开 Active(在途事件照样作废,同 `restart`),卸载完停在 Inactive,失败种类是 `external`
+  (errors/AsyncKind.v 的三种之一);加载中的放弃加载;正在等异步获取的,等它落地、进撤销栈之后再失败,所以 10.14 的
+  "每个物理获取都进过撤销栈"不变。
+- 失败对卸载时的视图有效(errors/ViewFail.v 的 VClear):依赖换了提供者或消失即清除、重新加载;`restart` 对失败的
+  fiber 不起作用(同演算的 ORestart);`reset` 清除。所以"后端挂了"之后的恢复要么等依赖变,要么由宿主决定重来,
+  不会自己反复重启。
+- 卸载时由撤销栈释放的不算:release 先作废,资源随后的退出事件不再上报。调用期作用域里没有所在 fiber,
+  `c.process` 之类带 `crash` 即被拒。
+- 演算里没有"Active 的 fiber 失败"这一步。它读作"重载(O-Restart)之后,同一个视图下的加载在这个资源的获取处被外部
+  拒绝"的缩写,区别只在不重放获取之前的前缀:那段前缀的效应在重载里先做后撤,终态相同。这是读法,没有在 Rocq 里证。
+- 运行时的做法:获取时 `withCrash` 交出"所在 fiber 的失败入口",原语的 `acquire` 当场取走(`takeCrash`)。
+  Cordis 适配层里,加载中的由指令循环在下一条指令前抛出(种类 external),Active 的照 Cordis 自己记加载失败的写法
+  (`fiber.ts` 的 `_reload`:记下 `_error`,epoch 置为 INACTIVE)再开始卸载,失败的视图记在 `viewFail` 的 FVIEW 上,
+  依赖换了才清除。
+
+**connect 的重连。** 选项 `reconnect` 是 `(record [delay 毫秒] [tries 次数])`(默认 1000 与 5)。断开后第 n 次尝试在
+delay·2^(n−1) 毫秒后发起,每次尝试同样有获取超时;连上即恢复,交给载荷的句柄不变,`reconnect` 监听器被调用,
+计数清零;tries 次都连不上才算最终关闭,这时 `close` 监听器被调用、`closed` 兑现,带 `crash` 的再让 fiber 失败。
+断开期间 `send` 抛错(句柄的 `connected` 为假),不排队,要不要补发是载荷的事。重连是这一项资源内部的事,不经
+撤销栈,不触发重载;释放时取消等着的尝试、关掉在途的连接。第一次就连不上仍是获取被拒,不重试:那时 fiber 还在加载,
+失败是确定的回答。
+
+**裸 TCP。** `(s <- resource tcp port handler [opts])` 与 `listen` 相同,只是不经 HTTP:每个进来的连接
+(`net.Socket`,宿主的对象,不冻结)交给处理器。端口号是登记名,与 `listen` 共用操作系统的端口空间,被占即获取被拒;
+释放即停止监听并销毁开着的连接。调用期作用域里是 `c.tcp`。
+
+**Worker 的 limits。** 选项 `limits` 交给 Node 的 `resourceLimits`,字段只能是 `maxOldGenerationSizeMb`、
+`maxYoungGenerationSizeMb`、`codeRangeSizeMb`、`stackSizeMb`,值是正数。撞上限制时 V8 终止线程(退出码 1),
+带 `crash` 的 fiber 随之失败。
+
+**线程里的子进程。** 10.17 说线程里起的子进程逃出 terminate,只能靠 lint 拦,闸门开着时在运行时拒绝 `require`,
+但闸门看不到 `process.getBuiltinModule`。现在 worker 原语开的线程都预加载 `runtime/worker-children.js`(与闸门开不开
+无关):它把 `child_process` 模块对象上的 `spawn`、`fork`、`exec`、`execFile` 换成登记版,每起一个子进程就经
+BroadcastChannel 把 pid 报给主线程,退出时再报一次;释放 worker 时主线程终止还活着的那些(POSIX 上 SIGKILL 这个进程,
+Windows 上 `taskkill /T`),释放之后才报到的当场终止。换的是模块对象,所以 `getBuiltinModule` 拿到的也是登记版。
+限度:POSIX 上只到子进程这一层,孙进程不在逆之内;`*Sync` 不换(返回时子进程已经结束);收尸本是线程的事件循环
+的事,线程已拆,终止了的子进程留作僵尸,直到宿主进程退出。lint 对 Worker 脚本仍禁 `child_process`(写法上的检查
+照旧),闸门仍在线程里拒绝它的 `require`;登记是兜底。
+
+**前端。** Racket 版在展开期查选项的字段名,`crash` 的字面量要是布尔,`reconnect` 的字面量要是正整数,`limits` 的
+字段只能是那四个、字面量要是正数(反例 `bad/prim-crash.rkt`、`prim-reconnect.rkt`、`prim-limits.rkt`、`prim-tcp.rkt`,
+`prim-worker.rkt` 改为拼错的 `resourceLimits`)。OCaml 版的签名多一个 `tcp`,选项照旧是 `value`,字面量不查(与 10.14
+以来的其余选项相同)。`examples` 多三个插件 `echo`(tcp)、`backend`(process 带 crash)、`relink`(connect 带
+reconnect 与 crash),两版输出逐字相同。
+
+**测试。** `test/crash.js`(rt.js,两版的输出各跑一次)与 `test/crash.mjs`(真实的 Cordis):tcp 的往返、端口冲突与
+卸载;process 带与不带 crash;失败对视图有效;crash 发生在等异步获取时;作用域里拒绝 crash;worker 带 crash、limits
+撞上限制;connect 的重连、tries 用尽、等重试时释放。`test/worker.js` 原来断言"线程里的子进程在 terminate 之后还活着",
+改为断言它被终止,另加闸门看不到的 `getBuiltinModule` 一例。`check.sh` 整套通过。
+
+### 10.57 读文件与读设置(2026-12-22)
+
+10.20 的外部读取只定了接口:世界 `world(组件, 请求)` 给回答,运行时记住它;dsh 的世界(10.21)只答显示环境与环境变量。
+这一节给出两种宿主都用得上的读取,写在 `runtime/world.js`,dsh 的世界收下它们。请求仍是程序里的数据,两个前端不用改。
+
+**读文件** `{ kind: "file", path, as? }`。`path` 是绝对路径或以 `~/` 开头,别的写法拒绝:没有隐含的基准目录,回答才只由请求
+与外部世界决定。`as` 是 `"text"`(默认)或 `"json"`。文件不存在答 `null`:这是确定的回答,程序可以按它分支(没有配置文件就用
+默认值);超过 1 MiB、不是普通文件、读不了、JSON 解析失败都拒绝,即加载失败,种类 external。
+
+**读设置** `{ kind: "setting", ns, field? }`。宿主设置里配置条目 `ns` 当前的值,经 `settings.describe({ redactSecrets: true })`
+取:密钥已脱敏,进不了控制流。`field` 是点分的路径。条目不在(没装、没在运行、没有表单)或路径上没有这一项答 `null`。
+审计里读别的条目的设置都是在 apply 里直接调 `settings.describe()`(dsh-better-sidebar 读 aionui-panel、linxin666 的 dsh-pet
+找自己的行),结果取决于当时装了哪些行,也不随设置变化;这里它成了外部读取,分支在分析里看得见,变化经 reconfigure 重载。
+
+- 世界要 settings 服务。适配层把提问的 fiber 的 ctx 作为世界的第三个参数交来(`askWorld(组件, 请求, ctx)`),dsh 的世界经
+  `ctx.get("settings")` 取。这个参数不是语义的一部分:回答仍按(组件, 请求)记住,重新问时交的是第一次提问的那个 ctx。
+- 设置一改就要重新问。用 `ext` 读的只读一次,要重新读是编排者的 `reconfigure`;用 10.58 的 `observe` 读时,dsh 的世界在
+  loader 发出 `loader/config-update`(每次条目的配置改动落到树上)与任一 fiber 的状态变化时通知,运行时重新问,回答变了的
+  才重载(10.35)。脱敏的密钥改了,回答不变,不重载。(本节最初让读过设置的组件一律自动重载,10.58 改成只对 `observe`。)
+- rt.js 一侧没有 ctx,世界由测试或宿主拼:`new Manager({ world: (n, req) => world.answer(req, { settings }) })`。
+
+**测试。** `test/world.js`(rt.js,5 项):文本、JSON、`~/`、回答深冻结;不存在答 null 与六种拒绝;读设置的整条、一项、
+不在;设置改了只重载回答变了的组件;没有 settings 服务即拒绝。`test/world.mjs`(真实的 Cordis 加 dsh 的世界,3 项):
+脱敏的回答;读文件的 null 与拒绝(FAILED,种类 external);`observe` 的那几项见 10.58。
+
+### 10.58 持续的外部读取 observe(2026-12-22)
+
+10.10 记下的缺口:dsh-windows-mcp 按 agent 限制工具,deny 集合随工具表、授权与展开变,`put` 只是一次静态的数据,所以限制只能
+包成资源。语言缺的是"随外部状态变化的贡献"。这里的做法是不给 put 加新语义,而让读取持续:
+
+```
+(x <- observe e)
+```
+
+与 `(x <- ext e)` 相同,是一次外部读取,回答只能交给对象语言的组合子;另外让世界在回答可能变了时通知运行时,运行时随即对这个
+组件 `reconfigure`(10.35):重新问,回答变了才重载,没变什么也不做。重载之后程序按新回答再走一遍,它的 put 随之换成新的,
+撤销照旧按 LIFO。所以贡献随外部状态变化,而每一次变化都是演算里已有的东西:换了一个世界(外部输入),接着 `Reconfigure.v`
+的那一步重载。同一个世界下的执行照旧合流;两次变化之间的终态由那时的世界决定。
+
+**世界的接口。** 世界(`world(组件, 请求, ctx?)`)可以带 `world.watch(组件, 请求, notify, ctx?)`:`observe` 的请求第一次问时
+运行时调用它订阅,回答可能变了时世界调 `notify()`,交回取消订阅的函数。回答被忘掉(`forgetWorld`,包括 reconfigure 里的
+那一次)即取消,重载时重新订阅。世界没有 `watch`,或者 `watch` 对这个请求交回 `undefined`,`observe` 就与 `ext` 相同。
+rt.js 里通知同步地 reconfigure(记进 `Manager.observed`),之后照常 settle;适配层把同一轮事件循环里的通知并成一次,在下一轮
+reconfigure:世界常在宿主的登记调用里同步通知,那时再读宿主的表可能撞上重入。适配层里订阅挂在提问的 fiber 上,提问的 fiber
+换了(重载、换实例)就换新的 ctx 重新订阅。
+
+**dsh 的世界。** 新请求 `{ kind: "tools", prefix? }`:当前登记的工具名(`tools.getAll()` 的 name,去重排序),给了 `prefix`
+只要以它开头的;`tools/change` 时通知。读设置(10.57)在 `loader/config-update` 与任一 fiber 的状态变化(被改的条目重启之后
+`describe` 才读得到新值)时通知。通知只是"可能变了",回答没变不重载,所以自己的重载引起的状态变化不会循环。
+
+**限度。** 回答若含自己的贡献,每次重载都会改变回答,永不停:往 `tools` 登记工具的插件 `observe` 整张工具表就是这样。
+示例 `lister` 用 `prefix` 把自己排除在外。运行时与分析器都不查这一点:回答由宿主的世界算,语言看不到它与端口的关系。要查,
+得在宿主表里声明"这种请求反映哪个端口",分析器再对 observe 了它又 put 到那个端口的插件报注意,没有做。
+wmcp 的门也还没有改写成 observe:deny 集合由授权与展开(原插件模块顶层的状态)和工具表一起算,算法在载荷里,
+程序拿到的工具名列表没法在对象语言里变成 deny 集合。(已做,10.61:资源模块当来源,集合在载荷里算,限制由程序 put。)observe 给出的是"读到的外部状态一变就重载"这一半;
+另一半(在程序里由外部状态算出贡献)仍受"对象语言只有组合子"的限制。
+
+**前端。** Racket 的 `(x <- observe e)`,OCaml 签名里的 `observe`;AST 的头是 `observe`(其余同 `ext`),JS 是
+`yield I.observe(e)`,分析里与 `ext` 相同(回答取符号值,另加拒绝即失败的路径)。`reach.mjs`、`cert.mjs`(计入外部读取,
+定理照旧是 Async.v,变化之后的重载是 Reconfigure.v)、`upgrade.mjs` 与 source map 的测试把它当 `ext`。示例多一个插件
+`lister`,两版输出逐字相同。
+
+**测试。** `test/world.js`(rt.js):生成的 lister 在带 `watch` 的世界里,回答变了即重载、前缀之外的变化不重载、旧订阅随
+回答被忘掉而取消;`ext` 读同一个请求不订阅;世界没有 `watch` 时 `observe` 与 `ext` 相同。`test/world.mjs`(真实的 Cordis 加
+dsh 的世界):`observe` 读设置在 `loader/config-update` 之后回答变了的重载、只改了密钥的不动、`ext` 读的不重载;生成的 lister
+随 `tools/change` 重载。
+
+### 10.59 挂进作用域实例的上下文 mount(2026-12-22)
+
+10.27、10.34 记下的缺口:dsh-ops 用 `agent.ctx.plugin` 把子插件挂进每个 agent 的上下文,子插件 `inject(['tools'])` 拿到的是
+那个 agent 自己的工具表,登记的工具只有这个 agent 看得到。`each` 已经给出"每个 agent 一个成员",缺的是"成员起的子插件跑在
+agent 的上下文里"。
+
+```
+(each agent (a)
+  (mount edsl-dsh-agent-tool))
+```
+
+**语义。** `(mount p)` 在演算里就是 `spawn p`:子 fiber 的程序、依赖、秩、撤销都一样,生命挂在父 fiber 的撤销栈上(父 fiber
+卸载时子 fiber 先于更早的效应撤销)。差别只在依赖从哪里解析:挂进去的子插件是作用域实例上下文里的插件,不继承父 fiber 的
+选择,像根 fiber 一样自己选;祖先私有地提供的键也不在那个上下文里。宿主据此把它经端口登记的东西落到实例自己的服务上
+(dsh 的 agent 上下文里 `tools` 是 agent 那一层)。只能写在带作用域的子 fiber 里(`each` 的成员与 `on … #:scope` 的反应),
+而且那个作用域要能挂子插件:端口表里作用域标 `"mount": true`,dsh 只有 `agent` 标了。
+
+**前端。** Racket 的 `(mount p)`:不在 `each` 或 `on #:scope` 的体里、或所在作用域没标 mount,展开期报错
+(`bad/mount-outside.rkt`)。OCaml 签名里 `mount : 's here -> 's Scope.mount -> plugin -> prog -> prog`:要反应或成员给的
+见证 `'s here`(`bad/mount_outside.ml`),再要只有标了 mount 的作用域给得出的 `'s Scope.mount`(`Dsh.agent_mount`;
+`Scope.mount` 对没标的作用域抛 `Invalid_argument`,在生成时)。AST 的头是 `mount`(其余同 `spawn`),JS 是
+`yield I.mount(p)`。分析里秩与报告行的 `spawn=` 把 mount 边与 spawn 边一样算;链接期 kSub(父插件要声明子插件依赖的导出名)
+不经 mount 边,私有依赖经 mount 边到达的算没有祖先(`bad/mount-local.rkt`)。checker/link 读 `.ast` 时把 mount 当 spawn 边
+(SpawnClosed 与秩);`reach.mjs`、`cert.mjs`、`upgrade.mjs` 也把它当 spawn。示例多两个插件:`edsl-dsh-agent-tool`(往 tools
+登记一个工具)与 `edsl-dsh-mount`(每个 agent 挂一个它),两版输出逐字相同。
+
+**运行时。** rt.js 没有宿主的上下文:`I.mount` 是带标记的 spawn,只查位置(不在带作用域的子 fiber 里即失败
+`mount outside a scoped child`),子 fiber 记为 `mounted`,按根 fiber 的方式解析依赖。适配层(cordis.js)取所在作用域实例
+的上下文(作用域描述的 `ctxOf`),在它上面 `plugin`;撤销栈上记的处置在子插件已随实例的上下文结束时什么也不做。键作用域
+(不是宿主的作用域)没有上下文,mount 在那里是失败。
+
+**测试。** `test/mount.js`(rt.js):父 fiber 不声明 tools 时 spawn 的子 fiber 卡住(kSub)、mount 的照常加载,实例与插件
+结束即撤下;不在带作用域的子 fiber 里(启动程序、普通反应)mount 是失败。`test/mount.mjs`(真实的 Cordis,agent 桩的上下文
+`isolate('tools')`,各有自己的工具表):生成的 `edsl-dsh-mount` 让先建与后建的 agent 各在自己的表上拿到工具,全局的表不动;
+agent 结束只撤它那份,插件结束全撤;停用再启用不重复;同样的成员写 spawn,工具落到全局的表上;不在作用域里与键作用域里
+mount 失败,什么也不登记。
+
+**限度。** 私有依赖经 mount 到达时报的是通用的"不是每条路径上都有祖先"。
+
+**dsh-ops 的改写不改用 mount(2026-12-23 决定)。** 改写复用原插件(dsh-ops 0.5.5)按 agent 的那层代码,而那层代码自己在
+宿主给的 agent 对象上建子 fiber:`publication/native.js`、`publication/ptc.js`、`discovery/controller.js`、
+`integration/diagnostics.js`、`session-shells.js` 五处 `agent.ctx.plugin({ inject: ['tools'], apply(scoped) { entry.ctx = scoped } })`,
+之后经 `entry.ctx` 登记工具。agent 对象直接来自宿主,引擎看不到这次调用,没法把它转到程序 mount 的子插件上。要转,只能交给
+原插件包装过的 agent,让 `ctx.plugin` 通到程序;但原插件处处拿 agent 与宿主交来的 agent 比同一性(工具调用的 `exec.agent`、
+`when` 的 `activation.agent`、提示段的 `context.scope`、传给 `tools.executable` 的 agent,20 个文件里 74 处),每一处都得在
+包装与真实之间翻译,还要重跑真实宿主上的对照。即使做了也覆盖不全:原插件还直接用 `agent.ctx.effect`、
+`agent.ctx.on('agent/pre-step')`、`agent.ctx.tools.restrict`,不经子 fiber。而"哪些 agent 挂、何时挂"已经在程序里
+(10.49 的 `cover` 资源驱动原插件的 reconcile),剩下的只是子 fiber 由谁建。所以不做:mount 留给不复用原插件按 agent
+那层代码的改写(新写的插件,或把那层也改写掉的版本)。
+
+### 10.60 客户端原语:节点、全局监听、DOM 监视器(2026-12-22)
+
+PRIMITIVES.md 的审计在客户端列了三类没有逆、或者有逆也没人调的东西:DOM 节点(deep-view、qqbot 的 `<style>`、genui 的
+`<script>`)、全局监听(prime-memory 的 `window.addEventListener`)、DOM 监视器(archive-manager、skills-manager 监视
+`document.body`)。服务端的同类东西早已是原语(计时器、监视器),客户端缺的是同样的三项:
+
+```
+(n <- resource dom-node "#toolbar" "span" (record [attrs (record [class "edsl-badge"])] [text "-"]))
+(resource dom-listen "window" "keydown" (js "payload/dom.js" "key" n))
+(resource dom-watch "#log" (js "payload/dom.js" "count" n) (record [childList #t] [subtree #t]))
+```
+
+**语义。** 与别的原语一样是演算的外部资源(`errors/Resource.v`):获取成功即撤销栈上一项,释放由运行时给出;获取被拒即加载
+失败,先拿到的按 LIFO 撤掉。`dom-node` 建元素挂到选择器找到的元素末尾,释放即摘下;`dom-listen` 只收 `window` 与
+`document` 两个目标(元素上的监听由载荷经节点句柄挂,随节点摘下而去,不需要单独的逆);`dom-watch` 是 MutationObserver,
+释放即断开。监听器与监视器释放时先作废再摘,宿主已排进队列的回调不再交给处理器(与计时器相同)。页面不满足(没有 document、
+选择器找不到元素)是获取被拒。`attrs` 不收 `on*`:行内处理器是一段不经载荷的脚本,行为一律经载荷挂在句柄上。
+
+**实现。** 三个原语在 `runtime/dom.js`,不依赖 Node,只在获取时读 `globalThis.document`、`window`、`MutationObserver`;
+rt.js 的 `prims` 指向它们,所以 Manager 与适配层不用改。前端:Racket 的原语表多三行,字面量参数在展开期查(选择器、事件名
+非空,标签是元素名,`dom-listen` 的目标,选项字段与类型,`on*` 属性;`bad/prim-dom-attr.rkt`、`prim-dom-target.rkt`、
+`prim-dom-watch.rkt`);OCaml 签名多 `dom_node`、`dom_listen`、`dom_watch`。AST 是 `(resource dom-node …)`,JS 是
+`prim("dom-node")`。示例多一个插件 `badge`,两版输出逐字相同。
+
+**测试。** `test/dom.js`(rt.js,两版示例各跑一遍,假 DOM):badge 挂上徽标、keydown 显示按键、`#log` 子树里的新节点计数;
+卸载全撤,之后的事件什么也不做,没有持有的资源;没有 `#log` 时加载失败,已挂的徽标与监听器也撤掉;运行时的参数检查。
+`test/dom.mjs`(真实的 Cordis):装上与卸载、页面不满足时 fiber 失败且不留东西。
+
+**限度。** 这是"客户端 EDSL"的最小一份:原语与检查有了,生成的模块还从 `rt.js` 取运行时,而 rt.js 顶层要 `fs`、`net`、
+`child_process`,不能直接打包进浏览器;要在真实页面上跑,得把 Manager 与适配层里与 Node 无关的部分拆出来,再定客户端插件
+怎么拿到宿主的端口(dsh 客户端的 `commandUi`、`sidebarRight` 之类)。lint 的客户端角色也没有做(lint 是别人的路线)。
+`customElements.define` 没有逆(PRIMITIVES.md),不做成原语。
+
+### 10.61 资源作来源;wmcp 的门改用 observe(2026-12-23)
+
+10.58 留下的:wmcp 的门没法改写成 `observe`。deny 集合由原插件模块顶层的状态(各会话的授权、展开过的工具)与工具表一起算,
+算法在载荷里,对象语言只有组合子,拿到工具名列表也变不成 deny 集合。改写原先把整个门包成资源:获取时在宿主 agent 上调用原插件
+的 `agent/created` 监听器,由原插件自己 `restrict`,之后的重算(`tools/change`、`agent/pre-step`、开关、展开工具)也都是原插件
+直接改宿主 agent 的工具表。限制是载荷的效应,撤销靠原插件的 `agent/disposed` 写对(5.2 的载荷义务)。
+
+**做法:让资源模块当外部读取的来源。** 计算留在载荷,效应搬回程序:
+
+```
+(on "agent/created" (ev) #:scope agent (field ev agent)
+  (g <- resource "dsh/wmcp/agent.cjs" e (field ev agent))
+  (d <- observe (record [kind "source"] [of g]))
+  (when (field d any)
+    (put restrict (record [deny (field d deny)]))))
+```
+
+- **语义。** 请求 `{ kind: "source", of: 句柄, key? }` 由句柄背后的资源模块作答:模块除了 `acquire`、`release`,再给
+  `read(资源, key)`(交回数据)与可选的 `watch(资源, key, notify)`(交回取消订阅)。资源模块的状态对演算是外部世界的一部分,
+  与宿主的工具表同类,所以这仍是 10.20 的外部读取:回答按(组件,请求)记住,`observe` 在通知后 reconfigure,回答变了才重载
+  (`Reconfigure.v`)。句柄没有内容,请求里的句柄换成运行时按获取次序发的号(`<source#号>`)再进规范序列化,两次获取是两个
+  来源。资源释放即不再作答,作为来源时的订阅随之取消;reconfigure 不再重问已释放的来源(那次获取已经撤销)。不是资源句柄、
+  原语、没有 `read` 的模块都是程序错误。
+- **wmcp。** 门资源给原插件一个 agent 的**替身**:同一个宿主 agent 始终是同一个替身(原插件的 `WeakMap`、`Set` 照旧可用),
+  替身的工具表把 `restrict` 记下来而不落到宿主。原插件只经三处拿到 agent,都换成替身:root 上监听器的载荷、工具与调度守卫的
+  `exec.agent`、`agents` 服务的 `list()`(10.59 说 dsh-ops 有 74 处,这里只有这三处,所以能做)。`read` 交回
+  `{ any, deny }`(deny 排好序),`watch` 在原插件改了记下的集合时通知(原插件撤旧、登新在同一次调用里,通知并到微任务末尾)。
+  程序 `put restrict`,撤销由运行时给出;原插件碰不到宿主 agent 的工具表。冻结的对象上 Proxy 不能改写属性,替身退成以原对象
+  为原型的对象。
+- **重载的粒度。** reconfigure 按组件,反应子 fiber 的组件是 `edsl-wmcp/on:agent/created`,所有 agent 的门同属一个组件:一个
+  agent 的集合变了,所有 agent 的门重新获取(原插件的 `agent/disposed` 再 `agent/created`),各自的限制撤下再登记。终态正确,
+  代价是 O(agent 数) 次重挂。要按成员重载,reconfigure 得按 fiber 记回答,没有做。
+- **义务。** 原来是"原插件的 `agent/disposed` 撤掉 `agent/created` 挂的限制"(释放是获取的逆,纯义务);现在限制是程序的贡献,
+  剩下的是 `read` 无外部效应、`watch` 在集合变了时通知。通知漏了只是限制旧一些,不会留下撤不掉的东西。
+
+**实现。** `rt.js`:`handle` 记下模块与号;`sourceReq` 在请求进规范序列化之前把句柄换成号并查形状;`withSources(world)` 包一层
+世界,来源请求由模块作答,其余交给原来的世界;`release` 取消订阅。`Manager` 的 `world` 是访问器,设置时包上。适配层
+(`cordis.js`)同样包,`rerun` 跳过已释放的来源。前端不用改:请求就是一个含句柄的记录,两版生成的 AST、分析与 JS 逐字相同。
+
+**测试。** `test/world.js`(rt.js)多三项:来源的回答由 `read` 给出,两次获取不撞;资源通知后重新问、变了重载(重新获取资源)、
+旧订阅随释放取消;普通值、原语、没有 `read` 的模块都是程序错误。`test/wmcp.mjs`(真实的 Cordis)多一项:登记一个桥接工具并发
+`tools/change`,原插件在替身上重算,程序经 `observe` 读到新集合,a1 上换成一份新的限制(始终只有一份);同一个集合再通知一次不重载;
+撤掉工具回到原样。原有的七项照旧通过,其中"插件卸载时 agent 上的限制撤销"现在由撤销栈给出。升级检查器把 `edsl-wmcp` 报为要重启
+(反应体变了)。
+
+**在真实宿主上重跑**(`checker/real/run.sh edsl-wmcp scenarios/edsl-wmcp.json`,dsh 0.2.2-rc.5):与 10.10 表里"改写"一列逐行相同:
+装上时 a1 看不见展开工具;停用后路由与工具都撤、驱动占住同名工具时 a1 中看得见(限制随撤销栈撤下);再启用 6 条新路由;
+a2 出现即受限;webServer 重启后路由重新登记、a2 仍受限;最后停用不剩路由。场景里没有改变 deny 集合的步骤(要真实的
+MCP 桥登记 `mcp__windows__*` 工具,WSL 上没有),这一条只在 `test/wmcp.mjs` 上查。
+
+**没做的。** 按成员重载见上。
+
 ## 11. 待定问题
 
-1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。
+1. **宿主语言**:第 4.2 节的两步走是否成立,取决于抽取路线。(抽取随 ROUTES.md 第 8 条冻结,Racket 与 OCaml 两版暂时并行。)
 2. ~~**谓词贡献中的否定**:分层,还是只允许正条件?~~ 已定为分层,在存活多重集上现算,经过否定的环读作 unstratified(10.33)。
 3. ~~**异步初始化**:外部读取操作,还是一律移到反应中?~~ 已定为确定的外部读取(`errors/Async.v`,6.2 第 4 条)。
 4. ~~**可选依赖的重载语义**:可选提供者出现时是否一定重载依赖者?不重载则合流取决于时机。~~
    已定为出现与消失都重载(EXTENSIONS.md 1.2);"出现时不重载"的写法不建模,运行期才读的服务放进反应。
 5. **载荷隔离的强度**:只靠 lint,还是在运行时用 `vm`/Realm 之类加一层隔离?(lint 已有,10.15;运行时的模块闸门已有,10.22,
-   只管 `effect-module` 一条,可选;research/isolation.md 的结论是不用 `vm`、ShadowRealm 与进程级权限模型。SES 的试验见 10.24:
+   只管 `effect-module` 一条,可选;docs/research/isolation.md 的结论是不用 `vm`、ShadowRealm 与进程级权限模型。SES 的试验见 10.24:
    lockdown 与 rt.js、真实的 Cordis、三个改写的 dsh 插件共存;闭包载荷可以选择在 Compartment 里加载。dsh 宿主与非 EDSL 插件
    不改代码就不能接受整个 realm 冻结,见 10.54:loader 里的 `with` 要 `unsafe-eval`,`Object.prototype.constructor` 上
    依赖的 override mistake 与宿主 `dsh-tools` 的判断要求相反。)
@@ -3023,7 +3324,7 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 |---|---|
 | 前端与生成器 | "初始 AST 与 `Prog` 一一对应"只在设计上成立(3.3),没有机械化的桥;分析器(符号续延、`if` 取两支)是 `ProvOK` 的保守近似,论证是文字的(10.23) |
 | `rt.js` | 手写,与抽取的 `step` 逐步对拍(第 8 节);抽取路线冻结(第 9 节第 7 项) |
-| 适配层 `cordis.js` | 碰 Cordis 内部(`_disposables`、`_setEpoch`、`_error` 等,10.5);可选依赖的外壳与内层、键卫生的选择器与别名 fiber 只有测试与 `DIFFTEST_STYLE=edsl` 的对拍 |
+| 适配层 `cordis.js` | 碰 Cordis 内部(`_disposables`、`_setEpoch`、`_error` 等,10.5;按 dsh 的 Cordis,上游 `8dece7f` 已没有 `_setEpoch`、`_error`,见 REFERENCE.md 9.2);可选依赖的外壳与内层、键卫生的选择器与别名 fiber 只有测试与 `DIFFTEST_STYLE=edsl` 的对拍 |
 | 闭包作废 `seal` | 演算只说贡献撤走;宿主缓存的闭包调不到,是运行时加的机制,Rocq 里没有对应(5.2) |
 
 ### 13.2 相对保证:义务在载荷或原语
@@ -3198,9 +3499,9 @@ edsl-ops(examples 的 pet)的可选依赖 × 反应是部分证过的,活性与�
 | dsh-genui 0.3.4 | ✓ ✓ △ ✗ ✓ ✓ ✗ | 活性 | edsl-genui(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
 | dsh-image-gen 0.12.6(0.11.4) | △ ✓ ✗ △ ✓ ✓ △ | 活性 | edsl-image-gen(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
 | deep-view 0.1.2 | △ ✓ △ ✗ ✓ ✗ ✓ | 活性 | edsl-deep-view(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
-| dsh-windows-mcp 0.2.19(0.2.11) | ✗ ✓ ✗ △ ✗ ✗ △ | 不在模型内 | edsl-wmcp | △ ✓ △ △ ✓ ✓ △ | 合流(反应除外);可选 × 反应未证 |
+| dsh-windows-mcp 0.2.19(0.2.11) | ✗ ✓ ✗ △ ✗ ✗ △ | 不在模型内 | edsl-wmcp | △ ✓ △ △ ✓ ✓ △ | 合流(反应除外);可选 × 反应只证了安全与包含(第 17 节) |
 | dsh-context 0.91.0(0.87.1) | ✗ ✓ △ △ ✓ ✗ ✗ | 不在模型内 | edsl-context(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
-| dsh-ops 0.5.7(0.5.5) | ✗ △ ✗ ✗ △ ✗ ✗ | 不在模型内 | edsl-ops(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流(反应除外);可选 × 反应、外部读取 × 反应未证 |
+| dsh-ops 0.5.7(0.5.5) | ✗ △ ✗ ✗ △ ✗ ✗ | 不在模型内 | edsl-ops(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流(反应除外);可选 × 反应只证了安全与包含(第 17 节) |
 | dsh-prime-memory 0.31.0(0.26.72) | ✗ △ ✗ △ ✓ ✗ △ | 不在模型内 | edsl-prime-memory(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
 | @tencent-connect/dsh-qqbot 0.5.5 | ✗ △ ✗ ✗ ✓ ✗ ✗ | 不在模型内 | edsl-qqbot(宿主半侧) | △ ✓ △ △ ✓ ✓ △ | 合流 |
 
@@ -3221,7 +3522,7 @@ edsl-ops(examples 的 pet)的可选依赖 × 反应是部分证过的,活性与�
 
 - **两种次序是同一张表**(`oa_tables`):先按世界展开每个变体、再做可选扩展的构造,与先把变体提升到 `(c, S)`、再做外部读取的
   构造,得到相等的核心表。于是可选扩展的定理(含 `ExtSummary.v` 的扩展版汇总定理)与外部读取的定理对组合都成立。用了函数外延。
-- **义务在带读取的程序上陈述,对每个世界成立**:每个变体有界(读取不计步)、秩沿从带读取的程序读出的依赖序 `OAAbove` 递增,
+- **义务在带读取的程序上陈述,对每个世界成立**:秩沿从带读取的程序读出的依赖序 `OAAbove` 递增且有上界(起初还要每个变体有界,读取不计步;2026-12-21 起不要),
   就得到 `XObligations`(`oa_obligations`);每个变体完整提供就得到 `XTotal`(`oa_total`)。
 - **四层**:`oa_wf`、`oa_live`、`oa_recovery`、`oa_confluence`,即 `ExtSummary` 的四层用在组合上,不用公理。服务一侧的
   `Covers` 同 `Async.v`,留在展开后的表上陈述:它读展开后程序的操作,随世界而变。
@@ -3232,7 +3533,7 @@ edsl-ops(examples 的 pet)的可选依赖 × 反应是部分证过的,活性与�
 ## 16. 耐心调度(2026-12-17)
 
 第 14 节第 2 项。L4(一批输入之后每个 fiber 至多开始一次)与 Fresh(开始与转为 Active 时整个上游都是当前的)在有 spawn 时
-只对耐心的调度成立(`ReachPatient.reach_L4_patient`、`GlitchFresh` 的 `fresh_begin_patient`、`fresh_done_patient`);按秩调度
+只对耐心的调度成立(`ReachPatient.reach_L4_patient`、`GlitchPatient` 的 `fresh_begin_patient`、`fresh_done_patient`);按秩调度
 不够(`ReachSpawn.twice_rank`)。耐心(`Patient`)是:只在没有别的生命周期步可走时才 `L-Begin`,这时没有 fiber 在加载或卸载,
 每个 Active 的 fiber 都与目标一致(`Progress.down_stuck`)。真实 Cordis 既不耐心也不按秩,两个反例都复现过(checker/reach/)。
 这是调度条件,不是插件义务,所以 Cordis 做不到不影响定理;rt.js 与适配层的调度归我们定。
@@ -3322,7 +3623,7 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 发出不是程序对键的操作,`Prog` 里没有对应的构造子。按 PROPERTIES.md 3.4.1,发出是运行时在这一刻替环境给出的一串 `O-React`
 (`Events.v` 的 `emit_labels`):每个 Active、没有被处置、挂了 `ev` 处理器的 fiber,每挂一次起一个反应子 fiber,按登记的
 次序。程序随后接着走。于是初始 AST 与 `Prog` 的对应(13.1)在 `emit` 处是"略去这一步,另记一串输入";`Events.v` 的
-`emit_exact`(恰好一次)、`emit_only_active`、`emit_fifo`、`emit_survival_quiet` 直接适用,反应的定理(第 13.3 节、
+`emit_exact`(恰好一次)、`emit_only_active`,`EventsOrder.v` 的 `emit_fifo`、`EventsSurv.v` 的 `emit_survival_quiet` 直接适用,反应的定理(第 13.3 节、
 `ExtSummary` 的交集一栏)也照常适用,因为发出引出的只是 `O-React`。
 
 - **只投递给 Active。** rt.js 原来就只投递给 Active(`Manager.emit`);适配层原来要等撤销栈走到这条登记才停止投递(Cordis 要等
@@ -3346,7 +3647,8 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 - rt.js:指令 `I.emit` 调 `Manager.emit`;反应的 spawn 项标记为反应,`_leave`(离开 Active 与 `restart`)处置还没开始的反应子 fiber,
   记在 `voided` 里。
 - 适配层:`emit` 调 Cordis 的 `ctx.emit`(宿主与别的插件的监听器也收到,它们不经适配层);投递检查 `live()`;反应子 fiber 的程序
-  开始前记为在途,`internal/status` 报出本 fiber 离开 LOADING/ACTIVE 时处置在途的。
+  开始前记为在途,`internal/status` 报出本 fiber 离开 LOADING/ACTIVE 时处置在途的。(以上是 dsh 的 Cordis。上游 `8dece7f` 里
+  `ctx.on`、`ctx.emit` 已弃用(#478,仍能用),`internal/status` 换成组件登记处自己的 `status` 事件(#448,`fiber.ts:720`;旧名的监听器转发过去,已弃用,`events.ts:385-403`)。)
 
 ### 18.3 检查
 
@@ -3400,6 +3702,22 @@ L4 对它没有证明,这是一个反例。rt.js 的耐心调度因此加了一�
 候选),而更高优先级的导出者正 Inactive、有 target,就先不开始它;都在等时照常开始(`providersFirst`,默认打开)。加上以后五张表
 369 次重启都满足 L4;关掉作对照,examples 有 1 次重启里有 fiber 开始两次。这只是对照,没有证明;键卫生 × 耐心调度的 L4 留作
 形式化的后续。
+
+2026-12-23 补了形式化(`keys/theories/KeysPatient.v`,LOCALITY.md 第 3.2 节),结论两条:
+
+- `providersFirst` 一般不够。反例:P 导出 z;H 依赖 z,以优先级 1 导出 tools;L 以优先级 0 导出 tools;D 依赖 tools。落定以后
+  重启 P,H 跟着下去,等 P 时没有 target,`providersFirst` 不拦 D;D 选 L 开始,P、H 上来以后 D 再开始一次
+  (`Counter.twice_patient`,计算验证)。五张表的 369 次重启没有碰到这种形状。
+- 证明了的条件是 `KPatient`:开始 n 时,n 与每个 Active fiber 的每个导出依赖上,所有还可能变成 Active 的 fiber 及其可能 spawn
+  的组件,若导出这个名字,优先级都严格低于某个在场的候选。它只保安全:一个永远上不来的高优先级导出者会让依赖者永远不开始。
+  rt.js 若照搬,要保留现在"都在等时照常开始"的退路,走了退路的那次就不在定理的保证之内。
+
+随后 rt.js 改用这个条件(`_guarded`、`_unthreat`,选项名仍是 `providersFirst`,默认打开):耐心调度里,要开始的 fiber 与每个
+Active 的 fiber 都受保护时才开始;都挡住时照常开始,记进 `Manager.fallbacks`。可能 spawn 谁取插件对象可选的 `spawns` 字段
+(静态上界),没给就只算插件自己,这时 spawn 出来的导出者不在守卫之内。与演算的一处不同:rt.js 里失败的 fiber 在 target 变了以后
+会清掉错误重来,守卫照演算把失败的当作不会再上来。`test/patient.js` 加了上面的反例(不等导出者时 D 开始两次;等时 50 个随机
+次序都只一次、不走退路);`test/reach.mjs` 的骨架给出 `spawns`,五张表 380 次重启都满足 L4,没有一次走退路,关掉作对照
+examples 仍有 1 次重启里有 fiber 开始两次。
 
 `check.sh` 生成 `.reach` 并跑 `test/reach.mjs`,整套通过。
 
@@ -3526,5 +3844,452 @@ L4 对它没有证明,这是一个反例。rt.js 的耐心调度因此加了一�
 升级检查器把这次搬迁也报出来:`test/fixtures/upgrade/dsh-1f829a6.ast`(搬迁前)到现在,不变 115、要重启 3(外层的数据声明是新的,
 三个字段都取默认值,即没选过、照旧读配置;提示与端点子 fiber 的头部变了),新表整张重查通过。`check.sh` 整套通过。
 
-没有重跑的:真实宿主上的 `checker/real/run-genui.sh`(场景里 POST 之后的步骤按原来的粒度写,要跟着改),以及 dsh 的 loader
-把带 `edslData` 的配置写回磁盘这一步(条目的 `Config` 取自原插件,不认这个字段;`fiber.config` 是原样的配置,应当照写,没有验证)。
+**在真实宿主上重跑(2026-12-23,`checker/real/run-genui.sh`,dsh 0.2.2-rc.5)。** 场景多记两样:条目配置里的 `edslData`
+(loader 记着的选项)与 profile 的 `cordis.patch.yml` 里这个条目的那几行。第一次重跑查出数据**根本没有持久**,两处:
+
+1. loader 收到 `internal/commit` 时按插件的 `Config` 简化后写回选项(`schema.simplify(config)`)。`Config` 取自原插件,是
+   Schemastery 的 object,简化只留声明过的键,其余都是默认值时整份简化成 `null`,`edslData` 两种情况都丢掉。数据只活在
+   `fiber.config` 里,条目一重装就退回配置里的旧档位字段。修法:适配层的 `keepData(Config)` 包一层,`simplify` 之后把
+   `edslData` 放回去,其余(校验、默认值、volatile 标记)照旧;`dsh/genui/index.mjs` 导出包过的。`test/genui.mjs` 多一项,
+   用原插件的 Config 复现丢失,再查包过的留下。
+2. 修了第一处,loader 的选项里有了 `edslData`,重装也还在,可磁盘上仍然没有:loader 只把根配置文件里的条目写回磁盘,bundle 层
+   插入的条目(插件包自己的 `cordis.patch.yml` 插入的,EDSL 改写都是)的改动留在内存里,宿主一重启就没了。原插件的档位能落盘,
+   是因为它经 settings 写,而 settings 走 `configEditor.edit(条目, change)`:在 profile 的 `cordis.patch.yml` 里写这个条目的
+   `config`,再让 loader reconcile。修法:适配层加 `useDataWriter`,宿主有自己的持久化时由它写;`runtime/dsh.js` 注册一个,
+   有 `configEditor` 服务就经它只改 `edslData` 一项(条目随 reconcile 带着新配置重启,与 `fiber.update` 的写即重启同一个结果),
+   没有就退回 `fiber.update`(桩宿主、测试)。
+
+修完的结果:每次写数据,profile 的 `cordis.patch.yml` 里多一行 `edsl-genui` 的 `config.edslData`;条目重装后档位与按钮都是
+写过的值(数据优先于配置里的档位字段);settings 停用期间写也照常落盘。其余步骤与原插件的对照同搬迁前(段名被占只坏提示子 fiber,
+占位撤掉、systemPrompt 重启后恢复;停用后不剩段与路由)。数据跨**宿主进程**保留这一步(停掉宿主再起)没有单独跑,依据是
+configEditor 写的就是宿主启动时读的那个补丁层。
+
+## 21. 局部回卷(2026-12-23)
+
+`theories/Ext/Rewind.v` 的局部回卷在 rt.js 上的实现,程序写成 freer 形式。Cordis fork 上的版本(`0c7f4ce`)只能重跑程序、按位置认回留下的效应(docs/SUGGESTIONS.md 8.1 第 2 条);这里从撤到的地方真正续上,并与演算逐步对拍(difftest/README.md"局部回卷的对拍")。
+
+### 21.1 写法
+
+插件声明 `freer: true` 时,`body()` 交回一个节点,而不是生成器:
+
+```js
+{ op: I.put("b", 1), next: (out) => /* 下一个节点 */ }   // 一条指令和它的续延
+{ done: true }                                         // 加载完
+```
+
+节点是值,同一个节点可以再走一次。`_run` 每把一项压进撤销栈,就在这一项上记下交出这条指令的节点(`at`)。回卷之后从栈顶那一项的 `at` 继续,即对它调 `next`。生成器做不到这一点:它只能跑一次,也不能复制。不声明 `freer` 的插件照旧用生成器,行为不变。
+
+演算的程序本来就是这个形状:`POp k a κ` 里的 κ 就是 `next`。
+
+### 21.2 规则
+
+一个 fiber 声明了 `rewind: true` 和 `freer: true`、是根 fiber、不提供、没 spawn 过,它的 target 变了时不整个卸载,而是:
+
+| rt.js 的一步 | Rewind.v | 做什么 |
+|---|---|---|
+| `rewind ks divert\|leave` | `es_rewind` | 转去卸载(`f.rew`),ks 是声明的依赖里解析变了的键 |
+| `done` | `es_done` | 撤销栈只剩不碰 ks 的 put 与读(`Kept`)时,回到 Loading 并等着(`f.wait`)。视图去掉 ks,程序换成栈顶的 `at` |
+| `resume` | `es_resume` | 等着时,全部依赖都能解析、留下的键没变,就换上完整的视图,照常加载 |
+| `give divert`,或 `restart` | `es_give` | 等着时留下的键变了、被 dispose 或 restart,就放弃(`f.give`),转去卸载 |
+| `deeper ks'` | `es_deeper` | 放弃途中又有键变了(ks'),而栈里只剩不碰 ks' 的项,就带着 ks ++ ks' 再等 |
+| `undo`、`unloaded` | `es_undo`、`es_rew_unloaded`、`es_unloaded` | 撤不到 `Kept` 就一直撤,卸载完回到普通的 fiber |
+
+演算允许的比 rt.js 做的多:ks 可以任取,`Kept` 成立后还可以接着撤,被 dispose 的 fiber 也可以更深地回卷。rt.js 每处都取一个确定的选择:ks 取变了的键,`Kept` 一成立就停,dispose 之后不再回卷。
+
+等着的 fiber 处在 Loading,视图里没有去掉的键,所以不挡那些键的提供者卸载(守卫 `held` 只看视图)。它也不挡耐心调度(第 16 节):"没有 fiber 在加载"不把等着的算进去,否则去掉的键的提供者永远开始不了。
+
+### 21.3 前端
+
+两版前端都可以声明回卷:Racket 写 `#:rewind`,OCaml 写 `~rewind:true`。声明了的插件生成 freer 形式,其余插件的输出一个字节都不变。
+
+- **形式。** 每条指令是 `return { op: 指令, next: (输出) => { 余下 } };`,`done` 是 `return { done: true };`,`fail` 是 `return { op: I.fail(…), next: null };`。
+- **处理器。** `on`、`each` 的处理器写成 `(x) => { … }`,也是 freer 形式。运行时给反应子 fiber 带上父插件的 `freer`。
+- **顺序组合。** 生成器形式里,`(when c s)` 之后的语句靠带标签的块和 `break` 接上;freer 形式里 `break` 跨不过续延的函数边界,于是把后面的语句写成局部函数 `const L1 = () => { … };`,两个分支走完都 `return L1();`。
+- **AST。** 多一项 `(rewind)`。链接检查、证书、波及分析、升级检查照常读它。
+- **拒绝。** 声明了回卷又提供或导出,Racket 版在展开期报错,OCaml 版在生成时报错(`invalid_arg`)。rt.js 只回卷不提供的根 fiber。被 spawn 的插件、spawn 过的插件声明了也不回卷,只是照常卸载,这一点没有做成静态检查。
+
+这正是 21.4 第一条所说的"由 DSL 生成时按构造保证":语言里没有可变变量,前缀绑定的值只经续延的参数流到后缀,续延调第二次时看到的是同一组值。示例是 `racket/rewind.rkt` 与 `ocaml/rewind_plugins.ml`(两版逐字相同),`test/rewind.js` 在 rt.js 上跑它们:换了 config 的提供者之后,读 config 之前的 put 留着,之后的重做,反应照常。
+
+### 21.4 前提与局限
+
+- **续延要能调第二次。** 后缀不能改写前缀捕获的可变状态,状态要放在续延的参数里。手写的节点不检查这一点;前端生成的按构造满足(21.3)。
+- **输出。** 撤销栈的每一项除了节点,还记下这条指令的输出,续上时把它交给 `next`。put 的输出是 `undefined`,对应 `Services/Listeners.v` 的输出 `tt`;读的输出是读到的值。对拍覆盖 put 与读(difftest/README.md"局部回卷的对拍"),读到的值除外:演算的输出是 `tt`。
+- **读入栈。** 生成器写的插件,读不入撤销栈(第 2 节)。freer 插件的读入栈,逆是恒等,和演算一样(演算的读也是 `POp`)。否则,按换掉的键上读到的值做的 put 不在那个键上,`Kept` 会把它留下,留下的就是按旧值做的效应。读入栈之后,这样的 put 压在读的上面,要撤到读之前才算 `Kept`。比较用插件写的名字(`name`),所以键卫生模式下也能回卷。
+- **Cordis 上照常从头跑。** `runtime/cordis.js` 遇到节点就用 `fromFreer` 逐条交出指令,和生成器一样跑;Cordis 不能从中间续上。
+- **恢复点由 rt.js 计算,演算只给前提。** `es_done` 的程序 P 由前提 `Tr`/`Corr` 刻画,规则本身不计算它。对拍用 `ExtractRewind.v` 的 `rwalk` 沿留下的项走程序体,读出前提要求的程序,再要求 rt.js 续上之后每一步的指令都与它相同。`rwalk` 满足前提这一点没有证明。
+
+## 22. 局部 catch(2026-12-24)
+
+有了 freer 形式(第 21 节),程序可以标一个选择点:`try A else B`。A 中途失败时,fiber 不整个卸载,而是撤到选择点,保留之前的项,改走 B。演算一侧是 `theories/Ext/Catch.v`,rt.js 与它逐步对拍(difftest/README.md"局部 catch 的对拍")。
+
+### 22.1 写法
+
+```racket
+(try ((put tools (record [name (field cfg prefix)] …))
+      (when (not (field cfg enabled)) (fail "disabled")))
+     (else (put tools (record [name "plain"] …))))
+```
+
+OCaml 写 `try_ 主体 handler`。两条路走完都接着往下。生成的 JS 是 freer 形式,用两条控制指令:
+
+```js
+return { op: I.try((() => { /* handler 的节点 */ })()), next: () => {
+  /* 主体; 走完是 */ return { op: I.endTry(), next: () => { /* 余下 */ } };
+} };
+```
+
+`I.try(handler)` 开一个选择点,`handler` 是节点,而不是函数。`I.endTry()` 关掉最近开的那个。两条都不是演算的步:`freerGen` 在交出下一条指令之前就处理掉它们,不进撤销栈,也不出现在 rt.js 的日志里。
+
+用了 `try` 的插件自动生成 freer 形式,不必另外声明。前端先按生成器形式试渲染一遍,见到 `try` 就改用 freer 形式重来。生成的插件有 `freer: true`,但没有 `rewind: true`。
+
+### 22.2 规则
+
+`_ctl` 在 `I.try` 处记下一帧 `{depth: 撤销栈的长度, handler}`,在 `I.endTry` 处弹掉。每压一项进撤销栈,这一项也记下当时开着的帧(`frames`),这样局部回卷续上时(第 21 节)也能恢复它们。
+
+加载中失败时,如果还有开着的帧,且 fiber 满足下面的条件,就记下最内层的那一帧(`f.catching`):
+
+- 是根 fiber;
+- 不提供;
+- 没 dispose;
+- 撤销栈里没有 spawn 项;
+- 失败是程序失败(`fail`、抛错)或操作失败(被拒、解析不了)。
+
+| rt.js 的一步 | Catch.v | 做什么 |
+|---|---|---|
+| `undo` | 核心的 `LUndo` | 照常一项项撤 |
+| `catch` | `cs_catch` | 撤到这一帧记下的栈深时,回到 Loading:错误清掉,程序换成 handler,外层的帧照旧开着 |
+| `begin` | `cs_home`,然后 `LBegin` | 重新加载从主体开始:上回走过的 handler 不算数 |
+
+撤到栈深之前被 dispose 的,不再接,一直卸载到底。handler 里再失败,由外层的帧接住(嵌套);没有外层的帧就整个卸载。
+
+演算允许的比 rt.js 做的多。`cs_catch` 不规定在哪个栈深接,只要求留下的项恰好是 handler 那一路的一段前缀(`Tr`/`Corr`);它也不管 `endTry`。rt.js 取一个确定的选择:最内层的开着的帧,撤到它的栈深就接。这样留下的正是选择点之前的项。主体做过的项都撤掉了,哪里也不再持有,所以不留痕迹(`catch_no_trace`)。
+
+### 22.3 前端
+
+- **AST。** 多一种形式 `(try 主体 handler)`。`reach.mjs`、`cert.mjs`、`upgrade.mjs` 把它当作 `seq` 那样往两边走。
+- **分析。** 路径开头记一个 `(try)`,主体与 handler 的路径都列出。主体失败的路径也检查声明。
+- **拒绝。** 分析器拒绝两种写法:`try in a plugin that provides`(提供或导出了名字),`try in reaction`(写在反应里)。rt.js 在这两处都不接,try 写了也不起作用。反例是 `racket/bad/try-provide.rkt`、`racket/bad/try-react.rkt` 与 OCaml 版的 `Negative.Try_provide`、`Try_react`。spawn 过的插件也不接,这一点没有做成静态检查。
+- **示例。** `racket/catch.rkt` 与 `ocaml/catch_plugins.ml`,两版逐字相同。`test/catch.js` 在 rt.js 上跑它们,另有手写节点的检查:撤到选择点、嵌套、关掉之后的失败、重新加载回到主体、提供者与 dispose 了的不接。
+
+### 22.4 前提与局限
+
+- **外部失败不接。** `ext` 被拒、子进程崩溃之类取决于世界与调度。接住它们,加载的结局就随世界与调度变了。程序失败与操作失败在同一个视图下是确定的。
+- **合流与终止没有证明。** catch 让加载的结局取决于它的失败。程序失败在固定视图下是确定的,所以合流应当保持,但没有证明。终止要求 handler 不绕回主体:前端写出的选择点只会从主体换到 handler,对拍的实例(`(i, sw)` 里 sw 只增不减)也是这样,但没有给出度量。
+- **在 Cordis 上不接。** `fromFreer` 跳过两条控制指令,直接走主体:主体里的失败照常让加载失败。
+- **恢复点由 rt.js 计算,演算只给前提。** 同 21.4 末条:对拍用 `ExtractCatch.v` 的 `cwalk` 沿留下的项走 handler 那一路的程序,读出前提要求的程序,再要求 rt.js 之后每一步的指令都与它相同。`cwalk` 满足前提这一点没有证明。
+
+## 23. 试运行(2026-12-24)
+
+`Manager.dryRun(what, { instance, limit })` 按现在的状态把一次加载走一遍,不改状态,也不执行效应。它交回会走的每条指令、结局和留下的效应。`what` 有两种:
+
+- 已安装的 fiber 的 id:当作它此刻从头加载,它自己现有的绑定不算冲突;
+- 一个插件对象:当作此刻装上的根。
+
+### 23.1 做什么,不做什么
+
+| 指令 | 试运行里 |
+|---|---|
+| `read`、`readOpt`、`entry`、`data`、`await` | 照常解析,交回真的值;freer 插件的读记进效应(同 rt.js 入栈) |
+| `put`、`provide`、`spawn`、`on`、`each` | 只记下。`provide` 只与别人的绑定或自己重复的冲突 |
+| `emit` | 不投递 |
+| `updateData` | 不写 |
+| `resource` | 不获取,句柄是占位 `{ dryRun: true }`。DSL 只能把句柄交给载荷,所以占位不影响控制流 |
+| `ext` | 用记住的回答(`this.answers`),没有就停下 |
+| `par` | 按 rt.js 的默认挑法(轮流)交错 |
+
+选择点照 rt.js 的规则接住失败(`_catchable` 的那些前提),撤到帧的深度,改走 handler。
+
+结局(`outcome`)有六种:
+
+| 结局 | 含义 |
+|---|---|
+| `active` | 走完 |
+| `failed` | 加载失败。效应为空:失败的加载什么也不留 |
+| `blocked` | 依赖不在,开始不了 |
+| `needs-world` | 要问一个还没记住回答的 `ext` |
+| `waits` | `await` 的键不在(第 26 节) |
+| `limit` | 走满了步数上限 |
+
+### 23.2 预测成立的条件
+
+条件是:从现在到这个 fiber 加载完,别的 fiber 一步也不走。演算里 fiber 自己的 `LStep` 只看视图与绑定,所以这时预测等于真的加载。别的 fiber 走了,视图或绑定就可能变,预测作废。
+
+这一点没有证明,有测试。`test/dryrun.js` 跑 2000 个随机程序(带 `try`、`provide`、`fail` 与读),比较三样:预测与一次独自加载相同,试运行前后状态的规范序列化(`snapshot()`)不变。另查了已安装的 fiber、`needs-world`、资源与 `emit`,以及生成的 `namer`、`nested`。`test/par.js` 末项对带 `par` 的随机程序也查了一遍。
+
+## 24. 有界循环(2026-12-24)
+
+```racket
+(loop (n (field cfg names)) #:max 4
+  (put tools (record [name n] …)))
+```
+
+OCaml 写 `loop ~max:4 e (fun n -> …)`。语义是:对列表 `e` 的每一项走一遍体,再接着往下。`e` 不是列表,或长过上界,就是程序失败(`loop: not a list of at most 4`),可以被 `try` 接住。
+
+**上界是写在源码里的正整数常量。** 启动程序因此仍然有界(第 19 节的 L1,`Bounded`)。演算本来就允许按读到的值决定程序走向(续延 κ 依赖输出),循环只是把有限次的展开写短了。不需要新的演算规则。
+
+**两种生成形式。**
+
+- 生成器形式:`for (const x of xs) { …; continue; }`。
+- freer 形式:按下标递归的局部函数 `const L = (i) => { … return L(i + 1); }; return L(0);`。`continue` 跨不过续延的函数边界,所以要这样写。
+
+插件里同时有 `try` 等时会改用 freer 形式。
+
+**分析。** 循环有四类路径:
+
+- 值不对时的失败路径;
+- 走零次的路径;
+- 每条走到体末尾的路径重复上界那么多次;
+- 体里失败的路径,照原样。
+
+所以循环里 `provide` 会被拒:零次的路径漏了 provide,两次的路径提供了两次。反例是 `racket/bad/loop-provide.rkt` 与 `Negative.Loop_provide`。
+
+**示例与测试。** 示例是 `racket/catch.rkt` 的 `lister`(try 包着循环)与 `plain-lister`(生成器形式),OCaml 版逐字相同。`test/loop.js` 检查以下几点:
+
+- 两种形式;
+- 超过上界时 `lister` 改走 handler,`plain-lister` 整个失败;
+- 列表变了与空列表;
+- 值不是列表;
+- freer 形式的重跑。
+
+## 25. fiber 内的并发(2026-12-24)
+
+```racket
+(par ((a <- ext (record [ask "left"]))
+      (put tools (record [name "left"] … (js "payload/echo.js" a))))
+     ((b <- ext (record [ask "right"]))
+      (put tools (record [name "right"] …))))
+(put tools (record [name "gathered"] …))
+```
+
+OCaml 写 `par [ a; b ]`。`par` 至少要两个分支。各分支交错着走,全走完再接着往下。分支里绑定的名字出不了分支。
+
+### 25.1 运行时
+
+生成的是 freer 形式:
+
+```js
+return { op: I.par([(() => { /* 分支 0 */ })(), (() => { /* 分支 1 */ })()]), next: () => { /* 余下 */ } };
+```
+
+每个分支是一个走到 `{ done: true }` 的节点。
+
+**不提供的根 fiber 上真的交错。** fiber 记着一组分支(`f.threads`),每步挑一个分支走一条指令。默认轮流;构造选项 `threads: 种子` 改成随机挑,这是对拍用的。一个分支在等外部回答(`ext`、异步获取)时,别的分支照走。各分支共用撤销栈,分支里压的项标上 `par`。
+
+几条规则:
+
+- **到了的回答先落地。** 这一步就是那个分支的那条指令,在交错里排在这里。
+- **分支失败。** 这个分支停下,别的分支不再开始新指令。在途的回答都落地之后,整个加载才失败(`f.failAfter`)。之后落地又失败的丢掉,只算先失败的那个。`par` 外面的 `try` 照常接住。
+- **视图变了、`restart`、`crash`。** 都等在途的回答落地,再转去卸载。不分支的加载本来就这样等。
+- **别处依次走。** 子 fiber、提供者,以及分支里嵌套的 `par`,都是一个分支走完再走下一个(`chainFreer`)。这是交错的一种,也是固定的一种。
+- **分支里不能有选择点和等待。** 分支里的 `try` 是程序失败:撤到它的栈深,会连别的分支的项一起撤掉。键不在时分支里的 `await` 也是程序失败:分支停下时别的分支的项撤不回来。
+- **回卷不从分支里的项续上。** `keptBy` 要求栈顶不是 `par` 项:续上的位置只记了一个分支。
+
+在 Cordis 上(`fromFreer`)依次走各分支。
+
+### 25.2 演算
+
+`theories/Ext/Par.v`。一次加载走出的交错,是按指令生效的次序排成的一个顺序程序。在途的指令生效在它落地的那一步;它不读视图和绑定,所以早发出去不改变什么。`ps_pick` 让 Inactive 的根换成同一个插件的另一个交错(`sib`,所提供的键相同),之后照常加载。
+
+交错是边走边定的,所以这一步要事后读:给定一次运行时的加载,交错就是它走出的次序,开始之前换成的就是这个组件。`Catch.v` 的 `cs_home` 是只有一个固定兄弟的特例。
+
+证明的是 `par_wf_run` 与 `par_no_trace`,`prun_core` 说核心的运行都是扩展的运行。换组件时 fiber 什么也不持有,`Rewind.v` 的换记录引理照用。
+
+### 25.3 对拍
+
+运行时那一侧(交错的读法要靠它成立)由 `test/par.js` 对拍。做法:
+
+1. 生成随机程序:`par` 嵌套至多三层,分支里有 put、read、ext、fail 与嵌套 par,par 外有 try。
+2. 用随机的分支挑法、随机到来的异步回答跑一次。
+3. 从日志取出走出的交错:立即走完的指令记在走的那一步;在途的记在落地的那一步;推迟的失败排在之后落地的回答后面。
+4. 把程序里的 `par` 换成按这个交错逐条交出各分支指令的顺序程序,在不交错的运行时下再跑一遍。不交错的部分由 `difftest/rt` 对拍演算。
+5. 比较这个 fiber 的每一步日志、结局、撤销栈与绑定。
+
+20000 个随机程序全部一致。其中走了交错的 5002 个,分支等过回答的 1392 个,失败 5371 个,被 try 接住 880 个。`check.sh` 每次跑 2000 个。
+
+### 25.4 前端
+
+- **AST。** 多一种形式 `(par 分支 …)`,`reach.mjs`、`cert.mjs`、`upgrade.mjs` 逐个分支往下走。
+- **生成形式。** 用了 `par` 的插件生成 freer 形式(同 `try`)。
+- **分析。** 各分支的路径依次接起来。检查只看一条路径上有什么,不看次序,所以这样接与任何交错的结果都相同。
+- **拒绝。** 分析器拒绝四种写法:`par in a plugin that provides`、`par in reaction`、`try inside a par branch`、`await inside a par branch`。反例是 `racket/bad/par-provide.rkt`、`par-try.rkt`、`par-await.rkt` 与 OCaml 的 `Negative.Par_provide`、`Par_try`、`Par_await`。
+- **示例。** `racket/catch.rkt` 的 `gatherer`(两边逐字相同)。`test/par.js` 在生成的模块上查:`left` 等回答时 `right` 先登记,两个都到了再登记 `gathered`。
+
+### 25.5 局限
+
+- **交错的读法由测试支撑,没有证明。** 证明的只是换组件这一步保持不变式。
+- **终止与合流不覆盖。** 它们都是关于固定组件的,换组件后的运行是两次换之间的核心运行。
+- **没有共享变量,分支之间也不传值。** 分支只能通过各自的效应互相看见。启动程序看不到贡献(第 3.1 节),所以分支之间实际上看不见彼此。
+
+## 26. 加载中途等待(2026-12-24)
+
+```racket
+(define-plugin late-namer
+  #:inject (tools)
+  #:optional (config)
+  (put tools (record [name "early"] …))
+  (cfg <- await config)
+  (put tools (record [name (field cfg prefix)] …)))
+```
+
+OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:在场时与 `read` 相同;不在时不失败,fiber 停在这条指令上(`f.awaiting`),等它出现。
+
+### 26.1 运行时
+
+**停着的 fiber 仍是 Loading,但不算在加载。** 耐心调度照样开始别的 fiber,提供 `k` 的那个也就能开始。不这样,等待者与提供者会互相等。`explain` 报告它在等哪个键,以及那个键为什么不在。
+
+**键出现即视图变了。** 不提供的根 freer fiber(没 spawn 过、没 dispose)走第 21 节的局部回卷,不必声明 `rewind`:
+
+1. 只撤碰过 `k` 的项,例如之前 `readOpt k` 得到 null 的那一读和它之后的项;
+2. 从撤到的地方续上,重走到 `await`,这回读到值。
+
+之前的项留着,token 不变。别的 fiber(生成器形式、提供者)照常卸载、重新加载。
+
+为此 `_changedKeys` 也比较可选键(视图里记作 `?k`),`dropView` 去掉 `k` 时连 `?k` 一起去掉。以前声明了 `rewind`、又有可选依赖的插件,可选键一变就整个卸载;现在也按它回卷。
+
+### 26.2 演算
+
+`await k` 就是对可选键的 `read k`,只是运行时在键缺席时不走这一步。缺席时走这一步会失败,不走则什么也不改变;调度本来就可以不走任何一步。所以停着的运行仍是演算的运行。
+
+键出现后的就地续上是 `theories/Ext/RewindOpt.v`(2026-12-24 补证),它把 `Rewind.v` 与 `Ext/Optional.v` 合在一起。`Optional.v` 里,fiber 的组件是一对 `(c, S)`:基础组件,加上开始加载时在场的可选键。在场集一变就重载。`RewindOpt.v` 在 `Optional.v` 的扩展步之外加一条 `ro_grow`,前提如下:
+
+- fiber 在转去卸载之后、没有失败;
+- 是不提供、没 spawn 过、没 dispose 的根。
+
+这时它可以停在撤到一半的地方,变成 `(c, present γ c)` 的 Loading:
+
+- 留下的项不动;
+- 视图是新的依赖此刻解析出的(`resolve`);
+- 续上的程序由前提给出,同 `es_done`、`cs_catch`:新组件按新视图的一段轨迹(`Tr`),恰好产生了留下的项(`Corr`)。
+
+它相当于 `Rewind.v` 的 `es_done` 紧接 `es_resume`,中间按 `Optional.v` 的 `X-Begin` 换在场集。新视图在续上时已经齐了,所以不需要去掉键的那个组件。
+
+| rt.js 的一步 | RewindOpt.v |
+|---|---|
+| `rewind k divert` | `ro_x`:`Optional.v` 的转去卸载(在场集变了) |
+| `undo` | `ro_x`:核心的 `LUndo` |
+| `done` 之后 `resume` | `ro_grow` |
+
+证明的定理:
+
+- `ro_wf_run`:安全,什么也不假设;
+- `ro_no_trace`:恢复,撤掉的项不留痕迹,前提同 `StateInv.sinvw_step`;
+- `rorun_x`:`Optional.v` 的运行都是扩展的运行;
+- `ro_grow_empty`:全部撤光时前提总能满足,这一步就是 `Optional.v` 的重载;
+- `ro_kept_pid`:留下的、碰新依赖的项,都是在新视图给的那个 pid 下做的。所以碰了换过提供者的键的项,以及碰了消失的可选键的项,都留不下。
+
+`Print Assumptions` 是 closed。
+
+演算不规定撤到哪里。rt.js 的停止点满足前提这一点没有证明,由测试支撑:`test/await.js` 跑随机程序(带 put、read、`readOpt k`、多个 `await k`,三成是生成器形式),比较先装等待者、后装提供者,与先装提供者的一次加载,结局相同。3000 个里就地续上 2145 个,重新加载 855 个。另查了:
+
+- token 不变、不撤;
+- 撤到那一读之前;
+- 生成器形式与提供者整个重来;
+- 不挡耐心调度;
+- `dispose`、`restart`、试运行(`waits`)与 `explain`;
+- 分支里的 `await`。
+
+### 26.3 前端
+
+- **形式。** AST 多 `(await k x 体)`,同 `read?` 那样绑定。
+- **生成形式。** 用了它的插件生成 freer 形式:就地续上要从节点重走。
+- **检查。** 展开期查 `k` 在 `#:optional` 里;OCaml 版由键的类型查(`'o Key.t`)。分析里与 `read?` 一样记进报告行的 `read?=`。
+- **示例。** `late-namer`,两边逐字相同。`test/await.js` 在生成的模块上查:先装停在 `await config` 上,`config` 装上后登记,`early` 不撤。
+
+## 27. 在 fork 上跑 freer 程序(2026-12-24)
+
+第 21–26 节的扩展原先只在 rt.js 上。现在 fork（`alpha-beta-eta/cordis`，私有）的分支 `feat/freer` 把它们做成了包 `@cordisjs/freer`，跑在 fork 的核心上。fork 的提交：`f883867` 修核心的回卷，`b60e933` 是这个包，合并提交是 `ea4e09e`。用法见包的 `README.md`。
+
+### 27.1 为什么不改适配层
+
+`runtime/cordis.js` 是照 dsh 带的那份 Cordis 写的。它监听 `internal/plugin` 事件，把 fiber 状态当数字比较，还接住了 `_setEpoch`，把 epoch 当字符串处理。fork 基于上游 4.0.0-rc.16（`8dece7f`），这几处都变了：事件改名为 `internal/fiber`，`FiberState` 是字符串，epoch 是数字。所以 `test/cordis.mjs` 经 `CORDIS_ENTRY` 指到 fork 时，第二项就失败。它的 `settle` 收不到 fiber，什么都没加载就返回了；改成看 `internal/fiber` 以后，每个 fiber 又都因为 `epoch.indexOf is not a function` 失败。指到上游 `2d9c081` 时，前几项能过，到第 244 行 `restart().catch` 失败（`restart()` 不再返回 promise）。适配层要移植到 4.x 才能在 fork 上跑生成的插件，这是另一件事，本节没做。现在适配层在这些版本上直接拒绝,见第 28 节。
+
+这次的包不经过适配层。它直接用 fork 的 `rewind: true`（`0c7f4ce`），每个效应都走一次 `ctx.effect`，用的是同一个 setup 函数；每次访问都记进 fork 的回卷日志（`_noteAccess`）。服务变了，fork 撤到第一次访问它之后、等它回来，然后重新调用 `apply`。包这时不从头跑程序：它按次序接管留下的效应，补记留下的访问，然后从撤到的那条访问的节点续上。
+
+### 27.2 各项扩展怎样落到 fork 上
+
+| 扩展 | rt.js | fork 上的包 |
+|---|---|---|
+| 就地回卷（第 21 节） | 撤销栈的项记下节点，从最后一项留下的项之后续上 | fork 撤效应、等依赖；包从撤到的那条访问续上，快照里带着当时开着的选择点 |
+| 局部 catch（第 22 节） | 撤到选择点，走 handler | 同样撤（逆序、一个一个），并把选择点之后的访问从包的记录和 fork 的日志里一起去掉 |
+| 加载中途等待（第 26 节） | 停在 `await` 上，仍是 Loading，但不算在加载 | 加载在这里结束，fiber 是 ACTIVE，`inspect(fiber).awaiting` 写着在等哪个键；键出现时 fork 按可选服务的变化回卷，包从 `await` 续上 |
+| fiber 内的并发（第 25 节） | `f.threads`，按步交错 | `apply` 里的循环：在等 task 的分支不挡别的分支，task 真的同时在途；轮转规则与 rt.js 相同；回卷时整个 par 区域算一步 |
+| 有界循环（第 24 节） | 前端展开 | 组合子 `loop(xs, max, body, k)` |
+| 试运行（第 23 节） | `Manager.dryRun` | `dryRun(组件, { services })`，结局的名字与 rt.js 相同 |
+
+`par` 区域算一步：区域走完时，把区域里的访问挪到区域开头（包的记录与 fork 的日志都挪）。这样，区域里读过的键一变，整个区域都撤掉，续上时从 par 节点重新交错。
+
+### 27.3 对拍
+
+`test/fork.mjs` 生成随机程序：两个必需键 a、b，一个可选键 k，指令有 put、read、`readOpt k`、`await k`、fail、嵌套的 try、带两三个分支的 par。同一个程序一边在 rt.js 上跑（声明 `rewind`），一边经包在 fork 上跑。事件有 k 出现、a 或 b 重启、b 消失与回来。每个事件之后比较三样：fiber 的阶段，a、b 上贡献的值（按次序），这一步撤掉的项数。种子 3、11、29 各跑 2000 个，全部一致；其中约四成带 par，每轮在 fork 上就地续上约 1430 次，catch 约 330 次。比较时放宽了三处，每处都对应一条已知的差别：
+
+1. **b 不在时，失败与等待都记作"在等 b"。** rt.js 按 ViewFail（`errors/ViewFail.v`）在依赖消失时就清除失败；fork 的 `feat/retry-failure-on-new-view` 要等必需服务都齐了、视图确实换了才重试，这期间仍是 FAILED。b 回来以后，两边都重新加载。
+2. **带 par 的程序不比撤销数，停着等的时候也不比留下了多少项。** rt.js 留下的最后一项若落在 par 区域里，就不续上，整个重新加载（`keptBy` 的 `acc[0].par`）。包续在区域之后那条访问上，或者续在 par 节点上，撤得少。
+3. **撤销数只要求 fork 不多于 rt.js。** rt.js 从最后一项留下的项之后续上。这一项与撤到的位置之间如果有 catch 过的主体，那个主体会再走一遍：put 一次，失败，再撤一次。包从撤到的那条指令续上，不重走。2000 个程序里遇到 1 次。
+
+不放宽这几处时，差别都落在这三类里。对拍过程中还查出、修掉了这些问题：
+
+- 包把 par 里的失败当成不能 catch 的。rt.js 让 par 外面的选择点接住它（撤到选择点就撤掉了所有分支），包改成与它相同。
+- 包的轮转游标跨 par 区域沿用，与 rt.js 每个区域从零数不同，交错因此不同。
+- 回卷前后程序读到的东西都没变时，包原先从头重跑，fork 再按位置接管效应。这时一个形状相同的效应（同一个 setup、同一个标签）被接到了另一个位置上，按位置接管认不出来（SUGGESTIONS.md 8.1 第 2 条说的"认回只能是启发式的"）。现在包记下加载停在哪里（`await` 或程序末尾），从那里续上。对拍里 put 的标签也带上了键和值。
+- fork 核心的一个错（`f883867`）：回卷着等的 fiber 不理会提交时不在、后来出现的可选服务。留下的前缀是按它不在时读的，在新视图下已经不是一次加载的前缀了。核心原先跳过所有不在保留视图里的名字，现在只跳过回卷放掉的那些，这样的可选服务照样再往前撤到第一次访问它处。包的测试 "an optional key that appears meanwhile rewinds deeper" 在不带这个修复的核心上失败（a 上留着 `[1, 'none']`）。
+
+fork 的测试：包 15 个，加上核心的 `rewind.spec.ts` 8 个，全过。fork 的全量测试里失败的只有 WSL `/mnt/d` 上的 39 个环境失败（fs 的 FIFO 与文件监视、package-manager、hmr、http 的 WebSocket），与 `FORK.md` 记的相同。typecheck 与 lint 都干净。
+
+### 27.4 没做
+
+- **包只有 freer 的核心指令。** 有 read、readOpt、await、fail、try、par、effect、task，以及组件自带指令到这些指令的翻译（对拍用它把 rt.js 的 put 翻成 effect）。provide、spawn、on 这些 EDSL 指令没有：它们让 fiber 有提供或有子 fiber，fork 本来也不回卷这样的 fiber。生成的插件要整个在 fork 上跑，得先移植适配层（27.1）。
+- **包读 fork 的内部状态。** 用到 `_log`、`_replay`、`_committed`、`_noteAccess`，以及 catch 时截短 `_log`。所以包只能跑在 fork 上，不能跑在上游 Cordis 上。
+- **续点满足 `es_done` 的前提没有证明。** 包续在撤到的那条指令上，比 rt.js 续得细。它满足 `Ext/Rewind.v`、`Ext/RewindOpt.v` 的 `Tr`/`Corr` 前提这一点，与 rt.js 的情形一样，只由对拍支撑。
+- **rt.js 那两处保守的地方可以照包的做法改。** 一处是 par 区域里的项让 rt.js 不续上，另一处是 rt.js 从最后一项留下的项之后续上。改了以后，对拍就不必放宽第 2、3 处。
+
+## 28. Cordis 的版本与代际(2026-12-24)
+
+适配层 `runtime/cordis.js` 碰 Cordis 的内部:状态的数值、epoch 的形状、`_setEpoch`、`_error`、`_revision`、`_refresh`、`_effectiveConfig`。这些在各份 Cordis 里不一样。以前适配层不问用的是哪一份,换一份只会在运行中出错或悄悄做错(第 27.1 节在 fork 上遇到的就是这样)。现在先认人,认不出、对不上就拒绝。
+
+### 28.1 两样都要对上
+
+- **版本**:包名 @ 版本号,取自 `package.json`。只认版本表(`runtime/cordis-versions.js` 的 `VERSIONS`)里登记的,不按"大概兼容"放行。
+- **代际**:Fiber 原型上有哪些方法(只用 `in` 看,不调用)。每一代有一条探针,一份 Cordis 必须恰好让一条成立,而且是版本表给这个版本写的那一代。版本号对、实物不对(`package.json` 与源码不是同一份,或者两份 Cordis 混用了)同样拒绝。
+
+| 版本 | 代际 | 来源 | 探针 | 适配层 |
+|---|---|---|---|---|
+| `@deepseek-ai/cordis@4.2.1` | `dsh-4.2` | deepseek-harness 的 `vendor/cordis`(`9e7a095`) | 有 `resolveConfig`、`_setEpoch`,没有 `_bump` | 支持 |
+| `cordis@4.0.0-rc.14` | `upstream-rc14` | 上游 `1d10b98` | 有 `_bump`、`_setEpoch`,没有 `isReady`、`resolveConfig` | 不支持:没有 `_error`、`_effectiveConfig` |
+| `cordis@4.0.0-rc.15` | `upstream-rc15` | 上游 `2d9c081` | 有 `isReady`、`_setEpoch`,没有 `_advance` | 不支持:同上,事件 `internal/plugin` 改名为 `internal/fiber` |
+| `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 不支持:状态是字符串,epoch 是数,上面那些内部都没有 |
+| `cordis@4.0.0-rc.16+fork` | `fork-rc16` | 私有 fork 的 `main`(`8a0f3b7` 起) | 有 `_advance`、`_noteAccess`、`present` | 不支持,同 rc.16;freer 程序经 `@cordisjs/freer` 运行(第 27 节) |
+
+fork 原先与上游 rc.16 版本号相同,这次在 fork 里改成 `4.0.0-rc.16+fork`(fork 提交 `8a0f3b7`,合并 `1b21714`)。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 也在 fiber 不能回卷时直接报错。
+
+### 28.2 身份从哪里来
+
+- **经加载钩子运行时**:`edsl/register.mjs` 在 `checker/register.mjs` 之上记下身份(`checker/` 封存,不改它)。
+  - 用 `CORDIS_ENTRY` 时,从入口往上找第一个 `package.json`,它的 name 必须是 `cordis` 或 `@deepseek-ai/cordis`。来源里记下那个目录的提交号,工作区有改动时注明。
+  - 用 dsh 带的那份时,`checker/.vendor/SOURCE` 里记着复制时 dsh 的提交,`package.json` 从 dsh 仓库的同一个提交取(`git show`),不读 dsh 的工作区。
+- **别的宿主**:调 `useCordis({ name, version, Fiber })`,`Fiber` 是宿主用的那份 Cordis 导出的类。
+
+两样都没有时,`toCordis` 抛错,不猜。所有经适配层的测试、教程、`difftest/run.sh` 都改用 `--import ./edsl/register.mjs`。
+
+### 28.3 什么时候查
+
+- `toCordis` 时查版本表、代际与适配层是否支持,不对就同步抛给宿主,插件根本装不上。
+- 每次 `apply` 再查 fiber 是不是这份 Cordis 的 `Fiber` 的实例。两份 Cordis 混用时,加载在第一条指令之前失败。
+- `test/fork.mjs` 也先认人:构建出来的核心必须是 `cordis@4.0.0-rc.16+fork`,实物是 fork 一代。
+
+### 28.4 检查
+
+`test/versions.mjs` 在加载钩子选的那份 Cordis 上检查:
+
+- 身份就是期望的版本,实物的代际与版本表相同,只有一条探针成立;
+- 按入口 `require` 到的 `Fiber` 与 `import` 到的是同一个;
+- 适配层支持的版本上插件能加载,不支持的 `toCordis` 抛错,写明缺什么;
+- 拿这份 Cordis 的 `Fiber` 自称表里任何别的版本,都因代际对不上被拒;自称不认得的版本被拒;
+- 适配层收到另一个类的 fiber 时被拒。
+
+`check.sh` 对五份都跑一遍:dsh 带的,`D:\cordis`(rc.14),`D:\cordis-latest`(rc.15),fork 的镜像分支 `upstream-main` 导出到 `~/.cache/cordis-edsl/upstream-<提交>`(rc.16),fork 的工作区(rc.16+fork)。不在的跳过,并说明跳过了哪一份。
+
+### 28.5 后果与没做
+
+- **只有 dsh 带的那份能跑生成的插件。** 这是原来就有的事实,现在写明了。`difftest/run.sh` 的 EDSL 写法(`DIFFTEST_STYLE=edsl`)在上游 rc.14 上会被拒:rc.14 没有 `_error`,原先跑得通只是因为失败按视图记录那几处没被触发,结果并不可靠。核心组件库的对拍不经适配层,不受影响。
+- **适配层移植到 4.x 没做。** 要支持 rc.16 与 fork,得按代际分开适配层碰内部的那几处:失败按视图记录(rc.16 起由核心的视图重试承担,fork 另有 `feat/retry-failure-on-new-view`)、Active 时的外部失败、重载、配置读取。分开以后,在版本表里把对应版本标成支持,`test/versions.mjs` 就会跑"能加载"那一项。
+- **dsh 升级 vendor 时要重新登记。** dsh 换了 Cordis 却没改版本号时,探针多半还能区分出来;探针也认不出时就拒绝,要新加一代。新加一代时,同时补版本表与探针,并在 `test/versions.mjs` 上跑过。

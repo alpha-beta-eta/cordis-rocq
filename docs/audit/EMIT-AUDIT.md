@@ -2,6 +2,8 @@
 
 排查对象:`D:\deepseek-harness\packages` 中非测试代码的 Cordis 分发调用(`emit`、`parallel`、`serial`、`bail`、`waterfall`)。目的是确认合流定理的前提"启动程序不读取分发结果"(RULES.md 第 7 节)在 dsh 中是否成立。
 
+(注:这五个是 `Context` 上的分发方法,dsh 用的是它自带的 Cordis。上游 `8dece7f` 起它们与 `on`、`once` 一起被弃用 (#478,`events.ts:20-77`),仍能用;新写法是在具体的类上用 `EventEmitter` 与 `EventEmitter.mixin()` 定义事件,异步分发用 `emitAsync`、`bailAsync`、`cascade` (#450)。下面的结论只关乎 dsh 现有的调用,不受影响。)
+
 方法:先按调用模式用 grep 收集,共 200 处;再对每处列出它外层的函数与回调,判断它运行在插件激活期间(插件函数体、`[Service.init]`、构造函数、`ctx.effect`、`ctx.inject` 回调的同步部分)还是运行期(事件处理器、工具执行、请求处理、定时器、方法调用)。少数关键位置人工核对过。
 
 ## 结论

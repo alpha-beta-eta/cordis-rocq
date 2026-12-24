@@ -9,7 +9,8 @@
 
     - Optional dependencies: a fiber may also read a present optional key.
       Re-choosing presence touches only an Inactive fiber, which holds no
-      undo item, and moves no binding ([xdecl_step], [xvalue_moves]).
+      undo item, and moves no binding ([xdecl_step], [xvalue_moves]: the
+      mover's current component declares the key).
     - Payload-indexed reactions: the instantiated tables declare the same
       keys ([idecl_step], [ivalue_moves]). *)
 
@@ -83,17 +84,20 @@ Section OptOrdering.
   Qed.
 
   (** Across an extended step that keeps a binding's pid, its value is
-      unchanged or moved by an [L-Step] or [L-Undo] of a fiber whose base
-      component reads or provides the key. *)
+      unchanged or moved by an [L-Step] or [L-Undo] of a fiber whose
+      current component declares the key ([Declares] for [prog']: its
+      dependencies with the optional ones filtered by presence, or its
+      provisions). This implies [XDeclares] ([declares_x]): the base
+      component may read or provide it. *)
   Theorem xvalue_moves (γ γ' : State) ℓ k b b' :
     WF γ -> Decl γ -> xstep γ ℓ = Some γ' ->
     binds γ k = Some b -> binds γ' k = Some b' -> pid Σ b' = pid Σ b ->
-    b' = b \/ exists n f, fibers γ n = Some f /\ (ℓ = LStep n \/ ℓ = LUndo n) /\ XDeclares f k.
+    b' = b \/ exists n f, fibers γ n = Some f /\ (ℓ = LStep n \/ ℓ = LUndo n) /\ Declares K_eq_dec Σ prog' f k.
   Proof.
     intros W D H Hb Hb' Hp.
     destruct (xstep_core K_eq_dec Σ xprog γ γ' ℓ H) as [S|[(m & f & -> & Hm & Hl & S)|(m & S)]].
     - destruct (value_moves K_eq_dec Σ prog' γ γ' _ k b b' W D S Hb Hb' Hp) as [E|(n & fn & Hn & Hlab & Hd)];
-        [left; exact E | right; exists n, fn; split; [exact Hn|]; split; [|exact (declares_x fn k Hd)]].
+        [left; exact E | right; exists n, fn; split; [exact Hn|]; split; [|exact Hd]].
       destruct ℓ; cbn [xlab] in Hlab; destruct Hlab as [E|E]; try discriminate E;
         injection E as ->; auto.
     - assert (Hi : is_installed Σ (life f) = false) by (rewrite Hl; reflexivity).

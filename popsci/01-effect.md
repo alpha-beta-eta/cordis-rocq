@@ -2,7 +2,7 @@
 
 Cordis 是一个用 TypeScript 写的插件框架，Koishi 等项目建在它上面。它最显眼的承诺是：插件可以随时装上、随时卸掉，程序不用重启；卸掉之后，系统回到好像从来没装过它的样子。热重载、插件市场里的一键安装和移除，都靠这一条。
 
-这个系列想讲清楚 Cordis 靠什么兑现这个承诺。第一篇只讲最基本的一个想法：
+这个系列想讲清楚 Cordis 靠什么兑现这个承诺。文中说的 Cordis 指上游 cordiverse/cordis 的当前版本；DeepSeek Harness（dsh）自带的那份 Cordis 停在更早的版本，又有自己的改动，个别地方和上游不同，涉及时会注明。第一篇只讲最基本的一个想法：
 
 > 插件做的每一件事，都同时交出撤销它的办法。
 
@@ -23,7 +23,7 @@ Cordis 是一个用 TypeScript 写的插件框架，Koishi 等项目建在它上
 ```ts
 export function apply(ctx: Context) {
   ctx.effect(() => {
-    const timer = setInterval(() => ctx.logger.info('tick'), 1000)
+    const timer = setInterval(() => console.log('tick'), 1000)
     return () => clearInterval(timer)
   })
 }
@@ -40,6 +40,8 @@ dispose()
 ```
 
 `ctx.on` 在内部就是一个 `ctx.effect`：把一个新的监听记录放进列表，返回"把这条记录从列表里删掉"。一个效应可以提前单独撤销，也可以等插件卸载时统一撤销，用的是同一个逆。
+
+（上游 Cordis 已把 `Context` 上的 `ctx.on`、`ctx.emit` 等事件方法标为弃用（#478，2026-12-20），仍然能用；新的写法是由提供事件的服务用 `EventEmitter` 定义自己的事件，插件写成 `ctx.bot.on('message', ...)` 这样。监听照样登记在调用它的插件身上，返回的同样是撤销函数。上游还把装插件的 `ctx.plugin` 改名为 `ctx.use`，旧名同样弃用。dsh 自带的 Cordis 没有这些变化：只有 `ctx.plugin`，`ctx.on` 也没有弃用。本系列沿用 `ctx.on`、`ctx.plugin` 的写法。）
 
 ## 逆和效应一起诞生
 

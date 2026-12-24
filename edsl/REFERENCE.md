@@ -74,6 +74,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
   #:provide (k …)
   #:export (k-或-[k 优先级] …)
   #:data 数据声明
+  #:rewind              ; 可选
   语句 …)
 ```
 
@@ -89,6 +90,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `#:host 宿主` | 读 `hosts/<宿主>.json`，其中的键成为宿主端口（第 5 节） | |
 | `#:platform (平台 …)` | 只在列出的平台上生成；平台名只能是 `linux`、`win32`、`darwin` | spawn 别的平台上的插件是链接期错误 |
 | `#:data …` | 持久数据（第 3.5 节） | |
+| `#:rewind` | 局部回卷（edsl/EDSL.md 第 21 节）：依赖换了提供者时只撤到不再碰它的地方，再从那里续上。生成 freer 形式的 `body`（第 9.3 节） | 不能与 `#:provide`、`#:export` 同用（展开期错误）。只有根插件、没 spawn 过时才回卷，否则照常卸载 |
 
 一个名字只能是一种依赖（`inject`、`optional`、`local` 之一），也只能是私有或导出之一；同一个列表里不能重复。
 
@@ -111,7 +113,9 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 |---|---|---|
 | `(x <- read k)` | 读 `k` 的冻结部分 F，绑定到 `x` | `k` 要在 `#:inject`、`#:local` 或 `#:provide` 里；自己提供的键要先 `provide` 再读（分析）；端口要标了 `read` |
 | `(x <- read? k)` | 读可选依赖：在场时是它的 F，缺席时是"缺席"，用 `(present? x)` 区分 | `k` 要在 `#:optional` 里 |
+| `(x <- await k)` | 加载中途等待（edsl/EDSL.md 第 26 节）：读可选依赖，缺席时停在这里等它出现（不挡别的插件开始）。不提供的根上就地续上，只撤碰过 `k` 的项；别处整个重新加载。插件因此生成 freer 形式 | `k` 要在 `#:optional` 里；不能写在 `par` 的分支里（分析） |
 | `(x <- ext e)` | 向外部世界问请求 `e`，绑定回答 | 无 |
+| `(x <- observe e)` | 持续的外部读取：同 `ext`，世界通知回答变了时重新问，变了即重载这个组件（edsl/EDSL.md 10.58） | 无 |
 | `(x <- entry)` | 所在作用域实例的条目（冻结） | 只能写在 `each` 与 `on #:scope` 的体里 |
 | `(x <- data)` | 根这一段生命的持久数据 | 插件要有 `#:data` |
 
@@ -120,6 +124,19 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 **外部读取（edsl/EDSL.md 10.20）。** 回答由运行时的世界给出（`new Manager({ world })`，适配层 `useWorld`）。一次运行里同一个
 组件的同一个请求总得到同一个回答（运行时记住回答，拒绝也记住）；回答经结构化克隆后深冻结。外部拒绝即加载失败，种类
 是 `external`，与程序自己的失败分开。要按新的外部状态重来，由编排者调用 `reconfigure`：重新问一遍，只重载回答变了的组件。
+
+世界能答什么由宿主决定。`runtime/world.js` 给出两种常用的（edsl/EDSL.md 10.57），dsh 的世界（`runtime/dsh.js`）都收：
+
+| 请求 | 回答 |
+|---|---|
+| `(record [kind "file"] [path p] [as "text"/"json"])` | 文件的内容（UTF-8 文本，或解析后的 JSON）。`p` 是绝对路径或以 `~/` 开头；不存在答 `null`；相对路径、超过 1 MiB、不是普通文件、JSON 解析失败都拒绝 |
+| `(record [kind "setting"] [ns 条目] [field "a.b"])` | 宿主设置里配置条目 `ns` 当前的值（密钥已脱敏），`field` 取其中一项；条目或字段不在答 `null`。dsh 上用 `observe` 读时，配置一改就重新问 |
+| `(record [kind "tools"] [prefix p])` | 只在 dsh 上：当前登记的工具名（去重排序），给了 `prefix` 只要以它开头的。用 `observe` 读时随 `tools/change` 重新问 |
+| `(record [kind "display"])`、`(record [kind "env"] [name n])` | 只在 dsh 上：有没有图形显示；环境变量的值（没有答 `null`） |
+| `(record [kind "source"] [of h] [key k])` | 任何宿主：由资源句柄 `h` 背后的资源模块作答（`read(资源, key)`；`key` 可省）。模块给出 `watch(资源, key, notify)` 时，`observe` 在它通知后重新问。资源释放后不再作答；`h` 不是资源模块的句柄、或模块没有 `read`，是程序错误（edsl/EDSL.md 10.61） |
+
+`observe` 的回答不要含自己的贡献：比如往 `tools` 登记工具的插件 `observe` 整张工具表，每次重载都改变回答，永不停。
+用 `prefix` 之类把自己排除在外。运行时不查这一点。
 
 ### 3.2 写与提供
 
@@ -131,7 +148,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 `provide` 的逆是撤回绑定，`put` 的逆是按令牌撤回这一份贡献。值里的函数都包上可撤销的外壳：撤销对应的 `put` 或 `provide`
 时外壳作废，宿主再调用即抛 `revoked`。
 
-**EDSL 键上的贡献（edsl/EDSL.md 10.19，docs/CONTRIB.md）。** 一个 EDSL 键的服务值是冻结部分 F 加一个贡献的多重集。
+**EDSL 键上的贡献（edsl/EDSL.md 10.19，docs/extensions/CONTRIB.md）。** 一个 EDSL 键的服务值是冻结部分 F 加一个贡献的多重集。
 贡献是 record，下面几个字段有约定，其余随意：
 
 | 字段 | 含义 |
@@ -159,9 +176,11 @@ g ::= #t | "名字"                       ; 公开名出现
 |---|---|
 | `(spawn p)` | 起插件 `p` 的一个子 fiber。子 fiber 随父 fiber 卸载，先于父 fiber 更早的效应撤销 |
 | `(spawn (片段 …))` | 按片段拼成的名字 spawn，给插件模板用（第 3.7 节） |
+| `(mount p)` | 同 `spawn`，但子插件挂在所在作用域实例的上下文里（dsh 的 `agent.ctx.plugin`）：它自己解析依赖（不沿用父插件的选择，看不到祖先的私有提供），经端口登记的东西落在那个实例的服务上。只能写在 `each` 与 `on #:scope` 的体里，作用域要在端口表里标 `"mount": true`（dsh 只有 `agent`）；edsl/EDSL.md 10.59 |
 
 子插件经 `#:local` 读祖先私有地提供的键。分析器要求子插件的每个私有依赖在每条 spawn 它的路径上都有祖先私有地提供；
-依赖与 spawn 连成的图不能有环（链接期）。
+依赖与 spawn 连成的图不能有环（链接期）。`mount` 的边计入这张图，但不算 spawn 路径：经它挂进去的子插件不能有 `#:local`，
+父插件也不必声明它依赖的导出名。
 
 ### 3.4 事件与反应
 
@@ -218,6 +237,9 @@ g ::= #t | "名字"                       ; 公开名出现
 |---|---|
 | `(when c s …)` | `c` 为真时执行 `s …`，然后接着往下 |
 | `(if c (s …) (t …))` | 两个分支各是一个语句列表，外面要再套一层括号 |
+| `(try (s …) (else h …))` | 局部 catch（edsl/EDSL.md 第 22 节）：`s …` 中途失败（`fail`、操作失败）时撤到 try 之前，改走 `h …`；两条都走完接着往下。插件因此生成 freer 形式的 `body`（第 9.3 节）。不能写在反应里，也不能写在提供或导出名字的插件里（分析报错）。外部失败、spawn 过的插件不接 |
+| `(loop (x e) #:max n s …)` | 有界循环（第 24 节）：对列表 `e` 的每一项 `x` 走 `s …`，再接着往下。`n` 是正的整数常量；`e` 不是列表或长过 `n` 时程序失败（可被 `try` 接住）。循环里不能 `provide`（分析：零次的路径漏了，两次的提供两次） |
+| `(par (s …) (t …) …)` | fiber 内的并发（第 25 节）：至少两个分支交错着走，全走完再往下；一个分支等外部回答时别的分支照走。分支里绑定的名字出不了分支。插件因此生成 freer 形式。不能写在反应里、提供名字的插件里；分支里不能写 `try`、`await`（分析报错）。分支失败时等在途的回答落地再失败 |
 | `(platform-case [(平台 …) s …] … [else s …])` | 按生成的目标平台选一组语句；没有匹配的子句也没有 `else` 时生成失败。输出里没有分支 |
 | `(for-literal ([m 表]) s …)` | 对字面量表逐个代入展开；表是 `define-literal` 的名字或写出的字面量列表 |
 | `(case-literal v [(字面量 …) s …] … [else s …])` | 按生成时的字面量选一组语句 |
@@ -261,7 +283,7 @@ g ::= #t | "名字"                       ; 公开名出现
 { "ports":  { "名字": { "service": "宿主服务名或 null", "read": true,
                         "put": [ { "required": ["字段" …], "optional": ["字段" …] } … ],
                         "layer": { … } } },
-  "scopes": { "作用域": { "ports": { "名字": { "put": [ … ] } } } } }
+  "scopes": { "作用域": { "ports": { "名字": { "put": [ … ] } } }, "mount": true } } }
 ```
 
 | 端口的规则 | 检查时机 |
@@ -271,10 +293,11 @@ g ::= #t | "名字"                       ; 公开名出现
 | `put` 的值必须写成 `record` 字面量，字段集要符合 `put` 里的某一种形状（必填的都在，其余都在可选里） | 展开期 |
 | `service` 为 `null` 的是环境端口（如事件总线）：不对应宿主服务，总在场 | 运行时 |
 | 作用域端口只能在 `on #:scope` 或 `each` 的体里 put | 展开期 |
+| `mount` 只能写在标了 `"mount": true` 的作用域的 `on #:scope` 或 `each` 体里 | 展开期 |
 
 宿主拒绝登记（如重名）即这一步失败，加载失败。登记返回的 disposer 收进撤销栈。
 
-**层目标（docs/LAYERS.md）。** 带 `layer` 的端口是宿主声明的层目标，由所有者持有、总在场，只能写进 `#:inject`。put 的值是一层，
+**层目标（docs/extensions/LAYERS.md）。** 带 `layer` 的端口是宿主声明的层目标，由所有者持有、总在场，只能写进 `#:inject`。put 的值是一层，
 实际值由所有者从全部存活的层推导：
 
 | 种类 | put 的写法 | 展开期检查 |
@@ -294,14 +317,25 @@ g ::= #t | "名字"                       ; 公开名出现
 |---|---|---|
 | `interval` | 毫秒（> 0）、回调 | 周期计时器；释放先作废回调再清除，排队的回调不再运行 |
 | `timeout` | 毫秒（≥ 0）、回调 | 单次计时器 |
-| `process` | 命令（非空字符串）、参数 `(list 字符串 …)`、可选 `(record [cwd …] [env …])` | 长寿子进程，获取即启动；释放终止整棵进程树。句柄交给载荷后拿到管道 |
+| `process` | 命令（非空字符串）、参数 `(list 字符串 …)`、可选 `(record [cwd …] [env …] [crash 布尔])` | 长寿子进程，获取即启动；释放终止整棵进程树。句柄交给载荷后拿到管道 |
 | `calls` | 无 | 调用期作用域：交给载荷，载荷在调用期经它获取的东西随插件卸载释放（7.2 节） |
 | `listen` | 端口（0–65535，0 由系统选）、处理器、可选 `(record [host …])` | HTTP 服务器；端口冲突即加载失败；释放即停止监听并销毁连接 |
-| `connect` | URL（`ws://` 或 `wss://`）、可选 `(record [timeout 毫秒])` | 出站 WebSocket，连上才算获取到；释放即关闭 |
+| `connect` | URL（`ws://` 或 `wss://`）、可选 `(record [timeout 毫秒] [reconnect (record [delay 毫秒] [tries 次数])] [crash 布尔])` | 出站 WebSocket，连上才算获取到；释放即关闭。带 `reconnect` 时断开后按 delay·2^(n−1) 重试，tries 次都失败才算最终关闭 |
 | `watch` | 路径（非空字符串）、处理器、可选 `(record [recursive 布尔])` | 文件监视器；路径不存在即加载失败；释放后不再有事件 |
-| `worker` | 脚本路径（相对 `edsl/`）、可选 `(record [data …])` | Worker 线程；释放即 terminate，线程里的句柄一并关掉 |
+| `worker` | 脚本路径（相对 `edsl/`）、可选 `(record [data …] [limits (record …)] [crash 布尔])` | Worker 线程；释放即 terminate，线程里的句柄一并关掉，线程里起的子进程一并终止。`limits` 是 Node 的 `resourceLimits`（`maxOldGenerationSizeMb`、`maxYoungGenerationSizeMb`、`codeRangeSizeMb`、`stackSizeMb`） |
+| `tcp` | 端口（0–65535）、连接处理器、可选 `(record [host …])` | 裸 TCP 服务器，同 `listen`，只是每个连接（`net.Socket`）交给处理器 |
+| `dom-node` | 父选择器、标签、可选 `(record [attrs (record …)] [text 字符串])` | 客户端：建元素挂到选择器找到的元素末尾，释放即摘下；找不到即加载失败。`attrs` 的值是字符串，不收 `on*`（行为经载荷挂在句柄上）。句柄是元素 |
+| `dom-listen` | 目标（`"window"` 或 `"document"`）、事件名、处理器、可选 `(record [capture 布尔] [passive 布尔])` | 客户端全局监听器；释放即摘掉，之后排队的事件不再交给处理器 |
+| `dom-watch` | 选择器、处理器、可选 `(record [childList …] [attributes …] [characterData …] [subtree …])`（布尔，默认只有 `childList`） | 客户端 DOM 监视器（MutationObserver）；找不到即加载失败；释放即断开 |
+
+三个客户端原语在 `runtime/dom.js`，不依赖 Node，获取时才读 `globalThis.document`（edsl/EDSL.md 10.60）。生成的模块仍从
+`rt.js` 取运行时；在浏览器里跑还要把 rt.js 拆出 Node 部分，没有做。
 
 回调与处理器通常是载荷闭包 `(js …)`，第一次被调用时才构造。
+
+`crash #t`（`process`、`connect`、`worker`）：资源自己结束（进程或线程自己退出，连接最终关闭）即所在 fiber 外部失败。
+fiber 卸载，依赖它的跟着卸载；失败对当时的视图有效，依赖换了提供者才清除，`restart` 不起作用，`reset` 清除（edsl/EDSL.md 10.56）。
+不带 `crash` 时资源自己结束不影响生命周期，载荷经 `exited`、`closed` 得知。卸载时释放的不算。
 
 ## 7. 载荷
 
@@ -334,13 +368,13 @@ g ::= #t | "名字"                       ; 公开名出现
 | `c.process(cmd, args, opts)` | 起子进程，退出即移出作用域 |
 | `c.run(cmd, args, opts)` | 起子进程并等它结束，得到 `{ code, signal, stdout, stderr }` |
 | `c.timeout(ms, f)`、`c.interval(ms, f)` | 计时器 |
-| `c.listen(…)`、`c.connect(…)` | 异步获取；兑现时作用域已关就立即释放并拒绝 |
+| `c.listen(…)`、`c.tcp(…)`、`c.connect(…)` | 异步获取；兑现时作用域已关就立即释放并拒绝 |
 | `c.worker(…)`、`c.watch(…)` | 同原语 |
 | `c.release(x)` | 提前释放经这个作用域获取的 `x` |
 | `c.within(async (k) => …)` | 开一个子作用域，`fn` 结束（兑现或拒绝）即关闭 |
 | `c.signal`、`c.active` | 作用域关闭时触发的 `AbortSignal`；当前持有的项数 |
 
-作用域关闭以后再获取即抛错。
+作用域关闭以后再获取即抛错。作用域里没有所在 fiber，选项 `crash` 在这里被拒。
 
 ### 7.3 lint、闸门与 SES
 
@@ -358,7 +392,7 @@ lint 不做数据流，闸门有已知漏洞（edsl/EDSL.md 10.22），都是"�
 | 时机 | 检查 | 出错时 |
 |---|---|---|
 | 展开期（`raco make`） | 键已声明且种类对；端口的 read、put 形状、层；作用域端口只在作用域里；`entry` 只在作用域里；`provide` 不在反应里；`update-data` 只在反应里且字段存在；`#:data` 的类型与默认值；原语的名字、参数个数与字面量参数；贡献字段的类型、不写 `tag`；平台名；模板不递归、参数个数；表达式只能是第 4 节的形式 | Racket 的语法错误，指向源码位置 |
-| 分析（`gen.rkt`，`sym.rkt`） | 每条到末尾的路径恰好提供每个声明的键一次；自己的键 provide 之后才用；往可选依赖 put 在在场测试之内；路径长度（有界） | `.report` 里的"错误"，不生成 JS |
+| 分析（`gen.rkt`，`sym.rkt`） | 每条到末尾的路径恰好提供每个声明的键一次；自己的键 provide 之后才用；往可选依赖 put 在在场测试之内；`try`、`par` 不在反应里、不在提供名字的插件里，`par` 的分支里没有 `try`、`await`；`await` 的键是可选键；循环按上界展开路径；路径长度（有界）；OCaml 版另查贡献字段（Racket 版在展开期查） | `.report` 里的"错误"，不生成 JS |
 | 链接期（整张表） | 依赖与 spawn 无环（给出秩）；子插件的私有依赖在每条 spawn 路径上都有祖先提供；子插件依赖的导出名父插件也声明了；spawn 的插件在这个平台上生成了 | 同上 |
 | 链接期，只作诊断 | 导出名有多个提供者或最高优先级并列；同一个键上可能有同名的贡献；经过否定的守卫环；私有名的守卫提到公开名 | `.report` 里的"注意" |
 | 证书（`cert.mjs`） | 按前提的格逐条判定 ✓、△、✗，加上用到的扩展与没有证过的组合 | `check.sh` 遇 ✗ 失败 |
@@ -377,8 +411,9 @@ const id = m.install(P.hello);
 m.settle();
 ```
 
-构造选项：`world`（外部世界，回答可以是 promise，`undefined` 或抛错是拒绝）；`schedule`（`"patient"` 默认，L4 与 Fresh 成立；
-`"eager"` 只作对照）；`keys`（`"scoped"` 默认；`"core"` 关掉键卫生，给对拍用）；`voidOnLeave`、`providersFirst`（默认开，关掉只为对照）。
+构造选项：`world`（外部世界，回答可以是 promise，`undefined` 或抛错是拒绝；可以带 `world.watch(组件名, 请求, notify)`，
+给 `observe` 订阅，交回取消订阅的函数）；`schedule`（`"patient"` 默认，L4 与 Fresh 成立；
+`"eager"` 只作对照）；`keys`（`"scoped"` 默认；`"core"` 关掉键卫生，给对拍用）；`voidOnLeave`、`providersFirst`（默认开，关掉只为对照）；`threads`（`par` 的分支挑法：默认轮流，给种子则随机挑，对拍用）。
 
 | 方法 | 作用 |
 |---|---|
@@ -398,7 +433,9 @@ m.settle();
 | `binding(name)` | 绑定本身（`F` 与 `C`） |
 | `resources()` | `{ held, released, leaked }` |
 | `failure(id)` | `{ kind, why }` 或 `null`；`kind` 是 `operation` 或 `external` 等 |
-| `why(id)`、`explain(id)` | 为什么没在运行：结构化的原因树与它的文字形式 |
+| `crash(id, why)` | 这个 fiber 外部失败（`crash` 选项走的就是它），返回是否记下；`reset(id)` 清除 Inactive 的 fiber 的失败 |
+| `why(id)`、`explain(id)` | 为什么没在运行：结构化的原因树与它的文字形式；停在 `await` 上的报告在等哪个键 |
+| `dryRun(what, { instance, limit })` | 试运行（edsl/EDSL.md 第 23 节）：`what` 是 fiber id 或插件对象，按现在的状态走一次加载，不改状态、不执行效应；交回 `{ outcome, view, steps, effects }`，`outcome` 是 `active`、`failed`、`blocked`、`needs-world`、`waits` 或 `limit`。别的 fiber 不走时预测等于真的加载 |
 | `conflicts()` | 当前并列的导出名 |
 | `snapshot()` | 绑定与 fiber 状态的规范序列化，用来比较终态 |
 
@@ -420,14 +457,20 @@ fiber.dispose();
 | 导出 | 作用 |
 |---|---|
 | `contributions(ctx, key, scope?)` | 与 `Manager.contributions` 相同 |
-| `useWorld(world)`、`forgetWorld(name)`、`reconfigure(names?)` | 外部世界，同 `rt.js` |
+| `useWorld(world)`、`forgetWorld(name)`、`reconfigure(names?)` | 外部世界，同 `rt.js`；世界的第三个参数是提问的 fiber 的 `ctx`（宿主据此找服务） |
 | `usePatient(on)` | 适配层的耐心闸门（edsl/EDSL.md 16）；`EDSL_PATIENT=1` 让整套测试在闸门下跑 |
 | `useVoidOnLeave(on)` | 离开 Active 时作废在途事件，默认开 |
 | `useGate()` | 模块闸门 |
 | `definePort(host, key, port)`、`defineScope(host, name, scope)` | 宿主声明端口与作用域（dsh 的在 `runtime/dsh.js`） |
 | `conflicts(root)`、`resources()`、`failureKind(…)` | 诊断 |
 
-适配层碰了 Cordis 的两处内部（fiber 的 disposer 列表、`_setEpoch`），见文件开头的注释。
+适配层碰了 Cordis 的几处内部（fiber 的 disposer 列表 `_disposables`、`_setEpoch` 与 `_error`、重载用的 `_revision` 与 `_refresh`），见文件里的注释。这些内部按的是 dsh 的 Cordis
+（`checker/setup.sh` 复制到 `checker/.vendor/` 的那份，现为 dsh `9e7a095`，Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁）。
+根上下文按 `ctx[Symbol.for('cordis.root')]` 取（dsh 的 Cordis 自 rc.12 起是符号键，上游同，经代理读 `ctx.root` 会因未 inject 而抛错），取不到再退回 `ctx.root`（rc.11）。上游 `8dece7f`（2026-12-21）已经没有 `_setEpoch` 与 `_error`
+（epoch 改成 `_runner.epoch` 计数、失败记在 `_failure`，依赖换实例经 `_staged`/`_committed` 判断），disposer 列表换成了
+`Set`（#472）；卸载时 disposer 仍用 `Promise.all` 并发执行，只是按登记的逆序启动（上游 `fiber.ts:786`）。适配层不改就不能放到
+新的上游上。上游还弃用了上面例子里的 `ctx.plugin`（改用 #307 起就有的 `ctx.use`，#458 标为弃用）和 `Context` 上的事件方法 `ctx.on`、`ctx.emit` 等（#478），
+写法暂时仍能用。
 
 ### 9.3 生成的插件对象
 
@@ -437,6 +480,11 @@ const hello = {
   body: function* () { yield I.put("tools", { … exec: I.lazy("tutorial/payload/greet.js", ["Hello"]) }); },
 };
 ```
+
+写了 `#:rewind` 的插件多 `freer: true, rewind: true` 两个字段，`body` 交回 freer 形式的节点，而不是生成器：每条语句是
+`return { op: I.put(…), next: (x1) => { 余下 } };`，末尾是 `return { done: true };`（edsl/EDSL.md 第 21 节）。
+用了 `try`、`par`、`await` 的插件也是 freer 形式，只多 `freer: true`。选择点是 `I.try(handler 节点)` 与 `I.endTry()`（第 22 节）；
+并发是 `I.par([分支节点, …])`（第 25 节）；中途等待是 `I.await(键)`（第 26 节）。
 
 写了 `#:host` 的插件还有 `host` 字段。`body` 是生成器，每条语句交出一条指令（`I.read`、`I.readOpt`、`I.put`、`I.provide`、`I.spawn`、`I.on`、`I.each`、`I.entry`、`I.emit`、
 `I.data`、`I.updateData`、`I.resource`、`I.ext`、`I.fail`），读的结果由运行时送回生成器。手写这样的对象也能装进 `rt.js`，
