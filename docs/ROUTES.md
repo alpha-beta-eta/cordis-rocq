@@ -62,7 +62,7 @@
 - 仓库里的 [RULES.md](calculus/RULES.md) 与 `dsh0.rkt` 讲的是同一套内容，以 RULES.md 为准（2026-12-23 定）：改动先落在 RULES.md 与 `theories/`，笔记随后跟上。定理对应表收进仓库，即 [THEOREMS.md](calculus/THEOREMS.md)，由 `check-theorems.py` 对照 `theories/` 检查；初版取自 `dsh0.rkt` 附录 D，63 行都通过；附录 D 已改为引用它（博客 `943401e`），"几点说明"与命名对照留在笔记里。`CatalogExtension` 是证明用的基础设施，`tla/` 的有界模型不进笔记。
 
 **还要做什么。**
-- 把 2026-12-24 的扩展同步进 `dsh1.rkt` 第 1 章：局部 catch（`Ext/Catch.v`）、fiber 内的并发（`Ext/Par.v`）、可选依赖上的局部回卷（`Ext/RewindOpt.v`），以及 rt.js 的回卷规则是 `Kept` 的实例（`Ext/RewindKeyFree.v`）；EXTENSIONS.md 第 7、9–11 节已写好。
+- 把 2026-12-24 的扩展同步进 `dsh1.rkt` 第 1 章：局部 catch（`Ext/Catch.v`）、fiber 内的并发（`Ext/Par.v`）、可选依赖上的局部回卷（`Ext/RewindOpt.v`），rt.js 的回卷规则是 `Kept` 的实例（`Ext/RewindKeyFree.v`），以及算出的续点满足前提（`Ext/RewindResume.v`、`Ext/RewindOptResume.v`）；EXTENSIONS.md 第 7、9–11 节已写好。
 - 其余按上面的约定：新的结果先进 RULES.md 或各扩展文档，再同步到对应的笔记。
 
 ## 3. 扩展或修改 Cordis 的设计
@@ -136,7 +136,7 @@
 - freer 一线留下的（EDSL.md 27.4、30.3、32.1）：
   - 分层对拍还没覆盖宿主定义的作用域（defineScope，如 dsh 的 agent）上的 on/each、`mount`、层目标的 put、scoped 键模式；层目标的 put 也还没按键分层。
   - 分层的代价：fiber 多（onebot 主条目 20–25 个，拆分写法 12–14 个），par 在 Cordis 上按顺序走，each、provide 之后退回整层重做。
-  - fork 的 `@cordisjs/freer` 只有核心指令，读 fork 内部状态，只能跑在 fork 上；它续得比 rt.js 细，满足 `Tr`/`Corr` 前提这一点只由对拍支撑。rt.js 的两处保守（par 区域里不续、从最后一项留下的项之后续）可以照包的做法改。
+  - fork 的 `@cordisjs/freer` 只有核心指令，读 fork 内部状态，只能跑在 fork 上；它续得比 rt.js 细。`Ext/RewindResume.v` 证了沿保留的项算出的续点满足 `es_done`、`es_deeper` 的 `Tr`/`Corr` 前提，所以剩下的只是包与 rt.js 的续点等于这个算出的续点，仍由对拍支撑。`ro_grow` 的前提不会自动成立（程序体按在场集选），`Ext/RewindOptResume.v` 把它化成计算判定并给出充分条件。rt.js 的两处保守（par 区域里不续、从最后一项留下的项之后续）可以照包的做法改。
   - 宿主改写的对照测试只在 dsh 上跑。
 - 宿主语言用哪一个，原本看抽取路线；抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。演算执行这个解释被逐步对拍取代，不再做。
 
@@ -244,7 +244,7 @@
 - 含反应的合流：定理 A（`ReactConf`）、定理 B（`ReactSurv`、`ReactTwo`），以及只要求上游静止不够的反例（`ReactRace.upstream_race`）。
 - 波及范围（[LOCALITY.md](properties/LOCALITY.md)）：一次改动（L1–L5，L4 按调度条件分情形）、一个坏插件（F、C-loc、Rec-loc、Live-loc）、插件集合上的单调性（M0–M3）都已证，都在核心，不用公理。
 - 大性质 P1–P4（[PROPERTIES.md](properties/PROPERTIES.md)）：可替换性、无毛刺、事件投递、重载保留状态的主要定理都已证；具名推论 `summary_clean`、`RecoveryGroup`、`NoReuse`、`restart_invisible`、`back_to_old`。
-- 课题线五项都有 Rocq 版：按状态的撤销独立（`RecoveryAfter.v`，PROPERTIES.md）；监督者的升级与监督非根 fiber（`Ext/Escalate.v`，EXTENSIONS.md 2.7）；LPU 第 4 步（`RecoveryLPU.v`）；局部回卷（`Ext/Rewind.v`、`Ext/RewindTerm.v`，EXTENSIONS.md 第 7 节；2026-12-24 加了局部 catch `Ext/Catch.v`、fiber 内并发 `Ext/Par.v`、可选依赖上的回卷 `Ext/RewindOpt.v`、rt.js 规则的实例 `Ext/RewindKeyFree.v`，第 9–11 节）；持久表与原子升级（`Ext/Persist.v`，EXTENSIONS.md 第 8 节）。
+- 课题线五项都有 Rocq 版：按状态的撤销独立（`RecoveryAfter.v`，PROPERTIES.md）；监督者的升级与监督非根 fiber（`Ext/Escalate.v`，EXTENSIONS.md 2.7）；LPU 第 4 步（`RecoveryLPU.v`）；局部回卷（`Ext/Rewind.v`、`Ext/RewindTerm.v`，EXTENSIONS.md 第 7 节；2026-12-24 加了局部 catch `Ext/Catch.v`、fiber 内并发 `Ext/Par.v`、可选依赖上的回卷 `Ext/RewindOpt.v`、rt.js 规则的实例 `Ext/RewindKeyFree.v`，第 9–11 节，以及算出的续点满足 `es_done`、`es_deeper` 的前提 `Ext/RewindResume.v`）；持久表与原子升级（`Ext/Persist.v`，EXTENSIONS.md 第 8 节）。
 - 用户期望三条：不静默失败（`Explain.no_silent_failure`）；原因消失后自动恢复（`Explain.recover_visible`、`recover_auto`、`root_predict`，边界 `failed_stays`）；撞名时赢家离开另一方接手（`keys/Takeover.takeover`、`takeover_sel`、`takeover_tied`）。实例 `Examples/ExplainEx.v`、`TakeoverEx`。
 - 链接期检查原型 `checker/link/`（秩、`Covers`、提供集合两两不相交，按 `OpenWorld.link_checked` 增量）：dsh 宿主加 28 个真实插件，27 个增量通过，查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`。
 - 对照 Cordis：L1 的检测（`checker/reach/l1.mjs`）只在 dshmarket 上违反，原因是它 spawn 到了别的作用域；Cordis 依赖齐了就开始加载，既不耐心也不按秩，`twice` 与 `twice_rank` 在真实 Cordis 上复现了；Fresh 的唯一违反在上游的 UPDATING，要有更新输入在途（`checker/reach/fresh_cases.mjs`；dsh 的 Cordis 没有 UPDATING）。
@@ -254,7 +254,7 @@
   - 按状态的撤销独立与 `CoPairD` 叠加：要在 `StateInv` 的删除论证里用上 `LoadFree`；Rec-loc 的这种版本做不出（LOCALITY.md 第 4 节）。
   - 升级：排除 spawn 冲突以后放弃集合是否确定；监督者重新插入被它放弃的根；时间窗口。
   - LPU：一般起点的 `recovery_exact`（中途状态的待撤项不记录操作本身），`RecoveryDep` 与扩展上的投影；连到影子的 `shadows_agree` 用了 `recovery_from_init`，不是独立的第二证明。
-  - 局部回卷：含叶子反应的编排之后的终止，完全去掉 `NoSpawnLeaf`，带编排的合流，提供键的 fiber 回卷，续延由前提给出而不是计算。
+  - 局部回卷：含叶子反应的编排之后的终止，完全去掉 `NoSpawnLeaf`，带编排的合流，提供键的 fiber 回卷；续延在 `es_done`、`es_deeper` 上已算出并证明满足前提（`Ext/RewindResume.v`，只对不带编排的执行），`ro_grow` 的前提由计算判定（`Ext/RewindOptResume.v`；不会自动成立，充分条件的旧轨迹在 Optional 的运行上没证），`Ext/Catch.v` 的 `cs_catch` 仍由前提给出。
   - 持久状态：运行中的读取（PROPERTIES.md 4.7 节 R5），演算内部发生的持久写入，绑定内的 Sₑ × Sₚ 拆分，持久值上的 ≃。
   - Iris 精化随第 8 条冻结。
 - 大性质：P2 与真实串行执行比较状态的形式未证（输入粒度只有逐个输入的切换引理与历史形式 `GlitchCut.v`）；P1 剩下的几项见 PROPERTIES.md 1.7 节。

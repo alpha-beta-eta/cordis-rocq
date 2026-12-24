@@ -29,7 +29,10 @@
     the ghost log has the item's operation, the provision has an initial
     state). The service's outputs are [unit], so the continuation is
     applied to [tt]. That a computed program is one the premise allows is
-    not proved here; [rwalk] only reads off the premise's conditions.
+    proved in [theories/Ext/RewindResume.v] for [walk], the same walk
+    without the checks and for any output type ([ri_done_computed],
+    [ri_deeper_computed]): in a reachable state the checks [rwalk] makes
+    always pass.
 
     The phases are [Rewind.v]'s, with the component of [PWait] and
     [PGive] in this table. [RL ℓ] is a core label, dispatched by the phase

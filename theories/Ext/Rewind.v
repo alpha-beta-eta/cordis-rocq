@@ -136,7 +136,9 @@
     ([orch = false]; restarts inside [es_give] are allowed); other
     orchestration is covered by safety and recovery. Rewinding fibers are roots that provide nothing and
     spawn nothing, as in the TLA model. The resume point is relational
-    ([Tr]/[Corr]), not computed. Instance: [Examples/RewindEx.v]. *)
+    ([Tr]/[Corr]) here; [Ext/RewindResume.v] computes it and proves that,
+    in every state reached without orchestration, the computed point
+    meets the premise. Instance: [Examples/RewindEx.v]. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering

@@ -173,7 +173,9 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | `Ext/Rewind.v`, `Ext/RewindTerm.v`, `Examples/RewindEx.v` | local rewind (docs/research/incremental.md topic B): safety, confluence, liveness, termination |
 | `Ext/Catch.v` | local catch (`try A else B`, edsl/EDSL.md 22): safety and recovery |
 | `Ext/RewindKeyFree.v` | rt.js's rewind rule, which also keeps resource acquisitions and `on` registrations (edsl/EDSL.md 32), is an instance of `Kept`: resources are operations on a world key, registrations are no items; so `es_done` and the theorems of `Ext/Rewind.v` apply |
+| `Ext/RewindResume.v` | the resume point of `es_done` and `es_deeper`, computed: `resume` walks the body along the kept items; in every state an extended run without orchestration reaches, the computed point meets the `Tr`/`Corr` premise (`ri_done_computed`, `ri_deeper_computed`), so the premise constrains nothing an implementation must check |
 | `Ext/RewindOpt.v` | local rewind on optional dependencies (`await`, edsl/EDSL.md 26): an unloading root resumes as its component with the present optional keys; safety and recovery |
+| `Ext/RewindOptResume.v` | `ro_grow`'s resume point, decided by computation: with a decidable equality on operations, `cwalk` follows the new body along the kept items and checks each; the trace premise holds of `P` exactly when `cresume` returns `P` (`premise_iff`, `ro_grow_computed`, `ro_grow_resume`). It cannot hold of itself, since the body is chosen by the presence; `ro_grow_same_body` gives it when the body stays the same and the kept keys keep their providers |
 | `Ext/Par.v` | concurrency inside a fiber (`par`, edsl/EDSL.md 25): an inactive root picks another interleaving; safety and recovery |
 | `Ext/ExtOrdering.v`, `Ext/Examples.v`, `Ext/ExtSummary.v` | who may move a value on extended runs; worked examples; the summary theorem for the three extensions |
 

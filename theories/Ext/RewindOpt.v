@@ -34,7 +34,11 @@
     holds will do. rt.js stops at the first point where no remaining item
     names a changed key, and resumes from the node recorded with the top
     item; that this meets the premise is checked by edsl/test/await.js,
-    not proved here.
+    not proved here. Unlike [Rewind]'s [es_done] ([Ext/RewindResume.v]),
+    the premise does not hold of itself, since the body is chosen by the
+    presence; [Ext/RewindOptResume.v] decides it by a computation over the
+    state ([cresume], [premise_iff]) and gives a sufficient condition
+    ([ro_grow_same_body]).
 
     Statements.
     - Safety. [ro_wf_step], [ro_wf_run]: every extended step keeps [WF];

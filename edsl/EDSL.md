@@ -4181,7 +4181,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 
 `Print Assumptions` 是 closed。
 
-演算不规定撤到哪里。rt.js 的停止点满足前提这一点没有证明,由测试支撑:`test/await.js` 跑随机程序(带 put、read、`readOpt k`、多个 `await k`,三成是生成器形式),比较先装等待者、后装提供者,与先装提供者的一次加载,结局相同。3000 个里就地续上 2145 个,重新加载 855 个。另查了:
+演算不规定撤到哪里。前提本身可以计算判定:`theories/Ext/RewindOptResume.v`(2026-12-24)的 `cresume` 沿保留的项走新组件的程序体并逐项检查,前提成立当且仅当它有结果(`premise_iff`);程序体不随在场集变、保留的键提供者没换时一定有结果(`ro_grow_same_body`)。它不会自动成立,因为程序体按在场集选。rt.js 的停止点满足前提、续点等于 `cresume` 这一点没有证明,由测试支撑:`test/await.js` 跑随机程序(带 put、read、`readOpt k`、多个 `await k`,三成是生成器形式),比较先装等待者、后装提供者,与先装提供者的一次加载,结局相同。3000 个里就地续上 2145 个,重新加载 855 个。另查了:
 
 - token 不变、不撤;
 - 撤到那一读之前;
@@ -4241,7 +4241,7 @@ fork 的测试：包 15 个，加上核心的 `rewind.spec.ts` 8 个，全过。
 
 - **包只有 freer 的核心指令。** 有 read、readOpt、await、fail、try、par、effect、task，以及组件自带指令到这些指令的翻译（对拍用它把 rt.js 的 put 翻成 effect）。provide、spawn、on 这些 EDSL 指令没有：它们让 fiber 有提供或有子 fiber，fork 本来也不回卷这样的 fiber。生成的插件要整个在 fork 上跑，得先移植适配层（27.1）。
 - **包读 fork 的内部状态。** 用到 `_log`、`_replay`、`_committed`、`_noteAccess`，以及 catch 时截短 `_log`。所以包只能跑在 fork 上，不能跑在上游 Cordis 上。
-- **续点满足 `es_done` 的前提没有证明。** 包续在撤到的那条指令上，比 rt.js 续得细。它满足 `Ext/Rewind.v`、`Ext/RewindOpt.v` 的 `Tr`/`Corr` 前提这一点，与 rt.js 的情形一样，只由对拍支撑。
+- **续点满足 `es_done` 的前提：演算一侧已证，实现一侧靠对拍。** 包续在撤到的那条指令上，比 rt.js 续得细。`Ext/RewindResume.v`（2026-12-24）证了：沿保留的项走程序体算出的续点（`resume`），在不带编排的扩展执行到达的每个状态里都满足 `Ext/Rewind.v` 的 `es_done`、`es_deeper` 的 `Tr`/`Corr` 前提。所以剩下的只是包与 rt.js 的续点等于这个算出的续点，仍由对拍支撑；`Ext/RewindOpt.v` 的 `ro_grow` 的前提不会自动成立（程序体按在场集选），`Ext/RewindOptResume.v` 把它化成一个计算判定（`cresume`）并给出充分条件。
 - **rt.js 那两处保守的地方可以照包的做法改。** 一处是 par 区域里的项让 rt.js 不续上，另一处是 rt.js 从最后一项留下的项之后续上。改了以后，对拍就不必放宽第 2、3 处。
 
 ## 28. Cordis 的版本与代际(2026-12-24)
