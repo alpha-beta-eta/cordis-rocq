@@ -14,7 +14,7 @@ const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
 const settle = async () => { for (let i = 0; i < 20; i++) await turn() }
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 
 let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }

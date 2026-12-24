@@ -1,6 +1,6 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/persist.mjs
 // 持久数据经适配层放到真实的 Cordis 上 (edsl/PERSIST.md 3.4, edsl/EDSL.md 第 20 节):
-// - 生成的 counter、counter-view: 冷启动读默认值; 反应里 update-data 写进条目根的 config.edslData, Cordis 发 internal/commit
+// - 生成的 counter、counter-view: 冷启动读默认值; 反应里 update-data 写进条目根的 config.edslData, Cordis 报告提交
 //   (宿主的 loader 据此写回磁盘), 默认的写即重启让根重新加载, 子孙读到新值;
 // - 校验不过的写入丢掉, 写回原值什么也不做: 两者都不调 update, 根不重启;
 // - 数据随配置走: 带着 edslData 装上即读到它; 存着的数据不合声明时按自动迁移 τ 恢复 (同名同类型留下).
@@ -10,6 +10,7 @@ import assert from 'node:assert'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
+import { commits as watchCommits } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
 const { I, toCordis, contributions } = require('../runtime/cordis.js')
@@ -26,15 +27,14 @@ const names = (ctx) => (contributions(ctx, 'tools') ?? []).filter((c) => c.name)
 function scene() {
   const root = new Context()
   root.on('internal/error', () => {})
-  const commits = []
-  root.on('internal/commit', (fiber, config) => { commits.push(config) })
-  return { root, commits }
+  const { seen: commits, plug } = watchCommits(root)
+  return { root, commits, plug }
 }
 
 await check('生成的 counter: 冷启动读默认值, 反应里写即更新, 配置提交、子孙读到新值', async () => {
-  const { root, commits } = scene()
+  const { root, commits, plug } = scene()
   root.plugin(toCordis(P.tools_host))
-  const fib = root.plugin(toCordis(P.counter))
+  const fib = plug(toCordis(P.counter))
   await sleep(40)
   assert.ok(names(root).includes('count'))
   root.emit('count/bump', { n: 4 })
@@ -60,9 +60,9 @@ function labeled() {
 }
 
 await check('写一次重启一次; 类型不对的写入与写回原值都不重启、不提交', async () => {
-  const { root, commits } = scene()
+  const { root, commits, plug } = scene()
   const { plugin, seen } = labeled()
-  root.plugin(toCordis(plugin))
+  plug(toCordis(plugin))
   await sleep(30)
   assert.deepStrictEqual(seen, [{ label: 'a', n: 0 }])
   assert.ok(Object.isFrozen(seen[0]))

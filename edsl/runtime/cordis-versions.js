@@ -33,8 +33,6 @@ const GENERATIONS = {
   },
 };
 
-const NO_ADAPTER_4X = "适配层碰的内部 (_setEpoch、_error、_revision、_refresh、_effectiveConfig、数值的 fiber 状态、字符串的 epoch) 在这一代都不在或换了形状";
-
 // 版本:包名@版本号 -> 应有的代际、来源、适配层支不支持
 const VERSIONS = {
   "@deepseek-ai/cordis@4.2.1": {
@@ -49,11 +47,10 @@ const VERSIONS = {
     why: "没有 _error 与 _effectiveConfig; 事件 internal/plugin 改名为 internal/fiber",
   },
   "cordis@4.0.0-rc.16": {
-    generation: "upstream-rc16", source: "cordiverse/cordis 8dece7f", adapter: false, why: NO_ADAPTER_4X,
+    generation: "upstream-rc16", source: "cordiverse/cordis 8dece7f", adapter: true,
   },
   "cordis@4.0.0-rc.16+fork": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 4bee750 起", adapter: false,
-    why: `${NO_ADAPTER_4X}; freer 程序在 fork 上经 @cordisjs/freer 运行 (edsl/EDSL.md 第 27 节)`,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 4bee750 起", adapter: true,
   },
 };
 

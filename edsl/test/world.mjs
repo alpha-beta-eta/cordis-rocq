@@ -15,7 +15,7 @@ require('../runtime/dsh.js') // 装上 dsh 的世界
 const { toCordis, failureKind } = require('../runtime/cordis.js')
 const { I } = require('../runtime/rt.js')
 
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const settle = async (ms = 50) => { await sleep(ms) }
 

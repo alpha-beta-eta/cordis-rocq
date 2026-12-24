@@ -7,6 +7,7 @@
 # 默认测 dsh vendored 的 Cordis (NAME=dsh), 插件写成 async 函数; DIFFTEST_STYLE=gen 写成 async 生成器.
 # 带载荷的反应 (交集生命期): DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect NAME=edsl-intersect sh run.sh 3
 # 测上游: CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4
+# 驱动先认人, 再按代际读 Cordis (dsh、上游 rc.14 与 rc.16、fork), 见 README.md "rc.16 一代上的对拍"
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 LEN=${1:-3}

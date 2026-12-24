@@ -1,5 +1,6 @@
 // 在真实的 Cordis 上跑测试用例, 记下每个生命周期事件和事件发生时的状态快照, 写成 replay 读的文本格式.
 // 用法 (WSL): node --import ../../edsl/register.mjs run.mjs <cases.json> <out.txt> [i/N]
+// 所测的 Cordis 由加载钩子选 (CORDIS_ENTRY), 驱动按它的代际读状态与事件 (见下面的 DRIVERS).
 // 给出 i/N 时只跑编号模 N 余 i 的用例 (并行用).
 //
 // cases.json 是 { lib: [组件], cases: [用例] }, 用例里没有 comps 时用 lib. 用例:
@@ -18,7 +19,27 @@
 
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { Context, Fiber, DisposableList } from '@deepseek-ai/cordis'
+import * as cordis from '@deepseek-ai/cordis'
+const { Context, Fiber } = cordis
+
+// 所测的 Cordis 先认人 (edsl/EDSL.md 第 28 节): 版本在版本表里, 实物是那一代, 否则不跑. 驱动按代际读 Cordis:
+//   state     fiber 的状态: dsh、rc.14、rc.15 是数, rc.16 一代是名字本身
+//   fiber     新 fiber 的事件: dsh 与 rc.14 是 internal/plugin, rc.15 起 internal/fiber
+//   gone(f)   开始处置: rc.16 之前 uid 置为 null, rc.16 一代 isDisposed
+//   registry  服务表 (有 store 的那个对象): dsh 与 rc.14 是 ctx.reflect, rc.15 起 ctx[Context.services]
+//   mutants   能种的变异 (按 dsh 的内部写的, 只在 dsh 上)
+const versions = createRequire(import.meta.url)('../../edsl/runtime/cordis-versions.js')
+const CORDIS = versions.identify(globalThis[Symbol.for('cordis-edsl.cordis')], Fiber.prototype)
+const byUid = (f) => f.uid === null
+const DRIVERS = {
+  'dsh-4.2': { fiber: 'internal/plugin', gone: byUid, registry: (root) => root.reflect, mutants: true },
+  'upstream-rc14': { fiber: 'internal/plugin', gone: byUid, registry: (root) => root.reflect },
+  'upstream-rc15': { fiber: 'internal/fiber', gone: byUid, registry: (root) => root[Context.services] },
+  'upstream-rc16': { fiber: 'internal/fiber', gone: (f) => f.isDisposed, registry: (root) => root[Context.services] },
+  'fork-rc16': { fiber: 'internal/fiber', gone: (f) => f.isDisposed, registry: (root) => root[Context.services] },
+}
+const D = DRIVERS[CORDIS.generation]
+if (!D) throw new Error(`difftest: 驱动没有 ${CORDIS.generation} 一代 (${CORDIS.key})`)
 
 // edsl 写法: 插件写成 EDSL 的程序, 经 edsl/runtime/cordis.js (适配层) 变成 Cordis 插件.
 const edsl = createRequire(import.meta.url)('../../edsl/runtime/cordis.js')
@@ -53,8 +74,9 @@ const SCHED = process.env.DIFFTEST_SCHED === 'ctl'
 if (SCHED && STYLE === 'edsl') throw new Error('DIFFTEST_SCHED=ctl needs DIFFTEST_STYLE=fn or gen (the adapter keeps its own undo stack)')
 // 作用域端口的贡献记着端口名 ({ port, value })
 const cv = (v) => (v !== null && typeof v === 'object' ? v.value : v)
+if (MUTANT && !D.mutants) throw new Error(`DIFFTEST_MUTANT 只在 dsh 上 (变异按 dsh 的内部写), 这里是 ${CORDIS.key}`)
 if (MUTANT === 'fifo') {
-  DisposableList.prototype.clear = function () {
+  cordis.DisposableList.prototype.clear = function () {
     const values = [...this.map.values()]
     this.map.clear()
     return values
@@ -71,7 +93,9 @@ if (MUTANT === 'fifo') {
 }
 
 // UPDATING (上游 #398 起): 已加载的 fiber 正在处理一次 update, 演算里它仍是 Active.
+// 状态是数时按这张表取名字 (dsh、rc.14、rc.15), 是字符串时就是名字 (rc.16 一代)
 const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING', 'UPDATING']
+const stateName = (s) => (typeof s === 'number' ? STATES[s] ?? String(s) : s)
 // 失败记录: dsh 分支是 _error, 上游 #401 起是 _failure.
 const failed = (fiber) => (fiber._error ?? fiber._failure) ? 1 : 0
 const [casesFile, outFile, shard] = process.argv.slice(2)
@@ -133,9 +157,9 @@ async function runCase(tc) {
   }
 
   function snapshot() {
-    const f = fibers.map((fiber, id) => `${id}=${STATES[fiber.state] ?? fiber.state}${fiber.uid === null ? '!' : ''}`)
+    const f = fibers.map((fiber, id) => `${id}=${stateName(fiber.state)}${D.gone(fiber) ? '!' : ''}`)
     const b = []
-    const store = root.reflect.store
+    const store = D.registry(root).store
     for (const sym of Reflect.ownKeys(store)) {
       const impl = store[sym]
       if (impl?.value instanceof edsl.Binding) {
@@ -153,7 +177,7 @@ async function runCase(tc) {
   function log(ev) { lines.push(`ev ${ev} ${snapshot()}`) }
 
   // 撤回: provide 的 disposer 从 store 里删掉 impl. 用 Proxy 接住删除.
-  const reflect = root.reflect
+  const reflect = D.registry(root)
   const rawStore = reflect.store
   reflect.store = new Proxy(rawStore, {
     deleteProperty(target, key) {
@@ -275,7 +299,7 @@ async function runCase(tc) {
   })
 
   let emitting = null // 正在 emit 的载荷: 这期间新建的、父 fiber 已知的 fiber 是反应子 fiber
-  root.on('internal/plugin', (fiber) => {
+  root.on(D.fiber, (fiber) => {
     if (ids.has(fiber)) return // 卸载时也发这个事件
     const cb = fiber.runtime?.callback
     const c = compOf.get(cb?.edsl ?? cb)
@@ -294,7 +318,7 @@ async function runCase(tc) {
   })
   root.on('internal/status', (fiber, old) => {
     if (!ids.has(fiber)) return
-    log(`status ${ids.get(fiber)} ${STATES[old]} ${STATES[fiber.state]} ${failed(fiber)}`)
+    log(`status ${ids.get(fiber)} ${stateName(old)} ${stateName(fiber.state)} ${failed(fiber)}`)
   })
 
   function act(a) {

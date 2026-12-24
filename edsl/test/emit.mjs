@@ -8,6 +8,7 @@
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
 import { Context } from '@deepseek-ai/cordis'
+import { STATES } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
 const { I, toCordis, useKeys, useVoidOnLeave, svc } = require('../runtime/cordis.js')
@@ -51,7 +52,7 @@ await check('只投递给 Active: R 在卸载 (撤销栈还没开始) 时收不�
   await sleep(30)
   fr.restart()
   await sleep(10)
-  assert.strictEqual(fr.fiber?.state ?? fr.state, 5, 'R 在 UNLOADING, 等 E 卸载')
+  assert.strictEqual(STATES[fr.fiber?.state ?? fr.state], 'UNLOADING', 'R 在 UNLOADING, 等 E 卸载')
   root.emit('ev', 1)
   await sleep(200)
   assert.deepStrictEqual(runs, [])

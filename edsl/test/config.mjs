@@ -13,7 +13,7 @@ const { Manager } = require('../runtime/rt.js')
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 
 let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
@@ -42,7 +42,7 @@ async function setup(cfg) {
   useWorld(world)
   const root = new Context()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()

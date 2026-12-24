@@ -4256,8 +4256,8 @@ fork 的测试：包 15 个，加上核心的 `rewind.spec.ts` 8 个，全过。
 | `@deepseek-ai/cordis@4.2.1` | `dsh-4.2` | deepseek-harness 的 `vendor/cordis`(`9e7a095`) | 有 `resolveConfig`、`_setEpoch`,没有 `_bump` | 支持 |
 | `cordis@4.0.0-rc.14` | `upstream-rc14` | 上游 `1d10b98` | 有 `_bump`、`_setEpoch`,没有 `isReady`、`resolveConfig` | 不支持:没有 `_error`、`_effectiveConfig` |
 | `cordis@4.0.0-rc.15` | `upstream-rc15` | 上游 `2d9c081` | 有 `isReady`、`_setEpoch`,没有 `_advance` | 不支持:同上,事件 `internal/plugin` 改名为 `internal/fiber` |
-| `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 不支持:状态是字符串,epoch 是数,上面那些内部都没有 |
-| `cordis@4.0.0-rc.16+fork` | `fork-rc16` | 私有 fork 的 `main`(`4bee750` 起) | 有 `_advance`、`_noteAccess`、`present` | 不支持,同 rc.16;freer 程序经 `@cordisjs/freer` 运行(第 27 节) |
+| `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 支持(第 29 节) |
+| `cordis@4.0.0-rc.16+fork` | `fork-rc16` | 私有 fork 的 `main`(`4bee750` 起) | 有 `_advance`、`_noteAccess`、`present` | 支持(第 29 节);freer 程序另可经 `@cordisjs/freer` 运行(第 27 节) |
 
 fork 原先与上游 rc.16 版本号相同,这次在 fork 里改成 `4.0.0-rc.16+fork`(fork 提交 `4bee750`)。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 也在 fiber 不能回卷时直接报错。
 
@@ -4290,6 +4290,63 @@ fork 原先与上游 rc.16 版本号相同,这次在 fork 里改成 `4.0.0-rc.16
 
 ### 28.5 后果与没做
 
-- **只有 dsh 带的那份能跑生成的插件。** 这是原来就有的事实,现在写明了。`difftest/run.sh` 的 EDSL 写法(`DIFFTEST_STYLE=edsl`)在上游 rc.14 上会被拒:rc.14 没有 `_error`,原先跑得通只是因为失败按视图记录那几处没被触发,结果并不可靠。核心组件库的对拍不经适配层,不受影响。
-- **适配层移植到 4.x 没做。** 要支持 rc.16 与 fork,得按代际分开适配层碰内部的那几处:失败按视图记录(rc.16 起由核心的视图重试承担,fork 另有 `feat/retry-failure-on-new-view`)、Active 时的外部失败、重载、配置读取。分开以后,在版本表里把对应版本标成支持,`test/versions.mjs` 就会跑"能加载"那一项。
+- **(写这一节时)只有 dsh 带的那份能跑生成的插件。** 这是原来就有的事实,现在写明了。第 29 节之后 rc.16 与 fork 也能跑。`difftest/run.sh` 的 EDSL 写法(`DIFFTEST_STYLE=edsl`)在上游 rc.14 上会被拒:rc.14 没有 `_error`,原先跑得通只是因为失败按视图记录那几处没被触发,结果并不可靠。核心组件库的对拍不经适配层,不受影响。
+- **适配层移植到 4.x 没做**(已由第 29 节做完)。要支持 rc.16 与 fork,得按代际分开适配层碰内部的那几处:失败按视图记录(rc.16 起由核心的视图重试承担,fork 另有 `feat/retry-failure-on-new-view`)、Active 时的外部失败、重载、配置读取。分开以后,在版本表里把对应版本标成支持,`test/versions.mjs` 就会跑"能加载"那一项。
 - **dsh 升级 vendor 时要重新登记。** dsh 换了 Cordis 却没改版本号时,探针多半还能区分出来;探针也认不出时就拒绝,要新加一代。新加一代时,同时补版本表与探针,并在 `test/versions.mjs` 上跑过。
+
+## 29. 适配层按代际分内核(2026-12-24)
+
+第 28 节先认人;这一节让认出来的 rc.16 一代也能用。`runtime/cordis.js` 碰 Cordis 内部的地方收成一个内核接口 `K()`,按代际各写一份,别处只经它碰 fiber。版本表里 `cordis@4.0.0-rc.16`(上游 `8dece7f`)与 `cordis@4.0.0-rc.16+fork`(fork `4bee750` 起)改成支持。rc.14、rc.15 仍不支持:它们与 dsh 一代、rc.16 一代都不同,而且没有在用的宿主。
+
+### 29.1 内核接口
+
+| 方法 | dsh 4.2.1 | rc.16 一代 |
+|---|---|---|
+| `is(f, 名)`、`live(f)` | 状态是数(`PENDING`=0 … `UNLOADING`=5),live 是 1、2 | 状态就是名字,live 是 `LOADING`、`ACTIVE`、`UPDATING` |
+| `gone(f)` | `uid === null` | `isDisposed` |
+| `detach(ctx, d)` | 从 `fiber._disposables` 删掉 | `fiber.leak(d)`(公开方法) |
+| `failure(f)` | `_error` | `_failure.reason` |
+| `viewFail(f)` | 接住 `_setEpoch`(第 2 节) | 接住 `_advanceInactive`,见 29.2 |
+| `crash(f, err)` | 记 `_error`,epoch 置 `__INACTIVE__`,`_unload` | 记 `_failure`,调 `_advance` |
+| `reload(f)` | 清 `_error`,`_revision++`,`_refresh()` | `restart()` |
+| `config(entry)` | `_effectiveConfig ?? config` | `config` |
+| `report(ctx, e)` | `ctx.logger.error` | `fiber._reportError`(rc.16 没有 `ctx.logger`,读未声明的属性会抛错) |
+| `selfStatus(ctx, cb)` | `ctx.on("internal/status")`,再摘下 | 上游同左;fork 挂在根上下文上,见 29.3 |
+
+内核按 `cordisProfile()` 的 key 记住,不会在一次运行里换。没有对应内核的代际,`K()` 抛错。
+
+### 29.2 ViewFail 在 rc.16 一代
+
+rc.16 的 epoch 只是一个递增的数,不含依赖实例,所以不能像 dsh 一代那样拿 epoch 当视图。rc.16 一代里,视图是这次加载提交的绑定 `_committed`(依赖名到实现)。
+
+- 每次加载开始时,`viewFail` 记下 `_committed` 里本 fiber inject 的那几项。
+- 每个 fiber 的 `_advanceInactive` 只包一层:先交给原来的推进。推进完停在 `FAILED`、没有处置、暂存的绑定 `_staged` 与记下的视图不同,就清除 `_failure`,再推进一次:依赖齐了就重新加载,缺了就停在 `PENDING`。
+- 先到 `FAILED` 再清除,与演算的先 L-Unloaded 再 VClear 一致。最初的写法在推进之前清除,卸载完直接从 `UNLOADING` 到 `PENDING`。difftest 的重放据 `FAILED → PENDING/LOADING` 认出 VClear,所以那样写会有 16 个用例分歧(difftest/README.md"rc.16 一代上的对拍")。
+- 卸载结束时 Cordis 也走 `_advanceInactive`,所以失败的加载卸载期间视图变了,不用像 dsh 一代那样另外等卸载完(`recheckLater`)。
+
+fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层这一步在依赖消失时就清除失败;fork 那一步看到失败已经清除,什么也不做,两者不冲突。
+
+### 29.3 fork 与上游 rc.16 的一处差别
+
+两者只有一处是适配层看得见的。fork 提交 `f99ab14`(fix(core): skip listeners of a fiber that is not live)让不再 live 的 fiber 挂的监听器收不到任何事件:fiber 一离开 ACTIVE 就停止投递,不等依赖者卸载。第 18 节的作废在途事件靠本 fiber 自己挂的 `internal/status` 监听器看见"自己进入 UNLOADING",到了 fork 上这条事件就投递不到。`test/emit.mjs` 的"作废"一项在 fork 上因此失败(处理器执行了 1 次)。
+
+所以 fork 有自己的内核 `FORK_KERNEL`:其余同 rc.16,`selfStatus` 挂在根上下文上(根 fiber 一直 live),off 仍由撤销栈调。适配层另外两处 `internal/status` 监听(按名选择的同步)只看别的 fiber,自己不 live 以后收不到正合适,不改。
+
+### 29.4 两代语义不同、测试按代际写的地方
+
+测试只经 `test/gen.mjs` 看 Cordis 的状态与内部:`STATES`、`FIBER_EVENT`(dsh 一代是 `internal/plugin`,rc.16 一代是 `internal/fiber`)、`gone`、`failure`、`commits`。下面几处是 Cordis 自己的语义不同,测试按代际写,不算适配层的差别:
+
+- **restart 一个失败的 fiber。** dsh 一代的 `restart` 不清除失败。rc.16 的 `restart` 清除失败并重新加载,同一份坏配置再失败一次,最后仍是 `FAILED`。`test/cordis.mjs` 只看最后的状态,两代相同。
+- **提交配置。** dsh 一代经宿主上下文的 `internal/commit` 事件报告被接受的配置(dsh 的 loader 据此写回磁盘)。rc.16 没有这个事件,改由装插件时给的 fiber 选项 `commit` 回调报告。第 20 节的持久数据照样写进条目根的配置,但 rc.16 上的宿主要在 `ctx.plugin(插件, 配置, { commit })` 里接住它,才写得回磁盘。`test/persist.mjs` 经 `commits(root)` 观察,两代都是提交一次。
+- **update 的默认尾巴。** dsh 一代的 `update` 默认重启。rc.16 在 Active 的 fiber 上发 `update` 事件,没有监听器拦下时默认尾巴同样重启。所以第 20 节的写即重启两代相同。
+
+### 29.5 检查
+
+- `check.sh` 的"同一组适配层测试在 rc.16 一代上":`test/cordis.mjs`、`gate`、`scope`、`each`、`config`、`keys`、`contrib`、`ext`、`prim`、`proc`、`calls`、`net`、`watch`、`worker`、`crash`、`mount`、`dom`、`world`、`layers`、`patient`、`emit`、`persist` 与教程第 8 节,在上游 rc.16(fork 的 `upstream-main` 导出到缓存)与 fork 工作区上各跑一遍,任何一项失败 `check.sh` 就失败。dsh 一代照旧跑原来那一段。
+- `test/versions.mjs` 在 rc.16 与 fork 上走"能加载"那一支。
+
+### 29.6 没做
+
+- **宿主改写的测试只在 dsh 上跑。** `whale`、`wmcp`、`pet`、`context`、`ops`、`diet`、`view`、`compare`、`wallpaper`、`skills`、`onebot`、`genui`、`imagegen`、`qqbot`、`memory` 拿 dsh 的宿主包与原插件做对照,宿主是 dsh,用的就是 dsh 带的 Cordis。换成 rc.16 没有意义。
+- **difftest 的驱动**(写这一节时没移植,随后做了)。`difftest/cordis/run.mjs` 现在先认人,再按代际读 Cordis。EDSL 写法在 dsh、上游 rc.16、fork 上的结果完全相同;fork 的 fn、gen 写法多出一组 clear,来自 fork 自带的视图变了就重试。数字见 difftest/README.md"rc.16 一代上的对拍"。`check.sh` 跑这些对拍,并断言分歧的种类不超出那里列的几种,EDSL 写法在三份上分歧数相同。
+- **rc.14、rc.15 不支持。** 见 28.1 的表。

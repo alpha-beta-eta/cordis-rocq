@@ -4,21 +4,25 @@
 // 生成的插件与 rt.js 用同一种形状:{ name, inject, optional, provide, body },body 是交出指令 I.* 的生成器。
 // toCordis(plugin) 把它变成 Cordis 插件 { name, inject, apply },不引用 Cordis 本身,只用 apply 收到的 ctx。
 //
+// 支持两代 Cordis(edsl/EDSL.md 第 28、29 节):dsh 带的 4.2.1,与 rc.16 一代(上游 rc.16 和 fork 的 rc.16+fork)。
+// 碰 Cordis 内部的几处都经按代际的内核 K() 走,下面写的是两代共同的做法,括号里注明各代的内部。
+//
 // Cordis 与演算的差别(edsl/EDSL.md 第 2 节)在这里这样处理:
 //
 //   - 撤销按 LIFO 串行。Cordis 卸载 fiber 时用 Promise.all 并发执行 fiber 上登记的 disposer(差异 e)。
 //     所以 apply 交出的第一项是唯一的 fiber 级 disposer,它按逆序逐项 await 适配层自己维护的撤销栈 acc。
 //     ctx.provide、ctx.plugin、ctx.on 会把自己的 disposer 登记到 fiber 上,适配层立即把它摘下(detach),
-//     改放进 acc。这是适配层碰 Cordis 内部的第一处(fiber._disposables)。
+//     改放进 acc。这是适配层碰 Cordis 内部的第一处(dsh 一代删 fiber._disposables 的项,rc.16 一代用 fiber.leak)。
 //   - 每个操作是一个原子步。apply 返回 async 生成器,每执行一条指令就交出一次;Cordis 在两次迭代之间
 //     检查 epoch,target 变了就停下(放弃加载),已登记的撤销照常执行。
 //   - 守卫。Cordis 卸载提供者之前先等全部依赖者卸载(fiber.ts 的 _unload),与演算的 held 相同。
-//   - 失败按视图记录(errors/ViewFail.v)。Cordis 里失败的 fiber 只能经 update() 恢复,依赖换了实例也不重跑
-//     (Fiber._setEpoch 见 _error 即返回)。演算的 VClear 是:失败只对它所在的视图有效,target 不再是失败时的
-//     视图(某个依赖换了提供者、消失)就清除失败,之后照常加载。Cordis 的 epoch(修订号 + 每个依赖实例的 uid)
-//     正是视图,所以适配层接住每个 fiber 的 _setEpoch:记下失败那次加载的 epoch,新 epoch 与它不同就清除
-//     _error,再交给原来的 _setEpoch(新 epoch 非空即重新加载;为空则停在 PENDING,补发一次状态事件)。
-//     这是适配层碰 Cordis 内部的第二处(_setEpoch、_error、_runner、_updateState)。
+//   - 失败按视图记录(errors/ViewFail.v)。Cordis 里失败的 fiber 只能经 update()、restart() 恢复,依赖换了实例也不重跑。
+//     演算的 VClear 是:失败只对它所在的视图有效,target 不再是失败时的视图(某个依赖换了提供者、消失)就清除失败,
+//     之后照常加载。这是适配层碰 Cordis 内部的第二处,两代做法不同:
+//     dsh 一代的 epoch(修订号 + 每个依赖实例的 uid)正是视图,适配层接住每个 fiber 的 _setEpoch:记下失败那次加载的
+//     epoch,新 epoch 与它不同就清除 _error,再交给原来的 _setEpoch(新 epoch 非空即重新加载;为空则停在 PENDING,
+//     补发一次状态事件)。rc.16 一代的 epoch 只是个数,视图是 commit 的绑定 _committed;适配层接住 _advanceInactive,
+//     失败的视图与暂存的绑定 _staged 不同就清除 _failure,再交给原来的推进。
 //   - 只能访问声明过的键。读写都按插件声明的 inject/optional/provide 解析,未声明即失败。
 //   - 可选依赖。Cordis 没有可选依赖。有可选依赖的插件变成一个外壳 fiber:它只 inject 必需依赖,
 //     监视可选依赖的提供者是否 Active,按在场集 S spawn 内层 fiber(inject 必需依赖 ∪ S);S 变了就
@@ -76,6 +80,86 @@ function cordisProfile() {
 function checkFiber(fiber) {
   const p = cordisProfile();
   if (!(fiber instanceof p.Fiber)) throw new Error(`cordis.js: 这个 fiber 不是 ${p.key} 的 (混用了两份 Cordis)`);
+}
+
+// 内核:适配层碰 Cordis 内部的那几处,按代际各写一份(edsl/EDSL.md 第 29 节)。别处只经 K() 碰 Cordis 的 fiber:
+//   is(fiber, 状态名)、live(fiber)        状态(dsh 一代是数,rc.16 一代是字符串)
+//   gone(fiber)                            已处置或正在处置
+//   detach(ctx, dispose)                   把 ctx.provide/plugin/on 登记在 fiber 上的 disposer 摘下,改由撤销栈负责
+//   failure(fiber)                         失败的原因(带种类),没有失败时 null
+//   viewFail(fiber)                        加载开始时调用:记下这次加载的视图,装上 ViewFail(视图变了就清除失败)
+//   crash(fiber, err)                      Active 的 fiber 外部失败,开始卸载
+//   reload(fiber)                          清除失败并重载(重新问配置、世界的回答变了时)
+//   config(entry)                          条目当前的(有效)配置
+//   report(ctx, err)                       报告一个不影响生命周期的错误
+//   selfStatus(ctx, cb)                    看本 fiber 的状态变化 (包括离开 live), 返回 off; disposer 已摘下, 由撤销栈负责
+const DSH_STATES = ["PENDING", "LOADING", "ACTIVE", "FAILED", "DISPOSED", "UNLOADING"];
+const DSH_KERNEL = {
+  is: (f, name) => f.state === DSH_STATES.indexOf(name),
+  live: (f) => f.state === 1 || f.state === 2,
+  gone: (f) => f.uid === null,
+  detach(ctx, dispose) { ctx.fiber._disposables.delete(dispose); return dispose; },
+  failure: (f) => f._error ?? null,
+  viewFail: (f) => dshViewFail(f),
+  crash: (f, err) => dshCrash(f, err),
+  reload(f) { f._error = undefined; f._revision++; f._refresh(); },
+  config: (entry) => entry._effectiveConfig ?? entry.config,
+  report(ctx, err) { ctx.logger.error(err); },
+  selfStatus: (ctx, cb) => DSH_KERNEL.detach(ctx, ctx.on("internal/status", cb)),
+};
+// rc.16 一代(上游 8dece7f 与 fork):失败记在 _failure = { reason },生命周期由 _advance 推进,卸载完调 _advanceInactive。
+// 上游的失败一直留到 restart、update 或替换;演算的 ViewFail 是视图变了就清除。所以在 _advanceInactive 后补一步:原来的推进
+// 停在 FAILED 时,失败的视图(这次加载 commit 的绑定)与现在暂存的绑定不同,就清除失败,再推进一次(齐了就重新加载,缺了就停在
+// PENDING)。先到 FAILED 再清除,与演算的先 L-Unloaded 再 VClear 一致,对拍的重放据 FAILED -> PENDING/LOADING 认出 VClear。
+// 卸载完的那次推进也走这里,所以失败的加载卸载期间视图变了,不用另外等。fork 的 retry-on-new-view 只在视图齐了时重试,
+// 这一步在依赖消失时就清除,两者不冲突(fork 的那步看到失败已清,什么也不做)
+const RC16_VIEW = Symbol("edsl.rc16.view");
+const rc16View = (f, binding) => { const v = {}; for (const k of Object.keys(f._inject ?? {})) v[k] = binding?.[k]; return v; };
+const rc16Changed = (f) => { const was = f[RC16_VIEW]; if (!was) return false; const now = rc16View(f, f._staged); return Object.keys({ ...was, ...now }).some((k) => was[k] !== now[k]); };
+const RC16_KERNEL = {
+  is: (f, name) => f.state === name,
+  live: (f) => f.state === "LOADING" || f.state === "ACTIVE" || f.state === "UPDATING",
+  gone: (f) => f.isDisposed,
+  detach(ctx, dispose) { ctx.fiber.leak(dispose); return dispose; },
+  failure: (f) => (f._failure ? f._failure.reason ?? null : null),
+  viewFail(f) {
+    f[RC16_VIEW] = rc16View(f, f._committed);
+    if (Object.prototype.hasOwnProperty.call(f, "_advanceInactive")) return;
+    const orig = f._advanceInactive;
+    f._advanceInactive = function () {
+      orig.call(this);
+      // 先照常停在 FAILED (演算的 L-Unloaded), 视图变了再清除失败、重新推进 (VClear): FAILED -> PENDING 或 LOADING 各报一次状态
+      if (this._failure && !this._disposed && this.state === "FAILED" && rc16Changed(this)) {
+        this._failure = undefined;
+        orig.call(this);
+      }
+    };
+  },
+  crash(f, err) {
+    if (f.isDisposed || f._failure || !f._committed) return;
+    f[RC16_VIEW] = rc16View(f, f._committed);
+    f._failure = { reason: err };
+    f._advance(); // 有生命周期在途时它的收尾看见失败而卸载
+  },
+  reload(f) { if (!f.isDisposed) f.restart(); },
+  config: (entry) => entry.config,
+  report(ctx, err) { ctx.fiber._reportError(err); },
+  selfStatus: (ctx, cb) => RC16_KERNEL.detach(ctx, ctx.on("internal/status", cb)),
+};
+// fork (rc.16+fork) 与上游 rc.16 只差一处适配层看得见的: fork 的 f99ab14 让不再 live 的 fiber 的监听器收不到任何事件
+// (离开 ACTIVE 即停止投递, 不等依赖者卸载), 本 fiber 进入 UNLOADING 的那条 internal/status 因此到不了它自己挂的监听器。
+// 看自己离开的监听改挂在根上下文上 (根 fiber 一直 live), off 仍由撤销栈调
+const FORK_KERNEL = {
+  ...RC16_KERNEL,
+  selfStatus: (ctx, cb) => rootOf(ctx).on("internal/status", cb),
+};
+const KERNELS = { "dsh-4.2": DSH_KERNEL, "upstream-rc16": RC16_KERNEL, "fork-rc16": FORK_KERNEL };
+let kernelOf = null;
+function K() {
+  const p = cordisProfile();
+  if (kernelOf?.key !== p.key) kernelOf = { key: p.key, k: KERNELS[p.generation] };
+  if (!kernelOf.k) throw new Error(`cordis.js: 没有 ${p.generation} 一代的内核`);
+  return kernelOf.k;
 }
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
@@ -150,7 +234,7 @@ function selectorApply(k, st) {
         if (w === null) return;
         const alias = ctx.plugin({ name: `edsl-alias:${k}`, inject: [w], apply: (c) => { c.provide(svc(k), c.get(w)); } });
         cur = detach(ctx, alias.dispose);
-      }).catch((e) => ctx.logger.error(e));
+      }).catch((e) => K().report(ctx, e));
     };
     ctx.on("internal/service", sync);
     ctx.on("internal/status", sync);
@@ -333,11 +417,9 @@ function rerun(select, forget, pick) {
   for (const name of changed) {
     forget(name);
     for (const [fiber, entry] of askers.get(name) ?? []) {
-      if (fiber.uid === null) { askers.get(name).delete(fiber); continue; }
+      if (K().gone(fiber)) { askers.get(name).delete(fiber); continue; }
       if (!pick(entry)) continue;
-      fiber._error = undefined;
-      fiber._revision++;
-      fiber._refresh();
+      K().reload(fiber);
     }
   }
   return [...changed].sort();
@@ -390,7 +472,7 @@ let dataWriter = null;
 function useDataWriter(f) { const old = dataWriter; dataWriter = f; return () => { dataWriter = old; }; }
 function dataNow(entry, fields) { return dataRecover(fields, unwrapConfig(entry.config ?? {})?.edslData); }
 function configOf(entry, req) {
-  const all = unwrapConfig(entry._effectiveConfig ?? entry.config ?? {});
+  const all = unwrapConfig(K().config(entry) ?? {});
   const v = req.name === undefined ? all : all?.[req.name];
   // default: 缺席 (undefined 或 null) 时的回答, 让程序可以直接取字段 (edsl/EDSL.md 10.53)
   return v === undefined || v === null ? (req.default ?? null) : v;
@@ -431,24 +513,22 @@ function kinded(e, kind) {
   err.kind ??= kind;
   return err;
 }
-const failureKind = (fiber) => fiber._error ? (fiber._error.kind ?? "operation") : null;
+const failureKind = (fiber) => { const e = K().failure(fiber); return e ? (e.kind ?? "operation") : null; };
 // Active 的 fiber 外部失败 (rt.js 的 Manager.crash): 与 Cordis 自己记加载失败的写法相同 (fiber.ts 的 _reload: 记下 _error,
 // epoch 置为 INACTIVE), 再像 _setEpoch 那样开始卸载; 已有生命周期在途时由它的收尾看见 epoch 变了而卸载. 失败的视图是当时的
 // 视图 (viewFail 的 FVIEW), 依赖换了才清除
-function crashActive(fiber, why) {
+function crashActive(fiber, why) { K().crash(fiber, kinded(new Error(`crash: ${why}`), "external")); }
+function dshCrash(fiber, err) {
   if (fiber.uid === null || fiber._error || fiber._runner.epoch === "__INACTIVE__") return;
   fiber[FVIEW] = viewOf(fiber._runner.epoch);
-  fiber._error = kinded(new Error(`crash: ${why}`), "external");
+  fiber._error = err;
   fiber._runner.epoch = "__INACTIVE__";
   if (fiber.inertia) return;
-  fiber._updateState(() => { fiber.inertia = fiber._unload(); return UNLOADING; });
+  fiber._updateState(() => { fiber.inertia = fiber._unload(); return DSH_STATES.indexOf("UNLOADING"); });
 }
 
 // ctx.provide/ctx.plugin/ctx.on 返回的 disposer 已登记在 fiber 上;摘下来,由 acc 负责
-function detach(ctx, dispose) {
-  ctx.fiber._disposables.delete(dispose);
-  return dispose;
-}
+function detach(ctx, dispose) { return K().detach(ctx, dispose); }
 
 // ViewFail:见文件头。每个 fiber 只装一次;fview 是最近一次加载开始时的 epoch,失败时它就是失败的视图
 // (Cordis 只在 epoch 未变时把加载记为失败)。
@@ -469,7 +549,8 @@ function recheckLater(fiber) {
   }, () => { fiber[RECHECK] = false; });
   wait();
 }
-function viewFail(fiber) {
+function viewFail(fiber) { K().viewFail(fiber); }
+function dshViewFail(fiber) {
   const installed = fiber[FVIEW] !== undefined;
   fiber[FVIEW] = viewOf(fiber._runner.epoch);
   if (installed) return;
@@ -497,18 +578,18 @@ function usePatient(on = true) { const old = patience.on; patience.on = on; retu
 // 离开 Active 即作废在途事件 (rt.js 的 voidOnLeave, edsl/EDSL.md 第 18 节): 默认打开; 关掉只为对照
 const voiding = { on: true };
 function useVoidOnLeave(on = true) { const old = voiding.on; voiding.on = on; return () => { voiding.on = old; }; }
-const LOADING = 1, DISPOSED = 4, UNLOADING = 5; // Cordis 的 FiberState
 function othersBusy(self) {
+  const k = K();
   for (const f of patience.fibers) {
-    if (f.state === DISPOSED) { patience.fibers.delete(f); continue; }
+    if (k.is(f, "DISPOSED")) { patience.fibers.delete(f); continue; }
     if (f === self) continue;
-    if (f.state === UNLOADING || (f.state === LOADING && !patience.waiting.includes(f))) return true;
+    if (k.is(f, "UNLOADING") || (k.is(f, "LOADING") && !patience.waiting.includes(f))) return true;
   }
   return false;
 }
 // 轮到 self:别人都不忙,而且排在它前面的都已不在等(放行了、被放弃了或已处置)
 function myTurn(self) {
-  patience.waiting = patience.waiting.filter((f) => f === self || (f.state === LOADING));
+  patience.waiting = patience.waiting.filter((f) => f === self || K().is(f, "LOADING"));
   return !othersBusy(self) && patience.waiting[0] === self;
 }
 
@@ -533,7 +614,7 @@ function makeApply(plugin, present, kx) {
         dead = true;
         while (acc.length) {
           const undo = acc.shift();
-          try { await undo(); } catch (e) { ctx.logger.error(e); }
+          try { await undo(); } catch (e) { K().report(ctx, e); }
         }
       };
       if (patience.on) {
@@ -576,17 +657,17 @@ function makeApply(plugin, present, kx) {
       const watchLeave = () => {
         if (watching) return;
         watching = true;
-        const off = detach(ctx, ctx.on("internal/status", (fb) => {
-          if (!voiding.on || fb !== ctx.fiber || !loaded || fb.state === 1 || fb.state === 2) return;
+        const off = K().selfStatus(ctx, (fb) => {
+          if (!voiding.on || fb !== ctx.fiber || !loaded || K().live(fb)) return;
           const xs = [...inflight].filter((s) => !s.started);
           inflight.clear();
           queueMicrotask(() => { for (const s of xs) if (!s.started) s.dispose(); });
-        }));
+        });
         acc.unshift(() => off());
       };
       // 还能挂子 fiber:程序已走完,撤销栈没开始跑,Cordis 的 fiber 也还在 LOADING/ACTIVE(进入 UNLOADING 时 internal/status
       // 先于 disposer 发出,那时 ctx.plugin 会抛 INACTIVE_EFFECT)。数值是 Cordis 的 FiberState
-      const live = () => !dead && loaded && (ctx.fiber.state === 1 || ctx.fiber.state === 2);
+      const live = () => !dead && loaded && K().live(ctx.fiber);
       // 宿主作用域实例 v 上的子 fiber (each 的成员、on 的作用域子 fiber): mk(条目快照) 给出子插件, tag 是它的作用域。宿主报告条目可能
       // 变了 (changed) 或同步时 recheck, 重新取快照, 不同即撤下按新快照重挂。dispose 撤下并不再重挂 (实例结束、本 fiber 卸载)
       const hostChild = (sc, v, mk, tag) => {
@@ -720,7 +801,7 @@ function makeApply(plugin, present, kx) {
               const target = sc.def.ctxOf(sc.value);
               if (!target || typeof target.plugin !== "function") throw new Error("mount: the scope instance has no context");
               const child = target.plugin(toCordis(ins.plugin, ckx(`${kx.scope}/${spawns++}`)));
-              const dispose = once(() => { if (child.uid !== null) return child.dispose(); });
+              const dispose = once(() => { if (!K().gone(child)) return child.dispose(); });
               acc.unshift(() => dispose());
               return undefined;
             }
@@ -813,12 +894,12 @@ function makeApply(plugin, present, kx) {
             if (!fs) throw new Error("updateData: the root has no data declaration");
             const cur = dataNow(entry, fs);
             const next = { ...cur, ...unwrap(ins.patch) };
-            if (!dataValid(fs, next)) { ctx.logger.warn(`${plugin.name}: updateData rejected`); return undefined; }
+            if (!dataValid(fs, next)) { K().report(ctx, new Error(`${plugin.name}: updateData rejected`)); return undefined; }
             if (canon(next) === canon(cur)) return undefined;
             const config = { ...(entry.config ?? {}), edslData: structuredClone(next) };
             let r = dataWriter ? dataWriter(entry, config, ctx) : undefined;
             if (r === undefined) r = entry.update(config);
-            if (r && typeof r.then === "function") r.then(undefined, (e) => ctx.logger.error(e));
+            if (r && typeof r.then === "function") r.then(undefined, (e) => K().report(ctx, e));
             return undefined;
           }
           case "fail":
@@ -966,7 +1047,7 @@ function makeShell(plugin, kx) {
         curSet = s;
         const inner = ctx.plugin({ name: plugin.name, inject: [...cinject(plugin, [...plugin.inject, ...s]), ...localInject(plugin, kx)], apply: makeApply(plugin, s, { ...kx, entry: kx.entry ?? ctx.fiber }) }, config);
         cur = detach(ctx, inner.dispose);
-      }).catch((e) => ctx.logger.error(e));
+      }).catch((e) => K().report(ctx, e));
     };
     ctx.on("internal/service", sync);
     ctx.on("internal/status", sync);

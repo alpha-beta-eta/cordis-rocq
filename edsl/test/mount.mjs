@@ -19,7 +19,7 @@ const { edsl_dsh_mount, edsl_dsh_agent_tool } = require('../out/racket/dsh.js')
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 
 let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
@@ -38,7 +38,7 @@ function toolsService(owner) {
 function dshHost() {
   const root = new Context()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -83,7 +83,7 @@ await check('生成的 edsl-dsh-mount: 先建与后建的 agent 各在自己的 
   assert.deepStrictEqual(names(a2.agent.tools), ['edsl_agent_echo'])
   assert.deepStrictEqual(names(h.global), [])
   // 子插件是 agent 上下文里的插件
-  const kids = [...h.fibers].filter((f) => f.uid !== null && f.runtime?.name === 'edsl-dsh-agent-tool')
+  const kids = [...h.fibers].filter((f) => !gone(f) && f.runtime?.name === 'edsl-dsh-agent-tool')
   assert.strictEqual(kids.length, 2)
   assert.ok(kids.every((f) => STATES[f.state] === 'ACTIVE'))
 })
@@ -103,7 +103,7 @@ await check('agent 结束只撤它那份; 插件结束全撤, agent 照常', asy
   await h.settle()
   assert.deepStrictEqual(names(a2.agent.tools), [])
   assert.strictEqual(STATES[a2.fiber.state], 'ACTIVE')
-  assert.ok(![...h.fibers].some((f) => f.uid !== null && f.runtime?.name === 'edsl-dsh-agent-tool'))
+  assert.ok(![...h.fibers].some((f) => !gone(f) && f.runtime?.name === 'edsl-dsh-agent-tool'))
 })
 
 await check('停用再启用: 先建的 agent 重新挂上, 不重复', async () => {
@@ -148,7 +148,7 @@ await check('不在作用域里 mount 与挂进不能挂的作用域: 失败, �
   h.root.plugin(toCordis(keyed))
   await h.settle()
   assert.strictEqual(STATES[f1.state], 'FAILED')
-  assert.ok([...h.fibers].some((f) => f.uid !== null && String(f.runtime?.name ?? '').startsWith('keyed/') && STATES[f.state] === 'FAILED'))
+  assert.ok([...h.fibers].some((f) => !gone(f) && String(f.runtime?.name ?? '').startsWith('keyed/') && STATES[f.state] === 'FAILED'))
   assert.deepStrictEqual(names(a1.agent.tools), [])
   assert.deepStrictEqual(names(h.global), [])
   void k

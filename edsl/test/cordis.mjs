@@ -19,12 +19,13 @@ const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, PROFILE, GEN } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+out(`# ${PROFILE.key} (${GEN})`)
 
 function host() {
   const root = new Context()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -241,7 +242,9 @@ await check('失败按视图记录 (ViewFail): 同一视图下停在 FAILED, res
   const u = h.root.plugin(toCordis(user))
   await h.settle()
   assert.strictEqual(st(u), 'FAILED')
-  u.restart().catch(() => {}) // 视图没变: 演算的 ORestart 对失败的 fiber 不起作用
+  // 视图没变: 演算的 ORestart 对失败的 fiber 不起作用。dsh 一代的 restart 不清失败; rc.16 一代的 restart 清除失败重来 (宿主明说要重试),
+  // 同一个坏配置下再失败一次, 结局同样是 FAILED
+  try { await u.restart() } catch {}
   await h.settle()
   assert.strictEqual(st(u), 'FAILED')
   bad.dispose() // 依赖消失: 失败清除, 停在 PENDING

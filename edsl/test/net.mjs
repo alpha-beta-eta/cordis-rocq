@@ -14,7 +14,7 @@ const { I, prim } = require('../runtime/rt.js')
 const { wsServer } = require('./wsserver.js')
 const P = require(path.resolve(process.argv[2]))
 
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // 异步获取要等真实的 I/O, 让出事件循环若干次不够, 按时间等
 const settle = async (ms = 100) => { await sleep(ms) }

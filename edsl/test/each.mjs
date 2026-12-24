@@ -17,12 +17,12 @@ const { edsl_dsh_each, edsl_dsh_each_preset } = require('../out/racket/dsh.js')
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 
 function host() {
   const root = new Context()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -101,11 +101,11 @@ await check('键作用域: 实例的数据变了, 成员重新加载, 按新模�
 await check('键作用域: 实例结束, 成员停在 PENDING; 同名实例再出现, 同一个成员重新加载', async () => {
   const { h, cf, view } = await both(['install a1', 'install ops', 'dispose a1', 'install a1'])
   assert.deepStrictEqual(view, [['ops_a1'], [], []])
-  const members = [...h.fibers].filter((f) => f.uid !== null && f.parent === cf.ops.ctx && f !== cf.ops)
+  const members = [...h.fibers].filter((f) => !gone(f) && f.parent === cf.ops.ctx && f !== cf.ops)
   assert.strictEqual(members.length, 1)
   // 中间那一步: 实例不在时成员 PENDING
   const r = await both(['install a1', 'install ops', 'dispose a1'])
-  const ms = [...r.h.fibers].filter((f) => f.uid !== null && f.parent === r.cf.ops.ctx && f !== r.cf.ops)
+  const ms = [...r.h.fibers].filter((f) => !gone(f) && f.parent === r.cf.ops.ctx && f !== r.cf.ops)
   assert.deepStrictEqual(ms.map((f) => STATES[f.state]), ['PENDING'])
 })
 
@@ -192,7 +192,7 @@ await check('宿主作用域: agent 结束只撤它的成员; 插件结束全撤
   await h.settle()
   assert.deepStrictEqual(restricted(h), [])
   assert.strictEqual(STATES[a2.fiber.state], 'ACTIVE')
-  assert.ok(![...h.fibers].some((f) => f.uid !== null && String(f.runtime?.name ?? '').startsWith('gate-each')))
+  assert.ok(![...h.fibers].some((f) => !gone(f) && String(f.runtime?.name ?? '').startsWith('gate-each')))
 })
 
 await check('宿主作用域: 停用再启用, 已有的 agent 重新有成员 (dsh-ops 的"再启用"不再靠载荷)', async () => {
@@ -298,7 +298,7 @@ await check('宿主作用域的条目: agentPresets 的 composedPreset 先于会
   g.dispose()
   await h.settle()
   assert.deepStrictEqual(restricted(h), [])
-  assert.ok(![...h.fibers].some((f) => f.uid !== null && String(f.runtime?.name ?? '').startsWith('gate-preset')))
+  assert.ok(![...h.fibers].some((f) => !gone(f) && String(f.runtime?.name ?? '').startsWith('gate-preset')))
 })
 
 await check('on #:scope 的子 fiber 也读条目; 别处 entry 即加载失败', async () => {

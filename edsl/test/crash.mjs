@@ -14,7 +14,7 @@ const { I, prim } = require('../runtime/rt.js')
 const { wsServer } = require('./wsserver.js')
 const P = require(path.resolve(process.argv[2]))
 
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const settle = async (ms = 100) => { await sleep(ms) }
 const until = async (f, ms = 5000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error('超时'); await sleep(10) } }
@@ -53,7 +53,7 @@ await check('process 带 crash, Active 时子进程退出: fiber FAILED (种类 
   process.kill(pid, 'SIGKILL')
   await until(() => STATES[b.state] === 'FAILED')
   assert.strictEqual(failureKind(b), 'external')
-  assert.match(String(b._error.message), /^crash: process exited/)
+  assert.match(String(failure(b).message), /^crash: process exited/)
   assert.strictEqual(tool('backend'), undefined)
   // 同一个视图下失败一直有效: 无关的服务变化不让它重来
   const other = root.plugin(toCordis({ name: 'other', inject: [], optional: [], provide: ['unrelated'], *body() { yield I.provide('unrelated', {}) } }))

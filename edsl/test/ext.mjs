@@ -11,7 +11,7 @@ const { toCordis, useWorld, forgetWorld, failureKind } = require('../runtime/cor
 const { I } = require('../runtime/rt.js')
 const P = require(path.resolve(process.argv[2]))
 
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 const turn = () => new Promise((r) => setImmediate(r))
 const settle = async () => { for (let i = 0; i < 50; i++) await turn() }
 

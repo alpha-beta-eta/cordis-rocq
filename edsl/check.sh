@@ -216,6 +216,55 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/persist.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
+echo "### 同一组适配层测试在 rc.16 一代上 (edsl/EDSL.md 29): 上游 rc.16 与 fork, 各用自己的内核"
+generic_on() { # 名字, 入口; 入口不在就跳过
+  if [ ! -f "$2" ]; then echo "(跳过 $1: 没有 $2)"; return; fi
+  echo "# $1"
+  for t in cordis.mjs:examples gate.mjs:examples scope.mjs each.mjs config.mjs keys.mjs:examples contrib.mjs:examples ext.mjs:examples \
+           prim.mjs:examples proc.mjs:examples calls.mjs:examples net.mjs:examples watch.mjs:examples worker.mjs:examples \
+           crash.mjs:examples mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs; do
+    f=${t%%:*}; m=${t#*:}; if [ "$m" = "$t" ]; then arg=; else arg=edsl/out/racket/$m.js; fi
+    generic_one "$2" "$f" edsl/test/$f $arg
+  done
+  generic_one "$2" tutorial edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
+}
+generic_one() { # 入口, 标签, 脚本与参数; 失败时打出全部输出并让 check.sh 失败
+  e=$1; label=$2; shift 2
+  if o=$(cd .. && CORDIS_ENTRY="$e" node --no-warnings --import ./edsl/register.mjs "$@" 2>&1); then echo "$label: $(echo "$o" | tail -1)"
+  else echo "$o"; echo "$label 失败 ($e)"; exit 1; fi
+}
+[ -n "${RC16_DIR:-}" ] && generic_on "上游 rc.16 ($RC16_COMMIT)" "$RC16_DIR/packages/core/src/index.ts"
+generic_on "fork (rc.16+fork)" "$FORK_DIR/packages/core/src/index.ts"
+
+echo "### difftest 在 rc.16 一代上 (difftest/README.md \"rc.16 一代上的对拍\"): 长度不超过 3, 与 dsh 对照"
+# dt 标签 入口 写法 库 允许的分歧种类: 跑 difftest/run.sh, 出现允许之外的种类就失败; 打印汇总行, 分歧数记在 DT_N。入口为空即 dsh
+dt() {
+  label=$1; entry=$2; style=$3; lib=$4; allowed=$5
+  if [ -n "$entry" ]; then o=$(cd ../difftest && CORDIS_ENTRY="$entry" DIFFTEST_STYLE=$style DIFFTEST_LIB=$lib NAME=check-$label sh run.sh 3 2>&1) || { echo "$o" | tail -20; echo "difftest $label 失败"; exit 1; }
+  else o=$(cd ../difftest && env -u CORDIS_ENTRY DIFFTEST_STYLE=$style DIFFTEST_LIB=$lib NAME=check-$label sh run.sh 3 2>&1) || { echo "$o" | tail -20; echo "difftest $label 失败"; exit 1; }; fi
+  sum=../difftest/.out/summary-check-$label.md
+  DT_N=$(sed -n 3p "$sum" | sed 's/.* \([0-9]*\) 个有分歧.*/\1/')
+  kinds=$(awk -F'|' '/^\| [a-z-]+ \|/ { gsub(/ /, "", $2); print $2 }' "$sum" | sort -u | tr '\n' ' ')
+  echo "$label: $(sed -n 3p "$sum") 种类: ${kinds:-无}"
+  for k in $kinds; do case " $allowed " in *" $k "*) ;; *) echo "difftest $label: 出现了没预料的分歧种类 $k (见 $sum)"; exit 1;; esac; done
+}
+RC16_ENTRY=${RC16_DIR:+$RC16_DIR/packages/core/src/index.ts}
+FORK_ENTRY=$FORK_DIR/packages/core/src/index.ts
+# EDSL 写法: 只有差异 c, 三份 Cordis 的分歧数相同 (适配层两代的内核给出同样的结果); intersect 全部一致
+dt edsl-dsh "" edsl core "insert-refused"; EDSL_DSH=$DT_N
+dt intersect-dsh "" edsl intersect ""
+for g in rc16 fork; do
+  if [ "$g" = rc16 ]; then e=$RC16_ENTRY; else e=$FORK_ENTRY; fi
+  if [ -z "$e" ] || [ ! -f "$e" ]; then echo "(跳过 $g: 没有入口)"; continue; fi
+  dt edsl-$g "$e" edsl core "insert-refused"
+  [ "$DT_N" = "$EDSL_DSH" ] || { echo "difftest edsl-$g: $DT_N 个分歧, dsh 是 $EDSL_DSH"; exit 1; }
+  dt intersect-$g "$e" edsl intersect ""
+  # fn、gen 写法: 差异 c 与 e (undo-order 或 retire-early); fork 另有 clear (它自带的视图变了就重试, 核心演算没有 VClear)
+  allowed="insert-refused undo-order retire-early"; [ "$g" = fork ] && allowed="$allowed clear"
+  dt fn-$g "$e" fn core "$allowed"
+  dt gen-$g "$e" gen core "$allowed"
+done
+
 echo "### dsh-whale-widget 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WHALE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-whale-widget/0.4.2/package/lib/index.js}" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/whale.mjs )

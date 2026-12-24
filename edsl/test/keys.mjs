@@ -12,7 +12,7 @@ const { toCordis, contributions, conflicts } = require('../runtime/cordis.js')
 const { I } = require('../runtime/rt.js')
 const P = require(path.resolve(process.argv[2]))
 
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 const turn = () => new Promise((r) => setImmediate(r))
 const settle = async () => { for (let i = 0; i < 50; i++) await turn() }
 
@@ -44,7 +44,7 @@ await check('私有依赖只能由祖先满足: vault-reader 单独装上时停�
 
 await check('父 fiber 卸载时, 私有服务撤销之前 reader 已经退出 (差异 e: 私有依赖是真依赖)', async () => {
   let reader = null
-  const offP = root.on('internal/plugin', (fiber) => { if (fiber.name === 'vault-reader') reader ??= fiber })
+  const offP = root.on(FIBER_EVENT, (fiber) => { if (fiber.name === 'vault-reader') reader ??= fiber })
   const v = root.plugin(toCordis(P.vault, { instance: 'v4' }))
   await settle()
   offP()
@@ -58,7 +58,7 @@ await check('父 fiber 卸载时, 私有服务撤销之前 reader 已经退出 (
   await settle()
   offS()
   assert.strictEqual(contributions(root, 'secret', 'v4'), null)
-  assert.ok(readerAtWithdraw === 'DISPOSED' || reader.uid === null, `reader was ${readerAtWithdraw} when secret was withdrawn`)
+  assert.ok(readerAtWithdraw === 'DISPOSED' || gone(reader), `reader was ${readerAtWithdraw} when secret was withdrawn`)
 })
 
 const names = (cs) => (cs ?? []).map((c) => c.name)

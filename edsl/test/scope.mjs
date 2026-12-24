@@ -15,12 +15,12 @@ require('../runtime/dsh.js')
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
 
 function host() {
   const root = new Context()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -83,11 +83,11 @@ await check('agent 先结束: 限制撤销, 反应子 fiber 移除', async () =>
   const g = h.root.plugin(toCordis(gate))
   await h.settle()
   const { fiber } = await h.spawnAgent('a1')
-  const before = [...h.fibers].filter((f) => f.uid !== null).length
+  const before = [...h.fibers].filter((f) => !gone(f)).length
   fiber.dispose()
   await h.settle()
   assert.deepStrictEqual(h.restrictions, [])
-  assert.strictEqual([...h.fibers].filter((f) => f.uid !== null).length, before - 2) // agent 与反应子 fiber
+  assert.strictEqual([...h.fibers].filter((f) => !gone(f)).length, before - 2) // agent 与反应子 fiber
   assert.strictEqual(STATES[g.state], 'ACTIVE')
 })
 

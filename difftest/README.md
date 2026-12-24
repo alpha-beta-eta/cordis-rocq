@@ -21,13 +21,16 @@ sh run.sh 4                       # 长度不超过 4 的编排脚本, 约 27 �
 DIFFTEST_STYLE=gen NAME=dsh-gen sh run.sh 4          # 插件写成 async 生成器
 DIFFTEST_STYLE=edsl NAME=edsl sh run.sh 4            # 插件写成 EDSL 程序, 经 edsl/runtime/cordis.js 运行
 DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect NAME=edsl-intersect sh run.sh 4   # 带载荷的反应, 见"EDSL 写法"末尾
-CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis (D:\cordis 停在 1d10b98; 8dece7f 要先改适配层, 见下文)
+CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis (D:\cordis 停在 1d10b98)
+CORDIS_ENTRY=~/.cache/cordis-edsl/upstream-8dece7f/packages/core/src/index.ts NAME=rc16 sh run.sh 3   # 上游 rc.16, 见"rc.16 一代上的对拍"
 DIFFTEST_MUTANT=fifo NAME=mutant-fifo sh run.sh 3     # 种一个已知错误, 检查测试本身
 DIFFTEST_SCHED=ctl NAME=t2 sh run.sh 3                # 服务操作的完成时机由测试控制 (T2), 见下文
 DIFFTEST_PERMUTE=1 DIFFTEST_SCHED=ctl NAME=t2p sh run.sh 3   # 再让模型一侧对可交换的逆换序 (T2 的后半)
 ```
 
 （2026-12-24）EDSL 写法经 `edsl/runtime/cordis.js`，它现在先认 Cordis 的版本与代际，只支持 dsh 带的 `@deepseek-ai/cordis@4.2.1`（edsl/EDSL.md 第 28 节）。所以 `DIFFTEST_STYLE=edsl` 配上 `CORDIS_ENTRY` 指向上游时，用例在 `toCordis` 处就被拒。核心组件库的写法不经适配层，不受影响。
+
+（2026-12-24，稍后）适配层按代际分了内核，也支持上游 rc.16（`8dece7f`）与 fork 的 `4.0.0-rc.16+fork`（edsl/EDSL.md 第 29 节）。上游 rc.14（`D:\cordis` 的 `1d10b98`）仍被拒。驱动 `cordis/run.mjs` 随后也按代际改了，三种写法都能在 rc.16 一代上对拍，见下文"rc.16 一代上的对拍"。
 
 汇总写到 `.out/summary-<NAME>.md`：按分歧归组，每组给出最短见证和到分歧为止的事件。
 `calc/calculus.ml` 是抽取出来的代码，已提交；改了演算之后在仓库根目录重新抽取：
@@ -762,6 +765,41 @@ RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
 - 失败只有程序失败（`fail`）。演算的操作服务不会拒绝，外部失败不在 `Catch.v` 之内。
 - 演算允许的接法比 rt.js 多（22.2）。比如 `endTry` 不弹帧，在演算里也是允许的 catch，所以对拍查不出这类改动：它查的是 rt.js 的每次 catch 都安全，不查 rt.js 接在了约定的地方。后者由 `edsl/test/catch.js` 看结局。
 - `cwalk` 满足 `Tr`/`Corr` 没有证明。
+
+## rc.16 一代上的对拍（2026-12-24）
+
+驱动 `cordis/run.mjs` 先认人（edsl/EDSL.md 第 28 节）：加载钩子选的那份 Cordis 必须在版本表里，实物是那一代，否则不跑。然后按代际读 Cordis（`DRIVERS` 表）：
+
+| | dsh 4.2.1、rc.14 | rc.15 | rc.16 一代(上游 rc.16、fork) |
+|---|---|---|---|
+| 状态 | 数 | 数 | 名字本身 |
+| 新 fiber 的事件 | `internal/plugin` | `internal/fiber` | `internal/fiber` |
+| 开始处置(快照里的 `!`) | `uid === null` | `uid === null` | `isDisposed` |
+| 服务表 | `ctx.reflect` | `ctx[Context.services]` | `ctx[Context.services]` |
+
+变异（`DIFFTEST_MUTANT`）按 dsh 的内部写，只在 dsh 上跑，别的代际直接拒绝。rc.15 那一行按源码（`2d9c081`）写，没有跑过。
+
+长度不超过 3 的脚本，13 310 个用例（intersect 2 599 个）。上游 rc.16 是 `8dece7f`，fork 是 `main`（核心 `4.0.0-rc.16+fork`）：
+
+| 写法 | dsh 4.2.1 | 上游 rc.16 | fork |
+|---|---|---|---|
+| fn | 656 分歧，5 组：c ×4，undo-order 103 | 672，5 组：c ×4，undo-order 119 | 690，6 组：c ×4，undo-order 119，clear 18 |
+| gen | 644，5 组：c ×4，undo-order 91 | 680，5 组：c ×4，retire-early 127 | 698，6 组：c ×4，retire-early 127，clear 18 |
+| edsl | 553，4 组：c ×4 | 553，4 组：c ×4 | 553，4 组：c ×4 |
+| edsl + intersect | 0 | 0 | 0 |
+
+- **c ×4** 是差异 c（插入时不检查提供冲突），四份 Cordis 一样，各组用例数也一样。
+- **undo-order 与 retire-early** 是差异 e，最短见证都是 `s11212`（`insert P, insert Sp, dispose #1`）。dsh 上，父 fiber 在子 fiber 退出前撤销了更早的效应。rc.16 的 gen 写法里，重放先看到子 fiber 被收走，而父 fiber 的下一项撤销还不是 `USpawn`。两者是同一个差距从两头露出来。用例数不同，是因为两代 Cordis 的调度不一样。
+- **clear 只在 fork 上**，是 fork 的 `feat/retry-failure-on-new-view`：失败的 fiber 在依赖换了实现后不经 reset 就重试。fn、gen 写法对照的是不带 ViewFail 的核心演算（VClear 只在 Listeners 实例化里），所以重放判为分歧。EDSL 写法对照的是带 ViewFail 的演算，fork 上全部一致。这一组说明 fork 的这项改动走的方向与 `errors/ViewFail.v` 相同。
+- **EDSL 写法在三份上完全相同。** 适配层两代的内核给出同样的结果。移植时只有一处要改：rc.16 一代的 ViewFail 一开始在卸载结束时直接清除失败（UNLOADING → PENDING），重放里演算还停在 FAILED，于是有 16 个 fiber-state 分歧（见证 `s657`：`insert P, insert F, dispose #0 @F:0`）。改成先停在 FAILED、再清除（FAILED → PENDING/LOADING），与演算的先 L-Unloaded 再 VClear 一致，分歧就没了（edsl/EDSL.md 29.2）。
+
+`edsl/check.sh` 的"difftest 在 rc.16 一代上"把上表重跑一遍（dsh 只跑 edsl 与 intersect，作对照），并断言：
+
+- EDSL 写法只有 insert-refused，三份 Cordis 的分歧数相同；
+- intersect 没有分歧；
+- fn、gen 写法只有 insert-refused、undo-order、retire-early，fork 另允许 clear。
+
+它只断言分歧的种类，不断言用例数：fn、gen 写法的用例数随调度变，不算回退。
 
 ## 下一步
 
