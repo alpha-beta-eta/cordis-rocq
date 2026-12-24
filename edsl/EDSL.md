@@ -4194,3 +4194,50 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 - **生成形式。** 用了它的插件生成 freer 形式:就地续上要从节点重走。
 - **检查。** 展开期查 `k` 在 `#:optional` 里;OCaml 版由键的类型查(`'o Key.t`)。分析里与 `read?` 一样记进报告行的 `read?=`。
 - **示例。** `late-namer`,两边逐字相同。`test/await.js` 在生成的模块上查:先装停在 `await config` 上,`config` 装上后登记,`early` 不撤。
+
+## 27. 在 fork 上跑 freer 程序(2026-12-24)
+
+第 21–26 节的扩展原先只在 rt.js 上。现在 fork（`alpha-beta-eta/cordis`，私有）的分支 `feat/freer` 把它们做成了包 `@cordisjs/freer`，跑在 fork 的核心上。fork 的提交：`c24e2f1` 是核心的回卷(含 27.3 查出的修复)，`a5b0fe5` 是这个包。用法见包的 `README.md`。
+
+### 27.1 为什么不改适配层
+
+`runtime/cordis.js` 是照 dsh 带的那份 Cordis 写的。它监听 `internal/plugin` 事件，把 fiber 状态当数字比较，还接住了 `_setEpoch`，把 epoch 当字符串处理。fork 基于上游 4.0.0-rc.16（`8dece7f`），这几处都变了：事件改名为 `internal/fiber`，`FiberState` 是字符串，epoch 是数字。所以 `test/cordis.mjs` 经 `CORDIS_ENTRY` 指到 fork 时，第二项就失败。它的 `settle` 收不到 fiber，什么都没加载就返回了；改成看 `internal/fiber` 以后，每个 fiber 又都因为 `epoch.indexOf is not a function` 失败。指到上游 `2d9c081` 时，前几项能过，到第 244 行 `restart().catch` 失败（`restart()` 不再返回 promise）。适配层要移植到 4.x 才能在 fork 上跑生成的插件，这是另一件事，本节没做。
+
+这次的包不经过适配层。它直接用 fork 的 `rewind: true`（`c24e2f1`），每个效应都走一次 `ctx.effect`，用的是同一个 setup 函数；每次访问都记进 fork 的回卷日志（`_noteAccess`）。服务变了，fork 撤到第一次访问它之后、等它回来，然后重新调用 `apply`。包这时不从头跑程序：它按次序接管留下的效应，补记留下的访问，然后从撤到的那条访问的节点续上。
+
+### 27.2 各项扩展怎样落到 fork 上
+
+| 扩展 | rt.js | fork 上的包 |
+|---|---|---|
+| 就地回卷（第 21 节） | 撤销栈的项记下节点，从最后一项留下的项之后续上 | fork 撤效应、等依赖；包从撤到的那条访问续上，快照里带着当时开着的选择点 |
+| 局部 catch（第 22 节） | 撤到选择点，走 handler | 同样撤（逆序、一个一个），并把选择点之后的访问从包的记录和 fork 的日志里一起去掉 |
+| 加载中途等待（第 26 节） | 停在 `await` 上，仍是 Loading，但不算在加载 | 加载在这里结束，fiber 是 ACTIVE，`inspect(fiber).awaiting` 写着在等哪个键；键出现时 fork 按可选服务的变化回卷，包从 `await` 续上 |
+| fiber 内的并发（第 25 节） | `f.threads`，按步交错 | `apply` 里的循环：在等 task 的分支不挡别的分支，task 真的同时在途；轮转规则与 rt.js 相同；回卷时整个 par 区域算一步 |
+| 有界循环（第 24 节） | 前端展开 | 组合子 `loop(xs, max, body, k)` |
+| 试运行（第 23 节） | `Manager.dryRun` | `dryRun(组件, { services })`，结局的名字与 rt.js 相同 |
+
+`par` 区域算一步：区域走完时，把区域里的访问挪到区域开头（包的记录与 fork 的日志都挪）。这样，区域里读过的键一变，整个区域都撤掉，续上时从 par 节点重新交错。
+
+### 27.3 对拍
+
+`test/fork.mjs` 生成随机程序：两个必需键 a、b，一个可选键 k，指令有 put、read、`readOpt k`、`await k`、fail、嵌套的 try、带两三个分支的 par。同一个程序一边在 rt.js 上跑（声明 `rewind`），一边经包在 fork 上跑。事件有 k 出现、a 或 b 重启、b 消失与回来。每个事件之后比较三样：fiber 的阶段，a、b 上贡献的值（按次序），这一步撤掉的项数。种子 3、11、29 各跑 2000 个，全部一致；其中约四成带 par，每轮在 fork 上就地续上约 1430 次，catch 约 330 次。比较时放宽了三处，每处都对应一条已知的差别：
+
+1. **b 不在时，失败与等待都记作"在等 b"。** rt.js 按 ViewFail（`errors/ViewFail.v`）在依赖消失时就清除失败；fork 的 `feat/retry-failure-on-new-view` 要等必需服务都齐了、视图确实换了才重试，这期间仍是 FAILED。b 回来以后，两边都重新加载。
+2. **带 par 的程序不比撤销数，停着等的时候也不比留下了多少项。** rt.js 留下的最后一项若落在 par 区域里，就不续上，整个重新加载（`keptBy` 的 `acc[0].par`）。包续在区域之后那条访问上，或者续在 par 节点上，撤得少。
+3. **撤销数只要求 fork 不多于 rt.js。** rt.js 从最后一项留下的项之后续上。这一项与撤到的位置之间如果有 catch 过的主体，那个主体会再走一遍：put 一次，失败，再撤一次。包从撤到的那条指令续上，不重走。2000 个程序里遇到 1 次。
+
+不放宽这几处时，差别都落在这三类里。对拍过程中还查出、修掉了这些问题：
+
+- 包把 par 里的失败当成不能 catch 的。rt.js 让 par 外面的选择点接住它（撤到选择点就撤掉了所有分支），包改成与它相同。
+- 包的轮转游标跨 par 区域沿用，与 rt.js 每个区域从零数不同，交错因此不同。
+- 回卷前后程序读到的东西都没变时，包原先从头重跑，fork 再按位置接管效应。这时一个形状相同的效应（同一个 setup、同一个标签）被接到了另一个位置上，按位置接管认不出来（SUGGESTIONS.md 8.1 第 2 条说的"认回只能是启发式的"）。现在包记下加载停在哪里（`await` 或程序末尾），从那里续上。对拍里 put 的标签也带上了键和值。
+- fork 核心的一个错（修复并进了 `c24e2f1`）：回卷着等的 fiber 不理会提交时不在、后来出现的可选服务。留下的前缀是按它不在时读的，在新视图下已经不是一次加载的前缀了。核心原先跳过所有不在保留视图里的名字，现在只跳过回卷放掉的那些，这样的可选服务照样再往前撤到第一次访问它处。包的测试 "an optional key that appears meanwhile rewinds deeper" 在不带这个修复的核心上失败（a 上留着 `[1, 'none']`）。
+
+fork 的测试：包 15 个，加上核心的 `rewind.spec.ts` 8 个，全过。fork 的全量测试里失败的只有 WSL `/mnt/d` 上的 39 个环境失败（fs 的 FIFO 与文件监视、package-manager、hmr、http 的 WebSocket），与 `FORK.md` 记的相同。typecheck 与 lint 都干净。
+
+### 27.4 没做
+
+- **包只有 freer 的核心指令。** 有 read、readOpt、await、fail、try、par、effect、task，以及组件自带指令到这些指令的翻译（对拍用它把 rt.js 的 put 翻成 effect）。provide、spawn、on 这些 EDSL 指令没有：它们让 fiber 有提供或有子 fiber，fork 本来也不回卷这样的 fiber。生成的插件要整个在 fork 上跑，得先移植适配层（27.1）。
+- **包读 fork 的内部状态。** 用到 `_log`、`_replay`、`_committed`、`_noteAccess`，以及 catch 时截短 `_log`。所以包只能跑在 fork 上，不能跑在上游 Cordis 上。
+- **续点满足 `es_done` 的前提没有证明。** 包续在撤到的那条指令上，比 rt.js 续得细。它满足 `Ext/Rewind.v`、`Ext/RewindOpt.v` 的 `Tr`/`Corr` 前提这一点，与 rt.js 的情形一样，只由对拍支撑。
+- **rt.js 那两处保守的地方可以照包的做法改。** 一处是 par 区域里的项让 rt.js 不续上，另一处是 rt.js 从最后一项留下的项之后续上。改了以后，对拍就不必放宽第 2、3 处。

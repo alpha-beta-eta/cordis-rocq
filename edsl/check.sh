@@ -131,6 +131,13 @@ node test/dryrun.js out/racket/catch.js; node test/dryrun.js out/ocaml/catch.js 
 node test/loop.js out/racket/catch.js; node test/loop.js out/ocaml/catch.js | tail -1
 node test/par.js 2000 out/racket/catch.js; node test/par.js 2000 out/ocaml/catch.js | tail -1
 node test/await.js 2000 out/racket/catch.js; node test/await.js 2000 out/ocaml/catch.js | tail -1   # 加载中途等待 (edsl/EDSL.md 26): 先等后到与先到结局相同   # fiber 内的并发 (edsl/EDSL.md 25): 与走出的交错的顺序程序对拍   # 有界循环 (edsl/EDSL.md 24)   # 局部 catch (edsl/EDSL.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
+echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/EDSL.md 27)"
+# fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
+if [ -f "${FORK:-/mnt/d/cordis-fork}/packages/freer/lib/index.js" ]; then
+  FORK="${FORK:-/mnt/d/cordis-fork}" node test/fork.mjs 500
+else
+  echo "(跳过: 没有找到构建好的 fork, 设 FORK 指向 cordis-fork 的检出)"
+fi
 node test/patient.js   # 耐心调度 (edsl/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
 node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
 node test/emit.js out/ocaml/examples.js
