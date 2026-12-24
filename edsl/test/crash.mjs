@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js
 // edsl/EDSL.md 10.56 在真实的 Cordis 上 (经 runtime/cordis.js): tcp, crash (Active 时与加载中), connect 的重连. 与 rt.js
 // (test/crash.js) 用同一份原语实现; 这里看的是适配层把 crash 记成 Cordis 的失败: 状态 FAILED, 种类 external, 依赖换了才清除.
 

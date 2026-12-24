@@ -115,7 +115,7 @@ tail -1 /tmp/edsl-lint.out
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
 node test/gate.js
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/gate.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/gate.mjs edsl/out/racket/examples.js )
 export EDSL_GATE=1   # 之后的运行时测试 (rt.js 与真实的 Cordis) 都在闸门下跑
 
 echo "### 生命周期测试"
@@ -131,6 +131,24 @@ node test/dryrun.js out/racket/catch.js; node test/dryrun.js out/ocaml/catch.js 
 node test/loop.js out/racket/catch.js; node test/loop.js out/ocaml/catch.js | tail -1
 node test/par.js 2000 out/racket/catch.js; node test/par.js 2000 out/ocaml/catch.js | tail -1
 node test/await.js 2000 out/racket/catch.js; node test/await.js 2000 out/ocaml/catch.js | tail -1   # 加载中途等待 (edsl/EDSL.md 26): 先等后到与先到结局相同   # fiber 内的并发 (edsl/EDSL.md 25): 与走出的交错的顺序程序对拍   # 有界循环 (edsl/EDSL.md 24)   # 局部 catch (edsl/EDSL.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
+echo "### Cordis 的版本与代际 (edsl/EDSL.md 28): 每份认得的 Cordis 上核对身份、指纹, 适配层支持的能用, 不支持的拒绝, 冒名与混用被拒"
+( cd .. && EXPECT=@deepseek-ai/cordis@4.2.1 node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs | tail -1 )
+version_on() { # 期望的身份, 入口; 入口不在就跳过
+  if [ -f "$2" ]; then ( cd .. && CORDIS_ENTRY="$2" EXPECT="$1" node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs | tail -1 )
+  else echo "(跳过 $1: 没有 $2)"; fi
+}
+version_on cordis@4.0.0-rc.14 "${CORDIS_RC14:-/mnt/d/cordis/packages/core/src/index.ts}"
+version_on cordis@4.0.0-rc.15 "${CORDIS_RC15:-/mnt/d/cordis-latest/packages/core/src/index.ts}"
+# 上游 rc.16 取 fork 的镜像分支 upstream-main (只快进, 等于上游), 导出到缓存里, 按提交号分目录
+FORK_DIR="${FORK:-/mnt/d/cordis-fork}"
+if [ -d "$FORK_DIR/.git" ]; then
+  RC16_COMMIT=$(git -C "$FORK_DIR" rev-parse --short upstream-main)
+  RC16_DIR="$HOME/.cache/cordis-edsl/upstream-$RC16_COMMIT"
+  [ -f "$RC16_DIR/packages/core/src/index.ts" ] || { mkdir -p "$RC16_DIR" && git -C "$FORK_DIR" archive upstream-main packages/core | tar -x -C "$RC16_DIR"; }
+  version_on cordis@4.0.0-rc.16 "$RC16_DIR/packages/core/src/index.ts"
+fi
+version_on cordis@4.0.0-rc.16+fork "$FORK_DIR/packages/core/src/index.ts"
+
 echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/EDSL.md 27)"
 # fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
 if [ -f "${FORK:-/mnt/d/cordis-fork}/packages/freer/lib/index.js" ]; then
@@ -174,80 +192,80 @@ node tutorial/run.js out/racket/tutorial.js   # 教程 (TUTORIAL.md) 第 1-6 节
 
 echo "### 真实的 Cordis (经 runtime/cordis.js)"
 [ -d ../checker/.vendor ] || sh ../checker/setup.sh
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/cordis.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/scope.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/each.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/config.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/contrib.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ext.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/proc.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/calls.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/net.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/mount.mjs )   # mount: 子插件的登记落在 agent 自己的 tools 上
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/dom.mjs )   # 客户端原语经适配层
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/world.mjs edsl/out/racket/examples.js )   # dsh 的世界: 读设置、工具表与 observe
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/cordis.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/scope.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/each.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/config.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/contrib.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/ext.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/proc.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/calls.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/net.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/mount.mjs )   # mount: 子插件的登记落在 agent 自己的 tools 上
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/dom.mjs )   # 客户端原语经适配层
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/world.mjs edsl/out/racket/examples.js )   # dsh 的世界: 读设置、工具表与 observe
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js )
 # 适配层的耐心闸门 (edsl/EDSL.md 16): ReachSpawn 的两个反例, 闸门关着与开着; EDSL_PATIENT=1 sh check.sh 让整套真实 Cordis 测试都在闸门下跑
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/patient.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/emit.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/persist.mjs )
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/patient.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/emit.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/persist.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
 echo "### dsh-whale-widget 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WHALE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-whale-widget/0.4.2/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/whale.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/whale.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-whale-widget@0.4.2, 设 PLUGINS_ROOT 或 WHALE_ORIG)"
 fi
 
 echo "### dsh-windows-mcp 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${WMCP_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-windows-mcp/0.2.11/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/wmcp.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/wmcp.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-windows-mcp@0.2.11, 设 PLUGINS_ROOT 或 WMCP_ORIG)"
 fi
 
 echo "### dsh-pet 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${PET_ROOT:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-pet/0.4.9/package}/src/host/index.ts" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/pet.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/pet.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-pet@0.4.9 的源码, 设 PLUGINS_ROOT 或 PET_ROOT)"
 fi
 
 echo "### dsh-context 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${CONTEXT_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-context/0.87.1/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/context.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/context.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-context@0.87.1, 设 PLUGINS_ROOT 或 CONTEXT_ORIG)"
 fi
 
 echo "### dsh-ops 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件换成同形的 test/fixtures/ops-shape)"
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/ops.mjs )
 echo "### dsh-ops 改写的 Windows 图 (嵌套部件; 原插件换成 ops-shape 的 Windows 形状)"
-( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/ops-win.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/ops-win.mjs )
 
 echo "### dsh-token-diet 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${DIET_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-token-diet/0.1.0/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/diet.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/diet.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-token-diet@0.1.0, 设 PLUGINS_ROOT 或 DIET_ORIG)"
 fi
 
 echo "### deep-view 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${VIEW_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/deep-view/0.1.2/package/src/host/install.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/view.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/view.mjs )
 else
   echo "(跳过: 没有找到原插件 deep-view@0.1.2, 设 PLUGINS_ROOT 或 VIEW_ORIG)"
 fi
 
 echo "### dsh-agent-compare 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${COMPARE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/compare.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/compare.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-agent-compare@3.3.0, 设 PLUGINS_ROOT 或 COMPARE_ORIG)"
 fi
@@ -255,14 +273,14 @@ fi
 echo "### dsh-plugin-wallpaper-engine 主行的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 # 原插件静态 import 八个子包, 要装好的依赖树: npm install dsh-plugin-wallpaper-engine@1.4.3, WE_ORIG 指向其中的 lib/index.js
 if [ -n "$WE_ORIG" ] && [ -f "$WE_ORIG" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/wallpaper.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/wallpaper.mjs )
 else
   echo "(跳过: 设 WE_ORIG 指向装好的 dsh-plugin-wallpaper-engine@1.4.3 的 lib/index.js)"
 fi
 
 echo "### @michengai/dsh-skills-manager 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${SM_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/skills.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/skills.mjs )
 else
   echo "(跳过: 没有找到原插件 @michengai/dsh-skills-manager@1.5.0, 设 PLUGINS_ROOT 或 SM_ORIG)"
 fi
@@ -271,21 +289,21 @@ echo "### dsh-onebot-qq 主条目的 EDSL 改写 (真实的 Cordis, 宿主服务
 # 原插件要连同依赖装好: npm install --legacy-peer-deps dsh-onebot-qq@0.11.0 @deepseek-ai/schemastery, 再把宿主的
 # @deepseek-ai/{cordis,dsh-agent,dsh-llm,dsh-session,dsh-tools,dsh-typert-protocol} 链进去; OB_ORIG 指向其中的 lib/index.js
 if [ -n "$OB_ORIG" ] && [ -f "$OB_ORIG" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/onebot.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot.mjs )
 else
   echo "(跳过: 设 OB_ORIG 指向装好的 dsh-onebot-qq@0.11.0 的 lib/index.js)"
 fi
 
 echo "### dsh-genui 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 原插件经 settings 写 volatile 字段, 改写的档位是持久数据)"
 if [ -f "${GENUI_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-genui/0.3.4/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/genui.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/genui.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-genui@0.3.4, 设 PLUGINS_ROOT 或 GENUI_ORIG)"
 fi
 
 echo "### dsh-image-gen 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩; 订阅登录一项在 1455 端口起原插件的 OAuth 回调服务器)"
 if [ -f "${IMAGEGEN_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-image-gen/0.11.4/package/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/imagegen.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/imagegen.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-image-gen@0.11.4, 设 PLUGINS_ROOT 或 IMAGEGEN_ORIG)"
 fi
@@ -293,7 +311,7 @@ fi
 echo "### @tencent-connect/dsh-qqbot 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主服务是桩, QQ 一侧是回环上的假网关)"
 # 原插件要连同依赖装好 (发布包里没有 node_modules): npm install @tencent-connect/dsh-qqbot@0.5.5 到 ~/.cache/cordis-check/qqbot-orig
 if [ -f "${QQBOT_ORIG:-$HOME/.cache/cordis-check/qqbot-orig/node_modules/@tencent-connect/dsh-qqbot/lib/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/qqbot.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/qqbot.mjs )
 else
   echo "(跳过: 没有找到装好的原插件 @tencent-connect/dsh-qqbot@0.5.5, 见 edsl/test/qqbot.mjs 开头, 或设 QQBOT_ORIG)"
 fi
@@ -302,7 +320,7 @@ echo "### dsh-prime-memory 宿主半侧的 EDSL 改写 (真实的 Cordis, 宿主
 # 原插件要连同依赖装好: npm install dsh-prime-memory@0.26.72 到 ~/.cache/cordis-check/pm-orig, 它的 peer 依赖 (@deepseek-ai/dsh-llm、
 # dsh-tools、dsh-home-paths) 链到 dsh-host 里装好的那份 (见 edsl/test/memory.mjs 开头)
 if [ -f "${PRIME_MEMORY_ORIG:-$HOME/.cache/cordis-check/pm-orig/node_modules/dsh-prime-memory/dist/index.js}" ]; then
-  ( cd .. && node --no-warnings --import ./checker/register.mjs edsl/test/memory.mjs )
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/memory.mjs )
 else
   echo "(跳过: 没有找到装好的原插件 dsh-prime-memory@0.26.72, 见 edsl/test/memory.mjs 开头, 或设 PRIME_MEMORY_ORIG)"
 fi

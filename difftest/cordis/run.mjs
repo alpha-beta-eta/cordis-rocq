@@ -1,5 +1,5 @@
 // 在真实的 Cordis 上跑测试用例, 记下每个生命周期事件和事件发生时的状态快照, 写成 replay 读的文本格式.
-// 用法 (WSL): node --import ../../checker/register.mjs run.mjs <cases.json> <out.txt> [i/N]
+// 用法 (WSL): node --import ../../edsl/register.mjs run.mjs <cases.json> <out.txt> [i/N]
 // 给出 i/N 时只跑编号模 N 余 i 的用例 (并行用).
 //
 // cases.json 是 { lib: [组件], cases: [用例] }, 用例里没有 comps 时用 lib. 用例:

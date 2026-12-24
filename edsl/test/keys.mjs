@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/keys.mjs edsl/out/racket/examples.js
 // 键卫生经适配层在真实的 Cordis 上 (edsl/EDSL.md 10.18): 私有名按实例区分, 私有依赖由祖先满足, 父 fiber 等子 fiber.
 // 导出名多个提供者 (K4) 经每个导出名的选择器与别名 fiber 实现 (runtime/cordis.js).
 

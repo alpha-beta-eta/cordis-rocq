@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/pet.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/pet.mjs
 // dsh-pet 0.4.9 的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/pet 装) 在真实的 Cordis 上, 宿主服务是桩.
 // 业务逻辑是原插件随包发布的源码, 从 $PLUGINS_ROOT/dsh-pet/0.4.9/package 读 (或 $PET_ROOT).
 // 检查: 登记与原插件相同 (命令的元数据取自源码); 卸载无残留 (路由, 命令, 监听, 语音实现, 计时器);

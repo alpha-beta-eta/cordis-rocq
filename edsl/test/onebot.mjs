@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/onebot.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/onebot.mjs
 // dsh-onebot-qq 0.11.0 主条目的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/onebot 装) 在真实的 Cordis 上, 宿主服务是桩,
 // NapCat 是一个本地的 WebSocket 服务 (正向模式, 插件连它). 业务逻辑是原插件的发布包, 要连同依赖装好 ($OB_ORIG 指向
 // 装好的 lib/index.js; 原插件的 peer 依赖取宿主的包). 检查: 配置经 pluginConfig 读 (连哪个 NapCat、谁是管理员); 斜杠命令

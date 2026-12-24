@@ -13,6 +13,14 @@ const { I, Manager } = require('../runtime/rt.js')
 const FORK = process.env.FORK ?? '/mnt/d/cordis-fork'
 const { Context, FiberState } = await import(`${FORK}/packages/core/lib/index.js`)
 const F = await import(`${FORK}/packages/freer/lib/index.js`)
+// 严格认人 (edsl/EDSL.md 第 28 节): 构建出来的核心必须是 fork 的版本, 实物是 fork 一代
+{
+  const versions = require('../runtime/cordis-versions.js')
+  const { Fiber } = await import(`${FORK}/packages/core/lib/index.js`)
+  const pkg = JSON.parse(await (await import('node:fs/promises')).readFile(`${FORK}/packages/core/package.json`, 'utf8'))
+  const v = versions.identify(pkg, Fiber.prototype)
+  if (v.key !== 'cordis@4.0.0-rc.16+fork') throw new Error(`fork.mjs 要 fork 的核心, ${FORK} 是 ${v.key}`)
+}
 
 const N = Number(process.argv[2] ?? 500)
 let seed = Number(process.argv[3] ?? 1)

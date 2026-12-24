@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/context.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/context.mjs
 // dsh-context 0.87.1 宿主半侧的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/context 装) 在真实的 Cordis 上, 宿主服务是桩.
 // 业务逻辑是原插件的发布包, 从 $PLUGINS_ROOT/dsh-context/0.87.1/package 读 (或 $CONTEXT_ORIG).
 // 检查: 登记与原插件相同 (15 条路由, 3 个投影, 2 个提示段, 6 个监听器, agent/pre-step 排在最前); 原插件读的服务都声明了;

@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/whale.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/whale.mjs
 // dsh-whale-widget 的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/whale 装) 在真实的 Cordis 上, 宿主服务是桩:
 // webServer 按 dsh 的语义 (重名抛错, 登记返回裸 disposer), credentials, connection 只给出形状.
 // 原插件从 $PLUGINS_ROOT/dsh-whale-widget/0.4.2/package 读 (或 $WHALE_ORIG).

@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./checker/register.mjs edsl/test/dom.mjs
+// 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./edsl/register.mjs edsl/test/dom.mjs
 // 客户端原语 (edsl/EDSL.md 10.60) 经适配层在真实的 Cordis 上: 生成的 badge 装上即挂徽标、监听器、监视器, 卸载全撤;
 // 页面不满足时 fiber 失败, 不留东西. 假 DOM 与 test/dom.js 的同一种, 这里只留 badge 用到的.
 

@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/emit.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/emit.mjs
 // 发出事件经适配层放到真实的 Cordis 上 (edsl/EDSL.md 第 18 节):
 // - 链: 宿主发出 a, R1 的反应发出 b (Cordis 的 ctx.emit), R2 的反应收到;
 // - 只投递给 Active: 反应者 R 进入 UNLOADING 以后收不到, 即使撤销栈还没走到这条登记 (依赖者 E 卸载慢, Cordis 先等它);

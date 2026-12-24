@@ -451,7 +451,7 @@ contributions(root, 'tools')   // greet、list、write
 `tutorial/cordis.mjs` 把第 2、3 节的过程在真实的 Cordis 上重走一遍，结果相同。在仓库根目录下运行：
 
 ```sh
-node --no-warnings --import ./checker/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
+node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
 ```
 
 适配层替插件补上 Cordis 本身不给的东西：撤销按后进先出串行执行（Cordis 本来并发执行 disposer）、可选依赖、失败按视图记录、
