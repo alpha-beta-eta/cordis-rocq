@@ -5,7 +5,8 @@
 
      insert i c      OInsert (c,[])          refuse c      OInsert disabled
      dispose i 1     ODispose n              restart i 1   ORestart n, or es_give by ORestart when n waits
-     begin divert leave undo unloaded remove retire step   the core label (es_run, es_undo,
+     begin divert leave undo unloaded remove retire step   the core label (a read is a step:
+                     an operation with the identity inverse, so it is on the undo stack) (es_run, es_undo,
                      es_rew_unloaded, es_unloaded by the phase of n)
      rewind i ks w   es_rewind (w: LDivert or LLeave)
      done i          es_done                 resume i      es_resume
@@ -35,6 +36,7 @@ let prog_of (s : string) : rProg =
     | w :: rest -> (
         match split_on '.' w with
         | [ "op"; k; v ] -> rput (int_of_string k) (int_of_string v) (go rest)
+        | [ "read"; k ] -> rread (int_of_string k) (go rest)
         | [ "provide"; k ] -> rprovide (int_of_string k) (go rest)
         | [ "spawn"; c ] -> rspawn (int_of_string c) (go rest)
         | _ -> failwith ("bad instruction " ^ w))
@@ -117,7 +119,7 @@ let next_instr r n =
       match p with
       | PDone -> Some (0, [])
       | PFail -> Some (1, [])
-      | POp (k, a, _) -> ( match (Obj.magic a : int lOp) with LOn v -> Some (2, [ k; v ]) | LPrepend v -> Some (5, [ k; v ]))
+      | POp (k, a, _) -> ( match (Obj.magic a : rOp) with ROn v -> Some (2, [ k; v ]) | RRead -> Some (6, [ k ]))
       | PProvide (k, _, _) -> Some (3, [ k ])
       | PSpawn ((c, _), _) -> Some (4, [ c ]))
   | _ -> None
@@ -127,6 +129,7 @@ let show_instr = function
   | Some (2, [ k; v ]) -> Printf.sprintf "POp(k%d,+%d)" k v
   | Some (3, [ k ]) -> Printf.sprintf "PProvide(k%d)" k
   | Some (4, [ c ]) -> Printf.sprintf "PSpawn(c%d)" c
+  | Some (6, [ k ]) -> Printf.sprintf "POp(k%d,read)" k
   | Some _ -> "?"
   | None -> "(not loading)"
 
@@ -226,6 +229,7 @@ let event r words =
       | [ "done" ] -> expect_instr r n (0, []) "finishes loading"
       | [ "put"; k; v ] -> expect_instr r n (2, [ int_of_string k; int_of_string v ]) ("puts " ^ v ^ " on k" ^ k)
       | [ "provide"; k ] -> expect_instr r n (3, [ int_of_string k ]) ("provides k" ^ k)
+      | [ "read"; k ] -> expect_instr r n (6, [ int_of_string k ]) ("reads k" ^ k)
       | [ "spawn"; _ ] -> ()
       | _ -> failwith ("bad step " ^ String.concat " " what));
       let m = r.gamma.next in

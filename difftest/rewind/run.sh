@@ -3,7 +3,7 @@
 # 1. 编译 replay (rewind/calculus.ml 由 ExtractRewind.v 抽取, 见 README.md);
 # 2. 在 rt.js 上跑 run.mjs 的用例, 轨迹交给 replay 重放;
 # 3. 按分歧种类计数, 每类给出最短见证. 结果写到 .out/rewind.txt.
-# RT_MUTANT=restart-body|no-kept|resume-early 跑故意改坏的回卷 (对拍的自检).
+# RT_MUTANT=restart-body|no-kept|resume-early|no-read-stack 跑故意改坏的回卷 (对拍的自检).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 LEN=${1:-3}

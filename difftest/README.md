@@ -651,11 +651,13 @@ rt.js 的局部回卷（[EDSL.md](../edsl/EDSL.md) 第 21 节）对 `theories/Ex
 
 ```sh
 sh rewind/run.sh 3              # 长度不超过 3 的脚本, 4 个调度 (顺序与种子 1-3)
-sh rewind/run.sh 4              # 长度 4, 约 29 万次运行
+sh rewind/run.sh 4              # 长度 4, 约 50 万次运行
 RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 ```
 
 改了演算之后在仓库根目录重新抽取：`coqc -Q theories Cordis difftest/ExtractRewind.v`。
+
+**服务。**（2026-12-24 起）在 `Services/Listeners.v` 的贡献之外，多一个读 `RRead`：状态不变，逆是恒等，输出 `tt`。读和别的操作一样入撤销栈（`UOp`），`Kept` 也算它，所以在换掉的键上读过之后做的 put，要撤到读之前。rt.js 的 freer 插件的读入栈，就是为了这一点（EDSL.md 21.4）。rt.js 把读到的值交给程序，演算不建模这个值，测试程序也不用它。
 
 **可执行的 `EStep`。** `EStep` 是关系，有两处要变成函数。
 - 组件表 `drop` 由前提 `Hdeps`、`Hprovs`、`Hbody` 刻画。`ExtractRewind.v` 把组件取成"基本组件的编号与去掉的键"这一对 `(i, ks)`，`drop (i, ks) ks' = (i, ks ++ ks')`，三条前提按定义成立。
@@ -667,7 +669,7 @@ RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 
 **比较的内容。**
 - 每一步之后比较的内容与 rt.js 对拍相同，fiber 的状态多三种：`REWINDING`、`WAITING`、`GIVING`，分别对应 `PRew`、`PWait`、`PGive`。
-- 每个 put 都要是演算程序的下一条指令。所以 `done`、`resume`、`deeper` 之后，rt.js 从撤销栈里记下的节点续上的指令，要与 `rwalk` 读出的程序逐条相同。
+- 每个 put 与读都要是演算程序的下一条指令。所以 `done`、`resume`、`deeper` 之后，rt.js 从撤销栈里记下的节点续上的指令，要与 `rwalk` 读出的程序逐条相同。
 - rt.js 落定时，演算里不能有：正常的 fiber 还能走的生命周期标签、回卷中或放弃中的 fiber、能续上的等待，以及留下的键已经变了的等待。
 
 **用例。** 组件库在 `rewind/run.mjs`：
@@ -675,13 +677,20 @@ RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 - 依赖两个键、按不同次序 put 的回卷组件 c2、c3、c8；
 - 依赖链上的 c4（提供 2，依赖 0）与 c5（依赖 2、1）；
 - 标了 rewind 但 spawn 的 c6，它不能回卷；
-- 普通的 c7。
+- 普通的 c7；
+- 带读的回卷组件 c9、c10。c9 读 0 之后在 1 上 put，0 换了就要撤空，从头读起；c10 在 0 上 put、读 1、再在 0 上 put，1 换了就撤到第一个 put，从读 1 处续上。
 
 动作是 insert、dispose、restart，每个之后 settle。回卷至少要装好两个提供者、一个回卷组件，再改一个提供者，共四步，等待中再被改动要五步以上。所以除了长度不超过 n 的全部脚本，还枚举"先装 c0、c1，再走至多 n 步"的脚本。
 
 **结果。** 全部一致：
 - 长度 3、4 个调度，17 980 次运行；
 - 长度 4、4 个调度，287 492 次运行。其中 rewind 与 done 各 56 568 次，resume 29 556 次，give 3 664 次，deeper 2 416 次。
+
+（2026-12-24）加上读之后，仍然全部一致：
+- 长度 3、4 个调度，27 708 次运行；
+- 长度 4、4 个调度，502 084 次运行。其中 rewind 与 done 各 121 624 次，resume 63 236 次，give 7 008 次，deeper 4 624 次。
+
+在长度 4、顺序调度下，从读处续上的有 1 250 次（c10 的读 1），撤空后从头读起的有 3 512 次（c9）。
 
 等着的 fiber 被 restart、被 dispose，两种情形都出现了（长度 3、两个调度时各 12 次）。直接用 rt.js 自己的 `settle` 的测试在 `edsl/test/rewind.js`。
 
@@ -690,8 +699,11 @@ RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 - `no-kept`：不等撤到只剩留下的键就 done。840 次，`es_done` 不可用。
 - `resume-early`：等着时不看去掉的键回没回来就续上。840 次，`es_resume` 不可用。
 
+加上读之后又加了一个，长度 3、两个调度时四个都被查出（restart-body 432 次，no-kept 与 resume-early 各 1 544 次）：
+- `no-read-stack`：读不入栈，生成器插件就是这样。共 828 次分歧：502 次 `es_done` 不可用，因为演算的栈顶还有读；326 次贡献不符，rt.js 留下了按换掉的键读过之后做的 put。
+
 **局限。**
-- 只有 put（`Services/Listeners.v`），没有读，也没有带输出的操作。
+- 操作只有 put 与读，输出都是 `tt`。读到的值演算不建模，续上时 rt.js 交回记下的值，这一点不在对拍之内。
 - 不含失败（核心规则，不是 `ViewFail`）。
 - `rwalk` 满足 `Tr`/`Corr` 没有证明。所以对拍查的是"rt.js 续上的程序就是沿留下的项读出的那个"，不是"它满足 `es_done` 的前提"。
 

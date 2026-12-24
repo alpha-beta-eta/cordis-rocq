@@ -11,7 +11,7 @@
 //   状态: PENDING FAILED LOADING ACTIVE UNLOADING, 回卷中的另有 REWINDING (PRew) WAITING (PWait) GIVING (PGive)
 //   事件: insert <id> <c> | refuse <c> | dispose <id> <0|1> | restart <id> <0|1>
 //         begin | divert | leave | undo | unloaded | remove <id> | retire <id> <child>
-//         step <id> done | step <id> put <k> <v> | step <id> provide <k> | step <id> spawn <child>
+//         step <id> done | step <id> put <k> <v> | step <id> read <k> | step <id> provide <k> | step <id> spawn <child>
 //         rewind <id> <ks> <divert|leave> | done <id> | resume <id> | give <id> | deeper <id> <ks>
 //   settled | stuck
 //   end
@@ -32,6 +32,10 @@ export const LIB = [
   { deps: [1], provs: [], body: [['spawn', 7], ['op', 1, 8]], rewind: true },
   { deps: [0], provs: [], body: [['op', 0, 9]] },
   { deps: [0, 1], provs: [], body: [['op', 1, 10], ['op', 1, 11], ['op', 0, 12]], rewind: true },
+  // 读 (rt.js 的 freer 插件的读入栈, 逆是恒等): c9 读 0 之后在 1 上 put, 0 换了就要撤过这个 put 与读;
+  // c10 在 0 上 put、读 1、再在 0 上 put, 1 换了就撤到第一个 put, 从读 1 处续上
+  { deps: [0, 1], provs: [], body: [['read', 0], ['op', 1, 13]], rewind: true },
+  { deps: [0, 1], provs: [], body: [['op', 0, 14], ['read', 1], ['op', 0, 15]], rewind: true },
 ]
 
 // 脚本: 每个动作之后 settle. 动作是 insert c、dispose i、restart i (i 是第 i 次 insert).
@@ -70,6 +74,7 @@ const freer = (instr, defs) => {
     if (j === instr.length) return { done: true }
     const [kind, ...args] = instr[j]
     const op = kind === 'op' ? I.put(`${args[0]}`, args[1])
+      : kind === 'read' ? I.read(`${args[0]}`)
       : kind === 'provide' ? I.provide(`${args[0]}`, {})
       : kind === 'spawn' ? I.spawn(defs[args[0]])
       : null
@@ -88,6 +93,11 @@ function runCase(tc, seed) {
       if (f.acc.length > 0) f.acc[0] = { ...f.acc[0], at: { next: () => f.plugin.body() } }
       return orig(f, ...a)
     }
+  }
+  if (MUT === 'no-read-stack') {
+    // 读不入栈 (生成器插件的做法): 按换掉的键上读到的值做的 put 会被当成留下的效应
+    const orig = m._run1.bind(m)
+    m._run1 = (f) => { const r = orig(f); if (f.acc[0]?.kind === 'read') f.acc.shift(); return r }
   }
   if (MUT === 'no-kept') {
     // 不等撤到只剩留下的键: 一回卷就当撤完了 (Kept 不成立时也 done)
@@ -152,6 +162,7 @@ function runCase(tc, seed) {
     if ((r = /^rewind (\S+) (divert|leave)$/.exec(msg))) return `rewind ${id} ${r[1]} ${r[2]}`
     if ((r = /^deeper (\S+)$/.exec(msg))) return `deeper ${id} ${r[1]}`
     if ((r = /^retire #(\d+)$/.exec(msg))) return `retire ${id} ${r[1]}`
+    if ((r = /^read (\S+)$/.exec(msg))) return `step ${id} read ${r[1]}`
     if (/^put /.test(msg)) {
       const u = m.fibers.get(id).acc[0]
       return `step ${id} put ${u.key} ${m.bindings.get(u.key).C.at(-1).value}`

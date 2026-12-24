@@ -1,10 +1,17 @@
 (** * Local rewind as a reference for edsl/runtime/rt.js
 
     An executable form of [theories/Ext/Rewind.v]'s extended step [EStep],
-    at the service rt.js implements ([Services/Listeners.v] with natural
-    number contributions, as in [ExtractRt.v]) and under the core rules
-    (no [ViewFail]: the test programs do not fail, and no theorem covers
-    rewinding under [ViewFail]).
+    under the core rules (no [ViewFail]: the test programs do not fail,
+    and no theorem covers rewinding under [ViewFail]). The service is
+    rt.js's: [Services/Listeners.v]'s contributions (natural numbers, as in
+    [ExtractRt.v]) plus a read, [RRead], that leaves the state as it is and
+    whose inverse is the identity. A read is an operation like any other,
+    so it is an item on the undo stack ([UOp]) and [Kept] counts it: a
+    program that put something after reading a replaced key has to be
+    undone back past the read. rt.js puts the reads of freer plugins on the
+    stack for this reason (edsl/EDSL.md 21.4). Outputs are [unit]: rt.js
+    hands the read value to the program, which the calculus does not
+    model; the test programs ignore it.
 
     The table. A component is a pair [(i, ks)]: the base component [i] of
     the case with the keys [ks] dropped from its dependencies. So
@@ -33,11 +40,22 @@
 
     Compile from the repository root with [-Q theories Cordis]. *)
 
-From Stdlib Require Import List PeanoNat Bool.
+From Stdlib Require Import List PeanoNat Bool Permutation.
 From Cordis Require Import Prelude Service Calculus Services.Listeners Episode.
 Import ListNotations.
 
-Definition ΣL : Service := Listeners nat Nat.eq_dec.
+Inductive ROp : Type := ROn (v : nat) | RRead.
+
+Definition rrun (a : ROp) (t : nat) (s : list nat) : option (list nat * (list nat -> list nat) * unit) :=
+  match a with
+  | ROn v => Some (s ++ [v], remove_first nat Nat.eq_dec v, tt)
+  | RRead => Some (s, fun x => x, tt)
+  end.
+
+Definition ΣL : Service := {|
+  St := list nat; st_eq := @Permutation nat; st_eq_equiv := Permutation_Equivalence nat;
+  Op := ROp; Out := unit; run := rrun
+|}.
 Definition RC : Type := (nat * list nat)%type.
 Definition RProg := @Prog nat ΣL RC.
 Definition RComp := @Component nat ΣL RC.
@@ -58,17 +76,18 @@ Definition rstep (base : nat -> RComp) (γ : RState) (ℓ : @Label RC) : option 
   step Nat.eq_dec ΣL (rprog base) γ ℓ.
 
 (** Builders for the bodies of the base components. *)
-Definition rput (k v : nat) (P : RProg) : RProg := POp (Σ := ΣL) k (@LOn nat v) (fun _ => P).
+Definition rput (k v : nat) (P : RProg) : RProg := POp (Σ := ΣL) k (ROn v) (fun _ => P).
+Definition rread (k : nat) (P : RProg) : RProg := POp (Σ := ΣL) k RRead (fun _ => P).
 Definition rprovide (k : nat) (P : RProg) : RProg := PProvide (Σ := ΣL) k (@nil nat) P.
 Definition rspawn (c : nat) (P : RProg) : RProg := PSpawn (Σ := ΣL) (c, []) P.
 Definition rdone : RProg := PDone (Σ := ΣL).
 Definition rfail : RProg := PFail (Σ := ΣL).
 Definition rcomp (deps provs : list nat) (body : RProg) : RComp := mkComponent deps provs body [].
 
-Definition lop_eqb (a b : LOp nat) : bool :=
+Definition lop_eqb (a b : ROp) : bool :=
   match a, b with
-  | LOn _ x, LOn _ y => Nat.eqb x y
-  | LPrepend _ x, LPrepend _ y => Nat.eqb x y
+  | ROn x, ROn y => Nat.eqb x y
+  | RRead, RRead => true
   | _, _ => false
   end.
 
@@ -267,5 +286,5 @@ From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlNatInt.
 Extraction Language OCaml.
 Set Extraction Output Directory "difftest/rewind".
 Extraction "calculus.ml"
-  rinit rstep restep rmoves rput rprovide rspawn rdone rfail rcomp rbinding rph0
+  rinit rstep restep rmoves rput rread rprovide rspawn rdone rfail rcomp rbinding rph0
   fibers binds next life comp parent disposed acc_of.

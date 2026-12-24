@@ -209,17 +209,15 @@ val step :
 
 val lifecycle_labels : int -> 'a1 label list
 
-type 'cb lOp =
-| LOn of 'cb
-| LPrepend of 'cb
-
 val remove_first : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> 'a1 list
 
-val lrun :
-  ('a1 -> 'a1 -> bool) -> 'a1 lOp -> int -> 'a1 list -> (('a1 list * ('a1
-  list -> 'a1 list)) * unit) option
+type rOp =
+| ROn of int
+| RRead
 
-val listeners : ('a1 -> 'a1 -> bool) -> service
+val rrun :
+  rOp -> int -> int list -> ((int list * (int list -> int list)) * unit)
+  option
 
 val _UU03a3_L : service
 
@@ -249,6 +247,8 @@ val rstep : (int -> rComp) -> rState -> rC label -> rState option
 
 val rput : int -> int -> rProg -> rProg
 
+val rread : int -> rProg -> rProg
+
 val rprovide : int -> rProg -> rProg
 
 val rspawn : int -> rProg -> rProg
@@ -259,7 +259,7 @@ val rfail : rProg
 
 val rcomp : int list -> int list -> rProg -> rComp
 
-val lop_eqb : int lOp -> int lOp -> bool
+val lop_eqb : rOp -> rOp -> bool
 
 val onat_eqb : int option -> int option -> bool
 

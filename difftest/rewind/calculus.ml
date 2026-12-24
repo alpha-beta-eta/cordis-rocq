@@ -738,10 +738,6 @@ let lifecycle_labels n =
   (LBegin n) :: ((LStep n) :: ((LDivert n) :: ((LLeave n) :: ((LUndo
     n) :: ((LRetireChild n) :: ((LUnloaded n) :: ((LRemove n) :: [])))))))
 
-type 'cb lOp =
-| LOn of 'cb
-| LPrepend of 'cb
-
 (** val remove_first : ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 list -> 'a1 list **)
 
 let rec remove_first cb_eq_dec cb = function
@@ -749,24 +745,23 @@ let rec remove_first cb_eq_dec cb = function
 | x :: s' ->
   if cb_eq_dec x cb then s' else x :: (remove_first cb_eq_dec cb s')
 
-(** val lrun :
-    ('a1 -> 'a1 -> bool) -> 'a1 lOp -> int -> 'a1 list -> (('a1 list * ('a1
-    list -> 'a1 list)) * unit) option **)
+type rOp =
+| ROn of int
+| RRead
 
-let lrun cb_eq_dec a _ s =
+(** val rrun :
+    rOp -> int -> int list -> ((int list * (int list -> int list)) * unit)
+    option **)
+
+let rrun a _ s =
   match a with
-  | LOn cb -> Some (((app s (cb :: [])), (remove_first cb_eq_dec cb)), ())
-  | LPrepend cb -> Some (((cb :: s), (remove_first cb_eq_dec cb)), ())
-
-(** val listeners : ('a1 -> 'a1 -> bool) -> service **)
-
-let listeners cb_eq_dec =
-  Obj.magic lrun cb_eq_dec
+  | ROn v -> Some (((app s (v :: [])), (remove_first (=) v)), ())
+  | RRead -> Some ((s, (fun x -> x)), ())
 
 (** val _UU03a3_L : service **)
 
 let _UU03a3_L =
-  listeners (=)
+  Obj.magic rrun
 
 type rC = int * int list
 
@@ -809,7 +804,12 @@ let rstep base _UU03b3_ _UU2113_ =
 (** val rput : int -> int -> rProg -> rProg **)
 
 let rput k v p =
-  POp (k, (Obj.magic (LOn v)), (fun _ -> p))
+  POp (k, (Obj.magic (ROn v)), (fun _ -> p))
+
+(** val rread : int -> rProg -> rProg **)
+
+let rread k p =
+  POp (k, (Obj.magic RRead), (fun _ -> p))
 
 (** val rprovide : int -> rProg -> rProg **)
 
@@ -836,16 +836,16 @@ let rfail =
 let rcomp deps0 provs0 body0 =
   { deps = deps0; provs = provs0; body = body0; reacts = [] }
 
-(** val lop_eqb : int lOp -> int lOp -> bool **)
+(** val lop_eqb : rOp -> rOp -> bool **)
 
 let lop_eqb a b =
   match a with
-  | LOn x -> (match b with
-              | LOn y -> (=) x y
-              | LPrepend _ -> false)
-  | LPrepend x -> (match b with
-                   | LOn _ -> false
-                   | LPrepend y -> (=) x y)
+  | ROn x -> (match b with
+              | ROn y -> (=) x y
+              | RRead -> false)
+  | RRead -> (match b with
+              | ROn _ -> false
+              | RRead -> true)
 
 (** val onat_eqb : int option -> int option -> bool **)
 
