@@ -1477,7 +1477,7 @@ lint 只看得到写在载荷里的 `require`(10.15 "是近似"):npm 包里面�
 
 Worker 脚本在自己的线程里查:同步钩子不被线程继承,闸门开着时 worker 原语开线程以 `--require runtime/gate-worker.js` 预加载,
 线程的入口脚本按 Worker 脚本的角色查。线程不继承 `--import`/`--loader` 一类预加载:Node 22 上线程里同时有 `module.register` 的
-异步钩子与同步钩子时,之后的每个 `import` 都抛 `ERR_METHOD_NOT_IMPLEMENTED`(实测,主线程没有这个问题;`checker/register.mjs`
+异步钩子与同步钩子时,之后的每个 `import` 都抛 `ERR_METHOD_NOT_IMPLEMENTED`(实测,主线程没有这个问题;`edsl/register.mjs`
 就是这样一个预加载,`test/gate.mjs` 的 Worker 一项查的正是它)。
 
 **宿主不受影响。** 导入者不是载荷时钩子什么也不做:rt.js、cordis.js、dsh.js、Cordis、测试自己照样 `require("child_process")`
@@ -4201,7 +4201,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 
 ### 27.1 为什么不改适配层
 
-`runtime/cordis.js` 是照 dsh 带的那份 Cordis 写的。它监听 `internal/plugin` 事件，把 fiber 状态当数字比较，还接住了 `_setEpoch`，把 epoch 当字符串处理。fork 基于上游 4.0.0-rc.16（`8dece7f`），这几处都变了：事件改名为 `internal/fiber`，`FiberState` 是字符串，epoch 是数字。所以 `test/cordis.mjs` 经 `CORDIS_ENTRY` 指到 fork 时，第二项就失败。它的 `settle` 收不到 fiber，什么都没加载就返回了；改成看 `internal/fiber` 以后，每个 fiber 又都因为 `epoch.indexOf is not a function` 失败。指到上游 `2d9c081` 时，前几项能过，到第 244 行 `restart().catch` 失败（`restart()` 不再返回 promise）。适配层要移植到 4.x 才能在 fork 上跑生成的插件，这是另一件事，本节没做。
+`runtime/cordis.js` 是照 dsh 带的那份 Cordis 写的。它监听 `internal/plugin` 事件，把 fiber 状态当数字比较，还接住了 `_setEpoch`，把 epoch 当字符串处理。fork 基于上游 4.0.0-rc.16（`8dece7f`），这几处都变了：事件改名为 `internal/fiber`，`FiberState` 是字符串，epoch 是数字。所以 `test/cordis.mjs` 经 `CORDIS_ENTRY` 指到 fork 时，第二项就失败。它的 `settle` 收不到 fiber，什么都没加载就返回了；改成看 `internal/fiber` 以后，每个 fiber 又都因为 `epoch.indexOf is not a function` 失败。指到上游 `2d9c081` 时，前几项能过，到第 244 行 `restart().catch` 失败（`restart()` 不再返回 promise）。适配层要移植到 4.x 才能在 fork 上跑生成的插件，这是另一件事，本节没做。现在适配层在这些版本上直接拒绝,见第 28 节。
 
 这次的包不经过适配层。它直接用 fork 的 `rewind: true`（`0c7f4ce`），每个效应都走一次 `ctx.effect`，用的是同一个 setup 函数；每次访问都记进 fork 的回卷日志（`_noteAccess`）。服务变了，fork 撤到第一次访问它之后、等它回来，然后重新调用 `apply`。包这时不从头跑程序：它按次序接管留下的效应，补记留下的访问，然后从撤到的那条访问的节点续上。
 
@@ -4241,3 +4241,55 @@ fork 的测试：包 15 个，加上核心的 `rewind.spec.ts` 8 个，全过。
 - **包读 fork 的内部状态。** 用到 `_log`、`_replay`、`_committed`、`_noteAccess`，以及 catch 时截短 `_log`。所以包只能跑在 fork 上，不能跑在上游 Cordis 上。
 - **续点满足 `es_done` 的前提没有证明。** 包续在撤到的那条指令上，比 rt.js 续得细。它满足 `Ext/Rewind.v`、`Ext/RewindOpt.v` 的 `Tr`/`Corr` 前提这一点，与 rt.js 的情形一样，只由对拍支撑。
 - **rt.js 那两处保守的地方可以照包的做法改。** 一处是 par 区域里的项让 rt.js 不续上，另一处是 rt.js 从最后一项留下的项之后续上。改了以后，对拍就不必放宽第 2、3 处。
+
+## 28. Cordis 的版本与代际(2026-12-24)
+
+适配层 `runtime/cordis.js` 碰 Cordis 的内部:状态的数值、epoch 的形状、`_setEpoch`、`_error`、`_revision`、`_refresh`、`_effectiveConfig`。这些在各份 Cordis 里不一样。以前适配层不问用的是哪一份,换一份只会在运行中出错或悄悄做错(第 27.1 节在 fork 上遇到的就是这样)。现在先认人,认不出、对不上就拒绝。
+
+### 28.1 两样都要对上
+
+- **版本**:包名 @ 版本号,取自 `package.json`。只认版本表(`runtime/cordis-versions.js` 的 `VERSIONS`)里登记的,不按"大概兼容"放行。
+- **代际**:Fiber 原型上有哪些方法(只用 `in` 看,不调用)。每一代有一条探针,一份 Cordis 必须恰好让一条成立,而且是版本表给这个版本写的那一代。版本号对、实物不对(`package.json` 与源码不是同一份,或者两份 Cordis 混用了)同样拒绝。
+
+| 版本 | 代际 | 来源 | 探针 | 适配层 |
+|---|---|---|---|---|
+| `@deepseek-ai/cordis@4.2.1` | `dsh-4.2` | deepseek-harness 的 `vendor/cordis`(`9e7a095`) | 有 `resolveConfig`、`_setEpoch`,没有 `_bump` | 支持 |
+| `cordis@4.0.0-rc.14` | `upstream-rc14` | 上游 `1d10b98` | 有 `_bump`、`_setEpoch`,没有 `isReady`、`resolveConfig` | 不支持:没有 `_error`、`_effectiveConfig` |
+| `cordis@4.0.0-rc.15` | `upstream-rc15` | 上游 `2d9c081` | 有 `isReady`、`_setEpoch`,没有 `_advance` | 不支持:同上,事件 `internal/plugin` 改名为 `internal/fiber` |
+| `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 不支持:状态是字符串,epoch 是数,上面那些内部都没有 |
+| `cordis@4.0.0-rc.16+fork` | `fork-rc16` | 私有 fork 的 `main`(`8a0f3b7` 起) | 有 `_advance`、`_noteAccess`、`present` | 不支持,同 rc.16;freer 程序经 `@cordisjs/freer` 运行(第 27 节) |
+
+fork 原先与上游 rc.16 版本号相同,这次在 fork 里改成 `4.0.0-rc.16+fork`(fork 提交 `8a0f3b7`,合并 `1b21714`)。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 也在 fiber 不能回卷时直接报错。
+
+### 28.2 身份从哪里来
+
+- **经加载钩子运行时**:`edsl/register.mjs` 在 `checker/register.mjs` 之上记下身份(`checker/` 封存,不改它)。
+  - 用 `CORDIS_ENTRY` 时,从入口往上找第一个 `package.json`,它的 name 必须是 `cordis` 或 `@deepseek-ai/cordis`。来源里记下那个目录的提交号,工作区有改动时注明。
+  - 用 dsh 带的那份时,`checker/.vendor/SOURCE` 里记着复制时 dsh 的提交,`package.json` 从 dsh 仓库的同一个提交取(`git show`),不读 dsh 的工作区。
+- **别的宿主**:调 `useCordis({ name, version, Fiber })`,`Fiber` 是宿主用的那份 Cordis 导出的类。
+
+两样都没有时,`toCordis` 抛错,不猜。所有经适配层的测试、教程、`difftest/run.sh` 都改用 `--import ./edsl/register.mjs`。
+
+### 28.3 什么时候查
+
+- `toCordis` 时查版本表、代际与适配层是否支持,不对就同步抛给宿主,插件根本装不上。
+- 每次 `apply` 再查 fiber 是不是这份 Cordis 的 `Fiber` 的实例。两份 Cordis 混用时,加载在第一条指令之前失败。
+- `test/fork.mjs` 也先认人:构建出来的核心必须是 `cordis@4.0.0-rc.16+fork`,实物是 fork 一代。
+
+### 28.4 检查
+
+`test/versions.mjs` 在加载钩子选的那份 Cordis 上检查:
+
+- 身份就是期望的版本,实物的代际与版本表相同,只有一条探针成立;
+- 按入口 `require` 到的 `Fiber` 与 `import` 到的是同一个;
+- 适配层支持的版本上插件能加载,不支持的 `toCordis` 抛错,写明缺什么;
+- 拿这份 Cordis 的 `Fiber` 自称表里任何别的版本,都因代际对不上被拒;自称不认得的版本被拒;
+- 适配层收到另一个类的 fiber 时被拒。
+
+`check.sh` 对五份都跑一遍:dsh 带的,`D:\cordis`(rc.14),`D:\cordis-latest`(rc.15),fork 的镜像分支 `upstream-main` 导出到 `~/.cache/cordis-edsl/upstream-<提交>`(rc.16),fork 的工作区(rc.16+fork)。不在的跳过,并说明跳过了哪一份。
+
+### 28.5 后果与没做
+
+- **只有 dsh 带的那份能跑生成的插件。** 这是原来就有的事实,现在写明了。`difftest/run.sh` 的 EDSL 写法(`DIFFTEST_STYLE=edsl`)在上游 rc.14 上会被拒:rc.14 没有 `_error`,原先跑得通只是因为失败按视图记录那几处没被触发,结果并不可靠。核心组件库的对拍不经适配层,不受影响。
+- **适配层移植到 4.x 没做。** 要支持 rc.16 与 fork,得按代际分开适配层碰内部的那几处:失败按视图记录(rc.16 起由核心的视图重试承担,fork 另有 `feat/retry-failure-on-new-view`)、Active 时的外部失败、重载、配置读取。分开以后,在版本表里把对应版本标成支持,`test/versions.mjs` 就会跑"能加载"那一项。
+- **dsh 升级 vendor 时要重新登记。** dsh 换了 Cordis 却没改版本号时,探针多半还能区分出来;探针也认不出时就拒绝,要新加一代。新加一代时,同时补版本表与探针,并在 `test/versions.mjs` 上跑过。

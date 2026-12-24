@@ -55,6 +55,28 @@ const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContrib
 // freer 形式的程序(声明 rewind 的插件,EDSL.md 第 21 节)在 Cordis 上照常从头跑:按节点逐条交出指令。Cordis 不能从中间续上
 const asGen = (x) => (typeof x?.[Symbol.iterator] === "function" ? x : fromFreer(x));
 const layers = require("./layers.js");
+const versions = require("./cordis-versions.js");
+
+// 所用的 Cordis(edsl/EDSL.md 第 28 节)。适配层碰 Cordis 的内部,只对版本表里标了支持的版本成立,所以先认人:
+// 身份 { name, version } 来自 useCordis 或 edsl/register.mjs(加载钩子选了哪份 Cordis,就记下它的 package.json);
+// Fiber 来自 useCordis 的参数,或按身份里的入口 require(与插件、宿主 import 到的是同一个模块实例)。
+// 版本不在表里、实物的代际与版本对不上、或适配层不支持这个版本,toCordis 就抛错;apply 时再核对
+// fiber 是不是这份 Cordis 的(两份 Cordis 混用时对不上)
+let declared = null, profile = null;
+function useCordis(id) { declared = id; profile = null; return cordisProfile(); }
+function cordisProfile() {
+  if (profile) return profile;
+  const id = declared ?? globalThis[Symbol.for("cordis-edsl.cordis")];
+  if (!id) throw new Error("cordis.js: 不知道用的是哪个 Cordis: 先 useCordis({ name, version, Fiber }), 或经 edsl/register.mjs 运行");
+  const Fiber = id.Fiber ?? (id.entry ? require(id.entry).Fiber : undefined);
+  if (typeof Fiber !== "function") throw new Error(`cordis.js: 拿不到 ${id.name}@${id.version} 的 Fiber`);
+  profile = Object.freeze({ ...versions.identify(id, Fiber.prototype, "adapter"), Fiber, from: id.source ?? null });
+  return profile;
+}
+function checkFiber(fiber) {
+  const p = cordisProfile();
+  if (!(fiber instanceof p.Fiber)) throw new Error(`cordis.js: 这个 fiber 不是 ${p.key} 的 (混用了两份 Cordis)`);
+}
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
 
@@ -497,6 +519,7 @@ function makeApply(plugin, present, kx) {
   const localName = (k) => kx.env.get(k) ?? unresolvedLocal(k);
   // 箭头函数:普通 function 会被 Cordis 当成类(isConstructor),用 new 调用
   return (ctx, config) => {
+    checkFiber(ctx.fiber);
     viewFail(ctx.fiber);
     const entry = kx.entry ?? ctx.fiber; // 所在条目的根 fiber (pluginConfig 的回答从它取)
     const entryFiber = entry; // 端口的 put 要它 (dsh 的 settings.configure 按条目根 fiber 记策略); 下面的块里 entry 另有所指
@@ -927,6 +950,7 @@ function makeApply(plugin, present, kx) {
 // 有可选依赖的插件:外壳按在场集 spawn 内层
 function makeShell(plugin, kx) {
   return (ctx, config) => {
+    checkFiber(ctx.fiber);
     let cur = null, curSet = null, queue = Promise.resolve(), dead = false;
     const presentSet = () => plugin.optional.filter((k) => ambient(plugin, k) || ctx.get(cname(plugin, k)) !== undefined);
     const same = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
@@ -964,6 +988,7 @@ const localInject = (plugin, kx) => (plugin.local ?? []).map((k) => kx.env.get(k
 // 不带选项的调用按插件对象缓存(同一个对象交给 Cordis 两次是同一个插件)。
 const cache = new WeakMap();
 function toCordis(plugin, opts) {
+  cordisProfile();
   if (!opts) {
     let p = cache.get(plugin);
     if (!p) { p = build(plugin, { scope: plugin.name, env: new Map() }); cache.set(plugin, p); }
@@ -985,4 +1010,4 @@ function contributions(ctx, key, scope) {
   return b ? b.C.map((e) => e.value) : null;
 }
 
-module.exports = { I, payload, useGate, usePatient, useVoidOnLeave, toCordis, keepData, useDataWriter, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };
+module.exports = { useCordis, cordisProfile, I, payload, useGate, usePatient, useVoidOnLeave, toCordis, keepData, useDataWriter, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };

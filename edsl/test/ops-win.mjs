@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/ops-win.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/ops-win.mjs
 // dsh-ops 改写的 Windows 图 (out/racket/dsh.win32.js, edsl/EDSL.md 10.28) 在真实的 Cordis 上, 宿主服务是桩;
 // "原插件"是 fixtures/ops-shape/index.mjs 的 Windows 形状 (OPS_SHAPE=win32). 与真实插件的对照在 Windows 宿主上
 // (checker/real/run.ps1). 这里主要检查嵌套部件: 会话 Bash 的回调里再 inject 的三组各是它的一个子部件.

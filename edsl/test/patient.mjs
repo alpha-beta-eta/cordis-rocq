@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/patient.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/patient.mjs
 // 适配层的耐心闸门 (runtime/cordis.js 的 usePatient, edsl/EDSL.md 16): theories/Counterexamples/ReachSpawn.v 的两个反例写成 EDSL 程序, 经适配层
 // 放到真实的 Cordis 上 (dsh 自带的版本), 与 checker/reach/ 的 twice.mjs、twice_rank.mjs 同一个时序. 数 D 的组件体执行了几次
 // (演算的 L-Begin 之后的程序), 另数 Cordis 调了几次 apply (Cordis 自己的"开始加载").

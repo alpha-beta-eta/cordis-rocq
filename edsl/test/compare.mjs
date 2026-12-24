@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/compare.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/compare.mjs
 // dsh-agent-compare 3.3.0 宿主半侧的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/compare 装) 在真实的 Cordis 上,
 // 宿主服务是桩. 业务逻辑是原插件的发布包, 从 $PLUGINS_ROOT/dsh-agent-compare/3.3.0/package 读 (或 $COMPARE_ORIG 指向
 // lib/host/index.js). 检查: 程序登记的工具与命令定义与原插件的逐字段相同; 工具、命令、路由共享同一个比较器;

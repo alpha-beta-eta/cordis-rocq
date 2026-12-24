@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/layers.mjs edsl/out/racket/layers.js
 // 分层 (docs/extensions/LAYERS.md, stage L2) 经适配层在真实的 Cordis 上: 层目标是环境端口 (不进 inject), put 往所有者
 // (runtime/layers.js, 与 rt.js 共用) 加一层, 撤销即删这一层. Cordis 卸载 fiber 时并发执行 disposer (差异 e),
 // 适配层的撤销栈仍按 LIFO; 层的实际值只取决于存活的层, 与 Cordis 的调度无关.

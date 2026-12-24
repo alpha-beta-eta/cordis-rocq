@@ -27,6 +27,8 @@ DIFFTEST_SCHED=ctl NAME=t2 sh run.sh 3                # 服务操作的完成时
 DIFFTEST_PERMUTE=1 DIFFTEST_SCHED=ctl NAME=t2p sh run.sh 3   # 再让模型一侧对可交换的逆换序 (T2 的后半)
 ```
 
+（2026-12-24）EDSL 写法经 `edsl/runtime/cordis.js`，它现在先认 Cordis 的版本与代际，只支持 dsh 带的 `@deepseek-ai/cordis@4.2.1`（edsl/EDSL.md 第 28 节）。所以 `DIFFTEST_STYLE=edsl` 配上 `CORDIS_ENTRY` 指向上游时，用例在 `toCordis` 处就被拒。核心组件库的写法不经适配层，不受影响。
+
 汇总写到 `.out/summary-<NAME>.md`：按分歧归组，每组给出最短见证和到分歧为止的事件。
 `calc/calculus.ml` 是抽取出来的代码，已提交；改了演算之后在仓库根目录重新抽取：
 

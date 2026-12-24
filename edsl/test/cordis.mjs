@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/cordis.mjs edsl/out/racket/examples.js
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/cordis.mjs edsl/out/racket/examples.js
 // 经适配层 runtime/cordis.js 把生成的插件放到真实的 Cordis 上 (dsh 自带的版本, 由 checker 的加载钩子提供),
 // 检查 test/run.js 在 rt.js 上检查的那些性质, 外加一项 Cordis 本身不保证的: 撤销按 LIFO 串行, 子 fiber 先于父 fiber 更早的效应撤销.
 

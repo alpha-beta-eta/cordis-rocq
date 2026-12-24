@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/wmcp.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/wmcp.mjs
 // dsh-windows-mcp 的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/wmcp 装) 在真实的 Cordis 上, 宿主服务是桩:
 // tools (登记, 守卫, 工具表), webServer (重名抛错, 裸 disposer), agent (一个 fiber, 它的 ctx 上的 tools 能 restrict).
 // 原插件从 $PLUGINS_ROOT/dsh-windows-mcp/0.2.11/package 读 (或 $WMCP_ORIG).

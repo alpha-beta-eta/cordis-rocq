@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/skills.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/skills.mjs
 // @michengai/dsh-skills-manager 1.5.0 宿主半侧的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/skills 装) 在真实的 Cordis 上,
 // 宿主服务是桩. 业务逻辑是原插件的发布包, 从 $PLUGINS_ROOT/michengai__dsh-skills-manager/1.5.0/package 读 (或 $SM_ORIG).
 // 检查: 登记工具、48 条路由、全局 provider、每个已有 agent 上的 provider; 工具定义与原插件逐字段相同; 建技能经共享的

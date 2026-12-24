@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/diet.mjs
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/diet.mjs
 // dsh-token-diet 0.1.0 宿主半侧的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/diet 装) 在真实的 Cordis 上, 宿主服务是桩.
 // 业务逻辑是原插件的发布包, 从 $PLUGINS_ROOT/dsh-token-diet/0.1.0/package 读 (或 $DIET_ORIG).
 // 检查: 没有 connection 时载体是 webServer 的 prefix 路由, 有了就换成 RPC 通道, 消失时退回路由, 都只重载载体;

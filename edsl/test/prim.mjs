@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./checker/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/prim.mjs edsl/out/racket/examples.js
 // 运行时的原语在真实的 Cordis 上 (经 runtime/cordis.js): 与 rt.js 用同一份实现, 时钟是假的.
 
 import assert from 'node:assert'

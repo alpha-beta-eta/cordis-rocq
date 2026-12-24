@@ -1,4 +1,4 @@
-// 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./checker/register.mjs edsl/test/mount.mjs
+// 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./edsl/register.mjs edsl/test/mount.mjs
 // 挂进作用域实例的上下文 (I.mount, edsl/EDSL.md 10.59) 经适配层在真实的 Cordis 上: dsh 的 agent 桩各有自己的 tools
 // (agent 的上下文 isolate 了 tools, 同 dsh 的 agent.ctx), 根上另有一个全局的 tools.
 //   - 生成的 edsl-dsh-mount (racket/dsh.rkt): 每个 agent 挂一个子插件, 工具登记在那个 agent 自己的 tools 上, 全局的不动;

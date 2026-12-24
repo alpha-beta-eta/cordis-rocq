@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): WE_ORIG=<装好的 dsh-plugin-wallpaper-engine>/lib/index.js \
-//   node --no-warnings --import ./checker/register.mjs edsl/test/wallpaper.mjs
+//   node --no-warnings --import ./edsl/register.mjs edsl/test/wallpaper.mjs
 // dsh-plugin-wallpaper-engine 1.4.3 主行的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/wallpaper 装) 在真实的 Cordis 上,
 // 宿主服务是桩. 业务逻辑是原插件的发布包; 它静态 import 子包, 所以要装好的依赖树 (npm install dsh-plugin-wallpaper-engine@1.4.3),
 // WE_ORIG 指向其中的 lib/index.js. 子包行 (fonts、mascot-avatar、fx) 用原插件的, 经改写提供的 wallpaperEngineHost 装上.
