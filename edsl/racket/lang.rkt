@@ -448,7 +448,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext observe entry put provide spawn mount on emit data update-data each resource when if fail platform-case
+  (define reserved '(read read? ext observe entry put provide spawn mount on emit data update-data each resource when if fail platform-case try loop par await
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))
@@ -820,7 +820,7 @@
 (define-syntax (stmts1 stx)
   (syntax-parse stx
     #:datum-literals (<- read read? ext observe entry data update-data put provide spawn mount on emit resource when if fail platform-case
-                      for-literal case-literal try else)
+                      for-literal case-literal try else loop par await)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (edsl/EDSL.md 10.50): 展开成语句, 接在 rest 前面
     [(_ (for-literal ([m:id src]) s ...) rest ...)
@@ -874,6 +874,10 @@
        (for ([f (syntax->list #'(f ...))] #:unless (member (symbol->string (syntax-e f)) dd))
          (raise-syntax-error 'update-data (format "数据没有字段 ~a" (syntax-e f)) f)))
      #'(update-data/r (expr (record [f e] ...)) (stmts rest ...))]
+    ;; 加载中途等待 (edsl/EDSL.md 26): 读可选键 k, 它不在时停下等它出现
+    [(_ (x:id <- await k:id) rest ...)
+     (check-key! 'await #'k '(optional))
+     #'(await/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
     [(_ (x:id <- read? k:id) rest ...)
      (check-key! 'read? #'k '(optional))
      (port-read! 'read? #'k)
@@ -957,8 +961,14 @@
     [(_ (if c (s ...) (t ...)) rest ...+) #'(seq/r (stmts (if c (s ...) (t ...))) (stmts rest ...))]
     ;; 局部 catch (edsl/EDSL.md 22): 主体中途失败时撤到 try 之前, 改走 else 的语句
     [(_ (try (s ...) (else h ...))) #'(try/r (stmts s ...) (stmts h ...))]
+    ;; 有界循环 (edsl/EDSL.md 24): 对列表 e 的每一项 x 走 s ..., 上界 n 是正的整数常量
+    [(_ (loop (x:id e) #:max n:exact-positive-integer s ...)) #'(loop/r (expr e) 'n (λ (x) (stmts s ...)))]
+    [(_ (~and t (loop . _)) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
     ;; 原样交回 try 语句 (而不是重新拼一个), 它的源码位置才留得住 (生成的 I.try 行要指回它)
     [(_ (~and t (try (s ...) (else h ...))) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
+    ;; fiber 内的并发 (edsl/EDSL.md 25): 至少两个分支, 交错着走, 全走完再往下; 分支里绑定的名字出不了分支
+    [(_ (par (s ...) (t ...) ...+)) #'(par/r (list (stmts s ...) (stmts t ...) ...))]
+    [(_ (~and p (par . _)) rest ...+) #'(seq/r (stmts p) (stmts rest ...))]
     ;; 模板调用 (edsl/EDSL.md 10.50)
     [(_ (~and call (t:id a ...)) rest ...)
      #:when (template-ref #'t)

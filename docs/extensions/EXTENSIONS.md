@@ -581,3 +581,15 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 - **证法。** 换一个 fiber 的记录、保留它的项。`Ext/Rewind.v` 里不看程序体的换记录引理 (`sw_wf`、`sw_item`、`sw_acc`) 原样用上;看程序体的那几条假定体不变,这里体变了,它们要的"每个保留项的操作出现在体里"改由前提给出:`Corr` 把操作记进轨迹 (`corr_logged`),`Tr` 在 `alt c j` 的体里跑它 (`tr_opat`)。
 - **实例与对拍。** `difftest/ExtractCatch.v`:组件取 `(i, sw)`,`alt (i, sw) j = (i, j :: sw)`,`home (i, sw) = (i, [])`;rt.js 与它逐步对拍 (difftest/README.md"局部 catch 的对拍")。
 - **没做。** 合流与终止 (catch 让结局取决于失败;终止要 handler 不绕回主体,对拍的实例 sw 只增,但没有度量);外部失败 (`errors/`);提供键的 fiber 的 catch。
+
+## 10. fiber 内的并发 (`Ext/Par.v`,已形式化)
+
+程序写 `par A B`,各分支交错着走,一个分支等外部回答时别的分支照走 (edsl/EDSL.md 第 25 节)。一次加载走出的交错是一个顺序程序:按指令生效的次序排,在途的指令生效在落地的那一步。
+
+- **编码。** 关系 `sib c c'`:`c'` 是同一插件的另一个交错 (`Hsprovs`:所提供的键相同)。`ps_pick` 让 Inactive 的根换成任一个兄弟,之后的加载是这个组件的核心加载。交错边走边定,所以这一步事后读:开始之前换成的就是这次走出的那个。`Ext/Catch.v` 的 `cs_home` 是只有一个固定兄弟的特例。
+- **安全与恢复。** `par_wf_step`、`par_wf_run`;`par_sinvw_step`、`par_no_trace`,前提同 `StateInv.sinvw_step`;`prun_core`。
+- **证法。** 换组件时 fiber 什么也不持有,`Ext/Rewind.v` 的 `sw_wf`、`sw_item`、`sw_acc` 照用,同 `Catch.v` 的 `Home` 一节。
+- **运行时一侧由对拍支撑。** 交错的读法要运行时做到三点:分支失败时不再开始新指令,等在途的落地再失败;视图变了等落地再卸载;只在不提供的根上交错。`edsl/test/par.js` 把每次加载的日志与它走出的交错的顺序程序对拍:随机分支挑法与随机到来的回答,20 000 个程序全部一致。
+- **没做。** 终止与合流 (关于固定组件);分支之间传值;分支里的选择点与等待 (都是程序失败)。
+
+加载中途等待 (edsl/EDSL.md 第 26 节) 不另加规则:`await k` 是对可选键的 `read k`,运行时在键缺席时不走它;键出现后走 `Rewind.v` 的 `es_rewind`、`es_done`、`es_resume`。`Rewind.v` 与 `Optional.v` 的组合没有证过,由 `edsl/test/await.js` 的随机对比支撑 (先等后到与先到结局相同)。

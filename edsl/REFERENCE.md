@@ -113,6 +113,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 |---|---|---|
 | `(x <- read k)` | 读 `k` 的冻结部分 F，绑定到 `x` | `k` 要在 `#:inject`、`#:local` 或 `#:provide` 里；自己提供的键要先 `provide` 再读（分析）；端口要标了 `read` |
 | `(x <- read? k)` | 读可选依赖：在场时是它的 F，缺席时是"缺席"，用 `(present? x)` 区分 | `k` 要在 `#:optional` 里 |
+| `(x <- await k)` | 加载中途等待（edsl/EDSL.md 第 26 节）：读可选依赖，缺席时停在这里等它出现（不挡别的插件开始）。不提供的根上就地续上，只撤碰过 `k` 的项；别处整个重新加载。插件因此生成 freer 形式 | `k` 要在 `#:optional` 里；不能写在 `par` 的分支里（分析） |
 | `(x <- ext e)` | 向外部世界问请求 `e`，绑定回答 | 无 |
 | `(x <- observe e)` | 持续的外部读取：同 `ext`，世界通知回答变了时重新问，变了即重载这个组件（edsl/EDSL.md 10.58） | 无 |
 | `(x <- entry)` | 所在作用域实例的条目（冻结） | 只能写在 `each` 与 `on #:scope` 的体里 |
@@ -237,6 +238,8 @@ g ::= #t | "名字"                       ; 公开名出现
 | `(when c s …)` | `c` 为真时执行 `s …`，然后接着往下 |
 | `(if c (s …) (t …))` | 两个分支各是一个语句列表，外面要再套一层括号 |
 | `(try (s …) (else h …))` | 局部 catch（edsl/EDSL.md 第 22 节）：`s …` 中途失败（`fail`、操作失败）时撤到 try 之前，改走 `h …`；两条都走完接着往下。插件因此生成 freer 形式的 `body`（第 9.3 节）。不能写在反应里，也不能写在提供或导出名字的插件里（分析报错）。外部失败、spawn 过的插件不接 |
+| `(loop (x e) #:max n s …)` | 有界循环（第 24 节）：对列表 `e` 的每一项 `x` 走 `s …`，再接着往下。`n` 是正的整数常量；`e` 不是列表或长过 `n` 时程序失败（可被 `try` 接住）。循环里不能 `provide`（分析：零次的路径漏了，两次的提供两次） |
+| `(par (s …) (t …) …)` | fiber 内的并发（第 25 节）：至少两个分支交错着走，全走完再往下；一个分支等外部回答时别的分支照走。分支里绑定的名字出不了分支。插件因此生成 freer 形式。不能写在反应里、提供名字的插件里；分支里不能写 `try`、`await`（分析报错）。分支失败时等在途的回答落地再失败 |
 | `(platform-case [(平台 …) s …] … [else s …])` | 按生成的目标平台选一组语句；没有匹配的子句也没有 `else` 时生成失败。输出里没有分支 |
 | `(for-literal ([m 表]) s …)` | 对字面量表逐个代入展开；表是 `define-literal` 的名字或写出的字面量列表 |
 | `(case-literal v [(字面量 …) s …] … [else s …])` | 按生成时的字面量选一组语句 |
@@ -389,7 +392,7 @@ lint 不做数据流，闸门有已知漏洞（edsl/EDSL.md 10.22），都是"�
 | 时机 | 检查 | 出错时 |
 |---|---|---|
 | 展开期（`raco make`） | 键已声明且种类对；端口的 read、put 形状、层；作用域端口只在作用域里；`entry` 只在作用域里；`provide` 不在反应里；`update-data` 只在反应里且字段存在；`#:data` 的类型与默认值；原语的名字、参数个数与字面量参数；贡献字段的类型、不写 `tag`；平台名；模板不递归、参数个数；表达式只能是第 4 节的形式 | Racket 的语法错误，指向源码位置 |
-| 分析（`gen.rkt`，`sym.rkt`） | 每条到末尾的路径恰好提供每个声明的键一次；自己的键 provide 之后才用；往可选依赖 put 在在场测试之内；`try` 不在反应里、不在提供名字的插件里；路径长度（有界）；OCaml 版另查贡献字段（Racket 版在展开期查） | `.report` 里的"错误"，不生成 JS |
+| 分析（`gen.rkt`，`sym.rkt`） | 每条到末尾的路径恰好提供每个声明的键一次；自己的键 provide 之后才用；往可选依赖 put 在在场测试之内；`try`、`par` 不在反应里、不在提供名字的插件里，`par` 的分支里没有 `try`、`await`；`await` 的键是可选键；循环按上界展开路径；路径长度（有界）；OCaml 版另查贡献字段（Racket 版在展开期查） | `.report` 里的"错误"，不生成 JS |
 | 链接期（整张表） | 依赖与 spawn 无环（给出秩）；子插件的私有依赖在每条 spawn 路径上都有祖先提供；子插件依赖的导出名父插件也声明了；spawn 的插件在这个平台上生成了 | 同上 |
 | 链接期，只作诊断 | 导出名有多个提供者或最高优先级并列；同一个键上可能有同名的贡献；经过否定的守卫环；私有名的守卫提到公开名 | `.report` 里的"注意" |
 | 证书（`cert.mjs`） | 按前提的格逐条判定 ✓、△、✗，加上用到的扩展与没有证过的组合 | `check.sh` 遇 ✗ 失败 |
@@ -410,7 +413,7 @@ m.settle();
 
 构造选项：`world`（外部世界，回答可以是 promise，`undefined` 或抛错是拒绝；可以带 `world.watch(组件名, 请求, notify)`，
 给 `observe` 订阅，交回取消订阅的函数）；`schedule`（`"patient"` 默认，L4 与 Fresh 成立；
-`"eager"` 只作对照）；`keys`（`"scoped"` 默认；`"core"` 关掉键卫生，给对拍用）；`voidOnLeave`、`providersFirst`（默认开，关掉只为对照）。
+`"eager"` 只作对照）；`keys`（`"scoped"` 默认；`"core"` 关掉键卫生，给对拍用）；`voidOnLeave`、`providersFirst`（默认开，关掉只为对照）；`threads`（`par` 的分支挑法：默认轮流，给种子则随机挑，对拍用）。
 
 | 方法 | 作用 |
 |---|---|
@@ -431,7 +434,8 @@ m.settle();
 | `resources()` | `{ held, released, leaked }` |
 | `failure(id)` | `{ kind, why }` 或 `null`；`kind` 是 `operation` 或 `external` 等 |
 | `crash(id, why)` | 这个 fiber 外部失败（`crash` 选项走的就是它），返回是否记下；`reset(id)` 清除 Inactive 的 fiber 的失败 |
-| `why(id)`、`explain(id)` | 为什么没在运行：结构化的原因树与它的文字形式 |
+| `why(id)`、`explain(id)` | 为什么没在运行：结构化的原因树与它的文字形式；停在 `await` 上的报告在等哪个键 |
+| `dryRun(what, { instance, limit })` | 试运行（edsl/EDSL.md 第 23 节）：`what` 是 fiber id 或插件对象，按现在的状态走一次加载，不改状态、不执行效应；交回 `{ outcome, view, steps, effects }`，`outcome` 是 `active`、`failed`、`blocked`、`needs-world`、`waits` 或 `limit`。别的 fiber 不走时预测等于真的加载 |
 | `conflicts()` | 当前并列的导出名 |
 | `snapshot()` | 绑定与 fiber 状态的规范序列化，用来比较终态 |
 
@@ -479,7 +483,8 @@ const hello = {
 
 写了 `#:rewind` 的插件多 `freer: true, rewind: true` 两个字段，`body` 交回 freer 形式的节点，而不是生成器：每条语句是
 `return { op: I.put(…), next: (x1) => { 余下 } };`，末尾是 `return { done: true };`（edsl/EDSL.md 第 21 节）。
-用了 `try` 的插件也是 freer 形式，只多 `freer: true`；选择点是 `I.try(handler 节点)` 与 `I.endTry()`（第 22 节）。
+用了 `try`、`par`、`await` 的插件也是 freer 形式，只多 `freer: true`。选择点是 `I.try(handler 节点)` 与 `I.endTry()`（第 22 节）；
+并发是 `I.par([分支节点, …])`（第 25 节）；中途等待是 `I.await(键)`（第 26 节）。
 
 写了 `#:host` 的插件还有 `host` 字段。`body` 是生成器，每条语句交出一条指令（`I.read`、`I.readOpt`、`I.put`、`I.provide`、`I.spawn`、`I.on`、`I.each`、`I.entry`、`I.emit`、
 `I.data`、`I.updateData`、`I.resource`、`I.ext`、`I.fail`），读的结果由运行时送回生成器。手写这样的对象也能装进 `rt.js`，

@@ -7,7 +7,7 @@
 (require racket/string racket/list)
 (provide (struct-out plugin) current-sym current-platform
          done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r emit/r entry/r data/r update-data/r
-         resource/r if/r seq/r try/r
+         resource/r if/r seq/r try/r loop/r par/r await/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string
          at/r plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data plugin-with-rewind plugin-rewind?)
@@ -23,7 +23,10 @@
 ;; data、update-data: 持久数据 (edsl/PERSIST.md). data 读根这一段生命的数据, 不对应 Prog 的构造子 (数据是组件名的一部分,
 ;; PROPERTIES.md 4.4.1); update-data 是写即更新, 运行时给根发一次 UUpd (Reload.v), 程序接着走
 ;; try: 局部 catch (edsl/EDSL.md 22). (try/r 主体 handler): 主体中途失败时撤到 try 之前, 改走 handler
-(struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq try
+;; loop: 有界循环 (edsl/EDSL.md 24). (loop/r 列表 上界 κ): 对列表的每一项 x 走 (κ x); 不是列表或长过上界时程序失败
+;; par: fiber 内的并发 (edsl/EDSL.md 25). (par/r (list 分支 ...)): 至少两个分支交错着走, 全走完再接着往下
+;; await: 加载中途等待 (edsl/EDSL.md 26). (await/r 可选键 κ): 读这个键; 它不在时停下等它出现
+(struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq try loop par await
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
 ;; 生成的目标平台 (edsl/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
@@ -40,7 +43,7 @@
   [done/r sym-done] [fail/r sym-fail] [read/r sym-read] [read?/r sym-read?] [ext/r sym-ext]
   [put/r sym-put] [provide/r sym-provide] [spawn/r sym-spawn] [on/r sym-on] [emit/r sym-emit] [entry/r sym-entry]
   [data/r sym-data] [update-data/r sym-update-data]
-  [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq] [try/r sym-try]
+  [resource/r sym-resource] [if/r sym-if] [seq/r sym-seq] [try/r sym-try] [loop/r sym-loop] [par/r sym-par] [await/r sym-await]
   [lit/r sym-lit] [field/r sym-field] [record/r sym-record] [list/r sym-list] [present/r sym-present]
   [js/r sym-js] [eq/r sym-eq] [not/r sym-not])
 
@@ -105,6 +108,9 @@
        (λ (c a b) (λ (g) (let* ([c (c g)] [a (a g)] [b (b g)]) `(if ,c ,a ,b))))
        (λ (a b) (λ (g) (let* ([a (a g)] [b (b g)]) `(seq ,a ,b))))
        (λ (a b) (λ (g) (let* ([a (a g)] [b (b g)]) `(try ,a ,b))))
+       (λ (e n κ) (λ (g) (let ([ev (e g)]) (let-values ([(x b) (bind-var g κ)]) `(loop ,ev ,n ,x ,b)))))
+       (λ (bs) (λ (g) `(par ,@(for/list ([b bs]) (b g)))))
+       (λ (k κ) (λ (g) (let-values ([(x b) (bind-var g κ)]) `(await ,k ,x ,b))))
        (λ (v) (λ (g) `(lit ,v)))
        (λ (e f) (λ (g) `(field ,(e g) ,f)))
        (λ (kvs) (λ (g) `(record ,@(for/list ([kv kvs]) (list (car kv) ((cdr kv) g))))))
@@ -276,6 +282,42 @@
                      (define bs (a g (add1 ind) (format "return { op: I.endTry(), next: () => { ~a } };" d)))
                      (append (list (ln ind "return { op: I.try((() => {")) hs
                              (list (ln ind "})()), next: () => {")) bs (list (ln ind "} };")))])))
+       ;; 有界循环: 先查是长度至多 n 的列表 (否则程序失败). 生成器形式是 for ... of, 每一项走完 continue; freer 形式里
+       ;; continue 跨不过续延的函数边界, 写成按下标递归的局部函数 L(i), 每一项走完调 L(i + 1), 走到末尾接 d (同 OCaml 版)
+       (λ (e n κ) (λ (g ind d)
+                    (define xs (fresh-var! g)) (define l (fresh-label! g)) (define i (fresh-var! g)) (define x (fresh-var! g))
+                    (define es (e g))
+                    (define bad (json-str (format "loop: not a list of at most ~a" n)))
+                    (define check (list (ln ind (format "const ~a = ~a;" xs es))
+                                        (ln ind (format "if (!(Array.isArray(~a) && ~a.length <= ~a)) {" xs xs n))))
+                    (if (current-freer)
+                        (append check
+                                (list (ln (add1 ind) (format "return { op: I.fail(~a), next: null };" bad)) (ln ind "}")
+                                      (ln ind (format "const ~a = (~a) => {" l i))
+                                      (ln (add1 ind) (format "if (~a === ~a.length) {" i xs)) (ln (+ ind 2) d) (ln (add1 ind) "}")
+                                      (ln (add1 ind) (format "const ~a = ~a[~a];" x xs i)))
+                                ((κ (λ (g) x)) g (add1 ind) (format "return ~a(~a + 1);" l i))
+                                (list (ln ind "};") (ln ind (format "return ~a(0);" l))))
+                        (append check
+                                (list (ln (add1 ind) (format "yield I.fail(~a);" bad)) (ln (add1 ind) "return;") (ln ind "}")
+                                      (ln ind (format "for (const ~a of ~a) {" x xs)))
+                                ((κ (λ (g) x)) g (add1 ind) "continue;")
+                                (list (ln ind "}") (ln ind d))))))
+       ;; 并发 (rt.js 的 I.par): 每个分支是一个节点 (立即调用的函数交回它), 走到 { done: true }; 全走完接 d (同 OCaml 版)
+       (λ (bs) (λ (g ind d)
+                 (cond
+                   [(not (current-freer)) (set-box! (saw-try) #t) '()]
+                   [else
+                    (define rs (for/list ([b bs]) (b g (add1 ind) (done-stmt))))
+                    (append (list (ln ind "return { op: I.par([(() => {"))
+                            (append* (add-between rs (list (ln ind "})(), (() => {"))))
+                            (list (ln ind "})()]), next: () => {") (ln (add1 ind) d) (ln ind "} };")))])))
+       ;; 加载中途等待 (rt.js 的 I.await): 读法同 read; 生成器形式里见到它也改用 freer 形式 (同 OCaml 版)
+       (λ (k κ) (λ (g ind d)
+                  (if (current-freer)
+                      (let ([x (fresh-var! g)])
+                        (instr ind x (format "I.await(~a)" (json-str k)) (λ (ind) ((κ (λ (g) x)) g ind d))))
+                      (begin (set-box! (saw-try) #t) '()))))
        (λ (v) (λ (g) (cond [(string? v) (json-str v)]
                            [(exact-integer? v) (number->string v)]
                            [v "true"] [else "false"])))
@@ -403,6 +445,21 @@
                                (list pa)))))
        ;; try: 主体与 handler 的路径都列出 (主体失败的路径也查声明), 开头记一个 (try)
        (λ (a b) (prefix '(try) (append a b)))
+       ;; 有界循环: 值不是列表的失败路径, 零次, 每条到末尾的体路径重复 n 次 (循环里 provide 于是被"提供两次"查到), 体里失败的照原样
+       (λ (e n κ) (append '((fail) (done))
+                          (for/list ([pb (κ 'sym)])
+                            (if (eq? (last pb) 'done)
+                                (append (append* (for/list ([_ n]) (drop-right pb 1))) '(done))
+                                pb))))
+       ;; par: 各分支的路径依次接起来 (检查只看一条路径上有什么, 不看次序), 开头记一个 (par 分支里写了的 try、await) (同 OCaml 版)
+       (λ (bs) (let* ([has (λ (tag) (for*/or ([b bs] [pb b]) (for/or ([ev pb]) (and (pair? ev) (eq? (car ev) tag)))))]
+                      [bad (append (if (has 'try) '("try") '()) (if (has 'await) '("await") '()))]
+                      [seq2 (λ (a b) (append* (for/list ([pa a])
+                                                (if (eq? (last pa) 'done)
+                                                    (for/list ([pb b]) (append (drop-right pa 1) pb))
+                                                    (list pa)))))])
+                 (prefix `(par ,@bad) (for/fold ([acc '((done))]) ([b bs]) (seq2 acc b)))))
+       (λ (k κ) (prefix `(await ,k) (κ 'sym)))
        ;; 值: 字面量、record 与 list 保留结构 (链接期看贡献的 name、public、prio 与守卫 when), 其余是不透明的 'sym
        (λ (v) `(lit ,v)) (λ (e f) 'sym) (λ (kvs) `(record ,@kvs)) (λ (es) `(list ,@es))
        (λ (e) (if (and (pair? e) (eq? (car e) 'opt)) `(present ,(cadr e)) 'sym))
@@ -433,6 +490,9 @@
                 (unless (member (cadr ev) (append inj prv)) (err! "undeclared key ~a" (cadr ev)))]
         [(read?) (see! 'read? (cadr ev))
                  (unless (member (cadr ev) opt) (err! "undeclared optional key ~a" (cadr ev)))]
+        ;; 加载中途等待 (edsl/EDSL.md 26): 等的是可选键
+        [(await) (see! 'read? (cadr ev))
+                 (unless (member (cadr ev) opt) (err! "undeclared optional key ~a" (cadr ev)))]
         [(present) (set! present (cons (cadr ev) present))]
         [(put) (see! 'put (cadr ev)) (own! (cadr ev))
                (cond [(member (cadr ev) (append inj prv scoped)) (void)]
@@ -447,6 +507,10 @@
         ;; 局部 catch (edsl/EDSL.md 22): rt.js 只在不提供的根 fiber 上接住失败
         [(try) (when reacting? (err! "try in reaction"))
                (unless (null? prv) (err! "try in a plugin that provides"))]
+        ;; 并发 (edsl/EDSL.md 25): rt.js 只在不提供的根 fiber 上交错; 分支里的 try 是程序失败
+        [(par) (for ([f (cdr ev)]) (err! "~a inside a par branch" f))
+               (when reacting? (err! "par in reaction"))
+               (unless (null? prv) (err! "par in a plugin that provides"))]
         [(resource entry emit) (void)]
         ;; 持久数据 (edsl/PERSIST.md): 读要有声明; 写只在反应里 (写即重载, 启动程序里写会自己重启自己), 字段要声明过
         [(data) (unless (plugin-data p) (err! "data without a data declaration"))]

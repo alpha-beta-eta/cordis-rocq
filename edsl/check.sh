@@ -11,7 +11,7 @@ for f in key escape react port-read port-provide port-shape port-literal scope-o
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
-for f in partial early opt-put cycle local-root ksub mount-local platform-absent platform-none try-provide try-react; do
+for f in partial early opt-put cycle local-root ksub mount-local platform-absent platform-none try-provide try-react loop-provide par-provide par-try par-await; do
   if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>/tmp/err); then
     echo "bad/$f.rkt 不应通过"; exit 1; fi
   rm -f "out/racket/$f.analysis" "out/racket/$f.ast" "out/racket/$f.report"
@@ -40,7 +40,7 @@ echo "### OCaml"
 ( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" guards ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" rewind ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" catch ../out/ocaml >/dev/null )
 sh ocaml/check-bad.sh >/tmp/edsl-ocaml-bad.out 2>&1 || { cat /tmp/edsl-ocaml-bad.out; exit 1; }
 grep '^rejected' /tmp/edsl-ocaml-bad.out
-for s in partial early opt-put cycle local-root ksub contrib-tag contrib-prio platform-absent rewind-provide try-provide try-react; do
+for s in partial early opt-put cycle local-root ksub contrib-tag contrib-prio platform-absent rewind-provide try-provide try-react loop-provide par-provide par-try par-await; do
   if "$DUNE_BUILD_DIR/default/gen.exe" "$s" /tmp >/dev/null 2>&1; then echo "ocaml $s 不应通过"; exit 1; fi
   echo "rejected ocaml $s by analysis"
 done
@@ -126,7 +126,11 @@ node test/each.js
 node test/config.js
 node test/why.js
 node test/rewind.js out/racket/rewind.js; node test/rewind.js out/ocaml/rewind.js | tail -1   # 局部回卷 (edsl/EDSL.md 21): freer 程序从撤到的节点继续, 等待、放弃、更深的回卷
-node test/catch.js out/racket/catch.js; node test/catch.js out/ocaml/catch.js | tail -1   # 局部 catch (edsl/EDSL.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
+node test/catch.js out/racket/catch.js; node test/catch.js out/ocaml/catch.js | tail -1
+node test/dryrun.js out/racket/catch.js; node test/dryrun.js out/ocaml/catch.js | tail -1   # 试运行 (edsl/EDSL.md 23): 预测等于单独加载的结果, 不改状态
+node test/loop.js out/racket/catch.js; node test/loop.js out/ocaml/catch.js | tail -1
+node test/par.js 2000 out/racket/catch.js; node test/par.js 2000 out/ocaml/catch.js | tail -1
+node test/await.js 2000 out/racket/catch.js; node test/await.js 2000 out/ocaml/catch.js | tail -1   # 加载中途等待 (edsl/EDSL.md 26): 先等后到与先到结局相同   # fiber 内的并发 (edsl/EDSL.md 25): 与走出的交错的顺序程序对拍   # 有界循环 (edsl/EDSL.md 24)   # 局部 catch (edsl/EDSL.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
 node test/patient.js   # 耐心调度 (edsl/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
 node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
 node test/emit.js out/ocaml/examples.js

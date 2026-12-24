@@ -146,6 +146,16 @@ module type S = sig
      撤到 try 之前, 改走 handler; 两条都走完接着往下. 用了它的插件生成 freer 形式. 只在不提供、不导出的插件的启动程序里
      (分析器查); 外部失败 (ext 被拒等) 不接 *)
   val try_ : ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog -> ('a, 'o, 'p) prog
+  (* 有界循环 (edsl/EDSL.md 24, 同 Racket 版的 (loop (x e) #:max n s ...)): loop ~max e body 对列表 e 的每一项 x 走 body x,
+     再接着往下. e 不是列表或长过 max 时程序失败. max 是正的整数常量, 启动程序因此仍然有界 *)
+  val loop : max:int -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* fiber 内的并发 (edsl/EDSL.md 25, 同 Racket 版的 (par (s ...) (s ...) ...)): par [a; b; ...] 把至少两个分支交错着走,
+     全走完再接着往下; 一个分支等外部回答时别的分支照走. 分支里绑定的名字出不了分支. 用了它的插件生成 freer 形式;
+     只在不提供、不导出的插件的启动程序里 (分析器查), 分支里不能再写 try *)
+  val par : ('a, 'o, 'p) prog list -> ('a, 'o, 'p) prog
+  (* 加载中途等待 (edsl/EDSL.md 26, 同 Racket 版的 (x <- await k)): 读可选键 k; k 不在时不失败, 停在这里等它出现.
+     不提供的根上就地续上 (只撤碰过 k 的项), 别处整个重新加载. 用了它的插件生成 freer 形式; 不能写在 par 的分支里 *)
+  val await : 'o Key.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
 
   val str : string -> value
   val int : int -> value

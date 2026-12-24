@@ -66,6 +66,16 @@ const I = {
   // 两条都不是演算的步:由 freerGen 在交出下一条指令之前处理掉
   try: (handler) => ({ op: "try", handler }),
   endTry: () => ({ op: "endTry" }),
+  // fiber 内的并发(edsl/EDSL.md 第 25 节,theories/Ext/Par.v):只在 freer 程序里。{ op: I.par([a, b, ...]), next: () => 之后 }
+  // 把几个分支(都是节点,走到 { done: true })交错着走,全走完再接 next。不提供的根 fiber 上真的交错:每步挑一个分支走一条
+  // 指令,某个分支在等外部回答(ext、异步获取)时别的分支照走;撤销栈共用。别处(子 fiber、提供者)依次走各分支。
+  // 一次加载走出的交错是一个顺序程序;演算里是这个根在 Inactive 时换成了这个交错(Par.v 的 ps_pick)
+  par: (branches) => ({ op: "par", branches }),
+  // 加载中途等待(edsl/EDSL.md 第 26 节):读一个键,它不在视图里时不失败,fiber 停在这条指令上(仍是 Loading,但不算在加载:
+  // 耐心调度照样开始别的 fiber)。键出现即视图变了:不提供的根 freer fiber 只撤掉碰过它的项、从撤到的地方续上
+  // (theories/Ext/Rewind.v 的 es_rewind、es_done、es_resume,不必声明 rewind),别的照常卸载、重新加载。
+  // 演算里它就是对可选键的 read,只是运行时不在键缺席时走这一步(不走的步不改变什么)
+  await: (key) => ({ op: "await", key }),
   // 载荷闭包:加载时不运行任何载荷代码(连 require 也不做),宿主第一次调用时才构造。
   // 所以加载过程中载荷的效应为零,外部世界影响不了控制流;对它做条件判断只能得到常量
   // (函数恒为真,=== 恒为假)。
@@ -1085,11 +1095,26 @@ function freerGen(node, started = false, ctl = null) {
 // 在只认生成器的地方(edsl/runtime/cordis.js)跑 freer 程序:按节点逐条交出指令。不能续上,只能从头跑;
 // 选择点不起作用(直接走主体),主体里的失败照常让加载失败
 function* fromFreer(node) {
-  while (!node.done) node = (node.op.op === "try" || node.op.op === "endTry") ? node.next(undefined) : node.next(yield node.op);
+  while (!node.done) {
+    if (node.op.op === "par") node = chainFreer(node.op.branches, node.next);
+    else node = (node.op.op === "try" || node.op.op === "endTry") ? node.next(undefined) : node.next(yield node.op);
+  }
 }
-const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k)) r[k] = w[k]; return r; };
+// 交错的分支里不能开选择点(撤到它的栈深会连别的分支的项一起撤):程序失败
+const noTryInPar = () => { throw new Error("try inside a par branch"); };
+// 依次走各分支,再接 k():par 不交错时的顺序程序(也是交错的一种)
+function chainFreer(branches, k) {
+  const go = (i, node) => {
+    if (node === undefined) return i < branches.length ? go(i + 1, branches[i]) : k(undefined);
+    if (node.done) return go(i, undefined);
+    return { op: node.op, next: (v) => go(i, node.next(v)) };
+  };
+  return go(0, undefined);
+}
+// 可选键在视图里记作 "?k"(target):去掉 k 也去掉它
+const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k) && !(k[0] === "?" && ks.includes(k.slice(1)))) r[k] = w[k]; return r; };
 // Rewind.v 的 Kept:撤销栈里只剩不碰 ks 的 put 与读(freer 插件的读入栈,见 _run)。比较的是插件写的名字
-const keptBy = (ks, acc) => acc.every((u) => (u.kind === "put" || u.kind === "read") && !ks.includes(u.name));
+const keptBy = (ks, acc) => acc.every((u) => (u.kind === "put" || u.kind === "read") && !ks.includes(u.name)) && !acc[0]?.par;
 function mulberry32(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -1124,7 +1149,9 @@ class Manager {
   // (theories/ReachPatient.v 的 Patient),于是一批输入之后每个 fiber 至多开始一次(reach_L4_patient,含 spawn),
   // 开始与转为 Active 时上游都是当前的(GlitchFresh 的 fresh_begin_patient、fresh_done_patient);"eager" 是原来的
   // 调度,哪个 fiber 能走就走,与 Cordis 一样既不耐心也不按秩,只留作对照。
-  constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true, providersFirst = true } = {}) {
+  constructor({ keys = "scoped", world = null, schedule = "patient", voidOnLeave = true, providersFirst = true, threads = null } = {}) {
+    // par 的分支挑法:null 时轮流;数字是种子,随机挑(对拍用)
+    this.pickThread = threads === null ? null : mulberry32(threads);
     this.world = world; // 经 set world 包上来源(withSources)
     this.providersFirst = providersFirst; // 耐心调度下等导出者 (settle,keys/theories/KeysPatient.v 的 KPatient,edsl/EDSL.md 19.2);关掉只为对照
     this.fallbacks = 0; // 守卫挡住所有开始、照常开始的次数:这些开始不在 kreach_L4_patient 的保证之内
@@ -1279,7 +1306,7 @@ class Manager {
     this.voided = [];
     const f = this.fibers.get(id);
     if (!f || f.disposed || (f.phase !== "loading" && f.phase !== "active")) return false;
-    if (f.pending) { f.restartAfter = true; return true; }
+    if (this._inflight(f)) { f.restartAfter = true; return true; }
     if (f.phase === "loading") {
       if (f.wait) { f.give = { ks: f.wait.ks }; f.wait = null; }
       this._abandon(f); f.phase = "unloading";
@@ -1297,7 +1324,7 @@ class Manager {
     const f = this.fibers.get(id);
     if (!f || f.disposed || f.error !== null) return false;
     if (f.phase === "loading") {
-      if (f.pending) { f.crashAfter = why; return true; }
+      if (this._inflight(f)) { f.crashAfter = why; return true; }
       this._abandon(f);
     } else if (f.phase === "active") this._leave(f);
     else return false;
@@ -1400,6 +1427,11 @@ class Manager {
     if (seen.has(id)) return { ...node, status: "cycle" };
     seen = new Set(seen).add(id);
     if (f.phase === "active") return { ...node, status: "active" };
+    // 停在 await 上:与没开始的 fiber 一样说明这个键为什么不在
+    if (f.phase === "loading" && f.awaiting && !f.wait) {
+      const r = this._blockers({ ...f, plugin: { ...f.plugin, inject: [f.awaiting], optional: [], local: [] } }, seen);
+      return { ...node, status: "awaiting", key: f.awaiting, reasons: r };
+    }
     if (f.phase !== "inactive") return { ...node, status: "transient", phase: f.phase };
     if (f.error !== null) return { ...node, status: "failed", failure: this.failure(id) };
     if (f.disposed) return { ...node, status: "disposed" };
@@ -1459,6 +1491,7 @@ class Manager {
         gone: `${who} is gone`,
         cycle: `${who} (already shown above)`,
         blocked: `${who} is not running`,
+        awaiting: `${who} is loading, waiting for ${n.key}`,
       }[n.status];
       lines.push(" ".repeat(ind) + head);
       for (const r of n.reasons ?? []) {
@@ -1515,6 +1548,7 @@ class Manager {
         return null;
       case "loading":
         if (f.wait) return this._waitStep(f);
+        if (f.threads) return this._parStep(f, t);
         if (f.pending?.ext) {
           // 在等外部读取的回答:同下面的异步获取,回答到来之前 fiber 什么也不做,到来后在这一步里继续或失败
           const a = f.pending.ext;
@@ -1551,6 +1585,7 @@ class Manager {
           if (ks) { f.rew = { ks }; return `rewind ${ks.join(",")} divert`; }
           return "divert";
         }
+        if (f.awaiting) return null; // 等的键还不在:不走
         return this._run(f);
       case "active":
         if (!sameView(t, f.view)) {
@@ -1595,18 +1630,22 @@ class Manager {
   // 留下的键变了、被 dispose 或 restart 就放弃(es_give,f.give),全部卸载,途中又能撤到只碰新变的键时再等(es_deeper)。
   // 变了的键:声明的依赖里,现在的解析与视图里不同的(skip 里的不算)
   _changedKeys(f, skip = []) {
-    return f.plugin.inject.filter((k) => !skip.includes(k) && this.resolveGlobal(f, k) !== f.view[k]);
+    const ks = f.plugin.inject.filter((k) => !skip.includes(k) && this.resolveGlobal(f, k) !== f.view[k]);
+    // 可选键(第 26 节的 await 等的就是它):不在场与在场之间的变化,或换了提供者
+    for (const k of f.plugin.optional) if (!skip.includes(k) && this.resolveGlobal(f, k) !== f.view["?" + k]) ks.push(k);
+    return ks;
   }
+
   _rewindKeys(f) {
     const p = f.plugin;
-    if (!p.rewind || !p.freer || f.parent !== null || p.provide.length > 0 || f.disposed) return null;
+    if (!(p.rewind || f.awaiting) || !p.freer || f.parent !== null || p.provide.length > 0 || f.disposed) return null;
     if (f.acc.some((u) => u.kind === "spawn")) return null;
     const ks = this._changedKeys(f);
     return ks.length > 0 ? ks : null;
   }
   // 回到 Loading:已去掉的键共 ks,这次去掉 drop;从撤销栈顶那一项记下的节点继续(栈空就从头)
   _resumeFrom(f, ks, drop, msg) {
-    f.wait = { ks };
+    f.wait = { ks }; f.awaiting = null;
     f.phase = "loading";
     f.view = dropView(f.view, drop);
     f.last = f.acc.length > 0 ? f.acc[0].out : undefined;
@@ -1629,6 +1668,165 @@ class Manager {
   _catchable(f) {
     return f.parent === null && f.plugin.provide.length === 0 && !f.disposed &&
       (f.failKind === "program" || f.failKind === "operation") && !f.acc.some((u) => u.kind === "spawn");
+  }
+  // ---- 试运行(edsl/EDSL.md 第 23 节):按现在的状态把一个插件的加载走一遍,不改状态、不执行效应,交回会走的每条指令、结局
+  // 与留下的效应。what 是已安装的 fiber 的 id(当作它此刻从头加载:自己现有的绑定不算冲突),或一个插件对象(当作此刻装上的根)。
+  // put、provide、spawn、on、each 只记下;emit 不投递,updateData 不写;资源不获取,句柄是占位(DSL 只能把它交给载荷);
+  // ext 用记住的回答,没有就停下(outcome "needs-world")。选择点照 rt.js 的规则接住失败(_catchable)。
+  // 预测成立的条件:从现在到这个 fiber 加载完,别的 fiber 一步也不走(演算里 fiber 自己的 LStep 只看视图与绑定)
+  dryRun(what, { instance = null, limit = 10000 } = {}) {
+    const real = typeof what === "number" ? this.fibers.get(what) : null;
+    if (typeof what === "number" && !real) throw new Error(`dryRun: no fiber ${what}`);
+    const plugin = real ? real.plugin : what;
+    const f = real
+      ? { id: real.id, plugin, parent: real.parent, scope: real.scope, mounted: real.mounted, disposed: real.disposed }
+      : { id: null, plugin, parent: null, scope: String(instance ?? plugin.name), mounted: false, disposed: false };
+    const steps = [], effects = [], own = new Map();
+    const done = (outcome, extra = {}) => ({ outcome, view: f.view ?? null, steps, effects: outcome === "failed" ? [] : effects.map((e) => ({ ...e })), ...extra });
+    f.view = this.target(f);
+    if (f.view === null) return done("blocked", { why: f.disposed ? "disposed" : "a dependency has no visible provider" });
+    let frames = [];
+    const ctl = (ins) => { if (ins.op === "try") frames.push({ depth: effects.length, handler: ins.handler }); else frames.pop(); };
+    let gen = plugin.freer ? freerGen(plugin.body(), false, ctl) : plugin.body();
+    let last;
+    const resolve = (name) => {
+      if (plugin.inject.includes(name) || plugin.optional.includes(name) || (plugin.local ?? []).includes(name)) {
+        const want = f.view[name] ?? f.view["?" + name];
+        if (want === null || want === undefined) return null;
+        const b = this.bindings.get(this.byPid.get(want));
+        return b && b.pid === want ? b : null;
+      }
+      if (plugin.provide.includes(name)) return own.has(name) ? { F: own.get(name) } : null;
+      return undefined;
+    };
+    // 失败:有开着的选择点且照 rt.js 会接,就撤到它的栈深、走 handler;否则整个卸载,什么也不留
+    const fail = (why, kind = "operation") => {
+      steps.push(`fail: ${why}`);
+      const catchable = plugin.freer && frames.length > 0 && f.parent === null && plugin.provide.length === 0 && !f.disposed &&
+        (kind === "program" || kind === "operation") && !effects.some((e) => e.kind === "spawn");
+      if (!catchable) return done("failed", { why, kind });
+      const top = frames.pop();
+      threads = null; cur = null;
+      effects.length = top.depth;
+      steps.push("catch");
+      gen = freerGen(top.handler, false, ctl);
+      last = undefined;
+      return null;
+    };
+    // par:同 rt.js 的默认挑法(轮流);在途的回答这里没有(ext 只用记住的)
+    let threads = null, cur = null, parK = null, rr = 0;
+    for (let n = 0; n < limit; n++) {
+      if (threads) {
+        const ready = threads.filter((th) => !th.done);
+        if (ready.length === 0) { threads = null; cur = null; gen = freerGen(parK(undefined), false, ctl); last = undefined; steps.push("join"); continue; }
+        cur = ready[rr++ % ready.length]; gen = cur.gen; last = cur.last;
+      }
+      let r;
+      try { r = gen.next(last); } catch (e) { const o = fail(`exception: ${e.message}`, "program"); if (o) return o; continue; }
+      if (r.done && cur) { cur.done = true; steps.push(`[t${cur.i}] branch done`); continue; }
+      if (r.done) { steps.push("active"); return done("active"); }
+      const ins = r.value;
+      let o = null;
+      last = undefined;
+      switch (ins.op) {
+        case "par": {
+          if (!plugin.freer || !Array.isArray(ins.branches)) { o = fail("par: only in freer programs, with a list of branches", "program"); break; }
+          const k = gen.at().next;
+          if (cur || f.parent !== null || plugin.provide.length > 0) {
+            gen = freerGen(chainFreer(ins.branches, k), false, cur ? noTryInPar : ctl);
+            if (cur) cur.gen = gen;
+            steps.push(`par ${ins.branches.length} (in order)`);
+            break;
+          }
+          threads = ins.branches.map((b, i) => ({ i, gen: freerGen(b, false, noTryInPar), last: undefined, done: false }));
+          parK = k; rr = 0;
+          steps.push(`par ${ins.branches.length}`);
+          break;
+        }
+        case "read": case "readOpt": {
+          const b = resolve(ins.key);
+          if (b === undefined) { o = fail(`undeclared key ${ins.key}`); break; }
+          if (b === null && ins.op === "read") { o = fail(`cannot resolve ${ins.key}`); break; }
+          last = b === null ? null : b.F;
+          if (plugin.freer) effects.push({ kind: "read", name: ins.key });
+          steps.push(`${ins.op} ${ins.key}`);
+          break;
+        }
+        case "await": {
+          const b = resolve(ins.key);
+          if (b === undefined) { o = fail(`undeclared key ${ins.key}`); break; }
+          if (b === null) return done("waits", { key: ins.key });
+          last = b.F;
+          if (plugin.freer) effects.push({ kind: "read", name: ins.key });
+          steps.push(`await ${ins.key}`);
+          break;
+        }
+        case "entry": {
+          const sc = plugin.scope;
+          const b = sc && typeof sc.key === "string" ? this.bindings.get(this.byPid.get(f.view[sc.key])) : null;
+          if (!b) { o = fail(sc ? `cannot resolve ${sc.key}` : "entry outside a scoped child"); break; }
+          last = b.F; steps.push(`entry ${sc.key}`);
+          break;
+        }
+        case "data": {
+          const fs = f.parent === null ? dataFields(plugin) : null;
+          const d = real ? this.dataOf(real.id) : fs ? (this.data.has(f.scope) ? this.data.get(f.scope) : dataDefaults(fs)) : null;
+          if (d === null) { o = fail("data: the root has no data declaration"); break; }
+          last = freeze(d); steps.push("data");
+          break;
+        }
+        case "updateData": steps.push("updateData (not written)"); break;
+        case "put": {
+          if (layers.targetOf(plugin.host, ins.key)) {
+            if (!plugin.inject.includes(ins.key)) { o = fail(`undeclared key ${ins.key}`); break; }
+            effects.push({ kind: "layer", name: ins.key, value: ins.value }); steps.push(`layer ${ins.key}`);
+            break;
+          }
+          const sc = plugin.scope && plugin.scope.ports.includes(ins.key) ? plugin.scope : null;
+          const b = resolve(sc ? sc.key : ins.key);
+          if (!b) { o = fail(`cannot resolve ${sc ? sc.key : ins.key}`); break; }
+          if (!sc) { try { checkContribution(ins.value); } catch (e) { o = fail(`put ${ins.key}: ${e.message}`); break; } }
+          effects.push({ kind: "put", name: ins.key, value: ins.value }); steps.push(`put ${ins.key}`);
+          break;
+        }
+        case "provide": {
+          const b = this.bindings.get(this.ownKey(f, ins.key));
+          if (!plugin.provide.includes(ins.key) || own.has(ins.key) || (b && b.owner !== f.id)) { o = fail(`EConflict ${ins.key}`); break; }
+          own.set(ins.key, ins.value);
+          effects.push({ kind: "provide", name: ins.key, value: ins.value }); steps.push(`provide ${ins.key}`);
+          break;
+        }
+        case "spawn": {
+          if (!this.scoped) {
+            const clash = [...this.fibers.values()].find((g) => g.id !== f.id && ins.plugin.provide.some((k) => g.plugin.provide.includes(k)));
+            if (clash) { o = fail(`EConflict spawn ${ins.plugin.provide.find((k) => clash.plugin.provide.includes(k))}`); break; }
+          }
+          effects.push({ kind: "spawn", name: ins.plugin.name }); steps.push(`spawn ${ins.plugin.name}`);
+          break;
+        }
+        case "each": effects.push({ kind: "each", name: ins.scope?.name }); steps.push(`each ${ins.scope?.name}`); break;
+        case "on": effects.push({ kind: "on", name: ins.event }); steps.push(`on ${ins.event}`); break;
+        case "emit": steps.push(`emit ${ins.event} (not delivered)`); break;
+        case "resource":
+          last = Object.freeze({ dryRun: true });
+          effects.push({ kind: "resource" }); steps.push("resource (not acquired)");
+          break;
+        case "ext": {
+          let req;
+          try { req = structuredClone(sourceReq(ins.req)); } catch (e) { o = fail(`ext: request is not data (${e.message})`, "program"); break; }
+          const a = this.answers.get(`${plugin.name}\u0000${canon(req)}`);
+          if (!a || !a.settled) return done("needs-world", { req });
+          if (!a.ok) { o = fail(`external: ${a.why}`, "external"); break; }
+          last = a.value; steps.push("ext (remembered)");
+          break;
+        }
+        case "fail": o = fail(ins.why, "program"); break;
+        default: o = fail(`bad instruction ${ins.op}`);
+      }
+      if (o) return o;
+      if (cur) cur.last = last;
+    }
+    return done("limit");
   }
   _waitStep(f) {
     const { ks } = f.wait;
@@ -1653,7 +1851,7 @@ class Manager {
       if (c && c.phase === "inactive" && !c.disposed) { c.disposed = true; this.voided.push(u.child); }
     }
   }
-  _abandon(f) { if (f.gen) { try { f.gen.return(); } catch (_) {} f.gen = null; } }
+  _abandon(f) { if (f.gen) { try { f.gen.return(); } catch (_) {} f.gen = null; } f.threads = null; f.failAfter = null; f.awaiting = null; }
   _commit(f, mod, h) {
     const token = this.fresh();
     const hd = handle(h, mod);
@@ -1667,8 +1865,10 @@ class Manager {
       this.settle(opts);
       const ps = [];
       for (const f of this.fibers.values()) {
-        if (f.pending?.ext && !f.pending.ext.settled) ps.push(f.pending.ext.done);
-        else if (f.pending && !f.pending.ext && !f.pending.settled) ps.push(f.pending.done);
+        for (const p of [f.pending, ...(f.threads ?? []).map((th) => th.pending)]) {
+          if (p?.ext && !p.ext.settled) ps.push(p.ext.done);
+          else if (p && !p.ext && !p.settled) ps.push(p.done);
+        }
       }
       if (ps.length === 0) return;
       await Promise.race(ps);
@@ -1677,6 +1877,8 @@ class Manager {
   // 失败的种类(errors/AsyncKind.v):external 外部拒绝,program 程序自己失败(fail、抛错),operation 操作失败
   // (操作被拒、获取失败、解析不了)。同一个世界下每个失败的 fiber 恰好一种,failure(id) 报告它。
   _fail(f, why, kind = "operation") {
+    // 分支里的失败:这个分支停下,别的分支不再开始新指令;在途的回答都落地之后(_parStep)整个加载才失败
+    if (f.inThread) { f.failAfter ??= { why, kind }; f.inThread.done = true; return `fail: ${why} (after in-flight)`; }
     this._abandon(f); f.error = why; f.failKind = kind; f.phase = "unloading"; return `fail: ${why}`;
   }
   failure(id) {
@@ -1773,21 +1975,44 @@ class Manager {
     const n = f.acc.length;
     const msg = this._run1(f);
     // freer:每项记下交出它的节点、这条指令的输出和那时开着的选择点,回卷之后从这里续上(_resumeFrom)
-    if (f.plugin.freer && f.gen && f.acc.length > n) { f.acc[0].at = f.gen.at(); f.acc[0].out = f.last; f.acc[0].frames = [...f.frames]; }
-    // 加载中失败,且有开着的选择点:记下最内层的那个,卸载撤到它的栈深时转去 handler(unloading 的 catch)
+    if (f.plugin.freer && f.gen && f.acc.length > n) {
+      f.acc[0].at = f.gen.at(); f.acc[0].out = f.last; f.acc[0].frames = [...f.frames];
+      if (f.inThread) f.acc[0].par = true; // 分支里的项:回卷不从这里续(只记了一个分支的位置)
+    }
+    this._armCatch(f);
+    return msg;
+  }
+  // 加载中失败,且有开着的选择点:记下最内层的那个,卸载撤到它的栈深时转去 handler(unloading 的 catch)
+  _armCatch(f) {
     if (f.plugin.freer && f.phase === "unloading" && f.error !== null && f.frames?.length > 0 && this._catchable(f)) {
       const top = f.frames[f.frames.length - 1];
       f.catching = { depth: top.depth, handler: top.handler, outer: f.frames.slice(0, -1) };
     }
     if (f.phase !== "loading") f.frames = [];
-    return msg;
   }
   _run1(f) {
     let r;
     try { r = f.gen.next(f.last); } catch (e) { return this._fail(f, `exception: ${e.message}`, "program"); }
-    if (r.done) { f.gen = null; f.phase = "active"; return "active"; }
+    if (r.done) {
+      if (f.inThread) { f.inThread.done = true; f.gen = null; return "branch done"; }
+      f.gen = null; f.phase = "active"; return "active";
+    }
     const ins = r.value;
     switch (ins.op) {
+      case "par": {
+        if (!f.plugin.freer || !Array.isArray(ins.branches)) return this._fail(f, "par: only in freer programs, with a list of branches", "program");
+        const k = f.gen.at().next;
+        // 交错只在不提供的根 fiber、不在分支里时;别处依次走各分支(chainFreer)
+        if (f.inThread || f.parent !== null || f.plugin.provide.length > 0) {
+          f.gen = freerGen(chainFreer(ins.branches, k), false, f.inThread ? noTryInPar : this._ctl(f));
+          f.last = undefined;
+          return `par ${ins.branches.length} (in order)`;
+        }
+        f.threads = ins.branches.map((b, i) => ({ i, gen: freerGen(b, false, noTryInPar), last: undefined, pending: null, done: false }));
+        f.parK = k; f.parRR = 0;
+        f.last = undefined;
+        return `par ${ins.branches.length}`;
+      }
       case "read": case "readOpt": {
         const b = this._resolve(f, ins.key);
         if (b === undefined) return this._fail(f, `undeclared key ${ins.key}`);
@@ -1802,6 +2027,19 @@ class Manager {
         f.last = b.F; // 恒等逆。生成器写的不入栈;freer 的入栈,回卷时据此知道后缀用过哪些键上读到的值(演算的 POp 都入栈)
         if (f.plugin.freer) f.acc.unshift({ kind: "read", name: ins.key });
         return `read ${ins.key}`;
+      }
+      case "await": {
+        const b = this._resolve(f, ins.key);
+        if (b === undefined) return this._fail(f, `undeclared key ${ins.key}`);
+        if (b === null) {
+          if (f.inThread) return this._fail(f, `await ${ins.key} inside a par branch`, "program");
+          // 停在这里:生成器已交出这条指令,续上时从撤销栈顶记下的节点重走到它(freer),或整个重新加载
+          f.awaiting = ins.key;
+          return `await ${ins.key} (absent)`;
+        }
+        f.last = b.F;
+        if (f.plugin.freer) f.acc.unshift({ kind: "read", name: ins.key });
+        return `await ${ins.key}`;
       }
       case "entry": {
         const sc = f.plugin.scope;
@@ -1927,6 +2165,48 @@ class Manager {
     }
   }
 
+  // ---- fiber 内的并发(theories/Ext/Par.v,edsl/EDSL.md 第 25 节)
+  _settled(p) { return p.ext ? p.ext.settled : p.settled; }
+  _inflight(f) { return !!f.pending || (f.threads ?? []).some((th) => th.pending); }
+  // 在分支 th 里做 fn:把分支的程序、上一步输出、在途的回答换到 fiber 上,做完换回去
+  _inThread(f, th, fn) {
+    f.inThread = th; f.gen = th.gen; f.last = th.last; f.pending = th.pending;
+    let msg;
+    try { msg = fn(); } finally {
+      th.gen = f.gen; th.last = f.last; th.pending = f.pending;
+      f.inThread = null; f.gen = null; f.pending = null; f.last = undefined;
+    }
+    return `[t${th.i}] ${msg}`;
+  }
+  // 在途的回答落地(同 step 的 loading 里不分支的情形):ext 交回回答或外部失败,异步获取提交或失败
+  _land(f) {
+    const p = f.pending;
+    f.pending = null;
+    if (p.ext) return this._answer(f, p.ext);
+    if (!p.ok) return this._fail(f, `acquire: ${p.err?.message ?? p.err}`);
+    return this._commit(f, p.mod, p.value);
+  }
+  _parStep(f, t) {
+    const ths = f.threads;
+    // 先让到了的回答落地:这一步就是那个分支的那条指令(在交错里它排在这里)
+    for (const th of ths) if (th.pending && this._settled(th.pending)) return this._inThread(f, th, () => this._land(f));
+    const stop = f.failAfter || f.restartAfter || f.crashAfter || !sameView(t, f.view);
+    if (stop && ths.some((th) => th.pending)) return null; // 等在途的落地,不再开始新指令
+    if (f.failAfter) { const { why, kind } = f.failAfter; f.threads = null; f.failAfter = null; const m = this._fail(f, why, kind); this._armCatch(f); return m; }
+    if (f.crashAfter) { const why = f.crashAfter; f.crashAfter = null; f.restartAfter = false; this._abandon(f); f.error = `crash: ${why}`; f.failKind = "external"; f.phase = "unloading"; return "crash"; }
+    if (f.restartAfter) { f.restartAfter = false; this._abandon(f); f.phase = "unloading"; return "restart"; }
+    if (!sameView(t, f.view)) { this._abandon(f); f.phase = "unloading"; return "divert"; }
+    const ready = ths.filter((th) => !th.done && !th.pending);
+    if (ready.length === 0) {
+      if (ths.some((th) => th.pending)) return null;
+      f.threads = null;
+      f.gen = freerGen(f.parK(undefined), false, this._ctl(f)); f.parK = null; f.last = undefined;
+      return "join";
+    }
+    const th = this.pickThread ? ready[Math.floor(this.pickThread() * ready.length)] : ready[f.parRR++ % ready.length];
+    return this._inThread(f, th, () => this._run(f));
+  }
+
   _undo(f) {
     if (f.acc.length === 0) { f.phase = "inactive"; f.fview = f.view; f.view = null; return "unloaded"; }
     // 守卫(演算的 held):还有别的已安装 fiber 解析本 fiber 的某个 provide 时,一项也不撤销,
@@ -1994,7 +2274,7 @@ class Manager {
         moved = pass(false);
         // 键卫生下等导出者(keys/theories/KeysPatient.v 的 KPatient,edsl/EDSL.md 19.2):要开始的 fiber 与每个 Active 的
         // fiber 都受保护时才开始,免得依赖者先按低优先级的选择加载、更高的导出者上来以后再重来一次。都挡住时照常开始,记一次 fallbacks
-        if (!moved && ![...this.fibers.values()].some((f) => (f.phase === "loading" && !f.wait) || f.phase === "unloading")) {
+        if (!moved && ![...this.fibers.values()].some((f) => (f.phase === "loading" && !f.wait && !f.awaiting) || f.phase === "unloading")) {
           const allOk = !this._unguardedActive();
           moved = (allOk && pass(true, ids.filter((id) => this._guarded(this.fibers.get(id)))));
           if (!moved) { moved = pass(true); if (moved && this.providersFirst && this.scoped) this.fallbacks++; }
