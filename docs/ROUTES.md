@@ -1,15 +1,15 @@
 # 路线
 
-本文记录项目原定的八条路线，以及另外两条调研线。每条写目标、现有的结果、还要做什么，状态截至 2026-12-23。
+本文记录项目原定的八条路线，以及另外两条调研线。每条写目标、现有的结果、还要做什么，状态截至 2026-12-24。
 细节以各条后面列出的文档为准，本文只做索引和汇总；逐日的进度见提交历史。条目编号在别处有引用（"ROUTES.md 第 N 条"），保持不变。
 
 | # | 路线 | 当前取舍 | 状态 |
 |---|---|---|---|
 | 1 | 形式化 Cordis 论文 | 主线 | 核心完成，没有缺口；四轮审查的发现都已处理 |
-| 2 | 重构 Cordis 论文 | 进行中 | 笔记三篇：dsh0 核心，dsh1 扩展（含键卫生、错误处理、贡献与分层、两两组合），dsh2 相邻框架；没有待补的 |
-| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；建议汇成 SUGGESTIONS.md，差异 c 的一部分已提为 cordis#358 |
+| 2 | 重构 Cordis 论文 | 进行中 | 笔记三篇：dsh0 核心，dsh1 扩展（含键卫生、错误处理、贡献与分层、两两组合），dsh2 相邻框架；12-24 新证的四个扩展（局部 catch、fiber 内并发、可选依赖上的回卷、回卷留下不碰键的项）还没进 dsh1 |
+| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；建议汇成 SUGGESTIONS.md，差异 c 的一部分已提为 cordis#358；fork 上试了各扩展，含 freer 程序 |
 | 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue；预印本与 checker 报告有中英稿 |
-| 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做 |
+| 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做；12-24 加了 freer 程序（局部回卷、catch、par、await），分层跑在 dsh、上游 rc.16 与 fork 三份 Cordis 上 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
 | 7 | Cordis 科普 | 进行中 | 第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
 | 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
@@ -61,7 +61,9 @@
 - 第四轮审查之后的加强（去掉程序有界、服务层合流不要完整提供、变体并入主文件后的定理名）已同步进当时的 dsh0–dsh5（博客 `943401e`，2026-12-22）；各篇附录表里的 Rocq 名都在仓库中找得到（2026-12-23 核对）。
 - 仓库里的 [RULES.md](calculus/RULES.md) 与 `dsh0.rkt` 讲的是同一套内容，以 RULES.md 为准（2026-12-23 定）：改动先落在 RULES.md 与 `theories/`，笔记随后跟上。定理对应表收进仓库，即 [THEOREMS.md](calculus/THEOREMS.md)，由 `check-theorems.py` 对照 `theories/` 检查；初版取自 `dsh0.rkt` 附录 D，63 行都通过；附录 D 已改为引用它（博客 `943401e`），"几点说明"与命名对照留在笔记里。`CatalogExtension` 是证明用的基础设施，`tla/` 的有界模型不进笔记。
 
-**还要做什么。** 暂无。新的结果按上面的约定先进 RULES.md 或各扩展文档，再同步到对应的笔记。
+**还要做什么。**
+- 把 2026-12-24 的扩展同步进 `dsh1.rkt` 第 1 章：局部 catch（`Ext/Catch.v`）、fiber 内的并发（`Ext/Par.v`）、可选依赖上的局部回卷（`Ext/RewindOpt.v`），以及 rt.js 的回卷规则是 `Kept` 的实例（`Ext/RewindKeyFree.v`）；EXTENSIONS.md 第 7、9–11 节已写好。
+- 其余按上面的约定：新的结果先进 RULES.md 或各扩展文档，再同步到对应的笔记。
 
 ## 3. 扩展或修改 Cordis 的设计
 
@@ -74,7 +76,7 @@
 - 贡献模型与操作库 [OPLIB.md](extensions/OPLIB.md)、[CONTRIB.md](extensions/CONTRIB.md)；分层 L1–L9（[LAYERS.md](extensions/LAYERS.md)）。
 - 对 Cordis 的差异记在 [DESIGN.md](calculus/DESIGN.md) 第 2 节：差异 c、e 有 TLA+ 最短反例（[tla/](../tla/)），建议 m 有 `checker/scan.mjs` 的未注入读取清单。各文档里的建议汇成 [SUGGESTIONS.md](SUGGESTIONS.md)，按上游核对过现状，排了提交的次序与形式。
 - 相关的实验在私有仓库 cordis-lab（从 manager M11 起步）。
-- 扩展在私有 Cordis fork 上的试验（2026-12-23）：贡献键、分层、`each`、监督者、持久表做成独立的包，局部回卷改核心，发现记在 [SUGGESTIONS.md](SUGGESTIONS.md) 第 8 节。
+- 扩展在私有 Cordis fork 上的试验（2026-12-23）：贡献键、分层、`each`、监督者、持久表做成独立的包，局部回卷改核心，发现记在 [SUGGESTIONS.md](SUGGESTIONS.md) 第 8 节。2026-12-24 fork 又加了包 `@cordisjs/freer`（fork `a5b0fe5`），EDSL.md 第 21–26 节的 freer 指令在 fork 上与 rt.js 随机对拍（`edsl/test/fork.mjs`，EDSL.md 第 27 节），顺带修了 fork 回卷核心的一处（回卷中的 fiber 看见新出现的可选服务）；fork 版本号改为 `4.0.0-rc.16+fork`。
 
 **已反馈的。**
 - [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)（2026-11-17，open，有一条回复，见 [SUGGESTIONS.md](SUGGESTIONS.md) 2.1 节）：重载提供者时，旧实例还在卸载，新实例永久 FAILED。这是差异 c 的一个实例：插入时不检查提供冲突，到 `provide` 时才抛错，而且不重试。issue 提的修法是与正在卸载的 fiber 冲突时等待，与 errors/ 的准入队列一致：`Admit.v` 算出两次执行，`Queue.v` 证明排队后只有一种结局（`q358_one_outcome`）。
@@ -120,11 +122,22 @@
 - **验证**：rt.js 与抽取的 `step` 逐步对拍，覆盖到各扩展；EDSL 程序经适配层在 Cordis 上对拍，只剩差异 c。
 - **载荷纪律**：`lint.js` 只查 EDSL 生成物里的载荷；运行时有模块闸门；SES 试验通过。dsh 宿主与非 EDSL 插件在 SES lockdown 下不改代码不行（10.54）。
 - 按 2026-12-09 以后的形式化排的五项后续（EDSL.md 第 14 节）都已做：契约证书（第 15 节）、耐心调度（第 16 节）、持久数据与升级检查器（第 20 节）、`emit`（第 18 节）、波及范围的静态预测（第 19 节）。
+- **freer 程序与局部回卷**（2026-12-23—24，EDSL.md 第 21–32 节）：
+  - 语言：Racket `#:rewind`、OCaml `~rewind:true` 让插件体生成 freer 节点 `{ op, next }`；新指令局部 catch `try … else …`（第 22 节）、有界循环 `loop #:max`（第 24 节）、fiber 内的并发 `par`（第 25 节）、加载中途等可选键 `await`（第 26 节）；`Manager.dryRun` 试运行（第 23 节）。两个前端逐字相同，误用（在反应里 try、提供者里 rewind/par、par 里 await 等）都有反例。
+  - 形式化与对拍：`Ext/Rewind.v`、`Ext/Catch.v`、`Ext/Par.v`、`Ext/RewindOpt.v` 给出安全与恢复；rt.js 与抽取的 `EStep`（`difftest/rewind/`，长度 4 共 502 084 次运行一致）、`CStep`（`difftest/catch/`，383 844 次一致）逐步对拍，变异都查得出。rt.js 的留下规则后来放宽到资源与 `on` 登记（第 32 节，onebot 改写因此不再随依赖断线），`Ext/RewindKeyFree.v` 证明它仍是 `Kept` 的实例。
+  - 真实 Cordis：`cordis-versions.js` 按包名与版本、并按 `Fiber.prototype` 探测代际认 Cordis，不认得的拒绝（第 28 节）；适配层按代际分内核，支持 dsh 的 4.2.1、上游 rc.16（`8dece7f`）与 fork 的 rc.16+fork，rc.14、rc.15 拒绝（第 29 节）。difftest 驱动随之移植，EDSL 写法在三份上结果相同，只剩差异 c；移植查出适配层 ViewFail 在 rc.16 上清得过早。
+  - 分层运行（第 30 节）：freer 插件在 Cordis 上按依赖键分层，换提供者只重做那一层，`await` 停在 PENDING。随机对拍（`test/layered-diff.mjs`）覆盖 put、读、await、spawn、par、try、resource、ext/observe、on/emit、each、provide、data 与私有依赖，三份 Cordis 上都与 rt.js 一致；对拍定下了 30.2 的九条对齐规则，修了适配层与测试自己的若干错。
+  - 改写：dsh-onebot-qq 0.11.0 主条目写成一个 `#:rewind` 程序，await 调用期服务，服务换了 QQ 连接不断（第 31 节）。
 
 **还要做什么。**
 - 2026-12-22 补齐了语言本身缺的几项（10.56–10.60，OCaml 版的贡献字段检查见 10.19）。由此剩下的：dsh-ops 的改写决定不改用 `mount`（原插件按 agent 的代码自己在宿主的 agent 上建子 fiber，还拿 agent 与宿主交来的比同一性，理由见 EDSL.md 10.59）；客户端原语有了，生成的模块还不能直接在浏览器里跑（rt.js 要拆出 Node 部分，客户端插件怎么拿宿主端口也没定）。
 - 2026-12-23 做完的三项：wmcp 的门改用 `observe`，办法是让资源模块当外部读取的来源，deny 集合在载荷里算，限制由程序 `put`（EDSL.md 10.61；重载按组件，所有 agent 的门一起重挂，按成员重载没做）；Windows 真实宿主上的开关场景，与 Linux 一致（10.53）；dsh-genui 在真实宿主上重跑，查出持久数据根本没落盘（loader 按原插件的 Config 简化时丢掉 `edslData`，bundle 层插入的条目的改动也不写回磁盘），适配层加了 `keepData` 与 `useDataWriter`，dsh 上经 `configEditor` 写进 profile 补丁层，重跑通过（20.6）。
 - 键卫生下的 L4：2026-12-23 证了（`keys/theories/KeysPatient.v`，LOCALITY.md 第 3.2 节）。条件 `KPatient` 是耐心之外再等导出者：开始时该 fiber 与每个 Active fiber 的导出依赖上，还可能上来的导出者都要低于某个在场的候选；只保安全，没有活性。rt.js 原来的 `providersFirst` 比它弱，有反例（`Counter.twice_patient`），已改用 `KPatient`，挡住所有开始时照常开始并计数（EDSL.md 19.2）。
+- freer 一线留下的（EDSL.md 27.4、30.3、32.1）：
+  - 分层对拍还没覆盖宿主定义的作用域（defineScope，如 dsh 的 agent）上的 on/each、`mount`、层目标的 put、scoped 键模式；层目标的 put 也还没按键分层。
+  - 分层的代价：fiber 多（onebot 主条目 20–25 个，拆分写法 12–14 个），par 在 Cordis 上按顺序走，each、provide 之后退回整层重做。
+  - fork 的 `@cordisjs/freer` 只有核心指令，读 fork 内部状态，只能跑在 fork 上；它续得比 rt.js 细，满足 `Tr`/`Corr` 前提这一点只由对拍支撑。rt.js 的两处保守（par 区域里不续、从最后一项留下的项之后续）可以照包的做法改。
+  - 宿主改写的对照测试只在 dsh 上跑。
 - 宿主语言用哪一个，原本看抽取路线；抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。演算执行这个解释被逐步对拍取代，不再做。
 
 ## 6. 静态分析与 lint 辅助写插件
@@ -231,7 +244,7 @@
 - 含反应的合流：定理 A（`ReactConf`）、定理 B（`ReactSurv`、`ReactTwo`），以及只要求上游静止不够的反例（`ReactRace.upstream_race`）。
 - 波及范围（[LOCALITY.md](properties/LOCALITY.md)）：一次改动（L1–L5，L4 按调度条件分情形）、一个坏插件（F、C-loc、Rec-loc、Live-loc）、插件集合上的单调性（M0–M3）都已证，都在核心，不用公理。
 - 大性质 P1–P4（[PROPERTIES.md](properties/PROPERTIES.md)）：可替换性、无毛刺、事件投递、重载保留状态的主要定理都已证；具名推论 `summary_clean`、`RecoveryGroup`、`NoReuse`、`restart_invisible`、`back_to_old`。
-- 课题线五项都有 Rocq 版：按状态的撤销独立（`RecoveryAfter.v`，PROPERTIES.md）；监督者的升级与监督非根 fiber（`Ext/Escalate.v`，EXTENSIONS.md 2.7）；LPU 第 4 步（`RecoveryLPU.v`）；局部回卷（`Ext/Rewind.v`、`Ext/RewindTerm.v`，EXTENSIONS.md 第 7 节）；持久表与原子升级（`Ext/Persist.v`，EXTENSIONS.md 第 8 节）。
+- 课题线五项都有 Rocq 版：按状态的撤销独立（`RecoveryAfter.v`，PROPERTIES.md）；监督者的升级与监督非根 fiber（`Ext/Escalate.v`，EXTENSIONS.md 2.7）；LPU 第 4 步（`RecoveryLPU.v`）；局部回卷（`Ext/Rewind.v`、`Ext/RewindTerm.v`，EXTENSIONS.md 第 7 节；2026-12-24 加了局部 catch `Ext/Catch.v`、fiber 内并发 `Ext/Par.v`、可选依赖上的回卷 `Ext/RewindOpt.v`、rt.js 规则的实例 `Ext/RewindKeyFree.v`，第 9–11 节）；持久表与原子升级（`Ext/Persist.v`，EXTENSIONS.md 第 8 节）。
 - 用户期望三条：不静默失败（`Explain.no_silent_failure`）；原因消失后自动恢复（`Explain.recover_visible`、`recover_auto`、`root_predict`，边界 `failed_stays`）；撞名时赢家离开另一方接手（`keys/Takeover.takeover`、`takeover_sel`、`takeover_tied`）。实例 `Examples/ExplainEx.v`、`TakeoverEx`。
 - 链接期检查原型 `checker/link/`（秩、`Covers`、提供集合两两不相交，按 `OpenWorld.link_checked` 增量）：dsh 宿主加 28 个真实插件，27 个增量通过，查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`。
 - 对照 Cordis：L1 的检测（`checker/reach/l1.mjs`）只在 dshmarket 上违反，原因是它 spawn 到了别的作用域；Cordis 依赖齐了就开始加载，既不耐心也不按秩，`twice` 与 `twice_rank` 在真实 Cordis 上复现了；Fresh 的唯一违反在上游的 UPDATING，要有更新输入在途（`checker/reach/fresh_cases.mjs`；dsh 的 Cordis 没有 UPDATING）。

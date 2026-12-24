@@ -214,6 +214,9 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/patient.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/emit.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/persist.mjs )
+# freer 程序分层运行 (edsl/EDSL.md 30): 场景, 与 rt.js 的随机对拍
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/layered.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/layered-diff.mjs 300 1 )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
 echo "### 同一组适配层测试在 rc.16 一代上 (edsl/EDSL.md 29): 上游 rc.16 与 fork, 各用自己的内核"
@@ -222,11 +225,12 @@ generic_on() { # 名字, 入口; 入口不在就跳过
   echo "# $1"
   for t in cordis.mjs:examples gate.mjs:examples scope.mjs each.mjs config.mjs keys.mjs:examples contrib.mjs:examples ext.mjs:examples \
            prim.mjs:examples proc.mjs:examples calls.mjs:examples net.mjs:examples watch.mjs:examples worker.mjs:examples \
-           crash.mjs:examples mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs; do
+           crash.mjs:examples mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs layered.mjs; do
     f=${t%%:*}; m=${t#*:}; if [ "$m" = "$t" ]; then arg=; else arg=edsl/out/racket/$m.js; fi
     generic_one "$2" "$f" edsl/test/$f $arg
   done
   generic_one "$2" tutorial edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
+  generic_one "$2" layered-diff edsl/test/layered-diff.mjs 300 1
 }
 generic_one() { # 入口, 标签, 脚本与参数; 失败时打出全部输出并让 check.sh 失败
   e=$1; label=$2; shift 2
@@ -337,8 +341,12 @@ fi
 echo "### dsh-onebot-qq 主条目的 EDSL 改写 (真实的 Cordis, 宿主服务是桩, NapCat 是本地的 WebSocket 服务)"
 # 原插件要连同依赖装好: npm install --legacy-peer-deps dsh-onebot-qq@0.11.0 @deepseek-ai/schemastery, 再把宿主的
 # @deepseek-ai/{cordis,dsh-agent,dsh-llm,dsh-session,dsh-tools,dsh-typert-protocol} 链进去; OB_ORIG 指向其中的 lib/index.js
+# (WSL 上没有 npm 时: corepack pnpm@9 add --config.node-linker=hoisted dsh-onebot-qq@0.11.0 @deepseek-ai/schemastery, 装在
+# ~/.cache/cordis-edsl/onebot-0.11.0 下, 宿主包同样链进去)
 if [ -n "$OB_ORIG" ] && [ -f "$OB_ORIG" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot.mjs )
+  # 用回卷与中途等待的写法 (edsl/EDSL.md 31): 与拆开的写法、原插件三方对照
+  ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot-rw.mjs )
 else
   echo "(跳过: 设 OB_ORIG 指向装好的 dsh-onebot-qq@0.11.0 的 lib/index.js)"
 fi

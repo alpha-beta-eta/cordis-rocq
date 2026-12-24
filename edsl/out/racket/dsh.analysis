@@ -75,6 +75,7 @@ edsl-skills-manager-routes: paths=1 maxlen=49 read=(skillman) read?=() put=(conn
 edsl-skills-manager: paths=1 maxlen=10 read=() read?=(agents) put=(events) provide=(skillman) spawn=(edsl-skills-manager-live edsl-skills-manager-provider edsl-skills-manager-routes edsl-skills-manager-tool) OK
 edsl-onebot-qq-live: paths=1 maxlen=7 read=(agentDefaultModel commands llm onebot) read?=(sessionTitle userQuestions) put=() provide=() spawn=() OK
 edsl-onebot-qq: paths=1 maxlen=12 read=(agentPresets agents pluginConfig sessionPersistence sessions workspaceRegistry) read?=(loader) put=(events) provide=(onebot) spawn=(edsl-onebot-qq-live) OK
+edsl-onebot-qq-rw: paths=1 maxlen=16 read=(agentPresets agents pluginConfig sessionPersistence sessions workspaceRegistry) read?=(agentDefaultModel commands llm loader sessionTitle userQuestions) put=(events) provide=() spawn=() OK
 edsl-genui-prompt: paths=35 maxlen=9 read=(genui) read?=() put=(systemPrompt) provide=() spawn=() OK
 edsl-genui-runtime: paths=1 maxlen=3 read=(genui) read?=() put=(webServer) provide=() spawn=() OK
 edsl-genui-api: paths=4 maxlen=6 read=(events) read?=() put=(webServer) provide=() spawn=() OK
@@ -173,6 +174,7 @@ rank edsl-image-gen-studio = 2
 rank edsl-image-gen-view-canvas = 2
 rank edsl-onebot-qq = 1
 rank edsl-onebot-qq-live = 2
+rank edsl-onebot-qq-rw = 2
 rank edsl-ops = 0
 rank edsl-ops-cordis = 2
 rank edsl-ops-cordis-discovery = 2

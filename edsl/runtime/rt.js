@@ -1114,7 +1114,10 @@ function chainFreer(branches, k) {
 // 可选键在视图里记作 "?k"(target):去掉 k 也去掉它
 const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k) && !(k[0] === "?" && ks.includes(k.slice(1)))) r[k] = w[k]; return r; };
 // Rewind.v 的 Kept:撤销栈里只剩不碰 ks 的 put 与读(freer 插件的读入栈,见 _run)。比较的是插件写的名字
-const keptBy = (ks, acc) => acc.every((u) => (u.kind === "put" || u.kind === "read") && !ks.includes(u.name)) && !acc[0]?.par;
+// 回卷留下的项: 不碰 ks 的 put 与读, 以及不碰任何键的资源与 on 登记 (Ext/Rewind.v 的 Kept 加上 key-free 项, edsl/EDSL.md 32 节):
+// 它们的参数与处理器只用到更早的、同样留下的项读到的值。spawn (含反应子 fiber 与 each 成员) 另由 _rewindKeys 挡住
+const KEYFREE = new Set(["resource", "on"]);
+const keptBy = (ks, acc) => acc.every((u) => KEYFREE.has(u.kind) || ((u.kind === "put" || u.kind === "read") && !ks.includes(u.name))) && !acc[0]?.par;
 function mulberry32(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -1570,6 +1573,7 @@ class Manager {
           f.pending = null;
           if (!p.ok) { f.restartAfter = false; f.crashAfter = null; return this._fail(f, `acquire: ${p.err?.message ?? p.err}`); }
           const r = this._commit(f, p.mod, p.value);
+          this._mark(f); // 异步获取在这里才进撤销栈: 同样记下续点 (资源项可以被回卷留下)
           if (f.crashAfter) {
             const why = f.crashAfter;
             f.crashAfter = null; f.restartAfter = false;
@@ -1971,14 +1975,16 @@ class Manager {
     return undefined; // 未声明
   }
 
+  // freer:每项记下交出它的节点、这条指令的输出和那时开着的选择点,回卷之后从这里续上(_resumeFrom)
+  _mark(f) {
+    if (!f.plugin.freer || !f.gen) return;
+    f.acc[0].at = f.gen.at(); f.acc[0].out = f.last; f.acc[0].frames = [...f.frames];
+    if (f.inThread) f.acc[0].par = true; // 分支里的项:回卷不从这里续(只记了一个分支的位置)
+  }
   _run(f) {
     const n = f.acc.length;
     const msg = this._run1(f);
-    // freer:每项记下交出它的节点、这条指令的输出和那时开着的选择点,回卷之后从这里续上(_resumeFrom)
-    if (f.plugin.freer && f.gen && f.acc.length > n) {
-      f.acc[0].at = f.gen.at(); f.acc[0].out = f.last; f.acc[0].frames = [...f.frames];
-      if (f.inThread) f.acc[0].par = true; // 分支里的项:回卷不从这里续(只记了一个分支的位置)
-    }
+    if (f.acc.length > n) this._mark(f);
     this._armCatch(f);
     return msg;
   }
@@ -2359,6 +2365,6 @@ class Manager {
   }
 }
 
-module.exports = { I, freerGen, fromFreer, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
+module.exports = { I, freerGen, fromFreer, chainFreer, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
   dataFields, dataValid, dataDefaults, dataMigrate, dataRecover,
   checkContribution, resolveContrib, chainContrib, canon };

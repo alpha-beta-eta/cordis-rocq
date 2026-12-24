@@ -120,6 +120,7 @@
 - edsl-skills-manager: 波及 5 个组件, 每个至多一次 (edsl-skills-manager-live, edsl-skills-manager-provider, edsl-skills-manager-routes, edsl-skills-manager-tool); 步数界 约 10^39 (按秩 1/4, Kb 49, A 49, Rb 3)
 - edsl-onebot-qq-live (子组件): 波及 1 个组件, 每个至多一次; 步数界 约 10^13 (按秩 0/1, Kb 7, A 7, Rb 3)
 - edsl-onebot-qq: 波及 2 个组件, 每个至多一次 (edsl-onebot-qq-live); 步数界 约 10^31 (按秩 1/1, Kb 12, A 12, Rb 3)
+- edsl-onebot-qq-rw: 波及 1 个组件, 每个至多一次; 步数界 约 10^32 (按秩 1, Kb 16, A 16, Rb 3)
 - edsl-genui-prompt (子组件): 波及 1 个组件, 每个至多一次; 步数界 约 10^13 (按秩 0/1, Kb 9, A 9, Rb 3)
 - edsl-genui-runtime (子组件): 波及 1 个组件, 每个至多一次; 步数界 587578171440 (按秩 0/1, Kb 3, A 3, Rb 3)
 - edsl-genui-api (子组件): 波及 1 个组件, 每个至多一次; 步数界 约 10^13 (按秩 0/1, Kb 6, A 6, Rb 3)

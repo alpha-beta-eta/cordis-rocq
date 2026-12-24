@@ -1329,6 +1329,35 @@
   (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
   (spawn edsl-onebot-qq-live))
 
+;; 同一个主条目的另一种写法 (edsl/EDSL.md 第 31 节): 不拆外层与 live 子 fiber, 照原插件的 apply 写成一个 #:rewind 的程序.
+;; 调用期的服务 (commands、agentDefaultModel、llm) 改成可选键, 用 await 等: 还没有时引擎 (QQ 连接) 照常起, 停在 await 上;
+;; 换了实例只撤回到读它的地方, 引擎与两个监听器不动. 不要私有键 onebot, 也不要 #:local
+(define-plugin edsl-onebot-qq-rw
+  #:host dsh
+  #:inject (pluginConfig agents sessions agentPresets sessionPersistence workspaceRegistry events)
+  #:optional (loader commands agentDefaultModel llm userQuestions sessionTitle)
+  #:rewind
+  (cfg <- read pluginConfig)
+  (a <- read agents)
+  (s <- read sessions)
+  (p <- read agentPresets)
+  (sp <- read sessionPersistence)
+  (w <- read workspaceRegistry)
+  (ld <- read? loader)
+  (e <- resource "dsh/onebot/root.cjs"
+       (record [events (list "session/event" "session/flush")])
+       (record [config cfg] [agents a] [sessions s] [agentPresets p] [sessionPersistence sp] [workspaceRegistry w]
+               [loader ld]))
+  (put events (record [event "session/event"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/event")]))
+  (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
+  (c <- await commands)
+  (m <- await agentDefaultModel)
+  (l <- await llm)
+  (q <- read? userQuestions)
+  (t <- read? sessionTitle)
+  (resource "dsh/onebot/part.cjs" e
+            (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t])))
+
 ;; dsh-genui 0.3.4 宿主半侧的改写 (edsl/EDSL.md 10.45、20.6, 业务逻辑原样取自发布包, edsl/dsh/genui). 原插件一个 fiber 里
 ;; (inject systemPrompt webServer) 自己持有提示档位: effect 设成 standard、卸载设 off, settings 出现时按它设档位,
 ;; 档位端点的 POST 当场换段; 档位是插件的状态, 逆与状态有关 (审计 C3). 这里档位是外层的持久数据 (#:data, edsl/PERSIST.md):

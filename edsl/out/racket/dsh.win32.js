@@ -3209,6 +3209,53 @@ const edsl_onebot_qq = {
   },
 };
 
+const edsl_onebot_qq_rw = {
+  name: "edsl-onebot-qq-rw",
+  host: "dsh",
+  inject: ["pluginConfig", "agents", "sessions", "agentPresets", "sessionPersistence", "workspaceRegistry", "events"],
+  local: [],
+  optional: ["loader", "commands", "agentDefaultModel", "llm", "userQuestions", "sessionTitle"],
+  provide: [],
+  exports: {},
+  freer: true,
+  rewind: true,
+  body: () => {
+    return { op: I.read("pluginConfig"), next: (x1) => {
+      return { op: I.read("agents"), next: (x2) => {
+        return { op: I.read("sessions"), next: (x3) => {
+          return { op: I.read("agentPresets"), next: (x4) => {
+            return { op: I.read("sessionPersistence"), next: (x5) => {
+              return { op: I.read("workspaceRegistry"), next: (x6) => {
+                return { op: I.readOpt("loader"), next: (x7) => {
+                  return { op: I.resource(payload("dsh/onebot/root.cjs"), [{"events": ["session/event", "session/flush"]}, {"config": x1, "agents": x2, "sessions": x3, "agentPresets": x4, "sessionPersistence": x5, "workspaceRegistry": x6, "loader": x7}]), next: (x8) => {
+                    return { op: I.put("events", {"event": "session/event", "handler": I.lazy("dsh/onebot/payload.cjs", ["listener", x8, "session/event"])}), next: () => {
+                      return { op: I.put("events", {"event": "session/flush", "handler": I.lazy("dsh/onebot/payload.cjs", ["listener", x8, "session/flush"])}), next: () => {
+                        return { op: I.await("commands"), next: (x9) => {
+                          return { op: I.await("agentDefaultModel"), next: (x10) => {
+                            return { op: I.await("llm"), next: (x11) => {
+                              return { op: I.readOpt("userQuestions"), next: (x12) => {
+                                return { op: I.readOpt("sessionTitle"), next: (x13) => {
+                                  return { op: I.resource(payload("dsh/onebot/part.cjs"), [x8, {"commands": x9, "agentDefaultModel": x10, "llm": x11, "userQuestions": x12, "sessionTitle": x13}]), next: (x14) => {
+                                    return { done: true };
+                                  } };
+                                } };
+                              } };
+                            } };
+                          } };
+                        } };
+                      } };
+                    } };
+                  } };
+                } };
+              } };
+            } };
+          } };
+        } };
+      } };
+    } };
+  },
+};
+
 const edsl_genui_prompt = {
   name: "edsl-genui-prompt",
   host: "dsh",
@@ -4172,5 +4219,5 @@ const edsl_prime_memory = {
   },
 };
 
-module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_dsh_each_preset, edsl_dsh_agent_tool, edsl_dsh_mount, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_discovery_0, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_discovery_0, edsl_ops_cordis_replace, edsl_ops_standard_replace_1, edsl_ops_cordis_replace_1, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ptc_workspace_2_0, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace_2_0, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops_minimal_mode, edsl_ops_standard_mode, edsl_ops_ptc_mode, edsl_ops_ops_ptc_mode, edsl_ops_cordis_mode, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen, edsl_qqbot_routes, edsl_qqbot_events, edsl_qqbot_questions, edsl_qqbot_send_file, edsl_qqbot_describe_image, edsl_qqbot_services, edsl_qqbot, edsl_prime_memory_settings, edsl_prime_memory_llm, edsl_prime_memory_agents, edsl_prime_memory_default_model, edsl_prime_memory_routes, edsl_prime_memory_commands, edsl_prime_memory_slots_projection, edsl_prime_memory_recall_projection, edsl_prime_memory_events, edsl_prime_memory_tools, edsl_prime_memory_tools_room, edsl_prime_memory_tools_mutate, edsl_prime_memory_tools_graph, edsl_prime_memory_tools_ruminate, edsl_prime_memory_tools_conflict, edsl_prime_memory_tools_graph_admin, edsl_prime_memory_tools_legacy, edsl_prime_memory_tools_skills, edsl_prime_memory_live, edsl_prime_memory };
+module.exports = { edsl_dsh_demo, edsl_dsh_gate, edsl_dsh_each, edsl_dsh_each_preset, edsl_dsh_agent_tool, edsl_dsh_mount, edsl_whale_core, edsl_whale, edsl_wmcp_tools, edsl_wmcp_web, edsl_wmcp, edsl_dns6, edsl_dns4_ow, edsl_dns6_ow, edsl_pet, edsl_context_version, edsl_context_balance, edsl_context_recom, edsl_context_skills, edsl_context_fleet, edsl_context_attachment, edsl_context_detail, edsl_context_delta, edsl_context_facts, edsl_context_history, edsl_context_commands, edsl_context_heads, edsl_context_sweep, edsl_context_backfill, edsl_context_backfill_runner, edsl_context_snapshot, edsl_context_overview, edsl_context_prompt, edsl_context, edsl_ops_preset, edsl_ops_settings, edsl_ops_minimal, edsl_ops_standard, edsl_ops_standard_discovery, edsl_ops_standard_discovery_0, edsl_ops_standard_replace, edsl_ops_ptc, edsl_ops_ops_ptc, edsl_ops_cordis, edsl_ops_cordis_discovery, edsl_ops_cordis_discovery_0, edsl_ops_cordis_replace, edsl_ops_standard_replace_1, edsl_ops_cordis_replace_1, edsl_ops_minimal_replace, edsl_ops_ptc_replace, edsl_ops_ops_ptc_replace, edsl_ops_minimal_workspace, edsl_ops_minimal_bash, edsl_ops_minimal_bash_sandbox, edsl_ops_minimal_bash_jobs, edsl_ops_minimal_bash_authority, edsl_ops_minimal_guidance, edsl_ops_standard_workspace, edsl_ops_standard_bash, edsl_ops_standard_bash_sandbox, edsl_ops_standard_bash_jobs, edsl_ops_standard_bash_authority, edsl_ops_standard_guidance, edsl_ops_ptc_workspace, edsl_ops_ptc_bash, edsl_ops_ptc_bash_sandbox, edsl_ops_ptc_bash_jobs, edsl_ops_ptc_bash_authority, edsl_ops_ptc_guidance, edsl_ops_ptc_workspace_2, edsl_ops_ptc_workspace_2_0, edsl_ops_ops_ptc_workspace, edsl_ops_ops_ptc_bash, edsl_ops_ops_ptc_bash_sandbox, edsl_ops_ops_ptc_bash_jobs, edsl_ops_ops_ptc_bash_authority, edsl_ops_ops_ptc_guidance, edsl_ops_ops_ptc_workspace_2, edsl_ops_ops_ptc_workspace_2_0, edsl_ops_cordis_workspace, edsl_ops_cordis_bash, edsl_ops_cordis_bash_sandbox, edsl_ops_cordis_bash_jobs, edsl_ops_cordis_bash_authority, edsl_ops_cordis_guidance, edsl_ops_minimal_mode, edsl_ops_standard_mode, edsl_ops_ptc_mode, edsl_ops_ops_ptc_mode, edsl_ops_cordis_mode, edsl_ops, edsl_token_diet_carrier, edsl_token_diet, edsl_deep_view_tool, edsl_deep_view_api, edsl_deep_view, edsl_agent_compare_live, edsl_agent_compare_start, edsl_agent_compare_status, edsl_agent_compare_ab, edsl_agent_compare_api, edsl_agent_compare, edsl_wallpaper_engine_diag, edsl_wallpaper_engine_presets, edsl_wallpaper_engine_settings, edsl_wallpaper_engine_cachedir, edsl_wallpaper_engine_rope, edsl_wallpaper_engine, edsl_skills_manager_live, edsl_skills_manager_tool, edsl_skills_manager_provider, edsl_skills_manager_routes, edsl_skills_manager, edsl_onebot_qq_live, edsl_onebot_qq, edsl_onebot_qq_rw, edsl_genui_prompt, edsl_genui_runtime, edsl_genui_api, edsl_genui, edsl_image_gen_canvas_state, edsl_image_gen_view_canvas, edsl_image_gen_generate_image, edsl_image_gen_generate_images, edsl_image_gen_edit_image, edsl_image_gen_find_inspiration, edsl_image_gen_settings, edsl_image_gen_admission, edsl_image_gen_routes, edsl_image_gen_studio, edsl_image_gen_prompt, edsl_image_gen, edsl_qqbot_routes, edsl_qqbot_events, edsl_qqbot_questions, edsl_qqbot_send_file, edsl_qqbot_describe_image, edsl_qqbot_services, edsl_qqbot, edsl_prime_memory_settings, edsl_prime_memory_llm, edsl_prime_memory_agents, edsl_prime_memory_default_model, edsl_prime_memory_routes, edsl_prime_memory_commands, edsl_prime_memory_slots_projection, edsl_prime_memory_recall_projection, edsl_prime_memory_events, edsl_prime_memory_tools, edsl_prime_memory_tools_room, edsl_prime_memory_tools_mutate, edsl_prime_memory_tools_graph, edsl_prime_memory_tools_ruminate, edsl_prime_memory_tools_conflict, edsl_prime_memory_tools_graph_admin, edsl_prime_memory_tools_legacy, edsl_prime_memory_tools_skills, edsl_prime_memory_live, edsl_prime_memory };
 //# sourceMappingURL=dsh.win32.js.map

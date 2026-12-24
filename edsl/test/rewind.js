@@ -88,6 +88,40 @@ check("生成器写的、spawn 过的、没标 rewind 的照常卸载", () => {
   }
 });
 
+// 不碰键的资源与 on 登记 (edsl/EDSL.md 32): 回卷留下它们, 从它们之后继续
+const counter = () => {
+  const st = { acquired: 0, released: 0 };
+  st.mod = { acquire: (v, async) => { st.acquired++; return async ? Promise.resolve({ v }) : { v }; }, release: () => { st.released++; } };
+  return st;
+};
+check("资源与 on 在读 a 之前: a 换了提供者, 资源不重新获取, 登记留着, 从读 a 继续", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const st = counter();
+  const r = m.install(rew(() => [I.resource(st.mod, [1, false]), I.on("ev", () => freer([I.put("b", 9)])), I.read("a"), I.put("b", 2)]));
+  m.settle();
+  m.restart(pa); m.settle();
+  const log = m.log.filter((l) => l.startsWith(`#${r} rewind`));
+  assert.strictEqual(log.length, 1);
+  assert.deepStrictEqual([st.acquired, st.released], [1, 0]);
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  m.emit("ev", {}); m.settle();
+  assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value).sort(), [2, 9]);
+  // 有了反应子 fiber (spawn 项) 就不回卷: a 再换, 整个重来, 资源也释放了重新获取
+  m.restart(pa); m.settle();
+  assert.deepStrictEqual([st.acquired, st.released], [2, 1]);
+});
+check("资源在读 a 之后: 随读 a 撤掉, 重新获取", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const st = counter();
+  m.install(rew(() => [I.put("b", 1), I.read("a"), I.resource(st.mod, [1, false])]));
+  m.settle();
+  m.restart(pa); m.settle();
+  assert.deepStrictEqual([st.acquired, st.released], [2, 1]);
+  assert.strictEqual(m.bindings.get("b").C.length, 1);
+});
+
 // 前端生成的 freer 插件 (racket/rewind.rkt、ocaml/rewind_plugins.ml), 在默认的键卫生模式下: node test/rewind.js out/racket/rewind.js
 if (process.argv[2]) {
   const P = require(require("path").resolve(process.argv[2]));
@@ -125,4 +159,17 @@ if (process.argv[2]) {
   });
 }
 
-console.log(`${checks} checks passed`);
+(async () => {
+  // 异步获取在提交时才进撤销栈 (rt.js 的 _mark): 留下它时从它的续点继续
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const st = counter();
+  const r = m.install(rew(() => [I.resource(st.mod, [1, true]), I.read("a"), I.put("b", 2)]));
+  await m.idle();
+  m.restart(pa); await m.idle();
+  assert.deepStrictEqual([st.acquired, st.released], [1, 0]);
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value), [2]);
+  checks++; console.log("ok - 异步获取的资源: 回卷留下它, 从它之后继续");
+  console.log(`${checks} checks passed`);
+})().catch((e) => { console.error(e); process.exit(1); });

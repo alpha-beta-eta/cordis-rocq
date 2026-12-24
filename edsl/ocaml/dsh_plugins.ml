@@ -1449,6 +1449,52 @@ module Make (S : Sym.S) = struct
         : ([ `PluginConfig | `Agents | `Sessions | `AgentPresets | `SessionPersistence | `WorkspaceRegistry | `Events ],
             [ `Loader ], [ `Onebot ]) prog)
 
+  (* 同一个主条目的另一种写法 (edsl/EDSL.md 第 31 节, 同 dsh.rkt): 照原插件的 apply 写成一个 rewind 的程序, 调用期的服务是
+     可选端口, 用 await_port 等; 不要私有键 onebot *)
+  let onebot_qq_rw =
+    plugin ~name:"edsl-onebot-qq-rw" ~inject:[]
+      ~ports:
+        [ Port.decl pluginConfig; Port.decl agents; Port.decl sessions; Port.decl agentPresets_view;
+          Port.decl sessionPersistence; Port.decl workspaceRegistry; Port.decl events ]
+      ~optional:[]
+      ~optional_ports:
+        [ Port.decl loader; Port.decl commands_view; Port.decl agentDefaultModel; Port.decl llm; Port.decl userQuestions;
+          Port.decl sessionTitle ]
+      ~provide:[] ~rewind:true
+      (read_port pluginConfig (fun cfg ->
+           read_port agents (fun a ->
+               read_port sessions (fun s ->
+                   read_port agentPresets_view (fun p ->
+                       read_port sessionPersistence (fun sp ->
+                           read_port workspaceRegistry (fun w ->
+                               read_port_opt loader (fun ld ->
+                                   resource "dsh/onebot/root.cjs"
+                                     [ record [ ("events", list [ str "session/event"; str "session/flush" ]) ];
+                                       record
+                                         [ ("config", cfg); ("agents", a); ("sessions", s); ("agentPresets", p);
+                                           ("sessionPersistence", sp); ("workspaceRegistry", w); ("loader", ld) ] ]
+                                     (fun e ->
+                                       put_port events
+                                         (D.listener ~event:(str "session/event")
+                                            ~handler:(js obp [ str "listener"; e; str "session/event" ]))
+                                         (put_port events
+                                            (D.listener ~event:(str "session/flush")
+                                               ~handler:(js obp [ str "listener"; e; str "session/flush" ]))
+                                            (await_port commands_view (fun c ->
+                                                 await_port agentDefaultModel (fun m ->
+                                                     await_port llm (fun l ->
+                                                         read_port_opt userQuestions (fun q ->
+                                                             read_port_opt sessionTitle (fun t ->
+                                                                 resource "dsh/onebot/part.cjs"
+                                                                   [ e;
+                                                                     record
+                                                                       [ ("commands", c); ("agentDefaultModel", m);
+                                                                         ("llm", l); ("userQuestions", q);
+                                                                         ("sessionTitle", t) ] ]
+                                                                   (fun _ -> done_))))))))))))))))
+        : ([ `PluginConfig | `Agents | `Sessions | `AgentPresets | `SessionPersistence | `WorkspaceRegistry | `Events ],
+            [ `Loader | `Commands | `AgentDefaultModel | `Llm | `UserQuestions | `SessionTitle ], _) prog)
+
   (* dsh-genui 0.3.4 宿主半侧的改写 (edsl/EDSL.md 10.45、20.6): 档位是外层的持久数据, 端点的 POST 经 events 发
      dsh-genui/prompt, 外层的反应 update_data; 没选过档位时照旧读条目配置的 volatile 字段. 外层没有依赖, 跑一次原插件的
      apply 取出三档文本与静态路由, 句柄经私有键 genui 交给子 fiber (同 dsh.rkt) *)
@@ -1880,7 +1926,7 @@ module Make (S : Sym.S) = struct
         compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare;
         we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine;
         sm_live; sm_tool; sm_provider; sm_routes; skills_manager;
-        ob_live; onebot_qq;
+        ob_live; onebot_qq; onebot_qq_rw;
         genui_prompt; genui_runtime; genui_api; genui;
         imagegen_canvas_state; imagegen_view_canvas; imagegen_generate_image; imagegen_generate_images; imagegen_edit_image;
         imagegen_find_inspiration; imagegen_settings; imagegen_admission; imagegen_routes; imagegen_studio; imagegen_prompt; image_gen;

@@ -1,0 +1,176 @@
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/layered.mjs
+// freer 程序在真实的 Cordis 上分层运行 (edsl/EDSL.md 第 30 节): 第一次碰一个依赖键就开一层子 fiber inject 它, 从那个节点接着跑.
+// - 回卷: 声明 rewind 的, 依赖换了提供者, 只撤碰它的那一层及更深的, 之前的 put 不撤 (同 rt.js 的局部回卷, theories/Ext/Rewind.v);
+//   不声明的只在停在 await 时这样回卷, 加载完以后依赖一变整个重新加载 (同 rt.js 的 _rewindKeys);
+// - await: 键不在时那一层停在 PENDING, 之前的 put 留着, 键出现即续上; 键再消失, 撤回到 await;
+// - 可选读: 不在时读到 null, 出现时从那一读重开;
+// - 失败: 任一层失败, 整个插件失败, 全部撤销 (同演算); 依赖换了提供者即清除失败、重新加载 (ViewFail);
+// - 计数: 每一项 put 做了几次、撤了几次, 与预期的最少次数相同.
+
+import { createRequire } from 'node:module'
+import assert from 'node:assert'
+import { Context } from '@deepseek-ai/cordis'
+import { GEN, gone } from './gen.mjs'
+
+const require = createRequire(import.meta.url)
+const { I, toCordis, useKeys, contributions, hooks, failureKind } = require('../runtime/cordis.js')
+
+const out = console.log
+for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const offKeys = useKeys('core')
+
+let checks = 0
+async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
+
+// 程序: 指令, 或 (上一步的输出) => 指令
+const freer = (ops) => {
+  const node = (j, prev) => {
+    if (j === ops.length) return { done: true }
+    const o = ops[j]
+    return { op: typeof o === 'function' ? o(prev) : o, next: (v) => node(j + 1, v) }
+  }
+  return node(0, undefined)
+}
+const prov = (k, v = {}, name = `P${k}`) => ({ name, inject: [], local: [], optional: [], provide: [k], exports: { [k]: 0 }, body: function* () { yield I.provide(k, v) } })
+const plug = (ops, { inject = ['a'], optional = [], rewind = false } = {}) => ({ name: 'W', inject, local: [], optional, provide: [], exports: {}, freer: true, rewind, body: () => freer(ops) })
+
+// 每个值 put 了几次、撤了几次
+function scene() {
+  const root = new Context()
+  root.on('internal/error', () => {})
+  const puts = new Map(), unputs = new Map()
+  hooks.observe = (ev, ctx, k, v) => {
+    if (ev === 'put') puts.set(v, (puts.get(v) ?? 0) + 1)
+    if (ev === 'unput') unputs.set(v, (unputs.get(v) ?? 0) + 1)
+  }
+  const vals = () => (contributions(root, 'a') ?? []).slice()
+  return { root, puts, unputs, vals }
+}
+const settle = () => sleep(60)
+
+await check('回卷: b 换了提供者, 只撤读 b 之后的 put, 第一项不撤不重做', async () => {
+  const { root, puts, unputs, vals } = scene()
+  root.plugin(toCordis(prov('a')))
+  const pb = root.plugin(toCordis(prov('b', { n: 2 })))
+  root.plugin(toCordis(plug([I.put('a', 1), I.read('b'), (v) => I.put('a', v.n), I.put('a', 3)], { inject: ['a', 'b'], rewind: true })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 2, 3])
+  pb.dispose()
+  await settle()
+  assert.deepStrictEqual(vals(), [1], '读 b 的那一层停下, 前面的留着')
+  root.plugin(toCordis(prov('b', { n: 5 }, 'Pb2')))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 5, 3])
+  assert.strictEqual(puts.get(1), 1); assert.strictEqual(unputs.get(1), undefined)
+  assert.strictEqual(puts.get(3), 2); assert.strictEqual(unputs.get(3), 1)
+})
+
+await check('不声明 rewind: 加载完以后 b 消失即整个卸下, b 回来从头重做', async () => {
+  const { root, puts, unputs, vals } = scene()
+  root.plugin(toCordis(prov('a')))
+  const pb = root.plugin(toCordis(prov('b', { n: 2 })))
+  root.plugin(toCordis(plug([I.put('a', 1), I.read('b'), (v) => I.put('a', v.n), I.put('a', 3)], { inject: ['a', 'b'] })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 2, 3])
+  pb.dispose()
+  await settle()
+  assert.deepStrictEqual(vals(), [], '缺了必需的 b, 什么也不剩')
+  root.plugin(toCordis(prov('b', { n: 5 }, 'Pb2')))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 5, 3])
+  assert.strictEqual(puts.get(1), 2); assert.strictEqual(unputs.get(1), 1)
+})
+
+await check('不声明 rewind: 停在 await 时照样局部回卷, 之前的 put 不撤', async () => {
+  const { root, puts, unputs, vals } = scene()
+  root.plugin(toCordis(prov('a')))
+  const pb = root.plugin(toCordis(prov('b', { n: 2 })))
+  root.plugin(toCordis(plug([I.put('a', 1), I.await('k'), (v) => I.put('a', v.n)], { inject: ['a', 'b'], optional: ['k'] })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1])
+  pb.dispose()
+  await settle()
+  assert.deepStrictEqual(vals(), [1], 'b 缺了只是不往前走')
+  root.plugin(toCordis(prov('k', { n: 4 })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1], 'b 还缺着, k 来了也不走')
+  root.plugin(toCordis(prov('b', { n: 6 }, 'Pb2')))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 4])
+  assert.strictEqual(puts.get(1), 1); assert.strictEqual(unputs.get(1), undefined)
+})
+
+await check('await: 键不在时停着, 之前的 put 留着; 出现即续上, 消失即撤回 await', async () => {
+  const { root, puts, unputs, vals } = scene()
+  root.plugin(toCordis(prov('a')))
+  const w = root.plugin(toCordis(plug([I.put('a', 1), I.await('k'), (v) => I.put('a', v.n)], { optional: ['k'], rewind: true })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1])
+  assert.ok(!gone(w))
+  const pk = root.plugin(toCordis(prov('k', { n: 2 })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 2])
+  pk.dispose()
+  await settle()
+  assert.deepStrictEqual(vals(), [1])
+  root.plugin(toCordis(prov('k', { n: 7 }, 'Pk2')))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 7])
+  assert.strictEqual(puts.get(1), 1); assert.strictEqual(unputs.get(1), undefined)
+})
+
+await check('可选读: 不在时读到 null, 出现时从那一读重开', async () => {
+  const { root, puts, unputs, vals } = scene()
+  root.plugin(toCordis(prov('a')))
+  root.plugin(toCordis(plug([I.put('a', 1), I.readOpt('k'), (v) => I.put('a', v === null ? 0 : v.n)], { optional: ['k'], rewind: true })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 0])
+  root.plugin(toCordis(prov('k', { n: 4 })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 4])
+  assert.strictEqual(puts.get(1), 1); assert.strictEqual(unputs.get(0), 1)
+})
+
+await check('先可选读、后 await 同一个键: 键不在时停在 await, 出现时从那一读重开', async () => {
+  const { root, vals } = scene()
+  root.plugin(toCordis(prov('a')))
+  root.plugin(toCordis(plug([I.put('a', 1), I.readOpt('k'), I.put('a', 2), I.await('k'), (v) => I.put('a', v.n)], { optional: ['k'] })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 2])
+  root.plugin(toCordis(prov('k', { n: 9 })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 2, 9])
+})
+
+await check('失败: 一层失败, 整个插件失败、全部撤销; b 换了提供者即重新加载', async () => {
+  const { root, vals } = scene()
+  root.plugin(toCordis(prov('a')))
+  const pb = root.plugin(toCordis(prov('b', { n: 2 })))
+  const w = root.plugin(toCordis(plug([I.put('a', 1), I.read('b'), (v) => (v.n === 2 ? I.fail('bad b') : I.put('a', v.n))], { inject: ['a', 'b'] })))
+  await settle()
+  assert.deepStrictEqual(vals(), [], '第一项也撤了')
+  assert.strictEqual(failureKind(w), 'program')
+  pb.dispose()
+  root.plugin(toCordis(prov('b', { n: 3 }, 'Pb2')))
+  await settle()
+  assert.strictEqual(failureKind(w), null)
+  assert.deepStrictEqual(vals(), [1, 3])
+})
+
+await check('卸载: 全部撤销, 什么也不剩', async () => {
+  const { root, vals } = scene()
+  root.plugin(toCordis(prov('a')))
+  root.plugin(toCordis(prov('b', { n: 2 })))
+  const w = root.plugin(toCordis(plug([I.put('a', 1), I.read('b'), (v) => I.put('a', v.n)], { inject: ['a', 'b'] })))
+  await settle()
+  assert.deepStrictEqual(vals(), [1, 2])
+  w.dispose()
+  await settle()
+  assert.deepStrictEqual(vals(), [])
+})
+
+offKeys()
+hooks.observe = () => {}
+out(`layered (${GEN}): ${checks} checks passed`)
+process.exit(0)

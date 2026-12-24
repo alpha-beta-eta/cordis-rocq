@@ -128,6 +128,7 @@ module Ast = struct
   let put_port k e p g = let e = e g in let p = p g in L [ A "put"; S (Port.name k); e; p ]
   let read_port k kont g = let x, b = bind g kont in L [ A "read"; S (Port.name k); A x; b ]
   let read_port_opt k kont g = let x, b = bind g kont in L [ A "read?"; S (Port.name k); A x; b ]
+  let await_port k kont g = let x, b = bind g kont in L [ A "await"; S (Port.name k); A x; b ]
   let put_port_opt = put_port
 
   type 's here = unit
@@ -340,6 +341,7 @@ module Js = struct
     instr ind op (fun ind -> p g ind d)
   let read_port k = read_gen "read" (Port.name k)
   let read_port_opt k = read_gen "readOpt" (Port.name k)
+  let await_port k kont g ind d = if not !freer then (saw_try := true; []) else read_gen "await" (Port.name k) kont g ind d
   let put_port_opt = put_port
 
   type 's here = unit
@@ -483,6 +485,7 @@ module Ana = struct
   let put_port k () p = prefix (Put (Port.name k, Aother)) p
   let read_port k kont = prefix (Read (Port.name k)) (kont Aother)
   let read_port_opt k kont = prefix (ReadOpt (Port.name k)) (kont (Aopt (Port.name k)))
+  let await_port k kont = prefix (Await (Port.name k)) (kont Aother)
   let put_port_opt = put_port
 
   type 's here = unit
