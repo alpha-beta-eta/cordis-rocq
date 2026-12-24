@@ -21,13 +21,19 @@
     no new keys used to come back to the same state and phases, a cycle
     without progress. [es_deeper] now has to drop a key the fiber still
     declares (as TLA's [Deeper] needs [Changed # {}]), and that step is no
-    longer an extended step. *)
+    longer an extended step.
+
+    [keyfree_instance] (Ext/RewindKeyFree.v): read key 0 as the world key
+    a resource is acquired on ([A] never changes while [D] rewinds), the
+    item [es_done] keeps at [r2] is a resource acquisition, rt.js's
+    [keptBy] holds for it, and [rewind_instance] is the rewind that keeps
+    a resource and redoes what follows the changed key. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering Recovery
   Progress Termination Confluence StateInv Episode StateConf Compose Registry RegistryConf.
 From Cordis Require Counterexamples.ReactRace.
-From Cordis Require Import Ext.Rewind Ext.RewindTerm.
+From Cordis Require Import Ext.Rewind Ext.RewindTerm Ext.RewindKeyFree.
 Import ListNotations.
 
 Definition ΣR : Service := Registry nat nat Nat.eq_dec.
@@ -380,4 +386,19 @@ Proof.
   destruct ks as [|k ks]; cbn in Eks.
   - subst ks'; vm_compute in H1; discriminate.
   - injection Eks as -> Eks; apply app_eq_nil in Eks as [_ ->]; contradiction.
+Qed.
+
+(** ** Read through rt.js: the kept item is a resource (Ext/RewindKeyFree.v) *)
+Definition kept_entries : list (@REnt nat) := [mkREnt ERes false].
+
+Lemma keyfree_instance : exists p t g w,
+  life ΣR f2 = Unloading ΣR [UOp ΣR 0 p t g] w None /\
+  Enc ΣR 0 kept_entries [UOp ΣR 0 p t g] /\
+  keptBy Nat.eq_dec [1] kept_entries = true /\ kmem Nat.eq_dec 0 [1] = false /\
+  Kept Nat.eq_dec ΣR [1] [UOp ΣR 0 p t g].
+Proof.
+  do 4 eexists; split; [vm_compute; reflexivity |].
+  split; [exact (enc_cons ΣR 0 (mkREnt ERes false) _ [] [] (enc_res ΣR 0 _ _ _) (enc_nil ΣR 0)) |].
+  split; [reflexivity |]; split; [reflexivity |].
+  exact (rt_kept Nat.eq_dec ΣR 0 [1] kept_entries _ (enc_cons ΣR 0 (mkREnt ERes false) _ [] [] (enc_res ΣR 0 _ _ _) (enc_nil ΣR 0)) eq_refl eq_refl).
 Qed.

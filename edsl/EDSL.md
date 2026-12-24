@@ -3894,7 +3894,7 @@ configEditor 写的就是宿主启动时读的那个补丁层。
 | `deeper ks'` | `es_deeper` | 放弃途中又有键变了(ks'),而栈里只剩不碰 ks' 的项,就带着 ks ++ ks' 再等 |
 | `undo`、`unloaded` | `es_undo`、`es_rew_unloaded`、`es_unloaded` | 撤不到 `Kept` 就一直撤,卸载完回到普通的 fiber |
 
-2026-12-24 起 rt.js 的 `Kept` 比 Rewind.v 宽:不碰任何键的资源与 `on` 登记也留下(第 32 节),这一点还没有证明。
+2026-12-24 起 rt.js 还留下不碰任何键的资源与 `on` 登记(第 32 节)。`Ext/RewindKeyFree.v` 证明这仍是 `Kept`:资源读作世界键上的操作,`on` 登记不是项。
 
 演算允许的比 rt.js 做的多:ks 可以任取,`Kept` 成立后还可以接着撤,被 dispose 的 fiber 也可以更深地回卷。rt.js 每处都取一个确定的选择:ks 取变了的键,`Kept` 一成立就停,dispose 之后不再回卷。
 
@@ -4465,7 +4465,7 @@ rw 每一步的连接次数与 `/model` 回复都与 split 相同。原插件把
 
 第 30 节的对拍加进资源以后，适配层与 rt.js 在这一处分开了：适配层把资源留在执行它的那一层，只有那一层的键变了才释放；rt.js 的 `keptBy` 只留 put 与读，资源在栈里时，什么依赖变了都撤到它下面。适配层照 rt.js 改了（30.2 第 6 条最初的样子）以后，第 31 节的 onebot 改写每换一次 llm、commands 就断线重连一次（9 次连接，split 是 2 次），比原插件拆成两个 fiber 的写法还差，改写就没有意义了。
 
-rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp`。核心演算的撤销栈里只有键操作与 spawn，没有资源项，所以证明对资源能不能留下什么也没说，rt.js 取了保守的读法。现在放宽这一点。
+rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp`。rt.js 把它读成"只留 put 与读"，比 `Kept` 保守：资源在演算里也是操作，只是在世界键上（32.4）。现在放宽这一点。
 
 ### 32.1 规则
 
@@ -4476,7 +4476,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 - 栈里没有 spawn 项（反应子 fiber 与 each 成员都是 spawn 项）；
 - 栈顶不是 par 项。
 
-理由（论证，还没有证明）：
+理由（32.4 有形式化）：
 - 资源的参数与 `on` 的处理器只用到程序走到那里时手上的值，它们来自更早的项；回卷只在这些更早的项都留下时才留下资源与 `on`，所以那些值没有变。
 - 等着的 fiber 处在 Loading，事件不投递给它；已经起了的反应子 fiber 是 spawn 项，有它们时根本不回卷。
 - 留下的资源由撤销栈照常释放，回卷放弃（`es_give`）时也一样。
@@ -4500,6 +4500,20 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 - `test/onebot-rw.mjs`：rw 每一步的连接次数与 `/model` 回复又与 split 相同，表与 31.1 一样。
 - `test/layered-diff.mjs` 在新规则下：种子 1–6 各 300 例、种子 7 的 1000 例，三份 Cordis 上全部一致。种子 7 上 rt.js 的资源获取从 456 次降到 386 次，少的就是回卷留下、不再重新获取的那些。
 
-### 32.4 没证明
+### 32.4 形式化
 
-Rewind.v 的 `Kept` 只有 `UOp`，核心演算没有资源项。要证明这一节的规则，得在撤销栈里加不碰键的项（获取与释放都是外部世界的动作，见 `errors/theories/Resource.v`），把 `Kept` 放宽到它们，再证 `es_done` 留下它们时，与整个重新加载仍然一致。这是下一步可以在 Rocq 里做的。
+`theories/Ext/RewindKeyFree.v` 证明这条规则不需要新的项，它就是 Rewind.v 的 `Kept`。读法（编码 `Enc`）：
+- put 与读是它们的键上的操作；
+- 资源的获取是世界键 `kr` 上的操作，同 `errors/theories/Resource.v`：服务把这种操作标成获取，被管理的状态记下句柄；
+- `on` 登记不是项：演算里处理器是组件的 `reacts`，只给 Active 的 fiber 跑，回卷不撤它们；
+- `each` 登记也不是项，它的成员、反应子 fiber、spawn 是 `USpawn`；provide 是 `UProv`。
+
+在这个读法下：
+- `rt_kept`：rt.js 的 `keptBy ks` 成立、`kr` 不在 `ks` 里时，编码出的累加器满足 `Kept ks`。`rt_ks_world`：rt.js 的 `ks` 只列声明的键，世界键不是声明的键，所以条件成立。
+- `rt_nosp`：没有 spawn 项（rt.js 的 `_rewindKeys` 要求）给出 `NoSp`，即 `es_rewind` 的前提。
+- `rt_done`：rt.js 走的那一步就是 `es_done`。所以 Rewind.v 的安全、恢复、合流、终止与活性定理都管得到放宽后的规则。
+- `rt_kept_old`：旧规则蕴含新规则，以前的回卷照旧发生。
+- `rt_needs_world`：世界键若在去掉的键里，带获取的累加器都不是 `Kept`，这个条件去不掉。
+- 实例 `Examples/RewindEx.v` 的 `keyfree_instance`：把键 0 读作世界键（它的提供者 A 在 D 回卷期间不变），`es_done` 在 `r2` 留下的那一项就是一次获取，`rewind_instance` 的合流就是留下资源、重做变了的键之后部分的那次回卷。
+
+没有证明的是读法本身，它是建模的主张：资源是世界键上的操作，回卷期间世界键的提供者不变；`on` 登记的行为同组件的静态反应。rt.js 在程序执行 `on` 时才登记，可是事件只到 Active 的 fiber，那时程序已经走完，登记都在。`Print Assumptions` 对各定理都是 `Closed under the global context`。

@@ -552,6 +552,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
   - 理由:回卷的 fiber 不提供键,谁也不依赖它,它的步不改别人的目标 (`LFrame`)。度量按字典序:先是非叶 fiber 上 `TermWF.PhiW` 的向量 (`PhiA`、`nonleaf_drop`),再是叶 fiber 上按阶段的三元组 `nuE` 按名字排成的表 (`Bs`,按 `ListDec`;`leaf_measure`)。`es_deeper` 让依赖数下降,`es_resume` 回到目标等于视图的 `PRun`;再回卷要目标再变,那只能来自非叶 fiber 的步,它让 `PhiA` 下降 (`ext_drop`)。
   - 前提:秩与上界、`Hdeps`、`Hprovs`、`Hbody`,以及叶子组件的程序体不 spawn (`NoSpawnLeaf`;非叶组件可以 spawn,也可以反应)。不要程序有界、`HK`、`Total`。实例 `RewindEx.rewind_instance_converges`。
 - **实例。** `RewindEx.v`:D 在键 0、1 上登记,键 1 的提供者重启,D 只撤到键 1 的操作之下,保留键 0 的那一项 (`kept_nonempty`),等待、恢复、重新登记;`rewind_instance` 给出全部前提。`rewind_loop_gone`:REVIEW3 C4 的无进展循环在收紧后的规则下不再是一步。
+- **rt.js 的留下规则 (`Ext/RewindKeyFree.v`,2026-12-24)。** rt.js 的回卷除了不碰变了的键的 put 与读,还留下资源与 `on` 登记 (edsl/EDSL.md 第 32 节)。它不需要新的项:按 `errors/theories/Resource.v` 把获取读作世界键 `kr` 上的操作,`on` 登记读作组件的静态 `reacts` (不是项),each 成员、反应子 fiber 读作 `USpawn`,provide 读作 `UProv` (编码 `Enc`)。`rt_kept`:rt.js 的 `keptBy ks` 成立、`kr` 不在 `ks` 里,编码出的累加器就是 `Kept ks`;`rt_ks_world`:`ks` 只列声明的键、`kr` 不是声明的键时这个条件成立;`rt_nosp`:没有 spawn 项给出 `NoSp`;`rt_done`:rt.js 走的那一步就是 `es_done`,所以第 7 节的定理都管得到。`rt_kept_old`:旧规则蕴含新规则。`rt_needs_world`:`kr` 若在 `ks` 里,带获取的累加器都不是 `Kept`,条件去不掉。实例 `RewindEx.keyfree_instance`:把键 0 读作世界键,`es_done` 在 `r2` 留下的那一项就是一次获取,`rewind_instance` 就是留下资源的回卷。建模的主张 (没有证明的部分) 是编码本身:资源是世界键上的操作,回卷期间世界键的提供者不变;`on` 登记的行为同组件的静态反应。
 - **没做。** 含叶子反应的编排之后的终止 (叶子的反应破坏 `LeafNS`;存在形式的活性已有);完全去掉 `NoSpawnLeaf`;带编排步的合流 (只有安全);提供键的 fiber 回卷。合流仍以全部 `PRun` 为前提。
 
 ## 8. 持久表与原子升级 (`Ext/Persist.v`,已形式化)

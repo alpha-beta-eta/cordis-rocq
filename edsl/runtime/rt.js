@@ -1113,8 +1113,9 @@ function chainFreer(branches, k) {
 }
 // 可选键在视图里记作 "?k"(target):去掉 k 也去掉它
 const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k) && !(k[0] === "?" && ks.includes(k.slice(1)))) r[k] = w[k]; return r; };
-// Rewind.v 的 Kept:撤销栈里只剩不碰 ks 的 put 与读(freer 插件的读入栈,见 _run)。比较的是插件写的名字
-// 回卷留下的项: 不碰 ks 的 put 与读, 以及不碰任何键的资源与 on 登记 (Ext/Rewind.v 的 Kept 加上 key-free 项, edsl/EDSL.md 32 节):
+// freer 插件的读入栈 (见 _run); 比较的是插件写的名字
+// 回卷留下的项: 不碰 ks 的 put 与读, 以及不碰任何键的资源与 on 登记 (edsl/EDSL.md 32 节; Ext/RewindKeyFree.v: 资源是世界键上的操作,
+// on 登记不是项, 这仍是 Ext/Rewind.v 的 Kept):
 // 它们的参数与处理器只用到更早的、同样留下的项读到的值。spawn (含反应子 fiber 与 each 成员) 另由 _rewindKeys 挡住
 const KEYFREE = new Set(["resource", "on"]);
 const keptBy = (ks, acc) => acc.every((u) => KEYFREE.has(u.kind) || ((u.kind === "put" || u.kind === "read") && !ks.includes(u.name))) && !acc[0]?.par;

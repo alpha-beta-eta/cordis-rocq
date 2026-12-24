@@ -158,6 +158,7 @@ theories/Ext/ExtSummary.v
 theories/Ext/Hygiene.v
 theories/Ext/GHygiene.v
 theories/Ext/Rewind.v
+theories/Ext/RewindKeyFree.v
 theories/Ext/Catch.v
 theories/Ext/Par.v
 theories/Ext/RewindOpt.v

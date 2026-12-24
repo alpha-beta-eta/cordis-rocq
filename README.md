@@ -172,6 +172,7 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | `Ext/Reload.v`, `Ext/Persist.v` | P4: persistent data in the component name; a persistent table with atomic upgrade |
 | `Ext/Rewind.v`, `Ext/RewindTerm.v`, `Examples/RewindEx.v` | local rewind (docs/research/incremental.md topic B): safety, confluence, liveness, termination |
 | `Ext/Catch.v` | local catch (`try A else B`, edsl/EDSL.md 22): safety and recovery |
+| `Ext/RewindKeyFree.v` | rt.js's rewind rule, which also keeps resource acquisitions and `on` registrations (edsl/EDSL.md 32), is an instance of `Kept`: resources are operations on a world key, registrations are no items; so `es_done` and the theorems of `Ext/Rewind.v` apply |
 | `Ext/RewindOpt.v` | local rewind on optional dependencies (`await`, edsl/EDSL.md 26): an unloading root resumes as its component with the present optional keys; safety and recovery |
 | `Ext/Par.v` | concurrency inside a fiber (`par`, edsl/EDSL.md 25): an inactive root picks another interleaving; safety and recovery |
 | `Ext/ExtOrdering.v`, `Ext/Examples.v`, `Ext/ExtSummary.v` | who may move a value on extended runs; worked examples; the summary theorem for the three extensions |
