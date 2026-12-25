@@ -10,6 +10,7 @@
 // 版本认得但适配层不支持的,拒绝时说清缺的是什么。
 
 // 代际:只看原型上的方法与访问器(用 in,不调用),每一代恰好一条探针成立
+const forkProbe = (p) => "_advance" in p && "present" in p && "fail" in p && "report" in p && "hold" in p && "reconfigure" in p && "load" in p && "version" in p;
 const GENERATIONS = {
   "dsh-4.2": {
     what: "dsh 带的 Cordis:状态是数,epoch 是字符串,失败记在 _error,有 _setEpoch、resolveConfig",
@@ -29,7 +30,11 @@ const GENERATIONS = {
   },
   "fork-rc16": {
     what: "私有 fork (alpha-beta-eta/cordis) 的 rc.16+fork.6 起:上游 rc.16 一代加上可选服务 present、公开的 fail 与 report、同步获取 hold、reconfigure, 回卷只给续跑加载的包用, 经加载句柄 load 与 version (edsl/FREER.md 33.2)",
-    probe: (p) => "_advance" in p && "present" in p && "fail" in p && "report" in p && "hold" in p && "reconfigure" in p && "load" in p && "version" in p,
+    probe: (p) => forkProbe(p) && !("rawConfig" in p),
+  },
+  "dsh-on-fork": {
+    what: "dsh 换上 fork 核心的兼容包 (deepseek-harness 本地分支 fork-core 的 vendor/cordis/fork): fork-rc16 一代的核心, 原型上补了 4.2 的面 (数字的 state、rawConfig、resolveConfig、_checkImpl); fork 的 @cordisjs/freer 打在同一个包里, 从入口的 freer 导出拿",
+    probe: (p) => forkProbe(p) && "rawConfig" in p && "_checkImpl" in p,
   },
 };
 
@@ -59,6 +64,12 @@ const VERSIONS = {
   },
   "cordis@4.0.0-rc.16+fork.8": {
     generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8a9bd23 起 (加载句柄的 settling 与 freer 的 acquire)", adapter: true,
+  },
+  "cordis@4.0.0-rc.16+fork.9": {
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, fiber 选项 resolve 起 (dsh 换核心用; EDSL 不用它)", adapter: true,
+  },
+  "@deepseek-ai/cordis@4.2.1+fork.9": {
+    generation: "dsh-on-fork", source: "deepseek-harness 本地分支 fork-core 的 vendor/cordis/fork, 核心是 cordis@4.0.0-rc.16+fork.9 (只在本地, 不推送)", adapter: true,
   },
 };
 

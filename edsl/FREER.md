@@ -372,7 +372,9 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 支持(第 29 节) |
 | `cordis@4.0.0-rc.16+fork.6` | `fork-rc16` | 私有 fork 的 `main`(`3219692`–`68c7e4a`) | 同下 | 不支持:同一个请求先 `ext` 后 `observe` 时不订阅(34.7) |
 | `cordis@4.0.0-rc.16+fork.7` | `fork-rc16` | 私有 fork 的 `main`(`82c36b2` 起) | 同下 | 不支持:加载句柄没有 `settling`,freer 没有 `acquire`(第 35 节) |
-| `cordis@4.0.0-rc.16+fork.8` | `fork-rc16` | 私有 fork 的 `main`(`8a9bd23` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version` | 支持,fork 线的后端(第 33 节) |
+| `cordis@4.0.0-rc.16+fork.8` | `fork-rc16` | 私有 fork 的 `main`(`8a9bd23` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version`,没有 `rawConfig` | 支持,fork 线的后端(第 33 节) |
+| `cordis@4.0.0-rc.16+fork.9` | `fork-rc16` | 私有 fork 的 `main`(`e2c953b` 起,fiber 选项 `resolve`) | 同上 | 支持,同上 |
+| `@deepseek-ai/cordis@4.2.1+fork.9` | `dsh-on-fork` | deepseek-harness 本地分支 `fork-core` 的兼容包(第 37 节),核心是 `+fork.9` | fork 一代的探针,另有 `rawConfig`、`_checkImpl` | 支持,fork 线,状态名从快照读 |
 
 fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`,加载句柄的 `settling` 与 freer 的 `acquire`(`8a9bd23`)起是 `.8`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄(或句柄没有 `settling`)时直接报错。代际的探针看 `Fiber.prototype`,`.6`–`.8` 是同一代;`settling` 在每次加载的句柄上,不在原型上,由 freer 自己核对。
 
@@ -382,8 +384,9 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
   - 用 `CORDIS_ENTRY` 时,从入口往上找第一个 `package.json`,它的 name 必须是 `cordis` 或 `@deepseek-ai/cordis`。来源里记下那个目录的提交号,工作区有改动时注明。
   - 用 dsh 带的那份时,`checker/.vendor/SOURCE` 里记着复制时 dsh 的提交,`package.json` 从 dsh 仓库的同一个提交取(`git show`),不读 dsh 的工作区。
 - **别的宿主**:调 `useCordis({ name, version, Fiber })`,`Fiber` 是宿主用的那份 Cordis 导出的类。
+- **dsh 宿主**(2026-12-26 补):插件由宿主的加载器 import,没有加载钩子,也不调 `useCordis`。这时从宿主入口(`process.argv[1]` 的真实路径)往上解析 `@deepseek-ai/cordis` 或 `cordis`,读它的 `package.json`(`hostCordis`)。Cordis 包是纯 ESM,`require` 它拿到的与宿主 import 的是同一个模块实例;插件拿到的 fiber 是不是这一份,`apply` 时照样核对。12-24 起到补上之前,真实宿主上的 EDSL 改写全都在导入时失败(`checker/real` 的 edsl-* 场景两边都是失败对失败),没有被发现。
 
-两样都没有时,`toCordis` 抛错,不猜。所有经适配层的测试、教程、`difftest/run.sh` 都改用 `--import ./edsl/register.mjs`。
+三样都没有时,`toCordis` 抛错,不猜。所有经适配层的测试、教程、`difftest/run.sh` 都改用 `--import ./edsl/register.mjs`。
 
 ### 28.3 什么时候查
 
@@ -573,7 +576,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 | | 通用线 | fork 线 |
 |---|---|---|
-| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.8`)，以及将来基于 fork 的 dsh |
+| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.9`)，以及基于 fork 的 dsh(兼容包，第 37 节) |
 | 语义由谁实现 | 适配层自己实现：撤销栈、外部世界、持久数据，必要时碰 Cordis 的内部(第 28、29 节)；freer 程序不支持(第 34 节) | fork 的核心与包实现，适配层只做翻译 |
 | 参照 | rt.js 与演算 | 演算；rt.js 是另一份实现，不是规格 |
 | 目标 | 在现有的 Cordis 上兼容地跑 | 语义正确，适配层尽量薄 |
@@ -658,7 +661,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 
 ### 33.4 没有改用的
 
-- **持久数据**不改用 `PersistentTable`。语义不同：`PersistentTable` 的快照跨重启保留(`Persist.v` 的模型)，EDSL 的 `#:data` 是条目的配置，每次加载重新读，loader 可以改它。把一个映射到另一个，要么丢掉 loader 的改写，要么丢掉跨重启的快照。等基于 fork 的 dsh 有了以条目配置为后端的 `Storage`(33.8)，再看。
+- **持久数据**不改用 `PersistentTable`。语义不同：`PersistentTable` 的快照跨重启保留(`Persist.v` 的模型)，EDSL 的 `#:data` 是条目的配置，每次加载重新读，loader 可以改它。把一个映射到另一个，要么丢掉 loader 的改写，要么丢掉跨重启的快照。基于 fork 的 dsh 用的是兼容包(第 37 节)，持久数据仍是条目的配置，这一条不变。
 - **贡献键与 each** 不改用 `@cordisjs/contrib`、`@cordisjs/each`。按演算评估：它们与适配层的实现由同样的规则推出，语义相同，而适配层的实现还与键卫生、选择器绑定、宿主作用域接在一起，改用没有语义上的收获。对照时查出 `@cordisjs/contrib` 一处与演算不同：不带读者的 `chain(name)` 只取一个标签，演算的 chain 取全部标签。这改在 fork 里(带读者时取读者的标签)。
 
 ### 33.5 两条线之间登记的差别
@@ -687,9 +690,9 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 
 ### 33.8 没做
 
-- **基于 fork 的 dsh。** 还没有这样的 dsh。它会是版本表里 fork 线的一个新条目(包名与版本号按 dsh 的，加 fork 标记，另立代际探针)。dsh 宿主那一层(`runtime/dsh.js`：端口、作用域、配置写回、loader 的 `loader/volatile-update`)要改成走 fork 的接口：条目的配置用 `external(..., { scope: 'fiber' })` 加 `fiber.reconfigure`；持久数据用 `PersistentTable.update`，存储写一个以条目配置为后端的 `Storage`。宿主改写的测试(29.6)到那时也在 fork 线上跑。
+- **基于 fork 的 dsh。** 原计划改 dsh 宿主那一层走 fork 的接口(条目配置用 `external` 加 `reconfigure`,持久数据用 `PersistentTable`)。实际改用兼容包,dsh 不改源码,见第 37 节。
 - **后端没有拆成单独的文件**，版本表的条目也没有写明属于哪条线(现在按代际选内核与 `build` 的分支)。检查在 `check.sh` 里按 Cordis 分段，没有按线重排。
-- **宿主改写的测试**在 fork 线上用一个宿主剖面跑(`runtime/dsh-fork.js`，`check.sh` 的 fork 段)，不是基于 fork 的 dsh。剖面给 rc.16 一代的根补上 dsh 插件依赖的 4.2 接口、打开耐心调度。loader 的配置提交由 `plugEntry` 照 dsh 的 loader(`vendor/loader/src/config/entry.ts` 的 `_commitVolatile`)做：只有 volatile 字段变了时不重启，新值写进执行拿着的那些 `Volatile` 引用，只给条目自己的 fiber 发 `loader/volatile-update`；别的字段也变了就是普通更新，重启。rc.16 一代核心不公开校验后的配置，`plugEntry` 经 fiber 选项 `config` 记下，适配层的 `config` 经条目根的 apply 记下(`entryConfigs`)。比较 volatile 以外的字段用 `unvolatile`，是 dsh 的 `equalExceptVolatile` 在没有 Schemastery 时的近似。持久数据仍是条目的配置，不是 `PersistentTable`(33.4)。这样 genui、imagegen、memory 也在 fork 上跑：两代各 11、9、10 项全过。
+- **宿主改写的测试**在 fork 线上用一个宿主剖面跑(`runtime/dsh-fork.js`，`check.sh` 的 fork 段)，`check.sh` 不起真实宿主。真实的基于 fork 的 dsh 上的对照见第 37 节。剖面给 rc.16 一代的根补上 dsh 插件依赖的 4.2 接口、打开耐心调度。loader 的配置提交由 `plugEntry` 照 dsh 的 loader(`vendor/loader/src/config/entry.ts` 的 `_commitVolatile`)做：只有 volatile 字段变了时不重启，新值写进执行拿着的那些 `Volatile` 引用，只给条目自己的 fiber 发 `loader/volatile-update`；别的字段也变了就是普通更新，重启。rc.16 一代核心不公开校验后的配置，`plugEntry` 经 fiber 选项 `config` 记下，适配层的 `config` 经条目根的 apply 记下(`entryConfigs`)。比较 volatile 以外的字段用 `unvolatile`，是 dsh 的 `equalExceptVolatile` 在没有 Schemastery 时的近似。持久数据仍是条目的配置，不是 `PersistentTable`(33.4)。这样 genui、imagegen、memory 也在 fork 上跑：两代各 11、9、10 项全过。
 
 ### 33.9 形式化
 
@@ -922,3 +925,53 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 - 场景小：最多三个获取、两个操作，没有外部读取(`ext`、`observe`)与世界变化。
 - 无状态搜索没有偏序约简，`OPS=2` 的 `par-freer` 没有穷举。按快照合并的约简不可靠(36.2)，可靠的约简要先证它保持上面的检查。
 - 撤销项等落地就是 `swaits`(36.3)，这一点没有形式化。
+
+## 37. 基于 fork 的 dsh(2026-12-26)
+
+33.8 原先的计划是改 dsh 宿主那一层,让它走 fork 的接口。实际做法换成了兼容包:在 fork 的核心上补出 4.2 那一面,替换 dsh 的 `@deepseek-ai/cordis`,dsh 不改源码。差多少由 dsh 自己的插件与真实场景量出来。
+
+### 37.1 兼容包
+
+在 deepseek-harness 的本地分支 `fork-core` 上(基于 `9e7a095`,即 0.3.0-rc.4;只在本地,不推送),放在 `vendor/cordis/fork/`(`2b6a90c`、`1d158d3`)。
+
+- **补的那一面**:Fiber 的数字 `state`(dsh 有几处手写了 4.2 的数,如 `dsh-app-boot` 的 `FIBER_ACTIVE = 2`)、`uid`、`rawConfig`、`effectiveConfig`、`resolveConfig`、`await()`;`ctx.events/registry/reflect/logger/baseUrl`;4.2 才有的 `internal/plugin`、`internal/update`、`internal/status`、`internal/config`、`internal/commit`。
+- **打包**:esbuild 把兼容层、fork 核心与 fork 的 `@cordisjs/freer`(源码)打成一个 `lib/index.js`。freer 导出为 `freer`,和核心是同一个实例。
+- **版本号**:`4.2.1+fork.9`。dsh 依赖的 `~4.2.1` 照样满足,版本表据此把它和 4.2.1 分开。
+- **fork 为此改的**(fork `e2c953b`,核心 `4.0.0-rc.16+fork.9`):
+  - 加了一个 fiber 选项 `resolve(config)`:每次加载开头、服务提交以后,由校验过的配置算出这次执行收到的配置,可以读服务。4.2 在加载开头解析配置,dsh 的 loader 的 `!!js` 配置会读服务(webserver 读 `webStartup`);fork 的校验在创建或更新时就做,与依赖无关。兼容包把 `internal/config` 的瀑布放在这里。
+  - 核心内部改读 `_state`,不读公开的 `state`。
+- **起不来的地方**:一路是缺接口(`resolveConfig`、`reflect.props`、`events.dispatch`、`ctx.mixin`、`logger` 的 setter)和三处语义差别,都已补上。三处语义差别是:
+  - 根被处置时撤掉了兼容层装的访问器;
+  - loader 就地改 `fiber.inject`,fork 跟踪不到;
+  - `await()` 返回可 then 的 fiber,被 async 函数当 promise 接住,而 fork 的 fiber 在 PENDING 时 reject。
+
+### 37.2 EDSL 在兼容包上
+
+- **身份**:版本表加了代际 `dsh-on-fork`(fork 一代的探针,另有 `rawConfig`、`_checkImpl`),fork 一代的探针要求没有 `rawConfig`。
+- **内核**:走 fork 线。内核与 fork 的相同,只有状态名从 `snapshot.state` 读,因为兼容层的 `state` 是数。freer 程序用兼容包导出的 `freer`。
+- **身份从哪里来**:真实宿主里插件由加载器 import,没有加载钩子,所以补了第三个来源 `hostCordis`(28.2)。补上之前,两个宿主上的 EDSL 改写都在导入时失败,上一轮对照里 edsl-* 场景是失败对失败。
+
+### 37.3 对照
+
+`checker/real` 的 13 个场景脚本(compare、context、diet、genui、imagegen、memory、onebot、ops、pet、qqbot、skills、view、wallpaper),每个都跑原插件和 EDSL 改写,在 npm 装的 dsh 0.3.0-rc.4(`@deepseek-ai/cordis@4.2.1`)与换上兼容包的同一份(`@deepseek-ai/cordis@4.2.1+fork.9`)上各跑一遍,共 26 个场景。
+
+- **运行情况**:两边全部正常退出,宿主都起来了,EDSL 改写都装上了。驱动在 fork 上从快照读失败原因(`checker/` 封存,只加了这一处只读的回退),两边的失败原因一致。
+- **行为差别只有一处:原插件 image-gen 的"占位撤掉、tools 重启后"。**
+  - 4.2 上它一直停在 FAILED(`tool "edit_image" is already registered`),工具 0/6,路由 0 条。
+  - fork 上恢复 ACTIVE,工具 6/6,路由 21 条,提示词的两段都在。
+  - 这是 fork 的"失败按视图记录"(`errors/ViewFail.v`):依赖换了实现,失败就清除。EDSL 的改写在两边都恢复,因为适配层在通用线上自己实现了 ViewFail(29.2)。
+- **其余差异都不是行为**,有四类:
+  - 通用线的 EDSL 插件每个 fiber 下有一个同名的子 fiber,fork 线上没有这一层。
+  - 4.2 的内部字段 epoch,fork 上没有。
+  - `internal/get`、`internal/service` 等监听表:fork 转发这些事件,4.2 的 `_hooks` 里看不到;另外还有监听器的次序不同。
+  - 随机的条目 id 与会话 id;edsl-memory 有一个定时器计数早一步从 5 降到 4,两边最后都是 4。
+- **两边相同的已知问题**:原插件 context 与它的改写里 `heads`、`snapshot` 两个子插件失败(`Cannot read properties of undefined (reading 'bind')`),4.2 上一样,是插件与 dsh 0.3 不兼容。
+
+### 37.4 没做
+
+- dsh 自己的测试(vitest)没有在 `fork-core` 上跑,要先在 worktree 里装依赖。
+- 兼容层有两处碰 fork 的内部:
+  - `internal/plugin` 的监听器加了 inject 时,写 `fiber._inject` 再调 `setInject`。要换成 fork 的公开接口。
+  - 根的 `_disposables` 清掉,内置的访问器才能跨过根的处置。
+- 全局的 `internal/update` 登记了但不转发。loader 只用它写日志。
+- `runtime/dsh-fork.js` 的宿主剖面还留着:`check.sh` 不起真实宿主,靠它在 fork 线上跑宿主改写的测试。

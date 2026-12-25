@@ -130,7 +130,7 @@
   - 改写：dsh-onebot-qq 0.11.0 主条目写成一个 `#:rewind` 程序，await 调用期服务，服务换了 QQ 连接不断（第 31 节）。
 - **fork 线**（2026-12-25，FREER.md 第 33 节）：EDSL 的后端分成通用线（上游 Cordis、dsh 4.2.1：适配层自己实现语义，以 rt.js 与演算为参照）与 fork 线（fork 与将来基于 fork 的 dsh：语义在 fork 里，适配层只做翻译、只用公开接口，以演算为参照）。语言两条线相同，fork 线可以更精确，差别逐条登记（33.5）。freer 程序（`#:rewind`、`try`、`par`、`await`）只在 fork 线上：通用线拒绝，第 30 节的分层模拟删去（第 34 节）。
   - fork 里为此改的（核心 `4.0.0-rc.16+fork.6`，33.2）：失败按视图记录、依赖消失也清除，`fiber.fail`、`fiber.report`，可选的串行撤销，抛错的加载不回卷；同步获取 `hold`、资源自己结束、外部读取的订阅与 `reconfigure`、按 fiber 作答、写即重启的 `update`；一个效应的 setup 里登记的效应属于它；回卷只给续跑加载的包用，普通组件依赖一变整个重载（与上游同），续跑的包经加载句柄 `fiber.load`（认领、放弃、记访问、选择点的撤销、par 算一步）、`fiber.version`、`isControl`，`@cordisjs/freer` 不碰私有成员。
-  - 适配层在 fork 线上（33.3）：每个插件都交给 `@cordisjs/freer`（生成器插件是一次性的 freer 链），每项撤销是 fiber 的效应；可选依赖用核心的，资源用 `hold`，外部读取用 `fiber.external` 与 `reconfigure`。持久数据不改用 `PersistentTable`（语义不同），贡献键与 each 不改用（没有语义上的收获），基于 fork 的 dsh 还没有（33.4、33.8）。种子 7 一例最多 36 个 fiber（分层时 63）。
+  - 适配层在 fork 线上（33.3）：每个插件都交给 `@cordisjs/freer`（生成器插件是一次性的 freer 链），每项撤销是 fiber 的效应；可选依赖用核心的，资源用 `hold`，外部读取用 `fiber.external` 与 `reconfigure`。持久数据不改用 `PersistentTable`（语义不同），贡献键与 each 不改用（没有语义上的收获）（33.4）。种子 7 一例最多 36 个 fiber（分层时 63）。
   - 对拍查出 fork 核心、freer 包与适配层的十几个错，都已修掉（33.7）。
   - 形式化（33.9）：`Ext/EffectForest.v` 证明效应树林按顶层节点读就是演算的平的撤销栈（撤销次序、监听器的屏障、失败原子性、切点与累加器），`Ext/ForestResume.v` 把切点接到续点：fork 续上的，就是 `resume` 算出、`es_done` 要的那个程序。
   - 通用线仍在适配层里模拟失败按视图清除与外部失败，决定保留（33.1）。
@@ -143,7 +143,8 @@
   - fork 线上的对拍（`test/freer-diff.mjs`）还没覆盖宿主定义的作用域（defineScope，如 dsh 的 agent）上的 on/each、`mount`、层目标的 put、scoped 键模式。
   - onebot 的 `#:rewind` 改写在 dsh 上被拒；三方对照在 fork 线上用宿主剖面跑，五项都过（FREER.md 31、33.8）。
   - fork 的 `@cordisjs/freer` 只能跑在 fork 上；EDSL 的其余指令由适配层译成它的 effect（第 33 节）。它续得比 rt.js 细，`freer-diff` 在 fork 上因此对带 par 的程序放宽一处（33.5）。`Ext/RewindResume.v` 证了沿保留的项算出的续点满足 `es_done`、`es_deeper` 的 `Tr`/`Corr` 前提，所以剩下的只是包与 rt.js 的续点等于这个算出的续点，仍由对拍支撑。`ro_grow` 的前提不会自动成立（程序体按在场集选），`Ext/RewindOptResume.v` 把它化成计算判定并给出充分条件。rt.js 的两处保守（par 区域里不续、从最后一项留下的项之后续）可以照包的做法改。
-  - 宿主改写的对照测试在 fork 线上用宿主剖面跑（`runtime/dsh-fork.js`，loader 的 volatile 提交照 dsh 做，FREER.md 33.8），全部通过；基于 fork 的 dsh 本身还没有。
+  - 宿主改写的对照测试在 fork 线上用宿主剖面跑（`runtime/dsh-fork.js`，loader 的 volatile 提交照 dsh 做，FREER.md 33.8），全部通过。
+  - **基于 fork 的 dsh**（2026-12-26，FREER.md 第 37 节）：兼容包在 fork 核心上补出 4.2 那一面，替换 dsh 的 `@deepseek-ai/cordis`，dsh 不改源码（deepseek-harness 本地分支 `fork-core`，不推送；fork 为此加了 fiber 选项 `resolve`，核心 `+fork.9`）。版本表里是 `@deepseek-ai/cordis@4.2.1+fork.9`，代际 `dsh-on-fork`，走 fork 线。`checker/real` 的 13 个场景脚本（原插件与 EDSL 改写，26 个场景）在 4.2.1 与兼容包上对照：原插件只有 image-gen 一处行为不同，工具名的占位撤走、tools 重启后，fork 上恢复，4.2 上一直失败。这是失败按视图清除；EDSL 改写两边都恢复。同时查出 12-24 起真实宿主上的 EDSL 改写都在导入时失败（拿不到 Cordis 身份），已补上从宿主进程认（28.2）。
 - 宿主语言用哪一个，原本看抽取路线；抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。演算执行这个解释被逐步对拍取代，不再做。
 
 ## 6. 静态分析与 lint 辅助写插件

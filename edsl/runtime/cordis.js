@@ -4,7 +4,7 @@
 // 生成的插件与 rt.js 用同一种形状:{ name, inject, optional, provide, body },body 是交出指令 I.* 的生成器。
 // toCordis(plugin) 把它变成 Cordis 插件 { name, inject, apply },不引用 Cordis 本身,只用 apply 收到的 ctx。
 //
-// 支持三份 Cordis(edsl/FREER.md 第 28、29、33 节):dsh 带的 4.2.1,上游 rc.16,与私有 fork 的 rc.16+fork.8。
+// 支持三份 Cordis(edsl/FREER.md 第 28、29、33 节):dsh 带的 4.2.1,上游 rc.16,与私有 fork 的 rc.16+fork.9。
 // 碰 Cordis 内部的几处都经按代际的内核 K() 走,下面写的是共同的做法,括号里注明各代的内部。fork 的内核只用公开接口:
 // 演算要的语义(失败按视图记录、串行撤销、可选依赖、回卷)在 fork 里,适配层在 fork 上不碰任何私有成员(第 33 节)。
 //
@@ -74,6 +74,7 @@ const versions = require("./cordis-versions.js");
 
 // 所用的 Cordis(edsl/FREER.md 第 28 节)。适配层碰 Cordis 的内部,只对版本表里标了支持的版本成立,所以先认人:
 // 身份 { name, version } 来自 useCordis 或 edsl/register.mjs(加载钩子选了哪份 Cordis,就记下它的 package.json);
+// 两样都没有时 (真实的 dsh 宿主里, 插件由宿主的加载器 import, 没有加载钩子) 从宿主进程认: hostCordis;
 // Fiber 来自 useCordis 的参数,或按身份里的入口 require(与插件、宿主 import 到的是同一个模块实例)。
 // 版本不在表里、实物的代际与版本对不上、或适配层不支持这个版本,toCordis 就抛错;apply 时再核对
 // fiber 是不是这份 Cordis 的(两份 Cordis 混用时对不上)
@@ -81,12 +82,31 @@ let declared = null, profile = null;
 function useCordis(id) { declared = id; profile = null; return cordisProfile(); }
 function cordisProfile() {
   if (profile) return profile;
-  const id = declared ?? globalThis[Symbol.for("cordis-edsl.cordis")];
-  if (!id) throw new Error("cordis.js: 不知道用的是哪个 Cordis: 先 useCordis({ name, version, Fiber }), 或经 edsl/register.mjs 运行");
+  const id = declared ?? globalThis[Symbol.for("cordis-edsl.cordis")] ?? hostCordis();
+  if (!id) throw new Error("cordis.js: 不知道用的是哪个 Cordis: 先 useCordis({ name, version, Fiber }), 或经 edsl/register.mjs 运行, 或在 dsh 宿主里加载");
   const Fiber = id.Fiber ?? (id.entry ? require(id.entry).Fiber : undefined);
   if (typeof Fiber !== "function") throw new Error(`cordis.js: 拿不到 ${id.name}@${id.version} 的 Fiber`);
   profile = Object.freeze({ ...versions.identify(id, Fiber.prototype, "adapter"), Fiber, from: id.source ?? null, entry: id.entry ?? null });
   return profile;
+}
+// 宿主进程用的 Cordis: 从宿主入口 (process.argv[1], 取真实路径, npx 的 .bin 是符号链接) 往上解析 @deepseek-ai/cordis 或 cordis,
+// 读它的 package.json。插件拿到的 fiber 是不是这一份, apply 时 checkFiber 照样核对。Cordis 包是纯 ESM, 这里 require 它
+// (Node 的 require(esm)) 拿到的与宿主 import 的是同一个模块实例
+function hostCordis() {
+  const main = process.argv[1];
+  if (!main) return null;
+  const fs = require("node:fs"), path = require("node:path");
+  let real;
+  try { real = fs.realpathSync(main); } catch { return null; }
+  const req = require("node:module").createRequire(real);
+  for (const name of ["@deepseek-ai/cordis", "cordis"]) {
+    let pj;
+    try { pj = req.resolve(`${name}/package.json`); } catch { continue; }
+    const pkg = JSON.parse(fs.readFileSync(pj, "utf8"));
+    if (pkg.name !== name) continue;
+    return { name, version: pkg.version, entry: req.resolve(name), source: `宿主进程 (${real}) 解析到的 ${path.dirname(pj)}` };
+  }
+  return null;
 }
 function checkFiber(fiber) {
   const p = cordisProfile();
@@ -190,8 +210,10 @@ const FORK_KERNEL = {
   report(ctx, err) { ctx.fiber.report(err); },
   selfStatus: (ctx, cb) => rootOf(ctx).on("internal/status", cb),
 };
-// fork 一代 (rc.16+fork.8): fork 线的后端 (edsl/FREER.md 第 33 节), 外部读取另走 forkExt
-const KERNELS = { "dsh-4.2": DSH_KERNEL, "upstream-rc16": RC16_KERNEL, "fork-rc16": FORK_KERNEL };
+// dsh 换上 fork 核心的兼容包: 核心是 fork 的, 走 fork 线; 只是兼容层把 fiber.state 换成了 4.2 的数, 状态名从快照读
+const DSH_ON_FORK_KERNEL = { ...FORK_KERNEL, is: (f, name) => f.snapshot.state === name };
+// fork 一代 (rc.16+fork.9): fork 线的后端 (edsl/FREER.md 第 33 节), 外部读取另走 forkExt
+const KERNELS = { "dsh-4.2": DSH_KERNEL, "upstream-rc16": RC16_KERNEL, "fork-rc16": FORK_KERNEL, "dsh-on-fork": DSH_ON_FORK_KERNEL };
 let kernelOf = null;
 function K() {
   const p = cordisProfile();
@@ -1292,6 +1314,13 @@ function freerPackage() {
   if (freerPkg) return freerPkg;
   const p = cordisProfile();
   if (!p.entry) throw new Error("cordis.js: fork 的 freer 程序要知道 fork 核心的入口 (经 edsl/register.mjs 运行)");
+  // 兼容包把 fork 核心打进了自己的 lib, freer 也打在里面 (同一个核心实例), 从入口的 freer 导出拿
+  if (p.generation === "dsh-on-fork") {
+    const m = require(p.entry);
+    if (!m.freer) throw new Error(`cordis.js: ${p.key} 的入口没有 freer 导出`);
+    freerPkg = { F: m.freer, ExternalError: m.ExternalError };
+    return freerPkg;
+  }
   const at = require("node:path").join(require("node:path").dirname(p.entry), "..", "..", "freer", "src", "index.ts");
   freerPkg = { F: require(at), ExternalError: require(p.entry).ExternalError };
   return freerPkg;
@@ -1470,10 +1499,10 @@ function nativeFreer(plugin, kx) {
     // 这次加载的 machine; 留下的效应与旧节点经 nats 读到它
     const st = {
       dead: false, loaded: false, shared: n.shared, spawns: 0, reacts: 0, keepChildren: true,
-      live: () => fiber.isLive && fiber.state !== "LOADING",
+      live: () => fiber.isLive && !K().is(fiber, "LOADING"),
     };
     Object.defineProperty(st, "dead", { get: () => !fiber.isLive });
-    Object.defineProperty(st, "loaded", { get: () => fiber.state !== "LOADING" });
+    Object.defineProperty(st, "loaded", { get: () => !K().is(fiber, "LOADING") });
     // 事件到来时 (程序已走完) 才登记的撤销项: 各自是本 fiber 上的一个效应, 随卸载撤销
     const later = (u) => { try { ctx.effect(() => u, "edsl later"); } catch { Promise.resolve().then(u).catch((e) => K().report(ctx, e)); } };
     st.push = later;

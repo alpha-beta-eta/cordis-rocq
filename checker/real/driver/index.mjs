@@ -167,7 +167,9 @@ export function apply(ctx) {
     const walk = (fiber, depth) => {
       if (!fiber || seen.has(fiber) || depth > 6) return
       seen.add(fiber)
-      out.push(`${'  '.repeat(depth)}${fiber.name} ${STATES[fiber.state] ?? fiber.state}${fiber._error ? `: ${String((stack ? fiber._error.stack : fiber._error.message) ?? fiber._error).slice(0, errorChars)}` : ''}`)
+      // 失败的原因: 4.2 记在 _error; 换上 fork 核心的兼容包 (deepseek-harness 本地分支 fork-core) 记在快照的 reason
+      const err = fiber._error ?? (fiber.snapshot?.state === 'FAILED' ? fiber.snapshot.reason : undefined)
+      out.push(`${'  '.repeat(depth)}${fiber.name} ${STATES[fiber.state] ?? fiber.state}${err ? `: ${String((stack ? err.stack : err.message) ?? err).slice(0, errorChars)}` : ''}`)
       for (const runtime of rootCtx.registry.values()) {
         for (const child of runtime.fibers ?? []) if (child.uid != null && child.parent?.fiber?.uid === fiber.uid) walk(child, depth + 1)
       }
