@@ -150,7 +150,7 @@ if [ -d "$FORK_DIR/.git" ]; then
   [ -f "$RC16_DIR/packages/core/src/index.ts" ] || { mkdir -p "$RC16_DIR" && git -C "$FORK_DIR" archive upstream-main packages/core | tar -x -C "$RC16_DIR"; }
   version_on cordis@4.0.0-rc.16 "$RC16_DIR/packages/core/src/index.ts"
 fi
-version_on cordis@4.0.0-rc.16+fork.7 "$FORK_DIR/packages/core/src/index.ts"
+version_on cordis@4.0.0-rc.16+fork.8 "$FORK_DIR/packages/core/src/index.ts"
 
 echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/FREER.md 27)"
 # fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
@@ -209,6 +209,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/watch.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/settle.mjs )   # 获取回来以后、提交之前处置也释放 (edsl/FREER.md 35)
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/mount.mjs )   # mount: 子插件的登记落在 agent 自己的 tools 上
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/dom.mjs )   # 客户端原语经适配层
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/world.mjs edsl/out/racket/examples.js )   # dsh 的世界: 读设置、工具表与 observe
@@ -222,13 +223,13 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs 300 1 )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
-echo "### 同一组适配层测试在 rc.16 一代上 (edsl/FREER.md 29、33): 上游 rc.16 用 rc.16 的内核; fork 的 rc.16+fork.7 只用公开接口, 生成器插件与 freer 程序都交给 @cordisjs/freer (33 节)"
+echo "### 同一组适配层测试在 rc.16 一代上 (edsl/FREER.md 29、33): 上游 rc.16 用 rc.16 的内核; fork 的 rc.16+fork.8 只用公开接口, 生成器插件与 freer 程序都交给 @cordisjs/freer (33 节)"
 generic_on() { # 名字, 入口; 入口不在就跳过
   if [ ! -f "$2" ]; then echo "(跳过 $1: 没有 $2)"; return; fi
   echo "# $1"
   for t in cordis.mjs:examples gate.mjs:examples scope.mjs each.mjs config.mjs keys.mjs:examples contrib.mjs:examples ext.mjs:examples \
            prim.mjs:examples proc.mjs:examples calls.mjs:examples net.mjs:examples watch.mjs:examples worker.mjs:examples \
-           crash.mjs:examples mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs freer.mjs; do
+           crash.mjs:examples settle.mjs mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs freer.mjs; do
     f=${t%%:*}; m=${t#*:}; if [ "$m" = "$t" ]; then arg=; else arg=edsl/out/racket/$m.js; fi
     generic_one "$2" "$f" edsl/test/$f $arg
   done
@@ -242,7 +243,7 @@ generic_one() { # 入口, 标签, 脚本与参数; 失败时打出全部输出�
   else echo "$o"; echo "$label 失败 ($e)"; exit 1; fi
 }
 [ -n "${RC16_DIR:-}" ] && generic_on "上游 rc.16 ($RC16_COMMIT)" "$RC16_DIR/packages/core/src/index.ts"
-generic_on "fork (rc.16+fork.7)" "$FORK_DIR/packages/core/src/index.ts"
+generic_on "fork (rc.16+fork.8)" "$FORK_DIR/packages/core/src/index.ts"
 
 echo "### difftest 在 rc.16 一代上 (difftest/README.md \"rc.16 一代上的对拍\"): 长度不超过 3, 与 dsh 对照"
 # dt 标签 入口 写法 库 允许的分歧种类: 跑 difftest/run.sh, 出现允许之外的种类就失败; 打印汇总行, 分歧数记在 DT_N。入口为空即 dsh

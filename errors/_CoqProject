@@ -26,6 +26,8 @@ theories/CoreLiveTokenFrame.v
 theories/ResourceExactness.v
 theories/AsyncKind.v
 theories/AsyncAcquire.v
+theories/Settling.v
+theories/Compensation.v
 theories/LiveCell.v
 theories/Reconfigure.v
 theories/StateConfF.v

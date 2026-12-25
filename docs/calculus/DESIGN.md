@@ -207,6 +207,12 @@ JS 的 CAS(`Atomics.compareExchange`)只作用于 `SharedArrayBuffer` 上的整�
 
 - **落地**:a 照样提交,撤销项进入累加器,fiber 之后再进入 Unloading。论文 §4.4 说异步宿主只能这样做
   (inertial),Cordis 也正是这样做的(2.1 节 h:在途的 `iter.next()` 返回后先收下逆,再检查 epoch)。
+  私有 fork 的 freer 线也取落地:核心等 `apply` 返回才处理放弃,这期间 fiber 仍在 Loading、照收效应,
+  `4.0.0-rc.16+fork.8`(`8a9bd23`)起把这一段露成 `Load.settling`。它为真,就是演算里的"fiber 在 Loading、
+  `target_is` 为假":`may_step` 对非 `Done` 的步放行,对 `Done` 不放行。`@cordisjs/freer` 的 `acquire` 在这段里
+  把落地的获取登记进这次加载(这一步的 `L-Step`),程序不再往下走,之后由卸载按后进先出撤掉(`L-Divert` 与卸载)。
+  演算允许落地任意多步,fork 只落地在途的一步,是演算执行的子集(edsl/FREER.md 第 35 节;
+  这个子集关系与资源精确性证在 `errors/theories/Settling.v`)。
   演算覆盖它:`L-Step` 只在收尾(`Done`)时要求 `target n = ω`,其余各步在 target 变化后照样可走,
   这一步就是 a 的线性化点;之后 `L-Divert`。证明上只有终止要改度量:target 已转向的 Loading fiber
   记作"放弃后卸载所需的上界加上剩余步数"(`Termination.mu`;良基的版本让层级的下降来付这笔账,`TermWF.muW`、`Reselect.muR`);
@@ -280,7 +286,7 @@ JS 的 CAS(`Atomics.compareExchange`)只作用于 `SharedArrayBuffer` 上的整�
 | 定理 47 | `Bridge.lone_denote`、`paper_confhyps`、`paper_hind` | 改写 | 不经迭代器的独立性(定义 42),直接由定义 44 推出演算的操作级假设;程序的解释与单独激活一致(`lone_denote`) |
 | §4.1–4.2(组件、fiber、规则) | `Calculus.v` | 改写 | 重新设计,差异见第 2 节(a、a′、b、e、g、h、i、j、k、l、q) |
 | §4.2.1 定义 52(实例化) | `PSpawn`、`USpawn`、`L-RetireChild` | 改写 | 两边都把实例化子组件当作效应,逆让子 fiber 退役。不同在父 fiber 等不等:论文的 O-Retire 无条件,父 fiber 不等子 fiber 离开("The parent is not made to wait");这里跟 Cordis,父 fiber 撤到 `USpawn` 时等子 fiber 被移除(差异 j)。论文把 group、include 写成建立在定义 52 上的普通组件(§5.2.1),与上游 #369 的方向相同 |
-| §4.4 Asynchrony | `Calculus.v` 的 `L-Divert`、`L-Step`、`may_step` | 更强 | 论文:异步宿主是 inertial 的,只取 `L-Divert` 的落地一支,且只落地一次迭代。这里落地是 target 变化后的 `L-Step`(收尾的 `Done` 除外),可以落地任意多步,放弃仍随时可用,所以 inertial 的执行和同步迭代器跑完的执行都在演算中。见差异 h 与 D6"在途操作" |
+| §4.4 Asynchrony | `Calculus.v` 的 `L-Divert`、`L-Step`、`may_step` | 更强 | 论文:异步宿主是 inertial 的,只取 `L-Divert` 的落地一支,且只落地一次迭代。这里落地是 target 变化后的 `L-Step`(收尾的 `Done` 除外),可以落地任意多步,放弃仍随时可用,所以 inertial 的执行和同步迭代器跑完的执行都在演算中。私有 fork 的核心 `4.0.0-rc.16+fork.8`(`8a9bd23`)把"target 已转向、还没到 `Done`"这一段露成加载句柄的 `Load.settling`,freer 的 `acquire` 在这段里落地在途的一步、不再往下走,也是 inertial 的。见差异 h 与 D6"在途操作" |
 | §4.4 Failure | `PFail`、Inactive(ξ)、`O-Reset` | 改写 | 论文把失败作为扩展,这里在核心中(差异 a、i)。两边都不让失败的 fiber 自行重入,失败也不传给父 fiber。合流两边都排除失败的 fiber:论文说一种调度可能让某个 fiber 失败、另一种让它完成;这里 `dynamic_confluence`、`static_assembly` 以终态没有失败的 fiber 为前提(`Summary.v` 第 4 条)。重试:论文是修订(退役、移除、重新插入),这里是 `O-Reset` |
 | §4.4 Isolation | `Derived.scoped` | 改写 | 论文把键读成 (键, realm) 对,规则与 §4.3 的结果照搬;这里是对组件表做键重命名,同一思路。两边都不覆盖在运行中改 realm(论文把它算作修订) |
 | §4.4 Configuration | `O-Restart`;`O-Dispose` 加 `O-Insert` | 改写 | 论文中修订是规则的组合,以定理 80 约束终点;这里重启是一条规则(差异 l),换配置是撤掉旧组件、插入新组件,在新名字上进行。合流在重命名意义下成立,用新名字不影响结论 |

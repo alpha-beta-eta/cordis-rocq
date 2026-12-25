@@ -371,9 +371,10 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | `cordis@4.0.0-rc.15` | `upstream-rc15` | 上游 `2d9c081` | 有 `isReady`、`_setEpoch`,没有 `_advance` | 不支持:同上,事件 `internal/plugin` 改名为 `internal/fiber` |
 | `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 支持(第 29 节) |
 | `cordis@4.0.0-rc.16+fork.6` | `fork-rc16` | 私有 fork 的 `main`(`3219692`–`68c7e4a`) | 同下 | 不支持:同一个请求先 `ext` 后 `observe` 时不订阅(34.7) |
-| `cordis@4.0.0-rc.16+fork.7` | `fork-rc16` | 私有 fork 的 `main`(`82c36b2` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version` | 支持,fork 线的后端(第 33 节) |
+| `cordis@4.0.0-rc.16+fork.7` | `fork-rc16` | 私有 fork 的 `main`(`82c36b2` 起) | 同下 | 不支持:加载句柄没有 `settling`,freer 没有 `acquire`(第 35 节) |
+| `cordis@4.0.0-rc.16+fork.8` | `fork-rc16` | 私有 fork 的 `main`(`8a9bd23` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version` | 支持,fork 线的后端(第 33 节) |
 
-fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄时直接报错。
+fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`,加载句柄的 `settling` 与 freer 的 `acquire`(`8a9bd23`)起是 `.8`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄(或句柄没有 `settling`)时直接报错。代际的探针看 `Fiber.prototype`,`.6`–`.8` 是同一代;`settling` 在每次加载的句柄上,不在原型上,由 freer 自己核对。
 
 ### 28.2 身份从哪里来
 
@@ -388,7 +389,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 
 - `toCordis` 时查版本表、代际与适配层是否支持,不对就同步抛给宿主,插件根本装不上。
 - 每次 `apply` 再查 fiber 是不是这份 Cordis 的 `Fiber` 的实例。两份 Cordis 混用时,加载在第一条指令之前失败。
-- `test/fork.mjs` 也先认人:构建出来的核心必须是 `cordis@4.0.0-rc.16+fork.7`,实物是 fork 一代。
+- `test/fork.mjs` 也先认人:构建出来的核心必须是 `cordis@4.0.0-rc.16+fork.8`,实物是 fork 一代。
 
 ### 28.4 检查
 
@@ -572,7 +573,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 | | 通用线 | fork 线 |
 |---|---|---|
-| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.7`)，以及将来基于 fork 的 dsh |
+| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.8`)，以及将来基于 fork 的 dsh |
 | 语义由谁实现 | 适配层自己实现：撤销栈、外部世界、持久数据，必要时碰 Cordis 的内部(第 28、29 节)；freer 程序不支持(第 34 节) | fork 的核心与包实现，适配层只做翻译 |
 | 参照 | rt.js 与演算 | 演算；rt.js 是另一份实现，不是规格 |
 | 目标 | 在现有的 Cordis 上兼容地跑 | 语义正确，适配层尽量薄 |
@@ -586,7 +587,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 ### 33.2 fork 里为此改的
 
-fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guide/advanced/declarations.md`。核心版本是 `4.0.0-rc.16+fork.7`(`82c36b2` 起;加载句柄是 `3219692` 起的 `.6`)。
+fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guide/advanced/declarations.md`。核心版本是 `4.0.0-rc.16+fork.8`(第 35 节;`.7` 是 `82c36b2` 起,加载句柄是 `3219692` 起的 `.6`)。
 
 **失败按视图记录、`fail`/`report`、串行撤销**(`23f5bff`)：
 
@@ -829,4 +830,25 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 
 **修法**(`runtime/cordis.js` 的 `nativeFreer`)：异步获取回来时，这次加载已不是当前的(新的一次已开始，或 fiber 不在 LOADING、已处置)，就当场释放；是当前的，交出之前记进这次加载的 `pending`，提交它的效应摘掉，下一次加载开始时还在的都释放。释放计入 `resources.released`。孤儿资源在别的项撤完之后才放(上例是先放 1 再放 2)，次序与后进先出不同；它从没进过撤销栈，这不影响别的项。
 
+**后来。** 这个修法与 PROTOTYPE.md 10.14 定下的规则不一致(那里等在途的获取落地、再按后进先出撤掉),第 35 节换成了加载的收尾态,`pending` 去掉了。
+
+**补偿的两半不一样。** 回来时加载已不是当前的、当场释放的那一半，相当于 DESIGN.md D6"在途操作"的"放弃"：这一步在演算里没有走，获取回来的东西从没成为效应，释放它不碰撤销栈，所以它是演算的执行，只是与 10.14 选的"落地"不同。另一半记进 `pending`：获取已经交给程序，加载在登记提交它的效应之前被放弃，句柄要等下一次加载开始时才释放。这时它比所在那次加载的卸载活得久，也不在撤销栈里，演算没有这样的执行，`all_unloaded_exact` 不覆盖它。第 35 节去掉的主要是这一半。
+
 **检查。** `test/crash.mjs` 新加一项(fork 线上生成器与 freer 各一次，dsh、rc.16 上生成器一次)：回答变了之后不等平静就撤掉 k，每个资源只占一份，卸载后都放了。去掉修法，这一项在 fork 上失败(资源 2 两份)。`freer-diff` 种子 5 现在 300/300。
+
+## 35. 被放弃的加载在收尾(2026-12-25)
+
+34.8 的修法是补偿：获取回来时加载已被放弃，就当场释放，或者记下来留到下一次加载开始时释放。它不按后进先出，与 PROTOTYPE.md 10.14 的规则不一致。10.14 的规则是：在途的获取先落地，进撤销栈，再由卸载按后进先出撤掉，对应演算的 `may_step`，`all_unloaded_exact` 覆盖它。dsh 与上游 rc.16 走 `makeApply`，本来就是这样。
+
+**fork 核心原来就在等。** 加载被放弃(依赖变了重启，或 fiber 被处置)时，fork 核心要等 `apply` 返回才处理放弃(`_advance` 在 `_inertia` 置位时直接返回)。这期间 fiber 仍是 LOADING，`ctx.effect` 照收。漏洞出在 freer 包：异步获取原先写成 task 加 effect 两条指令，task 回来时 `alive()` 已经是假，包就不再走后续，提交获取的那个 effect 永远不登记。核心缺的只是把这段状态露出来。
+
+**改了什么**(fork `8a9bd23`，核心 `4.0.0-rc.16+fork.8`)：
+
+- **核心。** 加载句柄加 `settling`：这次加载已被放弃、`apply` 还没返回时为真。`current` 为真时、`apply` 返回后都是假。
+- **freer 包。** 新指令 `I.acquire(run, commit, label?, keys?, release?)`：等 `run` 落地，再把 `commit` 登记成一个效应。加载在等的时候被放弃(`settling`)，落地的照样登记进这次加载，由卸载按后进先出撤掉，程序不再往下走。加载已经结束(既不 `current` 也不 `settling`)，或登记时抛错，交给 `release` 当场释放。`par` 的分支里同样处理；试运行算 `needs-world`。
+- **适配层**(`runtime/cordis.js` 的 `nativeFreer`)。异步获取改用 `acquire`，提交与释放分别是机器的 `commit` 和 `discard`。`pending` 集合和 `apply` 开头的补偿释放都去掉了。等的时候资源自己结束的照旧：当场释放，以外部失败结束这次加载。外部读取(`ext`)仍是 task，它不占资源。
+- **版本表。** `.8` 支持，`.7` 改成不支持。
+
+**检查。** fork 里 `packages/core/tests/rewind.spec.ts` 新加三项：重启时落地的获取被提交，卸载按后进先出撤掉；等的时候 fiber 被处置；`settling` 只在收尾时为真。`packages/freer/tests/index.spec.ts` 新加五项：`acquire` 的值与撤销次序、重启时与处置时落地的获取、`par` 分支里的获取、试运行。`test/crash.mjs` 34.8 那一项仍要求每个资源只占一份、卸载后都放了，另外要求释放次序处处后进先出：每次撤销都是先放 2 再放 1。34.8 的补偿是先 1 后 2，过不了这一条。dsh 线的生成器、fork 线的生成器与 freer 程序都过。
+
+**形式化**(`errors/theories/Settling.v`、`Compensation.v`)。收尾态的运行时 = 资源账本 + 在途集合 + 停住集合：在途的获取落地时目标已转向，fiber 进停住集合，此后只能 divert 或 restart。证了：每一步都是 `AsyncAcquire.v` 运行时的一步，所以擦掉之后是核心执行(`sstep_project`、`srun_erase`)；停住的 fiber 程序、撤销栈与视图都不变，也就是目标转向之后只落地在途的那一步(`halted_frozen`)；在途的总能落下，停住的总能离开，什么都走不了时两者都空、核心 quiet(`squiet_settled`)；没有 fiber 装着时，入账的获取各计一次(`settling_exact`)。对照的一面是 fork.7 适配层的补偿：获取先交回程序，提交前加载被放弃，就记作孤儿，等同一个 fiber 下一次开始加载时释放。它的核心部分仍是核心执行(`crun_erase`)，可孤儿从没进过日志。`Example.orphan_outlives` 给出一条具体执行：提供者与依赖者两个组件，依赖者的获取交回之后、提交之前被处置。结束时两个 fiber 都已移除，日志为空，获取仍被占着，而核心不会再开始一个不在的 fiber。JS 里重现了(`test/settle.mjs`)：依赖者的异步获取回来以后，隔 k 个微任务处置它，k 从 0 扫到 16。fork `82c36b2`(核心 `4.0.0-rc.16+fork.7`)加上换成收尾态之前的适配层(cordis-rocq `18a8032`)，生成器插件与 freer 程序都在 k = 0、1 时漏一份，等 2 秒仍占着。适配层在获取回来时查 `fiber.isLive`，处置落在那之后、包的运行循环查 `alive()` 之前，就是这两个位置。fork `8a9bd23`(`.8`)加上 `91da640` 起的适配层，k 取 0 到 16 都不漏；dsh 带的 4.2.1 与上游 rc.16 走 `makeApply`，也不漏。`check.sh` 在每份 Cordis 上都跑它。

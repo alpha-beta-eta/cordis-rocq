@@ -53,6 +53,7 @@ sh errors/build.sh
 | `theories/CoreLiveTokenFrame.v`, `theories/ResourceExactness.v` | 全部卸载后，每个已入账的获取操作令牌在释放与泄漏日志中恰好出现一次（[证明与条件](RESOURCE-EXACTNESS.md)） | 完成 |
 | `theories/HandleScope.v` | 提供出去的资源句柄活得比解析它的 fiber 长：还有别的已装上的 fiber 解析某个提供时，提供者累加器里这个提供之下的部分一步不变，其中的资源保持 `Live`；声明了私有键的子 fiber 装上的整段时间里句柄都有效（`child_keeps_handle`，edsl/PROTOTYPE.md 10.37） | 完成 |
 | `theories/AsyncAcquire.v` | 异步获取是一个原子步：运行时在核心状态旁记下在途的获取，擦掉发起步就是核心执行；在途的获取总能作为 `LStep` 落下；没有能走的步时没有在途的获取（edsl/EDSL.md 13.6） | 完成 |
+| `theories/Settling.v`、`theories/Compensation.v` | 被放弃的加载收尾（fork 核心 `4.0.0-rc.16+fork.8` 的 `Load.settling`）：每一步都是 `AsyncAcquire.v` 运行时的一步，也是资源账本的一步；目标转向之后只落地在途的那一步，之后 fiber 停在原地，直到 divert 或 restart；在途的获取总能落下，停住的 fiber 总能离开；没有 fiber 装着时没有在途、没有停住的，每个入账的获取恰好计一次。对照（`Compensation.v`）：fork.7 适配层的补偿（先交回、提交前被放弃就记作孤儿，等下一次加载释放），一个两组件的实例里依赖者在交回与提交之间被处置，结束时两个 fiber 都已移除、日志为空，获取仍被占着（edsl/FREER.md 34.8、35） | 完成 |
 | `theories/LiveCell.v` | 子 fiber 把读到的服务写进外层对象：写入存活时子 fiber 装上、视图里的供给都还绑着且撤不走，写入只在同一个视图下存活（edsl/EDSL.md 13.6） | 完成 |
 | `theories/Reconfigure.v` | 只替换标为变了的组件，与全部替换、与只插入新版本的冷启动在改名下一致（`chg`、`rep` 是任意参数，未变的组件取 `rep c = c`；它们怎样由世界的回答定出是建模约定，`unfold_agree` 说明这个约定合理：回答相同的世界展开成同一个程序，用了函数外延；前提含 `NoFailed`；edsl/EDSL.md 13.6） | 完成 |
 

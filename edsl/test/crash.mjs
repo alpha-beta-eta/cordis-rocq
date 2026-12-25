@@ -143,7 +143,7 @@ await check('connect 的重连: 断开后重试连上, Active 不变; 都连不�
 })
 
 // observe 的回答变了即重启 (fork 线是核心的 rereadWorld 调 fiber.restart), 这次加载里还在等的异步获取回来时加载可能已被放弃:
-// 回来的要当场释放。fork 线原先漏掉它, 卸载以后还占着一份 (edsl/FREER.md 34.8, freer-diff 种子 5 第 225 例)
+// 回来的要进这次加载的撤销栈, 由卸载按后进先出释放。fork 线原先漏掉它, 卸载以后还占着一份 (edsl/FREER.md 34.8、35, freer-diff 种子 5 第 225 例)
 const observer = (mod, freer) => {
   const steps = (I) => [I.observe({ x: 2 }), I.resource(mod, [1, false]), I.resource(mod, [2, true])]
   const node = (ops) => (ops.length === 0 ? { done: true } : { op: ops[0], next: () => node(ops.slice(1)) })
@@ -152,10 +152,10 @@ const observer = (mod, freer) => {
 }
 for (const freer of LINE === 'fork' ? [false, true] : [false]) {
   await check(`observe 的回答变了而重启, 中途的异步获取也释放; 每个资源只占一份, 卸载后都放了${freer ? ' (freer 程序)' : ''}`, async () => {
-    const live = new Map()
+    const live = new Map(), order = []
     const mod = {
       acquire(v, async) { const h = { v }; const take = () => { live.set(v, (live.get(v) ?? 0) + 1); return h }; return async ? new Promise((r) => setImmediate(() => r(take()))) : take() },
-      release(h) { const c = live.get(h.v) - 1; if (c > 0) live.set(h.v, c); else live.delete(h.v) },
+      release(h) { order.push(h.v); const c = live.get(h.v) - 1; if (c > 0) live.set(h.v, c); else live.delete(h.v) },
     }
     let ver = 0
     const watchers = new Set()
@@ -179,6 +179,8 @@ for (const freer of LINE === 'fork' ? [false, true] : [false]) {
     f.dispose(); pk.dispose()
     await settle(200)
     assert.deepStrictEqual(held(), [], '卸载后都放了')
+    // 每次撤销都是后进先出, 落地的获取也在撤销栈里自己的位置上 (edsl/FREER.md 35)
+    assert.deepStrictEqual(order, order.map((_, i) => (i % 2 === 0 ? 2 : 1)), `释放次序 ${order}`)
     restore()
   })
 }
