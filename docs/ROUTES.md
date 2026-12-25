@@ -132,6 +132,7 @@
   - fork 里为此改的（核心 `4.0.0-rc.16+fork.6`，33.2）：失败按视图记录、依赖消失也清除，`fiber.fail`、`fiber.report`，可选的串行撤销，抛错的加载不回卷；同步获取 `hold`、资源自己结束、外部读取的订阅与 `reconfigure`、按 fiber 作答、写即重启的 `update`；一个效应的 setup 里登记的效应属于它；回卷只给续跑加载的包用，普通组件依赖一变整个重载（与上游同），续跑的包经加载句柄 `fiber.load`（认领、放弃、记访问、选择点的撤销、par 算一步）、`fiber.version`、`isControl`，`@cordisjs/freer` 不碰私有成员。
   - 适配层在 fork 线上（33.3）：每个插件都交给 `@cordisjs/freer`（生成器插件是一次性的 freer 链），每项撤销是 fiber 的效应；可选依赖用核心的，资源用 `hold`，外部读取用 `fiber.external` 与 `reconfigure`。持久数据不改用 `PersistentTable`（语义不同），贡献键与 each 不改用（没有语义上的收获），基于 fork 的 dsh 还没有（33.4、33.8）。种子 7 一例最多 36 个 fiber（分层时 63）。
   - 对拍查出 fork 核心、freer 包与适配层的十几个错，都已修掉（33.7）。
+  - 形式化（33.9）：`Ext/EffectForest.v` 证明效应树林按顶层节点读就是演算的平的撤销栈（撤销次序、监听器的屏障、失败原子性、切点与累加器），`Ext/ForestResume.v` 把切点接到续点：fork 续上的，就是 `resume` 算出、`es_done` 要的那个程序。
   - 通用线仍在适配层里模拟失败按视图清除与外部失败，决定保留（33.1）。
 
 **还要做什么。**

@@ -4596,6 +4596,8 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 - `fiber.version(name)`：依赖在当前执行里绑定的实现的不透明版本，换了实现就变，不在时 `undefined`。`isControl(error)`：核心给跑加载的包的信号(排在退役提供者后面、续跑被放弃)，包原样抛回，不当作失败。
 - **`@cordisjs/freer`** 只经 `fiber.load`、`fiber.version`、`isControl`，不碰核心的私有成员、不按类名认错误。选项 `rewind: true | 'await' | false`(`false` 的程序也有加载句柄，谓词恒为假，局部 catch 照用)、`catch`、`patient`、`end`(程序走完时登记的效应，停在 await 时不登记)；一律 `serial`；`ExternalError` 不包成可以接住的失败；被放弃的加载在下一个 `await` 处停下，par 的分支同样，程序不再往下走。核心没有加载句柄时拒绝。
 
+这与 `Ext/ForestResume.v` 的读法一致(33.9)：演算里续点是 `resume` 从留下的项算出来的(`forest_done_same`)，不是从重跑里认出来的；包从存着的节点续上，按次序认领 n 个留下的顶层节点(`log_cut`)，正是这件事。
+
 ### 33.3 适配层在 fork 线上
 
 - **内核** `FORK_KERNEL`：`state`、`isLive`、`isDisposed`、`snapshot`、`leak`、`fail`、`restart`、`report`、`config`，都是公开的。`viewFail` 什么也不做(核心自己清除)。`failure` 把核心的 `ExternalError`(没有 `kind`)记为外部失败，资源自己结束时报它的 `cause`(适配层的 `crash: ...`)，与通用线相同。`selfStatus` 挂在根上下文上(29.3)。
@@ -4648,6 +4650,31 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 - **基于 fork 的 dsh。** 还没有这样的 dsh。它会是版本表里 fork 线的一个新条目(包名与版本号按 dsh 的，加 fork 标记，另立代际探针)。dsh 宿主那一层(`runtime/dsh.js`：端口、作用域、配置写回、loader 的 `loader/volatile-update`)要改成走 fork 的接口：条目的配置用 `external(..., { scope: 'fiber' })` 加 `fiber.reconfigure`；持久数据用 `PersistentTable.update`，存储写一个以条目配置为后端的 `Storage`。宿主改写的测试(29.6)到那时也在 fork 线上跑。
 - **后端没有拆成单独的文件**，版本表的条目也没有写明属于哪条线(现在按代际选内核与 `build` 的分支)。检查在 `check.sh` 里按 Cordis 分段，没有按线重排。
 - **宿主改写的测试只在 dsh 上跑**，同 29.6。
+
+### 33.9 形式化
+
+`theories/Ext/EffectForest.v` 与 `ForestResume.v`。演算的撤销栈是平的：一条指令压一项，资源获取是世界键上的一个 `UOp`(32.4)。fork 上一条指令是一个外层效应加它的嵌套效应，每个 fiber 的效应是一片树林。所以要证的是一个精化：把树林按顶层节点读成平的栈(读法 α)，正好是演算的累加器。拆开是四条：
+
+1. **撤销次序**：对任意一串配对良好的登记(setup 的开始与结束成对，嵌套成括号)，树林的撤销次序(外层先撤自己，再按逆序撤子项)等于摊平后登记次序的逆序。所以分组不改变后进先出，演算的 `LUndo` 一项对应实现里一棵子树的若干步(带停顿的模拟)。
+2. **切点**：回卷与局部 catch 留下前 n 个顶层节点，等于在摊平的序列上留下一个前缀，切点落在括号边界上。所以 `Rewind.v` 的 `es_done`、`Catch.v` 的 `cs_catch` 要的"留下的项是一段运行的前缀"(`Tr`/`Corr`)在实现上成立，`RewindResume.v` 的续点论证照搬。
+3. **失败原子性**：setup 抛错时，回滚之后树林与之前相同。这对应演算里失败的操作不压项。
+4. **一条指令一项**：包的每条 effect 指令恰好产生一个顶层节点(它的子项不算)，读法 α 下顶层节点与演算累加器的项一一对应；外部回答与监听器登记的效应不在里面(屏障与 `await` 两条规则)。
+
+前三条只是关于括号序列与树的组合事实，不碰演算，单独成一个文件。模型：一个 fiber 的运行是事件序列，`Open e`(setup 开始)、`Close e`(setup 返回，`e` 连同收集到的子项登记)、`Abort`(setup 抛错)、`Bar`/`EndBar`(派发调用监听器，或别的 fiber 的 setup 在跑)；`exec` 是核心的记账：打开的 setup 的帧栈(`None` 是屏障)、顶层树林、回滚跑过的撤销。证了的：
+
+- `undo_rev`：树林的撤销次序(先撤自己，再逆序撤子项)等于后序的逆序。`wb_undo`：括号良好、没有屏障与失败的运行(`WB s f`)，`exec` 从空状态建出 `f`，后序就是关闭的次序，所以撤销次序正好是关闭次序的逆序。
+- `exec_barrier`：一段监听器的运行只在顶层加它自己的树，不碰本 fiber 打开的帧与它们收集到的。
+- `exec_abort`、`abort_atomic`：抛错的 setup 让帧与树林照旧，收集到的按逆序撤掉。
+- `wb_cut`、`exec_cut`、`undo_cut`、`log_cut`：留下前 n 个顶层节点，等于运行在括号边界上切成两段，前一段走完时没有打开的 setup；丢掉的先撤；回卷日志(根的序列)在同一处切开。
+- `acc_of`、`acc_cut`、`acc_kept`、`undo_blocks`：给每个顶层节点一个演算的项(`it`)，累加器是 `rev (map it f)`，新的在头。`LUndo` 先弹的那些项正是丢掉的节点，剩下的是留下的节点；每个顶层节点的撤销是一块，演算的一次 `LUndo` 对应实现里撤一棵树。
+
+接到续点论证的是 `theories/Ext/ForestResume.v`：
+
+- `pop_dropped`：从树林读出的累加器开始，`LUndo` 弹出与丢掉的顶层节点一样多的项，剩下的正是留下的节点读出的累加器。
+- `forest_done`、`forest_deeper`：回卷中的 fiber 持有留下的节点的累加器、它们不碰 `ks`(`Kept`)时，`RewindResume.resume` 算出的程序 P 满足 `es_done`(或 `es_deeper`)的前提，这一步可以走；而且 P 沿着恰好与留下的顶层节点一样多的事件走到，即回卷日志里留下的条数(`log_cut`)。fork 的 freer 包正是在第 n 个留下的效应之后续上。
+- `forest_done_same`、`forest_deeper_unique`：对留下的项，满足 `Tr` 前提的程序只有 `resume` 算出的那一个。所以 fork 续上的，就是演算的续点。
+
+这些定理在 `RI` 下陈述(`done_resume` 也是)，`RI` 沿不带编排的扩展运行成立(`ri_init`、`ri_run`)。`Print Assumptions` 对各定理都是 `Closed under the global context`。覆盖的范围：屏障与失败是作为一段运行的引理给出的，靠 `exec_app` 接到括号良好的段之间；没有把"段里还有屏障或失败"的一般运行写成一个关系。第四条是读法本身，与 32.4 一样是建模的主张，由 `layered-diff`、`fork.mjs` 对拍支撑。
 
 ## 34. 通用线不支持 freer 程序(2026-12-25)
 
