@@ -6,7 +6,8 @@
 // - await: 键不在时那一层停在 PENDING, 之前的 put 留着, 键出现即续上; 键再消失, 撤回到 await;
 // - 可选读: 不在时读到 null, 出现时从那一读重开;
 // - 失败: 任一层失败, 整个插件失败, 全部撤销 (同演算); 依赖换了提供者即清除失败、重新加载 (ViewFail);
-// - 计数: 每一项 put 做了几次、撤了几次, 与预期的最少次数相同.
+// - 计数: 每一项 put 做了几次、撤了几次, 与预期的最少次数相同;
+// - 生成的 par-provider、par-reactor (racket/catch.rkt): 提供者与反应里的 par (FREER.md 25.4、34.3), 同 test/par.js 在 rt.js 上查的.
 
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
@@ -14,7 +15,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { GEN, LINE, gone, rejectsFreer } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
-const { I, toCordis, useKeys, contributions, hooks, failureKind } = require('../runtime/cordis.js')
+const { I, toCordis, useKeys, useWorld, contributions, hooks, failureKind } = require('../runtime/cordis.js')
 
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
@@ -177,6 +178,47 @@ await check('卸载: 全部撤销, 什么也不剩', async () => {
   w.dispose()
   await settle()
   assert.deepStrictEqual(vals(), [])
+})
+
+// 前端生成的 par-provider 与 par-reactor, 与 test/par.js 在 rt.js 上的两项相同
+const G = require('../out/racket/catch.js')
+const toolNames = (root) => (contributions(root, 'tools') ?? []).map((c) => c.name).filter((n) => n !== undefined)
+
+await check('生成的 par-provider: 提供者里也交错; 两个分支走完才提供 api', async () => {
+  let open
+  const gate = new Promise((r) => { open = r })
+  const restore = useWorld((name, req) => (req?.ask === 'p-left' ? gate.then(() => 'L') : 'R'))
+  const root = new Context()
+  root.on('internal/error', () => {})
+  root.plugin(toCordis(G.tools_host))
+  const p = root.plugin(toCordis(G.par_provider))
+  await settle()
+  assert.deepStrictEqual(toolNames(root), ['p-right'], 'p-left 等回答时 p-right 先登记')
+  assert.strictEqual(contributions(root, 'api'), null, '还没走完, 不提供')
+  open()
+  await settle()
+  assert.deepStrictEqual(toolNames(root), ['p-right', 'p-left'])
+  assert.notStrictEqual(contributions(root, 'api'), null, '走完即提供')
+  assert.strictEqual(failureKind(p), null)
+  p.dispose()
+  await settle()
+  assert.deepStrictEqual(toolNames(root), [])
+  restore()
+})
+
+await check('生成的 par-reactor: 反应里的 par, 两个分支各登记一条限制; 卸载即撤', async () => {
+  const root = new Context()
+  root.on('internal/error', () => {})
+  root.plugin(toCordis(G.tools_host))
+  const p = root.plugin(toCordis(G.par_reactor))
+  await settle()
+  root.emit('agent/created', { agent: 'a1' })
+  await settle()
+  const deny = () => (contributions(root, 'tools') ?? []).filter((c) => c.restrict === 'a1').map((c) => c.deny).sort()
+  assert.deepStrictEqual(deny(), ['ls', 'rm'])
+  p.dispose()
+  await settle()
+  assert.deepStrictEqual(deny(), [])
 })
 
 offKeys()

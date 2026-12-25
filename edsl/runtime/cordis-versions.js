@@ -28,7 +28,7 @@ const GENERATIONS = {
     probe: (p) => "_advance" in p && !("_setEpoch" in p) && !("_noteAccess" in p),
   },
   "fork-rc16": {
-    what: "私有 fork (alpha-beta-eta/cordis) 的 rc.16+fork.6:上游 rc.16 一代加上可选服务 present、公开的 fail 与 report、同步获取 hold、reconfigure, 回卷只给续跑加载的包用, 经加载句柄 load 与 version (edsl/FREER.md 33.2)",
+    what: "私有 fork (alpha-beta-eta/cordis) 的 rc.16+fork.7:上游 rc.16 一代加上可选服务 present、公开的 fail 与 report、同步获取 hold、reconfigure, 回卷只给续跑加载的包用, 经加载句柄 load 与 version (edsl/FREER.md 33.2)",
     probe: (p) => "_advance" in p && "present" in p && "fail" in p && "report" in p && "hold" in p && "reconfigure" in p && "load" in p && "version" in p,
   },
 };
@@ -50,7 +50,11 @@ const VERSIONS = {
     generation: "upstream-rc16", source: "cordiverse/cordis 8dece7f", adapter: true,
   },
   "cordis@4.0.0-rc.16+fork.6": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 3219692 起 (加载句柄)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main 3219692–68c7e4a (加载句柄)", adapter: false,
+    why: "同一个请求先 ext 后 observe 时不订阅外部世界 (fiber.external 只在第一次记住回答时看 watch), observe 收不到变化 (edsl/FREER.md 34.7)",
+  },
+  "cordis@4.0.0-rc.16+fork.7": {
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 82c36b2 起 (先 ext 后 observe 也订阅)", adapter: true,
   },
 };
 

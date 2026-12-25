@@ -9,12 +9,12 @@ import { createRequire } from 'node:module'
 import { Context } from '@deepseek-ai/cordis'
 
 const require = createRequire(import.meta.url)
-const { toCordis, resources, contributions, failureKind } = require('../runtime/cordis.js')
+const { toCordis, resources, contributions, failureKind, useWorld } = require('../runtime/cordis.js')
 const { I, prim } = require('../runtime/rt.js')
 const { wsServer } = require('./wsserver.js')
 const P = require(path.resolve(process.argv[2]))
 
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure, LINE } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const settle = async (ms = 100) => { await sleep(ms) }
 const until = async (f, ms = 5000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error('超时'); await sleep(10) } }
@@ -141,6 +141,47 @@ await check('connect 的重连: 断开后重试连上, Active 不变; 都连不�
   l.dispose()
   await settle()
 })
+
+// observe 的回答变了即重启 (fork 线是核心的 rereadWorld 调 fiber.restart), 这次加载里还在等的异步获取回来时加载可能已被放弃:
+// 回来的要当场释放。fork 线原先漏掉它, 卸载以后还占着一份 (edsl/FREER.md 34.8, freer-diff 种子 5 第 225 例)
+const observer = (mod, freer) => {
+  const steps = (I) => [I.observe({ x: 2 }), I.resource(mod, [1, false]), I.resource(mod, [2, true])]
+  const node = (ops) => (ops.length === 0 ? { done: true } : { op: ops[0], next: () => node(ops.slice(1)) })
+  return { name: freer ? 'observer-freer' : 'observer', inject: [], local: [], optional: ['k'], provide: [], exports: {},
+    ...(freer ? { freer: true, body: () => node(steps(I)) } : { body: function* () { for (const o of steps(I)) yield o } }) }
+}
+for (const freer of LINE === 'fork' ? [false, true] : [false]) {
+  await check(`observe 的回答变了而重启, 中途的异步获取也释放; 每个资源只占一份, 卸载后都放了${freer ? ' (freer 程序)' : ''}`, async () => {
+    const live = new Map()
+    const mod = {
+      acquire(v, async) { const h = { v }; const take = () => { live.set(v, (live.get(v) ?? 0) + 1); return h }; return async ? new Promise((r) => setImmediate(() => r(take()))) : take() },
+      release(h) { const c = live.get(h.v) - 1; if (c > 0) live.set(h.v, c); else live.delete(h.v) },
+    }
+    let ver = 0
+    const watchers = new Set()
+    const world = (name, req) => ({ n: req.x + 10 * ver })
+    world.watch = (name, req, notify) => { watchers.add(notify); return () => watchers.delete(notify) }
+    const restore = useWorld(world)
+    const prov = (name) => ({ name, inject: [], local: [], optional: [], provide: ['k'], exports: { k: 0 }, body: function* () { yield I.provide('k', { n: 1 }) } })
+    const held = () => [...live].sort((x, y) => x[0] - y[0])
+    let pk = root.plugin(toCordis(prov('Pk1')))
+    const f = root.plugin(toCordis(observer(mod, freer)))
+    await settle(200)
+    assert.deepStrictEqual(held(), [[1, 1], [2, 1]])
+    // 回答变了 (重启) 之后不等平静就撤掉 k: 重启的那次加载在等资源 2 的时候被放弃
+    ver++
+    for (const n of [...watchers]) n()
+    pk.dispose()
+    await settle(200)
+    pk = root.plugin(toCordis(prov('Pk2')))
+    await settle(200)
+    assert.deepStrictEqual(held(), [[1, 1], [2, 1]], '每个资源只占一份')
+    f.dispose(); pk.dispose()
+    await settle(200)
+    assert.deepStrictEqual(held(), [], '卸载后都放了')
+    restore()
+  })
+}
 
 await check('全部卸载: 每个提交的获取都已释放, 没有泄漏', async () => {
   host.dispose()

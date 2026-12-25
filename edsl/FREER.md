@@ -370,9 +370,10 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | `cordis@4.0.0-rc.14` | `upstream-rc14` | 上游 `1d10b98` | 有 `_bump`、`_setEpoch`,没有 `isReady`、`resolveConfig` | 不支持:没有 `_error`、`_effectiveConfig` |
 | `cordis@4.0.0-rc.15` | `upstream-rc15` | 上游 `2d9c081` | 有 `isReady`、`_setEpoch`,没有 `_advance` | 不支持:同上,事件 `internal/plugin` 改名为 `internal/fiber` |
 | `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 支持(第 29 节) |
-| `cordis@4.0.0-rc.16+fork.6` | `fork-rc16` | 私有 fork 的 `main`(`3219692` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version` | 支持,fork 线的后端(第 33 节) |
+| `cordis@4.0.0-rc.16+fork.6` | `fork-rc16` | 私有 fork 的 `main`(`3219692`–`68c7e4a`) | 同下 | 不支持:同一个请求先 `ext` 后 `observe` 时不订阅(34.7) |
+| `cordis@4.0.0-rc.16+fork.7` | `fork-rc16` | 私有 fork 的 `main`(`82c36b2` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version` | 支持,fork 线的后端(第 33 节) |
 
-fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄时直接报错。
+fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄时直接报错。
 
 ### 28.2 身份从哪里来
 
@@ -387,7 +388,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 
 - `toCordis` 时查版本表、代际与适配层是否支持,不对就同步抛给宿主,插件根本装不上。
 - 每次 `apply` 再查 fiber 是不是这份 Cordis 的 `Fiber` 的实例。两份 Cordis 混用时,加载在第一条指令之前失败。
-- `test/fork.mjs` 也先认人:构建出来的核心必须是 `cordis@4.0.0-rc.16+fork.6`,实物是 fork 一代。
+- `test/fork.mjs` 也先认人:构建出来的核心必须是 `cordis@4.0.0-rc.16+fork.7`,实物是 fork 一代。
 
 ### 28.4 检查
 
@@ -396,7 +397,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 - 身份就是期望的版本,实物的代际与版本表相同,只有一条探针成立;
 - 按入口 `require` 到的 `Fiber` 与 `import` 到的是同一个;
 - 适配层支持的版本上插件能加载,不支持的 `toCordis` 抛错,写明缺什么;
-- 拿这份 Cordis 的 `Fiber` 自称表里任何别的版本,都因代际对不上被拒;自称不认得的版本被拒;
+- 拿这份 Cordis 的 `Fiber` 自称表里别的版本:别的代际的因代际对不上被拒;同一代的(fork 的 `.6` 与 `.7`)探针分不开,自称不支持的那个因不支持被拒;自称不认得的版本被拒;
 - 适配层收到另一个类的 fiber 时被拒。
 
 `check.sh` 对五份都跑一遍:dsh 带的,`D:\cordis`(rc.14),`D:\cordis-latest`(rc.15),fork 的镜像分支 `upstream-main` 导出到 `~/.cache/cordis-edsl/upstream-<提交>`(rc.16),fork 的工作区(rc.16+fork.6)。不在的跳过,并说明跳过了哪一份。
@@ -571,7 +572,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 | | 通用线 | fork 线 |
 |---|---|---|
-| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.6`)，以及将来基于 fork 的 dsh |
+| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.7`)，以及将来基于 fork 的 dsh |
 | 语义由谁实现 | 适配层自己实现：撤销栈、外部世界、持久数据，必要时碰 Cordis 的内部(第 28、29 节)；freer 程序不支持(第 34 节) | fork 的核心与包实现，适配层只做翻译 |
 | 参照 | rt.js 与演算 | 演算；rt.js 是另一份实现，不是规格 |
 | 目标 | 在现有的 Cordis 上兼容地跑 | 语义正确，适配层尽量薄 |
@@ -585,7 +586,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 ### 33.2 fork 里为此改的
 
-fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guide/advanced/declarations.md`。核心版本是 `4.0.0-rc.16+fork.6`(`3219692` 起)。
+fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guide/advanced/declarations.md`。核心版本是 `4.0.0-rc.16+fork.7`(`82c36b2` 起;加载句柄是 `3219692` 起的 `.6`)。
 
 **失败按视图记录、`fail`/`report`、串行撤销**(`23f5bff`)：
 
@@ -780,3 +781,52 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 - **通用线**：`freer.mjs`、`freer-diff.mjs` 在 dsh 与上游 rc.16 上都只检查拒绝。其余适配层测试照旧全过。difftest 的 edsl 写法在 dsh、rc.16、fork 上都是 553(只有 insert-refused)，intersect 0，fn-rc16 672、gen-rc16 680，与删分层以前相同。EDSL 写法本来就不用 freer 程序。
 - **fork 线**：`freer.mjs` 8 项过，`freer-diff.mjs` 300/300(种子 1，par 放宽 3 行；另跑种子 7，300/300)，`fork.mjs` 500/500，difftest fn 699、gen 707。处理器原样交给包以后，这几项都没有变。
 - `onebot-rw.mjs` 要 `OB_ORIG`，这次没有装原插件，check.sh 跳过了它；它在 dsh 上走的拒绝路径与 `freer.mjs` 相同。
+
+### 34.7 fork 线对拍补的缺口(12-25)
+
+`freer-diff.mjs` 原先没覆盖宿主定义的作用域上的 on/each、`mount`、层目标的 put、scoped 键模式(EDSL.md 第 9 节第 3 项)。先补了后三样，另外把放开的 par 也接了进来；宿主作用域在本节末尾补上：
+
+- **反应与成员里的 par。** `on`、`each` 的处理器里五分之一带两个分支的 par，同 34.3 放开的写法。
+- **层目标的 put。** 四分之一的程序声明宿主 `lab`，put 到值层 `knob`(`runtime/lab.js`，rt.js 与适配层共用同一个所有者)。比较时多比 `knob` 的实际值。宿主插件没有键作用域，这些程序不写 `each`。rt.js 一边每例之后也拆掉，层是共用的宿主状态。
+- **scoped 键模式。** `KEYS=scoped` 时两边都开键卫生，绑定按提供者的作用域找。`check.sh` 在每份 Cordis 上另跑一次(种子 2)。
+- **生成的示例。** `freer.mjs` 在 fork 线上装 `par-provider`、`par-reactor`，查的与 `test/par.js` 在 rt.js 上的相同，10 项过。
+
+**查出并修掉的，都在 rt.js：**
+
+- 宿主插件的反应子 fiber 与 each 成员没有带上 `host`，`inject` 里的层目标被当成普通键，子 fiber 停着不走。适配层一直带着。
+- `_changedKeys` 没有像 `target` 那样跳过层目标，每次回卷都把 `knob` 算成变了的键，于是退回整个重做。
+- `keptBy` 不认层目标上的 put(撤销栈里是 `layer` 项)。它也是 put，不碰变了的键就留下(32.1)。
+
+**查出的另外两处：**
+
+- **fork 线上的资源泄漏**，见 34.8，已修。
+- **适配层不在运行时查 kSub。** scoped 时父插件没有声明子 fiber 的导出依赖，rt.js 让子 fiber 停在 `undeclared`，适配层照样替它解析。kSub 本来由链接期检查，对拍里的父插件改成声明了。
+
+**宿主作用域上的 on/each 与 `mount`(12-25 补)。** rt.js 没有宿主作用域，演算里它与键作用域相同(`Ext/Intersect.v` 的条目键)。对拍的做法：
+
+- 四成的程序(不声明 `lab` 的)声明测试宿主 `fd`。Cordis 一边用 `defineScope('fd', 'inst', ...)` 定义作用域：实例是对象，各有一个上下文(根下的一个插件，`mount` 的目标)，条目是 `{ n }`，端口 `e` 的 put 记在实例上。
+- rt.js 一边仍是键作用域，但宿主实例的身份是对象，结束了不再出现，所以槽里每来一个实例用一个新键 `inst#<序号>`，结束即撤掉提供者，键不再用。
+- 脚本里槽 `inst#1`、`inst#2` 的 `add`/`drop` 是实例的来去；`swap` 是同一个实例换条目：Cordis 一边报 `changed`，rt.js 一边同一个键换提供者。
+- `on` 一半带作用域 `inst`，事件载荷 `{ n, i }` 的 `i` 指定槽，两边各把它换成自己的实例。槽空着时 Cordis 一边不起子 fiber，rt.js 一边的子 fiber 等一个不会出现的键，两边看得见的结果相同。没声明 `fd` 的程序里，带作用域的 `on` 是键作用域，两边都是 `inst#i`。
+- 宿主作用域时，成员与作用域反应的处理器里四成先 `mount` 一个子插件(读 `b` 往 `a` 上 put)。
+
+变异检查：去掉 `changed` 的报告(成员留着旧条目)、去掉 `watch` 的结束报告(作用域反应在实例结束后还在)，都在前几例里查出分歧。
+
+**提覆盖率(12-25)。** 起初默认的特性组合下每 300 例只有 1–5 次快照里有作用域反应、0–7 次有 `mount` 的子 fiber：顶层每步只有 4% 是 `on`，作用域反应还要有事件、实例在场。改成：声明 `fd` 的程序七成在顶层带一个作用域反应，没有 `each` 的一半补一个；作用域处理器里 `mount` 从四成提到六成；有作用域反应时脚本里 emit 从 15% 提到 30%；实例槽一开始在场从一半提到四分之三。之后种子 1–8 每 300 例有 11–34 次作用域反应、35–87 次 `mount`、48–105 次宿主作用域端口上有值，两种键模式都全过。提上去以后查出两处：
+
+- **适配层：新实例从没走完的程序上挂成员。** 宿主作用域的 `appear` 直接同步，没像别的同步那样查 fork 线上"程序走完、不在重新加载"。程序停在 `await` 上时来了新实例，Cordis 一边挂了成员，rt.js 只从 Active 的 fiber 实化(30.2 第 7 条)。改成同一个条件；程序走完时那次同步经 `list` 补上。
+- **fork 核心：先 `ext` 后 `observe` 同一个请求时不订阅。** `fiber.external` 只在第一次记住回答时看 `watch`，第一次是不带 `watch` 的 `ext`，后来的 `observe` 命中已有的回答，就没订阅，世界变了收不到。rt.js 的 `_watch` 补订阅，于是世界换版本时对组件重问记住的回答，回答变了整个重来(30.2 第 9 条)。fork `82c36b2` 改成每个记住的回答由第一个带 `watch` 的读取订阅，核心版本升到 `4.0.0-rc.16+fork.7`，`.6` 登记为不支持(28.1)。
+
+另外 `check.sh` 原先没开 `pipefail`，`node 测试 | tail -1` 的退出码是 `tail` 的，测试失败了也往下走(换版本以后 `versions.mjs` 失败了，`check.sh` 仍退出 0)。现在开了；本来就该编不过的 `raco make bad/tmpl-key.rkt` 改成先写到文件再 grep。开了以后别的步都过，之前没有被吞掉的失败。
+
+调试：`ONLY=i` 只跑第 i 例，`STEPS=1` 打出动作、rt.js 的每一步、Cordis 一边 W 的状态与世界的订阅数。
+
+### 34.8 fork 线上的资源泄漏(12-25)
+
+34.7 补对拍时查出：`freer-diff` 种子 5 第 225 例结束时 Cordis 一边资源 2 占着两份，rt.js 一份。把所有 fiber 卸掉以后仍有一份不放，所以是真的泄漏，不只是多占了一阵。
+
+**经过。** 最小的重现是根 fiber、生成器或 freer 都行、不声明 rewind，程序 `observe; resource 1; resource 2 (async)`。世界换版本，核心的 `rereadWorld` 调 `fiber.restart()`；不等平静就撤掉可选键 k 的提供者，重启的那次加载在等资源 2 的时候被放弃，又开始一次。被放弃的加载撤掉了已提交的资源 1；资源 2 的获取随后回来，可包不再走那次加载的后续，提交它的效应永远不会登记，句柄没人释放。同步获取没有"回来"这一步，不漏；dsh 与上游 rc.16 走 `makeApply`，那里的 Cordis 卸载前先等在途的那次迭代，获取总是先进撤销栈、再由卸载释放，也不漏。
+
+**修法**(`runtime/cordis.js` 的 `nativeFreer`)：异步获取回来时，这次加载已不是当前的(新的一次已开始，或 fiber 不在 LOADING、已处置)，就当场释放；是当前的，交出之前记进这次加载的 `pending`，提交它的效应摘掉，下一次加载开始时还在的都释放。释放计入 `resources.released`。孤儿资源在别的项撤完之后才放(上例是先放 1 再放 2)，次序与后进先出不同；它从没进过撤销栈，这不影响别的项。
+
+**检查。** `test/crash.mjs` 新加一项(fork 线上生成器与 freer 各一次，dsh、rc.16 上生成器一次)：回答变了之后不等平静就撤掉 k，每个资源只占一份，卸载后都放了。去掉修法，这一项在 fork 上失败(资源 2 两份)。`freer-diff` 种子 5 现在 300/300。

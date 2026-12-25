@@ -1108,9 +1108,11 @@ const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (
 // freer 插件的读入栈 (见 _run); 比较的是插件写的名字
 // 回卷留下的项: 不碰 ks 的 put 与读, 以及不碰任何键的资源与 on 登记 (edsl/FREER.md 32 节; Ext/RewindKeyFree.v: 资源是世界键上的操作,
 // on 登记不是项, 这仍是 Ext/Rewind.v 的 Kept):
-// 它们的参数与处理器只用到更早的、同样留下的项读到的值。spawn (含反应子 fiber 与 each 成员) 另由 _rewindKeys 挡住
+// 它们的参数与处理器只用到更早的、同样留下的项读到的值。spawn (含反应子 fiber 与 each 成员) 另由 _rewindKeys 挡住。
+// 层目标上的 put (kind "layer", 键在 info.key) 也是 put, 不碰 ks 就留下 (test/freer-diff.mjs 在 fork 线上对出的)
 const KEYFREE = new Set(["resource", "on"]);
-const keptBy = (ks, acc) => acc.every((u) => KEYFREE.has(u.kind) || ((u.kind === "put" || u.kind === "read") && !ks.includes(u.name))) && !acc[0]?.par;
+const keyOf = (u) => (u.kind === "layer" ? u.info.key : u.name);
+const keptBy = (ks, acc) => acc.every((u) => KEYFREE.has(u.kind) || ((u.kind === "put" || u.kind === "read" || u.kind === "layer") && !ks.includes(keyOf(u)))) && !acc[0]?.par;
 function mulberry32(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -1338,7 +1340,7 @@ class Manager {
         const a = freeze(arg);
         let child = {
           name: `${p.name}/on:${event}`, inject: p.inject, local: p.local ?? [], optional: p.optional,
-          provide: [], exports: {}, body: () => u.handler(a), freer: p.freer,
+          provide: [], exports: {}, body: () => u.handler(a), freer: p.freer, ...(p.host ? { host: p.host } : {}), // 宿主插件的反应同属那个宿主 (层目标等), 同适配层
         };
         if (u.scope) {
           const key = `${u.scope.name}#${u.scope.of(a)}`;
@@ -1371,6 +1373,7 @@ class Manager {
         const child = {
           name: `${p.name}/each:${key}`, inject: [...p.inject, key], local: p.local ?? [], optional: p.optional,
           provide: [], exports: {}, body: () => u.handler(i), freer: p.freer, scope: { key, ports: u.scope.ports ?? [] },
+          ...(p.host ? { host: p.host } : {}),
         };
         const m = this._add(child, f.id, `${f.scope}/each:${key}`);
         u.members.set(i, m);
@@ -1627,7 +1630,8 @@ class Manager {
   // 留下的键变了、被 dispose 或 restart 就放弃(es_give,f.give),全部卸载,途中又能撤到只碰新变的键时再等(es_deeper)。
   // 变了的键:声明的依赖里,现在的解析与视图里不同的(skip 里的不算)
   _changedKeys(f, skip = []) {
-    const ks = f.plugin.inject.filter((k) => !skip.includes(k) && this.resolveGlobal(f, k) !== f.view[k]);
+    // 层目标由所有者持有、总在场, 不进视图 (同 target), 不算变了的键
+    const ks = f.plugin.inject.filter((k) => !skip.includes(k) && !layers.targetOf(f.plugin.host, k) && this.resolveGlobal(f, k) !== f.view[k]);
     // 可选键(第 26 节的 await 等的就是它):不在场与在场之间的变化,或换了提供者
     for (const k of f.plugin.optional) if (!skip.includes(k) && this.resolveGlobal(f, k) !== f.view["?" + k]) ks.push(k);
     return ks;

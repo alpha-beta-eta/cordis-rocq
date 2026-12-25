@@ -45,12 +45,15 @@ if (v.adapter) {
   })
 }
 
-await check('冒名: 自称别的认得的版本, 因代际对不上被拒', () => {
+// 同一代的别的版本 (如 fork 的 .6 与 .7) 探针分不开: 自称不支持的那个, 按不支持被拒; 自称支持的那个分不出来, 不查
+await check('冒名: 自称别的认得的版本, 因代际对不上被拒 (同一代的, 因不支持被拒)', () => {
   for (const other of Object.keys(versions.VERSIONS)) {
     if (other === key) continue
     const at = other.lastIndexOf('@')
     const fake = { name: other.slice(0, at), version: other.slice(at + 1), Fiber: Cordis.Fiber }
-    assert.throws(() => A.useCordis(fake), /实物却是/, other)
+    const o = versions.VERSIONS[other]
+    if (o.generation !== v.generation) assert.throws(() => A.useCordis(fake), /实物却是/, other)
+    else if (!o.adapter) assert.throws(() => A.useCordis(fake), /不支持/, other)
   }
 })
 await check('自称不认得的版本被拒', () => {

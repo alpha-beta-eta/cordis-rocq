@@ -294,7 +294,7 @@ EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行
 
 1. **基于 fork 的 dsh**(33.8)。有了它，宿主改写的测试(29.6)与 onebot 的 `#:rewind` 改写的三方对照(第 31 节开头、34.5)才能在 fork 线上跑。
 2. **rt.js 的两处保守**(27.4)：par 区域里的项让 rt.js 不续上；rt.js 从最后一项留下的项之后续上。
-3. **fork 线对拍的缺口**：`freer-diff.mjs` 还没覆盖宿主定义的作用域上的 on/each、`mount`、层目标的 put、scoped 键模式。
+3. **fork 线对拍的缺口**(34.7)：层目标的 put、scoped 键模式、反应里的 par、宿主定义的作用域上的 on/each 与 `mount` 都已补。补的时候查出 fork 线上一处资源泄漏，已修(34.8)。
 4. **前端不分线**(34.5)：拒绝 freer 程序发生在装插件时，不在编译期。
 5. **客户端原语**(10.60)：生成的模块还不能直接在浏览器里跑。
 6. **暂缓的**：Rocq → OCaml → JS 的运行时抽取(随 ROUTES.md 第 8 条冻结，`difftest/Extract.v` 已能把 `step` 抽到 OCaml)；证书的机械化(第 14 节)。

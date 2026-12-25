@@ -2,6 +2,8 @@
 # 在 WSL 中运行: sh check.sh
 # 两版 EDSL 分别生成代码, 比较输出逐字相同, 跑反例, 再在 runtime/rt.js 上跑生命周期测试.
 set -e
+# 管道里任一段失败都算失败: 不然 "node 测试 | tail -1" 的退出码是 tail 的, 测试失败了也往下走
+set -o pipefail
 cd "$(dirname "$0")"
 export DUNE_BUILD_DIR=${DUNE_BUILD_DIR:-/tmp/edsl-ocaml-build}   # /mnt 上 dune 无法建 socket
 
@@ -102,7 +104,8 @@ grep -v '^//# sourceMappingURL=' out/racket/hand.js | cmp /tmp/edsl-with.js -
 echo "tmpl/with.js identical to tmpl/hand.js (apart from the source map line)"
 node --enable-source-maps test/sourcemap.js out/racket/with.js
 rm -f out/racket/with.* out/racket/hand.*
-if ! (cd racket && raco make bad/tmpl-key.rkt 2>&1 | grep -q '(展开自 模板 tool, 第 6 行调用)'); then
+(cd racket && raco make bad/tmpl-key.rkt > /tmp/edsl-tmpl-key.err 2>&1) || true   # 本来就该编不过
+if ! grep -q '(展开自 模板 tool, 第 6 行调用)' /tmp/edsl-tmpl-key.err; then
   echo "bad/tmpl-key.rkt 的报错没有附上展开栈"; exit 1; fi
 echo "模板展开出的语句报错时附上展开栈"
 
@@ -147,7 +150,7 @@ if [ -d "$FORK_DIR/.git" ]; then
   [ -f "$RC16_DIR/packages/core/src/index.ts" ] || { mkdir -p "$RC16_DIR" && git -C "$FORK_DIR" archive upstream-main packages/core | tar -x -C "$RC16_DIR"; }
   version_on cordis@4.0.0-rc.16 "$RC16_DIR/packages/core/src/index.ts"
 fi
-version_on cordis@4.0.0-rc.16+fork.6 "$FORK_DIR/packages/core/src/index.ts"
+version_on cordis@4.0.0-rc.16+fork.7 "$FORK_DIR/packages/core/src/index.ts"
 
 echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/FREER.md 27)"
 # fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
@@ -219,7 +222,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs 300 1 )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
-echo "### 同一组适配层测试在 rc.16 一代上 (edsl/FREER.md 29、33): 上游 rc.16 用 rc.16 的内核; fork 的 rc.16+fork.6 只用公开接口, 生成器插件与 freer 程序都交给 @cordisjs/freer (33 节)"
+echo "### 同一组适配层测试在 rc.16 一代上 (edsl/FREER.md 29、33): 上游 rc.16 用 rc.16 的内核; fork 的 rc.16+fork.7 只用公开接口, 生成器插件与 freer 程序都交给 @cordisjs/freer (33 节)"
 generic_on() { # 名字, 入口; 入口不在就跳过
   if [ ! -f "$2" ]; then echo "(跳过 $1: 没有 $2)"; return; fi
   echo "# $1"
@@ -231,6 +234,7 @@ generic_on() { # 名字, 入口; 入口不在就跳过
   done
   generic_one "$2" tutorial edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
   generic_one "$2" freer-diff edsl/test/freer-diff.mjs 300 1   # 上游 rc.16 是通用线, 只检查拒绝
+  ( export KEYS=scoped; generic_one "$2" freer-diff-scoped edsl/test/freer-diff.mjs 300 2 ) || exit 1   # 键卫生 (scoped) 下再对拍一次, 另一个种子
 }
 generic_one() { # 入口, 标签, 脚本与参数; 失败时打出全部输出并让 check.sh 失败
   e=$1; label=$2; shift 2
@@ -238,7 +242,7 @@ generic_one() { # 入口, 标签, 脚本与参数; 失败时打出全部输出�
   else echo "$o"; echo "$label 失败 ($e)"; exit 1; fi
 }
 [ -n "${RC16_DIR:-}" ] && generic_on "上游 rc.16 ($RC16_COMMIT)" "$RC16_DIR/packages/core/src/index.ts"
-generic_on "fork (rc.16+fork.6)" "$FORK_DIR/packages/core/src/index.ts"
+generic_on "fork (rc.16+fork.7)" "$FORK_DIR/packages/core/src/index.ts"
 
 echo "### difftest 在 rc.16 一代上 (difftest/README.md \"rc.16 一代上的对拍\"): 长度不超过 3, 与 dsh 对照"
 # dt 标签 入口 写法 库 允许的分歧种类: 跑 difftest/run.sh, 出现允许之外的种类就失败; 打印汇总行, 分歧数记在 DT_N。入口为空即 dsh

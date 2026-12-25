@@ -4,7 +4,7 @@
 // 生成的插件与 rt.js 用同一种形状:{ name, inject, optional, provide, body },body 是交出指令 I.* 的生成器。
 // toCordis(plugin) 把它变成 Cordis 插件 { name, inject, apply },不引用 Cordis 本身,只用 apply 收到的 ctx。
 //
-// 支持三份 Cordis(edsl/FREER.md 第 28、29、33 节):dsh 带的 4.2.1,上游 rc.16,与私有 fork 的 rc.16+fork.6。
+// 支持三份 Cordis(edsl/FREER.md 第 28、29、33 节):dsh 带的 4.2.1,上游 rc.16,与私有 fork 的 rc.16+fork.7。
 // 碰 Cordis 内部的几处都经按代际的内核 K() 走,下面写的是共同的做法,括号里注明各代的内部。fork 的内核只用公开接口:
 // 演算要的语义(失败按视图记录、串行撤销、可选依赖、回卷)在 fork 里,适配层在 fork 上不碰任何私有成员(第 33 节)。
 //
@@ -187,7 +187,7 @@ const FORK_KERNEL = {
   report(ctx, err) { ctx.fiber.report(err); },
   selfStatus: (ctx, cb) => rootOf(ctx).on("internal/status", cb),
 };
-// fork 一代 (rc.16+fork.6): fork 线的后端 (edsl/FREER.md 第 33 节), 外部读取另走 forkExt
+// fork 一代 (rc.16+fork.7): fork 线的后端 (edsl/FREER.md 第 33 节), 外部读取另走 forkExt
 const KERNELS = { "dsh-4.2": DSH_KERNEL, "upstream-rc16": RC16_KERNEL, "fork-rc16": FORK_KERNEL };
 let kernelOf = null;
 function K() {
@@ -1048,6 +1048,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
             st.push(() => { dec(); return dispose(); });
             return dispose;
           };
+          const active = () => live() && (!st.shared || (st.shared.done && !st.shared.reloading));
           let sync;
           if (!sc) {
             // 键作用域: 实例是有可见提供者的 EDSL 键 `${name}#${i}` (与 rt.js 的 instances 相同)。成员 inject 条目键,
@@ -1079,10 +1080,12 @@ function machine(plugin, ctx, config, kx, st, inject) {
                 st.push(() => end());
               }
             };
-            const off = detach(ctx, sc.appear(ctx, (v) => { if (live()) sync([v]); }));
+            // 新实例也只从 Active 的 fiber 实化 (同下面的 run): fork 线上程序没走完 (停在 await 上) 或在重新加载时不挂,
+            // 走完时 run 的那次同步经 list 补上
+            const off = detach(ctx, sc.appear(ctx, (v) => { if (active()) sync([v]); }));
             st.push(() => off());
           }
-          const run = () => { if (live() && (!st.shared || (st.shared.done && !st.shared.reloading))) sync(); };
+          const run = () => { if (active()) sync(); };
           for (const ev of ["internal/service", "internal/status"]) {
             const off = detach(ctx, ctx.on(ev, run));
             st.push(() => off());
@@ -1130,7 +1133,13 @@ function machine(plugin, ctx, config, kx, st, inject) {
       }, undo, `edsl resource ${plugin.name}`);
       return hd;
     };
-    return { exec, binding, owned, commit, crashCheck, onCrash, ended: () => forkEnded };
+    // 获取回来了却提交不了 (加载已被放弃): 当场释放, 计入释放
+    const discard = (mod, h) => {
+      const token = resources.next++;
+      try { mod.release(h); resources.released.push(token); }
+      catch (e) { resources.leaked.push({ token, who: plugin.name, why: String(e?.message ?? e) }); }
+    };
+    return { exec, binding, owned, commit, discard, crashCheck, onCrash, ended: () => forkEnded };
 }
 
 // 一次加载:按顺序执行指令,撤销项压入 acc(表头是最近的一项)。通用线只跑生成器插件, freer 程序在 build 处拒绝 (edsl/FREER.md 第 34 节)
@@ -1378,16 +1387,26 @@ function nativeFreer(plugin, kx) {
     if (v !== null && typeof v === "object" && PENDING in v) {
       // 异步获取: 等回答, 再一个效应提交获取 (撤销项进这个效应, 在撤销栈里的位置对)。资源在等的时候自己结束了: 提交之后、
       // 下一条指令之前失败 (crashCheck), 同 makeApply
+      // 等的时候这次加载可能被放弃 (依赖变了、observe 的回答变了而重启): 包不再走它的后续, 获取回来的没人提交。所以回来时
+      // 加载已不是当前的就当场释放; 是当前的, 交出之前记在这次加载的 pending 里, 提交时摘掉, 下一次加载开始时 (apply)
+      // 还在的都释放 (FREER.md 34.8: 原先这样漏掉的资源一直占着, 卸载也不放)
       const { mod } = v, p = v[PENDING];
+      const R0 = nats.get(fiber).run;
+      let slot = null;
       return { op: F.I.task(async () => {
         let h;
         try { h = await p; } catch (e) { throw kinded(new Error(`acquire: ${e?.message ?? e}`), "operation"); }
+        const R = nats.get(fiber).run;
+        if (R !== R0 || !fiber.isLive || fiber.state !== "LOADING") { R0.m.discard(mod, h); throw kinded(new Error("acquire: the load was abandoned"), "operation"); }
         // 等的时候本 fiber 的资源结束了: 核心不再接受提交它的效应, 获取回来的当场释放 (经 later, 它这时直接释放), 加载以外部失败结束
-        const R = nats.get(fiber).run, ended = R.m.ended();
+        const ended = R.m.ended();
         if (ended) { R.m.commit(mod, h); throw external(ended); }
+        slot = { mod, h };
+        R0.pending.add(slot);
         return h;
       }), next: (h) => ({ op: F.I.effect(() => {
         const R = nats.get(fiber).run;
+        if (slot) R0.pending.delete(slot);
         const undos = [];
         R.st.push = (u) => undos.unshift(u);
         let hd;
@@ -1432,9 +1451,14 @@ function nativeFreer(plugin, kx) {
     // 事件到来时 (程序已走完) 才登记的撤销项: 各自是本 fiber 上的一个效应, 随卸载撤销
     const later = (u) => { try { ctx.effect(() => u, "edsl later"); } catch { Promise.resolve().then(u).catch((e) => K().report(ctx, e)); } };
     st.push = later;
-    if (n.run) { st.spawns = n.run.st.spawns; st.reacts = n.run.st.reacts; }
+    if (n.run) {
+      st.spawns = n.run.st.spawns; st.reacts = n.run.st.reacts;
+      // 上一次加载里获取回来、没来得及提交的: 那次加载的后续不会再走, 释放
+      for (const x of n.run.pending) n.run.m.discard(x.mod, x.h);
+      n.run.pending.clear();
+    }
     n.out = out;
-    n.run = { ctx, config, st, later, m: machine(plugin, ctx, config, kx, st, plugin.inject) };
+    n.run = { ctx, config, st, later, pending: new Set(), m: machine(plugin, ctx, config, kx, st, plugin.inject) };
     // 本 fiber 就是条目的根。它在 freer 的标记之前登记, 回卷留下任何效应就留下它: 续跑的加载 (fork 的加载句柄,
     // edsl/FREER.md 33.2) 先认领它, 不再登记
     if (!kx.entry) {
