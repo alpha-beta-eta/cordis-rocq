@@ -60,6 +60,8 @@ dshmarket 那一处违反是真实存在的：插件在 `ctx.inject(['webServer'
 
 2026-12-15 的结果：上游 cordiverse/cordis `2d9c081` 与 dsh 的 Cordis（dsh `fcc0ad4`）上 `twice.mjs`、`twice_rank.mjs` 都是"D began 2 time(s)"。
 
+2026-12-26 在 veriDSH（`ddbd1481e`，Cordis 4.2.1 加 vHarness 内核）上原样跑：`twice_rank.mjs` 仍是 2 次，`twice.mjs` 是 1 次。后者不是调度变了：Y 已在卸载、被内核标成撤下，醒来 spawn P 时内核拒绝登记，`ctx.plugin(P)` 同步抛错，异常吞在 Y 的 apply 里。分叉点 `87df421be`（不带内核）上两个都是 2 次。详见 [docs/research/vharness.md](../../docs/research/vharness.md) 第 4 节。
+
 两处与演算不同，脚本按时机避开：
 
 - Cordis 的 `provide` 在同名服务已注册时抛错，演算里是等待。所以 `twice.mjs` 里 Y 先等 100ms，等 A 的 P 撤走以后再 spawn 自己的 P。
