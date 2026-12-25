@@ -32,7 +32,13 @@
       quiet;
     - [settling_exact]: in a reachable state where no fiber is installed,
       nothing is pending or halted, and every journaled acquisition has
-      been accounted for exactly once ([all_unloaded_exact]). *)
+      been accounted for exactly once ([all_unloaded_exact]);
+    - [pending_loading], [pending_waits]: a fiber with an acquisition in
+      flight is Loading and does not divert or restart, so issue and land
+      stay one step of its program. The section [Split] drops that wait
+      (the gap the schedule explorer found in the adapter, edsl/FREER.md
+      36): [Table.lost_outlives] is a run in which an acquisition comes
+      back after its fiber is gone, and is held with no fiber left. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Summary.
@@ -369,9 +375,168 @@ Section Settling.
     destruct (srun_erase _ _ R) as (word & H).
     exact (all_unloaded_exact K_eq_dec Σ prog IsAcq word (res σ) H U).
   Qed.
+
+  (** ** Issue and land stay one step of the program
+
+      In this runtime a fiber that issued an acquisition neither diverts
+      nor restarts until it lands ([swaits]). So a pending fiber is always
+      Loading, at its operation, and the landing always has a load to
+      land in. The [Split] section below drops that wait, and shows what
+      goes wrong. *)
+  Theorem pending_loading σ n : SInv σ -> In n (pend σ) -> loadingb (rcore (res σ)) n = true.
+  Proof.
+    intros ((_ & _ & A) & _) I.
+    destruct (A n I) as (f & k & a & κ & acc & w & Hn & Hf).
+    cbn [proj fst] in Hn; unfold loadingb; rewrite Hn, Hf; reflexivity.
+  Qed.
+
+  Theorem pending_waits σ σ' n :
+    sstep σ σ' -> In n (pend σ) -> In n (pend σ') ->
+    rcore (res σ') = rcore (res σ) \/
+    exists ℓ, step (rcore (res σ)) ℓ = Some (rcore (res σ')) /\ AsyncAcquire.other n ℓ = true.
+  Proof.
+    intros S I I'.
+    destruct S as [rs p h m _ _ _|rs p h m rs' _ H|rs p h ℓ rs' Wt H]; cbn [res pend] in *.
+    - left; reflexivity.
+    - right; exists (LStep m); split; [exact (rstep_core K_eq_dec Σ prog IsAcq _ _ _ H)|].
+      cbn; apply negb_true_iff, Nat.eqb_neq; intros ->; exact (remove_In _ _ _ I').
+    - right; exists (rlabel ℓ); split; [exact (rstep_core K_eq_dec Σ prog IsAcq _ _ _ H)|].
+      destruct (rlabel ℓ) as [c|m|m|m|m|m|m|m|m|m|m|m i|m]; cbn in Wt |- *; try reflexivity;
+        apply negb_true_iff, Nat.eqb_neq; intros ->;
+        first [apply orb_false_iff in Wt as [Wt _] | idtac]; exact (mem_false_inv n p Wt I).
+  Qed.
 End Settling.
+
+(** * The gap: issue and land split (edsl/FREER.md 36)
+
+    The EDSL adapter on the fork line issued an asynchronous acquisition
+    in one instruction of [@cordisjs/freer] (an effect that calls the
+    resource's [acquire]) and landed it in the next ([acquire]). Between
+    the two the package checks whether the load is still current. If the
+    load was abandoned right there, the package stopped, [apply] returned,
+    and the core unloaded the fiber while the acquisition was still in
+    flight. When it came back, nobody took it. The schedule explorer
+    ([edsl/test/explore.mjs]) found it on fork [4.0.0-rc.16+fork.8]:
+    disposing the dependent two microtasks after its first acquisition
+    landed leaked the second.
+
+    In the model this is the runtime above without the wait: a pending
+    fiber may divert and restart. A landing that finds its fiber no longer
+    Loading has no load to land in: the acquisition is lost ([sp_lost]).
+    Its core part is still a core execution ([split_erase]), but the lost
+    acquisition is no step of it: the journal does not have it, so
+    [all_unloaded_exact] says nothing about it. [Table.lost_outlives] is a
+    run in which it is held after every fiber is gone. In the settling
+    runtime a pending fiber is always Loading ([pending_loading]), so no
+    landing is lost.
+
+    The adapter now keeps the wait: the effect that issues an acquisition
+    gets an undo that, unless [acquire] has claimed it, waits for it to
+    land and then releases it. The core waits for that undo, which is the
+    last item of the abandoned load, so nothing else of the fiber happens
+    before the landing. That this realizes [swaits] is argued here, not
+    proved: the core diverts first and stalls at that undo, while the
+    model lands first and diverts after. *)
+Section Split.
+  Context {K : Type} (K_eq_dec : forall x y : K, {x = y} + {x <> y}).
+  Context (Σ : Service) {C : Type} (prog : C -> @Component K Σ C).
+
+  Local Notation State := (@State K Σ C).
+  Local Notation Label := (@Label C).
+  Local Notation step := (step K_eq_dec Σ prog).
+
+  Record PState : Type := mkP { pcore : State; ppend : list nat; lost : list nat }.
+
+  Definition pinit : PState := mkP (@init K Σ C) [] [].
+
+  (** Only the fiber's own step waits for the landing. *)
+  Definition pwaits (p : list nat) (ℓ : Label) : bool :=
+    match ℓ with LStep n => mem n p | _ => false end.
+
+  Inductive pstep : PState -> PState -> Prop :=
+  | sp_issue γ p l n :
+      AsyncAcquire.AtOp Σ γ n -> ~ In n p -> pstep (mkP γ p l) (mkP γ (n :: p) l)
+  | sp_land γ p l n γ' :
+      In n p -> step γ (LStep n) = Some γ' -> pstep (mkP γ p l) (mkP γ' (remove Nat.eq_dec n p) l)
+  (** The acquisition comes back after its fiber left Loading: nobody takes it. *)
+  | sp_lost γ p l n :
+      In n p -> loadingb Σ γ n = false -> pstep (mkP γ p l) (mkP γ (remove Nat.eq_dec n p) (n :: l))
+  | sp_other γ p l ℓ γ' :
+      pwaits p ℓ = false -> step γ ℓ = Some γ' -> pstep (mkP γ p l) (mkP γ' p l).
+
+  Inductive prun : PState -> PState -> Prop :=
+  | pr_nil σ : prun σ σ
+  | pr_cons σ σ1 σ2 : pstep σ σ1 -> prun σ1 σ2 -> prun σ σ2.
+
+  Theorem split_erase σ σ' :
+    prun σ σ' -> exists ls, run_labels K_eq_dec Σ prog (pcore σ) ls = Some (pcore σ').
+  Proof.
+    intros R; induction R as [σ|σ σ1 σ2 S _ (ls & IH)]; [exists []; reflexivity|].
+    destruct S as [γ p l n|γ p l n γ' _ H|γ p l n|γ p l ℓ γ' _ H]; cbn [pcore] in *;
+      solve [exists ls; exact IH
+            | exists (LStep n :: ls); cbn [run_labels]; rewrite H; exact IH
+            | exists (ℓ :: ls); cbn [run_labels]; rewrite H; exact IH].
+  Qed.
+End Split.
+
+(** ** A table to run on
+
+    One service, a read-only bool; its one operation stands for the
+    acquisition. [true]: a provider of key 0. [false]: a dependent on key
+    0 whose program is the acquisition. Fiber 0 is the provider, fiber 2
+    the dependent (the provision takes a name too). *)
+Module Table.
+  Definition RS : Service := {|
+    St := bool; st_eq := eq; st_eq_equiv := (@RelationClasses.eq_equivalence bool);
+    Op := unit; Out := bool;
+    run := fun _ _ s => Some (s, fun x => x, s) |}.
+
+  Definition prg (c : bool) : @Component nat RS bool :=
+    if c then @mkComponent nat RS bool [] [0] (PProvide 0 (true : St RS) PDone) []
+    else @mkComponent nat RS bool [0] [] (POp 0 (tt : Op RS) (fun _ => PDone)) [].
+
+  (** The provider starts. The dependent begins and issues its
+      acquisition; it is disposed, diverts while the acquisition is in
+      flight, unloads and is removed. The acquisition comes back and is
+      lost. The provider goes too. *)
+  Theorem lost_outlives :
+    exists σ, prun Nat.eq_dec RS prg (pinit RS) σ /\
+      (forall n, fibers RS (pcore RS σ) n = None) /\
+      (forall t, oplog RS (pcore RS σ) t = None) /\
+      lost RS σ = [2].
+  Proof.
+    eexists; split.
+    { eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (OInsert true)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LBegin 0)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LStep 0)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LStep 0)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (OInsert false)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LBegin 2)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_issue _ _ _ _ _ _ 2); [do 6 eexists; split; [cbv; reflexivity | reflexivity] | cbn; tauto]|].
+      (* disposed while the acquisition is in flight: it diverts without waiting *)
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (ODispose 2)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LDivert 2)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LUnloaded 2)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LRemove 2)); [reflexivity | cbv; reflexivity]|].
+      (* it comes back: no load to land in *)
+      eapply pr_cons; [apply (sp_lost _ _ _ _ _ _ 2); [left; reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (ODispose 0)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LLeave 0)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LUndo 0)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LUnloaded 0)); [reflexivity | cbv; reflexivity]|].
+      eapply pr_cons; [apply (sp_other _ _ _ _ _ _ (LRemove 0)); [reflexivity | cbv; reflexivity]|].
+      apply pr_nil. }
+    cbn; split; [|split; [|reflexivity]].
+    - intros n; cbv.
+      repeat match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
+    - intros t; reflexivity.
+  Qed.
+End Table.
 
 Print Assumptions sinv_step.
 Print Assumptions halted_frozen.
 Print Assumptions squiet_settled.
 Print Assumptions settling_exact.
+Print Assumptions pending_loading.
+Print Assumptions split_erase.
+Print Assumptions Table.lost_outlives.

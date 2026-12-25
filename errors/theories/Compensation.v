@@ -108,18 +108,10 @@ End Compensation.
 
 (** ** A held acquisition with no fiber left *)
 Module Example.
-  (** One service, a read-only bool; its one operation stands for the
-      acquisition. *)
-  Definition RS : Service := {|
-    St := bool; st_eq := eq; st_eq_equiv := (@RelationClasses.eq_equivalence bool);
-    Op := unit; Out := bool;
-    run := fun _ _ s => Some (s, fun x => x, s) |}.
-
-  (** [true]: a provider of key 0. [false]: a dependent on key 0 whose
-      program is the acquisition. *)
-  Definition prg (c : bool) : @Component nat RS bool :=
-    if c then @mkComponent nat RS bool [] [0] (PProvide 0 (true : St RS) PDone) []
-    else @mkComponent nat RS bool [0] [] (POp 0 (tt : Op RS) (fun _ => PDone)) [].
+  (** The table of [Settling.Table]: a provider of key 0 (fiber 0) and a
+      dependent whose program is the acquisition (fiber 2). *)
+  Notation RS := Table.RS.
+  Notation prg := Table.prg.
 
   Local Notation cstep := (cstep Nat.eq_dec RS prg).
   Local Notation crun := (crun Nat.eq_dec RS prg).

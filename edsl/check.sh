@@ -210,6 +210,7 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/worker.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/settle.mjs )   # 获取回来以后、提交之前处置也释放 (edsl/FREER.md 35)
+o=$(cd .. && OPS=1 node --no-warnings --import ./edsl/register.mjs edsl/test/explore.mjs 2>&1) || { echo "$o"; echo "explore 失败"; exit 1; }; echo "explore: $(echo "$o" | tail -1)"   # 确定性调度器: 一个宿主操作在窗口内每个微任务位置都试 (edsl/FREER.md 36)
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/mount.mjs )   # mount: 子插件的登记落在 agent 自己的 tools 上
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/dom.mjs )   # 客户端原语经适配层
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/world.mjs edsl/out/racket/examples.js )   # dsh 的世界: 读设置、工具表与 observe
@@ -234,6 +235,7 @@ generic_on() { # 名字, 入口; 入口不在就跳过
     generic_one "$2" "$f" edsl/test/$f $arg
   done
   generic_one "$2" tutorial edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
+  ( export OPS=1; generic_one "$2" explore edsl/test/explore.mjs ) || exit 1   # 确定性调度器 (FREER.md 36)
   generic_one "$2" freer-diff edsl/test/freer-diff.mjs 300 1   # 上游 rc.16 是通用线, 只检查拒绝
   ( export KEYS=scoped; generic_one "$2" freer-diff-scoped edsl/test/freer-diff.mjs 300 2 ) || exit 1   # 键卫生 (scoped) 下再对拍一次, 另一个种子
 }

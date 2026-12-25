@@ -371,6 +371,7 @@ const hooks = { observe: () => {} };
 const resources = { next: 0, held: new Set(), released: [], leaked: [] };
 // 异步获取的标记:exec 交回 { [PENDING]: promise, mod },加载循环等回答再提交
 const PENDING = Symbol("edsl.pending");
+const CLAIM = Symbol("edsl.claim"); // fork 线: 发出的异步获取由 acquire 指令认领, 没认领的由发出它的 effect 撤销时释放
 
 // 外部读取 (errors/Async.v 的 EExt, edsl/PROTOTYPE.md 10.20): 与 rt.js 相同, 世界 world(组件名, 请求) 给回答 (可以是 promise),
 // undefined 或抛错是拒绝; 按 (组件, 请求的规范序列化) 记住回答, 一次运行里同一个请求同一个回答. useWorld 换世界
@@ -1333,13 +1334,27 @@ function nativeFreer(plugin, kx) {
     if (!n) nats.set(fiber, n = { shared: { done: false, eager: !isFreer, reloading: false, spawned: 0, top, fiber, pubs: new Set(), whole() {} }, run: null });
     return n;
   };
-  // 一条有效应的指令: 包的 effect, machine 执行它, 这次执行登记的撤销项 (最近的在前) 是这个 effect 的撤销
+  // 一条有效应的指令: 包的 effect, machine 执行它, 这次执行登记的撤销项 (最近的在前) 是这个 effect 的撤销。
+  // 异步获取: 这个 effect 发出获取 (交回 PENDING 标记), 下一条 acquire 指令等它落地、提交。包在两条指令之间查加载还在
+  // 不在, 加载在这时被放弃, acquire 就不会开始, 发出的获取没人认领。所以没被 acquire 认领的, 这个 effect 撤销时等它
+  // 落地再释放: 仍在撤销栈里自己的位置上, 核心等撤销交回的 promise (PROTOTYPE.md 10.14, FREER.md 36; Settling.v 的
+  // 运行时里在途的 fiber 不 divert、不 restart, 就是这一条)
   const effectOf = (fiber, ins, keys) => F.I.effect(() => {
     const R = nats.get(fiber).run;
     const undos = [];
     R.st.push = (u) => undos.unshift(u);
     let value;
     try { R.m.crashCheck(); value = R.m.exec(ins); } catch (e) { throw external(kinded(e, "operation")); } finally { R.st.push = R.later; }
+    if (value !== null && typeof value === "object" && PENDING in value) {
+      const claim = value[CLAIM] = { claimed: false };
+      undos.unshift(async () => {
+        if (claim.claimed) return;
+        claim.claimed = true;
+        let h;
+        try { h = await value[PENDING]; } catch { return; }
+        R.m.discard(value.mod, h);
+      });
+    }
     return { value, dispose: async () => { for (const u of undos) { try { await u(); } catch (e) { K().report(R.ctx, e); } } } };
   }, `edsl ${ins.op}${typeof ins.key === "string" ? " " + ins.key : ""}`, keys);
   const keysOf = (ins) => {
@@ -1395,7 +1410,7 @@ function nativeFreer(plugin, kx) {
       // 等的时候这次加载可能被放弃 (依赖变了、observe 的回答变了而重启、fiber 被处置): 核心等 apply 返回才处理放弃, 这期间
       // 加载在收尾 (Load.settling), 包把落地的获取照样登记进这次加载, 由卸载按后进先出撤掉, 程序不再往下走 (EDSL 10.14,
       // 演算的 may_step)。加载已经结束 (不 current 也不 settling) 或登记不成时, 包交给 release 当场释放
-      const { mod } = v, p = v[PENDING];
+      const { mod } = v, p = v[PENDING], claim = v[CLAIM];
       const R0 = nats.get(fiber).run;
       const sameRun = () => {
         const R = nats.get(fiber).run;
@@ -1403,6 +1418,11 @@ function nativeFreer(plugin, kx) {
         return R;
       };
       return { op: F.I.acquire(async () => {
+        // 认领: 发出它的 effect 撤销时不再管它 (effectOf)。effect 已经撤销 (先认领了) 的, 落地后由那边释放
+        if (claim) {
+          if (claim.claimed) throw kinded(new Error("acquire: the load was abandoned"), "operation");
+          claim.claimed = true;
+        }
         let h;
         try { h = await p; } catch (e) { throw kinded(new Error(`acquire: ${e?.message ?? e}`), "operation"); }
         // 已经开始了新的加载 (这次的早已结束): 当场释放
