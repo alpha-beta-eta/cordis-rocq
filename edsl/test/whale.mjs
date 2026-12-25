@@ -4,12 +4,13 @@
 // 原插件从 $PLUGINS_ROOT/dsh-whale-widget/0.4.2/package 读 (或 $WHALE_ORIG).
 // 检查 checker 对原插件报的两类问题在改写里都没有: A 类 (路由中途撞名后泄漏), B 类 (dns 解析序不恢复).
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import dns from 'node:dns'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
+import { STATES, FIBER_EVENT, listeners, dshRoot, stateIs } from './gen.mjs'
 
 // 原插件的数据文件写到临时的 DSH_HOME (模块顶层就读这个变量, 所以要在 import 之前设)
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-whale-'))
@@ -28,7 +29,6 @@ const PATHS = [
 ].map((p) => '/dsh-whale/' + p)
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 
 // webServer 桩: 与 dsh 的 WebServer 相同, exact 路由重名抛错, register 返回裸 disposer
 function webServer() {
@@ -47,9 +47,9 @@ function webServer() {
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -63,9 +63,8 @@ function host() {
     credentials: root.plugin(provider('credentials', { resolve: async () => null, set: async () => {} })),
     connection: root.plugin(provider('connection', { requestRejection: () => null })),
   }
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
   const whaleRoutes = () => [...ws.exact.keys()].filter((p) => p.startsWith('/dsh-whale/'))
-  return { root, fibers, settle, ws, svc, listeners, whaleRoutes }
+  return { root, fibers, settle, ws, svc, listeners: (ev) => listeners(root, ev), whaleRoutes }
 }
 
 // 模拟一次请求: 回环 Host, 记下状态码与响应体
@@ -89,7 +88,7 @@ const EVENTS = ['webserver/index-inject', 'subagent/start', 'subagent/end', 'ses
   const whale = h.root.plugin(W)
   await h.settle()
   await check('装上: 26 条路由, 1 个 tapIndex, 5 个监听器, dns 解析序 ipv4first', () => {
-    assert.strictEqual(STATES[whale.state], 'ACTIVE')
+    stateIs(whale, 'ACTIVE', 'whale')
     assert.deepStrictEqual(h.whaleRoutes(), PATHS)
     assert.strictEqual(h.ws.taps.size, 1)
     assert.deepStrictEqual(EVENTS.map(h.listeners), [1, 1, 1, 1, 1])
@@ -145,7 +144,7 @@ const EVENTS = ['webserver/index-inject', 'subagent/start', 'subagent/end', 'ses
     assert.deepStrictEqual(h.whaleRoutes(), ['/dsh-whale/rua.gif']) // 只剩占位
     assert.strictEqual(h.ws.taps.size, 0)
     assert.deepStrictEqual(EVENTS.map(h.listeners), [1, 0, 0, 0, 0])
-    assert.strictEqual(STATES[whale.state], 'ACTIVE')
+    stateIs(whale, 'ACTIVE', 'whale')
   })
   await check('撤掉占位, 停用再启用: 正常装上', async () => {
     squat()

@@ -6,6 +6,7 @@
 // 命令照常回复 (列不出模型); agents 换实例外层重载, 连接重建; 条目配置改了整个重载, 连到新的 NapCat; 卸载无残留;
 // 原插件在 llm 换实例时整个重载, 连接断开重连.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -13,6 +14,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, gone, listeners as listenerCount, stateName, incarnations } from './gen.mjs'
 
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-onebot-'))
 process.env.HOME = process.env.USERPROFILE = process.env.DSH_HOME
@@ -28,7 +30,6 @@ const { WebSocketServer } = createRequire(ORIG)('ws')
 
 const turn = () => new Promise((r) => setImmediate(r))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 const NAMES = ['edsl-onebot-qq', 'edsl-onebot-qq-live']
 const EVENTS = ['session/event', 'session/flush']
@@ -72,20 +73,20 @@ async function napcat() {
 }
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await sleep(20)
     }
     throw new Error('Cordis did not settle')
   }
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && f.uid !== null)
-  const state = (n) => STATES[named(n).at(-1)?.state]
+  const listeners = (ev) => listenerCount(root, ev)
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
+  const state = (n) => stateName(named(n).at(-1), n)
   return { root, settle, listeners, named, state }
 }
 
@@ -114,7 +115,8 @@ const config = { url: nc.url, adminUsers: [String(ADMIN)], sttEnabled: false, me
 let c = h.root.plugin(toCordis(edsl_onebot_qq), config)
 await h.settle()
 await until(() => nc.opened === 1, 'the plugin to dial NapCat')
-const fiber = (n) => h.named(n).at(-1)
+const inc = incarnations(h.root) // 判断重载用化身, 不用 fiber 对象 (gen.mjs)
+const fiber = (n) => inc(h.named(n).at(-1))
 
 await check('装上: 外层与 live ACTIVE; 按条目配置连上那个 NapCat; session/event、session/flush 各一个监听器', async () => {
   for (const n of NAMES) assert.strictEqual(h.state(n), 'ACTIVE', n)

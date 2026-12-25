@@ -10,11 +10,13 @@
 // FAILED, 换实例后恢复; 卸载无残留; 再装. 按开关拆开的键 (edsl/PROTOTYPE.md 10.53): loader 提交 volatile 字段之后, 只有读了变动
 // 那一节的模式包装重载, 部件按新配置挂, 没有没人认领的回调.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
+import { incarnations } from './gen.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 process.env.OPS_ORIG = path.join(here, 'fixtures', 'ops-shape', 'index.mjs')
@@ -42,6 +44,7 @@ let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
 
 const h = host()
+const inc = incarnations(h.root) // 判断重载用化身, 不用 fiber 对象 (gen.mjs)
 let c = h.root.plugin(toCordis(edsl_ops))
 await h.settle()
 await new Promise((r) => setTimeout(r, 20)) // 预设在 inject 回调结束之后异步登记
@@ -114,10 +117,10 @@ await check('换预设: 会话选了别的预设, 旧模式撤下、新模式挂
 
 await check('sandboxPolicy 换实例: 只有依赖它的七个子 fiber 重载 (段换成新的实例序号), 外层与别的子 fiber 不动', async () => {
   const a = await h.createFive()
-  const before = new Map(CHILDREN.map((n) => [n, h.named(n).at(-1)]))
+  const before = new Map(CHILDREN.map((n) => [n, inc(h.named(n).at(-1))]))
   await h.reprovide('sandboxPolicy', { kind: 'policy-2' })
   for (const n of CHILDREN) {
-    const same = h.named(n).at(-1) === before.get(n)
+    const same = inc(h.named(n).at(-1)) === before.get(n)
     assert.strictEqual(same, !T4_CHILDREN.includes(n), n)
     assert.strictEqual(h.state(n), 'ACTIVE', n)
   }

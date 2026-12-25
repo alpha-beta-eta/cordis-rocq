@@ -8,9 +8,11 @@
 // 改写的档位是外层的持久数据 (edsl/EDSL.md 20.6): POST 经 events 发事件, 外层的反应 update-data, 写即重启外层, 数据经
 // fiber.update 写进条目配置的 edslData (这里记下 internal/commit, 真实宿主上 loader 据此写回); 不经 settings.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, commits, dshRoot, gone } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
 const { toCordis, keepData } = require('../runtime/cordis.js')
@@ -22,16 +24,15 @@ const original = await load()
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const CONFIG = { sectionOrder: 80, sectionName: 'genui:cards', promptEnabled: true, showPromptToggle: true }
 const PROMPT = '/api/dsh-genui/prompt'
 const RUNTIME = '/dsh-genui/runtime.js'
 const ROUTES = [PROMPT, RUNTIME, '/dsh-genui/runtime.js.map']
 
 function host({ settings: withSettings = true } = {}) {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -42,8 +43,7 @@ function host({ settings: withSettings = true } = {}) {
   const sections = new Map()
   const routes = new Map()
   const writes = []
-  const commits = [] // internal/commit 收到的配置 (改写写数据)
-  root.on('internal/commit', (fiber, config) => { commits.push(config) })
+  const entries = commits(root) // 条目; seen 是插件自己写的配置 (改写写数据; gen.mjs 的 commits)
   let entry = null // 被测的条目 (Cordis fiber) 与它的 id
   const systemPrompt = {
     section(def) {
@@ -59,22 +59,14 @@ function host({ settings: withSettings = true } = {}) {
       return () => { if (routes.get(route.path) === route) routes.delete(route.path) }
     },
   }
-  // loader 提交 volatile 字段: 新配置进条目, 只给条目自己的 fiber 发事件
-  const commit = (patch) => {
-    const F = entry.fiber.ctx.fiber
-    const next = { ...F.config, ...patch }
-    F.config = next
-    F._effectiveConfig = entry.fiber.resolveConfig(next) // 经条目的 Config 解析: volatile 字段又是引用
-    const self = Object.create(F.ctx)
-    self[Context.filter] = (owner) => owner.fiber === F
-    F.ctx.emit(self, 'loader/volatile-update', Object.keys(patch).map((k) => [k]))
-  }
+  // loader 提交 volatile 字段 (gen.mjs 的 commits: 两代各照自己的 loader 做)
+  const commit = (patch) => entries.commit(entry.fiber, patch)
   const settings = {
     describe: () => (entry ? [{ ns: entry.id, value: { promptMode: entry.fiber.ctx.fiber.config.promptMode } }] : []),
     async update(ns, patch) {
       writes.push([ns, patch])
       if (ns !== entry.id) throw new Error(`no entry ${ns}`)
-      commit(patch)
+      await commit(patch)
     },
   }
   const svc = (name, value) => root.plugin({ name, apply: (ctx) => { ctx.provide(name, value) } })
@@ -86,10 +78,10 @@ function host({ settings: withSettings = true } = {}) {
   const install = (which, config = CONFIG) => {
     // 改写同 dsh/genui/index.mjs: 带着原插件的 Config, 于是档位字段到适配层时也是 Volatile 引用
     const p = which === 'edsl' ? { ...toCordis(edsl_genui), Config: original.Config } : original
-    entry = { id: which === 'edsl' ? 'edsl-genui' : 'genui', fiber: root.plugin(p, { ...config }) }
+    entry = { id: which === 'edsl' ? 'edsl-genui' : 'genui', fiber: entries.plug(p, { ...config }) }
     return entry.fiber
   }
-  return { root, fibers, settle, sections, routes, writes, commits, fibs, svc, settings, systemPrompt, install, commit }
+  return { root, fibers, settle, sections, routes, writes, commits: entries.seen, fibs, svc, settings, systemPrompt, install, commit }
 }
 
 // 调路由: 交回 { status, body }
@@ -261,7 +253,7 @@ await check('段名被占时装上: 原插件整个 FAILED、路由全无; 改�
     const off = h.systemPrompt.section({ name: 'genui:cards', order: 1, text: 'squatter' })
     const f = h.install(which)
     await h.settle()
-    const failed = [...h.fibers].filter((x) => x.uid !== null && STATES[x.state] === 'FAILED').map((x) => x.runtime?.name ?? x.name)
+    const failed = [...h.fibers].filter((x) => !gone(x) && STATES[x.state] === 'FAILED').map((x) => x.runtime?.name ?? x.name)
     end[which] = [STATES[f.state], h.routes.size, failed.length]
     off()
     if (which === 'edsl') {

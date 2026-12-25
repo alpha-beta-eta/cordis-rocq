@@ -347,6 +347,7 @@ echo "### dsh-onebot-qq 主条目的 EDSL 改写 (真实的 Cordis, 宿主服务
 # @deepseek-ai/{cordis,dsh-agent,dsh-llm,dsh-session,dsh-tools,dsh-typert-protocol} 链进去; OB_ORIG 指向其中的 lib/index.js
 # (WSL 上没有 npm 时: corepack pnpm@9 add --config.node-linker=hoisted dsh-onebot-qq@0.11.0 @deepseek-ai/schemastery, 装在
 # ~/.cache/cordis-edsl/onebot-0.11.0 下, 宿主包同样链进去)
+OB_ORIG="${OB_ORIG:-$HOME/.cache/cordis-edsl/onebot-0.11.0/node_modules/dsh-onebot-qq/lib/index.js}"; export OB_ORIG
 if [ -n "$OB_ORIG" ] && [ -f "$OB_ORIG" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot.mjs )
   # 用回卷与中途等待的写法 (edsl/FREER.md 31): freer 程序, dsh 是通用线, 只检查拒绝 (第 34 节)
@@ -385,3 +386,33 @@ if [ -f "${PRIME_MEMORY_ORIG:-$HOME/.cache/cordis-check/pm-orig/node_modules/dsh
 else
   echo "(跳过: 没有找到装好的原插件 dsh-prime-memory@0.26.72, 见 edsl/test/memory.mjs 开头, 或设 PRIME_MEMORY_ORIG)"
 fi
+
+echo "### fork 线上的 dsh 宿主剖面 (edsl/FREER.md 33.8): 同一批宿主改写测试, Cordis 换成 fork 的核心, 宿主剖面是 runtime/dsh-fork.js"
+# 原插件的位置同上面各段; 没有的跳过。loader 的配置提交 (volatile 字段就地) 由 runtime/dsh-fork.js 的 plugEntry 照 dsh 的 loader 做
+P=${PLUGINS_ROOT:-/mnt/d/dsh-plugins}
+orig_of() {
+  case "$1" in
+    whale) echo "${WHALE_ORIG:-$P/dsh-whale-widget/0.4.2/package/lib/index.js}" ;;
+    wmcp) echo "${WMCP_ORIG:-$P/dsh-windows-mcp/0.2.11/package/lib/index.js}" ;;
+    pet) echo "${PET_ROOT:-$P/dsh-pet/0.4.9/package}/src/host/index.ts" ;;
+    context) echo "${CONTEXT_ORIG:-$P/dsh-context/0.87.1/package/lib/index.js}" ;;
+    ops|ops-win) echo check.sh ;;
+    diet) echo "${DIET_ORIG:-$P/dsh-token-diet/0.1.0/package/lib/index.js}" ;;
+    view) echo "${VIEW_ORIG:-$P/deep-view/0.1.2/package/src/host/install.js}" ;;
+    compare) echo "${COMPARE_ORIG:-$P/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ;;
+    wallpaper) echo "${WE_ORIG:-/nonexistent}" ;;
+    skills) echo "${SM_ORIG:-$P/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ;;
+    onebot|onebot-rw) echo "$OB_ORIG" ;;
+    qqbot) echo "${QQBOT_ORIG:-$HOME/.cache/cordis-check/qqbot-orig/node_modules/@tencent-connect/dsh-qqbot/lib/index.js}" ;;
+    genui) echo "${GENUI_ORIG:-$P/dsh-genui/0.3.4/package/lib/index.js}" ;;
+    imagegen) echo "${IMAGEGEN_ORIG:-$P/dsh-image-gen/0.11.4/package/lib/index.js}" ;;
+    memory) echo "${PRIME_MEMORY_ORIG:-$HOME/.cache/cordis-check/pm-orig/node_modules/dsh-prime-memory/dist/index.js}" ;;
+  esac
+}
+if [ -f "$FORK_DIR/packages/core/src/index.ts" ]; then
+  for t in whale wmcp pet context ops ops-win diet view compare wallpaper skills onebot onebot-rw qqbot genui imagegen memory; do
+    if [ -f "$(orig_of $t)" ]; then
+      echo "$t: $(cd .. && CORDIS_ENTRY="$FORK_DIR/packages/core/src/index.ts" node --no-warnings --import ./edsl/register.mjs edsl/test/$t.mjs | tail -1)"
+    else echo "$t: (跳过: 没有原插件)"; fi
+  done
+else echo "(跳过: 没有 fork 的核心)"; fi

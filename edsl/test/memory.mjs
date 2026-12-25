@@ -11,6 +11,7 @@
 // node_modules/@deepseek-ai/ 下的 dsh-llm、dsh-tools、dsh-home-paths 链到 ~/.cache/cordis-check/dsh-host 里的同名包.
 // DEBUG=1 时不吞 warn/error (h.dump() 列出各 fiber 的状态与错误).
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
 import fs from 'node:fs'
@@ -18,7 +19,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { updateVolatile } from '@deepseek-ai/cosmokit'
+import { FIBER_EVENT, LINE, commits, dshRoot, failure, hooks as hooksOf, stateIs } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
@@ -53,9 +54,9 @@ function table(kind) {
 }
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 1500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -75,17 +76,9 @@ function host() {
     return a
   }
   let entry = null
-  const commit = (patch) => {
-    const F = entry.ctx.fiber
-    const next = { ...F.config, ...patch }
-    F.config = next
-    // 同 loader: 新值写进原来的 volatile 引用 (原插件与适配层拿着的是同一个引用), 不换引用
-    const fresh = entry.resolveConfig(next)
-    for (const k of Object.keys(patch)) updateVolatile(F._effectiveConfig[k], fresh[k])
-    const self = Object.create(F.ctx)
-    self[Context.filter] = (owner) => owner.fiber === F
-    F.ctx.emit(self, 'loader/volatile-update', Object.keys(patch).map((k) => [k]))
-  }
+  // loader 提交 volatile 字段 (gen.mjs 的 commits: 两代各照自己的 loader 做)
+  const entries = commits(root)
+  const commit = (patch) => entries.commit(entry, patch)
   // owned (同 dsh): 登记经调用者的 ctx.effect, 调用者卸载即撤销; 服务要带 tracker, this.ctx 才是调用者
   const owned = (name, t) => ({ m: t.m, [TRACKER]: { associate: name, property: 'ctx' }, register(def) { return this.ctx.effect(() => t.register(def)) } })
   const makers = {
@@ -118,7 +111,7 @@ function host() {
       },
       describe: () => [],
       get: () => entry?.ctx.fiber.config,
-      async update(ns, patch) { commit(patch) },
+      async update(ns, patch) { await commit(patch) },
     }),
     llm: () => ({ listProviders: () => [], listModels: async () => [] }),
     systemPrompt: () => ({ context: () => () => {} }),
@@ -137,7 +130,7 @@ function host() {
   for (const name of Object.keys(makers)) start(name)
   const install = (which, config = {}) => {
     const p = which === 'edsl' ? { ...toCordis(edsl_prime_memory), Config: original.Config } : original
-    entry = root.plugin(p, { dataDir, ...config })
+    entry = entries.plug(p, { dataDir, ...config })
     return entry
   }
   const tools = () => [...(now.tools?.m.keys() ?? [])].sort()
@@ -146,9 +139,9 @@ function host() {
     await new Promise((r) => setTimeout(r, 700))
     try { return (fs.readFileSync(path.join(dataDir, 'memory.log'), 'utf8').match(/分层蒸馏记忆插件就绪/g) ?? []).length } catch { return 0 }
   }
-  const hooks = () => Object.fromEntries(HOOKS.map((e) => [e, (root.events._hooks[e] ?? []).filter((h) => !String(h.ctx?.fiber?.runtime?.name ?? '').startsWith('stub-')).length]))
+  const hooks = () => Object.fromEntries(HOOKS.map((e) => [e, hooksOf(root, e).filter((h) => !String(h.ctx?.fiber?.runtime?.name ?? '').startsWith('stub-')).length]))
   const presentation = () => (entry ? presentations.get(entry.ctx.fiber) ?? null : null)
-  const dump = () => [...fibers].map((f) => `${f.runtime?.name ?? f.name ?? '?'} state=${f.state} ${f._error ? String(f._error?.stack ?? f._error).slice(0, 400) : ''}`).join(' || ')
+  const dump = () => [...fibers].map((f) => `${f.runtime?.name ?? f.name ?? '?'} state=${f.state} ${failure(f) ? String(failure(f)?.stack ?? failure(f)).slice(0, 400) : ''}`).join(' || ')
   return { dump, root, settle, now, start, stop, restart, agent, install, tools, starts, hooks, presentation, commit, get entry() { return entry } }
 }
 
@@ -173,7 +166,7 @@ async function fresh(which, config) {
   const h = host()
   h.install(which, config)
   await h.settle()
-  assert.strictEqual(h.entry.state, 2 /* ACTIVE */, `${which} is not active`)
+  stateIs(h.entry, 'ACTIVE', which)
   return h
 }
 const live = (h, patch) => h.commit({ live: { ...h.entry.ctx.fiber.config.live, ...patch } })
@@ -195,8 +188,9 @@ await check('装上: 两边工具、路由、命令、投影、设置页策略�
   })
   assert.strictEqual(r.orig['internal/service'], 2)
   // 改写这边的 internal/service 与 volatile-update 是适配层自己的, 不是载荷的: 有可选依赖的插件 (根读 webStartup, agents 与
-  // default-model 两个子 fiber) 各有一个外壳等可选依赖出现, 条目根上一个在条目改 volatile 字段时重问配置. 原插件的那两处补挂不再登记
-  assert.strictEqual(r.edsl['internal/service'], 3)
+  // default-model 两个子 fiber) 各有一个外壳等可选依赖出现, 条目根上一个在条目改 volatile 字段时重问配置. 原插件的那两处补挂不再登记.
+  // fork 线上可选依赖用核心的 optional, 没有外壳, 一个也不登记
+  assert.strictEqual(r.edsl['internal/service'], LINE === 'fork' ? 0 : 3)
   assert.strictEqual(r.edsl['loader/volatile-update'], 1)
   assert.strictEqual(r.orig['loader/volatile-update'], 3)
   for (const e of HOOKS.slice(0, 5)) assert.strictEqual(r.edsl[e], r.orig[e], e)
@@ -230,13 +224,13 @@ await check('llm、webServer 换实例: 原插件各重启一次引擎, 改写�
 await check('live 开关 (volatile): 关掉 graph 组、打开 legacy 组, 两边工具一样增减, 都不重启引擎', async () => {
   await both(async (which) => {
     const h = await fresh(which)
-    live(h, { toolGraph: false })
+    await live(h, { toolGraph: false })
     await h.settle()
     assert.deepStrictEqual(h.tools(), DEFAULT_TOOLS.filter((t) => !GRAPH.includes(t)), which)
-    live(h, { toolLegacy: true })
+    await live(h, { toolLegacy: true })
     await h.settle()
     assert.deepStrictEqual(h.tools(), [...DEFAULT_TOOLS.filter((t) => !GRAPH.includes(t)), ...LEGACY].sort(), which)
-    live(h, { toolGraph: true, toolLegacy: false })
+    await live(h, { toolGraph: true, toolLegacy: false })
     await h.settle()
     assert.deepStrictEqual(h.tools(), DEFAULT_TOOLS, which)
     assert.strictEqual((await h.starts()), 1, which)

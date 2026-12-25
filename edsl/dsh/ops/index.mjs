@@ -13,6 +13,11 @@ const plugin = toCordis(edsl_ops)
 export const name = plugin.name
 export const inject = plugin.inject
 export const apply = plugin.apply
+// fork 线 (edsl/FREER.md 33.8) 的插件还带这些组件选项 (resume 让核心给加载句柄); 通用线上都是 undefined
+export const optional = plugin.optional
+export const patient = plugin.patient
+export const serial = plugin.serial
+export const resume = plugin.resume
 
 // 开关的 Config (edsl/PROTOTYPE.md 10.53). 原插件的 Config 是它自己的描述符 (vendor dsh-ops), loader 只对 Schemastery 的
 // Config 认 volatile 字段, 所以原插件的开关改一个就整条重挂. 这里用宿主自带的 Schemastery 声明同样的可编辑字段

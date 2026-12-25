@@ -8,10 +8,12 @@
 // 原插件 (IMAGEGEN_ORIG 或 PLUGINS_ROOT 下的发布包) 在同样的桩上跑, 逐项对照. 订阅登录那一项会在 1455 端口起原插件的
 // OAuth 回调服务器 (只听回环), 结束前关掉.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
 import net from 'node:net'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, commits, dshRoot, failure, gone, listeners as listenerCount } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
@@ -24,20 +26,18 @@ const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const B = '/plugins/dsh-image-gen/'
 const TOOLS = ['canvas_state', 'view_canvas', 'generate_image', 'generate_images', 'edit_image', 'find_inspiration']
 const CONTEXTS = ['dsh-image-gen:image-defaults', 'dsh-image-gen:canvas']
 const LOGIN = B + 'subscription-login'
 const HEALTH = B + 'settings-health'
 const CRED_EVENTS = ['credentials/reference-updated', 'credentials/record-updated']
-const WRITE = Symbol.for('cosmokit.volatile.write')
 const TRACKER = Symbol.for('cordis.tracker')
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -80,30 +80,17 @@ function host() {
   const svc = (name) => root.plugin({ name, apply: (ctx) => { ctx.provide(name, svcs[name]) } })
   const fibs = Object.fromEntries(Object.keys(svcs).map((n) => [n, svc(n)]))
   let entry = null
+  const entries = commits(root)
   const install = (which, config = { provider: 'google' }) => {
     const p = which === 'edsl' ? { ...toCordis(edsl_image_gen), Config: original.Config } : original
-    entry = root.plugin(p, { ...config })
+    entry = entries.plug(p, { ...config })
     return entry
   }
-  // loader 提交 volatile 字段: 新配置进条目, 引用就地换值 (与 genui.mjs 的 commit 相同), 发事件
-  const commit = (patch) => {
-    const F = entry.ctx.fiber
-    const next = { ...F.config, ...patch }
-    F.config = next
-    const resolved = entry.resolveConfig(next)
-    // 与 cordis-plugin-loader 的 _commitVolatile 相同: 运行中的引用经 cosmokit 的写入符号就地换值 (updateVolatile)
-    const live = F.effectiveConfig ?? F._effectiveConfig
-    for (const [k, v] of Object.entries(resolved)) {
-      const cur = live?.[k]
-      if (cur && typeof cur[WRITE] === 'function' && v && typeof v.get === 'function') cur[WRITE](v.get())
-    }
-    const self = Object.create(F.ctx)
-    self[Context.filter] = (owner) => owner.fiber === F
-    F.ctx.emit(self, 'loader/volatile-update', Object.keys(patch).map((k) => [k]))
-  }
-  const listeners = (event) => (root.events._hooks?.[event] ?? []).length
-  const failed = () => [...fibers].filter((x) => x.uid !== null && STATES[x.state] === 'FAILED').map((x) => x.runtime?.name ?? x.name)
-  const errors = () => [...fibers].filter((x) => x.uid !== null && STATES[x.state] === 'FAILED').map((x) => `${x.runtime?.name ?? x.name}: ${x._error?.stack ?? x._error}`)
+  // loader 提交 volatile 字段 (gen.mjs 的 commits: 两代各照自己的 loader 做)
+  const commit = (patch) => entries.commit(entry, patch)
+  const listeners = (event) => listenerCount(root, event)
+  const failed = () => [...fibers].filter((x) => !gone(x) && STATES[x.state] === 'FAILED').map((x) => x.runtime?.name ?? x.name)
+  const errors = () => [...fibers].filter((x) => !gone(x) && STATES[x.state] === 'FAILED').map((x) => `${x.runtime?.name ?? x.name}: ${failure(x)?.stack ?? failure(x)}`)
   return { errors, root, fibers, settle, tools: tools.m, routes: routes.m, contexts: contexts.m, fibs, svc, install, commit, listeners, failed }
 }
 
@@ -164,7 +151,7 @@ await check('配置热更新 (volatile 字段, 不重挂): 两边的提示上下
     h.install(which)
     await h.settle()
     const tool = h.tools.get('generate_image'), route = h.routes.get(HEALTH)
-    h.commit({ provider: 'openai' })
+    await h.commit({ provider: 'openai' })
     await h.settle()
     const t = ctxText(h, 'dsh-image-gen:image-defaults')
     end[which] = [t !== ref.defaults && /openai/i.test(t), h.tools.get('generate_image') === tool, h.routes.get(HEALTH) === route]

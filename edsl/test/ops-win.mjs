@@ -6,6 +6,7 @@
 // 嵌套部件; 卸载时嵌套部件先于外层清理; 卸载无残留. 按开关拆开的键 (edsl/PROTOTYPE.md 10.53): global.bash 关掉, 会话 Bash
 // 一组撤下, 替换官方工具与 PTC 的工作区准备改认第 0 个回调.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import path from 'node:path'
 import { createRequire } from 'node:module'

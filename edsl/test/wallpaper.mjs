@@ -7,6 +7,7 @@
 // webServer 消失只停下路由的子 fiber, 服务不动, 只 inject 服务的 fx 照常 (原插件主行这时停下, fx 跟着停下);
 // 一条路由被占只坏它那一族 (原插件吞掉撞名, 被占的路由由占位者答); 卸载无残留, 子包行停下.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -15,6 +16,7 @@ import http from 'node:http'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, gone, stateName, incarnations } from './gen.mjs'
 
 const ORIG = process.env.WE_ORIG
 if (!ORIG) throw new Error('set WE_ORIG')
@@ -30,7 +32,6 @@ const nm = path.resolve(path.dirname(ORIG), '..', '..')
 const sub = async (name) => import(pathToFileURL(path.join(nm, name, 'lib', 'index.js')).href)
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 const FAMILIES = ['edsl-wallpaper-engine-diag', 'edsl-wallpaper-engine-presets', 'edsl-wallpaper-engine-settings',
   'edsl-wallpaper-engine-cachedir', 'edsl-wallpaper-engine-rope']
@@ -40,13 +41,13 @@ const MINE = ['/wallpaper-engine/client-diag', '/diag', '/wallpaper-engine/diag'
   '/wallpaper-engine/cache-dir/browse', '/wallpaper-engine/rope-art']
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
     }
     throw new Error('Cordis did not settle')
@@ -60,8 +61,8 @@ function host() {
     },
     registerUpgrade() { return () => {} },
   })
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && f.uid !== null)
-  const state = (n) => STATES[named(n).at(-1)?.state]
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
+  const state = (n) => stateName(named(n).at(-1), n)
   return { root, fibers, settle, routes, webServer, named, state }
 }
 
@@ -90,7 +91,8 @@ const subs = {}
 for (const n of ['dsh-plugin-wallpaper-engine-fonts', 'dsh-plugin-wallpaper-engine-mascot-avatar', 'dsh-plugin-wallpaper-engine-fx'])
   subs[n] = h.root.plugin(await sub(n), {})
 await h.settle()
-const fiber = (n) => h.named(n).at(-1)
+const inc = incarnations(h.root) // 判断重载用化身, 不用 fiber 对象 (gen.mjs)
+const fiber = (n) => inc(h.named(n).at(-1))
 const outerFiber = fiber('edsl-wallpaper-engine')
 const subRoutes = () => [...h.routes.keys()].filter((p) => !MINE.includes(p))
 

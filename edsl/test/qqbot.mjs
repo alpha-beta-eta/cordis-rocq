@@ -10,6 +10,7 @@
 // QQ Bot SDK 照常连上它; 私聊消息由测试下发, 会话管理器照常建会话, 提问照常经 QQ 发出、经 QQ 回答。原插件 (QQBOT_ORIG,
 // 或 DSH_HOME 下装好的, 或 ~/.cache/cordis-check/qqbot-orig) 在同样的桩上跑, 逐项对照。
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
 import http from 'node:http'
@@ -17,6 +18,7 @@ import os from 'node:os'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, failure, gone, hooks, listeners as listenerCount } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
 const { load, original: origPath } = require('../dsh/qqbot/engine.cjs')
@@ -39,7 +41,6 @@ const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const TRACKER = Symbol.for('cordis.tracker')
 const ROUTES = ['/qqbot/im-qqbot/bind', '/qqbot/im-qqbot/bind/refresh', '/qqbot/im-qqbot/bind/manual', '/qqbot/im-qqbot/bind/unbind', '/qqbot/im-qqbot/config']
 const EVENTS = ['system-prompt/assemble', 'session/event', 'agent/assistant-stream', 'approval/request', 'user-questions/request']
@@ -92,9 +93,9 @@ async function until(pred, what, ms = 5000) {
 const original = await load()
 
 function host({ userQuestions = true } = {}) {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()
@@ -156,9 +157,9 @@ function host({ userQuestions = true } = {}) {
     entry = root.plugin(p, { ...config })
     return entry
   }
-  const listeners = (event) => (root.events._hooks?.[event] ?? []).length
-  const errors = () => [...fibers].filter((x) => x.uid !== null && STATES[x.state] === 'FAILED').map((x) => `${x.runtime?.name ?? x.name}: ${x._error?.stack ?? x._error}`)
-  const failed = () => [...fibers].filter((x) => x.uid !== null && STATES[x.state] === 'FAILED').map((x) => x.runtime?.name ?? x.name)
+  const listeners = (event) => listenerCount(root, event)
+  const errors = () => [...fibers].filter((x) => !gone(x) && STATES[x.state] === 'FAILED').map((x) => `${x.runtime?.name ?? x.name}: ${failure(x)?.stack ?? failure(x)}`)
+  const failed = () => [...fibers].filter((x) => !gone(x) && STATES[x.state] === 'FAILED').map((x) => x.runtime?.name ?? x.name)
   return {
     root, fibers, settle, fibs, svc, install, listeners, errors, failed, followups, inst,
     get tools() { return tools.m }, routes: routes.m, get entry() { return entry },
@@ -405,7 +406,7 @@ await check('载荷的 user-questions/request 应答者在条目卸载后作废'
   h.install('edsl')
   await h.settle()
   await connected(h, n + 1)
-  const hook = (h.root.events._hooks['user-questions/request'] ?? []).find((x) => x.ctx?.fiber?.runtime?.name !== 'web-answerer')
+  const hook = hooks(h.root, 'user-questions/request').find((x) => x.ctx?.fiber?.runtime?.name !== 'web-answerer')
   const fn = hook.callback
   await stop(h)
   await assert.rejects(async () => fn({ questions: [], agent: { id: 'x' } }, () => 'next'))

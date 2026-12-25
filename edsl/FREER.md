@@ -491,7 +491,7 @@ fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层
 
 ## 31. 用回卷与中途等待改写 dsh-onebot-qq(2026-12-24)
 
-> 2026-12-25：`edsl-onebot-qq-rw` 是 freer 程序，只在 fork 线上跑(第 34 节)。dsh 带的 Cordis 是通用线，拒绝它，`test/onebot-rw.mjs` 在 dsh 上只检查拒绝。三方对照要等基于 fork 的 dsh(33.8)。
+> 2026-12-25：`edsl-onebot-qq-rw` 是 freer 程序，只在 fork 线上跑(第 34 节)。dsh 带的 Cordis 是通用线，拒绝它，`test/onebot-rw.mjs` 在 dsh 上只检查拒绝；三方对照在 fork 线上用宿主剖面跑(33.8)，五项都过。
 
 10.43 把 dsh-onebot-qq 0.11.0 的主条目拆成两个 fiber：外层持有 QQ 连接(引擎)，live 子 fiber 读调用期的服务，经私有键交接。拆开是因为生成器程序的依赖一变就整个重新加载。`edsl-onebot-qq-rw`(`racket/dsh.rkt`、`ocaml/dsh_plugins.ml`)照原插件的 `apply` 写成一个 `#:rewind` 的程序，不必拆：
 
@@ -688,7 +688,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 
 - **基于 fork 的 dsh。** 还没有这样的 dsh。它会是版本表里 fork 线的一个新条目(包名与版本号按 dsh 的，加 fork 标记，另立代际探针)。dsh 宿主那一层(`runtime/dsh.js`：端口、作用域、配置写回、loader 的 `loader/volatile-update`)要改成走 fork 的接口：条目的配置用 `external(..., { scope: 'fiber' })` 加 `fiber.reconfigure`；持久数据用 `PersistentTable.update`，存储写一个以条目配置为后端的 `Storage`。宿主改写的测试(29.6)到那时也在 fork 线上跑。
 - **后端没有拆成单独的文件**，版本表的条目也没有写明属于哪条线(现在按代际选内核与 `build` 的分支)。检查在 `check.sh` 里按 Cordis 分段，没有按线重排。
-- **宿主改写的测试只在 dsh 上跑**，同 29.6。
+- **宿主改写的测试**在 fork 线上用一个宿主剖面跑(`runtime/dsh-fork.js`，`check.sh` 的 fork 段)，不是基于 fork 的 dsh。剖面给 rc.16 一代的根补上 dsh 插件依赖的 4.2 接口、打开耐心调度。loader 的配置提交由 `plugEntry` 照 dsh 的 loader(`vendor/loader/src/config/entry.ts` 的 `_commitVolatile`)做：只有 volatile 字段变了时不重启，新值写进执行拿着的那些 `Volatile` 引用，只给条目自己的 fiber 发 `loader/volatile-update`；别的字段也变了就是普通更新，重启。rc.16 一代核心不公开校验后的配置，`plugEntry` 经 fiber 选项 `config` 记下，适配层的 `config` 经条目根的 apply 记下(`entryConfigs`)。比较 volatile 以外的字段用 `unvolatile`，是 dsh 的 `equalExceptVolatile` 在没有 Schemastery 时的近似。持久数据仍是条目的配置，不是 `PersistentTable`(33.4)。这样 genui、imagegen、memory 也在 fork 上跑：两代各 11、9、10 项全过。
 
 ### 33.9 形式化
 
@@ -773,7 +773,7 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 
 - **通用线仍模拟两样核心语义**：失败按视图清除(ViewFail)，Active 时的外部失败(33.1)。它们不是控制流，生成器插件也要；拿掉的话，通用线上的失败就与演算不同。
 - **前端不分线。** 同一个程序照样生成，拒绝发生在装插件时。要在编译期就报，得让前端知道目标是哪条线，没做。
-- **onebot 的 `#:rewind` 改写**在 dsh 上跑不了，三方对照要等基于 fork 的 dsh(33.8)。
+- **onebot 的 `#:rewind` 改写**在 dsh 上跑不了；三方对照在 fork 线上用宿主剖面跑(33.8)。
 
 ### 34.6 检查
 

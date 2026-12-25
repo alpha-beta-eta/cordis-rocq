@@ -141,9 +141,9 @@
 - 键卫生下的 L4：2026-12-23 证了（`keys/theories/KeysPatient.v`，LOCALITY.md 第 3.2 节）。条件 `KPatient` 是耐心之外再等导出者：开始时该 fiber 与每个 Active fiber 的导出依赖上，还可能上来的导出者都要低于某个在场的候选；只保安全，没有活性。rt.js 原来的 `providersFirst` 比它弱，有反例（`Counter.twice_patient`），已改用 `KPatient`，挡住所有开始时照常开始并计数（EDSL.md 19.2）。
 - freer 一线留下的（FREER.md 27.4、30.3、32.1）：
   - fork 线上的对拍（`test/freer-diff.mjs`）还没覆盖宿主定义的作用域（defineScope，如 dsh 的 agent）上的 on/each、`mount`、层目标的 put、scoped 键模式。
-  - onebot 的 `#:rewind` 改写在 dsh 上被拒，三方对照要等基于 fork 的 dsh（FREER.md 31、33.8）。
+  - onebot 的 `#:rewind` 改写在 dsh 上被拒；三方对照在 fork 线上用宿主剖面跑，五项都过（FREER.md 31、33.8）。
   - fork 的 `@cordisjs/freer` 只能跑在 fork 上；EDSL 的其余指令由适配层译成它的 effect（第 33 节）。它续得比 rt.js 细，`freer-diff` 在 fork 上因此对带 par 的程序放宽一处（33.5）。`Ext/RewindResume.v` 证了沿保留的项算出的续点满足 `es_done`、`es_deeper` 的 `Tr`/`Corr` 前提，所以剩下的只是包与 rt.js 的续点等于这个算出的续点，仍由对拍支撑。`ro_grow` 的前提不会自动成立（程序体按在场集选），`Ext/RewindOptResume.v` 把它化成计算判定并给出充分条件。rt.js 的两处保守（par 区域里不续、从最后一项留下的项之后续）可以照包的做法改。
-  - 宿主改写的对照测试只在 dsh 上跑。
+  - 宿主改写的对照测试在 fork 线上用宿主剖面跑（`runtime/dsh-fork.js`，loader 的 volatile 提交照 dsh 做，FREER.md 33.8），全部通过；基于 fork 的 dsh 本身还没有。
 - 宿主语言用哪一个，原本看抽取路线；抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。演算执行这个解释被逐步对拍取代，不再做。
 
 ## 6. 静态分析与 lint 辅助写插件

@@ -6,6 +6,7 @@
 // 只重载 live; tools、commands、webServer 消失各只停下对应的子 fiber, 比较器 (外层) 不动; 工具名被占时只有那个工具的
 // 子 fiber 失败, 而原插件整个失败; 卸载无残留.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -13,6 +14,7 @@ import path from 'node:path'
 import http from 'node:http'
 import { createRequire } from 'node:module'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, gone, listeners as listenerCount, incarnations, stateName } from './gen.mjs'
 
 process.env.AGENT_COMPARE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-compare-'))
 const out = console.log
@@ -24,20 +26,19 @@ const { edsl_agent_compare } = require('../out/racket/dsh.js')
 const ORIG = process.env.COMPARE_ORIG ?? path.join(process.env.PLUGINS_ROOT ?? '/mnt/d/dsh-plugins', 'dsh-agent-compare', '3.3.0', 'package', 'lib', 'host', 'index.js')
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 const NAMES = ['edsl-agent-compare', 'edsl-agent-compare-live', 'edsl-agent-compare-start', 'edsl-agent-compare-status',
   'edsl-agent-compare-ab', 'edsl-agent-compare-api']
 const ROUTE = '/agent-compare/api'
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
     }
     throw new Error('Cordis did not settle')
@@ -63,9 +64,9 @@ function host() {
   const connection = { requestRejection: () => (gate.reject ? 'forbidden' : undefined) }
   const agentList = []
   const agents = { create() { throw new Error('the test starts no candidates') }, list: () => agentList }
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && f.uid !== null)
-  const state = (n) => STATES[named(n).at(-1)?.state]
+  const listeners = (ev) => listenerCount(root, ev)
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
+  const state = (n) => stateName(named(n).at(-1), n)
   return { root, fibers, settle, toolTable, commandTable, routeTable, tools, commands, webServer, gate, connection, agents, agentList, listeners, named, state }
 }
 
@@ -79,6 +80,7 @@ let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
 
 const h = host()
+const inc = incarnations(h.root) // 判断重载用化身, 不用 fiber 对象 (gen.mjs)
 // 真的 HTTP 服务, 把请求交给当时登记在 /agent-compare/api 上的处理器 (原插件的处理器读 node 的 req/res)
 const server = http.createServer((req, res) => {
   const r = h.routeTable.m.get(ROUTE)
@@ -101,7 +103,7 @@ const svc = {
 }
 const c = h.root.plugin(toCordis(edsl_agent_compare))
 await h.settle()
-const fiber = (n) => h.named(n).at(-1)
+const fiber = (n) => inc(h.named(n).at(-1))
 const outerFiber = fiber('edsl-agent-compare')
 
 await check('装上: 外层与五个子 fiber ACTIVE; 两个工具、命令 /ab、前缀路由 /agent-compare/api、两个中间件式监听器', async () => {

@@ -183,7 +183,10 @@ const FORK_KERNEL = {
   viewFail: () => {},
   crash: (f, err) => { f.fail(err); },
   reload(f) { if (!f.isDisposed) f.restart(); },
-  config: (entry) => entry.config,
+  // 条目当前的有效配置 (同 dsh 一代的 _effectiveConfig: 经 Config 校验, 带默认值, volatile 字段是引用)。rc.16 一代核心不公开校验后的
+  // 配置 (fiber.config 是原始的, 没有默认值), 条目根的 apply 收到的就是它, nativeFreer 在那里记下 (entryConfigs); 就地提交的
+  // volatile 字段写进的正是这些引用 (runtime/dsh-fork.js 的 plugEntry), 普通更新重启时 apply 收到新的又记下
+  config: (entry) => entryConfigs.get(entry) ?? entry.config,
   report(ctx, err) { ctx.fiber.report(err); },
   selfStatus: (ctx, cb) => rootOf(ctx).on("internal/status", cb),
 };
@@ -724,8 +727,9 @@ function machine(plugin, ctx, config, kx, st, inject) {
       }
       if (local.includes(key)) return ctx[localName(key)]; // 私有依赖: 祖先的私有服务
       if (plugin.optional.includes(key)) {
-        // freer 程序 (只在 fork 线上): 可选键在场时经 ctx.get 读到
-        if (plugin.freer && ctx.get(cname(plugin, key)) !== undefined) {
+        // fork 线 (生成器写的插件也交给 @cordisjs/freer, machine 拿的是原来的 inject): 可选键在场时经 ctx.get 读到。
+        // 通用线上外壳把在场的可选依赖并进内层的 inject, 走上面那一支, 到这里的就是不在场的
+        if (K().native === true && ctx.get(cname(plugin, key)) !== undefined) {
           const port = portOf(plugin, key);
           return port ? { port, service: ctx.get(port.service) } : ctx.get(svc(key));
         }
@@ -1292,6 +1296,7 @@ function freerPackage() {
   return freerPkg;
 }
 const nats = new WeakMap(); // fiber -> { shared, run }
+const entryConfigs = new WeakMap(); // 条目根 fiber -> 它这次执行收到的校验后配置 (fork 一代的 K().config)
 // 生成器插件的程序体 -> 一次性的 freer 链: 每个节点的 next 只调一次 (生成器插件不回卷、不 catch, 重新加载时重新调 body)。
 // 生成器自己抛出的是程序失败 (同 makeApply 的 kinded(e, "program"))
 // 生成器在交出第一条指令之前不执行 (同 makeApply: Cordis 的加载开始以后才第一次 next), 所以开头是一个什么也不做的 task:
@@ -1462,6 +1467,7 @@ function nativeFreer(plugin, kx) {
     // 本 fiber 就是条目的根。它在 freer 的标记之前登记, 回卷留下任何效应就留下它: 续跑的加载 (fork 的加载句柄,
     // edsl/FREER.md 33.2) 先认领它, 不再登记
     if (!kx.entry) {
+      entryConfigs.set(fiber, config);
       const load = ctx.fiber.load;
       if (load?.pending > 0) load.adopt();
       else ctx.effect(() => watchVolatile(ctx), "edsl volatile");

@@ -1,20 +1,20 @@
 // dsh-ops 改写的本地测试 (ops.mjs、ops-win.mjs) 共用的桩宿主: 真实的 Cordis, 宿主服务是桩.
 import { Context } from '@deepseek-ai/cordis'
+import { STATES, FIBER_EVENT, dshRoot, gone, listeners as listenerCount, stateName } from '../gen.mjs'
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 
 export const base = (n) => n.replace(/:\d+$/, '')
 
 export function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
     }
     throw new Error('Cordis did not settle')
@@ -88,10 +88,10 @@ export function host() {
   }
   const svc = {}
   for (const [k, v] of Object.entries(values)) svc[k] = root.plugin(provider(k, v))
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && f.uid !== null)
+  const listeners = (ev) => listenerCount(root, ev)
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
   // 有可选依赖的插件是外壳加内层 (适配层的 makeShell), 看最内层的那个
-  const state = (n) => STATES[named(n).at(-1)?.state]
+  const state = (n) => stateName(named(n).at(-1), n)
   const reprovide = async (k, v = values[k]) => {
     svc[k].dispose()
     await settle()

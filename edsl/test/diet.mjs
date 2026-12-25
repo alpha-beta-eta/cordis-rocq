@@ -5,12 +5,14 @@
 // 通道与守卫共享原插件的同一个预算服务; 晚到的 sessionPersistence 让外层重载并扫描; 卸载无残留; 再装;
 // 通道被占时只有载体失败, 监听器照常, 占位撤走、webServer 换实例后恢复.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, gone, hooks, listeners as listenerCount, incarnations, stateName } from './gen.mjs'
 
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-diet-'))
 // 原插件的价格表与汇率会去请求 models.dev 与汇率源: 一律答 503, 不连外网
@@ -24,18 +26,17 @@ const { toCordis } = require('../runtime/cordis.js')
 const { edsl_token_diet } = require('../out/racket/dsh.js')
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 const EVENTS = ['session/event', 'session/created', 'agent/pre-step']
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
     }
     throw new Error('Cordis did not settle')
@@ -62,10 +63,10 @@ function host() {
   }
   const listed = []
   const sessionPersistence = { list: async () => { listed.push(1); return [] }, open: async () => undefined }
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && f.uid !== null)
+  const listeners = (ev) => listenerCount(root, ev)
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
   // 有可选依赖的插件是外壳加内层 (适配层的 makeShell), 看最内层的那个
-  const state = (n) => STATES[named(n).at(-1)?.state]
+  const state = (n) => stateName(named(n).at(-1), n)
   return { root, fibers, settle, prefixes, webServer, connection, sessionPersistence, listed, listeners, named, state }
 }
 
@@ -88,11 +89,12 @@ let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
 
 const h = host()
+const inc = incarnations(h.root) // 判断重载用化身, 不用 fiber 对象 (gen.mjs)
 const ws = h.root.plugin(provider('webServer', h.webServer()))
 const c = h.root.plugin(toCordis(edsl_token_diet))
 await h.settle()
 
-const outer = () => h.named('edsl-token-diet').at(-1)
+const outer = () => inc(h.named('edsl-token-diet').at(-1))
 let outerFiber = outer()
 
 await check('装上 (没有 connection): 外层与载体 ACTIVE; 载体是 webServer 的 prefix 路由 /token-diet; 三个监听器', async () => {
@@ -121,7 +123,7 @@ await check('connection 出现: 只有载体重载, 换成 RPC 通道 (先撤路
 await check('通道与守卫共享同一个预算服务: 预算为 0 的会话被守卫挂起, 经通道 dismissBudget 放行即拒绝这一步', async () => {
   const rpc = h.prefixes.get('/token-diet').handler
   assert.strictEqual((await rpc('setBudget', { sessionId: 's1', limit: 0, currency: 'USD' })).ok, true)
-  const [preStep] = h.root.events._hooks['agent/pre-step'].map((x) => x.callback ?? x)
+  const [preStep] = hooks(h.root, 'agent/pre-step').map((x) => x.callback ?? x)
   let proceeded = false
   const ac = new AbortController()
   const verdict = preStep({ agent: { id: 's1' }, signal: ac.signal }, async () => { proceeded = true })

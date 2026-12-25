@@ -6,12 +6,14 @@
 // 工具名被占时只有工具子 fiber 失败 (原插件吞掉错误), 路由照常, 占位撤走后恢复; sessionController 消失时只有
 // 路由撤下; 卸载无残留; 再装.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, gone, hooks, listeners as listenerCount, incarnations, stateName } from './gen.mjs'
 
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-view-'))
 const out = console.log
@@ -23,17 +25,16 @@ const { edsl_deep_view } = require('../out/racket/dsh.js')
 const ORIG = process.env.VIEW_ORIG ?? path.join(process.env.PLUGINS_ROOT ?? '/mnt/d/dsh-plugins', 'deep-view', '0.1.2', 'package', 'src', 'host', 'install.js')
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
     }
     throw new Error('Cordis did not settle')
@@ -63,9 +64,9 @@ function host() {
     },
   }
   const sessions = { async flush(session) { flushed.push(session.id) } }
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && f.uid !== null)
-  const state = (n) => STATES[named(n).at(-1)?.state]
+  const listeners = (ev) => listenerCount(root, ev)
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
+  const state = (n) => stateName(named(n).at(-1), n)
   return { root, fibers, settle, toolTable, fetchTable, tools, connection, sessionController, sessions, followups, flushed, live, listeners, named, state }
 }
 
@@ -86,6 +87,7 @@ let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
 
 const h = host()
+const inc = incarnations(h.root) // 判断重载用化身, 不用 fiber 对象 (gen.mjs)
 const svc = {
   tools: h.root.plugin(provider('tools', h.tools())),
   connection: h.root.plugin(provider('connection', h.connection)),
@@ -94,10 +96,10 @@ const svc = {
 }
 const c = h.root.plugin(toCordis(edsl_deep_view))
 await h.settle()
-const outer = () => h.named('edsl-deep-view').at(-1)
+const outer = () => inc(h.named('edsl-deep-view').at(-1))
 const outerFiber = outer()
-const toolFiber = () => h.named('edsl-deep-view-tool').at(-1)
-const apiFiber = () => h.named('edsl-deep-view-api').at(-1)
+const toolFiber = () => inc(h.named('edsl-deep-view-tool').at(-1))
+const apiFiber = () => inc(h.named('edsl-deep-view-api').at(-1))
 
 await check('装上: 外层与两个子 fiber ACTIVE; 工具 show_view、路由 /api/deep-view、一个 session/event 监听器', async () => {
   for (const n of ['edsl-deep-view', 'edsl-deep-view-tool', 'edsl-deep-view-api']) assert.strictEqual(h.state(n), 'ACTIVE', n)
@@ -134,7 +136,7 @@ await check('工具、路由、监听器共享存储: 交互视图待答, 经路
   const pending = await viaRoute(h, { op: 'pending', sessionId: 's1' })
   assert.strictEqual(pending.ok, true)
   assert.strictEqual(pending.value.callId, 'c1')
-  const [onEvent] = h.root.events._hooks['session/event'].map((x) => x.callback ?? x)
+  const [onEvent] = hooks(h.root, 'session/event').map((x) => x.callback ?? x)
   onEvent({ id: 's1' }, { type: 'user/message', data: { source: { kind: 'user' } } })
   await new Promise((r) => setTimeout(r, 50))
   assert.strictEqual((await viaRoute(h, { op: 'pending', sessionId: 's1' })).value, null)

@@ -5,12 +5,14 @@
 // 检查原插件的两处生命周期问题在改写里都没有: 6 条路由卸载后残留 (checker A' 类), 插件卸载时 agent 上的
 // 工具限制不撤 (PLUGIN-AUDIT). 另核对程序里重述的工具元数据与原插件登记的一致.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot } from './gen.mjs'
 
 // 原插件的设置文件在 DSH_HOME 下 (模块顶层就读): 关掉后台的版本检查, 测试不碰网络
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-wmcp-'))
@@ -24,13 +26,12 @@ const { edsl_wmcp } = require('../out/racket/dsh.js')
 const engine = require('../dsh/wmcp/engine.cjs')
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const ROUTES = ['state', 'prepare', 'prepare/cancel', 'bridge', 'update', 'settings'].map((p) => `/dsh-windows-mcp/${p}`)
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 500; round++) {
       for (let i = 0; i < 5; i++) await turn()

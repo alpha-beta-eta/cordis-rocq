@@ -5,12 +5,14 @@
 // 工具归因不运行 (tools.register 不被替换, 没有 internal/get 监听); 卸载无残留 (路由, 投影, 段, 监听, 计时器);
 // 再装; 撞名时只有那一条路由的子 fiber FAILED, 别的照常, 服务换实例后恢复; 可选依赖出现时重载.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, gone, hooks, listeners as listenerCount, stateName, loadLog } from './gen.mjs'
 
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-context-'))
 // 原插件的版本路由与价格表会去请求 npm 与 DeepSeek 的接口: 一律答 503, 不连外网
@@ -24,7 +26,6 @@ const { edsl_context } = require('../out/racket/dsh.js')
 const engine = require('../dsh/context/engine.cjs')
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 const timeouts = () => process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length
 
@@ -37,13 +38,13 @@ const CHILDREN = ['version', 'balance', 'recom', 'skills', 'fleet', 'attachment'
   'commands', 'heads', 'sweep', 'backfill', 'backfill-runner', 'snapshot', 'overview', 'prompt'].map((n) => `edsl-context-${n}`)
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
     }
     throw new Error('Cordis did not settle')
@@ -112,10 +113,10 @@ function host() {
   }
   const svc = {}
   for (const [k, v] of Object.entries(values)) svc[k] = root.plugin(provider(k, v))
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && f.uid !== null)
+  const listeners = (ev) => listenerCount(root, ev)
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
   // 有可选依赖的插件是外壳加内层 (适配层的 makeShell), 看最内层的那个
-  const state = (n) => STATES[named(n).at(-1)?.state]
+  const state = (n) => stateName(named(n).at(-1), n)
   const post = (p, body = {}) => routes.get(p).fetch(new Request('http://x' + p, { method: 'POST', body: JSON.stringify(body) }))
   return { root, fibers, settle, routes, projections, handles, sections, tools, toolsRegister, values, svc, listeners, named, state, post }
 }
@@ -128,8 +129,10 @@ const h = host()
 const hostPreStep = async (_input, next) => next()
 h.root.on('agent/pre-step', hostPreStep)
 const t0 = timeouts()
+const dumpLoads = loadLog(h.root)
 const c = h.root.plugin(toCordis(edsl_context))
 await h.settle()
+dumpLoads()
 
 await check('装上: 外层与十八个子 fiber ACTIVE; 15 条路由, 3 个投影 (句柄交回), 2 个提示段, 6 个监听器', () => {
   assert.strictEqual(h.state('edsl-context'), 'ACTIVE')
@@ -170,7 +173,7 @@ await check('业务照常: backfill 路由应答, agent/pre-step 在宿主的监
   assert.strictEqual(res.status, 200)
   const body = await res.json()
   assert.strictEqual(body.ok, true)
-  const [first, second] = h.root.events._hooks['agent/pre-step']
+  const [first, second] = hooks(h.root, 'agent/pre-step')
   assert.strictEqual(second.callback.name, 'hostPreStep')   // Cordis 存的是同名的包装
   const decision = await first.callback({}, async () => ({ kind: 'enter', messages: [{ role: 'user' }] }))
   assert.strictEqual(typeof decision.messages[0].id, 'string')

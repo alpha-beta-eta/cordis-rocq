@@ -5,12 +5,14 @@
 // 再装时语音实现重新登记 (原插件的 ensure*Provider 留着第一次的); 中途撞名时已登记的部分撤销;
 // 外部读取"有没有图形显示"决定拉不拉起桌面 Helper; 可选依赖出现时重载.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, failure, gone, listeners as listenerCount } from './gen.mjs'
 
 // 原插件的数据写到临时的 DSH_HOME; 应用模式下 startHelper 什么也不做 (不探测, 不下载 Electron),
 // 这里只看 Helper 资源获取了没有
@@ -33,18 +35,17 @@ const engine = require('../dsh/pet/engine.cjs')
 const S = await engine.load()
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 const timeouts = () => process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
     }
     throw new Error('Cordis did not settle')
@@ -73,9 +74,9 @@ function host() {
     commands: root.plugin(provider('commands', cmds)),
     connection: root.plugin(provider('connection', { authenticatedUrl: () => 'http://127.0.0.1:3000/' })),
   }
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
+  const listeners = (ev) => listenerCount(root, ev)
   const pet = () => [...fibers].filter((f) => f.runtime?.name === 'edsl-pet' || f.name === 'edsl-pet')
-  const inner = () => pet().filter((f) => f.uid !== null).at(-1)
+  const inner = () => pet().filter((f) => !gone(f)).at(-1)
   return { root, fibers, settle, routes, commands, svcs, listeners, pet, inner }
 }
 
@@ -180,7 +181,7 @@ const heldBefore = resources.held.size
     const p2 = h.root.plugin(P)
     await h.settle()
     assert.strictEqual(STATES[h.inner().state], 'FAILED')
-    assert.match(h.inner()._error.message, /already registered/)
+    assert.match(failure(h.inner()).message, /already registered/)
     assert.strictEqual(h.routes.size, 0)
     assert.deepStrictEqual([...h.commands.keys()], ['chat'])
     assert.strictEqual(h.listeners('session/event'), 0)

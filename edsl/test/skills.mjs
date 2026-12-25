@@ -6,6 +6,7 @@
 // 它出现只重载 live; agent 来去时 provider 跟着登记与撤销; tools、skills、connection 消失各只停下对应的子 fiber; 工具名被占
 // 只坏工具子 fiber, 原插件整个失败; 卸载无残留.
 
+import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
 import assert from 'node:assert'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -13,6 +14,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
+import { FIBER_EVENT, STATES, dshRoot, gone, hooks, listeners as listenerCount, stateName, incarnations } from './gen.mjs'
 
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-skills-'))
 process.env.HOME = process.env.USERPROFILE = process.env.DSH_HOME
@@ -26,19 +28,18 @@ const ORIG = process.env.SM_ORIG ?? path.join(process.env.PLUGINS_ROOT ?? '/mnt/
 process.env.SM_ORIG = ORIG
 
 const turn = () => new Promise((r) => setImmediate(r))
-const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
 const NAMES = ['edsl-skills-manager', 'edsl-skills-manager-live', 'edsl-skills-manager-tool', 'edsl-skills-manager-provider',
   'edsl-skills-manager-routes']
 
 function host() {
-  const root = new Context()
+  const root = dshRoot()
   const fibers = new Set()
-  root.on('internal/plugin', (f) => fibers.add(f))
+  root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
     for (let round = 0; round < 400; round++) {
       for (let i = 0; i < 5; i++) await turn()
-      if ([...fibers].every((f) => !f.inertia && f.state !== 1)) return
+      if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
     }
     throw new Error('Cordis did not settle')
@@ -67,9 +68,9 @@ function host() {
   }
   const agents = { list: () => agentList }
   const sessions = { list: () => [], get: () => undefined }
-  const listeners = (ev) => (root.events._hooks?.[ev] ?? []).length
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && f.uid !== null)
-  const state = (n) => STATES[named(n).at(-1)?.state]
+  const listeners = (ev) => listenerCount(root, ev)
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
+  const state = (n) => stateName(named(n).at(-1), n)
   return { root, fibers, settle, toolTable, fetchTable, providers, skillsService, tools, connection, agentList, agentOf, agents, sessions, listeners, named, state }
 }
 
@@ -88,7 +89,8 @@ const svc = {
 }
 const c = h.root.plugin(toCordis(edsl_skills_manager))
 await h.settle()
-const fiber = (n) => h.named(n).at(-1)
+const inc = incarnations(h.root) // 判断重载用化身, 不用 fiber 对象 (gen.mjs)
+const fiber = (n) => inc(h.named(n).at(-1))
 const outerFiber = fiber('edsl-skills-manager')
 const EVENTS = ['agent-preset/selected', 'agent/created', 'agent/disposed', 'tools/pre-execute']
 
@@ -130,7 +132,7 @@ await check('建技能: 经共享的管理器写进 DSH_HOME/skills, 之后经 e
 })
 
 await check('守卫: 平常要用户确认; sandboxPolicy (调用期读) 出现只重载 live, 给 danger-full-access 时放行; 消失后又要确认', async () => {
-  const guard = h.root.events._hooks['tools/pre-execute'].map((x) => x.callback ?? x)[0]
+  const guard = hooks(h.root, 'tools/pre-execute').map((x) => x.callback ?? x)[0]
   const exec = { name: 'create_skill', agent: { session: { header: {} } } }
   assert.strictEqual((await guard(exec, () => 'next')).kind, 'ask')
   assert.strictEqual(await guard({ name: 'other' }, () => 'next'), 'next')
