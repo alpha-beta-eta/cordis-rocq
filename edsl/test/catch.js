@@ -4,7 +4,7 @@
 // 选择点的栈深, 之前的项不动 (token 不变), 从 handler 继续. 逐步对照演算的是 difftest/catch/; 这里在 rt.js 自己的 settle 下看结局.
 
 const assert = require("assert");
-const { I, Manager, fromFreer } = require("../runtime/rt.js");
+const { I, Manager } = require("../runtime/rt.js");
 
 let checks = 0;
 function check(name, f) { f(); checks++; console.log(`ok - ${name}`); }
@@ -97,13 +97,6 @@ check("dispose 了的不接: 卸载到底", () => {
   m.dispose(r); m.settle();
   assert.ok(!m.fibers.get(r));
   assert.deepStrictEqual(vals(m, "a"), []);
-});
-
-check("fromFreer: 只认生成器的地方走主体, 选择点不起作用", () => {
-  const g = fromFreer(freer([I.put("a", 1), [[I.put("a", 2)], [I.put("a", 3)]], I.put("a", 4)]));
-  const vs = [];
-  for (let s = g.next(); !s.done; s = g.next()) vs.push(s.value.value);
-  assert.deepStrictEqual(vs, [1, 2, 4]);
 });
 
 // 前端生成的插件 (racket/catch.rkt、ocaml/catch_plugins.ml), 在默认的键卫生模式下: node test/catch.js out/racket/catch.js

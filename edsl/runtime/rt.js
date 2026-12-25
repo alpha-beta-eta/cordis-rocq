@@ -1092,14 +1092,6 @@ function freerGen(node, started = false, ctl = null) {
     return() {},
   };
 }
-// 在只认生成器的地方(edsl/runtime/cordis.js)跑 freer 程序:按节点逐条交出指令。不能续上,只能从头跑;
-// 选择点不起作用(直接走主体),主体里的失败照常让加载失败
-function* fromFreer(node) {
-  while (!node.done) {
-    if (node.op.op === "par") node = chainFreer(node.op.branches, node.next);
-    else node = (node.op.op === "try" || node.op.op === "endTry") ? node.next(undefined) : node.next(yield node.op);
-  }
-}
 // 交错的分支里不能开选择点(撤到它的栈深会连别的分支的项一起撤):程序失败
 const noTryInPar = () => { throw new Error("try inside a par branch"); };
 // 依次走各分支,再接 k():par 不交错时的顺序程序(也是交错的一种)
@@ -2366,6 +2358,6 @@ class Manager {
   }
 }
 
-module.exports = { I, freerGen, fromFreer, chainFreer, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
+module.exports = { I, freerGen, chainFreer, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
   dataFields, dataValid, dataDefaults, dataMigrate, dataRecover,
   checkContribution, resolveContrib, chainContrib, canon };

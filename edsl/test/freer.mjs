@@ -1,5 +1,6 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/layered.mjs
-// freer 程序在真实的 Cordis 上分层运行 (edsl/EDSL.md 第 30 节): 第一次碰一个依赖键就开一层子 fiber inject 它, 从那个节点接着跑.
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/freer.mjs
+// freer 程序在 fork 线上 (edsl/EDSL.md 第 33 节, 交给 fork 的 @cordisjs/freer) 的场景. 通用线拒绝 freer 程序 (第 34 节),
+// 在通用线上这里只检查拒绝. 下面每条都是演算的要求:
 // - 回卷: 声明 rewind 的, 依赖换了提供者, 只撤碰它的那一层及更深的, 之前的 put 不撤 (同 rt.js 的局部回卷, theories/Ext/Rewind.v);
 //   不声明的只在停在 await 时这样回卷, 加载完以后依赖一变整个重新加载 (同 rt.js 的 _rewindKeys);
 // - await: 键不在时那一层停在 PENDING, 之前的 put 留着, 键出现即续上; 键再消失, 撤回到 await;
@@ -10,7 +11,7 @@
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
 import { Context } from '@deepseek-ai/cordis'
-import { GEN, gone } from './gen.mjs'
+import { GEN, LINE, gone, rejectsFreer } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
 const { I, toCordis, useKeys, contributions, hooks, failureKind } = require('../runtime/cordis.js')
@@ -34,6 +35,14 @@ const freer = (ops) => {
 }
 const prov = (k, v = {}, name = `P${k}`) => ({ name, inject: [], local: [], optional: [], provide: [k], exports: { [k]: 0 }, body: function* () { yield I.provide(k, v) } })
 const plug = (ops, { inject = ['a'], optional = [], rewind = false } = {}) => ({ name: 'W', inject, local: [], optional, provide: [], exports: {}, freer: true, rewind, body: () => freer(ops) })
+
+if (LINE === 'generic') {
+  rejectsFreer(toCordis, plug([I.put('a', 1), I.read('b')], { inject: ['a', 'b'], rewind: true }))
+  rejectsFreer(toCordis, plug([I.put('a', 1)]))
+  offKeys()
+  out(`freer (${GEN}): 通用线拒绝 freer 程序`)
+  process.exit(0)
+}
 
 // 每个值 put 了几次、撤了几次
 function scene() {
@@ -172,5 +181,5 @@ await check('卸载: 全部撤销, 什么也不剩', async () => {
 
 offKeys()
 hooks.observe = () => {}
-out(`layered (${GEN}): ${checks} checks passed`)
+out(`freer (${GEN}): ${checks} checks passed`)
 process.exit(0)

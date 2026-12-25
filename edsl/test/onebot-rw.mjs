@@ -1,11 +1,12 @@
 // 用法 (WSL, 仓库根目录下): OB_ORIG=... node --no-warnings --import ./edsl/register.mjs edsl/test/onebot-rw.mjs
 // dsh-onebot-qq 0.11.0 主条目的三种写法走同一组场景 (edsl/EDSL.md 第 31 节), 宿主服务是桩, NapCat 是本地的 WebSocket 服务:
 //   split  现有的改写 edsl-onebot-qq: 外层建引擎 (QQ 连接), 经私有键交给 live 子 fiber, live 读调用期的服务;
-//   rw     edsl-onebot-qq-rw: 照原插件的 apply 写成一个 #:rewind 程序, 调用期的服务用 await 等 (适配层分层运行, 第 30 节);
+//   rw     edsl-onebot-qq-rw: 照原插件的 apply 写成一个 #:rewind 程序, 调用期的服务用 await 等. 它是 freer 程序, 只在 fork 线上跑
+//          (第 34 节); dsh 带的 Cordis 是通用线, 拒绝它, 所以这里现在只检查拒绝. 三方对照等基于 fork 的 dsh (33.8);
 //   orig   原插件.
 // 每一步记下 NapCat 上连接的建立与断开次数, 以及 /model 的回复; 打一张表. 断言: rw 每一步的连接次数与 split 相同;
 // 调用期的服务 (llm、commands) 换实例或消失时 rw 与 split 都不断线, 原插件断线重连; llm 还没有时 rw 与 split 已经连上.
-// 另记各写法的 fiber 数 (分层的代价).
+// 另记各写法的 fiber 数.
 
 import assert from 'node:assert'
 import fs from 'node:fs'
@@ -14,7 +15,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
-import { STATES, FIBER_EVENT, gone, GEN } from './gen.mjs'
+import { STATES, FIBER_EVENT, gone, GEN, LINE, rejectsFreer } from './gen.mjs'
 
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'edsl-onebot-rw-'))
 process.env.HOME = process.env.USERPROFILE = process.env.DSH_HOME
@@ -123,6 +124,11 @@ async function run(kind) {
   return rows
 }
 
+if (LINE === 'generic') {
+  rejectsFreer(toCordis, edsl_onebot_qq_rw)
+  out(`onebot-rw (${GEN}): 通用线拒绝 edsl-onebot-qq-rw (freer 程序)`)
+  process.exit(0)
+}
 const R = {}
 for (const kind of ['split', 'rw', 'orig']) R[kind] = await run(kind)
 

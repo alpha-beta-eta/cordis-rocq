@@ -72,7 +72,7 @@ await check('改一个开关: 只重载读它的组件与它的子树, 别的模
   const { root, settle, m } = await setup(cfg)
   const before = new Map(contributions(root, 'tools').map((v) => [v.name, v]))
   cfg.cordis = true
-  assert.deepStrictEqual(reconfigure(), ['mode-cordis'])
+  assert.deepStrictEqual(await reconfigure(), ['mode-cordis'])
   await settle()
   assert.deepStrictEqual(m.reconfigure(), ['mode-cordis'])
   m.settle()
@@ -86,7 +86,7 @@ await check('改一个开关: 只重载读它的组件与它的子树, 别的模
 await check('回答没变: 什么也不重载, 贡献对象都不换', async () => {
   const { root, settle } = await setup({ ptc: true, cordis: false, minimal: true })
   const before = contributions(root, 'tools').slice()
-  assert.deepStrictEqual(reconfigure(), [])
+  assert.deepStrictEqual(await reconfigure(), [])
   await settle()
   assert.deepStrictEqual(contributions(root, 'tools'), before)
 })
@@ -97,7 +97,7 @@ await check('关掉: consumer 撤下; 原来拒绝的项给出回答后, FAILED 
   assert.strictEqual(STATES[ids['mode-minimal'].state], 'FAILED')
   assert.strictEqual(failureKind(ids['mode-minimal'].ctx.fiber), 'external')
   cfg.ptc = false; cfg.minimal = true
-  assert.deepStrictEqual(reconfigure(), ['mode-minimal', 'mode-ptc'])
+  assert.deepStrictEqual(await reconfigure(), ['mode-minimal', 'mode-ptc'])
   await settle()
   assert.deepStrictEqual(m.reconfigure(), ['mode-minimal', 'mode-ptc'])
   m.settle()
@@ -110,10 +110,10 @@ await check('只问给出的组件: names 之外的变化留到下次', async ()
   const cfg = { ptc: true, cordis: false, minimal: true }
   const { root, settle } = await setup(cfg)
   cfg.ptc = false; cfg.minimal = false
-  assert.deepStrictEqual(reconfigure(['mode-minimal']), ['mode-minimal'])
+  assert.deepStrictEqual(await reconfigure(['mode-minimal']), ['mode-minimal'])
   await settle()
   assert.deepStrictEqual(ctools(root), ['ops_ptc'])
-  assert.deepStrictEqual(reconfigure(), ['mode-ptc'])
+  assert.deepStrictEqual(await reconfigure(), ['mode-ptc'])
   await settle()
   assert.deepStrictEqual(ctools(root), [])
 })

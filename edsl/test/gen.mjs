@@ -10,6 +10,14 @@ import { createRequire } from 'node:module'
 const { cordisProfile } = createRequire(import.meta.url)('../runtime/cordis.js')
 export const PROFILE = cordisProfile()
 export const GEN = PROFILE.generation
+// 后端的线 (edsl/EDSL.md 第 33、34 节): fork 线跑 freer 程序, 通用线拒绝它们
+export const LINE = GEN === 'fork-rc16' ? 'fork' : 'generic'
+// 通用线上: toCordis 拒绝 freer 程序 (只看错误信息, 不跑), 测试据此结束
+export function rejectsFreer(toCordis, plugin) {
+  let err = null
+  try { toCordis(plugin) } catch (e) { err = e }
+  if (!err || !/run only on the fork line/.test(err.message)) throw new Error(`${plugin.name}: the generic line (${GEN}) should reject a freer program, got ${err ? err.message : 'no error'}`)
+}
 const DSH = GEN === 'dsh-4.2'
 const DSH_STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 export const STATES = new Proxy({}, { get: (_, s) => (DSH ? DSH_STATES[s] : s) })

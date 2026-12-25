@@ -150,9 +150,9 @@ if (process.argv[2]) {
     m.emit("agent/created", { agent: "a1" }); m.settle();         // 反应的登记是续上之后重做的
     assert.ok(contribs(m).some((c) => c.v.restrict === "a1"));
   });
-  check("fromFreer: 生成的插件在只认生成器的地方从头跑", () => {
-    const { fromFreer } = require("../runtime/rt.js");
-    const g = fromFreer(P.tagger.body());
+  check("生成的 freer 程序逐条交出指令 (rt.js 的 freerGen)", () => {
+    const { freerGen } = require("../runtime/rt.js");
+    const g = freerGen(P.tagger.body());
     const ops = [g.next().value.op, g.next().value.op, g.next({ enabled: false, prefix: "p" }).value.op, g.next().value.op];
     assert.deepStrictEqual(ops, ["put", "read", "on", "put"]);
     assert.strictEqual(g.next().done, true);

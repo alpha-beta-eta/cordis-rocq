@@ -53,7 +53,9 @@ await check('process 带 crash, Active 时子进程退出: fiber FAILED (种类 
   process.kill(pid, 'SIGKILL')
   await until(() => STATES[b.state] === 'FAILED')
   assert.strictEqual(failureKind(b), 'external')
-  assert.match(String(failure(b).message), /^crash: process exited/)
+  // fork 线上资源经 fiber.hold 结束, 失败是核心的 ExternalError (what 为 resource), 适配层的 crash 在它的 cause 里 (edsl/EDSL.md 33.3)
+  const why = failure(b)
+  assert.match(String((why.what === 'resource' ? why.cause : why).message), /^crash: process exited/)
   assert.strictEqual(tool('backend'), undefined)
   // 同一个视图下失败一直有效: 无关的服务变化不让它重来
   const other = root.plugin(toCordis({ name: 'other', inject: [], optional: [], provide: ['unrelated'], *body() { yield I.provide('unrelated', {}) } }))

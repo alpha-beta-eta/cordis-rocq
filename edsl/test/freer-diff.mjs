@@ -1,14 +1,15 @@
-// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/layered-diff.mjs [用例数] [种子]
-// 分层运行 (edsl/EDSL.md 第 30 节) 与 rt.js 对拍: 随机的 freer 程序 (必需键 a、b、c, 可选键 k、j; put a、读、可选读、await、
+// 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs [用例数] [种子]
+// fork 线 (edsl/EDSL.md 第 33 节) 与 rt.js 对拍: 随机的 freer 程序 (必需键 a、b、c, 可选键 k、j; put a、读、可选读、await、
 // 按读到的值 put 或失败, spawn、par、try, 一半声明 rewind), 随机的几组依赖变化 (换提供者、消失、出现; 一组两个时中间不等平静, 即加载中途变),
 // 另有资源、ext/observe、on、each、provide、data、私有依赖 (见 program 前的注释).
 // 每组之后比较键 a 上的贡献 (多重集)、作用域端口 e 上的值、插件是否失败、还占着的资源与持久数据.
-// rt.js 按演算做局部回卷、加载中途等待与 ViewFail; 真实的 Cordis 上是适配层按键分层.
+// rt.js 按演算做局部回卷、加载中途等待与 ViewFail; fork 线上是 fork 的核心与 @cordisjs/freer.
+// 通用线拒绝 freer 程序 (第 34 节), 在通用线上这里只检查拒绝.
 
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
 import { Context } from '@deepseek-ai/cordis'
-import { GEN, FIBER_EVENT, STATES, commits } from './gen.mjs'
+import { GEN, LINE, FIBER_EVENT, STATES, commits, rejectsFreer } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
 const rt = require('../runtime/rt.js')
@@ -285,10 +286,33 @@ const showSeq = (ops) => ops.map(show1).join('; ')
 const show = (ops) => (ops.rewind ? '[rewind] ' : '') + (ops.provides ? '[provide p] ' : '') + (ops.data ? '[data] ' : '') + (ops.nested ? '[nested, local q] ' : '') + showSeq(ops)
 const showG = (groups) => groups.map((g) => g.map(({ op, key }) => `${op} ${key}`).join(' & ')).join(', ')
 const showI = (init) => [...REQ, ...OPT, ...INST].filter((k) => init[k]).join(' ') || '-'
+// fork 线上 freer 程序交给 @cordisjs/freer (edsl/EDSL.md 第 33 节), 它在 par 区域上续得比 rt.js 细: 回卷之后留下的
+// 最后一项落在 par 区域里时, rt.js 把整个区域撤掉 (keptBy 的 acc[0].par), 包留着它、从区域之后那条访问续上 (EDSL.md 27.3 第 2 条)。
+// 两边续上以后结果相同, 不同只在停着等的时候。所以只在这一代、只对带 par 的程序, 一行里 Cordis 留下的 a 可以多于 rt.js
+// (多重集包含 rt.js 的), 其余字段照样要相等; 放宽了的行数记在 relaxed, 输出里报
+const hasPar = (ops) => ops.some((o) => o.k === 'par' || (o.k === 'try' && (hasPar(o.body) || hasPar(o.handler))))
+const superset = (big, small) => { const m = [...big]; for (const x of small) { const i = m.indexOf(x); if (i < 0) return false; m.splice(i, 1) } return true }
+let relaxed = 0
+function relax(ops, b, a) {
+  if (GEN !== 'fork-rc16' || !hasPar(ops)) return b
+  return b.map((r, i) => {
+    const q = a[i]
+    if (!q || JSON.stringify(r) === JSON.stringify(q) || !superset(r.a, q.a)) return r
+    if (JSON.stringify({ ...r, a: q.a }) !== JSON.stringify(q)) return r
+    relaxed++
+    return { ...r, a: q.a }
+  })
+}
 let agree = 0, failedRuns = 0
 const cover = { partial: 0, cleared: 0, redone: 0 }
 const seenOut = { port: 0, consumer: 0, data: 0, local: 0 }
 const counts = { rtAcq: 0, cAcq: 0, more: 0, fewer: 0 }
+if (LINE === 'generic') {
+  rejectsFreer(ad.toCordis, W(Object.assign([{ k: 'put', v: 1 }], { rewind: true }), ad.I, environment()))
+  offKeys()
+  out(`freer-diff (${GEN}): 通用线拒绝 freer 程序`)
+  process.exit(0)
+}
 for (let i = 0; i < N; i++) {
   const ops = program(), groups = script(ops)
   const init = Object.fromEntries([...REQ, ...OPT, ...INST].map((k) => [k, rnd() < (REQ.includes(k) ? 0.8 : 0.5)]))
@@ -303,7 +327,7 @@ for (let i = 0; i < N; i++) {
   if (rb.env.acquired > ra.env.acquired) counts.more++
   if (rb.env.acquired < ra.env.acquired) counts.fewer++
   try {
-    assert.deepStrictEqual(b, a)
+    assert.deepStrictEqual(relax(ops, b, a), a)
   } catch (e) {
     out(`case ${i}: ${desc}`)
     out(`  rt.js : ${JSON.stringify(a)}`)
@@ -330,5 +354,5 @@ for (let i = 0; i < N; i++) {
   }
 }
 offKeys()
-out(`layered-diff (${GEN}): ${agree}/${N} agree (其中 ${failedRuns} 个经历过失败, 一例最多 ${stats.fibers} 个 fiber; 变化的步里留下一部分 ${cover.partial}、清空 ${cover.cleared}、整个换掉 ${cover.redone}; rt.js 一边 catch ${seenRt.catch} 次、par 交错 ${seenRt.par} 次、spawn ${seenRt.spawn} 次、回卷 ${seenRt.rewind} 次、资源获取 ${seenRt.resource} 次、外部回答 ${seenRt.ext} 次; 快照里有反应子 fiber 的 ${seenRt.react}、有 each 成员的 ${seenRt.each}、端口 e 有值的 ${seenOut.port}、消费者读到 p 的 ${seenOut.consumer}、数据写过的 ${seenOut.data}、读到私有 q 的 ${seenOut.local}; 资源获取 rt.js ${counts.rtAcq} 次、Cordis ${counts.cAcq} 次, Cordis 多的 ${counts.more} 例、少的 ${counts.fewer} 例)`)
+out(`freer-diff (${GEN}): ${agree}/${N} agree (${GEN === 'fork-rc16' ? `par 区域上包留得多的行 ${relaxed}; ` : ''}其中 ${failedRuns} 个经历过失败, 一例最多 ${stats.fibers} 个 fiber; 变化的步里留下一部分 ${cover.partial}、清空 ${cover.cleared}、整个换掉 ${cover.redone}; rt.js 一边 catch ${seenRt.catch} 次、par 交错 ${seenRt.par} 次、spawn ${seenRt.spawn} 次、回卷 ${seenRt.rewind} 次、资源获取 ${seenRt.resource} 次、外部回答 ${seenRt.ext} 次; 快照里有反应子 fiber 的 ${seenRt.react}、有 each 成员的 ${seenRt.each}、端口 e 有值的 ${seenOut.port}、消费者读到 p 的 ${seenOut.consumer}、数据写过的 ${seenOut.data}、读到私有 q 的 ${seenOut.local}; 资源获取 rt.js ${counts.rtAcq} 次、Cordis ${counts.cAcq} 次, Cordis 多的 ${counts.more} 例、少的 ${counts.fewer} 例)`)
 process.exit(0)

@@ -28,8 +28,8 @@ const GENERATIONS = {
     probe: (p) => "_advance" in p && !("_setEpoch" in p) && !("_noteAccess" in p),
   },
   "fork-rc16": {
-    what: "私有 fork(alpha-beta-eta/cordis):上游 rc.16 一代加上回卷(_noteAccess)、可选服务(present)等",
-    probe: (p) => "_advance" in p && "_noteAccess" in p && "present" in p,
+    what: "私有 fork (alpha-beta-eta/cordis) 的 rc.16+fork.6:上游 rc.16 一代加上可选服务 present、公开的 fail 与 report、同步获取 hold、reconfigure, 回卷只给续跑加载的包用, 经加载句柄 load 与 version (edsl/EDSL.md 33.2)",
+    probe: (p) => "_advance" in p && "present" in p && "fail" in p && "report" in p && "hold" in p && "reconfigure" in p && "load" in p && "version" in p,
   },
 };
 
@@ -49,8 +49,8 @@ const VERSIONS = {
   "cordis@4.0.0-rc.16": {
     generation: "upstream-rc16", source: "cordiverse/cordis 8dece7f", adapter: true,
   },
-  "cordis@4.0.0-rc.16+fork": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 4bee750 起", adapter: true,
+  "cordis@4.0.0-rc.16+fork.6": {
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 3219692 起 (加载句柄)", adapter: true,
   },
 };
 

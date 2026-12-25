@@ -5,7 +5,7 @@
 
 const assert = require("assert");
 const path = require("path");
-const { Manager, I, fromFreer } = require("../runtime/rt.js");
+const { Manager, I, freerGen } = require("../runtime/rt.js");
 
 let checks = 0;
 function check(name, f) { f(); checks++; console.log(`ok - ${name}`); }
@@ -65,10 +65,10 @@ check("不是列表: 程序失败", () => {
 });
 
 check("freer 形式的循环可以从中间续上: 体里的节点是值, 再走一次得到同样的指令", () => {
-  const g1 = fromFreer(P.lister.body()), g2 = fromFreer(P.lister.body());
+  const g1 = freerGen(P.lister.body()), g2 = freerGen(P.lister.body());
   const run = (g) => { const ops = []; let s = g.next(); s = g.next({ names: ["a", "b"] }); while (!s.done) { ops.push(s.value.op + (s.value.value?.name ? ` ${s.value.value.name}` : "")); s = g.next(); } return ops; };
   assert.deepStrictEqual(run(g1), ["put a", "put b", "put listed"]);
-  assert.deepStrictEqual(run(g2), run(fromFreer(P.lister.body())));
+  assert.deepStrictEqual(run(g2), run(freerGen(P.lister.body())));
 });
 
 console.log(`${checks} checks passed`);
