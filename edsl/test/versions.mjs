@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): [CORDIS_ENTRY=<某份 Cordis 的 src/index.ts>] EXPECT=<包名@版本> node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs
-// 严格区分 Cordis 的版本与代际 (edsl/EDSL.md 第 28 节): 在加载钩子选的那份 Cordis 上检查
+// 严格区分 Cordis 的版本与代际 (edsl/FREER.md 第 28 节): 在加载钩子选的那份 Cordis 上检查
 //   - edsl/register.mjs 记下的身份就是 EXPECT, 实物的代际与版本表里写的相同, 而且只有一条探针成立;
 //   - 适配层支持的版本: toCordis 能用, 一个插件加载到 ACTIVE; 不支持的: toCordis 抛错, 写明缺什么;
 //   - 冒名: 拿这份 Cordis 的 Fiber 自称别的认得的版本, 一律因代际对不上被拒; 自称不认得的版本被拒;

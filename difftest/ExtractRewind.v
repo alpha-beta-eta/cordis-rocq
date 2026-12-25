@@ -9,7 +9,7 @@
     so it is an item on the undo stack ([UOp]) and [Kept] counts it: a
     program that put something after reading a replaced key has to be
     undone back past the read. rt.js puts the reads of freer plugins on the
-    stack for this reason (edsl/EDSL.md 21.4). Outputs are [unit]: rt.js
+    stack for this reason (edsl/FREER.md 21.4). Outputs are [unit]: rt.js
     hands the read value to the program, which the calculus does not
     model; the test programs ignore it.
 

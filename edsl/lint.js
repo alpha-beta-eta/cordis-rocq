@@ -1,5 +1,5 @@
 "use strict";
-// lint.js — 载荷 lint(edsl/EDSL.md 5.1、10.15)。
+// lint.js — 载荷 lint(edsl/EDSL.md 5.1、PROTOTYPE.md 10.15)。
 //
 // 用法: node lint.js out/racket/examples.js out/racket/dsh.js
 //

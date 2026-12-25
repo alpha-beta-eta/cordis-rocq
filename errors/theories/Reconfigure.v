@@ -1,4 +1,4 @@
-(** * Reloading only what a new configuration changes (edsl/EDSL.md 10.35)
+(** * Reloading only what a new configuration changes (edsl/PROTOTYPE.md 10.35)
 
     Configuration is part of the outside world: a component reads it with
     [EExt], and a new configuration is a new world ([Async.v]). The core

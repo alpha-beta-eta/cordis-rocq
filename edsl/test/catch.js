@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/catch.js [生成的模块]
-// 局部 catch (edsl/EDSL.md 22, theories/Ext/Catch.v): freer 程序的选择点 I.try(handler) ... I.endTry(). 主体中途失败时撤到
+// 局部 catch (edsl/FREER.md 22, theories/Ext/Catch.v): freer 程序的选择点 I.try(handler) ... I.endTry(). 主体中途失败时撤到
 // 选择点的栈深, 之前的项不动 (token 不变), 从 handler 继续. 逐步对照演算的是 difftest/catch/; 这里在 rt.js 自己的 settle 下看结局.
 
 const assert = require("assert");

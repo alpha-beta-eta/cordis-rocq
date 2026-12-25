@@ -1,5 +1,5 @@
 "use strict";
-// cordis-versions.js — 适配层认得的 Cordis:版本表与代际指纹(edsl/EDSL.md 第 28 节)。
+// cordis-versions.js — 适配层认得的 Cordis:版本表与代际指纹(edsl/FREER.md 第 28 节)。
 //
 // 两样都要对上才算认得:
 //   - 版本:包名 @ 版本号,来自 package.json。不在表里的一律拒绝,不按"大概兼容"放行。
@@ -28,7 +28,7 @@ const GENERATIONS = {
     probe: (p) => "_advance" in p && !("_setEpoch" in p) && !("_noteAccess" in p),
   },
   "fork-rc16": {
-    what: "私有 fork (alpha-beta-eta/cordis) 的 rc.16+fork.6:上游 rc.16 一代加上可选服务 present、公开的 fail 与 report、同步获取 hold、reconfigure, 回卷只给续跑加载的包用, 经加载句柄 load 与 version (edsl/EDSL.md 33.2)",
+    what: "私有 fork (alpha-beta-eta/cordis) 的 rc.16+fork.6:上游 rc.16 一代加上可选服务 present、公开的 fail 与 report、同步获取 hold、reconfigure, 回卷只给续跑加载的包用, 经加载句柄 load 与 version (edsl/FREER.md 33.2)",
     probe: (p) => "_advance" in p && "present" in p && "fail" in p && "report" in p && "hold" in p && "reconfigure" in p && "load" in p && "version" in p,
   },
 };

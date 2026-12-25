@@ -1,5 +1,5 @@
 "use strict";
-// gate.js — 运行时的模块闸门:载荷 lint 的 effect-module 规则在运行时的对应(edsl/EDSL.md 10.22)。
+// gate.js — 运行时的模块闸门:载荷 lint 的 effect-module 规则在运行时的对应(edsl/PROTOTYPE.md 10.22)。
 //
 // lint 静态地查载荷 require 了哪些模块,看不到 npm 包里面,也看不到运行时才拼出来的写法。闸门在 Node 的模块
 // 解析上装一个同步钩子(module.registerHooks 的 resolve),按导入者的角色拒绝 lint 禁止的内建模块,用的是
@@ -46,7 +46,7 @@ const edsl = path.resolve(__dirname, "..");
 const rel = (f) => (f.startsWith(edsl + path.sep) ? path.relative(edsl, f).split(path.sep).join("/") : f);
 
 function refusal(msg) {
-  const e = new Error(`gate: ${msg} (edsl/EDSL.md 10.22)`);
+  const e = new Error(`gate: ${msg} (edsl/PROTOTYPE.md 10.22)`);
   e.code = "ERR_EDSL_GATE";
   return e;
 }

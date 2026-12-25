@@ -421,7 +421,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 ### 3.3 按电平的反应 (`Ext/Each.v`,已形式化)
 
-`I-React` 按边沿:事件来了才实例化,插件之后才装、事件早已发过的实例没有效应。EDSL 的 `each`(EDSL.md 10.34)按电平:作用域每个在场的实例一个成员。它不是新规则,是带守卫的 `I-React n i e`:实例的条目键 `ent e` 有可见的提供者,`n` 还没有 `e` 的成员 (`EGuard`)。
+`I-React` 按边沿:事件来了才实例化,插件之后才装、事件早已发过的实例没有效应。EDSL 的 `each`(PROTOTYPE.md 10.34)按电平:作用域每个在场的实例一个成员。它不是新规则,是带守卫的 `I-React n i e`:实例的条目键 `ent e` 有可见的提供者,`n` 还没有 `e` 的成员 (`EGuard`)。
 
 - 每个带 `each` 的执行都是 `Intersect.v` 的执行 (`ereach_ireach`),3.2 的安全、包含、终止、不死锁原样成立 (`ewf_reachable`、`einv_reachable`、`equiet_settled`;终止与不死锁都不要程序有界,不死锁从 `IReachable` 出发)。
 - 守卫不会造第二个成员 (`each_once`);成员不提供键 (`NoProv`) 时,落定的状态上守卫满足的步一定能走 (`guard_runs`)。
@@ -553,9 +553,9 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
   - 理由:回卷的 fiber 不提供键,谁也不依赖它,它的步不改别人的目标 (`LFrame`)。度量按字典序:先是非叶 fiber 上 `TermWF.PhiW` 的向量 (`PhiA`、`nonleaf_drop`),再是叶 fiber 上按阶段的三元组 `nuE` 按名字排成的表 (`Bs`,按 `ListDec`;`leaf_measure`)。`es_deeper` 让依赖数下降,`es_resume` 回到目标等于视图的 `PRun`;再回卷要目标再变,那只能来自非叶 fiber 的步,它让 `PhiA` 下降 (`ext_drop`)。
   - 前提:秩与上界、`Hdeps`、`Hprovs`、`Hbody`,以及叶子组件的程序体不 spawn (`NoSpawnLeaf`;非叶组件可以 spawn,也可以反应)。不要程序有界、`HK`、`Total`。实例 `RewindEx.rewind_instance_converges`。
 - **实例。** `RewindEx.v`:D 在键 0、1 上登记,键 1 的提供者重启,D 只撤到键 1 的操作之下,保留键 0 的那一项 (`kept_nonempty`),等待、恢复、重新登记;`rewind_instance` 给出全部前提。`rewind_loop_gone`:REVIEW3 C4 的无进展循环在收紧后的规则下不再是一步。
-- **rt.js 的留下规则 (`Ext/RewindKeyFree.v`,2026-12-24)。** rt.js 的回卷除了不碰变了的键的 put 与读,还留下资源与 `on` 登记 (edsl/EDSL.md 第 32 节)。它不需要新的项:按 `errors/theories/Resource.v` 把获取读作世界键 `kr` 上的操作,`on` 登记读作组件的静态 `reacts` (不是项),each 成员、反应子 fiber 读作 `USpawn`,provide 读作 `UProv` (编码 `Enc`)。`rt_kept`:rt.js 的 `keptBy ks` 成立、`kr` 不在 `ks` 里,编码出的累加器就是 `Kept ks`;`rt_ks_world`:`ks` 只列声明的键、`kr` 不是声明的键时这个条件成立;`rt_nosp`:没有 spawn 项给出 `NoSp`;`rt_done`:rt.js 走的那一步就是 `es_done`,所以第 7 节的定理都管得到。`rt_kept_old`:旧规则蕴含新规则。`rt_needs_world`:`kr` 若在 `ks` 里,带获取的累加器都不是 `Kept`,条件去不掉。实例 `RewindEx.keyfree_instance`:把键 0 读作世界键,`es_done` 在 `r2` 留下的那一项就是一次获取,`rewind_instance` 就是留下资源的回卷。建模的主张 (没有证明的部分) 是编码本身:资源是世界键上的操作,回卷期间世界键的提供者不变;`on` 登记的行为同组件的静态反应。
+- **rt.js 的留下规则 (`Ext/RewindKeyFree.v`,2026-12-24)。** rt.js 的回卷除了不碰变了的键的 put 与读,还留下资源与 `on` 登记 (edsl/FREER.md 第 32 节)。它不需要新的项:按 `errors/theories/Resource.v` 把获取读作世界键 `kr` 上的操作,`on` 登记读作组件的静态 `reacts` (不是项),each 成员、反应子 fiber 读作 `USpawn`,provide 读作 `UProv` (编码 `Enc`)。`rt_kept`:rt.js 的 `keptBy ks` 成立、`kr` 不在 `ks` 里,编码出的累加器就是 `Kept ks`;`rt_ks_world`:`ks` 只列声明的键、`kr` 不是声明的键时这个条件成立;`rt_nosp`:没有 spawn 项给出 `NoSp`;`rt_done`:rt.js 走的那一步就是 `es_done`,所以第 7 节的定理都管得到。`rt_kept_old`:旧规则蕴含新规则。`rt_needs_world`:`kr` 若在 `ks` 里,带获取的累加器都不是 `Kept`,条件去不掉。实例 `RewindEx.keyfree_instance`:把键 0 读作世界键,`es_done` 在 `r2` 留下的那一项就是一次获取,`rewind_instance` 就是留下资源的回卷。建模的主张 (没有证明的部分) 是编码本身:资源是世界键上的操作,回卷期间世界键的提供者不变;`on` 登记的行为同组件的静态反应。
 - **算出的恢复点 (`Ext/RewindResume.v`,2026-12-24)。** `resume` 把恢复点算出来:`evs_of` 从保留的项读出轨迹事件 (`UOp` 读操作日志,`UProv` 读初始状态),`walk` 沿这些事件从旧到新走程序体,每个续延的参数取程序自己那条操作在重放状态上的输出,与 `Tr` 一样;它只看键与程序,不比较操作,所以 `Op` 不需要可判定相等。`walk_tr`:任何轨迹的程序都是 `walk` 的结果 (与 `tr_det` 合起来,轨迹允许的程序只有这一个)。`tr_narrow`:`c` 的轨迹,若保留的项不碰 `ks` (`Kept ks`),就是 `drop c ks` 读去掉 `ks` 的视图的轨迹,与 `tr_widen` 方向相反。不变式 `RT`:处在 `PRew`、`PGive` 的 fiber,它的项对应自己组件与视图的一段轨迹;`RI` (`PInv`、阶段不变式、`RT`) 被每个不带编排的扩展步保持 (`ri_step`),初态成立 (`ri_init`)。于是 `done_resume`、`deeper_resume`:`RI` 状态里,`es_done`、`es_deeper` 的其余前提成立时,`resume` 有结果且满足轨迹前提;`es_done_computed`、`es_deeper_computed` 给出这一步本身,`ri_done_computed`、`ri_deeper_computed` 对从 `init` 出发的任意不带编排的扩展执行成立。前提是 `Episode.pinv_step` 的那些 (秩、`Total`、合流的服务假设),因为运行中 fiber 的轨迹来自 `EPInv`;不要 `NoSpawn`,不要载入界。实现那一侧剩下的只是"自己的续点等于 `walk`",由对拍检查 (`difftest/ExtractRewind.v` 的 `rwalk` 就是带检查的 `walk`)。
-- **嵌套的效应 (`Ext/EffectForest.v`,2026-12-25)。** fork 的核心 (`52f2a7e` 起) 把一个效应 setup 期间登记的效应挂成它的子项 (edsl/EDSL.md 33.2),每个 fiber 的效应是一片树林。这个文件证明,按顶层节点读,树林就是演算的平的撤销栈:撤销次序是关闭次序的逆序 (`undo_rev`、`wb_undo`),分组不改变后进先出;监听器与别的 fiber 的 setup 登记的效应留在顶层,不碰打开的 setup (`exec_barrier`);setup 抛错时什么也不留,收集到的按逆序撤 (`exec_abort`,失败原子性);留下前 n 个顶层节点是在括号边界上切开运行,回卷日志 (根) 在同一处切开 (`exec_cut`、`log_cut`);按根读出的累加器里,`LUndo` 先弹的正是丢掉的节点,每个顶层节点的撤销是一块 (`acc_kept`、`undo_blocks`)。只关于括号序列与树,不依赖演算的文件。没证的是读法本身:每条有效应的指令恰好一个顶层节点。`rc.16+fork.6` 起续跑经加载句柄按次序认领留下的顶层节点 (edsl/EDSL.md 34.8), 不再由核心按位置对上。
+- **嵌套的效应 (`Ext/EffectForest.v`,2026-12-25)。** fork 的核心 (`52f2a7e` 起) 把一个效应 setup 期间登记的效应挂成它的子项 (edsl/FREER.md 33.2),每个 fiber 的效应是一片树林。这个文件证明,按顶层节点读,树林就是演算的平的撤销栈:撤销次序是关闭次序的逆序 (`undo_rev`、`wb_undo`),分组不改变后进先出;监听器与别的 fiber 的 setup 登记的效应留在顶层,不碰打开的 setup (`exec_barrier`);setup 抛错时什么也不留,收集到的按逆序撤 (`exec_abort`,失败原子性);留下前 n 个顶层节点是在括号边界上切开运行,回卷日志 (根) 在同一处切开 (`exec_cut`、`log_cut`);按根读出的累加器里,`LUndo` 先弹的正是丢掉的节点,每个顶层节点的撤销是一块 (`acc_kept`、`undo_blocks`)。只关于括号序列与树,不依赖演算的文件。没证的是读法本身:每条有效应的指令恰好一个顶层节点。`rc.16+fork.6` 起续跑经加载句柄按次序认领留下的顶层节点 (edsl/FREER.md 34.8), 不再由核心按位置对上。
 - **接到续点 (`Ext/ForestResume.v`,2026-12-25)。** 把树林的切点接到 `RewindResume.v`:从树林读出的累加器弹出与丢掉的节点一样多的项,剩下的是留下的节点的累加器 (`pop_dropped`);在那里 `resume` 算出的程序就是 `es_done`、`es_deeper` 要的,它沿着恰好与留下的顶层节点一样多的事件走到,也就是 fork 回卷日志里留下的条数,fork 正从那里续上 (`forest_done`、`forest_deeper`);满足 `Tr` 前提的程序只有它一个 (`forest_done_same`、`forest_deeper_unique`)。定理在 `RI` 下陈述,`RI` 沿不带编排的扩展运行成立 (`ri_init`、`ri_run`)。
 - **没做。** 含叶子反应的编排之后的终止 (叶子的反应破坏 `LeafNS`;存在形式的活性已有);完全去掉 `NoSpawnLeaf`;带编排步的合流 (只有安全);提供键的 fiber 回卷。合流仍以全部 `PRun` 为前提。算出的恢复点只对不带编排的执行证了 (反应可能破坏 `PInv`);`Ext/RewindOpt.v` 的 `ro_grow` 的前提不会自动成立,由计算判定 (第 11 节);`Ext/Catch.v` 的 `cs_catch` 仍以 `Tr`/`Corr` 为前提。
 
@@ -579,7 +579,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 ## 9. 局部 catch (`Ext/Catch.v`,已形式化)
 
-程序标一个选择点 `try A else B`:A 中途失败时撤到选择点,保留之前的项,改走 B (edsl/EDSL.md 第 22 节)。与局部回卷一样,只对不提供键、不持有 spawn 项、没 dispose 的根开放。
+程序标一个选择点 `try A else B`:A 中途失败时撤到选择点,保留之前的项,改走 B (edsl/FREER.md 第 22 节)。与局部回卷一样,只对不提供键、不持有 spawn 项、没 dispose 的根开放。
 
 - **编码。** 表 `alt c j` 是在选择点 j 换成 handler 的同一组件 (前提 `Hdeps`、`Hprovs`);`home c` 是全部选择点都走主体的组件 (`Hhprovs`)。`cs_catch` 把失败中的 `Unloading acc w (Some e)` 换成 `alt c j` 的 `Loading P acc w`,错误清掉;恢复点 P 由前提给出 (`Tr`/`Corr`:`alt c j` 的一段轨迹产生了保留的项),同 `es_done`。`cs_home` 让非活动的根回到 `home c`:重新加载从主体开始。
 - **安全与恢复。** `catch_wf_step`、`catch_wf_run`:扩展执行保持 WF,对表只要 `Hdeps`、`Hprovs`、`Hhprovs`。`catch_sinvw_step`、`catch_no_trace`:从 `SInvW` 的状态出发,沿任何扩展执行 (含编排与反应) `INV` 保持;撤掉的 A 的项哪里也不再持有,不留痕迹。前提同 `StateInv.sinvw_step`。`crun_core`:核心执行是扩展执行。
@@ -589,17 +589,17 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 ## 10. fiber 内的并发 (`Ext/Par.v`,已形式化)
 
-程序写 `par A B`,各分支交错着走,一个分支等外部回答时别的分支照走 (edsl/EDSL.md 第 25 节)。一次加载走出的交错是一个顺序程序:按指令生效的次序排,在途的指令生效在落地的那一步。
+程序写 `par A B`,各分支交错着走,一个分支等外部回答时别的分支照走 (edsl/FREER.md 第 25 节)。一次加载走出的交错是一个顺序程序:按指令生效的次序排,在途的指令生效在落地的那一步。
 
 - **编码。** 关系 `sib c c'`:`c'` 是同一插件的另一个交错 (`Hsprovs`:所提供的键相同)。`ps_pick` 让 Inactive 的 fiber 换成任一个兄弟:根或子 fiber(子 fiber 保留它的父 fiber),提供与否都行(2026-12-25 推广,原先只对根)。之后的加载是这个组件的核心加载。交错边走边定,所以这一步事后读:开始之前换成的就是这次走出的那个。`Ext/Catch.v` 的 `cs_home` 是只有一个固定兄弟的特例。
 - **安全与恢复。** `par_wf_step`、`par_wf_run`;`par_sinvw_step`、`par_no_trace`,前提同 `StateInv.sinvw_step`;`prun_core`。
 - **证法。** 换组件时 fiber 什么也不持有,`Ext/Rewind.v` 的 `sw_wf`、`sw_item`、`sw_acc` 照用,同 `Catch.v` 的 `Home` 一节。子 fiber 用 `sw_wf_par`:换上的记录保留父 fiber,父 fiber 的撤销栈没动,里面仍有这个子 fiber 的 `USpawn`。
-- **运行时一侧由对拍支撑。** 交错的读法要运行时做到三点:分支失败时不再开始新指令,等在途的落地再失败;视图变了等落地再卸载;rt.js 与 fork 的包都在每个 fiber 上交错(根、子 fiber、提供者;rt.js 12-25 以前只在不提供的根上,edsl/EDSL.md 34.3)。`edsl/test/par.js` 把每次加载的日志与它走出的交错的顺序程序对拍:随机分支挑法与随机到来的回答,程序轮流放在根、提供者、子 fiber 上,全部一致。
+- **运行时一侧由对拍支撑。** 交错的读法要运行时做到三点:分支失败时不再开始新指令,等在途的落地再失败;视图变了等落地再卸载;rt.js 与 fork 的包都在每个 fiber 上交错(根、子 fiber、提供者;rt.js 12-25 以前只在不提供的根上,edsl/FREER.md 34.3)。`edsl/test/par.js` 把每次加载的日志与它走出的交错的顺序程序对拍:随机分支挑法与随机到来的回答,程序轮流放在根、提供者、子 fiber 上,全部一致。
 - **没做。** 终止与合流 (关于固定组件);分支之间传值;分支里的选择点与等待 (都是程序失败)。
 
 ## 11. 可选依赖上的局部回卷 (`Ext/RewindOpt.v`,已形式化)
 
-加载中途等待 (edsl/EDSL.md 第 26 节):`await k` 是对可选键的 `read k`,运行时在键缺席时不走它。键出现 (或可选键消失) 时,fiber 不必整个重载,只撤碰过它的项。这是局部回卷 (第 7 节) 与可选依赖 (第 1 节) 的组合。
+加载中途等待 (edsl/FREER.md 第 26 节):`await k` 是对可选键的 `read k`,运行时在键缺席时不走它。键出现 (或可选键消失) 时,fiber 不必整个重载,只撤碰过它的项。这是局部回卷 (第 7 节) 与可选依赖 (第 1 节) 的组合。
 
 - **编码。** 基础是 `Optional.v`:组件 `(c, S)`,`prog'` 把在场的 `S` 加进依赖、按 `S` 选程序体。扩展步是 `Optional.v` 的 `xstep` (`ro_x`),加上 `ro_grow`:不提供、没 spawn 过、没 dispose 的根,在转去卸载之后、没有失败时,可以停在撤到一半处,变成 `(c, present γ c)` 的 `Loading P acc w'`。其中 `w'` 是新依赖此刻 `resolve` 出的视图,`P` 由前提给出 (`Tr`/`Corr`,同 `es_done`)。它是 `es_done` 紧接 `es_resume`,中间换在场集;续上时新视图已经齐了,不需要去掉键的那个组件。
 - **安全与恢复。** `ro_wf_step`、`ro_wf_run` 不假设什么;`ro_sinvw_step`、`ro_no_trace` 的前提同 `StateInv.sinvw_step`;`rorun_x` 是保守性。`ro_grow_empty`:全部撤光时前提总成立,这一步就是 `Optional.v` 的重载。`ro_kept_pid`:留下的、碰新依赖的操作,都是在新视图给的 pid 下做的。
@@ -607,4 +607,4 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 - **没做。** 组合的合流、终止与活性 (各自单独成立);外部失败;提供者与 spawn 过的 fiber 仍整个重载。rt.js 的停止点 (第一个不再有项碰变了的键的地方) 满足前提这一点,由 `edsl/test/await.js` 的随机对比支撑 (先等后到与先到结局相同)。实现的续点与 `cresume` 相同这一点,同样只由对拍支撑。所有可达状态里旧组件的轨迹都存在 (`Ext/RewindResume.v` 的 `RT`) 这一点没证:`RewindOpt.v` 只保持 `SInvW`,不保持 `EPInv`,所以它在 `ro_grow_same_body` 里是前提。
 - **续点由计算判定 (`Ext/RewindOptResume.v`,2026-12-24)。** 与 `es_done` 不同,`ro_grow` 的前提不会自动成立:程序体按在场集选 (`xbody`),在场集变了,新程序体可以根本不以保留的项开头。所以这里证的是判定与充分条件。`cwalk` 沿保留的项从旧到新走新组件的程序体,逐项检查 `Tr`、`Corr` 的要求 (指令是该项的键上的操作、与日志里的操作相同,键是新组件的依赖、在新视图里解析到该项的 pid),要操作有可判定相等 (`Op_eq_dec`,同 `difftest/ExtractRewind.v` 的 `rwalk`)。`premise_iff`:保留的项都是操作时,前提对 `P` 成立当且仅当 `cresume` 返回 `P`;`only_ops`:`WF` 状态里不提供、不持有 spawn 项的根正是如此。`ro_grow_computed` 是去掉轨迹前提、改用 `cresume` 的 `ro_grow`,`ro_grow_resume` 说每个 `ro_grow` 都续在算出的点上。充分条件 `regrow`、`ro_grow_same_body`:保留的项对应旧组件与旧视图的一段轨迹,新程序体与旧的相同,每个保留项的键都是新组件的依赖、新视图把它解析到该项的 pid,则它们也对应新组件与新视图的同一段轨迹,`cresume` 有结果,`ro_grow` 可走。最后一个条件反过来就是 `ro_kept_pid`,所以它也是必要的。`Print Assumptions` 是 closed。
 
-第 7、9、10、11 节的扩展 (以及试运行与有界循环) 在私有 fork 上也有实现:包 `@cordisjs/freer`,跑在 fork 核心的 `rewind: true` 之上,与 rt.js 随机对拍一致。见 edsl/EDSL.md 第 27 节。
+第 7、9、10、11 节的扩展 (以及试运行与有界循环) 在私有 fork 上也有实现:包 `@cordisjs/freer`,跑在 fork 核心的 `rewind: true` 之上,与 rt.js 随机对拍一致。见 edsl/FREER.md 第 27 节。

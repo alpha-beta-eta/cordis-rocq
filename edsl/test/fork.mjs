@@ -13,7 +13,7 @@ const { I, Manager } = require('../runtime/rt.js')
 const FORK = process.env.FORK ?? '/mnt/d/cordis-fork'
 const { Context, FiberState } = await import(`${FORK}/packages/core/lib/index.js`)
 const F = await import(`${FORK}/packages/freer/lib/index.js`)
-// 严格认人 (edsl/EDSL.md 第 28 节): 构建出来的核心必须是 fork 的版本, 实物是 fork 一代
+// 严格认人 (edsl/FREER.md 第 28 节): 构建出来的核心必须是 fork 的版本, 实物是 fork 一代
 {
   const versions = require('../runtime/cordis-versions.js')
   const { Fiber } = await import(`${FORK}/packages/core/lib/index.js`)

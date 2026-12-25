@@ -1,6 +1,6 @@
 "use strict";
 // @michengai/dsh-skills-manager 的资源:业务逻辑原样取自发布包 @michengai/dsh-skills-manager@1.5.0 (Apache-2.0),不复制、
-// 不改动。生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.42。
+// 不改动。生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.42。
 //
 // 原插件的 apply(ctx) 在一个 fiber 里 (inject connection、skills、tools、sessions):建技能仓库的管理器,在 skills 的全局层
 // 登记一个外部技能 provider,在每个 agent 自己的 skills 上各登记一个 (agent/created、agent/disposed 两个监听器,装上时按

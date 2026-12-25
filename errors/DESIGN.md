@@ -474,7 +474,7 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/AsyncKind.v` | 5.2：外部失败的归因 | 完成 |
 | `theories/Resource.v` | 5.3 | 完成 |
 | `theories/CoreLiveTokenFrame.v`、`theories/ResourceExactness.v` | 5.3：全部卸载后每个入账的获取恰好释放或泄漏一次（[RESOURCE-EXACTNESS.md](RESOURCE-EXACTNESS.md)） | 完成 |
-| `theories/HandleScope.v` | 5.3：还有 fiber 解析某个提供时，提供之前获取的资源保持 `Live`（edsl/EDSL.md 10.37） | 完成 |
+| `theories/HandleScope.v` | 5.3：还有 fiber 解析某个提供时，提供之前获取的资源保持 `Live`（edsl/PROTOTYPE.md 10.37） | 完成 |
 | `theories/AsyncAcquire.v` | 5.2：异步获取读作一个原子的 `LStep`（edsl/EDSL.md 13.6） | 完成 |
 | `theories/LiveCell.v` | 5.3：子 fiber 交给外层闭包的服务不过期（edsl/EDSL.md 13.6） | 完成 |
 | `theories/Reconfigure.v` | 5.2：选择性重配置与全部替换一致（edsl/EDSL.md 13.6） | 完成 |

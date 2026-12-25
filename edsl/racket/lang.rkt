@@ -11,7 +11,7 @@
 ;;; 没有 #:host 的插件, 同名的键仍是普通的 EDSL 键.
 ;;;
 ;;; 外部读取: (x <- ext e) 向外部世界问请求 e, 按回答继续; 一次运行里同一个请求同一个回答, 外部拒绝即加载失败.
-;;; 持续的外部读取: (x <- observe e) 同 ext, 另外回答变了 (世界通知) 即重新问, 变了就重载这个组件 (edsl/EDSL.md 10.58).
+;;; 持续的外部读取: (x <- observe e) 同 ext, 另外回答变了 (世界通知) 即重新问, 变了就重载这个组件 (edsl/PROTOTYPE.md 10.58).
 ;;;
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
 ;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (edsl/PRIMITIVES.md).
@@ -22,13 +22,13 @@
 ;;; (record [claim (js ...)] [run (js ...)] [prio n]), 函数都不能是字面量 (docs/extensions/LAYERS.md 2.3).
 ;;; prio 写成字面量时要是非负整数. 实际值由所有者从全部层推导 (runtime/layers.js).
 ;;;
-;;; 宿主的作用域 (交集生命期, edsl/EDSL.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
+;;; 宿主的作用域 (交集生命期, edsl/PROTOTYPE.md 10.9): (on ev (x) #:scope s e body ...) 的反应子 fiber 依赖作用域 s
 ;;; 的实例 e (e 可以用 x), 实例与插件任一方结束即撤销. 作用域 s 在端口表的 scopes 中声明, 它的端口只能在
 ;;; 这样的反应里 put (形状检查同上), 别处一律报错.
-;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (edsl/EDSL.md 10.34): 每个实例 x 一个, 依赖它的条目,
+;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (edsl/PROTOTYPE.md 10.34): 每个实例 x 一个, 依赖它的条目,
 ;;; 端口同 #:scope 的反应; 与 on 不同, 不等事件, 插件装上时已有的实例也有. 按谓词挑实例写在 body 里.
-;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (edsl/EDSL.md 10.49).
-;;; (mount p) 同 (spawn p), 只是把子插件挂在所在作用域实例的上下文里 (dsh 的 agent.ctx.plugin, edsl/EDSL.md 10.59): 只能写在
+;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (edsl/PROTOTYPE.md 10.49).
+;;; (mount p) 同 (spawn p), 只是把子插件挂在所在作用域实例的上下文里 (dsh 的 agent.ctx.plugin, edsl/PROTOTYPE.md 10.59): 只能写在
 ;;; 端口表里标了 mount 的作用域的 each 与 on #:scope 的体里.
 ;;; 条目变了, 子 fiber 按新值重新加载 (条目键重新提供), 所以谓词读它就是"按谓词维持".
 ;;; (emit ev e) 发出事件 ev, 载荷 e (edsl/EDSL.md 第 18 节): 每个 Active、挂了 (on ev ...) 的 fiber 每挂一次起一个反应
@@ -36,20 +36,20 @@
 ;;; 持久数据 (edsl/PERSIST.md): #:data ([f 类型 默认值] ...) 声明根的数据, 类型是 int、string、bool、(list string)、
 ;;; (list int), 默认值是字面量 (列表写成 (list v ...)); 子插件写 #:data inherit 读祖先根的数据. (x <- data) 读,
 ;;; (update-data [f e] ...) 写 (只在反应里): 写即更新, 运行时按新数据重启根 (PROPERTIES.md 4.4.1).
-;;; 局部回卷 (edsl/EDSL.md 21): #:rewind 的插件在依赖换了提供者时只撤到不再碰它的地方, 再从那里续上;
+;;; 局部回卷 (edsl/FREER.md 21): #:rewind 的插件在依赖换了提供者时只撤到不再碰它的地方, 再从那里续上;
 ;;; JS 生成 freer 形式. 不能与 #:provide、#:export 同用.
 ;;;
-;;; 键卫生 (keys/, edsl/EDSL.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
+;;; 键卫生 (keys/, edsl/PROTOTYPE.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
 ;;; 依赖分两种: #:inject 与 #:optional 是导出名; #:local 是祖先私有地提供的名字. 一个名字只能是一种依赖,
 ;;; 也只能是私有或导出之一; 端口不能写进 #:local、#:export.
 ;;;
-;;; 平台 (edsl/EDSL.md 10.28): 生成器按一个目标平台跑解释 (sym.rkt 的 current-platform, 默认 linux).
+;;; 平台 (edsl/PROTOTYPE.md 10.28): 生成器按一个目标平台跑解释 (sym.rkt 的 current-platform, 默认 linux).
 ;;; (platform-case [(win32) s ...] ... [else s ...]) 按目标平台选一组语句, 没有匹配的子句且没有 else 时生成失败;
 ;;; (define-plugin p #:platform (win32) ...) 的插件只在列出的平台上生成, spawn 了别的平台上的插件是链接期错误.
 ;;; 选择在生成时做, 输出里没有分支: 每个平台各得一张静态的图. 平台名只能是 linux、win32、darwin.
 ;;;
-;;; 生成时的抽象 (edsl/EDSL.md 10.50): 模块顶层还可以写 (define-template (t 参数 ...) 语句 ...) 与
+;;; 生成时的抽象 (edsl/PROTOTYPE.md 10.50): 模块顶层还可以写 (define-template (t 参数 ...) 语句 ...) 与
 ;;; (define-literal 名字 (字面量 ...)). 语句的位置上 (t 实参 ...) 按语法代入展开 (卫生, 不许递归: 只能调用之前
 ;;; 定义的模板); (for-literal ([m 表]) 语句 ...) 对字面量表逐个代入; (case-literal m [(字面量 ...) 语句 ...] ... [else ...])
 ;;; 按字面量选一组语句. 都在展开期做完, 输出里没有模板; 展开出的语句照常过所有检查.
@@ -85,7 +85,7 @@
 (define-syntax-parameter data-decl #f)
 ;; 带作用域的反应里: 该作用域的端口表 (符号 -> jsexpr); 别处为 #f
 (define-syntax-parameter in-scope #f)
-;; 所在作用域能不能挂子插件 (端口表里作用域的 mount, edsl/EDSL.md 10.59): (mount p) 只能写在这样的作用域的 each 与 on #:scope 体里
+;; 所在作用域能不能挂子插件 (端口表里作用域的 mount, edsl/PROTOTYPE.md 10.59): (mount p) 只能写在这样的作用域的 each 与 on #:scope 体里
 (define-syntax-parameter in-scope-mount #f)
 
 (begin-for-syntax
@@ -122,9 +122,9 @@
   ;; 只能是 data (交给线程的 workerData)、limits (Worker 的 resourceLimits, 写成 record 字面量时字段只能是那四个, 字面量要是正数)
   ;; 与 crash.
   ;; tcp 同 listen, 只是不经 HTTP (每个连接交给处理器).
-  ;; crash (process、connect、worker 的选项, edsl/EDSL.md 10.56) 写成字面量时要是布尔; connect 另有 reconnect, 写成 record
+  ;; crash (process、connect、worker 的选项, edsl/PROTOTYPE.md 10.56) 写成字面量时要是布尔; connect 另有 reconnect, 写成 record
   ;; 字面量时字段只能是 delay 与 tries, 字面量要是正整数.
-  ;; 客户端原语 (edsl/EDSL.md 10.60, runtime/dom.js): dom-node 要父选择器与标签, 选项可省 (attrs 写成 record 字面量时属性名不能
+  ;; 客户端原语 (edsl/PROTOTYPE.md 10.60, runtime/dom.js): dom-node 要父选择器与标签, 选项可省 (attrs 写成 record 字面量时属性名不能
   ;; 以 on 开头, 字面量值要是字符串; text 字面量要是字符串); dom-listen 要目标 ("window" 或 "document")、事件名与处理器, 选项
   ;; capture、passive 是布尔; dom-watch 要选择器与处理器, 选项 childList、attributes、characterData、subtree 是布尔.
   ;; 选择器与事件名写成字面量时要是非空字符串, 标签要是元素名.
@@ -377,7 +377,7 @@
 (provide (rename-out [module-begin #%module-begin] [top-for-literal for-literal] [top-case-literal case-literal])
          define-plugin define-template define-literal define-plugin-template)
 
-;; 贡献键 (edsl/EDSL.md 10.19): 对 EDSL 键的 put 写成 record 字面量时, 检查贡献的字段. tag 由运行时填, 不能写;
+;; 贡献键 (edsl/PROTOTYPE.md 10.19): 对 EDSL 键的 put 写成 record 字面量时, 检查贡献的字段. tag 由运行时填, 不能写;
 ;; name 是字符串, public 是布尔, prio 是非负整数 (写成字面量时在这里查, 不是字面量的由运行时查).
 (define-for-syntax (contrib-check! e)
   (syntax-parse e
@@ -431,7 +431,7 @@
     #'(begin (define plugins (filter on-platform? (list name ...))) (provide plugins name ...))))
 
 ;;; ------------------------------------------------------------------
-;;; 生成时的抽象 (edsl/EDSL.md 10.50)
+;;; 生成时的抽象 (edsl/PROTOTYPE.md 10.50)
 
 (begin-for-syntax
   ;; 模板: pos 是定义的位置 (只能调用位置在前的模板), params 与 body 是定义处的语法 (quote-syntax)
@@ -714,7 +714,7 @@
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
      (for ([f (or (attribute pf) '())]) (check-platform! f))
      (define dat (and (attribute dspec) (parse-data #'dspec)))
-     ;; #:rewind (edsl/EDSL.md 21): rt.js 只回卷不提供的根 fiber
+     ;; #:rewind (edsl/FREER.md 21): rt.js 只回卷不提供的根 fiber
      (when (and (attribute rw) (pair? (append (ids 'p) (ids 'x))))
        (raise-syntax-error 'define-plugin "#:rewind 的插件不能 #:provide 或 #:export" (attribute rw)))
      (with-syntax ([(i ...) (ids 'i)]
@@ -822,7 +822,7 @@
     #:datum-literals (<- read read? ext observe entry data update-data put provide spawn mount on emit resource when if fail platform-case
                       for-literal case-literal try else loop par await)
     [(_) #'(done/r)]
-    ;; 生成时的抽象 (edsl/EDSL.md 10.50): 展开成语句, 接在 rest 前面
+    ;; 生成时的抽象 (edsl/PROTOTYPE.md 10.50): 展开成语句, 接在 rest 前面
     [(_ (for-literal ([m:id src]) s ...) rest ...)
      (define body (syntax->list #'(s ...)))
      (with-syntax ([(s* ...) (append* (for/list ([v (literal-values #'src)])
@@ -849,13 +849,13 @@
      (check-key! 'read #'k '(inject local provide))
      (port-read! 'read #'k)
      #'(read/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
-    ;; 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
+    ;; 外部读取 (errors/Async.v 的 EExt, edsl/PROTOTYPE.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
     [(_ (x:id <- ext e) rest ...)
      #'(ext/r (expr e) (λ (x) (stmts rest ...)))]
-    ;; 持续的外部读取 (edsl/EDSL.md 10.58): 同 ext, 世界通知回答变了时重新问
+    ;; 持续的外部读取 (edsl/PROTOTYPE.md 10.58): 同 ext, 世界通知回答变了时重新问
     [(_ (x:id <- observe e) rest ...)
      #'(ext/r (expr e) (λ (x) (stmts rest ...)) #t)]
-    ;; 实例条目 (edsl/EDSL.md 10.49): 只在带作用域的子 fiber 里, 那里条目键是依赖, 总在场
+    ;; 实例条目 (edsl/PROTOTYPE.md 10.49): 只在带作用域的子 fiber 里, 那里条目键是依赖, 总在场
     [(_ (x:id <- (~and e entry)) rest ...)
      (unless (syntax-parameter-value #'in-scope)
        (raise-syntax-error 'entry "entry 只能写在 each 或 on #:scope 的体里 (别处没有所在的实例)" #'e))
@@ -874,7 +874,7 @@
        (for ([f (syntax->list #'(f ...))] #:unless (member (symbol->string (syntax-e f)) dd))
          (raise-syntax-error 'update-data (format "数据没有字段 ~a" (syntax-e f)) f)))
      #'(update-data/r (expr (record [f e] ...)) (stmts rest ...))]
-    ;; 加载中途等待 (edsl/EDSL.md 26): 读可选键 k, 它不在时停下等它出现
+    ;; 加载中途等待 (edsl/FREER.md 26): 读可选键 k, 它不在时停下等它出现
     [(_ (x:id <- await k:id) rest ...)
      (check-key! 'await #'k '(optional))
      #'(await/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
@@ -906,7 +906,7 @@
      (with-syntax ([c (plugin-name-of #'nm #'nm)]) #'(spawn/r c (stmts rest ...)))]
     [(_ (spawn c:id) rest ...)
      #'(spawn/r c (stmts rest ...))]
-    ;; 挂进作用域实例的上下文 (edsl/EDSL.md 10.59)
+    ;; 挂进作用域实例的上下文 (edsl/PROTOTYPE.md 10.59)
     [(_ (mount nm) rest ...)
      (unless (syntax-parameter-value #'in-scope-mount)
        (raise-syntax-error 'mount
@@ -959,17 +959,17 @@
     [(_ (when c s ...) rest ...+) #'(seq/r (stmts (when c s ...)) (stmts rest ...))]
     [(_ (if c (s ...) (t ...))) #'(if/r (expr c) (stmts s ...) (stmts t ...))]
     [(_ (if c (s ...) (t ...)) rest ...+) #'(seq/r (stmts (if c (s ...) (t ...))) (stmts rest ...))]
-    ;; 局部 catch (edsl/EDSL.md 22): 主体中途失败时撤到 try 之前, 改走 else 的语句
+    ;; 局部 catch (edsl/FREER.md 22): 主体中途失败时撤到 try 之前, 改走 else 的语句
     [(_ (try (s ...) (else h ...))) #'(try/r (stmts s ...) (stmts h ...))]
-    ;; 有界循环 (edsl/EDSL.md 24): 对列表 e 的每一项 x 走 s ..., 上界 n 是正的整数常量
+    ;; 有界循环 (edsl/FREER.md 24): 对列表 e 的每一项 x 走 s ..., 上界 n 是正的整数常量
     [(_ (loop (x:id e) #:max n:exact-positive-integer s ...)) #'(loop/r (expr e) 'n (λ (x) (stmts s ...)))]
     [(_ (~and t (loop . _)) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
     ;; 原样交回 try 语句 (而不是重新拼一个), 它的源码位置才留得住 (生成的 I.try 行要指回它)
     [(_ (~and t (try (s ...) (else h ...))) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
-    ;; fiber 内的并发 (edsl/EDSL.md 25): 至少两个分支, 交错着走, 全走完再往下; 分支里绑定的名字出不了分支
+    ;; fiber 内的并发 (edsl/FREER.md 25): 至少两个分支, 交错着走, 全走完再往下; 分支里绑定的名字出不了分支
     [(_ (par (s ...) (t ...) ...+)) #'(par/r (list (stmts s ...) (stmts t ...) ...))]
     [(_ (~and p (par . _)) rest ...+) #'(seq/r (stmts p) (stmts rest ...))]
-    ;; 模板调用 (edsl/EDSL.md 10.50)
+    ;; 模板调用 (edsl/PROTOTYPE.md 10.50)
     [(_ (~and call (t:id a ...)) rest ...)
      #:when (template-ref #'t)
      (with-syntax ([(s* ...) (expand-template (template-ref #'t) #'call)]) #'(stmts s* ... rest ...))]

@@ -70,7 +70,7 @@ async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
 // 闸门关着时组件体执行的次数. twice 在适配层上本来就只有一次: 适配层每条指令交出一次, A 失败撤走 G 时 Y 还在等外部读取,
 // Cordis 在 Y spawn P 之前就放弃了它 (checker/reach/twice.mjs 里 Y 是一段 await 之后直接 spawn, Cordis 插不进去).
 // 演算里的窗口在 A 的 LIFO 撤销中间 (P 已移除、G 还没撤), 适配层里那只是几个微任务.
-// fork 线 (edsl/EDSL.md 33.5) 的生成器插件交给 @cordisjs/freer, 开头多一步, Y 在 A 撤销的窗口里 spawn 了 P: 同演算的窗口, 两个场景都是 2 次
+// fork 线 (edsl/FREER.md 33.5) 的生成器插件交给 @cordisjs/freer, 开头多一步, Y 在 A 撤销的窗口里 spawn 了 P: 同演算的窗口, 两个场景都是 2 次
 const { cordisProfile } = require('../runtime/cordis.js')
 const forkLine = String(cordisProfile().generation).startsWith('fork')
 const EAGER = forkLine ? { twice: 2, twice_rank: 2 } : { twice: 1, twice_rank: 2 }

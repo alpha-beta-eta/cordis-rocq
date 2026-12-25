@@ -1,4 +1,4 @@
-(** * The resume point of [ro_grow], decided by computation (edsl/EDSL.md 26)
+(** * The resume point of [ro_grow], decided by computation (edsl/FREER.md 26)
 
     [Ext/RewindOpt.v]'s [ro_grow] lets an unloading root resume as its
     component with the present optional keys, from a program given by a

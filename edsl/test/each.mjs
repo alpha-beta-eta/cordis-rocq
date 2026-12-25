@@ -1,8 +1,8 @@
 // 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./edsl/register.mjs edsl/test/each.mjs
-// 按实例集合挂子 fiber (edsl/EDSL.md 10.34, 10.44) 经适配层在真实的 Cordis 上。
+// 按实例集合挂子 fiber (edsl/PROTOTYPE.md 10.34, 10.44) 经适配层在真实的 Cordis 上。
 //   - 键作用域: 与 test/each.js 同一个程序, 同样的检查; 另外每一项都在 rt.js 上走同一串事件, 终态相同。
 //   - 宿主作用域: dsh 的 agent (桩同 test/scope.mjs, 另有 agents 服务列出现有的 agent), 按电平: 先建的 agent 也有成员。
-//   - 实例条目 (I.entry, edsl/EDSL.md 10.49): 键作用域读条目键; 宿主作用域读 dsh 给的 { preset }, 会话换预设即按新条目重挂。
+//   - 实例条目 (I.entry, edsl/PROTOTYPE.md 10.49): 键作用域读条目键; 宿主作用域读 dsh 给的 { preset }, 会话换预设即按新条目重挂。
 
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
@@ -17,7 +17,7 @@ const { edsl_dsh_each, edsl_dsh_each_preset } = require('../out/racket/dsh.js')
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 
 function host() {
   const root = new Context()

@@ -23,7 +23,7 @@ committed after a loading episode was diverted requires a separate
 compensation obligation.
 
 The EDSL runtime avoids that case rather than compensating for it. Its
-asynchronous acquisitions (`listen`, `connect`; [EDSL.md](../edsl/EDSL.md) 10.14)
+asynchronous acquisitions (`listen`, `connect`; [PROTOTYPE.md](../edsl/PROTOTYPE.md) 10.14)
 are one `LStep` that takes time in the host: while the answer is pending, the
 fiber neither diverts nor restarts. The acquisition lands first, as the core's
 `may_step` lets an in-flight step land after the target has turned, and is

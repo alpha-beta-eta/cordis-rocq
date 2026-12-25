@@ -1,6 +1,6 @@
 # 载荷的运行时隔离:lint 之外还要不要一层
 
-2026-12-01。对照对象:EDSL 的载荷纪律(edsl/EDSL.md 5.1、5.2)、载荷 lint(`edsl/lint.js`,EDSL.md 10.15)、
+2026-12-01。对照对象:EDSL 的载荷纪律(edsl/EDSL.md 5.1、5.2)、载荷 lint(`edsl/lint.js`,PROTOTYPE.md 10.15)、
 运行时原语(10.11–10.17)、审计的 S3 项(docs/audit/PLUGIN-AUDIT.md);回答 EDSL.md 第 11 节待定问题 5:"只靠 lint,
 还是在运行时用 `vm`/Realm 之类加一层隔离"。
 
@@ -41,7 +41,7 @@
 `rt.js` 的 `payload(p)` 就是 `require(path.resolve(root, p))`:载荷与宿主同一个线程、同一个 realm、同一份模块缓存。
 `I.lazy` 保证加载期间不运行载荷代码,`seal` 保证卸载后闭包调不到,`handle` 保证资源本身不进控制流;但载荷一旦被构造,
 它能碰到的东西就是宿主能碰到的全部。同一插件的两个实例 `require` 到的是同一个模块对象,所以模块级状态天然跨实例,
-这是 `module-state` 规则存在的原因。lint 静态地补这一块(EDSL.md 10.15),自己说明"是近似,不是证明"。
+这是 `module-state` 规则存在的原因。lint 静态地补这一块(PROTOTYPE.md 10.15),自己说明"是近似,不是证明"。
 
 载荷实际收到的东西已经是能力式的:构造参数是程序里的数据、资源句柄换成的受限对象(`{ pid, stdin, … }`、调用期
 作用域 `c`、Worker 的 `{ postMessage, on, exited }`),拿不到 `ctx`、`ChildProcess`、`Worker` 本身。缺的只是"除此之外
@@ -140,7 +140,7 @@ SES 一列指"lockdown + 每个插件实例一个 Compartment,构造参数作为
 | `opaque-module`(npm 包) | 能:依赖装进同一或独立的 Compartment | 能,这正是它的用途 | 能:依赖的 `require` 同样经钩子 | — | — | — |
 | `unresolved` | 不能:只是运行时报错 | 不能 | 不能 | — | — | — |
 
-### 2.2 lint 已知漏掉的(EDSL.md 10.15)
+### 2.2 lint 已知漏掉的(PROTOTYPE.md 10.15)
 
 | 漏洞 | 运行时能否补 | 说明 |
 |---|---|---|
@@ -198,13 +198,13 @@ SES 一列指"lockdown + 每个插件实例一个 Compartment,构造参数作为
 - **做法**:rt.js(或 Cordis 适配层)启动时 `module.registerHooks`,`resolve` 钩子按 `context.parentURL` 判断导入者是否在
   载荷目录(或由载荷引入的包)之下,是则按角色(闭包、资源、Worker 脚本,与 lint 同一张表)拒绝。`process.getBuiltinModule`
   不经钩子(实测),继续由 lint 的 `global` 规则管,也可以在构造载荷时临时遮住。
-- **预期产出**:rt.js 中几十行;`test/gate.js` 的反例(直接、间接、`getBuiltinModule`、宿主不受影响);EDSL.md 10.15 的
+- **预期产出**:rt.js 中几十行;`test/gate.js` 的反例(直接、间接、`getBuiltinModule`、宿主不受影响);PROTOTYPE.md 10.15 的
   措辞改为"lint 静态查,闸门运行时查同一张表"。
 - **风险**:模块缓存共享:宿主先加载过的包,其内部 `require` 已经解析过,载荷再拿到它时闸门不再起作用;同一个包被宿主
   与载荷共用时归属不清。`registerHooks` 在 v25.4/v24.13.1 才到 release candidate(1.2),22 上是更早的阶段。
   只管模块,不管全局(计时器、`WebSocket`)。
 - **工作量**:小。
-- **状态**(2026-12-01):已做,见 EDSL.md 10.22。闸门在 `edsl/runtime/gate.js`(Worker 线程里经 `gate-worker.js` 预加载),
+- **状态**(2026-12-01):已做,见 PROTOTYPE.md 10.22。闸门在 `edsl/runtime/gate.js`(Worker 线程里经 `gate-worker.js` 预加载),
   表移到 `edsl/runtime/roles.js` 与 lint 共用;可选,`useGate()` 或 `EDSL_GATE=1` 打开,`check.sh` 的全部运行时测试都在闸门下跑。
   与上面预想不同的几处(Node 22.22.1 实测):`import()` 也经同一个钩子,能拒;除 `getBuiltinModule` 外,`require.main.require`、
   `module.parent.require`、`process.mainModule.require`、`Module._load`、`createRequire(宿主路径)` 借宿主的 `require` 绕过;Node 的

@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/loop.js 生成的模块 (out/racket/catch.js 或 out/ocaml/catch.js)
-// 有界循环 (edsl/EDSL.md 第 24 节): (loop (x e) #:max n s ...) 对列表的每一项走一遍体. 带 try 的插件是 freer 形式 (按下标递归),
+// 有界循环 (edsl/FREER.md 第 24 节): (loop (x e) #:max n s ...) 对列表的每一项走一遍体. 带 try 的插件是 freer 形式 (按下标递归),
 // 不带的是生成器形式 (for ... of). 列表长过上界或不是列表时程序失败 (可被 try 接住).
 
 const assert = require("assert");

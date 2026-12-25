@@ -119,7 +119,7 @@ route    再启用后           已登记, handler#1
 
 插件停用后，路由仍挂着旧实例的处理器，并且照常应答；被正确撤掉的路由应该像对照那样返回 404。再启用后挂的仍是同一个处理器函数，新实例的登记全部撞名，被插件吞成了警告。
 
-补记 (2026-11-29，`scenarios/wmcp-lifecycle.json`)：驱动新增建 agent 与看 agent 作用域里工具的操作之后，审计记的另一处也在真实宿主上复现了：插件停用后，它挂在 agent 上的 `tools.restrict` 不撤。停用之后驱动自己登记一个同名的 `windows_desktop`，a1 仍然看不见它。EDSL 改写 (`edsl/dsh/wmcp`，同一个场景 `edsl-wmcp.json`) 在这一步看得见，路由也不残留，见 edsl/EDSL.md 10.10。
+补记 (2026-11-29，`scenarios/wmcp-lifecycle.json`)：驱动新增建 agent 与看 agent 作用域里工具的操作之后，审计记的另一处也在真实宿主上复现了：插件停用后，它挂在 agent 上的 `tools.restrict` 不撤。停用之后驱动自己登记一个同名的 `windows_desktop`，a1 仍然看不见它。EDSL 改写 (`edsl/dsh/wmcp`，同一个场景 `edsl-wmcp.json`) 在这一步看得见，路由也不残留，见 edsl/PROTOTYPE.md 10.10。
 
 **A dsh-whale-widget：复现。** 驱动先占住 whale 的第 2 条路由 `/dsh-whale/rua.gif`：
 
@@ -349,7 +349,7 @@ config 写 off、false 后重装 standard, 段还在                            
 `showPromptToggle` 标成 `.extra("volatile", true)`，当前 dsh 的 schemastery 对这类字段交给 `apply` 的是 Volatile 引用 (要
 `.get()`)。原插件直接拿它判断：`resolvePromptMode` 认不出 `config.promptMode` 是合法档位，`config.promptEnabled !== false`
 恒真 (`lib/index.js:6150`、`:6495`)，所以启动时总是 standard，按钮总是显示；条目配置里存的 plus 或 off 不起作用，经档位端点
-存下的选择在重启、重装或 settings 回来之后都丢了 (上表 "settings 回来" 与两行 "重装")。改写取出值再判断 (edsl/EDSL.md 10.45)。
+存下的选择在重启、重装或 settings 回来之后都丢了 (上表 "settings 回来" 与两行 "重装")。改写取出值再判断 (edsl/PROTOTYPE.md 10.45)。
 `edsl/test/genui.mjs` 第 4、6 项在桩宿主上测同样的事。
 
 其余的差别：settings 不在时原插件的 POST 只改内存 (重载即丢)，改写答 503；systemPrompt 重启时原插件整个重挂；段名被占后，
@@ -376,7 +376,7 @@ config 改 provider          上下文 1103 -> 1097, epoch 不变              �
 
 **卸载后 OAuth 回调服务器还在听** (审计 R2，真实宿主上复现)。订阅登录在 HTTP 处理器里经 `startLoopback` 起固定端口的服务器
 (chatgpt 1455、grok 56121、google 51121)，最长等 10 分钟，不归任何 fiber。改写记下回答里授权地址的 `redirect_uri`，外层资源
-释放时向它发一个不带 code 的回调，原插件自己答错误页并 close (edsl/EDSL.md 10.46)。
+释放时向它发一个不带 code 的回调，原插件自己答错误页并 close (edsl/PROTOTYPE.md 10.46)。
 
 **systemPrompt 回调里在根 ctx 上 inject credentials** (审计 R1)。桩宿主上 (`edsl/test/imagegen.mjs`) systemPrompt 换实例三次，
 原插件 credentials 上的监听器累积到 4 份；这一版真实宿主上看不出来，因为 tools 服务依赖 systemPrompt，原插件 inject 了 tools，
@@ -403,7 +403,7 @@ user-questions 还没激活，`ctx.get` 取不到，问答通道不装，之后�
 
 **猴补丁 userQuestions.ask 且不还原** (审计 S3，真实宿主上复现)。补丁打在服务实例上并留下 `__qqQuestionPatched` 标记；
 再重载时新实例见标记在就跳过，旧闭包查的是已经 dispose 的会话管理器，QQ 会话的提问不再经 QQ；停用后补丁还在。改写在 apply
-期间交给原插件一个替身，拿到 `qqRoutedAsk` 后作为 `user-questions/request` 的应答者登记 (edsl/EDSL.md 10.47)。
+期间交给原插件一个替身，拿到 `qqRoutedAsk` 后作为 `user-questions/request` 的应答者登记 (edsl/PROTOTYPE.md 10.47)。
 
 **tools 换实例后工具没了** (审计 S1)。原插件不 inject tools，tools 换实例时它不重启，工具留在旧实例上；改写的 send-file 子
 fiber inject tools，跟着重登记。
@@ -428,7 +428,7 @@ live 节热更新 (三组开一组关) 工具 13/13 与 4/5, 不重挂          
 ```
 
 改写的第一版在 sessionProjections 重启时引擎重起了两次：根可选地读 agents，sessionProjections 一重启 agents 跟着换实例。
-原插件调用期才 `ctx.get('agents')`，所以改成由子 fiber 读 (edsl/EDSL.md 10.48)。另外 llm 重启之后，改写的进程少一个
+原插件调用期才 `ctx.get('agents')`，所以改成由子 fiber 读 (edsl/PROTOTYPE.md 10.48)。另外 llm 重启之后，改写的进程少一个
 Timeout (5→4)，之后一直是 4；原插件每次重跑 apply 都回到 5。少的是哪一个计时器没有查清，卸载后两边都是 0。
 
 @xmanrui/dsh-im 与 `sessionController`、`workspaceController` (`scenarios/im-late-controllers.json`)：
@@ -589,7 +589,7 @@ checker 的见证 `dsh-ops-fault-systemPrompt.section-2`：第 2 次 `systemProm
 
 ### dsh-ops 的 volatile 标记不起作用 (2026-12-08)
 
-dsh-ops 0.5.5 的 Config 给模式开关 (`<模式>.enabled`、`dynamicTools`、`hideOfficialTools` 等与 `global` 的同名项) 标了 volatile，意思是改了不必重挂条目。真实宿主上 (`real/make-ops-switch.mjs`，`real/run-ops.sh switch`) 每改一个开关，根 fiber 的版本号都加一，整项重挂，十几个 fiber 与全部监听器重来。原因在 `@deepseek-ai/cordis-plugin-loader`：`equalExceptVolatile` 只在 `schema['~standard'].vendor === 'schemastery'` 时才看 volatile 标记，`_commitVolatile` 也要 Schemastery 的 Volatile 引用；dsh-ops 的 Config 是自己写的描述 (vendor `dsh-ops`)，loader 认不出标记，当成普通的配置变更。结果本身是对的：带着同样的配置重装得到的结构与工具与运行时改过之后逐项相同，原插件的 apply 本来也不听 `loader/volatile-update`。代价是一次开关等于一次卸载再装，正在跑的会话的工具被撤下再登记。EDSL 改写 (edsl/EDSL.md 10.53) 导出 Schemastery 的 Config，同一场景下根 fiber 不动，只重挂改了那一节的模式。
+dsh-ops 0.5.5 的 Config 给模式开关 (`<模式>.enabled`、`dynamicTools`、`hideOfficialTools` 等与 `global` 的同名项) 标了 volatile，意思是改了不必重挂条目。真实宿主上 (`real/make-ops-switch.mjs`，`real/run-ops.sh switch`) 每改一个开关，根 fiber 的版本号都加一，整项重挂，十几个 fiber 与全部监听器重来。原因在 `@deepseek-ai/cordis-plugin-loader`：`equalExceptVolatile` 只在 `schema['~standard'].vendor === 'schemastery'` 时才看 volatile 标记，`_commitVolatile` 也要 Schemastery 的 Volatile 引用；dsh-ops 的 Config 是自己写的描述 (vendor `dsh-ops`)，loader 认不出标记，当成普通的配置变更。结果本身是对的：带着同样的配置重装得到的结构与工具与运行时改过之后逐项相同，原插件的 apply 本来也不听 `loader/volatile-update`。代价是一次开关等于一次卸载再装，正在跑的会话的工具被撤下再登记。EDSL 改写 (edsl/PROTOTYPE.md 10.53) 导出 Schemastery 的 Config，同一场景下根 fiber 不动，只重挂改了那一节的模式。
 
 ## 模板之外的序列 (2026-11-26)
 

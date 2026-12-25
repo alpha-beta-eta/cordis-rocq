@@ -1,4 +1,4 @@
-// dsh 宿主与非 EDSL 插件在 SES lockdown 下能否运行 (edsl/EDSL.md 10.54, 11 第 5 条).
+// dsh 宿主与非 EDSL 插件在 SES lockdown 下能否运行 (edsl/PROTOTYPE.md 10.54, EDSL.md 11 第 5 条).
 // 同一个场景跑两遍: 原样, 与宿主进程以 lockdown 预加载启动 (HOST_NODE_ARGS, 见 run.sh 与 lockdown-host.cjs).
 // 用法: node make-lockdown.mjs <插件名>...   (插件名是 loader 条目的 name, 即包名)
 const names = process.argv.slice(2)

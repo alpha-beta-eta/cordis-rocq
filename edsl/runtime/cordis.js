@@ -4,7 +4,7 @@
 // 生成的插件与 rt.js 用同一种形状:{ name, inject, optional, provide, body },body 是交出指令 I.* 的生成器。
 // toCordis(plugin) 把它变成 Cordis 插件 { name, inject, apply },不引用 Cordis 本身,只用 apply 收到的 ctx。
 //
-// 支持三份 Cordis(edsl/EDSL.md 第 28、29、33 节):dsh 带的 4.2.1,上游 rc.16,与私有 fork 的 rc.16+fork.6。
+// 支持三份 Cordis(edsl/FREER.md 第 28、29、33 节):dsh 带的 4.2.1,上游 rc.16,与私有 fork 的 rc.16+fork.6。
 // 碰 Cordis 内部的几处都经按代际的内核 K() 走,下面写的是共同的做法,括号里注明各代的内部。fork 的内核只用公开接口:
 // 演算要的语义(失败按视图记录、串行撤销、可选依赖、回卷)在 fork 里,适配层在 fork 上不碰任何私有成员(第 33 节)。
 //
@@ -45,11 +45,11 @@
 //     带作用域的反应 I.on(ev, h, { name, of, ports }) 的子 fiber 是本 fiber 的子 fiber(本 fiber 卸载时随之
 //     撤销),同时监视作用域实例(of(载荷))的结束,结束即 dispose 子 fiber。子 fiber 里 put 到作用域端口的,
 //     落到作用域实例自己的上下文上(如 agent.ctx 的 tools.restrict)。演算还保证作用域实例在效应撤销之前
-//     一项也不撤销(held);作用域实例不是 EDSL 的 fiber,Cordis 上做不到这一点,见 edsl/EDSL.md 10.9。
-//     按实例集合挂子 fiber I.each({ name, ports }, h)(edsl/EDSL.md 10.34、10.44):作用域的每个现有实例一个成员,按电平,
+//     一项也不撤销(held);作用域实例不是 EDSL 的 fiber,Cordis 上做不到这一点,见 edsl/PROTOTYPE.md 10.9。
+//     按实例集合挂子 fiber I.each({ name, ports }, h)(edsl/PROTOTYPE.md 10.34、10.44):作用域的每个现有实例一个成员,按电平,
 //     插件之后才装、早已出现的实例也有。键作用域的实例是有可见提供者的 EDSL 键 `${name}#${i}`,成员 inject 它,实例不在时
 //     停在 PENDING,不撤;宿主作用域的实例由宿主描述的 list 列出、appear 报告,实例结束即撤成员。
-//     实例条目 I.entry()(edsl/EDSL.md 10.49):带作用域的子 fiber(each 的成员与 on 的作用域子 fiber)读所在实例的条目。
+//     实例条目 I.entry()(edsl/PROTOTYPE.md 10.49):带作用域的子 fiber(each 的成员与 on 的作用域子 fiber)读所在实例的条目。
 //     键作用域读条目键 svc(`${name}#${i}`) 的冻结部分,条目重新提供时 Cordis 重载子 fiber;宿主作用域读宿主描述的
 //     entry(ctx, 实例) 在子 fiber 加载时的快照,宿主描述的 changed(ctx, 实例, cb) 报告条目可能变了,适配层重新取,
 //     不同即撤下子 fiber 按新快照重挂(演算里就是条目键重新提供、子 fiber 重新加载)。
@@ -67,12 +67,12 @@ const touched = (plugin, ins) => {
   return ambient(plugin, k) ? null : k;
 };
 // 回卷不跨过的项 (rt.js 的 keptBy 只留 put、读与不碰键的资源、on 登记): 回卷撤到它下面, 所以 fork 线上它们的 effect 碰全部声明的依赖
-// (屏障)。资源与 on 不在这里: 它们不碰键 (edsl/EDSL.md 32 节)
+// (屏障)。资源与 on 不在这里: 它们不碰键 (edsl/FREER.md 32 节)
 const BARRIER_OPS = new Set(["each", "provide", "layer"]);
 const layers = require("./layers.js");
 const versions = require("./cordis-versions.js");
 
-// 所用的 Cordis(edsl/EDSL.md 第 28 节)。适配层碰 Cordis 的内部,只对版本表里标了支持的版本成立,所以先认人:
+// 所用的 Cordis(edsl/FREER.md 第 28 节)。适配层碰 Cordis 的内部,只对版本表里标了支持的版本成立,所以先认人:
 // 身份 { name, version } 来自 useCordis 或 edsl/register.mjs(加载钩子选了哪份 Cordis,就记下它的 package.json);
 // Fiber 来自 useCordis 的参数,或按身份里的入口 require(与插件、宿主 import 到的是同一个模块实例)。
 // 版本不在表里、实物的代际与版本对不上、或适配层不支持这个版本,toCordis 就抛错;apply 时再核对
@@ -93,7 +93,7 @@ function checkFiber(fiber) {
   if (!(fiber instanceof p.Fiber)) throw new Error(`cordis.js: 这个 fiber 不是 ${p.key} 的 (混用了两份 Cordis)`);
 }
 
-// 内核:适配层碰 Cordis 内部的那几处,按代际各写一份(edsl/EDSL.md 第 29 节)。别处只经 K() 碰 Cordis 的 fiber:
+// 内核:适配层碰 Cordis 内部的那几处,按代际各写一份(edsl/FREER.md 第 29 节)。别处只经 K() 碰 Cordis 的 fiber:
 //   is(fiber, 状态名)、live(fiber)        状态(dsh 一代是数,rc.16 一代是字符串)
 //   gone(fiber)                            已处置或正在处置
 //   detach(ctx, dispose)                   把 ctx.provide/plugin/on 登记在 fiber 上的 disposer 摘下,改由撤销栈负责
@@ -156,7 +156,7 @@ const RC16_KERNEL = {
   report(ctx, err) { ctx.fiber._reportError(err); },
   selfStatus: (ctx, cb) => RC16_KERNEL.detach(ctx, ctx.on("internal/status", cb)),
 };
-// fork 的内核 (edsl/EDSL.md 第 33 节): 只用公开接口, 不碰任何私有成员。演算要的语义在 fork 里:
+// fork 的内核 (edsl/FREER.md 第 33 节): 只用公开接口, 不碰任何私有成员。演算要的语义在 fork 里:
 //   - 失败按视图记录 (依赖换了实现或消失就清除) 是核心自己的, viewFail 什么也不做;
 //   - 外部失败用 fiber.fail, 报告用 fiber.report, 失败的原因从 snapshot 读;
 //   - 可选依赖用核心的 optional 与 fiber.present (build), freer 程序交给 fork 的 @cordisjs/freer (nativeFreer)。
@@ -187,7 +187,7 @@ const FORK_KERNEL = {
   report(ctx, err) { ctx.fiber.report(err); },
   selfStatus: (ctx, cb) => rootOf(ctx).on("internal/status", cb),
 };
-// fork 一代 (rc.16+fork.6): fork 线的后端 (edsl/EDSL.md 第 33 节), 外部读取另走 forkExt
+// fork 一代 (rc.16+fork.6): fork 线的后端 (edsl/FREER.md 第 33 节), 外部读取另走 forkExt
 const KERNELS = { "dsh-4.2": DSH_KERNEL, "upstream-rc16": RC16_KERNEL, "fork-rc16": FORK_KERNEL };
 let kernelOf = null;
 function K() {
@@ -199,7 +199,7 @@ function K() {
 
 const svc = (k) => "edsl_" + String(k).replace(/[^A-Za-z0-9_]/g, "_");
 
-// 键卫生(edsl/EDSL.md 10.18):导出名还是 svc(k),在 Cordis 里一个名字只能有一个提供者,所以导出名有多个
+// 键卫生(edsl/PROTOTYPE.md 10.18):导出名还是 svc(k),在 Cordis 里一个名字只能有一个提供者,所以导出名有多个
 // 提供者时仍按 Cordis 的方式冲突(K4 还没有做,见那一节)。私有名按作用域区分:fiber 的作用域是规范路径(根是
 // 实例 id,默认插件名;第 j 次 spawn 是 `${scope}/${j}`;反应子 fiber 是 `${scope}/on:${事件}#${n}`),它私有地
 // 提供的名字 k 落到服务 svcPrivate(scope, k) 上,两个实例互不相干(K1、K3)。子 fiber 在 spawn 时拿到祖先私有名
@@ -308,7 +308,7 @@ function childEnv(plugin, kx) {
 }
 
 // EDSL 键的服务值:冻结部分 F 与贡献多重集 C(每项 { tag, value },tag 是贡献者 fiber 的作用域)。resolve 与 chain 是
-// 贡献键的推导(与 rt.js 的 Manager.resolve、chain 是同一份实现,edsl/EDSL.md 10.19)。
+// 贡献键的推导(与 rt.js 的 Manager.resolve、chain 是同一份实现,edsl/PROTOTYPE.md 10.19)。
 class Binding {
   constructor(F) { this.F = F; this.C = []; }
   resolve(name, { public: pub = false, tag = null } = {}) { return resolveContrib(this.C, tag, name, pub); }
@@ -369,13 +369,13 @@ const resources = { next: 0, held: new Set(), released: [], leaked: [] };
 // 异步获取的标记:exec 交回 { [PENDING]: promise, mod },加载循环等回答再提交
 const PENDING = Symbol("edsl.pending");
 
-// 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 与 rt.js 相同, 世界 world(组件名, 请求) 给回答 (可以是 promise),
+// 外部读取 (errors/Async.v 的 EExt, edsl/PROTOTYPE.md 10.20): 与 rt.js 相同, 世界 world(组件名, 请求) 给回答 (可以是 promise),
 // undefined 或抛错是拒绝; 按 (组件, 请求的规范序列化) 记住回答, 一次运行里同一个请求同一个回答. useWorld 换世界
 // (连同记住的回答一起清掉), forgetWorld(组件名) 让这个组件下次重新问 (编排者替换组件时用).
-// 世界的第三个参数是提问的 fiber 的 ctx (edsl/EDSL.md 10.57): 宿主据此找它的服务 (dsh 的世界读设置要 settings), 不是语义的一部分,
+// 世界的第三个参数是提问的 fiber 的 ctx (edsl/PROTOTYPE.md 10.57): 宿主据此找它的服务 (dsh 的世界读设置要 settings), 不是语义的一部分,
 // 回答仍只由请求与外部世界决定; 重新问 (reconfigure) 时交的是第一次提问的那个 ctx.
 const EXT = Symbol("edsl.ext");
-// w 是包了来源请求的世界 (rt.js 的 withSources, edsl/EDSL.md 10.61): { kind: "source" } 由资源模块作答, 其余交给 world
+// w 是包了来源请求的世界 (rt.js 的 withSources, edsl/PROTOTYPE.md 10.61): { kind: "source" } 由资源模块作答, 其余交给 world
 const worldState = { world: null, w: withSources(null), answers: new Map() };
 function useWorld(world) {
   forkForget(null);
@@ -388,7 +388,7 @@ function forgetWorld(name) {
   forkForget(name);
   for (const [k, a] of [...worldState.answers]) if (k.startsWith(name + "\u0000")) { worldState.answers.delete(k); unwatch(a); }
 }
-// 持续的外部读取 (rt.js 的 I.observe 与 Manager._watch, edsl/EDSL.md 10.58): 第一次问时经 world.watch(组件, 请求, notify, ctx) 订阅,
+// 持续的外部读取 (rt.js 的 I.observe 与 Manager._watch, edsl/PROTOTYPE.md 10.58): 第一次问时经 world.watch(组件, 请求, notify, ctx) 订阅,
 // 通知到来时下一轮事件循环对这个组件 reconfigure (同一轮里的多次通知并成一次; 世界常在宿主的登记调用里同步通知, 那时再读
 // 宿主的表可能撞上重入). 回答被忘掉时取消订阅
 function unwatch(a) {
@@ -432,7 +432,7 @@ function askWorld(name, req, ctx = null, watch = false) {
   else settle(r);
   return a;
 }
-// 运行期会改的配置 (edsl/EDSL.md 10.35, errors/theories/Reconfigure.v): 与 rt.js 的 Manager.reconfigure 相同。把记住的每个
+// 运行期会改的配置 (edsl/PROTOTYPE.md 10.35, errors/theories/Reconfigure.v): 与 rt.js 的 Manager.reconfigure 相同。把记住的每个
 // 回答重新问一遍 (names 给出时只问这些组件), 回答变了的组件才 forgetWorld 并重载它在 Cordis 上的 fiber (问过世界的那些),
 // 其余不动; 失败停着的 (比如原来的回答是拒绝) 清掉失败按新世界重来。世界给出异步回答时按变了算。返回重载了的组件名。
 // 重载是 Cordis 的 restart 那一步 (修订号加一再 _refresh), 先清 _error: 失败的 fiber 在 Cordis 里只有 update 才会重来,
@@ -466,7 +466,7 @@ function reconfigure(names = null) {
   return rerun((name) => !names || names.includes(name), forgetWorld, () => true);
 }
 
-// 条目的配置 (edsl/EDSL.md 10.43、10.45): 外部读取 { kind: "pluginConfig", name?, default? } 由适配层作答, 回答是读它的 fiber 所在条目
+// 条目的配置 (edsl/PROTOTYPE.md 10.43、10.45): 外部读取 { kind: "pluginConfig", name?, default? } 由适配层作答, 回答是读它的 fiber 所在条目
 // (根插件的 fiber) 当前的配置 (有 name 时只是那一项, 缺席读作 null)。配置是外部世界的一部分 (10.35), 这里把 10.43 的论证
 // 落到实处: 回答与别的外部读取一样按 (组件, 请求) 记住, 另按条目区分。dsh 的 loader 改条目的 volatile 字段时不重启插件,
 // 把新值提交进 effective config 里的引用 (Volatile, 经 .get() 读), 再只给条目自己的 fiber 发 loader/volatile-update; 适配层在
@@ -512,7 +512,7 @@ function dataNow(entry, fields) { return dataRecover(fields, unwrapConfig(entry.
 function configOf(entry, req) {
   const all = unwrapConfig(K().config(entry) ?? {});
   const v = req.name === undefined ? all : all?.[req.name];
-  // default: 缺席 (undefined 或 null) 时的回答, 让程序可以直接取字段 (edsl/EDSL.md 10.53)
+  // default: 缺席 (undefined 或 null) 时的回答, 让程序可以直接取字段 (edsl/PROTOTYPE.md 10.53)
   return v === undefined || v === null ? (req.default ?? null) : v;
 }
 // 条目的标识: Cordis 的 uid 只在一个根 Context 里唯一 (同一进程里可以有几个根, 测试就是这样), 所以另发一个进程内唯一的号
@@ -535,7 +535,7 @@ function reconfigureEntry(uid) {
   };
   return rerun((_name, a) => a.entry === uid, forget, (entry) => entry === uid);
 }
-// 条目根上的监听: loader 改了 volatile 字段 (edsl/EDSL.md 10.45)。返回 disposer, 它同时丢掉这个条目记住的配置回答
+// 条目根上的监听: loader 改了 volatile 字段 (edsl/PROTOTYPE.md 10.45)。返回 disposer, 它同时丢掉这个条目记住的配置回答
 // (条目卸载后不会再问; 再装是新的 fiber, 新的号)
 function watchVolatile(ctx) {
   const id = entryId(ctx.fiber);
@@ -545,7 +545,7 @@ function watchVolatile(ctx) {
     for (const [k, a] of [...worldState.answers]) if (a.entry === id) worldState.answers.delete(k);
   };
 }
-// fork 线的外部读取 (edsl/EDSL.md 33.3): 回答由核心的 fiber.external 记住 (按 Cordis 组件; 条目的配置用 scope: 'fiber',
+// fork 线的外部读取 (edsl/FREER.md 33.3): 回答由核心的 fiber.external 记住 (按 Cordis 组件; 条目的配置用 scope: 'fiber',
 // 只为问的那个 fiber 记住), observe 把世界的 watch 交给它。重读是核心的 registry.reconfigure 与 fiber.reconfigure: 等回答到来再比较
 // (通用线遇到异步回答就当作变了, 33.1 说的两条线之间的差别), 只重启读过变了的回答的 fiber。所以 fork 线上 reconfigure 交回 promise。
 // 记下问过的 fiber 与它的 Cordis 组件 (nats 里的 out), 换世界、forgetWorld、重读都经它们找到核心记住的回答
@@ -893,7 +893,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
         }
         case "spawn": {
           if (ins.mount) {
-            // 挂进作用域实例的上下文 (rt.js 的 I.mount, edsl/EDSL.md 10.59): 子 fiber 是那个上下文的插件, inject 的服务按它解析
+            // 挂进作用域实例的上下文 (rt.js 的 I.mount, edsl/PROTOTYPE.md 10.59): 子 fiber 是那个上下文的插件, inject 的服务按它解析
             // (dsh 的 agent 上下文里 tools 是 agent 那一层). 生命仍由撤销栈管: 本 fiber 撤销时处置它; 实例先结束时它随实例的
             // 上下文一起处置 (本 fiber 依赖实例, 也在卸载), 撤销栈上的处置这时什么也不做
             const sc = plugin.scope;
@@ -971,7 +971,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
           return undefined;
         }
         case "resource": {
-          // fork 线 (edsl/EDSL.md 33.3): 资源自己结束交给核心 (fiber.hold 的 end), 提交时再接上
+          // fork 线 (edsl/FREER.md 33.3): 资源自己结束交给核心 (fiber.hold 的 end), 提交时再接上
           const held = K().native === true ? { end: null, early: null, released: false } : null;
           const crash = held === null ? onCrash : (why) => {
             if (held.released || st.dead) return;
@@ -1026,7 +1026,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
         case "fail":
           throw kinded(new Error(ins.why), "program");
         case "each": {
-          // 按实例集合挂子 fiber (edsl/EDSL.md 10.34, Ext/Each.v): 每个现有实例一个成员, 按电平。
+          // 按实例集合挂子 fiber (edsl/PROTOTYPE.md 10.34, Ext/Each.v): 每个现有实例一个成员, 按电平。
           if (!ins.scope || typeof ins.scope.name !== "string" || !Array.isArray(ins.scope.ports ?? []))
             throw new Error("each: scope must be { name, ports }");
           const sc = scopeOf(plugin, ins.scope.name);
@@ -1094,7 +1094,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
           throw new Error(`bad instruction ${ins.op}`);
       }
     };
-    // 资源自己结束 (rt.js 的 withCrash 与 Manager.crash, edsl/EDSL.md 10.56): 加载中的由指令循环在下一条指令前抛出
+    // 资源自己结束 (rt.js 的 withCrash 与 Manager.crash, edsl/PROTOTYPE.md 10.56): 加载中的由指令循环在下一条指令前抛出
     // (种类 external), Active 的经 crashActive 记为失败并卸载. 撤销栈已经在跑 (st.dead) 时资源正被释放, 不算
     let crashed = null;
     const onCrash = (why) => {
@@ -1133,7 +1133,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
     return { exec, binding, owned, commit, crashCheck, onCrash, ended: () => forkEnded };
 }
 
-// 一次加载:按顺序执行指令,撤销项压入 acc(表头是最近的一项)。通用线只跑生成器插件, freer 程序在 build 处拒绝 (edsl/EDSL.md 第 34 节)
+// 一次加载:按顺序执行指令,撤销项压入 acc(表头是最近的一项)。通用线只跑生成器插件, freer 程序在 build 处拒绝 (edsl/FREER.md 第 34 节)
 // present: 在场的可选依赖 (通用线; fork 线不走这里, 见 nativeFreer)
 function makeApply(plugin, present, kx) {
   // 箭头函数:普通 function 会被 Cordis 当成类(isConstructor),用 new 调用
@@ -1252,17 +1252,17 @@ function toCordis(plugin, opts) {
   return build(plugin, { scope: String(opts.scope ?? opts.instance ?? plugin.name), env: opts.env ?? new Map(), entry: opts.entry ?? null, root: opts.root ?? null });
 }
 function build(plugin, kx) {
-  // fork 线 (edsl/EDSL.md 第 33 节): 生成器插件与 freer 插件都交给 fork 的 @cordisjs/freer, 每项撤销都是 fiber 的效应
+  // fork 线 (edsl/FREER.md 第 33 节): 生成器插件与 freer 插件都交给 fork 的 @cordisjs/freer, 每项撤销都是 fiber 的效应
   if (K().native === true) return nativeFreer(plugin, kx);
-  // 通用线不跑 freer 程序 (#:rewind、try、par、await 的插件), 也不模拟它们 (edsl/EDSL.md 第 34 节)
-  if (plugin.freer) throw new Error(`${plugin.name}: freer programs (#:rewind, try, par, await) run only on the fork line; ${cordisProfile().key} is on the generic line (edsl/EDSL.md 34)`);
+  // 通用线不跑 freer 程序 (#:rewind、try、par、await 的插件), 也不模拟它们 (edsl/FREER.md 第 34 节)
+  if (plugin.freer) throw new Error(`${plugin.name}: freer programs (#:rewind, try, par, await) run only on the fork line; ${cordisProfile().key} is on the generic line (edsl/FREER.md 34)`);
   const inject = [...cinject(plugin, plugin.inject), ...localInject(plugin, kx)];
   const apply = plugin.optional.length ? makeShell(plugin, kx) : makeApply(plugin, [], kx);
   apply.edsl = plugin; // spawn 时每次新建插件对象 (作用域不同); 观察者经它认出是哪个 EDSL 程序
   return { name: plugin.name, inject, apply };
 }
 
-// fork 线 (edsl/EDSL.md 第 33 节): 每个插件都交给 fork 的 @cordisjs/freer。freer 程序回卷、局部 catch、await、par 用 fork 核心的
+// fork 线 (edsl/FREER.md 第 33 节): 每个插件都交给 fork 的 @cordisjs/freer。freer 程序回卷、局部 catch、await、par 用 fork 核心的
 // 就地回卷; 生成器插件经 genFreer 成为一次性的 freer 链, 不回卷、不 catch, 只是借包让每项撤销都是 fiber 的效应。适配层只做两件事: 把 EDSL 的节点译成包的节点, 把每条有效应的 EDSL 指令放进一个包的 effect (machine 执行它,
 // 撤销项收进这个 effect 的撤销)。rt.js 的几条规则落在包的选项上:
 //   - 回卷 (rt.js 的 _rewindKeys): 嵌套的 (spawn 出来的) 与提供东西的插件不回卷 (rewind: false); 声明 rewind 的总回卷;
@@ -1436,7 +1436,7 @@ function nativeFreer(plugin, kx) {
     n.out = out;
     n.run = { ctx, config, st, later, m: machine(plugin, ctx, config, kx, st, plugin.inject) };
     // 本 fiber 就是条目的根。它在 freer 的标记之前登记, 回卷留下任何效应就留下它: 续跑的加载 (fork 的加载句柄,
-    // edsl/EDSL.md 33.2) 先认领它, 不再登记
+    // edsl/FREER.md 33.2) 先认领它, 不再登记
     if (!kx.entry) {
       const load = ctx.fiber.load;
       if (load?.pending > 0) load.adopt();

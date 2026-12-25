@@ -244,13 +244,13 @@
 
 ### 8.1 发现
 
-1. **只有回卷真要改核心。** 原先估计监督者与持久表也要改核心，结果都只用公开接口：监督者靠 `restart()` 清除失败（上游 #419）与状态事件，持久表靠 fork 已有的 `replace(..., { rollback: true })` 与 `replace` 事件。反过来，edsl 的 Cordis 适配层在 dsh 的 Cordis 上要碰的内部（`_setEpoch`、`_error`、`_revision`、`_refresh`，EDSL.md 10.5、10.44），在 fork 上都用不着了：失败按视图记录已经是核心的行为。各包用到的只有标了 `@experimental` 的 `internal/status`、`internal/service` 事件和 `ServiceRegistry.store`，库作者要观察生命周期，没有更正式的入口。
+1. **只有回卷真要改核心。** 原先估计监督者与持久表也要改核心，结果都只用公开接口：监督者靠 `restart()` 清除失败（上游 #419）与状态事件，持久表靠 fork 已有的 `replace(..., { rollback: true })` 与 `replace` 事件。反过来，edsl 的 Cordis 适配层在 dsh 的 Cordis 上要碰的内部（`_setEpoch`、`_error`、`_revision`、`_refresh`，PROTOTYPE.md 10.5、10.44），在 fork 上都用不着了：失败按视图记录已经是核心的行为。各包用到的只有标了 `@experimental` 的 `internal/status`、`internal/service` 事件和 `ServiceRegistry.store`，库作者要观察生命周期，没有更正式的入口。
 2. **回卷在 JS 里只能"重跑再按位置接回"。** `Ext/Rewind.v` 的程序体是一列操作，回卷后从切点接着执行。Cordis 的 `apply` 是不透明的函数，不能从中间续上，只能从头重跑，把切点之前的效应按位置认回来（比较 setup 的源码与标签），像 React 的 hooks。这带来两个演算里没有的问题：
    - 留下的效应拿着第一次运行的闭包。前缀里的处理器与重跑后新建的处理器各看各的局部变量（测试 "keeps the closures of the run that created a kept effect"：`[[1, 1], [2, 0]]`）。演算的程序体没有局部状态，所以不出这个问题。
    - 认回只能是启发式的：源码相同而捕获的值不同，查不出来。认不上时整体重载，这一步是安全的，但"源码相同"不等于"同一个操作"。
    所以回卷适合状态都在效应与服务里的程序；在 Cordis 上它只能是作者自己声明、自己担保的优化。rt.js 也续不上：它的程序体是生成器（`f.gen.next(f.last)`），生成器只能跑一次、不能复制。要真正从切点续上，程序要写成显式带续延的形式（freer monad），见 8.2。
 3. **"操作在哪个键上"要靠访问记录近似。** 演算里每个操作写明它用的键。fork 记的是加载期间第一次经 `ctx[name]` 读服务的位置，切点取变化服务第一次被读之前。加载之后才发生的读取（事件处理器里）不记，好在那时经 `ctx` 读到的已经是新的服务。
-4. **守卫在 Cordis 上只在依赖服务时才有。** `each` 的服务作用域让成员 inject 实例的服务，成员的效应在提供者卸载之前撤销（测试里的次序 `member … down`、`agent … down`），这就是演算的 `held`，Cordis 免费给了。宿主作用域与 `within` 观察的是不提供服务的对象，只能事后撤销，与 EDSL.md 10.9 记的差别相同。
+4. **守卫在 Cordis 上只在依赖服务时才有。** `each` 的服务作用域让成员 inject 实例的服务，成员的效应在提供者卸载之前撤销（测试里的次序 `member … down`、`agent … down`），这就是演算的 `held`，Cordis 免费给了。宿主作用域与 `within` 观察的是不提供服务的对象，只能事后撤销，与 PROTOTYPE.md 10.9 记的差别相同。
 5. **Cordis 没有与调度无关的 fiber 名字。** 贡献的标记与层的全序都要一个与调度无关的名字。`fiber.id` 按分配次序，不能用；包里用组件名的路径，同一父 fiber 下同一组件的两个实例共用一个标记，正是 `Ext/Hygiene.v` 记下的局限（EDSL 用作用域路径补上了）。group 的成员有 `id`，可以拿来补，但核心没有统一的规范名（演算的 `CName`）。
 6. **原子升级加上代码回滚，表也要跟着退。** `Persist.v` 的 `PUpg` 只在新版本拒收迁移后的数据时什么都不做；fork 的 `replace` 还会在新版本第一次加载失败时退回旧版本。这时表已经迁移过，必须一起恢复，并且要在 `replace` 事件里同步恢复：退回之后旧版本马上重新加载，晚一步它就按迁移后的值拍了快照。演算没有这一步，测试 "goes back with the code" 是唯一的检查。
 7. **原子性要求键只属于一个 fiber。** 同一组件有多个 fiber 时，一个退回、一个升级成功，共享的表项没有一致的状态。`PUpg` 按插件序号 p 指称单个根，包里也只接受单个 fiber。
@@ -265,7 +265,7 @@
 - 新的前提：续延要被调第二次，后缀不能改写前缀捕获的可变状态（状态放在续延的参数里，不放在可变变量里）。这比"整个 `apply` 确定"弱，而且对 DSL 可以按构造保证，对任意 JS 不行。
 - 代价在写法：TS 没有 do 记法，生成器是通常的语法糖，但它只能跑一次。OCaml 前端的写法本来就是续延式的（`… done_`、`rest`），可以改为生成 freer 形式的 JS；TS 作者仍只能用 fork 现在的重跑加认回。
 
-（2026-12-23）rt.js 上做了。插件声明 `freer: true` 时，程序体是节点 `{ op, next }`。撤销栈的每一项记下交出它的节点，回卷之后从栈顶那一项续上。规则逐条对应 `Ext/Rewind.v`（edsl/EDSL.md 第 21 节）。
+（2026-12-23）rt.js 上做了。插件声明 `freer: true` 时，程序体是节点 `{ op, next }`。撤销栈的每一项记下交出它的节点，回卷之后从栈顶那一项续上。规则逐条对应 `Ext/Rewind.v`（edsl/FREER.md 第 21 节）。
 
 与 `EStep` 逐步对拍（difftest/README.md"局部回卷的对拍"）：长度 4 的脚本、4 个调度，287 492 次运行全部一致，回卷、续上、放弃、更深的回卷都走到了。把续上改成"从头重跑"（生成器能做到的）后，对拍查出了 232 次指令不符。
 
@@ -279,15 +279,15 @@
 
 fork 的 TS 一侧当时没有改，仍是重跑加认回；12-25 起改成加载句柄，不再重跑（8.3）。
 
-（2026-12-24）fork 上也有了：包 `@cordisjs/freer`（分支 `feat/freer`，提交 `a5b0fe5`）在 `rewind: true` 之上跑 freer 程序。回卷之后它接管留下的效应，从撤到的那条访问续上，不重跑前缀。局部 catch、加载中途等待、fiber 内的并发、有界循环、试运行也一起搬了过去。与 rt.js 随机对拍，三个种子各 2000 个程序全部一致（edsl/EDSL.md 第 27 节）。对拍顺带查出 fork 核心回卷的一个错，修复并进了回卷的提交 `c24e2f1`：回卷着等的 fiber 原先不理会后来出现的可选服务。对拍还从另一面印证了 8.1 第 2 条：两个形状相同的效应换了位置，按位置认回认不出来。
+（2026-12-24）fork 上也有了：包 `@cordisjs/freer`（分支 `feat/freer`，提交 `a5b0fe5`）在 `rewind: true` 之上跑 freer 程序。回卷之后它接管留下的效应，从撤到的那条访问续上，不重跑前缀。局部 catch、加载中途等待、fiber 内的并发、有界循环、试运行也一起搬了过去。与 rt.js 随机对拍，三个种子各 2000 个程序全部一致（edsl/FREER.md 第 27 节）。对拍顺带查出 fork 核心回卷的一个错，修复并进了回卷的提交 `c24e2f1`：回卷着等的 fiber 原先不理会后来出现的可选服务。对拍还从另一面印证了 8.1 第 2 条：两个形状相同的效应换了位置，按位置认回认不出来。
 
-（2026-12-24）freer 编码顺带给了更强的控制流。rt.js 上做了局部 catch：程序标选择点 `try A else B`，A 中途失败时撤到选择点，保留之前的项，改走 B（edsl/EDSL.md 第 22 节）。演算一侧是 `Ext/Catch.v`，证了安全与恢复（`catch_no_trace`）。与 `CStep` 逐步对拍，长度 4 的脚本、4 个调度，383 844 次运行全部一致，其中 catch 615 336 次。两版前端都有 `try` 语句。
+（2026-12-24）freer 编码顺带给了更强的控制流。rt.js 上做了局部 catch：程序标选择点 `try A else B`，A 中途失败时撤到选择点，保留之前的项，改走 B（edsl/FREER.md 第 22 节）。演算一侧是 `Ext/Catch.v`，证了安全与恢复（`catch_no_trace`）。与 `CStep` 逐步对拍，长度 4 的脚本、4 个调度，383 844 次运行全部一致，其中 catch 615 336 次。两版前端都有 `try` 语句。
 
 做的时候发现一点：catch 换上的 handler 不能一直留着。演算的第一版让 fiber 的组件永久换成 `alt c j`，于是重新加载时直接走 handler；rt.js 重新加载从主体开始。补了一条 `cs_home`（非活动的根回到 `home c`），对拍才对得上。
 
 （2026-12-24）rt.js 上又做了四样，都在 freer 编码之上，先做在 cordis-rocq 的 rt.js 与两版前端里，随后与局部 catch 一起搬到了 fork 的 `@cordisjs/freer`（见上一段）：
 
-- 不执行效应的试运行（`Manager.dryRun`，edsl/EDSL.md 第 23 节）；
+- 不执行效应的试运行（`Manager.dryRun`，edsl/FREER.md 第 23 节）；
 - 有界循环（`loop … #:max n`，第 24 节）；
 - fiber 内的并发（`par`，第 25 节，演算一侧是 `Ext/Par.v`）；
 - 加载中途等待（`await k`，第 26 节）。
@@ -300,7 +300,7 @@ fork 的 TS 一侧当时没有改，仍是重跑加认回；12-25 起改成加�
 
 ### 8.3 fork 线：适配层只用公开接口（12-25）
 
-EDSL 在 fork 上原先也靠一个碰内部的内核（`_setEpoch` 一类的替身、`_error`、`_refresh`）。这次反过来，让 fork 的核心与 `@cordisjs/freer` 补上演算要的东西，适配层只用公开接口，每个插件都交给 `@cordisjs/freer`（edsl/EDSL.md 第 33 节）。fork 的 `main` 上为此四个提交，核心版本 `4.0.0-rc.16+fork.6`：
+EDSL 在 fork 上原先也靠一个碰内部的内核（`_setEpoch` 一类的替身、`_error`、`_refresh`）。这次反过来，让 fork 的核心与 `@cordisjs/freer` 补上演算要的东西，适配层只用公开接口，每个插件都交给 `@cordisjs/freer`（edsl/FREER.md 第 33 节）。fork 的 `main` 上为此四个提交，核心版本 `4.0.0-rc.16+fork.6`：
 
 - **失败按视图记录、`fail`/`report`、串行撤销**（`23f5bff`）。依赖消失也算视图变了，fiber 清除失败回到 PENDING（与 `errors/ViewFail.v` 一致；原先只在依赖换实现时清除，7.2 第 3 条的差别因此没有了）。公开的 `fiber.fail(reason)` 与 `fiber.report(error)`：从加载之外让活着的 fiber 失败、报一个不让它失败的错，适配层的外部失败不再写 `_error` 再 `_refresh`。组件可以声明 `serial: true`：撤销按登记的逆序一个一个做，对应演算的撤销栈（上游 #418 只让 `apply` 交出的处置函数逆序串行；fiber 卸载时其余效应的撤销仍是 `Promise.all`）。抛错的加载不回卷。
 - **`hold`、资源自己结束、重读外部世界、持久表的写**（`ac9ba90`）：`fiber.hold` 同步获取，释放可以异步；`acquire` 收到 `end`，资源自己结束算外部失败；`fiber.external` 的 `watch`、`scope: 'fiber'`、`equals`；`registry.reconfigure`、`fiber.reconfigure` 重读并只重启读过变了的回答的 fiber；`PersistentTable.update` 写即重启读者。其中 `end` 与 `reconfigure` 接着 #419 与 `fiber.external` 的方向，可以一起提。
@@ -318,6 +318,6 @@ EDSL 在 fork 上原先也靠一个碰内部的内核（`_setEpoch` 一类的替
 
 适配层一侧也查出一处：dsh 与上游上适配层要 `leak` 子 fiber，好自己按栈序撤销；`leak` 也会把子 fiber 移出核心的子 fiber 表，核心就以为没有子 fiber，可以回卷。fork 上串行撤销已经给了这个次序，于是不再 `leak`（`st.keepChildren`）。
 
-留下的差别：fork 的 freer 包在 par 区域上续得比 rt.js 细，留下的项可能多（edsl/EDSL.md 27.3、33.5）；`layered-diff` 在 fork 上对带 par 的程序只放宽这一处，并报出放宽的行数。持久数据、贡献键与 each 仍由适配层实现，理由见 edsl/EDSL.md 33.4。
+留下的差别：fork 的 freer 包在 par 区域上续得比 rt.js 细，留下的项可能多（edsl/FREER.md 27.3、33.5）；`layered-diff` 在 fork 上对带 par 的程序只放宽这一处，并报出放宽的行数。持久数据、贡献键与 each 仍由适配层实现，理由见 edsl/FREER.md 33.4。
 
 给上游的：第 1 条说明串行撤销若进上游，要与 #196 的等待一起设计；"依赖消失也清除失败"与 `fail`/`report` 可以作为 #419 的后续提。

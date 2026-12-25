@@ -1,6 +1,6 @@
 "use strict";
 // dsh-prime-memory 的资源:业务逻辑原样取自发布包 dsh-prime-memory@0.26.72 (dist/index.js),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.48。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.48。
 //
 // 原插件 dsh-memory-plugin 的 apply(ctx, config) 在一个 fiber 里 (inject llm、tools、systemPrompt、connection、webServer):
 // 建数据目录、开库、起嵌入 Worker 与蒸馏流水线,根 ctx 上挂十五个监听器、三个 loader/volatile-update 监听器,经 ctx.tools

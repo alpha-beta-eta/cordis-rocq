@@ -1,4 +1,4 @@
-(* 局部 catch (edsl/EDSL.md 22)、有界循环 (第 24 节)、fiber 内的并发 (第 25 节) 与加载中途等待 (第 26 节), 与 ../racket/catch.rkt 是同一组. *)
+(* 局部 catch (edsl/FREER.md 22)、有界循环 (第 24 节)、fiber 内的并发 (第 25 节) 与加载中途等待 (第 26 节), 与 ../racket/catch.rkt 是同一组. *)
 open Keys
 
 module Make (S : Sym.S) = struct

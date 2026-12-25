@@ -1,5 +1,5 @@
 "use strict";
-// 客户端原语 (edsl/EDSL.md 10.60): 页面上的节点、全局监听器与 DOM 监视器, 各是撤销栈上的一项, 随所在 fiber 撤销.
+// 客户端原语 (edsl/PROTOTYPE.md 10.60): 页面上的节点、全局监听器与 DOM 监视器, 各是撤销栈上的一项, 随所在 fiber 撤销.
 // 本文件不依赖 Node: 只在获取时读 globalThis.document / window / MutationObserver, 浏览器里打包也能用; rt.js 的
 // prims 指向这里. 获取时页面不满足 (没有 document、选择器找不到元素) 即获取被拒, 所在 fiber 加载失败, 不留东西.
 //

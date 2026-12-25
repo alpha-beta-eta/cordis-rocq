@@ -1,9 +1,9 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/ops-win.mjs
-// dsh-ops 改写的 Windows 图 (out/racket/dsh.win32.js, edsl/EDSL.md 10.28) 在真实的 Cordis 上, 宿主服务是桩;
+// dsh-ops 改写的 Windows 图 (out/racket/dsh.win32.js, edsl/PROTOTYPE.md 10.28) 在真实的 Cordis 上, 宿主服务是桩;
 // "原插件"是 fixtures/ops-shape/index.mjs 的 Windows 形状 (OPS_SHAPE=win32). 与真实插件的对照在 Windows 宿主上
 // (checker/real/run.ps1). 这里主要检查嵌套部件: 会话 Bash 的回调里再 inject 的三组各是它的一个子部件.
 // 检查: 装上 (46 个部件 ACTIVE, 12 个段, 嵌套回调都运行了); 读到的服务都声明了; 一个服务换实例只重载依赖它的
-// 嵌套部件; 卸载时嵌套部件先于外层清理; 卸载无残留. 按开关拆开的键 (edsl/EDSL.md 10.53): global.bash 关掉, 会话 Bash
+// 嵌套部件; 卸载时嵌套部件先于外层清理; 卸载无残留. 按开关拆开的键 (edsl/PROTOTYPE.md 10.53): global.bash 关掉, 会话 Bash
 // 一组撤下, 替换官方工具与 PTC 的工作区准备改认第 0 个回调.
 
 import assert from 'node:assert'
@@ -28,7 +28,7 @@ const { host, base } = await import('./fixtures/ops-host.mjs')
 const MODES = ['minimal', 'standard', 'ptc', 'ops-ptc', 'cordis']
 // 生成的模块里 edsl-ops 的全部部件 (Windows 图上才有的也在内)
 const ALL = Object.values(graph).map((p) => p.name).filter((n) => n.startsWith('edsl-ops-'))
-// 默认配置下不挂的: 开关变了序号才移位的那几个 (edsl/EDSL.md 10.53)
+// 默认配置下不挂的: 开关变了序号才移位的那几个 (edsl/PROTOTYPE.md 10.53)
 const SHIFTED = /-discovery-0$|-workspace-2-0$|^edsl-ops-(standard|cordis)-replace$/
 const PARTS = ALL.filter((n) => !SHIFTED.test(n))
 const NESTED = ['sandbox', 'jobs', 'authority']

@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/ext.mjs edsl/out/racket/examples.js
-// 外部读取经适配层在真实的 Cordis 上 (edsl/EDSL.md 10.20): 与 rt.js 同样的世界接口与记忆, 失败的种类记在 Error 上.
+// 外部读取经适配层在真实的 Cordis 上 (edsl/PROTOTYPE.md 10.20): 与 rt.js 同样的世界接口与记忆, 失败的种类记在 Error 上.
 
 import assert from 'node:assert'
 import path from 'node:path'
@@ -11,7 +11,7 @@ const { toCordis, useWorld, forgetWorld, failureKind } = require('../runtime/cor
 const { I } = require('../runtime/rt.js')
 const P = require(path.resolve(process.argv[2]))
 
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 const turn = () => new Promise((r) => setImmediate(r))
 const settle = async () => { for (let i = 0; i < 50; i++) await turn() }
 

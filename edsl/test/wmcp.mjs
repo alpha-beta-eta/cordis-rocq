@@ -141,7 +141,7 @@ await check('webServer 重启: 路由撤销后重新登记; 门不受影响, a1 
   assert.deepStrictEqual(h.denied('a1'), ['windows_desktop'])
 })
 
-await check('deny 集合变了 (桥接工具登记, tools/change): 原插件在替身上重算, 程序经 observe 读到新集合, 换成一份新的限制 (edsl/EDSL.md 10.61)', async () => {
+await check('deny 集合变了 (桥接工具登记, tools/change): 原插件在替身上重算, 程序经 observe 读到新集合, 换成一份新的限制 (edsl/PROTOTYPE.md 10.61)', async () => {
   const mine = () => h.restrictions.filter((r) => r.agent === 'a1')
   assert.strictEqual(mine().length, 1)
   const before = mine()[0]

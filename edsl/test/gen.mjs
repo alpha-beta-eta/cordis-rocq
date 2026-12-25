@@ -1,4 +1,4 @@
-// 测试共用: 所用 Cordis 的代际 (edsl/EDSL.md 第 28、29 节) 与按代际的写法。测试只经这里看 Cordis fiber 的状态与内部:
+// 测试共用: 所用 Cordis 的代际 (edsl/FREER.md 第 28、29 节) 与按代际的写法。测试只经这里看 Cordis fiber 的状态与内部:
 //   STATES[f.state]  状态名 (dsh 一代 state 是数, rc.16 一代是名字本身)
 //   FIBER_EVENT      新 fiber 的事件 (dsh 一代 internal/plugin, rc.16 一代 internal/fiber)
 //   gone(f)          已处置 (dsh 一代 uid 为 null, rc.16 一代 isDisposed)
@@ -10,7 +10,7 @@ import { createRequire } from 'node:module'
 const { cordisProfile } = createRequire(import.meta.url)('../runtime/cordis.js')
 export const PROFILE = cordisProfile()
 export const GEN = PROFILE.generation
-// 后端的线 (edsl/EDSL.md 第 33、34 节): fork 线跑 freer 程序, 通用线拒绝它们
+// 后端的线 (edsl/FREER.md 第 33、34 节): fork 线跑 freer 程序, 通用线拒绝它们
 export const LINE = GEN === 'fork-rc16' ? 'fork' : 'generic'
 // 通用线上: toCordis 拒绝 freer 程序 (只看错误信息, 不跑), 测试据此结束
 export function rejectsFreer(toCordis, plugin) {

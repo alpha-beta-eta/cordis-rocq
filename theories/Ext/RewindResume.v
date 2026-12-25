@@ -1,4 +1,4 @@
-(** * The resume point of a local rewind, computed (edsl/EDSL.md 21, 27, 30)
+(** * The resume point of a local rewind, computed (edsl/FREER.md 21, 27, 30)
 
     [Ext/Rewind.v] takes the program a rewound fiber resumes from as a
     premise of [es_done] and [es_deeper]: some trace [Tr] of the dropped

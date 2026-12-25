@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./edsl/register.mjs edsl/test/dom.mjs
-// 客户端原语 (edsl/EDSL.md 10.60) 经适配层在真实的 Cordis 上: 生成的 badge 装上即挂徽标、监听器、监视器, 卸载全撤;
+// 客户端原语 (edsl/PROTOTYPE.md 10.60) 经适配层在真实的 Cordis 上: 生成的 badge 装上即挂徽标、监听器、监视器, 卸载全撤;
 // 页面不满足时 fiber 失败, 不留东西. 假 DOM 与 test/dom.js 的同一种, 这里只留 badge 用到的.
 
 import { createRequire } from 'node:module'
@@ -14,7 +14,7 @@ const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
 const settle = async () => { for (let i = 0; i < 20; i++) await turn() }
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 
 let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }

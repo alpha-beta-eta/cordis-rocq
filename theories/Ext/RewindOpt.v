@@ -1,4 +1,4 @@
-(** * Local rewind on optional dependencies (edsl/EDSL.md 26)
+(** * Local rewind on optional dependencies (edsl/FREER.md 26)
 
     [Ext/Optional.v] reloads a fiber when the set of its present optional
     keys changes; [Ext/Rewind.v] lets a fiber whose dependency changed undo

@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/crash.mjs edsl/out/racket/examples.js
-// edsl/EDSL.md 10.56 在真实的 Cordis 上 (经 runtime/cordis.js): tcp, crash (Active 时与加载中), connect 的重连. 与 rt.js
+// edsl/PROTOTYPE.md 10.56 在真实的 Cordis 上 (经 runtime/cordis.js): tcp, crash (Active 时与加载中), connect 的重连. 与 rt.js
 // (test/crash.js) 用同一份原语实现; 这里看的是适配层把 crash 记成 Cordis 的失败: 状态 FAILED, 种类 external, 依赖换了才清除.
 
 import assert from 'node:assert'
@@ -14,7 +14,7 @@ const { I, prim } = require('../runtime/rt.js')
 const { wsServer } = require('./wsserver.js')
 const P = require(path.resolve(process.argv[2]))
 
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const settle = async (ms = 100) => { await sleep(ms) }
 const until = async (f, ms = 5000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error('超时'); await sleep(10) } }
@@ -53,7 +53,7 @@ await check('process 带 crash, Active 时子进程退出: fiber FAILED (种类 
   process.kill(pid, 'SIGKILL')
   await until(() => STATES[b.state] === 'FAILED')
   assert.strictEqual(failureKind(b), 'external')
-  // fork 线上资源经 fiber.hold 结束, 失败是核心的 ExternalError (what 为 resource), 适配层的 crash 在它的 cause 里 (edsl/EDSL.md 33.3)
+  // fork 线上资源经 fiber.hold 结束, 失败是核心的 ExternalError (what 为 resource), 适配层的 crash 在它的 cause 里 (edsl/FREER.md 33.3)
   const why = failure(b)
   assert.match(String((why.what === 'resource' ? why.cause : why).message), /^crash: process exited/)
   assert.strictEqual(tool('backend'), undefined)

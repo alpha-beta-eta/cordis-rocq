@@ -38,7 +38,7 @@ function decode(map) {
 
 // 生成行的样子 -> 源码那一行开头要写的 (列之后的文本)
 const KINDS = [
-  // 插件模板展开出的插件指向调用处 (edsl/EDSL.md 10.50), 即 (模板名 实参 ...)
+  // 插件模板展开出的插件指向调用处 (edsl/PROTOTYPE.md 10.50), 即 (模板名 实参 ...)
   [/^const [a-z_0-9]+ = \{$/, /^\((define-plugin|[a-z][a-z0-9-]*) /],
   [/^yield I\.put\(/, /^\(put /],
   [/^yield I\.provide\(/, /^\(provide /],
@@ -49,12 +49,12 @@ const KINDS = [
   [/^yield I\.emit\(/, /^\(emit /],
   [/^yield I\.updateData\(/, /^\(update-data /],
   [/^yield I\.fail\(/, /^\(fail /],
-  [/^yield I\.try\(/, /^\(try /],   // 选择点 (edsl/EDSL.md 22)
-  [/^yield I\.par\(/, /^\(par /],   // 并发 (edsl/EDSL.md 25)
-  [/^const x\d+ = (?!yield )/, /^\(loop /],   // 有界循环的列表 (edsl/EDSL.md 24)
+  [/^yield I\.try\(/, /^\(try /],   // 选择点 (edsl/FREER.md 22)
+  [/^yield I\.par\(/, /^\(par /],   // 并发 (edsl/FREER.md 25)
+  [/^const x\d+ = (?!yield )/, /^\(loop /],   // 有界循环的列表 (edsl/FREER.md 24)
   [/^const x\d+ = yield I\.read\(/, /^\([a-z0-9-]+ <- read /],
   [/^const x\d+ = yield I\.readOpt\(/, /^\([a-z0-9-]+ <- read\? /],
-  [/^const x\d+ = yield I\.await\(/, /^\([a-z0-9-]+ <- await /],   // 加载中途等待 (edsl/EDSL.md 26)
+  [/^const x\d+ = yield I\.await\(/, /^\([a-z0-9-]+ <- await /],   // 加载中途等待 (edsl/FREER.md 26)
   [/^const x\d+ = yield I\.entry\(\)/, /^\([a-z0-9-]+ <- entry\)/],
   [/^const x\d+ = yield I\.data\(\)/, /^\([a-z0-9-]+ <- data\)/],
   [/^const x\d+ = yield I\.ext\(/, /^\([a-z0-9-]+ <- ext /],
@@ -62,7 +62,7 @@ const KINDS = [
   [/^const x\d+ = yield I\.resource\(/, /^\(([a-z0-9-]+ <- )?resource /],
   [/^if \(/, /^\((when|if) /],
   [/^L\d+: \{$/, /^\((when|if|platform-case|loop) /],
-  [/^const L\d+ = \(\) => \{$/, /^\((when|if|platform-case|try|loop|par) /],   // freer 形式的顺序组合 (edsl/EDSL.md 21)
+  [/^const L\d+ = \(\) => \{$/, /^\((when|if|platform-case|try|loop|par) /],   // freer 形式的顺序组合 (edsl/FREER.md 21)
 ];
 // freer 形式 (#:rewind 的插件) 的指令行 return { op: I.x(…), next: (x1) => { 读作生成器形式的 const x1 = yield I.x(…)
 const asGenLine = (l) => {

@@ -1,5 +1,5 @@
 #lang s-exp "lang.rkt"
-;;; 局部 catch (edsl/EDSL.md 22)、有界循环 (第 24 节)、fiber 内的并发 (第 25 节) 与加载中途等待 (第 26 节). 同一组插件在 ../ocaml/catch_plugins.ml 中用 OCaml 版写了一遍, 两边生成的 AST 与 JS 应逐字相同.
+;;; 局部 catch (edsl/FREER.md 22)、有界循环 (第 24 节)、fiber 内的并发 (第 25 节) 与加载中途等待 (第 26 节). 同一组插件在 ../ocaml/catch_plugins.ml 中用 OCaml 版写了一遍, 两边生成的 AST 与 JS 应逐字相同.
 
 (define-plugin tools-host
   #:export (tools)

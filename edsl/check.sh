@@ -87,14 +87,14 @@ node upgrade.mjs test/fixtures/upgrade/dsh-1f829a6.ast out/racket/dsh.ast | sed 
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/rewind.js out/racket/catch.js
 
-echo "### 经过否定的环 (edsl/EDSL.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
+echo "### 经过否定的环 (edsl/PROTOTYPE.md 10.51) 与提到公开名的私有条件 (10.52): 分析器报成注意, 与运行时一致"
 grep -q '注意: 往 tools 登记的 x、y 的条件经过 "没有" 互相依赖' out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
 grep '^unstratified ' out/racket/guards.analysis
 node test/guards.js out/racket/guards.js out/racket/guards.analysis
 grep -q "注意: peek 往 tools 登记的私有名 r 的条件提到了公开名 exa" out/racket/guards.report || { cat out/racket/guards.report; exit 1; }
 grep "^guard-public " out/racket/guards.analysis
 
-echo "### 生成时的抽象 (edsl/EDSL.md 10.50): 用模板写的程序与手写展开的输出逐字相同"
+echo "### 生成时的抽象 (edsl/PROTOTYPE.md 10.50): 用模板写的程序与手写展开的输出逐字相同"
 ( cd racket && raco make tmpl/with.rkt tmpl/hand.rkt && racket gen.rkt tmpl/with.rkt >/dev/null && racket gen.rkt tmpl/hand.rkt >/dev/null )
 for ext in ast analysis; do cmp out/racket/with.$ext out/racket/hand.$ext; echo "tmpl/with.$ext identical to tmpl/hand.$ext"; done
 grep -v '^//# sourceMappingURL=' out/racket/with.js > /tmp/edsl-with.js
@@ -125,13 +125,13 @@ node test/scope.js
 node test/each.js
 node test/config.js
 node test/why.js
-node test/rewind.js out/racket/rewind.js; node test/rewind.js out/ocaml/rewind.js | tail -1   # 局部回卷 (edsl/EDSL.md 21): freer 程序从撤到的节点继续, 等待、放弃、更深的回卷
+node test/rewind.js out/racket/rewind.js; node test/rewind.js out/ocaml/rewind.js | tail -1   # 局部回卷 (edsl/FREER.md 21): freer 程序从撤到的节点继续, 等待、放弃、更深的回卷
 node test/catch.js out/racket/catch.js; node test/catch.js out/ocaml/catch.js | tail -1
-node test/dryrun.js out/racket/catch.js; node test/dryrun.js out/ocaml/catch.js | tail -1   # 试运行 (edsl/EDSL.md 23): 预测等于单独加载的结果, 不改状态
+node test/dryrun.js out/racket/catch.js; node test/dryrun.js out/ocaml/catch.js | tail -1   # 试运行 (edsl/FREER.md 23): 预测等于单独加载的结果, 不改状态
 node test/loop.js out/racket/catch.js; node test/loop.js out/ocaml/catch.js | tail -1
 node test/par.js 2000 out/racket/catch.js; node test/par.js 2000 out/ocaml/catch.js | tail -1
-node test/await.js 2000 out/racket/catch.js; node test/await.js 2000 out/ocaml/catch.js | tail -1   # 加载中途等待 (edsl/EDSL.md 26): 先等后到与先到结局相同   # fiber 内的并发 (edsl/EDSL.md 25): 与走出的交错的顺序程序对拍   # 有界循环 (edsl/EDSL.md 24)   # 局部 catch (edsl/EDSL.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
-echo "### Cordis 的版本与代际 (edsl/EDSL.md 28): 每份认得的 Cordis 上核对身份、指纹, 适配层支持的能用, 不支持的拒绝, 冒名与混用被拒"
+node test/await.js 2000 out/racket/catch.js; node test/await.js 2000 out/ocaml/catch.js | tail -1   # 加载中途等待 (edsl/FREER.md 26): 先等后到与先到结局相同   # fiber 内的并发 (edsl/FREER.md 25): 与走出的交错的顺序程序对拍   # 有界循环 (edsl/FREER.md 24)   # 局部 catch (edsl/FREER.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
+echo "### Cordis 的版本与代际 (edsl/FREER.md 28): 每份认得的 Cordis 上核对身份、指纹, 适配层支持的能用, 不支持的拒绝, 冒名与混用被拒"
 ( cd .. && EXPECT=@deepseek-ai/cordis@4.2.1 node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs | tail -1 )
 version_on() { # 期望的身份, 入口; 入口不在就跳过
   if [ -f "$2" ]; then ( cd .. && CORDIS_ENTRY="$2" EXPECT="$1" node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs | tail -1 )
@@ -149,7 +149,7 @@ if [ -d "$FORK_DIR/.git" ]; then
 fi
 version_on cordis@4.0.0-rc.16+fork.6 "$FORK_DIR/packages/core/src/index.ts"
 
-echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/EDSL.md 27)"
+echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/FREER.md 27)"
 # fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
 if [ -f "${FORK:-/mnt/d/cordis-fork}/packages/freer/lib/index.js" ]; then
   FORK="${FORK:-/mnt/d/cordis-fork}" node test/fork.mjs 500
@@ -179,12 +179,12 @@ node test/watch.js out/racket/examples.js
 node test/watch.js out/ocaml/examples.js
 node test/worker.js out/racket/examples.js
 node test/worker.js out/ocaml/examples.js
-node test/crash.js out/racket/examples.js   # 资源自己结束即外部失败、connect 的重连、worker 的 limits、tcp (edsl/EDSL.md 10.56)
+node test/crash.js out/racket/examples.js   # 资源自己结束即外部失败、connect 的重连、worker 的 limits、tcp (edsl/PROTOTYPE.md 10.56)
 node test/crash.js out/ocaml/examples.js
-node test/dom.js out/racket/examples.js   # 客户端原语: 节点、全局监听器、DOM 监视器, 假 DOM 上 (edsl/EDSL.md 10.60)
+node test/dom.js out/racket/examples.js   # 客户端原语: 节点、全局监听器、DOM 监视器, 假 DOM 上 (edsl/PROTOTYPE.md 10.60)
 node test/dom.js out/ocaml/examples.js
-node test/mount.js   # 挂进作用域实例的上下文: 演算里同 spawn, 只查位置 (edsl/EDSL.md 10.59)
-node test/world.js out/racket/examples.js   # 读文件与读设置 (runtime/world.js, edsl/EDSL.md 10.57), 持续的外部读取 observe (10.58)
+node test/mount.js   # 挂进作用域实例的上下文: 演算里同 spawn, 只查位置 (edsl/PROTOTYPE.md 10.59)
+node test/world.js out/racket/examples.js   # 读文件与读设置 (runtime/world.js, edsl/PROTOTYPE.md 10.57), 持续的外部读取 observe (10.58)
 node test/world.js out/ocaml/examples.js
 node test/layers.js out/racket/layers.js
 node test/layers.js out/ocaml/layers.js
@@ -214,12 +214,12 @@ echo "### 真实的 Cordis (经 runtime/cordis.js)"
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/patient.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/emit.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/persist.mjs )
-# freer 程序 (#:rewind、try、par、await) 只在 fork 线上 (edsl/EDSL.md 34): dsh 是通用线, 这里只检查拒绝; fork 线上的场景与对拍在下面
+# freer 程序 (#:rewind、try、par、await) 只在 fork 线上 (edsl/FREER.md 34): dsh 是通用线, 这里只检查拒绝; fork 线上的场景与对拍在下面
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs 300 1 )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
-echo "### 同一组适配层测试在 rc.16 一代上 (edsl/EDSL.md 29、33): 上游 rc.16 用 rc.16 的内核; fork 的 rc.16+fork.6 只用公开接口, 生成器插件与 freer 程序都交给 @cordisjs/freer (33 节)"
+echo "### 同一组适配层测试在 rc.16 一代上 (edsl/FREER.md 29、33): 上游 rc.16 用 rc.16 的内核; fork 的 rc.16+fork.6 只用公开接口, 生成器插件与 freer 程序都交给 @cordisjs/freer (33 节)"
 generic_on() { # 名字, 入口; 入口不在就跳过
   if [ ! -f "$2" ]; then echo "(跳过 $1: 没有 $2)"; return; fi
   echo "# $1"
@@ -345,7 +345,7 @@ echo "### dsh-onebot-qq 主条目的 EDSL 改写 (真实的 Cordis, 宿主服务
 # ~/.cache/cordis-edsl/onebot-0.11.0 下, 宿主包同样链进去)
 if [ -n "$OB_ORIG" ] && [ -f "$OB_ORIG" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot.mjs )
-  # 用回卷与中途等待的写法 (edsl/EDSL.md 31): freer 程序, dsh 是通用线, 只检查拒绝 (第 34 节)
+  # 用回卷与中途等待的写法 (edsl/FREER.md 31): freer 程序, dsh 是通用线, 只检查拒绝 (第 34 节)
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot-rw.mjs )
 else
   echo "(跳过: 设 OB_ORIG 指向装好的 dsh-onebot-qq@0.11.0 的 lib/index.js)"

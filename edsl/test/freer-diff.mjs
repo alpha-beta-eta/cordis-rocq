@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs [用例数] [种子]
-// fork 线 (edsl/EDSL.md 第 33 节) 与 rt.js 对拍: 随机的 freer 程序 (必需键 a、b、c, 可选键 k、j; put a、读、可选读、await、
+// fork 线 (edsl/FREER.md 第 33 节) 与 rt.js 对拍: 随机的 freer 程序 (必需键 a、b、c, 可选键 k、j; put a、读、可选读、await、
 // 按读到的值 put 或失败, spawn、par、try, 一半声明 rewind), 随机的几组依赖变化 (换提供者、消失、出现; 一组两个时中间不等平静, 即加载中途变),
 // 另有资源、ext/observe、on、each、provide、data、私有依赖 (见 program 前的注释).
 // 每组之后比较键 a 上的贡献 (多重集)、作用域端口 e 上的值、插件是否失败、还占着的资源与持久数据.
@@ -34,7 +34,7 @@ const offKeys = ad.useKeys('core')
 // 程序: 一串步骤。必需键 a、b、c (a 也是 put 的键), 可选键 k、j。读之后的步骤可以按读到的值 put, 或在值是 3 的倍数时失败。
 // 结构: spawn 一个子插件 (读 b, 往 a 上 put); par 两三个分支 (分支里没有 await、try、spawn、par, 同分析的规则);
 // try 主体与 handler (主体里可以有 par、await, 嵌套一层 try; 主体里失败得多一些, 好让 handler 走到)。
-// 别的指令 (第 30.5 节): resource (同步或异步获取, 两边各数获取与释放)、ext 与 observe (世界的回答随"版本"变, observe 订阅)、
+// 别的指令: resource (同步或异步获取, 两边各数获取与释放)、ext 与 observe (世界的回答随"版本"变, observe 订阅)、
 // on (反应读 b 往 a 上 put)、each (键作用域 inst 的每个实例一个成员, 读条目, 往 a 与作用域端口 e 上 put)、provide p (另有
 // 消费者读 p 往 a 上 put)、data 与 updateData (#:data, 写即重启)、私有依赖 q (插件由一个私有地提供 q 的父插件 spawn)
 const REQ = ['a', 'b', 'c'], OPT = ['k', 'j'], INST = ['inst#1', 'inst#2']
@@ -286,8 +286,8 @@ const showSeq = (ops) => ops.map(show1).join('; ')
 const show = (ops) => (ops.rewind ? '[rewind] ' : '') + (ops.provides ? '[provide p] ' : '') + (ops.data ? '[data] ' : '') + (ops.nested ? '[nested, local q] ' : '') + showSeq(ops)
 const showG = (groups) => groups.map((g) => g.map(({ op, key }) => `${op} ${key}`).join(' & ')).join(', ')
 const showI = (init) => [...REQ, ...OPT, ...INST].filter((k) => init[k]).join(' ') || '-'
-// fork 线上 freer 程序交给 @cordisjs/freer (edsl/EDSL.md 第 33 节), 它在 par 区域上续得比 rt.js 细: 回卷之后留下的
-// 最后一项落在 par 区域里时, rt.js 把整个区域撤掉 (keptBy 的 acc[0].par), 包留着它、从区域之后那条访问续上 (EDSL.md 27.3 第 2 条)。
+// fork 线上 freer 程序交给 @cordisjs/freer (edsl/FREER.md 第 33 节), 它在 par 区域上续得比 rt.js 细: 回卷之后留下的
+// 最后一项落在 par 区域里时, rt.js 把整个区域撤掉 (keptBy 的 acc[0].par), 包留着它、从区域之后那条访问续上 (FREER.md 27.3 第 2 条)。
 // 两边续上以后结果相同, 不同只在停着等的时候。所以只在这一代、只对带 par 的程序, 一行里 Cordis 留下的 a 可以多于 rt.js
 // (多重集包含 rt.js 的), 其余字段照样要相等; 放宽了的行数记在 relaxed, 输出里报
 const hasPar = (ops) => ops.some((o) => o.k === 'par' || (o.k === 'try' && (hasPar(o.body) || hasPar(o.handler))))

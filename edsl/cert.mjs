@@ -100,12 +100,12 @@ function scan(body) {
       case 'emit': f.emit++; walkVal(p[2]); return walk(p[3])
       // (resource 载荷路径 (参数 ..) 变量 续延)
       case 'resource': f.resource++; walkVal(p[2]); return walk(p[4])
-      // (loop 列表 上界 变量 体): 有界循环 (edsl/EDSL.md 24)
+      // (loop 列表 上界 变量 体): 有界循环 (edsl/FREER.md 24)
       case 'loop': f.loop++; walkVal(p[1]); return walk(p[4])
       case 'if': if (hasJs(p[1])) f.jsCond++; walk(p[2]); return walk(p[3])
       case 'seq': walk(p[1]); return walk(p[2])
       case 'try': f.try++; walk(p[1]); return walk(p[2])
-      // (par 分支 ...): fiber 内的并发 (edsl/EDSL.md 25)
+      // (par 分支 ...): fiber 内的并发 (edsl/FREER.md 25)
       case 'par': f.par++; p.slice(1).forEach((b) => walk(b)); return
       case 'on': f.on++; walk(p[p.length - 2]); return walk(p[p.length - 1])
       case 'each': f.each++; walk(p[p.length - 2]); return walk(p[p.length - 1])
@@ -200,7 +200,7 @@ const FEATURES = {
   emit: ['发出事件', 'EDSL.md 第 18 节: 运行时替环境给出一串 O-React (Events.v 的 emit_labels), 只投递给 Active, 离开 Active 即作废在途事件; 事件图无环查在 B; 引起的反应属于接收者, 发出者卸载不撤销它们'],
   data: ['持久数据', 'edsl/PERSIST.md、PROPERTIES.md 4.4.1: 数据是组件名的一部分, 读不对应 Prog 的构造子 (按数据选出的程序); 写是根的 UUpd 输入, 先校验 (R2), 改回原值不动 (update_revert), 不重启的写写不出来 (R3)'],
   guard: ['带谓词的贡献', 'Services/ContribGuard.v: 推导函数已证; 经过否定的环读作 unstratified (值)'],
-  // 控制 (edsl/EDSL.md 第 22、24、25、26 节): 都只在 rt.js 上; Cordis 上 (cordis.js) try 不接、par 依次走
+  // 控制 (edsl/FREER.md 第 22、24、25、26 节): 都只在 rt.js 上; Cordis 上 (cordis.js) try 不接、par 依次走
   try: ['局部 catch (try)', 'Ext/Catch.v: 安全与恢复已证; rt.js 与它逐步对拍; 合流与终止没有证明, 外部失败不接'],
   loop: ['有界循环 (loop)', '上界是常量, 展开后是有限的核心程序, 不需要新规则; 分析按上界展开路径'],
   par: ['fiber 内的并发 (par)', 'Ext/Par.v: 换成另一个交错 (ps_pick) 保持安全与恢复; 运行时走出的交错就是那个组件, 由 test/par.js 对拍支撑'],

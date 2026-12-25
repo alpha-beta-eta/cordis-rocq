@@ -1,4 +1,4 @@
-(** * Nested effects read as the calculus' flat stack (edsl/EDSL.md 33.9)
+(** * Nested effects read as the calculus' flat stack (edsl/FREER.md 33.9)
 
     The calculus keeps a flat undo stack: each instruction pushes one item
     ([Loading P acc w], newest first; [LUndo] pops the head), and acquiring

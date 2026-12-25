@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/dryrun.js [生成的模块, 如 out/racket/catch.js]
-// 试运行 (edsl/EDSL.md 第 23 节): Manager.dryRun 按现在的状态走一遍加载, 不改状态. 这里对照: 随机的程序与状态下, 预测的结局与
+// 试运行 (edsl/FREER.md 第 23 节): Manager.dryRun 按现在的状态走一遍加载, 不改状态. 这里对照: 随机的程序与状态下, 预测的结局与
 // 留下的效应, 等于紧接着让这个 fiber 单独加载 (别的 fiber 不走) 的实际结果; 试运行前后状态 (绑定、fiber、日志、编号) 不变.
 
 const assert = require("assert");

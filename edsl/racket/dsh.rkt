@@ -14,20 +14,20 @@
                      [output (record [schema (record [type "string"])] [render (js "dsh/demo/payload.cjs" "render")])]
                      [execute (js "dsh/demo/payload.cjs" "execute" "tool")])))
 
-;; 交集生命期 (edsl/EDSL.md 10.9): 每个 agent 都看不到演示插件的工具. 反应子 fiber 依赖这个 agent,
+;; 交集生命期 (edsl/PROTOTYPE.md 10.9): 每个 agent 都看不到演示插件的工具. 反应子 fiber 依赖这个 agent,
 ;; 限制登记在 agent 自己的作用域上, agent 结束或本插件卸载即撤销.
 (define-plugin edsl-dsh-gate
   #:host dsh
   (on "agent/created" (ev) #:scope agent (field ev agent)
     (put restrict (record [deny (list "edsl_demo_echo")]))))
 
-;; 同一个限制, 按实例集合 (edsl/EDSL.md 10.34): 不等 agent/created, 装上时已有的 agent 也挂上.
+;; 同一个限制, 按实例集合 (edsl/PROTOTYPE.md 10.34): 不等 agent/created, 装上时已有的 agent 也挂上.
 (define-plugin edsl-dsh-each
   #:host dsh
   (each agent (a)
     (put restrict (record [deny (list "edsl_demo_echo")]))))
 
-;; 按谓词挑实例 (edsl/EDSL.md 10.49): 成员读所在 agent 的条目 { preset }, 只有 minimal 预设的 agent 看不到演示工具.
+;; 按谓词挑实例 (edsl/PROTOTYPE.md 10.49): 成员读所在 agent 的条目 { preset }, 只有 minimal 预设的 agent 看不到演示工具.
 ;; 会话换了预设, 条目变了, 成员按新条目重新加载: 换进 minimal 的挂上, 换出去的撤下.
 (define-plugin edsl-dsh-each-preset
   #:host dsh
@@ -36,7 +36,7 @@
     (when (eq? (field e preset) "minimal")
       (put restrict (record [deny (list "edsl_demo_echo")])))))
 
-;; 挂进 agent 的上下文 (edsl/EDSL.md 10.59): 每个 agent 挂一个子插件, 它登记的工具落在那个 agent 自己的 tools 上
+;; 挂进 agent 的上下文 (edsl/PROTOTYPE.md 10.59): 每个 agent 挂一个子插件, 它登记的工具落在那个 agent 自己的 tools 上
 ;; (dsh-ops 的 agent.ctx.plugin 的写法). agent 结束, 或本插件卸载, 子插件连同工具一起撤下.
 (define-plugin edsl-dsh-agent-tool
   #:host dsh
@@ -51,7 +51,7 @@
   (each agent (a)
     (mount edsl-dsh-agent-tool)))
 
-;; dsh-whale-widget 0.4.2 的改写 (edsl/EDSL.md 10.7). 业务逻辑原样取自发布包, 见 ../dsh/whale/engine.cjs.
+;; dsh-whale-widget 0.4.2 的改写 (edsl/PROTOTYPE.md 10.7). 业务逻辑原样取自发布包, 见 ../dsh/whale/engine.cjs.
 ;; 内层: 原插件 root.inject 回调的部分. 四个服务作为能力交给资源; 资源记下原插件的路由, 监听器与
 ;; tapIndex, 这里逐项登记. 记下的清单与这里的不同时获取失败.
 (define-plugin edsl-whale-core
@@ -134,7 +134,7 @@
                       [handler (js "dsh/whale/payload.cjs" "listener" root "webserver/index-inject")]))
   (spawn edsl-whale-core))
 
-;; dsh-windows-mcp 0.2.11 的改写 (edsl/EDSL.md 10.10). 业务逻辑原样取自发布包, 见 ../dsh/wmcp/engine.cjs.
+;; dsh-windows-mcp 0.2.11 的改写 (edsl/PROTOTYPE.md 10.10). 业务逻辑原样取自发布包, 见 ../dsh/wmcp/engine.cjs.
 ;; 原插件的 apply 只能跑一次 (业务状态在模块顶层), 所以外层获取它 (root 资源), 经键 wmcp 把句柄交给两个子 fiber;
 ;; 子 fiber 各自调用对应的那组 inject 回调 (part 资源), 再逐项登记. 工具的描述与参数是静态数据, 照原插件重述
 ;; (test/wmcp.mjs 核对与原插件登记的一致).
@@ -223,7 +223,7 @@
 
 ;; 外层: 原插件的 apply (root 资源), 把句柄提供给子 fiber; 原插件 root 上的两个监听器 (pre-step 是 waterfall,
 ;; 交回 next() 的结果); 每个 agent 一个门 (带作用域的反应): 门是资源, 原插件在 agent 的替身上算出 deny 集合;
-;; 程序经 observe 读这个来源 (edsl/EDSL.md 10.61), 自己 put 限制, 集合变了只重载这个 agent 所在的反应.
+;; 程序经 observe 读这个来源 (edsl/PROTOTYPE.md 10.61), 自己 put 限制, 集合变了只重载这个 agent 所在的反应.
 (define-plugin edsl-wmcp
   #:host dsh
   #:inject (events)
@@ -260,7 +260,7 @@
   #:host dsh
   (resource "dsh/overwrite-dns.cjs" "ipv6first"))
 
-;; dsh-pet 0.4.9 的改写 (edsl/EDSL.md 10.21). 业务逻辑原样取自发布包随附的 TypeScript 源码, 见 ../dsh/pet/engine.cjs.
+;; dsh-pet 0.4.9 的改写 (edsl/PROTOTYPE.md 10.21). 业务逻辑原样取自发布包随附的 TypeScript 源码, 见 ../dsh/pet/engine.cjs.
 ;; 结构照 src/host/index.ts 的 apply: 宿主服务交给 core 资源 (装配各工厂, 在只记录的假 ctx 上跑各 register*),
 ;; 原插件的服务 petApi7340 由程序提供, 路由, 三个会话监听, 三个斜杠命令经端口逐项登记; 轮询是另一个资源;
 ;; 最后按外部读取的回答决定拉不拉起桌面 Helper (原插件在 startHelper 里自己查环境变量).
@@ -316,12 +316,12 @@
       ((resource "dsh/pet/helper.cjs" h))
       ((when (eq? f "1") (resource "dsh/pet/helper.cjs" h)))))
 
-;; dsh-context 0.87.1 宿主半侧的改写 (edsl/EDSL.md 10.26). 业务逻辑原样取自发布包, 见 ../dsh/context/engine.cjs.
+;; dsh-context 0.87.1 宿主半侧的改写 (edsl/PROTOTYPE.md 10.26). 业务逻辑原样取自发布包, 见 ../dsh/context/engine.cjs.
 ;; 原插件的 apply 只能跑一次 (十几个回调共享它建的状态), 所以外层获取它 (root 资源), 经私有键 dshctx 把句柄交给
 ;; 子 fiber; 原插件的 18 次 ctx.inject 各对应一个子 fiber (依赖相同), 各自调用对应的那个回调 (part 资源) 再逐项登记.
 ;; 原插件每个回调一个 fiber, 撞名只坏那一条路由; 这里同样. 原插件在调用期 ctx.get 的服务 (审计 S1) 在这里是可选依赖,
 ;; 写在实际读它的那一层.
-;; 子 fiber 写成插件模板 (生成时的抽象, edsl/EDSL.md 10.50), 数据是从原插件量出来的结构: 原插件换了版本时, 改写的
+;; 子 fiber 写成插件模板 (生成时的抽象, edsl/PROTOTYPE.md 10.50), 数据是从原插件量出来的结构: 原插件换了版本时, 改写的
 ;; 引擎在获取时核对失败 (见 ../dsh/context/engine.cjs), 照着改这里的调用与外层的 injects.
 
 ;; 子 fiber: 原插件第 i 个 inject 回调, 依赖 deps 与可选依赖 opt; 登记 routes (路径的末段) 与提示段 secs.
@@ -456,16 +456,16 @@
   (spawn edsl-context-overview)
   (spawn edsl-context-prompt))
 
-;; dsh-ops 0.5.5 宿主半侧的改写 (edsl/EDSL.md 10.27, 10.28). 业务逻辑原样取自发布包, 见 ../dsh/ops/engine.cjs.
+;; dsh-ops 0.5.5 宿主半侧的改写 (edsl/PROTOTYPE.md 10.27, 10.28). 业务逻辑原样取自发布包, 见 ../dsh/ops/engine.cjs.
 ;; 原插件的 apply 与 runtime-settings 的 apply 只跑一次 (共享模块状态与模式表), 外层获取它们 (root 资源), 经私有键
-;; opsctx 把句柄交给子 fiber; 五个 consumer 各由一个模式包装按自己那一节配置获取 (consumer 资源, edsl/EDSL.md 10.53),
+;; opsctx 把句柄交给子 fiber; 五个 consumer 各由一个模式包装按自己那一节配置获取 (consumer 资源, edsl/PROTOTYPE.md 10.53),
 ;; 经私有键 opsmode 交给这个模式的部件. 原插件的每次 ctx.inject 对应一个部件 (依赖相同),
 ;; 各自调用对应的那个回调 (part 资源) 再逐项登记: 提示段、监听器、服务、typert、预设. 回调里再 inject 的
 ;; (Windows 上的会话 Bash) 是部件的子部件, 经私有键 opspart 拿到外层部件. Windows 上 consumer 多出 Bash 一组
 ;; (#:platform (win32) 的部件), root 记下的 inject 次序也不同 (platform-case).
-;; 每个 agent 由哪个模式覆盖写在外层的 each agent 里 (edsl/EDSL.md 10.49): 成员读 agent 的条目 { preset }, 按模式获取
+;; 每个 agent 由哪个模式覆盖写在外层的 each agent 里 (edsl/PROTOTYPE.md 10.49): 成员读 agent 的条目 { preset }, 按模式获取
 ;; cover, 原插件的门照这张覆盖表判断. 怎么挂工具 (agent.ctx.plugin 建的子 fiber) 仍是载荷, 由 part 的释放兜住.
-;; 部件按家族写成模板 (生成时的抽象, edsl/EDSL.md 10.50). 数据是从原插件量出来的结构: 原插件换了版本或平台时, 改写的
+;; 部件按家族写成模板 (生成时的抽象, edsl/PROTOTYPE.md 10.50). 数据是从原插件量出来的结构: 原插件换了版本或平台时, 改写的
 ;; 引擎在获取时核对失败, 报错里带着它记下的全部清单 (见 ../dsh/ops/engine.cjs), 照着改这里的调用与外层的 injects.
 ;; part 资源的参数: 外层句柄、依赖、登记它的子插件 (owner, 子部件为空)、依赖组、owner 以同样依赖登记的第几个 (k)、
 ;; 部件要登记的清单 (监听器、提示段、服务、typert、元层 internal/dispatch 的个数、回调里再 inject 的子部件).
@@ -696,11 +696,11 @@
     [("ptc" "ops-ptc") (ops-workspace m "-workspace-2" 1) (ops-workspace m "-workspace-2-0" 0)]
     [else]))
 
-;; 按模式获取 cover 的模板 (生成时的抽象, edsl/EDSL.md 10.50), 外层的 each agent 用.
+;; 按模式获取 cover 的模板 (生成时的抽象, edsl/PROTOTYPE.md 10.50), 外层的 each agent 用.
 (define-template (cover e g mode) (resource "dsh/ops/cover.cjs" e mode g))
 (define-template (cover-when v e g mode) (when (eq? (field v preset) mode) (cover e g mode)))
 
-;; 按开关拆开的键 (edsl/EDSL.md 10.53). 原插件的开关是条目配置里的字段: 各模式一节 (enabled、residentTools、bash、
+;; 按开关拆开的键 (edsl/PROTOTYPE.md 10.53). 原插件的开关是条目配置里的字段: 各模式一节 (enabled、residentTools、bash、
 ;; hidePwsh、hideOfficialTools、dynamicTools)、global (同名的总开关)、discovery 与 other (pwsh7Link)。每个模式一个包装,
 ;; 经外部读取 pluginConfig 读自己那一节与另外三节, 获取这个模式的 consumer (原插件的 consumer-<模式>, 按这几节算 effective),
 ;; 再按开关 spawn 部件: 一个模式的开关变了, 只有这个包装重载; global 变了, 五个都重载。字段缺席读作开 (原插件的默认),
@@ -809,7 +809,7 @@
     (for-literal ([m ops-modes]) (cover-when v e g m))
     (when (not (present? a)) (when (not (present? (field v preset))) (cover e g "standard")))))
 
-;; dsh-token-diet 0.1.0 宿主半侧的改写 (edsl/EDSL.md 10.38). 业务逻辑原样取自发布包, 见 ../dsh/diet/engine.cjs.
+;; dsh-token-diet 0.1.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.38). 业务逻辑原样取自发布包, 见 ../dsh/diet/engine.cjs.
 ;; 原插件的四个服务与预算守卫共享状态, apply 只跑一次: 外层获取它 (root 资源), 经私有键 diet 把句柄交给载体子 fiber.
 ;; 原插件在 apply 时 ctx.get 一次 sessionPersistence、agents (晚到即永远不扫描), 这里是外层的可选依赖, 出现或消失时外层重载.
 ;; 载体: 原插件有 connection 就用它的 RPC 通道, 否则退到 webServer 的 prefix 路由, connection 到来时重装. 这里是一个子 fiber,
@@ -843,7 +843,7 @@
   (put events (record [event "agent/pre-step"] [handler (js "dsh/diet/payload.cjs" "listener" e "agent/pre-step")]))
   (spawn edsl-token-diet-carrier))
 
-;; deep-view 0.1.2 宿主半侧的改写 (edsl/EDSL.md 10.39, 业务逻辑原样取自发布包, edsl/dsh/view). 原插件一个 fiber 里登记
+;; deep-view 0.1.2 宿主半侧的改写 (edsl/PROTOTYPE.md 10.39, 业务逻辑原样取自发布包, edsl/dsh/view). 原插件一个 fiber 里登记
 ;; 工具 show_view (撞名时吞掉错误只告警)、一个监听器、一条 connection 上的 Fetch 路由, 三者共享待答视图的存储;
 ;; 这里 install 只在外层跑一次, 句柄经私有键 deepview 交给两个子 fiber. 工具与路由各在一个子 fiber 里: 撞名只坏那一个,
 ;; 而且看得见 (FAILED). 闭包在调用期读的服务是子 fiber 的依赖: 工具读可选的 agents, 路由读 sessionController 与 sessions.
@@ -894,7 +894,7 @@
   (spawn edsl-deep-view-tool)
   (spawn edsl-deep-view-api))
 
-;; dsh-agent-compare 3.3.0 宿主半侧的改写 (edsl/EDSL.md 10.40, 业务逻辑原样取自发布包, edsl/dsh/compare). 原插件的 apply
+;; dsh-agent-compare 3.3.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.40, 业务逻辑原样取自发布包, edsl/dsh/compare). 原插件的 apply
 ;; 是异步的, 一个 fiber 里建比较器 (候选会话与预览进程都归它管)、挂两个中间件式监听器、登记两个工具, 再用 ctx.inject 等
 ;; commands 出现时登记 /ab、等 webServer 与 connection 出现时登记 /agent-compare/api; 闭包在调用期 ctx.get 六个没有声明的服务.
 ;; 这里 apply 只在外层跑一次 (它当时读的 agents、subagents 是外层的依赖), 句柄经私有键 compare 交给子 fiber:
@@ -992,7 +992,7 @@
   (spawn edsl-agent-compare-ab)
   (spawn edsl-agent-compare-api))
 
-;; dsh-plugin-wallpaper-engine 1.4.3 主行的改写 (edsl/EDSL.md 10.41, 业务逻辑原样取自发布包, edsl/dsh/wallpaper). 包在
+;; dsh-plugin-wallpaper-engine 1.4.3 主行的改写 (edsl/PROTOTYPE.md 10.41, 业务逻辑原样取自发布包, edsl/dsh/wallpaper). 包在
 ;; profile 里是九行, 只改写主行; 八个子包行照旧是原插件, inject 主行提供的服务 wallpaperEngineHost. 原插件的 apply 在
 ;; 一个 fiber 里 (inject webServer) 提供服务、做子包自检、建宿主会话、登记五族 9 条路由. 这里 apply 只在外层跑一次,
 ;; 它不依赖 webServer (交给 apply 的是只记录的那个), 服务经 hostServices 提供; 五族路由各一个子 fiber, inject
@@ -1067,7 +1067,7 @@
   (spawn edsl-wallpaper-engine-cachedir)
   (spawn edsl-wallpaper-engine-rope))
 
-;; @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (edsl/EDSL.md 10.42, 业务逻辑原样取自发布包, edsl/dsh/skills). 原插件
+;; @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.42, 业务逻辑原样取自发布包, edsl/dsh/skills). 原插件
 ;; 一个 fiber 里 (inject connection、skills、tools、sessions) 登记全局技能 provider、每个 agent 上的 provider (经监听器)、
 ;; 工具 create_skill 与它的确认守卫、48 条路由; 闭包在调用期读五个服务, 写技能后 ctx.emit 通知聊天侧刷新. 这里 apply
 ;; 只在外层跑一次 (它当时读的 agents 是外层的可选依赖), 句柄经私有键 skillman 交给子 fiber: live 读调用期的服务与 events
@@ -1288,7 +1288,7 @@
   (spawn edsl-skills-manager-provider)
   (spawn edsl-skills-manager-routes))
 
-;; dsh-onebot-qq 0.11.0 主条目的改写 (edsl/EDSL.md 10.43, 业务逻辑原样取自发布包, edsl/dsh/onebot). 原插件一个 fiber 里
+;; dsh-onebot-qq 0.11.0 主条目的改写 (edsl/PROTOTYPE.md 10.43, 业务逻辑原样取自发布包, edsl/dsh/onebot). 原插件一个 fiber 里
 ;; (inject 十个服务) 建 OneBot 连接与聊天桥, 在一个 effect 里启动; 换掉十个服务中的任何一个, QQ 连接断开、各聊天的
 ;; agent 撤销再恢复. 这里 apply 只在外层跑一次: 桥存下的 agent 与会话映射属于 agents、sessions, 启动时的恢复还要用
 ;; agentPresets、sessionPersistence、workspaceRegistry 与 (可选的) loader, 这些是外层的依赖; 配置经 pluginConfig 读.
@@ -1329,7 +1329,7 @@
   (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
   (spawn edsl-onebot-qq-live))
 
-;; 同一个主条目的另一种写法 (edsl/EDSL.md 第 31 节): 不拆外层与 live 子 fiber, 照原插件的 apply 写成一个 #:rewind 的程序.
+;; 同一个主条目的另一种写法 (edsl/FREER.md 第 31 节): 不拆外层与 live 子 fiber, 照原插件的 apply 写成一个 #:rewind 的程序.
 ;; 调用期的服务 (commands、agentDefaultModel、llm) 改成可选键, 用 await 等: 还没有时引擎 (QQ 连接) 照常起, 停在 await 上;
 ;; 换了实例只撤回到读它的地方, 引擎与两个监听器不动. 不要私有键 onebot, 也不要 #:local
 (define-plugin edsl-onebot-qq-rw
@@ -1358,7 +1358,7 @@
   (resource "dsh/onebot/part.cjs" e
             (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t])))
 
-;; dsh-genui 0.3.4 宿主半侧的改写 (edsl/EDSL.md 10.45、20.6, 业务逻辑原样取自发布包, edsl/dsh/genui). 原插件一个 fiber 里
+;; dsh-genui 0.3.4 宿主半侧的改写 (edsl/PROTOTYPE.md 10.45、EDSL.md 20.6, 业务逻辑原样取自发布包, edsl/dsh/genui). 原插件一个 fiber 里
 ;; (inject systemPrompt webServer) 自己持有提示档位: effect 设成 standard、卸载设 off, settings 出现时按它设档位,
 ;; 档位端点的 POST 当场换段; 档位是插件的状态, 逆与状态有关 (审计 C3). 这里档位是外层的持久数据 (#:data, edsl/PERSIST.md):
 ;; 端点的 POST 经 events 发 dsh-genui/prompt, 外层的反应 update-data, 写即重启外层 (连同三个子 fiber), 数据随条目配置
@@ -1433,7 +1433,7 @@
   (on "dsh-genui/prompt" (x)
     (update-data [chosen #t] [mode (field x mode)] [show (field x show)])))
 
-;; dsh-image-gen 0.11.4 宿主半侧的改写 (edsl/EDSL.md 10.46, 业务逻辑原样取自发布包, edsl/dsh/imagegen). 原插件一个 fiber 里
+;; dsh-image-gen 0.11.4 宿主半侧的改写 (edsl/PROTOTYPE.md 10.46, 业务逻辑原样取自发布包, edsl/dsh/imagegen). 原插件一个 fiber 里
 ;; (inject tools、attachments、credentials) 建订阅管理器与画布镜像、登记六个工具, 再用五个 ctx.inject 回调接 settings、
 ;; connection (准入检查)、webServer (19 条路由)、systemPrompt (两段动态上下文, 回调里又在根 ctx 上 inject credentials 挂两个
 ;; 监听器)、webServer (工作台与灵感库). 这里 apply 只在外层跑一次 (它当时读的 attachments、credentials 是外层的依赖, 配置经
@@ -1580,7 +1580,7 @@
   (spawn edsl-image-gen-studio)
   (spawn edsl-image-gen-prompt))
 
-;; @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的改写 (edsl/EDSL.md 10.47, 业务逻辑原样取自发布包, edsl/dsh/qqbot). 原插件 im-qqbot
+;; @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的改写 (edsl/PROTOTYPE.md 10.47, 业务逻辑原样取自发布包, edsl/dsh/qqbot). 原插件 im-qqbot
 ;; 一个 fiber 里 (只 inject agents) 接 webServer (绑定页路由)、建会话管理器与 QQ Bot SDK、在根 ctx 上挂四个监听器、两个 effect
 ;; (富媒体清理、bot 的启停), 经未声明的 ctx.get 登记两个工具, 并把 userQuestions 服务的 ask 换成自己的、从不还原 (审计 S3).
 ;; 这里 apply 只在外层跑一次 (凭据由外部读取取自配置与环境变量, 配置经 pluginConfig 读), 句柄经私有键 qqbot 交给子 fiber:
@@ -1677,7 +1677,7 @@
             (when (not (eq? (field vis model) ""))
               (spawn edsl-qqbot-describe-image))))))))
 
-;; dsh-prime-memory 0.26.72 宿主半侧的改写 (edsl/EDSL.md 10.48, 业务逻辑原样取自发布包, edsl/dsh/memory). 原插件一个 fiber
+;; dsh-prime-memory 0.26.72 宿主半侧的改写 (edsl/PROTOTYPE.md 10.48, 业务逻辑原样取自发布包, edsl/dsh/memory). 原插件一个 fiber
 ;; (inject llm tools systemPrompt connection webServer) 里建库、起嵌入 Worker 与蒸馏流水线, 根 ctx 上挂十五个监听器, 登记
 ;; 工具 (按 live 开关分组封印、热更时重注册)、/dsh-memory/rpc 路由 (经未声明的 ctx.get), 两处 ctx.on("internal/service") 在
 ;; settings 换代、webServer 换实例时补挂 (审计 S3). 这里 apply 只在外层跑一次 (配置经 pluginConfig, volatile 节经 liveConfig),

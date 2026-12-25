@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/config.mjs
-// 运行期会改的配置 (edsl/EDSL.md 10.35, 10.44) 经适配层在真实的 Cordis 上: 与 test/config.js 同样的程序与检查,
+// 运行期会改的配置 (edsl/PROTOTYPE.md 10.35, 10.44) 经适配层在真实的 Cordis 上: 与 test/config.js 同样的程序与检查,
 // reconfigure 只重载回答变了的组件 (连同依赖它所提供的键的子树), 其余的贡献连对象都不换; 每一项的终态与 rt.js 相同.
 
 import { createRequire } from 'node:module'
@@ -13,7 +13,7 @@ const { Manager } = require('../runtime/rt.js')
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 
 let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }

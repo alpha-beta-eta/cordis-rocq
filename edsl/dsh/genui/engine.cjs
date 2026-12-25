@@ -1,6 +1,6 @@
 "use strict";
 // dsh-genui 的资源:业务逻辑原样取自发布包 dsh-genui@0.3.4 (lib/index.js),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.45。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.45。
 //
 // 原插件的 apply(ctx, config) 在一个 fiber 里 (inject systemPrompt、webServer):建档位控制 (提示段按 off/mini/standard/plus
 // 四档,off 撤段,其余换段的文本),一个 effect 把档位设成 standard、卸载时设成 off;ctx.inject(['settings']) 的回调把控制

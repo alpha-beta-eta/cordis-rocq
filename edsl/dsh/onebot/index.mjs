@@ -1,4 +1,4 @@
-// dsh-onebot-qq 0.11.0 主条目的 EDSL 改写 (edsl/EDSL.md 10.43). 程序写在 ../../racket/dsh.rkt
+// dsh-onebot-qq 0.11.0 主条目的 EDSL 改写 (edsl/PROTOTYPE.md 10.43). 程序写在 ../../racket/dsh.rkt
 // (OCaml 版 ../../ocaml/dsh_plugins.ml), 这里装的是 Racket 前端生成的 JS, 经适配层变成 Cordis 插件.
 // 业务逻辑原样取自发布包 (engine.cjs); 设置页那一行 (onebot-settings-remote) 仍由原插件的包提供.
 import { createRequire } from 'node:module'

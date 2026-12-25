@@ -99,7 +99,7 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "square"); ("public", bool true); ("prio", int 0); ("exec", js "payload/ask.js" [ w ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
-  (* 裸 TCP 服务器、后端挂了即失败、出站连接带重连策略 (edsl/EDSL.md 10.56, 与 examples.rkt 相同) *)
+  (* 裸 TCP 服务器、后端挂了即失败、出站连接带重连策略 (edsl/PROTOTYPE.md 10.56, 与 examples.rkt 相同) *)
   let echo =
     plugin ~name:"echo" ~inject:[ tools ] ~optional:[] ~provide:[]
       (tcp (int 0) (js "payload/echo-tcp.js" [ str "echo" ]) (fun s ->
@@ -112,7 +112,7 @@ module Make (S : Sym.S) = struct
            put tools (record [ ("name", str "backend"); ("public", bool true); ("prio", int 0); ("exec", js "payload/pid.js" [ p ]) ]) done_)
         : ([ `Tools ], _, _) prog)
 
-  (* 持续的外部读取 (edsl/EDSL.md 10.58, 与 examples.rkt 相同) *)
+  (* 持续的外部读取 (edsl/PROTOTYPE.md 10.58, 与 examples.rkt 相同) *)
   let lister =
     plugin ~name:"lister" ~inject:[ tools ] ~optional:[] ~provide:[]
       (observe (record [ ("kind", str "tools"); ("prefix", str "mcp__") ]) (fun ts ->
@@ -181,7 +181,7 @@ module Make (S : Sym.S) = struct
       (spawn counter_view (on "count/bump" (fun ev -> update_data [ ("count", field ev "n") ] done_) done_)
         : ([ `Tools ], _, _) prog)
 
-  (* 客户端 (edsl/EDSL.md 10.60, 同 Racket 版): 工具栏上的徽标, 全局 keydown, #log 下的变动 *)
+  (* 客户端 (edsl/PROTOTYPE.md 10.60, 同 Racket 版): 工具栏上的徽标, 全局 keydown, #log 下的变动 *)
   let badge =
     let p = "payload/dom.js" in
     plugin ~name:"badge" ~inject:[] ~optional:[] ~provide:[]

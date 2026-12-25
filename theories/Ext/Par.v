@@ -1,4 +1,4 @@
-(** * Concurrency inside a fiber (edsl/EDSL.md 25)
+(** * Concurrency inside a fiber (edsl/FREER.md 25)
 
     A loading program may run branches side by side, [par A B]: the
     runtime interleaves their instructions on one undo stack, and while
@@ -37,7 +37,7 @@
     - When the view changes, the load diverts after its in-flight answers
       land, as a load without branches does.
     - Interleaving runs in every fiber, roots, children and providers,
-      in rt.js and in the fork's @cordisjs/freer (edsl/EDSL.md 34.3);
+      in rt.js and in the fork's @cordisjs/freer (edsl/FREER.md 34.3);
       [ps_pick] applies to any inactive fiber. A [par] nested in a branch
       runs its branches one after another, a fixed sibling. The difftest
       above runs its programs as roots, providers and children. A choice

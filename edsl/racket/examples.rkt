@@ -88,7 +88,7 @@
   (w <- resource worker "payload/square.js" (record [data (record [factor 3])]))
   (put tools (record [name "square"] [public #t] [prio 0] [exec (js "payload/ask.js" w)])))
 
-;; 裸 TCP 服务器 (edsl/EDSL.md 10.56): 同 listen, 每个连接交给处理器. 工具交出实际的地址.
+;; 裸 TCP 服务器 (edsl/PROTOTYPE.md 10.56): 同 listen, 每个连接交给处理器. 工具交出实际的地址.
 (define-plugin echo
   #:inject (tools)
   (s <- resource tcp 0 (js "payload/echo-tcp.js" "echo"))
@@ -100,7 +100,7 @@
   (p <- resource process "node" (list "-e" "process.stdin.resume()") (record [crash #t]))
   (put tools (record [name "backend"] [public #t] [prio 0] [exec (js "payload/pid.js" p)])))
 
-;; 持续的外部读取 (edsl/EDSL.md 10.58): 工具表里以 mcp__ 开头的名字, 表一变就重新问, 变了即重载, 工具交出的列表随之更新.
+;; 持续的外部读取 (edsl/PROTOTYPE.md 10.58): 工具表里以 mcp__ 开头的名字, 表一变就重新问, 变了即重载, 工具交出的列表随之更新.
 ;; 前缀把自己登记的 lister 排除在外: 回答若含自己的贡献, 每次重载都会改变回答, 永不停.
 (define-plugin lister
   #:inject (tools)
@@ -114,7 +114,7 @@
        (record [reconnect (record [delay 50] [tries 3])] [crash #t]))
   (put tools (record [name "relink"] [public #t] [prio 0] [exec (js "payload/wsend.js" w)])))
 
-;; 键卫生 (edsl/EDSL.md 10.18): vault 私有地提供 secret, 只有它 spawn 的 vault-reader 看得见 (#:local);
+;; 键卫生 (edsl/PROTOTYPE.md 10.18): vault 私有地提供 secret, 只有它 spawn 的 vault-reader 看得见 (#:local);
 ;; 两个 vault 实例各有各的 secret, 互不相干.
 (define-plugin vault-reader
   #:local (secret)
@@ -131,7 +131,7 @@
   #:export ([tools 1])
   (provide tools (record [kind "mirror"])))
 
-;; 外部读取 (errors/Async.v 的 EExt, edsl/EDSL.md 10.20): 向外部世界问一次, 按回答走不同的分支. 回答由运行时的
+;; 外部读取 (errors/Async.v 的 EExt, edsl/PROTOTYPE.md 10.20): 向外部世界问一次, 按回答走不同的分支. 回答由运行时的
 ;; 世界给出, 一次运行里同一个请求同一个回答; 外部拒绝即加载失败, 报告为外部失败, 与程序自己失败分开.
 (define-plugin greeter
   #:inject (tools)
@@ -171,7 +171,7 @@
   (on "count/bump" (ev)
     (update-data [count (field ev n)])))
 
-;; 客户端 (edsl/EDSL.md 10.60): 工具栏上挂一个徽标, 全局 keydown 时显示按下的键, #log 下每多一个子节点就加一.
+;; 客户端 (edsl/PROTOTYPE.md 10.60): 工具栏上挂一个徽标, 全局 keydown 时显示按下的键, #log 下每多一个子节点就加一.
 ;; 三项都在撤销栈上: 插件卸载即摘下徽标、摘掉监听器、断开监视器.
 (define-plugin badge
   (n <- resource dom-node "#toolbar" "span" (record [attrs (record [class "edsl-badge"] [data-count "0"])] [text "-"]))

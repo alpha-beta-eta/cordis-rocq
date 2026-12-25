@@ -1,4 +1,4 @@
-(* 局部回卷 (edsl/EDSL.md 21), 与 ../racket/rewind.rkt 是同一组. *)
+(* 局部回卷 (edsl/FREER.md 21), 与 ../racket/rewind.rkt 是同一组. *)
 open Keys
 
 module Make (S : Sym.S) = struct

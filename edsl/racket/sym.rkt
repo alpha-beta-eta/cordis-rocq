@@ -15,21 +15,21 @@
 ;;; ------------------------------------------------------------------
 ;;; 签名
 ;; ext: 外部读取 (errors/Async.v 的 EExt), 请求是值, 续延收到回答. 第三个参数 w 为真时是持续的外部读取 observe
-;; (edsl/EDSL.md 10.58): 同一个读取, 另外让世界在回答变了时通知运行时, 运行时重新问、回答变了即重载 (Reconfigure.v)
-;; entry: 带作用域的子 fiber (each 的成员、on #:scope 的反应) 读自己实例条目的冻结值 (edsl/EDSL.md 10.49);
+;; (edsl/PROTOTYPE.md 10.58): 同一个读取, 另外让世界在回答变了时通知运行时, 运行时重新问、回答变了即重载 (Reconfigure.v)
+;; entry: 带作用域的子 fiber (each 的成员、on #:scope 的反应) 读自己实例条目的冻结值 (edsl/PROTOTYPE.md 10.49);
 ;; 条目键 s#i 是子 fiber 的依赖, 所以它总在场, 这一读就是 Ext/Each.v 里成员对条目键的 Read
 ;; emit: 发出事件 (edsl/EDSL.md 第 18 节). 不对应 Prog 的构造子: 运行时在这一刻替环境给出 Events.v 的 emit_labels
 ;; (一串 O-React), 程序接着走 rest
 ;; data、update-data: 持久数据 (edsl/PERSIST.md). data 读根这一段生命的数据, 不对应 Prog 的构造子 (数据是组件名的一部分,
 ;; PROPERTIES.md 4.4.1); update-data 是写即更新, 运行时给根发一次 UUpd (Reload.v), 程序接着走
-;; try: 局部 catch (edsl/EDSL.md 22). (try/r 主体 handler): 主体中途失败时撤到 try 之前, 改走 handler
-;; loop: 有界循环 (edsl/EDSL.md 24). (loop/r 列表 上界 κ): 对列表的每一项 x 走 (κ x); 不是列表或长过上界时程序失败
-;; par: fiber 内的并发 (edsl/EDSL.md 25). (par/r (list 分支 ...)): 至少两个分支交错着走, 全走完再接着往下
-;; await: 加载中途等待 (edsl/EDSL.md 26). (await/r 可选键 κ): 读这个键; 它不在时停下等它出现
+;; try: 局部 catch (edsl/FREER.md 22). (try/r 主体 handler): 主体中途失败时撤到 try 之前, 改走 handler
+;; loop: 有界循环 (edsl/FREER.md 24). (loop/r 列表 上界 κ): 对列表的每一项 x 走 (κ x); 不是列表或长过上界时程序失败
+;; par: fiber 内的并发 (edsl/FREER.md 25). (par/r (list 分支 ...)): 至少两个分支交错着走, 全走完再接着往下
+;; await: 加载中途等待 (edsl/FREER.md 26). (await/r 可选键 κ): 读这个键; 它不在时停下等它出现
 (struct sym (done fail read read? ext put provide spawn on emit entry data update-data resource if seq try loop par await
              lit field record list present js eq not))
 (define current-sym (make-parameter #f))
-;; 生成的目标平台 (edsl/EDSL.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
+;; 生成的目标平台 (edsl/PROTOTYPE.md 10.28): 生成器在跑三个解释之前设好; platform-case 与 #:platform 按它选.
 ;; 不是演算的一部分, 输出里没有它: 每个平台各得一张静态的图.
 (define current-platform (make-parameter "linux"))
 
@@ -141,7 +141,7 @@
 (define plugin-datas (make-weak-hasheq))
 (define (plugin-with-data p d) (hash-set! plugin-datas p d) p)
 (define (plugin-data p) (hash-ref plugin-datas p #f))
-;; #:rewind (edsl/EDSL.md 21): JS 生成 freer 形式, AST 多一项 (rewind)
+;; #:rewind (edsl/FREER.md 21): JS 生成 freer 形式, AST 多一项 (rewind)
 (define plugin-rewinds (make-weak-hasheq))
 (define (plugin-with-rewind p rw) (when rw (hash-set! plugin-rewinds p #t)) p)
 (define (plugin-rewind? p) (hash-ref plugin-rewinds p #f))
@@ -182,7 +182,7 @@
       (format "prim(~a)" (json-str (symbol->string path)))
       (format "payload(~a)" (json-str path))))
 
-;; 声明 #:rewind 的插件 (edsl/EDSL.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
+;; 声明 #:rewind 的插件 (edsl/FREER.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
 ;; done 是 return { done: true };. 其余插件照旧生成生成器. 两种形式由 instr 统一产生 (与 OCaml 版的 instr 相同)
 (define current-freer (make-parameter #f))
 ;; 生成器形式的试渲染里见到 try: 插件改用 freer 形式重新生成 (render-js-plugin, 同 OCaml 版的 saw_try)
@@ -490,7 +490,7 @@
                 (unless (member (cadr ev) (append inj prv)) (err! "undeclared key ~a" (cadr ev)))]
         [(read?) (see! 'read? (cadr ev))
                  (unless (member (cadr ev) opt) (err! "undeclared optional key ~a" (cadr ev)))]
-        ;; 加载中途等待 (edsl/EDSL.md 26): 等的是可选键
+        ;; 加载中途等待 (edsl/FREER.md 26): 等的是可选键
         [(await) (see! 'read? (cadr ev))
                  (unless (member (cadr ev) opt) (err! "undeclared optional key ~a" (cadr ev)))]
         [(present) (set! present (cons (cadr ev) present))]
@@ -504,10 +504,10 @@
                    (when reacting? (err! "provide in reaction ~a" (cadr ev)))
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
         [(spawn mount) (see! 'spawn (cadr ev))]
-        ;; 局部 catch (edsl/EDSL.md 22): rt.js 只在不提供的根 fiber 上接住失败
+        ;; 局部 catch (edsl/FREER.md 22): rt.js 只在不提供的根 fiber 上接住失败
         [(try) (when reacting? (err! "try in reaction"))
                (unless (null? prv) (err! "try in a plugin that provides"))]
-        ;; 并发 (edsl/EDSL.md 25): rt.js 只在不提供的根 fiber 上交错; 分支里的 try 是程序失败
+        ;; 并发 (edsl/FREER.md 25): rt.js 只在不提供的根 fiber 上交错; 分支里的 try 是程序失败
         [(par) (for ([f (cdr ev)]) (err! "~a inside a par branch" f))
                (when reacting? (err! "par in reaction"))
                (unless (null? prv) (err! "par in a plugin that provides"))]
@@ -552,18 +552,18 @@
   (values (sort (remove-duplicates sp) string<?) (sort (remove-duplicates mt) string<?)))
 
 ;;; ------------------------------------------------------------------
-;;; 链接期 (键卫生, edsl/EDSL.md 10.18):
+;;; 链接期 (键卫生, edsl/PROTOTYPE.md 10.18):
 ;;; - 有秩: 依赖与 spawn 无环. 名字带来的边只有"导出者 -> 依赖这个导出名的插件"; 私有依赖只能指向祖先, 秩由
 ;;;   spawn 边给出 (keys/theories/ScopedLexicalRank.v: 只按原始名字匹配会在同名私有提供者分属不同分支时造出假环);
 ;;; - 私有依赖有祖先: 每条 spawn 路径上都有祖先私有地提供它 (keys/DESIGN.md 1.4);
 ;;; - kSub: 子插件依赖的导出名 (端口除外), 父插件也要声明 (keys/theories/ScopedSpawn.v);
 ;;; - 导出名有多个导出者时列出来作为诊断: 冲突是值, 按优先级选, 最高优先级并列时谁都不生效.
-;;; - 带谓词的贡献经过否定成环时列出来作为诊断 (edsl/EDSL.md 10.51): 读这些名字得 unstratified, 是值, 不让谁失败.
-;;; - 私有名的贡献, 条件提到公开名时列出来作为诊断 (edsl/EDSL.md 10.52, CONTRIB.md 第 4 节的 GuardsOwn).
+;;; - 带谓词的贡献经过否定成环时列出来作为诊断 (edsl/PROTOTYPE.md 10.51): 读这些名字得 unstratified, 是值, 不让谁失败.
+;;; - 私有名的贡献, 条件提到公开名时列出来作为诊断 (edsl/PROTOTYPE.md 10.52, CONTRIB.md 第 4 节的 GuardsOwn).
 (define (link-check ps)
   (define by-name (for/hash ([p ps]) (values (plugin-name p) p)))
   (define spawns (for/hash ([p ps]) (let-values ([(l e s) (analyze p)]) (values (plugin-name p) s))))
-  ;; 挂进作用域实例上下文的边 (mount, edsl/EDSL.md 10.59) 与普通 spawn 的边分开: 挂进去的子插件是那个上下文的插件,
+  ;; 挂进作用域实例上下文的边 (mount, edsl/PROTOTYPE.md 10.59) 与普通 spawn 的边分开: 挂进去的子插件是那个上下文的插件,
   ;; 不继承父插件的选择 (kSub 不经 mount 边), 祖先的私有提供也不在那个上下文里 (经 mount 到达的私有依赖没有祖先)
   (define-values (plain mounts)
     (for/fold ([pl (hash)] [mt (hash)]) ([p ps])
@@ -634,7 +634,7 @@
       (format "export ~a: ~a~a" k
               (string-join (for/list ([o owners]) (format "~a ~a" (car o) (cdr o))) ", ")
               (if (> (count (λ (o) (= (cdr o) top)) owners) 1) " (tie at top priority)" ""))))
-  ;; 贡献键 (edsl/EDSL.md 10.19): 同一个公开名有多个插件贡献时列出来作为诊断 (冲突是值, 按优先级解析).
+  ;; 贡献键 (edsl/PROTOTYPE.md 10.19): 同一个公开名有多个插件贡献时列出来作为诊断 (冲突是值, 按优先级解析).
   ;; 只看 put 的值写成 record 字面量、name 是字面量的; prio 不是字面量的记作 ?. 端口与作用域端口不是 EDSL 键.
   (define (contribs p)
     (define out '())
@@ -678,7 +678,7 @@
    local-errors absent-errors ksub-errors shared public-shared (unstratified ps) (guard-public ps)))
 
 ;;; ------------------------------------------------------------------
-;;; 经过否定的环 (edsl/EDSL.md 10.51, 10.33). 与 runtime/rt.js 的 effective 同一个算法, 只是多重集取程序里静态可见的
+;;; 经过否定的环 (edsl/PROTOTYPE.md 10.51, 10.33). 与 runtime/rt.js 的 effective 同一个算法, 只是多重集取程序里静态可见的
 ;;; 全部贡献 (每个 put 位置一份): 贡献键 k 上, 节点是公开名 "x", 或私有名 "x (in 插件)" (私有名的守卫只看本标记,
 ;;; 静态的标记取插件名); 一份贡献的节点依赖它守卫里的各个原子, 奇数个 not 之下是负边. 秩封顶 N = 节点数 + 1, 到顶
 ;;; 的节点是坏的. 只看写成字面量的 name、public 与 when; 守卫有一处不是字面量的贡献当作没有原子 (只会少报, 不会多报).

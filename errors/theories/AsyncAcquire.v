@@ -1,4 +1,4 @@
-(** * An asynchronous acquisition is one atomic step (edsl/EDSL.md 10.14)
+(** * An asynchronous acquisition is one atomic step (edsl/PROTOTYPE.md 10.14)
 
     In the runtime an acquisition may have to wait for the outside world
     (a port bound, a connection open): [acquire] returns a promise, the

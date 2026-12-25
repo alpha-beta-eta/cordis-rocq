@@ -1,6 +1,6 @@
 "use strict";
 // dsh-windows-mcp 的资源:业务逻辑原样取自发布包 dsh-windows-mcp@0.2.11 (MIT, dsh-windows-mcp contributors),
-// 不复制、不改动。生命周期写在 ../../racket/dsh.rkt(OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.10。
+// 不复制、不改动。生命周期写在 ../../racket/dsh.rkt(OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.10。
 //
 // 原插件的 apply 在 root 上做四件事:登记 agent/created、agent/disposed、agent/pre-step、tools/change 四个
 // 监听器(按 agent 限制工具的"门"),再调用四次 ctx.inject:三次 ['tools'](诊断工具、调度守卫、展开工具),
@@ -13,7 +13,7 @@
 //           tools.guard、webServer.register 都只记下来;查询(tools.schemas 等)交给真实的服务。与 Cordis
 //           的 inject 一样,服务换了实例、子 fiber 重载时回调再跑一遍。记下的与程序声明的清单逐项相同,
 //           否则获取失败。
-//   agent   一个 agent 的门,也是外部读取的来源(edsl/EDSL.md 10.61):获取时在这个 agent 的替身上调用原插件的
+//   agent   一个 agent 的门,也是外部读取的来源(edsl/PROTOTYPE.md 10.61):获取时在这个 agent 的替身上调用原插件的
 //           agent/created 监听器,释放时调用 agent/disposed 监听器。替身的工具表把 restrict 记下来而不落到宿主:
 //           原插件算出的 deny 集合留在这里,程序经 (observe (record [kind "source"] [of 门])) 读到它,再自己
 //           (put restrict …) 到 agent 的作用域上。deny 集合随授权、展开与工具表变(原插件在 tools/change、

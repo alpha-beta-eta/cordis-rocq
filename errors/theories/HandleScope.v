@@ -1,5 +1,5 @@
 (** * A provided resource handle outlives every fiber that resolves it
-    (edsl/EDSL.md 10.37)
+    (edsl/PROTOTYPE.md 10.37)
 
     The EDSL lets a fiber acquire a resource and hand its handle to the
     fibers it spawns through a private key:

@@ -1,6 +1,6 @@
 # 贡献键：让登记按构造合流 (设计草案)
 
-2026-11-26。状态：E6a–E6d 已形式化 (`theories/Services/Contrib.v`、`ContribConf.v`、`ContribOrder.v`，`theories/Ext/Hygiene.v`)；E6e (checker) 与 E6f (真实宿主) 两个实验都已完成。EDSL 的运行时与语言已跟上 (2026-11-30，[EDSL.md](../../edsl/EDSL.md) 10.19)：标记是贡献者 fiber 的作用域。
+2026-11-26。状态：E6a–E6d 已形式化 (`theories/Services/Contrib.v`、`ContribConf.v`、`ContribOrder.v`，`theories/Ext/Hygiene.v`)；E6e (checker) 与 E6f (真实宿主) 两个实验都已完成。EDSL 的运行时与语言已跟上 (2026-11-30，[PROTOTYPE.md](../../edsl/PROTOTYPE.md) 10.19)：标记是贡献者 fiber 的作用域。
 
 ## 0. 动机
 
@@ -164,7 +164,7 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 
 原计划的 `public_conflict_det` 由 E6c 的 `parties_perm` 覆盖：冲突各方 (带标记，也就是组件) 由多重集决定。原计划的 `hyg_summary` 即上表最后一行。
 
-`Services/ContribGuard.v` (带守卫的贡献，2026-12-04，不依赖任何公理；edsl/EDSL.md 10.33)。守卫是值的函数 (同 `prio`)，
+`Services/ContribGuard.v` (带守卫的贡献，2026-12-04，不依赖任何公理；edsl/PROTOTYPE.md 10.33)。守卫是值的函数 (同 `prio`)，
 是名字出现与否的布尔式；表是 `resolve ∘ effective`。否定按在存活多重集上现算的分层处理：秩封顶为节点数加一，到顶的
 节点是坏的，读它得 `GUnstrat` (值，不是失败)。
 
@@ -195,7 +195,7 @@ contrib_meet a b  :=  ¬ (a = Read ∧ b 是 Contribute)  ∧  ¬ (b = Read ∧ 
 为什么要换服务：服务假设对所有状态成立，而状态里可能有不守条件的条目 (提供者给的初始状态里就可能有)，在那样的状态上
 `gresolve` 的私有读会随别的标记的贡献变。`GH` 与 `GContrib` 的状态、操作都相同，读取只在不守条件的状态上不同
 (`hread_closed`)。没有做：把"`GuardsOwn` 且初始状态守条件时，`GH` 与 `GContrib` 的执行逐步相同"写成执行之间的对应。
-分析器报出不守 `GuardsOwn` 的私有贡献 (edsl/EDSL.md 10.52，注意级别)。
+分析器报出不守 `GuardsOwn` 的私有贡献 (edsl/PROTOTYPE.md 10.52，注意级别)。
 
 ## 5. 宿主侧的对应
 

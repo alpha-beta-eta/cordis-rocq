@@ -1,4 +1,4 @@
-(** * Local catch (edsl/EDSL.md 22)
+(** * Local catch (edsl/FREER.md 22)
 
     A loading program may mark a choice point, [try A orelse B]: when A
     fails, the fiber need not unload completely. It undoes its items in

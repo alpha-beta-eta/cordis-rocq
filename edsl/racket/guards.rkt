@@ -1,5 +1,5 @@
 #lang s-exp "lang.rkt"
-;;; 带谓词的贡献 (edsl/EDSL.md 10.33), 分析器报出的经过否定的环 (10.51) 与提到公开名的私有条件 (10.52). 同一组插件在 ../ocaml/guards.ml 中用
+;;; 带谓词的贡献 (edsl/PROTOTYPE.md 10.33), 分析器报出的经过否定的环 (10.51) 与提到公开名的私有条件 (10.52). 同一组插件在 ../ocaml/guards.ml 中用
 ;;; OCaml 版写了一遍, 两边生成的 AST、分析与 JS 应逐字相同.
 
 (define-plugin tools-host

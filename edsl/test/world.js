@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/world.js out/racket/examples.js
-// 外部世界里的读文件与读设置 (runtime/world.js, edsl/EDSL.md 10.57) 在 runtime/rt.js 上: 世界由 world.answer 拼成, settings 是桩.
+// 外部世界里的读文件与读设置 (runtime/world.js, edsl/PROTOTYPE.md 10.57) 在 runtime/rt.js 上: 世界由 world.answer 拼成, settings 是桩.
 // 程序多是手写的 (请求是数据). 持续的外部读取 observe (10.58): 生成的 lister 插件, 世界带 watch.
 
 const fs = require("fs");
@@ -164,7 +164,7 @@ check("ext 读同一个请求不订阅, 不随世界变化重载; 世界没有 w
   assert.strictEqual(plain.fibers.get(id).phase, "active");
 });
 
-// 资源作来源 (edsl/EDSL.md 10.61): { kind: "source", of: 句柄, key? } 由资源模块的 read/watch 作答, 不经世界
+// 资源作来源 (edsl/PROTOTYPE.md 10.61): { kind: "source", of: 句柄, key? } 由资源模块的 read/watch 作答, 不经世界
 const counter = {
   acquire(start) { return { n: start, subs: new Set(), released: false }; },
   release(r) { r.released = true; },

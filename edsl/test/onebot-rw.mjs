@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): OB_ORIG=... node --no-warnings --import ./edsl/register.mjs edsl/test/onebot-rw.mjs
-// dsh-onebot-qq 0.11.0 主条目的三种写法走同一组场景 (edsl/EDSL.md 第 31 节), 宿主服务是桩, NapCat 是本地的 WebSocket 服务:
+// dsh-onebot-qq 0.11.0 主条目的三种写法走同一组场景 (edsl/FREER.md 第 31 节), 宿主服务是桩, NapCat 是本地的 WebSocket 服务:
 //   split  现有的改写 edsl-onebot-qq: 外层建引擎 (QQ 连接), 经私有键交给 live 子 fiber, live 读调用期的服务;
 //   rw     edsl-onebot-qq-rw: 照原插件的 apply 写成一个 #:rewind 程序, 调用期的服务用 await 等. 它是 freer 程序, 只在 fork 线上跑
 //          (第 34 节); dsh 带的 Cordis 是通用线, 拒绝它, 所以这里现在只检查拒绝. 三方对照等基于 fork 的 dsh (33.8);

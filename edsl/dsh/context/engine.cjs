@@ -1,6 +1,6 @@
 "use strict";
 // dsh-context 的资源:业务逻辑原样取自发布包 dsh-context@0.87.1 (Apache-2.0, bowenliang123),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.26。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.26。
 //
 // 原插件的 apply 在 root 上做的事:十几个 ctx.effect (缓存清扫、worker 池、详情影子、启动回填……),
 // 6 个监听器 (另有一个元层的 internal/get),3 次 sessionProjections.register,18 次 ctx.inject:15 条 POST 路由

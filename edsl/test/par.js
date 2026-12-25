@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/par.js [次数] [生成的模块]
-// fiber 内的并发 (edsl/EDSL.md 25, theories/Ext/Par.v): freer 程序的 I.par([分支...]). 每个 fiber 上分支都交错着走 (根、子 fiber、提供者; 只有分支里嵌套的 par 依次走),
+// fiber 内的并发 (edsl/FREER.md 25, theories/Ext/Par.v): freer 程序的 I.par([分支...]). 每个 fiber 上分支都交错着走 (根、子 fiber、提供者; 只有分支里嵌套的 par 依次走),
 // 一个分支等外部回答时别的分支照走, 撤销栈共用. 演算里一次加载走出的交错是一个顺序程序 (Par.v 的 ps_pick 在 Inactive
 // 时换成它). 这里的对拍: 随机程序在随机的分支挑法、随机的异步回答下跑, 从日志取出走出的交错, 把程序里的 par 换成这个
 // 顺序交错, 在不交错的运行时下再跑一遍 (rt.js 的顺序部分由 difftest/rt 对拍演算), 比较这个 fiber 的每一步、结局与绑定.

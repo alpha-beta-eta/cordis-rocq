@@ -76,7 +76,7 @@
 - 贡献模型与操作库 [OPLIB.md](extensions/OPLIB.md)、[CONTRIB.md](extensions/CONTRIB.md)；分层 L1–L9（[LAYERS.md](extensions/LAYERS.md)）。
 - 对 Cordis 的差异记在 [DESIGN.md](calculus/DESIGN.md) 第 2 节：差异 c、e 有 TLA+ 最短反例（[tla/](../tla/)），建议 m 有 `checker/scan.mjs` 的未注入读取清单。各文档里的建议汇成 [SUGGESTIONS.md](SUGGESTIONS.md)，按上游核对过现状，排了提交的次序与形式。
 - 相关的实验在私有仓库 cordis-lab（从 manager M11 起步）。
-- 扩展在私有 Cordis fork 上的试验（2026-12-23）：贡献键、分层、`each`、监督者、持久表做成独立的包，局部回卷改核心，发现记在 [SUGGESTIONS.md](SUGGESTIONS.md) 第 8 节。2026-12-24 fork 又加了包 `@cordisjs/freer`（fork `a5b0fe5`），EDSL.md 第 21–26 节的 freer 指令在 fork 上与 rt.js 随机对拍（`edsl/test/fork.mjs`，EDSL.md 第 27 节），顺带修了 fork 回卷核心的一处（回卷中的 fiber 看见新出现的可选服务）；fork 版本号改为 `4.0.0-rc.16+fork`。
+- 扩展在私有 Cordis fork 上的试验（2026-12-23）：贡献键、分层、`each`、监督者、持久表做成独立的包，局部回卷改核心，发现记在 [SUGGESTIONS.md](SUGGESTIONS.md) 第 8 节。2026-12-24 fork 又加了包 `@cordisjs/freer`（fork `a5b0fe5`），FREER.md 第 21–26 节的 freer 指令在 fork 上与 rt.js 随机对拍（`edsl/test/fork.mjs`，FREER.md 第 27 节），顺带修了 fork 回卷核心的一处（回卷中的 fiber 看见新出现的可选服务）；fork 版本号改为 `4.0.0-rc.16+fork`。
 
 **已反馈的。**
 - [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)（2026-11-17，open，有一条回复，见 [SUGGESTIONS.md](SUGGESTIONS.md) 2.1 节）：重载提供者时，旧实例还在卸载，新实例永久 FAILED。这是差异 c 的一个实例：插入时不检查提供冲突，到 `provide` 时才抛错，而且不重试。issue 提的修法是与正在卸载的 fiber 冲突时等待，与 errors/ 的准入队列一致：`Admit.v` 算出两次执行，`Queue.v` 证明排队后只有一种结局（`q358_one_outcome`）。
@@ -115,20 +115,20 @@
 **目标。** 用 EDSL 写插件，让义务按构造成立。设计见 [EDSL.md](../edsl/EDSL.md)，原型在 `edsl/`。写插件的人看 [edsl/TUTORIAL.md](../edsl/TUTORIAL.md)（入门，例子由 `check.sh` 运行）与 [edsl/REFERENCE.md](../edsl/REFERENCE.md)（逐条的规则）。
 
 **结果。**
-- **前端**：Racket 和 OCaml 两版，共用同一个 tagless final 签名，生成结果逐字相同。签名覆盖 `Read`/`Put`、`provide`、`spawn`、`on`、`resource`、`ext`、键卫生、可选依赖、带作用域的反应、`each` 与实例条目 `entry`、`reconfigure`、带谓词的贡献、`emit`、持久数据（`#:data`、`update-data`）、持续的外部读取 `observe`（10.58）、挂进作用域实例上下文的 `mount`（10.59）。Racket 前端另有生成时的抽象（语句模板、插件模板、字面量表，EDSL.md 10.50）。
+- **前端**：Racket 和 OCaml 两版，共用同一个 tagless final 签名，生成结果逐字相同。签名覆盖 `Read`/`Put`、`provide`、`spawn`、`on`、`resource`、`ext`、键卫生、可选依赖、带作用域的反应、`each` 与实例条目 `entry`、`reconfigure`、带谓词的贡献、`emit`、持久数据（`#:data`、`update-data`）、持续的外部读取 `observe`（10.58）、挂进作用域实例上下文的 `mount`（10.59）。Racket 前端另有生成时的抽象（语句模板、插件模板、字面量表，PROTOTYPE.md 10.50）。
 - **静态分析**：未声明的键、完整提供、有秩、有界、provide 之前不用自己的键、私有依赖必须有祖先、put 到可选键要在判断在场的分支里、经过否定的环（10.51）、私有条件只提私有名（10.52）。对每个插件输出契约证书（EDSL.md 第 15 节：满足的前提与得到的条款，`checker/link/` 接进 `check.sh`；证书是自动算出的，不是机械化验证的）。
 - **运行时**：`rt.js` 实现演算语义（LIFO 撤销、按令牌撤回、失败按视图记录、键卫生、贡献键、外部读取），默认耐心调度，让含 spawn 的 L4 与 Fresh 成立（第 16 节）；资源原语（计时器、子进程、调用期作用域、HTTP 与裸 TCP 服务器、带重连的连接、文件监视器、带 limits 的 Worker，后端自己结束可设为外部失败，10.56；客户端的节点、全局监听与 DOM 监视器，10.60）；世界读文件、读设置与工具表（10.57）；`layers.js` 分层的所有者；`cordis.js` 接到真实 Cordis 的适配层；`dsh.js` dsh 的服务端口；`Manager.why`/`explain` 输出"为什么没在运行"；`reach.mjs` 给出波及集、至多一次与步数界（第 19 节）；升级检查器 `upgrade.mjs`（第 20 节，设计 PERSIST.md）。
-- **改写的真实插件**（EDSL.md 10.37–10.53），都在真实宿主上与原插件对照过：dsh-whale-widget、dsh-windows-mcp、dsh-pet、dsh-context、dsh-ops（按模式开关拆开）、dsh-token-diet、deep-view、dsh-agent-compare、dsh-plugin-wallpaper-engine 主行、dsh-skills-manager、dsh-onebot-qq 主条目、dsh-genui、dsh-image-gen、@tencent-connect/dsh-qqbot、dsh-prime-memory（多数是宿主半侧）。共同的结果：正常路径一样；撞名、依赖重启或晚到时，原插件悄悄缺席、吞掉错误或整个停下，改写只让相关的子 fiber 看得见地失败或重挂。对照中查出的宿主问题记在 checker/FINDINGS.md。
+- **改写的真实插件**（PROTOTYPE.md 10.37–10.53），都在真实宿主上与原插件对照过：dsh-whale-widget、dsh-windows-mcp、dsh-pet、dsh-context、dsh-ops（按模式开关拆开）、dsh-token-diet、deep-view、dsh-agent-compare、dsh-plugin-wallpaper-engine 主行、dsh-skills-manager、dsh-onebot-qq 主条目、dsh-genui、dsh-image-gen、@tencent-connect/dsh-qqbot、dsh-prime-memory（多数是宿主半侧）。共同的结果：正常路径一样；撞名、依赖重启或晚到时，原插件悄悄缺席、吞掉错误或整个停下，改写只让相关的子 fiber 看得见地失败或重挂。对照中查出的宿主问题记在 checker/FINDINGS.md。
 - **验证**：rt.js 与抽取的 `step` 逐步对拍，覆盖到各扩展；EDSL 程序经适配层在 Cordis 上对拍，只剩差异 c。
 - **载荷纪律**：`lint.js` 只查 EDSL 生成物里的载荷；运行时有模块闸门；SES 试验通过。dsh 宿主与非 EDSL 插件在 SES lockdown 下不改代码不行（10.54）。
 - 按 2026-12-09 以后的形式化排的五项后续（EDSL.md 第 14 节）都已做：契约证书（第 15 节）、耐心调度（第 16 节）、持久数据与升级检查器（第 20 节）、`emit`（第 18 节）、波及范围的静态预测（第 19 节）。
-- **freer 程序与局部回卷**（2026-12-23—24，EDSL.md 第 21–32 节）：
+- **freer 程序与局部回卷**（2026-12-23—24，FREER.md 第 21–32 节）：
   - 语言：Racket `#:rewind`、OCaml `~rewind:true` 让插件体生成 freer 节点 `{ op, next }`；新指令局部 catch `try … else …`（第 22 节）、有界循环 `loop #:max`（第 24 节）、fiber 内的并发 `par`（第 25 节）、加载中途等可选键 `await`（第 26 节）；`Manager.dryRun` 试运行（第 23 节）。两个前端逐字相同，误用（在反应里 try、提供者里 rewind/par、par 里 await 等）都有反例。
   - 形式化与对拍：`Ext/Rewind.v`、`Ext/Catch.v`、`Ext/Par.v`、`Ext/RewindOpt.v` 给出安全与恢复；rt.js 与抽取的 `EStep`（`difftest/rewind/`，长度 4 共 502 084 次运行一致）、`CStep`（`difftest/catch/`，383 844 次一致）逐步对拍，变异都查得出。rt.js 的留下规则后来放宽到资源与 `on` 登记（第 32 节，onebot 改写因此不再随依赖断线），`Ext/RewindKeyFree.v` 证明它仍是 `Kept` 的实例。
   - 真实 Cordis：`cordis-versions.js` 按包名与版本、并按 `Fiber.prototype` 探测代际认 Cordis，不认得的拒绝（第 28 节）；适配层按代际分内核，支持 dsh 的 4.2.1、上游 rc.16（`8dece7f`）与 fork（现在是 `rc.16+fork.6`，走 fork 线），rc.14、rc.15 拒绝（第 29 节）。difftest 驱动随之移植，EDSL 写法在三份上结果相同，只剩差异 c；移植查出适配层 ViewFail 在 rc.16 上清得过早。
   - 分层运行（第 30 节，12-25 撤下，见下面的 fork 线）：freer 插件在 Cordis 上按依赖键分层，换提供者只重做那一层，`await` 停在 PENDING。随机对拍（`test/layered-diff.mjs`）覆盖 put、读、await、spawn、par、try、resource、ext/observe、on/emit、each、provide、data 与私有依赖，三份 Cordis 上都与 rt.js 一致；对拍定下了 30.2 的九条对齐规则，修了适配层与测试自己的若干错。
   - 改写：dsh-onebot-qq 0.11.0 主条目写成一个 `#:rewind` 程序，await 调用期服务，服务换了 QQ 连接不断（第 31 节）。
-- **fork 线**（2026-12-25，EDSL.md 第 33 节）：EDSL 的后端分成通用线（上游 Cordis、dsh 4.2.1：适配层自己实现语义，以 rt.js 与演算为参照）与 fork 线（fork 与将来基于 fork 的 dsh：语义在 fork 里，适配层只做翻译、只用公开接口，以演算为参照）。语言两条线相同，fork 线可以更精确，差别逐条登记（33.5）。freer 程序（`#:rewind`、`try`、`par`、`await`）只在 fork 线上：通用线拒绝，第 30 节的分层模拟删去（第 34 节）。
+- **fork 线**（2026-12-25，FREER.md 第 33 节）：EDSL 的后端分成通用线（上游 Cordis、dsh 4.2.1：适配层自己实现语义，以 rt.js 与演算为参照）与 fork 线（fork 与将来基于 fork 的 dsh：语义在 fork 里，适配层只做翻译、只用公开接口，以演算为参照）。语言两条线相同，fork 线可以更精确，差别逐条登记（33.5）。freer 程序（`#:rewind`、`try`、`par`、`await`）只在 fork 线上：通用线拒绝，第 30 节的分层模拟删去（第 34 节）。
   - fork 里为此改的（核心 `4.0.0-rc.16+fork.6`，33.2）：失败按视图记录、依赖消失也清除，`fiber.fail`、`fiber.report`，可选的串行撤销，抛错的加载不回卷；同步获取 `hold`、资源自己结束、外部读取的订阅与 `reconfigure`、按 fiber 作答、写即重启的 `update`；一个效应的 setup 里登记的效应属于它；回卷只给续跑加载的包用，普通组件依赖一变整个重载（与上游同），续跑的包经加载句柄 `fiber.load`（认领、放弃、记访问、选择点的撤销、par 算一步）、`fiber.version`、`isControl`，`@cordisjs/freer` 不碰私有成员。
   - 适配层在 fork 线上（33.3）：每个插件都交给 `@cordisjs/freer`（生成器插件是一次性的 freer 链），每项撤销是 fiber 的效应；可选依赖用核心的，资源用 `hold`，外部读取用 `fiber.external` 与 `reconfigure`。持久数据不改用 `PersistentTable`（语义不同），贡献键与 each 不改用（没有语义上的收获），基于 fork 的 dsh 还没有（33.4、33.8）。种子 7 一例最多 36 个 fiber（分层时 63）。
   - 对拍查出 fork 核心、freer 包与适配层的十几个错，都已修掉（33.7）。
@@ -136,12 +136,12 @@
   - 通用线仍在适配层里模拟失败按视图清除与外部失败，决定保留（33.1）。
 
 **还要做什么。**
-- 2026-12-22 补齐了语言本身缺的几项（10.56–10.60，OCaml 版的贡献字段检查见 10.19）。由此剩下的：dsh-ops 的改写决定不改用 `mount`（原插件按 agent 的代码自己在宿主的 agent 上建子 fiber，还拿 agent 与宿主交来的比同一性，理由见 EDSL.md 10.59）；客户端原语有了，生成的模块还不能直接在浏览器里跑（rt.js 要拆出 Node 部分，客户端插件怎么拿宿主端口也没定）。
-- 2026-12-23 做完的三项：wmcp 的门改用 `observe`，办法是让资源模块当外部读取的来源，deny 集合在载荷里算，限制由程序 `put`（EDSL.md 10.61；重载按组件，所有 agent 的门一起重挂，按成员重载没做）；Windows 真实宿主上的开关场景，与 Linux 一致（10.53）；dsh-genui 在真实宿主上重跑，查出持久数据根本没落盘（loader 按原插件的 Config 简化时丢掉 `edslData`，bundle 层插入的条目的改动也不写回磁盘），适配层加了 `keepData` 与 `useDataWriter`，dsh 上经 `configEditor` 写进 profile 补丁层，重跑通过（20.6）。
+- 2026-12-22 补齐了语言本身缺的几项（10.56–10.60，OCaml 版的贡献字段检查见 10.19）。由此剩下的：dsh-ops 的改写决定不改用 `mount`（原插件按 agent 的代码自己在宿主的 agent 上建子 fiber，还拿 agent 与宿主交来的比同一性，理由见 PROTOTYPE.md 10.59）；客户端原语有了，生成的模块还不能直接在浏览器里跑（rt.js 要拆出 Node 部分，客户端插件怎么拿宿主端口也没定）。
+- 2026-12-23 做完的三项：wmcp 的门改用 `observe`，办法是让资源模块当外部读取的来源，deny 集合在载荷里算，限制由程序 `put`（PROTOTYPE.md 10.61；重载按组件，所有 agent 的门一起重挂，按成员重载没做）；Windows 真实宿主上的开关场景，与 Linux 一致（10.53）；dsh-genui 在真实宿主上重跑，查出持久数据根本没落盘（loader 按原插件的 Config 简化时丢掉 `edslData`，bundle 层插入的条目的改动也不写回磁盘），适配层加了 `keepData` 与 `useDataWriter`，dsh 上经 `configEditor` 写进 profile 补丁层，重跑通过（20.6）。
 - 键卫生下的 L4：2026-12-23 证了（`keys/theories/KeysPatient.v`，LOCALITY.md 第 3.2 节）。条件 `KPatient` 是耐心之外再等导出者：开始时该 fiber 与每个 Active fiber 的导出依赖上，还可能上来的导出者都要低于某个在场的候选；只保安全，没有活性。rt.js 原来的 `providersFirst` 比它弱，有反例（`Counter.twice_patient`），已改用 `KPatient`，挡住所有开始时照常开始并计数（EDSL.md 19.2）。
-- freer 一线留下的（EDSL.md 27.4、30.3、32.1）：
+- freer 一线留下的（FREER.md 27.4、30.3、32.1）：
   - fork 线上的对拍（`test/freer-diff.mjs`）还没覆盖宿主定义的作用域（defineScope，如 dsh 的 agent）上的 on/each、`mount`、层目标的 put、scoped 键模式。
-  - onebot 的 `#:rewind` 改写在 dsh 上被拒，三方对照要等基于 fork 的 dsh（EDSL.md 31、33.8）。
+  - onebot 的 `#:rewind` 改写在 dsh 上被拒，三方对照要等基于 fork 的 dsh（FREER.md 31、33.8）。
   - fork 的 `@cordisjs/freer` 只能跑在 fork 上；EDSL 的其余指令由适配层译成它的 effect（第 33 节）。它续得比 rt.js 细，`freer-diff` 在 fork 上因此对带 par 的程序放宽一处（33.5）。`Ext/RewindResume.v` 证了沿保留的项算出的续点满足 `es_done`、`es_deeper` 的 `Tr`/`Corr` 前提，所以剩下的只是包与 rt.js 的续点等于这个算出的续点，仍由对拍支撑。`ro_grow` 的前提不会自动成立（程序体按在场集选），`Ext/RewindOptResume.v` 把它化成计算判定并给出充分条件。rt.js 的两处保守（par 区域里不续、从最后一项留下的项之后续）可以照包的做法改。
   - 宿主改写的对照测试只在 dsh 上跑。
 - 宿主语言用哪一个，原本看抽取路线；抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。演算执行这个解释被逐步对拍取代，不再做。
@@ -225,7 +225,7 @@
 **已有的、与它相邻的工作。**
 - 停在现状，不再往下推：`tla/` 的有界模型。守卫在 HeapLang 里的 Iris 证明（`iris/Guard.v`）已删去，见提交 `7bf8708`。
 - 不属于本条：`theories/TwoPhase.v` 证的是演算层面的模拟，归第 1 条；`difftest/Extract*.v` 的抽取只用作测试 oracle，归第 4 条。
-- 一并冻结：EDSL.md 第 9 节第 7 项"评估运行时抽取"，以及调研课题里的 Iris 精化。
+- 一并冻结：EDSL.md 第 9 节第 6 项里的"运行时抽取"，以及调研课题里的 Iris 精化。
 
 **外部的相关工作。** Nada Amin（Harvard）在准备用 [LemmaScript](https://lemmascript.org/) 验证 Cordis 的生命周期，依据是 cordis#305 开头的说明。LemmaScript 出自 Midspiral 团队，在 TypeScript 代码里用 `//@` 注释写 `requires`、`ensures`、`invariant`，再由 `lsc check` 检查。这是直接验证 TS 实现，与本条同类，与本仓库的演算互补：演算给出实现应当满足的规格与定理。截至 2026-12-02 没找到公开的成果或仓库。本条解冻之前，至少要先看她做到了哪一步。
 

@@ -1,7 +1,7 @@
 "use strict";
 // roles.js — 载荷的角色与效应模块表,载荷 lint(lint.js)与运行时的模块闸门(gate.js)共用一份。
 //
-// 角色(edsl/EDSL.md 10.15):
+// 角色(edsl/PROTOTYPE.md 10.15):
 //   closure   闭包载荷,I.lazy 引用的模块
 //   resource  资源模块,resource 指令的 payload("p"):逃生口(5.2),可以直接作用于外部世界
 //   worker    Worker 脚本,worker 原语的脚本:跑在自己的线程里,随 terminate 拆除

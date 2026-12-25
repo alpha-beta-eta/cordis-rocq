@@ -22,7 +22,7 @@ import { createRequire } from 'node:module'
 import * as cordis from '@deepseek-ai/cordis'
 const { Context, Fiber } = cordis
 
-// 所测的 Cordis 先认人 (edsl/EDSL.md 第 28 节): 版本在版本表里, 实物是那一代, 否则不跑. 驱动按代际读 Cordis:
+// 所测的 Cordis 先认人 (edsl/FREER.md 第 28 节): 版本在版本表里, 实物是那一代, 否则不跑. 驱动按代际读 Cordis:
 //   state     fiber 的状态: dsh、rc.14、rc.15 是数, rc.16 一代是名字本身
 //   fiber     新 fiber 的事件: dsh 与 rc.14 是 internal/plugin, rc.15 起 internal/fiber
 //   gone(f)   开始处置: rc.16 之前 uid 置为 null, rc.16 一代 isDisposed

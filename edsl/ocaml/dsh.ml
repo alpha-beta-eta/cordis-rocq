@@ -95,7 +95,7 @@ let settings_view : ([> `Settings ], read_cap) Port.t = Port.v ~host "settings"
 
 (* 作用域 agent: 实例是 agent/created 载荷里的 agent; restrict 落到它的 tools.restrict *)
 let agent : agent Scope.t = Scope.v ~host ~ports:[ "restrict" ] ~mount:true "agent"
-(* agent 能挂子插件 (edsl/EDSL.md 10.59): mount 进它的子插件跑在 agent 的上下文里 (agent.ctx.plugin) *)
+(* agent 能挂子插件 (edsl/PROTOTYPE.md 10.59): mount 进它的子插件跑在 agent 的上下文里 (agent.ctx.plugin) *)
 let agent_mount : agent Scope.mount = Scope.mount agent
 let restrict : (agent, restriction put_cap) Scope.port = Scope.port agent "restrict"
 

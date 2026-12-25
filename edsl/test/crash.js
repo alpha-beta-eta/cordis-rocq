@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/crash.js out/racket/examples.js
-// edsl/EDSL.md 10.56 在 runtime/rt.js 上: 资源自己结束即所在 fiber 外部失败 (crash 选项: process、worker、connect),
+// edsl/PROTOTYPE.md 10.56 在 runtime/rt.js 上: 资源自己结束即所在 fiber 外部失败 (crash 选项: process、worker、connect),
 // connect 的重连策略, worker 的 limits, 裸 TCP 服务器 tcp. 生成的 echo、backend、relink 插件, 外加手写的程序.
 // relink 与手写的连接用 127.0.0.1:18644 (同 test/net.js, 两个测试不同时跑).
 

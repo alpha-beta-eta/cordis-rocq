@@ -1,5 +1,5 @@
 (** * Extension 3, level-triggered: a member for every present instance
-    (edsl/EDSL.md 10.34 and 10.37)
+    (edsl/PROTOTYPE.md 10.34 and 10.37)
 
     The EDSL's [(each s (x) body ...)] keeps one child fiber per present
     instance of the scope [s]. Here a member is recognized by its

@@ -88,7 +88,7 @@ module Contrib_prio (S : Sym.S) = struct
   let plugins = [ sloppy; negative ]
 end
 
-(* 循环里 provide (与 ../racket/bad/loop-provide.rkt 相同): 零次的路径漏了 provide, 两次的提供两次, 分析器拒绝 (edsl/EDSL.md 24) *)
+(* 循环里 provide (与 ../racket/bad/loop-provide.rkt 相同): 零次的路径漏了 provide, 两次的提供两次, 分析器拒绝 (edsl/FREER.md 24) *)
 module Loop_provide (S : Sym.S) = struct
   open S
   let host =
@@ -98,7 +98,7 @@ module Loop_provide (S : Sym.S) = struct
   let plugins = [ host ]
 end
 
-(* 提供名字的插件写了 par (与 ../racket/bad/par-provide.rkt 相同): 分析器拒绝 (edsl/EDSL.md 25) *)
+(* 提供名字的插件写了 par (与 ../racket/bad/par-provide.rkt 相同): 分析器拒绝 (edsl/FREER.md 25) *)
 module Par_provide (S : Sym.S) = struct
   open S
   let host =
@@ -107,7 +107,7 @@ module Par_provide (S : Sym.S) = struct
   let plugins = [ host ]
 end
 
-(* par 的分支里写了 try_ (与 ../racket/bad/par-try.rkt 相同): 分析器拒绝 (edsl/EDSL.md 25) *)
+(* par 的分支里写了 try_ (与 ../racket/bad/par-try.rkt 相同): 分析器拒绝 (edsl/FREER.md 25) *)
 module Par_try (S : Sym.S) = struct
   open S
   let racer =
@@ -118,7 +118,7 @@ module Par_try (S : Sym.S) = struct
   let plugins = [ racer ]
 end
 
-(* par 的分支里写了 await (与 ../racket/bad/par-await.rkt 相同): 分析器拒绝 (edsl/EDSL.md 26) *)
+(* par 的分支里写了 await (与 ../racket/bad/par-await.rkt 相同): 分析器拒绝 (edsl/FREER.md 26) *)
 module Par_await (S : Sym.S) = struct
   open S
   let racer =
@@ -129,7 +129,7 @@ module Par_await (S : Sym.S) = struct
   let plugins = [ racer ]
 end
 
-(* 提供名字的插件写了 try_ (与 ../racket/bad/try-provide.rkt 相同): 分析器拒绝 (edsl/EDSL.md 22) *)
+(* 提供名字的插件写了 try_ (与 ../racket/bad/try-provide.rkt 相同): 分析器拒绝 (edsl/FREER.md 22) *)
 module Try_provide (S : Sym.S) = struct
   open S
   let host =
@@ -138,7 +138,7 @@ module Try_provide (S : Sym.S) = struct
   let plugins = [ host ]
 end
 
-(* 反应里写了 try_ (与 ../racket/bad/try-react.rkt 相同): 分析器拒绝 (edsl/EDSL.md 22) *)
+(* 反应里写了 try_ (与 ../racket/bad/try-react.rkt 相同): 分析器拒绝 (edsl/FREER.md 22) *)
 module Try_react (S : Sym.S) = struct
   open S
   let watcher =

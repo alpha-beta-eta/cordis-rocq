@@ -19,7 +19,7 @@ const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 
 const turn = () => new Promise((r) => setImmediate(r))
-import { STATES, FIBER_EVENT, PROFILE, GEN } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, PROFILE, GEN } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 out(`# ${PROFILE.key} (${GEN})`)
 
 function host() {

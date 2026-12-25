@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/contrib.mjs edsl/out/racket/examples.js
-// 贡献键经适配层在真实的 Cordis 上 (edsl/EDSL.md 10.19): Binding 的 resolve、chain 与 rt.js 是同一份实现,
+// 贡献键经适配层在真实的 Cordis 上 (edsl/PROTOTYPE.md 10.19): Binding 的 resolve、chain 与 rt.js 是同一份实现,
 // 标记由适配层按贡献者的作用域填.
 
 import assert from 'node:assert'
@@ -12,7 +12,7 @@ const { toCordis } = require('../runtime/cordis.js')
 const { I } = require('../runtime/rt.js')
 const P = require(path.resolve(process.argv[2]))
 
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 const turn = () => new Promise((r) => setImmediate(r))
 const settle = async () => { for (let i = 0; i < 50; i++) await turn() }
 const tags = (xs) => xs.map((x) => x.tag)

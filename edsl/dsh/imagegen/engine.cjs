@@ -1,6 +1,6 @@
 "use strict";
 // dsh-image-gen 的资源:业务逻辑原样取自发布包 dsh-image-gen@0.11.4 (lib/index.js),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.46。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.46。
 //
 // 原插件的 apply(ctx, config) 在一个 fiber 里 (inject tools、attachments、credentials):建订阅管理器 (OAuth 登录) 与画布镜像,
 // 一个 effect 做请求图片缓存的定期清理,六个工具直接 tools.register;五个 ctx.inject 回调:settings (健康检查,旧版 settings

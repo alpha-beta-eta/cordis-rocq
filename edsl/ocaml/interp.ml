@@ -14,7 +14,7 @@ let rec sx_to_string = function
   | B b -> if b then "true" else "false"
   | L l -> "(" ^ String.concat " " (List.map sx_to_string l) ^ ")"
 
-(* 插件声明: 键与端口的名字, 宿主由端口决定. 键卫生 (edsl/EDSL.md 10.18): provide 是私有的名字接着导出的名字,
+(* 插件声明: 键与端口的名字, 宿主由端口决定. 键卫生 (edsl/PROTOTYPE.md 10.18): provide 是私有的名字接着导出的名字,
    exports 是导出名与优先级, local 是私有依赖; ports 是 inject 与 optional 里的宿主端口 (只给链接期检查用). *)
 type decl = { host : string option; inject : string list; local : string list; optional : string list;
               provide : string list; exports : (string * int) list; ports : string list; data : Data.decl option;
@@ -174,7 +174,7 @@ let ln ind s = String.make (2 * ind) ' ' ^ s
 let js_ident s = String.map (fun c -> if c = '-' then '_' else c) s
 let js_array ss = "[" ^ String.concat ", " (List.map json_str ss) ^ "]"
 
-(* 声明 rewind 的插件 (edsl/EDSL.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
+(* 声明 rewind 的插件 (edsl/FREER.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
    done 是 return { done: true };. 其余插件照旧生成生成器. 两种形式由 instr 统一产生 *)
 let freer = ref false
 (* 生成器形式的试渲染里见到 try_ 或 par: 插件改用 freer 形式重新生成 (render_plugin) *)
@@ -521,12 +521,12 @@ module Ana = struct
         (function
           | Read k -> see "read" k; own k; if not (mem k (p.d.inject @ p.d.local @ p.d.provide)) then err ("undeclared key " ^ k)
           | ReadOpt k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
-          (* 加载中途等待 (edsl/EDSL.md 26): 等的是可选键 *)
+          (* 加载中途等待 (edsl/FREER.md 26): 等的是可选键 *)
           | Await k -> see "read?" k; if not (mem k p.d.optional) then err ("undeclared optional key " ^ k)
           | Present k -> present := k :: !present
           | Put (k, e) ->
               see "put" k; own k;
-              (* 贡献键 (edsl/EDSL.md 10.19, 同 Racket 版展开期的 contrib-check!): 对 EDSL 键 put 的 record 字面量, tag 由运行时填,
+              (* 贡献键 (edsl/PROTOTYPE.md 10.19, 同 Racket 版展开期的 contrib-check!): 对 EDSL 键 put 的 record 字面量, tag 由运行时填,
                  不能写; name 是字符串, public 是布尔, prio 是非负整数 (写成字面量时查, 不是字面量的由运行时查). 端口与作用域
                  端口的值由形状管, 这里不查 *)
               (match e with
@@ -551,11 +551,11 @@ module Ana = struct
               if reacting then err ("provide in reaction " ^ k);
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
           | Spawn n | Mount n -> see "spawn" n
-          (* 局部 catch (edsl/EDSL.md 22): rt.js 只在不提供的根 fiber 上接住失败 *)
+          (* 局部 catch (edsl/FREER.md 22): rt.js 只在不提供的根 fiber 上接住失败 *)
           | Try ->
               if reacting then err "try in reaction";
               if p.d.provide <> [] then err "try in a plugin that provides"
-          (* 并发 (edsl/EDSL.md 25): rt.js 只在不提供的根 fiber 上交错 *)
+          (* 并发 (edsl/FREER.md 25): rt.js 只在不提供的根 fiber 上交错 *)
           | Par bad ->
               List.iter (fun f -> err (f ^ " inside a par branch")) bad;
               if reacting then err "par in reaction";
@@ -599,7 +599,7 @@ module Ana = struct
 
   (* 链接期 (与 Racket 版的 link-check 逐行相同, 见那里的注释): 有秩 (名字的边只从导出者出发), 私有依赖有祖先,
      kSub, 导出名的多个导出者作为诊断 *)
-  (* 经过否定的环 (edsl/EDSL.md 10.51): 与 Racket 版 (sym.rkt 的 unstratified) 同一个算法、同样的次序与写法 *)
+  (* 经过否定的环 (edsl/PROTOTYPE.md 10.51): 与 Racket 版 (sym.rkt 的 unstratified) 同一个算法、同样的次序与写法 *)
   type guard = Gtrue | Ghas of string * bool | Gnot of guard | Gand of guard list | Gor of guard list
 
   let rec guard_of = function

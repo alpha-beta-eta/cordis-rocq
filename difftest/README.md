@@ -28,9 +28,9 @@ DIFFTEST_SCHED=ctl NAME=t2 sh run.sh 3                # 服务操作的完成时
 DIFFTEST_PERMUTE=1 DIFFTEST_SCHED=ctl NAME=t2p sh run.sh 3   # 再让模型一侧对可交换的逆换序 (T2 的后半)
 ```
 
-（2026-12-24）EDSL 写法经 `edsl/runtime/cordis.js`，它现在先认 Cordis 的版本与代际，只支持 dsh 带的 `@deepseek-ai/cordis@4.2.1`（edsl/EDSL.md 第 28 节）。所以 `DIFFTEST_STYLE=edsl` 配上 `CORDIS_ENTRY` 指向上游时，用例在 `toCordis` 处就被拒。核心组件库的写法不经适配层，不受影响。
+（2026-12-24）EDSL 写法经 `edsl/runtime/cordis.js`，它现在先认 Cordis 的版本与代际，只支持 dsh 带的 `@deepseek-ai/cordis@4.2.1`（edsl/FREER.md 第 28 节）。所以 `DIFFTEST_STYLE=edsl` 配上 `CORDIS_ENTRY` 指向上游时，用例在 `toCordis` 处就被拒。核心组件库的写法不经适配层，不受影响。
 
-（2026-12-24，稍后）适配层按代际分了内核，也支持上游 rc.16（`8dece7f`）与当时的 fork（edsl/EDSL.md 第 29 节；fork 现在走 fork 线，第 33 节）。上游 rc.14（`D:\cordis` 的 `1d10b98`）仍被拒。驱动 `cordis/run.mjs` 随后也按代际改了，三种写法都能在 rc.16 一代上对拍，见下文"rc.16 一代上的对拍"。
+（2026-12-24，稍后）适配层按代际分了内核，也支持上游 rc.16（`8dece7f`）与当时的 fork（edsl/FREER.md 第 29 节；fork 现在走 fork 线，第 33 节）。上游 rc.14（`D:\cordis` 的 `1d10b98`）仍被拒。驱动 `cordis/run.mjs` 随后也按代际改了，三种写法都能在 rc.16 一代上对拍，见下文"rc.16 一代上的对拍"。
 
 汇总写到 `.out/summary-<NAME>.md`：按分歧归组，每组给出最短见证和到分歧为止的事件。
 `calc/calculus.ml` 是抽取出来的代码，已提交；改了演算之后在仓库根目录重新抽取：
@@ -282,7 +282,7 @@ disposer）在换序之下与正常运行结果相同：登记表上的逆可交
   Proxy 记下。
 - **中途动作同步执行。** 适配层的插件体是同步生成器，挂在 (c, j) 上的动作在交出第 j 条指令之前执行，不像
   fn、gen 写法那样再让出一次事件循环。
-- **失败按视图记录（2026-11-29）。** 适配层按 `errors/ViewFail.v` 处理失败（EDSL.md 10.5）：依赖消失或换了
+- **失败按视图记录（2026-11-29）。** 适配层按 `errors/ViewFail.v` 处理失败（PROTOTYPE.md 10.5）：依赖消失或换了
   提供者，失败即清除。replay 对 edsl 用例改用 `Extract.v` 中这个实例的 ViewFail 版本（`lvstep`、`lvenabled`），
   在核心状态旁边记 `fview`：没有编排者 reset 的 FAILED → PENDING/LOADING 对应 `VClear n`，落定时的静止检查
   也算上 `VClear`。核心写法（fn、gen）的 replay 同时收紧：FAILED → PENDING/LOADING 原先一律当作 OReset，
@@ -380,7 +380,7 @@ rt.js 只在撤到 provide 那一项时才查守卫，在那之前照样撤销�
 387 416 次运行（跳过 76 091 个含 restart 的用例）也全部一致，约两分半钟。EDSL 自己的生命周期测试
 （`edsl/test/run.js`）照样通过。
 
-这是 EDSL.md 10.3 之后垫片中发现的第二个 bug，两次都在手写的逻辑与演算的规则对不上的地方。
+这是 PROTOTYPE.md 10.3 之后垫片中发现的第二个 bug，两次都在手写的逻辑与演算的规则对不上的地方。
 
 **之后的两处改动（同日）。**
 
@@ -392,7 +392,7 @@ rt.js 只在撤到 provide 那一项时才查守卫，在那之前照样撤销�
   之后，53 240 次运行全部一致；长度 4、两个调度的 539 598 次运行（含 restart）也全部一致。
 
 **带载荷的反应（交集生命期，2026-11-29）。** `RT_LIB=intersect sh rt/run.sh 3` 换用第二个组件库
-（`rt/gen-intersect.mjs`），对拍 rt.js 的带作用域的反应（EDSL.md 10.9）与 `theories/Ext/Intersect.v`：
+（`rt/gen-intersect.mjs`），对拍 rt.js 的带作用域的反应（PROTOTYPE.md 10.9）与 `theories/Ext/Intersect.v`：
 
 - 组件带处理器族 `e ↦ b + e`（`ExtractRt.v` 的 `licomp`，即 `Intersect.IComponent`）。门 G 的族是
   `e ↦ R_e`，`R_e` 依赖 agent e 的条目键 `10 + e`，在上面登记一项；G′ 的 `R′_e` 登记之后失败。agent A1 提供
@@ -411,7 +411,7 @@ rt.js 只在撤到 provide 那一项时才查守卫，在那之前照样撤销�
 （R1 还解析 A1 的条目，rt 却开始撤 A1）。
 
 **外部读取（2026-11-30）。** `RT_LIB=ext sh rt/run.sh 3` 换用第三个组件库（`rt/gen-ext.mjs`），对拍 rt.js 的外部读取
-（edsl/EDSL.md 10.20）与 `errors/theories/Async.v`：
+（edsl/PROTOTYPE.md 10.20）与 `errors/theories/Async.v`：
 
 - `ExtractRt.v` 多抽取了扩展程序（`leext e P0 P1`：回答 0 走 `P0`，其他回答走 `P1`）与 `lunfold`。`Async.v` 说按世界展开每个
   `EExt` 就是核心程序，所以回放用的组件表就是用例的世界展开之后的核心表，每个 rt 步仍对一个核心标签；
@@ -428,7 +428,7 @@ rt.js 只在撤到 provide 那一项时才查守卫，在那之前照样撤销�
 
 ## rt.js 键卫生对拍（2026-11-30）
 
-rt.js 默认按键卫生运行（edsl/EDSL.md 10.18）。这里把它逐步对照 `keys/theories/Scoped.v` 的扩展步 `kstep`，做法与上一节
+rt.js 默认按键卫生运行（edsl/PROTOTYPE.md 10.18）。这里把它逐步对照 `keys/theories/Scoped.v` 的扩展步 `kstep`，做法与上一节
 相同，只是对照物换了：
 
 ```sh
@@ -456,7 +456,7 @@ provide 的事件带完整的键，必须与演算下一条指令的键相同，
 
 **结果。** 起初长度 3 的 62 804 次运行里有 56 次分歧，三组，都是同一处：更好的导出者出现之后，子 fiber 继承来的选择
 已经过时，`Scoped.v` 不让它开始、不让它走（`fresh`），rt.js 却只查继承来的键仍可见，照走。rt.js 改为继承来的选择要等于
-现在选会选出的那个（`resolveGlobal`），之后长度 3 全部一致（长度 4 的结果见 edsl/EDSL.md 10.18）。
+现在选会选出的那个（`resolveGlobal`），之后长度 3 全部一致（长度 4 的结果见 edsl/PROTOTYPE.md 10.18）。
 
 变异检查（长度 3）：撤掉这处修正 56 次分歧；并列时随便挑一个 848 次；私有依赖取最远的祖先 18 952 次；不查实例 id
 10 576 次；卸载时不等依赖者 4 344 次。
@@ -518,7 +518,7 @@ rt.js 把"继承来的选择过时"当成"不在场"。改为与必需的导出�
 sh contrib/run.sh 20000 1     # 随机多重集个数, 种子
 ```
 
-rt.js 的贡献键推导（edsl/EDSL.md 10.19）对照 `Services/Contrib.v` 的 `resolve` 与 `ContribOrder.v` 的 `parties`、`chain`。
+rt.js 的贡献键推导（edsl/PROTOTYPE.md 10.19）对照 `Services/Contrib.v` 的 `resolve` 与 `ContribOrder.v` 的 `parties`、`chain`。
 `ExtractContrib.v` 的实例：标记、值是自然数，名字是 `(公开?, 编号)`（`public` 即第一分量），优先级是值的函数，全序是
 `prio_le` 加（标记、名字、值）字典序决胜；抽取到 `contrib/contribcalc.ml`（Windows 的 `coqc -Q theories Cordis difftest/ExtractContrib.v`）。
 `contrib/run.mjs` 抽随机多重集，问 rt.js 每个名字、每个读者标记的 `resolve`（冲突时连同各方的次序）与每个名字的 `chain`；
@@ -653,7 +653,7 @@ COMPOSE_MUTANT=swap sh compose/run.sh 3    # 种一个已知错误, 检查测试
 
 ## 局部回卷的对拍（2026-12-23）
 
-rt.js 的局部回卷（[EDSL.md](../edsl/EDSL.md) 第 21 节）对 `theories/Ext/Rewind.v` 的扩展步 `EStep`。
+rt.js 的局部回卷（[FREER.md](../edsl/FREER.md) 第 21 节）对 `theories/Ext/Rewind.v` 的扩展步 `EStep`。
 
 ```sh
 sh rewind/run.sh 3              # 长度不超过 3 的脚本, 4 个调度 (顺序与种子 1-3)
@@ -663,7 +663,7 @@ RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 
 改了演算之后在仓库根目录重新抽取：`coqc -Q theories Cordis difftest/ExtractRewind.v`。
 
-**服务。**（2026-12-24 起）在 `Services/Listeners.v` 的贡献之外，多一个读 `RRead`：状态不变，逆是恒等，输出 `tt`。读和别的操作一样入撤销栈（`UOp`），`Kept` 也算它，所以在换掉的键上读过之后做的 put，要撤到读之前。rt.js 的 freer 插件的读入栈，就是为了这一点（EDSL.md 21.4）。rt.js 把读到的值交给程序，演算不建模这个值，测试程序也不用它。
+**服务。**（2026-12-24 起）在 `Services/Listeners.v` 的贡献之外，多一个读 `RRead`：状态不变，逆是恒等，输出 `tt`。读和别的操作一样入撤销栈（`UOp`），`Kept` 也算它，所以在换掉的键上读过之后做的 put，要撤到读之前。rt.js 的 freer 插件的读入栈，就是为了这一点（FREER.md 21.4）。rt.js 把读到的值交给程序，演算不建模这个值，测试程序也不用它。
 
 **可执行的 `EStep`。** `EStep` 是关系，有两处要变成函数。
 - 组件表 `drop` 由前提 `Hdeps`、`Hprovs`、`Hbody` 刻画。`ExtractRewind.v` 把组件取成"基本组件的编号与去掉的键"这一对 `(i, ks)`，`drop (i, ks) ks' = (i, ks ++ ks')`，三条前提按定义成立。
@@ -715,7 +715,7 @@ RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 
 ## 局部 catch 的对拍（2026-12-24）
 
-rt.js 的局部 catch（[EDSL.md](../edsl/EDSL.md) 第 22 节）对 `theories/Ext/Catch.v` 的扩展步 `CStep`。
+rt.js 的局部 catch（[FREER.md](../edsl/FREER.md) 第 22 节）对 `theories/Ext/Catch.v` 的扩展步 `CStep`。
 
 ```sh
 sh catch/run.sh 3              # 长度不超过 3 的脚本, 4 个调度
@@ -768,7 +768,7 @@ RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
 
 ## rc.16 一代上的对拍（2026-12-24）
 
-驱动 `cordis/run.mjs` 先认人（edsl/EDSL.md 第 28 节）：加载钩子选的那份 Cordis 必须在版本表里，实物是那一代，否则不跑。然后按代际读 Cordis（`DRIVERS` 表）：
+驱动 `cordis/run.mjs` 先认人（edsl/FREER.md 第 28 节）：加载钩子选的那份 Cordis 必须在版本表里，实物是那一代，否则不跑。然后按代际读 Cordis（`DRIVERS` 表）：
 
 | | dsh 4.2.1、rc.14 | rc.15 | rc.16 一代(上游 rc.16、fork) |
 |---|---|---|---|
@@ -779,7 +779,7 @@ RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
 
 变异（`DIFFTEST_MUTANT`）按 dsh 的内部写，只在 dsh 上跑，别的代际直接拒绝。rc.15 那一行按源码（`2d9c081`）写，没有跑过。
 
-长度不超过 3 的脚本，13 310 个用例（intersect 2 599 个）。上游 rc.16 是 `8dece7f`，fork 是 `main` 的 `3219692` 起（核心 `4.0.0-rc.16+fork.6`，EDSL 写法的插件在 fork 上全部交给 `@cordisjs/freer`，edsl/EDSL.md 第 33 节）：
+长度不超过 3 的脚本，13 310 个用例（intersect 2 599 个）。上游 rc.16 是 `8dece7f`，fork 是 `main` 的 `3219692` 起（核心 `4.0.0-rc.16+fork.6`，EDSL 写法的插件在 fork 上全部交给 `@cordisjs/freer`，edsl/FREER.md 第 33 节）：
 
 | 写法 | dsh 4.2.1 | 上游 rc.16 | fork |
 |---|---|---|---|
@@ -790,8 +790,8 @@ RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
 
 - **c ×4** 是差异 c（插入时不检查提供冲突），四份 Cordis 一样，各组用例数也一样。
 - **undo-order 与 retire-early** 是差异 e，最短见证都是 `s11212`（`insert P, insert Sp, dispose #1`）。dsh 上，父 fiber 在子 fiber 退出前撤销了更早的效应。rc.16 的 gen 写法里，重放先看到子 fiber 被收走，而父 fiber 的下一项撤销还不是 `USpawn`。两者是同一个差距从两头露出来。用例数不同，是因为两代 Cordis 的调度不一样。
-- **clear 只在 fork 上**，是 fork 的失败按视图记录（`feat/retry-failure-on-new-view` 与 edsl/EDSL.md 33.2 的第一项）：失败的 fiber 在依赖换了实现或消失后不经 reset 就清除失败，换了实现时重试，消失时回到 PENDING。只看换了实现时是 18 例，加上消失是 27 例。fn、gen 写法对照的是不带 ViewFail 的核心演算（VClear 只在 Listeners 实例化里），所以重放判为分歧。EDSL 写法对照的是带 ViewFail 的演算，fork 上全部一致。这一组说明 fork 的这项改动走的方向与 `errors/ViewFail.v` 相同。
-- **EDSL 写法在三份上完全相同。** 适配层三个内核给出同样的结果；fork 的内核只用公开接口（edsl/EDSL.md 第 33 节）。移植时只有一处要改：rc.16 一代的 ViewFail 一开始在卸载结束时直接清除失败（UNLOADING → PENDING），重放里演算还停在 FAILED，于是有 16 个 fiber-state 分歧（见证 `s657`：`insert P, insert F, dispose #0 @F:0`）。改成先停在 FAILED、再清除（FAILED → PENDING/LOADING），与演算的先 L-Unloaded 再 VClear 一致，分歧就没了（edsl/EDSL.md 29.2）。
+- **clear 只在 fork 上**，是 fork 的失败按视图记录（`feat/retry-failure-on-new-view` 与 edsl/FREER.md 33.2 的第一项）：失败的 fiber 在依赖换了实现或消失后不经 reset 就清除失败，换了实现时重试，消失时回到 PENDING。只看换了实现时是 18 例，加上消失是 27 例。fn、gen 写法对照的是不带 ViewFail 的核心演算（VClear 只在 Listeners 实例化里），所以重放判为分歧。EDSL 写法对照的是带 ViewFail 的演算，fork 上全部一致。这一组说明 fork 的这项改动走的方向与 `errors/ViewFail.v` 相同。
+- **EDSL 写法在三份上完全相同。** 适配层三个内核给出同样的结果；fork 的内核只用公开接口（edsl/FREER.md 第 33 节）。移植时只有一处要改：rc.16 一代的 ViewFail 一开始在卸载结束时直接清除失败（UNLOADING → PENDING），重放里演算还停在 FAILED，于是有 16 个 fiber-state 分歧（见证 `s657`：`insert P, insert F, dispose #0 @F:0`）。改成先停在 FAILED、再清除（FAILED → PENDING/LOADING），与演算的先 L-Unloaded 再 VClear 一致，分歧就没了（edsl/FREER.md 29.2）。
 
 `edsl/check.sh` 的"difftest 在 rc.16 一代上"把上表重跑一遍（dsh 只跑 edsl 与 intersect，作对照），并断言：
 

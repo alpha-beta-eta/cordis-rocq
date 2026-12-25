@@ -5,9 +5,9 @@
 // agent.ctx.plugin), 所以检查的是程序与引擎; 与真实插件的对照在真实宿主上 (checker/real/run-ops.sh).
 // 检查: 装上 (十一个子 fiber、7 个段带实例序号、监听器、一个 tools/change、服务 opsSettings、typert、异步的预设);
 // 读到的服务都声明了; 模式表的总线; tools/change 把同一个 args 数组交给两个回调; 每个 agent 只由它的预设对应的模式挂
-// 子 fiber (外层 each agent 的判断, edsl/EDSL.md 10.49), 换预设即换模式, 没有预设登记处时没有预设的 agent 归 standard;
+// 子 fiber (外层 each agent 的判断, edsl/PROTOTYPE.md 10.49), 换预设即换模式, 没有预设登记处时没有预设的 agent 归 standard;
 // agent 的子 fiber 随 agent 结束与插件卸载而撤; 一个服务换实例只重载依赖它的子 fiber; 段名被占时只有那个子 fiber
-// FAILED, 换实例后恢复; 卸载无残留; 再装. 按开关拆开的键 (edsl/EDSL.md 10.53): loader 提交 volatile 字段之后, 只有读了变动
+// FAILED, 换实例后恢复; 卸载无残留; 再装. 按开关拆开的键 (edsl/PROTOTYPE.md 10.53): loader 提交 volatile 字段之后, 只有读了变动
 // 那一节的模式包装重载, 部件按新配置挂, 没有没人认领的回调.
 
 import assert from 'node:assert'

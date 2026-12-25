@@ -1,6 +1,6 @@
 "use strict";
 // dsh-plugin-wallpaper-engine 主行的资源:业务逻辑原样取自发布包 dsh-plugin-wallpaper-engine@1.4.3 (MIT),不复制、
-// 不改动。生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.41。
+// 不改动。生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.41。
 //
 // 这个包在 profile 里是九行:主行 (id wallpaper-engine) 与八个子包行。只改写主行;子包行照旧是原插件,它们
 // inject 主行提供的服务 wallpaperEngineHost。主行的 apply(ctx) 在一个 fiber 里 (inject webServer):先 ctx.provide

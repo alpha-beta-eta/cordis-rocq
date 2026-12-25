@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./edsl/register.mjs edsl/test/imagegen.mjs
-// dsh-image-gen 0.11.4 宿主半侧的 EDSL 改写 (edsl/dsh/imagegen, edsl/EDSL.md 10.46) 在真实的 Cordis 上, 宿主服务是桩:
+// dsh-image-gen 0.11.4 宿主半侧的 EDSL 改写 (edsl/dsh/imagegen, edsl/PROTOTYPE.md 10.46) 在真实的 Cordis 上, 宿主服务是桩:
 //   tools         register(def) 记下生效的工具, 重名即抛错; 经调用者的 ctx.effect (owned, 同 dsh)
 //   webServer     register(route) 记下生效的路由, 路径被占即抛错, 返回 disposer
 //   systemPrompt  context(def) 记下生效的动态上下文, 重名即抛错; owned

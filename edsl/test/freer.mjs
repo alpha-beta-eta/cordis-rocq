@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/freer.mjs
-// freer 程序在 fork 线上 (edsl/EDSL.md 第 33 节, 交给 fork 的 @cordisjs/freer) 的场景. 通用线拒绝 freer 程序 (第 34 节),
+// freer 程序在 fork 线上 (edsl/FREER.md 第 33 节, 交给 fork 的 @cordisjs/freer) 的场景. 通用线拒绝 freer 程序 (第 34 节),
 // 在通用线上这里只检查拒绝. 下面每条都是演算的要求:
 // - 回卷: 声明 rewind 的, 依赖换了提供者, 只撤碰它的那一层及更深的, 之前的 put 不撤 (同 rt.js 的局部回卷, theories/Ext/Rewind.v);
 //   不声明的只在停在 await 时这样回卷, 加载完以后依赖一变整个重新加载 (同 rt.js 的 _rewindKeys);

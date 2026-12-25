@@ -38,7 +38,7 @@ deepseek-harness 源码。
   有了 `fiber.signal`,fiber 开始卸载即 abort,上游 `8dece7f` 的 `fiber.ts:1192`;dsh 的 Cordis 同步之后可以直接传它。)
 - 监听端口的原语有登记名问题:端口号由插件选,与工具名、provider id 一样需要相遇受控,冲突应在获取时拒绝。
 - 短命子进程的逆是"终止",但它通常是工具或路由**调用期**的效应,属于 5.2 所说"闭包的作用域"那一类:要的是
-  调用期也有一个随插件卸载而关闭的作用域,原语在那里获取。现在有了:原语 `calls`(EDSL.md 10.13)。
+  调用期也有一个随插件卸载而关闭的作用域,原语在那里获取。现在有了:原语 `calls`(PROTOTYPE.md 10.13)。
 
 ## 2. 覆盖式:不收进原语库,要宿主换成贡献式接口
 
@@ -66,24 +66,24 @@ deepseek-harness 源码。
 
 ## 4. 对 EDSL 的建议次序
 
-1. **计时器**:宿主已有,影响面最大。接成 `resource` 可用的原语即可,不需要宿主改动。**已完成**(EDSL.md 10.11):
+1. **计时器**:宿主已有,影响面最大。接成 `resource` 可用的原语即可,不需要宿主改动。**已完成**(PROTOTYPE.md 10.11):
    `(resource interval ms f)`、`(resource timeout ms f)`。
 2. **随所有者撤销的子进程**:长寿和短命两种都在用,影响 16 个插件左右。
-   短命的那种要先有"调用期作用域",**已完成**(EDSL.md 10.13):`(c <- resource calls)`,载荷在调用期经
-   `c.within((k) => k.run(cmd, args))` 起,调用结束或插件卸载即终止。长寿的**已完成**(EDSL.md 10.12):`(resource process cmd args [opts])`,
+   短命的那种要先有"调用期作用域",**已完成**(PROTOTYPE.md 10.13):`(c <- resource calls)`,载荷在调用期经
+   `c.within((k) => k.run(cmd, args))` 起,调用结束或插件卸载即终止。长寿的**已完成**(PROTOTYPE.md 10.12):`(resource process cmd args [opts])`,
    释放即终止整棵进程树(POSIX 进程组 / Windows `taskkill /T`)。没有在 `subprocess` 之上包,
    而是由运行时直接起:那个服务的进程跟提供者走,还要 inject 宿主服务。
 3. **监听端口的服务器、出站连接、Worker**:各 3 到 5 个插件,都要新原语。服务器还要把端口号纳入相遇受控。
-   服务器与出站连接**已完成**(EDSL.md 10.14):`(resource listen port handler [opts])`,端口被占即获取被拒;
+   服务器与出站连接**已完成**(PROTOTYPE.md 10.14):`(resource listen port handler [opts])`,端口被占即获取被拒;
    `(resource connect url [opts])`,WebSocket,有获取超时。两者都是异步获取:加载要被放弃时先让在途的获取
-   落地、提交进撤销栈,再照常卸载,所以每个物理获取都由撤销栈释放。Worker **已完成**(EDSL.md 10.17):
+   落地、提交进撤销栈,再照常卸载,所以每个物理获取都由撤销栈释放。Worker **已完成**(PROTOTYPE.md 10.17):
    `(resource worker path [opts])`,释放即 terminate,线程里的句柄随线程拆除;线程里起的子进程逃得出去,lint 禁止。
-   2026-12-22(EDSL.md 10.56)补上了几处空缺:裸 TCP 服务器 `(resource tcp port handler [opts])`;`connect` 的内置重连策略
+   2026-12-22(PROTOTYPE.md 10.56)补上了几处空缺:裸 TCP 服务器 `(resource tcp port handler [opts])`;`connect` 的内置重连策略
    (`reconnect`);Worker 的 `limits`(resourceLimits);线程里起的子进程登记给主线程、释放时一并终止;以及 `process`、`worker`、
    `connect` 的 `crash`:资源自己结束即所在 fiber 外部失败,"后端挂了"由生命周期处理。
-4. **客户端的 DOM 节点、全局监听、监视器**:~~等 EDSL 覆盖客户端时再做~~ 原语已有(EDSL.md 10.60):`dom-node`、`dom-listen`、
+4. **客户端的 DOM 节点、全局监听、监视器**:~~等 EDSL 覆盖客户端时再做~~ 原语已有(PROTOTYPE.md 10.60):`dom-node`、`dom-listen`、
    `dom-watch`,各是撤销栈上的一项,在假 DOM 上测过;生成的模块还不能直接在浏览器里跑。服务端的文件监视器**已完成**
-   (EDSL.md 10.16):`(resource watch path handler [opts])`,释放即关闭,每个监视器各是撤销栈上的一项。
+   (PROTOTYPE.md 10.16):`(resource watch path handler [opts])`,释放即关闭,每个监视器各是撤销栈上的一项。
 
 第 2 节的覆盖式写法不进原语库,作为对宿主的建议,与 PLUGIN-AUDIT.md 末尾的建议合并。
 

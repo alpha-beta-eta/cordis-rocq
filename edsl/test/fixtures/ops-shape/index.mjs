@@ -1,5 +1,5 @@
 // dsh-ops 0.5.5 的形状替身 (edsl/test/ops.mjs 用;OPS_ORIG 指向它)。改写的引擎还从它旁边导入原插件的四个内部模块
-// (settings/merged.js、presets/config.js、presets/builtin.js、settings/companion.js, edsl/EDSL.md 10.53), 这里各是一个
+// (settings/merged.js、presets/config.js、presets/builtin.js、settings/companion.js, edsl/PROTOTYPE.md 10.53), 这里各是一个
 // 重导出; consumer 按 effective 配置决定挂哪些回调, 规则同原插件 consumer/mount.js (见 planFor)。真实的 dsh-ops 要宿主的内部模块
 // (@deepseek-ai/dsh-scope、dsh-app-boot 等),在桩上跑不起来,它在真实宿主上对照 (checker/real/run-ops.sh)。
 // 这里照它的生命周期结构写一个同形的插件,改写的程序与引擎按它记下的清单检查,所以形状必须相同:
@@ -11,7 +11,7 @@
 //     (composedPreset、会话投影、会话头;没有预设登记处时没有预设的 agent 归 standard) 判断 agent 的模式是不是这个 consumer 的;
 //   - 回调对门放行的 agent 调 agent.ctx.plugin 建子 fiber (原插件在里面登记工具),清理时 dispose;agent/created、
 //     第一个 session/event (换预设) 与 dsh-ops/modes 时重新协调:撤下门不再放行的,挂上 agents 列出的、门放行的。
-// 环境变量 OPS_SHAPE=win32 时是 Windows 上的形状 (edsl/test/ops-win.mjs 用,edsl/EDSL.md 10.28):每个 consumer 前面多出
+// 环境变量 OPS_SHAPE=win32 时是 Windows 上的形状 (edsl/test/ops-win.mjs 用,edsl/PROTOTYPE.md 10.28):每个 consumer 前面多出
 // 工作区准备 [sandboxPolicy tools] (ptc 两个)、会话 Bash [tools] 与 Bash 提示 [tools systemPrompt],末尾都有替换官方工具的
 // [tools];会话 Bash 的回调同步运行,里面再 inject [sandbox]、[jobs]、[sandboxPolicy subprocess] (嵌套的 fiber)。
 // probe 记下发生了什么,测试读它 (与改写的引擎 import 的是同一个模块实例)。

@@ -1,5 +1,5 @@
 "use strict";
-// world.js — 外部世界里几种常用读取的作答(edsl/EDSL.md 10.57)。外部读取(errors/Async.v 的 EExt,10.20)的回答由宿主给,
+// world.js — 外部世界里几种常用读取的作答(edsl/PROTOTYPE.md 10.57)。外部读取(errors/Async.v 的 EExt,10.20)的回答由宿主给,
 // 这里给出两种宿主都用得上的:读文件、读设置。dsh 的世界(dsh.js 的 dshWorld)用它们;测试与别的宿主也可以拿来拼自己的世界。
 // 回答是数据(运行时再结构化克隆、深冻结),之后只能交给对象语言的组合子;同一次运行里同一个请求同一个回答(运行时记住),
 // 要重新读是 reconfigure 的事。

@@ -11,7 +11,7 @@
 // 运行时扩展了核心演算之外的几样东西:可选依赖(Ext/Optional.v)、资源(errors/Resource.v)、
 // 失败按视图记录(errors/ViewFail.v)、restart(O-Restart)。
 // 与外部世界的边界(EDSL.md 5.2):载荷闭包惰性构造(I.lazy),贡献出去的闭包随撤销作废(seal)。
-// 可选的模块闸门(gate.js,EDSL.md 10.22)在运行时按载荷 lint 的同一张表拒绝载荷 require 效应模块。
+// 可选的模块闸门(gate.js,PROTOTYPE.md 10.22)在运行时按载荷 lint 的同一张表拒绝载荷 require 效应模块。
 // 分层(docs/extensions/LAYERS.md,layers.js):声明了宿主的插件,put 到宿主声明的层目标(端口表里带 layer 的端口)时,
 // 往目标的所有者加一层,撤销即删这一层;层目标不是服务,不进 target。
 
@@ -26,7 +26,7 @@ const I = {
   put: (key, value) => ({ op: "put", key, value }),
   provide: (key, value) => ({ op: "provide", key, value }),
   spawn: (plugin) => ({ op: "spawn", plugin }),
-  // 挂进作用域实例的上下文(edsl/EDSL.md 10.59):演算里与 spawn 相同(子 fiber 的程序、依赖、秩、撤销都一样),只能在带作用域的
+  // 挂进作用域实例的上下文(edsl/PROTOTYPE.md 10.59):演算里与 spawn 相同(子 fiber 的程序、依赖、秩、撤销都一样),只能在带作用域的
   // 子 fiber 里。区别只在宿主:适配层把子 fiber 挂在作用域实例的上下文上(dsh 的 agent.ctx.plugin),它经端口登记的东西落到
   // 那个实例的服务上。rt.js 里没有宿主的上下文:只查位置,子 fiber 像根 fiber 一样自己解析依赖(不继承父 fiber 的选择,
   // 也看不到父链上的私有提供),生命仍挂在父 fiber 的撤销栈上
@@ -36,14 +36,14 @@ const I = {
   // 名字,落到这个条目上(演算的编码:Restrict a 依赖 entry a,在 a 的注册表里登记一项)。于是作用域实例
   // 与插件任一方结束,效应都撤销;且守卫 held 保证效应撤销之前,作用域实例一项也不撤销。
   on: (event, handler, scope = null) => ({ op: "on", event, handler, scope }),
-  // 按实例集合挂子 fiber(edsl/EDSL.md 10.34):scope 是 { name, ports }。对作用域 name 现有的每个实例 i
+  // 按实例集合挂子 fiber(edsl/PROTOTYPE.md 10.34):scope 是 { name, ports }。对作用域 name 现有的每个实例 i
   // (导出名 `${name}#${i}` 有可见的提供者)维持一个子 fiber,程序是 handler(i),同 on 的作用域子 fiber 依赖条目键
   // `${name}#${i}`,put 到 ports 的落在那个条目上。语义是一个按实例编号的组件族 i ↦ handler(i) 全体装上:实例不在
   // 的成员依赖缺席,停在 Inactive,看不见;运行时只在实例出现时才把成员实化出来(成员之后一直留着,实例再出现时
   // 重新加载)。与 on 的区别是按电平而不是按边沿:插件之后才装、事件早已发过的实例也有成员。按谓词挑实例写在
   // 成员的程序里:读条目键的冻结值,条件不满足就什么也不做;实例的数据变了是条目键重新提供,成员随之重新加载。
   each: (scope, handler) => ({ op: "each", scope, handler }),
-  // 子 fiber 所在实例的条目的冻结值(edsl/EDSL.md 10.49):只在带作用域的子 fiber(each 的成员、on 的作用域子 fiber)
+  // 子 fiber 所在实例的条目的冻结值(edsl/PROTOTYPE.md 10.49):只在带作用域的子 fiber(each 的成员、on 的作用域子 fiber)
   // 里,读的是它依赖的条目键 `${name}#${i}`。条目键是它的依赖,总在场;读它与 read 那个键相同(恒等逆,不入栈)
   entry: () => ({ op: "entry" }),
   // 发出事件(edsl/EDSL.md 第 18 节,docs/properties/PROPERTIES.md 4.1):演算里不是程序的操作,是运行时在这一刻替环境给出的一串
@@ -57,21 +57,21 @@ const I = {
   resource: (mod, args) => ({ op: "resource", mod, args }),
   // 外部读取(errors/Async.v 的 EExt):向外部世界问请求 req,按回答继续;外部拒绝时加载失败(种类 external)
   ext: (req) => ({ op: "ext", req }),
-  // 持续的外部读取(edsl/EDSL.md 10.58):同 ext,另外让世界在回答变了时通知(world.watch),运行时随即对这个组件 reconfigure:
+  // 持续的外部读取(edsl/PROTOTYPE.md 10.58):同 ext,另外让世界在回答变了时通知(world.watch),运行时随即对这个组件 reconfigure:
   // 重新问,回答变了的才重载(errors/theories/Reconfigure.v)。世界不会通知的(没有 watch)就与 ext 相同
   observe: (req) => ({ op: "ext", req, watch: true }),
   fail: (why) => ({ op: "fail", why }),
-  // 局部 catch(edsl/EDSL.md 第 22 节,theories/Ext/Catch.v):只在 freer 程序里。{ op: I.try(handler), next: () => 主体 } 开一个
+  // 局部 catch(edsl/FREER.md 第 22 节,theories/Ext/Catch.v):只在 freer 程序里。{ op: I.try(handler), next: () => 主体 } 开一个
   // 选择点,主体走完交出 I.endTry() 关掉它。主体中途失败(程序失败或操作失败)时,撤到选择点,从 handler 继续(handler 也是节点)。
   // 两条都不是演算的步:由 freerGen 在交出下一条指令之前处理掉
   try: (handler) => ({ op: "try", handler }),
   endTry: () => ({ op: "endTry" }),
-  // fiber 内的并发(edsl/EDSL.md 第 25 节,theories/Ext/Par.v):只在 freer 程序里。{ op: I.par([a, b, ...]), next: () => 之后 }
+  // fiber 内的并发(edsl/FREER.md 第 25 节,theories/Ext/Par.v):只在 freer 程序里。{ op: I.par([a, b, ...]), next: () => 之后 }
   // 把几个分支(都是节点,走到 { done: true })交错着走,全走完再接 next。每个 fiber 上真的交错:每步挑一个分支走一条
   // 指令,某个分支在等外部回答(ext、异步获取)时别的分支照走;撤销栈共用。分支里嵌套的 par 依次走各分支。
   // 一次加载走出的交错是一个顺序程序;演算里是这个根在 Inactive 时换成了这个交错(Par.v 的 ps_pick)
   par: (branches) => ({ op: "par", branches }),
-  // 加载中途等待(edsl/EDSL.md 第 26 节):读一个键,它不在视图里时不失败,fiber 停在这条指令上(仍是 Loading,但不算在加载:
+  // 加载中途等待(edsl/FREER.md 第 26 节):读一个键,它不在视图里时不失败,fiber 停在这条指令上(仍是 Loading,但不算在加载:
   // 耐心调度照样开始别的 fiber)。键出现即视图变了:不提供的根 freer fiber 只撤掉碰过它的项、从撤到的地方续上
   // (theories/Ext/RewindOpt.v 的 ro_grow:Rewind.v 的 es_done、es_resume 加上换在场集,不必声明 rewind),别的照常卸载、重新加载。
   // 演算里它就是对可选键的 read,只是运行时不在键缺席时走这一步(不走的步不改变什么)
@@ -109,7 +109,7 @@ function release(h) {
   e.unsubs = null;
 }
 
-// 资源作来源(edsl/EDSL.md 10.61):外部读取 { kind: "source", of: 句柄, key? } 由句柄背后的资源模块作答,模块给出
+// 资源作来源(edsl/PROTOTYPE.md 10.61):外部读取 { kind: "source", of: 句柄, key? } 由句柄背后的资源模块作答,模块给出
 // read(资源, key) -> 数据,可选 watch(资源, key, notify) -> 取消订阅。资源模块的状态对演算是外部世界的一部分(与宿主的
 // 工具表同类),所以回答照旧按(组件, 请求)记住,observe 照旧在通知后 reconfigure。请求里的句柄换成 "<source#号>" 再进
 // 规范序列化:句柄没有内容,号由运行时按获取的次序发,只区分是哪一次获取。资源释放即不再作答(拒绝)。
@@ -155,7 +155,7 @@ function unwrap(a) {
 }
 
 // 载荷:相对 edsl/ 目录解析。载荷只拿到参数,拿不到运行时。payload("p") 是生成的代码引用资源模块的写法
-// (resource 指令的模块),I.lazy 引用的是闭包载荷;加载前把角色告诉模块闸门(gate.js,edsl/EDSL.md 10.22)。
+// (resource 指令的模块),I.lazy 引用的是闭包载荷;加载前把角色告诉模块闸门(gate.js,edsl/PROTOTYPE.md 10.22)。
 // 闸门默认不开:useGate() 打开,或环境变量 EDSL_GATE=1 在这里打开。
 // EDSL_SES=1(要先 lockdown,见 test/ses/lockdown.cjs):闭包载荷改在 SES Compartment 里加载(compartment.js,10.24)。
 const root = path.resolve(__dirname, "..");
@@ -176,7 +176,7 @@ function forClosure(x) {
   return e && !e.prim ? v : hardenOwned(v);
 }
 
-// EDSL_SES=1:交给闭包载荷构造的参数先 harden(docs/research/isolation.md 课题 2 第 3 步,edsl/EDSL.md 10.24)。参数来自程序:
+// EDSL_SES=1:交给闭包载荷构造的参数先 harden(docs/research/isolation.md 课题 2 第 3 步,edsl/PROTOTYPE.md 10.24)。参数来自程序:
 // 字面量、F 里的值、事件载荷、原语的资源(原语交出的 pub、调用期作用域的 api)。harden 的是运行时自己的对象图:
 // 原型是 null 或已被 lockdown 冻结(内建原型)的对象与函数,连同它们的属性值,传递地冻结,所以一个载荷改不了别的载荷
 // 也拿到的对象(包括函数对象上的属性)。原型没有冻结的对象是宿主或 Node 的(子进程的 stdin/stdout 流、宿主插件的事件
@@ -217,7 +217,7 @@ function timerArgs(name, ms, f) {
   if (name === "interval" && ms === 0) throw new Error("interval: delay must be positive");
   if (typeof f !== "function") throw new Error(`${name}: handler is not a function`);
 }
-// 资源自己结束即所在 fiber 外部失败(edsl/EDSL.md 10.56):process、worker、connect 带选项 crash #t 时,进程或线程自己退出、
+// 资源自己结束即所在 fiber 外部失败(edsl/PROTOTYPE.md 10.56):process、worker、connect 带选项 crash #t 时,进程或线程自己退出、
 // 连接断开且不再重连,都报给获取它的 fiber(Manager.crash,适配层同名),fiber 按外部失败卸载,失败对这个视图有效
 // (errors/ViewFail.v)。获取时运行时用 withCrash 交出"所在 fiber 的失败入口";acquire 当场取走(takeCrash),之后的
 // 回调只在资源还没释放时才报。调用期作用域(c.process 之类)里没有所在 fiber,带 crash 即获取被拒。
@@ -280,7 +280,7 @@ const prims = {
     acquire(port, handler, opts) { return tcpOwned(port, handler, opts); },
     release(s) { closeTcp(s); },
   },
-  // 客户端原语 (edsl/EDSL.md 10.60): dom-node、dom-listen、dom-watch, 在不依赖 Node 的 dom.js 里, 获取时才读 globalThis.document
+  // 客户端原语 (edsl/PROTOTYPE.md 10.60): dom-node、dom-listen、dom-watch, 在不依赖 Node 的 dom.js 里, 获取时才读 globalThis.document
   ...require("./dom.js"),
 };
 
@@ -389,7 +389,7 @@ function closeListen(pub) {
 // 获取超时:opts.timeout 毫秒(默认 10000)之内没连上,就放弃这次连接,获取被拒。在途的获取会挡住 fiber 的
 // 卸载(Manager.step 的 loading),超时给这段等待一个上界。
 //
-// 对端断开(edsl/EDSL.md 10.56):
+// 对端断开(edsl/PROTOTYPE.md 10.56):
 //   - 没有 reconnect 时连接就此关闭,撤销栈上的那一项照旧留着(与子进程自行退出相同);
 //   - opts.reconnect 是 { delay, tries }(毫秒,默认 1000;次数,默认 5):断开后第 n 次尝试在 delay·2^(n-1) 毫秒后发起,
 //     每次尝试同样有获取超时;连上即恢复(交给载荷的句柄不变,"reconnect" 监听器被调用),计数清零;tries 次都连不上
@@ -544,7 +544,7 @@ function closeWatch(pub) {
 // Worker 线程:(w <- resource worker path [opts])。获取 = 在新线程里运行脚本 path(与载荷一样相对 edsl/ 解析);
 // 释放 = terminate()。opts 只有 data:交给线程的 workerData(程序里的数据,结构化克隆)。
 //
-// opts 是 data、limits 与 crash(edsl/EDSL.md 10.56):limits 是 Worker 的 resourceLimits(maxOldGenerationSizeMb、
+// opts 是 data、limits 与 crash(edsl/PROTOTYPE.md 10.56):limits 是 Worker 的 resourceLimits(maxOldGenerationSizeMb、
 // maxYoungGenerationSizeMb、codeRangeSizeMb、stackSizeMb,正数),超出即线程被 V8 终止(退出码 1,error 事件报
 // ERR_WORKER_OUT_OF_MEMORY);crash #t 时线程自己退出即所在 fiber 外部失败(见 withCrash)。
 //
@@ -797,7 +797,7 @@ function closeScope(api) {
 //     要体面关闭,由载荷在调用期自己关(例如向 stdin 写退出命令);release 是兜底。
 //   - 子进程自己退出时撤销栈上的这一项照旧留着(与 timeout 到时相同),release 在 POSIX 上只清理组里的
 //     残余。默认退出不触发重载,载荷经 exited 得知;opts.crash #t 时自己退出即所在 fiber 外部失败(见 withCrash,
-//     edsl/EDSL.md 10.56),"后端挂了"就由生命周期处理:fiber 卸载、依赖它的跟着卸载,换了视图或 restart 再来。
+//     edsl/PROTOTYPE.md 10.56),"后端挂了"就由生命周期处理:fiber 卸载、依赖它的跟着卸载,换了视图或 restart 再来。
 //     opts 于是是 cwd、env 与 crash。
 const childProcess = require("child_process");
 const owned = new WeakMap(); // 交给载荷的对象 -> { child, exited }
@@ -925,14 +925,14 @@ function seal(x, cell) {
   return x;
 }
 // ---------------------------------------------------------------- 贡献键
-// docs/extensions/CONTRIB.md 与 theories/Services/Contrib.v、ContribOrder.v、Ext/Hygiene.v(edsl/EDSL.md 10.19)。
+// docs/extensions/CONTRIB.md 与 theories/Services/Contrib.v、ContribOrder.v、Ext/Hygiene.v(edsl/PROTOTYPE.md 10.19)。
 // 一份贡献是 (标记, 名字, 值):
 //   - 标记由运行时填,是贡献者 fiber 的作用域(键卫生的规范路径,不随调度变化,同一组件的两个实例也不同),
 //     插件伪造不了(H3):值里不许有 tag 字段;
 //   - 名字写在值里:name(字符串),public(布尔,默认 false,即私有),prio(非负整数,默认 0)。公开与否是名字的
 //     一部分,私有的 "ls" 与公开的 "ls" 是两个名字,所以 public 真是名字的函数(Contrib.v 的 public : Name -> bool);
 //     没有 name 的贡献只进多重集与链,不参与表的解析。
-//   - 守卫写在值里:when(可选),是同一个键上名字是否出现的纯谓词(theories/Services/ContribGuard.v,edsl/EDSL.md 10.33):
+//   - 守卫写在值里:when(可选),是同一个键上名字是否出现的纯谓词(theories/Services/ContribGuard.v,edsl/PROTOTYPE.md 10.33):
 //       g ::= true | "名字"(即 { has: "名字" },公开名)| { has: 名字, public?: 布尔,默认 true }
 //           | { not: g } | { all: [g...] } | { any: [g...] }
 //     has x 对贡献者的标记求值:x 公开时看全部生效的贡献,私有时只看本标记的。
@@ -1072,7 +1072,7 @@ const sameView =(a, b) => {
   const ka = Object.keys(a), kb = Object.keys(b);
   return ka.length === kb.length && ka.every((k) => a[k] === b[k]);
 };
-// freer 形式的程序(edsl/EDSL.md 第 21 节):节点是 { op: 指令, next: (输出) => 节点 } 或 { done: true }。
+// freer 形式的程序(edsl/FREER.md 第 21 节):节点是 { op: 指令, next: (输出) => 节点 } 或 { done: true }。
 // 与生成器不同,节点是值:同一个节点可以再走一次,所以回卷之后能从撤销栈里记下的节点继续(theories/Ext/Rewind.v 的 es_done)。
 // freerGen 把它包成 _run 用的生成器接口;at 是交出了指令、还在等输出的那个节点(started 时)。
 // ctl(指令) 处理选择点的两条控制指令(I.try、I.endTry),它们不交给 _run
@@ -1106,7 +1106,7 @@ function chainFreer(branches, k) {
 // 可选键在视图里记作 "?k"(target):去掉 k 也去掉它
 const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (!ks.includes(k) && !(k[0] === "?" && ks.includes(k.slice(1)))) r[k] = w[k]; return r; };
 // freer 插件的读入栈 (见 _run); 比较的是插件写的名字
-// 回卷留下的项: 不碰 ks 的 put 与读, 以及不碰任何键的资源与 on 登记 (edsl/EDSL.md 32 节; Ext/RewindKeyFree.v: 资源是世界键上的操作,
+// 回卷留下的项: 不碰 ks 的 put 与读, 以及不碰任何键的资源与 on 登记 (edsl/FREER.md 32 节; Ext/RewindKeyFree.v: 资源是世界键上的操作,
 // on 登记不是项, 这仍是 Ext/Rewind.v 的 Kept):
 // 它们的参数与处理器只用到更早的、同样留下的项读到的值。spawn (含反应子 fiber 与 each 成员) 另由 _rewindKeys 挡住
 const KEYFREE = new Set(["resource", "on"]);
@@ -1122,7 +1122,7 @@ function mulberry32(seed) {
 
 // ---------------------------------------------------------------- 管理器
 //
-// 键卫生(keys/,edsl/EDSL.md 10.18):默认的 keys: "scoped" 照 keys/theories/Scoped.v 实现。
+// 键卫生(keys/,edsl/PROTOTYPE.md 10.18):默认的 keys: "scoped" 照 keys/theories/Scoped.v 实现。
 //   - 运行时的键带作用域:fiber 提供名字 x 写的是键 `${scope}::${x}`,所以绑定永远不冲突(K1、K3)。作用域是
 //     规范路径:根是安装时给的实例 id(默认插件名),同一实例在旧 fiber 移除之前再装即拒绝;第 j 次 spawn 的
 //     子 fiber 是 `${scope}/${j}`(j 按本次加载计数);反应子 fiber 是 `${scope}/on:${事件}#${名字}`。
@@ -1310,7 +1310,7 @@ class Manager {
     return true;
   }
 
-  // 资源自己结束(edsl/EDSL.md 10.56,见 withCrash):所在 fiber 外部失败。Active 的离开 Active(同 restart 的 _leave,
+  // 资源自己结束(edsl/PROTOTYPE.md 10.56,见 withCrash):所在 fiber 外部失败。Active 的离开 Active(同 restart 的 _leave,
   // 在途事件照样作废),加载中的放弃加载;都记下种类 external 的失败,卸载完之后停在 Inactive,失败对卸载时的视图有效
   // (errors/ViewFail.v):依赖换了提供者或消失即清除、重新加载,restart 不起作用,reset 清除。正在等异步获取的,
   // 等它落地提交之后再失败(同 restart 的 restartAfter),所以在途的物理获取照样进撤销栈。
@@ -1621,7 +1621,7 @@ class Manager {
       }
     }
   }
-  // ---- 局部回卷(theories/Ext/Rewind.v,edsl/EDSL.md 第 21 节)
+  // ---- 局部回卷(theories/Ext/Rewind.v,edsl/FREER.md 第 21 节)
   // 声明 rewind 的 freer 插件,作为根 fiber、不提供、没 spawn 过时,target 变了只撤到不再碰变了的键(es_rewind、es_done),
   // 带着没撤的 put 等在 Loading(f.wait,视图去掉那些键):变了的键回来、留下的键没变,就从撤到的地方继续(es_resume);
   // 留下的键变了、被 dispose 或 restart 就放弃(es_give,f.give),全部卸载,途中又能撤到只碰新变的键时再等(es_deeper)。
@@ -1650,7 +1650,7 @@ class Manager {
     f.gen = f.acc.length > 0 ? freerGen(f.acc[0].at, true, this._ctl(f)) : this._startBody(f);
     return msg;
   }
-  // ---- 局部 catch(theories/Ext/Catch.v,edsl/EDSL.md 第 22 节)
+  // ---- 局部 catch(theories/Ext/Catch.v,edsl/FREER.md 第 22 节)
   _startBody(f) {
     f.frames = [];
     return f.plugin.freer ? freerGen(f.plugin.body(), false, this._ctl(f)) : f.plugin.body();
@@ -1666,7 +1666,7 @@ class Manager {
     return f.parent === null && f.plugin.provide.length === 0 && !f.disposed &&
       (f.failKind === "program" || f.failKind === "operation") && !f.acc.some((u) => u.kind === "spawn");
   }
-  // ---- 试运行(edsl/EDSL.md 第 23 节):按现在的状态把一个插件的加载走一遍,不改状态、不执行效应,交回会走的每条指令、结局
+  // ---- 试运行(edsl/FREER.md 第 23 节):按现在的状态把一个插件的加载走一遍,不改状态、不执行效应,交回会走的每条指令、结局
   // 与留下的效应。what 是已安装的 fiber 的 id(当作它此刻从头加载:自己现有的绑定不算冲突),或一个插件对象(当作此刻装上的根)。
   // put、provide、spawn、on、each 只记下;emit 不投递,updateData 不写;资源不获取,句柄是占位(DSL 只能把它交给载荷);
   // ext 用记住的回答,没有就停下(outcome "needs-world")。选择点照 rt.js 的规则接住失败(_catchable)。
@@ -1929,7 +1929,7 @@ class Manager {
       if (a.unwatch) { try { a.unwatch(); } catch (_) { /* 取消订阅失败只是多一次通知 */ } }
     }
   }
-  // 运行期会改的配置(edsl/EDSL.md 10.35):配置是外部世界的一部分,改了配置就是换了世界。reconfigure 把记住的
+  // 运行期会改的配置(edsl/PROTOTYPE.md 10.35):配置是外部世界的一部分,改了配置就是换了世界。reconfigure 把记住的
   // 每个回答重新问一遍(names 给出时只问这些组件),回答变了的组件才 forgetWorld 并 restart 它的全部 fiber,其余
   // 不动。所以重载的粒度是"读了变化的那一项的组件",连同依赖它所提供的键的 fiber;同一个世界下的执行照旧合流。
   // 回答没变的组件重载了也得到同一个状态(在重命名意义下),省掉。世界给出异步回答时按变了算。返回重载了的组件名。
@@ -2164,7 +2164,7 @@ class Manager {
     }
   }
 
-  // ---- fiber 内的并发(theories/Ext/Par.v,edsl/EDSL.md 第 25 节)
+  // ---- fiber 内的并发(theories/Ext/Par.v,edsl/FREER.md 第 25 节)
   _settled(p) { return p.ext ? p.ext.settled : p.settled; }
   _inflight(f) { return !!f.pending || (f.threads ?? []).some((th) => th.pending); }
   // 在分支 th 里做 fn:把分支的程序、上一步输出、在途的回答换到 fiber 上,做完换回去

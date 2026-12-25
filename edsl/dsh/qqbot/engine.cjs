@@ -1,6 +1,6 @@
 "use strict";
 // @tencent-connect/dsh-qqbot 的资源:业务逻辑原样取自发布包 @tencent-connect/dsh-qqbot@0.5.5 (lib/index.js),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.47。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.47。
 //
 // 原插件 im-qqbot 的 apply(ctx, config) 在一个 fiber 里 (只 inject agents):凭据在配置或环境变量里时,先用 ctx.inject 回调接
 // webServer (绑定页的五条路由),再 bootstrapGateway:建会话管理器 (根 ctx 上听 system-prompt/assemble) 与 QQ Bot SDK,根 ctx

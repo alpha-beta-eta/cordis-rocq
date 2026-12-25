@@ -1,6 +1,6 @@
 "use strict";
 // deep-view 的资源:业务逻辑原样取自发布包 deep-view@0.1.2 (MIT),不复制、不改动。
-// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/EDSL.md 10.39。
+// 生命周期写在 ../../racket/dsh.rkt (OCaml 版 ../../ocaml/dsh_plugins.ml),见 edsl/PROTOTYPE.md 10.39。
 //
 // 原插件的 install(ctx) 在 root 上 (inject tools、connection、sessionController、sessions):一个待答视图的存储
 // (<home>/pending.json),一个工具 show_view (与旧版 ds-bot 撞名时吞掉错误、只告警,审计 S2),一个 session/event 监听器

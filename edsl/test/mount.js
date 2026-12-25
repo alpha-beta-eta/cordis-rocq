@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/mount.js
-// 挂进作用域实例的上下文 (I.mount, edsl/EDSL.md 10.59) 在 runtime/rt.js 上: 演算里它就是 spawn, rt.js 没有宿主的上下文,
+// 挂进作用域实例的上下文 (I.mount, edsl/PROTOTYPE.md 10.59) 在 runtime/rt.js 上: 演算里它就是 spawn, rt.js 没有宿主的上下文,
 // 只查位置, 子 fiber 像根 fiber 一样自己解析依赖. 这里查: 父 fiber 不声明 tools, spawn 的子 fiber 卡住 (父 fiber 没声明),
 // mount 的照常加载; 子插件的生命跟着成员走; 不在带作用域的子 fiber 里 mount 是失败.
 // 子插件落到实例的上下文里, 由适配层在真实的 Cordis 上做, 见 test/mount.mjs.

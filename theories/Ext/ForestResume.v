@@ -1,4 +1,4 @@
-(** * The fork's resume point is the computed one (edsl/EDSL.md 33.9)
+(** * The fork's resume point is the computed one (edsl/FREER.md 33.9)
 
     [Ext/EffectForest.v] reads a fiber's forest of effects (cordis
     4.0.0-rc.16+fork.6) as the calculus' accumulator: one item per

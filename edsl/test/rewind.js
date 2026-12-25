@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/rewind.js
-// 局部回卷 (edsl/EDSL.md 21, theories/Ext/Rewind.v): freer 形式的程序在一个依赖换了提供者时只撤到不再碰它的地方,
+// 局部回卷 (edsl/FREER.md 21, theories/Ext/Rewind.v): freer 形式的程序在一个依赖换了提供者时只撤到不再碰它的地方,
 // 留下的 put 不动 (token 不变), 那个键回来之后从撤到的节点继续. 逐步对照演算的是 difftest/rewind/; 这里在 rt.js 自己的
 // settle 下看结局.
 
@@ -88,7 +88,7 @@ check("生成器写的、spawn 过的、没标 rewind 的照常卸载", () => {
   }
 });
 
-// 不碰键的资源与 on 登记 (edsl/EDSL.md 32): 回卷留下它们, 从它们之后继续
+// 不碰键的资源与 on 登记 (edsl/FREER.md 32): 回卷留下它们, 从它们之后继续
 const counter = () => {
   const st = { acquired: 0, released: 0 };
   st.mod = { acquire: (v, async) => { st.acquired++; return async ? Promise.resolve({ v }) : { v }; }, release: () => { st.released++; } };

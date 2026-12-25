@@ -469,7 +469,7 @@ begin 时，把父 fiber 没解析的导出依赖取为现在的解析（`own`�
 | `kistep_conservative` | 状态中没有未解析的继承项（`Resolved γ`：反应子 fiber 用到的导出依赖都从父 fiber 继承到了）、处理器不看载荷时，键的这一步是组合的一步 |
 | `resolved_reachable`、`kirun_conservative_init` | 在链接条件 `Linked` 下（组件 spawn 的子组件、它的处理器在任何载荷下，经导出名空间依赖的名字都是它自己声明的，即把 `kSub` 也用到处理器上），每个可达状态都满足 `Resolved`；所以处理器不看载荷时，组合对键的每个标签序列（反应放在任一载荷上）给出与键同样的结果，拒绝也一样。不变式是 `CatalogExtension.v` 新加的带守卫的切片（`gstep_preserved`）：根插入时什么都没选，到 begin 时才"就绪"（选择覆盖全部导出依赖），只有就绪的组件才保证子组件留在切片里；另需"选到的作用域非空"，它来自 fiber 的作用域都非空 |
 
-**与 rt.js 的对照**（edsl/EDSL.md 10.18 说"还没有形式化的组合"的两条）：
+**与 rt.js 的对照**（edsl/PROTOTYPE.md 10.18 说"还没有形式化的组合"的两条）：
 
 - 可选依赖：rt.js 按导出名解析，没有唯一候选时读作缺席，与 `present` 相同；子 fiber 取父 fiber 视图里的选择，与
   `expected` 相同。对拍还查出 rt.js 一处：继承来的可选名的选择过时之后，rt.js 读作不在场、子 fiber 照样开始，演算要它

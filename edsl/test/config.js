@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/config.js
-// 运行期会改的配置 (edsl/EDSL.md 10.35) 在 runtime/rt.js 上: 配置是外部世界的一部分, 每个开关一个组件读它、提供一个键;
+// 运行期会改的配置 (edsl/PROTOTYPE.md 10.35) 在 runtime/rt.js 上: 配置是外部世界的一部分, 每个开关一个组件读它、提供一个键;
 // 按开关挂的子插件放在只依赖那个键的包装里. 改一个开关, reconfigure 只重载读了它的组件和依赖它的子树.
 
 const assert = require("assert");

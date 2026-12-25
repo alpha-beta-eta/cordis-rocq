@@ -28,7 +28,7 @@
 ### 1.0 前提变了什么
 
 [OPLIB.md](../extensions/OPLIB.md) 第 2 节:服务状态是 (F, C),插件只有两个操作,`Read` 返回 F,`Put c` 放入 c。
-宿主经纯函数 `view : F × Multiset C → R` 读服务的含义,插件的启动程序读不到 C([EDSL.md](../../edsl/EDSL.md) 10.19
+宿主经纯函数 `view : F × Multiset C → R` 读服务的含义,插件的启动程序读不到 C([PROTOTYPE.md](../../edsl/PROTOTYPE.md) 10.19
 "启动程序读不到贡献")。Rocq 一侧:`frozen_contrib_hyps` 在全关系下给出 `ConfHyps`,`frozen_revert_after` 给出
 `RevAfter`。
 

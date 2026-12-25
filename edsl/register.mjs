@@ -1,7 +1,7 @@
 // 用法 (仓库根目录下): node --no-warnings --import ./edsl/register.mjs <脚本>
 // 在 checker 的加载钩子 (checker/register.mjs, 把 cordis 与 @deepseek-ai/cordis 映射到 dsh 带的那份或 CORDIS_ENTRY 指的源码)
 // 之上, 记下所用 Cordis 的身份: 包名、版本号、入口、来源。runtime/cordis.js 据此查版本表、核对代际指纹,
-// 不认得或对不上就拒绝 (edsl/EDSL.md 第 28 节)。checker/ 封存, 不改它, 身份在这里补。
+// 不认得或对不上就拒绝 (edsl/FREER.md 第 28 节)。checker/ 封存, 不改它, 身份在这里补。
 //
 // 版本号取自 package.json:
 //   - CORDIS_ENTRY: 从入口所在目录往上找第一个 package.json, 它的 name 必须是 cordis 或 @deepseek-ai/cordis。

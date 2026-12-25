@@ -1,5 +1,5 @@
 #lang s-exp "../lang.rkt"
-;; 生成时的抽象 (edsl/EDSL.md 10.50) 的正例. 展开后要与 hand.rkt 手写的程序逐字相同 (check.sh 比较两者的输出).
+;; 生成时的抽象 (edsl/PROTOTYPE.md 10.50) 的正例. 展开后要与 hand.rkt 手写的程序逐字相同 (check.sh 比较两者的输出).
 (define-literal names ("alpha" "beta" "gamma"))
 
 ;; 卫生: 体里绑定的 x 是模板自己的, 不捕获调用处其后的 x

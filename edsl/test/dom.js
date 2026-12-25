@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/dom.js out/racket/examples.js   (或 out/ocaml/examples.js)
-// 客户端原语 (runtime/dom.js, edsl/EDSL.md 10.60) 在 rt.js 上, 页面是这里的假 DOM (只有原语与示例用到的那几样:
+// 客户端原语 (runtime/dom.js, edsl/PROTOTYPE.md 10.60) 在 rt.js 上, 页面是这里的假 DOM (只有原语与示例用到的那几样:
 // querySelector 认 #id 与标签名, appendChild/removeChild, 属性与文字, window/document 的监听器, 子树上的 childList 记录).
 //   - 生成的 badge: 徽标挂上、keydown 显示按键、#log 下的新子节点计数; 卸载即摘下徽标、摘掉监听器、断开监视器;
 //   - 页面不满足 (没有 #toolbar、没有 #log): 获取被拒, 加载失败, 先拿到的也撤掉, 什么也不留;

@@ -1,5 +1,5 @@
 #lang s-exp "lang.rkt"
-;;; 局部回卷 (edsl/EDSL.md 21). 同一组插件在 ../ocaml/rewind_plugins.ml 中用 OCaml 版写了一遍, 两边生成的 AST 与 JS 应逐字相同.
+;;; 局部回卷 (edsl/FREER.md 21). 同一组插件在 ../ocaml/rewind_plugins.ml 中用 OCaml 版写了一遍, 两边生成的 AST 与 JS 应逐字相同.
 
 (define-plugin tools-host
   #:export (tools)

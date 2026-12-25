@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下, 先跑 check.sh 生成 out/): node --no-warnings --import ./edsl/register.mjs edsl/test/mount.mjs
-// 挂进作用域实例的上下文 (I.mount, edsl/EDSL.md 10.59) 经适配层在真实的 Cordis 上: dsh 的 agent 桩各有自己的 tools
+// 挂进作用域实例的上下文 (I.mount, edsl/PROTOTYPE.md 10.59) 经适配层在真实的 Cordis 上: dsh 的 agent 桩各有自己的 tools
 // (agent 的上下文 isolate 了 tools, 同 dsh 的 agent.ctx), 根上另有一个全局的 tools.
 //   - 生成的 edsl-dsh-mount (racket/dsh.rkt): 每个 agent 挂一个子插件, 工具登记在那个 agent 自己的 tools 上, 全局的不动;
 //   - agent 结束: 它那份随 agent 的上下文撤下, 别的 agent 照常; 插件结束: 每个 agent 上的都撤下, agent 照常;
@@ -19,7 +19,7 @@ const { edsl_dsh_mount, edsl_dsh_agent_tool } = require('../out/racket/dsh.js')
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
 const turn = () => new Promise((r) => setImmediate(r))
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 
 let checks = 0
 async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }

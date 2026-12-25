@@ -29,7 +29,7 @@
 //              dsh 0.2.2 的 rpc.handle 经 connection 服务自己的 ctx 解析 webServer (Cordis 的 shadow),第三方调用者一律
 //              抛 "cannot get property "webServer" without inject" (checker/FINDINGS.md, token-diet 一节);这时改用同一个
 //              服务的 register(调用者的 ctx, channel, handler):rpc.handle 本来就转给它,只是 owner 换成真正的调用者。
-//              0.3 的 rpc.handle 已用调用者的 ctx (EDSL.md 10.55),调用者 inject 了 webServer 就直接成功,不走这个分支
+//              0.3 的 rpc.handle 已用调用者的 ctx (PROTOTYPE.md 10.55),调用者 inject 了 webServer 就直接成功,不走这个分支
 //   sessionProjections
 //              put({ key, stateVersion, define, onHandle? }) → sessionProjections.register(define()),owned。
 //              define 是载荷 thunk,交出完整的投影定义 (init/apply/wire 都是载荷的闭包),它的 key、stateVersion 必须与
@@ -62,7 +62,7 @@
 //   pluginConfig 环境端口,只读:得到根插件条目的配置 (Cordis 交给 apply 的 config) 的拷贝。改了配置 Cordis 重启根插件。
 //   liveConfig 环境端口,只读:得到 { current() },载荷在调用期取根插件条目当时的配置 (volatile 字段取出值的拷贝)。
 //              loader 就地提交 volatile 字段时不重挂,current() 读到新值;读它的 fiber 卸载后调用即抛错。
-//              这是载荷在调用期读外部状态,不进程序的分支 (要按配置分支,用外部读取 pluginConfig,edsl/EDSL.md 10.45、10.46)
+//              这是载荷在调用期读外部状态,不进程序的分支 (要按配置分支,用外部读取 pluginConfig,edsl/PROTOTYPE.md 10.45、10.46)
 //   dnsOrder   层目标(docs/extensions/LAYERS.md,layers.js):进程的 dns 默认解析序,值层,值域 ipv4first ipv6first verbatim。
 //              put({ set, prio? }) 加一层;所有者写 dns.setDefaultResultOrder,最后一层撤掉时写回装上时的值。
 //              所有者独占是假设:进程里别的代码不直接调 setDefaultResultOrder,调了就记为漂移,不覆盖。
@@ -76,18 +76,18 @@
 //              Cordis 按 inject 重载依赖者,与读一个 EDSL 提供者的 F 相同;可选的(deepseekAccount、
 //              sessionTitle 在老宿主上没有)写进 optional,出现或消失时重载。
 //
-// 世界(外部读取 ext,errors/Async.v,edsl/EDSL.md 10.20):dsh 宿主给的外部世界只回答两种请求,都是进程环境的事实,
+// 世界(外部读取 ext,errors/Async.v,edsl/PROTOTYPE.md 10.20):dsh 宿主给的外部世界只回答两种请求,都是进程环境的事实,
 // 一次运行里不变(运行时另按组件与请求记住回答):
 //   { kind: "display" }          这台机器有没有图形显示:非 Linux 恒为 true,Linux 看 DISPLAY 或 WAYLAND_DISPLAY
 //   { kind: "env", name }        环境变量 name 的值,没有时是 null
 // 别的请求一律拒绝(外部拒绝,加载失败)。require 本模块即装上这个世界。
 //
-// 作用域 agent(交集生命期,EXTENSIONS.md 第 3 节;edsl/EDSL.md 10.9):
+// 作用域 agent(交集生命期,EXTENSIONS.md 第 3 节;edsl/PROTOTYPE.md 10.9):
 //   作用域实例是 agent/created 载荷里的 agent 对象,它的上下文是 agent.ctx。agent/disposed(载荷的 agent
 //   是同一个对象)即结束。
 //   restrict   put({ deny, allow? } 或 { allow }) → agent.ctx 上的 tools.restrict(filter),限制 agent 能看到的
 //              全局工具;返回的 disposer 收进反应子 fiber 的撤销栈。空的过滤器、未登记的工具名都会抛错。
-//   条目 (I.entry, edsl/EDSL.md 10.49):{ preset },agent 当前由哪个预设组合 (字符串,没有时是 null)。取法同 dsh 的预设
+//   条目 (I.entry, edsl/PROTOTYPE.md 10.49):{ preset },agent 当前由哪个预设组合 (字符串,没有时是 null)。取法同 dsh 的预设
 //              解析:agentPresets.composedPreset(agent.ctx),其次会话投影 sessionProjections.stateOf(会话, "agentPreset"),
 //              其次会话头的 agentPreset。这两个服务是宿主的基础设施 (同 list 用的 agents),不算程序的依赖;不在即跳过。
 //              会话的 session/event (如 agent-preset/selected) 报告条目可能变了,适配层重新取,变了即重挂子 fiber。
@@ -273,7 +273,7 @@ const scopeLife = {
     ctxOf: (agent) => agent?.ctx,
     alive: (agent) => agent?.ctx !== undefined && agent.ctx.fiber?.uid !== null,
     watch: (ctx, agent, end) => ctx.on("agent/disposed", (p) => { if (p?.agent === agent) end(); }),
-    // each (edsl/EDSL.md 10.44): 现有的 agent 由 agents 服务列出 (宿主的基础设施, 不算程序的依赖; 不在即没有),
+    // each (edsl/PROTOTYPE.md 10.44): 现有的 agent 由 agents 服务列出 (宿主的基础设施, 不算程序的依赖; 不在即没有),
     // 新的 agent 由 agent/created 报告
     list: (ctx) => ctx.get("agents")?.list?.() ?? [],
     appear: (ctx, cb) => ctx.on("agent/created", (p) => { if (p?.agent) cb(p.agent); }),
@@ -298,7 +298,7 @@ for (const [name, meta] of Object.entries(table.scopes)) {
   defineScope("dsh", name, { ...scopeLife[name], ports, name, mount: meta.mount === true });
 }
 
-// dsh 的世界 (外部读取的回答, edsl/EDSL.md 10.20、10.21、10.57、10.58): 显示环境、环境变量, world.js 的读文件与读设置, 以及工具表.
+// dsh 的世界 (外部读取的回答, edsl/PROTOTYPE.md 10.20、10.21、10.57、10.58): 显示环境、环境变量, world.js 的读文件与读设置, 以及工具表.
 //   { kind: "tools", prefix? }  当前登记的工具名 (tools.getAll() 的 name, 去重排序), 给了 prefix 只要以它开头的
 // 读设置与工具表要宿主的服务, 从提问的 fiber 的 ctx 取 (适配层把 ctx 作为第三个参数交来).
 // watch 给 observe 用 (持续的外部读取, 10.58): setting 在 loader 发出 loader/config-update (条目的配置改动落到树上) 与任一 fiber

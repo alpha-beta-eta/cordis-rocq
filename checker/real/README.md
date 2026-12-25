@@ -50,13 +50,13 @@ sh run-ops.sh life
 #   cmd /c "node make-ops-life.mjs edsl-ops D:\cordis-rocq\edsl\dsh\ops\engine.cjs > %TEMP%\edsl-ops-life.json"
 #   powershell -File run.ps1 ops-life-win $env:TEMP\ops-life.json dsh-ops@0.5.5
 #   powershell -File run.ps1 edsl-ops-life-win $env:TEMP\edsl-ops-life.json dsh-ops@0.5.5 link:D:\cordis-rocq\edsl\dsh\ops
-# 模式开关 (edsl/EDSL.md 10.53): 运行时改 standard.enabled、ptc.dynamicTools、global.hideOfficialTools, 再带着开关关掉重装,
+# 模式开关 (edsl/PROTOTYPE.md 10.53): 运行时改 standard.enabled、ptc.dynamicTools、global.hideOfficialTools, 再带着开关关掉重装,
 # 每步记 fiber、epoch、监听器、提示段与工具; 场景由 make-ops-switch.mjs 生成
 node make-ops-switch.mjs dsh-ops > scenarios/ops-switch.json
 node make-ops-switch.mjs edsl-ops /mnt/d/cordis-rocq/edsl/dsh/ops/engine.cjs > scenarios/edsl-ops-switch.json
 sh run-ops.sh switch
 
-# SES lockdown 下的宿主 (edsl/EDSL.md 10.54): HOST_NODE_ARGS 加在宿主的 node 命令行上, lockdown-host.cjs 在宿主的模块加载之前
+# SES lockdown 下的宿主 (edsl/PROTOTYPE.md 10.54): HOST_NODE_ARGS 加在宿主的 node 命令行上, lockdown-host.cjs 在宿主的模块加载之前
 # lockdown; SES_DIR 是装了 ses 的目录, SES_EVAL 给 evalTaming (cordis-plugin-loader 要 unsafe-eval), SES_OVERRIDE 给 overrideTaming (默认 moderate). 同一场景先不 lockdown 作对照
 node make-lockdown.mjs dsh-whale-widget dsh-session-superagent dsh-cost-meter ds-harness-remote dsh-pet dsh-prime-memory @xmanrui/dsh-im dsh-mobile-plugin dsh-ops > scenarios/lockdown.json
 P="dsh-whale-widget@0.4.2 dsh-session-superagent@0.10.12 dsh-cost-meter@1.9.85 ds-harness-remote@0.6.7 dsh-pet@0.4.9 dsh-prime-memory@0.26.72 @xmanrui/dsh-im@5.10.0 dsh-mobile-plugin@0.5.97 dsh-ops@0.5.5"
@@ -105,18 +105,18 @@ DSH_HOST=dsh-host-contrib sh run.sh whale-contrib scenarios/whale.json dsh-whale
 sh run.sh graph scenarios/graph.json dsh-image-gen@0.11.4 dshmarket@1.80.0 dsh-free-search@0.9.82
 node make-graph.mjs /tmp/cordis-real-graph/out.json 0.2.2-rc.5 > ../lib/host-graph.json
 
-# dsh-context 0.87.1 与它宿主半侧的 EDSL 改写 (edsl/dsh/context, edsl/EDSL.md 10.26)
+# dsh-context 0.87.1 与它宿主半侧的 EDSL 改写 (edsl/dsh/context, edsl/PROTOTYPE.md 10.26)
 sh run-context.sh
-# dsh-genui 0.3.4 与它宿主半侧的 EDSL 改写 (edsl/dsh/genui, edsl/EDSL.md 10.45): 经档位端点改档位, settings 来回,
+# dsh-genui 0.3.4 与它宿主半侧的 EDSL 改写 (edsl/dsh/genui, edsl/PROTOTYPE.md 10.45): 经档位端点改档位, settings 来回,
 # systemPrompt 重启, 条目配置里已有档位时重装, 段名被占; 场景由 make-genui.mjs 生成
 sh run-genui.sh
-# dsh-image-gen 0.11.4 与它宿主半侧的 EDSL 改写 (edsl/dsh/imagegen, edsl/EDSL.md 10.46): systemPrompt 与 tools 重启,
+# dsh-image-gen 0.11.4 与它宿主半侧的 EDSL 改写 (edsl/dsh/imagegen, edsl/PROTOTYPE.md 10.46): systemPrompt 与 tools 重启,
 # 配置热更新, 订阅登录后停用 (看 OAuth 回调服务器), 工具名被占; 场景由 make-imagegen.mjs 生成
 sh run-imagegen.sh
-# @tencent-connect/dsh-qqbot 0.5.5 与它宿主半侧的 EDSL 改写 (edsl/dsh/qqbot, edsl/EDSL.md 10.47): 假 QQ 网关 (qqgate/, 排在
+# @tencent-connect/dsh-qqbot 0.5.5 与它宿主半侧的 EDSL 改写 (edsl/dsh/qqbot, edsl/PROTOTYPE.md 10.47): 假 QQ 网关 (qqgate/, 排在
 # QQ 插件前面装), 私聊建会话、以它的 agent 提问, 重载两次, tools 重启, 停用; 场景由 make-qqbot.mjs 生成
 sh run-qqbot.sh
-# dsh-prime-memory 0.26.72 与它宿主半侧的 EDSL 改写 (edsl/dsh/memory, edsl/EDSL.md 10.48): webServer、tools、llm、commands、
+# dsh-prime-memory 0.26.72 与它宿主半侧的 EDSL 改写 (edsl/dsh/memory, edsl/PROTOTYPE.md 10.48): webServer、tools、llm、commands、
 # sessionProjections 重启, llm 与 webServer 缺席, live 节热更新, 经管理接口写开关 (看写进哪个条目), 停用; 场景由 make-memory.mjs 生成
 sh run-memory.sh
 # 第三轮审计的几条发现 (docs/audit/PLUGIN-AUDIT.md "第三轮"): modlens 与 dsh-m 的路由残留, task-board-team 的闸门, 两个 genui 的条目 id,
@@ -163,4 +163,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1 ops-life-win scenari
 - `agentTool` 按 agent 的工具清单判断看不看得见 (0.3 是 `tools.getAll(scope)`，0.2.2 是 `tools.definitions(scope)`)；0.3 的 `get(name, scope)` 不套用 restrict，两者不同时另记 `scopedGet`。
 - 0.3 起同名提示段可以叠放 (后登记的生效，撤掉后露出前一个)，`systemPrompt` 全局层上段的值是登记的数组；`sectionText` 取最后一项的定义，并记下叠了几层。0.2.2 重名登记抛错，所以"段名被占"一类场景在 0.3 上插件不再 FAILED，这是宿主语义的变化。
 
-EDSL 改写在 0.3 上的重跑结果见 `../../edsl/EDSL.md` 10.55。
+EDSL 改写在 0.3 上的重跑结果见 `../../edsl/PROTOTYPE.md` 10.55。

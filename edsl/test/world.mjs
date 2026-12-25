@@ -1,5 +1,5 @@
 // 用法 (WSL, 仓库根目录下): node --no-warnings --import ./edsl/register.mjs edsl/test/world.mjs edsl/out/racket/examples.js
-// dsh 的世界 (runtime/dsh.js 的 dshWorld, edsl/EDSL.md 10.57、10.58) 在真实的 Cordis 上: 读设置从提问的 fiber 的 ctx 取 settings
+// dsh 的世界 (runtime/dsh.js 的 dshWorld, edsl/PROTOTYPE.md 10.57、10.58) 在真实的 Cordis 上: 读设置从提问的 fiber 的 ctx 取 settings
 // 服务 (桩); observe 的读设置在 loader/config-update 时重新问, observe 的工具表 (生成的 lister) 在 tools/change 时重新问;
 // ext 不随之重载; 读文件经 world.js.
 
@@ -15,7 +15,7 @@ require('../runtime/dsh.js') // 装上 dsh 的世界
 const { toCordis, failureKind } = require('../runtime/cordis.js')
 const { I } = require('../runtime/rt.js')
 
-import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/EDSL.md 第 29 节)
+import { STATES, FIBER_EVENT, gone, failure } from './gen.mjs' // 按代际的状态名与写法 (edsl/FREER.md 第 29 节)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const settle = async (ms = 50) => { await sleep(ms) }
 
