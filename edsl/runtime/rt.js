@@ -67,8 +67,8 @@ const I = {
   try: (handler) => ({ op: "try", handler }),
   endTry: () => ({ op: "endTry" }),
   // fiber 内的并发(edsl/EDSL.md 第 25 节,theories/Ext/Par.v):只在 freer 程序里。{ op: I.par([a, b, ...]), next: () => 之后 }
-  // 把几个分支(都是节点,走到 { done: true })交错着走,全走完再接 next。不提供的根 fiber 上真的交错:每步挑一个分支走一条
-  // 指令,某个分支在等外部回答(ext、异步获取)时别的分支照走;撤销栈共用。别处(子 fiber、提供者)依次走各分支。
+  // 把几个分支(都是节点,走到 { done: true })交错着走,全走完再接 next。每个 fiber 上真的交错:每步挑一个分支走一条
+  // 指令,某个分支在等外部回答(ext、异步获取)时别的分支照走;撤销栈共用。分支里嵌套的 par 依次走各分支。
   // 一次加载走出的交错是一个顺序程序;演算里是这个根在 Inactive 时换成了这个交错(Par.v 的 ps_pick)
   par: (branches) => ({ op: "par", branches }),
   // 加载中途等待(edsl/EDSL.md 第 26 节):读一个键,它不在视图里时不失败,fiber 停在这条指令上(仍是 Loading,但不算在加载:
@@ -1729,7 +1729,7 @@ class Manager {
         case "par": {
           if (!plugin.freer || !Array.isArray(ins.branches)) { o = fail("par: only in freer programs, with a list of branches", "program"); break; }
           const k = gen.at().next;
-          if (cur || f.parent !== null || plugin.provide.length > 0) {
+          if (cur) {
             gen = freerGen(chainFreer(ins.branches, k), false, cur ? noTryInPar : ctl);
             if (cur) cur.gen = gen;
             steps.push(`par ${ins.branches.length} (in order)`);
@@ -2001,8 +2001,8 @@ class Manager {
       case "par": {
         if (!f.plugin.freer || !Array.isArray(ins.branches)) return this._fail(f, "par: only in freer programs, with a list of branches", "program");
         const k = f.gen.at().next;
-        // 交错只在不提供的根 fiber、不在分支里时;别处依次走各分支(chainFreer)
-        if (f.inThread || f.parent !== null || f.plugin.provide.length > 0) {
+        // 每个 fiber 上都交错 (theories/Ext/Par.v 的 ps_pick 对任何 Inactive fiber 成立); 只有分支里嵌套的 par 依次走 (chainFreer)
+        if (f.inThread) {
           f.gen = freerGen(chainFreer(ins.branches, k), false, f.inThread ? noTryInPar : this._ctl(f));
           f.last = undefined;
           return `par ${ins.branches.length} (in order)`;

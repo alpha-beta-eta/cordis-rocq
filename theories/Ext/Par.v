@@ -12,8 +12,9 @@
 
     Model. A relation [sib c c'] says that [c'] is another interleaving of
     the same plugin as [c] ([Hsprovs]: same provided keys). [ps_pick] lets
-    an inactive root take any sibling; the load that follows is an
-    ordinary core load of that component. Since a load fixes its
+    an inactive fiber take any sibling, a root or a child (which keeps its
+    parent), a provider or not; the load that follows is an ordinary core
+    load of that component. Since a load fixes its
     interleaving only as it goes, the pick is read with hindsight: given a
     runtime load, the interleaving is the order of the instructions it ran
     and the answers it landed, and the pick before its begin is that
@@ -35,9 +36,12 @@
       after the failure and never ran).
     - When the view changes, the load diverts after its in-flight answers
       land, as a load without branches does.
-    - Interleaving runs only in a root that provides nothing. Elsewhere
-      the branches run one after another, a fixed sibling, so no pick is
-      needed there. A choice point inside a branch is a program failure.
+    - Interleaving runs in every fiber, roots, children and providers,
+      in rt.js and in the fork's @cordisjs/freer (edsl/EDSL.md 34.3);
+      [ps_pick] applies to any inactive fiber. A [par] nested in a branch
+      runs its branches one after another, a fixed sibling. The difftest
+      above runs its programs as roots, providers and children. A choice
+      point inside a branch is a program failure.
       Rewinding never resumes inside a branch: [Ext/Rewind.v]'s resumption
       point there would be one branch's position only.
 
@@ -50,7 +54,9 @@
 
     Proof. A pick changes the record of a fiber that holds nothing: no
     item, no view, no binding. The swap lemmas of [Ext/Rewind.v] apply as
-    in [Ext/Catch.v]'s [Home] section.
+    in [Ext/Catch.v]'s [Home] section, with [sw_wf_par] for a record that
+    keeps its parent: the parent's accumulator, which holds the child's
+    [USpawn], is untouched.
 
     Not covered. Termination and confluence: they are about a fixed
     component, and a pick changes it; a picking run is a core run between
@@ -86,8 +92,8 @@ Section Par.
   Inductive PStep : State -> State -> Prop :=
   | ps_core γ ℓ γ' : step γ ℓ = Some γ' -> PStep γ γ'
   | ps_pick γ n f c z :
-      fibers γ n = Some f -> life f = Inactive Σ z -> parent f = None -> sib (fcomp f) c ->
-      PStep γ (set_fiber Σ γ n (mkFiber Σ c None (disposed f) (Inactive Σ z))).
+      fibers γ n = Some f -> life f = Inactive Σ z -> sib (fcomp f) c ->
+      PStep γ (set_fiber Σ γ n (mkFiber Σ c (parent f) (disposed f) (Inactive Σ z))).
 
   Inductive PRun : State -> State -> Prop :=
   | pr_nil γ : PRun γ γ
@@ -109,7 +115,7 @@ Section Par.
     Hypothesis Hl : life f = Inactive Σ z.
     Hypothesis Hc : cprovs c = cprovs (fcomp f).
 
-    Let f' : Fiber := mkFiber Σ c None (disposed f) (Inactive Σ z).
+    Let f' : Fiber := mkFiber Σ c (parent f) (disposed f) (Inactive Σ z).
     Local Notation γ' := (set_fiber Σ γ n f').
 
     Lemma pk_acc : acc_of (life f') = acc_of (life f).
@@ -121,8 +127,8 @@ Section Par.
     Lemma pk_wf : WF γ -> WF γ'.
     Proof.
       intros W.
-      refine (Rewind.sw_wf K_eq_dec Σ prog γ n f f' Hn _ pk_acc _ _ pk_nosp _ _ W);
-        [reflexivity | cbn; rewrite Hl; reflexivity | cbn; exact Hc
+      refine (Rewind.sw_wf_par K_eq_dec Σ prog γ n f f' Hn pk_acc _ _ pk_nosp _ _ (or_intror eq_refl) W);
+        [cbn; rewrite Hl; reflexivity | cbn; exact Hc
         | intros k p []| cbn; discriminate].
     Qed.
 
@@ -156,7 +162,7 @@ Section Par.
   (** ** Safety *)
   Theorem par_wf_step γ γ' : WF γ -> PStep γ γ' -> WF γ'.
   Proof.
-    intros W H; destruct H as [γ ℓ γ' H|γ n f c z Hn Hl Hpar Hs].
+    intros W H; destruct H as [γ ℓ γ' H|γ n f c z Hn Hl Hs].
     - exact (preservation K_eq_dec Σ prog γ γ' ℓ W H).
     - exact (pk_wf γ n f c z Hn Hl (Hsprovs _ _ Hs) W).
   Qed.
@@ -175,7 +181,7 @@ Section Par.
 
     Theorem par_sinvw_step γ γ' : SInvW K_eq_dec Σ prog γ -> PStep γ γ' -> SInvW K_eq_dec Σ prog γ'.
     Proof.
-      intros S0 H; destruct H as [γ ℓ γ' H|γ n f c z Hn Hl Hpar Hs].
+      intros S0 H; destruct H as [γ ℓ γ' H|γ n f c z Hn Hl Hs].
       - exact (sinvw_step K_eq_dec Σ prog Hwb HUI HRI γ γ' ℓ S0 H).
       - exact (pk_sinvw γ n f c z Hn Hl (Hsprovs _ _ Hs) S0).
     Qed.

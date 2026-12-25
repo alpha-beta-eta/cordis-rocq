@@ -1,6 +1,6 @@
 "use strict";
 // 用法: node test/par.js [次数] [生成的模块]
-// fiber 内的并发 (edsl/EDSL.md 25, theories/Ext/Par.v): freer 程序的 I.par([分支...]). 不提供的根 fiber 上分支交错着走,
+// fiber 内的并发 (edsl/EDSL.md 25, theories/Ext/Par.v): freer 程序的 I.par([分支...]). 每个 fiber 上分支都交错着走 (根、子 fiber、提供者; 只有分支里嵌套的 par 依次走),
 // 一个分支等外部回答时别的分支照走, 撤销栈共用. 演算里一次加载走出的交错是一个顺序程序 (Par.v 的 ps_pick 在 Inactive
 // 时换成它). 这里的对拍: 随机程序在随机的分支挑法、随机的异步回答下跑, 从日志取出走出的交错, 把程序里的 par 换成这个
 // 顺序交错, 在不交错的运行时下再跑一遍 (rt.js 的顺序部分由 difftest/rt 对拍演算), 比较这个 fiber 的每一步、结局与绑定.
@@ -106,21 +106,22 @@ async function main() {
     assert.strictEqual(m.failure(r).kind, "program");
   });
 
-  await check("提供者与子 fiber 依次走各分支", () => {
+  await check("提供者与子 fiber 上也交错 (Par.v 的 ps_pick 对任何 Inactive fiber 成立)", () => {
     const m = new Manager({ keys: "core" });
     m.install(prov("a"));
     const body = () => [{ par: [[I.put("a", 1), I.put("a", 2)], [I.put("a", 10), I.put("a", 20)]] }];
     const p = m.install(plug(body, { name: "Q", provide: ["q"], body: () => freer([...body(), I.provide("q", {})]) }));
     m.settle();
     assert.strictEqual(m.fibers.get(p).phase, "active");
-    assert.deepStrictEqual(vals(m, "a"), [1, 2, 10, 20]);
-    assert.ok(mine(m, p).includes("par 2 (in order)"));
+    assert.deepStrictEqual(vals(m, "a"), [1, 10, 2, 20]);
+    assert.ok(mine(m, p).includes("par 2"));
+    assert.ok(mine(m, p).includes("join"));
     const child = plug(body, { name: "C" });
     const m2 = new Manager({ keys: "core" });
     m2.install(prov("a"));
     m2.install({ name: "S", inject: [], local: [], optional: [], provide: [], body: function* () { yield I.spawn(child); } });
     m2.settle();
-    assert.deepStrictEqual(vals(m2, "a"), [1, 2, 10, 20]);
+    assert.deepStrictEqual(vals(m2, "a"), [1, 10, 2, 20]);
   });
 
   await check("依赖变了: 等在途的回答落地再转去卸载; 之后重新加载", async () => {
@@ -218,32 +219,50 @@ async function main() {
     const f = m.fibers.get(r);
     return { phase: f.phase, error: f.error, kind: f.failKind, a: vals(m, "a"), acc: f.acc.map((u) => `${u.kind} ${u.name ?? ""}`) };
   };
+  // 程序跑在哪种 fiber 上: 根、提供者 (程序走完再 provide q; 不接住失败)、spawn 出来的子 fiber (不接住失败)。
+  // 两边装法相同, 只换程序体; 子 fiber 按名字找
+  const ROLES = ["root", "provider", "child"];
+  const install = (m, role, body) => {
+    if (role === "root") return m.install(plug(null, { body }));
+    if (role === "provider") return m.install(plug(null, { name: "Q", provide: ["q"], body: () => { const n = body(); const k = (nd) => nd.done ? { op: I.provide("q", {}), next: () => ({ done: true }) } : { op: nd.op, next: (v) => k(nd.next(v)) }; return k(n); } }));
+    const child = plug(null, { name: "C", body });
+    m.install({ name: "S", inject: [], local: [], optional: [], provide: [], body: function* () { yield I.spawn(child); } });
+    return null;
+  };
+  const fiberOf = (m, role, r) => (role === "child" ? [...m.fibers].find(([, f]) => f.plugin.name === "C")?.[0] : r);
   let agree = 0, inter = 0, failed = 0, caught = 0, waited = 0;
+  const byRole = { root: 0, provider: 0, child: 0 }, interBy = { root: 0, provider: 0, child: 0 };
   for (let s = 1; s <= N; s++) {
     const R = rnd(s);
     const ops = gen(R, 3, false);
     const slow = new Set([...Array(9).keys()].filter(() => R() < 0.4));
     const w = world(slow, () => Math.floor(R() * 3));
+    const role = ROLES[s % 3];
+    byRole[role]++;
     const m = new Manager({ keys: "core", world: w, threads: s });
     m.install(prov("a"));
-    const r = m.install(plug(() => ops));
+    await m.idle(); // 子 fiber 要等 S 加载完才 spawn
+    const i1 = install(m, role, () => freer(ops));
     await m.idle();
-    const log = mine(m, r);
+    const rr = fiberOf(m, role, i1);
+    const log = mine(m, rr);
     const q = choicesOf(log);
     const m2 = new Manager({ keys: "core", world: world() });
     m2.install(prov("a"));
-    const r2 = m2.install(plug(() => ops, { body: () => sequential(freer(ops), q.slice()) }));
     m2.settle();
-    const a = { log: norm(log), ...state(m, r) }, b = { log: norm(mine(m2, r2)), ...state(m2, r2) };
+    const i2 = install(m2, role, () => sequential(freer(ops), q.slice()));
+    m2.settle();
+    const r2 = fiberOf(m2, role, i2);
+    const a = { log: norm(log), ...state(m, rr) }, b = { log: norm(mine(m2, r2)), ...state(m2, r2) };
     try { assert.deepStrictEqual(a, b); }
-    catch (e) { console.error(`seed ${s}`, JSON.stringify(ops), JSON.stringify(q), JSON.stringify(log)); throw e; }
+    catch (e) { console.error(`seed ${s} (${role})`, JSON.stringify(ops), JSON.stringify(q), JSON.stringify(log)); throw e; }
     agree++;
-    if (log.some((l) => /^\[t1\]/.test(l))) inter++;
+    if (log.some((l) => /^\[t1\]/.test(l))) { inter++; interBy[role]++; }
     if (log.some((l) => /^\[t\d+\] ext \(pending\)$/.test(l))) waited++;
     if (a.phase === "inactive") failed++;
     if (log.includes("catch")) caught++;
   }
-  await check(`随机对拍: ${agree}/${N} 与走出的交错的顺序程序一致 (交错了 ${inter}, 分支等过回答 ${waited}, 失败 ${failed}, 接住 ${caught})`, () => {});
+  await check(`随机对拍: ${agree}/${N} 与走出的交错的顺序程序一致 (根 ${byRole.root}、提供者 ${byRole.provider}、子 fiber ${byRole.child}; 交错了 ${inter}, 其中根 ${interBy.root}、提供者 ${interBy.provider}、子 fiber ${interBy.child}, 分支等过回答 ${waited}, 失败 ${failed}, 接住 ${caught})`, () => {});
 
   await check("试运行与独自加载一致 (轮流挑法, 同步世界)", () => {
     let n = 0;

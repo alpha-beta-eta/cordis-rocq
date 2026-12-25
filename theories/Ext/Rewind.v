@@ -249,7 +249,11 @@ Section Rewind.
     Lemma sw_fib m : fibers γ' m = if Nat.eqb m n then Some f' else fibers γ m.
     Proof. reflexivity. Qed.
 
-    Lemma sw_wf : WF γ -> WF γ'.
+    (** The new record is a root, or keeps the parent of the old one
+        ([Ext/Par.v] swaps a child that way). Either way [wf_parent]
+        holds: the parent's accumulator is untouched, and the parent is
+        not [n] itself, since [f] holds no [USpawn]. *)
+    Lemma sw_wf_par (Hpg : parent f' = None \/ parent f' = parent f) : WF γ -> WF γ'.
     Proof.
       intros W; split; cbn [set_fiber with_fibers Calculus.fibers Calculus.binds Calculus.next].
       - intros m fm; unfold fupd; destruct (Nat.eqb_spec m n) as [->|]; [intros _; exact (wf_names _ _ _ _ W n f Hn)|].
@@ -259,7 +263,11 @@ Section Rewind.
         + intros [= <-] Hin; rewrite Hacc in Hin; exact (wf_spawn_lt _ _ _ _ W n f x Hn Hin).
         + apply (wf_spawn_lt _ _ _ _ W).
       - intros m fm q; unfold fupd; destruct (Nat.eqb_spec m n) as [->|Hmn].
-        + intros [= <-]; rewrite Hpar'; discriminate.
+        + intros [= <-] Hq; destruct Hpg as [Hp|Hp]; rewrite Hp in Hq; [discriminate|].
+          destruct (wf_parent _ _ _ _ W n f q Hn Hq) as (fq & Hfq & Hi & Hin).
+          destruct (Nat.eqb_spec q n) as [->|].
+          * rewrite Hn in Hfq; injection Hfq as <-; exfalso; exact (Hnosp n Hin).
+          * exists fq; auto.
         + intros Hm Hq; destruct (wf_parent _ _ _ _ W m fm q Hm Hq) as (fq & Hfq & Hi & Hin).
           destruct (Nat.eqb_spec q n) as [->|].
           * rewrite Hn in Hfq; injection Hfq as <-; exfalso; exact (Hnosp m Hin).
@@ -288,6 +296,9 @@ Section Rewind.
         + intros [= <-]; rewrite Hacc; exact (wf_uprov_unique _ _ _ _ W n f Hn).
         + apply (wf_uprov_unique _ _ _ _ W).
     Qed.
+
+    Lemma sw_wf : WF γ -> WF γ'.
+    Proof. exact (sw_wf_par (or_introl Hpar')). Qed.
 
     Lemma sw_acc m fm : fibers γ' m = Some fm ->
       exists fm0, fibers γ m = Some fm0 /\ acc_of (life fm) = acc_of (life fm0) /\
