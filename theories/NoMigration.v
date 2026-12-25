@@ -70,9 +70,11 @@ Section NoMigration.
   Lemma opsrc_init : OpSrc (@init K Σ C).
   Proof. intros m f l1 k p t g l2 H; discriminate. Qed.
 
-  (** How a step changes a fiber's accumulator. *)
+  (** How a step changes a fiber's accumulator. A pushed operation item
+      carries the fresh token [next γ]. *)
   Definition Pushed (γ : State) (m : nat) (f : Fiber) (u : Undo) : Prop :=
     (forall k p t g, u = UOp Σ k p t g ->
+       t = next γ /\
        if kmem K_eq_dec k (cdeps (fcomp f)) then In (k, p) (view_of (life f))
        else exists b, binds γ k = Some b /\ pid b = p /\ owner b = m).
 
@@ -135,7 +137,7 @@ Section NoMigration.
              destruct (run a (next γ) (bst Σ b)) as [[[s' g] o]|];
                apply (fibers_at Σ) in Hm'; subst fm'; [|left; reflexivity].
              right; right; exists (UOp Σ k p (next γ) g); split; [reflexivity|]; split; [reflexivity|].
-             intros k' p' t' g' E; injection E as E1 E2 E3 E4; subst k' p' t' g'; rewrite Hd, Hl; cbn.
+             intros k' p' t' g' E; injection E as E1 E2 E3 E4; subst k' p' t' g'; split; [reflexivity|]; rewrite Hd, Hl; cbn.
              exact (ProvCheck.lookup_view_In K_eq_dec k w p Ev).
           -- destruct (binds γ k) as [b|] eqn:Hb.
              2: { apply (fibers_at Σ) in Hm'; subst fm'; left; reflexivity. }
@@ -145,7 +147,7 @@ Section NoMigration.
              destruct (run a (next γ) (bst Σ b)) as [[[s' g] o]|];
                apply (fibers_at Σ) in Hm'; subst fm'; [|left; reflexivity].
              right; right; exists (UOp Σ k (pid b) (next γ) g); split; [reflexivity|]; split; [reflexivity|].
-             intros k' p' t' g' E; injection E as E1 E2 E3 E4; subst k' p' t' g'; rewrite Hd; eauto.
+             intros k' p' t' g' E; injection E as E1 E2 E3 E4; subst k' p' t' g'; split; [reflexivity|]; rewrite Hd; eauto.
         * destruct (kmem K_eq_dec k (provs Σ (prog (fcomp f)))); [destruct (binds γ k)|];
             apply (fibers_at Σ) in Hm'; subst fm'; try (left; reflexivity).
           right; right; eexists; split; [reflexivity|]; split; [reflexivity|]; intros k' p' t' g' E; discriminate.
@@ -227,7 +229,7 @@ Section NoMigration.
     - rewrite (Hv Hi).
       rewrite Ep in Ha; destruct l1 as [|u' l1]; cbn in Ha; injection Ha as Eu Ha.
       + subst u; rewrite <- Ha.
-        pose proof (Pu k p t g eq_refl) as P.
+        pose proof (proj2 (Pu k p t g eq_refl)) as P.
         destruct (kmem K_eq_dec k (cdeps (fcomp fm))); [exact P|].
         destruct P as (b & Hb & Hp & Ho).
         destruct (wf_bind K_eq_dec Σ prog γ W k b Hb) as (fo & Hfo & _ & _ & Hu).
