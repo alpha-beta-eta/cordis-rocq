@@ -507,10 +507,8 @@
         ;; 局部 catch (edsl/FREER.md 22): rt.js 只在不提供的根 fiber 上接住失败
         [(try) (when reacting? (err! "try in reaction"))
                (unless (null? prv) (err! "try in a plugin that provides"))]
-        ;; 并发 (edsl/FREER.md 25): rt.js 只在不提供的根 fiber 上交错; 分支里的 try 是程序失败
-        [(par) (for ([f (cdr ev)]) (err! "~a inside a par branch" f))
-               (when reacting? (err! "par in reaction"))
-               (unless (null? prv) (err! "par in a plugin that provides"))]
+        ;; 并发 (edsl/FREER.md 25): rt.js 与 fork 的包在每个 fiber 上交错 (提供者、反应都可以写); 分支里的 try、await 是程序失败
+        [(par) (for ([f (cdr ev)]) (err! "~a inside a par branch" f))]
         [(resource entry emit) (void)]
         ;; 持久数据 (edsl/PERSIST.md): 读要有声明; 写只在反应里 (写即重载, 启动程序里写会自己重启自己), 字段要声明过
         [(data) (unless (plugin-data p) (err! "data without a data declaration"))]

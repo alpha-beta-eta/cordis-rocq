@@ -555,11 +555,8 @@ module Ana = struct
           | Try ->
               if reacting then err "try in reaction";
               if p.d.provide <> [] then err "try in a plugin that provides"
-          (* 并发 (edsl/FREER.md 25): rt.js 只在不提供的根 fiber 上交错 *)
-          | Par bad ->
-              List.iter (fun f -> err (f ^ " inside a par branch")) bad;
-              if reacting then err "par in reaction";
-              if p.d.provide <> [] then err "par in a plugin that provides"
+          (* 并发 (edsl/FREER.md 25): rt.js 与 fork 的包在每个 fiber 上交错 (提供者、反应都可以写) *)
+          | Par bad -> List.iter (fun f -> err (f ^ " inside a par branch")) bad
           | Ext -> ()
           | Resource _ | Entry | Emit _ -> ()
           (* 持久数据 (edsl/PERSIST.md, 同 Racket 版) *)

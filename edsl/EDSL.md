@@ -298,7 +298,6 @@ EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行
 4. **前端不分线**(34.5)：拒绝 freer 程序发生在装插件时，不在编译期。
 5. **客户端原语**(10.60)：生成的模块还不能直接在浏览器里跑。
 6. **暂缓的**：Rocq → OCaml → JS 的运行时抽取(随 ROUTES.md 第 8 条冻结，`difftest/Extract.v` 已能把 `step` 抽到 OCaml)；证书的机械化(第 14 节)。
-7. **分析器放开 par**(34.3)：rt.js 与 fork 的包都已在每个 fiber 上交错，分析器还拒绝 `par in a plugin that provides`、`par in reaction`。
 
 ## 10. 原型(2026-11-19)
 

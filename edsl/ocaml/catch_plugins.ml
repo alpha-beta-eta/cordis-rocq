@@ -67,6 +67,26 @@ module Make (S : Sym.S) = struct
        >> put tools (tool "gathered") done_
         : ([ `Tools ], _, _) prog)
 
+  let par_provider =
+    plugin ~name:"par-provider" ~inject:[ tools ] ~optional:[] ~provide:[] ~export:[ (Keys.api, 0) ]
+      (par
+         [ ext (record [ ("ask", str "p-left") ]) (fun a ->
+               put tools (record [ ("name", str "p-left"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ a ]) ]) done_);
+           ext (record [ ("ask", str "p-right") ]) (fun b ->
+               put tools (record [ ("name", str "p-right"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ b ]) ]) done_) ]
+       >> provide Keys.api (record [ ("kind", str "api") ]) done_
+        : ([ `Tools ], _, [ `Api ]) prog)
+
+  let par_reactor =
+    plugin ~name:"par-reactor" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (on "agent/created"
+         (fun ev ->
+           par
+             [ put tools (record [ ("restrict", field ev "agent"); ("deny", str "rm") ]) done_;
+               put tools (record [ ("restrict", field ev "agent"); ("deny", str "ls") ]) done_ ])
+         done_
+        : ([ `Tools ], _, _) prog)
+
   let late_namer =
     plugin ~name:"late-namer" ~inject:[ tools ] ~optional:[ Keys.config ] ~provide:[]
       (put tools (tool "early")
@@ -76,5 +96,5 @@ module Make (S : Sym.S) = struct
                 done_))
         : ([ `Tools ], [ `Config ], _) prog)
 
-  let plugins = [ tools_host; config; namer; nested; lister; plain_lister; gatherer; late_namer ]
+  let plugins = [ tools_host; config; namer; nested; lister; plain_lister; gatherer; par_provider; par_reactor; late_namer ]
 end

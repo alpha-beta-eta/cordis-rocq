@@ -55,6 +55,21 @@
        ((b <- ext (record [ask "right"]))
         (put tools (record [name "right"] [public #t] [prio 0] [exec (js "payload/echo.js" b)]))))
   (put tools (record [name "gathered"] [public #t] [prio 0] [exec (js "payload/echo.js" "gathered")])))
+;; 提供者里的并发: 两个分支照样交错; 都走完才提供 api (freer 程序的提供在走完时生效)
+(define-plugin par-provider
+  #:inject (tools)
+  #:export (api)
+  (par ((a <- ext (record [ask "p-left"]))
+        (put tools (record [name "p-left"] [public #t] [prio 0] [exec (js "payload/echo.js" a)])))
+       ((b <- ext (record [ask "p-right"]))
+        (put tools (record [name "p-right"] [public #t] [prio 0] [exec (js "payload/echo.js" b)]))))
+  (provide api (record [kind "api"])))
+;; 反应里的并发: 每个 agent 出现时, 两个分支各登记一条限制
+(define-plugin par-reactor
+  #:inject (tools)
+  (on "agent/created" (ev)
+    (par ((put tools (record [restrict (field ev agent)] [deny "rm"])))
+         ((put tools (record [restrict (field ev agent)] [deny "ls"]))))))
 ;; 加载中途等待: 先登记 early, 再等可选的 config; config 还没有时停在这里 (不挡别的插件开始),
 ;; 出现后就地续上 (early 不撤), 按它的前缀登记
 (define-plugin late-namer

@@ -302,6 +302,34 @@ async function main() {
       assert.deepStrictEqual(names(), ["right", "left", "gathered"]);
       assert.strictEqual(m.fibers.get(g).phase, "active");
     });
+    await check("生成的 par-provider: 提供者里也交错; 两个分支走完才提供 api", async () => {
+      assert.strictEqual(P.par_provider.freer, true);
+      let open;
+      const gate = new Promise((res) => { open = res; });
+      const w = (name, req) => req.ask === "p-left" ? gate.then(() => "L") : "R";
+      const m = new Manager({ world: w });
+      m.install(P.tools_host);
+      const g = m.install(P.par_provider);
+      m.settle();
+      const names = () => [...m.bindings.values()].flatMap((b) => b.C.map((c) => c.value.name));
+      const api = () => m.bindings.has("par-provider::api") ? 1 : 0; // 提供的键在提供时才有绑定
+      assert.deepStrictEqual(names(), ["p-right"]);
+      assert.strictEqual(api(), 0);
+      open(); await m.idle();
+      assert.deepStrictEqual(names(), ["p-right", "p-left"]);
+      assert.strictEqual(api(), 1);
+      assert.strictEqual(m.fibers.get(g).phase, "active");
+    });
+    await check("生成的 par-reactor: 反应里的 par, 两个分支各登记一条限制", async () => {
+      assert.strictEqual(P.par_reactor.freer, true);
+      const m = new Manager();
+      m.install(P.tools_host);
+      m.install(P.par_reactor);
+      m.settle();
+      m.emit("agent/created", { agent: "a1" }); m.settle();
+      const deny = [...m.bindings.values()].flatMap((b) => b.C.map((c) => c.value)).filter((v) => v.restrict === "a1").map((v) => v.deny);
+      assert.deepStrictEqual(deny.sort(), ["ls", "rm"]);
+    });
   }
   console.log(`${checks} checks passed`);
 }

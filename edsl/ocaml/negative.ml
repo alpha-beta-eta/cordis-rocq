@@ -98,15 +98,6 @@ module Loop_provide (S : Sym.S) = struct
   let plugins = [ host ]
 end
 
-(* 提供名字的插件写了 par (与 ../racket/bad/par-provide.rkt 相同): 分析器拒绝 (edsl/FREER.md 25) *)
-module Par_provide (S : Sym.S) = struct
-  open S
-  let host =
-    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ]
-      (provide tools (record [ ("kind", str "tools") ]) (par [ fail "x"; done_ ]) : ([ `Tools ], _, [ `Tools ]) prog)
-  let plugins = [ host ]
-end
-
 (* par 的分支里写了 try_ (与 ../racket/bad/par-try.rkt 相同): 分析器拒绝 (edsl/FREER.md 25) *)
 module Par_try (S : Sym.S) = struct
   open S

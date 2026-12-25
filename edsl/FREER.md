@@ -252,7 +252,7 @@ return { op: I.par([(() => { /* 分支 0 */ })(), (() => { /* 分支 1 */ })()])
 - **AST。** 多一种形式 `(par 分支 …)`,`reach.mjs`、`cert.mjs`、`upgrade.mjs` 逐个分支往下走。
 - **生成形式。** 用了 `par` 的插件生成 freer 形式(同 `try`)。
 - **分析。** 各分支的路径依次接起来。检查只看一条路径上有什么,不看次序,所以这样接与任何交错的结果都相同。
-- **拒绝。** 分析器拒绝四种写法:`par in a plugin that provides`、`par in reaction`、`try inside a par branch`、`await inside a par branch`。反例是 `racket/bad/par-provide.rkt`、`par-try.rkt`、`par-await.rkt` 与 OCaml 的 `Negative.Par_provide`、`Par_try`、`Par_await`。
+- **拒绝。** 分析器拒绝两种写法:`try inside a par branch`、`await inside a par branch`。反例是 `racket/bad/par-try.rkt`、`par-await.rkt` 与 OCaml 的 `Par_try`、`Par_await`。原先还拒绝 `par in a plugin that provides`、`par in reaction`,随 rt.js 在每个 fiber 上交错放开(34.3)。
 - **示例。** `racket/catch.rkt` 的 `gatherer`(两边逐字相同)。`test/par.js` 在生成的模块上查:`left` 等回答时 `right` 先登记,两个都到了再登记 `gathered`。
 
 ### 25.5 局限
@@ -756,7 +756,7 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 - **rt.js 当时比演算保守。** rt.js 不在提供者里交错，演算没有这一条；核实时 Par.v 文件头的"只在不提供的根上交错"说的是 rt.js 当时的做法，不是定理的前提(文件头已随推广改写)。所以 fork 的包在根提供者里交错，在 Par.v 证的范围之内。
 - **推广到子 fiber(12-25 证)。** 原先 `ps_pick` 的前提是 `parent f = None`，换上的记录 parent 置为 `None`，所以 fork 的包在子 fiber(spawn 出来的、`on` 的反应、`each` 的成员)里的交错不在证的范围内。现在 `ps_pick` 去掉这个前提，换上的记录保留原来的父 fiber。所需的是 `Rewind.v` 的 `sw_wf_par`：新记录是根，或者保留原来的父 fiber，`WF` 都成立。理由是父 fiber 的撤销栈没动，里面仍有这个子 fiber 的 `USpawn`；父 fiber 也不会是它自己，因为它不持有 `USpawn`(`Hnosp`)。原来的 `sw_wf` 是它的特例，签名不变。`par_wf_step`、`par_sinvw_step`、`par_no_trace` 的陈述不变，现在对任何 Inactive fiber 的换都成立。
 - **所以 fork 的包在每个 fiber 上交错，都在 Par.v 证的范围之内。**
-- **rt.js 也改成在每个 fiber 上交错(12-25)。** 原来的限制只是跟着演算当时的范围走，没有运行时自己的理由；`_run` 与 `dryRun` 里各一处条件改成只看是否在分支里。回卷与局部 catch 照旧只在不提供的根上，分支里的项照旧标 `par`。两边范围相同了，这一条差别不用再登记。前端的分析器还按旧限制拒绝 `par in a plugin that provides`、`par in reaction`(25.4，`racket/sym.rkt`、`ocaml/interp.ml`)，所以 EDSL 源码里写不出提供者或反应里的 par，这两种交错目前只在手写节点与 `test/par.js` 里出现；放开它们见第 9 节。
+- **rt.js 也改成在每个 fiber 上交错(12-25)。** 原来的限制只是跟着演算当时的范围走，没有运行时自己的理由；`_run` 与 `dryRun` 里各一处条件改成只看是否在分支里。回卷与局部 catch 照旧只在不提供的根上，分支里的项照旧标 `par`。两边范围相同了，这一条差别不用再登记。前端的分析器原先还按旧限制拒绝 `par in a plugin that provides`、`par in reaction`，12-25 一并放开(`racket/sym.rkt`、`ocaml/interp.ml`)。示例是 `catch.rkt` 的 `par-provider`(两个分支交错，走完才提供 `api`)与 `par-reactor`(反应里的 par)，两版逐字相同，`test/par.js` 在生成的模块上查。
 - **运行时一侧的对拍。** 分支失败、视图变了，都等在途的回答落地，再失败或卸载。`edsl/test/par.js` 的随机对拍现在把程序轮流放在根、提供者(走完再 provide)、spawn 出来的子 fiber 上跑。2000 个程序全部与走出的交错的顺序程序一致：三种各约 667 个，其中交错了的根 165、提供者 166、子 fiber 170。fork 的包由 fork 的测试与 `freer-diff.mjs` 支撑。
 
 不在清单里的：有界循环(第 24 节)在生成器形式里也能写；试运行(第 23 节)是 rt.js 的。

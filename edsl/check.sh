@@ -11,7 +11,7 @@ for f in key escape react port-read port-provide port-shape port-literal scope-o
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
-for f in partial early opt-put cycle local-root ksub mount-local platform-absent platform-none try-provide try-react loop-provide par-provide par-try par-await; do
+for f in partial early opt-put cycle local-root ksub mount-local platform-absent platform-none try-provide try-react loop-provide par-try par-await; do
   if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>/tmp/err); then
     echo "bad/$f.rkt 不应通过"; exit 1; fi
   rm -f "out/racket/$f.analysis" "out/racket/$f.ast" "out/racket/$f.report"
@@ -40,7 +40,7 @@ echo "### OCaml"
 ( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" guards ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" rewind ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" catch ../out/ocaml >/dev/null )
 sh ocaml/check-bad.sh >/tmp/edsl-ocaml-bad.out 2>&1 || { cat /tmp/edsl-ocaml-bad.out; exit 1; }
 grep '^rejected' /tmp/edsl-ocaml-bad.out
-for s in partial early opt-put cycle local-root ksub contrib-tag contrib-prio platform-absent rewind-provide try-provide try-react loop-provide par-provide par-try par-await; do
+for s in partial early opt-put cycle local-root ksub contrib-tag contrib-prio platform-absent rewind-provide try-provide try-react loop-provide par-try par-await; do
   if "$DUNE_BUILD_DIR/default/gen.exe" "$s" /tmp >/dev/null 2>&1; then echo "ocaml $s 不应通过"; exit 1; fi
   echo "rejected ocaml $s by analysis"
 done

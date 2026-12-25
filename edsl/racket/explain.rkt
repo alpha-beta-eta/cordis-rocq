@@ -50,12 +50,6 @@
      (format (string-append "插件 ~a 提供或导出了名字, 又写了 try: 提供者的失败不会被接住 (别的插件可能已经看见了它提供的键), "
                             "try 不起作用. 把要接住失败的部分拆成一个不提供的插件.")
              p)]
-    [(regexp #rx"^par in reaction$")
-     (format "插件 ~a 在反应里写了 par: 反应跑在子 fiber 上, 分支只会一个接一个地走, 不交错. 把 par 写在启动程序里." p)]
-    [(regexp #rx"^par in a plugin that provides$")
-     (format (string-append "插件 ~a 提供或导出了名字, 又写了 par: 提供者的分支只会一个接一个地走 (交错的失败要等在途的回答落地, "
-                            "提供者不这样等). 把要并发的部分拆成一个不提供的插件.")
-             p)]
     [(regexp #rx"^await inside a par branch$")
      (format (string-append "插件 ~a 在 par 的分支里写了 await: 分支停下等键时别的分支的效应没法单独撤回, 运行时在键不在时把它当作程序失败. "
                             "把 await 写在 par 之前.")

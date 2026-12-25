@@ -190,6 +190,65 @@ const gatherer = {
   },
 };
 
+const par_provider = {
+  name: "par-provider",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: ["api"],
+  exports: {"api": 0},
+  freer: true,
+  body: () => {
+    const L1 = () => {
+      return { op: I.provide("api", {"kind": "api"}), next: () => {
+        return { done: true };
+      } };
+    };
+    return { op: I.par([(() => {
+      return { op: I.ext({"ask": "p-left"}), next: (x1) => {
+        return { op: I.put("tools", {"name": "p-left", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", [x1])}), next: () => {
+          return { done: true };
+        } };
+      } };
+    })(), (() => {
+      return { op: I.ext({"ask": "p-right"}), next: (x2) => {
+        return { op: I.put("tools", {"name": "p-right", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", [x2])}), next: () => {
+          return { done: true };
+        } };
+      } };
+    })()]), next: () => {
+      return L1();
+    } };
+  },
+};
+
+const par_reactor = {
+  name: "par-reactor",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  freer: true,
+  body: () => {
+    return { op: I.on("agent/created", (x1) => {
+      return { op: I.par([(() => {
+        return { op: I.put("tools", {"restrict": x1["agent"], "deny": "rm"}), next: () => {
+          return { done: true };
+        } };
+      })(), (() => {
+        return { op: I.put("tools", {"restrict": x1["agent"], "deny": "ls"}), next: () => {
+          return { done: true };
+        } };
+      })()]), next: () => {
+        return { done: true };
+      } };
+    }), next: () => {
+      return { done: true };
+    } };
+  },
+};
+
 const late_namer = {
   name: "late-namer",
   inject: ["tools"],
@@ -209,5 +268,5 @@ const late_namer = {
   },
 };
 
-module.exports = { tools_host, config, namer, nested, lister, plain_lister, gatherer, late_namer };
+module.exports = { tools_host, config, namer, nested, lister, plain_lister, gatherer, par_provider, par_reactor, late_namer };
 //# sourceMappingURL=catch.js.map
