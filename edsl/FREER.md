@@ -932,7 +932,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 ### 37.1 兼容包
 
-在 deepseek-harness 的本地分支 `fork-core` 上(基于 `9e7a095`,即 0.3.0-rc.4;只在本地,不推送),放在 `vendor/cordis/fork/`(`2b6a90c`、`1d158d3`)。
+在 deepseek-harness 的本地分支 `fork-core` 上(基于 `9e7a095`,即 0.3.0-rc.4;推到私有仓库 alpha-beta-eta/deepseek-harness,`main` 是 `fork-core`,`upstream` 是它基于的上游提交),放在 `vendor/cordis/fork/`(`ee53793`;测试脚本在 `49f1c32`)。推送前按语义合成了这两个提交,37.5 按轮次说的是合并前的中间状态。
 
 - **补的那一面**:Fiber 的数字 `state`(dsh 有几处手写了 4.2 的数,如 `dsh-app-boot` 的 `FIBER_ACTIVE = 2`)、`uid`、`rawConfig`、`effectiveConfig`、`resolveConfig`、`await()`;`ctx.events/registry/reflect/logger/baseUrl`;4.2 才有的 `internal/plugin`、`internal/update`、`internal/status`、`internal/config`、`internal/commit`。
 - **打包**:esbuild 把兼容层、fork 核心与 fork 的 `@cordisjs/freer`(源码)打成一个 `lib/index.js`。freer 导出为 `freer`,和核心是同一个实例。
@@ -969,9 +969,106 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 ### 37.4 没做
 
-- dsh 自己的测试(vitest)没有在 `fork-core` 上跑,要先在 worktree 里装依赖。
-- 兼容层有两处碰 fork 的内部:
+- dsh 自己的测试的结果见 37.5。原先剩下的 62 个查过一轮,还剩 17 个,其中 9 个没有追到核心。
+- 兼容层碰 fork 的内部的地方:
   - `internal/plugin` 的监听器加了 inject 时,写 `fiber._inject` 再调 `setInject`。要换成 fork 的公开接口。
   - 根的 `_disposables` 清掉,内置的访问器才能跨过根的处置。
+  - `internal/dispatch` 读事件表的 `_hooks` 判断有没有监听器,4.2 的 `events.dispatch` 调私有的 `_resolve`。
+  - 往 fork 导出的 `symbols` 上加 `effect`。
+  - 生成器作用的撤销函数经私有的 `_collect` 收进兼容层自己的列表。
+  - 换掉私有的 `_waitChildren`(撤掉服务时等子 fiber)与 `_advanceInactive`(没有执行的 fiber 被处置时先撤销剩下的作用)。
+  - 构建时替换核心模块私有的 `isDetached`(37.5)。这是唯一一处按源码改核心,原文对不上就让构建失败。
 - 全局的 `internal/update` 登记了但不转发。loader 只用它写日志。
 - `runtime/dsh-fork.js` 的宿主剖面还留着:`check.sh` 不起真实宿主,靠它在 fork 线上跑宿主改写的测试。
+- `checker/real/run.sh` 每跑一个场景漏下一个 dsh 宿主进程(npx 起的 `node .bin/dsh web`,`kill_tree` 没杀到)。两轮对照漏了上百个,事后清掉了;`checker/` 封存,没有改。
+
+### 37.5 dsh 自己的测试(2026-12-26)
+
+`fork-core` 克隆到 WSL 自己的文件系统里装依赖,同一份源码树跑两遍 vitest:`@deepseek-ai/cordis` 一遍是 4.2.1 的源码,一遍是兼容包。脚本是 `vendor/cordis/fork/test.sh`(`49f1c32`)。有三处与 Cordis 无关的安排:
+
+- plugin-market 的 `repository-cache.spec.ts` 起一个故意卡死的 git,在本机挂住整轮,两边都移开不跑。
+- worker 限到 6 个。按 32 核全开时,WSL 的虚拟机(24 GB)被拖垮重启。
+- typert 生成 `ctx.remote` 的类型要靠类型分析,tsconfig 的路径指到兼容包时它拿不到类型。所以兼容包旁边放一份 `index.d.ts`,转出 4.2 源码的类型:兼容包对外承诺的就是 4.2 的接口。
+
+**结果。** 测试 72189 个。
+
+| | 失败 | 跳过 |
+|---|---|---|
+| 4.2.1 | 45 | 292 |
+| 兼容包,第一轮 | 882(有测试文件整个没装上) | 292 |
+| 兼容包,补上类型声明以后 | 280 | 292 |
+| 兼容包,补上服务名与 `reflect.trace` | 255 | 292 |
+| 兼容包,逐条查以后 | 158 | 292 |
+| 兼容包,查过剩下的 62 个以后(`ee53793`) | 115 | 292 |
+
+现在比 4.2.1 多出 70 个失败(4.2.1 的 45 个在兼容包上也失败)。逐条查以后多出 115 个(两边都失败的 43 个,只在 4.2.1 上失败的 2 个)。补上服务名以后多出 194 个;对出现新失败的 107 个文件两边各重跑过一遍,兼容包上稳定复现,两次之间只翻转个位数。
+
+**由此补上的接口。** 前两项是补上服务名那一轮,其余是逐条查那一轮。修好的个数是在出现新失败的 90 个测试文件上一项一项加着量的。
+
+- **关联服务的名字。** 4.2 经 `ctx.remote.session` 读服务 `remote.session`,上游 rc.16 一代改成查 `remote:session`。dsh 按点号登记服务,所以 `remote.<命名空间>` 全读不到,客户端测试成片失败。兼容包把根上的服务表包一层:查 `a:b` 而表里没有、却有 `a.b` 时,给一个转去读写 `a.b` 的访问器。
+- **`reflect.trace` 与 `reflect.bind`。** 4.2 公开,fork 里是私有的。authentication-token 的 20 个、remote-connection 的 12 个失败都因此而起,补上后全过。
+- **`internal/dispatch`,以及两处报错的文字。** 一起修好 45 个。
+  - 4.2 每次分发事件(`internal/*` 除外)先同步发一次 `internal/dispatch`(模式、事件名、参数、`this`),监听器抛出即否决这次分发。fork 没有这个事件。dsh 有 14 个文件用它:session-store 靠它在提交前校验 `session/event`,terminal-bash 靠它拦沙箱模式的切换。兼容包给 fork 的五种分发(emit、emitAsync、bail、bailAsync、cascade,对应 4.2 的 emit、parallel、bail、serial、waterfall)补上这一步。
+  - 4.2 拒绝不是插件的值时说 `invalid plugin, ...`,fork 说 `invalid component, ...`。
+  - 已处置的 fiber 上建作用,4.2 抛 `CordisError('INACTIVE_EFFECT')`("cannot create effect on inactive context"),fork 抛 `FiberError('NOT_LIVE')`("fiber is not live")。dsh 按 4.2 的类与文字认。
+- **fiber 的失败进 logger。** 修好 24 个。4.2 把加载失败、作用清理失败、监听器返回的拒绝都写进那个 fiber 的 `ctx.logger.error`。fork 的核心不带 logger,这些失败经组件表的 `error` 事件交出,原本由单独的 logger 包接;兼容包没接,失败就丢了。这一处在真实宿主上也一样:37.3 的对照是在补上之前做的,那时 fiber 的失败不进日志。对照读的是 fiber 的状态与失败原因,不靠日志,结论不受影响。
+- **手工发的 `internal/plugin`、`internal/status`,与 async 的 `restart`。** 一起修好 27 个。
+  - 兼容包把这两个事件的监听器转登记到组件表的 `fiber`、`status` 事件上。4.2 里它们也是普通事件,dsh 的测试 `ctx.emit('internal/plugin', fiber)` 模拟 loader 的条目(client/modules 的 10 个失败都因此而起)。现在两处都登记,一起撤销。
+  - 4.2 的 `fiber.restart()` 是 async,等重载做完,失败时拒绝;fork 的同步,只排一次重载。核心自己也调 `restart` 而不接返回值,所以交回的 promise 先挂一个空的 catch,免得留下没人接的拒绝。
+- **作用的诊断标签。** 修好 3 个。4.2 在每个作用的撤销函数上挂 `dispose[symbols.effect] = { label, children }`,agent-loop 的测试按标签在 `fiber._disposables` 里找到某个作用直接撤销。fork 的诊断信息在 fiber 私有的表里,`symbols` 也没有 `effect`。
+- 试过但撤掉的一项:4.2 在 UNLOADING 的 fiber 上也不许建作用。补上以后没有修好任何测试,也没有弄坏什么,按只补有测试证明需要的,撤掉了。
+
+**没有解决的一处:fiber 是不是 thenable。**
+
+- 4.2 的 fiber 不可 then,`await()` 交回 fiber 本身。fork 的 fiber 可 then,交回组件实例,PENDING 时拒绝;核心内部也按 `'then' in result` 等子 fiber 收尾,例如作用返回一个子 fiber 时。
+- 兼容包的 `await()` 交回一个去掉 `then` 的代理,代价是对象身份与 fiber 不同。
+- 另外两种做法各弄坏更多:
+  - 在原型上删掉 `then`:核心等子 fiber 时不再等,新坏 40 个。
+  - 只在兑现的那一刻让 `then` 读作 `undefined`:async 函数把 fiber 再交出去一次,就又顺着 fork 的 `then` 解析成组件实例,新坏 50 个。
+- 只差身份的有 18 个。量法是在 WSL 的副本里临时删掉 `then`、让 `await()` 交回 fiber 本身,在 90 个文件上跑一遍(另外弄坏 34 个),看哪些转为通过:
+  - settings 的 `omitsGeneratedPage` 按身份比较,11 个包各一个;
+  - 另有 2 个把 fiber 交给 `toHaveBeenCalledWith` 比较,比较时遍历上下文的代理,报 `cannot get property "$$typeof" without inject`;
+  - schedule 4 个按 `fiber.parent.fiber === test.fiber` 找子 fiber;
+  - session-title 1 个。
+- 要干净解决,得让 fork 核心提供一个不可 then 的 fiber,兼容层里补不好。
+
+**查剩下的 62 个。** 逐条查以后多出的 115 个里,除了 `scripts/` 的 22 个、起 git 的 13 个、只差身份的 18 个,还有 62 个。这一轮在这 62 个所在的文件上一项一项加着量,过了 45 个(下面各项的个数加起来是 45)。每一处语义差别都用探针在两边的核心上跑过。
+
+- **生成器作用按 4.2 的规矩撤销。** 修好 6 个。
+  - 4.2 撤销一个作用时,它 yield 的撤销函数倒着一个接一个跑,任何一步失败(同步抛出或异步拒绝)后面的就不跑了。fork 照样跑完,再把失败合成 `SuppressedError`(上一轮查实的那一处)。
+  - 兼容层改由自己收集生成器作用:交给 fork 的生成器先 yield 一个总的撤销函数,再把原生成器 yield 的撤销函数经 fork 的 `_collect` 收进自己的列表。yield 出不是函数的值时,和 4.2 一样抛 `TypeError('Invalid effect')`。
+  - 异步生成器的第一段要在 fork 自己推动它的那一刻开始跑。晚几个微任务,subagent 的测试就有八十来个失败:`registerTestAgent` 不等作用,接着就要用第一段登记的 agent。
+- **fiber 的 `dispose` 保住身份,且不可 then。** 修好 9 个。fork 的 `fiber.dispose` 是一个作用的撤销函数,可 then(等 setup 落定,交出内部的 `settle`);4.2 的不可 then。异步生成器 `yield fiber.dispose` 会先 await 它,收走的就成了 `settle`,原来的撤销函数留在外层的列表里。兼容层的代理交出这类函数时换成一个不可 then 的替身,每个函数一个,身份稳定,收集时再换回原函数。不换身份是必要的:插件把 `fiber.dispose` 交给外层作用收走,fork 按身份把它从原来的列表里移出来。
+- **撤掉服务时不等提供者的子 fiber。** auto-review 整个文件 40 个测试因此挂住。fork 撤掉一个服务时,如果提供者正在卸载,要等它的子 fiber 都处置完(子 fiber 不 inject 也能读这个服务);4.2 只让出一次。测试夹具先 yield 各插件的 `dispose`,再 yield `ctx.provide('shell')`。按 4.2 的次序撤销时,provide 排在这些子 fiber 之前,等它们就是等排在自己后面的撤销,于是死锁。兼容层按 4.2 不等。
+- **监听器一直收到事件,直到被撤销。** 修好 5 个,弄坏 1 个。
+  - fork 的派发跳过 fiber 已离开 ACTIVE 的监听器(`isDetached`),4.2 的监听器要等它的作用撤销才停。
+  - 会话的 jsonl 持久层经 `session/event` 监听器落盘。处置根 fiber 时,持久层在等依赖者卸载(已离开 ACTIVE),agent 中止时写下的 `turn/end`(`aborted`)写进了内存却没落盘,下次启动修复成 `interrupted`。session-auto-resume 的 2 个、agent-initiator、auto-review、claude-code-mods 各 1 个因此而起。
+  - `isDetached` 是核心模块私有的函数,兼容层从外面换不掉,所以构建时替换源码。
+  - 弄坏的是 cua 的 1 个:一个作用同时登记 `agent/created` 监听器和最后撤销的 `closing = true`。fork 等依赖者卸载完才撤销这个作用,`closing` 置得晚,监听器照样跑,把工具登记上了。
+- **PENDING、FAILED 的 fiber 上建作用。** 62 个里修好 5 个,另外免掉 client/modules 的 1 个回归。
+  - 4.2 只在已处置或 UNLOADING 时不许建作用,fork 只许活的 fiber 建。dsh 在 `internal/plugin` 监听器里给刚建的 fiber 挂清理;client/modules 给加载失败的条目重试时,经 `internal/config` 建作用。
+  - 放行以后,fork 的核心照样收下它们,重载、加载失败时撤销的时机与 4.2 一致。
+  - 只有一处不同:没有执行的 fiber 被处置时,fork 直接落到 DISPOSED,不碰这些作用,它们就漏了。兼容层照 fork 的 `_unload` 的样子先进 UNLOADING,按 4.2 的规矩倒着撤销,撤完再走核心原来的流程。
+- **零碎的接口。** 修好 20 个:
+  - `update` 等重载做完,失败时拒绝;配置不合法时立刻拒绝,保留原来的执行。
+  - `fiber.state` 可写(translator 的测试给它赋值)。
+  - 处置时发的 `internal/plugin` 里,`registry.has(plugin)` 仍为真(loader 据此判断插件是不是自己处置了自己)。
+  - `runtime.fibers.length`。
+  - 创建时 `internal/plugin` 的监听器抛出,`ctx.plugin` 处置这个 fiber,抛 `AggregateError`;处置时的,逐个写进 logger。
+  - fiber 的失败改从 `_reportError` 送进 logger。原来经根上 `error` 事件的监听器送,根被处置时监听器先失效,清理失败就丢了。
+  - vitest 的模块替身读 `.optional` 会抛,包一层读不到就是 `undefined`。
+- 试过但不是原因的一处:fork 的 `_unload` 开头多等一个微任务。去掉它反而有测试挂住,已还原。
+
+**剩下的 70 个。**
+
+- 14 个在 `scripts/` 下:dsh 写的 Cordis 核心与 loader 的约定测试(上一轮 22 个)。这是两代核心的语义不同。
+- 21 个是 client-ui-forge 与 worktree 起 git 的测试,全量下超时。把这两个目录单独拿出来跑,兼容包失败 53 个,4.2.1 失败 165 个:是本机环境的问题,与 Cordis 无关。
+- 17 个只差 fiber 的身份(上一轮 18 个),见上。
+- 1 个是 cua,见上面监听器一项。
+- 17 个是原先 62 个里还没过的:
+  - 查实的两处语义差别:
+    - 异步 setup 失败以后再调撤销函数,4.2 先回滚,再以 setup 的错误拒绝;fork 在失败时自己回滚一次,之后的调用交回已经兑现的 promise(session-projection 1 个)。要模仿得换掉撤销函数的身份,或者多写一条日志,没有补。
+    - 子 fiber 的 `internal/plugin` 里开始处置父 fiber,4.2 不再加载子 fiber,fork 照样加载一次(tool-cordis 1 个)。
+  - inspector 5 个:读 Cordis 的树与快照,比较 Fiber、Context 的类名与身份,碰上兼容层的代理。比较失败以后,vitest 打印差异时又读到上下文的代理,报 `cannot get property "asymmetricMatch" without inject`,真正的失败被盖住了。
+  - tool-goal 1 个:Loader 卸下条目以后,经服务登记的 session projection 还在。牵涉服务调用时追踪调用者的 ctx,没有追完。
+  - 没有查的 9 个:user-patches 的 `!!js`、remote-connection 的 410、ui-plugin-manager 2 个、contract-regressions、office、im、mcp-manager 的流在处置时没有结束、terminal 的 spawn 回滚。
