@@ -66,7 +66,7 @@
 
 **详表(按 dsh 的 Cordis)。** "dsh 的 Cordis"一列引用的源文件都在 `D:\deepseek-harness\vendor\cordis\src` 下,行号按 dsh `9e7a095`
 (`fiber.ts` 与 dsh `841f76d` 相同;`reflect.ts`、`events.ts` 在那之后改过)。
-dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")是 dsh `fcc0ad4` 时的,没有重新核对。
+dsh 自身代码的例子(`packages/` 下的位置,)是 dsh `fcc0ad4` 时的,没有重新核对;差异 m 的"514 处"是 2026-12-26 在 dsh `9e7a095` 上数的(非测试的 `.ts/.tsx/.js/.mjs/.cjs`,去掉 `test/`、`tests/`、`__tests__/` 与 `*.test.*`、`*.spec.*`)。
 "取向"一列的含义:**Cordis** = 跟随 Cordis(这些条目上两个 Cordis 相同);**论文** = 跟随论文;**新** = 两者都不跟;
 **暂缓** = 第一版不做。
 
@@ -85,7 +85,7 @@ dsh 自身代码的例子(`packages/` 下的位置,以及差异 m 的"368 处")�
 | j | 父 fiber 与子 fiber 卸载的先后 | 父 fiber 等待子 fiber 卸载完毕(`fiber.ts:317`) | Cordis | 卸载逐项撤销;撤到 spawn 对应的项时,先请求子 fiber 退出,等它被移除后再继续。拆除顺序因此是结构化的,父子之间不需要独立性假设 | — |
 | k | 单独撤销某个效应 | `ctx.effect` 构成子效应树,每个子效应可以单独撤销(`fiber.ts:446`) | 新 | 组件声明事件处理器 `reacts`;编排规则 `O-React n i` 在 Active 的 `n` 下以子 fiber 运行第 i 个处理器,并在 `n` 的累加器上记一个 `USpawn`。一次反应就是一个运行期效应,单独撤销就是 `O-Dispose` 这个子 fiber,累加器不必改成树。恢复精确性对它成立(`Runtime.effect_exact`),只要求两个 fiber 可能在同一键上做的操作彼此独立(`CoPair`)。核心的合流定理不含 `O-React`;含反应的残余合流见 `ReactConf.react_agree`:终态留下的反应在规范名下相同时合流,来过又走的反应不留痕迹;哪些反应留下由 `ReactSurv.react_survival` 判定:上游静止时送达的反应,当且仅当之后没有重启或撤销它的上游锥时留下;反应都在静止时送达时,输入相同的两次执行留下同样的反应并且合流(`ReactTwo.two_survive`、`two_agree`);只要求上游静止不够,不同父 fiber spawn 出的提供者会竞争同一个键(`ReactRace.upstream_race`,[REACT-CONFLUENCE.md](../properties/REACT-CONFLUENCE.md)) | 运行期效应用子 fiber 或 `ctx.effect` 承载,与模型一致 |
 | l | 配置、重启、热更新 | `restart` 增加 revision,使 epoch 改变,fiber 卸载后重新加载(`fiber.ts:790`);`update` 先改配置,再经 `internal/update` waterfall 重启,监听者可以拦下重启(热更新,`fiber.ts:828`) | 新 | 编排规则 `O-Restart n`:未退役的 Loading 或 Active fiber 直接进入 Unloading,之后由已有规则重新加载。不给 target 加 revision。换配置建模为 `O-Dispose` 加 `O-Insert` 新组件,这正是 dsh 的做法(模块版本变化时替换,`client/modules/src/client/entries.ts:233`);dsh 只用同样的配置调用 `fiber.update` 来重试 FAILED 的 fiber,也就是 `O-Reset`。被拦下的热更新不改变生命周期状态 | — |
-| m | 读取未声明的服务 | `ctx.get` 可以绕过 inject(`reflect.ts:280`);dsh 非测试代码中有 368 处 | 新 | 局部视图只包含已声明的依赖,限定性由构造保证。读未声明的服务不在保证范围内 | "有就额外做"写成嵌套 `ctx.inject`;二选一的写法给一个声明式的说法。`ctx.get` 是作者认可的"可能在"通道(#428、#454),不再建议对它报警。上游的可选依赖已在 `b4b5501` 有意删去,加回的请求 #97 被关闭,理由见 SUGGESTIONS.md 第 3 节 m |
+| m | 读取未声明的服务 | `ctx.get` 可以绕过 inject(`reflect.ts:280`);dsh 非测试代码中有 514 处(dsh `9e7a095`) | 新 | 局部视图只包含已声明的依赖,限定性由构造保证。读未声明的服务不在保证范围内 | "有就额外做"写成嵌套 `ctx.inject`;二选一的写法给一个声明式的说法。`ctx.get` 是作者认可的"可能在"通道(#428、#454),不再建议对它报警。上游的可选依赖已在 `b4b5501` 有意删去,加回的请求 #97 被关闭,理由见 SUGGESTIONS.md 第 3 节 m |
 | n | isolate 与 intercept | `isolate(name, label)` 让子上下文中的 `name` 解析到另一个作用域(`context.ts:126`);`intercept` 给下面的插件附加服务配置(`context.ts:147`)。dsh 都没有使用(gateway 的 `rpc.intercept` 是另一个 API) | 新(派生) | 不加规则。键是服务名加作用域标签,isolate 就是对组件表做键重命名(`Derived.scoped`),所有对任意组件表陈述的定理都适用。重命名保持各定理对组件的假设(`scoped_bounded`、`scoped_total`、`scoped_rank`、`scoped_ind`)。只有一点变化:同一组件可以在多个作用域中同时运行,所以独立性要对同一服务名上任意两个组件的操作成立(`CoPairAny`)。intercept 是传给服务的数据,不影响生命周期 | — |
 | o | 元层钩子(`internal/*`) | 有:`internal/get`、`internal/plugin`、`internal/update`、`internal/service` 等 | 范围外 | 这些是运行时自身的扩展点,不属于插件模型。其中 `internal/update` 拦下重启已在 l 中处理。dsh 只用 `internal/service` 清除缓存(`api/gateway/src/index.ts:245`) | — |
 | p | 注销事件监听器 | 按 hook 身份注销,分发中途被注销的 hook 也跳过(`events.ts:328-337`)。这是 U4 搬进来的上游 #242;`841f76d` 及以前删除第一个回调相同的 hook | 新 | 按顺序比较时,按回调删除不是精确的逆(`EventBus.on_by_callback_not_witnessed`);忽略顺序时它是精确的逆(`Listeners.listeners_well_behaved`)。所以只有分发顺序会受影响:同一回调注册两次再注销一次后,剩下那一项的位置可能不对。现在两个 Cordis 都按 hook 身份注销,是精确的逆 | 已落实(上游与 dsh 都是) |
