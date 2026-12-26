@@ -8,6 +8,13 @@
 //     不只信版本号。版本表里每个版本写明它应有的代际;实物的代际不同就拒绝(多半是 package.json 与源码
 //     不是同一份,或者两份 Cordis 混用了)。
 // 版本认得但适配层不支持的,拒绝时说清缺的是什么。
+//
+// 代际决定走哪条线 (edsl/FREER.md 33.1; runtime/cordis.js 的 KERNELS):
+//   通用线  dsh-4.2 (dsh 带的 Cordis)、upstream-rc16 (上游 Cordis): 演算要的语义由适配层自己补, 有几处碰 Cordis 的内部; 拒绝 freer 程序
+//   fork 线 fork-rc16 (私有 fork 的核心)、dsh-on-fork (dsh 换上 fork 核心的兼容包): 语义在 fork 的核心与 @cordisjs/freer 里, 适配层只用公开接口
+// upstream-rc14、upstream-rc15 只认不用 (适配层不支持)。
+// 兼容包 (dsh-on-fork) 只按它自己的版本号认: 包里打进的是哪份 fork 核心, 这里不核对 (记在兼容包的 compat.json 的 core 里,
+// deepseek-harness 的 vendor/cordis/fork/build.mjs 构建时也不核对 fork 工作区的版本)。
 
 // 代际:只看原型上的方法与访问器(用 in,不调用),每一代恰好一条探针成立
 const forkProbe = (p) => "_advance" in p && "present" in p && "fail" in p && "report" in p && "hold" in p && "reconfigure" in p && "load" in p && "version" in p;
@@ -41,7 +48,7 @@ const GENERATIONS = {
 // 版本:包名@版本号 -> 应有的代际、来源、适配层支不支持
 const VERSIONS = {
   "@deepseek-ai/cordis@4.2.1": {
-    generation: "dsh-4.2", source: "deepseek-harness 的 vendor/cordis (9e7a095 起)", adapter: true,
+    generation: "dsh-4.2", source: "deepseek-harness 的 vendor/cordis: f0e484b 起是 4.2.1, 到 9e7a095 (dsh 0.3.0-rc.4) 没有再改; checker/.vendor 复制的是 9e7a095 那份", adapter: true,
   },
   "cordis@4.0.0-rc.14": {
     generation: "upstream-rc14", source: "cordiverse/cordis 1d10b98", adapter: false,
@@ -66,17 +73,17 @@ const VERSIONS = {
     generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8a9bd23 起 (加载句柄的 settling 与 freer 的 acquire)", adapter: true,
   },
   "cordis@4.0.0-rc.16+fork.9": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, fiber 选项 resolve 起 (dsh 换核心用; EDSL 不用它)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, e2c953b 起 (fiber 选项 resolve; dsh 换核心用, EDSL 不用它)", adapter: true,
   },
   "cordis@4.0.0-rc.16+fork.10": {
     generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8664587 起 (卸载少等一个微任务; dsh 换核心用)", adapter: true,
   },
   "@deepseek-ai/cordis@4.2.1+fork.9": {
-    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork, 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (ee53793), 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
     why: "就地改过的 volatile 配置在依赖换过以后退回旧值, 换隔离域时按旧域的服务重载 (edsl/FREER.md 37.6)",
   },
   "@deepseek-ai/cordis@4.2.1+fork.10": {
-    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork, 核心是 cordis@4.0.0-rc.16+fork.10", adapter: true,
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (3561a75 起), 核心是 cordis@4.0.0-rc.16+fork.10", adapter: true,
   },
 };
 

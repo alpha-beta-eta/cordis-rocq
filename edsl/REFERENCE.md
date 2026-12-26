@@ -450,9 +450,15 @@ const fiber = ctx.plugin(toCordis(P.hello));
 fiber.dispose();
 ```
 
-`toCordis(plugin, { instance })` 把生成的插件变成 Cordis 插件 `{ name, inject, apply }`。适配层把 Cordis 的语义拉回演算：撤销栈后进先出
-串行执行（Cordis 本来用 `Promise.all` 并发执行 disposer）、每条指令之间检查 epoch、失败按视图记录、可选依赖用外壳 fiber 实现、
-导出名经选择器解析。
+`toCordis(plugin, { instance })` 把生成的插件变成 Cordis 插件。适配层先认所用的 Cordis（版本表 `runtime/cordis-versions.js`，
+edsl/FREER.md 第 28 节），按代际走两条线之一（edsl/FREER.md 33.1）：
+
+- **通用线**：dsh 带的 `@deepseek-ai/cordis@4.2.1` 与上游 `cordis@4.0.0-rc.16`。交回 `{ name, inject, apply }`。适配层把 Cordis 的语义
+  拉回演算：撤销栈后进先出串行执行（Cordis 本来并发执行 disposer）、每条指令之间检查这次加载是否还算数、失败按视图记录、
+  可选依赖用外壳 fiber 实现、导出名经选择器解析。freer 程序（`#:rewind`、`try`、`par`、`await`）在这里被拒绝。
+- **fork 线**：私有 fork 的核心 `cordis@4.0.0-rc.16+fork.10`，以及换上 fork 核心的 dsh 兼容包 `@deepseek-ai/cordis@4.2.1+fork.10`。
+  插件交给 fork 的 `@cordisjs/freer`，交回的组件另带 `optional`、`patient`、`serial`、`resume` 等选项；后进先出、失败按视图记录、
+  可选依赖由 fork 的核心做，适配层只用公开接口。导出名仍经选择器解析。
 
 | 导出 | 作用 |
 |---|---|
@@ -464,13 +470,16 @@ fiber.dispose();
 | `definePort(host, key, port)`、`defineScope(host, name, scope)` | 宿主声明端口与作用域（dsh 的在 `runtime/dsh.js`） |
 | `conflicts(root)`、`resources()`、`failureKind(…)` | 诊断 |
 
-适配层碰了 Cordis 的几处内部（fiber 的 disposer 列表 `_disposables`、`_setEpoch` 与 `_error`、重载用的 `_revision` 与 `_refresh`），见文件里的注释。这些内部按的是 dsh 的 Cordis
-（`checker/setup.sh` 复制到 `checker/.vendor/` 的那份，现为 dsh `9e7a095`，Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁）。
-根上下文按 `ctx[Symbol.for('cordis.root')]` 取（dsh 的 Cordis 自 rc.12 起是符号键，上游同，经代理读 `ctx.root` 会因未 inject 而抛错），取不到再退回 `ctx.root`（rc.11）。上游 `8dece7f`（2026-12-21）已经没有 `_setEpoch` 与 `_error`
-（epoch 改成 `_runner.epoch` 计数、失败记在 `_failure`，依赖换实例经 `_staged`/`_committed` 判断），disposer 列表换成了
-`Set`（#472）；卸载时 disposer 仍用 `Promise.all` 并发执行，只是按登记的逆序启动（上游 `fiber.ts:786`）。适配层不改就不能放到
-新的上游上。上游还弃用了上面例子里的 `ctx.plugin`（改用 #307 起就有的 `ctx.use`，#458 标为弃用）和 `Context` 上的事件方法 `ctx.on`、`ctx.emit` 等（#478），
-写法暂时仍能用。
+通用线上适配层碰 Cordis 的几处内部，集中在按代际分开的内核 `K()` 里（edsl/FREER.md 第 29 节）：dsh 一代是 fiber 的 disposer 列表
+`_disposables`、`_setEpoch` 与 `_error`、重载用的 `_revision` 与 `_refresh`、`_effectiveConfig`；上游 rc.16（`8dece7f`）没有 `_setEpoch` 与 `_error`
+（epoch 改成 `_runner.epoch` 计数、失败记在 `_failure`，依赖换实例经 `_staged`/`_committed` 判断），碰的是 `_failure`、`_advance` 与
+`_advanceInactive`。dsh 的 Cordis 指 `checker/setup.sh` 复制到 `checker/.vendor/` 的那份（dsh `9e7a095`，Core 是上游 `v4.0.0-rc.12`
+加 dsh 的补丁，`vendor/README.md`）。两者不是同一代 Cordis：状态一个是数一个是字符串，新 fiber 的事件一个是 `internal/plugin`
+一个是 `internal/fiber`，提交配置一个靠 `internal/commit` 事件一个靠 fiber 选项 `commit`（edsl/FREER.md 29.4）。
+根上下文按 `ctx[Symbol.for('cordis.root')]` 取（dsh 的 Cordis 自 rc.12 起是符号键，上游同，经代理读 `ctx.root` 会因未 inject 而抛错），
+取不到再退回 `ctx.root`（rc.11）。上游 rc.16 的 disposer 列表是 `Set`（#472）；卸载时 disposer 仍并发执行，只是按登记的逆序启动
+（上游 `8dece7f` 的 `fiber.ts:786`）。上游还弃用了上面例子里的 `ctx.plugin`（改用 #307 起就有的 `ctx.use`，#458 标为弃用）和 `Context`
+上的事件方法 `ctx.on`、`ctx.emit` 等（#478），写法暂时仍能用。
 
 ### 9.3 生成的插件对象
 

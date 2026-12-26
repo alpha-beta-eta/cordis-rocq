@@ -1,6 +1,6 @@
 # EDSL 的 freer 扩展与两条后端线
 
-本文件是 [EDSL.md](EDSL.md) 的第 21–34 节,2026-12-25 从那里挪出来,节号不变。不带文件名的节号:第 21–34 节指本文件,
+本文件是 [EDSL.md](EDSL.md) 的第 21–37 节(21–34 节 2026-12-25 从那里挪出来,节号不变;35–37 节直接写在这里)。不带文件名的节号:第 21–37 节指本文件,
 10.N 指 [PROTOTYPE.md](PROTOTYPE.md),其余指 EDSL.md。
 
 ## 21. 局部回卷(2026-12-23)
@@ -366,7 +366,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 
 | 版本 | 代际 | 来源 | 探针 | 适配层 |
 |---|---|---|---|---|
-| `@deepseek-ai/cordis@4.2.1` | `dsh-4.2` | deepseek-harness 的 `vendor/cordis`(`9e7a095`) | 有 `resolveConfig`、`_setEpoch`,没有 `_bump` | 支持 |
+| `@deepseek-ai/cordis@4.2.1` | `dsh-4.2` | deepseek-harness 的 `vendor/cordis`(`f0e484b` 起是 4.2.1,到 `9e7a095` 即 dsh 0.3.0-rc.4 没有再改;`checker/.vendor` 复制的是 `9e7a095`) | 有 `resolveConfig`、`_setEpoch`,没有 `_bump` | 支持 |
 | `cordis@4.0.0-rc.14` | `upstream-rc14` | 上游 `1d10b98` | 有 `_bump`、`_setEpoch`,没有 `isReady`、`resolveConfig` | 不支持:没有 `_error`、`_effectiveConfig` |
 | `cordis@4.0.0-rc.15` | `upstream-rc15` | 上游 `2d9c081` | 有 `isReady`、`_setEpoch`,没有 `_advance` | 不支持:同上,事件 `internal/plugin` 改名为 `internal/fiber` |
 | `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 支持(第 29 节) |
@@ -375,10 +375,10 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | `cordis@4.0.0-rc.16+fork.8` | `fork-rc16` | 私有 fork 的 `main`(`8a9bd23` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version`,没有 `rawConfig` | 支持,fork 线的后端(第 33 节) |
 | `cordis@4.0.0-rc.16+fork.9` | `fork-rc16` | 私有 fork 的 `main`(`e2c953b` 起,fiber 选项 `resolve`) | 同上 | 支持,同上 |
 | `cordis@4.0.0-rc.16+fork.10` | `fork-rc16` | 私有 fork 的 `main`(`8664587` 起,卸载少等一个微任务) | 同上 | 支持,同上 |
-| `@deepseek-ai/cordis@4.2.1+fork.9` | `dsh-on-fork` | deepseek-harness 本地分支 `fork-core` 的兼容包(第 37 节),核心是 `+fork.9` | fork 一代的探针,另有 `rawConfig`、`_checkImpl` | 不支持:volatile 配置退回旧值,换隔离域按旧域重载(37.6) |
+| `@deepseek-ai/cordis@4.2.1+fork.9` | `dsh-on-fork` | deepseek-harness 本地分支 `fork-core` 的兼容包(第 37 节,`ee53793`),核心是 `+fork.9` | fork 一代的探针,另有 `rawConfig`、`_checkImpl` | 不支持:volatile 配置退回旧值,换隔离域按旧域重载(37.6) |
 | `@deepseek-ai/cordis@4.2.1+fork.10` | `dsh-on-fork` | 同上(`3561a75` 起),核心是 `+fork.10` | 同上 | 支持,fork 线,状态名从快照读 |
 
-fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`,加载句柄的 `settling` 与 freer 的 `acquire`(`8a9bd23`)起是 `.8`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄(或句柄没有 `settling`)时直接报错。代际的探针看 `Fiber.prototype`,`.6`–`.8` 是同一代;`settling` 在每次加载的句柄上,不在原型上,由 freer 自己核对。
+fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`,加载句柄的 `settling` 与 freer 的 `acquire`(`8a9bd23`)起是 `.8`,fiber 选项 `resolve`(`e2c953b`)起是 `.9`,卸载少等一个微任务(`8664587`)起是 `.10`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄(或句柄没有 `settling`)时直接报错。代际的探针看 `Fiber.prototype`,`.6`–`.10` 是同一代;`settling` 在每次加载的句柄上,不在原型上,由 freer 自己核对。
 
 ### 28.2 身份从哪里来
 
@@ -394,7 +394,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 
 - `toCordis` 时查版本表、代际与适配层是否支持,不对就同步抛给宿主,插件根本装不上。
 - 每次 `apply` 再查 fiber 是不是这份 Cordis 的 `Fiber` 的实例。两份 Cordis 混用时,加载在第一条指令之前失败。
-- `test/fork.mjs` 也先认人:构建出来的核心必须是 `cordis@4.0.0-rc.16+fork.8`,实物是 fork 一代。
+- `test/fork.mjs` 也先认人:核心必须是 `cordis@4.0.0-rc.16+fork.10`,实物是 fork 一代。它跑的是构建出来的 `packages/core/lib`,版本号却读 `packages/core/package.json`;`.6`–`.10` 的探针分不开,`lib` 比源码旧时认不出来,所以改了 fork 的源码要先重新构建。
 
 ### 28.4 检查
 
@@ -406,7 +406,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 - 拿这份 Cordis 的 `Fiber` 自称表里别的版本:别的代际的因代际对不上被拒;同一代的(fork 的 `.6` 与 `.7`)探针分不开,自称不支持的那个因不支持被拒;自称不认得的版本被拒;
 - 适配层收到另一个类的 fiber 时被拒。
 
-`check.sh` 对五份都跑一遍:dsh 带的,`D:\cordis`(rc.14),`D:\cordis-latest`(rc.15),fork 的镜像分支 `upstream-main` 导出到 `~/.cache/cordis-edsl/upstream-<提交>`(rc.16),fork 的工作区(rc.16+fork.6)。不在的跳过,并说明跳过了哪一份。
+`check.sh` 对五份都跑一遍:dsh 带的,`D:\cordis`(rc.14),`D:\cordis-latest`(rc.15),上游 `8dece7f` 从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-8dece7f`(rc.16;12-26 起钉在版本表登记的提交上,不再跟着镜像分支 `upstream-main` 走,`RC16_REF` 可以改),fork 的工作区(rc.16+fork.10)。不在的跳过,并说明跳过了哪一份。兼容包(`dsh-on-fork`)不在其中,它只在真实宿主上对照(第 37 节)。
 
 ### 28.5 后果与没做
 
@@ -462,7 +462,7 @@ fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层
 
 ### 29.5 检查
 
-- `check.sh` 的"同一组适配层测试在 rc.16 一代上":`test/cordis.mjs`、`gate`、`scope`、`each`、`config`、`keys`、`contrib`、`ext`、`prim`、`proc`、`calls`、`net`、`watch`、`worker`、`crash`、`mount`、`dom`、`world`、`layers`、`patient`、`emit`、`persist` 与教程第 8 节,在上游 rc.16(fork 的 `upstream-main` 导出到缓存)与 fork 工作区上各跑一遍,任何一项失败 `check.sh` 就失败。dsh 一代照旧跑原来那一段。
+- `check.sh` 的"同一组适配层测试在 rc.16 一代上":`test/cordis.mjs`、`gate`、`scope`、`each`、`config`、`keys`、`contrib`、`ext`、`prim`、`proc`、`calls`、`net`、`watch`、`worker`、`crash`、`mount`、`dom`、`world`、`layers`、`patient`、`emit`、`persist` 与教程第 8 节(后来又加了 `settle`、`freer`、`explore`、`freer-diff`,现在的清单见 README.md),在上游 rc.16(`8dece7f` 导出到缓存,28.4)与 fork 工作区上各跑一遍,任何一项失败 `check.sh` 就失败。dsh 一代照旧跑原来那一段。
 - `test/versions.mjs` 在 rc.16 与 fork 上走"能加载"那一支。
 
 ### 29.6 没做
@@ -578,7 +578,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 | | 通用线 | fork 线 |
 |---|---|---|
-| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.9`)，以及基于 fork 的 dsh(兼容包，第 37 节) |
+| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.10`)，以及基于 fork 的 dsh(兼容包 `4.2.1+fork.10`，第 37 节) |
 | 语义由谁实现 | 适配层自己实现：撤销栈、外部世界、持久数据，必要时碰 Cordis 的内部(第 28、29 节)；freer 程序不支持(第 34 节) | fork 的核心与包实现，适配层只做翻译 |
 | 参照 | rt.js 与演算 | 演算；rt.js 是另一份实现，不是规格 |
 | 目标 | 在现有的 Cordis 上兼容地跑 | 语义正确，适配层尽量薄 |
@@ -592,7 +592,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 ### 33.2 fork 里为此改的
 
-fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guide/advanced/declarations.md`。核心版本是 `4.0.0-rc.16+fork.8`(第 35 节;`.7` 是 `82c36b2` 起,加载句柄是 `3219692` 起的 `.6`)。
+fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guide/advanced/declarations.md`。写这一节时核心版本是 `4.0.0-rc.16+fork.8`(第 35 节;`.7` 是 `82c36b2` 起,加载句柄是 `3219692` 起的 `.6`),现在是 `.10`(28.1 的表)。
 
 **失败按视图记录、`fail`/`report`、串行撤销**(`23f5bff`)：
 

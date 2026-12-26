@@ -5,14 +5,59 @@
 
 用这门语言写插件:入门看 [TUTORIAL.md](TUTORIAL.md)(例子在 `tutorial/`,`check.sh` 每次都跑),逐条的规则看 [REFERENCE.md](REFERENCE.md)。
 
+## 两条线
+
+生成的插件经适配层 `runtime/cordis.js` 放到真实的 Cordis 上。适配层先认所用的 Cordis(版本表 `runtime/cordis-versions.js`,
+包名 @ 版本号与 Fiber 原型的代际都要对上,edsl/FREER.md 第 28 节),再按代际走两条线之一(edsl/FREER.md 33.1)。两条线语言相同,
+前端不分线;freer 程序(`#:rewind`、`try`、`par`、`await`)只在 fork 线上跑,通用线装插件时拒绝(edsl/FREER.md 第 34 节)。
+
+| | 通用线:现有的 Cordis 与 dsh | fork 线:私有 fork |
+|---|---|---|
+| Cordis | ① dsh 带的 `@deepseek-ai/cordis@4.2.1`(代际 `dsh-4.2`):deepseek-harness `9e7a095`(dsh 0.3.0-rc.4)的 `vendor/cordis`,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁<br>② 上游 `cordis@4.0.0-rc.16`(代际 `upstream-rc16`):cordiverse/cordis `8dece7f` | ① fork 的核心 `cordis@4.0.0-rc.16+fork.10`(代际 `fork-rc16`):alpha-beta-eta/cordis(私有)`main` 的 `8664587`,连同同一仓库的 `@cordisjs/freer` 0.1.0<br>② 基于 fork 的 dsh:兼容包 `@deepseek-ai/cordis@4.2.1+fork.10`(代际 `dsh-on-fork`):私有仓库 alpha-beta-eta/deepseek-harness(本地分支 `fork-core`,`3561a75`)的 `vendor/cordis/fork/`,把 4.2 的那一面补在 fork 的核心上,dsh 不改源码(edsl/FREER.md 第 37 节) |
+| 语义由谁实现 | 适配层自己:撤销栈、失败按视图记录、可选依赖的外壳、Active 时的外部失败,有几处碰 Cordis 的内部(`K()` 的 `DSH_KERNEL`、`RC16_KERNEL`,edsl/FREER.md 第 29 节) | fork 的核心与 `@cordisjs/freer`;适配层只做翻译、只用公开接口(`FORK_KERNEL`、`DSH_ON_FORK_KERNEL`,插件经 `nativeFreer` 交给 freer 包,edsl/FREER.md 33.3) |
+| 参照 | rt.js 与演算 | 演算;rt.js 是另一份实现,两线之间允许的差别登记在 edsl/FREER.md 33.5 |
+| `check.sh` | ① "真实的 Cordis"一段与各改写的一段<br>② "同一组适配层测试在 rc.16 一代上"的上游一节,difftest 的 rc16 | ① 同一段的 fork 一节、`test/fork.mjs`、"fork 线上的 dsh 宿主剖面"一段(宿主剖面 `runtime/dsh-fork.js`),difftest 的 fork<br>② 不在 `check.sh` 里,只在真实宿主上对照 |
+| 真实宿主(`checker/real/`,WSL) | ① dsh 0.3.0-rc.4:`DSH_HOST=dsh-host-03`,见下 | ② 换上兼容包的同一份 dsh:`DSH_HOST=dsh-host-fork` |
+
+dsh 的 Cordis 与上游 Cordis 不是同一代,不要混为一谈:状态一个是数一个是字符串,epoch 一个是字符串一个是数,失败一个记在
+`_error` 一个记在 `_failure`,新 fiber 的事件一个是 `internal/plugin` 一个是 `internal/fiber`,提交配置一个靠宿主上下文的
+`internal/commit` 一个靠 fiber 选项 `commit`(edsl/FREER.md 28、29.4)。版本表里另有上游 rc.14(`1d10b98`)、rc.15(`2d9c081`)、
+fork 的 `.6`–`.9` 与兼容包 `4.2.1+fork.9`,都认得。其中 rc.14、rc.15、fork 的 `.6`、`.7` 与兼容包的 `.9` 适配层不支持,拒绝时写明缺什么;
+fork 的 `.8`、`.9` 支持(`.9` 新加的 fiber 选项 `resolve` 是给兼容包的,EDSL 不用)。
+不在表里的版本(例如 dsh 0.2.2-rc.5 带的 `@deepseek-ai/cordis@4.1.0`)一律拒绝。
+
+哪些文件属于哪条线:
+
+- **两条线共用,与 Cordis 无关**:前端 `racket/`、`ocaml/` 与端口表 `hosts/`;演算语义的 JS 运行时 `runtime/rt.js`(通用线的参照;fork 线以演算为参照,rt.js 是对拍的另一方)及它用的 `layers.js`、`lab.js`、
+  `world.js`、`dom.js`、`gate.js`、`gate-worker.js`、`roles.js`、`compartment.js`、`worker-children.js`;静态工具 `lint.js`、`cert.mjs`、
+  `reach.mjs`、`upgrade.mjs`;`payload/`;rt.js 上的测试(`test/*.js`)与静态工具的测试;教程的 `tutorial/run.js`。
+- **两条线共用,按代际分支**:`runtime/cordis.js`(内核与 `build` 按代际选)、`runtime/cordis-versions.js`、`register.mjs`、dsh 端口
+  `runtime/dsh.js`、改写的包 `dsh/*/`(走哪条线由宿主进程里的 Cordis 决定)、测试共用的 `test/gen.mjs`、经 `register.mjs` 在真实 Cordis 上跑的
+  `test/*.mjs` 与 `tutorial/cordis.mjs`(每个跑在哪几份 Cordis 上,见"真实 Cordis 上的测试跑在哪几份上")。
+- **只属 fork 线**:`runtime/dsh-fork.js`(裸 fork 核心上的 dsh 宿主剖面;兼容包上不用它,其中的 `plugEntry` 测试在上游 rc.16 上也借用)、
+  `test/dsh-profile.mjs`、`test/fork.mjs`;`test/freer.mjs`、`test/freer-diff.mjs`、`test/onebot-rw.mjs` 在通用线上只检查拒绝。
+  freer 程序的示例 `racket/rewind.rkt`、`racket/catch.rkt`(与 OCaml 的 `rewind_plugins.ml`、`catch_plugins.ml`)在 rt.js 与 fork 线上跑。
+- **只属通用线**:没有单独的文件;是 `runtime/cordis.js` 里的 `makeApply`、`makeShell` 与 `DSH_KERNEL`、`RC16_KERNEL`。
+
+## 文件
+
 | 目录 | 内容 |
 |---|---|
-| `racket/` | `lang.rkt`(模块语言,展开期检查键与宿主端口)、`sym.rkt`(签名与三个解释)、`gen.rkt`(写出 `.ast`、`.analysis`、`.js`、`.js.map`、`.report`)、`explain.rkt`(把分析报告写成作者的话,带插件的位置)、`examples.rkt`、`dsh.rkt`(用 dsh 端口写的演示插件与 whale)、`layers.rkt`(分层的示例,宿主 lab)、`guards.rkt`(带谓词的贡献与经过否定的环)、`tmpl/`(生成时的抽象:`with.rkt` 用模板写,`hand.rkt` 是手写的展开,输出要逐字相同)、`bad/`(反例) |
-| `ocaml/` | `sym.ml`(签名,键带多态变体幻影类型,端口带能力)、`interp.ml`(三个解释)、`examples.ml`(functor)、`dsh.ml`(dsh 端口与形状构造子)、`dsh_plugins.ml`(同 `dsh.rkt`)、`lab.ml` 与 `layer_plugins.ml`(同 `layers.rkt`)、`guards.ml`(同 `guards.rkt`)、`bad/` 与 `negative.ml`(反例) |
+| `racket/` | `lang.rkt`(模块语言,展开期检查键与宿主端口)、`sym.rkt`(签名与三个解释)、`gen.rkt`(写出 `.ast`、`.analysis`、`.js`、`.js.map`、`.report`)、`explain.rkt`(把分析报告写成作者的话,带插件的位置)、`examples.rkt`、`dsh.rkt`(用 dsh 端口写的演示插件与 whale)、`layers.rkt`(分层的示例,宿主 lab)、`guards.rkt`(带谓词的贡献与经过否定的环)、`rewind.rkt`(局部回卷,edsl/FREER.md 21)、`catch.rkt`(局部 catch、有界循环、par、await,22–26)、`tmpl/`(生成时的抽象:`with.rkt` 用模板写,`hand.rkt` 是手写的展开,输出要逐字相同)、`bad/`(反例) |
+| `ocaml/` | `sym.ml`(签名,键带多态变体幻影类型,端口带能力)、`interp.ml`(三个解释)、`examples.ml`(functor)、`dsh.ml`(dsh 端口与形状构造子)、`dsh_plugins.ml`(同 `dsh.rkt`)、`lab.ml` 与 `layer_plugins.ml`(同 `layers.rkt`)、`guards.ml`(同 `guards.rkt`)、`rewind_plugins.ml`、`catch_plugins.ml`(同 `rewind.rkt`、`catch.rkt`)、`keys.ml`(键)、`gen.ml`(写出 `.ast`、`.analysis`、`.js`)、`bad/`、`negative.ml` 与 `check-bad.sh`(反例) |
 | `hosts/dsh.json` | dsh 端口表:服务名、能否 read、put 值的形状;前端与 `runtime/dsh.js` 共用(见 edsl/PROTOTYPE.md 10.8) |
 | `runtime/rt.js` | 演算语义的 JS 运行时:键卫生(默认;`keys: "core"` 给对拍用)、LIFO 撤销、按令牌撤回、生成器逐步执行、可选依赖、资源与原语(计时器、子进程、调用期作用域、服务器与连接、文件监视器、Worker;异步获取:在途的获取先落地再卸载)、贡献键(标记、私有名与公开名、resolve 与 chain)、外部读取(世界按组件与请求记住回答)与失败的种类、失败按视图记录、restart |
-| `runtime/cordis.js` | 适配层:把生成的插件变成真实 Cordis 的插件(见 edsl/PROTOTYPE.md 10.5) |
+| `runtime/cordis.js` | 适配层:把生成的插件变成真实 Cordis 的插件(见 edsl/PROTOTYPE.md 10.5);按代际分内核(edsl/FREER.md 第 29 节),fork 线的 `nativeFreer` 把插件交给 fork 的 `@cordisjs/freer`(33.3)。身份来自 `useCordis`、`register.mjs` 或宿主进程(`hostCordis`,28.2),都经 `cordis-versions.js` 的 `identify` |
+| `runtime/cordis-versions.js` | 认得的 Cordis:版本表 `VERSIONS`(包名 @ 版本号 -> 代际、来源、适配层支不支持、不支持的原因)与代际的探针 `GENERATIONS`(edsl/FREER.md 28.1) |
+| `register.mjs` | 加载钩子:在 `checker/register.mjs`(把 `cordis` 与 `@deepseek-ai/cordis` 映射到 dsh 带的那份或 `CORDIS_ENTRY` 指的源码)之上记下所用 Cordis 的身份;dsh 带的那份的 `package.json` 按 `checker/.vendor/SOURCE` 的提交从 dsh 仓库取(edsl/FREER.md 28.2) |
+| `runtime/dsh-fork.js` | fork 线上裸 fork 核心的 dsh 宿主剖面(edsl/FREER.md 33.8):补 dsh 插件依赖的 `ctx.logger`、打开耐心调度,`plugEntry` 照 dsh 的 loader 提交条目配置(volatile 字段就地);兼容包上不用 |
 | `runtime/layers.js` | 分层的所有者(docs/extensions/LAYERS.md):层目标由宿主声明(`defineTargets`),put 往目标加一层,实际值从存活的层推导(值层取最高优先级、冲突用 base;包装层经蹦床按链调用),漂移检查;rt.js 与适配层共用 |
+| `runtime/world.js` | 外部世界里读文件与读设置的作答(edsl/PROTOTYPE.md 10.57),dsh 的世界与测试共用 |
+| `runtime/dom.js` | 客户端原语:节点、全局监听器、DOM 监视器(10.60),不依赖 Node |
+| `runtime/gate.js`、`runtime/gate-worker.js`、`runtime/roles.js` | 运行时的模块闸门(10.22)与它在 Worker 线程里的预加载;`roles.js` 是 lint 与闸门共用的角色与效应模块表 |
+| `runtime/compartment.js` | 闭包载荷在 SES Compartment 里加载(10.24,只在 `EDSL_SES=1` 且已 lockdown 时) |
+| `runtime/worker-children.js` | worker 原语开的线程里预加载:线程里起的子进程登记给主线程,释放 worker 时终止(10.56) |
+| `cert.mjs`、`reach.mjs`、`upgrade.mjs` | 契约证书(edsl/EDSL.md 第 14、15 节)、波及范围(第 19 节)、升级检查(第 20 节,edsl/PERSIST.md 第 4 节),都读 `.ast` |
 | `hosts/lab.json`、`runtime/lab.js` | 测试用的宿主 lab:层目标 `knob`(值层)、`greet`(包装层)、`mix`(组合层)、`dial`(值层,外部写入成为 base)与对象目标 `obj`,落在一个普通对象上 |
 | `runtime/dsh.js` | dsh 服务端口:`tools`、`webServer`、`events` 上的 put 落到宿主的登记 API,只读端口交出服务本身(见 edsl/PROTOTYPE.md 10.6) |
 | `dsh/whale/` | dsh-whale-widget 0.4.2 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`,装的是生成的 `out/racket/dsh.js`(见 edsl/PROTOTYPE.md 10.7);在真实宿主上运行:`checker/real/run.sh edsl-whale scenarios/edsl-whale.json link:<本目录的绝对路径>` |
@@ -28,7 +73,7 @@
 | `dsh/wallpaper/` | dsh-plugin-wallpaper-engine 1.4.3 主行的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件主行的 `apply` 一次 (`root.cjs`),服务 `wallpaperEngineHost` 经 `hostServices` 提供给原插件的八个子包行,五族路由各一个子 fiber,设置路由调用期读的 `loader` 经 `part.cjs` 交给原插件的闭包(见 edsl/PROTOTYPE.md 10.41);在真实宿主上与原插件对照:`checker/real/run-wallpaper.sh` |
 | `dsh/skills/` | @michengai/dsh-skills-manager 1.5.0 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`),调用期读的服务与 `events` 的发射器经 live 子 fiber 与 `part.cjs` 交给原插件的闭包 (含 `ctx.emit`),工具连同守卫、全局 provider、48 条路由各一个子 fiber,每个 agent 上的 provider 随外层;定义逐字段取自原插件(见 edsl/PROTOTYPE.md 10.42);在真实宿主上与原插件对照:`checker/real/run-skills.sh` |
 | `dsh/onebot/` | dsh-onebot-qq 0.11.0 主条目的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次并当场启动它的 effect (OneBot 连接与聊天桥, `root.cjs`),配置是经 `pluginConfig` 读到的条目配置 (用原插件的 Config 解析);调用期的服务经 live 子 fiber 与 `part.cjs` 交给桥 (桥构造时存下的是转发对象);两个监听器由程序登记 (见 edsl/PROTOTYPE.md 10.43);在真实宿主上与原插件对照:`checker/real/run-onebot.sh` |
-| `dsh/genui/` | dsh-genui 0.3.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次,经它自己的档位端点取出三档提示文本与静态路由 (`root.cjs`);档位是经外部读取 `pluginConfig` 读的条目配置 (volatile 字段),提示段、静态路由、档位端点各一个子 fiber,端点经可选的 settings 写回 (`part.cjs`、`payload.cjs`,见 edsl/PROTOTYPE.md 10.45);在真实宿主上与原插件对照:`checker/real/run-genui.sh` |
+| `dsh/genui/` | dsh-genui 0.3.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次,经它自己的档位端点取出三档提示文本与静态路由 (`root.cjs`);提示段、静态路由、档位端点各一个子 fiber (`payload.cjs`);档位是外层的持久数据 (`#:data`,edsl/EDSL.md 20.6),没选过时按经外部读取 `pluginConfig` 读的条目配置,端点的 POST 经 events 发 `dsh-genui/prompt`,外层的反应 `update-data`,写即重启外层,不要 settings (见 edsl/PROTOTYPE.md 10.45);在真实宿主上与原插件对照:`checker/real/run-genui.sh` |
 | `dsh/qqbot/` | @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`,凭据经外部读取取自配置与环境变量,bot 与富媒体清理归外层资源),userQuestions 交替身、拿到的 `qqRoutedAsk` 作为 `user-questions/request` 的应答者登记 (不改服务),四个根监听器、两个工具、可选服务 (`services.cjs`、`vision.cjs`) 与绑定页路由 (`sub.cjs`) 各一个子 fiber (见 edsl/PROTOTYPE.md 10.47);在真实宿主上与原插件对照:`checker/real/run-qqbot.sh` |
 | `dsh/memory/` | dsh-prime-memory 0.26.72 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`,设置经转发者、`internal/service` 与 volatile 监听器记下不登记),设置页策略、llm、webServer、agentDefaultModel 交给子 fiber (`holder.cjs`),agents 也是 (`agents.cjs`,第一次拿到时给已有的 agent 补挂召回上下文),`/memory` 命令与两个会话投影重放 inject 回调 (`part.cjs`),15 个监听器、7 个核心工具与 8 组工具各一个子 fiber,工具组随 volatile 的 `live` 节开关 (`live.cjs`;见 edsl/PROTOTYPE.md 10.48);补丁停用原插件的条目 `dsh-memory`、另起条目 `edsl-memory`,原插件写死的条目 id 由设置转发者换成经 `entryId` 读到的;在真实宿主上与原插件对照:`checker/real/run-memory.sh` |
 | `dsh/imagegen/` | dsh-image-gen 0.11.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`,配置经 `liveConfig` 在调用期读),六个工具经 `{ name, define }` 各一个子 fiber,五个 `ctx.inject` 回调各一个子 fiber 在自己的视图里重放 (`sub.cjs`,回调里对根 ctx 的 inject 落在这个子 fiber 上);订阅登录起的 OAuth 回调服务器归外层资源,卸载时关掉 (见 edsl/PROTOTYPE.md 10.46);在真实宿主上与原插件对照:`checker/real/run-imagegen.sh` |
@@ -59,7 +104,7 @@
 | `test/config.js` | 运行期会改的配置在 rt.js 上:`reconfigure` 只重载回答变了的组件与它的子树,回答没变时什么也不动 |
 | `test/sourcemap.js` | Racket 前端生成的 source map:每个生成的指令行都指回 EDSL 源码里同类的语句,载荷里抛出的错误的栈指回 `define-plugin` |
 | `test/ses/` | SES 试验(`trial.sh`):各测试在 lockdown 之下、闭包载荷在 Compartment 里各跑一遍;`compartment.js` 是 Compartment 的反例与 harden 的检查,`npm.js` 按策略(`npm/policy.json`)加载 dsh-remote 的 npm 依赖 |
-| `test/scope.mjs` | 同上,经适配层在真实 Cordis 上(agent 是桩),含前端生成的 gate |
+| `test/scope.mjs` | 带作用域的反应(同 `test/scope.js`),经适配层在真实 Cordis 上(agent 是桩),含前端生成的 gate |
 | `test/each.mjs` | `each` 经适配层在真实 Cordis 上:键作用域与 `test/each.js` 同样的检查且每步终态与 rt.js 相同;宿主作用域(dsh 的 agent,桩)先建的 agent 也有成员、两个方向的撤销、停用再启用、`agents` 晚到;前端生成的 `edsl-dsh-each`;实例条目:宿主作用域的 `{ preset }` 按谓词挂、会话换预设即按新条目重挂、`composedPreset` 优先、`on #:scope` 的子 fiber 也能读、前端生成的 `edsl-dsh-each-preset` |
 | `test/config.mjs` | `reconfigure` 经适配层在真实 Cordis 上:与 `test/config.js` 同样的程序,只重载回答变了的组件、别的贡献对象不换、FAILED 的开关按新世界重来、只问给出的组件,终态与 rt.js 相同 |
 | `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致,deny 集合变了经 `observe` 换成新的限制 |
@@ -73,16 +118,56 @@
 | `test/wallpaper.mjs` | wallpaper-engine 主行改写在真实 Cordis 上(宿主服务是桩,原插件的子包行 fonts、mascot-avatar、fx 照旧):9 条路由与服务、子包行经服务装上、设置路由调用期读 loader、loader 出现只重载设置路由、webServer 消失只停路由而服务与 fx 不动(原插件主行连同 fx 停下)、/diag 被占只坏诊断一族(原插件吞掉撞名)、卸载无残留;要装好的依赖树,`WE_ORIG` 指向它 |
 | `test/skills.mjs` | skills-manager 改写在真实 Cordis 上(宿主服务是桩):登记、工具定义与原插件逐字段相同、建技能后经发射器发 commands/change、守卫经调用期读的 sandboxPolicy 放行且它出现只重载 live、agent 来去时 provider 跟着、tools/skills/connection 消失各只停对应子 fiber、卸载无残留、工具名被占只坏工具(原插件整个 FAILED) |
 | `test/onebot.mjs` | onebot-qq 改写在真实 Cordis 上 (宿主服务是桩, NapCat 是本地的 WebSocket 服务, 要 `OB_ORIG`):按条目配置连 NapCat、斜杠命令经原插件的桥回复、llm 换实例只重载 live 且连接不断、llm 消失时命令照常回复、agents 换实例外层重载连接重建、改配置整个重载连到新 NapCat、卸载无残留、原插件在 llm 换实例时断开重连 |
-| `test/genui.mjs` | genui 改写在真实 Cordis 上 (宿主服务是桩, settings 像 loader 那样提交 volatile 字段, 原插件在 `PLUGINS_ROOT` 或 `GENUI_ORIG`):段与路由相同、POST 改档位只重载提示子 fiber、settings 离开再回来 (C3)、没有 settings 答 503、配置里已有的档位 (原插件不认)、systemPrompt 重启只重载提示、段名被占只坏提示、卸载无残留 |
+| `test/genui.mjs` | genui 改写在真实 Cordis 上 (宿主服务是桩, settings 像 loader 那样提交 volatile 字段, 原插件在 `PLUGINS_ROOT` 或 `GENUI_ORIG`):段与路由相同、POST 改档位时原插件写给 settings 而改写写进自己的数据 (提交 `edslData`,写即重启外层)、写回原值不动、settings 离开再回来 (C3)、没有 settings 时原插件只在内存里换段而改写照常写数据、配置里已有的档位 (原插件不认)、数据随条目配置走、systemPrompt 换实例只重载提示、段名被占只坏提示子 fiber、卸载无残留、loader 按 Config 简化写回时 `keepData` 留下 `edslData` |
 | `test/qqbot.mjs` | qqbot 改写在真实 Cordis 上 (宿主服务是桩, QQ 一侧是回环上的假网关, 原插件连同依赖装在 `~/.cache/cordis-check/qqbot-orig` 或 `QQBOT_ORIG`):工具、路由、监听器相同,QQ 会话的提问经 QQ、别的交给浏览器一侧,重载后原插件的问答通道失效 (改写不),卸载后原插件留下 userQuestions.ask 的补丁,tools 换实例、userQuestions 与 llm/attachments 晚到时原插件少登记 (改写跟着服务),凭据经环境变量,没有凭据时改写的外层失败 |
 | `test/memory.mjs` | prime-memory 改写在真实 Cordis 上 (宿主服务是桩, 原插件装在 `~/.cache/cordis-check/pm-orig` 或 `PRIME_MEMORY_ORIG`):工具、路由、命令、投影、监听器、设置页策略相同,tools 与 llm/webServer 重启时原插件的引擎重起 (改写不),llm 与 tools 缺席时原插件起不来 (改写照常),live 节热更新两边增删同样的工具组,已有的 agent 两边都补挂一次召回上下文,关掉捕获/召回两边监听器同数,卸载后两边什么都不留 |
 | `test/imagegen.mjs` | image-gen 改写在真实 Cordis 上 (宿主服务是桩, tools 与 systemPrompt 的登记 owned, 原插件在 `PLUGINS_ROOT` 或 `IMAGEGEN_ORIG`):工具定义、路由、上下文与监听器相同、volatile 配置热更新、systemPrompt 换实例时原插件的 credentials 监听器累积 (改写不)、tools 换实例只重载工具、准入检查、卸载后原插件的 OAuth 回调服务器还在听 (改写关掉)、工具名被占只坏那个工具、卸载无残留 |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
-| `test/cordis.mjs` | 经适配层在真实的 Cordis(dsh 的 Cordis,由 `checker/` 的加载钩子提供)上跑同样的检查,外加 LIFO 撤销 |
-| `tutorial/` | 教程(TUTORIAL.md)的插件 `tutorial.rkt`、载荷 `payload/`、在 rt.js 上逐节断言的 `run.js`、在真实 Cordis 上的 `cordis.mjs`、被拒的反例 `bad/` |
+| `test/cordis.mjs` | `test/run.js` 的检查经适配层在真实的 Cordis 上跑一遍,外加 LIFO 撤销 |
+| `test/versions.mjs` | 版本与代际(edsl/FREER.md 28.4):身份就是 `EXPECT`、只有一条探针成立、支持的能加载、不支持的拒绝、冒名与混用被拒;`check.sh` 在五份 Cordis 上跑(dsh 4.2.1、上游 rc.14、rc.15、rc.16、fork.10) |
+| `test/gen.mjs` | 真实 Cordis 上测试共用的按代际写法:状态名、新 fiber 的事件、失败、条目配置的提交(edsl/FREER.md 29.4);只分 `dsh-4.2`、`upstream-rc16`、`fork-rc16` 三代 |
+| `test/dsh-profile.mjs` | dsh 宿主测试的第一个 import:在 fork 核心上打开 `runtime/dsh-fork.js` 的剖面,dsh 一代上什么也不做 |
+| `test/fork.mjs` | 只属 fork 线:随机 freer 程序一边在 rt.js、一边经 fork 构建好的 `@cordisjs/freer` 在 fork 的核心上跑,逐步比较(edsl/FREER.md 27.3);要求核心是 `cordis@4.0.0-rc.16+fork.10` |
+| `test/freer.mjs`、`test/freer-diff.mjs` | freer 程序在 fork 线上的场景,与随机 freer 程序在 fork 线与 rt.js 之间的对拍(edsl/FREER.md 33、34.7);通用线上只检查拒绝 |
+| `test/explore.mjs`、`test/settle.mjs` | 确定性调度器穷举异步获取与宿主操作的交错(edsl/FREER.md 36);获取回来以后、提交之前处置也释放(35) |
+| `test/crash.js`、`test/crash.mjs` | 资源自己结束即外部失败、connect 的重连、worker 的 limits、裸 TCP(edsl/PROTOTYPE.md 10.56),在 rt.js 与真实 Cordis 上 |
+| `test/world.js`、`test/world.mjs` | 读文件与读设置(10.57)、持续的外部读取 observe(10.58),在 rt.js 与真实 Cordis 上(后者是 dsh 的世界,`runtime/dsh.js` 的 `dshWorld`) |
+| `test/dom.js`、`test/dom.mjs` | 客户端原语(10.60)在假 DOM 上,rt.js 与真实 Cordis |
+| `test/mount.js`、`test/mount.mjs` | 挂进作用域实例的上下文(10.59):rt.js 上只查位置,真实 Cordis 上工具落在 agent 自己的 `tools` 上 |
+| `test/gate.js`、`test/gate.mjs`、`test/gate/` | 运行时的模块闸门(10.22)在 rt.js 与真实 Cordis 上;`test/gate/` 是按角色 require 的载荷 |
+| `test/rewind.js`、`test/catch.js`、`test/dryrun.js`、`test/loop.js`、`test/par.js`、`test/await.js` | freer 扩展在 rt.js 上:局部回卷、局部 catch、试运行、有界循环、fiber 内的并发、加载中途等待(edsl/FREER.md 21–26) |
+| `test/why.js` | 诊断 why / explain:停着的 fiber 都有原因链,链终止于几种末端(`theories/Structured.v` 的 `blame_chain`) |
+| `test/clock.js` | 测试用的假时钟 |
+| `test/cert.mjs` | 契约证书(`cert.mjs`)的反例 |
+| `test/onebot-rw.mjs` | onebot-qq 主条目的三种写法(现有改写、`#:rewind` 写法、原插件)走同一组场景(edsl/FREER.md 31);`#:rewind` 写法是 freer 程序,通用线上只检查拒绝 |
+| `test/fixtures/` | `ops-host.mjs`(dsh-ops 测试共用的桩宿主)、`ops-shape/`(与 dsh-ops 同形的替身)、`upgrade/`(dsh 两个历史版本的 `.ast`) |
+| `tutorial/` | 教程(TUTORIAL.md)的插件 `tutorial.rkt`、载荷 `payload/`、在 rt.js 上逐节断言的 `run.js`、在真实 Cordis 上的 `cordis.mjs`(`check.sh` 在三份 Cordis 上都跑)、被拒的反例 `bad/` |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |
 
-上面说的真实 Cordis 都是 dsh 的 Cordis:`checker/setup.sh` 复制到 `checker/.vendor/` 的那份,现为 dsh `9e7a095`(Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁),不是上游 Cordis;`checker/real/` 的真实宿主是发布版 dsh 0.2.2-rc.5(Core 是上游 rc.11)。
+## 真实 Cordis 上的测试跑在哪几份上
+
+不设 `CORDIS_ENTRY` 时,`register.mjs` 选 dsh 带的那份:`checker/setup.sh` 复制到 `checker/.vendor/` 的 dsh `9e7a095` 的 `vendor/cordis`
+(`@deepseek-ai/cordis@4.2.1`)。设 `CORDIS_ENTRY` 指向某份 Cordis 的 `src/index.ts` 就换成那一份。`check.sh` 里:
+
+- 适配层测试(`test/cordis.mjs`、`gate`、`scope`、`each`、`config`、`keys`、`contrib`、`ext`、`prim`、`proc`、`calls`、`net`、`watch`、`worker`、
+  `crash`、`settle`、`mount`、`dom`、`world`、`layers`、`patient`、`emit`、`persist`、`freer`、`explore`、`freer-diff` 与 `tutorial/cordis.mjs`)
+  在三份上各跑一遍:dsh 4.2.1,上游 rc.16(`8dece7f`,从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-8dece7f`),fork 的工作区
+  (rc.16+fork.10)。上游 rc.16 与 fork 上另用 `KEYS=scoped` 再跑一遍 `freer-diff`(上游是通用线,只检查拒绝)。
+- 改写的测试(`test/whale.mjs` 到 `test/memory.mjs`、`ops-win`、`onebot-rw`,宿主服务是桩)跑在 dsh 4.2.1 与 fork 的核心上(后者加
+  `runtime/dsh-fork.js` 的剖面),不跑上游 rc.16:它们拿 dsh 的宿主包与原插件对照,宿主是 dsh(edsl/FREER.md 29.6)。原插件不在时跳过。
+- `test/versions.mjs` 跑五份:dsh 4.2.1、上游 rc.14、rc.15、rc.16、fork.10(edsl/FREER.md 28.4)。
+- 兼容包 `@deepseek-ai/cordis@4.2.1+fork.10` 不在 `check.sh` 里。
+
+**真实宿主。** `checker/real/setup.sh` 在 WSL 的 `~/.cache/cordis-check/` 下装了三个 dsh:`dsh-host` 是 0.2.2-rc.5(带
+`@deepseek-ai/cordis@4.1.0`,Core 是上游 rc.11),是 `checker/real/run.sh` 的默认;`dsh-host-alpha` 是 0.2.3-alpha.4(带
+`4.2.0-alpha.3`);`dsh-host-03` 是 0.3.0-rc.4(带 `4.2.1`,`checker/real/README.md` 说它与 dsh `9e7a095` 里 vendored 的那份逐字节相同)。前两个带的 Cordis 不在版本表里,2026-12-24 起 EDSL 改写在上面导入即被拒
+(`Cordis: 不认得 @deepseek-ai/cordis@4.1.0`),所以上表里各条"在真实宿主上运行"的命令都要在前面加 `DSH_HOST=dsh-host-03`;插件声明的
+dsh 版本不含 0.3 时再加 `ALLOW_RISK=1`(`checker/real/README.md`"第三个宿主")。fork 线的真实宿主 `dsh-host-fork` 由 deepseek-harness
+分支 `fork-core` 的 `vendor/cordis/fork/testbed.sh` 从 `dsh-host-03` 复制,换上兼容包;同样的命令加 `DSH_HOST=dsh-host-fork`。
+edsl/FREER.md 37.3、37.6 的对照就是这两个宿主上的 13 个场景脚本、26 个场景。2026-12-24 有版本表以前,真实宿主对照多在 0.2.2-rc.5 上跑(edsl/PROTOTYPE.md 10.55 起也在 0.3.0-rc.4 上跑),
+那些记录照当时写,不再改。
+
+## 运行
 
 在 WSL 中运行全部检查(需要 racket、opam 的 OCaml 与 dune、node;载荷 lint 与真实 Cordis 那两步需要 `checker/setup.sh` 准备的 TypeScript 与源码):
 

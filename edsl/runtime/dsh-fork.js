@@ -1,5 +1,9 @@
 "use strict";
-// dsh-fork.js — fork 线上的 dsh 宿主剖面 (edsl/FREER.md 33.8): 第三方 dsh 插件照 dsh 带的 Cordis 4.2.1 写, 默认能用的东西,
+// dsh-fork.js — fork 线上的 dsh 宿主剖面 (edsl/FREER.md 33.8)。只给裸的 fork 核心 (代际 fork-rc16) 用: check.sh 的 fork 段不起真实
+// 宿主, 在 fork 核心上直接跑宿主改写的测试。基于 fork 的真实 dsh 走兼容包 (代际 dsh-on-fork, edsl/FREER.md 37), 4.2 的那一面由兼容包
+// 补, 不用这里的 dshCompat 与 useDshProfile。plugEntry 与 unvolatile 另被 test/gen.mjs 借用: plugEntry 在整个 rc.16 一代 (上游与 fork)
+// 上模拟 loader 的条目, unvolatile 两代都用。
+// 第三方 dsh 插件照 dsh 带的 Cordis 4.2.1 写, 默认能用的东西,
 // 在 rc.16 一代 (fork 的核心) 上要宿主补。这里只经 fork 的公开接口 (服务表的 accessor) 补, 不改核心, 也不碰内部。
 // 补了什么、为什么 (每项写明哪个插件用到):
 //   logger   dsh 一代的 ctx.logger 是上下文自带的属性 (vendor/cordis/src/context.ts), 不用 inject; rc.16 的日志是服务 std:logger,

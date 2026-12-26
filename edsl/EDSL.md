@@ -8,8 +8,8 @@
 
 文中的 Cordis 指 dsh 的 Cordis(DeepSeek Harness `9e7a095` 里 vendored 的那份,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁),
 第 10 节的适配层与测试起初都跑在它上面;上游 Cordis(`8dece7f`)不同的地方随文注明。2026-12-24 起适配层按代际认 dsh 的
-`@deepseek-ai/cordis@4.2.1`、上游 rc.16 与私有 fork(第 28、29、33 节),freer 程序只在 fork 线上跑(第 34 节)。
-第 10 节(原型记录)与第 21–34 节(freer 扩展与两条后端线)的正文分别在 [PROTOTYPE.md](PROTOTYPE.md) 与
+`@deepseek-ai/cordis@4.2.1`、上游 rc.16 与私有 fork(第 28、29、33 节),12-26 起还认换上 fork 核心的 dsh 兼容包(第 37 节);freer 程序只在 fork 线上跑(第 34 节)。哪些文件、测试属于哪条线,见 [README.md](README.md)"两条线"。
+第 10 节(原型记录)与第 21–37 节(freer 扩展与两条后端线)的正文分别在 [PROTOTYPE.md](PROTOTYPE.md) 与
 [FREER.md](FREER.md),节号不变。
 
 ## 1. 动机
@@ -869,11 +869,12 @@ examples 仍有 1 次重启里有 fiber 开始两次。
 占位撤掉、systemPrompt 重启后恢复;停用后不剩段与路由)。数据跨**宿主进程**保留这一步(停掉宿主再起)没有单独跑,依据是
 configEditor 写的就是宿主启动时读的那个补丁层。
 
-## 21–34. freer 扩展与两条后端线(2026-12-23 起)
+## 21–37. freer 扩展与两条后端线(2026-12-23 起)
 
-这十四节在 [FREER.md](FREER.md),节号不变,本文其余各节说的第 21–34 节都指那里。
+这十七节在 [FREER.md](FREER.md),节号不变,本文其余各节说的第 21–37 节都指那里。
 
 - 21 局部回卷,22 局部 catch,23 试运行,24 有界循环,25 fiber 内的并发,26 加载中途等待:rt.js 上的扩展与它们在演算里的依据。
 - 27 在 fork 上跑 freer 程序,28 Cordis 的版本与代际,29 适配层按代际分内核。
-- 30 freer 程序在 Cordis 上分层运行,31 用回卷与中途等待改写 dsh-onebot-qq,32 回卷留下不碰键的资源与 on 登记:30、31 已撤下。
+- 30 freer 程序在 Cordis 上分层运行,31 用回卷与中途等待改写 dsh-onebot-qq,32 回卷留下不碰键的资源与 on 登记:30 已撤下,31 的改写只在 fork 线上跑。
 - 33 fork 线:在 fork 上只用公开接口;34 通用线不支持 freer 程序。
+- 35 被放弃的加载在收尾,36 确定性调度器穷举交错,37 基于 fork 的 dsh(兼容包)。

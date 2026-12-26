@@ -142,12 +142,16 @@ version_on() { # 期望的身份, 入口; 入口不在就跳过
 }
 version_on cordis@4.0.0-rc.14 "${CORDIS_RC14:-/mnt/d/cordis/packages/core/src/index.ts}"
 version_on cordis@4.0.0-rc.15 "${CORDIS_RC15:-/mnt/d/cordis-latest/packages/core/src/index.ts}"
-# 上游 rc.16 取 fork 的镜像分支 upstream-main (只快进, 等于上游), 导出到缓存里, 按提交号分目录
+# 上游 rc.16 取版本表 (runtime/cordis-versions.js) 给 cordis@4.0.0-rc.16 登记的提交 8dece7f, 从 fork 的镜像分支 upstream-main
+# (只快进, 等于上游) 所在的仓库导出到缓存里, 按提交号分目录。不跟着 upstream-main 走: 上游在 rc.16 之后可能不改版本号就改核心,
+# 那样测的就不是登记的那份了; 要换提交, 设 RC16_REF 并同时改版本表
 FORK_DIR="${FORK:-/mnt/d/cordis-fork}"
 if [ -d "$FORK_DIR/.git" ]; then
-  RC16_COMMIT=$(git -C "$FORK_DIR" rev-parse --short upstream-main)
+  RC16_REF=${RC16_REF:-8dece7f}
+  RC16_COMMIT=$(git -C "$FORK_DIR" rev-parse --short "$RC16_REF")
+  [ "$(git -C "$FORK_DIR" rev-parse --short upstream-main)" = "$RC16_COMMIT" ] || echo "(注意: upstream-main 已是 $(git -C "$FORK_DIR" rev-parse --short upstream-main), 这里仍用 $RC16_COMMIT)"
   RC16_DIR="$HOME/.cache/cordis-edsl/upstream-$RC16_COMMIT"
-  [ -f "$RC16_DIR/packages/core/src/index.ts" ] || { mkdir -p "$RC16_DIR" && git -C "$FORK_DIR" archive upstream-main packages/core | tar -x -C "$RC16_DIR"; }
+  [ -f "$RC16_DIR/packages/core/src/index.ts" ] || { mkdir -p "$RC16_DIR" && git -C "$FORK_DIR" archive "$RC16_REF" packages/core | tar -x -C "$RC16_DIR"; }
   version_on cordis@4.0.0-rc.16 "$RC16_DIR/packages/core/src/index.ts"
 fi
 version_on cordis@4.0.0-rc.16+fork.10 "$FORK_DIR/packages/core/src/index.ts"

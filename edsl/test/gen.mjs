@@ -12,6 +12,8 @@ const { cordisProfile } = createRequire(import.meta.url)('../runtime/cordis.js')
 export const PROFILE = cordisProfile()
 export const GEN = PROFILE.generation
 // 后端的线 (edsl/FREER.md 第 33、34 节): fork 线跑 freer 程序, 通用线拒绝它们
+// 这里只分 dsh-4.2、upstream-rc16、fork-rc16 三代 (check.sh 跑的就是这三份)。兼容包 (dsh-on-fork) 在适配层里走 fork 线, 但这些
+// 测试不在它上面跑: 它只在真实宿主上对照 (edsl/FREER.md 37), 下面的 LINE、STATES 等也没有按它写
 export const LINE = GEN === 'fork-rc16' ? 'fork' : 'generic'
 // 通用线上: toCordis 拒绝 freer 程序 (只看错误信息, 不跑), 测试据此结束
 export function rejectsFreer(toCordis, plugin) {

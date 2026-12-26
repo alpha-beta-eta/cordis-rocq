@@ -434,7 +434,7 @@ node lint.js out/racket/tutorial.js                                          # �
 `reach.mjs` 的一行，例如 `settings: 波及 2 个组件, 每个至多一次 (greeter)`：重启 `settings` 只会让 `greeter` 跟着重来，而且至多
 一次。`lint.js` 找出这张表用到的五个载荷，列出唯一的逃生口 `tutorial/payload/store.js`，报告没有问题。
 
-**真实的 Cordis。** 这里的 Cordis 是 dsh 的 Cordis（`checker/setup.sh` 从 dsh 仓库复制的那份，现为 dsh `9e7a095`），不是上游 Cordis。生成的插件经适配层 `runtime/cordis.js` 变成普通的 Cordis 插件：
+**真实的 Cordis。** 下面的命令默认用 dsh 的 Cordis（`checker/setup.sh` 从 dsh 仓库复制的那份，dsh `9e7a095` 的 `@deepseek-ai/cordis@4.2.1`），不是上游 Cordis；设 `CORDIS_ENTRY` 指向别的 Cordis 的 `src/index.ts` 就换成那一份，`check.sh` 在上游 rc.16 与私有 fork 上也各跑一遍（README.md "两条线"）。生成的插件经适配层 `runtime/cordis.js` 变成普通的 Cordis 插件：
 
 ```js
 import { Context } from '@deepseek-ai/cordis'
@@ -454,8 +454,8 @@ contributions(root, 'tools')   // greet、list、write
 node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js
 ```
 
-适配层替插件补上 Cordis 本身不给的东西：撤销按后进先出串行执行（Cordis 本来并发执行 disposer）、可选依赖、失败按视图记录、
-导出名按优先级选。
+在 dsh 的 Cordis 与上游 Cordis 上，适配层替插件补上 Cordis 本身不给的东西：撤销按后进先出串行执行（Cordis 本来并发执行 disposer）、可选依赖、失败按视图记录、
+导出名按优先级选。在私有 fork 上，前三样由 fork 的核心做，适配层只做翻译。
 
 ## 9. 接下来
 
