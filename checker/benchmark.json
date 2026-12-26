@@ -1,0 +1,174 @@
+{
+  "_comment": "The 26-plugin benchmark of checker-report (main.tex, Results) and checker/reports/ablation.md, pinned: plugin tarballs (npm dist.integrity, checked against the registry 2026-12-27), the dsh sources the checker runs on, and the real host's install. benchmark-setup.sh rebuilds PLUGINS_ROOT, DSH_ROOT and the host from this file.",
+  "dsh": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159",
+    "paths": [
+      "vendor",
+      "packages"
+    ],
+    "cordis": "4.1.0 (Core is upstream rc.11)"
+  },
+  "host": {
+    "package": "@deepseek-ai/dsh@0.2.2-rc.5",
+    "lockfile": "real/locks/dsh-0.2.2-rc.5.package-lock.json"
+  },
+  "plugins": [
+    {
+      "name": "deep-view",
+      "version": "0.1.2",
+      "dir": "deep-view",
+      "integrity": "sha512-hOOWWAcdqtQ0M1/+Dg7vfE+qDhqaTcrao+3jwsWQskCJjVSl8NN7stfvPLP9pnNK5nrW3fLTxWTNMdK1hiFdcQ=="
+    },
+    {
+      "name": "ds-harness-remote",
+      "version": "0.6.7",
+      "dir": "ds-harness-remote",
+      "integrity": "sha512-BUdudfi293zevnstMhKqMBeLxePh5rW8y+b1KAYIVr5YsjxsDDH8K+PXGxdofsTQyw1n4IH9Q+WPkhzQ8YT4FA=="
+    },
+    {
+      "name": "dsh-agent-compare",
+      "version": "3.3.0",
+      "dir": "dsh-agent-compare",
+      "integrity": "sha512-JoezcujGWyle/5VyR7OuJ/sMKipUvAbYzg+YXs0/jmP354Xbxlbud2GLOoRHmsq2ofnpE+8NctrpeePJ8HGn0w=="
+    },
+    {
+      "name": "dsh-connect-workbuddy",
+      "version": "5.31.0",
+      "dir": "dsh-connect-workbuddy",
+      "integrity": "sha512-QnZk07+1IsUPml/DkxeBxC4xINBG0xYYdAe0lvxGuKYMj2ZYbPo4qEbQ3nuXq+ZMJGKu/ayGZ2hT04hqf87GFA=="
+    },
+    {
+      "name": "dsh-context",
+      "version": "0.87.1",
+      "dir": "dsh-context",
+      "integrity": "sha512-8VvNjcznzfC5asutEeFL+2al5JIXho6prUHNJe9BrQR50BkXuaChqi8fupi/r4lCwi0LJs4Ne7Q3phyjExHxDw=="
+    },
+    {
+      "name": "dsh-cost-meter",
+      "version": "1.9.85",
+      "dir": "dsh-cost-meter",
+      "integrity": "sha512-zX7G4m3YzbhlRw34A/VSVG+NRLiDllLgO0MD63khDolwPM+DcUJR/UpbWTPgdUI0CPiFOqCxmu+ebhflK2mQeA=="
+    },
+    {
+      "name": "dsh-free-search",
+      "version": "0.9.82",
+      "dir": "dsh-free-search",
+      "integrity": "sha512-mV/ks9ezFC3P/NLtEfPPumXkV8wtpka2eSe4l8opmPJ843HJjgA5WP0L7GoCG1cWm3FwKawEY75NQyQi/HRYfA=="
+    },
+    {
+      "name": "dsh-genui",
+      "version": "0.3.4",
+      "dir": "dsh-genui",
+      "integrity": "sha512-/fwbUsSgO1mTt+QXDBoDNrAhb+8LGFOZCePTZxf3KLQ2qK43QhsQzygngcvZGRpjjsUUIuHWDUyU63Pn1MXNdA=="
+    },
+    {
+      "name": "dsh-image-gen",
+      "version": "0.11.4",
+      "dir": "dsh-image-gen",
+      "integrity": "sha512-yXAqFbO9gRvwDjasK7AYCNmfWP8q5U9ZjeVJcMVtyyt1DS5qZJ3k0ndPfxdUU9tMTlSX/DUPWtd8P1UAdVUkkg=="
+    },
+    {
+      "name": "dsh-mnemon",
+      "version": "0.5.53",
+      "dir": "dsh-mnemon",
+      "integrity": "sha512-0FSn7xEZAiXsk15k/5TAUeRhD1qPT6C3uOZGieJ81qYZS++06nYVlMrwfZdEU72SMyi/OyDuOm/hucO+KzJ5Aw=="
+    },
+    {
+      "name": "dsh-mobile-plugin",
+      "version": "0.5.97",
+      "dir": "dsh-mobile-plugin",
+      "integrity": "sha512-tzg0CR6wVVSBn6kygKVauanppcpQ0CdfVNncijaPq8JE7WkCLOeysYul7RseTC80BUS0BCDYzUmP+sa6gEUNTQ=="
+    },
+    {
+      "name": "dsh-onebot-qq",
+      "version": "0.11.0",
+      "dir": "dsh-onebot-qq",
+      "integrity": "sha512-gNM5szlzk20bUqr4P9QYZ1DHvDGLwrEMGPMiY6NpLAfdmGGjByBzIK65OdWrcOT4DC18N/y3VGXMsRPPZbxoaw=="
+    },
+    {
+      "name": "dsh-ops",
+      "version": "0.5.5",
+      "dir": "dsh-ops",
+      "integrity": "sha512-IAjBkrKM5lha7IoAQFqOnIL9H16MRqcc84XV70C72Bt96Nvn+llsbXSaQHmPtHedsfJdi4yCWhocPp0gc9yPpQ=="
+    },
+    {
+      "name": "dsh-pet",
+      "version": "0.4.9",
+      "dir": "dsh-pet",
+      "integrity": "sha512-ytcaepOCPPolB2cP09zJ3IBGCtDoVkUgfhyKXxw3q6igw8oMFYw8IKqU+PqKQegCRjTb0Yrt8yv19Eq7yC59FA=="
+    },
+    {
+      "name": "dsh-plugin-wallpaper-engine",
+      "version": "1.4.3",
+      "dir": "dsh-plugin-wallpaper-engine",
+      "integrity": "sha512-XyO6mIvDOwa8OVY/Z5dHNgcbmdys7FYlAlGO9YmOyxzjqyhdOYafeCf6Uao9jVl7setBhKaUxIo2ZHsBOCS6dw=="
+    },
+    {
+      "name": "dsh-prime-memory",
+      "version": "0.26.72",
+      "dir": "dsh-prime-memory",
+      "integrity": "sha512-2PdKcLL/1/j0D/CiaNRxgaUhBUiL3khIuskBUxEr42ZW1PpLvEotEH8m3M6Puj54DeQNO/G2JzixQbCEq50AwA=="
+    },
+    {
+      "name": "dsh-remote",
+      "version": "1.3.1",
+      "dir": "dsh-remote",
+      "integrity": "sha512-wrmh3VkWC3mVMxhVytcBT39gY4tMBIWjhxooUIbN/q0PvS3kYKZ5sdDdClahbglfvm+Gvviq0nXI9gTCC8HUtQ=="
+    },
+    {
+      "name": "dsh-session-superagent",
+      "version": "0.10.12",
+      "dir": "dsh-session-superagent",
+      "integrity": "sha512-MTWS5eZHFUvX3kJ5PA37HJwMQ2vk3Z9jfTGIvjLqYDNKYv7G0o3HoDmLXhr1/CGJH9PZoCHgfS5Ov5Eo8zrFhg=="
+    },
+    {
+      "name": "dsh-token-diet",
+      "version": "0.1.0",
+      "dir": "dsh-token-diet",
+      "integrity": "sha512-PoWUZgkTwOwEwvu8H+Q89lWMBcwAjLpXoxBDsfK9xesjDQNBIKww4I2PrlYVilxkhOfFiOeze1k9D48g3Y8BBg=="
+    },
+    {
+      "name": "dsh-whale-widget",
+      "version": "0.4.2",
+      "dir": "dsh-whale-widget",
+      "integrity": "sha512-aGDUfd3b2Abv4PoUn1KtnlasOIkoqgvIOR2+rAIEPDOt1qlHB7emlTq+4zdyoV5ZiicS+tkugPk86GyVUoDggQ=="
+    },
+    {
+      "name": "dsh-windows-mcp",
+      "version": "0.2.11",
+      "dir": "dsh-windows-mcp",
+      "integrity": "sha512-jZOGSlo2ry6IMo0/GtJ4+mhrHI6yH8H2NVm41JkT8B/Err6accKARc3zguMPygGCgq/BKZgCu9qYDwGjf85cXg=="
+    },
+    {
+      "name": "dshmarket",
+      "version": "1.80.0",
+      "dir": "dshmarket",
+      "integrity": "sha512-TIM9/tMPOZ/kY/hIojeYbglI3noNQXEA2uQR0CCvVakyzCxAPxRLjRkktPPOp5BJiEX74el6ynlrdaSEzunuYA=="
+    },
+    {
+      "name": "@michengai/dsh-archive-manager",
+      "version": "1.4.1",
+      "dir": "michengai__dsh-archive-manager",
+      "integrity": "sha512-sN+fIBi02e6+wQsvcWLvEnODulwP2HIcTDPsYZoqZIj/YLmEcGTx6BsZDXnMcVhLRukdVs0O4yjP0VW5NiWi5A=="
+    },
+    {
+      "name": "@michengai/dsh-skills-manager",
+      "version": "1.5.0",
+      "dir": "michengai__dsh-skills-manager",
+      "integrity": "sha512-UmsODONR3FwwCpFkPxQZmwiJVJskVuSk8lkcDVW0Jz2sYa4AU6fe367uA9gXwblZSDatHogelm5v51KJvYDftQ=="
+    },
+    {
+      "name": "@tencent-connect/dsh-qqbot",
+      "version": "0.5.5",
+      "dir": "tencent-connect__dsh-qqbot",
+      "integrity": "sha512-E15Du9xWfWk7CffRba8/ADHV9l6t9kDQ+U3ImLmB5Ffpnbwsm5ovYtHlhiENlILaqx0r+46cSxBiqhmu9Lz+IA=="
+    },
+    {
+      "name": "@xmanrui/dsh-im",
+      "version": "5.10.0",
+      "dir": "xmanrui__dsh-im",
+      "integrity": "sha512-gWM3D3Rq6z3Plh1nFFfrV1FKKGm1OWpjWGSgUZXjqbmt/xQ+AVT/M6YFV3hpnMjXTKxzDvrPUo01Nl1FarDdkQ=="
+    }
+  ]
+}
