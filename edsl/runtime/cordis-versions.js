@@ -33,7 +33,7 @@ const GENERATIONS = {
     probe: (p) => forkProbe(p) && !("rawConfig" in p),
   },
   "dsh-on-fork": {
-    what: "dsh 换上 fork 核心的兼容包 (deepseek-harness 本地分支 fork-core 的 vendor/cordis/fork): fork-rc16 一代的核心, 原型上补了 4.2 的面 (数字的 state、rawConfig、resolveConfig、_checkImpl); fork 的 @cordisjs/freer 打在同一个包里, 从入口的 freer 导出拿",
+    what: "dsh 换上 fork 核心的兼容包 (私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork): fork-rc16 一代的核心, 原型上补了 4.2 的面 (数字的 state、rawConfig、resolveConfig、_checkImpl); fork 的 @cordisjs/freer 打在同一个包里, 从入口的 freer 导出拿",
     probe: (p) => forkProbe(p) && "rawConfig" in p && "_checkImpl" in p,
   },
 };
@@ -68,8 +68,15 @@ const VERSIONS = {
   "cordis@4.0.0-rc.16+fork.9": {
     generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, fiber 选项 resolve 起 (dsh 换核心用; EDSL 不用它)", adapter: true,
   },
+  "cordis@4.0.0-rc.16+fork.10": {
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8664587 起 (卸载少等一个微任务; dsh 换核心用)", adapter: true,
+  },
   "@deepseek-ai/cordis@4.2.1+fork.9": {
-    generation: "dsh-on-fork", source: "deepseek-harness 本地分支 fork-core 的 vendor/cordis/fork, 核心是 cordis@4.0.0-rc.16+fork.9 (只在本地, 不推送)", adapter: true,
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork, 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
+    why: "就地改过的 volatile 配置在依赖换过以后退回旧值, 换隔离域时按旧域的服务重载 (edsl/FREER.md 37.6)",
+  },
+  "@deepseek-ai/cordis@4.2.1+fork.10": {
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork, 核心是 cordis@4.0.0-rc.16+fork.10", adapter: true,
   },
 };
 

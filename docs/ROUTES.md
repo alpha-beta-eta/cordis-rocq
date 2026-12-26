@@ -1,6 +1,6 @@
 # 路线
 
-本文记录项目原定的八条路线，以及另外两条调研线。每条写目标、现有的结果、还要做什么，状态截至 2026-12-25。
+本文记录项目原定的八条路线，以及另外两条调研线。每条写目标、现有的结果、还要做什么，状态截至 2026-12-26。
 细节以各条后面列出的文档为准，本文只做索引和汇总；逐日的进度见提交历史。条目编号在别处有引用（"ROUTES.md 第 N 条"），保持不变。
 
 | # | 路线 | 当前取舍 | 状态 |
@@ -9,9 +9,9 @@
 | 2 | 重构 Cordis 论文 | 进行中 | 笔记三篇：dsh0 核心，dsh1 扩展（含键卫生、错误处理、贡献与分层、两两组合），dsh2 相邻框架；12-24 新证的四个扩展（局部 catch、fiber 内并发、可选依赖上的回卷、回卷留下不碰键的项）还没进 dsh1 |
 | 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；建议汇成 SUGGESTIONS.md，差异 c 的一部分已提为 cordis#358；fork 上试了各扩展，含 freer 程序 |
 | 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue；预印本与 checker 报告有中英稿 |
-| 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做；12-24 加了 freer 程序（局部回卷、catch、par、await）；12-25 起分成通用线与 fork 线：fork 线（`rc.16+fork.6`）上每个插件都交给 fork 的包，适配层只用公开接口；freer 程序只在 fork 线上，通用线拒绝，不再分层模拟 |
+| 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做；12-24 加了 freer 程序（局部回卷、catch、par、await）；12-25 起分成通用线与 fork 线：fork 线（fork 核心，现在是 `rc.16+fork.10`）上每个插件都交给 fork 的包，适配层只用公开接口；freer 程序只在 fork 线上，通用线拒绝，不再分层模拟；12-26 dsh 经兼容包换上 fork 的核心，已收尾 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
-| 7 | Cordis 科普 | 进行中 | 第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
+| 7 | Cordis 科普 | 在本仓库 `main` 上冻结，由 jinser 在做 | 第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
 | 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
 | — | Rust 版 Cordis | 将来要做，现在只调研 | 调研已有 |
 | — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 波及范围、大性质 P1–P4、课题线五项都有 Rocq 版 |
@@ -125,7 +125,7 @@
 - **freer 程序与局部回卷**（2026-12-23—24，FREER.md 第 21–32 节）：
   - 语言：Racket `#:rewind`、OCaml `~rewind:true` 让插件体生成 freer 节点 `{ op, next }`；新指令局部 catch `try … else …`（第 22 节）、有界循环 `loop #:max`（第 24 节）、fiber 内的并发 `par`（第 25 节）、加载中途等可选键 `await`（第 26 节）；`Manager.dryRun` 试运行（第 23 节）。两个前端逐字相同，误用（在反应里 try、提供者里 rewind/par、par 里 await 等）都有反例。
   - 形式化与对拍：`Ext/Rewind.v`、`Ext/Catch.v`、`Ext/Par.v`、`Ext/RewindOpt.v` 给出安全与恢复；rt.js 与抽取的 `EStep`（`difftest/rewind/`，长度 4 共 502 084 次运行一致）、`CStep`（`difftest/catch/`，383 844 次一致）逐步对拍，变异都查得出。rt.js 的留下规则后来放宽到资源与 `on` 登记（第 32 节，onebot 改写因此不再随依赖断线），`Ext/RewindKeyFree.v` 证明它仍是 `Kept` 的实例。
-  - 真实 Cordis：`cordis-versions.js` 按包名与版本、并按 `Fiber.prototype` 探测代际认 Cordis，不认得的拒绝（第 28 节）；适配层按代际分内核，支持 dsh 的 4.2.1、上游 rc.16（`8dece7f`）与 fork（现在是 `rc.16+fork.6`，走 fork 线），rc.14、rc.15 拒绝（第 29 节）。difftest 驱动随之移植，EDSL 写法在三份上结果相同，只剩差异 c；移植查出适配层 ViewFail 在 rc.16 上清得过早。
+  - 真实 Cordis：`cordis-versions.js` 按包名与版本、并按 `Fiber.prototype` 探测代际认 Cordis，不认得的拒绝（第 28 节）；适配层按代际分内核，支持 dsh 的 4.2.1、上游 rc.16（`8dece7f`）与 fork（现在是 `rc.16+fork.10`，走 fork 线），rc.14、rc.15 拒绝（第 29 节）。difftest 驱动随之移植，EDSL 写法在三份上结果相同，只剩差异 c；移植查出适配层 ViewFail 在 rc.16 上清得过早。
   - 分层运行（第 30 节，12-25 撤下，见下面的 fork 线）：freer 插件在 Cordis 上按依赖键分层，换提供者只重做那一层，`await` 停在 PENDING。随机对拍（`test/layered-diff.mjs`）覆盖 put、读、await、spawn、par、try、resource、ext/observe、on/emit、each、provide、data 与私有依赖，三份 Cordis 上都与 rt.js 一致；对拍定下了 30.2 的九条对齐规则，修了适配层与测试自己的若干错。
   - 改写：dsh-onebot-qq 0.11.0 主条目写成一个 `#:rewind` 程序，await 调用期服务，服务换了 QQ 连接不断（第 31 节）。
 - **fork 线**（2026-12-25，FREER.md 第 33 节）：EDSL 的后端分成通用线（上游 Cordis、dsh 4.2.1：适配层自己实现语义，以 rt.js 与演算为参照）与 fork 线（fork 与将来基于 fork 的 dsh：语义在 fork 里，适配层只做翻译、只用公开接口，以演算为参照）。语言两条线相同，fork 线可以更精确，差别逐条登记（33.5）。freer 程序（`#:rewind`、`try`、`par`、`await`）只在 fork 线上：通用线拒绝，第 30 节的分层模拟删去（第 34 节）。
@@ -140,11 +140,14 @@
 - 2026-12-23 做完的三项：wmcp 的门改用 `observe`，办法是让资源模块当外部读取的来源，deny 集合在载荷里算，限制由程序 `put`（PROTOTYPE.md 10.61；重载按组件，所有 agent 的门一起重挂，按成员重载没做）；Windows 真实宿主上的开关场景，与 Linux 一致（10.53）；dsh-genui 在真实宿主上重跑，查出持久数据根本没落盘（loader 按原插件的 Config 简化时丢掉 `edslData`，bundle 层插入的条目的改动也不写回磁盘），适配层加了 `keepData` 与 `useDataWriter`，dsh 上经 `configEditor` 写进 profile 补丁层，重跑通过（20.6）。
 - 键卫生下的 L4：2026-12-23 证了（`keys/theories/KeysPatient.v`，LOCALITY.md 第 3.2 节）。条件 `KPatient` 是耐心之外再等导出者：开始时该 fiber 与每个 Active fiber 的导出依赖上，还可能上来的导出者都要低于某个在场的候选；只保安全，没有活性。rt.js 原来的 `providersFirst` 比它弱，有反例（`Counter.twice_patient`），已改用 `KPatient`，挡住所有开始时照常开始并计数（EDSL.md 19.2）。
 - freer 一线留下的（FREER.md 27.4、30.3、32.1）：
-  - fork 线上的对拍（`test/freer-diff.mjs`）还没覆盖宿主定义的作用域（defineScope，如 dsh 的 agent）上的 on/each、`mount`、层目标的 put、scoped 键模式。
+  - fork 线上的对拍（`test/freer-diff.mjs`）原先没覆盖的宿主作用域上的 on/each、`mount`、层目标的 put、scoped 键模式都已补上（FREER.md 34.7）。
   - onebot 的 `#:rewind` 改写在 dsh 上被拒；三方对照在 fork 线上用宿主剖面跑，五项都过（FREER.md 31、33.8）。
   - fork 的 `@cordisjs/freer` 只能跑在 fork 上；EDSL 的其余指令由适配层译成它的 effect（第 33 节）。它续得比 rt.js 细，`freer-diff` 在 fork 上因此对带 par 的程序放宽一处（33.5）。`Ext/RewindResume.v` 证了沿保留的项算出的续点满足 `es_done`、`es_deeper` 的 `Tr`/`Corr` 前提，所以剩下的只是包与 rt.js 的续点等于这个算出的续点，仍由对拍支撑。`ro_grow` 的前提不会自动成立（程序体按在场集选），`Ext/RewindOptResume.v` 把它化成计算判定并给出充分条件。rt.js 的两处保守（par 区域里不续、从最后一项留下的项之后续）可以照包的做法改。
   - 宿主改写的对照测试在 fork 线上用宿主剖面跑（`runtime/dsh-fork.js`，loader 的 volatile 提交照 dsh 做，FREER.md 33.8），全部通过。
-  - **基于 fork 的 dsh**（2026-12-26，FREER.md 第 37 节）：兼容包在 fork 核心上补出 4.2 那一面，替换 dsh 的 `@deepseek-ai/cordis`，dsh 不改源码（deepseek-harness 的分支 `fork-core`，在私有仓库 alpha-beta-eta/deepseek-harness 的 `main`；fork 为此加了 fiber 选项 `resolve`，核心 `+fork.9`）。版本表里是 `@deepseek-ai/cordis@4.2.1+fork.9`，代际 `dsh-on-fork`，走 fork 线。`checker/real` 的 13 个场景脚本（原插件与 EDSL 改写，26 个场景）在 4.2.1 与兼容包上对照：原插件只有 image-gen 一处行为不同，工具名的占位撤走、tools 重启后，fork 上恢复，4.2 上一直失败。这是失败按视图清除；EDSL 改写两边都恢复。同时查出 12-24 起真实宿主上的 EDSL 改写都在导入时失败（拿不到 Cordis 身份），已补上从宿主进程认（28.2）。dsh 自己的 vitest（72189 个）在兼容包上失败 115 个，4.2.1 上 45 个（FREER.md 37.5；上一轮 158 个）。逐条查的过程中补上了关联服务的名字（`a.b` 对 rc.16 的 `a:b`）、`reflect.trace`、`internal/dispatch`、fiber 的失败进 logger、手工发的 `internal/plugin`、async 的 `restart`、作用的诊断标签与两处报错文字。接着又查了剩下的 62 个，过了 45 个（`ee53793`）。查实的核心语义差别都由兼容层按 4.2 补上：作用清理倒着、一个接一个、一步失败就停（fork 跑完）；监听器收事件直到被撤销（fork 在 fiber 离开 ACTIVE 时就停，丢了会话落盘的 `turn/end`）；撤掉服务时不等提供者的子 fiber；PENDING、FAILED 的 fiber 上能建作用，没有执行的 fiber 被处置时撤销它们。多出的 70 个里：14 个是核心约定测试，21 个是起 git 的测试（本机环境问题，单独跑时 4.2.1 失败得更多），17 个只差 fiber 的身份（要 fork 核心给不可 then 的 fiber），1 个是为监听器规则付的代价（cua），17 个还没过（2 个查实为语义差别，没有补）。
+  - **基于 fork 的 dsh**（2026-12-26，FREER.md 第 37 节）已收尾。兼容包在 fork 核心（`+fork.10`）上补出 4.2 那一面，替换 dsh 的 `@deepseek-ai/cordis`，dsh 不改源码（deepseek-harness 的分支 `fork-core`，在私有仓库 alpha-beta-eta/deepseek-harness 的 `main`）。版本表里是 `@deepseek-ai/cordis@4.2.1+fork.10`，代际 `dsh-on-fork`，走 fork 线。
+    - 真实宿主：26 个场景（原插件与 EDSL 改写）与 4.2.1 对照，原插件只有 image-gen 一处行为不同，是失败按视图清除（37.3、37.6）。
+    - dsh 自己的 vitest（72189 个）：4.2.1 上失败 45 个；只在兼容包上失败的剩 7 个，都查明原因、决定不补（37.6）：4 个是有意保留的 fork 语义（按视图清除 1 个，UPDATING 不可打断 3 个），1 个是失败的作用再撤销时的返回值，1 个是微任务先后，1 个是测试直接引 4.2 源码。
+    - 没做的：dsh 只跟到 0.3.0-rc.4；兼容层碰 fork 内部的地方列在 37.4。
 - 宿主语言用哪一个，原本看抽取路线；抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。演算执行这个解释被逐步对拍取代，不再做。
 
 ## 6. 静态分析与 lint 辅助写插件
@@ -160,6 +163,8 @@
 ## 7. Cordis 科普
 
 **目标。** 在知乎上写面向读者的科普。
+
+**现在的安排（2026-12-26）。** 由 jinser 接着做，应该在单独的分支上；`main` 上的 `popsci/` 与 `manager/` 不再为科普改动。下面是交接时的状态，"还要做什么"是留给 jinser 的参考。
 
 **结果。**
 - `manager/` 的 M0–M12（[manager/README.md](../manager/README.md)）是第二部分的底子：每层都是一个能用的插件管理器，比上一层多一个用户看得见的功能；分层依据是"用户在上一层会碰到什么问题"；从头到尾用同一套例子插件；M12 放开纪律，每一处失效配一个反例，接到插件审计。
