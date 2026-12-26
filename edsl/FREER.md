@@ -1134,3 +1134,5 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 逐个关掉兼容层的覆盖分别构建,定位到 `effect`:它把每个作用的 setup 包进 `inOrder`(生成器作用按 4.2 的规矩撤销,README 偏离第 5 条),freer 程序提交的作用也包了进去。兼容层的注释与 README 都说 freer 程序是 fork 自己的写法、不改,这里漏了。修法是 `runtime.resume` 的 fiber(只有 freer 程序有)直接走核心的 `effect`。dsh 自己不写 freer 程序,所以 dsh 的测试与真实宿主上的原插件都碰不到这条路径。
 
 兼容层变了,版本号加一成 `4.2.1+fork.11`(deepseek-harness 分支 `fork-core` 的 `1909126`),核心仍是 `cordis@4.0.0-rc.16+fork.10`;版本表里 `+fork.10` 改为不支持,写明原因。在 `.11` 上这一组全过,`explore` 三个场景的节点数与 fork 的核心相同(274、2925、18700),0 处违例。
+
+**真实宿主复跑。** 试验台换成 `.11` 以后,37.3 的 13 个脚本、26 个场景重跑(`DSH_HOST=dsh-host-fork ALLOW_RISK=1`),全部正常退出。驱动的输出(`checker/real/show.mjs`)与 `.10` 那一轮逐行相同,只有两个 memory 场景差在随机的 8 位条目 id 上。fork 线上 EDSL 插件交给 freer 跑,改写的 13 个场景都走过这次改的路径,结论不变。

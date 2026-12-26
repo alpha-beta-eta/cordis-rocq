@@ -176,3 +176,5 @@ sh check.sh
 ```
 
 dune 在 `/mnt/d` 上建不了 RPC socket,`check.sh` 把构建目录放到 `/tmp/edsl-ocaml-build`。
+
+两版前端都生成,`.ast`、`.analysis`、`.js`(去掉 source map 那一行)与作者的话逐字比对;rt.js 上的运行时测试(`test/run.js`、`rewind.js` 到 `layers.js`)只在 Racket 版的输出上跑。2026-12-26 以前它们在两版输出上各跑一遍,输出既然逐字相同,第二遍不增加覆盖,12-27 去掉了 22 次重复的运行。

@@ -122,18 +122,18 @@ node test/gate.js
 export EDSL_GATE=1   # 之后的运行时测试 (rt.js 与真实的 Cordis) 都在闸门下跑
 
 echo "### 生命周期测试"
+# 运行时测试只在 Racket 版的输出上跑: 两版的 .js 上面已逐字比对相同 (只差 source map 那一行), 再跑一遍不增加覆盖 (12-27 起)
 node test/run.js out/racket/examples.js
-node test/run.js out/ocaml/examples.js
 node test/scope.js
 node test/each.js
 node test/config.js
 node test/why.js
-node test/rewind.js out/racket/rewind.js; node test/rewind.js out/ocaml/rewind.js | tail -1   # 局部回卷 (edsl/FREER.md 21): freer 程序从撤到的节点继续, 等待、放弃、更深的回卷
-node test/catch.js out/racket/catch.js; node test/catch.js out/ocaml/catch.js | tail -1
-node test/dryrun.js out/racket/catch.js; node test/dryrun.js out/ocaml/catch.js | tail -1   # 试运行 (edsl/FREER.md 23): 预测等于单独加载的结果, 不改状态
-node test/loop.js out/racket/catch.js; node test/loop.js out/ocaml/catch.js | tail -1
-node test/par.js 2000 out/racket/catch.js; node test/par.js 2000 out/ocaml/catch.js | tail -1
-node test/await.js 2000 out/racket/catch.js; node test/await.js 2000 out/ocaml/catch.js | tail -1   # 加载中途等待 (edsl/FREER.md 26): 先等后到与先到结局相同   # fiber 内的并发 (edsl/FREER.md 25): 与走出的交错的顺序程序对拍   # 有界循环 (edsl/FREER.md 24)   # 局部 catch (edsl/FREER.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
+node test/rewind.js out/racket/rewind.js   # 局部回卷 (edsl/FREER.md 21): freer 程序从撤到的节点继续, 等待、放弃、更深的回卷
+node test/catch.js out/racket/catch.js   # 局部 catch (edsl/FREER.md 22): 撤到选择点, 走 handler; 嵌套、重新加载回到主体
+node test/dryrun.js out/racket/catch.js   # 试运行 (edsl/FREER.md 23): 预测等于单独加载的结果, 不改状态
+node test/loop.js out/racket/catch.js   # 有界循环 (edsl/FREER.md 24)
+node test/par.js 2000 out/racket/catch.js   # fiber 内的并发 (edsl/FREER.md 25): 与走出的交错的顺序程序对拍
+node test/await.js 2000 out/racket/catch.js   # 加载中途等待 (edsl/FREER.md 26): 先等后到与先到结局相同
 echo "### Cordis 的版本与代际 (edsl/FREER.md 28): 每份认得的 Cordis 上核对身份、指纹, 适配层支持的能用, 不支持的拒绝, 冒名与混用被拒"
 ( cd .. && EXPECT=@deepseek-ai/cordis@4.2.1 node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs | tail -1 )
 version_on() { # 期望的身份, 入口; 入口不在就跳过
@@ -174,36 +174,21 @@ else
 fi
 node test/patient.js   # 耐心调度 (edsl/EDSL.md 16): ReachSpawn 的两个反例与随机组件表上的 L4、Fresh
 node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只投递给 Active, 离开 Active 即作废在途事件
-node test/emit.js out/ocaml/examples.js
 node test/persist.js out/racket/examples.js   # 持久数据 (edsl/EDSL.md 20, edsl/PERSIST.md): 写即更新、校验、升级的自动迁移
-node test/persist.js out/ocaml/examples.js
 node test/keys.js out/racket/examples.js
-node test/keys.js out/ocaml/examples.js
 node test/contrib.js out/racket/examples.js
-node test/contrib.js out/ocaml/examples.js
 node test/ext.js out/racket/examples.js
-node test/ext.js out/ocaml/examples.js
 node test/prim.js out/racket/examples.js
-node test/prim.js out/ocaml/examples.js
 node test/proc.js out/racket/examples.js
-node test/proc.js out/ocaml/examples.js
 node test/calls.js out/racket/examples.js
-node test/calls.js out/ocaml/examples.js
 node test/net.js out/racket/examples.js
-node test/net.js out/ocaml/examples.js
 node test/watch.js out/racket/examples.js
-node test/watch.js out/ocaml/examples.js
 node test/worker.js out/racket/examples.js
-node test/worker.js out/ocaml/examples.js
 node test/crash.js out/racket/examples.js   # 资源自己结束即外部失败、connect 的重连、worker 的 limits、tcp (edsl/PROTOTYPE.md 10.56)
-node test/crash.js out/ocaml/examples.js
 node test/dom.js out/racket/examples.js   # 客户端原语: 节点、全局监听器、DOM 监视器, 假 DOM 上 (edsl/PROTOTYPE.md 10.60)
-node test/dom.js out/ocaml/examples.js
 node test/mount.js   # 挂进作用域实例的上下文: 演算里同 spawn, 只查位置 (edsl/PROTOTYPE.md 10.59)
 node test/world.js out/racket/examples.js   # 读文件与读设置 (runtime/world.js, edsl/PROTOTYPE.md 10.57), 持续的外部读取 observe (10.58)
-node test/world.js out/ocaml/examples.js
 node test/layers.js out/racket/layers.js
-node test/layers.js out/ocaml/layers.js
 node tutorial/run.js out/racket/tutorial.js   # 教程 (TUTORIAL.md) 第 1-6 节; 第 8 节在真实的 Cordis 一段
 
 echo "### 真实的 Cordis (经 runtime/cordis.js)"
