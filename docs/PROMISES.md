@@ -14,7 +14,7 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 装上以后，系统会停下来；停下来时，每个没在运行的插件都缺了某个依赖 | `summary_live`、`Glitch.inactive_missing` | 依赖无环（有上界的秩；不要插件有界，`TermWF.termination_wf`）；"停下来时缺依赖"只要依赖无环（`summary_settled`） | 依赖成环时永远停在 PENDING，不报错 |
+| 装上以后，系统会停下来；停下来时，每个没在运行、也没有失败的插件都缺了某个依赖 | `summary_live`、`Glitch.inactive_missing` | 依赖无环（有上界的秩；不要插件有界，`TermWF.termination_wf`）；"停下来时缺依赖"只要依赖无环（`summary_settled_a`） | 依赖成环时永远停在 PENDING，不报错 |
 | 装之前就能预测哪些插件会卡住，以及卡在哪条缺失的依赖链上 | `Predict.predict_settled`、`Structured.blame_chain` | 依赖无环；预测对落定、无失败的状态准确 | `checker/predict.mjs` 已对照真实 Cordis |
 | 装一个插件，不会惊动与它无关的插件：依赖链之外的插件一步都不走 | `reach_L1`、`reach_L1_multi` | 起点落定；多个输入的版本取所有输入的波及集之并 | — |
 | 加一个插件，不会让原本在运行的插件停下来 | `Locality.add_keeps`、`add_frame`、`settled_frame` | 新插件与已有插件没有提供冲突；前两条讲静态组装，搬到状态上要落定、无失败、整张表有秩 | — |
@@ -24,9 +24,9 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 卸掉一个插件以后，服务状态如同它从没装过 | `summary_recovery` | 插件用到的操作，服务的逆精确（`RevertibleU`），相遇的操作被覆盖（`Covers`） | 插件先做效应、后登记逆时，中途一次撞名就泄漏，再也装不回去（A 类，5 个插件）；正常卸载就残留路由（A′ 类，2 个插件） |
+| 卸掉一个插件以后，服务状态如同它从没装过；还装着时，它已撤净的键上也是这样 | `summary_recovery`、`summary_recovery_key` | 插件用到的操作，服务的逆精确（`RevertibleU`），相遇的操作被覆盖（`Covers`） | 插件先做效应、后登记逆时，中途一次撞名就泄漏，再也装不回去（A 类，5 个插件）；正常卸载就残留路由（A′ 类，2 个插件） |
 | 一次卸掉一批（一个插件连同它的子插件，或者全部），也如同它们从没装过 | `summary_recovery_group` | 同上；组内可以按任意顺序卸载 | — |
-| 全部卸完，一个插件、一个绑定都不剩 | `summary_clean0` | 可达（经编排执行）、静止、依赖无环（`Above` 良基；有秩的版本是 `summary_clean0_r`）；允许失败（原来的 `summary_clean` 借用了合流一档的全部前提） | — |
+| 全部卸完，一个插件、一个绑定都不剩 | `summary_clean0_a` | 可达（经编排执行）、静止、依赖无环（`Acyclic`；`Above` 良基与有秩的推论是 `summary_clean0`、`summary_clean0_r`）；允许失败（原来的 `summary_clean` 借用了合流一档的全部前提） | — |
 | 卸提供者时，依赖它的插件先停，全部停完才开始拆提供者 | `Ordering.unload_waits`、`provider_outlives` | 无 | 两个 Cordis 都如此。单独撤销效应的路径原有漏洞（上游 #305：依赖者清理还在途，提供者就关了服务），上游由 #353 修复，dsh 由 `c5b1a79` 修复 |
 | 卸掉以后，它提供过的东西不会再被任何插件用到 | `NoReuse.no_use_after_withdraw` | 无 | EDSL 另有运行时保证：卸载后闭包作废（`seal`） |
 

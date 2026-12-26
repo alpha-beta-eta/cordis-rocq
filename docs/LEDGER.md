@@ -85,10 +85,10 @@
 |---|---|---|---|---|---|---|---|---|
 | 安全 | `summary_wf` | | | | | | | |
 | 终止 | `summary_live` 前一半 | | | | ✓，有上界 | | | |
-| 静止即落定 | `summary_settled`、`summary_settled_r` | | | | `Above` 良基，或无上界的秩 | | | |
-| 恢复精确性 | `summary_recovery` | `RevertibleU` | ✓ | | | | | |
+| 静止即落定 | `summary_settled_a`（推论 `summary_settled`、`summary_settled_r`） | | | | `Above` 无环（`Acyclic`；`Above` 良基或无上界的秩都推出它） | | | |
+| 恢复精确性 | `summary_recovery`；逐键、插件仍装着时的 `summary_recovery_key` | `RevertibleU` | ✓ | | | | | |
 | 合流 | `summary_confluence` | `ConfHypsU` | ✓ | | ✓，无上界 | | ✓ | 两个终态都静止 |
-| 能卸干净 | `summary_clean0` | | | | `Above` 良基 | | | 插入的都已处置，终态静止 |
+| 能卸干净 | `summary_clean0_a`（推论 `summary_clean0`、`summary_clean0_r`） | | | | `Above` 无环 | | | 插入的都已处置，终态静止 |
 | 波及范围 | `reach_L1` | | | | 组件不 spawn 自己，或起点满足 `ParLt`（`Reach.SelfFree`）；起点可达时不要（`Reach.reach_L1_reachable`） | | | 起点落定 |
 | 至多重启一次 | `reach_L4` | | | | ✓ | | | 起点落定、单输入、无 spawn；或含 spawn 而执行安全（`reach_L4_safe`） |
 | 步数的数值界 | `reach_L3_bound`、`fiber_bound` | | | ✓ | ✓；`fiber_bound` 只要组件不在自己之上（`~ Above c c`） | | | `reach_L3_bound` 起点落定、单输入 |
@@ -99,7 +99,7 @@
 | 事件投递 | `emit_exact`、`emit_only_active` | | | | | | | |
 | 重载保留状态 | `update_static`、`upgrade_static` | `ConfHypsU` 形式 | ✓ | | ✓，无上界 | | ✓ | （模型边界：数据只能经更新改变） |
 
-统一陈述（`Unified.v`，2026-12-15，12-16 拆开前提）把这张表收成一条定理 `unified_clauses`：每个条款带它的证明用到的前提，不多要。安全性、无毛刺（P2c、P2-tvc、事务粒度的 P2s）、可替换性与迁移、故障隔离不要前提（隔离对集合的秩与完整提供写在条款里）；L1、L4、Fresh 要秩（`Ranked`，12-21 起不再含有界）；终止要有上界的秩（`Obligations`，12-21 起就是秩加上界，`Terminates`）；静止即落定（`SettledP`）与全部卸完后一个 fiber、一个绑定都不剩（`CleanP`）只要 `Above` 良基（`WfAbove`，有上界的秩给出它），后者允许失败；活性（`Liveness`）是终止与静止即落定的合取；恢复要恢复档 `RecTier G1`（`RevertibleU G1`、`Covers G1`）；合流要合流档 `ConfTier G2 rank`（`ConfHypsU G2`、`Covers G2`、`RankInc rank`，不要有界，也不要秩有上界；12-21 起不要 `TotalProv`），两个关系分别选。两档的服务规格都只对组件体里出现的操作要求。执行条件不是定理的前提，而写进各自的结论条款，例如 L4 与 Fresh 的条款是"单输入、起点可达且落定，并且无 spawn 或执行安全"时如何。事件投递与重载固定了服务或组件名的形状，作为实例单列（`unified_events` 只要 provide 出空登记表，`unified_reload` 只要合流档）。原来的单一前提 `Contract`（同一个 G 要两档）留作推论 `unified`。没有收进来的是前提不来自整张表的几条：耐心调度的 L4 与 Fresh（调度条件）、`LiveLoc` 的局部活性（公平性）、`RecoveryLoc` 的局部恢复（对集合的不变式）。
+统一陈述（`Unified.v`，2026-12-15，12-16 拆开前提）把这张表收成一条定理 `unified_clauses`：每个条款带它的证明用到的前提，不多要。安全性、无毛刺（P2c、P2-tvc、事务粒度的 P2s）、可替换性与迁移、故障隔离不要前提（隔离对集合的秩与完整提供写在条款里）；L1、L4、Fresh 要秩（`Ranked`，12-21 起不再含有界）；终止要有上界的秩（`Obligations`，12-21 起就是秩加上界，`Terminates`）；静止即落定（`SettledP`）与全部卸完后一个 fiber、一个绑定都不剩（`CleanP`）只要 `Above` 无环（`Acyclic`，2026-12-26 起；`Above` 良基 `WfAbove` 与任何秩都推出它），后者允许失败；活性（`Liveness`）是终止与静止即落定的合取；恢复要恢复档 `RecTier G1`（`RevertibleU G1`、`Covers G1`）；合流要合流档 `ConfTier G2 rank`（`ConfHypsU G2`、`Covers G2`、`RankInc rank`，不要有界，也不要秩有上界；12-21 起不要 `TotalProv`），两个关系分别选。两档的服务规格都只对组件体里出现的操作要求。执行条件不是定理的前提，而写进各自的结论条款，例如 L4 与 Fresh 的条款是"单输入、起点可达且落定，并且无 spawn 或执行安全"时如何。事件投递与重载固定了服务或组件名的形状，作为实例单列（`unified_events` 只要 provide 出空登记表，`unified_reload` 只要合流档）。原来的单一前提 `Contract`（同一个 G 要两档）留作推论 `unified`。没有收进来的是前提不来自整张表的几条：耐心调度的 L4 与 Fresh（调度条件）、`LiveLoc` 的局部活性（公平性）、`RecoveryLoc` 的局部恢复（对集合的不变式）。
 
 只满足一档的服务：两档互不蕴含（`Services/Tiers.v`），旧的 `Contract` 对这样的服务、任何组件表都不成立。拆开以后它们得到另一档以外的全部条款。`Examples/UnifiedStore.v` 是变量存储上的实例：两个写者在同一个键上相遇（`Covers` 不空），除合流外的条款都成立（`store_clauses`），`Contract` 不成立（`store_no_contract`）。
 

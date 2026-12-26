@@ -23,7 +23,7 @@
 | `thm-recdep` | 依赖者对提供者不需要独立性 | `recovery_dep`, `recovery_from_init_dep`, `summary_recovery_dep` | `RecoveryDep.v` |
 | `thm-recafter` | 只在操作之后要求撤销独立 | `remove_owned`, `shift_at_sinv`, `comm_at_sinv`, `hind_hra`, `recovery_after`, `recovery_from_init_after`, `recovery_exact_after`, `summary_recovery_after`, `frozen_recovery`, `listeners_recovery`, `ex_not_hind`, `ex_not_hind_dep`, `ex_recovery` | `RecoveryAfter.v` |
 | `cor-nomig` | 卸载之后没有要迁移的状态 | `opsrc_reachable`, `withdraw_initial`, `withdraw_initial_reachable` | `NoMigration.v` |
-| `thm-progress` | 进展 | `progress`, `quiet_settled`, `down_stuck` | `Progress.v` |
+| `thm-progress` | 进展 | `progress_a`, `quiet_settled_a`, `acyclic_wf`, `acyclic_rank`, `progress`, `quiet_settled`, `down_stuck` | `Progress.v` |
 | `thm-waits` | 无死锁 | `waits_above`, `client_above`, `blocked_waits`, `rank_progress`, `quiet_settled_by_waits` | `Waits.v` |
 | `thm-blame` | 归因链 | `inactive_missing`, `blame_chain`, `blame_chain_reachable` | `Glitch.v`, `Structured.v` |
 | `thm-explain` | 不静默失败 | `explain_rank`, `no_silent_failure`, `explain_sound`, `no_silent_failure_root`, `explains_blame`, `why_b`, `b_explained` | `Explain.v`, `Examples/ExplainEx.v` |
@@ -64,10 +64,10 @@
 | `thm-migrate` | 迁移 | `rel_migrate`, `migrate_midrun`, `migrate_one`, `migrate_observe`, `handles_migrate` | `Migrate.v`, `Examples/MigrateHandle.v` |
 | `thm-events` | 事件投递 | `hook_exact`, `reg_holder_unique`, `emit_exact`, `emit_only_active`, `emit_runs`, `emit_runs_reachable`, `bus_react_survival`, `emit_survival`, `emit_survival_quiet`, `emit_order`, `emit_fifo`, `begin_any_order`, `retired_never_runs`, `late_processing`, `emit_always_runs` | `Events.v`, `EventsSurv.v`, `EventsOrder.v`, `Examples/EmitInFlight.v` |
 | `thm-safety` | 汇总：安全 | `summary_wf` | `Summary.v` |
-| `thm-liveness` | 汇总：活性 | `summary_live` | `Summary.v` |
-| `thm-sum-recovery` | 汇总：恢复 | `summary_recovery` | `Summary.v` |
+| `thm-liveness` | 汇总：活性 | `summary_live`, `summary_settled_a` | `Summary.v` |
+| `thm-sum-recovery` | 汇总：恢复 | `summary_recovery`, `summary_recovery_key` | `Summary.v` |
 | `thm-sum-confluence` | 汇总：合流 | `summary_confluence`, `summary_static` | `Summary.v` |
-| `thm-clean` | 汇总：卸干净 | `summary_clean0` | `Summary.v` |
+| `thm-clean` | 汇总：卸干净 | `summary_clean0_a`, `summary_clean0` | `Summary.v` |
 | `thm-unified` | 统一陈述 | `unified_clauses`, `unified`, `store_clauses`, `store_no_contract` | `Unified.v`, `Examples/UnifiedStore.v` |
 | `thm-closure` | 带见证的效应在组合下封闭 | `witnessed_submonoid`, `pdiamond_witnessed`, `pbind_witnessed` | `EffectFun.v`, `Bridge.v` |
 | `thm-denote` | 程序解释为带见证的效应 | `denote_witnessed` | `Bridge.v` |

@@ -19,8 +19,9 @@
       [ReachP] (L1), [OnceP] (L4), [FreshP] (Fresh);
     - [Obligations rank Rb], a rank with a bound (no bound on the
       bodies, TermWF.v): [Terminates];
-    - [WfAbove], [Above] well-founded (a rank with a bound gives it,
-      [rankb_wf]): [SettledP], [CleanP];
+    - [Acyclic Σ prog], [Above] has no cycle (a well-founded [Above],
+      [WfAbove], and any rank give it; a rank with a bound gives
+      [WfAbove], [rankb_wf]): [SettledP], [CleanP];
     - [RecTier G], the recovery tier [RevertibleU Σ prog G] and
       [Covers G]: [RecoveryP];
     - [ConfTier G rank], the confluence tier [ConfHypsU Σ prog G],
@@ -184,7 +185,8 @@ Section Unified.
   Definition RankB (rank : C -> nat) (Rb : nat) : Prop :=
     (forall c c', Above Σ prog c c' -> rank c < rank c') /\ (forall c, rank c <= Rb).
 
-  (** [Above] well-founded: all that quiet-is-settled and [CleanP] use. *)
+  (** [Above] well-founded. It implies [Acyclic Σ prog] ([acyclic_wf]),
+      which is all that quiet-is-settled and [CleanP] use. *)
   Definition WfAbove : Prop := well_founded (fun c' c => Above Σ prog c c').
 
   Lemma rankb_wf rank Rb : RankB rank Rb -> WfAbove.
@@ -323,13 +325,13 @@ Section Unified.
   Lemma unified_terminates rank Rb : Obligations Σ prog rank Rb -> Terminates.
   Proof. intros Ho γ R; exact (proj1 (summary_live K_eq_dec Σ prog rank Rb γ Ho R)). Qed.
 
-  Lemma unified_settled : WfAbove -> SettledP.
-  Proof. intros Hwf γ R Q; exact (summary_settled K_eq_dec Σ prog γ Hwf R Q). Qed.
+  Lemma unified_settled : Acyclic Σ prog -> SettledP.
+  Proof. intros Hac γ R Q; exact (summary_settled_a K_eq_dec Σ prog γ Hac R Q). Qed.
 
   Lemma unified_liveness rank Rb : Obligations Σ prog rank Rb -> Liveness.
   Proof.
     intros Ho γ R; split; [exact (unified_terminates rank Rb Ho γ R)|].
-    exact (unified_settled (obligations_wf Σ prog rank Rb Ho) γ R).
+    exact (unified_settled (acyclic_wf Σ prog (obligations_wf Σ prog rank Rb Ho)) γ R).
   Qed.
 
   Lemma unified_recovery G : RecTier G -> RecoveryP.
@@ -345,8 +347,8 @@ Section Unified.
     - intros ins γ γs rs rss; exact (summary_static K_eq_dec Σ prog G rank ins γ γs rs rss Hc Hg Hr).
   Qed.
 
-  Lemma unified_clean : WfAbove -> CleanP.
-  Proof. intros Hwf ins γ rs; exact (summary_clean0 K_eq_dec Σ prog ins γ rs Hwf). Qed.
+  Lemma unified_clean : Acyclic Σ prog -> CleanP.
+  Proof. intros Hac ins γ rs; exact (summary_clean0_a K_eq_dec Σ prog ins γ rs Hac). Qed.
 
   Lemma isolation_global rank :
     (forall c c', Above Σ prog c c' -> rank c < rank c') -> TotalProv Σ prog -> IsolationG.
@@ -402,8 +404,8 @@ Section Unified.
     (forall rank, Ranked rank -> ReachP /\ OnceP /\ FreshP) /\
     (* a rank with a bound *)
     (forall rank Rb, Obligations Σ prog rank Rb -> Terminates) /\
-    (* [Above] well-founded *)
-    (WfAbove -> SettledP /\ CleanP) /\
+    (* [Above] acyclic *)
+    (Acyclic Σ prog -> SettledP /\ CleanP) /\
     (* the recovery tier *)
     (forall G, RecTier G -> RecoveryP) /\
     (* the confluence tier *)
@@ -427,7 +429,7 @@ Section Unified.
     pose proof (ct_obl _ _ _ H) as Ho.
     refine (conj unified_safety (conj (unified_liveness _ _ Ho)
               (conj (unified_recovery _ (contract_rec _ _ _ H)) (conj (unified_confluence _ _ Hc)
-              (conj (unified_clean (obligations_wf Σ prog _ _ Ho))
+              (conj (unified_clean (acyclic_wf Σ prog (obligations_wf Σ prog _ _ Ho)))
               (conj (unified_reach _ HR) (conj (unified_once _ HR)
               (conj (isolation_global rank HR (ct_total _ _ _ H))
               (conj unified_glitch (conj (unified_fresh _ HR) unified_subst)))))))))).

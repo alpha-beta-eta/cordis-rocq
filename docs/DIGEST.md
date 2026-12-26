@@ -4,7 +4,7 @@
 
 ## 1. 一段话
 
-对象是一个自足的生命周期演算（`theories/Calculus.v`，规则见 [RULES.md](calculus/RULES.md)）。它出自论文 *A Programming Paradigm for Spatiotemporal Composability*（arXiv:2608.25512v1）第 3–4 章，按插件运行时 Cordis 重新设计，但不以论文或 Cordis 为准。插件是服务操作上的程序：它依赖一些键、提供一些键，效应带精确的逆，卸载时逐项撤销；fiber 有四个状态，依赖变了就重新加载。整个 Rocq 开发约 10.8 万行，不用公理，在 Rocq 9.1 下编译（12-15 在 Rocq 9.0.1 下从头编译约四分钟）。
+对象是一个自足的生命周期演算（`theories/Calculus.v`，规则见 [RULES.md](calculus/RULES.md)）。它出自论文 *A Programming Paradigm for Spatiotemporal Composability*（arXiv:2608.25512v1）第 3–4 章，按插件运行时 Cordis 重新设计，但不以论文或 Cordis 为准。插件是服务操作上的程序：它依赖一些键、提供一些键，效应带精确的逆，卸载时逐项撤销；fiber 有四个状态，依赖变了就重新加载。整个 Rocq 开发约 11.3 万行（2026-12-26 时 `theories/`、`errors/`、`keys/` 合计），核心演算与元理论不用公理（§3.1 的几个引理与几处扩展的保守性结论用了函数外延性，见 [README](../README.md) "Axioms"），在 Rocq 9.1 下编译（12-15 在 Rocq 9.0.1 下从头编译约四分钟）。
 
 调研的结论是（[docs/research/README.md](research/README.md)"总体结论"）：演算处在几个领域的交点上，每个方向都有精确的局部对应（自由单子与处理器、高阶锁、结构化并发、可逆计算的 Square Property、ESR），但下面三样东西，没有哪个领域同时具备：
 
@@ -20,7 +20,7 @@
 
 没有人写出期望状态，但合流定理说任意调度、任意安装顺序的终态都等于静态组装，于是静态组装就是期望状态。由此得到一条与 Anvil（OSDI 2024）同形的最终稳定协调（ESR）定理，而且对每个调度都成立，不需要公平性。
 
-- 定理：`Dynamic.dynamic_confluence`、`static_assembly`；`Ext/ESR.esr`。
+- 定理：`Dynamic.dynamic_confluence`、`static_assembly`（两个终态都静止、无失败）；只有插入时任意安装顺序 `Ext/Orchestrator.install_order`；`Ext/ESR.esr`。
 - 边界：OSGi DS 默认的 reluctant 策略破坏合流（`Counterexamples/Reluctant.reluctant_not_confluent`）；启动时实时读别人的贡献也破坏合流（`Examples/LiveReadSchedules.v`）；有失败的终态要另走 errors/ 的版本（errors/ 的 `DynamicF.vdynamic_agree`）。
 - 对照：DSU 与组件模型按计划执行重配置，Nix 靠构造保证结果唯一，Kubernetes 由用户写出期望状态（[docs/research/incremental.md](research/incremental.md)、[components-dsu.md](research/components-dsu.md)）。
 
@@ -135,6 +135,6 @@
 
 - **对实现的精化。** 证明 Cordis（或"适配层加 Cordis 控制层"）精化演算，是第 8 条路线，冻结。研究者最可能先问的就是这一条。
 - **一般性。** 这是"带可撤销效应的动态组件"的一般理论，还是 Cordis 的模型？与 OSGi、Erlang 监督树、Kubernetes 的 reconcile 循环、systemd 的单元依赖、VS Code 扩展宿主的对照散在 docs/research/ 里，没有收拢成一个结论。
-- **统一的陈述。** 九条大性质（[PROPERTIES.md](properties/PROPERTIES.md)、[LOCALITY.md](properties/LOCALITY.md)）前提各不相同，没有合并成一个汇总定理。
-- **文献里有、这里还没有的。** 原子升级、可串行化视图的串行执行形式、全抽象的另一半、机密性（[docs/research/literature-properties.md）。
+- **统一的陈述。** `Unified.unified_clauses` 把大部分性质收成一条定理，每个条款只带自己的前提（[LEDGER.md](LEDGER.md) 第 6 节末）；前提不来自整张表的几条还在外面：耐心调度的 L4 与 Fresh、`LiveLoc` 的局部活性、`RecoveryLoc` 的局部恢复。
+- **文献里有、这里还没有的。** 原子升级、可串行化视图的串行执行形式、全抽象的另一半、机密性（[docs/research/literature-properties.md](research/literature-properties.md)）。
 - **定量。** 按 fiber 的步数界已有（`ReachFiber.v`，V(n) ≤ 1 + Σ_{m≺n} S(m) 同论文），每个 target 变化至多付一个加载周期 3Kb+4；时间与重启次数没有单独的界。

@@ -67,7 +67,7 @@
 | 层 | 前提 | 全局在哪里 |
 |---|---|---|
 | `summary_wf` | 无 | — |
-| `summary_live` | `Obligations rank Rb` | 每条 `Above` 边降秩，秩有上界（12-21 起不要 `Bounded`，`TermWF.termination_wf`）；其中"静止即落定"只要 `Above` 良基（`summary_settled`） |
+| `summary_live` | `Obligations rank Rb` | 每条 `Above` 边降秩，秩有上界（12-21 起不要 `Bounded`，`TermWF.termination_wf`）；其中"静止即落定"只要 `Above` 无环（`summary_settled_a`） |
 | `summary_recovery` | `RevertibleU G`、`Covers G` | `Covers` 对整张表；良态只对组件体里出现的操作（`OpUsed`），原来的 `Revertible` 要求**所有**操作 `WellBehaved` |
 | `summary_confluence`、`summary_static` | `ConfHypsU`、`Covers`、`RankInc`、两端 `NoFailed`（12-21 起不要 `TotalProv`） | 全部组件；两端都没有任何失败（不要 `Bounded`，也不要秩有上界） |
 

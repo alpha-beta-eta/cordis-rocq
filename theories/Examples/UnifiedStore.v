@@ -105,7 +105,7 @@ Proof.
   destruct (Hr rank (Unified.obligations_ranked VS prog _ _ store_obligations)) as (H1 & H4 & Hf).
   exact (conj Hs (conj Hg (conj Hu (conj Hi (conj H1 (conj H4 (conj Hf
            (conj (Unified.unified_liveness Nat.eq_dec VS prog _ _ store_obligations)
-           (conj (proj2 (Hcl (obligations_wf VS prog _ _ store_obligations)))
+           (conj (proj2 (Hcl (acyclic_wf VS prog (obligations_wf VS prog _ _ store_obligations))))
                  (Hrec _ store_rec_tier)))))))))).
 Qed.
 

@@ -267,12 +267,15 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
 5. **进展**
    - **不死锁**(**已证**,`theories/Progress.v`):定义"稳定"(`settled`):失败的 fiber 停在
      Inactive;不该运行的停在 Inactive;该运行的处于 Active 且 ω 等于 target;没有 Loading 或
-     Unloading 的 fiber。定理 `quiet_settled`:没有生命周期规则可用的状态一定稳定;
-     `progress`:任意状态要么稳定,要么有某条生命周期规则可走;`progress_reachable` 是从初始
+     Unloading 的 fiber。定理 `quiet_settled_a`:没有生命周期规则可用的状态一定稳定;
+     `progress_a`:满足 `WF` 与 `Inv2` 的任意状态要么稳定,要么有某条生命周期规则可走;`progress_reachable_a` 是从初始
      状态可达的特例。
    - 假设:组件间的 `Above` 关系(c 提供了 c' 声明的某个键,或 c 的程序可能 spawn c'、c' 是 c 的事件处理器)没有
-     无限上升链,对应论文"≺ 无环且注册有界"。
-   - 唯一可能等待的地方是卸载:等依赖者离开(在撤销任何一项之前),或等子 fiber 被移除。证明沿 `Above` 做良基归纳。
+     环(`Acyclic`:没有 c 经一串 `Above` 回到自己),即论文的"≺ 无环"。一个状态只有有穷多个 fiber,
+     无环就使"在场 fiber 的组件之间的 `Above`"良基(`present_wf_acyclic`),证明只用到这一点。
+     `Above` 没有无限上升链(`acyclic_wf`)或有沿 `Above` 递增的秩(`acyclic_rank`,不要上界)都推出无环;
+     `quiet_settled`、`progress`、`progress_reachable`(前提是无限上升链)与 `quiet_settled_r`(前提是秩)是推论。
+   - 唯一可能等待的地方是卸载:等依赖者离开(在撤销任何一项之前),或等子 fiber 被移除。证明沿在场组件之间的 `Above` 做良基归纳。
      为此新增两条不变式(`Inv2`,`inv2_step` 证明其保持性):不同绑定的 pid 互不相同;子 fiber
      的组件出现在父组件程序的某个 spawn 中,或是父组件的事件处理器。
    - **终止**(**已证**,`theories/Termination.v`):只执行生命周期规则时步数有限。

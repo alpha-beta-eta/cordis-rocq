@@ -12,12 +12,16 @@
     The only place a fiber can wait is while Unloading: for the dependents
     of its provisions to leave (before it undoes anything), or for a child
     to be removed. Waiting cannot
-    go round in a circle provided the relation "provides a key the other
-    declares, or may spawn it" between components has no infinite ascending
-    chain, the counterpart of the paper's assumption that ≺ is acyclic and
-    registration bounded. *)
+    go round in a circle provided the relation [Above] ("provides a key
+    the other declares, or may spawn it") between components has no cycle
+    ([Acyclic]), the paper's assumption that ≺ is acyclic: a state has
+    finitely many fibers, so that is all the proofs need
+    ([present_wf_acyclic], [quiet_settled_a], [progress_a]). The section
+    hypothesis [Hwf] (no infinite ascending chain) implies it
+    ([acyclic_wf]), and so does a rank with no bound ([acyclic_rank]); the
+    forms under [Hwf] are kept as corollaries. *)
 
-From Stdlib Require Import List PeanoNat Bool Lia Wf_nat.
+From Stdlib Require Import List PeanoNat Bool Lia Wf_nat ListDec Relations Transitive_Closure.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery.
 Import ListNotations.
 
@@ -449,6 +453,91 @@ Section Progress.
     pose proof (max_rank_spec rank γ m fm W Hm); lia.
   Qed.
 
+  (** ** Acyclicity is enough *)
+
+  (** No component is above itself through a chain of [Above]: the
+      paper's assumption that ≺ is acyclic. *)
+  Definition Acyclic : Prop := forall c, ~ clos_trans C Above c c.
+
+  Lemma acyclic_wf : well_founded (fun c' c => Above c c') -> Acyclic.
+  Proof.
+    intros Hw c Hc.
+    set (R := fun c' c => Above c c').
+    assert (F : forall x y, clos_trans C Above x y -> clos_trans C R y x).
+    { intros x y H; induction H as [x y H|x y z _ IH1 _ IH2];
+        [apply t_step; exact H | exact (t_trans _ _ _ _ _ IH2 IH1)]. }
+    assert (N : forall x, Acc (clos_trans C R) x -> ~ clos_trans C R x x).
+    { intros x A; induction A as [x _ IH]; intros Hx; exact (IH x Hx Hx). }
+    exact (N c (wf_clos_trans C R Hw c) (F c c Hc)).
+  Qed.
+
+  Lemma acyclic_rank (rank : C -> nat) :
+    (forall c c', Above c c' -> rank c < rank c') -> Acyclic.
+  Proof.
+    intros Hrank c Hc.
+    assert (G : forall x y, clos_trans C Above x y -> rank x < rank y).
+    { intros x y H; induction H as [x y H|x y z _ IH1 _ IH2]; [exact (Hrank x y H) | lia]. }
+    pose proof (G c c Hc); lia.
+  Qed.
+
+  (** An ascending chain from [c] through present fibers, by name. *)
+  Inductive UpChain (γ : State) : C -> list nat -> Prop :=
+  | uc_nil c : UpChain γ c []
+  | uc_cons c m fm l :
+      Above c (fcomp fm) -> fibers γ m = Some fm -> UpChain γ (fcomp fm) l ->
+      UpChain γ c (m :: l).
+
+  Lemma upchain_split (γ : State) c l1 m l2 :
+    UpChain γ c (l1 ++ m :: l2) ->
+    exists fm, fibers γ m = Some fm /\ clos_trans C Above c (fcomp fm) /\ UpChain γ (fcomp fm) l2.
+  Proof.
+    revert c; induction l1 as [|x l1 IH]; intros c H.
+    - inversion H as [|c0 m0 fm l0 HA Hm Hl]; subst.
+      exists fm; split; [exact Hm | split; [apply t_step; exact HA | exact Hl]].
+    - inversion H as [|c0 m0 fx l0 HA Hx Hl]; subst.
+      destruct (IH _ Hl) as (fm' & Hm & Ht & Hc).
+      exists fm'; split; [exact Hm | split; [exact (t_trans _ _ _ _ _ (t_step _ _ _ _ HA) Ht) | exact Hc]].
+  Qed.
+
+  Lemma upchain_names (γ : State) c l :
+    WF γ -> UpChain γ c l -> incl l (names Σ γ).
+  Proof.
+    intros W H; induction H as [c|c m fm l _ Hm _ IH]; intros x Hx; [destruct Hx|].
+    destruct Hx as [<-|Hx]; [exact (in_names K_eq_dec Σ prog γ m fm W Hm) | exact (IH x Hx)].
+  Qed.
+
+  Lemma upchain_short (γ : State) c l :
+    Acyclic -> WF γ -> UpChain γ c l -> length l <= next γ.
+  Proof.
+    intros Hac W H.
+    destruct (NoDup_dec Nat.eq_dec l) as [D|D].
+    - pose proof (NoDup_incl_length D (upchain_names γ c l W H)) as Hl.
+      unfold names in Hl; rewrite length_seq in Hl; exact Hl.
+    - destruct (not_NoDup (fun x y => match Nat.eq_dec x y with left e => or_introl e | right e => or_intror e end) D) as (m & l1 & l2 & l3 & ->).
+      destruct (upchain_split γ c l1 m (l2 ++ m :: l3) H) as (fm & Hm & _ & H2).
+      destruct (upchain_split γ _ l2 m l3 H2) as (fm' & Hm' & Ht & _).
+      rewrite Hm in Hm'; injection Hm' as <-.
+      destruct (Hac _ Ht).
+  Qed.
+
+  Lemma acc_upchain (γ : State) h c :
+    (forall l, UpChain γ c l -> length l < h) -> Acc (AboveIn γ) c.
+  Proof.
+    revert c; induction h as [|h IH]; intros c Hh.
+    - pose proof (Hh [] (uc_nil γ c)); cbn in *; lia.
+    - constructor; intros c' [HA (m & fm & Hm & <-)].
+      apply IH; intros l Hl.
+      pose proof (Hh (m :: l) (uc_cons γ c m fm l HA Hm Hl)); cbn in *; lia.
+  Qed.
+
+  (** [γ] has finitely many fibers, so acyclicity makes [AboveIn γ]
+      well-founded. *)
+  Lemma present_wf_acyclic (γ : State) :
+    Acyclic -> WF γ -> well_founded (AboveIn γ).
+  Proof.
+    intros Hac W c; apply (acc_upchain γ (S (next γ))); intros l Hl.
+    pose proof (upchain_short γ c l Hac W Hl); lia.
+  Qed.
   (** Where only [L-Begin] may still apply, nothing is Loading or
       Unloading, nothing is disposed, and every Active fiber agrees with
       its target. Stated with the well-foundedness of [AboveIn γ] only;
@@ -599,34 +688,42 @@ Section Progress.
     cbn [step] in E; rewrite Hn, Hl, Ht in E; discriminate.
   Qed.
 
+  (** The weakest form: [Above] has no cycle. [Hwf] and a rank with no
+      bound each imply it ([acyclic_wf], [acyclic_rank]); the two forms
+      below are its corollaries. *)
+  Theorem quiet_settled_a (γ : State) :
+    Acyclic -> WF γ -> Inv2 γ -> quiet K_eq_dec Σ prog γ -> settled γ.
+  Proof. intros Hac W I; exact (quiet_settled_in γ W I (present_wf_acyclic γ Hac W)). Qed.
+
   Theorem quiet_settled (γ : State) :
     WF γ -> Inv2 γ -> quiet K_eq_dec Σ prog γ -> settled γ.
-  Proof. intros W I; exact (quiet_settled_in γ W I (present_wf γ)). Qed.
+  Proof. exact (quiet_settled_a γ (acyclic_wf Hwf)). Qed.
 
   (** A rank increasing along [Above] is enough, with no bound on it and
       without [Hwf]. *)
   Theorem quiet_settled_r (rank : C -> nat) (γ : State) :
     (forall c c', Above c c' -> rank c < rank c') ->
     WF γ -> Inv2 γ -> quiet K_eq_dec Σ prog γ -> settled γ.
-  Proof. intros Hrank W I; exact (quiet_settled_in γ W I (present_wf_rank rank γ Hrank W)). Qed.
+  Proof. intros Hrank; exact (quiet_settled_a γ (acyclic_rank rank Hrank)). Qed.
 
   (** ** Progress *)
   Definition enabled (γ : State) : bool :=
     existsb (fun n => existsb (fun ℓ => match step γ ℓ with Some _ => true | None => false end)
                               (lifecycle_labels n)) (names Σ γ).
 
-  (** A state is settled, or some lifecycle rule applies. *)
-  Theorem progress (γ : State) :
-    WF γ -> Inv2 γ ->
+  (** A state is settled, or some lifecycle rule applies; [Above] need
+      only be acyclic. *)
+  Theorem progress_a (γ : State) :
+    Acyclic -> WF γ -> Inv2 γ ->
     settled γ \/ exists n ℓ γ', In ℓ (lifecycle_labels n) /\ step γ ℓ = Some γ'.
   Proof.
-    intros W I.
+    intros Hac W I.
     destruct (enabled γ) eqn:E.
     - right; apply existsb_exists in E as (n & _ & E).
       apply existsb_exists in E as (ℓ & Hin & E).
       destruct (step γ ℓ) as [γ'|] eqn:Hs; [|discriminate].
       exists n, ℓ, γ'; auto.
-    - left; apply quiet_settled; auto.
+    - left; apply quiet_settled_a; auto.
       intros n ℓ Hin.
       destruct (fibers γ n) as [f|] eqn:Hn; [|exact (step_absent γ n ℓ Hn Hin)].
       destruct (step γ ℓ) as [γ'|] eqn:Hs; [|reflexivity].
@@ -635,9 +732,14 @@ Section Progress.
       apply existsb_exists; exists ℓ; split; [exact Hin | rewrite Hs; reflexivity].
   Qed.
 
+  Theorem progress (γ : State) :
+    WF γ -> Inv2 γ ->
+    settled γ \/ exists n ℓ γ', In ℓ (lifecycle_labels n) /\ step γ ℓ = Some γ'.
+  Proof. exact (progress_a γ (acyclic_wf Hwf)). Qed.
+
   (** Every reachable state is settled or can take a lifecycle step. *)
-  Corollary progress_reachable ls (γ : State) :
-    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ ->
+  Corollary progress_reachable_a ls (γ : State) :
+    Acyclic -> run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ ->
     settled γ \/ exists n ℓ γ', In ℓ (lifecycle_labels n) /\ step γ ℓ = Some γ'.
   Proof.
     assert (G : forall γ0 ls γ, WF γ0 -> Prov γ0 -> Inv2 γ0 ->
@@ -648,8 +750,13 @@ Section Progress.
         exact (IH γ0' γ1 (preservation K_eq_dec Σ prog γ0 γ0' ℓ W0 Hs)
                   (prov_step K_eq_dec Σ prog γ0 γ0' ℓ W0 P0 Hs)
                   (inv2_step γ0 γ0' ℓ W0 P0 I0 Hs) H). }
-    intros H.
+    intros Hac H.
     destruct (G _ ls γ (wf_init K_eq_dec Σ prog) (prov_init Σ prog) inv2_init H) as [W I].
-    apply progress; auto.
+    apply progress_a; auto.
   Qed.
+
+  Corollary progress_reachable ls (γ : State) :
+    run_labels K_eq_dec Σ prog (@init K Σ C) ls = Some γ ->
+    settled γ \/ exists n ℓ γ', In ℓ (lifecycle_labels n) /\ step γ ℓ = Some γ'.
+  Proof. exact (progress_reachable_a ls γ (acyclic_wf Hwf)). Qed.
 End Progress.

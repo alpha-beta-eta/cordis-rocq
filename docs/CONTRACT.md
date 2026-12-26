@@ -8,7 +8,7 @@
 
 义务分成四档，对应汇总定理的四层。做到哪一档，就换来哪一层的保证。档位与检查项沿用审计的编号（[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md)），前提的精确含义见 [LEDGER.md](LEDGER.md)。
 
-**四档是一个格里的一条链。** 前提按包含排序，每条保证有它的最小前提，前提越强、保证越多，这些前提构成一个格。四层的最小前提如下：安全不要前提；活性只要有上界的秩（第 1 档的 L2；不要有界，`TermWF.termination_wf`），其中"静止即落定"只要依赖关系良基（`summary_settled`）；恢复要服务可撤销与相遇受控（第 2 档的 R1–R4 加服务的可撤销档）；合流要服务可合流，加秩、相遇受控（第 3 档），不要有界，也不要秩有上界，12-21 起也不要完整提供 C1（`summary_confluence`）。服务两档里对单个操作的要求，只针对组件体里出现的操作（`RevertibleU`、`ConfHypsU`）。其中活性与恢复互不需要对方的前提，合流用到的也是秩（L2，不要上界），不需要可撤销。第 1 档的 L1（有界）已不是哪条汇总定理的前提，只给步数的数值界（`ReachCost`、`ReachFiber`），以及局部活性（`LiveLoc`）。所以：
+**四档是一个格里的一条链。** 前提按包含排序，每条保证有它的最小前提，前提越强、保证越多，这些前提构成一个格。四层的最小前提如下：安全不要前提；活性只要有上界的秩（第 1 档的 L2；不要有界，`TermWF.termination_wf`），其中"静止即落定"只要依赖关系无环（`summary_settled_a`）；恢复要服务可撤销与相遇受控（第 2 档的 R1–R4 加服务的可撤销档）；合流要服务可合流，加秩、相遇受控（第 3 档），不要有界，也不要秩有上界，12-21 起也不要完整提供 C1（`summary_confluence`）。服务两档里对单个操作的要求，只针对组件体里出现的操作（`RevertibleU`、`ConfHypsU`）。其中活性与恢复互不需要对方的前提，合流用到的也是秩（L2，不要上界），不需要可撤销。第 1 档的 L1（有界）已不是哪条汇总定理的前提，只给步数的数值界（`ReachCost`、`ReachFiber`），以及局部活性（`LiveLoc`）。所以：
 
 - 第 1、2 档彼此独立。只做到 R1–R4、启动却可能无界的插件，仍然得到恢复精确性；启动无界也不妨碍活性。
 - 服务的两档互不蕴含（`Services/Tiers.v`）。服务只满足合流档、不满足可撤销档时，按链式读法，第 3 档要求的东西它够不着；按格来读，插件做到第 1 档加 C2–C5 与 R3，就得到活性与合流（C1 已不是合流的前提）；两者在第 1 档里都只用到 L2。（定理只到这里；R1、R2、R4 管的是真实插件的卸载是否与模型一致，涉及重启与卸载的场景实际上仍要做到。）
@@ -26,9 +26,9 @@
 | 你读到的依赖始终是同一份一致的快照；同一段生命里两次读同一个依赖，读到的是同一个版本 | `GlitchTVC.tvc_reachable`、`single_version`、`GlitchSerial.episode_serial` | 0 |
 | 提供者撤回后重新提供，你会重新加载，不会拿着过期的值继续运行 | DESIGN.md 差异 b；`NoReuse.no_use_after_withdraw` | 0 |
 | 事件只在你 Active 时送达，每条有效登记恰好一次 | `Events.emit_exact`、`emit_only_active` | 0（扩展模型；Cordis 会送给卸载中的插件，`Examples/EmitUnload.cordis_delivers_unloading`） |
-| 输入停下来以后，生命周期步会终止；你没运行时，一定缺某个依赖 | `summary_live`、`Glitch.inactive_missing` | 1 |
+| 输入停下来以后，生命周期步会终止；停下来时你没运行、也没有失败，就一定缺某个依赖 | `summary_live`、`Glitch.inactive_missing` | 1 |
 | 你被卸载以后，你做过的一切，包括运行期在事件处理器里做的，都被精确撤销 | `summary_recovery`、`Runtime.effect_exact` | 2 |
-| 你的插件在任何调度、任何安装顺序下，终态都一样，并且等于静态组装 | `summary_confluence`、`summary_static` | 3 |
+| 你的插件在任何调度下，终态都一样，并且等于静态组装（两个终态都静止、无失败）；只有插入时，安装顺序也不影响终态 | `summary_confluence`、`summary_static`；`Ext/Orchestrator.install_order` | 3 |
 | 你可以把插件换成外界看不出区别的实现，依赖你的插件察觉不到 | `Subst.step_rel`、`subst_midrun`、`subst_one`、`rel_indist` | 与档位无关，要求新旧两版逐行相关；"察觉不到"要求关系在公共键上是观察等价（`Pub`），其余各行与自身相关（`subst_one`），只碰公共键是一个充分条件 |
 | 换了实现以后，汇总定理的前提里，只有新版本自己的几项要重新检查 | `SubstSummary.v`；静止即落定与合流两条结论不用任何检查就能搬回（`SubstConclude.v`） | 同上 |
 | 别的插件出错或违规，不影响你所在的那组守规矩、自成一体的插件 | `ClosureLoc`、`ClosureProj`、`RecoveryLoc`、`LiveLoc` | 这组插件满足相应各档 |

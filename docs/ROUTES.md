@@ -37,7 +37,7 @@
 
 - 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层；推论 `summary_clean`（插入过的组件都又处置掉时，静止、无失败的终态里一个 fiber、一个绑定都不剩）与只要秩、允许失败的 `summary_clean0`。统一陈述 `Unified.unified_clauses`：每条性质一个条款，只带自己的前提。
 - 前提已经尽量拆开减弱：终止与活性不要程序有界（`TermWF.termination_wf`），服务层合流各档不要完整提供（`StateConf.confluence_no_total`），控制层合流去不掉完整提供（`ConfNoTotal.control_confluence_needs_total`）。前提的现状见 [LEDGER.md](LEDGER.md)。
-- 核心不用公理（[README](../README.md) "Axioms"）。在 Rocq 9.1 与 9.0.1 下都从头编译通过（core、errors/、keys/），`Print Assumptions` 都是 Closed；没编的只有 `difftest/`、`viz/` 下的抽取文件。
+- 核心不用公理（[README](../README.md) "Axioms"）。在 Rocq 9.1 与 9.0.1 下都从头编译通过（core、errors/、keys/），核心定理的 `Print Assumptions` 都是 Closed（用到函数外延性的几处见 README "Axioms"）；没编的只有 `difftest/` 下的抽取文件。
 - 四轮审查（审查记录已删除，见提交 `7bf8708`）的发现都已处理：空真与建模疏漏改了定理，打包的前提在定理里拆开，夸大与不一致改了文档，反例写进 `theories/Counterexamples/`。
 - 按读者写了三个入口，共用一份前提账本：[PROMISES.md](PROMISES.md)（用户）、[CONTRACT.md](CONTRACT.md)（插件作者）、[DIGEST.md](DIGEST.md)（研究者）、[LEDGER.md](LEDGER.md)（每条前提由谁负责、怎样检查、哪些性质用到、去掉以后的反例）。
 

@@ -18,7 +18,7 @@
 | 层 | 一句话 | 定理 | 前提 |
 |---|---|---|---|
 | 安全 | 用到的东西都还活着；提供者比依赖者活得久 | `summary_wf`；`provider_outlives`、`begin_requires_deps`（`Ordering.v`） | 无 |
-| 活性 | 输入停下来以后，系统会静止，并且静止时已经落定 | `summary_live` | 组件义务（有上界的秩；不要 `Bounded`，`TermWF.termination_wf`）；"静止即落定"只要 `Above` 良基（`summary_settled`） |
+| 活性 | 输入停下来以后，系统会静止，并且静止时已经落定 | `summary_live` | 组件义务（有上界的秩；不要 `Bounded`，`TermWF.termination_wf`）；"静止即落定"只要 `Above` 无环（`summary_settled_a`） |
 | 恢复精确性 | 一个插件卸载以后，服务状态等价于它从来没装过 | `summary_recovery`（`recovery_exact`）；运行期效应 `effect_exact` | `RevertibleU G`（良态只对组件体里出现的操作）、`Covers G` |
 | 合流 | 终点只由插件集合决定，与调度、安装顺序无关，并且等于静态组装 | `summary_confluence`、`summary_static`（`dynamic_agree`）；含反应 `react_agree` | `ConfHypsU G`、`Covers G`、秩（不要 `Bounded`，也不要秩有上界），终态无失败；12-21 起不要 `TotalProv`（只看控制层时才必需，`ConfNoTotal.control_confluence_needs_total`） |
 

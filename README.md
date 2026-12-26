@@ -123,7 +123,7 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | File | Contents |
 |---|---|
 | `Calculus.v`, `Examples/Basic.v` | the lifecycle calculus: programs, fibers, bindings, the step function; computed runs |
-| `Preservation.v` … `Termination.v` | well-formedness, ordering, recovery, progress, termination |
+| `Preservation.v`, `Ordering.v`, `Recovery.v`, `Progress.v`, `Termination.v` | well-formedness, ordering, recovery, progress, termination |
 | `TermWF.v` | termination without bounded bodies, from a bounded rank along `Above` |
 | `Waits.v` | deadlock freedom as one rule-independent lemma: waiting climbs `Above` |
 | `Runtime.v`, `Derived.v` | runtime effects (a reaction is a child fiber; disposing it is exact); derived forms (isolation, the availability check) |
@@ -194,7 +194,7 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | The same narrowings with independence only after the operation: `CoPairD` pairs only; keys of one component only, not narrower | `RecoveryAfterLoc.v`: `recovery_dep_after`, `recovery_from_init_dep_after`, `recovery_loc_after`; `Counterexamples/RecoveryLocPair.v`: `loc_pairs_not_enough` |
 | Disposing a runtime effect is exact, whatever other fibers did | `Runtime.v`: `effect_exact`, `effect_exact_inactive` |
 | Isolation keeps boundedness, complete provision and rank; independence carries over from the stronger `CoPairAny` on the base table | `Derived.v`: `scoped_bounded`, `scoped_total`, `scoped_rank`, `scoped_ind` |
-| Progress (quiet states are settled) | `Progress.v`: `quiet_settled` (via `down_stuck`: where only `L-Begin` may apply, nothing is Loading, Unloading or disposed), `progress`, `progress_reachable` |
+| Progress (quiet states are settled), when `Above` has no cycle (`Acyclic`; a well-founded `Above` or a rank implies it) | `Progress.v`: `quiet_settled_a` (via `down_stuck_in`: where only `L-Begin` may apply, nothing is Loading, Unloading or disposed), `progress_a`, `progress_reachable_a`; the forms under a well-founded `Above`, `quiet_settled`, `progress`, `progress_reachable`, are corollaries |
 | No deadlock as an instance of one lemma: waiting climbs `Above`, and a set where everyone waits on someone higher in a well-founded order is empty | `Waits.v`: `waits_above`, `client_above`, `blocked_waits`, `rank_progress`, `quiet_settled_by_waits` |
 | Eventually stable reconciliation (Anvil's ESR) with static assembly as the desired state, no fairness needed | `Ext/ESR.v`: `esr` |
 | Termination of lifecycle runs, from a bounded rank alone, no bounded bodies | `TermWF.v`: `termination_wf`, `no_infinite_run_wf`, `no_infinite_run_reachable_wf` (the form the summary theorems use: no invariant attached); the paper's form `Acc LStepRel`, `termination_of_wf`. The numeric measure of `Termination.v` (`phi_drop`) asks bounded bodies and serves the numeric bounds |
@@ -215,7 +215,7 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | ⟦·⟧ commutes with the steps: an op or provision step is one stage of `denote`; its undo applies that stage's inverse | `Bridge.v`: `op_stage`, `op_undo`, `prov_stage`, `prov_undo` |
 | A fiber loading by itself to Active reaches the store `denote` gives; its new undo items compose to `denote`'s inverse | `Bridge.v`: `lone_denote` |
 | Dispatch on the ordered bus admits no equivalence under which registrations commute | `Observe.v`: `bus_no_commute` |
-| Summary: specification + obligations give safety, liveness, recovery, confluence; liveness needs a rank with a bound, no bounded bodies; quiet is settled when `Above` is well-founded; confluence needs a rank but no bounded bodies, no bound on the rank and no `TotalProv`; nothing left once every insertion was disposed, from `Above` well-founded alone, failures allowed | `Summary.v`: `summary_wf`, `summary_live`, `summary_settled`, `summary_settled_r`, `summary_recovery`, `summary_confluence`, `summary_static`, `summary_clean0` |
+| Summary: specification + obligations give safety, liveness, recovery, confluence; liveness needs a rank with a bound, no bounded bodies; quiet is settled when `Above` is acyclic; confluence needs a rank but no bounded bodies, no bound on the rank and no `TotalProv`; recovery also key by key while the fiber is installed; nothing left once every insertion was disposed, from `Above` acyclic alone, failures allowed | `Summary.v`: `summary_wf`, `summary_live`, `summary_settled_a`, `summary_recovery`, `summary_recovery_key`, `summary_confluence`, `summary_static`, `summary_clean0_a` (`summary_settled`, `summary_settled_r`, `summary_clean0`, `summary_clean0_r` are corollaries) |
 | One statement gives every property, each clause with its own premise and execution condition: safety, liveness, recovery, confluence, reach (L1), at most one restart (L4), fault isolation (C-loc), glitch freedom (P2c, P2-tvc, P2s at episode granularity, Fresh), substitutability and migration (P1, P4); events (P3) and reload (P4) as instances | `Unified.v`: `unified_clauses`, `unified`, `unified_events`, `unified_reload`; `Examples/UnifiedStore.v` |
 | `TotalProv` and no self-caused `EConflict`/`EUnresolved` follow from a syntactic check of each program | `ProvCheck.v`: `provok_total`, `provinv_reachable`, `provok_no_self_fail`, `checked_no_self_fail` |
 | Lifetimes nest along parent and dependency edges; a freed name stays free | `Structured.v`: `installed_closed`, `gone_forever`, `popped_child_gone` |
@@ -308,7 +308,7 @@ Rocq states it for effect functions.
 ## Axioms
 
 The calculus and its metatheory use no axioms (`Print Assumptions` reports them
-closed under the global context). In §3.1, `Twisted.recover_track` and
-`EffectFun.sequence_recovery` use functional extensionality, and so do the conservativity results of two
+closed under the global context). In §3.1, `Twisted.track_hom`, `tracks_tcomps`, `recover_track` and
+`EffectFun.eff_monoid`, `effect_eta`, `effect_diamonds`, `sequence_recovery` use functional extensionality, and so do the conservativity results of two
 extensions: `Ext/Optional.v`'s `xstep_conservative` (with `xrun_conservative`) and `Ext/OptIntersect.v`'s
 `oi_of_intersect` and `oi_of_optional`.

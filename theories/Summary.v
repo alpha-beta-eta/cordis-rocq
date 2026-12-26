@@ -19,9 +19,9 @@
     - Component obligations ([Obligations]): a bounded rank increases
       along [Above]. Programs need not be bounded: termination holds
       without it (TermWF.v). Only termination needs all of it. That a
-      quiet state is settled needs only [Above] to be
-      well-founded ([summary_settled]), or only a rank, with no bound
-      ([summary_settled_r]); confluence needs only a rank ([RankInc]).
+      quiet state is settled needs only [Above] to have no cycle
+      ([summary_settled_a]; a well-founded [Above] or a rank with no
+      bound implies it); confluence needs only a rank ([RankInc]).
       Totality ([TotalProv]: every path to [Done] provides every key the
       component may provide) is not asked: under the confluent tier the
       agreement of two final states is proved without it (StateConf.v,
@@ -32,16 +32,19 @@
     Then, for every state reachable from the initial state:
     1. it is well formed (no hypothesis);
     2. lifecycle steps from it terminate (obligations), and where none
-       applies the state is settled (a well-founded [Above], or a rank);
+       applies the state is settled ([Above] acyclic, which a
+       well-founded [Above] or a rank implies);
     3. a fiber that is not installed has left the store as the shadow
-       execution without its operations would (revertible tier);
+       execution without its operations would; key by key, so does an
+       installed fiber at every key where it holds no pending inverse
+       (revertible tier);
     4. two orchestrated executions with the same inputs that end quiet
        with no failed fiber agree up to renaming, and agree with static
        assembly (confluent tier and a rank); in particular,
        when every component inserted was disposed again, such a state
        holds no fiber and no binding ([summary_clean]). That last part
-       needs only a well-founded [Above] (or a rank), failures allowed
-       ([summary_clean0], section 6).
+       needs only [Above] acyclic, failures allowed ([summary_clean0_a],
+       section 6).
 
     Every part is a corollary of a theorem proved elsewhere; this file
     only bundles the hypotheses and checks that they fit together. *)
@@ -114,27 +117,28 @@ Section Summary.
 
   (** ** 2. Liveness: the obligations *)
 
-  (** A quiet reachable state is settled: [Above] well-founded is enough,
-      neither bounded bodies nor a numeric rank are needed. *)
+  (** A quiet reachable state is settled: [Above] need only have no
+      cycle ([Acyclic], the paper's assumption that ≺ is acyclic);
+      neither bounded bodies nor a rank are needed. *)
+  Theorem summary_settled_a (γ : State) :
+    Acyclic Σ prog -> Reachable γ -> quiet K_eq_dec Σ prog γ -> settled Σ prog γ.
+  Proof.
+    intros Hac [ls H] Q.
+    pose proof (tinvw_reachable K_eq_dec Σ prog ls γ H) as T.
+    exact (quiet_settled_a K_eq_dec Σ prog γ Hac (tw_wf _ _ _ _ T) (tw_inv2 _ _ _ _ T) Q).
+  Qed.
+
+  (** Its two corollaries: [Above] well-founded, or a rank with no bound
+      (these two premises do not imply each other; each implies
+      [Acyclic]). *)
   Theorem summary_settled (γ : State) :
     well_founded (fun c' c => Above Σ prog c c') -> Reachable γ ->
     quiet K_eq_dec Σ prog γ -> settled Σ prog γ.
-  Proof.
-    intros Hwf [ls H] Q.
-    destruct (progress_reachable K_eq_dec Σ prog Hwf ls γ H) as [S | (n & ℓ & γ' & Hin & Hs)];
-      [exact S|].
-    rewrite (Q n ℓ Hin) in Hs; discriminate.
-  Qed.
+  Proof. intros Hwf; exact (summary_settled_a γ (acyclic_wf Σ prog Hwf)). Qed.
 
-  (** The same with a rank and no bound on it (the two premises do not
-      imply each other). *)
   Theorem summary_settled_r rank (γ : State) :
     RankInc rank -> Reachable γ -> quiet K_eq_dec Σ prog γ -> settled Σ prog γ.
-  Proof.
-    intros Hrank [ls H] Q.
-    pose proof (tinvw_reachable K_eq_dec Σ prog ls γ H) as T.
-    exact (quiet_settled_r K_eq_dec Σ prog rank γ Hrank (tw_wf _ _ _ _ T) (tw_inv2 _ _ _ _ T) Q).
-  Qed.
+  Proof. intros Hrank; exact (summary_settled_a γ (acyclic_rank Σ prog rank Hrank)). Qed.
 
   Theorem summary_live rank Rb (γ : State) :
     Obligations rank Rb -> Reachable γ ->
@@ -160,6 +164,24 @@ Section Summary.
   Proof.
     intros [Hwb Hri] HG.
     exact (recovery_from_init K_eq_dec Σ prog Hwb
+             (fun k a b ta tb Cab Ht => Hri a b ta tb (HG k a b Cab) Ht) n ls γ σ).
+  Qed.
+
+  (** The same key by key, with nothing asked of the end state: at every
+      key where [n] holds no pending inverse, even while [n] is still
+      installed, the store is what the other fibers alone produce. The
+      theorem above is the case where [n] holds nothing at all. *)
+  Theorem summary_recovery_key G n ls (γ : State) σ :
+    RevertibleU G -> Covers G ->
+    shadow_run K_eq_dec Σ prog n (@init K Σ C) ls (fun _ => None) = Some (γ, σ) ->
+    forall k, match binds Σ γ k, σ k with
+              | Some b, Some s => pend_list K_eq_dec Σ k (pid Σ b) (pacc Σ γ n) = [] -> bst Σ b ≃ s
+              | None, None => True
+              | _, _ => False
+              end.
+  Proof.
+    intros [Hwb Hri] HG.
+    exact (recovery_from_init_key K_eq_dec Σ prog Hwb
              (fun k a b ta tb Cab Ht => Hri a b ta tb (HG k a b Cab) Ht) n ls γ σ).
   Qed.
 
@@ -244,7 +266,8 @@ Section Summary.
       below its child, all kept by every step with no hypothesis; the
       root ledger, kept with those; and that the end state be settled
       ([summary_clean_settled]). A quiet end is settled when [Above] is
-      well-founded ([summary_clean0]) or has a rank ([summary_clean0_r]). *)
+      acyclic ([summary_clean0_a]); [summary_clean0] (well-founded) and
+      [summary_clean0_r] (a rank) are its corollaries. *)
   Definition ParLt (γ : State) : Prop :=
     forall m fm q, fibers Σ γ m = Some fm -> parent Σ fm = Some q -> q < m.
 
@@ -365,28 +388,36 @@ Section Summary.
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> Inv0 γ.
   Proof. intros D; exact (proj2 (drun_inv0 _ _ _ _ _ [] D (ledger_init Σ) inv0_init)). Qed.
 
-  (** Only [Above] well-founded: no bounded bodies, no numeric rank. *)
+  (** Only [Above] acyclic: no bounded bodies, no rank. *)
+  Theorem summary_clean0_a ins (γ : State) rs :
+    Acyclic Σ prog ->
+    DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> scomps ins = [] ->
+    quiet K_eq_dec Σ prog γ ->
+    (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
+  Proof.
+    intros Hac D E Hq; pose proof (drun_inv0_init ins γ rs D) as I.
+    exact (summary_clean_settled ins γ rs D E
+             (quiet_settled_a K_eq_dec Σ prog γ Hac (i0_wf _ I) (i0_inv2 _ I) Hq)).
+  Qed.
+
+  (** [Above] well-founded: a corollary. *)
   Theorem summary_clean0 ins (γ : State) rs :
     well_founded (fun c' c => Above Σ prog c c') ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> scomps ins = [] ->
     quiet K_eq_dec Σ prog γ ->
     (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
   Proof.
-    intros Hwf D E Hq; pose proof (drun_inv0_init ins γ rs D) as I.
-    exact (summary_clean_settled ins γ rs D E
-             (quiet_settled K_eq_dec Σ prog Hwf γ (i0_wf _ I) (i0_inv2 _ I) Hq)).
+    intros Hwf; exact (summary_clean0_a ins γ rs (acyclic_wf Σ prog Hwf)).
   Qed.
 
-  (** Only a rank, with no bound. *)
+  (** A rank with no bound: a corollary. *)
   Theorem summary_clean0_r rank ins (γ : State) rs :
     RankInc rank ->
     DRun K_eq_dec Σ prog (@init K Σ C) [] ins γ rs -> scomps ins = [] ->
     quiet K_eq_dec Σ prog γ ->
     (forall n, fibers Σ γ n = None) /\ (forall k, binds Σ γ k = None).
   Proof.
-    intros Hrank D E Hq; pose proof (drun_inv0_init ins γ rs D) as I.
-    exact (summary_clean_settled ins γ rs D E
-             (quiet_settled_r K_eq_dec Σ prog rank γ Hrank (i0_wf _ I) (i0_inv2 _ I) Hq)).
+    intros Hrank; exact (summary_clean0_a ins γ rs (acyclic_rank Σ prog rank Hrank)).
   Qed.
 
 End Summary.
