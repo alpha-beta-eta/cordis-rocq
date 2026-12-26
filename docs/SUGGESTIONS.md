@@ -30,7 +30,7 @@
 
 这几条都有定理，也在真实 Cordis 上复现过，改动范围小。除 2.1 外，每一条都能指到作者自己说过的原则，只是现在的实现没有做到。所以提法都是"补齐某个已有决定"，不要求作者改变取舍。
 
-第 2 节四条都已在我们的私有 fork（`alpha-beta-eta/cordis`，本地 `D:\cordis-fork`，约定见其 `FORK.md`）里实现：每条一个从上游 `8dece7f` 切出的分支、一个提交，带测试，合进 fork 的 `main`（2.2–2.4 为 `73f0ada`，2.1 为 `62c0f2b`）。提 issue 时可以附上这些提交作为建议的改法。fork 的 `main` 上，core 的测试全过，四条对应的复现脚本都不再复现，没有改动的 `effect-inflight.mjs` 照旧不复现。
+第 2 节四条都已在我们的私有 fork（`alpha-beta-eta/cordis`，本地 `D:\cordis-fork`，约定见其 `FORK.md`）里实现：每条一个提交，带测试。fork 的 `main` 2026-12-25 拉成线性以后，四条是 `main` 上的 `cae652f`（2.2）、`5f4539d`（2.3）、`1eaf136`（2.4）与 `46ea981`（2.1）；2.2–2.4 另各有一个从上游 `8dece7f` 切出、内容相同的分支 `fix/wait-children-reading-ancestor-provision`、`fix/skip-hooks-of-inactive-fibers`、`fix/superseded-load-binding`，2.1 的修改连同 "failures per view" 提交 `23f5bff` 里它的一处修复，送上游前要挑到 `upstream-main` 上（fork 的 `FORK.md`）。提 issue 时可以附上这些提交作为建议的改法。fork 的 `main` 上，core 的测试全过，四条对应的复现脚本都不再复现，没有改动的 `effect-inflight.mjs` 照旧不复现。
 
 ### 2.1 与正在卸载的旧实例撞名时排队（已提为 #358）
 
@@ -106,7 +106,7 @@
 | L4 | `feat/patient-scheduling` | 组件字段 `patient: true`：除自己与祖先外没有 fiber 在 LOADING、UNLOADING 时才开始加载；等待期间 PENDING 但未落定 | 按组件选择，不是全局策略，所以只保证耐心的那些 fiber。祖先豁免，避免父 fiber 加载中 spawn 的子 fiber 被自己挡住。没有实现 `KPatient` 的"等导出者"一条。cordis-check 的 `twice` 的 restart 情形写成了测试：不耐心开始两次，耐心开始一次 |
 | 失败 | `feat/retry-failure-on-new-view` | 失败记下它所用的绑定；必需的服务都在、且至少一个换了实现时清除失败并重新加载 | 演算（`ViewFail.v` 的 `VClear`）视图一变就清除，依赖消失也算；fork 在依赖缺席期间保留 FAILED，让原因看得见，等依赖回来且换了实现再重试 |
 | 撞名 | `feat/exported-and-private-services` | `provide: { export: { name: { priority } }, private: [...] }`。私有名字按 fiber 隔离，与对它的 ctx 做 `isolate` 相同；导出名字绑定到就绪者中唯一的最高优先级，并列时不绑定并经 `error` 事件报告一次，赢家离开或不再就绪时下一个接手，更高优先级的就绪后接过 | 不做 `KPatient` 的"等导出者"。依赖者照旧写 `inject: ['x']`，没有 `local:` 前缀：私有名字靠隔离自动解析到最近的祖先。数组形式保持 c 的独占语义，不改成"同优先级的导出" |
-| 升级 | `feat/upgrade-rollback`、`fix/rollback-followups` | `replace(old, new, { rollback: true })`：新组件第一次加载失败就退回旧组件，失败照旧报告；到达 ACTIVE 后保留。hmr 改用它。退回后，文件的模块导出的是失败的那版，所以登记表记下"从哪个组件退回"，下一次替换失败的组件时一并带上退回的 fiber，下次编辑照样生效 | 只做代码。配置更新不回滚：作者的设计是"接受的配置保留"（#245、#474），无效配置已由校验在应用前拒绝，这对应演算里"检查不过就不升级"；演算没有"先试再退回"的定理，所以不把它推到配置上 |
+| 升级 | `feat/upgrade-rollback`（原来的 `fix/rollback-followups` 已折进它，见 fork 的 `0e0ddc2`） | `replace(old, new, { rollback: true })`：新组件第一次加载失败就退回旧组件，失败照旧报告；到达 ACTIVE 后保留。hmr 改用它。退回后，文件的模块导出的是失败的那版，所以登记表记下"从哪个组件退回"，下一次替换失败的组件时一并带上退回的 fiber，下次编辑照样生效 | 只做代码。配置更新不回滚：作者的设计是"接受的配置保留"（#245、#474），无效配置已由校验在应用前拒绝，这对应演算里"检查不过就不升级"；演算没有"先试再退回"的定理，所以不把它推到配置上 |
 | 外部 | `feat/resources-and-external` | `fiber.external(key, read)`：同一组件、同一 key 跨重启得到同一回答，拒绝也记住并以 `ExternalError` 抛出；替换组件或 `registry.forget()` 后重新读 | 回答不做 `structuredClone` 与冻结（rt.js 的 `ask` 做）。缓存挂在组件的 runtime 上，`replace` 并入已登记的组件时沿用那份缓存 |
 | 释放 | `feat/resources-and-external` | `fiber.resource(acquire, release, label?)`：登记不会失败；`release` 抛错时经新的 `leak` 事件报告一次，卸载继续，不算 fiber 失败 | 只覆盖经 `resource()` 获取的资源；普通 effect 的 disposer 抛错照旧经 `error` 报告 |
 | 数据 | `docs/declarations-and-conventions` | 写成约定（fork 的 `conventions.md` 末节），不改行为 | 没有给数据一个类似 EDSL `#:data` 的接口 |
