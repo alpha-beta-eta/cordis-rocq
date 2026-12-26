@@ -83,7 +83,11 @@ const VERSIONS = {
     why: "就地改过的 volatile 配置在依赖换过以后退回旧值, 换隔离域时按旧域的服务重载 (edsl/FREER.md 37.6)",
   },
   "@deepseek-ai/cordis@4.2.1+fork.10": {
-    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (3561a75 起), 核心是 cordis@4.0.0-rc.16+fork.10", adapter: true,
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (3561a75 起), 核心是 cordis@4.0.0-rc.16+fork.10", adapter: false,
+    why: "兼容层的 effect 把 freer 程序的作用也套上 4.2 的撤销规则: par 里的两个获取在加载中途被放弃时不按后进先出释放 (edsl/test/explore.mjs 的 par-freer, edsl/FREER.md 37.7)",
+  },
+  "@deepseek-ai/cordis@4.2.1+fork.11": {
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (1909126 起; freer 程序的作用照 fork 的来), 核心仍是 cordis@4.0.0-rc.16+fork.10", adapter: true,
   },
 };
 

@@ -21,7 +21,7 @@ sh run.sh 4                       # 长度不超过 4 的编排脚本, 约 27 �
 DIFFTEST_STYLE=gen NAME=dsh-gen sh run.sh 4          # 插件写成 async 生成器
 DIFFTEST_STYLE=edsl NAME=edsl sh run.sh 4            # 插件写成 EDSL 程序, 经 edsl/runtime/cordis.js 运行
 DIFFTEST_STYLE=edsl DIFFTEST_LIB=intersect NAME=edsl-intersect sh run.sh 4   # 带载荷的反应, 见"EDSL 写法"末尾
-CORDIS_ENTRY=/mnt/d/cordis/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 Cordis (D:\cordis 停在 1d10b98)
+CORDIS_ENTRY=~/.cache/cordis-edsl/upstream-1d10b98/packages/core/src/index.ts NAME=upstream sh run.sh 4   # 上游 rc.14 (1d10b98, edsl/check.sh 从 fork 仓库导出; 原先用 D:\cordis 的检出, 它也停在这个提交)
 CORDIS_ENTRY=~/.cache/cordis-edsl/upstream-8dece7f/packages/core/src/index.ts NAME=rc16 sh run.sh 3   # 上游 rc.16, 见"rc.16 一代上的对拍"
 DIFFTEST_MUTANT=fifo NAME=mutant-fifo sh run.sh 3     # 种一个已知错误, 检查测试本身
 DIFFTEST_SCHED=ctl NAME=t2 sh run.sh 3                # 服务操作的完成时机由测试控制 (T2), 见下文

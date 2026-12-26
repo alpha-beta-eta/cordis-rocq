@@ -20,6 +20,16 @@ const F = await import(`${FORK}/packages/freer/lib/index.js`)
   const pkg = JSON.parse(await (await import('node:fs/promises')).readFile(`${FORK}/packages/core/package.json`, 'utf8'))
   const v = versions.identify(pkg, Fiber.prototype)
   if (v.key !== 'cordis@4.0.0-rc.16+fork.10') throw new Error(`fork.mjs 要 fork 的核心, ${FORK} 是 ${v.key}`)
+  // package.json 的版本号说的是源码; 跑的却是 lib。lib 比源码 (或 package.json) 旧, 就是没重新构建, 认出的版本不作数
+  const fs = await import('node:fs')
+  const newest = (dir) => fs.readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((e) => e.isFile()).reduce((m, e) => Math.max(m, fs.statSync(`${e.parentPath}/${e.name}`).mtimeMs), 0)
+  for (const pkgName of ['core', 'freer']) {
+    const root = `${FORK}/packages/${pkgName}`
+    const src = Math.max(newest(`${root}/src`), fs.statSync(`${root}/package.json`).mtimeMs)
+    if (fs.statSync(`${root}/lib/index.js`).mtimeMs < src)
+      throw new Error(`fork.mjs: ${root}/lib 比源码旧, 先在 fork 里 corepack yarn build`)
+  }
 }
 
 const N = Number(process.argv[2] ?? 500)

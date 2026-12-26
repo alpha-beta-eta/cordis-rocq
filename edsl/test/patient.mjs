@@ -72,7 +72,7 @@ async function check(name, f) { await f(); checks++; out(`ok - ${name}`) }
 // 演算里的窗口在 A 的 LIFO 撤销中间 (P 已移除、G 还没撤), 适配层里那只是几个微任务.
 // fork 线 (edsl/FREER.md 33.5) 的生成器插件交给 @cordisjs/freer, 开头多一步, Y 在 A 撤销的窗口里 spawn 了 P: 同演算的窗口, 两个场景都是 2 次
 const { cordisProfile } = require('../runtime/cordis.js')
-const forkLine = String(cordisProfile().generation).startsWith('fork')
+const forkLine = ['fork-rc16', 'dsh-on-fork'].includes(cordisProfile().generation) // fork 线: fork 的核心与兼容包
 const EAGER = forkLine ? { twice: 2, twice_rank: 2 } : { twice: 1, twice_rank: 2 }
 const offWorld = useWorld(world)
 const offKeys = useKeys('core')

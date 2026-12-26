@@ -140,19 +140,28 @@ version_on() { # 期望的身份, 入口; 入口不在就跳过
   if [ -f "$2" ]; then ( cd .. && CORDIS_ENTRY="$2" EXPECT="$1" node --no-warnings --import ./edsl/register.mjs edsl/test/versions.mjs | tail -1 )
   else echo "(跳过 $1: 没有 $2)"; fi
 }
-version_on cordis@4.0.0-rc.14 "${CORDIS_RC14:-/mnt/d/cordis/packages/core/src/index.ts}"
-version_on cordis@4.0.0-rc.15 "${CORDIS_RC15:-/mnt/d/cordis-latest/packages/core/src/index.ts}"
-# 上游 rc.16 取版本表 (runtime/cordis-versions.js) 给 cordis@4.0.0-rc.16 登记的提交 8dece7f, 从 fork 的镜像分支 upstream-main
-# (只快进, 等于上游) 所在的仓库导出到缓存里, 按提交号分目录。不跟着 upstream-main 走: 上游在 rc.16 之后可能不改版本号就改核心,
-# 那样测的就不是登记的那份了; 要换提交, 设 RC16_REF 并同时改版本表
+# 上游的三个版本都取版本表 (runtime/cordis-versions.js) 登记的提交: rc.14 1d10b98, rc.15 2d9c081, rc.16 8dece7f。
+# 从 fork 的仓库 (镜像分支 upstream-main 只快进, 含上游的全部历史) 导出到缓存里, 按提交号分目录, 不用会被拉动的检出。
+# 不跟着 upstream-main 走: 上游可能不改版本号就改核心 (rc.16 之后的 78f7e37 就是), 那样测的就不是登记的那份了;
+# 要换提交, 设 RC14_REF / RC15_REF / RC16_REF 并同时改版本表
 FORK_DIR="${FORK:-/mnt/d/cordis-fork}"
+upstream_at() { # 提交 -> 导出目录 (打印出来)
+  c=$(git -C "$FORK_DIR" rev-parse --short "$1") || return 1
+  d="$HOME/.cache/cordis-edsl/upstream-$c"
+  [ -f "$d/packages/core/src/index.ts" ] || { mkdir -p "$d" && git -C "$FORK_DIR" archive "$1" packages/core | tar -x -C "$d"; }
+  echo "$d"
+}
 if [ -d "$FORK_DIR/.git" ]; then
+  RC14_DIR=$(upstream_at "${RC14_REF:-1d10b98}"); RC15_DIR=$(upstream_at "${RC15_REF:-2d9c081}")
+  version_on cordis@4.0.0-rc.14 "$RC14_DIR/packages/core/src/index.ts"
+  version_on cordis@4.0.0-rc.15 "$RC15_DIR/packages/core/src/index.ts"
   RC16_REF=${RC16_REF:-8dece7f}
   RC16_COMMIT=$(git -C "$FORK_DIR" rev-parse --short "$RC16_REF")
   [ "$(git -C "$FORK_DIR" rev-parse --short upstream-main)" = "$RC16_COMMIT" ] || echo "(注意: upstream-main 已是 $(git -C "$FORK_DIR" rev-parse --short upstream-main), 这里仍用 $RC16_COMMIT)"
-  RC16_DIR="$HOME/.cache/cordis-edsl/upstream-$RC16_COMMIT"
-  [ -f "$RC16_DIR/packages/core/src/index.ts" ] || { mkdir -p "$RC16_DIR" && git -C "$FORK_DIR" archive "$RC16_REF" packages/core | tar -x -C "$RC16_DIR"; }
+  RC16_DIR=$(upstream_at "$RC16_REF")
   version_on cordis@4.0.0-rc.16 "$RC16_DIR/packages/core/src/index.ts"
+else
+  echo "(跳过上游 rc.14、rc.15、rc.16: 没有 fork 的仓库 $FORK_DIR, 设 FORK)"
 fi
 version_on cordis@4.0.0-rc.16+fork.10 "$FORK_DIR/packages/core/src/index.ts"
 
@@ -251,6 +260,26 @@ generic_one() { # 入口, 标签, 脚本与参数; 失败时打出全部输出�
 [ -n "${RC16_DIR:-}" ] && generic_on "上游 rc.16 ($RC16_COMMIT)" "$RC16_DIR/packages/core/src/index.ts"
 generic_on "fork (rc.16+fork.10)" "$FORK_DIR/packages/core/src/index.ts"
 
+echo "### 兼容包 (dsh-on-fork, edsl/FREER.md 37): 试验台装的就是 compat.json 锚定的那份, 认得它, 同一组适配层测试再跑一遍"
+# 试验台由 deepseek-harness 分支 fork-core 的 vendor/cordis/fork/testbed.sh 建 (~/.cache/cordis-check/dsh-host-fork)。先用同一个 build.mjs
+# 在包的旁边重新构建一份 (同一目录, 路径注释相同), 去掉 source map 那一行 (里面带源码全文, 含注释) 以后与装着的逐字比较: 构建要求 FORK 检出的
+# 就是 compat.json 的 coreCommit (见 build.mjs), 所以比得上就说明装着的是锚定的核心加上当前的兼容层; 比不上就是试验台旧了, 重跑 testbed.sh
+DSH_FORK_REPO=${DSH_FORK_REPO:-/mnt/d/deepseek-harness-fork}
+COMPAT_PKG=${COMPAT_PKG:-$HOME/.cache/cordis-check/dsh-host-fork/node_modules/@deepseek-ai/cordis}
+if [ -f "$DSH_FORK_REPO/vendor/cordis/fork/build.mjs" ] && [ -f "$COMPAT_PKG/lib/index.js" ]; then
+  ( cd "$DSH_FORK_REPO" && FORK_DIR="$FORK_DIR" node vendor/cordis/fork/build.mjs "$COMPAT_PKG/lib/.check.js" >/dev/null )
+  grep -v '^//# sourceMappingURL=' "$COMPAT_PKG/lib/.check.js" > /tmp/edsl-compat.js; rm -f "$COMPAT_PKG/lib/.check.js"
+  grep -v '^//# sourceMappingURL=' "$COMPAT_PKG/lib/index.js" | cmp -s - /tmp/edsl-compat.js || {
+    echo "试验台的兼容包 ($COMPAT_PKG) 不是当前 compat.json 与兼容层构建出的那份: 在 $DSH_FORK_REPO 重跑 sh vendor/cordis/fork/testbed.sh"; exit 1; }
+  COMPAT_V=$(node -p "require('$DSH_FORK_REPO/vendor/cordis/fork/compat.json').version")
+  [ "$(node -p "require('$COMPAT_PKG/package.json').version")" = "$COMPAT_V" ] || { echo "试验台的兼容包版本号不是 compat.json 的 $COMPAT_V"; exit 1; }
+  echo "试验台的兼容包是 $COMPAT_V, 与锚定的构建逐字相同 (source map 除外)"
+  version_on "@deepseek-ai/cordis@$COMPAT_V" "$COMPAT_PKG/lib/index.js"
+  generic_on "兼容包 ($COMPAT_V)" "$COMPAT_PKG/lib/index.js"
+else
+  echo "(跳过兼容包: 没有 $DSH_FORK_REPO 的 fork-core 检出或试验台 $COMPAT_PKG; 设 DSH_FORK_REPO、COMPAT_PKG)"
+fi
+
 echo "### difftest 在 rc.16 一代上 (difftest/README.md \"rc.16 一代上的对拍\"): 长度不超过 3, 与 dsh 对照"
 # dt 标签 入口 写法 库 允许的分歧种类: 跑 difftest/run.sh, 出现允许之外的种类就失败; 打印汇总行, 分歧数记在 DT_N。入口为空即 dsh
 dt() {
@@ -336,6 +365,8 @@ fi
 
 echo "### dsh-plugin-wallpaper-engine 主行的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 # 原插件静态 import 八个子包, 要装好的依赖树: npm install dsh-plugin-wallpaper-engine@1.4.3, WE_ORIG 指向其中的 lib/index.js
+# (默认装在 ~/.cache/cordis-edsl/we-1.4.3 下: mkdir -p 它, cd 进去, npm install --ignore-scripts dsh-plugin-wallpaper-engine@1.4.3)
+WE_ORIG="${WE_ORIG:-$HOME/.cache/cordis-edsl/we-1.4.3/node_modules/dsh-plugin-wallpaper-engine/lib/index.js}"; export WE_ORIG
 if [ -n "$WE_ORIG" ] && [ -f "$WE_ORIG" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/wallpaper.mjs )
 else
@@ -407,7 +438,7 @@ orig_of() {
     diet) echo "${DIET_ORIG:-$P/dsh-token-diet/0.1.0/package/lib/index.js}" ;;
     view) echo "${VIEW_ORIG:-$P/deep-view/0.1.2/package/src/host/install.js}" ;;
     compare) echo "${COMPARE_ORIG:-$P/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ;;
-    wallpaper) echo "${WE_ORIG:-/nonexistent}" ;;
+    wallpaper) echo "$WE_ORIG" ;;
     skills) echo "${SM_ORIG:-$P/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ;;
     onebot|onebot-rw) echo "$OB_ORIG" ;;
     qqbot) echo "${QQBOT_ORIG:-$HOME/.cache/cordis-check/qqbot-orig/node_modules/@tencent-connect/dsh-qqbot/lib/index.js}" ;;

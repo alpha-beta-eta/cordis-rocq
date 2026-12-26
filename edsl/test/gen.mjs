@@ -12,9 +12,10 @@ const { cordisProfile } = createRequire(import.meta.url)('../runtime/cordis.js')
 export const PROFILE = cordisProfile()
 export const GEN = PROFILE.generation
 // 后端的线 (edsl/FREER.md 第 33、34 节): fork 线跑 freer 程序, 通用线拒绝它们
-// 这里只分 dsh-4.2、upstream-rc16、fork-rc16 三代 (check.sh 跑的就是这三份)。兼容包 (dsh-on-fork) 在适配层里走 fork 线, 但这些
-// 测试不在它上面跑: 它只在真实宿主上对照 (edsl/FREER.md 37), 下面的 LINE、STATES 等也没有按它写
-export const LINE = GEN === 'fork-rc16' ? 'fork' : 'generic'
+// 四代: dsh-4.2、upstream-rc16、fork-rc16, 以及兼容包 dsh-on-fork (fork 的核心补上 4.2 的面, edsl/FREER.md 37)。兼容包走 fork 线;
+// 它的 state 是 4.2 的数, 失败的原因、是否已处置照 fork 读, 条目配置的提交照 4.2 (internal/commit), 根上不另补 dsh 剖面
+const COMPAT = GEN === 'dsh-on-fork'
+export const LINE = GEN === 'fork-rc16' || COMPAT ? 'fork' : 'generic'
 // 通用线上: toCordis 拒绝 freer 程序 (只看错误信息, 不跑), 测试据此结束
 export function rejectsFreer(toCordis, plugin) {
   let err = null
@@ -23,13 +24,13 @@ export function rejectsFreer(toCordis, plugin) {
 }
 const DSH = GEN === 'dsh-4.2'
 const DSH_STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
-export const STATES = new Proxy({}, { get: (_, s) => (DSH ? DSH_STATES[s] : s) })
+export const STATES = new Proxy({}, { get: (_, s) => (DSH || COMPAT ? DSH_STATES[s] : s) })
 export const FIBER_EVENT = DSH ? 'internal/plugin' : 'internal/fiber'
 export const gone = (f) => (DSH ? f.uid === null : f.isDisposed)
 export const failure = (f) => (DSH ? f._error : f._failure?.reason)
 export function commits(root) {
   const seen = []
-  if (DSH) {
+  if (DSH || COMPAT) {
     root.on('internal/commit', (fiber, config) => { seen.push(config) })
     return { seen, plug: (p, config) => root.plugin(p, config), commit: dshCommit }
   }
@@ -77,7 +78,7 @@ export const listeners = (root, ev) => hooks(root, ev).length
 // dsh 宿主的根上下文: dsh 一代就是 Cordis 的根; fork 线上是 fork 的根加上 dsh 宿主剖面 (runtime/dsh-fork.js) 补给第三方插件的东西
 export function dshRoot() {
   const root = new Ctx()
-  if (LINE === 'fork') createRequire(import.meta.url)('../runtime/dsh-fork.js').dshCompat(root)
+  if (GEN === 'fork-rc16') createRequire(import.meta.url)('../runtime/dsh-fork.js').dshCompat(root)
   return root
 }
 // 断言 fiber 的状态; 不对时带上失败的原因 (在别的代际上排查用)

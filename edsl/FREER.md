@@ -376,7 +376,8 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | `cordis@4.0.0-rc.16+fork.9` | `fork-rc16` | 私有 fork 的 `main`(`e2c953b` 起,fiber 选项 `resolve`) | 同上 | 支持,同上 |
 | `cordis@4.0.0-rc.16+fork.10` | `fork-rc16` | 私有 fork 的 `main`(`8664587` 起,卸载少等一个微任务) | 同上 | 支持,同上 |
 | `@deepseek-ai/cordis@4.2.1+fork.9` | `dsh-on-fork` | deepseek-harness 本地分支 `fork-core` 的兼容包(第 37 节,`ee53793`),核心是 `+fork.9` | fork 一代的探针,另有 `rawConfig`、`_checkImpl` | 不支持:volatile 配置退回旧值,换隔离域按旧域重载(37.6) |
-| `@deepseek-ai/cordis@4.2.1+fork.10` | `dsh-on-fork` | 同上(`3561a75` 起),核心是 `+fork.10` | 同上 | 支持,fork 线,状态名从快照读 |
+| `@deepseek-ai/cordis@4.2.1+fork.10` | `dsh-on-fork` | 同上(`3561a75` 起),核心是 `+fork.10` | 同上 | 不支持:freer 程序的作用套上了 4.2 的撤销规则,`par` 里的获取不按后进先出释放(37.7) |
+| `@deepseek-ai/cordis@4.2.1+fork.11` | `dsh-on-fork` | 同上(`1909126` 起),核心仍是 `+fork.10` | 同上 | 支持,fork 线,状态名从快照读 |
 
 fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`,加载句柄的 `settling` 与 freer 的 `acquire`(`8a9bd23`)起是 `.8`,fiber 选项 `resolve`(`e2c953b`)起是 `.9`,卸载少等一个微任务(`8664587`)起是 `.10`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄(或句柄没有 `settling`)时直接报错。代际的探针看 `Fiber.prototype`,`.6`–`.10` 是同一代;`settling` 在每次加载的句柄上,不在原型上,由 freer 自己核对。
 
@@ -406,7 +407,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 - 拿这份 Cordis 的 `Fiber` 自称表里别的版本:别的代际的因代际对不上被拒;同一代的(fork 的 `.6` 与 `.7`)探针分不开,自称不支持的那个因不支持被拒;自称不认得的版本被拒;
 - 适配层收到另一个类的 fiber 时被拒。
 
-`check.sh` 对五份都跑一遍:dsh 带的,`D:\cordis`(rc.14),`D:\cordis-latest`(rc.15),上游 `8dece7f` 从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-8dece7f`(rc.16;12-26 起钉在版本表登记的提交上,不再跟着镜像分支 `upstream-main` 走,`RC16_REF` 可以改),fork 的工作区(rc.16+fork.10)。不在的跳过,并说明跳过了哪一份。兼容包(`dsh-on-fork`)不在其中,它只在真实宿主上对照(第 37 节)。
+`check.sh` 对五份都跑一遍:dsh 带的,上游 rc.14、rc.15、rc.16 各取版本表登记的提交(`1d10b98`、`2d9c081`、`8dece7f`)从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-<提交>`(12-26 起都钉在登记的提交上,不再用 `D:\cordis`、`D:\cordis-latest` 这类会被拉动的检出,也不跟着镜像分支 `upstream-main` 走;`RC14_REF`、`RC15_REF`、`RC16_REF` 可以改),fork 的工作区(rc.16+fork.10)。上游在 `8dece7f` 之后有 `78f7e37`(改了核心的 `buildStack`,版本号仍是 rc.16),没有登记,`check.sh` 只提示。不在的跳过,并说明跳过了哪一份。兼容包(`dsh-on-fork`)不在其中,它只在真实宿主上对照(第 37 节)。
 
 ### 28.5 后果与没做
 
@@ -938,7 +939,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 - **补的那一面**:Fiber 的数字 `state`(dsh 有几处手写了 4.2 的数,如 `dsh-app-boot` 的 `FIBER_ACTIVE = 2`)、`uid`、`rawConfig`、`effectiveConfig`、`resolveConfig`、`await()`;`ctx.events/registry/reflect/logger/baseUrl`;4.2 才有的 `internal/plugin`、`internal/update`、`internal/status`、`internal/config`、`internal/commit`。
 - **打包**:esbuild 把兼容层、fork 核心与 fork 的 `@cordisjs/freer`(源码)打成一个 `lib/index.js`。freer 导出为 `freer`,和核心是同一个实例。
-- **版本号**:现在是 `4.2.1+fork.10`(37.6),37.3 的对照用的是 `4.2.1+fork.9`。dsh 依赖的 `~4.2.1` 照样满足,版本表据此把它和 4.2.1 分开。
+- **版本号**:现在是 `4.2.1+fork.11`(37.7;核心仍是 `+fork.10`,兼容层自己改了就加一),37.6 用的是 `4.2.1+fork.10`,37.3 的对照用的是 `4.2.1+fork.9`。dsh 依赖的 `~4.2.1` 照样满足,版本表据此把它和 4.2.1 分开。
 - **fork 为此改的**(fork `e2c953b`,核心 `4.0.0-rc.16+fork.9`):
   - 加了一个 fiber 选项 `resolve(config)`:每次加载开头、服务提交以后,由校验过的配置算出这次执行收到的配置,可以读服务。4.2 在加载开头解析配置,dsh 的 loader 的 `!!js` 配置会读服务(webserver 读 `webStartup`);fork 的校验在创建或更新时就做,与依赖无关。兼容包把 `internal/config` 的瀑布放在这里。
   - 核心内部改读 `_state`,不读公开的 `state`。
@@ -1117,3 +1118,19 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 - EDSL 的 onebot 改写换成反向模式而缺 accessToken 时,`entry.update` 现在拒绝。这是 4.2 的规矩(重载失败,更新就拒绝);`.9` 那一轮跑在补上它之前。fork 线上少一层子 fiber,失败直接在条目上,所以看得见。
 - EDSL 的 ops 改写多显示一个 `internal/status` 监听器,没有追究。
+
+### 37.7 兼容包进 `check.sh`,`4.2.1+fork.11`(2026-12-27)
+
+37.4 以前兼容包只在真实宿主上对照,`check.sh` 不碰它。现在 `check.sh` 在 fork 那一段之后加了一段:
+
+- **先核对试验台**:用 deepseek-harness 分支 `fork-core` 的 `build.mjs` 在试验台 `dsh-host-fork` 里那份包的旁边重新构建一份,去掉 source map 那一行以后与装着的逐字比较,再核对版本号等于 `compat.json` 的。`build.mjs` 要求 fork 检出的就是 `compat.json` 的 `coreCommit`,所以比得上就说明装着的是锚定的核心加上当前的兼容层。
+- **再跑同一组适配层测试**:`versions.mjs`,以及 29、33 节在上游 rc.16 与 fork 上跑的那一组(`cordis.mjs` 到 `freer.mjs`、`tutorial/cordis.mjs`、`explore.mjs`、两遍 `freer-diff.mjs`)。`test/gen.mjs` 加了这一代的写法:走 fork 线,状态名按 4.2 的数读,失败原因与是否处置照 fork 读,条目配置的提交照 4.2(`internal/commit`),根上不另补 `runtime/dsh-fork.js` 的剖面。
+
+第一次跑在 `4.2.1+fork.10` 上,两处不过:
+
+- `patient.mjs` 按代际名是否以 `fork` 开头判断 fork 线,兼容包的 `dsh-on-fork` 被当成通用线。是测试的错,改成按代际列出。
+- `explore.mjs` 的 `par-freer` 有 24 处违例,在 fork 的核心上是 0。最小的一例不用任何宿主操作:`par` 的两个分支各获取一次(A1、B1),第三个获取还在等时处置,先放 A1 再放 B1,不是后进先出。
+
+逐个关掉兼容层的覆盖分别构建,定位到 `effect`:它把每个作用的 setup 包进 `inOrder`(生成器作用按 4.2 的规矩撤销,README 偏离第 5 条),freer 程序提交的作用也包了进去。兼容层的注释与 README 都说 freer 程序是 fork 自己的写法、不改,这里漏了。修法是 `runtime.resume` 的 fiber(只有 freer 程序有)直接走核心的 `effect`。dsh 自己不写 freer 程序,所以 dsh 的测试与真实宿主上的原插件都碰不到这条路径。
+
+兼容层变了,版本号加一成 `4.2.1+fork.11`(deepseek-harness 分支 `fork-core` 的 `1909126`),核心仍是 `cordis@4.0.0-rc.16+fork.10`;版本表里 `+fork.10` 改为不支持,写明原因。在 `.11` 上这一组全过,`explore` 三个场景的节点数与 fork 的核心相同(274、2925、18700),0 处违例。

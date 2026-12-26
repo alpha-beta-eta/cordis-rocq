@@ -388,7 +388,7 @@ const hasPar = (ops) => ops.some((o) => o.k === 'par' || (o.k === 'try' && (hasP
 const superset = (big, small) => { const m = [...big]; for (const x of small) { const i = m.indexOf(x); if (i < 0) return false; m.splice(i, 1) } return true }
 let relaxed = 0
 function relax(ops, b, a) {
-  if (GEN !== 'fork-rc16' || !hasPar(ops)) return b
+  if (LINE !== 'fork' || !hasPar(ops)) return b
   return b.map((r, i) => {
     const q = a[i]
     if (!q || JSON.stringify(r) === JSON.stringify(q) || !superset(r.a, q.a)) return r
@@ -450,5 +450,5 @@ for (let i = 0; i < N; i++) {
   }
 }
 offKeys()
-out(`freer-diff (${GEN}${KEYS === 'core' ? '' : `, 键 ${KEYS}`}): ${agree}/${N} agree (${GEN === 'fork-rc16' ? `par 区域上包留得多的行 ${relaxed}; ` : ''}其中 ${failedRuns} 个经历过失败, 一例最多 ${stats.fibers} 个 fiber; 变化的步里留下一部分 ${cover.partial}、清空 ${cover.cleared}、整个换掉 ${cover.redone}; rt.js 一边 catch ${seenRt.catch} 次、par 交错 ${seenRt.par} 次、spawn ${seenRt.spawn} 次、回卷 ${seenRt.rewind} 次、资源获取 ${seenRt.resource} 次、外部回答 ${seenRt.ext} 次; 快照里有反应子 fiber 的 ${seenRt.react}、有 each 成员的 ${seenRt.each}、有作用域反应的 ${seenRt.scopedOn}、有 mount 的子 fiber 的 ${seenRt.mount}、端口 e 有值的 ${seenOut.port} (宿主作用域的 ${seenOut.hsPort})、消费者读到 p 的 ${seenOut.consumer}、数据写过的 ${seenOut.data}、读到私有 q 的 ${seenOut.local}、层目标 knob 不是 base 的 ${seenOut.layer}; 资源获取 rt.js ${counts.rtAcq} 次、Cordis ${counts.cAcq} 次, Cordis 多的 ${counts.more} 例、少的 ${counts.fewer} 例)`)
+out(`freer-diff (${GEN}${KEYS === 'core' ? '' : `, 键 ${KEYS}`}): ${agree}/${N} agree (${LINE === 'fork' ? `par 区域上包留得多的行 ${relaxed}; ` : ''}其中 ${failedRuns} 个经历过失败, 一例最多 ${stats.fibers} 个 fiber; 变化的步里留下一部分 ${cover.partial}、清空 ${cover.cleared}、整个换掉 ${cover.redone}; rt.js 一边 catch ${seenRt.catch} 次、par 交错 ${seenRt.par} 次、spawn ${seenRt.spawn} 次、回卷 ${seenRt.rewind} 次、资源获取 ${seenRt.resource} 次、外部回答 ${seenRt.ext} 次; 快照里有反应子 fiber 的 ${seenRt.react}、有 each 成员的 ${seenRt.each}、有作用域反应的 ${seenRt.scopedOn}、有 mount 的子 fiber 的 ${seenRt.mount}、端口 e 有值的 ${seenOut.port} (宿主作用域的 ${seenOut.hsPort})、消费者读到 p 的 ${seenOut.consumer}、数据写过的 ${seenOut.data}、读到私有 q 的 ${seenOut.local}、层目标 knob 不是 base 的 ${seenOut.layer}; 资源获取 rt.js ${counts.rtAcq} 次、Cordis ${counts.cAcq} 次, Cordis 多的 ${counts.more} 例、少的 ${counts.fewer} 例)`)
 process.exit(0)
