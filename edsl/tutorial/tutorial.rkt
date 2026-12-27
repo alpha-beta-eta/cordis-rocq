@@ -25,7 +25,7 @@
 (define-plugin greeter
   #:inject (tools)
   #:optional (settings)
-  (s <- read? settings)
+  (s <- read settings)
   (if (present? s)
       ((if (field s loud)
            ((put tools (record [name "greet"] [public #t] [exec (js "tutorial/payload/greet.js" "HELLO")])))
@@ -69,7 +69,7 @@
 ;; 向外部世界问一次今天的寄语, 按回答分支. 一次运行里同一个请求同一个回答.
 (define-plugin motd
   #:inject (tools)
-  (m <- ext (record [kind "setting"] [key "motd"]))
+  (m <- read (world (record [kind "setting"] [key "motd"])))
   (when (field m enabled)
     (put tools (record [name "motd"] [public #t] [exec (js "tutorial/payload/greet.js" (field m text))]))))
 
@@ -77,7 +77,7 @@
 (define-plugin counter
   #:inject (tools)
   #:data ([count int 0])
-  (d <- data)
+  (d <- read data)
   (put tools (record [name "count"] [public #t] [exec (js "tutorial/payload/show.js" "count" (field d count))]))
   (on "count/set" (ev)
     (update-data [count (field ev n)])))

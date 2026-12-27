@@ -47,5 +47,5 @@
 (define-plugin opaque
   #:inject (tools)
   #:optional (config)
-  (c <- read? config)
+  (c <- read config)
   (put tools (record [name "v"] [public #t] [when (field c guard)])))

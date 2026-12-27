@@ -39,11 +39,11 @@
 ### 3.2 读
 
 ```racket
-(d <- data)
+(d <- read data)
 (put tools (record [name (field d label)] ...))
 ```
 
-`(x <- data)` 把当前数据绑定到 `x`，是冻结的记录。只能写在声明了 `#:data` 的插件里（它的子孙也可以，子组件要在 `#:data` 里写 `inherit`，见下）。它不是操作：AST 里写作 `(data x body)`，对应 `Prog` 时整个插件是按数据 d 选出的程序 `obody d`（同可选依赖按在场集选变体，`Optional.xbody`），这一步不对应任何构造子。分析器把读到的值当符号值。
+`(x <- read data)`(2026-12-27 以前写作 `(x <- data)`)把当前数据绑定到 `x`，是冻结的记录。只能写在声明了 `#:data` 的插件里（它的子孙也可以，子组件要在 `#:data` 里写 `inherit`，见下）。它不是操作：AST 里写作 `(data x body)`，对应 `Prog` 时整个插件是按数据 d 选出的程序 `obody d`（同可选依赖按在场集选变体，`Optional.xbody`），这一步不对应任何构造子。分析器把读到的值当符号值。
 
 子组件读根的数据：子组件声明 `#:data inherit`，运行时把根这一段生命的数据交给它。不声明而读即展开期报错。理由是让子组件的头部写明它依赖根的数据，升级检查器比较子组件时能看到这一条。
 
@@ -51,7 +51,7 @@
 
 ```racket
 (on "counter/bump" (ev)
-  (d <- data)
+  (d <- read data)
   (update-data [count (js "payload/inc.js" (field d count))]))
 ```
 

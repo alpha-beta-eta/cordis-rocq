@@ -3,6 +3,6 @@
 (define-plugin settings
   #:optional (defaults)
   #:export (settings)
-  (d <- read? defaults)
+  (d <- read defaults)
   (when (present? d)
     (provide settings (record [word (field d word)]))))

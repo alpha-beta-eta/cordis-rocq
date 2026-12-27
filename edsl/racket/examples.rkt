@@ -29,7 +29,7 @@
 (define-plugin pet
   #:inject (tools)
   #:optional (config)
-  (cfg <- read? config)
+  (cfg <- read config)
   (when (present? cfg)
     (when (field cfg enabled)
       (put tools (record [name (field cfg prefix)] [public #t] [prio 1]
@@ -104,7 +104,7 @@
 ;; 前缀把自己登记的 lister 排除在外: 回答若含自己的贡献, 每次重载都会改变回答, 永不停.
 (define-plugin lister
   #:inject (tools)
-  (ts <- observe (record [kind "tools"] [prefix "mcp__"]))
+  (ts <- read (world (record [kind "tools"] [prefix "mcp__"])) #:live)
   (put tools (record [name "lister"] [public #t] [prio 0] [exec (js "payload/echo.js" ts)])))
 
 ;; 出站连接带重连策略 (10.56): 断开后按 50, 100, 200 毫秒重试三次, 都连不上才算最终关闭, 那时 relink 失败.
@@ -135,7 +135,7 @@
 ;; 世界给出, 一次运行里同一个请求同一个回答; 外部拒绝即加载失败, 报告为外部失败, 与程序自己失败分开.
 (define-plugin greeter
   #:inject (tools)
-  (g <- ext (record [kind "setting"] [key "greeting"]))
+  (g <- read (world (record [kind "setting"] [key "greeting"])))
   (if (eq? (field g mode) "loud")
       ((put tools (record [name "greet"] [public #t] [prio 0] [exec (js "payload/echo.js" "HELLO")])))
       ((put tools (record [name "greet"] [public #t] [prio 0] [exec (js "payload/echo.js" "hello")])))))
@@ -161,7 +161,7 @@
 (define-plugin counter-view
   #:inject (tools)
   #:data inherit
-  (d <- data)
+  (d <- read data)
   (put tools (record [name (field d label)] [public #t] [prio 0] [exec (js "payload/echo.js" "count")])))
 
 (define-plugin counter

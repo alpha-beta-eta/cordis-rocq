@@ -102,7 +102,7 @@ end
 module Par_try (S : Sym.S) = struct
   open S
   let racer =
-    plugin ~name:"racer" ~inject:[ tools ] ~optional:[] ~provide:[]
+    plugin ~name:"racer" ~inject:[ tools ] ~optional:[] ~provide:[] ~freer:true
       (par [ try_ (fail "x") done_;
              put tools (record [ ("name", str "b"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "b" ]) ]) done_ ]
         : ([ `Tools ], _, _) prog)
@@ -113,7 +113,7 @@ end
 module Par_await (S : Sym.S) = struct
   open S
   let racer =
-    plugin ~name:"racer" ~inject:[ tools ] ~optional:[ config ] ~provide:[]
+    plugin ~name:"racer" ~inject:[ tools ] ~optional:[ config ] ~provide:[] ~freer:true
       (par [ await config (fun _ -> done_);
              put tools (record [ ("name", str "b"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "b" ]) ]) done_ ]
         : ([ `Tools ], [ `Config ], _) prog)
@@ -124,7 +124,7 @@ end
 module Try_provide (S : Sym.S) = struct
   open S
   let host =
-    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ]
+    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~freer:true ~export:[ (tools, 0) ]
       (provide tools (record [ ("kind", str "tools") ]) (try_ (fail "x") done_) : ([ `Tools ], _, [ `Tools ]) prog)
   let plugins = [ host ]
 end
@@ -133,7 +133,7 @@ end
 module Try_react (S : Sym.S) = struct
   open S
   let watcher =
-    plugin ~name:"watcher" ~inject:[ tools ] ~optional:[] ~provide:[]
+    plugin ~name:"watcher" ~inject:[ tools ] ~optional:[] ~provide:[] ~freer:true
       (on "agent/created"
          (fun ev ->
            try_
@@ -151,4 +151,14 @@ module Rewind_provide (S : Sym.S) = struct
     plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ] ~rewind:true
       (provide tools (record [ ("kind", str "tools") ]) done_ : ([ `Tools ], _, [ `Tools ]) prog)
   let plugins = [ host ]
+end
+
+(* 写了 try_ 而没有声明 ~freer:true (与 ../racket/bad/freer-undeclared.rkt 相同; Racket 版是展开期错误, 这里是生成时的
+   invalid_arg, edsl/PRINCIPLES.md P8) *)
+module Freer_undeclared (S : Sym.S) = struct
+  open S
+  let namer =
+    plugin ~name:"namer" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (try_ (put tools (record [ ("name", str "a") ]) done_) (fail "x") : ([ `Tools ], _, _) prog)
+  let plugins = [ namer ]
 end

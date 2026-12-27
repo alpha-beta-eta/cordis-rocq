@@ -32,7 +32,7 @@
 (define-plugin edsl-dsh-each-preset
   #:host dsh
   (each agent (a)
-    (e <- entry)
+    (e <- read entry)
     (when (eq? (field e preset) "minimal")
       (put restrict (record [deny (list "edsl_demo_echo")])))))
 
@@ -60,8 +60,8 @@
   #:optional (deepseekAccount sessionTitle)
   (c <- read credentials)
   (n <- read connection)
-  (a <- read? deepseekAccount)
-  (t <- read? sessionTitle)
+  (a <- read deepseekAccount)
+  (t <- read sessionTitle)
   (h <- resource "dsh/whale/core.cjs"
        (record [credentials c] [connection n] [deepseekAccount a] [sessionTitle t])
        (list "/dsh-whale/image.png"
@@ -204,8 +204,8 @@
   #:optional (tools connection)
   (r <- read wmcp)
   (w <- read webServer)
-  (t <- read? tools)
-  (c <- read? connection)
+  (t <- read tools)
+  (c <- read connection)
   (h <- resource "dsh/wmcp/part.cjs" (field r engine) (record [webServer w] [tools t] [connection c]) "webServer"
        (list)
        (list "/dsh-windows-mcp/state"
@@ -229,8 +229,8 @@
   #:inject (events)
   #:optional (sessions agents)
   #:provide (wmcp)
-  (s <- read? sessions)
-  (a <- read? agents)
+  (s <- read sessions)
+  (a <- read agents)
   (e <- resource "dsh/wmcp/root.cjs" (record [sessions s] [agents a])
        (list "agent/created" "agent/disposed" "agent/pre-step" "tools/change"))
   (provide wmcp (record [engine e]))
@@ -238,7 +238,7 @@
   (put events (record [event "tools/change"] [handler (js "dsh/wmcp/payload.cjs" "listener" e "tools/change")]))
   (on "agent/created" (ev) #:scope agent (field ev agent)
     (g <- resource "dsh/wmcp/agent.cjs" e (field ev agent))
-    (d <- observe (record [kind "source"] [of g]))
+    (d <- read (world (record [kind "source"] [of g])) #:live)
     (when (field d any)
       (put restrict (record [deny (field d deny)]))))
   (spawn edsl-wmcp-tools)
@@ -275,9 +275,9 @@
   (c <- read credentials)
   (l <- read llm)
   (n <- read connection)
-  (a <- read? deepseekAccount)
-  (s <- read? speechToText)
-  (t <- read? attachments)
+  (a <- read deepseekAccount)
+  (s <- read speechToText)
+  (t <- read attachments)
   (h <- resource "dsh/pet/core.cjs"
        (record [webServer w] [agentDefaultModel m] [credentials c] [llm l] [connection n]
                [deepseekAccount a] [speechToText s] [attachments t])
@@ -310,8 +310,8 @@
                         [input (record [hint "[消息]（留空 = 碎碎念）"])]
                         [handler (js "dsh/pet/payload.cjs" "command" h "chat")]))
   (resource "dsh/pet/loops.cjs" h)
-  (g <- ext (record [kind "display"]))
-  (f <- ext (record [kind "env"] [name "DSH_PET_DESKTOP_FORCE"]))
+  (g <- read (world (record [kind "display"])))
+  (f <- read (world (record [kind "env"] [name "DSH_PET_DESKTOP_FORCE"])))
   (if g
       ((resource "dsh/pet/helper.cjs" h))
       ((when (eq? f "1") (resource "dsh/pet/helper.cjs" h)))))
@@ -333,7 +333,7 @@
   #:optional (opt ...)
   (r <- read dshctx)
   (deps <- read deps) ...
-  (opt <- read? opt) ...
+  (opt <- read opt) ...
   (h <- resource "dsh/context/part.cjs" (field r engine) (record [deps deps] ... [opt opt] ...) i (literal-join "," deps ...)
        (list (literal-append "/api/dsh-context/" routes) ...) (list secs ...))
   (put connection (record [path (literal-append "/api/dsh-context/" routes)] [methods (list "POST")] [requestBody "buffered"]
@@ -385,19 +385,19 @@
   #:optional (appReady deepseekAccount credentials settings llm agents agentPresets skills workspaceRegistry attachments dshHomePath sessionQuery sessionPersistence)
   #:provide (dshctx)
   (j <- read sessionProjections)
-  (a0 <- read? appReady)
-  (a1 <- read? deepseekAccount)
-  (a2 <- read? credentials)
-  (a3 <- read? settings)
-  (a4 <- read? llm)
-  (a5 <- read? agents)
-  (a6 <- read? agentPresets)
-  (a7 <- read? skills)
-  (a8 <- read? workspaceRegistry)
-  (a9 <- read? attachments)
-  (a10 <- read? dshHomePath)
-  (a11 <- read? sessionQuery)
-  (a12 <- read? sessionPersistence)
+  (a0 <- read appReady)
+  (a1 <- read deepseekAccount)
+  (a2 <- read credentials)
+  (a3 <- read settings)
+  (a4 <- read llm)
+  (a5 <- read agents)
+  (a6 <- read agentPresets)
+  (a7 <- read skills)
+  (a8 <- read workspaceRegistry)
+  (a9 <- read attachments)
+  (a10 <- read dshHomePath)
+  (a11 <- read sessionQuery)
+  (a12 <- read sessionPersistence)
   (e <- resource "dsh/context/root.cjs"
        (record [sessionProjections j] [appReady a0] [deepseekAccount a1] [credentials a2] [settings a3] [llm a4] [agents a5] [agentPresets a6] [skills a7] [workspaceRegistry a8] [attachments a9] [dshHomePath a10] [sessionQuery a11] [sessionPersistence a12])
        (record [events (list "agent/pre-step prepend" "session/event" "session/disposed" "session/disposed" "session/created" "session/disposed")]
@@ -484,7 +484,7 @@
   #:optional (settings)
   (r <- read opsctx)
   (s0 <- read agentPresets)
-  (o0 <- read? settings)
+  (o0 <- read settings)
   (h <- resource "dsh/ops/part.cjs" (field r engine) (record [agentPresets s0] [settings o0]) "root" "agentPresets" 0
        (record [events (list)]
                [sections (list)] [provides (list)] [typert (list)] [dispatch 0]
@@ -518,7 +518,7 @@
   (s1 <- read systemPrompt)
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
-  (o0 <- read? agents)
+  (o0 <- read agents)
   (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0])
        (literal-append "consumer-" mode) "tools,systemPrompt,sandboxPolicy,subprocess" k
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble")]
@@ -544,8 +544,8 @@
   (s1 <- read systemPrompt)
   (s2 <- read sandboxPolicy)
   (s3 <- read subprocess)
-  (o0 <- read? agents)
-  (o1 <- read? ptcRuntime)
+  (o0 <- read agents)
+  (o1 <- read ptcRuntime)
   (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [systemPrompt s1] [sandboxPolicy s2] [subprocess s3] [agents o0] [ptcRuntime o1])
        (literal-append "consumer-" mode) "tools,systemPrompt,sandboxPolicy,subprocess" 0
        (record [events (list "agent/created" "agent/disposed" "session/disposed" "session/event" "session/event" "system-prompt/assemble" "system-prompt/change")]
@@ -564,7 +564,7 @@
 (define-template (replace-part mode k)
   (r <- read opsmode)
   (s0 <- read tools)
-  (o0 <- read? agents)
+  (o0 <- read agents)
   (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [agents o0]) (literal-append "consumer-" mode) "tools" k
        (record [events (list "agent/created" "agent/disposed" "session/event")]
                [sections (list)] [provides (list)] [typert (list)] [dispatch 1]
@@ -636,10 +636,10 @@
   #:provide (opspart)
   (r <- read opsmode)
   (s0 <- read tools)
-  (o0 <- read? agents)
-  (o1 <- read? sandboxPolicy)
-  (o2 <- read? sandbox)
-  (o3 <- read? subprocess)
+  (o0 <- read agents)
+  (o1 <- read sandboxPolicy)
+  (o2 <- read sandbox)
+  (o3 <- read subprocess)
   (h <- resource "dsh/ops/part.cjs" (field r consumer) (record [tools s0] [agents o0] [sandboxPolicy o1] [sandbox o2] [subprocess o3])
        (literal-append "consumer-" mode) "tools" 0
        (record [events (list "agent/created" "agent/disposed" "session/event")]
@@ -738,10 +738,10 @@
   #:local (opsctx)
   #:provide (opsmode)
   (r <- read opsctx)
-  (c <- ext (record [kind "pluginConfig"] [name (literal-append "" mode)] [default (record)]))
-  (g <- ext (record [kind "pluginConfig"] [name "global"] [default (record)]))
-  (d <- ext (record [kind "pluginConfig"] [name "discovery"] [default (record)]))
-  (o <- ext (record [kind "pluginConfig"] [name "other"] [default (record)]))
+  (c <- read (world (record [kind "pluginConfig"] [name (literal-append "" mode)] [default (record)])))
+  (g <- read (world (record [kind "pluginConfig"] [name "global"] [default (record)])))
+  (d <- read (world (record [kind "pluginConfig"] [name "discovery"] [default (record)])))
+  (o <- read (world (record [kind "pluginConfig"] [name "other"] [default (record)])))
   (h <- resource "dsh/ops/consumer.cjs" (field r engine) (literal-append "" mode) c g d o)
   (provide opsmode (record [consumer h]))
   (case-literal mode
@@ -794,8 +794,8 @@
   #:optional (agentPresets sessionProjections)
   #:provide (opsctx)
   (t <- read tools)
-  (a <- read? agentPresets)
-  (j <- read? sessionProjections)
+  (a <- read agentPresets)
+  (j <- read sessionProjections)
   (e <- resource "dsh/ops/root.cjs" (record [tools t] [agentPresets a] [sessionProjections j])
        (record [children (list "runtime-settings" "consumer-minimal" "consumer-standard" "consumer-ptc" "consumer-ops-ptc" "consumer-cordis")]
                [injects (list "root:agentPresets" "runtime-settings:typert,subprocess")]))
@@ -805,7 +805,7 @@
   (spawn edsl-ops-settings)
   (for-literal ([m ops-modes]) (spawn (edsl-ops- m "-mode")))
   (each agent (g)
-    (v <- entry)
+    (v <- read entry)
     (for-literal ([m ops-modes]) (cover-when v e g m))
     (when (not (present? a)) (when (not (present? (field v preset))) (cover e g "standard")))))
 
@@ -821,7 +821,7 @@
   #:optional (connection)
   (r <- read diet)
   (w <- read webServer)
-  (c <- read? connection)
+  (c <- read connection)
   (if (present? c)
       ((h <- resource "dsh/diet/carrier.cjs" (field r engine) (record [webServer w] [connection c]) "rpc")
        (put connection (record [channel "/token-diet"] [handler (js "dsh/diet/payload.cjs" "rpc" h)])))
@@ -833,8 +833,8 @@
   #:inject (events)
   #:optional (sessionPersistence agents)
   #:provide (diet)
-  (p <- read? sessionPersistence)
-  (a <- read? agents)
+  (p <- read sessionPersistence)
+  (a <- read agents)
   (e <- resource "dsh/diet/root.cjs" (record [sessionPersistence p] [agents a])
        (record [events (list "session/event" "session/created" "agent/pre-step")] [injects (list "connection")]))
   (provide diet (record [engine e]))
@@ -854,7 +854,7 @@
   #:inject (tools)
   #:optional (agents)
   (r <- read deepview)
-  (a <- read? agents)
+  (a <- read agents)
   (h <- resource "dsh/view/part.cjs" (field r engine) (record [agents a]))
   (put tools (record [name "show_view"]
                      [description "Draw a view in the chat as part of your reply: a chart, key numbers, a table, a small calculator the user can try values in, or a choice, confirmation or short form. It appears under your reply for this turn. Use a view when it answers better than text: a chart to compare values or show a trend, inputs with formulas to let the user try numbers (worked out in the page, no new turn), options to let the user pick. Plain rows and columns read fine as a Markdown table, and one number needs no view. Give the answer first, then the view. Never invent data; mark sample numbers and assumptions as such. Do not repeat the same data as text, chart and table. Add only the controls the user needs. A view with options, confirm, form or submit ends your turn, and the answer arrives as the user's next message. Never collect a key, token or password. Keep the view under 8 KB."]
@@ -906,12 +906,12 @@
   #:local (compare)
   #:optional (sandbox commands sessionController profileContext workingDirectory llm)
   (r <- read compare)
-  (sa0 <- read? sandbox)
-  (co1 <- read? commands)
-  (se2 <- read? sessionController)
-  (pr3 <- read? profileContext)
-  (wo4 <- read? workingDirectory)
-  (ll5 <- read? llm)
+  (sa0 <- read sandbox)
+  (co1 <- read commands)
+  (se2 <- read sessionController)
+  (pr3 <- read profileContext)
+  (wo4 <- read workingDirectory)
+  (ll5 <- read llm)
   (resource "dsh/compare/part.cjs" (field r engine) (record [sandbox sa0] [commands co1] [sessionController se2] [profileContext pr3] [workingDirectory wo4] [llm ll5])))
 
 (define-plugin edsl-agent-compare-start
@@ -977,7 +977,7 @@
   #:optional (subagents)
   #:provide (compare)
   (a <- read agents)
-  (s <- read? subagents)
+  (s <- read subagents)
   (e <- resource "dsh/compare/root.cjs"
        (record [tools (list "agent_compare_start" "agent_compare_status")]
                [events (list "system-prompt/assemble" "agent/pre-step")]
@@ -1026,7 +1026,7 @@
   #:inject (webServer)
   #:optional (loader)
   (r <- read wallpaper)
-  (l <- read? loader)
+  (l <- read loader)
   (h <- resource "dsh/wallpaper/part.cjs" (field r engine) (record [loader l]))
   (put webServer (record [kind "prefix"] [path "/wallpaper-engine/settings"]
                          [handler (js "dsh/wallpaper/payload.cjs" "setting" h "/wallpaper-engine/settings")])))
@@ -1081,10 +1081,10 @@
   (r <- read skillman)
   (ss <- read sessions)
   (ev <- read events)
-  (o0 <- read? workspaceRegistry)
-  (o1 <- read? agentPresets)
-  (o2 <- read? sandboxPolicy)
-  (o3 <- read? sessionProjections)
+  (o0 <- read workspaceRegistry)
+  (o1 <- read agentPresets)
+  (o2 <- read sandboxPolicy)
+  (o3 <- read sessionProjections)
   (resource "dsh/skills/part.cjs" (field r engine)
             (record [sessions ss] [workspaceRegistry o0] [agentPresets o1] [sandboxPolicy o2] [sessionProjections o3] [events ev])))
 
@@ -1224,7 +1224,7 @@
   #:inject (events)
   #:optional (agents)
   #:provide (skillman)
-  (a <- read? agents)
+  (a <- read agents)
   (e <- resource "dsh/skills/root.cjs"
        (record [tools (list "create_skill")]
                [events (list "agent-preset/selected" "agent/created" "agent/disposed" "tools/pre-execute")]
@@ -1303,8 +1303,8 @@
   (c <- read commands)
   (m <- read agentDefaultModel)
   (l <- read llm)
-  (q <- read? userQuestions)
-  (t <- read? sessionTitle)
+  (q <- read userQuestions)
+  (t <- read sessionTitle)
   (resource "dsh/onebot/part.cjs" (field r engine)
             (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t])))
 
@@ -1319,7 +1319,7 @@
   (p <- read agentPresets)
   (sp <- read sessionPersistence)
   (w <- read workspaceRegistry)
-  (ld <- read? loader)
+  (ld <- read loader)
   (e <- resource "dsh/onebot/root.cjs"
        (record [events (list "session/event" "session/flush")])
        (record [config cfg] [agents a] [sessions s] [agentPresets p] [sessionPersistence sp] [workspaceRegistry w]
@@ -1343,18 +1343,18 @@
   (p <- read agentPresets)
   (sp <- read sessionPersistence)
   (w <- read workspaceRegistry)
-  (ld <- read? loader)
+  (ld <- read loader)
   (e <- resource "dsh/onebot/root.cjs"
        (record [events (list "session/event" "session/flush")])
        (record [config cfg] [agents a] [sessions s] [agentPresets p] [sessionPersistence sp] [workspaceRegistry w]
                [loader ld]))
   (put events (record [event "session/event"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/event")]))
   (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
-  (c <- await commands)
-  (m <- await agentDefaultModel)
-  (l <- await llm)
-  (q <- read? userQuestions)
-  (t <- read? sessionTitle)
+  (c <- read commands #:wait)
+  (m <- read agentDefaultModel #:wait)
+  (l <- read llm #:wait)
+  (q <- read userQuestions)
+  (t <- read sessionTitle)
   (resource "dsh/onebot/part.cjs" e
             (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t])))
 
@@ -1371,10 +1371,10 @@
   #:inject (systemPrompt)
   #:data inherit
   (r <- read genui)
-  (d <- data)
-  (sec <- ext (record [kind "pluginConfig"] [name "sectionName"]))
-  (mode <- ext (record [kind "pluginConfig"] [name "promptMode"]))
-  (on <- ext (record [kind "pluginConfig"] [name "promptEnabled"]))
+  (d <- read data)
+  (sec <- read (world (record [kind "pluginConfig"] [name "sectionName"])))
+  (mode <- read (world (record [kind "pluginConfig"] [name "promptMode"])))
+  (on <- read (world (record [kind "pluginConfig"] [name "promptEnabled"])))
   (if (eq? (field d chosen) #t)
       ;; 选过的档位: off 即不 put
       ((when (eq? (field d mode) "mini")
@@ -1408,10 +1408,10 @@
   #:host dsh
   #:inject (webServer events)
   #:data inherit
-  (d <- data)
-  (mode <- ext (record [kind "pluginConfig"] [name "promptMode"]))
-  (on <- ext (record [kind "pluginConfig"] [name "promptEnabled"]))
-  (show <- ext (record [kind "pluginConfig"] [name "showPromptToggle"]))
+  (d <- read data)
+  (mode <- read (world (record [kind "pluginConfig"] [name "promptMode"])))
+  (on <- read (world (record [kind "pluginConfig"] [name "promptEnabled"])))
+  (show <- read (world (record [kind "pluginConfig"] [name "showPromptToggle"])))
   (ev <- read events)
   (put webServer (record [kind "exact"] [path "/api/dsh-genui/prompt"]
                          [handler (js "dsh/genui/payload.cjs" "control" ev d mode on show)])))
@@ -1420,8 +1420,8 @@
   #:host dsh
   #:provide (genui)
   #:data ([chosen bool #f] [mode string "standard"] [show bool #t])
-  (sec <- ext (record [kind "pluginConfig"] [name "sectionName"]))
-  (ord <- ext (record [kind "pluginConfig"] [name "sectionOrder"]))
+  (sec <- read (world (record [kind "pluginConfig"] [name "sectionName"])))
+  (ord <- read (world (record [kind "pluginConfig"] [name "sectionOrder"])))
   (e <- resource "dsh/genui/root.cjs" (record [sectionName sec] [sectionOrder ord])
        (record [routes (list "/api/dsh-genui/prompt" "/dsh-genui/runtime.js" "/dsh-genui/runtime.js.map")]
                [injects (list "settings")]))
@@ -1640,11 +1640,11 @@
   #:local (qqbot)
   #:optional (tools llm agentPresets sessionPersistence compaction)
   (r <- read qqbot)
-  (t <- read? tools)
-  (l <- read? llm)
-  (p <- read? agentPresets)
-  (s <- read? sessionPersistence)
-  (c <- read? compaction)
+  (t <- read tools)
+  (l <- read llm)
+  (p <- read agentPresets)
+  (s <- read sessionPersistence)
+  (c <- read compaction)
   (resource "dsh/qqbot/services.cjs" (field r engine)
             (record [tools t] [llm l] [agentPresets p] [sessionPersistence s] [compaction c])))
 
@@ -1655,9 +1655,9 @@
   #:provide (qqbot)
   (cfg <- read pluginConfig)
   (ag <- read agents)
-  (eid <- ext (record [kind "env"] [name "QQBOT_APPID"]))
-  (esec <- ext (record [kind "env"] [name "QQBOT_SECRET"]))
-  (vis <- ext (record [kind "pluginConfig"] [name "vision"]))
+  (eid <- read (world (record [kind "env"] [name "QQBOT_APPID"])))
+  (esec <- read (world (record [kind "env"] [name "QQBOT_SECRET"])))
+  (vis <- read (world (record [kind "pluginConfig"] [name "vision"])))
   (e <- resource "dsh/qqbot/root.cjs"
        (record [events (list "system-prompt/assemble" "session/event" "agent/assistant-stream" "approval/request")]
                [injects (list "webServer")]
@@ -1707,7 +1707,7 @@
   #:local (memory)
   #:optional (agents)
   (r <- read memory)
-  (a <- read? agents)
+  (a <- read agents)
   (resource "dsh/memory/agents.cjs" (field r engine) a))
 
 (define-plugin edsl-prime-memory-default-model
@@ -1715,7 +1715,7 @@
   #:local (memory)
   #:optional (agentDefaultModel)
   (r <- read memory)
-  (m <- read? agentDefaultModel)
+  (m <- read agentDefaultModel)
   (resource "dsh/memory/holder.cjs" (field r engine) "agentDefaultModel" m))
 
 (define-plugin edsl-prime-memory-routes
@@ -1757,8 +1757,8 @@
   #:local (memory)
   #:inject (events)
   (r <- read memory)
-  (cap <- ext (record [kind "pluginConfig"] [name "capture"]))
-  (rcl <- ext (record [kind "pluginConfig"] [name "recall"]))
+  (cap <- read (world (record [kind "pluginConfig"] [name "capture"])))
+  (rcl <- read (world (record [kind "pluginConfig"] [name "recall"])))
   (put events (record [event "llm/adapters-updated"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "adapters" "llm/adapters-updated")]))
   (when (eq? (field cap enabled) #t)
     (put events (record [event "session/event"] [handler (js "dsh/memory/payload.cjs" "listener" (field r engine) "capture" "session/event")]))
@@ -1867,8 +1867,8 @@
   #:host dsh
   #:local (memory)
   (r <- read memory)
-  (lv <- ext (record [kind "pluginConfig"] [name "live"]))
-  (sk <- ext (record [kind "pluginConfig"] [name "skills"]))
+  (lv <- read (world (record [kind "pluginConfig"] [name "live"])))
+  (sk <- read (world (record [kind "pluginConfig"] [name "skills"])))
   (resource "dsh/memory/live.cjs" (field r engine))
   (when (not (eq? (field lv toolRoom) #f)) (spawn edsl-prime-memory-tools-room))
   (when (not (eq? (field lv toolMutate) #f)) (spawn edsl-prime-memory-tools-mutate))
@@ -1891,7 +1891,7 @@
   (cfg <- read pluginConfig)
   (lc <- read liveConfig)
   (id <- read entryId)
-  (ws <- read? webStartup)
+  (ws <- read webStartup)
   (e <- resource "dsh/memory/root.cjs"
        (record [injects (list "commands" "sessionProjections" "sessionProjections")]
                [routes (list "prefix /dsh-memory/rpc")]

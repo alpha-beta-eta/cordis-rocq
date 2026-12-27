@@ -53,12 +53,12 @@ const KINDS = [
   [/^yield I\.par\(/, /^\(par /],   // 并发 (edsl/FREER.md 25)
   [/^const x\d+ = (?!yield )/, /^\(loop /],   // 有界循环的列表 (edsl/FREER.md 24)
   [/^const x\d+ = yield I\.read\(/, /^\([a-z0-9-]+ <- read /],
-  [/^const x\d+ = yield I\.readOpt\(/, /^\([a-z0-9-]+ <- read\? /],
-  [/^const x\d+ = yield I\.await\(/, /^\([a-z0-9-]+ <- await /],   // 加载中途等待 (edsl/FREER.md 26)
-  [/^const x\d+ = yield I\.entry\(\)/, /^\([a-z0-9-]+ <- entry\)/],
-  [/^const x\d+ = yield I\.data\(\)/, /^\([a-z0-9-]+ <- data\)/],
-  [/^const x\d+ = yield I\.ext\(/, /^\([a-z0-9-]+ <- ext /],
-  [/^const x\d+ = yield I\.observe\(/, /^\([a-z0-9-]+ <- observe /],
+  [/^const x\d+ = yield I\.readOpt\(/, /^\([a-z0-9-]+ <- read [^\s()]+\)/],
+  [/^const x\d+ = yield I\.await\(/, /^\([a-z0-9-]+ <- read [^\s()]+ #:wait\)/],   // 加载中途等待 (edsl/FREER.md 26)
+  [/^const x\d+ = yield I\.entry\(\)/, /^\([a-z0-9-]+ <- read entry\)/],
+  [/^const x\d+ = yield I\.data\(\)/, /^\([a-z0-9-]+ <- read data\)/],
+  [/^const x\d+ = yield I\.ext\(/, /^\([a-z0-9-]+ <- read \(world /],
+  [/^const x\d+ = yield I\.observe\(/, /^\([a-z0-9-]+ <- read \(world /],
   [/^const x\d+ = yield I\.resource\(/, /^\(([a-z0-9-]+ <- )?resource /],
   [/^if \(/, /^\((when|if) /],
   [/^L\d+: \{$/, /^\((when|if|platform-case|loop) /],

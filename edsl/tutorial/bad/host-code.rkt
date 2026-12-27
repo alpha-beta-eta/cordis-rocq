@@ -3,6 +3,6 @@
 (define-plugin greeter
   #:inject (tools)
   #:optional (settings)
-  (s <- read? settings)
+  (s <- read settings)
   (when (string=? (field s word) "Hi")
     (put tools (record [name "greet"] [exec (js "tutorial/payload/greet.js" "Hi")]))))

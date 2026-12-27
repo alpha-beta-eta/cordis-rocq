@@ -25,17 +25,17 @@
 (define I1 " [I1 提供的线性]")
 (define I2 " [I2 反应不改冻结部分]")
 (define I3 " [I3 不自反馈]")
-(define I4 " [I4 局部撤销只撤没人看见的项]")
+(define I4 " [I4 局部撤销只撤这一段自己做的项]")
 (define I5 " [I5 先确立在场再用]")
 (define (plugin-error p e)
   (match e
     [(regexp #rx"^use of (.+) before provide$" (list _ k))
      (format "插件 ~a 在提供 ~a 之前就读写了它: 自己提供的键要先 provide 再用, 否则这一步找不到 ~a, 加载失败.~a" p k k I5)]
     [(regexp #rx"^undeclared optional key (.+)$" (list _ k))
-     (format "插件 ~a 用 read? 读了 ~a, 但 ~a 不在 #:optional 里." p k k)]
+     (format "插件 ~a 把 ~a 当作可选依赖读, 但 ~a 不在 #:optional 里." p k k)]
     [(regexp #rx"^put to optional key (.+) outside a presence test$" (list _ k))
      (format (string-append "插件 ~a 在 ~a 可能缺席的地方往它 put: 可选依赖缺席时这一步找不到 ~a, 加载失败. "
-                            "先 (x <- read? ~a), 把 put 写进 (if (present? x) ...) 或 (when (present? x) ...) 里.~a")
+                            "先 (x <- read ~a), 把 put 写进 (if (present? x) ...) 或 (when (present? x) ...) 里.~a")
              p k k k I5)]
     [(regexp #rx"^undeclared key (.+)$" (list _ k))
      (format "插件 ~a 用到了没有声明的键 ~a: 把它写进 #:inject、#:local 或 #:provide." p k)]
@@ -52,14 +52,14 @@
     [(regexp #rx"^update-data outside a reaction$")
      (format "插件 ~a 在启动程序里写了 update-data: 写即重启根, 启动程序里写会自己重启自己. 把它写在反应里.~a" p I3)]
     [(regexp #rx"^try in reaction$")
-     (format "插件 ~a 在反应里写了 try: 反应跑在子 fiber 上, 失败了不会被接住, 只会整个卸下. 把 try 写在启动程序里. [实现范围: 只在根 fiber 上接]" p)]
+     (format "插件 ~a 在反应里写了 try: 反应跑在子 fiber 上, 失败了不会被接住, 只会整个卸下. 把 try 写在启动程序里. [实现范围: 演算允许 (Ext/Catch.v), 运行时只在根 fiber 上接]" p)]
     [(regexp #rx"^try in a plugin that provides$")
-     (format (string-append "插件 ~a 提供或导出了名字, 又写了 try: 提供者的失败不会被接住 (别的插件可能已经看见了它提供的键), "
+     (format (string-append "插件 ~a 提供或导出了名字, 又写了 try: 运行时只在不提供名字的插件里接住失败, "
                             "try 不起作用. 把要接住失败的部分拆成一个不提供的插件.~a")
-             p " [I4 的近似: 按整个插件拒绝]")]
+             p " [实现范围: 演算允许 (Ext/Catch.v), 运行时只在不提供的插件里接]")]
     [(regexp #rx"^await inside a par branch$")
-     (format (string-append "插件 ~a 在 par 的分支里写了 await: 分支停下等键时别的分支的效应没法单独撤回, 运行时在键不在时把它当作程序失败. "
-                            "把 await 写在 par 之前.~a")
+     (format (string-append "插件 ~a 在 par 的分支里写了 (read k #:wait): 分支停下等键时别的分支的效应没法单独撤回, 运行时在键不在时把它当作程序失败. "
+                            "把它写在 par 之前.~a")
              p I4)]
     [(regexp #rx"^try inside a par branch$")
      (format (string-append "插件 ~a 在 par 的分支里写了 try: 撤到选择点会连别的分支的效应一起撤掉, 运行时把它当作程序失败. "

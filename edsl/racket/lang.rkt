@@ -10,8 +10,10 @@
 ;;; 端口能 read (得到宿主服务本身); put 的值必须写成 record 字面量, 字段要符合端口的某一种形状.
 ;;; 没有 #:host 的插件, 同名的键仍是普通的 EDSL 键.
 ;;;
-;;; 外部读取: (x <- ext e) 向外部世界问请求 e, 按回答继续; 一次运行里同一个请求同一个回答, 外部拒绝即加载失败.
-;;; 持续的外部读取: (x <- observe e) 同 ext, 另外回答变了 (世界通知) 即重新问, 变了就重载这个组件 (edsl/PROTOTYPE.md 10.58).
+;;; 读只有一个形式 (edsl/PRINCIPLES.md P2): (x <- read k) 读键 (#:optional 的键读到它的冻结部分或"缺席"),
+;;; (x <- read k #:wait) 等可选键出现, (x <- read entry)、(x <- read data) 读所在实例的条目、根的持久数据.
+;;; 外部读取: (x <- read (world e)) 向外部世界问请求 e, 按回答继续; 一次运行里同一个请求同一个回答, 外部拒绝即加载失败.
+;;; 持续的外部读取: (x <- read (world e) #:live) 另外回答变了 (世界通知) 即重新问, 变了就重载这个组件 (edsl/PROTOTYPE.md 10.58).
 ;;;
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
 ;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (edsl/PRIMITIVES.md).
@@ -27,17 +29,18 @@
 ;;; 这样的反应里 put (形状检查同上), 别处一律报错.
 ;;; (each s (x) body ...) 按作用域 s 现有的实例集合维持子 fiber (edsl/PROTOTYPE.md 10.34): 每个实例 x 一个, 依赖它的条目,
 ;;; 端口同 #:scope 的反应; 与 on 不同, 不等事件, 插件装上时已有的实例也有. 按谓词挑实例写在 body 里.
-;;; (v <- entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (edsl/PROTOTYPE.md 10.49).
+;;; (v <- read entry) 只能写在 each 与 on #:scope 的体里: v 是这个子 fiber 所在实例的条目的冻结值 (edsl/PROTOTYPE.md 10.49).
 ;;; (mount p) 同 (spawn p), 只是把子插件挂在所在作用域实例的上下文里 (dsh 的 agent.ctx.plugin, edsl/PROTOTYPE.md 10.59): 只能写在
 ;;; 端口表里标了 mount 的作用域的 each 与 on #:scope 的体里.
 ;;; 条目变了, 子 fiber 按新值重新加载 (条目键重新提供), 所以谓词读它就是"按谓词维持".
 ;;; (emit ev e) 发出事件 ev, 载荷 e (edsl/EDSL.md 第 18 节): 每个 Active、挂了 (on ev ...) 的 fiber 每挂一次起一个反应
 ;;; 子 fiber. 启动程序与反应里都能写. 处理器经 emit 与 spawn 连成的事件图不能有环 (契约证书的 B 查它).
 ;;; 持久数据 (edsl/PERSIST.md): #:data ([f 类型 默认值] ...) 声明根的数据, 类型是 int、string、bool、(list string)、
-;;; (list int), 默认值是字面量 (列表写成 (list v ...)); 子插件写 #:data inherit 读祖先根的数据. (x <- data) 读,
+;;; (list int), 默认值是字面量 (列表写成 (list v ...)); 子插件写 #:data inherit 读祖先根的数据. (x <- read data) 读,
 ;;; (update-data [f e] ...) 写 (只在反应里): 写即更新, 运行时按新数据重启根 (PROPERTIES.md 4.4.1).
 ;;; 局部回卷 (edsl/FREER.md 21): #:rewind 的插件在依赖换了提供者时只撤到不再碰它的地方, 再从那里续上;
-;;; JS 生成 freer 形式. 不能与 #:provide、#:export 同用.
+;;; JS 生成 freer 形式. 不能与 #:provide、#:export 同用. #:rewind 也算声明了 #:freer.
+;;; freer 形式 (edsl/PRINCIPLES.md P8): try、par、(read k #:wait) 只能写在头部声明了 #:freer 的插件里, 这样的插件只在 fork 线上跑.
 ;;;
 ;;; 键卫生 (keys/, edsl/PROTOTYPE.md 10.18): #:provide 里的名字是私有的, 只给本插件 spawn 出的子孙用; 要给别的插件
 ;;; 用写进 #:export, 可以带优先级 [名字 n] (默认 0), 导出名有多个提供者时按优先级选, 并列即谁都不生效 (不是失败).
@@ -87,6 +90,12 @@
 (define-syntax-parameter in-scope #f)
 ;; 所在作用域能不能挂子插件 (端口表里作用域的 mount, edsl/PROTOTYPE.md 10.59): (mount p) 只能写在这样的作用域的 each 与 on #:scope 体里
 (define-syntax-parameter in-scope-mount #f)
+;; 插件头部声明了 #:freer 或 #:rewind (edsl/PRINCIPLES.md P8): 只有这样的插件能写 try、par、(read k #:wait)
+(define-syntax-parameter freer-decl #f)
+(begin-for-syntax
+  (define (freer-check! who stx)
+    (unless (syntax-parameter-value #'freer-decl)
+      (raise-syntax-error who (format "~a 只能写在头部声明了 #:freer 的插件里: 它只在 fork 线上跑, 通用线装插件时拒绝 (edsl/PRINCIPLES.md P8)" who) stx))))
 
 (begin-for-syntax
   (define-runtime-path hosts-dir "../hosts")
@@ -448,7 +457,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext observe entry put provide spawn mount on emit data update-data each resource when if fail platform-case try loop par await
+  (define reserved '(read read? ext observe entry world put provide spawn mount on emit data update-data each resource when if fail platform-case try loop par await
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))
@@ -686,7 +695,8 @@
               (~optional (~seq #:provide (p:id ...)))
               (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...)))
               (~optional (~seq #:data dspec))
-              (~optional (~and rw #:rewind)))
+              (~optional (~and rw #:rewind))
+              (~optional (~and fr #:freer)))
         ...
         body ...)
      (set! plugin-names (cons (syntax-local-introduce #'name) plugin-names))
@@ -716,7 +726,7 @@
      (define dat (and (attribute dspec) (parse-data #'dspec)))
      ;; #:rewind (edsl/FREER.md 21): rt.js 只回卷不提供的根 fiber
      (when (and (attribute rw) (pair? (append (ids 'p) (ids 'x))))
-       (raise-syntax-error 'define-plugin "#:rewind 的插件不能 #:provide 或 #:export [I4 的近似: 按整个插件拒绝]" (attribute rw)))
+       (raise-syntax-error 'define-plugin "#:rewind 的插件不能 #:provide 或 #:export [实现范围: 演算的回卷也只证了不提供的根 (Ext/Rewind.v)]" (attribute rw)))
      (with-syntax ([(i ...) (ids 'i)]
                    [dat dat]
                    [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]
@@ -731,7 +741,8 @@
                    [scopes scopes]
                    [(pfs ...) (map (λ (f) (symbol->string (syntax-e f))) (or (attribute pf) '()))]
                    [wrap (if (attribute pf) #'with-platforms #'begin0)]
-                   [rewind? (and (attribute rw) #t)])
+                   [rewind? (and (attribute rw) #t)]
+                   [freer? (and (or (attribute rw) (attribute fr)) #t)])
        #`(define name
           (plugin-at
           (plugin-with-rewind
@@ -747,7 +758,8 @@
                    (list (symbol->string 'port) ...)
                    (λ ()
                      (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))]
-                                           [data-decl 'dnames])
+                                           [data-decl 'dnames]
+                                           [freer-decl freer?])
                        (stmts body ...))))
            '(pfs ...))
           'dat)
@@ -808,9 +820,10 @@
      ;; 端口形状等检查看到的就是字面量
      (define leaf?
        (syntax-parse #'s0
-         #:datum-literals (put provide resource emit <- ext observe)
+         #:datum-literals (put provide resource emit <- read world)
          [((~or put provide resource emit) . _) #t]
-         [(_ <- (~or resource ext observe) . _) #t]
+         [(_ <- resource . _) #t]
+         [(_ <- read (world . _) . _) #t]
          [_ #f]))
      (with-syntax ([s (if leaf? (fold-literals #'s0) #'s0)])
        (if loc
@@ -819,7 +832,7 @@
 
 (define-syntax (stmts1 stx)
   (syntax-parse stx
-    #:datum-literals (<- read read? ext observe entry data update-data put provide spawn mount on emit resource when if fail platform-case
+    #:datum-literals (<- read read? ext observe entry data world update-data put provide spawn mount on emit resource when if fail platform-case
                       for-literal case-literal try else loop par await)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (edsl/PROTOTYPE.md 10.50): 展开成语句, 接在 rest 前面
@@ -845,26 +858,50 @@
      (with-syntax ([(s* ...) chosen]) #'(stmts s* ... rest ...))]
     [(_ (platform-case c ...)) #'(platform-sel c ...)]
     [(_ (platform-case c ...) rest ...+) #'(seq/r (platform-sel c ...) (stmts rest ...))]
-    [(_ (x:id <- read k:id) rest ...)
-     (check-key! 'read #'k '(inject local provide))
-     (port-read! 'read #'k)
-     #'(read/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
-    ;; 外部读取 (errors/Async.v 的 EExt, edsl/PROTOTYPE.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
-    [(_ (x:id <- ext e) rest ...)
-     #'(ext/r (expr e) (λ (x) (stmts rest ...)))]
-    ;; 持续的外部读取 (edsl/PROTOTYPE.md 10.58): 同 ext, 世界通知回答变了时重新问
-    [(_ (x:id <- observe e) rest ...)
-     #'(ext/r (expr e) (λ (x) (stmts rest ...)) #t)]
+    ;; 读 (edsl/PRINCIPLES.md P2): 只有一个形式 (x <- read 来源 [策略]). 来源是键、(world e)、entry 或 data;
+    ;; 键的缺席策略由头部决定 (#:optional 的键读到"缺席"值), 读的地方只能改成 #:wait; (world e) 可以加 #:live.
+    ;; AST 照旧分 read、read?、await、ext、observe、entry、data: 它们是演算里不同的步.
     ;; 实例条目 (edsl/PROTOTYPE.md 10.49): 只在带作用域的子 fiber 里, 那里条目键是依赖, 总在场
-    [(_ (x:id <- (~and e entry)) rest ...)
+    [(_ (x:id <- read (~and e entry)) rest ...)
      (unless (syntax-parameter-value #'in-scope)
-       (raise-syntax-error 'entry "entry 只能写在 each 或 on #:scope 的体里 (别处没有所在的实例)" #'e))
+       (raise-syntax-error 'read "(read entry) 只能写在 each 或 on #:scope 的体里 (别处没有所在的实例)" #'e))
      #'(entry/r (λ (x) (stmts rest ...)))]
     ;; 持久数据 (edsl/PERSIST.md): 读要有 #:data; 写只在反应里, 字段要声明过 (inherit 的子插件不知道字段, 由链接期查)
-    [(_ (x:id <- (~and e data)) rest ...)
+    [(_ (x:id <- read (~and e data)) rest ...)
      (unless (syntax-parameter-value #'data-decl)
-       (raise-syntax-error 'data "插件没有 #:data 声明" #'e))
+       (raise-syntax-error 'read "(read data) 要求插件有 #:data 声明" #'e))
      #'(data/r (λ (x) (stmts rest ...)))]
+    ;; 外部读取 (errors/Async.v 的 EExt, edsl/PROTOTYPE.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
+    [(_ (x:id <- read (world e)) rest ...)
+     #'(ext/r (expr e) (λ (x) (stmts rest ...)))]
+    ;; 持续的外部读取 (edsl/PROTOTYPE.md 10.58): 世界通知回答变了时重新问
+    [(_ (x:id <- read (world e) (~datum #:live)) rest ...)
+     #'(ext/r (expr e) (λ (x) (stmts rest ...)) #t)]
+    ;; 加载中途等待 (edsl/FREER.md 26): 读可选键 k, 它不在时停下等它出现
+    [(_ (x:id <- read k:id (~and w (~datum #:wait))) rest ...)
+     (freer-check! '#:wait #'w)
+     (check-key! 'read #'k '(optional))
+     #'(await/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
+    ;; 可选键: 读到它的冻结部分或"缺席", 用 (present? x) 区分
+    [(_ (x:id <- read k:id) rest ...)
+     #:when (memq (syntax-e #'k) (cadr (syntax-parameter-value #'declared)))
+     (port-read! 'read #'k)
+     #'(read?/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
+    [(_ (x:id <- read k:id) rest ...)
+     (check-key! 'read #'k '(inject local provide optional))
+     (port-read! 'read #'k)
+     #'(read/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
+    ;; 旧的读形式 (2026-12-27 以前): 报错, 指出新写法
+    [(_ (x:id <- (~and h (~or read? await ext observe)) a) rest ...)
+     (raise-syntax-error (syntax-e #'h)
+                         (case (syntax-e #'h)
+                           [(read?) "读可选键写成 (x <- read k): 缺席策略由 #:optional 决定 (edsl/PRINCIPLES.md P2)"]
+                           [(await) "等可选键写成 (x <- read k #:wait) (edsl/PRINCIPLES.md P2)"]
+                           [(ext) "外部读取写成 (x <- read (world e)) (edsl/PRINCIPLES.md P2)"]
+                           [(observe) "持续的外部读取写成 (x <- read (world e) #:live) (edsl/PRINCIPLES.md P2)"])
+                         #'h)]
+    [(_ (x:id <- (~and h (~or entry data))) rest ...)
+     (raise-syntax-error (syntax-e #'h) (format "写成 (x <- read ~a) (edsl/PRINCIPLES.md P2)" (syntax-e #'h)) #'h)]
     [(_ ((~and u update-data) [f:id e] ...+) rest ...)
      (define dd (syntax-parameter-value #'data-decl))
      (unless dd (raise-syntax-error 'update-data "插件没有 #:data 声明" #'u))
@@ -874,14 +911,6 @@
        (for ([f (syntax->list #'(f ...))] #:unless (member (symbol->string (syntax-e f)) dd))
          (raise-syntax-error 'update-data (format "数据没有字段 ~a" (syntax-e f)) f)))
      #'(update-data/r (expr (record [f e] ...)) (stmts rest ...))]
-    ;; 加载中途等待 (edsl/FREER.md 26): 读可选键 k, 它不在时停下等它出现
-    [(_ (x:id <- await k:id) rest ...)
-     (check-key! 'await #'k '(optional))
-     #'(await/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
-    [(_ (x:id <- read? k:id) rest ...)
-     (check-key! 'read? #'k '(optional))
-     (port-read! 'read? #'k)
-     #'(read?/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
     [(_ (put k:id e) rest ...)
      #:when (scope-port-spec #'k)
      (port-put! #'k #'e (scope-port-spec #'k))
@@ -890,7 +919,7 @@
      (define sc (scope-port-elsewhere #'k))
      (when sc
        (raise-syntax-error 'put (format "端口 ~a 只能在 #:scope ~a 的反应里 put" (syntax-e #'k) sc) #'k))
-     ;; 可选键也可以 put: 分析器要求它在 (if (present? x) ...) 的 then 分支里, x 由 read? 读的正是这个键
+     ;; 可选键也可以 put: 分析器要求它在 (if (present? x) ...) 的 then 分支里, x 由 read 读的正是这个键
      (check-key! 'put #'k '(inject local provide optional))
      (port-put! #'k #'e)
      (unless (port-spec #'k) (contrib-check! #'e))
@@ -960,14 +989,18 @@
     [(_ (if c (s ...) (t ...))) #'(if/r (expr c) (stmts s ...) (stmts t ...))]
     [(_ (if c (s ...) (t ...)) rest ...+) #'(seq/r (stmts (if c (s ...) (t ...))) (stmts rest ...))]
     ;; 局部 catch (edsl/FREER.md 22): 主体中途失败时撤到 try 之前, 改走 else 的语句
-    [(_ (try (s ...) (else h ...))) #'(try/r (stmts s ...) (stmts h ...))]
+    [(_ (~and t (try (s ...) (else h ...))))
+     (freer-check! 'try #'t)
+     #'(try/r (stmts s ...) (stmts h ...))]
     ;; 有界循环 (edsl/FREER.md 24): 对列表 e 的每一项 x 走 s ..., 上界 n 是正的整数常量
     [(_ (loop (x:id e) #:max n:exact-positive-integer s ...)) #'(loop/r (expr e) 'n (λ (x) (stmts s ...)))]
     [(_ (~and t (loop . _)) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
     ;; 原样交回 try 语句 (而不是重新拼一个), 它的源码位置才留得住 (生成的 I.try 行要指回它)
     [(_ (~and t (try (s ...) (else h ...))) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
     ;; fiber 内的并发 (edsl/FREER.md 25): 至少两个分支, 交错着走, 全走完再往下; 分支里绑定的名字出不了分支
-    [(_ (par (s ...) (t ...) ...+)) #'(par/r (list (stmts s ...) (stmts t ...) ...))]
+    [(_ (~and pp (par (s ...) (t ...) ...+)))
+     (freer-check! 'par #'pp)
+     #'(par/r (list (stmts s ...) (stmts t ...) ...))]
     [(_ (~and p (par . _)) rest ...+) #'(seq/r (stmts p) (stmts rest ...))]
     ;; 模板调用 (edsl/PROTOTYPE.md 10.50)
     [(_ (~and call (t:id a ...)) rest ...)

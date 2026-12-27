@@ -51,6 +51,7 @@ let () =
     | "loop-provide" -> (module Negative.Loop_provide)
     | "par-try" -> (module Negative.Par_try)
     | "par-await" -> (module Negative.Par_await)
+    | "freer-undeclared" -> (module Negative.Freer_undeclared)
     | s -> failwith ("unknown set " ^ s)
   in
   run m (match platform with Some p -> set ^ "." ^ p | None -> set) out

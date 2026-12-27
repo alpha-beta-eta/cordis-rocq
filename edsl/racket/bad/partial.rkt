@@ -3,5 +3,5 @@
 (define-plugin partial
   #:optional (config)
   #:provide (api)
-  (cfg <- read? config)
+  (cfg <- read config)
   (when (present? cfg) (provide api (record [v 1]))))

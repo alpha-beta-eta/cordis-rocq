@@ -208,8 +208,9 @@ module type S = sig
   val plugin :
     name:string -> ?host:string -> inject:'a Key.t list -> ?ports:'a Port.decl list -> ?local:'a Key.t list ->
     optional:'o Key.t list -> ?optional_ports:'o Port.decl list -> provide:'p Key.t list ->
-    ?export:('p Key.t * int) list -> ?data:Data.decl -> ?rewind:bool -> ('a, 'o, 'p) prog -> plugin
-  (* ?rewind (edsl/FREER.md 21): 依赖换了提供者时只撤到不再碰它的地方, 再从那里续上. JS 生成 freer 形式的程序;
+    ?export:('p Key.t * int) list -> ?data:Data.decl -> ?rewind:bool -> ?freer:bool -> ('a, 'o, 'p) prog -> plugin
+  (* ?freer (edsl/PRINCIPLES.md P8): 用了 try_、par、await 的插件要声明, 否则生成时 invalid_arg; ?rewind 也算声明了.
+     ?rewind (edsl/FREER.md 21): 依赖换了提供者时只撤到不再碰它的地方, 再从那里续上. JS 生成 freer 形式的程序;
      不能与 provide、export 同用 (rt.js 只回卷不提供的根 fiber) *)
 end
 

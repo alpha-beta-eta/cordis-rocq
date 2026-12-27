@@ -116,7 +116,7 @@ exec("world");              // 抛出 revoked
 (define-plugin greeter
   #:inject (tools)
   #:optional (settings)
-  (s <- read? settings)
+  (s <- read settings)
   (if (present? s)
       ((if (field s loud)
            ((put tools (record [name "greet"] [public #t] [exec (js "tutorial/payload/greet.js" "HELLO")])))
@@ -125,7 +125,7 @@ exec("world");              // 抛出 revoked
 ```
 
 - `#:optional (settings)`：`settings` 不在时 `greeter` 照样加载。
-- `(s <- read? settings)` 读可选依赖，`s` 要么是 `settings` 的冻结部分，要么是"缺席"，用 `(present? s)` 区分。
+- `(s <- read settings)` 读可选依赖：`settings` 写在 `#:optional` 里，所以 `s` 要么是它的冻结部分，要么是"缺席"，用 `(present? s)` 区分。读只有 `read` 一个形式，缺席时怎么办由头部决定。
 - `(if c (s …) (t …))` 的两个分支各是一个语句列表，所以外面多一层括号。
 
 运行起来：
@@ -263,12 +263,12 @@ m.settle();
 
 ## 5. 外部世界与持久数据
 
-**外部读取。** 插件要读外部的东西（配置文件、环境）时，用 `ext` 向外部世界问：
+**外部读取。** 插件要读外部的东西（配置文件、环境）时，用 `(read (world 请求))` 向外部世界问：
 
 ```racket
 (define-plugin motd
   #:inject (tools)
-  (m <- ext (record [kind "setting"] [key "motd"]))
+  (m <- read (world (record [kind "setting"] [key "motd"])))
   (when (field m enabled)
     (put tools (record [name "motd"] [public #t] [exec (js "tutorial/payload/greet.js" (field m text))]))))
 ```
@@ -300,13 +300,13 @@ m.settle();
 (define-plugin counter
   #:inject (tools)
   #:data ([count int 0])
-  (d <- data)
+  (d <- read data)
   (put tools (record [name "count"] [public #t] [exec (js "tutorial/payload/show.js" "count" (field d count))]))
   (on "count/set" (ev)
     (update-data [count (field ev n)])))
 ```
 
-`(d <- data)` 读数据，没写过时取默认值；`update-data` 只能写在反应里。**写即更新**：新数据先按声明校验，然后运行时重启
+`(d <- read data)` 读数据，没写过时取默认值；`update-data` 只能写在反应里。**写即更新**：新数据先按声明校验，然后运行时重启
 插件，新的一段生命读到新数据。
 
 ```js
@@ -358,7 +358,7 @@ tutorial/bad/undeclared.rkt:4:7: put: 键 tools 没有在 #:inject 或 #:local �
 **想用宿主语言检查操作的结果**，写不出来：
 
 ```racket
-(s <- read? settings)
+(s <- read settings)
 (when (string=? (field s word) "Hi") …)
 ```
 
@@ -372,7 +372,7 @@ tutorial/bad/host-code.rkt:7:8: expr: 不是这门语言的表达式: 只有字�
 (define-plugin settings
   #:optional (defaults)
   #:export (settings)
-  (d <- read? defaults)
+  (d <- read defaults)
   (when (present? d)
     (provide settings (record [word (field d word)]))))
 ```

@@ -18,9 +18,9 @@ let rec sx_to_string = function
    exports 是导出名与优先级, local 是私有依赖; ports 是 inject 与 optional 里的宿主端口 (只给链接期检查用). *)
 type decl = { host : string option; inject : string list; local : string list; optional : string list;
               provide : string list; exports : (string * int) list; ports : string list; data : Data.decl option;
-              rewind : bool }
+              rewind : bool; freer : bool }
 
-let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?(rewind = false) () =
+let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?(rewind = false) ?(freer = false) () =
   let hosts = List.map Port.decl_host ports @ List.map Port.decl_host optional_ports in
   let host = host_of (match host with Some h -> h :: hosts | None -> hosts) in
   let exports = List.map (fun (k, n) -> (Key.name k, n)) export in
@@ -39,7 +39,7 @@ let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~e
     provide = names provide @ List.map fst exports;
     exports;
     ports = List.map Port.decl_name ports @ List.map Port.decl_name optional_ports;
-    data; rewind }
+    data; rewind; freer = freer || rewind }
 
 (* 数据声明的渲染 (与 Racket 版的 data-sx、data-js 逐字相同) *)
 let data_type = function
@@ -150,8 +150,8 @@ module Ast = struct
   let data kont g = let x, b = bind g kont in L [ A "data"; A x; b ]
   let update_data kvs p g = let e = record kvs g in let p = p g in L [ A "update-data"; e; p ]
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind body =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind (); body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind ?freer body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind ?freer (); body }
 
   let render p =
     sx_to_string
@@ -371,8 +371,8 @@ module Js = struct
     let op = Printf.sprintf "I.updateData(%s)" (record kvs g) in
     instr ind op (fun ind -> p g ind d)
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind body =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind (); body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind ?freer body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind ?freer (); body }
 
   let render_plugin p =
     [ Printf.sprintf "const %s = {" (js_ident p.name);
@@ -389,6 +389,9 @@ module Js = struct
     (saw_try := false;
      freer := p.d.rewind;
      let b = p.body (new_gen ()) 2 (done_stmt ()) in
+     (* freer 形式要在头部声明 (edsl/PRINCIPLES.md P8): 同 Racket 版的 #:freer *)
+     if !saw_try && not p.d.freer then
+       invalid_arg ("plugin " ^ p.name ^ ": try_, par and await are freer forms; declare ~freer:true");
      let b = if !saw_try && not p.d.rewind then (freer := true; p.body (new_gen ()) 2 (done_stmt ())) else b in
      let fr = !freer in
      freer := false;
@@ -497,8 +500,8 @@ module Ana = struct
   let data kont = prefix Data (kont Aother)
   let update_data kvs p = prefix (UpdateData (List.map fst kvs)) p
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind paths =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind (); paths }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind ?freer paths =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind ?freer (); paths }
 
   let uniq_sorted l = List.sort_uniq compare l
 

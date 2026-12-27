@@ -3,5 +3,5 @@
 (define-plugin loose
   #:host dsh
   (on "agent/created" (x)
-    (v <- entry)
+    (v <- read entry)
     (put restrict (record [deny (list "x")]))))

@@ -5,5 +5,5 @@
 (define-plugin opt-put
   #:host dsh
   #:optional (connection)
-  (c <- read? connection)
+  (c <- read connection)
   (put connection (record [channel "/x"] [handler (js "p.cjs")])))

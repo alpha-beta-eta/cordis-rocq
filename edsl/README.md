@@ -9,7 +9,7 @@
 
 生成的插件经适配层 `runtime/cordis.js` 放到真实的 Cordis 上。适配层先认所用的 Cordis(版本表 `runtime/cordis-versions.js`,
 包名 @ 版本号与 Fiber 原型的代际都要对上,edsl/FREER.md 第 28 节),再按代际走两条线之一(edsl/FREER.md 33.1)。两条线语言相同,
-前端不分线;freer 程序(`#:rewind`、`try`、`par`、`await`)只在 fork 线上跑,通用线装插件时拒绝(edsl/FREER.md 第 34 节)。
+前端不分线;freer 程序(头部声明 `#:freer` 或 `#:rewind`,才能写 `try`、`par`、`(read k #:wait)`)只在 fork 线上跑,通用线装插件时拒绝(edsl/FREER.md 第 34 节)。
 
 | | 通用线:现有的 Cordis 与 dsh | fork 线:私有 fork |
 |---|---|---|
@@ -67,7 +67,7 @@ fork 的 `.6`–`.9` 与兼容包 `4.2.1+fork.9`、`4.2.1+fork.10`,都认得。�
 | `hosts/lab.json`、`runtime/lab.js` | 测试用的宿主 lab:层目标 `knob`(值层)、`greet`(包装层)、`mix`(组合层)、`dial`(值层,外部写入成为 base)与对象目标 `obj`,落在一个普通对象上 |
 | `runtime/dsh.js` | dsh 服务端口:`tools`、`webServer`、`events` 上的 put 落到宿主的登记 API,只读端口交出服务本身(见 edsl/PROTOTYPE.md 10.6) |
 | `dsh/whale/` | dsh-whale-widget 0.4.2 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`,装的是生成的 `out/racket/dsh.js`(见 edsl/PROTOTYPE.md 10.7);在真实宿主上运行:`checker/real/run.sh edsl-whale scenarios/edsl-whale.json link:<本目录的绝对路径>` |
-| `dsh/wmcp/` | dsh-windows-mcp 0.2.11 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`(见 edsl/PROTOTYPE.md 10.10);每个 agent 的门是资源也是外部读取的来源,原插件在 agent 的替身上算 deny 集合,程序经 `observe` 读到后自己 `put restrict`(10.61);在真实宿主上运行:`checker/real/run.sh edsl-wmcp scenarios/edsl-wmcp.json link:<本目录的绝对路径>` |
+| `dsh/wmcp/` | dsh-windows-mcp 0.2.11 的 EDSL 改写:业务逻辑原样取自发布包(`engine.cjs`),生命周期写在 `racket/dsh.rkt`(见 edsl/PROTOTYPE.md 10.10);每个 agent 的门是资源也是外部读取的来源,原插件在 agent 的替身上算 deny 集合,程序经 `#:live` 的读读到后自己 `put restrict`(10.61);在真实宿主上运行:`checker/real/run.sh edsl-wmcp scenarios/edsl-wmcp.json link:<本目录的绝对路径>` |
 | `dsh/gate/` | 交集生命期的示例:每个 agent 都看不到演示插件的工具(程序在 `racket/dsh.rkt`,见 edsl/PROTOTYPE.md 10.9);在真实宿主上运行:`checker/real/run.sh edsl-gate scenarios/edsl-gate.json link:<demo 的绝对路径> link:<本目录的绝对路径>` |
 | `dsh/dns6/`、`dsh/dns4-ow/`、`dsh/dns6-ow/` | 改 dns 解析序的小插件(程序在 `racket/dsh.rkt`):`dns6` 用层目标 `dnsOrder`,两个 `-ow` 是覆盖式写法(`dsh/overwrite-dns.cjs`),只用来在真实宿主上对照(docs/extensions/LAYERS.md stage L4,`checker/real/run-l4.sh`) |
 | `dsh/pet/` | dsh-pet 0.4.9 宿主半侧的 EDSL 改写:业务逻辑是原插件随包发布的 TypeScript 源码(`engine.cjs` 按 `src/host/index.ts` 装配),生命周期写在 `racket/dsh.rkt`(见 edsl/PROTOTYPE.md 10.21);在真实宿主上与原插件对照:`checker/real/run-pet.sh` |
@@ -113,7 +113,7 @@ fork 的 `.6`–`.9` 与兼容包 `4.2.1+fork.9`、`4.2.1+fork.10`,都认得。�
 | `test/scope.mjs` | 带作用域的反应(同 `test/scope.js`),经适配层在真实 Cordis 上(agent 是桩),含前端生成的 gate |
 | `test/each.mjs` | `each` 经适配层在真实 Cordis 上:键作用域与 `test/each.js` 同样的检查且每步终态与 rt.js 相同;宿主作用域(dsh 的 agent,桩)先建的 agent 也有成员、两个方向的撤销、停用再启用、`agents` 晚到;前端生成的 `edsl-dsh-each`;实例条目:宿主作用域的 `{ preset }` 按谓词挂、会话换预设即按新条目重挂、`composedPreset` 优先、`on #:scope` 的子 fiber 也能读、前端生成的 `edsl-dsh-each-preset` |
 | `test/config.mjs` | `reconfigure` 经适配层在真实 Cordis 上:与 `test/config.js` 同样的程序,只重载回答变了的组件、别的贡献对象不换、FAILED 的开关按新世界重来、只问给出的组件,终态与 rt.js 相同 |
-| `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致,deny 集合变了经 `observe` 换成新的限制 |
+| `test/wmcp.mjs` | windows-mcp 改写在真实 Cordis 上(宿主服务与 agent 是桩):路由与限制随卸载撤销,元数据与原插件一致,deny 集合变了经 `#:live` 的读换成新的限制 |
 | `test/pet.mjs` | pet 改写在真实 Cordis 上(宿主服务是桩):登记与源码相同、卸载无残留(含语音实现与计时器)、再装、撞名回滚、外部读取决定 Helper、可选依赖 |
 | `test/context.mjs` | dsh-context 改写在真实 Cordis 上(宿主服务是桩):登记与原插件相同、原插件读的服务都已声明、归因不运行、卸载无残留、再装、撞名只坏那一条路由、可选依赖出现时重载 |
 | `test/ops-win.mjs` | dsh-ops 改写的 Windows 图(`out/racket/dsh.win32.js`,原插件换成 `test/fixtures/ops-shape` 的 Windows 形状):46 个部件、嵌套回调都在运行、读到的服务都已声明、服务换实例只重载依赖它的嵌套部件、嵌套部件先于外层清理、关掉 `global.bash` 只撤 Bash 一组再开回来、卸载无残留 |
@@ -137,7 +137,7 @@ fork 的 `.6`–`.9` 与兼容包 `4.2.1+fork.9`、`4.2.1+fork.10`,都认得。�
 | `test/freer.mjs`、`test/freer-diff.mjs` | freer 程序在 fork 线上的场景,与随机 freer 程序在 fork 线与 rt.js 之间的对拍(edsl/FREER.md 33、34.7);通用线上只检查拒绝 |
 | `test/explore.mjs`、`test/settle.mjs` | 确定性调度器穷举异步获取与宿主操作的交错(edsl/FREER.md 36);获取回来以后、提交之前处置也释放(35) |
 | `test/crash.js`、`test/crash.mjs` | 资源自己结束即外部失败、connect 的重连、worker 的 limits、裸 TCP(edsl/PROTOTYPE.md 10.56),在 rt.js 与真实 Cordis 上 |
-| `test/world.js`、`test/world.mjs` | 读文件与读设置(10.57)、持续的外部读取 observe(10.58),在 rt.js 与真实 Cordis 上(后者是 dsh 的世界,`runtime/dsh.js` 的 `dshWorld`) |
+| `test/world.js`、`test/world.mjs` | 读文件与读设置(10.57)、持续的外部读取 `(read (world e) #:live)`(10.58),在 rt.js 与真实 Cordis 上(后者是 dsh 的世界,`runtime/dsh.js` 的 `dshWorld`) |
 | `test/dom.js`、`test/dom.mjs` | 客户端原语(10.60)在假 DOM 上,rt.js 与真实 Cordis |
 | `test/mount.js`、`test/mount.mjs` | 挂进作用域实例的上下文(10.59):rt.js 上只查位置,真实 Cordis 上工具落在 agent 自己的 `tools` 上 |
 | `test/gate.js`、`test/gate.mjs`、`test/gate/` | 运行时的模块闸门(10.22)在 rt.js 与真实 Cordis 上;`test/gate/` 是按角色 require 的载荷 |
