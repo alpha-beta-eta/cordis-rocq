@@ -20,8 +20,10 @@
       operations ([Op_eq_dec]), as [difftest/ExtractRewind.v]'s [rwalk].
     - [ro_grow_computed]: [ro_grow] with the computed point and without
       the trace premise; [ro_grow_resume]: every [ro_grow] step resumes at
-      the computed point. In a [WF] state a rewinding root's items are all
-      operations ([only_ops]).
+      the computed point. Both ask that the kept items are all operations
+      ([OnlyOps]), as rt.js keeps them: it never keeps a provision or a
+      spawn item. [only_ops]: in a [WF] state a root that provides nothing
+      and holds no spawn item holds only operations.
     - [regrow]: a sufficient condition. If the kept items correspond to a
       trace of the old component and view, the new body is the old one,
       and every kept item's key is a dependency of the new component that
@@ -250,33 +252,31 @@ Section OptResume.
 
   Theorem ro_grow_computed γ n f acc w w' P :
     WF γ -> fibers γ n = Some f -> life f = Unloading Σ acc w None -> disposed f = false ->
-    parent f = None -> cprovs (fcomp f) = [] -> RewindOpt.NoSp Σ acc ->
+    parent f = None -> OnlyOps acc ->
     resolve Σ γ (cdeps (grown γ f)) = Some w' ->
     cresume γ (grown γ f) w' acc = Some P ->
     ROStep γ (set_fiber Σ γ n (mkFiber Σ (grown γ f) None false (Loading Σ P acc w'))).
   Proof.
-    intros W Hn Hl Hd Hpar Hpv NS Hr Hc.
-    destruct (proj2 (premise_iff K_eq_dec Σ prog' Op_eq_dec γ (grown γ f) w' acc P
-                       (only_ops γ n f acc w None W Hn Hpv Hl NS)) Hc) as (evs & T & Co).
-    exact (ro_grow K_eq_dec Σ xprog γ n f acc w w' P evs Hn Hl Hd Hpar Hpv NS Hr T Co).
+    intros W Hn Hl Hd Hpar OO Hr Hc.
+    destruct (proj2 (premise_iff K_eq_dec Σ prog' Op_eq_dec γ (grown γ f) w' acc P OO) Hc) as (evs & T & Co).
+    exact (ro_grow K_eq_dec Σ xprog γ n f acc w w' P evs Hn Hl Hd Hpar Hr T Co).
   Qed.
 
   Theorem ro_grow_resume γ n f acc w w' P evs :
     WF γ -> fibers γ n = Some f -> life f = Unloading Σ acc w None ->
-    cprovs (fcomp f) = [] -> RewindOpt.NoSp Σ acc ->
+    OnlyOps acc ->
     Tr (grown γ f) (rho γ w') evs P -> Corr γ (grown γ f) w' acc evs ->
     cresume γ (grown γ f) w' acc = Some P.
   Proof.
-    intros W Hn Hl Hpv NS T Co.
-    exact (proj1 (premise_iff K_eq_dec Σ prog' Op_eq_dec γ (grown γ f) w' acc P
-                    (only_ops γ n f acc w None W Hn Hpv Hl NS)) (ex_intro _ evs (conj T Co))).
+    intros W Hn Hl OO T Co.
+    exact (proj1 (premise_iff K_eq_dec Σ prog' Op_eq_dec γ (grown γ f) w' acc P OO) (ex_intro _ evs (conj T Co))).
   Qed.
 
   (** When the presence does not change the body and the kept keys keep
       their providers, the old trace is the new one. *)
   Theorem ro_grow_same_body γ n f acc w w' evs P :
     WF γ -> fibers γ n = Some f -> life f = Unloading Σ acc w None -> disposed f = false ->
-    parent f = None -> cprovs (fcomp f) = [] -> RewindOpt.NoSp Σ acc ->
+    parent f = None -> OnlyOps acc ->
     resolve Σ γ (cdeps (grown γ f)) = Some w' ->
     Tr (fcomp f) (rho γ w) evs P -> Corr γ (fcomp f) w acc evs ->
     cbody (grown γ f) = cbody (fcomp f) ->
@@ -285,10 +285,9 @@ Section OptResume.
     cresume γ (grown γ f) w' acc = Some P /\
     ROStep γ (set_fiber Σ γ n (mkFiber Σ (grown γ f) None false (Loading Σ P acc w'))).
   Proof.
-    intros W Hn Hl Hd Hpar Hpv NS Hr T Co Eb Hk.
-    pose proof (only_ops γ n f acc w None W Hn Hpv Hl NS) as OO.
+    intros W Hn Hl Hd Hpar OO Hr T Co Eb Hk.
     destruct (regrow K_eq_dec Σ prog' γ (fcomp f) (grown γ f) w w' acc evs P T Co OO Eb Hk) as [T' C'].
-    split; [exact (ro_grow_resume γ n f acc w w' P evs W Hn Hl Hpv NS T' C')|].
-    exact (ro_grow K_eq_dec Σ xprog γ n f acc w w' P evs Hn Hl Hd Hpar Hpv NS Hr T' C').
+    split; [exact (ro_grow_resume γ n f acc w w' P evs W Hn Hl OO T' C')|].
+    exact (ro_grow K_eq_dec Σ xprog γ n f acc w w' P evs Hn Hl Hd Hpar Hr T' C').
   Qed.
 End OptResume.

@@ -326,7 +326,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 键出现后的就地续上是 `theories/Ext/RewindOpt.v`(2026-12-24 补证),它把 `Rewind.v` 与 `Ext/Optional.v` 合在一起。`Optional.v` 里,fiber 的组件是一对 `(c, S)`:基础组件,加上开始加载时在场的可选键。在场集一变就重载。`RewindOpt.v` 在 `Optional.v` 的扩展步之外加一条 `ro_grow`,前提如下:
 
 - fiber 在转去卸载之后、没有失败;
-- 是没 dispose 的根(提供东西的、spawn 过的也算,21.5、21.6)。
+- 是没 dispose 的根(提供东西的、spawn 过的也算:2026-12-27 起,PRINCIPLES.md 第 4 节第 14 条。此前 `ro_grow` 还要求不提供、不持有 spawn 项,rt.js 在提供者与 spawn 过的根上就地续上超出了演算)。
 
 这时它可以停在撤到一半的地方,变成 `(c, present γ c)` 的 Loading:
 

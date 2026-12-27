@@ -18,8 +18,8 @@
       of [prog'], [X-Begin] (re-choose the presence, then begin), and the
       move to Unloading when the presence changed;
     - [ro_grow]: a fiber that is unloading after such a move (or after a
-      core divert), not failed, a root that provides nothing, holds no
-      spawn item and is not disposed, becomes [Loading P acc w'] as
+      core divert), not failed, a root and not disposed, becomes
+      [Loading P acc w'] as
       [(c, present γ c)]: its items are kept, its view is the one its new
       dependencies resolve to now ([resolve]), and the program it resumes
       is given by a premise, as in [Rewind.es_done] and [Catch.cs_catch]:
@@ -58,8 +58,16 @@
       provider changed, or on an optional key that went away, are not
       kept.
 
+    Until 2026-12-27 [ro_grow] also asked that the fiber provide nothing
+    and hold no spawn item; the proof needed neither, as for
+    [Catch.cs_catch]: what the new view resolves to is owned by an active
+    fiber, and the rewinding one is unloading ([visible_spec]), and
+    [Rewind.sw_wf_any] keeps [wf_parent] for kept spawn items. The kept
+    provisions and spawn items stay where they are; [Corr] places them in
+    the trace.
+
     Proof. [ro_grow] swaps one fiber's record and keeps its items: the
-    swap lemmas of [Ext/Rewind.v] ([sw_wf], [sw_item], [sw_acc]) and the
+    swap lemmas of [Ext/Rewind.v] ([sw_wf_any], [sw_item], [sw_acc]) and the
     trace lemmas of [Ext/Catch.v] ([corr_logged], [tr_opat]) apply, the
     new view's obligations coming from [resolve_spec] and [visible_spec].
     The steps of [Ext/Optional.v] are core steps of [prog'], or a core
@@ -118,7 +126,7 @@ Section RewindOpt.
   | ro_x γ ℓ γ' : xstep γ ℓ = Some γ' -> ROStep γ γ'
   | ro_grow γ n f acc w w' P evs :
       fibers γ n = Some f -> life f = Unloading Σ acc w None -> disposed f = false ->
-      parent f = None -> cprovs (fcomp f) = [] -> NoSp acc ->
+      parent f = None ->
       resolve Σ γ (cdeps (grown γ f)) = Some w' ->
       Tr (grown γ f) (rho γ w') evs P -> Corr γ (grown γ f) w' acc evs ->
       ROStep γ (set_fiber Σ γ n (mkFiber Σ (grown γ f) None false (Loading Σ P acc w'))).
@@ -142,13 +150,12 @@ Section RewindOpt.
       everything; rt.js stops earlier when it can. *)
   Lemma ro_grow_empty γ n f w w' :
     fibers γ n = Some f -> life f = Unloading Σ [] w None -> disposed f = false ->
-    parent f = None -> cprovs (fcomp f) = [] ->
+    parent f = None ->
     resolve Σ γ (cdeps (grown γ f)) = Some w' ->
     ROStep γ (set_fiber Σ γ n (mkFiber Σ (grown γ f) None false (Loading Σ (cbody (grown γ f)) [] w'))).
   Proof.
-    intros Hn Hl Hd Hpar Hpv Hw.
+    intros Hn Hl Hd Hpar Hw.
     apply (ro_grow γ n f [] w w' _ []); auto.
-    - intros m [].
     - constructor.
     - constructor.
   Qed.
@@ -178,8 +185,6 @@ Section RewindOpt.
     Variables (γ : State) (n : nat) (f : Fiber) (acc : list Undo) (w w' : View) (P : @Prog K Σ CC).
     Hypothesis Hn : fibers γ n = Some f.
     Hypothesis Hl : life f = Unloading Σ acc w None.
-    Hypothesis Hpv : cprovs (fcomp f) = [].
-    Hypothesis Hns : NoSp acc.
     Hypothesis Hw : resolve Σ γ (cdeps (grown γ f)) = Some w'.
     Variable evs : list (@Ev K Σ CC).
     Hypothesis Htr : Tr (grown γ f) (rho γ w') evs P.
@@ -195,12 +200,13 @@ Section RewindOpt.
     Proof.
       intros W.
       destruct (resolve_spec Σ γ _ w' Hw) as [Hk Hv].
-      refine (Rewind.sw_wf K_eq_dec Σ prog' γ n f f' Hn _ gr_acc _ _ _ _ _ W);
-        [reflexivity | cbn; rewrite Hl; reflexivity | reflexivity | rewrite Hl; exact Hns | |].
+      refine (Rewind.sw_wf_any K_eq_dec Σ prog' γ n f f' Hn gr_acc _ _ _ _ (or_introl eq_refl) W);
+        [cbn; rewrite Hl; reflexivity | reflexivity | |].
       - intros k p Hin; cbn in Hin.
-        destruct (visible_spec Σ γ k p (Hv k p Hin)) as (b & fo & Hb & Hp & _).
+        destruct (visible_spec Σ γ k p (Hv k p Hin)) as (b & fo & Hb & Hp & Ho & Ha).
         exists b; repeat split; [exact Hb | exact Hp |].
-        exact (Rewind.noprov_owner K_eq_dec Σ prog' γ n f k b W Hn Hpv Hb).
+        (* what is visible is owned by an active fiber, and [f] is unloading *)
+        intros E; rewrite E, Hn in Ho; injection Ho as <-; rewrite Hl in Ha; discriminate.
       - intros _; cbn; exact Hk.
     Qed.
 
@@ -256,18 +262,19 @@ Section RewindOpt.
   End Grow.
 
   (** After [ro_grow] the fiber's presence is the presence of now: the
-      swap changes no binding and no other fiber, and the fiber provides
-      nothing, so what is visible is unchanged. *)
+      swap changes no binding and no other fiber, and the fiber is not
+      active before (it is unloading) nor after (it is loading), so what
+      is visible is unchanged: its own provisions are seen by no one. *)
   Lemma ro_grow_fresh γ n f P acc w' :
-    fibers γ n = Some f -> cprovs (fcomp f) = [] -> WF γ ->
+    fibers γ n = Some f -> is_active Σ (life f) = false ->
     present (set_fiber Σ γ n (mkFiber Σ (grown γ f) None false (Loading Σ P acc w'))) (fst (fcomp f))
     = present γ (fst (fcomp f)).
   Proof.
-    intros Hn Hpv W; unfold Optional.present; apply filter_ext; intros k.
+    intros Hn Ha; unfold Optional.present; apply filter_ext; intros k.
     unfold is_visible, visible; cbn [set_fiber with_fibers Calculus.fibers Calculus.binds].
     destruct (binds γ k) as [b|] eqn:Hb; [|reflexivity].
     unfold fupd; destruct (Nat.eqb_spec (owner Σ b) n) as [E|]; [|reflexivity].
-    exfalso; exact (Rewind.noprov_owner K_eq_dec Σ prog' γ n f k b W Hn Hpv Hb E).
+    rewrite E, Hn, Ha; reflexivity.
   Qed.
 
   (** ** Re-choosing the presence of an inactive fiber keeps [SInvW] *)
@@ -309,9 +316,9 @@ Section RewindOpt.
   (** ** Safety *)
   Theorem ro_wf_step γ γ' : WF γ -> ROStep γ γ' -> WF γ'.
   Proof.
-    intros W H; destruct H as [γ ℓ γ' H|γ n f acc w w' P evs Hn Hl Hd Hpar Hpv Hns Hw Htr Hco].
+    intros W H; destruct H as [γ ℓ γ' H|γ n f acc w w' P evs Hn Hl Hd Hpar Hw Htr Hco].
     - exact (xpreservation K_eq_dec Σ xprog γ γ' ℓ W H).
-    - exact (gr_wf γ n f acc w w' P Hn Hl Hpv Hns Hw W).
+    - exact (gr_wf γ n f acc w w' P Hn Hl Hw W).
   Qed.
 
   Corollary ro_wf_run γ γ' : WF γ -> RORun γ γ' -> WF γ'.
@@ -328,13 +335,13 @@ Section RewindOpt.
 
     Theorem ro_sinvw_step γ γ' : SInvW K_eq_dec Σ prog' γ -> ROStep γ γ' -> SInvW K_eq_dec Σ prog' γ'.
     Proof.
-      intros S0 H; destruct H as [γ ℓ γ' H|γ n f acc w w' P evs Hn Hl Hd Hpar Hpv Hns Hw Htr Hco].
+      intros S0 H; destruct H as [γ ℓ γ' H|γ n f acc w w' P evs Hn Hl Hd Hpar Hw Htr Hco].
       - destruct (xstep_core K_eq_dec Σ xprog γ γ' ℓ H) as [S|[(n & f & _ & Hn & Hl & S)|(n & S)]].
         + exact (sinvw_step K_eq_dec Σ prog' Hwb HUI HRI γ γ' _ S0 S).
         + apply (sinvw_step K_eq_dec Σ prog' Hwb HUI HRI (recomp γ n f) γ' (LBegin n)); [|exact S].
           apply rc_sinvw; auto; rewrite Hl; reflexivity.
         + exact (sinvw_step K_eq_dec Σ prog' Hwb HUI HRI γ γ' _ S0 S).
-      - exact (gr_sinvw γ n f acc w w' P Hn Hl Hpv Hns Hw evs Htr Hco S0).
+      - exact (gr_sinvw γ n f acc w w' P Hn Hl Hw evs Htr Hco S0).
     Qed.
 
     (** Along any extended run, every binding's state is its initial state

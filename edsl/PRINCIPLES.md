@@ -209,7 +209,7 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
   (`SpF`、`NFr`,核心步由 `step_names` 给出)。终止性的度量里回卷中的 fiber 那一项改成核心的 `muW`:它对 `Unloading` 用
   `Termination.Wt` 计项,子 fiber 还没处置的 spawn 项算 2,所以 `LRetireChild` 与 `LUndo` 都让它变小(`TermWF.muW_drop`),
   别的 fiber 的这一项由原来的框架引理保持(`ew_other`)。`lift_step` 把回卷中的 `LRetireChild` 译成 `es_retire`,所以活性与
-  `rewind_stuck` 的论证不变。`RewindOpt` 的整段跳转(`ro_grow`)是另一条规则,仍要 `NoSp`,没有动。
+  `rewind_stuck` 的论证不变。`RewindOpt` 的整段跳转(`ro_grow`)是另一条规则,随后也去掉"不提供"与 `NoSp`(第 4 节第 14 条)。
 - **运行时。** rt.js 的 `_rewindKeys` 去掉"没有 spawn 项"。`keptBy` 本来就不留 spawn 项,`_undo` 撤到它时先处置子 fiber(日志
   `retire #m`)、等它移除再撤,与 `LRetireChild`、`LUndo` 一致。fork 核心 `+fork.13`(fork `0abf12c`):`_canRewind` 不再要求没有子
   fiber,`_rewind` 的切点不晚于第一个处置子 fiber 的效应(子 fiber 自己的效应,或嵌着它的效应),子 fiber 的 `dispose` 本来就等它
@@ -261,6 +261,10 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
    语句表示的核心程序 `tr`;`i1_sound`:检查不报错时每条到 `PDone` 的路径恰好提供每个声明的键一次,`i1_adp`:于是 `AllDoneProv`,
    即 `TotF`。分析器的 I1 结论与抽取的检查对拍(`difftest/i1/`,接进 `check.sh`),故意读错循环、`try`、`par`、`if` 的检查都被查出。
    `try`、`par`、`#:wait` 在检查之内,不在定理之内。
+14. **键出现时就地续上,提供者与 spawn 过的也算**。`theories/Ext/RewindOpt.v` 的 `ro_grow` 去掉"不提供"与 `NoSp`,只留根、没 dispose:
+   rt.js 早就对提供者与 spawn 过的根就地续上(FREER.md 26.1),演算原先没覆盖。证明不用这两条:新视图解析到的绑定的所有者是活动的,
+   回卷的 fiber 在卸载(`visible_spec`);留下的 spawn 项由 `Rewind.sw_wf_any` 保持 `wf_parent`。`ro_grow_fresh` 的前提从"不提供"
+   换成"不活动"。`Ext/RewindOptResume.v` 的三条定理改以 `OnlyOps`(留下的都是操作)为前提,rt.js 从不留提供项与 spawn 项。
 
 ## 5. 不收拢的
 
