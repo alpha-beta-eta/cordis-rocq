@@ -136,9 +136,6 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 | `par` 的分支里不能写 `#:wait` 的读 | I4:分支停下时别的分支的项撤不回来 | 不变量 |
 | 往可选依赖 `put` 要写在在场测试里 | I5 | 不变量 |
 | 自己提供的键先 `provide` 再读写 | I5 | 不变量 |
-| `try` 不能写在提供名字的插件里 | 演算允许(`Ext/Catch.v`,见下);rt.js 与 fork 核心只在不提供的根上接 | **实现范围** |
-| `try` 不能写在反应里 | 演算允许子 fiber 接;运行时只在根 fiber 上接 | **实现范围** |
-| spawn 过的插件 `try` 不接 | 演算允许;运行时不接,没做成静态检查 | **实现范围** |
 | `#:rewind` 不能与 `#:provide`、`#:export` 同用;spawn 过的不回卷 | 演算的回卷也只证了不提供、没 spawn 过的根(`Ext/Rewind.v`) | **实现范围** |
 | `try`、`par`、`#:wait` 要求头部 `#:freer` | P8 | 后端能力 |
 | 作用域端口、`(read entry)`、`mount` 只在作用域体里 | 绑定的作用:那里才有实例 | 作用域 |
@@ -154,8 +151,18 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 - "是根"换成"新记录保留原来的 parent",`sw_wf_any` 同样成立。
 
 去掉三条前提后 `catch_wf_run` 与 `catch_no_trace` 照样成立,`Print Assumptions` 是 `Closed under the global context`,依赖它们的文件
-全部重新编译通过。所以这三条限制归为实现范围:rt.js 的 `_catchable` 与 fork 核心的 `canUndo` 还按旧前提判断,前端照旧拒绝,
-两条线的行为不变。要放开,两个运行时要一起改(fork 核心的撤销日志里现在不记提供与子 fiber),是第 6 节的后续工作。
+全部重新编译通过。所以这三条限制先归为实现范围:rt.js 的 `_catchable` 与 fork 核心的 `canUndo` 还按旧前提判断,前端照旧拒绝。
+
+**运行时跟上(2026-12-27)。** 两条线一起放开(P8),三条限制随之去掉(上表不再列出;FREER.md 22.5):
+
+- rt.js 的 `_catchable` 与试运行只看没 dispose、失败的种类;撤到选择点本来就经 `_undo`,守卫照旧。
+- fork 核心的 `canUndo` 只要求没处置(fork `6c75e52`,`4.0.0-rc.16+fork.11`)。原先以为要把提供与子 fiber 记进撤销日志,核对后
+  发现它们本来就是日志里的效应(`ctx.provide`、`ctx.plugin` 都经 `fiber.effect`),`undoTo` 调的是它们自己的撤销,带着守卫;
+  只有 `canUndo` 这一道闸。适配层给包的 `catch` 选项同步放开;版本表加 `+fork.11` 与兼容包 `4.2.1+fork.12`,旧的改为不支持。
+- `difftest/ExtractCatch.v` 的 `ccatch` 去掉三条前提、保留 parent,`cwalk` 走提供项与 spawn 项;对拍加了提供者、spawn 过的、
+  子 fiber 的选择点,长度 3 全部一致(difftest/README.md)。
+- 分析器去掉 `try in a plugin that provides`、`try in reaction` 与它们的作者的话;两个反例改成 `catch.rkt`、`catch_plugins.ml`
+  里的正例 `try-provider`、`try-reactor`,在 rt.js(`test/catch.js`)与 fork 线(`test/freer.mjs`)上都跑。
 
 ## 4. 逐条记录
 
@@ -170,7 +177,8 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 5. **P2:读只有一个形式**。`racket/lang.rkt` 的 `stmts1`;旧写法在展开期报错并给出新写法(反例 `racket/bad/old-read.rkt`)。
    全部 `.rkt` 插件机械改写,生成的 AST、JS、分析报告与改写前逐字相同。
 6. **I4 与 catch 的前提**。`theories/Ext/Catch.v` 去掉"根、不提供、不持有 spawn 项"三条前提,`theories/Ext/Rewind.v` 加
-   `sw_wf_any`;docs/extensions/EXTENSIONS.md 第 9 节同步。I4 改回"只撤这一段自己做的项",`try` 的三条限制改标实现范围。
+   `sw_wf_any`;docs/extensions/EXTENSIONS.md 第 9 节同步。I4 改回"只撤这一段自己做的项",`try` 的三条限制改标实现范围;
+   随后运行时跟上,三条都去掉(第 3 节末)。
 7. **P1、P6、P7 写进 REFERENCE.md**:第 3 节开头的三类语句与例外,第 2 节的并列规则,3.8 单列生成期的形式。
 
 ## 5. 不收拢的
@@ -185,8 +193,6 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 
 ## 6. 还没做到的
 
-- **运行时放开 catch**(第 3 节):rt.js 的 `_catchable` 与试运行、fork 核心的 `canUndo` 与 `undoTo`(要把提供与子 fiber 记进撤销
-  日志)、`difftest/ExtractCatch.v` 的 `ccatch`,一起改;之后分析器去掉 `try in a plugin that provides` 与 `try in reaction`。
 - **回卷的前提**:`Ext/Rewind.v` 的 `es_rewind` 仍要求不提供、不持有 spawn 项的根。提供键的 fiber 回卷没有证过,所以 `#:rewind`
   与提供同用照旧拒绝。
 - **`#:live` 不含自己的贡献**(I3):运行时不查,只在文档里说。

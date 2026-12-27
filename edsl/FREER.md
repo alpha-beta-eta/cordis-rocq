@@ -89,11 +89,10 @@ return { op: I.try((() => { /* handler 的节点 */ })()), next: () => {
 
 加载中失败时,如果还有开着的帧,且 fiber 满足下面的条件,就记下最内层的那一帧(`f.catching`):
 
-- 是根 fiber;
-- 不提供;
 - 没 dispose;
-- 撤销栈里没有 spawn 项;
 - 失败是程序失败(`fail`、抛错)或操作失败(被拒、解析不了)。
+
+12-27 以前还要求是根 fiber、不提供、撤销栈里没有 spawn 项;这三条去掉了,见 22.5。
 
 | rt.js 的一步 | Catch.v | 做什么 |
 |---|---|---|
@@ -109,8 +108,8 @@ return { op: I.try((() => { /* handler 的节点 */ })()), next: () => {
 
 - **AST。** 多一种形式 `(try 主体 handler)`。`reach.mjs`、`cert.mjs`、`upgrade.mjs` 把它当作 `seq` 那样往两边走。
 - **分析。** 路径开头记一个 `(try)`,主体与 handler 的路径都列出。主体失败的路径也检查声明。
-- **拒绝。** 分析器拒绝两种写法:`try in a plugin that provides`(提供或导出了名字),`try in reaction`(写在反应里)。rt.js 在这两处都不接,try 写了也不起作用。反例是 `racket/bad/try-provide.rkt`、`racket/bad/try-react.rkt` 与 OCaml 版的 `Negative.Try_provide`、`Try_react`。spawn 过的插件也不接,这一点没有做成静态检查。
-- **示例。** `racket/catch.rkt` 与 `ocaml/catch_plugins.ml`,两版逐字相同。`test/catch.js` 在 rt.js 上跑它们,另有手写节点的检查:撤到选择点、嵌套、关掉之后的失败、重新加载回到主体、提供者与 dispose 了的不接。
+- **拒绝。** 只有 `par` 的分支里的 `try`(第 25 节)。12-27 以前分析器还拒绝 `try in a plugin that provides` 与 `try in reaction`,反例 `racket/bad/try-provide.rkt`、`try-react.rkt` 与 OCaml 版的 `Negative.Try_provide`、`Try_react`;运行时放开以后都删了,两个插件改成了正例 `try-provider`、`try-reactor`(22.5)。
+- **示例。** `racket/catch.rkt` 与 `ocaml/catch_plugins.ml`,两版逐字相同。`test/catch.js` 在 rt.js 上跑它们,另有手写节点的检查:撤到选择点、嵌套、关掉之后的失败、重新加载回到主体、提供者、spawn 过的与子 fiber 也接、dispose 了的不接。`test/freer.mjs` 在 fork 线上跑 `try-provider`、`try-reactor`。
 
 ### 22.4 前提与局限
 
@@ -118,6 +117,16 @@ return { op: I.try((() => { /* handler 的节点 */ })()), next: () => {
 - **合流与终止没有证明。** catch 让加载的结局取决于它的失败。程序失败在固定视图下是确定的,所以合流应当保持,但没有证明。终止要求 handler 不绕回主体:前端写出的选择点只会从主体换到 handler,对拍的实例(`(i, sw)` 里 sw 只增不减)也是这样,但没有给出度量。
 - **在 Cordis 上不接。** `fromFreer` 跳过两条控制指令,直接走主体:主体里的失败照常让加载失败。(12-25 删去,见第 34 节。)
 - **恢复点由 rt.js 计算,演算只给前提。** 同 21.4 末条:对拍用 `ExtractCatch.v` 的 `cwalk` 沿留下的项走 handler 那一路的程序,读出前提要求的程序,再要求 rt.js 之后每一步的指令都与它相同。`cwalk` 满足前提这一点没有证明。
+
+### 22.5 提供者、子 fiber、spawn 过的也接(2026-12-27)
+
+`theories/Ext/Catch.v` 在 cordis-rocq `2a4193c` 去掉了 `cs_catch` 的三条前提(根、不提供、不持有 spawn 项),证明一字未改就通过:`wf_view` 已经说 fiber 的视图里没有自己拥有的绑定,`Rewind.sw_wf_any` 对留下的 spawn 项保持 `wf_parent`。撤掉的部分走核心的 `LUndo`,守卫照旧:提供项要等没人持有才撤,spawn 项要先处置子 fiber。`cs_catch`、`cs_home` 保留 parent。之后两个运行时一起放开(PRINCIPLES.md P8:同一种语言在两条线上意思相同),前端去掉两条拒绝:
+
+- **rt.js。** `_catchable` 只看没 dispose、失败的种类。撤到选择点本来就经 `_undo`:提供项在有人解析时不撤(加载中的提供者不 visible,通常没人解析),spawn 项先把子 fiber 标成 dispose、等它移除。试运行(第 23 节)同样放开,撤掉的 provide 不再算自己提供的。
+- **fork 核心。** 加载句柄的 `canUndo` 原来是"不提供服务、没有子 fiber",现在只要求没处置(fork `6c75e52`,版本 `4.0.0-rc.16+fork.11`)。提供与子 fiber 本来就是日志里的效应(`ctx.provide`、`ctx.plugin` 都经 `fiber.effect`;在 freer 的 effect 里做的嵌在那个 effect 下),`undoTo` 逐个调它们的撤销:提供的撤销等依赖者放手,子 fiber 的撤销等它安定。所以不用另把它们记进日志。fork 的测试加了三项(提供者、有子 fiber、子 fiber 自己接)。
+- **适配层。** `runtime/cordis.js` 给 `@cordisjs/freer` 的选项从 `catch: isFreer && top && !provides` 改成 `catch: isFreer`。fork 线上 freer 程序的 provide 本来就推迟到走完(`end`),加载中只记在 `pubs` 里,撤掉时从中删去。
+- **版本。** 版本表加 `cordis@4.0.0-rc.16+fork.11` 与兼容包 `@deepseek-ai/cordis@4.2.1+fork.12`(deepseek-harness `fork-core` 的 `3a41d51`,兼容层同 `.11`,核心换成 `+fork.11`);`+fork.8`–`.10` 与兼容包 `.11` 改为不支持:旧的 `canUndo` 下 freer 程序在提供者、spawn 过的插件里不接,与 rt.js 不同。
+- **对拍。** `difftest/ExtractCatch.v` 的 `ccatch` 去掉同样三条前提、保留 parent,`cwalk` 多走提供项(`PProvide`,状态等于提供时的初始状态)、spawn 项(`PSpawn`,子 fiber 的组件相同),自己提供的键上的操作按 `Corr` 查更早留下的提供项;`TProg` 多一条 `TSpawn`。组件库多了提供者、自己键上的 put、主体里的 provide、spawn 过的与子 fiber 的选择点(difftest/README.md)。
 
 ## 23. 试运行(2026-12-24)
 
@@ -486,7 +495,7 @@ fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层
 2. 没声明 rewind 的插件只在停在 await 时回卷，加载完以后依赖一变就整个重新加载；spawn 过(还有活着的子 fiber)的不回卷(`_rewindKeys`)。
 3. 一处失败，整个插件失败，撤掉全部效应；视图变了即清除失败(ViewFail)。
 4. par 区域算一步：回卷撤到区域里，或撤完以后区域是栈顶，整个区域撤掉。
-5. 局部 catch 只接顶层、不提供、没有活着的 spawn 的插件的程序失败与操作失败(`_catchable`)。
+5. 局部 catch 只接程序失败与操作失败(`_catchable`)。12-27 以前只在顶层、不提供、没有活着的 spawn 的插件里接;之后子 fiber、提供者、spawn 过的也接(22.5)。
 6. 回卷留下的项只有不碰变了的键的 put 与读，以及资源与 `on` 登记(第 32 节)；`each`、`provide` 与层目标的 put 是屏障，回卷一定撤到它们下面。
 7. 反应子 fiber 与 each 成员算 spawn，只从走完的程序起。
 8. 提供的东西在程序走完(Active)时才让别人看见；提供的插件与嵌套的插件不回卷。
@@ -636,7 +645,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 | `adopt()` | 按登记次序认领下一个留下的效应：不再 setup，交回它的 disposer；没有可认领的抛 `TypeError` |
 | `discard()` | 放弃续跑：抛出核心的信号，留下的效应撤掉，从头加载 |
 | `access(name)` | 记一次访问(回卷的切点按它算)，交回 `fiber.version(name)` |
-| `mark()`、`undoTo(mark)`、`canUndo` | 选择点：记下日志的位置；撤回到那里(后登记的先撤，逐个等)并忘掉之后的访问；只有不提供服务、没有子 fiber 时可以撤(`Ext/Catch.v`) |
+| `mark()`、`undoTo(mark)`、`canUndo` | 选择点：记下日志的位置；撤回到那里(后登记的先撤，逐个等)并忘掉之后的访问；没处置就可以撤(`Ext/Catch.v`;`+fork.10` 以前还要求不提供服务、没有子 fiber，22.5) |
 | `atomic(mark)` | par 区域算一步：区域里的访问挪到区域开头(`Ext/Par.v`) |
 
 - 核心只核对两件事：续跑的加载在认领完之前登记了别的效应，或者加载完还有没认领的，都从头加载。认领哪一个、从哪里续，是包的事。

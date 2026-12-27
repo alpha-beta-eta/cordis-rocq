@@ -76,16 +76,52 @@ check("重新加载从主体开始, 不是从上回走过的 handler 开始 (Cat
   assert.deepStrictEqual(vals(m, "a"), [1]);
 });
 
-check("提供者照常卸载: 不接", () => {
-  const ops = () => [[[I.put("a", 1), I.fail("no")], [I.put("a", 2)]]];
-  for (const extra of [{ provide: ["z"], body: () => ({ op: I.provide("z", {}), next: () => freer(ops()) }) }]) {
-    const m = new Manager({ keys: "core" });
-    m.install(prov("a"));
-    const r = m.install(plug(ops, extra));
-    m.settle();
-    assert.strictEqual(m.fibers.get(r).phase, "inactive");
-    assert.ok(!mine(m, r).includes("catch"));
-  }
+// Catch.v 2026-12-27 起 (cordis-rocq 2a4193c): 提供者、子 fiber、持有 spawn 项的都接。撤到选择点走 _undo, 守卫照旧
+check("提供者也接: 选择点之前的 provide 留着, 主体里的 provide 撤掉, handler 再提供", () => {
+  const m = new Manager({ keys: "core" });
+  m.install(prov("a"));
+  const body = () => ({ op: I.provide("z", {}), next: () => freer([[[I.put("a", 1), I.provide("y", {}), I.fail("no")], [I.put("a", 2), I.provide("y", {})]]]) });
+  const r = m.install(plug(null, { provide: ["z", "y"], body }));
+  m.settle();
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.ok(mine(m, r).includes("catch"));
+  assert.deepStrictEqual(vals(m, "a"), [2]);
+  assert.deepStrictEqual(m.fibers.get(r).acc.filter((u) => u.kind === "provide").map((u) => u.key.split("::").pop()).sort(), ["y", "z"]);
+});
+
+check("spawn 过也接: 选择点之前 spawn 的子 fiber 留着, 主体里 spawn 的先处置、等它移除", () => {
+  const m = new Manager({ keys: "core" });
+  m.install(prov("a"));
+  const kid = (v) => ({ name: `K${v}`, inject: ["a"], local: [], optional: [], provide: [], body: function* () { yield I.put("a", v); } });
+  const r = m.install(plug(() => [I.spawn(kid(10)), [[I.spawn(kid(20)), I.fail("no")], [I.put("a", 3)]]]));
+  m.settle();
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.ok(mine(m, r).includes("catch"));
+  assert.deepStrictEqual(vals(m, "a").sort((x, y) => x - y), [3, 10]);
+  assert.deepStrictEqual([...m.fibers.values()].filter((f) => f.parent === r).map((f) => f.plugin.name), ["K10"]);
+});
+
+check("子 fiber 自己接 (spawn 出来的、反应子 fiber)", () => {
+  const m = new Manager({ keys: "core" });
+  m.install(prov("a"));
+  const child = plug(() => [[[I.put("a", 1), I.fail("no")], [I.put("a", 2)]]], { name: "C" });
+  m.install({ name: "S", inject: [], local: [], optional: [], provide: [], body: function* () { yield I.spawn(child); } });
+  m.settle();
+  const c = [...m.fibers.values()].find((f) => f.plugin.name === "C");
+  assert.strictEqual(c.phase, "active");
+  assert.ok(c.parent !== null);
+  assert.deepStrictEqual(vals(m, "a"), [2]);
+  const m2 = new Manager({ keys: "core" });
+  m2.install(prov("a"));
+  const r = m2.install({ name: "W", inject: ["a"], local: [], optional: [], provide: [], freer: true,
+    body: () => ({ op: I.on("ev", () => freer([[[I.put("a", 1), I.fail("no")], [I.put("a", 2)]]])), next: () => ({ done: true }) }) });
+  m2.settle();
+  m2.emit("ev", {}); m2.settle();
+  const re = [...m2.fibers.values()].find((f) => f.parent === r);
+  assert.ok(re, "反应子 fiber");
+  assert.strictEqual(re.phase, "active");
+  assert.ok(mine(m2, re.id).includes("catch"));
+  assert.deepStrictEqual(vals(m2, "a"), [2]);
 });
 
 check("dispose 了的不接: 卸载到底", () => {
@@ -117,6 +153,21 @@ if (process.argv[2]) {
     assert.strictEqual(m.fibers.get(q).phase, "active");
     assert.deepStrictEqual(names(m), ["base", "c", "plain", "tail"]);
     assert.strictEqual(mine(m, q).filter((l) => l === "catch").length, 2);
+  });
+  check("生成的 try-provider、try-reactor: 提供者与反应子 fiber 也接住 (Catch.v 2026-12-27 起)", () => {
+    const m = new Manager();
+    m.install(P.tools_host); m.install(P.config); const p = m.install(P.try_provider); const w = m.install(P.try_reactor);
+    m.settle();
+    assert.strictEqual(m.fibers.get(p).phase, "active");
+    assert.ok(mine(m, p).includes("catch"));
+    assert.deepStrictEqual(names(m), ["tp-plain"]);
+    assert.ok([...m.bindings.keys()].some((k) => k.endsWith("::x")), "走完提供 x");
+    m.emit("agent/created", { agent: "a1" }); m.settle();
+    const deny = [];
+    for (const [k, b] of m.bindings) if (k.endsWith("::tools")) for (const c of b.C) if (c.value.restrict === "a1") deny.push(c.value.deny);
+    assert.deepStrictEqual(deny, ["ls"]);
+    const re = [...m.fibers.values()].find((f) => f.parent === w);
+    assert.ok(re && re.phase === "active" && mine(m, re.id).includes("catch"));
   });
 }
 

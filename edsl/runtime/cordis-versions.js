@@ -71,13 +71,19 @@ const VERSIONS = {
     why: "加载句柄没有 settling, @cordisjs/freer 没有 acquire: 等异步获取时加载被放弃, 落地的获取只能事后补偿释放, 不按后进先出 (edsl/FREER.md 34.8、35)",
   },
   "cordis@4.0.0-rc.16+fork.8": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8a9bd23 起 (加载句柄的 settling 与 freer 的 acquire)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8a9bd23 起 (加载句柄的 settling 与 freer 的 acquire)", adapter: false,
+    why: "加载句柄的 canUndo 还要求不提供、没有子 fiber: freer 程序在提供者、spawn 过的插件里不接住失败, rt.js 接 (theories/Ext/Catch.v 2026-12-27 的修订, edsl/FREER.md 22.5)",
   },
   "cordis@4.0.0-rc.16+fork.9": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, e2c953b 起 (fiber 选项 resolve; dsh 换核心用, EDSL 不用它)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, e2c953b 起 (fiber 选项 resolve; dsh 换核心用, EDSL 不用它)", adapter: false,
+    why: "加载句柄的 canUndo 还要求不提供、没有子 fiber: freer 程序在提供者、spawn 过的插件里不接住失败, rt.js 接 (theories/Ext/Catch.v 2026-12-27 的修订, edsl/FREER.md 22.5)",
   },
   "cordis@4.0.0-rc.16+fork.10": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8664587 起 (卸载少等一个微任务; dsh 换核心用; 测试与对照在 95c2dc2 上跑, 兼容包现锚定 1c71337, 两者只差注释)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8664587 起 (卸载少等一个微任务; dsh 换核心用; 测试与对照在 95c2dc2 上跑, 兼容包 .11 锚定 1c71337, 两者只差注释)", adapter: false,
+    why: "加载句柄的 canUndo 还要求不提供、没有子 fiber: freer 程序在提供者、spawn 过的插件里不接住失败, rt.js 接 (theories/Ext/Catch.v 2026-12-27 的修订, edsl/FREER.md 22.5)",
+  },
+  "cordis@4.0.0-rc.16+fork.11": {
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 6c75e52 起 (canUndo 只要求没处置: 选择点在提供者、有子 fiber 的、子 fiber 里都能撤回)", adapter: true,
   },
   "@deepseek-ai/cordis@4.2.1+fork.9": {
     generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (ee53793–49f1c32), 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
@@ -88,7 +94,11 @@ const VERSIONS = {
     why: "兼容层的 effect 把 freer 程序的作用也套上 4.2 的撤销规则: par 里的两个获取在加载中途被放弃时不按后进先出释放 (edsl/test/explore.mjs 的 par-freer, edsl/FREER.md 37.7)",
   },
   "@deepseek-ai/cordis@4.2.1+fork.11": {
-    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (1909126 起; freer 程序的作用照 fork 的来), 核心仍是 cordis@4.0.0-rc.16+fork.10", adapter: true,
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (1909126 起; freer 程序的作用照 fork 的来), 核心仍是 cordis@4.0.0-rc.16+fork.10", adapter: false,
+    why: "核心是 +fork.10: 加载句柄的 canUndo 还要求不提供、没有子 fiber: freer 程序在提供者、spawn 过的插件里不接住失败, rt.js 接 (theories/Ext/Catch.v 2026-12-27 的修订, edsl/FREER.md 22.5)",
+  },
+  "@deepseek-ai/cordis@4.2.1+fork.12": {
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (3a41d51 起; 兼容层同 .11), 核心是 cordis@4.0.0-rc.16+fork.11", adapter: true,
   },
 };
 

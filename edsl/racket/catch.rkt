@@ -78,3 +78,19 @@
   (put tools (record [name "early"] [public #t] [prio 0] [exec (js "payload/echo.js" "early")]))
   (cfg <- read config #:wait)
   (put tools (record [name (field cfg prefix)] [public #t] [prio 0] [exec (js "payload/echo.js" (field cfg prefix))])))
+;; 提供者里的 try (Ext/Catch.v 2026-12-27 起演算允许, rt.js 与 fork 都接): 配置关着时主体失败, 撤掉 tp-body 改登记 tp-plain;
+;; 走完才提供 x
+(define-plugin try-provider #:freer
+  #:inject (tools config)
+  #:export (x)
+  (cfg <- read config)
+  (try ((put tools (record [name "tp-body"] [public #t] [prio 0] [exec (js "payload/echo.js" "tp-body")]))
+        (when (not (field cfg enabled)) (fail "disabled")))
+       (else (put tools (record [name "tp-plain"] [public #t] [prio 0] [exec (js "payload/echo.js" "tp-plain")]))))
+  (provide x (record [kind "x"])))
+;; 反应里的 try: 反应子 fiber 自己接住. 每个 agent 出现时主体失败, 撤掉 rm 那条, 改登记 ls
+(define-plugin try-reactor #:freer
+  #:inject (tools)
+  (on "agent/created" (ev)
+    (try ((put tools (record [restrict (field ev agent)] [deny "rm"])) (fail "x"))
+         (else (put tools (record [restrict (field ev agent)] [deny "ls"]))))))

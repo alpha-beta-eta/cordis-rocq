@@ -51,12 +51,6 @@
      (format "插件 ~a 有一种走法提供了两次 ~a: 第二次会因为 ~a 已被占用而失败, 整个插件随之卸下.~a" p k k I1)]
     [(regexp #rx"^update-data outside a reaction$")
      (format "插件 ~a 在启动程序里写了 update-data: 写即重启根, 启动程序里写会自己重启自己. 把它写在反应里.~a" p I3)]
-    [(regexp #rx"^try in reaction$")
-     (format "插件 ~a 在反应里写了 try: 反应跑在子 fiber 上, 失败了不会被接住, 只会整个卸下. 把 try 写在启动程序里. [实现范围: 演算允许 (Ext/Catch.v), 运行时只在根 fiber 上接]" p)]
-    [(regexp #rx"^try in a plugin that provides$")
-     (format (string-append "插件 ~a 提供或导出了名字, 又写了 try: 运行时只在不提供名字的插件里接住失败, "
-                            "try 不起作用. 把要接住失败的部分拆成一个不提供的插件.~a")
-             p " [实现范围: 演算允许 (Ext/Catch.v), 运行时只在不提供的插件里接]")]
     [(regexp #rx"^await inside a par branch$")
      (format (string-append "插件 ~a 在 par 的分支里写了 (read k #:wait): 分支停下等键时别的分支的效应没法单独撤回, 运行时在键不在时把它当作程序失败. "
                             "把它写在 par 之前.~a")

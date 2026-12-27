@@ -6,7 +6,7 @@
      insert i c      OInsert (c,[])     refuse c      OInsert disabled
      dispose i 1     ODispose n              restart i 1   ORestart n
      begin i         cs_home (when n's component has a handler taken), then LBegin n
-     divert leave undo unloaded remove retire step   the core label
+     divert leave undo unloaded remove retire step   the core label (step i spawn m: the child is m)
      catch i j       cs_catch at choice point j
      reset i         OReset n (rt clears the error of a failed fiber whose view changed)
 
@@ -26,7 +26,7 @@ exception Diverge of string * string
 let split_on c s = List.filter (fun x -> x <> "") (String.split_on_char c s)
 let ints s = if s = "-" then [] else List.map int_of_string (split_on ',' s)
 
-(* body: op.k.v read.k provide.k fail try.j ; body ; else ; handler ; end *)
+(* body: op.k.v read.k provide.k spawn.c fail try.j ; body ; else ; handler ; end *)
 let prog_of (s : string) : tProg =
   let rec seq ws =
     match ws with
@@ -37,6 +37,7 @@ let prog_of (s : string) : tProg =
         | [ "op"; k; v ] -> let p, r = seq rest in (TPut (int_of_string k, int_of_string v, p), r)
         | [ "read"; k ] -> let p, r = seq rest in (TRead (int_of_string k, p), r)
         | [ "provide"; k ] -> let p, r = seq rest in (TProvide (int_of_string k, p), r)
+        | [ "spawn"; c ] -> let p, r = seq rest in (TSpawn (int_of_string c, p), r)
         | [ "fail" ] -> let _, r = seq rest in (TFail, r)
         | [ "try"; j ] -> (
             let b, r1 = seq rest in
@@ -112,7 +113,8 @@ let step r l n =
       in
       raise (Diverge ("disabled", Printf.sprintf "%s; calculus is %s%s" (show_cl l) (tag r n) extra))
 
-(* the next instruction of n's program: (0, []) done, (1, []) fail, (2, [k; v]) put, (3, [k]) provide, (6, [k]) read *)
+(* the next instruction of n's program: (0, []) done, (1, []) fail, (2, [k; v]) put, (3, [k]) provide, (4, [c]) spawn,
+   (6, [k]) read *)
 let next_instr r n =
   match life_of r n with
   | Some (Loading (p, _, _)) -> (
@@ -121,7 +123,7 @@ let next_instr r n =
       | PFail -> Some (1, [])
       | POp (k, a, _) -> ( match (Obj.magic a : rOp) with ROn v -> Some (2, [ k; v ]) | RRead -> Some (6, [ k ]))
       | PProvide (k, _, _) -> Some (3, [ k ])
-      | PSpawn _ -> Some (4, []))
+      | PSpawn ((c, _), _) -> Some (4, [ c ]))
   | _ -> None
 
 let show_instr = function
@@ -129,6 +131,7 @@ let show_instr = function
   | Some (1, _) -> "PFail"
   | Some (2, [ k; v ]) -> Printf.sprintf "POp(k%d,+%d)" k v
   | Some (3, [ k ]) -> Printf.sprintf "PProvide(k%d)" k
+  | Some (4, [ c ]) -> Printf.sprintf "PSpawn(c%d)" c
   | Some (6, [ k ]) -> Printf.sprintf "POp(k%d,read)" k
   | Some _ -> "?"
   | None -> "(not loading)"
@@ -225,8 +228,11 @@ let event r words =
       | [ "put"; k; v ] -> expect_instr r n (2, [ int_of_string k; int_of_string v ]) ("puts " ^ v ^ " on k" ^ k)
       | [ "provide"; k ] -> expect_instr r n (3, [ int_of_string k ]) ("provides k" ^ k)
       | [ "read"; k ] -> expect_instr r n (6, [ int_of_string k ]) ("reads k" ^ k)
+      | [ "spawn"; _; c ] -> expect_instr r n (4, [ int_of_string c ]) ("spawns c" ^ c)
       | _ -> failwith ("bad step " ^ String.concat " " what));
-      step r (CL (LStep n)) n
+      let m = r.gamma.next in
+      step r (CL (LStep n)) n;
+      (match what with [ "spawn"; i'; _ ] -> bind r (int_of_string i') m | _ -> ())
   | _ -> failwith ("bad event " ^ String.concat " " words)
 
 let () =

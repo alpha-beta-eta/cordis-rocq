@@ -728,8 +728,9 @@ RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
 **服务。** 与局部回卷的对拍相同：`Services/Listeners.v` 的贡献，加上逆为恒等的读。
 
 **可执行的 `CStep`。**
-- **程序。** 测试程序写成 `TProg`：核心的指令，加上选择点 `TTry j 主体 handler 余下`。组件取成 `(i, sw)`，即基本组件 i，选择点集合 sw 里的都换成 handler。它的程序体由 `tres` 把每个选择点解成主体或 handler，再接上余下。`alt (i, sw) j = (i, j :: sw)`，`home (i, sw) = (i, [])`，`Hdeps`、`Hprovs`、`Hhprovs` 按定义成立。
-- **恢复点。** `cs_catch` 的程序 P 由前提 `∃ evs, Tr … ∧ Corr …` 给出。`cwalk` 沿留下的项（从旧到新）走 `alt c j` 的程序体，逐项检查前提的要求，与 `ExtractRewind.v` 的 `rwalk` 相同。
+- **程序。** 测试程序写成 `TProg`：核心的指令（put、读、provide、spawn），加上选择点 `TTry j 主体 handler 余下`。spawn 出来的子 fiber 是基本组件、没换过选择点，它自己也能接。组件取成 `(i, sw)`，即基本组件 i，选择点集合 sw 里的都换成 handler。它的程序体由 `tres` 把每个选择点解成主体或 handler，再接上余下。`alt (i, sw) j = (i, j :: sw)`，`home (i, sw) = (i, [])`，`Hdeps`、`Hprovs`、`Hhprovs` 按定义成立。
+- **前提。** 12-27 起 `CCatch` 只要求失败、在卸载、没 dispose，保留 parent；`CHome` 对子 fiber 也成立（`Catch.v` 去掉了根、不提供、不持有 spawn 项三条前提）。
+- **恢复点。** `cs_catch` 的程序 P 由前提 `∃ evs, Tr … ∧ Corr …` 给出。`cwalk` 沿留下的项（从旧到新）走 `alt c j` 的程序体，逐项检查前提的要求：操作项同 `ExtractRewind.v` 的 `rwalk`，键没声明时要更早留下的项里有它的提供（`co_op`）；提供项要程序在提供同一个键、状态等于提供时的初始状态（`co_prov`）；spawn 项要程序在 spawn 子 fiber 的组件（`co_spawn`）。
 - **标签。** 核心标签、`CCatch n j`、`CHome n`。
 
 **对应。** rt.js 多一种事件 `catch i j`，j 是 handler 节点上记的选择点编号（测试程序自己记的，rt.js 不知道它）。rt.js 的 `begin` 之前，fiber 的组件若有换过的选择点，先走 `CHome`。rt.js 的 `clear`（失败的 fiber 视图变了，清掉错误）对应 `OReset`。
@@ -747,19 +748,26 @@ RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
 - c5：主体与 handler 里都有读；
 - c6：没有依赖，在栈深 0 处接住，handler 是空的；
 - c7：两个先后的选择点；
-- c8：提供键 2 又写了选择点，失败时不接；
-- c9：依赖 c8 的键 2。
+- c8：提供键 2 又写了选择点，失败时接住，选择点之前的提供留着（12-27 以前不接）；
+- c9：依赖 c8 的键 2；
+- c10：提供键 3，在自己的键上 put，主体的 put 撤掉、之前的留下；
+- c11：provide 在主体里，失败时撤掉，handler 再提供键 4；
+- c12：选择点之前 spawn 一个 c13，主体里再 spawn 一个后失败：主体的子 fiber 先处置，之前的留着；
+- c13：子 fiber，自己的选择点接住失败。
 
 动作与脚本的枚举同局部回卷的对拍。
 
 **结果。** 全部一致：
 - 长度 3、4 个调度，22 500 次运行，其中 catch 25 648 次，失败 32 180 次；
 - 长度 4、4 个调度，383 844 次运行，其中 catch 615 336 次，失败 770 004 次。
+- 2026-12-27 放开前提、组件库加到 14 个以后（cordis-rocq 工作区，rt.js 与 `ExtractCatch.v` 都是这次的改动）：长度 3、4 个调度，47 940 次运行，其中 catch 74 756 次，失败 79 976 次。长度 4 没有重跑。
 
 **自检。** 长度 3、两个调度（11 250 次运行），三个故意改坏的版本都被查出：
 - `no-undo`：一失败就转去 handler，不撤主体做过的项。4 596 次分歧，都是 `cs_catch` 不可用：留下的项里有主体的 put，`cwalk` 在 handler 那一路上走不过去。
 - `wrong-depth`：记的栈深多一项，主体的第一项留下了。4 596 次，同上。
 - `catch-provider`：提供者也接。1 490 次，`cs_catch` 不可用（前提要求不提供）。
+
+2026-12-27 放开前提以后（长度 3、两个调度，23 970 次运行）：`no-undo` 15 052 次分歧，都是 `cs_catch` 不可用；`wrong-depth` 15 052 次（13 492 次 `cs_catch` 不可用，1 560 次 rt.js 走的指令与 `cwalk` 读出的程序不同）；`catch-provider` 不再是错（演算允许），换成 `keep-child`：撤到选择点时不处置主体 spawn 的子 fiber、只丢掉 spawn 项，2 370 次分歧，都是 `LUndo` 不可用（演算的栈顶是那个 spawn 项，子 fiber 还在）。
 
 **局限。**
 - 失败只有程序失败（`fail`）。演算的操作服务不会拒绝，外部失败不在 `Catch.v` 之内。

@@ -14,16 +14,23 @@
     so [Hdeps] and [Hprovs] hold by definition; [home (i, sw) = (i, [])].
 
     The catch. [CCatch n j] is [cs_catch]: the fiber has failed and is
-    still unloading, is not disposed, is a root, provides nothing and holds
-    no spawn items; the program it goes on with is computed by [cwalk],
-    which follows the body of [alt c j] along the kept items, oldest first,
-    checking for each what [Tr] and [Corr] ask of it (as [rwalk] in
-    [ExtractRewind.v]: an operation on the item's key, the key declared and
-    resolved in the view to the item's pid, the operation logged, the
-    provision with an initial state). That a computed program is one the
-    premise allows is not proved here. [CHome n] is [cs_home]: rt.js
-    loads a fiber's body from the start, choice points and all, so the
-    replay takes it before every [LBegin] of a fiber not at home.
+    still unloading and is not disposed; it may be a child, provide keys
+    and hold spawn items (Catch.v from 2026-12-27), and it keeps its
+    parent. The program it goes on with is computed by [cwalk], which
+    follows the body of [alt c j] along the kept items, oldest first,
+    checking for each what [Tr] and [Corr] ask of it: for an operation, an
+    operation on the item's key, the key declared and resolved in the view
+    to the item's pid, or else provided by an older kept item, the
+    operation logged, the provision with an initial state; for a
+    provision, a [PProvide] of its key whose state is the provision's
+    initial state; for a spawn item, a [PSpawn] of the child's component.
+    That a computed program is one the premise allows is not proved here.
+    [CHome n] is [cs_home], for a root or a child: rt.js loads a fiber's
+    body from the start, choice points and all, so the replay takes it
+    before every [LBegin] of a fiber not at home.
+
+    Spawn. [TSpawn c P] spawns base component [c] with no handler taken,
+    so a spawned child may itself catch.
 
     Compile from the repository root with [-Q theories Cordis]. *)
 
@@ -59,6 +66,7 @@ Inductive TProg : Type :=
 | TPut (k v : nat) (P : TProg)
 | TRead (k : nat) (P : TProg)
 | TProvide (k : nat) (P : TProg)
+| TSpawn (c : nat) (P : TProg)
 | TTry (j : nat) (b h rest : TProg).
 
 Fixpoint tres (sw : list nat) (p : TProg) (k : RProg) : RProg :=
@@ -68,6 +76,7 @@ Fixpoint tres (sw : list nat) (p : TProg) (k : RProg) : RProg :=
   | TPut key v P => POp (Σ := ΣL) key (ROn v) (fun _ => tres sw P k)
   | TRead key P => POp (Σ := ΣL) key RRead (fun _ => tres sw P k)
   | TProvide key P => PProvide (Σ := ΣL) key (@nil nat) (tres sw P k)
+  | TSpawn c P => PSpawn (Σ := ΣL) (c, []) (tres sw P k)
   | TTry j b h rest =>
       let k' := tres sw rest k in
       if kmem Nat.eq_dec j sw then tres sw h k' else tres sw b k'
@@ -93,32 +102,51 @@ Definition rop_eqb (a b : ROp) : bool :=
 Definition onat_eqb (a b : option nat) : bool :=
   match a, b with Some x, Some y => Nat.eqb x y | None, None => true | _, _ => false end.
 
-Fixpoint cwalk (γ : RState) (ds : list nat) (w : RView) (P : RProg) (items : list RUndo) : option RProg :=
+Definition rc_eqb (a b : RC) : bool :=
+  Nat.eqb (fst a) (fst b) && (if list_eq_dec Nat.eq_dec (snd a) (snd b) then true else false).
+
+(** [Corr]'s [co_op] for a key not declared: an older kept item provides it. *)
+Definition prov_in (k p : nat) (older : list RUndo) : bool :=
+  existsb (fun u => match u with UProv _ k' p' => Nat.eqb k k' && Nat.eqb p p' | _ => false end) older.
+
+(** [older]: the kept items already walked, newest first. *)
+Fixpoint cwalk (γ : RState) (ds : list nat) (w : RView) (P : RProg) (older items : list RUndo) : option RProg :=
   match items with
   | [] => Some P
-  | UOp _ k p t _ :: rest =>
+  | (UOp _ k p t _ as u) :: rest =>
       match P with
       | POp k' a κ =>
           let logged := match oplog ΣL γ t with Some a' => rop_eqb a' a | None => false end in
           let init := match inilog ΣL γ p with Some _ => true | None => false end in
-          if Nat.eqb k k' && kmem Nat.eq_dec k ds && onat_eqb (lookup_view Nat.eq_dec k w) (Some p) && logged && init
-          then cwalk γ ds w (κ tt) rest
+          let res := if kmem Nat.eq_dec k ds then onat_eqb (lookup_view Nat.eq_dec k w) (Some p) else prov_in k p older in
+          if Nat.eqb k k' && res && logged && init
+          then cwalk γ ds w (κ tt) (u :: older) rest
           else None
       | _ => None
       end
-  | _ => None
+  | (UProv _ k p as u) :: rest =>
+      match P with
+      | PProvide k' s P' =>
+          match inilog ΣL γ p with
+          | Some s0 => if Nat.eqb k k' && (if list_eq_dec Nat.eq_dec s0 s then true else false)
+                       then cwalk γ ds w P' (u :: older) rest else None
+          | None => None
+          end
+      | _ => None
+      end
+  | (USpawn _ m as u) :: rest =>
+      match P with
+      | PSpawn c' P' =>
+          let same := match fibers ΣL γ m with Some fm => rc_eqb (comp ΣL fm) c' | None => true end in
+          if same then cwalk γ ds w P' (u :: older) rest else None
+      | _ => None
+      end
   end.
-
-Definition cnosp (acc : list RUndo) : bool :=
-  forallb (fun u => match u with USpawn _ _ => false | _ => true end) acc.
 
 Inductive CLabel : Type :=
 | CL (ℓ : @Label RC)
 | CCatch (n j : nat)
 | CHome (n : nat).
-
-Definition set_comp (γ : RState) (n : nat) (c : RC) (l : @Life nat ΣL RC) : RState :=
-  set_fiber ΣL γ n (mkFiber ΣL c None false l).
 
 Definition ccatch (base : nat -> Base) (γ : RState) (ℓ : CLabel) : option RState :=
   match ℓ with
@@ -126,26 +154,24 @@ Definition ccatch (base : nat -> Base) (γ : RState) (ℓ : CLabel) : option RSt
   | CCatch n j =>
       match fibers ΣL γ n with
       | Some f =>
-          match life ΣL f, disposed ΣL f, parent ΣL f, provs ΣL (cprog base (comp ΣL f)) with
-          | Unloading _ acc w (Some _), false, None, [] =>
-              if cnosp acc then
-                let c' := calt (comp ΣL f) j in
-                match cwalk γ (deps ΣL (cprog base c')) w (body ΣL (cprog base c')) (rev acc) with
-                | Some P => Some (set_comp γ n c' (Loading ΣL P acc w))
-                | None => None
-                end
-              else None
-          | _, _, _, _ => None
+          match life ΣL f, disposed ΣL f with
+          | Unloading _ acc w (Some _), false =>
+              let c' := calt (comp ΣL f) j in
+              match cwalk γ (deps ΣL (cprog base c')) w (body ΣL (cprog base c')) [] (rev acc) with
+              | Some P => Some (set_fiber ΣL γ n (mkFiber ΣL c' (parent ΣL f) false (Loading ΣL P acc w)))
+              | None => None
+              end
+          | _, _ => None
           end
       | None => None
       end
   | CHome n =>
       match fibers ΣL γ n with
       | Some f =>
-          match life ΣL f, parent ΣL f with
-          | Inactive _ z, None =>
-              Some (set_fiber ΣL γ n (mkFiber ΣL (fst (comp ΣL f), []) None (disposed ΣL f) (Inactive ΣL z)))
-          | _, _ => None
+          match life ΣL f with
+          | Inactive _ z =>
+              Some (set_fiber ΣL γ n (mkFiber ΣL (fst (comp ΣL f), []) (parent ΣL f) (disposed ΣL f) (Inactive ΣL z)))
+          | _ => None
           end
       | None => None
       end

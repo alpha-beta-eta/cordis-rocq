@@ -23,8 +23,6 @@ val list_eq_dec : ('a1 -> 'a1 -> bool) -> 'a1 list -> 'a1 list -> bool
 
 val existsb : ('a1 -> bool) -> 'a1 list -> bool
 
-val forallb : ('a1 -> bool) -> 'a1 list -> bool
-
 val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list
 
 type service =
@@ -229,6 +227,7 @@ type tProg =
 | TPut of int * int * tProg
 | TRead of int * tProg
 | TProvide of int * tProg
+| TSpawn of int * tProg
 | TTry of int * tProg * tProg * tProg
 
 val tres : int list -> tProg -> rProg -> rProg
@@ -245,16 +244,18 @@ val rop_eqb : rOp -> rOp -> bool
 
 val onat_eqb : int option -> int option -> bool
 
-val cwalk : rState -> int list -> rView -> rProg -> rUndo list -> rProg option
+val rc_eqb : rC -> rC -> bool
 
-val cnosp : rUndo list -> bool
+val prov_in : int -> int -> rUndo list -> bool
+
+val cwalk :
+  rState -> int list -> rView -> rProg -> rUndo list -> rUndo list -> rProg
+  option
 
 type cLabel =
 | CL of rC label
 | CCatch of int * int
 | CHome of int
-
-val set_comp : rState -> int -> rC -> (int, rC) life -> rState
 
 val ccatch : (int -> base) -> rState -> cLabel -> rState option
 

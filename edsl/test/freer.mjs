@@ -221,6 +221,27 @@ await check('生成的 par-reactor: 反应里的 par, 两个分支各登记一�
   assert.deepStrictEqual(deny(), [])
 })
 
+await check('生成的 try-provider、try-reactor: 提供者与反应子 fiber 也接住 (Ext/Catch.v 2026-12-27 起, 核心 +fork.11)', async () => {
+  const root = new Context()
+  root.on('internal/error', () => {})
+  root.plugin(toCordis(G.tools_host))
+  root.plugin(toCordis(G.config))
+  const p = root.plugin(toCordis(G.try_provider))
+  const w = root.plugin(toCordis(G.try_reactor))
+  await settle()
+  assert.deepStrictEqual(toolNames(root), ['tp-plain'])
+  assert.notStrictEqual(contributions(root, 'x'), null, '走完即提供 x')
+  assert.strictEqual(failureKind(p), null)
+  root.emit('agent/created', { agent: 'a1' })
+  await settle()
+  const deny = () => (contributions(root, 'tools') ?? []).filter((c) => c.restrict === 'a1').map((c) => c.deny).sort()
+  assert.deepStrictEqual(deny(), ['ls'])
+  w.dispose(); p.dispose()
+  await settle()
+  assert.deepStrictEqual(deny(), [])
+  assert.deepStrictEqual(toolNames(root), [])
+})
+
 offKeys()
 hooks.observe = () => {}
 out(`freer (${GEN}): ${checks} checks passed`)

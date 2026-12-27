@@ -96,5 +96,27 @@ module Make (S : Sym.S) = struct
                 done_))
         : ([ `Tools ], [ `Config ], _) prog)
 
-  let plugins = [ tools_host; config; namer; nested; lister; plain_lister; gatherer; par_provider; par_reactor; late_namer ]
+  (* 提供者里的 try (Ext/Catch.v 2026-12-27 起演算允许, rt.js 与 fork 都接); 走完才提供 x *)
+  let try_provider =
+    plugin ~name:"try-provider" ~inject:[ tools; Keys.config ] ~optional:[] ~provide:[] ~freer:true ~export:[ (Keys.x, 0) ]
+      (read Keys.config (fun cfg ->
+           try_
+             (put tools (tool "tp-body") (when_ (not_ (field cfg "enabled")) (fail "disabled")))
+             (put tools (tool "tp-plain") done_)
+           >> provide Keys.x (record [ ("kind", str "x") ]) done_)
+        : ([ `Tools | `Config ], _, [ `X ]) prog)
+
+  (* 反应里的 try: 反应子 fiber 自己接住 *)
+  let try_reactor =
+    plugin ~name:"try-reactor" ~inject:[ tools ] ~optional:[] ~provide:[] ~freer:true
+      (on "agent/created"
+         (fun ev ->
+           try_
+             (put tools (record [ ("restrict", field ev "agent"); ("deny", str "rm") ]) (fail "x"))
+             (put tools (record [ ("restrict", field ev "agent"); ("deny", str "ls") ]) done_))
+         done_
+        : ([ `Tools ], _, _) prog)
+
+  let plugins =
+    [ tools_host; config; namer; nested; lister; plain_lister; gatherer; par_provider; par_reactor; late_namer; try_provider; try_reactor ]
 end

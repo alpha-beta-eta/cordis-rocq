@@ -8,6 +8,8 @@ gatherer: paths=3 maxlen=6 read=() read?=() put=(tools) provide=() spawn=() OK
 par-provider: paths=3 maxlen=6 read=() read?=() put=(tools) provide=(api) spawn=() OK
 par-reactor: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
 late-namer: paths=1 maxlen=3 read=() read?=(config) put=(tools) provide=() spawn=() OK
+try-provider: paths=3 maxlen=4 read=(config) read?=() put=(tools) provide=(x) spawn=() OK
+try-reactor: paths=1 maxlen=1 read=() read?=() put=(tools) provide=() spawn=() OK
 rank config = 0
 rank gatherer = 1
 rank late-namer = 1
@@ -18,3 +20,5 @@ rank par-provider = 1
 rank par-reactor = 1
 rank plain-lister = 1
 rank tools-host = 0
+rank try-provider = 1
+rank try-reactor = 1

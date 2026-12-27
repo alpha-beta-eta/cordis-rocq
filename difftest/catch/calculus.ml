@@ -72,12 +72,6 @@ let rec existsb f = function
 | [] -> false
 | a :: l0 -> (||) (f a) (existsb f l0)
 
-(** val forallb : ('a1 -> bool) -> 'a1 list -> bool **)
-
-let rec forallb f = function
-| [] -> true
-| a :: l0 -> (&&) (f a) (forallb f l0)
-
 (** val filter : ('a1 -> bool) -> 'a1 list -> 'a1 list **)
 
 let rec filter f = function
@@ -743,6 +737,7 @@ type tProg =
 | TPut of int * int * tProg
 | TRead of int * tProg
 | TProvide of int * tProg
+| TSpawn of int * tProg
 | TTry of int * tProg * tProg * tProg
 
 (** val tres : int list -> tProg -> rProg -> rProg **)
@@ -755,6 +750,7 @@ let rec tres sw p k =
     POp (key, (Obj.magic (ROn v)), (fun _ -> tres sw p0 k))
   | TRead (key, p0) -> POp (key, (Obj.magic RRead), (fun _ -> tres sw p0 k))
   | TProvide (key, p0) -> PProvide (key, (Obj.magic []), (tres sw p0 k))
+  | TSpawn (c, p0) -> PSpawn ((c, []), (tres sw p0 k))
   | TTry (j, b, h, rest) ->
     let k' = tres sw rest k in
     if kmem (=) j sw then tres sw h k' else tres sw b k'
@@ -800,13 +796,28 @@ let onat_eqb a b =
              | Some _ -> false
              | None -> true)
 
-(** val cwalk :
-    rState -> int list -> rView -> rProg -> rUndo list -> rProg option **)
+(** val rc_eqb : rC -> rC -> bool **)
 
-let rec cwalk _UU03b3_ ds w p = function
+let rc_eqb a b =
+  (&&) ((=) (fst a) (fst b))
+    (if list_eq_dec (=) (snd a) (snd b) then true else false)
+
+(** val prov_in : int -> int -> rUndo list -> bool **)
+
+let prov_in k p older =
+  existsb (fun u ->
+    match u with
+    | UProv (k', p') -> (&&) ((=) k k') ((=) p p')
+    | _ -> false) older
+
+(** val cwalk :
+    rState -> int list -> rView -> rProg -> rUndo list -> rUndo list -> rProg
+    option **)
+
+let rec cwalk _UU03b3_ ds w p older = function
 | [] -> Some p
-| r :: rest ->
-  (match r with
+| u :: rest ->
+  (match u with
    | UOp (k, p0, t, _) ->
      (match p with
       | POp (k', a, _UU03ba_) ->
@@ -820,34 +831,43 @@ let rec cwalk _UU03b3_ ds w p = function
           | Some _ -> true
           | None -> false
         in
-        if (&&)
-             ((&&)
-               ((&&) ((&&) ((=) k k') (kmem (=) k ds))
-                 (onat_eqb (lookup_view (=) k w) (Some p0)))
-               logged)
-             init0
-        then cwalk _UU03b3_ ds w (Obj.magic _UU03ba_ ()) rest
+        let res =
+          if kmem (=) k ds
+          then onat_eqb (lookup_view (=) k w) (Some p0)
+          else prov_in k p0 older
+        in
+        if (&&) ((&&) ((&&) ((=) k k') res) logged) init0
+        then cwalk _UU03b3_ ds w (Obj.magic _UU03ba_ ()) (u :: older) rest
         else None
       | _ -> None)
-   | _ -> None)
-
-(** val cnosp : rUndo list -> bool **)
-
-let cnosp acc =
-  forallb (fun u -> match u with
-                    | USpawn _ -> false
-                    | _ -> true) acc
+   | UProv (k, p0) ->
+     (match p with
+      | PProvide (k', s, p') ->
+        (match _UU03b3_.inilog p0 with
+         | Some s0 ->
+           if (&&) ((=) k k')
+                (if list_eq_dec (=) (Obj.magic s0) (Obj.magic s)
+                 then true
+                 else false)
+           then cwalk _UU03b3_ ds w p' (u :: older) rest
+           else None
+         | None -> None)
+      | _ -> None)
+   | USpawn m ->
+     (match p with
+      | PSpawn (c', p') ->
+        let same =
+          match _UU03b3_.fibers m with
+          | Some fm -> rc_eqb fm.comp c'
+          | None -> true
+        in
+        if same then cwalk _UU03b3_ ds w p' (u :: older) rest else None
+      | _ -> None))
 
 type cLabel =
 | CL of rC label
 | CCatch of int * int
 | CHome of int
-
-(** val set_comp : rState -> int -> rC -> (int, rC) life -> rState **)
-
-let set_comp _UU03b3_ n c l =
-  set_fiber _UU03a3_L _UU03b3_ n { comp = c; parent = None; disposed = false;
-    life0 = l }
 
 (** val ccatch : (int -> base) -> rState -> cLabel -> rState option **)
 
@@ -862,21 +882,15 @@ let ccatch base0 _UU03b3_ = function
          | Some _ ->
            if f.disposed
            then None
-           else (match f.parent with
-                 | Some _ -> None
-                 | None ->
-                   (match (cprog base0 f.comp).provs with
-                    | [] ->
-                      if cnosp acc
-                      then let c' = calt f.comp j in
-                           (match cwalk _UU03b3_ (cprog base0 c').deps w
-                                    (cprog base0 c').body (rev acc) with
-                            | Some p ->
-                              Some
-                                (set_comp _UU03b3_ n c' (Loading (p, acc, w)))
-                            | None -> None)
-                      else None
-                    | _ :: _ -> None))
+           else let c' = calt f.comp j in
+                (match cwalk _UU03b3_ (cprog base0 c').deps w
+                         (cprog base0 c').body [] (rev acc) with
+                 | Some p ->
+                   Some
+                     (set_fiber _UU03a3_L _UU03b3_ n { comp = c'; parent =
+                       f.parent; disposed = false; life0 = (Loading (p, acc,
+                       w)) })
+                 | None -> None)
          | None -> None)
       | _ -> None)
    | None -> None)
@@ -885,12 +899,9 @@ let ccatch base0 _UU03b3_ = function
    | Some f ->
      (match f.life0 with
       | Inactive z ->
-        (match f.parent with
-         | Some _ -> None
-         | None ->
-           Some
-             (set_fiber _UU03a3_L _UU03b3_ n { comp = ((fst f.comp), []);
-               parent = None; disposed = f.disposed; life0 = (Inactive z) }))
+        Some
+          (set_fiber _UU03a3_L _UU03b3_ n { comp = ((fst f.comp), []);
+            parent = f.parent; disposed = f.disposed; life0 = (Inactive z) })
       | _ -> None)
    | None -> None)
 

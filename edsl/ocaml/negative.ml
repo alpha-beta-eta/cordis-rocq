@@ -120,30 +120,6 @@ module Par_await (S : Sym.S) = struct
   let plugins = [ racer ]
 end
 
-(* 提供名字的插件写了 try_ (与 ../racket/bad/try-provide.rkt 相同): 分析器拒绝 (edsl/FREER.md 22) *)
-module Try_provide (S : Sym.S) = struct
-  open S
-  let host =
-    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~freer:true ~export:[ (tools, 0) ]
-      (provide tools (record [ ("kind", str "tools") ]) (try_ (fail "x") done_) : ([ `Tools ], _, [ `Tools ]) prog)
-  let plugins = [ host ]
-end
-
-(* 反应里写了 try_ (与 ../racket/bad/try-react.rkt 相同): 分析器拒绝 (edsl/FREER.md 22) *)
-module Try_react (S : Sym.S) = struct
-  open S
-  let watcher =
-    plugin ~name:"watcher" ~inject:[ tools ] ~optional:[] ~provide:[] ~freer:true
-      (on "agent/created"
-         (fun ev ->
-           try_
-             (put tools (record [ ("restrict", field ev "agent"); ("deny", str "rm") ]) (fail "x"))
-             (put tools (record [ ("restrict", field ev "agent"); ("deny", str "ls") ]) done_))
-         done_
-        : ([ `Tools ], _, _) prog)
-  let plugins = [ watcher ]
-end
-
 (* #:rewind 的插件提供名字 (与 ../racket/bad/rewind-provide.rkt 相同; Racket 版是展开期错误, 这里是生成时的 invalid_arg) *)
 module Rewind_provide (S : Sym.S) = struct
   open S

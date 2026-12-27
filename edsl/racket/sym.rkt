@@ -504,9 +504,8 @@
                    (when reacting? (err! "provide in reaction ~a" (cadr ev)))
                    (unless (member (cadr ev) prv) (err! "undeclared provide ~a" (cadr ev)))]
         [(spawn mount) (see! 'spawn (cadr ev))]
-        ;; 局部 catch (edsl/FREER.md 22): rt.js 只在不提供的根 fiber 上接住失败
-        [(try) (when reacting? (err! "try in reaction"))
-               (unless (null? prv) (err! "try in a plugin that provides"))]
+        ;; 局部 catch (edsl/FREER.md 22): 哪里都能写 (Ext/Catch.v 2026-12-27 起, rt.js 与 fork 在提供者、反应、spawn 过的插件里都接)
+        [(try) (void)]
         ;; 并发 (edsl/FREER.md 25): rt.js 与 fork 的包在每个 fiber 上交错 (提供者、反应都可以写); 分支里的 try、await 是程序失败
         [(par) (for ([f (cdr ev)]) (err! "~a inside a par branch" f))]
         [(resource entry emit) (void)]

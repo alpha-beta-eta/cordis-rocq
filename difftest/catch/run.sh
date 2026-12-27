@@ -3,7 +3,7 @@
 # 1. 编译 replay (catch/calculus.ml 由 ExtractCatch.v 抽取, 见 README.md);
 # 2. 在 rt.js 上跑 run.mjs 的用例, 轨迹交给 replay 重放;
 # 3. 按分歧种类计数, 每类给出最短见证. 结果写到 .out/catch.txt.
-# RT_MUTANT=no-undo|wrong-depth|catch-provider 跑故意改坏的 catch (对拍的自检).
+# RT_MUTANT=no-undo|wrong-depth|keep-child 跑故意改坏的 catch (对拍的自检).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 LEN=${1:-3}

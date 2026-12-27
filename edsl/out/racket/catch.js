@@ -268,5 +268,62 @@ const late_namer = {
   },
 };
 
-module.exports = { tools_host, config, namer, nested, lister, plain_lister, gatherer, par_provider, par_reactor, late_namer };
+const try_provider = {
+  name: "try-provider",
+  inject: ["tools", "config"],
+  local: [],
+  optional: [],
+  provide: ["x"],
+  exports: {"x": 0},
+  freer: true,
+  body: () => {
+    return { op: I.read("config"), next: (x1) => {
+      const L1 = () => {
+        return { op: I.provide("x", {"kind": "x"}), next: () => {
+          return { done: true };
+        } };
+      };
+      return { op: I.try((() => {
+        return { op: I.put("tools", {"name": "tp-plain", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["tp-plain"])}), next: () => {
+          return L1();
+        } };
+      })()), next: () => {
+        return { op: I.put("tools", {"name": "tp-body", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["tp-body"])}), next: () => {
+          if ((!x1["enabled"])) {
+            return { op: I.fail("disabled"), next: null };
+          } else {
+            return { op: I.endTry(), next: () => { return L1(); } };
+          }
+        } };
+      } };
+    } };
+  },
+};
+
+const try_reactor = {
+  name: "try-reactor",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  freer: true,
+  body: () => {
+    return { op: I.on("agent/created", (x1) => {
+      return { op: I.try((() => {
+        return { op: I.put("tools", {"restrict": x1["agent"], "deny": "ls"}), next: () => {
+          return { done: true };
+        } };
+      })()), next: () => {
+        return { op: I.put("tools", {"restrict": x1["agent"], "deny": "rm"}), next: () => {
+          return { op: I.fail("x"), next: null };
+        } };
+      } };
+    }), next: () => {
+      return { done: true };
+    } };
+  },
+};
+
+module.exports = { tools_host, config, namer, nested, lister, plain_lister, gatherer, par_provider, par_reactor, late_namer, try_provider, try_reactor };
 //# sourceMappingURL=catch.js.map

@@ -4,8 +4,8 @@
 波及集里每个 fiber 至多重新开始加载一次 (L4; 核心已证, 键卫生下的优先级回退靠 rt.js 先开始提供者, 只有对照);
 步数不超过 L3 的粗界 (ReachCost, 依赖整张表的秩上界, 很粗). 不含反应与 each 的成员.
 
-- tools-host: 波及 9 个组件, 每个至多一次 (gatherer, late-namer, lister, namer, nested, par-provider, par-reactor, plain-lister); 步数界 605898 (按秩 1/8, Kb 7, A 8, Rb 1)
-- config: 波及 5 个组件, 每个至多一次 (late-namer, lister, namer, plain-lister); 步数界 538000 (按秩 1/4, Kb 7, A 7, Rb 1)
+- tools-host: 波及 11 个组件, 每个至多一次 (gatherer, late-namer, lister, namer, nested, par-provider, par-reactor, plain-lister, try-provider, try-reactor); 步数界 664188 (按秩 1/10, Kb 7, A 9, Rb 1)
+- config: 波及 6 个组件, 每个至多一次 (late-namer, lister, namer, plain-lister, try-provider); 步数界 544480 (按秩 1/5, Kb 7, A 7, Rb 1)
 - namer: 波及 1 个组件, 每个至多一次; 步数界 64 (按秩 0/1, Kb 5, A 5, Rb 1)
 - nested: 波及 1 个组件, 每个至多一次; 步数界 56 (按秩 0/1, Kb 4, A 4, Rb 1)
 - lister: 波及 1 个组件, 每个至多一次; 步数界 80 (按秩 0/1, Kb 7, A 7, Rb 1)
@@ -14,3 +14,5 @@
 - par-provider: 波及 1 个组件, 每个至多一次; 步数界 72 (按秩 0/1, Kb 6, A 6, Rb 1)
 - par-reactor: 波及 1 个组件, 每个至多一次; 步数界 34 (按秩 0/1, Kb 1, A 2, Rb 1)
 - late-namer: 波及 1 个组件, 每个至多一次; 步数界 48 (按秩 0/1, Kb 3, A 3, Rb 1)
+- try-provider: 波及 1 个组件, 每个至多一次; 步数界 56 (按秩 0/1, Kb 4, A 4, Rb 1)
+- try-reactor: 波及 1 个组件, 每个至多一次; 步数界 34 (按秩 0/1, Kb 1, A 2, Rb 1)

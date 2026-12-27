@@ -554,10 +554,8 @@ module Ana = struct
               if reacting then err ("provide in reaction " ^ k);
               if not (mem k p.d.provide) then err ("undeclared provide " ^ k)
           | Spawn n | Mount n -> see "spawn" n
-          (* 局部 catch (edsl/FREER.md 22): rt.js 只在不提供的根 fiber 上接住失败 *)
-          | Try ->
-              if reacting then err "try in reaction";
-              if p.d.provide <> [] then err "try in a plugin that provides"
+          (* 局部 catch (edsl/FREER.md 22): 哪里都能写 (Ext/Catch.v 2026-12-27 起, rt.js 与 fork 在提供者、反应、spawn 过的插件里都接) *)
+          | Try -> ()
           (* 并发 (edsl/FREER.md 25): rt.js 与 fork 的包在每个 fiber 上交错 (提供者、反应都可以写) *)
           | Par bad -> List.iter (fun f -> err (f ^ " inside a par branch")) bad
           | Ext -> ()

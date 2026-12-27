@@ -1651,10 +1651,11 @@ class Manager {
       else f.frames.pop();
     };
   }
-  // Catch.v 的 cs_catch 的前提:根 fiber,不提供,没 spawn 过,没 dispose;失败是程序失败或操作失败(外部失败不接)
+  // Catch.v 的 cs_catch 的前提:没 dispose;失败是程序失败或操作失败(外部失败不接)。子 fiber(反应、spawn 出来的)、提供东西的、
+  // 持有 spawn 项的都接(Catch.v 2026-12-27 起,cordis-rocq 2a4193c):撤到选择点走的是 _undo,守卫照旧,提供项等依赖者卸载,
+  // spawn 项先处置子 fiber、等它移除;选择点之前的项(提供与 spawn 项在内)留着
   _catchable(f) {
-    return f.parent === null && f.plugin.provide.length === 0 && !f.disposed &&
-      (f.failKind === "program" || f.failKind === "operation") && !f.acc.some((u) => u.kind === "spawn");
+    return !f.disposed && (f.failKind === "program" || f.failKind === "operation");
   }
   // ---- 试运行(edsl/FREER.md 第 23 节):按现在的状态把一个插件的加载走一遍,不改状态、不执行效应,交回会走的每条指令、结局
   // 与留下的效应。what 是已安装的 fiber 的 id(当作它此刻从头加载:自己现有的绑定不算冲突),或一个插件对象(当作此刻装上的根)。
@@ -1689,12 +1690,14 @@ class Manager {
     // 失败:有开着的选择点且照 rt.js 会接,就撤到它的栈深、走 handler;否则整个卸载,什么也不留
     const fail = (why, kind = "operation") => {
       steps.push(`fail: ${why}`);
-      const catchable = plugin.freer && frames.length > 0 && f.parent === null && plugin.provide.length === 0 && !f.disposed &&
-        (kind === "program" || kind === "operation") && !effects.some((e) => e.kind === "spawn");
+      const catchable = plugin.freer && frames.length > 0 && !f.disposed && (kind === "program" || kind === "operation");
       if (!catchable) return done("failed", { why, kind });
       const top = frames.pop();
       threads = null; cur = null;
       effects.length = top.depth;
+      // 撤掉的 provide 不再算自己提供的(handler 可以再提供)
+      own.clear();
+      for (const e of effects) if (e.kind === "provide") own.set(e.name, e.value);
       steps.push("catch");
       gen = freerGen(top.handler, false, ctl);
       last = undefined;

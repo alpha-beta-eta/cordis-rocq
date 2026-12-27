@@ -12,16 +12,18 @@
 //   事件: insert <id> <c> | refuse <c> | dispose <id> <0|1> | restart <id> <0|1>
 //         begin | divert | leave | undo | unloaded | remove <id> | retire <id> <child>
 //         step <id> done | step <id> fail | step <id> put <k> <v> | step <id> read <k> | step <id> provide <k>
+//         step <id> spawn <child> <c>
 //         catch <id> <j> | reset <id>   (rt 的 clear: 失败的 fiber 的视图变了, 清掉错误)
 //   settled | stuck
 //   end
-//   body 的写法: 指令用 ; 分开, op.k.v read.k provide.k fail, 选择点 try.j ; 主体 ; else ; handler ; end
+//   body 的写法: 指令用 ; 分开, op.k.v read.k provide.k spawn.c fail, 选择点 try.j ; 主体 ; else ; handler ; end
 
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const { I, Manager } = require('../../edsl/runtime/rt.js')
 
-// 组件库. 键 0、1 由 c0、c1 提供, 键 2 由 c8 提供 (c8 自己依赖 0).
+// 组件库. 键 0、1 由 c0、c1 提供, 键 2 由 c8 提供 (c8 自己依赖 0), 键 3 由 c10, 键 4 由 c11.
+// Catch.v 2026-12-27 起提供者、持有 spawn 项的、子 fiber 都接 (c8、c10–c13).
 export const LIB = [
   { deps: [], provs: [0], body: [['provide', 0]] },
   { deps: [], provs: [1], body: [['provide', 1]] },
@@ -37,9 +39,17 @@ export const LIB = [
   { deps: [], provs: [], body: [['try', 0, [['fail']], []]] },
   // 两个先后的选择点, 第二个接住时留下第一个 handler 的 put
   { deps: [1], provs: [], body: [['try', 0, [['op', 1, 14], ['fail']], [['op', 1, 15]]], ['try', 1, [['op', 1, 16], ['fail']], [['op', 1, 17]]]] },
-  // 提供者不接: 失败就整个卸载, 键 2 也就不在了
+  // 提供者也接: 撤到选择点, 选择点之前的 provide 留着, 键 2 一直在 (提供者走完以前别人看不见它)
   { deps: [0], provs: [2], body: [['provide', 2], ['try', 0, [['op', 0, 18], ['fail']], [['op', 0, 19]]]] },
   { deps: [2], provs: [], body: [['op', 2, 20]] },
+  // 在自己提供的键上 put: 主体的 put 撤掉, 选择点之前的留下
+  { deps: [], provs: [3], body: [['provide', 3], ['op', 3, 21], ['try', 0, [['op', 3, 22], ['fail']], [['op', 3, 23]]]] },
+  // provide 在主体里: 失败时撤掉, handler 再提供
+  { deps: [0], provs: [4], body: [['try', 0, [['provide', 4], ['op', 0, 24], ['fail']], [['provide', 4]]]] },
+  // spawn 过也接: 选择点之前 spawn 的子 fiber 留着, 主体里 spawn 的先处置
+  { deps: [0], provs: [], body: [['spawn', 13], ['try', 0, [['spawn', 13], ['fail']], [['op', 0, 25]]]] },
+  // 子 fiber 自己接
+  { deps: [0], provs: [], body: [['try', 0, [['op', 0, 26], ['fail']], [['op', 0, 27]]]] },
 ]
 
 // 脚本: 每个动作之后 settle. 动作是 insert c、dispose i、restart i (i 是第 i 次 insert).
@@ -88,6 +98,7 @@ const freer = (instr, k) => {
     const op = kind === 'op' ? I.put(`${args[0]}`, args[1])
       : kind === 'read' ? I.read(`${args[0]}`)
       : kind === 'provide' ? I.provide(`${args[0]}`, {})
+      : kind === 'spawn' ? I.spawn(DEFS[args[0]])
       : kind === 'fail' ? I.fail('caught?')
       : null
     return { op, next: rest }
@@ -95,6 +106,7 @@ const freer = (instr, k) => {
   return node(0)
 }
 const DONE = () => ({ done: true })
+let DEFS = [] // 这次运行的插件定义 (spawn 用)
 
 const out = []
 function runCase(tc, seed) {
@@ -109,9 +121,10 @@ function runCase(tc, seed) {
     const orig = m._ctl.bind(m)
     m._ctl = (f) => { const c = orig(f); return (ins) => { c(ins); if (ins.op === 'try') f.frames.at(-1).depth += 1 } }
   }
-  if (MUT === 'catch-provider') {
-    // 提供者也接 (它的键在撤销里, 别人可能已经看见了)
-    m._catchable = (f) => f.parent === null && !f.disposed && f.failKind === 'program'
+  if (MUT === 'keep-child') {
+    // 撤到选择点时不处置主体 spawn 的子 fiber, 只把 spawn 项丢掉
+    const orig = m._undo.bind(m)
+    m._undo = (f) => { if (f.catching && f.acc[0]?.kind === 'spawn') { f.acc.shift(); return 'undo spawn' } return orig(f) }
   }
   const rnd = seed === null ? null : mulberry32(seed)
   const lines = []
@@ -122,6 +135,7 @@ function runCase(tc, seed) {
     name: `c${c}`, c, inject: comp.deps.map(String), optional: [], provide: comp.provs.map(String),
     freer: true, body: () => freer(comp.body, DONE),
   }))
+  DEFS = defs
 
   function snapshot() {
     const f = seen.map(id => {
@@ -169,6 +183,7 @@ function runCase(tc, seed) {
       return `step ${id} put ${u.key} ${m.bindings.get(u.key).C.at(-1).value}`
     }
     if ((r = /^provide (.+)@\d+$/.exec(msg))) return `step ${id} provide ${r[1]}`
+    if ((r = /^spawn c(\d+)#(\d+)$/.exec(msg))) { seen.push(Number(r[2])); return `step ${id} spawn ${r[2]} ${r[1]}` }
     throw new Error(`unknown rt message ${msg}`)
   }
 
