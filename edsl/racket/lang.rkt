@@ -716,7 +716,7 @@
      (define dat (and (attribute dspec) (parse-data #'dspec)))
      ;; #:rewind (edsl/FREER.md 21): rt.js 只回卷不提供的根 fiber
      (when (and (attribute rw) (pair? (append (ids 'p) (ids 'x))))
-       (raise-syntax-error 'define-plugin "#:rewind 的插件不能 #:provide 或 #:export" (attribute rw)))
+       (raise-syntax-error 'define-plugin "#:rewind 的插件不能 #:provide 或 #:export [I4 的近似: 按整个插件拒绝]" (attribute rw)))
      (with-syntax ([(i ...) (ids 'i)]
                    [dat dat]
                    [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]
@@ -869,7 +869,7 @@
      (define dd (syntax-parameter-value #'data-decl))
      (unless dd (raise-syntax-error 'update-data "插件没有 #:data 声明" #'u))
      (unless (syntax-parameter-value #'reacting?)
-       (raise-syntax-error 'update-data "update-data 只能写在反应里 (写即重启根, 启动程序里写会自己重启自己)" #'u))
+       (raise-syntax-error 'update-data "update-data 只能写在反应里 (写即重启根, 启动程序里写会自己重启自己) [I3 不自反馈]" #'u))
      (when (list? dd)
        (for ([f (syntax->list #'(f ...))] #:unless (member (symbol->string (syntax-e f)) dd))
          (raise-syntax-error 'update-data (format "数据没有字段 ~a" (syntax-e f)) f)))
@@ -897,7 +897,7 @@
      #'(put/r (symbol->string 'k) (expr e) (stmts rest ...))]
     [(_ (provide k:id e) rest ...)
      (when (syntax-parameter-value #'reacting?)
-       (raise-syntax-error 'provide "反应中不能提供键" #'k))
+       (raise-syntax-error 'provide "反应中不能提供键 [I2 反应不改冻结部分]" #'k))
      (when (port-spec #'k)
        (raise-syntax-error 'provide (format "端口 ~a 由宿主提供, 不能 provide" (syntax-e #'k)) #'k))
      (check-key! 'provide #'k '(provide))

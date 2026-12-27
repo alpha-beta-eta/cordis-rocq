@@ -378,7 +378,7 @@ tutorial/bad/host-code.rkt:7:8: expr: 不是这门语言的表达式: 只有字�
 ```
 
 ```
-../tutorial/bad/partial.rkt:3: 错误: 插件 settings 有一种走法启动完了却没有提供 settings (比如某个分支里漏了 provide): 依赖 settings 的插件会一直等下去. 每种走法都要恰好提供一次 settings.
+../tutorial/bad/partial.rkt:3: 错误: 插件 settings 有一种走法启动完了却没有提供 settings (比如某个分支里漏了 provide): 依赖 settings 的插件会一直等下去. 每种走法都要恰好提供一次 settings. [I1 提供的线性]
 ```
 
 **依赖成环**，链接期拒绝：
