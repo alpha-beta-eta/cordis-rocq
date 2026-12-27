@@ -21,13 +21,22 @@
     of the handler's component up to [P]: the prefix before the choice
     point, which both components share, with nothing of [A] left. An
     implementation records the stack depth at the choice point and the
-    handler's continuation; here only their correctness is stated. Like a
-    rewinding fiber, a catching fiber is a root that provides nothing and
-    holds no spawn items, and it is not disposed.
+    handler's continuation; here only their correctness is stated. A
+    catching fiber is not disposed; nothing else is asked of it. It may be
+    a child (a reaction or a spawned fiber), keeping its parent; it may
+    provide keys and hold spawn items. What the catch undid went through
+    the core's [LUndo], with the core's guards: a provision is retracted
+    only when no one holds it, a child is disposed before its spawn item
+    goes. The kept items, provisions and spawn items included, stay where
+    they are (2026-12-27; before, the fiber had to be a root providing
+    nothing and holding no spawn item, as in [Ext/Rewind.v]; the proof
+    needed neither: [wf_view] already says a fiber's view names no binding
+    it owns, and [Rewind.sw_wf_any] keeps [wf_parent] for kept spawn
+    items).
 
     The handler taken is not for good: a fiber that loads again starts from
     its body, choice points and all. [home c] is that component ([Hhprovs]);
-    [cs_home] lets an inactive root take it. It changes nothing but the
+    [cs_home] lets an inactive fiber take it, keeping its parent. It changes nothing but the
     record of a fiber that holds nothing.
 
     Statements.
@@ -111,18 +120,15 @@ Section Catch.
   Variable home : C -> C.
   Hypothesis Hhprovs : forall c, cprovs (home c) = cprovs c.
 
-  Definition NoSp (acc : list Undo) : Prop := forall m, ~ In (USpawn Σ m) acc.
-
   Inductive CStep : State -> State -> Prop :=
   | cs_core γ ℓ γ' : step γ ℓ = Some γ' -> CStep γ γ'
   | cs_catch γ n f j acc w e P :
       fibers γ n = Some f -> life f = Unloading Σ acc w (Some e) -> disposed f = false ->
-      parent f = None -> cprovs (fcomp f) = [] -> NoSp acc ->
       (exists evs, Tr (alt (fcomp f) j) (rho γ w) evs P /\ Corr γ (alt (fcomp f) j) w acc evs) ->
-      CStep γ (set_fiber Σ γ n (mkFiber Σ (alt (fcomp f) j) None false (Loading Σ P acc w)))
+      CStep γ (set_fiber Σ γ n (mkFiber Σ (alt (fcomp f) j) (parent f) false (Loading Σ P acc w)))
   | cs_home γ n f z :
-      fibers γ n = Some f -> life f = Inactive Σ z -> parent f = None ->
-      CStep γ (set_fiber Σ γ n (mkFiber Σ (home (fcomp f)) None (disposed f) (Inactive Σ z))).
+      fibers γ n = Some f -> life f = Inactive Σ z ->
+      CStep γ (set_fiber Σ γ n (mkFiber Σ (home (fcomp f)) (parent f) (disposed f) (Inactive Σ z))).
 
   Inductive CRun : State -> State -> Prop :=
   | cr_nil γ : CRun γ γ
@@ -180,13 +186,11 @@ Section Catch.
     Variables (γ : State) (n : nat) (f : Fiber) (j : nat) (acc : list Undo) (w : View) (e : Err) (P : Prog).
     Hypothesis Hn : fibers γ n = Some f.
     Hypothesis Hl : life f = Unloading Σ acc w (Some e).
-    Hypothesis Hpv : cprovs (fcomp f) = [].
-    Hypothesis Hns : NoSp acc.
     Variable evs : list (@Ev K Σ C).
     Hypothesis Htr : Tr (alt (fcomp f) j) (rho γ w) evs P.
     Hypothesis Hco : Corr γ (alt (fcomp f) j) w acc evs.
 
-    Let f' : Fiber := mkFiber Σ (alt (fcomp f) j) None false (Loading Σ P acc w).
+    Let f' : Fiber := mkFiber Σ (alt (fcomp f) j) (parent f) false (Loading Σ P acc w).
     Local Notation γ' := (set_fiber Σ γ n f').
 
     Lemma cw_acc : acc_of (life f') = acc_of (life f).
@@ -195,13 +199,11 @@ Section Catch.
     Lemma cw_wf : WF γ -> WF γ'.
     Proof.
       intros W.
-      refine (Rewind.sw_wf K_eq_dec Σ prog γ n f f' Hn _ cw_acc _ _ _ _ _ W);
-        [reflexivity | cbn; rewrite Hl; reflexivity | cbn; rewrite Hprovs; reflexivity | rewrite Hl; exact Hns | | ].
+      refine (Rewind.sw_wf_any K_eq_dec Σ prog γ n f f' Hn cw_acc _ _ _ _ (or_intror eq_refl) W);
+        [cbn; rewrite Hl; reflexivity | cbn; rewrite Hprovs; reflexivity | | ].
       - intros k p Hin; cbn in Hin.
         assert (Hin' : In (k, p) (view_of (life f))) by (rewrite Hl; exact Hin).
-        destruct (wf_view _ _ _ _ W n f k p Hn Hin') as (b & Hb & Hp & _).
-        exists b; repeat split; [exact Hb | exact Hp |].
-        exact (Rewind.noprov_owner K_eq_dec Σ prog γ n f k b W Hn Hpv Hb).
+        exact (wf_view _ _ _ _ W n f k p Hn Hin').
       - intros _; cbn; rewrite Hdeps.
         pose proof (wf_view_keys _ _ _ _ W n f Hn) as Hk; rewrite Hl in Hk; exact (Hk eq_refl).
     Qed.
@@ -267,22 +269,18 @@ Section Catch.
     Variables (γ : State) (n : nat) (f : Fiber) (z : option Err).
     Hypothesis Hn : fibers γ n = Some f.
     Hypothesis Hl : life f = Inactive Σ z.
-    Hypothesis Hpar : parent f = None.
 
-    Let f' : Fiber := mkFiber Σ (home (fcomp f)) None (disposed f) (Inactive Σ z).
+    Let f' : Fiber := mkFiber Σ (home (fcomp f)) (parent f) (disposed f) (Inactive Σ z).
     Local Notation γ' := (set_fiber Σ γ n f').
 
     Lemma ch_acc : acc_of (life f') = acc_of (life f).
     Proof. cbn; rewrite Hl; reflexivity. Qed.
 
-    Lemma ch_nosp : forall m, ~ In (USpawn Σ m) (acc_of (life f)).
-    Proof. rewrite Hl; intros m []. Qed.
-
     Lemma ch_wf : WF γ -> WF γ'.
     Proof.
       intros W.
-      refine (Rewind.sw_wf K_eq_dec Σ prog γ n f f' Hn _ ch_acc _ _ ch_nosp _ _ W);
-        [reflexivity | cbn; rewrite Hl; reflexivity | cbn; rewrite Hhprovs; reflexivity
+      refine (Rewind.sw_wf_any K_eq_dec Σ prog γ n f f' Hn ch_acc _ _ _ _ (or_intror eq_refl) W);
+        [cbn; rewrite Hl; reflexivity | cbn; rewrite Hhprovs; reflexivity
         | intros k p []| cbn; discriminate].
     Qed.
 
@@ -316,9 +314,9 @@ Section Catch.
   (** ** Safety *)
   Theorem catch_wf_step γ γ' : WF γ -> CStep γ γ' -> WF γ'.
   Proof.
-    intros W H; destruct H as [γ ℓ γ' H|γ n f j acc w e P Hn Hl Hd Hpar Hpv Hns (evs & Htr & Hco)|γ n f z Hn Hl Hpar].
+    intros W H; destruct H as [γ ℓ γ' H|γ n f j acc w e P Hn Hl Hd (evs & Htr & Hco)|γ n f z Hn Hl].
     - exact (preservation K_eq_dec Σ prog γ γ' ℓ W H).
-    - exact (cw_wf γ n f j acc w e P Hn Hl Hpv Hns W).
+    - exact (cw_wf γ n f j acc w e P Hn Hl W).
     - exact (ch_wf γ n f z Hn Hl W).
   Qed.
 
@@ -336,9 +334,9 @@ Section Catch.
 
     Theorem catch_sinvw_step γ γ' : SInvW K_eq_dec Σ prog γ -> CStep γ γ' -> SInvW K_eq_dec Σ prog γ'.
     Proof.
-      intros S0 H; destruct H as [γ ℓ γ' H|γ n f j acc w e P Hn Hl Hd Hpar Hpv Hns (evs & Htr & Hco)|γ n f z Hn Hl Hpar].
+      intros S0 H; destruct H as [γ ℓ γ' H|γ n f j acc w e P Hn Hl Hd (evs & Htr & Hco)|γ n f z Hn Hl].
       - exact (sinvw_step K_eq_dec Σ prog Hwb HUI HRI γ γ' ℓ S0 H).
-      - exact (cw_sinvw γ n f j acc w e P Hn Hl Hpv Hns evs Htr Hco S0).
+      - exact (cw_sinvw γ n f j acc w e P Hn Hl evs Htr Hco S0).
       - exact (ch_sinvw γ n f z Hn Hl S0).
     Qed.
 

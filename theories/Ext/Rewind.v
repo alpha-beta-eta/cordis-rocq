@@ -297,6 +297,55 @@ Section Rewind.
         + apply (wf_uprov_unique _ _ _ _ W).
     Qed.
 
+    (** The same without [Hnosp]: a spawn item the record keeps is kept by
+        [f'] too ([Hacc]), so its child's [wf_parent] finds [f'] in the
+        place of [f] ([Ext/Catch.v] catches in a fiber with children). *)
+    Lemma sw_wf_any (Hpg : parent f' = None \/ parent f' = parent f) : WF γ -> WF γ'.
+    Proof.
+      intros W; split; cbn [set_fiber with_fibers Calculus.fibers Calculus.binds Calculus.next].
+      - intros m fm; unfold fupd; destruct (Nat.eqb_spec m n) as [->|]; [intros _; exact (wf_names _ _ _ _ W n f Hn)|].
+        apply (wf_names _ _ _ _ W).
+      - apply (wf_pids _ _ _ _ W).
+      - intros m fm x; unfold fupd; destruct (Nat.eqb_spec m n) as [->|].
+        + intros [= <-] Hin; rewrite Hacc in Hin; exact (wf_spawn_lt _ _ _ _ W n f x Hn Hin).
+        + apply (wf_spawn_lt _ _ _ _ W).
+      - intros m fm q; unfold fupd; destruct (Nat.eqb_spec m n) as [->|Hmn].
+        + intros [= <-] Hq; destruct Hpg as [Hp|Hp]; rewrite Hp in Hq; [discriminate|].
+          destruct (wf_parent _ _ _ _ W n f q Hn Hq) as (fq & Hfq & Hi & Hin).
+          destruct (Nat.eqb_spec q n) as [->|].
+          * rewrite Hn in Hfq; injection Hfq as <-.
+            exists f'; split; [reflexivity | split; [rewrite Hinst; exact Hi | rewrite Hacc; exact Hin]].
+          * exists fq; auto.
+        + intros Hm Hq; destruct (wf_parent _ _ _ _ W m fm q Hm Hq) as (fq & Hfq & Hi & Hin).
+          destruct (Nat.eqb_spec q n) as [->|].
+          * rewrite Hn in Hfq; injection Hfq as <-.
+            exists f'; split; [reflexivity | split; [rewrite Hinst; exact Hi | rewrite Hacc; exact Hin]].
+          * exists fq; auto.
+      - intros m1 m2 f1 f2 Hne; unfold fupd.
+        destruct (Nat.eqb_spec m1 n) as [->|], (Nat.eqb_spec m2 n) as [->|]; try contradiction.
+        + intros [= <-] H2; unfold fprovs; rewrite Hpv; exact (wf_disjoint _ _ _ _ W n m2 f f2 Hne Hn H2).
+        + intros H1 [= <-]; unfold fprovs; rewrite Hpv; exact (wf_disjoint _ _ _ _ W m1 n f1 f Hne H1 Hn).
+        + apply (wf_disjoint _ _ _ _ W m1 m2 f1 f2 Hne).
+      - intros m fm k p; unfold fupd; destruct (Nat.eqb_spec m n) as [->|].
+        + intros [= <-]; apply Hview.
+        + apply (wf_view _ _ _ _ W).
+      - intros m fm; unfold fupd; destruct (Nat.eqb_spec m n) as [->|].
+        + intros [= <-]; exact Hkeys.
+        + apply (wf_view_keys _ _ _ _ W).
+      - intros k b Hb; destruct (wf_bind _ _ _ _ W k b Hb) as (fo & Hfo & Hi & Hk & Hin).
+        unfold fupd; destruct (Nat.eqb_spec (owner b) n) as [E|].
+        + rewrite E in Hfo; rewrite Hn in Hfo; injection Hfo as <-.
+          exists f'; repeat split; [rewrite Hinst; exact Hi | unfold fprovs in *; rewrite Hpv; exact Hk
+                                   | rewrite Hacc; exact Hin].
+        + exists fo; auto.
+      - intros m fm k p; unfold fupd; destruct (Nat.eqb_spec m n) as [->|].
+        + intros [= <-] Hin; rewrite Hacc in Hin; exact (wf_uprov _ _ _ _ W n f k p Hn Hin).
+        + apply (wf_uprov _ _ _ _ W).
+      - intros m fm; unfold fupd; destruct (Nat.eqb_spec m n) as [->|].
+        + intros [= <-]; rewrite Hacc; exact (wf_uprov_unique _ _ _ _ W n f Hn).
+        + apply (wf_uprov_unique _ _ _ _ W).
+    Qed.
+
     Lemma sw_wf : WF γ -> WF γ'.
     Proof. exact (sw_wf_par (or_introl Hpar')). Qed.
 

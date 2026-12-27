@@ -582,13 +582,13 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 ## 9. 局部 catch (`Ext/Catch.v`,已形式化)
 
-程序标一个选择点 `try A else B`:A 中途失败时撤到选择点,保留之前的项,改走 B (edsl/FREER.md 第 22 节)。与局部回卷一样,只对不提供键、不持有 spawn 项、没 dispose 的根开放。
+程序标一个选择点 `try A else B`:A 中途失败时撤到选择点,保留之前的项,改走 B (edsl/FREER.md 第 22 节)。只要求 fiber 没 dispose。2026-12-27 以前与局部回卷一样只对不提供键、不持有 spawn 项的根开放;证明其实用不到这三条:`wf_view` 本来就说 fiber 的视图里没有自己拥有的绑定,保留的 spawn 项由 `Rewind.sw_wf_any` 保住 `wf_parent`,撤掉的提供与子 fiber 走的是核心的 `LUndo` 与它的守卫。所以子 fiber (反应、spawn 出的)、提供键的、持有 spawn 项的 fiber 都可以接,换上的记录保留原来的 parent (edsl/PRINCIPLES.md 第 3 节)。rt.js 与 fork 核心还只在不提供、没 spawn 过的根上接。
 
-- **编码。** 表 `alt c j` 是在选择点 j 换成 handler 的同一组件 (前提 `Hdeps`、`Hprovs`);`home c` 是全部选择点都走主体的组件 (`Hhprovs`)。`cs_catch` 把失败中的 `Unloading acc w (Some e)` 换成 `alt c j` 的 `Loading P acc w`,错误清掉;恢复点 P 由前提给出 (`Tr`/`Corr`:`alt c j` 的一段轨迹产生了保留的项),同 `es_done`。`cs_home` 让非活动的根回到 `home c`:重新加载从主体开始。
+- **编码。** 表 `alt c j` 是在选择点 j 换成 handler 的同一组件 (前提 `Hdeps`、`Hprovs`);`home c` 是全部选择点都走主体的组件 (`Hhprovs`)。`cs_catch` 把失败中的 `Unloading acc w (Some e)` 换成 `alt c j` 的 `Loading P acc w`,错误清掉;恢复点 P 由前提给出 (`Tr`/`Corr`:`alt c j` 的一段轨迹产生了保留的项),同 `es_done`。`cs_home` 让非活动的 fiber 回到 `home c`,parent 不变:重新加载从主体开始。
 - **安全与恢复。** `catch_wf_step`、`catch_wf_run`:扩展执行保持 WF,对表只要 `Hdeps`、`Hprovs`、`Hhprovs`。`catch_sinvw_step`、`catch_no_trace`:从 `SInvW` 的状态出发,沿任何扩展执行 (含编排与反应) `INV` 保持;撤掉的 A 的项哪里也不再持有,不留痕迹。前提同 `StateInv.sinvw_step`。`crun_core`:核心执行是扩展执行。
-- **证法。** 换一个 fiber 的记录、保留它的项。`Ext/Rewind.v` 里不看程序体的换记录引理 (`sw_wf`、`sw_item`、`sw_acc`) 原样用上;看程序体的那几条假定体不变,这里体变了,它们要的"每个保留项的操作出现在体里"改由前提给出:`Corr` 把操作记进轨迹 (`corr_logged`),`Tr` 在 `alt c j` 的体里跑它 (`tr_opat`)。
+- **证法。** 换一个 fiber 的记录、保留它的项。`Ext/Rewind.v` 里不看程序体的换记录引理 (`sw_wf_any`、`sw_item`、`sw_acc`) 原样用上;看程序体的那几条假定体不变,这里体变了,它们要的"每个保留项的操作出现在体里"改由前提给出:`Corr` 把操作记进轨迹 (`corr_logged`),`Tr` 在 `alt c j` 的体里跑它 (`tr_opat`)。
 - **实例与对拍。** `difftest/ExtractCatch.v`:组件取 `(i, sw)`,`alt (i, sw) j = (i, j :: sw)`,`home (i, sw) = (i, [])`;rt.js 与它逐步对拍 (difftest/README.md"局部 catch 的对拍")。
-- **没做。** 合流与终止 (catch 让结局取决于失败;终止要 handler 不绕回主体,对拍的实例 sw 只增,但没有度量);外部失败 (`errors/`);提供键的 fiber 的 catch。
+- **没做。** 合流与终止 (catch 让结局取决于失败;终止要 handler 不绕回主体,对拍的实例 sw 只增,但没有度量);外部失败 (`errors/`)。
 
 ## 10. fiber 内的并发 (`Ext/Par.v`,已形式化)
 
