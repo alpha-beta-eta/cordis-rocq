@@ -76,7 +76,7 @@ check("等着时留下的 b 也变了: 放弃途中撤到不碰 b, 再等两个�
   assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value), [1]);
 });
 
-check("生成器写的、spawn 过的、没标 rewind 的照常卸载", () => {
+check("生成器写的、没标 rewind 的照常卸载", () => {
   for (const extra of [{ rewind: false }, { freer: false, body: function* () { yield I.put("b", 1); yield I.put("a", 2); } }]) {
     const m = new Manager({ keys: "core" });
     const pa = m.install(prov("a")); m.install(prov("b"));
@@ -150,9 +150,52 @@ check("资源与 on 在读 a 之前: a 换了提供者, 资源不重新获取, �
   assert.strictEqual(m.fibers.get(r).phase, "active");
   m.emit("ev", {}); m.settle();
   assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value).sort(), [2, 9]);
-  // 有了反应子 fiber (spawn 项) 就不回卷: a 再换, 整个重来, 资源也释放了重新获取
+  // 有了反应子 fiber (spawn 项) 也回卷 (Rewind.v 2026-12-27 起的 es_retire): 先处置子 fiber、等它移除, 撤掉 spawn 项,
+  // 资源与登记仍留着
+  const from = m.log.length;
   m.restart(pa); m.settle();
-  assert.deepStrictEqual([st.acquired, st.released], [2, 1]);
+  const log2 = m.log.slice(from).filter((l) => l.startsWith(`#${r} `));
+  assert.strictEqual(log2[0], `#${r} rewind a leave`);
+  assert.ok(log2.some((l) => l.startsWith(`#${r} retire #`)) && log2.includes(`#${r} undo spawn`) && log2.includes(`#${r} done`));
+  assert.deepStrictEqual([st.acquired, st.released], [1, 0]);
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.ok(![...m.fibers.values()].some((f) => f.parent === r));
+});
+// spawn 过的也回卷: spawn 项不留 (Kept 只留操作), 撤到它之下才 done; 子 fiber 先处置、移除, 续上后重新 spawn
+const kid = (v) => ({ name: `K${v}`, inject: ["b"], local: [], optional: [], provide: [], body: function* () { yield I.put("b", v); } });
+check("spawn 在读 a 之后: 子 fiber 先处置、移除, 撤到读 a, 读 a 之前的 put 留着, 续上后重新 spawn", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const r = m.install(rew(() => [I.put("b", 1), I.read("a"), I.spawn(kid(5)), I.put("b", 2)]));
+  m.settle();
+  const c1 = [...m.fibers.values()].find((f) => f.parent === r).id;
+  const tb1 = m.bindings.get("b").C.find((c) => c.value === 1).token;
+  const from = m.log.length;
+  m.restart(pa); m.settle();
+  const log = m.log.slice(from);
+  const at = (l) => { const i = log.indexOf(l); assert.ok(i >= 0, `${l} 不在 ${JSON.stringify(log)}`); return i; };
+  assert.strictEqual(log.filter((l) => l.startsWith(`#${r} `))[0], `#${r} rewind a leave`);
+  assert.ok(at(`#${r} retire #${c1}`) < at(`#${c1} unloaded`) && at(`#${c1} unloaded`) < at(`#${r} undo spawn`));
+  assert.ok(at(`#${r} undo read`) < at(`#${r} done`));
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.ok(!m.fibers.has(c1));
+  const kids = [...m.fibers.values()].filter((f) => f.parent === r);
+  assert.strictEqual(kids.length, 1); assert.strictEqual(kids[0].phase, "active");
+  assert.ok(m.bindings.get("b").C.some((c) => c.token === tb1));               // 读 a 之前的 put 没动
+  assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value).sort(), [1, 2, 5]);
+});
+check("spawn 在读 a 之前: spawn 项也撤, 于是撤到它之下; 之前的 put 留着", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const r = m.install(rew(() => [I.put("b", 1), I.spawn(kid(5)), I.read("a"), I.put("b", 2)]));
+  m.settle();
+  const tb1 = m.bindings.get("b").C.find((c) => c.value === 1).token;
+  m.restart(pa); m.settle();
+  const log = m.log.filter((l) => l.startsWith(`#${r} `));
+  assert.ok(log.includes(`#${r} rewind a leave`) && log.includes(`#${r} undo spawn`) && log.includes(`#${r} done`));
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.ok(m.bindings.get("b").C.some((c) => c.token === tb1));
+  assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value).sort(), [1, 2, 5]);
 });
 check("资源在读 a 之后: 随读 a 撤掉, 重新获取", () => {
   const m = new Manager({ keys: "core" });
@@ -214,6 +257,27 @@ if (process.argv[2]) {
     assert.strictEqual(named(m, "xm")[0].token, kept);
     assert.notStrictEqual(named(m, "xm-done")[0].token, done);
     assert.notStrictEqual(named(m, "xu")[0].token, used);
+  });
+  check("生成的 s-maker: spawn 过也回卷, 先处置 s-kid、等它移除才撤 spawn 项, 读 config 之前的 sm 留着 (Rewind.v 2026-12-27 的 es_retire)", () => {
+    const m = new Manager();
+    m.install(P.tools_host); const cfg = m.install(P.config); const sm = m.install(P.s_maker);
+    m.settle();
+    assert.strictEqual(m.fibers.get(sm).phase, "active");
+    const kid = [...m.fibers.values()].find((f) => f.parent === sm).id;
+    const kept = named(m, "sm")[0].token, done = named(m, "sm-done")[0].token, child = named(m, "sk")[0].token;
+    const from = m.log.length;
+    m.restart(cfg); m.settle();
+    const log = m.log.slice(from);
+    const at = (l) => { const i = log.indexOf(l); assert.ok(i >= 0, `${l} 不在 ${JSON.stringify(log)}`); return i; };
+    assert.strictEqual(log.filter((l) => l.startsWith(`#${sm} `))[0], `#${sm} rewind config leave`);
+    assert.ok(at(`#${sm} retire #${kid}`) < at(`#${kid} unloaded`) && at(`#${kid} unloaded`) < at(`#${sm} undo spawn`));
+    assert.ok(at(`#${sm} resume`) > at(`#${sm} done`));
+    assert.ok(!log.includes(`#${sm} unloaded`));
+    assert.strictEqual(m.fibers.get(sm).phase, "active");
+    assert.ok(!m.fibers.has(kid));
+    assert.strictEqual(named(m, "sm")[0].token, kept);
+    assert.notStrictEqual(named(m, "sm-done")[0].token, done);
+    assert.notStrictEqual(named(m, "sk")[0].token, child);
   });
   check("生成的 freer 程序逐条交出指令 (rt.js 的 freerGen)", () => {
     const { freerGen } = require("../runtime/rt.js");

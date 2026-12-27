@@ -937,13 +937,6 @@ let rkept ks acc =
     | UOp (k, _, _, _) -> negb (kmem (=) k ks)
     | _ -> false) acc
 
-(** val rnosp : rUndo list -> bool **)
-
-let rnosp acc =
-  forallb (fun u -> match u with
-                    | USpawn _ -> false
-                    | _ -> true) acc
-
 type rPhase =
 | RRun
 | RRew of int list
@@ -995,6 +988,7 @@ let restep base _UU03b3_ ph _UU2113_ =
        | RRew _ ->
          (match l with
           | LUndo _ -> option_map (fun g -> (g, ph)) (st0 l)
+          | LRetireChild _ -> option_map (fun g -> (g, ph)) (st0 l)
           | LUnloaded _ -> option_map (fun g -> (g, (rset ph n RRun))) (st0 l)
           | _ -> None)
        | RWait (_, _) -> None
@@ -1035,8 +1029,7 @@ let restep base _UU03b3_ ph _UU2113_ =
            (match f.parent with
             | Some _ -> None
             | None ->
-              if (&&) (rtotf (rprog base f.comp))
-                   (rnosp (acc_of _UU03a3_L f.life0))
+              if rtotf (rprog base f.comp)
               then (match st0 (LDivert n) with
                     | Some g -> Some (g, (rset ph n (RRew ks)))
                     | None ->

@@ -22,7 +22,7 @@
 
 ### 21.2 规则
 
-一个 fiber 声明了 `rewind: true` 和 `freer: true`、是根 fiber、没 spawn 过(2026-12-27 以前还要求不提供,21.5),它的 target 变了时不整个卸载,而是:
+一个 fiber 声明了 `rewind: true` 和 `freer: true`、是根 fiber(2026-12-27 以前还要求不提供、没 spawn 过,21.5、21.6),它的 target 变了时不整个卸载,而是:
 
 | rt.js 的一步 | Rewind.v | 做什么 |
 |---|---|---|
@@ -32,6 +32,7 @@
 | `give divert`,或 `restart` | `es_give` | 等着时留下的键变了、被 dispose 或 restart,就放弃(`f.give`),转去卸载 |
 | `deeper ks'` | `es_deeper` | 放弃途中又有键变了(ks'),而栈里只剩不碰 ks' 的项,就带着 ks ++ ks' 再等 |
 | `undo`、`unloaded` | `es_undo`、`es_rew_unloaded`、`es_unloaded` | 撤不到 `Kept` 就一直撤,卸载完回到普通的 fiber |
+| `retire #m` | `es_retire` | 撤到 spawn 项时先处置子 fiber m,等它卸载、移除,再 `undo spawn`(21.6) |
 
 2026-12-24 起 rt.js 还留下不碰任何键的资源与 `on` 登记(第 32 节)。`Ext/RewindKeyFree.v` 证明这仍是 `Kept`:资源读作世界键上的操作,`on` 登记不是项。
 
@@ -47,9 +48,9 @@
 - **处理器。** `on`、`each` 的处理器写成 `(x) => { … }`,也是 freer 形式。运行时给反应子 fiber 带上父插件的 `freer`。
 - **顺序组合。** 生成器形式里,`(when c s)` 之后的语句靠带标签的块和 `break` 接上;freer 形式里 `break` 跨不过续延的函数边界,于是把后面的语句写成局部函数 `const L1 = () => { … };`,两个分支走完都 `return L1();`。
 - **AST。** 多一项 `(rewind)`。链接检查、证书、波及分析、升级检查照常读它。
-- **提供。** 声明了回卷的插件可以提供、导出(2026-12-27 起,21.5)。原先 Racket 版在展开期报错,OCaml 版在生成时报错(`invalid_arg`),因为 rt.js 只回卷不提供的根;演算同日放开(`Ext/Rewind.v` 的 `es_rewind` 换成 `TotF`),两个运行时随后跟上,拒绝去掉。被 spawn 的插件、spawn 过的插件声明了也不回卷,只是照常卸载,这一点没有做成静态检查。
+- **提供。** 声明了回卷的插件可以提供、导出(2026-12-27 起,21.5)。原先 Racket 版在展开期报错,OCaml 版在生成时报错(`invalid_arg`),因为 rt.js 只回卷不提供的根;演算同日放开(`Ext/Rewind.v` 的 `es_rewind` 换成 `TotF`),两个运行时随后跟上,拒绝去掉。spawn 过的插件同日起也回卷(21.6);被 spawn 的插件声明了也不回卷,只是照常卸载,这一点没有做成静态检查。
 
-21.4 第一条要求续延能调第二次,前端生成的代码按构造满足它:语言里没有可变变量,前缀绑定的值只经续延的参数流到后缀,续延调第二次时看到的是同一组值。示例是 `racket/rewind.rkt` 与 `ocaml/rewind_plugins.ml`(两版逐字相同),`test/rewind.js` 在 rt.js 上跑它们:换了 config 的提供者之后,读 config 之前的 put 留着,之后的重做,反应照常。提供 x 的 `x-maker` 与它的依赖者 `x-user` 也在里面(21.5),`test/freer.mjs` 另在 fork 线上跑这一对。
+21.4 第一条要求续延能调第二次,前端生成的代码按构造满足它:语言里没有可变变量,前缀绑定的值只经续延的参数流到后缀,续延调第二次时看到的是同一组值。示例是 `racket/rewind.rkt` 与 `ocaml/rewind_plugins.ml`(两版逐字相同),`test/rewind.js` 在 rt.js 上跑它们:换了 config 的提供者之后,读 config 之前的 put 留着,之后的重做,反应照常。提供 x 的 `x-maker` 与它的依赖者 `x-user` 也在里面(21.5),读之后 spawn `s-kid` 的 `s-maker` 也在(21.6),`test/freer.mjs` 另在 fork 线上跑它们。
 
 ### 21.4 前提与局限
 
@@ -69,6 +70,17 @@
 - **版本。** 版本表加 `cordis@4.0.0-rc.16+fork.12` 与兼容包 `@deepseek-ai/cordis@4.2.1+fork.13`(deepseek-harness `fork-core` 的 `b2d0b2b`,兼容层同 `.11`,核心换成 `+fork.12`);`+fork.11` 与兼容包 `.12` 改为不支持:声明 rewind 的提供者在那里整个重新加载,rt.js 只撤到不碰变了的键。
 - **对拍。** `difftest/ExtractRewind.v` 的 `RRewind` 把 `provs = []` 换成 `rtotf`(`AllDoneProv` 在输出为 `tt` 的服务上的判定);`rwalk` 不变(留下的都是操作)。组件库加了两个提供键的回卷组件与一个依赖者,长度 3 的 47 940 次运行全部一致;自检 `no-held` 被查出(difftest/README.md"提供者的回卷")。
 - **终止性。** 起初 `Ext/RewindTerm.v` 只对不提供的 fiber 的回卷证了(`LeafStep`)。同一天度量改成按秩逐层(每个 fiber 一项,放在它的秩那一层),提供者撤提供项改的是上层依赖者的目标,低层不变,所以对一切扩展步都终止(`rewind_terminates`、`rewind_converges`;edsl/PRINCIPLES.md 第 4 节第 11 条)。
+
+### 21.6 spawn 过的插件也回卷(2026-12-27)
+
+`theories/Ext/Rewind.v` 同日再去掉 `es_rewind` 的"不持有 spawn 项"(`NoSp`),只留"是根"。`Kept` 不变,不留 spawn 项,所以回卷总要撤掉自己的子 fiber:核心先 `LRetireChild` 处置子 fiber(守卫 `held` 照旧),子 fiber 照常卸载、移除,`LUndo` 再撤 spawn 项。扩展演算加一条 `es_retire`,就是回卷中的 `LRetireChild`;终止性的回卷项改用核心的 `muW`,它按 `Termination.Wt` 计项,`LRetireChild` 也让它变小(PRINCIPLES.md 第 3 节)。两个运行时一起跟上(P8),前端本来就没有这条拒绝:
+
+- **rt.js。** `_rewindKeys` 去掉"撤销栈里有 spawn 项就不回卷"。别的不用改:`keptBy` 不留 spawn 项(反应子 fiber、each 成员也是 spawn 项);`_undo` 撤到 spawn 项时子 fiber 还在就先把它标成 dispose(日志 `retire #m`),等它移除再撤这一项。续上时撤销栈里没有 spawn 项,程序走过 spawn 时照常起新的子 fiber。`test/rewind.js` 加了三项:spawn 在读之后(子 fiber 先处置、移除,读之前的 put 留着,续上后重新 spawn)、spawn 在读之前(也撤,于是撤到它之下)、生成的 `s-maker`;原来"有反应子 fiber 就整个重来"的那项改成回卷、资源不重新获取。
+- **fork 核心。** `+fork.13`(fork `0abf12c`):`_canRewind` 不再要求没有子 fiber;`_rewind` 的切点不晚于第一个处置子 fiber 的效应,子 fiber 自己的效应与嵌着它的效应都算(`_holdsChild` 沿效应树找),在日志之外起的子 fiber 本来就不留。子 fiber 的 `dispose` 等它卸载完、从父 fiber 摘下才返回,所以逐个撤时撤到它就是 `es_retire` 之后的 `es_undo`。fork 的测试改了一项(核心: 有子 fiber 时回卷,子 fiber 先下、续上后再起),freer 加了两项(spawn 在读之后、之前)。fork 自己的七个包 512 个测试全过。
+- **适配层。** 只改注释:fork 线上 spawn 的子 fiber 留在核心的子 fiber 表里(37.5),核心据此找切点。
+- **版本。** 版本表加 `cordis@4.0.0-rc.16+fork.13` 与兼容包 `@deepseek-ai/cordis@4.2.1+fork.14`(deepseek-harness `fork-core` 的 `d5727b7`,兼容层同 `.11`,核心换成 `+fork.13`);`+fork.12` 与兼容包 `.13` 改为不支持:声明 rewind、spawn 过的插件在那里整个重新加载,rt.js 先处置子 fiber 再撤到不碰变了的键。
+- **对拍。** `difftest/ExtractRewind.v` 的 `RRewind` 去掉 `rnosp`,回卷中的 `LRetireChild` 映到 `es_retire`。组件 c6(先 spawn 再 put)原来不能回卷,现在能;另加 c14(读之后 spawn)。长度 3 的 56 380 次运行全部一致;自检 `no-retire`(撤 spawn 项时不处置子 fiber)有 1 320 次分歧,都是演算的 `LUndo` 不可用(栈顶是 spawn 项、子 fiber 还在)。
+- **仍是根。** 被 spawn 的插件不回卷。非根的 fiber 等着时组件是 `drop c ks`,核心不变式要子 fiber 的组件就是父 fiber spawn 的那个(`Progress.SpawnProv`、`Episode.Corr` 的 `co_spawn`),放开要先改这两条。
 
 ## 22. 局部 catch(2026-12-24)
 
@@ -298,7 +310,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 
 **停着的 fiber 仍是 Loading,但不算在加载。** 耐心调度照样开始别的 fiber,提供 `k` 的那个也就能开始。不这样,等待者与提供者会互相等。`explain` 报告它在等哪个键,以及那个键为什么不在。
 
-**键出现即视图变了。** 根 freer fiber(没 spawn 过、没 dispose;提供东西的也是,21.5)走第 21 节的局部回卷,不必声明 `rewind`:
+**键出现即视图变了。** 根 freer fiber(没 dispose;提供东西的、spawn 过的也是,21.5、21.6)走第 21 节的局部回卷,不必声明 `rewind`:
 
 1. 只撤碰过 `k` 的项,例如之前 `readOpt k` 得到 null 的那一读和它之后的项;
 2. 从撤到的地方续上,重走到 `await`,这回读到值。
@@ -314,7 +326,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 键出现后的就地续上是 `theories/Ext/RewindOpt.v`(2026-12-24 补证),它把 `Rewind.v` 与 `Ext/Optional.v` 合在一起。`Optional.v` 里,fiber 的组件是一对 `(c, S)`:基础组件,加上开始加载时在场的可选键。在场集一变就重载。`RewindOpt.v` 在 `Optional.v` 的扩展步之外加一条 `ro_grow`,前提如下:
 
 - fiber 在转去卸载之后、没有失败;
-- 是没 spawn 过、没 dispose 的根(提供东西的也算,21.5)。
+- 是没 dispose 的根(提供东西的、spawn 过的也算,21.5、21.6)。
 
 这时它可以停在撤到一半的地方,变成 `(c, present γ c)` 的 Loading:
 
@@ -507,7 +519,7 @@ fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层
 与 rt.js 对拍时归纳出的九条，都是 rt.js(也就是演算)的规则：
 
 1. 必需依赖缺着时程序不往前走，已有的效应不撤；齐了从停下处接着走。
-2. 没声明 rewind 的插件只在停在 await 时回卷，加载完以后依赖一变就整个重新加载；spawn 过(还有活着的子 fiber)的不回卷(`_rewindKeys`)。
+2. 没声明 rewind 的插件只在停在 await 时回卷，加载完以后依赖一变就整个重新加载；spawn 过(还有活着的子 fiber)的不回卷(`_rewindKeys`;2026-12-27 起也回卷,先处置子 fiber,21.6)。
 3. 一处失败，整个插件失败，撤掉全部效应；视图变了即清除失败(ViewFail)。
 4. par 区域算一步：回卷撤到区域里，或撤完以后区域是栈顶，整个区域撤掉。
 5. 局部 catch 只接程序失败与操作失败(`_catchable`)。12-27 以前只在顶层、不提供、没有活着的 spawn 的插件里接;之后子 fiber、提供者、spawn 过的也接(22.5)。
@@ -553,9 +565,11 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 - 栈里没有 spawn 项（反应子 fiber 与 each 成员都是 spawn 项）；
 - 栈顶不是 par 项。
 
+（2026-12-27 起"不提供"与"栈里没有 spawn 项"两条去掉，21.5、21.6：提供项与 spawn 项都不留，回卷时撤掉。）
+
 理由（32.4 有形式化）：
 - 资源的参数与 `on` 的处理器只用到程序走到那里时手上的值，它们来自更早的项；回卷只在这些更早的项都留下时才留下资源与 `on`，所以那些值没有变。
-- 等着的 fiber 处在 Loading，事件不投递给它；已经起了的反应子 fiber 是 spawn 项，有它们时根本不回卷。
+- 等着的 fiber 处在 Loading，事件不投递给它；已经起了的反应子 fiber 是 spawn 项，有它们时根本不回卷（21.6 以后回卷，但 spawn 项不留，撤到 `done` 之前它们都已处置、移除）。
 - 留下的资源由撤销栈照常释放，回卷放弃（`es_give`）时也一样。
 
 不放宽的：
@@ -587,7 +601,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 在这个读法下：
 - `rt_kept`：rt.js 的 `keptBy ks` 成立、`kr` 不在 `ks` 里时，编码出的累加器满足 `Kept ks`。`rt_ks_world`：rt.js 的 `ks` 只列声明的键，世界键不是声明的键，所以条件成立。
-- `rt_nosp`：没有 spawn 项（rt.js 的 `_rewindKeys` 要求）给出 `NoSp`，即 `es_rewind` 的前提。
+- `rt_nosp`：没有 spawn 项（rt.js 的 `_rewindKeys` 当时要求）给出 `NoSp`，即 `es_rewind` 当时的前提（2026-12-27 起 `es_rewind` 不再要它，21.6）。
 - `rt_done`：rt.js 走的那一步就是 `es_done`。所以 Rewind.v 的安全、恢复、合流、终止与活性定理都管得到放宽后的规则。
 - `rt_kept_old`：旧规则蕴含新规则，以前的回卷照旧发生。
 - `rt_needs_world`：世界键若在去掉的键里，带获取的累加器都不是 `Kept`，这个条件去不掉。

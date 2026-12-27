@@ -682,10 +682,10 @@ RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 - 两个提供者 c0、c1；
 - 依赖两个键、按不同次序 put 的回卷组件 c2、c3、c8；
 - 依赖链上的 c4（提供 2，依赖 0）与 c5（依赖 2、1）；
-- 标了 rewind 但 spawn 的 c6，它不能回卷；
+- 标了 rewind 但 spawn 的 c6，原先不能回卷（2026-12-27 起能，见下文"spawn 过的回卷"）；
 - 普通的 c7；
 - 带读的回卷组件 c9、c10。c9 读 0 之后在 1 上 put，0 换了就要撤空，从头读起；c10 在 0 上 put、读 1、再在 0 上 put，1 换了就撤到第一个 put，从读 1 处续上。
-- （2026-12-27 起）提供键的回卷组件 c11、c13 与 c11 的依赖者 c12，见下文"提供者的回卷"。
+- （2026-12-27 起）提供键的回卷组件 c11、c13 与 c11 的依赖者 c12，见下文"提供者的回卷"；读之后 spawn 的回卷组件 c14，见下文"spawn 过的回卷"。
 
 动作是 insert、dispose、restart，每个之后 settle。回卷至少要装好两个提供者、一个回卷组件，再改一个提供者，共四步，等待中再被改动要五步以上。所以除了长度不超过 n 的全部脚本，还枚举"先装 c0、c1，再走至多 n 步"的脚本。
 
@@ -716,7 +716,13 @@ RT_MUTANT=restart-body sh rewind/run.sh 3 o,1   # 自检, 见下
 
 长度 3、4 个调度，47 940 次运行，全部一致。其中 rewind 与 done 各 6 064 次，resume 3 088 次，give 168 次，deeper 112 次；c11、c13 各回卷 848 次、续上 432 次、放弃 24 次、更深 16 次。
 自检加了 `no-held`：回卷中的 fiber 不看守卫，依赖者还解析着它的提供时就撤。长度 3、两个调度，23 970 次里 11 次分歧，都是 `disabled`：rt.js 撤了提供项之上的 put，演算里依赖者还在，`LUndo` 不可用。
-终止性（`Ext/RewindTerm.v`）仍只对不提供的 fiber 的回卷证了；对拍里提供者的回卷都落定了，没有 `stuck`。
+终止性（`Ext/RewindTerm.v`）当时仍只对不提供的 fiber 的回卷证了（同日推广到一切扩展步）；对拍里提供者的回卷都落定了，没有 `stuck`。
+
+**spawn 过的回卷（2026-12-27）。** `Ext/Rewind.v` 同日去掉 `es_rewind` 的"不持有 spawn 项"，加规则 `es_retire`（回卷中的 fiber 走核心的 `LRetireChild`）。`Kept` 不留 spawn 项，所以回卷先处置子 fiber、等它移除，`LUndo` 再撤 spawn 项。`ExtractRewind.v` 的 `RRewind` 去掉 `rnosp`，`PRew` 里的 `LRetireChild` 照 `es_retire` 走；rt.js 的 `_rewindKeys` 去掉"没有 spawn 项"（FREER.md 21.6）。c6（先 spawn c7 再在 1 上 put）现在能回卷：1 换了就撤空，途中处置 c7。组件库加了一个：
+- c14 依赖 0、1：在 1 上 put、读 0、spawn c7、再在 1 上 put。0 换了就撤到第一个 put；c7 也依赖 0，自己也在卸载。
+
+长度 3、4 个调度，56 380 次运行，全部一致。其中 rewind 与 done 各 7 800 次，resume 3 968 次，give 196 次，deeper 128 次。
+自检加了 `no-retire`：回卷中撤 spawn 项时不处置子 fiber、不等它移除，只丢掉这一项。1 320 次分歧，都是 `disabled`：演算的栈顶是那个 spawn 项，子 fiber 还在，`LUndo` 不可用。同一轮 `no-held` 有 25 次分歧（4 个调度）。
 
 **局限。**
 - 操作只有 put 与读，输出都是 `tt`。读到的值演算不建模，续上时 rt.js 交回记下的值，这一点不在对拍之内。

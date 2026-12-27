@@ -1094,7 +1094,7 @@ const dropView = (w, ks) => { const r = {}; for (const k of Object.keys(w)) if (
 // freer 插件的读入栈 (见 _run); 比较的是插件写的名字
 // 回卷留下的项: 不碰 ks 的 put 与读, 以及不碰任何键的资源与 on 登记 (edsl/FREER.md 32 节; Ext/RewindKeyFree.v: 资源是世界键上的操作,
 // on 登记不是项, 这仍是 Ext/Rewind.v 的 Kept):
-// 它们的参数与处理器只用到更早的、同样留下的项读到的值。spawn (含反应子 fiber 与 each 成员) 另由 _rewindKeys 挡住。
+// 它们的参数与处理器只用到更早的、同样留下的项读到的值。spawn 项 (含反应子 fiber 与 each 成员) 不留, 回卷经 _undo 先处置子 fiber、等它移除再撤。
 // 层目标上的 put (kind "layer", 键在 info.key) 也是 put, 不碰 ks 就留下 (test/freer-diff.mjs 在 fork 线上对出的)
 const KEYFREE = new Set(["resource", "on"]);
 const keyOf = (u) => (u.kind === "layer" ? u.info.key : u.name);
@@ -1611,10 +1611,12 @@ class Manager {
     }
   }
   // ---- 局部回卷(theories/Ext/Rewind.v,edsl/FREER.md 第 21 节)
-  // 声明 rewind 的 freer 插件,作为根 fiber、没 spawn 过时,target 变了只撤到不再碰变了的键(es_rewind、es_done),
+  // 声明 rewind 的 freer 插件,作为根 fiber,target 变了只撤到不再碰变了的键(es_rewind、es_done),
   // 提供东西的也回卷(Rewind.v 2026-12-27 起,cordis-rocq e5dd5ee:es_rewind 问的是 TotF,EDSL 的 provide 由分析保证走完必提供):
   // keptBy 不留 provide 项,所以提供项总被撤掉;撤到它要走 _undo 的守卫 held,等依赖者卸载(离开 active 时 visible 已不给它们),
   // 守卫在前,依赖者看到的始终是完整的提供者。终止性(Ext/RewindTerm.v)对提供者也成立。
+  // spawn 过的也回卷(Rewind.v 2026-12-27 起的 es_retire):keptBy 不留 spawn 项,_undo 撤到它时先处置子 fiber(LRetireChild)、
+  // 等子 fiber 卸载并移除,再撤这一项;所以续上时撤销栈里没有 spawn 项,续上以后的 spawn 照常起新的子 fiber。
   // 回卷之后带着没撤的 put 等在 Loading(f.wait,视图去掉那些键):变了的键回来、留下的键没变,就从撤到的地方继续(es_resume);
   // 留下的键变了、被 dispose 或 restart 就放弃(es_give,f.give),全部卸载,途中又能撤到只碰新变的键时再等(es_deeper)。
   // 变了的键:声明的依赖里,现在的解析与视图里不同的(skip 里的不算)
@@ -1629,7 +1631,6 @@ class Manager {
   _rewindKeys(f) {
     const p = f.plugin;
     if (!(p.rewind || f.awaiting) || !p.freer || f.parent !== null || f.disposed) return null;
-    if (f.acc.some((u) => u.kind === "spawn")) return null;
     const ks = this._changedKeys(f);
     return ks.length > 0 ? ks : null;
   }

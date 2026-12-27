@@ -275,8 +275,6 @@ val rtotf : rComp -> bool
 
 val rkept : int list -> rUndo list -> bool
 
-val rnosp : rUndo list -> bool
-
 type rPhase =
 | RRun
 | RRew of int list

@@ -4,8 +4,10 @@
 波及集里每个 fiber 至多重新开始加载一次 (L4; 核心已证, 键卫生下的优先级回退靠 rt.js 先开始提供者, 只有对照);
 步数不超过 L3 的粗界 (ReachCost, 依赖整张表的秩上界, 很粗). 不含反应与 each 的成员.
 
-- tools-host: 波及 4 个组件, 每个至多一次 (tagger, x-maker, x-user); 步数界 约 10^12 (按秩 1/2/1, Kb 5, A 6, Rb 2)
-- config: 波及 4 个组件, 每个至多一次 (tagger, x-maker, x-user); 步数界 约 10^12 (按秩 1/2/1, Kb 5, A 6, Rb 2)
+- tools-host: 波及 6 个组件, 每个至多一次 (s-kid, s-maker, tagger, x-maker, x-user); 步数界 约 10^12 (按秩 1/3/2, Kb 5, A 6, Rb 2)
+- config: 波及 6 个组件, 每个至多一次 (s-kid, s-maker, tagger, x-maker, x-user); 步数界 约 10^12 (按秩 1/3/2, Kb 5, A 6, Rb 2)
 - tagger: 波及 1 个组件, 每个至多一次; 步数界 287562 (按秩 0/1, Kb 5, A 6, Rb 2)
 - x-maker: 波及 2 个组件, 每个至多一次 (x-user); 步数界 178864 (按秩 0/1/1, Kb 4, A 4, Rb 2)
 - x-user: 波及 1 个组件, 每个至多一次; 步数界 40 (按秩 0/0/1, Kb 2, A 2, Rb 2)
+- s-kid (子组件): 波及 1 个组件, 每个至多一次; 步数界 32 (按秩 0/0/1, Kb 1, A 1, Rb 2)
+- s-maker: 波及 2 个组件, 每个至多一次 (s-kid); 步数界 178864 (按秩 0/1/1, Kb 4, A 4, Rb 2)

@@ -138,7 +138,7 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 | `par` 的分支里不能写 `#:wait` 的读 | I4:分支停下时别的分支的项撤不回来 | 不变量 |
 | 往可选依赖 `put` 要写在在场测试里 | I5 | 不变量 |
 | 自己提供的键先 `provide` 再读写 | I5 | 不变量 |
-| 被 spawn 的、spawn 过的插件声明了 `#:rewind` 也不回卷,照常卸载 | 演算的回卷也只对不持有 spawn 项的根(`es_rewind` 的 `parent f = None`、`NoSp`) | **实现范围** |
+| 被 spawn 的插件声明了 `#:rewind` 也不回卷,照常卸载 | 演算的回卷也只对根(`es_rewind` 的 `parent f = None`);spawn 过的 2026-12-27 起也回卷 | **实现范围** |
 | `try`、`par`、`#:wait` 要求头部 `#:freer` | P8 | 后端能力 |
 | 作用域端口、`(read entry)`、`mount` 只在作用域体里 | 绑定的作用:那里才有实例 | 作用域 |
 | `fail` 只能是最后一条 | P1 的例外本身 | 例外 |
@@ -199,6 +199,27 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 - 反例 `rewind-provide` 改成 `rewind.rkt`、`rewind_plugins.ml` 里的正例 `x-maker`(提供 x 的回卷插件)与依赖者 `x-user`,
   在 rt.js(`test/rewind.js`)与 fork 线(`test/freer.mjs`)上都跑。
 
+**持有 spawn 项的 fiber 回卷(2026-12-27)。** `es_rewind` 原先还要求回卷的 fiber 不持有 spawn 项(`NoSp`)。这一条去掉了,只留"是根":
+
+- **回卷撤掉自己的子 fiber。** `Kept` 不变,不留 spawn 项,所以 `es_done` 之前每个 spawn 项都要撤掉。核心撤 spawn 项分两步:
+  `LRetireChild` 处置子 fiber(守卫 `held` 照旧),子 fiber 照核心的规则卸载、移除,然后 `LUndo` 才撤这一项(要子 fiber 已不在)。
+  扩展演算加一条 `es_retire`:回卷中的 fiber 走核心的 `LRetireChild`,阶段不变。
+- **证明的改动。** 换记录的引理(`sw_main` 等)本来要 `Hnosp`,现在在 `es_done` 处由 `Kept` 推出(`kept_nosp`);等着与放弃中的
+  阶段仍记着 `NoSp`。`RewindResume` 里原来由阶段不变式取 `NoSp`(`phi_nosp`),换成只要求 `acc` 里的子 fiber 在这一步里组件不变
+  (`SpF`、`NFr`,核心步由 `step_names` 给出)。终止性的度量里回卷中的 fiber 那一项改成核心的 `muW`:它对 `Unloading` 用
+  `Termination.Wt` 计项,子 fiber 还没处置的 spawn 项算 2,所以 `LRetireChild` 与 `LUndo` 都让它变小(`TermWF.muW_drop`),
+  别的 fiber 的这一项由原来的框架引理保持(`ew_other`)。`lift_step` 把回卷中的 `LRetireChild` 译成 `es_retire`,所以活性与
+  `rewind_stuck` 的论证不变。`RewindOpt` 的整段跳转(`ro_grow`)是另一条规则,仍要 `NoSp`,没有动。
+- **运行时。** rt.js 的 `_rewindKeys` 去掉"没有 spawn 项"。`keptBy` 本来就不留 spawn 项,`_undo` 撤到它时先处置子 fiber(日志
+  `retire #m`)、等它移除再撤,与 `LRetireChild`、`LUndo` 一致。fork 核心 `+fork.13`(fork `0abf12c`):`_canRewind` 不再要求没有子
+  fiber,`_rewind` 的切点不晚于第一个处置子 fiber 的效应(子 fiber 自己的效应,或嵌着它的效应),子 fiber 的 `dispose` 本来就等它
+  卸载完、移除。版本表加 `+fork.13` 与兼容包 `4.2.1+fork.14`,`+fork.12` 与兼容包 `.13` 改为不支持。
+- **对拍。** `difftest/ExtractRewind.v` 的 `RRewind` 去掉 `rnosp`,回卷中的 `LRetireChild` 映到 `es_retire`;组件 c6(先 spawn 再
+  put)从"不能回卷"变成能回卷,另加 c14(读之后 spawn);长度 3 全部一致,自检 `no-retire`(回卷撤 spawn 项时不处置子 fiber)被查出。
+- 生成的正例 `s-maker`(读 config 之后 spawn `s-kid` 的回卷插件)在 `rewind.rkt`、`rewind_plugins.ml` 里,在 rt.js 与 fork 线上都跑。
+- **"是根"没有去掉。** 非根的 fiber 等着时组件是 `drop c ks`,而核心的不变式要子 fiber 的组件就是父 fiber 的 spawn 项与程序里
+  spawn 的那个(`Progress.SpawnProv`、`Episode.Corr` 的 `co_spawn`)。放开它要改这两条核心不变式,另作决定。
+
 回卷的终止性(`Ext/RewindTerm.v`)随后也推广到提供者(第 4 节第 11 条)。
 
 ## 4. 逐条记录
@@ -234,6 +255,8 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
    编排之后的终止也不再排除反应。走不下去的状态的论证换成活性的那套:等着与放弃中的总能走,其余核心步都是扩展步
    (`lift_step`),所以静止,静止里没有 `Unloading`。新前提一条 `Hrank_drop`(去掉声明的键不改秩;`drop c ks` 提供与 spawn 的
    同 `c`,在 `Above` 下面的东西与 `c` 的相同,所以从上往下量的秩同时满足 `Hrank` 与它)。`Print Assumptions` 全部 `Closed under the global context`;实例 `RewindEx` 照过。
+12. **持有 spawn 项的 fiber 回卷**。`es_rewind` 去掉 `NoSp`,加 `es_retire`(核心的 `LRetireChild`);终止性的回卷项改用 `muW`。
+   rt.js、fork 核心 `+fork.13` 与对拍跟上(第 3 节)。
 
 ## 5. 不收拢的
 
@@ -247,5 +270,6 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 
 ## 6. 还没做到的
 
-- **回卷的 fiber 仍是根、不持有 spawn 项**(`NoSp`):前端与运行时照此拒绝(REFERENCE.md 8.2)。
+- **回卷的 fiber 仍是根**(`es_rewind` 的 `parent f = None`):被 spawn 的插件声明了 `#:rewind` 也照常卸载(REFERENCE.md 8.2)。放开要改
+  核心不变式 `SpawnProv` 与 `Corr` 的 `co_spawn`(第 3 节)。
 - **`#:live` 不含自己的贡献**(I3):分析只查工具表与插件自己的反应;spawn 出的子插件登记的工具、载荷写进世界的东西不查。

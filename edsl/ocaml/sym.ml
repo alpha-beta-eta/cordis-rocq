@@ -154,7 +154,7 @@ module type S = sig
      只在不提供、不导出的插件的启动程序里 (分析器查), 分支里不能再写 try *)
   val par : ('a, 'o, 'p) prog list -> ('a, 'o, 'p) prog
   (* 加载中途等待 (edsl/FREER.md 26, 同 Racket 版的 (x <- await k)): 读可选键 k; k 不在时不失败, 停在这里等它出现.
-     根上 (没 spawn 过的; 提供东西的也是) 就地续上 (只撤碰过 k 的项), 别处整个重新加载. 用了它的插件生成 freer 形式; 不能写在 par 的分支里 *)
+     根上 (提供东西的、spawn 过的也是) 就地续上 (只撤碰过 k 的项), 别处整个重新加载. 用了它的插件生成 freer 形式; 不能写在 par 的分支里 *)
   val await : 'o Key.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
 
   val str : string -> value

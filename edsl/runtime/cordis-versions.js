@@ -87,7 +87,11 @@ const VERSIONS = {
     why: "核心的回卷还要求不提供: 声明 rewind 的提供者在依赖变了时整个重新加载, rt.js 只撤到不碰变了的键 (theories/Ext/Rewind.v 2026-12-27 的修订, e5dd5ee; edsl/FREER.md 21.3)",
   },
   "cordis@4.0.0-rc.16+fork.12": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 5eb502f 起 (提供服务的 fiber 也回卷: 不留提供, 依赖者放手之前什么也不撤)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 5eb502f 起 (提供服务的 fiber 也回卷: 不留提供, 依赖者放手之前什么也不撤)", adapter: false,
+    why: "核心的回卷还要求没有子 fiber: 声明 rewind、spawn 过的插件在依赖变了时整个重新加载, rt.js 先处置子 fiber 再撤到不碰变了的键 (theories/Ext/Rewind.v 2026-12-27 的 es_retire; edsl/FREER.md 21.6)",
+  },
+  "cordis@4.0.0-rc.16+fork.13": {
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 0abf12c 起 (有子 fiber 的 fiber 也回卷: 不留子 fiber, 先处置、等它移除)", adapter: true,
   },
   "@deepseek-ai/cordis@4.2.1+fork.9": {
     generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (ee53793–49f1c32), 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
@@ -106,7 +110,11 @@ const VERSIONS = {
     why: "核心是 +fork.11: 核心的回卷还要求不提供: 声明 rewind 的提供者在依赖变了时整个重新加载, rt.js 只撤到不碰变了的键 (theories/Ext/Rewind.v 2026-12-27 的修订, e5dd5ee; edsl/FREER.md 21.3)",
   },
   "@deepseek-ai/cordis@4.2.1+fork.13": {
-    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (b2d0b2b 起; 兼容层同 .11), 核心是 cordis@4.0.0-rc.16+fork.12", adapter: true,
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (b2d0b2b 起; 兼容层同 .11), 核心是 cordis@4.0.0-rc.16+fork.12", adapter: false,
+    why: "核心是 +fork.12: 核心的回卷还要求没有子 fiber: 声明 rewind、spawn 过的插件在依赖变了时整个重新加载, rt.js 先处置子 fiber 再撤到不碰变了的键 (theories/Ext/Rewind.v 2026-12-27 的 es_retire; edsl/FREER.md 21.6)",
+  },
+  "@deepseek-ai/cordis@4.2.1+fork.14": {
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (d5727b7 起; 兼容层同 .11), 核心是 cordis@4.0.0-rc.16+fork.13", adapter: true,
   },
 };
 

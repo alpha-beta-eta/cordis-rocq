@@ -37,3 +37,17 @@
   #:inject (tools x)
   (xv <- read x)
   (put tools (record [name "xu"] [public #t] [prio 0] [exec (js "payload/echo.js" (field xv kind))])))
+
+;; spawn 过的回卷插件 (Ext/Rewind.v 2026-12-27 的 es_retire, rt.js 与 fork 都回卷): config 换了提供者时撤到读 config 之前.
+;; 回卷不留子 fiber: 先处置 s-kid、等它移除, 才撤 spawn 项; sm 留着. 从读 config 处续上, 再 spawn s-kid
+(define-plugin s-kid
+  #:inject (tools)
+  (put tools (record [name "sk"] [public #t] [prio 0] [exec (js "payload/echo.js" "sk")])))
+
+(define-plugin s-maker
+  #:inject (tools config)
+  #:rewind
+  (put tools (record [name "sm"] [public #t] [prio 0] [exec (js "payload/echo.js" "sm")]))
+  (cfg <- read config)
+  (spawn s-kid)
+  (put tools (record [name "sm-done"] [public #t] [prio 0] [exec (js "payload/echo.js" (field cfg prefix))])))

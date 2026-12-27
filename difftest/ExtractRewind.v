@@ -34,19 +34,23 @@
     [ri_deeper_computed]): in a reachable state the checks [rwalk] makes
     always pass.
 
-    The rewind. [RRewind n ks] is [es_rewind]: a running root fiber that
-    holds no spawn item; it may provide keys if its program provides each
-    of them on every path to [Done] ([TotF], checked by [rtotf]; from
-    Rewind.v's revision of 2026-12-27, e5dd5ee). [rkept] keeps operations
-    only, so a providing fiber undoes its provide items by the core
-    [LUndo], under the guard [held]. The kept items are operations, so
-    [rwalk] meets no provide.
+    The rewind. [RRewind n ks] is [es_rewind]: a running root fiber; it
+    may provide keys if its program provides each of them on every path
+    to [Done] ([TotF], checked by [rtotf]; from Rewind.v's revision of
+    2026-12-27, e5dd5ee), and may hold spawn items (from the revision
+    after it, [es_retire]). [rkept] keeps operations only, so a providing
+    fiber undoes its provide items by the core [LUndo], under the guard
+    [held], and a spawning one first disposes each child by the core
+    [LRetireChild]; the child unloads and is removed, then [LUndo] takes
+    the spawn item. The kept items are operations, so [rwalk] meets
+    neither.
 
     The phases are [Rewind.v]'s, with the component of [PWait] and
     [PGive] in this table. [RL ℓ] is a core label, dispatched by the phase
     of the fiber it names: in [PRun] any lifecycle label ([es_run]); in
-    [PRew] and [PGive] only [LUndo] ([es_undo]) and [LUnloaded]
-    ([es_rew_unloaded], [es_unloaded]); orchestration labels as
+    [PRew] [LUndo] ([es_undo]), [LRetireChild] ([es_retire]) and
+    [LUnloaded] ([es_rew_unloaded]); in [PGive] [LUndo] and [LUnloaded]
+    ([es_unloaded]); orchestration labels as
     [orch_ok] allows. Every other rule has a label of its own.
 
     Compile from the repository root with [-Q theories Cordis]. *)
@@ -152,8 +156,6 @@ Definition rtotf (c : RComp) : bool := forallb (fun k => radp k (body ΣL c)) (p
 Definition rkept (ks : list nat) (acc : list RUndo) : bool :=
   forallb (fun u => match u with UOp _ k _ _ _ => negb (kmem Nat.eq_dec k ks) | _ => false end) acc.
 
-Definition rnosp (acc : list RUndo) : bool :=
-  forallb (fun u => match u with USpawn _ _ => false | _ => true end) acc.
 
 Inductive RPhase : Type :=
 | RRun
@@ -185,7 +187,7 @@ Definition restep (base : nat -> RComp) (γ : RState) (ph : RPh) (ℓ : RLabel) 
       let core_n n := match ph n with
         | RRun => option_map (fun g => (g, ph)) (st l)
         | RRew _ => match l with
-                    | LUndo _ => option_map (fun g => (g, ph)) (st l)
+                    | LUndo _ | LRetireChild _ => option_map (fun g => (g, ph)) (st l)
                     | LUnloaded _ => option_map (fun g => (g, rset ph n RRun)) (st l)
                     | _ => None end
         | RGive c => match l with
@@ -209,7 +211,7 @@ Definition restep (base : nat -> RComp) (γ : RState) (ph : RPh) (ℓ : RLabel) 
       | Some f, RRun =>
           match parent ΣL f with
           | None =>
-              if rtotf (rprog base (comp ΣL f)) && rnosp (acc_of ΣL (life ΣL f)) then
+              if rtotf (rprog base (comp ΣL f)) then
                 match st (LDivert n), st (LLeave n) with
                 | Some g, _ | None, Some g => Some (g, rset ph n (RRew ks))
                 | None, None => None

@@ -163,7 +163,7 @@ if [ -d "$FORK_DIR/.git" ]; then
 else
   echo "(跳过上游 rc.14、rc.15、rc.16: 没有 fork 的仓库 $FORK_DIR, 设 FORK)"
 fi
-version_on cordis@4.0.0-rc.16+fork.12 "$FORK_DIR/packages/core/src/index.ts"
+version_on cordis@4.0.0-rc.16+fork.13 "$FORK_DIR/packages/core/src/index.ts"
 
 echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/FREER.md 27)"
 # fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
@@ -222,7 +222,7 @@ o=$(cd .. && OPS=1 node --no-warnings --import ./edsl/register.mjs edsl/test/exp
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs 300 1 )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/out/racket/tutorial.js )   # 教程第 8 节
 
-echo "### 同一组适配层测试在 rc.16 一代上 (edsl/FREER.md 29、33): 上游 rc.16 用 rc.16 的内核; fork 的 rc.16+fork.12 只用公开接口, 生成器插件与 freer 程序都交给 @cordisjs/freer (33 节)"
+echo "### 同一组适配层测试在 rc.16 一代上 (edsl/FREER.md 29、33): 上游 rc.16 用 rc.16 的内核; fork 的 rc.16+fork.13 只用公开接口, 生成器插件与 freer 程序都交给 @cordisjs/freer (33 节)"
 generic_on() { # 名字, 入口; 入口不在就跳过
   if [ ! -f "$2" ]; then echo "(跳过 $1: 没有 $2)"; return; fi
   echo "# $1"
@@ -243,7 +243,7 @@ generic_one() { # 入口, 标签, 脚本与参数; 失败时打出全部输出�
   else echo "$o"; echo "$label 失败 ($e)"; exit 1; fi
 }
 [ -n "${RC16_DIR:-}" ] && generic_on "上游 rc.16 ($RC16_COMMIT)" "$RC16_DIR/packages/core/src/index.ts"
-generic_on "fork (rc.16+fork.12)" "$FORK_DIR/packages/core/src/index.ts"
+generic_on "fork (rc.16+fork.13)" "$FORK_DIR/packages/core/src/index.ts"
 
 echo "### 兼容包 (dsh-on-fork, edsl/FREER.md 37): 试验台装的就是 compat.json 锚定的那份, 认得它, 同一组适配层测试再跑一遍"
 # 试验台由 deepseek-harness 分支 fork-core 的 vendor/cordis/fork/testbed.sh 建 (~/.cache/cordis-check/dsh-host-fork)。先用同一个 build.mjs

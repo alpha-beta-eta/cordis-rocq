@@ -273,6 +273,34 @@ await check('生成的 x-maker: 提供 x 也回卷 (Ext/Rewind.v 2026-12-27 起,
   assert.strictEqual(failureKind(xm), null)
 })
 
+// 前端生成的 s-maker (racket/rewind.rkt), 与 test/rewind.js 在 rt.js 上的那项相同
+await check('生成的 s-maker: spawn 过也回卷 (Ext/Rewind.v 2026-12-27 的 es_retire, 核心 +fork.13); s-kid 先处置、移除才撤, sm 不撤不重做', async () => {
+  const root = new Context()
+  root.on('internal/error', () => {})
+  const puts = new Map(), unputs = new Map(), undone = []
+  hooks.observe = (ev, ctx, k, v) => {
+    const n = v?.name
+    if (n === undefined) return
+    if (ev === 'put') puts.set(n, (puts.get(n) ?? 0) + 1)
+    if (ev === 'unput') { unputs.set(n, (unputs.get(n) ?? 0) + 1); undone.push(n) }
+  }
+  root.plugin(toCordis(R.tools_host))
+  const cfg = root.plugin(toCordis(R.config))
+  const sm = root.plugin(toCordis(R.s_maker))
+  await settle()
+  assert.deepStrictEqual(toolNames(root).sort(), ['sk', 'sm', 'sm-done'])
+  cfg.dispose()
+  await settle()
+  assert.deepStrictEqual(toolNames(root), ['sm'], '读 config 之前的 sm 留着, 子 fiber 不留')
+  assert.deepStrictEqual(undone, ['sm-done', 'sk'], '后进先出: sm-done, 再处置 s-kid')
+  root.plugin(toCordis({ ...R.config, name: 'config2' }))
+  await settle()
+  assert.deepStrictEqual(toolNames(root).sort(), ['sk', 'sm', 'sm-done'])
+  assert.strictEqual(puts.get('sm'), 1); assert.strictEqual(unputs.get('sm'), undefined)
+  assert.strictEqual(puts.get('sm-done'), 2); assert.strictEqual(puts.get('sk'), 2)
+  assert.strictEqual(failureKind(sm), null)
+})
+
 offKeys()
 hooks.observe = () => {}
 out(`freer (${GEN}): ${checks} checks passed`)

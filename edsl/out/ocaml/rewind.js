@@ -99,4 +99,39 @@ const x_user = {
   },
 };
 
-module.exports = { tools_host, config, tagger, x_maker, x_user };
+const s_kid = {
+  name: "s-kid",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    yield I.put("tools", {"name": "sk", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["sk"])});
+    return;
+  },
+};
+
+const s_maker = {
+  name: "s-maker",
+  inject: ["tools", "config"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  freer: true,
+  rewind: true,
+  body: () => {
+    return { op: I.put("tools", {"name": "sm", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["sm"])}), next: () => {
+      return { op: I.read("config"), next: (x1) => {
+        return { op: I.spawn(s_kid), next: () => {
+          return { op: I.put("tools", {"name": "sm-done", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", [x1["prefix"]])}), next: () => {
+            return { done: true };
+          } };
+        } };
+      } };
+    } };
+  },
+};
+
+module.exports = { tools_host, config, tagger, x_maker, x_user, s_kid, s_maker };

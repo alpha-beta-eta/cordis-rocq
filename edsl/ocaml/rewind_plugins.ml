@@ -49,5 +49,22 @@ module Make (S : Sym.S) = struct
              done_)
         : ([ `Tools | `X ], _, _) prog)
 
-  let plugins = [ tools_host; config; tagger; x_maker; x_user ]
+  (* spawn 过的回卷插件 (Ext/Rewind.v 2026-12-27 的 es_retire, rt.js 与 fork 都回卷): config 换了提供者时撤到读 config 之前;
+     回卷不留子 fiber: 先处置 s-kid、等它移除, 才撤 spawn 项; sm 留着 *)
+  let s_kid =
+    plugin ~name:"s-kid" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (put tools (record [ ("name", str "sk"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "sk" ]) ]) done_
+        : ([ `Tools ], _, _) prog)
+
+  let s_maker =
+    plugin ~name:"s-maker" ~inject:[ tools; Keys.config ] ~optional:[] ~provide:[] ~rewind:true
+      (put tools (record [ ("name", str "sm"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ str "sm" ]) ])
+         (read Keys.config (fun cfg ->
+              spawn s_kid
+                (put tools
+                   (record [ ("name", str "sm-done"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ field cfg "prefix" ]) ])
+                   done_)))
+        : ([ `Tools | `Config ], _, _) prog)
+
+  let plugins = [ tools_host; config; tagger; x_maker; x_user; s_kid; s_maker ]
 end
