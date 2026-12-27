@@ -120,15 +120,6 @@ module Par_await (S : Sym.S) = struct
   let plugins = [ racer ]
 end
 
-(* #:rewind 的插件提供名字 (与 ../racket/bad/rewind-provide.rkt 相同; Racket 版是展开期错误, 这里是生成时的 invalid_arg) *)
-module Rewind_provide (S : Sym.S) = struct
-  open S
-  let host =
-    plugin ~name:"host" ~inject:[] ~optional:[] ~provide:[] ~export:[ (tools, 0) ] ~rewind:true
-      (provide tools (record [ ("kind", str "tools") ]) done_ : ([ `Tools ], _, [ `Tools ]) prog)
-  let plugins = [ host ]
-end
-
 (* 写了 try_ 而没有声明 ~freer:true (与 ../racket/bad/freer-undeclared.rkt 相同; Racket 版是展开期错误, 这里是生成时的
    invalid_arg, edsl/PRINCIPLES.md P8) *)
 module Freer_undeclared (S : Sym.S) = struct

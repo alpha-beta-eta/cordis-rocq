@@ -3,7 +3,7 @@
 // 用法: node run.mjs <最大脚本长度> [种子, 逗号分隔, 默认 o,1,2,3]   (o: 按编号调度, 数字: 随机调度的种子)
 //
 // 组件的程序写成 freer 形式 (rt.js 的 freerGen): 节点 { op, next }, 回卷之后从撤销栈里记下的节点继续.
-// 标了 rewind 的组件在 rt.js 里能局部回卷 (根 fiber, 不提供, 没 spawn 过), 其余照常卸载.
+// 标了 rewind 的组件在 rt.js 里能局部回卷 (根 fiber, 没 spawn 过; 提供的也能, Rewind.v 2026-12-27 起), 其余照常卸载.
 //
 // 输出 (replay 读):
 //   case <id>/<种子>, comp <c> <deps> <provs> <body> <rewind 0|1>, keys <ks>
@@ -36,6 +36,11 @@ export const LIB = [
   // c10 在 0 上 put、读 1、再在 0 上 put, 1 换了就撤到第一个 put, 从读 1 处续上
   { deps: [0, 1], provs: [], body: [['read', 0], ['op', 1, 13]], rewind: true },
   { deps: [0, 1], provs: [], body: [['op', 0, 14], ['read', 1], ['op', 0, 15]], rewind: true },
+  // 提供的回卷组件 (Rewind.v e5dd5ee: es_rewind 问 TotF, Kept 不留提供项): c11 在 1 上 put、读 0、提供 3、再在 1 上 put,
+  // 0 换了就撤到第一个 put, 提供项要等依赖者 c12 卸载 (守卫 held); c13 先提供 4 再在 0 上 put, 0 换了就撤空, 从头提供
+  { deps: [0, 1], provs: [3], body: [['op', 1, 16], ['read', 0], ['provide', 3], ['op', 1, 17]], rewind: true },
+  { deps: [3, 1], provs: [], body: [['op', 1, 18]] },
+  { deps: [0, 1], provs: [4], body: [['provide', 4], ['op', 0, 19]], rewind: true },
 ]
 
 // 脚本: 每个动作之后 settle. 动作是 insert c、dispose i、restart i (i 是第 i 次 insert).
@@ -107,6 +112,15 @@ function runCase(tc, seed) {
   if (MUT === 'resume-early') {
     // 等着的 fiber 不看去掉的键回没回来就继续
     m._waitStep = function (f) { f.view = this.target(f) ?? f.view; f.wait = null; return 'resume' }
+  }
+  if (MUT === 'no-held') {
+    // 回卷中的 fiber 不看守卫 held: 依赖者还解析着它的提供时就撤 (提供项与它之上的项)
+    const orig = m._undo.bind(m)
+    m._undo = (f) => {
+      if (!f.rew) return orig(f)
+      const rb = m.resolvedBy; m.resolvedBy = () => false
+      try { return orig(f) } finally { m.resolvedBy = rb }
+    }
   }
   const rnd = seed === null ? null : mulberry32(seed)
   const lines = []

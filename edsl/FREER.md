@@ -22,7 +22,7 @@
 
 ### 21.2 规则
 
-一个 fiber 声明了 `rewind: true` 和 `freer: true`、是根 fiber、不提供、没 spawn 过,它的 target 变了时不整个卸载,而是:
+一个 fiber 声明了 `rewind: true` 和 `freer: true`、是根 fiber、没 spawn 过(2026-12-27 以前还要求不提供,21.5),它的 target 变了时不整个卸载,而是:
 
 | rt.js 的一步 | Rewind.v | 做什么 |
 |---|---|---|
@@ -47,9 +47,9 @@
 - **处理器。** `on`、`each` 的处理器写成 `(x) => { … }`,也是 freer 形式。运行时给反应子 fiber 带上父插件的 `freer`。
 - **顺序组合。** 生成器形式里,`(when c s)` 之后的语句靠带标签的块和 `break` 接上;freer 形式里 `break` 跨不过续延的函数边界,于是把后面的语句写成局部函数 `const L1 = () => { … };`,两个分支走完都 `return L1();`。
 - **AST。** 多一项 `(rewind)`。链接检查、证书、波及分析、升级检查照常读它。
-- **拒绝。** 声明了回卷又提供或导出,Racket 版在展开期报错,OCaml 版在生成时报错(`invalid_arg`)。rt.js 只回卷不提供的根 fiber。演算从 2026-12-27 起允许提供键的根回卷(`Ext/Rewind.v` 的 `es_rewind` 换成 `TotF`,edsl/PRINCIPLES.md 第 3 节),所以这条拒绝只是运行时的范围:rt.js 的 `keptBy` 本来就不留提供项,与 `Kept` 一致,放开要连同 fork 核心与对拍一起改。被 spawn 的插件、spawn 过的插件声明了也不回卷,只是照常卸载,这一点没有做成静态检查。
+- **提供。** 声明了回卷的插件可以提供、导出(2026-12-27 起,21.5)。原先 Racket 版在展开期报错,OCaml 版在生成时报错(`invalid_arg`),因为 rt.js 只回卷不提供的根;演算同日放开(`Ext/Rewind.v` 的 `es_rewind` 换成 `TotF`),两个运行时随后跟上,拒绝去掉。被 spawn 的插件、spawn 过的插件声明了也不回卷,只是照常卸载,这一点没有做成静态检查。
 
-21.4 第一条要求续延能调第二次,前端生成的代码按构造满足它:语言里没有可变变量,前缀绑定的值只经续延的参数流到后缀,续延调第二次时看到的是同一组值。示例是 `racket/rewind.rkt` 与 `ocaml/rewind_plugins.ml`(两版逐字相同),`test/rewind.js` 在 rt.js 上跑它们:换了 config 的提供者之后,读 config 之前的 put 留着,之后的重做,反应照常。
+21.4 第一条要求续延能调第二次,前端生成的代码按构造满足它:语言里没有可变变量,前缀绑定的值只经续延的参数流到后缀,续延调第二次时看到的是同一组值。示例是 `racket/rewind.rkt` 与 `ocaml/rewind_plugins.ml`(两版逐字相同),`test/rewind.js` 在 rt.js 上跑它们:换了 config 的提供者之后,读 config 之前的 put 留着,之后的重做,反应照常。提供 x 的 `x-maker` 与它的依赖者 `x-user` 也在里面(21.5),`test/freer.mjs` 另在 fork 线上跑这一对。
 
 ### 21.4 前提与局限
 
@@ -58,6 +58,17 @@
 - **读入栈。** 生成器写的插件,读不入撤销栈。freer 插件的读入栈,逆是恒等,和演算一样(演算的读也是 `POp`)。否则,按换掉的键上读到的值做的 put 不在那个键上,`Kept` 会把它留下,留下的就是按旧值做的效应。读入栈之后,这样的 put 压在读的上面,要撤到读之前才算 `Kept`。比较用插件写的名字(`name`),所以键卫生模式下也能回卷。
 - **Cordis 上照常从头跑。** `runtime/cordis.js` 遇到节点就用 `fromFreer` 逐条交出指令,和生成器一样跑;Cordis 不能从中间续上。(12-25:`fromFreer` 删去,通用线拒绝 freer 程序,见第 34 节。)
 - **恢复点由 rt.js 计算,演算只给前提。** `es_done` 的程序 P 由前提 `Tr`/`Corr` 刻画,规则本身不计算它。对拍用 `ExtractRewind.v` 的 `rwalk` 沿留下的项走程序体,读出前提要求的程序,再要求 rt.js 续上之后每一步的指令都与它相同。`rwalk` 满足前提这一点没有证明。
+
+### 21.5 提供东西的插件也回卷(2026-12-27)
+
+`theories/Ext/Rewind.v` 在 cordis-rocq `e5dd5ee` 把 `es_rewind` 的"不提供"(`cprovs = []`)换成 `TotF`:程序在每条走到 `Done` 的路径上提供组件的每个键。`Kept` 不变,留下的只有不碰变了的键的操作项,所以回卷总要撤掉自己的提供项,撤它走核心的 `LUndo` 与守卫 `held`,依赖者先卸载(PRINCIPLES.md 第 3 节)。两个运行时一起跟上(P8),前端去掉拒绝:
+
+- **rt.js。** `_rewindKeys` 去掉 `p.provide.length > 0`。别的不用改:`keptBy` 不留提供项(提供既不是不碰键的项,也不是 put、读、层);`_undo` 在还有别的 fiber 解析本 fiber 的任何一个提供时一项也不撤,回卷之后的卸载走的就是它;回卷的 fiber 离开 active,`visible` 不再把它的绑定给依赖者,依赖者的 target 变成 ⊥,照常卸载。`TotF` 由分析保证(每条路径恰好提供每个声明的键一次,REFERENCE.md 8.2 的 I1),运行时不查。`test/rewind.js` 加了三项:依赖者先卸载、提供之上的 put 也等着、读之前的 put 留着、续上后依赖者重新加载;等着时提供的键不在、依赖者也不在;生成的 `x-maker`。
+- **fork 核心。** `+fork.12`(fork `5eb502f`):`_canRewind` 不再要求没有提供(仍要求没有子 fiber);`_rewind` 先像 `_unload` 那样等依赖者放手,再逐个撤;核心的 `provide` 在加载的日志里留一条 `provision` 记录,切点不晚于第一条,所以留下的前缀里没有提供,嵌在 effect 里的提供也算;回卷之后还有提供在(在日志之外做的)就放弃、整个卸载。fork 的 freer 测试加了三项(依赖者先卸载、提供在读之前也撤掉并从它续上、等着时服务不在)。
+- **适配层。** `runtime/cordis.js` 给 `@cordisjs/freer` 的 `rewind` 选项不再看 `provides`。fork 线上 freer 程序的 provide 推迟到走完才真的做(加载中记在 `pubs` 里,22.5),这条指令的 effect 有屏障(碰全部声明的依赖,第 32 节),所以任何依赖变了都撤到它下面,与 `keptBy` 一致;撤它时撤掉真的提供,要等依赖者放手。
+- **版本。** 版本表加 `cordis@4.0.0-rc.16+fork.12` 与兼容包 `@deepseek-ai/cordis@4.2.1+fork.13`(deepseek-harness `fork-core` 的 `b2d0b2b`,兼容层同 `.11`,核心换成 `+fork.12`);`+fork.11` 与兼容包 `.12` 改为不支持:声明 rewind 的提供者在那里整个重新加载,rt.js 只撤到不碰变了的键。
+- **对拍。** `difftest/ExtractRewind.v` 的 `RRewind` 把 `provs = []` 换成 `rtotf`(`AllDoneProv` 在输出为 `tt` 的服务上的判定);`rwalk` 不变(留下的都是操作)。组件库加了两个提供键的回卷组件与一个依赖者,长度 3 的 47 940 次运行全部一致;自检 `no-held` 被查出(difftest/README.md"提供者的回卷")。
+- **终止性。** `Ext/RewindTerm.v` 仍只对不提供的 fiber 的回卷证了(`LeafStep`)。提供者回卷时撤提供项会改依赖者的目标;对拍与测试里这样的回卷都落定了,但没有证明。
 
 ## 22. 局部 catch(2026-12-24)
 
@@ -287,7 +298,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 
 **停着的 fiber 仍是 Loading,但不算在加载。** 耐心调度照样开始别的 fiber,提供 `k` 的那个也就能开始。不这样,等待者与提供者会互相等。`explain` 报告它在等哪个键,以及那个键为什么不在。
 
-**键出现即视图变了。** 不提供的根 freer fiber(没 spawn 过、没 dispose)走第 21 节的局部回卷,不必声明 `rewind`:
+**键出现即视图变了。** 根 freer fiber(没 spawn 过、没 dispose;提供东西的也是,21.5)走第 21 节的局部回卷,不必声明 `rewind`:
 
 1. 只撤碰过 `k` 的项,例如之前 `readOpt k` 得到 null 的那一读和它之后的项;
 2. 从撤到的地方续上,重走到 `await`,这回读到值。
@@ -303,7 +314,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 键出现后的就地续上是 `theories/Ext/RewindOpt.v`(2026-12-24 补证),它把 `Rewind.v` 与 `Ext/Optional.v` 合在一起。`Optional.v` 里,fiber 的组件是一对 `(c, S)`:基础组件,加上开始加载时在场的可选键。在场集一变就重载。`RewindOpt.v` 在 `Optional.v` 的扩展步之外加一条 `ro_grow`,前提如下:
 
 - fiber 在转去卸载之后、没有失败;
-- 是不提供、没 spawn 过、没 dispose 的根。
+- 是没 spawn 过、没 dispose 的根(提供东西的也算,21.5)。
 
 这时它可以停在撤到一半的地方,变成 `(c, present γ c)` 的 Loading:
 
@@ -383,10 +394,14 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | `cordis@4.0.0-rc.16+fork.7` | `fork-rc16` | 私有 fork 的 `main`(`82c36b2` 起) | 同下 | 不支持:加载句柄没有 `settling`,freer 没有 `acquire`(第 35 节) |
 | `cordis@4.0.0-rc.16+fork.8` | `fork-rc16` | 私有 fork 的 `main`(`8a9bd23` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version`,没有 `rawConfig` | 支持,fork 线的后端(第 33 节) |
 | `cordis@4.0.0-rc.16+fork.9` | `fork-rc16` | 私有 fork 的 `main`(`e2c953b` 起,fiber 选项 `resolve`) | 同上 | 支持,同上 |
-| `cordis@4.0.0-rc.16+fork.10` | `fork-rc16` | 私有 fork 的 `main`(`8664587` 起,卸载少等一个微任务;兼容包与 `check.sh` 用的是 `95c2dc2`,其后只改了文档与注释) | 同上 | 支持,同上 |
+| `cordis@4.0.0-rc.16+fork.10` | `fork-rc16` | 私有 fork 的 `main`(`8664587` 起,卸载少等一个微任务;兼容包与 `check.sh` 用的是 `95c2dc2`,其后只改了文档与注释) | 同上 | 原先支持;12-27 起与 `.8`、`.9` 一起不支持:`canUndo` 还要求不提供、没有子 fiber(22.5) |
+| `cordis@4.0.0-rc.16+fork.11` | `fork-rc16` | 私有 fork 的 `main`(`6c75e52` 起,`canUndo` 只要求没处置) | 同上 | 不支持:回卷还要求不提供(21.5) |
+| `cordis@4.0.0-rc.16+fork.12` | `fork-rc16` | 私有 fork 的 `main`(`5eb502f` 起,提供东西的 fiber 也回卷) | 同上 | 支持,fork 线的后端 |
 | `@deepseek-ai/cordis@4.2.1+fork.9` | `dsh-on-fork` | deepseek-harness 本地分支 `fork-core` 的兼容包(第 37 节,`ee53793`–`49f1c32`),核心是 `+fork.9` | fork 一代的探针,另有 `rawConfig`、`_checkImpl` | 不支持:volatile 配置退回旧值,换隔离域按旧域重载(37.6) |
 | `@deepseek-ai/cordis@4.2.1+fork.10` | `dsh-on-fork` | 同上(`3561a75` 起),核心是 `+fork.10` | 同上 | 不支持:freer 程序的作用套上了 4.2 的撤销规则,`par` 里的获取不按后进先出释放(37.7) |
-| `@deepseek-ai/cordis@4.2.1+fork.11` | `dsh-on-fork` | 同上(`1909126` 起),核心仍是 `+fork.10` | 同上 | 支持,fork 线,状态名从快照读 |
+| `@deepseek-ai/cordis@4.2.1+fork.11` | `dsh-on-fork` | 同上(`1909126` 起),核心仍是 `+fork.10` | 同上 | 原先支持;12-27 起不支持:核心是 `+fork.10`(22.5) |
+| `@deepseek-ai/cordis@4.2.1+fork.12` | `dsh-on-fork` | 同上(`3a41d51` 起),核心是 `+fork.11` | 同上 | 不支持:核心是 `+fork.11`(21.5) |
+| `@deepseek-ai/cordis@4.2.1+fork.13` | `dsh-on-fork` | 同上(`b2d0b2b` 起),核心是 `+fork.12` | 同上 | 支持,fork 线,状态名从快照读 |
 
 fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`,加载句柄的 `settling` 与 freer 的 `acquire`(`8a9bd23`)起是 `.8`,fiber 选项 `resolve`(`e2c953b`)起是 `.9`,卸载少等一个微任务(`8664587`)起是 `.10`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄(或句柄没有 `settling`)时直接报错。代际的探针看 `Fiber.prototype`,`.6`–`.10` 是同一代;`settling` 在每次加载的句柄上,不在原型上,由 freer 自己核对。
 

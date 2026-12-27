@@ -34,6 +34,14 @@
     [ri_deeper_computed]): in a reachable state the checks [rwalk] makes
     always pass.
 
+    The rewind. [RRewind n ks] is [es_rewind]: a running root fiber that
+    holds no spawn item; it may provide keys if its program provides each
+    of them on every path to [Done] ([TotF], checked by [rtotf]; from
+    Rewind.v's revision of 2026-12-27, e5dd5ee). [rkept] keeps operations
+    only, so a providing fiber undoes its provide items by the core
+    [LUndo], under the guard [held]. The kept items are operations, so
+    [rwalk] meets no provide.
+
     The phases are [Rewind.v]'s, with the component of [PWait] and
     [PGive] in this table. [RL ℓ] is a core label, dispatched by the phase
     of the fiber it names: in [PRun] any lifecycle label ([es_run]); in
@@ -128,6 +136,19 @@ Fixpoint rwalk (γ : RState) (ds : list nat) (w : RView) (P : RProg) (items : li
   | _ => None
   end.
 
+(** [AllDoneProv k P] for a service with output [unit]: every path of [P] to [PDone] provides [k]. *)
+Fixpoint radp (k : nat) (P : RProg) : bool :=
+  match P with
+  | PDone => false
+  | PFail => true
+  | POp _ _ κ => radp k (κ tt)
+  | PProvide k' _ P' => Nat.eqb k k' || radp k P'
+  | PSpawn _ P' => radp k P'
+  end.
+
+(** [TotF]: the program provides each key of the component on every path to [PDone]. *)
+Definition rtotf (c : RComp) : bool := forallb (fun k => radp k (body ΣL c)) (provs ΣL c).
+
 Definition rkept (ks : list nat) (acc : list RUndo) : bool :=
   forallb (fun u => match u with UOp _ k _ _ _ => negb (kmem Nat.eq_dec k ks) | _ => false end) acc.
 
@@ -186,15 +207,15 @@ Definition restep (base : nat -> RComp) (γ : RState) (ph : RPh) (ℓ : RLabel) 
   | RRewind n ks =>
       match fibers ΣL γ n, ph n with
       | Some f, RRun =>
-          match parent ΣL f, provs ΣL (rprog base (comp ΣL f)) with
-          | None, [] =>
-              if rnosp (acc_of ΣL (life ΣL f)) then
+          match parent ΣL f with
+          | None =>
+              if rtotf (rprog base (comp ΣL f)) && rnosp (acc_of ΣL (life ΣL f)) then
                 match st (LDivert n), st (LLeave n) with
                 | Some g, _ | None, Some g => Some (g, rset ph n (RRew ks))
                 | None, None => None
                 end
               else None
-          | _, _ => None
+          | _ => None
           end
       | _, _ => None
       end

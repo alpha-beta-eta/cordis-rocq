@@ -544,7 +544,7 @@ agent id 是运行时数据,而 `reacts : list C` 是静态列表,不能为每�
 
 ## 7. 局部回卷 (`Ext/Rewind.v`、`Examples/RewindEx.v`,已形式化)
 
-有界模型 `tla/Rewind.tla` 的 Rocq 版 (docs/research/incremental.md 课题 B)。只对不持有 spawn 项的根开放。2026-12-27 以前还要求不提供键;现在只要求组件的程序在每条走到 `Done` 的路径上提供它的每个键 (`TotF`,核心 `Total` 的单组件形式,不提供的组件平凡满足)。保留的项仍只有操作 (`Kept`),所以提供键的 fiber 回卷时撤掉它的提供项,经核心的 `LUndo`,先等依赖者卸载;等待与放弃中的 fiber 不持有提供项 (`NoUP`),续上的程序仍在每条路径上提供每个键 (`tr_pif`)。
+有界模型 `tla/Rewind.tla` 的 Rocq 版 (docs/research/incremental.md 课题 B)。只对不持有 spawn 项的根开放。2026-12-27 以前还要求不提供键;现在只要求组件的程序在每条走到 `Done` 的路径上提供它的每个键 (`TotF`,核心 `Total` 的单组件形式,不提供的组件平凡满足)。保留的项仍只有操作 (`Kept`),所以提供键的 fiber 回卷时撤掉它的提供项,经核心的 `LUndo`,先等依赖者卸载;等待与放弃中的 fiber 不持有提供项 (`NoUP`),续上的程序仍在每条路径上提供每个键 (`tr_pif`)。rt.js 与 fork 核心 (`+fork.12`, fork `5eb502f`) 随后跟上, 提供键的根也回卷 (edsl/FREER.md 21.5); 终止性 (`Ext/RewindTerm.v`) 仍只对不提供的 fiber 证了。
 
 - **编码。** 表 `drop c ks` 是去掉键 `ks` 的同一组件 (提供与体不变,前提 `Hdeps`、`Hprovs`、`Hbody`);等待中的 fiber 跑它,所以每个状态仍是同一个 `prog` 上的核心状态,核心保持性引理直接可用。阶段表记每个 fiber 的 `PRun`、`PRew ks`、`PWait c ks`、`PGive c`。回卷阶段就是核心的 `Unloading`;TLA 的 `Rewind`、`RewUndo`、`Give` 是核心步,`RewDone`、`Resume` 是新步,`Deeper` 写成 `es_give; es_undo*; es_deeper`。`es_deeper` 要求进展:新去掉的键 `ks'` 非空,且都是 c 的依赖、不在已去掉的 `ks` 里 (对应 TLA `Deeper` 的 `Changed # {}`),于是每深一层,当前组件的依赖严格变少 (`deeper_progress`)。恢复点由前提给出 (`Tr`/`Corr`:`drop c ks` 的一段轨迹产生了保留的项),规则只陈述它正确,不计算它;计算见下面 `Ext/RewindResume.v` 一条。
 - **撤销按栈序。** 撤到变化键上最早的那项操作之下,之后的操作 (包括未变键上的) 都撤掉再重做;`ks` 在 Rocq 里也不必是变化的键。

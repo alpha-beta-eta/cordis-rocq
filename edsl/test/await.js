@@ -1,7 +1,7 @@
 "use strict";
 // 用法: node test/await.js [次数] [生成的模块]
 // 加载中途等待 (edsl/FREER.md 26): I.await(k) 读一个键, 键不在时 fiber 停在这条指令上. 停着的 fiber 不挡耐心调度开始别的
-// fiber; 键出现后, 不提供的根 freer fiber 只撤掉碰过 k 的项, 从撤到的地方续上 (theories/Ext/Rewind.v 的 es_rewind、
+// fiber; 键出现后, 根 freer fiber (提供东西的也是, Rewind.v 2026-12-27 起) 只撤掉碰过 k 的项, 从撤到的地方续上 (theories/Ext/Rewind.v 的 es_rewind、
 // es_done、es_resume; 与可选依赖的组合是 theories/Ext/RewindOpt.v 的 ro_grow), 别的照常卸载重来. 随机对拍: 先装等待者、后装提供者, 结局与先装提供者的一次加载相同.
 
 const assert = require("assert");
@@ -59,7 +59,7 @@ check("之前读过 k (readOpt 得 null): 撤到那一读之前再续上", () =>
   assert.deepStrictEqual(mine(m, r).filter((l) => l.startsWith("undo")), ["undo put", "undo read"]);
 });
 
-check("生成器形式与提供者: 键出现时整个卸载、重新加载", () => {
+check("生成器形式: 键出现时整个卸载、重新加载; 提供者 (freer) 就地续上 (Rewind.v 2026-12-27 起)", () => {
   const m = new Manager({ keys: "core" });
   m.install(prov("a"));
   const r = m.install({ name: "G", inject: ["a"], local: [], optional: ["k"], provide: [],
@@ -73,8 +73,10 @@ check("生成器形式与提供者: 键出现时整个卸载、重新加载", ()
   m.settle();
   assert.strictEqual(m.fibers.get(r).phase, "active");
   assert.strictEqual(m.fibers.get(q).phase, "active");
-  assert.ok(mine(m, r).includes("unloaded") && mine(m, q).includes("unloaded"));
-  assert.ok(tokens(m, "a").every((t) => !t1.includes(t)));
+  assert.ok(mine(m, r).includes("unloaded"));
+  assert.ok(!mine(m, q).includes("unloaded") && mine(m, q).includes("resume"));
+  assert.deepStrictEqual(tokens(m, "a").filter((t) => t1.includes(t)).length, 1); // 只留下 Q 在 await 之前的 put
+  assert.ok(m.bindings.has("q"));
 });
 
 check("停着的 fiber 不挡耐心调度: 同一批里后装的提供者照常开始", () => {

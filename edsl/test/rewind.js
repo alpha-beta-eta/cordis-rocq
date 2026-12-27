@@ -88,6 +88,49 @@ check("生成器写的、spawn 过的、没标 rewind 的照常卸载", () => {
   }
 });
 
+// 提供东西的插件也回卷 (Rewind.v 2026-12-27 起, cordis-rocq e5dd5ee: es_rewind 问 TotF, Kept 不留 provide 项):
+// 提供项总被撤掉, 撤它要等依赖者卸载 (守卫 held, 卸载里一项也不先撤); 读 a 之前的 put 留着
+const dep = { name: "D", inject: ["p", "b"], local: [], optional: [], provide: [], body: function* () { yield I.read("p"); yield I.put("b", 100); } };
+check("提供 p 的插件: a 换了提供者, 依赖者先卸载, 才撤 provide; 读 a 之前的 put 留着, 续上后依赖者重新加载", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const r = m.install(rew(() => [I.put("b", 1), I.read("a"), I.provide("p", { n: 1 }), I.put("b", 2)], { provide: ["p"] }));
+  const d = m.install(dep);
+  m.settle();
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.strictEqual(m.fibers.get(d).phase, "active");
+  const tb1 = m.bindings.get("b").C.find((c) => c.value === 1).token;
+  const from = m.log.length;
+  m.restart(pa); m.settle();
+  const log = m.log.slice(from);
+  const at = (l) => { const i = log.indexOf(l); assert.ok(i >= 0, `${l} 不在 ${JSON.stringify(log)}`); return i; };
+  assert.strictEqual(log.filter((l) => l.startsWith(`#${r} `))[0], `#${r} rewind a leave`);
+  assert.ok(at(`#${d} unloaded`) < at(`#${r} undo provide`));             // 守卫: 依赖者卸载完才撤提供项
+  assert.ok(at(`#${r} undo put`) > at(`#${d} unloaded`));                 // 提供项之上的 put 也等着 (守卫挡整个卸载)
+  assert.ok(at(`#${r} done`) > at(`#${r} undo read`) && at(`#${r} resume`) > at(`#${r} done`));
+  assert.ok(!log.includes(`#${r} unloaded`));
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.strictEqual(m.fibers.get(d).phase, "active");
+  assert.strictEqual(m.bindings.get("b").C.find((c) => c.value === 1).token, tb1); // 读 a 之前的 put 就是原来那个
+  assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value).sort((x, y) => x - y), [1, 2, 100]);
+});
+check("提供 p 的插件: 依赖者在, a 消失时撤到读 a 之下等着, p 不在场, 依赖者也不在; a 回来两者都续上", () => {
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a")); m.install(prov("b"));
+  const r = m.install(rew(() => [I.put("b", 1), I.read("a"), I.provide("p", { n: 1 })], { provide: ["p"] }));
+  const d = m.install(dep);
+  m.settle();
+  m.dispose(pa); m.settle();
+  const f = m.fibers.get(r);
+  assert.ok(f.wait && f.phase === "loading");
+  assert.ok(!m.bindings.has("p"));
+  assert.strictEqual(m.fibers.get(d).phase, "inactive");
+  assert.deepStrictEqual(m.bindings.get("b").C.map((c) => c.value), [1]);
+  m.install(prov("a")); m.settle();
+  assert.strictEqual(m.fibers.get(r).phase, "active");
+  assert.strictEqual(m.fibers.get(d).phase, "active");
+});
+
 // 不碰键的资源与 on 登记 (edsl/FREER.md 32): 回卷留下它们, 从它们之后继续
 const counter = () => {
   const st = { acquired: 0, released: 0 };
@@ -149,6 +192,28 @@ if (process.argv[2]) {
     assert.notStrictEqual(named(m, "tagged")[0].token, tagged);
     m.emit("agent/created", { agent: "a1" }); m.settle();         // 反应的登记是续上之后重做的
     assert.ok(contribs(m).some((c) => c.v.restrict === "a1"));
+  });
+  check("生成的 x-maker: 提供 x 也回卷, 依赖者 x-user 先卸载才撤 x, 读 config 之前的 xm 留着 (Rewind.v 2026-12-27 起)", () => {
+    const m = new Manager();
+    m.install(P.tools_host); const cfg = m.install(P.config); const xm = m.install(P.x_maker); const xu = m.install(P.x_user);
+    m.settle();
+    assert.strictEqual(m.fibers.get(xm).phase, "active");
+    assert.strictEqual(m.fibers.get(xu).phase, "active");
+    const kept = named(m, "xm")[0].token, done = named(m, "xm-done")[0].token, used = named(m, "xu")[0].token;
+    const from = m.log.length;
+    m.restart(cfg); m.settle();
+    const log = m.log.slice(from);
+    const at = (l) => { const i = log.indexOf(l); assert.ok(i >= 0, `${l} 不在 ${JSON.stringify(log)}`); return i; };
+    assert.strictEqual(log.filter((l) => l.startsWith(`#${xm} `))[0], `#${xm} rewind config leave`);
+    assert.ok(at(`#${xu} unloaded`) < at(`#${xm} undo provide`));      // 守卫 held: 依赖者卸载完才撤提供
+    assert.ok(at(`#${xu} unloaded`) < at(`#${xm} undo put`));          // 提供之上的 xm-done 也等着
+    assert.ok(at(`#${xm} resume`) > at(`#${xm} done`));
+    assert.ok(!log.includes(`#${xm} unloaded`));
+    assert.strictEqual(m.fibers.get(xm).phase, "active");
+    assert.strictEqual(m.fibers.get(xu).phase, "active");
+    assert.strictEqual(named(m, "xm")[0].token, kept);
+    assert.notStrictEqual(named(m, "xm-done")[0].token, done);
+    assert.notStrictEqual(named(m, "xu")[0].token, used);
   });
   check("生成的 freer 程序逐条交出指令 (rt.js 的 freerGen)", () => {
     const { freerGen } = require("../runtime/rt.js");

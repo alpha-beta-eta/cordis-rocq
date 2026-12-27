@@ -31,7 +31,6 @@ let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~e
   in
   dup "dependency" (names inject @ names local @ names optional);
   dup "provided name" (names provide @ List.map fst exports);
-  if rewind && (provide <> [] || exports <> []) then invalid_arg "a rewind plugin cannot provide or export";
   { host;
     inject = names inject @ List.map Port.decl_name ports;
     local = names local;

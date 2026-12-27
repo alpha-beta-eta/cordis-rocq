@@ -724,9 +724,6 @@
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
      (for ([f (or (attribute pf) '())]) (check-platform! f))
      (define dat (and (attribute dspec) (parse-data #'dspec)))
-     ;; #:rewind (edsl/FREER.md 21): rt.js 只回卷不提供的根 fiber
-     (when (and (attribute rw) (pair? (append (ids 'p) (ids 'x))))
-       (raise-syntax-error 'define-plugin "#:rewind 的插件不能 #:provide 或 #:export [实现范围: rt.js 与 fork 还只回卷不提供的根; 演算已证提供键的根也能回卷 (Ext/Rewind.v)]" (attribute rw)))
      (with-syntax ([(i ...) (ids 'i)]
                    [dat dat]
                    [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]

@@ -44,7 +44,6 @@ let () =
     | "layers" -> (module Layer_plugins.Make)
     | "guards" -> (module Guards.Make)
     | "rewind" -> (module Rewind_plugins.Make)
-    | "rewind-provide" -> (module Negative.Rewind_provide)
     | "catch" -> (module Catch_plugins.Make)
     | "loop-provide" -> (module Negative.Loop_provide)
     | "par-try" -> (module Negative.Par_try)

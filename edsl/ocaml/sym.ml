@@ -154,7 +154,7 @@ module type S = sig
      只在不提供、不导出的插件的启动程序里 (分析器查), 分支里不能再写 try *)
   val par : ('a, 'o, 'p) prog list -> ('a, 'o, 'p) prog
   (* 加载中途等待 (edsl/FREER.md 26, 同 Racket 版的 (x <- await k)): 读可选键 k; k 不在时不失败, 停在这里等它出现.
-     不提供的根上就地续上 (只撤碰过 k 的项), 别处整个重新加载. 用了它的插件生成 freer 形式; 不能写在 par 的分支里 *)
+     根上 (没 spawn 过的; 提供东西的也是) 就地续上 (只撤碰过 k 的项), 别处整个重新加载. 用了它的插件生成 freer 形式; 不能写在 par 的分支里 *)
   val await : 'o Key.t -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
 
   val str : string -> value
@@ -211,7 +211,8 @@ module type S = sig
     ?export:('p Key.t * int) list -> ?data:Data.decl -> ?rewind:bool -> ?freer:bool -> ('a, 'o, 'p) prog -> plugin
   (* ?freer (edsl/PRINCIPLES.md P8): 用了 try_、par、await 的插件要声明, 否则生成时 invalid_arg; ?rewind 也算声明了.
      ?rewind (edsl/FREER.md 21): 依赖换了提供者时只撤到不再碰它的地方, 再从那里续上. JS 生成 freer 形式的程序;
-     不能与 provide、export 同用 (rt.js 只回卷不提供的根 fiber) *)
+     可以与 provide、export 同用 (Ext/Rewind.v 2026-12-27 起, rt.js 与 fork 核心 +fork.12 跟上): 回卷不留提供, 依赖者先卸载;
+     终止性 (Ext/RewindTerm.v) 仍只对不提供的证了 *)
 end
 
 (* 与 Racket 版的 when 展开方式相同, 以便两边的 AST 逐字一致 *)

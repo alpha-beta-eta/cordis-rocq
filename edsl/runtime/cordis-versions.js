@@ -83,7 +83,11 @@ const VERSIONS = {
     why: "加载句柄的 canUndo 还要求不提供、没有子 fiber: freer 程序在提供者、spawn 过的插件里不接住失败, rt.js 接 (theories/Ext/Catch.v 2026-12-27 的修订, edsl/FREER.md 22.5)",
   },
   "cordis@4.0.0-rc.16+fork.11": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 6c75e52 起 (canUndo 只要求没处置: 选择点在提供者、有子 fiber 的、子 fiber 里都能撤回)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 6c75e52 起 (canUndo 只要求没处置: 选择点在提供者、有子 fiber 的、子 fiber 里都能撤回)", adapter: false,
+    why: "核心的回卷还要求不提供: 声明 rewind 的提供者在依赖变了时整个重新加载, rt.js 只撤到不碰变了的键 (theories/Ext/Rewind.v 2026-12-27 的修订, e5dd5ee; edsl/FREER.md 21.3)",
+  },
+  "cordis@4.0.0-rc.16+fork.12": {
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 5eb502f 起 (提供服务的 fiber 也回卷: 不留提供, 依赖者放手之前什么也不撤)", adapter: true,
   },
   "@deepseek-ai/cordis@4.2.1+fork.9": {
     generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (ee53793–49f1c32), 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
@@ -98,7 +102,11 @@ const VERSIONS = {
     why: "核心是 +fork.10: 加载句柄的 canUndo 还要求不提供、没有子 fiber: freer 程序在提供者、spawn 过的插件里不接住失败, rt.js 接 (theories/Ext/Catch.v 2026-12-27 的修订, edsl/FREER.md 22.5)",
   },
   "@deepseek-ai/cordis@4.2.1+fork.12": {
-    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (3a41d51 起; 兼容层同 .11), 核心是 cordis@4.0.0-rc.16+fork.11", adapter: true,
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (3a41d51 起; 兼容层同 .11), 核心是 cordis@4.0.0-rc.16+fork.11", adapter: false,
+    why: "核心是 +fork.11: 核心的回卷还要求不提供: 声明 rewind 的提供者在依赖变了时整个重新加载, rt.js 只撤到不碰变了的键 (theories/Ext/Rewind.v 2026-12-27 的修订, e5dd5ee; edsl/FREER.md 21.3)",
+  },
+  "@deepseek-ai/cordis@4.2.1+fork.13": {
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (b2d0b2b 起; 兼容层同 .11), 核心是 cordis@4.0.0-rc.16+fork.12", adapter: true,
   },
 };
 

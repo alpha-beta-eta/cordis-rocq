@@ -269,6 +269,10 @@ val list_eqb : int list -> int list -> bool
 
 val rwalk : rState -> int list -> rView -> rProg -> rUndo list -> rProg option
 
+val radp : int -> rProg -> bool
+
+val rtotf : rComp -> bool
+
 val rkept : int list -> rUndo list -> bool
 
 val rnosp : rUndo list -> bool

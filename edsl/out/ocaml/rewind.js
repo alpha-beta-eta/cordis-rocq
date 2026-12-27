@@ -63,4 +63,40 @@ const tagger = {
   },
 };
 
-module.exports = { tools_host, config, tagger };
+const x_maker = {
+  name: "x-maker",
+  inject: ["tools", "config"],
+  local: [],
+  optional: [],
+  provide: ["x"],
+  exports: {"x": 0},
+  freer: true,
+  rewind: true,
+  body: () => {
+    return { op: I.put("tools", {"name": "xm", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["xm"])}), next: () => {
+      return { op: I.read("config"), next: (x1) => {
+        return { op: I.provide("x", {"kind": x1["prefix"]}), next: () => {
+          return { op: I.put("tools", {"name": "xm-done", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", ["xm-done"])}), next: () => {
+            return { done: true };
+          } };
+        } };
+      } };
+    } };
+  },
+};
+
+const x_user = {
+  name: "x-user",
+  inject: ["tools", "x"],
+  local: [],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("x");
+    yield I.put("tools", {"name": "xu", "public": true, "prio": 0, "exec": I.lazy("payload/echo.js", [x1["kind"]])});
+    return;
+  },
+};
+
+module.exports = { tools_host, config, tagger, x_maker, x_user };

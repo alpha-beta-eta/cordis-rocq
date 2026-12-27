@@ -21,3 +21,19 @@
   (on "agent/created" (ev)
     (put tools (record [restrict (field ev agent)] [deny "rm"])))
   (put tools (record [name "tagged"] [public #t] [prio 0] [exec (js "payload/echo.js" "tagged")])))
+
+;; 提供东西的回卷插件 (Ext/Rewind.v 2026-12-27 起, rt.js 与 fork 都回卷): config 换了提供者时撤到读 config 之前.
+;; 回卷不留提供 x: 先等依赖者 x-user 卸载, 才撤 xm-done 与 x; xm 留着. 从读 config 处续上, 再提供 x, x-user 重新加载
+(define-plugin x-maker
+  #:inject (tools config)
+  #:export (x)
+  #:rewind
+  (put tools (record [name "xm"] [public #t] [prio 0] [exec (js "payload/echo.js" "xm")]))
+  (cfg <- read config)
+  (provide x (record [kind (field cfg prefix)]))
+  (put tools (record [name "xm-done"] [public #t] [prio 0] [exec (js "payload/echo.js" "xm-done")])))
+
+(define-plugin x-user
+  #:inject (tools x)
+  (xv <- read x)
+  (put tools (record [name "xu"] [public #t] [prio 0] [exec (js "payload/echo.js" (field xv kind))])))

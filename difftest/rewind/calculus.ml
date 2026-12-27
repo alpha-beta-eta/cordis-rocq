@@ -915,6 +915,20 @@ let rec rwalk _UU03b3_ ds w p = function
       | _ -> None)
    | _ -> None)
 
+(** val radp : int -> rProg -> bool **)
+
+let rec radp k = function
+| PDone -> false
+| PFail -> true
+| POp (_, _, _UU03ba_) -> radp k (Obj.magic _UU03ba_ ())
+| PProvide (k', _, p') -> (||) ((=) k k') (radp k p')
+| PSpawn (_, p') -> radp k p'
+
+(** val rtotf : rComp -> bool **)
+
+let rtotf c =
+  forallb (fun k -> radp k c.body) c.provs
+
 (** val rkept : int list -> rUndo list -> bool **)
 
 let rkept ks acc =
@@ -1021,17 +1035,15 @@ let restep base _UU03b3_ ph _UU2113_ =
            (match f.parent with
             | Some _ -> None
             | None ->
-              (match (rprog base f.comp).provs with
-               | [] ->
-                 if rnosp (acc_of _UU03a3_L f.life0)
-                 then (match st0 (LDivert n) with
+              if (&&) (rtotf (rprog base f.comp))
+                   (rnosp (acc_of _UU03a3_L f.life0))
+              then (match st0 (LDivert n) with
+                    | Some g -> Some (g, (rset ph n (RRew ks)))
+                    | None ->
+                      (match st0 (LLeave n) with
                        | Some g -> Some (g, (rset ph n (RRew ks)))
-                       | None ->
-                         (match st0 (LLeave n) with
-                          | Some g -> Some (g, (rset ph n (RRew ks)))
-                          | None -> None))
-                 else None
-               | _ :: _ -> None))
+                       | None -> None))
+              else None)
          | _ -> None)
       | None -> None)
    | RDone n ->

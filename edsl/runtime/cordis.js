@@ -6,7 +6,7 @@
 //
 // 支持的 Cordis 按代际分两条线(edsl/FREER.md 第 28、29、33、37 节;版本表在 cordis-versions.js):
 //   通用线  dsh 带的 @deepseek-ai/cordis@4.2.1 (dsh 9e7a095, 0.3.0-rc.4)、上游 cordis@4.0.0-rc.16 (8dece7f);
-//   fork 线 私有 fork 的 cordis@4.0.0-rc.16+fork.11、换上 fork 核心的 dsh 兼容包 @deepseek-ai/cordis@4.2.1+fork.12。
+//   fork 线 私有 fork 的 cordis@4.0.0-rc.16+fork.12、换上 fork 核心的 dsh 兼容包 @deepseek-ai/cordis@4.2.1+fork.13。
 // 下面说的 Cordis 与演算的差别、碰内部的几处都是通用线的; fork 线见 FORK_KERNEL 与 nativeFreer。
 // 碰 Cordis 内部的几处都经按代际的内核 K() 走,下面写的是共同的做法,括号里注明各代的内部。fork 的内核只用公开接口:
 // 演算要的语义(失败按视图记录、串行撤销、可选依赖、回卷)在 fork 里,适配层在 fork 上不碰任何私有成员(第 33 节)。
@@ -215,7 +215,7 @@ const FORK_KERNEL = {
 };
 // dsh 换上 fork 核心的兼容包: 核心是 fork 的, 走 fork 线; 只是兼容层把 fiber.state 换成了 4.2 的数, 状态名从快照读
 const DSH_ON_FORK_KERNEL = { ...FORK_KERNEL, is: (f, name) => f.snapshot.state === name };
-// fork 一代 (rc.16+fork.11): fork 线的后端 (edsl/FREER.md 第 33 节), 外部读取另走 forkExt
+// fork 一代 (rc.16+fork.12): fork 线的后端 (edsl/FREER.md 第 33 节), 外部读取另走 forkExt
 const KERNELS = { "dsh-4.2": DSH_KERNEL, "upstream-rc16": RC16_KERNEL, "fork-rc16": FORK_KERNEL, "dsh-on-fork": DSH_ON_FORK_KERNEL };
 let kernelOf = null;
 function K() {
@@ -913,7 +913,8 @@ function machine(plugin, ctx, config, kx, st, inject) {
             return undefined;
           }
           // fork 线的 freer 程序: 绑定在提供者 Active 时才看得见 (rt.js 的 visible), 它的 Active 是程序走完。
-          // 所以先记下, 走完时才真的 provide; 走完以前自己读得到 (owned)。提供的插件不回卷, 走完以后一变就整个重新加载
+          // 所以先记下, 走完时才真的 provide; 走完以前自己读得到 (owned)。回卷时这一项总被撤掉 (屏障: provide 碰全部依赖;
+          // 核心也不留提供), 撤它要等依赖者放手, 续上以后走完时再 provide
           const item = { unpublish: null, run: () => { item.unpublish = publish(); } };
           // 当场 provide 失败 (占用冲突) 时不留在 pubs 里, 否则走完时会再 provide 一次
           if (st.shared.done || st.shared.eager) item.run();
@@ -1304,8 +1305,9 @@ function build(plugin, kx) {
 // fork 线 (edsl/FREER.md 第 33 节): 每个插件都交给 fork 的 @cordisjs/freer。freer 程序回卷、局部 catch、await、par 用 fork 核心的
 // 就地回卷; 生成器插件经 genFreer 成为一次性的 freer 链, 不回卷、不 catch, 只是借包让每项撤销都是 fiber 的效应。适配层只做两件事: 把 EDSL 的节点译成包的节点, 把每条有效应的 EDSL 指令放进一个包的 effect (machine 执行它,
 // 撤销项收进这个 effect 的撤销)。rt.js 的几条规则落在包的选项上:
-//   - 回卷 (rt.js 的 _rewindKeys): 嵌套的 (spawn 出来的) 与提供东西的插件不回卷 (rewind: false); 声明 rewind 的总回卷;
-//     其余只在停在 await 时回卷 ('await')。有子 fiber (spawn、反应子 fiber、each 成员) 时核心不回卷;
+//   - 回卷 (rt.js 的 _rewindKeys): 嵌套的 (spawn 出来的) 插件不回卷 (rewind: false); 声明 rewind 的总回卷;
+//     其余只在停在 await 时回卷 ('await')。有子 fiber (spawn、反应子 fiber、each 成员) 时核心不回卷。提供东西的也回卷
+//     (Ext/Rewind.v 2026-12-27 起; 要核心 +fork.12): 核心不留提供, 依赖者放手之前什么也不撤 (rt.js 的守卫 held);
 //   - 局部 catch (rt.js 的 _catchable): freer 程序都接住, 嵌套的 (spawn 出来的、反应子 fiber、each 成员)、提供东西的、有子 fiber 的
 //     也接 (Ext/Catch.v 2026-12-27 起; 要核心 +fork.11 的 canUndo); 外部失败 (ExternalError) 不接住;
 //   - 屏障 (rt.js 的 keptBy, 第 32 节): each、provide、层目标的 put 的 effect 碰全部声明的依赖, 任何一个变了都撤到它下面;
@@ -1348,7 +1350,6 @@ function nativeFreer(plugin, kx) {
   const { F, ExternalError } = freerPackage();
   const isFreer = !!plugin.freer;
   const top = !kx.entry;
-  const provides = plugin.provide.length > 0;
   const all = [...cinject(plugin, [...plugin.inject, ...plugin.optional]), ...localInject(plugin, kx)];
   // EDSL 键在 Cordis 里的名字; 不是 Cordis 的一次访问 (自己提供的键、环境端口、未声明) 时 null
   const nameOf = (k) => {
@@ -1480,7 +1481,7 @@ function nativeFreer(plugin, kx) {
     inject: [...cinject(plugin, plugin.inject), ...localInject(plugin, kx)],
     optional: cinject(plugin, plugin.optional),
     patient: patience.on,
-    rewind: !isFreer || !top || provides ? false : plugin.rewind ? true : "await",
+    rewind: !isFreer || !top ? false : plugin.rewind ? true : "await",
     catch: isFreer,
     body: () => wrap(cur, isFreer ? plugin.body() : genFreer(plugin.body(), F)),
     // 走完: 先前记下的 provide 现在才让别人看见 (占用冲突这时才报, 整个插件失败)

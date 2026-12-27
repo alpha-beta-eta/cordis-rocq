@@ -72,7 +72,7 @@ const I = {
   // 一次加载走出的交错是一个顺序程序;演算里是这个根在 Inactive 时换成了这个交错(Par.v 的 ps_pick)
   par: (branches) => ({ op: "par", branches }),
   // 加载中途等待(edsl/FREER.md 第 26 节):读一个键,它不在视图里时不失败,fiber 停在这条指令上(仍是 Loading,但不算在加载:
-  // 耐心调度照样开始别的 fiber)。键出现即视图变了:不提供的根 freer fiber 只撤掉碰过它的项、从撤到的地方续上
+  // 耐心调度照样开始别的 fiber)。键出现即视图变了:根 freer fiber(提供东西的也是)只撤掉碰过它的项、从撤到的地方续上
   // (theories/Ext/RewindOpt.v 的 ro_grow:Rewind.v 的 es_done、es_resume 加上换在场集,不必声明 rewind),别的照常卸载、重新加载。
   // 演算里它就是对可选键的 read,只是运行时不在键缺席时走这一步(不走的步不改变什么)
   await: (key) => ({ op: "await", key }),
@@ -1611,8 +1611,11 @@ class Manager {
     }
   }
   // ---- 局部回卷(theories/Ext/Rewind.v,edsl/FREER.md 第 21 节)
-  // 声明 rewind 的 freer 插件,作为根 fiber、不提供、没 spawn 过时,target 变了只撤到不再碰变了的键(es_rewind、es_done),
-  // 带着没撤的 put 等在 Loading(f.wait,视图去掉那些键):变了的键回来、留下的键没变,就从撤到的地方继续(es_resume);
+  // 声明 rewind 的 freer 插件,作为根 fiber、没 spawn 过时,target 变了只撤到不再碰变了的键(es_rewind、es_done),
+  // 提供东西的也回卷(Rewind.v 2026-12-27 起,cordis-rocq e5dd5ee:es_rewind 问的是 TotF,EDSL 的 provide 由分析保证走完必提供):
+  // keptBy 不留 provide 项,所以提供项总被撤掉;撤到它要走 _undo 的守卫 held,等依赖者卸载(离开 active 时 visible 已不给它们),
+  // 守卫在前,依赖者看到的始终是完整的提供者。终止性(Ext/RewindTerm.v)仍只对叶子(不提供的)证了。
+  // 回卷之后带着没撤的 put 等在 Loading(f.wait,视图去掉那些键):变了的键回来、留下的键没变,就从撤到的地方继续(es_resume);
   // 留下的键变了、被 dispose 或 restart 就放弃(es_give,f.give),全部卸载,途中又能撤到只碰新变的键时再等(es_deeper)。
   // 变了的键:声明的依赖里,现在的解析与视图里不同的(skip 里的不算)
   _changedKeys(f, skip = []) {
@@ -1625,7 +1628,7 @@ class Manager {
 
   _rewindKeys(f) {
     const p = f.plugin;
-    if (!(p.rewind || f.awaiting) || !p.freer || f.parent !== null || p.provide.length > 0 || f.disposed) return null;
+    if (!(p.rewind || f.awaiting) || !p.freer || f.parent !== null || f.disposed) return null;
     if (f.acc.some((u) => u.kind === "spawn")) return null;
     const ks = this._changedKeys(f);
     return ks.length > 0 ? ks : null;

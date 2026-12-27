@@ -242,6 +242,37 @@ await check('生成的 try-provider、try-reactor: 提供者与反应子 fiber �
   assert.deepStrictEqual(toolNames(root), [])
 })
 
+// 前端生成的 x-maker 与 x-user (racket/rewind.rkt), 与 test/rewind.js 在 rt.js 上的那项相同
+const R = require('../out/racket/rewind.js')
+await check('生成的 x-maker: 提供 x 也回卷 (Ext/Rewind.v 2026-12-27 起, 核心 +fork.12); x-user 先卸载才撤, xm 不撤不重做', async () => {
+  const root = new Context()
+  root.on('internal/error', () => {})
+  const puts = new Map(), unputs = new Map(), undone = []
+  hooks.observe = (ev, ctx, k, v) => {
+    const n = v?.name
+    if (n === undefined) return
+    if (ev === 'put') puts.set(n, (puts.get(n) ?? 0) + 1)
+    if (ev === 'unput') { unputs.set(n, (unputs.get(n) ?? 0) + 1); undone.push(n) }
+  }
+  root.plugin(toCordis(R.tools_host))
+  const cfg = root.plugin(toCordis(R.config))
+  const xm = root.plugin(toCordis(R.x_maker))
+  root.plugin(toCordis(R.x_user))
+  await settle()
+  assert.deepStrictEqual(toolNames(root).sort(), ['xm', 'xm-done', 'xu'])
+  cfg.dispose()
+  await settle()
+  assert.deepStrictEqual(toolNames(root), ['xm'], '读 config 之前的 xm 留着')
+  assert.strictEqual(contributions(root, 'x'), null, '回卷不留提供')
+  assert.deepStrictEqual(undone, ['xu', 'xm-done'], '依赖者先卸载, 才撤提供之上的 xm-done')
+  root.plugin(toCordis({ ...R.config, name: 'config2' }))
+  await settle()
+  assert.deepStrictEqual(toolNames(root).sort(), ['xm', 'xm-done', 'xu'])
+  assert.strictEqual(puts.get('xm'), 1); assert.strictEqual(unputs.get('xm'), undefined)
+  assert.strictEqual(puts.get('xm-done'), 2); assert.strictEqual(puts.get('xu'), 2)
+  assert.strictEqual(failureKind(xm), null)
+})
+
 offKeys()
 hooks.observe = () => {}
 out(`freer (${GEN}): ${checks} checks passed`)

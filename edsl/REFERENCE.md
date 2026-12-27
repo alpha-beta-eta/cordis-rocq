@@ -92,7 +92,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `#:platform (平台 …)` | 只在列出的平台上生成；平台名只能是 `linux`、`win32`、`darwin` | spawn 别的平台上的插件是链接期错误 |
 | `#:data …` | 持久数据（第 3.5 节） | |
 | `#:freer` | 声明插件用 freer 形式：`try`、`par`、`(read k #:wait)` 只能写在这样的插件里（edsl/PRINCIPLES.md P8）。这样的插件只在 fork 线上跑，通用线装插件时拒绝 | 没用到 freer 形式时照常生成，不算错 |
-| `#:rewind` | 局部回卷（edsl/FREER.md 第 21 节）：依赖换了提供者时只撤到不再碰它的地方，再从那里续上。生成 freer 形式的 `body`（第 9.3 节）；也算声明了 `#:freer` | 不能与 `#:provide`、`#:export` 同用（展开期错误）。只有根插件、没 spawn 过时才回卷，否则照常卸载 |
+| `#:rewind` | 局部回卷（edsl/FREER.md 第 21 节）：依赖换了提供者时只撤到不再碰它的地方，再从那里续上。生成 freer 形式的 `body`（第 9.3 节）；也算声明了 `#:freer` | 可以与 `#:provide`、`#:export` 同用（2026-12-27 起）：回卷撤掉自己提供的东西，先等依赖者卸载，续上以后再提供。只有根插件、没 spawn 过时才回卷，否则照常卸载 |
 
 一个名字只能是一种依赖（`inject`、`optional`、`local` 之一），也只能是私有或导出之一；同一个列表里不能重复。
 
@@ -137,7 +137,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | 语句 | 含义 | 检查 |
 |---|---|---|
 | `(x <- read k)` | `k` 是必需依赖、私有依赖或自己提供的键：读它的冻结部分 F。`k` 在 `#:optional` 里：在场时是它的 F，缺席时是"缺席"，用 `(present? x)` 区分 | `k` 要声明过；自己提供的键要先 `provide` 再读（分析）；端口要标了 `read` |
-| `(x <- read k #:wait)` | 加载中途等待（edsl/FREER.md 第 26 节）：可选依赖缺席时停在这里等它出现（不挡别的插件开始）。不提供的根上就地续上，只撤碰过 `k` 的项；别处整个重新加载。要求头部有 `#:freer` | `k` 要在 `#:optional` 里；不能写在 `par` 的分支里（分析） |
+| `(x <- read k #:wait)` | 加载中途等待（edsl/FREER.md 第 26 节）：可选依赖缺席时停在这里等它出现（不挡别的插件开始）。根插件（没 spawn 过的；提供东西的也是）上就地续上，只撤碰过 `k` 的项；别处整个重新加载。要求头部有 `#:freer` | `k` 要在 `#:optional` 里；不能写在 `par` 的分支里（分析） |
 | `(x <- read (world e))` | 向外部世界问请求 `e`，绑定回答 | 无 |
 | `(x <- read (world e) #:live)` | 持续的外部读取：世界通知回答变了时重新问，变了即重载这个组件（edsl/PROTOTYPE.md 10.58） | 无 |
 | `(x <- read entry)` | 所在作用域实例的条目（冻结） | 只能写在 `each` 与 `on #:scope` 的体里 |
@@ -446,7 +446,7 @@ lint 不做数据流，闸门有已知漏洞（edsl/PROTOTYPE.md 10.22），都�
 | 处理器经 `emit` 与 `spawn` 连成的事件图无环 | I3 | 证书的 B |
 | `#:live` 读到的回答不含自己的贡献 | I3 | **不查**（第 3.1 节） |
 | `par` 的分支里不写 `try`、`#:wait` 的读 | I4：撤到选择点、停下等键都会牵连别的分支 | 分析 |
-| `#:rewind` 不与 `#:provide`、`#:export` 同用；spawn 过的插件不回卷 | 无：实现范围。演算已证提供键的根也能回卷（`Ext/Rewind.v`，PRINCIPLES.md 第 3 节），rt.js 与 fork 还只回卷不提供的根；没 spawn 过是演算的前提（`NoSp`） | 展开期（Racket）、生成（OCaml）；spawn 只在运行时 |
+| 被 spawn 的、spawn 过的插件声明了 `#:rewind` 也不回卷，照常卸载 | 无：实现范围。演算的回卷也只对不持有 spawn 项的根（`Ext/Rewind.v` 的 `NoSp`） | 只在运行时 |
 | 自己提供的键先 `provide` 再读写 | I5 | 分析 |
 | 往可选依赖 `put` 写在 `(present? x)` 的测试里 | I5 | 分析 |
 | 子插件的私有依赖在每条 spawn 路径上都有祖先提供 | I5（跨插件） | 链接期 |
@@ -455,7 +455,9 @@ lint 不做数据流，闸门有已知漏洞（edsl/PROTOTYPE.md 10.22），都�
 | `try`、`par`、`(read k #:wait)` 只写在头部声明了 `#:freer`（或 `#:rewind`）的插件里 | 无：P8，后端能力在头部说出来 | 展开期（Racket）、生成（OCaml） |
 
 标"实现范围"的一条不出自任何不变量，只是演算与运行时还没做到。原先 `try` 也有三条（不写在提供名字的插件里、不写在反应里、spawn 过的不接），
-`Ext/Catch.v` 2026-12-27 放开以后 rt.js 与 fork 核心（`+fork.11`）跟上，三条都去掉了（edsl/PRINCIPLES.md 第 3 节，edsl/FREER.md 22.5）。其余检查是声明与形状的检查（键已声明且种类对、
+`Ext/Catch.v` 2026-12-27 放开以后 rt.js 与 fork 核心（`+fork.11`）跟上，三条都去掉了（edsl/PRINCIPLES.md 第 3 节，edsl/FREER.md 22.5）。
+`#:rewind` 原先也不能与 `#:provide`、`#:export` 同用；`Ext/Rewind.v` 同日放开、rt.js 与 fork 核心（`+fork.12`）跟上以后去掉了（FREER.md 21.5）。
+回卷要求的 `TotF`（每条走到 `Done` 的路径都提供每个键）就是上表第一行的 I1，由分析保证。其余检查是声明与形状的检查（键已声明且种类对、
 端口的形状、字面量的类型），不出自不变量。
 
 ### 8.3 按时机

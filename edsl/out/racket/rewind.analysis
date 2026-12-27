@@ -1,6 +1,10 @@
 tools-host: paths=1 maxlen=1 read=() read?=() put=() provide=(tools) spawn=() OK
 config: paths=1 maxlen=1 read=() read?=() put=() provide=(config) spawn=() OK
 tagger: paths=2 maxlen=5 read=(config) read?=() put=(tools) provide=() spawn=() OK
+x-maker: paths=1 maxlen=4 read=(config) read?=() put=(tools) provide=(x) spawn=() OK
+x-user: paths=1 maxlen=2 read=(x) read?=() put=(tools) provide=() spawn=() OK
 rank config = 0
-rank tagger = 1
+rank tagger = 2
 rank tools-host = 0
+rank x-maker = 1
+rank x-user = 2
