@@ -48,6 +48,7 @@ let () =
     | "loop-provide" -> (module Negative.Loop_provide)
     | "par-try" -> (module Negative.Par_try)
     | "par-await" -> (module Negative.Par_await)
+    | "live-self" -> (module Negative.Live_self)
     | "freer-undeclared" -> (module Negative.Freer_undeclared)
     | s -> failwith ("unknown set " ^ s)
   in

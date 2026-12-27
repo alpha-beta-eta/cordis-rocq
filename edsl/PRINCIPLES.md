@@ -129,7 +129,7 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 | `provide` 不能写在 `loop` 里 | I1:零次的路径漏了,两次的提供两次(FREER.md 24) | 不变量 |
 | `provide` 不能写在反应里 | I2 | 不变量 |
 | `update-data` 只能写在反应里 | I3:启动程序里写会重启自己(EDSL.md 20.1) | 不变量 |
-| `#:live` 读到的回答不要含自己的贡献 | I3:否则每次重载都改变回答,永不停 | 不变量,**未检查** |
+| `#:live` 读到的回答不要含自己的贡献 | I3:否则每次重载都改变回答,永不停 | 不变量,分析只查工具表(REFERENCE.md 3.1) |
 | `read` 只读冻结部分 F,读不到贡献 | I3 的一种保证:启动程序看不到共享状态 | 不变量 |
 | 发出者收不到自己的事件;事件图无环 | I3 | 不变量 |
 | `par` 的分支里不能写 `try` | I4:撤到它的栈深会连别的分支的项一起撤(FREER.md 25) | 不变量 |
@@ -217,6 +217,10 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 8. **提供键的 fiber 回卷**。`theories/Ext/Rewind.v` 的 `es_rewind` 去掉"不提供",换成 `TotF`;`theories/Ext/RewindTerm.v`
    的终止性限定在叶子的回卷(`LeafStep`)。前端的拒绝先留着,理由改为运行时;随后 rt.js 与 fork 核心(`+fork.12`)跟上,
    拒绝去掉(第 3 节末)。
+9. **I3:`#:live` 不含自己的贡献**。分析器(`racket/sym.rkt` 的 `live-check!`、`ocaml/interp.ml` 的 `live_check`)查工具表:
+   `#:live` 地读 `(record [kind "tools"] …)` 的插件或反应,它与它的反应往 `tools` 登记的名字不能落在 `prefix` 之内,看不出来的
+   也拒绝。OCaml 版的分析为此保留端口值的结构(`'sh arg = value`)。反例 `racket/bad/live-self.rkt` 与 `Negative.Live_self`。
+   世界的别的种类程序语句写不进去,只有载荷能;spawn 出的子插件不算。
 
 ## 5. 不收拢的
 
@@ -233,5 +237,5 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 - **提供者回卷的终止性**:`#:rewind` 与提供同用已经放开(第 3 节末),但回卷的终止性(`Ext/RewindTerm.v`)仍只证了叶子(不提供的
   fiber);提供者回卷时撤提供项会改依赖者的目标,那里的度量不付这笔账。安全、合流与存在形式的活性(`rewind_settles`)对提供者成立。
   回卷的 fiber 仍不能持有 spawn 项(`NoSp`)、仍是根。
-- **`#:live` 不含自己的贡献**(I3):运行时不查,只在文档里说。
+- **`#:live` 不含自己的贡献**(I3):分析只查工具表与插件自己的反应;spawn 出的子插件登记的工具、载荷写进世界的东西不查。
 - **P7 的模块拆分**:生成期的形式仍实现在 `lang.rkt` 里。

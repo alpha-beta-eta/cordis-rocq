@@ -120,6 +120,17 @@ module Par_await (S : Sym.S) = struct
   let plugins = [ racer ]
 end
 
+(* #:live 地读整张工具表, 又往 tools 登记自己的工具 (与 ../racket/bad/live-self.rkt 相同): I3 不自反馈 *)
+module Live_self (S : Sym.S) = struct
+  open S
+  let self_lister =
+    plugin ~name:"self-lister" ~inject:[ tools ] ~optional:[] ~provide:[]
+      (observe (record [ ("kind", str "tools") ]) (fun ts ->
+           put tools (record [ ("name", str "self-lister"); ("public", bool true); ("prio", int 0); ("exec", js "payload/echo.js" [ ts ]) ]) done_)
+        : ([ `Tools ], _, _) prog)
+  let plugins = [ self_lister ]
+end
+
 (* 写了 try_ 而没有声明 ~freer:true (与 ../racket/bad/freer-undeclared.rkt 相同; Racket 版是展开期错误, 这里是生成时的
    invalid_arg, edsl/PRINCIPLES.md P8) *)
 module Freer_undeclared (S : Sym.S) = struct

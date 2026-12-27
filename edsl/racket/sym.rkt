@@ -426,7 +426,8 @@
        ;; 可以 put 到可选键 k (演算的可选依赖: 在场的可选键进入视图, 程序可以对它操作, Ext/Optional.v)
        (λ (k κ) (prefix `(read? ,k) (κ `(opt ,k))))
        ;; 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 (Async.unfold 把拒绝读成 PFail)
-       (λ (e κ [w #f]) (let ([ev (if w '(observe) '(ext))]) (append (prefix ev (κ 'sym)) (list (list ev 'fail)))))
+       ;; 持续的外部读取记下请求 (I3 的检查看它, 见 analyze 的 live-check!)
+       (λ (e κ [w #f]) (let ([ev (if w `(observe ,e) '(ext))]) (append (prefix ev (κ 'sym)) (list (list ev 'fail)))))
        (λ (k e p) (prefix `(put ,k ,e) p))
        (λ (k e p) (prefix `(provide ,k) p))
        ;; mount 在分析里记作 (mount c): 秩、报告行里的 spawn= 与 spawn 一样算; 链接期的 kSub 与私有依赖不经它 (见 link-check)
@@ -518,6 +519,31 @@
                [(list? d) (for ([f (cadr ev)] #:unless (assoc f d)) (err! "update-data of undeclared field ~a" f))])]
         [(on) (for ([h (caddr ev)]) (walk h #t (cadddr ev)))])))
   (for ([path paths]) (walk path #f))
+  ;; I3 不自反馈 (edsl/REFERENCE.md 3.1): #:live 地读工具表的 fiber, 回答不能含它自己与它的反应往 tools 登记的工具,
+  ;; 否则每次重载撤回又登记, 回答一变再变, 永不停. 名字或前缀不是字面量、看不出是否排除在外的也拒绝 (同 OCaml 版).
+  ;; 世界的别的种类 (文件、设置、资源) 程序语句写不进去, 只有载荷能, 那是相对保证 (第 6 节)
+  (define (fld r f) (and (pair? r) (eq? (car r) 'record) (let ([kv (assoc f (cdr r))]) (and kv (cdr kv)))))
+  (define (lit v) (and (pair? v) (eq? (car v) 'lit) (cadr v)))
+  (define (tool-names ps)
+    (append* (for*/list ([pa ps] [ev pa] #:unless (symbol? ev))
+               (case (car ev)
+                 [(put) (cond [(not (equal? (cadr ev) "tools")) '()]
+                              [(and (pair? (caddr ev)) (eq? (car (caddr ev)) 'record))
+                               (let ([n (fld (caddr ev) "name")]) (if n (list n) '()))]
+                              [else (list 'sym)])]
+                 [(on) (tool-names (caddr ev))]
+                 [else '()]))))
+  (define (live-check! ps)
+    (define ns (tool-names ps))
+    (for* ([pa ps] [ev pa] #:when (and (pair? ev) (eq? (car ev) 'observe) (equal? (lit (fld (cadr ev) "kind")) "tools")))
+      (define pf (fld (cadr ev) "prefix"))
+      (for ([n ns])
+        (define s (lit n))
+        (cond [(or (not (string? s)) (and pf (not (string? (lit pf)))))
+               (err! "live read of tools: cannot tell whether own tools are excluded")]
+              [(or (not pf) (string-prefix? s (lit pf))) (err! "live read of tools covers own tool ~a" s)])))
+    (for* ([pa ps] [ev pa] #:when (and (pair? ev) (eq? (car ev) 'on))) (live-check! (caddr ev))))
+  (live-check! paths)
   ;; 完整提供: 每条到达 done 的路径恰好提供每个声明的键一次
   (for ([path paths] #:when (eq? (last path) 'done))
     (define provided (for/list ([ev path] #:when (and (pair? ev) (eq? (car ev) 'provide))) (cadr ev)))

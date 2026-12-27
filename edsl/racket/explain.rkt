@@ -49,6 +49,14 @@
              p k k k I1)]
     [(regexp #rx"^a path to done provides (.+) twice$" (list _ k))
      (format "插件 ~a 有一种走法提供了两次 ~a: 第二次会因为 ~a 已被占用而失败, 整个插件随之卸下.~a" p k k I1)]
+    [(regexp #rx"^live read of tools covers own tool (.+)$" (list _ n))
+     (format (string-append "插件 ~a 用 #:live 读工具表, 回答里有它自己 (或它的反应) 登记的 ~a: 每次重载先撤回 ~a 再登记, 回答一变再变, "
+                            "永远停不下来. 用 prefix 把自己登记的工具排除在外.~a")
+             p n n I3)]
+    [(regexp #rx"^live read of tools: cannot tell whether own tools are excluded$")
+     (format (string-append "插件 ~a 用 #:live 读工具表, 又往 tools 登记了工具, 但名字或 prefix 不是字面量, 生成时看不出自己的工具是否排除在外; "
+                            "回答若含自己的贡献, 每次重载都会改变回答, 永远停不下来. 名字与 prefix 写成字面量.~a")
+             p I3)]
     [(regexp #rx"^update-data outside a reaction$")
      (format "插件 ~a 在启动程序里写了 update-data: 写即重启根, 启动程序里写会自己重启自己. 把它写在反应里.~a" p I3)]
     [(regexp #rx"^await inside a par branch$")

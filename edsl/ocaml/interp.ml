@@ -422,7 +422,7 @@ type aval = Alit_s of string | Alit_i of int | Alit_b of bool | Arec of (string 
           | Aopt of string | Apresent of string
 
 type ev =
-  | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Present of string
+  | Read of string | ReadOpt of string | Put of string * aval | Provide of string | Ext | Observe of aval | Present of string
   | Spawn of string | Mount of string | On of string * path list * string list | Resource of string | Entry | Emit of string
   | Data | UpdateData of string list | Try | Par of string list | Await of string
 and path = ev list * bool
@@ -430,7 +430,7 @@ and path = ev list * bool
 module Ana = struct
   type ('a, 'o, 'p) prog = path list
   type value = aval
-  type 'sh arg = unit
+  type 'sh arg = value
   type plugin = { name : string; d : decl; paths : path list }
 
   let prefix e ps = List.map (fun (es, d) -> (e :: es, d)) ps
@@ -440,7 +440,8 @@ module Ana = struct
   let read_opt k kont = prefix (ReadOpt (Key.name k)) (kont (Aopt (Key.name k)))
   (* 外部读取: 回答取符号值 (对任意世界), 另加一条拒绝即失败的路径 *)
   let ext _ kont = prefix Ext (kont Aother) @ [ ([ Ext ], false) ]
-  let observe = ext (* 分析里与 ext 相同: 回答取符号值, 另加拒绝即失败的路径 *)
+  (* 分析里同 ext, 另记下请求 (I3 的检查看它) *)
+  let observe e kont = prefix (Observe e) (kont Aother) @ [ ([ Observe e ], false) ]
   let put k e p = prefix (Put (Key.name k, e)) p
   let provide k _ p = prefix (Provide (Key.name k)) p
   let spawn (c : plugin) p = prefix (Spawn c.name) p
@@ -483,8 +484,9 @@ module Ana = struct
   let present = function Aopt k -> Apresent k | _ -> Aother
   let js _ _ = Aother let eq _ _ = Aother let not_ _ = Aother
 
-  let shaped _ = ()
-  let put_port k () p = prefix (Put (Port.name k, Aother)) p
+  (* 端口的值也保留结构: I3 的检查看往 tools 登记的工具名 (端口不查贡献字段, 见 analyze) *)
+  let shaped kvs = Arec kvs
+  let put_port k e p = prefix (Put (Port.name k, e)) p
   let read_port k kont = prefix (Read (Port.name k)) (kont Aother)
   let read_port_opt k kont = prefix (ReadOpt (Port.name k)) (kont (Aopt (Port.name k)))
   let await_port k kont = prefix (Await (Port.name k)) (kont Aother)
@@ -493,7 +495,7 @@ module Ana = struct
   type 's here = unit
   let on_scoped ev sc _ kont p = prefix (On (ev, kont Aother (), Scope.ports sc)) p
   let each_scoped sc kont p = prefix (On ("", kont Aother (), Scope.ports sc)) p
-  let put_scoped () k () p = prefix (Put (Scope.port_name k, Aother)) p
+  let put_scoped () k _ p = prefix (Put (Scope.port_name k, Aother)) p
   (* 条目键是子 fiber 的依赖, 不是插件声明的键: 不查声明, 只记下这一步 *)
   let entry () kont = prefix Entry (kont Aother)
   let data kont = prefix Data (kont Aother)
@@ -557,7 +559,7 @@ module Ana = struct
           | Try -> ()
           (* 并发 (edsl/FREER.md 25): rt.js 与 fork 的包在每个 fiber 上交错 (提供者、反应都可以写) *)
           | Par bad -> List.iter (fun f -> err (f ^ " inside a par branch")) bad
-          | Ext -> ()
+          | Ext | Observe _ -> ()
           | Resource _ | Entry | Emit _ -> ()
           (* 持久数据 (edsl/PERSIST.md, 同 Racket 版) *)
           | Data -> if p.d.data = None then err "data without a data declaration"
@@ -571,6 +573,43 @@ module Ana = struct
         es
     in
     List.iter (walk false []) p.paths;
+    (* I3 不自反馈 (同 Racket 版的 live-check!): #:live 地读工具表的 fiber, 回答不能含它自己与它的反应往 tools 登记的工具 *)
+    let fld r f = match r with Arec kvs -> List.assoc_opt f kvs | _ -> None in
+    let rec tool_names ps =
+      List.concat_map
+        (fun (es, _) ->
+          List.concat_map
+            (function
+              | Put ("tools", (Arec _ as e)) -> (match fld e "name" with Some n -> [ n ] | None -> [])
+              | Put ("tools", _) -> [ Aother ]
+              | On (_, hs, _) -> tool_names hs
+              | _ -> [])
+            es)
+        ps
+    in
+    let rec live_check ps =
+      let ns = tool_names ps in
+      List.iter
+        (fun (es, _) ->
+          List.iter
+            (function
+              | Observe rq when fld rq "kind" = Some (Alit_s "tools") ->
+                  let pf = fld rq "prefix" in
+                  List.iter
+                    (fun n ->
+                      match (n, pf) with
+                      | Alit_s s, None -> err ("live read of tools covers own tool " ^ s)
+                      | Alit_s s, Some (Alit_s p) ->
+                          if String.length s >= String.length p && String.sub s 0 (String.length p) = p then
+                            err ("live read of tools covers own tool " ^ s)
+                      | _ -> err "live read of tools: cannot tell whether own tools are excluded")
+                    ns
+              | On (_, hs, _) -> live_check hs
+              | _ -> ())
+            es)
+        ps
+    in
+    live_check p.paths;
     List.iter
       (fun (es, d) ->
         if d then
