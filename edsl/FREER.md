@@ -1048,7 +1048,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
   - 4.2 撤销一个作用时,它 yield 的撤销函数倒着一个接一个跑,任何一步失败(同步抛出或异步拒绝)后面的就不跑了。fork 照样跑完,再把失败合成 `SuppressedError`(上一轮查实的那一处)。
   - 兼容层改由自己收集生成器作用:交给 fork 的生成器先 yield 一个总的撤销函数,再把原生成器 yield 的撤销函数经 fork 的 `_collect` 收进自己的列表。yield 出不是函数的值时,和 4.2 一样抛 `TypeError('Invalid effect')`。
   - 异步生成器的第一段要在 fork 自己推动它的那一刻开始跑。晚几个微任务,subagent 的测试就成片失败:`registerTestAgent` 不等作用,接着就要用第一段登记的 agent。
-- **fiber 的 `dispose` 保住身份,且不可 then。**fork 的 `fiber.dispose` 是一个作用的撤销函数,可 then(等 setup 落定,交出内部的 `settle`);4.2 的不可 then。异步生成器 `yield fiber.dispose` 会先 await 它,收走的就成了 `settle`,原来的撤销函数留在外层的列表里。兼容层的代理交出这类函数时换成一个不可 then 的替身,每个函数一个,身份稳定,收集时再换回原函数。不换身份是必要的:插件把 `fiber.dispose` 交给外层作用收走,fork 按身份把它从原来的列表里移出来。
+- **fiber 的 `dispose` 保住身份,且不可 then。**fork 的 `fiber.dispose` 是一个作用的撤销函数,可 then(等 setup 落定,交出内部的 `settle`);4.2.1 的也可 then(兑现为内部的撤销函数,dsh `9e7a095` 的 `vendor/cordis/src/fiber.ts` 中 `wrapper.then`),所以下面的替身对 4.2 也是偏离。异步生成器 `yield fiber.dispose` 会先 await 它,收走的就成了 `settle`,原来的撤销函数留在外层的列表里。兼容层的代理交出这类函数时换成一个不可 then 的替身,每个函数一个,身份稳定,收集时再换回原函数。不换身份是必要的:插件把 `fiber.dispose` 交给外层作用收走,fork 按身份把它从原来的列表里移出来。
 - **撤掉服务时不等提供者的子 fiber。** auto-review 整个文件 40 个测试因此挂住。fork 撤掉一个服务时,如果提供者正在卸载,要等它的子 fiber 都处置完(子 fiber 不 inject 也能读这个服务);4.2 只让出一次。测试夹具先 yield 各插件的 `dispose`,再 yield `ctx.provide('shell')`。按 4.2 的次序撤销时,provide 排在这些子 fiber 之前,等它们就是等排在自己后面的撤销,于是死锁。兼容层按 4.2 不等。
 - **监听器一直收到事件,直到被撤销。** 弄坏了 cua 的 1 个(见本项末条)。
   - fork 的派发跳过 fiber 已离开 ACTIVE 的监听器(`isDetached`),4.2 的监听器要等它的作用撤销才停。
@@ -1155,6 +1155,6 @@ WSL(以 root 运行)、node v24.24.0。
   "没有权限就报错"的几个测试(out-of-process、agent-instructions、storage-sqlite、cordis-include-journal 等),没有桌面会话
   (GIO、文件管理器、open-in-app),真实的 Claude Code SDK(subagent-claude-code 3 个),沙箱(exec-host 3 个、bash-sandbox)。
 - 只在兼容包上失败的 8 个:37.6 的 7 个,加上 session-persistence-sqlite 的 `cold.spec.ts` 一个计数断言。它在 5 秒超时那一轮
-  只在 4.2.1 上失败(期望 34 得 22),单独重跑也时过时不过,与 Cordis 无关。所以只在兼容包上稳定失败的仍是那 7 个。
+  只在 4.2.1 上失败(期望 34 得 22),60 秒这一轮只在兼容包上失败;12-27 在 4.2.1 上单独跑 4 次都过。失败随轮次换边,看来是全量负载下的时序,与 Cordis 无关。所以只在兼容包上稳定失败的仍是那 7 个。
 
 以后量这个差距用 60 秒超时:`test.sh` 随后改成默认 `--testTimeout=60000`(`DSH_TEST_TIMEOUT` 可改);4.2.1 上的 17 个是这台 WSL(root)上的基线。
