@@ -92,7 +92,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `#:platform (平台 …)` | 只在列出的平台上生成；平台名只能是 `linux`、`win32`、`darwin` | spawn 别的平台上的插件是链接期错误 |
 | `#:data …` | 持久数据（第 3.5 节） | |
 | `#:freer` | 声明插件用 freer 形式：`try`、`par`、`(read k #:wait)` 只能写在这样的插件里（edsl/PRINCIPLES.md P8）。这样的插件只在 fork 线上跑，通用线装插件时拒绝 | 没用到 freer 形式时照常生成，不算错 |
-| `#:rewind` | 局部回卷（edsl/FREER.md 第 21 节）：依赖换了提供者时只撤到不再碰它的地方，再从那里续上。生成 freer 形式的 `body`（第 9.3 节）；也算声明了 `#:freer` | 可以与 `#:provide`、`#:export` 同用（2026-12-27 起）：回卷撤掉自己提供的东西，先等依赖者卸载，续上以后再提供。spawn 过的也回卷（同日起）：先处置子插件、等它移除，续上以后再 spawn。只有根插件回卷，被 spawn 的照常卸载 |
+| `#:rewind` | 局部回卷（规则见 9.4.1）：依赖换了提供者时只撤到不再碰它的地方，再从那里续上。生成 freer 形式的 `body`（第 9.3 节）；也算声明了 `#:freer` | 可以与 `#:provide`、`#:export` 同用（2026-12-27 起）：回卷撤掉自己提供的东西，先等依赖者卸载，续上以后再提供。spawn 过的也回卷（同日起）：先处置子插件、等它移除，续上以后再 spawn。只有根插件回卷，被 spawn 的照常卸载 |
 
 一个名字只能是一种依赖（`inject`、`optional`、`local` 之一），也只能是私有或导出之一；同一个列表里不能重复。
 
@@ -137,7 +137,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | 语句 | 含义 | 检查 |
 |---|---|---|
 | `(x <- read k)` | `k` 是必需依赖、私有依赖或自己提供的键：读它的冻结部分 F。`k` 在 `#:optional` 里：在场时是它的 F，缺席时是"缺席"，用 `(present? x)` 区分 | `k` 要声明过；自己提供的键要先 `provide` 再读（分析）；端口要标了 `read` |
-| `(x <- read k #:wait)` | 加载中途等待（edsl/FREER.md 第 26 节）：可选依赖缺席时停在这里等它出现（不挡别的插件开始）。根插件（提供东西的、spawn 过的也是）上就地续上，只撤碰过 `k` 的项；别处整个重新加载。要求头部有 `#:freer` | `k` 要在 `#:optional` 里；不能写在 `par` 的分支里（分析） |
+| `(x <- read k #:wait)` | 加载中途等待（规则见 9.4.4）：可选依赖缺席时停在这里等它出现（不挡别的插件开始）。根插件（提供东西的、spawn 过的也是）上就地续上，只撤碰过 `k` 的项；别处整个重新加载。要求头部有 `#:freer` | `k` 要在 `#:optional` 里；不能写在 `par` 的分支里（分析） |
 | `(x <- read (world e))` | 向外部世界问请求 `e`，绑定回答 | 无 |
 | `(x <- read (world e) #:live)` | 持续的外部读取：世界通知回答变了时重新问，变了即重载这个组件（edsl/PROTOTYPE.md 10.58） | 无 |
 | `(x <- read entry)` | 所在作用域实例的条目（冻结） | 只能写在 `each` 与 `on #:scope` 的体里 |
@@ -265,9 +265,9 @@ g ::= #t | "名字"                       ; 公开名出现
 |---|---|
 | `(when c s …)` | `c` 为真时执行 `s …`，然后接着往下 |
 | `(if c (s …) (t …))` | 两个分支各是一个语句列表，外面要再套一层括号 |
-| `(try (s …) (else h …))` | 局部 catch（edsl/FREER.md 第 22 节）：`s …` 中途失败（`fail`、操作失败）时撤到 try 之前，改走 `h …`；两条都走完接着往下。要求头部有 `#:freer`，插件生成 freer 形式的 `body`（第 9.3 节）。提供或导出名字的插件、反应里、spawn 过的插件里都能写，都接（edsl/FREER.md 22.5）；`par` 的分支里不能写（I4）。外部失败不接 |
-| `(loop (x e) #:max n s …)` | 有界循环（第 24 节）：对列表 `e` 的每一项 `x` 走 `s …`，再接着往下。`n` 是正的整数常量；`e` 不是列表或长过 `n` 时程序失败（可被 `try` 接住）。循环里不能 `provide`（I1：零次的路径漏了，两次的提供两次） |
-| `(par (s …) (t …) …)` | fiber 内的并发（第 25 节）：至少两个分支交错着走，全走完再往下；一个分支等外部回答时别的分支照走。分支里绑定的名字出不了分支。要求头部有 `#:freer`。提供名字的插件、反应里都能写(提供在走完时生效)；分支里不能写 `try`、`#:wait` 的读（I4）。分支失败时等在途的回答落地再失败 |
+| `(try (s …) (else h …))` | 局部 catch（规则见 9.4.2）：`s …` 中途失败（`fail`、操作失败）时撤到 try 之前，改走 `h …`；两条都走完接着往下。要求头部有 `#:freer`，插件生成 freer 形式的 `body`（第 9.3 节）。提供或导出名字的插件、反应里、spawn 过的插件里都能写，都接（edsl/FREER.md 22.5）；`par` 的分支里不能写（I4）。外部失败不接 |
+| `(loop (x e) #:max n s …)` | 有界循环（edsl/FREER.md 第 24 节）：对列表 `e` 的每一项 `x` 走 `s …`，再接着往下。`n` 是正的整数常量；`e` 不是列表或长过 `n` 时程序失败（可被 `try` 接住）。循环里不能 `provide`（I1：零次的路径漏了，两次的提供两次） |
+| `(par (s …) (t …) …)` | fiber 内的并发（规则见 9.4.3）：至少两个分支交错着走，全走完再往下；一个分支等外部回答时别的分支照走。分支里绑定的名字出不了分支。要求头部有 `#:freer`。提供名字的插件、反应里都能写(提供在走完时生效)；分支里不能写 `try`、`#:wait` 的读（I4）。分支失败时等在途的回答落地再失败 |
 
 条件 `c` 是表达式。条件只能来自操作的结果和字面量：分析时两边都走，所以分析器能枚举每条到达末尾的路径。
 
@@ -524,12 +524,12 @@ fiber.dispose();
 ```
 
 `toCordis(plugin, { instance })` 把生成的插件变成 Cordis 插件。适配层先认所用的 Cordis（版本表 `runtime/cordis-versions.js`，
-edsl/FREER.md 第 28 节），按代际走两条线之一（edsl/FREER.md 33.1）：
+9.4.6），按代际走两条线之一（9.4.6）：
 
 - **通用线**：dsh 带的 `@deepseek-ai/cordis@4.2.1`（dsh `9e7a095`，0.3.0-rc.4）与上游 `cordis@4.0.0-rc.16`（`8dece7f`）。交回 `{ name, inject, apply }`。适配层把 Cordis 的语义
   拉回演算：撤销栈后进先出串行执行（Cordis 本来并发执行 disposer）、每条指令之间检查这次加载是否还算数、失败按视图记录、
   可选依赖用外壳 fiber 实现、导出名经选择器解析。freer 程序（头部有 `#:freer` 或 `#:rewind` 的）在这里被拒绝。
-- **fork 线**：私有 fork 的核心 `cordis@4.0.0-rc.16+fork.10`（`.8`、`.9` 也支持），以及换上 fork 核心的 dsh 兼容包 `@deepseek-ai/cordis@4.2.1+fork.11`（`.9`、`.10` 认得但拒绝，README.md"两条线"）。
+- **fork 线**：私有 fork 的核心 `cordis@4.0.0-rc.16+fork.13`，以及换上这个核心的 dsh 兼容包 `@deepseek-ai/cordis@4.2.1+fork.14`。fork 与兼容包更早的版本都认得但拒绝，理由写在版本表里（9.4.6）。
   插件交给 fork 的 `@cordisjs/freer`，交回的组件另带 `optional`、`patient`、`serial`、`resume` 等选项；后进先出、失败按视图记录、
   可选依赖由 fork 的核心做，适配层只用公开接口。导出名仍经选择器解析。
 
@@ -571,6 +571,92 @@ const hello = {
 写了 `#:host` 的插件还有 `host` 字段。`body` 是生成器，每条语句交出一条指令（`I.read`、`I.readOpt`、`I.put`、`I.provide`、`I.spawn`、`I.on`、`I.each`、`I.entry`、`I.emit`、
 `I.data`、`I.updateData`、`I.resource`、`I.ext`、`I.fail`），读的结果由运行时送回生成器。手写这样的对象也能装进 `rt.js`，
 但静态检查与证书只覆盖 EDSL 写的。
+
+### 9.4 freer 程序怎样走
+
+本节是 edsl/FREER.md（第 21–37 节，按日期记的实现与实测）的结论，以 2026-12-27 为准；两处不一致时以本节为准。
+用了 `#:rewind`、`try`、`par` 或 `(read k #:wait)` 的插件是 freer 程序，生成 9.3 节的节点形式。rt.js 与 fork 线跑它们，
+通用线拒绝（9.4.6）。
+
+#### 9.4.1 局部回卷
+
+一个 fiber 回卷，要同时满足：freer 程序；声明了 `#:rewind`，或者此刻停在 `#:wait` 的读上；是根；没被 dispose
+（rt.js 的 `_rewindKeys`）。提供东西的、spawn 过的根也回卷（2026-12-27 起）；被 spawn 的插件声明了也不回卷，照常卸载。
+回卷时，它的依赖里解析变了的键（ks）上的项要撤掉，fiber 不整个卸载：
+
+| 一步 | 做什么 | 演算（`Ext/Rewind.v`） |
+|---|---|---|
+| `rewind` | 转去卸载，记下 ks | `es_rewind` |
+| `undo`、`retire` | 逐项撤；撤到 spawn 项先处置子 fiber，等它移除 | 核心的 `LUndo`，`es_retire` |
+| `done` | 撤销栈里只剩能留下的项时停下，回到 Loading 等着，视图去掉 ks | `es_done` |
+| `resume` | 依赖又都能解析、留下的键没变时，从栈顶那一项记下的节点续上 | `es_resume` |
+| `give`、`deeper` | 等着时留下的键变了、被 dispose 或 restart，就放弃、接着卸载；放弃途中又有键变了而栈里的项都不碰它，带着新的 ks 再等 | `es_give`、`es_deeper` |
+
+**能留下的项**（`keptBy`）：不碰 ks 的 put 与读（freer 程序的读入撤销栈，逆是恒等），以及资源与 `on` 登记（不论 ks）。
+提供项、spawn 项（反应子 fiber、each 成员也是）、`each`、层目标的 put 都不留，回卷一定撤到它们下面；栈顶是 `par` 分支里的项时
+也不从那里续上。所以回卷总要撤掉自己的提供（依赖者先卸载，守卫 `held`）与子 fiber。
+
+等着的 fiber 处在 Loading，但不挡去掉的键的提供者卸载，耐心调度也不把它算作在加载。续延要能调第二次：前端生成的代码按构造满足
+（没有可变变量），手写的节点不查。外部回答变了不回卷，整个组件重来（`reconfigure`）。
+
+#### 9.4.2 局部 catch
+
+`try` 接程序失败（`fail`、抛错）与操作失败（被拒、解析不了），不接外部失败。接住的是最内层的开着的选择点：撤到它记下的栈深，
+回到 Loading，改走 handler，外层的选择点照旧开着；handler 里再失败由外层接，没有外层就整个卸载。被 dispose 的不接。提供者、
+反应子 fiber、spawn 过的插件里都接（2026-12-27 起）：撤到的提供项要等没人持有，spawn 项先处置子 fiber。重新加载从主体开始，
+上回走过的 handler 不算数。
+
+#### 9.4.3 并发
+
+`par` 的分支在每个 fiber 上真的交错：每步挑一个分支走一条指令（rt.js 默认轮流），一个分支等外部回答或异步获取时别的分支照走，
+分支共用撤销栈。到了的回答在交错里排在它落地的那一步。一个分支失败，别的分支不再开始新指令，在途的回答都落地以后整个加载才失败，
+`par` 外面的 `try` 照常接；视图变了、restart、crash 也等在途的落地。分支里嵌套的 `par` 依次走。分支里不能写 `try` 与
+`#:wait` 的读（I4，8.2）。分支之间不传值，启动程序又看不到贡献，所以分支看不见彼此。
+
+#### 9.4.4 加载中途等待与提供的时机
+
+`#:wait` 的键不在时，fiber 停在这条读上：仍是 Loading，但不算在加载，耐心调度照样开始别的 fiber（包括它在等的提供者），
+`why`/`explain` 报告在等哪个键。键出现时，满足 9.4.1 条件的 fiber 就地回卷：只撤碰过这个键的项（例如之前在场测试为假的那一读
+和它之后的），重走到这条读；不满足的（被 spawn 的、生成器形式的）整个重新加载。可选键出现、消失、换实现都算视图变了。
+
+freer 程序的 `provide` 在程序走完（Active）时才让别人看见，生成器插件的在执行到那条语句时就让别人看见。
+
+#### 9.4.5 有什么证明
+
+| 特性 | 演算与定理 | 只靠测试或对拍的 |
+|---|---|---|
+| 局部回卷 | `Ext/Rewind.v`：安全、合流、异步安全、活性；`Ext/RewindTerm.v`：终止；`Ext/RewindResume.v`、`Ext/ForestResume.v`：续点满足前提，fork 续上的就是它；`Ext/RewindKeyFree.v`：留下资源与 `on` 仍是 `Kept` | rt.js 的续点（`difftest/rewind/`，长度 3 全部一致）；带编排步的合流 |
+| 回卷要的完整提供 | `Edsl/ProvLinear.v`：分析器的 I1 检查不报错时，每条到末尾的路径恰好提供每个声明的键一次（`AllDoneProv`，即 `TotF`） | 分析器与证过的检查结论相同（`difftest/i1/`）；`try`、`par`、`#:wait` 在检查之内、不在定理之内 |
+| 局部 catch | `Ext/Catch.v`：安全、恢复（撤掉的不留痕迹） | 合流与终止没有证明；rt.js 的接法（`difftest/catch/`） |
+| 并发 | `Ext/Par.v`：换成另一种交错保持不变式 | 一次加载走出的就是某个交错（`test/par.js`，随机程序） |
+| 中途等待 | `Ext/RewindOpt.v`：键出现时就地续上（`ro_grow`，提供者与 spawn 过的根也算），安全、恢复；`Ext/RewindOptResume.v`：续点由计算判定 | rt.js 的停止点满足前提（`test/await.js`） |
+| 试运行 | 无 | 别的 fiber 不走时预测等于真的加载（`test/dryrun.js`） |
+
+#### 9.4.6 两条后端线与版本
+
+| | 通用线 | fork 线 |
+|---|---|---|
+| 跑在哪 | dsh 带的 Cordis 4.2.1、上游 rc.16 | 私有 fork 的核心、换上它的 dsh 兼容包 |
+| 语义由谁实现 | 适配层自己（必要时碰 Cordis 的内部，经代际内核 `K()`） | fork 的核心与 `@cordisjs/freer`，适配层只做翻译、只用公开接口 |
+| freer 程序 | 拒绝：`toCordis` 时抛错；生成器插件 spawn freer 子插件，这条 spawn 是操作失败 | 支持（回卷、catch、中途等待、真并发） |
+| 参照 | rt.js 与演算 | 演算；rt.js 是另一份实现，不是规格 |
+
+两条线之间允许的差别逐条登记在 FREER.md 33.5（例如 `par` 区域上 fork 留下的项多于 rt.js），不为与 rt.js 一致而退回。
+
+**版本严格区分。** 版本表是 `runtime/cordis-versions.js`。一份 Cordis 要同时对上两样才用：包名与版本号（取自 `package.json`，
+只认表里登记的），以及代际（`Fiber` 原型上的方法探针，必须恰好一条成立，而且是表给这个版本写的那一代）。认不出、对不上、
+适配层不支持，`toCordis` 都同步抛错；每次 `apply` 还核对 fiber 是这份 Cordis 的 `Fiber` 的实例。身份来自加载钩子
+`edsl/register.mjs`（`CORDIS_ENTRY` 或 dsh 带的那份）、宿主调 `useCordis({ name, version, Fiber })`，或 dsh 宿主上从宿主入口
+往上解析；三样都没有时抛错，不猜。截至 2026-12-27 支持的：
+
+| 版本 | 线 |
+|---|---|
+| `@deepseek-ai/cordis@4.2.1`（dsh `9e7a095` 带的） | 通用线 |
+| `cordis@4.0.0-rc.16`（上游 `8dece7f`） | 通用线 |
+| `cordis@4.0.0-rc.16+fork.13`（fork `0abf12c`） | fork 线 |
+| `@deepseek-ai/cordis@4.2.1+fork.14`（deepseek-harness `fork-core` 的 `d5727b7`，核心 `+fork.13`） | fork 线 |
+
+上游 rc.14、rc.15 与 fork、兼容包更早的版本都认得但拒绝，每条的理由写在表里。
 
 ## 10. 保证与限度
 

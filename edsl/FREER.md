@@ -3,6 +3,10 @@
 本文件是 [EDSL.md](EDSL.md) 的第 21–37 节(21–34 节 2026-12-25 从那里挪出来,节号不变;35–37 节直接写在这里)。不带文件名的节号:第 21–37 节指本文件,
 10.N 指 [PROTOTYPE.md](PROTOTYPE.md),其余指 EDSL.md。
 
+本文件是按日期记的日志:每节写当时做了什么、怎样查的,后来的改动在原处加注,不改写旧的叙述。**现行的规则见 [REFERENCE.md](REFERENCE.md)
+9.4**(回卷、catch、并发、中途等待、证明的范围、两条线与版本),两处不一致时以 REFERENCE.md 为准;版本以 `runtime/cordis-versions.js`
+为准,28.1 的表只记到写它的时候。
+
 ## 21. 局部回卷(2026-12-23)
 
 `theories/Ext/Rewind.v` 的局部回卷在 rt.js 上的实现,程序写成 freer 形式。Cordis fork 上原先的版本(`c24e2f1`)只能重跑程序、按位置认回留下的效应(docs/SUGGESTIONS.md 8.1 第 2 条);这里从撤到的地方真正续上,并与演算逐步对拍(difftest/README.md"局部回卷的对拍")。
