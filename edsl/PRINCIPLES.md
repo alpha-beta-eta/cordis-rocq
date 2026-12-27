@@ -257,6 +257,10 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
    同 `c`,在 `Above` 下面的东西与 `c` 的相同,所以从上往下量的秩同时满足 `Hrank` 与它)。`Print Assumptions` 全部 `Closed under the global context`;实例 `RewindEx` 照过。
 12. **持有 spawn 项的 fiber 回卷**。`es_rewind` 去掉 `NoSp`,加 `es_retire`(核心的 `LRetireChild`);终止性的回卷项改用 `muW`。
    rt.js、fork 核心 `+fork.13` 与对拍跟上(第 3 节)。
+13. **I1 的检查有证明**。`theories/Edsl/ProvLinear.v`:EDSL 语句的语法 `Stmt`、组合的检查 `i1_errors`(每个键的提供次数到 2 为止)、
+   语句表示的核心程序 `tr`;`i1_sound`:检查不报错时每条到 `PDone` 的路径恰好提供每个声明的键一次,`i1_adp`:于是 `AllDoneProv`,
+   即 `TotF`。分析器的 I1 结论与抽取的检查对拍(`difftest/i1/`,接进 `check.sh`),故意读错循环、`try`、`par`、`if` 的检查都被查出。
+   `try`、`par`、`#:wait` 在检查之内,不在定理之内。
 
 ## 5. 不收拢的
 

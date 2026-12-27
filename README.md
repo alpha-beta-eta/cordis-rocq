@@ -180,6 +180,7 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | `Ext/RewindOpt.v` | local rewind on optional dependencies (`await`, edsl/FREER.md 26): an unloading root resumes as its component with the present optional keys; safety and recovery |
 | `Ext/RewindOptResume.v` | `ro_grow`'s resume point, decided by computation: with a decidable equality on operations, `cwalk` follows the new body along the kept items and checks each; the trace premise holds of `P` exactly when `cresume` returns `P` (`premise_iff`, `ro_grow_computed`, `ro_grow_resume`). It cannot hold of itself, since the body is chosen by the presence; `ro_grow_same_body` gives it when the body stays the same and the kept keys keep their providers |
 | `Ext/Par.v` | concurrency inside a fiber (`par`, edsl/FREER.md 25): an inactive root picks another interleaving; safety and recovery |
+| `Edsl/ProvLinear.v` | the EDSL analyzer's I1 check (every path to the end provides each declared key exactly once, edsl/REFERENCE.md 8.2) over a syntax of EDSL statements: a compositional check `i1_errors` and the core program a statement denotes; `i1_sound`, `i1_adp`: a passing check gives `AllDoneProv` (`TotF`); compared with the analyzer in `difftest/i1/` |
 | `Ext/ExtOrdering.v`, `Ext/Examples.v`, `Ext/ExtSummary.v` | who may move a value on extended runs; worked examples; the summary theorem for the three extensions |
 
 ## Metatheory map

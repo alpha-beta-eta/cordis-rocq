@@ -170,3 +170,4 @@ theories/Ext/RewindTerm.v
 theories/Examples/RewindEx.v
 theories/Unified.v
 theories/Examples/UnifiedStore.v
+theories/Edsl/ProvLinear.v

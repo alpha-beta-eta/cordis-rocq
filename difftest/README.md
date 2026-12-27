@@ -58,6 +58,7 @@ coqc -Q theories Cordis -Q errors/theories CordisErr difftest/Extract.v   # 要�
 | `ExtractLayer.v`、`layers/` | rt.js 的分层所有者 (`edsl/runtime/layers.js`) 在随机调度下的每一步，对 `Layer.v` 的 `eff_val`、`lparties`、`eff_wrap`，见下文"分层的对拍" |
 | `ExtractRewind.v`、`rewind/` | rt.js 的局部回卷（freer 形式的程序）对 `Ext/Rewind.v` 的 `EStep`，见下文"局部回卷的对拍" |
 | `ExtractCatch.v`、`catch/` | rt.js 的局部 catch（freer 程序的选择点）对 `Ext/Catch.v` 的 `CStep`，见下文"局部 catch 的对拍" |
+| `ExtractI1.v`、`i1/` | EDSL 分析器的 I1 检查（提供的线性）对 `Edsl/ProvLinear.v` 证过的 `i1_errors`，见下文"I1 检查的对拍" |
 
 ## 怎样对应
 
@@ -824,6 +825,45 @@ RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
 - fn、gen 写法只有 insert-refused、undo-order、retire-early，fork 另允许 clear。
 
 它只断言分歧的种类，不断言用例数：fn、gen 写法的用例数随调度变，不算回退。
+
+## I1 检查的对拍（2026-12-27）
+
+EDSL 分析器（`edsl/racket/sym.rkt` 的 `analyze`）的 I1 检查（每条走到末尾的路径恰好提供每个声明的键一次，
+edsl/REFERENCE.md 8.2）对 `theories/Edsl/ProvLinear.v` 的 `i1_errors`。后者是证过的检查：`i1_sound` 说它不报错时，
+语句表示的核心程序 `tr env s PDone` 每条到 `PDone` 的路径恰好提供每个键一次，`i1_adp` 由此得出 `AllDoneProv`，即回卷要求的
+`TotF` 与核心的 `TotalProv` 对这个组件的那一份；对一切值、表达式、操作与可选键在场情况的解释都成立，`Print Assumptions` 是
+`Closed under the global context`。
+
+```sh
+sh i1/run.sh 3000 1                    # 3000 个随机程序, 种子 1
+I1_MUTANT=loop-once sh i1/run.sh 3000 1   # 自检, 见下
+```
+
+改了 `ProvLinear.v` 之后在仓库根目录重新抽取：`coqc -Q theories Cordis difftest/ExtractI1.v`（Windows 上抽取出的是 CRLF，要转成 LF）。
+
+**两边。** 分析器枚举路径：`if`、`try` 两边都走，有界循环取零次与把一条体路径重复 n 次，`par` 的分支依次接起来。`i1_errors`
+是组合的：对每个键记提供了几次（到 2 为止），循环取 0 到 n 次、每次任选一条体路径。两者的结论相同，因为一个键在路径末尾的次数是
+各段之和，两边从每一段取到的最小值与最大值相同（循环：最小都是 0，最大都是 n 乘体路径的最大值）。对拍不靠这个论证：
+
+- `ana.rkt` 把插件交给分析器，只取 I1 的两种报错。AST 输入先解释回插件（程序体按签名的方法调用），再渲染一遍要与原来的程序体
+  逐字相同，以此检查解释忠实。
+- `cmp.ml` 把 AST 读成 `Stmt`（表达式与 spawn 的插件读成 `()`），跑抽取的 `i1_errors`，逐个插件比较。
+
+**用例。** `edsl/out/racket`、`edsl/out/ocaml` 的全部 AST（两个前端的同一批插件，先由 `edsl/check.sh` 生成），
+`edsl/racket/bad/` 里分析不过的 12 个插件（I1 的反例 `partial`、`loop-provide` 在内），以及随机程序（键 a、b、c，声明其中的一部分，
+深度 5，含全部与 I1 有关的结构）。OCaml 版的分析器不在随机程序上跑：它的签名带类型，从 AST 解释回去要绕开类型；它与 Racket 版
+在全部插件上逐字相同（`check.sh` 的"两版输出比较"），反例也一样被拒绝。
+
+**结果。** 3000 个随机程序加上全部插件，3725 例全部一致，其中 1323 例两边都报 I1 的错。`edsl/check.sh` 跑 1000 个随机程序。
+
+**自检**（`I1_MUTANT`，在 `cmp.ml` 读 AST 时故意读错一种结构）：`loop-once`（循环至多一次）、`try-body`（只看主体）、
+`par-first`（只看第一个分支）、`if-then`（只看 then 分支）都被查出分歧。
+
+**局限。**
+- 定理只覆盖语句表示核心程序的部分（`Core`）：`try`、`par`、`await` 在检查与对拍之内，不在定理之内，它们的语义在 `Ext/Catch.v`、
+  `Ext/Par.v`、`Ext/RewindOpt.v`。
+- `tr` 是这里给的语义；AST 与生成的 JS 是同一个 tagless final 项的两种渲染，两者一致靠两个前端逐字比较与 rt.js 的对拍，没有证明。
+- 只覆盖 I1。分析器的别的检查（键已声明、自己的键 provide 之后才用、I2–I5）没有形式化。
 
 ## 下一步
 

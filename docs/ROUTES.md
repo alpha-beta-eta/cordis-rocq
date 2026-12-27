@@ -119,7 +119,7 @@
 - **静态分析**：未声明的键、完整提供、有秩、有界、provide 之前不用自己的键、私有依赖必须有祖先、put 到可选键要在判断在场的分支里、经过否定的环（10.51）、私有条件只提私有名（10.52）。对每个插件输出契约证书（EDSL.md 第 15 节：满足的前提与得到的条款，`checker/link/` 接进 `check.sh`；证书是自动算出的，不是机械化验证的）。
 - **运行时**：`rt.js` 实现演算语义（LIFO 撤销、按令牌撤回、失败按视图记录、键卫生、贡献键、外部读取），默认耐心调度，让含 spawn 的 L4 与 Fresh 成立（第 16 节）；资源原语（计时器、子进程、调用期作用域、HTTP 与裸 TCP 服务器、带重连的连接、文件监视器、带 limits 的 Worker，后端自己结束可设为外部失败，10.56；客户端的节点、全局监听与 DOM 监视器，10.60）；世界读文件、读设置与工具表（10.57）；`layers.js` 分层的所有者；`cordis.js` 接到真实 Cordis 的适配层；`dsh.js` dsh 的服务端口；`Manager.why`/`explain` 输出"为什么没在运行"；`reach.mjs` 给出波及集、至多一次与步数界（第 19 节）；升级检查器 `upgrade.mjs`（第 20 节，设计 PERSIST.md）。
 - **改写的真实插件**（PROTOTYPE.md 10.37–10.53），都在真实宿主上与原插件对照过：dsh-whale-widget、dsh-windows-mcp、dsh-pet、dsh-context、dsh-ops（按模式开关拆开）、dsh-token-diet、deep-view、dsh-agent-compare、dsh-plugin-wallpaper-engine 主行、dsh-skills-manager、dsh-onebot-qq 主条目、dsh-genui、dsh-image-gen、@tencent-connect/dsh-qqbot、dsh-prime-memory（多数是宿主半侧）。共同的结果：正常路径一样；撞名、依赖重启或晚到时，原插件悄悄缺席、吞掉错误或整个停下，改写只让相关的子 fiber 看得见地失败或重挂。对照中查出的宿主问题记在 checker/FINDINGS.md。
-- **验证**：rt.js 与抽取的 `step` 逐步对拍，覆盖到各扩展；EDSL 程序经适配层在 Cordis 上对拍，只剩差异 c。
+- **验证**：rt.js 与抽取的 `step` 逐步对拍，覆盖到各扩展；EDSL 程序经适配层在 Cordis 上对拍，只剩差异 c。分析器的 I1 检查（完整提供）有证明：`theories/Edsl/ProvLinear.v` 的 `i1_errors` 给出 `AllDoneProv`，分析器的结论与抽取的检查对拍（difftest/README.md "I1 检查的对拍"）；别的分析检查没有形式化。
 - **载荷纪律**：`lint.js` 只查 EDSL 生成物里的载荷；运行时有模块闸门；SES 试验通过。dsh 宿主与非 EDSL 插件在 SES lockdown 下不改代码不行（10.54）。
 - 按 2026-12-09 以后的形式化排的五项后续（EDSL.md 第 14 节）都已做：契约证书（第 15 节）、耐心调度（第 16 节）、持久数据与升级检查器（第 20 节）、`emit`（第 18 节）、波及范围的静态预测（第 19 节）。
 - **freer 程序与局部回卷**（2026-12-23—24，FREER.md 第 21–32 节）：

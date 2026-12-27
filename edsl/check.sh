@@ -57,6 +57,10 @@ for set in examples dsh dsh.win32 layers guards rewind catch; do
   cmp /tmp/edsl-racket.js "out/ocaml/$set.js" && echo "$set.js identical (apart from the source map line)"
 done
 
+echo "### I1 的对拍 (difftest/i1/): 分析器的 I1 结论与 theories/Edsl/ProvLinear.v 证过的检查 (抽取) 相同"
+# 两版的 .ast、.analysis 上面已逐字相同; 这里在全部 AST、bad/ 的反例与随机程序上比 Racket 版的分析器与抽取的 i1_errors
+sh ../difftest/i1/run.sh 1000 1 || { echo "I1 对拍有分歧, 见 difftest/.out/i1.txt"; exit 1; }
+
 echo "### 作者的话 (explain.rkt): OCaml 版的分析报告给出同样的消息 (只少 Racket 版带的位置)"
 for set in examples dsh dsh.win32 layers guards rewind catch; do
   racket racket/explain.rkt "out/ocaml/$set.analysis" > /tmp/edsl-ocaml.report
