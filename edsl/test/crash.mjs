@@ -160,7 +160,7 @@ for (const freer of LINE === 'fork' ? [false, true] : [false]) {
     let ver = 0
     const watchers = new Set()
     const world = (name, req) => ({ n: req.x + 10 * ver })
-    world.watch = (name, req, notify) => { watchers.add(notify); return () => watchers.delete(notify) }
+    world.subscribe = (name, req, notify) => { watchers.add(notify); return () => watchers.delete(notify) }
     const restore = useWorld(world)
     const prov = (name) => ({ name, inject: [], local: [], optional: [], provide: ['k'], exports: { k: 0 }, body: function* () { yield I.provide('k', { n: 1 }) } })
     const held = () => [...live].sort((x, y) => x[0] - y[0])

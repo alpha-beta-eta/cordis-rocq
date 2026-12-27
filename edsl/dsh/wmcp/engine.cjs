@@ -200,7 +200,7 @@ const agent = Object.freeze({
     const deny = [...(rootRec.denies.get(fake) ?? [])].sort();
     return { any: deny.length > 0, deny };
   },
-  watch({ rootRec, fake }, _key, notify) {
+  subscribe({ rootRec, fake }, _key, notify) {
     if (!rootRec.watchers.has(fake)) rootRec.watchers.set(fake, new Set());
     rootRec.watchers.get(fake).add(notify);
     return () => rootRec.watchers.get(fake)?.delete(notify);

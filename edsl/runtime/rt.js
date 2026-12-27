@@ -57,8 +57,8 @@ const I = {
   resource: (mod, args) => ({ op: "resource", mod, args }),
   // 外部读取(errors/Async.v 的 EExt):向外部世界问请求 req,按回答继续;外部拒绝时加载失败(种类 external)
   ext: (req) => ({ op: "ext", req }),
-  // 持续的外部读取(edsl/PROTOTYPE.md 10.58):同 ext,另外让世界在回答变了时通知(world.watch),运行时随即对这个组件 reconfigure:
-  // 重新问,回答变了的才重载(errors/theories/Reconfigure.v)。世界不会通知的(没有 watch)就与 ext 相同
+  // 持续的外部读取(edsl/PROTOTYPE.md 10.58):同 ext,另外让世界在回答变了时通知(world.subscribe),运行时随即对这个组件 reconfigure:
+  // 重新问,回答变了的才重载(errors/theories/Reconfigure.v)。世界不会通知的(没有 subscribe)就与 ext 相同
   observe: (req) => ({ op: "ext", req, watch: true }),
   fail: (why) => ({ op: "fail", why }),
   // 局部 catch(edsl/FREER.md 第 22 节,theories/Ext/Catch.v):只在 freer 程序里。{ op: I.try(handler), next: () => 主体 } 开一个
@@ -110,7 +110,7 @@ function release(h) {
 }
 
 // 资源作来源(edsl/PROTOTYPE.md 10.61):外部读取 { kind: "source", of: 句柄, key? } 由句柄背后的资源模块作答,模块给出
-// read(资源, key) -> 数据,可选 watch(资源, key, notify) -> 取消订阅。资源模块的状态对演算是外部世界的一部分(与宿主的
+// read(资源, key) -> 数据,可选 subscribe(资源, key, notify) -> 取消订阅。资源模块的状态对演算是外部世界的一部分(与宿主的
 // 工具表同类),所以回答照旧按(组件, 请求)记住,observe 照旧在通知后 reconfigure。请求里的句柄换成 "<source#号>" 再进
 // 规范序列化:句柄没有内容,号由运行时按获取的次序发,只区分是哪一次获取。资源释放即不再作答(拒绝)。
 const sources = new Map(); // "<source#号>" -> handles 的条目
@@ -136,11 +136,11 @@ function withSources(world) {
     const v = e.mod.read(e.value, req.key ?? null);
     return v === undefined ? null : v;
   };
-  w.watch = (name, req, notify, ctx) => {
-    if (req?.kind !== "source") return typeof world?.watch === "function" ? world.watch(name, req, notify, ctx) : undefined;
+  w.subscribe = (name, req, notify, ctx) => {
+    if (req?.kind !== "source") return typeof world?.subscribe === "function" ? world.subscribe(name, req, notify, ctx) : undefined;
     const e = sources.get(req.of);
-    if (!e || !e.live || typeof e.mod.watch !== "function") return undefined;
-    const u = e.mod.watch(e.value, req.key ?? null, notify);
+    if (!e || !e.live || typeof e.mod.subscribe !== "function") return undefined;
+    const u = e.mod.subscribe(e.value, req.key ?? null, notify);
     if (typeof u !== "function") return undefined;
     (e.unsubs ??= new Set()).add(u);
     return () => { e.unsubs?.delete(u); u(); };
@@ -232,6 +232,12 @@ function takeCrash(name, opts) {
   return (why) => { if (!done) { done = true; cb(`${name} ${why}`); } };
 }
 
+// 每个原语还声明它在调用期作用域里的样子 (scope, edsl/PRINCIPLES.md P5), 作用域的方法由这张表生成 (openScope):
+//   scope: false      不进作用域
+//   async             acquire 交回 promise, 兑现时作用域已关就立即释放并拒绝
+//   end(h)            资源自己结束时兑现的 promise: 结束即移出作用域
+//   token             交给载荷的是一个不透明令牌 (只能交回 c.release), 不是 h
+//   wrap(args, drop)  获取前改写参数 (单次计时器到时即移出)
 const prims = {
   interval: {
     acquire(ms, f) {
@@ -241,6 +247,7 @@ const prims = {
       return h;
     },
     release(h) { h.live = false; h.clock.clearInterval(h.id); },
+    scope: { token: true },
   },
   timeout: {
     acquire(ms, f) {
@@ -250,38 +257,48 @@ const prims = {
       return h;
     },
     release(h) { h.live = false; h.clock.clearTimeout(h.id); },
+    // 到时即移出作用域:回调先移出、再运行
+    scope: { token: true, wrap: ([ms, f], drop) => [ms, () => { drop(); f(); }] },
   },
   process: {
     acquire(cmd, args, opts) { return spawnOwned(cmd, args, opts); },
     release(p) { killOwned(p); },
+    scope: { end: (p) => p.exited },
   },
   calls: {
     acquire() { return openScope(); },
     release(c) { closeScope(c); },
+    scope: false, // 子作用域经 c.within 开
   },
   // 下面两个是异步获取:acquire 交回 promise,Manager 与适配层等回答再提交(见 Manager._run 的 resource)
   listen: {
     acquire(port, handler, opts) { return listenOwned(port, handler, opts); },
     release(s) { closeListen(s); },
+    scope: { async: true },
   },
   connect: {
     acquire(url, opts) { return connectOwned(url, opts); },
     release(w) { closeConnect(w); },
+    scope: { async: true, end: (w) => w.closed },
   },
   watch: {
     acquire(p, handler, opts) { return watchOwned(p, handler, opts); },
     release(w) { closeWatch(w); },
+    scope: {},
   },
   worker: {
     acquire(p, opts) { return workerOwned(p, opts); },
     release(w) { stopWorker(w); },
+    scope: { end: (w) => w.exited },
   },
   tcp: {
     acquire(port, handler, opts) { return tcpOwned(port, handler, opts); },
     release(s) { closeTcp(s); },
+    scope: { async: true },
   },
-  // 客户端原语 (edsl/PROTOTYPE.md 10.60): dom-node、dom-listen、dom-watch, 在不依赖 Node 的 dom.js 里, 获取时才读 globalThis.document
-  ...require("./dom.js"),
+  // 客户端原语 (edsl/PROTOTYPE.md 10.60): dom-node、dom-listen、dom-watch, 在不依赖 Node 的 dom.js 里, 获取时才读 globalThis.document.
+  // 不进调用期作用域: 作用域管的是服务端工具与路由的调用期
+  ...Object.fromEntries(Object.entries(require("./dom.js")).map(([k, v]) => [k, { ...v, scope: false }])),
 };
 
 // 裸 TCP 服务器:(s <- resource tcp port handler [opts])。与 listen 相同,只是不经 HTTP:每个进来的连接交给
@@ -654,13 +671,10 @@ function stopWorker(pub) {
 // 插件卸载后子进程照跑、计时器照响、请求照发(EDSL.md 5.2 末尾)。现在程序获取一个作用域,把句柄交给载荷,
 // 载荷在调用期经它获取:
 //
-//   c.process(cmd, args, opts)   同 process 原语;进程退出时即运行它的逆(POSIX 上清理组里的残余)并移出作用域
+//   c.<原语>(参数 …)             原语表里 scope 不为 false 的每个原语一个同名方法,参数同原语(process、timeout、interval、
+//                                listen、tcp、connect、watch、worker),由表生成(edsl/PRINCIPLES.md P5)。异步获取的兑现获取到的
+//                                东西;资源自己结束(进程、线程退出,连接最终关闭,单次计时器到时)即移出。作用域里不收 crash
 //   c.run(cmd, args, opts)       短命子进程:关掉 stdin,收集输出,兑现 { code, signal, stdout, stderr }
-//   c.timeout(ms, f)、c.interval(ms, f)   同计时器原语;单次的到时即移出作用域
-//   c.listen(port, handler, opts)、c.tcp(port, handler, opts)、c.connect(url, opts)   同 listen、tcp、connect 原语,
-//                                兑现获取到的东西;连接最终关闭即移出。这几个与 process、worker 在作用域里都不收 crash
-//   c.watch(path, handler, opts)  同 watch 原语
-//   c.worker(path, opts)          同 worker 原语;线程退出即移出
 //   c.release(x)                 提前释放上面任一项获取的东西
 //   c.within(async (k) => ...)   开一个子作用域,函数兑现或拒绝时关闭:一次调用里获取的东西随调用结束释放
 //   c.signal                     作用域关闭时中止的 AbortSignal,交给 fetch 之类
@@ -689,21 +703,28 @@ function openScope() {
       if (st.closed) { pr.release(x); throw new Error("calls: scope closed"); }
       const drop = add(() => pr.release(x));
       drops.set(x, drop);
-      if (x.closed) x.closed.then(drop);
+      if (pr.scope.end) pr.scope.end(x)?.then?.(drop);
       return x;
     });
   };
+  // 同步获取: 登记一项; 资源自己结束 (end) 即移出
+  const now = (d, args) => {
+    live();
+    let drop = null;
+    const h = d.acquire(...(d.scope.wrap ? d.scope.wrap(args, () => drop()) : args));
+    drop = add(() => d.release(h));
+    if (d.scope.end) d.scope.end(h)?.then?.(drop);
+    const out = d.scope.token ? Object.freeze(Object.create(null)) : h;
+    drops.set(out, drop);
+    return out;
+  };
+  // 原语表里进作用域的每个原语一个同名方法 (edsl/PRINCIPLES.md P5)
+  const generated = Object.fromEntries(Object.entries(prims).filter(([, d]) => d.scope).map(([name, d]) =>
+    [name, d.scope.async ? (...args) => { live(); return later(d, d.acquire(...args)); } : (...args) => now(d, args)]));
   const api = {
     signal: st.ctl.signal,
     get active() { return st.entries.size; },
-    process(cmd, args, opts) {
-      live();
-      const p = spawnOwned(cmd, args, opts);
-      const drop = add(() => killOwned(p));
-      p.exited.then(drop);
-      drops.set(p, drop);
-      return p;
-    },
+    ...generated,
     run(cmd, args, opts) {
       const p = api.process(cmd, args, opts);
       let stdout = "", stderr = "";
@@ -713,41 +734,6 @@ function openScope() {
       const ended = (s, onData) => new Promise((r) => { s.on("data", onData); s.on("end", r); s.on("close", r); });
       return Promise.all([p.exited, ended(p.stdout, (d) => (stdout += d)), ended(p.stderr, (d) => (stderr += d))])
         .then(([{ code, signal }]) => Object.freeze({ code, signal, stdout, stderr }));
-    },
-    timeout(ms, f) {
-      live();
-      let drop = null;
-      const h = prims.timeout.acquire(ms, () => { drop(); f(); });
-      drop = add(() => prims.timeout.release(h));
-      const t = Object.freeze(Object.create(null));
-      drops.set(t, drop);
-      return t;
-    },
-    interval(ms, f) {
-      live();
-      const h = prims.interval.acquire(ms, f);
-      const t = Object.freeze(Object.create(null));
-      drops.set(t, add(() => prims.interval.release(h)));
-      return t;
-    },
-    // 异步获取:兑现时作用域已经关闭,就立即释放并拒绝调用者(作用域的逆要释放经它获取的一切,包括在途的;
-    // 作用域关闭是撤销栈上的一个原子步,等不了回答);否则登记。连接断开即移出作用域。
-    listen(port, handler, opts) { live(); return later(prims.listen, prims.listen.acquire(port, handler, opts)); },
-    connect(url, opts) { live(); return later(prims.connect, prims.connect.acquire(url, opts)); },
-    tcp(port, handler, opts) { live(); return later(prims.tcp, prims.tcp.acquire(port, handler, opts)); },
-    worker(p, opts) {
-      live();
-      const w = prims.worker.acquire(p, opts);
-      const drop = add(() => prims.worker.release(w));
-      drops.set(w, drop);
-      w.exited.then(drop);
-      return w;
-    },
-    watch(p, handler, opts) {
-      live();
-      const w = prims.watch.acquire(p, handler, opts);
-      drops.set(w, add(() => prims.watch.release(w)));
-      return w;
     },
     release(x) {
       const drop = drops.get(x);
@@ -1141,7 +1127,7 @@ function mulberry32(seed) {
 // keys: "core" 是原来的核心语义(键是全局名字,插入、spawn、provide 时检查冲突),只给与核心演算的逐步对拍用
 // (difftest/rt/)。两者在核心报冲突处分开(keys/theories/ScopedCons.v 的三处)。
 class Manager {
-  // world(组件名, 请求) -> 回答 | undefined(拒绝) | promise;抛错也是拒绝。见 ask。world.watch(组件名, 请求, notify) 可选:
+  // world(组件名, 请求) -> 回答 | undefined(拒绝) | promise;抛错也是拒绝。见 ask。world.subscribe(组件名, 请求, notify) 可选:
   // observe 的请求第一次问时调用它订阅,回答可能变了时世界调 notify(),交回取消订阅的函数(见 _watch)。
   // schedule(edsl/EDSL.md 16):"patient" 只在没有别的生命周期步可走、也没有 fiber 在加载或卸载时才开始加载
   // (theories/ReachPatient.v 的 Patient),于是一批输入之后每个 fiber 至多开始一次(reach_L4_patient,含 spawn),
@@ -1913,10 +1899,10 @@ class Manager {
   // observe 的订阅:每个记住的回答至多订阅一次(先 ext 后 observe 的同一个请求这时补上),回答被忘掉(forgetWorld)时取消。
   // 通知即 reconfigure([组件名]),记进 observed;之后照常 settle(宿主驱动)
   _watch(name, a) {
-    if (a.unwatch || typeof this.world?.watch !== "function") return;
+    if (a.unwatch || typeof this.world?.subscribe !== "function") return;
     a.unwatch = () => {};
     try {
-      const u = this.world.watch(name, structuredClone(a.req), () => { if (!a.forgotten) this.observed.push(...this.reconfigure([name])); });
+      const u = this.world.subscribe(name, structuredClone(a.req), () => { if (!a.forgotten) this.observed.push(...this.reconfigure([name])); });
       if (typeof u === "function") a.unwatch = u;
     } catch (_) { /* 世界不肯订阅:与 ext 相同 */ }
   }

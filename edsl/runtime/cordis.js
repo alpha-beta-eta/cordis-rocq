@@ -351,7 +351,7 @@ function definePort(host, key, port) {
   if (!hosts.has(host)) hosts.set(host, new Map());
   hosts.get(host).set(key, port);
 }
-// 宿主的作用域:host -> name -> { ctxOf(v), alive(v), watch(ctx, v, end) -> off, ports: { name: port } }
+// 宿主的作用域:host -> name -> { ctxOf(v), alive(v), onEnd(ctx, v, end) -> off, ports: { name: port } }
 const scopes = new Map();
 function defineScope(host, name, scope) {
   if (!scopes.has(host)) scopes.set(host, new Map());
@@ -417,7 +417,7 @@ function forgetWorld(name) {
   forkForget(name);
   for (const [k, a] of [...worldState.answers]) if (k.startsWith(name + "\u0000")) { worldState.answers.delete(k); unwatch(a); }
 }
-// 持续的外部读取 (rt.js 的 I.observe 与 Manager._watch, edsl/PROTOTYPE.md 10.58): 第一次问时经 world.watch(组件, 请求, notify, ctx) 订阅,
+// 持续的外部读取 (rt.js 的 I.observe 与 Manager._watch, edsl/PROTOTYPE.md 10.58): 第一次问时经 world.subscribe(组件, 请求, notify, ctx) 订阅,
 // 通知到来时下一轮事件循环对这个组件 reconfigure (同一轮里的多次通知并成一次; 世界常在宿主的登记调用里同步通知, 那时再读
 // 宿主的表可能撞上重入). 回答被忘掉时取消订阅
 function unwatch(a) {
@@ -427,7 +427,7 @@ function unwatch(a) {
 const notified = new Set();
 // 订阅挂在提问的 fiber 上 (dsh 的世界用 ctx.on), 随它卸载摘下, 而记住的回答活得更久: 提问的 fiber 换了就换新的 ctx 重新订阅
 function watchWorld(name, a, ctx = a.ctx ?? null) {
-  if (typeof worldState.world?.watch !== "function" && a.req?.kind !== "source") return;
+  if (typeof worldState.world?.subscribe !== "function" && a.req?.kind !== "source") return;
   if (a.unwatch && a.watchFiber === (ctx?.fiber ?? null)) return;
   if (a.unwatch) { try { a.unwatch(); } catch { /* 旧的订阅已随旧 fiber 摘下 */ } }
   a.ctx = ctx; a.watchFiber = ctx?.fiber ?? null;
@@ -438,7 +438,7 @@ function watchWorld(name, a, ctx = a.ctx ?? null) {
     setImmediate(() => { notified.delete(name); reconfigure([name]); });
   };
   try {
-    const u = worldState.w.watch(name, structuredClone(a.req), notify, a.ctx ?? null);
+    const u = worldState.w.subscribe(name, structuredClone(a.req), notify, a.ctx ?? null);
     if (typeof u === "function") a.unwatch = u;
   } catch { /* 世界不肯订阅: 与 ext 相同 */ }
 }
@@ -599,8 +599,8 @@ function forkExt(plugin, ctx, entry, ins) {
   };
   // 通知到来时同通用线 (watchWorld): 下一轮对整个组件 reconfigure, 重读它记住的每个回答, 不只是订阅的这一个 (Reconfigure.v 重问全部);
   // 核心的 watch 只用来订阅与在忘掉回答时取消订阅
-  const watch = !pc && ins.watch === true && (typeof worldState.world?.watch === "function" || req?.kind === "source")
-    ? () => worldState.w.watch(name, structuredClone(req), () => {
+  const watch = !pc && ins.watch === true && (typeof worldState.world?.subscribe === "function" || req?.kind === "source")
+    ? () => worldState.w.subscribe(name, structuredClone(req), () => {
       if (notified.has(name)) return;
       notified.add(name);
       setImmediate(() => { notified.delete(name); forkReconfigure([name]).catch((e) => K().report(ctx, e)); });
@@ -973,7 +973,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
               const v = ins.scope.of(a);
               if (!sc.alive(v)) return; // 作用域实例已经不在:目标为 ⊥,不加载
               const m = hostChild(sc, v, (e) => ({ ...child, scope: { def: sc, value: v, ports: ins.scope.ports, entry: e } }), tag);
-              const end = detach(ctx, sc.watch(ctx, v, () => m.dispose()));
+              const end = detach(ctx, sc.onEnd(ctx, v, () => m.dispose()));
               st.push(() => end());
               ev.dispose = () => m.dispose(); inflight.add(ev);
               return;
@@ -1106,7 +1106,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
                 const m = hostChild(sc, v, (e) => ({ ...base, freer: plugin.freer, body: () => ins.handler(v), scope: { def: sc, value: v, ports, entry: e } }),
                   `${kx.scope}/each:${ins.scope.name}#${n++}`);
                 members.set(v, m);
-                const end = detach(ctx, sc.watch(ctx, v, () => { members.delete(v); m.dispose(); }));
+                const end = detach(ctx, sc.onEnd(ctx, v, () => { members.delete(v); m.dispose(); }));
                 st.push(() => end());
               }
             };

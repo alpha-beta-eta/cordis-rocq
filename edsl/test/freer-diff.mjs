@@ -126,7 +126,7 @@ function environment() {
     const ans = { n: req.x + 10 * env.ver }
     return req.x % 2 ? new Promise((r) => setImmediate(() => r(ans))) : ans
   }
-  env.world.watch = (name, req, notify) => { env.watchers.add(notify); return () => env.watchers.delete(notify) }
+  env.world.subscribe = (name, req, notify) => { env.watchers.add(notify); return () => env.watchers.delete(notify) }
   env.bump = () => { env.ver++; for (const n of [...env.watchers]) n() }
   env.liveList = () => [...env.live].flatMap(([v, c]) => Array(c).fill(v)).sort((x, y) => x - y)
   return env
@@ -357,7 +357,7 @@ ad.defineScope('fd', 'inst', {
   name: 'inst', mount: true,
   ctxOf: (v) => v.ctx,
   alive: (v) => v.alive,
-  watch: (ctx, v, end) => { v.ends.add(end); return () => v.ends.delete(end) },
+  onEnd: (ctx, v, end) => { v.ends.add(end); return () => v.ends.delete(end) },
   list: () => Object.values(fd.slots),
   appear: (ctx, cb) => { fd.appear.add(cb); return () => fd.appear.delete(cb) },
   entry: (ctx, v) => ({ n: v.n }),

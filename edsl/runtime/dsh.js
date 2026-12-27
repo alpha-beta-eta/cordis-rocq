@@ -272,7 +272,7 @@ const scopeLife = {
   agent: {
     ctxOf: (agent) => agent?.ctx,
     alive: (agent) => agent?.ctx !== undefined && agent.ctx.fiber?.uid !== null,
-    watch: (ctx, agent, end) => ctx.on("agent/disposed", (p) => { if (p?.agent === agent) end(); }),
+    onEnd: (ctx, agent, end) => ctx.on("agent/disposed", (p) => { if (p?.agent === agent) end(); }),
     // each (edsl/PROTOTYPE.md 10.44): 现有的 agent 由 agents 服务列出 (宿主的基础设施, 不算程序的依赖; 不在即没有),
     // 新的 agent 由 agent/created 报告
     list: (ctx) => ctx.get("agents")?.list?.() ?? [],
@@ -325,7 +325,7 @@ function dshWorld(component, req, ctx = null) {
   return world.answer(req, { settings: service(ctx, "settings") });
 }
 const WATCH = { setting: ["loader/config-update", "internal/status"], tools: ["tools/change"] };
-dshWorld.watch = (_component, req, notify, ctx) => {
+dshWorld.subscribe = (_component, req, notify, ctx) => {
   const evs = req && WATCH[req.kind];
   if (!evs || !ctx) return undefined;
   const offs = evs.map((ev) => ctx.on(ev, () => notify()));

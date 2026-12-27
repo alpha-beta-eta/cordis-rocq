@@ -125,7 +125,7 @@ const P = require(path.resolve(process.argv[2]));
 const table = ["mcp__a", "other"];
 const subs = new Set();
 const live = (_, req) => req.kind === "tools" ? table.filter((n) => n.startsWith(req.prefix ?? "")).sort() : world.answer(req, { settings });
-live.watch = (_, req, notify) => { if (req.kind !== "tools") return undefined; subs.add(notify); return () => subs.delete(notify); };
+live.subscribe = (_, req, notify) => { if (req.kind !== "tools") return undefined; subs.add(notify); return () => subs.delete(notify); };
 const change = (f) => { f(table); for (const n of [...subs]) n(); };
 
 check("observe: 回答变了即重载 (只这个组件), 变了的回答交给载荷; 没变的通知不重载", () => {
@@ -169,7 +169,7 @@ const counter = {
   acquire(start) { return { n: start, subs: new Set(), released: false }; },
   release(r) { r.released = true; },
   read(r, key) { return key === "double" ? r.n * 2 : r.n; },
-  watch(r, _key, notify) { r.subs.add(notify); return () => r.subs.delete(notify); },
+  subscribe(r, _key, notify) { r.subs.add(notify); return () => r.subs.delete(notify); },
 };
 const bump = (r) => { r.n++; for (const f of [...r.subs]) f(); };
 let held = null, loads = 0;
