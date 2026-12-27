@@ -266,7 +266,7 @@
   - 按状态的撤销独立与 `CoPairD` 叠加：要在 `StateInv` 的删除论证里用上 `LoadFree`；Rec-loc 的这种版本做不出（LOCALITY.md 第 4 节）。
   - 升级：排除 spawn 冲突以后放弃集合是否确定；监督者重新插入被它放弃的根；时间窗口。
   - LPU：一般起点的 `recovery_exact`（中途状态的待撤项不记录操作本身），`RecoveryDep` 与扩展上的投影；连到影子的 `shadows_agree` 用了 `recovery_from_init`，不是独立的第二证明。
-  - 局部回卷：含叶子反应的编排之后的终止，完全去掉 `NoSpawnLeaf`，带编排的合流，提供键的 fiber 回卷；续延在 `es_done`、`es_deeper` 上已算出并证明满足前提（`Ext/RewindResume.v`，只对不带编排的执行），`ro_grow` 的前提由计算判定（`Ext/RewindOptResume.v`；不会自动成立，充分条件的旧轨迹在 Optional 的运行上没证），`Ext/Catch.v` 的 `cs_catch` 仍由前提给出。
+  - 局部回卷：带编排的合流；续延在 `es_done`、`es_deeper` 上已算出并证明满足前提（`Ext/RewindResume.v`，只对不带编排的执行），`ro_grow` 的前提由计算判定（`Ext/RewindOptResume.v`；不会自动成立，充分条件的旧轨迹在 Optional 的运行上没证），`Ext/Catch.v` 的 `cs_catch` 仍由前提给出。
   - 持久状态：运行中的读取（PROPERTIES.md 4.7 节 R5），演算内部发生的持久写入，绑定内的 Sₑ × Sₚ 拆分，持久值上的 ≃。
   - Iris 精化随第 8 条冻结。
 - 大性质：P2 与真实串行执行比较状态的形式未证（输入粒度只有逐个输入的切换引理与历史形式 `GlitchCut.v`）；P1 剩下的几项见 PROPERTIES.md 1.7 节。

@@ -68,7 +68,7 @@
 - **适配层。** `runtime/cordis.js` 给 `@cordisjs/freer` 的 `rewind` 选项不再看 `provides`。fork 线上 freer 程序的 provide 推迟到走完才真的做(加载中记在 `pubs` 里,22.5),这条指令的 effect 有屏障(碰全部声明的依赖,第 32 节),所以任何依赖变了都撤到它下面,与 `keptBy` 一致;撤它时撤掉真的提供,要等依赖者放手。
 - **版本。** 版本表加 `cordis@4.0.0-rc.16+fork.12` 与兼容包 `@deepseek-ai/cordis@4.2.1+fork.13`(deepseek-harness `fork-core` 的 `b2d0b2b`,兼容层同 `.11`,核心换成 `+fork.12`);`+fork.11` 与兼容包 `.12` 改为不支持:声明 rewind 的提供者在那里整个重新加载,rt.js 只撤到不碰变了的键。
 - **对拍。** `difftest/ExtractRewind.v` 的 `RRewind` 把 `provs = []` 换成 `rtotf`(`AllDoneProv` 在输出为 `tt` 的服务上的判定);`rwalk` 不变(留下的都是操作)。组件库加了两个提供键的回卷组件与一个依赖者,长度 3 的 47 940 次运行全部一致;自检 `no-held` 被查出(difftest/README.md"提供者的回卷")。
-- **终止性。** `Ext/RewindTerm.v` 仍只对不提供的 fiber 的回卷证了(`LeafStep`)。提供者回卷时撤提供项会改依赖者的目标;对拍与测试里这样的回卷都落定了,但没有证明。
+- **终止性。** 起初 `Ext/RewindTerm.v` 只对不提供的 fiber 的回卷证了(`LeafStep`)。同一天度量改成按秩逐层(每个 fiber 一项,放在它的秩那一层),提供者撤提供项改的是上层依赖者的目标,低层不变,所以对一切扩展步都终止(`rewind_terminates`、`rewind_converges`;edsl/PRINCIPLES.md 第 4 节第 11 条)。
 
 ## 22. 局部 catch(2026-12-24)
 

@@ -1614,7 +1614,7 @@ class Manager {
   // 声明 rewind 的 freer 插件,作为根 fiber、没 spawn 过时,target 变了只撤到不再碰变了的键(es_rewind、es_done),
   // 提供东西的也回卷(Rewind.v 2026-12-27 起,cordis-rocq e5dd5ee:es_rewind 问的是 TotF,EDSL 的 provide 由分析保证走完必提供):
   // keptBy 不留 provide 项,所以提供项总被撤掉;撤到它要走 _undo 的守卫 held,等依赖者卸载(离开 active 时 visible 已不给它们),
-  // 守卫在前,依赖者看到的始终是完整的提供者。终止性(Ext/RewindTerm.v)仍只对叶子(不提供的)证了。
+  // 守卫在前,依赖者看到的始终是完整的提供者。终止性(Ext/RewindTerm.v)对提供者也成立。
   // 回卷之后带着没撤的 put 等在 Loading(f.wait,视图去掉那些键):变了的键回来、留下的键没变,就从撤到的地方继续(es_resume);
   // 留下的键变了、被 dispose 或 restart 就放弃(es_give,f.give),全部卸载,途中又能撤到只碰新变的键时再等(es_deeper)。
   // 变了的键:声明的依赖里,现在的解析与视图里不同的(skip 里的不算)

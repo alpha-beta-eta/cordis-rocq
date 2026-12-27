@@ -141,8 +141,8 @@
     (the original theorems are now their corollaries; no signature changed).
 
     Termination (TLA [RSettled], [RConverges]) is in [Ext/RewindTerm.v],
-    for rewinds of fibers that provide nothing ([RewindTerm.LeafStep]):
-    every such extended run without orchestration is finite
+    for every rewind, fibers that provide keys included: every extended
+    run without orchestration is finite
     ([rewind_terminates]), and where one cannot go on every fiber is back
     in [PRun] in a quiet state ([rewind_stuck], [rewind_converges]); no
     fairness assumption is needed.
@@ -155,8 +155,7 @@
     ([orch = false]; restarts inside [es_give] are allowed); other
     orchestration is covered by safety and recovery. Rewinding fibers are
     roots that hold no spawn item; until 2026-12-27 they also provided
-    nothing, as in the TLA model. Termination is proved only for rewinds
-    of fibers that provide nothing. The resume point is relational
+    nothing, as in the TLA model. The resume point is relational
     ([Tr]/[Corr]) here; [Ext/RewindResume.v] computes it and proves that,
     in every state reached without orchestration, the computed point
     meets the premise. Instance: [Examples/RewindEx.v]. *)
@@ -1006,7 +1005,7 @@ Section Rewind.
   Proof. intros (T & E) LB; split; [exact (tinvw_tinv _ _ _ _ _ T LB) | exact E]. Qed.
 
   (** [Confluence.CInv] with the load bound. Termination no longer needs
-      the bound ([RewindTerm.cinv_tn], [RewindTerm.rcinv_tn]). *)
+      the bound ([RewindTerm.rcinv_tw]). *)
   Record RCInv (γ : State) : Prop := {
     rc_t : TInv K_eq_dec Σ prog Kb γ;
     rc_pi : ProvideInv Σ prog γ;

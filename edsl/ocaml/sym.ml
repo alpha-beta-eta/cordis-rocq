@@ -212,7 +212,7 @@ module type S = sig
   (* ?freer (edsl/PRINCIPLES.md P8): 用了 try_、par、await 的插件要声明, 否则生成时 invalid_arg; ?rewind 也算声明了.
      ?rewind (edsl/FREER.md 21): 依赖换了提供者时只撤到不再碰它的地方, 再从那里续上. JS 生成 freer 形式的程序;
      可以与 provide、export 同用 (Ext/Rewind.v 2026-12-27 起, rt.js 与 fork 核心 +fork.12 跟上): 回卷不留提供, 依赖者先卸载;
-     终止性 (Ext/RewindTerm.v) 仍只对不提供的证了 *)
+     终止性 (Ext/RewindTerm.v) 对提供者也成立 *)
 end
 
 (* 与 Racket 版的 when 展开方式相同, 以便两边的 AST 逐字一致 *)

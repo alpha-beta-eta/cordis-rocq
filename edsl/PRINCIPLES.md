@@ -179,8 +179,9 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
   等着与放弃中的先各自卸载(它们没有提供项,不会被挡,`settle_all`),再取核心的 `exists_quiet` 到静止状态的运行;从只有运行
   与回卷两种阶段的状态出发,核心运行就是扩展运行(`lift_lrun`:回卷中的 fiber 是 `Unloading`、没有 spawn 项,它的核心步只有
   `LUndo`、`LUnloaded`),而静止状态里没有 `Unloading` 的 fiber(`Progress.quiet_settled_r`),所以没有 fiber 还在回卷。
-- **终止性只到叶子。** `Ext/RewindTerm.v` 的度量依赖"回卷的 fiber 谁也不依赖":它撤提供项会改别人的 target,度量不付这笔账。
-  所以那里的关系换成 `LeafStep`(扩展步,且之后不在 `PRun` 的 fiber 都不提供),`rewind_converges` 对 `LeafRun` 陈述。
+- **终止性先只到叶子。** `Ext/RewindTerm.v` 原来的度量依赖"回卷的 fiber 谁也不依赖":它撤提供项会改别人的 target,度量不付
+  这笔账。所以那里的关系先换成 `LeafStep`(扩展步,且之后不在 `PRun` 的 fiber 都不提供)。同一天换成按秩逐层的度量,限制去掉
+  (第 4 节第 11 条)。
 - 安全(`ext_wf`、`ext_tinv_run`)、合流(`rewind_confluence`)、异步安全(`async_*`)、活性(`rewind_settles`)对提供键的根都成立,
   `Print Assumptions` 都是 `Closed under the global context`;后面的文件(`RewindResume`、`RewindOpt`、`Catch`、`Par`、
   `RewindEx`、`Unified` 等)重新编译通过。
@@ -198,7 +199,7 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 - 反例 `rewind-provide` 改成 `rewind.rkt`、`rewind_plugins.ml` 里的正例 `x-maker`(提供 x 的回卷插件)与依赖者 `x-user`,
   在 rt.js(`test/rewind.js`)与 fork 线(`test/freer.mjs`)上都跑。
 
-回卷的终止性(`Ext/RewindTerm.v`)仍只对不提供的 fiber 证了(第 6 节);实际跑的提供者回卷都落定了(对拍里没有 `stuck`),但这不是证明。
+回卷的终止性(`Ext/RewindTerm.v`)随后也推广到提供者(第 4 节第 11 条)。
 
 ## 4. 逐条记录
 
@@ -217,7 +218,7 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
    随后运行时跟上,三条都去掉(第 3 节末)。
 7. **P1、P6、P7 写进 REFERENCE.md**:第 3 节开头的三类语句与例外,第 2 节的并列规则,3.8 单列生成期的形式。
 8. **提供键的 fiber 回卷**。`theories/Ext/Rewind.v` 的 `es_rewind` 去掉"不提供",换成 `TotF`;`theories/Ext/RewindTerm.v`
-   的终止性限定在叶子的回卷(`LeafStep`)。前端的拒绝先留着,理由改为运行时;随后 rt.js 与 fork 核心(`+fork.12`)跟上,
+   的终止性先限定在叶子的回卷(`LeafStep`),随后推广(第 11 条)。前端的拒绝先留着,理由改为运行时;随后 rt.js 与 fork 核心(`+fork.12`)跟上,
    拒绝去掉(第 3 节末)。
 9. **I3:`#:live` 不含自己的贡献**。分析器(`racket/sym.rkt` 的 `live-check!`、`ocaml/interp.ml` 的 `live_check`)查工具表:
    `#:live` 地读 `(record [kind "tools"] …)` 的插件或反应,它与它的反应往 `tools` 登记的名字不能落在 `prefix` 之内,看不出来的
@@ -226,6 +227,13 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 10. **P7:生成期的形式单列模块**。`racket/gentime.rkt` 放模板、插件模板、字面量表、顶层的 `for-literal` 与 `case-literal`、
    `literal-append` 与 `literal-join` 的折叠,以及带展开栈的报错;`lang.rkt` 从 1031 行减到 780 行。插件模板展开出的
    `define-plugin` 改取调用处的词法上下文。生成的 AST、JS、分析报告与报错不变(check.sh 通过)。
+11. **回卷的终止性对提供者成立**。`theories/Ext/RewindTerm.v` 的度量改成按秩逐层:每个 fiber 一项 `nuE`,放在它的组件的秩那一层,
+   层与层从低到高按字典序比(`Phi`、`phi_drop`)。fiber `n` 的一步不改秩不超过它的别的 fiber(核心步由 `TermWF.muW_other`
+   的论证;撤提供项改的是声明这个键的 fiber 的 target,它们在上面;只换 `n` 的记录的回卷步不碰绑定与别的 fiber),`n` 自己那一项
+   变小或消失。`rewind_terminates`、`rewind_stuck`、`rewind_converges` 对一切扩展步成立,不再有 `LeafStep`、`NoSpawnLeaf`,
+   编排之后的终止也不再排除反应。走不下去的状态的论证换成活性的那套:等着与放弃中的总能走,其余核心步都是扩展步
+   (`lift_step`),所以静止,静止里没有 `Unloading`。新前提一条 `Hrank_drop`(去掉声明的键不改秩;`drop c ks` 提供与 spawn 的
+   同 `c`,在 `Above` 下面的东西与 `c` 的相同,所以从上往下量的秩同时满足 `Hrank` 与它)。`Print Assumptions` 全部 `Closed under the global context`;实例 `RewindEx` 照过。
 
 ## 5. 不收拢的
 
@@ -239,7 +247,5 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 
 ## 6. 还没做到的
 
-- **提供者回卷的终止性**:`#:rewind` 与提供同用已经放开(第 3 节末),但回卷的终止性(`Ext/RewindTerm.v`)仍只证了叶子(不提供的
-  fiber);提供者回卷时撤提供项会改依赖者的目标,那里的度量不付这笔账。安全、合流与存在形式的活性(`rewind_settles`)对提供者成立。
-  回卷的 fiber 仍不能持有 spawn 项(`NoSp`)、仍是根。
+- **回卷的 fiber 仍是根、不持有 spawn 项**(`NoSp`):前端与运行时照此拒绝(REFERENCE.md 8.2)。
 - **`#:live` 不含自己的贡献**(I3):分析只查工具表与插件自己的反应;spawn 出的子插件登记的工具、载荷写进世界的东西不查。
