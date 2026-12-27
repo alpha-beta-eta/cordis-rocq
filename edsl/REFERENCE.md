@@ -478,7 +478,7 @@ edsl/FREER.md 第 28 节），按代际走两条线之一（edsl/FREER.md 33.1�
 一个是 `internal/fiber`，提交配置一个靠 `internal/commit` 事件一个靠 fiber 选项 `commit`（edsl/FREER.md 29.4）。
 根上下文按 `ctx[Symbol.for('cordis.root')]` 取（dsh 的 Cordis 自 rc.12 起是符号键，上游同，经代理读 `ctx.root` 会因未 inject 而抛错），
 取不到再退回 `ctx.root`（rc.11）。上游 rc.16 的 disposer 列表是 `Set`（#472）；卸载时 disposer 仍并发执行，只是按登记的逆序启动
-（上游 `8dece7f` 的 `fiber.ts:786`）。上游还弃用了上面例子里的 `ctx.plugin`（改用 #307 起就有的 `ctx.use`，#458 标为弃用）和 `Context`
+（上游 `8dece7f` 的 `fiber.ts:786`）。上游还弃用了上面例子里的 `ctx.plugin`（#307 加了 `ctx.use`，同时把 `ctx.plugin` 标为弃用）和 `Context`
 上的事件方法 `ctx.on`、`ctx.emit` 等（#478），写法暂时仍能用。
 
 ### 9.3 生成的插件对象

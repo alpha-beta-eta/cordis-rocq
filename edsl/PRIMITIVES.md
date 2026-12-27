@@ -73,7 +73,7 @@ deepseek-harness 源码。
    `c.within((k) => k.run(cmd, args))` 起,调用结束或插件卸载即终止。长寿的**已完成**(PROTOTYPE.md 10.12):`(resource process cmd args [opts])`,
    释放即终止整棵进程树(POSIX 进程组 / Windows `taskkill /T`)。没有在 `subprocess` 之上包,
    而是由运行时直接起:那个服务的进程跟提供者走,还要 inject 宿主服务。
-3. **监听端口的服务器、出站连接、Worker**:各 3 到 5 个插件,都要新原语。服务器还要把端口号纳入相遇受控。
+3. **监听端口的服务器、出站连接、Worker**:上表里各 3 到 4 个插件,都要新原语。服务器还要把端口号纳入相遇受控。
    服务器与出站连接**已完成**(PROTOTYPE.md 10.14):`(resource listen port handler [opts])`,端口被占即获取被拒;
    `(resource connect url [opts])`,WebSocket,有获取超时。两者都是异步获取:加载要被放弃时先让在途的获取
    落地、提交进撤销栈,再照常卸载,所以每个物理获取都由撤销栈释放。Worker **已完成**(PROTOTYPE.md 10.17):

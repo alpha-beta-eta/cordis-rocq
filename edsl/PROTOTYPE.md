@@ -162,6 +162,11 @@ spawn。语义就是 Ext/Optional.v 的"在场集变化时一律重载",区别�
 **ACTIVE,两条路由,GET 200**。原插件在同一序列下内层一直 FAILED,只有重启插件才恢复(checker/FINDINGS.md P2)。
 演示插件没有可选依赖,是单个 fiber,所以这里的恢复来自适配层,不是来自外壳结构。
 
+(2026-12-27 在 `b81529f`(当天的提交)上重跑 `edsl-demo` 与 `p2-edsl-demo`,表与上一段逐格一致;输出在 WSL 的
+`/root/real-audit-1227/b81529f-edsl-demo`、`b81529f-p2-edsl-demo`。今天的 `8ba761b` 在这个宿主上装不上:适配层自 `862e74c`
+起只认版本表里的 Cordis,0.2.2-rc.5 带的 `@deepseek-ai/cordis@4.1.0` 不在表里,加载即拒绝,见 `HEAD-edsl-demo/edsl-demo/host.log`;
+换到 0.3.0-rc.4(带的是表里的 `4.2.1`)上,`8ba761b` 的 `edsl-demo` 与上表逐格相同,见 `HEAD-03-edsl-demo`。)
+
 第三行是与 checker 的 A 类插件(dshmarket、dsh-remote、dsh-whale-widget 等)对照的那一步:它们在同样的
 撞名下留着第 1 条路由,由已经失败的旧实例应答,直到宿主重启。
 
@@ -194,6 +199,8 @@ spawn。语义就是 Ext/Optional.v 的"在场集变化时一律重载",区别�
 停用、重新启用 webServer 时改写的内层 PENDING 再 ACTIVE。已登记的路由 GET 得
 401(原插件的信任栅栏),说明应答的是原插件的处理器。P2 一行是 `errors/ViewFail.v` 的 VClear;当时适配层还没跟上 ViewFail,
 恢复来自结构(内层有可选依赖,是外壳,webServer 换实例时 Cordis 重载外壳),之后适配层对所有插件都按 ViewFail 处理(10.5)。
+(2026-12-27 在 `b81529f`(适配层已跟上 ViewFail)上重跑 `edsl-whale` 与四个对照场景,上面每一项都一致;输出在 WSL 的 `/root/real-audit-1227/b81529f-edsl-whale`、
+`b81529f-whale`、`b81529f-p2-whale`、`b81529f-whale-index-inject`、`b81529f-proc-state`。)
 本地 `edsl/test/whale.mjs`(真实 Cordis,宿主服务是桩,7 项)检查同样的几步,外加宿主缓存的旧处理器在重载后调用即抛错。
 
 没有覆盖的:假 ctx 要求原插件的 apply 只做登记、不依赖登记的返回值,whale 满足,一般插件不一定;业务闭包在调用期做什么
@@ -289,6 +296,8 @@ dispose 属主即结束 agent,`tools.get(name, agent)` 看 agent 作用域里的
 | 再启用 | a2(早于插件)不受限:反应只对之后的事件;新建的 a3 受限 |
 | agent 都结束 | 没有残留的反应子 fiber |
 
+(2026-12-27 在 `b81529f` 上重跑,逐格一致;输出在 WSL 的 `/root/real-audit-1227/b81529f-edsl-gate`。今天的提交在 0.2.2-rc.5 上跑不起来,原因见 10.6 末。)
+
 对照 dsh-windows-mcp:它的限制只在 `agent/disposed` 时释放,插件卸载时不释放(PLUGIN-AUDIT,`lib/index.js`
 515–566);"停用插件"那一行就是它漏掉的方向。windows-mcp 还会在启用时对已有的 agent 补上限制(经
 `agents.list()`);EDSL 的反应只回应事件,这一点要另加一个"对已有实例"的入口,还没有做(后来的 `each` 即是,10.34)。
@@ -327,6 +336,8 @@ agent 结束即撤、卸载全撤、再装。真实宿主上(`checker/real/scena
 | 再启用 | 6 条新处理器 | 仍是旧的 6 个 |
 | 重启 webServer | 重新登记;a2 仍受限 | 这时才登记上新的 6 条 |
 | 最后停用 | 路由 0 | 路由 6 条残留 |
+
+(2026-12-27 在 `b81529f` 上重跑两个场景,逐格一致;输出在 WSL 的 `/root/real-audit-1227/b81529f-edsl-wmcp`、`b81529f-wmcp-lifecycle`。)
 
 第三行是 PLUGIN-AUDIT 记的"插件卸载时 restrict 泄漏",第一次在真实宿主上看到。不在 EDSL 里的:安装器改写补丁文件、后台的
 版本检查(调用期之外的异步工作)。
@@ -562,7 +573,7 @@ Windows 上用一次性脚本跑过:端口冲突被拒、释放后立刻重新�
    其间到达的连接会被内核重置。两种情况下处理器都收不到请求。
 2. 全局 http agent 默认 keep-alive,复用已被我们销毁的连接时会 "socket hang up"。这正是释放的效果,测试里的
    请求因此不复用连接。
-3. 测 `connect` 超时时,不回握手的那个对端起初像是留着一个半开的连接,8 秒后还在。其实客户端早关了:服务端的
+3. 测 `connect` 超时时,不回握手的那个对端起初像是一直留着一个半开的连接。其实客户端早关了:服务端的
    套接字没有读数据,处于暂停状态,读不到对端的 FIN,也就永远不会触发 `close`。服务端加上 `resume()` 之后,
    超时那一刻连接就关掉了。
 
@@ -634,7 +645,7 @@ terminate 时它的句柄一并关掉。所以计时器、线程自己的全局�
 
 作为参考,对两个原插件的入口文件跑一遍(不进测试,按闭包查):
 - dsh-whale-widget 0.4.2 报 60 处:模块级状态 30、全局 13、计时器等 9、顶层效应 6、效应模块 2;
-- dsh-windows-mcp 0.2.11 报 13 处。
+- dsh-windows-mcp 0.2.11 报 38 处:入口文件 13 处,其余 25 处在它相对 `require` 的 6 个模块里(lint 顺着 `require` 查)。
 
 还没有做的:没有数据流,见上。客户端(DOM)的原语见 10.60。
 
@@ -702,7 +713,7 @@ OCaml 里是 `worker ?opts path k`,调用期作用域里是 `c.worker(path, opts
   载荷经 `on("error")` 与 `exited` 得知。
 - **逆是 `terminate()`**:线程尽快停下。线程拆除时,它自己的事件循环上的句柄(计时器、服务器与套接字、监视器、
   嵌套的 Worker)一并关掉,所以线程里的效应不需要逐个登记。实测线程里起的 HTTP 服务器在 terminate 之后即
-  ECONNREFUSED。终止是请求,线程在下一个机会停下、句柄在拆除时关掉,通常几十毫秒。这与 `process` 原语的 SIGKILL
+  ECONNREFUSED。终止是请求,线程在下一个机会停下、句柄在拆除时关掉。这与 `process` 原语的 SIGKILL
   同理,release 不等。
 - **逃出线程的不在逆之内**:线程里起的子进程是操作系统进程,terminate 之后照样活着(实测,测试里有这一项)。
   所以载荷 lint 给 Worker 脚本单独一个角色(10.15):随线程拆除的东西都放行,`child_process`、`cluster` 照禁。
@@ -1059,7 +1070,7 @@ Worker 脚本在自己的线程里查:同步钩子不被线程继承,闸门开�
 全部运行时测试(rt.js 与真实的 Cordis,包括 whale、wmcp、pet 的改写)都在闸门下跑,照过。唯一要改的是 `test/worker.js`
 "逃出线程的子进程"一项:它演示的正是闸门要挡的东西,这一项里暂时关掉闸门。
 
-**管不到的**(都实测过,测试里作为已知漏洞断言它们照样拿到 `child_process`):
+**管不到的**(`test/gate.js` 把 `getBuiltinModule`、`process.mainModule`、`require.main`、`module.parent` 四种作为已知漏洞,断言它们照样拿到 `child_process`;`require("module")._load` 与 `createRequire` 不在测试里):
 - `process.getBuiltinModule("child_process")`:不经模块解析。lint 的 `global` 报(碰了 `process`)。
 - 借宿主的 `require`:`process.mainModule.require`(lint 报 `global`)、`require.main.require`、`module.parent.require`、
   `require("module")._load`、`createRequire(宿主的路径)`。导入者是宿主模块。后四种 lint 也看不到,见下面"还没有做的"。
@@ -1104,13 +1115,13 @@ Rocq 一侧的判断就成立。`ProvOK` 带来的结论(`provok_total`、`check
 
 ### 10.24 SES:lockdown 与 Compartment 里的闭包载荷(2026-12-01)
 
-docs/research/isolation.md 课题 2。`test/ses/trial.sh` 对 check.sh 的 29 条运行时测试(rt.js 14 条、真实的 Cordis 12 条,以及 whale、
+docs/research/isolation.md 课题 2。`test/ses/trial.sh` 对 check.sh 的 29 条运行时测试(rt.js 13 条、真实的 Cordis 13 条,以及 whale、
 wmcp、pet 三个改写)各跑三遍,装 ses 1.15.0:
 
 | 运行方式 | 结果 |
 |---|---|
 | 原样 | 全部通过 |
-| 先 `lockdown()`(`test/ses/lockdown.cjs`:`errorTaming: "unsafe"` 保留 `error.stack`,`errorTrapping`、`unhandledRejectionTrapping` 设为 `"none"`;`overrideTaming` 取 `moderate` 或 `severe` 结果相同) | 全部通过,代码不改。默认的 `errorTrapping` 会把 Worker 里的未捕获异常变成线程退出,三条等 `error` 事件的测试因此失败,关掉它即可 |
+| 先 `lockdown()`(`test/ses/lockdown.cjs`:`errorTaming: "unsafe"` 保留 `error.stack`,`errorTrapping`、`unhandledRejectionTrapping` 设为 `"none"`;`overrideTaming` 取 `moderate` 或 `severe` 结果相同) | 全部通过,代码不改。默认的 `errorTrapping` 会把 Worker 里的未捕获异常变成线程退出,等 `error` 事件的测试因此失败,关掉它即可 |
 | 再加 `EDSL_SES=1`:闭包载荷(`I.lazy`)在 Compartment 里加载(`runtime/compartment.js`) | 18 条通过,其中有三个 dsh 插件的改写与 Cordis 一侧的 cordis、keys、contrib、ext、proc、net、worker、scope、layers;11 条失败,原因见下 |
 
 失败的 11 条:
@@ -1157,8 +1168,8 @@ C is not running
 
 `edsl/dsh/context/` 是 dsh-context 0.87.1 宿主半侧的改写,6.4 表里"可选依赖过多"的那个(审计第 0 层:S1 大量未注入读取,S3 猴补丁)。
 业务逻辑取自发布包的 `lib/index.js`(压缩 bundle),原样、不改动;浏览器半侧 `lib/client.js` 不在范围内。原插件的 `apply` 在 root
-上做十几个 `ctx.effect`、6 个监听器、3 次 `sessionProjections.register`、两段系统提示,以及 18 次 `ctx.inject`(15 条 POST 路由经
-`connection.fetch.register`、一个行压缩遍历、一个回填执行者);回调共享 `apply` 建的状态,所以与 windows-mcp 一样 `apply` 只跑一次。
+上做十几个 `ctx.effect`、6 个监听器、3 次 `sessionProjections.register`,以及 18 次 `ctx.inject`(15 条 POST 路由经
+`connection.fetch.register`、一个行压缩遍历、一个回填执行者、一个登记两段系统提示);回调共享 `apply` 建的状态,所以与 windows-mcp 一样 `apply` 只跑一次。
 
 程序(`racket/dsh.rkt` 的 `edsl-context` 与十八个子插件,OCaml 版 `ocaml/dsh_plugins.ml`,两版由同一张表写出):外层 inject
 sessionProjections events,把原插件在调用期从 root ctx 读的服务写成可选依赖,获取 root 资源(效应当场运行,清理在释放时逆序
@@ -1220,7 +1231,7 @@ facts 被占时只有 facts 的子插件 FAILED。变异检查:端口丢掉 prep
 (`checker/real/run-ops.sh life`,dsh 0.2.2-rc.5,场景 `make-ops-life.mjs`)正常路径上每个 agent 的工具逐个相同,监听器数相同(改写多一个 `tools/change`,没有 `internal/dispatch`,`dsh-ops/modes`
 不经宿主);停用后监听器、段、`ops_*` 都为 0。段名 `mode-ptc`
 被占时查出原插件的泄漏:dsh-ops 0.5.5 的 `lib/publication/ptc.js` 里提示段的 effect(第 374 行)在注册清理的 effect(第 375 行)之前,回调的 fiber 失败
-而它在共享 ownership 表里的行留下,照样 attach agent,ptc 预设的 a5 仍有 18 个 `ops_*` 且无人维护,重启后段名序号爬到 `mode-ptc:3`、
+而它在共享 ownership 表里的行留下,照样 attach agent,ptc 预设的 a5 仍挂着 `ops_*` 且无人维护,重启后段名序号爬到 `mode-ptc:3`、
 `:4`。改写在回调完成之后才 put 段,put 失败时 part 释放、原插件的清理照常运行,a5 的工具收回。Windows 上(`checker/real/run.ps1`)同样复现。
 
 ### 10.28 嵌套部件与平台参数(2026-12-04)
@@ -1269,13 +1280,13 @@ facts 被占时只有 facts 的子插件 FAILED。变异检查:端口丢掉 prep
   在 Windows 上是第 1 个(第 0 个是会话 Bash),这一处在程序里写成 `platform-case`。核对失败时,报错带上记下的全部清单,
   换版本或平台时照它改程序;量 Windows 结构就是这样做的。
 - 程序:Linux 11 个部件,Windows 46 个(多出每个 consumer 的工作区准备、会话 Bash 与它的三个嵌套部件、Bash 提示,
-  ptc 的第二个工作区准备,三个只在 Windows 上替换官方工具的部件)。会话 Bash 在调用期读 `sandboxPolicy`、`sandbox`、
+  ptc 与 ops-ptc 各自的第二个工作区准备,三个只在 Windows 上替换官方工具的部件)。会话 Bash 在调用期读 `sandboxPolicy`、`sandbox`、
   `subprocess`,第一次在 Windows 宿主上跑时没声明,`ops_bash` 没发布,诊断 `undeclared()` 报出名字之后补成可选依赖。
   加载时 `edsl/dsh/ops/index.mjs` 按 `process.platform` 选 `dsh.js` 或 `dsh.win32.js`。
 
 **对照。** 原生 Windows 宿主上(`checker/real/run.ps1`,同一个 ops-life 场景)原插件与改写:每个 agent 的工具逐个相同
-(18 或 19 个,含 `ops_bash`);各事件的监听器数相同(模式表的总线、元层 `internal/dispatch` 换成 `tools/change` 的差别同
-Linux);12 个提示段相同;停用后什么都不剩;诊断为空。段名被占时原插件的 a5 仍有 19 个工具(泄漏),改写的 a5 只剩
+(含 `ops_bash`);各事件的监听器数相同(模式表的总线、元层 `internal/dispatch` 换成 `tools/change` 的差别同
+Linux);12 个提示段相同;停用后什么都不剩;诊断为空。段名被占时原插件的 a5 工具仍在(泄漏),改写的 a5 只剩
 `ops_bash`(独立的会话 Bash 部件照常,失败的 ptc 部件看得见地缺席),与 Linux 上的结论一致。Linux 宿主上重跑,结果与
 10.27 相同。
 
@@ -1358,7 +1369,7 @@ spawn 这个平台上没有的插件、kSub、导出名多个提供者与并列�
 拿 dsh-remote 的依赖试(`test/ses/npm.js`,`test/ses/npm/policy.json`;依赖目录不在时跳过):tweetnacl(要 `crypto`)、asn1(经
 safer-buffer 要 `buffer`、`assert`)、ssh2(15 个内建模块,`Buffer`、`process`、计时器与 `WebAssembly` 几个全局;原生的
 `sshcrypto.node` 与 cpu-features 被拒,退回纯 JS)都在各自的 Compartment 里加载并工作:nacl 算哈希、取随机数,asn1 编解码,
-ssh2 生成 ed25519 密钥。策略缺一项就以"`package ssh2 may not require "dns"`"这样的错误停下,补了两轮。没列的包
+ssh2 生成 ed25519 密钥。策略缺一项就以"`package ssh2 may not require "dns"`"这样的错误停下。没列的包
 (cpu-features)与走出包的相对路径都被拒。
 
 SES 试验全量重跑:lockdown 一列仍全部通过;Compartment 一列仍是 10.24 的那 11 条失败,没有新增(pet 起初因 engine 被冻结
@@ -1673,7 +1684,7 @@ rt.js 不回答 `pluginConfig`,这类程序只在 Cordis 上跑。
 systemPrompt 换实例或段名被占只动提示子 fiber,路由照常。
 
 `test/genui.mjs`(真实的 Cordis,settings 的写入像 loader 那样提交 volatile 字段并发事件)检验各档 POST、settings 来回、systemPrompt
-重启与段名被占;变异检查:不取出引用全部失败,不监听 `loader/volatile-update` 只剩 1 项通过。真实宿主上对照过
+重启与段名被占;变异检查:不取出引用全部失败,不监听 `loader/volatile-update` 也失败。真实宿主上对照过
 (`checker/real/run-genui.sh`)。客户端半侧不在范围内;改写条目 id 不同,档位端点优先认 `edsl-genui` 的那一行。
 
 ### 10.46 dsh-image-gen 宿主半侧的改写(2026-12-05)
@@ -1816,10 +1827,12 @@ dsh-reference-session-collector 的直接 import 照旧;客户端半侧不在范
 | a1 换成 ptc | 18 个,多了 `ops_batch`、`ops_load_sdk`,没有 `ops_discover_tools` | 同 |
 | a1 换回 standard | 17 个,回到 `ops_discover_tools` | 同 |
 | 停用、再启用、停用再启用、最后停用 | 同 10.27 | 同 10.27;诊断一直为空 |
-| 段名 `mode-ptc` 被占时启用 | a5 仍有 18 个(10.27 记的泄漏) | a5 没有 `ops_*`,ptc 的子插件 FAILED |
+| 段名 `mode-ptc` 被占时启用 | a5 仍挂着 `ops_*`(10.27 记的泄漏) | a5 没有 `ops_*`,ptc 的子插件 FAILED |
 
 监听器的差别:改写多一个 `agent/created`(`each` 的),每个 agent 的成员各多一个 `session/event`(条目可能变了)与
 `agent/disposed`(实例结束即撤成员);其余与 10.27 相同。
+
+(2026-12-27 在 `7547a17`(本节的提交)上重跑,表逐格一致,监听器的这三处差别也一致;输出在 WSL 的 `/root/real-audit-1227/7547a17-ops-life`。)
 
 **还没做的。** 按开关拆开的键(10.35):模式的开关决定 consumer 挂哪些回调,程序仍是默认配置下的图。这一条在 10.53
 做了。
@@ -2075,6 +2088,8 @@ lockdown 之后的 realm 里跑,当时说本仓库测不了。真实宿主的线
 | 路由 | 338 | — | 337 | 324 |
 | 逐个重启 | 没有新的失败 | — | 没有新的失败 | 失败随之重现 |
 
+(2026-12-27 在 `8ba761b` 上重跑四列,逐格一致;输出在 WSL 的 `/root/real-audit-1227/HEAD-lock-base`、`HEAD-lock-ses-safeeval`、`HEAD-lock-ses`、`HEAD-lock-ses-severe`。)
+
 三处不兼容,都不在 Cordis 的生命周期里:
 
 1. **eval。** `cordis-plugin-loader` 求 YAML 里 `!!js` 表达式用的是 `new Function("ctx", "expr", "with (ctx) { return eval(expr) }")`,
@@ -2104,22 +2119,27 @@ lockdown 下跑。EDSL 一侧(rt.js、适配层、改写的插件)在 10.24 已�
 
 ### 10.55 在 dsh 0.3.0-rc.4 上重跑真实宿主(2026-12-22)
 
-10.21 起各改写的真实宿主对照原先都在 dsh `0.2.2-rc.5`(Core 是上游 rc.11)上跑。这里把全部 38 个场景(36 个加 qq 一对)在 `0.3.0-rc.4` 上重跑,并用同一版驱动在 `0.2.2-rc.5` 上再跑一遍作对照(`checker/real/README.md` "第三个宿主")。0.3 带的 Cordis 就是本文的基准(dsh `9e7a095`)。dsh-pet、dsh-ops、dsh-agent-compare、dsh-plugin-wallpaper-engine、dsh-skills-manager、dsh-onebot-qq、dsh-genui、dsh-prime-memory 声明的 dsh 版本不含 0.3,靠 `ALLOW_RISK=1` 的版本豁免才装得上。
+10.21 起各改写的真实宿主对照原先都在 dsh `0.2.2-rc.5`(Core 是上游 rc.11)上跑。这里把全部场景在 `0.3.0-rc.4` 上重跑,并用同一版驱动在 `0.2.2-rc.5` 上再跑一遍作对照(`checker/real/README.md` "第三个宿主")。0.3 带的 Cordis 就是本文的基准(dsh `9e7a095`)。dsh-pet、dsh-ops、dsh-agent-compare、dsh-plugin-wallpaper-engine、dsh-skills-manager、dsh-onebot-qq、dsh-genui、dsh-prime-memory 声明的 dsh 版本不含 0.3,靠 `ALLOW_RISK=1` 的版本豁免才装得上。
 
 结论:没有一个改写在 0.3 上比原插件差。两个宿主之间的差异分成三类。
 
 | 类 | 场景 | 0.3 上看到的 | 原因 |
 |---|---|---|---|
-| 无差异 | demo、p2-demo、gate、whale、dns 三个、pet、deep-view、wallpaper-engine、onebot-qq | 除监听器表、index-inject 表的大小、epoch 计数外相同 | |
+| 无差异 | demo、p2-demo、gate、whale、dns 三个、pet、deep-view、wallpaper-engine、onebot-qq | 除监听器表、index-inject 表的大小、epoch 计数外相同;另外 pet(原插件与改写)和 whale 改写装上后进程里的 Timeout 多一个(5→6、0→1) | |
 | 宿主语义变了 | genui、ops-life 的"段名被占" | 驱动先占段名,插件照常 ACTIVE,段叠在驱动的上面 | 0.3 起同名提示段叠放(同一作用域里后登记的生效),不再抛 `is already registered`。原插件与改写一样 |
 | 原插件与宿主 API 不兼容,改写一并继承 | wmcp | restrict 不生效,agent 看得见 `windows_desktop` | 原插件的 `denyFor` 调 `tools.schemas()`,0.3 没有这个方法。改写复用原插件的引擎 |
-| | context | 每个阶段 2 个 fiber FAILED `Cannot read properties of undefined (reading 'bind')` | 原插件不加检查地 `sessionProjectionCache.cachedSnapshot.bind(...)`,0.3 没有 `cachedSnapshot` |
+| | context | 每个阶段都有 fiber FAILED `Cannot read properties of undefined (reading 'bind')` | 原插件不加检查地 `sessionProjectionCache.cachedSnapshot.bind(...)`,0.3 没有 `cachedSnapshot` |
 | | ops-life、ops-switch | `cannot get property "root" without inject`,另有 `tools.executable is not a function` | 原插件对真实的 ctx 写 `ctx.root ?? ctx`(rc.12 起根是符号键,经代理读 `root` 抛错),并调 0.3 没有的 `tools.executable`。改写的引擎给原插件的假 ctx 已经是真实的根(`engine.cjs`),报错来自原插件拿到的宿主 ctx。改写拆成的 fiber 更多,所以 FAILED 的个数比原插件多 |
 | | memory-compare | 投影读数 ×0 | sessionProjections 的接口变了,原插件与改写一样 |
 | | image-gen | POST 答 503 `forbidden` | 原插件的准入在有 `connection` 时调 `connection.requestRejection(req)`,0.3 没有这个方法,抛错被它转成 503。改写的路由仍是原插件的 |
-| | agent-compare、skills-manager | GET 由 403 变 400;技能 provider 多了宿主自带的两个 | 宿主的回答与自带内容变了,原插件与改写一样 |
+| | agent-compare、skills-manager | GET 由 403 变 400;技能 provider 多了宿主自带的 | 宿主的回答与自带内容变了,原插件与改写一样 |
 | 原插件的"晚到即永远不"在 0.3 的启动次序下露出 | token-diet | 原插件首次装上时没有载体,插件重启后才有;改写首次装上就有 | 0.3 的 `connection.rpc.handle` 改为从调用者的 ctx 取 webServer;启动时 connection 先于 webServer 就绪,原插件这一次登记失败,退到 webServer 路由时 webServer 也还没就绪,之后不再重试(这正是 `token-diet-late-webserver` 要看的缺陷,0.2.2 上只在 webServer 停用再启用时出现)。改写的载体子 fiber 把 webServer 当作依赖(10.38),等它到了才登记 |
 | | qq-questions | 原插件首次装上时工具 0/1,重载后 1/1;改写始终 1/1 | 原插件不声明 tools,按 apply 那一刻它在不在登记工具(10.47 的 C2),0.2.2 上 tools 重启后工具就丢了;0.3 启动时 tools 晚于它就绪,同一个缺陷在首次装上时就出现 |
+
+(2026-12-27 在 `d370278`(本节的提交,驱动与改写都是当时的)上把这些场景在两个宿主上各重跑一遍。除第一行漏了 Timeout 的
+个数(已补进表里)外逐格一致;"原因"一栏里 0.3 缺的 `tools.schemas`、`tools.executable`、`cachedSnapshot`、`requestRejection`
+也在宿主的包里核对过。0.3 上驱动的 `toolNames` 仍调 `tools.definitions`,报错,所以 ops-life 在 0.3 上没有量到 `ops_*`。输出在
+WSL 的 `/root/real-audit-1227/d370278-03-*` 与 `d370278-022-*`。)
 
 改写这边只改了一处注释:`runtime/dsh.js` 里 `connection` 的 RPC 通道原先写"rpc.handle 经 connection 服务自己的 ctx 解析 webServer,第三方调用者一律抛错",那是 0.2.2 的行为;0.3 改为用调用者的 ctx,调用者 inject 了 webServer 就直接成功,退回 `register(ctx, ...)` 的分支在 0.3 上用不到。
 
@@ -2292,8 +2312,8 @@ mount 失败,什么也不登记。
 `integration/diagnostics.js`、`session-shells.js` 五处 `agent.ctx.plugin({ inject: ['tools'], apply(scoped) { entry.ctx = scoped } })`,
 之后经 `entry.ctx` 登记工具。agent 对象直接来自宿主,引擎看不到这次调用,没法把它转到程序 mount 的子插件上。要转,只能交给
 原插件包装过的 agent,让 `ctx.plugin` 通到程序;但原插件处处拿 agent 与宿主交来的 agent 比同一性(工具调用的 `exec.agent`、
-`when` 的 `activation.agent`、提示段的 `context.scope`、传给 `tools.executable` 的 agent,20 个文件里 74 处),每一处都得在
-包装与真实之间翻译,还要重跑真实宿主上的对照。即使做了也覆盖不全:原插件还直接用 `agent.ctx.effect`、
+`when` 的 `activation.agent`、提示段的 `context.scope`、传给 `tools.executable` 的 agent;按这四种写法搜,
+`lib/` 下 23 个文件里 78 行),每一处都得在包装与真实之间翻译,还要重跑真实宿主上的对照。即使做了也覆盖不全:原插件还直接用 `agent.ctx.effect`、
 `agent.ctx.on('agent/pre-step')`、`agent.ctx.tools.restrict`,不经子 fiber。而"哪些 agent 挂、何时挂"已经在程序里
 (10.49 的 `cover` 资源驱动原插件的 reconcile),剩下的只是子 fiber 由谁建。所以不做:mount 留给不复用原插件按 agent
 那层代码的改写(新写的插件,或把那层也改写掉的版本)。
@@ -2356,7 +2376,7 @@ rt.js 的 `prims` 指向它们,所以 Manager 与适配层不用改。前端:Rac
   原语、没有 `read` 的模块都是程序错误。
 - **wmcp。** 门资源给原插件一个 agent 的**替身**:同一个宿主 agent 始终是同一个替身(原插件的 `WeakMap`、`Set` 照旧可用),
   替身的工具表把 `restrict` 记下来而不落到宿主。原插件只经三处拿到 agent,都换成替身:root 上监听器的载荷、工具与调度守卫的
-  `exec.agent`、`agents` 服务的 `list()`(10.59 说 dsh-ops 有 74 处,这里只有这三处,所以能做)。`read` 交回
+  `exec.agent`、`agents` 服务的 `list()`(10.59 说 dsh-ops 有 78 行,这里只有这三处,所以能做)。`read` 交回
   `{ any, deny }`(deny 排好序),`watch` 在原插件改了记下的集合时通知(原插件撤旧、登新在同一次调用里,通知并到微任务末尾)。
   程序 `put restrict`,撤销由运行时给出;原插件碰不到宿主 agent 的工具表。冻结的对象上 Proxy 不能改写属性,替身退成以原对象
   为原型的对象。

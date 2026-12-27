@@ -8,7 +8,7 @@
 
 ## 0. 准备
 
-要 Racket、Node（22 以上）；第 8 节还要先跑一次 `checker/setup.sh` 准备 dsh 的 Cordis 的源码。`check.sh` 在 WSL 里跑，下面的命令也是。
+要 Racket、Node（22.15 以上：第 8 节的加载钩子用 `module.registerHooks`）；第 8 节还要先跑一次 `checker/setup.sh` 准备 dsh 的 Cordis 的源码。`check.sh` 在 WSL 里跑，下面的命令也是。
 
 生成插件（在 `edsl/racket/` 下）：
 

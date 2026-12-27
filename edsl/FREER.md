@@ -155,7 +155,7 @@ return { op: I.try((() => { /* handler 的节点 */ })()), next: () => {
 
 条件是:从现在到这个 fiber 加载完,别的 fiber 一步也不走。演算里 fiber 自己的 `LStep` 只看视图与绑定,所以这时预测等于真的加载。别的 fiber 走了,视图或绑定就可能变,预测作废。
 
-这一点没有证明,有测试。`test/dryrun.js` 跑 2000 个随机程序(带 `try`、`provide`、`fail` 与读),比较三样:预测与一次独自加载相同,试运行前后状态的规范序列化(`snapshot()`)不变。另查了已安装的 fiber、`needs-world`、资源与 `emit`,以及生成的 `namer`、`nested`。`test/par.js` 末项对带 `par` 的随机程序也查了一遍。
+这一点没有证明,有测试。`test/dryrun.js` 跑 2000 个随机程序(带 `try`、`provide`、`fail` 与读),比较三样:预测的结局与一次独自加载相同,走完时预测的效应与实际的撤销栈相同,试运行前后状态的规范序列化(`snapshot()`)不变。另查了已安装的 fiber、`needs-world`、资源与 `emit`,以及生成的 `namer`、`nested`。`test/par.js` 末项对带 `par` 的随机程序也查了一遍。
 
 ## 24. 有界循环(2026-12-24)
 
@@ -245,7 +245,7 @@ return { op: I.par([(() => { /* 分支 0 */ })(), (() => { /* 分支 1 */ })()])
 4. 把程序里的 `par` 换成按这个交错逐条交出各分支指令的顺序程序,在不交错的运行时下再跑一遍。不交错的部分由 `difftest/rt` 对拍演算。
 5. 比较这个 fiber 的每一步日志、结局、撤销栈与绑定。
 
-20000 个随机程序全部一致。其中走了交错的 5002 个,分支等过回答的 1392 个,失败 5371 个,被 try 接住 880 个。`check.sh` 每次跑 2000 个。
+20000 个随机程序全部一致(`3f9ecb7` 的 `test/par.js 20000`)。其中走了交错的 5002 个,分支等过回答的 1392 个,失败 5371 个,被 try 接住 880 个。`check.sh` 每次跑 2000 个。
 
 ### 25.4 前端
 
@@ -320,7 +320,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 
 `Print Assumptions` 是 closed。
 
-演算不规定撤到哪里。前提本身可以计算判定:`theories/Ext/RewindOptResume.v`(2026-12-24)的 `cresume` 沿保留的项走新组件的程序体并逐项检查,前提成立当且仅当它有结果(`premise_iff`);程序体不随在场集变、保留的键提供者没换时一定有结果(`ro_grow_same_body`)。它不会自动成立,因为程序体按在场集选。rt.js 的停止点满足前提、续点等于 `cresume` 这一点没有证明,由测试支撑:`test/await.js` 跑随机程序(带 put、read、`readOpt k`、多个 `await k`,三成是生成器形式),比较先装等待者、后装提供者,与先装提供者的一次加载,结局相同。3000 个里就地续上 2145 个,重新加载 855 个。另查了:
+演算不规定撤到哪里。前提本身可以计算判定:`theories/Ext/RewindOptResume.v`(2026-12-24)的 `cresume` 沿保留的项走新组件的程序体并逐项检查,前提成立当且仅当它有结果(`premise_iff`);程序体不随在场集变、保留的键提供者没换时一定有结果(`ro_grow_same_body`)。它不会自动成立,因为程序体按在场集选。rt.js 的停止点满足前提、续点等于 `cresume` 这一点没有证明,由测试支撑:`test/await.js` 跑随机程序(带 put、read、`readOpt k`、多个 `await k`,三成是生成器形式),比较先装等待者、后装提供者,与先装提供者的一次加载,结局相同。3000 个里就地续上 2145 个,重新加载 855 个(`3f9ecb7` 的 `test/await.js 3000`;`check.sh` 每次跑 2000 个)。另查了:
 
 - token 不变、不撤;
 - 撤到那一读之前;
@@ -442,7 +442,7 @@ rc.16 的 epoch 只是一个递增的数,不含依赖实例,所以不能像 dsh 
 
 - 每次加载开始时,`viewFail` 记下 `_committed` 里本 fiber inject 的那几项。
 - 每个 fiber 的 `_advanceInactive` 只包一层:先交给原来的推进。推进完停在 `FAILED`、没有处置、暂存的绑定 `_staged` 与记下的视图不同,就清除 `_failure`,再推进一次:依赖齐了就重新加载,缺了就停在 `PENDING`。
-- 先到 `FAILED` 再清除,与演算的先 L-Unloaded 再 VClear 一致。最初的写法在推进之前清除,卸载完直接从 `UNLOADING` 到 `PENDING`。difftest 的重放据 `FAILED → PENDING/LOADING` 认出 VClear,所以那样写会有 16 个用例分歧(difftest/README.md"rc.16 一代上的对拍")。
+- 先到 `FAILED` 再清除,与演算的先 L-Unloaded 再 VClear 一致。最初的写法在推进之前清除,卸载完直接从 `UNLOADING` 到 `PENDING`。difftest 的重放据 `FAILED → PENDING/LOADING` 认出 VClear,所以那样写会有 16 个 fiber-state 分歧(difftest/README.md"rc.16 一代上的对拍")。
 - 卸载结束时 Cordis 也走 `_advanceInactive`,所以失败的加载卸载期间视图变了,不用像 dsh 一代那样另外等卸载完(`recheckLater`)。
 
 fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层这一步在依赖消失时就清除失败;fork 那一步看到失败已经清除,什么也不做,两者不冲突。
@@ -494,7 +494,7 @@ fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层
 
 ### 30.3 代价
 
-撤下的原因(34.1)：par 只能按顺序走(`chainFreer`)，等回答的分支挡住别的分支；catch 跨层要推迟一轮；屏障之后退回整层重做；fiber 多(onebot 主条目 20–25 个)，资源获取也比 rt.js 多。
+撤下的原因(34.1)：par 只能按顺序走(`chainFreer`)，等回答的分支挡住别的分支；catch 跨层要推迟一轮；屏障之后退回整层重做；fiber 多，资源获取也比 rt.js 多。
 
 ## 31. 用回卷与中途等待改写 dsh-onebot-qq(2026-12-24)
 
@@ -516,7 +516,7 @@ fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层
 
 > 2026-12-25：分层已删(第 34 节)，本节说的"适配层"是当时的分层，`onebot-rw.mjs`、`layered-diff.mjs` 的数字是历史记录。规则本身(32.1)仍是 rt.js 的，fork 线上资源与 `on` 怎样留下见 33.3。
 
-第 30 节的对拍加进资源以后，适配层与 rt.js 在这一处分开了：适配层把资源留在执行它的那一层，只有那一层的键变了才释放；rt.js 的 `keptBy` 只留 put 与读，资源在栈里时，什么依赖变了都撤到它下面。适配层照 rt.js 改了（30.2 第 6 条最初的样子）以后，第 31 节的 onebot 改写每换一次 llm、commands 就断线重连一次（9 次连接，split 是 2 次），比原插件拆成两个 fiber 的写法还差，改写就没有意义了。
+第 30 节的对拍加进资源以后，适配层与 rt.js 在这一处分开了：适配层把资源留在执行它的那一层，只有那一层的键变了才释放；rt.js 的 `keptBy` 只留 put 与读，资源在栈里时，什么依赖变了都撤到它下面。适配层照 rt.js 改了（30.2 第 6 条最初的样子）以后，第 31 节的 onebot 改写每换一次 llm、commands 就断线重连一次，比原插件拆成两个 fiber 的写法还差，改写就没有意义了。
 
 rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp`。rt.js 把它读成"只留 put 与读"，比 `Kept` 保守：资源在演算里也是操作，只是在世界键上（32.4）。现在放宽这一点。
 
@@ -551,7 +551,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
   - 资源在读 a 之后：随读 a 撤掉，重新获取。
   - 异步获取的资源：回卷留下它，从它之后继续。去掉 `_mark` 时这一项失败。
 - `test/onebot-rw.mjs`：rw 每一步的连接次数与 `/model` 回复又与 split 相同(31.1)。
-- `test/layered-diff.mjs` 在新规则下：种子 1–6 各 300 例、种子 7 的 1000 例，三份 Cordis 上全部一致。种子 7 上 rt.js 的资源获取从 456 次降到 386 次，少的就是回卷留下、不再重新获取的那些。
+- `test/layered-diff.mjs` 在新规则下：种子 1–6 各 300 例、种子 7 的 1000 例，三份 Cordis 上全部一致。
 
 ### 32.4 形式化
 
@@ -672,13 +672,13 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 - **par 区域上包留得比 rt.js 多。** `freer-diff` 在 fork 线上放宽一处，只对带 par 的程序：一行里 Cordis 留下的 a 可以多于 rt.js(多重集包含 rt.js 的)，其余字段仍须相等。回卷之后留下的最后一项落在 par 区域里时，rt.js 把整个区域撤掉，包留着它、从区域之后续上(27.3 第 2 条)；两边续上以后相同，不同只在停着等的时候。rt.js 的这处保守可以照包的做法改，要连同 `Ext/Par.v` 的规则一起动，没做。
 - **`test/patient.mjs`**：闸门关着时 `twice` 场景的组件体在通用线上执行 1 次，fork 线上 2 次(`twice_rank` 两条线都是 2)。生成器插件在 fork 线上开头多一步，Y 赶在 A 的撤销窗口里 spawn 了 P，这正是演算里的窗口(P 已移除、G 还没撤)。通用线上那个窗口只有几个微任务，Y 插不进去。所以这条差别是 fork 线离演算更近。
 - **耐心调度。** fork 线上用核心的 `patient`(等任何 fiber 都不在加载、卸载)，适配层的闸门只看 EDSL 的 fiber(第 16 节)。`EDSL_PATIENT=1` 只在 dsh 上跑整套。
-- **difftest 的 fn、gen 写法多一组 clear**(18 例变 27 例)：依赖消失时清除失败(见证 `s11195`：insert P, insert F, dispose #0)。核心演算没有 VClear，所以重放判为分歧；这正是对齐 ViewFail 的效果。EDSL 写法不受影响。
-- **资源获取比 rt.js 多**(种子 7：rt.js 386 次，Cordis 429 次)，原因：有 provide 或嵌套的例子整个重新加载，几个变化落在加载中途时 Cordis 每一步都重做。
+- **difftest 的 fn、gen 写法多一组 clear**：多出的是依赖消失时清除失败(见证 `s11195`：insert P, insert F, dispose #0)。核心演算没有 VClear，所以重放判为分歧；这正是对齐 ViewFail 的效果。EDSL 写法不受影响。
+- **资源获取比 rt.js 多**(2026-12-27 在 fork `95c2dc2` 上重跑种子 7 的 300 例：rt.js 130 次，Cordis 147 次)，原因：有 provide 或嵌套的例子整个重新加载，几个变化落在加载中途时 Cordis 每一步都重做。
 
 ### 33.6 检查
 
 - **fork 自己的测试**：core、persist、freer、contrib、each、layers、supervisor 七个包的测试全过（当时记为 731 个，跑法同样没有排除 `.worktrees/upstream`，数里含上游的核心测试；排除后 `95c2dc2` 上共 504 个），lint 干净(`typecheck` 在 freer 测试里有三处 `internal/error` 的类型错误)。全仓库失败的 39 项与 fork 的 `FORK.md` 记的环境失败相同(WSL `/mnt/d` 上的 fs、package-manager、hmr 的文件监视、http 的 WebSocket)。
-- **`edsl/check.sh`** 在两条线上都过，现在的数字见 34.6。fork 线另跑过 `freer-diff.mjs`(当时叫 `layered-diff.mjs`)种子 1–6 各 300 例、种子 7 的 1000 例，全部一致，par 放宽 3、3、1、0、0、0、6 行。
+- **`edsl/check.sh`** 在两条线上都过，现在的数字见 34.6。fork 线另跑过 `freer-diff.mjs`(当时叫 `layered-diff.mjs`)种子 1–6 各 300 例、种子 7 的 1000 例，全部一致。
 
 ### 33.7 一路查出的错
 
@@ -689,7 +689,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 - `@cordisjs/freer`：被放弃的加载要到下一个效应才停，程序在两者之间照样往下走；核心的排队与续跑信号被包成操作失败，局部 catch 会接住。
 - `@cordisjs/contrib`：`chain` 与演算不同(33.4)。
 - 适配层：`fiber.leak` 移走子 fiber(`layered-diff` 种子 1 第 4 例)；外部读取只重读通知的键(种子 1 第 270 例，observe)；资源结束后回来的异步获取没人提交，资源丢了(`crash.mjs`，释放计数少一)；`on` 处理器里的局部变量遮住了提出来的 `st`。
-- 生成器插件的 `provide` 起初沿用 freer 程序的规则推迟到走完：difftest 的 EDSL 写法在 fork 上有 3815 个分歧(原先 553)，多出的两组是 `fail`(见证 `s347`：`insert PF`)与 `instr`(见证 `s240`：`insert Pw`，Cordis 先登记了贡献，演算的下一步是 `PProvide`)。演算的 `PProvide` 当场生效，推迟只对 freer 程序成立，改回当场 provide。
+- 生成器插件的 `provide` 起初沿用 freer 程序的规则推迟到走完：difftest 的 EDSL 写法在 fork 上多出两组分歧(原先只有 insert-refused 一组,553 个)：`fail`(见证 `s347`：`insert PF`)与 `instr`(见证 `s240`：`insert Pw`，Cordis 先登记了贡献，演算的下一步是 `PProvide`)。演算的 `PProvide` 当场生效，推迟只对 freer 程序成立，改回当场 provide。
 
 ### 33.8 没做
 
@@ -728,7 +728,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 
 ### 34.1 为什么
 
-- **分层是模拟，模拟有边界。** Cordis 的 fiber 只能整个重载，分层把一个程序按"第一次碰哪个键"拆成子 fiber，拼出回卷与等待。拼出来的东西各有缺口：par 只能按顺序走(30.3)，等外部回答的分支挡住别的分支，而对拍只比最后的多重集，看不出来，这就是 33.1 说的悄悄降级；catch 跨层要推迟一轮；屏障之后退回整层重做；fiber 多(一例最多 71 个(dsh)，63 个(rc.16、fork))，资源获取也多。
+- **分层是模拟，模拟有边界。** Cordis 的 fiber 只能整个重载，分层把一个程序按"第一次碰哪个键"拆成子 fiber，拼出回卷与等待。拼出来的东西各有缺口：par 只能按顺序走(30.3)，等外部回答的分支挡住别的分支，而对拍只比最后的多重集，看不出来，这就是 33.1 说的悄悄降级；catch 跨层要推迟一轮；屏障之后退回整层重做；fiber 多，资源获取也多。
 - **这几样控制流要的是核心层面的东西。** 续点、选择点、区域算一步，fork 的加载句柄(33.2)直接给出，`Ext/ForestResume.v` 证了 fork 续上的就是演算的续点。通用线上没有对应的东西，只能靠 fiber 的结构去近似，每一处近似都要另外对拍、另外登记。
 - 所以按 33.1 的原则：只有 fork 能做好的特性，通用线拒绝。
 
@@ -771,7 +771,7 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 
 ### 34.4 改了什么
 
-- `runtime/cordis.js`：删去分层(`buildLayer`、`rootFailer`、`freerStep`，以及 `makeApply`、`makeShell` 里与层有关的部分)，约 240 行；`makeApply` 只跑生成器。`touched`、`BARRIER_OPS` 是 fork 线记访问与屏障用的，留下。
+- `runtime/cordis.js`：删去分层(`buildLayer`、`rootFailer`、`freerStep`，以及 `makeApply`、`makeShell` 里与层有关的部分)；`makeApply` 只跑生成器。`touched`、`BARRIER_OPS` 是 fork 线记访问与屏障用的，留下。
 - 删去 rt.js 的 `fromFreer` 与适配层的 `asGen`。它们把 freer 程序压平成生成器：`try` 直接走主体，`par` 按顺序走(第 21、22、25 节说的"在 Cordis 上"就是它)。分层以后它只剩一个用处：freer 插件的 `on`、`each` 处理器。fork 线上这些处理器原先也经它压平，`par` 因此按顺序走；现在处理器与插件同形，freer 插件的子 fiber 带 `freer` 标记，处理器原样交给包，`on` 的开头同 `genFreer` 是一个什么也不做的 task(在途事件在程序开始之前可以作废，第 18 节)。`test/catch.js` 里测 `fromFreer` 的一项删去，`loop.js`、`rewind.js` 改用 rt.js 的 `freerGen`。
 - 测试：`layered.mjs`、`layered-diff.mjs` 改名为 `freer.mjs`、`freer-diff.mjs`。fork 线上照旧完整地跑；通用线上只检查拒绝(`test/gen.mjs` 的 `LINE` 与 `rejectsFreer`)。`onebot-rw.mjs` 在 dsh 上只检查拒绝 `edsl-onebot-qq-rw`。
 - 第 30–32 节在 dsh 与 rc.16 上的数字是历史记录。
@@ -789,7 +789,7 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 - **fork 线**：`freer.mjs` 8 项过，`freer-diff.mjs` 300/300(种子 1，par 放宽 3 行；另跑种子 7，300/300)，`fork.mjs` 500/500，difftest fn 699、gen 707。处理器原样交给包以后，这几项都没有变。
 - `onebot-rw.mjs` 要 `OB_ORIG`，这次没有装原插件，check.sh 跳过了它；它在 dsh 上走的拒绝路径与 `freer.mjs` 相同。
 
-以上是 12-25 的记录。**2026-12-27 重跑**(cordis-rocq `f8fc1f3`；fork 检出 `95c2dc2`，核心 `4.0.0-rc.16+fork.10`；兼容包 `4.2.1+fork.11`；dsh `9e7a095` 带的 4.2.1；上游 `8dece7f`；WSL，node 22.22.1，用时 13 分钟)，`check.sh` 退出码 0，没有跳过任何一段：
+以上是 12-25 的记录。**2026-12-27 重跑**(cordis-rocq `40da125`；fork 检出 `e2e7b18`，`packages/` 下与 `95c2dc2` 只差 persist 的 README，核心 `4.0.0-rc.16+fork.10`；兼容包 `4.2.1+fork.11`；dsh `9e7a095` 带的 4.2.1；上游 `8dece7f`；WSL，node 24.22.3，用时 6 分 53 秒)，`check.sh` 退出码 0，没有跳过任何一段：
 - **通用线**：`freer.mjs`、`freer-diff.mjs`、`onebot-rw.mjs` 在 dsh 与上游 rc.16 上只检查拒绝。difftest 的数与上面相同：edsl 写法在 dsh、rc.16、fork 上都是 553，intersect 0，fn-rc16 672、gen-rc16 680。`explore`(`OPS=1`)：dsh 4.2.1 上 `single` K = 18、124 个节点，`pair` K = 69、1628 个；上游 rc.16 上 23、154 与 74、1821；都是 0 违例(`par-freer` 只在 fork 线)。
 - **fork 线**(fork 的核心与兼容包，两份的数逐个相同)：`freer.mjs` 10 项过，`freer-diff.mjs` 种子 1 是 300/300(par 放宽 0 行)、`KEYS=scoped` 种子 2 是 300/300(放宽 4 行)，`fork.mjs` 500/500 与 difftest fn 699、gen 707(这两项只在 fork 的核心上跑)。`explore`：`single` K = 43、274 个节点，`pair` K = 120、2925 个，`par-freer` K = 140、18700 个，都是 0 违例。
 
@@ -834,7 +834,7 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 
 ### 34.8 fork 线上的资源泄漏(12-25)
 
-34.7 补对拍时查出：`freer-diff` 种子 5 第 225 例结束时 Cordis 一边资源 2 占着两份，rt.js 一份。把所有 fiber 卸掉以后仍有一份不放，所以是真的泄漏，不只是多占了一阵。
+34.7 补对拍时查出：`freer-diff` 种子 5 有一例结束时 Cordis 一边资源 2 占着两份，rt.js 一份。把所有 fiber 卸掉以后仍有一份不放，所以是真的泄漏，不只是多占了一阵。
 
 **经过。** 最小的重现是根 fiber、生成器或 freer 都行、不声明 rewind，程序 `observe; resource 1; resource 2 (async)`。世界换版本，核心的 `rereadWorld` 调 `fiber.restart()`；不等平静就撤掉可选键 k 的提供者，重启的那次加载在等资源 2 的时候被放弃，又开始一次。被放弃的加载撤掉了已提交的资源 1；资源 2 的获取随后回来，可包不再走那次加载的后续，提交它的效应永远不会登记，句柄没人释放。同步获取没有"回来"这一步，不漏；dsh 与上游 rc.16 走 `makeApply`，那里的 Cordis 卸载前先等在途的那次迭代，获取总是先进撤销栈、再由卸载释放，也不漏。
 
@@ -990,7 +990,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
   - 构建时替换核心的 `isDetached`(37.5;它从 `events.ts` 导出、标为 `@internal`,但 `events.ts` 与 `component.ts` 经本模块的绑定调用它,从外面换不掉)。这是唯一一处按源码改核心,原文对不上就让构建失败。
 - 全局的 `internal/update` 登记了但不转发。loader 只用它写日志。
 - `runtime/dsh-fork.js` 的宿主剖面还留着:`check.sh` 不起真实宿主,靠它在 fork 线上跑宿主改写的测试。
-- `checker/real/run.sh` 每跑一个场景漏下一个 dsh 宿主进程(npx 起的 `node .bin/dsh web`,`kill_tree` 没杀到)。两轮对照漏了上百个,事后清掉了;`checker/` 封存,没有改。
+- `checker/real/run.sh` 每跑一个场景漏下一个 dsh 宿主进程(npx 起的 `node .bin/dsh web`,`kill_tree` 没杀到)。漏下的进程事后清掉了;`checker/` 封存,没有改。
 
 ### 37.5 dsh 自己的测试(2026-12-26)
 
@@ -1013,19 +1013,19 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 现在比 4.2.1 多出 70 个失败(4.2.1 的 45 个在兼容包上也失败)。逐条查以后多出 115 个(两边都失败的 43 个,只在 4.2.1 上失败的 2 个)。补上服务名以后多出 211 个(两边都失败的 44 个,只在 4.2.1 上失败的 1 个),其中 17 个在下面 4.2.1 的重跑里也失败,两次都只在兼容包上失败的是 194 个。补上类型声明以后多出 240 个,都在 107 个文件里;这 107 个文件两边各重跑过一遍:兼容包上稳定复现,少了 9 个、多了 1 个;4.2.1 上多失败 24 个、少 5 个,也是那 17 个的来处。
 
-**由此补上的接口。** 前两项是补上服务名那一轮,其余是逐条查那一轮。修好的个数是在出现新失败的 90 个测试文件上一项一项加着量的。
+**由此补上的接口。** 前两项是补上服务名那一轮,其余是逐条查那一轮。
 
 - **关联服务的名字。** 4.2 经 `ctx.remote.session` 读服务 `remote.session`,上游 rc.16 一代改成查 `remote:session`。dsh 按点号登记服务,所以 `remote.<命名空间>` 全读不到,客户端测试成片失败。兼容包把根上的服务表包一层:查 `a:b` 而表里没有、却有 `a.b` 时,给一个转去读写 `a.b` 的访问器。
-- **`reflect.trace` 与 `reflect.bind`。** 4.2 公开,fork 里是私有的。authentication-token 的 20 个、remote-connection 的 12 个失败都因此而起,补上后全过。
-- **`internal/dispatch`,以及两处报错的文字。** 一起修好 45 个。
-  - 4.2 每次分发事件(`internal/*` 除外)先同步发一次 `internal/dispatch`(模式、事件名、参数、`this`),监听器抛出即否决这次分发。fork 没有这个事件。dsh 有 14 个文件用它:session-store 靠它在提交前校验 `session/event`,terminal-bash 靠它拦沙箱模式的切换。兼容包给 fork 的五种分发(emit、emitAsync、bail、bailAsync、cascade,对应 4.2 的 emit、parallel、bail、serial、waterfall)补上这一步。
+- **`reflect.trace` 与 `reflect.bind`。** 4.2 公开,fork 里是私有的。authentication-token 的 20 个、remote-connection 的 12 个失败大都因此而起,这一轮的两项补上以后两处各剩 2 个。
+- **`internal/dispatch`,以及两处报错的文字。**
+  - 4.2 每次分发事件(`internal/*` 除外)先同步发一次 `internal/dispatch`(模式、事件名、参数、`this`),监听器抛出即否决这次分发。fork 没有这个事件。dsh(`9e7a095`)的 `packages/` 下有 15 个文件监听它(14 个是测试与测试的 fixture,源码只有 terminal-bash 一个):session-store 靠它在提交前校验 `session/event`,terminal-bash 靠它拦沙箱模式的切换。兼容包给 fork 的五种分发(emit、emitAsync、bail、bailAsync、cascade,对应 4.2 的 emit、parallel、bail、serial、waterfall)补上这一步。
   - 4.2 拒绝不是插件的值时说 `invalid plugin, ...`,fork 说 `invalid component, ...`。
   - 已处置的 fiber 上建作用,4.2 抛 `CordisError('INACTIVE_EFFECT')`("cannot create effect on inactive context"),fork 抛 `FiberError('NOT_LIVE')`("fiber is not live")。dsh 按 4.2 的类与文字认。
-- **fiber 的失败进 logger。** 修好 24 个。4.2 把加载失败、作用清理失败、监听器返回的拒绝都写进那个 fiber 的 `ctx.logger.error`。fork 的核心不带 logger,这些失败经组件表的 `error` 事件交出,原本由单独的 logger 包接;兼容包没接,失败就丢了。这一处在真实宿主上也一样:37.3 的对照是在补上之前做的,那时 fiber 的失败不进日志。对照读的是 fiber 的状态与失败原因,不靠日志,结论不受影响。
-- **手工发的 `internal/plugin`、`internal/status`,与 async 的 `restart`。** 一起修好 27 个。
+- **fiber 的失败进 logger。**4.2 把加载失败、作用清理失败、监听器返回的拒绝都写进那个 fiber 的 `ctx.logger.error`。fork 的核心不带 logger,这些失败经组件表的 `error` 事件交出,原本由单独的 logger 包接;兼容包没接,失败就丢了。这一处在真实宿主上也一样:37.3 的对照是在补上之前做的,那时 fiber 的失败不进日志。对照读的是 fiber 的状态与失败原因,不靠日志,结论不受影响。
+- **手工发的 `internal/plugin`、`internal/status`,与 async 的 `restart`。**
   - 兼容包把这两个事件的监听器转登记到组件表的 `fiber`、`status` 事件上。4.2 里它们也是普通事件,dsh 的测试 `ctx.emit('internal/plugin', fiber)` 模拟 loader 的条目(client/modules 的 10 个失败都因此而起)。现在两处都登记,一起撤销。
   - 4.2 的 `fiber.restart()` 是 async,等重载做完,失败时拒绝;fork 的同步,只排一次重载。核心自己也调 `restart` 而不接返回值,所以交回的 promise 先挂一个空的 catch,免得留下没人接的拒绝。
-- **作用的诊断标签。** 修好 3 个。4.2 在每个作用的撤销函数上挂 `dispose[symbols.effect] = { label, children }`,agent-loop 的测试按标签在 `fiber._disposables` 里找到某个作用直接撤销。fork 的诊断信息在 fiber 私有的表里,`symbols` 也没有 `effect`。
+- **作用的诊断标签。**4.2 在每个作用的撤销函数上挂 `dispose[symbols.effect] = { label, children }`,agent-loop 的测试按标签在 `fiber._disposables` 里找到某个作用直接撤销。fork 的诊断信息在 fiber 私有的表里,`symbols` 也没有 `effect`。
 - 试过但撤掉的一项:4.2 在 UNLOADING 的 fiber 上也不许建作用。补上以后没有修好任何测试,也没有弄坏什么,按只补有测试证明需要的,撤掉了。
 
 **fiber 是不是 thenable。** 这一轮没有解决,37.6 解决了。
@@ -1033,33 +1033,33 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 - 4.2 的 fiber 不可 then,`await()` 交回 fiber 本身。fork 的 fiber 可 then,交回组件实例,PENDING 时拒绝;核心内部也按 `'then' in result` 等子 fiber 收尾,例如作用返回一个子 fiber 时。
 - 兼容包的 `await()` 交回一个去掉 `then` 的代理,代价是对象身份与 fiber 不同。
 - 另外两种做法各弄坏更多:
-  - 在原型上删掉 `then`:核心等子 fiber 时不再等,新坏 40 个。
-  - 只在兑现的那一刻让 `then` 读作 `undefined`:async 函数把 fiber 再交出去一次,就又顺着 fork 的 `then` 解析成组件实例,新坏 50 个。
-- 只差身份的有 18 个。量法是在 WSL 的副本里临时删掉 `then`、让 `await()` 交回 fiber 本身,在 90 个文件上跑一遍(另外弄坏 34 个),看哪些转为通过:
+  - 在原型上删掉 `then`:核心等子 fiber 时不再等,新坏的测试比修好的多。
+  - 只在兑现的那一刻让 `then` 读作 `undefined`:async 函数把 fiber 再交出去一次,就又顺着 fork 的 `then` 解析成组件实例,同样新坏的比修好的多。
+- 只差身份的有 18 个。量法是在 WSL 的副本里临时删掉 `then`、让 `await()` 交回 fiber 本身,在 90 个文件上跑一遍(同时弄坏了别的),看哪些转为通过:
   - settings 的 `omitsGeneratedPage` 按身份比较,11 个包各一个;
   - 另有 2 个把 fiber 交给 `toHaveBeenCalledWith` 比较,比较时遍历上下文的代理,报 `cannot get property "$$typeof" without inject`;
   - schedule 4 个按 `fiber.parent.fiber === test.fiber` 找子 fiber;
   - session-title 1 个。
 - 要干净解决,得让 fork 核心提供一个不可 then 的 fiber,兼容层里补不好。
 
-**查剩下的 62 个。** 逐条查以后多出的 115 个里,除了 `scripts/` 的 22 个、起 git 的 13 个、只差身份的 18 个,还有 62 个。这一轮在这 62 个所在的文件上一项一项加着量,过了 45 个(下面各项的个数加起来是 45)。每一处语义差别都用探针在两边的核心上跑过。
+**查剩下的 62 个。** 逐条查以后多出的 115 个里,除了 `scripts/` 的 22 个、起 git 的 13 个、只差身份的 18 个,还有 62 个。这一轮在这 62 个所在的文件上一项一项加着量,过了 45 个(全量从 115 个降到 70 个)。每一处语义差别都用探针在两边的核心上跑过。
 
-- **生成器作用按 4.2 的规矩撤销。** 修好 6 个。
+- **生成器作用按 4.2 的规矩撤销。**
   - 4.2 撤销一个作用时,它 yield 的撤销函数倒着一个接一个跑,任何一步失败(同步抛出或异步拒绝)后面的就不跑了。fork 照样跑完,再把失败合成 `SuppressedError`(上一轮查实的那一处)。
   - 兼容层改由自己收集生成器作用:交给 fork 的生成器先 yield 一个总的撤销函数,再把原生成器 yield 的撤销函数经 fork 的 `_collect` 收进自己的列表。yield 出不是函数的值时,和 4.2 一样抛 `TypeError('Invalid effect')`。
-  - 异步生成器的第一段要在 fork 自己推动它的那一刻开始跑。晚几个微任务,subagent 的测试就有八十来个失败:`registerTestAgent` 不等作用,接着就要用第一段登记的 agent。
-- **fiber 的 `dispose` 保住身份,且不可 then。** 修好 9 个。fork 的 `fiber.dispose` 是一个作用的撤销函数,可 then(等 setup 落定,交出内部的 `settle`);4.2 的不可 then。异步生成器 `yield fiber.dispose` 会先 await 它,收走的就成了 `settle`,原来的撤销函数留在外层的列表里。兼容层的代理交出这类函数时换成一个不可 then 的替身,每个函数一个,身份稳定,收集时再换回原函数。不换身份是必要的:插件把 `fiber.dispose` 交给外层作用收走,fork 按身份把它从原来的列表里移出来。
+  - 异步生成器的第一段要在 fork 自己推动它的那一刻开始跑。晚几个微任务,subagent 的测试就成片失败:`registerTestAgent` 不等作用,接着就要用第一段登记的 agent。
+- **fiber 的 `dispose` 保住身份,且不可 then。**fork 的 `fiber.dispose` 是一个作用的撤销函数,可 then(等 setup 落定,交出内部的 `settle`);4.2 的不可 then。异步生成器 `yield fiber.dispose` 会先 await 它,收走的就成了 `settle`,原来的撤销函数留在外层的列表里。兼容层的代理交出这类函数时换成一个不可 then 的替身,每个函数一个,身份稳定,收集时再换回原函数。不换身份是必要的:插件把 `fiber.dispose` 交给外层作用收走,fork 按身份把它从原来的列表里移出来。
 - **撤掉服务时不等提供者的子 fiber。** auto-review 整个文件 40 个测试因此挂住。fork 撤掉一个服务时,如果提供者正在卸载,要等它的子 fiber 都处置完(子 fiber 不 inject 也能读这个服务);4.2 只让出一次。测试夹具先 yield 各插件的 `dispose`,再 yield `ctx.provide('shell')`。按 4.2 的次序撤销时,provide 排在这些子 fiber 之前,等它们就是等排在自己后面的撤销,于是死锁。兼容层按 4.2 不等。
-- **监听器一直收到事件,直到被撤销。** 修好 5 个,弄坏 1 个。
+- **监听器一直收到事件,直到被撤销。** 弄坏了 cua 的 1 个(见本项末条)。
   - fork 的派发跳过 fiber 已离开 ACTIVE 的监听器(`isDetached`),4.2 的监听器要等它的作用撤销才停。
   - 会话的 jsonl 持久层经 `session/event` 监听器落盘。处置根 fiber 时,持久层在等依赖者卸载(已离开 ACTIVE),agent 中止时写下的 `turn/end`(`aborted`)写进了内存却没落盘,下次启动修复成 `interrupted`。session-auto-resume 的 2 个、agent-initiator、auto-review、claude-code-mods 各 1 个因此而起。
   - `isDetached` 虽从 fork 的 `events.ts` 导出(标为 `@internal`),核心内部经本模块的绑定调用它,兼容层从外面换不掉,所以构建时替换源码。
   - 弄坏的是 cua 的 1 个:一个作用同时登记 `agent/created` 监听器和最后撤销的 `closing = true`。fork 等依赖者卸载完才撤销这个作用,`closing` 置得晚,监听器照样跑,把工具登记上了。
-- **PENDING、FAILED 的 fiber 上建作用。** 62 个里修好 5 个,另外免掉 client/modules 的 1 个回归。
+- **PENDING、FAILED 的 fiber 上建作用。** 也免掉了 client/modules 的一个回归。
   - 4.2 只在已处置或 UNLOADING 时不许建作用,fork 只许活的 fiber 建。dsh 在 `internal/plugin` 监听器里给刚建的 fiber 挂清理;client/modules 给加载失败的条目重试时,经 `internal/config` 建作用。
   - 放行以后,fork 的核心照样收下它们,重载、加载失败时撤销的时机与 4.2 一致。
   - 只有一处不同:没有执行的 fiber 被处置时,fork 直接落到 DISPOSED,不碰这些作用,它们就漏了。兼容层照 fork 的 `_unload` 的样子先进 UNLOADING,按 4.2 的规矩倒着撤销,撤完再走核心原来的流程。
-- **零碎的接口。** 修好 20 个:
+- **零碎的接口。**
   - `update` 等重载做完,失败时拒绝;配置不合法时立刻拒绝,保留原来的执行。
   - `fiber.state` 可写(translator 的测试给它赋值)。
   - 处置时发的 `internal/plugin` 里,`registry.has(plugin)` 仍为真(loader 据此判断插件是不是自己处置了自己)。
@@ -1089,7 +1089,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 **核心改的两处。**
 
-- **核心不再靠 fiber 公开的 `then`。** 只有根 fiber 的 `dispose` 还在 `await this`,改成等 `settle()`。这样宿主可以把 `then` 去掉。兼容包就从原型上删掉它,`await()` 交回 fiber 本身,37.5 里的代理与替身都不要了,只差身份的失败随之消失。37.5 说"在原型上删掉 `then` 新坏 40 个",是因为那时核心还靠它。
+- **核心不再靠 fiber 公开的 `then`。** 只有根 fiber 的 `dispose` 还在 `await this`,改成等 `settle()`。这样宿主可以把 `then` 去掉。兼容包就从原型上删掉它,`await()` 交回 fiber 本身,37.5 里的代理与替身都不要了,只差身份的失败随之消失。37.5 说在原型上删掉 `then` 新坏的比修好的多,是因为那时核心还靠它。
 - **卸载少等一个微任务。** `_unload` 开头的那次等待只在两种情形保留:这个 fiber 有正在同步执行的 setup(它的撤销函数还没登记),或者有 abort 信号要发。别的时候撤销函数早一步开始,与处置赛跑的工作看到的次序同 4.2。
   - 这一处先做错过一次。`serial` 的组件(freer 程序)没有效应可撤时,`_unload` 里一次等待都不剩,同步走完并开始了新的加载,外层随后又把状态写回 UNLOADING。等它安定的一方就在已经完成的卸载上空转,进程占满 CPU。
   - fork 自己的测试没有查出来(当时记为 853 个,但那次的跑法没有排除 `.worktrees/upstream`,把上游 `8dece7f` 的 349 个核心测试也算了进去;排除后,fork 七个包在 `95c2dc2` 上共 504 个,全过),是 `freer-diff` 的种子 1 第 72 例查出来的。现在保证至少让出一次,核心加了一项测试,改之前确实失败。改后种子 1–5(2、4 用 scoped 键模式)各 300 例全部一致。
@@ -1147,7 +1147,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 WSL(以 root 运行)、node v24.24.0。
 
 - 照 `test.sh` 的默认设置(vitest 每个测试 5 秒超时、6 个 worker):测试 72189 个,4.2.1 失败 82、兼容包失败 100,跳过都是 292。
-  4.2.1 的 82 个里 64 个是 5 秒超时(报错只有 `STACK_TRACE_ERROR`,耗时正好约 5000 ms),集中在 client-ui-forge、worktree、
+  4.2.1 的 82 个里 64 个是 5 秒超时(报错只有 `STACK_TRACE_ERROR`,耗时都在 5 秒以上),集中在 client-ui-forge、worktree、
   exec-host-ssh 这些要起 git、ssh、宿主的慢测试上。超时多少看同时在跑什么:37.6 记的 4.2.1 失败 45 个、兼容包 135 个
   (后者是两半同时跑的),和这里的 82、100 都含超时,彼此不可比。
 - 两边都加 `--testTimeout=60000` 再完整跑一遍(`sh vendor/cordis/fork/test.sh base --testTimeout=60000`,`fork` 同):
