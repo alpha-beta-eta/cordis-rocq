@@ -77,7 +77,7 @@ const VERSIONS = {
     generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, e2c953b 起 (fiber 选项 resolve; dsh 换核心用, EDSL 不用它)", adapter: true,
   },
   "cordis@4.0.0-rc.16+fork.10": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8664587 起 (卸载少等一个微任务; dsh 换核心用; 兼容包与 check.sh 用的是 95c2dc2, 其后只改了文档与注释)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8664587 起 (卸载少等一个微任务; dsh 换核心用; 测试与对照在 95c2dc2 上跑, 兼容包现锚定 1c71337, 两者只差注释)", adapter: true,
   },
   "@deepseek-ai/cordis@4.2.1+fork.9": {
     generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (ee53793–49f1c32), 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
