@@ -104,7 +104,9 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 ### P7 生成期与运行期分层
 
 生成期的形式展开完就没了,输出里不留痕迹,展开出的语句照常过全部检查。REFERENCE.md 3.8 单列这些形式,3.1–3.7 是运行期的
-全部语句。Racket 版的实现仍在 `lang.rkt` 里(生成期的形式要在 `stmts1` 里与语句一起分派),没有拆模块。
+全部语句。Racket 版的实现也分开:生成期的形式在 `racket/gentime.rkt`,`lang.rkt` 导入并原样导出;语句位置上的模板调用、
+`for-literal`、`case-literal` 仍由 `lang.rkt` 的 `stmts1` 分派,用的是 `gentime.rkt` 导出的展开期函数。`platform-case` 留在
+`lang.rkt`:它在解释时按目标平台选,不是展开期的形式。
 
 ### P8 后端能力在头部声明
 
@@ -221,6 +223,9 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
    `#:live` 地读 `(record [kind "tools"] …)` 的插件或反应,它与它的反应往 `tools` 登记的名字不能落在 `prefix` 之内,看不出来的
    也拒绝。OCaml 版的分析为此保留端口值的结构(`'sh arg = value`)。反例 `racket/bad/live-self.rkt` 与 `Negative.Live_self`。
    世界的别的种类程序语句写不进去,只有载荷能;spawn 出的子插件不算。
+10. **P7:生成期的形式单列模块**。`racket/gentime.rkt` 放模板、插件模板、字面量表、顶层的 `for-literal` 与 `case-literal`、
+   `literal-append` 与 `literal-join` 的折叠,以及带展开栈的报错;`lang.rkt` 从 1031 行减到 780 行。插件模板展开出的
+   `define-plugin` 改取调用处的词法上下文。生成的 AST、JS、分析报告与报错不变(check.sh 通过)。
 
 ## 5. 不收拢的
 
@@ -238,4 +243,3 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
   fiber);提供者回卷时撤提供项会改依赖者的目标,那里的度量不付这笔账。安全、合流与存在形式的活性(`rewind_settles`)对提供者成立。
   回卷的 fiber 仍不能持有 spawn 项(`NoSp`)、仍是根。
 - **`#:live` 不含自己的贡献**(I3):分析只查工具表与插件自己的反应;spawn 出的子插件登记的工具、载荷写进世界的东西不查。
-- **P7 的模块拆分**:生成期的形式仍实现在 `lang.rkt` 里。
