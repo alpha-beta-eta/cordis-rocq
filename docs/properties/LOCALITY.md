@@ -6,7 +6,7 @@
 
 | 组 | 陈述 | 主要定理 |
 |---|---|---|
-| 一次改动 | L1 只有波及集走步；L2 波及集外的状态不变；L3 代价只由波及集支付；L4 至多重新开始一次；L5 L1 对重启是紧的 | `Reach.v`（及含中途输入、反应的版本）、`ReachState.v`、`ReachCost.v`、`ReachFiber.v`、`ReachTight.v`；L4 见 3.2 节的表 |
+| 一次改动 | L1 只有波及集走步；L2 波及集外的状态不变；L3 代价只由波及集支付；L4 每个 fiber 至多开始一次；L5 L1 对重启是紧的 | `Reach.v`（及含中途输入、反应的版本）、`ReachState.v`、`ReachCost.v`、`ReachFiber.v`、`ReachTight.v`；L4 见 3.2 节的表 |
 | 坏插件 | F 失败即缺席；C-loc 合流按闭包；Live-loc 活性按闭包；Rec-loc 恢复按 fiber | `FailAbsent.v`、`FailLoc.v`、`ClosureLoc.v`、`ClosureProj.v`、`LiveLoc.v`、`RecoveryLoc.v` |
 | 单调性 | M0 预测单调；M1 加入；M2 移除；M3 开放世界检查 | `Locality.v`、`LocalityBinds.v`、`OpenWorld.v` |
 
@@ -163,8 +163,8 @@ L1 与 L4 合起来，才是构建系统最小性的完整对应物（第 8 节�
 
 - Cordis 没有全局调度器。一个 fiber 的依赖全部可解析时就立刻开始加载，不管别的 fiber 是否还在加载或卸载（上游的 `_notify`、`_advance`、`_load`，上游 `fiber.ts:644-709`、`929-937`；dsh 的 `_refresh`、`_setEpoch`，dsh `fiber.ts:639-668`）。所以它既不保证耐心，也不保证按秩。安全也不由它保证：插件先 spawn 子 fiber、后加载失败，执行就不安全。
 - 两个 spawn 反例都在真实 Cordis 上复现了（[checker/reach/](../../checker/reach/README.md)）：`twice` 与 `twice_rank`，D 都开始了两次。2026-12-23 在上游 `8dece7f` 与 dsh 的 Cordis 4.2.1（dsh `9e7a095`）上重跑，结果相同；脚本已移到 [cordis-check](https://github.com/alpha-beta-eta/cordis-check) 的 `core/reach/`。
-- 所以对 Cordis 能直接用的只有两条：无 spawn 时单输入的 `reach_L4`；含 spawn 时单输入且没有持有子 fiber 的加载失败的 `reach_L4_safe`。耐心与按秩的版本只能作为对 Cordis 的建议：若要保证至多重新开始一次，`L-Begin` 要等到别的生命周期步都走完。
-- 多输入的反例 `ReachTwice` 在 Cordis 上走不出来：提供者离开 ACTIVE 时 Cordis 同步通知依赖者，演算里"目标已失去、还没 `L-Leave`"的窗口不存在。例外是上游的 UPDATING：更新处理器还没返回时窗口重新打开（dsh 的 Cordis 没有 UPDATING）。Fresh 的对应情况见 [PROPERTIES.md](PROPERTIES.md) 第 2.5 节。
+- 所以对 Cordis 能直接用的只有两条：无 spawn 时单输入的 `reach_L4`；含 spawn 时单输入且没有持有子 fiber 的加载失败的 `reach_L4_safe`。耐心与按秩的版本只能作为对 Cordis 的建议：若要保证每个 fiber 至多开始一次，`L-Begin` 要等到别的生命周期步都走完。
+- 多输入的反例 `ReachTwice` 在 Cordis 上走不出来：提供者离开 ACTIVE 时 Cordis 同步通知依赖者（上游 8dece7f `fiber.ts:711-727`，dsh 9e7a095 `fiber.ts:609-622`），演算里"目标已失去、还没 `L-Leave`"的窗口不存在。例外是上游的 UPDATING：更新处理器还没返回时窗口重新打开（8dece7f `fiber.ts:500-502`、`:644-646`、`:808-815`）（dsh 的 Cordis 没有 UPDATING）。Fresh 的对应情况见 [PROPERTIES.md](PROPERTIES.md) 第 2.5 节。
 
 ### 3.3 为什么应当成立
 

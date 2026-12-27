@@ -70,9 +70,12 @@
       the boundary: a failure is recorded with the view it met and is
       cleared, and the fiber retried, once that view changes
       ([ViewFail.vquiet_current]); so there a failure caused by a
-      dependency does recover by itself. Cordis's hot reload retries a
-      FAILED component at the next change to its file (docs/properties/PROPERTIES.md
-      section 2). *)
+      dependency does recover by itself. Upstream Cordis's hot reload
+      (packages/hmr at 8dece7f) leaves a component that fails to apply
+      FAILED and retries it at the next change to its file
+      (packages/hmr/src/index.ts:755-758); dsh's own hot reload rolls back to
+      the old plugin instead (dsh 9e7a095 packages/boot/hmr/src/index.ts:727-740).
+      See docs/properties/PROPERTIES.md section 2. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress

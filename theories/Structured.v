@@ -19,7 +19,10 @@
       changes no target either; retiring a child changes the target of
       that child alone. So a failure reaches other fibers only through
       the children the failed fiber retires, and from them along their own
-      steps: the one_for_one reading of Cordis's supervisor, with the
+      steps: the one_for_one strategy of an Erlang/OTP supervisor (Cordis has
+      none in its core: a failed fiber stays FAILED; the only supervisor at
+      upstream 8dece7f is cli-cordis's, which restarts the whole worker
+      process), with the
       dependents' restart (rest_for_one along dependency edges) left to
       the targets.
     - Blame ([blame_chain], [blame_chain_reachable]). At a settled state

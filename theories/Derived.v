@@ -150,8 +150,12 @@ Section Check.
   Context {K : Type} (Σ : Service) {C : Type}.
 
   (** Provide [s] at [k] when [chk s] holds; otherwise go on without it.
-      Cordis consults the check whenever dependents are notified, against
-      the current value; see DESIGN.md, item d. *)
+      Both Cordis copies evaluate the check whenever a dependent is
+      notified, against the current value (upstream 8dece7f packages/core/src/fiber.ts:929-963,
+      [_notify], [_stage], [_resolveImpl]; dsh 9e7a095 vendor/cordis/src/reflect.ts:368-380 and
+      fiber.ts:625-637, [_checkImpl]), so whether a dependent may load depends
+      on when it is notified; evaluated once at provide time, as here, it
+      does not. See DESIGN.md, item d. *)
   Definition provide_checked (chk : St Σ -> bool) (k : K) (s : St Σ) (P : @Prog K Σ C)
     : @Prog K Σ C :=
     if chk s then PProvide k s P else P.

@@ -9,7 +9,12 @@
     [Dynamic] inputs, keeping a table of each plugin's current root.
     Inputs that name no live plugin are dropped, and so are inserts,
     updates and upgrades whose data fails the version's check [ok] (Cordis
-    rejects a config its schema refuses and leaves the fiber as it was).
+    rejects an update its schema refuses and leaves the fiber as it was:
+    upstream 8dece7f packages/core/src/fiber.ts:867-882 drops it from the
+    queue, dsh 9e7a095 vendor/cordis/src/fiber.ts:808-811 throws before
+    storing it. A fiber created with such a config is not dropped but fails
+    at once with no effects: upstream fiber.ts:855-865 and :729-732, dsh
+    fiber.ts:276 and :712-722. The model drops such an insert.)
     The core is unchanged.
 
     [update_static]: whatever interleaving of inserts, disposals,
@@ -48,8 +53,10 @@ Section Table.
   Local Notation Input := (@Input C).
 
   (** The check a version applies to its data before it runs (Cordis
-      validates a config against the component's schema and rejects the
-      update if it fails). *)
+      validates a config against the component's schema and rejects an
+      update that fails, leaving the fiber unchanged: upstream 8dece7f
+      packages/core/src/fiber.ts:867-882; dsh 9e7a095
+      vendor/cordis/src/fiber.ts:808-811). *)
   Context (ok : C0 -> D -> bool).
 
   (** User inputs: plugins named by the order they were inserted. *)

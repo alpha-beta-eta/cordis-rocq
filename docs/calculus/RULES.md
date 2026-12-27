@@ -24,8 +24,8 @@ run : Opₖ → Tok → Sₖ → option (Sₖ × (Sₖ → Sₖ) × Outₖ)
 参数直接放进 `Opₖ`,结果类型 `Outₖ` 由各服务自定。`Tok` 是运行时交给这次操作的新鲜令牌,
 用于事件钩子这类生成出来的身份(JS 中由对象身份充当)。
 一次操作要么失败(`None`),要么给出新状态、逆和结果。
-已在 Rocq 中定义,见 `theories/Service.v`。`get` 是逆为恒等、不改状态、结果为观察值的操作;
-Cordis 的 `ctx.set`、`ctx.on`、`tools.register` 等都是某个服务上的操作(上游 #478 起 `ctx.on` 等 `Context` 上的事件方法已弃用,改用具体服务的 `EventEmitter` 上的 `on`,同样是服务上的操作)。
+已在 Rocq 中定义,见 `theories/Service.v`。只读操作(如查询)可以写成逆为恒等、不改状态、结果为观察值的操作;
+Cordis 的 `ctx.set`、`ctx.on`、`tools.register` 等都是某个服务上的操作(上游 #478(6d88f16,2026-12-20,首见于 v4.0.0-rc.16)起 `ctx.on` 等 `Context` 上的事件方法已弃用(上游 8dece7f `packages/core/src/events.ts:17-77`;dsh 9e7a095 未弃用),改用具体服务的 `EventEmitter` 上的 `on`,同样是服务上的操作)。
 服务规格层(R1)对每个操作要求:带见证(逆在应用处撤销它)、尊重 `≃ₖ`;
 以及哪些操作两两可交换。
 
@@ -40,8 +40,8 @@ Cordis 的 `ctx.set`、`ctx.on`、`tools.register` 等都是某个服务上的�
 ## 1. 组件与程序
 
 ```
-Component := { d : finset K        (* 依赖 *)
-             ; p : finset K        (* 可能提供的服务 *)
+Component := { d : list K          (* 依赖 *)
+             ; p : list K          (* 可能提供的服务 *)
              ; body : Prog
              ; reacts : list C }  (* 事件处理器 *)
 
@@ -52,15 +52,18 @@ Prog := Done
       | Spawn (c : C) (P : Prog)
 ```
 
-- `Prog` 是归纳类型,所以每个程序都有限。程序看不到状态,只能通过操作的结果 `Out`
-  决定下一步(论文 Def 30 的形式),因此限定性(论文 Def 55)由构造保证。
-- `Op k`:对服务 `k` 执行操作。`k` 必须是已声明的依赖或自己提供的服务。
+- `Prog` 是归纳类型,所以程序的每条路径都有限(`TermWF.v`);`κ` 可以无穷分叉,程序树不必有限。
+  程序看不到状态,只能通过操作的结果 `Out` 决定下一步(论文 Def 30 的形式),因此限定性
+  (论文 Def 55:fiber 只读写自己的表项与所依赖的键)由构造保证。程序步数的数值上界
+  (`Bounded`)是另一项义务。
+- `Op k`:对服务 `k` 执行操作。`k` 应是已声明的依赖或自己已经提供的服务,否则解析失败(`EUnresolved`)。
 - `Provide k s`:以初始状态 `s` 提供服务 `k`,对应 `ctx.provide`。
 - `Spawn c`:注册子组件,对应 `ctx.plugin`。
 - `reacts`:组件 Active 期间的事件处理器。每次反应是一个子组件,见 `O-React`。
 
-**组件义务(静态,可机械检查)**:`body` 中每个 `Op k` 满足 `k ∈ d ∪ p`;
-每个 `Provide k` 满足 `k ∈ p`。
+**组件义务在运行时检查**:`Provide k` 而 `k ∉ p` 时 fiber 以 `EConflict` 失败;`Op k` 的键解析不到时
+以 `EUnresolved` 失败。可选的静态检查是 `ProvCheck.ProvOK`:每个 `Op k` 落在依赖或已提供的键上,
+不重复提供,`p` 的键全部提供之后才到 `Done`。
 
 ## 2. 状态
 
@@ -77,7 +80,7 @@ Binding := ⟨ pid : nat ; owner : N ; s : Sₖ ⟩
    | Active    (acc : list Undo) (ω : View)
    | Unloading (acc : list Undo) (ω : View) (ζ : option Ξ)
 
-View := K ⇀ nat                                (* 定义域恰为 d:每个依赖解析到的 pid *)
+View := list (K × nat)                         (* 按 d 的顺序:每个依赖解析到的 pid *)
 
 Undo := UOp   (k : K) (pid : nat) (tok : nat) (g : S → S)   (* 某个服务状态上的逆,及操作所用的令牌 *)
       | UProv (k : K) (pid : nat)              (* 撤销一次 provide *)
@@ -85,7 +88,7 @@ Undo := UOp   (k : K) (pid : nat) (tok : nat) (g : S → S)   (* 某个服务状
 ```
 
 - `acc` 的表头是最近的一项,撤销时从表头开始,也就是 LIFO(差异 e)。
-- `τ` 是"已请求移除"标记;Cordis 中由 `dispose` 设置。
+- `τ` 是"已请求移除"标记;Cordis 中由 `dispose` 设置(上游 8dece7f `fiber.ts:376`,dsh 9e7a095 `fiber.ts:295`)。
 - 以 pid 作为 provision 的身份(差异 b)。Binding 中的服务状态 `s` 被 provider
   和所有依赖者共同操作。
 
@@ -129,7 +132,7 @@ held n acc     := ∃ UProv k pid ∈ acc. ∃ m ≠ n. resolves m pid
 | `O-Restart n` | `θₙ ∈ {Loading _ acc ω, Active acc ω}`,`τₙ = false` | `θₙ := Unloading acc ω None` |
 | `O-React n i` | `θₙ = Active acc ω`,`τₙ = false`,`reacts(cₙ)` 的第 i 项为 `c`,`p(c)` 不冲突 | `m := next`,`next += 1`;`F m := ⟨c, n, false, Inactive None⟩`;`θₙ := Active (USpawn m :: acc) ω` |
 
-`O-Restart` 对应 Cordis 的 `restart`:不管 target 是否改变,都强制卸载;卸载完成后 fiber 回到 `Inactive None`,由 `L-Begin` 重新加载。(上游 `restart` 对失败的 fiber 也可用,清除失败后重新加载,那一用法对应 `O-Reset`;见 DESIGN.md 2.1 节 i。dsh 的 Cordis 的 `restart` 不清除失败,对失败的 fiber 不起作用,dsh `fiber.ts:790-795`、`:656`。)
+`O-Restart` 对应 Cordis 的 `restart`:不管 target 是否改变,都强制卸载;卸载完成后 fiber 回到 `Inactive None`,由 `L-Begin` 重新加载。(上游 `restart` 对失败的 fiber 也可用,清除失败后重新加载(上游 8dece7f `fiber.ts:569-576`;只清 `_failure`,配置校验被拒的失败 `restart` 后仍是 FAILED,`fiber.ts:729-732`),那一用法对应 `O-Reset`;见 DESIGN.md 2.1 节 i。dsh 的 Cordis 的 `restart` 不清除失败,对失败的 fiber 不起作用,dsh 9e7a095 `fiber.ts:790-795`、`:655-656`。)
 
 `O-React` 把一次事件反应建模成 `n` 的子 fiber:反应的操作就是子 fiber 的操作,构成一个运行期效应。提前撤销这个效应就是 `O-Dispose m`;`n` 卸载时会先等所有运行期子 fiber 退出(`parent_waits_child`)。
 
@@ -148,15 +151,15 @@ target 变化后 `L-Divert` 随时可用,所以落地几步、何时放弃都由
 
 - `Done`:`θₙ := Active acc ω`。
 - `Fail ξ`:`θₙ := Unloading acc ω (Some ξ)`。
-- `Op k a κ`:先解析 pid:`k ∈ d` 时取 `ω k`;否则取 `B k`(要求其 owner 为 `n`);
-  解析失败视为 `Fail`。然后取令牌 `tok := next`,`next += 1`,
+- `Op k a κ`:先解析 pid:`k ∈ d` 时取 `ω k`;否则取 `B k`(要求其 owner 为 `n`),`B k` 还必须是该 pid 的绑定;
+  解析失败时 fiber 以 `EUnresolved` 失败。然后取令牌 `tok := next`,`next += 1`,
   对 `B` 中该 pid 的状态 `s` 执行 `run a tok s`:
   - 失败:`θₙ := Unloading acc ω (Some ξ_op)`;
   - 成功 `(s', g, o)`:写回 `s'`,`θₙ := Loading (κ o) (UOp k pid tok g :: acc) ω`。
-- `Provide k s P'`:要求 `k ∈ p(cₙ)` 且 `B k` 未定义(否则视为 `Fail`)。
+- `Provide k s P'`:要求 `k ∈ p(cₙ)` 且 `B k` 未定义(否则 fiber 以 `EConflict` 失败)。
   `pid := next`,`next += 1`;`B k := ⟨pid, n, s⟩`;
   `θₙ := Loading P' (UProv k pid :: acc) ω`。
-- `Spawn c P'`:要求 `p(c)` 与所有现存 fiber 的 `p` 不相交(否则视为 `Fail`)。
+- `Spawn c P'`:要求 `p(c)` 与所有现存 fiber 的 `p` 不相交(否则 fiber 以 `EConflict` 失败)。
   `m := next`,`next += 1`;`F m := ⟨c, n, false, Inactive None⟩`;
   `θₙ := Loading P' (USpawn m :: acc) ω`。
 
@@ -174,7 +177,7 @@ target 变化后 `L-Divert` 随时可用,所以落地几步、何时放弃都由
 
 - `UOp k pid tok g`:若 `B k` 的 pid 是该 pid,把它的状态 `s` 改为 `g s`;若绑定已不存在,
   则不做任何事。按不变量,这种情况不会发生。
-- `UProv k pid`:删除 `B k`。由守卫,此时没有 `m ≠ n` 满足 `resolves m pid`。
+- `UProv k pid`:若 `B k` 的 pid 仍是该 pid,删除 `B k`,否则不做任何事(按不变量不会发生)。由守卫,此时没有 `m ≠ n` 满足 `resolves m pid`。
 - `USpawn m`:要求 `m ∉ dom F`,即子 fiber 已经被移除。
 
 三种情况的共同效果:`θₙ := Unloading acc ω ζ`。
@@ -182,7 +185,7 @@ target 变化后 `L-Divert` 随时可用,所以落地几步、何时放弃都由
 **守卫** `¬ held` 作用于整个卸载:只要 `n` 还没撤回的任何一个 provision 仍被别的已安装
 fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖者因此在提供者的全部效应
 (不只是 provision 本身)都还在的状态上完成自己的卸载。这对应 Cordis 的 `_unload`:先等
-全部 provision 的依赖者退出,再启动任何 disposer(差异 g)。不会因此死锁:被等待的依赖者
+全部 provision 的依赖者退出,再启动任何 disposer(差异 g;上游 8dece7f `fiber.ts:776-781`,dsh 9e7a095 `fiber.ts:735-740`)。不会因此死锁:被等待的依赖者
 秩更高,而提供者一离开 Active,它们的 target 就变了,必然离开。
 
 由此,父 fiber 按 LIFO 撤到 `USpawn m` 时,先用 `L-RetireChild` 请求子 fiber 退出,
@@ -192,7 +195,7 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
 ## 5. 与 DESIGN.md 的细化
 
 1. **差异 j**:不再给卸载加"没有已安装子 fiber"的整体守卫,而是让 `USpawn` 撤销项逐项等待。
-   这和 Cordis 中"子 fiber 的 dispose 是父 fiber 的一个 disposer"一致,
+   这和 Cordis 中"子 fiber 的 dispose 是父 fiber 的一个 disposer"一致(上游 8dece7f `fiber.ts:369-399`,dsh 9e7a095 `fiber.ts:292-325`),
    而且父 fiber 中晚于 spawn 的效应先撤销。
 2. **卸载逐项进行**(`L-Undo`),不再像论文那样一步应用整个累加器。
    这样 `USpawn` 才能等待子 fiber。守卫 `held` 则按 fiber 整体判断(差异 g,同 Cordis):
@@ -202,7 +205,9 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
    每个 `L-Step` 是原子的服务操作,target 变化后仍可再走(落地),`L-Divert` 随时可以放弃。
    只有收尾的 `Done` 要求 `target n = ω`,与论文的 `L-Finish` 和 Cordis 的 reload 一致
    (target 已转向就直接进入 UNLOADING,不变成 ACTIVE)。论文的 inertial 宿主只落地一次迭代;
-   这里允许落地任意多步,覆盖 Cordis 的两种行为:异步迭代器让在途的那一次落地,同步迭代器一口气跑完。
+   这里允许落地任意多步,覆盖 Cordis 的两种行为:异步迭代器让在途的那一次落地,同步迭代器一口气跑完
+   (target 已转向就卸载:上游 8dece7f `fiber.ts:762`、`:670-676`,dsh 9e7a095 `fiber.ts:724-731`;
+   迭代器:上游 `fiber.ts:1142-1166`,dsh `fiber.ts:403-422`)。
    见 DESIGN.md 差异 h 与 D6"在途操作"。
 4. **差异 k**(单独撤销某个效应):用 `O-React` 把每次反应编码为子 fiber,不把 `acc` 改为树。
    子 fiber 本身就是一棵子效应树,单独撤销就是 `O-Dispose`。恢复精确性对它直接成立
@@ -299,7 +304,7 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
        (级, 程序, 计数) 的字典序:加载每走一步,程序降为它的直接后继(`PSub`),日后撤销这一步的代价
        放在更低的级里(之后要重新加载的 fiber 记待撤项的个数),所以不需要步数的上界;
        一个秩的度量是该秩 fiber 的三元组列表,一步把一项换小或删掉;状态的度量是秩 0..Rb 上这些列表的字典序。
-       汇总定理的活性(`summary_live`)、`exists_quiet` 与各扩展的活性都改用它,`Bounded` 只留给步数的数值界。
+       汇总定理的活性(`summary_live`)、`exists_quiet` 与各扩展的活性都改用它,`Bounded` 只留给步数的数值界与按闭包的活性(`LiveLoc.v`)。
 6. **合流**:在相同的编排输入下,任意两次执行到达的 quiet 状态,经名字与 pid 的重命名后相等,
    而且等于按依赖顺序静态组装的结果。失败是唯一的例外,同论文(4.4 节 Failure 段)。分三层:
    - **第 1 层:控制状态(已证,`theories/Confluence.v`,限于不 spawn 的组件)。**
@@ -358,7 +363,7 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
      - 新不变式(出发状态需满足,生命周期步保持,`sl_step`):`SLInv`。Loading 或 Active 的 fiber
        的每个 spawn 项指向一个存在且未 dispose 的子 fiber,唯一例外是 Unloading 累积器顶上的那一项;
        同一累积器的 spawn 项互不相同;父的名字小于子的名字。直接 dispose 启动时 spawn 的子 fiber
-       会破坏它;Cordis 允许这样做,dsh 也常这样回收事件处理器里动态创建的子 fiber,后者不在本模型内
+       会破坏它;Cordis 允许这样做(上游 8dece7f `fiber.ts:268-269`、`:369`,dsh 9e7a095 `fiber.ts:228`、`:292`),dsh 也常这样回收事件处理器里动态创建的子 fiber,后者不在本模型内
        (DESIGN.md 差异 q)。
      - 辅助性质:`NamesFixed`(名字一旦分配,组件不变)、`RootKeep`(根 fiber 在生命周期执行中
        既不新增也不消失)。
@@ -413,7 +418,7 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
   与 `ConfHyps`。
 - **观察等价**(定义 31、引理 32,`Observe.v`):"不可区分"(任意测试结果相同)是所有操作都
   尊重的最粗等价(`admissible_indist`、`indist_admissible`);良好服务的 ≃ 都包含于它
-  (`wb_indist`)。应用:有序事件总线含分发时,任何合法的 ≃ 都不能让两次注册可交换
+  (`wb_indist`)。应用:有序事件总线含分发时,任何合法的 ≃ 都不能让两次不同回调的注册可交换
   (`bus_no_commute`),所以分发必须留在启动模型之外。监听器模型没有分发,不可区分在那里
   是全关系;`Listeners.v` 选的"互为排列"更细,结论也更强。
 
@@ -443,8 +448,8 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
    "不改变定义域"。
    - `paper_revert_indep`:推出撤销独立(`RevertIndep`);`paper_commute`:推出可交换(`Commute`)。
    - `paper_confhyps`:对"可能相遇"的关系 `G` 内、令牌不同的操作对满足定义 44,再加上良好性、
-     `UniformInv`、`TokIrr`,就得到 `ConfHyps Σ G`,于是 `service_confluence` 适用。
-     `paper_hind`:同理得到恢复精确性的假设 `Hind`。
+     `UniformInv`、`TokIrr`(都只对用到的操作,`OpUsed`),就得到 `ConfHypsU Σ prog G`,于是合流定理适用。
+     `paper_hind`:只由可能相遇的操作对(`CoPair`)满足定义 44,就得到恢复精确性的假设 `Hind`,不要这三条。
    - 所以 §4 的定理在论文自己的假设,加上良好性、`UniformInv`、`TokIrr` 之下成立(定义 46 让每个键都可交换)。反过来,演算要求的更少:只针对可能相遇的操作对和不同
      的令牌,不要求一个操作与自己独立。`UniformInv` 与 `TokIrr` 不由定义 44 推出,是额外的服务假设。
 4. **`⟦·⟧` 与步骤的对应**。通过存储投影 `cstore`(每个已绑定键上的服务状态)看:
@@ -477,20 +482,22 @@ R1(`theories/Service.v`)把论文的"独立性"拆成了两个层次。
 |---|---|
 | 按名注册表(`Registry.v`) | 操作都良好;不同名字的注册撤销独立且可交换;同名注册不撤销独立;读取别人注册的条目不撤销独立 |
 | 注册表,合流假设(`RegistryConf.v`) | 以 `reg_meet` 为 `G`(任意两个注册、任意两个查询、注册与不同名字的查询),合流所需的全部服务假设成立(`registry_hyps`);只有注册与同名查询不在 `G` 内 |
-| 有序事件总线(`EventBus.v`) | 注册与分发都良好;不同令牌的注册撤销独立,但**不可交换**(钩子顺序不同);分发能观察到注册;按回调注销不是逆操作(差异 p:dsh 的 Cordis 在 `841f76d` 及以前这样做;上游与现在的 dsh 都按 hook 身份注销) |
-| 监听器注册,忽略顺序(`Listeners.v`) | 状态是回调列表,≃ 为互为排列;操作为追加与前插,逆为"按回调删除第一个"(dsh 的 Cordis 在 `841f76d` 及以前的做法);合流档的全部服务假设成立(恢复档只对不同回调的注册成立,`Tiers.v`:`listeners_not_revertible`、`listeners_revertible`);`listeners_confluence`:两次调度后,两边都有绑定的键上回调互为排列 |
+| 有序事件总线(`EventBus.v`) | 注册与分发都良好;不同令牌的注册撤销独立,但**不可交换**(钩子顺序不同);分发能观察到注册;按回调注销不是逆操作(差异 p:上游在 #242(2bca227,2026-11-02)之前、dsh 的 Cordis 在 `87fda08`(2026-12-04,PR #9807)之前这样做;上游与现在的 dsh 都按 hook 身份注销) |
+| 监听器注册,忽略顺序(`Listeners.v`) | 状态是回调列表,≃ 为互为排列;操作为追加与前插,逆为"按回调删除第一个"(上游 #242 之前、dsh 的 Cordis 在 `87fda08` 之前的做法);合流档的全部服务假设成立(恢复档只对不同回调的注册成立,`Tiers.v`:`listeners_not_revertible`、`listeners_revertible`);`listeners_confluence`:两次调度后,两边都有绑定的键上回调互为排列 |
 
 由此对合流的影响:事件监听器的顺序取决于各插件的激活顺序。所以合流只能在
 "忽略监听器顺序"的意义下成立;如果某个事件的分发依赖顺序(`waterfall`、`bail`),
 系统的结果就和调度有关。这是理论对 Cordis 的又一处具体约束。
 
 覆盖方式(`Listeners.v`):
-- 它就是 Cordis 的实际语义,只把 ≃ 放宽为"互为排列"。演算规则不读 ≃,所以合流定理直接
-  适用于 Cordis 的真实执行,不需要另证模拟关系。
+- 它是 Cordis 过去的语义(上游 2bca227 即 #242 之前,2026-11-02,首见于 v4.0.0-rc.13;dsh 87fda08
+  即 PR #9807 之前,2026-12-04),只把 ≃ 放宽为"互为排列"。现在两个 Cordis 都按 hook 身份注销
+  (上游 8dece7f `events.ts:338-346`,dsh 9e7a095 `events.ts:328-336`),在这个 ≃ 下同样是精确的逆。
+  演算规则不读 ≃,所以合流定理直接适用于 Cordis 的真实执行,不需要另证模拟关系。
 - 在这个 ≃ 下,按回调注销是精确的逆:删错了同回调的另一项只改变顺序。所以差异 p 只影响顺序。
 - 分发不在模型内:它的结果是有序回调列表,任何忽略顺序的 ≃ 都不尊重它。启动程序若读取
   分发结果,就不在定理范围内。
-- 排查结果(docs/audit/EMIT-AUDIT.md):dsh 中读取分发结果的 38 处调用全部在运行期,
+- 排查结果(docs/audit/EMIT-AUDIT.md):dsh 中读取分发结果的 38 处调用(排查时为 2026-12 中旬的 dsh master,提交未记)全部在运行期,
   启动期间只有注册时发出的变更通知,不读结果,其监听器按"监听加当前状态"编写。
 - 多个服务:见下一小节的和服务。
 

@@ -166,7 +166,7 @@ P4 则是模型本身还不包含的东西。
   - **安全的执行**（[theories/GlitchSafe.v](../../theories/GlitchSafe.v)）：从落定的状态施加一个输入，此后任何一段安全的生命周期执行中（加载失败的 fiber 不持有 spawn 项，`ReachSafe.SafeRun`），不论怎样调度，组件体可以 spawn，都有 `fresh_begin_safe`、`fresh_done_safe`。反应作为单个输入时同样成立（`fresh_begin_react_safe`、`fresh_done_react_safe`）；没有加载失败时有推论 `fresh_begin_nofail`、`fresh_done_nofail`；无 spawn 时是推论 `fresh_begin`、`fresh_done`。
   - **耐心的调度**（[theories/GlitchPatient.v](../../theories/GlitchPatient.v)）：只在没有别的生命周期步可走时才 `L-Begin`（`ReachPatient.Patient`）。起点不必落定，输入可以多个，可以 spawn。`fresh_begin_patient`：开始一个 fiber 时依据的视图是 fresh 的，调度器只需在这一次开始之前等别的生命周期步走完（`fresh_begin_stuck`）。`fresh_done_patient`：执行中开始过的 fiber 激活时也是；"开始过"去不掉，起点上已经在加载的 fiber 可能在上游变了以后才走完加载。
   - **多输入、任意调度时不成立**：`twice_not_fresh`，就是 `ReachTwice.v` 的调度（A 组精读 p2_consistency.md 第 6 节，第二轮审查 G6）。
-  - **在真实 Cordis 上测过**（[checker/reach/](../../checker/reach/README.md)）。Cordis 在提供者离开 ACTIVE 时同步通知依赖者，目标已失去的 Active fiber 当场转入卸载，所以 `ReachTwice.v` 的反例在 Cordis 上走不出来，含 spawn 的两个 L4 反例里上游也都是当前的。唯一测到的违反在上游的 UPDATING（dsh 的 Cordis 没有这个状态）：更新处理器还没返回时，fiber 的上游重启了它仍然可用，这时插入的依赖者对着它开始并激活。要有更新输入在途才会这样，单输入、落定起点的 Fresh 不受影响。
+  - **在真实 Cordis 上测过**（[checker/reach/](../../checker/reach/README.md)）。Cordis 在提供者离开 ACTIVE 时同步通知依赖者（上游 8dece7f `fiber.ts:711-727`、`reflect.ts:383-391`，dsh 9e7a095 `fiber.ts:609-622`、`reflect.ts:368-380`；测于 2026-12-23），目标已失去的 Active fiber 当场转入卸载，所以 `ReachTwice.v` 的反例在 Cordis 上走不出来，含 spawn 的两个 L4 反例里上游也都是当前的。唯一测到的违反在上游的 UPDATING（dsh 的 Cordis 没有这个状态）：更新处理器还没返回时，fiber 的上游重启了它仍然可用，这时插入的依赖者对着它开始并激活。要有更新输入在途才会这样，单输入、落定起点的 Fresh 不受影响。
 - **P2s 事务粒度，每段生命在开始加载处串行化**（[theories/GlitchSerial.v](../../theories/GlitchSerial.v)）。一段生命是一个事务，到 Active 算提交，卸载算中止，串行化点是它的 `L-Begin`。`episode_serial`：开始那一步的视图就是目标，读到的每个 provide 都已提交且没有撤回；只要 fiber 一直装着（`Live`），视图就不变（`view_const`），读过的 provide 一个都没被撤回，累加器里依赖键上的每个操作读的都是视图记下的 pid。Loading、Active 与中止后的 Unloading 都成立。
   - 这里的"读到"指视图里的版本（pid），不是存储的值。同一键上别的 fiber 的操作可以穿插进来，包括后来失败并撤销的，所以值层面会读到未提交的写（第二轮审查 G2 的反例用计数器服务）。值层面的 opacity 要靠服务假设，例如同一键上的操作两两可交换，没有证。
   - 这一档一步就能说完，是因为演算里的读是可见的：视图存在 fiber 里，`held` 会查它，撤回要等所有读者先卸载。
@@ -227,7 +227,7 @@ emit_labels γ e : list Label
 
 `EmitStep γ e γ'` 就是 `run_labels γ (emit_labels γ e) = Some γ'`。理由：
 
-- `O-React` 只在 n 下面加一个 Inactive 的子 fiber、在 n 的累加器上压一个 `USpawn`，不改任何绑定，也不改别的 fiber 的生命，所以按快照逐个执行与一次性执行结果相同。这对应 Cordis 同步 `emit` 的快照语义：分发期间别人走不动。
+- `O-React` 只在 n 下面加一个 Inactive 的子 fiber、在 n 的累加器上压一个 `USpawn`，不改任何绑定，也不改别的 fiber 的生命，所以按快照逐个执行与一次性执行结果相同。这对应 Cordis 同步 `emit` 的快照语义：分发期间别人走不动（上游 8dece7f `events.ts:171-178`、`:189-193`，dsh 9e7a095 `events.ts:184-193`、`:242-247`）。
 - 发出既然只是若干 `O-React`，`ReactConf.react_agree` 与 `ReactSurv.react_survival` 对含发出的执行直接适用，不用重证。
 - 回调就是处理器下标：`Cb := nat`，`On i` 登记的是登记者自己组件的第 i 个处理器。fiber 由令牌确定，不必放进回调。
 
@@ -252,7 +252,7 @@ emit_labels γ e : list Label
 
 `HookExact γ e`：事件键 e 上的 hook 列表与"仍然有效的登记"一一对应。列表里每个 hook 恰由一个装着的 fiber 累加器里的一条登记持有，那条登记的逆就是删掉这个令牌；反过来，每个装着的 fiber 对 e 的每条有效登记，令牌都在列表里；列表里令牌互不相同。
 
-已证为 `hook_exact`（3.8 节 E1）。按回调撤销的 `OnByCallback` 不保持这一条（`on_by_callback_not_witnessed`），它对应的 Cordis 旧行为已经修掉，模型里不提供这个操作。
+已证为 `hook_exact`（3.8 节 E1）。按回调撤销的 `OnByCallback` 不保持这一条（`on_by_callback_not_witnessed`），它对应的 Cordis 旧行为已经修掉（上游 2bca227，#242，2026-11-02，首见于 v4.0.0-rc.13；dsh 87fda08，PR #9807，2026-12-04），模型里不提供这个操作。
 
 #### 3.5.2 恰好一次（不漏、不重）
 
@@ -365,7 +365,7 @@ emit_labels γ e : list Label
 于是：
 
 - **重启不丢数据**按构造成立。`O-Restart` 不改组件名，新的一段生命读到的还是 d。这正是 Cordis 的"配置跨重启保留"。
-- **更新数据**是一条编排输入 `IUpd i d'`：根 i 的组件名从 `(c, d)` 换成 `(c, d')` 并重启。它编译成 `IDis i; IIns (c, d')`，不改核心。这对应 Cordis 默认的更新路径（重启），差别是 Cordis 保留 fiber 的 `uid`，这里新插入的根换了名字；终态的比较本来就在改名下（`AgreeL`），不影响陈述。
+- **更新数据**是一条编排输入 `IUpd i d'`：根 i 的组件名从 `(c, d)` 换成 `(c, d')` 并重启。它编译成 `IDis i; IIns (c, d')`，不改核心。这对应 Cordis 默认的更新路径（重启），差别是 Cordis 保留 fiber 的身份（上游叫 `id`，#470 起与处置状态分开，8dece7f `fiber.ts:262-265`；dsh 叫 `uid`，9e7a095 `fiber.ts:216`、`:269`），这里新插入的根换了名字；终态的比较本来就在改名下（`AgreeL`），不影响陈述。
 - **升级**是 `IUpg i c' τ`：根 i 是 `(c, d)`，换成 `(c', τ d)`。同样编译成一次处置加一次插入。新组件可以有不同的依赖与提供，所以升级不能只是重启。
 - **不需要新的状态字段。** 数据跟着输入走，演算的状态、规则、四条元定理都不动。
 
@@ -373,7 +373,7 @@ emit_labels γ e : list Label
 
 #### 4.4.2 运行时写入：写即更新
 
-插件在运行时（反应里）改自己的持久数据，在 4.1 的模型里只能表达为发出一次 `IUpd`，也就是**写即重启**。这与 Cordis 默认的 `fiber.update` 一致，也与 EXTENSIONS 2.5 节"fiber 往持久配置写输入"的形状一致：可以直接复用 `Ext/Emit.v`，让 Active 的 fiber 写 `IUpd self d'`。
+插件在运行时（反应里）改自己的持久数据，在 4.1 的模型里只能表达为发出一次 `IUpd`，也就是**写即重启**。这与 Cordis 默认的 `fiber.update` 一致（上游 8dece7f `fiber.ts:808-822`，dsh 9e7a095 `fiber.ts:805-841`），也与 EXTENSIONS 2.5 节"fiber 往持久配置写输入"的形状一致：可以直接复用 `Ext/Emit.v`，让 Active 的 fiber 写 `IUpd self d'`。
 
 #### 4.4.3 以后：读写不重启的数据
 
@@ -431,7 +431,7 @@ emit_labels γ e : list Label
 - **编译。** `compile` 把用户输入编译成 `Dynamic` 的输入：更新与升级是处置加插入；重启、重置不改组件名，所以新的一段生命读到的还是原来的数据。执行的含义就是编译结果的 `DRun`，生命周期步可以任意插在中间。
 - **幸存者。** `survivors`：还在的插件各带最后一次的数据。`scomps_compile`：编译结果留下的幸存组件是它的一个排列（由表上的不变式 `TInv` 得到）。
 - **定理。** R1、R2 的定理见 4.5.1、4.5.2 节，前提是合流一档的那些，与 `Dynamic.static_assembly` 相同。R4 的 `reload_wf`、`reload_recovery` 由编排者扩展的 `orch_wf`、`orch_recovery` 直接得到：可达状态良构，没有安装的 fiber 在效应状态里不留痕迹，前提只是 `RevertibleU`、`Covers`。`restart_keeps`：重启、重置以后插件表不变，也就是数据不变。
-- 被拒绝的升级退回旧版本，是第 4.6 节最后一条建议（升级失败时保留旧版本）的静态形式。Cordis 现在让 fiber 留在 FAILED，那属于 apply 时的失败，不是数据校验的失败，要到 errors/ 里才能谈。
+- 被拒绝的升级退回旧版本，是第 4.6 节最后一条建议（升级失败时保留旧版本）的静态形式。上游 Cordis（8dece7f）的热重载在新组件 apply 失败时让 fiber 留在 FAILED，不回滚（`packages/hmr/src/index.ts:755-758`）；dsh 自己的 hmr 则回滚并重新登记旧插件（dsh 9e7a095 `packages/boot/hmr/src/index.ts:727-740`）。两者都属于 apply 时的失败，不是数据校验的失败，要到 errors/ 里才能谈。
 
 **R3**（[theories/Examples/WriteNoRestart.v](../../theories/Examples/WriteNoRestart.v)）。只有一个插件 A，用 `RegBus` 当服务：A 加载时读数据 w，按它 provide 键 0，w = 0 时不带 hook，w = 1 时带一个。运行时把 w 从 0 改成 1，不重启 A。持久数据在演算之外，所以一次执行写成两段核心执行的拼接：写入之前按 `prog 0`，之后按 `prog 1`。`write_no_restart`：两次执行的输入相同（插入 A、重启 A、写入），第一次在写入之后重启，第二次在写入之前重启；两次都静止，第一次 A 按新数据提供，第二次仍按旧数据提供，按当前数据冷启动的结果与第一次相同、与第二次不同。执行用 `vm_compute` 核对；执行跨了两张表，所以静止没有经过 `WF`，直接验证。
 

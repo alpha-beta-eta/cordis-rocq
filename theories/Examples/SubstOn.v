@@ -3,7 +3,8 @@
     Listener lists are compared up to permutation ([Listeners]): the startup
     model leaves dispatch out, so the order of registrations is not
     observable. Then appending a callback ([LOn], Cordis' [push]) and
-    prepending it ([LPrepend], [unshift]) are related operations
+    prepending it ([LPrepend], [unshift]; upstream 8dece7f packages/core/src/events.ts:329,
+    dsh 9e7a095 vendor/cordis/src/events.ts:319) are related operations
     ([on_prepend_opr]), and a component whose program appends everywhere may
     be replaced by the one that prepends everywhere ([prepend_all]):
     every execution of the two catalogs runs in lockstep ([subst_prepend]). *)

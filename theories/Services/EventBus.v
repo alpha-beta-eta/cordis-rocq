@@ -6,12 +6,16 @@
     since dispatch ([Emit]) returns the callbacks in order.
 
     - [On cb] appends a hook, [Prepend cb] prepends one (Cordis' [push] and
-      [unshift]); each fails if its token is already in use, and its inverse
+      [unshift]: upstream 8dece7f packages/core/src/events.ts:329, dsh 9e7a095 vendor/cordis/src/events.ts:319); each fails if its token is already in use, and its inverse
       removes the hook carrying that token.
     - [Emit] reads the callbacks in order.
     - [OnByCallback cb] appends like [On], but its inverse removes the first
-      hook whose callback is [cb], which is how Cordis' [unregister] works
-      today (events.ts, [hooks.findIndex(hook => hook.callback === callback)]). *)
+      hook whose callback is [cb], which is how Cordis' [unregister] worked
+      until 2bca227 (#242, 2026-11-02, first in v4.0.0-rc.13; in dsh's copy
+      until 87fda08, PR #9807, 2026-12-04): [hooks.findIndex(hook =>
+      hook.callback === callback)]. Since then both remove the hook itself
+      ([hooks.indexOf(hook)]; upstream 8dece7f events.ts:342, dsh 9e7a095
+      events.ts:332), as [On] does. *)
 
 From Stdlib Require Import RelationClasses List PeanoNat Bool.
 From Cordis Require Import Prelude Service.

@@ -3,9 +3,13 @@
     The flat reading of a group: its members are roots, inserted and
     disposed through the record, and the group is an emitting fiber
     ([Ext/Emit.v]) that, given a new member list [L], writes the inputs
-    that take the record to [L]. This is the keyed diff of a group's
-    update in Cordis: a member that is still wanted stays, the others are
-    disposed, and the missing ones are inserted.
+    that take the record to [L]. This is close to the keyed diff of a
+    group's update in upstream Cordis (8dece7f packages/group/src/index.ts:82-106):
+    children are keyed by their declaration's id; an id no longer declared
+    is disposed, a new id is created, and a kept id whose declaration
+    changed receives [fiber.update(decl)]. Here a member is keyed by its
+    component, which carries its spec, so a changed config is a dispose
+    and an insert.
 
     - [mem c]: [c] is one of the group's member components. A member
       component carries its spec, so a changed config is another component.

@@ -1,7 +1,7 @@
 # cordis-rocq
 
 A Rocq formalization of *A Programming Paradigm for Spatiotemporal Composability*
-(Shi, Zhang, Cui, arXiv:2608.25512v1), Chapters 3–4, redesigned around the plugin runtime Cordis and
+(Shi, Zhang, Cui, arXiv:2608.25512v1), Sections 3–4, redesigned around the plugin runtime Cordis and
 its use in dsh (DeepSeek Harness). The aim is to verify the lifecycle properties
 of dsh plugins; plugins' business logic is out of scope.
 
@@ -214,9 +214,9 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | A program denotes a witnessed effect function on the store (Def 30, up to ≃) | `Bridge.v`: `denote`, `denote_witnessed` |
 | ⟦·⟧ commutes with the steps: an op or provision step is one stage of `denote`; its undo applies that stage's inverse | `Bridge.v`: `op_stage`, `op_undo`, `prov_stage`, `prov_undo` |
 | A fiber loading by itself to Active reaches the store `denote` gives; its new undo items compose to `denote`'s inverse | `Bridge.v`: `lone_denote` |
-| Dispatch on the ordered bus admits no equivalence under which registrations commute | `Observe.v`: `bus_no_commute` |
+| Dispatch on the ordered bus admits no equivalence under which registrations of different callbacks commute | `Observe.v`: `bus_no_commute` |
 | Summary: specification + obligations give safety, liveness, recovery, confluence; liveness needs a rank with a bound, no bounded bodies; quiet is settled when `Above` is acyclic; confluence needs a rank but no bounded bodies, no bound on the rank and no `TotalProv`; recovery also key by key while the fiber is installed; nothing left once every insertion was disposed, from `Above` acyclic alone, failures allowed | `Summary.v`: `summary_wf`, `summary_live`, `summary_settled_a`, `summary_recovery`, `summary_recovery_key`, `summary_confluence`, `summary_static`, `summary_clean0_a` (`summary_settled`, `summary_settled_r`, `summary_clean0`, `summary_clean0_r` are corollaries) |
-| One statement gives every property, each clause with its own premise and execution condition: safety, liveness, recovery, confluence, reach (L1), at most one restart (L4), fault isolation (C-loc), glitch freedom (P2c, P2-tvc, P2s at episode granularity, Fresh), substitutability and migration (P1, P4); events (P3) and reload (P4) as instances | `Unified.v`: `unified_clauses`, `unified`, `unified_events`, `unified_reload`; `Examples/UnifiedStore.v` |
+| One statement gives every property, each clause with its own premise and execution condition: safety, liveness, recovery, confluence, reach (L1), each fiber begins at most once (L4), fault isolation (C-loc), glitch freedom (P2c, P2-tvc, P2s at episode granularity, Fresh), substitutability and migration (P1, P4); events (P3) and reload (P4) as instances | `Unified.v`: `unified_clauses`, `unified`, `unified_events`, `unified_reload`; `Examples/UnifiedStore.v` |
 | `TotalProv` and no self-caused `EConflict`/`EUnresolved` follow from a syntactic check of each program | `ProvCheck.v`: `provok_total`, `provinv_reachable`, `provok_no_self_fail`, `checked_no_self_fail` |
 | Lifetimes nest along parent and dependency edges; a freed name stays free | `Structured.v`: `installed_closed`, `gone_forever`, `popped_child_gone` |
 | Failure is local: the failing step and the unload after it move no target but those of retired children | `Structured.v`: `fail_step_local`, `unload_local`, `retire_local` |
@@ -309,6 +309,6 @@ Rocq states it for effect functions.
 
 The calculus and its metatheory use no axioms (`Print Assumptions` reports them
 closed under the global context). In §3.1, `Twisted.track_hom`, `tracks_tcomps`, `recover_track` and
-`EffectFun.eff_monoid`, `effect_eta`, `effect_diamonds`, `sequence_recovery` use functional extensionality, and so do the conservativity results of two
+`EffectFun.eff_monoid`, `effect_hom`, `effect_eta`, `effect_diamonds`, `sequence_recovery` use functional extensionality, and so do the conservativity results of two
 extensions: `Ext/Optional.v`'s `xstep_conservative` (with `xrun_conservative`) and `Ext/OptIntersect.v`'s
 `oi_of_intersect` and `oi_of_optional`.

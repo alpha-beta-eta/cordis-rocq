@@ -71,7 +71,7 @@ dune 在 `/mnt/d` 上建不了 socket,构建目录要放在 Linux 文件系统�
 |---|---|
 | `Promise.all` 并发执行 fiber 上的 disposer(差异 e) | `apply` 交出的第一项是唯一的 fiber 级 disposer,它按逆序逐项 `await` 适配层自己的撤销栈。`ctx.provide`、`ctx.plugin`、`ctx.on` 的 disposer 一登记就从 fiber 上摘下,放进撤销栈。这是唯一碰 Cordis 内部(`fiber._disposables`)的地方 |
 | 启动函数中可以任意 `await` | `apply` 返回 async 生成器,一条指令一次迭代;Cordis 在两次迭代之间检查 epoch,变了就放弃加载 |
-| 按回调身份注销(dsh `841f76d` 及以前;现在两个 Cordis 都按 hook 身份) | 贡献是条目对象,撤销时按身份删掉这一项,值经 `seal` 包装、撤销即作废 |
+| 按回调身份注销(上游 #242 之前,dsh `87fda08` 之前;现在两个 Cordis 都按 hook 身份) | 贡献是条目对象,撤销时按身份删掉这一项,值经 `seal` 包装、撤销即作废 |
 | `ctx.get` 可读任意服务 | 读写只按声明的 inject/optional/provide 解析;服务名是 `edsl_<键>` |
 
 守卫不用另做:Cordis 卸载提供者之前本来就先等全部依赖者卸载(dsh `fiber.ts:734-740` 的 `_unload`)。

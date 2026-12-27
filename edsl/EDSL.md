@@ -43,7 +43,7 @@ PLUGIN-AUDIT 的结论是:差距主要在"Cordis 允许什么"与"Cordis 保证�
 | Cordis | 演算 | 垫片的做法 |
 |---|---|---|
 | `Promise.all` 并发执行 disposer | LIFO 串行撤销 | 串行、逆序执行撤销栈 |
-| 按回调身份注销(dsh `841f76d` 及以前;现在两个 Cordis 都按 hook 身份注销,与令牌相同) | 按令牌撤回 | `put` 返回按令牌撤回的 disposer |
+| 按回调身份注销(上游 #242 之前,dsh `87fda08` 之前;现在两个 Cordis 都按 hook 身份注销,与令牌相同) | 按令牌撤回 | `put` 返回按令牌撤回的 disposer |
 | 启动函数中可以任意 `await` | 每个服务操作是原子步 | 操作内部不 `await`,只在操作之间 |
 | `ctx.get` 可读任意服务 | 只能访问 d ∪ p | 只暴露声明过的键 |
 

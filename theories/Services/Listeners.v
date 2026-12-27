@@ -2,9 +2,12 @@
 
     Cordis' event bus as the startup phase sees it: plugins register
     callbacks ([ctx.on] appends, [Prepend] puts the hook first), and a
-    registration's inverse is Cordis' [unregister] today: remove the first
-    hook whose callback is [cb] (events.ts, [hooks.findIndex(hook =>
-    hook.callback === callback)]).
+    registration's inverse is Cordis' [unregister] before 2bca227 (#242,
+    2026-11-02, first in v4.0.0-rc.13; dsh's copy before 87fda08,
+    2026-12-04): remove the first hook whose callback is [cb]
+    ([hooks.findIndex(hook => hook.callback === callback)]). Since then both
+    copies remove the hook itself (upstream 8dece7f packages/core/src/events.ts:338-346;
+    dsh 9e7a095 vendor/cordis/src/events.ts:328-336).
 
     States are lists of callbacks, related by [Permutation]: two lists of
     hooks are equivalent when they register the same callbacks, in any order.

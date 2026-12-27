@@ -16,9 +16,16 @@
       child is disposed and leaves the group in one step. Its [USpawn]
       item is removed from the accumulator, its parent becomes [None] (an
       orphan root, retired, that unloads on its own and that nobody waits
-      for), and the group's component becomes [G (remn j l)]. This is
-      upstream Cordis, where a disposed effect leaves its owner's list at
-      once (cordis#305).
+      for), and the group's component becomes [G (remn j l)]. Here the
+      calculus departs from Cordis: in both copies a manually disposed
+      effect (a child's dispose is an effect of its parent) stays on its
+      owner's list until its teardown completes, and the owner's unload
+      waits for it (upstream since #353, baf91e4, 2026-12-06, which closed
+      cordis#305: 8dece7f packages/core/src/fiber.ts:1048-1064; dsh since
+      c5b1a79: 9e7a095 vendor/cordis/src/fiber.ts:513-529, :548). Nobody
+      waits for the orphan here, and the #305 hole does not arise, since
+      [held] looks at every installed fiber that resolves a provision
+      (docs/extensions/EXTENSIONS.md, Detach).
     - [Adopt]: spawn a new member [c] on top of an Active, live group's
       accumulator, as [O-React] does, and switch to [G (l ++ [c])].
     - [Up]: when the group is a member of another group, its parent's
@@ -61,7 +68,10 @@
     orders); reconciling a group with an ancestor that is not an Active
     group (for instance a group spawned by an ordinary component, whose
     body cannot change); moving a live fiber from one group to another
-    (cordis#370): see docs/extensions/EXTENSIONS.md, section 2.6. *)
+    (cordis#370, 8dbd5d3, a PR to packages/loader; the loader was replaced by
+    spec/group/include in #412, b795268, and at upstream 8dece7f entries move in
+    packages/include/src/index.ts:495-514): see docs/extensions/EXTENSIONS.md,
+    section 2.6. *)
 From Stdlib Require Import List PeanoNat Bool Lia Permutation.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
   Recovery Progress Termination Confluence StateInv Episode StateConf SpawnConf Dynamic.

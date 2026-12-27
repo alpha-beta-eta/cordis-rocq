@@ -159,8 +159,9 @@ Section Calculus.
 
   (** [L-Step] needs the target to agree with the committed view only to
       finish: an iteration in flight may land after the target has turned
-      (the paper's inertial host, §4.4; Cordis lands the [await]ed
-      iteration and runs a synchronous iterator to its end). *)
+      (the paper's inertial host, §4.4; both Cordis copies let the
+      [await]ed iteration land and run a synchronous iterator to its end:
+      upstream 8dece7f packages/core/src/fiber.ts:1142-1166; dsh 9e7a095 vendor/cordis/src/fiber.ts:403-422). *)
   Definition may_step (γ : State) (n : nat) (P : Prog) (w : View) : bool :=
     match P with
     | PDone => target_is γ n w
@@ -181,8 +182,9 @@ Section Calculus.
   (** The guard on unloading: some other installed fiber still resolves a
       provision whose [UProv] is in [acc]. While it holds, an Unloading
       fiber undoes nothing, so its dependents tear down against all of its
-      effects (Cordis waits for every dependent before starting any
-      disposer). *)
+      effects (both Cordis copies wait for every dependent before starting
+      any disposer: upstream 8dece7f packages/core/src/fiber.ts:776-781;
+      dsh 9e7a095 vendor/cordis/src/fiber.ts:735-740). *)
   Definition held (γ : State) (n : nat) (acc : list Undo) : bool :=
     existsb (fun u => match u with UProv _ p => relied γ n p | _ => false end) acc.
 
@@ -235,7 +237,7 @@ Section Calculus.
   | LUnloaded (n : nat)
   | LRemove (n : nat)
   | OReact (n i : nat)
-  | ORestart (n : nat).   (* forced reload: Cordis restart *)
+  | ORestart (n : nat).   (* forced reload: Cordis restart, upstream 8dece7f fiber.ts:569-576, dsh 9e7a095 fiber.ts:790-795 *)
 
   (** ** One step of a Loading fiber *)
   Definition load_step (γ : State) (n : nat) (f : Fiber)

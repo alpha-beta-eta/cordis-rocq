@@ -5,8 +5,11 @@
     index. Its operations are the registrations [On] and [Prepend] only:
     emitting is not an operation of a body (E0), and [OnByCallback],
     whose inverse removes a hook by callback rather than by token, is
-    not an inverse ([EventBus.on_by_callback_not_witnessed]; Cordis now
-    removes by the hook itself).
+    not an inverse ([EventBus.on_by_callback_not_witnessed]; Cordis removed
+    hooks by callback until 2bca227, #242, 2026-11-02, first in
+    v4.0.0-rc.13, and dsh's copy until 87fda08, PR #9807, 2026-12-04; both
+    now remove the hook itself: upstream 8dece7f packages/core/src/events.ts:338-346;
+    dsh 9e7a095 vendor/cordis/src/events.ts:328-336).
 
     E0. Emitting adds no rule to the calculus. [emit_labels γ k] reads
     the hooks at [k] in order and, for each, the fiber holding the
@@ -43,7 +46,8 @@
     item on an accumulator was made by an operation of its fiber's body,
     as the log records ([OpSrc], kept by every step, [osrc_step]).
 
-    E3. [emit_targets_c] is Cordis' rule, every hook still registered
+    E3. [emit_targets_c] is the rule of both Cordis copies (upstream 8dece7f packages/core/src/events.ts:189-193;
+    dsh 9e7a095 vendor/cordis/src/events.ts:242-247), every hook still registered
     whatever its fiber's state; [Examples/EmitUnload.v] runs it into an
     unloading fiber. E4 is [EventsSurv.v]. *)
 
@@ -920,7 +924,8 @@ Section Events.
 
   (** ** E3: Cordis' delivery, for comparison *)
 
-  (** Cordis calls every hook still registered, whatever state its
+  (** Both Cordis copies call every hook still registered (upstream
+      8dece7f events.ts:189-193, dsh 9e7a095 events.ts:242-247), whatever state its
       fiber is in: the (fiber, handler) pairs it reaches. *)
   Definition emit_targets_c (γ : State) (k : K) : list (nat * nat) :=
     match binds Bus γ k with

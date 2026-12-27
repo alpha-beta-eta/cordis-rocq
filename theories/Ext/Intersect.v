@@ -7,7 +7,8 @@
     key, design item r). If P unloads, it waits for its reaction children
     to go first; if A leaves Active, the child's target becomes ⊥ and it
     unloads, and while the child still resolves A's entry, A undoes nothing
-    at all (the core's unload guard, as in Cordis): the effect is gone
+    at all (the core's unload guard, as in both Cordis copies: upstream 8dece7f packages/core/src/fiber.ts:776-781,
+    dsh 9e7a095 vendor/cordis/src/fiber.ts:735-740): the effect is gone
     before any of A's context is torn down.
 
     What the core lacks: the agent is runtime data, while [reacts] is a

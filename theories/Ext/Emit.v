@@ -11,7 +11,8 @@
       ([p], the pending queue). The queue is first in, first out, and the
       head is taken when its rule applies, interleaved with lifecycle steps
       in any way. An input that cannot be taken yet (an insertion whose
-      provision still meets a fiber that is unloading, cordis#358) waits at
+      provision still meets a fiber that is unloading; cordis#358, open at
+      8dece7f, where Cordis fails such an insertion, packages/core/src/reflect.ts:352-354) waits at
       the head; it is not dropped.
     - The user writes any input to the queue ([er_write]).
     - A fiber that is Active and not retired may react to an event [e] by

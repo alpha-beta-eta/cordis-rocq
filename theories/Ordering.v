@@ -400,8 +400,9 @@ Section Ordering.
   (** An Unloading fiber undoes nothing, and retires no child, while any
       provision it has yet to withdraw is still resolved by another
       installed fiber: its dependents tear down against all of its effects,
-      not only against the provision itself (Cordis waits for every
-      dependent before starting any disposer). *)
+      not only against the provision itself (both Cordis copies wait for
+      every dependent before starting any disposer: upstream 8dece7f packages/core/src/fiber.ts:776-781;
+      dsh 9e7a095 vendor/cordis/src/fiber.ts:735-740). *)
   Theorem unload_waits (γ γ' : State) n f acc w z ℓ :
     WF γ -> fibers γ n = Some f -> life f = Unloading Σ acc w z ->
     (ℓ = LUndo n \/ ℓ = LRetireChild n) -> step γ ℓ = Some γ' ->

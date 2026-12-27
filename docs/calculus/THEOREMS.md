@@ -48,9 +48,9 @@
 | `thm-tight` | 紧性 | `reach_L5`, `reach_L5_dispose`, `cone_actual_in` | `ReachTight.v` |
 | `thm-mono` | 插件集合上的单调与框架 | `act_mono`, `add_keeps`, `remove_only_off`, `add_frame`, `remove_frame`, `impact_exact`, `settled_frame` | `Locality.v` |
 | `thm-cost` | 步数的界 | `fiber_bound`, `fiber_pre`, `cost_bound`, `reach_L3_bound` | `ReachFiber.v`, `ReachCost.v` |
-| `thm-once` | 至多重新开始一次 | `reach_L4`, `reach_L4_react`, `reach_L4_exists`, `reach_L4_reachable`, `reach_L4_tfirst`, `reach_L4_rank`, `reach_L4_lowest`, `reach_L4_patient`, `patient_exists`, `reach_L4_exists_spawn`, `reach_L4_safe`, `reach_L4_nofail`, `reach_L4_react_safe` | `ReachOnce.v`, `ReachExists.v`, `ReachRank.v`, `ReachPatient.v`, `ReachSafe.v` |
+| `thm-once` | 每个 fiber 至多开始一次 | `reach_L4`, `reach_L4_react`, `reach_L4_exists`, `reach_L4_reachable`, `reach_L4_tfirst`, `reach_L4_rank`, `reach_L4_lowest`, `reach_L4_patient`, `patient_exists`, `reach_L4_exists_spawn`, `reach_L4_safe`, `reach_L4_nofail`, `reach_L4_react_safe` | `ReachOnce.v`, `ReachExists.v`, `ReachRank.v`, `ReachPatient.v`, `ReachSafe.v` |
 | `ex-twice` | fiber 开始两次（反例） | `two_inputs`, `twice`, `twice_rank`, `twice_unsafe`, `twice_not_patient`, `twice_rank_not_patient` | `Counterexamples/ReachTwice.v`, `Counterexamples/ReachSpawn.v`, `ReachSafe.v`, `ReachPatient.v` |
-| `thm-once` | 至多重新开始一次：“不 spawn”去不掉（反例） | `rank_spawn_twice` | `Counterexamples/ReachRankSpawn.v` |
+| `thm-once` | 每个 fiber 至多开始一次：“不 spawn”去不掉（反例） | `rank_spawn_twice` | `Counterexamples/ReachRankSpawn.v` |
 | `thm-fail` | 失败等于缺席 | `predict_failed`, `fail_absent`, `fail_two`, `fail_dependent` | `FailAbsent.v` |
 | `thm-recover` | 原因消失后自动恢复 | `root_stays`, `recover_visible`, `active_iff_visible`, `root_predict`, `root_predict_rank`, `recover_auto`, `failed_step`, `failed_stays`, `b_recovers` | `Explain.v`, `Examples/ExplainEx.v` |
 | `thm-cloc` | 按闭包的保证 | `closure_agree`, `closure_binds`, `closure_agree_run`, `predict_failed_loc`, `fail_absent_loc`, `fail_two_loc`, `fail_dependent_loc`, `failok_global`, `closure_state`, `closure_stateR`, `closure_quiet` | `ClosureLoc.v`, `FailLoc.v`, `ClosureProj.v` |

@@ -5,10 +5,12 @@
     forced restart of A puts it in Unloading; while E is installed, the
     guard [held] keeps A from undoing anything, so its hook stays.
     Cordis' dispatch, which calls every hook still registered
-    ([Events.emit_targets_c]), reaches A; the model's [emit_labels]
+    ([Events.emit_targets_c]; upstream 8dece7f packages/core/src/events.ts:189-193,
+    dsh 9e7a095 vendor/cordis/src/events.ts:242-247), reaches A; the model's [emit_labels]
     reaches only Active fibers ([Events.emit_only_active]). This is
     Cordis' order of teardown: effects are disposed only after every
-    dependent has unloaded (fiber.ts, [_unload]). *)
+    dependent has unloaded (upstream 8dece7f packages/core/src/fiber.ts:776-781;
+    dsh 9e7a095 vendor/cordis/src/fiber.ts:735-740). *)
 
 From Stdlib Require Import List PeanoNat.
 From Cordis Require Import Prelude Service Calculus EventBus Events.
