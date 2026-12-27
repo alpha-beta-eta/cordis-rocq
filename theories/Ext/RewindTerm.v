@@ -50,7 +50,9 @@
     - [PRun], with the target differing from the view in a load or an
       active fiber ([atv], the only time [es_rewind] is enabled):
       [(3, 0, muW)];
-    - [PRew]: [(2, 0, (0, PDone, |acc|))];
+    - [PRew]: [(2, 0, muW)]: the fiber unloads, so [muW] counts its items
+      with [Termination.Wt] (a spawn item of a child not yet disposed
+      weighs 2), and [es_undo] and [es_retire] lower it as in [TermWF];
     - [PWait]: [(1, D, (1, PDone, 0))];
     - [PGive]: [(1, D, (0, PDone, |acc|))];
     - [PRun] otherwise: [(0, 0, muW)].
@@ -365,7 +367,7 @@ Section RewindTerm.
   Definition nuE (x : @Phase K C) (γ : State) (n : nat) (f : Fiber) : Ent :=
     match x with
     | PRun => (if atv γ n f then 3 else 0, 0, muW γ n f)
-    | PRew _ => (2, 0, (0, PDone, length (acc_of (life f))))
+    | PRew _ => (2, 0, muW γ n f)
     | PWait _ _ => (1, Dn f, (1, PDone, 0))
     | PGive _ => (1, Dn f, (0, PDone, length (acc_of (life f))))
     end.
@@ -399,7 +401,8 @@ Section RewindTerm.
   Proof.
     intros Ht Hm; destruct x; cbn [nuE]; try reflexivity.
     assert (Ti : forall w, target_is γ' m w = target_is γ m w) by (intros w; unfold Calculus.target_is; rewrite Ht; reflexivity).
-    rewrite Hm; unfold atv; destruct (life fm); rewrite ?Ti; reflexivity.
+    - rewrite Hm; unfold atv; destruct (life fm); rewrite ?Ti; reflexivity.
+    - rewrite Hm; reflexivity.
   Qed.
 
   (** A step of [n] with [EffW] that keeps every other phase and lowers
@@ -506,9 +509,9 @@ Section RewindTerm.
     pose proof (tw_wf _ _ _ _ T) as W.
     destruct (ext_wf_step K_eq_dec Σ prog drop Hdeps Hprovs Hbody false γ ph γ' ph' W PI S) as [W' _].
     pose proof (ph_f _ _ _ _ _ PI) as F.
-    destruct S as [γ ph n ℓ γ' Hp Hin H|γ ph ℓ γ' Hf Ho H|γ ph n f ks γ' Hn Hp Hpar Hpv Hns HS
+    destruct S as [γ ph n ℓ γ' Hp Hin H|γ ph ℓ γ' Hf Ho H|γ ph n f ks γ' Hn Hp Hpar Hpv HS
                   |γ ph n γ' Hp H|γ ph n ks γ' Hp H|γ ph n f ks acc w P Hn Hp Hlife HKp Htr
-                  |γ ph n f c ks P acc w t Hn Hp Hlife Hd Hr Hw|γ ph n c ks γ' Hp HS|γ ph n f c ks ks' acc w P Hn Hp Hc Hlife HKp Hne Hnew Htr|γ ph n c γ1 f1 Hp H H1].
+                  |γ ph n f c ks P acc w t Hn Hp Hlife Hd Hr Hw|γ ph n c ks γ' Hp HS|γ ph n f c ks ks' acc w P Hn Hp Hc Hlife HKp Hne Hnew Htr|γ ph n c γ1 f1 Hp H H1|γ ph n ks γ' Hp H].
     - (* a core lifecycle step of a running fiber *)
       destruct (fibers γ n) as [fn|] eqn:Hn.
       2: { rewrite (step_absent K_eq_dec Σ prog γ n ℓ Hn Hin) in H; discriminate. }
@@ -548,8 +551,10 @@ Section RewindTerm.
       destruct (undo_shape K_eq_dec Σ prog γ γ' n f H Hn) as (u & acc & w & z & Hlf & Hn' & _).
       apply (phi_drop γ ph γ' ph n f T W' EF Hn (fun _ _ => eq_refl)).
       intros fn' E; rewrite Hn' in E; injection E as <-.
-      destruct Hp as [[ks Hp]|[c Hp]]; rewrite Hp; cbn [nuE acc_of life]; unfold Dn; cbn [Calculus.comp];
-        rewrite Hlf; cbn [acc_of length]; apply lte_m, lt_cnt; lia.
+      destruct Hp as [[ks Hp]|[c Hp]]; rewrite Hp; cbn [nuE].
+      + apply lte_m; exact (muW_drop K_eq_dec Σ prog rank Hrank γ γ' n (LUndo n) f T ltac:(cbn; tauto) H Hn _ Hn').
+      + cbn [acc_of life]; unfold Dn; cbn [Calculus.comp];
+          rewrite Hlf; cbn [acc_of length]; apply lte_m, lt_cnt; lia.
     - (* es_rew_unloaded *)
       destruct (fibers γ n) as [f|] eqn:Hn.
       2: { cbn [Calculus.step] in H; rewrite Hn in H; discriminate. }
@@ -616,6 +621,13 @@ Section RewindTerm.
       apply (phi_drop γ ph _ _ n f T W' EF Hn (fun m Hm => phset_ne ph n _ m Hm)).
       intros fn' Hn'; cbn in Hn'; unfold fupd in Hn'; rewrite Nat.eqb_refl in Hn'; injection Hn' as <-.
       rewrite phset_eq, Hp; cbn [nuE]; apply lte_cls; unfold atv; cbn [life]; lia.
+    - (* es_retire *)
+      destruct (fibers γ n) as [f|] eqn:Hn.
+      2: { cbn [Calculus.step] in H; rewrite Hn in H; discriminate. }
+      pose proof (core_effw γ γ' n (LRetireChild n) f T ltac:(cbn; tauto) H Hn) as EF.
+      apply (phi_drop γ ph γ' ph n f T W' EF Hn (fun _ _ => eq_refl)).
+      intros fn' Hn'; rewrite Hp; cbn [nuE]; apply lte_m.
+      exact (muW_drop K_eq_dec Σ prog rank Hrank γ γ' n (LRetireChild n) f T ltac:(cbn; tauto) H Hn _ Hn').
   Qed.
 
   (** ** Termination: there is no infinite extended run *)
@@ -701,7 +713,7 @@ Section RewindTerm.
     intros m; destruct (ph m) as [|ks|c ks|c] eqn:E.
     - reflexivity.
     - pose proof (ph_f _ _ _ _ _ PI m) as F; rewrite E in F; cbn in F.
-      destruct F as (f & acc & w & Hm & _ & _ & Hl & _).
+      destruct F as (f & acc & w & Hm & _ & _ & Hl).
       pose proof (St m f Hm) as S; unfold settled_fiber in S; rewrite Hl in S; contradiction.
     - exfalso; apply (N m); rewrite E; exact I.
     - exfalso; apply (N m); rewrite E; exact I.

@@ -109,9 +109,7 @@ Section ForestResume.
     resume γ (drop (fcomp f) ks) (wdrop ks w) (accF (firstn n F)) = Some P'.
   Proof.
     intros Hi Hm Hp Hl HK T Co.
-    assert (Hr : Rewinding (ph m)) by (rewrite Hp; exact I).
-    pose proof (phi_nosp Σ prog drop γ ph m f (ri_ph _ _ _ _ _ _ Hi) Hm Hr) as NS.
-    rewrite Hl in NS.
+    pose proof (kept_nosp _ _ ks _ HK) as NS.
     exact (resume_tr K_eq_dec Σ prog γ _ _ _ evs P' T Co NS).
   Qed.
   Corollary forest_done_same γ ph m f ks w (F : list (EF.Tree (E := E))) (n : nat) P P' evs :
@@ -158,9 +156,9 @@ Section ForestResume.
     resume γ (drop c (ks ++ ks')) (wdrop ks' w) (accF (firstn n F)) = Some P'.
   Proof.
     intros Hi Hm Hp Hl T Co.
-    assert (Hr : Rewinding (ph m)) by (rewrite Hp; exact I).
-    pose proof (phi_nosp Σ prog drop γ ph m f (ri_ph _ _ _ _ _ _ Hi) Hm Hr) as NS.
-    rewrite Hl in NS.
+    pose proof (ph_f _ _ _ _ _ (ri_ph _ _ _ _ _ _ Hi) m) as NS; rewrite Hm, Hp in NS.
+    destruct NS as (f' & ks0 & acc0 & w0 & z & [= <-] & _ & _ & Hl0 & NS & _).
+    rewrite Hl in Hl0; injection Hl0 as <- _ _.
     exact (resume_tr K_eq_dec Σ prog γ _ _ _ evs P' T Co NS).
   Qed.
 End ForestResume.

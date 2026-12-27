@@ -119,7 +119,6 @@ Lemma st1 : ES g0 (fun _ => PRun) r1 ph2.
 Proof.
   apply (es_rewind Nat.eq_dec ΣR progR dropR false g0 _ 2 (fib g0 2) [1] r1); try vr.
   - intros k Hk; vm_compute in Hk; destruct Hk.
-  - intros m; vm_compute; intros [H|[H|[]]]; discriminate.
   - right; vr.
 Qed.
 
