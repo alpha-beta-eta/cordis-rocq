@@ -129,12 +129,12 @@ Section Seq.
   (** Running an inverse after foreign operations: the inverse moves to the
       front. *)
   Lemma replay_shift_on (Q : S -> Prop) (g : S -> S) l x s y :
-    AllP l -> respects (Σ := Σ) g ->
+    AllP l ->
     (forall b tb, In (b, tb) l -> forall z, Q z -> shifted_ok (Σ := Σ) g (run b tb z) (run b tb (g z))) ->
     (forall b tb, In (b, tb) l -> forall z z' h o, Q z -> run b tb z = Some (z', h, o) -> Q z') ->
     Q x -> Replay l x s -> y ≃ g x -> exists s', Replay l y s' /\ s' ≃ g s.
   Proof.
-    intros HPl Hg Hsh Hcl HP H; revert y HP HPl; induction H as [x|b tb l x x1 h o x2 Hr Hl IH]; intros y HP HPl Hy.
+    intros HPl Hsh Hcl HP H; revert y HP HPl; induction H as [x|b tb l x x1 h o x2 Hr Hl IH]; intros y HP HPl Hy.
     - exists y; split; [constructor | exact Hy].
     - pose proof (Hsh b tb (or_introl eq_refl) x HP) as Hs; rewrite Hr in Hs.
       destruct (run b tb (g x)) as [[[z h'] o']|] eqn:Hz; cbn in Hs; [|contradiction].
@@ -165,7 +165,6 @@ Section Seq.
     inversion H2 as [|a' t' l' y' y1 g' o s2' Hr Hl]; subst.
     pose proof (wb_witness a t (Hwb a t Pa) y y1 g' o Hr) as Hw.
     pose proof (HUI a t z y z' y1 g g' oz o Pa Hz Hr) as Hgg.
-    assert (Hg : respects (Σ := Σ) g) by exact (wb_inv a t (Hwb a t Pa) z z' g oz Hz).
     assert (Hsh : forall b tb, In (b, tb) l2 ->
               forall w, After (M a) a t w -> shifted_ok (Σ := Σ) g (run b tb w) (run b tb (g w))).
     { intros b tb Hin w Hw'; destruct (Hl2 b tb Hin) as [Mb Ht].
@@ -174,7 +173,7 @@ Section Seq.
               forall w w' h o, After (M a) a t w -> run b tb w = Some (w', h, o) -> After (M a) a t w').
     { intros b tb Hin w w' h o' Hw' Hrun; destruct (Hl2 b tb Hin) as [Mb Ht].
       exact (af_step (M a) a t w b tb w' h o' Hw' Mb Ht Hrun). }
-    destruct (replay_shift_on (After (M a) a t) g l2 y1 s y HPl2 Hg Hsh Hcl (af_run (M a) a t y y1 g' o Hr) Hl)
+    destruct (replay_shift_on (After (M a) a t) g l2 y1 s y HPl2 Hsh Hcl (af_run (M a) a t y y1 g' o Hr) Hl)
       as (s' & Hs' & E).
     { transitivity (g' y1); [symmetry; exact Hw | symmetry; apply Hgg]. }
     exists s'; split; [apply replay_app; eauto | symmetry; exact E].

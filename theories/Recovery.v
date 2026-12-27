@@ -893,13 +893,13 @@ Section Recovery.
 
   (** Every pending inverse of [n] can be run after a foreign operation. *)
   Lemma pend_shift (γ : State) x f k a κ acc w b :
-    WF γ -> Prov γ -> ShiftOK γ -> fibers γ x = Some f -> life f = Loading Σ (POp k a κ) acc w ->
+    Prov γ -> ShiftOK γ -> fibers γ x = Some f -> life f = Loading Σ (POp k a κ) acc w ->
     x <> n -> op_binding γ x f k w = Some b ->
     forall g, In g (pend_list k (pid b) (pacc γ n)) ->
       respects (Σ := Σ) g /\
       forall y, shifted (Σ := Σ) g (run a (next γ) y) (run a (next γ) (g y)).
   Proof.
-    intros W PV SO Hx Hl Hxn Hob g Hin.
+    intros PV SO Hx Hl Hxn Hob g Hin.
     split; [exact (pend_respects γ k (pid b) g PV Hin)|].
     destruct (pend_good γ k (pid b) g PV Hin) as (fn & t & ai & Hn & Hit & Ht & Hai & Hy).
     pose proof (SO x f k a κ acc w b fn t ai Hx Hl Hxn Hob Hn (ex_intro _ g Hit) Hai Ht) as HRI.
@@ -908,13 +908,13 @@ Section Recovery.
 
   (** Every pending inverse of [n] commutes with a foreign undo. *)
   Lemma pend_commute (γ : State) x f k p t h acc w z :
-    WF γ -> Prov γ -> CommOK γ -> fibers γ x = Some f ->
+    Prov γ -> CommOK γ -> fibers γ x = Some f ->
     life f = Unloading Σ (UOp Σ k p t h :: acc) w z -> x <> n ->
     held Σ γ x (UOp Σ k p t h :: acc) = false -> (exists b, binds γ k = Some b /\ pid b = p) ->
     forall g, In g (pend_list k p (pacc γ n)) ->
       respects (Σ := Σ) g /\ forall y, g (h y) ≃ h (g y).
   Proof.
-    intros W PV CO Hx Hl Hxn Hh Hbd g Hin.
+    intros PV CO Hx Hl Hxn Hh Hbd g Hin.
     split; [exact (pend_respects γ k p g PV Hin)|].
     destruct (pend_good γ k p g PV Hin) as (fn & ti & ai & Hn & Hit & Hti & Hai & Hy).
     assert (Hix : In (UOp Σ k p t h) (acc_of (life f))) by (rewrite Hl; left; reflexivity).
@@ -968,16 +968,16 @@ Section Recovery.
       apply_all (pend_list k (pid b) (pacc γ n)) (h (bst b))
         ≃ h (apply_all (pend_list k (pid b) (pacc γ n)) (bst b)).
 
-  Lemma shift_at_ok (γ : State) : WF γ -> Prov γ -> ShiftOK γ -> ShiftAt γ.
+  Lemma shift_at_ok (γ : State) : Prov γ -> ShiftOK γ -> ShiftAt γ.
   Proof.
-    intros W PV SO x f k a κ acc w b Hx Hl Hxn Hob.
-    exact (shifted_all a (next γ) _ (pend_shift γ x f k a κ acc w b W PV SO Hx Hl Hxn Hob) (bst b)).
+    intros PV SO x f k a κ acc w b Hx Hl Hxn Hob.
+    exact (shifted_all a (next γ) _ (pend_shift γ x f k a κ acc w b PV SO Hx Hl Hxn Hob) (bst b)).
   Qed.
 
-  Lemma comm_at_ok (γ : State) : WF γ -> Prov γ -> CommOK γ -> CommAt γ.
+  Lemma comm_at_ok (γ : State) : Prov γ -> CommOK γ -> CommAt γ.
   Proof.
-    intros W PV CO x f k t h acc w z b Hx Hl Hxn Hh Hb.
-    exact (commute_all _ h (pend_commute γ x f k (pid b) t h acc w z W PV CO Hx Hl Hxn Hh
+    intros PV CO x f k t h acc w z b Hx Hl Hxn Hh Hb.
+    exact (commute_all _ h (pend_commute γ x f k (pid b) t h acc w z PV CO Hx Hl Hxn Hh
                               (ex_intro _ b (conj Hb eq_refl))) (bst b)).
   Qed.
 
@@ -1095,12 +1095,12 @@ Section Recovery.
 
   (** ** An undo step *)
   Lemma R_undo_at (γ γ' : State) x f u acc w z σ :
-    WF γ -> Prov γ -> CommAt γ -> R γ σ -> fibers γ x = Some f ->
+    Prov γ -> CommAt γ -> R γ σ -> fibers γ x = Some f ->
     life f = Unloading Σ (u :: acc) w z -> held Σ γ x (u :: acc) = false ->
     undo_step K_eq_dec Σ γ x f u acc w z = Some γ' ->
     R γ' (shadow_apply (event_undo γ x u) σ).
   Proof.
-    intros W PV CA HR Hx Hl Hh H.
+    intros PV CA HR Hx Hl Hh H.
     assert (Hpx : pacc γ x = u :: acc) by (unfold pacc; rewrite Hx, Hl; reflexivity).
     assert (Hpn : forall γ1, fibers γ1 = fibers γ ->
               pacc (set_life Σ γ1 x f (Unloading Σ acc w z)) n
@@ -1292,7 +1292,7 @@ Section Recovery.
     R γ' (shadow_apply (event γ ℓ) σ).
   Proof.
     intros W PV SO CO.
-    exact (R_step_at γ γ' ℓ σ W PV (shift_at_ok γ W PV SO) (comm_at_ok γ W PV CO)).
+    exact (R_step_at γ γ' ℓ σ W PV (shift_at_ok γ PV SO) (comm_at_ok γ PV CO)).
   Qed.
 
   Theorem R_step (γ γ' : State) ℓ σ :

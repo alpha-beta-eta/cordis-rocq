@@ -164,7 +164,7 @@ select x := 候选中优先级最高者；
 
 ### 2.5 证出来的前提与上面的计划有何不同（2026-12-02 审查后）
 
-上面 2.3、2.4 是计划。定理实际的前提如下（审查记录第 5、6 节，docs/review/REVIEW.md 已删除，见提交 7bf8708）。
+上面 2.3、2.4 是计划。定理实际的前提如下（审查记录第 5、6 节，docs/review/REVIEW.md 已删除，见提交 5e5c0b8）。
 
 - **相遇。** 服务假设 `HRI`、`HCom`、`HNoRej` 对 `prog'` 上核心的 `CoPair` 陈述，`c`、`c'` 取遍全部 `XC` 记录。
   核心的 `CoPair` 豁免提供集合相交的一对组件。`prog'` 的组件提供的键都在自己的作用域上，所以作用域相同、都提供了
@@ -346,7 +346,7 @@ fiber 除选择外都相同，选择相同由更低秩的对应推出（`select_
 优先级与活跃性都相同，两边的候选列表互为排列，而解析与次序无关。导出者可以是子 fiber，两次执行中名字不同，
 所以需要排列而不是逐点相等。作用域唯一（`SI`）把 fiber 作用域上的键的所有者认定为该 fiber 本身。
 
-为此先做了两处基础调整（提交 `7a970b9`）：`fresh` 改为字面比较（存下的选择等于现在选择会给出的），使对应的
+为此先做了两处基础调整（整理前的提交 `7a970b9`，现折进公开历史的 `dac034d`）：`fresh` 改为字面比较（存下的选择等于现在选择会给出的），使对应的
 fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域非空），未解析的导出名读作空作用域，因而不可见。
 
 **子 fiber 继承选择（取代 `NoGlobalChild`）**：
@@ -361,7 +361,7 @@ fiber 组件可以字面相等；`SI` 增加 `si_ne`（在场 fiber 的作用域
   形式不变。终止、控制层合流、带 spawn 的合流都照常成立，不用任何公理。
 - `Examples.v` 的 `inherited`：依赖 `svc` 的父组件 spawn 也依赖 `svc` 的子组件，子 fiber 继承选择并加载。
 
-**根作用域由实例 id 给出**（提交 `006021f`）：根 fiber 的作用域原先是它的运行时名字 `[Rt n]`，而运行时名字随调度
+**根作用域由实例 id 给出**（整理前的提交 `006021f`，现折进 `dac034d`）：根 fiber 的作用域原先是它的运行时名字 `[Rt n]`，而运行时名字随调度
 变化（生命周期步也推进 `next`），同样的输入交错不同，同一个根就有不同的作用域与键。改为编排者给出的实例 id：组件
 声明 `xinst`（相当于 Cordis 的配置项），根作用域为 `[Rt (xinst c)]`；`X-Insert` 在已有 fiber 占用该作用域时拒绝
 （`taken`）。`SI` 不再用 `next` 约束根段，插入的新鲜性来自这项检查；`insert_enabled` 相应地要求实例 id 未被占用。
@@ -603,7 +603,7 @@ spawn 不论世界怎么回答都算（`Async.spawn_unfold`）。
 | 定理 | 内容 |
 |---|---|
 | `oib_rf`、`oib_kostep`、`kolrun_invB` | 不变式 `OIB`（`TG [γ]` 上的 `PInvB`、`SLInv`、`OKInv`）沿生命周期步保持，重选 Inactive fiber 的在场集合与选择也保持 |
-| `final_onormB`、`efresh_onormB`、`si_onormB` | quiet 且无失败的状态 `onormB` 之后是基组件意义下的终态，每个 fiber 的在场集合与选择当前，子 fiber 的选择是父 fiber 的继承 |
+| `final_onormB`、`efresh_onormB`、`si_onormB` | quiet 且无失败的状态 `onormB` 之后是基组件意义下的终态，每个 fiber 的在场集合与选择当前，子 fiber 的选择是父 fiber 的继承（`si_onormB` 只要不变式 `OIB`，不要 quiet 与无失败） |
 | `fill_root`、`fill_child`、`roots_matchB` | 秩归纳的两步：对应的根（基组件第一个分量、作用域、私有环境、tick 相同）由更低秩的对应得到相同的在场集合与选择；组件相同的父 fiber 下基相同的子 fiber 组件相同 |
 | `kospawn_confluenceB`、`kospawn_confluenceB_init` | 两个结束于 quiet 且无失败的执行，`onormB` 之后在改名下一致，每个导出名解析相同、平局相同 |
 

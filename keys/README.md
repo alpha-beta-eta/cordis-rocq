@@ -2,6 +2,11 @@
 
 设计与进度见 [DESIGN.md](DESIGN.md)。构建：先构建核心与 `errors/`（组合要用），再运行 `sh keys/build.sh`。
 
+公理：2026-12-27 对 `theories/` 中全部 1189 条 `Theorem`/`Lemma`/`Corollary` 等逐条 `Print Assumptions`，69 条用函数外延
+（`functional_extensionality_dep`），没有别的公理。按文件：
+`Scoped.v` 2、`ScopedCons.v` 7、`KeysAsync.v` 6、`KeysOptional.v` 5、`KeysIntersect.v` 7、`KeysIntersectLive.v` 8、
+`KeysTriple.v` 14、`KeysOptionalCons.v` 8、`KeysTripleLive.v` 8、`KeysTripleConf.v` 4。其余都不依赖公理。
+
 插件提供的服务默认只给自己的子树用（私有键按实例区分），要给别的插件用必须显式导出；导出名有多个提供者时，
 冲突是一个确定的值（与贡献键相同），不让任何 fiber 失败。
 

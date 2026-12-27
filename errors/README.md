@@ -23,6 +23,13 @@
 sh errors/build.sh
 ```
 
+## 公理
+
+2026-12-27 对 `theories/` 中全部 423 条 `Theorem`/`Lemma`/`Corollary` 等逐条 `Print Assumptions`：只有 9 条用公理，
+都是函数外延（`functional_extensionality_dep`），没有别的：`OptionalAsync.v` 的 `unfold_elift`、`oa_component`、
+`oa_tables`、`oa_step`、`unfold_embed`、`oa_stable`，`AsyncIntersect.v` 的 `ai_tables`、`ai_step`，`Reconfigure.v` 的
+`unfold_agree`。其余都不依赖公理。
+
 ## 进度
 
 | 文件 | 内容 | 状态 |

@@ -118,7 +118,7 @@ Section RemoveOk.
       { apply (crosslt_incl (l1 ++ (a1, t1) :: l2)); [|exact HC].
         intros y I; apply in_app_iff in I as [I|I]; apply in_or_app; [left | right; right]; exact I. }
       destruct (IH (l1 ++ l2) s1 (allp_mid _ _ _ HP) HC' HO' R1) as (s' & R' & E').
-      exists s'; split; [rewrite (drop_owned_split λ l1 l2 a1 t1 El Hl2); exact R'|].
+      exists s'; split; [rewrite (drop_owned_split λ l1 l2 a1 t1 El); exact R'|].
       cbn [map apply_all].
       transitivity (apply_all Σ (map snd A) s1); [|exact E'].
       apply (respects_apply_all _ (owned_respects λ _ A (allp_mid _ _ _ HP) HO')); exact E1.
@@ -213,10 +213,10 @@ Section Core.
 
   (** [RecoveryAfter.owned_at], from [SInvL]. *)
   Lemma owned_at_l (γ : State) k b L m :
-    SInvL γ -> binds γ k = Some b -> PendList Σ γ k (pid b) L ->
+    SInvL γ -> PendList Σ γ k (pid b) L ->
     Owned (tokOwner Σ γ) (Some m) L (pitems k (pid b) (pacc γ m)).
   Proof.
-    intros SI Hb [HsL HL].
+    intros SI [HsL HL].
     split; [exact HsL|]; split; [|split].
     - unfold pacc; destruct (fibers γ m) as [fm|] eqn:Hm; [|constructor].
       apply pitems_sorted; exact (proj1 (sl_gf _ _ _ _ _ SI m fm Hm)).
@@ -253,7 +253,7 @@ Section Core.
     intros SI SO x f k a κ acc w b Hx Hl Hxn Hob Hk.
     pose proof (op_binding_spec K_eq_dec Σ prog γ x f k w b Hob) as Hb.
     destruct (sl_inv _ _ _ _ _ SI k b Hk Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
-    pose proof (owned_at_l γ k b L n SI Hb HPL) as HO.
+    pose proof (owned_at_l γ k b L n SI HPL) as HO.
     assert (HC : CrossLT (CoPairD k) (tokOwner Σ γ) L).
     { intros [a1 t1] [b1 u1] I1 I2 Hlt Hne;
         exact (pend_crossD K_eq_dec Σ prog kp γ k (pid b) L SI HPL a1 t1 b1 u1 I1 I2 Hlt Hne). }
@@ -287,7 +287,7 @@ Section Core.
   Proof.
     intros SI x f k t h acc w z b Hx Hl Hxn Hh Hb Hk.
     destruct (sl_inv _ _ _ _ _ SI k b Hk Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
-    pose proof (owned_at_l γ k b L n SI Hb HPL) as HO.
+    pose proof (owned_at_l γ k b L n SI HPL) as HO.
     assert (HC : CrossLT (CoPairD k) (tokOwner Σ γ) L).
     { intros [a1 t1] [b1 u1] I1 I2 Hlt Hne;
         exact (pend_crossD K_eq_dec Σ prog kp γ k (pid b) L SI HPL a1 t1 b1 u1 I1 I2 Hlt Hne). }

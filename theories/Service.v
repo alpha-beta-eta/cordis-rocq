@@ -191,7 +191,9 @@ Section Spec.
   Qed.
 
   (** The witness is asked only of this run ([g s1 ≃ s0]); [Witnessed a ta]
-      gives it for every run of [a] under [ta]. *)
+      gives it for every run of [a] under [ta]. The run premise only says
+      that [g] is the inverse [a] yields: the proof is [exec_shift], which
+      holds for any [g] with [g s1 ≃ s0]. *)
   Theorem omission (a : Op Σ) (ta : Tok) (s0 s1 : St Σ) g o (ts : list Step) :
     run a ta s0 = Some (s1, g, o) -> g s1 ≃ s0 ->
     Forall (admissible g) ts ->

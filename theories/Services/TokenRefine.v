@@ -664,7 +664,6 @@ Section TokenRefine.
     fibers CS γa x = Some fa -> fibers TS γc x = Some fc ->
     acc_of TS (life TS fc) = accc ->
     EmptyP P -> Forall2 (URel (oplog TS γc)) acca accc ->
-    binds CS γa k = None -> binds TS γc k = None ->
     Sim (set_life CS (bump CS (log_ini CS (with_binds CS γa (bupd K_eq_dec CS (binds CS γa) k
             (Some (mkBinding CS (next CS γa) x [])))) (next CS γa) [])) x fa
            (Loading CS P (UProv CS k (next CS γa) :: acca) w))
@@ -674,7 +673,7 @@ Section TokenRefine.
         (shadow_apply K_eq_dec CS n (EvCreate CS k []) σa)
         (shadow_apply K_eq_dec TS n (EvCreate TS k []) σc).
   Proof.
-    intros PV S Ea Ec Ac EP FA Ba Bc.
+    intros PV S Ea Ec Ac EP FA.
     pose proof (sm_next _ _ _ _ S) as HN.
     pose proof (sm_nodup _ _ _ _ S x fc Ec) as Nx; rewrite Ac in Nx.
     split; nrm.
@@ -1011,7 +1010,7 @@ Section TokenRefine.
         pose proof (HB k) as Bk.
         destruct (binds CS γa k) as [ba|] eqn:Ba, (binds TS γc k) as [bc|] eqn:Bc;
           cbn in Bk; try contradiction; [quiet_step S x fa fc|].
-        exact (sim_provide _ _ _ _ x fa fc k P' acc acc0 w PV S Ea Ec Ac HP FA Ba Bc).
+        exact (sim_provide _ _ _ _ x fa fc k P' acc acc0 w PV S Ea Ec Ac HP FA).
       + (* PSpawn *)
         rewrite Ecf; destruct (conflict K_eq_dec TS progc γc c); [quiet_step S x fa fc|].
         cbn [shadow_apply].

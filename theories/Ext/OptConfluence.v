@@ -284,14 +284,13 @@ Section OptConfluence.
       rewrite Hd, Hw in Hq; discriminate Hq.
   Qed.
 
-  (** Presence at a quiet state is read off the bindings of Active fibers. *)
+  (** Presence is read off the bindings of Active fibers, at any state. *)
   Lemma visible_iff (γ : State) k :
-    CInv γ -> xquiet K_eq_dec Σ xprog γ -> NoFailed Σ γ ->
     (is_visible Σ γ k = true <->
      exists m fm, option_map owner (binds γ k) = Some m /\ fibers γ m = Some fm /\
                   is_active (life fm) = true).
   Proof.
-    intros I Q NF; unfold is_visible, visible; split.
+    unfold is_visible, visible; split.
     - destruct (binds γ k) as [b|]; [|discriminate].
       destruct (fibers γ (owner b)) as [fo|] eqn:Ho; [|discriminate].
       destruct (is_active (life fo)) eqn:Ha; [|discriminate].
@@ -430,7 +429,7 @@ Section OptConfluence.
     assert (Vis : forall k, is_visible Σ γ1 k = is_visible Σ γ2 k).
     { intros k.
       assert (E : is_visible Σ γ1 k = true <-> is_visible Σ γ2 k = true).
-      { rewrite (visible_iff γ1 k C1 Q1 NF1), (visible_iff γ2 k C2 Q2 NF2), (Own k).
+      { rewrite (visible_iff γ1 k), (visible_iff γ2 k), (Own k).
         split; intros (m & fm & Hb & Hm & Ha).
         - assert (Hm2 : exists f, fibers γ2 m = Some f) by (apply Dom; eauto).
           destruct Hm2 as [fm2 Hm2]; destruct (Act m fm fm2 Hm Hm2) as [_ Ea].

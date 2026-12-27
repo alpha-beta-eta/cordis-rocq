@@ -414,12 +414,12 @@ Section GroupAfter.
   (** An annotated interleaving, and each of its prefixes, is upward closed
       in the binding's history. *)
   Lemma group_owned (γ : State) k b L A3 X1 Y1 :
-    SInvW γ -> binds γ k = Some b -> PendList Σ γ k (pid b) L ->
+    SInvW γ -> PendList Σ γ k (pid b) L ->
     (forall m, map proj23 (filter (onfib m) A3) = gitems γ k (pid b) m) ->
     A3 = X1 ++ Y1 ->
     OwnedC (Σ := Σ) (tokOwner Σ γ) L (map proj23 X1).
   Proof.
-    intros SI Hb [HsL HL] Hann EA.
+    intros SI [HsL HL] Hann EA.
     pose proof (fun m => gitems_sorted γ k (pid b) m SI) as Bs.
     assert (HX : forall m t g, In (m, t, g) X1 -> inN m = true /\ tokOwner Σ γ t = Some m /\
                   exists fm, fibers γ m = Some fm /\ In (k, pid b, t, g) (uacc Σ fm)).
@@ -476,7 +476,7 @@ Section GroupAfter.
     pose proof (op_binding_spec K_eq_dec Σ prog γ x f k w b Hob) as Hb.
     destruct (sw_inv _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
     destruct (tagged_annotate γ k (pid b) G HT) as (A3 & EG & Hann).
-    pose proof (group_owned γ k b L A3 A3 [] SI Hb HPL Hann (eq_sym (app_nil_r A3))) as HO.
+    pose proof (group_owned γ k b L A3 A3 [] SI HPL Hann (eq_sym (app_nil_r A3))) as HO.
     pose proof (pend_cross_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HC.
     pose proof (loading_op Σ prog γ x f k a κ acc w (sinvw_prov K_eq_dec Σ prog γ SI) Hx Hl) as Ha.
     set (A := map proj23 A3) in *.
@@ -516,7 +516,7 @@ Section GroupAfter.
     destruct (sw_inv _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
     destruct (tagged_annotate γ k (pid b) _ HT) as (A3 & EG & Hann).
     apply map_eq_app in EG as (X1 & Y1 & EA3 & EX & _).
-    pose proof (group_owned γ k b L A3 X1 Y1 SI Hb HPL Hann EA3) as HO.
+    pose proof (group_owned γ k b L A3 X1 Y1 SI HPL Hann EA3) as HO.
     pose proof (pend_cross_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HC.
     pose proof (pend_used_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HP.
     set (lab := tokOwner Σ γ) in *.

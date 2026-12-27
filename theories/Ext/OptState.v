@@ -451,13 +451,13 @@ Section OptState.
 
   (** [OptConfluence.xactive_iff] with "bound by" for "declared by". *)
   Lemma xactive_iff_w (γ : State) n f :
-    WF γ -> settled Σ prog' γ -> xquiet K_eq_dec Σ xprog γ -> NoFailed Σ γ -> fibers γ n = Some f ->
+    settled Σ prog' γ -> xquiet K_eq_dec Σ xprog γ -> NoFailed Σ γ -> fibers γ n = Some f ->
     (is_active (life f) = true <->
      forall k, In k (xdeps Σ (xprog (fst (fcomp f)))) ->
        exists b fo, binds γ k = Some b /\ fibers γ (owner b) = Some fo /\ is_active (life fo) = true).
   Proof.
-    intros W St Q NF Hn.
-    pose proof (active_iff_w K_eq_dec Σ prog' γ n f W St NF Hn) as A.
+    intros St Q NF Hn.
+    pose proof (active_iff_w Σ prog' γ n f St NF Hn) as A.
     split.
     - intros Ha k Hk; exact (proj1 A Ha k (xdeps_in _ k Hk)).
     - intros Hall.
@@ -542,17 +542,17 @@ Section OptState.
     (* activity *)
     assert (Eact : is_active (life f1) = is_active (life f2)).
     { destruct (is_active (life f1)) eqn:A1, (is_active (life f2)) eqn:A2; try reflexivity; exfalso.
-      - pose proof (proj1 (xactive_iff_w γ1 n f1 W1 St1 Q1 NF1 H1) A1) as All.
+      - pose proof (proj1 (xactive_iff_w γ1 n f1 St1 Q1 NF1 H1) A1) as All.
         assert (A2' : is_active (life f2) = true).
-        { apply (proj2 (xactive_iff_w γ2 n f2 W2 St2 Q2 NF2 H2)); intros k Hk; rewrite <- Eb in Hk.
+        { apply (proj2 (xactive_iff_w γ2 n f2 St2 Q2 NF2 H2)); intros k Hk; rewrite <- Eb in Hk.
           destruct (All k Hk) as (b & fo & Hb & Ho & Ha).
           destruct (dep_move K_eq_dec Σ prog' rank' Hrank' γ1 γ2 r (fcomp f1) k b fo F1 F2 P12 IH12
                       (xdeps_in _ k Hk) Hr1 Hb Ho Ha) as (bb & fo' & Hbb & _ & Hfo' & Ha' & _).
           exists bb, fo'; auto. }
         congruence.
-      - pose proof (proj1 (xactive_iff_w γ2 n f2 W2 St2 Q2 NF2 H2) A2) as All.
+      - pose proof (proj1 (xactive_iff_w γ2 n f2 St2 Q2 NF2 H2) A2) as All.
         assert (A1' : is_active (life f1) = true).
-        { apply (proj2 (xactive_iff_w γ1 n f1 W1 St1 Q1 NF1 H1)); intros k Hk; rewrite Eb in Hk.
+        { apply (proj2 (xactive_iff_w γ1 n f1 St1 Q1 NF1 H1)); intros k Hk; rewrite Eb in Hk.
           destruct (All k Hk) as (b & fo & Hb & Ho & Ha).
           destruct (dep_move K_eq_dec Σ prog' rank' Hrank' γ2 γ1 r (fcomp f2) k b fo F2 F1 P21 IH21
                       (xdeps_in _ k Hk) Hr2 Hb Ho Ha) as (bb & fo' & Hbb & _ & Hfo' & Ha' & _).
@@ -584,9 +584,9 @@ Section OptState.
     apply (tr_done_eq K_eq_dec Σ prog' Hwb (fcomp f1) (rho K_eq_dec Σ γ1 w1) (rho K_eq_dec Σ γ2 w2));
       [|exact T1 | exact T2].
     intros k Hk.
-    destruct (view_active K_eq_dec Σ prog' γ1 n f1 acc1 w1 k W1 St1 NF1 H1 L1 Hk)
+    destruct (view_active K_eq_dec Σ prog' γ1 n f1 acc1 w1 k St1 NF1 H1 L1 Hk)
       as (b1 & fo1 & Hw1 & Hb1 & Ho1 & Ha1).
-    destruct (view_active K_eq_dec Σ prog' γ2 n f2 acc2 w2 k W2 St2 NF2 H2 L2 ltac:(rewrite <- Ec; exact Hk))
+    destruct (view_active K_eq_dec Σ prog' γ2 n f2 acc2 w2 k St2 NF2 H2 L2 ltac:(rewrite <- Ec; exact Hk))
       as (b2 & fo2 & Hw2 & Hb2 & _ & _).
     destruct (dep_move K_eq_dec Σ prog' rank' Hrank' γ1 γ2 r (fcomp f1) k b1 fo1 F1 F2 P12 IH12 Hk Hr1 Hb1 Ho1 Ha1)
       as (bb & fo' & Hbb & _ & _ & _ & Hi).

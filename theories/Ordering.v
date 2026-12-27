@@ -80,11 +80,11 @@ Section Ordering.
   Proof. intros E; split; intros m fm; rewrite E; [auto | congruence]. Qed.
 
   Lemma load_step_shape (γ : State) n f P acc w :
-    WF γ -> fibers γ n = Some f -> life f = Loading Σ P acc w ->
+    WF γ -> life f = Loading Σ P acc w ->
     exists γ1 l, load_step K_eq_dec Σ prog γ n f P acc w = set_life Σ γ1 n f l /\
                  keeps γ γ1 /\ view_of l = w /\ (tag l = 1 \/ tag l = 2 \/ tag l = 3).
   Proof.
-    intros W Hn Hl.
+    intros W Hl.
     destruct P as [| |k a κ|k s P'|c P']; cbn [load_step].
     - eexists _, _; split; [reflexivity|]; split; [apply keeps_same; reflexivity|].
       cbn; auto.
@@ -187,7 +187,7 @@ Section Ordering.
     - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
       destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
       destruct (may_step K_eq_dec Σ prog γ n P w); [|discriminate]; injection H as <-.
-      destruct (load_step_shape γ n f P acc w W Hn Hl) as (γ1 & l & E & [Hk _] & Hv & Ht).
+      destruct (load_step_shape γ n f P acc w W Hl) as (γ1 & l & E & [Hk _] & Hv & Ht).
       rewrite E in Hm'.
       apply (set_life_Same γ γ1 n f l m fm fm' Hn Hk); [rewrite Hl; edge | | exact Hm | exact Hm'].
       rewrite Hl, Hv; reflexivity.
@@ -279,7 +279,7 @@ Section Ordering.
     - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
       destruct (life f) as [|P acc w| |] eqn:Hl; try discriminate.
       destruct (may_step K_eq_dec Σ prog γ n P w); [|discriminate]; injection H as <-.
-      destruct (load_step_shape γ n f P acc w W Hn Hl) as (γ1 & l & E & Hk & _).
+      destruct (load_step_shape γ n f P acc w W Hl) as (γ1 & l & E & Hk & _).
       rewrite E in Hm'; eapply Lift; eauto.
     - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].
       destruct (life f) as [|P acc w| |]; try discriminate.

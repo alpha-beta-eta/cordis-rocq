@@ -225,7 +225,7 @@ Section SpawnConf.
   Local Notation final_blocks_e := (@final_blocks_e K K_eq_dec Σ C prog Hwb HCom) (only parsing).
   Local Notation final_blocks_w := (@final_blocks_w K K_eq_dec Σ C prog Hwb HCom) (only parsing).
   Local Notation blocks_used_w := (@blocks_used_w K K_eq_dec Σ C prog) (only parsing).
-  Local Notation active_iff_w := (@active_iff_w K K_eq_dec Σ C prog) (only parsing).
+  Local Notation active_iff_w := (@active_iff_w K Σ C prog) (only parsing).
   Local Notation view_active := (@view_active K K_eq_dec Σ C prog) (only parsing).
   Local Notation transfer := (@transfer K K_eq_dec Σ C prog) (only parsing).
 
@@ -1159,11 +1159,11 @@ Section SpawnConf.
       Tr (fcomp fb) (rho γb wb) evsb PDone -> Corr γb (fcomp fb) wb accb evsb -> evsa = evsb.
   Proof.
     intros Fa Fb IHab IHba Ha Hb Hc Hr.
-    pose proof (pinvw_wf γa (proj1 (proj1 Fa))) as Wa; pose proof (pinvw_wf γb (proj1 (proj1 Fb))) as Wb.
+    pose proof (pinvw_wf γb (proj1 (proj1 Fb))) as Wb.
     pose proof (proj1 (proj2 (proj1 Fa))) as Sta; pose proof (proj1 (proj2 (proj1 Fb))) as Stb.
     pose proof (proj2 (proj2 (proj1 Fa))) as NFa; pose proof (proj2 (proj2 (proj1 Fb))) as NFb.
-    pose proof (active_iff_w γa na fa Wa Sta NFa Ha) as Aa.
-    pose proof (active_iff_w γb nb fb Wb Stb NFb Hb) as Ab.
+    pose proof (active_iff_w γa na fa Sta NFa Ha) as Aa.
+    pose proof (active_iff_w γb nb fb Stb NFb Hb) as Ab.
     rewrite Hc in Ab.
     split.
     - destruct (is_active Σ (life fa)) eqn:Ea, (is_active Σ (life fb)) eqn:Eb; try reflexivity.
@@ -1181,7 +1181,7 @@ Section SpawnConf.
       rewrite Hc in Tb.
       apply (tr_done_eq (fcomp fa) (rho γa wa) (rho γb wb)); [|exact Ta | exact Tb].
       intros k Hk.
-      destruct (view_active γa na fa acca wa k Wa Sta NFa Ha La Hk) as (ba & foa & Hwa & Hba & Hfoa & Haoa).
+      destruct (view_active γa na fa acca wa k Sta NFa Ha La Hk) as (ba & foa & Hwa & Hba & Hfoa & Haoa).
       destruct (view_bind γb nb fb accb wb k Wb Hb Lb ltac:(rewrite Hc; exact Hk)) as (bb & Hvb & Hbb).
       destruct (bind_move (fun _ => tt) la lb γa γb r k (fcomp fa) ba foa (finalsw_se _ Fa) (finalsw_se _ Fb) (corr_g _ _ _ _ _ IHab) Hr Hk Hba Hfoa Haoa)
         as (bb' & _ & Hbb' & _ & _ & Hi).

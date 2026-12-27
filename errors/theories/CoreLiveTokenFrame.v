@@ -96,7 +96,7 @@ Proof.
   destruct (Nat.eq_dec m n) as [->|Other].
   - apply (live_in_fiber s t n f k p g Found). rewrite Phase.
     exact (loading_actor_keeps_old_token _ _ _ _ _ _ _ _ _ _ _ Old At Item).
-  - destruct (load_step_shape key_eq Sigma prog s n f P acc view Well Found Phase)
+  - destruct (load_step_shape key_eq Sigma prog s n f P acc view Well Phase)
       as (base & l & Shape & Frame & _).
     rewrite Shape in At. apply fibers_set_life_inv in At as [[Equal _]|[_ At]]; [congruence|].
     eapply live_at_kept_base; eassumption.
@@ -282,7 +282,7 @@ Lemma sorted_load (s : State) n f P acc view :
   sorted_stacks (load_step key_eq Sigma prog s n f P acc view).
 Proof.
   intros Well Provenance Sorted At Loading.
-  destruct (load_step_shape key_eq Sigma prog s n f P acc view Well At Loading)
+  destruct (load_step_shape key_eq Sigma prog s n f P acc view Well Loading)
     as (base & l & Shape & Frame & _).
   rewrite Shape. apply (sorted_relife _ _ _ _ _ Sorted Frame).
   assert (Actor : fibers Sigma (load_step key_eq Sigma prog s n f P acc view) n =

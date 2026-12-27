@@ -30,7 +30,7 @@
     settling runtime: there, once nothing is installed, nothing is held.
 
     The run is reproduced in JS by [edsl/test/settle.mjs]: on fork
-    [82c36b2] with the adapter of cordis-rocq [18a8032], disposing the
+    [82c36b2] with the adapter of cordis-rocq [6d08023], disposing the
     dependent zero or one microtask after its acquisition came back leaves
     it held (edsl/FREER.md 35). *)
 

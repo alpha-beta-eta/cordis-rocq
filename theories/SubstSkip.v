@@ -925,12 +925,11 @@ Section Skip.
 
   (** Both sides bind a key under a fresh pid. *)
   Lemma rel_provide_state β γ1 γ2 k n1 n2 s1 s2 : Rel β γ1 γ2 -> β n1 n2 -> G k = false -> R k s1 s2 ->
-    binds γ1 k = None -> binds γ2 k = None ->
     Rel (ext β (next γ1) (next γ2))
       (bump Σ (log_ini Σ (with_binds Σ γ1 (bupd K_eq_dec Σ (binds γ1) k (Some (mkBinding Σ (next γ1) n1 s1)))) (next γ1) s1))
       (bump Σ (log_ini Σ (with_binds Σ γ2 (bupd K_eq_dec Σ (binds γ2) k (Some (mkBinding Σ (next γ2) n2 s2)))) (next γ2) s2)).
   Proof.
-    intros H Hn Hg Hs E1 E2; pose proof (rel_ext_bump _ _ _ H) as H'.
+    intros H Hn Hg Hs; pose proof (rel_ext_bump _ _ _ H) as H'.
     apply (rel_change _ _ _ H'); cbn; try lia; try apply H'.
     - intros k'; unfold bupd; destruct (keqb K_eq_dec k' k) eqn:E; [|apply H'].
       apply keqb_spec in E; subst k'; unfold BindR; rewrite Hg; cbn; repeat split; [right; auto | left; exact Hn | exact Hs].
@@ -1205,7 +1204,7 @@ Section Skip.
           [exists β; split; [apply incl_refl | apply fail_S]|].
         exists (ext β (next γ1) (next γ2)); split; [apply incl_ext|].
         apply rel_set_life.
-        - exact (rel_provide_state _ _ _ k n1 n2 s1 s2 Hr Hn Hg Hs B1 B2).
+        - exact (rel_provide_state _ _ _ k n1 n2 s1 s2 Hr Hn Hg Hs).
         - left; exact Hn.
         - eapply fibs_mono; [apply incl_ext | exact Hf].
         - cbn; split; [|split].

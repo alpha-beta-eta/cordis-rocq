@@ -260,7 +260,7 @@ Section Group.
     { intros g Hin; apply in_map_iff in Hin as [[m g0] [<- Hin]]; cbn [snd].
       destruct (tagged_good γ k (pid b) G m g0 HT Hin) as [Hm Hin'].
       assert (Hxm : x <> m) by (intros ->; congruence).
-      exact (pend_shift K_eq_dec Σ prog Hwb m γ x f k a κ acc w b W PV
+      exact (pend_shift K_eq_dec Σ prog Hwb m γ x f k a κ acc w b PV
                (shift_ok_hind K_eq_dec Σ prog Hind m γ W PV) Hx Hl Hxm Hob g0 Hin'). }
     exact (shifted_all Σ a (next γ) (map snd G) Hsh_all (bst b)).
   Qed.
@@ -273,7 +273,7 @@ Section Group.
     assert (Hxm : x <> m) by exact (fun E => Hpre (m, g0) Hin (eq_sym E)).
     assert (HinG : In (m, g0) (pre ++ post)) by (apply in_or_app; left; exact Hin).
     destruct (tagged_good γ k (pid b) _ m g0 HT HinG) as [_ Hin'].
-    exact (pend_commute K_eq_dec Σ prog Hwb m γ x f k (pid b) t h acc w z W PV
+    exact (pend_commute K_eq_dec Σ prog Hwb m γ x f k (pid b) t h acc w z PV
              (comm_ok_hind K_eq_dec Σ prog Hind m γ W) Hx Hl Hxm Hh
              (ex_intro _ b (conj Hb eq_refl)) g0 Hin').
   Qed.
@@ -617,12 +617,12 @@ Section Group.
 
   (** ** An undo step *)
   Lemma RN_undo_L (γ γ' : State) x f u acc w z σ :
-    WF γ -> Prov γ -> GOp γ -> CommAtNL γ -> RN γ σ -> OutEq γ σ -> fibers γ x = Some f ->
+    Prov γ -> GOp γ -> CommAtNL γ -> RN γ σ -> OutEq γ σ -> fibers γ x = Some f ->
     life f = Unloading Σ (u :: acc) w z -> held Σ γ x (u :: acc) = false ->
     undo_step K_eq_dec Σ γ x f u acc w z = Some γ' ->
     RN γ' (shadowN (event_undo Σ γ x u) σ).
   Proof.
-    intros W PV GO CA HR O Hx Hl Hh H.
+    intros PV GO CA HR O Hx Hl Hh H.
     assert (Hpx : pacc γ x = u :: acc) by (unfold Recovery.pacc; rewrite Hx, Hl; reflexivity).
     assert (Hpc : forall γ1, fibers γ1 = fibers γ -> forall m,
               pacc (set_life Σ γ1 x f (Unloading Σ acc w z)) m

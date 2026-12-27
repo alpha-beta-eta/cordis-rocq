@@ -331,7 +331,9 @@ Section Emit.
   Qed.
 
   (** First in, first out: every delivery of an emit is named below every
-      delivery of a later emit. *)
+      delivery of a later emit. The two [EmitStep] premises only say which
+      names are the deliveries; the proof uses no more than that names are
+      handed out by the counter [next], which never decreases. *)
   Theorem emit_fifo (γ1 γ1' γ2 γ2' : State) k1 k2 ls x y :
     EmitStep K_eq_dec prog γ1 k1 γ1' -> run γ1' ls = Some γ2 -> EmitStep K_eq_dec prog γ2 k2 γ2' ->
     next γ1 <= x < next γ1' -> next γ2 <= y < next γ2' -> x < y.

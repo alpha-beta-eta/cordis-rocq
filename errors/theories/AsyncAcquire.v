@@ -99,7 +99,7 @@ Section AsyncAcquire.
       destruct (fibers γ m) as [g|] eqn:Hm; [|discriminate].
       destruct (life g) as [|P' acc' w'| |] eqn:Hg; try discriminate.
       destruct (may_step K_eq_dec Σ prog γ m P' w'); [|discriminate]; injection H as <-.
-      destruct (load_step_shape K_eq_dec Σ prog γ m g P' acc' w' W Hm Hg)
+      destruct (load_step_shape K_eq_dec Σ prog γ m g P' acc' w' W Hg)
         as (γ1 & l & E & [Hk _] & _).
       rewrite E; exists f; split; [apply set_life_other; [exact O | exact (Hk n f Hn)] | exact Hf].
     - (* LDivert *)

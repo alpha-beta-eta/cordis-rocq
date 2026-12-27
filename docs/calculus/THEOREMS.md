@@ -4,13 +4,14 @@
 
 - 第一列是 `dsh0.rkt` 中定理的标签，笔记按它引用；同一标签占几行时，后面的行是它的反例或延伸。
 - 文件都相对 `theories/`。一行列出几个文件时，名字分布在这些文件里。
-- 改名、删定理、挪文件时同步本表，再运行 `python docs/calculus/check-theorems.py`：它检查每个名字都在所列文件中有定义（`Theorem`、`Lemma`、`Definition` 等），有缺的就列出来并以非零状态退出。
+- 改名、删定理、挪文件时同步本表，再运行 `python docs/calculus/check-theorems.py`：它检查每个名字都在所列文件中有定义（`Theorem`、`Lemma`、`Definition` 等，或是 `Record` 的字段），有缺的就列出来并以非零状态退出。
 - `…` 表示该行还有未列出的条目（见 RULES.md 第 6 节）。
 - 下表列出的定理都不依赖公理；`EffectFun.v` 与 `Twisted.v` 中关于论文 3.1 节其余构造的几个引理用了函数外延性，正文不用（见 README "Axioms"）。
 
 | 标签 | 结论 | Rocq | 文件 |
 |---|---|---|---|
 | `thm-preservation` | 保持性 | `preservation`, `wf_reachable` | `Preservation.v` |
+| `cor-wf` | 有子 fiber 或绑定的 fiber 已安装（直接由良构性的这两条读出） | `wf_parent`, `wf_bind` | `Preservation.v` |
 | `thm-outlive` | 提供者比依赖者活得久 | `provider_outlives` | `Ordering.v` |
 | `thm-ordering` | 顺序与解析一致 | `begin_requires_deps`, `unload_waits`, … | `Ordering.v` |
 | `thm-moves` | 值只被声明或提供该键的 fiber 改变 | `value_moves`, `decl_reachable` | `Ordering.v` |
@@ -18,6 +19,7 @@
 | `thm-noreuse` | 撤回之后不再使用 | `no_use_after_withdraw`, `disposed_stays` | `NoReuse.v` |
 | `thm-nesting` | 生命期嵌套 | `installed_closed`, `gone_forever`, `popped_child_gone` | `Structured.v` |
 | `thm-omission` | 略去一次操作 | `omission` | `Service.v` |
+| `thm-revert-list` | 撤销独立与交换对逆的复合保持 | `apply_all_respects`, `shifted_all`, `commute_all` | `Recovery.v` |
 | `thm-recovery` | 恢复精确性 | `recovery`, `recovery_exact`, `recovery_from_init` | `Recovery.v` |
 | `cor-runtime` | 运行期效应的撤销精确 | `effect_exact`, `effect_exact_inactive` | `Runtime.v` |
 | `thm-recdep` | 依赖者对提供者不需要独立性 | `recovery_dep`, `recovery_from_init_dep`, `summary_recovery_dep` | `RecoveryDep.v` |
@@ -29,6 +31,7 @@
 | `thm-explain` | 不静默失败 | `explain_rank`, `no_silent_failure`, `explain_sound`, `no_silent_failure_root`, `explains_blame`, `why_b`, `b_explained` | `Explain.v`, `Examples/ExplainEx.v` |
 | `thm-termination` | 终止 | `termination_wf`, `phiW_drop`, `no_infinite_run_wf`, `termination_of_wf`, `phi_drop`, `NoInfiniteRun` | `TermWF.v`, `Termination.v` |
 | `thm-control` | 控制层合流（无 spawn） | `control_confluence` | `Confluence.v` |
+| `thm-delete` | 删步 | `replay_remove`, `replay_remove_on` | `ServiceSeq.v` |
 | `thm-control` | 控制层合流：完整提供去不掉（反例） | `control_confluence_needs_total` | `Counterexamples/ConfNoTotal.v` |
 | `thm-predict` | 静态预测 | `predict_settled`, `predict_static` | `Predict.v` |
 | `thm-state` | 服务状态合流（无 spawn） | `state_confluence` | `StateConf.v` |
@@ -68,6 +71,10 @@
 | `thm-sum-recovery` | 汇总：恢复 | `summary_recovery`, `summary_recovery_key` | `Summary.v` |
 | `thm-sum-confluence` | 汇总：合流 | `summary_confluence`, `summary_static` | `Summary.v` |
 | `thm-clean` | 汇总：卸干净 | `summary_clean0_a`, `summary_clean0` | `Summary.v` |
+| `thm-summary` | 汇总 | `summary_wf`, `summary_live`, `summary_recovery`, `summary_confluence`, `summary_static` | `Summary.v` |
+| `ex-registry` | 注册表 | `registry_well_behaved`, `register_revert_indep`, `register_commute`, `register_same_not_indep`, `register_lookup_indep`, `register_lookup_same_not_indep` | `Services/Registry.v` |
+| `ex-bus` | 有序事件总线 | `eventbus_well_behaved`, `reg_revert_indep`, `on_not_commute`, `on_emit_not_indep` | `Services/EventBus.v` |
+| `ex-tiers` | 规格的两部分互不蕴含 | `registry_revertible`, `registry_confluent`, `listeners_not_revertible`, `listeners_revertible`, `listeners_confluent`, `store_revertible`, `store_not_confluent` | `Services/Tiers.v` |
 | `thm-unified` | 统一陈述 | `unified_clauses`, `unified`, `store_clauses`, `store_no_contract` | `Unified.v`, `Examples/UnifiedStore.v` |
 | `thm-closure` | 带见证的效应在组合下封闭 | `witnessed_submonoid`, `pdiamond_witnessed`, `pbind_witnessed` | `EffectFun.v`, `Bridge.v` |
 | `thm-denote` | 程序解释为带见证的效应 | `denote_witnessed` | `Bridge.v` |

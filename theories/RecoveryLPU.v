@@ -799,13 +799,13 @@ Section Project.
   (** A pending item of [n] and a foreign operation or a foreign item on the
       binding are revert-independent. *)
   Lemma pend_indep (γ : State) x fx p (st : Stk) a' ta' g' b tb :
-    WF γ -> Prov γ -> x <> n -> fibers γ x = Some fx ->
+    WF γ -> x <> n -> fibers γ x = Some fx ->
     (forall m, map tg (st m) = uops p (pacc γ m)) -> (forall m, Forall (OkItem γ m) (st m)) ->
     In (a', ta', g') (st n) -> OpAt k b (cbody (fcomp fx)) ->
     (forall fn, fibers γ n = Some fn -> In (UOp Σ k p ta' g') (acc_of (life fn)) -> ta' <> tb) ->
     RevertIndep (Σ := Σ) a' ta' b tb.
   Proof.
-    intros W PV Hxn Hx Htg Hok Hin Hb Htok.
+    intros W Hxn Hx Htg Hok Hin Hb Htok.
     destruct (stack_item γ p st n (a', ta', g') (Htg n) (Hok n) Hin) as (fn & Hn & Hui & Hai).
     apply (Hind k); [|exact (Htok fn Hn Hui)].
     exact (copair_wf K_eq_dec Σ prog γ n fn x fx k a' b W (fun E => Hxn (eq_sym E)) Hn Hx Hai Hb).
@@ -904,7 +904,7 @@ Section Project.
              apply (loc_ext n (ots (bst b0, st))); [exact (sexec_ots τ _ _ Hex)|].
              intros Hxn a' ta' Hin; cbn [thread] in Hxn.
              destruct (in_ots (bst b0, st) n a' ta' Hin) as (g' & Hin').
-             apply (pend_indep γ x f (pid b0) st a' ta' g' a (next γ) W PV Hxn Hx Htg Hok Hin' Ha).
+             apply (pend_indep γ x f (pid b0) st a' ta' g' a (next γ) W Hxn Hx Htg Hok Hin' Ha).
              intros fn Hn Hui.
              pose proof (proj2 (pv_fib Σ prog γ PV n fn Hn) k (pid b0) ta' g' Hui) as (_ & Hta & _); lia.
         * (* another key *)
@@ -1020,7 +1020,7 @@ Section Project.
              unfold ots in Htop; cbn [snd] in Htop; rewrite Est in Htop; cbn in Htop.
              injection Htop as <- <-.
              destruct (in_ots (bst b0, st) n a' ta' Hin) as (g' & Hin').
-             apply (pend_indep γ x f (pid b0) st a' ta' g' a0 t W PV Hxn Hx Htg Hok Hin' (Hit f Hx)).
+             apply (pend_indep γ x f (pid b0) st a' ta' g' a0 t W Hxn Hx Htg Hok Hin' (Hit f Hx)).
              intros fn Hn Hui ->.
              apply (pv_tok Σ prog γ PV n x fn f k (pid b0) g' k (pid b0) g t
                       (fun E => Hxn (eq_sym E)) Hn Hx Hui).

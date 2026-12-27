@@ -220,12 +220,12 @@ Section OptTermination.
 
   (** Stability for a fiber of rank at most that of [n]. *)
   Lemma stable_fiber (γ γ' : State) n fn m fm fm' :
-    XTInv γ -> WF γ' -> XEffects γ γ' n fn -> fibers γ n = Some fn ->
+    XTInv γ -> XEffects γ γ' n fn -> fibers γ n = Some fn ->
     fibers γ m = Some fm -> fibers γ' m = Some fm' ->
     fcomp fm' = fcomp fm -> disposed fm' = disposed fm -> frank fm <= frank fn ->
     bt γ' m = bt γ m /\ fresh γ' fm' = fresh γ fm.
   Proof.
-    intros I _ EF Hn Hm Hm' Hc Hd Hr.
+    intros I EF Hn Hm Hm' Hc Hd Hr.
     pose proof (present_stable γ γ' n fn (fst (fcomp fm)) I EF Hn Hr) as Ep.
     split.
     - unfold bt; rewrite Hm, Hm', Hd, Hc, Ep.
@@ -311,7 +311,7 @@ Section OptTermination.
   Proof.
     exact (rtermination K_eq_dec Σ prog' kids fresh bprep bt XTInv rank' Rb
              (fun x => Hbnd (fst x)) tg HrG
-             (fun γ γ' n fn m fm fm' I W' EF Hn Hm Hm' Hc Hd _ Hr => stable_fiber γ γ' n fn m fm fm' I W' EF Hn Hm Hm' Hc Hd Hr)
+             (fun γ γ' n fn m fm fm' I W' EF Hn Hm Hm' Hc Hd _ Hr => stable_fiber γ γ' n fn m fm fm' I EF Hn Hm Hm' Hc Hd Hr)
              (fun γ n f _ => bt_fresh γ n f) prep_recomp xtinv_rl γ).
   Qed.
 

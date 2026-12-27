@@ -707,9 +707,9 @@ Section KeysOptionalSpawnB.
       symmetry; exact (ofresh_expected N_eq_dec Σ oprog γ f F).
   Qed.
 
-  Lemma si_onormB (γ : State) : OIB γ -> koquiet γ -> NoFailed Σ γ -> SI (onormB γ).
+  Lemma si_onormB (γ : State) : OIB γ -> SI (onormB γ).
   Proof.
-    intros I Q NF; pose proof (oib_wf γ I) as W; pose proof (okinv_si γ (ob_k γ I)) as S0.
+    intros I; pose proof (oib_wf γ I) as W; pose proof (okinv_si γ (ob_k γ I)) as S0.
     pose proof S0 as [U B Par Ld Ne Ch].
     pose proof (orfb_norm γ) as [R E2]; pose proof R as [R1 R2].
     assert (Fwd : forall m fm0, fibers γ m = Some fm0 ->
@@ -1016,7 +1016,7 @@ Section KeysOptionalSpawnB.
     assert (F2 : FinalSB γs (onormB γ2)) by (apply finalSB_of; [right; left; reflexivity | assumption..]).
     pose proof (fresh_onormB γ1 I1 Q1 NF1) as Fr1; pose proof (fresh_onormB γ2 I2 Q2 NF2) as Fr2.
     pose proof (efresh_onormB γ1 I1 Q1 NF1) as E1; pose proof (efresh_onormB γ2 I2 Q2 NF2) as E2.
-    pose proof (si_onormB γ1 I1 Q1 NF1) as N1; pose proof (si_onormB γ2 I2 Q2 NF2) as N2.
+    pose proof (si_onormB γ1 I1) as N1; pose proof (si_onormB γ2 I2) as N2.
     pose proof (okrk_trans Σ _ _ _ K1 (okrk_orf Σ γ1 _ (proj1 (orfb_norm γ1)))) as K1'.
     pose proof (okrk_trans Σ _ _ _ K2 (okrk_orf Σ γ2 _ (proj1 (orfb_norm γ2)))) as K2'.
     assert (RI : forall γ : State, RootInj Σ (fun n => n) γ) by (intros γ n n' f f' _ _ _ _ E; exact E).

@@ -232,7 +232,7 @@ Section KeysIntersectLive.
 
   (** A keys step under handler lists that extend the instances at hand by
       the present children keeps the invariant. *)
-  Lemma ikinv_kstep (L : Linked Σ iprog) (γ γ' : State) x ℓ :
+  Lemma ikinv_kstep (γ γ' : State) x ℓ :
     IKInv γ -> RS γ' -> kstepR (fun c => rsE x c ++ kidsB γ c) γ ℓ = Some γ' -> IKInv γ'.
   Proof.
     intros [T [XP _]] R' H.
@@ -255,9 +255,9 @@ Section KeysIntersectLive.
     pose proof (rs_resolved Σ iprog γ (proj2 (proj2 I))) as Rs.
     destruct ℓ as [ℓ|n i e].
     - rewrite (kistep_core_resolved N_eq_dec Σ iprog γ ℓ Rs), tableE_R in H.
-      exact (ikinv_kstep L γ γ' None ℓ I R' (kstep_kids γ γ γ' None ℓ H)).
+      exact (ikinv_kstep γ γ' None ℓ I R' (kstep_kids γ γ γ' None ℓ H)).
     - cbn [KeysIntersect.kistep] in H; rewrite tableE_R in H.
-      exact (ikinv_kstep L γ γ' (Some e) _ I R' (kstep_kids γ γ γ' (Some e) _ H)).
+      exact (ikinv_kstep γ γ' (Some e) _ I R' (kstep_kids γ γ γ' (Some e) _ H)).
   Qed.
 
   Theorem ikinv_reachable (L : Linked Σ iprog) (γ : State) : KIReachable N_eq_dec Σ iprog γ -> IKInv γ.

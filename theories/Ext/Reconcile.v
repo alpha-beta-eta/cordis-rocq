@@ -280,12 +280,12 @@ Section Reconcile.
 
     (** The kept members, and the survivors that are not members. *)
     Lemma rec_parts K' D :
-      pick L [] (lmem R) = (K', D) -> incl D (map fst (lmem R)) ->
+      incl D (map fst (lmem R)) ->
       map snd (filter (fun p => negb (inN (fst p) D)) (lmem R)) = K' ->
       Permutation (map snd (filter (fun p => live_ix R (fst p) && negb (inN (fst p) D)) P))
                   (filter nonmem (scomps R) ++ K').
     Proof.
-      intros _ Hd Hf.
+      intros Hd Hf.
       set (g := fun p : nat * C => live_ix R (fst p) && negb (inN (fst p) D)).
       eapply perm_trans; [apply Permutation_map; apply (perm_split (fun p => nonmem (snd p)))|].
       rewrite map_app; apply Permutation_app.
@@ -313,7 +313,7 @@ Section Reconcile.
         as (K' & D & Hp & Hf & Hd & Hn & Hi).
       cbn [app] in Hp, Hn, Hi; rewrite Hp.
       rewrite (scomps_rec R D _ Bd Hd).
-      eapply perm_trans; [apply Permutation_app_tail; exact (rec_parts K' D Hp Hd Hf)|].
+      eapply perm_trans; [apply Permutation_app_tail; exact (rec_parts K' D Hd Hf)|].
       rewrite <- app_assoc; apply Permutation_app_head.
       (* K' ++ (L minus K') is L *)
       eapply perm_trans; [|apply Permutation_sym; apply (perm_split (fun c => inC c K') L)].
@@ -514,7 +514,7 @@ Section GroupKey.
     assert (Hin : In gk (map fst (view_of Σ (life fm))))
       by (rewrite Hk; unfold fdeps; exact (Hmem _ Mm)).
     apply in_map_iff in Hin as ([k p] & Ek & Hkp); cbn in Ek; subst k.
-    destruct (proj2 (installed_closed K_eq_dec Σ prog γ m fm W Hm Ii) gk p Hkp)
+    destruct (proj2 (installed_closed K_eq_dec Σ prog γ m fm W Hm) gk p Hkp)
       as (b & fo & Hb & Hp & Ho & Hfo & Hio & Hu).
     subst p; exists b, fo; repeat split; assumption.
   Qed.

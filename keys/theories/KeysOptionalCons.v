@@ -240,8 +240,7 @@ Section KeysOptionalCons.
     pose proof (ki_step N_eq_dec Σ (cdec N_eq_dec C_eq_dec) (T (rsP γ)) γ γ' ℓ K HT) as K'.
     pose proof (rsP_ok N_eq_dec Σ C_eq_dec oprog Sp Sp_reacts γ XP) as Ok.
     destruct K as [I O Sh Ro].
-    pose proof (wf_K N_eq_dec Σ oprog (rsP γ) (rsX Σ oprog) γ (ki_wf _ _ _ _ I)) as WX.
-    destruct (ScopedCons.kstep_cases N_eq_dec Σ X' γ γ' ℓ WX H) as (γ0 & ℓ0 & Pr & St & _ & _).
+    destruct (ScopedCons.kstep_cases N_eq_dec Σ X' γ γ' ℓ H) as (γ0 & ℓ0 & Pr & St & _ & _).
     pose proof (kinv_pre N_eq_dec Σ (T (rsP γ)) γ γ0 I Pr) as I0.
     apply (oci_after (rsP γ) γ' Ok K').
     apply (csub_core γ0 γ' ℓ0).

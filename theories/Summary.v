@@ -331,7 +331,7 @@ Section Summary.
     - apply IH; [exact (ledger_life_w K_eq_dec Σ prog γ γ1 rs done ℓ L (i0_wf _ I) (i0_so _ I) Hl Hs)
                 | exact (inv0_step γ γ1 ℓ I Hs)].
     - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch_w K_eq_dec Σ prog γ γ1 rs done x ℓ L (i0_wf _ I) Ho Hs)
+      apply IH; [exact (ledger_orch K_eq_dec Σ prog γ γ1 rs done x ℓ L Ho Hs)
                 | exact (inv0_step γ γ1 ℓ I Hs)].
   Qed.
 

@@ -225,7 +225,7 @@ Section ProjEpisode.
   Local Notation sinvw_step := (@sinvw_step K K_eq_dec Σ C prog Hwb HUI HRI) (only parsing).
   Local Notation flab_block_w := (@flab_block_w K K_eq_dec Σ C prog) (only parsing).
   Local Notation blocks_used_w := (@blocks_used_w K K_eq_dec Σ C prog) (only parsing).
-  Local Notation active_iff_w := (@active_iff_w K K_eq_dec Σ C prog) (only parsing).
+  Local Notation active_iff_w := (@active_iff_w K Σ C prog) (only parsing).
   Local Notation view_active := (@view_active K K_eq_dec Σ C prog) (only parsing).
   Local Notation corr_prov := (@corr_prov K K_eq_dec Σ C prog) (only parsing).
 
@@ -386,10 +386,10 @@ Section ProjEpisode.
     (forall p, p < next γ -> inilog γ1 p = inilog γ p) ->
     (forall t, t < next γ -> oplog γ1 t = oplog γ t) ->
     NamesFixedB γ (set_life Σ γ1 n f l) ->
-    fibers γ n = Some f -> eplB (set_life Σ γ1 n f l) (fcomp f) l ->
+    eplB (set_life Σ γ1 n f l) (fcomp f) l ->
     EPInvB (set_life Σ γ1 n f l).
   Proof.
-    intros SI EP E Ei Eo NFx Hn Hl m fm Hm.
+    intros SI EP E Ei Eo NFx Hl m fm Hm.
     unfold set_life, set_fiber, with_fibers, fupd in Hm; cbn in Hm.
     destruct (Nat.eqb_spec m n) as [->|Hne].
     - injection Hm as <-; exact Hl.
@@ -428,7 +428,7 @@ Section ProjEpisode.
                 (Some (mkBinding Σ (pid b) (owner b) s')))) (next γ) a)).
     assert (Eo : forall t, t < next γ -> oplog γ1 t = oplog γ t).
     { intros t Ht; unfold γ1; cbn; rewrite (proj2 (Nat.eqb_neq t (next γ))); [reflexivity | lia]. }
-    apply (ep_relifeB γ γ1 n f); [exact SI | exact EP | reflexivity | intros; reflexivity | exact Eo | exact NFx | exact Hn |].
+    apply (ep_relifeB γ γ1 n f); [exact SI | exact EP | reflexivity | intros; reflexivity | exact Eo | exact NFx |].
     pose proof (EP n f Hn) as Ef; rewrite Hl in Ef; destruct Ef as (evs & T & Co).
     pose proof (op_binding_spec K_eq_dec Σ prog γ n f k w b Hob) as Hb.
     destruct (sw_inv _ SI k b Hb) as (s0 & L & s & Hi & PL & R & Eq).
@@ -534,7 +534,7 @@ Section ProjEpisode.
                 (Some (mkBinding Σ (next γ) n s)))) (next γ) s)).
     assert (Ei : forall p, p < next γ -> inilog γ1 p = inilog γ p).
     { intros p Hp; unfold γ1; cbn; rewrite (proj2 (Nat.eqb_neq p (next γ))); [reflexivity | lia]. }
-    apply (ep_relifeB γ γ1 n f); [exact SI | exact EP | reflexivity | exact Ei | intros; reflexivity | exact NFx | exact Hn |].
+    apply (ep_relifeB γ γ1 n f); [exact SI | exact EP | reflexivity | exact Ei | intros; reflexivity | exact NFx |].
     pose proof (EP n f Hn) as Ef; rewrite Hl in Ef; destruct Ef as (evs & T & Co).
     unfold eplB; exists (TProv k s :: evs); split.
     - apply (tr_ext _ (rho γ w)); [|apply tr_prov; exact T].
@@ -589,9 +589,9 @@ Section ProjEpisode.
       + apply (ep_keepB γ γ' m fm SI Hm); [intros; reflexivity | intros; reflexivity | exact NFx | exact (EP m fm Hm)].
   Qed.
 
-  Local Ltac relife SI EP NFx Hx :=
+  Local Ltac relife SI EP NFx :=
     apply (ep_relifeB _ _ _ _ _ SI EP);
-      [reflexivity | intros; reflexivity | intros; reflexivity | exact NFx | exact Hx |].
+      [reflexivity | intros; reflexivity | intros; reflexivity | exact NFx |].
 
   (** A reaction adds a child the startup trace does not hold, so it is
       excluded: the episode invariant is about startup. *)
@@ -616,60 +616,60 @@ Section ProjEpisode.
     - (* OReset *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [[z|]|P acc w|acc w|acc w z] eqn:Hl; try discriminate; injection H as <-.
-      relife SI EP NFx Hx; exact Logic.I.
+      relife SI EP NFx; exact Logic.I.
     - (* LBegin *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [[z|]|P acc w|acc w|acc w z] eqn:Hl;
         repeat match type of H with context [match ?e with _ => _ end] => destruct e end;
         try discriminate; injection H as <-.
-      relife SI EP NFx Hx; exists []; split; constructor.
+      relife SI EP NFx; exists []; split; constructor.
     - (* LStep *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [z|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
       dif H; [injection H as <- | discriminate].
       revert NFx; destruct P as [| |k a κ|k s P'|c P'].
-      + cbn [load_step]; intros NFx; relife SI EP NFx Hx.
+      + cbn [load_step]; intros NFx; relife SI EP NFx.
         pose proof (ep_keepB γ (set_life Σ γ x f (Active Σ acc w)) x f SI Hx
                       ltac:(intros; reflexivity) ltac:(intros; reflexivity) NFx (EP x f Hx)) as E.
         rewrite Hl in E; exact E.
-      + cbn [load_step]; intros NFx; relife SI EP NFx Hx; exact Logic.I.
+      + cbn [load_step]; intros NFx; relife SI EP NFx; exact Logic.I.
       + rewrite (load_step_op K_eq_dec Σ prog γ x f k a κ acc w).
         destruct (op_binding K_eq_dec Σ prog γ x f k w) as [b|] eqn:Hob.
         * destruct (run a (next γ) (bst b)) as [[[s' g] o]|] eqn:Hr; intros NFx.
           -- exact (ep_opB γ x f k a κ acc w b s' g o SI EP Hx Hl Hob Hr NFx).
-          -- relife SI EP NFx Hx; exact Logic.I.
-        * intros NFx; relife SI EP NFx Hx; exact Logic.I.
+          -- relife SI EP NFx; exact Logic.I.
+        * intros NFx; relife SI EP NFx; exact Logic.I.
       + cbn [load_step].
         destruct (kmem K_eq_dec k (provs Σ (prog (fcomp f)))).
         * destruct (binds γ k) as [b0|] eqn:Hb; intros NFx.
-          -- relife SI EP NFx Hx; exact Logic.I.
+          -- relife SI EP NFx; exact Logic.I.
           -- exact (ep_provideB γ x f k s P' acc w SI EP Hx Hl NFx).
-        * intros NFx; relife SI EP NFx Hx; exact Logic.I.
+        * intros NFx; relife SI EP NFx; exact Logic.I.
       + cbn [load_step]; destruct (conflict K_eq_dec Σ prog γ c); intros NFx.
-        * relife SI EP NFx Hx; exact Logic.I.
+        * relife SI EP NFx; exact Logic.I.
         * exact (ep_spawnB γ x f c P' acc w SI EP Hx Hl NFx).
     - (* LDivert *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [z|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
       dif H; [discriminate | injection H as <-].
-      relife SI EP NFx Hx; exact Logic.I.
+      relife SI EP NFx; exact Logic.I.
     - (* LLeave *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [z|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
       dif H; [discriminate | injection H as <-].
-      relife SI EP NFx Hx; exact Logic.I.
+      relife SI EP NFx; exact Logic.I.
     - (* LUndo *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [z|P acc w|acc w|[|u acc] w z] eqn:Hl; try discriminate.
       unheld H.
       destruct u as [k p t g|k p|m]; cbn [undo_step] in H.
       + destruct (binds γ k) as [b|] eqn:Hb; [destruct (Nat.eqb (pid b) p)|];
-          injection H as <-; relife SI EP NFx Hx; exact Logic.I.
+          injection H as <-; relife SI EP NFx; exact Logic.I.
       + dif H; [discriminate|].
         destruct (binds γ k) as [b|] eqn:Hb; [destruct (Nat.eqb (pid b) p)|];
-          injection H as <-; relife SI EP NFx Hx; exact Logic.I.
+          injection H as <-; relife SI EP NFx; exact Logic.I.
       + destruct (fibers γ m); [discriminate | injection H as <-].
-        relife SI EP NFx Hx; exact Logic.I.
+        relife SI EP NFx; exact Logic.I.
     - (* LRetireChild *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [z|P acc w|acc w|[|u acc] w z] eqn:Hl; try discriminate.
@@ -682,7 +682,7 @@ Section ProjEpisode.
     - (* LUnloaded *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [z|P acc w|acc w|[|u acc] w z] eqn:Hl; try discriminate; injection H as <-.
-      relife SI EP NFx Hx; exact Logic.I.
+      relife SI EP NFx; exact Logic.I.
     - (* LRemove *)
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (life f) as [z|P acc w|acc w|acc w z] eqn:Hl; try discriminate.
@@ -695,7 +695,7 @@ Section ProjEpisode.
       destruct (fibers γ x) as [f|] eqn:Hx; [|discriminate].
       destruct (disposed f); [discriminate|].
       destruct (life f) as [z|P acc w|acc w|acc w z] eqn:Hl; try discriminate; injection H as <-;
-      (relife SI EP NFx Hx; exact Logic.I).
+      (relife SI EP NFx; exact Logic.I).
   Qed.
 
   (** ** Spawned children stay alive, roots stay: the core's proofs, from [SInv] *)
@@ -1123,11 +1123,11 @@ Section ProjEpisode.
       Tr (fcomp fb) (rho γb wb) evsb PDone -> Corr (proj γb) (fcomp fb) wb accb evsb -> evsa = evsb.
   Proof.
     intros Fa Fb IHab IHba Ha Hb Hc Hr.
-    pose proof (sinvw_wf γa (pb_s _ (proj1 (proj1 Fa)))) as Wa; pose proof (sinvw_wf γb (pb_s _ (proj1 (proj1 Fb)))) as Wb.
+    pose proof (sinvw_wf γb (pb_s _ (proj1 (proj1 Fb)))) as Wb.
     pose proof (proj1 (proj2 (proj1 Fa))) as Sta; pose proof (proj1 (proj2 (proj1 Fb))) as Stb.
     pose proof (proj2 (proj2 (proj1 Fa))) as NFa; pose proof (proj2 (proj2 (proj1 Fb))) as NFb.
-    pose proof (active_iff_w γa na fa Wa Sta NFa Ha) as Aa.
-    pose proof (active_iff_w γb nb fb Wb Stb NFb Hb) as Ab.
+    pose proof (active_iff_w γa na fa Sta NFa Ha) as Aa.
+    pose proof (active_iff_w γb nb fb Stb NFb Hb) as Ab.
     rewrite Hc in Ab.
     split.
     - destruct (is_active Σ (life fa)) eqn:Ea, (is_active Σ (life fb)) eqn:Eb; try reflexivity.
@@ -1145,7 +1145,7 @@ Section ProjEpisode.
       rewrite Hc in Tb.
       apply (tr_done_eq (fcomp fa) (rho γa wa) (rho γb wb)); [|exact Ta | exact Tb].
       intros k Hk.
-      destruct (view_active γa na fa acca wa k Wa Sta NFa Ha La Hk) as (ba & foa & Hwa & Hba & Hfoa & Haoa).
+      destruct (view_active γa na fa acca wa k Sta NFa Ha La Hk) as (ba & foa & Hwa & Hba & Hfoa & Haoa).
       destruct (view_bind γb nb fb accb wb k Wb Hb Lb ltac:(rewrite Hc; exact Hk)) as (bb & Hvb & Hbb).
       destruct (bind_moveB la lb γa γb r k (fcomp fa) ba foa Fa Fb IHab Hr Hk Hba Hfoa Haoa)
         as (bb' & _ & Hbb' & _ & _ & Hi).

@@ -185,7 +185,7 @@ Section ProvCheck.
       destruct (may_step K_eq_dec Σ prog γ n P w); [|discriminate]; injection H as <-.
       destruct (Nat.eqb_spec m n) as [->|Hne].
       + rewrite Hn in Hm; injection Hm as <-; right; right; exists P, acc, w; auto.
-      + destruct (load_step_shape K_eq_dec Σ prog γ n f P acc w W Hn Hl)
+      + destruct (load_step_shape K_eq_dec Σ prog γ n f P acc w W Hl)
           as (γ1 & l & E & [Hk _] & _).
         rewrite E in Hm'; rewrite fibers_set_life in Hm'.
         destruct (Nat.eqb_spec m n); [contradiction|].

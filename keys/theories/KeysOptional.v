@@ -367,14 +367,13 @@ Section KeysOptional.
       rewrite (ofresh_noopt γ n f H U Hn); reflexivity.
   Qed.
 
-  (** With no optional dependency, [xprog' (c, [])] is the keys component
-      whose body is [obody c] at "nothing present". *)
+  (** [xprog' (c, [])] is the keys component whose body is [obody c] at
+      "nothing present". *)
   Lemma xprog'_noopt c :
-    NoOptional ->
     xprog' (c, []) = Scoped.mkX Σ (odeps (oprog c)) (oprivs (oprog c)) (oexports (oprog c)) (oprio (oprog c))
                                 (olift (obody (oprog c) (fun _ => false)))
                                 (map (fun c => (c, [])) (oreacts (oprog c))) (oinst (oprog c)).
-  Proof. intros _; unfold xprog', chosen; cbn; rewrite app_nil_r; reflexivity. Qed.
+  Proof. unfold xprog', chosen; cbn; rewrite app_nil_r; reflexivity. Qed.
 
   (** ** Conservativity along executions *)
 

@@ -151,9 +151,9 @@ Section Confluence.
   Proof. intros Hc Hl; unfold PIF; rewrite Hc, Hl; auto. Qed.
 
   Theorem provide_step (γ γ' : State) ℓ :
-    TInvW γ -> ProvideInv γ -> step γ ℓ = Some γ' -> ProvideInv γ'.
+    ProvideInv γ -> step γ ℓ = Some γ' -> ProvideInv γ'.
   Proof.
-    intros I PI H.
+    intros PI H.
     destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x]; cbn [step] in H.
     - destruct (conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
       intros m fm; cbn; unfold fupd; destruct (Nat.eqb_spec m (next γ));
@@ -254,7 +254,7 @@ Section Confluence.
   Lemma cinv0_step (γ γ' : State) ℓ : CInv0 γ -> step γ ℓ = Some γ' -> CInv0 γ'.
   Proof.
     intros [I PI] H; split;
-      [exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ I H) | exact (provide_step γ γ' ℓ I PI H)].
+      [exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ I H) | exact (provide_step γ γ' ℓ PI H)].
   Qed.
 
   (** A reaction adds a child to an Active fiber, so it is excluded: the
@@ -265,7 +265,7 @@ Section Confluence.
     intros Hnr [I PI NS] H.
     pose proof (tw_wf K_eq_dec Σ prog γ I) as W.
     pose proof (tw_prov K_eq_dec Σ prog γ I) as PV.
-    split; [exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ I H) | exact (provide_step γ γ' ℓ I PI H) |].
+    split; [exact (tinvw_step K_eq_dec Σ prog γ γ' ℓ I H) | exact (provide_step γ γ' ℓ PI H) |].
     destruct ℓ as [c|x|x|x|x|x|x|x|x|x|x|x i|x]; cbn [step] in H.
     - destruct (conflict K_eq_dec Σ prog γ c); [discriminate|]; injection H as <-.
       intros m fm y; cbn; unfold fupd; destruct (Nat.eqb_spec m (next γ));

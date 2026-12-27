@@ -243,11 +243,11 @@ Section Dynamic.
       exact (lg_root _ _ _ L m fm Hm Hp).
   Qed.
 
-  Lemma ledger_orch_w (γ γ' : State) rs done x ℓ :
-    Ledger γ rs done -> WF K_eq_dec Σ prog γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
+  Lemma ledger_orch (γ γ' : State) rs done x ℓ :
+    Ledger γ rs done -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
     Ledger γ' (radd rs γ x) (done ++ [x]).
   Proof.
-    intros L W Ho H.
+    intros L Ho H.
     destruct x as [c|i|i|i]; cbn [olabel] in Ho.
     - (* insert *)
       injection Ho as <-; cbn [Calculus.step] in H.
@@ -306,11 +306,6 @@ Section Dynamic.
       + intros j [E|[]]; discriminate.
       + cbn; split; [intros A; left; exact A | intros [A|[E|[]]]; [exact A | discriminate]].
   Qed.
-
-  Lemma ledger_orch (γ γ' : State) rs done x ℓ :
-    Ledger γ rs done -> SInv K_eq_dec Σ prog γ -> olabel rs x = Some ℓ -> step γ ℓ = Some γ' ->
-    Ledger γ' (radd rs γ x) (done ++ [x]).
-  Proof. intros L SI; exact (ledger_orch_w γ γ' rs done x ℓ L (sinv_wf K_eq_dec Σ prog γ SI)). Qed.
 
   (** ** [SLInv] under orchestration *)
   Lemma sl_insert_w (γ γ' : State) c :
@@ -407,7 +402,7 @@ Section Dynamic.
                            (lifecycle_not_react ℓ Hl) P Hs)
                 | exact (sl_step K_eq_dec Σ prog γ γ1 ℓ P SL Hl Hs)].
     - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L (p_s _ _ _ _ P) Ho Hs)
+      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L Ho Hs)
                 | exact (pinv_step K_eq_dec Σ prog rank Hrank Total Hwb HUI HTI HRI HCom γ γ1 ℓ
                            (olabel_not_react rs x ℓ Ho) P Hs) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.
@@ -435,7 +430,7 @@ Section Dynamic.
                            (lifecycle_not_react ℓ Hl) P Hs)
                 | exact (sl_step_w K_eq_dec Σ prog γ γ1 ℓ P SL Hl Hs)].
     - replace (done ++ x :: ins) with ((done ++ [x]) ++ ins) by (rewrite <- app_assoc; reflexivity).
-      apply IH; [exact (ledger_orch_w γ γ1 rs done x ℓ L (pinvw_wf K_eq_dec Σ prog γ P) Ho Hs)
+      apply IH; [exact (ledger_orch γ γ1 rs done x ℓ L Ho Hs)
                 | exact (pinvw_step K_eq_dec Σ prog rank Hrank Hwb HUI HTI HRI HCom γ γ1 ℓ
                            (olabel_not_react rs x ℓ Ho) P Hs) |].
       destruct x as [c|i|i|i]; cbn [olabel] in Ho.

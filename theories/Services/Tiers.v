@@ -122,9 +122,9 @@ Section ListenerTiers.
     - destruct (cb_eq_dec y ca); [reflexivity | cbn; f_equal; exact IH].
   Qed.
 
-  Lemma rf_comm ca cb x : ca <> cb -> rf ca (rf cb x) = rf cb (rf ca x).
+  Lemma rf_comm ca cb x : rf ca (rf cb x) = rf cb (rf ca x).
   Proof.
-    intros Hne; induction x as [|y x IH]; cbn; [reflexivity|].
+    induction x as [|y x IH]; cbn; [reflexivity|].
     repeat (cbn; match goal with |- context [cb_eq_dec ?u ?v] =>
                    destruct (cb_eq_dec u v); try congruence end).
   Qed.
@@ -140,7 +140,7 @@ Section ListenerTiers.
       + rewrite (rf_app_other _ _ x Hne); reflexivity.
       + destruct (cb_eq_dec cb (cb_of a)); [congruence | reflexivity].
     - intros h x Hh; apply l_yields in Hh; subst h; cbn.
-      rewrite (rf_comm _ _ x Hne); reflexivity.
+      rewrite (rf_comm _ _ x); reflexivity.
   Qed.
 
   Theorem listeners_confluent : ConfHyps L cb_tier.

@@ -67,9 +67,11 @@ Section Structured.
   (** ** 1. Scoped lifetimes *)
 
   (** The installed fibers are closed under parents and under the owners
-      of the provisions they resolve. *)
+      of the provisions they resolve. The fiber itself need not be
+      installed: every present fiber's parent and resolved providers
+      are. *)
   Theorem installed_closed (γ : State) m fm :
-    WF γ -> fibers γ m = Some fm -> is_installed (life fm) = true ->
+    WF γ -> fibers γ m = Some fm ->
     (forall q, parent fm = Some q ->
        exists fq, fibers γ q = Some fq /\ is_installed (life fq) = true /\
                   In (USpawn Σ m) (acc_of (life fq))) /\
@@ -78,7 +80,7 @@ Section Structured.
                     fibers γ (owner b) = Some fo /\ is_installed (life fo) = true /\
                     In (UProv Σ k p) (acc_of (life fo))).
   Proof.
-    intros W Hm _; split.
+    intros W Hm; split.
     - intros q Hq; exact (wf_parent K_eq_dec Σ prog γ W m fm q Hm Hq).
     - intros k p Hin.
       destruct (wf_view K_eq_dec Σ prog γ W m fm k p Hm Hin) as (b & Hb & Hp & Ho).

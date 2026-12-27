@@ -276,14 +276,14 @@ Section Events.
   Qed.
   (** *** A provide *)
   Lemma parts_prov (γ γ' : State) k x' :
-    Parts γ -> binds Bus γ k = None ->
+    Parts γ ->
     (forall k', binds Bus γ' k' =
        if keqb k' k then Some (mkBinding Bus (next Bus γ) x' []) else binds Bus γ k') ->
     (forall t, t < next Bus γ -> oplog Bus γ' t = oplog Bus γ t) ->
     next Bus γ < next Bus γ' -> (forall x, opsAt γ' x = opsAt γ x) ->
     Parts γ'.
   Proof.
-    intros P Hb Fb Fo Fn Fx.
+    intros P Fb Fo Fn Fx.
     assert (Rg : forall k' p t i, Reg γ' k' p t i <-> Reg γ k' p t i).
     { destruct P as (Hlt & _); intros k' p t i; split; intros (x & g & a & Hin & Ho & Hr).
       - rewrite Fx in Hin; exists x, g, a; split; [exact Hin|split; [|exact Hr]].
@@ -471,7 +471,6 @@ Section Events.
         pose proof (proj1 (pv_fib _ _ _ PV n f Heqo) _ _ _ Heql) as Hsub.
         pose proof (HEmpty _ _ _ _ Hsub); subst s.
         apply (parts_prov γ _ k n P).
-        + match goal with E : binds Bus γ k = None |- _ => exact E end.
         + intros k'; reflexivity.
         + intros t _; reflexivity.
         + cbn; lia.

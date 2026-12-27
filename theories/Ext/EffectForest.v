@@ -3,7 +3,8 @@
     The calculus keeps a flat undo stack: each instruction pushes one item
     ([Loading P acc w], newest first; [LUndo] pops the head), and acquiring
     a resource is one [UOp] on a world key ([Ext/RewindKeyFree.v]). The
-    fork's core (cordis 4.0.0-rc.16+fork.6, fork [52f2a7e] on) keeps, per
+    fork's core (from fork [52f2a7e], core 4.0.0-rc.16+fork; still so at
+    +fork.10, [95c2dc2]) keeps, per
     fiber, a forest of effects instead: an effect registered on the fiber
     while the synchronous setup of another of its effects runs is a child
     of that effect, undone with it and kept or dropped with it by a rewind.

@@ -662,12 +662,12 @@ Section StateConf.
       bound by an Active fiber. This is [Confluence.active_iff] with
       "bound by" for "declared by"; it needs no provision invariant. *)
   Lemma active_iff_w (γ : State) n f :
-    WF γ -> settled Σ prog γ -> NoFailed Σ γ -> fibers γ n = Some f ->
+    settled Σ prog γ -> NoFailed Σ γ -> fibers γ n = Some f ->
     (is_active Σ (life f) = true <->
      forall k, In k (cdeps (fcomp f)) ->
        exists b fo, binds γ k = Some b /\ fibers γ (owner b) = Some fo /\ is_active Σ (life fo) = true).
   Proof.
-    intros W St NF Hn.
+    intros St NF Hn.
     destruct (settled_shape Σ prog γ n f St NF Hn) as [Hd [[Hl Ht]|(acc & w & Hl & Ht)]].
     - split; [rewrite Hl; discriminate|].
       intros Hall; exfalso.
@@ -689,12 +689,12 @@ Section StateConf.
 
   (** An Active fiber's view names bindings whose owners are Active. *)
   Lemma view_active (γ : State) n f acc w k :
-    WF γ -> settled Σ prog γ -> NoFailed Σ γ -> fibers γ n = Some f -> life f = Active Σ acc w ->
+    settled Σ prog γ -> NoFailed Σ γ -> fibers γ n = Some f -> life f = Active Σ acc w ->
     In k (cdeps (fcomp f)) ->
     exists b fo, lookup_view K_eq_dec k w = Some (pid b) /\ binds γ k = Some b /\
       fibers γ (owner b) = Some fo /\ is_active Σ (life fo) = true.
   Proof.
-    intros W St NF Hn L Hk.
+    intros St NF Hn L Hk.
     destruct (settled_shape Σ prog γ n f St NF Hn) as [_ [[Hl _]|(acc' & w' & Hl & Ht)]];
       rewrite L in Hl; [discriminate|]; injection Hl as <- <-.
     pose proof (resolve_spec Σ γ _ w (target_spec Σ prog γ n f w Hn Ht)) as [Hkeys Hvis].
@@ -783,8 +783,6 @@ Section StateConf.
     forall n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 -> AgreeAt γ1 γ2 f1 f2.
   Proof.
     intros F1 F2 Hc P12 P21.
-    pose proof (sinvw_wf γ1 (pw_s _ (proj1 F1))) as W1.
-    pose proof (sinvw_wf γ2 (pw_s _ (proj1 F2))) as W2.
     destruct F1 as (I1 & St1 & NF1) eqn:EF1; destruct F2 as (I2 & St2 & NF2) eqn:EF2.
     assert (G : forall r n f1 f2, fibers γ1 n = Some f1 -> fibers γ2 n = Some f2 ->
                   rank (fcomp f1) < r -> AgreeAt γ1 γ2 f1 f2).
@@ -797,17 +795,17 @@ Section StateConf.
       rewrite (Hc m fb fa Hb Ha); exact Hra. }
     split.
     - destruct (is_active Σ (life f1)) eqn:A1, (is_active Σ (life f2)) eqn:A2; try reflexivity; exfalso.
-      + pose proof (proj1 (active_iff_w γ1 n f1 W1 St1 NF1 H1) A1) as All.
+      + pose proof (proj1 (active_iff_w γ1 n f1 St1 NF1 H1) A1) as All.
         assert (A2' : is_active Σ (life f2) = true).
-        { apply (proj2 (active_iff_w γ2 n f2 W2 St2 NF2 H2)); intros k Hk; rewrite <- Ec in Hk.
+        { apply (proj2 (active_iff_w γ2 n f2 St2 NF2 H2)); intros k Hk; rewrite <- Ec in Hk.
           destruct (All k Hk) as (b & fo & Hb & Ho & Ha).
           destruct (dep_move γ1 γ2 r (fcomp f1) k b fo F1 F2 P12 IH Hk ltac:(lia) Hb Ho Ha)
             as (bb & fo' & Hbb & _ & Hfo' & Ha' & _).
           exists bb, fo'; auto. }
         congruence.
-      + pose proof (proj1 (active_iff_w γ2 n f2 W2 St2 NF2 H2) A2) as All.
+      + pose proof (proj1 (active_iff_w γ2 n f2 St2 NF2 H2) A2) as All.
         assert (A1' : is_active Σ (life f1) = true).
-        { apply (proj2 (active_iff_w γ1 n f1 W1 St1 NF1 H1)); intros k Hk; rewrite Ec in Hk.
+        { apply (proj2 (active_iff_w γ1 n f1 St1 NF1 H1)); intros k Hk; rewrite Ec in Hk.
           destruct (All k Hk) as (b & fo & Hb & Ho & Ha).
           destruct (dep_move γ2 γ1 r (fcomp f2) k b fo F2 F1 P21 IH21 Hk ltac:(rewrite <- Ec; lia) Hb Ho Ha)
             as (bb & fo' & Hbb & _ & Hfo' & Ha' & _).
@@ -817,8 +815,8 @@ Section StateConf.
       rewrite <- Ec in T2.
       apply (tr_done_eq (fcomp f1) (rho γ1 w1) (rho γ2 w2)); [|exact T1 | exact T2].
       intros k Hk.
-      destruct (view_active γ1 n f1 acc1 w1 k W1 St1 NF1 H1 L1 Hk) as (b1 & fo1 & Hw1 & Hb1 & Ho1 & Ha1).
-      destruct (view_active γ2 n f2 acc2 w2 k W2 St2 NF2 H2 L2 ltac:(rewrite <- Ec; exact Hk))
+      destruct (view_active γ1 n f1 acc1 w1 k St1 NF1 H1 L1 Hk) as (b1 & fo1 & Hw1 & Hb1 & Ho1 & Ha1).
+      destruct (view_active γ2 n f2 acc2 w2 k St2 NF2 H2 L2 ltac:(rewrite <- Ec; exact Hk))
         as (b2 & fo2 & Hw2 & Hb2 & _ & _).
       destruct (dep_move γ1 γ2 r (fcomp f1) k b1 fo1 F1 F2 P12 IH Hk ltac:(lia) Hb1 Ho1 Ha1)
         as (bb & fo' & Hbb & _ & _ & _ & Hi).

@@ -497,7 +497,7 @@ Section Explain.
         as (f1 & Hf1 & Hl1 & Hc1).
       assert (Hi1 : nth_error (radd Σ rs γ x) i = Some n).
       { destruct x; cbn; try exact Hi; rewrite nth_error_app1; [exact Hi | apply nth_error_Some; congruence]. }
-      destruct (IH (done ++ [x]) f1 (ledger_orch_w K_eq_dec Σ prog γ γ1 rs done x ℓ L (Summary.i0_wf K_eq_dec Σ prog γ I) Ho Hs)
+      destruct (IH (done ++ [x]) f1 (ledger_orch K_eq_dec Σ prog γ γ1 rs done x ℓ L Ho Hs)
                     (inv0_step K_eq_dec Σ prog γ γ1 ℓ I Hs) Hi1)
         as (f' & ? & ? & Hc);
         [rewrite <- app_assoc; exact Hd | intros Hin; apply Hr; right; exact Hin | exact Hf1 | exact Hl1 |].

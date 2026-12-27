@@ -111,12 +111,12 @@ Section Progress.
   Qed.
 
   Lemma pu_create (γ γ' : State) k o s :
-    WF γ -> binds γ k = None ->
+    WF γ ->
     (forall k', binds γ' k' =
        if keqb K_eq_dec k' k then Some (mkBinding Σ (next γ) o s) else binds γ k') ->
     PidUnique γ -> PidUnique γ'.
   Proof.
-    intros W Hb E P k1 k2 b1 b2; rewrite !E; unfold keqb.
+    intros W E P k1 k2 b1 b2; rewrite !E; unfold keqb.
     destruct (K_eq_dec k1 k) as [->|N1], (K_eq_dec k2 k) as [->|N2].
     - intros; reflexivity.
     - intros [= <-] H2 Hp; cbn in Hp.
@@ -275,7 +275,7 @@ Section Progress.
         destruct (binds γ k) as [b|] eqn:Hb.
         { apply Same; auto; intros m Hm; rewrite Ha; exact Hm. }
         split.
-        * apply (pu_create γ _ k x s W Hb); [intros; reflexivity | exact PU].
+        * apply (pu_create γ _ k x s W); [intros; reflexivity | exact PU].
         * apply sp_set_life with (γ := γ); auto.
           intros m [E|Hm]; [discriminate | rewrite Ha; exact Hm].
       + cbn [load_step].

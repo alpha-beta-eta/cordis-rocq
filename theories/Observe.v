@@ -123,13 +123,13 @@ Section Bus.
   Local Notation Bus := (EventBus Cb cb_eq_dec).
 
   (** Whatever equivalence on hook lists every operation respects, two
-      registrations of different callbacks under fresh tokens do not
-      commute up to it. *)
+      registrations of different callbacks do not commute up to it, under
+      any tokens (equal ones included). *)
   Theorem bus_no_commute (R : list (Tok * Cb) -> list (Tok * Cb) -> Prop) cb1 cb2 t1 t2 :
-    Admissible (Σ := Bus) R -> cb1 <> cb2 -> t1 <> t2 ->
+    Admissible (Σ := Bus) R -> cb1 <> cb2 ->
     ~ R [(t1, cb1); (t2, cb2)] [(t2, cb2); (t1, cb1)].
   Proof.
-    intros A Hne Ht HR.
+    intros A Hne HR.
     pose proof (admissible_indist (Σ := Bus) R A _ _ HR [@LF Bus (Emit Cb) 0]) as H.
     assert (Hv : ValidTest (Σ := Bus) [@LF Bus (Emit Cb) 0]).
     { intros g [E|[]]; discriminate. }

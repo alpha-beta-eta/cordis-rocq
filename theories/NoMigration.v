@@ -154,7 +154,7 @@ Section NoMigration.
         * destruct (conflict K_eq_dec Σ prog γ c);
             apply (fibers_at Σ) in Hm'; subst fm'; [left; reflexivity|].
           right; right; eexists; split; [reflexivity|]; split; [reflexivity|]; intros k' p' t' g' E; discriminate.
-      + destruct (load_step_shape K_eq_dec Σ prog γ n f P acc w W Hn Hl) as (γ1 & l & E & [Hk _] & _).
+      + destruct (load_step_shape K_eq_dec Σ prog γ n f P acc w W Hl) as (γ1 & l & E & [Hk _] & _).
         rewrite E, fibers_set_life in Hm'; destruct (Nat.eqb_spec m n); [contradiction|].
         rewrite (Hk m fm Hm) in Hm'; left; apply Same; congruence.
     - destruct (fibers γ n) as [f|] eqn:Hn; [|discriminate].

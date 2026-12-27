@@ -265,7 +265,7 @@ dsh 的 Cordis（dsh `9e7a095`，`D:\deepseek-harness\vendor\cordis\src`）不�
 **目标定理。** 在核心的服务假设与组件义务、加上这两条义务之下，相同编排输入（含 `O-Reset`）的两次执行，
 quiet 终态在重命名意义下一致，**包括哪些 fiber 失败、带什么标记、在什么视图下失败**。
 
-（审查后补证，审查记录 F1 与第 9 节（docs/review/REVIEW.md 已删除，见提交 7bf8708）：`vconfluence_failures`、`vspawn_confluence`、
+（审查后补证，审查记录 F1 与第 9 节（docs/review/REVIEW.md 已删除，见提交 5e5c0b8）：`vconfluence_failures`、`vspawn_confluence`、
 `vdynamic_*` 都比较错误标记；视图在不含 spawn 的情形比较，即 `vconfluence_failures` 与 `failed_agree`：对应的失败 fiber
 的 `fview` 在依赖上解析到相同的初始状态。视图里的 pid 本身随调度不同，所以"相同视图"只能这样陈述。含 spawn 的
 `AgreeL` 不比较视图。）

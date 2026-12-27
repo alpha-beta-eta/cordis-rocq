@@ -53,9 +53,9 @@ Section OptOrdering.
   Qed.
 
   Lemma decl_recomp (γ : State) n f :
-    Decl γ -> fibers γ n = Some f -> is_installed Σ (life f) = false -> Decl (recomp γ n f).
+    Decl γ -> is_installed Σ (life f) = false -> Decl (recomp γ n f).
   Proof.
-    intros D Hn Hi m fm H; rewrite fibers_recomp in H.
+    intros D Hi m fm H; rewrite fibers_recomp in H.
     destruct (Nat.eqb_spec m n) as [->|]; [|exact (D m fm H)].
     injection H as <-; intros k p t g Hin; cbn in Hin.
     destruct (life f); try discriminate; destruct Hin.
@@ -68,7 +68,7 @@ Section OptOrdering.
     - exact (decl_step K_eq_dec Σ prog' γ γ' _ W D S).
     - assert (Hi : is_installed Σ (life f) = false) by (rewrite Hl; reflexivity).
       exact (decl_step K_eq_dec Σ prog' _ γ' _ (wf_recomp K_eq_dec Σ xprog γ m f W Hm Hi)
-               (decl_recomp γ m f D Hm Hi) S).
+               (decl_recomp γ m f D Hi) S).
     - exact (decl_step K_eq_dec Σ prog' γ γ' _ W D S).
   Qed.
 
@@ -102,7 +102,7 @@ Section OptOrdering.
         injection E as ->; auto.
     - assert (Hi : is_installed Σ (life f) = false) by (rewrite Hl; reflexivity).
       destruct (value_moves K_eq_dec Σ prog' _ γ' _ k b b' (wf_recomp K_eq_dec Σ xprog γ m f W Hm Hi)
-                  (decl_recomp γ m f D Hm Hi) S Hb Hb' Hp) as [E|(n & fn & _ & [E|E] & _)];
+                  (decl_recomp γ m f D Hi) S Hb Hb' Hp) as [E|(n & fn & _ & [E|E] & _)];
         [left; exact E | discriminate E | discriminate E].
     - destruct (value_moves K_eq_dec Σ prog' γ γ' _ k b b' W D S Hb Hb' Hp) as [E|(n & fn & _ & [E|E] & _)];
         [left; exact E | discriminate E | discriminate E].

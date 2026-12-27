@@ -45,7 +45,8 @@ hold the details.
 - [DIRECT-SEMANTICS.md](docs/calculus/DIRECT-SEMANTICS.md): background, the correspondence with extensible direct
   semantics.
 - The four rounds of independent review of the theorem statements against these documents, with their coqc
-  checks, have been removed (they are in commit 7bf8708).
+  checks, have been removed: the first three are in commit 5e5c0b8, the last public commit before their
+  removal; the record of the fourth was never published.
 
 ### dsh and its plugins
 
@@ -307,8 +308,21 @@ Rocq states it for effect functions.
 
 ## Axioms
 
-The calculus and its metatheory use no axioms (`Print Assumptions` reports them
-closed under the global context). In §3.1, `Twisted.track_hom`, `tracks_tcomps`, `recover_track` and
-`EffectFun.eff_monoid`, `effect_hom`, `effect_eta`, `effect_diamonds`, `sequence_recovery` use functional extensionality, and so do the conservativity results of two
-extensions: `Ext/Optional.v`'s `xstep_conservative` (with `xrun_conservative`) and `Ext/OptIntersect.v`'s
-`oi_of_intersect` and `oi_of_optional`.
+The calculus and its metatheory use no axioms. Checked on 2026-12-27 by `Print Assumptions` on every
+`Theorem`, `Lemma`, `Corollary`, `Fact`, `Proposition` and `Remark` of `theories/` (3 953 of them, those inside `Module`s included): all
+are closed under the global context except 18, which use functional extensionality
+(`functional_extensionality_dep`) and nothing else:
+
+- §3.1, outside the calculus: `Twisted.track_hom`, `tracks_tcomps`, `recover_track`;
+  `EffectFun.eff_monoid`, `effect_hom`, `effect_eta`, `effect_diamonds`, `sequence_recovery`.
+- The conservativity of two extensions: `Ext/Optional.v`'s `xstep_conservative`, `xrun_conservative`,
+  `xrun_conservative_init`, `plain_xreachable` and the helpers `recomp_fresh`, `cs_xstep`;
+  `Ext/OptIntersect.v`'s `oi_of_intersect`, `oi_of_optional` and the helpers `itab_tables`, `xtab_stable`.
+
+The same run (`docs/calculus/check-assumptions.py`) also lists the hypotheses a proof never uses. Those found
+on 2026-12-27 were removed; the ones left are deliberate: a lemma whose statement must have the shape of a
+hypothesis it is passed for (`hind_hra`, `bus_ri`, `wb_all`, `ui_all`, `ti_all`, `revert_indep_after`,
+`hwb_all`, `hui_all`, `hri_all`, `unc_closed`, `closed_row`, `HRI_T`, `HCom_T`), data such as a token or a
+type that the statement mentions, and two theorems that keep a premise only to name what they are about:
+`Service.omission` (the run that yields `g`; `exec_shift` is the general form) and `EventsOrder.emit_fifo`
+(the two emits whose deliveries are compared).

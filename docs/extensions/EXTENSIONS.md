@@ -150,7 +150,7 @@ reacts(c,S) = [(c', []) | c' ← xreacts c]
 
 **规范化。** 终态中 Inactive fiber 的在场集 S 可能过时,两个终态的组件在那里未必相等,所以比较的是规范化的终态 `norm γ`:每个 Inactive fiber 的 S 换成终态的在场集,其余一概不变。规范化保持不变式、绑定与稳定性 (`final_norm`),之后每个 fiber 的在场集都是当前的 (`Fresh`、`fresh_norm`)。
 
-**控制状态的证明。** `CInv` 与"fiber 集合和基组件不变"(`XStatic`) 沿扩展执行保持 (`cinv_step`、`lstep_static`;换组件只改 Inactive fiber 的 S,`cinv_recomp`)。静止时,一个 fiber 是 Active 当且仅当它的**必需**依赖都由 Active 的 fiber 提供 (`xactive_iff`):一个方向取自核心的 `active_iff`,另一个方向是否则 `X-Begin` 可走。这个方程只涉及基组件,沿秩只有一个解 (`xfix_unique`)。静止时一个键可见当且仅当它由 Active 的 fiber 提供 (`visible_iff`),所以在场集相同;再由 `xquiet_settled`,Active fiber 的 S 就是当前在场集。
+**控制状态的证明。** `CInv` 与"fiber 集合和基组件不变"(`XStatic`) 沿扩展执行保持 (`cinv_step`、`lstep_static`;换组件只改 Inactive fiber 的 S,`cinv_recomp`)。静止时,一个 fiber 是 Active 当且仅当它的**必需**依赖都由 Active 的 fiber 提供 (`xactive_iff`):一个方向取自核心的 `active_iff`,另一个方向是否则 `X-Begin` 可走。这个方程只涉及基组件,沿秩只有一个解 (`xfix_unique`)。一个键可见当且仅当它由 Active 的 fiber 提供 (`visible_iff`,对任何状态成立),所以在场集相同;再由 `xquiet_settled`,Active fiber 的 S 就是当前在场集。
 
 **服务状态的证明。** 走核心 `StateConf.confluence_no_total` 的路线:对基组件的秩做一次归纳,比较活跃性、Active fiber 的在场集与轨迹 (`xagree`,在场集由更低秩上的绑定读出,`vis_move`),不规范化终态,最后套核心的 `state_agree`。要 `xTotal` 的旧路线仍留在文件里:`PInv` 对 Inactive fiber 换组件保持 (`RF`、`rf_pinv`),规范化终态以后套核心的终态比较 (`final_states_agree`)。
 
@@ -307,7 +307,10 @@ group 改配置时,Cordis 按 id 对成员列表做差分:还要的成员留下,
 论文说这条捷径只按终点衡量,终点由定理 80 保证,但没有单独证明它。这里在**扁平读法**下证明:成员是经记录插入的根,
 group 是一个发出编排输入的 fiber (2.5 节),收到新成员列表 `L` 就写下把记录带到 `L` 的输入。
 
-- `mem c`:`c` 是这个 group 的成员组件。成员组件带着它的 spec,所以改了配置就是另一个组件。
+- `mem c`:`c` 是这个 group 的成员组件。成员组件带着它的 spec,所以改了配置就是另一个组件,在模型里是卸载旧组件、插入新组件。
+  Cordis 不是这样做的:上游 `8dece7f` 的 group(`packages/group/src/index.ts:82-106`)对保留的 id 用 `fiber.update`
+  就地换配置,dsh `9e7a095` 的 loader(`vendor/loader/src/config/group.ts:86-103`)把每个 id 都交给 `Entry.update`。
+  就地更新的 fiber 不在本节的结论之内。
 - `reconcile R L`:按插入顺序走记录 `R` 中存活的成员;`L` 中每个组件保留第一个存活的根,其余 dispose;
   再插入 `L` 中没有保留下来的组件。
 

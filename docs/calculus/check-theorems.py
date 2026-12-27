@@ -1,4 +1,4 @@
-"""检查 THEOREMS.md 中的每个 Rocq 名字都在所列文件里有定义.
+"""检查 THEOREMS.md 中的每个 Rocq 名字都在所列文件里有定义 (或是 Record 的字段).
 
 用法: python docs/calculus/check-theorems.py
 有缺的就逐条列出, 以状态 1 退出.
@@ -38,7 +38,9 @@ for line in open(table, encoding='utf-8'):
                 cache[f] = open(path, encoding='utf-8').read()
         text += cache[f]
     for n in names:
-        if not re.search(kw + r'\s+' + re.escape(n) + r'\b', text):
+        # 定义, 或 Record 的字段 (行首的 `名字 :`)
+        if not (re.search(kw + r'\s+' + re.escape(n) + r'\b', text) or
+                re.search(r'(?m)^\s*' + re.escape(n) + r'\s*:', text)):
             print(f'{label}: {n} 不在 {", ".join(files)} 中')
             missing += 1
 

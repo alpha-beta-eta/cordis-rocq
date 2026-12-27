@@ -414,7 +414,7 @@ Section StateInvLoc.
     assert (Hit : forall k1 p1 t1, Item γ' k1 p1 t1 <->
               Item γ k1 p1 t1 \/ (k1 = k /\ p1 = pid b /\ t1 = next γ)).
     { intros k1 p1 t1; unfold γ'.
-      rewrite (item_relife γ γ1 n f _ k1 p1 t1 eq_refl Hn), (item_split γ n f k1 p1 t1 Hn), Hu.
+      rewrite (item_relife γ γ1 n f _ k1 p1 t1 eq_refl), (item_split γ n f k1 p1 t1 Hn), Hu.
       cbn [acc_of uops]; split.
       - intros [(g' & [E|I])|R].
         + injection E as E1 E2 E3 _; right; auto.
@@ -479,13 +479,13 @@ Section StateInvLoc.
 
   Lemma sinvl_provide (γ : State) n f k s P' P acc w :
     SInvL γ ->
-    fibers γ n = Some f -> life f = Loading Σ P acc w -> binds γ k = None ->
+    fibers γ n = Some f -> life f = Loading Σ P acc w ->
     let γ' := set_life Σ (bump Σ (log_ini Σ (with_binds Σ γ (bupd K_eq_dec Σ (binds γ) k
                 (Some (mkBinding Σ (next γ) n s)))) (next γ) s)) n f
                 (Loading Σ P' (UProv Σ k (next γ) :: acc) w) in
     WP γ' -> SInvL γ'.
   Proof.
-    intros SI Hn Hl Hb γ' CI.
+    intros SI Hn Hl γ' CI.
     assert (Hu : uacc f = uops acc) by (unfold uacc; rewrite Hl; reflexivity).
     assert (F : FR γ γ').
     { unfold γ', set_life; apply (fr_set γ _ n f); [reflexivity | exact Hn | reflexivity|].
@@ -516,7 +516,7 @@ Section StateInvLoc.
     intros SI E Hn Hl k1 p1 t1.
     assert (Hu : uacc f = (k, p, t, g) :: uops acc) by (unfold uacc; rewrite Hl; reflexivity).
     pose proof (proj1 (sl_gf _ SI n f Hn)) as Hs; rewrite Hu in Hs.
-    rewrite (item_relife γ γ1 n f _ k1 p1 t1 E Hn), (item_split γ n f k1 p1 t1 Hn), Hu.
+    rewrite (item_relife γ γ1 n f _ k1 p1 t1 E), (item_split γ n f k1 p1 t1 Hn), Hu.
     cbn [acc_of]; split.
     - intros [(g' & I)|R].
       + split; [left; exists g'; right; exact I|].
@@ -690,7 +690,7 @@ Section StateInvLoc.
         * destruct (binds γ k) as [b0|] eqn:Hb; intros CI.
           -- apply (sinvl_relife γ); try reflexivity;
                [exact SI | exact CI | exact Hx | right; exact (eq_sym Hu)].
-          -- exact (sinvl_provide γ x f k s P' _ acc w SI Hx Hl Hb CI).
+          -- exact (sinvl_provide γ x f k s P' _ acc w SI Hx Hl CI).
         * intros CI; apply (sinvl_relife γ); try reflexivity;
             [exact SI | exact CI | exact Hx | right; exact (eq_sym Hu)].
       + cbn [load_step]; destruct (conflict K_eq_dec Σ prog γ c); intros CI.

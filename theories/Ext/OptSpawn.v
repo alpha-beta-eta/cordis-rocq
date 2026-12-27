@@ -462,11 +462,10 @@ Section OptSpawn.
   (** A visible key moves to the corresponding state along equal
       traces ([ProjEpisode.transferB]): no provision invariant. *)
   Lemma vis_transfer γs la lb (γa γb : State) r c k :
-    Forall (XSpawnProv Σ xprog) γs ->
     FinalSB γs γa -> FinalSB γs γb -> CorrespB γs la lb γa γb r -> xrank c <= r -> In k (xopt c) ->
     is_visible Σ γa k = true -> is_visible Σ γb k = true.
   Proof.
-    intros XS Fa Fb Cab Hr Hk Va.
+    intros Fa Fb Cab Hr Hk Va.
     pose proof (pb_s _ _ _ _ _ (proj1 (proj1 Fa))) as SIa.
     pose proof (sinvw_wf K_eq_dec Σ (TG γs) γa SIa) as Wa.
     pose proof (sinvw_wf K_eq_dec Σ (TG γs) γb (pb_s _ _ _ _ _ (proj1 (proj1 Fb)))) as Wb.
@@ -494,28 +493,26 @@ Section OptSpawn.
   Qed.
 
   Lemma present_corr γs la lb (γa γb : State) r c :
-    Forall (XSpawnProv Σ xprog) γs ->
     FinalSB γs γa -> FinalSB γs γb -> CorrespB γs la lb γa γb r -> CorrespB γs lb la γb γa r ->
     xrank c <= r -> present γa c = present γb c.
   Proof.
-    intros XS Fa Fb Cab Cba Hr; unfold Optional.present; apply filter_ext_in; intros k Hk.
+    intros Fa Fb Cab Cba Hr; unfold Optional.present; apply filter_ext_in; intros k Hk.
     destruct (is_visible Σ γa k) eqn:Va, (is_visible Σ γb k) eqn:Vb; try reflexivity.
-    - rewrite (vis_transfer γs la lb γa γb r c k XS Fa Fb Cab Hr Hk Va) in Vb; discriminate.
-    - rewrite (vis_transfer γs lb la γb γa r c k XS Fb Fa Cba Hr Hk Vb) in Va; discriminate.
+    - rewrite (vis_transfer γs la lb γa γb r c k Fa Fb Cab Hr Hk Va) in Vb; discriminate.
+    - rewrite (vis_transfer γs lb la γb γa r c k Fb Fa Cba Hr Hk Vb) in Va; discriminate.
   Qed.
 
   (** Two fibers with the same base and current presence, below the
       correspondence, have the same component. *)
   Lemma fill γs la lb (γa γb : State) r :
-    Forall (XSpawnProv Σ xprog) γs ->
     FinalSB γs γa -> FinalSB γs γb -> Fresh γa -> Fresh γb ->
     CorrespB γs la lb γa γb r -> CorrespB γs lb la γb γa r -> FillAt Σ rank' bse' γa γb r.
   Proof.
-    intros XS Fa Fb Fra Frb Cab Cba na fa nb fb Ha Hb Hbse Hr.
+    intros Fa Fb Fra Frb Cab Cba na fa nb fb Ha Hb Hbse Hr.
     pose proof (Fra na fa Ha) as Ea; pose proof (Frb nb fb Hb) as Eb.
     destruct (fcomp fa) as [ca sa], (fcomp fb) as [cb sb]; unfold bse' in Hbse; cbn in *.
     injection Hbse as ->; subst sa sb.
-    f_equal; symmetry; exact (present_corr γs la lb γa γb r ca XS Fa Fb Cab Cba Hr).
+    f_equal; symmetry; exact (present_corr γs la lb γa γb r ca Fa Fb Cab Cba Hr).
   Qed.
 
   (** ** Two final states with matching roots agree up to renaming *)
@@ -546,8 +543,8 @@ Section OptSpawn.
     apply (final_agreeB K_eq_dec Σ (TG γs) rank' (fun x y => above_TG γs x y XS)
              Hwb HTI (HCom_T _) bse' Hbse_rank l1 l2 γ1 γ2 F1 F2 RI1 RI2 (rm_bse _ _ _ _ RM12) (rm_bse _ _ _ _ RM21)).
     intros r C12 C21; split.
-    - exact (fill γs l1 l2 γ1 γ2 r XS F1 F2 Fr1 Fr2 C12 C21).
-    - exact (fill γs l2 l1 γ2 γ1 r XS F2 F1 Fr2 Fr1 C21 C12).
+    - exact (fill γs l1 l2 γ1 γ2 r F1 F2 Fr1 Fr2 C12 C21).
+    - exact (fill γs l2 l1 γ2 γ1 r F2 F1 Fr2 Fr1 C21 C12).
   Qed.
 
   (** ** Confluence with spawn *)

@@ -365,7 +365,7 @@ Section Escalate.
                   | exact (sl_step K_eq_dec Σ prog γ γ1 ℓ P SL Hl Hs)].
       - replace (done ++ (x :: user) ++ map IDis (gives log))
           with ((done ++ [x]) ++ user ++ map IDis (gives log)) by (rewrite <- app_assoc; reflexivity).
-        apply IH; [exact (ledger_orch K_eq_dec Σ prog γ γ1 rs done x ℓ L (p_s _ _ _ _ P) Ho Hs)
+        apply IH; [exact (ledger_orch K_eq_dec Σ prog γ γ1 rs done x ℓ L Ho Hs)
                   | exact (pinv_st γ γ1 ℓ (olabel_not_react rs x ℓ Ho) P Hs) |].
         destruct x as [c|i|i|i]; cbn [olabel] in Ho.
         + injection Ho as <-; exact (sl_insert K_eq_dec Σ prog γ γ1 c P SL Hs).
@@ -381,7 +381,7 @@ Section Escalate.
                               | exact (pinv_st γ γ1 (alab a) (alab_not_react a) P Hs)
                               | exact (sl_act γ γ1 a SL Hs)].
       - assert (Ho : olabel rs (@IDis C i) = Some (ODispose n)) by (cbn; rewrite Hn; reflexivity).
-        pose proof (ledger_orch K_eq_dec Σ prog γ γ1 rs done (IDis i) _ L (p_s _ _ _ _ P) Ho Hs) as L1.
+        pose proof (ledger_orch K_eq_dec Σ prog γ γ1 rs done (IDis i) _ L Ho Hs) as L1.
         cbn [radd] in L1.
         assert (SL1 : SLInv γ1).
         { destruct (lg_at _ _ _ _ L i n Hn) as [[N _]|(f & Hf & Pf & _)].

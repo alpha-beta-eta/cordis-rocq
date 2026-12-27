@@ -464,12 +464,12 @@ Section Cons.
   (** Every extended step is a core step from a [Pre] state; an inserted
       root has its instance id for scope, and a root that begins has the
       selection it just chose. *)
-  Lemma kstep_cases (γ γ' : KState) ℓ : KWF γ -> kstep γ ℓ = Some γ' ->
+  Lemma kstep_cases (γ γ' : KState) ℓ : kstep γ ℓ = Some γ' ->
     exists γ0 ℓ0, Pre γ γ0 /\ step kdec Σ prog' γ0 ℓ0 = Some γ' /\
       (forall x, ℓ0 = OInsert x -> scope x = [Rt (xinst Σ (xprog (base x)))]) /\
       (forall m f, ℓ0 = LBegin m -> fibers γ0 m = Some f -> fparent f = None -> Shaped (fcomp f)).
   Proof.
-    intros W H.
+    intros H.
     destruct ℓ as [c|n|n|n|n|n|n|n|n|n|n|n i|n]; cbn [Scoped.kstep klab] in H;
       try (exists γ; eexists; split; [left; reflexivity|]; split; [exact H|];
            split; intros; discriminate).
@@ -567,7 +567,7 @@ Section Cons.
   Proof.
     intros [I O Sh Ro] H.
     pose proof (kinv_step N_eq_dec Σ C_eq_dec xprog γ γ' ℓ I H) as I'.
-    destruct (kstep_cases γ γ' ℓ (ki_wf _ _ _ _ I) H) as (γ0 & ℓ0 & P & St & Hi & Hb).
+    destruct (kstep_cases γ γ' ℓ H) as (γ0 & ℓ0 & P & St & Hi & Hb).
     pose proof (kinv_pre γ γ0 I P) as I0.
     split; [exact I'| | |].
     - exact (opkey_step kdec Σ prog' γ0 γ' ℓ0 (ki_wf _ _ _ _ I0) (ki_prov _ _ _ _ I0)
@@ -1380,12 +1380,12 @@ Section Cons.
   Qed.
 
   Lemma react_noconf (γk : KState) n f c i :
-    SI N_eq_dec Σ xprog γk -> fibers γk n = Some f ->
+    SI N_eq_dec Σ xprog γk ->
     conflict kdec Σ prog' (retick Σ γk n f)
       (child N_eq_dec Σ xprog (mkXC (base (fcomp f)) (scope (fcomp f)) (env (fcomp f)) (sel (fcomp f)) (next γk))
              (Re (0 + i) (next γk)) c) = false.
   Proof.
-    intros S Hn; apply (conflict_scope N_eq_dec Σ xprog); intros m fm Hm E.
+    intros S; apply (conflict_scope N_eq_dec Σ xprog); intros m fm Hm E.
     unfold Scoped.retick in Hm; apply (fibers_set_fiber_inv Σ) in Hm as [[-> ->]|[_ Hm]].
     - cbn in E; apply (f_equal (@length _)) in E; cbn in E; lia.
     - pose proof (si_bound _ _ _ _ S m fm Hm (Re (0 + i) (next γk))) as B.
@@ -1930,7 +1930,7 @@ Section Cons.
         change (reacts Σ (bprog (fcomp (pfib f)))) with (xreacts Σ (xprog (base (fcomp f)))) in Ok.
         rewrite Hc in Ok; exact Ok. }
       destruct (nth_error (xreacts Σ (xprog (base (fcomp f)))) i) as [c|] eqn:Hc; cbn [option_map]; [|exact Logic.I].
-      cbn [tick Calculus.disposed]; rewrite (react_noconf γk n f c i Si Hn), (Cb c eq_refl).
+      cbn [tick Calculus.disposed]; rewrite (react_noconf γk n f c i Si), (Cb c eq_refl).
       change (disposed (pfib f)) with (disposed f); cbn [Calculus.disposed].
       rewrite !orb_false_r; destruct (disposed f) eqn:Hd; [exact Logic.I|].
       assert (Ho0 : forall k b, binds (retick Σ γk n f) k = Some b -> fibers (retick Σ γk n f) (owner Σ b) <> None).

@@ -291,10 +291,10 @@ Section Remove.
   Qed.
 
   Lemma drop_owned_split λ (l1 l2 : list Item) a1 t1 :
-    lab t1 = λ -> (forall b tb, In (b, tb) l2 -> lab tb <> λ /\ t1 < tb) ->
+    lab t1 = λ ->
     drop λ (l1 ++ (a1, t1) :: l2) = drop λ (l1 ++ l2).
   Proof.
-    intros El _; rewrite !drop_app, (drop_cons_in λ (a1, t1) l2 El); reflexivity.
+    intros El; rewrite !drop_app, (drop_cons_in λ (a1, t1) l2 El); reflexivity.
   Qed.
 
   (** Undoing the owned items, most recent first, removes them from the
@@ -323,7 +323,7 @@ Section Remove.
       { apply (crossl_incl (l1 ++ (a1, t1) :: l2)); [|exact HC].
         intros y I; apply in_app_iff in I as [I|I]; apply in_or_app; [left | right; right]; exact I. }
       destruct (IH (l1 ++ l2) s1 (allp_mid _ _ _ HP) HC' HO' R1) as (s' & R' & E').
-      exists s'; split; [rewrite (drop_owned_split λ l1 l2 a1 t1 El Hl2); exact R'|].
+      exists s'; split; [rewrite (drop_owned_split λ l1 l2 a1 t1 El); exact R'|].
       cbn [map apply_all].
       transitivity (apply_all Σ (map snd A) s1); [|exact E'].
       apply (respects_apply_all _ (owned_respects λ _ A (allp_mid _ _ _ HP) HO')); exact E1.
@@ -454,10 +454,10 @@ Section RecoveryAfter.
 
   (** *** The owned items of a fiber on a binding *)
   Lemma owned_at (γ : State) k b L m :
-    SInvW γ -> binds γ k = Some b -> PendList Σ γ k (pid b) L ->
+    SInvW γ -> PendList Σ γ k (pid b) L ->
     Owned (tokOwner Σ γ) (Some m) L (pitems k (pid b) (pacc Σ γ m)).
   Proof.
-    intros SI Hb [HsL HL].
+    intros SI [HsL HL].
     split; [exact HsL|]; split; [|split].
     - unfold pacc; destruct (fibers γ m) as [fm|] eqn:Hm; [|constructor].
       apply pitems_sorted; exact (proj1 (sw_gf _ _ _ _ SI m fm Hm)).
@@ -497,7 +497,7 @@ Section RecoveryAfter.
     intros SI x f k a κ acc w b Hx Hl Hxn Hob.
     pose proof (op_binding_spec K_eq_dec Σ prog γ x f k w b Hob) as Hb.
     destruct (sw_inv _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
-    pose proof (owned_at γ k b L n SI Hb HPL) as HO.
+    pose proof (owned_at γ k b L n SI HPL) as HO.
     pose proof (pend_cross_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HC.
     pose proof (loading_op Σ prog γ x f k a κ acc w (sinvw_prov K_eq_dec Σ prog γ SI) Hx Hl) as Ha.
     set (A := pitems k (pid b) (pacc Σ γ n)) in *.
@@ -534,7 +534,7 @@ Section RecoveryAfter.
   Proof.
     intros SI x f k t h acc w z b Hx Hl Hxn Hh Hb.
     destruct (sw_inv _ _ _ _ SI k b Hb) as (s0 & L & s & _ & HPL & Rp & Eq).
-    pose proof (owned_at γ k b L n SI Hb HPL) as HO.
+    pose proof (owned_at γ k b L n SI HPL) as HO.
     pose proof (pend_cross_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HC.
     pose proof (pend_used_w K_eq_dec Σ prog γ k (pid b) L SI HPL) as HP.
     set (lab := tokOwner Σ γ) in *.

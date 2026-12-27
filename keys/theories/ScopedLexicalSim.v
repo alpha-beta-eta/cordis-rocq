@@ -611,11 +611,11 @@ Section LexicalSim.
       names a canonical key. *)
   Lemma deps_ok (δ : RState) m f (x : RX) :
     SI name_eq Σ rtab δ -> ParentOK δ -> RootOK δ -> fibers δ m = Some f ->
-    base x = base (fcomp f) -> env x = env (fcomp f) ->
+    env x = env (fcomp f) ->
     all_selected name_eq Σ rtab δ (base x) = true -> sel x = choose name_eq Σ rtab δ (base x) ->
     forall k, In k (deps Σ (rprog' x)) -> KeyOK δ k.
   Proof.
-    intros S PO RO Hm Eb Ee Ha Es k Hk.
+    intros S PO RO Hm Ee Ha Es k Hk.
     cbn [prog' deps] in Hk; apply in_map_iff in Hk as (d & <- & Hd).
     destruct d as [ln|ln]; cbn [dkey].
     - unfold assoc_or; destruct (assoc name_eq ln (env x)) as [s|] eqn:A.
@@ -641,7 +641,7 @@ Section LexicalSim.
   Proof.
     intros S PO RO Hm Fr; unfold fresh in Fr; apply andb_true_iff in Fr as [Ha Es].
     destruct (list_eq_dec _ _ _) as [E|]; [|discriminate].
-    exact (deps_ok δ m f (fcomp f) S PO RO Hm eq_refl eq_refl Ha E).
+    exact (deps_ok δ m f (fcomp f) S PO RO Hm eq_refl Ha E).
   Qed.
 
   (** ** Selection *)
@@ -1290,7 +1290,7 @@ Section LexicalSim.
                k H2 eq_refl eq_refl).
       exact (deps_ok δ n f2 (mkXC (base (fcomp f2)) (scope (fcomp f2)) (env (fcomp f2))
                (choose name_eq Σ rtab δ (base (fcomp f2))) (tick (fcomp f2)))
-               Sd (r_parent _ _ Rl) (r_root _ _ Rl) H2 eq_refl eq_refl As eq_refl k Hk).
+               Sd (r_parent _ _ Rl) (r_root _ _ Rl) H2 eq_refl As eq_refl k Hk).
   Qed.
 
   (** ** Loading steps *)
@@ -1662,7 +1662,7 @@ Section LexicalSim.
     rewrite <- (rcomp_R γ δ _ Rl Wd Sd), (deps_map _ (goodx_rcomp δ _ G)).
     apply (resolve_R γ δ _ Rl Wd Sd).
     exact (deps_ok δ n f2 (rcomp name_eq Σ rtab δ (fcomp f2)) Sd (r_parent _ _ Rl) (r_root _ _ Rl) H2
-             eq_refl eq_refl As eq_refl).
+             eq_refl As eq_refl).
   Qed.
 
   Lemma ksettled_R (γ : SState) (δ : RState) :

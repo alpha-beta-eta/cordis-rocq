@@ -920,11 +920,11 @@ Section Proj.
 
   (** An outside fiber never meets a binding owned by [U]: on a key a
       component of [U] may provide, only [U] may operate. *)
-  Lemma owner_out γ x fx k a b :
-    WF γ -> fibers γ x = Some fx -> ub (fcomp fx) = false -> OpAt Σ k a (cbody (fcomp fx)) ->
+  Lemma owner_out γ (fx : Fiber) k a b :
+    WF γ -> ub (fcomp fx) = false -> OpAt Σ k a (cbody (fcomp fx)) ->
     binds γ k = Some b -> NotU γ (owner b).
   Proof.
-    intros W Hx Hu Ha Hb fo Hfo; destruct (ub (fcomp fo)) eqn:E; [|reflexivity].
+    intros W Hu Ha Hb fo Hfo; destruct (ub (fcomp fo)) eqn:E; [|reflexivity].
     destruct (wf_bind _ _ _ _ W k b Hb) as (fo' & Hfo' & _ & Hk & _).
     rewrite Hfo in Hfo'; injection Hfo' as <-.
     rewrite (Hfoot _ _ k a E (kmem_In K_eq_dec k _ Hk) Ha) in Hu; discriminate.
@@ -951,7 +951,7 @@ Section Proj.
                     (next γ) a)) x fx (Loading Σ (κ o) (UOp Σ k p (next γ) g :: acc) w)
               | None => set_life Σ (bump Σ γ) x fx (Unloading Σ acc w (Some EOp))
               end))).
-      { intros b p Hb; pose proof (owner_out γ x fx k a b W Hx Hu Ha Hb) as Ho.
+      { intros b p Hb; pose proof (owner_out γ fx k a b W Hu Ha Hb) as Ho.
         destruct (run a (next γ) (bst Σ b)) as [[[s' g] o]|].
         + eapply ext_trans; [|apply Fail; reflexivity].
           eapply ext_trans; [|apply ext_bump].
@@ -994,7 +994,7 @@ Section Proj.
     - destruct (proj2 (pv_fib _ _ _ PV x fx Hx) k p t g Hin) as (_ & _ & a & _ & _ & _ & Ha & _).
       destruct (binds γ k) as [b|] eqn:Hb; [destruct (Nat.eqb (pid b) p)|]; injection H as <-;
         try (apply (Fail γ); reflexivity).
-      pose proof (owner_out γ x fx k a b W Hx Hu Ha Hb) as Ho.
+      pose proof (owner_out γ fx k a b W Hu Ha Hb) as Ho.
       eapply ext_trans; [|apply Fail; reflexivity].
       apply ext_bupd; [intros b' Hb'; rewrite Hb in Hb'; injection Hb' as <-; exact Ho
                       | intros b' [= <-]; exact Ho].
@@ -1388,8 +1388,7 @@ Section Proj.
       + destruct (sim_step γ γ' ℓ n fn (j_wf _ _ _ J) (j_pv _ _ _ J) (j_i2 _ _ _ J) (j_dc _ _ _ J)
                     Ha Hfn Hu H) as (γ'' & H'' & E).
         eapply ledger_ext; [|exact (steq_ext _ _ E)].
-        pose proof (ledger_orch K_eq_dec Σ progU (proj γ) γ'' rs (tr done) x ℓ (j_lg _ _ _ J)
-                      (p_s _ _ _ _ (j_pi _ _ _ J)) Ho H'') as L.
+        pose proof (ledger_orch K_eq_dec Σ progU (proj γ) γ'' rs (tr done) x ℓ (j_lg _ _ _ J) Ho H'') as L.
         destruct x; cbn [radd] in L, Er |- *; try exact L.
         exfalso; apply (f_equal (@length nat)) in Er; rewrite length_app in Er; cbn in Er; lia.
       + rewrite app_nil_r; eapply ledger_ext; [exact (j_lg _ _ _ J)|].
@@ -1440,8 +1439,7 @@ Section Proj.
       + rewrite tr_snoc; cbn [trx]; destruct (ub c) eqn:Hu.
         * destruct (sim_insert γ γ' c W Hu H) as (γ'' & H'' & E).
           eapply ledger_ext; [|exact (steq_ext _ _ E)].
-          exact (ledger_orch K_eq_dec Σ progU (proj γ) γ'' rs (tr done) (IIns c) _ (j_lg _ _ _ J)
-                   (p_s _ _ _ _ (j_pi _ _ _ J)) eq_refl H'').
+          exact (ledger_orch K_eq_dec Σ progU (proj γ) γ'' rs (tr done) (IIns c) _ (j_lg _ _ _ J) eq_refl H'').
         * rewrite <- Hlen.
           apply (ledger_out_ins (proj γ) (proj γ') rs (tr done) c (j_lg _ _ _ J)
                    (frame_insert γ γ' c W Hu H)).
@@ -1674,8 +1672,7 @@ Section Proj.
       + destruct (sim_step γ γ' ℓ n fn (jr_wf _ _ _ J) (jr_pv _ _ _ J) (jr_i2 _ _ _ J) (jr_dc _ _ _ J)
                     Ha Hfn Hu H) as (γ'' & H'' & E).
         eapply ledger_ext; [|exact (steq_ext _ _ E)].
-        pose proof (ledger_orch_w K_eq_dec Σ progU (proj γ) γ'' rs (tr done) x ℓ (jr_lg _ _ _ J)
-                      (sinvw_wf K_eq_dec Σ progU _ (ReactConf.pr_s _ _ _ _ (jr_pi _ _ _ J))) Ho H'') as L.
+        pose proof (ledger_orch K_eq_dec Σ progU (proj γ) γ'' rs (tr done) x ℓ (jr_lg _ _ _ J) Ho H'') as L.
         destruct x; cbn [radd] in L, Er |- *; try exact L.
         exfalso; apply (f_equal (@length nat)) in Er; rewrite length_app in Er; cbn in Er; lia.
       + rewrite app_nil_r; eapply ledger_ext; [exact (jr_lg _ _ _ J)|].
@@ -1726,8 +1723,7 @@ Section Proj.
       + rewrite tr_snoc; cbn [trx]; destruct (ub c) eqn:Hu.
         * destruct (sim_insert γ γ' c W Hu H) as (γ'' & H'' & E).
           eapply ledger_ext; [|exact (steq_ext _ _ E)].
-          exact (ledger_orch_w K_eq_dec Σ progU (proj γ) γ'' rs (tr done) (IIns c) _ (jr_lg _ _ _ J)
-                   (sinvw_wf K_eq_dec Σ progU _ (ReactConf.pr_s _ _ _ _ (jr_pi _ _ _ J))) eq_refl H'').
+          exact (ledger_orch K_eq_dec Σ progU (proj γ) γ'' rs (tr done) (IIns c) _ (jr_lg _ _ _ J) eq_refl H'').
         * rewrite <- Hlen.
           apply (ledger_out_ins (proj γ) (proj γ') rs (tr done) c (jr_lg _ _ _ J)
                    (frame_insert γ γ' c W Hu H)).
