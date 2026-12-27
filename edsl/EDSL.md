@@ -43,7 +43,7 @@ PLUGIN-AUDIT 的结论是:差距主要在"Cordis 允许什么"与"Cordis 保证�
 | Cordis | 演算 | 垫片的做法 |
 |---|---|---|
 | `Promise.all` 并发执行 disposer | LIFO 串行撤销 | 串行、逆序执行撤销栈 |
-| 按回调身份注销(上游 #242 之前,dsh `87fda08` 之前;现在两个 Cordis 都按 hook 身份注销,与令牌相同) | 按令牌撤回 | `put` 返回按令牌撤回的 disposer |
+| 按回调身份注销(上游 #242 之前,dsh `87fda08` 之前;上游 `8dece7f` 与 dsh `9e7a095` 带的 Cordis 都已按 hook 身份注销,与令牌相同) | 按令牌撤回 | `put` 返回按令牌撤回的 disposer |
 | 启动函数中可以任意 `await` | 每个服务操作是原子步 | 操作内部不 `await`,只在操作之间 |
 | `ctx.get` 可读任意服务 | 只能访问 d ∪ p | 只暴露声明过的键 |
 
@@ -292,7 +292,7 @@ EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行
 
 状态截至 2026-12-26。原定的签名、Racket 与 OCaml 两版前端、运行时 `rt.js`、可选依赖的演算扩展、第一批改写与差分测试都已完成，过程见第 10 节以后各节。剩下的：
 
-1. **基于 fork 的 dsh**(第 37 节)已收尾。dsh 经兼容包换上 fork 的核心(现在是 `@deepseek-ai/cordis@4.2.1+fork.11`，37.7)，不改源码。真实宿主上 26 个场景对照，原插件只有 image-gen 一处行为不同，是 fork 的失败按视图清除。dsh 自己的测试(72189 个)里只在兼容包上失败的剩 7 个，都查明原因、决定不补(37.6)。留下的是兼容层碰 fork 内部的几处(37.4)，以及跟进 dsh 的新版本(现在是 0.3.0-rc.4)。
+1. **基于 fork 的 dsh**(第 37 节)已收尾。dsh 经兼容包换上 fork 的核心(现在是 `@deepseek-ai/cordis@4.2.1+fork.11`，37.7)，不改源码。真实宿主上 26 个场景对照，原插件只有 image-gen 一处行为不同，是 fork 的失败按视图清除。dsh 自己的测试(72189 个)里只在兼容包上失败的剩 7 个，都查明原因、决定不补(37.6)。留下的是兼容层碰 fork 内部的几处(37.4)，以及跟进 dsh 的新版本：两条线都锚定在 dsh 0.3.0-rc.4(`9e7a095`)；dsh 已到 0.4.0-rc.1(`a27af8b`，带 `@deepseek-ai/cordis@4.3.0`，不在版本表里，拒绝)，没有迁移。
 2. **rt.js 的两处保守**(27.4)：par 区域里的项让 rt.js 不续上；rt.js 从最后一项留下的项之后续上。
 3. **fork 线对拍的缺口**(34.7)：层目标的 put、scoped 键模式、反应里的 par、宿主定义的作用域上的 on/each 与 `mount` 都已补。补的时候查出 fork 线上一处资源泄漏，已修(34.8)。
 4. **前端不分线**(34.5)：拒绝 freer 程序发生在装插件时，不在编译期。
@@ -570,7 +570,7 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 `test/patient.mjs` 把两个反例写成 EDSL 程序,经适配层放到真实 Cordis 上,时序同 checker/reach/(twice_rank 里慢卸载的 R
 不是 EDSL 插件:EDSL 写不出慢的撤销):
 
-| 反例 | 闸门关着 | 闸门开着 |
+| 反例(dsh 带的 4.2.1 上;fork 线上的差别见 FREER.md 33.5) | 闸门关着 | 闸门开着 |
 |---|---|---|
 | `twice` | Cordis 调 apply 1 次,组件体 1 次 | apply 0 次 |
 | `twice_rank` | apply 2 次,组件体 2 次(同真实 Cordis) | apply 2 次,组件体 1 次 |
@@ -581,7 +581,7 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 - **闸门开着,Cordis 自己仍会多"开始"一次**(twice_rank 的第二次 apply),但那一次停在闸门前就被放弃,什么也没做。按演算数
   (组件体执行的次数)是一次。
 - **只管 EDSL 的 fiber。** 宿主与别的插件不经适配层,闸门看不到也拦不住;混装时 L4 与 Fresh 只对 EDSL 这一部分的加载次序成立。
-- **兼容。** `EDSL_PATIENT=1 sh check.sh` 整套通过,含 15 个改写在真实宿主上的对照。代价是 EDSL fiber 的加载串行化。闸门默认
+- **兼容。** `EDSL_PATIENT=1 sh check.sh` 整套通过,含当时 15 个改写在真实 Cordis 上(宿主服务是桩)的测试。代价是 EDSL fiber 的加载串行化。闸门默认
   仍关着:要不要在宿主上默认打开,看串行加载的代价,另行决定。
 
 ## 17. 扩展组合补齐(2026-12-17)
@@ -660,12 +660,12 @@ Cordis 什么时候开始加载由它自己决定,适配层改不了。适配层
 
 | 检查 | 结果 |
 |---|---|
-| `test/emit.js`(rt.js,两版的 `examples`) | door → bell 的链;处置以后、卸载中都收不到;PROPERTIES.md 3.8 节 E6 的实例(R 提供 r 给 E,强制重启 R)300 个随机次序:不作废时 220 个次序里在途的处理器在 R 卸载期间开始,作废时一个也没有;发出者收不到自己的事件,载荷冻结 |
+| `test/emit.js`(rt.js,当时两版的 `examples`,12-27 起只跑 Racket 版) | door → bell 的链;处置以后、卸载中都收不到;PROPERTIES.md 3.8 节 E6 的实例(R 提供 r 给 E,强制重启 R)300 个随机次序:不作废时 220 个次序里在途的处理器在 R 卸载期间开始,作废时一个也没有;发出者收不到自己的事件,载荷冻结 |
 | `test/emit.mjs`(适配层,真实 Cordis) | 链;R 在 UNLOADING(等慢卸载的 E)时收不到;在途事件:不作废时处理器执行 1 次,作废时 0 次 |
 | `test/cert.mjs` | 处理器发出自己的事件、经 spawn 的启动程序绕回来,B 都是 ✗ |
 | 逐步对拍(`difftest/rt/run.sh 3`) | 带作用域的反应 11 348 次、核心 53 240 次全部一致:作废记成反应者离开之后的一串 `O-Dispose`,演算照样重放 |
 
-`check.sh` 整套通过,含 15 个改写在真实宿主上的对照。
+`check.sh` 整套通过,含当时 15 个改写在真实 Cordis 上(宿主服务是桩)的测试。
 
 ## 19. 波及范围的静态诊断(2026-12-17)
 
@@ -768,8 +768,8 @@ examples 仍有 1 次重启里有 fiber 开始两次。
   生效的写与升级记进 `writes`,它们在演算里是输入,不是程序的步。`upgrade(id, plugin)` 按自动迁移 τ 迁移数据并校验,通不过即
   退回(`upgrade_rollback`;自动迁移下不会发生);通过则重启根,根回到 Inactive、子孙都已退役的那一步换上新版本与迁移后的数据,
   再照常加载。重启、重置不改数据。
-- **适配层。** 数据放在条目根 fiber 的配置里(`config.edslData`)。写调条目根的 `fiber.update({ ...config, edslData })`:Cordis
-  发 `internal/commit`(宿主的 loader 据此写回磁盘,数据跨进程保留),默认的尾巴重启条目根。读从 `config` 取;存着的数据不合当前
+- **适配层。** 数据放在条目根 fiber 的配置里(`config.edslData`)。写调条目根的 `fiber.update({ ...config, edslData })`:dsh 带的
+  Cordis(4.2.1)发 `internal/commit`(rc.16 一代改由 fiber 选项 `commit`,FREER.md 29.4;宿主的 loader 据此写回磁盘,数据跨进程保留),默认的尾巴重启条目根。读从 `config` 取;存着的数据不合当前
   声明时(插件换了版本、配置原样留着)按同一个自动迁移恢复(`dataRecover`:同名且类型相符的留下)。校验在调 `update` 之前,
   不过就不调。子组件经 kx 知道所在条目的根插件(起初 `toCordis` 转交选项时漏了它,子组件读不到根的声明,测试查出)。
 
@@ -790,8 +790,8 @@ examples 仍有 1 次重启里有 fiber 开始两次。
 能换的两档只重查新 `.analysis` 里这一行(OK 与 maxlen,`SubstSummary`),新行分析不过即降为要重启;有要重启或新增的行时,新表整张
 用 `checkIn` 重查。
 
-在 dsh 的一次真实升级上跑过:git 历史里 10.53 之前的 `dsh.ast`(7547a17,存为 `test/fixtures/upgrade/dsh-7547a17.ast`)到现在,
-即 dsh-ops 按模式开关拆开。结果不变 101、要重启 10、新增 7,动到的全在 dsh-ops:9 个部件的私有依赖变了(改由模式包装私有地提供),
+在 dsh 的一次真实升级上跑过:git 历史里 10.53 之前的 `dsh.ast`(7547a17,存为 `test/fixtures/upgrade/dsh-7547a17.ast`)到 10.53 之后的
+(`d9a52f3`,存为 `test/fixtures/upgrade/dsh-d9a52f3.ast`),即 dsh-ops 按模式开关拆开。结果不变 101、要重启 10、新增 7,动到的全在 dsh-ops:9 个部件的私有依赖变了(改由模式包装私有地提供),
 根 `edsl-ops` 的 consumer 资源参数变了,新增的是 5 个模式包装与 2 个拆出的 discovery 部件;新表整张重查通过。没有一行落在
 能换的两档,与这次升级的性质相符(改的是结构)。
 
@@ -846,8 +846,9 @@ examples 仍有 1 次重启里有 fiber 开始两次。
 也重来。好处是写的路径在程序里(分析器、证书、升级检查器都看得到),不再依赖 settings 与 loader 的 volatile 约定,没有 settings
 也能写。粒度能不能收回来,要让数据属于子组件而不是根,语言现在没有这一层。
 
-升级检查器把这次搬迁也报出来:`test/fixtures/upgrade/dsh-1f829a6.ast`(搬迁前)到现在,不变 115、要重启 3(外层的数据声明是新的,
-三个字段都取默认值,即没选过、照旧读配置;提示与端点子 fiber 的头部变了),新表整张重查通过。`check.sh` 整套通过。
+升级检查器把这次搬迁也报出来:`test/fixtures/upgrade/dsh-d9a52f3.ast`(搬迁前,即公开历史 `d9a52f3` 的 `out/racket/dsh.ast`)到当时的 `dsh.ast`,不变 115、要重启 3(外层的数据声明是新的,
+三个字段都取默认值,即没选过、照旧读配置;提示与端点子 fiber 的头部变了),新表整张重查通过。到 cordis-rocq `f8fc1f3` 的 `dsh.ast` 是不变 114、新增 3、
+要重启 4:之后新增了 `edsl-dsh-agent-tool`、`edsl-dsh-mount`、`edsl-onebot-qq-rw`,`edsl-wmcp` 改用 `observe`(10.61)也要重启。`check.sh` 整套通过。
 
 **在真实宿主上重跑(2026-12-23,`checker/real/run-genui.sh`,dsh 0.2.2-rc.5)。** 场景多记两样:条目配置里的 `edslData`
 (loader 记着的选项)与 profile 的 `cordis.patch.yml` 里这个条目的那几行。第一次重跑查出数据**根本没有持久**,两处:

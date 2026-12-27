@@ -2,7 +2,7 @@
 
 本笔记精读 reading-list C、D 两组里讲部署与协调的文献，回答三个问题：每篇文献给出的确切保证是什么，在本演算里对应什么；这个对应属于哪一级；哪些术语与我们的用法冲突。
 
-它接在 reconciliation_deployment.md（调研笔记，2026-12-22 已删去，最后见于提交 b3e4d09）与 [相关研究保证的大性质.md](../literature-properties.md) 之后。那两份把 Rehearsal、Nix、CUDF 等标为"摘要"或"记忆"，本笔记把它们换成原文引文，并修正几处映射；已经写过的结论（GC 安全对 `unload_waits`、无抖动对 `termination` 等）只在需要时点名，不重复展开。
+它接在 reconciliation_deployment.md（调研笔记，2026-12-22 已删去，最后见于提交 5705da6）与 [相关研究保证的大性质.md](../literature-properties.md) 之后。那两份把 Rehearsal、Nix、CUDF 等标为"摘要"或"记忆"，本笔记把它们换成原文引文，并修正几处映射；已经写过的结论（GC 安全对 `unload_waits`、无抖动对 `termination` 等）只在需要时点名，不重复展开。
 
 分级用四档：
 

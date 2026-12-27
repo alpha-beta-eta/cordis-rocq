@@ -71,7 +71,7 @@
   - 他还要求不为每个监听器在每次分发时分配包装函数，改为在调用前检查 `hook.removed`。
   - #332："By design, a listener is registered and removed synchronously."
 - **建议。** fiber 离开 ACTIVE 时，把它的 hook 全部置 `removed`；或者分发走到 hook 时，检查它的 fiber 是否仍 `isReady`。两种都只在调用前看一个标记，不新建包装。
-- **fork 里的实现。** 分支 `fix/skip-hooks-of-inactive-fibers`，提交 `f99ab14`，取第二种做法：各分发方式（含 `cascade` 与 `error` 事件的上报）在调用前检查 `hook.removed || !hook.ctx.fiber.isLive`。用 `isLive` 而不是 `isReady`，与 #480 的 `assertLive` 一致，所以 LOADING 期间登记的监听器照样收到事件，上面"要问作者的一点"维持现状。指南 `fiber.md` 的 Liveness 一段相应补了一句。复现脚本 `difftest/cordis/emit-unloading.mjs`（12-23）：上游 `8dece7f` 与 dsh `9e7a095` 都把事件投给 UNLOADING 的提供者，fork 不投。
+- **fork 里的实现。** 分支 `fix/skip-hooks-of-inactive-fibers`，提交 `f99ab14`（线性 main 上是 `5f4539d`），取第二种做法：各分发方式（含 `cascade` 与 `error` 事件的上报）在调用前检查 `hook.removed || !hook.ctx.fiber.isLive`。用 `isLive` 而不是 `isReady`，与 #480 的 `assertLive` 一致，所以 LOADING 期间登记的监听器照样收到事件，上面"要问作者的一点"维持现状。指南 `fiber.md` 的 Liveness 一段相应补了一句。复现脚本 `difftest/cordis/emit-unloading.mjs`（12-23）：上游 `8dece7f` 与 dsh `9e7a095` 都把事件投给 UNLOADING 的提供者，fork 不投。
 - **原则与证据。**
   - 演算：登记精确、投递恰好一次、只投递给 Active（`Events.v` 的 `hook_exact`、`emit_exact`）。Cordis 现在的行为是反例 `Examples/EmitUnload.v` 的 `cordis_delivers_unloading`。顺序与订阅区间的边界见 `EventsOrder.v`、`Examples/EmitInFlight.v`。
   - EDSL 的 rt.js 与适配层已经这样做（`useVoidOnLeave`，EDSL.md 第 18 节），在真实 Cordis 上对照过。
@@ -213,7 +213,7 @@
 ### 7.1 关于 Cordis
 
 1. **`fiber.leak()` 身兼两职。** 上游的 `_collect`（把一个效应收进收集它的那个效应节点，例如 effect 迭代器 yield 出来的 disposer）内部调用 `leak()`，而公开的 `leak()` 的意思是"本 fiber 不再负责它"，例如 include 把子 fiber 交给别处（`packages/include/src/index.ts:323`）。前者仍归本 fiber 处置，后者不归。2.2 的第一版按"被 leak 的子 fiber 不等"写，结果把挪进效应节点的子 fiber 也当成了交出去的，`teardown-order.mjs` 的 `separate` 写法因此仍然复现。fork 拆成内部的 `_unlist` 与公开的 `leak()`（`515a9d8`）。上游以后若在 `leak()` 上挂别的语义，会碰到同一个问题。
-2. **暂存的绑定在卸载后就地修改。** `_staged` 与 `_committed` 共用一个对象，直到第一次变化才复制，但复制只在 `_staged === _committed` 时发生。fiber 卸载后 `_committed` 是 `undefined`，此后的 `_stage` 直接改 `_staged`。所以凡是要留存"当时的绑定"的地方都得自己复制，按引用存会被悄悄改掉。"失败"一条的第一版就是按引用记的，重新提供后新旧绑定看起来一样，重试从不触发；改成复制后才生效（`6cb0abd`）。
+2. **暂存的绑定在卸载后就地修改。** `_staged` 与 `_committed` 共用一个对象，直到第一次变化才复制，但复制只在 `_staged === _committed` 时发生。fiber 卸载后 `_committed` 是 `undefined`，此后的 `_stage` 直接改 `_staged`。所以凡是要留存"当时的绑定"的地方都得自己复制，按引用存会被悄悄改掉。"失败"一条的第一版就是按引用记的，重新提供后新旧绑定看起来一样，重试从不触发；改成复制后才生效（整理前的 `6cb0abd`，现折进 main 上的 `42570da`）。
 3. **2.4 只差一个条件。** "绑定变了，这次执行就不能再提交"已经有现成的判断 `_committable()`，`_advanceActive` 用它决定是否卸载；#467 只是在 `_load` 的出错分支里没有用它。这支持把 2.4 当作 #189 的回退来提，而不是新要求。
 4. **`check` 在仓库里没有使用者，测试拿它当后门。** 上游非测试代码里没有一处传 `check` 或定义 `[Service.check]`。用到它的只有两个测试，做法都是改变量、再 `notify`，让一个绑定在不撤回的情况下"不可用"。d 改成提供时求值以后，这个手法没了：其中一个测试换成了对新语义的测试，另一个（"re-resolves the services of all names"，测 `setInject` 重新解析全部名字）没有别的办法构造场景，删掉了，`setInject` 的这一点现在没有测试覆盖。另外 `[Service.check]` 在 `Service` 基类构造函数里求值，早于子类字段初始化，提供时求值的 check 看不到子类自己的状态（第 3 节 d 行已注明）。
 5. **退回升级不只是 fiber 的事。** `replace(old, new)` 删掉 `old` 的 runtime 记录并把 `old` 别名到 `new`；hmr 记的"这个文件现在的组件"是新模块导出的 `new`。fiber 退回 `old` 以后，下一次编辑执行 `replace(new, newer)`，`new` 的 runtime 里已经没有 fiber，编辑落空。hmr 自己的测试（"leaves a fiber failed…"改写后的"…retries"一步）抓到了这一点。fork 让登记表记下"哪些 runtime 是从某个组件退回来的"（并进了 `0e0ddc2`）。演算的原子升级 `PUpg` 保留插件下标，也是把"这是哪个组件"与"跑的是哪个版本"分开。
@@ -300,7 +300,7 @@ fork 的 TS 一侧当时没有改，仍是重跑加认回；12-25 起改成加�
 
 ### 8.3 fork 线：适配层只用公开接口（12-25）
 
-EDSL 在 fork 上原先也靠一个碰内部的内核（`_setEpoch` 一类的替身、`_error`、`_refresh`）。这次反过来，让 fork 的核心与 `@cordisjs/freer` 补上演算要的东西，适配层只用公开接口，每个插件都交给 `@cordisjs/freer`（edsl/FREER.md 第 33 节）。fork 的 `main` 上为此四个提交，核心版本 `4.0.0-rc.16+fork.6`：
+EDSL 在 fork 上原先也靠一个碰内部的内核（`_setEpoch` 一类的替身、`_error`、`_refresh`）。这次反过来，让 fork 的核心与 `@cordisjs/freer` 补上演算要的东西，适配层只用公开接口，每个插件都交给 `@cordisjs/freer`（edsl/FREER.md 第 33 节）。fork 的 `main` 上为此四个提交（`23f5bff`、`ac9ba90`、`52f2a7e` 时核心版本是 `4.0.0-rc.16+fork`，`3219692` 起是 `4.0.0-rc.16+fork.6`）：
 
 - **失败按视图记录、`fail`/`report`、串行撤销**（`23f5bff`）。依赖消失也算视图变了，fiber 清除失败回到 PENDING（与 `errors/ViewFail.v` 一致；原先只在依赖换实现时清除，7.2 第 3 条的差别因此没有了）。公开的 `fiber.fail(reason)` 与 `fiber.report(error)`：从加载之外让活着的 fiber 失败、报一个不让它失败的错，适配层的外部失败不再写 `_error` 再 `_refresh`。组件可以声明 `serial: true`：撤销按登记的逆序一个一个做，对应演算的撤销栈（上游 #418 只让 `apply` 交出的处置函数逆序串行；fiber 卸载时其余效应的撤销仍是 `Promise.all`）。抛错的加载不回卷。
 - **`hold`、资源自己结束、重读外部世界、持久表的写**（`ac9ba90`）：`fiber.hold` 同步获取，释放可以异步；`acquire` 收到 `end`，资源自己结束算外部失败；`fiber.external` 的 `watch`、`scope: 'fiber'`、`equals`；`registry.reconfigure`、`fiber.reconfigure` 重读并只重启读过变了的回答的 fiber；`PersistentTable.update` 写即重启读者。其中 `end` 与 `reconfigure` 接着 #419 与 `fiber.external` 的方向，可以一起提。

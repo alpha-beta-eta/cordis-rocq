@@ -3,7 +3,7 @@
 // - 小表上逐个判定: 不变 (α 等价)、同形状 (只差失败的说明)、只差私有步 (ProgS)、要重启 (公开键、导出的键、本插件读的键、
 //   头部、数据的声明)、新增、删除; 能换的行只重查新 .analysis 里这一行, 新行分析不过降为要重启;
 // - 数据的声明变了: 自动迁移 τ 的报告 (带过、取默认值、丢掉旧值、删掉);
-// - 真实的升级: git 历史里 10.53 之前的 dsh.ast (7547a17) 到 1f829a6, dsh-ops 按模式开关拆开; 1f829a6 到现在, genui 的
+// - 真实的升级: git 历史里 10.53 之前的 dsh.ast (7547a17) 到 d9a52f3, dsh-ops 按模式开关拆开; d9a52f3 到现在, genui 的
 //   档位搬进持久数据 (EDSL.md 20.6).
 import assert from 'node:assert'
 import fs from 'node:fs'
@@ -89,9 +89,9 @@ check('新增、删除', () => {
   assert.strictEqual(verdict(r, 'b').verdict, '新增')
 })
 
-check('真实的升级: dsh 7547a17 → 1f829a6 (dsh-ops 按模式开关拆开, PROTOTYPE.md 10.53), 1f829a6 → 现在 (genui 的档位搬进持久数据)', () => {
+check('真实的升级: dsh 7547a17 → d9a52f3 (dsh-ops 按模式开关拆开, PROTOTYPE.md 10.53), d9a52f3 → 现在 (genui 的档位搬进持久数据)', () => {
   const read = (f) => fs.readFileSync(path.join(here, f), 'utf8')
-  const r = judge(read('fixtures/upgrade/dsh-7547a17.ast'), read('fixtures/upgrade/dsh-1f829a6.ast'))
+  const r = judge(read('fixtures/upgrade/dsh-7547a17.ast'), read('fixtures/upgrade/dsh-d9a52f3.ast'))
   assert.deepStrictEqual(r.count, { 不变: 101, 要重启: 10, 新增: 7 })
   const changed = r.verdicts.filter((v) => v.verdict !== '不变').map((v) => v.name)
   assert.ok(changed.every((n) => n.startsWith('edsl-ops')), '只动了 dsh-ops')
@@ -100,7 +100,7 @@ check('真实的升级: dsh 7547a17 → 1f829a6 (dsh-ops 按模式开关拆开, 
   // genui 的档位搬进持久数据 (EDSL.md 20.6): 三行要重启, 外层的数据声明是新的 (全取默认值, 没选过即照旧读配置);
   // wmcp 的门改用 observe (PROTOTYPE.md 10.61): 外层 edsl-wmcp 一行要重启 (反应体变了); 新增的两行是 mount 的示例 (PROTOTYPE.md 10.59);
   // 另新增 onebot 主条目的回卷写法 edsl-onebot-qq-rw (FREER.md 31)
-  const g = judge(read('fixtures/upgrade/dsh-1f829a6.ast'), read('../out/racket/dsh.ast'), read('../out/racket/dsh.analysis'))
+  const g = judge(read('fixtures/upgrade/dsh-d9a52f3.ast'), read('../out/racket/dsh.ast'), read('../out/racket/dsh.analysis'))
   assert.deepStrictEqual(g.count, { 不变: 114, 要重启: 4, 新增: 3 })
   assert.deepStrictEqual(g.verdicts.filter((v) => v.verdict === '要重启').map((v) => v.name).sort(), ['edsl-genui', 'edsl-genui-api', 'edsl-genui-prompt', 'edsl-wmcp'])
   assert.deepStrictEqual(g.verdicts.filter((v) => v.verdict === '新增').map((v) => v.name).sort(), ['edsl-dsh-agent-tool', 'edsl-dsh-mount', 'edsl-onebot-qq-rw'])

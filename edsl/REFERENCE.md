@@ -453,10 +453,10 @@ fiber.dispose();
 `toCordis(plugin, { instance })` 把生成的插件变成 Cordis 插件。适配层先认所用的 Cordis（版本表 `runtime/cordis-versions.js`，
 edsl/FREER.md 第 28 节），按代际走两条线之一（edsl/FREER.md 33.1）：
 
-- **通用线**：dsh 带的 `@deepseek-ai/cordis@4.2.1` 与上游 `cordis@4.0.0-rc.16`。交回 `{ name, inject, apply }`。适配层把 Cordis 的语义
+- **通用线**：dsh 带的 `@deepseek-ai/cordis@4.2.1`（dsh `9e7a095`，0.3.0-rc.4）与上游 `cordis@4.0.0-rc.16`（`8dece7f`）。交回 `{ name, inject, apply }`。适配层把 Cordis 的语义
   拉回演算：撤销栈后进先出串行执行（Cordis 本来并发执行 disposer）、每条指令之间检查这次加载是否还算数、失败按视图记录、
   可选依赖用外壳 fiber 实现、导出名经选择器解析。freer 程序（`#:rewind`、`try`、`par`、`await`）在这里被拒绝。
-- **fork 线**：私有 fork 的核心 `cordis@4.0.0-rc.16+fork.10`，以及换上 fork 核心的 dsh 兼容包 `@deepseek-ai/cordis@4.2.1+fork.10`。
+- **fork 线**：私有 fork 的核心 `cordis@4.0.0-rc.16+fork.10`（`.8`、`.9` 也支持），以及换上 fork 核心的 dsh 兼容包 `@deepseek-ai/cordis@4.2.1+fork.11`（`.9`、`.10` 认得但拒绝，README.md"两条线"）。
   插件交给 fork 的 `@cordisjs/freer`，交回的组件另带 `optional`、`patient`、`serial`、`resume` 等选项；后进先出、失败按视图记录、
   可选依赖由 fork 的核心做，适配层只用公开接口。导出名仍经选择器解析。
 

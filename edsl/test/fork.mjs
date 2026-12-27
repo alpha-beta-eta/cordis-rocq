@@ -1,4 +1,4 @@
-// 用法 (WSL, node 24): FORK=/mnt/d/cordis-fork node edsl/test/fork.mjs [次数] [种子]
+// 用法 (WSL, node 22 以上): FORK=/mnt/d/cordis-fork node edsl/test/fork.mjs [次数] [种子]
 // 先在 fork 里 corepack yarn build (要 packages/core/lib 与 packages/freer/lib)。
 // 对拍: 同一个随机 freer 程序, 一边在 rt.js 上跑, 一边经 fork 的 @cordisjs/freer 在真 Cordis (fork 的核心, rewind: true) 上跑,
 // 比较每一步之后的阶段、键 a、b 上贡献的值 (按次序) 与这一步撤掉了几项。程序用读、可选读、await、put、fail、try、par;

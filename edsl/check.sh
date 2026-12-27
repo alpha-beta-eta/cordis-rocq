@@ -83,8 +83,8 @@ node test/reach.mjs out/racket/examples.ast out/racket/dsh.ast out/racket/dsh.wi
 
 echo "### 升级检查 (upgrade.mjs, edsl/EDSL.md 20, edsl/PERSIST.md 4): 小表上的各种判定, 与 dsh 的一次真实升级"
 node test/upgrade.mjs
-node upgrade.mjs test/fixtures/upgrade/dsh-7547a17.ast test/fixtures/upgrade/dsh-1f829a6.ast | sed -n 3p
-node upgrade.mjs test/fixtures/upgrade/dsh-1f829a6.ast out/racket/dsh.ast | sed -n 3p
+node upgrade.mjs test/fixtures/upgrade/dsh-7547a17.ast test/fixtures/upgrade/dsh-d9a52f3.ast | sed -n 3p
+node upgrade.mjs test/fixtures/upgrade/dsh-d9a52f3.ast out/racket/dsh.ast | sed -n 3p
 
 echo "### source map (Racket 前端): 生成行指回 EDSL 源码"
 node --enable-source-maps test/sourcemap.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/rewind.js out/racket/catch.js

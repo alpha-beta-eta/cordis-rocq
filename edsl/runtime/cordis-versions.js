@@ -13,8 +13,9 @@
 //   通用线  dsh-4.2 (dsh 带的 Cordis)、upstream-rc16 (上游 Cordis): 演算要的语义由适配层自己补, 有几处碰 Cordis 的内部; 拒绝 freer 程序
 //   fork 线 fork-rc16 (私有 fork 的核心)、dsh-on-fork (dsh 换上 fork 核心的兼容包): 语义在 fork 的核心与 @cordisjs/freer 里, 适配层只用公开接口
 // upstream-rc14、upstream-rc15 只认不用 (适配层不支持)。
-// 兼容包 (dsh-on-fork) 只按它自己的版本号认: 包里打进的是哪份 fork 核心, 这里不核对 (记在兼容包的 compat.json 的 core 里,
-// deepseek-harness 的 vendor/cordis/fork/build.mjs 构建时也不核对 fork 工作区的版本)。
+// 兼容包 (dsh-on-fork) 在这里只按它自己的版本号认, 包里打进的是哪份 fork 核心这里不核对。那由构建保证: compat.json 记下核心的
+// 版本 (core) 与提交 (coreCommit), deepseek-harness 的 vendor/cordis/fork/build.mjs 构建时要求 fork 检出的版本号与打包的源码都对上
+// (0eceffb 起); check.sh 再把试验台装着的包与重新构建的逐字比较 (edsl/FREER.md 37.7)。
 
 // 代际:只看原型上的方法与访问器(用 in,不调用),每一代恰好一条探针成立
 const forkProbe = (p) => "_advance" in p && "present" in p && "fail" in p && "report" in p && "hold" in p && "reconfigure" in p && "load" in p && "version" in p;
@@ -76,10 +77,10 @@ const VERSIONS = {
     generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, e2c953b 起 (fiber 选项 resolve; dsh 换核心用, EDSL 不用它)", adapter: true,
   },
   "cordis@4.0.0-rc.16+fork.10": {
-    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8664587 起 (卸载少等一个微任务; dsh 换核心用)", adapter: true,
+    generation: "fork-rc16", source: "alpha-beta-eta/cordis (私有 fork) 的 main, 8664587 起 (卸载少等一个微任务; dsh 换核心用; 兼容包与 check.sh 用的是 95c2dc2, 其后只改了文档与注释)", adapter: true,
   },
   "@deepseek-ai/cordis@4.2.1+fork.9": {
-    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (ee53793), 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
+    generation: "dsh-on-fork", source: "私有仓库 alpha-beta-eta/deepseek-harness 的 vendor/cordis/fork (ee53793–49f1c32), 核心是 cordis@4.0.0-rc.16+fork.9", adapter: false,
     why: "就地改过的 volatile 配置在依赖换过以后退回旧值, 换隔离域时按旧域的服务重载 (edsl/FREER.md 37.6)",
   },
   "@deepseek-ai/cordis@4.2.1+fork.10": {

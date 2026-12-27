@@ -358,7 +358,7 @@ G1(工具调用与结果配对)、G2(批准后执行、一次性凭证、配额)
 | ExtensionDomain 拒绝成环 | 插入声明了 `provide` 的组件时,沿 `inject` 找环,成环即抛 `dependency cycle` | `feat/declared-provisions`(`aa8a92a`),`reflect.ts` 的 `_claim`、`_findCycle` | fork 查的是**声明**的依赖,在插入时报错;veriDSH 的影子图按构造无环,成环的声明仍停在 PENDING(第 2.2 节)。fork 这一侧正是演算要的那种无环。局限:只有声明了 `provide` 的组件进得了这张图,运行中动态 provide 的看不见 |
 | AgentTask 的 epoch;过期的 `settle_tool` 成为无操作 | 上游 Cordis 本来就有 `_runner.epoch`,重新加载时递增,旧的加载按 epoch 判定作废;fork 把它公开成加载句柄的 `current`,`@cordisjs/freer` 的被放弃的加载在下一个 `await` 处停下 | 上游 `8dece7f` 的 `fiber.ts`;fork `3219692` 的 `Load` | **同一个手法,Cordis 早已在加载这一粒度上用着**。vHarness 把它搬到轮次、工具调用这一粒度 |
 | Definition 2 第 (2) 条:来源过期的结果不改状态 | 依赖中途换掉以后,作废的加载出错不记失败 | `fix/superseded-load-binding`(`8c64241`);`errors/Superseded.sfail_current` | 同一条性质在失败上的版本 |
-| 过期回调丢弃 | 不再 live 的 fiber 挂的监听器收不到事件 | `fix/skip-hooks-of-inactive-fibers`(`f99ab14`) | 对事件的过期判定 |
+| 过期回调丢弃 | 不再 live 的 fiber 挂的监听器收不到事件 | `fix/skip-hooks-of-inactive-fibers`(`f99ab14`;线性 main 上是 `5f4539d`) | 对事件的过期判定 |
 | 描述符带 8 位代号,换代即作废 | `fiber.version(name)`:依赖在这次执行里绑定的实现的不透明版本,换了实现就变 | `3219692` | 都是"不透明的版本号,变了就说明旧的引用过期"。fork 只用它判断是否要回卷,不用它拒绝调用;拒绝调用在 EDSL 一侧由 `seal` 做(第 7 节) |
 | 重新启用要等上一代完全排空 | 与正在处置的旧实例撞名时排队等待,不失败;绑定在加载收尾前撤走就重新加载 | `feat/queue-retiring-provider`(`46ea981`,上游 #358);`errors/Queue.q358_obs` | 很接近。veriDSH 按"代"排空,fork 按服务名排队 |
 | 热重载失败时干净回退 | `replace(..., { rollback: true })`:新版本没到 ACTIVE 就退回旧版本,hmr 用它 | `feat/upgrade-rollback`(`0e0ddc2`);`Ext/Reload.upgrade_rollback` | 同一个目标。veriDSH 先在影子表里准备再切换,fork 先试新版本、失败再退回 |

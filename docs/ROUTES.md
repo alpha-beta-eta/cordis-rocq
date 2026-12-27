@@ -38,7 +38,7 @@
 - 汇总定理 `Summary.v`，分安全、活性、恢复、合流四层；推论 `summary_clean`（插入过的组件都又处置掉时，静止、无失败的终态里一个 fiber、一个绑定都不剩）与只要秩、允许失败的 `summary_clean0`。统一陈述 `Unified.unified_clauses`：每条性质一个条款，只带自己的前提。
 - 前提已经尽量拆开减弱：终止与活性不要程序有界（`TermWF.termination_wf`），服务层合流各档不要完整提供（`StateConf.confluence_no_total`），控制层合流去不掉完整提供（`ConfNoTotal.control_confluence_needs_total`）。前提的现状见 [LEDGER.md](LEDGER.md)。
 - 核心不用公理（[README](../README.md) "Axioms"）。在 Rocq 9.1 与 9.0.1 下都从头编译通过（core、errors/、keys/），核心定理的 `Print Assumptions` 都是 Closed（用到函数外延性的几处见 README "Axioms"）；没编的只有 `difftest/` 下的抽取文件。
-- 四轮审查（审查记录已删除，见提交 `7bf8708`）的发现都已处理：空真与建模疏漏改了定理，打包的前提在定理里拆开，夸大与不一致改了文档，反例写进 `theories/Counterexamples/`。
+- 四轮审查（审查记录已删除；前三轮最后见于提交 `5e5c0b8`，第四轮的记录没有进入公开历史）的发现都已处理：空真与建模疏漏改了定理，打包的前提在定理里拆开，夸大与不一致改了文档，反例写进 `theories/Counterexamples/`。
 - 按读者写了三个入口，共用一份前提账本：[PROMISES.md](PROMISES.md)（用户）、[CONTRACT.md](CONTRACT.md)（插件作者）、[DIGEST.md](DIGEST.md)（研究者）、[LEDGER.md](LEDGER.md)（每条前提由谁负责、怎样检查、哪些性质用到、去掉以后的反例）。
 
 **还要做什么。** 核心没有缺口。后续结果记在调研课题一节。
@@ -125,11 +125,11 @@
 - **freer 程序与局部回卷**（2026-12-23—24，FREER.md 第 21–32 节）：
   - 语言：Racket `#:rewind`、OCaml `~rewind:true` 让插件体生成 freer 节点 `{ op, next }`；新指令局部 catch `try … else …`（第 22 节）、有界循环 `loop #:max`（第 24 节）、fiber 内的并发 `par`（第 25 节）、加载中途等可选键 `await`（第 26 节）；`Manager.dryRun` 试运行（第 23 节）。两个前端逐字相同，误用（在反应里 try、提供者里 rewind/par、par 里 await 等）都有反例。
   - 形式化与对拍：`Ext/Rewind.v`、`Ext/Catch.v`、`Ext/Par.v`、`Ext/RewindOpt.v` 给出安全与恢复；rt.js 与抽取的 `EStep`（`difftest/rewind/`，长度 4 共 502 084 次运行一致）、`CStep`（`difftest/catch/`，383 844 次一致）逐步对拍，变异都查得出。rt.js 的留下规则后来放宽到资源与 `on` 登记（第 32 节，onebot 改写因此不再随依赖断线），`Ext/RewindKeyFree.v` 证明它仍是 `Kept` 的实例。
-  - 真实 Cordis：`cordis-versions.js` 按包名与版本、并按 `Fiber.prototype` 探测代际认 Cordis，不认得的拒绝（第 28 节）；适配层按代际分内核，支持 dsh 的 4.2.1、上游 rc.16（`8dece7f`）与 fork（现在是 `rc.16+fork.10`，走 fork 线），rc.14、rc.15 拒绝（第 29 节）。difftest 驱动随之移植，EDSL 写法在三份上结果相同，只剩差异 c；移植查出适配层 ViewFail 在 rc.16 上清得过早。
+  - 真实 Cordis：`cordis-versions.js` 按包名与版本、并按 `Fiber.prototype` 探测代际认 Cordis，不认得的拒绝（第 28 节）；适配层按代际分内核，支持 dsh 的 4.2.1、上游 rc.16（`8dece7f`）与 fork（锚定 `rc.16+fork.10`，`95c2dc2`，走 fork 线；dsh 经兼容包 `4.2.1+fork.11` 也在 fork 线上），rc.14、rc.15 拒绝（第 29 节）。difftest 驱动随之移植，EDSL 写法在三份上结果相同，只剩差异 c；移植查出适配层 ViewFail 在 rc.16 上清得过早。
   - 分层运行（第 30 节，12-25 撤下，见下面的 fork 线）：freer 插件在 Cordis 上按依赖键分层，换提供者只重做那一层，`await` 停在 PENDING。随机对拍（`test/layered-diff.mjs`）覆盖 put、读、await、spawn、par、try、resource、ext/observe、on/emit、each、provide、data 与私有依赖，三份 Cordis 上都与 rt.js 一致；对拍定下了 30.2 的九条对齐规则，修了适配层与测试自己的若干错。
   - 改写：dsh-onebot-qq 0.11.0 主条目写成一个 `#:rewind` 程序，await 调用期服务，服务换了 QQ 连接不断（第 31 节）。
 - **fork 线**（2026-12-25，FREER.md 第 33 节）：EDSL 的后端分成通用线（上游 Cordis、dsh 4.2.1：适配层自己实现语义，以 rt.js 与演算为参照）与 fork 线（fork 与将来基于 fork 的 dsh：语义在 fork 里，适配层只做翻译、只用公开接口，以演算为参照）。语言两条线相同，fork 线可以更精确，差别逐条登记（33.5）。freer 程序（`#:rewind`、`try`、`par`、`await`）只在 fork 线上：通用线拒绝，第 30 节的分层模拟删去（第 34 节）。
-  - fork 里为此改的（核心 `4.0.0-rc.16+fork.6`，33.2）：失败按视图记录、依赖消失也清除，`fiber.fail`、`fiber.report`，可选的串行撤销，抛错的加载不回卷；同步获取 `hold`、资源自己结束、外部读取的订阅与 `reconfigure`、按 fiber 作答、写即重启的 `update`；一个效应的 setup 里登记的效应属于它；回卷只给续跑加载的包用，普通组件依赖一变整个重载（与上游同），续跑的包经加载句柄 `fiber.load`（认领、放弃、记访问、选择点的撤销、par 算一步）、`fiber.version`、`isControl`，`@cordisjs/freer` 不碰私有成员。
+  - fork 里为此改的（`3219692` 起核心是 `4.0.0-rc.16+fork.6`，33.2）：失败按视图记录、依赖消失也清除，`fiber.fail`、`fiber.report`，可选的串行撤销，抛错的加载不回卷；同步获取 `hold`、资源自己结束、外部读取的订阅与 `reconfigure`、按 fiber 作答、写即重启的 `update`；一个效应的 setup 里登记的效应属于它；回卷只给续跑加载的包用，普通组件依赖一变整个重载（与上游同），续跑的包经加载句柄 `fiber.load`（认领、放弃、记访问、选择点的撤销、par 算一步）、`fiber.version`、`isControl`，`@cordisjs/freer` 不碰私有成员。
   - 适配层在 fork 线上（33.3）：每个插件都交给 `@cordisjs/freer`（生成器插件是一次性的 freer 链），每项撤销是 fiber 的效应；可选依赖用核心的，资源用 `hold`，外部读取用 `fiber.external` 与 `reconfigure`。持久数据不改用 `PersistentTable`（语义不同），贡献键与 each 不改用（没有语义上的收获）（33.4）。种子 7 一例最多 36 个 fiber（分层时 63）。
   - 对拍查出 fork 核心、freer 包与适配层的十几个错，都已修掉（33.7）。
   - 形式化（33.9）：`Ext/EffectForest.v` 证明效应树林按顶层节点读就是演算的平的撤销栈（撤销次序、监听器的屏障、失败原子性、切点与累加器），`Ext/ForestResume.v` 把切点接到续点：fork 续上的，就是 `resume` 算出、`es_done` 要的那个程序。
@@ -144,9 +144,9 @@
   - onebot 的 `#:rewind` 改写在 dsh 上被拒；三方对照在 fork 线上用宿主剖面跑，五项都过（FREER.md 31、33.8）。
   - fork 的 `@cordisjs/freer` 只能跑在 fork 上；EDSL 的其余指令由适配层译成它的 effect（第 33 节）。它续得比 rt.js 细，`freer-diff` 在 fork 上因此对带 par 的程序放宽一处（33.5）。`Ext/RewindResume.v` 证了沿保留的项算出的续点满足 `es_done`、`es_deeper` 的 `Tr`/`Corr` 前提，所以剩下的只是包与 rt.js 的续点等于这个算出的续点，仍由对拍支撑。`ro_grow` 的前提不会自动成立（程序体按在场集选），`Ext/RewindOptResume.v` 把它化成计算判定并给出充分条件。rt.js 的两处保守（par 区域里不续、从最后一项留下的项之后续）可以照包的做法改。
   - 宿主改写的对照测试在 fork 线上用宿主剖面跑（`runtime/dsh-fork.js`，loader 的 volatile 提交照 dsh 做，FREER.md 33.8），全部通过。
-  - **基于 fork 的 dsh**（2026-12-26，FREER.md 第 37 节）已收尾。兼容包在 fork 核心（`+fork.10`）上补出 4.2 那一面，替换 dsh 的 `@deepseek-ai/cordis`，dsh 不改源码（deepseek-harness 的分支 `fork-core`，在私有仓库 alpha-beta-eta/deepseek-harness 的 `main`）。版本表里是 `@deepseek-ai/cordis@4.2.1+fork.10`，代际 `dsh-on-fork`，走 fork 线。
+  - **基于 fork 的 dsh**（2026-12-26，FREER.md 第 37 节）已收尾。兼容包在 fork 核心（`+fork.10`）上补出 4.2 那一面，替换 dsh 的 `@deepseek-ai/cordis`，dsh 不改源码（deepseek-harness 的分支 `fork-core`，在私有仓库 alpha-beta-eta/deepseek-harness 的 `main`）。版本表里认的是 `@deepseek-ai/cordis@4.2.1+fork.11`（`.10` 登记为不支持），代际 `dsh-on-fork`，走 fork 线。
     - 真实宿主：26 个场景（原插件与 EDSL 改写）与 4.2.1 对照，原插件只有 image-gen 一处行为不同，是失败按视图清除（37.3、37.6）。
-    - dsh 自己的 vitest（72189 个）：4.2.1 上失败 45 个；只在兼容包上失败的剩 7 个，都查明原因、决定不补（37.6）：4 个是有意保留的 fork 语义（按视图清除 1 个，UPDATING 不可打断 3 个），1 个是失败的作用再撤销时的返回值，1 个是微任务先后，1 个是测试直接引 4.2 源码。
+    - dsh 自己的 vitest（72189 个）：用 60 秒超时时 4.2.1 上失败 17 个，都是环境（WSL 以 root 运行、没有桌面会话等），兼容包上也都失败（默认的 5 秒超时下数字含超时，12-26 记的 45 个即如此）；只在兼容包上稳定失败的剩 7 个（12-27 在 `4.2.1+fork.11` 上复核），都查明原因、决定不补（37.6）：4 个是有意保留的 fork 语义（按视图清除 1 个，UPDATING 不可打断 3 个），1 个是失败的作用再撤销时的返回值，1 个是微任务先后，1 个是测试直接引 4.2 源码。
     - 没做的：dsh 只跟到 0.3.0-rc.4；兼容层碰 fork 内部的地方列在 37.4。
 - 宿主语言用哪一个，原本看抽取路线；抽取随第 8 条冻结，Racket 和 OCaml 两版暂时并行。演算执行这个解释被逐步对拍取代，不再做。
 
@@ -229,7 +229,7 @@
 **当前取舍。** 远期目标，暂时完全不做。
 
 **已有的、与它相邻的工作。**
-- 停在现状，不再往下推：`tla/` 的有界模型。守卫在 HeapLang 里的 Iris 证明（`iris/Guard.v`）已删去，见提交 `7bf8708`。
+- 停在现状，不再往下推：`tla/` 的有界模型。守卫在 HeapLang 里的 Iris 证明（`iris/Guard.v`）已删去，见提交 `5e5c0b8`。
 - 不属于本条：`theories/TwoPhase.v` 证的是演算层面的模拟，归第 1 条；`difftest/Extract*.v` 的抽取只用作测试 oracle，归第 4 条。
 - 一并冻结：EDSL.md 第 9 节第 6 项里的"运行时抽取"，以及调研课题里的 Iris 精化。
 

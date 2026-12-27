@@ -137,7 +137,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | 局部回卷(增量 B) | 有界模型检测:`tla/Rewind.tla`。只对不提供键的 fiber 开放;撤到变化的键上的操作之下,保留其余,等这些键重新可见后从回卷点继续。TLC 在预算 6 上查出:安全、恢复、无死锁、收敛都成立,终态与整体重载相同(`Canonical`)。也查出一个设计上的必要条件:等待中的 fiber 必须随时可以退回整体卸载,否则它等的键若永不回来(提供者被 dispose),它永远停在 Loading。Rocq 版(2026-12-17,`theories/Ext/Rewind.v`):安全、不留痕迹、与整体重载一致(`rewind_confluence`,相对于一次核心执行);2026-12-18 收紧 `es_deeper` 要求进展,证了存在形式的活性(`rewind_settles`)与再深一层的次数上界(`deeper_bound`);2026-12-19 证了终止(`theories/Ext/RewindTerm.v`,不要公平性);第四轮审查后终止不要 `Total`,活性对任意扩展执行(含编排与反应)到达的状态成立(`rewind_settles_orch`),终止推广到夹着不含反应的编排步的执行(`rewind_converges_orch`);2026-12-20 终止只要叶子组件不 spawn,编排步里也可以有非叶组件的反应;2026-12-21 起活性不要程序有界,2026-12-22 起终止也不要(`RewindTerm.v` 改用 `TermWF` 的度量);含叶子反应的编排之后的终止与带编排的合流未做 |
 | 持久状态与迁移(组件 C2) | 完成第 1 步:`theories/NoMigration.v`。撤回 provision 的那一步,它的状态 ≃ 创建时的初始状态(`withdraw_initial`、`withdraw_initial_reachable`),即核心演算卸载时没有可迁移的状态;用到一条新不变式 `OpSrc`(操作项指向视图里解析的 provision,或下方有自己的 `UProv`)。持久部分与 `O-Upgrade` 未做。第 2–4 步已做(2026-12-17,`theories/Ext/Persist.v`;第 1 层活性 `persist_live` 12-18 补上,REVIEW3 B8):持久表放在演算旁边,原子升级 `PUpg` 与"处置、迁移、插入"同执行、拒收时是空操作,合流以持久表为输入 |
 | 两段式运行时(结构化并发 C3) | 完成:`theories/TwoPhase.v`。prepare 之后 commit:落地即 `L-Step`,放弃即 `L-Divert`(只在目标离开承诺视图时),prepare 与丢弃过期的标记不动演算状态(`rstep_sim`);于是运行时的每个执行投影为演算的执行,汇总定理的安全、活性、恢复各层对两种策略都成立(`rt_wf`、`rt_live`、`rt_recovery`)。TLA+ 一侧的 `ImplRecheck` 是同一件事在有界模型上的版本 |
-| Iris(验证 T6、会话 E) | 做过第一步(守卫在 HeapLang 里的实现及其 Iris 证明,`iris/Guard.v`),2026-12-22 已删去(最后见于提交 7bf8708)。与 `Calculus.step` 的精化、连通图方法未做 |
+| Iris(验证 T6、会话 E) | 做过第一步(守卫在 HeapLang 里的实现及其 Iris 证明,`iris/Guard.v`),2026-12-22 已删去(最后见于提交 5e5c0b8)。与 `Calculus.step` 的精化、连通图方法未做 |
 
 ### 不建议做
 

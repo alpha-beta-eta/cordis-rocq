@@ -374,8 +374,8 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | `cordis@4.0.0-rc.16+fork.7` | `fork-rc16` | 私有 fork 的 `main`(`82c36b2` 起) | 同下 | 不支持:加载句柄没有 `settling`,freer 没有 `acquire`(第 35 节) |
 | `cordis@4.0.0-rc.16+fork.8` | `fork-rc16` | 私有 fork 的 `main`(`8a9bd23` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version`,没有 `rawConfig` | 支持,fork 线的后端(第 33 节) |
 | `cordis@4.0.0-rc.16+fork.9` | `fork-rc16` | 私有 fork 的 `main`(`e2c953b` 起,fiber 选项 `resolve`) | 同上 | 支持,同上 |
-| `cordis@4.0.0-rc.16+fork.10` | `fork-rc16` | 私有 fork 的 `main`(`8664587` 起,卸载少等一个微任务) | 同上 | 支持,同上 |
-| `@deepseek-ai/cordis@4.2.1+fork.9` | `dsh-on-fork` | deepseek-harness 本地分支 `fork-core` 的兼容包(第 37 节,`ee53793`),核心是 `+fork.9` | fork 一代的探针,另有 `rawConfig`、`_checkImpl` | 不支持:volatile 配置退回旧值,换隔离域按旧域重载(37.6) |
+| `cordis@4.0.0-rc.16+fork.10` | `fork-rc16` | 私有 fork 的 `main`(`8664587` 起,卸载少等一个微任务;兼容包与 `check.sh` 用的是 `95c2dc2`,其后只改了文档与注释) | 同上 | 支持,同上 |
+| `@deepseek-ai/cordis@4.2.1+fork.9` | `dsh-on-fork` | deepseek-harness 本地分支 `fork-core` 的兼容包(第 37 节,`ee53793`–`49f1c32`),核心是 `+fork.9` | fork 一代的探针,另有 `rawConfig`、`_checkImpl` | 不支持:volatile 配置退回旧值,换隔离域按旧域重载(37.6) |
 | `@deepseek-ai/cordis@4.2.1+fork.10` | `dsh-on-fork` | 同上(`3561a75` 起),核心是 `+fork.10` | 同上 | 不支持:freer 程序的作用套上了 4.2 的撤销规则,`par` 里的获取不按后进先出释放(37.7) |
 | `@deepseek-ai/cordis@4.2.1+fork.11` | `dsh-on-fork` | 同上(`1909126` 起),核心仍是 `+fork.10` | 同上 | 支持,fork 线,状态名从快照读 |
 
@@ -407,7 +407,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 - 拿这份 Cordis 的 `Fiber` 自称表里别的版本:别的代际的因代际对不上被拒;同一代的(fork 的 `.6` 与 `.7`)探针分不开,自称不支持的那个因不支持被拒;自称不认得的版本被拒;
 - 适配层收到另一个类的 fiber 时被拒。
 
-`check.sh` 对五份都跑一遍:dsh 带的,上游 rc.14、rc.15、rc.16 各取版本表登记的提交(`1d10b98`、`2d9c081`、`8dece7f`)从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-<提交>`(12-26 起都钉在登记的提交上,不再用 `D:\cordis`、`D:\cordis-latest` 这类会被拉动的检出,也不跟着镜像分支 `upstream-main` 走;`RC14_REF`、`RC15_REF`、`RC16_REF` 可以改),fork 的工作区(rc.16+fork.10)。上游在 `8dece7f` 之后有 `78f7e37`(改了核心的 `buildStack`,版本号仍是 rc.16),没有登记,`check.sh` 只提示。不在的跳过,并说明跳过了哪一份。兼容包(`dsh-on-fork`)不在其中,它只在真实宿主上对照(第 37 节)。
+`check.sh` 对六份都跑一遍:dsh 带的,上游 rc.14、rc.15、rc.16 各取版本表登记的提交(`1d10b98`、`2d9c081`、`8dece7f`)从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-<提交>`(12-26 起都钉在登记的提交上,不再用 `D:\cordis`、`D:\cordis-latest` 这类会被拉动的检出,也不跟着镜像分支 `upstream-main` 走;`RC14_REF`、`RC15_REF`、`RC16_REF` 可以改),fork 的工作区(rc.16+fork.10),以及试验台里的兼容包(`4.2.1+fork.11`,12-27 起,37.7)。上游在 `8dece7f` 之后到 `eb6d328`(2026-12-27 取)有 5 个提交,改核心的是 `78f7e37`(#444,`buildStack`)与 `dec9e9f`(#484,CLI 启动错误),版本号仍是 rc.16,没有登记;fork 的镜像分支 `upstream-main` 走到别处时 `check.sh` 只提示。不在的跳过,并说明跳过了哪一份。
 
 ### 28.5 后果与没做
 
@@ -449,7 +449,7 @@ fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层
 
 ### 29.3 fork 与上游 rc.16 的一处差别
 
-两者只有一处是适配层看得见的。fork 的 `fix/skip-hooks-of-inactive-fibers`(提交 `f99ab14`,fix(core): skip listeners of a fiber that is not live)让不再 live 的 fiber 挂的监听器收不到任何事件:fiber 一离开 ACTIVE 就停止投递,不等依赖者卸载。第 18 节的作废在途事件靠本 fiber 自己挂的 `internal/status` 监听器看见"自己进入 UNLOADING",到了 fork 上这条事件就投递不到。`test/emit.mjs` 的"作废"一项在 fork 上因此失败(处理器执行了 1 次)。
+两者只有一处是适配层看得见的。fork 的 `fix/skip-hooks-of-inactive-fibers`(分支上的提交 `f99ab14`,整理成线性 `main` 后是 `5f4539d`,fix(core): skip listeners of a fiber that is not live)让不再 live 的 fiber 挂的监听器收不到任何事件:fiber 一离开 ACTIVE 就停止投递,不等依赖者卸载。第 18 节的作废在途事件靠本 fiber 自己挂的 `internal/status` 监听器看见"自己进入 UNLOADING",到了 fork 上这条事件就投递不到。`test/emit.mjs` 的"作废"一项在 fork 上因此失败(处理器执行了 1 次)。
 
 所以 fork 的内核(现在是第 33 节的 `FORK_KERNEL`)把 `selfStatus` 挂在根上下文上(根 fiber 一直 live),off 仍由撤销栈调。适配层另外两处 `internal/status` 监听(按名选择的同步)只看别的 fiber,自己不 live 以后收不到正合适,不改。
 
@@ -579,7 +579,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 | | 通用线 | fork 线 |
 |---|---|---|
-| 跑在哪 | 上游 Cordis(现在是 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1 | 私有 fork(核心 `4.0.0-rc.16+fork.10`)，以及基于 fork 的 dsh(兼容包 `4.2.1+fork.10`，第 37 节) |
+| 跑在哪 | 上游 Cordis(锚定 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1(dsh `9e7a095`，0.3.0-rc.4) | 私有 fork(核心 `4.0.0-rc.16+fork.10`)，以及基于 fork 的 dsh(兼容包 `4.2.1+fork.11`，第 37 节) |
 | 语义由谁实现 | 适配层自己实现：撤销栈、外部世界、持久数据，必要时碰 Cordis 的内部(第 28、29 节)；freer 程序不支持(第 34 节) | fork 的核心与包实现，适配层只做翻译 |
 | 参照 | rt.js 与演算 | 演算；rt.js 是另一份实现，不是规格 |
 | 目标 | 在现有的 Cordis 上兼容地跑 | 语义正确，适配层尽量薄 |
@@ -601,7 +601,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 - **`fiber.fail(reason)`**：加载以外的外部失败(资源自己结束，10.56)，失败属于当前执行的视图，同加载失败。**`fiber.report(error)`** 经 `error` 事件报告。
 - **`serial: true`**：卸载时逐个撤销，后登记的先撤；默认仍并发。这时 provide 的逆不等子 fiber(`fix/wait-children-reading-ancestor-provision` 那一步)：晚于它的子 fiber 已经先撤完，早于它的按 LIFO 在它之后撤，等它就永远等不到。
 - **抛错的加载不回卷。** 依赖在加载中途变了时，核心按"被取代的加载"不记失败，但失败的加载没有续点，整个撤销，不留前缀。
-- **排在退役提供者后面的加载**，等的绑定在加载结束前就撤了时，重新加载，不把抛了错的那次加载提交成 ACTIVE。这是 `feat/queue-retiring-provider`(SUGGESTIONS.md 2.1，已提为 #358)留下的错。
+- **排在退役提供者后面的加载**，等的绑定在加载结束前就撤了时，重新加载，不把抛了错的那次加载提交成 ACTIVE。这是 `feat/queue-retiring-provider`(SUGGESTIONS.md 2.1，问题已报为上游 issue cordiverse/cordis#358)留下的错。
 
 撤销按 LIFO 串行原先打算改核心的默认值。查下来上游 `941dc51`(#418)已经在 `8dece7f` 里：组件 `apply` 交出的 disposer 收进同一个效应，按后进先出逐个撤。所以默认值不改，只给要逐项登记效应的包加了可选的 `serial`。上游作者已经选了默认并发(SUGGESTIONS.md 第 4 节第 1 条)，这一项不送上游。
 
@@ -677,7 +677,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 
 ### 33.6 检查
 
-- **fork 自己的测试**：core、persist、freer、contrib、each、layers、supervisor 七个包 731 个测试全过，lint 干净(`typecheck` 在 freer 测试里有三处 `internal/error` 的类型错误)。全仓库失败的 39 项与 fork 的 `FORK.md` 记的环境失败相同(WSL `/mnt/d` 上的 fs、package-manager、hmr 的文件监视、http 的 WebSocket)。
+- **fork 自己的测试**：core、persist、freer、contrib、each、layers、supervisor 七个包的测试全过（当时记为 731 个，跑法同样没有排除 `.worktrees/upstream`，数里含上游的核心测试；排除后 `95c2dc2` 上共 504 个），lint 干净(`typecheck` 在 freer 测试里有三处 `internal/error` 的类型错误)。全仓库失败的 39 项与 fork 的 `FORK.md` 记的环境失败相同(WSL `/mnt/d` 上的 fs、package-manager、hmr 的文件监视、http 的 WebSocket)。
 - **`edsl/check.sh`** 在两条线上都过，现在的数字见 34.6。fork 线另跑过 `freer-diff.mjs`(当时叫 `layered-diff.mjs`)种子 1–6 各 300 例、种子 7 的 1000 例，全部一致，par 放宽 3、3、1、0、0、0、6 行。
 
 ### 33.7 一路查出的错
@@ -695,7 +695,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 
 - **基于 fork 的 dsh。** 原计划改 dsh 宿主那一层走 fork 的接口(条目配置用 `external` 加 `reconfigure`,持久数据用 `PersistentTable`)。实际改用兼容包,dsh 不改源码,见第 37 节。
 - **后端没有拆成单独的文件**，版本表的条目也没有写明属于哪条线(现在按代际选内核与 `build` 的分支)。检查在 `check.sh` 里按 Cordis 分段，没有按线重排。
-- **宿主改写的测试**在 fork 线上用一个宿主剖面跑(`runtime/dsh-fork.js`，`check.sh` 的 fork 段)，`check.sh` 不起真实宿主。真实的基于 fork 的 dsh 上的对照见第 37 节。剖面给 rc.16 一代的根补上 dsh 插件依赖的 4.2 接口、打开耐心调度。loader 的配置提交由 `plugEntry` 照 dsh 的 loader(`vendor/loader/src/config/entry.ts` 的 `_commitVolatile`)做：只有 volatile 字段变了时不重启，新值写进执行拿着的那些 `Volatile` 引用，只给条目自己的 fiber 发 `loader/volatile-update`；别的字段也变了就是普通更新，重启。rc.16 一代核心不公开校验后的配置，`plugEntry` 经 fiber 选项 `config` 记下，适配层的 `config` 经条目根的 apply 记下(`entryConfigs`)。比较 volatile 以外的字段用 `unvolatile`，是 dsh 的 `equalExceptVolatile` 在没有 Schemastery 时的近似。持久数据仍是条目的配置，不是 `PersistentTable`(33.4)。这样 genui、imagegen、memory 也在 fork 上跑：两代各 11、9、10 项全过。
+- **宿主改写的测试**在 fork 线上用一个宿主剖面跑(`runtime/dsh-fork.js`，`check.sh` 的 fork 段)，`check.sh` 不起真实宿主。真实的基于 fork 的 dsh 上的对照见第 37 节。剖面给 rc.16 一代的根补上 dsh 插件依赖的 4.2 接口、打开耐心调度。loader 的配置提交由 `plugEntry` 照 dsh 的 loader(dsh `9e7a095` 的 `vendor/loader/src/config/entry.ts` 的 `_commitVolatile`)做：只有 volatile 字段变了时不重启，新值写进执行拿着的那些 `Volatile` 引用，只给条目自己的 fiber 发 `loader/volatile-update`；别的字段也变了就是普通更新，重启。rc.16 一代核心不公开校验后的配置，`plugEntry` 经 fiber 选项 `config` 记下，适配层的 `config` 经条目根的 apply 记下(`entryConfigs`)。比较 volatile 以外的字段用 `unvolatile`，是 dsh 的 `equalExceptVolatile` 在没有 Schemastery 时的近似。持久数据仍是条目的配置，不是 `PersistentTable`(33.4)。这样 genui、imagegen、memory 也在 fork 上跑：两代各 11、9、10 项全过。
 
 ### 33.9 形式化
 
@@ -789,6 +789,10 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 - **fork 线**：`freer.mjs` 8 项过，`freer-diff.mjs` 300/300(种子 1，par 放宽 3 行；另跑种子 7，300/300)，`fork.mjs` 500/500，difftest fn 699、gen 707。处理器原样交给包以后，这几项都没有变。
 - `onebot-rw.mjs` 要 `OB_ORIG`，这次没有装原插件，check.sh 跳过了它；它在 dsh 上走的拒绝路径与 `freer.mjs` 相同。
 
+以上是 12-25 的记录。**2026-12-27 重跑**(cordis-rocq `f8fc1f3`；fork 检出 `95c2dc2`，核心 `4.0.0-rc.16+fork.10`；兼容包 `4.2.1+fork.11`；dsh `9e7a095` 带的 4.2.1；上游 `8dece7f`；WSL，node 22.22.1，用时 13 分钟)，`check.sh` 退出码 0，没有跳过任何一段：
+- **通用线**：`freer.mjs`、`freer-diff.mjs`、`onebot-rw.mjs` 在 dsh 与上游 rc.16 上只检查拒绝。difftest 的数与上面相同：edsl 写法在 dsh、rc.16、fork 上都是 553，intersect 0，fn-rc16 672、gen-rc16 680。`explore`(`OPS=1`)：dsh 4.2.1 上 `single` K = 18、124 个节点，`pair` K = 69、1628 个；上游 rc.16 上 23、154 与 74、1821；都是 0 违例(`par-freer` 只在 fork 线)。
+- **fork 线**(fork 的核心与兼容包，两份的数逐个相同)：`freer.mjs` 10 项过，`freer-diff.mjs` 种子 1 是 300/300(par 放宽 0 行)、`KEYS=scoped` 种子 2 是 300/300(放宽 4 行)，`fork.mjs` 500/500 与 difftest fn 699、gen 707(这两项只在 fork 的核心上跑)。`explore`：`single` K = 43、274 个节点，`pair` K = 120、2925 个，`par-freer` K = 140、18700 个，都是 0 违例。
+
 ### 34.7 fork 线对拍补的缺口(12-25)
 
 `freer-diff.mjs` 原先没覆盖宿主定义的作用域上的 on/each、`mount`、层目标的 put、scoped 键模式(EDSL.md 第 9 节第 3 项)。先补了后三样，另外把放开的 par 也接了进来；宿主作用域在本节末尾补上：
@@ -857,7 +861,7 @@ par 交错的范围，fork 线与 rt.js 曾经不同：
 
 **检查。** fork 里 `packages/core/tests/rewind.spec.ts` 新加三项：重启时落地的获取被提交，卸载按后进先出撤掉；等的时候 fiber 被处置；`settling` 只在收尾时为真。`packages/freer/tests/index.spec.ts` 新加五项：`acquire` 的值与撤销次序、重启时与处置时落地的获取、`par` 分支里的获取、试运行。`test/crash.mjs` 34.8 那一项仍要求每个资源只占一份、卸载后都放了，另外要求释放次序处处后进先出：每次撤销都是先放 2 再放 1。34.8 的补偿是先 1 后 2，过不了这一条。dsh 线的生成器、fork 线的生成器与 freer 程序都过。
 
-**形式化**(`errors/theories/Settling.v`、`Compensation.v`)。收尾态的运行时 = 资源账本 + 在途集合 + 停住集合：在途的获取落地时目标已转向，fiber 进停住集合，此后只能 divert 或 restart。证了：每一步都是 `AsyncAcquire.v` 运行时的一步，所以擦掉之后是核心执行(`sstep_project`、`srun_erase`)；停住的 fiber 程序、撤销栈与视图都不变，也就是目标转向之后只落地在途的那一步(`halted_frozen`)；在途的总能落下，停住的总能离开，什么都走不了时两者都空、核心 quiet(`squiet_settled`)；没有 fiber 装着时，入账的获取各计一次(`settling_exact`)。对照的一面是 fork.7 适配层的补偿：获取先交回程序，提交前加载被放弃，就记作孤儿，等同一个 fiber 下一次开始加载时释放。它的核心部分仍是核心执行(`crun_erase`)，可孤儿从没进过日志。`Example.orphan_outlives` 给出一条具体执行：提供者与依赖者两个组件，依赖者的获取交回之后、提交之前被处置。结束时两个 fiber 都已移除，日志为空，获取仍被占着，而核心不会再开始一个不在的 fiber。JS 里重现了(`test/settle.mjs`)：依赖者的异步获取回来以后，隔 k 个微任务处置它，k 从 0 扫到 16(36 节起扫到 60,并加了两步获取)。fork `82c36b2`(核心 `4.0.0-rc.16+fork.7`)加上换成收尾态之前的适配层(cordis-rocq `18a8032`)，生成器插件与 freer 程序都在 k = 0、1 时漏一份，等 2 秒仍占着。适配层在获取回来时查 `fiber.isLive`，处置落在那之后、包的运行循环查 `alive()` 之前，就是这两个位置。fork `8a9bd23`(`.8`)加上 `91da640` 起的适配层，k 取 0 到 16 都不漏；dsh 带的 4.2.1 与上游 rc.16 走 `makeApply`，也不漏。`check.sh` 在每份 Cordis 上都跑它。
+**形式化**(`errors/theories/Settling.v`、`Compensation.v`)。收尾态的运行时 = 资源账本 + 在途集合 + 停住集合：在途的获取落地时目标已转向，fiber 进停住集合，此后只能 divert 或 restart。证了：每一步都是 `AsyncAcquire.v` 运行时的一步，所以擦掉之后是核心执行(`sstep_project`、`srun_erase`)；停住的 fiber 程序、撤销栈与视图都不变，也就是目标转向之后只落地在途的那一步(`halted_frozen`)；在途的总能落下，停住的总能离开，什么都走不了时两者都空、核心 quiet(`squiet_settled`)；没有 fiber 装着时，入账的获取各计一次(`settling_exact`)。对照的一面是 fork.7 适配层的补偿：获取先交回程序，提交前加载被放弃，就记作孤儿，等同一个 fiber 下一次开始加载时释放。它的核心部分仍是核心执行(`crun_erase`)，可孤儿从没进过日志。`Example.orphan_outlives` 给出一条具体执行：提供者与依赖者两个组件，依赖者的获取交回之后、提交之前被处置。结束时两个 fiber 都已移除，日志为空，获取仍被占着，而核心不会再开始一个不在的 fiber。JS 里重现了(`test/settle.mjs`)：依赖者的异步获取回来以后，隔 k 个微任务处置它，k 从 0 扫到 16(36 节起扫到 60,并加了两步获取)。fork `82c36b2`(核心 `4.0.0-rc.16+fork.7`)加上换成收尾态之前的适配层(cordis-rocq `6d08023`)，生成器插件与 freer 程序都在 k = 0、1 时漏一份，等 2 秒仍占着。适配层在获取回来时查 `fiber.isLive`，处置落在那之后、包的运行循环查 `alive()` 之前，就是这两个位置。fork `8a9bd23`(`.8`)加上 `2aa7b05` 起的适配层，k 取 0 到 16 都不漏；dsh 带的 4.2.1 与上游 rc.16 走 `makeApply`，也不漏。`check.sh` 在每份 Cordis 上都跑它。
 
 ## 36. 确定性调度器穷举交错(2026-12-25)
 
@@ -890,7 +894,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 调度器在 `pair` 上 k = 2 时找到它(15 个违例：平静状态不对、全部处置后仍占着、重启时释放次序错)，在 `par-freer` 上 k = 4 时找到 100 个。`settle.mjs` 原先只有一步获取，补成两步，处置推迟到 0 到 60 个微任务：修复之前生成器两步的情形在 k = 2 漏。
 
-**修法**(cordis-rocq `6939452`，`runtime/cordis.js` 的 `effectOf`)。发出获取的 effect 登记一个撤销项：如果 `acquire` 没有认领这次获取，就等它落地，再释放。撤销项在撤销栈里发出它的那个 effect 的位置上，核心等撤销交回的 promise，所以次序仍是后进先出。`acquire` 开始时先认领；已被撤销项认领的，说明这次加载已被放弃，`acquire` 以操作失败结束。
+**修法**(cordis-rocq `5ab48a3`，`runtime/cordis.js` 的 `effectOf`)。发出获取的 effect 登记一个撤销项：如果 `acquire` 没有认领这次获取，就等它落地，再释放。撤销项在撤销栈里发出它的那个 effect 的位置上，核心等撤销交回的 promise，所以次序仍是后进先出。`acquire` 开始时先认领；已被撤销项认领的，说明这次加载已被放弃，`acquire` 以操作失败结束。
 
 **形式化**(`errors/theories/Settling.v`)。`pending_loading`：在途的 fiber 总在 Loading。`pending_waits`：保持在途的一步，要么核心不动，要么是别的 fiber 的一步。所以在 `Settling.v` 的运行时里，发出与落地仍是程序的同一步。`Split` 一节去掉这个等待：发出以后 fiber 可以照常 divert、卸载、移除，落地时 fiber 已经不在 Loading，获取就记进 `lost`。`Table.lost_outlives` 是一条具体执行：提供者与依赖者两个组件，依赖者发出获取以后被处置。结束时没有 fiber，日志为空，`lost = [2]`。上面的修法让撤销等落地，就是把 `swaits` 补回来；这一点是论证，没有证明。
 
@@ -898,15 +902,17 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 窗口与 K 由调度器自动量出。“穷举”指在 K 以内、`OPS` 个操作以内的全部调度，没有截断。
 
-**`OPS=1`**(适配层与调度器是后来提交为 `6939452`、`41991dd` 的内容；fork 核心是 `.8`，跑在 `178bd46`，它在 `8a9bd23` 之后只改了测试)：
+35、36 节的量是在本地的中间提交上跑的，推送前按语义合并过；下面写的是公开历史里含同一改动的提交：`6d08023`(fork.7 的补偿)、`2aa7b05`(35 节的收尾，修复 36.3 之前)、`5ab48a3`(36.3 的修复、调度器与 `Settling.v` 的 `Split`)。合并时同一提交里还有别的改动，所以表里的数是当时的记录，不保证在这些提交上逐个重现；现在的数见 34.6。
+
+**`OPS=1`**(适配层与调度器是后来提交为 cordis-rocq `5ab48a3` 的内容；fork 核心是 `.8`，跑在 `178bd46`，它在 `8a9bd23` 之后只改了测试)：
 
 | 核心 + 适配层 | `single` | `pair` | `par-freer` |
 |---|---|---|---|
 | fork `.8` + 修过的适配层 | K = 44，280 个节点，0 违例 | K = 121，2949 个节点，0 违例 | K = 141，18832 个节点，0 违例 |
-| fork `.8` + 修复之前的适配层(`5dfe6f7`) | 0 违例 | k = 2 处 15 个违例 | k = 4 处 100 个违例 |
-| fork `82c36b2`(`.7`) + 补偿的适配层(`18a8032`) | k = 0 处有违例 | k = 0 处漏，释放次序也错 | k = 0 处漏，释放次序也错 |
+| fork `.8` + 修复之前的适配层(`2aa7b05`) | 0 违例 | k = 2 处 15 个违例 | k = 4 处 100 个违例 |
+| fork `82c36b2`(`.7`) + 补偿的适配层(`6d08023`) | k = 0 处有违例 | k = 0 处漏，释放次序也错 | k = 0 处漏，释放次序也错 |
 
-**`OPS=2`**(cordis-rocq `9359bba`，fork `178bd46`，核心是 `.8`；dsh 是 deepseek-harness `9e7a095` 带的 `@deepseek-ai/cordis@4.2.1`，上游 rc.16 是 `8dece7f`)：
+**`OPS=2`**(cordis-rocq `5ab48a3`，fork `178bd46`，核心是 `.8`；dsh 是 deepseek-harness `9e7a095` 带的 `@deepseek-ai/cordis@4.2.1`，上游 rc.16 是 `8dece7f`)：
 
 | 核心 | 场景 | 方式 | 窗口 / K | 节点 | 平静结果 | 违例 | 用时 |
 |---|---|---|---|---|---|---|---|
@@ -966,7 +972,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
   - 这是 fork 的"失败按视图记录"(`errors/ViewFail.v`):依赖换了实现,失败就清除。EDSL 的改写在两边都恢复,因为适配层在通用线上自己实现了 ViewFail(29.2)。
 - **其余差异都不是行为**,有四类:
   - 通用线的 EDSL 插件每个 fiber 下有一个同名的子 fiber,fork 线上没有这一层。
-  - 4.2 的内部字段 epoch,fork 上没有。
+  - 内部字段 `_runner.epoch` 的形状:4.2 上是字符串(修订号加注入服务的 uid),fork 上是从 0 起、由 `_bump` 递增的数(fork `95c2dc2` 的 `fiber.ts`)。
   - `internal/get`、`internal/service` 等监听表:fork 转发这些事件,4.2 的 `_hooks` 里看不到;另外还有监听器的次序不同。
   - 随机的条目 id 与会话 id;edsl-memory 有一个定时器计数早一步从 5 降到 4,两边最后都是 4。
 - **两边相同的已知问题**:原插件 context 与它的改写里 `heads`、`snapshot` 两个子插件失败(`Cannot read properties of undefined (reading 'bind')`),4.2 上一样,是插件与 dsh 0.3 不兼容。
@@ -981,7 +987,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
   - 往 fork 导出的 `symbols` 上加 `effect`。
   - 生成器作用的撤销函数经私有的 `_collect` 收进兼容层自己的列表。
   - 换掉私有的 `_waitChildren`(撤掉服务时等子 fiber)与 `_advanceInactive`(没有执行的 fiber 被处置时先撤销剩下的作用)。
-  - 构建时替换核心模块私有的 `isDetached`(37.5)。这是唯一一处按源码改核心,原文对不上就让构建失败。
+  - 构建时替换核心的 `isDetached`(37.5;它从 `events.ts` 导出、标为 `@internal`,但 `events.ts` 与 `component.ts` 经本模块的绑定调用它,从外面换不掉)。这是唯一一处按源码改核心,原文对不上就让构建失败。
 - 全局的 `internal/update` 登记了但不转发。loader 只用它写日志。
 - `runtime/dsh-fork.js` 的宿主剖面还留着:`check.sh` 不起真实宿主,靠它在 fork 线上跑宿主改写的测试。
 - `checker/real/run.sh` 每跑一个场景漏下一个 dsh 宿主进程(npx 起的 `node .bin/dsh web`,`kill_tree` 没杀到)。两轮对照漏了上百个,事后清掉了;`checker/` 封存,没有改。
@@ -994,7 +1000,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 - worker 限到 6 个。按 32 核全开时,WSL 的虚拟机(24 GB)被拖垮重启。
 - typert 生成 `ctx.remote` 的类型要靠类型分析,tsconfig 的路径指到兼容包时它拿不到类型。所以兼容包旁边放一份 `index.d.ts`,转出 4.2 源码的类型:兼容包对外承诺的就是 4.2 的接口。
 
-**结果。** 测试 72189 个。
+**结果。** 测试 72189 个。下表各行用 vitest 默认的 5 秒超时,失败数里含超时,随同时在跑的东西变;不含超时的基线见 37.7 末尾(4.2.1 失败 17 个,都是环境)。
 
 | | 失败 | 跳过 |
 |---|---|---|
@@ -1047,7 +1053,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 - **监听器一直收到事件,直到被撤销。** 修好 5 个,弄坏 1 个。
   - fork 的派发跳过 fiber 已离开 ACTIVE 的监听器(`isDetached`),4.2 的监听器要等它的作用撤销才停。
   - 会话的 jsonl 持久层经 `session/event` 监听器落盘。处置根 fiber 时,持久层在等依赖者卸载(已离开 ACTIVE),agent 中止时写下的 `turn/end`(`aborted`)写进了内存却没落盘,下次启动修复成 `interrupted`。session-auto-resume 的 2 个、agent-initiator、auto-review、claude-code-mods 各 1 个因此而起。
-  - `isDetached` 是核心模块私有的函数,兼容层从外面换不掉,所以构建时替换源码。
+  - `isDetached` 虽从 fork 的 `events.ts` 导出(标为 `@internal`),核心内部经本模块的绑定调用它,兼容层从外面换不掉,所以构建时替换源码。
   - 弄坏的是 cua 的 1 个:一个作用同时登记 `agent/created` 监听器和最后撤销的 `closing = true`。fork 等依赖者卸载完才撤销这个作用,`closing` 置得晚,监听器照样跑,把工具登记上了。
 - **PENDING、FAILED 的 fiber 上建作用。** 62 个里修好 5 个,另外免掉 client/modules 的 1 个回归。
   - 4.2 只在已处置或 UNLOADING 时不许建作用,fork 只许活的 fiber 建。dsh 在 `internal/plugin` 监听器里给刚建的 fiber 挂清理;client/modules 给加载失败的条目重试时,经 `internal/config` 建作用。
@@ -1086,7 +1092,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 - **核心不再靠 fiber 公开的 `then`。** 只有根 fiber 的 `dispose` 还在 `await this`,改成等 `settle()`。这样宿主可以把 `then` 去掉。兼容包就从原型上删掉它,`await()` 交回 fiber 本身,37.5 里的代理与替身都不要了,只差身份的失败随之消失。37.5 说"在原型上删掉 `then` 新坏 40 个",是因为那时核心还靠它。
 - **卸载少等一个微任务。** `_unload` 开头的那次等待只在两种情形保留:这个 fiber 有正在同步执行的 setup(它的撤销函数还没登记),或者有 abort 信号要发。别的时候撤销函数早一步开始,与处置赛跑的工作看到的次序同 4.2。
   - 这一处先做错过一次。`serial` 的组件(freer 程序)没有效应可撤时,`_unload` 里一次等待都不剩,同步走完并开始了新的加载,外层随后又把状态写回 UNLOADING。等它安定的一方就在已经完成的卸载上空转,进程占满 CPU。
-  - fork 自己的 853 个测试没有查出来,是 `freer-diff` 的种子 1 第 72 例查出来的。现在保证至少让出一次,核心加了一项测试,改之前确实失败。改后种子 1–5(2、4 用 scoped 键模式)各 300 例全部一致。
+  - fork 自己的测试没有查出来(当时记为 853 个,但那次的跑法没有排除 `.worktrees/upstream`,把上游 `8dece7f` 的 349 个核心测试也算了进去;排除后,fork 七个包在 `95c2dc2` 上共 504 个,全过),是 `freer-diff` 的种子 1 第 72 例查出来的。现在保证至少让出一次,核心加了一项测试,改之前确实失败。改后种子 1–5(2、4 用 scoped 键模式)各 300 例全部一致。
 
 **兼容层补的。** 前两项是真问题:在真实的 dsh 里也会出错,不只是测试失败。
 
@@ -1136,3 +1142,19 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 兼容层变了,版本号加一成 `4.2.1+fork.11`(deepseek-harness 分支 `fork-core` 的 `1909126`),核心仍是 `cordis@4.0.0-rc.16+fork.10`;版本表里 `+fork.10` 改为不支持,写明原因。在 `.11` 上这一组全过,`explore` 三个场景的节点数与 fork 的核心相同(274、2925、18700),0 处违例。
 
 **真实宿主复跑。** 试验台换成 `.11` 以后,37.3 的 13 个脚本、26 个场景重跑(`DSH_HOST=dsh-host-fork ALLOW_RISK=1`),全部正常退出。驱动的输出(`checker/real/show.mjs`)与 `.10` 那一轮逐行相同,只有两个 memory 场景差在随机的 8 位条目 id 上。fork 线上 EDSL 插件交给 freer 跑,改写的 13 个场景都走过这次改的路径,结论不变。
+
+**dsh 自己的测试在 `.11` 上复跑(2026-12-27)。** deepseek-harness `fccfc3f`(兼容包 `4.2.1+fork.11`,核心 fork `95c2dc2`),
+WSL(以 root 运行)、node v24.24.0。
+
+- 照 `test.sh` 的默认设置(vitest 每个测试 5 秒超时、6 个 worker):测试 72189 个,4.2.1 失败 82、兼容包失败 100,跳过都是 292。
+  4.2.1 的 82 个里 64 个是 5 秒超时(报错只有 `STACK_TRACE_ERROR`,耗时正好约 5000 ms),集中在 client-ui-forge、worktree、
+  exec-host-ssh 这些要起 git、ssh、宿主的慢测试上。超时多少看同时在跑什么:37.6 记的 4.2.1 失败 45 个、兼容包 135 个
+  (后者是两半同时跑的),和这里的 82、100 都含超时,彼此不可比。
+- 两边都加 `--testTimeout=60000` 再完整跑一遍(`sh vendor/cordis/fork/test.sh base --testTimeout=60000`,`fork` 同):
+  4.2.1 失败 17、兼容包失败 25,跳过都是 292;4.2.1 的 17 个兼容包上也都失败。这 17 个与 Cordis 无关,是环境:root 绕过了
+  "没有权限就报错"的几个测试(out-of-process、agent-instructions、storage-sqlite、cordis-include-journal 等),没有桌面会话
+  (GIO、文件管理器、open-in-app),真实的 Claude Code SDK(subagent-claude-code 3 个),沙箱(exec-host 3 个、bash-sandbox)。
+- 只在兼容包上失败的 8 个:37.6 的 7 个,加上 session-persistence-sqlite 的 `cold.spec.ts` 一个计数断言。它在 5 秒超时那一轮
+  只在 4.2.1 上失败(期望 34 得 22),单独重跑也时过时不过,与 Cordis 无关。所以只在兼容包上稳定失败的仍是那 7 个。
+
+以后量这个差距用 60 秒超时:`test.sh` 随后改成默认 `--testTimeout=60000`(`DSH_TEST_TIMEOUT` 可改);4.2.1 上的 17 个是这台 WSL(root)上的基线。

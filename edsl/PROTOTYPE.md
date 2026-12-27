@@ -71,7 +71,7 @@ dune 在 `/mnt/d` 上建不了 socket,构建目录要放在 Linux 文件系统�
 |---|---|
 | `Promise.all` 并发执行 fiber 上的 disposer(差异 e) | `apply` 交出的第一项是唯一的 fiber 级 disposer,它按逆序逐项 `await` 适配层自己的撤销栈。`ctx.provide`、`ctx.plugin`、`ctx.on` 的 disposer 一登记就从 fiber 上摘下,放进撤销栈。这是唯一碰 Cordis 内部(`fiber._disposables`)的地方 |
 | 启动函数中可以任意 `await` | `apply` 返回 async 生成器,一条指令一次迭代;Cordis 在两次迭代之间检查 epoch,变了就放弃加载 |
-| 按回调身份注销(上游 #242 之前,dsh `87fda08` 之前;现在两个 Cordis 都按 hook 身份) | 贡献是条目对象,撤销时按身份删掉这一项,值经 `seal` 包装、撤销即作废 |
+| 按回调身份注销(上游 #242 之前,dsh `87fda08` 之前;上游 `8dece7f` 与 dsh `9e7a095` 带的 Cordis 都已按 hook 身份) | 贡献是条目对象,撤销时按身份删掉这一项,值经 `seal` 包装、撤销即作废 |
 | `ctx.get` 可读任意服务 | 读写只按声明的 inject/optional/provide 解析;服务名是 `edsl_<键>` |
 
 守卫不用另做:Cordis 卸载提供者之前本来就先等全部依赖者卸载(dsh `fiber.ts:734-740` 的 `_unload`)。
@@ -1219,7 +1219,7 @@ facts 被占时只有 facts 的子插件 FAILED。变异检查:端口丢掉 prep
 子插件 FAILED。变异检查:part 的释放不运行清理、`toolChange` 给每个回调一个新数组,都让测试失败。**在真实宿主上**
 (`checker/real/run-ops.sh life`,dsh 0.2.2-rc.5,场景 `make-ops-life.mjs`)正常路径上每个 agent 的工具逐个相同,监听器数相同(改写多一个 `tools/change`,没有 `internal/dispatch`,`dsh-ops/modes`
 不经宿主);停用后监听器、段、`ops_*` 都为 0。段名 `mode-ptc`
-被占时查出原插件的泄漏:`publication/ptc.js` 里提示段的 effect(第 374 行)在注册清理的 effect(第 375 行)之前,回调的 fiber 失败
+被占时查出原插件的泄漏:dsh-ops 0.5.5 的 `lib/publication/ptc.js` 里提示段的 effect(第 374 行)在注册清理的 effect(第 375 行)之前,回调的 fiber 失败
 而它在共享 ownership 表里的行留下,照样 attach agent,ptc 预设的 a5 仍有 18 个 `ops_*` 且无人维护,重启后段名序号爬到 `mode-ptc:3`、
 `:4`。改写在回调完成之后才 put 段,put 失败时 part 释放、原插件的清理照常运行,a5 的工具收回。Windows 上(`checker/real/run.ps1`)同样复现。
 

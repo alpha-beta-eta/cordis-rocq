@@ -2,7 +2,7 @@
 
 日期：2026-12-12。对照对象：`Summary.v` 的四条（安全、活性、恢复精确性、合流），[docs/properties/LOCALITY.md](../properties/LOCALITY.md) 的波及范围（L1–L5、F、C-loc、Live-loc、Rec-loc、M0–M3），以及 [docs/properties/PROPERTIES.md](../properties/PROPERTIES.md) 计划中的 P1 可替换性、P2 无毛刺、P3 事件投递、P4 重载保留状态。
 
-材料来自五份调研笔记（2026-12-22 已删去，最后见于提交 b3e4d09 的 `research/research_notes/相关研究保证的大性质/`；本报告已改正其中的错误），覆盖九个领域：动态软件更新、组件模型与动态重配置、插件与模块系统、结构化并发与监督、反应式/增量计算/构建系统、声明式协调与部署、对象能力与隔离、信息流、可逆计算与补偿。已有报告写过的系统介绍不重复，只在映射时引用：[README.md](README.md)、[components-dsu.md](components-dsu.md)、[incremental.md](incremental.md)、[concurrency.md](concurrency.md)、[reversibility.md](reversibility.md)、[isolation.md](isolation.md)、[locality.md](locality.md)。
+材料来自五份调研笔记（2026-12-22 已删去，最后见于提交 5705da6 的 `research/research_notes/相关研究保证的大性质/`；本报告已改正其中的错误），覆盖九个领域：动态软件更新、组件模型与动态重配置、插件与模块系统、结构化并发与监督、反应式/增量计算/构建系统、声明式协调与部署、对象能力与隔离、信息流、可逆计算与补偿。已有报告写过的系统介绍不重复，只在映射时引用：[README.md](README.md)、[components-dsu.md](components-dsu.md)、[incremental.md](incremental.md)、[concurrency.md](concurrency.md)、[reversibility.md](reversibility.md)、[isolation.md](isolation.md)、[locality.md](locality.md)。
 
 "大性质"指能用一句话向不读证明的人讲清楚的保证。笔记中凡是关于本仓库的说法（"按构造成立""由某定理推出""某定理已有"），都在 `theories/` 与两份设计文档里核对过；核对不了的标为**推测**。文献的核实程度沿用笔记的标注，不升级，记号见参考文献一节开头。
 

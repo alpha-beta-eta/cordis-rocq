@@ -4,7 +4,10 @@
 // 生成的插件与 rt.js 用同一种形状:{ name, inject, optional, provide, body },body 是交出指令 I.* 的生成器。
 // toCordis(plugin) 把它变成 Cordis 插件 { name, inject, apply },不引用 Cordis 本身,只用 apply 收到的 ctx。
 //
-// 支持三份 Cordis(edsl/FREER.md 第 28、29、33 节):dsh 带的 4.2.1,上游 rc.16,与私有 fork 的 rc.16+fork.10。
+// 支持的 Cordis 按代际分两条线(edsl/FREER.md 第 28、29、33、37 节;版本表在 cordis-versions.js):
+//   通用线  dsh 带的 @deepseek-ai/cordis@4.2.1 (dsh 9e7a095, 0.3.0-rc.4)、上游 cordis@4.0.0-rc.16 (8dece7f);
+//   fork 线 私有 fork 的 cordis@4.0.0-rc.16+fork.8–.10、换上 fork 核心的 dsh 兼容包 @deepseek-ai/cordis@4.2.1+fork.11。
+// 下面说的 Cordis 与演算的差别、碰内部的几处都是通用线的; fork 线见 FORK_KERNEL 与 nativeFreer。
 // 碰 Cordis 内部的几处都经按代际的内核 K() 走,下面写的是共同的做法,括号里注明各代的内部。fork 的内核只用公开接口:
 // 演算要的语义(失败按视图记录、串行撤销、可选依赖、回卷)在 fork 里,适配层在 fork 上不碰任何私有成员(第 33 节)。
 //
@@ -180,7 +183,7 @@ const RC16_KERNEL = {
 //   - 失败按视图记录 (依赖换了实现或消失就清除) 是核心自己的, viewFail 什么也不做;
 //   - 外部失败用 fiber.fail, 报告用 fiber.report, 失败的原因从 snapshot 读;
 //   - 可选依赖用核心的 optional 与 fiber.present (build), freer 程序交给 fork 的 @cordisjs/freer (nativeFreer)。
-// fork 的 f99ab14 让不再 live 的 fiber 的监听器收不到任何事件 (离开 ACTIVE 即停止投递, 不等依赖者卸载), 本 fiber 进入
+// fork 的 f99ab14 (分支 fix/skip-hooks-of-inactive-fibers; 线性 main 上是 5f4539d) 让不再 live 的 fiber 的监听器收不到任何事件 (离开 ACTIVE 即停止投递, 不等依赖者卸载), 本 fiber 进入
 // UNLOADING 的那条 internal/status 因此到不了它自己挂的监听器: 看自己离开的监听挂在根上下文上 (根 fiber 一直 live)
 const FORK_KERNEL = {
   native: true,

@@ -18,11 +18,11 @@ deepseek-harness 源码。
 
 | 原语 | 插件(审计记录) | 审计发现的问题 | 宿主现状 |
 |---|---|---|---|
-| **计时器**:单次、周期、轮询、节流/防抖 | 几乎全部。有问题的:token-diet (`lib/host/budget.js:448` 卸载不清)、mobile-plugin (两个不登记的 `setTimeout` kick、Active 后才登记的 `setInterval`)、ops (模块级 3 秒清扫)、session-superagent (手写 `teardown`,先清旧实例)、whale-widget (disposer 延后登记)、wallpaper-engine (失败时已建的清扫计时器不清)、prime-memory (`apply` 末尾才登记)、onebot-qq 与 dsh-im (按会话手工簿记)、dsh-remote (`setTimeout(publish,2000)`) | 延后登记、中途抛错泄漏、手工簿记 | **已有**:`@deepseek-ai/cordis-plugin-timer`(`vendor/timer`),`ctx.setTimeout`/`setInterval`/`timeout`/`interval`/`throttle`/`debounce` 都经 `ctx.effect` 挂在调用者 fiber 上 |
+| **计时器**:单次、周期、轮询、节流/防抖 | 几乎全部。有问题的:token-diet (0.1.0 的 `lib/host/budget.js:448` 卸载不清)、mobile-plugin (两个不登记的 `setTimeout` kick、Active 后才登记的 `setInterval`)、ops (模块级 3 秒清扫)、session-superagent (手写 `teardown`,先清旧实例)、whale-widget (disposer 延后登记)、wallpaper-engine (失败时已建的清扫计时器不清)、prime-memory (`apply` 末尾才登记)、onebot-qq 与 dsh-im (按会话手工簿记)、dsh-remote (`setTimeout(publish,2000)`) | 延后登记、中途抛错泄漏、手工簿记 | **已有**:`@deepseek-ai/cordis-plugin-timer`(`vendor/timer`),`ctx.setTimeout`/`setInterval`/`timeout`/`interval`/`throttle`/`debounce` 都经 `ctx.effect` 挂在调用者 fiber 上 |
 | **长寿子进程** | ds-harness-remote (codex/ACP 后端)、connect-workbuddy (turing SDK、`codebuddy` CLI)、mobile-plugin (隧道)、dsh-pet (Electron Helper)、prime-memory (嵌入 fork、外部驱动)、wallpaper-engine (ffmpeg,可能 `detached`)、dsh-im (托管 `dsh`) | 登记晚于启动 (prime-memory 中间十余处 `await`);由外壳或模块级对象持有,不归 fiber | **半有**:`ctx.subprocess.spawn` 受管,但进程随**提供者**撤销(`subprocess-local` 的 `disposeManagedProcesses`),不随调用者;调用者只能自己传 abort signal |
 | **按调用的短命子进程** | skills-manager (`git`)、windows-mcp (`uv tool install`、PowerShell)、onebot-qq (STT)、free-search (`execFile` 外部 CLI)、whale-widget (`npm view`)、ops (Windows ACL)、mnemon (`runProcess`)、agent-compare (预览、安装)、session-superagent | 路由或工具处理器里起的,不随卸载停止 (skills-manager 默认超时 900 s) | 同上 |
 | **Worker 线程** | dsh-context (worker 池,✓ 已登记)、cost-meter (账本写入)、prime-memory (`stores.backend`) | prime-memory 登记延后 | 无 |
-| **监听端口的服务器** | image-gen (OAuth 回调,固定端口 `server.listen(port)`,不登记)、connect-workbuddy (loopback shim,构造即 `listen`)、wallpaper-engine (媒体源 HTTP,`lib/media-origin.js:140-184`)、onebot-qq (反向 WS,端口 8643) | 不登记;**端口号是登记名**,固定端口与登记名一样会撞 (审计第 4 节 R3) | 无。能走宿主 `webServer` 的路由就不必自己 listen |
+| **监听端口的服务器** | image-gen (OAuth 回调,固定端口 `server.listen(port)`,不登记)、connect-workbuddy (loopback shim,构造即 `listen`)、wallpaper-engine (媒体源 HTTP,1.4.3 的 `lib/media-origin.js:140-184`)、onebot-qq (反向 WS,端口 8643) | 不登记;**端口号是登记名**,固定端口与登记名一样会撞 (审计第 4 节 R3) | 无。能走宿主 `webServer` 的路由就不必自己 listen |
 | **出站连接** | onebot-qq (正向 WS)、qqbot (官方 SDK)、dsh-im (各通道)、ds-harness-remote (P2P/中转) | 多数在 `ctx.effect` 里,重连逻辑在 SDK 内部 | 无 |
 | **文件或 DOM 监视** | dsh-remote (auto-push watcher,放在私有 Map 里统一回收)、archive-manager 与 skills-manager 客户端 (监视 `document.body`)、prime-memory 客户端 (`body[data-mem-icon-bodywatch]` 防重复) | 统一回收,不能单独撤 | 无 |
 | **客户端 DOM 节点** | deep-view (`<style>`,✓ 拆除时移除)、qqbot (`<style>`,按 id 幂等,不移除)、genui (`<script type=module>`) | 不移除 | 无 |
@@ -34,7 +34,7 @@ deepseek-harness 源码。
 - 计时器的原语**宿主已经有**,审计里的计时器问题全是没用它。对 EDSL 来说只差把它接成端口或资源。
 - 子进程的缺口是**所有者**:`subprocess` 服务管住了进程(Job、scope),但它的生命期跟提供者走。要的原语是
   "随调用者 fiber 撤销而终止"的 spawn,即在调用者的 `ctx.effect` 里建一个 AbortController、把它的 signal 传给
-  `spawn`。dsh 的 Cordis 核心不给 fiber 一个 abort signal(dsh 的 `vendor/cordis/src` 里没有),只能这样拼。(上游 #441 起
+  `spawn`。dsh 的 Cordis 核心不给 fiber 一个 abort signal(dsh 的 `vendor/cordis/src` 里没有,到 `9e7a095` 即 0.3.0-rc.4 仍没有),只能这样拼。(上游 #441 起
   有了 `fiber.signal`,fiber 开始卸载即 abort,上游 `8dece7f` 的 `fiber.ts:1192`;dsh 的 Cordis 同步之后可以直接传它。)
 - 监听端口的原语有登记名问题:端口号由插件选,与工具名、provider id 一样需要相遇受控,冲突应在获取时拒绝。
 - 短命子进程的逆是"终止",但它通常是工具或路由**调用期**的效应,属于 5.2 所说"闭包的作用域"那一类:要的是
