@@ -3,7 +3,7 @@
 设计见 [EDSL.md](EDSL.md)。同一个 tagless final 签名的两个实现,对同一组示例插件
 生成逐字相同的 AST、JS 与分析报告。
 
-用这门语言写插件:入门看 [TUTORIAL.md](TUTORIAL.md)(例子在 `tutorial/`,`check.sh` 每次都跑),逐条的规则看 [REFERENCE.md](REFERENCE.md)。
+用这门语言写插件:入门看 [TUTORIAL.md](TUTORIAL.md)(例子在 `tutorial/`,`check.sh` 每次都跑),逐条的规则看 [REFERENCE.md](REFERENCE.md)。形式背后的原则与可以收拢的地方看 [PRINCIPLES.md](PRINCIPLES.md)。
 
 ## 两条线
 

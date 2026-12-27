@@ -11,6 +11,7 @@
 `@deepseek-ai/cordis@4.2.1`、上游 rc.16 与私有 fork(第 28、29、33 节),12-26 起还认换上 fork 核心的 dsh 兼容包(第 37 节);freer 程序只在 fork 线上跑(第 34 节)。哪些文件、测试属于哪条线,见 [README.md](README.md)"两条线"。
 第 10 节(原型记录)与第 21–37 节(freer 扩展与两条后端线)的正文分别在 [PROTOTYPE.md](PROTOTYPE.md) 与
 [FREER.md](FREER.md),节号不变。
+从现有形式归纳的设计原则(2026-12-27)见 [PRINCIPLES.md](PRINCIPLES.md)。
 
 ## 1. 动机
 
