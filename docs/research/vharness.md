@@ -421,6 +421,13 @@ Cordis 只是 veriDSH 那个专用内核要对接的插件运行时之一。
 - §1、§5.3 说适配规则由静态分析检查,§7.1 说它查 86 个垫片文件,用时 151 ms。仓库里没有找到这个分析器;
   `scripts/verify-*.ts` 都是 DSH 上游原有的 lint。
 
+- 仓库自己承认这一点。`docs/sedsh/ARCHITECTURE.md` 写的是"The kernel and adapter sources are private. This
+  checkout can verify the pinned artifacts but cannot rerun the proofs."`vdsh --vh-verify` 名字像是在验证,
+  实际只比较嵌入的内核字节、`wasm-manifest.json` 与 `vh_dsh_wasm.wasm` 三者的 SHA-256(`apps/cli/src/kernel.ts`),
+  只能发现同一检出里的不一致,说明不了这份二进制出自哪份证明过的源码。
+- 规范连论文里也没有。G1–G3 只有 Definition 1 的文字描述,`AbsStep` 只给了名字,没有内容。§4.1 说接口细节
+  "in the appendix",可 v1 在参考文献之后就结束了,没有附录;§1 只说"必要时"会考虑发扩展版。
+
 对一篇讲验证的论文来说,规范写得对不对是关键,而规范恰恰没有公开。论文自己在 §6 说 LLM 写证明时常为了通过检查
 削弱后置条件,这更说明规范需要公开出来让人看。
 
@@ -429,6 +436,11 @@ Cordis 只是 veriDSH 那个专用内核要对接的插件运行时之一。
 - **启动进程的那一层是测出来的,不是证出来的。** 13 条适配规则只经过静态分析、故障注入和差分模糊测试。
   "claim 之后不许 await"、"挂起回来要重查取消"这类规则,正是论文批评的那种靠人遵守的纪律(§2.2 Finding 3),
   只是从整个仓库挪到了较小的一块地方。
+- **以下几件事都落在垫片身上,不在任何定理里。** 交给 `claim_cap` 比较的字节,就是随后交给 OS 的字节;
+  发给 LLM 的 prompt 正文,确实按内核投影出的消息 ID 顺序拼装(内核只见 ID,不见正文,§4.1);插件不绕过
+  四个关口直接调用 fs 或 spawn。§1 说的"complete mediation"取决于最后这一条。恶意插件被明确划在范围之外(§3.1)。
+- **组合这一层只做了 veriDSH。** §5.3 写明是"composes veriDSH with the host shim",没说 veriPi 有没有对应的
+  组合证明。veriPi 那边能确定的只有内核的单步精化与迹归纳。
 - **"薄"垫片并不薄。** 两个系统的垫片合计 17 315 行 TS,比全部已验证的 14 320 行 Rust 还多(§6;第 8.4 节)。
   论文只给了各自垫片的行数(veriPi 7.3K、veriDSH 11.4K),没给各自内核的行数,单个系统没法比。
 - **只证安全,不证活性。** 挂起的续延、超时后隔离的处置函数都可能让一轮卡住,论文没有活性定理。
@@ -447,6 +459,12 @@ Cordis 只是 veriDSH 那个专用内核要对接的插件运行时之一。
 - **"避免 52.0%"是论证得出的,不是复现出来的。** 原文是"structurally prevent"。实际跑过的只有 63 个场景,
   由作者构造,怎么选的论文没有说;按 G1–G3 的分类组织,拿来测照着 G1–G3 设计的系统,"全部拦截"不出意料。
   验证也没有在上游发现任何新 bug(第 4 节)。
+- **"17 719 个上游测试全部通过"针对的是论文的基线。** 那是 DSH 0.2.2-rc.1 和 Pi 1.4.0(§7.4)。当前发布的
+  veriDSH rc.4,自己的 `docs/SECURITY_DIFFERENCES.md` 写明:上游测试命令保留原断言时,有 9 个用例会失败
+  (对照上游 `22a53e17f6`;liveshare 5 个,session-reference 1 个,fs-exec-host 2 个,claude-code-mods 1 个),
+  原因是有意收紧的行为(工作区外路径一律拒绝、发布前要能读原文件比摘要等)。这些改动本身说得通,但说明
+  "不改断言、全部通过"只是某一个版本的结果,不是一直成立的。
+- §3.3 说一轮的组合控制路径"takes 12.7 s (< 0.13%)",按上下文应当是 12.7 μs,大概是排版丢了单位符号。
 - **"async safety 是新的正确性性质"主要是起了个名字。** 它是三条领域不变式的合取:G1 是 LLM API 本来就要求的
   调用与结果配对,G2 是能力加 TOCTOU 防护,G3 是插件生命周期。Definition 2 第 (2) 条就是分布式系统里的
   fencing token:带 epoch 的消息过期即拒收。工程上没有问题,但算不上 linearizability 那种层次的新概念。
@@ -456,6 +474,9 @@ Cordis 只是 veriDSH 那个专用内核要对接的插件运行时之一。
 论文评测 DSH 0.2.2-rc.1(Cordis 4.1.0),仓库当前跟的是 v0.3.0-rc.3 以后(Cordis 4.2.1,第 1 节),
 `docs/UPSTREAM_SYNC.md` 说的回归基线是 rc.4 之后 258 个提交。wasm 清单记了 Rust、Verus 的版本和二进制的
 SHA-256,没有记内核源码的提交;仓库里这个内核与论文里的数字对应的是不是同一份,无从确认。
+两边的检查数也确实对不上:论文 §7.1 是 8 个运行时 crate 加 1 个端到端证明 crate,共 1 989 个检查;
+`docs/sedsh/ARCHITECTURE.md` 写的是"nine-crate check discharged 1,995 checks",Verus、Rust 版本与论文相同。
+可见发布的内核在论文之后又改过,论文里的证明规模不能直接当作当前二进制的。
 
 ### 10.6 报道比论文说得更满
 
