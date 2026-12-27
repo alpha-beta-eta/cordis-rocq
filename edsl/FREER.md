@@ -47,7 +47,7 @@
 - **处理器。** `on`、`each` 的处理器写成 `(x) => { … }`,也是 freer 形式。运行时给反应子 fiber 带上父插件的 `freer`。
 - **顺序组合。** 生成器形式里,`(when c s)` 之后的语句靠带标签的块和 `break` 接上;freer 形式里 `break` 跨不过续延的函数边界,于是把后面的语句写成局部函数 `const L1 = () => { … };`,两个分支走完都 `return L1();`。
 - **AST。** 多一项 `(rewind)`。链接检查、证书、波及分析、升级检查照常读它。
-- **拒绝。** 声明了回卷又提供或导出,Racket 版在展开期报错,OCaml 版在生成时报错(`invalid_arg`)。rt.js 只回卷不提供的根 fiber。被 spawn 的插件、spawn 过的插件声明了也不回卷,只是照常卸载,这一点没有做成静态检查。
+- **拒绝。** 声明了回卷又提供或导出,Racket 版在展开期报错,OCaml 版在生成时报错(`invalid_arg`)。rt.js 只回卷不提供的根 fiber。演算从 2026-12-27 起允许提供键的根回卷(`Ext/Rewind.v` 的 `es_rewind` 换成 `TotF`,edsl/PRINCIPLES.md 第 3 节),所以这条拒绝只是运行时的范围:rt.js 的 `keptBy` 本来就不留提供项,与 `Kept` 一致,放开要连同 fork 核心与对拍一起改。被 spawn 的插件、spawn 过的插件声明了也不回卷,只是照常卸载,这一点没有做成静态检查。
 
 21.4 第一条要求续延能调第二次,前端生成的代码按构造满足它:语言里没有可变变量,前缀绑定的值只经续延的参数流到后缀,续延调第二次时看到的是同一组值。示例是 `racket/rewind.rkt` 与 `ocaml/rewind_plugins.ml`(两版逐字相同),`test/rewind.js` 在 rt.js 上跑它们:换了 config 的提供者之后,读 config 之前的 put 留着,之后的重做,反应照常。
 

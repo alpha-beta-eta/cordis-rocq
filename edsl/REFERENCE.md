@@ -446,7 +446,7 @@ lint 不做数据流，闸门有已知漏洞（edsl/PROTOTYPE.md 10.22），都�
 | 处理器经 `emit` 与 `spawn` 连成的事件图无环 | I3 | 证书的 B |
 | `#:live` 读到的回答不含自己的贡献 | I3 | **不查**（第 3.1 节） |
 | `par` 的分支里不写 `try`、`#:wait` 的读 | I4：撤到选择点、停下等键都会牵连别的分支 | 分析 |
-| `#:rewind` 不与 `#:provide`、`#:export` 同用；spawn 过的插件不回卷 | 无：实现范围，演算的回卷也只证了不提供、没 spawn 过的根（`Ext/Rewind.v`） | 展开期（Racket）、生成（OCaml）；spawn 只在运行时 |
+| `#:rewind` 不与 `#:provide`、`#:export` 同用；spawn 过的插件不回卷 | 无：实现范围。演算已证提供键的根也能回卷（`Ext/Rewind.v`，PRINCIPLES.md 第 3 节），rt.js 与 fork 还只回卷不提供的根；没 spawn 过是演算的前提（`NoSp`） | 展开期（Racket）、生成（OCaml）；spawn 只在运行时 |
 | 自己提供的键先 `provide` 再读写 | I5 | 分析 |
 | 往可选依赖 `put` 写在 `(present? x)` 的测试里 | I5 | 分析 |
 | 子插件的私有依赖在每条 spawn 路径上都有祖先提供 | I5（跨插件） | 链接期 |

@@ -2,7 +2,10 @@
 
     [Rewind.rewind_settles] says that from every state some extended run
     gets every fiber back to [PRun]. This file proves the strong form,
-    for extended runs without orchestration ([EStep false]):
+    for extended runs without orchestration ([EStep false]) in which only
+    fibers that provide nothing rewind ([LeafStep]: an extended step after
+    which every fiber not in [PRun] provides nothing; [PhL]: [PhI] with
+    that):
 
     - [rewind_terminates]: [ERel] is well founded, i.e. every sequence of
       extended steps, each taken from a state with [TN] and [PhI]
@@ -31,7 +34,7 @@
     a step is still enabled; here a maximal run does not stop there, and
     no run is infinite at all.
 
-    Why no fairness is needed: a fiber that may rewind is a root that
+    Why no fairness is needed: a fiber that rewinds here is a root that
     provides nothing, so nothing depends on it. Its steps change no other
     fiber's record and no binding's pid or owner, hence no other fiber's
     target ([LFrame], [lframe_target]). The measure is lexicographic and
@@ -78,7 +81,10 @@
     Not covered: runs with reactions of leaves (a reaction puts a spawn
     item into the leaf's accumulator, which breaks [LeafNS]); an
     orchestration that never stops (inserts, disposals and restarts can
-    go on for ever); fibers that provide keys do not rewind. *)
+    go on for ever); rewinds of fibers that provide keys, which
+    [Rewind.EStep] allows since 2026-12-27: their undos withdraw bindings
+    and change their dependents' targets, which the measure does not pay
+    for ([Rewind.rewind_settles] still gives a settling run for them). *)
 
 From Stdlib Require Import List PeanoNat Bool Lia Wf_nat.
 From Cordis Require Import Prelude Service Calculus Preservation Ordering Recovery Progress
@@ -123,8 +129,36 @@ Section RewindTerm.
   Hypothesis Hbnd : forall c, rank c <= Rb.
   Hypothesis NoSpawnLeaf : forall c c', cprovs c = [] -> ~ SpawnIn Σ c' (cbody c).
 
-  Local Notation PhI := (PhI Σ prog drop).
-  Local Notation EStep := (EStep K_eq_dec Σ prog drop false).
+  Local Notation EStep0 := (EStep K_eq_dec Σ prog drop false).
+
+  (** Termination is proved for rewinds of leaves. [Rewind.EStep] also lets
+      a fiber that provides keys rewind; its undos withdraw bindings that
+      other fibers' targets read, and the measure below does not pay for
+      that. [Leaf]: every fiber not in [PRun] provides nothing. [LeafStep]:
+      an extended step that ends in such a state; [PhL]: [Rewind.PhI] with
+      [Leaf]. *)
+  Definition Leaf (γ : State) (ph : @Ph K C) : Prop :=
+    forall m f, fibers γ m = Some f -> ph m <> PRun -> cprovs (fcomp f) = [].
+  Definition LeafStep (γ : State) (ph : @Ph K C) (γ' : State) (ph' : @Ph K C) : Prop :=
+    EStep0 γ ph γ' ph' /\ Leaf γ' ph'.
+  Inductive LeafRun : State -> @Ph K C -> State -> @Ph K C -> Prop :=
+  | le_nil γ ph : LeafRun γ ph γ ph
+  | le_cons γ ph γ1 ph1 γ2 ph2 : LeafStep γ ph γ1 ph1 -> LeafRun γ1 ph1 γ2 ph2 -> LeafRun γ ph γ2 ph2.
+  Record PhL (γ : State) (ph : @Ph K C) : Prop := { pl_i : Rewind.PhI Σ prog drop γ ph; pl_leaf : Leaf γ ph }.
+
+  Lemma phl_init (γ : State) : PhL γ (fun _ => PRun).
+  Proof. split; [exact (phi_init Σ prog drop γ) | intros m f _ H; exfalso; exact (H eq_refl)]. Qed.
+
+  Lemma leaf_upd (γ γ' : State) ph ph' m : Leaf γ ph ->
+    (forall x, x <> m -> fibers γ' x = fibers γ x /\ ph' x = ph x) ->
+    (forall f', fibers γ' m = Some f' -> ph' m <> PRun -> cprovs (fcomp f') = []) -> Leaf γ' ph'.
+  Proof.
+    intros L E Hm x fx Hx Hph; destruct (Nat.eq_dec x m) as [->|Hne]; [exact (Hm fx Hx Hph)|].
+    destruct (E x Hne) as [E1 E2]; rewrite E1 in Hx; rewrite E2 in Hph; exact (L x fx Hx Hph).
+  Qed.
+
+  Local Notation PhI := PhL.
+  Local Notation EStep := LeafStep.
 
   (** What termination keeps along a run: [TInv] with the load bound and
       no spawn item in the accumulator of a leaf ([LeafNS]). Non-leaves
@@ -293,11 +327,11 @@ Section RewindTerm.
 
   Lemma tn_step γ ph γ' ph' : TN γ -> PhI γ ph -> EStep γ ph γ' ph' -> TN γ' /\ PhI γ' ph'.
   Proof.
-    intros C0 PI H.
+    intros C0 [PI _] [H HL].
     pose proof (tn_t _ C0) as T; pose proof (tn_ns _ C0) as LN.
     destruct (ext_tinvw K_eq_dec Σ prog drop Hdeps Hprovs Hbody false γ ph γ' ph' T PI H) as [T' PI'].
-    split; [split; [exact T'|] | exact PI'].
-    clear T' PI'.
+    split; [split; [exact T'|] | exact (Build_PhL _ _ PI' HL)].
+    clear T' PI' HL.
     pose proof (ph_f _ _ _ _ _ PI) as F.
     destruct H as [γ ph n ℓ γ' Hp Hin H|γ ph ℓ γ' Hf Ho H|γ ph n f ks γ' Hn Hp Hpar Hpv Hns [H|H]
                   |γ ph n γ' Hp H|γ ph n ks γ' Hp H|γ ph n f ks acc w P Hn Hp Hl HKp Htr
@@ -327,7 +361,7 @@ Section RewindTerm.
       rewrite fibers_set_life, Nat.eqb_refl in H1; injection H1 as <-; intros m [].
   Qed.
 
-  Lemma tn_run γ ph γ' ph' : TN γ -> PhI γ ph -> ERun K_eq_dec Σ prog drop false γ ph γ' ph' -> TN γ' /\ PhI γ' ph'.
+  Lemma tn_run γ ph γ' ph' : TN γ -> PhI γ ph -> LeafRun γ ph γ' ph' -> TN γ' /\ PhI γ' ph'.
   Proof.
     intros C0 PI R; induction R as [|γ ph γ1 ph1 γ2 ph2 S R IH]; [auto|].
     destruct (tn_step γ ph γ1 ph1 C0 PI S); auto.
@@ -753,11 +787,18 @@ Section RewindTerm.
   Definition Drop (γ : State) (ph : @Ph K C) (γ' : State) (ph' : @Ph K C) : Prop :=
     lexG ListDecM Rb (PhiA γ') (PhiA γ) \/ ((forall r, PhiA γ' r = PhiA γ r) /\ ListDecE (Bs γ' ph') (Bs γ ph)).
 
+  Lemma leaf_at γ ph n f : Leaf γ ph -> fibers γ n = Some f -> ph n <> PRun -> leafb f = true.
+  Proof. intros L Hn Hp; apply leafb_true; exact (L n f Hn Hp). Qed.
+
+  Lemma leaf_c γ ph n f c ks : Leaf γ ph -> fibers γ n = Some f -> ph n <> PRun -> fcomp f = drop c ks ->
+    cprovs c = [].
+  Proof. intros L Hn Hp Hc; rewrite <- (Hprovs c ks), <- Hc; exact (L n f Hn Hp). Qed.
+
   Theorem ext_drop γ ph γ' ph' : TN γ -> PhI γ ph -> EStep γ ph γ' ph' -> Drop γ ph γ' ph'.
   Proof.
-    intros C0 PI S.
+    intros C0 [PI LP] [S HL].
     pose proof (tn_t _ C0) as T; pose proof (tw_wf _ _ _ _ T) as W.
-    destruct (ext_wf_step K_eq_dec Σ prog drop Hdeps Hprovs false γ ph γ' ph' W PI S) as [W' _].
+    destruct (ext_wf_step K_eq_dec Σ prog drop Hdeps Hprovs Hbody false γ ph γ' ph' W PI S) as [W' _].
     pose proof (ph_f _ _ _ _ _ PI) as F.
     destruct S as [γ ph n ℓ γ' Hp Hin H|γ ph ℓ γ' Hf Ho H|γ ph n f ks γ' Hn Hp Hpar Hpv Hns HS
                   |γ ph n γ' Hp H|γ ph n ks γ' Hp H|γ ph n f ks acc w P Hn Hp Hlife HKp Htr
@@ -782,7 +823,12 @@ Section RewindTerm.
     - discriminate.
     - (* es_rewind *)
       right.
-      assert (Hl : leafb f = true) by (apply leafb_true; exact Hpv).
+      assert (Hl : leafb f = true).
+      { apply leafb_true; destruct HS as [H|H];
+          [destruct (divert_shape K_eq_dec Σ prog γ γ' n f H Hn) as (P & acc & w & _ & ->)
+          |destruct (leave_shape K_eq_dec Σ prog γ γ' n f H Hn) as (acc & w & _ & ->)];
+          (refine (HL n (mkFiber Σ (fcomp f) (parent f) (disposed f) (Unloading Σ acc w None)) _ _);
+           [rewrite fibers_set_life, Nat.eqb_refl; reflexivity | rewrite phset_eq; discriminate]). }
       assert (LF : LFrame γ γ' n).
       { destruct HS as [H|H]; [exact (lstep_lframe γ γ' n (LDivert n) f C0 ltac:(cbn; tauto) H Hn Hl)
                               | exact (lstep_lframe γ γ' n (LLeave n) f C0 ltac:(cbn; tauto) H Hn Hl)]. }
@@ -803,10 +849,8 @@ Section RewindTerm.
       right.
       destruct (fibers γ n) as [f|] eqn:Hn.
       2: { cbn [Calculus.step] in H; rewrite Hn in H; discriminate. }
-      assert (Hl : leafb f = true).
-      { specialize (F n); rewrite Hn in F; destruct Hp as [[ks Hp]|[c Hp]]; rewrite Hp in F; cbn in F.
-        - destruct F as (f' & acc & w & [= <-] & _ & Hpv & _); apply leafb_true; exact Hpv.
-        - destruct F as (f' & ks & acc & w & z & [= <-] & _ & Hc & _ & _ & Hpc); exact (leafb_drop f c ks Hpc Hc). }
+      assert (Hl : leafb f = true)
+        by (apply (leaf_at γ ph n f LP Hn); destruct Hp as [[ks Hp]|[c Hp]]; rewrite Hp; discriminate).
       pose proof (lstep_lframe γ γ' n (LUndo n) f C0 ltac:(cbn; tauto) H Hn Hl) as LF.
       destruct (undo_shape K_eq_dec Σ prog γ γ' n f H Hn) as (u & acc & w & z & Hlf & Hn' & _).
       assert (CF : forall x, Termination.childflag Σ γ' x = Termination.childflag Σ γ x).
@@ -821,9 +865,7 @@ Section RewindTerm.
       right.
       destruct (fibers γ n) as [f|] eqn:Hn.
       2: { cbn [Calculus.step] in H; rewrite Hn in H; discriminate. }
-      assert (Hl : leafb f = true).
-      { specialize (F n); rewrite Hn, Hp in F; cbn in F.
-        destruct F as (f' & acc & w & [= <-] & _ & Hpv & _); apply leafb_true; exact Hpv. }
+      assert (Hl : leafb f = true) by (apply (leaf_at γ ph n f LP Hn); rewrite Hp; discriminate).
       pose proof (lstep_lframe γ γ' n (LUnloaded n) f C0 ltac:(cbn; tauto) H Hn Hl) as LF.
       destruct (unloaded_shape K_eq_dec Σ prog γ γ' n f H Hn) as (w & z & Hlf & ->).
       apply (leaf_measure γ ph _ _ n f W W' (cf_keep γ n f _ _ _ Hn) Hn Hl LF (fun m Hm => phset_ne ph n _ m Hm)).
@@ -832,9 +874,7 @@ Section RewindTerm.
         rewrite phset_eq, Hp; cbn [nuE]; apply lte_cls; unfold atv; cbn [life]; lia.
     - (* es_done *)
       right.
-      assert (Hl : leafb f = true).
-      { specialize (F n); rewrite Hn, Hp in F; cbn in F.
-        destruct F as (f' & acc' & w' & [= <-] & _ & Hpv & _); apply leafb_true; exact Hpv. }
+      assert (Hl : leafb f = true) by (apply (leaf_at γ ph n f LP Hn); rewrite Hp; discriminate).
       apply (leaf_measure γ ph _ _ n f W W' (cf_keep γ n f _ _ _ Hn) Hn Hl (lframe_set_fiber γ n _) (fun m Hm => phset_ne ph n _ m Hm)).
       + intros fn' Hn'; cbn in Hn'; unfold fupd in Hn'; rewrite Nat.eqb_refl in Hn'; injection Hn' as <-.
         apply leafb_true; cbn [Calculus.comp]; rewrite Hprovs; apply leafb_true; exact Hl.
@@ -844,7 +884,8 @@ Section RewindTerm.
       right.
       assert (Hpc : cprovs c = [] /\ fcomp f = drop c ks).
       { specialize (F n); rewrite Hn, Hp in F; cbn in F.
-        destruct F as (f' & P' & acc' & w' & [= <-] & _ & Hpc & Hc & _); auto. }
+        destruct F as (f' & P' & acc' & w' & [= <-] & _ & _ & Hc & _); split; [|exact Hc].
+        exact (leaf_c γ ph n f c ks LP Hn ltac:(rewrite Hp; discriminate) Hc). }
       destruct Hpc as [Hpc Hc].
       pose proof (leafb_drop f c ks Hpc Hc) as Hl.
       pose proof (lframe_set_fiber γ n (mkFiber Σ c (parent f) false (Loading Σ P acc t))) as LF.
@@ -861,8 +902,8 @@ Section RewindTerm.
     - (* es_give *)
       right.
       specialize (F n); rewrite Hp in F; cbn in F.
-      destruct F as (f & P & acc & w & Hn & _ & Hpc & Hc & Hlf & _).
-      pose proof (leafb_drop f c ks Hpc Hc) as Hl.
+      destruct F as (f & P & acc & w & Hn & _ & _ & Hc & Hlf & _).
+      pose proof (leaf_at γ ph n f LP Hn ltac:(rewrite Hp; discriminate)) as Hl.
       assert (E : γ' = set_life Σ γ n f (Unloading Σ acc w None)).
       { destruct HS as [H|H].
         - destruct (restart_shape K_eq_dec Σ prog γ γ' n H) as (f0 & acc0 & w0 & Hn0 & _ & (P0 & Hl0) & ->).
@@ -877,9 +918,7 @@ Section RewindTerm.
         rewrite phset_eq, Hp; cbn [nuE]; unfold Dn; cbn [Calculus.comp]; apply lte_m, lt_lvl; lia.
     - (* es_deeper *)
       right.
-      assert (Hpc : cprovs c = []).
-      { specialize (F n); rewrite Hn, Hp in F; cbn in F.
-        destruct F as (f' & ks0 & acc' & w' & z & [= <-] & _ & _ & _ & _ & Hpc); exact Hpc. }
+      assert (Hpc : cprovs c = []) by exact (leaf_c γ ph n f c ks LP Hn ltac:(rewrite Hp; discriminate) Hc).
       pose proof (leafb_drop f c ks Hpc Hc) as Hl.
       apply (leaf_measure γ ph _ _ n f W W' (cf_keep γ n f _ _ _ Hn) Hn Hl (lframe_set_fiber γ n _) (fun m Hm => phset_ne ph n _ m Hm)).
       + intros fn' Hn'; cbn in Hn'; unfold fupd in Hn'; rewrite Nat.eqb_refl in Hn'; injection Hn' as <-.
@@ -891,7 +930,8 @@ Section RewindTerm.
     - (* es_unloaded *)
       right.
       specialize (F n); rewrite Hp in F; cbn in F.
-      destruct F as (f & ks & acc & w & z & Hn & _ & Hc & Hlf & _ & Hpc).
+      destruct F as (f & ks & acc & w & z & Hn & _ & Hc & Hlf & _ & _).
+      assert (Hpc : cprovs c = []) by exact (leaf_c γ ph n f c ks LP Hn ltac:(rewrite Hp; discriminate) Hc).
       pose proof (leafb_drop f c ks Hpc Hc) as Hl.
       destruct (unloaded_shape K_eq_dec Σ prog γ γ1 n f H Hn) as (w0 & z0 & Hl0 & ->).
       rewrite Hlf in Hl0; injection Hl0 as -> <- <-.
@@ -918,7 +958,7 @@ Section RewindTerm.
     TN (fst s) /\ PhI (fst s) (snd s) /\ EStep (fst s) (snd s) (fst s') (snd s').
 
   (** Every extended run without orchestration is finite: from a [TN]
-      state with [PhI], every sequence of [EStep false] steps stops. No
+      state with [PhI], every sequence of [LeafStep] steps stops. No
       fairness is needed. *)
   Theorem rewind_terminates γ ph : Acc ERel (γ, ph).
   Proof.
@@ -970,48 +1010,69 @@ Section RewindTerm.
     WF γ -> PhI γ ph -> (forall γ' ph', ~ EStep γ ph γ' ph') ->
     AllRun ph /\ quiet K_eq_dec Σ prog γ.
   Proof.
-    intros W PI Hs.
+    intros W [PI LP] Hs.
+    assert (SL : forall m f l x, fibers γ m = Some f -> (x <> PRun -> ph m <> PRun) ->
+              Leaf (set_life Σ γ m f l) (phset ph m x)).
+    { intros m f l x Hn Hx; apply (leaf_upd γ _ ph _ m LP).
+      - intros y Hy; rewrite fibers_set_life, phset_ne by exact Hy; apply Nat.eqb_neq in Hy; rewrite Hy; auto.
+      - intros f' Hf' Hp'; rewrite fibers_set_life, Nat.eqb_refl in Hf'; injection Hf' as <-.
+        rewrite phset_eq in Hp'; exact (LP m f Hn (Hx Hp')). }
+    assert (UL : forall m f γ', fibers γ m = Some f -> step γ (LUndo m) = Some γ' -> Leaf γ' ph).
+    { intros m f γ' Hn H; destruct (undo_shape K_eq_dec Σ prog γ γ' m f H Hn) as (u & acc & w & z & _ & Hn' & Ho).
+      apply (leaf_upd γ _ ph _ m LP); [intros y Hy; split; [exact (Ho y Hy) | reflexivity]|].
+      intros f' Hf' Hp'; rewrite Hn' in Hf'; injection Hf' as <-; exact (LP m f Hn Hp'). }
     assert (A : AllRun ph).
     { intros m; pose proof (ph_f _ _ _ _ _ PI m) as F.
       destruct (ph m) as [|ks|c ks|c] eqn:Hp; [reflexivity| | |]; exfalso; cbn in F.
-      - destruct F as (f & acc & w & Hn & _ & Hpv & Hl & Hns).
+      - destruct F as (f & acc & w & Hn & _ & _ & Hl & Hns).
+        assert (Hpv : cprovs (fcomp f) = []) by (apply (LP m f Hn); rewrite Hp; discriminate).
         destruct acc as [|u acc].
-        + apply (Hs (set_life Σ γ m f (Inactive Σ None)) (phset ph m PRun)); eapply es_rew_unloaded; [exact Hp|].
-          cbn [Calculus.step]; rewrite Hn, Hl; reflexivity.
+        + apply (Hs (set_life Σ γ m f (Inactive Σ None)) (phset ph m PRun)); split.
+          * eapply es_rew_unloaded; [exact Hp|]; cbn [Calculus.step]; rewrite Hn, Hl; reflexivity.
+          * apply (SL m f _ PRun Hn); intros H; exfalso; exact (H eq_refl).
         + destruct (undo_exists γ m f u acc w None W Hn Hl Hns Hpv) as (γ' & H).
-          apply (Hs γ' ph); apply es_undo with (n := m); [left; exists ks; exact Hp | exact H].
+          apply (Hs γ' ph); split; [|exact (UL m f γ' Hn H)].
+          apply es_undo with (n := m); [left; exists ks; exact Hp | exact H].
       - destruct F as (f & P & acc & w & Hn & _ & _ & _ & Hl & _).
         assert (H : step γ (ORestart m) = Some (set_life Σ γ m f (Unloading Σ acc w None)) \/
                     step γ (LDivert m) = Some (set_life Σ γ m f (Unloading Σ acc w None))).
         { destruct (disposed f) eqn:Hd; [right|left]; cbn [Calculus.step]; rewrite Hn; [|rewrite Hd]; rewrite Hl;
             [|reflexivity].
           unfold Calculus.target_is, Calculus.target; rewrite Hn, Hd; reflexivity. }
-        eapply Hs; eapply es_give; [exact Hp | exact H].
-      - destruct F as (f & ks & acc & w & z & Hn & _ & Hc & Hl & Hns & Hpc).
-        assert (Hpv : cprovs (fcomp f) = []) by (rewrite Hc, Hprovs; exact Hpc).
+        apply (Hs (set_life Σ γ m f (Unloading Σ acc w None)) (phset ph m (PGive c))); split; [eapply es_give; [exact Hp | exact H]|].
+        apply (SL m f _ _ Hn); intros _; rewrite Hp; discriminate.
+      - destruct F as (f & ks & acc & w & z & Hn & _ & Hc & Hl & Hns & _).
+        assert (Hpv : cprovs (fcomp f) = []) by (apply (LP m f Hn); rewrite Hp; discriminate).
         destruct acc as [|u acc].
         + assert (H : step γ (LUnloaded m) = Some (set_life Σ γ m f (Inactive Σ z))) by
             (cbn [Calculus.step]; rewrite Hn, Hl; reflexivity).
-          eapply Hs; eapply es_unloaded; [exact Hp | exact H |].
-          rewrite fibers_set_life, Nat.eqb_refl; reflexivity.
+          apply (Hs (set_fiber Σ (set_life Σ γ m f (Inactive Σ z)) m (mkFiber Σ c (parent f) (disposed f) (Inactive Σ z))) (phset ph m PRun)); split.
+          * refine (es_unloaded _ _ _ _ _ γ ph m c _ (mkFiber Σ (fcomp f) (parent f) (disposed f) (Inactive Σ z)) Hp H _).
+            rewrite fibers_set_life, Nat.eqb_refl; reflexivity.
+          * apply (leaf_upd γ _ ph _ m LP).
+            -- intros y Hy; rewrite phset_ne by exact Hy; split; [|reflexivity].
+               cbn; unfold fupd; apply Nat.eqb_neq in Hy; rewrite Hy; reflexivity.
+            -- intros f' _ Hp'; rewrite phset_eq in Hp'; exfalso; exact (Hp' eq_refl).
         + destruct (undo_exists γ m f u acc w z W Hn Hl Hns Hpv) as (γ' & H).
-          apply (Hs γ' ph); apply es_undo with (n := m); [right; exists c; exact Hp | exact H]. }
+          apply (Hs γ' ph); split; [|exact (UL m f γ' Hn H)].
+          apply es_undo with (n := m); [right; exists c; exact Hp | exact H]. }
     split; [exact A|].
     intros n ℓ Hin; destruct (step γ ℓ) as [γ'|] eqn:E; [|reflexivity].
-    exfalso; apply (Hs γ' ph); eapply es_run; [exact (A n) | exact Hin | exact E].
+    exfalso; apply (Hs γ' ph); split; [eapply es_run; [exact (A n) | exact Hin | exact E]|].
+    intros m f _ Hm; exfalso; exact (Hm (A m)).
   Qed.
 
   (** From every state an extended run reaches from a [TN] start in
       [PRun]: no infinite run, and every run that cannot go on has every
       fiber back in [PRun] in a quiet state. *)
   Corollary rewind_converges γ0 γ ph :
-    TN γ0 -> ERun K_eq_dec Σ prog drop false γ0 (fun _ => PRun) γ ph ->
+    TN γ0 -> LeafRun γ0 (fun _ => PRun) γ ph ->
     (~ exists g : nat -> State * @Ph K C, g 0 = (γ, ph) /\
          forall i, EStep (fst (g i)) (snd (g i)) (fst (g (S i))) (snd (g (S i)))) /\
     ((forall γ' ph', ~ EStep γ ph γ' ph') -> AllRun ph /\ quiet K_eq_dec Σ prog γ).
   Proof.
     intros C0 R.
-    destruct (tn_run γ0 _ γ ph C0 (phi_init Σ prog drop γ0) R) as [Cg PI].
+    destruct (tn_run γ0 _ γ ph C0 (phl_init γ0) R) as [Cg PI].
     split; [exact (rewind_no_infinite γ ph Cg PI) | exact (rewind_stuck γ ph (tw_wf _ _ _ _ (tn_t _ Cg)) PI)].
   Qed.
 
@@ -1034,8 +1095,13 @@ Section RewindTerm.
   Proof.
     intros C0 PI S0; destruct S0 as [? ? ? ? S|? ? ℓ ? Ho Hr H]; [exact (tn_step _ _ _ _ C0 PI S)|].
     split; [exact (core_tn γ γ' ℓ Hr C0 H)|].
-    exact (phi_step K_eq_dec Σ prog drop true γ ph γ' ph (tw_wf _ _ _ _ (tn_t _ C0)) PI
-             (es_orch K_eq_dec Σ prog drop true γ ph ℓ γ' eq_refl Ho H)).
+    destruct PI as [PI LP]; pose proof (tw_wf _ _ _ _ (tn_t _ C0)) as W; split.
+    - exact (phi_step K_eq_dec Σ prog drop Hbody true γ ph γ' ph W PI
+               (es_orch K_eq_dec Σ prog drop true γ ph ℓ γ' eq_refl Ho H)).
+    - intros x fx Hx Hph; destruct (fibers γ x) as [f0|] eqn:H0.
+      + destruct (orch_comp K_eq_dec Σ prog γ γ' ph ℓ x f0 W Ho H H0) as (f' & H' & Ec).
+        rewrite Hx in H'; injection H' as <-; rewrite Ec; exact (LP x f0 H0 Hph).
+      + exfalso; exact (Hph (ph_none _ _ _ _ _ PI x H0)).
   Qed.
 
   Lemma tn_init : TN (@init K Σ C).
@@ -1056,7 +1122,7 @@ Section RewindTerm.
     ((forall γ' ph', ~ EStep γ ph γ' ph') -> AllRun ph /\ quiet K_eq_dec Σ prog γ).
   Proof.
     intros C0 R.
-    destruct (nr_tn_run _ _ _ _ C0 (phi_init Σ prog drop _) R) as [Cg PI].
+    destruct (nr_tn_run _ _ _ _ C0 (phl_init _) R) as [Cg PI].
     split; [exact (rewind_no_infinite γ ph Cg PI) | exact (rewind_stuck γ ph (tw_wf _ _ _ _ (tn_t _ Cg)) PI)].
   Qed.
 

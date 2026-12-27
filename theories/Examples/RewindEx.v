@@ -118,6 +118,7 @@ Definition ph3 : @Ph nat Cm := @phset nat Cm ph2 2 (PWait (D true true) [1]).
 Lemma st1 : ES g0 (fun _ => PRun) r1 ph2.
 Proof.
   apply (es_rewind Nat.eq_dec ΣR progR dropR false g0 _ 2 (fib g0 2) [1] r1); try vr.
+  - intros k Hk; vm_compute in Hk; destruct Hk.
   - intros m; vm_compute; intros [H|[H|[]]]; discriminate.
   - right; vr.
 Qed.
@@ -330,14 +331,16 @@ Proof.
   - apply (ReactRace.nofailb_ok Nat.eq_dec ΣR progR _ wf_s1); vr.
 Qed.
 
-(** Every extended run without orchestration from [g0] or from [r11]
-    stops, and where it stops every fiber is back in [PRun] and the state
-    is quiet ([RewindTerm.rewind_converges]); the hypotheses hold here. *)
+(** Every extended run without orchestration from [g0] in which only
+    fibers that provide nothing rewind ([RewindTerm.LeafStep]) stops, and
+    where it stops every fiber is back in [PRun] and the state is quiet
+    ([RewindTerm.rewind_converges]); the hypotheses hold here. *)
+Local Notation LS := (LeafStep Nat.eq_dec ΣR progR dropR).
 Theorem rewind_instance_converges γ ph :
-  ERun Nat.eq_dec ΣR progR dropR false g0 (fun _ => PRun) γ ph ->
+  LeafRun Nat.eq_dec ΣR progR dropR g0 (fun _ => PRun) γ ph ->
   (~ exists g : nat -> @State nat ΣR Cm * @Ph nat Cm, g 0 = (γ, ph) /\
-       forall i, ES (fst (g i)) (snd (g i)) (fst (g (S i))) (snd (g (S i)))) /\
-  ((forall γ' ph', ~ ES γ ph γ' ph') -> AllRun ph /\ quiet Nat.eq_dec ΣR progR γ).
+       forall i, LS (fst (g i)) (snd (g i)) (fst (g (S i))) (snd (g (S i)))) /\
+  ((forall γ' ph', ~ LS γ ph γ' ph') -> AllRun ph /\ quiet Nat.eq_dec ΣR progR γ).
 Proof.
   exact (rewind_converges Nat.eq_dec ΣR progR dropR dropR_deps dropR_provs dropR_body
            rankR Hrank_R 1 ltac:(intros [| |]; cbn; lia) (fun c c' _ => nospawn_R c c') g0 γ ph

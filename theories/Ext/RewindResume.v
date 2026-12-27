@@ -519,7 +519,7 @@ Section Resume.
   Proof.
     intros [P0 PI R] H; split.
     - exact (ext_pinv γ ph γ' ph' P0 PI H).
-    - exact (phi_step _ _ _ _ _ γ ph γ' ph' (tw_wf _ _ _ _ (pinv_tw γ P0)) PI H).
+    - exact (phi_step _ _ _ _ Hbody _ γ ph γ' ph' (tw_wf _ _ _ _ (pinv_tw γ P0)) PI H).
     - exact (rt_step γ ph γ' ph' P0 PI R H).
   Qed.
 

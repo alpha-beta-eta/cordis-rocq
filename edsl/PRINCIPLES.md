@@ -136,7 +136,7 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 | `par` 的分支里不能写 `#:wait` 的读 | I4:分支停下时别的分支的项撤不回来 | 不变量 |
 | 往可选依赖 `put` 要写在在场测试里 | I5 | 不变量 |
 | 自己提供的键先 `provide` 再读写 | I5 | 不变量 |
-| `#:rewind` 不能与 `#:provide`、`#:export` 同用;spawn 过的不回卷 | 演算的回卷也只证了不提供、没 spawn 过的根(`Ext/Rewind.v`) | **实现范围** |
+| `#:rewind` 不能与 `#:provide`、`#:export` 同用;spawn 过的不回卷 | 演算已证提供键的根也能回卷(`Ext/Rewind.v`,见下),rt.js 与 fork 还只回卷不提供的根;spawn 过的演算也不回卷(`NoSp`) | **实现范围** |
 | `try`、`par`、`#:wait` 要求头部 `#:freer` | P8 | 后端能力 |
 | 作用域端口、`(read entry)`、`mount` 只在作用域体里 | 绑定的作用:那里才有实例 | 作用域 |
 | `fail` 只能是最后一条 | P1 的例外本身 | 例外 |
@@ -164,6 +164,28 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 - 分析器去掉 `try in a plugin that provides`、`try in reaction` 与它们的作者的话;两个反例改成 `catch.rkt`、`catch_plugins.ml`
   里的正例 `try-provider`、`try-reactor`,在 rt.js(`test/catch.js`)与 fork 线(`test/freer.mjs`)上都跑。
 
+**提供键的 fiber 回卷(2026-12-27)。** `Ext/Rewind.v` 的 `es_rewind` 原先要求回卷的 fiber 不提供(`cprovs = []`)。现在换成
+`TotF`:组件的程序在每条走到 `Done` 的路径上提供它的每个键,也就是核心的 `Total` 只对这一个组件;不提供的组件平凡满足。
+
+- **回卷撤掉自己的提供。** `Kept` 不变,留下的只有不碰 `ks` 的操作项,所以提供键的 fiber 回卷时要撤掉它的每个提供项。撤提供项走
+  核心的 `LUndo`,守卫 `held` 照旧:先等依赖它的 fiber 卸载。回卷期间它是 `Unloading`,它的绑定本来就不可见(`visible` 要求
+  提供者 Active),依赖者的 target 变成 ⊥,它们照核心的规则卸载。等着与放弃中的 fiber 不持有提供项(阶段不变式里的 `NoUP`),
+  所以它们的绑定不在,视图里也不会有自己的绑定(`noup_owner`,由 `wf_bind`)。
+- **续上的程序仍会提供。** 留下的项都是操作,轨迹 `Tr` 不经过 provide,所以从续点出发的每条路径仍提供每个键(`tr_pif`、
+  `kept_adp`),`ProvideInv` 照样保持。
+- **活性换了证法。** 原来让回卷中的 fiber 撤空再卸载,依据是"项都是操作,`held` 不挡";现在提供项可能被依赖者挡住。新证法:
+  等着与放弃中的先各自卸载(它们没有提供项,不会被挡,`settle_all`),再取核心的 `exists_quiet` 到静止状态的运行;从只有运行
+  与回卷两种阶段的状态出发,核心运行就是扩展运行(`lift_lrun`:回卷中的 fiber 是 `Unloading`、没有 spawn 项,它的核心步只有
+  `LUndo`、`LUnloaded`),而静止状态里没有 `Unloading` 的 fiber(`Progress.quiet_settled_r`),所以没有 fiber 还在回卷。
+- **终止性只到叶子。** `Ext/RewindTerm.v` 的度量依赖"回卷的 fiber 谁也不依赖":它撤提供项会改别人的 target,度量不付这笔账。
+  所以那里的关系换成 `LeafStep`(扩展步,且之后不在 `PRun` 的 fiber 都不提供),`rewind_converges` 对 `LeafRun` 陈述。
+- 安全(`ext_wf`、`ext_tinv_run`)、合流(`rewind_confluence`)、异步安全(`async_*`)、活性(`rewind_settles`)对提供键的根都成立,
+  `Print Assumptions` 都是 `Closed under the global context`;后面的文件(`RewindResume`、`RewindOpt`、`Catch`、`Par`、
+  `RewindEx`、`Unified` 等)重新编译通过。
+
+运行时还没跟上:rt.js 的 `_rewindKeys` 与 fork 核心照旧只回卷不提供的根,所以前端照旧拒绝,理由改为运行时。rt.js 的 `keptBy`
+本来就不留提供项,与 `Kept` 一致,放开时只差那一道闸;fork 与对拍要一起改(P8)。
+
 ## 4. 逐条记录
 
 1. **P4:限制按不变量组织**。REFERENCE.md 8.1、8.2;`racket/explain.rkt` 与 `racket/lang.rkt` 的报错末尾标出不变量或"实现范围",
@@ -180,6 +202,8 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
    `sw_wf_any`;docs/extensions/EXTENSIONS.md 第 9 节同步。I4 改回"只撤这一段自己做的项",`try` 的三条限制改标实现范围;
    随后运行时跟上,三条都去掉(第 3 节末)。
 7. **P1、P6、P7 写进 REFERENCE.md**:第 3 节开头的三类语句与例外,第 2 节的并列规则,3.8 单列生成期的形式。
+8. **提供键的 fiber 回卷**。`theories/Ext/Rewind.v` 的 `es_rewind` 去掉"不提供",换成 `TotF`;`theories/Ext/RewindTerm.v`
+   的终止性限定在叶子的回卷(`LeafStep`)。前端的拒绝留着,理由改为运行时(第 3 节末)。
 
 ## 5. 不收拢的
 
@@ -193,7 +217,7 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 
 ## 6. 还没做到的
 
-- **回卷的前提**:`Ext/Rewind.v` 的 `es_rewind` 仍要求不提供、不持有 spawn 项的根。提供键的 fiber 回卷没有证过,所以 `#:rewind`
-  与提供同用照旧拒绝。
+- **回卷的运行时**:`Ext/Rewind.v` 已证提供键的根也能回卷(第 3 节末),rt.js 与 fork 还只回卷不提供的根,所以 `#:rewind` 与提供
+  同用照旧拒绝。回卷的终止性(`Ext/RewindTerm.v`)仍只证了叶子;回卷的 fiber 仍不能持有 spawn 项(`NoSp`)、仍是根。
 - **`#:live` 不含自己的贡献**(I3):运行时不查,只在文档里说。
 - **P7 的模块拆分**:生成期的形式仍实现在 `lang.rkt` 里。
