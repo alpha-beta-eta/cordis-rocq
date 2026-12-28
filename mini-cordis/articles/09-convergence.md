@@ -1,6 +1,6 @@
 # mini-cordis（九）：安装顺序无关性
 
-用户通常只写一份插件清单，至于插件按什么次序加载、异步操作谁先完成，都不应该改变最后的结果。下面的自动测试检查 mini-cordis 有没有做到这一点。
+用户通常只写一份插件清单，至于插件按什么次序加载，都不应该改变最后的结果。本章用 `src/services.ts` 检查同步插件以不同顺序安装时是否做到了这一点；异步操作谁先完成的情况，留到第 10 章有了异步加载之后再测。
 
 ## 三个互相依赖的插件
 
@@ -28,11 +28,73 @@ observations.push({
 
 ## quiet 状态
 
-比较发生在 `settle()` 之后。此时没有正在进行的加载或清理，每个 fiber 都停在稳定的 `active`、`waiting` 或 `failed` 等状态。如第 4 章所定义，这种稳定状态是 **quiet**：在 quiet 状态比较时，插件经历的具体路径不影响结果。用形式模型的话说，从相同初始状态和相同编排输入出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence；这是 **confluence** 的结论。完整的定理前提包括完整声明依赖、无环、共享状态只经 context 修改、disposer 正确等；循环依赖的反例见第 12 章。
+比较发生在 `settle()` 之后。此时没有正在进行的加载或清理，每个 fiber 都停在稳定的 `active`、`waiting` 或 `failed` 等状态。如第 4 章所定义，这种稳定状态是 **quiet**。
+
+这个测试只是一个例子：3 个同步插件、6 种顺序，得到相同的结果。它说明不了所有插件组合都如此。形式模型给出的是一般结论：从相同初始状态和相同编排输入出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence，这就是 **confluence**。定理有前提：依赖声明完整、依赖无环、共享状态只经 context 修改、disposer 正确等。前提不满足时结论可能不成立，循环依赖的反例见第 12 章。
 
 ## 两个机制的配合
 
 `committed` 视图记录 consumer 激活时实际拿到的 provider，`waiting` 让依赖未满足的插件先等待，provider 就绪时 runtime 自动重新安排。两者共同消除了安装顺序问题：用户只需声明安装哪些插件，各插件声明所需的 service，runtime 会推进到稳定状态。
+
+## 第三阶段的组装
+
+第 6–9 章完成了第三阶段。根块和第 5 章末尾的那个几乎一样，只多了 service 相关的片段；`types/plugin`、`fiber/constructor`、`fiber/schedule`、`fiber/exit` 展开的是第 6、8 章改写后的版本，`runtime/members`、`fiber/fields`、`context/members` 带上了第 6 章追加的部分：
+
+``` {.ts file=src/services.ts}
+<<types/effect>>
+
+<<types/plugin>>
+
+<<runtime/helpers>>
+
+<<runtime/service-record>>
+
+export class Runtime {
+<<runtime/members>>
+}
+
+export class Fiber {
+<<fiber/fields>>
+
+<<fiber/constructor>>
+
+<<fiber/assert-effect>>
+
+<<fiber/effect>>
+
+<<fiber/teardown>>
+
+<<fiber/spawn>>
+
+<<fiber/adopt>>
+
+<<fiber/fill-record>>
+
+<<fiber/fail-sync>>
+
+<<fiber/schedule>>
+
+<<fiber/provide>>
+
+<<fiber/get>>
+
+<<fiber/service-change>>
+
+<<fiber/withdraw>>
+
+<<fiber/exit>>
+
+<<fiber/shutdown>>
+
+<<fiber/closing>>
+}
+
+export class Context {
+<<context/members>>
+}
+
+<<runtime/install>>
+```
 
 ## 测试
 
@@ -40,7 +102,7 @@ observations.push({
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install, type Plugin } from '../src/runtime.ts'
+import { install, type Plugin } from '../src/services.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 
 function permutations<T>(items: T[]): T[][] {
@@ -120,4 +182,4 @@ test('同一组插件以任意顺序安装，稳定后的可观察状态相同',
 ## 练习
 
 1. 让其中一个插件在 `apply` 里抛出错误，比较不同安装顺序下的结果，记录失败发生在依赖重新满足之前还是之后。
-2. 读完第 10 章后，回来用任意顺序重复运行 20 次，并给异步操作加入随机延迟。
+2. 在安装完成之后卸载并重装 `tools` 插件，检查重装后的观察结果是否仍与上面相同。

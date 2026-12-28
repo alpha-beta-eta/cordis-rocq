@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "tangle": "entangled tangle",
-    "pretest": "entangled tangle",
+    "tangle": "node tools/tangle.ts",
+    "pretest": "node tools/tangle.ts",
     "test": "node --test test/*.test.ts"
   }
 }

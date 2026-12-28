@@ -1,6 +1,6 @@
 # mini-cordis（三）：初始化失败与回滚
 
-前两章讨论的是插件装好后再卸载；本章处理另一种情况：插件还没装完就出错了。
+前两章讨论的是插件装好后再卸载；本章处理另一种情况：插件还没装完就出错了。代码继续写在 `src/effects.ts` 里。
 
 ## 初始化中途的错误
 
@@ -17,48 +17,55 @@ install((ctx) => {
 
 第一行 effect 已经执行，`run_tests` 进了工具表；第二行抛出错误。如果把错误直接抛给调用方，工具表里就会留下一个属于“没装成功”的插件的 tool。以后修好配置再装一次，会撞上重名。
 
-所以 `install` 在抛出错误前，需要把这次加载已经登记过的 effect 全部撤掉。runtime 在 `Fiber.#failSync()` 中完成这次回滚：
+所以在把错误抛给调用方之前，要先撤掉这次加载已经登记过的 effect。第 2 章的 `schedule()` 在 `apply` 抛错时调用 `#failSync()`：
 
 ``` {.ts #fiber/fail-sync}
+  recordError(error: unknown): void {
+    this.error = error
+    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error)
+  }
+
   #failSync(error: unknown): void | Promise<void> {
-    this.#stale = true
     const finish = () => {
-      this.state = 'failed'
+      if (this.state !== 'disposed') this.state = 'failed'
       this.recordError(error)
       this.#detach()
     }
-    const fail = () => {
-      finish()
-      throw error
-    }
-
-    let cleanup: void | Promise<void> | null = null
+    let cleanup: void | Promise<void> = undefined
     try {
       cleanup = this.#teardown()
     } catch (cleanupError) {
       this.runtime.errors.push(cleanupError)
-      fail()
     }
     if (isThenable(cleanup)) {
-      return cleanup.then(
-        () => finish(),
-        (cleanupError) => {
+      return this.#trackClosing(
+        Promise.resolve(cleanup).then(finish, (cleanupError) => {
           this.runtime.errors.push(cleanupError)
           finish()
-        },
+        }),
       )
     }
-    fail()
-  }
-
-  recordError(error: unknown): void {
-    this.error = error
-    if (this.runtime.errors.includes(error)) return
-    this.runtime.errors.push(error)
+    finish()
+    throw error
   }
 ```
 
-`#teardown()` 就是上一篇清理 fiber 的函数：按逆序执行已经登记的 effect。清理同步完成时，fiber 标成 `failed`，原始错误直接抛给调用方；清理含异步 disposer 时，`#failSync()` 返回 Promise，等清理结束后再把 fiber 标成 `failed`、移除 child 并记录错误，后一种情况的原始错误不直接抛给调用方，只记入 `runtime.errors`。无论哪条路径，失败 fiber 都会从父子列表和 `runtime.fibers` 中移除。调用方在同步路径仍能看到 `missing config`，环境里不会再留下半截状态。同一错误对象只会记入 `runtime.errors` 一次；清理中的 disposer 也抛错时，该错误同样记入，但不会覆盖最初导致失败的错误。
+回滚用的就是卸载时的 `#teardown()`，按逆序撤销已经登记的 effect。之后 fiber 标成 `failed`，错误记进 `runtime.errors`（同一个错误对象只记一次），fiber 从树上摘下，最后把原始错误抛给调用方。`install()` 的调用方看到 `missing config`，环境里也不会留下半截状态。清理中某个 disposer 也抛错时，这个错误另外记入 `runtime.errors`，不会盖掉最初的错误。
+
+### 一个取舍：异步回滚时不抛错
+
+如果回滚中有异步 disposer，清理要过一段时间才结束。这时 `#failSync()` 不抛错，而是返回一个 Promise，等清理完成后再标记 `failed` 并记录错误。
+
+这意味着同样是 `apply` 同步抛错，调用方看到的结果取决于插件登记过的 disposer 是不是异步的：
+
+| 回滚 | `plugin()` / `install()` | fiber 状态 | 错误在哪里 |
+|---|---|---|---|
+| 全部同步 | 抛出原始错误 | 立即 `failed` | 抛出，同时记入 `runtime.errors` |
+| 含异步 disposer | 正常返回 | 清理期间仍是 `loading`，之后 `failed` | 只记入 `runtime.errors` |
+
+异步回滚本身也是一次退出：fiber 正在撤销自己做过的修改，只是终点是 `failed`。所以它和卸载一样登记在 `#closing` 上（第 2 章）。回滚期间有人调用 `ctx.dispose()`，`dispose()` 会等回滚结束才返回；`await` 之后，插件登记过的修改都已撤销，可以放心地修好配置再装一次。fiber 此时保持 `disposed`，不再改成 `failed`，错误照样记入 `runtime.errors`：`disposed` 是终态，之后不会再变。
+
+mini-cordis 这样做是为了让同步路径保持同步：调用方不必为了少数异步清理把每次 `plugin()` 都当成异步调用。代价是调用方不能只靠 `try/catch` 判断插件是否装好，稳妥的写法是 `await app.settle()` 之后检查 `ctx.state` 和 `runtime.errors`。第 10 章的测试覆盖了第二种情况。
 
 ## effect 内部的半截状态
 
@@ -76,7 +83,7 @@ ctx.effect(() => {
 })
 ```
 
-问题在于 disposer 要到函数返回时才拿到。第二步抛错时，第一行创建的 runner 没有交给 runtime，`#failSync()` 也就无从撤销它。
+问题在于 disposer 要到函数返回时才拿到。第二步抛错时，第一步启动的 runner 还没有交给 runtime，`#failSync()` 也就无从关闭它。
 
 generator effect 把每一步的 disposer 分开交出来：
 
@@ -88,103 +95,65 @@ ctx.effect(function* () {
 })
 ```
 
-runtime 逐个调用 `iterator.next()`。每得到一个 `yield` 的函数就存起来，然后继续执行 generator 的下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 捕获错误，执行已经收集的 disposer，再把错误抛出去。第二行失败时，第一行 `yield` 的关闭函数已经被收集，因此 runner 仍会被关闭。同步 disposer 会在抛错前执行完；如果已收集的 disposer 返回 Promise，清理结果交给 `runtime.track()` 跟踪，不阻塞原始错误的抛出。完整运行时中的 `Fiber.effect()` 与 `#fillRecord()` 如下：
+runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 disposer 就存起来，再继续执行下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 先逆序执行已经收集的 disposer，再把错误抛出去。runner 的关闭函数已经收集到了，所以 runner 仍会被关闭：
 
-``` {.ts #fiber/effect}
-  #assertCanEffect(): void {
-    if (this.state === 'disposed') throw new Error('context is already disposed')
-    if (this.state !== 'loading' && this.state !== 'active') {
-      throw new Error('cannot create effect on inactive context')
-    }
-    if (this.#stale) throw CANCELLED
-  }
-
-  #runRecord(record: EffectRecord): void | Promise<void> {
-    if (record.done) return
-    record.done = true
-    return record.dispose()
-  }
-
+``` {.ts #fiber/fill-record}
   #fillRecord(record: EffectRecord, value: EffectResult): void {
-    if (value == null) {
-      record.dispose = () => {}
-      return
-    }
+    if (value == null) return
     if (typeof value === 'function') {
-      record.dispose = value as Disposer
+      record.dispose = value
       return
     }
-    if (isIterator(value)) {
-      const disposers: Disposer[] = []
-      try {
-        while (true) {
-          const step = value.next()
-          if (step.done) break
-          disposers.push(step.value)
-        }
-      } catch (error) {
-        try {
-          const cleanup = chainTasks(
-            disposers
-              .slice()
-              .reverse()
-              .map((disposer) => () => disposer()),
-          )
-          if (isThenable(cleanup)) this.runtime.track(cleanup)
-        } catch (cleanupError) {
-          this.runtime.errors.push(cleanupError)
-        }
-        throw error
-      }
-      record.dispose = () =>
-        chainTasks(
-          disposers
-            .slice()
-            .reverse()
-            .map((disposer) => () => disposer()),
-        )
-      return
-    }
-  }
-
-  effect(execute: () => EffectResult, label = 'anonymous'): Disposer {
-    this.#assertCanEffect()
-    const record: EffectRecord = { dispose: () => {}, done: false, label }
-    this.#effects.push(record)
-
+    if (!isIterator(value)) return
+    const disposers: Disposer[] = []
+    const undo = () =>
+      chainTasks(
+        disposers
+          .slice()
+          .reverse()
+          .map((disposer) => () => disposer()),
+      )
     try {
-      const value = execute()
-      this.#fillRecord(record, value)
+      while (true) {
+        const step = value.next()
+        if (step.done) break
+        if (typeof step.value !== 'function') {
+          throw new TypeError('generator effect must yield disposers')
+        }
+        disposers.push(step.value)
+      }
     } catch (error) {
-      const index = this.#effects.indexOf(record)
-      if (index >= 0) this.#effects.splice(index, 1)
-      record.done = true
+      try {
+        this.runtime.track(undo())
+      } catch (cleanupError) {
+        this.runtime.errors.push(cleanupError)
+      }
       throw error
     }
-
-    return () => this.runtime.track(this.#runRecord(record))
+    record.dispose = undo
   }
 ```
 
-`#assertCanEffect()` 检查 context 状态和过期标记；`#runRecord()` 用 `done` 保证同一个 disposer 最多执行一次。`#fillRecord()` 保存函数 disposer，也负责 generator 的逐步 yield。
+几个细节：
 
-第一个 `yield` 之前的错误由作者在步骤内部处理；runtime 的恢复记录从第一个 `yield` 开始。
+- generator 正常结束时，整个 effect 的 disposer 就是 `undo`，按 yield 的逆序撤销；
+- yield 出来的不是函数时立即报错，并且同样回滚，不会等到卸载时才发现；
+- 回滚中的异步 disposer 交给 `track()` 在后台完成，不挡住原始错误的抛出；
+- 错误从 `#fillRecord()` 抛出后，第 2 章的 `effect()` 删掉这条记录，错误继续传到 `schedule()`，`#failSync()` 再撤销前面的 effect。
+
+第一个 `yield` 之前发生的错误，runtime 没有可以执行的 disposer；恢复记录从第一个 `yield` 开始。
 
 ## 测试
 
-`test/03-failure.test.ts` 覆盖插件抛错、generator 中途抛错、两个 effect 部分失败以及 generator 正常完成后的清理顺序。
-
-运行：
-
 ```sh
-nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node --test test/03-failure.test.ts'
+nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/03-failure.test.ts'
 ```
 
 ``` {.ts file=test/03-failure.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install } from '../src/runtime.ts'
+import { install } from '../src/effects.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 
 test('插件初始化抛错时，已经登记的 tool 被撤销', () => {
@@ -254,9 +223,55 @@ test('generator effect 初始化成功时，按 yield 的逆序撤销', async ()
   await ctx.dispose()
   assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close'])
 })
+
+test('异步回滚期间卸载：await dispose() 返回时回滚已完成，可以立即重装', async () => {
+  const tools = new ToolRegistry()
+  let releaseGate!: () => void
+  const gate = new Promise<void>((resolve) => {
+    releaseGate = resolve
+  })
+  const app = install()
+  const bad = app.plugin((ctx) => {
+    ctx.effect(() => tools.register(runTestsTool))
+    ctx.effect(() => async () => {
+      await gate
+    })
+    throw new Error('init failed')
+  })
+  assert.deepEqual(tools.names(), ['run_tests'])
+
+  const disposing = bad.dispose()
+  assert.equal(bad.state, 'disposed')
+  setTimeout(releaseGate, 5)
+  await disposing
+
+  assert.deepEqual(tools.names(), [])
+  assert.equal(app.runtime.errors.some((error) => error instanceof Error && error.message === 'init failed'), true)
+  app.plugin((ctx) => {
+    ctx.effect(() => tools.register(runTestsTool))
+  })
+  assert.deepEqual(tools.names(), ['run_tests'])
+  await app.dispose()
+})
+
+test('generator yield 了非函数时立即回滚', () => {
+  const events: string[] = []
+
+  assert.throws(
+    () =>
+      install((ctx) => {
+        ctx.effect(function* () {
+          yield () => events.push('close')
+          yield 'oops' as unknown as () => void
+        })
+      }),
+    /must yield disposers/,
+  )
+  assert.deepEqual(events, ['close'])
+})
 ```
 
 ## 练习
 
 1. 写一个 generator effect，在 `yield` 之前就抛错，观察 runner 是否被关闭。解释为什么。
-2. 让一个 disposer 返回 Promise，确认 `#teardown()` 会等它完成后才把 fiber 标成 `failed`。
+2. 让插件先登记一个返回 Promise 的 disposer，再抛错。观察 `install()` 是否抛出，`await app.settle()` 前后 fiber 的状态分别是什么。

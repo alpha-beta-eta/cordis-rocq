@@ -44,30 +44,32 @@ consumer 的 `apply` 又被执行了一次，这次 `ctx.get('tools')` 返回 re
 Fiber 在开始激活时把依赖对应的 service 记进 `committed`。provider 的身份记录在 `ServiceRecord.id` 上；运行时环境和 `committed` 不一致时，这个 fiber 需要重新评估：
 
 ``` {.ts #fiber/service-change}
+  #committedMatches(): boolean {
+    return this.deps.every((key) => this.committed.get(key) === this.runtime.services.get(key))
+  }
+
   onServiceChange(): void | Promise<void> {
     if (this.state === 'disposed') return
-
     if (this.state === 'active' || this.state === 'loading') {
       if (this.#depsReady() && this.#committedMatches()) return
-      const result = this.deactivate()
-      if (isThenable(result)) return result.then(() => this.#afterDeactivate())
-      return this.#afterDeactivate()
+      return andThen(this.deactivate(), () => this.#afterDeactivate())
     }
-
-    if (this.state === 'waiting') {
-      return this.#afterDeactivate()
-    }
+    if (this.state === 'waiting') return this.#afterDeactivate()
   }
 
   #afterDeactivate(): void | Promise<void> {
-    if (this.state === 'disposed') return
+    if (this.state !== 'waiting') return
     if (this.#depsReady()) return this.schedule()
     this.state = 'waiting'
     this.committed.clear()
   }
 ```
 
-`#afterDeactivate()` 做两件事：依赖齐了就重新 `schedule()`，不齐就把状态留在 `waiting` 并清空 `committed`。对 consumer 来说，provider 从 A 变成 B，就是一次“停用、等待、重新激活”。
+`#committedMatches()` 逐个比较 `committed` 里的记录和环境当前的记录。比较的是 `ServiceRecord` 对象本身，所以即使新 provider 提供的值恰好和旧值相同，也算一次更换。
+
+已激活的 fiber 发现不一致时，先 `deactivate()`（第 8 章）清理掉这次激活的 effect，再由 `#afterDeactivate()` 决定下一步：依赖齐了就重新 `schedule()`，不齐就停在 `waiting` 并清空 `committed`。对 consumer 来说，provider 从 A 变成 B，就是一次“停用、等待、重新激活”。
+
+`#afterDeactivate()` 只在 fiber 处于 `waiting` 时动手。停用可能是异步的，清理期间 fiber 还会收到别的通知，几条通知链最后都会走到这里；第一条把 fiber 重新调度出 `waiting` 之后，其余的就什么也不做，`apply` 不会被并发执行两次。最后一个测试检查这种情况。
 
 真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念：每次重新激活时新建一份依赖映射；target view 不单独保存，而是直接比较当前环境和 `committed`。
 
@@ -83,22 +85,16 @@ Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖�
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install } from '../src/runtime.ts'
+import { install, type Context } from '../src/services.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 
-function labelOf(registry: ToolRegistry): string {
-  return registry === registryA ? 'A' : 'B'
-}
-
-let registryA = new ToolRegistry()
-let registryB = new ToolRegistry()
-
 test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', async () => {
-  registryA = new ToolRegistry()
-  registryB = new ToolRegistry()
+  const registryA = new ToolRegistry()
+  const registryB = new ToolRegistry()
+  const labelOf = (registry: ToolRegistry) => (registry === registryA ? 'A' : 'B')
   const log: string[] = []
 
-  const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: import('../src/runtime.ts').Context) => {
+  const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: Context) => {
     log.push(`${label}:up`)
     ctx.provide('tools', registry)
     ctx.effect(() => () => log.push(`${label}:down`))
@@ -106,7 +102,7 @@ test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', a
 
   const consumer = {
     inject: ['tools'],
-    apply(ctx: import('../src/runtime.ts').Context) {
+    apply(ctx: Context) {
       const registry = ctx.get('tools') as ToolRegistry
       const label = labelOf(registry)
       log.push(`consumer:${label}:up`)
@@ -155,11 +151,11 @@ test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', a
 })
 
 test('provider 替换期间 consumer 保持 enabled，只是在等待依赖', async () => {
-  registryA = new ToolRegistry()
-  registryB = new ToolRegistry()
+  const registryA = new ToolRegistry()
+  const registryB = new ToolRegistry()
   const consumer = {
     inject: ['tools'],
-    apply(ctx: import('../src/runtime.ts').Context) {
+    apply(ctx: Context) {
       const registry = ctx.get('tools') as ToolRegistry
       ctx.effect(() => registry.register(runTestsTool))
     },
@@ -184,7 +180,7 @@ test('provider 替换期间 consumer 保持 enabled，只是在等待依赖', as
 test('替换过 provider 的系统与一开始就只有新 provider 的系统对外一致', async () => {
   const consumer = {
     inject: ['tools'],
-    apply(ctx: import('../src/runtime.ts').Context) {
+    apply(ctx: Context) {
       const registry = ctx.get('tools') as ToolRegistry
       ctx.effect(() => registry.register(runTestsTool))
     },
@@ -234,7 +230,7 @@ test('consumer 在 provider 替换后重新激活失败时只记录一次错误�
   let applies = 0
   const consumer = {
     inject: ['tools'],
-    apply(ctx: import('../src/runtime.ts').Context) {
+    apply(ctx: Context) {
       applies += 1
       if (applies > 1) throw new Error('reload failed')
       ctx.effect(() => {})
@@ -258,6 +254,43 @@ test('consumer 在 provider 替换后重新激活失败时只记录一次错误�
     app.runtime.errors.filter((error) => error instanceof Error && error.message === 'reload failed').length,
     1,
   )
+  await app.dispose()
+})
+
+test('consumer 异步清理期间装上新 provider，只重新激活一次', async () => {
+  const registryA = new ToolRegistry()
+  const registryB = new ToolRegistry()
+  let applies = 0
+  const consumer = {
+    inject: ['tools'],
+    apply(ctx: Context) {
+      applies += 1
+      const registry = ctx.get('tools') as ToolRegistry
+      ctx.effect(() => {
+        const dispose = registry.register(runTestsTool)
+        return async () => {
+          await new Promise((resolve) => setTimeout(resolve, 2))
+          dispose()
+        }
+      })
+    },
+  }
+
+  const app = install()
+  const a = app.plugin((ctx) => ctx.provide('tools', registryA))
+  const consumerCtx = app.plugin(consumer)
+  await app.settle()
+
+  const disposing = a.dispose()
+  app.plugin((ctx) => ctx.provide('tools', registryB))
+  await disposing
+  await app.settle()
+
+  assert.equal(applies, 2)
+  assert.equal(consumerCtx.state, 'active')
+  assert.deepEqual(registryA.names(), [])
+  assert.deepEqual(registryB.names(), ['run_tests'])
+  assert.deepEqual(app.runtime.errors, [])
   await app.dispose()
 })
 ```

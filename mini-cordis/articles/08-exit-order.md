@@ -1,151 +1,115 @@
 # mini-cordis（八）：consumer 的退出顺序
 
-第 7 章里，provider A 退出时 consumer 先停用，再等待依赖重新满足。本章看清理顺序中更具体的一条约束：**consumer 完成清理后，provider 才能关闭自己的资源**。
+第 7 章里，provider A 退出时 consumer 先停用，再等待依赖重新满足。本章看清理顺序中更具体的一条约束：**consumer 完成清理后，provider 才能关闭自己的资源**。本章补齐 `src/services.ts` 剩下的部分。
 
 ## 清理阶段的服务使用
 
-假设有三个插件：P 提供 `db`；C1 依赖 `db` 并提供 `api`；C2 依赖 `db`；C3 依赖 `api`。
+假设有四个插件：P 提供 `db`；C1 依赖 `db` 并提供 `api`；C2 依赖 `db`；C3 依赖 `api`。
 
 C1 的清理函数需要调用 `db` 做最后的收尾，C3 的清理函数也需要调用 `api`。现在要卸载 P。
 
 P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收走 `api`，C3 的清理函数就访问不到 `api`。退出顺序因此受依赖关系约束：依赖 P 的 C1、C2 要先于 P 完成清理，依赖 C1 的 C3 要先于 C1 完成清理，C1 和 C2 之间没有规定的先后。
 
-## 服务撤走与依赖清理
+## 先撤 service，再清理自己
 
-mini-cordis 的 fiber 在开始停用或卸载时，先把自己的 service 从环境里撤走：
+只靠第 2 章的逆序清理做不到这一点。P 的 `provide` effect 也许登记得很早，逆序撤销时排在最后；P 在它之后登记的其他 effect（比如关闭数据库连接）会先执行，那时 C1 还没收到任何通知。
+
+所以 fiber 在开始停用或卸载时，先把自己提供的全部 service 从环境里撤走，并通知依赖它们的 fiber：
 
 ``` {.ts #fiber/withdraw}
   #withdrawServices(): void | Promise<void> {
     const records = [...this.runtime.services.values()].filter((record) => record.owner === this)
-    for (const record of records) {
-      if (this.runtime.services.get(record.key) === record) {
-        this.runtime.services.delete(record.key)
-      }
-    }
-    let task: void | Promise<void>
+    for (const record of records) this.runtime.services.delete(record.key)
+    let task: Promise<void> | undefined
     for (const record of records) {
       const result = this.runtime.notify(record.key)
-      if (isThenable(result)) {
-        task = task ? task.then(() => result) : result
-      }
+      if (isThenable(result)) task = task ? task.then(() => result) : result
     }
     return task
   }
 ```
 
-`deactivate()` 和 `dispose()` 都先调用 `#withdrawServices()`，等它返回的通知链完成，再运行自己的清理。退出从 P 开始：`db` 从环境里消失，依赖 `db` 的 C1、C2 收到通知并进入停用。C1 停用时先撤走 `api`，C3 收到通知并完成清理；随后 C1、C2 完成清理（二者先后不作规定），P 最后执行自己的 disposer。代码里带 `wasLoading`、`#run`、`#activation`、`#stale` 的分支用于异步加载过期的情况，第 10 章会解释；这里先看同步退出部分。两个退出入口共用下方这套结构：
+先删掉全部记录、再逐个通知，是为了让收到通知的 fiber 看到的环境已经完整地反映了这次退出。之后 `provide` effect 的 disposer 再调用 `removeService()` 时，记录已经不在，什么也不做。
 
-``` {.ts #fiber/deactivate-dispose}
+停用（`deactivate`，回到 `waiting`）和卸载（`dispose`，进入 `disposed`）走同一条路径 `#shutdown()`，只是终点不同：
+
+``` {.ts #fiber/exit .redefine}
   deactivate(): void | Promise<void> {
     if (this.state === 'disposed' || this.state === 'waiting') return
-    const wasLoading = this.state === 'loading'
-    const run = this.#run
-    this.#activation += 1
-    this.#stale = true
-
-    const finish = () => {
-      this.#run = null
-      const after = () => {
-        this.committed.clear()
-        if (this.state !== 'disposed') this.state = 'waiting'
-      }
-      let cleanup: void | Promise<void>
-      try {
-        cleanup = this.#teardown()
-      } catch (error) {
-        after()
-        throw error
-      }
-      if (isThenable(cleanup)) {
-        return cleanup.then(
-          () => after(),
-          (error) => {
-            after()
-            throw error
-          },
-        )
-      }
-      after()
-    }
-
-    const afterWithdraw = () => {
-      if (wasLoading && run) return run.then(finish)
-      return finish()
-    }
-
-    const withdrawn = this.#withdrawServices()
-    if (isThenable(withdrawn)) return withdrawn.then(afterWithdraw)
-    return afterWithdraw()
+    if (this.#closing) return this.#closing
+    return this.#trackClosing(this.#shutdown('waiting'))
   }
 
   dispose(): void | Promise<void> {
-    if (this.state === 'disposed') return
-    const wasLoading = this.state === 'loading'
-    const run = this.#run
-    this.state = 'disposed'
-    this.#activation += 1
-    this.#stale = true
-
-    const finish = () => {
-      this.#run = null
-      const after = () => {
-        this.committed.clear()
-        this.#detach()
-      }
-      let cleanup: void | Promise<void>
-      try {
-        cleanup = this.#teardown()
-      } catch (error) {
-        after()
-        throw error
-      }
-      if (isThenable(cleanup)) {
-        return cleanup.then(
-          () => after(),
-          (error) => {
-            after()
-            throw error
-          },
-        )
-      }
-      after()
+    if (this.state === 'disposed') return this.#closing ?? undefined
+    const closing = this.#closing
+    if (closing) {
+      this.state = 'disposed'
+      const release = () => this.#release('disposed')
+      return this.#trackClosing(closing.then(release, release))
     }
-
-    const afterWithdraw = () => {
-      if (wasLoading && run) return run.then(finish)
-      return finish()
-    }
-
-    const withdrawn = this.#withdrawServices()
-    if (isThenable(withdrawn)) return withdrawn.then(afterWithdraw)
-    return afterWithdraw()
+    return this.#trackClosing(this.#shutdown('disposed'))
   }
-}
+
+  #release(next: 'waiting' | 'disposed'): void | Promise<void> {
+    return andFinally(
+      () => this.#teardown(),
+      () => {
+        this.committed.clear()
+        if (next === 'disposed') this.#detach()
+        else if (this.state !== 'disposed') this.state = 'waiting'
+      },
+    )
+  }
 ```
 
-`test/08-exit-order.test.ts` 用日志记录这个过程，检查 `C3` 在 `C1` 之前清理、`C1` 和 `C2` 在 `P` 之前清理。
+``` {.ts #fiber/shutdown}
+  #shutdown(next: 'waiting' | 'disposed'): void | Promise<void> {
+    if (next === 'disposed') this.state = 'disposed'
+    return andThen(this.#withdrawServices(), () => this.#release(next))
+  }
+```
+
+`#shutdown()` 分两步：
+
+1. `#withdrawServices()` 撤走 service，等所有受影响的 fiber 完成停用；
+2. `#release()` 逆序清理自己的 effect，无论成败都清空 `committed`，再按终点把 fiber 摘下或放回 `waiting`。停用期间如果有人调用了 `dispose()`，状态已经是 `disposed`，就不再改回 `waiting`。
+
+异步的停用需要过一段时间才完成，这期间 fiber 仍处在 `active` 或 `loading`，可能再次被要求停用或卸载。两个入口都用第 2 章的 `#trackClosing()` 把进行中的退出记在 `#closing` 上：
+
+- 退出进行中再次 `deactivate()`：直接返回同一个 Promise，不会把清理再启动一遍。第 3 章的异步失败回滚也登记在 `#closing` 上，所以回滚期间收到依赖变化的通知，同样不会再清理一遍；
+- 停用期间 `dispose()`：状态立即变成 `disposed`，等这次停用结束后再 `#release('disposed')`，把 fiber 从树上摘下；
+- 卸载期间再次 `dispose()`：返回进行中的那次卸载，调用方 `await` 它就能等到清理真正结束。
+
+回到开头的例子：卸载 P 时，`db` 先从环境里消失，C1、C2 收到通知并开始停用。C1 停用时同样先撤走 `api`，C3 收到通知并完成清理；随后 C1、C2 完成清理，P 最后才执行自己的 disposer。每一层都等下游清理完再动手，依赖链再长也一样。
+
+第 10 章会给 `#shutdown()` 加上异步加载被打断时的处理，`#release()` 和这里的两个入口保持不变。
 
 ## 清理期间的旧服务视图
 
-C1 的清理函数调用 `ctx.get('db')`，C3 的清理函数调用 `ctx.get('api')`。此时环境里的 service 已经被撤掉了，但它们的 `committed` 视图里还保留着激活时的实例：
+C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了。第 6 章的 `get()` 优先读 `committed`：
 
-``` {.ts #fiber/get}
-  get(key: string): unknown {
-    const committed = this.committed.get(key)
-    if (committed) return committed.value
-    return this.runtime.services.get(key)?.value
-  }
+```ts
+get(key: string): unknown {
+  const committed = this.committed.get(key)
+  if (committed) return committed.value
+  return this.runtime.services.get(key)?.value
+}
 ```
 
-`committed` 要等整个 `#teardown()` 结束才清空。因此 consumer 在清理时仍能访问它原来依赖的那份 service；新插件只能看到环境当前的值。
+`committed` 要等 `#release()` 清理完才清空，所以 consumer 在清理时仍能拿到它原来依赖的那份 service；新装的插件只能看到环境当前的值。
 
 ## 测试
+
+```sh
+nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/08-exit-order.test.ts'
+```
 
 ``` {.ts file=test/08-exit-order.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { Context, install } from '../src/runtime.ts'
+import { install } from '../src/services.ts'
 
 test('撤销 provider 时先停完 consumer，再执行 provider 的清理', async () => {
   const log: string[] = []
@@ -203,12 +167,41 @@ test('撤销 provider 时先停完 consumer，再执行 provider 的清理', asy
   assert.equal(c1.state, 'waiting')
   assert.equal(c2.state, 'waiting')
   assert.equal(c3.state, 'waiting')
+  assert.deepEqual(app.runtime.errors, [])
 
+  await app.dispose()
+})
+
+test('provider 的 disposer 是异步的，也要等 consumer 的异步清理完成后才执行', async () => {
+  const log: string[] = []
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1))
+  const app = install()
+
+  const provider = app.plugin((ctx) => {
+    ctx.provide('db', {})
+    ctx.effect(() => async () => {
+      await tick()
+      log.push('P:closed')
+    })
+  })
+  app.plugin({
+    inject: ['db'],
+    apply(ctx) {
+      ctx.effect(() => async () => {
+        await tick()
+        log.push('C:flushed')
+      })
+    },
+  })
+  await app.settle()
+
+  await provider.dispose()
+  assert.deepEqual(log, ['C:flushed', 'P:closed'])
   await app.dispose()
 })
 ```
 
 ## 练习
 
-1. 把 C1 改成在清理函数里调用 `ctx.get('api')`，观察 `committed` 里的值。
-2. 删除 `#withdrawServices()` 的提前调用，只依赖 `provide` effect 的 disposer，看看退出顺序会怎样变化。
+1. 把 C1 改成在清理函数里调用 `ctx.get('api')`，观察拿到的值来自哪里。
+2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service。在 P 里把 `ctx.provide('db', db)` 放在关闭连接的 effect 之前登记，看看退出顺序会怎样变化。

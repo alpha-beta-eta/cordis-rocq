@@ -1,4 +1,4 @@
 /src/
 /scenarios/
 /test/
-/.entangled/
+/.tangle-manifest.json

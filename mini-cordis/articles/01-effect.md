@@ -1,6 +1,15 @@
 # mini-cordis（一）：effect 与撤销
 
-这个系列写一个最小的插件运行时。第 1 章先给出一个完整、可运行的起步版本；后续章节逐项补上清理顺序、失败回滚、服务依赖和异步加载，逐步补齐其余命名片段，组成仓库里的 `src/runtime.ts`。每章的代码都在 `mini-cordis/` 目录里，可以边读边运行；文中的路径都相对 `mini-cordis/`，`src/`、`scenarios/`、`test/` 由正文代码块生成，不手工修改。命令通过 Nix 提供 Node 22 和 Entangled，`npm test` 会先 tangle 再跑全部测试。附录列出它与真实 Cordis / dsh 实现位置的对应关系。如果还不熟悉 harness、Cordis 的动机和 dsh 的取舍，先读 [第 0 章](00-harness.md)。
+这个系列从零写一个最小的插件运行时，分四步长大，每一步都是一个能独立运行的文件：
+
+| 文件 | 章节 | 新增能力 |
+|---|---|---|
+| `src/mini.ts` | 第 1 章 | effect 与卸载 |
+| `src/effects.ts` | 第 2–5 章 | 逆序清理、子插件、失败回滚 |
+| `src/services.ts` | 第 6–9 章 | service、依赖等待、provider 替换、退出顺序 |
+| `src/runtime.ts` | 第 10–13 章 | 异步加载、`ctx.inject` |
+
+每章的测试只导入它所在阶段的文件，练习也只需要改这个文件。后一阶段沿用前一阶段的代码片段，只把变化的部分改写或追加；每个阶段的文件在该阶段最后一章的末尾组装。如何生成源码、运行测试见 [README](../README.md)；还不熟悉 harness 和 Cordis 的动机，可以先读 [第 0 章](00-harness.md)。
 
 本章的任务很简单：实现一个能加载插件、也能卸载插件的运行时。卸载之后，插件对共享状态做的修改也要消失。
 
@@ -46,7 +55,7 @@ export const runTestsTool: Tool = {
 }
 ```
 
-`register` 把 tool 放进 `Map`，然后返回一个 **disposer**：一个无参数的函数，调用它就会把刚放进去的那一项删掉。删除这一项需要调用 `register` 返回的这个函数。
+`register` 把 tool 放进 `Map`，然后返回一个 **disposer**：一个无参数的函数，调用它就会把刚放进去的那一项删掉。
 
 现在写一个插件，向表里登记 `run_tests`（下面的片段省略 import，完整文件见下文 `src/mini.ts`）：
 
@@ -154,16 +163,14 @@ export function install(plugin: Plugin): Context {
 
 `dispose()` 先设置 `#disposed`，再用 `splice(0)` 取走全部记录并逐条执行；`#disposed` 守卫使清理过程中新登记的 effect 被拒绝，取走的快照不会被清理中的登记追加。它返回一个 Promise，所以 disposer 可以是异步函数。某条 disposer 抛错时，`dispose()` 记下第一个错误，继续执行剩余记录，最后再把该错误抛出。`install()` 创建 context、执行插件；插件直接返回 disposer 时，也把它当作一条 effect 登记。
 
-这个起步版本已经能加载插件、登记修改并卸载。它按登记顺序撤销，初始化失败时也还没有回滚；第 2、3 章会修正这两点。
-
-`src/mini.ts` 是本章的起步原型：`Context` 直接保存 effect，`install` 只接收一个函数插件。完整运行时把 effect 记录移进 `Fiber`，`Context` 只做转发；`install` 改为接收多个函数或对象插件，并新增 `plugin()`、`settle()`、`provide()`、`get()`、`inject()`。本章测试运行 `src/mini.ts`，第 2 章起的测试运行完整运行时。
+这个起步版本已经能加载插件、登记修改并卸载。它有两个缺陷：按登记顺序撤销，初始化失败时也不回滚。第 2、3 章在 `src/effects.ts` 里修正这两点。
 
 ## 测试
 
 `test/01-effect.test.ts` 检查 disposer 在卸载时执行、手动执行后不重复、以及已卸载 context 的行为。运行：
 
 ```sh
-nix shell nixpkgs#nodejs_22 nixpkgs#entangled -c sh -c 'entangled tangle && node --test test/01-effect.test.ts'
+nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/01-effect.test.ts'
 ```
 
 ``` {.ts file=test/01-effect.test.ts}
@@ -252,32 +259,3 @@ test('disposer 抛错后仍会执行剩余记录', async () => {
 
 1. 在 `scenarios/tools.ts` 里再加一个 `list_files` tool，写一个插件用两次 `ctx.effect()` 分别登记这两个 tool。检查 `dispose()` 之后两个都从表里消失。
 2. 修改 `Context.effect()`：手动调用返回的 disposer 时，把对应记录从 `#effects` 中删掉。对比 `done` 标记的做法，说明哪种更适合异步 disposer。
-
-## 完整运行时的组装
-
-完整运行时源码由正文中的命名片段组成：每个片段写在解释它的章节里；`src/runtime.ts` 的根块只决定片段按什么顺序展开：
-
-``` {.ts #runtime file=src/runtime.ts}
-<<runtime/header>>
-
-<<runtime/helpers>>
-<<runtime/service-record>>
-
-<<runtime/runtime-class>>
-
-<<fiber/core>>
-<<fiber/effect>>
-<<fiber/provide>>
-<<fiber/get>>
-<<fiber/teardown>>
-<<fiber/withdraw>>
-<<fiber/spawn>>
-<<fiber/async>>
-<<fiber/fail-sync>>
-<<fiber/service-change>>
-<<fiber/deactivate-dispose>>
-
-<<context/base>>
-<<context/rest>>
-<<runtime/install>>
-```

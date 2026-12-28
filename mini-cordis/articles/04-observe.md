@@ -17,23 +17,21 @@ await app.settle()
 
 ## 可观察结果的比较
 
-这里给环境定义一个观察方式。在这个系列里，主要是工具表的 `names()` 和工具能否被调用：
+这里给环境定义一个观察方式。在这个系列里，主要是工具表的 `names()` 和插件的状态。分别在第一次安装后、重新安装后各观察一次：
 
 ```ts
-const before = { tools: tools.names(), state: first.state }
-await first.dispose()
-const after = { tools: tools.names(), state: second.state }
+const before = { tools: tools.names(), state: first.state }   // 第一次安装后
+// ……卸载 first，再装 second……
+const after = { tools: tools.names(), state: second.state }   // 重新安装后
 ```
 
-`first.id` 和 `second.id` 不同，但 `before` 和 `after` 相同：插件重新安装后，工具表里还是同样的 tool，插件状态也还是 `active`。
-
-`test/04-observe.test.ts` 比较同一插件重装前后的可观察状态：内部编号不同，工具表和插件状态相同。provider 替换后的可观察比较需要第 6–7 章的 service 与替换机制，放在 `test/07-provider-swap.test.ts`。
+`first.id` 和 `second.id` 不同，但 `before` 和 `after` 相同：工具表里还是同样的 tool，插件状态也还是 `active`。provider 替换前后的同类比较要用到第 6–7 章的 service，放在 `test/07-provider-swap.test.ts`。
 
 ## 稳定状态
 
-比较之前要等到系统不再变化。runtime 用 `await app.settle()` 等待已通过 `Runtime.track()` 跟踪的异步加载和清理；`track()` 与 `settle()` 的实现见第 6 章，这里把它当作等待稳定状态的入口。直接调用 `dispose()` 的异步清理不经过 `track()`，要由调用方自己 `await`。为了让比较有定义，系统必须到达一个稳定状态：没有 fiber 正在加载，也没有正在执行的清理。
+比较之前要等到系统不再变化，否则可能恰好看到清理做了一半的中间状态。为了让比较有定义，系统必须处在一个稳定状态：没有 fiber 正在加载，也没有正在执行的清理。这种状态称为 **quiet**，只有在 quiet 状态比较两个系统，结果才有意义。
 
-这种稳定状态称为 **quiet**。只有在 quiet 状态比较两个系统，结果才有意义。等待期间工具表可以短暂为空，已经发出的输出也不会因为后来的恢复而改变。
+`await app.settle()` 等待所有经 `Runtime.track()` 登记的后台任务（第 2 章）。本阶段的后台任务只有异步清理；第 6 章起，依赖变化引起的重新加载、第 10 章起的异步加载也会登记进来。直接调用并 `await` 的 `dispose()` 由调用方自己等待，不需要 `settle()`。
 
 ## 与形式模型的关系
 
@@ -47,13 +45,13 @@ const after = { tools: tools.names(), state: second.state }
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install } from '../src/runtime.ts'
+import { install, type Context } from '../src/effects.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 
 test('重新安装后内部编号不同，可观察到的工具表一致', async () => {
   const tools = new ToolRegistry()
   const plugin = {
-    apply(ctx: import('../src/runtime.ts').Context) {
+    apply(ctx: Context) {
       ctx.effect(() => tools.register(runTestsTool))
     },
   }
@@ -80,4 +78,4 @@ test('重新安装后内部编号不同，可观察到的工具表一致', async
 ## 练习
 
 1. 给 `ToolRegistry` 增加一个内部计数器，每次注册递增。重新安装插件后打印计数器，确认它和可观察结果不同。
-2. 在 `settle()` 之前观察 consumer 的状态，说明未达到 quiet 时比较两个系统会得到什么结果。
+2. 让 effect 的 disposer 先 `await` 一个定时器再注销 tool，把 `ctx.effect()` 返回的手动 disposer 保存到插件外面。调用它后立即观察工具表，再 `await app.settle()` 后观察一次，说明未达到 quiet 时的比较为什么没有意义。

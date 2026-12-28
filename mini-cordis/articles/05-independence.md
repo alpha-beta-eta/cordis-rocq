@@ -28,16 +28,16 @@ const setPrompt = (value: string) => (ctx: Context) => {
 
 ## 撤销的作用范围
 
-前两章的 `ToolRegistry` 没有这个问题。A 登记 `run_tests`，B 登记 `list_files`，每个 tool 用名字标识自己。A 的撤销操作删除 `run_tests`，根本碰不到 B 的 `list_files`。
+前面几章的 `ToolRegistry` 没有这个问题。A 登记 `run_tests`，B 登记 `list_files`，每个 tool 用名字标识自己。A 的撤销操作删除 `run_tests`，根本碰不到 B 的 `list_files`。
 
 所以共享对象设计者可以选择：给每份登记一个身份，撤销时按身份删除；或者规定同一项只能由一个插件登记，撞名时后来的插件失败并回滚；或者不直接改共享值，让插件提交一份登记，当前值从所有仍有效的登记计算出来。
 
 `ToolRegistry.register()` 用的是第一种方案：tool 名是身份，重名抛错。`test/05-independence.test.ts` 第一个测试验证两个插件登记不同 tool 时各撤各的。
 
-`scenarios/settings.ts` 把提示符改成第 3 种：
+`scenarios/settings.ts` 把提示符改成第三种：
 
 ``` {.ts file=scenarios/settings.ts}
-import type { Disposer } from '../src/runtime.ts'
+import type { Disposer } from '../src/effects.ts'
 
 export class Setting<T> {
   #default: T
@@ -71,13 +71,61 @@ export class Setting<T> {
 
 运行时调用插件提交的 disposer。接口设计者和插件作者遵守同一条约定：撤销操作只碰自己 effect 留下的东西；绕过登记接口直接修改别人对象字段的改动由插件作者负责。
 
+## 第二阶段的组装
+
+第 2–5 章完成了第二阶段。下面的根块把第 2、3 章的片段按顺序拼成 `src/effects.ts`；根块展开时使用的是它之前出现的各片段定义：
+
+``` {.ts file=src/effects.ts}
+<<types/effect>>
+
+<<types/plugin>>
+
+<<runtime/helpers>>
+
+export class Runtime {
+<<runtime/members>>
+}
+
+export class Fiber {
+<<fiber/fields>>
+
+<<fiber/constructor>>
+
+<<fiber/assert-effect>>
+
+<<fiber/effect>>
+
+<<fiber/teardown>>
+
+<<fiber/spawn>>
+
+<<fiber/adopt>>
+
+<<fiber/fill-record>>
+
+<<fiber/fail-sync>>
+
+<<fiber/schedule>>
+
+<<fiber/exit>>
+
+<<fiber/closing>>
+}
+
+export class Context {
+<<context/members>>
+}
+
+<<runtime/install>>
+```
+
 ## 测试
 
 ``` {.ts file=test/05-independence.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install } from '../src/runtime.ts'
+import { install, type Context } from '../src/effects.ts'
 import { Setting } from '../scenarios/settings.ts'
 import type { Tool } from '../scenarios/tools.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
@@ -104,7 +152,7 @@ test('两个插件在同一张表里各登记各的 tool，卸载互不影响', 
 
 test('写回旧值的撤销会覆盖后面的修改；按登记撤销不会', async () => {
   let current = '$ '
-  const naive = (value: string) => (ctx: import('../src/runtime.ts').Context) => {
+  const naive = (value: string) => (ctx: Context) => {
     ctx.effect(() => {
       const previous = current
       current = value
@@ -115,7 +163,7 @@ test('写回旧值的撤销会覆盖后面的修改；按登记撤销不会', as
   }
 
   const setting = new Setting<string>('$ ')
-  const entry = (value: string) => (ctx: import('../src/runtime.ts').Context) => {
+  const entry = (value: string) => (ctx: Context) => {
     ctx.effect(() => setting.register(value))
   }
 
