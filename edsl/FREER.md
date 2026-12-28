@@ -734,6 +734,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 - `@cordisjs/contrib`：`chain` 与演算不同(33.4)。
 - 适配层：`fiber.leak` 移走子 fiber(`layered-diff` 种子 1 第 4 例)；外部读取只重读通知的键(种子 1 第 270 例，observe)；资源结束后回来的异步获取没人提交，资源丢了(`crash.mjs`，释放计数少一)；`on` 处理器里的局部变量遮住了提出来的 `st`。
 - 生成器插件的 `provide` 起初沿用 freer 程序的规则推迟到走完：difftest 的 EDSL 写法在 fork 上多出两组分歧(原先只有 insert-refused 一组,553 个)：`fail`(见证 `s347`：`insert PF`)与 `instr`(见证 `s240`：`insert Pw`，Cordis 先登记了贡献，演算的下一步是 `PProvide`)。演算的 `PProvide` 当场生效，推迟只对 freer 程序成立，改回当场 provide。
+- 适配层：条目配置更新(`fiber.update`)后插件重启，`pluginConfig` 却仍读到旧值，因缺配置而失败的也恢复不了；通用线没有这个问题。核心把 `scope: 'fiber'` 的回答一直记在 fiber 上，只有 `reconfigure` 重问，也没有忘掉单个 fiber 的回答的公开接口。改成每次问都与当时的配置比，变了就换一个键(`runtime/cordis.js` 的 `configSlot`)。12-28 在真实宿主上跑 `dsh/testwatch` 时查出，`test/config.mjs` 加了一项。
 
 ### 33.8 没做
 

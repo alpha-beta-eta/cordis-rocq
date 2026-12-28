@@ -579,6 +579,25 @@ function watchVolatile(ctx) {
 // (通用线遇到异步回答就当作变了, 33.1 说的两条线之间的差别), 只重启读过变了的回答的 fiber。所以 fork 线上 reconfigure 交回 promise。
 // 记下问过的 fiber 与它的 Cordis 组件 (nats 里的 out), 换世界、forgetWorld、重读都经它们找到核心记住的回答
 const forkAskers = new Map(); // 组件名 -> Map<fiber, { out, entry, config }>
+// 条目的配置在普通更新 (fiber.update) 之后变了, 核心按 fiber 记住的回答却还在 (只有 reconfigure 重问, 没有忘掉单个 fiber 的回答的公开
+// 接口)。所以每次问都与现在的配置比: 变了就换一个新键去问。旧键的回答不再有人用, 重问时交回它自己的旧值, 不算变化
+const configSlots = new WeakMap(); // fiber -> Map<请求, { n, was, answer }>; was 是 answer 的规范写法
+function configSlot(fiber, entry, req) {
+  if (!configSlots.has(fiber)) configSlots.set(fiber, new Map());
+  const slots = configSlots.get(fiber), id = canon(req);
+  const take = () => { const answer = freeze(structuredClone(configOf(entry, req))); return { answer, was: canon(answer) }; };
+  let now;
+  try { now = take(); } catch { now = { answer: undefined, was: null }; } // 不是数据: read 里再取一次, 照常报错
+  let slot = slots.get(id);
+  if (!slot || slot.was !== now.was) slots.set(id, slot = { n: slot ? slot.n + 1 : 0, ...now });
+  const read = () => {
+    if (slots.get(id) === slot) {
+      try { Object.assign(slot, take()); } catch (e) { throw new Error(`answer is not data (${e.message})`); }
+    }
+    return slot.answer;
+  };
+  return { key: slot.n === 0 ? id : `${id}\u0000${slot.n}`, read };
+}
 function forkExt(plugin, ctx, entry, ins) {
   const name = plugin.name, fiber = ctx.fiber;
   const pc = ins.req?.kind === "pluginConfig";
@@ -587,13 +606,11 @@ function forkExt(plugin, ctx, entry, ins) {
   const rec = forkAskers.get(name).get(fiber) ?? { out: nats.get(fiber)?.out, entry: entryId(entry), config: false };
   if (pc) rec.config = true;
   forkAskers.get(name).set(fiber, rec);
+  const slot = pc ? configSlot(fiber, entry, req) : null;
   const read = async () => {
-    let v;
-    if (pc) v = configOf(entry, req);
-    else {
-      if (!worldState.world && req?.kind !== "source") throw new Error("no world");
-      v = await worldState.w(name, structuredClone(req), ctx);
-    }
+    if (slot) return slot.read();
+    if (!worldState.world && req?.kind !== "source") throw new Error("no world");
+    const v = await worldState.w(name, structuredClone(req), ctx);
     if (v === undefined) throw new Error("refused");
     try { return freeze(structuredClone(v)); } catch (e) { throw new Error(`answer is not data (${e.message})`); }
   };
@@ -606,7 +623,7 @@ function forkExt(plugin, ctx, entry, ins) {
       setImmediate(() => { notified.delete(name); forkReconfigure([name]).catch((e) => K().report(ctx, e)); });
     }, ctx) : undefined;
   const a = { ok: false, value: undefined, why: undefined };
-  a.done = fiber.external(canon(req), read, { scope: pc ? "fiber" : "component", watch, equals: (x, y) => canon(x) === canon(y) })
+  a.done = fiber.external(slot ? slot.key : canon(req), read, { scope: pc ? "fiber" : "component", watch, equals: (x, y) => canon(x) === canon(y) })
     .then((v) => { a.ok = true; a.value = v; }, (e) => { a.why = String(e?.cause?.message ?? e?.cause ?? e?.message ?? e); });
   return { [EXT]: a };
 }

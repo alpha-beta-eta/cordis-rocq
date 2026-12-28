@@ -118,4 +118,34 @@ await check('只问给出的组件: names 之外的变化留到下次', async ()
   assert.deepStrictEqual(ctools(root), [])
 })
 
+// 条目自己的配置 (pluginConfig): 普通更新 (fiber.update) 重启插件, 重启后读到新值. fork 线曾把第一次的回答一直记在 fiber 上
+const loads = []
+const configured = {
+  name: 'configured', inject: ['tools'], optional: [], provide: [], exports: {},
+  *body() {
+    const mode = yield I.ext({ kind: 'pluginConfig', name: 'mode' })
+    loads.push(mode)
+    if (mode === null) yield I.fail('no mode')
+    yield I.put('tools', { name: `mode_${mode}` })
+  },
+}
+await check('更新条目配置: 运行着的与失败的都按新配置重来; 之后 reconfigure 没有变化就不再重载', async () => {
+  const { root, settle } = await setup({ ptc: false, cordis: false, minimal: false })
+  const f = root.plugin(toCordis(configured), { mode: 'a' })
+  await settle()
+  assert.deepStrictEqual(ctools(root), ['mode_a'])
+  for (const mode of ['b', 'a']) {
+    await f.update({ mode }); await settle()
+    assert.deepStrictEqual(ctools(root), [`mode_${mode}`])
+  }
+  await Promise.resolve(f.update({})).catch(() => {}); await settle() // 4.2.1 的 update 随加载失败而拒绝
+  assert.strictEqual(STATES[f.state], 'FAILED')
+  await f.update({ mode: 'c' }); await settle()
+  assert.deepStrictEqual(ctools(root), ['mode_c'])
+  const n = loads.length
+  assert.deepStrictEqual(await reconfigure(), [])
+  await settle()
+  assert.strictEqual(loads.length, n)
+})
+
 out(`${checks} checks passed`)
