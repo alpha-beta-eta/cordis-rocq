@@ -83,6 +83,7 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `dsh/qqbot/` | @tencent-connect/dsh-qqbot 0.5.5 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`,凭据经外部读取取自配置与环境变量,bot 与富媒体清理归外层资源),userQuestions 交替身、拿到的 `qqRoutedAsk` 作为 `user-questions/request` 的应答者登记 (不改服务),四个根监听器、两个工具、可选服务 (`services.cjs`、`vision.cjs`) 与绑定页路由 (`sub.cjs`) 各一个子 fiber (见 edsl/PROTOTYPE.md 10.47);在真实宿主上与原插件对照:`checker/real/run-qqbot.sh` |
 | `dsh/memory/` | dsh-prime-memory 0.26.72 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`,设置经转发者、`internal/service` 与 volatile 监听器记下不登记),设置页策略、llm、webServer、agentDefaultModel 交给子 fiber (`holder.cjs`),agents 也是 (`agents.cjs`,第一次拿到时给已有的 agent 补挂召回上下文),`/memory` 命令与两个会话投影重放 inject 回调 (`part.cjs`),15 个监听器、7 个核心工具与 8 组工具各一个子 fiber,工具组随 volatile 的 `live` 节开关 (`live.cjs`;见 edsl/PROTOTYPE.md 10.48);补丁停用原插件的条目 `dsh-memory`、另起条目 `edsl-memory`,原插件写死的条目 id 由设置转发者换成经 `entryId` 读到的;在真实宿主上与原插件对照:`checker/real/run-memory.sh` |
 | `dsh/imagegen/` | dsh-image-gen 0.11.4 宿主半侧的 EDSL 改写:`engine.cjs` 在假 ctx 上跑原插件的 `apply` 一次 (`root.cjs`,配置经 `liveConfig` 在调用期读),六个工具经 `{ name, define }` 各一个子 fiber,五个 `ctx.inject` 回调各一个子 fiber 在自己的视图里重放 (`sub.cjs`,回调里对根 ctx 的 inject 落在这个子 fiber 上);订阅登录起的 OAuth 回调服务器归外层资源,卸载时关掉 (见 edsl/PROTOTYPE.md 10.46);在真实宿主上与原插件对照:`checker/real/run-imagegen.sh` |
+| `dsh/testwatch/` | 测试看守:从零写的插件,不是改写(程序在 `racket/testwatch.rkt`,只有 Racket 版);写作中看到的语言问题记在它的 [README](dsh/testwatch/README.md);在真实宿主上运行:`checker/real/run.sh testwatch scenarios/edsl-testwatch.json link:<本目录的绝对路径>` |
 | `dsh/demo/` | 用 EDSL 写的演示 dsh 插件(程序在 `racket/dsh.rkt`,装的是生成的 JS);在真实宿主上运行:`checker/real/run.sh edsl-demo scenarios/edsl-demo.json link:<本目录的绝对路径>` |
 | `payload/` | 测试用的载荷 |
 | `test/run.js` | 在 rt.js 上跑生成的插件:合流、恢复、可选依赖、反应、撤走提供者、资源不泄漏 |
@@ -104,6 +105,7 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `test/each.js` | 按实例集合挂子 fiber(`each`)在 rt.js 上:先装的实例也有成员、成员读实例条目(`I.entry`)按谓词挂、实例数据变了即重载、两个方向的撤销、与次序和调度无关;别处 `entry` 即失败 |
 | `test/reach.mjs` | 波及范围的静态诊断(`reach.mjs`,edsl/EDSL.md 第 19 节)在 rt.js 的骨架上对照:每次重启走步的组件都在静态波及集里(L1)、每个 fiber 至多开始一次(L4)、步数不超过粗界(L3) |
 | `test/emit.js`、`test/emit.mjs` | 发出事件(`emit`,edsl/EDSL.md 第 18 节)在 rt.js 与真实 Cordis 上:处理器之间的链、只投递给 Active、离开 Active 即作废在途事件(与不作废的对照) |
+| `test/testwatch.mjs` | 测试看守在真实的 Cordis 上:监视器与子进程是真的,tools 与 webServer 是桩;四份 Cordis 上都跑 |
 | `test/persist.js`、`test/persist.mjs` | 持久数据(`#:data`、`data`、`update-data`,edsl/EDSL.md 第 20 节、edsl/PERSIST.md)在 rt.js 与真实 Cordis 上:写即重启根、校验不过丢掉、写回原值不动、数据随实例(适配层随条目配置)保留、升级的自动迁移 |
 | `test/upgrade.mjs` | 升级检查器(`upgrade.mjs`,edsl/EDSL.md 20.3):小表上的各档判定,与 dsh 在 10.53 前后的一次真实升级(`test/fixtures/upgrade/`) |
 | `test/patient.js`、`test/patient.mjs` | 耐心调度(edsl/EDSL.md 第 16 节):ReachSpawn 的两个反例与随机组件表上的 L4、Fresh;适配层的闸门 |

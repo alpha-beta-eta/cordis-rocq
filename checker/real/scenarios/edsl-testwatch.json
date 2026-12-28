@@ -1,0 +1,44 @@
+[
+ { "op": "fillDirs", "path": "/tmp/edsl-testwatch-real/src", "count": 1, "label": "建项目目录" },
+ { "op": "settle" },
+ { "op": "fibers", "id": "testwatch", "label": "没有配置" },
+ { "op": "tools", "names": ["testwatch_status", "testwatch_run", "testwatch_pause"], "label": "没有配置" },
+
+ { "op": "config", "id": "testwatch", "merge": { "dir": "/tmp/edsl-testwatch-real", "command": ["sh", "-c", "echo tests ran; exit 1"] } },
+ { "op": "settle" },
+ { "op": "fibers", "id": "testwatch", "label": "写了配置" },
+ { "op": "tools", "names": ["testwatch_status", "testwatch_run", "testwatch_pause"], "label": "写了配置" },
+ { "op": "get", "path": "/testwatch", "label": "写了配置" },
+
+ { "op": "fillDirs", "path": "/tmp/edsl-testwatch-real/more", "count": 2, "label": "改文件" },
+ { "op": "wait", "ms": 1500 },
+ { "op": "get", "path": "/testwatch", "label": "改文件后" },
+ { "op": "agentCreate", "id": "a1" },
+ { "op": "settle" },
+ { "op": "toolCall", "id": "a1", "name": "testwatch_status", "label": "agent 查结果" },
+
+ { "op": "disable", "id": "webserver" },
+ { "op": "settle" },
+ { "op": "toolCall", "id": "a1", "name": "testwatch_status", "label": "webServer 停用后结果还在" },
+ { "op": "enable", "id": "webserver" },
+ { "op": "settle" },
+ { "op": "wait", "ms": 1500 },
+ { "op": "routes", "prefix": "/testwatch", "label": "webServer 重新启用" },
+
+ { "op": "toolCall", "id": "a1", "name": "testwatch_pause", "args": { "paused": true }, "label": "暂停" },
+ { "op": "settle" },
+ { "op": "wait", "ms": 1000 },
+ { "op": "fibers", "id": "testwatch", "label": "暂停后" },
+ { "op": "toolCall", "id": "a1", "name": "testwatch_status", "label": "暂停后" },
+ { "op": "entryConfig", "id": "testwatch", "keys": ["edslData"], "label": "暂停后" },
+
+ { "op": "config", "id": "testwatch", "merge": { "command": ["sleep", "4321"] } },
+ { "op": "settle" },
+ { "op": "toolCall", "id": "a1", "name": "testwatch_status", "label": "换命令后仍暂停" },
+ { "op": "disable", "id": "testwatch" },
+ { "op": "settle" },
+ { "op": "tools", "names": ["testwatch_status", "testwatch_run", "testwatch_pause"], "label": "停用后" },
+ { "op": "routes", "prefix": "/testwatch", "label": "停用后" },
+ { "op": "pgrep", "match": "sleep 4321", "label": "停用后" },
+ { "op": "done" }
+]

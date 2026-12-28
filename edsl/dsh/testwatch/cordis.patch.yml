@@ -1,0 +1,7 @@
+# 测试看守 (edsl/racket/testwatch.rkt). 装上以后要在 profile 里给这个条目写配置, 没有写就加载失败并说明缺什么:
+#   config:
+#     dir: /abs/path/to/project/src
+#     command: [npm, test]
+- insert:
+    - id: testwatch
+      name: dsh-testwatch

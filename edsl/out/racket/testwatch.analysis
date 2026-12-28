@@ -1,0 +1,6 @@
+testwatch-tools: paths=1 maxlen=6 read=(events runner) read?=() put=(tools) provide=() spawn=() OK
+testwatch-page: paths=1 maxlen=3 read=(runner) read?=() put=(webServer) provide=() spawn=() OK
+testwatch: paths=6 maxlen=10 read=() read?=() put=() provide=(runner) spawn=(testwatch-page testwatch-tools) OK
+rank testwatch = 0
+rank testwatch-page = 1
+rank testwatch-tools = 1

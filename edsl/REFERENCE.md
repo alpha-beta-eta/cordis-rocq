@@ -541,7 +541,7 @@ fiber.dispose();
 | `useVoidOnLeave(on)` | 离开 Active 时作废在途事件，默认开 |
 | `useGate()` | 模块闸门 |
 | `definePort(host, key, port)`、`defineScope(host, name, scope)` | 宿主声明端口与作用域（dsh 的在 `runtime/dsh.js`） |
-| `conflicts(root)`、`resources()`、`failureKind(…)` | 诊断 |
+| `conflicts(root)`、`failureKind(…)`、`resources` | 诊断。`resources` 是对象，不是函数：`{ held, released, leaked }`，`held` 是 `Set`，全进程共用一份 |
 
 通用线上适配层碰 Cordis 的几处内部，集中在按代际分开的内核 `K()` 里（edsl/FREER.md 第 29 节）：dsh 一代是 fiber 的 disposer 列表
 `_disposables`、`_setEpoch` 与 `_error`、重载用的 `_revision` 与 `_refresh`、`_effectiveConfig`；上游 rc.16（`8dece7f`）没有 `_setEpoch` 与 `_error`

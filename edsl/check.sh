@@ -38,6 +38,9 @@ for f in partial cycle; do
   echo "rejected tutorial/bad/$f.rkt by analysis"
 done
 
+echo "### 测试看守 (racket/testwatch.rkt): 从零写的插件, 只有 Racket 版"
+( cd racket && raco make testwatch.rkt && racket gen.rkt testwatch.rkt >/dev/null )
+
 echo "### OCaml"
 ( cd ocaml && dune build ./gen.exe && mkdir -p ../out/ocaml && "$DUNE_BUILD_DIR/default/gen.exe" examples ../out/ocaml >/dev/null   && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" dsh ../out/ocaml win32 >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" layers ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" guards ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" rewind ../out/ocaml >/dev/null && "$DUNE_BUILD_DIR/default/gen.exe" catch ../out/ocaml >/dev/null )
 sh ocaml/check-bad.sh >/tmp/edsl-ocaml-bad.out 2>&1 || { cat /tmp/edsl-ocaml-bad.out; exit 1; }
@@ -76,10 +79,12 @@ for set in examples dsh dsh.win32 layers guards rewind catch; do
   echo "$set: link OK; $(grep -c '^## ' "out/racket/$set.cert") certificates, $(grep -c '^## .*: 合流' "out/racket/$set.cert") at confluence, $(grep -c '^没有证过的组合' "out/racket/$set.cert") with an unproved combination of extensions"
 done
 
-node ../checker/link/cli.mjs check --conflicts warn out/racket/tutorial.ast >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
-node cert.mjs out/racket/tutorial.ast > out/racket/tutorial.cert
-if grep -q '^- [A-Z] ✗' out/racket/tutorial.cert; then grep -B12 '^- [A-Z] ✗' out/racket/tutorial.cert; exit 1; fi
-echo "tutorial: link OK; $(grep -c '^## ' out/racket/tutorial.cert) certificates"
+for set in tutorial testwatch; do
+  node ../checker/link/cli.mjs check --conflicts warn "out/racket/$set.ast" >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
+  node cert.mjs "out/racket/$set.ast" > "out/racket/$set.cert"
+  if grep -q '^- [A-Z] ✗' "out/racket/$set.cert"; then grep -B12 '^- [A-Z] ✗' "out/racket/$set.cert"; exit 1; fi
+  echo "$set: link OK; $(grep -c '^## ' "out/racket/$set.cert") certificates"
+done
 
 echo "### 波及范围 (reach.mjs, edsl/EDSL.md 19): 静态的波及集、至多一次与步数界, 在 rt.js 的骨架上对照"
 for set in examples dsh dsh.win32 layers guards rewind catch; do node reach.mjs "out/racket/$set.ast" > "out/racket/$set.reach"; done
@@ -116,7 +121,7 @@ echo "模板展开出的语句报错时附上展开栈"
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh
 node test/lint.js out/racket/examples.js out/racket/dsh.js
-node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js out/racket/rewind.js out/racket/catch.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
+node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js out/racket/testwatch.js out/racket/rewind.js out/racket/catch.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
@@ -221,6 +226,7 @@ o=$(cd .. && OPS=1 node --no-warnings --import ./edsl/register.mjs edsl/test/exp
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/patient.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/emit.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/persist.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/testwatch.mjs )   # 从零写的插件: 真的监视器与子进程, tools、webServer 是桩
 # freer 程序 (#:rewind、try、par、await) 只在 fork 线上 (edsl/FREER.md 34): dsh 是通用线, 这里只检查拒绝; fork 线上的场景与对拍在下面
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs 300 1 )
@@ -232,7 +238,7 @@ generic_on() { # 名字, 入口; 入口不在就跳过
   echo "# $1"
   for t in cordis.mjs:examples gate.mjs:examples scope.mjs each.mjs config.mjs keys.mjs:examples contrib.mjs:examples ext.mjs:examples \
            prim.mjs:examples proc.mjs:examples calls.mjs:examples net.mjs:examples watch.mjs:examples worker.mjs:examples \
-           crash.mjs:examples settle.mjs mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs freer.mjs; do
+           crash.mjs:examples settle.mjs mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs testwatch.mjs freer.mjs; do
     f=${t%%:*}; m=${t#*:}; if [ "$m" = "$t" ]; then arg=; else arg=edsl/out/racket/$m.js; fi
     generic_one "$2" "$f" edsl/test/$f $arg
   done
