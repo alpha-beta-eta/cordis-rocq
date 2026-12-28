@@ -140,6 +140,7 @@ sh real/defects.sh
 | `INCONCLUSIVE (ENOENT)` | 那个场景的宿主没跑完，看 `/tmp/cordis-real-logs/` 里的日志 |
 | `differs: …`，场景没有跑 | 间接依赖没有按清单安装。不要用 `UNPINNED=1` 绕过，那样测的就是别的版本 |
 | WSL 每次启动约 90 秒后所有进程被杀，日志有 `init.scope: Stopping timed out. Killing.` | 之前内存耗尽过（OOM），systemd 每次启动都读到虚拟机里留下的记录，于是停掉整个 `init.scope`。让 WSL 虚拟机退出一次即可：断开所有连接等一两分钟，或确认没有别的任务后执行 `wsl --shutdown` |
+| 用本地镜像时 `ECONNREFUSED 127.0.0.1:4873` | 镜像没起，或者环境里有代理变量（WSL 的 `autoProxy` 会自动设），pnpm 连镜像也走代理。先 `unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY` |
 | `host network: NOT isolated` | 不是 root。结果仍可用，但插件能连外网 |
 
 ## npm 上的旧版消失以后
