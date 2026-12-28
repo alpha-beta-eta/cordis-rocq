@@ -2,3 +2,4 @@
 /scenarios/
 /test/
 /.tangle-manifest.json
+*.tangle-tmp

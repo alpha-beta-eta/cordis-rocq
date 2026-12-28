@@ -1,7 +1,7 @@
 // 按位置展开的 tangler：把 articles/*.md 里的代码块写成 src/、scenarios/、test/ 下的源码。
 // 语法与规则见 README 的“文学编程”一节。运行：node tools/tangle.ts
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -118,13 +118,24 @@ function emit(path: string, lines: string[], location: string): void {
 // 且目标本身不是符号链接（writeFileSync 会跟随它写到别处）。
 const realRoot = realpathSync(root)
 
+// 不存在时返回 undefined。上级是普通文件（ENOTDIR）也算不存在，由调用方另行报告冲突。
+function lstatIfExists(path: string) {
+  try {
+    return lstatSync(path)
+  } catch (error) {
+    const code = (error as { code?: string }).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined
+    throw error
+  }
+}
+
 function staysInOutputDir(path: string): boolean {
   const target = join(root, path)
   const top = path.split(sep)[0]
-  if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) return false
+  if (lstatIfExists(target)?.isSymbolicLink()) return false
   // 用 lstat 找最近一个存在的路径成分：悬空的符号链接也算存在，realpath 失败即拒绝。
   let existing = target
-  while (existing !== root && !lstatSync(existing, { throwIfNoEntry: false })) existing = dirname(existing)
+  while (existing !== root && !lstatIfExists(existing)) existing = dirname(existing)
   if (existing === root) return true
   let real: string
   try {
@@ -162,7 +173,9 @@ function processArticle(file: string): void {
       errors.push(`${location}: 带 #名字 或 file= 的代码块必须顶格书写，缩进的围栏不会被展开`)
       continue
     }
-    if (path && name) {
+    if (!classes.has('ts')) {
+      errors.push(`${location}: 带 #名字 或 file= 的代码块必须标 .ts`)
+    } else if (path && name) {
       errors.push(`${location}: 一个代码块不能同时带 file= 和 #名字`)
     } else if (path) {
       emit(path, expand(body, location, []), location)
@@ -198,12 +211,53 @@ if (errors.length) {
   process.exit(1)
 }
 
+// 写入前把文件系统层面的问题也查完，避免写到一半才失败：
+// 输出路径之间不能一个是另一个的上级目录；已存在的目标必须是普通文件，上级必须是目录。
 for (const path of outputs.keys()) {
-  if (!staysInOutputDir(path)) errors.push(`输出路径 ${path} 是符号链接，或经符号链接指向它所在输出目录之外，已拒绝`)
+  if (!staysInOutputDir(path)) {
+    errors.push(`输出路径 ${path} 是符号链接，或经符号链接指向它所在输出目录之外，已拒绝`)
+    continue
+  }
+  const parts = path.split(sep)
+  for (let depth = 1; depth < parts.length; depth++) {
+    const ancestor = parts.slice(0, depth).join(sep)
+    if (outputs.has(ancestor)) errors.push(`输出路径 ${path} 与 ${ancestor} 冲突：后者也是输出文件`)
+    const stat = lstatIfExists(join(root, ancestor))
+    if (stat && !stat.isDirectory()) errors.push(`输出路径 ${path} 的上级 ${ancestor} 已存在且不是目录`)
+  }
+  const stat = lstatIfExists(join(root, path))
+  if (stat && !stat.isFile()) errors.push(`输出路径 ${path} 已存在且不是普通文件`)
 }
 if (errors.length) {
   for (const error of errors) console.error(`tangle: ${error}`)
   process.exit(1)
+}
+
+// 先写到同目录的临时文件再改名，单个文件不会出现写了一半的内容。
+function writeAtomically(target: string, content: string): void {
+  const temporary = `${target}.tangle-tmp`
+  writeFileSync(temporary, content)
+  renameSync(temporary, target)
+}
+
+let written = 0
+for (const [path, lines] of outputs) {
+  const target = join(root, path)
+  const content = lines.join('\n') + '\n'
+  if (existsSync(target) && readFileSync(target, 'utf8') === content) continue
+  mkdirSync(dirname(target), { recursive: true })
+  writeAtomically(target, content)
+  written++
+}
+
+// 新文件全部写完后才清理旧文件；删掉文件后顺带删除因此变空的目录，但保留 src/ 等输出目录本身。
+function removeEmptyParents(path: string): void {
+  const parts = path.split(sep)
+  for (let depth = parts.length - 1; depth > 1; depth--) {
+    const dir = join(root, ...parts.slice(0, depth))
+    if (readdirSync(dir).length > 0) return
+    rmdirSync(dir)
+  }
 }
 
 let manifest: unknown = []
@@ -220,17 +274,15 @@ for (const stale of Array.isArray(manifest) ? manifest : []) {
     console.error(`tangle: 跳过清单中不合法的路径 ${String(stale)}`)
     continue
   }
-  rmSync(join(root, inside), { force: true })
+  const stat = lstatIfExists(join(root, inside))
+  if (!stat) continue
+  if (!stat.isFile()) {
+    console.error(`tangle: 清单中的 ${inside} 不是普通文件，跳过`)
+    continue
+  }
+  rmSync(join(root, inside))
+  removeEmptyParents(inside)
 }
 
-let written = 0
-for (const [path, lines] of outputs) {
-  const target = join(root, path)
-  const content = lines.join('\n') + '\n'
-  if (existsSync(target) && readFileSync(target, 'utf8') === content) continue
-  mkdirSync(dirname(target), { recursive: true })
-  writeFileSync(target, content)
-  written++
-}
-writeFileSync(manifestPath, JSON.stringify([...outputs.keys()].sort(), null, 2) + '\n')
+writeAtomically(manifestPath, JSON.stringify([...outputs.keys()].sort(), null, 2) + '\n')
 console.log(`tangle: ${outputs.size} 个文件，更新 ${written} 个`)
