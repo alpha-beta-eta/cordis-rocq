@@ -98,6 +98,10 @@ export class Context {
 
 ## 测试
 
+```sh
+nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/09-convergence.test.ts'
+```
+
 ``` {.ts file=test/09-convergence.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

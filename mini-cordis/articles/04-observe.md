@@ -41,6 +41,10 @@ const after = { tools: tools.names(), state: second.state }   // 重新安装后
 
 ## 测试
 
+```sh
+nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/04-observe.test.ts'
+```
+
 ``` {.ts file=test/04-observe.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

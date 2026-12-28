@@ -81,6 +81,10 @@ Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖�
 
 ## 测试
 
+```sh
+nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/07-provider-swap.test.ts'
+```
+
 ``` {.ts file=test/07-provider-swap.test.ts}
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
