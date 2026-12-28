@@ -233,7 +233,7 @@
 
 | 扩展 | fork 里的形式 | 提交 | 演算 |
 |---|---|---|---|
-| 贡献键（CONTRIB.md） | `@cordisjs/contrib` | `e11577b` | `Services/Contrib.v`、`ContribGuard.v` |
+| 贡献键（CONTRIB.md） | `@cordisjs/contrib` | `e11577b`；`0c1c274` 起贡献在贡献者就绪时才可见 | `Services/Contrib.v`、`ContribGuard.v`；`Ext/Publish.v` |
 | 分层（LAYERS.md） | `@cordisjs/layers` | `d8bec31` | `Services/Layer.v` |
 | 按实例挂子 fiber、交集生命期 | `@cordisjs/each` | `08e2bc2` | `Ext/Each.v`、`Ext/Intersect.v` |
 | 监督者与失败升级（EXTENSIONS.md 2.4、2.7） | `@cordisjs/supervisor` | `d4d15d8` | `Ext/Supervisor.v`、`Ext/Escalate.v` |

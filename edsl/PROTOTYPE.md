@@ -905,7 +905,7 @@ Worker 的 `limits` 与线程里的子进程见 10.56。
 - `chain`:这个名字下的全部贡献按全序排好:优先级高者在前(`prio_le`),同优先级按标记、再按值的规范序列化决胜。
   值里的函数都序列化成同一个占位,所以只差函数体的两份同标记贡献之间次序不定:这正是 CONTRIB.md 未决问题 3 说的
   "处理器函数本身不可比较",要靠登记时给的名字区分。
-- `contributions` 照旧给出多重集,原有的视图与测试不受影响。(2026-12-28 起 rt.js 的 `resolve`、`chain`、`contributions` 只看 Active 的 fiber 的贡献与读者自己的,见 docs/extensions/PUBLISH.md;适配层还没有改。)
+- `contributions` 照旧给出多重集,原有的视图与测试不受影响。(2026-12-28 起 `resolve`、`chain`、`contributions` 只看 Active 的 fiber 的贡献与读者自己的,rt.js 与适配层相同,见 docs/extensions/PUBLISH.md。)
 
 **启动程序读不到贡献。** 语言里的 `read` 只读冻结部分 F,没有读贡献的操作,所以 `Covers contrib_meet`(启动期不在
 贡献键上 `Read`)按构造成立,即 `covers_no_read`,不用逐对检查名字。解析发生在宿主的分派里(处理请求、调用中间件),
@@ -932,7 +932,7 @@ dsh 的 webServer 上做过 H1、H2)。谓词贡献(6.2 第 3 条)见 10.33。�
   - 私有名按标记隔离;同一程序的两个实例标记不同,子 fiber 的标记是子 fiber 的作用域;
   - 同一标记的同一份贡献去重;胜出者卸载后解析落到下一个;
   - 带 tag、字段类型不对的贡献被拒。
-- `test/contrib.mjs`(真实 Cordis,2 项):同样的解析、链、标记、冲突、隔离与拒绝,经 `Binding`。
+- `test/contrib.mjs`(真实 Cordis,5 项,fork 线上 7 项):同样的解析、链、标记、冲突、隔离与拒绝,经 `Binding`;以及贡献何时可见、何时通知。
 
 **与 Rocq 对拍。** `difftest/ExtractContrib.v` 抽取 `resolve`、`parties`、`chain`(标记、值是自然数,名字是
 `(公开?, 编号)`,全序是 `prio_le` 加字典序决胜),`difftest/contrib/run.sh` 在随机多重集上比较 rt.js 的

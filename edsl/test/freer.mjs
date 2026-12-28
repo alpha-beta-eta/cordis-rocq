@@ -54,7 +54,8 @@ function scene() {
     if (ev === 'put') puts.set(v, (puts.get(v) ?? 0) + 1)
     if (ev === 'unput') unputs.set(v, (unputs.get(v) ?? 0) + 1)
   }
-  const vals = () => (contributions(root, 'a') ?? []).slice()
+  // 全部贡献: 停着等的程序留下的还没对外可见 (docs/extensions/PUBLISH.md)
+  const vals = () => contributions(root, 'a', undefined, { all: true }) ?? []
   return { root, puts, unputs, vals }
 }
 const settle = () => sleep(60)
@@ -182,7 +183,7 @@ await check('卸载: 全部撤销, 什么也不剩', async () => {
 
 // 前端生成的 par-provider 与 par-reactor, 与 test/par.js 在 rt.js 上的两项相同
 const G = require('../out/racket/catch.js')
-const toolNames = (root) => (contributions(root, 'tools') ?? []).map((c) => c.name).filter((n) => n !== undefined)
+const toolNames = (root) => (contributions(root, 'tools', undefined, { all: true }) ?? []).map((c) => c.name).filter((n) => n !== undefined)
 
 await check('生成的 par-provider: 提供者里也交错; 两个分支走完才提供 api', async () => {
   let open

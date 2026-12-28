@@ -1,6 +1,6 @@
 # 公布：贡献在 Active 时才对外可见 (设计草案)
 
-2026-12-28。状态：P1、P2、P3 已完成。P1、P2 即第 3 节的命题 (`theories/Ext/Publish.v`、`PublishRewind.v`、`PublishContrib.v`) 与第 4 节的四个例子 (`theories/Examples/PublishEx.v`、`RewindGoneEx.v`)，不依赖任何公理。P3 是 rt.js 的过滤 (`edsl/runtime/rt.js` 的 `published`、`edsl/test/publish.js`)。适配层与 fork 的 contrib 包还没有改，真实的 Cordis 上看到的仍是全部贡献。
+2026-12-28。状态：P1 至 P4 已完成。P1、P2 即第 3 节的命题 (`theories/Ext/Publish.v`、`PublishRewind.v`、`PublishContrib.v`) 与第 4 节的四个例子 (`theories/Examples/PublishEx.v`、`RewindGoneEx.v`)，不依赖任何公理。P3 是 rt.js 的过滤 (`edsl/runtime/rt.js` 的 `published`、`edsl/test/publish.js`)。P4 是真实 Cordis 上的过滤与通知：适配层 `edsl/runtime/cordis.js` 的 `Binding` 与 fork 的 `@cordisjs/contrib` (`0c1c274`)。dsh 自己的贡献表 (工具、路由) 没有改，P5 还没有做。
 
 来源：Kiselyov 与单中杰《Delimited continuations in operating systems》(CONTEXT 2007)。Zipper 文件系统里，用户的改动在提交以前别人看不到。本文问的是：我们的加载过程能不能也这样。
 
@@ -144,12 +144,15 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 - 守卫 `when` ([CONTRIB.md](CONTRIB.md) 的带条件贡献) 也只对看得到的贡献求值：条件里的名字要等贡献它的 fiber 提交才成立。`Ext/PublishContrib.v` 用的是没有守卫的 `Contrib`，所以 `seen_private` 不覆盖条件里提到公开名的私有贡献，这种私有名在别人提交前后可以读出不同的结果。
 - `test/publish.js`：第 4 节的四个例子各一项。随机程序上每走一步，核对可见的贡献恰是 Active 的 fiber 的累加器里持有的，并且没有提交也没有离开时它不变。另对同一批随机程序与同样的操作，比较声明与不声明 `rewind` 的两份执行，每次落定后公布的内容相同，包括有 fiber 还在等的状态。
 
-**fork 的 `@cordisjs/contrib`。** `Item` 多记贡献者的 fiber。过滤条件是 `ACTIVE` 或 `UPDATING`：后者按 `FiberState` 的说明仍在提供服务。`onChange` 现在每次增删都通知，应改为已公布的集合变了才通知：
+**fork 的 `@cordisjs/contrib` (已完成，fork 的 `0c1c274`)。** `Item` 多记贡献者的 fiber。过滤条件是 `fiber.isReady`，即 `ACTIVE` 或 `UPDATING`：后者仍在提供服务。读者用 `reader` 给出，三个读取都会加上与它同标记的未公布的贡献。`onChange` 原来每次增删都通知，现在是已公布的集合变了才通知：
 
-- fiber 提交或离开时通知一次，经 `internal/status`；
-- 已经 Active 的 fiber 在运行中增删贡献时，立即通知。演算里 Active 的 fiber 自己不再执行操作，所以这种情形没有对应的定理。
+- fiber 提交或离开时各通知一次，经组件表的 `status` 事件；离开时的通知先于任何一项撤销；
+- 已经 Active 的 fiber 在运行中增删贡献时，立即通知。演算里 Active 的 fiber 自己不再执行操作，所以这种情形没有对应的定理；
+- 加载中与卸载中的增删不通知，同标记的读者也收不到。
 
-**通用线。** 贡献也由适配层自己保存，过滤同样可行。提交与离开的通知可以用 `internal/status`，适配层已经在用它；要留意 `edsl/runtime/cordis.js` 里记下的一点：fiber 自己挂的监听器收不到自己进入 UNLOADING 的那次事件，监听器要挂在根上。
+**适配层 (已完成)。** 贡献由适配层自己保存 (`Binding`)，所以四代 Cordis 都一样：每份贡献多记 `fiber`，`resolve`、`chain`、`contributions` 的过滤与 rt.js 相同，另加 `onChange`，通知的规则与上面相同。fork 线上判断 Active 还要看程序走完没有：停在 `await` 的 freer 程序，核心的 fiber 已是 `ACTIVE`，在演算里却还在加载。`@cordisjs/contrib` 只看核心的状态，所以直接用它的 freer 程序停在 `await` 时，先前的贡献已经可见，与这个程序在核心上提供的服务一样。`Binding.C` 仍是全部贡献。`edsl/test/contrib.mjs` 在四代上各跑一遍；`edsl/test/freer-diff.mjs` 在随机程序上与 rt.js 逐步比较全部的与可见的贡献。
+
+两处都把状态监听器挂在根上：fork 上，fiber 自己挂的监听器收不到自己离开的那次事件。
 
 **会受影响的插件写法：**
 
@@ -172,7 +175,7 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 | P1 | `Ext/Publish.v`：3.1 节与第 4 节的例一到例三 | 进 `_CoqProject`，不依赖公理。**已完成** (2026-12-28) |
 | P2 | 3.2 节的各条，例四 | 同上。**已完成** (2026-12-28) |
 | P3 | rt.js：过滤与测试 | 例一到例四各一项测试，例四的两种写法结果相同；随机程序上，每步比较已公布的集合与从累加器算出的结果；现有对拍不变。**已完成** (2026-12-28) |
-| P4 | fork 的 contrib 包与适配层 `cordis.js`：过滤与通知 | 包的测试；提交时恰好通知一次 |
+| P4 | fork 的 contrib 包与适配层 `cordis.js`：过滤与通知 | 包的测试；提交时恰好通知一次。**已完成** (2026-12-28) |
 | P5 | 数真实插件里受影响的写法，再决定是否写进 [SUGGESTIONS.md](../SUGGESTIONS.md) | 有清单 |
 
-分层 ([LAYERS.md](LAYERS.md)) 的层也是贡献，原则上可以同样处理，但所有者会把折叠的结果写到真实对象上，提交与离开时都要重新折叠，留到 P4 之后再看。
+分层 ([LAYERS.md](LAYERS.md)) 的层也是贡献，原则上可以同样处理，但所有者会把折叠的结果写到真实对象上，提交与离开时都要重新折叠，还没有做。

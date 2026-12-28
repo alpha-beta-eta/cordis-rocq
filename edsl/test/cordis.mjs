@@ -164,10 +164,11 @@ await check('卸载后宿主缓存的 exec 调用即抛错, 重新加载得到�
 
 await check('撤销按 LIFO 串行: 子 fiber 卸载完之后, 父 fiber 才撤销 spawn 之前的效应', async () => {
   // Cordis 自己用 Promise.all 并发执行 disposer (差异 e); 适配层的撤销栈要保证这里的次序
+  // 看全部贡献 (all): 卸载中的贡献已经不对外可见 (docs/extensions/PUBLISH.md)
   const seen = []
   const probe = (h) => ({
     acquire: () => ({}),
-    release: () => { seen.push(contributions(h.root, 'tools').map((c) => c.name).sort().join(',')) },
+    release: () => { seen.push(contributions(h.root, 'tools', undefined, { all: true }).map((c) => c.name).sort().join(',')) },
   })
   const h = host()
   h.root.plugin(toCordis(P.tools_host))
@@ -191,7 +192,7 @@ await check('撤销按 LIFO 串行: 子 fiber 卸载完之后, 父 fiber 才撤�
   await h.settle()
   // 子 fiber 释放资源时: c 已撤 (在 spawn 之后), b 还在 (子 fiber 自己的, 更晚撤), a 还在 (在 spawn 之前)
   assert.deepStrictEqual(seen, ['a,b'])
-  assert.deepStrictEqual(contributions(h.root, 'tools'), [])
+  assert.deepStrictEqual(contributions(h.root, 'tools', undefined, { all: true }), [])
 })
 
 await check('释放失败: 记为泄漏, fiber 照常卸载, 其余资源照常释放', async () => {

@@ -155,7 +155,7 @@ async function both(steps, observe) {
     else if (op === 'dispose') m.dispose(ids[p.name])
     else m.emit(op, p)
     m.settle()
-    rtTrace.push(observe((k, sc) => (sc === undefined ? m.contributions(k) : (m.bindings.get(`${sc}::${k}`)?.C ?? null)?.map((c) => c.value) ?? null)))
+    rtTrace.push(observe((k, sc) => (sc === undefined ? m.contributions(k) : m.contributions(`${sc}::${k}`))))
   }
   for (const [op, p] of steps) {
     if (op === 'install') fs[p.name] = root.plugin(toCordis(p))

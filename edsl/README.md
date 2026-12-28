@@ -13,7 +13,7 @@
 
 | | 通用线:现有的 Cordis 与 dsh | fork 线:私有 fork |
 |---|---|---|
-| Cordis | ① dsh 带的 `@deepseek-ai/cordis@4.2.1`(代际 `dsh-4.2`):deepseek-harness `9e7a095`(dsh 0.3.0-rc.4)的 `vendor/cordis`,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁<br>② 上游 `cordis@4.0.0-rc.16`(代际 `upstream-rc16`):cordiverse/cordis `8dece7f` | ① fork 的核心 `cordis@4.0.0-rc.16+fork.13`(代际 `fork-rc16`):alpha-beta-eta/cordis(私有)`main` 上 `0abf12c` 起是 `.13`,兼容包锚定的核心就是 `0abf12c`;`check.sh` 用 `main` 的检出(之后的 `e8ebef0` 只改了文档),连同同一仓库的 `@cordisjs/freer` 0.1.0<br>② 基于 fork 的 dsh:兼容包 `@deepseek-ai/cordis@4.2.1+fork.14`(代际 `dsh-on-fork`):私有仓库 alpha-beta-eta/deepseek-harness 的 `main`(本地分支 `fork-core`;`d5727b7` 起是 `.14`)的 `vendor/cordis/fork/`,把 4.2 的那一面补在 fork 的核心上,dsh 不改源码(edsl/FREER.md 第 37 节) |
+| Cordis | ① dsh 带的 `@deepseek-ai/cordis@4.2.1`(代际 `dsh-4.2`):deepseek-harness `9e7a095`(dsh 0.3.0-rc.4)的 `vendor/cordis`,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁<br>② 上游 `cordis@4.0.0-rc.16`(代际 `upstream-rc16`):cordiverse/cordis `8dece7f` | ① fork 的核心 `cordis@4.0.0-rc.16+fork.13`(代际 `fork-rc16`):alpha-beta-eta/cordis(私有)`main` 上 `0abf12c` 起是 `.13`,兼容包锚定的核心就是 `0abf12c`;`check.sh` 用 `main` 的检出(之后到 `94533a1` 只改了文档与 `@cordisjs/contrib`),连同同一仓库的 `@cordisjs/freer` 0.1.0<br>② 基于 fork 的 dsh:兼容包 `@deepseek-ai/cordis@4.2.1+fork.14`(代际 `dsh-on-fork`):私有仓库 alpha-beta-eta/deepseek-harness 的 `main`(本地分支 `fork-core`;`d5727b7` 起是 `.14`)的 `vendor/cordis/fork/`,把 4.2 的那一面补在 fork 的核心上,dsh 不改源码(edsl/FREER.md 第 37 节) |
 | 语义由谁实现 | 适配层自己:撤销栈、失败按视图记录、可选依赖的外壳、Active 时的外部失败,有几处碰 Cordis 的内部(`K()` 的 `DSH_KERNEL`、`RC16_KERNEL`,edsl/FREER.md 第 29 节) | fork 的核心与 `@cordisjs/freer`;适配层只做翻译、只用公开接口(`FORK_KERNEL`、`DSH_ON_FORK_KERNEL`,插件经 `nativeFreer` 交给 freer 包,edsl/FREER.md 33.3) |
 | 参照 | rt.js 与演算 | 演算;rt.js 是另一份实现,两线之间允许的差别登记在 edsl/FREER.md 33.5 |
 | `check.sh` | ① "真实的 Cordis"一段与各改写的一段<br>② "同一组适配层测试在 rc.16 一代上"的上游一节,difftest 的 rc16 | ① 同一段的 fork 一节、`test/fork.mjs`、"fork 线上的 dsh 宿主剖面"一段(宿主剖面 `runtime/dsh-fork.js`),difftest 的 fork<br>② "兼容包"一段(适配层测试,edsl/FREER.md 37.7);改写的插件只在真实宿主上对照 |
@@ -97,8 +97,8 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `lint.js` | 载荷 lint(见 edsl/PROTOTYPE.md 10.15):从生成的插件找载荷,闭包载荷守全部纪律,资源模块(逃生口)不查效应,Worker 脚本只查逃出线程的;`node lint.js out/racket/examples.js out/racket/dsh.js` |
 | `test/lint.js`、`test/lint/` | lint 的反例(文件头写明角色与期望的规则)与对现有载荷的检查 |
 | `test/keys.js`、`test/keys.mjs` | 键卫生在 rt.js 与真实 Cordis 上:私有名按实例区分、私有依赖由祖先满足、导出名按优先级选与并列、子 fiber 继承选择、`keys: "core"`;Cordis 上导出名的选择器(K4)与守卫 |
-| `test/contrib.js`、`test/contrib.mjs` | 贡献键在 rt.js 与真实 Cordis 上:公开名按优先级解析、冲突是值、私有名按标记隔离、链的次序、与次序无关、标记不可伪造 |
-| `test/publish.js` | 贡献在 fiber 是 Active 时才对外可见(docs/extensions/PUBLISH.md),只在 rt.js 上:四个例子,读者看得到自己的,随机程序逐步与累加器核对,声明与不声明 rewind 公布的内容相同 |
+| `test/contrib.js`、`test/contrib.mjs` | 贡献键在 rt.js 与真实 Cordis 上:公开名按优先级解析、冲突是值、私有名按标记隔离、链的次序、与次序无关、标记不可伪造;真实 Cordis 上另有:贡献在贡献者 Active 时才可见,提交与离开各通知一次(docs/extensions/PUBLISH.md) |
+| `test/publish.js` | 贡献在 fiber 是 Active 时才对外可见(docs/extensions/PUBLISH.md),在 rt.js 上(真实 Cordis 上的在 `test/contrib.mjs`):四个例子,读者看得到自己的,随机程序逐步与累加器核对,声明与不声明 rewind 公布的内容相同 |
 | `test/ext.js`、`test/ext.mjs` | 外部读取在 rt.js 与真实 Cordis 上:按回答分支、世界是确定的输入(记住回答、forgetWorld)、失败的种类、promise 回答 |
 | `test/layers.js`、`test/layers.mjs` | 分层在 rt.js 与真实 Cordis 上(`racket/layers.rkt` 生成的插件):冲突与优先级、链的次序、与次序和调度无关、覆盖式写法的对照、蹦床、漂移、被拒的 put、dsh 的 `dnsOrder`;组合层(docs/extensions/LAYERS.md 2.3):各角色的次序、认领与冲突、层截不住调用;并列报告与 `sig` 检查(2.4);对象目标的原子 put(2.5);外部写入成为 base 的策略(3.1);相对声明 `outside`(2.6) |
 | `test/scope.js` | 带作用域的反应(交集生命期)在 rt.js 上:两个方向的撤销与守卫 |

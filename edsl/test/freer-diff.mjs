@@ -266,7 +266,7 @@ const seen = (m) => {
 async function onRt(ops, groups, init) {
   const env = environment()
   const m = new rt.Manager({ keys: KEYS, world: env.world })
-  const vals = (k, at) => (KEYS === 'core' ? m.bindings.get(k) : at(k) && m.bindings.get(`${at(k)}::${k}`))?.C.map((c) => c.value) ?? []
+  const vals = (k, at, pub = false) => { const b = KEYS === 'core' ? m.bindings.get(k) : at(k) && m.bindings.get(`${at(k)}::${k}`); return b ? (pub ? m.published(b) : b.C).map((c) => c.value) : [] }
   // 宿主作用域在 rt.js 一边是键作用域 (Ext/Intersect.v): 槽里的每个实例一个新键 inst#<序号>, 实例结束即撤掉提供者, 这个键不再用;
   // 换条目 (swap) 是同一个实例、同一个键换提供者
   let serial = 2
@@ -285,7 +285,7 @@ async function onRt(ops, groups, init) {
       else if (op !== 'drop' && !cur) install(`inst#${++serial}`)
     },
     snap: (w, at) => (seen(m), {
-      a: sorted(vals('a', at)),
+      a: sorted(vals('a', at)), pub: sorted(vals('a', at, true)), // 全部的, 与对外可见的 (docs/extensions/PUBLISH.md)
       e: INST.map((i) => sorted(instVals(i, at).map((v) => v?.value ?? v))),
       failed: ops.nested ? null : m.fibers.get(w).error !== null, res: env.liveList(),
       ...(ops.data ? { data: m.dataOf(w)?.n ?? null } : {}), ...(ops.layer ? { knob: lab.state.knob } : {}),
@@ -312,7 +312,7 @@ async function onCordis(ops, groups, init) {
     }
     throw new Error('Cordis did not settle')
   }
-  const cvals = (k, at) => (KEYS === 'core' ? ad.contributions(root, k) : at(k) && ad.contributions(root, k, at(k))) ?? []
+  const cvals = (k, at, all = true) => (KEYS === 'core' ? ad.contributions(root, k, undefined, { all }) : at(k) && ad.contributions(root, k, at(k), { all })) ?? []
   // 宿主作用域: 槽里现在的实例对象 (fd.slots), 每个实例一个上下文 (根下的一个插件)
   fd.slots = {}; fd.appear = new Set()
   env.instOf = (i) => (ops.hs ? fd.slots[`inst#${i}`] ?? fd.gone : i)
@@ -333,7 +333,7 @@ async function onCordis(ops, groups, init) {
       }
     },
     snap: (w, at) => (process.env.STEPS && out(`  [cordis W] ${STATES[w.state]} inertia=${w.inertia} res=${env.liveList()}`), {
-      a: sorted(cvals('a', at)),
+      a: sorted(cvals('a', at)), pub: sorted(cvals('a', at, false)),
       e: INST.map((i) => sorted(ops.hs ? (fd.slots[i]?.e ?? []).map((x) => x.value) : cvals(i, at).map((c) => c?.value ?? c))),
       failed: ops.nested ? null : ad.failureKind(w) !== null, res: env.liveList(),
       ...(ops.data ? { data: ops.nested ? null : w.config?.edslData?.n ?? 0 } : {}), // 嵌套时 W 不是条目的根, 数据声明不算数 (rt.js 同)

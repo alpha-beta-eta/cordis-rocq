@@ -335,12 +335,42 @@ function childEnv(plugin, kx) {
   return env;
 }
 
-// EDSL 键的服务值:冻结部分 F 与贡献多重集 C(每项 { tag, value },tag 是贡献者 fiber 的作用域)。resolve 与 chain 是
+// fiber 公布了它的贡献:Active(UPDATING 仍在提供服务,也算;dsh 一代没有这个状态)。fork 线上停在 await 的 freer 程序,核心的
+// fiber 已是 ACTIVE,程序却没走完,在演算里还在加载:走完没有看 nats 里的 done。done 只在 LOADING 期间变成真,所以
+// 公布总伴随一次状态变化
+const ready = (f) => (K().is(f, "ACTIVE") || K().is(f, "UPDATING")) && nats.get(f)?.shared.done !== false;
+// EDSL 键的服务值:冻结部分 F 与贡献多重集 C(每项 { tag, fiber, value },tag 是贡献者 fiber 的作用域)。resolve 与 chain 是
 // 贡献键的推导(与 rt.js 的 Manager.resolve、chain 是同一份实现,edsl/PROTOTYPE.md 10.19)。
+// 对外可见的只有已公布的贡献,给了 tag 时加上这个标记自己的(与 rt.js 的 Manager.published 相同,docs/extensions/PUBLISH.md);
+// C 本身仍是全部贡献。
 class Binding {
-  constructor(F) { this.F = F; this.C = []; }
-  resolve(name, { public: pub = false, tag = null } = {}) { return resolveContrib(this.C, tag, name, pub); }
-  chain(name, { public: pub = false } = {}) { return chainContrib(this.C, name, pub); }
+  constructor(F, root) { this.F = F; this.C = []; this.root = root; this.listeners = new Set(); this.shown = new Set(); this.off = null; }
+  published(tag = null) { return this.C.filter((e) => ready(e.fiber) || (tag !== null && e.tag === tag)); }
+  contributions({ tag = null } = {}) { return this.published(tag).map((e) => e.value); }
+  resolve(name, { public: pub = false, tag = null } = {}) { return resolveContrib(this.published(tag), tag, name, pub); }
+  chain(name, { public: pub = false, tag = null } = {}) { return chainContrib(this.published(tag), name, pub); }
+  add(entry) { this.C.push(entry); this.changed(entry.fiber); }
+  remove(entry) { this.C = this.C.filter((e) => e !== entry); this.changed(entry.fiber); }
+  // 已公布的贡献变了就通知:fiber 提交时一次,离开时一次,已经 Active 的 fiber 增删时各一次。加载中与卸载中的增删不通知。
+  // 绑定撤下后不再通知。返回 off。监听挂在根上:fork 上 fiber 自己的监听器收不到自己离开的那次事件
+  onChange(listener) {
+    const l = () => listener();
+    this.listeners.add(l);
+    if (!this.off) {
+      this.shown = new Set(this.C.map((e) => e.fiber).filter(ready)); // shown: 监听者已经知道公布了的 fiber
+      this.off = K().detach(this.root, this.root.on("internal/status", (f) => {
+        if (this.shown.has(f) !== ready(f) && this.C.some((e) => e.fiber === f)) this.changed(f);
+      }));
+    }
+    return () => { if (this.listeners.delete(l) && !this.listeners.size) this.close(); };
+  }
+  changed(f) {
+    if (!this.off) return;
+    const was = this.shown.has(f), now = ready(f);
+    if (now) this.shown.add(f); else this.shown.delete(f);
+    if (was || now) for (const l of [...this.listeners]) l();
+  }
+  close() { this.listeners.clear(); this.shown.clear(); const off = this.off; this.off = null; off?.(); }
 }
 
 // 宿主端口:host -> key -> { service: 宿主的服务名或 null(环境端口), shapes: put 值的形状或 null,
@@ -858,12 +888,12 @@ function machine(plugin, ctx, config, kx, st, inject) {
             // 键作用域的端口:贡献记下端口名(与 rt.js 相同),不按普通贡献检查
             const key = plugin.scope.key;
             if (!b.b) throw new Error(`cannot resolve ${key}`);
-            const entry = { tag: kx.scope, value: seal({ port: ins.key, value: ins.value }, cell) };
+            const entry = { tag: kx.scope, fiber: ctx.fiber, value: seal({ port: ins.key, value: ins.value }, cell) };
             const target = b.b;
-            target.C.push(entry);
+            target.add(entry);
             hooks.observe("put", ctx, key, ins.value);
             st.push(() => {
-              target.C = target.C.filter((e) => e !== entry);
+              target.remove(entry);
               cell.revoked = true;
               hooks.observe("unput", ctx, key, ins.value);
             });
@@ -895,11 +925,11 @@ function machine(plugin, ctx, config, kx, st, inject) {
             return undefined;
           }
           checkContribution(ins.value); // 不合格的贡献 (带 tag、字段类型不对) 即被拒的操作, 加载失败
-          const entry = { tag: kx.scope, value: seal(ins.value, cell) }; // 标记由适配层填 (H3)
-          b.C.push(entry);
+          const entry = { tag: kx.scope, fiber: ctx.fiber, value: seal(ins.value, cell) }; // 标记由适配层填 (H3)
+          b.add(entry);
           hooks.observe("put", ctx, ins.key, ins.value);
           st.push(() => {
-            b.C = b.C.filter((e) => e !== entry);
+            b.remove(entry);
             cell.revoked = true;
             hooks.observe("unput", ctx, ins.key, ins.value);
           });
@@ -908,7 +938,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
         case "provide": {
           if (!plugin.provide.includes(ins.key) || portOf(plugin, ins.key)) throw new Error(`EConflict ${ins.key}`);
           const cell = { revoked: false, who: `${plugin.name} provide ${ins.key}` };
-          const b = new Binding(seal(ins.value, cell));
+          const b = new Binding(seal(ins.value, cell), rootOf(ctx));
           const exported = isExported(plugin, ins.key);
           const scoped = keys.mode === "scoped";
           // scoped:导出名提供在自己作用域的服务名上,经选择器以 svc(k) 交给依赖者;私有名同样按作用域
@@ -930,7 +960,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
               if (c) known.set(ins.key, c); else known.delete(ins.key);
             };
           };
-          const end = () => { cell.revoked = true; owned.delete(ins.key); };
+          const end = () => { cell.revoked = true; b.close(); owned.delete(ins.key); };
           if (!st.shared) {
             const unpublish = publish();
             st.push(async () => { await unpublish(); end(); });
@@ -1555,11 +1585,12 @@ function nativeFreer(plugin, kx) {
   return out;
 }
 
-// 观察:键 k 当前的贡献(提供者 Active 时),与 rt.js 的 Manager.contributions 相同。不给 scope 是导出名当前的解析
-// (选择器的别名);给了 scope 就看那个作用域自己提供的(私有名或导出名)
-function contributions(ctx, key, scope) {
+// 观察:键 k 当前对外可见的贡献(提供者 Active 时),与 rt.js 的 Manager.contributions 相同。不给 scope 是导出名当前的解析
+// (选择器的别名);给了 scope 就看那个作用域自己提供的(私有名或导出名)。给了 tag 时加上这个标记自己还没公布的;
+// all 列出全部,不论公布没有(诊断与测试用)
+function contributions(ctx, key, scope, { tag = null, all = false } = {}) {
   const b = scope === undefined ? ctx.get(svc(key)) : ctx.get(svcPrivate(scope, key)) ?? ctx.get(svcExport(scope, key));
-  return b ? b.C.map((e) => e.value) : null;
+  return b ? (all ? b.C.map((e) => e.value) : b.contributions({ tag })) : null;
 }
 
 module.exports = { useCordis, cordisProfile, I, payload, useGate, usePatient, useVoidOnLeave, toCordis, keepData, useDataWriter, contributions, conflicts, useKeys, useWorld, forgetWorld, reconfigure, failureKind, resources, svc, hooks, Binding, definePort, defineScope };

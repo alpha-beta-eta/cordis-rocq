@@ -556,7 +556,9 @@ fiber.dispose();
 
 | 导出 | 作用 |
 |---|---|
-| `contributions(ctx, key, scope?)` | 与 `Manager.contributions` 相同，但列出全部贡献，还不按 Active 过滤 |
+| `contributions(ctx, key, scope?, { tag, all })` | 与 `Manager.contributions` 相同：对外可见的贡献值；给了 `scope` 就看那个作用域提供的键；`all` 列出全部贡献，不论公布没有 |
+| 键的服务值（`ctx.get('edsl_' + 键)`，非字母数字换成 `_`）的 `resolve(name, { public, tag })`、`chain(name, { public, tag })` | 贡献键的解析与排链，与 `Manager` 的相同 |
+| 同上的 `onChange(listener)` | 可见的贡献变了就调用 `listener()`：贡献者提交、离开时各一次，已经 Active 的增删时各一次；交回撤掉监听的函数。键的提供者卸载后不再通知 |
 | `useWorld(world)`、`forgetWorld(name)`、`reconfigure(names?)` | 外部世界，同 `rt.js`；世界的第三个参数是提问的 fiber 的 `ctx`（宿主据此找服务） |
 | `usePatient(on)` | 适配层的耐心闸门（edsl/EDSL.md 16）；`EDSL_PATIENT=1` 让整套测试在闸门下跑 |
 | `useVoidOnLeave(on)` | 离开 Active 时作废在途事件，默认开 |
