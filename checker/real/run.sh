@@ -15,22 +15,25 @@ rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/dsh"
 export COREPACK_HOME=${COREPACK_HOME:-$HOME/.cache/node/corepack} COREPACK_DEFAULT_TO_LATEST=0
 export DSH_HOME=$ROOT/dsh HOME=$ROOT/home XDG_DATA_HOME=$TOOLS/xdg   # pnpm 的包存储跨运行共用
 cd "$TOOLS/${DSH_HOST:-dsh-host}"                   # DSH_HOST=dsh-host-contrib: E6f 的贡献键宿主 (见 contrib-host.mjs)
-npx dsh web --help > /dev/null                      # 生成 profile
+# DSH_BIN=<CLI 入口>: 不用 npm 装的 dsh, 直接以 node 跑这个入口 (如自己构建的 veriDSH 的 apps/cli/lib/vdsh.js)
+BIN=${DSH_BIN:-$PWD/node_modules/@deepseek-ai/dsh/lib/bin.js}
+DSH="node $BIN"
+$DSH web --help > /dev/null                      # 生成 profile
 # ALLOW_RISK=1: 插件声明的 dsh 版本不含这个宿主 (如 0.2.x 的插件装进 0.3) 时宿主拒装; 对每个 npm 规格开按版本的豁免
 # (dsh plugin allow-version --accept-risk) 再装, 用来看旧插件与它们的改写在新宿主上怎样. 豁免记在这个一次性的 DSH_HOME 里
 if [ -n "$ALLOW_RISK" ]; then
-  V=$(npx dsh --version)
-  for p in "$@"; do case "$p" in link:*) ;; *) npx dsh plugin --profile web allow-version "$p" --dsh-version "$V" --accept-risk > "$ROOT/allow.log" 2>&1 || { cat "$ROOT/allow.log"; exit 1; } ;; esac; done
+  V=$($DSH --version)
+  for p in "$@"; do case "$p" in link:*) ;; *) $DSH plugin --profile web allow-version "$p" --dsh-version "$V" --accept-risk > "$ROOT/allow.log" 2>&1 || { cat "$ROOT/allow.log"; exit 1; } ;; esac; done
 fi
-for p in "$@"; do npx dsh plugin --profile web add --ignore-scripts "$p" > "$ROOT/add.log" 2>&1 || { cat "$ROOT/add.log"; exit 1; }; done
+for p in "$@"; do $DSH plugin --profile web add --ignore-scripts "$p" > "$ROOT/add.log" 2>&1 || { cat "$ROOT/add.log"; exit 1; }; done
 cp -r "$HERE/driver" "$ROOT/driver"
-npx dsh plugin --profile web add --ignore-scripts "link:$ROOT/driver" > "$ROOT/add.log" 2>&1 || { cat "$ROOT/add.log"; exit 1; }
+$DSH plugin --profile web add --ignore-scripts "link:$ROOT/driver" > "$ROOT/add.log" 2>&1 || { cat "$ROOT/add.log"; exit 1; }
 export CHECK_REAL_SCENARIO=$SCENARIO CHECK_REAL_OUT=$ROOT/out.json
 # 宿主跑在只有回环接口的网络命名空间里 (需要 root, WSL 默认就是): 插件连不上任何外部地址,
 # 驱动经 127.0.0.1 访问宿主不受影响. 插件的安装在这之前, 在命名空间外完成.
 # HOST_NODE_ARGS 给了时不经 npx, 直接以 node $HOST_NODE_ARGS 起宿主 (如 SES lockdown 的预加载, 只作用在宿主进程上)
-HOSTCMD="npx dsh web --no-open --port 0"
-[ -n "$HOST_NODE_ARGS" ] && HOSTCMD="node $HOST_NODE_ARGS $PWD/node_modules/@deepseek-ai/dsh/lib/bin.js web --no-open --port 0" && echo "== host: $HOSTCMD"
+HOSTCMD="$DSH web --no-open --port 0"
+[ -n "$HOST_NODE_ARGS" ] && HOSTCMD="node $HOST_NODE_ARGS $BIN web --no-open --port 0" && echo "== host: $HOSTCMD"
 if [ "$(id -u)" = 0 ] && command -v unshare > /dev/null; then
   unshare -n sh -c "ip link set lo up && exec $HOSTCMD" > "$ROOT/host.log" 2>&1 &
   echo "== host network: loopback only"

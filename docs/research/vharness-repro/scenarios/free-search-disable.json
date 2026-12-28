@@ -1,0 +1,15 @@
+[
+  { "op": "settle" },
+  { "op": "fibers", "id": "web-search-free", "label": "装上后" },
+  { "op": "route", "path": "/api/dsh-free-search-settings/mutate", "label": "装上后" },
+  { "op": "routes", "prefix": "/api/dsh-free-search", "label": "装上后" },
+  { "op": "disable", "id": "web-search-free" },
+  { "op": "settle" },
+  { "op": "fibers", "id": "web-search-free", "label": "停用后" },
+  { "op": "routes", "prefix": "/api/dsh-free-search", "label": "停用后" },
+  { "op": "wait", "ms": 5000 },
+  { "op": "fibers", "id": "web-search-free", "label": "停用 5 秒后" },
+  { "op": "routes", "prefix": "/api/dsh-free-search", "label": "停用 5 秒后" },
+  { "op": "get", "path": "/api/dsh-free-search-settings/describe", "label": "停用 5 秒后" },
+  { "op": "done" }
+]

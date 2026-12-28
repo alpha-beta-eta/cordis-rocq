@@ -1,0 +1,107 @@
+[
+ {
+  "op": "settle"
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-free-search-settings/mutate",
+  "label": "装上后 0s"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-free-search-settings/mutate",
+  "label": "装上后 2s"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-free-search-settings/mutate",
+  "label": "装上后 4s"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-free-search-settings/mutate",
+  "label": "装上后 6s"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "entryConfig",
+  "id": "web-search-free",
+  "keys": [
+   "disabled"
+  ],
+  "label": "停用前"
+ },
+ {
+  "op": "disable",
+  "id": "web-search-free"
+ },
+ {
+  "op": "settle"
+ },
+ {
+  "op": "entryConfig",
+  "id": "web-search-free",
+  "keys": [
+   "disabled"
+  ],
+  "label": "停用后"
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-free-search-settings/mutate",
+  "label": "停用后 0s"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-free-search-settings/mutate",
+  "label": "停用后 2s"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-free-search-settings/mutate",
+  "label": "停用后 4s"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "route",
+  "path": "/api/dsh-free-search-settings/mutate",
+  "label": "停用后 6s"
+ },
+ {
+  "op": "wait",
+  "ms": 2000
+ },
+ {
+  "op": "faults",
+  "label": "停用后"
+ },
+ {
+  "op": "done"
+ }
+]
