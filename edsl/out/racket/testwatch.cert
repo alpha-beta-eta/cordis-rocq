@@ -8,7 +8,7 @@
 组件 (3): testwatch, testwatch-page, testwatch-tools
 
 - M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
-- B ✓ Bounded 按构造 (没有递归, 最长启动路径 10 步); 秩经链接期检查 (0–1)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 9 步); 秩经链接期检查 (0–1)
 - E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 3 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
 - K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 events、tools、webServer 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
 - T ✓ 分析器: 3 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用

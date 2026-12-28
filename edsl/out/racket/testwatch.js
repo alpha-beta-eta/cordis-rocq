@@ -50,40 +50,23 @@ const testwatch = {
   exports: {},
   data: {"fields": [["paused", "bool", false]]},
   body: function* () {
-    const x1 = yield I.ext({"kind": "pluginConfig", "name": "dir"});
-    const x2 = yield I.ext({"kind": "pluginConfig", "name": "command"});
+    const x1 = yield I.ext({"kind": "pluginConfig", "fields": [["dir", "string"], ["command", "list string"], ["ignore", "list string", [".git", "node_modules", "coverage", "dist", "out", ".cache"]]]});
+    const x2 = yield I.data();
+    const x3 = yield I.resource(prim("calls"), []);
+    const x4 = yield I.resource(payload("dsh/testwatch/state.cjs"), [x3, x1["dir"], x1["command"], x1["ignore"]]);
     L1: {
-      if ((!(x1 != null))) {
-        yield I.fail("testwatch: config dir is missing");
-        return;
+      if ((!x2["paused"])) {
+        const x5 = yield I.resource(prim("watch"), [x1["dir"], I.lazy("dsh/testwatch/payload.cjs", ["changed", x4]), {"recursive": true}]);
+        break L1;
       } else {
         break L1;
       }
     }
-    L2: {
-      if ((!(x2 != null))) {
-        yield I.fail("testwatch: config command is missing");
-        return;
-      } else {
-        break L2;
-      }
-    }
-    const x3 = yield I.data();
-    const x4 = yield I.resource(prim("calls"), []);
-    const x5 = yield I.resource(payload("dsh/testwatch/state.cjs"), [x4, x1, x2]);
-    L3: {
-      if ((!x3["paused"])) {
-        const x6 = yield I.resource(prim("watch"), [x1, I.lazy("dsh/testwatch/payload.cjs", ["changed", x5]), {"recursive": true}]);
-        break L3;
-      } else {
-        break L3;
-      }
-    }
-    yield I.provide("runner", {"state": x5});
+    yield I.provide("runner", {"state": x4});
     yield I.spawn(testwatch_tools);
     yield I.spawn(testwatch_page);
-    yield I.on("testwatch/pause", function* (x7) {
-      yield I.updateData({"paused": x7["paused"]});
+    yield I.on("testwatch/pause", function* (x6) {
+      yield I.updateData({"paused": x6["paused"]});
       return;
     });
     return;

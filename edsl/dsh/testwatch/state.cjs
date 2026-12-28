@@ -6,15 +6,14 @@
 const DEBOUNCE = 300;
 const LIMIT = 10 * 60 * 1000;
 const TAIL = 4000;
-const IGNORED = Object.freeze([".git", "node_modules", "coverage", "dist", "out", ".cache"]);
 
-const ignored = (file) => file.split(/[\\/]/).some((part) => IGNORED.includes(part));
 const same = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
 
-function acquire(calls, dir, command) {
-  if (typeof dir !== "string" || dir === "") throw new Error("testwatch: dir must be a non-empty string");
-  if (!Array.isArray(command) || command.length === 0 || !command.every((x) => typeof x === "string"))
-    throw new Error("testwatch: command must be a non-empty list of strings");
+// 配置的类型由程序的 #:config 保证, 这里只查类型说不出的: 都不能为空
+function acquire(calls, dir, command, ignore) {
+  if (dir === "") throw new Error("testwatch: dir must not be empty");
+  if (command.length === 0) throw new Error("testwatch: command must not be empty");
+  const ignored = (file) => file.split(/[\\/]/).some((part) => ignore.includes(part));
   const [cmd, ...args] = command;
   const st = { closed: false, last: null, running: null, timer: null, loop: false };
   let pending = new Set(); // 还没有跑过的改动

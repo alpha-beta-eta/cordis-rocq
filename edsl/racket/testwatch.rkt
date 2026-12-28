@@ -44,15 +44,15 @@
   #:host dsh
   #:provide (runner)
   #:data ([paused bool #f])
-  (dir <- read (world (record [kind "pluginConfig"] [name "dir"])))
-  (cmd <- read (world (record [kind "pluginConfig"] [name "command"])))
-  (when (not (present? dir)) (fail "testwatch: config dir is missing"))
-  (when (not (present? cmd)) (fail "testwatch: config command is missing"))
+  #:config ([dir string]
+            [command (list string)]
+            [ignore (list string) (list ".git" "node_modules" "coverage" "dist" "out" ".cache")])
+  (cfg <- read config)
   (d <- read data)
   (c <- resource calls)
-  (st <- resource "dsh/testwatch/state.cjs" c dir cmd)
+  (st <- resource "dsh/testwatch/state.cjs" c (field cfg dir) (field cfg command) (field cfg ignore))
   (when (not (field d paused))
-    (resource watch dir (js "dsh/testwatch/payload.cjs" "changed" st) (record [recursive #t])))
+    (resource watch (field cfg dir) (js "dsh/testwatch/payload.cjs" "changed" st) (record [recursive #t])))
   (provide runner (record [state st]))
   (spawn testwatch-tools)
   (spawn testwatch-page)
