@@ -152,7 +152,7 @@ fibers   撤掉占位再启用      … FAILED: webserver: duplicate exact route
 
 所以 A 类的 7 个插件中，有 6 个在真实宿主上完全复现：一次撞名之后泄漏路由，从此装不回去。
 
-dsh-free-search 不同。它的 `registerOnce` (`lib/index.js:1552`) 会吞掉撞名错误，并"复用"已有的登记，只有别的错误才重新抛出。checker 注入的故障不是撞名错误，所以在 checker 里泄漏了；真实的撞名则不会泄漏。但这暴露了另一个问题：占位期间 free-search 所有 fiber 都是 ACTIVE，自以为复用了自己的 `/mutate`，实际请求由占位者的处理器应答 (HTTP 418，`scenarios/free-search-reuse.json`)。它的设置写入接口就这样悄悄交给了另一个插件，这是 R3 (相遇受控) 被违反。它的 R1 泄漏仍然存在，只是需要一个撞名以外的登记失败才会触发。
+dsh-free-search 不同。它的 `registerOnce` (`lib/index.js:1552`) 会吞掉撞名错误，并"复用"已有的登记，只有别的错误才重新抛出。checker 注入的故障不是撞名错误，所以在 checker 里泄漏了；真实的撞名则不会泄漏。但这暴露了另一个问题：占位期间 free-search 的 fiber 状态与没有撞名时一样 (14 个 ACTIVE，1 个在等可选服务，停在 PENDING)，自以为复用了自己的 `/mutate`，实际请求由占位者的处理器应答 (HTTP 418，`scenarios/free-search-reuse.json`)。它的设置写入接口就这样悄悄交给了另一个插件，这是 R3 (相遇受控) 被违反。它的 R1 泄漏仍然存在，只是需要一个撞名以外的登记失败才会触发。
 
 **C `dshRemote`：冲突复现，次序依赖没有复现。**
 

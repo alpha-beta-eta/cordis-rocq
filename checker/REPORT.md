@@ -134,7 +134,7 @@ checker 的最短序列只有四步：
 
 dshmarket、dsh-remote、dsh-connect-workbuddy、dsh-qqbot 的记录与此同构。停用后旧处理器的应答分别是 401、401、200 (`{"status":"signed-out",…}`) 和 200 (`{"phase":"failed",…}`)。
 
-**dsh-free-search 是例外。** 它的 `registerOnce` (`lib/index.js:1552`) 吞掉撞名错误，并"复用"已有的登记，所以真实的撞名不会泄漏。但路径被占时，它全部 fiber 都是 ACTIVE，`/api/dsh-free-search-settings/mutate` 却由占位者应答 (HTTP 418)。它的设置写入接口就这样让给了别的插件，这是 R3 (相遇受控) 被违反。R1 泄漏仍在，只是要撞名以外的失败才触发。
+**dsh-free-search 是例外。** 它的 `registerOnce` (`lib/index.js:1552`) 吞掉撞名错误，并"复用"已有的登记，所以真实的撞名不会泄漏。但路径被占时，它的 fiber 状态与没有撞名时一样 (14 个 ACTIVE，1 个 PENDING)，没有失败的，`/api/dsh-free-search-settings/mutate` 却由占位者应答 (HTTP 418)。它的设置写入接口就这样让给了别的插件，这是 R3 (相遇受控) 被违反。R1 泄漏仍在，只是要撞名以外的失败才触发。
 
 **同一模式也出现在路由以外。** dsh-ops 先登记提示段 (`publication/ptc.js:374`)，再在下一个 `ctx.effect` 里登记撤销所有权记录 (`:375`)。真实宿主上，驱动先占住段名 `dsh-ops:repository-tooling:mode-ptc`，`systemPrompt.section` 因重名抛错，那条记录就永远留在按 `ctx.root` 共享的表里。撤掉占位再启用后，段名从 `mode-ptc`、`mode-ptc:2` 变成 `mode-ptc:3`、`mode-ptc:4`，与见证一字不差；之后每正常重启一次再涨 2，不会回落。
 
