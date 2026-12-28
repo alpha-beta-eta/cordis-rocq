@@ -118,6 +118,67 @@ sh real/defects.sh
 
 单个场景的宿主输出在 `/tmp/cordis-real-defect-<名字>/`，日志在 `/tmp/cordis-real-logs/<名字>.log`；日志里应有 `== locked: n/n packages match`。
 
+## 第 5 步：宿主改动前后的对照（checker 部分约 4 分钟）
+
+论文 `tab:patch` 的 checker 一栏：让宿主统一托管登记（`CHECK_CONTRIB=1`），重跑全部模板。
+
+```sh
+export CHECK_CONTRIB=1
+CHECK_OUT=$W/contrib sh check.sh check --all > $W/contrib.log 2>&1
+CHECK_OUT=$W/contrib sh check.sh pair ds-harness-remote dsh-remote >> $W/contrib.log 2>&1
+unset CHECK_CONTRIB
+ls $W/contrib/witnesses | wc -l
+ls $W/contrib/witnesses witnesses | grep json | sort | uniq -u   # 只在一边的见证
+```
+
+**预期**：`39`。只在一边的有 13 个：消失 12 个（11 个 `*-fault-*` 与 `dsh-windows-mcp-unload`），新出现 1 个（`dsh-mobile-plugin-fault-webServer.register-3`）。真实宿主那一栏是第 6 步的 `c-*`。
+
+模板之外的序列 P1–P5 在 checker 上的部分（约 20 秒）：
+
+```sh
+node --no-warnings --import ./register.mjs beyond.mjs    # 会重写 reports/beyond.json
+git diff --stat reports/beyond.json                      # 预期: 没有差别 (没有 git 就与原文件比较)
+```
+
+## 第 6 步：真实宿主上的其余场景（约 3 分钟）
+
+第三轮定向复现、提交 issue 前的复测、宿主改动后的对照、P1–P5，共 38 个场景。**没有自动判定**：每个场景的输出写到一个文件，照下表读 `== driver log` 与 `== host log tail` 之间的部分。
+
+```sh
+sh real/rest.sh $W/rest                   # 只跑几个: sh real/rest.sh $W/rest nr-team web-agents
+```
+
+每行都应是 `ran <名字> (exit 0)`，每个日志里都应有 `== locked: n/n packages match`。
+
+| 场景 | 预期 |
+|---|---|
+| `nr-residue` | 停用后 `/modlens*` 2 条、`/dshm` 1 条路由仍在（处理器编号不变）并应答；再启用后 `dshm` 有一个 fiber FAILED（duplicate exact route） |
+| `nr-team`、`web-team` | team 停用再启用后 fiber ACTIVE，但工具 0/1，监听器里没有 `ui-task-board-team`；看板重启后也不恢复 |
+| `nr-genui` | 两种次序都只剩一个 `genui` 条目，属于后装的包 |
+| `nr-vision`、`misc-vision` | 两次输出相同；激活后 agent a1 有 11 个工具，`vision_ground` 是另一个定义；toolkit 停用后 0 个 |
+| `nr-hindsight` | 停用后 fiber DISPOSED，`pgrep` 仍有 1 个进程；末尾"宿主退出后仍在的进程"列出 `deepen.js` |
+| `web-ledger` | 工具名被占而失败、停用后，锁文件的 fd 仍开着，35 秒后 mtime 仍被刷新；再启用 FAILED：`already owned by process` |
+| `web-agents` | `web-ui-agents` FAILED（duplicate exact route）；停用 `dsh-agents` 后路由 0 条、工具 0/7 |
+| `web-archive` | 停用后两个会话目录还在，`lastDeleteRun` 的 `failed` 为 2（inactive context） |
+| `web-archive-ctl` | 对照，不停用：两个会话被删，`ok` 为 2 |
+| `web-archive-late` | 停用后 15 秒，两个会话仍被删，`ok` 为 2。对时机敏感，不符时单独重跑 |
+| `misc-wallpaper` | `/diag` 被占时根路径 418，插件仍 ACTIVE；占位撤走后 404；重启插件后 204。落盘的探针没有被占期间根路径的那次 |
+| `misc-market` | 失败并停用后 `log.ndjson` 又写了 2 行（约 27 秒后）；对照 `-ctl` 之后没有新行 |
+| `c-whale`、`c-dshmarket`、`c-dsh-remote`、`c-workbuddy`、`c-qqbot` | 被占时全部 ACTIVE；停用后路由未登记，404；再启用换成新处理器 |
+| `c-windows-mcp`、`c-mobile` | 停用后 0 条路由；再启用全部是新处理器 |
+| `c-free-search` | 被占的路径回 409 `route conflict` |
+| `c-restarts`、`b-restarts` | 两边相同：dshmarket 的 fiber 4、5、6、7 |
+| `p1-handover` | 停用 dsh-remote 后 `dshRemote -> (无)`，ds-harness-remote 仍全部 ACTIVE |
+| `p2-*`（5 个） | 被占时 FAILED，残留 1 条加占位 1 条；重启 webServer 后 0 条且仍 FAILED；重启插件后恢复 |
+| `p3-memory`、`p3-dshmarket`、`p3-superagent` | `beforeExit` 1 到 7；fiber 4、5、6、7；第三个是对照，不变 |
+| `p4-index` | 1、0、1、1 行 |
+| `p5-memory` | 0/13、13/13、13/13，停用后 0/14；`beforeExit` 剩 2 |
+| `mobile-restart` | 每次重启后仍是 2 个 ACTIVE 的 fiber，路由全部换新（checker 的这两个见证是误报） |
+| `im-late` | 控制器缺席时 `$` PENDING，晚到后恢复为全部 ACTIVE |
+| `cascade` | webStartup 重启不影响 image-gen 的 epoch；systemPrompt 重启后它的 epoch 变，web-search-free 只剩 1 个 fiber |
+
+2026-12-28 断网、只用本地备份全部重跑过一遍，以上各条都符合。原记录在 [FINDINGS.md](FINDINGS.md) 与 [CONTRIB.md](../docs/extensions/CONTRIB.md)。
+
 ## 怎样算复现成功
 
 | 结论 | 标准 |
@@ -126,8 +187,10 @@ sh real/defects.sh
 | 22 个缺陷 | 第 3 步 `full` 的"已确认缺陷"是 22 |
 | 基线只找到 9 个 | 第 3 步 `plain` 的"已确认缺陷"是 9 |
 | 真实宿主复现 | 第 4 步 22/22 |
+| 宿主改动消除路由泄漏 | 第 5 步 39 个见证，第 6 步 `c-*` 各行符合 |
+| 其余真实宿主结论 | 第 6 步其他各行符合 |
 
-四条都满足就是完整复现。报告时请写明：每步的实际数字、`.vendor/SOURCE` 的内容、机器核数，以及没有做的步骤。
+前四条满足就复现了论文的主要结论，六条都满足是完整复现。报告时请写明：每步的实际数字、`.vendor/SOURCE` 的内容、机器核数，以及没有做的步骤。
 
 ## 对不上时
 
@@ -153,11 +216,11 @@ node real/locks/mirror.mjs serve $W/mirror &    # 起在 127.0.0.1:4873
 export npm_config_registry=http://127.0.0.1:4873/ pnpm_config_registry=http://127.0.0.1:4873/
 ```
 
-之后第 4 步的插件都从这里安装。
+之后第 4、6 步的插件都从这里安装。
 
 ## 没有覆盖的
 
-- 第三轮插件的定向复现（[real/run-newround.sh](real/run-newround.sh)）、提交 issue 前的复测（[real/run-recheck-web.sh](real/run-recheck-web.sh)、[real/run-recheck-misc.sh](real/run-recheck-misc.sh)）和宿主改动前后的对照（[real/contrib-host.mjs](real/contrib-host.mjs)）：程序与版本都在，但没有自动判定，要对照 [FINDINGS.md](FINDINGS.md) 读输出。
-- 65 个包的源码审计是人工做的，不能重跑，记录在 [PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md)。
+- dsh-web 的 diagrams（只在浏览器里看得到）与 remote-bridge 的防火墙规则（只在 Windows 上，要改本机防火墙）：当时就没有在真实宿主上复现。
+- 65 个包的源码审计是读代码得出的，不是可执行的实验，记录在 [PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md)。
 - `real/` 下带 `edsl` 字样的脚本属于另一项工作，与论文无关。
 - 独立的 `cordis-check` 仓库是本目录的后续版本，命令和见证格式都不同，不能用来重放这里的见证。

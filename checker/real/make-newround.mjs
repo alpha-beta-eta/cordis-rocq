@@ -81,12 +81,11 @@ const bounce = (id) => [{ op: 'disable', id }, { op: 'settle' }, { op: 'enable',
 
 {
   // hindsight 只在连得上记忆服务、会话目录有 git 历史时才在 agent 事件里起种子进程 (dist/dsh.js buildSessionStartContext):
-  // 驱动在回环上起一个答空文档表的替身服务 (run-newround.sh 用 HINDSIGHT_SERVER_MODE=self-hosted、HINDSIGHT_API_URL 指过去),
+  // run-newround.sh 在宿主之外起一个答空文档表的替身服务 (stub-memory.mjs, 用 HINDSIGHT_SERVER_MODE=self-hosted、HINDSIGHT_API_URL 指过去),
   // run-newround.sh 先建一个有一次提交的 git 仓库 /tmp/cordis-hs-repo 作会话目录. 种子进程 deepen.js 对一次提交 0.1 秒就跑完,
   // 替身服务把它写入记忆 (POST .../memories) 的请求晚答 25 秒, 让它在插件停用时还活着
   const PROCS = 'hindsight-coding-agents/dist/|uvx '
   out('nr-hindsight', [
-    { op: 'stubServer', port: 18787, json: { items: [], total: 0 }, slow: { match: '^POST .*/memories', ms: 25000 }, label: '假记忆服务 (写入记忆晚答 25 秒)' },
     ...start, { op: 'fibers', id: 'hindsight', label: '装上后' },
     { op: 'pgrep', match: PROCS, label: '装上后' },
     { op: 'agentCreate', id: 'a1', cwd: '/tmp/cordis-hs-repo', provider: 'deepseek', model: 'deepseek-v4-pro' }, { op: 'wait', ms: 3000 },
@@ -94,7 +93,6 @@ const bounce = (id) => [{ op: 'disable', id }, { op: 'settle' }, { op: 'enable',
     { op: 'pgrep', match: PROCS, label: '建 agent 后' },
     // 真的跑一轮: 模型选 deepseek, 宿主网络只有回环, 模型请求会失败, 但请求之前 agent/pre-step (hindsight 在这里 ensureSeeded) 照常发出
     { op: 'agentSay', id: 'a1', text: 'hello', ms: 30000, label: '发一条消息' }, { op: 'wait', ms: 3000 },
-    { op: 'stubRequests', port: 18787, label: '跑过一轮后' },
     { op: 'pgrep', match: PROCS, label: '跑过一轮后' },
     { op: 'agentDispose', id: 'a1' }, { op: 'disable', id: 'hindsight' }, { op: 'settle' }, { op: 'wait', ms: 3000 },
     { op: 'fibers', id: 'hindsight', label: '停用后' },

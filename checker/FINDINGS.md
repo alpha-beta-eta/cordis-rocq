@@ -656,6 +656,8 @@ prime-memory inject 了 webServer 与 tools (以及级联到的服务)，每次�
                       duplicate exact route" (吞成告警)             仍是 h#3
 ```
 
+(驱动后来改成遇到 401 先登录再取一次，所以现在重跑看到的是 `/dshm` 旧处理器自己的 405“只接受 POST”。)
+
 两者都丢弃 `webServer.register` 的返回值，与 dsh-windows-mcp (A′) 同型。再启用后 modlens 看起来正常，答话的是旧实例的处理器；dsh-m 的路由子 fiber 停在 FAILED。
 
 **@linxin666/dsh-client-ui-task-board-team 0.4.22：停用再启用后静默失效，复现。**
@@ -699,6 +701,8 @@ toolkit 停用后         8/8             0 个                                 
 停用 hindsight 后          fiber DISPOSED; deepen.js 仍在
 run.sh 杀掉宿主进程树后    deepen.js 仍在 (之后它的请求连不上替身, 自己退出)
 ```
+
+(2026-12-28 重跑：替身原来由驱动起，宿主一死替身也没了，`deepen.js` 约 0.1 秒内就因连不上而退出，第三行要看时机。替身改为独立于宿主 (`stub-memory.mjs`) 之后，不论只杀宿主还是杀整棵进程树，`deepen.js` 都在宿主退出后又跑了 7 秒左右，做完才退出。)
 
 `startBackgroundSeed` 以 `detached: true` 起进程后 `unref()` (`dist/dsh.js:433-456` ✔)，不归任何 fiber。没有覆盖守护进程那一条 (要 `uvx` 与 LLM 密钥)。
 

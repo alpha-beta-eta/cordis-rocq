@@ -39,7 +39,8 @@ export CHECK_REAL_SCENARIO=$SCENARIO CHECK_REAL_OUT=$ROOT/out.json
 HOSTCMD="$DSH web --no-open --port 0"
 [ -n "$HOST_NODE_ARGS" ] && HOSTCMD="node $HOST_NODE_ARGS $BIN web --no-open --port 0" && echo "== host: $HOSTCMD"
 if [ "$(id -u)" = 0 ] && command -v unshare > /dev/null; then
-  unshare -n sh -c "ip link set lo up && exec $HOSTCMD" > "$ROOT/host.log" 2>&1 &
+  # HOST_NET_SERVICE: 在宿主的网络命名空间里, 宿主之外先起一个服务 (脱离出去, 不在宿主的进程树里)
+  unshare -n sh -c "ip link set lo up; ${HOST_NET_SERVICE:+(setsid $HOST_NET_SERVICE > /dev/null 2>&1 &);} exec $HOSTCMD" > "$ROOT/host.log" 2>&1 &
   echo "== host network: loopback only"
 else
   $HOSTCMD > "$ROOT/host.log" 2>&1 &

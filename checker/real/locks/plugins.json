@@ -252,8 +252,8 @@
     "ws": "8.23.4"
    }
   },
-  "@linxin666/dsh-client-ui-community-plugins@0.4.39": {
-   "integrity": "sha512-UpRprHMyRBIZMwNiwjKo2ao1xUvslcJWTG2WhJYR7w7jGbVySPRYxIpDgCMdII1TTTu7wkSTvuCfsH9ioad25g==",
+  "@linxin666/dsh-client-ui-community-plugins@0.4.23": {
+   "integrity": "sha512-85m9FZqrGxWbucOSzKVZdoL/OOeBG44XEcpV9mma2KA0P/PLXSZ4UbMbl3O7e1wK30JRiu9v+T7KR6WJ+bBzBQ==",
    "deps": {
     "schemastery": "3.18.0"
    }
@@ -275,8 +275,8 @@
     "yaml": "2.9.1"
    }
   },
-  "@linxin666/dsh-client-ui-preset-center@0.4.39": {
-   "integrity": "sha512-T9sFcvuMTCOYwJlCqd09tm6r8mYgzFsQDN26McnRPllD/0f/FGYpD5tpUTypmOS5I9cgO3WbX67THMfVvlGKpQ==",
+  "@linxin666/dsh-client-ui-preset-center@0.4.23": {
+   "integrity": "sha512-M4MKah3d+E5PQF5vN892b1tPDFAQcSgd9GSQZQkFwECZ2VbEBSehhI2mFEeS5ATRzu4OnjPLHypgEb4UE5vI3Q==",
    "deps": {
     "schemastery": "3.18.0"
    }
@@ -285,8 +285,8 @@
    "integrity": "sha512-TRyX2VDK7GG0BBQUeAIvPNE+2vUM27wAq83bbNQzd0CUig9n2DDssBvlyGpp19Pe84FucBC4ymBhRRvJcqUCbQ==",
    "deps": {}
   },
-  "@linxin666/dsh-client-ui-skin-center@0.4.39": {
-   "integrity": "sha512-j4o50KOgpWTOIp6dLBwmAV46GuIu0eqbecGcU8iRG6gMGS8qhCAJKIa9x8yKglycOq7BuuoZHMPmfKB5v0PXfw==",
+  "@linxin666/dsh-client-ui-skin-center@0.4.23": {
+   "integrity": "sha512-qfTMZR0Lk9Jb5HsUOY/dlc+D2DSScBC5xvbwb+JASZK9w6r3b6lu6p2QfDjBaTWe1WSWnrbDsutpzOimKr3FKw==",
    "deps": {
     "@deepseek-ai/schemastery": "3.20.1",
     "lightningcss": "1.33.0"
@@ -347,8 +347,8 @@
     "@deepseek-ai/schemastery": "3.20.1"
    }
   },
-  "@linxin666/dsh-pet@0.4.39": {
-   "integrity": "sha512-GOGK1dehitjlWUzq9hajLICKTm1NtZo25CxvLvethl7gLGhfKOOiwYDeXmJZncbIEdTp4rKOu8Nod8qIFNZwxg==",
+  "@linxin666/dsh-pet@0.4.23": {
+   "integrity": "sha512-Hz6f8rv81TLAhk8csy7wDqZufte8ty2Ps2v5dOHGGPXHCv/6ZHA+qrKKJz4aztG3uvTdT+0H0QiIWEIW69P3Jg==",
    "deps": {
     "@deepseek-ai/schemastery": "3.20.1",
     "clsx": "2.1.1"
@@ -393,13 +393,13 @@
    "deps": {
     "@linxin666/dsh-agents": "0.4.23",
     "@linxin666/dsh-client-ui-browser-view": "0.4.23",
-    "@linxin666/dsh-client-ui-community-plugins": "0.4.39",
+    "@linxin666/dsh-client-ui-community-plugins": "0.4.23",
     "@linxin666/dsh-client-ui-diagrams": "0.4.23",
     "@linxin666/dsh-client-ui-market": "0.4.23",
     "@linxin666/dsh-client-ui-plugin-manager": "0.4.23",
-    "@linxin666/dsh-client-ui-preset-center": "0.4.39",
+    "@linxin666/dsh-client-ui-preset-center": "0.4.23",
     "@linxin666/dsh-client-ui-skill-explorer": "0.4.23",
-    "@linxin666/dsh-client-ui-skin-center": "0.4.39",
+    "@linxin666/dsh-client-ui-skin-center": "0.4.23",
     "@linxin666/dsh-client-ui-task-board": "0.4.23",
     "@linxin666/dsh-client-ui-task-board-github": "0.4.23",
     "@linxin666/dsh-client-ui-task-board-ssh": "0.4.23",
@@ -407,7 +407,7 @@
     "@linxin666/dsh-client-ui-web-ui-settings": "0.4.23",
     "@linxin666/dsh-i18n": "0.4.23",
     "@linxin666/dsh-liangshen": "0.4.23",
-    "@linxin666/dsh-pet": "0.4.39",
+    "@linxin666/dsh-pet": "0.4.23",
     "@linxin666/dsh-remote-bridge": "0.4.23",
     "@linxin666/dsh-session-archive": "0.4.23",
     "@linxin666/dsh-ssh": "0.4.23",
