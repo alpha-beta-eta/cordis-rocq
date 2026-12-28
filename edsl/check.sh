@@ -178,6 +178,7 @@ echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的�
 # fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
 if [ -f "${FORK:-/mnt/d/cordis-fork}/packages/freer/lib/index.js" ]; then
   FORK="${FORK:-/mnt/d/cordis-fork}" node test/fork.mjs 500
+  FORK="${FORK:-/mnt/d/cordis-fork}" node test/resume-point.mjs 300   # 包的续点是第一条被撤的指令自己的节点 (theories/Ext/RewindSaved.v)
 else
   echo "(跳过: 没有找到构建好的 fork, 设 FORK 指向 cordis-fork 的检出)"
 fi

@@ -1,6 +1,6 @@
 # 撤销栈是 zipper 的路径 (设计草案)
 
-2026-12-28。状态：Z1 已完成 (`theories/Ext/RewindFrames.v`，实例 `theories/Examples/RewindFramesEx.v`)；Z2 已完成 (`theories/Ext/RewindFramesResume.v`，实例 `theories/Examples/RewindFramesResumeEx.v`)。两者都不依赖任何公理。Z3 还没有做。形式化的对象是已有的局部回卷 (`theories/Ext/Rewind.v`、`RewindResume.v`)，不引入新的行为。
+2026-12-28。状态：Z1 已完成 (`theories/Ext/RewindFrames.v`，实例 `theories/Examples/RewindFramesEx.v`)；Z2 已完成 (`theories/Ext/RewindFramesResume.v`，实例 `theories/Examples/RewindFramesResumeEx.v`)。Z3 已完成 (`theories/Ext/RewindSaved.v`，实例 `theories/Examples/RewindSavedEx.v`，第 7 节)。三者都不依赖任何公理。形式化的对象是已有的局部回卷 (`theories/Ext/Rewind.v`、`RewindResume.v`)，不引入新的行为。
 
 ## 1. 观察
 
@@ -62,9 +62,9 @@ Z2 的范围是不含反应 (`O-React`) 的执行：反应可能破坏 `PInv`。
 
 ## 4. 得到什么，得不到什么
 
-- **得到 (Z2)。** 模型里"记帧"与"重放"给出同一个续点，rt.js 的 `at`、`out` 有了对应的定理。对 fork 的 freer 包是否也适用，要先对照 `Ext/ForestResume.v`：它的切点是按效应树林说的。
+- **得到 (Z2)。** 模型里"记帧"与"重放"给出同一个续点，rt.js 的 `at`、`out` 有了对应的定理。对 fork 的 freer 包也适用，只是它从另一处取同一个续点 (第 7 节)。
 - **得到。** 一个更直接的讲法：加载是在树上往下走，回卷是往回走。可以用在 `dsh1.rkt` 讲局部回卷的一节。
-- **得不到。** rt.js 的代码确实照此记帧，仍然靠对拍。选择点 (`frames`) 与 `par` 分支里的项也不在这个模型里，那是 `Catch.v` 与 `Par.v` 的事。
+- **得不到。** rt.js 的代码确实照此记帧，仍然靠对拍；fork 的包也一样。选择点 (`frames`) 与 `par` 分支里的项也不在这个模型里，那是 `Catch.v` 与 `Par.v` 的事。
 - **不替换旧的证明。** `resume` 不需要额外的状态，仍是对外的陈述；帧只是它的另一种算法。
 
 ## 5. 背景：两种撤销
@@ -87,6 +87,35 @@ Z2 的范围是不含反应 (`O-React`) 的执行：反应可能破坏 `PInv`。
 |---|---|
 | Z1 | `Ext/RewindFrames.v`：定义，`path_step`、`path_pop`。**已完成** (2026-12-28)。实例取 `RewindEx.v` 的那次回卷：撤掉键 1 上的登记后，剩下的一帧走到 `P3`，正是 `es_done` 续上的程序 (`frames_resume`) |
 | Z2 | `Ext/RewindFramesResume.v`：`path_tr`、`frame_done`、`frame_deeper`。**已完成** (2026-12-28)。实例从 `init` 走起：`es_done` 处两边都是 `P3`；接着 D 放弃等待，把键 0 上的登记也撤掉，`es_deeper` 处两边都是整个组件体 |
-| Z3 | 对照 fork 的 freer 包与 `ForestResume.v`，写清是否适用 |
+| Z3 | 对照 fork 的 freer 包与 `ForestResume.v`，写清是否适用。**已完成** (2026-12-28)：适用，`Ext/RewindSaved.v` 证了包的取法也等于 `resume`；不在范围里的见第 7 节 |
 
 优先级低于 [PUBLISH.md](PUBLISH.md)：那边改变用户看得到的行为，这里只补一段现在靠对拍支撑的论证。
+
+## 7. 对照 fork 的 freer 包 (Z3)
+
+对照的是 fork `94533a1` 的 `packages/freer/src/index.ts` (包 0.1.0，核心 `4.0.0-rc.16+fork.13`)。结论：Z2 的结果适用，但包记的东西与 rt.js 不同，取续点的地方也不同。
+
+| | 记什么 | 留下 n 条指令时从哪里续上 |
+|---|---|---|
+| rt.js | 每项记 `at` 与 `out`，随撤销弹出 | 最新留下的一项：把它的节点用在它的输出上，即 `focus` |
+| freer 包 | 整次加载的轨迹 `prev`，每条指令记自己的节点 `at`，另记加载停下的节点 `end`；不记输出 | 第一条被撤的指令自己的节点 `prev[n].at`；一条也没有撤时是 `end` |
+
+两处是同一个程序：帧 f 被撤掉以后，剩下的路径走到 `at f` (`path_pop`)，而最早被撤的那一帧，它的 `at` 就是留下的部分走到的地方。所以包不需要输出。撤得更深时 (`es_deeper`)，包的轨迹也不用改，仍是出发时那次加载的，只是 n 变小。
+
+`Ext/RewindSaved.v` 证了：
+
+- `saved_at fs e n` 是包的取法。`saved_path`、`saved_focus`：在走到 `e` 的路径上，它就是留下的 n 帧走到的程序，与 rt.js 的 `focus` 相同。
+- `away_frames`：fiber 离开 `PRun` 以后，直到恢复之前，它的帧只会从头上去掉。所以剩下的帧总是出发时那次加载的最早 n 帧，中间放弃等待、再撤得更深也一样。
+- `saved_done`、`saved_deeper` (从 `init` 出发的是 `run_saved_done`、`run_saved_deeper`)：`es_done`、`es_deeper` 的其余前提成立时，`resume` 的结果等于 `saved_at`。范围与前提同 Z2。
+- `forest_saved_done`、`forest_saved_deeper`：累加器按 `ForestResume.v` 从效应树林读出时也成立。
+
+**`ForestResume.v` 的读法漏了读。** 它把每个顶层效应读作一项，并说 fork 从第 n 个留下的效应之后续上。可是读服务在演算里也是一项，核心只把它记进回卷日志，没有效应。包越过没变的读，从变了的那次读续上：程序 `put a; read c; read b; …` 里 b 变了，留下的效应只有一个，续点却在两条指令之后。定理本身没有错，它们对任何树林成立；要改的是读法：每次读也算一个节点，没有子项。注释与 [FREER.md](../../edsl/FREER.md) 33.9 已照此改。
+
+**包确实这样取，靠测试。** `edsl/test/resume-point.mjs` 在真实的包上跑随机的 put 与读：重启一个提供者，或先后撤掉两个再装回，然后核对执行了哪些节点。种子 1、2 各 300 例，共 1200 次回卷，全部一致；其中 336 次最后留下的是一次读，按"只数效应"的读法会算错。
+
+**不在范围里的：**
+
+- **选择点。** 接住失败以后，处理器的节点不在从组件体出发的路径上。这里两边也确实不同：回卷撤到处理器里的指令时，包从那条指令续上，rt.js 从最后留下的一项之后续上，会把失败过的主体再走一遍 (FREER.md 27.3 第 3 条)。
+- **`par`。** 包把整个区域并成一步，其中的效应没有自己的节点。
+- **停在 `await` 的加载。** 核心把它算作 Active，`end` 是 `await` 那个节点。演算里这是 `Ext/RewindOpt.v` 的换组件，续点由 `cresume` 判定。
+- **放弃在途的加载。** 演算的 `es_rewind` 也允许从 Loading 出发，核心只回卷走完的加载，所以包用到的只是定理的一部分。

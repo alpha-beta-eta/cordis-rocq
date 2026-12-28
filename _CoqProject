@@ -177,6 +177,8 @@ theories/Ext/RewindFrames.v
 theories/Examples/RewindFramesEx.v
 theories/Ext/RewindFramesResume.v
 theories/Examples/RewindFramesResumeEx.v
+theories/Ext/RewindSaved.v
+theories/Examples/RewindSavedEx.v
 theories/Unified.v
 theories/Examples/UnifiedStore.v
 theories/Edsl/ProvLinear.v

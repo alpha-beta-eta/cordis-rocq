@@ -3,9 +3,13 @@
     [Ext/EffectForest.v] reads a fiber's forest of effects (cordis
     4.0.0-rc.16+fork.6) as the calculus' accumulator: one item per
     top-level node, newest first ([EffectForest.acc_of it F]). The fork's
-    rewind keeps the first [n] top-level nodes, undoes the rest, and
-    [@cordisjs/freer] goes on after the [n]-th kept effect, matching the
-    rewind log by position. [Ext/RewindResume.v] computes the calculus'
+    rewind keeps the first [n] top-level nodes and undoes the rest, and
+    [@cordisjs/freer] goes on at the first instruction undone. A read of a
+    service is an item of the calculus but no effect of the core, which
+    only logs the access; so for the theorems here to apply to a program
+    that reads, the forest must have a node without children for each read,
+    in its place. That the node the package goes on at is this resume point
+    is in [Ext/RewindSaved.v]. [Ext/RewindResume.v] computes the calculus'
     resume point ([resume]: [walk] along the events of the kept items) and
     proves it meets [es_done]'s premise. This file puts the two together.
 
@@ -17,8 +21,9 @@
       kept nodes and they touch no key of [ks] ([Kept]), [resume] returns
       a program [P] that meets [es_done]'s premise, [es_done] takes it, and
       [P] is reached by walking exactly as many events as there are kept
-      top-level nodes: as many as the kept entries of the rewind log
-      ([EffectForest.log_cut]), which is where the fork goes on.
+      nodes, reads included: as many as the kept entries of the rewind log
+      ([EffectForest.log_cut]; the accesses an effect declares count with
+      it), which is where the fork goes on.
     - [forest_done_unique], [forest_done_same]: any program the trace
       premise allows for the kept items is the one [resume] returns: the
       fork, resuming at that position, resumes [P].
@@ -26,8 +31,8 @@
 
     The theorems assume [RI], which holds along every extended run without
     reactions from [init] ([RewindResume.ri_init], [ri_nrun], under the
-    service hypotheses there). The reading itself (each effectful
-    instruction is one top-level node, and [it] is its item) is not
+    service hypotheses there). The reading itself (each instruction with
+    an item is one top-level node, and [it] is its item) is not
     proved, as in [EffectForest.v]. *)
 
 From Stdlib Require Import List PeanoNat Lia.
