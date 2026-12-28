@@ -53,7 +53,7 @@ flowchart LR
 - **owned**：宿主经调用者的 `ctx.effect` 登记，卸载时自动撤销，如 `tools.register`。
 - **bare**：宿主只返回一个裸 disposer，不归任何 fiber，如 `webServer.register`。插件不自己登记它的逆，就会泄漏。
 
-宿主桩之间按真实宿主的服务依赖图声明 inject。依赖图由驱动插件从 dsh 0.2.2-rc.5 读出 (106 个服务，`lib/host-graph.json`)，例如 `tools` 依赖 `systemPrompt`，`webServer` 依赖 `webStartup`。这样撤走一个服务时，Cordis 会像真实宿主一样，连带卸载依赖它的宿主服务和插件。
+宿主桩之间按真实宿主的服务依赖图声明 inject。依赖图由驱动插件从 dsh 0.2.2-rc.5 读出 (106 个服务实例，按名字合并为 98 个服务，`lib/host-graph.json`)，例如 `tools` 依赖 `systemPrompt`，`webServer` 依赖 `webStartup`。这样撤走一个服务时，Cordis 会像真实宿主一样，连带卸载依赖它的宿主服务和插件。
 
 **动作与演算规则。** 每条调用序列都由演算中的动作组成：
 

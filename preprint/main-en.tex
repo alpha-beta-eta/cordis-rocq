@@ -82,7 +82,7 @@ reactive coeffects: if every effect is recorded with its inverse, a plugin can b
 at any time, in any order, without leaving anything behind.
 
 DeepSeek Harness (dsh)~\cite{dsh} is an agent harness whose host is itself a Cordis application: we
-extracted 106 host services from release 0.2.2-rc.5 (HTTP routes, tools, prompt sections, settings,
+extracted 98 host services from release 0.2.2-rc.5 (HTTP routes, tools, prompt sections, settings,
 RPC to clients, and so on), and a restart of one cascades to every service and plugin that injects
 it. Third-party plugins are installed from npm as loader entries; enabling and disabling them, editing
 settings and hot reloads all exercise the lifecycle. The most downloaded third-party plugin had about
@@ -156,7 +156,7 @@ real HTTP requests, and induces a failure by first occupying a name the plugin w
 We audited plugins in three rounds by reading the published packages. Round 1 (2026-11-12) covered
 six plugins, all audited again in round 2 (2026-11-23): the 26 third-party plugins with the most npm
 downloads in the previous month. npm counts favour packages that release often, so round 3
-(2026-12-06) ranked plugins by four sources and took 14 new plugins plus a bundle of 23 packages. The
+(2026-12-06) ranked plugins by four sources and took 13 new standalone plugins plus a bundle of 24 packages. The
 checker covers round 2; real-host reproduction covers findings of rounds 2 and 3.
 Figure~\ref{fig:overview}a shows where the plugins land: most fall outside the model altogether
 (monkey patches, meta-level hooks, process globals, or orchestrating other plugins), no round-2

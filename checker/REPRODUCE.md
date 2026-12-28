@@ -99,7 +99,7 @@ node ablation-report.mjs $W/out                # 写到 reports/ablation.md
 
 每个配置都会写一行"无结论 (装不上): michengai__dsh-archive-manager"，**这是预期结果，不是环境出错**：checker 里 `zod` 是替身，什么都判通过，dsh 的存储层因此拒绝了自己的 workspace 定义。`dsh-mnemon` 能装上，但子包是替身，配置校验失败，没有 ACTIVE 的 fiber，它的"没有见证"也不说明问题。两者在真实宿主上都能正常启动。它们留在 26 个之内，因为样本是事先按下载量定的；不要为了凑整从清单里删掉。
 
-六个配置全跑用 `sh ablation.sh $W/out`，在 32 核机器上约 15 分钟。
+六个配置全跑用 `sh ablation.sh $W/out`，在 16 核 32 线程的机器上约 15 分钟。
 
 **与论文对照**：论文消融表与上表来自同一版本，见证数与缺陷数都应相同；耗时取决于机器，不必一致。（2026-12-28 以前的论文稿用的是改进前的 checker，完整配置是 48 个见证，缺陷数相同；`reports/ablation.md` 里存的也是那一次的结果，跑完会被覆盖。）
 

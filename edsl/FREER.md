@@ -1042,7 +1042,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 `fork-core` 克隆到 WSL 自己的文件系统里装依赖,同一份源码树跑两遍 vitest:`@deepseek-ai/cordis` 一遍是 4.2.1 的源码,一遍是兼容包。脚本是 `vendor/cordis/fork/test.sh`(`49f1c32`)。有三处与 Cordis 无关的安排:
 
 - plugin-market 的 `repository-cache.spec.ts` 起一个故意卡死的 git,在本机挂住整轮,两边都移开不跑。
-- worker 限到 6 个。按 32 核全开时,WSL 的虚拟机(24 GB)被拖垮重启。
+- worker 限到 6 个。按 32 线程全开时,WSL 的虚拟机(24 GB)被拖垮重启。
 - typert 生成 `ctx.remote` 的类型要靠类型分析,tsconfig 的路径指到兼容包时它拿不到类型。所以兼容包旁边放一份 `index.d.ts`,转出 4.2 源码的类型:兼容包对外承诺的就是 4.2 的接口。
 
 **结果。** 测试 72189 个。下表各行用 vitest 默认的 5 秒超时,失败数里含超时,随同时在跑的东西变;不含超时的基线见 37.7 末尾(4.2.1 失败 17 个,都是环境)。

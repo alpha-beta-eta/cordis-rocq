@@ -98,7 +98,7 @@
 | [dsh-windows-mcp#19](https://github.com/helloHub1212/dsh-windows-mcp/issues/19) | 1 | ✓ | 修复关闭 11-26 | 确认，0.2.13 每条路由经 `scoped.effect` 登记 (`a9435c7`)，附回归测试 |
 | [dsh-market#1309](https://github.com/dsh-market/dsh-market/issues/1309) | 1 | ✓ | 修复关闭 11-26 | PR #1311 合入 nightly，一句话回复 |
 | [dsh-connect-workbuddy#323](https://github.com/dingminhua/dsh-connect-workbuddy/issues/323) | 1 | ✓ | 修复关闭 11-27 | 5.32.0 修复 (`0e750b6`)；**更正了我们对嵌套 `ctx.effect` 撤销时机的说法** (见下文"以后起草时注意")，24 小时无反馈后关闭 |
-| [dsh-remote#227](https://github.com/flymysql/dsh-remote/issues/227) | 1 | ✓ | 修复关闭 11-27 | PR #232：逐条 try/catch，已登记的交给子 fiber；k=2…44 有测试 |
+| [dsh-remote#227](https://github.com/flymysql/dsh-remote/issues/227) | 1 | ✓ | 修复关闭 11-27 | PR #232：逐条 try/catch，已登记的交给子 fiber；测试了第 2 条和最后一条登记失败的情形 |
 | [dsh-mobile-plugin#47](https://github.com/WNLUO/dsh-mobile-plugin/issues/47) | 1 | ✓ | 修复关闭 11-28 | 0.5.135 修复；我们先发了更正 (日志其实有 warn、嵌套 effect 机制说错)；维护者说 globalThis 上两个 Symbol 槽与 `__dshZeroNewsCurrent` 没动，"需要的话可以单独跟" |
 | [dsh-free-search#173](https://github.com/DDDMUC/dsh-free-search/issues/173) | 1 | ✓ | 修复关闭 11-28 | 同日修复，PR 描述详细解释了 WeakSet 重入保护的问题 (0.9.92) |
 | [dsh-image-gen#169](https://github.com/shanliuling/dsh-image-gen/issues/169) | 1 | — | 修复关闭 11-29 | #178：credentials 监听改挂 `promptCtx` |

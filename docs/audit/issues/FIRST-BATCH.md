@@ -40,7 +40,7 @@
 这几个插件是同一种写法：先把一批 `register` 的返回值收进数组，最后统一撤销。第 k 条抛错时 (多半是路径已被占用)，前 k−1 条就没人撤销了。插件停用后，这些路由仍由旧实例应答；再启用时，又撞在自己留下的路由上，从此装不回去，直到宿主重启。我们在真实宿主上用真实的撞名复现过：先让另一个插件占住其中一条路由。
 
 - **3. [dsh-market#1309](https://github.com/dsh-market/dsh-market/issues/1309)** (`src/routes.ts`，1.80.0 时一个数组字面量里有 63 条路由)：修在 PR #1311 ("market: undo the routes a failed registration left live on the host")，11-26 合进 `nightly1014`。`registerRoute` 把每个 disposer 记进 `settledRoutes`，登记失败时撤销前面已登记的。随 **1.85.0** 发布。
-- **4. [dsh-remote#227](https://github.com/flymysql/dsh-remote/issues/227)** (`lib/http-transport.js:171`，`guarded.map(register)` 之后才调 `inner.effect`)：修在 PR #232，11-26 合并。webServer 分支改成同文件里 `connection.fetch` 分支的写法：每条路由各包一层 try/catch，失败的只记一条警告、不中断其余，所有登记成功的路由由一个 effect 交给子 fiber 撤销。作者加了测试，覆盖 k = 2…44 各种中途失败的情况。11-27 关闭时还没发布；之后已经出到 v1.6.7 (12-03)。
+- **4. [dsh-remote#227](https://github.com/flymysql/dsh-remote/issues/227)** (`lib/http-transport.js:171`，`guarded.map(register)` 之后才调 `inner.effect`)：修在 PR #232，11-26 合并。webServer 分支改成同文件里 `connection.fetch` 分支的写法：每条路由各包一层 try/catch，失败的只记一条警告、不中断其余，所有登记成功的路由由一个 effect 交给子 fiber 撤销。作者加了测试，测了第 2 条和最后一条 (共 3 条) 登记失败的情形；关闭时的留言说覆盖 k = 2…44，测试文件里没有。11-27 关闭时还没发布；之后已经出到 v1.6.7 (12-03)。
 - **5. [Whale-Widget#358](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/358)** (`lib/index.js:884` 的 `registerRoute`，26 处 `disposers.push`)：**未修**。issue 没有任何回复；仓库最后一次提交是 2026-10-11，比 issue 还早。
 - **7. [dsh-connect-workbuddy#323](https://github.com/dingminhua/dsh-connect-workbuddy/issues/323)** (`src/web-status.ts`，效应体到最后才 `return` 清理函数)：作者 11-26 确认，提交 `0e750b6` 改为 `disposers.push(ctx.effect(() => ctx.webServer.register(entry)))`。随 **5.32.0** 发布，11-27 因 24 小时没有进一步反馈而关闭。
 

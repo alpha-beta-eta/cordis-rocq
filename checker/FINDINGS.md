@@ -464,7 +464,7 @@ listeners 装上后 / systemPrompt 重启 2 次     credentials/reference-update
 
 **C 级联重启 (C2，第三轮)：image-gen 的不复现得到解释，webStartup 的两个新见证复现。**
 
-真实宿主里服务的提供者本身也 inject 别的服务。驱动的 `graph` 步骤读出了 dsh 0.2.2-rc.5 的 106 个服务，以及每个服务的提供者 fiber 链上的 inject。`real/make-graph.mjs` 把它整理成 `lib/host-graph.json`。
+真实宿主里服务的提供者本身也 inject 别的服务。驱动的 `graph` 步骤读出了 dsh 0.2.2-rc.5 的 106 个服务实例 (按名字合并为 98 个服务)，以及每个实例的提供者 fiber 链上的 inject。`real/make-graph.mjs` 把它整理成 `lib/host-graph.json`。
 
 与 checker 的宿主相关的边有这些：
 
