@@ -1,6 +1,6 @@
 # 复现论文的实验
 
-给人和 LLM 用的复现说明。论文是 [checker-report](https://github.com/alpha-beta-eta/cordis-rocq/tree/main/checker-report)（《卸载能复原吗？》），实验程序就是本目录。本目录在 cordis-rocq 仓库里，也打成了固定版本的压缩包：[checker-repro-v1](https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1)；压缩包不含论文稿，也不含 dsh、Cordis 与插件的代码。照顺序执行下面的命令，每步都写了预期结果和判定方法。
+给人和 LLM 用的复现说明。论文是 [checker-report](https://github.com/alpha-beta-eta/cordis-rocq/tree/main/checker-report)（《卸载能复原吗？》），实验程序就是本目录。本目录在 cordis-rocq 仓库里，也打成了固定版本的压缩包：[checker-repro-v1](https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1)；压缩包不含论文稿，也不含 dsh、Cordis 与插件的代码。本目录与 `docs/audit/` 以 [MIT 许可证](LICENSE)发布；dsh、Cordis 与各插件各有自己的许可证。照顺序执行下面的命令，每步都写了预期结果和判定方法。
 
 要复现的结论有三个：
 
@@ -179,7 +179,7 @@ sh real/rest.sh $W/rest                   # 只跑几个: sh real/rest.sh $W/res
 | `im-late` | 控制器缺席时 `$` PENDING，晚到后恢复为全部 ACTIVE |
 | `cascade` | webStartup 重启不影响 image-gen 的 epoch；systemPrompt 重启后它的 epoch 变，web-search-free 只剩 1 个 fiber |
 
-2026-12-28 断网、只用本地备份全部重跑过一遍，以上各条都符合。原记录在 [FINDINGS.md](FINDINGS.md) 与 [CONTRIB.md](../docs/extensions/CONTRIB.md)。
+2026-12-28 断网、只用本地备份全部重跑过一遍，以上各条都符合。原记录在 [FINDINGS.md](FINDINGS.md) 与 [CONTRIB.md](https://github.com/alpha-beta-eta/cordis-rocq/blob/main/docs/extensions/CONTRIB.md)。
 
 ## 怎样算复现成功
 
