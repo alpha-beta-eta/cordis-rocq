@@ -294,6 +294,15 @@ m.settle();
 要按新的外部状态重来，宿主调用 `reconfigure`；回答没变的组件不动。外部拒绝（返回 `undefined` 或抛错）时加载失败，
 `failure(id)` 的 `kind` 是 `external`。
 
+**条目配置。** 用户给插件写的配置也是外部读取，不过有专门的写法：头部用 `#:config` 声明字段，`(c <- read config)` 读。
+
+```racket
+#:config ([host string] [port int 8080])   ; host 必填, port 不写时是 8080
+(c <- read config)                         ; 之后用 (field c host)、(field c port)
+```
+
+缺了必填的字段或类型不对，插件就不加载，报错里列出每个有问题的字段；改对以后它按新配置重来。
+
 **持久数据。** 插件自己的状态要跨重启保留时，声明成数据：
 
 ```racket

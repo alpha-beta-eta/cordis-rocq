@@ -130,5 +130,45 @@ const prog = (name, body, fields = {}) =>
     assert.deepStrictEqual(m.failure(g), { kind: "external", why: "external: offline" });
   });
 
+  const FIELDS = [["host", "string"], ["port", "int", 8080], ["tags", "list string", ["a"]]];
+  const configured = (got) => prog("configured", function* () { got.push(yield I.ext({ kind: "pluginConfig", fields: FIELDS })); });
+  await check("(read config): 补默认值, null 算缺席, 没声明的字段不在结果里; 世界的回答可以是 promise", async () => {
+    for (const later of [false, true]) {
+      const got = [], all = { host: "h", tags: null, other: 1 };
+      const m = new Manager({ world: (name, req) => {
+        assert.deepStrictEqual(req, { kind: "pluginConfig" });
+        return later ? Promise.resolve(all) : all;
+      } });
+      m.install(configured(got));
+      await m.idle();
+      assert.deepStrictEqual(got, [{ host: "h", port: 8080, tags: ["a"] }]);
+      assert.ok(Object.isFrozen(got[0]) && Object.isFrozen(got[0].tags));
+    }
+  });
+
+  await check("(read config): 不合声明是外部失败, 一次列出全部问题, 不写出值; 改对之后 reconfigure 重来", async () => {
+    const got = [], cfg = { port: "s3cret", tags: ["x", 1] };
+    const m = new Manager({ world: () => ({ ...cfg }) });
+    const g = m.install(configured(got));
+    m.settle();
+    assert.deepStrictEqual(m.failure(g), { kind: "external",
+      why: "external: config: host is missing (string); port must be int, got string; tags must be list string, got list of string/number" });
+    Object.assign(cfg, { host: "h", port: 1, tags: [] });
+    assert.deepStrictEqual(m.reconfigure(), ["configured"]);
+    m.settle();
+    assert.deepStrictEqual(got, [{ host: "h", port: 1, tags: [] }]);
+    cfg.other = 1; // 没声明的字段变了, 不算变化
+    assert.deepStrictEqual(m.reconfigure(), []);
+  });
+
+  await check("(read config): 没有世界或世界不认得时拒绝, 不当成空配置", () => {
+    for (const world of [undefined, () => undefined]) {
+      const m = new Manager({ world });
+      const g = m.install(configured([]));
+      m.settle();
+      assert.strictEqual(m.failure(g).kind, "external");
+    }
+  });
+
   console.log(`${checks} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

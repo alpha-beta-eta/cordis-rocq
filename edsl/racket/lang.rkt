@@ -15,6 +15,9 @@
 ;;; 外部读取: (x <- read (world e)) 向外部世界问请求 e, 按回答继续; 一次运行里同一个请求同一个回答, 外部拒绝即加载失败.
 ;;; 持续的外部读取: (x <- read (world e) #:live) 另外回答变了 (世界通知) 即重新问, 变了就重载这个组件 (edsl/PROTOTYPE.md 10.58).
 ;;;
+;;; 条目配置: #:config ([f 类型] [f 类型 默认值] ...) 声明字段, 类型同 #:data, 没写默认值的必填; (x <- read config) 读校验过的
+;;; 配置. 它是外部读取的一种来源: 请求是 { kind: "pluginConfig", fields }, 校验在运行时, 不合即外部拒绝.
+;;;
 ;;; 资源: (x <- resource "path" e ...) 获取载荷模块给出的资源, 它的 release 是不是 acquire 的逆是载荷义务;
 ;;; (x <- resource interval ms f) 这样以名字写的是运行时的原语, 逆由运行时给出 (edsl/PRIMITIVES.md).
 ;;;
@@ -79,6 +82,8 @@
 (define-syntax-parameter reacting? #f)
 ;; 当前插件的 #:data: #f (没写)、'inherit 或字段名的列表
 (define-syntax-parameter data-decl #f)
+;; 当前插件的 #:config: #f (没写) 或 ((名字 类型 [默认值]) ...). 写了它, (read config) 读的是条目配置, 不是名叫 config 的键
+(define-syntax-parameter config-decl #f)
 ;; 带作用域的反应里: 该作用域的端口表 (符号 -> jsexpr); 别处为 #f
 (define-syntax-parameter in-scope #f)
 ;; 所在作用域能不能挂子插件 (端口表里作用域的 mount, edsl/PROTOTYPE.md 10.59): (mount p) 只能写在这样的作用域的 each 与 on #:scope 体里
@@ -443,6 +448,7 @@
               (~optional (~seq #:provide (p:id ...)))
               (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...)))
               (~optional (~seq #:data dspec))
+              (~optional (~seq #:config cspec))
               (~optional (~and rw #:rewind))
               (~optional (~and fr #:freer)))
         ...
@@ -472,8 +478,13 @@
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
      (for ([f (or (attribute pf) '())]) (check-platform! f))
      (define dat (and (attribute dspec) (parse-data #'dspec)))
+     (define cfg (and (attribute cspec) (parse-config #'cspec)))
+     (when cfg
+       (for* ([g (list ids-i ids-l ids-o ids-p ids-x)] [k g] #:when (eq? (syntax-e k) 'config))
+         (raise-syntax-error 'define-plugin "写了 #:config, (read config) 就是读条目配置, 不能再有名叫 config 的键" k)))
      (with-syntax ([(i ...) (ids 'i)]
                    [dat dat]
+                   [cfg cfg]
                    [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]
                    [(l ...) (ids 'l)]
                    [(o ...) (ids 'o)]
@@ -504,6 +515,7 @@
                    (λ ()
                      (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))]
                                            [data-decl 'dnames]
+                                           [config-decl 'cfg]
                                            [freer-decl freer?])
                        (stmts body ...))))
            '(pfs ...))
@@ -544,7 +556,31 @@
          (hash-set! seen (syntax-e f) #t)
          (define ty (data-type t))
          (list (symbol->string (syntax-e f)) ty (data-default ty v)))]
-      [_ (raise-syntax-error 'define-plugin "#:data 写成 ([字段 类型 默认值] ...) 或 inherit" d)])))
+      [_ (raise-syntax-error 'define-plugin "#:data 写成 ([字段 类型 默认值] ...) 或 inherit" d)]))
+  ;; #:config 的展开期检查: ((名字 类型 [默认值]) ...), 没有默认值的必填
+  (define (parse-config d)
+    (define seen (make-hasheq))
+    (define (field f t)
+      (when (hash-ref seen (syntax-e f) #f) (raise-syntax-error 'define-plugin (format "配置字段 ~a 写了两次" (syntax-e f)) f))
+      (when (eq? (syntax-e f) 'edslData) (raise-syntax-error 'define-plugin "配置字段 edslData 留给持久数据" f))
+      (hash-set! seen (syntax-e f) #t)
+      (data-type t))
+    (syntax-parse d
+      [(c ...+)
+       (for/list ([c (syntax->list #'(c ...))])
+         (syntax-parse c
+           [(f:id t) (list (symbol->string (syntax-e #'f)) (field #'f #'t))]
+           [(f:id t v) (let ([ty (field #'f #'t)]) (list (symbol->string (syntax-e #'f)) ty (data-default ty #'v)))]
+           [_ (raise-syntax-error 'define-plugin "配置字段写成 [字段 类型] 或 [字段 类型 默认值]" c)]))]
+      [_ (raise-syntax-error 'define-plugin "#:config 写成 ([字段 类型] [字段 类型 默认值] ...)" d)]))
+  ;; (read config) 的请求, 写成表达式: 类型的名字同 rt.js 的 dataTypeOk
+  (define (config-request fields)
+    (define (lit v) (if (list? v) #`(list #,@(map lit v)) v))
+    #`(record [kind "pluginConfig"]
+              [fields (list #,@(for/list ([f fields])
+                                 (define ty (cadr f))
+                                 #`(list #,(car f) #,(if (pair? ty) (format "list ~a" (cadr ty)) (symbol->string ty))
+                                         #,@(map lit (cddr f)))))])))
 
 ;; 源码位置 (source map, edsl/EDSL.md 7): 每条语句包一层 (at/r 位置 repr), 位置是 (源文件 行 列)
 (begin-for-syntax
@@ -616,6 +652,15 @@
      (unless (syntax-parameter-value #'data-decl)
        (raise-syntax-error 'read "(read data) 要求插件有 #:data 声明" #'e))
      #'(data/r (λ (x) (stmts rest ...)))]
+    ;; 条目配置: 头部有 #:config 时才是它, 否则 config 照旧是键名
+    [(_ (x:id <- read config:id) rest ...)
+     #:when (and (eq? (syntax-e #'config) 'config) (syntax-parameter-value #'config-decl))
+     (with-syntax ([req (config-request (syntax-parameter-value #'config-decl))])
+       #'(ext/r (expr req) (λ (x) (stmts rest ...))))]
+    [(_ (x:id <- read config:id) rest ...)
+     #:when (and (eq? (syntax-e #'config) 'config)
+                 (not (for/or ([ks (syntax-parameter-value #'declared)]) (and (list? ks) (memq 'config ks)))))
+     (raise-syntax-error 'read "(read config) 要求插件有 #:config 声明" #'config)]
     ;; 外部读取 (errors/Async.v 的 EExt, edsl/PROTOTYPE.md 10.20): 向外部世界问请求 e, x 绑定回答 (只能交给组合子)
     [(_ (x:id <- read (world e)) rest ...)
      #'(ext/r (expr e) (λ (x) (stmts rest ...)))]

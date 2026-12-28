@@ -59,7 +59,7 @@
 // 贡献与提供的值经 rt.js 的 seal 包装,撤销时作废(宿主缓存的闭包随之失效)。
 
 const { I, payload, useGate, freeze, seal, handle, release, unwrap, checkContribution, resolveContrib, chainContrib, canon,
-  dataFields, dataValid, dataRecover, withCrash, sourceReq, withSources, staleSource } = require("./rt.js");
+  dataFields, dataValid, dataRecover, withCrash, sourceReq, withSources, staleSource, checkConfig } = require("./rt.js");
 // 指令碰到的依赖键 (fork 线的包据此记访问): 读、可选读、等待与 put 的键, 只算声明在 inject、optional、local 里而且不是环境端口的
 const LAYER_OPS = new Set(["read", "readOpt", "await", "put"]);
 const touched = (plugin, ins) => {
@@ -540,6 +540,7 @@ function useDataWriter(f) { const old = dataWriter; dataWriter = f; return () =>
 function dataNow(entry, fields) { return dataRecover(fields, unwrapConfig(entry.config ?? {})?.edslData); }
 function configOf(entry, req) {
   const all = unwrapConfig(K().config(entry) ?? {});
+  if (req.fields !== undefined) return checkConfig(req.fields, all); // (x <- read config): 按声明校验, 不合即抛错 (外部拒绝)
   const v = req.name === undefined ? all : all?.[req.name];
   // default: 缺席 (undefined 或 null) 时的回答, 让程序可以直接取字段 (edsl/PROTOTYPE.md 10.53)
   return v === undefined || v === null ? (req.default ?? null) : v;
@@ -548,12 +549,17 @@ function configOf(entry, req) {
 const entryIds = new WeakMap();
 let nextEntryId = 0;
 const entryId = (fiber) => { if (!entryIds.has(fiber)) entryIds.set(fiber, ++nextEntryId); return entryIds.get(fiber); };
+// 取配置的一份冻结的拷贝; 抛出的错误就是拒绝的原因
+function takeConfig(entry, req) {
+  const v = configOf(entry, req);
+  try { return freeze(structuredClone(v)); } catch (e) { throw new Error(`config is not data (${e.message})`); }
+}
 function askConfig(name, req, entry) {
   const key = name + "\u0000" + canon(req) + "\u0000#" + entryId(entry);
   if (worldState.answers.has(key)) return worldState.answers.get(key);
   const local = () => configOf(entry, req);
   const a = { req, local, entry: entryId(entry), settled: true, ok: false, value: undefined, why: undefined, done: Promise.resolve() };
-  try { a.value = freeze(structuredClone(local())); a.ok = true; } catch (e) { a.why = `config is not data (${e.message})`; }
+  try { a.value = takeConfig(entry, req); a.ok = true; } catch (e) { a.why = e.message; }
   worldState.answers.set(key, a);
   return a;
 }
@@ -581,19 +587,20 @@ function watchVolatile(ctx) {
 const forkAskers = new Map(); // 组件名 -> Map<fiber, { out, entry, config }>
 // 条目的配置在普通更新 (fiber.update) 之后变了, 核心按 fiber 记住的回答却还在 (只有 reconfigure 重问, 没有忘掉单个 fiber 的回答的公开
 // 接口)。所以每次问都与现在的配置比: 变了就换一个新键去问。旧键的回答不再有人用, 重问时交回它自己的旧值, 不算变化
-const configSlots = new WeakMap(); // fiber -> Map<请求, { n, was, answer }>; was 是 answer 的规范写法
+const configSlots = new WeakMap(); // fiber -> Map<请求, { n, was, answer, error }>; was 是回答 (或拒绝的原因) 的规范写法
 function configSlot(fiber, entry, req) {
   if (!configSlots.has(fiber)) configSlots.set(fiber, new Map());
   const slots = configSlots.get(fiber), id = canon(req);
-  const take = () => { const answer = freeze(structuredClone(configOf(entry, req))); return { answer, was: canon(answer) }; };
-  let now;
-  try { now = take(); } catch { now = { answer: undefined, was: null }; } // 不是数据: read 里再取一次, 照常报错
+  const take = () => {
+    try { const answer = takeConfig(entry, req); return { answer, error: null, was: canon(answer) }; }
+    catch (error) { return { answer: undefined, error, was: `refused: ${error.message}` }; }
+  };
+  const now = take();
   let slot = slots.get(id);
   if (!slot || slot.was !== now.was) slots.set(id, slot = { n: slot ? slot.n + 1 : 0, ...now });
   const read = () => {
-    if (slots.get(id) === slot) {
-      try { Object.assign(slot, take()); } catch (e) { throw new Error(`answer is not data (${e.message})`); }
-    }
+    if (slots.get(id) === slot) Object.assign(slot, take());
+    if (slot.error) throw slot.error;
     return slot.answer;
   };
   return { key: slot.n === 0 ? id : `${id}\u0000${slot.n}`, read };

@@ -74,6 +74,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
   #:provide (k …)
   #:export (k-或-[k 优先级] …)
   #:data 数据声明
+  #:config ([字段 类型] [字段 类型 默认值] …)
   #:freer               ; 可选
   #:rewind              ; 可选
   语句 …)
@@ -91,6 +92,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `#:host 宿主` | 读 `hosts/<宿主>.json`，其中的键成为宿主端口（第 5 节） | |
 | `#:platform (平台 …)` | 只在列出的平台上生成；平台名只能是 `linux`、`win32`、`darwin` | spawn 别的平台上的插件是链接期错误 |
 | `#:data …` | 持久数据（第 3.5 节） | |
+| `#:config (…)` | 条目配置的字段：类型同 `#:data`，没有默认值的必填；用 `(x <- read config)` 读（第 3.1 节）。只有 Racket 版 | 不能再声明名叫 `config` 的键；字段不能叫 `edslData`（留给持久数据） |
 | `#:freer` | 声明插件用 freer 形式：`try`、`par`、`(read k #:wait)` 只能写在这样的插件里（edsl/PRINCIPLES.md P8）。这样的插件只在 fork 线上跑，通用线装插件时拒绝 | 没用到 freer 形式时照常生成，不算错 |
 | `#:rewind` | 局部回卷（规则见 9.4.1）：依赖换了提供者时只撤到不再碰它的地方，再从那里续上。生成 freer 形式的 `body`（第 9.3 节）；也算声明了 `#:freer` | 可以与 `#:provide`、`#:export` 同用（2026-12-27 起）：回卷撤掉自己提供的东西，先等依赖者卸载，续上以后再提供。spawn 过的也回卷（同日起）：先处置子插件、等它移除，续上以后再 spawn。只有根插件回卷，被 spawn 的照常卸载 |
 
@@ -142,6 +144,7 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `(x <- read (world e) #:live)` | 持续的外部读取：世界通知回答变了时重新问，变了即重载这个组件（edsl/PROTOTYPE.md 10.58） | 无 |
 | `(x <- read entry)` | 所在作用域实例的条目（冻结） | 只能写在 `each` 与 `on #:scope` 的体里 |
 | `(x <- read data)` | 根这一段生命的持久数据 | 插件要有 `#:data` |
+| `(x <- read config)` | 本条目的配置，按 `#:config` 校验过、补了默认值的记录（冻结） | 插件有 `#:config` 时才是它；没有时 `config` 是普通的键名 |
 
 可选依赖缺席时怎么办由头部的 `#:optional` 决定，读的地方只在要等的时候写 `#:wait`。2026-12-27 以前的写法 `read?`、`await`、
 `ext`、`observe`、`(x <- entry)`、`(x <- data)` 在展开期报错并给出新写法。AST 与生成的 JS 照旧分 `read`、`read?`、`await`、`ext`、
@@ -152,6 +155,24 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 **外部读取（edsl/PROTOTYPE.md 10.20）。** 回答由运行时的世界给出（`new Manager({ world })`，适配层 `useWorld`）。一次运行里同一个
 组件的同一个请求总得到同一个回答（运行时记住回答，拒绝也记住）；回答经结构化克隆后深冻结。外部拒绝即加载失败，种类
 是 `external`，与程序自己的失败分开。要按新的外部状态重来，由编排者调用 `reconfigure`：重新问一遍，只重载回答变了的组件。
+
+**条目配置。** 用户在条目的 `config` 里写的值，由 `#:config` 声明、`(x <- read config)` 读：
+
+```racket
+(define-plugin server
+  #:config ([host string] [port int 8080] [tags (list string) (list)])
+  (c <- read config)
+  … (field c port) …)
+```
+
+- 字段不在，或者是 `null`，取默认值；没有默认值就是缺了。没声明的字段不管，结果里也没有。
+- 不合声明时加载失败，种类是 `external`，一次列出全部问题，如 `config: host is missing (string); port must be int, got string`。
+  只写值的种类，不写值：填错地方的可能是密钥。配置改对以后插件按新配置重来。
+- 子插件读的是同一份条目配置，各自声明自己要的字段。
+- 类型说不出的限制（非空、范围）仍由程序或载荷查。
+- 它是外部读取的一种，AST 里是 `ext`，请求为 `{ kind: "pluginConfig", fields: [[名字, 类型, 默认值?], …] }`。适配层从条目取配置；
+  rt.js 向 `world` 问 `{ kind: "pluginConfig" }`，要它交回整份配置，再校验。OCaml 版没有这个写法，可以直接问同样的请求。
+- 单取一个字段的旧请求 `(read (world (record [kind "pluginConfig"] [name n])))` 照旧可用，不查类型。
 
 世界能答什么由宿主决定。`runtime/world.js` 给出两种常用的（edsl/PROTOTYPE.md 10.57），dsh 的世界（`runtime/dsh.js`）都收：
 
@@ -464,7 +485,7 @@ lint 不做数据流，闸门有已知漏洞（edsl/PROTOTYPE.md 10.22），都�
 
 | 时机 | 检查 | 出错时 |
 |---|---|---|
-| 展开期（`raco make`） | 键已声明且种类对；端口的 read、put 形状、层；作用域端口只在作用域里；`(read entry)` 只在作用域里；`provide` 不在反应里；`update-data` 只在反应里且字段存在；`#:data` 的类型与默认值；原语的名字、参数个数与字面量参数；贡献字段的类型、不写 `tag`；平台名；模板不递归、参数个数；表达式只能是第 4 节的形式 | Racket 的语法错误，指向源码位置 |
+| 展开期（`raco make`） | 键已声明且种类对；端口的 read、put 形状、层；作用域端口只在作用域里；`(read entry)` 只在作用域里；`provide` 不在反应里；`update-data` 只在反应里且字段存在；`#:data`、`#:config` 的类型与默认值；原语的名字、参数个数与字面量参数；贡献字段的类型、不写 `tag`；平台名；模板不递归、参数个数；表达式只能是第 4 节的形式 | Racket 的语法错误，指向源码位置 |
 | 分析（`gen.rkt`，`sym.rkt`） | 每条到末尾的路径恰好提供每个声明的键一次；自己的键 provide 之后才用；往可选依赖 put 在在场测试之内；`par` 的分支里没有 `try`、`#:wait` 的读；`#:wait` 的键是可选键；循环按上界展开路径；路径长度（有界）；OCaml 版另查贡献字段（Racket 版在展开期查） | `.report` 里的"错误"，不生成 JS |
 | 链接期（整张表） | 依赖与 spawn 无环（给出秩）；子插件的私有依赖在每条 spawn 路径上都有祖先提供；子插件依赖的导出名父插件也声明了；spawn 的插件在这个平台上生成了 | 同上 |
 | 链接期，只作诊断 | 导出名有多个提供者或最高优先级并列；同一个键上可能有同名的贡献；经过否定的守卫环；私有名的守卫提到公开名 | `.report` 里的"注意" |

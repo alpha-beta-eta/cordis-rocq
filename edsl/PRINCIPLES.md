@@ -47,6 +47,7 @@ REFERENCE.md 第 3 节开头。
 | `(x <- read (world e) #:live)` | 外部世界 | 世界通知变了:重问,回答变了即重载 | `observe` |
 | `(x <- read entry)` | 作用域实例 | 实例结束:反应子 fiber 撤销 | `entry` |
 | `(x <- read data)` | 根的持久数据 | 写了:根重启 | `data` |
+| `(x <- read config)` | 条目配置(`#:config` 声明) | 不合声明:外部失败;配置改了:按新配置重来 | `ext` |
 
 一个键可选与否只在头部说一次(`#:optional`),读的地方不再重复;只有要等时写 `#:wait`。表层只有一个 `read`,AST 照旧分七种,
 因为它们是演算里不同的步(`Optional.xbody` 按在场集选变体、`EExt`、`Persist` 按数据选程序等)。新的读不起新名字,而是落进某个格子。
@@ -265,6 +266,10 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
    rt.js 早就对提供者与 spawn 过的根就地续上(FREER.md 26.1),演算原先没覆盖。证明不用这两条:新视图解析到的绑定的所有者是活动的,
    回卷的 fiber 在卸载(`visible_spec`);留下的 spawn 项由 `Rewind.sw_wf_any` 保持 `wf_parent`。`ro_grow_fresh` 的前提从"不提供"
    换成"不活动"。`Ext/RewindOptResume.v` 的三条定理改以 `OnlyOps`(留下的都是操作)为前提,rt.js 从不留提供项与 spawn 项。
+15. **P2:条目配置有了声明**(2026-12-28)。头部 `#:config`,读法 `(x <- read config)`,落进"外部世界"那一格:展开成已有的 `ext`,AST、
+   分析器、证书与演算不变,校验只在 `runtime/rt.js` 的 `checkConfig` 一处,两个运行时共用。起因是写测试看守时每个字段都要手写检查
+   (`dsh/testwatch/README.md`)。`config` 只在写了 `#:config` 的插件里是配置,别处仍是普通的键名,原有的程序不受影响;两者同时写是
+   展开期错误(反例 `racket/bad/config-key.rkt`)。只有 Racket 版。
 
 ## 5. 不收拢的
 

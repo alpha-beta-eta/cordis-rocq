@@ -127,9 +127,32 @@ function sourceReq(req) {
 }
 // 来源已释放(那次获取已撤销):记住的这个回答属于死掉的获取,reconfigure 不再重问它
 const staleSource = (req) => req?.kind === "source" && !sources.has(req.of);
-// 包一层世界:来源请求由资源模块作答,其余交给 world(可以为 null)
+// 条目配置 (x <- read config):请求 { kind: "pluginConfig", fields: [[名字, 类型, 默认值?], ...] }。按声明校验整份配置,交回恰好这些
+// 字段的记录;缺席 (undefined 或 null) 取默认值,没有默认值的必填。不合即抛错 (外部拒绝),一次列出全部问题。没声明的字段不管。
+// 错误里只写值的种类,不写值:填错地方的可能是密钥,而错误会进日志
+const kindOf = (v) => (Array.isArray(v) ? `list of ${[...new Set(v.map(kindOf))].join("/") || "nothing"}` : v === null ? "null" : typeof v);
+const typedConfig = (req) => req?.kind === "pluginConfig" && Array.isArray(req.fields);
+function checkConfig(fields, all) {
+  const src = all ?? {};
+  if (typeof src !== "object" || Array.isArray(src)) throw new Error("config: must be a record");
+  const out = {}, bad = [];
+  for (const f of fields) {
+    const [n, ty] = f, v = Object.hasOwn(src, n) ? src[n] : undefined;
+    if (v === undefined || v === null) { if (f.length > 2) out[n] = f[2]; else bad.push(`${n} is missing (${ty})`); }
+    else if (dataTypeOk(ty, v)) out[n] = v;
+    else bad.push(`${n} must be ${ty}, got ${kindOf(v)}`);
+  }
+  if (bad.length) throw new Error(`config: ${bad.join("; ")}`);
+  return out;
+}
+// 包一层世界:来源请求由资源模块作答,带声明的条目配置先向 world 要整份再校验,其余交给 world(可以为 null)
 function withSources(world) {
   const w = (name, req, ctx) => {
+    if (typedConfig(req)) {
+      const all = world ? world(name, { kind: "pluginConfig" }, ctx) : undefined;
+      if (all === undefined) throw new Error("config: the world has no plugin config");
+      return typeof all?.then === "function" ? all.then((v) => checkConfig(req.fields, v)) : checkConfig(req.fields, all);
+    }
     if (req?.kind !== "source") return world ? world(name, req, ctx) : undefined;
     const e = sources.get(req.of);
     if (!e || !e.live) throw new Error("source: resource already released");
@@ -2355,6 +2378,6 @@ class Manager {
   }
 }
 
-module.exports = { I, freerGen, chainFreer, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource,
+module.exports = { I, freerGen, chainFreer, payload, useGate, prim, prims, useClock, Manager, freeze, seal, handle, release, unwrap, withCrash, sourceReq, withSources, staleSource, checkConfig,
   dataFields, dataValid, dataDefaults, dataMigrate, dataRecover,
   checkContribution, resolveContrib, chainContrib, canon };

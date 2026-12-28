@@ -148,4 +148,31 @@ await check('更新条目配置: 运行着的与失败的都按新配置重来; 
   assert.strictEqual(loads.length, n)
 })
 
+// 带声明的读 (x <- read config): 校验在适配层, 不合即外部失败; 换一种错误与改对都按新配置重来
+const typed = {
+  name: 'typed', inject: ['tools'], optional: [], provide: [], exports: {},
+  *body() {
+    const c = yield I.ext({ kind: 'pluginConfig', fields: [['mode', 'string'], ['n', 'int', 3]] })
+    yield I.put('tools', { name: `${c.mode}_${c.n}` })
+  },
+}
+await check('(read config): 补默认值; 缺字段、类型不对都是外部失败, 写明字段; 更新配置后重来', async () => {
+  const { root, settle } = await setup({ ptc: false, cordis: false, minimal: false })
+  const f = root.plugin(toCordis(typed), {})
+  Promise.resolve(f).catch(() => {})
+  const update = async (c) => { await Promise.resolve(f.update(c)).catch(() => {}); await settle() }
+  const refused = (re) => {
+    assert.strictEqual(STATES[f.state], 'FAILED')
+    assert.strictEqual(failureKind(f.ctx.fiber), 'external')
+    assert.match(String(failure(f)?.message ?? failure(f)), re)
+    assert.deepStrictEqual(ctools(root), [])
+  }
+  await settle(); refused(/config: mode is missing \(string\)$/)
+  await update({ mode: 1, n: 'x' }); refused(/config: mode must be string, got number; n must be int, got string$/)
+  await update({ mode: 'a', other: 1 }); assert.deepStrictEqual(ctools(root), ['a_3'])
+  await update({ mode: 'a', n: 4 }); assert.deepStrictEqual(ctools(root), ['a_4'])
+  await update({ n: 4 }); refused(/config: mode is missing/)
+  await update({ mode: 'b', n: null }); assert.deepStrictEqual(ctools(root), ['b_3'])
+})
+
 out(`${checks} checks passed`)
