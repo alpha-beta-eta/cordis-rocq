@@ -92,7 +92,7 @@ In the era of LLM agents, the \emph{agent harness}---the runtime host connecting
 To prevent such failures, Cordis was designed around four guarantees: a plugin never runs on a service that is gone; loading and unloading always finish; disabling a plugin leaves the host as if the plugin had never been installed; and the end result does not depend on the order in which plugins were installed or services appeared. The Cordis paper states and proves these properties in a simplified core language (\emph{mini-Cordis}), and we have mechanized and proved them in Rocq under explicit obligations on plugins. Because dsh is an open system that becomes complete only when composed with third-party community plugins, real users get these guarantees only if two things hold: the real Cordis runtime and its host behave as the core language specifies, and community plugins follow its rules.
 
 To test whether real Cordis and especially community-written plugins uphold these guarantees, we built and open-sourced \code{cordis-check}\footnote{Available at \url{https://github.com/TongmingLAIC/cordis-check}.}% TODO: confirm exact repo slug under TongmingLAIC
-. It runs published npm plugins, unmodified, on dsh's own copy of Cordis with recording stand-ins for the host services, drives each plugin through short lifecycle sequences (unload and reload, a failure halfway through startup, a service that arrives late or restarts, two install orders), and turns each guarantee into an automated check comparing observed host states. Every violation it reports is backed by a concrete, replayable sequence. On the 26 most downloaded dsh plugins it reported 50 such sequences, reducing to \textbf{22 distinct defects in 15 plugins}. All 22 defects reproduced on an unmodified dsh host; among these 22 reproducible failures, only two manifested differently from what the checker predicted. A source audit of \textbf{65 popular packages} further found that 41 of them use mechanisms outside the core language altogether.
+. It runs published npm plugins, unmodified, on dsh's own copy of Cordis with recording stand-ins for the host services, drives each plugin through short lifecycle sequences (unload and reload, a failure halfway through startup, a service that arrives late or restarts, two install orders), and turns each guarantee into an automated check comparing observed host states. Every violation it reports is backed by a concrete, replayable sequence. On the 26 most downloaded dsh plugins (npm releases as of 2026-11-23; dsh 0.2.2-rc.5, Cordis 4.1.0) it reported 50 such sequences, reducing to \textbf{22 distinct defects in 15 plugins}. All 22 defects reproduced on an unmodified dsh host; among these 22 reproducible failures, only two manifested differently from what the checker predicted. A source audit of \textbf{65 popular packages} further found that 41 of them use mechanisms outside the core language altogether.
 
 From these results we filed \textbf{32 issues on 22 plugin repositories}; by December~28, 2026, \textbf{24} had been resolved and closed. Taking a plain install--dispose--reinstall test as our baseline, a controlled ablation shows that the baseline catches only 9 of the 22 defects, and that adding fault injection (making a host API call throw halfway through plugin startup) is the cheapest extension, catching 7 more. Root-cause attribution shows that 8 of the 22 defects are route leaks (HTTP paths left registered and responding after a plugin is disabled or fails mid-startup) caused by bare host APIs: a change to a single file of the dsh host eliminates all 8 without modifying any plugin. The remaining 14 defects stem from plugin-side mistakes (process-wide state, undeclared dependencies, swallowed name collisions) that require fixes in the plugins themselves.
 
@@ -269,6 +269,30 @@ These changes narrow the problem but do not close it. A verdict still rests on o
 \section{Results}
 \label{sec:results}
 
+\subsection{Versions tested}
+\label{sec:versions}
+
+dsh, Cordis, and the plugins all change quickly, so every result in this paper applies only to the versions in Table~\ref{tab:versions}. The 26 benchmark plugins are the npm releases we took on 2026-11-23; Appendix~\ref{app:versions} lists each version. The dsh commit used by the checker is not the commit of the real-host release, but the Cordis sources in the two are identical.
+
+\begin{table}[t]
+\centering\small
+\caption{Versions used in the experiments. Dates are those of the commit or release tag.}
+\label{tab:versions}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{5.6cm}L@{}}
+\toprule
+Component & Version & Used for \\
+\midrule
+Checker runtime & Cordis 4.1.0 from dsh commit \code{fcc0ad46} (2026-11-04) & 26-plugin benchmark, ablation \\
+Real host & dsh 0.2.2-rc.5 (2026-11-18) with Cordis 4.1.0; Node 24.22.3 & Confirming the 22 defects, the host-side change, targeted round-3 runs \\
+Second real host & dsh 0.2.3-alpha.4 (2026-12-05) with Cordis 4.2.0-alpha.3; Node 24.22.3 & Only the \code{@linxin666/*} packages, which require a newer dsh \\
+26 benchmark plugins & npm releases as of 2026-11-23 (Appendix~\ref{app:versions}) & Benchmark, ablation, real-host confirmation \\
+65 audited packages & Local versions at the 2026-12-17 re-audit, listed per package in \nolinkurl{docs/audit/PLUGIN-AUDIT.md} & Source audit (Section~\ref{sec:audit}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+By 2026-12-28 dsh had released 0.4.0-rc.1 (with Cordis 4.3.0), and most benchmark plugins had newer releases; we did not rerun the experiments on them. From the source alone, \code{webServer.register}, \code{webServer.tapIndex}, and \code{settings.configure} are still bare in 0.4.0-rc.1.
+
 \subsection{26 popular plugins: 50 witnesses, 22 defects}
 
 We ran \code{cordis-check} on the 26 third-party dsh plugins with the most monthly npm downloads (counted on 2026-11-23, excluding the catalog and non-Cordis packages), in two rounds; the second round added the provider-restart template. 25 load in the checker and 22 reach \code{ACTIVE} on every fiber. A full run takes about ten minutes with 16 parallel workers.
@@ -420,13 +444,13 @@ In the two rounds in which we checked the 26 benchmark plugins, we also audited 
 
 We did not run the checker on the 37 packages added in round~3. Instead, we checked the main findings of their source audit with targeted runs on real hosts (dsh \code{0.2.2-rc.5} and \code{0.2.3-alpha.4}):
 \begin{itemize}[nosep,leftmargin=1.5em]
-  \item \code{@liustack/modlens}~\cite{plugin-modlens} and \code{dsh-m}~\cite{plugin-dsh-m} drop route cleanup functions, as \code{dsh-windows-mcp} does: their routes keep answering after disable and collide on re-enable.
-  \item \code{@linxin666/dsh-client-ui-task-board-team}~\cite{plugin-dsh-web} sets a \code{globalThis} flag that is never reset. After one disable and enable it is an \code{ACTIVE} plugin with no tools.
-  \item \code{@vectorize-io/hindsight-coding-agents}~\cite{plugin-hindsight} starts a detached, unreferenced child process. It outlives disabling the plugin and even killing the whole dsh process tree.
-  \item \code{dsh-genui}~\cite{plugin-genui-lhuans} and \code{@changfenhuang/dsh-genui}~\cite{plugin-genui-omdsh} both use the loader entry \code{genui}, so whichever is installed second silently replaces the first.
-  \item \code{dsh-vision-router}~\cite{plugin-vision-router} and \code{@anionex/dsh-vision-toolkit}~\cite{plugin-vision-toolkit} register 8 tools with the same names. Once an agent activates the toolkit, that agent gets the toolkit's tools in place of the router's, while other agents keep the router's.
+  \item \code{@liustack/modlens} 3.27.6~\cite{plugin-modlens} and \code{dsh-m} 0.12.29~\cite{plugin-dsh-m} drop route cleanup functions, as \code{dsh-windows-mcp} does: their routes keep answering after disable and collide on re-enable.
+  \item \code{@linxin666/dsh-client-ui-task-board-team} 0.4.22~\cite{plugin-dsh-web} sets a \code{globalThis} flag that is never reset. After one disable and enable it is an \code{ACTIVE} plugin with no tools.
+  \item \code{@vectorize-io/hindsight-coding-agents} 0.9.1~\cite{plugin-hindsight} starts a detached, unreferenced child process. It outlives disabling the plugin and even killing the whole dsh process tree.
+  \item \code{dsh-genui} 0.3.4~\cite{plugin-genui-lhuans} and \code{@changfenhuang/dsh-genui} 0.17.0~\cite{plugin-genui-omdsh} both use the loader entry \code{genui}, so whichever is installed second silently replaces the first.
+  \item \code{dsh-vision-router} 3.5.0~\cite{plugin-vision-router} and \code{@anionex/dsh-vision-toolkit} 0.1.54~\cite{plugin-vision-toolkit} register 8 tools with the same names. Once an agent activates the toolkit, that agent gets the toolkit's tools in place of the router's, while other agents keep the router's.
 \end{itemize}
-Before filing our second batch of issues upstream (Section~\ref{sec:issues}) we re-ran further candidates on the latest releases. For example, \code{task-board} keeps its ledger lock file open after a failed start, which blocks re-enabling it, and \code{dshmarket} 1.86.1 had fixed its route leak but still left an update timer firing after disable.
+Before filing our second batch of issues upstream (Section~\ref{sec:issues}) we re-ran further candidates on the latest releases of that day (2026-12-06). For example, \code{task-board} 0.4.23 keeps its ledger lock file open after a failed start, which blocks re-enabling it, and \code{dshmarket} 1.86.1 had fixed its route leak but still left an update timer firing after disable.
 
 \begin{figure}[t]
 \centering
@@ -573,9 +597,10 @@ The properties Cordis was designed for hold in the core language model; real dep
 \end{enumerate}
 
 \paragraph{Limitations and threats to validity.}
-Our study is subject to three main boundaries:
+Our study is subject to four main boundaries:
 \begin{itemize}[nosep,leftmargin=1.5em]
   \item \textbf{Boundedness and incompleteness of dynamic checking.} Only 7 of the 106 host services have dedicated stubs, and all 3 witnesses that failed to reproduce on the real host (\code{dsh-pet}~\cite{plugin-dsh-pet} and two \code{dsh-mobile-plugin} restart witnesses) stem from stub approximations; dependency cascades are also tied to a specific dsh release. In addition, the 37 packages added in round~3 were examined via source audit and targeted real-host runs rather than a full checker sweep, and browser-side plugin code is outside our scope.
+  \item \textbf{Results tied to versions.} All results hold only for the versions in Section~\ref{sec:versions}. dsh, Cordis, and the plugins have all had newer releases since, and many of the defects are fixed upstream (Appendix~\ref{app:issues}). The defect counts and percentages are a snapshot of those versions, not a statement about the plugins today.
   \item \textbf{Scheduling and timing sensitivity.} The benchmark and ablation were run under a 2\,s settling bound, making verdicts and runtimes sensitive to machine load and single-schedule execution (mitigated in the updated checker of Section~\ref{sec:instability} via a 10\,s bound, event-loop quiescence, and argument-pinned faults).
   \item \textbf{Exploratory nature of LLM sequences.} The five LLM-proposed sequence groups were constructed after inspecting earlier findings rather than blindly; they are therefore excluded from the ablation and reported as exploratory evidence for multi-step scenarios.
 \end{itemize}
@@ -591,7 +616,7 @@ Several efforts strengthen reliability across the Cordis and dsh ecosystem from 
 As an extensible LLM agent harness, dsh relies on Cordis's promise that plugins can be installed, disabled, and upgraded without leaving a trace. In the simplified core language that promise is a theorem; in the open real-world plugin ecosystem today, it is not yet true. Much of the gap is structural rather than merely careless plugin code: bare host APIs make cleanup easy to break, the runtime admits conflicts the model forbids, and the formal model omits real-host mechanisms. Encouragingly, patching a single file in the dsh web server eliminates all 8 route-leak defects at once, and maintainers resolved three-quarters (24 of 32) of our upstream issues within about a week. Until host APIs and the runtime evolve, pairing automated checkers such as \code{cordis-check} with clear plugin obligations provides a practical path to reliable hot reload for agent harnesses.
 
 \paragraph{Artifact availability.}
-The \code{cordis-check} tool is open-sourced at \url{https://github.com/TongmingLAIC/cordis-check}. The accompanying Rocq formalization, all 50 witnesses, the host-change script (\nolinkurl{checker/real/contrib-host.mjs}), the real-host scenarios (\nolinkurl{checker/real/}), the 65-package audit (\nolinkurl{docs/audit/PLUGIN-AUDIT.md}), the 32-issue ledger (\nolinkurl{docs/audit/issues/}), and the \code{veriDSH} comparison scripts (\nolinkurl{docs/research/vharness-repro/}) are available in \code{cordis-rocq}~\cite{cordisrocq}. Any witness replays with \code{sh check.sh replay} \nolinkurl{witnesses/<name>.json}.
+The \code{cordis-check} tool is open-sourced at \url{https://github.com/TongmingLAIC/cordis-check}. The accompanying Rocq formalization, all 50 witnesses, the version manifest of the benchmark (\nolinkurl{checker/benchmark.json}), the host-change script (\nolinkurl{checker/real/contrib-host.mjs}), the real-host scenarios (\nolinkurl{checker/real/}), the 65-package audit (\nolinkurl{docs/audit/PLUGIN-AUDIT.md}), the 32-issue ledger (\nolinkurl{docs/audit/issues/}), and the \code{veriDSH} comparison scripts (\nolinkurl{docs/research/vharness-repro/}) are available in \code{cordis-rocq}~\cite{cordisrocq}. Any witness replays with \code{sh check.sh replay} \nolinkurl{witnesses/<name>.json}.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -601,7 +626,7 @@ The \code{cordis-check} tool is open-sourced at \url{https://github.com/Tongming
 \section{The 22 Defects Behind the 50 Witnesses}
 \label{app:defects}
 
-Each row is one root cause. ``Witn.'' counts witnesses with that root cause; real-host results use the codes of Table~\ref{tab:classes}. The three witnesses that did not reproduce are listed last.
+Each row is one root cause; Appendix~\ref{app:versions} gives the plugin versions. ``Witn.'' counts witnesses with that root cause; real-host results use the codes of Table~\ref{tab:classes}. The three witnesses that did not reproduce are listed last.
 
 {\footnotesize
 \begin{longtable}{@{}p{3.3cm}cp{6.6cm}cp{2.2cm}@{}}
@@ -638,6 +663,34 @@ dsh-pet & B & timer (stub artifact) & 1 & X \\
 dsh-mobile-plugin & C & extra fiber after restart (intermittent, stub artifact) & 2 & U$\times$2 \\
 \end{longtable}
 }
+
+\section{Versions of the 26 Benchmark Plugins}
+\label{app:versions}
+
+The npm versions used in the benchmark and the ablation, with their publication dates (all in 2026). The integrity hash of each package, the dsh commit, and the lockfile of the real host are recorded in \nolinkurl{checker/benchmark.json}; \nolinkurl{checker/benchmark-setup.sh} rebuilds the same environment from it.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}llr@{\hspace{1.6em}}llr@{}}
+\toprule
+Plugin & Version & Published & Plugin & Version & Published \\
+\midrule
+\code{deep-view} & 0.1.2 & 11-05 & \code{dsh-pet} & 0.4.9 & 11-14 \\
+\code{ds-harness-remote} & 0.6.7 & 11-21 & \code{dsh-plugin-wallpaper-engine} & 1.4.3 & 11-18 \\
+\code{dsh-agent-compare} & 3.3.0 & 11-20 & \code{dsh-prime-memory} & 0.26.72 & 11-22 \\
+\code{dsh-connect-workbuddy} & 5.31.0 & 11-22 & \code{dsh-remote} & 1.3.1 & 11-22 \\
+\code{dsh-context} & 0.87.1 & 11-22 & \code{dsh-session-superagent} & 0.10.12 & 11-09 \\
+\code{dsh-cost-meter} & 1.9.85 & 11-22 & \code{dsh-token-diet} & 0.1.0 & 10-24 \\
+\code{dsh-free-search} & 0.9.82 & 11-22 & \code{dsh-whale-widget} & 0.4.2 & 10-11 \\
+\code{dsh-genui} & 0.3.4 & 11-20 & \code{dsh-windows-mcp} & 0.2.11 & 11-15 \\
+\code{dsh-image-gen} & 0.11.4 & 11-18 & \code{dshmarket} & 1.80.0 & 11-22 \\
+\code{dsh-mnemon} & 0.5.53 & 11-22 & \code{@michengai/dsh-archive-manager} & 1.4.1 & 11-20 \\
+\code{dsh-mobile-plugin} & 0.5.97 & 11-22 & \code{@michengai/dsh-skills-manager} & 1.5.0 & 11-19 \\
+\code{dsh-onebot-qq} & 0.11.0 & 11-21 & \code{@tencent-connect/dsh-qqbot} & 0.5.5 & 10-30 \\
+\code{dsh-ops} & 0.5.5 & 11-14 & \code{@xmanrui/dsh-im} & 5.10.0 & 11-03 \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \section{All 32 Filed Issues (Status as of 2026-12-28)}
 \label{app:issues}

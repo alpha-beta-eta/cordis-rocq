@@ -90,7 +90,7 @@
 为了避免上述问题，Cordis 在设计上追求四条保证：插件不会在依赖服务已经下线时运行；加载和卸载总会完成；停用插件后，宿主能恢复到仿佛从未安装过它的状态；最终结果不依赖插件的安装顺序，也不依赖服务出现的先后。Cordis 的论文在一个简化的核心语言（mini-Cordis）中提出并证明了这些性质，我们也在 Rocq 中对其进行了形式化验证，前提是插件遵守一组明确的规范。由于 dsh 是一个开放系统（open system），必须与社区用户编写的第三方插件组合在一起才构成完整系统，因此真实用户能否享受到这些保证，取决于两件事：实际的 Cordis 运行时与宿主是否符合核心语言模型，以及社区插件是否遵守规范。
 
 为了检测真实的 Cordis 运行时，尤其是社区编写的第三方插件是否会导致系统违背上述保证，我们开发并开源了 \code{cordis-check}\footnote{开源地址：\url{https://github.com/TongmingLAIC/cordis-check}。}% TODO: confirm exact repo slug under TongmingLAIC
-。它在 dsh 内置的 Cordis 上直接运行未经修改的 npm 插件，用具备记录功能的替身替换宿主服务，驱动每个插件执行一组简短的生命周期操作序列 (卸载与重载、启动中途失败、服务晚到或重启、不同安装顺序)，并将每条保证转化为对宿主前后状态的自动比对。工具报告的每一处违规，都附带一条具体且可重放的操作序列。在下载量最高的 26 个 dsh 插件上，它报出 50 条此类序列，归结为 \textbf{15 个插件中的 22 个独立缺陷}。我们报告的 22 个缺陷全部在未修改的真实 dsh 宿主上成功复现；在全部可复现的缺陷中，仅有 2 个虽然同样出错，但真实环境下的具体故障表现与 checker 的预测不同。另对 \textbf{65 个热门包}的源码审计发现，其中 41 个使用了核心语言模型完全未覆盖的机制。
+。它在 dsh 内置的 Cordis 上直接运行未经修改的 npm 插件，用具备记录功能的替身替换宿主服务，驱动每个插件执行一组简短的生命周期操作序列 (卸载与重载、启动中途失败、服务晚到或重启、不同安装顺序)，并将每条保证转化为对宿主前后状态的自动比对。工具报告的每一处违规，都附带一条具体且可重放的操作序列。在下载量最高的 26 个 dsh 插件上 (2026-11-23 的 npm 版本；dsh 0.2.2-rc.5，Cordis 4.1.0)，它报出 50 条此类序列，归结为 \textbf{15 个插件中的 22 个独立缺陷}。我们报告的 22 个缺陷全部在未修改的真实 dsh 宿主上成功复现；在全部可复现的缺陷中，仅有 2 个虽然同样出错，但真实环境下的具体故障表现与 checker 的预测不同。另对 \textbf{65 个热门包}的源码审计发现，其中 41 个使用了核心语言模型完全未覆盖的机制。
 
 基于上述发现，我们向 \textbf{22 个插件仓库提交了 32 条 issue}；截至 2026 年 12 月 28 日，已有 \textbf{24 条}修复或解决并关闭。以仅执行单次“安装—卸载—重装”的常规测试作为基线 (baseline)，受控消融实验表明该基线仅能检出 22 个缺陷中的 9 个；在此基础上引入故障注入 (即在插件启动期间主动令某次宿主接口调用抛出异常) 的代价最小，可多发现 7 个缺陷。进一步归因表明，22 个缺陷中有 8 个属于路由泄漏 (即插件停用或启动失败后，已注册的 HTTP 路径仍残留并继续响应请求)，其根源在于 dsh 宿主接口未自动托管清理——只需修改 dsh 宿主的一个文件，即可在不改动任何插件的前提下将这 8 个缺陷全部消除；其余 14 个缺陷则属于插件自身实现错误 (如遗留全局状态、未声明服务依赖、吞掉重名冲突)，需要插件作者按规范修复。
 
@@ -267,6 +267,30 @@ checker 动作 & 演算规则 \\
 \section{结果}
 \label{sec:results}
 
+\subsection{被测版本}
+\label{sec:versions}
+
+dsh、Cordis 与插件都更新很快，本文的每个结论都只针对表~\ref{tab:versions} 列出的版本。26 个基准插件取自 2026-11-23 当时的 npm 发布包，逐个版本号见附录~\ref{app:versions}。checker 使用的 dsh 源码提交与真实宿主发布版不是同一个提交，但两者所带 Cordis 的源码完全相同。
+
+\begin{table}[t]
+\centering\small
+\caption{实验所用的版本。日期为对应提交或发布标签的日期。}
+\label{tab:versions}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{5.6cm}L@{}}
+\toprule
+对象 & 版本 & 用途 \\
+\midrule
+checker 的运行时 & Cordis 4.1.0，取自 dsh 提交 \code{fcc0ad46} (2026-11-04) & 26 插件基准、消融实验 \\
+真实宿主 & dsh 0.2.2-rc.5 (2026-11-18)，含 Cordis 4.1.0；Node 24.22.3 & 22 个缺陷的确认、宿主侧改动、第三轮的定向复现 \\
+第二个真实宿主 & dsh 0.2.3-alpha.4 (2026-12-05)，含 Cordis 4.2.0-alpha.3；Node 24.22.3 & 仅用于要求更新版 dsh 的 \code{@linxin666/*} 包 \\
+26 个基准插件 & 2026-11-23 的 npm 发布包 (附录~\ref{app:versions}) & 26 插件基准、消融实验、真实宿主确认 \\
+65 个审计包 & 2026-12-17 复审时的本地版本，逐包列于 \nolinkurl{docs/audit/PLUGIN-AUDIT.md} & 源码审计 (第~\ref{sec:audit}~节) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+截至 2026-12-28，dsh 已发布 0.4.0-rc.1 (含 Cordis 4.3.0)，多数基准插件也已发布新版；我们没有在这些版本上重跑实验。仅从源码看，0.4.0-rc.1 的 \code{webServer.register}、\code{webServer.tapIndex} 与 \code{settings.configure} 仍是非托管接口。
+
 \subsection{26 个热门插件：50 个见证，22 个缺陷}
 
 我们在月均 npm 下载量最高的 26 个第三方 dsh 插件上运行了 \code{cordis-check} (按 2026-11-23 统计，已排除目录包和非 Cordis 包)，分两轮完成，第二轮补充了提供者重启模板。其中 25 个插件可在 checker 中正常加载，22 个的所有 fiber 都能进入 \code{ACTIVE}。在 16 路并行下，完整跑一遍约需十分钟。
@@ -418,13 +442,13 @@ for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
 
 我们没有对第三轮新增的 37 个包运行 checker，而是针对源码审计发现的主要隐患，在真实宿主 (dsh \code{0.2.2-rc.5} 和 \code{0.2.3-alpha.4}) 上做了定向复现：
 \begin{itemize}[nosep,leftmargin=1.5em]
-  \item \code{@liustack/modlens}~\cite{plugin-modlens} 和 \code{dsh-m}~\cite{plugin-dsh-m} 与 \code{dsh-windows-mcp} 一样丢弃了路由清理函数：停用后路由继续响应，重新启用时发生撞名。
-  \item \code{@linxin666/dsh-client-ui-task-board-team}~\cite{plugin-dsh-web} 在 \code{globalThis} 上写入了一个卸载时不重置的标记。停用再启用一次后，它就会变成一个没有任何工具的 \code{ACTIVE} 空插件。
-  \item \code{@vectorize-io/hindsight-coding-agents}~\cite{plugin-hindsight} 启动了一个独立于父进程 (\code{detached} + \code{unref}) 的后台子进程。停用插件后它不会退出，哪怕杀掉整个 dsh 进程树它仍在运行。
-  \item \code{dsh-genui}~\cite{plugin-genui-lhuans} 和 \code{@changfenhuang/dsh-genui}~\cite{plugin-genui-omdsh} 使用了相同的 loader 条目名 \code{genui}，后安装的包会悄无声息地覆盖先安装的包。
-  \item \code{dsh-vision-router}~\cite{plugin-vision-router} 和 \code{@anionex/dsh-vision-toolkit}~\cite{plugin-vision-toolkit} 注册了 8 个完全同名的工具。当某个 agent 启用 toolkit 后，该 agent 会改用 toolkit 的版本，而其他 agent 仍继续使用 router 的版本。
+  \item \code{@liustack/modlens} 3.27.6~\cite{plugin-modlens} 和 \code{dsh-m} 0.12.29~\cite{plugin-dsh-m} 与 \code{dsh-windows-mcp} 一样丢弃了路由清理函数：停用后路由继续响应，重新启用时发生撞名。
+  \item \code{@linxin666/dsh-client-ui-task-board-team} 0.4.22~\cite{plugin-dsh-web} 在 \code{globalThis} 上写入了一个卸载时不重置的标记。停用再启用一次后，它就会变成一个没有任何工具的 \code{ACTIVE} 空插件。
+  \item \code{@vectorize-io/hindsight-coding-agents} 0.9.1~\cite{plugin-hindsight} 启动了一个独立于父进程 (\code{detached} + \code{unref}) 的后台子进程。停用插件后它不会退出，哪怕杀掉整个 dsh 进程树它仍在运行。
+  \item \code{dsh-genui} 0.3.4~\cite{plugin-genui-lhuans} 和 \code{@changfenhuang/dsh-genui} 0.17.0~\cite{plugin-genui-omdsh} 使用了相同的 loader 条目名 \code{genui}，后安装的包会悄无声息地覆盖先安装的包。
+  \item \code{dsh-vision-router} 3.5.0~\cite{plugin-vision-router} 和 \code{@anionex/dsh-vision-toolkit} 0.1.54~\cite{plugin-vision-toolkit} 注册了 8 个完全同名的工具。当某个 agent 启用 toolkit 后，该 agent 会改用 toolkit 的版本，而其他 agent 仍继续使用 router 的版本。
 \end{itemize}
-在提交第二批上游 issue (第~\ref{sec:issues}~节) 之前，我们又在最新版本上复测了更多候选问题。例如，\code{task-board} 启动中途失败后不会释放账本锁文件，导致插件无法重新启用；\code{dshmarket} 1.86.1 虽然修复了路由泄漏，但停用后仍残留一个会继续触发的后台更新计时器。
+在提交第二批上游 issue (第~\ref{sec:issues}~节) 之前，我们又在当天 (2026-12-06) 的最新版本上复测了更多候选问题。例如，\code{task-board} 0.4.23 启动中途失败后不会释放账本锁文件，导致插件无法重新启用；\code{dshmarket} 1.86.1 虽然修复了路由泄漏，但停用后仍残留一个会继续触发的后台更新计时器。
 
 \begin{figure}[t]
 \centering
@@ -571,9 +595,10 @@ Cordis 所追求的四条性质在核心语言模型中严格成立，但真实�
 \end{enumerate}
 
 \paragraph{局限性与有效性威胁。}
-本研究的结果存在以下三方面边界：
+本研究的结果存在以下四方面边界：
 \begin{itemize}[nosep,leftmargin=1.5em]
   \item \textbf{检测方法的有界与不完备性。}106 个宿主服务中仅有 7 个配备专门测试桩，真实宿主上未复现的 3 个见证 (\code{dsh-pet}~\cite{plugin-dsh-pet} 与 \code{dsh-mobile-plugin} 的 2 个重启见证) 均源于桩的近似误差；服务依赖级联关系也与特定 dsh 版本绑定。此外，第 3 轮新增的 37 个包采用源码审计加定向真机复现，未做全量 checker 扫描；插件的浏览器端代码亦未纳入运行范围。
+  \item \textbf{版本时效性。}全部结果只对第~\ref{sec:versions}~节列出的版本成立。dsh、Cordis 与插件此后都有新版本，其中不少缺陷已在上游修复 (附录~\ref{app:issues})；缺陷数量与占比是当时版本的快照，不代表这些插件的现状。
   \item \textbf{调度与时间敏感性。}本文基准与消融实验在 2\,s 等待稳定上限下测得，判定结果与耗时受机器负载和单次调度影响 (第~\ref{sec:instability}~节已在实验后的工具版本中通过 10\,s 上限、事件循环静默判据和按参数精确定位故障加以缓解)。
   \item \textbf{LLM 序列的探索性定位。}LLM 提出的 5 组序列是在参考前期排查结论后构造的，并非盲测，因此未计入消融对比，仅作为验证复合场景价值的探索性结果。
 \end{itemize}
@@ -589,7 +614,7 @@ Cordis 所追求的四条性质在核心语言模型中严格成立，但真实�
 作为新一代 LLM agent 宿主，dsh 依托 Cordis 承诺插件可以随时装卸与热升级而不留痕迹；在简化的核心语言模型中，这一承诺是一条严格成立的定理，但在开放的真实插件生态里，它还远未成为现实。我们的实证研究表明，这一差距的很大一部分是结构性的，而不能简单归咎于插件作者粗心：非托管的宿主接口让清理规范极易被打破，运行时放行了模型所禁止的冲突，形式化模型本身也尚未刻画真实宿主的若干行为。令人鼓舞的是，仅修改宿主 Web 服务器的单个文件即可消除全部 8 个路由泄漏缺陷，且社区维护者在约一周内便解决了四分之三 (24/32) 的上游 issue。在宿主接口与运行时完成演进之前，结合 \code{cordis-check} 等自动化检测手段与插件开发规范，是保障智能体宿主热重载可靠性的关键路径。
 
 \paragraph{代码与数据获取。}
-\code{cordis-check} 工具已开源于通明湖中心仓库 (\url{https://github.com/TongmingLAIC/cordis-check})；配套的 Rocq 形式化证明、全部 50 个见证、宿主补丁脚本 (\nolinkurl{checker/real/contrib-host.mjs})、真实宿主复现场景 (\nolinkurl{checker/real/})、65 个包的审计记录 (\nolinkurl{docs/audit/PLUGIN-AUDIT.md})、32 条 issue 台账 (\nolinkurl{docs/audit/issues/}) 以及与 \code{veriDSH} 的对照复现脚本 (\nolinkurl{docs/research/vharness-repro/}) 均在 \code{cordis-rocq}~\cite{cordisrocq} 中公开。任一见证均可通过 \code{sh check.sh replay} \nolinkurl{witnesses/<name>.json} 直接重放。
+\code{cordis-check} 工具已开源于通明湖中心仓库 (\url{https://github.com/TongmingLAIC/cordis-check})；配套的 Rocq 形式化证明、全部 50 个见证、基准的版本清单 (\nolinkurl{checker/benchmark.json})、宿主补丁脚本 (\nolinkurl{checker/real/contrib-host.mjs})、真实宿主复现场景 (\nolinkurl{checker/real/})、65 个包的审计记录 (\nolinkurl{docs/audit/PLUGIN-AUDIT.md})、32 条 issue 台账 (\nolinkurl{docs/audit/issues/}) 以及与 \code{veriDSH} 的对照复现脚本 (\nolinkurl{docs/research/vharness-repro/}) 均在 \code{cordis-rocq}~\cite{cordisrocq} 中公开。任一见证均可通过 \code{sh check.sh replay} \nolinkurl{witnesses/<name>.json} 直接重放。
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -599,7 +624,7 @@ Cordis 所追求的四条性质在核心语言模型中严格成立，但真实�
 \section{50 个见证背后的 22 个缺陷}
 \label{app:defects}
 
-每行对应一个独立源码根因。“见证”列为归属该根因的见证数量，真实宿主结果沿用表~\ref{tab:classes} 的代码；未在真实宿主复现的 3 个见证列于表末。
+每行对应一个独立源码根因，插件版本见附录~\ref{app:versions}。“见证”列为归属该根因的见证数量，真实宿主结果沿用表~\ref{tab:classes} 的代码；未在真实宿主复现的 3 个见证列于表末。
 
 {\footnotesize
 \begin{longtable}{@{}p{3.3cm}cp{6.6cm}cp{2.2cm}@{}}
@@ -638,6 +663,34 @@ dsh-mobile-plugin & C & 重启后多出 1 个 fiber (偶发抖动，测试桩误
 }
 
 \clearpage
+\section{26 个基准插件的版本}
+\label{app:versions}
+
+下表为基准与消融实验所用的 npm 版本及其发布日期 (均为 2026 年)。各发布包的完整性哈希、dsh 提交与真实宿主的 lockfile 记录在 \nolinkurl{checker/benchmark.json}，可用 \nolinkurl{checker/benchmark-setup.sh} 重建同一环境。
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}llr@{\hspace{1.6em}}llr@{}}
+\toprule
+插件 & 版本 & 发布 & 插件 & 版本 & 发布 \\
+\midrule
+\code{deep-view} & 0.1.2 & 11-05 & \code{dsh-pet} & 0.4.9 & 11-14 \\
+\code{ds-harness-remote} & 0.6.7 & 11-21 & \code{dsh-plugin-wallpaper-engine} & 1.4.3 & 11-18 \\
+\code{dsh-agent-compare} & 3.3.0 & 11-20 & \code{dsh-prime-memory} & 0.26.72 & 11-22 \\
+\code{dsh-connect-workbuddy} & 5.31.0 & 11-22 & \code{dsh-remote} & 1.3.1 & 11-22 \\
+\code{dsh-context} & 0.87.1 & 11-22 & \code{dsh-session-superagent} & 0.10.12 & 11-09 \\
+\code{dsh-cost-meter} & 1.9.85 & 11-22 & \code{dsh-token-diet} & 0.1.0 & 10-24 \\
+\code{dsh-free-search} & 0.9.82 & 11-22 & \code{dsh-whale-widget} & 0.4.2 & 10-11 \\
+\code{dsh-genui} & 0.3.4 & 11-20 & \code{dsh-windows-mcp} & 0.2.11 & 11-15 \\
+\code{dsh-image-gen} & 0.11.4 & 11-18 & \code{dshmarket} & 1.80.0 & 11-22 \\
+\code{dsh-mnemon} & 0.5.53 & 11-22 & \code{@michengai/dsh-archive-manager} & 1.4.1 & 11-20 \\
+\code{dsh-mobile-plugin} & 0.5.97 & 11-22 & \code{@michengai/dsh-skills-manager} & 1.5.0 & 11-19 \\
+\code{dsh-onebot-qq} & 0.11.0 & 11-21 & \code{@tencent-connect/dsh-qqbot} & 0.5.5 & 10-30 \\
+\code{dsh-ops} & 0.5.5 & 11-14 & \code{@xmanrui/dsh-im} & 5.10.0 & 11-03 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
 \section{全部 32 条已提交的 issue (状态截至 2026-12-28)}
 \label{app:issues}
 
