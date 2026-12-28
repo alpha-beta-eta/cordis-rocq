@@ -1,6 +1,6 @@
 # mini-cordis（一）：effect 与撤销
 
-这个系列从零写一个最小的插件运行时，分四步长大，每一步都是一个能独立运行的文件：
+本系列设计了一套 [cordis](https://todo.cordis.link) 的精简核心 mini-cordis，尽可能忠实于 [cordis 论文](https://todo.cordis-paper.link) 而非实现，并最大程度地保持清晰可读，力求让读者易于理解。读者为理解 cordis 的工作原理所需要付出的努力就是跟随文中的代码一起编写，强烈建议这么做。
 
 | 文件 | 章节 | 新增能力 |
 |---|---|---|
