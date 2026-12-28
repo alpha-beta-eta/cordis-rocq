@@ -106,7 +106,7 @@ One of Cordis's design goals is that unloading a plugin completely reverts its s
   \item \textbf{Recovery.} Disabling a plugin restores the host to the state it would be in had the plugin never been installed.
   \item \textbf{Confluence.} The final state does not depend on the schedule: on when services appear and restart, or on the order of installation (the paper proves only the former; \code{cordis-rocq} adds the latter).
 \end{itemize}
-The lingering routes of \code{dsh-windows-mcp} are precisely what the recovery property is meant to rule out. In \code{cordis-rocq} we started from the paper's calculus and redesigned it around how Cordis actually works (below, the \emph{formal model}, or simply the model), proved all four properties in Rocq, and split the conditions each one needs into separate obligations on plugins, such as ``every side effect performed at startup is recorded on the plugin's own fiber''. The properties are therefore true of the formal model, provided plugins meet these obligations.
+The lingering routes of \code{dsh-windows-mcp} are precisely what the recovery property is meant to rule out. In \code{cordis-rocq} we started from the paper's calculus and redesigned it around how Cordis actually works (below, the \emph{formal model}, or simply the model), proved all four properties in Rocq, and split the conditions each one needs into separate obligations on plugins, such as ``every side effect performed at startup is recorded on the plugin's own fiber''. The properties are therefore true of the formal model, provided plugins meet these obligations and the services they use meet their specifications.
 
 But dsh runs community-written plugins, and whether the real Cordis and these plugins actually deliver the properties is a different question. The proofs say nothing about a host API that hands out cleanup functions without recording them, or about a plugin that keeps state on \code{globalThis}. This paper asks how far real deployments are from the model, and why. The checker we wrote for this purpose tests recovery and confluence; safety is judged by the source audit, and the checker does not judge liveness.
 
@@ -146,11 +146,11 @@ The plugin calls \code{webServer.register} six times and drops the six returned 
 
 \subsection{What the four properties require of plugins}
 
-Table~\ref{tab:tiers} lists, for each property, the plugin-side conditions (the obligations of the introduction) under which we proved it in \code{cordis-rocq}, together with an example from this study of what goes wrong when a condition fails.
+Table~\ref{tab:tiers} lists, for each property, the plugin-side conditions (the obligations of the introduction), together with an example from this study of what goes wrong when a condition fails. Some are hypotheses of the theorems in \code{cordis-rocq}; others, such as S1--S3, ensure that a real plugin behaves as the model assumes. The conditions are those of the formalization at the time of the audit, \code{cordis-rocq} commit \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}} (2026-12-18). The formalization has changed since then and some theorems now have weaker hypotheses, so please check this paper against that commit, not the latest version; Appendix~\ref{app:calculus} describes the changes and their consequences.
 
 \begin{table}[!htb]
 \centering\small
-\caption{The four properties, the plugin-side conditions under which \code{cordis-rocq} proves them, and an example from this study where a condition fails.}
+\caption{The four properties, the corresponding plugin-side conditions, and an example from this study where a condition fails.}
 \label{tab:tiers}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}p{6.2cm}L@{}}
 \toprule
@@ -159,7 +159,7 @@ Property & Plugin-side conditions & Example of a failed condition \\
 Safety & S1 access only injected or own services; S2 no conflicting static provisions; S3 no monkey patches, \code{internal/*} hooks, or external orchestration & \code{dsh-tui} patches \code{Fiber.prototype.\_execute}; \code{dsh-vision-router} patches \code{globalThis.fetch} (audit, outside the model) \\
 Liveness & L1 startup terminates; L2 no cycles among \code{inject}, \code{provide}, and spawned children & none observed at run time \\
 Recovery & R1 every startup effect owned by the fiber, including when startup throws halfway; R2 runtime effects owned; R3 disjoint names; R4 persistent state declared & \code{dsh-windows-mcp} (Section~\ref{sec:example}); \code{dsh-prime-memory} adds a \code{beforeExit} listener on every start and never removes it \\
-Confluence & C1 complete provision; C2 startup does not branch on service timing; C3 inverses independent of state; C4--C5 no child disposal at startup, ordered reads during dispatch & \code{dsh-token-diet} reads \code{webServer} once at startup without injecting it; after one restart of the web server its route is gone while all fibers stay \code{ACTIVE} \\
+Confluence & C1 complete provision; C2 startup does not branch on service timing; C3 inverses of the services used independent of state; C4 no direct disposal of children created at startup; C5 startup does not read results of ordered event dispatch & \code{dsh-token-diet} reads \code{webServer} once at startup without injecting it; after one restart of the web server its route is gone while all fibers stay \code{ACTIVE} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -282,6 +282,7 @@ Real host & dsh 0.2.2-rc.5 (2026-11-18) with Cordis 4.1.0; Node 24.22.3 & Confir
 Second real host & dsh 0.2.3-alpha.4 (2026-12-05) with Cordis 4.2.0-alpha.3; Node 24.22.3 & Only the \code{@linxin666/*} packages, which require a newer dsh \\
 26 benchmark plugins & npm releases as of 2026-11-23 (Appendix~\ref{app:versions}) & Benchmark, ablation, real-host confirmation \\
 65 audited packages & Local versions at the 2026-12-17 re-audit, listed per package in \nolinkurl{docs/audit/PLUGIN-AUDIT.md} & Source audit (Section~\ref{sec:audit}) \\
+Formal model & \code{cordis-rocq} commit \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}} (2026-12-18) & The four properties and the plugin-side conditions (Table~\ref{tab:tiers}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -437,7 +438,7 @@ The templates also differ in cost. Failure injection adds about 600 sequences an
 After reading our earlier findings, the LLM proposed 15 sequences in five groups (\nolinkurl{checker/beyond.mjs} in the reproduction package); the outcomes of all five groups were confirmed on the real host. Ten sequences came with a predicted outcome, nine of which matched the checker's result. Three groups found nothing new: accumulation over repeated restarts is already covered by the restart template, event dispatch cleans up correctly, and a non-default configuration showed only a known leftover. The other two showed behavior no single template reaches:
 \begin{itemize}[nosep,leftmargin=1.5em]
   \item \emph{Missing handover}: when two plugins compete for \code{dshRemote} and the user disables the winner, the service stays unprovided while the loser keeps running as \code{ACTIVE}.
-  \item \emph{Restart after failure}: restarting the web server after a route collision removes the leaked route, but the failed fiber is not rerun, so the plugin ends up with no routes at all. This agrees with the model, where a failed fiber stays inactive until an explicit update.
+  \item \emph{Restart after failure}: restarting the web server after a route collision removes the leaked route, but the failed fiber is not rerun, so the plugin ends up with no routes at all. This agrees with the core of the model, where a failed fiber stays inactive until an explicit update. The error-handling extension of \code{cordis-rocq} gives an alternative design: once a dependency changes, the failure is cleared and the fiber starts again.
 \end{itemize}
 
 \subsection{Common buggy plugin patterns}
@@ -604,11 +605,11 @@ Open, no reply & 1 & 1 & 2 \\
 \end{table}
 
 \paragraph{Maintainer fixes and corrections.}
-Maintainers usually fixed the problem as suggested, often adding a regression test (for example, \code{dsh-remote\#227} tests a failure on the second route and on the last one). Beyond confirming practical severity, three replies directly corrected our understanding and led us to correct our reports and our criteria for filing:
+Maintainers usually fixed the problem as suggested, often adding a regression test (for example, \code{dsh-remote\#227} tests a failure on the second route and on the last one). The replies confirmed that the defects were real, and three of them led us to revise what we had claimed, our criteria for filing, or a fix we had suggested:
 \begin{itemize}[nosep,leftmargin=1.5em]
   \item \textbf{When cleanup happens} (\code{dsh-connect-workbuddy\#323}). We had claimed that an effect registered inside another effect is rolled back as soon as the outer one throws. The maintainer checked against Cordis~4.1.0: it belongs to the fiber and is rolled back when the fiber is disposed. We posted the same correction on \code{dsh-mobile-plugin\#47}.
-  \item \textbf{Whether a trigger is realistic} (\code{dsh-context\#291}, closed as not planned). The contested paths are under the plugin's own prefix, so a collision requires a plugin written to squat on them. We tightened our criteria for filing accordingly: a collision on a path under a plugin's own prefix no longer counts as something a user could run into. The same standard applies to our own reproductions of startup-failure leaks; see the limitations in Section~\ref{sec:discussion}.
-  \item \textbf{What a fix may cost users} (\code{dsh-free-search\#194}). The maintainer fixed two of three points but declined to rename the \code{ddg} entry, because renaming would break existing user configuration files. We agreed. A lifecycle fix is not free when it changes names users depend on.
+  \item \textbf{Whether a trigger is realistic} (\code{dsh-context\#291}, closed as not planned). The maintainer agreed that the code swallows the error, but pointed out that the paths are under the plugin's own prefix, where no other plugin has a legitimate reason to register. We tightened our criteria for filing accordingly: a collision on a path under a plugin's own prefix no longer counts as something a user could run into. The same standard applies to our own reproductions of startup-failure leaks; see the limitations in Section~\ref{sec:discussion}.
+  \item \textbf{What a fix may cost users} (\code{dsh-free-search\#194}). The maintainer adopted two of our three suggestions but did not rename the \code{ddg} entry, because the name is already in users' configuration files and changing it would require a migration. With the other two changes a collision now fails visibly, so we agreed that renaming was unnecessary. A lifecycle fix is not free when it changes names users depend on.
 \end{itemize}
 
 \paragraph{Runtime-level issues in Cordis.}
@@ -634,14 +635,14 @@ Our results are limited in three ways:
 \end{itemize}
 
 \paragraph{Future work.}
-We plan to have the checker explore schedules deliberately, to write dedicated stubs for more host services, and to cover browser-side plugin code. Because the checker sees only the code that actually runs, we also plan to pair it with static analysis, which would use type information to find cleanup functions that are discarded or recorded too late and pass them to the checker for dynamic confirmation. In a preliminary trial, each method found some problems that the other missed. On the modeling side, we plan to extend the formal model to bare cleanup functions, process-wide state, and the semantics after a failed startup.
+We plan to have the checker explore schedules deliberately, to write dedicated stubs for more host services, and to cover browser-side plugin code. Because the checker sees only the code that actually runs, we also plan to pair it with static analysis, which would use type information to find cleanup functions that are discarded or recorded too late and pass them to the checker for dynamic confirmation. In a preliminary trial, each method found some problems that the other missed. On the modeling side, we plan to extend the formal model to bare cleanup functions and process-wide state; the checker also has yet to follow the latest changes to the formalization (Appendix~\ref{app:calculus}).
 
 \paragraph{Related work.}
 \textbf{The Cordis and dsh ecosystem.} \code{cordis-rocq}~\cite{cordisrocq} differentially tests the Cordis runtime against the step function extracted from the Rocq calculus (about 270,000 test scripts, which disagree only on two known design differences) and rewrites 15 real dsh plugins in a declarative embedded DSL that enforces most lifecycle obligations by construction. \code{cordis-lint}~\cite{cordislint} provides static lint rules for TypeScript plugins and \code{cordis-safe}, a plugin runtime that manages their lifecycle.
 
 \textbf{vHarness.} \code{vHarness}~\cite{vharness2026} (instantiated for dsh as \code{veriDSH}) moves the asynchronous control-plane state of an agent host into a Verus-verified Rust/Wasm microkernel. Across asynchronous interruptions, it guarantees prompt/tool-call pairing, mediated tool execution, and plugin unloading that stops dependents first and then runs the \emph{registered} cleanup functions in reverse order. Host services and plugins stay outside the kernel, unverified; whether that code meets its lifecycle obligations is exactly what we check, so the two are complementary. Our measurements agree: we replayed our witnesses and defects on \code{veriDSH} and on stock dsh, and with \code{ctx.root}, which newer Cordis removed, restored, the results are the same except for one defect of \code{dsh-free-search}, which depends on avoiding the startup period (Appendix~\ref{app:veridsh}).
 
-\textbf{Dynamic reconfiguration and testing.} Work on dynamic reconfiguration~\cite{kramer1990evolving,vandewoude2007tranquility,ma2011version,boyer2013robust} gives criteria and protocols for safe updates; the OSGi Declarative Services specification~\cite{osgi2018ds} defines how components activate and deactivate as the services they depend on come and go. On the testing side, QuickCheck~\cite{claessen2000quickcheck} checks hand-written properties on random inputs; Node.fz~\cite{davis2017nodefz} randomly perturbs Node.js event schedules, and NodeRacer~\cite{endo2020noderacer} selectively postpones events guided by happens-before relations, both using a program's existing tests to expose races. Our checker bases its checks on the hypotheses of a mechanized theorem and automates sequence enumeration and state comparison, and its results were tested by real-host reproduction and upstream fixes.
+\textbf{Dynamic reconfiguration and testing.} Work on dynamic reconfiguration~\cite{kramer1990evolving,vandewoude2007tranquility,ma2011version,boyer2013robust} gives criteria and protocols for safe updates; the OSGi Declarative Services specification~\cite{osgi2018ds} defines how components activate and deactivate as the services they depend on come and go. On the testing side, QuickCheck~\cite{claessen2000quickcheck} checks hand-written properties on random inputs; Node.fz~\cite{davis2017nodefz} randomly perturbs Node.js event schedules, and NodeRacer~\cite{endo2020noderacer} selectively postpones events guided by happens-before relations, both using a program's existing tests to expose races. Our checker bases its checks on the conclusions and hypotheses of mechanized theorems and automates sequence enumeration and state comparison, and its results were tested by real-host reproduction and upstream fixes.
 
 \section{Conclusion}
 
@@ -760,7 +761,7 @@ Issue & Batch & Repro & State & Maintainer response / outcome \\
 \href{https://github.com/helloHub1212/dsh-windows-mcp/issues/26}{dsh-windows-mcp\#26} & 2 & \ok & fixed 12-07 & 0.2.20: releases per-agent \code{tools.restrict}; confirmed ordering \\
 \href{https://github.com/iasiv5/dsh-m/issues/93}{dsh-m\#93} & 2 & \ok & fixed 12-07 & 0.12.30: routes via inject child \code{effect}; maintainer re-tested on an isolated dsh host \\
 \href{https://github.com/shanliuling/dsh-image-gen/issues/191}{dsh-image-gen\#191} & 2 & \ok & fixed 12-07 & PR \#193: abort signal stops OAuth loopback server on disable \\
-\href{https://github.com/DDDMUC/dsh-free-search/issues/194}{dsh-free-search\#194} & 2 & \ok & fixed 12-08 & 1.0.0 fixed 2 of 3 items; declined renaming \code{ddg} (we agreed) \\
+\href{https://github.com/DDDMUC/dsh-free-search/issues/194}{dsh-free-search\#194} & 2 & \ok & fixed 12-08 & 1.0.0 adopted 2 of 3 suggestions; \code{ddg} not renamed, as user configurations would need migrating (we agreed) \\
 \href{https://github.com/liustack/modlens/issues/136}{modlens\#136} & 2 & \ok & fixed 12-08 & 3.28.0: routes via \code{ctx.effect}; maintainer re-tested on 0.2.2-rc.5 \\
 \href{https://github.com/flymysql/dsh-remote/issues/386}{dsh-remote\#386} & 2 & \ok & fixed 12-09 & PR \#391: \code{skills} provider via \code{ctx.inject} child fiber; lifecycle tests \\
 \href{https://github.com/lhuans/dsh-genui/issues/32}{lhuans/dsh-genui\#32} & 2 & \ok & fixed 12-11 & PR \#34 (0.3.5): loader entry id renamed to \code{dsh-genui} \\
@@ -799,6 +800,31 @@ We then ran the 22 defects of Appendix~\ref{app:defects} on the full \code{veriD
 \end{itemize}
 Cyclic dependencies still remain silently \code{PENDING}.
 
+\section{Changes to the Formalization Since the Audit}
+\label{app:calculus}
+
+Table~\ref{tab:tiers} and the source audit are based on \code{cordis-rocq} commit \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}} (2026-12-18). The formalization has kept changing since then. This appendix compares it with commit \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/dff675d}{\code{dff675d}} (2026-12-28) and explains what changed and what that means for this paper.
+
+\paragraph{What changed.}
+The rules of the core calculus are the same. What changed are the hypotheses and conclusions of the theorems:
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{Liveness} no longer requires L1, only L2. In the old theorem, L1 meant that a single bound limits the number of steps of every startup program. The new proof does not need this bound. Programs in the model are finite in any case, so a startup loop that never ends is still outside the model.
+  \item \textbf{Recovery} has a finer conclusion: even while a plugin is still running, any service on which it has no operation left to revert is in a state equivalent to one the plugin never touched.
+  \item \textbf{Confluence} no longer requires L1 or C1. It still requires the other conditions, including L2 and C2--C5.
+  \item \textbf{Service specifications}: the requirements on individual operations now need to hold only for the operations that plugins actually use, not for every operation of the service.
+\end{itemize}
+Several extensions were also added or strengthened, such as reverting only part of a failed startup before continuing, and concurrency within a fiber. They add rules on top of the core calculus and are not used in this paper.
+
+\paragraph{What this means for our results.}
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{The audit results are unchanged.} The audit used the older, stronger hypotheses. None of the 24 packages inside the model violates L1, L2, or C1, so dropping L1 and C1 does not give any of them further properties. The other 41 packages use mechanisms outside the model, and weaker hypotheses do not bring them in.
+  \item \textbf{The checker results are unchanged.} The checker compares states before and after a run and does not check L1 or C1, and none of the 50 witnesses or 22 defects was classified under either condition.
+  \item \textbf{C1 is still worth following.} If a plugin declares a service but never provides it, the plugins that depend on it wait forever. Confluence only says that every run ends in the same result, not that the result is the one users want.
+\end{itemize}
+
+\paragraph{What we have not updated.}
+We have not yet updated the checker for the new version of the formalization. The finer recovery theorem suggests one check to add: once a plugin has reverted all its operations on a service, the checker could test whether that service is restored, without waiting for the plugin to unload completely.
+
 \section{Reproduction archive and commands}
 \label{app:repro}
 
@@ -809,7 +835,7 @@ The archive is published as follows:
   \item File: \nolinkurl{cordis-checker-repro-v1.tar.gz}
   \item SHA-256: \nolinkurl{91876aa1bffdcb5b56ab01db}\allowbreak\nolinkurl{41bb3f2c}\allowbreak\nolinkurl{52b9f2ae58dbe4c9e747d052bfec9051}
 \end{itemize}
-The archive contains the program, all 50 witnesses, the version manifest (\nolinkurl{checker/benchmark.json}), the real-host scripts and the host-change script (\nolinkurl{checker/real/}), the 65-package audit (\nolinkurl{docs/audit/PLUGIN-AUDIT.md}), and the 32-issue ledger (\nolinkurl{docs/audit/issues/}). It does not contain the code of dsh, Cordis, or the plugins, which the scripts download at pinned versions and hashes; transitive plugin dependencies and host lockfiles are pinned in \nolinkurl{checker/real/locks/}. The Rocq formalization and the \code{veriDSH} comparison scripts (\nolinkurl{docs/research/vharness-repro/}) are in the \code{cordis-rocq} repository~\cite{cordisrocq}.
+The archive contains the program, all 50 witnesses, the version manifest (\nolinkurl{checker/benchmark.json}), the real-host scripts and the host-change script (\nolinkurl{checker/real/}), the 65-package audit (\nolinkurl{docs/audit/PLUGIN-AUDIT.md}), and the 32-issue ledger (\nolinkurl{docs/audit/issues/}). It does not contain the code of dsh, Cordis, or the plugins, which the scripts download at pinned versions and hashes; transitive plugin dependencies and host lockfiles are pinned in \nolinkurl{checker/real/locks/}. The Rocq formalization and the \code{veriDSH} comparison scripts (\nolinkurl{docs/research/vharness-repro/}) are in the \code{cordis-rocq} repository~\cite{cordisrocq}. To check Table~\ref{tab:tiers}, use commit \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}}: the theorem statements are in \nolinkurl{theories/Summary.v}, and the definitions of S1--C5 and how they map to the hypotheses are in \nolinkurl{docs/audit/PLUGIN-AUDIT.md}. The archive's tag \code{checker-repro-v1} points to a later commit, where the hypotheses already differ from those in this paper (Appendix~\ref{app:calculus}).
 
 \paragraph{Reproducing the results.}
 After setting up the environment (Linux or WSL2) as described in \nolinkurl{checker/REPRODUCE.md}, run the following commands in \nolinkurl{checker/}. They correspond to the three main results of this paper; the same file gives the expected output of each step and how to judge it.

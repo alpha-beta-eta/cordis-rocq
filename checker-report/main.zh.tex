@@ -104,7 +104,7 @@ Cordis 的设计目标之一，就是卸载插件时完整撤销它的副作用�
   \item \textbf{恢复性。}停用插件后，宿主完整恢复原状，仿佛从未安装过该插件。
   \item \textbf{合流性。}最终状态与调度无关：不依赖服务的上线和重启时机，也不依赖插件的安装顺序 (论文只证明了前一点，后一点由 \code{cordis-rocq} 补充证明)。
 \end{itemize}
-\code{dsh-windows-mcp} 停用后接口残留，正是“恢复性”应当排除的故障。在 \code{cordis-rocq} 中，我们以论文的演算为基础，结合 Cordis 的实际情况重新设计了一套演算 (下文称\emph{形式化模型}，或简称模型)，在 Rocq 中证明了全部四条性质，并把每条性质的前提拆解为插件各自要遵守的义务，例如“启动期产生的所有副作用都必须登记在插件自己的 fiber 上”。只要插件履行这些义务，四条性质在形式化模型中就严格成立。
+\code{dsh-windows-mcp} 停用后接口残留，正是“恢复性”应当排除的故障。在 \code{cordis-rocq} 中，我们以论文的演算为基础，结合 Cordis 的实际情况重新设计了一套演算 (下文称\emph{形式化模型}，或简称模型)，在 Rocq 中证明了全部四条性质，并把每条性质的前提拆解为插件各自要遵守的义务，例如“启动期产生的所有副作用都必须登记在插件自己的 fiber 上”。只要插件履行这些义务，所用的服务也满足各自的规格，四条性质在形式化模型中就严格成立。
 
 然而，dsh 要与社区编写的第三方插件一起运行，现实中的 Cordis 与这些插件是否真的兑现了承诺，是另一回事。形式化证明覆盖不到两种常见情况：宿主接口交出清理函数却不自动托管，以及插件直接把状态写进 \code{globalThis}。本文要回答的问题是：真实部署与理论模型之间的差距有多大，原因又在哪里？为此我们编写了一个检查器，用来检查恢复性与合流性；安全性由源码审计评估，活性则不由检查器评判。
 
@@ -146,11 +146,11 @@ enable plugin     fibers ACTIVE (x5)   route registered, handler #1
 
 \subsection{四条性质对插件的要求}
 
-表~\ref{tab:tiers} 总结了我们在 \code{cordis-rocq} 中证明各条性质所需的插件侧条件 (即引言所说的义务)，并给出本研究中对应的反例。
+表~\ref{tab:tiers} 列出各条性质对应的插件侧条件 (即引言所说的义务)，并给出本研究中对应的反例。其中有些是 \code{cordis-rocq} 中定理的前提，有些 (如 S1--S3) 用来保证真实插件的行为落在模型之内。表中的条件以审计时的形式化为准，即 \code{cordis-rocq} 的提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}} (2026-12-18)。形式化此后仍在修改，有些定理的前提已经减弱，所以核对本文时请看这个提交，不要看最新版本；具体变化及其影响见附录~\ref{app:calculus}。
 
 \begin{table}[!htb]
 \centering\small
-\caption{四条性质、\code{cordis-rocq} 证明它们所需的插件侧条件，以及本研究中违反条件的实例。}
+\caption{四条性质、对应的插件侧条件，以及本研究中违反条件的实例。}
 \label{tab:tiers}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{6.4cm}L@{}}
 \toprule
@@ -159,7 +159,7 @@ enable plugin     fibers ACTIVE (x5)   route registered, handler #1
 安全性 & S1 只访问以 \code{inject} 声明的或自身提供的服务；S2 静态提供的服务不冲突；S3 不打猴子补丁、不挂 \code{internal/*} 钩子、不自行编排其他插件 & \code{dsh-tui} 给 \code{Fiber.prototype.\_execute} 打猴子补丁；\code{dsh-vision-router} 替换 \code{globalThis.fetch} (源码审计，超出模型范围) \\
 活性 & L1 启动过程会终止；L2 \code{inject}、\code{provide} 与派生的子 fiber 之间无循环依赖 & 运行中未观察到 \\
 恢复性 & R1 启动期的全部副作用均托管在 fiber 上 (含中途抛错)；R2 运行期副作用托管在 fiber 上；R3 注册名称不冲突；R4 持久状态显式声明 & \code{dsh-windows-mcp} (第~\ref{sec:example}~节)；\code{dsh-prime-memory} 每次启动都添加 \code{beforeExit} 监听器且从不移除 \\
-合流性 & C1 服务提供完整；C2 启动逻辑不依赖服务上线时机分支；C3 清理函数不依赖当前状态；C4--C5 启动时不卸载子 fiber，事件分发读取有序 & \code{dsh-token-diet} 在启动时读取一次 \code{webServer} 而未声明 \code{inject}；Web 服务器重启一次后，其路由就彻底消失，而所有 fiber 仍显示 \code{ACTIVE} \\
+合流性 & C1 服务提供完整；C2 启动逻辑不依赖服务上线时机分支；C3 所用服务的清理操作不依赖当前状态；C4 不直接卸载启动时创建的子 fiber；C5 启动时不读取有序事件分发的结果 & \code{dsh-token-diet} 在启动时读取一次 \code{webServer} 而未声明 \code{inject}；Web 服务器重启一次后，其路由就彻底消失，而所有 fiber 仍显示 \code{ACTIVE} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -289,6 +289,7 @@ dsh、Cordis 与插件都更新很快，本文的每个结论都只针对表~\re
 第二个真实宿主 & dsh 0.2.3-alpha.4 (2026-12-05)，含 Cordis 4.2.0-alpha.3；Node 24.22.3 & 仅用于要求更新版 dsh 的 \code{@linxin666/*} 包 \\
 26 个基准插件 & 2026-11-23 的 npm 发布包 (附录~\ref{app:versions}) & 26 插件基准、消融实验、真实宿主确认 \\
 65 个审计包 & 2026-12-17 复审时的本地版本，逐包列于 \nolinkurl{docs/audit/PLUGIN-AUDIT.md} & 源码审计 (第~\ref{sec:audit}~节) \\
+形式化模型 & \code{cordis-rocq} 提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}} (2026-12-18) & 四条性质与插件侧条件 (表~\ref{tab:tiers}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -444,7 +445,7 @@ dsh、Cordis 与插件都更新很快，本文的每个结论都只针对表~\re
 LLM 读过我们前期的排查结论后，提出了五组共 15 条序列 (见复现包中的 \nolinkurl{checker/beyond.mjs})，各组的结果都在真实宿主上确认过。其中 10 条附有预测，9 条与检查器的结果一致。三组没有新发现：连续重启时的累积已由提供者重启模板覆盖，事件分发的清理是干净的，打开非默认配置后也只有已知的残留。另外两组揭示了单一模板触及不到的复合场景：
 \begin{itemize}[nosep,leftmargin=1.5em]
   \item \emph{缺少接管}：两个插件争夺 \code{dshRemote} 时，一旦停用胜出方，这个服务就无人提供；另一个插件虽然仍处于 \code{ACTIVE}，却不会自动接管。
-  \item \emph{故障后重启}：路由重名导致启动失败后，重启 Web 服务器能清掉泄漏的路由，但失败的 fiber 不会随之重跑，插件最终一条路由都不剩。这与模型一致：失败的 fiber 会一直保持不活动，直到收到显式更新。
+  \item \emph{故障后重启}：路由重名导致启动失败后，重启 Web 服务器能清掉泄漏的路由，但失败的 fiber 不会随之重跑，插件最终一条路由都不剩。这与模型的核心部分一致：失败的 fiber 会一直保持不活动，直到收到显式更新。\code{cordis-rocq} 的错误处理扩展则给出了另一种设计：依赖一旦变化，就清除失败并重新启动。
 \end{itemize}
 
 \subsection{常见的插件错误写法}
@@ -615,11 +616,11 @@ H2 是一项独立的设计取舍：冲突不再静默，代价是冲突期间�
 \end{table}
 
 \paragraph{维护者的修复与纠偏。}
-多数维护者采纳了我们的建议，不少还在修复时补充了回归测试 (例如 \code{dsh-remote\#227} 测试了第 2 条和最后一条路由注册失败的情形)。这些反馈说明缺陷确实造成了影响，其中三条回复还直接纠正了我们的认识，促使我们修正报告中的说法与上报标准：
+多数维护者采纳了我们的建议，不少还在修复时补充了回归测试 (例如 \code{dsh-remote\#227} 测试了第 2 条和最后一条路由注册失败的情形)。这些回复确认了缺陷属实，其中三条还促使我们修正了自己的说法、上报标准或修复建议：
 \begin{itemize}[nosep,leftmargin=1.5em]
   \item \textbf{清理的触发时机} (\code{dsh-connect-workbuddy\#323})。我们最初以为，嵌套在另一个 effect 内部登记的 effect 会在外层抛错时立即回滚。维护者对照 Cordis~4.1.0 源码指出：内层 effect 其实归当前 fiber 所有，要到 fiber 卸载时才会回滚。我们随后在 \code{dsh-mobile-plugin\#47} 中自行更正了同一说法。
-  \item \textbf{触发前提是否现实} (\code{dsh-context\#291}，标记为不予修复并关闭)。相关路由都位于插件专属前缀下，只有恶意或刻意抢注的第三方插件才会引发重名。我们据此收紧了上报标准：插件专属前缀下的路由重名，不再计为用户实际会碰到的问题。这一标准同样适用于我们自己对“启动失败泄漏”类的复现，见第~\ref{sec:discussion}~节的局限性讨论。
-  \item \textbf{修复对用户的兼容代价} (\code{dsh-free-search\#194})。维护者修复了三项问题中的两项，但拒绝重命名 \code{ddg} 条目，因为改名会破坏现有用户的配置文件。我们认可这一取舍：修复一旦要改动用户配置所依赖的名称，就不能算零代价了。
+  \item \textbf{触发前提是否现实} (\code{dsh-context\#291}，标记为不予修复并关闭)。维护者认可代码确实会吞掉错误，但指出相关路由都位于插件专属前缀下，别的插件没有正当理由注册这些路径。我们据此收紧了上报标准：插件专属前缀下的路由重名，不再计为用户实际会碰到的问题。这一标准同样适用于我们自己对“启动失败泄漏”类的复现，见第~\ref{sec:discussion}~节的局限性讨论。
+  \item \textbf{修复对用户的兼容代价} (\code{dsh-free-search\#194})。维护者采纳了三条建议中的两条，但没有重命名 \code{ddg} 条目，因为这个名字已写进用户的配置文件，改名需要迁移。前两条改完后，重名已会明确报错，我们也同意不必再改名：修复一旦要改动用户配置所依赖的名称，就有额外的代价。
 \end{itemize}
 
 \paragraph{Cordis 运行时层面的上游 issue。}
@@ -645,14 +646,14 @@ H2 是一项独立的设计取舍：冲突不再静默，代价是冲突期间�
 \end{itemize}
 
 \paragraph{未来工作。}
-我们计划让检查器主动探索不同的调度，补齐更多宿主服务的专用测试桩，并支持插件的浏览器端代码。检查器只能看到实际走到的代码，所以我们还打算配合静态分析：先根据类型信息找出被丢弃或登记过晚的清理函数，再交给检查器动态确认。初步尝试表明，两种方法各能发现一些对方漏掉的问题。在理论一侧，我们计划让形式化模型也能刻画非托管清理、进程级状态和启动失败之后的语义。
+我们计划让检查器主动探索不同的调度，补齐更多宿主服务的专用测试桩，并支持插件的浏览器端代码。检查器只能看到实际走到的代码，所以我们还打算配合静态分析：先根据类型信息找出被丢弃或登记过晚的清理函数，再交给检查器动态确认。初步尝试表明，两种方法各能发现一些对方漏掉的问题。在理论一侧，我们计划让形式化模型也能刻画非托管清理和进程级状态；检查器也有待跟进形式化的最新变化 (附录~\ref{app:calculus})。
 
 \paragraph{相关工作。}
 \textbf{Cordis 与 dsh 生态。}\code{cordis-rocq}~\cite{cordisrocq} 用从 Rocq 演算中抽取出的状态转移函数，对 Cordis 运行时做了约 27 万条脚本的差分测试，只在两处已知的设计差异上不一致；还用声明式的嵌入式 DSL 改写了 15 个真实 dsh 插件，使它们按构造满足大部分生命周期义务。\code{cordis-lint}~\cite{cordislint} 为 TypeScript 插件提供静态检查规则，以及能托管生命周期的插件运行时 \code{cordis-safe}。
 
 \textbf{vHarness。}\code{vHarness}~\cite{vharness2026} (在 dsh 上实现为 \code{veriDSH}) 把 agent 宿主的异步控制面状态移入经 Verus 验证的 Rust/Wasm 微内核，保障异步中断下的提示词与工具调用配对、受控的工具执行，以及先停用依赖者、再逆序执行\emph{已登记}的清理函数的插件卸载。宿主服务与插件留在内核之外，不作验证；本文检查的正是这些部分是否履行了生命周期义务，两者互补。实测也印证了这一点：我们在 \code{veriDSH} 与原生 dsh 上重放了本文的见证与缺陷，补回新版 Cordis 移除的 \code{ctx.root} 后，除 \code{dsh-free-search} 的一个缺陷需要避开启动期外，结果相同 (附录~\ref{app:veridsh})。
 
-\textbf{动态重配置与测试。}动态重配置研究~\cite{kramer1990evolving,vandewoude2007tranquility,ma2011version,boyer2013robust} 提出了安全更新的判据与协议；OSGi 的声明式服务规范~\cite{osgi2018ds} 规定了组件如何随所依赖服务的上下线激活和停用。测试方面，QuickCheck~\cite{claessen2000quickcheck} 用随机输入检验人工写出的性质；Node.fz~\cite{davis2017nodefz} 随机扰动 Node.js 的事件调度，NodeRacer~\cite{endo2020noderacer} 则依据事件的先后关系有选择地推迟事件，两者都借助程序已有的测试暴露竞态。本文检查器的检查项依据形式化定理的前提条件设计，序列枚举与状态比对自动进行，结果也经过了真实宿主复现和上游修复的检验。
+\textbf{动态重配置与测试。}动态重配置研究~\cite{kramer1990evolving,vandewoude2007tranquility,ma2011version,boyer2013robust} 提出了安全更新的判据与协议；OSGi 的声明式服务规范~\cite{osgi2018ds} 规定了组件如何随所依赖服务的上下线激活和停用。测试方面，QuickCheck~\cite{claessen2000quickcheck} 用随机输入检验人工写出的性质；Node.fz~\cite{davis2017nodefz} 随机扰动 Node.js 的事件调度，NodeRacer~\cite{endo2020noderacer} 则依据事件的先后关系有选择地推迟事件，两者都借助程序已有的测试暴露竞态。本文检查器的检查项依据形式化定理的结论与前提设计，序列枚举与状态比对自动进行，结果也经过了真实宿主复现和上游修复的检验。
 
 \section{结论}
 
@@ -774,12 +775,12 @@ Issue & 批次 & 复现 & 状态 & 维护者回应 / 结果 \\
 \href{https://github.com/helloHub1212/dsh-windows-mcp/issues/26}{dsh-windows-mcp\#26} & 2 & \ok & 12-07 修复 & 0.2.20：卸载时释放各 agent 上的 \code{tools.restrict}；确认了清理顺序 \\
 \href{https://github.com/iasiv5/dsh-m/issues/93}{dsh-m\#93} & 2 & \ok & 12-07 修复 & 0.12.30：路由改经 inject 子 fiber 的 \code{effect} 注册；维护者在隔离的 dsh 宿主上复测通过 \\
 \href{https://github.com/shanliuling/dsh-image-gen/issues/191}{dsh-image-gen\#191} & 2 & \ok & 12-07 修复 & PR \#193：停用时通过 abort 信号关闭 OAuth 回环服务器 \\
-\href{https://github.com/DDDMUC/dsh-free-search/issues/194}{dsh-free-search\#194} & 2 & \ok & 12-08 修复 & 1.0.0 修复 3 项中的 2 项；因兼容性拒绝重命名 \code{ddg} (我们表示同意) \\
+\href{https://github.com/DDDMUC/dsh-free-search/issues/194}{dsh-free-search\#194} & 2 & \ok & 12-08 修复 & 1.0.0 采纳 3 条建议中的 2 条；因需迁移用户配置，未重命名 \code{ddg} (我们表示同意) \\
 \href{https://github.com/liustack/modlens/issues/136}{modlens\#136} & 2 & \ok & 12-08 修复 & 3.28.0：路由改经 \code{ctx.effect} 注册；维护者在 0.2.2-rc.5 复测通过 \\
 \href{https://github.com/flymysql/dsh-remote/issues/386}{dsh-remote\#386} & 2 & \ok & 12-09 修复 & PR \#391：\code{skills} 提供者改经 \code{ctx.inject} 子 fiber 注册，附生命周期测试 \\
 \href{https://github.com/lhuans/dsh-genui/issues/32}{lhuans/dsh-genui\#32} & 2 & \ok & 12-11 修复 & PR \#34 (0.3.5)：将 loader 条目 id 改为 \code{dsh-genui} \\
 \href{https://github.com/omdsh-dev/dsh-genui/issues/490}{omdsh-dev/dsh-genui\#490} & 2 & \ok & 12-14 解决 & 确认 \code{dsh-genui} 0.3.5 已改名后保留 \code{id: genui}；在 0.2.2-rc.5 重测两种顺序 \\
-\href{https://github.com/bowenliang123/dsh-context/issues/291}{dsh-context\#291} & 2 & \ok & 12-07 未修复 & 触发依赖抢注专属前缀；维护者要求提供非抢注复现 \\
+\href{https://github.com/bowenliang123/dsh-context/issues/291}{dsh-context\#291} & 2 & \ok & 12-07 未修复 & 触发依赖别的插件占用专属前缀；维护者要求提供不依赖抢注的复现 \\
 \href{https://github.com/PC2005-cloud/dsh-pet/issues/457}{dsh-pet\#457} & 2 & \no & 12-07 未修复 & 未留言直接关闭 \\
 \href{https://github.com/zhu1090093659/dsh-web/issues/2113}{dsh-web\#2113} & 2 & \ok & 12-06 未修复 & 机器人关闭：未使用 issue 表单 (\code{task-board-team}) \\
 \href{https://github.com/zhu1090093659/dsh-web/issues/2114}{dsh-web\#2114} & 2 & \ok & 12-06 未修复 & 机器人关闭：未使用 issue 表单 (\code{task-board} 账本锁) \\
@@ -813,6 +814,31 @@ Issue & 批次 & 复现 & 状态 & 维护者回应 / 结果 \\
 \end{itemize}
 此外，循环依赖依然静默停留在 \code{PENDING}。
 
+\section{审计之后形式化的变化}
+\label{app:calculus}
+
+表~\ref{tab:tiers} 与源码审计依据的是 \code{cordis-rocq} 的提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}} (2026-12-18)。此后形式化继续修改，本节对照提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/dff675d}{\code{dff675d}} (2026-12-28)，说明改了什么、对本文有何影响。
+
+\paragraph{变了什么。}
+核心演算的规则没有变，变的是定理的前提与结论：
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{活性}不再要求 L1，只要求 L2。L1 在旧定理中的含义是：所有启动程序的步数有一个统一的上界。新证明不需要这个上界，但模型中的程序本来就都是有限的，所以永不结束的启动循环仍在模型之外。
+  \item \textbf{恢复性}的结论更细：插件还在运行时，只要它在某个服务上已没有待撤销的操作，该服务的状态就与它从未操作过时等价。
+  \item \textbf{合流性}不再要求 L1 与 C1，仍要求 L2、C2--C5 等其余条件。
+  \item \textbf{服务规格}中针对单个操作的要求，现在只需对插件实际用到的操作成立，不必对服务的全部操作成立。
+\end{itemize}
+此外还新增或加强了几项扩展，例如启动中途失败时只撤销一部分再继续，以及同一 fiber 内的并发。它们是在核心演算之外另加的规则，本文没有用到。
+
+\paragraph{对本文的影响。}
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{审计结果不变。}审计用的是较强的旧前提。模型内的 24 个包没有一个违反 L1、L2 或 C1，去掉 L1 与 C1 不会让其中任何一个满足更多性质；另外 41 个包用到了模型之外的机制，前提减弱也不会把它们纳入模型。
+  \item \textbf{检查器的结果不变。}检查器比对的是运行前后的状态，不检查 L1 与 C1，50 个见证和 22 个缺陷也都不是依据这两条判定的。
+  \item \textbf{C1 仍值得遵守。}插件若声明了某个服务却没有提供，依赖它的插件就会一直等待。合流性只保证每次运行的结果相同，不保证这个结果是用户想要的。
+\end{itemize}
+
+\paragraph{尚未跟进的部分。}
+我们还没有针对新版形式化更新检查器。恢复性的新结论提供了一个可以加入的检查：不必等插件完全卸载，在它撤销了某个服务上的全部操作之后，就可以检查该服务是否已经复原。
+
 \section{复现包与复现方法}
 \label{app:repro}
 
@@ -823,7 +849,7 @@ Issue & 批次 & 复现 & 状态 & 维护者回应 / 结果 \\
   \item 文件：\nolinkurl{cordis-checker-repro-v1.tar.gz}
   \item SHA-256：\nolinkurl{91876aa1bffdcb5b56ab01db}\allowbreak\nolinkurl{41bb3f2c}\allowbreak\nolinkurl{52b9f2ae58dbe4c9e747d052bfec9051}
 \end{itemize}
-包内有检查器、全部 50 个见证、版本清单 (\nolinkurl{checker/benchmark.json})、真实宿主的复现脚本与宿主补丁脚本 (\nolinkurl{checker/real/})、65 个包的审计记录 (\nolinkurl{docs/audit/PLUGIN-AUDIT.md}) 与 32 条 issue 台账 (\nolinkurl{docs/audit/issues/})。dsh、Cordis 与各插件的代码不在包内，由脚本按固定的版本与哈希下载；插件的间接依赖与宿主的 lockfile 固定在 \nolinkurl{checker/real/locks/}。Rocq 形式化证明以及与 \code{veriDSH} 的对照脚本 (\nolinkurl{docs/research/vharness-repro/}) 见 \code{cordis-rocq} 仓库~\cite{cordisrocq}。
+包内有检查器、全部 50 个见证、版本清单 (\nolinkurl{checker/benchmark.json})、真实宿主的复现脚本与宿主补丁脚本 (\nolinkurl{checker/real/})、65 个包的审计记录 (\nolinkurl{docs/audit/PLUGIN-AUDIT.md}) 与 32 条 issue 台账 (\nolinkurl{docs/audit/issues/})。dsh、Cordis 与各插件的代码不在包内，由脚本按固定的版本与哈希下载；插件的间接依赖与宿主的 lockfile 固定在 \nolinkurl{checker/real/locks/}。Rocq 形式化证明以及与 \code{veriDSH} 的对照脚本 (\nolinkurl{docs/research/vharness-repro/}) 见 \code{cordis-rocq} 仓库~\cite{cordisrocq}。核对表~\ref{tab:tiers} 时，请使用提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}}：定理的陈述在 \nolinkurl{theories/Summary.v}，S1--C5 的定义及其与定理前提的对应在 \nolinkurl{docs/audit/PLUGIN-AUDIT.md}。复现包的标签 \code{checker-repro-v1} 打在更晚的提交上，那里的定理前提已与本文不同 (附录~\ref{app:calculus})。
 
 \paragraph{复现方法。}
 按包内的 \nolinkurl{checker/REPRODUCE.md} 准备好环境 (Linux 或 WSL2) 后，在 \nolinkurl{checker/} 目录下执行以下命令，分别对应本文的三个主要结果；各步的预期结果与判定方法也写在该文件中。
