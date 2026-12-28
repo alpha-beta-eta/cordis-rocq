@@ -35,6 +35,13 @@ dsh、Cordis 和插件的代码不在本目录里，由脚本按上表下载并�
 - Linux x86-64 或 WSL2，root（用于网络隔离），约 6 GB 磁盘，建议 16 GB 内存；
 - `git`、`curl`、`tar`、`xz`、`openssl`、`unshare`、`ip`；
 - 能访问 npm、nodejs.org 与 GitHub。
+- `/tmp` 最好在磁盘上。第 4 步在 `/tmp` 里装 18 个宿主，跑完也不删；`findmnt -T /tmp` 若显示 `tmpfs`（WSL2 的 Ubuntu 常是这样），它们全占内存。可以只给自己的 shell 换成磁盘目录，后面各步都在这个 shell 里做：
+
+  ```sh
+  mkdir -p "$HOME/repro-tmp"; unshare -m sh -c 'mount --bind "$HOME/repro-tmp" /tmp; exec bash'
+  ```
+
+- WSL2 上，最后一个 `wsl` 连接断开十几秒后发行版就会关机，tmpfs 的 `/tmp` 随之清空。所以要在同一个连接里跑完，并把结果存到 `/tmp` 以外。
 
 以下命令都在本目录（`checker/`）下执行，`W` 是任意一个空的工作目录：
 
@@ -132,6 +139,7 @@ sh real/defects.sh
 | 下载 404 | 作者撤下了旧版。需要向论文作者要备份（见下） |
 | `INCONCLUSIVE (ENOENT)` | 那个场景的宿主没跑完，看 `/tmp/cordis-real-logs/` 里的日志 |
 | `differs: …`，场景没有跑 | 间接依赖没有按清单安装。不要用 `UNPINNED=1` 绕过，那样测的就是别的版本 |
+| WSL 每次启动约 90 秒后所有进程被杀，日志有 `init.scope: Stopping timed out. Killing.` | 之前内存耗尽过（OOM），systemd 每次启动都读到虚拟机里留下的记录，于是停掉整个 `init.scope`。让 WSL 虚拟机退出一次即可：断开所有连接等一两分钟，或确认没有别的任务后执行 `wsl --shutdown` |
 | `host network: NOT isolated` | 不是 root。结果仍可用，但插件能连外网 |
 
 ## npm 上的旧版消失以后
