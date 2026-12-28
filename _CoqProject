@@ -168,6 +168,8 @@ theories/Ext/RewindOpt.v
 theories/Ext/RewindOptResume.v
 theories/Ext/RewindTerm.v
 theories/Examples/RewindEx.v
+theories/Ext/Publish.v
+theories/Examples/PublishEx.v
 theories/Unified.v
 theories/Examples/UnifiedStore.v
 theories/Edsl/ProvLinear.v

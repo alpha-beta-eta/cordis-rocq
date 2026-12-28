@@ -1,6 +1,6 @@
 # 公布：贡献在 Active 时才对外可见 (设计草案)
 
-2026-12-28。状态：只有设计。第 3 节标 ✓ 的命题和第 4 节的前三个例子已在临时草稿里通过 coqc，还没有进 `theories/`；其余都没有验证，运行时也没有改。
+2026-12-28。状态：P1 已完成，即 3.1 节的命题 (`theories/Ext/Publish.v`) 与第 4 节的前三个例子 (`theories/Examples/PublishEx.v`)，不依赖任何公理。3.2 节都没有证，运行时也没有改。
 
 来源：Kiselyov 与单中杰《Delimited continuations in operating systems》(CONTEXT 2007)。Zipper 文件系统里，用户的改动在提交以前别人看不到。本文问的是：我们的加载过程能不能也这样。
 
@@ -36,7 +36,7 @@ pubf f   := match life f with Active acc _ => uops acc | _ => [] end
 pub γ m  := fiber m 的 pubf (m 不存在则为空)
 ```
 
-`uops` 取累加器里的操作项 (`StateInv.v`)，操作本身由令牌在 `oplog` 里查到。键 k 上已公布的贡献，就是所有 fiber 的 `pub` 里落在该键当前绑定上的 `Contribute`，再加上提供者给的初始条目 (`inilog`)。
+`uops` 取累加器里的操作项 (`StateInv.v`)，操作本身由令牌在 `oplog` 里查到。键 k 上已公布的贡献，就是所有 fiber 的 `pub` 里落在该键当前绑定上的 `Contribute`，再加上提供者给的初始条目 (`inilog`)。前一部分就是 `Publish.v` 的 `pub_ops γ k p`。
 
 **为什么不推广到所有服务。** 一般的 `Op` 要当场返回结果，后一个操作可能依赖前一个尚未公布的操作，只重放已公布的操作就可能失败。`Contribute` 从不失败 (`contribute_total`)，彼此可交换 (`contribute_commute`)，去掉任意几份都仍是合法的状态。能用这个做法的，是状态为"贡献的多重集"的服务。
 
@@ -73,17 +73,19 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 
 ## 3. 要证的命题
 
-拟放在 `theories/Ext/Publish.v`，核心不 import 它。
+放在 `theories/Ext/Publish.v`，核心不 import 它。
 
-### 3.1 切换只发生在提交与离开
+### 3.1 切换只发生在提交与离开 (已证)
 
-| 命题 | 内容 | |
-|---|---|---|
-| `pub_step` | 设 `fibers γ (next γ) = None` (`WF` 蕴涵它)，`step γ ℓ = Some γ'`。则对每个 m，`pub γ' m = pub γ m`，除非 ℓ 是 m 的提交 (`LStep m`，且程序已到 `PDone`)，或者是 m 的离开 (`LLeave m`、`ORestart m`) | ✓ |
-| `commit_current` | 提交的那一步，m 的 target 等于它的视图 | ✓ |
-| `pub_settled` | 落定的状态上，每个 fiber 的 `pub` 就是它持有的全部操作项 | ✓ |
+| 命题 | 内容 |
+|---|---|
+| `pub_step` | 设 `WF γ`，`step γ ℓ = Some γ'`。则对每个 m，`pub γ' m = pub γ m`，除非 ℓ 是 m 的提交 (`LStep m`，且程序已到 `PDone`)，或者是 m 的离开 (`LLeave m`、`ORestart m`) |
+| `commit_publishes`、`leave_hides` | 提交的那一步，m 已公布的从空变成这次加载持有的全部操作项；离开的那一步，变成空 |
+| `commit_current` | 提交的那一步，m 的 target 等于它的视图 |
+| `pub_settled` | 落定的状态上，每个 fiber 的 `pub` 就是它持有的全部操作项 |
+| `pub_ops_step` | 设 `WF γ`、`Prov γ`。不是任何 fiber 的提交或离开的一步，不改变任何键上已公布的操作 (`pub_ops`)，连列表里的次序都不变 |
 
-`pub_step` 对所有服务成立，不用任何服务假设。它说明一个 fiber 的贡献一次全部出现，一次全部消失；加载中的每一步、每次撤销，以及别的 fiber 的任何一步，都不改变它。
+这些命题对所有服务成立，不用任何服务假设。`pub_step` 与 `commit_publishes`、`leave_hides` 合起来说明一个 fiber 的贡献一次全部出现，一次全部消失；加载中的每一步、每次撤销，以及别的 fiber 的任何一步，都不改变它。
 
 `commit_current` 说明，贡献公布的那一刻，它所依据的依赖是当前的。现在没有这个性质：target 变了以后，在途的 `L-Step` 仍会落地，写入的贡献立刻可见。
 
@@ -110,7 +112,7 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 
 ## 4. 四个例子
 
-前三个用 `Contrib` 服务，在草稿里由 `vm_compute` 算出；例四在 rt.js 上跑出，"公布后"一栏是按规则推出的。"现在"对 `bst b` 解析，"公布后"对已公布的贡献解析。
+前三个用 `Contrib` 服务，在 `PublishEx.v` 里由计算得到；例四在 rt.js 上跑出，"公布后"一栏是按规则推出的。"现在"对 `bst b` 解析，"公布后"对已公布的贡献解析。
 
 | 例 | 时刻 | 现在 | 公布后 |
 |---|---|---|---|
@@ -154,7 +156,7 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 
 | 阶段 | 内容 | 完成的标准 |
 |---|---|---|
-| P1 | `Ext/Publish.v`：3.1 节与第 4 节的例一到例三 | 进 `_CoqProject`，不依赖公理 |
+| P1 | `Ext/Publish.v`：3.1 节与第 4 节的例一到例三 | 进 `_CoqProject`，不依赖公理。**已完成** (2026-12-28) |
 | P2 | 3.2 节的各条 | 同上 |
 | P3 | rt.js：过滤与测试 | 例一到例四各一项测试，例四的两种写法结果相同；随机程序上，每步比较已公布的集合与从累加器算出的结果；现有对拍不变 |
 | P4 | fork 的 contrib 包：过滤与通知 | 包的测试；提交时恰好通知一次 |
