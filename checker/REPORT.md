@@ -86,7 +86,7 @@ flowchart LR
 
 ## 结果总览
 
-26 个插件中 25 个能在 checker 里装上，dsh-archive-manager 在 dsh 的存储校验上失败。装上的 25 个中，22 个全部 fiber ACTIVE；dsh-cost-meter 有一个 fiber 失败在 typert 的通用桩上，dsh-free-search 有一个按设计等 `connection.authentication`；dsh-mnemon 配置校验失败，没有 ACTIVE 的 fiber。
+26 个插件中 25 个能在 checker 里装上，dsh-archive-manager 在 dsh 的存储校验上失败。装上的 25 个中，22 个全部 fiber ACTIVE；dsh-cost-meter 有一个 fiber 失败在 typert 的通用桩上，dsh-free-search 有一个按设计等 `connection.authentication`；dsh-mnemon 配置校验失败，没有 ACTIVE 的 fiber。dsh-archive-manager 与 dsh-mnemon 的失败都来自桩 (前者是 `zod`，后者是它的子包)，两者在真实宿主 0.2.2-rc.5 上都正常启动 (2026-12-28)；它们等于没有被检查。
 
 50 个见证按类别分布如下。
 

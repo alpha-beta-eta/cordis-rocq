@@ -12,7 +12,7 @@
 
 - 26 个插件中 24 个能在 checker 中装上，另外 2 个无结论：
   - dsh-mobile-plugin 用 CJS 的 `require('ws')`，桩只接管 ESM 的 import (第四轮已覆盖，见下)；
-  - dsh-archive-manager 在 dsh 的 storage domain 校验上失败。
+  - dsh-archive-manager 在 dsh 的 storage domain 校验上失败。补记 (2026-12-28)：原因在 checker，`zod` 是通用桩，`safeParse(null)` 也算通过，dsh 自己的 workspace 域定义因此被判为接受 null。真实宿主 0.2.2-rc.5 上它正常启动，停用后自己的 3 条路由全部撤掉，再启用恢复；没有做故障注入等其余检查。
 - 共 **25 个见证，涉及 14 个插件**。
   - 每个见证在写入前都另判定两次，三次的差异集合相同才保留；
   - 写入后再统一重放一遍，25 个全部复现。

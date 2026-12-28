@@ -54,7 +54,7 @@ node --import ../register.mjs l1_real.mjs        # 结果写到 ../reports/l1-re
 
 dshmarket 那一处违反是真实存在的：插件在 `ctx.inject(['webServer', 'loader'], …)` 作用域的 effect 里调用 `useTrustedHosts(ctx)`，传进去的是外层插件的 `ctx`。于是 `ctx.inject(['connection', …])` 建出的 fiber 挂在插件下面，它的处置却写在这个 effect 的清理函数里。webServer 一重启，这个 fiber 就被处置，然后重建，而按父子关系它并不在波及集里。演算假定 spawn 出来的 fiber 是 spawn 者的孩子；Cordis 允许在 effect 里通过任何一个捕获到的上下文建 fiber，这一点越出了演算。
 
-两个插件没有装上：cc-safety-net 导出的对象没有 `apply`；michengai__dsh-archive-manager 的 schema 允许 null，被 dsh 拒绝。两者都与 L1 无关。
+两个插件没有装上：cc-safety-net 导出的对象没有 `apply`；michengai__dsh-archive-manager 触发 dsh 的存储校验失败 (`zod` 是桩，dsh 自己的 workspace 域定义被误判为接受 null，不是插件的错)。两者都与 L1 无关。
 
 检查器本身踩过的坑：带 `prototype` 的 `function` 作组件体，会被 Cordis 当成类 `new` 出来，返回的 promise 不等，fiber 立刻 ACTIVE；所以 `wrap` 用箭头函数。
 
