@@ -42,8 +42,8 @@ hold the details.
 - Contributions instead of overwrites: [OPLIB.md](docs/extensions/OPLIB.md) (a restricted operation library that meets
   the service hypotheses by construction), [CONTRIB.md](docs/extensions/CONTRIB.md) (contribution keys),
   [LAYERS.md](docs/extensions/LAYERS.md) (overwrites as layers folded in canonical order, `theories/Services/Layer.v`).
-- [PUBLISH.md](docs/extensions/PUBLISH.md): contributions visible to others only while their fiber is Active (first
-  stage formalized, `theories/Ext/Publish.v`; the runtimes do not do it yet).
+- [PUBLISH.md](docs/extensions/PUBLISH.md): contributions visible to others only while their fiber is Active
+  (formalized, `theories/Ext/Publish*.v`; the runtimes do not do it yet).
 - [UNDO-ZIPPER.md](docs/extensions/UNDO-ZIPPER.md): the undo stack with frames as a zipper path, to justify recorded
   resume points (design draft, nothing formalized yet).
 - [DIRECT-SEMANTICS.md](docs/calculus/DIRECT-SEMANTICS.md): background, the correspondence with extensible direct
@@ -174,7 +174,8 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | `Ext/Reconcile.v`, `Ext/Nested.v`, `Ext/NestedEx.v` | a group's keyed diff of its members, flat, nested by a key, and nested by spawn |
 | `Ext/Intersect.v`, `Ext/IntersectLive.v`, `Ext/Each.v`, `Ext/OptIntersect.v` | payload-indexed reactions (intersection lifetimes), the EDSL's `each`, and the composite with optional dependencies |
 | `Ext/Hygiene.v`, `Ext/GHygiene.v` | hygiene for contributions and guarded contributions (CONTRIB.md E6d) |
-| `Ext/Publish.v`, `Examples/PublishEx.v` | what a fiber has published: the operations it holds while Active (PUBLISH.md P1). It changes only when the fiber commits or leaves (`pub_step`, `pub_ops_step`), all at once (`commit_publishes`, `leave_hides`), and in a settled state it is everything held (`pub_settled`) |
+| `Ext/Publish.v`, `Examples/PublishEx.v` | what a fiber has published: the operations it holds while Active (PUBLISH.md). It changes only when the fiber commits or leaves (`pub_step`, `pub_ops_step`), all at once (`commit_publishes`, `leave_hides`), and in a settled state it is everything held (`pub_settled`) and accounts for each binding's state (`published_settled`). A load that has not committed changes nothing published on keys it does not own (`loading_invisible`) |
+| `Ext/PublishRewind.v`, `Ext/PublishContrib.v`, `Examples/RewindGoneEx.v` | publication under local rewind and on contribution keys. A rewind publishes nothing until it commits again (`pub_estep`); a run that ends with fibers still waiting for a dependency that never comes back (`Stalled`) publishes what full reloads would (`rewind_published`, `contrib_rewind_published`), although its raw table differs (`gone_raw`); private names read as from the raw table (`seen_private`) |
 | `Ext/Reload.v`, `Ext/Persist.v` | P4: persistent data in the component name; a persistent table with atomic upgrade |
 | `Ext/Rewind.v`, `Ext/RewindTerm.v`, `Examples/RewindEx.v` | local rewind (docs/research/incremental.md topic B): safety, confluence, liveness, termination |
 | `Ext/Catch.v` | local catch (`try A else B`, edsl/FREER.md 22): safety and recovery |

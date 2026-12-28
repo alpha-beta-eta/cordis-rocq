@@ -1,6 +1,6 @@
 # 公布：贡献在 Active 时才对外可见 (设计草案)
 
-2026-12-28。状态：P1 已完成，即 3.1 节的命题 (`theories/Ext/Publish.v`) 与第 4 节的前三个例子 (`theories/Examples/PublishEx.v`)，不依赖任何公理。3.2 节都没有证，运行时也没有改。
+2026-12-28。状态：P1、P2 已完成，即第 3 节的命题 (`theories/Ext/Publish.v`、`PublishRewind.v`、`PublishContrib.v`) 与第 4 节的四个例子 (`theories/Examples/PublishEx.v`、`RewindGoneEx.v`)，不依赖任何公理。运行时还没有改。
 
 来源：Kiselyov 与单中杰《Delimited continuations in operating systems》(CONTEXT 2007)。Zipper 文件系统里，用户的改动在提交以前别人看不到。本文问的是：我们的加载过程能不能也这样。
 
@@ -73,7 +73,7 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 
 ## 3. 要证的命题
 
-放在 `theories/Ext/Publish.v`，核心不 import 它。
+放在 `theories/Ext/` 下的 `Publish.v`、`PublishRewind.v` 与 `PublishContrib.v`，核心不 import 它们。
 
 ### 3.1 切换只发生在提交与离开 (已证)
 
@@ -91,15 +91,25 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 
 `pub_settled` 只要求落定，不要求无失败，因为失败的 fiber 已经撤完，不持有操作项。
 
-### 3.2 推论 (都没有证)
+### 3.2 推论 (已证)
+
+与服务无关的在 `Ext/Publish.v` 与 `Ext/PublishRewind.v`，贡献键上的在 `Ext/PublishContrib.v`。
 
 | 命题 | 内容 |
 |---|---|
-| `published_settled` | 可达且落定的状态上，已公布的多重集与 `bst b` 相差一个排列。由 `pub_settled` 与 `INV` 得到，因此汇总定理关于 `resolve`、`chain` 的结论可以原样搬到公布后的读取上 |
-| `loading_invisible` | 没有 spawn 过的 fiber，从 `LBegin` 起到加载失败、撤完为止，在它自己不提供的键上，它的步都不改变任何名字的公开解析。它自己提供的键在它 Active 以前没有别人能解析到，不必管 |
-| `pub_estep` | 局部回卷的扩展步 (`Rewind.EStep`) 也满足 `pub_step`：`es_done`、`es_resume`、`es_deeper`、`es_give` 都不改变任何 fiber 的 `pub`；`es_rewind` 从 Active 出发时是离开，从 Loading 出发时也不改变 `pub` |
-| `rewind_published` | 比较已公布的贡献时，`rewind_confluence` 可以去掉 `AllRun`：终态允许有还在等的 fiber，只要没有别的步可走。思路是让它们都放弃并卸载完，这期间 `pub` 不变 (`pub_estep`)，再套用 `rewind_confluence`。"没有别的步可走"怎样陈述还没有定，因为 `es_give` 总是可走的 |
-| `seen_private` | 标记 q 的读者看到的是已公布的贡献加上标记为 q 的全部贡献；这样读私有名与现在完全相同 (经 `resolve_private_local`) |
+| `published_settled` | 设 `SInvW γ` (可达状态的不变式)，γ 落定。则从初始状态按次序重放已公布的操作 (`PubState`)，得到的状态与 `bst b` 相差 `≃`。对所有服务成立。贡献键上 (`contrib_published_settled`)，已公布的多重集与 `bst b` 相差一个排列，因此汇总定理关于 `resolve`、`chain` 的结论可以原样搬到公布后的读取上 |
+| `loading_invisible` | 设 n 不是 Active，一段执行只含 n 自己的步，并且没有 n 的提交 (`OwnRun`：加载、失败、转向、撤销、卸载)。则在 n 不拥有的键上，绑定还在，提供与所有者不变，已公布的操作与初始状态也不变。贡献键上 (`contrib_loading_invisible`)，公布的表不变。n 自己提供的键在它 Active 以前没有别人能解析到，不必管 |
+| `pub_estep` | 局部回卷的扩展步 (`Rewind.EStep`) 不改变 m 的 `pub`，除非它是 m 的核心提交，或者 m 原是 Active 而这一步离开。所以 `es_done`、`es_resume`、`es_deeper`、`es_give` 都不改变任何 fiber 的 `pub` |
+| `rewind_published` | `rewind_confluence` 去掉 `AllRun`：带回卷的执行停在 `Stalled` 的状态，完整重载的执行最终静止，两者起点相同，都没有失败的 fiber。则存在的 fiber、各自原来的组件、是否 Active、键的所有者都相同，并且每个键上，前者已公布的操作产生的状态 `≃` 后者的终态。贡献键上 (`contrib_rewind_published`)，每个名字的解析相同，对操作只要求 `vmeet` |
+| `seen_private` | 标记 q 的读者看到的是已公布的贡献，加上标记为 q 的未公布的贡献 (`seen`)；这样读私有名与现在完全相同 (经 `resolve_private_local`) |
+
+**"没有别的步可走"的陈述。** 等着的 fiber 总可以放弃 (`es_give`)，所以有 fiber 在等的状态上，"没有步可走"永远不成立。`Stalled` 改说两件事：剩下的扩展步都是等待者的放弃；每个等待者的 target 仍等于它的视图，也就是没有什么逼它放弃。由此可推出它要的全套依赖解析不到 (`stalled_wait`)；反过来，具体状态用 `stalled_intro` 验证。
+
+**证明的办法。** 让每个等待者放弃、撤完、卸载 (`wind_all`)。这只改变它自己的记录和绑定里的状态，不改变提供、所有者和日志；等待者本来就不是 Active，所以别人的 target 与已公布的内容都不变。要紧的是这样做不会惊动别人：唯一的可能是某个提供者的撤销原来被等待者挡着，而等待者的视图是当前的，它依赖的提供者都是 Active，不在撤销 (`st_held`)。于是得到的状态是静止的 (`stalled_quiet`)，再套用 `rewind_confluence`。
+
+`rewind_published` 沿用 `rewind_confluence` 的其余前提：组件不 spawn，每个键在每条路径上都提供，起点以后没有外部编排。
+
+原来的设计给 `loading_invisible` 加了"没有 spawn 过"的条件，证明时发现用不着：子 fiber 是另外的 fiber，它的提交不在 n 自己的步里。但含子 fiber 的步的执行仍可能公布内容 (2.3 节)。
 
 `seen_private` 对应一条规则：**插件总能看到自己的贡献**，不论是否已公布。读公开名时它因此可能先于别人看到冲突。
 
@@ -112,7 +122,7 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 
 ## 4. 四个例子
 
-前三个用 `Contrib` 服务，在 `PublishEx.v` 里由计算得到；例四在 rt.js 上跑出，"公布后"一栏是按规则推出的。"现在"对 `bst b` 解析，"公布后"对已公布的贡献解析。
+都用 `Contrib` 服务，前三个在 `PublishEx.v` 里由计算得到。例四的"现在"一栏在 rt.js 上跑出；同样情形的演算版本在 `RewindGoneEx.v` 里，两栏都由计算得到 (`gone_raw`、`gone_pub`)，它的终态满足 `Stalled` (`r6_stalled`)，`rewind_published` 的前提在它上面全部成立 (`gone_instance`)。"现在"对 `bst b` 解析，"公布后"对已公布的贡献解析。
 
 | 例 | 时刻 | 现在 | 公布后 |
 |---|---|---|---|
@@ -157,7 +167,7 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 | 阶段 | 内容 | 完成的标准 |
 |---|---|---|
 | P1 | `Ext/Publish.v`：3.1 节与第 4 节的例一到例三 | 进 `_CoqProject`，不依赖公理。**已完成** (2026-12-28) |
-| P2 | 3.2 节的各条 | 同上 |
+| P2 | 3.2 节的各条，例四 | 同上。**已完成** (2026-12-28) |
 | P3 | rt.js：过滤与测试 | 例一到例四各一项测试，例四的两种写法结果相同；随机程序上，每步比较已公布的集合与从累加器算出的结果；现有对拍不变 |
 | P4 | fork 的 contrib 包：过滤与通知 | 包的测试；提交时恰好通知一次 |
 | P5 | 数真实插件里受影响的写法，再决定是否写进 [SUGGESTIONS.md](../SUGGESTIONS.md) | 有清单 |
