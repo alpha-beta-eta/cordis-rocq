@@ -1,6 +1,6 @@
 # 撤销栈是 zipper 的路径 (设计草案)
 
-2026-12-28。状态：Z1 已完成 (`theories/Ext/RewindFrames.v`，实例 `theories/Examples/RewindFramesEx.v`)，不依赖任何公理；Z2、Z3 还没有做。形式化的对象是已有的局部回卷 (`theories/Ext/Rewind.v`、`RewindResume.v`)，不引入新的行为。
+2026-12-28。状态：Z1 已完成 (`theories/Ext/RewindFrames.v`，实例 `theories/Examples/RewindFramesEx.v`)；Z2 已完成 (`theories/Ext/RewindFramesResume.v`，实例 `theories/Examples/RewindFramesResumeEx.v`)。两者都不依赖任何公理。Z3 还没有做。形式化的对象是已有的局部回卷 (`theories/Ext/Rewind.v`、`RewindResume.v`)，不引入新的行为。
 
 ## 1. 观察
 
@@ -14,7 +14,7 @@
 | `RewindResume.v` | `resume` 从组件体开始，沿留下的项重放 (`walk`)，每个操作的输出在重放的状态上重算 |
 | rt.js | 每项记下 `at` (交出这条指令的节点) 与 `out` (输出)，直接取用 (`_mark`、`_resumeFrom`) |
 
-rt.js 记的正是缺的那部分，但"记下的续点等于 `resume` 算出的续点"现在只靠对拍支撑 ([ROUTES.md](../ROUTES.md) 第 5 条路线)。本文打算在模型里证明**记帧这种做法**是对的。
+rt.js 记的正是缺的那部分，但"记下的续点等于 `resume` 算出的续点"原来只靠对拍支撑 ([ROUTES.md](../ROUTES.md) 第 5 条路线)。本文在模型里证明**记帧这种做法**是对的；rt.js 的代码是否照做，仍由对拍检查。
 
 ## 2. 定义
 
@@ -41,24 +41,28 @@ Path B fs (at f)  →  next f = Some P  →  Path B (f :: fs) P
 
 ## 3. 要证的命题
 
-| 命题 | 内容 | 预计的证法 |
+| 命题 | 内容 | 证法 |
 |---|---|---|
 | `path_step` (已证) | 设 `WF γ`。核心的每一步，编排与反应也在内，都保持 `FrInv`：帧与累加器的项一一对应，种类与键相同 (`fits`)；从组件体经过这些帧，Loading 时走到剩下的程序 `P`，Active 时走到 `PDone`，Unloading 时走到某个程序。`path_run`：从 `init` 出发的任何执行上都成立 | 按标签分情形，不需要服务假设。`WF` 只用来说明新编号没有被占用 |
 | `path_pop`、`path_undo` (已证) | 去掉表头的帧 f，剩下的帧走到 `at f`；`L-Undo` 正是去掉这一帧 | 对 `Path` 反演 |
 | `path_suffix` (已证) | 撤销任意多项以后，剩下的帧仍是一条路径，它走到哪里只看最新的一帧 (`focus`，即那一帧的 `next`；没有帧时是组件体)。rt.js 的 `_resumeFrom` 就是这样取续点的 | 归纳 |
-| `path_tr` | 可达的执行里，设累加器的某个后缀对应迹 `evs`，相应的帧走到 P，则 `Tr c ρ evs P` | 与下一条对执行的长度一起归纳。加帧时用 `EPInv`：每个 Loading 状态的当前程序都有迹；去帧用 `tr_drop` 与 `tr_det` |
-| `frame_resume` | `es_done` 的其余前提成立时，栈顶帧的 `next` 等于 `resume` 的结果 | `path_tr`，加上 `tr_narrow` 与 `resume_tr`。`es_done`、`es_deeper` 续上的程序由前提里的迹给出，所以 `Path` 在这两步之后仍成立，也要靠这一条 |
+| `path_tr` (已证) | 不含反应的扩展执行里，任取累加器的一个后缀，即撤销任意多项以后留下的项：相应的帧是从组件体到某个 P 的路径，`focus` 也给出 P，而且这些项对应一条迹 `evs`，有 `Tr c ρ evs P` | 不变式 `FT` 说每个 fiber 的帧与一条迹逐个对齐 (`ATr`)，沿执行保持 (`fr_run`)。加帧时用 `EPInv`：Loading 状态的当前程序有迹；去帧时直接取对齐的尾部 |
+| `frame_done`、`frame_deeper` (已证，原计划叫 `frame_resume`) | `es_done` (`es_deeper`) 的其余前提成立时，`focus` 等于 `resume` 的结果，也是这一步的迹前提允许的唯一程序。`run_frame_done`、`run_frame_deeper`：从 `init` 出发、不含反应的任何执行上都成立 | `atr_focus`、`tr_narrow`、`done_resume` 与 `tr_det` |
 
-有两点要留意：
+有四点要留意：
 
 1. **输出用实际值，不重算。** 帧里的 `out` 来自真实执行，令牌是真的；`walk` 用令牌 0 在重放的状态上重算。两者相等靠 `TokIrr` 与 `WellBehaved`，`EPInv` 的证明已经用过这些前提。所以 `path_step` 比 `frame_resume` 需要的前提少。
 2. **换了视图的 fiber。** 回卷以后程序在 `drop c ks` 下继续，组件体不变 (`Hbody`)，因此 `Path` 的起点也不变。`es_resume` 换回 `c` 时同理。
+3. **对齐要对每个后缀说。** 只说"整条路径与整条迹走到同一个程序"不够：两条等长的路径可以在同一个程序相遇，下面却不同，撤掉几项以后就对不上了。所以 `ATr` 要求每个后缀都走到同一处。
+4. **扩展步的表从两端的状态读出。** `frs_move` 比较这一步前后累加器的长度：多一项就加一帧，少一项就去一帧，否则不变。`es_done`、`es_deeper`、`es_resume` 不动累加器，因此也不动帧。在核心步上它就是 Z1 的 `frs_step` (`move_step`)。
 
-Z2 的两条不包括带编排的执行，与 `RewindResume.v` 相同；Z1 没有这个限制。
+Z2 的范围是不含反应 (`O-React`) 的执行：反应可能破坏 `PInv`。插入、处置、重置与重启都包括在内 (`RewindResume.NStep`)。Z1 没有这个限制。前提是 `RewindResume.ri_step` 的那些 (秩、`Total`、合流的服务假设)，比 Z1 多。
+
+**顺带改正了一处空真的陈述。** `RewindResume.v` 的 `ri_done_computed`、`ri_deeper_computed` 原来对"从 `init` 出发、不带编排的扩展执行"陈述。`EStep false` 连 `O-Insert` 也不许，这样的执行里没有 fiber，两条定理只是空真地成立。现在改为对 `NRun` 陈述，即允许反应以外的编排。为此补证了 `ri_nstep`：这些编排步也保持 `RI`。以 `RI` 为前提的定理 (`done_resume`、`es_done_computed` 等) 不受影响。两条定理与 `run_frame_done`、`run_frame_deeper` 都有从 `init` 走起、前提全部成立的实例 (`RewindFramesResumeEx.v`)。
 
 ## 4. 得到什么，得不到什么
 
-- **Z2 做完以后得到。** 模型里"记帧"与"重放"给出同一个续点，rt.js 的 `at`、`out` 有了对应的定理。对 fork 的 freer 包是否也适用，要先对照 `Ext/ForestResume.v`：它的切点是按效应树林说的。
+- **得到 (Z2)。** 模型里"记帧"与"重放"给出同一个续点，rt.js 的 `at`、`out` 有了对应的定理。对 fork 的 freer 包是否也适用，要先对照 `Ext/ForestResume.v`：它的切点是按效应树林说的。
 - **得到。** 一个更直接的讲法：加载是在树上往下走，回卷是往回走。可以用在 `dsh1.rkt` 讲局部回卷的一节。
 - **得不到。** rt.js 的代码确实照此记帧，仍然靠对拍。选择点 (`frames`) 与 `par` 分支里的项也不在这个模型里，那是 `Catch.v` 与 `Par.v` 的事。
 - **不替换旧的证明。** `resume` 不需要额外的状态，仍是对外的陈述；帧只是它的另一种算法。
@@ -82,7 +86,7 @@ Z2 的两条不包括带编排的执行，与 `RewindResume.v` 相同；Z1 没�
 | 阶段 | 内容 |
 |---|---|
 | Z1 | `Ext/RewindFrames.v`：定义，`path_step`、`path_pop`。**已完成** (2026-12-28)。实例取 `RewindEx.v` 的那次回卷：撤掉键 1 上的登记后，剩下的一帧走到 `P3`，正是 `es_done` 续上的程序 (`frames_resume`) |
-| Z2 | `path_tr`、`frame_resume` |
+| Z2 | `Ext/RewindFramesResume.v`：`path_tr`、`frame_done`、`frame_deeper`。**已完成** (2026-12-28)。实例从 `init` 走起：`es_done` 处两边都是 `P3`；接着 D 放弃等待，把键 0 上的登记也撤掉，`es_deeper` 处两边都是整个组件体 |
 | Z3 | 对照 fork 的 freer 包与 `ForestResume.v`，写清是否适用 |
 
 优先级低于 [PUBLISH.md](PUBLISH.md)：那边改变用户看得到的行为，这里只补一段现在靠对拍支撑的论证。

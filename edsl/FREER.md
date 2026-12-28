@@ -388,7 +388,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 
 ### 27.4 没做
 
-- **续点：演算一侧已证，实现一侧靠对拍。** `Ext/RewindResume.v` 证了沿留下的项算出的续点(`resume`)满足 `Ext/Rewind.v` 的 `es_done`、`es_deeper` 的前提；`Ext/ForestResume.v` 证了 fork 续上的就是它(33.9)。rt.js 的续点等于它，仍由对拍支撑。`Ext/RewindOpt.v` 的 `ro_grow` 的前提不会自动成立，`Ext/RewindOptResume.v` 把它化成计算判定(`cresume`)。
+- **续点：演算一侧已证，实现一侧靠对拍。** `Ext/RewindResume.v` 证了沿留下的项算出的续点(`resume`)满足 `Ext/Rewind.v` 的 `es_done`、`es_deeper` 的前提；`Ext/ForestResume.v` 证了 fork 续上的就是它(33.9)。rt.js 那样逐项记下节点与输出，得到的续点也等于它(`Ext/RewindFramesResume.v`，不含反应的执行)；rt.js 的代码确实照此记，仍由对拍支撑。`Ext/RewindOpt.v` 的 `ro_grow` 的前提不会自动成立，`Ext/RewindOptResume.v` 把它化成计算判定(`cresume`)。
 - **rt.js 有两处保守，可以照包的做法改。** 一是 par 区域里的项让 rt.js 不续上，二是 rt.js 从最后一项留下的项之后续上。改了以后，对拍就不必放宽第 2、3 处。
 
 ## 28. Cordis 的版本与代际(2026-12-24)
@@ -765,7 +765,7 @@ fork 的 `main` 上四个提交，用法写在 fork 的 `FORK.md` 与 `docs/guid
 - `forest_done`、`forest_deeper`：回卷中的 fiber 持有留下的节点的累加器、它们不碰 `ks`(`Kept`)时，`RewindResume.resume` 算出的程序 P 满足 `es_done`(或 `es_deeper`)的前提，这一步可以走；而且 P 沿着恰好与留下的顶层节点一样多的事件走到，即回卷日志里留下的条数(`log_cut`)。fork 的 freer 包正是在第 n 个留下的效应之后续上。
 - `forest_done_same`、`forest_deeper_unique`：对留下的项，满足 `Tr` 前提的程序只有 `resume` 算出的那一个。所以 fork 续上的，就是演算的续点。
 
-这些定理在 `RI` 下陈述(`done_resume` 也是)，`RI` 沿不带编排的扩展运行成立(`ri_init`、`ri_run`)。`Print Assumptions` 对各定理都是 `Closed under the global context`。覆盖的范围：屏障与失败是作为一段运行的引理给出的，靠 `exec_app` 接到括号良好的段之间；没有把"段里还有屏障或失败"的一般运行写成一个关系。第四条是读法本身，与 32.4 一样是建模的主张，由 `freer-diff`、`fork.mjs` 对拍支撑。
+这些定理在 `RI` 下陈述(`done_resume` 也是)，`RI` 沿不含反应的扩展运行成立(`ri_init`、`ri_nrun`)。`Print Assumptions` 对各定理都是 `Closed under the global context`。覆盖的范围：屏障与失败是作为一段运行的引理给出的，靠 `exec_app` 接到括号良好的段之间；没有把"段里还有屏障或失败"的一般运行写成一个关系。第四条是读法本身，与 32.4 一样是建模的主张，由 `freer-diff`、`fork.mjs` 对拍支撑。
 
 ## 34. 通用线不支持 freer 程序(2026-12-25)
 

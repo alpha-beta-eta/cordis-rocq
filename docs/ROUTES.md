@@ -74,7 +74,7 @@
 - 重载保留状态（`Ext/Reload.v`，[PROPERTIES.md](properties/PROPERTIES.md) 第 4 节）。
 - keys/：键卫生，含撞名接手。errors/：失败进模型，包括按视图记录失败、准入队列、外部读取、资源释放失败，以及允许失败的重启不留痕迹与装了再卸等于没装（`errors/theories/DynamicF.v`）。
 - 贡献模型与操作库 [OPLIB.md](extensions/OPLIB.md)、[CONTRIB.md](extensions/CONTRIB.md)；分层 L1–L9（[LAYERS.md](extensions/LAYERS.md)）。
-- 两份设计草案（2026-12-28）：贡献在 Active 时才对外可见（[PUBLISH.md](extensions/PUBLISH.md)，P1、P2 已形式化，`Ext/Publish*.v`；P3、P4 完成，rt.js、适配层与 fork 的 contrib 包都已过滤；P5 数过 65 个真实插件，受影响与受益的都很少，不向 dsh 建议，见 [清单](audit/publish/README.md)）；撤销栈配上帧就是 zipper 的路径，用来证明 rt.js 记下的续点等于 `resume` 算出的续点（[UNDO-ZIPPER.md](extensions/UNDO-ZIPPER.md)；Z1 已证，`Ext/RewindFrames.v`：帧始终是从组件体到当前程序的路径；与 `resume` 相等是 Z2，还没有做）。
+- 两份设计草案（2026-12-28）：贡献在 Active 时才对外可见（[PUBLISH.md](extensions/PUBLISH.md)，P1、P2 已形式化，`Ext/Publish*.v`；P3、P4 完成，rt.js、适配层与 fork 的 contrib 包都已过滤；P5 数过 65 个真实插件，受影响与受益的都很少，不向 dsh 建议，见 [清单](audit/publish/README.md)）；撤销栈配上帧就是 zipper 的路径，用来证明 rt.js 记下的续点等于 `resume` 算出的续点（[UNDO-ZIPPER.md](extensions/UNDO-ZIPPER.md)；Z1、Z2 已证，`Ext/RewindFrames.v`、`Ext/RewindFramesResume.v`：帧始终是从组件体到当前程序的路径，不含反应的执行上，它给出的续点等于 `resume` 的结果；Z3 是对照 fork 的 freer 包，还没有做）。
 - 对 Cordis 的差异记在 [DESIGN.md](calculus/DESIGN.md) 第 2 节：差异 c、e 有 TLA+ 最短反例（[tla/](../tla/)），建议 m 有 `checker/scan.mjs` 的未注入读取清单。各文档里的建议汇成 [SUGGESTIONS.md](SUGGESTIONS.md)，按上游核对过现状，排了提交的次序与形式。
 - 相关的实验在私有仓库 cordis-lab（从 manager M11 起步）。
 - 扩展在私有 Cordis fork 上的试验（2026-12-23）：贡献键、分层、`each`、监督者、持久表做成独立的包，局部回卷改核心，发现记在 [SUGGESTIONS.md](SUGGESTIONS.md) 第 8 节。2026-12-24 fork 又加了包 `@cordisjs/freer`（fork `a5b0fe5`），FREER.md 第 21–26 节的 freer 指令在 fork 上与 rt.js 随机对拍（`edsl/test/fork.mjs`，FREER.md 第 27 节），顺带修了 fork 回卷核心的一处（回卷中的 fiber 看见新出现的可选服务）；fork 版本号改为 `4.0.0-rc.16+fork`。
@@ -272,7 +272,7 @@
   - 按状态的撤销独立与 `CoPairD` 叠加：要在 `StateInv` 的删除论证里用上 `LoadFree`；Rec-loc 的这种版本做不出（LOCALITY.md 第 4 节）。
   - 升级：排除 spawn 冲突以后放弃集合是否确定；监督者重新插入被它放弃的根；时间窗口。
   - LPU：一般起点的 `recovery_exact`（中途状态的待撤项不记录操作本身），`RecoveryDep` 与扩展上的投影；连到影子的 `shadows_agree` 用了 `recovery_from_init`，不是独立的第二证明。
-  - 局部回卷：带编排的合流；续延在 `es_done`、`es_deeper` 上已算出并证明满足前提（`Ext/RewindResume.v`，只对不带编排的执行），`ro_grow` 的前提由计算判定（`Ext/RewindOptResume.v`；不会自动成立，充分条件的旧轨迹在 Optional 的运行上没证），`Ext/Catch.v` 的 `cs_catch` 仍由前提给出。
+  - 局部回卷：带编排的合流；续延在 `es_done`、`es_deeper` 上已算出并证明满足前提（`Ext/RewindResume.v`，只对不含反应的执行），`ro_grow` 的前提由计算判定（`Ext/RewindOptResume.v`；不会自动成立，充分条件的旧轨迹在 Optional 的运行上没证），`Ext/Catch.v` 的 `cs_catch` 仍由前提给出。
   - 持久状态：运行中的读取（PROPERTIES.md 4.7 节 R5），演算内部发生的持久写入，绑定内的 Sₑ × Sₚ 拆分，持久值上的 ≃。
   - Iris 精化随第 8 条冻结。
 - 大性质：P2 与真实串行执行比较状态的形式未证（输入粒度只有逐个输入的切换引理与历史形式 `GlitchCut.v`）；P1 剩下的几项见 PROPERTIES.md 1.7 节。

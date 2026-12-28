@@ -28,20 +28,22 @@
     - [RT]: every fiber in [PRew] or [PGive] holds items that correspond to
       a trace of its own component and view. [ri_step]: [RI] ([PInv],
       [PhI], [RT]) is kept by every extended step without orchestration;
-      [ri_init], [ri_run].
+      [ri_init], [ri_run]. [ri_nrun]: also by inserts, disposals, resets
+      and restarts ([NStep]), everything but reactions.
     - [done_resume]: in an [RI] state, when [es_done]'s other premises
       hold, [resume] returns a program and [es_done]'s trace premise holds
       for it; [es_done_computed] is the step itself. [deeper_resume],
       [es_deeper_computed]: the same for [es_deeper].
-    - [ri_done_computed]: along any extended run from [init], every
+    - [ri_done_computed]: along any reaction-free run from [init], every
       rewinding fiber whose remaining items are [Kept] can take [es_done]
-      with the computed resume point.
+      with the computed resume point. (Until 2026-12-28 this was stated
+      for [ERun false] from [init], which has no [OInsert] and so no
+      fiber: it held vacuously.)
 
     Hypotheses: those of [Episode.pinv_step] (a rank, [Total], and the
     service hypotheses of confluence), since the trace of a running fiber
     comes from [EPInv]; no [NoSpawn], no load bound. Runs are without
-    orchestration ([EStep false]), as for [Rewind.rewind_confluence]:
-    a reaction may break [PInv]. *)
+    reactions, which may break [PInv]. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service ServiceSeq Calculus Preservation Ordering
@@ -591,6 +593,61 @@ Section Resume.
     exact (IH (ri_step _ _ _ _ I S1)).
   Qed.
 
+  (** ** With orchestration other than reactions
+
+      [EStep false] has no [OInsert], so its runs from [init] stay empty.
+      [NStep] adds the orchestration a reaction-free run may take: insert,
+      dispose, and reset or restart of a running fiber. *)
+  Inductive NStep : State -> Ph -> State -> Ph -> Prop :=
+  | ns_ext γ ph γ' ph' : EStep false γ ph γ' ph' -> NStep γ ph γ' ph'
+  | ns_orch γ ph ℓ γ' : (forall n i, ℓ <> OReact n i) -> Rewind.orch_ok ph ℓ -> step γ ℓ = Some γ' ->
+      NStep γ ph γ' ph.
+
+  Inductive NRun : State -> Ph -> State -> Ph -> Prop :=
+  | nr_nil γ ph : NRun γ ph γ ph
+  | nr_cons γ ph γ1 ph1 γ2 ph2 : NStep γ ph γ1 ph1 -> NRun γ1 ph1 γ2 ph2 -> NRun γ ph γ2 ph2.
+
+  (** Orchestration leaves the items and the view of a rewinding fiber. *)
+  Lemma orch_rewinding (γ γ' : State) ph ℓ m f' : PhI γ ph -> fibers γ (next γ) = None ->
+    (forall n i, ℓ <> OReact n i) -> Rewind.orch_ok ph ℓ -> step γ ℓ = Some γ' ->
+    Rewinding (ph m) -> fibers γ' m = Some f' ->
+    exists f, fibers γ m = Some f /\ fcomp f' = fcomp f /\ life f' = life f.
+  Proof.
+    intros PI Hf Hr Ho H Rw Hm.
+    destruct ℓ as [c|n|n|n|n|n|n|n|n|n|n|n i|n]; try contradiction;
+      try (exfalso; exact (Hr _ _ eq_refl)); crush H; cbn in Hm, Ho; unfold fupd in Hm;
+      try (exists f'; auto; fail);
+      match type of Hm with context [m =? ?x] => destruct (Nat.eqb_spec m x) as [->|] end;
+      try (rewrite Ho in Rw; contradiction);
+      try (exists f'; auto; fail);
+      try (rewrite (ph_none _ _ _ _ _ PI (next γ) Hf) in Rw; contradiction).
+    all: injection Hm as <-; eexists; split; [eassumption | auto].
+  Qed.
+
+  Lemma ri_nstep γ ph γ' ph' : RI γ ph -> NStep γ ph γ' ph' -> RI γ' ph'.
+  Proof.
+    intros I H; destruct H as [γ ph γ' ph' H|γ ph ℓ γ' Hr Ho H]; [exact (ri_step _ _ _ _ I H)|].
+    destruct I as [P0 PI R].
+    pose proof (pinv_sw γ P0) as SI; pose proof (sinvw_wf _ _ _ _ SI) as W; pose proof (pinv_tw γ P0) as T.
+    split.
+    - exact (pstep γ γ' ℓ Hr P0 H).
+    - exact (phi_step _ _ _ _ Hbody true γ ph γ' ph W PI (es_orch K_eq_dec Σ prog drop true γ ph ℓ γ' eq_refl Ho H)).
+    - intros m f' Hm Rw.
+      assert (Hf : fibers γ (next γ) = None).
+      { destruct (fibers γ (next γ)) as [f|] eqn:E; [|reflexivity].
+        pose proof (wf_names K_eq_dec Σ prog γ W _ f E); lia. }
+      destruct (orch_rewinding γ γ' ph ℓ m f' PI Hf Hr Ho H Rw Hm) as (f & Hm0 & Ec & El).
+      rewrite Ec, El.
+      exact (trok_keep γ γ' m f SI Hm0 (nf_core γ γ' ℓ T H m f Hm0) (fun p => inilog_core γ γ' ℓ p H)
+               (fun t => oplog_core γ γ' ℓ t H) (R m f Hm0 Rw)).
+  Qed.
+
+  Lemma ri_nrun γ ph γ' ph' : RI γ ph -> NRun γ ph γ' ph' -> RI γ' ph'.
+  Proof.
+    intros I H; induction H as [γ ph|γ ph γ1 ph1 γ2 ph2 S1 Rn IH]; [exact I|].
+    exact (IH (ri_nstep _ _ _ _ I S1)).
+  Qed.
+
   (** ** The computed resume point meets the premise *)
   Theorem done_resume γ ph n f ks acc w :
     RI γ ph -> fibers γ n = Some f -> ph n = PRew ks -> life f = Unloading Σ acc w None -> Kept ks acc ->
@@ -652,18 +709,18 @@ Section Resume.
     exact (es_deeper K_eq_dec Σ prog drop b γ ph n f c ks ks' acc w P Hn Hp Hc Hl HK Hne Hnew Htr).
   Qed.
 
-  (** Along any extended run from [init] without orchestration. *)
+  (** Along any extended run from [init] without reactions. *)
   Theorem ri_done_computed γ ph n f ks acc w :
-    ERun false (@init K Σ C) (fun _ => PRun) γ ph ->
+    NRun (@init K Σ C) (fun _ => PRun) γ ph ->
     fibers γ n = Some f -> ph n = PRew ks -> life f = Unloading Σ acc w None -> Kept ks acc ->
     exists P, resume γ (drop (fcomp f) ks) (wdrop ks w) acc = Some P /\
       EStep false γ ph
         (set_fiber Σ γ n (mkFiber Σ (drop (fcomp f) ks) (parent Σ f) (disposed Σ f) (Loading Σ P acc (wdrop ks w))))
         (phset ph n (PWait (fcomp f) ks)).
-  Proof. intros Hrun; exact (es_done_computed false γ ph n f ks acc w (ri_run _ _ _ _ ri_init Hrun)). Qed.
+  Proof. intros Hrun; exact (es_done_computed false γ ph n f ks acc w (ri_nrun _ _ _ _ ri_init Hrun)). Qed.
 
   Theorem ri_deeper_computed γ ph n f c ks ks' acc w :
-    ERun false (@init K Σ C) (fun _ => PRun) γ ph ->
+    NRun (@init K Σ C) (fun _ => PRun) γ ph ->
     fibers γ n = Some f -> ph n = PGive c -> fcomp f = drop c ks ->
     life f = Unloading Σ acc w None -> Kept ks' acc ->
     ks' <> [] -> (forall k, In k ks' -> In k (cdeps c) /\ kmem k ks = false) ->
@@ -671,6 +728,6 @@ Section Resume.
       EStep false γ ph
         (set_fiber Σ γ n (mkFiber Σ (drop c (ks ++ ks')) (parent Σ f) (disposed Σ f) (Loading Σ P acc (wdrop ks' w))))
         (phset ph n (PWait c (ks ++ ks'))).
-  Proof. intros Hrun; exact (es_deeper_computed false γ ph n f c ks ks' acc w (ri_run _ _ _ _ ri_init Hrun)). Qed.
+  Proof. intros Hrun; exact (es_deeper_computed false γ ph n f c ks ks' acc w (ri_nrun _ _ _ _ ri_init Hrun)). Qed.
 
 End Resume.

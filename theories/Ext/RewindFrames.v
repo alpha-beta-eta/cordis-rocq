@@ -27,9 +27,9 @@
       frame left (the body, when none is). This is how rt.js resumes
       ([_resumeFrom] reads [at] and [out] off the last item kept).
 
-    Not here (stage Z2): that [focus] is the program [RewindResume.resume]
-    computes, and the extended steps [es_done] and [es_deeper], whose
-    program is given by a trace. Instance: Examples/RewindFramesEx.v. *)
+    Not here (stage Z2, Ext/RewindFramesResume.v): that [focus] is the
+    program [RewindResume.resume] computes, and the extended steps
+    [es_done] and [es_deeper], whose program is given by a trace. Instance: Examples/RewindFramesEx.v. *)
 
 From Stdlib Require Import List PeanoNat Bool Lia.
 From Cordis Require Import Prelude Service Calculus Preservation.

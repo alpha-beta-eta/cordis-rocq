@@ -31,8 +31,8 @@
     applied to [tt]. That a computed program is one the premise allows is
     proved in [theories/Ext/RewindResume.v] for [walk], the same walk
     without the checks and for any output type ([ri_done_computed],
-    [ri_deeper_computed]): in a reachable state the checks [rwalk] makes
-    always pass.
+    [ri_deeper_computed]): in a state reached without reactions the checks
+    [rwalk] makes always pass.
 
     The rewind. [RRewind n ks] is [es_rewind]: a running root fiber; it
     may provide keys if its program provides each of them on every path

@@ -25,7 +25,7 @@
     - [forest_deeper], [forest_deeper_unique]: the same for [es_deeper].
 
     The theorems assume [RI], which holds along every extended run without
-    orchestration from [init] ([RewindResume.ri_init], [ri_run], under the
+    reactions from [init] ([RewindResume.ri_init], [ri_nrun], under the
     service hypotheses there). The reading itself (each effectful
     instruction is one top-level node, and [it] is its item) is not
     proved, as in [EffectForest.v]. *)
