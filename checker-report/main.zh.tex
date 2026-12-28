@@ -79,7 +79,7 @@
   热门 DeepSeek Harness 插件的生命周期见证与上游反馈\par}
   {\color{LightRule}\rule{\linewidth}{0.6pt}}\\[0.8em]
   {\large [作者待定]}\\[0.25em]
-  {\small\color{SlateGray} 预印本 \quad $\cdot$ \quad 2026 年 12 月 18 日}
+  {\small\color{SlateGray} 预印本 \quad $\cdot$ \quad 2026 年 12 月 28 日}
 \end{center}
 \vspace{0.3em}
 
@@ -92,7 +92,7 @@
 为了检测真实的 Cordis 运行时，尤其是社区编写的第三方插件是否会导致系统违背上述保证，我们开发并开源了 \code{cordis-check}\footnote{开源地址：\url{https://github.com/TongmingLAIC/cordis-check}。}% TODO: confirm exact repo slug under TongmingLAIC
 。它在 dsh 内置的 Cordis 上直接运行未经修改的 npm 插件，用具备记录功能的替身替换宿主服务，驱动每个插件执行一组简短的生命周期操作序列 (卸载与重载、启动中途失败、服务晚到或重启、不同安装顺序)，并将每条保证转化为对宿主前后状态的自动比对。工具报告的每一处违规，都附带一条具体且可重放的操作序列。在下载量最高的 26 个 dsh 插件上，它报出 50 条此类序列，归结为 \textbf{15 个插件中的 22 个独立缺陷}。我们报告的 22 个缺陷全部在未修改的真实 dsh 宿主上成功复现；在全部可复现的缺陷中，仅有 2 个虽然同样出错，但真实环境下的具体故障表现与 checker 的预测不同。另对 \textbf{65 个热门包}的源码审计发现，其中 41 个使用了核心语言模型完全未覆盖的机制。
 
-基于上述发现，我们向 \textbf{22 个插件仓库提交了 32 条 issue}；截至 2026 年 12 月 18 日，已有 \textbf{24 条}修复或解决并关闭。以仅执行单次“安装—卸载—重装”的常规测试作为基线 (baseline)，受控消融实验表明该基线仅能检出 22 个缺陷中的 9 个；在此基础上引入故障注入 (即在插件启动期间主动令某次宿主接口调用抛出异常) 的代价最小，可多发现 7 个缺陷。进一步归因表明，22 个缺陷中有 8 个属于路由泄漏 (即插件停用或启动失败后，已注册的 HTTP 路径仍残留并继续响应请求)，其根源在于 dsh 宿主接口未自动托管清理——只需修改 dsh 宿主的一个文件，即可在不改动任何插件的前提下将这 8 个缺陷全部消除；其余 14 个缺陷则属于插件自身实现错误 (如遗留全局状态、未声明服务依赖、吞掉重名冲突)，需要插件作者按规范修复。
+基于上述发现，我们向 \textbf{22 个插件仓库提交了 32 条 issue}；截至 2026 年 12 月 28 日，已有 \textbf{24 条}修复或解决并关闭。以仅执行单次“安装—卸载—重装”的常规测试作为基线 (baseline)，受控消融实验表明该基线仅能检出 22 个缺陷中的 9 个；在此基础上引入故障注入 (即在插件启动期间主动令某次宿主接口调用抛出异常) 的代价最小，可多发现 7 个缺陷。进一步归因表明，22 个缺陷中有 8 个属于路由泄漏 (即插件停用或启动失败后，已注册的 HTTP 路径仍残留并继续响应请求)，其根源在于 dsh 宿主接口未自动托管清理——只需修改 dsh 宿主的一个文件，即可在不改动任何插件的前提下将这 8 个缺陷全部消除；其余 14 个缺陷则属于插件自身实现错误 (如遗留全局状态、未声明服务依赖、吞掉重名冲突)，需要插件作者按规范修复。
 
 \vspace{0.35em}
 \noindent\textbf{关键词：}插件生命周期，热重载，Cordis，基于模型的检查，DeepSeek Harness。
@@ -475,7 +475,7 @@ for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
   axis x line*=bottom, axis y line*=left,
   legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none,column sep=5pt},
   title style={font=\small\bfseries,yshift=28pt},
-  title={(b) 上游 issue (截至 12 月 18 日)},
+  title={(b) 上游 issue (截至 12 月 28 日)},
 ]
 \addplot+[fill=AccentGreen, draw=white] coordinates {(W1,8) (W2,16) (All,24)};
 \addplot+[fill=SlateGray!55, draw=white] coordinates {(W1,0) (W2,6) (All,6)};
@@ -486,7 +486,7 @@ for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
 \node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {24/32};
 \end{axis}
 \end{tikzpicture}
-\caption{(a)~65 个被审计的包 (2026-12-17 复审) 各自满足的最高性质组合，或在模型之外。“第 3 轮及复审”含第 3 轮新增的 37 个包与复审补入的 2 个包。(b)~截至 2026 年 12 月 18 日，向 22 个仓库提交的 32 条 issue 的结果。}
+\caption{(a)~65 个被审计的包 (2026-12-17 复审) 各自满足的最高性质组合，或在模型之外。“第 3 轮及复审”含第 3 轮新增的 37 个包与复审补入的 2 个包。(b)~截至 2026 年 12 月 28 日，向 22 个仓库提交的 32 条 issue 的结果。}
 \label{fig:overview}
 \end{figure}
 
@@ -529,11 +529,11 @@ checker：进程级状态、只读一次服务、\code{dsh-ops} 段序号、\cod
 
 为了检验所发现缺陷的实际工程价值并推动社区修复，我们将 26 插件基准检测与 65 个包源码审计中具有明确用户后果的问题整理为缺陷报告，分两批向 \textbf{22 个插件仓库提交了 32 条 issue} (11 月 26--28 日第一批 9 条，12 月 6 日第二批 23 条)，其中 25 条已在真实宿主上复现，7 条来自源码审查。每份报告均聚焦用户实际会遇到的故障并附上可重放步骤，刻意避免形式化术语；代码风格及纯设计层面的模型偏离均未上报。提交第二批前，我们对照各仓库最新版本与默认分支逐条复核，剔除了已修复、重复或被证伪的候选。
 
-截至 \textbf{2026 年 12 月 18 日}，32 条 issue 中已有 \textbf{24 条 (75\%) 修复或解决并关闭} (23 条在目标仓库直接修复，另 1 条互链的撞名 issue 在对方包改名后经复测关闭)，6 条未修复即关闭，仅剩 2 条仍开放且无回复 (表~\ref{tab:feedback}；完整列表见附录~\ref{app:issues})。在 6 条未修复关闭的 issue 中，有 4 条是因为未按仓库要求填写 issue 表单而被机器人自动关闭，并非技术分歧；若扣除这 4 条流程性自动关闭，实际进入维护者视野的 28 条 issue 中有 24 条 (85.7\%) 获得了修复或解决。
+截至 \textbf{2026 年 12 月 28 日}，32 条 issue 中已有 \textbf{24 条 (75\%) 修复或解决并关闭} (23 条在目标仓库直接修复，另 1 条互链的撞名 issue 在对方包改名后经复测关闭)，6 条未修复即关闭，仅剩 2 条仍开放且无回复 (表~\ref{tab:feedback}；完整列表见附录~\ref{app:issues})。在 6 条未修复关闭的 issue 中，有 4 条是因为未按仓库要求填写 issue 表单而被机器人自动关闭，并非技术分歧；若扣除这 4 条流程性自动关闭，实际进入维护者视野的 28 条 issue 中有 24 条 (85.7\%) 获得了修复或解决。
 
 \begin{table}[t]
 \centering\small
-\caption{截至 2026 年 12 月 18 日，向 22 个插件仓库提交的 32 条 issue 处理结果。}
+\caption{截至 2026 年 12 月 28 日，向 22 个插件仓库提交的 32 条 issue 处理结果。}
 \label{tab:feedback}
 \begin{tabularx}{0.88\textwidth}{@{}Lrrr@{}}
 \toprule
@@ -557,7 +557,7 @@ checker：进程级状态、只读一次服务、\code{dsh-ops} 段序号、\cod
 \end{itemize}
 
 \paragraph{Cordis 运行时层面的上游 issue。}
-除上述第三方插件仓库外，还有两条直接指向 Cordis 运行时底层语义的 issue：\href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (异步清理中的竞态，由其他开发者提交) 已于 12 月 6 日关闭；\href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (在提供者尚未卸载完毕时重新加载它导致新实例永久失败) 目前仍处于开放状态。
+除上述第三方插件仓库外，还有两条直接指向 Cordis 运行时底层语义的 issue：\href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (异步清理中的竞态，由其他开发者提交) 已于 12 月 6 日关闭；\href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (在提供者尚未卸载完毕时重新加载它导致新实例永久失败) 目前仍处于开放状态。Cordis 作者于 12 月 26 日回复，认为已有的两个修复方案 (\href{https://github.com/cordiverse/cordis/pull/359}{\code{\#359}}、\href{https://github.com/cordiverse/cordis/pull/471}{\code{\#471}}) 都不合适：在当前模型下，保证新旧提供者的生命周期不重叠是调用方的责任，例如先等待旧实例 \code{dispose()} 完成再加载新实例；若要由核心把接纳推迟到加载开始之前，更有希望的方向是让组件像 \code{inject} 那样声明 \code{provide}，这也更接近论文中的 \code{O-Insert} 规则。
 
 \section{讨论：缩小理论与现实的差距}
 \label{sec:discussion}
@@ -638,10 +638,10 @@ dsh-mobile-plugin & C & 重启后多出 1 个 fiber (偶发抖动，测试桩误
 }
 
 \clearpage
-\section{全部 32 条已提交的 issue (状态截至 2026-12-18)}
+\section{全部 32 条已提交的 issue (状态截至 2026-12-28)}
 \label{app:issues}
 
-状态于 2026-12-18 通过 GitHub CLI (\code{gh}) 获取 (台账见 \code{docs/audit/issues/README.md})。“复现”列中：\ok\ 表示提交前已在未修改的 dsh 宿主上复现，\no\ 表示仅通过阅读源码发现。修复摘要取自维护者回复、关闭 issue 的提交记录或 PR 说明。
+状态于 2026-12-28 通过 GitHub CLI (\code{gh}) 获取 (台账见 \code{docs/audit/issues/README.md})。“复现”列中：\ok\ 表示提交前已在未修改的 dsh 宿主上复现，\no\ 表示仅通过阅读源码发现。修复摘要取自维护者回复、关闭 issue 的提交记录或 PR 说明。
 
 {\footnotesize
 \begin{longtable}{@{}p{3.9cm}cc p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}@{}}

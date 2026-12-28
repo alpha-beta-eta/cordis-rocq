@@ -81,7 +81,7 @@
   for Popular DeepSeek Harness Plugins\par}
   {\color{LightRule}\rule{\linewidth}{0.6pt}}\\[0.8em]
   {\large [Authors to be agreed]}\\[0.25em]
-  {\small\color{SlateGray} Preprint \quad $\cdot$ \quad December 18, 2026}
+  {\small\color{SlateGray} Preprint \quad $\cdot$ \quad December 28, 2026}
 \end{center}
 \vspace{0.3em}
 
@@ -94,7 +94,7 @@ To prevent such failures, Cordis was designed around four guarantees: a plugin n
 To test whether real Cordis and especially community-written plugins uphold these guarantees, we built and open-sourced \code{cordis-check}\footnote{Available at \url{https://github.com/TongmingLAIC/cordis-check}.}% TODO: confirm exact repo slug under TongmingLAIC
 . It runs published npm plugins, unmodified, on dsh's own copy of Cordis with recording stand-ins for the host services, drives each plugin through short lifecycle sequences (unload and reload, a failure halfway through startup, a service that arrives late or restarts, two install orders), and turns each guarantee into an automated check comparing observed host states. Every violation it reports is backed by a concrete, replayable sequence. On the 26 most downloaded dsh plugins it reported 50 such sequences, reducing to \textbf{22 distinct defects in 15 plugins}. All 22 defects reproduced on an unmodified dsh host; among these 22 reproducible failures, only two manifested differently from what the checker predicted. A source audit of \textbf{65 popular packages} further found that 41 of them use mechanisms outside the core language altogether.
 
-From these results we filed \textbf{32 issues on 22 plugin repositories}; by December~18, 2026, \textbf{24} had been resolved and closed. Taking a plain install--dispose--reinstall test as our baseline, a controlled ablation shows that the baseline catches only 9 of the 22 defects, and that adding fault injection (making a host API call throw halfway through plugin startup) is the cheapest extension, catching 7 more. Root-cause attribution shows that 8 of the 22 defects are route leaks (HTTP paths left registered and responding after a plugin is disabled or fails mid-startup) caused by bare host APIs: a change to a single file of the dsh host eliminates all 8 without modifying any plugin. The remaining 14 defects stem from plugin-side mistakes (process-wide state, undeclared dependencies, swallowed name collisions) that require fixes in the plugins themselves.
+From these results we filed \textbf{32 issues on 22 plugin repositories}; by December~28, 2026, \textbf{24} had been resolved and closed. Taking a plain install--dispose--reinstall test as our baseline, a controlled ablation shows that the baseline catches only 9 of the 22 defects, and that adding fault injection (making a host API call throw halfway through plugin startup) is the cheapest extension, catching 7 more. Root-cause attribution shows that 8 of the 22 defects are route leaks (HTTP paths left registered and responding after a plugin is disabled or fails mid-startup) caused by bare host APIs: a change to a single file of the dsh host eliminates all 8 without modifying any plugin. The remaining 14 defects stem from plugin-side mistakes (process-wide state, undeclared dependencies, swallowed name collisions) that require fixes in the plugins themselves.
 
 \vspace{0.35em}
 \noindent\textbf{Keywords:} plugin lifecycles, hot reload, Cordis, model-based checking, DeepSeek Harness.
@@ -477,7 +477,7 @@ Before filing our second batch of issues upstream (Section~\ref{sec:issues}) we 
   axis x line*=bottom, axis y line*=left,
   legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none,column sep=5pt},
   title style={font=\small\bfseries,yshift=28pt},
-  title={(b) Upstream issues (as of Dec 18)},
+  title={(b) Upstream issues (as of Dec 28)},
 ]
 \addplot+[fill=AccentGreen, draw=white] coordinates {(W1,8) (W2,16) (All,24)};
 \addplot+[fill=SlateGray!55, draw=white] coordinates {(W1,0) (W2,6) (All,6)};
@@ -488,7 +488,7 @@ Before filing our second batch of issues upstream (Section~\ref{sec:issues}) we 
 \node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {24/32};
 \end{axis}
 \end{tikzpicture}
-\caption{(a)~For each of the 65 audited packages (2026-12-17 re-audit), the strongest set of properties whose plugin-side conditions it satisfies, or ``outside the model''. Round~3+ groups the 37 packages added in round~3 with the 2 added in the re-audit. (b)~Outcome of the 32 issues filed on 22 repositories as of December~18, 2026.}
+\caption{(a)~For each of the 65 audited packages (2026-12-17 re-audit), the strongest set of properties whose plugin-side conditions it satisfies, or ``outside the model''. Round~3+ groups the 37 packages added in round~3 with the 2 added in the re-audit. (b)~Outcome of the 32 issues filed on 22 repositories as of December~28, 2026.}
 \label{fig:overview}
 \end{figure}
 
@@ -531,11 +531,11 @@ Both parts of the prediction held: all 8 route-leak defects (36\% of the 22 defe
 
 To validate the practical impact of our findings and help get them fixed upstream, we turned the user-facing defects from the 26-plugin benchmark and the 65-package source audit into actionable bug reports, filing \textbf{32 issues on 22 plugin repositories} in two batches (9 on November~26--28, 23 on December~6); 25 had been reproduced on a real host and 7 came from reading source. Each report described a concrete problem a user could run into, gave replayable steps to reproduce it, and avoided the vocabulary of the formal model. We left out style issues and purely design-level departures from the model. Before the second batch we re-checked every candidate against the latest release and default branch, and dropped those already fixed, duplicated, or refuted.
 
-As of December~18, 2026, \textbf{24 of the 32 issues (75\%) are resolved and closed} (23 fixed by code changes, plus one cross-linked issue closed after the counterpart package renamed its conflicting entry id), 6 were closed without a fix, and only 2 remain open with no reply (Table~\ref{tab:feedback}; full list in Appendix~\ref{app:issues}). Four of the six issues closed without a fix were auto-closed by a bot because we had not used the repository's issue form rather than due to technical disagreement; excluding those four procedural closures, 24 of the 28 issues reviewed by maintainers (85.7\%) were resolved.
+As of December~28, 2026, \textbf{24 of the 32 issues (75\%) are resolved and closed} (23 fixed by code changes, plus one cross-linked issue closed after the counterpart package renamed its conflicting entry id), 6 were closed without a fix, and only 2 remain open with no reply (Table~\ref{tab:feedback}; full list in Appendix~\ref{app:issues}). Four of the six issues closed without a fix were auto-closed by a bot because we had not used the repository's issue form rather than due to technical disagreement; excluding those four procedural closures, 24 of the 28 issues reviewed by maintainers (85.7\%) were resolved.
 
 \begin{table}[t]
 \centering\small
-\caption{Outcome of the 32 issues filed on 22 plugin repositories, as of December~18, 2026.}
+\caption{Outcome of the 32 issues filed on 22 plugin repositories, as of December~28, 2026.}
 \label{tab:feedback}
 \begin{tabularx}{0.88\textwidth}{@{}Lrrr@{}}
 \toprule
@@ -559,7 +559,7 @@ Maintainers usually fixed the problem as suggested, often adding a regression te
 \end{itemize}
 
 \paragraph{Runtime-level issues in Cordis.}
-Separate from the third-party plugins, two issues on Cordis itself concern runtime behavior that the core language makes assumptions about: \href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (a race in asynchronous effect cleanup, filed by another developer) was closed on December~6, and \href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (re-plugging a provider while it is unloading, leaving the new instance permanently \code{FAILED}) remains open.
+Separate from the third-party plugins, two issues on Cordis itself concern runtime behavior that the core language makes assumptions about: \href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (a race in asynchronous effect cleanup, filed by another developer) was closed on December~6, and \href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (re-plugging a provider while it is unloading, leaving the new instance permanently \code{FAILED}) remains open. On December~26 the author of Cordis replied that neither proposed fix (\href{https://github.com/cordiverse/cordis/pull/359}{\code{\#359}}, \href{https://github.com/cordiverse/cordis/pull/471}{\code{\#471}}) is satisfactory: under the current model, keeping the lifetimes of the old and new providers from overlapping is up to the caller, for example by awaiting \code{dispose()} on the old instance before loading the new one. For the core itself to defer admission until before loading begins, the more promising direction would be for components to declare \code{provide} alongside \code{inject}, which is also closer to the \code{O-Insert} rule of the paper.
 
 \section{Discussion: Closing the Gap}
 \label{sec:discussion}
@@ -639,10 +639,10 @@ dsh-mobile-plugin & C & extra fiber after restart (intermittent, stub artifact) 
 \end{longtable}
 }
 
-\section{All 32 Filed Issues (Status as of 2026-12-18)}
+\section{All 32 Filed Issues (Status as of 2026-12-28)}
 \label{app:issues}
 
-Status read with \code{gh} on 2026-12-18 (building on the ledger in \code{docs/audit/issues/README.md}). ``Repro'': \ok\ reproduced on an unmodified dsh host before filing; \no\ found by reading source only. Fix summaries come from maintainer replies, closing commits, or PR descriptions.
+Status read with \code{gh} on 2026-12-28 (building on the ledger in \code{docs/audit/issues/README.md}). ``Repro'': \ok\ reproduced on an unmodified dsh host before filing; \no\ found by reading source only. Fix summaries come from maintainer replies, closing commits, or PR descriptions.
 
 {\footnotesize
 \begin{longtable}{@{}p{3.9cm}cc p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}@{}}

@@ -78,17 +78,17 @@
 - **仍待定 2 条**：dsh-web 的 diagrams (只在浏览器里看得到) 与 remote-bridge 的防火墙规则 (只在 Windows 上，复现要改本机防火墙)，没有在最新版上复现。
 - 此前 (11-26 起) 已用同一账号提过 9 条，其中 8 条已被修复关闭，DeepSeek-Balance-Whale-Widget#358 仍开着。
 
-## 回复情况 (2026-12-09)
+## 回复情况 (2026-12-28)
 
-两批共 32 条：11-26 至 11-28 的 9 条 (第一批，见 [FIRST-BATCH.md](FIRST-BATCH.md))，12-06 的 23 条 (第二批)。另有 lhuans/dsh-genui#31 下的一条评论，那是别人的 issue，不计。状态与评论是 2026-12-09 用 `gh` 读的；"怎么修的"取自维护者的回复、关闭它的提交或 PR，修复代码和发布包没有逐一核对。
+两批共 32 条：11-26 至 11-28 的 9 条 (第一批，见 [FIRST-BATCH.md](FIRST-BATCH.md))，12-06 的 23 条 (第二批)。另有 lhuans/dsh-genui#31 下的一条评论，那是别人的 issue，不计。状态是 2026-12-28 用 `gh` 读的；"怎么修的"取自维护者的回复、关闭它的提交或 PR，修复代码和发布包没有逐一核对。
 
 **汇总**
 
 | | 第一批 | 第二批 | 合计 |
 |---|---|---|---|
-| 已修复关闭 | 8 | 13 | 21 |
+| 已修复或解决关闭 | 8 | 16 | 24 |
 | 不修关闭 (not planned) | 0 | 6 | 6 |
-| 开着、无回复 | 1 | 4 | 5 |
+| 开着、无回复 | 1 | 1 | 2 |
 | 合计 | 9 | 23 | 32 |
 
 **逐条** ("复现"：✓ 在真实宿主上复现过，— 读源码发现)
@@ -123,10 +123,10 @@
 | [dsh-web#2115](https://github.com/zhu1090093659/dsh-web/issues/2115) | 2 | ✓ | 不修关闭 12-06 | 同上 (dsh-agents) |
 | [dsh-web#2116](https://github.com/zhu1090093659/dsh-web/issues/2116) | 2 | ✓ | 不修关闭 12-06 | 同上 (session-archive) |
 | [dsh-vision-toolkit#208](https://github.com/Anionex/dsh-vision-toolkit/issues/208) | 2 | ✓ | 开着 | 无回复 |
-| [dsh-remote#386](https://github.com/flymysql/dsh-remote/issues/386) | 2 | ✓ | 开着 | 无回复 |
+| [dsh-remote#386](https://github.com/flymysql/dsh-remote/issues/386) | 2 | ✓ | 修复关闭 12-09 | PR #391：远端 skill provider 改由 `ctx.inject(['skills'])` 子 fiber 登记，附真实 Cordis 生命周期测试 |
 | [modlens#136](https://github.com/liustack/modlens/issues/136) | 2 | ✓ | 修复关闭 12-08 | 3.28.0：三条路由 (含新加的 `/modlens/sponsor.jpg`) 经 `ctx.effect` 登记，`llm/adapters-updated` 监听挪到同一层；保留外层 try/catch，撞名降级为日志。维护者在 0.2.2-rc.5 上照我们的步骤复测，附回归测试 |
-| [lhuans/dsh-genui#32](https://github.com/lhuans/dsh-genui/issues/32) | 2 | ✓ | 开着 | 无回复 (只有我们互链的评论) |
-| [omdsh-dev/dsh-genui#490](https://github.com/omdsh-dev/dsh-genui/issues/490) | 2 | ✓ | 开着 | 无回复 (只有我们互链的评论) |
+| [lhuans/dsh-genui#32](https://github.com/lhuans/dsh-genui/issues/32) | 2 | ✓ | 修复关闭 12-11 | 0.3.5：loader 条目 id 改为 `dsh-genui` |
+| [omdsh-dev/dsh-genui#490](https://github.com/omdsh-dev/dsh-genui/issues/490) | 2 | ✓ | 解决关闭 12-14 | 对方改名后本仓库保留 `id: genui`；维护者在 0.2.2-rc.5 上按两种次序安装复测，两个条目都在 |
 
 "复现"一列取自各草稿；dsh-web 四条里 #2114–#2116 起草时是读源码发现的，提交前在最新版上复现过，这里记 ✓。
 
@@ -138,7 +138,7 @@
 
 **几点观察**
 
-- 32 条里 21 条已修。有 3 位维护者指出或更正了我们的说法：workbuddy#323 (嵌套 effect 机制)、dsh-context#291 (抢注触发不现实)、free-search#194 (改名的兼容代价)；mobile-plugin#47 是我们自己更正的。
+- 32 条里 24 条已修复或解决 (其中 omdsh-dev/dsh-genui#490 是对方仓库改名后解决的)。有 3 位维护者指出或更正了我们的说法：workbuddy#323 (嵌套 effect 机制)、dsh-context#291 (抢注触发不现实)、free-search#194 (改名的兼容代价)；mobile-plugin#47 是我们自己更正的。
 - 只读源码、没有实际运行就提交的 7 条 (第二批 6 条 + 第一批 image-gen#169)：6 条修了，只有 dsh-pet#457 被不留言关闭。
 - 关闭得最快的往往不留言 (wallpaper-engine、onebot、cost-meter)；修复走的是合并多项的 PR，要从 PR 描述里确认。
 
