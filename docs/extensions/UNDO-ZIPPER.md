@@ -1,6 +1,6 @@
 # 撤销栈是 zipper 的路径 (设计草案)
 
-2026-12-28。状态：只有设计，命题都没有验证。形式化的对象是已有的局部回卷 (`theories/Ext/Rewind.v`、`RewindResume.v`)，不引入新的行为。
+2026-12-28。状态：Z1 已完成 (`theories/Ext/RewindFrames.v`，实例 `theories/Examples/RewindFramesEx.v`)，不依赖任何公理；Z2、Z3 还没有做。形式化的对象是已有的局部回卷 (`theories/Ext/Rewind.v`、`RewindResume.v`)，不引入新的行为。
 
 ## 1. 观察
 
@@ -26,6 +26,7 @@ Frame := (at : Prog, out : option Out)
 next (POp k a κ, Some o)   := Some (κ o)
 next (PProvide k s P, _)   := Some P
 next (PSpawn c P, _)       := Some P
+next (PDone, _)            := Some PDone
 next _                     := None
 
 Path B [] B
@@ -34,14 +35,17 @@ Path B fs (at f)  →  next f = Some P  →  Path B (f :: fs) P
 
 `Path B fs P` 读作：从组件体 B 出发，经过帧 fs (最新的在前) 走到焦点 P。
 
-执行时另带一张表 `fr : nat -> list Frame`。成功的 `L-Step` 在 fiber 的表头加一帧 (当前程序，这一步的输出)；每次撤销去掉一帧；`L-Begin` 与卸载完成时清空。
+执行时另带一张表 `fr : nat -> list Frame`。成功的 `L-Step` 在 fiber 的表头加一帧 (当前程序，这一步的输出)；每次撤销去掉一帧；`L-Begin` 与卸载完成时清空。文件里 `next` 写作 `fnext` (核心里 `next` 是下一个编号)，表的更新是 `frs_step`。
+
+**反应也记一帧。** 原来的设计没有考虑 `O-React`：它给 Active 的 fiber 加一个 `USpawn` 项，程序却没有走步，帧与累加器就不再等长。现在给它记一帧，节点是 `PDone`，并令 `PDone` 的 `next` 停在原处。于是命题对包括编排在内的每一步都成立。
 
 ## 3. 要证的命题
 
 | 命题 | 内容 | 预计的证法 |
 |---|---|---|
-| `path_step` | 核心的每一步都保持：帧与累加器等长，且 Loading 时 `Path (body c) (fr n) P` | 由定义直接得到，不需要服务假设 |
-| `path_pop` | 去掉表头的帧 f，剩下的帧走到 `at f` | 对 `Path` 反演 |
+| `path_step` (已证) | 设 `WF γ`。核心的每一步，编排与反应也在内，都保持 `FrInv`：帧与累加器的项一一对应，种类与键相同 (`fits`)；从组件体经过这些帧，Loading 时走到剩下的程序 `P`，Active 时走到 `PDone`，Unloading 时走到某个程序。`path_run`：从 `init` 出发的任何执行上都成立 | 按标签分情形，不需要服务假设。`WF` 只用来说明新编号没有被占用 |
+| `path_pop`、`path_undo` (已证) | 去掉表头的帧 f，剩下的帧走到 `at f`；`L-Undo` 正是去掉这一帧 | 对 `Path` 反演 |
+| `path_suffix` (已证) | 撤销任意多项以后，剩下的帧仍是一条路径，它走到哪里只看最新的一帧 (`focus`，即那一帧的 `next`；没有帧时是组件体)。rt.js 的 `_resumeFrom` 就是这样取续点的 | 归纳 |
 | `path_tr` | 可达的执行里，设累加器的某个后缀对应迹 `evs`，相应的帧走到 P，则 `Tr c ρ evs P` | 与下一条对执行的长度一起归纳。加帧时用 `EPInv`：每个 Loading 状态的当前程序都有迹；去帧用 `tr_drop` 与 `tr_det` |
 | `frame_resume` | `es_done` 的其余前提成立时，栈顶帧的 `next` 等于 `resume` 的结果 | `path_tr`，加上 `tr_narrow` 与 `resume_tr`。`es_done`、`es_deeper` 续上的程序由前提里的迹给出，所以 `Path` 在这两步之后仍成立，也要靠这一条 |
 
@@ -50,11 +54,11 @@ Path B fs (at f)  →  next f = Some P  →  Path B (f :: fs) P
 1. **输出用实际值，不重算。** 帧里的 `out` 来自真实执行，令牌是真的；`walk` 用令牌 0 在重放的状态上重算。两者相等靠 `TokIrr` 与 `WellBehaved`，`EPInv` 的证明已经用过这些前提。所以 `path_step` 比 `frame_resume` 需要的前提少。
 2. **换了视图的 fiber。** 回卷以后程序在 `drop c ks` 下继续，组件体不变 (`Hbody`)，因此 `Path` 的起点也不变。`es_resume` 换回 `c` 时同理。
 
-带编排的执行不在内，与 `RewindResume.v` 相同。
+Z2 的两条不包括带编排的执行，与 `RewindResume.v` 相同；Z1 没有这个限制。
 
 ## 4. 得到什么，得不到什么
 
-- **得到。** 模型里"记帧"与"重放"给出同一个续点，rt.js 的 `at`、`out` 有了对应的定理。对 fork 的 freer 包是否也适用，要先对照 `Ext/ForestResume.v`：它的切点是按效应树林说的。
+- **Z2 做完以后得到。** 模型里"记帧"与"重放"给出同一个续点，rt.js 的 `at`、`out` 有了对应的定理。对 fork 的 freer 包是否也适用，要先对照 `Ext/ForestResume.v`：它的切点是按效应树林说的。
 - **得到。** 一个更直接的讲法：加载是在树上往下走，回卷是往回走。可以用在 `dsh1.rkt` 讲局部回卷的一节。
 - **得不到。** rt.js 的代码确实照此记帧，仍然靠对拍。选择点 (`frames`) 与 `par` 分支里的项也不在这个模型里，那是 `Catch.v` 与 `Par.v` 的事。
 - **不替换旧的证明。** `resume` 不需要额外的状态，仍是对外的陈述；帧只是它的另一种算法。
@@ -77,7 +81,7 @@ Path B fs (at f)  →  next f = Some P  →  Path B (f :: fs) P
 
 | 阶段 | 内容 |
 |---|---|
-| Z1 | `Ext/RewindFrames.v`：定义，`path_step`、`path_pop` |
+| Z1 | `Ext/RewindFrames.v`：定义，`path_step`、`path_pop`。**已完成** (2026-12-28)。实例取 `RewindEx.v` 的那次回卷：撤掉键 1 上的登记后，剩下的一帧走到 `P3`，正是 `es_done` 续上的程序 (`frames_resume`) |
 | Z2 | `path_tr`、`frame_resume` |
 | Z3 | 对照 fork 的 freer 包与 `ForestResume.v`，写清是否适用 |
 

@@ -173,6 +173,8 @@ theories/Examples/PublishEx.v
 theories/Ext/PublishRewind.v
 theories/Ext/PublishContrib.v
 theories/Examples/RewindGoneEx.v
+theories/Ext/RewindFrames.v
+theories/Examples/RewindFramesEx.v
 theories/Unified.v
 theories/Examples/UnifiedStore.v
 theories/Edsl/ProvLinear.v
