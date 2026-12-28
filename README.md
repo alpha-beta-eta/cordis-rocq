@@ -58,7 +58,8 @@ hold the details.
   premises; the earlier four-tier audit of the 26 most downloaded; how popularity was judged), per-plugin
   evidence in [docs/audit/plugins/](docs/audit/plugins/), issues for plugin authors and their replies in
   [docs/audit/issues/](docs/audit/issues/README.md), and how dsh dispatches events
-  ([EMIT-AUDIT.md](docs/audit/EMIT-AUDIT.md)).
+  ([EMIT-AUDIT.md](docs/audit/EMIT-AUDIT.md)), and which plugins PUBLISH.md's visibility rule would affect
+  ([publish/](docs/audit/publish/README.md)).
 - [checker/](checker/README.md): cordis-check runs real dsh plugins on the real Cordis (the copy vendored in dsh), enumerates lifecycle call
   sequences, and reports the shortest sequences that break a tier of the summary theorem
   ([REPORT.md](checker/REPORT.md), details in [FINDINGS.md](checker/FINDINGS.md)); also a static scan

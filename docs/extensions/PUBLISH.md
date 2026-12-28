@@ -1,6 +1,6 @@
 # 公布：贡献在 Active 时才对外可见 (设计草案)
 
-2026-12-28。状态：P1 至 P4 已完成。P1、P2 即第 3 节的命题 (`theories/Ext/Publish.v`、`PublishRewind.v`、`PublishContrib.v`) 与第 4 节的四个例子 (`theories/Examples/PublishEx.v`、`RewindGoneEx.v`)，不依赖任何公理。P3 是 rt.js 的过滤 (`edsl/runtime/rt.js` 的 `published`、`edsl/test/publish.js`)。P4 是真实 Cordis 上的过滤与通知：适配层 `edsl/runtime/cordis.js` 的 `Binding` 与 fork 的 `@cordisjs/contrib` (`0c1c274`)。dsh 自己的贡献表 (工具、路由) 没有改，P5 还没有做。
+2026-12-28。状态：P1 至 P5 已完成。P1、P2 即第 3 节的命题 (`theories/Ext/Publish.v`、`PublishRewind.v`、`PublishContrib.v`) 与第 4 节的四个例子 (`theories/Examples/PublishEx.v`、`RewindGoneEx.v`)，不依赖任何公理。P3 是 rt.js 的过滤 (`edsl/runtime/rt.js` 的 `published`、`edsl/test/publish.js`)。P4 是真实 Cordis 上的过滤与通知：适配层 `edsl/runtime/cordis.js` 的 `Binding` 与 fork 的 `@cordisjs/contrib` (`0c1c274`)。P5 数了 65 个真实插件 ([清单](../audit/publish/README.md))，结论是不向 dsh 建议；dsh 自己的贡献表 (工具、路由) 没有改。
 
 来源：Kiselyov 与单中杰《Delimited continuations in operating systems》(CONTEXT 2007)。Zipper 文件系统里，用户的改动在提交以前别人看不到。本文问的是：我们的加载过程能不能也这样。
 
@@ -160,7 +160,7 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 - 加载中经宿主调用自己刚登记的公开路由或工具：现在能通，以后要等到 Active。
 - `apply` 里等待一件很久才完成的事：它的贡献在此期间一直不出现。应当把这种等待移出加载过程。
 
-真实插件里有多少这样的写法，还没有数过，决定推广到宿主之前要先数。
+真实插件里这样的写法很少 ([清单](../audit/publish/README.md)，65 个插件，dsh 0.3.0-rc.4)。前两种没有；第三种明确受影响的只有 dsh-im 5.12.0，它有意先登记路由，在初始化完成以前应答"正在初始化"，按本文的规则会变成查不到。收益也少：其余插件的登记与 Active 之间没有请求能插进来。所以不把这条规则建议给宿主。若以后要推广，得先给"有意提前公布"留出路。
 
 ## 6. 比较过的别的做法
 
@@ -176,6 +176,6 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 | P2 | 3.2 节的各条，例四 | 同上。**已完成** (2026-12-28) |
 | P3 | rt.js：过滤与测试 | 例一到例四各一项测试，例四的两种写法结果相同；随机程序上，每步比较已公布的集合与从累加器算出的结果；现有对拍不变。**已完成** (2026-12-28) |
 | P4 | fork 的 contrib 包与适配层 `cordis.js`：过滤与通知 | 包的测试；提交时恰好通知一次。**已完成** (2026-12-28) |
-| P5 | 数真实插件里受影响的写法，再决定是否写进 [SUGGESTIONS.md](../SUGGESTIONS.md) | 有清单 |
+| P5 | 数真实插件里受影响的写法，再决定是否写进 [SUGGESTIONS.md](../SUGGESTIONS.md) | 有清单。**已完成** (2026-12-28)，决定不写 |
 
 分层 ([LAYERS.md](LAYERS.md)) 的层也是贡献，原则上可以同样处理，但所有者会把折叠的结果写到真实对象上，提交与离开时都要重新折叠，还没有做。
