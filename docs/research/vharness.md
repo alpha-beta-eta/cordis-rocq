@@ -13,7 +13,7 @@
 3. **信任的方向相反。** vHarness 把可信的状态收进内核，宿主（包括 Cordis 的调度）不可信，内核在旁边记账并在咽喉点拦截。本仓库的演算规定运行时（Cordis）应当怎样做，可信的是运行时，不可信的是插件，插件的义务写在 [CONTRACT.md](../CONTRACT.md)。所以 vHarness 能对付写坏了的宿主，而说不出"卸掉如同没装过"这类语义性质；我们能说出这类性质，而依赖运行时按演算实现。
 4. **veriDSH 没有替换 Cordis 的调度。** 它对 `vendor/cordis` 只改了 8 个文件（+195/−32），在 `Fiber` 旁挂一张内核管理的影子表：加载时登记"依赖谁"，卸载时先撤下、再按内核的次序排空清理。谁在什么时候加载、依赖缺了怎么办，仍由 Cordis 的 TS 代码决定。
 5. **"解除了演算的无环假设"不成立。** 论文证的无环是 G3 里的安全不变式：活动插件连同活着的提供者构成无环图。演算用无环，是把它作为活性的前提：系统会停下来、停下来时说得出缺哪条依赖、能卸干净。在 veriDSH 上实测，声明成环的插件与不带内核的 Cordis 一样永远停在 PENDING，不报错，影子图里也没有它们的边（第 4.3 节）。
-6. **本仓库审计出的问题，veriDSH 一个也没有消除。** 50 个审计见证在 veriDSH、不带内核的分叉点和 dsh 的 Cordis 上逐个结论相同；在 veriDSH 的完整宿主上，A、A′、C 类的 15 个有效场景也与同版本的 dsh 逐步一致。反倒是 veriDSH 自己的 profile 换装引入了一处异步交错：启动后不久停用插件，停用会被一次延迟发布的整体重装抹掉；"至多重启一次"的两个反例里，一个照旧复现，另一个被静默挡住，靠的是内核拒绝登记，不是调度（第 4.4 节）。这些问题出在插件义务或 Cordis 调度上，都在内核的边界之外。
+6. **本仓库审计出的问题，veriDSH 一个也没有消除。** 50 个审计见证在 veriDSH 与不带内核的分叉点上逐个结论相同（补回被新 Cordis 去掉的 `ctx.root` 后都是 50/50）；在 veriDSH 的完整宿主上跑论文的 22 个缺陷，除一个要避开启动期的换装，判定都与同版本的 dsh 相同。反倒是 veriDSH 自己的 profile 换装引入了一处异步交错：启动后不久停用插件，停用会被一次延迟发布的整体重装抹掉；"至多重启一次"的两个反例里，一个照旧复现，另一个被静默挡住，靠的是内核拒绝登记，不是调度（第 4.4 节）。这些问题出在插件义务或 Cordis 调度上，都在内核的边界之外。
 7. **论文说得过了头的地方集中在三处**：把 Cordis 之外的工作说成补上了 Cordis 演算的缺口；规范、内核源码与垫片源码都没有公开，证明无法复核；"避免 52.0%"是论证不是复现，评测只复现已知故障（第 5 节）。工程本身是扎实的：把 harness 的控制状态收进一个可验证、可复用的内核，这个思路与本仓库互补。
 
 ## 1. 材料与版本
@@ -175,33 +175,35 @@ checker 把找到的问题分成几类（[checker/REPORT.md](../../checker/REPOR
 
 读代码的判断：A、A′、C 类是插件义务的问题，发生在内核看不见的地方（插件丢掉了裸 disposer，或在登记逆之前就抛错；插件只读一次服务）；L4 出在调度，而 veriDSH 没有改调度。实测支持这个判断。
 
-**见证重放**（2026-12-26，`vharness-repro/replay.sh`）。用封存的 `checker/` 把 50 个见证在三份 Cordis 上各重放一遍：checker 默认的 dsh `9e7a095`、veriDSH、不带内核的分叉点。宿主是 checker 的桩，插件取审计时的版本。注入的计数器确认 veriDSH 一轮的 91 个子进程都实例化了内核，每个调用 708–3 153 次。
+**见证重放**（2026-12-28 在论文固定的环境里重做，`vharness-repro/replay.sh`）。用论文的 checker 把 50 个见证在几份 Cordis 上各重放一遍。宿主是 checker 的桩，插件是论文固定的版本。
 
-| | dsh `9e7a095` | veriDSH | 分叉点 |
-|---|---|---|---|
-| 复现 | 46 | 46 | 46 |
-| 未复现 | 4 | 4 | 4 |
+| Cordis | 复现 | 补回 `ctx.root` 后 |
+|---|---|---|
+| 论文用的（dsh `fcc0ad46`，4.1.0） | 50 | — |
+| veriDSH（带内核） | 46 | 50 |
+| 分叉点（不带内核） | 46 | 50 |
 
-三份逐个见证结论相同。A、A′、C 三类在 veriDSH 上全部复现。未复现的 4 个在三份上都不复现，是 checker 环境自审计以来的漂移，与内核无关。这一组只换了 Cordis，宿主服务是 checker 的桩，所以下面再在 veriDSH 的完整宿主上跑一遍。
+计数器确认 veriDSH 一轮的 91 个子进程都实例化了内核，每个调用 708–3 153 次。少的 4 个在 veriDSH 与分叉点上相同，都属于 ds-harness-remote 0.6.7（3 个，含与 dsh-remote 的组合）与 dsh-ops 0.5.5（1 个）。它们用 `ctx.root`，dsh 提交 `1511a6ed44`（2026-11-05）把它换成了 `ctx[Context.root]`，插件报 `cannot get property "root" without inject`，无法正常启动，见证里的行为没有机会发生。在两份 Cordis 上只加回这一个别名，50 个全部复现。所以这 4 个是插件与新 Cordis 不兼容，与内核无关。
 
-**完整宿主**（2026-12-28，`vharness-repro/run-ac.sh`）。从源码构建 veriDSH `ddbd1481e`（CLI 0.3.0-rc.4，内核 SHA-256 与清单一致），以 npm 发布的 dsh 0.3.0-rc.4 作对照，两者版本相同，差别只在 veriDSH 的改动。用 `checker/real/` 的方法：插件从 npm 装进全新的 web profile，宿主跑在只有回环接口的网络命名空间里，由驱动插件按场景停用、启用条目，占住路由，读路由表与 fiber 状态。插件取审计时的版本，声明的 dsh 版本不含 0.3，所以登记了版本豁免。注入宿主进程的计数器显示，veriDSH 每个宿主进程实例化 75–431 个内核，调用 3.2 万–17.1 万次（插件自己起的子进程不带内核）。
+**更正。** 2026-12-26 的第一次重放以 dsh `9e7a095` 的 Cordis（4.2.1）为对照，三份都是 46/50，当时归因于"checker 环境自审计以来的漂移"。这个归因不对：在固定环境里换上 `9e7a095` 的 Cordis，少的还是这 4 个，原因是它也没有 `ctx.root`。
 
-| 类 | 场景 | 对照 rc.4 | veriDSH |
-|---|---|---|---|
-| A | whale、dshmarket、connect-workbuddy、dsh-remote：占住一条路由后启用，中途失败；停用以后旧处理器仍在应答；撤掉占位也装不回去 | 复现 | 相同 |
-| A | 上面四个加 qqbot 的 P2：中途失败后重启 webServer，路由全部消失，插件不重新登记 | 复现 | 相同 |
-| A | free-search：占住路由时启用，插件照常 ACTIVE，路由由占位者应答 | 复现 | 相同（见下文的注） |
-| A′ | windows-mcp：正常停用以后路由仍在，并照常应答 | 复现 | 相同 |
-| C | token-diet：webServer 重启或晚到，路由不再登记，插件重启才恢复 | 复现 | 相同 |
-| C | dsh-remote：skills 重启以后，它的 skill provider 消失 | 复现 | 相同 |
-| C | free-search：systemPrompt 重启以后路由消失 | 复现 | 相同 |
-| — | dshmarket：webServer 每重启一次，多出一个 ACTIVE 的 fiber（4 → 7） | 复现 | 相同 |
-| 无效 | mobile-unload、mobile-restart：dsh-mobile-plugin 0.5.97 在两个 0.3 宿主上都让 webServer 不可用 | — | — |
-| 无效 | ds-harness-remote：在两个 0.3 宿主上装上就失败（`cannot get property "root" without inject`），晚到与重启无从比较 | — | — |
+**完整宿主**（2026-12-28 重做，`vharness-repro/host.sh`）。从源码构建的 veriDSH 0.3.0-rc.4（`ddbd1481e`）与 rc.5（`63b6da2`），各以 npm 发布的同版本 dsh 作对照。跑论文附录 A 的 22 个缺陷，用同一套自动判定，外加 7 个补充场景；再把两边的驱动记录逐步比较（`compare.mjs`）。插件声明的 dsh 版本不含 0.3，所以登记了版本豁免。计数器显示 veriDSH 每个宿主进程实例化 75–431 个内核，调用 3.2 万–17.1 万次。
 
-逐步记录在两个宿主上一致（只有 restart-providers 里一个事件的监听器列出次序不同，集合相同）。结论与只换 Cordis 时一样：veriDSH 的内核和它改过的宿主服务都没有改变这些行为。
+| | dsh（rc.4 与 rc.5 相同） | veriDSH（rc.4 与 rc.5 相同） |
+|---|---|---|
+| 原样，跑两轮 | 18/22 | 17/22 |
+| 补回 `ctx.root`，一轮 | 19/22 | 18/22 |
 
-**注：veriDSH 自己引入的一处差别。** free-search 的见证第一次跑时两边不同：在 veriDSH 上，驱动停用插件以后去占路由，发现路由还在。追下去，是停用根本没有生效。装着 dsh-free-search 时，veriDSH 启动后报"11 entries did not activate"（含 free-search 自己、`web`、`web-search-deepseek`、各个 preset，状态都是 DISPOSED），落定后约 2 秒，这些条目整体重新装一次（路由处理器换了新的函数）。在这之前停用 free-search 的条目，停用就丢了：旧实例不卸载，2 秒后换上新实例，条目最后是 ACTIVE、不带停用标记。对照 dsh 上同一序列每次都干净地卸载、返回 404。在 veriDSH rc.5（`63b6da2`，自己构建）与 npm dsh 0.3.0-rc.5 上各重复三次，结果相同，所以 rc.5 的"Drain disabled providers and account for group withdrawal during profile swaps"（提交 `d6d9f1e438`）没有修掉它。等 5 秒、错过那次整体重装再停用，两边就一致了，上表 free-search 的 A 类一行就是这样跑的。
+每一轮、每个版本，25 个场景里都有 23 个逐步相同。补回 `ctx.root` 后没有复现的是：
+
+- **free-search（A 类），只在 veriDSH 上不复现**：停用过早，被启动期的换装抹掉，见下文的注。等 5 秒再停用，两边都复现，记录逐步相同。
+- **dsh-ops，两边都不复现**：0.3 宿主登记重名的提示段时不再报错（0.2.2-rc.5 会），撞名这个触发条件没有了。checker 里注入同一个故障仍然复现。
+- **token-diet，两边都判为无结论**：装上以后路由就没有登记，判定要求的对照不成立。重启 webServer 或让它晚到也都没有，重启插件才登记，所以缺陷仍在，而且一装上就出现。
+- **mobile-plugin 的 A′，两边都没有结果**：装上后路由正常，探测途中宿主退出，没有追查原因。它的 B 类在 process 场景里两边都复现。
+
+这一轮比之前多覆盖了 B 类（进程级状态）7 个，两边全部复现。原样跑时"两个插件争 dshRemote"一条虽然判为复现，但 ds-harness-remote 其实没有启动完，要以补回 `ctx.root` 的一轮为准。结论与只换 Cordis 时一样：veriDSH 的内核和它改过的宿主服务都没有改变这些行为。
+
+**注：veriDSH 自己引入的一处差别。** free-search 的见证第一次跑时两边不同：在 veriDSH 上，驱动停用插件以后去占路由，发现路由还在。追下去，是停用根本没有生效。装着 dsh-free-search 时，veriDSH 启动后报"11 entries did not activate"（含 free-search 自己、`web`、`web-search-deepseek`、各个 preset，状态都是 DISPOSED），落定后约 2 秒，这些条目整体重新装一次（路由处理器换了新的函数）。在这之前停用 free-search 的条目，停用就丢了：旧实例不卸载，2 秒后换上新实例，条目最后是 ACTIVE、不带停用标记。对照 dsh 上同一序列每次都干净地卸载、返回 404。在 veriDSH rc.5（`63b6da2`，自己构建）与 npm dsh 0.3.0-rc.5 上各重复三次，结果相同，所以 rc.5 的"Drain disabled providers and account for group withdrawal during profile swaps"（提交 `d6d9f1e438`）没有修掉它。等 5 秒、错过那次整体重装再停用，两边就一致了。
 
 原因是推断，没有读到源码证实：free-search 启动时给 `web` 条目写配置（两边的 profile 补丁层里都有 `searchProvider: ddg`）；dsh 就地重载 `web`，veriDSH 则按它的"staged replacement stays hidden until publication"把 `web` 及其依赖者放进影子表准备，再整体发布，发布时按 profile 重建条目，把期间的停用覆盖了。这正是 vHarness 要防的那类异步交错：一个较早开始的、在途的更新，在较晚的用户操作之后才生效，把后者抹掉。它出在宿主垫片的 profile 发布上，不在内核的证明之内（第 5 节"启动进程那一层靠测试"一类）。复现脚本是 `vharness-repro/scenarios/free-search-race.json`。
 
@@ -321,6 +323,6 @@ checker 把找到的问题分成几类（[checker/REPORT.md](../../checker/REPOR
 
 不依赖源码、现在就能做的：
 
-5. ~~A、C 类在 veriDSH 的完整宿主上是否同样复现~~：已跑，相同（第 4.4 节）。完整的 A、A′、C 一组只在 rc.4 上跑了；rc.5 只跑了 free-search 的停用。
+5. ~~A、C 类在 veriDSH 的完整宿主上是否同样复现~~：已跑，相同（第 4.4 节）。rc.4 与 rc.5 都跑了论文的全部 22 个缺陷。
 6. veriDSH 跟到 rc.5 以后，上游测试失败的用例数是否仍是 9 个。
 7. 停用被抹掉一事的源码原因；是否给 vharness/veriDSH 报告。

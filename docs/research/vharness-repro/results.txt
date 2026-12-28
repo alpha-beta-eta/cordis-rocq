@@ -1,0 +1,113 @@
+# 2026-12-28 的结果, 由 README.md 的命令生成
+
+## 源码
+veridsh ddbd1481e9cfefe2dbd8b1ccc3a8bdf0fcbca0b5
+base 87df421be8935482addfe084df263cb776bed4fe
+4103c7928065dc27773b42233f013c89d9dd7a9775fdb740e01c7b454c4ff41e  vh_dsh_wasm.wasm
+
+## 见证重放 (replay.sh)
+default: 50/50
+veridsh: 46/50
+✓ 未复现  witnesses/ds-harness-remote-late-webServer.json
+✓ 未复现  witnesses/ds-harness-remote-restart-webServer.json
+✓ 未复现  witnesses/dsh-ops-fault-systemPrompt.section-2.json
+✓ 未复现  witnesses/pair-ds-harness-remote-dsh-remote.json
+base: 46/50
+✓ 未复现  witnesses/ds-harness-remote-late-webServer.json
+✓ 未复现  witnesses/ds-harness-remote-restart-webServer.json
+✓ 未复现  witnesses/dsh-ops-fault-systemPrompt.section-2.json
+✓ 未复现  witnesses/pair-ds-harness-remote-dsh-remote.json
+veridsh-root: 50/50
+base-root: 50/50
+
+## 完整宿主 host-a (host.sh)
+-- stock4: 18/22 defects reproduced on the real host
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: one route after a plain start) C-ds-harness-remote
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- veri4: 17/22 defects reproduced on the real host
+NOT reproduced  A-free-search
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: one route after a plain start) C-ds-harness-remote
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- stock5: 18/22 defects reproduced on the real host
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: one route after a plain start) C-ds-harness-remote
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- veri5: 17/22 defects reproduced on the real host
+NOT reproduced  A-free-search
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: one route after a plain start) C-ds-harness-remote
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- compare rc.4
+DIFFERENT  defect-free-search: 2 of 8 steps
+INCOMPLETE defect-mobile: no result / no result
+23/25 scenarios step-for-step the same
+-- compare rc.5
+DIFFERENT  defect-free-search: 2 of 8 steps
+INCOMPLETE defect-mobile: no result / no result
+23/25 scenarios step-for-step the same
+
+## 完整宿主 host-b (host.sh)
+-- stock4: 18/22 defects reproduced on the real host
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: one route after a plain start) C-ds-harness-remote
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- veri4: 17/22 defects reproduced on the real host
+NOT reproduced  A-free-search
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: one route after a plain start) C-ds-harness-remote
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- stock5: 18/22 defects reproduced on the real host
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: one route after a plain start) C-ds-harness-remote
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- veri5: 17/22 defects reproduced on the real host
+NOT reproduced  A-free-search
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: one route after a plain start) C-ds-harness-remote
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- compare rc.4
+DIFFERENT  defect-free-search: 2 of 8 steps
+INCOMPLETE defect-mobile: no result / no result
+23/25 scenarios step-for-step the same
+-- compare rc.5
+DIFFERENT  defect-free-search: 2 of 8 steps
+INCOMPLETE defect-mobile: no result / no result
+23/25 scenarios step-for-step the same
+
+## 完整宿主 host-root (host.sh)
+-- stock4: 19/22 defects reproduced on the real host
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- veri4: 18/22 defects reproduced on the real host
+NOT reproduced  A-free-search
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- stock5: 19/22 defects reproduced on the real host
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- veri5: 18/22 defects reproduced on the real host
+NOT reproduced  A-free-search
+NOT reproduced  A-dsh-ops
+NOT reproduced  A'-mobile-plugin
+INCONCLUSIVE (control: route after a plain start) C-token-diet
+-- compare rc.4
+DIFFERENT  defect-free-search: 2 of 8 steps
+INCOMPLETE defect-mobile: no result / no result
+23/25 scenarios step-for-step the same
+-- compare rc.5
+DIFFERENT  defect-free-search: 2 of 8 steps
+INCOMPLETE defect-mobile: no result / no result
+23/25 scenarios step-for-step the same
