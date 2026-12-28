@@ -120,7 +120,7 @@ test('撤销 provider 时先停完 consumer，再执行 provider 的清理', asy
   const provider = app.plugin((ctx) => {
     log.push('P:up')
     ctx.provide('db', db)
-    ctx.effect(() => () => log.push('P:down'))
+    ctx.effect(() => () => { log.push('P:down') })
   })
 
   const c1 = app.plugin({
@@ -139,7 +139,7 @@ test('撤销 provider 时先停完 consumer，再执行 provider 的清理', asy
     inject: ['db'],
     apply(ctx) {
       log.push('C2:up')
-      ctx.effect(() => () => log.push('C2:down'))
+      ctx.effect(() => () => { log.push('C2:down') })
     },
   })
 

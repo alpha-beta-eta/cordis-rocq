@@ -233,7 +233,7 @@ test('依赖缺失时插件等待，provider 就绪后自动加载', async () =>
   const provider = (ctx: Context) => {
     log.push('provider up')
     ctx.provide('tools', tools)
-    ctx.effect(() => () => log.push('provider down'))
+    ctx.effect(() => () => { log.push('provider down') })
   }
   const consumer = {
     inject: ['tools'],
@@ -241,7 +241,7 @@ test('依赖缺失时插件等待，provider 就绪后自动加载', async () =>
       log.push('consumer up')
       const registry = ctx.get('tools') as ToolRegistry
       ctx.effect(() => registry.register(runTestsTool))
-      ctx.effect(() => () => log.push('consumer down'))
+      ctx.effect(() => () => { log.push('consumer down') })
     },
   }
 

@@ -168,12 +168,12 @@ test('已经发出的消息是 emission，卸载不能撤回它', async () => {
 test('同步 disposer 抛错后，同一次清理中的其他 disposer 仍然执行', async () => {
   const log: string[] = []
   const ctx = install((ctx) => {
-    ctx.effect(() => () => log.push('first'))
+    ctx.effect(() => () => { log.push('first') })
     ctx.effect(() => () => {
       log.push('second')
       throw new Error('cleanup failed')
     })
-    ctx.effect(() => () => log.push('third'))
+    ctx.effect(() => () => { log.push('third') })
   })
 
   await assert.rejects(async () => ctx.dispose(), /cleanup failed/)
@@ -184,12 +184,12 @@ test('同步 disposer 抛错后，同一次清理中的其他 disposer 仍然执
 test('异步 disposer 拒绝后，同一次清理中的其他 disposer 仍然执行', async () => {
   const log: string[] = []
   const ctx = install((ctx) => {
-    ctx.effect(() => () => log.push('first'))
+    ctx.effect(() => () => { log.push('first') })
     ctx.effect(() => async () => {
       log.push('second')
       throw new Error('async cleanup failed')
     })
-    ctx.effect(() => () => log.push('third'))
+    ctx.effect(() => () => { log.push('third') })
   })
 
   await assert.rejects(async () => ctx.dispose(), /async cleanup failed/)

@@ -5,6 +5,7 @@
   "scripts": {
     "tangle": "node tools/tangle.ts",
     "pretest": "node tools/tangle.ts",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test test/*.test.ts",
+    "typecheck": "node tools/tangle.ts && deno check --no-config tools/*.ts src/*.ts scenarios/*.ts test/*.ts"
   }
 }

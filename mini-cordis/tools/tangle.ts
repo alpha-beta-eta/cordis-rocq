@@ -3,6 +3,7 @@
 
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 interface Definition {
   name: string
@@ -13,7 +14,8 @@ interface Definition {
 
 type Mode = 'define' | 'redefine' | 'append'
 
-const root = resolve(import.meta.dirname, '..')
+// 不用 import.meta.dirname：Deno 把它定为 string | undefined。resolve 去掉末尾的 /。
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const articlesDir = join(root, 'articles')
 const manifestPath = join(root, '.tangle-manifest.json')
 

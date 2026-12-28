@@ -446,11 +446,11 @@ test('同一插件的 disposer 按登记顺序的逆序执行', async () => {
   const ctx = install((ctx) => {
     ctx.effect(() => {
       order.push('first')
-      return () => order.push('undo-first')
+      return () => { order.push('undo-first') }
     })
     ctx.effect(() => {
       order.push('second')
-      return () => order.push('undo-second')
+      return () => { order.push('undo-second') }
     })
   })
 
@@ -474,11 +474,11 @@ test('子插件和父插件的 effect 按同一个逆序撤销', async () => {
   const log: string[] = []
   const app = install()
   const parent = app.plugin((ctx) => {
-    ctx.effect(() => () => log.push('parent: connection'))
+    ctx.effect(() => () => { log.push('parent: connection') })
     ctx.plugin((child) => {
-      child.effect(() => () => log.push('child: register'))
+      child.effect(() => () => { log.push('child: register') })
     })
-    ctx.effect(() => () => log.push('parent: subscription'))
+    ctx.effect(() => () => { log.push('parent: subscription') })
   })
   assert.equal(parent.fiber.children.length, 1)
 

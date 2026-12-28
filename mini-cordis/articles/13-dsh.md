@@ -153,7 +153,7 @@ test('在运行中替换 tools provider，会话保留，tool 改由新 registry
   const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: Context) => {
     log.push(`provider:${label}:start`)
     ctx.provide('tools', registry)
-    ctx.effect(() => () => log.push(`provider:${label}:stop`))
+    ctx.effect(() => () => { log.push(`provider:${label}:stop`) })
   }
 
   const testRunnerPlugin = {
@@ -225,7 +225,7 @@ test('tool 调用执行中替换 provider：旧调用跑完，provider 随后关
 
   const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: Context) => {
     ctx.provide('tools', registry)
-    ctx.effect(() => () => log.push(`provider:${label}:stop`))
+    ctx.effect(() => () => { log.push(`provider:${label}:stop`) })
   }
 
   const testRunnerPlugin = {

@@ -138,11 +138,11 @@ test('父插件退出时，子 fiber 与父插件的 effect 按登记的逆序�
   const log: string[] = []
   const app = install()
   const parent = app.plugin((ctx) => {
-    ctx.effect(() => () => log.push('parent effect'))
+    ctx.effect(() => () => { log.push('parent effect') })
     ctx.inject(['service'], (child) => {
-      child.effect(() => () => log.push('child effect'))
+      child.effect(() => () => { log.push('child effect') })
     })
-    ctx.effect(() => () => log.push('parent effect 2'))
+    ctx.effect(() => () => { log.push('parent effect 2') })
   })
   app.plugin((ctx) => ctx.provide('service', true))
   await app.settle()
@@ -166,7 +166,7 @@ test('父 fiber 因依赖变化重新激活时，子 fiber 随之重建', async 
       log.push(`parent:${version}`)
       ctx.inject(['tools'], (child) => {
         log.push(`child:${version}`)
-        child.effect(() => () => log.push(`child:${version}:down`))
+        child.effect(() => () => { log.push(`child:${version}:down`) })
       })
     },
   })

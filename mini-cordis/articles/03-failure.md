@@ -178,7 +178,7 @@ test('generator effect 在中途抛错时撤销已经 yield 的步骤', () => {
       install((ctx) => {
         ctx.effect(function* () {
           events.push('open')
-          yield () => events.push('close')
+          yield () => { events.push('close') }
           events.push('fail')
           throw new Error('boom')
         })
@@ -196,11 +196,11 @@ test('后续 effect 失败时，先前 effect 与失败 effect 的已完成步�
       install((ctx) => {
         ctx.effect(function* () {
           events.push('open')
-          yield () => events.push('close')
+          yield () => { events.push('close') }
         })
         ctx.effect(function* () {
           events.push('subscribe')
-          yield () => events.push('unsubscribe')
+          yield () => { events.push('unsubscribe') }
           throw new Error('late failure')
         })
       }),
@@ -214,9 +214,9 @@ test('generator effect 初始化成功时，按 yield 的逆序撤销', async ()
   const ctx = install((ctx) => {
     ctx.effect(function* () {
       events.push('open')
-      yield () => events.push('close')
+      yield () => { events.push('close') }
       events.push('subscribe')
-      yield () => events.push('unsubscribe')
+      yield () => { events.push('unsubscribe') }
     })
   })
 
@@ -261,7 +261,7 @@ test('generator yield 了非函数时立即回滚', () => {
     () =>
       install((ctx) => {
         ctx.effect(function* () {
-          yield () => events.push('close')
+          yield () => { events.push('close') }
           yield 'oops' as unknown as () => void
         })
       }),

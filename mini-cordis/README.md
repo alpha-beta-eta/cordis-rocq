@@ -39,6 +39,14 @@ nix shell nixpkgs#nodejs_22 -c npm test
 nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/02-order.test.ts'
 ```
 
+Node 运行 `.ts` 时只是去掉类型注解，不做类型检查。类型检查用 Deno（不需要安装 npm 依赖）：
+
+```sh
+nix shell nixpkgs#nodejs_22 nixpkgs#deno -c npm run typecheck
+```
+
+它覆盖 tangler 和全部生成文件（`tools/`、`src/`、`scenarios/`、`test/`）。
+
 ## 章节目录
 
 | 章 | 文章 | 测试 | 内容 |

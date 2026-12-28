@@ -97,7 +97,7 @@ test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', a
   const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: Context) => {
     log.push(`${label}:up`)
     ctx.provide('tools', registry)
-    ctx.effect(() => () => log.push(`${label}:down`))
+    ctx.effect(() => () => { log.push(`${label}:down`) })
   }
 
   const consumer = {
@@ -113,7 +113,7 @@ test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', a
           dispose()
         }
       })
-      ctx.effect(() => () => log.push(`consumer:${label}:down`))
+      ctx.effect(() => () => { log.push(`consumer:${label}:down`) })
     },
   }
 

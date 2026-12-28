@@ -242,12 +242,12 @@ test('已经卸载的 context 不能再登记 effect', async () => {
 test('disposer 抛错后仍会执行剩余记录', async () => {
   const log: string[] = []
   const ctx = install((ctx) => {
-    ctx.effect(() => () => log.push('first'))
+    ctx.effect(() => () => { log.push('first') })
     ctx.effect(() => () => {
       log.push('second')
       throw new Error('mini cleanup failed')
     })
-    ctx.effect(() => () => log.push('third'))
+    ctx.effect(() => () => { log.push('third') })
   })
 
   await assert.rejects(async () => ctx.dispose(), /mini cleanup failed/)
