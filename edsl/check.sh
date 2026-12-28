@@ -186,6 +186,7 @@ node test/emit.js out/racket/examples.js   # 发出事件 (edsl/EDSL.md 18): 只
 node test/persist.js out/racket/examples.js   # 持久数据 (edsl/EDSL.md 20, edsl/PERSIST.md): 写即更新、校验、升级的自动迁移
 node test/keys.js out/racket/examples.js
 node test/contrib.js out/racket/examples.js
+node test/publish.js 2000   # 贡献在 Active 时才可见 (docs/extensions/PUBLISH.md): 四个例子, 随机程序逐步核对, rewind 与完整重载公布的内容相同
 node test/ext.js out/racket/examples.js
 node test/prim.js out/racket/examples.js
 node test/proc.js out/racket/examples.js

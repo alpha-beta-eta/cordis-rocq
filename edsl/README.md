@@ -98,6 +98,7 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `test/lint.js`、`test/lint/` | lint 的反例(文件头写明角色与期望的规则)与对现有载荷的检查 |
 | `test/keys.js`、`test/keys.mjs` | 键卫生在 rt.js 与真实 Cordis 上:私有名按实例区分、私有依赖由祖先满足、导出名按优先级选与并列、子 fiber 继承选择、`keys: "core"`;Cordis 上导出名的选择器(K4)与守卫 |
 | `test/contrib.js`、`test/contrib.mjs` | 贡献键在 rt.js 与真实 Cordis 上:公开名按优先级解析、冲突是值、私有名按标记隔离、链的次序、与次序无关、标记不可伪造 |
+| `test/publish.js` | 贡献在 fiber 是 Active 时才对外可见(docs/extensions/PUBLISH.md),只在 rt.js 上:四个例子,读者看得到自己的,随机程序逐步与累加器核对,声明与不声明 rewind 公布的内容相同 |
 | `test/ext.js`、`test/ext.mjs` | 外部读取在 rt.js 与真实 Cordis 上:按回答分支、世界是确定的输入(记住回答、forgetWorld)、失败的种类、promise 回答 |
 | `test/layers.js`、`test/layers.mjs` | 分层在 rt.js 与真实 Cordis 上(`racket/layers.rkt` 生成的插件):冲突与优先级、链的次序、与次序和调度无关、覆盖式写法的对照、蹦床、漂移、被拒的 put、dsh 的 `dnsOrder`;组合层(docs/extensions/LAYERS.md 2.3):各角色的次序、认领与冲突、层截不住调用;并列报告与 `sig` 检查(2.4);对象目标的原子 put(2.5);外部写入成为 base 的策略(3.1);相对声明 `outside`(2.6) |
 | `test/scope.js` | 带作用域的反应(交集生命期)在 rt.js 上:两个方向的撤销与守卫 |

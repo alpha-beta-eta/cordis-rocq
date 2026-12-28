@@ -905,7 +905,7 @@ Worker 的 `limits` 与线程里的子进程见 10.56。
 - `chain`:这个名字下的全部贡献按全序排好:优先级高者在前(`prio_le`),同优先级按标记、再按值的规范序列化决胜。
   值里的函数都序列化成同一个占位,所以只差函数体的两份同标记贡献之间次序不定:这正是 CONTRIB.md 未决问题 3 说的
   "处理器函数本身不可比较",要靠登记时给的名字区分。
-- `contributions` 照旧给出多重集,原有的视图与测试不受影响。
+- `contributions` 照旧给出多重集,原有的视图与测试不受影响。(2026-12-28 起 rt.js 的 `resolve`、`chain`、`contributions` 只看 Active 的 fiber 的贡献与读者自己的,见 docs/extensions/PUBLISH.md;适配层还没有改。)
 
 **启动程序读不到贡献。** 语言里的 `read` 只读冻结部分 F,没有读贡献的操作,所以 `Covers contrib_meet`(启动期不在
 贡献键上 `Read`)按构造成立,即 `covers_no_read`,不用逐对检查名字。解析发生在宿主的分派里(处理请求、调用中间件),

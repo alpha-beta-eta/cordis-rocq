@@ -952,7 +952,7 @@ function seal(x, cell) {
 //     不是失败,与 conflict 同类);
 //   - 好的节点按秩从低到高逐层求最小不动点:同一层里只有正依赖,单调;负依赖只指向更低的层,已经定了。
 //   只有正条件时没有坏节点,结果是最小不动点,且对多重集单调(多一份贡献不会让别的贡献失效)。
-// 推导(都只取决于存活贡献的多重集,与贡献的先后无关):
+// 推导(都只取决于传入贡献的多重集,与贡献的先后无关;Manager 传入的是对外可见的贡献,见 published):
 //   - resolve(读者标记 q, 名字):私有名只看标记为 q 的贡献,公开名看全部;取优先级最高的那些条目,去重后没有即
 //     absent,恰好一个即 one,否则 conflict(冲突是值,不让任何 fiber 失败),冲突各方按全序排好(parties);
 //   - chain(名字):这个名字下的全部贡献按全序排好:优先级高者在前,同优先级按标记、再按值的规范序列化决胜
@@ -2106,7 +2106,7 @@ class Manager {
         const cell = { revoked: false, who: `${f.plugin.name} put ${ins.key}#${token}` };
         if (!sc) { try { checkContribution(ins.value); } catch (e) { return this._fail(f, `put ${ins.key}: ${e.message}`); } }
         // 标记由运行时填:贡献者 fiber 的作用域(贡献键的 H3)
-        b.C.push({ token, tag: f.scope, value: seal(sc ? { port: ins.key, value: ins.value } : ins.value, cell) });
+        b.C.push({ token, tag: f.scope, owner: f.id, value: seal(sc ? { port: ins.key, value: ins.value } : ins.value, cell) });
         f.acc.unshift({ kind: "put", key: this.byPid.get(b.pid), name: ins.key, pid: b.pid, token, cell });
         f.last = undefined;
         return `put ${ins.key}#${token}`;
@@ -2351,19 +2351,27 @@ class Manager {
     const hits = [...this.bindings.keys()].filter((k) => k.endsWith(`::${name}`));
     return hits.length === 1 ? this.bindings.get(hits[0]) : undefined;
   }
-  contributions(name) {
+  // 对外可见的贡献(docs/extensions/PUBLISH.md):贡献者是 Active 的那些;给了 tag 时再加上标记为 tag 的贡献,
+  // 所以插件总能看到自己的贡献。加载中、等着重载、卸载中的 fiber 的贡献仍在 b.C 里,但读不到,
+  // 于是一个 fiber 的贡献在它提交时一次出现,离开 Active 时一次消失(theories/Ext/Publish.v 的 commit_publishes、leave_hides)。
+  // 守卫 when 也只对看得到的贡献求值。
+  published(b, tag = null) {
+    return b.C.filter((c) => this.fibers.get(c.owner)?.phase === "active" || (tag !== null && c.tag === tag));
+  }
+  contributions(name, { tag = null } = {}) {
     const b = this.binding(name);
-    return b ? b.C.map((c) => c.value) : null;
+    return b ? this.published(b, tag).map((c) => c.value) : null;
   }
   // 贡献键的推导(见文件中"贡献键"一段):键可以是完整的键或名字(同 binding);tag 是读者(读私有名时要给)
   resolve(key, name, { public: pub = false, tag = null } = {}) {
     const b = this.binding(key);
-    return b ? resolveContrib(b.C, tag, name, pub) : null;
+    return b ? resolveContrib(this.published(b, tag), tag, name, pub) : null;
   }
-  chain(key, name, { public: pub = false } = {}) {
+  chain(key, name, { public: pub = false, tag = null } = {}) {
     const b = this.binding(key);
-    return b ? chainContrib(b.C, name, pub) : null;
+    return b ? chainContrib(this.published(b, tag), name, pub) : null;
   }
+  // 列出全部贡献,不过滤:与演算对拍比的是绑定的状态 bst b
   snapshot() {
     const ser = (v) => JSON.stringify(v, (_, x) => (typeof x === "function" ? "<fn>" : x));
     const keys = [...this.bindings.keys()].sort();

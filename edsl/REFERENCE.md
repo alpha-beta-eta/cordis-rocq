@@ -522,8 +522,8 @@ m.settle();
 | `writeData(id, patch)` | 宿主写持久数据，返回 `"rejected"`、`"same"`、`"restart"` 或 `"stored"` |
 | `dataOf(id)` | 当前的持久数据 |
 | `upgrade(id, plugin)` | 换上新版本，数据自动迁移，返回 `{ ok, lost }` 或 `{ ok: false, why }` |
-| `contributions(name)` | 键上的贡献值列表；导出名取当前胜出者，提供者不在时为 `null` |
-| `resolve(key, name, { public, tag })`、`chain(key, name, { public })` | 贡献键的解析与排链 |
+| `contributions(name, { tag })` | 键上对外可见的贡献值列表：贡献者是 Active 的，给了 `tag` 时加上这个标记自己的（[PUBLISH.md](../docs/extensions/PUBLISH.md)）；导出名取当前胜出者，提供者不在时为 `null` |
+| `resolve(key, name, { public, tag })`、`chain(key, name, { public, tag })` | 贡献键的解析与排链，同样只看可见的贡献 |
 | `binding(name)` | 绑定本身（`F` 与 `C`） |
 | `resources()` | `{ held, released, leaked }` |
 | `failure(id)` | `{ kind, why }` 或 `null`；`kind` 是 `operation` 或 `external` 等 |
@@ -556,7 +556,7 @@ fiber.dispose();
 
 | 导出 | 作用 |
 |---|---|
-| `contributions(ctx, key, scope?)` | 与 `Manager.contributions` 相同 |
+| `contributions(ctx, key, scope?)` | 与 `Manager.contributions` 相同，但列出全部贡献，还不按 Active 过滤 |
 | `useWorld(world)`、`forgetWorld(name)`、`reconfigure(names?)` | 外部世界，同 `rt.js`；世界的第三个参数是提问的 fiber 的 `ctx`（宿主据此找服务） |
 | `usePatient(on)` | 适配层的耐心闸门（edsl/EDSL.md 16）；`EDSL_PATIENT=1` 让整套测试在闸门下跑 |
 | `useVoidOnLeave(on)` | 离开 Active 时作废在途事件，默认开 |

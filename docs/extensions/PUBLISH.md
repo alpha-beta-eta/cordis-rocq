@@ -1,6 +1,6 @@
 # 公布：贡献在 Active 时才对外可见 (设计草案)
 
-2026-12-28。状态：P1、P2 已完成，即第 3 节的命题 (`theories/Ext/Publish.v`、`PublishRewind.v`、`PublishContrib.v`) 与第 4 节的四个例子 (`theories/Examples/PublishEx.v`、`RewindGoneEx.v`)，不依赖任何公理。运行时还没有改。
+2026-12-28。状态：P1、P2、P3 已完成。P1、P2 即第 3 节的命题 (`theories/Ext/Publish.v`、`PublishRewind.v`、`PublishContrib.v`) 与第 4 节的四个例子 (`theories/Examples/PublishEx.v`、`RewindGoneEx.v`)，不依赖任何公理。P3 是 rt.js 的过滤 (`edsl/runtime/rt.js` 的 `published`、`edsl/test/publish.js`)。适配层与 fork 的 contrib 包还没有改，真实的 Cordis 上看到的仍是全部贡献。
 
 来源：Kiselyov 与单中杰《Delimited continuations in operating systems》(CONTEXT 2007)。Zipper 文件系统里，用户的改动在提交以前别人看不到。本文问的是：我们的加载过程能不能也这样。
 
@@ -139,7 +139,10 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 
 ## 5. 运行时
 
-**rt.js。** 每份贡献多记一个 `owner` (fiber id)。`resolve`、`chain`、`contributions` 先过滤 `phase === "active"`，给了 `tag` 时再加上同标记的贡献。`snapshot()` 照旧列出全部贡献，因为与演算的对拍比较的是 `bst b`。
+**rt.js (已完成)。** 每份贡献多记一个 `owner` (fiber id)。`resolve`、`chain`、`contributions` 先过滤 `phase === "active"`，给了 `tag` 时再加上同标记的贡献。`snapshot()` 照旧列出全部贡献，因为与演算的对拍比较的是 `bst b`。
+
+- 守卫 `when` ([CONTRIB.md](CONTRIB.md) 的带条件贡献) 也只对看得到的贡献求值：条件里的名字要等贡献它的 fiber 提交才成立。`Ext/PublishContrib.v` 用的是没有守卫的 `Contrib`，所以 `seen_private` 不覆盖条件里提到公开名的私有贡献，这种私有名在别人提交前后可以读出不同的结果。
+- `test/publish.js`：第 4 节的四个例子各一项。随机程序上每走一步，核对可见的贡献恰是 Active 的 fiber 的累加器里持有的，并且没有提交也没有离开时它不变。另对同一批随机程序与同样的操作，比较声明与不声明 `rewind` 的两份执行，每次落定后公布的内容相同，包括有 fiber 还在等的状态。
 
 **fork 的 `@cordisjs/contrib`。** `Item` 多记贡献者的 fiber。过滤条件是 `ACTIVE` 或 `UPDATING`：后者按 `FiberState` 的说明仍在提供服务。`onChange` 现在每次增删都通知，应改为已公布的集合变了才通知：
 
@@ -168,8 +171,8 @@ pub γ m  := fiber m 的 pubf (m 不存在则为空)
 |---|---|---|
 | P1 | `Ext/Publish.v`：3.1 节与第 4 节的例一到例三 | 进 `_CoqProject`，不依赖公理。**已完成** (2026-12-28) |
 | P2 | 3.2 节的各条，例四 | 同上。**已完成** (2026-12-28) |
-| P3 | rt.js：过滤与测试 | 例一到例四各一项测试，例四的两种写法结果相同；随机程序上，每步比较已公布的集合与从累加器算出的结果；现有对拍不变 |
-| P4 | fork 的 contrib 包：过滤与通知 | 包的测试；提交时恰好通知一次 |
+| P3 | rt.js：过滤与测试 | 例一到例四各一项测试，例四的两种写法结果相同；随机程序上，每步比较已公布的集合与从累加器算出的结果；现有对拍不变。**已完成** (2026-12-28) |
+| P4 | fork 的 contrib 包与适配层 `cordis.js`：过滤与通知 | 包的测试；提交时恰好通知一次 |
 | P5 | 数真实插件里受影响的写法，再决定是否写进 [SUGGESTIONS.md](../SUGGESTIONS.md) | 有清单 |
 
 分层 ([LAYERS.md](LAYERS.md)) 的层也是贡献，原则上可以同样处理，但所有者会把折叠的结果写到真实对象上，提交与离开时都要重新折叠，留到 P4 之后再看。

@@ -43,7 +43,7 @@ hold the details.
   the service hypotheses by construction), [CONTRIB.md](docs/extensions/CONTRIB.md) (contribution keys),
   [LAYERS.md](docs/extensions/LAYERS.md) (overwrites as layers folded in canonical order, `theories/Services/Layer.v`).
 - [PUBLISH.md](docs/extensions/PUBLISH.md): contributions visible to others only while their fiber is Active
-  (formalized, `theories/Ext/Publish*.v`; the runtimes do not do it yet).
+  (formalized, `theories/Ext/Publish*.v`; done in `edsl/runtime/rt.js`, not yet on Cordis).
 - [UNDO-ZIPPER.md](docs/extensions/UNDO-ZIPPER.md): the undo stack with frames as a zipper path, to justify recorded
   resume points (design draft, nothing formalized yet).
 - [DIRECT-SEMANTICS.md](docs/calculus/DIRECT-SEMANTICS.md): background, the correspondence with extensible direct
