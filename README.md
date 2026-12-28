@@ -42,6 +42,9 @@ hold the details.
 - Contributions instead of overwrites: [OPLIB.md](docs/extensions/OPLIB.md) (a restricted operation library that meets
   the service hypotheses by construction), [CONTRIB.md](docs/extensions/CONTRIB.md) (contribution keys),
   [LAYERS.md](docs/extensions/LAYERS.md) (overwrites as layers folded in canonical order, `theories/Services/Layer.v`).
+- Design drafts, nothing formalized yet: [PUBLISH.md](docs/extensions/PUBLISH.md) (contributions visible to others
+  only while their fiber is Active), [UNDO-ZIPPER.md](docs/extensions/UNDO-ZIPPER.md) (the undo stack with frames as
+  a zipper path, to justify recorded resume points).
 - [DIRECT-SEMANTICS.md](docs/calculus/DIRECT-SEMANTICS.md): background, the correspondence with extensible direct
   semantics.
 - The four rounds of independent review of the theorem statements against these documents, with their coqc
