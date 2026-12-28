@@ -1,6 +1,6 @@
 # 复现论文的实验
 
-给人和 LLM 用的复现说明。论文是 [checker-report](../checker-report/)（《卸载能复原吗？》），实验程序就是本目录。照顺序执行下面的命令，每步都写了预期结果和判定方法。
+给人和 LLM 用的复现说明。论文是 [checker-report](https://github.com/alpha-beta-eta/cordis-rocq/tree/main/checker-report)（《卸载能复原吗？》），实验程序就是本目录。本目录在 cordis-rocq 仓库里，也打成了固定版本的压缩包：[checker-repro-v1](https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1)；压缩包不含论文稿，也不含 dsh、Cordis 与插件的代码。照顺序执行下面的命令，每步都写了预期结果和判定方法。
 
 要复现的结论有三个：
 
