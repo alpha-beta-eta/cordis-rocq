@@ -21,6 +21,7 @@ paths=$(node -p "require('$M').dsh.paths.join(' ')")
 if [ ! -d "$OUT/dsh/vendor" ]; then
   git -C "$DSH" archive "$commit" $paths | tar -x -C "$OUT/dsh"
 fi
+git -C "$DSH" log -1 --format='deepseek-harness %H %cd' "$commit" > "$OUT/dsh/SOURCE"   # setup.sh 读它
 echo "dsh: $commit ($paths)"
 
 node -e '

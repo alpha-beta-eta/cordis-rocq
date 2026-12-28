@@ -17,5 +17,7 @@ if [ ! -f "$HERE/.tools/typescript/lib/typescript.js" ]; then
   echo "5b4f59e15310ab17a216f5d6cf53ee476ede670f  $HERE/.tools/typescript-5.9.3.tgz" | sha1sum -c -
   tar xzf "$HERE/.tools/typescript-5.9.3.tgz" -C "$HERE/.tools" && mv "$HERE/.tools/package" "$HERE/.tools/typescript"
 fi
-git -C "$DSH" log -1 --format='deepseek-harness %H %cd' > "$HERE/.vendor/SOURCE"
+# benchmark-setup.sh 用 git archive 导出的源码不是 git 仓库, 提交号由它写在 SOURCE 里.
+if [ -f "$DSH/SOURCE" ]; then cp "$DSH/SOURCE" "$HERE/.vendor/SOURCE"
+else git -C "$DSH" log -1 --format='deepseek-harness %H %cd' > "$HERE/.vendor/SOURCE"; fi
 cat "$HERE/.vendor/SOURCE"
