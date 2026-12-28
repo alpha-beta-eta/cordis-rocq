@@ -434,7 +434,7 @@ node lint.js out/racket/tutorial.js                                          # �
 `reach.mjs` 的一行，例如 `settings: 波及 2 个组件, 每个至多一次 (greeter)`：重启 `settings` 只会让 `greeter` 跟着重来，而且至多
 一次。`lint.js` 找出这张表用到的五个载荷，列出唯一的逃生口 `tutorial/payload/store.js`，报告没有问题。
 
-**真实的 Cordis。** 下面的命令默认用 dsh 的 Cordis（`checker/setup.sh` 从 dsh 仓库复制的那份，dsh `9e7a095` 的 `@deepseek-ai/cordis@4.2.1`），不是上游 Cordis；设 `CORDIS_ENTRY` 指向别的 Cordis 的 `src/index.ts` 就换成那一份，`check.sh` 在上游 rc.16（`8dece7f`）、私有 fork 的核心（`cordis@4.0.0-rc.16+fork.10`）与基于 fork 的 dsh 的兼容包（`@deepseek-ai/cordis@4.2.1+fork.11`）上也各跑一遍（README.md "两条线"）。生成的插件经适配层 `runtime/cordis.js` 变成普通的 Cordis 插件：
+**真实的 Cordis。** 下面的命令默认用 dsh 的 Cordis（`checker/setup.sh` 从 dsh 仓库复制的那份，dsh `9e7a095` 的 `@deepseek-ai/cordis@4.2.1`），不是上游 Cordis；设 `CORDIS_ENTRY` 指向别的 Cordis 的 `src/index.ts` 就换成那一份，`check.sh` 在上游 rc.16（`8dece7f`）、私有 fork 的核心（`cordis@4.0.0-rc.16+fork.13`）与基于 fork 的 dsh 的兼容包（`@deepseek-ai/cordis@4.2.1+fork.14`）上也各跑一遍（README.md "两条线"）。生成的插件经适配层 `runtime/cordis.js` 变成普通的 Cordis 插件：
 
 ```js
 import { Context } from '@deepseek-ai/cordis'

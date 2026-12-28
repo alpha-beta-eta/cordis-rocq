@@ -408,18 +408,20 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 支持(第 29 节) |
 | `cordis@4.0.0-rc.16+fork.6` | `fork-rc16` | 私有 fork 的 `main`(`3219692`–`68c7e4a`) | 同下 | 不支持:同一个请求先 `ext` 后 `observe` 时不订阅(34.7) |
 | `cordis@4.0.0-rc.16+fork.7` | `fork-rc16` | 私有 fork 的 `main`(`82c36b2` 起) | 同下 | 不支持:加载句柄没有 `settling`,freer 没有 `acquire`(第 35 节) |
-| `cordis@4.0.0-rc.16+fork.8` | `fork-rc16` | 私有 fork 的 `main`(`8a9bd23` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version`,没有 `rawConfig` | 支持,fork 线的后端(第 33 节) |
-| `cordis@4.0.0-rc.16+fork.9` | `fork-rc16` | 私有 fork 的 `main`(`e2c953b` 起,fiber 选项 `resolve`) | 同上 | 支持,同上 |
+| `cordis@4.0.0-rc.16+fork.8` | `fork-rc16` | 私有 fork 的 `main`(`8a9bd23` 起) | 有 `_advance`、`present`、`fail`、`report`、`hold`、`reconfigure`、`load`、`version`,没有 `rawConfig` | 原先支持;12-27 起不支持,同 `.10`(22.5) |
+| `cordis@4.0.0-rc.16+fork.9` | `fork-rc16` | 私有 fork 的 `main`(`e2c953b` 起,fiber 选项 `resolve`) | 同上 | 原先支持;12-27 起不支持,同 `.10`(22.5) |
 | `cordis@4.0.0-rc.16+fork.10` | `fork-rc16` | 私有 fork 的 `main`(`8664587` 起,卸载少等一个微任务;兼容包与 `check.sh` 用的是 `95c2dc2`,其后只改了文档与注释) | 同上 | 原先支持;12-27 起与 `.8`、`.9` 一起不支持:`canUndo` 还要求不提供、没有子 fiber(22.5) |
 | `cordis@4.0.0-rc.16+fork.11` | `fork-rc16` | 私有 fork 的 `main`(`6c75e52` 起,`canUndo` 只要求没处置) | 同上 | 不支持:回卷还要求不提供(21.5) |
-| `cordis@4.0.0-rc.16+fork.12` | `fork-rc16` | 私有 fork 的 `main`(`5eb502f` 起,提供东西的 fiber 也回卷) | 同上 | 支持,fork 线的后端 |
+| `cordis@4.0.0-rc.16+fork.12` | `fork-rc16` | 私有 fork 的 `main`(`5eb502f` 起,提供东西的 fiber 也回卷) | 同上 | 不支持:回卷还要求没有子 fiber(21.6) |
+| `cordis@4.0.0-rc.16+fork.13` | `fork-rc16` | 私有 fork 的 `main`(`0abf12c` 起,有子 fiber 的 fiber 也回卷) | 同上 | 支持,fork 线的后端(第 33 节) |
 | `@deepseek-ai/cordis@4.2.1+fork.9` | `dsh-on-fork` | deepseek-harness 本地分支 `fork-core` 的兼容包(第 37 节,`ee53793`–`49f1c32`),核心是 `+fork.9` | fork 一代的探针,另有 `rawConfig`、`_checkImpl` | 不支持:volatile 配置退回旧值,换隔离域按旧域重载(37.6) |
 | `@deepseek-ai/cordis@4.2.1+fork.10` | `dsh-on-fork` | 同上(`3561a75` 起),核心是 `+fork.10` | 同上 | 不支持:freer 程序的作用套上了 4.2 的撤销规则,`par` 里的获取不按后进先出释放(37.7) |
 | `@deepseek-ai/cordis@4.2.1+fork.11` | `dsh-on-fork` | 同上(`1909126` 起),核心仍是 `+fork.10` | 同上 | 原先支持;12-27 起不支持:核心是 `+fork.10`(22.5) |
 | `@deepseek-ai/cordis@4.2.1+fork.12` | `dsh-on-fork` | 同上(`3a41d51` 起),核心是 `+fork.11` | 同上 | 不支持:核心是 `+fork.11`(21.5) |
-| `@deepseek-ai/cordis@4.2.1+fork.13` | `dsh-on-fork` | 同上(`b2d0b2b` 起),核心是 `+fork.12` | 同上 | 支持,fork 线,状态名从快照读 |
+| `@deepseek-ai/cordis@4.2.1+fork.13` | `dsh-on-fork` | 同上(`b2d0b2b` 起),核心是 `+fork.12` | 同上 | 不支持:核心是 `+fork.12`(21.6) |
+| `@deepseek-ai/cordis@4.2.1+fork.14` | `dsh-on-fork` | 同上(`d5727b7` 起),核心是 `+fork.13` | 同上 | 支持,fork 线,状态名从快照读 |
 
-fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`,加载句柄的 `settling` 与 freer 的 `acquire`(`8a9bd23`)起是 `.8`,fiber 选项 `resolve`(`e2c953b`)起是 `.9`,卸载少等一个微任务(`8664587`)起是 `.10`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄(或句柄没有 `settling`)时直接报错。代际的探针看 `Fiber.prototype`,`.6`–`.10` 是同一代;`settling` 在每次加载的句柄上,不在原型上,由 freer 自己核对。
+fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.0-rc.16+fork`,加载句柄(`3219692`)起是 `4.0.0-rc.16+fork.6`,先 `ext` 后 `observe` 也订阅(`82c36b2`)起是 `.7`,加载句柄的 `settling` 与 freer 的 `acquire`(`8a9bd23`)起是 `.8`,fiber 选项 `resolve`(`e2c953b`)起是 `.9`,卸载少等一个微任务(`8664587`)起是 `.10`,`canUndo` 只要求没处置(`6c75e52`)起是 `.11`,提供东西的 fiber 也回卷(`5eb502f`)起是 `.12`,有子 fiber 的也回卷(`0abf12c`)起是 `.13`。`.2`–`.5` 是整理 fork 历史以前的中间版本,已经合进 fork 的提交,不再存在;`+fork` 那几个提交也不登记,按 28.1 的规矩拒绝。semver 比较时忽略 `+` 之后的部分,所以 fork 里 `^4.0.0-rc.16` 的依赖照样满足。`@cordisjs/freer` 在核心没有加载句柄(或句柄没有 `settling`)时直接报错。代际的探针看 `Fiber.prototype`,`.6`–`.13` 是同一代;`settling` 在每次加载的句柄上,不在原型上,由 freer 自己核对。
 
 ### 28.2 身份从哪里来
 
@@ -435,7 +437,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 
 - `toCordis` 时查版本表、代际与适配层是否支持,不对就同步抛给宿主,插件根本装不上。
 - 每次 `apply` 再查 fiber 是不是这份 Cordis 的 `Fiber` 的实例。两份 Cordis 混用时,加载在第一条指令之前失败。
-- `test/fork.mjs` 也先认人:核心必须是 `cordis@4.0.0-rc.16+fork.10`,实物是 fork 一代。它跑的是构建出来的 `packages/core/lib`,版本号却读 `packages/core/package.json`;`.6`–`.10` 的探针分不开,`lib` 比源码旧时认不出来,所以改了 fork 的源码要先重新构建。
+- `test/fork.mjs` 也先认人:核心必须是 `cordis@4.0.0-rc.16+fork.13`,实物是 fork 一代。它跑的是构建出来的 `packages/core/lib`,版本号却读 `packages/core/package.json`;`.6`–`.13` 的探针分不开,`lib` 比源码旧时认不出来,所以改了 fork 的源码要先重新构建。
 
 ### 28.4 检查
 
@@ -447,7 +449,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 - 拿这份 Cordis 的 `Fiber` 自称表里别的版本:别的代际的因代际对不上被拒;同一代的(fork 的 `.6` 与 `.7`)探针分不开,自称不支持的那个因不支持被拒;自称不认得的版本被拒;
 - 适配层收到另一个类的 fiber 时被拒。
 
-`check.sh` 对六份都跑一遍:dsh 带的,上游 rc.14、rc.15、rc.16 各取版本表登记的提交(`1d10b98`、`2d9c081`、`8dece7f`)从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-<提交>`(12-26 起都钉在登记的提交上,不再用 `D:\cordis`、`D:\cordis-latest` 这类会被拉动的检出,也不跟着镜像分支 `upstream-main` 走;`RC14_REF`、`RC15_REF`、`RC16_REF` 可以改),fork 的工作区(rc.16+fork.10),以及试验台里的兼容包(`4.2.1+fork.11`,12-27 起,37.7)。上游在 `8dece7f` 之后到 `eb6d328`(2026-12-27 取)有 5 个提交,改核心的是 `78f7e37`(#444,`buildStack`)与 `dec9e9f`(#484,CLI 启动错误),版本号仍是 rc.16,没有登记;fork 的镜像分支 `upstream-main` 走到别处时 `check.sh` 只提示。不在的跳过,并说明跳过了哪一份。
+`check.sh` 对六份都跑一遍:dsh 带的,上游 rc.14、rc.15、rc.16 各取版本表登记的提交(`1d10b98`、`2d9c081`、`8dece7f`)从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-<提交>`(12-26 起都钉在登记的提交上,不再用 `D:\cordis`、`D:\cordis-latest` 这类会被拉动的检出,也不跟着镜像分支 `upstream-main` 走;`RC14_REF`、`RC15_REF`、`RC16_REF` 可以改),fork 的工作区(rc.16+fork.13),以及试验台里的兼容包(`4.2.1+fork.14`;兼容包 12-27 起进 `check.sh`,37.7)。上游在 `8dece7f` 之后到 `eb6d328`(2026-12-27 取)有 5 个提交,改核心的是 `78f7e37`(#444,`buildStack`)与 `dec9e9f`(#484,CLI 启动错误),版本号仍是 rc.16,没有登记;fork 的镜像分支 `upstream-main` 走到别处时 `check.sh` 只提示。不在的跳过,并说明跳过了哪一份。
 
 ### 28.5 后果与没做
 
@@ -621,7 +623,7 @@ rt.js 的限制来自 Rewind.v 的 `Kept`：留下的项都是不碰 ks 的 `UOp
 
 | | 通用线 | fork 线 |
 |---|---|---|
-| 跑在哪 | 上游 Cordis(锚定 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1(dsh `9e7a095`，0.3.0-rc.4) | 私有 fork(核心 `4.0.0-rc.16+fork.10`)，以及基于 fork 的 dsh(兼容包 `4.2.1+fork.11`，第 37 节) |
+| 跑在哪 | 上游 Cordis(锚定 rc.16，`8dece7f`)、dsh 带的 Cordis 4.2.1(dsh `9e7a095`，0.3.0-rc.4) | 私有 fork(核心 `4.0.0-rc.16+fork.13`)，以及基于 fork 的 dsh(兼容包 `4.2.1+fork.14`，第 37 节) |
 | 语义由谁实现 | 适配层自己实现：撤销栈、外部世界、持久数据，必要时碰 Cordis 的内部(第 28、29 节)；freer 程序不支持(第 34 节) | fork 的核心与包实现，适配层只做翻译 |
 | 参照 | rt.js 与演算 | 演算；rt.js 是另一份实现，不是规格 |
 | 目标 | 在现有的 Cordis 上兼容地跑 | 语义正确，适配层尽量薄 |
@@ -987,7 +989,7 @@ K 默认自动取：先用 K = 0 把同样的场景走一遍，每个节点上�
 
 - **补的那一面**:Fiber 的数字 `state`(dsh 有几处手写了 4.2 的数,如 `dsh-app-boot` 的 `FIBER_ACTIVE = 2`)、`uid`、`rawConfig`、`effectiveConfig`、`resolveConfig`、`await()`;`ctx.events/registry/reflect/logger/baseUrl`;4.2 才有的 `internal/plugin`、`internal/update`、`internal/status`、`internal/config`、`internal/commit`。
 - **打包**:esbuild 把兼容层、fork 核心与 fork 的 `@cordisjs/freer`(源码)打成一个 `lib/index.js`。freer 导出为 `freer`,和核心是同一个实例。
-- **版本号**:现在是 `4.2.1+fork.11`(37.7;核心仍是 `+fork.10`,兼容层自己改了就加一),37.6 用的是 `4.2.1+fork.10`,37.3 的对照用的是 `4.2.1+fork.9`。dsh 依赖的 `~4.2.1` 照样满足,版本表据此把它和 4.2.1 分开。
+- **版本号**:现在是 `4.2.1+fork.14`(21.6;核心是 `+fork.13`,兼容层同 `.11`;核心或兼容层改了就加一),37.7 用的是 `4.2.1+fork.11`,37.6 用的是 `4.2.1+fork.10`,37.3 的对照用的是 `4.2.1+fork.9`。dsh 依赖的 `~4.2.1` 照样满足,版本表据此把它和 4.2.1 分开。
 - **fork 为此改的**(fork `e2c953b`,核心 `4.0.0-rc.16+fork.9`):
   - 加了一个 fiber 选项 `resolve(config)`:每次加载开头、服务提交以后,由校验过的配置算出这次执行收到的配置,可以读服务。4.2 在加载开头解析配置,dsh 的 loader 的 `!!js` 配置会读服务(webserver 读 `webStartup`);fork 的校验在创建或更新时就做,与依赖无关。兼容包把 `internal/config` 的瀑布放在这里。
   - 核心内部改读 `_state`,不读公开的 `state`。
