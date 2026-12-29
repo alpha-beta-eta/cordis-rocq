@@ -44,7 +44,7 @@ PUBLISH.md 第 0 节列了现在的三个问题，在这批插件上：
 
 ## 4. 办法与限度
 
-- `run.mjs` 把每个插件在 cordis-check (`52d0617`) 的桩宿主上装一遍、卸一遍，`probe.mjs` 记下每次登记时 fiber 的状态，以及到 Active 为止还有多少个微任务，`count.mjs` 计数。宿主是 dsh 0.3.0-rc.4，Cordis 4.2.1。插件是 `D:\dsh-plugins` 里 65 个插件的最新版本。跑了三遍，计数相同：
+- `run.mjs` 把每个插件在 cordis-check (`43b477e`) 的桩宿主上装一遍、卸一遍，`probe.mjs` 记下每次登记时 fiber 的状态，以及到 Active 为止还有多少个微任务，`count.mjs` 计数。宿主是 dsh 0.3.0-rc.4，Cordis 4.2.1。插件是 `D:\dsh-plugins` 里 65 个插件的最新版本。跑了三遍，计数相同：
 
   | 登记时 fiber 的状态 | 登记数 | 插件数 |
   |---|---|---|
