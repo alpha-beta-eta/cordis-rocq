@@ -84,8 +84,8 @@
 
 \begin{abstract}
 \noindent
-DeepSeek Harness (dsh) 是建立在 JavaScript 插件运行时 Cordis 之上的 agent 宿主，支持在不重启的前提下安装、停用和升级插件。插件如果清理不彻底，程序往往不会崩溃，而是静默出错：已停用的插件仍在响应 HTTP 请求，或者重新启用的插件注册失败。Cordis 的论文证明了四条性质：插件不会在依赖缺失时运行、加载和卸载总会完成、停用后宿主恢复原状、最终状态不受服务上线和重启时机的影响。不过，这些证明都有一个前提：插件要遵守一组规范。真实的插件做到了吗？针对其中的后两条性质，我们编写了一个检查器\footnote{本文实验所用的程序、全部见证与复现说明 (MIT 许可证)：\url{https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1}。}%
-：它在 dsh 内置的 Cordis 上运行未经修改的 npm 插件，执行卸载再重装、启动中途注入故障、服务重启等操作序列，自动比对前后状态，并为每处违规给出可重放的见证。在下载量最高的 26 个插件上，它发现了 \textbf{15 个插件中的 22 个独立缺陷}，其中多数是只做“安装—卸载—重装”的常规测试发现不了的，有一部分要在启动中途失败时才会出现。这些缺陷都在真实 dsh 宿主上得到确认，只有个别缺陷的后果与检查器的预测不同。有 8 个缺陷是路由泄漏，只改宿主的一个文件就能消除。我们向上游提交了 \textbf{32 条 issue}，截至 2026 年 12 月 28 日已解决 \textbf{25 条}。
+DeepSeek Harness (dsh) 是建立在 JavaScript 插件运行时 Cordis 之上的 agent 宿主，支持在不重启的前提下安装、停用和升级插件。插件如果清理不彻底，程序往往不会崩溃，而是静默出错：已停用的插件仍在响应 HTTP 请求，或者重新启用的插件注册失败。Cordis 的论文证明了四条性质：插件不会在依赖缺失时运行、加载和卸载总会完成、停用后宿主恢复原状、最终状态不受服务上线和重启时机的影响。不过，这些证明都有一个前提：插件要遵守一组规范。真实的插件做到了吗？针对其中的后两条性质，我们编写了一个检查器\footnote{本文实验所用的程序、全部见证与复现说明 (MIT 许可证)：\url{https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v2}。}%
+：它在 dsh 内置的 Cordis 上运行未经修改的 npm 插件，执行卸载再重装、启动中途注入故障、服务重启等操作序列，自动比对前后状态，并为每处违规给出可重放的见证。见证 (witness) 指的是一条暴露出违规的具体操作序列 (例如“启动、安装、卸载”)，连同由此观察到的状态差异。在下载量最高的 26 个插件上，它发现了 \textbf{15 个插件中的 22 个独立缺陷}，其中多数是只做“安装—卸载—重装”的常规测试发现不了的，有一部分要在启动中途失败时才会出现。这些缺陷都在真实 dsh 宿主上得到确认，只有个别缺陷的后果与检查器的预测不同。有 8 个缺陷是路由泄漏，只改宿主的一个文件就能消除。我们向上游提交了 \textbf{32 条 issue}，截至 2026 年 12 月 28 日已解决 \textbf{25 条}。
 
 \vspace{0.35em}
 \noindent\textbf{关键词：}插件生命周期，热重载，Cordis，基于模型的检查，DeepSeek Harness。
@@ -475,7 +475,7 @@ ctx.effect(() => ctx.webServer.register(route))
 \end{itemize}
 在真实宿主上，这只需改动 dsh Web 服务器包中的一个文件 (\nolinkurl{@deepseek-ai/dsh-host-webserver/lib/index.js}，补丁由复现包中的 \code{checker/real/contrib-host.mjs} 生成)。
 
-H1 与 H2 要分开检验：“启动失败泄漏”在真实宿主上靠重名触发，而 H2 让重名不再抛错，启动也就不会失败。所以我们另做了一个只含 H1 的宿主，重名照旧抛错\footnote{该宿主由同一脚本加 \code{--h1} 选项生成。这个选项是复现包 v1 发布之后加的，将收入 v2 (附录~\ref{app:repro})。}。检查器中也做了相应的改动，范围比真实补丁略大 (附录~\ref{app:extra})。结果见表~\ref{tab:patch}。
+H1 与 H2 要分开检验：“启动失败泄漏”在真实宿主上靠重名触发，而 H2 让重名不再抛错，启动也就不会失败。所以我们另做了一个只含 H1 的宿主，重名照旧抛错\footnote{该宿主由同一脚本加 \code{--h1} 选项生成。}。检查器中也做了相应的改动，范围比真实补丁略大 (附录~\ref{app:extra})。结果见表~\ref{tab:patch}。
 
 \begin{table}[t]
 \centering\small
@@ -700,7 +700,7 @@ LLM 根据插件源码和我们前期的排查结论，提出了五组共 15 条
 我们计划让检查器主动探索不同的调度，补齐更多宿主服务的专用测试桩，并支持插件的浏览器端代码。检查器只能看到实际走到的代码，所以我们还打算配合静态分析：先根据类型信息找出被丢弃或登记过晚的清理函数，再交给检查器动态确认。初步尝试表明，两种方法各能发现一些对方漏掉的问题。在理论一侧，我们计划让形式化模型也能刻画非托管清理和进程级状态；检查器也有待跟进形式化的最新变化 (附录~\ref{app:calculus})。
 
 \paragraph{相关工作。}
-\textbf{Cordis 与 dsh 生态。}\code{cordis-rocq}~\cite{cordisrocq} (提交 \code{2cb2ca4}) 用从 Rocq 演算中抽取出的状态转移函数，对 Cordis 运行时 (dsh 提交 \code{fcc0ad46} 所带的版本与上游提交 \code{7f92195}) 做了约 27 万条脚本的差分测试，只在两处已知的设计差异上不一致；还用声明式的嵌入式 DSL 改写了 15 个真实 dsh 插件，使它们按构造满足大部分生命周期义务。\code{cordis-lint}~\cite{cordislint} (提交 \code{38dd539}) 为 TypeScript 插件提供静态检查规则，以及能托管生命周期的插件运行时 \code{cordis-safe}。
+\textbf{Cordis 与 dsh 生态。}\code{cordis-rocq}~\cite{cordisrocq} (提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}}) 用从 Rocq 演算中抽取出的状态转移函数，对 Cordis 运行时 (dsh 提交 \code{fcc0ad46} 所带的版本与上游提交 \code{7f92195}) 做了约 27 万条脚本的差分测试，只在两处已知的设计差异上不一致；还用声明式的嵌入式 DSL 改写了 15 个真实 dsh 插件，使它们按构造满足大部分生命周期义务。\code{cordis-lint}~\cite{cordislint} (提交 \code{38dd539}) 为 TypeScript 插件提供静态检查规则，以及能托管生命周期的插件运行时 \code{cordis-safe}。
 
 \textbf{vHarness。}\code{vHarness}~\cite{vharness2026} (在 dsh 上实现为 \code{veriDSH}) 把 agent 宿主的异步控制面状态移入经 Verus 验证的 Rust/Wasm 微内核，保障异步中断下的提示词与工具调用配对、受控的工具执行，以及先停用依赖者、再逆序执行\emph{已登记}的清理函数的插件卸载。宿主服务与插件留在内核之外，不作验证；本文检查的正是这些部分是否履行了生命周期义务，两者互补。实测也印证了这一点：我们在 \code{veriDSH} 与原生 dsh 上重放了本文的见证与缺陷，补回新版 Cordis 移除的 \code{ctx.root} 后，除 \code{dsh-free-search} 的一个缺陷需要避开启动期外，结果相同 (附录~\ref{app:veridsh})。
 
@@ -710,10 +710,10 @@ LLM 根据插件源码和我们前期的排查结论，提出了五组共 15 条
 
 作为新一代 LLM agent 宿主，dsh 依托 Cordis 承诺：插件可以随时安装、停用和升级，而且不留痕迹。在形式化模型中，只要插件履行各自的义务，所用的服务也满足规格，这一承诺就是一条定理；但在开放的真实插件生态里，它还远未成为现实。
 
-我们的实证研究表明，这一差距由几方面共同造成：非托管的宿主接口把清理全交给插件，很容易出错；不少插件没有登记清理、没有声明依赖，或者吞掉了冲突；运行时放行了模型所禁止的冲突；形式化模型本身也还没有刻画真实宿主的若干行为。好消息是，只改宿主 Web 服务器的一个文件，就能消除全部 8 个路由泄漏缺陷；我们提交的 32 条 issue，也有 25 条得到社区维护者解决，其中 24 条只用了约一周。在宿主接口与运行时改进到位之前，要让 agent 宿主的热重载可靠，关键是把自动化检查与明确的插件开发规范结合起来。
+我们的实证研究表明，这一差距由几方面共同造成：非托管的宿主接口把清理全交给插件，很容易出错；不少插件没有登记清理、没有声明依赖，或者吞掉了冲突；运行时放行了模型所禁止的冲突；形式化模型本身也还没有刻画真实宿主的若干行为。好消息是，只改宿主 Web 服务器的一个文件，就能消除全部 8 个路由泄漏缺陷；我们提交的 32 条 issue，也有 25 条得到社区维护者解决，其中 24 条只用了约一周。在宿主接口与运行时改进到位之前，把自动化检查与明确的插件开发规范结合起来，是让 agent 宿主的热重载变得可靠的一条可行途径。
 
 \paragraph{代码与数据获取。}
-本文实验所用的检查器、全部 50 个见证与审计记录已打包为复现包，以 MIT 许可证公开：\url{https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1}。包的内容、校验值与复现命令，以及发布后补做、将收入 v2 的实验，见附录~\ref{app:repro}。
+本文实验所用的检查器、全部 50 个见证与审计记录已打包为复现包，以 MIT 许可证公开：\url{https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v2}。包的内容、校验值与复现命令，见附录~\ref{app:repro}。
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -819,7 +819,7 @@ Issue & 批次 & 复现 & 状态 & 维护者回应 / 结果 \\
 \href{https://github.com/elysia395/dsh-wallpaper-engine/issues/507}{dsh-wallpaper-engine\#507} & 2 & \ok & 12-06 修复 & PR \#510：诊断接口迁至插件专属路径下；未留言直接关闭 \\
 \href{https://github.com/mario841859784/dsh-onebot/issues/72}{dsh-onebot\#72} & 2 & \ok & 12-06 修复 & 提交 \code{2e5c0e6}：改为在 \code{apply} 中同步校验并抛错；未留言直接关闭 \\
 \href{https://github.com/shaobeichen/dsh-pocket/issues/254}{dsh-pocket\#254} & 2 & \no & 12-06 修复 & v2.13.3 (\code{5e5c6d8})：按建议加入 \code{disposed} 状态检查 \\
-\href{https://github.com/shaobeichen/dsh-pocket/issues/255}{dsh-pocket\#255} & 2 & \no & 12-06 修复 & v2.13.3 (\code{5e5c6d8})：改动范围比建议更审慎，卸载时自动恢复 \\
+\href{https://github.com/shaobeichen/dsh-pocket/issues/255}{dsh-pocket\#255} & 2 & \no & 12-06 修复 & v2.13.3 (\code{5e5c6d8})：改动范围比建议更小，卸载时自动恢复 \\
 \href{https://github.com/MichengAI/dsh-skills-manager/issues/106}{dsh-skills-manager\#106} & 2 & \no & 12-07 修复 & 1.5.8：将生命周期接入 \code{AbortController}，卸载时中止 Git 子进程 \\
 \href{https://github.com/Han-1413141/dsh-cost-meter/issues/643}{dsh-cost-meter\#643} & 2 & \no & 12-07 修复 & PR \#646 (v1.9.105)：卸载时释放在服务提供者 fiber 上登记的 effect；未留言 \\
 \href{https://github.com/drscrewdriver/dsh-prime-memory/issues/65}{dsh-prime-memory\#65} & 2 & \no & 12-07 修复 & PR \#69：在每处资源创建点就地登记清理 \\
@@ -854,7 +854,7 @@ Issue & 批次 & 复现 & 状态 & 维护者回应 / 结果 \\
 \end{itemize}
 
 \paragraph{更新的宿主。}
-我们又在 dsh 0.3.0-rc.5 (Cordis 4.2.1) 与 0.4.0-rc.1 (Cordis 4.3.0) 上重跑了同样的场景。正文所测的旧版插件分别复现 18 个和 17 个，最新版插件都复现 7 个 (与上面仍在的 8 个相比，少了无法判定的 \code{dsh-token-diet})。旧版插件未复现的几个，都是因为插件与新宿主不兼容或场景没有跑成，不能算作修好。所以上面修好的缺陷都来自插件作者的修复；升级宿主带来的变化，只观察到 \code{dsh-ops} 的重名触发条件消失这一处，插件自身的问题还在。
+我们又在 dsh 0.3.0-rc.5 (Cordis 4.2.1) 与 0.4.0-rc.1 (Cordis 4.3.0) 上重跑了同样的场景。正文所测的旧版插件都复现 18 个，最新版插件都复现 7 个 (与上面仍在的 8 个相比，少了无法判定的 \code{dsh-token-diet})。旧版插件未复现的几个，都是因为插件与新宿主不兼容或场景没有跑成，不能算作修好。所以上面修好的缺陷都来自插件作者的修复；升级宿主带来的变化，只观察到 \code{dsh-ops} 的重名触发条件消失这一处，插件自身的问题还在。
 
 \section{补充实验：宿主改动的分别检验与安装顺序}
 \label{app:extra}
@@ -914,7 +914,7 @@ Issue & 批次 & 复现 & 状态 & 维护者回应 / 结果 \\
 \section{审计之后形式化的变化}
 \label{app:calculus}
 
-表~\ref{tab:tiers} 与源码审计依据的是 \code{cordis-rocq} 的提交 \code{2cb2ca4}。本节对照提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/dff675d}{\code{dff675d}} (2026-12-28)，说明此后改了什么、对本文有何影响。
+表~\ref{tab:tiers} 与源码审计依据的是 \code{cordis-rocq} 的提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}}。本节对照提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/dff675d}{\code{dff675d}} (2026-12-28)，说明此后改了什么、对本文有何影响。
 
 \paragraph{变了什么。}
 核心演算的规则没有变，变的是定理的前提与结论：
@@ -942,13 +942,13 @@ Issue & 批次 & 复现 & 状态 & 维护者回应 / 结果 \\
 \paragraph{复现包。}
 复现包的发布信息如下：
 \begin{itemize}[nosep,leftmargin=1.5em]
-  \item 地址：\url{https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1}
-  \item 文件：\nolinkurl{cordis-checker-repro-v1.tar.gz}
-  \item SHA-256：\nolinkurl{91876aa1bffdcb5b56ab01db}\allowbreak\nolinkurl{41bb3f2c}\allowbreak\nolinkurl{52b9f2ae58dbe4c9e747d052bfec9051}
+  \item 地址：\url{https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v2}
+  \item 文件：\nolinkurl{cordis-checker-repro-v2.tar.gz}
+  \item SHA-256：\nolinkurl{5409c8c826b4048446ef6a79}\allowbreak\nolinkurl{50dc2abd}\allowbreak\nolinkurl{089c229e2d346ecf6c287baf94243af6}
 \end{itemize}
-包内有检查器、全部 50 个见证、版本清单 (\nolinkurl{checker/benchmark.json})、真实宿主的复现脚本与宿主补丁脚本 (\nolinkurl{checker/real/})、65 个包的审计记录 (\nolinkurl{docs/audit/PLUGIN-AUDIT.md}) 与 32 条 issue 台账 (\nolinkurl{docs/audit/issues/})。dsh、Cordis 与各插件的代码不在包内，由脚本按固定的版本与哈希下载；插件的间接依赖与宿主的 lockfile 固定在 \nolinkurl{checker/real/locks/}。Rocq 形式化证明以及与 \code{veriDSH} 的对照脚本 (\nolinkurl{docs/research/vharness-repro/}) 见 \code{cordis-rocq} 仓库~\cite{cordisrocq}。核对表~\ref{tab:tiers} 时，请使用提交 \code{2cb2ca4}，不要用复现包标签所在的提交 (它更晚，定理前提已有变化)：定理的陈述在 \nolinkurl{theories/Summary.v}，S1--C5 的定义及其与定理前提的对应在 \nolinkurl{docs/audit/PLUGIN-AUDIT.md}。
+包内有检查器、全部 50 个见证、版本清单 (\nolinkurl{checker/benchmark.json})、真实宿主的复现脚本与宿主补丁脚本 (\nolinkurl{checker/real/})、65 个包的审计记录 (\nolinkurl{docs/audit/PLUGIN-AUDIT.md}) 与 32 条 issue 台账 (\nolinkurl{docs/audit/issues/})。dsh、Cordis 与各插件的代码不在包内，由脚本按固定的版本与哈希下载；插件的间接依赖与宿主的 lockfile 固定在 \nolinkurl{checker/real/locks/}。Rocq 形式化证明以及与 \code{veriDSH} 的对照脚本 (\nolinkurl{docs/research/vharness-repro/}) 见 \code{cordis-rocq} 仓库~\cite{cordisrocq}。核对表~\ref{tab:tiers} 时，请使用提交 \href{https://github.com/alpha-beta-eta/cordis-rocq/tree/2cb2ca44ec79571010c0f5b526814d64ca8d9edf}{\code{2cb2ca4}}，不要用复现包标签所在的提交 (它更晚，定理前提已有变化)：定理的陈述在 \nolinkurl{theories/Summary.v}，S1--C5 的定义及其与定理前提的对应在 \nolinkurl{docs/audit/PLUGIN-AUDIT.md}。
 
-上述复现包是 v1。以下实验是 v1 发布之后补做的，不在其中，将收入复现包 v2 (尚未上传)：只含 H1 的真实宿主、在检查器中分开测试 H1 与 H2、“常规测试加故障注入”的配置、276 对插件的安装顺序，以及附录~\ref{app:latest} 的新版本补测。扩充样本的检查器补跑没有逐条归因，不收入 v2。
+上述复现包是第 2 版 (v2)，与 v1 相比增加了以下实验：只含 H1 的真实宿主、在检查器中分开测试 H1 与 H2、“常规测试加故障注入”的配置、276 对插件的安装顺序，以及附录~\ref{app:latest} 的新版本补测。v2 还修正了 v1 的一处安装错误：在没有装过真实宿主的机器上，v1 的安装脚本会中途报错，真实宿主上的实验因此无法运行；本文的数字不受影响。扩充样本的检查器补跑没有逐条归因，未收入。
 
 \paragraph{复现方法。}
 按包内的 \nolinkurl{checker/REPRODUCE.md} 准备好环境 (Linux 或 WSL2) 后，在 \nolinkurl{checker/} 目录下执行以下命令，分别对应本文的三个主要结果；各步的预期结果与判定方法也写在该文件中。
