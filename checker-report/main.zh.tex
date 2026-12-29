@@ -675,7 +675,7 @@ LLM 根据插件源码和我们前期的排查结论，提出了五组共 15 条
 \end{itemize}
 
 \paragraph{Cordis 运行时层面的上游 issue。}
-另有两条 issue 针对 Cordis 运行时本身：\href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (异步清理中的竞态，由其他开发者提交) 已于 12 月 6 日关闭；\href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (在提供者尚未卸载完毕时重新加载它，新实例会永久失败，由 \code{cordis-rocq} 的一位贡献者提交) 仍然开放。Cordis 作者于 12 月 26 日回复，认为已有的两个修复方案 (\href{https://github.com/cordiverse/cordis/pull/359}{\code{\#359}}、\href{https://github.com/cordiverse/cordis/pull/471}{\code{\#471}}) 都不合适：在当前模型下，应由调用方保证新旧提供者的生命周期不重叠；若要由核心处理，更有希望的方向是让组件像 \code{inject} 那样声明 \code{provide}。
+另有两条 issue 针对 Cordis 运行时本身：\href{https://github.com/cordiverse/cordis/issues/305}{\code{cordiverse/cordis\#305}} (异步清理中的竞态，由其他开发者提交) 已于 12 月 6 日关闭；\href{https://github.com/cordiverse/cordis/issues/358}{\code{cordiverse/cordis\#358}} (在提供者尚未卸载完毕时重新加载它，新实例会永久失败，由 \code{cordis-rocq} 的一位贡献者提交) 已于 12 月 29 日修复。Cordis 作者曾在 12 月 26 日回复，认为当时的两个修复方案 (\href{https://github.com/cordiverse/cordis/pull/359}{\code{\#359}}、\href{https://github.com/cordiverse/cordis/pull/471}{\code{\#471}}) 都不合适：在当时的模型下，应由调用方保证新旧提供者的生命周期不重叠；若要由核心处理，更有希望的方向是让组件像 \code{inject} 那样声明 \code{provide}。12 月 29 日，作者按这一方向合并了 \href{https://github.com/cordiverse/cordis/pull/503}{\code{\#503}}：组件预先声明 \code{provide}，服务名仍被占用时，新实例停在 \code{PENDING}，等名字释放后再自动启动。截至 12 月 29 日，这一改动尚未随版本发布；我们只在合并后的提交 \href{https://github.com/cordiverse/cordis/tree/2fa90867e9c56dd603505044a90ad3adfabdc595}{\code{2fa9086}} 上用小例子确认了上述行为，没有在 dsh 上测试。
 
 \section{讨论：缩小理论与现实的差距}
 \label{sec:discussion}
@@ -685,7 +685,7 @@ LLM 根据插件源码和我们前期的排查结论，提出了五组共 15 条
 \begin{enumerate}[nosep,leftmargin=1.5em]
   \item \textbf{dsh 宿主 (8 个)。}让 \code{webServer} 自动托管清理函数 (第~\ref{sec:hostchange}~节)，同样非托管的 \code{settings.configure} 也应一并改掉。路径冲突则要有明确的策略，返回 409 或按优先级裁决，而不是抛出错误，任由插件捕获后忽略；无论哪种，都要把冲突报告给用户，否则落败的一方仍会静默失效。
   \item \textbf{插件作者 (14 个)。}登记每一项副作用，用 \code{inject} 声明依赖，允许 \code{apply} 重跑，不吞掉重名冲突。这些事宿主无法代劳，但往往不难：例如批量注册的路由泄漏，只需把每次注册分别包进 \code{ctx.effect}。开发时用静态 lint 规则与能托管生命周期的运行时~\cite{cordislint}，再在持续集成 (CI) 中运行这类检查器，有助于在发版前发现缺陷。
-  \item \textbf{Cordis 运行时 (1 个)。}在插入插件时就检查服务重名与循环依赖，形式化模型正是在这一步拒绝两者。服务与路由不同，依赖者需要一个确定的提供者，所以适合直接拒绝。要做到这一点，插件得像声明 \code{inject} 那样预先声明 \code{provide}；Cordis 作者在 \code{cordis\#358} 的回复中也认为这是更有希望的方向 (第~\ref{sec:issues}~节)。目前 Cordis 要等第二个提供者运行到 \code{provide} 才发现重名，而且从不报告循环依赖。提前检查能把 \code{dshRemote} 冲突和永远停在 \code{PENDING} 的插件变成用户可见的错误，受益的是所有基于 Cordis 的宿主。
+  \item \textbf{Cordis 运行时 (1 个)。}在插入插件时就检查服务重名与循环依赖，形式化模型正是在这一步拒绝两者。服务与路由不同，依赖者需要一个确定的提供者，所以适合直接拒绝。要做到这一点，插件得像声明 \code{inject} 那样预先声明 \code{provide}。本文所测的 Cordis 版本都要等第二个提供者运行到 \code{provide} 才发现重名，而且从不报告循环依赖。上游主线已在 \code{\#503} 中改为预先声明 (第~\ref{sec:issues}~节)，在启动前就检查重名，但处理方式是让后来者排队等待，而不是拒绝：冲突的服务名可以从 fiber 的状态中查到，但只有代码等待 (\code{await}) 该 fiber 时才会抛出错误；循环依赖仍不检查，相关插件照旧停在 \code{PENDING}。如果宿主把这两种情况报告给用户，就能把 \code{dshRemote} 冲突和永远停在 \code{PENDING} 的插件变成用户可见的错误，受益的是所有基于 Cordis 的宿主。
 \end{enumerate}
 
 \paragraph{局限性与有效性威胁。}
