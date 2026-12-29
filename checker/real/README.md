@@ -100,6 +100,9 @@ sh run.sh memory-tool-groups scenarios/memory-tool-groups.json dsh-prime-memory@
 # 之后任一场景加 DSH_HOST=dsh-host-contrib 即在它上面跑, 名字后加 -contrib 以免覆盖基线的 /tmp 目录
 node contrib-host.mjs ~/.cache/cordis-check
 DSH_HOST=dsh-host-contrib sh run.sh whale-contrib scenarios/whale.json dsh-whale-widget@0.4.2
+# 只含 H1 (撞名照旧抛错), 单独检验失败后的撤销: 造 dsh-host-h1
+node contrib-host.mjs ~/.cache/cordis-check --h1
+DSH_HOST=dsh-host-h1 sh run.sh whale-h1 scenarios/whale.json dsh-whale-widget@0.4.2
 
 # 服务依赖图: 读出每个服务的提供者及其 fiber 链上的 inject, 生成 checker 的 lib/host-graph.json
 sh run.sh graph scenarios/graph.json dsh-image-gen@0.11.4 dshmarket@1.80.0 dsh-free-search@0.9.82

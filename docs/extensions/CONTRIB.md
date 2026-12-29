@@ -270,7 +270,7 @@ ctx.on('tools/pre-execute', handler, { priority: 10 })
 - **路由泄漏全部消失。** A 类与 A′ 类里留下路由的见证共 14 个：12 个整个消失，dsh-mobile-plugin 的 2 个只剩 B 类内容。windows-mcp 在 `tools.register` 抛错时留下路由的两个见证也消失了，与预期一致。
 - **dsh-ops 与 `dshRemote` 保留**，与预期一致：前者是插件内部状态，后者是键层面的冲突。
 - **没有新问题。** 撞名不再抛错之后，没有插件因此出错：没有新的 fiber 失败，也没有新的差异种类。free-search 的"复用"写法、windows-mcp 把撞名吞成警告的写法，在贡献模式下都不再触发。
-- **一个意外。** dsh-mobile-plugin 的两个提供者重启见证，原来报"多一个 ACTIVE fiber、多一个 TCP 监听"，现在只剩计时器计数的抖动。真实宿主上这两个见证本来就判为误报；现在看来，checker 里多出的 fiber 与它的分派器在裸登记下撞名有关。这一点没有单独核实。
+- **一个意外。** dsh-mobile-plugin 的两个提供者重启见证，原来报"多一个 ACTIVE fiber、多一个 TCP 监听"，现在只剩计时器计数的抖动。真实宿主上这两个见证本来就判为误报；2026-12-29 核实：不加 H1、H2 重跑，多出的 fiber 和监听同样不出现，所以这个变化与贡献模式无关，存档内容为何不同没有追查。
 
 **解读。** 宿主侧的 H1、H2 两条改动，消除的正好是报告里归为 A、A′ 的那一类，其余类别 (B 的进程级状态、C2 的读一次服务与复用 ctx、插件内部的序号表、键层面的服务名冲突) 一个不少。这与 §6 的覆盖表一致：贡献键解决的是"键里面的登记表"，不越界。
 
@@ -300,6 +300,15 @@ CHECK_CONTRIB=1 CHECK_OUT=.out/contrib CHECK_JOBS=4 sh check.sh check dsh-mobile
 | dsh-mobile-plugin：正常停用再启用 | 停用后 286 条路由与 2 条升级路由仍挂着旧分派器；再启用后新分派器全部撞名 | 停用后路由与升级路由都是 0 条；再启用后 288 条路由、3 条升级路由全部是新处理器 |
 | free-search：占住 `/mutate` 再启用 | 全部 ACTIVE，`/mutate` 由占位者应答 (HTTP 418)，插件以为是自己的 | 全部 ACTIVE，`/mutate` 回 409 `route conflict`：冲突显式化，谁都不生效 |
 | webserver 连续重启三次 (对照) | dshmarket 的 fiber 4、5、6、7 地累积 | 同样累积：这是插件侧的 C2 问题，贡献键不管 |
+
+**只含 H1 的对照 (2026-12-29)。** 上表前一行的 5 个插件靠撞名触发启动失败，而 H2 去掉了撞名的异常，失败没有发生 (占位时全部 ACTIVE)，所以那一行不能单独说明 H1 有效。补做一个只含 H1 的宿主 (`contrib-host.mjs <TOOLS> --h1`，生成 `dsh-host-h1`，撞名照旧抛错)，与基线宿主同批各跑 7 个场景：
+
+| 场景 | 基线宿主 | 只含 H1 |
+|---|---|---|
+| whale、dshmarket、dsh-remote、connect-workbuddy、qqbot | 内层 fiber FAILED，第 1 条路由留下 (200/400/401/405 一类应答)；撤掉占位再启用，撞在自己留下的路由上，仍 FAILED | 内层 fiber 照旧 FAILED，但第 1 条路由在失败后、停用前就已撤掉；停用后 404；撤掉占位再启用，全部 ACTIVE，新处理器 |
+| windows-mcp、dsh-mobile-plugin 正常停用 | 残留 6 条；286 条与 2 条升级路由 | 0 条；再启用后是新处理器 |
+
+路由在停用之前就撤掉，是因为 Cordis 4.1.0 在异常传出 `apply` 时把 epoch 置为 INACTIVE，随即 `_unload()`。只有插件自己捕获了异常、fiber 仍为 ACTIVE 时，已登记的 effect 才留到停用。
 
 **解读。**
 
