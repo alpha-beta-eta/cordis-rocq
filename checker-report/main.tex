@@ -87,7 +87,7 @@
 \begin{abstract}
 \noindent
 DeepSeek Harness (dsh) is an agent host built on Cordis, a JavaScript plugin runtime, and lets users install, disable, and upgrade plugins without a restart. When a plugin does not clean up fully, however, the host rarely crashes; it goes wrong silently: a disabled plugin keeps answering HTTP requests, or a re-enabled one fails to register. The Cordis paper proves four properties---a plugin never runs while a dependency is missing, loading and unloading always finish, disabling a plugin restores the host, and the final state does not depend on when services come up or restart---provided that plugins follow a set of rules. To test whether real plugins meet the last two, we wrote a checker\footnote{The program used for the experiments in this paper, all witnesses, and reproduction instructions (MIT license): \url{https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1}.}%
-. It runs unmodified npm plugins on dsh's own copy of Cordis, drives them through sequences such as unload and reinstall, a failure injected halfway through startup, and a service restart, compares the states before and after, and gives a replayable witness for every violation. On the 26 most downloaded plugins it found \textbf{22 distinct defects in 15 plugins}, 7 of them detected when startup fails halfway. On a real dsh host, 20 reproduce as the checker predicted; the other 2 are real but show up differently. An install--dispose--reinstall test alone catches only 9 of the 22. Eight are route leaks, which a change to a single file of the host eliminates. We filed \textbf{32 issues on 22 plugin repositories}; by December~28, 2026, \textbf{25} had been resolved.
+. It runs unmodified npm plugins on dsh's own copy of Cordis, drives them through sequences such as unload and reinstall, a failure injected halfway through startup, and a service restart, compares the states before and after, and gives a replayable witness for every violation. On the 26 most downloaded plugins it found \textbf{22 distinct defects in 15 plugins}. A conventional install--dispose--reinstall test misses most of them, and some appear only when startup fails halfway. All were confirmed on a real dsh host, though a few have consequences other than those the checker predicted. Eight are route leaks, which a change to a single file of the host eliminates. We filed \textbf{32 issues} upstream; by December~28, 2026, \textbf{25} had been resolved.
 
 \vspace{0.35em}
 \noindent\textbf{Keywords:} plugin lifecycles, hot reload, Cordis, model-based checking, DeepSeek Harness.
@@ -110,7 +110,7 @@ The lingering routes of \code{dsh-windows-mcp} are precisely what the recovery p
 
 But most of the plugins dsh runs are written by the community, and whether the real Cordis and these plugins actually deliver the properties is a different question. The proofs say nothing about a host API that hands out cleanup functions without recording them, or about a plugin that keeps state on \code{globalThis}. This paper asks how far real deployments are from the model, and why. The checker we wrote for this purpose tests recovery and confluence; safety is judged by the source audit, and the checker does not judge liveness.
 
-The rest of the paper is organized as follows. Section~\ref{sec:background} introduces Cordis plugins, the motivating example, and what each property requires of a plugin. Section~\ref{sec:checker} explains how the checker works. Section~\ref{sec:results} reports the defects found in 26 popular plugins, the common buggy patterns behind them, and an improvement to the host; it then compares what each test template contributes and presents a source audit of 65 packages. Section~\ref{sec:issues} summarizes the upstream response to our reports. Section~\ref{sec:discussion} discusses at which levels, and in what order, to narrow the gap.
+We first give the background (Section~\ref{sec:background}) and explain how the checker works (Section~\ref{sec:checker}), then report the results (Section~\ref{sec:results}) and the upstream response (Section~\ref{sec:issues}), and finally discuss how to narrow the gap (Section~\ref{sec:discussion}). There is no need to read from the beginning: plugin authors can go straight to the three buggy patterns in Section~\ref{sec:mistakes}, and host maintainers to Section~\ref{sec:hostchange}; to look up a particular plugin, see Appendix~\ref{app:defects}; to run the checker yourself, see Appendix~\ref{app:repro}.
 
 \section{Background}
 \label{sec:background}
@@ -398,8 +398,9 @@ Total & & 50 & 22 & 25 & 20 & 2 & 3 & \\
 When \code{ds-harness-remote} and \code{dsh-remote} are installed together, both provide the service \code{dshRemote}. In the checker the first one installed wins. On the real host \code{dsh-remote} always won, because \code{ds-harness-remote} offers the service only after asynchronous startup work that takes longer. The loser logs a single warning and keeps running. What decides the outcome is how fast each plugin initializes, not the order of installation. We repeated the test 5 times in each install order and never saw the opposite result, but nothing guarantees that it cannot happen.
 
 \subsection{Common buggy plugin patterns}
+\label{sec:mistakes}
 
-Of the 22 defects, 21 come from three ways of writing plugins, each of which breaks one of the conditions in Table~\ref{tab:tiers}.
+Of the 22 defects, 21 come from three ways of writing plugins, each of which breaks one of the conditions in Table~\ref{tab:tiers}. The code below is a simplified illustration, not the plugins' own source.
 \begin{enumerate}[nosep,leftmargin=1.5em]
   \item \emph{Effects before inverses (R1, R2).} Registering a batch of routes through a bare API and recording the cleanup only at the end means that if the $k$-th call throws, routes $1\dots k-1$ have no owner. Many routes can be left behind: up to 62 in \code{dshmarket} and 43 in \code{dsh-remote}; in \code{dsh-whale-widget}, if \code{tapIndex} throws after all 26 routes have been registered, all 26 remain. They keep serving, and every reinstall collides with them until the web server or the whole host restarts. Dropping the cleanup functions entirely, as \code{dsh-windows-mcp} does, leaks even on a clean unload.
 
@@ -413,8 +414,47 @@ ctx.effect(() => () => disposers.forEach(d => d()))
 for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
 \end{lstlisting}
   Process-wide state left behind (listeners on \code{process}, slots on \code{globalThis}, a changed DNS result order) is likewise a change made without recording a cleanup, applied to state that no host API tracks at all; the conditions it violates therefore also include S3 and R4.
-  \item \emph{Not rebuilding after a service restart (C2).} Reading \code{webServer} or \code{skills} at startup without injecting it means the plugin never notices when the service restarts or arrives late, and loses routes or skill providers (\code{dsh-token-diet}, \code{ds-harness-remote}, \code{dsh-remote}). \code{dsh-free-search} is a different case: it has a guard that forbids running \code{apply} again on the same context. When \code{systemPrompt} restarts, Cordis tries to rebuild the plugin, but the guard blocks it, and of 15 fibers only one empty \code{ACTIVE} shell is left.
+  \item \emph{Not rebuilding after a service restart (C2).} Reading \code{webServer} or \code{skills} at startup without injecting it means the plugin never notices when the service restarts or arrives late, and loses routes or skill providers (\code{dsh-token-diet}, \code{ds-harness-remote}, \code{dsh-remote}).
+
+  \noindent\textit{Loses its route} (the service is read only once, at startup; if it arrives late the route is never registered, and after a restart it is not registered again):
+\begin{lstlisting}
+const web = ctx.get('webServer')
+if (web) ctx.effect(() => web.register(route))
+\end{lstlisting}
+  \noindent\textit{Fixed} (the callback reruns every time the service comes up; register on the callback's own context \code{inner}, not on the outer \code{ctx}):
+\begin{lstlisting}
+ctx.inject(['webServer'], inner => {
+  inner.effect(() => inner.webServer.register(route))
+})
+\end{lstlisting}
+  A plugin that cannot work without the service can instead declare \code{inject} at its top level.
+
+  \code{dsh-free-search} is a different case: it has a guard that forbids running \code{apply} again on the same context. When \code{systemPrompt} restarts, Cordis tries to rebuild the plugin, but the guard blocks it, and of 15 fibers only one empty \code{ACTIVE} shell is left.
+
+  \noindent\textit{Becomes an empty shell} (\code{seen} is a module-level \code{WeakSet} whose entry is not cleared on unload):
+\begin{lstlisting}
+if (seen.has(ctx)) return
+seen.add(ctx)
+\end{lstlisting}
+  \noindent\textit{Fixed} (the entry is cleared on unload; if the guard is not needed, it is best to remove it):
+\begin{lstlisting}
+if (seen.has(ctx)) return
+ctx.effect(() => { seen.add(ctx); return () => seen.delete(ctx) })
+\end{lstlisting}
   \item \emph{Swallowed name conflicts (R3, S2).} Catching a duplicate-route or duplicate-service error and carrying on hands the user's requests to another plugin (\code{dsh-free-search}) or leaves a service unprovided once the winner goes away (\code{dshRemote}).
+
+  \noindent\textit{Fails silently} (the registration did not succeed, yet the plugin still shows \code{ACTIVE}):
+\begin{lstlisting}
+try {
+  ctx.effect(() => ctx.webServer.register(route))
+} catch (e) {
+  console.warn(e)
+}
+\end{lstlisting}
+  \noindent\textit{Fixed} (nothing is caught, so the exception leaves \code{apply}: startup fails visibly, and the effects already recorded are undone):
+\begin{lstlisting}
+ctx.effect(() => ctx.webServer.register(route))
+\end{lstlisting}
 \end{enumerate}
 The remaining defect is the extra fiber that \code{dshmarket} gains on every web-server restart. The cause is that it creates a child fiber on the outer \code{ctx} inside an \code{inject} callback, so the old child is not removed when the callback reruns; in a patched copy that uses the callback's own context, the extra fibers no longer appear.
 

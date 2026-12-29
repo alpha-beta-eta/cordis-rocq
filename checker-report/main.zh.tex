@@ -85,7 +85,7 @@
 \begin{abstract}
 \noindent
 DeepSeek Harness (dsh) 是建立在 JavaScript 插件运行时 Cordis 之上的 agent 宿主，支持在不重启的前提下安装、停用和升级插件。插件如果清理不彻底，程序往往不会崩溃，而是静默出错：已停用的插件仍在响应 HTTP 请求，或者重新启用的插件注册失败。Cordis 的论文证明了四条性质：插件不会在依赖缺失时运行、加载和卸载总会完成、停用后宿主恢复原状、最终状态不受服务上线和重启时机的影响。不过，这些证明都有一个前提：插件要遵守一组规范。真实的插件做到了吗？针对其中的后两条性质，我们编写了一个检查器\footnote{本文实验所用的程序、全部见证与复现说明 (MIT 许可证)：\url{https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1}。}%
-：它在 dsh 内置的 Cordis 上运行未经修改的 npm 插件，执行卸载再重装、启动中途注入故障、服务重启等操作序列，自动比对前后状态，并为每处违规给出可重放的见证。在下载量最高的 26 个插件上，它发现了 \textbf{15 个插件中的 22 个独立缺陷}，其中 7 个是在启动中途失败时检出的。在真实 dsh 宿主上，20 个按检查器的预测复现，另外 2 个问题属实但表现不同；如果只做“安装—卸载—重装”测试，则只能检出其中 9 个。有 8 个缺陷是路由泄漏，只改宿主的一个文件就能消除。我们向 22 个插件仓库提交了 \textbf{32 条 issue}，截至 2026 年 12 月 28 日已解决 \textbf{25 条}。
+：它在 dsh 内置的 Cordis 上运行未经修改的 npm 插件，执行卸载再重装、启动中途注入故障、服务重启等操作序列，自动比对前后状态，并为每处违规给出可重放的见证。在下载量最高的 26 个插件上，它发现了 \textbf{15 个插件中的 22 个独立缺陷}，其中多数是只做“安装—卸载—重装”的常规测试发现不了的，有一部分要在启动中途失败时才会出现。这些缺陷都在真实 dsh 宿主上得到确认，只有个别缺陷的后果与检查器的预测不同。有 8 个缺陷是路由泄漏，只改宿主的一个文件就能消除。我们向上游提交了 \textbf{32 条 issue}，截至 2026 年 12 月 28 日已解决 \textbf{25 条}。
 
 \vspace{0.35em}
 \noindent\textbf{关键词：}插件生命周期，热重载，Cordis，基于模型的检查，DeepSeek Harness。
@@ -108,7 +108,7 @@ Cordis 的设计目标之一，就是卸载插件时完整撤销它的副作用�
 
 然而，dsh 运行的插件大多由社区编写。现实中的 Cordis 与这些插件是否真的兑现了承诺，是另一回事。形式化证明覆盖不到两种常见情况：宿主接口交出清理函数却不自动托管，以及插件直接把状态写进 \code{globalThis}。本文要回答的问题是：真实部署与理论模型之间的差距有多大，原因又在哪里？为此我们编写了一个检查器，用来检查恢复性与合流性；安全性由源码审计评估，活性则不由检查器评判。
 
-本文其余部分安排如下。第~\ref{sec:background}~节介绍 Cordis 插件、动机示例和四条性质对插件的要求；第~\ref{sec:checker}~节说明检查器的工作方式；第~\ref{sec:results}~节汇报 26 个热门插件中的缺陷、常见的错误写法与宿主改进方案，再比较各测试模板的作用，并给出 65 个包的源码审计；第~\ref{sec:issues}~节总结上游对缺陷报告的回应；第~\ref{sec:discussion}~节讨论应当从哪些层面、按什么优先级缩小这一差距。
+本文先介绍背景 (第~\ref{sec:background}~节) 与检查器的工作方式 (第~\ref{sec:checker}~节)，再汇报结果 (第~\ref{sec:results}~节)、上游的回应 (第~\ref{sec:issues}~节)，最后讨论如何缩小差距 (第~\ref{sec:discussion}~节)。不必从头读起：插件作者可以直接看第~\ref{sec:mistakes}~节的三种错误写法；宿主维护者看第~\ref{sec:hostchange}~节；想查某个插件，看附录~\ref{app:defects}；想自己运行检查器，看附录~\ref{app:repro}。
 
 \section{背景}
 \label{sec:background}
@@ -405,8 +405,9 @@ dsh、Cordis 与插件都更新很快，正文的结论都只针对表~\ref{tab:
 同时安装 \code{ds-harness-remote} 与 \code{dsh-remote} 时，两者都会提供 \code{dshRemote} 服务。在检查器中，谁先安装就归谁；在真实宿主上却始终是 \code{dsh-remote} 胜出，因为 \code{ds-harness-remote} 在提供服务前要做耗时更长的异步初始化。竞争失败的一方只打印一条警告，就照常运行。这里决定胜负的是初始化的快慢，不是安装顺序。我们按两种安装顺序各重复了 5 次，没有观察到相反的结果，但也没有什么机制保证它不会出现。
 
 \subsection{常见的插件错误写法}
+\label{sec:mistakes}
 
-22 个缺陷中有 21 个可以归为三种常见的错误写法，每一种都违反了表~\ref{tab:tiers} 中的相应条件：
+22 个缺陷中有 21 个可以归为三种常见的错误写法，每一种都违反了表~\ref{tab:tiers} 中的相应条件。下面的代码是简化后的示意，不是插件原文：
 \begin{enumerate}[nosep,leftmargin=1.5em]
   \item \emph{先执行注册，后登记清理 (R1、R2)。}插件通过非托管接口批量注册路由，直到最后才统一登记清理函数。一旦第 $k$ 次调用抛错，前 $k-1$ 条路由就无人回收。残留可以很多：\code{dshmarket} 最多 62 条，\code{dsh-remote} 43 条；\code{dsh-whale-widget} 注册完 26 条路由后，若随后的 \code{tapIndex} 抛错，则 26 条全部残留。这些路由会继续对外服务，此后每次重装，插件都会与自己残留的路由重名，直到 Web 服务器或整个宿主重启。如果像 \code{dsh-windows-mcp} 那样直接丢弃清理函数，那么连正常卸载也会泄漏。
 
@@ -420,8 +421,47 @@ ctx.effect(() => () => disposers.forEach(d => d()))
 for (const r of routes) ctx.effect(() => ctx.webServer.register(r))
 \end{lstlisting}
   进程级残留 (\code{process} 监听器、\code{globalThis} 属性、被修改的 DNS 解析顺序) 同样是修改之后没有登记清理，只不过插件修改的是宿主接口根本不管的状态，违反的条件也因此还包括 S3 与 R4。
-  \item \emph{不能随服务重启而重建 (C2)。}在启动时直接读取 \code{webServer} 或 \code{skills} 而不声明 \code{inject}，插件就无法感知服务的晚到或重启，从而丢失路由或 skill 提供者 (\code{dsh-token-diet}、\code{ds-harness-remote}、\code{dsh-remote})。\code{dsh-free-search} 则是另一种情形：它加了防重入判断，不许在同一上下文上重跑 \code{apply}。\code{systemPrompt} 重启后，Cordis 本要自动重建插件，却被这个判断挡住，15 个 fiber 最后只剩一个毫无功能的 \code{ACTIVE} 空壳。
+  \item \emph{不能随服务重启而重建 (C2)。}在启动时直接读取 \code{webServer} 或 \code{skills} 而不声明 \code{inject}，插件就无法感知服务的晚到或重启，从而丢失路由或 skill 提供者 (\code{dsh-token-diet}、\code{ds-harness-remote}、\code{dsh-remote})。
+
+  \noindent\textit{会丢失路由的写法} (只在启动时读一次；服务晚到时不会注册，重启后也不会重新注册)：
+\begin{lstlisting}
+const web = ctx.get('webServer')
+if (web) ctx.effect(() => web.register(route))
+\end{lstlisting}
+  \noindent\textit{修正后的写法} (服务每次上线都会重跑回调；注册要用回调自己的上下文 \code{inner}，不要用外层的 \code{ctx})：
+\begin{lstlisting}
+ctx.inject(['webServer'], inner => {
+  inner.effect(() => inner.webServer.register(route))
+})
+\end{lstlisting}
+  如果插件离开这个服务就无法工作，也可以直接在插件顶层声明 \code{inject}。
+
+  \code{dsh-free-search} 则是另一种情形：它加了防重入判断，不许在同一上下文上重跑 \code{apply}。\code{systemPrompt} 重启后，Cordis 本要自动重建插件，却被这个判断挡住，15 个 fiber 最后只剩一个毫无功能的 \code{ACTIVE} 空壳。
+
+  \noindent\textit{会变成空壳的写法} (\code{seen} 是模块级的 \code{WeakSet}，卸载时没有清除记录)：
+\begin{lstlisting}
+if (seen.has(ctx)) return
+seen.add(ctx)
+\end{lstlisting}
+  \noindent\textit{修正后的写法} (卸载时清除记录；不需要防重入时，最好直接去掉这个判断)：
+\begin{lstlisting}
+if (seen.has(ctx)) return
+ctx.effect(() => { seen.add(ctx); return () => seen.delete(ctx) })
+\end{lstlisting}
   \item \emph{吞掉重名冲突 (R3、S2)。}插件捕获重复路由或重复服务的异常后继续运行，要么把用户请求悄悄让给其他插件 (\code{dsh-free-search})，要么在胜出方下线后留下无人提供的服务 (\code{dshRemote})。
+
+  \noindent\textit{会静默失效的写法} (注册没有成功，插件却照常显示 \code{ACTIVE})：
+\begin{lstlisting}
+try {
+  ctx.effect(() => ctx.webServer.register(route))
+} catch (e) {
+  console.warn(e)
+}
+\end{lstlisting}
+  \noindent\textit{修正后的写法} (不捕获，让异常传出 \code{apply}：启动明确失败，已登记的 effect 随之撤销)：
+\begin{lstlisting}
+ctx.effect(() => ctx.webServer.register(route))
+\end{lstlisting}
 \end{enumerate}
 剩下的 1 个是 \code{dshmarket} 在 Web 服务器每次重启后多出的 fiber。原因是它在 \code{inject} 回调里用外层的 \code{ctx} 创建子 fiber，回调重跑时，旧的子 fiber 没有随之撤销；在副本中改用回调自己的上下文后，多出的 fiber 就不再出现。
 
