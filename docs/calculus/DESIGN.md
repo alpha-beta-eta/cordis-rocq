@@ -47,7 +47,7 @@
 | a | 四态加错误标记 | 六态,有 FAILED、DISPOSED | 八态,另有 UPDATING、VALIDATING |
 | a′ | 一个外部请求 `O-Dispose`,条目自动删除 | 一致 | 一致 |
 | b | ω 记 provision 身份 | 一致 | 一致 |
-| c | 组件静态声明提供集合,插入时拒绝冲突 | provide 时才抛错 | 同 dsh;#415 起组件连提供集合的声明也没有了 |
+| c | 组件静态声明提供集合,插入时拒绝冲突 | provide 时才抛错 | 同 dsh;#415 起组件连提供集合的声明也没有了。`8dece7f` 之后,#503(`2fa9086`,2026-12-29)加回声明,加载前检查,撞名的等待,不拒绝 |
 | d | 不加 check | 通知时求值;dsh 不用 | 同 dsh |
 | e | 单个 fiber 内按 LIFO 串行撤销 | `Promise.all` 并发,按逆序启动 | 同 dsh |
 | f | 逆不会失败(越界) | 记日志后吞掉 | 同 dsh |
@@ -98,12 +98,13 @@ dsh 自身代码的例子(`packages/` 下的位置,)是 dsh `fcc0ad4` 时的,没
 只列上游与 dsh 的 Cordis 不同,或上游另有变化的条目;没有列出的条目上游与 dsh 相同,结论见上表。
 此前对照过 `a6a38a0`(2026-11-06)与 `1d10b98`(2026-12-01);`1d10b98` 到 `8dece7f` 之间的变化在各行标出。下文的单独见证脚本在 `8dece7f` 上重跑过,difftest 没有(适配层要先跟上 VALIDATING 等变化)。
 上游 #307 把 plugin 改名为 component,与演算的叫法一致;#461 把 `registry.ts` 改名为 `component.ts`;#415(12-06)删去了 `Component.provide`。
+`8dece7f` 之后的 #503(`2fa9086`,2026-12-29,尚未发布)改了差异 c,只在 c 一行的末尾注明;其余各行没有对照它重新核对。
 
 | # | 上游现状 | 对结论的影响 |
 |---|---|---|
 | p | 已修复:按 hook 身份注销(`events.ts:338`),分发中途被注销的 hook 也会跳过(`removed` 标记,#242) | 建议已落实。dsh 的 Cordis 从 U4 起也按 hook 身份注销(dsh `events.ts:328-337`);dsh `841f76d` 及以前按回调注销 |
 | e | 仍然并发,按注册的逆序**启动**(`fiber.ts:789-791`,#296;#472 把 `DisposableList` 换成 `Set` 后仍是 `Promise.all`),注释约定互相依赖的效应放进同一个效应迭代器或服务;单个 `ctx.effect` 内部按 LIFO 串行(`drain`,`fiber.ts:203-245`)。dsh 的 Cordis 也按逆序启动(dsh `fiber.ts:742` 经 `DisposableList.clear()` 取逆序,rc.11 起如此) | 这是有意的设计,但最自然的写法不满足这个约定:子 fiber 不经 inject 就能读到父 fiber 提供的服务(`locate` 沿父链查找 `_provisions`,`reflect.ts:119-140`),它不在 `dependents` 中;provide 的 disposer 只让出一个微任务就把它从 `_provisions` 删掉(`reflect.ts:363-374`),子 fiber 的异步清理之后再读就会失败。按 LIFO 串行(模型的 `USpawn` 逐项等待)没有这个问题。`difftest/cordis/teardown-order.mjs` 在上游 `8dece7f` 与 dsh `9e7a095` 上结果相同(此前在上游 `1d10b98`、dsh `841f76d`、dsh `fcc0ad4` 上也一样)。三种写法在运行时都读得到服务;清理时,子 fiber 直接 spawn 或放在与 provide 分开的效应里,读取都抛 `cannot get property "svc" without inject`,只有放进同一个效应迭代器才读得到 |
-| c | 不变:冲突在 provide 时抛错(`reflect.ts:356`)。`Component.provide` 原先只有类型声明、只用作 `Service` 的默认名字,#415 起连同默认名字一起删去,`Service` 的名字由构造参数给出(`service.ts:57-74`);组件现在完全不声明提供集合 | 建议不变,只是要先加回声明。上游与论文的 O-Insert(插入时拒绝相交的提供集合)仍不一致。上游也不检查依赖是否无环:一个组件 inject 只有它自己的后代才会提供的服务时,它永远停在 PENDING,不报错(进展定理以 `Hwf` 排除这种情况) |
+| c | 不变:冲突在 provide 时抛错(`reflect.ts:356`)。`Component.provide` 原先只有类型声明、只用作 `Service` 的默认名字,#415 起连同默认名字一起删去,`Service` 的名字由构造参数给出(`service.ts:57-74`);组件现在完全不声明提供集合 | 建议不变,只是要先加回声明。上游与论文的 O-Insert(插入时拒绝相交的提供集合)仍不一致。上游也不检查依赖是否无环:一个组件 inject 只有它自己的后代才会提供的服务时,它永远停在 PENDING,不报错(进展定理以 `Hwf` 排除这种情况)。**#503(`2fa9086`)之后**:组件声明 `provide`,fiber 在加载前一次占住全部名字,重启、失败期间不放;撞名的后来者停在 PENDING,名字释放后自动加载(#358 由此修复)。与 O-Insert 的差别剩两点:撞名时等待而不是拒绝;依赖成环仍不检查 |
 | m | 不变:`ctx.get` 提供者可用就返回,不检查 inject;提供者不可用时才看调用者或祖先是否提供、是否注入(`reflect.ts:289-299`,#428、#452) | 建议不变 |
 | d | 不变:`check` 在通知时求值(`_resolveImpl`,`fiber.ts:954-963`,由 `_notify`、`_stage` 调用)。`[Service.check]`(`service.ts:14`、`:74`)仍在;loader 已由 spec、group、include 取代(#412),`8dece7f` 的 packages 里没有别处用它 | 结论不变;dsh 两种方式都没有用到 |
 | l | `components.replace()`(`component.ts:315`)经 `fiber._replace`(`fiber.ts:618-635`)原地换组件,按新组件重新校验配置,清除失败、epoch 加一。**新(#398、#403)**:`update()` 与生命期串行,#194 因此关闭。**新(#474、#479、#482)**:配置校验并入生命期,可以异步;各请求并发校验,最新的有效请求胜出,早的以 `UpdateSupersededError` 拒绝(`fiber.ts:588-599`、`:841-853`);校验失败只拒绝这次请求,保留当前配置。已加载的 fiber 处理更新时进入 UPDATING(`fiber.ts:808-814`),fiber 的 `update` 事件(即 `internal/update`)cascade 的默认结尾仍是重启(`fiber.ts:818-820`);请求被接受时才 commit(`fiber.ts:841-853`)。#476 起卸载时挂起的请求以 `DISPOSED` 拒绝 | 模型不变:UPDATING 是 Active 的一段,被拦下的热更新不改变生命周期状态,没被拦下的是 `O-Restart`。模型外的路径:更新处理器抛错时,已加载的 fiber 直接失败(`fiber.ts:827-832`);#479 起初始配置或换组件后的配置校验失败,fiber 不经 LOADING 直接 FAILED(`fiber.ts:729-738`)。模型里只有加载中的失败 |

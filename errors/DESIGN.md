@@ -191,7 +191,7 @@ dsh 的 Cordis（dsh `9e7a095`，`D:\deepseek-harness\vendor\cordis\src`）不�
 | `apply` 同步抛错、promise 拒绝（含 await 的外部 IO）、生成器 `next()` 抛错 | `_load` 捕获（`fiber.ts:755-761`），发 `error` 事件；epoch 未变时置 `_failure`，然后 `_advanceActive` 进入 `_unload` 撤掉已登记的效应 | FAILED | 程序失败与外部失败不区分（P4） |
 | 配置校验失败（#474/#479 起校验并入生命周期，可异步） | 初次加载与 `_replace` 的校验被拒时记在 `_validation`，发 `error` 事件，不运行 `apply`（`fiber.ts:855-865`、`700-701`）；`update()` 的校验被拒只拒绝那次调用返回的 promise，fiber 不动（`fiber.ts:867-882`） | 前者 FAILED；后者不变 | 符合 P3 |
 | `update` 监听器（`ctx.fiber.on('update')`，旧写法 `internal/update` 已弃用）抛错 | `_update` 捕获，epoch 未变时置 `_failure` 并卸载（`fiber.ts:825-833`） | FAILED | 同第一行 |
-| `provide` 的键已登记 | `reflect.ts:355-356` 抛错，在 `apply` 中即 `apply` 失败。旧 owner 的绑定要等它的撤回 disposer 运行才从 `store` 删掉（`reflect.ts:364`），而 `_unload` 先等全部依赖者退出（`fiber.ts:779-781`） | FAILED，旧绑定删掉之后也不重试 | 违反 P2、P1（#358） |
+| `provide` 的键已登记 | `reflect.ts:355-356` 抛错，在 `apply` 中即 `apply` 失败。旧 owner 的绑定要等它的撤回 disposer 运行才从 `store` 删掉（`reflect.ts:364`），而 `_unload` 先等全部依赖者退出（`fiber.ts:779-781`） | FAILED，旧绑定删掉之后也不重试 | 违反 P2、P1（#358）；`8dece7f` 之后已由 #503 修复，见第 7 节 |
 | 运行期 `provide`、`ctx.effect` 抛错（如在监听器里） | 只抛给调用者；同步 setup 抛错时已收集的 disposer 当场回滚（`fiber.ts:1028-1046`）。fiber 不 live 时 `effect` 直接抛 `FiberError('NOT_LIVE')`（`fiber.ts:1015`） | fiber 状态不变 | 符合 P3 |
 | fiber 级 disposer 抛错 | `_unload` 中每个顶层 disposer 单独 `try/catch`，发 `error` 事件，`Promise.all` 照常完成（`fiber.ts:789-802`） | 与没出错时相同，不置 `_failure` | 符合 P3；服务登记与资源释放不分，泄漏只经 `error` 事件报告，不进 fiber 状态（P4） |
 | 同一个 `ctx.effect` 内的子 disposer 抛错 | `drain` 按登记的逆序逐个调用，每个单独 `try/catch`，同步、异步都不中断，多个错误合成 `SuppressedError` 再抛给上一层（`fiber.ts:203-245`，#414 起）。初稿时（`7f92195`）同步抛错会中断循环，同组剩下的 disposer 不再调用 | 同组其余资源照常释放 | 符合 P3（初稿时违反） |
@@ -436,9 +436,12 @@ quiet 状态中每个失败的 fiber 都有唯一的失败种类，运行时可�
 | 5 | 2.3 中的代码问题 | 2.3 |
 
 上游 `8dece7f`：第 5 条的问题都已不再出现；第 4 条的后半（每个 disposer 单独隔离）已由 #414 做到，
-释放失败经 `error` 事件报告，但登记与释放仍不分，失败也不进 fiber 状态；第 1–3 条未被采纳（`provide` 冲突仍在运行时抛错，#358 仍开着；第 1 条说的 `Plugin.provide` 元数据已在 #415
+释放失败经 `error` 事件报告，但登记与释放仍不分，失败也不进 fiber 状态；第 1–3 条在 `8dece7f` 上未被采纳（`provide` 冲突仍在运行时抛错；第 1 条说的 `Plugin.provide` 元数据已在 #415
 从组件类型里去掉，`8dece7f` 没有任何静态的提供声明；
 失败不记视图、依赖变化不重试，程序失败与外部失败不区分）。
+此后的 #503（`2fa9086`，2026-12-29，尚未发布）落实了第 1 条的主体，#358 随之关闭：组件声明 `provide`，加载之前检查冲突，
+名字被占时停在 PENDING，释放后自动加载。与第 1 条的差别是，占用者没有在 dispose 时后来者也等待，不拒绝。
+第 2–5 条没有对照 `2fa9086` 重新核对。
 dsh 的 Cordis（dsh `9e7a095`）：2.3 的第 1、4、5 条仍在，第 4 条的后半也没有做到（见第 2 节末尾）；`Plugin.provide`
 元数据还在（dsh `registry.ts:107-108`），只供读取，不强制；第 1–3 条同样未被采纳。
 

@@ -1,6 +1,6 @@
 # 对用户的承诺
 
-本文按用户会做的事（装、卸、重启、升级、撞名、出错）列出演算能承诺什么。每条承诺写成一句话，附上撑着它的定理和限定。状态截至 2026-12-18。
+本文按用户会做的事（装、卸、重启、升级、撞名、出错）列出演算能承诺什么。每条承诺写成一句话，附上撑着它的定理和限定。状态截至 2026-12-18；"撞名"一节的前两行 2026-12-29 更新。
 
 读之前要知道三件事：
 
@@ -59,8 +59,8 @@
 
 | 承诺 | 定理 | 限定 | Cordis 现在 |
 |---|---|---|---|
-| 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](calculus/RULES.md)）；`errors/Counterexamples/Admit.core_refuses` | 无 | 运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)） |
-| 替换提供者时，新的先排队，旧的移除后自动接上 | `errors/Queue.q358_obs`、`qquiet_empty` | 扩展（接纳队列）；spawn 出的组件不与可插入的组件撞名 | 同上 |
+| 与已在运行的插件撞名的插件，插入时就被拒绝，不会半途失败 | `O-Insert` 的前提（[RULES.md](calculus/RULES.md)）；`errors/Counterexamples/Admit.core_refuses` | 无 | 已发布的版本：运行时才抛错；重载提供者时新实例可能永久 FAILED（[cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)）。上游 `2fa9086`（[#503](https://github.com/cordiverse/cordis/pull/503)，2026-12-29，尚未发布）：不拒绝，后来者停在 PENDING 等名字，`apply` 不运行 |
+| 替换提供者时，新的先排队，旧的移除后自动接上 | `errors/Queue.q358_obs`、`qquiet_empty` | 扩展（接纳队列）；spawn 出的组件不与可插入的组件撞名 | 已发布的版本：同上。上游 `2fa9086` 已做到：名字释放后自动加载 |
 | 插件内部用的服务名互不冲突；同一个插件可以装两份 | `keys/ScopedSafety`（插入、spawn、反应永不冲突） | 扩展（键卫生）：服务默认私有，要给别人用须导出 | 不支持 |
 | 两个插件导出同一个名字时，按优先级选一个；并列时谁都不生效并报告；赢家离开，另一个自动接手；谁也不因撞名而失败 | `keys/ScopedDynamic.kdynamic_confluence`；接手 `keys/Takeover.takeover`、`takeover_sel`（依赖者还是原来那个，绑到终点上选中的一方）、`takeover_tied`（剩下的并列时依赖者不运行，由 `tied` 报告）；实例 `TakeoverEx.ex_takeover` | 扩展（键卫生）；结论在静止的终点上。依赖者是用户插入、没有处置过的根；表有秩（按原始名字算；秩不必有上界，组件体也不必有界）、满足 kSub；私有依赖可见；"剩下的一方在终点被选中"、"依赖者在终点没有失败"是前提，定理新给出的是依赖者还是原来那个。败者是否要重新加载没有定理：它若还依赖赢家导出的别的名字，就会重载 | 输的一方只打一条警告；赢家停用后无人接手 |
 | 路由、工具名、提示段撞名时，结果是一个确定的值，与安装顺序无关 | `Services/Contrib.resolve_perm` | 扩展（贡献键） | 撞名抛错，或者被"复用"给别的插件 |

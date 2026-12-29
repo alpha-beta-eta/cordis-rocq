@@ -1,6 +1,6 @@
 # 给 Cordis 的建议
 
-本文把散在各文档里的"对 Cordis 的建议"汇成一份清单，按它与作者已有决定的关系分组。状态截至 2026-12-23：上游最新仍是 `8dece7f`，dsh 最新仍是 `9e7a095`，#358 没有新回复。
+本文把散在各文档里的"对 Cordis 的建议"汇成一份清单，按它与作者已有决定的关系分组。状态截至 2026-12-23（上游 `8dece7f`，dsh `9e7a095`）；其中 #358 与差异 c（2.1 节、第 3 节的 c、第 6 节）2026-12-29 按上游 `2fa9086` 更新：#358 已由 [#503](https://github.com/cordiverse/cordis/pull/503) 修复，尚未发布，dsh 带的 Cordis（到 4.3.0）还没有这项修改。其余各条没有对照 `2fa9086` 重新核对。
 
 读之前要知道四件事：
 
@@ -24,20 +24,22 @@
 |---|---|---|
 | p | 注销事件监听器按 hook 身份，而不是按回调 | 上游已改（`events.ts:338` 的 `_unregister`），#242 起分发中途注销的 hook 也跳过。dsh 的 Cordis 也已同步（dsh `vendor/README.md` 的 U4 搬进了 #242，dsh `events.ts:328-337`） |
 | #305 | 单独撤销效应时，依赖者的清理还在途，提供者就关了服务 | 2026-12-06 关闭，修复是 #353。修法与 dsh 的 Cordis 早先的修复（dsh 提交 `c5b1a79`）相同：效应的包装留在所有者的列表里，直到异步清理完成（上游 `fiber.ts:1048-1064`，dsh `fiber.ts:548`）。`effect-inflight.mjs` 在上游 `8dece7f`、dsh `9e7a095` 上都不再复现 |
+| #358 | 与正在卸载的旧实例撞名时排队（2.1） | 2026-12-29 关闭，修复是 [#503](https://github.com/cordiverse/cordis/pull/503)（`2fa9086`，尚未发布）：组件声明 `provide`，名字被占时 fiber 停在 PENDING，名字释放后自动加载。差异 c 的"声明提供集合"也随之落实，剩下的见第 3 节 c |
 | #194 | `update()` 与生命期并发 | #398、#403 让更新进队列，与生命期串行（"A fiber runs one phase at a time"），#194 关闭 |
 
 ## 2. 可以直接提的：作者已有决定下的遗漏与回退
 
 这几条都有定理，也在真实 Cordis 上复现过，改动范围小。除 2.1 外，每一条都能指到作者自己说过的原则，只是现在的实现没有做到。所以提法都是"补齐某个已有决定"，不要求作者改变取舍。
 
-第 2 节四条都已在我们的私有 fork（`alpha-beta-eta/cordis`，本地 `D:\cordis-fork`，约定见其 `FORK.md`）里实现：每条一个提交，带测试。fork 的 `main` 2026-12-25 拉成线性以后，四条是 `main` 上的 `cae652f`（2.2）、`5f4539d`（2.3）、`1eaf136`（2.4）与 `46ea981`（2.1）；2.2–2.4 另各有一个从上游 `8dece7f` 切出、内容相同的分支 `fix/wait-children-reading-ancestor-provision`、`fix/skip-hooks-of-inactive-fibers`、`fix/superseded-load-binding`，2.1 的修改连同 "failures per view" 提交 `23f5bff` 里它的一处修复，送上游前要挑到 `upstream-main` 上（fork 的 `FORK.md`）。提 issue 时可以附上这些提交作为建议的改法。fork 的 `main` 上，core 的测试全过，四条对应的复现脚本都不再复现，没有改动的 `effect-inflight.mjs` 照旧不复现。
+第 2 节四条都已在我们的私有 fork（`alpha-beta-eta/cordis`，本地 `D:\cordis-fork`，约定见其 `FORK.md`）里实现：每条一个提交，带测试。fork 的 `main` 2026-12-25 拉成线性以后，四条是 `main` 上的 `cae652f`（2.2）、`5f4539d`（2.3）、`1eaf136`（2.4）与 `46ea981`（2.1）；2.2–2.4 另各有一个从上游 `8dece7f` 切出、内容相同的分支 `fix/wait-children-reading-ancestor-provision`、`fix/skip-hooks-of-inactive-fibers`、`fix/superseded-load-binding`，2.1 的修改连同 "failures per view" 提交 `23f5bff` 里它的一处修复，原打算送上游前挑到 `upstream-main` 上（fork 的 `FORK.md`），#358 修复以后不必再送。提 issue 时可以附上这些提交作为建议的改法。fork 的 `main` 上，core 的测试全过，四条对应的复现脚本都不再复现，没有改动的 `effect-inflight.mjs` 照旧不复现。
 
-### 2.1 与正在卸载的旧实例撞名时排队（已提为 #358）
+### 2.1 与正在卸载的旧实例撞名时排队（#358，上游已修复）
 
-- **上游现状。** 冲突在 `provide` 运行到时才抛错（`reflect.ts:356`），不重试。重载提供者时，旧实例还在卸载，新实例撞名后永久 FAILED。
-- **作者的相关决定。** 没有直接表态。#358 在 12-12 有一条回复（asukaminato0721，不是作者）：上游 `f54ace1` 起，独立的提供者不等 `dispose()` 就重新插入，不需要依赖者也必然失败。
-- **建议。** 与正在卸载的旧实例撞名时排队，旧实例移除后自动接上。
-- **fork 里的实现。** 分支 `feat/queue-retiring-provider`，提交 `46ea981`。Cordis 在插入时不知道提供集合，演算的 `Q-Insert` 排队做不到，只能在 `provide` 撞名时处理：占着名字的 fiber 已开始处置（`isDisposed`）时，`provide` 抛 `RetiringConflictError`；以它结束的加载不报错、不记失败，回滚已登记的效应，停在 PENDING（快照带 `waiting: ['svc']`），旧绑定一从 store 删掉就重新加载。与未在处置的提供者撞名照旧失败，对应演算里对未退役 fiber 的拒绝。与演算的差别：排队前已经跑了一部分 `apply`（效应会回滚，但 `apply` 里的非效应副作用不会），这正是 errors/DESIGN.md 5.1 节说的"运行时才知道提供集合"的代价。`await fiber` 在等待期间按 PENDING 拒绝，消息写明在等哪个服务。复现脚本 `difftest/cordis/reload-conflict.mjs`（12-23）：上游 `8dece7f` 与 dsh `9e7a095` 上新实例 FAILED、依赖者 PENDING，fork 上两者都 ACTIVE。
+- **上游的修复（2026-12-29）。** [#503](https://github.com/cordiverse/cordis/pull/503) 删去 `apply` 里动态调用的 `ctx.provide(name, value)`，改由组件声明 `provide: [...]`，fiber 在加载之前一次占住全部名字；有一个被别的 fiber 占着，就一个也不占，停在 PENDING，等名字释放后再加载。它与演算的 `Q-Insert` 一样在 `apply` 运行之前等待，所以没有下面 fork 做法"先跑了一部分 `apply`"的代价；但它对没有退役的占用者也等待，演算则拒绝（见第 3 节 c）。在 `2fa9086` 上用声明式写法重跑 #358 的场景：新实例先 PENDING，后 ACTIVE，依赖者依次读到 `[1, 2]`。例外是没有声明 `provide` 的旧式 `Service` 子类，名字要到构造时才推断出来，撞名时构造函数已经开始运行。以下是修复之前的记录。
+- **修复前的上游现状（`8dece7f`）。** 冲突在 `provide` 运行到时才抛错（`reflect.ts:356`），不重试。重载提供者时，旧实例还在卸载，新实例撞名后永久 FAILED。
+- **作者的相关决定。** #358 在 12-12 有一条补充（asukaminato0721，提交者本人）：上游 `f54ace1` 起，独立的提供者不等 `dispose()` 就重新插入，不需要依赖者也必然失败。作者 12-26 回复，认为 #359、#471 两个修法都不合适：`UNLOADING` 不只来自 dispose，也来自重启、配置更新与依赖暂时缺失，让别的 fiber 在此期间接管，会抢走只是在重载的提供者的名字；更有希望的方向是与 `inject` 并列的声明式 `provide`（"closer to the paper's `O-Insert`"）。#503 就是照这个方向做的，名字在重启、更新、失败期间都不释放。
+- **当时的建议。** 与正在卸载的旧实例撞名时排队，旧实例移除后自动接上。
+- **fork 里的实现（不再需要送上游）。** 分支 `feat/queue-retiring-provider`，提交 `46ea981`。Cordis 在插入时不知道提供集合，演算的 `Q-Insert` 排队做不到，只能在 `provide` 撞名时处理：占着名字的 fiber 已开始处置（`isDisposed`）时，`provide` 抛 `RetiringConflictError`；以它结束的加载不报错、不记失败，回滚已登记的效应，停在 PENDING（快照带 `waiting: ['svc']`），旧绑定一从 store 删掉就重新加载。与未在处置的提供者撞名照旧失败，对应演算里对未退役 fiber 的拒绝。与演算的差别：排队前已经跑了一部分 `apply`（效应会回滚，但 `apply` 里的非效应副作用不会），这正是 errors/DESIGN.md 5.1 节说的"运行时才知道提供集合"的代价。`await fiber` 在等待期间按 PENDING 拒绝，消息写明在等哪个服务。复现脚本 `difftest/cordis/reload-conflict.mjs`（12-23）：上游 `8dece7f` 与 dsh `9e7a095` 上新实例 FAILED、依赖者 PENDING，fork 上两者都 ACTIVE。
 - **原则与证据。** 排队后只有一种结局：`errors/theories/Queue.v`（`q358_queued`、`q358_blocked`、`q358_obs`、`q358_one_outcome`），可替换性见 `SubstQueue.v`。不排队时，`Admit.v` 算出两种执行。
 
 ### 2.2 经祖先 provide 读服务的子 fiber，卸载时也要等（补齐 #196）
@@ -113,7 +115,7 @@
 
 | # | 建议 | 原则与依据 | 上游现状 | 作者的相关决定 |
 |---|---|---|---|---|
-| c | 组件声明提供集合，插入时对照已有组件检查，撞名的不让装；依赖成环在插入时报错 | 演算的 `O-Insert` 不接纳与已有 fiber 的提供集合相交的组件，论文 §4.2.1 同样要求。单一提供者由此得到保证，依赖是否无环也就能静态判定，进展与合流都要用到无环（`Hwf`）。现在撞名时谁失败，取决于谁先运行到 `provide`，结果因而依赖网络快慢；按插入检查以后，被拒的总是配置里后写的那一个（科普第 12 篇）。真实插件：dsh-remote 与 ds-harness-remote 争 `dshRemote`，输的一方只打警告就继续运行（checker/REPORT.md R3）；链接期检查原型 `checker/link/` 在 28 个真实插件上查出这一对 | 冲突在 `provide` 运行到时才抛错（`reflect.ts:356`）。组件不声明提供集合。依赖成环时永远停在 PENDING、不报错；#475 起 `await fiber` 以带 `missing` 的 `FiberError('PENDING')` 拒绝（`fiber.ts:546-561`），看得到缺哪个服务，但不指出是环。dsh 的 Cordis 还留着 `provide` 这个类型字段（dsh `registry.ts:108`），同样不检查 | #415（`dfb8318`，12-06）删掉了 `Component.provide`，它原先只是类型声明、用作 `Service` 的默认名字；PR 正文为空，理由未说明。他处理服务名冲突的办法是约定与结构：用 `std:` 命名空间隔开第三方服务与以后新增的官方服务（#383："so that a service name chosen by a third-party component cannot collide with an official service added later"）；把可多实例的 proxy 改成普通插件（#391）。同向的先例：fs 要求挂载前缀互不相交，重叠时 `mount()` 抛错（#411）。提这条要加回一项元数据，是接口改动，宜先问 #415 删除的理由，并引 #411 |
+| c | 组件声明提供集合（**#503 已落实**），插入时对照已有组件检查，撞名的不让装（#503 改为等待）；依赖成环在插入时报错（仍没有） | 演算的 `O-Insert` 不接纳与已有 fiber 的提供集合相交的组件，论文 §4.2.1 同样要求。单一提供者由此得到保证，依赖是否无环也就能静态判定，进展与合流都要用到无环（`Hwf`）。#503 之前，撞名时谁失败取决于谁先运行到 `provide`，结果因而依赖网络快慢；按插入检查以后，被拒的总是配置里后写的那一个（科普第 12 篇）。真实插件：dsh-remote 与 ds-harness-remote 争 `dshRemote`，输的一方只打警告就继续运行（checker/REPORT.md R3）；链接期检查原型 `checker/link/` 在 28 个真实插件上查出这一对 | **`2fa9086` 起（#503）**：组件声明 `provide`，与 `inject` 重叠时抛 `TypeError`。名字按装入的先后占住，占用者缺依赖或已经 FAILED 时也不放，所以谁得到名字不再取决于网络快慢；后来者停在 PENDING，快照的 `provide` 列出撞名的服务，只有 `await fiber` 会抛错。依赖成环仍不检查，双方停在 PENDING。以上都用小例子跑过。**`8dece7f`**：冲突在 `provide` 运行到时才抛错（`reflect.ts:356`）。组件不声明提供集合。依赖成环时永远停在 PENDING、不报错；#475 起 `await fiber` 以带 `missing` 的 `FiberError('PENDING')` 拒绝（`fiber.ts:546-561`），看得到缺哪个服务，但不指出是环。dsh 的 Cordis 还留着 `provide` 这个类型字段（dsh `registry.ts:108`），同样不检查 | #415（`dfb8318`，12-06）删掉了 `Component.provide`，它原先只是类型声明、用作 `Service` 的默认名字；PR 正文为空，理由未说明。他处理服务名冲突的办法是约定与结构：用 `std:` 命名空间隔开第三方服务与以后新增的官方服务（#383："so that a service name chosen by a third-party component cannot collide with an official service added later"）；把可多实例的 proxy 改成普通插件（#391）。同向的先例：fs 要求挂载前缀互不相交，重叠时 `mount()` 抛错（#411）。#503 加回并强制执行了声明，不必再问 #415 的理由。他对撞名选了等待而不是拒绝，没有说明为什么不拒绝；还值得提的只剩两点：依赖成环时报告，以及两个长期在场的提供者撞名时主动报告（现在后来者一直 PENDING，用户看不到原因） |
 | m | 按服务在不在二选一（有就做 A，没有就做 B），给一个声明式的写法 | 嵌套 `ctx.inject` 在核心演算里就是 spawn 一个带必需依赖的子组件，合流与恢复都有定理。但"服务不在"写不成依赖，B 只能留在父 fiber 里，服务在时也照样运行，所以二选一表达不了。`Ext/Optional.v` 按加载时的在场集选变体（`xbody`），在场集一变就重载，合流与进展都成立。在场集变化时不重载就不合流：OSGi DS 默认的 reluctant 策略已有反例 `Reluctant.reluctant_not_confluent`。审计里真做二选一的有两例：dsh-token-diet 在 apply 时 `connection` 在就登记 connection RPC，否则登记 webServer 路由（audit/plugins/dsh-token-diet.md C2）；dsh-mobile-plugin 看宿主的 `apiProxy` 在不在，决定装不装帧桥（dsh-mobile-plugin.md C2）。dsh 非测试代码里 `ctx.get` 有 514 处（dsh `9e7a095` 即 0.3.0-rc.4；计 `.ts/.tsx/.js/.mjs/.cjs`，去掉 `test/`、`tests/`、`__tests__/` 与 `*.test.*`、`*.spec.*`），其中多少是二选一，没有统计 | 只能在 apply 里用 `ctx.get` 读一次再分支（`reflect.ts:289-299`）。服务后来出现或消失，分支都不重选 | #97：可选依赖是有意删除的（`b4b5501`，2026-05-12），理由四条，见第 4 节第 2 条。他给的替代是嵌套 `ctx.inject`，只覆盖"有就额外做"。所以本条只问二选一，并说明为什么嵌套写不出来；不要求加回 `required`，也不要求 `ctx.foo` 可空 |
 | d | 可用性谓词 `check` 在提供时求值一次，或者删去 | 在通知时对可变的值重新求值，依赖者能否加载就取决于通知的时机，破坏合流。提供时求值，就是程序自己的判断（`Derived.provide_checked`） | 仍在依赖者解析时求值（`_resolveImpl`，`fiber.ts:954-963`，每次通知经 `_stage` 调用）；dsh 不传 `check` | 没有表态 |
 | L4 | 调度耐心一些：一个 fiber 开始加载之前，等别的生命周期步走完 | 含 spawn 时，只有耐心的调度能在任意执行里保证依赖者至多重新开始一次、读到的上游都是新的（`ReachPatient.v`、`GlitchPatient.v`）。在加载失败的 fiber 不持有子 fiber 的执行里，对所有调度都成立（`ReachSafe.v`、`GlitchSafe.v`）。反例 `twice`、`twice_rank` 在 12-23 于上游 `8dece7f` 与 dsh 的 Cordis 4.2.1（dsh `9e7a095`）上重跑，D 都开始两次（cordis-check 的 `core/reach/`）。EDSL 的 rt.js 默认耐心（EDSL.md 第 16 节）。代价是延迟 | 依赖齐了就开始加载：提供者 `notify` 后，依赖者立即 `_advance`（`reflect.ts:383-391`、`fiber.ts:929-937`）。#474 加的 VALIDATING 只等配置校验，同步校验不停留（#482） | 没有直接表态。他在意可观察结果不依赖注册顺序（#131：聚合错误的消息不取"第一个原因"，因为加载顺序一变，同一组失败就落进不同的上报分组），重新开始的次数取决于调度，可以从这一点接着说 |
@@ -185,17 +187,17 @@
 
 每条都先引作者已有的决定（编号与原话），只讲我们补上的部分。
 
-1. **先等 #358（2.1）的回复。**
+1. **#358（2.1）已经修复**（#503，2026-12-29），不必再提。
 2. **2.2、2.3、2.4 各开一个 issue。**
    - 2.2 按补齐 #196 来提，2.3 按 #242 的延伸来提，2.4 引 #189 提问。
    - 每个 issue 写四样：现象、最小复现脚本（2.2 用 `teardown-order.mjs`，2.4 用 `load-fail-stale.mjs`，2.3 从 `EmitUnload.v` 的场景写一个 mjs）、建议的改法、演算里的依据（一两句，附定理名，不要求读者读 Rocq）。
-   - 开之前在最新上游（至少 `8dece7f`）上重跑复现。
+   - 开之前在最新上游（至少 `2fa9086`）上重跑复现。#503 改了提供与卸载的代码，删去了 `ctx.provide(name, value)`，复现脚本与 2.2 的写法都要先改成声明式的。
 3. **第 3 节先只挑一两条**，以讨论的形式提（Discussion 或 issue 里的提问），不附实现。候选：
    - m：只问二选一，附 dsh-token-diet、dsh-mobile-plugin 两例，先回应 #97；
    - 失败：从 #189 接着说；
    - 升级：回应"与冷启动一致"。
 
-   c 等 #358 有回复以后再提，先问 #415 删除的理由。
+   c 的主体已由 #503 落实；剩下的两点（报告依赖成环，报告长期撞名）可以作为候选，引 #503 接着说。
 4. **第 4 节的各条不再提。**
 5. **第 5 节给 dsh 的维护者**，5.1 的两条有现成的补丁与实验数字。给插件作者的 issue 由 cordis-check 跟进，不在本文。
 
@@ -203,7 +205,7 @@
 
 - errors/DESIGN.md 2.3 节有五条只读代码得出的问题，原按 `1d10b98` 之前的上游写。12-22 只读代码对照了 `8dece7f`，五条都已不再出现（见该节括注），没有写测试，不列入本文。
 - difftest 的编排脚本枚举没有在上游 `8dece7f` 上重跑，适配层要先跟上 VALIDATING 等变化；单独的见证脚本已重跑。
-- #358 在 12-23 查仍开着，只有 12-12 那一条回复；到 `8dece7f`（12-23 仍是上游最新）为止，没有提交引用它。
+- 除 #358 与差异 c 之外，各条都没有对照 #503（`2fa9086`）重新核对；行号仍是 `8dece7f` 的。fork 的 2.1 与 c（`feat/declared-provisions`）和 #503 的做法不同，同步上游时要重新取舍。
 - 作者决策的汇总只覆盖 issue 与 PR；不经 PR 的直接提交只有提交信息（如 `b4b5501`），他的不少 PR 正文为空（如 #415）。
 
 ## 7. 改写中的发现（12-23）
@@ -219,11 +221,11 @@
 5. **退回升级不只是 fiber 的事。** `replace(old, new)` 删掉 `old` 的 runtime 记录并把 `old` 别名到 `new`；hmr 记的"这个文件现在的组件"是新模块导出的 `new`。fiber 退回 `old` 以后，下一次编辑执行 `replace(new, newer)`，`new` 的 runtime 里已经没有 fiber，编辑落空。hmr 自己的测试（"leaves a fiber failed…"改写后的"…retries"一步）抓到了这一点。fork 让登记表记下"哪些 runtime 是从某个组件退回来的"（并进了 `0e0ddc2`）。演算的原子升级 `PUpg` 保留插件下标，也是把"这是哪个组件"与"跑的是哪个版本"分开。
 6. **"升级"不能推到配置上。** 配置更新失败时回滚的版本弄坏了上游 11 个测试，它们写的正是作者的规则："the update is applied before the chain runs, so the chain cannot reject it"（`config.spec.ts`），对应 #245、#474。演算也没有"先试新版本再退回"的定理（`Ext/Reload.v` 只在迁移后的数据通不过检查时整体不升级，那对应配置校验）。第 3 节"升级"一行原把"update 处理器抛错时 FAILED"放在同一格，读起来像连配置一起，这里更正：建议只针对代码。
 7. **重跑拿到同一个 ctx。** 5.4 最后一条问的事已由测试确定（fork "passes the same context to every run of a fiber"）。
-8. **排队前跑过的 `apply` 只回滚效应。** #358 的复现里依赖者读到的 id 是 `[1, 3]`：被挡下的那次加载在 `provide` 之前已经 `++id`。这正是 errors/DESIGN.md 5.1 节说的"提供集合运行时才知道"的代价，现在有了具体例子。声明了 `provide` 的组件（c）在插入时就查冲突，与正在处置的 fiber 撞名时仍然要靠 2.1 的等待，代价相同。
+8. **排队前跑过的 `apply` 只回滚效应。** #358 的复现里依赖者读到的 id 是 `[1, 3]`：被挡下的那次加载在 `provide` 之前已经 `++id`。这正是 errors/DESIGN.md 5.1 节说的"提供集合运行时才知道"的代价，现在有了具体例子。声明了 `provide` 的组件（c）在插入时就查冲突，与正在处置的 fiber 撞名时仍然要靠 2.1 的等待，代价相同。上游的 #503 在加载之前等待，没有这个代价。
 
 ### 7.2 我们自己的改动
 
-1. **两种"等待"的落定语义不一致。** 2.1 中排在正在处置的旧实例后面的 fiber 是已落定的 PENDING（快照带 `waiting`），`await fiber` 立即拒绝；L4 中等待开始的耐心 fiber 是未落定的 PENDING，`await fiber` 一直等。两种等待都必然结束，2.1 先写，L4 时才意识到问题。这会让 loader 一类 `await` 新装插件的调用者，在 #358 的场景里收到一个随后就失效的拒绝。倾向于把 2.1 也改成未落定，尚未改。
+1. **两种"等待"的落定语义不一致。** 2.1 中排在正在处置的旧实例后面的 fiber 是已落定的 PENDING（快照带 `waiting`），`await fiber` 立即拒绝；L4 中等待开始的耐心 fiber 是未落定的 PENDING，`await fiber` 一直等。两种等待都必然结束，2.1 先写，L4 时才意识到问题。这会让 loader 一类 `await` 新装插件的调用者，在 #358 的场景里收到一个随后就失效的拒绝。倾向于把 2.1 也改成未落定，尚未改。上游的 #503 选的是已落定：等名字的 fiber 上 `await fiber` 立即拒绝（`conflicting svc`）。
 2. **`await fiber` 的拒绝容易误踩。** 写测试时三次在提供者就绪前 `await` 依赖者，得到"pending"拒绝。这不是 fork 引入的，但与上一条相关：已落定的 PENDING 就拒绝，调用者分不清"缺依赖"和"马上就好"。
 3. **"失败"一条与演算的差别是有意的。** 演算视图一变就清除失败，fork 在依赖缺席期间保留 FAILED（第 3 节"失败"一行；12-25 起 fork 也清除，见 8.3）。这让同一组事件下 fork 与演算的状态序列不同，以后若在 fork 上跑 difftest，这里会报分歧，要当作已知差异处理。
 

@@ -7,7 +7,7 @@
 |---|---|---|---|
 | 1 | 形式化 Cordis 论文 | 主线 | 核心完成，没有缺口；四轮审查的发现都已处理 |
 | 2 | 重构 Cordis 论文 | 进行中 | 笔记三篇：dsh0 核心，dsh1 扩展（含键卫生、错误处理、贡献与分层、两两组合），dsh2 相邻框架；12-24 新证的四个扩展（局部 catch、fiber 内并发、可选依赖上的回卷、回卷留下不碰键的项）还没进 dsh1 |
-| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；建议汇成 SUGGESTIONS.md，差异 c 的一部分已提为 cordis#358；fork 上试了各扩展，含 freer 程序 |
+| 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；建议汇成 SUGGESTIONS.md，差异 c 的一部分已提为 cordis#358，上游 2026-12-29 以声明式 `provide` 修复（#503）；fork 上试了各扩展，含 freer 程序 |
 | 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue；预印本与 checker 报告有中英稿 |
 | 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做；12-24 加了 freer 程序（局部回卷、catch、par、await）；12-25 起分成通用线与 fork 线：fork 线（fork 核心，现在是 `rc.16+fork.13`）上每个插件都交给 fork 的包，适配层只用公开接口；freer 程序只在 fork 线上，通用线拒绝，不再分层模拟；12-26 dsh 经兼容包换上 fork 的核心，已收尾 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
@@ -80,14 +80,14 @@
 - 扩展在私有 Cordis fork 上的试验（2026-12-23）：贡献键、分层、`each`、监督者、持久表做成独立的包，局部回卷改核心，发现记在 [SUGGESTIONS.md](SUGGESTIONS.md) 第 8 节。2026-12-24 fork 又加了包 `@cordisjs/freer`（fork `a5b0fe5`），FREER.md 第 21–26 节的 freer 指令在 fork 上与 rt.js 随机对拍（`edsl/test/fork.mjs`，FREER.md 第 27 节），顺带修了 fork 回卷核心的一处（回卷中的 fiber 看见新出现的可选服务）；fork 版本号改为 `4.0.0-rc.16+fork`。
 
 **已反馈的。**
-- [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)（2026-11-17，open，有一条回复，见 [SUGGESTIONS.md](SUGGESTIONS.md) 2.1 节）：重载提供者时，旧实例还在卸载，新实例永久 FAILED。这是差异 c 的一个实例：插入时不检查提供冲突，到 `provide` 时才抛错，而且不重试。issue 提的修法是与正在卸载的 fiber 冲突时等待，与 errors/ 的准入队列一致：`Admit.v` 算出两次执行，`Queue.v` 证明排队后只有一种结局（`q358_one_outcome`）。
+- [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)（2026-11-17 提，2026-12-29 由 [#503](https://github.com/cordiverse/cordis/pull/503) 修复并关闭，尚未发布，见 [SUGGESTIONS.md](SUGGESTIONS.md) 2.1 节）：重载提供者时，旧实例还在卸载，新实例永久 FAILED。这是差异 c 的一个实例：当时插入时不检查提供冲突，到 `provide` 时才抛错，而且不重试。issue 提的修法是与正在卸载的 fiber 冲突时等待，与 errors/ 的准入队列一致：`Admit.v` 算出两次执行，`Queue.v` 证明排队后只有一种结局（`q358_one_outcome`）。上游的修复是让组件声明 `provide`，名字被占时在加载之前等待；与准入队列的差别是，占用者没有退役时它也等待，不拒绝。
 
 **别人提的、与本仓库相关的。**
 - [cordiverse/cordis#305](https://github.com/cordiverse/cordis/issues/305)（2026-11-10，Nada Amin，2026-12-06 已关闭）：手动调用 `ctx.effect` 返回的 disposer 之后，清理还在途，它依赖的提供者就可能先被卸载。原因是 effect 在调用清理函数之前就把自己从所有者列表里摘掉了，这是 Cordis 守卫（差异 g）在单独撤销效应（差异 k、q）路径上的漏洞。演算里到不了这个状态：被 `O-Dispose` 的子 fiber 移除之前仍解析提供者的 provision，守卫 `held` 不让提供者撤回。dsh 在 `c5b1a79` 已经让效应在异步清理完成之前留在所有者的列表里（`difftest/cordis/effect-inflight.mjs`），上游的修复 #353 做法相同。
 
 **还要做什么。**
 - 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 6 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
-- 差异 c 的其余部分还没提（SUGGESTIONS.md 第 3 节的 c）：让组件声明提供集合，插入时就检查冲突；依赖成环时现在永远 PENDING、不报错。上游 #415 已删去 `Component.provide`（理由未说明），要先加回这项元数据，是接口改动，所以以讨论的形式提：等 #358 有回复，先问 #415 删除的理由，引 #411（fs 挂载前缀不相交）作同向的先例。
+- 差异 c 的主体已由上游 #503 落实：组件声明提供集合，加载之前检查冲突。还没提的剩两点（SUGGESTIONS.md 第 3 节的 c）：依赖成环时仍永远 PENDING、不报错；两个长期在场的提供者撞名时，后来者一直 PENDING，也不主动报告。
 - SUGGESTIONS.md 已按作者在 issue 与 PR 里的设计决策（汇总在 [research/shigma/](research/shigma/README.md)）整篇重写：第 2 节是作者已有决定下的遗漏与回退（2.2 补齐 #196，2.3 是 #242 的延伸，2.4 是 #189 那项保证的回退），第 3 节要先讨论，第 4 节是作者已作相反取舍、不再提的。e 的默认串行（#144 被 #196 取代，#418 让 yield 成为可选的串行）与加回可选依赖（#97）都在第 4 节，演算保留自己的选择，只把对应的写法转成文档约定。m 只留二选一的写法。
 - 暂不做的：分层所有者的增量推导（LAYERS.md 3.2）；把对账的终点 `G (kept ++ N)` 与 `G L` 联系起来（EXTENSIONS.md 2.6）。
 

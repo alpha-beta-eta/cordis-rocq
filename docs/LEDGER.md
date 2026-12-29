@@ -42,7 +42,7 @@
 
 | 前提 | 演算的要求 | Cordis 现状 | 弥补方式 |
 |---|---|---|---|
-| 提供冲突在插入时拒绝（差异 c） | `O-Insert` 拒绝与在场 fiber 提供集合相交的组件 | 运行时 provide 才抛错 | 链接期对整张表检查提供集合两两不相交（`checker/link/`，在 dsh 的真实插件里查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`）；keys/ 让冲突变成值 |
+| 提供冲突在插入时拒绝（差异 c） | `O-Insert` 拒绝与在场 fiber 提供集合相交的组件 | 运行时 provide 才抛错；上游 `2fa9086`（#503，尚未发布）起按声明在加载前检查，撞名的等待而不是被拒绝 | 链接期对整张表检查提供集合两两不相交（`checker/link/`，在 dsh 的真实插件里查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`）；keys/ 让冲突变成值 |
 | 单个 fiber 内串行按 LIFO 撤销（差异 e） | 逐项撤销 | `Promise.all` 并发，按登记的逆序启动 | EDSL 适配层自己维护撤销栈（difftest 中差异 e 的分歧降为 0）；或要求同一 fiber 的逆两两可交换 |
 | 每条控制规则在一个同步片段内完成（D6） | 规则是原子步 | 沿用 Cordis，未证明 | TLA+ 给出拆开时的 TOCTOU 反例（[tla/](../tla/)） |
 | 守卫 `held`（差异 g） | 还有依赖者时不撤销任何一项 | 一致；单独撤销效应的路径原有漏洞（上游 #305），两边都已修（上游 #353，dsh `c5b1a79`） | 不需要 |
