@@ -1,0 +1,12 @@
+{
+  "name": "dsh-hello-notes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A starting point for a dsh plugin written in cordis-edsl",
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.1"
+  },
+  "scripts": {
+    "test": "node test.mjs"
+  }
+}

@@ -212,7 +212,7 @@ function lintModule(file, role) {
 }
 
 // 从入口(载荷路径 -> 角色)出发,顺着相对 require 传递
-function lint(entries) {
+function lint(entries, base = root) { // base: 载荷路径相对的目录 (pack.mjs 给项目自己的)
   const roles = new Map(); // 绝对路径 -> 角色
   const order = [];
   const queue = [];
@@ -223,7 +223,7 @@ function lint(entries) {
     if (old === undefined) order.push(file);
     queue.push(file);
   };
-  for (const [p, role] of entries) want(path.resolve(root, p), role);
+  for (const [p, role] of entries) want(path.resolve(base, p), role);
   const results = new Map();
   const extra = [];
   while (queue.length) {

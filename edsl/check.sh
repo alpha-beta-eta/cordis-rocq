@@ -228,7 +228,13 @@ o=$(cd .. && OPS=1 node --no-warnings --import ./edsl/register.mjs edsl/test/exp
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/patient.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/emit.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/persist.mjs )
+( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/testkit.mjs )   # 给作者的测试工具: 坏插件要一个个查出来
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/testwatch.mjs )   # 从零写的插件: 真的监视器与子进程, tools、webServer 是桩
+node pack.mjs dsh/testwatch --out /tmp/edsl-testwatch-dist
+( cd .. && TESTWATCH_DIST=/tmp/edsl-testwatch-dist node --no-warnings --import ./edsl/register.mjs edsl/test/testwatch.mjs | tail -1 )   # 同一组测试在打好的包上
+# 打包 (REFERENCE.md 1.4): 起点项目在仓库外打包、测试, 该拒绝的都拒绝. 要一份 npm 装的 @deepseek-ai/cordis
+if [ -d "${CORDIS_PKG:-$HOME/.cache/cordis-check/dsh-host-03/node_modules/@deepseek-ai/cordis}" ]; then node test/pack.mjs
+else echo "(跳过 test/pack.mjs: 没有 npm 装的 @deepseek-ai/cordis, 设 CORDIS_PKG)"; fi
 # freer 程序 (#:rewind、try、par、await) 只在 fork 线上 (edsl/FREER.md 34): dsh 是通用线, 这里只检查拒绝; fork 线上的场景与对拍在下面
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs 300 1 )
@@ -240,7 +246,7 @@ generic_on() { # 名字, 入口; 入口不在就跳过
   echo "# $1"
   for t in cordis.mjs:examples gate.mjs:examples scope.mjs each.mjs config.mjs keys.mjs:examples contrib.mjs:examples ext.mjs:examples \
            prim.mjs:examples proc.mjs:examples calls.mjs:examples net.mjs:examples watch.mjs:examples worker.mjs:examples \
-           crash.mjs:examples settle.mjs mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs testwatch.mjs freer.mjs; do
+           crash.mjs:examples settle.mjs mount.mjs dom.mjs world.mjs:examples layers.mjs:layers patient.mjs emit.mjs persist.mjs testkit.mjs testwatch.mjs freer.mjs; do
     f=${t%%:*}; m=${t#*:}; if [ "$m" = "$t" ]; then arg=; else arg=edsl/out/racket/$m.js; fi
     generic_one "$2" "$f" edsl/test/$f $arg
   done

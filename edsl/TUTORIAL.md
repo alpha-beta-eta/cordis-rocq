@@ -468,6 +468,7 @@ node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/ou
 
 ## 9. 接下来
 
+- 写自己的插件：把 `template/` 复制到仓库外，`node <edsl>/pack.mjs .` 打成独立的 npm 包，`node test.mjs` 测它，REFERENCE.md 1.4 与 9.5 节。
 - 碰宿主已有的服务（dsh 的 `tools`、`webServer`、agent 作用域）：`#:host dsh`，端口表 `hosts/dsh.json`，REFERENCE.md 第 5 节；
   改写真实插件的例子在 `racket/dsh.rkt`，每个改写在 edsl/PROTOTYPE.md(EDSL.md 第 10 节)有一小节。
 - 多个插件写同一个宿主值（解析序、包装函数）：层目标，docs/extensions/LAYERS.md。

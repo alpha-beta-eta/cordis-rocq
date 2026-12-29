@@ -123,6 +123,7 @@
 - **验证**：rt.js 与抽取的 `step` 逐步对拍，覆盖到各扩展；EDSL 程序经适配层在 Cordis 上对拍，只剩差异 c。分析器的 I1 检查（完整提供）有证明：`theories/Edsl/ProvLinear.v` 的 `i1_errors` 给出 `AllDoneProv`，分析器的结论与抽取的检查对拍（difftest/README.md "I1 检查的对拍"）；别的分析检查没有形式化。
 - **载荷纪律**：`lint.js` 只查 EDSL 生成物里的载荷；运行时有模块闸门；SES 试验通过。dsh 宿主与非 EDSL 插件在 SES lockdown 下不改代码不行（10.54）。
 - 按 2026-12-09 以后的形式化排的五项后续（EDSL.md 第 14 节）都已做：契约证书（第 15 节）、耐心调度（第 16 节）、持久数据与升级检查器（第 20 节）、`emit`（第 18 节）、波及范围的静态预测（第 19 节）。
+- **给作者的工具**（2026-12-29）：`pack.mjs` 把一个插件打成自带运行时的 npm 包，项目可以在仓库外（`#lang cordis-edsl`，起点 `edsl/template/`）；`runtime/testkit.js` 是真实 Cordis 上的桩宿主与通用的生命周期检查（edsl/REFERENCE.md 1.4、9.5）。没做的：两个包之间不能共用 EDSL 键。
 - **freer 程序与局部回卷**（2026-12-23—24，FREER.md 第 21–32 节）：
   - 语言：Racket `#:rewind`、OCaml `~rewind:true` 让插件体生成 freer 节点 `{ op, next }`；新指令局部 catch `try … else …`（第 22 节）、有界循环 `loop #:max`（第 24 节）、fiber 内的并发 `par`（第 25 节）、加载中途等可选键 `await`（第 26 节）；`Manager.dryRun` 试运行（第 23 节）。两个前端逐字相同，误用（在反应里 try、提供者里 rewind/par、par 里 await 等）都有反例。
   - 形式化与对拍：`Ext/Rewind.v`、`Ext/Catch.v`、`Ext/Par.v`、`Ext/RewindOpt.v` 给出安全与恢复；rt.js 与抽取的 `EStep`（`difftest/rewind/`，长度 4 共 502 084 次运行一致）、`CStep`（`difftest/catch/`，383 844 次一致）逐步对拍，变异都查得出。rt.js 的留下规则后来放宽到资源与 `on` 登记（第 32 节，onebot 改写因此不再随依赖断线），`Ext/RewindKeyFree.v` 证明它仍是 `Kept` 的实例。

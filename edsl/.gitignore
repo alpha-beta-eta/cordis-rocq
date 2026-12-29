@@ -1,4 +1,5 @@
 compiled/
+dist/
 _build/
 *.cmi
 *.cmo

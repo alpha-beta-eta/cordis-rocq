@@ -4,5 +4,6 @@
   "private": true,
   "type": "module",
   "main": "index.mjs",
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "edsl": { "source": "../../racket/testwatch.rkt", "root": "../.." }
 }

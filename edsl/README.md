@@ -58,6 +58,9 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `register.mjs` | 加载钩子:在 `checker/register.mjs`(把 `cordis` 与 `@deepseek-ai/cordis` 映射到 dsh 带的那份或 `CORDIS_ENTRY` 指的源码)之上记下所用 Cordis 的身份;dsh 带的那份的 `package.json` 按 `checker/.vendor/SOURCE` 的提交从 dsh 仓库取(edsl/FREER.md 28.2) |
 | `runtime/dsh-fork.js` | fork 线上裸 fork 核心的 dsh 宿主剖面(edsl/FREER.md 33.8):补 dsh 插件依赖的 `ctx.logger`、打开耐心调度,`plugEntry` 照 dsh 的 loader 提交条目配置(volatile 字段就地);兼容包上不用 |
 | `runtime/layers.js` | 分层的所有者(docs/extensions/LAYERS.md):层目标由宿主声明(`defineTargets`),put 往目标加一层,实际值从存活的层推导(值层取最高优先级、冲突用 base;包装层经蹦床按链调用),漂移检查;rt.js 与适配层共用 |
+| `runtime/testkit.js`、`test/testkit.mjs` | 给作者的测试工具(REFERENCE.md 9.5):真实 Cordis 上只有桩服务的宿主与通用的生命周期检查;测试是一组手写的坏插件,要一个个查出来 |
+| `pack.mjs`、`template/`、`test/pack.mjs` | 把一个插件打成自带运行时的 npm 包(REFERENCE.md 1.4);`template/` 是仓库外项目的起点;测试把它复制出去打包、在包上跑它自己的测试,另有该拒绝的各项 |
+| `racket/lang/reader.rkt` | `#lang cordis-edsl`,仓库外的插件模块用 |
 | `runtime/world.js` | 外部世界里读文件与读设置的作答(edsl/PROTOTYPE.md 10.57),dsh 的世界与测试共用 |
 | `runtime/dom.js` | 客户端原语:节点、全局监听器、DOM 监视器(10.60),不依赖 Node |
 | `runtime/gate.js`、`runtime/gate-worker.js`、`runtime/roles.js` | 运行时的模块闸门(10.22)与它在 Worker 线程里的预加载;`roles.js` 是 lint 与闸门共用的角色与效应模块表 |
@@ -106,7 +109,7 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `test/each.js` | 按实例集合挂子 fiber(`each`)在 rt.js 上:先装的实例也有成员、成员读实例条目(`I.entry`)按谓词挂、实例数据变了即重载、两个方向的撤销、与次序和调度无关;别处 `entry` 即失败 |
 | `test/reach.mjs` | 波及范围的静态诊断(`reach.mjs`,edsl/EDSL.md 第 19 节)在 rt.js 的骨架上对照:每次重启走步的组件都在静态波及集里(L1)、每个 fiber 至多开始一次(L4)、步数不超过粗界(L3) |
 | `test/emit.js`、`test/emit.mjs` | 发出事件(`emit`,edsl/EDSL.md 第 18 节)在 rt.js 与真实 Cordis 上:处理器之间的链、只投递给 Active、离开 Active 即作废在途事件(与不作废的对照) |
-| `test/testwatch.mjs` | 测试看守在真实的 Cordis 上:监视器与子进程是真的,tools 与 webServer 是桩;四份 Cordis 上都跑 |
+| `test/testwatch.mjs` | 测试看守在真实的 Cordis 上:监视器与子进程是真的,tools 与 webServer 是测试工具的桩;四份 Cordis 上都跑,打好的包(`TESTWATCH_DIST`)在 dsh 的 Cordis 上再跑一遍 |
 | `test/persist.js`、`test/persist.mjs` | 持久数据(`#:data`、`data`、`update-data`,edsl/EDSL.md 第 20 节、edsl/PERSIST.md)在 rt.js 与真实 Cordis 上:写即重启根、校验不过丢掉、写回原值不动、数据随实例(适配层随条目配置)保留、升级的自动迁移 |
 | `test/upgrade.mjs` | 升级检查器(`upgrade.mjs`,edsl/EDSL.md 20.3):小表上的各档判定,与 dsh 在 10.53 前后的一次真实升级(`test/fixtures/upgrade/`) |
 | `test/patient.js`、`test/patient.mjs` | 耐心调度(edsl/EDSL.md 第 16 节):ReachSpawn 的两个反例与随机组件表上的 L4、Fresh;适配层的闸门 |

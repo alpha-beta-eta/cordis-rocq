@@ -18,7 +18,7 @@
 #lang s-exp "../racket/lang.rkt"
 ```
 
-路径相对这个文件。模块顶层只能写下面几种形式，模块里拿不到 Racket 的 `if`、`set!`、`require` 和函数应用：
+路径相对这个文件。仓库外的插件写 `#lang cordis-edsl`，用 `pack.mjs` 生成（第 1.4 节）。模块顶层只能写下面几种形式，模块里拿不到 Racket 的 `if`、`set!`、`require` 和函数应用：
 
 | 形式 | 作用 |
 |---|---|
@@ -61,6 +61,37 @@ racket gen.rkt <插件模块> [linux|win32|darwin]
 | `node upgrade.mjs 旧.ast 新.ast` | 升级检查：逐个插件判定不变、同形状、只差私有步、要重启 | edsl/PERSIST.md 4 |
 | `node lint.js out/racket/X.js …` | 载荷 lint（第 7.3 节） | edsl/PROTOTYPE.md 10.15 |
 | `sh check.sh`（WSL） | 全部检查 | README.md |
+
+### 1.4 打包成独立的 npm 包
+
+```sh
+node <edsl>/pack.mjs <项目目录> [--out <目录>]     # 默认写到 <项目目录>/dist
+```
+
+项目可以在仓库外。起点是 `template/`：复制出去，`plugin.rkt` 以 `#lang cordis-edsl` 开头，载荷路径相对项目目录。打包要 `racket`
+与 node 都在 PATH 上（Windows 上在 WSL 里跑）；collection `cordis-edsl` 由打包器临时登记，不改你的 Racket 设置，只有想在编辑器里打开文件时
+才要自己登记一次（`raco link -n cordis-edsl <edsl>/racket`）。
+
+打包时依次做：按各平台生成（全部检查照常）、契约证书、载荷 lint，任何一步不过都不写出，也不动上一次的输出。`package.json` 的 `edsl` 一项
+可以写（都可省）：
+
+| 字段 | 默认 | 含义 |
+|---|---|---|
+| `source` | `plugin.rkt` | 插件模块 |
+| `root` | 项目目录 | 载荷路径相对的目录 |
+| `entry` | 唯一没人 spawn 的插件 | 装进 Cordis 的根插件；有几个根插件时必须写 |
+| `platforms` | 三个平台都生成 | `linux`、`win32`、`darwin` 的子集；各平台的程序相同时只留一份 |
+| `files` | 无 | 载荷运行时读的别的文件（相对 `root`） |
+
+写出的包自带运行时与端口表，不引用仓库；`BUILD.json` 记下用的是 EDSL 的哪个提交、支持哪几份 Cordis。`cordis.patch.yml` 用项目里的，没有就
+按包名生成一行。在 `dist/` 里 `npm publish`，或以 `link:<dist>` 装进 dsh。
+
+限制：
+
+- 每个包各带一份运行时，两份之间不共用键。包里的插件依赖别的包导出的 EDSL 键时，打包器拒绝；宿主端口不受影响。一个包导出的键，别的包也看不到。
+- 层目标（`dnsOrder`）的所有者在运行时里，两个包都写同一个层目标时不会合成一条链，各按各的撤销。打包器不查这一条。
+- 载荷用到的 npm 包要写进 `dependencies`；`runtime`、`hosts`、`out`、`src` 这几个顶层目录名留给运行时。
+- 只在 9.4.6 列出的 Cordis 上能跑，别的版本加载时拒绝。
 
 ## 2. `define-plugin`
 
@@ -680,6 +711,42 @@ freer 程序的 `provide` 在程序走完（Active）时才让别人看见，生
 | `@deepseek-ai/cordis@4.2.1+fork.14`（deepseek-harness `fork-core` 的 `d5727b7`，核心 `+fork.13`） | fork 线 |
 
 上游 rc.14、rc.15 与 fork、兼容包更早的版本都认得但拒绝，每条的理由写在表里。
+
+### 9.5 `runtime/testkit.js`：给作者的测试工具
+
+在真实的 Cordis 上起一个只有桩服务的宿主。打包后从 `dist/testkit.mjs` 取，要先于插件 import；它不随包发布。Cordis 从测试脚本所在的项目
+解析（`devDependencies` 里写 `@deepseek-ai/cordis`）。
+
+```js
+import { createHost, lifecycle } from './dist/testkit.mjs'
+import * as plugin from './dist/index.mjs'
+
+await lifecycle(plugin, { services: ['tools', 'webServer'], config: { title: 'Notes' } })
+
+const h = createHost({ services: ['tools'] })
+const p = await h.install(plugin, { title: 'Notes' })
+await h.call('note_add', { text: 'milk' })
+await h.close()
+```
+
+`lifecycle(plugin, { services, config, setup, timeout })` 做通用的检查：装上没有失败的；卸载不留东西；重装、每个服务停了再起、服务晚于插件到、
+按相反次序到，登记的都与第一次相同。`services` 要写全插件用到的服务；`config` 可以是交回配置的函数，每次安装调一次；`setup(h)` 在每个新宿主上
+先跑，用来换桩。不查的：业务结果、撞名、并发的宿主操作。
+
+`createHost({ services, timeout })` 交回的宿主：
+
+| 方法 | 作用 |
+|---|---|
+| `install(plugin, config)` | 装上并等到静止，交回 `{ state, failure, update(config), dispose(), fiber }`；配置让插件失败时 `update` 不抛错，看 `failure` |
+| `start(…名)`、`stop(…名)`、`restart(名)` | 服务来去。自带的桩：`tools`、`webServer`、`commands`、`systemPrompt` |
+| `stub(名, 服务对象, { 表名: Map })` | 别的服务自己写桩；给了表，`registered` 与 `clean` 就看得到 |
+| `call(工具, 参数)`、`tool(名)` | 直接调用登记的工具；取登记的定义 |
+| `request(路径, init)` | 真的发一次 HTTP 请求给登记的路由，得到 `{ status, headers, body }` |
+| `emit(事件, …)`、`settle()`、`until(条件, 说明, 毫秒)` | 发宿主事件；等到静止；轮询 |
+| `registered()`、`problems()` | 现在登记了什么；失败的与还在等的 fiber |
+| `clean()`、`close()` | 断言什么也没留下；卸载全部插件再断言。看的是桩里的登记、运行时持有与释放失败的资源，以及本进程多出来的文件监视、子进程与监听端口（载荷绕开运行时开的也算；计时器不算） |
+
+同一个进程里一次只用一个宿主：资源与句柄是按进程数的。桩只做登记、撤销与重名抛错，没有参数校验、权限与 agent 作用域，代替不了真实宿主上的测试。
 
 ## 10. 保证与限度
 

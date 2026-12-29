@@ -3,10 +3,14 @@
 ;;; 用法: racket gen.rkt examples.rkt [平台]
 ;;; 给了平台 (linux、win32、darwin) 时按它生成, 写出 out/racket/<名字>.<平台>.{ast,analysis,js};
 ;;; 不给时按 linux 生成, 文件名不带平台 (edsl/PROTOTYPE.md 10.28).
+;;; 开头给 --out <目录> 时写到那里, 不写 out/racket/ (pack.mjs 用). JS 仍按 ../../runtime/ 引用运行时, 位置由调用者摆好.
 ;;; 分析报告另写成插件作者的话 (explain.rkt), 带 define-plugin 的位置: out/racket/<名字>.report.
 ;;; 分析出错的插件不生成 JS, 把报告里的错误打到标准错误, 退出码为 1. JS 旁边写 <名字>.js.map (source map, 指回 EDSL 源码).
 
 (require racket/string racket/file racket/list racket/path "sym.rkt" "explain.rkt")
+
+;; 输出目录; #f 即 out/racket/
+(define out-dir (make-parameter #f))
 
 (define (main file [platform #f])
   (parameterize ([current-platform (or platform "linux")])
@@ -16,7 +20,7 @@
   (define ps (dynamic-require (path->complete-path file) 'plugins))
   (define base (string-append (path->string (path-replace-extension (file-name-from-path file) #""))
                               (if platform (string-append "." platform) "")))
-  (define out (build-path (current-directory) 'up "out" "racket"))
+  (define out (or (out-dir) (build-path (current-directory) 'up "out" "racket")))
   (make-directory* out)
   (define lines+errs (for/list ([p ps]) (let-values ([(l e s) (analyze p)]) (cons l e))))
   (define link (link-check ps))
@@ -49,4 +53,7 @@
                  (if (path? e) (path->string e) ".."))
                "/"))
 
-(apply main (vector->list (current-command-line-arguments)))
+(let ([args (vector->list (current-command-line-arguments))])
+  (if (and (pair? args) (equal? (car args) "--out"))
+      (parameterize ([out-dir (path->complete-path (string->path (cadr args)))]) (apply main (cddr args)))
+      (apply main args)))
