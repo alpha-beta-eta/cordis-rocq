@@ -403,6 +403,7 @@ OCaml 写 `await k (fun x -> …)`,`k` 是可选键。`await` 读可选键 `k`:�
 | 版本 | 代际 | 来源 | 探针 | 适配层 |
 |---|---|---|---|---|
 | `@deepseek-ai/cordis@4.2.1` | `dsh-4.2` | deepseek-harness 的 `vendor/cordis`(`f0e484b` 起是 4.2.1,到 `9e7a095` 即 dsh 0.3.0-rc.4 没有再改;`checker/.vendor` 复制的是 `9e7a095`) | 有 `resolveConfig`、`_setEpoch`,没有 `_bump` | 支持 |
+| `@deepseek-ai/cordis@4.3.0` | `dsh-4.3` | deepseek-harness 的 `vendor/cordis`(`a27af8b`,dsh 0.4.0-rc.1) | 同上,另有 `task`、`signal`(4.2 一代的探针要求没有 `task`) | 支持(第 38 节) |
 | `cordis@4.0.0-rc.14` | `upstream-rc14` | 上游 `1d10b98` | 有 `_bump`、`_setEpoch`,没有 `isReady`、`resolveConfig` | 不支持:没有 `_error`、`_effectiveConfig` |
 | `cordis@4.0.0-rc.15` | `upstream-rc15` | 上游 `2d9c081` | 有 `isReady`、`_setEpoch`,没有 `_advance` | 不支持:同上,事件 `internal/plugin` 改名为 `internal/fiber` |
 | `cordis@4.0.0-rc.16` | `upstream-rc16` | 上游 `8dece7f` | 有 `_advance`,没有 `_setEpoch`、`_noteAccess` | 支持(第 29 节) |
@@ -449,7 +450,7 @@ fork 原先与上游 rc.16 版本号相同,fork 提交 `4bee750` 起改成 `4.0.
 - 拿这份 Cordis 的 `Fiber` 自称表里别的版本:别的代际的因代际对不上被拒;同一代的(fork 的 `.6` 与 `.7`)探针分不开,自称不支持的那个因不支持被拒;自称不认得的版本被拒;
 - 适配层收到另一个类的 fiber 时被拒。
 
-`check.sh` 对六份都跑一遍:dsh 带的,上游 rc.14、rc.15、rc.16 各取版本表登记的提交(`1d10b98`、`2d9c081`、`8dece7f`)从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-<提交>`(12-26 起都钉在登记的提交上,不再用 `D:\cordis`、`D:\cordis-latest` 这类会被拉动的检出,也不跟着镜像分支 `upstream-main` 走;`RC14_REF`、`RC15_REF`、`RC16_REF` 可以改),fork 的工作区(rc.16+fork.13),以及试验台里的兼容包(`4.2.1+fork.14`;兼容包 12-27 起进 `check.sh`,37.7)。上游在 `8dece7f` 之后到 `eb6d328`(2026-12-27 取)有 5 个提交,改核心的是 `78f7e37`(#444,`buildStack`)与 `dec9e9f`(#484,CLI 启动错误),版本号仍是 rc.16,没有登记;fork 的镜像分支 `upstream-main` 走到别处时 `check.sh` 只提示。不在的跳过,并说明跳过了哪一份。
+`check.sh` 对七份都跑一遍:dsh 带的 4.2.1 与 4.3.0(后者按 `a27af8b` 从 dsh 仓库导出,`DSH043_REF` 可以改),上游 rc.14、rc.15、rc.16 各取版本表登记的提交(`1d10b98`、`2d9c081`、`8dece7f`)从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-<提交>`(12-26 起都钉在登记的提交上,不再用 `D:\cordis`、`D:\cordis-latest` 这类会被拉动的检出,也不跟着镜像分支 `upstream-main` 走;`RC14_REF`、`RC15_REF`、`RC16_REF` 可以改),fork 的工作区(rc.16+fork.13),以及试验台里的兼容包(`4.2.1+fork.14`;兼容包 12-27 起进 `check.sh`,37.7)。上游在 `8dece7f` 之后到 `eb6d328`(2026-12-27 取)有 5 个提交,改核心的是 `78f7e37`(#444,`buildStack`)与 `dec9e9f`(#484,CLI 启动错误),版本号仍是 rc.16,没有登记;fork 的镜像分支 `upstream-main` 走到别处时 `check.sh` 只提示。不在的跳过,并说明跳过了哪一份。
 
 ### 28.5 后果与没做
 
@@ -1203,3 +1204,35 @@ WSL(以 root 运行)、node v24.24.0。
   只在 4.2.1 上失败(期望 34 得 22),60 秒这一轮只在兼容包上失败;12-27 在 4.2.1 上单独跑 4 次都过。失败随轮次换边,看来是全量负载下的时序,与 Cordis 无关。所以只在兼容包上稳定失败的仍是那 7 个。
 
 以后量这个差距用 60 秒超时:`test.sh` 随后改成默认 `--testTimeout=60000`(`DSH_TEST_TIMEOUT` 可改);4.2.1 上的 17 个是这台 WSL(root)上的基线。
+
+## 38. dsh 0.4 带的 Cordis 4.3.0(2026-12-29)
+
+dsh 0.4.0-rc.1(标签 `dsh-v0.4.0-rc.1`,`a27af8b`)带的是 `@deepseek-ai/cordis@4.3.0`。版本表加上它,代际 `dsh-4.3`,走通用线。4.2.1(dsh `9e7a095`,0.3.0-rc.4)照样支持,`check.sh` 默认测的仍是它。
+
+### 38.1 与 4.2.1 差在哪
+
+比的是 `9e7a095` 与 `a27af8b` 的 `vendor/cordis/src`:
+
+| 改动 | 对适配层 |
+|---|---|
+| fiber 多了 `signal`(开始卸载时中止)与 `task()`(卸载等在途的 task 落定,再撤效应) | 不用它们。没有用过的 fiber,`_unload` 的步骤与 4.2.1 相同 |
+| `ctx.on`、`ctx.once` 的选项不再接受布尔。运行时不报错:`ctx.on(e, f, true)` 不再排到前面 | 端口 `events` 一直交对象。载荷里直接写布尔的要改 |
+| 服务名里的 `.` 一律规范成 `:`,`ctx.std` 是 `std:*` 服务的命名空间 | 键的服务名只有字母、数字、下划线,不受影响 |
+
+适配层碰到的内部(`_disposables`、`_setEpoch`、`_error`、`_revision`、`_refresh`、`_effectiveConfig`、`_unload`)没有改,所以两代用同一个 `DSH_KERNEL`。代际仍然分开:4.2 一代的探针要求没有 `task`,4.3 一代要求有 `task` 与 `signal`,`package.json` 与源码不配时照样认得出来。
+
+dsh 宿主一侧,`hosts/dsh.json` 里的端口在 0.4 都还在,登记的方法没有变,`runtime/dsh.js` 不用改。宿主包里 agent 的创建接口变了(`agentLoop.create` 去掉,改用 `agents.create`),EDSL 没有用它,只有真实宿主的测试驱动用,已改成两种都认(`checker/real/driver/index.mjs`)。
+
+### 38.2 检查
+
+- **适配层测试**:`check.sh` 那一组在 4.3.0 上全过;`explore`(`OPS=1`)0 处违反;打包测试装上 npm 的 4.3.0 也过。
+- **difftest**(长度不超过 3):edsl 553、intersect 0、fn 656、gen 644 处分歧,数目与种类都与 4.2.1 相同。
+- **改写的测试**(宿主服务是桩):17 个都过,宿主包取 dsh 0.4 的源码;其中 `onebot-rw` 是 freer 程序,通用线上只检查拒绝。
+- **真实宿主**:34 个场景(原插件 15 个,EDSL 改写与示例 19 个)在 `dsh-host-03`(0.3.0-rc.4)与 `dsh-host-040`(0.4.0-rc.1)上各跑一遍,驱动记下的结果一致。差别只有随机的会话 id、时间,以及宿主自己的监听器名单(0.4 多了 `session-environment`、`session-search-sqlite` 等)。打好的包(`dsh/testwatch`)在 0.4 上与从仓库装的一致。插件声明的 dsh 版本不含 0.4,靠 `ALLOW_RISK=1` 装上。
+- 原 dsh-ops 0.5.5 在两个宿主上都加载失败(`cannot get property "root" without inject`),改写都能加载。所以 ops 的两个原插件场景只说明两边失败得一样。
+
+### 38.3 没做的
+
+- 兼容包(第 37 节)仍以 dsh 0.3.0-rc.4 为准,没有跟到 0.4;fork 线上没有 0.4 的宿主。
+- `task`、`signal` 没有进语言。载荷要等在途的异步工作,仍用现有的资源写法。
+- 0.4 新增的宿主服务(`sessionSearch`、`forge:*` 等)没有加端口。

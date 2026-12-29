@@ -8,7 +8,7 @@
 
 文中的 Cordis 指 dsh 的 Cordis(DeepSeek Harness `9e7a095` 里 vendored 的那份,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁),
 第 10 节的适配层与测试起初都跑在它上面;上游 Cordis(`8dece7f`)不同的地方随文注明。2026-12-24 起适配层按代际认 dsh 的
-`@deepseek-ai/cordis@4.2.1`、上游 rc.16 与私有 fork(第 28、29、33 节),12-26 起还认换上 fork 核心的 dsh 兼容包(第 37 节);freer 程序只在 fork 线上跑(第 34 节)。哪些文件、测试属于哪条线,见 [README.md](README.md)"两条线"。
+`@deepseek-ai/cordis@4.2.1`、上游 rc.16 与私有 fork(第 28、29、33 节),12-29 起还认 dsh 0.4 带的 `4.3.0`(第 38 节),12-26 起还认换上 fork 核心的 dsh 兼容包(第 37 节);freer 程序只在 fork 线上跑(第 34 节)。哪些文件、测试属于哪条线,见 [README.md](README.md)"两条线"。
 第 10 节(原型记录)与第 21–37 节(freer 扩展与两条后端线)的正文分别在 [PROTOTYPE.md](PROTOTYPE.md) 与
 [FREER.md](FREER.md),节号不变。
 从现有形式归纳的设计原则(2026-12-27)见 [PRINCIPLES.md](PRINCIPLES.md)。

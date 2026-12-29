@@ -10,7 +10,7 @@
 // 版本认得但适配层不支持的,拒绝时说清缺的是什么。
 //
 // 代际决定走哪条线 (edsl/FREER.md 33.1; runtime/cordis.js 的 KERNELS):
-//   通用线  dsh-4.2 (dsh 带的 Cordis)、upstream-rc16 (上游 Cordis): 演算要的语义由适配层自己补, 有几处碰 Cordis 的内部; 拒绝 freer 程序
+//   通用线  dsh-4.2、dsh-4.3 (dsh 带的 Cordis)、upstream-rc16 (上游 Cordis): 演算要的语义由适配层自己补, 有几处碰 Cordis 的内部; 拒绝 freer 程序
 //   fork 线 fork-rc16 (私有 fork 的核心)、dsh-on-fork (dsh 换上 fork 核心的兼容包): 语义在 fork 的核心与 @cordisjs/freer 里, 适配层只用公开接口
 // upstream-rc14、upstream-rc15 只认不用 (适配层不支持)。
 // 兼容包 (dsh-on-fork) 在这里只按它自己的版本号认, 包里打进的是哪份 fork 核心这里不核对。那由构建保证: compat.json 记下核心的
@@ -22,7 +22,11 @@ const forkProbe = (p) => "_advance" in p && "present" in p && "fail" in p && "re
 const GENERATIONS = {
   "dsh-4.2": {
     what: "dsh 带的 Cordis:状态是数,epoch 是字符串,失败记在 _error,有 _setEpoch、resolveConfig",
-    probe: (p) => "resolveConfig" in p && "_setEpoch" in p && !("_bump" in p),
+    probe: (p) => "resolveConfig" in p && "_setEpoch" in p && !("_bump" in p) && !("task" in p),
+  },
+  "dsh-4.3": {
+    what: "dsh 0.4 带的 Cordis:内部形状同 dsh-4.2,另有 fiber 的 signal 与 task (卸载等在途的 task 落定才撤效应),服务名里的 . 一律规范成 :,ctx.std 是 std:* 服务的命名空间,ctx.on 的选项不再接受布尔",
+    probe: (p) => "resolveConfig" in p && "_setEpoch" in p && !("_bump" in p) && "task" in p && "signal" in p,
   },
   "upstream-rc14": {
     what: "上游 4.0.0-rc.14 一代:状态是数,事件 internal/plugin,失败记在 _failure,有 _bump 与 _setEpoch,还没有 isReady",
@@ -50,6 +54,9 @@ const GENERATIONS = {
 const VERSIONS = {
   "@deepseek-ai/cordis@4.2.1": {
     generation: "dsh-4.2", source: "deepseek-harness 的 vendor/cordis: f0e484b 起是 4.2.1, 到 9e7a095 (dsh 0.3.0-rc.4) 没有再改; checker/.vendor 复制的是 9e7a095 那份", adapter: true,
+  },
+  "@deepseek-ai/cordis@4.3.0": {
+    generation: "dsh-4.3", source: "deepseek-harness 的 vendor/cordis: a27af8b (dsh 0.4.0-rc.1)", adapter: true,
   },
   "cordis@4.0.0-rc.14": {
     generation: "upstream-rc14", source: "cordiverse/cordis 1d10b98", adapter: false,

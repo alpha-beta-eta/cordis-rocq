@@ -154,10 +154,13 @@ version_on() { # 期望的身份, 入口; 入口不在就跳过
 # 不跟着 upstream-main 走: 上游可能不改版本号就改核心 (rc.16 之后的 78f7e37 就是), 那样测的就不是登记的那份了;
 # 要换提交, 设 RC14_REF / RC15_REF / RC16_REF 并同时改版本表
 FORK_DIR="${FORK:-/mnt/d/cordis-fork}"
+export_to() { # 仓库, 提交, 路径, 目录: 先导出到旁边的临时目录再改名, 同时跑的几个 check.sh 不会写坏彼此的
+  t="$4.$$"; mkdir -p "$t" && git -C "$1" archive "$2" "$3" | tar -x -C "$t" && { mv -T "$t" "$4" 2>/dev/null || rm -rf "$t"; }
+}
 upstream_at() { # 提交 -> 导出目录 (打印出来)
   c=$(git -C "$FORK_DIR" rev-parse --short "$1") || return 1
   d="$HOME/.cache/cordis-edsl/upstream-$c"
-  [ -f "$d/packages/core/src/index.ts" ] || { mkdir -p "$d" && git -C "$FORK_DIR" archive "$1" packages/core | tar -x -C "$d"; }
+  [ -f "$d/packages/core/src/index.ts" ] || export_to "$FORK_DIR" "$1" packages/core "$d"
   echo "$d"
 }
 if [ -d "$FORK_DIR/.git" ]; then
@@ -173,6 +176,14 @@ else
   echo "(跳过上游 rc.14、rc.15、rc.16: 没有 fork 的仓库 $FORK_DIR, 设 FORK)"
 fi
 version_on cordis@4.0.0-rc.16+fork.13 "$FORK_DIR/packages/core/src/index.ts"
+# dsh 0.4 带的 4.3.0: 同样从 dsh 仓库按版本表登记的提交 (a27af8b, 标签 dsh-v0.4.0-rc.1) 导出, 不用工作区
+DSH_DIR="${DSH_ROOT:-/mnt/d/deepseek-harness}"; DSH043_REF=${DSH043_REF:-a27af8b}; DSH043_ENTRY=
+if c=$(git -C "$DSH_DIR" rev-parse --short=7 "$DSH043_REF^{commit}" 2>/dev/null); then
+  d="$HOME/.cache/cordis-edsl/dsh-$c"
+  [ -f "$d/vendor/cordis/src/index.ts" ] || export_to "$DSH_DIR" "$c" vendor/cordis "$d"
+  DSH043_ENTRY="$d/vendor/cordis/src/index.ts"
+fi
+version_on @deepseek-ai/cordis@4.3.0 "$DSH043_ENTRY"
 
 echo "### fork 的 @cordisjs/freer 与 rt.js 对拍 (真实的 Cordis: fork 的核心, edsl/FREER.md 27)"
 # fork 里要先 corepack yarn build (要 packages/core/lib 与 packages/freer/lib), 见 fork 的 FORK.md
@@ -235,6 +246,8 @@ node pack.mjs dsh/testwatch --out /tmp/edsl-testwatch-dist
 # 打包 (REFERENCE.md 1.4): 起点项目在仓库外打包、测试, 该拒绝的都拒绝. 要一份 npm 装的 @deepseek-ai/cordis
 if [ -d "${CORDIS_PKG:-$HOME/.cache/cordis-check/dsh-host-03/node_modules/@deepseek-ai/cordis}" ]; then node test/pack.mjs
 else echo "(跳过 test/pack.mjs: 没有 npm 装的 @deepseek-ai/cordis, 设 CORDIS_PKG)"; fi
+P043="${CORDIS_PKG_043:-$HOME/.cache/cordis-check/dsh-host-040/node_modules/@deepseek-ai/cordis}"
+if [ -d "$P043" ]; then CORDIS_PKG="$P043" node test/pack.mjs | tail -1; else echo "(跳过 4.3.0 上的打包测试: 没有 $P043)"; fi   # 同一组打包测试, 装的是 dsh 0.4 带的 4.3.0
 # freer 程序 (#:rewind、try、par、await) 只在 fork 线上 (edsl/FREER.md 34): dsh 是通用线, 这里只检查拒绝; fork 线上的场景与对拍在下面
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer.mjs )
 ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/freer-diff.mjs 300 1 )
@@ -262,6 +275,9 @@ generic_one() { # 入口, 标签, 脚本与参数; 失败时打出全部输出�
 }
 [ -n "${RC16_DIR:-}" ] && generic_on "上游 rc.16 ($RC16_COMMIT)" "$RC16_DIR/packages/core/src/index.ts"
 generic_on "fork (rc.16+fork.13)" "$FORK_DIR/packages/core/src/index.ts"
+
+echo "### 同一组适配层测试在 dsh 0.4 带的 4.3.0 上 (edsl/FREER.md 38): 与 4.2.1 同一个内核, 通用线"
+generic_on "dsh 4.3.0" "$DSH043_ENTRY"
 
 echo "### 兼容包 (dsh-on-fork, edsl/FREER.md 37): 试验台装的就是 compat.json 锚定的那份, 认得它, 同一组适配层测试再跑一遍"
 # 试验台由 deepseek-harness 分支 fork-core 的 vendor/cordis/fork/testbed.sh 建 (~/.cache/cordis-check/dsh-host-fork)。先用同一个 build.mjs
@@ -297,11 +313,11 @@ dt() {
 }
 RC16_ENTRY=${RC16_DIR:+$RC16_DIR/packages/core/src/index.ts}
 FORK_ENTRY=$FORK_DIR/packages/core/src/index.ts
-# EDSL 写法: 只有差异 c, 三份 Cordis 的分歧数相同 (适配层两代的内核给出同样的结果); intersect 全部一致
+# EDSL 写法: 只有差异 c, 四份 Cordis 的分歧数相同 (适配层两代的内核给出同样的结果); intersect 全部一致
 dt edsl-dsh "" edsl core "insert-refused"; EDSL_DSH=$DT_N
 dt intersect-dsh "" edsl intersect ""
-for g in rc16 fork; do
-  if [ "$g" = rc16 ]; then e=$RC16_ENTRY; else e=$FORK_ENTRY; fi
+for g in rc16 fork dsh043; do
+  case $g in rc16) e=$RC16_ENTRY ;; fork) e=$FORK_ENTRY ;; dsh043) e=$DSH043_ENTRY ;; esac
   if [ -z "$e" ] || [ ! -f "$e" ]; then echo "(跳过 $g: 没有入口)"; continue; fi
   dt edsl-$g "$e" edsl core "insert-refused"
   [ "$DT_N" = "$EDSL_DSH" ] || { echo "difftest edsl-$g: $DT_N 个分歧, dsh 是 $EDSL_DSH"; exit 1; }
@@ -450,10 +466,22 @@ orig_of() {
     memory) echo "${PRIME_MEMORY_ORIG:-$HOME/.cache/cordis-check/pm-orig/node_modules/dsh-prime-memory/dist/index.js}" ;;
   esac
 }
-if [ -f "$FORK_DIR/packages/core/src/index.ts" ]; then
+rewrites_on() { # 入口, dsh 宿主包的根 (空即 register 的默认)
   for t in whale wmcp pet context ops ops-win diet view compare wallpaper skills onebot onebot-rw qqbot genui imagegen memory; do
     if [ -f "$(orig_of $t)" ]; then
-      echo "$t: $(cd .. && CORDIS_ENTRY="$FORK_DIR/packages/core/src/index.ts" node --no-warnings --import ./edsl/register.mjs edsl/test/$t.mjs | tail -1)"
+      if o=$(cd .. && CORDIS_ENTRY="$1" DSH_ROOT="${2:-$DSH_DIR}" node --no-warnings --import ./edsl/register.mjs edsl/test/$t.mjs 2>&1); then echo "$t: $(echo "$o" | tail -1)"
+      else echo "$o"; echo "$t 失败 ($1)"; exit 1; fi
     else echo "$t: (跳过: 没有原插件)"; fi
   done
+}
+if [ -f "$FORK_DIR/packages/core/src/index.ts" ]; then rewrites_on "$FORK_DIR/packages/core/src/index.ts"
 else echo "(跳过: 没有 fork 的核心)"; fi
+
+echo "### dsh 0.4 上的宿主改写测试 (edsl/FREER.md 38): Cordis 是 4.3.0, 宿主包取 dsh 0.4 的源码"
+DSH04_ROOT=${DSH04_ROOT:-/mnt/d/deepseek-harness-0.4}   # dsh 仓库在 a27af8b 上的 worktree
+if [ -n "$DSH043_ENTRY" ] && [ -d "$DSH04_ROOT/packages" ]; then
+  # 在 Windows 上建的 worktree, 它的 .git 里是盘符路径, WSL 的 git 不认, 所以 HEAD 经主仓库读
+  g="$DSH_DIR/.git/worktrees/$(basename "$DSH04_ROOT")"; [ -d "$g" ] || g="$DSH04_ROOT/.git"
+  [ "$(git --git-dir="$g" rev-parse HEAD 2>/dev/null)" = "$(git -C "$DSH_DIR" rev-parse "$DSH043_REF^{commit}")" ] || echo "(注意: $DSH04_ROOT 不在 $DSH043_REF 上)"
+  rewrites_on "$DSH043_ENTRY" "$DSH04_ROOT"
+else echo "(跳过: 没有 dsh 0.4 的源码, 设 DSH04_ROOT)"; fi

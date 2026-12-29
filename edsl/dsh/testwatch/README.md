@@ -22,9 +22,10 @@ ignore: [.git, node_modules]    # 可省: 忽略的目录名, 写了就替换默
 
 ## 检查
 
-- `test/testwatch.mjs` (11 项, 真的监视器与子进程): dsh 4.2.1、上游 rc.16、fork 的 rc.16+fork.13、兼容包 4.2.1+fork.14 都过.
+- `test/testwatch.mjs` (11 项, 真的监视器与子进程): dsh 4.2.1、dsh 4.3.0、上游 rc.16、fork 的 rc.16+fork.13、兼容包 4.2.1+fork.14 都过.
 - 真实宿主 dsh 0.3.0-rc.4 与换上兼容包的同一份, 结果一致:
   `DSH_HOST=dsh-host-03 ALLOW_RISK=1 sh run.sh testwatch scenarios/edsl-testwatch.json link:<本目录的绝对路径>` (在 `checker/real/` 下).
+- 真实宿主 dsh 0.4.0-rc.1 (`DSH_HOST=dsh-host-040`, 2026-12-29): 结果与 0.3.0-rc.4 一致, 打好的包也一致.
 - 证书: 合流 (反应除外), 没有 ✗.
 - 没有查: 模型真的来调用这些工具; Windows 与 macOS 上的监视.
 

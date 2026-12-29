@@ -33,6 +33,7 @@ const CORDIS = versions.identify(globalThis[Symbol.for('cordis-edsl.cordis')], F
 const byUid = (f) => f.uid === null
 const DRIVERS = {
   'dsh-4.2': { fiber: 'internal/plugin', gone: byUid, registry: (root) => root.reflect, mutants: true },
+  'dsh-4.3': { fiber: 'internal/plugin', gone: byUid, registry: (root) => root.reflect, mutants: true },
   'upstream-rc14': { fiber: 'internal/plugin', gone: byUid, registry: (root) => root.reflect },
   'upstream-rc15': { fiber: 'internal/fiber', gone: byUid, registry: (root) => root[Context.services] },
   'upstream-rc16': { fiber: 'internal/fiber', gone: (f) => f.isDisposed, registry: (root) => root[Context.services] },

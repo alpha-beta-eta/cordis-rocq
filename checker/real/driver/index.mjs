@@ -42,7 +42,7 @@ import { createRequire } from 'node:module'
 //   { op: 'epoch', id, label }      记下条目根 fiber 的 epoch (inject 的服务实例 uid); 前后不同即被连带重启过
 //   { op: 'indexInject', match, label }   收集一次 webserver/index-inject 表, 记下含 match 的行数
 //   { op: 'config', id, merge }     改条目配置 (与现有配置按顶层键浅合并); 只改 volatile 节时热更新
-//   { op: 'agentCreate', id }             驱动起一个属主 fiber, 在其中 agentLoop.create(id) 建一个 agent (与 session);
+//   { op: 'agentCreate', id }             驱动起一个属主 fiber, 在其中 agentLoop.create(id) (dsh 0.4 起 agents.create) 建一个 agent (与 session);
 //                                         agent 归属主 fiber 所有, 建成时发 agent/created
 //                                         cwd 给了就作为会话的工作目录 (agentLoop.create 的 meta.cwd); provider、model 给了就作为 AgentOptions
 //   { op: 'stubRequests', port, label }   stubServer 至今收到的请求 (按路径去重)
@@ -369,7 +369,16 @@ export function apply(ctx) {
             const made = new Promise((r) => { done = r })
             const owner = ctx.plugin({
               name: `driver-agent-${step.id}`,
-              apply: (c) => { c.get('agentLoop').create(step.id, step.provider ? { provider: step.provider, model: step.model } : {}, step.cwd ? { cwd: step.cwd } : {}).then((agent) => done({ agent }), (error) => done({ error })) },
+              // dsh 0.4 去掉了 agentLoop.create (它只是转给 agents.create), 那里直接调后者; 同步的抛错也要交给 done, 否则驱动一直等
+              apply: (c) => {
+                const options = step.provider ? { provider: step.provider, model: step.model } : {}, meta = step.cwd ? { cwd: step.cwd } : {}
+                const create = async () => {
+                  const loop = c.get('agentLoop')
+                  if (typeof loop.create === 'function') return loop.create(step.id, options, meta)
+                  return (await c.get('agents').create({ sessionId: step.id, agentOptions: options, meta })).agent
+                }
+                create().then((agent) => done({ agent }), (error) => done({ error }))
+              },
             })
             const { agent, error } = await made
             if (error) throw error

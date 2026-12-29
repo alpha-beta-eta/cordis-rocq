@@ -16,12 +16,13 @@ const { cordisProfile, resources, usePatient } = require("./cordis.js");
 
 const profile = cordisProfile();
 const GEN = profile.generation;
+const DSH = GEN === "dsh-4.2" || GEN === "dsh-4.3"; // dsh 带的 Cordis, 两代的内部形状相同
 // 裸的 fork 核心上打开 dsh 宿主剖面 (dsh-fork.js); 要在插件 toCordis 之前, 所以本模块要先于插件加载
 if (GEN === "fork-rc16") usePatient(true);
 const NUM = ["PENDING", "LOADING", "ACTIVE", "FAILED", "DISPOSED", "UNLOADING"];
 const stateOf = (f) => (typeof f.state === "number" ? NUM[f.state] : f.state);
-const gone = (f) => (GEN === "dsh-4.2" ? f.uid === null : f.isDisposed);
-const reasonOf = (f) => (GEN === "dsh-4.2" ? f._error : f._failure?.reason) ?? null;
+const gone = (f) => (DSH ? f.uid === null : f.isDisposed);
+const reasonOf = (f) => (DSH ? f._error : f._failure?.reason) ?? null;
 const nameOf = (f) => f.runtime?.name ?? f.name ?? "?";
 
 const turn = () => new Promise((r) => setImmediate(r));
@@ -81,7 +82,7 @@ function createHost({ services = [], timeout = 10000 } = {}) {
   const root = new Context();
   if (GEN === "fork-rc16") require("./dsh-fork.js").dshCompat(root);
   const fibers = new Set(), stubs = new Map(), up = new Map(), entries = new Set();
-  root.on(GEN === "dsh-4.2" ? "internal/plugin" : "internal/fiber", (f) => { fibers.add(f); });
+  root.on(DSH ? "internal/plugin" : "internal/fiber", (f) => { fibers.add(f); });
   const before = { held: new Set(resources.held), leaked: resources.leaked.length, handles: handles() };
 
   const until = async (cond, what = "condition", ms = timeout) => {

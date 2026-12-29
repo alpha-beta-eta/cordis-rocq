@@ -12,7 +12,7 @@ const { cordisProfile } = createRequire(import.meta.url)('../runtime/cordis.js')
 export const PROFILE = cordisProfile()
 export const GEN = PROFILE.generation
 // 后端的线 (edsl/FREER.md 第 33、34 节): fork 线跑 freer 程序, 通用线拒绝它们
-// 四代: dsh-4.2、upstream-rc16、fork-rc16, 以及兼容包 dsh-on-fork (fork 的核心补上 4.2 的面, edsl/FREER.md 37)。兼容包走 fork 线;
+// 五代: dsh-4.2、dsh-4.3、upstream-rc16、fork-rc16, 以及兼容包 dsh-on-fork (fork 的核心补上 4.2 的面, edsl/FREER.md 37)。兼容包走 fork 线;
 // 它的 state 是 4.2 的数, 失败的原因、是否已处置照 fork 读, 条目配置的提交照 4.2 (internal/commit), 根上不另补 dsh 剖面
 const COMPAT = GEN === 'dsh-on-fork'
 export const LINE = GEN === 'fork-rc16' || COMPAT ? 'fork' : 'generic'
@@ -22,7 +22,7 @@ export function rejectsFreer(toCordis, plugin) {
   try { toCordis(plugin) } catch (e) { err = e }
   if (!err || !/run only on the fork line/.test(err.message)) throw new Error(`${plugin.name}: the generic line (${GEN}) should reject a freer program, got ${err ? err.message : 'no error'}`)
 }
-const DSH = GEN === 'dsh-4.2'
+const DSH = GEN === 'dsh-4.2' || GEN === 'dsh-4.3' // dsh 带的 Cordis, 两代的内部形状相同 (edsl/FREER.md 38)
 const DSH_STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 export const STATES = new Proxy({}, { get: (_, s) => (DSH || COMPAT ? DSH_STATES[s] : s) })
 export const FIBER_EVENT = DSH ? 'internal/plugin' : 'internal/fiber'

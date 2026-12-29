@@ -578,7 +578,7 @@ fiber.dispose();
 `toCordis(plugin, { instance })` 把生成的插件变成 Cordis 插件。适配层先认所用的 Cordis（版本表 `runtime/cordis-versions.js`，
 9.4.6），按代际走两条线之一（9.4.6）：
 
-- **通用线**：dsh 带的 `@deepseek-ai/cordis@4.2.1`（dsh `9e7a095`，0.3.0-rc.4）与上游 `cordis@4.0.0-rc.16`（`8dece7f`）。交回 `{ name, inject, apply }`。适配层把 Cordis 的语义
+- **通用线**：dsh 带的 `@deepseek-ai/cordis@4.2.1`（dsh `9e7a095`，0.3.0-rc.4）、`4.3.0`（dsh `a27af8b`，0.4.0-rc.1）与上游 `cordis@4.0.0-rc.16`（`8dece7f`）。交回 `{ name, inject, apply }`。适配层把 Cordis 的语义
   拉回演算：撤销栈后进先出串行执行（Cordis 本来并发执行 disposer）、每条指令之间检查这次加载是否还算数、失败按视图记录、
   可选依赖用外壳 fiber 实现、导出名经选择器解析。freer 程序（头部有 `#:freer` 或 `#:rewind` 的）在这里被拒绝。
 - **fork 线**：私有 fork 的核心 `cordis@4.0.0-rc.16+fork.13`，以及换上这个核心的 dsh 兼容包 `@deepseek-ai/cordis@4.2.1+fork.14`。fork 与兼容包更早的版本都认得但拒绝，理由写在版本表里（9.4.6）。
@@ -690,7 +690,7 @@ freer 程序的 `provide` 在程序走完（Active）时才让别人看见，生
 
 | | 通用线 | fork 线 |
 |---|---|---|
-| 跑在哪 | dsh 带的 Cordis 4.2.1、上游 rc.16 | 私有 fork 的核心、换上它的 dsh 兼容包 |
+| 跑在哪 | dsh 带的 Cordis 4.2.1 与 4.3.0、上游 rc.16 | 私有 fork 的核心、换上它的 dsh 兼容包 |
 | 语义由谁实现 | 适配层自己（必要时碰 Cordis 的内部，经代际内核 `K()`） | fork 的核心与 `@cordisjs/freer`，适配层只做翻译、只用公开接口 |
 | freer 程序 | 拒绝：`toCordis` 时抛错；生成器插件 spawn freer 子插件，这条 spawn 是操作失败 | 支持（回卷、catch、中途等待、真并发） |
 | 参照 | rt.js 与演算 | 演算；rt.js 是另一份实现，不是规格 |
@@ -701,11 +701,12 @@ freer 程序的 `provide` 在程序走完（Active）时才让别人看见，生
 只认表里登记的），以及代际（`Fiber` 原型上的方法探针，必须恰好一条成立，而且是表给这个版本写的那一代）。认不出、对不上、
 适配层不支持，`toCordis` 都同步抛错；每次 `apply` 还核对 fiber 是这份 Cordis 的 `Fiber` 的实例。身份来自加载钩子
 `edsl/register.mjs`（`CORDIS_ENTRY` 或 dsh 带的那份）、宿主调 `useCordis({ name, version, Fiber })`，或 dsh 宿主上从宿主入口
-往上解析；三样都没有时抛错，不猜。截至 2026-12-27 支持的：
+往上解析；三样都没有时抛错，不猜。截至 2026-12-29 支持的：
 
 | 版本 | 线 |
 |---|---|
 | `@deepseek-ai/cordis@4.2.1`（dsh `9e7a095` 带的） | 通用线 |
+| `@deepseek-ai/cordis@4.3.0`（dsh `a27af8b`，0.4.0-rc.1 带的） | 通用线 |
 | `cordis@4.0.0-rc.16`（上游 `8dece7f`） | 通用线 |
 | `cordis@4.0.0-rc.16+fork.13`（fork `0abf12c`） | fork 线 |
 | `@deepseek-ai/cordis@4.2.1+fork.14`（deepseek-harness `fork-core` 的 `d5727b7`，核心 `+fork.13`） | fork 线 |
@@ -715,7 +716,7 @@ freer 程序的 `provide` 在程序走完（Active）时才让别人看见，生
 ### 9.5 `runtime/testkit.js`：给作者的测试工具
 
 在真实的 Cordis 上起一个只有桩服务的宿主。打包后从 `dist/testkit.mjs` 取，要先于插件 import；它不随包发布。Cordis 从测试脚本所在的项目
-解析（`devDependencies` 里写 `@deepseek-ai/cordis`）。
+解析（`devDependencies` 里写 `@deepseek-ai/cordis`，`4.2.1` 或 `4.3.0`；要支持 dsh 0.3 与 0.4，两个版本上各测一遍）。
 
 ```js
 import { createHost, lifecycle } from './dist/testkit.mjs'

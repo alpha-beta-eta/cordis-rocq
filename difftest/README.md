@@ -820,7 +820,7 @@ RT_MUTANT=no-undo sh catch/run.sh 3 o,1   # 自检, 见下
 
 `edsl/check.sh` 的"difftest 在 rc.16 一代上"把上表重跑一遍（dsh 只跑 edsl 与 intersect，作对照），并断言：
 
-- EDSL 写法只有 insert-refused，三份 Cordis 的分歧数相同；
+- EDSL 写法只有 insert-refused，各份 Cordis 的分歧数相同（2026-12-29 起含 dsh 0.4 带的 4.3.0：edsl 553、intersect 0、fn 656，与 4.2.1 相同）；
 - intersect 没有分歧；
 - fn、gen 写法只有 insert-refused、undo-order、retire-early，fork 另允许 clear。
 

@@ -13,22 +13,22 @@
 
 | | 通用线:现有的 Cordis 与 dsh | fork 线:私有 fork |
 |---|---|---|
-| Cordis | ① dsh 带的 `@deepseek-ai/cordis@4.2.1`(代际 `dsh-4.2`):deepseek-harness `9e7a095`(dsh 0.3.0-rc.4)的 `vendor/cordis`,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁<br>② 上游 `cordis@4.0.0-rc.16`(代际 `upstream-rc16`):cordiverse/cordis `8dece7f` | ① fork 的核心 `cordis@4.0.0-rc.16+fork.13`(代际 `fork-rc16`):alpha-beta-eta/cordis(私有)`main` 上 `0abf12c` 起是 `.13`,兼容包锚定的核心就是 `0abf12c`;`check.sh` 用 `main` 的检出(之后到 `94533a1` 只改了文档与 `@cordisjs/contrib`),连同同一仓库的 `@cordisjs/freer` 0.1.0<br>② 基于 fork 的 dsh:兼容包 `@deepseek-ai/cordis@4.2.1+fork.14`(代际 `dsh-on-fork`):私有仓库 alpha-beta-eta/deepseek-harness 的 `main`(本地分支 `fork-core`;`d5727b7` 起是 `.14`)的 `vendor/cordis/fork/`,把 4.2 的那一面补在 fork 的核心上,dsh 不改源码(edsl/FREER.md 第 37 节) |
+| Cordis | ① dsh 带的 `@deepseek-ai/cordis@4.2.1`(代际 `dsh-4.2`):deepseek-harness `9e7a095`(dsh 0.3.0-rc.4)的 `vendor/cordis`,Core 是上游 `v4.0.0-rc.12` 加 dsh 的补丁;dsh 0.4 带的 `@deepseek-ai/cordis@4.3.0`(代际 `dsh-4.3`):`a27af8b`(dsh 0.4.0-rc.1)的 `vendor/cordis`,同一个内核(edsl/FREER.md 第 38 节)<br>② 上游 `cordis@4.0.0-rc.16`(代际 `upstream-rc16`):cordiverse/cordis `8dece7f` | ① fork 的核心 `cordis@4.0.0-rc.16+fork.13`(代际 `fork-rc16`):alpha-beta-eta/cordis(私有)`main` 上 `0abf12c` 起是 `.13`,兼容包锚定的核心就是 `0abf12c`;`check.sh` 用 `main` 的检出(之后到 `94533a1` 只改了文档与 `@cordisjs/contrib`),连同同一仓库的 `@cordisjs/freer` 0.1.0<br>② 基于 fork 的 dsh:兼容包 `@deepseek-ai/cordis@4.2.1+fork.14`(代际 `dsh-on-fork`):私有仓库 alpha-beta-eta/deepseek-harness 的 `main`(本地分支 `fork-core`;`d5727b7` 起是 `.14`)的 `vendor/cordis/fork/`,把 4.2 的那一面补在 fork 的核心上,dsh 不改源码(edsl/FREER.md 第 37 节) |
 | 语义由谁实现 | 适配层自己:撤销栈、失败按视图记录、可选依赖的外壳、Active 时的外部失败,有几处碰 Cordis 的内部(`K()` 的 `DSH_KERNEL`、`RC16_KERNEL`,edsl/FREER.md 第 29 节) | fork 的核心与 `@cordisjs/freer`;适配层只做翻译、只用公开接口(`FORK_KERNEL`、`DSH_ON_FORK_KERNEL`,插件经 `nativeFreer` 交给 freer 包,edsl/FREER.md 33.3) |
 | 参照 | rt.js 与演算 | 演算;rt.js 是另一份实现,两线之间允许的差别登记在 edsl/FREER.md 33.5 |
-| `check.sh` | ① "真实的 Cordis"一段与各改写的一段<br>② "同一组适配层测试在 rc.16 一代上"的上游一节,difftest 的 rc16 | ① 同一段的 fork 一节、`test/fork.mjs`、"fork 线上的 dsh 宿主剖面"一段(宿主剖面 `runtime/dsh-fork.js`),difftest 的 fork<br>② "兼容包"一段(适配层测试,edsl/FREER.md 37.7);改写的插件只在真实宿主上对照 |
+| `check.sh` | ① "真实的 Cordis"一段与各改写的一段,4.3.0 另有"dsh 0.4 带的 4.3.0"与"dsh 0.4 上的宿主改写测试"两段,difftest 的 dsh043<br>② "同一组适配层测试在 rc.16 一代上"的上游一节,difftest 的 rc16 | ① 同一段的 fork 一节、`test/fork.mjs`、"fork 线上的 dsh 宿主剖面"一段(宿主剖面 `runtime/dsh-fork.js`),difftest 的 fork<br>② "兼容包"一段(适配层测试,edsl/FREER.md 37.7);改写的插件只在真实宿主上对照 |
 | 真实宿主(`checker/real/`,WSL) | ① dsh 0.3.0-rc.4:`DSH_HOST=dsh-host-03`,见下 | ② 换上兼容包的同一份 dsh:`DSH_HOST=dsh-host-fork` |
 
 dsh 的 Cordis 与上游 Cordis 不是同一代,不要混为一谈:状态一个是数一个是字符串,epoch 一个是字符串一个是数,失败一个记在
 `_error` 一个记在 `_failure`,新 fiber 的事件一个是 `internal/plugin` 一个是 `internal/fiber`,提交配置一个靠宿主上下文的
 `internal/commit` 一个靠 fiber 选项 `commit`(edsl/FREER.md 28、29.4)。版本表里另有上游 rc.14(`1d10b98`)、rc.15(`2d9c081`)、
-fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层不支持,拒绝时写明原因。截至 2026-12-27 表里共 18 个版本,适配层支持其中 4 个,
-就是上表"Cordis"一行的四个。
+fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层不支持,拒绝时写明原因。截至 2026-12-29 表里共 19 个版本,适配层支持其中 5 个,
+就是上表"Cordis"一行的五个。
 不在表里的版本(例如 dsh 0.2.2-rc.5 带的 `@deepseek-ai/cordis@4.1.0`)一律拒绝。
 
-**锚点之后的上游与 dsh。** 上面的锚点是有意固定的,不跟着走。dsh 的 `9e7a095` 是主干上合并 0.3.0-rc.4 发布的提交(根 `package.json`
-是 `0.3.0-rc.4`;标签 `dsh-v0.3.0-rc.4` 是 `22a53e1`,两者的 `vendor/cordis` 相同)。dsh 之后到了 0.4.0-rc.1(标签 `dsh-v0.4.0-rc.1`,
-`a27af8b`,2026-12-26),带的是 `@deepseek-ai/cordis@4.3.0`,不在版本表里,装插件时拒绝。上游 `8dece7f` 之后到 `eb6d328`(2026-12-27 取)
+**锚点与之后的上游。** 上面的锚点是有意固定的,不跟着走。dsh 的 `9e7a095` 是主干上合并 0.3.0-rc.4 发布的提交(根 `package.json`
+是 `0.3.0-rc.4`;标签 `dsh-v0.3.0-rc.4` 是 `22a53e1`,两者的 `vendor/cordis` 相同)。0.4 的锚点是标签 `dsh-v0.4.0-rc.1`
+(`a27af8b`,2026-12-26);新旧两版并存,默认测的仍是 4.2.1。上游 `8dece7f` 之后到 `eb6d328`(2026-12-27 取)
 有 5 个提交,其中改 `packages/core` 的是 `78f7e37`(#444)与 `dec9e9f`(#484),版本号仍是 `4.0.0-rc.16`;`check.sh` 用的是导出的
 `8dece7f`,不是会被拉动的检出(edsl/FREER.md 28.4)。
 
@@ -109,7 +109,7 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `test/each.js` | 按实例集合挂子 fiber(`each`)在 rt.js 上:先装的实例也有成员、成员读实例条目(`I.entry`)按谓词挂、实例数据变了即重载、两个方向的撤销、与次序和调度无关;别处 `entry` 即失败 |
 | `test/reach.mjs` | 波及范围的静态诊断(`reach.mjs`,edsl/EDSL.md 第 19 节)在 rt.js 的骨架上对照:每次重启走步的组件都在静态波及集里(L1)、每个 fiber 至多开始一次(L4)、步数不超过粗界(L3) |
 | `test/emit.js`、`test/emit.mjs` | 发出事件(`emit`,edsl/EDSL.md 第 18 节)在 rt.js 与真实 Cordis 上:处理器之间的链、只投递给 Active、离开 Active 即作废在途事件(与不作废的对照) |
-| `test/testwatch.mjs` | 测试看守在真实的 Cordis 上:监视器与子进程是真的,tools 与 webServer 是测试工具的桩;四份 Cordis 上都跑,打好的包(`TESTWATCH_DIST`)在 dsh 的 Cordis 上再跑一遍 |
+| `test/testwatch.mjs` | 测试看守在真实的 Cordis 上:监视器与子进程是真的,tools 与 webServer 是测试工具的桩;五份 Cordis 上都跑,打好的包(`TESTWATCH_DIST`)在 dsh 的 Cordis 上再跑一遍 |
 | `test/persist.js`、`test/persist.mjs` | 持久数据(`#:data`、`data`、`update-data`,edsl/EDSL.md 第 20 节、edsl/PERSIST.md)在 rt.js 与真实 Cordis 上:写即重启根、校验不过丢掉、写回原值不动、数据随实例(适配层随条目配置)保留、升级的自动迁移 |
 | `test/upgrade.mjs` | 升级检查器(`upgrade.mjs`,edsl/EDSL.md 20.3):小表上的各档判定,与 dsh 在 10.53 前后的一次真实升级(`test/fixtures/upgrade/`) |
 | `test/patient.js`、`test/patient.mjs` | 耐心调度(edsl/EDSL.md 第 16 节):ReachSpawn 的两个反例与随机组件表上的 L4、Fresh;适配层的闸门 |
@@ -136,8 +136,8 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `test/imagegen.mjs` | image-gen 改写在真实 Cordis 上 (宿主服务是桩, tools 与 systemPrompt 的登记 owned, 原插件在 `PLUGINS_ROOT` 或 `IMAGEGEN_ORIG`):工具定义、路由、上下文与监听器相同、volatile 配置热更新、systemPrompt 换实例时原插件的 credentials 监听器累积 (改写不)、tools 换实例只重载工具、准入检查、卸载后原插件的 OAuth 回调服务器还在听 (改写关掉)、工具名被占只坏那个工具、卸载无残留 |
 | `test/whale.mjs` | whale 改写在真实 Cordis 上(宿主服务是桩):撞名回滚、webServer 重启、卸载无残留、dns 解析序恢复 |
 | `test/cordis.mjs` | `test/run.js` 的检查经适配层在真实的 Cordis 上跑一遍,外加 LIFO 撤销 |
-| `test/versions.mjs` | 版本与代际(edsl/FREER.md 28.4):身份就是 `EXPECT`、只有一条探针成立、支持的能加载、不支持的拒绝、冒名与混用被拒;`check.sh` 在六份 Cordis 上跑(dsh 4.2.1、上游 rc.14、rc.15、rc.16、fork.13、兼容包 4.2.1+fork.14) |
-| `test/gen.mjs` | 真实 Cordis 上测试共用的按代际写法:状态名、新 fiber 的事件、失败、条目配置的提交(edsl/FREER.md 29.4);分 `dsh-4.2`、`upstream-rc16`、`fork-rc16` 与兼容包的 `dsh-on-fork` 四代(兼容包走 fork 线,状态与条目配置的提交照 4.2,edsl/FREER.md 37.7) |
+| `test/versions.mjs` | 版本与代际(edsl/FREER.md 28.4):身份就是 `EXPECT`、只有一条探针成立、支持的能加载、不支持的拒绝、冒名与混用被拒;`check.sh` 在七份 Cordis 上跑(dsh 4.2.1、4.3.0、上游 rc.14、rc.15、rc.16、fork.13、兼容包 4.2.1+fork.14) |
+| `test/gen.mjs` | 真实 Cordis 上测试共用的按代际写法:状态名、新 fiber 的事件、失败、条目配置的提交(edsl/FREER.md 29.4);分 `dsh-4.2`、`dsh-4.3`(写法相同)、`upstream-rc16`、`fork-rc16` 与兼容包的 `dsh-on-fork` 五代(兼容包走 fork 线,状态与条目配置的提交照 4.2,edsl/FREER.md 37.7) |
 | `test/dsh-profile.mjs` | dsh 宿主测试的第一个 import:在 fork 核心上打开 `runtime/dsh-fork.js` 的剖面,dsh 一代上什么也不做 |
 | `test/fork.mjs` | 只属 fork 线:随机 freer 程序一边在 rt.js、一边经 fork 构建好的 `@cordisjs/freer` 在 fork 的核心上跑,逐步比较(edsl/FREER.md 27.3);要求核心是 `cordis@4.0.0-rc.16+fork.13`,构建出的 `lib` 不比源码旧 |
 | `test/freer.mjs`、`test/freer-diff.mjs` | freer 程序在 fork 线上的场景,与随机 freer 程序在 fork 线与 rt.js 之间的对拍(edsl/FREER.md 33、34.7);通用线上只检查拒绝 |
@@ -153,7 +153,7 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `test/cert.mjs` | 契约证书(`cert.mjs`)的反例 |
 | `test/onebot-rw.mjs` | onebot-qq 主条目的三种写法(现有改写、`#:rewind` 写法、原插件)走同一组场景(edsl/FREER.md 31);`#:rewind` 写法是 freer 程序,通用线上只检查拒绝 |
 | `test/fixtures/` | `ops-host.mjs`(dsh-ops 测试共用的桩宿主)、`ops-shape/`(与 dsh-ops 同形的替身)、`upgrade/`(dsh 两个历史版本的 `.ast`) |
-| `tutorial/` | 教程(TUTORIAL.md)的插件 `tutorial.rkt`、载荷 `payload/`、在 rt.js 上逐节断言的 `run.js`、在真实 Cordis 上的 `cordis.mjs`(`check.sh` 在四份 Cordis 上都跑,见下)、被拒的反例 `bad/` |
+| `tutorial/` | 教程(TUTORIAL.md)的插件 `tutorial.rkt`、载荷 `payload/`、在 rt.js 上逐节断言的 `run.js`、在真实 Cordis 上的 `cordis.mjs`(`check.sh` 在五份 Cordis 上都跑,见下)、被拒的反例 `bad/` |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |
 
 ## 真实 Cordis 上的测试跑在哪几份上
@@ -163,20 +163,21 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 
 - 适配层测试(`test/cordis.mjs`、`gate`、`scope`、`each`、`config`、`keys`、`contrib`、`ext`、`prim`、`proc`、`calls`、`net`、`watch`、`worker`、
   `crash`、`settle`、`mount`、`dom`、`world`、`layers`、`patient`、`emit`、`persist`、`freer`、`explore`、`freer-diff` 与 `tutorial/cordis.mjs`)
-  在四份上各跑一遍:dsh 4.2.1,上游 rc.16(`8dece7f`,从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-8dece7f`),fork 的工作区
-  (rc.16+fork.13),试验台 `dsh-host-fork` 里的兼容包(4.2.1+fork.14)。后三份上另用 `KEYS=scoped` 再跑一遍 `freer-diff`(上游是通用线,只检查拒绝)。
-- 改写的测试(`test/whale.mjs` 到 `test/memory.mjs`、`ops-win`、`onebot-rw`,宿主服务是桩)跑在 dsh 4.2.1 与 fork 的核心上(后者加
+  在五份上各跑一遍:dsh 4.2.1,dsh 4.3.0(`a27af8b`,从 dsh 仓库导出到 `~/.cache/cordis-edsl/dsh-a27af8b`),上游 rc.16(`8dece7f`,从 fork 仓库导出到 `~/.cache/cordis-edsl/upstream-8dece7f`),fork 的工作区
+  (rc.16+fork.13),试验台 `dsh-host-fork` 里的兼容包(4.2.1+fork.14)。4.2.1 以外的四份上另用 `KEYS=scoped` 再跑一遍 `freer-diff`(上游与 4.3.0 是通用线,只检查拒绝)。
+- 改写的测试(`test/whale.mjs` 到 `test/memory.mjs`、`ops-win`、`onebot-rw`,宿主服务是桩)跑在 dsh 4.2.1、dsh 4.3.0(宿主包取 dsh 0.4 的源码)与 fork 的核心上(后者加
   `runtime/dsh-fork.js` 的剖面),不跑上游 rc.16:它们拿 dsh 的宿主包与原插件对照,宿主是 dsh(edsl/FREER.md 29.6)。原插件不在时跳过。
-- `test/versions.mjs` 跑六份:dsh 4.2.1、上游 rc.14、rc.15、rc.16(都取版本表登记的提交,从 fork 仓库导出)、fork.13、兼容包(edsl/FREER.md 28.4)。
+- `test/versions.mjs` 跑七份:dsh 4.2.1、4.3.0、上游 rc.14、rc.15、rc.16(都取版本表登记的提交,从 fork 仓库导出)、fork.13、兼容包(edsl/FREER.md 28.4)。
 - 兼容包 `@deepseek-ai/cordis@4.2.1+fork.14`:`check.sh` 先核对试验台 `dsh-host-fork` 里装的就是 `compat.json` 锚定的构建,再跑上面那组适配层测试(edsl/FREER.md 37.7)。
 
-**真实宿主。** `checker/real/setup.sh` 在 WSL 的 `~/.cache/cordis-check/` 下装了三个 dsh:`dsh-host` 是 0.2.2-rc.5(带
+**真实宿主。** `checker/real/setup.sh` 在 WSL 的 `~/.cache/cordis-check/` 下装了几个 dsh:`dsh-host` 是 0.2.2-rc.5(带
 `@deepseek-ai/cordis@4.1.0`,Core 是上游 rc.11),是 `checker/real/run.sh` 的默认;`dsh-host-alpha` 是 0.2.3-alpha.4(带
 `4.2.0-alpha.3`);`dsh-host-03` 是 0.3.0-rc.4(带 `4.2.1`,`checker/real/README.md` 说它与 dsh `9e7a095` 里 vendored 的那份逐字节相同)。前两个带的 Cordis 不在版本表里,2026-12-24 起 EDSL 改写在上面导入即被拒
 (`Cordis: 不认得 @deepseek-ai/cordis@4.1.0`),所以上表里各条"在真实宿主上运行"的命令都要在前面加 `DSH_HOST=dsh-host-03`;插件声明的
 dsh 版本不含 0.3 时再加 `ALLOW_RISK=1`(`checker/real/README.md`"第三个宿主")。fork 线的真实宿主 `dsh-host-fork` 由 deepseek-harness
 分支 `fork-core` 的 `vendor/cordis/fork/testbed.sh` 从 `dsh-host-03` 复制,换上兼容包;同样的命令加 `DSH_HOST=dsh-host-fork`。
-edsl/FREER.md 37.3、37.6 的对照就是这两个宿主上的 13 个场景脚本、26 个场景。2026-12-24 有版本表以前,真实宿主对照多在 0.2.2-rc.5 上跑(edsl/PROTOTYPE.md 10.55 起也在 0.3.0-rc.4 上跑),
+dsh 0.4.0-rc.1(带 `4.3.0`)是 `dsh-host-040`,由 `setup.sh latest` 装,同样的命令加 `DSH_HOST=dsh-host-040 ALLOW_RISK=1`(edsl/FREER.md 第 38 节)。
+edsl/FREER.md 37.3、37.6 的对照是 `dsh-host-03` 与 `dsh-host-fork` 上的 13 个场景脚本、26 个场景。2026-12-24 有版本表以前,真实宿主对照多在 0.2.2-rc.5 上跑(edsl/PROTOTYPE.md 10.55 起也在 0.3.0-rc.4 上跑),
 那些记录照当时写,不再改。
 
 ## 运行

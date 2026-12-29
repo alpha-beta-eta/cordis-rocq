@@ -127,7 +127,7 @@
 - **freer 程序与局部回卷**（2026-12-23—24，FREER.md 第 21–32 节）：
   - 语言：Racket `#:rewind`、OCaml `~rewind:true` 让插件体生成 freer 节点 `{ op, next }`；新指令局部 catch `try … else …`（第 22 节）、有界循环 `loop #:max`（第 24 节）、fiber 内的并发 `par`（第 25 节）、加载中途等可选键 `await`（第 26 节）；`Manager.dryRun` 试运行（第 23 节）。两个前端逐字相同，误用（在反应里 try、提供者里 rewind/par、par 里 await 等）都有反例。
   - 形式化与对拍：`Ext/Rewind.v`、`Ext/Catch.v`、`Ext/Par.v`、`Ext/RewindOpt.v` 给出安全与恢复；rt.js 与抽取的 `EStep`（`difftest/rewind/`，长度 4 共 502 084 次运行一致）、`CStep`（`difftest/catch/`，383 844 次一致）逐步对拍，变异都查得出。rt.js 的留下规则后来放宽到资源与 `on` 登记（第 32 节，onebot 改写因此不再随依赖断线），`Ext/RewindKeyFree.v` 证明它仍是 `Kept` 的实例。
-  - 真实 Cordis：`cordis-versions.js` 按包名与版本、并按 `Fiber.prototype` 探测代际认 Cordis，不认得的拒绝（第 28 节）；适配层按代际分内核，支持 dsh 的 4.2.1、上游 rc.16（`8dece7f`）与 fork（锚定 `rc.16+fork.13`，`0abf12c`，走 fork 线；dsh 经兼容包 `4.2.1+fork.14` 也在 fork 线上），rc.14、rc.15 拒绝（第 29 节）。difftest 驱动随之移植，EDSL 写法在三份上结果相同，只剩差异 c；移植查出适配层 ViewFail 在 rc.16 上清得过早。
+  - 真实 Cordis：`cordis-versions.js` 按包名与版本、并按 `Fiber.prototype` 探测代际认 Cordis，不认得的拒绝（第 28 节）；适配层按代际分内核，支持 dsh 的 4.2.1 与 4.3.0（dsh 0.4.0-rc.1，2026-12-29 起，第 38 节）、上游 rc.16（`8dece7f`）与 fork（锚定 `rc.16+fork.13`，`0abf12c`，走 fork 线；dsh 经兼容包 `4.2.1+fork.14` 也在 fork 线上），rc.14、rc.15 拒绝（第 29 节）。difftest 驱动随之移植，EDSL 写法在三份上结果相同，只剩差异 c；移植查出适配层 ViewFail 在 rc.16 上清得过早。
   - 分层运行（第 30 节，12-25 撤下，见下面的 fork 线）：freer 插件在 Cordis 上按依赖键分层，换提供者只重做那一层，`await` 停在 PENDING。随机对拍（`test/layered-diff.mjs`）覆盖 put、读、await、spawn、par、try、resource、ext/observe、on/emit、each、provide、data 与私有依赖，三份 Cordis 上都与 rt.js 一致；对拍定下了 30.2 的九条对齐规则，修了适配层与测试自己的若干错。
   - 改写：dsh-onebot-qq 0.11.0 主条目写成一个 `#:rewind` 程序，await 调用期服务，服务换了 QQ 连接不断（第 31 节）。
 - **fork 线**（2026-12-25，FREER.md 第 33 节）：EDSL 的后端分成通用线（上游 Cordis、dsh 4.2.1：适配层自己实现语义，以 rt.js 与演算为参照）与 fork 线（fork 与将来基于 fork 的 dsh：语义在 fork 里，适配层只做翻译、只用公开接口，以演算为参照）。语言两条线相同，fork 线可以更精确，差别逐条登记（33.5）。freer 程序（`#:rewind`、`try`、`par`、`await`）只在 fork 线上：通用线拒绝，第 30 节的分层模拟删去（第 34 节）。
@@ -149,7 +149,7 @@
   - **基于 fork 的 dsh**（2026-12-26，FREER.md 第 37 节）已收尾。兼容包在 fork 核心（现在是 `+fork.13`）上补出 4.2 那一面，替换 dsh 的 `@deepseek-ai/cordis`，dsh 不改源码（deepseek-harness 的分支 `fork-core`，在私有仓库 alpha-beta-eta/deepseek-harness 的 `main`）。版本表里支持的是 `@deepseek-ai/cordis@4.2.1+fork.14`（`.9`–`.13` 登记为不支持），代际 `dsh-on-fork`，走 fork 线。
     - 真实宿主：26 个场景（原插件与 EDSL 改写）与 4.2.1 对照，原插件只有 image-gen 一处行为不同，是失败按视图清除（37.3、37.6）。
     - dsh 自己的 vitest（72189 个）：用 60 秒超时时 4.2.1 上失败 17 个，都是环境（WSL 以 root 运行、没有桌面会话等），兼容包上也都失败（默认的 5 秒超时下数字含超时，12-26 记的 45 个即如此）；只在兼容包上稳定失败的剩 7 个（12-27 在 `4.2.1+fork.11` 上复核），都查明原因、决定不补（37.6）：4 个是有意保留的 fork 语义（按视图清除 1 个，UPDATING 不可打断 3 个），1 个是失败的作用再撤销时的返回值，1 个是微任务先后，1 个是测试直接引 4.2 源码。
-    - 没做的：dsh 只跟到 0.3.0-rc.4；兼容层碰 fork 内部的地方列在 37.4。
+    - 没做的：兼容包只跟到 dsh 0.3.0-rc.4（EDSL 本身已支持 0.4.0-rc.1，第 38 节）；兼容层碰 fork 内部的地方列在 37.4。
 - **回卷的 fiber 必须是根：暂不放开**（2026-12-27 决定）。同日已去掉回卷的另外两条限制：不提供（`e5dd5ee`）、不持有 spawn 项（`0008bf0`、`ada641f`，`es_retire`；fork `+fork.13`）。剩下的"是根"（`es_rewind` 的 `parent f = None`）要放开，得改核心不变式：`Progress.SpawnProv` 与 `Episode.Corr` 的 `co_spawn` 要子 fiber 的组件就是父 fiber spawn 的那个，而等着的子 fiber 跑的是 `drop c ks`。核心不知道 `drop`，所以要么把"组件去掉若干声明键"的关系提进核心，要么让这两条按某个等价比较组件，用到它们的地方（`Inv2`、终止性的 `child_rank_w`、`Episode`、`Catch`、`RewindResume`、`ForestResume`）都要重证，核心的私有形式化也会跟着分叉。不做的理由：
   - 没有需求：`racket/dsh.rkt` 里声明 `#:rewind` 的只有 onebot 的 rw 写法，本身是根；被 spawn 的部件（context 的 18 个、ops 的各模式、wmcp-tools/web、whale-core 等）都没声明回卷。
   - 收益小：子 fiber 的依赖多半与父 fiber 重叠，父 fiber 的依赖一变，它回卷时就处置子 fiber（`es_retire`）；只有子 fiber 独有的依赖变了才轮到它自己整个重载，子 fiber 通常是小部件。

@@ -216,7 +216,9 @@ const FORK_KERNEL = {
 // dsh 换上 fork 核心的兼容包: 核心是 fork 的, 走 fork 线; 只是兼容层把 fiber.state 换成了 4.2 的数, 状态名从快照读
 const DSH_ON_FORK_KERNEL = { ...FORK_KERNEL, is: (f, name) => f.snapshot.state === name };
 // fork 一代 (rc.16+fork.13): fork 线的后端 (edsl/FREER.md 第 33 节), 外部读取另走 forkExt
-const KERNELS = { "dsh-4.2": DSH_KERNEL, "upstream-rc16": RC16_KERNEL, "fork-rc16": FORK_KERNEL, "dsh-on-fork": DSH_ON_FORK_KERNEL };
+// dsh-4.3 用同一个内核: 适配层碰的内部 (_disposables、_setEpoch、_error、_revision、_refresh、_effectiveConfig、_unload) 与 4.2.1 相同,
+// 差别只在 _unload 里多等在途的 fiber.task, 适配层不用 task (逐项核对见 edsl/FREER.md 第 38 节)
+const KERNELS = { "dsh-4.2": DSH_KERNEL, "dsh-4.3": DSH_KERNEL, "upstream-rc16": RC16_KERNEL, "fork-rc16": FORK_KERNEL, "dsh-on-fork": DSH_ON_FORK_KERNEL };
 let kernelOf = null;
 function K() {
   const p = cordisProfile();
