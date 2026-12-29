@@ -258,7 +258,7 @@
 
 **结果。**
 - 三个梯队各课题的状态见 [research/README.md](research/README.md) 的"课题排序"，这里不重复。
-- 调研报告：波及范围的文献（[research/locality.md](research/locality.md)）；相关研究保证的大性质（[research/literature-properties.md](research/literature-properties.md)）；A 组、B/C/D 组精读（[research/close-reading-a/](research/close-reading-a/README.md)、[research/close-reading-bcd/](research/close-reading-bcd/README.md)）；待读文献（[research/reading-list.md](research/reading-list.md)）。
+- 调研报告：波及范围的文献（[research/locality.md](research/locality.md)）；相关研究保证的大性质（[research/literature-properties.md](research/literature-properties.md)）；A 组、B/C/D 组精读（[research/close-reading-a/](research/close-reading-a/README.md)、[research/close-reading-bcd/](research/close-reading-bcd/README.md)）；待读文献（[research/reading-list.md](research/reading-list.md)）；定界延续与操作系统，兼谈智能体与撤不回的外部写入（[research/delimited-continuations.md](research/delimited-continuations.md)，候选课题 D1–D4 未做）。
 - 含反应的合流：定理 A（`ReactConf`）、定理 B（`ReactSurv`、`ReactTwo`），以及只要求上游静止不够的反例（`ReactRace.upstream_race`）。
 - 波及范围（[LOCALITY.md](properties/LOCALITY.md)）：一次改动（L1–L5，L4 按调度条件分情形）、一个坏插件（F、C-loc、Rec-loc、Live-loc）、插件集合上的单调性（M0–M3）都已证，都在核心，不用公理。
 - 大性质 P1–P4（[PROPERTIES.md](properties/PROPERTIES.md)）：可替换性、无毛刺、事件投递、重载保留状态的主要定理都已证；具名推论 `summary_clean`、`RecoveryGroup`、`NoReuse`、`restart_invisible`、`back_to_old`。

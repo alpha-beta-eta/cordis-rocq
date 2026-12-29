@@ -28,6 +28,7 @@ Rust 版 Cordis 的调研单独放在 [rust/](rust/README.md),包括语言机制
 | [reading-list.md](reading-list.md) 待读文献的链接(2026-12-13) | 上一份报告之后待找文献的链接,分四组(无毛刺与可替换性的后续;事件投递、跨重载状态、批次原子与权威;待补核;未检索的系统),逐条打开核对过,并注明哪些没有开放全文。 |
 | [shigma/](shigma/README.md) Shigma 的设计决策(2026-12-23,对照 SUGGESTIONS.md) | 汇总 cordiverse/cordis 全部 issue 与 PR 里作者说过的决策,195 条,引文逐字核对。默认并发、依赖要显式表达(#196、#418);`ctx.get` 是认可的"可能在"通道,可选依赖有意删除(#97、#454);恢复由外部驱动,被取代的加载的失败不算数(#165、#189)。据此改写了建议 2.2、2.3、2.4 与 m。 |
 | [vharness.md](vharness.md) vHarness / veriDSH 与本仓库对照(2026-12-25,12-28 重写;arXiv 2612.20556,实测脚本在 [vharness-repro/](vharness-repro/README.md)) | 两边研究 dsh 的两层:vHarness 用 Verus 证 harness 控制面的一份 Rust 实现(G1 调用配对、G2 批准后执行、G3 插件生命周期),只证安全,规范与源码不公开;我们用 Rocq 证插件组合的演算,有活性、恢复、合流、波及范围,与 Cordis 之间靠对拍。缺口方向相反,只在卸载次序上重合。veriDSH 不改 Cordis 调度,只在旁边记账;它证的无环是活动图的不变式,不是演算用作活性前提的声明无环,成环的声明实测照旧永远 PENDING。50 个审计见证在 veriDSH 上结论不变,完整宿主上 A、A′、C 类的 15 个有效场景也与同版本 dsh 一致,L4 的 `twice_rank` 照旧复现;veriDSH 的 profile 换装反倒会抹掉启动后不久的停用(rc.4、rc.5 都复现)。 |
+| [delimited-continuations.md](delimited-continuations.md) 定界延续与操作系统(2026-12-29,单篇论文对照:Kiselyov 与单中杰,CONTEXT 2007) | "请求加延续、由外面的权威解释"就是 `Prog` 与 `step` 的形状;该文靠旧版本撤销,会抹掉别人后来的改动,插件要用精确的逆。对话记录相当于一串帧,上下文压缩不满足 `Migrate.v` 的左逆前提(类比,未形式化)。空白是撤不回的外部写入,候选课题 D1–D4 用发件箱处理,未做。 |
 
 ## 现状(2026-11-30 核对;第一、二梯队状态 12-01 更新,第三梯队 12-02;2026-12-22 再核对)
 
