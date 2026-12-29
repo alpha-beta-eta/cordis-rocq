@@ -1,0 +1,20 @@
+# slice-search configuration for the Python batcher example.
+language = "python"
+target = "batcher.py"
+oracle = "python3 -I oracle.py"
+timeout = 30
+# Field 0 (delivered ids) must be non-empty somewhere.
+nonempty = 0
+
+# Detection power: a batch that is delivered one item late must be detected.
+[[mutant]]
+name = "late-batch"
+old = "if len(self.items) >= self.size:"
+new = "if len(self.items) > self.size:"
+
+# A rewrite rule (level A): read the size through a local name. Observation-preserving.
+[[rewrite]]
+name = "local-size"
+level = "A"
+pattern = "len(self.items) >= self.size"
+template = "len(self.items) >= (size := self.size)"

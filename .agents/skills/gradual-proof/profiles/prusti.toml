@@ -1,0 +1,15 @@
+# Prusti (https://github.com/viperproject/prusti-dev).
+#   failure: "error: [Prusti: verification error] postcondition might not hold."
+status = "UNTESTED; calibrate with --positive-only"
+tool = "prusti-rustc"
+args = "--edition=2021"
+verify = "{tool} {args} {file} -o {out}/witness"
+witness = "{out}/witness"
+report = "text"
+errors_count = '\[Prusti: verification error\]'
+expect = ["[Prusti: verification error]"]
+forbid = ["error[E", "[Prusti: unsupported feature]", "[Prusti: internal error]"]
+comment = ["//"]
+cheat = ['#\[trusted\]', 'prusti_assume!']
+contradiction = ["prusti_assert!(false);"]
+copy = "out-rust"

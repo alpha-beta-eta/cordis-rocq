@@ -1,0 +1,16 @@
+# Rocq (https://rocq-prover.org). See references/rocq.md.
+# A single reported error does not count all failed obligations: compilation stops early.
+status = "tested with Rocq 9.3.0; template, extracted witness, and three logical negatives"
+tool = "rocq"
+args = "compile"
+verify = "{tool} {args} -q -Q {dir} Stage -output-directory {out} -o {out}/{stem}.vo {file}"
+report = "text"
+errors_count = 'Error:'
+expect = ["Error:"]
+forbid = ["Syntax error", "was not found in the current environment", "Cannot find module", "Cannot find a physical path", "Can't find", "Cannot load", "Unable to locate", "Unknown interpretation", "Unknown scope", "No such goal", "No focused proof", "No proof-editing in progress", "Timeout", "Stack overflow", "Anomaly", "Out of memory"]
+positive_forbid = ["Axioms:", "Assumptions:"]
+success_contains = ["Closed under the global context"]
+cheat = ['\bAdmitted\b', '\badmit\b', '\b(?:Axioms?|Parameters?|Conjectures?)\b', '\bAbort\b', '\bUnset\s+(?:Guard|Positivity|Universe)\s+Checking\b']
+contradiction = ["Goal False.", ": False."]
+copy = "out-dir"
+# The scan is conservative. It also scans Rocq comments. See references/rocq.md.

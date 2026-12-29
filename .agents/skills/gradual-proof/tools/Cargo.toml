@@ -1,0 +1,31 @@
+[package]
+name = "gradual-proof-tools"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MPL-2.0"
+description = "Observation-based slicing and verifier-neutral stage acceptance for gradual proofs"
+publish = false
+
+# A standalone workspace, so the crate never joins the workspace of the repository that holds the skill.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+wait-timeout = "0.2"
+# Parsing. To add a language: add its grammar crate here, one arm in `lang::grammar`,
+# and one table in languages.toml.
+tree-sitter = "0.25"
+tree-sitter-c = "0.24"
+tree-sitter-cpp = "0.23"
+tree-sitter-go = "0.25"
+tree-sitter-java = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-typescript = "0.23"

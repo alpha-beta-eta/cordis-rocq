@@ -1,0 +1,15 @@
+# Frama-C WP for C with ACSL (https://frama-c.com). Frama-C exits 0 even when goals stay unproved;
+# the profile reads "[wp] Proved goals:   11 / 12" and counts unproved goals as failures.
+status = "UNTESTED; calibrate with --positive-only"
+tool = "frama-c"
+args = "-wp-rte"
+verify = "{tool} -wp {args} {file}"
+witness = "cc -o {out}/witness {file} && {out}/witness"
+report = "text"
+ratio = 'Proved goals:\s*(\d+)\s*/\s*(\d+)'
+expect = ["Proved goals:"]
+forbid = ["user error", "Timeout", "Stack overflow"]
+comment = ["//"]
+cheat = ['\badmit\b', '\baxiom\b']
+contradiction = ["//@ assert \\false;"]
+copy = "out-dir"
