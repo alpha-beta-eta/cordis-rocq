@@ -80,15 +80,15 @@
 
 ## 回复情况 (2026-12-28)
 
-两批共 32 条：11-26 至 11-28 的 9 条 (第一批，见 [FIRST-BATCH.md](FIRST-BATCH.md))，12-06 的 23 条 (第二批)。另有 lhuans/dsh-genui#31 下的一条评论，那是别人的 issue，不计。状态是 2026-12-28 用 `gh` 读的；"怎么修的"取自维护者的回复、关闭它的提交或 PR，修复代码和发布包没有逐一核对。
+两批共 32 条：11-26 至 11-28 的 9 条 (第一批，见 [FIRST-BATCH.md](FIRST-BATCH.md))，12-06 的 23 条 (第二批)。另有 lhuans/dsh-genui#31 下的一条评论，那是别人的 issue，不计。状态是 2026-12-28 用 `gh` 读的，12-29 更新了 Whale-Widget#358；"怎么修的"取自维护者的回复、关闭它的提交或 PR，修复代码和发布包没有逐一核对。
 
 **汇总**
 
 | | 第一批 | 第二批 | 合计 |
 |---|---|---|---|
-| 已修复或解决关闭 | 8 | 16 | 24 |
+| 已修复或解决关闭 | 9 | 16 | 25 |
 | 不修关闭 (not planned) | 0 | 6 | 6 |
-| 开着、无回复 | 1 | 1 | 2 |
+| 开着、无回复 | 0 | 1 | 1 |
 | 合计 | 9 | 23 | 32 |
 
 **逐条** ("复现"：✓ 在真实宿主上复现过，— 读源码发现)
@@ -103,7 +103,7 @@
 | [dsh-free-search#173](https://github.com/DDDMUC/dsh-free-search/issues/173) | 1 | ✓ | 修复关闭 11-28 | 同日修复，PR 描述详细解释了 WeakSet 重入保护的问题 (0.9.92) |
 | [dsh-image-gen#169](https://github.com/shanliuling/dsh-image-gen/issues/169) | 1 | — | 修复关闭 11-29 | #178：credentials 监听改挂 `promptCtx` |
 | [dsh-prime-memory#51](https://github.com/drscrewdriver/dsh-prime-memory/issues/51) | 1 | ✓ | 修复关闭 12-02 | 0.29.5：`beforeExit` 处理器具名、`close()` 登记到 fiber |
-| [Whale-Widget#358](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/358) | 1 | ✓ | 开着 | 无回复；仓库 2026-10-11 后没有提交 |
+| [Whale-Widget#358](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/358) | 1 | ✓ | 修复关闭 12-28 | 维护者说会随 0.5.0 发布 (12-29 时 npm 最新仍是 0.4.3)：启动时路由重名会撤销已登记的路由 |
 | [dsh-market#1364](https://github.com/dsh-market/dsh-market/issues/1364) | 2 | ✓ | 修复关闭 12-06 | PR #1365：路由登记前的初始化收进 `releasePreamble()` |
 | [dsh-wallpaper-engine#507](https://github.com/elysia395/dsh-wallpaper-engine/issues/507) | 2 | ✓ | 修复关闭 12-06 | PR #510 (YV3507)：诊断改走插件自己的 `/diag`；没有留言 |
 | [dsh-onebot#72](https://github.com/mario841859784/dsh-onebot/issues/72) | 2 | ✓ | 修复关闭 12-06 | 提交 `2e5c0e6` 关闭；没有留言 |
@@ -138,7 +138,7 @@
 
 **几点观察**
 
-- 32 条里 24 条已修复或解决 (其中 omdsh-dev/dsh-genui#490 是对方仓库改名后解决的)。有 3 位维护者指出或更正了我们的说法：workbuddy#323 (嵌套 effect 机制)、dsh-context#291 (抢注触发不现实)、free-search#194 (改名的兼容代价)；mobile-plugin#47 是我们自己更正的。
+- 32 条里 25 条已修复或解决 (其中 omdsh-dev/dsh-genui#490 是对方仓库改名后解决的)。有 3 位维护者指出或更正了我们的说法：workbuddy#323 (嵌套 effect 机制)、dsh-context#291 (抢注触发不现实)、free-search#194 (改名的兼容代价)；mobile-plugin#47 是我们自己更正的。
 - 只读源码、没有实际运行就提交的 7 条 (第二批 6 条 + 第一批 image-gen#169)：6 条修了，只有 dsh-pet#457 被不留言关闭。
 - 关闭得最快的往往不留言 (wallpaper-engine、onebot、cost-meter)；修复走的是合并多项的 PR，要从 PR 描述里确认。
 
