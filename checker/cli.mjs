@@ -258,7 +258,7 @@ async function check(plugin) {
 async function pair(a, b) {
   const [ab, ba] = await runAll([S.pair(a, b, host, 'ab'), S.pair(a, b, host, 'ba')])
   const lines = [`# ${resolvePlugin(a).label} + ${resolvePlugin(b).label}`, '']
-  for (const r of [ab, ba]) if (bad(r)) { console.log(`无结论: ${bad(r)}`); process.exitCode = 2; return }
+  for (const r of [ab, ba]) if (bad(r)) { console.log(`无结论: ${bad(r)}`); found.inconclusive.push(`${a}+${b}`); process.exitCode = 2; return }
   for (const [id, p] of [['A', a], ['B', b]]) {
     const fs_ = (ab.snaps.final.world['cordis.fibers'] ?? []).filter(f => f.owner === id)
     lines.push(`- ${id} = ${p}: ${fs_.map(f => `${f.key.split('/').slice(1).join('/')} ${f.view.split('\n')[0]}`).join('; ') || '(没有 fiber)'}`)
@@ -268,6 +268,7 @@ async function pair(a, b) {
     if (!active) {
       console.log(lines.join('\n'))
       console.log(`\n无结论: ${p} 没有任何 ACTIVE 的 fiber (多半是桩不够, 或缺服务), 比较没有意义.`)
+      found.inconclusive.push(`${a}+${b}`)
       process.exitCode = 2
       return
     }
@@ -282,6 +283,12 @@ async function pair(a, b) {
   const only = settled(ab.snaps.final) && settled(ba.snaps.final) ? undefined : ['cordis.services']
   if (only) lines.push(`注意: 有 fiber 停在 LOADING, 只比较 ${only.join(', ')}.`, '')
   const c = only ? confluence(project(ab.snaps.final, only), project(ba.snaps.final, only)) : confluence(ab.snaps.final, ba.snaps.final)
+  // 给 pairs-report.mjs 归类用: 哪些表不同, 以及监听器次序不同的是哪些事件.
+  const order = c.world.filter(d => d.table === 'cordis.listeners').flatMap(d => {
+    const at = rows => new Map(rows.map(r => [r.key, r.view])), x = at(d.from), y = at(d.to)
+    return [...new Set([...x.keys(), ...y.keys()])].filter(k => x.get(k) !== y.get(k))
+  })
+  found.pair = { tables: [...new Set(c.world.map(d => d.table))], process: c.process.length, events: order, only }
   if (c.ok) lines.push('✓ 两种安装次序的落定状态相同.')
   else {
     lines.push('✗ 两种安装次序的落定状态不同 (A = 第一个参数, B = 第二个):', '')

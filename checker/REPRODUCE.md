@@ -1,12 +1,14 @@
 # 复现论文的实验
 
-给人和 LLM 用的复现说明。论文是 [checker-report](https://github.com/alpha-beta-eta/cordis-rocq/tree/main/checker-report)（《卸载能复原吗？》），实验程序就是本目录。本目录在 cordis-rocq 仓库里，也打成了固定版本的压缩包：[checker-repro-v1](https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1)；压缩包不含论文稿，也不含 dsh、Cordis 与插件的代码。本目录与 `docs/audit/` 以 [MIT 许可证](LICENSE)发布；dsh、Cordis 与各插件各有自己的许可证。照顺序执行下面的命令，每步都写了预期结果和判定方法。
+给人和 LLM 用的复现说明。论文是 [checker-report](https://github.com/alpha-beta-eta/cordis-rocq/tree/main/checker-report)（《卸载能复原吗？》），实验程序就是本目录。本目录在 cordis-rocq 仓库里，也打成了固定版本的压缩包，现在是第 2 版 `cordis-checker-repro-v2`（[第 1 版](https://github.com/alpha-beta-eta/cordis-rocq/releases/tag/checker-repro-v1)只到第 6 步，两版的差别见文末）；压缩包不含论文稿，也不含 dsh、Cordis 与插件的代码。本目录与 `docs/audit/` 以 [MIT 许可证](LICENSE)发布；dsh、Cordis 与各插件各有自己的许可证。照顺序执行下面的命令，每步都写了预期结果和判定方法。
 
 要复现的结论有三个：
 
 1. checker 在 26 个插件上重放并重新发现 **50 个见证**，归结为 **22 个缺陷**；
 2. 只做"装、卸、重装"的基线只能找到 **9 个**；
 3. 这 22 个缺陷在未修改的真实 dsh 宿主上**全部复现**。
+
+第 1 到 4 步复现这三个结论。第 5、6 步是论文正文的其余实验，第 7 到 9 步是第 1 版发布之后补做的实验（论文 4.2 到 4.5 节的部分数字，以及附录 D、E）。
 
 ## 给执行者（尤其是 LLM）的规则
 
@@ -26,6 +28,7 @@
 | 真实宿主 | dsh 0.2.2-rc.5（Cordis 4.1.0） | [real/locks/](real/locks/) 的 lockfile |
 | 第二个真实宿主 | dsh 0.2.3-alpha.4，只用于第三轮的 `@linxin666/*` 包 | 同上 |
 | 插件的间接依赖 | 447 个包，含完整性哈希 | [real/locks/plugins.json](real/locks/plugins.json) |
+| 附录 D 的插件与宿主 | 2026-12-29 的 npm 最新版；dsh 0.3.0-rc.5（Cordis 4.2.1）与 0.4.0-rc.1（Cordis 4.3.0） | [real/defects.sh](real/defects.sh)、[real/locks/plugins-latest.json](real/locks/plugins-latest.json) 与 `real/locks/` 的 lockfile |
 | Node / pnpm | 24.22.3 / 11.28.5 | [real/setup.sh](real/setup.sh) |
 
 dsh、Cordis 和插件的代码不在本目录里，由脚本按上表下载并核对哈希。间接依赖是 2026-12-28 重跑成功时固定的；最初的实验（2026-11 至 12 月初）没有记下它们，所以不保证与当时逐个相同。
@@ -94,6 +97,8 @@ node ablation-report.mjs $W/out                # 写到 reports/ablation.md
 | full（完整） | 50 | **22** | 22 |
 
 以上是 2026-12-28 的实测。只跑 `plain full` 时表里只有这两行。
+
+论文 4.5 节还单独跑了“常规测试加故障注入”，它不在默认的六个配置里：`sh ablation.sh $W/out plain-fault`，**预期** 27 个见证，16 个缺陷。
 
 `full` 一节还应写明与基准的 50 个见证相比，"基准有，这次没有"与"这次有，基准没有"都是 (无)。
 
@@ -181,6 +186,86 @@ sh real/rest.sh $W/rest                   # 只跑几个: sh real/rest.sh $W/res
 
 2026-12-28 断网、只用本地备份全部重跑过一遍，以上各条都符合。原记录在 [FINDINGS.md](FINDINGS.md) 与 [CONTRIB.md](https://github.com/alpha-beta-eta/cordis-rocq/blob/main/docs/extensions/CONTRIB.md)。
 
+## 第 7 步：检查器上的补充实验（约 25 分钟）
+
+**分开检验 H1 与 H2**（论文 4.4 节、附录 E）。第 5 步的 `CHECK_CONTRIB=1` 把两项一起打开，这里分开：
+
+```sh
+sh h1h2.sh $W/h1h2                        # 五个配置, 每个约 4 分钟; 只跑几个: sh h1h2.sh $W/h1h2 h1-web h2-all
+```
+
+| 配置 | 含义 | 预期 |
+|---|---|---|
+| `contrib` | 两项都加，全部接口 | 39 个见证 |
+| `h1-web` | 只加 H1，只改 Web 服务器的三个接口 | 39 |
+| `h1-all` | 只加 H1，全部非托管接口 | 39 |
+| `h2-all` | 只加 H2，全部表 | 50 |
+| `h1h2-web` | 两项都加，只改 Web 服务器 | 39 |
+
+39 的四行都应是 `12 gone`，新出现的 1 个是 `dsh-mobile-plugin-fault-webServer.register-3`。
+
+**两两组合的安装次序**（附录 E）：
+
+```sh
+sh pairs.sh $W/pairs                      # 276 对, 归类写到 $W/pairs/pairs.md
+```
+
+**预期**：178 对相同，1 对服务归属不同（`ds-harness-remote+dsh-remote`），97 对只有监听器先后不同，其中 20 对涉及依次处理同一份数据的事件；没有无结论的。
+
+**dshmarket 多出的 fiber**（4.3 节末尾）：在副本里只改一处，再看见证是否消失。
+
+```sh
+sh dshmarket-fix.sh $W/fix                # 预期: original 2 个重启见证, fixed 0 个
+```
+
+## 第 8 步：真实宿主上只含 H1 的对照（约 3 分钟）
+
+```sh
+sh real/h1.sh
+sh real/pair-repeat.sh                    # dshRemote 冲突, 两种安装次序各 5 次
+```
+
+`h1.sh` 造三个宿主（未修改的副本各加一个可注入错误的版本，以及只含 H1 的版本），每个场景在“未修改”与“只含 H1”上各跑一次，自动判定。**预期**最后一行 `9/9 scenarios as expected`，退出码 0：
+
+- 5 个插件靠真实的撞名触发：未修改的宿主残留首条路由，之后再也启用不了；只含 H1 时停用后 404，撤掉占位后能启用。
+- `windows-mcp`、`mobile` 正常停用：分别残留首条路由（该场景只看一条）与 288 条（286 条 HTTP 加 2 条升级路由）；只含 H1 时为 0。
+- `free-search`、`whale-tap` 注入一个不是重名的错误：分别残留 1 条与 26 条；只含 H1 时为 0。
+
+`pair-repeat.sh` 的**预期**是 `10/10 won by dsh-remote`。
+
+## 第 9 步：新版本的补测（附录 D，约 15 分钟）
+
+```sh
+sh real/setup.sh latest                   # 另装 dsh 0.3.0-rc.5 与 0.4.0-rc.1
+sh real/latest.sh                         # 只跑几个组合: sh real/latest.sh run latest-022 paper-030
+```
+
+它把第 4 步的 22 个场景换成新版插件或新宿主重跑，再与 [real/latest-expected.json](real/latest-expected.json) 比较。组合名是“插件版本-宿主版本”：`paper` 是论文正文的版本，`latest` 是 2026-12-29 的最新版；`022`、`030`、`040` 是 dsh 0.2.2-rc.5、0.3.0-rc.5、0.4.0-rc.1。**预期**：
+
+| 组合 | `latest-022` | `paper-030` | `latest-030` | `paper-040` | `latest-040` |
+|---|---|---|---|---|---|
+| 复现 | 8/22 | 18/22 | 7/22 | 18/22 | 7/22 |
+
+每行还应写 `same as the record`。单个组合的 `N/22` 之后退出码是 1，属正常；`latest.sh` 自己的退出码 0 才表示与记录一致。
+
+**“没复现”不等于修好**，读结果时注意：
+
+- `latest-022` 的 `B-mobile-plugin` 与 `B-cost-meter` 只是属性改了名：`latest.sh` 在末尾列出停用后仍留下的全局属性。
+- `latest-022` 的 `A-dsh-ops` 是插件要求 dsh 0.2.3 以上，在这个宿主上启动不了，不能判定；`A-qqbot` 是插件不再直接注册 Web 路由，场景不适用。
+- `paper-040` 在 2026-12-29 稿的附录 D 里是 17 个，少了 `A-free-search`：那一次停用还没生效就去占位，占位失败，场景没有跑成。后来重跑 13 次都复现，所以这里的参照是 18 个；现在的判定遇到占位失败会报 `INCONCLUSIVE`。
+- `paper-030`、`paper-040` 没复现的几条，都是旧插件与新宿主不兼容或场景没有跑成。
+
+附录 D 还说 `dsh-ops` 0.5.11 在检查器里注入故障后序号仍会递增：
+
+```sh
+mkdir -p $W/ops/dsh-ops/0.5.11 && ( cd $W/ops/dsh-ops/0.5.11 && mv "$(npm pack --silent dsh-ops@0.5.11)" pkg.tgz && tar xzf pkg.tgz )
+PLUGINS_ROOT=$W/ops CHECK_TEMPLATES=fault CHECK_OUT=$W/ops-out sh check.sh check dsh-ops
+```
+
+**预期**：见证 `dsh-ops-fault-systemPrompt.section-*`，差异里再装后的提示段序号比第一次安装大。
+
+附录 D 当时没有锁定插件的间接依赖。[plugins-latest.json](real/locks/plugins-latest.json) 是打第 2 版包时重跑收下来的，除上面说的 `paper-040` 的 `A-free-search` 外，结果与当时逐条相同。
+
 ## 怎样算复现成功
 
 | 结论 | 标准 |
@@ -191,8 +276,11 @@ sh real/rest.sh $W/rest                   # 只跑几个: sh real/rest.sh $W/res
 | 真实宿主复现 | 第 4 步 22/22 |
 | 宿主改动消除路由泄漏 | 第 5 步 39 个见证，第 6 步 `c-*` 各行符合 |
 | 其余真实宿主结论 | 第 6 步其他各行符合 |
+| H1 与 H2 分别的作用 | 第 7 步 `h1h2.sh` 与第 8 步 `h1.sh` 符合 |
+| 安装次序 | 第 7 步 `pairs.sh` 的计数符合 |
+| 新版本的情况 | 第 9 步与记录一致 |
 
-前四条满足就复现了论文的主要结论，六条都满足是完整复现。报告时请写明：每步的实际数字、`.vendor/SOURCE` 的内容、机器核数，以及没有做的步骤。
+前四条满足就复现了论文的主要结论，九条都满足是完整复现。报告时请写明：每步的实际数字、`.vendor/SOURCE` 的内容、机器核数，以及没有做的步骤。
 
 ## 对不上时
 
@@ -202,6 +290,7 @@ sh real/rest.sh $W/rest                   # 只跑几个: sh real/rest.sh $W/res
 | 少几个见证，或有"不稳定" | 机器负载。用 `CHECK_JOBS=4` 重跑；`dsh-mobile-plugin` 与 `dsh-prime-memory` 最敏感 |
 | `integrity …` 不符 | npm 上的包与记录不同。停下来报告，不要跳过 |
 | 下载 404 | 作者撤下了旧版。需要向论文作者要备份（见下） |
+| `ERR_PNPM_META_FETCH_FAIL`、`ECONNRESET` | 访问 npm 时断网，插件没有装上，场景没有跑。`defects.sh` 遇到这种失败会自动重试两次；仍然失败就等网络恢复后重跑 |
 | `INCONCLUSIVE (ENOENT)` | 那个场景的宿主没跑完，看 `/tmp/cordis-real-logs/` 里的日志 |
 | `differs: …`，场景没有跑 | 间接依赖没有按清单安装。不要用 `UNPINNED=1` 绕过，那样测的就是别的版本 |
 | WSL 每次启动约 90 秒后所有进程被杀，日志有 `init.scope: Stopping timed out. Killing.` | 之前内存耗尽过（OOM），systemd 每次启动都读到虚拟机里留下的记录，于是停掉整个 `init.scope`。让 WSL 虚拟机退出一次即可：断开所有连接等一两分钟，或确认没有别的任务后执行 `wsl --shutdown` |
@@ -218,10 +307,26 @@ node real/locks/mirror.mjs serve $W/mirror &    # 起在 127.0.0.1:4873
 export npm_config_registry=http://127.0.0.1:4873/ pnpm_config_registry=http://127.0.0.1:4873/
 ```
 
-之后第 4、6 步的插件都从这里安装。
+之后第 4、6、8 步的插件都从这里安装。第 9 步的新版插件（238 个包）不在这份镜像里，要另存一份：
+
+```sh
+PINS=real/locks/plugins-latest.json node real/locks/mirror.mjs fetch $W/mirror-latest
+PINS=real/locks/plugins-latest.json node real/locks/mirror.mjs serve $W/mirror-latest &   # 先停掉上面那个, 端口相同
+```
+
+`PINS` 只写在这两条命令前面，不要 `export`：它是相对路径，会让第 9 步的脚本找不到清单。这份镜像只含最新版插件，所以只能跑 `latest-*` 三个组合；`paper-*` 用前一份。
+
+## 与第 1 版的差别
+
+- 新增第 7 到 9 步及其脚本：`h1h2.sh`、`pairs.sh`、`dshmarket-fix.sh`、`real/h1.sh`、`real/pair-repeat.sh`、`real/latest.sh`；`ablation.sh` 多了 `plain-fault` 配置，`contrib-host.mjs` 多了 `--h1`。
+- 修正 `real/setup.sh`：第 1 版在没有装过宿主的机器上会停在 `Invalid package config …/package.json`，真实宿主装不上，第 4、6 步因此走不通。
+- 检查器多了 `CHECK_H1`、`CHECK_H2` 两个开关，不设时行为与第 1 版相同；50 个见证文件没有变。
+- `docs/audit/` 按 2026-12-28 的 issue 状态更新，并更正了几处记录。
 
 ## 没有覆盖的
 
+- 与 veriDSH 的对照（论文附录 H）不在压缩包里，见 cordis-rocq 仓库的 `docs/research/vharness-repro/`。
+- 扩充样本的 37 个包也用检查器补跑过，但见证没有逐条归因，没有收入。
 - dsh-web 的 diagrams（只在浏览器里看得到）与 remote-bridge 的防火墙规则（只在 Windows 上，要改本机防火墙）：当时就没有在真实宿主上复现。
 - 65 个包的源码审计是读代码得出的，不是可执行的实验，记录在 [PLUGIN-AUDIT.md](../docs/audit/PLUGIN-AUDIT.md)。
 - `real/` 下带 `edsl` 字样的脚本属于另一项工作，与论文无关。

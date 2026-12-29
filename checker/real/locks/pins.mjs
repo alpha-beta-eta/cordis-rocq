@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const FILE = path.join(here, 'plugins.json')
+const FILE = process.env.PINS ?? path.join(here, 'plugins.json')   // 新版本插件的清单是 plugins-latest.json
 const from = process.env.YAML_FROM ?? path.join(process.env.HOME, '.cache/cordis-check/dsh-host')
 const req = createRequire(path.join(from, 'package.json'))
 const parse = (() => {
@@ -57,7 +57,7 @@ if (cmd === 'collect' && files.length) {
     const d = differ(pins[id], p)
     if (d) bad.push(`${id}: ${d}`)
   }
-  console.log(`== locked: ${got.length - unknown.length - bad.length}/${got.length} packages match locks/plugins.json`)
+  console.log(`== locked: ${got.length - unknown.length - bad.length}/${got.length} packages match locks/${path.basename(FILE)}`)
   if (unknown.length) console.log(`   not in the manifest: ${unknown.join(', ')}`)
   if (bad.length) { console.log(bad.map(b => `   differs: ${b}`).join('\n')); process.exitCode = 1 }
 } else { console.error('usage: pins.mjs collect <pnpm-lock.yaml>... | verify <pnpm-lock.yaml>'); process.exit(2) }

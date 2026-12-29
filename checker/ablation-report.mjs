@@ -12,9 +12,10 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const dir = path.resolve(process.argv[2] ?? '')
 const map = JSON.parse(fs.readFileSync(path.join(here, 'ablation-defects.json'), 'utf8'))
 const baseline50 = new Set(Object.keys(map.witnesses))
-const ORDER = ['plain', 'no-fault-restart', 'no-fault', 'no-restart', 'no-late', 'full']
+const ORDER = ['plain', 'plain-fault', 'no-fault-restart', 'no-fault', 'no-restart', 'no-late', 'full']
 const LABEL = {
   plain: 'install/dispose/reinstall only',
+  'plain-fault': 'install/dispose/reinstall + fault injection',
   'no-fault-restart': 'full − fault injection − provider restart',
   'no-fault': 'full − fault injection',
   'no-restart': 'full − provider restart',

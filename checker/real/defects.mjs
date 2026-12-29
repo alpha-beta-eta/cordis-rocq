@@ -4,8 +4,9 @@
 import fs from 'node:fs'
 
 const defects = JSON.parse(fs.readFileSync(new URL('../ablation-defects.json', import.meta.url), 'utf8')).defects
+const prefix = process.env.DEFECTS_PREFIX ?? 'defect'   // 换了插件版本或宿主时由 defects.sh 设
 const cache = {}
-const out = n => cache[n] ??= JSON.parse(fs.readFileSync(`/tmp/cordis-real-defect-${n}/out.json`, 'utf8'))
+const out = n => cache[n] ??= JSON.parse(fs.readFileSync(`/tmp/cordis-real-${prefix}-${n}/out.json`, 'utf8'))
 class Inconclusive extends Error {}
 const need = (ok, why) => { if (!ok) throw new Inconclusive(why) }
 // 场景 n 里标签为 label 的那条 op 记录
@@ -35,6 +36,7 @@ const checks = {
   // 后果与 checker 不同 (D): 不泄漏, 而是设置接口由占位者应答, 插件的 fiber 状态与没有撞名时一样
   // (14 个 ACTIVE, 1 个在等可选服务, 停在 PENDING), 没有失败的
   'A-free-search': () => {
+    need(!out('free-search').some(e => e.op === 'squat' && e.error), 'control: the squat should succeed after the disable')   // 停用还没生效时占位会撞上插件自己的路由
     const states = e => e.fibers.map(f => f.trim().split(' ')[1]).sort().join()
     return states(at('free-search', 'fibers', '占位时启用')) === states(at('restarts', 'fibers', '装上后', e => e.id === 'web-search-free')) &&
       !states(at('free-search', 'fibers', '占位时启用')).includes('FAILED') && at('free-search', 'get', '占位时启用').status === 418
@@ -72,11 +74,18 @@ const checks = {
 
 const ids = Object.keys(defects).filter(id => defects[id].real !== 'X')
 let ok = 0
+const results = {}
 for (const id of ids) {
   let r
   try { r = checks[id]() ? 'reproduced' : 'NOT reproduced' } catch (e) { r = `INCONCLUSIVE (${e instanceof Inconclusive ? e.message : e.code ?? e.message})` }
   if (r === 'reproduced') ok++
+  results[id] = r
   console.log(`${r.padEnd(15)} ${id.padEnd(22)} ${defects[id].what}`)
 }
 console.log(`${ok}/${ids.length} defects reproduced on the real host`)
+// DEFECTS_JSON=<文件>: 把判定也写成 JSON, 附上两个插件停用后留下的全局属性 (新版改了属性名, 上面的判定按旧名会说没有复现)
+if (process.env.DEFECTS_JSON) {
+  const left = (label, own) => { try { return added(label).filter(g => own.test(g)) } catch { return null } }
+  fs.writeFileSync(process.env.DEFECTS_JSON, JSON.stringify({ results, slots: { 'dsh-mobile-plugin': left('dsh-mobile 停用后', /mobile|zeronews/i), 'dsh-cost-meter': left('cost-meter 停用后', /cost-meter|model-connect/i) } }, null, 2) + '\n')
+}
 process.exitCode = ok === ids.length ? 0 : 1

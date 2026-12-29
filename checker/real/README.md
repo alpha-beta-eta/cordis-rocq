@@ -103,6 +103,10 @@ DSH_HOST=dsh-host-contrib sh run.sh whale-contrib scenarios/whale.json dsh-whale
 # 只含 H1 (撞名照旧抛错), 单独检验失败后的撤销: 造 dsh-host-h1
 node contrib-host.mjs ~/.cache/cordis-check --h1
 DSH_HOST=dsh-host-h1 sh run.sh whale-h1 scenarios/whale.json dsh-whale-widget@0.4.2
+# 8 个路由泄漏缺陷在两种宿主上的对照, 自动判定 (含由 fault-host.mjs 注入登记错误的两个场景)
+sh h1.sh
+# 22 个缺陷的场景换新版插件与新宿主重跑, 与 latest-expected.json 比较 (先 sh setup.sh latest)
+sh latest.sh
 
 # 服务依赖图: 读出每个服务的提供者及其 fiber 链上的 inject, 生成 checker 的 lib/host-graph.json
 sh run.sh graph scenarios/graph.json dsh-image-gen@0.11.4 dshmarket@1.80.0 dsh-free-search@0.9.82

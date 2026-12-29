@@ -25,9 +25,10 @@ if [ -n "$ALLOW_RISK" ]; then
   V=$($DSH --version)
   for p in "$@"; do case "$p" in link:*) ;; *) $DSH plugin --profile web allow-version "$p" --dsh-version "$V" --accept-risk > "$ROOT/allow.log" 2>&1 || { cat "$ROOT/allow.log"; exit 1; } ;; esac; done
 fi
-# 间接依赖按 locks/plugins.json 取版本 (UNPINNED=1 关掉), 装完核对; 对不上就不跑
+# 间接依赖按 locks/plugins.json (或 PINS 指定的清单) 取版本 (UNPINNED=1 关掉), 装完核对; 对不上就不跑
+export PINS=${PINS:-$HERE/locks/plugins.json}
 PROFILE=$DSH_HOME/profiles/web
-[ -n "$UNPINNED" ] || { cp "$HERE/locks/pnpmfile.cjs" "$PROFILE/.pnpmfile.cjs"; export CHECK_REAL_PINS=$HERE/locks/plugins.json; }
+[ -n "$UNPINNED" ] || { cp "$HERE/locks/pnpmfile.cjs" "$PROFILE/.pnpmfile.cjs"; export CHECK_REAL_PINS=$PINS; }
 for p in "$@"; do $DSH plugin --profile web add --ignore-scripts "$p" > "$ROOT/add.log" 2>&1 || { cat "$ROOT/add.log"; exit 1; }; done
 cp -r "$HERE/driver" "$ROOT/driver"
 $DSH plugin --profile web add --ignore-scripts "link:$ROOT/driver" > "$ROOT/add.log" 2>&1 || { cat "$ROOT/add.log"; exit 1; }

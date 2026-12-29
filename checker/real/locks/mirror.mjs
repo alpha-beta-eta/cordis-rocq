@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const pins = JSON.parse(fs.readFileSync(path.join(here, 'plugins.json'), 'utf8')).packages
+const pins = JSON.parse(fs.readFileSync(process.env.PINS ?? path.join(here, 'plugins.json'), 'utf8')).packages
 const split = id => { const i = id.lastIndexOf('@'); return [id.slice(0, i), id.slice(i + 1)] }
 const fileOf = id => id.replaceAll('/', '__') + '.tgz'
 const [cmd, dir, port = '4873'] = process.argv.slice(2)

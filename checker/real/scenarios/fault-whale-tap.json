@@ -1,0 +1,18 @@
+[
+  { "op": "settle" },
+  { "op": "fibers", "id": "dsh-whale-widget", "label": "installed" },
+  { "op": "routes", "prefix": "/dsh-whale", "label": "installed" },
+  { "op": "disable", "id": "dsh-whale-widget" },
+  { "op": "settle" },
+  { "op": "fibers", "id": "dsh-whale-widget", "label": "disabled" },
+  { "op": "routes", "prefix": "/dsh-whale", "label": "disabled" },
+  { "op": "enable", "id": "dsh-whale-widget" },
+  { "op": "settle" },
+  { "op": "fibers", "id": "dsh-whale-widget", "label": "fault enable" },
+  { "op": "routes", "prefix": "/dsh-whale", "label": "fault enable" },
+  { "op": "disable", "id": "dsh-whale-widget" },
+  { "op": "settle" },
+  { "op": "fibers", "id": "dsh-whale-widget", "label": "disabled again" },
+  { "op": "routes", "prefix": "/dsh-whale", "label": "disabled again" },
+  { "op": "done" }
+]

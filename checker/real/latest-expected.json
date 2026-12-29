@@ -1,0 +1,8 @@
+{
+ "_comment": "latest.sh 的参照: 各组合 (插件版本-宿主版本) 里判为复现的缺陷, 2026-12-29 的记录 (paper-040 的 A-free-search 见 ../REPRODUCE.md 第 9 步). 编号同 ../ablation-defects.json.",
+ "latest-022": ["A-whale-widget","B-whale-widget","B-superagent","B-ds-harness-remote","B-dsh-im","C-dshmarket","C-token-diet","C-dshRemote-pair"],
+ "paper-030": ["A-whale-widget","A-dshmarket","A-dsh-remote","A-workbuddy","A-free-search","A-qqbot","A'-windows-mcp","B-mobile-plugin","B-whale-widget","B-prime-memory","B-superagent","B-cost-meter","B-ds-harness-remote","B-dsh-im","C-free-search","C-dshmarket","C-dsh-remote","C-dshRemote-pair"],
+ "latest-030": ["A-whale-widget","B-whale-widget","B-superagent","B-ds-harness-remote","B-dsh-im","C-dshmarket","C-dshRemote-pair"],
+ "paper-040": ["A-whale-widget","A-dshmarket","A-dsh-remote","A-workbuddy","A-free-search","A-qqbot","A'-windows-mcp","B-mobile-plugin","B-whale-widget","B-prime-memory","B-superagent","B-cost-meter","B-ds-harness-remote","B-dsh-im","C-free-search","C-dshmarket","C-dsh-remote","C-dshRemote-pair"],
+ "latest-040": ["A-whale-widget","B-whale-widget","B-superagent","B-ds-harness-remote","B-dsh-im","C-dshmarket","C-dshRemote-pair"]
+}

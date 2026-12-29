@@ -34,7 +34,7 @@ node predict.mjs --check [--without 服务,服务]          # 启动前预测哪
 
 落定：每步最多等 `CHECK_SETTLE_MS` (默认 10000) 毫秒让 fiber 走出 LOADING，并等宿主连续 `CHECK_QUIET_POLLS` (默认 3) 轮轮询没有新的调用、登记或 fiber。故障注入按正常运行里那次调用的参数 (路由路径、段名等) 定位，不按第 k 次计数，免得几个子 fiber 并发调用时故障落点随调度变。
 
-并行度默认是 CPU 数的一半，可以用 `CHECK_JOBS` 改。`CHECK_CONTRIB=1` 打开贡献模式 ([../docs/CONTRIB.md](../docs/extensions/CONTRIB.md) 的 E6e)：所有登记都经调用者的 fiber，撞名不抛错而按多重集记下。`CHECK_OUT=<目录>` 把见证与报告写到别处，不碰 `witnesses/` 与 `reports/`。转译结果和 dsh 包索引缓存在 `.cache/` 下，删掉即可重建。
+并行度默认是 CPU 数的一半，可以用 `CHECK_JOBS` 改。`CHECK_CONTRIB=1` 打开贡献模式 ([../docs/CONTRIB.md](../docs/extensions/CONTRIB.md) 的 E6e)：所有登记都经调用者的 fiber，撞名不抛错而按多重集记下；`CHECK_H1=web|all`、`CHECK_H2=web|all` 把这两项分开打开 (`sh h1h2.sh <输出目录>` 依次跑各种组合)。`sh pairs.sh <输出目录>` 把能运行的插件两两组合，各测两种安装次序。`CHECK_OUT=<目录>` 把见证与报告写到别处，不碰 `witnesses/` 与 `reports/`。转译结果和 dsh 包索引缓存在 `.cache/` 下，删掉即可重建。
 
 第一轮的报告见 [REPORT.md](REPORT.md)，逐插件的细节见 [FINDINGS.md](FINDINGS.md)。在真实的 dsh 宿主上复现见证的工具在 [real/](real/)。
 

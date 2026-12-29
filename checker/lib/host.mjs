@@ -38,17 +38,22 @@ function owned(world, ctx, site, table, key, view) {
 // 贡献模式 (CHECK_CONTRIB=1, docs/extensions/CONTRIB.md 的 E6e): 宿主满足 H1, 所有登记都经调用者的 fiber (owned);
 // 撞名不抛错, 由 world 按多重集记下 (H2). 用来检验"宿主改成贡献键之后, 哪些见证会消失".
 export const CONTRIB = process.env.CHECK_CONTRIB === '1'
+// 分开检验 H1 与 H2: CHECK_H1=web|all 只让裸接口改经调用者的 fiber 登记, CHECK_H2=web|all 只让撞名不抛错 (world.mjs).
+// web 只管 Web 服务器的三个接口, all 管全部. CHECK_CONTRIB=1 相当于两项都是 all.
+const H1 = process.env.CHECK_H1
+const WEB = new Set(['webServer.register', 'webServer.registerUpgrade', 'webServer.tapIndex'])
+const h1 = site => CONTRIB || H1 === 'all' || (H1 === 'web' && WEB.has(site))
 
 // 只返回裸 disposer.
 function bare(world, ctx, site, table, key, view) {
-  if (CONTRIB) return owned(world, ctx, site, table, key, view)
+  if (h1(site)) return owned(world, ctx, site, table, key, view)
   const who = world.hit(site, ctx, key)
   return world.insert(table, key, { owner: who, view })
 }
 
 function bareAppend(world, ctx, site, table, view, opts) {
   const who = world.hit(site, ctx, view)
-  if (CONTRIB) {
+  if (h1(site)) {
     return ctx.effect(function* () {
       const undo = world.append(table, { owner: who, view }, opts)
       yield () => undo()

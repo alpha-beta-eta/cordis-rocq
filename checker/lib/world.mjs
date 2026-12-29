@@ -5,6 +5,9 @@
 // 快照只比较表的内容 (键与值的可比部分), 不比较 owner, 这是 Observe.v 中 ≃ 的具体化:
 // 令牌, fiber 编号, 安装编号都不进快照.
 
+// 撞名不抛错, 按多重集记下 (H2): CHECK_CONTRIB=1 或 CHECK_H2=all 对全部表, CHECK_H2=web 只对 Web 服务器的路由表 (见 host.mjs).
+const H2 = process.env.CHECK_CONTRIB === '1' ? 'all' : process.env.CHECK_H2
+
 export class InjectedFault extends Error {
   constructor(site, nth) {
     super(`checker: injected fault at ${site} (call #${nth})`)
@@ -67,7 +70,7 @@ export class World {
   // 返回的 undo 是幂等的, 只撤掉这一次登记.
   insert(tableName, key, entry, { dup = 'throw' } = {}) {
     const t = this.table(tableName)
-    if (process.env.CHECK_CONTRIB === '1') return this.contribute(t, key, entry)
+    if (H2 === 'all' || (H2 === 'web' && /^webServer\.(routes|upgrades)/.test(tableName))) return this.contribute(t, key, entry)
     if (t.has(key)) {
       if (dup === 'throw') throw new Error(`duplicate ${tableName} "${key}"`)
     }

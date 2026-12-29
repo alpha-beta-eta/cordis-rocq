@@ -13,6 +13,7 @@ export CHECK_JOBS=${CHECK_JOBS:-16}
 for c in $CONFIGS; do
   case $c in
     plain)            t=plain;                      pair=0 ;;
+    plain-fault)      t=plain,fault;                pair=0 ;;   # 常规测试加故障注入, 不在默认的六个配置里
     full)             t=plain,fault,late,restart;   pair=1 ;;
     no-fault)         t=plain,late,restart;         pair=1 ;;
     no-restart)       t=plain,fault,late;           pair=1 ;;
