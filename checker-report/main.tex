@@ -551,7 +551,7 @@ Based on the plugin sources and our earlier findings, the LLM proposed 15 sequen
 
 Besides running the checker, we audited the 26 benchmark plugins (the \emph{benchmark sample}) by reading their source. Because npm download counts are inflated by frequent releases and mirror refreshes, on 2026-12-06 we ranked packages again by four popularity sources and added 37 packages (the \emph{extended sample}: 13 standalone plugins and 24 packages of the \code{@linxin666/dsh-web-all} family), for 63 packages.
 
-On 2026-12-17 we re-audited all local packages at their latest versions, checking each property against its own conditions. Some plugins also have interface code that runs in the browser, which the classification does not count; a condition in doubt counts as met. The re-audit added two packages: \code{@michengai/dsh-codex-ui}, and \code{cc-safety-net}, which had been excluded earlier but turned out to be a Cordis plugin once we looked inside the package. This gives \textbf{65 audited packages} in total (Figure~\ref{fig:overview}a).
+On 2026-12-17 we re-audited all local packages at their latest versions, checking each property against its own conditions. Some plugins also have interface code that runs in the browser, which the classification does not count. The audit judges each condition as met, partly met, or violated; ``partly met'' means that it needs an annotation or a small rewrite, or relies on some convention. The classification counts it as met, so the numbers below are generous. The re-audit added two packages: \code{@michengai/dsh-codex-ui}, and \code{cc-safety-net}, which had been excluded earlier but turned out to be a Cordis plugin once we looked inside the package. This gives \textbf{65 audited packages} in total (Figure~\ref{fig:overview}a).
 
 The audit measures how much of the ecosystem the model covers, not how many defects exist: \textbf{41 of the 65} (13 of them orchestrate other plugins) use mechanisms outside the model, such as monkey patches of Cordis internals or of global functions. Of the other 24 packages, 9 meet the conditions for confluence, 4 meet those for both liveness and recovery, and 11 meet only those for liveness (none meet recovery without liveness).
 
@@ -567,7 +567,12 @@ Before filing our second batch of issues upstream (Section~\ref{sec:issues}) we 
 
 We later ran the checker on these 37 packages as well; 36 of them load. Of the five items above, it finds the first two on its own but not the last three: the checker blocks child processes and does not go through the loader, and the last item needs two plugins running together, one of which, \code{dsh-vision-toolkit}, does not load in the checker. The witnesses from this run have not been attributed one by one, so we do not count them here.
 
-Conversely, a source audit can miss problems that the checker finds. One of the 4 packages that meet the conditions for both liveness and recovery is \code{@xmanrui/dsh-im}, yet the checker found that it leaves an \code{exit} listener behind when disabled. The listener comes from one of its dependencies, and the audit record does not mention it (the audited version, 5.12.0, leaves the same listener). So at most 3 of these 4 packages actually meet the conditions.
+The counts given earlier, 9 packages for confluence and 4 for liveness and recovery, are only upper bounds, for two reasons:
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{The classification is generous.} Some conditions judged ``partly met'' are in fact violated by the standard we use for defects. \code{@linxin666/dsh-client-ui-browser-view}, classified under confluence, follows the first buggy pattern of Section~\ref{sec:mistakes}: if a registration throws halfway, the routes already registered leak. \code{@linxin666/dsh-client-ui-community-plugins}, also classified under confluence, leaves empty registries on \code{globalThis} when disabled. \code{dsh-token-diet}, classified under liveness and recovery, does not clear its runtime timers when disabled. The audit records describe all three.
+  \item \textbf{A source audit can miss problems that the checker finds.} \code{@xmanrui/dsh-im} is classified under liveness and recovery, yet the checker found that it leaves an \code{exit} listener behind when disabled. The listener comes from one of its dependencies, and the audit record does not mention it (the audited version, 5.12.0, leaves the same listener).
+\end{itemize}
+By the standard we use for defects, then, at most 7 of the 9 packages and at most 2 of the 4 meet the respective conditions; we have not re-examined the remaining packages by that standard. The finding that 41 packages fall outside the model is not affected.
 
 \begin{figure}[t]
 \centering
@@ -629,7 +634,7 @@ Conversely, a source audit can miss problems that the checker finds. One of the 
 \node[font=\scriptsize\bfseries] at (axis cs:All,34.5) {25/32};
 \end{axis}
 \end{tikzpicture}
-\caption{(a)~The strongest set of properties whose conditions each of the 65 packages satisfies. (b)~Outcome of the 32 issues as of December~28, 2026.}
+\caption{(a)~The strongest set of properties whose conditions each of the 65 packages satisfies (``partly met'' counts as met, so the counts for confluence and for liveness + recovery are upper bounds). (b)~Outcome of the 32 issues as of December~28, 2026.}
 \label{fig:overview}
 \end{figure}
 
@@ -662,7 +667,7 @@ Open, no reply & 0 & 1 & 1 \\
 \paragraph{Maintainer fixes and corrections.}
 Most maintainers adopted our suggestions, and many added regression tests with the fix (for example, \code{dsh-remote\#227} tests a failure on the second route and on the last one). Most of the replies confirmed that the defects were real, and three of them led us to revise what we had claimed, our criteria for filing, or a fix we had suggested:
 \begin{itemize}[nosep,leftmargin=1.5em]
-  \item \textbf{When cleanup happens} (\code{dsh-connect-workbuddy\#323}). We had claimed that an effect registered inside another effect is rolled back as soon as the outer one throws. The maintainer checked the source of Cordis~4.1.0 and pointed out that the inner effect belongs to the current fiber and is rolled back only when that fiber is unloaded. A failed fiber is unloaded at once only if the error propagates all the way out of \code{apply}, so the plugin must not catch it on the way. We later corrected the same claim ourselves on \code{dsh-mobile-plugin\#47}.
+  \item \textbf{When cleanup happens} (\code{dsh-connect-workbuddy\#323}). We had claimed that an effect registered inside another effect is rolled back as soon as the outer one throws. The maintainer checked the source of Cordis~4.1.0, tested it, and pointed out that the inner effect belongs to the current fiber and is rolled back only when that fiber is unloaded. For the fix to work, the error must propagate all the way out of \code{apply}, so the plugin must not catch it on the way. We later corrected the same claim on \code{dsh-mobile-plugin\#47}, but that comment wrongly said that the effects stay until the plugin is disabled. In fact, once the error leaves \code{apply}, the failed fiber is unloaded at once (Section~\ref{sec:checker}).
   \item \textbf{Whether a trigger is realistic} (\code{dsh-context\#291}, closed as not planned). The maintainer agreed that the code swallows the error, but pointed out that the paths are under the plugin's own prefix, where no other plugin has a legitimate reason to register. We tightened our criteria for filing accordingly: a collision on a path under a plugin's own prefix no longer counts as something a user could run into. The same standard applies to our own reproductions of startup-failure leaks; see the limitations in Section~\ref{sec:discussion}.
   \item \textbf{What a fix may cost users} (\code{dsh-free-search\#194}). The maintainer adopted two of our three suggestions but did not rename the \code{ddg} entry, because the name is already in users' configuration files and changing it would require a migration. With the other two changes a collision now fails visibly, so we agreed that renaming was unnecessary. A lifecycle fix is not free when it changes names users depend on.
 \end{itemize}
@@ -918,7 +923,7 @@ Several extensions were also added or strengthened, such as reverting only part 
 
 \paragraph{What this means for our results.}
 \begin{itemize}[nosep,leftmargin=1.5em]
-  \item \textbf{The audit results are unchanged.} The audit used the older, stronger hypotheses. None of the 24 packages inside the model violates L1, L2, or C1, so dropping L1 and C1 does not give any of them further properties. The other 41 packages use mechanisms outside the model, and weaker hypotheses do not bring them in.
+  \item \textbf{The audit results are unchanged.} The audit used the older, stronger hypotheses. None of the 24 packages inside the model was judged to violate L1, L2, or C1, so dropping L1 and C1 does not give any of them further properties. The other 41 packages use mechanisms outside the model, and weaker hypotheses do not bring them in.
   \item \textbf{The checker results are unchanged.} The checker compares states before and after a run and does not check L1 or C1, and none of the 50 witnesses or 22 defects was classified under either condition.
   \item \textbf{C1 is still worth following.} If a plugin declares a service but never provides it, the plugins that depend on it wait forever. Confluence only says that every run ends in the same result, not that the result is the one users want.
 \end{itemize}
