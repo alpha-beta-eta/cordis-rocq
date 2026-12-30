@@ -135,60 +135,60 @@ interface EffectRecord {
 `Context` 用一个数组保存注册过的记录，再用 `#disposed` 记录它是否已经卸载：
 
 ``` {.ts #context/state}
-  #effects: EffectRecord[] = [];
-  #disposed = false;
+#effects: EffectRecord[] = [];
+#disposed = false;
 
-  get disposed(): boolean {
-    return this.#disposed;
-  }
+get disposed(): boolean {
+  return this.#disposed;
+}
 ```
 
 `effect()` 是插件做修改的入口。它先检查 `#disposed`：`Context` 一旦开始卸载，`dispose()` 就把 `#disposed` 设为 `true`，并取走当时已有的全部记录；这时如果再允许注册新的 effect，新注册的 disposer 就没有机会被执行，卸载后仍会留下残留。所以已卸载（或正在卸载）的 context 调用 `effect()` 会直接抛错。检查通过后，`effect()` 立即执行回调，把返回的 disposer 存成一条记录；回调没有返回函数时，就存一个什么都不做的函数。返回的函数 disposer 让运行时有能力安全地撤销这一次修改：
 
 ``` {.ts #context/effect}
-  effect(execute: () => Disposer | void): Disposer {
-    if (this.#disposed) throw new Error('context is already disposed');
+effect(execute: () => Disposer | void): Disposer {
+  if (this.#disposed) throw new Error('context is already disposed');
 
-    const disposer = execute();
-    const record: EffectRecord = {
-      dispose: disposer ?? (() => {}),
-      done: false,
-    };
-    this.#effects.push(record);
-    return () => this.#run(record);
-  }
+  const disposer = execute();
+  const record: EffectRecord = {
+    dispose: disposer ?? (() => {}),
+    done: false,
+  };
+  this.#effects.push(record);
+  return () => this.#run(record);
+}
 ```
 
 `dispose()` 会通过 `#run()` 来执行，`#run()` 先检查 `done`，第一次调用时把 `done` 设为 `true`，然后才调用真正的 disposer，所以同一个 disposer 最多执行一次：
 
 ``` {.ts #context/run}
-  #run(record: EffectRecord): void | Promise<void> {
-    if (record.done) return;
-    record.done = true;
-    return record.dispose();
-  }
+#run(record: EffectRecord): void | Promise<void> {
+  if (record.done) return;
+  record.done = true;
+  return record.dispose();
+}
 ```
 
 `dispose()` 先设置 `#disposed`，再用 `splice(0)` 取走全部记录并逐条执行。因为先设置了 `#disposed`，清理过程中再调用 `effect()` 会被拒绝，正在遍历的记录列表也不会在中途改变。它返回 Promise，所以 disposer 可以是异步函数；有 disposer 抛错时，不立刻抛出，而是继续执行剩余记录，最后抛出第一个遇到的错误：
 
 ``` {.ts #context/dispose}
-  async dispose(): Promise<void> {
-    if (this.#disposed) return;
-    this.#disposed = true;
-    let failed = false;
-    let firstError: unknown;
-    for (const record of this.#effects.splice(0)) {
-      try {
-        await this.#run(record);
-      } catch (error) {
-        if (!failed) {
-          failed = true;
-          firstError = error;
-        }
+async dispose(): Promise<void> {
+  if (this.#disposed) return;
+  this.#disposed = true;
+  let failed = false;
+  let firstError: unknown;
+  for (const record of this.#effects.splice(0)) {
+    try {
+      await this.#run(record);
+    } catch (error) {
+      if (!failed) {
+        failed = true;
+        firstError = error;
       }
     }
-    if (failed) throw firstError;
   }
+  if (failed) throw firstError;
+}
 ```
 
 最后是插件类型和 `install()`。它创建 context、执行插件；为了方便，插件直接返回 disposer 时，也把这样的插件当作一个 effect record：
@@ -210,13 +210,13 @@ export function install(plugin: Plugin): Context {
 <<context/record>>
 
 export class Context {
-<<context/state>>
+  <<context/state>>
 
-<<context/effect>>
+  <<context/effect>>
 
-<<context/run>>
+  <<context/run>>
 
-<<context/dispose>>
+  <<context/dispose>>
 }
 
 <<plugin/install>>

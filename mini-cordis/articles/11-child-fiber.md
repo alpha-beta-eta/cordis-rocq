@@ -36,9 +36,9 @@ const outer = (ctx: Context) => {
 `ctx.inject(deps, callback)` 只是 `ctx.plugin({ inject: deps, apply: callback })` 的简写：
 
 ``` {.ts #context/members .append}
-  inject(deps: readonly string[], callback: (ctx: Context) => PluginResult): Context {
-    return this.plugin({ inject: deps, apply: callback });
-  }
+inject(deps: readonly string[], callback: (ctx: Context) => PluginResult): Context {
+  return this.plugin({ inject: deps, apply: callback });
+}
 ```
 
 外层插件不声明依赖，负责连接；子 fiber 声明 `tools`，负责注册。`tools` 变化时，第 6 章的 `notify()` 只找到声明了 `tools` 的子 fiber，外层 fiber 不在其中，连接保持不动。子 fiber 停用后停在 `waiting`，新 provider 就绪后重新执行 callback。

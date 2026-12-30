@@ -20,34 +20,34 @@ install((ctx) => {
 所以在把错误抛给调用方之前，要先撤掉这次加载已经登记过的 effect。第 2 章的 `schedule()` 在 `apply` 抛错时调用 `#failSync()`，它标记 `failed`、记录错误、把 fiber 摘下，然后抛错，却没有撤销已经登记的 effect，也就是上面这种情况。下面改写它：
 
 ``` {.ts #fiber/fail-sync .redefine}
-  recordError(error: unknown): void {
-    this.error = error;
-    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error);
-  }
+recordError(error: unknown): void {
+  this.error = error;
+  if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error);
+}
 
-  #failSync(error: unknown): void | Promise<void> {
-    const finish = () => {
-      if (this.state !== 'disposed') this.state = 'failed';
-      this.recordError(error);
-      this.#detach();
-    };
-    let cleanup: void | Promise<void> = undefined;
-    try {
-      cleanup = this.#teardown();
-    } catch (cleanupError) {
-      this.runtime.errors.push(cleanupError);
-    }
-    if (isThenable(cleanup)) {
-      return this.#trackClosing(
-        Promise.resolve(cleanup).then(finish, (cleanupError) => {
-          this.runtime.errors.push(cleanupError);
-          finish();
-        }),
-      );
-    }
-    finish();
-    throw error;
+#failSync(error: unknown): void | Promise<void> {
+  const finish = () => {
+    if (this.state !== 'disposed') this.state = 'failed';
+    this.recordError(error);
+    this.#detach();
+  };
+  let cleanup: void | Promise<void> = undefined;
+  try {
+    cleanup = this.#teardown();
+  } catch (cleanupError) {
+    this.runtime.errors.push(cleanupError);
   }
+  if (isThenable(cleanup)) {
+    return this.#trackClosing(
+      Promise.resolve(cleanup).then(finish, (cleanupError) => {
+        this.runtime.errors.push(cleanupError);
+        finish();
+      }),
+    );
+  }
+  finish();
+  throw error;
+}
 ```
 
 回滚用的就是卸载时的 `#teardown()`，按逆序撤销已经登记的 effect。之后 fiber 标成 `failed`，错误记进 `runtime.errors`（同一个错误对象只记一次），fiber 从树上摘下，最后把原始错误抛给调用方。`install()` 的调用方看到 `missing config`，环境里也不会留下半截状态。清理中某个 disposer 也抛错时，这个错误另外记入 `runtime.errors`，不会盖掉最初的错误。
@@ -100,40 +100,40 @@ ctx.effect(function* () {
 runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 disposer 就存起来，再继续执行下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 先逆序执行已经收集的 disposer，再把错误抛出去。runner 的关闭函数已经收集到了，所以 runner 仍会被关闭。下面在第 2 章的 `#fillRecord()` 上加上这层保护：
 
 ``` {.ts #fiber/fill-record .redefine}
-  #fillRecord(record: EffectRecord, value: EffectResult): void {
-    if (value == null) return;
-    if (typeof value === 'function') {
-      record.dispose = value;
-      return;
-    }
-    if (!isIterator(value)) return;
-    const disposers: Disposer[] = [];
-    const undo = () =>
-      chainTasks(
-        disposers
-          .slice()
-          .reverse()
-          .map((disposer) => () => disposer()),
-      );
-    try {
-      while (true) {
-        const step = value.next();
-        if (step.done) break;
-        if (typeof step.value !== 'function') {
-          throw new TypeError('generator effect must yield disposers');
-        }
-        disposers.push(step.value);
-      }
-    } catch (error) {
-      try {
-        this.runtime.track(undo());
-      } catch (cleanupError) {
-        this.runtime.errors.push(cleanupError);
-      }
-      throw error;
-    }
-    record.dispose = undo;
+#fillRecord(record: EffectRecord, value: EffectResult): void {
+  if (value == null) return;
+  if (typeof value === 'function') {
+    record.dispose = value;
+    return;
   }
+  if (!isIterator(value)) return;
+  const disposers: Disposer[] = [];
+  const undo = () =>
+    chainTasks(
+      disposers
+        .slice()
+        .reverse()
+        .map((disposer) => () => disposer()),
+    );
+  try {
+    while (true) {
+      const step = value.next();
+      if (step.done) break;
+      if (typeof step.value !== 'function') {
+        throw new TypeError('generator effect must yield disposers');
+      }
+      disposers.push(step.value);
+    }
+  } catch (error) {
+    try {
+      this.runtime.track(undo());
+    } catch (cleanupError) {
+      this.runtime.errors.push(cleanupError);
+    }
+    throw error;
+  }
+  record.dispose = undo;
+}
 ```
 
 几个细节：

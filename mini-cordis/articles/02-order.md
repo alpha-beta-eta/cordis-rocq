@@ -65,10 +65,10 @@ install((ctx) => {
 同一个插件内部的 effect 有明确的登记顺序，所以把撤销顺序反过来即可：
 
 ``` {.ts #fiber/teardown}
-  #teardown(): void | Promise<void> {
-    const effects = this.#effects.splice(0).reverse();
-    return chainTasks(effects.map((record) => () => this.#runRecord(record)));
-  }
+#teardown(): void | Promise<void> {
+  const effects = this.#effects.splice(0).reverse();
+  return chainTasks(effects.map((record) => () => this.#runRecord(record)));
+}
 ```
 
 `splice(0)` 取走所有记录，`.reverse()` 把它们倒过来，`chainTasks` 按数组顺序执行：同步 disposer 当场执行，遇到返回 Promise 的就等它完成再执行下一个；某个 disposer 抛错时，记下第一个错误，执行完剩下的再抛出。这和第 1 章 `dispose()` 的错误处理相同，只是抽成了一个函数，并且不必在全部同步时也返回 Promise。
@@ -187,33 +187,33 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 `Runtime` 的这几行在后面的章节不再改动，第 6 章只在后面追加成员：
 
 ``` {.ts #runtime/members}
-  readonly fibers = new Set<Fiber>();
-  readonly errors: unknown[] = [];
-  #pending = new Set<Promise<unknown>>();
-  #nextContextId = 1;
+readonly fibers = new Set<Fiber>();
+readonly errors: unknown[] = [];
+#pending = new Set<Promise<unknown>>();
+#nextContextId = 1;
 
-  nextContextId(): number {
-    return this.#nextContextId++;
-  }
+nextContextId(): number {
+  return this.#nextContextId++;
+}
 
-  track<T extends void | Promise<void>>(task: T): T {
-    if (!isThenable(task)) return task;
-    const safe = Promise.resolve(task).then(
-      () => {},
-      (error) => {
-        this.errors.push(error);
-      },
-    );
-    this.#pending.add(safe);
-    void safe.finally(() => this.#pending.delete(safe));
-    return task;
-  }
+track<T extends void | Promise<void>>(task: T): T {
+  if (!isThenable(task)) return task;
+  const safe = Promise.resolve(task).then(
+    () => {},
+    (error) => {
+      this.errors.push(error);
+    },
+  );
+  this.#pending.add(safe);
+  void safe.finally(() => this.#pending.delete(safe));
+  return task;
+}
 
-  async settle(): Promise<void> {
-    while (this.#pending.size) {
-      await Promise.allSettled([...this.#pending]);
-    }
+async settle(): Promise<void> {
+  while (this.#pending.size) {
+    await Promise.allSettled([...this.#pending]);
   }
+}
 ```
 
 `track(task)` 登记一个后台进行的异步任务，失败时把错误记进 `errors`；`settle()` 等到所有登记过的任务都结束。到第 5 章为止，只有异步 disposer 会产生后台任务，第 4 章会说明为什么比较两个系统前要先 `settle()`。
@@ -221,30 +221,30 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 `Fiber` 的字段：
 
 ``` {.ts #fiber/fields}
-  readonly id: number;
-  readonly ctx: Context;
-  readonly runtime: Runtime;
-  readonly parent: Fiber | null;
-  readonly children: Fiber[] = [];
-  readonly apply: ((ctx: Context) => PluginResult) | null;
-  readonly name: string;
-  state: FiberState;
-  error: unknown;
-  #effects: EffectRecord[] = [];
-  #closing: Promise<void> | null = null;
+readonly id: number;
+readonly ctx: Context;
+readonly runtime: Runtime;
+readonly parent: Fiber | null;
+readonly children: Fiber[] = [];
+readonly apply: ((ctx: Context) => PluginResult) | null;
+readonly name: string;
+state: FiberState;
+error: unknown;
+#effects: EffectRecord[] = [];
+#closing: Promise<void> | null = null;
 ```
 
 ``` {.ts #fiber/constructor}
-  constructor(runtime: Runtime, parent: Fiber | null, plugin: Plugin | null) {
-    this.runtime = runtime;
-    this.parent = parent;
-    this.apply = plugin && (typeof plugin === 'function' ? plugin : plugin.apply);
-    this.name = plugin ? plugin.name || 'anonymous' : 'root';
-    this.id = runtime.nextContextId();
-    this.ctx = new Context(runtime, this);
-    this.state = parent ? 'loading' : 'active';
-    if (parent) runtime.fibers.add(this);
-  }
+constructor(runtime: Runtime, parent: Fiber | null, plugin: Plugin | null) {
+  this.runtime = runtime;
+  this.parent = parent;
+  this.apply = plugin && (typeof plugin === 'function' ? plugin : plugin.apply);
+  this.name = plugin ? plugin.name || 'anonymous' : 'root';
+  this.id = runtime.nextContextId();
+  this.ctx = new Context(runtime, this);
+  this.state = parent ? 'loading' : 'active';
+  if (parent) runtime.fibers.add(this);
+}
 ```
 
 没有 `parent` 的是根 fiber，它不运行插件，只作为其他插件的容器，一创建就是 `active`。
@@ -252,34 +252,34 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 `effect()` 和第 1 章有两处不同。第一，它先往列表里放一条占位记录，再执行回调：这样记录的位置对应 effect **开始**的时刻，回调内部再登记的 effect 排在它后面，卸载时先被撤销。回调的返回值由 `#fillRecord()`（本章末尾介绍）填进记录；回调抛错时把占位记录删掉。第二，返回的手动 disposer 交给 `track()`，异步清理失败也不会丢掉错误。第 1 章的 `#run()` 在这里改名为 `#runRecord()`：
 
 ``` {.ts #fiber/effect}
-  #runRecord(record: EffectRecord): void | Promise<void> {
-    if (record.done) return;
-    record.done = true;
-    return record.dispose();
-  }
+#runRecord(record: EffectRecord): void | Promise<void> {
+  if (record.done) return;
+  record.done = true;
+  return record.dispose();
+}
 
-  effect(execute: () => EffectResult, label = 'anonymous'): Disposer {
-    this.#assertCanEffect();
-    const record: EffectRecord = { dispose: () => {}, done: false, label };
-    this.#effects.push(record);
-    try {
-      this.#fillRecord(record, execute());
-    } catch (error) {
-      this.#effects.splice(this.#effects.indexOf(record), 1);
-      record.done = true;
-      throw error;
-    }
-    return () => this.runtime.track(this.#runRecord(record));
+effect(execute: () => EffectResult, label = 'anonymous'): Disposer {
+  this.#assertCanEffect();
+  const record: EffectRecord = { dispose: () => {}, done: false, label };
+  this.#effects.push(record);
+  try {
+    this.#fillRecord(record, execute());
+  } catch (error) {
+    this.#effects.splice(this.#effects.indexOf(record), 1);
+    record.done = true;
+    throw error;
   }
+  return () => this.runtime.track(this.#runRecord(record));
+}
 ```
 
 ``` {.ts #fiber/assert-effect}
-  #assertCanEffect(): void {
-    if (this.state === 'disposed') throw new Error('context is already disposed');
-    if (this.state !== 'loading' && this.state !== 'active') {
-      throw new Error('cannot create effect on inactive context');
-    }
+#assertCanEffect(): void {
+  if (this.state === 'disposed') throw new Error('context is already disposed');
+  if (this.state !== 'loading' && this.state !== 'active') {
+    throw new Error('cannot create effect on inactive context');
   }
+}
 ```
 
 ### 子插件也是一条 effect
@@ -287,23 +287,23 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 `ctx.plugin(child)` 在当前 fiber 下创建一个子 fiber。装一个子插件本身就是一次可撤销的修改，所以它用 `effect()` 登记，disposer 是卸载这个子 fiber：
 
 ``` {.ts #fiber/spawn}
-  spawn(plugin: Plugin): Context {
-    let child!: Fiber;
-    this.effect(() => {
-      child = new Fiber(this.runtime, this, plugin);
-      this.children.push(child);
-      this.runtime.track(child.schedule());
-      return () => child.dispose();
-    }, 'plugin');
-    return child.ctx;
-  }
+spawn(plugin: Plugin): Context {
+  let child!: Fiber;
+  this.effect(() => {
+    child = new Fiber(this.runtime, this, plugin);
+    this.children.push(child);
+    this.runtime.track(child.schedule());
+    return () => child.dispose();
+  }, 'plugin');
+  return child.ctx;
+}
 
-  #detach(): void {
-    this.runtime.fibers.delete(this);
-    if (!this.parent) return;
-    const index = this.parent.children.indexOf(this);
-    if (index >= 0) this.parent.children.splice(index, 1);
-  }
+#detach(): void {
+  this.runtime.fibers.delete(this);
+  if (!this.parent) return;
+  const index = this.parent.children.indexOf(this);
+  if (index >= 0) this.parent.children.splice(index, 1);
+}
 ```
 
 这样子插件和普通 effect 排在同一张列表里，按同一个逆序撤销。插件先打开连接、再装子插件、再订阅事件，卸载时就先取消订阅、再卸载子插件、最后关闭连接。子插件可以放心使用父插件在它之前建立的资源，父插件在它之后建立的资源也可以依赖子插件。
@@ -313,68 +313,68 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 `schedule()` 执行插件。插件可以像第 1 章那样直接返回 disposer，也可以本身就是 generator 函数；`#adoptResult()` 把这两种返回值登记成一条 effect。`apply` 抛错时交给 `#failSync()`：
 
 ``` {.ts #fiber/schedule}
-  schedule(): void | Promise<void> {
-    this.state = 'loading';
-    try {
-      this.#adoptResult(this.apply!(this.ctx));
-    } catch (error) {
-      return this.#failSync(error);
-    }
-    this.state = 'active';
+schedule(): void | Promise<void> {
+  this.state = 'loading';
+  try {
+    this.#adoptResult(this.apply!(this.ctx));
+  } catch (error) {
+    return this.#failSync(error);
   }
+  this.state = 'active';
+}
 ```
 
 ``` {.ts #fiber/adopt}
-  #adoptResult(value: unknown): void {
-    if (typeof value === 'function' || isIterator(value)) {
-      this.effect(() => value as EffectResult, 'plugin result');
-    }
+#adoptResult(value: unknown): void {
+  if (typeof value === 'function' || isIterator(value)) {
+    this.effect(() => value as EffectResult, 'plugin result');
   }
+}
 ```
 
 本章的 `#failSync()` 还很简单：把 fiber 标成 `failed`，把错误记进 `runtime.errors`（同一个错误对象只记一次），把 fiber 从树上摘下，再把错误抛给调用方。已经登记的 effect 原样留着，第 3 章会看到这留下了什么问题，再改写它：
 
 ``` {.ts #fiber/fail-sync}
-  recordError(error: unknown): void {
-    this.error = error;
-    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error);
-  }
+recordError(error: unknown): void {
+  this.error = error;
+  if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error);
+}
 
-  #failSync(error: unknown): void | Promise<void> {
-    this.state = 'failed';
-    this.recordError(error);
-    this.#detach();
-    throw error;
-  }
+#failSync(error: unknown): void | Promise<void> {
+  this.state = 'failed';
+  this.recordError(error);
+  this.#detach();
+  throw error;
+}
 ```
 
 卸载先把状态设成 `disposed`，使清理期间新登记的 effect 被拒绝，然后逆序清理，无论成功与否都把 fiber 从树上摘下：
 
 ``` {.ts #fiber/exit}
-  dispose(): void | Promise<void> {
-    if (this.state === 'disposed') return this.#closing ?? undefined;
-    const closing = this.#closing;
-    this.state = 'disposed';
-    const release = () =>
-      andFinally(
-        () => this.#teardown(),
-        () => this.#detach(),
-      );
-    return this.#trackClosing(closing ? closing.then(release, release) : release());
-  }
+dispose(): void | Promise<void> {
+  if (this.state === 'disposed') return this.#closing ?? undefined;
+  const closing = this.#closing;
+  this.state = 'disposed';
+  const release = () =>
+    andFinally(
+      () => this.#teardown(),
+      () => this.#detach(),
+    );
+  return this.#trackClosing(closing ? closing.then(release, release) : release());
+}
 ```
 
 清理含异步 disposer 时，退出要过一段时间才结束。运行时对调用方最重要的承诺是：**`await ctx.dispose()` 返回时，这个插件的清理已经全部完成**。为此 fiber 用 `#closing` 记住正在进行的异步退出：
 
 ``` {.ts #fiber/closing}
-  #trackClosing(task: void | Promise<void>): void | Promise<void> {
-    if (!isThenable(task)) return task;
-    const closing: Promise<void> = Promise.resolve(task).finally(() => {
-      if (this.#closing === closing) this.#closing = null;
-    });
-    this.#closing = closing;
-    return closing;
-  }
+#trackClosing(task: void | Promise<void>): void | Promise<void> {
+  if (!isThenable(task)) return task;
+  const closing: Promise<void> = Promise.resolve(task).finally(() => {
+    if (this.#closing === closing) this.#closing = null;
+  });
+  this.#closing = closing;
+  return closing;
+}
 ```
 
 - 卸载进行中再次 `dispose()`：返回进行中的那次卸载，而不是立即返回；
@@ -383,39 +383,39 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 `Context` 只做转发。`install(...plugins)` 创建根 context，再把插件依次挂上去：
 
 ``` {.ts #context/members}
-  readonly id: number;
-  readonly runtime: Runtime;
-  readonly fiber: Fiber;
+readonly id: number;
+readonly runtime: Runtime;
+readonly fiber: Fiber;
 
-  constructor(runtime?: Runtime, fiber?: Fiber) {
-    this.runtime = runtime ?? new Runtime();
-    this.fiber = fiber ?? new Fiber(this.runtime, null, null);
-    this.id = this.fiber.id;
-  }
+constructor(runtime?: Runtime, fiber?: Fiber) {
+  this.runtime = runtime ?? new Runtime();
+  this.fiber = fiber ?? new Fiber(this.runtime, null, null);
+  this.id = this.fiber.id;
+}
 
-  get state(): FiberState {
-    return this.fiber.state;
-  }
+get state(): FiberState {
+  return this.fiber.state;
+}
 
-  get disposed(): boolean {
-    return this.fiber.state === 'disposed';
-  }
+get disposed(): boolean {
+  return this.fiber.state === 'disposed';
+}
 
-  effect(execute: () => EffectResult, label?: string): Disposer {
-    return this.fiber.effect(execute, label);
-  }
+effect(execute: () => EffectResult, label?: string): Disposer {
+  return this.fiber.effect(execute, label);
+}
 
-  plugin(plugin: Plugin): Context {
-    return this.fiber.spawn(plugin);
-  }
+plugin(plugin: Plugin): Context {
+  return this.fiber.spawn(plugin);
+}
 
-  dispose(): void | Promise<void> {
-    return this.fiber.dispose();
-  }
+dispose(): void | Promise<void> {
+  return this.fiber.dispose();
+}
 
-  settle(): Promise<void> {
-    return this.runtime.settle();
-  }
+settle(): Promise<void> {
+  return this.runtime.settle();
+}
 ```
 
 ``` {.ts #runtime/install}
@@ -441,23 +441,23 @@ ctx.effect(function* () {
 这次 effect 内部的 disposer 同样按 yield 的逆序执行：先取消订阅，再关闭 runner。`effect()` 里调用的 `#fillRecord()` 负责把返回值填进记录：返回函数就直接当作 disposer；返回 iterator 就一直执行到结束，收集每个 yield 出来的 disposer，整条记录的 disposer 按逆序执行它们：
 
 ``` {.ts #fiber/fill-record}
-  #fillRecord(record: EffectRecord, value: EffectResult): void {
-    if (value == null) return;
-    if (typeof value === 'function') {
-      record.dispose = value;
-      return;
-    }
-    if (!isIterator(value)) return;
-    const disposers: Disposer[] = [];
-    for (let step = value.next(); !step.done; step = value.next()) disposers.push(step.value);
-    record.dispose = () =>
-      chainTasks(
-        disposers
-          .slice()
-          .reverse()
-          .map((disposer) => () => disposer()),
-      );
+#fillRecord(record: EffectRecord, value: EffectResult): void {
+  if (value == null) return;
+  if (typeof value === 'function') {
+    record.dispose = value;
+    return;
   }
+  if (!isIterator(value)) return;
+  const disposers: Disposer[] = [];
+  for (let step = value.next(); !step.done; step = value.next()) disposers.push(step.value);
+  record.dispose = () =>
+    chainTasks(
+      disposers
+        .slice()
+        .reverse()
+        .map((disposer) => () => disposer()),
+    );
+}
 ```
 
 generator 真正的用处在初始化失败时才显现：第 3 章会改写 `#fillRecord()`，让 generator 中途抛错时也撤销已经 yield 的步骤。
@@ -504,15 +504,15 @@ generator 真正的用处在初始化失败时才显现：第 3 章会改写 `#f
 <<runtime/helpers>>
 
 export class Runtime {
-<<runtime/members>>
+  <<runtime/members>>
 }
 
 export class Fiber {
-<<fiber/members>>
+  <<fiber/members>>
 }
 
 export class Context {
-<<context/members>>
+  <<context/members>>
 }
 
 <<runtime/install>>
