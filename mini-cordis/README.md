@@ -30,23 +30,23 @@
 
 ## 运行方式
 
-只需要 Node 22.18 或更新版本（直接运行 `.ts`；`nixpkgs#nodejs_22` 满足）。`npm test` 会先生成源码，再运行所有章节测试：
+只需要 Node 22.18 或更新版本（直接运行 `.ts`）。`npm test` 会先生成源码，再运行所有章节测试：
 
 ```sh
 cd mini-cordis
-nix shell nixpkgs#nodejs_22 -c npm test
+npm test
 ```
 
 手动生成并只跑某一章：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/02-order.test.ts'
+node tools/tangle.ts && node --test test/02-order.test.ts
 ```
 
-Node 运行 `.ts` 时只是去掉类型注解，不做类型检查。类型检查用 Deno（不需要安装 npm 依赖）：
+Node 运行 `.ts` 时只是去掉类型注解，不做类型检查。类型检查用 Deno（不需要安装 npm 依赖，需要先装好 `deno`）：
 
 ```sh
-nix shell nixpkgs#nodejs_22 nixpkgs#deno -c npm run typecheck
+npm run typecheck
 ```
 
 它会先重新生成一次源码，再检查 tangler 和全部生成文件（`tools/`、`src/`、`scenarios/`、`test/`）。
@@ -117,7 +117,7 @@ tangler 在写出任何文件之前检查以下错误，有任何一项就不写
 生成文件不手工维护。tangler 只改写内容有变化的文件，每个文件先写临时文件再改名。全部写完后，按 `.tangle-manifest.json` 里上次生成的文件列表删掉不再生成的旧文件，以及因此变空的子目录。手动生成：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c npm run tangle
+npm run tangle
 ```
 
 第 1 章的 `src/01-effect.ts` 在“可运行的起步版本”小节末尾组装；第 2、3、6、7、8、10、11 章的“本章的组装”小节写出本章的 `src/` 文件；`scenarios/` 下的 `tools.ts`、`test-runner.ts`、`settings.ts` 分别由第 1、2、5 章正文里的代码块写出；第 1–13 章的“测试”小节写出 `test/` 源文件。

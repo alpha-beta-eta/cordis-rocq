@@ -81,7 +81,7 @@ disposer 抛错时，同一次清理中剩下的 disposer 仍然要执行。如�
 本章不改运行时，测试直接导入第 11 章的 `src/11-child-fiber.ts`。
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/12-boundaries.test.ts'
+node tools/tangle.ts && node --test test/12-boundaries.test.ts
 ```
 
 ``` {.ts file=test/12-boundaries.test.ts}

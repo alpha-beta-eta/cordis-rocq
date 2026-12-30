@@ -156,7 +156,7 @@ runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 dispose
 ## 测试
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/03-failure.test.ts'
+node tools/tangle.ts && node --test test/03-failure.test.ts
 ```
 
 ``` {.ts file=test/03-failure.test.ts}

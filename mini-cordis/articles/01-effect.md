@@ -204,7 +204,7 @@ export function install(plugin: Plugin): Context {
 }
 ```
 
-把它们合在一起，就是完整的 `src/01-effect.ts`：
+把它们合在一起，得到完整的 `src/01-effect.ts`：
 
 ``` {.ts file=src/01-effect.ts}
 <<context/record>>
@@ -229,7 +229,7 @@ export class Context {
 `test/01-effect.test.ts` 覆盖卸载、手动撤销、重复 `dispose()`、已卸载 context 和 disposer 抛错这几种情况。运行：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/01-effect.test.ts'
+node tools/tangle.ts && node --test test/01-effect.test.ts
 ```
 
 先看测试文件开头的 import：

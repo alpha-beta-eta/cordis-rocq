@@ -234,7 +234,7 @@ onServiceChange(): void | Promise<void> {
 ## 测试
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/06-service.test.ts'
+node tools/tangle.ts && node --test test/06-service.test.ts
 ```
 
 ``` {.ts file=test/06-service.test.ts}

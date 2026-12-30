@@ -37,7 +37,7 @@ observations.push({
 ## 测试
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/09-convergence.test.ts'
+node tools/tangle.ts && node --test test/09-convergence.test.ts
 ```
 
 ``` {.ts file=test/09-convergence.test.ts}
