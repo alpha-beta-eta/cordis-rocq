@@ -8,7 +8,7 @@
 | 1 | 形式化 Cordis 论文 | 主线 | 核心完成，没有缺口；四轮审查的发现都已处理 |
 | 2 | 重构 Cordis 论文 | 进行中 | 笔记三篇：dsh0 核心，dsh1 扩展（含键卫生、错误处理、贡献与分层、两两组合），dsh2 相邻框架；12-24 的扩展（局部 catch、fiber 内并发、可选依赖上的回卷等）与 12-28 的公布都已写进 dsh1 |
 | 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；建议汇成 SUGGESTIONS.md，差异 c 的一部分已提为 cordis#358，上游 2026-12-29 以声明式 `provide` 修复（#503）；fork 上试了各扩展，含 freer 程序 |
-| 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue，25 条已修复或解决；checker 报告 12-30 发布（`checker-report-v1`），预印本有中英稿 |
+| 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue，25 条已修复或解决；论文（`checker-report/`，中英两版）12-30 发布为 `checker-report-v1` |
 | 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做；12-24 加了 freer 程序（局部回卷、catch、par、await）；12-25 起分成通用线与 fork 线：fork 线（fork 核心，现在是 `rc.16+fork.13`）上每个插件都交给 fork 的包，适配层只用公开接口；freer 程序只在 fork 线上，通用线拒绝，不再分层模拟；12-26 dsh 经兼容包换上 fork 的核心，已收尾 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
 | 7 | Cordis 科普 | 在本仓库 `main` 上冻结，由 jinser 在 `mini-cordis-series` 分支上做 | `main` 上第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写；分支上另写了一套 `mini-cordis/`，编到第 13 篇 |
@@ -95,7 +95,7 @@
 
 **目标。** 枚举调用序列，并给 Cordis 本体插桩，检查真实 dsh 插件。
 
-**当前取舍（2026-12-23）。** 插件审计改在单独的仓库里做：[cordis-check](https://github.com/alpha-beta-eta/cordis-check)（动态检查，在真实 Cordis 上跑插件）与 [cordis-check0](https://github.com/alpha-beta-eta/cordis-check0)（笔记与静态扫描器）。本仓库的 `checker/` 封存：保持现状、仍可运行（`edsl/check.sh` 用到 `checker/link/` 与 `checker/setup.sh`），不再加新功能或新结论。下面的结果是封存时的状态；"还要做什么"里与审计相关的各项随之移到那两个仓库。预印本（`preprint/`）与 checker 报告（`checker-report/`）留在本仓库，照常维护。
+**当前取舍（2026-12-23）。** 插件审计改在单独的仓库里做：[cordis-check](https://github.com/alpha-beta-eta/cordis-check)（动态检查，在真实 Cordis 上跑插件）与 [cordis-check0](https://github.com/alpha-beta-eta/cordis-check0)（笔记与静态扫描器）。本仓库的 `checker/` 封存：保持现状、仍可运行（`edsl/check.sh` 用到 `checker/link/` 与 `checker/setup.sh`），不再加新功能或新结论。下面的结果是封存时的状态；"还要做什么"里与审计相关的各项随之移到那两个仓库。论文（`checker-report/`）留在本仓库，照常维护。
 
 **结果。**
 - 人工审计：[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 先按四档审了 26 个插件，再按前提的格重审了本地全部 65 个；[EMIT-AUDIT.md](audit/EMIT-AUDIT.md) 审了 dsh 的事件分发；[PRIMITIVES.md](../edsl/PRIMITIVES.md) 统计插件碰到的外部资源。
@@ -104,13 +104,13 @@
 - `difftest/`：给 Cordis 插桩，把事件逐步重放到抽取的 `step` 上，约 27 万个编排脚本，只分歧于差异 c、e。T2 由测试控制服务操作与逆的完成时机，模型一侧对可交换的逆换序以后，剩下的只有"提供者先撤回自己的服务、它在这个服务上的撤销还在途"这一组。
 - 原计划之外：`checker/scan.mjs`（静态扫描，与审计的判定 24/26 一致）、`checker/linear.mjs`（按 D6 测逻辑原子性，storage-domain 与 credentials-local 通过）、`checker/predict.mjs`（启动前预测哪些插件会卡住，可比的 25 个全部一致）、`checker/reach/`（波及范围与 L4、Fresh 的检测，见 LOCALITY.md 第 3.2、7 节）、`checker/link/`（链接期检查，见调研课题一节）。
 - 给插件作者的 issue（[audit/issues/](audit/issues/README.md)）：33 个仓库 56 条草稿，连同第一批共提交 32 条，每条对照 npm 最新版与源码 HEAD 核对过。回复（2026-12-28）：修复或解决 25，按 not planned 关闭 6，开着、无回复 1（dsh-vision-toolkit#208）。dsh-pet#457 按 not planned 关闭，草稿里"很可能"的那一步已在 dsh 内置的 Cordis 上确认（`difftest/cordis/stale-ctx.mjs`）。
-- cordis-check 预印本（[preprint/](../preprint/README.md)）与 checker 报告（[checker-report/](../checker-report/)）都有中英稿。报告 2026-12-30 发布为 Release `checker-report-v1`，实验的复现包是 `checker-repro-v2`（用法见 [REPRODUCE.md](../checker/REPRODUCE.md)）。审计与检查器的数字以报告为准，2026-12-30 据此核对过本仓库的其他文档。
+- 论文在 [checker-report/](../checker-report/)，中英两版（`main.tex`、`main.zh.tex`）；早先的 `preprint/`、博客稿与宣传稿内容重复，2026-12-30 已删（最后见于 `cc1e593`）。论文 2026-12-30 发布为 Release `checker-report-v1`，实验的复现包是 `checker-repro-v2`（用法见 [REPRODUCE.md](../checker/REPRODUCE.md)）。审计与检查器的数字以论文为准，2026-12-30 据此核对过本仓库的其他文档。
 - cordis-check 与 cordis-check0 都支持 dsh 0.3.0-rc.4 与 0.4.0-rc.1 两套宿主（2026-12-29），旧版的数据保留。
 
 **还要做什么。**
 - 线性一致性：~~webServer、tools 的第 2 条（通知时机）~~ 已测，都可线性化（`checker/linear.mjs --tools`、`--webserver`，2026-12-22）；settings/config-editor 离开真实的 loader 装不起来，没测，读代码的结论记在 checker/README.md。
 - 和第 6 条划清 `scan.mjs` 的边界。
-- 预印本填上作者与可用性 URL（数字已与报告对齐）；以后数字变了，两份要一起同步。
+- 论文发布以后又改了两处说法（`cc1e593`），下次发布时带上；中英两版一起同步。
 - 开着、无回复的 dsh-vision-toolkit#208 继续跟；Whale-Widget#358 的修复等 0.5.0 发布后复测；dsh-pet#457 在真实宿主上的复现还没做。
 - cordis-check 公开并发布到 npm。
 
