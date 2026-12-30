@@ -11,7 +11,7 @@
 | 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue，25 条已修复或解决；论文（`checker-report/`，中英两版）12-30 发布为 `checker-report-v1` |
 | 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做；12-24 加了 freer 程序（局部回卷、catch、par、await）；12-25 起分成通用线与 fork 线：fork 线（fork 核心，现在是 `rc.16+fork.13`）上每个插件都交给 fork 的包，适配层只用公开接口；freer 程序只在 fork 线上，通用线拒绝，不再分层模拟；12-26 dsh 经兼容包换上 fork 的核心，已收尾 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
-| 7 | Cordis 科普 | 在本仓库 `main` 上冻结，由 jinser 在 `mini-cordis-series` 分支上做 | `main` 上第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写；分支上另写了一套 `mini-cordis/`，编到第 13 篇 |
+| 7 | Cordis 科普 | 由 jinser 在 `mini-cordis-series` 分支上做，`main` 上不做 | 分支上的 `mini-cordis/` 编到第 13 篇；`main` 上的旧稿 `popsci/` 与 `manager/` 2026-12-30 已删 |
 | 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
 | — | Rust 版 Cordis | 将来要做，现在只调研 | 调研已有 |
 | — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 波及范围、大性质 P1–P4、课题线五项都有 Rocq 版 |
@@ -76,7 +76,7 @@
 - 贡献模型与操作库 [OPLIB.md](extensions/OPLIB.md)、[CONTRIB.md](extensions/CONTRIB.md)；分层 L1–L9（[LAYERS.md](extensions/LAYERS.md)）。
 - 两份设计草案（2026-12-28）：贡献在 Active 时才对外可见（[PUBLISH.md](extensions/PUBLISH.md)，P1、P2 已形式化，`Ext/Publish*.v`；P3、P4 完成，rt.js、适配层与 fork 的 contrib 包都已过滤；P5 数过 65 个真实插件，受影响与受益的都很少，不向 dsh 建议，见 [清单](audit/publish/README.md)）；撤销栈配上帧就是 zipper 的路径，用来证明 rt.js 记下的续点等于 `resume` 算出的续点（[UNDO-ZIPPER.md](extensions/UNDO-ZIPPER.md)；Z1、Z2 已证，`Ext/RewindFrames.v`、`Ext/RewindFramesResume.v`：帧始终是从组件体到当前程序的路径，不含反应的执行上，它给出的续点等于 `resume` 的结果；Z3 对照了 fork 的 freer 包：它从第一条被撤的指令自己的节点续上，`Ext/RewindSaved.v` 证了这是同一个续点，`edsl/test/resume-point.mjs` 在真实的包上核对取法）。
 - 对 Cordis 的差异记在 [DESIGN.md](calculus/DESIGN.md) 第 2 节：差异 c、e 有 TLA+ 最短反例（[tla/](../tla/)），建议 m 有 `checker/scan.mjs` 的未注入读取清单。各文档里的建议汇成 [SUGGESTIONS.md](SUGGESTIONS.md)，按上游核对过现状，排了提交的次序与形式。
-- 相关的实验在私有仓库 cordis-lab（从 manager M11 起步）。
+- 相关的实验在私有仓库 cordis-lab（从已删的 `manager/M11.rkt` 起步）。
 - 扩展在私有 Cordis fork 上的试验（2026-12-23）：贡献键、分层、`each`、监督者、持久表做成独立的包，局部回卷改核心，发现记在 [SUGGESTIONS.md](SUGGESTIONS.md) 第 8 节。2026-12-24 fork 又加了包 `@cordisjs/freer`（fork `a5b0fe5`），FREER.md 第 21–26 节的 freer 指令在 fork 上与 rt.js 随机对拍（`edsl/test/fork.mjs`，FREER.md 第 27 节），顺带修了 fork 回卷核心的一处（回卷中的 fiber 看见新出现的可选服务）；fork 版本号改为 `4.0.0-rc.16+fork`。
 
 **已反馈的。**
@@ -172,65 +172,11 @@
 
 ## 7. Cordis 科普
 
-**目标。** 在知乎上写面向读者的科普。
+**目标。** 写面向读者的科普，讲 Cordis 本身的想法。
 
-**现在的安排（2026-12-26）。** 由 jinser 接着做，在 `mini-cordis-series` 分支上（`mini-cordis/articles/`，最近的提交是 2026-12-25）；`main` 上的 `popsci/` 与 `manager/` 不再为科普改动。下面是交接时的状态，"还要做什么"是留给 jinser 的参考。
+**当前取舍。** 由 jinser 做，在 `mini-cordis-series` 分支的 `mini-cordis/` 下；`main` 上不做。
 
-**结果。**
-- `manager/` 的 M0–M12（[manager/README.md](../manager/README.md)）是第二部分的底子：每层都是一个能用的插件管理器，比上一层多一个用户看得见的功能；分层依据是"用户在上一层会碰到什么问题"；从头到尾用同一套例子插件；M12 放开纪律，每一处失效配一个反例，接到插件审计。
-- [popsci/](../popsci/) 放已写好的文章，每篇一个 `.md`，配一个同名的 `.rkt`，`racket <文件>` 可直接运行。第一部分第 1–12 篇、第二部分 A–E（`popsci/21`–`25`）有初稿；第二部分已改用读者能懂的说法。
-
-**写法。** 目的是让读者理解 Cordis 本身的想法，不是教形式化，也不是带读论文。
-- 正文不出现 Rocq 定理名、论文编号和形式记号，每个概念都落到 Cordis 的 API 上（`ctx.effect`、`ctx.provide`、`inject`、`dispose` 等）。
-- 基本的概念直接讲概念本身，例子只用来说明一个条件为什么不能少。
-- 每个概念配一段几十行的 Racket，只用最基本的形式；只读文字也要能跟上。
-- 本仓库对 Cordis 的改进建议不混进正文，单独成一节"Cordis 现在不这样做"，结语再汇总。
-- 每篇约三千字。
-
-**提纲。**
-
-第一部分（上）：一个插件。
-
-| 篇 | 题目 | 要点 | Cordis 里的落点 | 单独标出的建议 |
-|---|---|---|---|---|
-| 1 | 效应与逆 | 每件事同时交出逆；逆与效应同时生成；逆作用在撤销那一刻的状态上 | `ctx.effect`、`ctx.on` 的返回值 | —— |
-| 2 | 撤销的顺序 | 后做的先撤；每个逆面对的正是它离开时的样子 | 按登记逆序启动；生成器效应内部串行 | 不同效应之间也串行 |
-| 3 | 失败与回滚 | 加载到一半抛错，用栈撤掉已做的；每件事做完马上登记；逆本身失败 | `apply` 抛错、生成器中途抛错、disposer 抛错被吞 | —— |
-| 4 | 复原到"看起来一样" | 撤干净的标准是使用者分辨不出，不是逐字节相同 | 监听器顺序、内部编号 | —— |
-| 5 | 互不干扰 | 回答第 1 篇的提示符反例；各碰各的；同名冲突；共享的东西做成服务 | 同名登记的处理 | 插入时检查冲突；贡献模型 |
-
-第一部分（下）：多个插件。
-
-| 篇 | 题目 | 要点 | Cordis 里的落点 |
-|---|---|---|---|
-| 6 | 服务 | 只通过服务共享：服务有主人，主人走了就收回 | `ctx.provide`、`inject` |
-| 7 | 依赖与等待 | 缺服务时等着（PENDING）而不报错；成环永远等，是作者的义务 | `inject`、状态 |
-| 8 | 先停使用者，再撤提供者 | 别人在用我的服务时不撤；cordis#305 与 dsh 的修法；回到第 2 篇的子 fiber 读父服务 | `dependents` |
-| 9 | 声明，而不是编排 | 用户只说装哪些插件，其余由运行时推出来 | `restart`、`impl.uid` |
-| 10 | 异步加载与中途变化 | 加载到一半依赖变了，在途的一步取消还是落地 | 异步 `apply`、epoch |
-| 11 | 父子插件与事件里的效应 | 子插件与处理器里的子 fiber，可单独撤销，生命期套在父插件里 | `ctx.plugin`、处理器里的 `ctx.effect` |
-| 12 | 结果不依赖次序 | 装的顺序与交错不影响终态；需要哪些前提；随机调度演示 | —— |
-
-第 8 篇是第一部分的高潮，篇幅可以长一些。
-
-第二部分：拼装，用 `manager/` 的 M0–M12，并成 5 篇。每篇开头列出用到第一部分哪几号概念，顺带检验第一部分有没有拆漏。
-
-| 篇 | 层 | 内容 | 概念 |
-|---|---|---|---|
-| A | M0–M1 | 注册与卸载 | 1–5 |
-| B | M2–M3 | 服务、依赖、依赖变化 | 6–9 |
-| C | M4–M6 | 子插件、运行时反应、异步加载 | 10–12 |
-| D | M7–M11 | ctx 与 `apply`、配置、作用域与事件；M7 可选依赖、M8 交集生命期 Cordis 没有，标成扩展 | —— |
-| E | M12 | 放开纪律：真实 Cordis 允许什么，每处失效一个反例，落到插件作者守则（接插件审计） | —— |
-
-最后一篇结语：汇总各篇"Cordis 现在不这样做"，成一份建议清单。
-
-**还要做什么。**
-- 拆漏：第二部分用到、第一部分没有单独讲的有三处，都在 M10–M11：换配置（`fiber.update`、`replace`，第 10 篇只在 epoch 里提到配置版本）；隔离（`isolate`，等于在不同作用域里给同一个名字各配一个主人，可补进第 5 篇）；有序的事件分发（`emit`、`bail`、`prepend`，第 4、12 篇各提了一句）。可以补成第一部分的一篇（暂名"配置、作用域与事件"），或者认定它们只在第二部分 D 篇出现。
-- 第 2 篇"Cordis 现在不这样做"补上并发撤销的来历与理由：`395f0a3` 把"发出不等"改成 `Promise.all`，cordiverse/cordis#296 只是把注释写成约定；可为并发说的理由是卡住的 disposer 不拖住别的、快、依赖应显式表达。
-- 核实第 1 篇"Koishi 建在 Cordis 上"；发知乎前确认 Markdown 与代码块的兼容。
-- 结语还没写。
-- manager/README 已补上科普用途，内部术语在 README 里用平常的话说明（2026-12-22）。各层代码与注释里的名字没换：第二部分 22–24 篇逐字引用了这些代码与输出（`provision-ref`、`held?`、"原视图"），要换就连同引文一起换，换成什么词是写作上的决定。
+**结果。** 那个分支上已编到第 13 篇（2026-12-25）。`main` 上原有的一套初稿 `popsci/` 与 Racket 的分层插件管理器 `manager/`（M0–M12）2026-12-30 已删，最后见于 `cb11292`。
 
 ## 8. Cordis 实现的完全形式化
 

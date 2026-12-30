@@ -135,7 +135,7 @@
    - #418（12-06）给出可选的串行范围：从组件 `apply` 或 `Service.init` 收集的 disposer（含 yield 出来的）按后进先出串行，直接登记、没有 yield 的仍彼此并发。单个效应内部本来就串行（#414，对齐 `DisposableStack`）。#296 在注释里约定："Effects that depend on one another use an effect iterator or a service."
    - 作者的立场：默认并发，依赖要显式表达。演算默认串行，依赖由登记顺序表达；两种都能保证恢复精确，差别在默认值。不过 TLA+ 的最短反例（`tla/ImplAnyOrder.cfg`）说明，不显式表达依赖时，并发撤销会违反 `Recovery`。
    - 转为 5.4 的约定"依赖先登记者的效应，从组件 yield 出来"。其中经祖先 provide 读服务的那个遗漏另见 2.2。
-   - 来历：`395f0a3`（2024-11）让 dispose 返回 Promise，把原来的"发出不等"改成 `Promise.all`。并发的理由作者没有明说。科普第 2 篇的"Cordis 现在不这样做"要补上这段来历。
+   - 来历：`395f0a3`（2024-11）让 dispose 返回 Promise，把原来的"发出不等"改成 `Promise.all`。并发的理由作者没有明说。
 2. **加回可选依赖 `inject: { foo: { required: false } }`。**
    - 已由 `b4b5501`（2026-05-12）有意删除。#97（2026-08，请求加回，出现、消失都重载）被作者关闭，理由四条：
      1. 旧的可选依赖不进 epoch、不参与响应，只是 `ctx.get` 的语法糖；

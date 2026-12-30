@@ -92,8 +92,6 @@ hold the details.
 
 - [docs/research/](docs/research/README.md): where the calculus meets PL techniques: seven survey reports, follow-ups, the
   close readings in `close-reading-a/` and `close-reading-bcd/`, the reading list, and the [Rust survey](docs/research/rust/README.md).
-- [manager/](manager/README.md): a progressive plugin manager in Racket, thirteen layers (M0–M12) from a bare registry to Cordis.
-- [popsci/](popsci/): popular articles on the ideas behind Cordis.
 
 ## Build
 
