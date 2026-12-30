@@ -1,8 +1,7 @@
 #!/usr/bin/env nix-shell
 #!nix-shell -i bash -p pandoc texliveFull
 
-# 把 articles/ 下的章节按顺序拼成一份 PDF。用法：./build-pdf.sh [输出文件]
-# 第一次运行会下载完整的 TeX Live，之后走缓存。
+# Usage: ./build-pdf.sh [输出文件]
 
 set -euo pipefail
 cd "$(dirname "$0")"

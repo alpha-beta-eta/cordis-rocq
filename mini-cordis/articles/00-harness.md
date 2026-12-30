@@ -25,11 +25,11 @@ harness 的重要性可见一斑。与很多语言引入宏类似，harness 的�
 
 ## 运行时的 tool 更换
 
-开发者在开发 Harness 的时候无法预见到所有用户的场景，因此有必要允许用户在运行时更新 Harness。
+正如前文所述，开发者在开发 Harness 的时候无法预见到所有用户的场景，因此有必要允许用户在运行时更新 Harness。
 
 当用户希望更新 harness 的一个 tool，传统上来说，重启整个 harness 是最容易做到的，但任务会中断，没保存的执行状态也会丢失。不重启、直接把实现换掉也有问题，一个 tool 不是孤立的功能，很容易出现另一个插件持续引用旧的 tool 而没有正确引用到更新后的 tool 的情况。
 
-重启 harness 对用户来说非常不友好，是破坏体验的一个重要因素，而且很大程度地拒绝了用户自定义 harness 为他们的定制化产品。这为开发者提出了要求：**dynamic composition** 是一种能力，可以找出哪些 component（在 Cordis 里就是插件）依赖被卸载的 component，安全地撤销卸载前留下的修改，确定哪些 component 需要被重新加载，并回答多个 component 交错装卸时最终状态由什么决定。
+重启 harness 对用户来说非常不友好，是破坏体验的一个重要因素，而且很大程度地拒绝了用户自定义 harness 为他们的定制化产品。这实际上对 harness 提出了 **dynamic composition** 这种能力的要求：harness，或更准确地说是其中的插件系统，应当可以找出哪些 component（在 Cordis 里就是插件）依赖被卸载的 component，安全地撤销卸载前留下的修改，确定哪些 component 需要被重新加载，并回答多个 component 交错装卸时最终状态由什么决定。
 
 [DeepSeek Harness（dsh）](https://github.com/deepseek-ai/deepseek-harness) 和它使用的 [Cordis](https://github.com/cordiverse/cordis) 运行时就是为了解决组合性问题而设计的。dsh 把模型适配器、tool registry、会话日志和 agent loop 都做成可替换的 plugin；Web、Desktop、headless、SDK 和 ACP 从同一套核心组合出不同入口。替换一个 tool provider 时，受影响的 plugin 卸载、清理并重新加载，正在运行的 session 和任务继续。
 
@@ -61,5 +61,3 @@ mini-cordis 是一个精简的 Cordis 核心，用 TypeScript 从零实现，只
 | 11 | `src/11-child-fiber.ts`   | `ctx.inject`；到这里实现完整                 |
 
 第 4、5、9、12、13 章不改运行时，分别讨论可观察等价、独立撤销、安装顺序无关性、运行时边界，最后回到 dsh 的 `tools` 替换场景；它们的测试沿用最近一章的文件。
-
-第 1 章直接给出完整文件；从第 2 章起，代码拆成带名字的片段，后面章节只改写或追加变化的部分，每章末尾再把片段组成本章的文件。如何生成源码、运行测试见 [README](../README.md)。

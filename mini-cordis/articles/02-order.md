@@ -2,7 +2,7 @@
 
 清理动作如果按登记顺序执行，会出问题。本章用 runner 的例子说明原因，把撤销顺序改成逆序，并把运行时拆成 `Runtime`、`Fiber`、`Context` 三个对象。
 
-从本章起，运行时代码以命名片段的形式给出：代码块开头的 `{.ts #fiber/teardown}` 表示这段代码名叫 `fiber/teardown`。片段按讲解顺序出现，本章末尾再把它们拼成 `src/02-order.ts`。
+运行时代码仍以命名片段的形式给出：代码块开头的 `{.ts #fiber/teardown}` 表示这段代码名叫 `fiber/teardown`。片段按讲解顺序出现，最后再拼成 `src/02-order.ts`。
 
 ## runner 的启动与事件订阅
 

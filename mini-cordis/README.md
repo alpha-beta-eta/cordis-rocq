@@ -120,7 +120,7 @@ tangler 在写出任何文件之前检查以下错误，有任何一项就不写
 nix shell nixpkgs#nodejs_22 -c npm run tangle
 ```
 
-第 1 章的 `src/01-effect.ts` 直接写在“可运行的起步版本”小节里，不经过命名片段；第 2、3、6、7、8、10、11 章的“本章的组装”小节写出本章的 `src/` 文件；`scenarios/` 下的 `tools.ts`、`test-runner.ts`、`settings.ts` 分别由第 1、2、5 章正文里的代码块写出；第 1–13 章的“测试”小节写出 `test/` 源文件。
+第 1 章的 `src/01-effect.ts` 在“可运行的起步版本”小节末尾组装；第 2、3、6、7、8、10、11 章的“本章的组装”小节写出本章的 `src/` 文件；`scenarios/` 下的 `tools.ts`、`test-runner.ts`、`settings.ts` 分别由第 1、2、5 章正文里的代码块写出；第 1–13 章的“测试”小节写出 `test/` 源文件。
 
 ## 实现范围
 
