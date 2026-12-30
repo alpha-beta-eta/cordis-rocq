@@ -1,17 +1,17 @@
 # 路线
 
-本文记录项目原定的八条路线，以及另外两条调研线。每条写目标、现有的结果、还要做什么，状态截至 2026-12-26。
+本文记录项目原定的八条路线，以及另外两条调研线。每条写目标、现有的结果、还要做什么，状态截至 2026-12-30。
 细节以各条后面列出的文档为准，本文只做索引和汇总；逐日的进度见提交历史。条目编号在别处有引用（"ROUTES.md 第 N 条"），保持不变。
 
 | # | 路线 | 当前取舍 | 状态 |
 |---|---|---|---|
 | 1 | 形式化 Cordis 论文 | 主线 | 核心完成，没有缺口；四轮审查的发现都已处理 |
-| 2 | 重构 Cordis 论文 | 进行中 | 笔记三篇：dsh0 核心，dsh1 扩展（含键卫生、错误处理、贡献与分层、两两组合），dsh2 相邻框架；12-24 新证的四个扩展（局部 catch、fiber 内并发、可选依赖上的回卷、回卷留下不碰键的项）还没进 dsh1 |
+| 2 | 重构 Cordis 论文 | 进行中 | 笔记三篇：dsh0 核心，dsh1 扩展（含键卫生、错误处理、贡献与分层、两两组合），dsh2 相邻框架；12-24 的扩展（局部 catch、fiber 内并发、可选依赖上的回卷等）与 12-28 的公布都已写进 dsh1 |
 | 3 | 扩展或修改 Cordis 的设计 | 进行中 | 扩展很多；建议汇成 SUGGESTIONS.md，差异 c 的一部分已提为 cordis#358，上游 2026-12-29 以声明式 `provide` 修复（#503）；fork 上试了各扩展，含 freer 程序 |
-| 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue；预印本与 checker 报告有中英稿 |
+| 4 | 插件审计 | 改在 cordis-check、cordis-check0 做；本仓库 `checker/` 封存 | 人工审计、checker、difftest 都有；给插件作者提了 32 条 issue，25 条已修复或解决；checker 报告 12-30 发布（`checker-report-v1`），预印本有中英稿 |
 | 5 | 按构造保证插件性质（EDSL） | 原定部分完成 | 语言、运行时、15 个真实插件的改写都有；按新形式化排的五项后续都已做；12-24 加了 freer 程序（局部回卷、catch、par、await）；12-25 起分成通用线与 fork 线：fork 线（fork 核心，现在是 `rc.16+fork.13`）上每个插件都交给 fork 的包，适配层只用公开接口；freer 程序只在 fork 线上，通用线拒绝，不再分层模拟；12-26 dsh 经兼容包换上 fork 的核心，已收尾 |
 | 6 | 静态分析与 lint 辅助写插件 | 另一个人在做 | 本仓库的 `checker/scan.mjs` 与之有重叠 |
-| 7 | Cordis 科普 | 在本仓库 `main` 上冻结，由 jinser 在做 | 第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写 |
+| 7 | Cordis 科普 | 在本仓库 `main` 上冻结，由 jinser 在 `mini-cordis-series` 分支上做 | `main` 上第一部分 1–12 篇、第二部分 A–E 有初稿，结语未写；分支上另写了一套 `mini-cordis/`，编到第 13 篇 |
 | 8 | Cordis 实现的完全形式化（或实现抽取） | 远期，暂时完全不做 | 冻结 |
 | — | Rust 版 Cordis | 将来要做，现在只调研 | 调研已有 |
 | — | PL 调研课题 | 原计划外，服务于第 1、3 条 | 波及范围、大性质 P1–P4、课题线五项都有 Rocq 版 |
@@ -50,10 +50,10 @@
 **结果。** 笔记在博客仓库 alpha-beta-eta.github.io 的 `source/` 下：
 - `dsh0.rkt`：对核心的完整描述，核心本身的结果都进这里。正文是服务、程序、fiber、派生概念、规则、元理论；附录 A 单组件语义，B 服务的等价，C 逐条对照论文，D Rocq 定理对应表。已写入的除 R0–R7 与汇总定理外，还有无毛刺、`NoReuse`、生命期嵌套与归因链、无死锁、`RecoveryDep`、`NoMigration`、静态预测、`restart_invisible`/`back_to_old`、含反应的合流、`ProvCheck`、波及范围全部（L1–L5、F、C-loc、Live-loc、Rec-loc、M0–M3）、可替换性与迁移、事件投递、只在操作之后要求撤销独立、不静默失败与自动恢复，以及按第四轮审查改过的活性前提。
 - `dsh1.rkt`：核心之外的扩展，原来的笔记 1–4 在 2026-12-23 合成这一页，分六章：
-  1. 扩展（可选依赖、编排者、交集生命期）与按扩展给插件重新分层，含监督者与升级、发出编排的 fiber、group 的对账、reluctant 反例、ESR、按电平的反应、持久表与原子升级、局部回卷（含终止）。
+  1. 扩展（可选依赖、编排者、交集生命期）与按扩展给插件重新分层，含监督者与升级、发出编排的 fiber、group 的对账、reluctant 反例、ESR、按电平的反应、持久表与原子升级、局部回卷（含终止、可选依赖上的回卷、算出的续点）、局部 catch、fiber 内的并发。
   2. 键的卫生（keys/），含词法模拟与撞名接手。
   3. 错误处理（errors/）：失败按视图记录、合流包含失败、接纳队列、外部读取、资源释放失败、经键交出的句柄。
-  4. 贡献键、受限的操作库、分层（CONTRIB.md、OPLIB.md、LAYERS.md）。
+  4. 贡献键、公布（运行中才对外可见，PUBLISH.md）、受限的操作库、分层（CONTRIB.md、OPLIB.md、LAYERS.md）。
   5. 扩展的组合：总表，键与其他扩展，可选依赖与交集生命期（`Ext/OptIntersect.v`，只有安全与保守性），外部读取与可选依赖、与交集生命期（`OptionalAsync.v`、`AsyncIntersect.v`）；三处组合各附与上游 Cordis（`8dece7f`）、dsh 的 Cordis（`9e7a095`）的差别。
   6. Rocq 对应，按前四章分节。
 - `dsh2.rkt`：与相邻框架的对照（`TwoPhase`、`Reversible`、LPU 第 4 步、无毛刺的几档）。原来是 `dsh5.rkt`，2026-12-23 改名；`dsh3`–`dsh5` 这三个地址不再使用。
@@ -62,8 +62,8 @@
 - 仓库里的 [RULES.md](calculus/RULES.md) 与 `dsh0.rkt` 讲的是同一套内容，以 RULES.md 为准（2026-12-23 定）：改动先落在 RULES.md 与 `theories/`，笔记随后跟上。定理对应表收进仓库，即 [THEOREMS.md](calculus/THEOREMS.md)，由 `check-theorems.py` 对照 `theories/` 检查；初版取自 `dsh0.rkt` 附录 D，63 行都通过；附录 D 已改为引用它（博客 `943401e`），"几点说明"与命名对照留在笔记里。`CatalogExtension` 是证明用的基础设施，`tla/` 的有界模型不进笔记。
 
 **还要做什么。**
-- 把 2026-12-24 的扩展同步进 `dsh1.rkt` 第 1 章：局部 catch（`Ext/Catch.v`）、fiber 内的并发（`Ext/Par.v`）、可选依赖上的局部回卷（`Ext/RewindOpt.v`），rt.js 的回卷规则是 `Kept` 的实例（`Ext/RewindKeyFree.v`），以及算出的续点满足前提（`Ext/RewindResume.v`、`Ext/RewindOptResume.v`）；EXTENSIONS.md 第 7、9–11 节已写好。
-- 其余按上面的约定：新的结果先进 RULES.md 或各扩展文档，再同步到对应的笔记。
+- 2026-12-24 的扩展与 12-28 的公布、续点对照（`Ext/Publish*.v`、`Ext/RewindFrames*.v`、`Ext/RewindSaved.v`）都已同步进 `dsh1.rkt`（2026-12-30 核对），没有积压。
+- 以后按上面的约定：新的结果先进 RULES.md 或各扩展文档，再同步到对应的笔记。
 
 ## 3. 扩展或修改 Cordis 的设计
 
@@ -86,7 +86,7 @@
 - [cordiverse/cordis#305](https://github.com/cordiverse/cordis/issues/305)（2026-11-10，Nada Amin，2026-12-06 已关闭）：手动调用 `ctx.effect` 返回的 disposer 之后，清理还在途，它依赖的提供者就可能先被卸载。原因是 effect 在调用清理函数之前就把自己从所有者列表里摘掉了，这是 Cordis 守卫（差异 g）在单独撤销效应（差异 k、q）路径上的漏洞。演算里到不了这个状态：被 `O-Dispose` 的子 fiber 移除之前仍解析提供者的 provision，守卫 `held` 不让提供者撤回。dsh 在 `c5b1a79` 已经让效应在异步清理完成之前留在所有者的列表里（`difftest/cordis/effect-inflight.mjs`），上游的修复 #353 做法相同。
 
 **还要做什么。**
-- 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 6 节的次序提交；每条对外提之前先确认，并在新版上重跑复现。
+- 按 [SUGGESTIONS.md](SUGGESTIONS.md) 第 6 节的次序提交，接下来是 2.2、2.3、2.4 三条；每条对外提之前先确认，并在新版上重跑复现。上游 2026-12-29 在 #503 之后又合入了 #505–#507（到 `9804f6c`），复现至少要在它上面跑；fork 仍以 `8dece7f` 为底，还没同步。
 - 差异 c 的主体已由上游 #503 落实：组件声明提供集合，加载之前检查冲突。还没提的剩两点（SUGGESTIONS.md 第 3 节的 c）：依赖成环时仍永远 PENDING、不报错；两个长期在场的提供者撞名时，后来者一直 PENDING，也不主动报告。
 - SUGGESTIONS.md 已按作者在 issue 与 PR 里的设计决策（汇总在 [research/shigma/](research/shigma/README.md)）整篇重写：第 2 节是作者已有决定下的遗漏与回退（2.2 补齐 #196，2.3 是 #242 的延伸，2.4 是 #189 那项保证的回退），第 3 节要先讨论，第 4 节是作者已作相反取舍、不再提的。e 的默认串行（#144 被 #196 取代，#418 让 yield 成为可选的串行）与加回可选依赖（#97）都在第 4 节，演算保留自己的选择，只把对应的写法转成文档约定。m 只留二选一的写法。
 - 暂不做的：分层所有者的增量推导（LAYERS.md 3.2）；把对账的终点 `G (kept ++ N)` 与 `G L` 联系起来（EXTENSIONS.md 2.6）。
@@ -99,17 +99,20 @@
 
 **结果。**
 - 人工审计：[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 先按四档审了 26 个插件，再按前提的格重审了本地全部 65 个；[EMIT-AUDIT.md](audit/EMIT-AUDIT.md) 审了 dsh 的事件分发；[PRIMITIVES.md](../edsl/PRIMITIVES.md) 统计插件碰到的外部资源。
-- `checker/`：在真实 Cordis 上跑插件，枚举调用序列，报出破坏各层保证的最短序列（[REPORT.md](../checker/REPORT.md)、[FINDINGS.md](../checker/FINDINGS.md)）。基线与消融见 [reports/ablation.md](../checker/reports/ablation.md)：只装上、卸载、再装得到 22 个缺陷中的 9 个，故障注入多出 7 个，提供者重启多出 2 个，服务晚到多出 1 个；修掉随负载变化的原因以后，完整配置一次得到全部 50 个见证，存下的见证都能重放。
+- `checker/`：在真实 Cordis 上跑插件，枚举调用序列，报出破坏各层保证的最短序列（[REPORT.md](../checker/REPORT.md)、[FINDINGS.md](../checker/FINDINGS.md)）。基线与消融见 [reports/ablation.md](../checker/reports/ablation.md)：50 个见证归并为 15 个插件里的 22 个缺陷，其余 3 个见证是桩的误报。只装上、卸载、再装得到其中 9 个；故障注入独有 7 个，提供者重启独有 2 个，服务晚到与安装顺序各独有 1 个，另 2 个用服务晚到或提供者重启都能查出。修掉随负载变化的原因以后，完整配置一次得到全部 50 个见证（约 3.4 分钟），存下的见证都能重放。
+- 真实宿主：22 个缺陷都得到确认，其中 2 个的后果与预测不同。宿主只改 Web 服务器一个文件、让路由登记归调用者的 fiber（H1），8 个路由泄漏缺陷全部消除（[CONTRIB.md](extensions/CONTRIB.md)）。2026-12-29 用最新版插件补测，10 个已修好，至少 8 个仍在；没有看到哪个只靠升级宿主就能修好。
 - `difftest/`：给 Cordis 插桩，把事件逐步重放到抽取的 `step` 上，约 27 万个编排脚本，只分歧于差异 c、e。T2 由测试控制服务操作与逆的完成时机，模型一侧对可交换的逆换序以后，剩下的只有"提供者先撤回自己的服务、它在这个服务上的撤销还在途"这一组。
 - 原计划之外：`checker/scan.mjs`（静态扫描，与审计的判定 24/26 一致）、`checker/linear.mjs`（按 D6 测逻辑原子性，storage-domain 与 credentials-local 通过）、`checker/predict.mjs`（启动前预测哪些插件会卡住，可比的 25 个全部一致）、`checker/reach/`（波及范围与 L4、Fresh 的检测，见 LOCALITY.md 第 3.2、7 节）、`checker/link/`（链接期检查，见调研课题一节）。
-- 给插件作者的 issue（[audit/issues/](audit/issues/README.md)）：33 个仓库 56 条草稿，连同第一批共提交 32 条，每条对照 npm 最新版与源码 HEAD 核对过。回复（2026-12-09）：修复关闭 21，按 not planned 关闭 6，开着、无回复 5。dsh-pet#457 按 not planned 关闭，草稿里"很可能"的那一步已在 dsh 内置的 Cordis 上确认（`difftest/cordis/stale-ctx.mjs`）。
-- cordis-check 预印本（[preprint/](../preprint/README.md)）与 checker 报告（[checker-report/](../checker-report/)）都有中英稿。
+- 给插件作者的 issue（[audit/issues/](audit/issues/README.md)）：33 个仓库 56 条草稿，连同第一批共提交 32 条，每条对照 npm 最新版与源码 HEAD 核对过。回复（2026-12-28）：修复或解决 25，按 not planned 关闭 6，开着、无回复 1（dsh-vision-toolkit#208）。dsh-pet#457 按 not planned 关闭，草稿里"很可能"的那一步已在 dsh 内置的 Cordis 上确认（`difftest/cordis/stale-ctx.mjs`）。
+- cordis-check 预印本（[preprint/](../preprint/README.md)）与 checker 报告（[checker-report/](../checker-report/)）都有中英稿。报告 2026-12-30 发布为 Release `checker-report-v1`，实验的复现包是 `checker-repro-v2`（用法见 [REPRODUCE.md](../checker/REPRODUCE.md)）。审计与检查器的数字以报告为准，2026-12-30 据此核对过本仓库的其他文档。
+- cordis-check 与 cordis-check0 都支持 dsh 0.3.0-rc.4 与 0.4.0-rc.1 两套宿主（2026-12-29），旧版的数据保留。
 
 **还要做什么。**
 - 线性一致性：~~webServer、tools 的第 2 条（通知时机）~~ 已测，都可线性化（`checker/linear.mjs --tools`、`--webserver`，2026-12-22）；settings/config-editor 离开真实的 loader 装不起来，没测，读代码的结论记在 checker/README.md。
 - 和第 6 条划清 `scan.mjs` 的边界。
-- 预印本填上作者与可用性 URL；checker 的数字变了，预印本与 checker 报告要一起同步。
-- 开着、无回复的 5 条 issue 继续跟；dsh-pet#457 在真实宿主上的复现还没做。
+- 预印本填上作者与可用性 URL（数字已与报告对齐）；以后数字变了，两份要一起同步。
+- 开着、无回复的 dsh-vision-toolkit#208 继续跟；Whale-Widget#358 的修复等 0.5.0 发布后复测；dsh-pet#457 在真实宿主上的复现还没做。
+- cordis-check 公开并发布到 npm。
 
 ## 5. 按构造保证插件性质（EDSL）
 
@@ -171,7 +174,7 @@
 
 **目标。** 在知乎上写面向读者的科普。
 
-**现在的安排（2026-12-26）。** 由 jinser 接着做，应该在单独的分支上；`main` 上的 `popsci/` 与 `manager/` 不再为科普改动。下面是交接时的状态，"还要做什么"是留给 jinser 的参考。
+**现在的安排（2026-12-26）。** 由 jinser 接着做，在 `mini-cordis-series` 分支上（`mini-cordis/articles/`，最近的提交是 2026-12-25）；`main` 上的 `popsci/` 与 `manager/` 不再为科普改动。下面是交接时的状态，"还要做什么"是留给 jinser 的参考。
 
 **结果。**
 - `manager/` 的 M0–M12（[manager/README.md](../manager/README.md)）是第二部分的底子：每层都是一个能用的插件管理器，比上一层多一个用户看得见的功能；分层依据是"用户在上一层会碰到什么问题"；从头到尾用同一套例子插件；M12 放开纪律，每一处失效配一个反例，接到插件审计。
