@@ -42,6 +42,24 @@ check("主体失败: 撤到选择点, 之前的 put 留着 (token 不变), 走 h
   assert.deepStrictEqual(log.filter((l) => l.startsWith("undo")).length, 1);
 });
 
+// 计数按撤销栈里留下的项重数 (rt.js 的 _recount): 子 fiber 的作用域与层的 seq 与从头加载时相同
+const kid = (n) => ({ name: n, inject: [], local: [], optional: [], provide: [], body: function* () {} });
+const kids = (m, r) => [...m.fibers.values()].filter((f) => f.parent === r).map((f) => [f.plugin.name, f.scope]).sort();
+const seqs = (m, r) => m.fibers.get(r).acc.filter((u) => u.kind === "layer").map((u) => [u.info.value.set, u.info.seq]).reverse();
+check("主体里撤掉的 spawn 与层不计数: handler 接着选择点之前的数", () => {
+  require("../runtime/lab.js");
+  const m = new Manager({ keys: "core" });
+  m.install(prov("a"));
+  const lay = (v) => I.put("knob", { set: v });
+  const r = m.install(plug(() => [I.spawn(kid("k0")), lay("a"), [[I.spawn(kid("k1")), lay("b"), I.fail("no")], [I.spawn(kid("k2")), lay("c")]], I.spawn(kid("k3"))],
+    { host: "lab", inject: ["a", "knob"] }));
+  m.settle();
+  assert.ok(mine(m, r).includes("catch"));
+  assert.deepStrictEqual(kids(m, r), [["k0", "R/0"], ["k2", "R/1"], ["k3", "R/2"]]);
+  assert.deepStrictEqual(seqs(m, r), [["a", 0], ["c", 1]]);
+  m.dispose(r); m.settle();
+});
+
 check("主体走完: 选择点关掉, 之后的失败照常卸载 (handler 不再起作用)", () => {
   const m = new Manager({ keys: "core" });
   m.install(prov("a"));

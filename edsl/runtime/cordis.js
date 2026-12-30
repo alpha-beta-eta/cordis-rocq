@@ -783,7 +783,9 @@ function myTurn(self) {
 
 // 一次加载的指令执行 (makeApply 与 fork 上的 freer 程序共用): st 是这次加载的状态, 由调用者给出:
 //   push(undo)  撤销项入栈 (最近的先撤); dead  撤销已经开始; loaded  程序走完; live()  还能挂子 fiber、投递事件;
-//   shared  fork 线上 fiber 的共享状态 (nativeFreer; 通用线是 null); spawns、reacts  子 fiber 与反应的计数 (作用域名用)
+//   shared  fork 线上 fiber 的共享状态 (nativeFreer; 通用线是 null); reacts  反应的计数 (作用域名用);
+//   counts  { spawns, lseq }: 还没撤的 spawn 有几个 (子 fiber 的作用域 `${scope}/${j}`)、各层目标还没撤的 put 有几个 (全序的决胜 seq).
+//   撤一项就减一, 所以回卷续上、catch 撤到选择点以后接着数的, 与从头加载数到同一处的相同 (rt.js 的 _recount)
 function machine(plugin, ctx, config, kx, st, inject) {
     const local = plugin.local ?? [];
     const localName = (k) => kx.env.get(k) ?? unresolvedLocal(k);
@@ -821,7 +823,13 @@ function machine(plugin, ctx, config, kx, st, inject) {
       throw new Error(`undeclared key ${key}`);
     };
     const owned = new Map(); // 本 fiber 提供的键 -> Binding
-    const lseq = new Map();  // 层目标 -> 本次加载里已有几个 put(全序的决胜)
+    const counts = st.counts;
+    // 起一个子 fiber: start(kx) 装上它并交回处置; 它不在了才把这个号还回去
+    const spawnChild = (start) => {
+      const dispose = start(ckx(`${kx.scope}/${counts.spawns}`));
+      counts.spawns++;
+      st.push(async () => { try { await dispose(); } finally { counts.spawns--; } });
+    };
     // 在途事件 (rt.js 的 voidOnLeave, edsl/EDSL.md 第 18 节): 程序还没开始的反应子 fiber; 本 fiber 进入 UNLOADING
     // (或失败、处置) 时处置它们, 不等撤销栈。Cordis 的状态变化经 internal/status 报出, 第一次登记反应时才开始看
     const inflight = new Set();
@@ -905,11 +913,12 @@ function machine(plugin, ctx, config, kx, st, inject) {
           }
           if (b.port?.layer) {
             // 对象目标的 put 落到几个成员上,每个成员按自己的计数取 seq(与 rt.js 相同)
-            const seq = (name) => { const s = lseq.get(name) ?? 0; lseq.set(name, s + 1); return s; };
+            const seq = (name) => { const s = counts.lseq.get(name) ?? 0; counts.lseq.set(name, s + 1); return s; };
             const undo = layers.putLayer(b.port.layer, { tag: kx.scope, seq, value: seal(ins.value, cell) });
             hooks.observe("put", ctx, ins.key, ins.value);
             st.push(() => {
               undo();
+              for (const l of undo.layers) counts.lseq.set(l.target, counts.lseq.get(l.target) - 1);
               cell.revoked = true;
               hooks.observe("unput", ctx, ins.key, ins.value);
             });
@@ -990,14 +999,13 @@ function machine(plugin, ctx, config, kx, st, inject) {
             if (!sc.def.mount) throw new Error(`scope ${sc.def.name ?? ""} cannot mount child plugins`);
             const target = sc.def.ctxOf(sc.value);
             if (!target || typeof target.plugin !== "function") throw new Error("mount: the scope instance has no context");
-            const child = target.plugin(toCordis(ins.plugin, ckx(`${kx.scope}/${st.spawns++}`)));
-            const dispose = once(() => { if (!K().gone(child)) return child.dispose(); });
-            st.push(() => dispose());
+            spawnChild((k) => {
+              const child = target.plugin(toCordis(ins.plugin, k));
+              return once(() => { if (!K().gone(child)) return child.dispose(); });
+            });
             return undefined;
           }
-          const child = ctx.plugin(toCordis(ins.plugin, ckx(`${kx.scope}/${st.spawns++}`)));
-          const dispose = own(child.dispose);
-          st.push(() => dispose());
+          spawnChild((k) => own(ctx.plugin(toCordis(ins.plugin, k)).dispose));
           return undefined;
         }
         case "on": {
@@ -1262,7 +1270,7 @@ function makeApply(plugin, present, kx) {
       }
       if (!kx.entry) { const off = watchVolatile(ctx); acc.unshift(() => off()); } // 本 fiber 就是条目的根
 
-      st = { push: (u) => acc.unshift(u), dead: false, loaded: false, shared: null, spawns: 0, reacts: 0,
+      st = { push: (u) => acc.unshift(u), dead: false, loaded: false, shared: null, reacts: 0, counts: { spawns: 0, lseq: new Map() },
         live: () => !st.dead && st.loaded && K().live(ctx.fiber) };
       const { exec, commit, crashCheck } = machine(plugin, ctx, config, kx, st, inject);
       const gen = plugin.body();
@@ -1559,9 +1567,11 @@ function nativeFreer(plugin, kx) {
     checkFiber(ctx.fiber);
     const fiber = ctx.fiber;
     const n = natOf(fiber);
+    // 计数跟着 fiber 走: 续上时留下的效应还算着, 撤它们时减的也是这一份; 从头加载时换新的
+    if (!n.counts || !(fiber.load?.pending > 0)) n.counts = { spawns: 0, lseq: new Map() };
     // 这次加载的 machine; 留下的效应与旧节点经 nats 读到它
     const st = {
-      dead: false, loaded: false, shared: n.shared, spawns: 0, reacts: 0, keepChildren: true,
+      dead: false, loaded: false, shared: n.shared, reacts: 0, counts: n.counts, keepChildren: true,
       live: () => fiber.isLive && !K().is(fiber, "LOADING"),
     };
     Object.defineProperty(st, "dead", { get: () => !fiber.isLive });
@@ -1569,7 +1579,7 @@ function nativeFreer(plugin, kx) {
     // 事件到来时 (程序已走完) 才登记的撤销项: 各自是本 fiber 上的一个效应, 随卸载撤销
     const later = (u) => { try { ctx.effect(() => u, "edsl later"); } catch { Promise.resolve().then(u).catch((e) => K().report(ctx, e)); } };
     st.push = later;
-    if (n.run) { st.spawns = n.run.st.spawns; st.reacts = n.run.st.reacts; }
+    if (n.run) st.reacts = n.run.st.reacts; // 只求不重名, 接着数
     n.out = out;
     n.run = { ctx, config, st, later, m: machine(plugin, ctx, config, kx, st, plugin.inject) };
     // 本 fiber 就是条目的根。它在 freer 的标记之前登记, 回卷留下任何效应就留下它: 续跑的加载 (fork 的加载句柄,

@@ -1609,7 +1609,7 @@ class Manager {
         if (f.error !== null && !sameView(t, f.fview)) { f.error = null; return "clear"; }
         if (!f.disposed && f.error === null && t !== null) {
           if (!begin) return null;
-          f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; f.spawns = 0; f.lseq = new Map();
+          f.phase = "loading"; f.view = t; f.acc = []; f.last = undefined; this._recount(f);
           f.gen = this._startBody(f);
           return "begin";
         }
@@ -1669,7 +1669,7 @@ class Manager {
         if (f.catching && f.acc.length === f.catching.depth) {
           const { handler, outer } = f.catching;
           f.catching = null; f.error = null; f.failKind = null;
-          f.phase = "loading"; f.last = undefined;
+          f.phase = "loading"; f.last = undefined; this._recount(f);
           f.frames = outer;
           f.gen = freerGen(handler, false, this._ctl(f));
           return "catch";
@@ -1717,10 +1717,21 @@ class Manager {
     const ks = this._changedKeys(f);
     return ks.length > 0 ? ks : null;
   }
+  // 按撤销栈里留下的项重新数:第几次 spawn (子 fiber 的作用域 `${scope}/${j}`) 与各层目标的第几个 put (全序的决胜 seq)。
+  // 规定是 j 数程序到这一处为止的 spawn (keys/theories/Scoped.v 的 lift),撤掉的不算,所以开始加载、回卷以后续上、
+  // catch 撤到选择点时都要重数;否则回卷后子 fiber 的作用域往后数,与整个重新加载的结果不同。
+  // 反应与 each 的成员也是 spawn 项,但只在 active 时才有,这三处的栈里都没有
+  _recount(f) {
+    f.spawns = 0; f.lseq = new Map();
+    for (const u of f.acc) {
+      if (u.kind === "spawn") f.spawns++;
+      else if (u.kind === "layer") for (const { key } of u.info.members) f.lseq.set(key, (f.lseq.get(key) ?? 0) + 1);
+    }
+  }
   // 回到 Loading:已去掉的键共 ks,这次去掉 drop;从撤销栈顶那一项记下的节点继续(栈空就从头)
   _resumeFrom(f, ks, drop, msg) {
     f.wait = { ks }; f.awaiting = null;
-    f.phase = "loading";
+    f.phase = "loading"; this._recount(f);
     f.view = dropView(f.view, drop);
     f.last = f.acc.length > 0 ? f.acc[0].out : undefined;
     f.frames = f.acc.length > 0 ? [...(f.acc[0].frames ?? [])] : [];

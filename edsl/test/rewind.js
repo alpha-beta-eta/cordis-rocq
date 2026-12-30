@@ -45,6 +45,37 @@ check("先 put a: 撤空, 从头再跑 (es_done 在空栈上)", () => {
   assert.deepStrictEqual(m.bindings.get("a").C.map((c) => c.value), [1]);
 });
 
+// 计数按撤销栈里留下的项重数 (rt.js 的 _recount): 子 fiber 的作用域与层的 seq 与从头加载时相同
+const idle = (n) => ({ name: n, inject: [], local: [], optional: [], provide: [], body: function* () {} });
+const kids = (m, r) => [...m.fibers.values()].filter((f) => f.parent === r).map((f) => [f.plugin.name, f.scope]).sort();
+const seqs = (m, r) => m.fibers.get(r).acc.filter((u) => u.kind === "layer").map((u) => [u.info.value.set, u.info.seq]).reverse();
+check("回卷以后 spawn 的子 fiber, 作用域与原来相同; spawn 在读 a 之前的也撤掉重来", () => {
+  for (const rewind of [true, false]) {
+    const m = new Manager({ keys: "core" });
+    const pa = m.install(prov("a")); m.install(prov("b"));
+    const r = m.install(rew(() => [I.put("b", 1), I.spawn(idle("k0")), I.read("a"), I.spawn(idle("k1"))], { rewind }));
+    m.settle();
+    const want = [["k0", "R/0"], ["k1", "R/1"]];
+    assert.deepStrictEqual(kids(m, r), want);
+    for (let i = 0; i < 3; i++) { m.restart(pa); m.settle(); assert.deepStrictEqual(kids(m, r), want); }
+  }
+});
+
+check("回卷留下前面的层: 后面重放的层 seq 接着留下的数", () => {
+  require("../runtime/lab.js");
+  const m = new Manager({ keys: "core" });
+  const pa = m.install(prov("a"));
+  const r = m.install(rew(() => [I.put("knob", { set: "a" }), I.read("a"), I.put("knob", { set: "b" })], { host: "lab", inject: ["a", "knob"] }));
+  m.settle();
+  const want = [["a", 0], ["b", 1]];
+  assert.deepStrictEqual(seqs(m, r), want);
+  const from = m.log.length;
+  m.restart(pa); m.settle();
+  assert.ok(m.log.slice(from).includes(`#${r} resume`));
+  assert.deepStrictEqual(seqs(m, r), want);
+  m.dispose(r); m.settle();
+});
+
 check("等着时 a 不回来: 停在 Loading, 不挡别的 fiber 开始; restart 放弃, 全部撤走", () => {
   const m = new Manager({ keys: "core" });
   const pa = m.install(prov("a")); m.install(prov("b"));

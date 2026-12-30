@@ -15,7 +15,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { GEN, LINE, gone, rejectsFreer } from './gen.mjs'
 
 const require = createRequire(import.meta.url)
-const { I, toCordis, useKeys, useWorld, contributions, hooks, failureKind } = require('../runtime/cordis.js')
+const { I, toCordis, useKeys, useWorld, contributions, hooks, failureKind, svc } = require('../runtime/cordis.js')
+const layers = require('../runtime/layers.js')
 
 const out = console.log
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {}
@@ -179,6 +180,52 @@ await check('卸载: 全部撤销, 什么也不剩', async () => {
   w.dispose()
   await settle()
   assert.deepStrictEqual(vals(), [])
+})
+
+// 子 fiber 的作用域 (贡献的标记) 与层的 seq: 回卷、整个重新加载、catch 以后都与从头加载数到同一处的相同, 同 test/rewind.js、test/catch.js
+const kid = (n) => ({ name: n, inject: ['h'], local: [], optional: [], provide: [], exports: {}, body: function* () { yield I.put('h', n) } })
+const tags = (root) => Object.fromEntries(root.get(svc('h')).C.map((e) => [e.value, e.tag]))
+for (const [what, rewind] of [['回卷', true], ['整个重新加载', false]])
+  await check(`${what}以后 spawn 的子 fiber, 作用域与原来相同`, async () => {
+    const { root } = scene()
+    root.plugin(toCordis(prov('h')))
+    let pa = root.plugin(toCordis(prov('a')))
+    root.plugin(toCordis(plug([I.spawn(kid('k0')), I.read('a'), I.spawn(kid('k1'))], { rewind })))
+    await settle()
+    assert.deepStrictEqual(tags(root), { k0: 'W/0', k1: 'W/1' })
+    for (let i = 0; i < 3; i++) {
+      pa.dispose()
+      await settle()
+      pa = root.plugin(toCordis(prov('a')))
+      await settle()
+      assert.deepStrictEqual(tags(root), { k0: 'W/0', k1: 'W/1' })
+    }
+  })
+
+await check('catch: 主体里撤掉的 spawn 与层不计数, handler 接着选择点之前的数; 重新加载后相同', async () => {
+  require('../runtime/lab.js')
+  const { root } = scene()
+  root.plugin(toCordis(prov('h')))
+  let pa = root.plugin(toCordis(prov('a')))
+  const lay = (v) => I.put('knob', { set: v })
+  const seq = (ops, k) => { const node = (j) => (j === ops.length ? k() : { op: ops[j], next: () => node(j + 1) }); return node(0) }
+  const rest = () => seq([I.spawn(kid('k3'))], () => ({ done: true }))
+  const body = () => seq([I.read('a'), I.spawn(kid('k0')), lay('a')], () => ({
+    op: I.try(seq([I.spawn(kid('k2')), lay('c')], rest)),
+    next: () => seq([I.spawn(kid('k1')), lay('b'), I.fail('no')], rest),
+  }))
+  const w = root.plugin(toCordis({ ...plug([], { inject: ['a', 'knob'], rewind: true }), host: 'lab', body }))
+  const layerSeqs = () => layers.layerState('lab', 'knob').parties.map((p) => [p.set, p.seq])
+  const want = [{ k0: 'W/0', k2: 'W/1', k3: 'W/2' }, [['a', 0], ['c', 1]]]
+  await settle()
+  assert.deepStrictEqual([tags(root), layerSeqs()], want)
+  pa.dispose()
+  await settle()
+  pa = root.plugin(toCordis(prov('a')))
+  await settle()
+  assert.deepStrictEqual([tags(root), layerSeqs()], want)
+  w.dispose()
+  await settle()
 })
 
 // 前端生成的 par-provider 与 par-reactor, 与 test/par.js 在 rt.js 上的两项相同
