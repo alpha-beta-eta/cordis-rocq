@@ -107,8 +107,8 @@
 | [dsh-market#1364](https://github.com/dsh-market/dsh-market/issues/1364) | 2 | ✓ | 修复关闭 12-06 | PR #1365：路由登记前的初始化收进 `releasePreamble()` |
 | [dsh-wallpaper-engine#507](https://github.com/elysia395/dsh-wallpaper-engine/issues/507) | 2 | ✓ | 修复关闭 12-06 | PR #510 (YV3507)：诊断改走插件自己的 `/diag`；没有留言 |
 | [dsh-onebot#72](https://github.com/mario841859784/dsh-onebot/issues/72) | 2 | ✓ | 修复关闭 12-06 | 提交 `2e5c0e6` 关闭；没有留言 |
-| [dsh-pocket#254](https://github.com/shaobeichen/dsh-pocket/issues/254) | 2 | — | 修复关闭 12-06 | `5e5c6d8`，按建议加 `disposed` 栅栏；未发版 |
-| [dsh-pocket#255](https://github.com/shaobeichen/dsh-pocket/issues/255) | 2 | — | 修复关闭 12-06 | `5e5c6d8`，比建议更收：只改经代理打开的页面，卸载时还原；未发版 |
+| [dsh-pocket#254](https://github.com/shaobeichen/dsh-pocket/issues/254) | 2 | — | 修复关闭 12-06 | `5e5c6d8`，按建议加 `disposed` 栅栏；已随 v2.13.3 发布 |
+| [dsh-pocket#255](https://github.com/shaobeichen/dsh-pocket/issues/255) | 2 | — | 修复关闭 12-06 | `5e5c6d8`，比建议更收：只改经代理打开的页面，卸载时还原；已随 v2.13.3 发布 |
 | [dsh-skills-manager#106](https://github.com/MichengAI/dsh-skills-manager/issues/106) | 2 | — | 修复关闭 12-07 | 1.5.8：生命周期接 `AbortController`，停用时中止 Git 子进程，附生命周期测试 |
 | [dsh-cost-meter#643](https://github.com/Han-1413141/dsh-cost-meter/issues/643) | 2 | — | 修复关闭 12-07 | 没有留言；由 PR #646 (v1.9.105，多项合并) 关闭，PR 描述里写了"卸载时释放在服务提供者上登记的 effect" |
 | [dsh-prime-memory#65](https://github.com/drscrewdriver/dsh-prime-memory/issues/65) | 2 | — | 修复关闭 12-07 | PR #69 合入 prerelease：清理登记挪到各创建点，apply 中途抛错时释放 Worker、嵌入管理器、定时器、数据库连接 |
@@ -144,7 +144,7 @@
 
 ## 以后起草时注意
 
-- **嵌套 `ctx.effect` 的撤销时机。** 不要写"外层效应体抛错时 Cordis 撤销已收集的内层 effect"。在 Cordis 4.1.0 里，效应体里另调的 `ctx.effect` 登记在 fiber 上，不是外层 effect 的子项；外层体抛错只撤销外层自己收到的 disposer，apply 抛错只让 fiber 进入 FAILED，内层 effect 要等 fiber 卸载 (停用插件) 才撤销。所以"每条经 `ctx.effect` 登记"的修法能防住停用后的残留，防不住失败到停用之间的残留，并且要求异常一路抛到 `apply`，中间不能 try/catch。维护者 dingminhua 在 workbuddy#323 里指出了这一点，核对见 [FIRST-BATCH.md](FIRST-BATCH.md) 附录起草稿的"更正"一段；同一说法我们在 mobile-plugin#47 里自己补了更正。
+- **嵌套 `ctx.effect` 的撤销时机。** 不要写"外层效应体抛错时 Cordis 撤销已收集的内层 effect"。在 Cordis 4.1.0 里，效应体里另调的 `ctx.effect` 登记在 fiber 上，不是外层 effect 的子项；外层体抛错只撤销外层自己收到的 disposer，内层 effect 要等 fiber 卸载才撤销。异常传出 `apply` 时，失败的 fiber 随即卸载，已登记的 effect 当场撤销 (4.1.0 与 4.2.0-alpha.3 实测)；插件自己捕获了异常，fiber 仍是 ACTIVE，它们才留到停用。所以"每条经 `ctx.effect` 登记"的修法要求异常一路抛到 `apply`，中间不能 try/catch。(2026-12-30 更正：本条原写"apply 抛错只让 fiber 进入 FAILED，要等停用才撤销"，不对。)维护者 dingminhua 在 workbuddy#323 里指出了这一点，核对见 [FIRST-BATCH.md](FIRST-BATCH.md) 附录起草稿的"更正"一段；同一说法我们在 mobile-plugin#47 里自己补了更正。
 - **要求用 Issue 表单的仓库，必须走表单。** dsh-web 不走表单会被机器人直接关掉，表单要求截图。提交前先看仓库有没有 `.github/ISSUE_TEMPLATE`。
 - **复现要能照着做。** 用了自写的占位或驱动插件，就把它的代码贴出来，并写清"做了什么、看到什么" (HTTP 状态、界面、日志原文)。只靠别的插件抢注本插件专属路径才会触发的问题，维护者有理由不认；我们自己判断"可能不大"的，不单独提。
 

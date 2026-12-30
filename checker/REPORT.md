@@ -2,6 +2,8 @@
 
 2026-11-25，11-26 补"模板之外的序列"
 
+> 本文是第一轮的报告，正文保留当时的写法。定稿的数字与结论以论文 [checker-report](../checker-report/main.zh.tex) 为准：50 个见证归并为 15 个插件里的 22 个缺陷；检查器此后把落定上限改为 10 秒，并改按参数定位故障，一次完整检查约 3.5 分钟。标"补记"处是后来更正的。
+
 ## 摘要
 
 我们做了一个检查工具 cordis-check，把 npm 上下载量最高的 26 个第三方 dsh 插件放在真实的 Cordis 上运行，自动找出违反汇总定理的最短调用序列。它在 16 个插件上找到 50 个见证，每个都能重放复现。各类见证都拿到真实的 dsh 宿主 (发布版 0.2.2-rc.5) 上，用真实的触发方式检查过。主要问题全部复现，3 处判为桩造成的误报。
@@ -203,7 +205,7 @@ checker 的自测插件 `fixtures/tidy.mjs` 就是这样写的，所有故障点
 
 **apply 时读一次没有 inject 的服务。** dsh-remote 的 `registerRemoteSkills` (`lib/remote-skills.js:299`) 在 apply 时 `ctx.get('skills')`，不在就不登记；ds-harness-remote 在 apply 时 `ctx.get('webServer')` (`dist/index.js:112830`)。dsh-token-diet 先试 `connection.rpc.handle`，但这个方法在效应体内读 `owner.webServer` (`client/connection/src/rpc-host.ts:273`)，要求调用者 inject 了 webServer。token-diet 没有，于是抛出 `cannot get property "webServer" without inject`，退到自己登记的 `/token-diet` 路由 (`lib/host/rpc.js:318`)，而这条退路只在 apply 时读一次 webServer。对 `/token-diet` 发 GET 得到 405 (退路自己的方法检查；走 connection 时是 401)，可以印证这一点。凡是 inject 了 webServer 的 `rpc.handle` 调用者都会随它重启并重新登记，dsh-prime-memory 在源码注释里写明了要为此 inject。
 
-**重跑 apply 时复用 ctx。** dsh-free-search 在 apply 开头用一个 `WeakSet` 记下跑过的 ctx，同一个 ctx 再来就直接返回 (`lib/index.js:1546`)。注释说这是为了挡住 rc.2 启动时"未 dispose 的重入"。可 Cordis 在被 inject 的服务重新提供时，正是先撤销 fiber 的全部效应，再在**同一个** ctx 上重跑 apply，于是插件撤得干干净净，又什么都不登记。dshmarket 源码注释里也假定重跑时是"新的 ctx"，与实际行为不符；它多出的 fiber 来源还没在源码里定位到。
+**重跑 apply 时复用 ctx。** dsh-free-search 在 apply 开头用一个 `WeakSet` 记下跑过的 ctx，同一个 ctx 再来就直接返回 (`lib/index.js:1546`)。注释说这是为了挡住 rc.2 启动时"未 dispose 的重入"。可 Cordis 在被 inject 的服务重新提供时，正是先撤销 fiber 的全部效应，再在**同一个** ctx 上重跑 apply，于是插件撤得干干净净，又什么都不登记。dshmarket 源码注释里也假定重跑时是"新的 ctx"，与实际行为不符；它多出的 fiber 当时没有定位到来源；补记 (2026-12-29)：是在 `inject` 回调里用外层 `ctx` 开子 fiber，见 FINDINGS.md。
 
 **级联重启改变了结论。** 不按依赖图级联时，checker 报 dsh-image-gen 在 systemPrompt 重启后监听器翻倍。源码里确实有这个写法错误：`ctx.inject(["systemPrompt"], (promptCtx) => { ctx.inject(["credentials"], …) })` 在回调里用了外层的 `ctx`。但真实宿主上不复现：插件 inject 了 `tools`，`tools` 又 inject 了 `systemPrompt`，所以 systemPrompt 重启时整个插件跟着重来，多挂的那份也随之撤销。读插件根 fiber 的 epoch 可以看到这一点 (`0:41:14:26` 变为 `0:118:14:26`，变的正是 `tools` 的实例编号)。按依赖图级联后，checker 也不再报。这个写法错误是真的，只是在 dsh 当前的服务依赖下不会触发。
 
@@ -220,7 +222,7 @@ ds-harness-remote 与 dsh-remote 都 `ctx.provide('dshRemote')`。输的一方�
 
 ## 模板之外的序列
 
-五组序列各写下了读源码得出的预测，checker 上每条判三次结果一致，真实宿主上全部复现。逐步记录见 [FINDINGS.md](FINDINGS.md) 的同名一节。
+五组共 15 条序列，其中 10 条写下了读源码得出的预测，9 条与 checker 的结果一致；checker 上每条判三次结果一致，各组的结果都在真实宿主上确认过。逐步记录见 [FINDINGS.md](FINDINGS.md) 的同名一节。
 
 | 组 | 序列 | 结果 | 新问题 |
 | --- | --- | --- | --- |
@@ -289,7 +291,7 @@ checker 复现了审计的主要判定，补出了审计漏记的同类问题，
 - `webServer.register` 等登记接口改为经调用者的 `ctx.effect` 登记 (与 `tools.register` 一致)，卸载时自动撤销。效应体中途抛错时，Cordis 本来就会撤销它已经收到的 disposer，这正是演算里 L-Fail 的语义；owned 登记让 disposer 一产生就交给 Cordis，这一条也就自动成立。
 - 同名登记不再抛错，按多重集保存，冲突时谁都不生效 (而不是先到者生效)。
 
-这两条在 checker 与真实宿主上都验证过 ([../docs/CONTRIB.md](../docs/extensions/CONTRIB.md) 的 E6e、E6f)：插件代码不动，checker 的 50 个见证降到 39 个，路由泄漏全部消失，其余类别原样保留；真实宿主上只改 webserver 一个文件，A 类 5 个插件、windows-mcp 与 dsh-mobile-plugin 的泄漏都不再出现，free-search 的撞名变成显式的 409。
+这两条在 checker 与真实宿主上都验证过 ([../docs/CONTRIB.md](../docs/extensions/CONTRIB.md) 的 E6e、E6f)：插件代码不动，checker 的 50 个见证降到 39 个，路由泄漏全部消失，其余类别原样保留；补记 (2026-12-29)：分开测，减少全部来自第一条。真实宿主上只改 webserver 一个文件，A 类 5 个插件、windows-mcp 与 dsh-mobile-plugin 的泄漏都不再出现，free-search 的撞名变成显式的 409。
 
 服务名冲突应在插入时拒绝，而不是由插件吞错后继续运行 (`dshRemote` 一例，P1 说明吞错之后连交接都不会发生)。fiber 因依赖重启而重跑 apply 时，宿主可以给一个新的 ctx，或者在文档里写明会复用 ctx。
 

@@ -21,7 +21,7 @@
   - 补记 (第三轮)：宿主桩按真实宿主的服务依赖图声明 inject，重启沿依赖级联。dsh-image-gen 的重启见证消失 (真实宿主上本就不复现)，多出 webStartup 重启的两个见证和 dsh-ops 的一个故障注入见证，共 33 个。
   - 补记 (第四轮，CJS 的 `require` 桩)：dsh-mobile-plugin 能装上了，内外两层 fiber 全部 ACTIVE，多出 5 个见证，共 38 个，见 A′ 一节。dsh-plugin-wallpaper-engine 的子包现在解析得到 (换成桩)，从启动自检失败变为 ACTIVE，9 条路由的全部故障点都干净；ds-harness-remote 多走到 13 次 `tools.register`，也都干净。
   - 补记 (第五轮，落定等到走出 LOADING)：原来落定只等几轮事件循环，apply 里稍慢的异步加载 (例如动态 import `@deepseek-ai/dsh-tools`，约 0.3 秒) 就会被判成 LOADING。现在每步最多等 2 秒。dsh-agent-compare、dsh-ops、dsh-prime-memory、ds-harness-remote 都全部 ACTIVE，多出 12 个见证，共 50 个，重放全部复现。新见证中 dsh-prime-memory 的 11 个同出一源 (B 类的 `beforeExit` 监听器每次 apply 加一个)，ds-harness-remote 多出两个 C2 问题，见 C 节。
-- 一次完整运行 (26 个插件的检查、普查、两个 pair) 约 4 分钟，并行 16 路。加上 dsh-mobile-plugin 后约 10 分钟：它 apply 时登记 288 条路由，故障点多，且在满载的并行池里大多判为不稳定 (第四轮的见证来自单独运行)。
+- 一次完整运行 (26 个插件的检查、普查、两个 pair) 约 4 分钟，并行 16 路。加上 dsh-mobile-plugin 后约 10 分钟：它 apply 时登记 288 条路由，故障点多，且在满载的并行池里大多判为不稳定 (第四轮的见证来自单独运行)。补记 (2026-12-30)：以上是当时的数字。后来落定上限改为 10 秒、加了安静判据、故障改按参数定位，完整运行约 3.5 分钟，不必再单独重跑。
 
 | 类别 | 层 | 插件 |
 |---|---|---|
@@ -458,7 +458,7 @@ listeners 装上后 / systemPrompt 重启 2 次     credentials/reference-update
 ```
 
 - **dsh-free-search**：apply 开头的重入保护 (`lib/index.js:1546`) 用 `WeakSet` 记下跑过的 ctx。Cordis 在被 inject 的服务重新提供时，先撤销 fiber 的全部效应，再在同一个 ctx 上重跑 apply，重入保护把这次重跑挡掉了。checker 里 `web`、`settings`、`tools`、`systemPrompt` 任一个重启都触发；真实宿主上确认了 systemPrompt。
-- **dshmarket**：webServer 每重启一次多留一个 ACTIVE 的 fiber，持续累积。来源尚未在源码中定位。
+- **dshmarket**：webServer 每重启一次多留一个 ACTIVE 的 fiber，持续累积。来源后来定位到了 (2026-12-29)：`lib/index.js:245` 的 `ctx.inject(['webServer','loader'], hostCtx => …)` 回调里，`:375` 把外层的 `ctx` 传给 `installMarketSettings`，后者 (`lib/settings.js:148`) 在外层 fiber 上再开一个 `ctx.inject(['settings'], …)` 子 fiber，回调重跑时旧的不撤。在副本里改传回调的上下文，多出的 fiber 就不再出现。
 - **dsh-image-gen**：`ctx.inject(["systemPrompt"], (promptCtx) => { ctx.inject(["credentials"], …) })` 在回调里用了外层的 `ctx` (`lib/index.js:32603`)，checker 里 systemPrompt 每重启一次就多挂一份 credentials 监听器。真实宿主上重启两次监听器仍各 1 个，原因是级联：插件 inject 了 `tools`，`tools` 又 inject 了 `systemPrompt`，插件整棵重来。写法错误是真的，只是在 dsh 当前的服务依赖下不触发。见下一节。
 - **dsh-token-diet**：webServer 重启丢路由，见上一节。
 

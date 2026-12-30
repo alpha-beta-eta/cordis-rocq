@@ -14,7 +14,7 @@
 
 ```sh
 sh check.sh check dsh-whale-widget                 # 单个插件: 卸载再装, 故障注入, 服务晚到, 提供者重启
-sh check.sh check --all                            # 全部插件, 共用一个并行池 (约 5 分钟)
+sh check.sh check --all                            # 全部插件, 共用一个并行池 (16 路并行约 3.5 分钟)
 sh check.sh pair ds-harness-remote dsh-remote      # 两个插件: 两种安装次序
 sh check.sh sweep                                  # 全部插件各装上卸载一次 (覆盖面普查)
 sh check.sh replay witnesses/*.json                # 重放见证 (全部复现时退出码为 1, 有无结论的为 2)
@@ -102,7 +102,7 @@ node predict.mjs --check [--without 服务,服务]          # 启动前预测哪
 三条防止误报的规则：
 
 - **稳定性**：每个候选见证写入前再判定两次，差异集合三次都相同才保留；不稳定的留在 `.out/unstable/` 备查。
-- **落定**：每步之后先走几轮事件循环，再等插件的 fiber 走出 LOADING，每次最多等 2 秒 (`CHECK_SETTLE_MS`)；超时仍在 LOADING 的 fiber 记为卡住，之后不再等它。仍有 fiber 停在 LOADING 时，"再装"与"服务晚到"两类比较判无结论；
+- **落定**：每步之后先走几轮事件循环，再等插件的 fiber 走出 LOADING，每次最多等 10 秒 (`CHECK_SETTLE_MS`)；超时仍在 LOADING 的 fiber 记为卡住，之后不再等它。仍有 fiber 停在 LOADING 时，"再装"与"服务晚到"两类比较判无结论；
   pair 在这种情况下只比较服务归属，因为 `ctx.provide` 先到先得，不依赖异步加载走没走完。
 - **新旧实例**：卸载后再装用安装编号 `p2`，比较前把旧实例改名为 `p(旧)`、把 `p2` 改名为 `p`，
   这样旧实例卸载后还占着的东西 (残留路由、仍在监听的事件) 能和新实例的登记分开。
@@ -139,6 +139,6 @@ node predict.mjs --check [--without 服务,服务]          # 启动前预测哪
 
 - 结论相对于桩：凡是只在真实网关、真实账户、真实网络下才走到的路径 (例如 IM 插件在通道连上之后才登记的 `approval/request` 中间件)，checker 走不到。
 - `require('x/package.json')` 找不到时照常抛错，不给桩：这几乎总是在探测包在不在。
-- 落定的上限是 2 秒：比这更慢的异步加载仍判无结论。dsh-mobile-plugin 在满载的并行池里结果抖动 (内层装载受时序影响)，它的见证以单独运行为准。
+- 落定的上限是 10 秒：比这更慢的异步加载仍判无结论。上限原为 2 秒，dsh-mobile-plugin 与 dsh-prime-memory 在满载的并行池里要单独重跑；改进落定判据后，共用并行池一遍即得全部 50 个见证。
 - 有界：故障点按调用次数穷举 (默认上限 64)，服务晚到只试单个服务，安装次序只试两两。还没有自由搜索 (`explore`) 和最短化，现有的三种场景形状本身已经是最短的。
 - 只看宿主端，不看浏览器客户端。

@@ -112,7 +112,7 @@
 ## 4. 和真实系统的接触
 
 - **审计**：按前提的格重审本地下载的全部 65 个 dsh 插件（2026-12-17，[PLUGIN-AUDIT.md](audit/PLUGIN-AUDIT.md) 第一部分）：9 个到合流，41 个不在模型内（其中编排者 13）。更早按汇总定理四层审 npm 下载量最高的 26 个时，没有一个到合流一层，14 个不在模型内。
-- **checker**：在真实 Cordis 上枚举调用序列，在 16 个插件上找到 50 个最短见证，主要问题都在真实宿主上复现（[checker/REPORT.md](../checker/REPORT.md)）。给插件作者提了 32 条 issue，截至 12-09 修复关闭 21 条。
+- **checker**：在真实 Cordis 上枚举调用序列，在 16 个插件上找到 50 个最短见证，归并为 15 个插件里的 22 个缺陷，都在真实宿主上得到确认（其中 2 个的后果与预测不同；另有 3 个见证是桩的误报）（[checker/REPORT.md](../checker/REPORT.md)）。给插件作者提了 32 条 issue，截至 2026-12-28 修复或解决 25 条。
 - **差分测试**：约 27 万个编排脚本，在真实 Cordis 上记录事件、在抽取出的 `step` 上重放，只在两处设计差别上分歧（[difftest/](../difftest/)）。
 - **其他**：Cordis 式实现的 TLA+ 有界模型（[tla/](../tla/)）；向上游提了 [cordiverse/cordis#358](https://github.com/cordiverse/cordis/issues/358)，2026-12-29 由声明式的 `provide` 修复（[#503](https://github.com/cordiverse/cordis/pull/503)，尚未发布）。
 

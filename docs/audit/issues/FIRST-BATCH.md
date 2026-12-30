@@ -77,7 +77,7 @@
 | dsh-token-diet (11 号) | webServer 重启一次后，`/token-diet` RPC 就再也不登记了 | 草稿写好了，标着暂不提；仓库自 2026-10-24 没有更新，别人提的 #1 也一直没人回 |
 | ds-harness-remote | 前缀路由没有随 webServer 重启换挂 | 上游已经在 #542 修好，并随 v0.6.8 发布 |
 
-**我们这边的更正。** workbuddy 的作者在 #323 里指出，我们对 dsh 的 Cordis 的机制有一处说错了：嵌套的 `ctx.effect` 并不由外层 effect 收集，外层效应体抛错时也不会撤销它。内层 effect 挂在 fiber 上，要等 fiber 卸载才撤销。修法的结论不受影响 (照样不再泄漏)，只是撤销发生在停用插件时。#47 里同一处说法，以及另外两处不准确的地方，我们在 11-28 补了一条更正评论。
+**我们这边的更正。** workbuddy 的作者在 #323 里指出，我们对 dsh 的 Cordis 的机制有一处说错了：嵌套的 `ctx.effect` 并不由外层 effect 收集，外层效应体抛错时也不会撤销它。内层 effect 挂在 fiber 上，要等 fiber 卸载才撤销。修法的结论不受影响 (照样不再泄漏)：异常传出 `apply` 时失败的 fiber 随即卸载，内层 effect 当场撤销；插件自己捕获了异常时，才留到停用。(2026-12-30 更正：这里原写"撤销发生在停用插件时"。)#47 里同一处说法，以及另外两处不准确的地方，我们在 11-28 补了一条更正评论。
 
 ## 核对口径
 
@@ -422,9 +422,9 @@ promptCtx.inject(["credentials"], (credentialCtx) => { … })
 **更正：嵌套 `ctx.effect` 不由外层 effect 收集。** workbuddy 的作者在 #323 里指出，我们说的"外层效应体抛错时 Cordis 撤销已收集的内层 effect"不对。核对 `.vendor/cordis/fiber.ts:424-567`（当时 `checker/.vendor` 是 dsh `fcc0ad4` 的 Cordis，下面的行号都按它），作者是对的：
 
 - `effect()` 一开始就把自己的 wrapper 推进 **fiber** 的 `_disposables` (`:526`)；外层 effect 的 `collect` 只收效应体**返回**的 disposer (`:372-374`)，效应体里另调的 `ctx.effect` 不会成为它的子项；
-- 外层效应体抛错时 (`:529-542`)，只撤销外层自己收到的 disposer。内层 effect 仍挂在 fiber 上。apply 抛错只让 fiber 进入 FAILED (`:693-700`，只记 `_error`)，不会跑 `_disposables`；要等 fiber 卸载 (`_unload`，`:720`) 时才撤销。
+- 外层效应体抛错时 (`:529-542`)，只撤销外层自己收到的 disposer。内层 effect 仍挂在 fiber 上。它要等 fiber 卸载 (`_unload`，`:720`) 时才撤销。apply 抛错时 (`:693-700`) 除了记 `_error`，还把 epoch 置为 INACTIVE，随后的 `_updateState` 发现 epoch 变了，立即 `_unload()`。
 
-所以"每条都经 `ctx.effect` 登记"的修法结论不变 (不再泄漏)，但撤销发生在停用插件时：失败之后、停用之前，已登记的几条仍然挂着；停用后不残留，再启用也不会撞到它们。第一批 3–7 号的通用正文与 9 号 (#47) "顺带两点"里的同一说法都要按这个理解。#47 需要补一条更正评论。
+所以"每条都经 `ctx.effect` 登记"的修法结论不变 (不再泄漏)：异常传出 `apply` 时，已登记的几条随失败的 fiber 立即撤销；插件自己捕获了异常时，它们才留到停用。停用后都不残留，再启用也不会撞到它们。(2026-12-30 更正：本段原写"apply 抛错不会跑 `_disposables`，撤销发生在停用插件时"，漏看了 epoch 的变化；4.1.0 与 4.2.0-alpha.3 实测都是立即撤销。11-28 发在 #47 的更正评论用的是旧说法。)第一批 3–7 号的通用正文与 9 号 (#47) "顺带两点"里的同一说法都要按这个理解。#47 需要补一条更正评论。
 
 **#47 的复查 (2026-11-28)。** 主问题与修法在 HEAD 上成立：`shell/runtime.js` 与 0.5.97 相比只改了参数透传和分派器带上 `auth` 等字段，`detach()`、分发表、`index.js` 外壳的 effect、`shell/half-route.js` 都没变。正文里有三处要更正：
 
