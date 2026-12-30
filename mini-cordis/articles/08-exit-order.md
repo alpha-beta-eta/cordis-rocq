@@ -89,9 +89,9 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了，但 `get()` 优先读 `committed`（第 6 章），而 `committed` 要等 `#release()` 清理完才清空，所以 C1 仍能拿到原来的 `db`，第 7 章练习 1 已经观察过这一点。本章新增的保证是：这时 P 还没执行自己的 disposer，拿到的 `db` 仍然可用。新装的插件只能看到环境当前的值。
 
-## 本章的组装
+## 完整的 `src/08-exit-order.ts`
 
-`#fiber/exit` 已经整体改写，新的 `#withdrawServices()` 和 `#shutdown()` 追加到 `#fiber/members`：
+把改写后的退出路径和新增的 `#withdrawServices()`、`#shutdown()` 合进运行时，得到 `src/08-exit-order.ts`：
 
 ``` {.ts #fiber/members .append}
 <<fiber/withdraw>>

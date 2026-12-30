@@ -211,9 +211,9 @@ interface ServiceRecord {
   }
 ```
 
-## 本章的组装
+## 完整的 `src/06-service.ts`
 
-`ServiceRecord` 加进类型部分，新的 `Fiber` 方法追加到 `#fiber/members`，骨架 `#module` 不变：
+把 `ServiceRecord` 和新的 `Fiber` 方法合进运行时，得到 `src/06-service.ts`：
 
 ``` {.ts #types .append}
 <<types/service>>

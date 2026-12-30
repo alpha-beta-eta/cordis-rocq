@@ -101,9 +101,9 @@ Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖�
 
 第四个测试让 consumer 在重新激活时抛错：`#failSync()` 记下错误后抛出，`notify()` 捕获后再调用 `recordError()`，同一个错误对象只记一次，fiber 进入 `failed` 并从树上摘下。
 
-## 本章的组装
+## 完整的 `src/07-provider-swap.ts`
 
-本章改写了 `#fiber/service-change`，并给 `#fiber/exit` 追加了 `deactivate()`。骨架不变：
+把改写后的 `onServiceChange()` 和新增的 `deactivate()` 合进运行时，得到 `src/07-provider-swap.ts`：
 
 ``` {.ts file=src/07-provider-swap.ts}
 <<module>>

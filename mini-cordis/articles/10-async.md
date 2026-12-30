@@ -185,9 +185,9 @@ const CANCELLED = Symbol('cancelled');
 
 随机数用固定种子生成，失败时可以重现。和第 9 章一样，这仍然只是一个例子，不是证明。
 
-## 本章的组装
+## 完整的 `src/10-async.ts`
 
-本章的改动都在已有片段内部：改写 `types/plugin`、`fiber/assert-effect`、`fiber/schedule`（连同 `#finishAsync()`）和 `fiber/shutdown`，给 `fiber/fields` 追加字段。骨架不变：
+把上面几节的改动合进运行时，得到 `src/10-async.ts`：
 
 ``` {.ts file=src/10-async.ts}
 <<module>>

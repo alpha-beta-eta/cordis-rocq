@@ -57,9 +57,9 @@ const outer = (ctx: Context) => {
 
 把哪些逻辑放在同一个 fiber，取决于它们是否总是一起启动、一起停止。一起启停的 effect 留在同一层；需要随某个 service 独立重载的部分放到子 fiber。拆得太粗，无关的资源会跟着重建；拆得太细，fiber 之间要靠 service 传递本可以直接共享的状态。
 
-## 本章的组装
+## 完整的 `src/11-child-fiber.ts`
 
-本章给 `context/members` 追加了 `inject()`，骨架不变。`src/11-child-fiber.ts` 就是 mini-cordis 的完整实现，第 12、13 章的测试都用它：
+加上 `ctx.inject()` 后，`src/11-child-fiber.ts` 就是 mini-cordis 的完整实现，第 12、13 章的测试都用它：
 
 ``` {.ts file=src/11-child-fiber.ts}
 <<module>>

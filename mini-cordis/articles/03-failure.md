@@ -145,9 +145,9 @@ runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 dispose
 
 第一个 `yield` 之前发生的错误没有可执行的 disposer：撤销只能从第一个 `yield` 交出的那一步开始。
 
-## 本章的组装
+## 完整的 `src/03-failure.ts`
 
-本章改写了 `#fiber/fail-sync` 和 `#fiber/fill-record`，骨架不变，同一行根块写出 `src/03-failure.ts`：
+把改写后的 `#failSync()` 和 `#fillRecord()` 合进运行时，得到 `src/03-failure.ts`：
 
 ``` {.ts file=src/03-failure.ts}
 <<module>>

@@ -2,8 +2,6 @@
 
 清理动作如果按登记顺序执行，会出问题。本章用 runner 的例子说明原因，把撤销顺序改成逆序，并把运行时拆成 `Runtime`、`Fiber`、`Context` 三个对象。
 
-运行时代码仍以命名片段的形式给出：代码块开头的 `{.ts #fiber/teardown}` 表示这段代码名叫 `fiber/teardown`。片段按讲解顺序出现，最后再拼成 `src/02-order.ts`。
-
 ## runner 的启动与事件订阅
 
 `scenarios/test-runner.ts` 里的 `TestRunner` 可以启动，也可以注册测试结束时的回调。`start()` 和 `onTestFinished()` 都返回 disposer：
@@ -464,9 +462,9 @@ ctx.effect(function* () {
 
 generator 真正的用处在初始化失败时才显现：第 3 章会改写 `#fillRecord()`，让 generator 中途抛错时也撤销已经 yield 的步骤。
 
-## 本章的组装
+## 完整的 `src/02-order.ts`
 
-把本章的片段拼成 `src/02-order.ts`。代码块里单独一行的 `<<名字>>` 表示“在这里展开同名片段”。文件的骨架是 `module`：类型、辅助函数、`Runtime`、`Fiber`、`Context` 三个类，最后是 `install()`。`Fiber` 的成员单独收在 `fiber/members` 里，后面的章节给 `Fiber` 加新方法时，只需往这个片段追加：
+把上面几节的定义合在一起，就是 `src/02-order.ts`：类型、辅助函数，`Runtime`、`Fiber`、`Context` 三个类，以及末尾的 `install()`。
 
 ``` {.ts #types}
 <<types/effect>>
@@ -519,8 +517,6 @@ export class Context {
 
 <<runtime/install>>
 ```
-
-带 `file=` 的代码块是**根块**，tangle 时把它展开后写成文件。之后每个改动运行时的章节（第 3、6、7、8、10、11 章）末尾都用同样一行根块写出本章的文件；第 4、5、9、12、13 章不改运行时，测试直接导入最近一章的文件。根块只看得到**它之前**的片段定义：后面章节改写（`.redefine`）或追加（`.append`）片段，只影响后面章节的文件，`src/02-order.ts` 始终是本章写完时的样子。
 
 ``` {.ts file=src/02-order.ts}
 <<module>>
