@@ -1,27 +1,6 @@
 # mini-cordis（一）：effect 与撤销
 
-本系列实现一个精简的 [Cordis](https://github.com/cordiverse/cordis) 核心 mini-cordis。它以 [Cordis 论文](https://arxiv.org/pdf/2608.25512v1) 而不是某个具体实现为准（与实现的对应见[附录](appendix-mapping.md)），同时力求清晰可读。理解 Cordis 最好的办法是跟着文中的代码写一遍，强烈建议这么做。
-
-运行时一章一章长大。每个改动运行时的章节写完，都得到一个能独立运行的文件，比上一章更接近完整的 mini-cordis：
-
-| 章 | 文件 | 本章新增 |
-|---|---|---|
-| 1 | `src/01-effect.ts` | effect 与卸载 |
-| 2 | `src/02-order.ts` | fiber 树、逆序清理、子插件、generator effect |
-| 3 | `src/03-failure.ts` | 初始化失败时回滚 |
-| 6 | `src/06-service.ts` | service、依赖等待 |
-| 7 | `src/07-provider-swap.ts` | provider 替换、使用方停用与重载 |
-| 8 | `src/08-exit-order.ts` | 退出顺序 |
-| 10 | `src/10-async.ts` | 异步加载与取消 |
-| 11 | `src/11-child-fiber.ts` | `ctx.inject`；到这里实现完整 |
-
-第 4、5、9、12、13 章不改运行时，测试导入最近一章的文件；其余各章的测试导入本章写完时的文件。
-
-第 1 章的文件直接写成一整块。从第 2 章起，代码拆成带名字的片段，后面的章节只改写或追加变化的片段，每章末尾把片段组装成本章的文件。
-
-生成源码、运行测试的方法见 [README](../README.md)。还不熟悉 harness 和 Cordis 的动机，可以先读[第 0 章](00-harness.md)。
-
-本章的任务很简单：实现一个能加载插件、也能卸载插件的运行时。卸载之后，插件对共享状态做的修改也要消失。
+插件被安装时会对运行时做各种修改，如注册 tool，订阅某些事件，连接数据库等，当卸载插件时，这些修改应当正确地被撤销，运行时应当回到没安装该插件时的状态。Cordis 用带撤销的 effect 来优雅地完成这件事。
 
 ## 示例
 

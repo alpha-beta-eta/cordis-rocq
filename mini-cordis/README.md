@@ -51,6 +51,13 @@ nix shell nixpkgs#nodejs_22 nixpkgs#deno -c npm run typecheck
 
 它会先重新生成一次源码，再检查 tangler 和全部生成文件（`tools/`、`src/`、`scenarios/`、`test/`）。
 
+生成整本书的 PDF（pandoc + XeLaTeX，字体用 TeX Live 自带的 Fandol 和 DejaVu，首次运行会下载完整的 TeX Live）：
+
+```sh
+./build-pdf.sh            # 输出 mini-cordis.pdf
+./build-pdf.sh out.pdf    # 指定输出文件
+```
+
 做练习时可以直接改生成的文件，再只运行 `node --test test/NN-*.test.ts`；不要先运行 tangle（`npm test` 也会先 tangle），它会用文章里的代码覆盖你的改动。
 
 ## 章节目录
