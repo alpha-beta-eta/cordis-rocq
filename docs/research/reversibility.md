@@ -83,6 +83,35 @@ Dezani-Ciancaglini、de'Liguoro(FAoC 2016)研究可逆的 client/server 相容�
 因果一致性证明(检索有限,不代表不存在)。本仓库的 `Recovery.v` 若按第 4 节课题 1 重新表述,会是 Rocq 中
 较早的一份"因果等价推出共终"的证明,但对象是带共享状态的组件系统,不是进程演算。
 
+### 1.6 可逆的顺序计算:用撤销回收资源
+
+前面几小节的可逆性都来自并发或事务。更早的一支来自计算的热力学,对象是单个顺序机器:
+
+- **Bennett**(IBM J. Res. Dev. 1973)。任何计算都可以改成逻辑可逆的:一边算一边记下历史,算完后把答案复制
+  出来,再倒着运行,把历史逐步擦掉。最后只剩输入与答案,中间结果都不留。
+- **Baker**(IWMM 1992,中译在作者博客的 `reversegc`)。把这个办法用于存储:别人用垃圾回收来管理撤销所需的
+  数据,他反过来用撤销做垃圾回收。语言里只有可逆的原语(交换、可逆的算术),再加上可逆的组合方式,所以倒着
+  运行就把分配过的单元都还了回去,不需要另一个回收器去找。逆的前提不满足时,计算停在原处(他称为"卡住"),
+  不当作失败,因为失败会丢掉"什么没能撤销、为什么"的信息。
+
+与本演算的关系:
+
+1. **卸载就是 Baker 意义上的回收。** 撤销项记下每个效应的逆,卸载时倒着执行;不需要扫描服务状态去找哪些登记
+   属于这个插件。`Bridge.denote_witnessed`(单个组件单独运行再撤销,存储按 ≃ 复原)对应他的"可逆原语的可逆组合
+   仍可逆"。差别是逆由服务给出,不由语言保证;组件之外也没有他那样的线性限制,别的插件可以同时改同一份状态。
+2. **他的保证依赖次序正好倒过来。** 一台顺序机器只有一条历史,倒着走就行。多个插件各有一条,卸载的先后由用户定,
+   不必与安装相反。所以"逐个可逆"不够,还要 `RevertIndep`(见 2.3)。最简单的反例是"存旧值、写新值、撤销时
+   写回旧值":两个插件改同一处,先装的先卸就错,`Services/Layer.v` 的 `layer_vs_store` 是它的定理形式。交换
+   在 Baker 那里是最基本的可逆原语,在这里却正是不能直接给两个插件用的操作;改成贡献一层、由所有者推导
+   实际值,次序才不再要紧。
+3. **条件分支要能倒着判断。** Baker 要求分支的条件在倒着运行时仍能得出同样的结果,否则就另记一位。演算里撤销项在
+   执行时产出,走过的分支已经在累加器里,这一条自动成立。手写的清理函数没有这个保证:它若按卸载时的状态决定撤
+   不撤,就可能与安装时走的分支不一致。
+4. **复制答案对应系统边界。** Bennett 在倒着运行之前复制出来的答案不会被擦掉。插件有意留下的东西(写入的文件、
+   发出的请求)也是这样,不在恢复精确性的范围内。
+
+热力学的部分(熵、温度)与本演算无关,不展开。
+
 ## 2. 对照表
 
 "精确"指定义或定理可以直接互译;"近似"指结构相同但有实质的附加条件或差别;"形似"指只有直觉上的相似。
@@ -369,7 +398,8 @@ Dezani-Ciancaglini、de'Liguoro(FAoC 2016)研究可逆的 client/server 相容�
 35. William E. Weihl. Commutativity-based concurrency control for abstract data types. IEEE Transactions on Computers, 1988.
     doi:10.1109/12.9728
 36. Henry F. Korth, Eliezer Levy, Abraham Silberschatz. A Formal Approach to Recovery by Compensating Transactions. VLDB 1990.
-    **未核实**(Crossref 未检索到,检索额度用尽前没有找到其他来源)。正文未引用其内容,列出供后续核对:它讨论补偿事务的
+    **内容未核实**(Crossref 未检索到;第 45 条的参考文献列有这一条,作 Proc. 16th Int'l. Conf. on Very Large
+   Databases, 1990,与这里一致)。正文未引用其内容,列出供后续核对:它讨论补偿事务的
     正确性标准,若属实,与课题 2 中"无隔离下的补偿正确性"相关。
 
 **可逆会话类型**
@@ -386,6 +416,13 @@ Dezani-Ciancaglini、de'Liguoro(FAoC 2016)研究可逆的 client/server 相容�
 43. Claudio Antares Mezzina, Francesco Tiezzi, Nobuko Yoshida. Checkpoint-based rollback recovery in session programming.
     Logical Methods in Computer Science 21(1), 2025. doi:10.46298/lmcs-21(1:2)2025
 
-未核实的条目:1 条(第 36 条)。另有两处内容描述凭记忆、未对照原文:roll-π 把 rollback 正确性归结到无控制语义
+**可逆的顺序计算**
+
+44. Charles H. Bennett. Logical Reversibility of Computation. IBM Journal of Research and Development 17(6), 1973,
+    525–532. doi:10.1147/rd.176.0525。正文对它的描述凭记忆,并与第 45 条的转述对照过,未核对原文。
+45. Henry G. Baker. NREVERSAL of Fortune — The Thermodynamics of Garbage Collection. Memory Management (IWMM 1992),
+    LNCS 637, 507–524. doi:10.1007/BFb0017210。据作者文档库网页版的中译核对。
+
+未核实的条目:1 条(第 36 条,题目与会议已有旁证,内容未核对)。另有三处内容描述凭记忆、未对照原文:Bennett 的可逆机(1.6 节,第 44 条),roll-π 把 rollback 正确性归结到无控制语义
 (1.2 节,第 15 条),Badrinath & Ramamritham 的 recoverability 定义(1.3 节,第 34 条)。第 38 条的会议名 PLACES 2016
 取自 EPTCS 211 卷的归属,未单独核对。
