@@ -7,11 +7,11 @@
 如果运行时不管这件事修改与撤销（大部分运行时都如此），那么这只能由插件作者在卸载时自己完成。假设运行时里有一张工具表：
 
 ```ts
-const tools = new Map<string, string>()
-tools.set('run_tests', 'all tests passed')
+const tools = new Map<string, string>();
+tools.set('run_tests', 'all tests passed');
 
 // 卸载插件
-tools.delete('run_tests')
+tools.delete('run_tests');
 ```
 
 这里只有一处修改，只要记得当写下 `set` 时一定需要在后续写一个对应的 `delete` 来清理。但现实世界要复杂不少，插件的修改通常不止一处，它可能登记若干 tools、订阅几个事件、打开一个数据库连接、启动一些定时器。每一种修改都需要作者记住对应的撤销动作，并在卸载时把它们全部执行一遍。只要漏掉任何一处，卸载后就会留下残留，引发一些非预期的行为，或至少苦了内存；更糟的是，这种遗漏在测试里很难暴露出来。
@@ -25,20 +25,20 @@ tools.delete('run_tests')
 `ctx.effect` 是 Cordis 为解决此种问题设计的 API，Cordis 要求插件编写者将修改在 `effect` 里做，而撤销过程作为返回值被传递出来。运行时需要做的就只是将这些返回值记录，卸载时逐个调用。
 
 ```ts
-const tools = new Map<string, string>()
+const tools = new Map<string, string>();
 
 const ctx = install((ctx) => {
   ctx.effect(() => {
-    tools.set('run_tests', 'all tests passed')
+    tools.set('run_tests', 'all tests passed');
     return () => {
-      tools.delete('run_tests')
-    }
-  })
-})
+      tools.delete('run_tests');
+    };
+  });
+});
 
-console.log(tools.has('run_tests')) // true
-await ctx.dispose()
-console.log(tools.has('run_tests')) // false
+console.log(tools.has('run_tests')); // true
+await ctx.dispose();
+console.log(tools.has('run_tests')); // false
 ```
 
 `install(plugin)` 会为插件创建一个 `Context`，执行 `plugin` 后返回该上下文。插件内部通过 `ctx.effect` 注册 effect，回调立即执行，其返回值就是对应的 _disposer_。这种写法把修改与撤销放在同一个闭包里，避免了遗漏。调用 `await ctx.dispose()` 时，运行时会按特定执行 disposer，这样，插件只需声明如何撤销，具体何时触发清理则由运行时决定
@@ -51,9 +51,9 @@ console.log(tools.has('run_tests')) // false
 
 ``` {.ts #tool/interface}
 export interface Tool {
-  name: string
-  description: string
-  run?: () => string | Promise<string>
+  name: string;
+  description: string;
+  run?: () => string | Promise<string>;
 }
 ```
 
@@ -61,24 +61,24 @@ export interface Tool {
 
 ``` {.ts #tool/registry}
 export class ToolRegistry {
-  #tools = new Map<string, Tool>()
+  #tools = new Map<string, Tool>();
 
   register(tool: Tool): Disposer {
     if (this.#tools.has(tool.name)) {
-      throw new Error(`tool "${tool.name}" is already registered`)
+      throw new Error(`tool "${tool.name}" is already registered`);
     }
-    this.#tools.set(tool.name, tool)
+    this.#tools.set(tool.name, tool);
     return () => {
-      this.#tools.delete(tool.name)
-    }
+      this.#tools.delete(tool.name);
+    };
   }
 
   names(): string[] {
-    return [...this.#tools.keys()].sort()
+    return [...this.#tools.keys()].sort();
   }
 
   get(name: string): Tool | undefined {
-    return this.#tools.get(name)
+    return this.#tools.get(name);
   }
 }
 ```
@@ -90,13 +90,13 @@ export const runTestsTool: Tool = {
   name: 'run_tests',
   description: '运行测试并返回输出',
   run: () => 'all tests passed',
-}
+};
 ```
 
 把它们放在一起：
 
 ``` {.ts file=scenarios/tools.ts}
-import type { Disposer } from '../src/01-effect.ts'
+import type { Disposer } from '../src/01-effect.ts';
 
 <<tool/interface>>
 
@@ -108,15 +108,15 @@ import type { Disposer } from '../src/01-effect.ts'
 现在插件可以这样写：
 
 ```ts
-const tools = new ToolRegistry()
+const tools = new ToolRegistry();
 
 const ctx = install((ctx) => {
-  ctx.effect(() => tools.register(runTestsTool))
-})
+  ctx.effect(() => tools.register(runTestsTool));
+});
 
-console.log(tools.names()) // [ 'run_tests' ]
-await ctx.dispose()
-console.log(tools.names()) // []
+console.log(tools.names()); // [ 'run_tests' ]
+await ctx.dispose();
+console.log(tools.names()); // []
 ```
 
 ## 可运行的起步版本
@@ -124,22 +124,22 @@ console.log(tools.names()) // []
 `Context` 要做的事不多：记住每一条登记过的 effect，在卸载时执行它们的 disposer，并保证每条 disposer 最多执行一次。先从类型开始（我们之前就用过这些类型但没有定义）。`Disposer` 表示撤销操作，只是一个无参数函数（_Thunk_），可以同步返回也可以返回 Promise；`EffectRecord` 把 disposer 和一个 `done` flag 放在一起：
 
 ``` {.ts #context/record}
-export type Disposer = () => void | Promise<void>
+export type Disposer = () => void | Promise<void>;
 
 interface EffectRecord {
-  dispose: Disposer
-  done: boolean
+  dispose: Disposer;
+  done: boolean;
 }
 ```
 
 `Context` 用一个数组保存登记过的记录，再用 `#disposed` 记录它是否已经卸载：
 
 ``` {.ts #context/state}
-  #effects: EffectRecord[] = []
-  #disposed = false
+  #effects: EffectRecord[] = [];
+  #disposed = false;
 
   get disposed(): boolean {
-    return this.#disposed
+    return this.#disposed;
   }
 ```
 
@@ -147,15 +147,15 @@ interface EffectRecord {
 
 ``` {.ts #context/effect}
   effect(execute: () => Disposer | void): Disposer {
-    if (this.#disposed) throw new Error('context is already disposed')
+    if (this.#disposed) throw new Error('context is already disposed');
 
-    const disposer = execute()
+    const disposer = execute();
     const record: EffectRecord = {
       dispose: disposer ?? (() => {}),
       done: false,
-    }
-    this.#effects.push(record)
-    return () => this.#run(record)
+    };
+    this.#effects.push(record);
+    return () => this.#run(record);
   }
 ```
 
@@ -163,9 +163,9 @@ interface EffectRecord {
 
 ``` {.ts #context/run}
   #run(record: EffectRecord): void | Promise<void> {
-    if (record.done) return
-    record.done = true
-    return record.dispose()
+    if (record.done) return;
+    record.done = true;
+    return record.dispose();
   }
 ```
 
@@ -173,34 +173,34 @@ interface EffectRecord {
 
 ``` {.ts #context/dispose}
   async dispose(): Promise<void> {
-    if (this.#disposed) return
-    this.#disposed = true
-    let failed = false
-    let firstError: unknown
+    if (this.#disposed) return;
+    this.#disposed = true;
+    let failed = false;
+    let firstError: unknown;
     for (const record of this.#effects.splice(0)) {
       try {
-        await this.#run(record)
+        await this.#run(record);
       } catch (error) {
         if (!failed) {
-          failed = true
-          firstError = error
+          failed = true;
+          firstError = error;
         }
       }
     }
-    if (failed) throw firstError
+    if (failed) throw firstError;
   }
 ```
 
 最后是插件类型和 `install()`。它创建 context、执行插件；插件直接返回 disposer 时，也把它当作一条 effect 登记：
 
 ``` {.ts #plugin/install}
-export type Plugin = (ctx: Context) => Disposer | void
+export type Plugin = (ctx: Context) => Disposer | void;
 
 export function install(plugin: Plugin): Context {
-  const ctx = new Context()
-  const result = plugin(ctx)
-  if (typeof result === 'function') ctx.effect(() => result)
-  return ctx
+  const ctx = new Context();
+  const result = plugin(ctx);
+  if (typeof result === 'function') ctx.effect(() => result);
+  return ctx;
 }
 ```
 
@@ -235,105 +235,109 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 测试文件也拆成命名片段。先看 import：
 
 ``` {.ts #test/imports}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { Context, install } from '../src/01-effect.ts'
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
+import { Context, install } from '../src/01-effect.ts';
+import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 ```
 
 最简单的场景是插件登记 tool，卸载后它从表里消失：
 
 ``` {.ts #test/unload}
 test('卸载插件后，它登记的 tool 随之消失', async () => {
-  const tools = new ToolRegistry()
+  const tools = new ToolRegistry();
   const ctx = install((ctx) => {
-    ctx.effect(() => tools.register(runTestsTool))
-  })
+    ctx.effect(() => tools.register(runTestsTool));
+  });
 
-  assert.deepEqual(tools.names(), ['run_tests'])
+  assert.deepEqual(tools.names(), ['run_tests']);
 
-  await ctx.dispose()
-  assert.deepEqual(tools.names(), [])
-})
+  await ctx.dispose();
+  assert.deepEqual(tools.names(), []);
+});
 ```
 
 手动调用 `effect()` 返回的 disposer 立即撤销修改；之后卸载不会再执行第二次：
 
 ``` {.ts #test/manual}
 test('显式调用返回的 disposer，不会再被卸载重复执行', async () => {
-  const tools = new ToolRegistry()
-  let calls = 0
+  const tools = new ToolRegistry();
+  let calls = 0;
 
   const ctx = install((ctx) => {
     const unregister = ctx.effect(() => {
-      const unregisterTool = tools.register(runTestsTool)
+      const unregisterTool = tools.register(runTestsTool);
       return () => {
-        calls += 1
-        unregisterTool()
-      }
-    })
-    unregister()
-  })
+        calls += 1;
+        unregisterTool();
+      };
+    });
+    unregister();
+  });
 
-  assert.deepEqual(tools.names(), [])
-  await ctx.dispose()
-  assert.deepEqual(tools.names(), [])
-  assert.equal(calls, 1)
-})
+  assert.deepEqual(tools.names(), []);
+  await ctx.dispose();
+  assert.deepEqual(tools.names(), []);
+  assert.equal(calls, 1);
+});
 ```
 
 `dispose()` 可以调用多次，清理仍然只发生一次：
 
 ``` {.ts #test/dispose-twice}
 test('卸载可以重复调用', async () => {
-  const tools = new ToolRegistry()
-  let calls = 0
+  const tools = new ToolRegistry();
+  let calls = 0;
   const ctx = install((ctx) => {
     ctx.effect(() => {
-      const unregisterTool = tools.register(runTestsTool)
+      const unregisterTool = tools.register(runTestsTool);
       return () => {
-        calls += 1
-        unregisterTool()
-      }
-    })
-  })
+        calls += 1;
+        unregisterTool();
+      };
+    });
+  });
 
-  await ctx.dispose()
-  await ctx.dispose()
-  assert.deepEqual(tools.names(), [])
-  assert.equal(calls, 1)
-})
+  await ctx.dispose();
+  await ctx.dispose();
+  assert.deepEqual(tools.names(), []);
+  assert.equal(calls, 1);
+});
 ```
 
 已经卸载的 context 不能再登记 effect：
 
 ``` {.ts #test/disposed}
 test('已经卸载的 context 不能再登记 effect', async () => {
-  const ctx = new Context()
-  await ctx.dispose()
+  const ctx = new Context();
+  await ctx.dispose();
 
-  assert.throws(() => ctx.effect(() => {}), /already disposed/)
-})
+  assert.throws(() => ctx.effect(() => {}), /already disposed/);
+});
 ```
 
 一条 disposer 抛错不会阻断后面的记录，所有 disposer 执行完后，`dispose()` 再抛出第一个错误：
 
 ``` {.ts #test/error}
 test('disposer 抛错后仍会执行剩余记录', async () => {
-  const log: string[] = []
+  const log: string[] = [];
   const ctx = install((ctx) => {
-    ctx.effect(() => () => { log.push('first') })
     ctx.effect(() => () => {
-      log.push('second')
-      throw new Error('mini cleanup failed')
-    })
-    ctx.effect(() => () => { log.push('third') })
-  })
+      log.push('first');
+    });
+    ctx.effect(() => () => {
+      log.push('second');
+      throw new Error('mini cleanup failed');
+    });
+    ctx.effect(() => () => {
+      log.push('third');
+    });
+  });
 
-  await assert.rejects(async () => ctx.dispose(), /mini cleanup failed/)
-  assert.deepEqual(log, ['first', 'second', 'third'])
-})
+  await assert.rejects(async () => ctx.dispose(), /mini cleanup failed/);
+  assert.deepEqual(log, ['first', 'second', 'third']);
+});
 ```
 
 拼起来就是 `test/01-effect.test.ts`：

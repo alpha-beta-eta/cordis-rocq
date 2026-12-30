@@ -5,12 +5,12 @@
 查看 `Context` 的编号：
 
 ```ts
-const app = install()
-const first = app.plugin(plugin)
-await app.settle()
-await first.dispose()
-const second = app.plugin(plugin)
-await app.settle()
+const app = install();
+const first = app.plugin(plugin);
+await app.settle();
+await first.dispose();
+const second = app.plugin(plugin);
+await app.settle();
 ```
 
 `first.id` 和 `second.id` 一定不同；`Context` 的 id 来自只增不减的计数器。内存地址、临时对象、计数器都会留下痕迹。可观察的一致性只需要接口行为相同：使用者通过环境提供的接口分辨不出系统是否装过这个插件。
@@ -20,9 +20,9 @@ await app.settle()
 这里给环境定义一个观察方式。在这个系列里，主要是工具表的 `names()` 和插件的状态。分别在第一次安装后、重新安装后各观察一次：
 
 ```ts
-const before = { tools: tools.names(), state: first.state }   // 第一次安装后
+const before = { tools: tools.names(), state: first.state }; // 第一次安装后
 // ……卸载 first，再装 second……
-const after = { tools: tools.names(), state: second.state }   // 重新安装后
+const after = { tools: tools.names(), state: second.state }; // 重新安装后
 ```
 
 `first.id` 和 `second.id` 不同，但 `before` 和 `after` 相同：工具表里还是同样的 tool，插件状态也还是 `active`。provider 替换前后的同类比较要用到第 6–7 章的 service，放在 `test/07-provider-swap.test.ts`。
@@ -48,37 +48,37 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 ```
 
 ``` {.ts file=test/04-observe.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install, type Context } from '../src/03-failure.ts'
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
+import { install, type Context } from '../src/03-failure.ts';
+import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
 test('重新安装后内部编号不同，可观察到的工具表一致', async () => {
-  const tools = new ToolRegistry()
+  const tools = new ToolRegistry();
   const plugin = {
     apply(ctx: Context) {
-      ctx.effect(() => tools.register(runTestsTool))
+      ctx.effect(() => tools.register(runTestsTool));
     },
-  }
+  };
 
-  const app = install()
-  const first = app.plugin(plugin)
-  await app.settle()
-  const before = { tools: tools.names(), state: first.state }
+  const app = install();
+  const first = app.plugin(plugin);
+  await app.settle();
+  const before = { tools: tools.names(), state: first.state };
 
-  await first.dispose()
-  const empty = tools.names()
+  await first.dispose();
+  const empty = tools.names();
 
-  const second = app.plugin(plugin)
-  await app.settle()
-  const after = { tools: tools.names(), state: second.state }
+  const second = app.plugin(plugin);
+  await app.settle();
+  const after = { tools: tools.names(), state: second.state };
 
-  assert.notEqual(first.id, second.id)
-  assert.deepEqual(empty, [])
-  assert.deepEqual(after, before)
-  await app.dispose()
-})
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual(empty, []);
+  assert.deepEqual(after, before);
+  await app.dispose();
+});
 ```
 
 ## 练习

@@ -9,42 +9,42 @@
 `scenarios/test-runner.ts` 里的 `TestRunner` 可以启动，也可以注册测试结束时的回调。`start()` 和 `onTestFinished()` 都返回 disposer：
 
 ``` {.ts file=scenarios/test-runner.ts}
-import type { Disposer } from '../src/02-order.ts'
+import type { Disposer } from '../src/02-order.ts';
 
 export interface TestResult {
-  name: string
-  passed: boolean
+  name: string;
+  passed: boolean;
 }
 
 export class TestRunner {
-  #running = false
-  #listeners = new Set<(result: TestResult) => void>()
-  log: string[] = []
+  #running = false;
+  #listeners = new Set<(result: TestResult) => void>();
+  log: string[] = [];
 
   start(): Disposer {
-    this.#running = true
-    this.log.push('start')
+    this.#running = true;
+    this.log.push('start');
     return () => {
-      this.#running = false
-      this.log.push('close')
-    }
+      this.#running = false;
+      this.log.push('close');
+    };
   }
 
   onTestFinished(listener: (result: TestResult) => void): Disposer {
-    this.#listeners.add(listener)
-    this.log.push('subscribe')
+    this.#listeners.add(listener);
+    this.log.push('subscribe');
     return () => {
-      this.#listeners.delete(listener)
-      this.log.push('unsubscribe')
-    }
+      this.#listeners.delete(listener);
+      this.log.push('unsubscribe');
+    };
   }
 
   finish(result: TestResult): void {
-    for (const listener of this.#listeners) listener(result)
+    for (const listener of this.#listeners) listener(result);
   }
 
   get running(): boolean {
-    return this.#running
+    return this.#running;
   }
 }
 ```
@@ -53,9 +53,9 @@ export class TestRunner {
 
 ```ts
 install((ctx) => {
-  ctx.effect(() => runner.start())
-  ctx.effect(() => runner.onTestFinished(handleResult))
-})
+  ctx.effect(() => runner.start());
+  ctx.effect(() => runner.onTestFinished(handleResult));
+});
 ```
 
 按登记顺序清理时，`dispose()` 先关掉 runner，再取消订阅。如果订阅的回调在 runner 关闭后仍可能被触发，或者取消订阅本身需要访问还活着的 runner，这个顺序就错了。
@@ -68,8 +68,8 @@ install((ctx) => {
 
 ``` {.ts #fiber/teardown}
   #teardown(): void | Promise<void> {
-    const effects = this.#effects.splice(0).reverse()
-    return chainTasks(effects.map((record) => () => this.#runRecord(record)))
+    const effects = this.#effects.splice(0).reverse();
+    return chainTasks(effects.map((record) => () => this.#runRecord(record)));
   }
 ```
 
@@ -77,78 +77,75 @@ install((ctx) => {
 
 ``` {.ts #runtime/helpers}
 function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return value != null && typeof (value as { then?: unknown }).then === 'function'
+  return value != null && typeof (value as { then?: unknown }).then === 'function';
 }
 
 function isIterator(value: unknown): value is Iterator<Disposer, unknown, unknown> {
-  return value != null && typeof (value as { next?: unknown }).next === 'function'
+  return value != null && typeof (value as { next?: unknown }).next === 'function';
 }
 
 function chainTasks(tasks: Array<() => void | Promise<void>>): void | Promise<void> {
-  let index = 0
-  let failed = false
-  let firstError: unknown
+  let index = 0;
+  let failed = false;
+  let firstError: unknown;
 
   const record = (error: unknown) => {
     if (!failed) {
-      failed = true
-      firstError = error
+      failed = true;
+      firstError = error;
     }
-  }
+  };
 
   const run = (): void | Promise<void> => {
     while (index < tasks.length) {
-      let result: void | Promise<void>
+      let result: void | Promise<void>;
       try {
-        result = tasks[index++]()
+        result = tasks[index++]();
       } catch (error) {
-        record(error)
-        continue
+        record(error);
+        continue;
       }
       if (isThenable(result)) {
         return Promise.resolve(result).then(run, (error) => {
-          record(error)
-          return run()
-        })
+          record(error);
+          return run();
+        });
       }
     }
-    if (failed) throw firstError
-  }
+    if (failed) throw firstError;
+  };
 
-  return run()
+  return run();
 }
 
 function andThen(
   value: void | Promise<void>,
   next: () => void | Promise<void>,
 ): void | Promise<void> {
-  return isThenable(value) ? Promise.resolve(value).then(next) : next()
+  return isThenable(value) ? Promise.resolve(value).then(next) : next();
 }
 
-function andFinally(
-  run: () => void | Promise<void>,
-  after: () => void,
-): void | Promise<void> {
-  let result: void | Promise<void>
+function andFinally(run: () => void | Promise<void>, after: () => void): void | Promise<void> {
+  let result: void | Promise<void>;
   try {
-    result = run()
+    result = run();
   } catch (error) {
-    after()
-    throw error
+    after();
+    throw error;
   }
   if (isThenable(result)) {
     return Promise.resolve(result).then(after, (error) => {
-      after()
-      throw error
-    })
+      after();
+      throw error;
+    });
   }
-  after()
+  after();
 }
 
 interface EffectRecord {
-  dispose: Disposer
-  done: boolean
-  label: string
+  dispose: Disposer;
+  done: boolean;
+  label: string;
 }
 ```
 
@@ -167,27 +164,24 @@ interface EffectRecord {
 公共类型如下。插件可以是函数，也可以是带 `apply` 方法的对象：
 
 ``` {.ts #types/effect}
-export type Disposer = () => void | Promise<void>
+export type Disposer = () => void | Promise<void>;
 
-export type EffectResult =
-  | void
-  | Disposer
-  | Iterator<Disposer, unknown, unknown>
+export type EffectResult = void | Disposer | Iterator<Disposer, unknown, unknown>;
 ```
 
 ``` {.ts #types/plugin}
-export type PluginResult = EffectResult
+export type PluginResult = EffectResult;
 
 export interface PluginObject {
-  name?: string
-  apply: (ctx: Context) => PluginResult
+  name?: string;
+  apply: (ctx: Context) => PluginResult;
 }
 
-export type PluginFunction = (ctx: Context) => PluginResult
+export type PluginFunction = (ctx: Context) => PluginResult;
 
-export type Plugin = PluginFunction | PluginObject
+export type Plugin = PluginFunction | PluginObject;
 
-export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
+export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 ```
 
 `EffectResult` 是 `ctx.effect()` 回调可以返回的形态：空值、disposer，或者一个 generator（本章末尾介绍）。`FiberState` 是插件的生命周期：`loading` 正在执行 `apply`，`active` 已装好，`failed` 初始化失败，`disposed` 已卸载。
@@ -195,31 +189,31 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 `Runtime` 的这几行在后面的章节不再改动，第 6 章只在后面追加成员：
 
 ``` {.ts #runtime/members}
-  readonly fibers = new Set<Fiber>()
-  readonly errors: unknown[] = []
-  #pending = new Set<Promise<unknown>>()
-  #nextContextId = 1
+  readonly fibers = new Set<Fiber>();
+  readonly errors: unknown[] = [];
+  #pending = new Set<Promise<unknown>>();
+  #nextContextId = 1;
 
   nextContextId(): number {
-    return this.#nextContextId++
+    return this.#nextContextId++;
   }
 
   track<T extends void | Promise<void>>(task: T): T {
-    if (!isThenable(task)) return task
+    if (!isThenable(task)) return task;
     const safe = Promise.resolve(task).then(
       () => {},
       (error) => {
-        this.errors.push(error)
+        this.errors.push(error);
       },
-    )
-    this.#pending.add(safe)
-    void safe.finally(() => this.#pending.delete(safe))
-    return task
+    );
+    this.#pending.add(safe);
+    void safe.finally(() => this.#pending.delete(safe));
+    return task;
   }
 
   async settle(): Promise<void> {
     while (this.#pending.size) {
-      await Promise.allSettled([...this.#pending])
+      await Promise.allSettled([...this.#pending]);
     }
   }
 ```
@@ -229,29 +223,29 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 `Fiber` 的字段：
 
 ``` {.ts #fiber/fields}
-  readonly id: number
-  readonly ctx: Context
-  readonly runtime: Runtime
-  readonly parent: Fiber | null
-  readonly children: Fiber[] = []
-  readonly apply: ((ctx: Context) => PluginResult) | null
-  readonly name: string
-  state: FiberState
-  error: unknown
-  #effects: EffectRecord[] = []
-  #closing: Promise<void> | null = null
+  readonly id: number;
+  readonly ctx: Context;
+  readonly runtime: Runtime;
+  readonly parent: Fiber | null;
+  readonly children: Fiber[] = [];
+  readonly apply: ((ctx: Context) => PluginResult) | null;
+  readonly name: string;
+  state: FiberState;
+  error: unknown;
+  #effects: EffectRecord[] = [];
+  #closing: Promise<void> | null = null;
 ```
 
 ``` {.ts #fiber/constructor}
   constructor(runtime: Runtime, parent: Fiber | null, plugin: Plugin | null) {
-    this.runtime = runtime
-    this.parent = parent
-    this.apply = plugin && (typeof plugin === 'function' ? plugin : plugin.apply)
-    this.name = plugin ? plugin.name || 'anonymous' : 'root'
-    this.id = runtime.nextContextId()
-    this.ctx = new Context(runtime, this)
-    this.state = parent ? 'loading' : 'active'
-    if (parent) runtime.fibers.add(this)
+    this.runtime = runtime;
+    this.parent = parent;
+    this.apply = plugin && (typeof plugin === 'function' ? plugin : plugin.apply);
+    this.name = plugin ? plugin.name || 'anonymous' : 'root';
+    this.id = runtime.nextContextId();
+    this.ctx = new Context(runtime, this);
+    this.state = parent ? 'loading' : 'active';
+    if (parent) runtime.fibers.add(this);
   }
 ```
 
@@ -261,31 +255,31 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 ``` {.ts #fiber/effect}
   #runRecord(record: EffectRecord): void | Promise<void> {
-    if (record.done) return
-    record.done = true
-    return record.dispose()
+    if (record.done) return;
+    record.done = true;
+    return record.dispose();
   }
 
   effect(execute: () => EffectResult, label = 'anonymous'): Disposer {
-    this.#assertCanEffect()
-    const record: EffectRecord = { dispose: () => {}, done: false, label }
-    this.#effects.push(record)
+    this.#assertCanEffect();
+    const record: EffectRecord = { dispose: () => {}, done: false, label };
+    this.#effects.push(record);
     try {
-      this.#fillRecord(record, execute())
+      this.#fillRecord(record, execute());
     } catch (error) {
-      this.#effects.splice(this.#effects.indexOf(record), 1)
-      record.done = true
-      throw error
+      this.#effects.splice(this.#effects.indexOf(record), 1);
+      record.done = true;
+      throw error;
     }
-    return () => this.runtime.track(this.#runRecord(record))
+    return () => this.runtime.track(this.#runRecord(record));
   }
 ```
 
 ``` {.ts #fiber/assert-effect}
   #assertCanEffect(): void {
-    if (this.state === 'disposed') throw new Error('context is already disposed')
+    if (this.state === 'disposed') throw new Error('context is already disposed');
     if (this.state !== 'loading' && this.state !== 'active') {
-      throw new Error('cannot create effect on inactive context')
+      throw new Error('cannot create effect on inactive context');
     }
   }
 ```
@@ -296,21 +290,21 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 ``` {.ts #fiber/spawn}
   spawn(plugin: Plugin): Context {
-    let child!: Fiber
+    let child!: Fiber;
     this.effect(() => {
-      child = new Fiber(this.runtime, this, plugin)
-      this.children.push(child)
-      this.runtime.track(child.schedule())
-      return () => child.dispose()
-    }, 'plugin')
-    return child.ctx
+      child = new Fiber(this.runtime, this, plugin);
+      this.children.push(child);
+      this.runtime.track(child.schedule());
+      return () => child.dispose();
+    }, 'plugin');
+    return child.ctx;
   }
 
   #detach(): void {
-    this.runtime.fibers.delete(this)
-    if (!this.parent) return
-    const index = this.parent.children.indexOf(this)
-    if (index >= 0) this.parent.children.splice(index, 1)
+    this.runtime.fibers.delete(this);
+    if (!this.parent) return;
+    const index = this.parent.children.indexOf(this);
+    if (index >= 0) this.parent.children.splice(index, 1);
   }
 ```
 
@@ -322,20 +316,20 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 ``` {.ts #fiber/schedule}
   schedule(): void | Promise<void> {
-    this.state = 'loading'
+    this.state = 'loading';
     try {
-      this.#adoptResult(this.apply!(this.ctx))
+      this.#adoptResult(this.apply!(this.ctx));
     } catch (error) {
-      return this.#failSync(error)
+      return this.#failSync(error);
     }
-    this.state = 'active'
+    this.state = 'active';
   }
 ```
 
 ``` {.ts #fiber/adopt}
   #adoptResult(value: unknown): void {
     if (typeof value === 'function' || isIterator(value)) {
-      this.effect(() => value as EffectResult, 'plugin result')
+      this.effect(() => value as EffectResult, 'plugin result');
     }
   }
 ```
@@ -344,15 +338,15 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 ``` {.ts #fiber/fail-sync}
   recordError(error: unknown): void {
-    this.error = error
-    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error)
+    this.error = error;
+    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error);
   }
 
   #failSync(error: unknown): void | Promise<void> {
-    this.state = 'failed'
-    this.recordError(error)
-    this.#detach()
-    throw error
+    this.state = 'failed';
+    this.recordError(error);
+    this.#detach();
+    throw error;
   }
 ```
 
@@ -360,11 +354,15 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 ``` {.ts #fiber/exit}
   dispose(): void | Promise<void> {
-    if (this.state === 'disposed') return this.#closing ?? undefined
-    const closing = this.#closing
-    this.state = 'disposed'
-    const release = () => andFinally(() => this.#teardown(), () => this.#detach())
-    return this.#trackClosing(closing ? closing.then(release, release) : release())
+    if (this.state === 'disposed') return this.#closing ?? undefined;
+    const closing = this.#closing;
+    this.state = 'disposed';
+    const release = () =>
+      andFinally(
+        () => this.#teardown(),
+        () => this.#detach(),
+      );
+    return this.#trackClosing(closing ? closing.then(release, release) : release());
   }
 ```
 
@@ -372,12 +370,12 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 ``` {.ts #fiber/closing}
   #trackClosing(task: void | Promise<void>): void | Promise<void> {
-    if (!isThenable(task)) return task
+    if (!isThenable(task)) return task;
     const closing: Promise<void> = Promise.resolve(task).finally(() => {
-      if (this.#closing === closing) this.#closing = null
-    })
-    this.#closing = closing
-    return closing
+      if (this.#closing === closing) this.#closing = null;
+    });
+    this.#closing = closing;
+    return closing;
   }
 ```
 
@@ -387,46 +385,46 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 `Context` 只做转发。`install(...plugins)` 创建根 context，再把插件依次挂上去：
 
 ``` {.ts #context/members}
-  readonly id: number
-  readonly runtime: Runtime
-  readonly fiber: Fiber
+  readonly id: number;
+  readonly runtime: Runtime;
+  readonly fiber: Fiber;
 
   constructor(runtime?: Runtime, fiber?: Fiber) {
-    this.runtime = runtime ?? new Runtime()
-    this.fiber = fiber ?? new Fiber(this.runtime, null, null)
-    this.id = this.fiber.id
+    this.runtime = runtime ?? new Runtime();
+    this.fiber = fiber ?? new Fiber(this.runtime, null, null);
+    this.id = this.fiber.id;
   }
 
   get state(): FiberState {
-    return this.fiber.state
+    return this.fiber.state;
   }
 
   get disposed(): boolean {
-    return this.fiber.state === 'disposed'
+    return this.fiber.state === 'disposed';
   }
 
   effect(execute: () => EffectResult, label?: string): Disposer {
-    return this.fiber.effect(execute, label)
+    return this.fiber.effect(execute, label);
   }
 
   plugin(plugin: Plugin): Context {
-    return this.fiber.spawn(plugin)
+    return this.fiber.spawn(plugin);
   }
 
   dispose(): void | Promise<void> {
-    return this.fiber.dispose()
+    return this.fiber.dispose();
   }
 
   settle(): Promise<void> {
-    return this.runtime.settle()
+    return this.runtime.settle();
   }
 ```
 
 ``` {.ts #runtime/install}
 export function install(...plugins: Plugin[]): Context {
-  const root = new Context()
-  for (const plugin of plugins) root.plugin(plugin)
-  return root
+  const root = new Context();
+  for (const plugin of plugins) root.plugin(plugin);
+  return root;
 }
 ```
 
@@ -436,31 +434,31 @@ export function install(...plugins: Plugin[]): Context {
 
 ```ts
 ctx.effect(function* () {
-  const runner = new TestRunner()
-  yield runner.start()
-  yield runner.onTestFinished(handleResult)
-})
+  const runner = new TestRunner();
+  yield runner.start();
+  yield runner.onTestFinished(handleResult);
+});
 ```
 
 这次 effect 内部的 disposer 同样按 yield 的逆序执行：先取消订阅，再关闭 runner。`effect()` 里调用的 `#fillRecord()` 负责把返回值填进记录：返回函数就直接当作 disposer；返回 iterator 就一直执行到结束，收集每个 yield 出来的 disposer，整条记录的 disposer 按逆序执行它们：
 
 ``` {.ts #fiber/fill-record}
   #fillRecord(record: EffectRecord, value: EffectResult): void {
-    if (value == null) return
+    if (value == null) return;
     if (typeof value === 'function') {
-      record.dispose = value
-      return
+      record.dispose = value;
+      return;
     }
-    if (!isIterator(value)) return
-    const disposers: Disposer[] = []
-    for (let step = value.next(); !step.done; step = value.next()) disposers.push(step.value)
+    if (!isIterator(value)) return;
+    const disposers: Disposer[] = [];
+    for (let step = value.next(); !step.done; step = value.next()) disposers.push(step.value);
     record.dispose = () =>
       chainTasks(
         disposers
           .slice()
           .reverse()
           .map((disposer) => () => disposer()),
-      )
+      );
   }
 ```
 
@@ -537,73 +535,87 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 ```
 
 ``` {.ts file=test/02-order.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install } from '../src/02-order.ts'
-import { TestRunner } from '../scenarios/test-runner.ts'
+import { install } from '../src/02-order.ts';
+import { TestRunner } from '../scenarios/test-runner.ts';
 
 test('同一插件的 disposer 按登记顺序的逆序执行', async () => {
-  const order: string[] = []
+  const order: string[] = [];
   const ctx = install((ctx) => {
     ctx.effect(() => {
-      order.push('first')
-      return () => { order.push('undo-first') }
-    })
+      order.push('first');
+      return () => {
+        order.push('undo-first');
+      };
+    });
     ctx.effect(() => {
-      order.push('second')
-      return () => { order.push('undo-second') }
-    })
-  })
+      order.push('second');
+      return () => {
+        order.push('undo-second');
+      };
+    });
+  });
 
-  await ctx.dispose()
-  assert.deepEqual(order, ['first', 'second', 'undo-second', 'undo-first'])
-})
+  await ctx.dispose();
+  assert.deepEqual(order, ['first', 'second', 'undo-second', 'undo-first']);
+});
 
 test('先撤销监听，再关闭 runner', async () => {
-  const runner = new TestRunner()
+  const runner = new TestRunner();
   const ctx = install((ctx) => {
-    ctx.effect(() => runner.start())
-    ctx.effect(() => runner.onTestFinished(() => {}))
-  })
+    ctx.effect(() => runner.start());
+    ctx.effect(() => runner.onTestFinished(() => {}));
+  });
 
-  await ctx.dispose()
-  assert.deepEqual(runner.log, ['start', 'subscribe', 'unsubscribe', 'close'])
-  assert.equal(runner.running, false)
-})
+  await ctx.dispose();
+  assert.deepEqual(runner.log, ['start', 'subscribe', 'unsubscribe', 'close']);
+  assert.equal(runner.running, false);
+});
 
 test('子插件和父插件的 effect 按同一个逆序撤销', async () => {
-  const log: string[] = []
-  const app = install()
+  const log: string[] = [];
+  const app = install();
   const parent = app.plugin((ctx) => {
-    ctx.effect(() => () => { log.push('parent: connection') })
+    ctx.effect(() => () => {
+      log.push('parent: connection');
+    });
     ctx.plugin((child) => {
-      child.effect(() => () => { log.push('child: register') })
-    })
-    ctx.effect(() => () => { log.push('parent: subscription') })
-  })
-  assert.equal(parent.fiber.children.length, 1)
+      child.effect(() => () => {
+        log.push('child: register');
+      });
+    });
+    ctx.effect(() => () => {
+      log.push('parent: subscription');
+    });
+  });
+  assert.equal(parent.fiber.children.length, 1);
 
-  await parent.dispose()
-  assert.deepEqual(log, ['parent: subscription', 'child: register', 'parent: connection'])
-  assert.equal(parent.fiber.children.length, 0)
-  await app.dispose()
-})
+  await parent.dispose();
+  assert.deepEqual(log, ['parent: subscription', 'child: register', 'parent: connection']);
+  assert.equal(parent.fiber.children.length, 0);
+  await app.dispose();
+});
 
 test('generator effect 初始化成功时，按 yield 的逆序撤销', async () => {
-  const events: string[] = []
+  const events: string[] = [];
   const ctx = install((ctx) => {
     ctx.effect(function* () {
-      events.push('open')
-      yield () => { events.push('close') }
-      events.push('subscribe')
-      yield () => { events.push('unsubscribe') }
-    })
-  })
+      events.push('open');
+      yield () => {
+        events.push('close');
+      };
+      events.push('subscribe');
+      yield () => {
+        events.push('unsubscribe');
+      };
+    });
+  });
 
-  await ctx.dispose()
-  assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close'])
-})
+  await ctx.dispose();
+  assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close']);
+});
 ```
 
 ## 练习

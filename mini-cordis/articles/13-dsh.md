@@ -23,21 +23,21 @@ session 不依赖 `tools`，替换时不受影响是理所当然的。更难的�
 第 1 条来自注销：testRunner 停用时先从 registry A 删掉 `run_tests`。第 2 条需要插件配合：testRunner 记下正在执行的调用，disposer 先注销、再返回一个等这些调用结束的 Promise。第 8 章的退出顺序保证 provider A 等 testRunner 的异步清理完成之后，才执行自己的 disposer。第 3 条就是第 7 章的重新激活。
 
 ```ts
-const inflight = new Set<Promise<string>>()
+const inflight = new Set<Promise<string>>();
 ctx.effect(function* () {
   const dispose = registry.register({
     ...runTestsTool,
     run: () => {
-      const call = runOnce()
-      inflight.add(call)
-      return call.finally(() => inflight.delete(call))
+      const call = runOnce();
+      inflight.add(call);
+      return call.finally(() => inflight.delete(call));
     },
-  })
+  });
   yield async () => {
-    dispose()                              // 1. 不再接受新调用
-    await Promise.allSettled(inflight)     // 2. 等旧调用跑完
-  }
-})
+    dispose(); // 1. 不再接受新调用
+    await Promise.allSettled(inflight); // 2. 等旧调用跑完
+  };
+});
 ```
 
 `test/13-dsh.test.ts` 的第二个测试检查日志顺序：旧调用开始、注销、旧调用结束、provider A 停止，之后新调用由 B 完成。是否要等旧调用、要等多久、超时后是否放弃，属于插件自己的策略；runtime 只提供让 provider 等待的退出顺序。真实 dsh 如何处理正在执行的 tool 调用，不在本系列的对照范围内。
@@ -74,79 +74,81 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/1
 ```
 
 ``` {.ts file=test/13-dsh.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install, type Context } from '../src/11-child-fiber.ts'
-import type { Tool } from '../scenarios/tools.ts'
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
+import { install, type Context } from '../src/11-child-fiber.ts';
+import type { Tool } from '../scenarios/tools.ts';
+import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
 test('在运行中替换 tools provider，会话保留，tool 改由新 registry 提供', async () => {
-  const log: string[] = []
-  const registryA = new ToolRegistry()
-  const registryB = new ToolRegistry()
-  const sessionMessages: string[] = []
+  const log: string[] = [];
+  const registryA = new ToolRegistry();
+  const registryB = new ToolRegistry();
+  const sessionMessages: string[] = [];
 
   const session = (ctx: Context) => {
-    log.push('session:start')
+    log.push('session:start');
     ctx.effect(() => {
-      sessionMessages.push('user: fix failing test')
+      sessionMessages.push('user: fix failing test');
       return () => {
-        sessionMessages.length = 0
-        log.push('session:end')
-      }
-    })
-  }
+        sessionMessages.length = 0;
+        log.push('session:end');
+      };
+    });
+  };
 
   const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: Context) => {
-    log.push(`provider:${label}:start`)
-    ctx.provide('tools', registry)
-    ctx.effect(() => () => { log.push(`provider:${label}:stop`) })
-  }
+    log.push(`provider:${label}:start`);
+    ctx.provide('tools', registry);
+    ctx.effect(() => () => {
+      log.push(`provider:${label}:stop`);
+    });
+  };
 
   const testRunnerPlugin = {
     inject: ['tools'],
     apply(ctx: Context) {
-      const registry = ctx.get('tools') as ToolRegistry
+      const registry = ctx.get('tools') as ToolRegistry;
       const tool: Tool = {
         ...runTestsTool,
         run: () => {
-          log.push('run_tests')
-          return 'all tests passed'
+          log.push('run_tests');
+          return 'all tests passed';
         },
-      }
-      log.push('test-runner:register')
+      };
+      log.push('test-runner:register');
       ctx.effect(function* () {
-        const dispose = registry.register(tool)
+        const dispose = registry.register(tool);
         yield () => {
-          log.push('test-runner:unregister')
-          dispose()
-        }
-      })
+          log.push('test-runner:unregister');
+          dispose();
+        };
+      });
     },
-  }
+  };
 
-  const app = install()
-  const sessionCtx = app.plugin(session)
-  const providerA = app.plugin(provider('A', registryA))
-  app.plugin(testRunnerPlugin)
-  await app.settle()
+  const app = install();
+  const sessionCtx = app.plugin(session);
+  const providerA = app.plugin(provider('A', registryA));
+  app.plugin(testRunnerPlugin);
+  await app.settle();
 
-  assert.deepEqual(registryA.names(), ['run_tests'])
-  assert.equal(await registryA.get('run_tests')?.run?.(), 'all tests passed')
+  assert.deepEqual(registryA.names(), ['run_tests']);
+  assert.equal(await registryA.get('run_tests')?.run?.(), 'all tests passed');
 
-  await providerA.dispose()
-  await app.settle()
-  assert.equal(sessionCtx.state, 'active')
-  assert.deepEqual(sessionMessages, ['user: fix failing test'])
-  app.plugin(provider('B', registryB))
-  await app.settle()
+  await providerA.dispose();
+  await app.settle();
+  assert.equal(sessionCtx.state, 'active');
+  assert.deepEqual(sessionMessages, ['user: fix failing test']);
+  app.plugin(provider('B', registryB));
+  await app.settle();
 
-  assert.equal(sessionCtx.state, 'active')
-  assert.deepEqual(sessionMessages, ['user: fix failing test'])
-  assert.deepEqual(registryA.names(), [])
-  assert.deepEqual(registryB.names(), ['run_tests'])
-  assert.equal(await registryB.get('run_tests')?.run?.(), 'all tests passed')
+  assert.equal(sessionCtx.state, 'active');
+  assert.deepEqual(sessionMessages, ['user: fix failing test']);
+  assert.deepEqual(registryA.names(), []);
+  assert.deepEqual(registryB.names(), ['run_tests']);
+  assert.equal(await registryB.get('run_tests')?.run?.(), 'all tests passed');
   assert.deepEqual(log, [
     'session:start',
     'provider:A:start',
@@ -157,72 +159,74 @@ test('在运行中替换 tools provider，会话保留，tool 改由新 registry
     'provider:B:start',
     'test-runner:register',
     'run_tests',
-  ])
+  ]);
 
-  await app.dispose()
-  assert.equal(log.filter((entry) => entry === 'test-runner:unregister').length, 2)
-  assert.equal(log.includes('session:end'), true)
-  assert.deepEqual(sessionMessages, [])
-})
+  await app.dispose();
+  assert.equal(log.filter((entry) => entry === 'test-runner:unregister').length, 2);
+  assert.equal(log.includes('session:end'), true);
+  assert.deepEqual(sessionMessages, []);
+});
 
 test('tool 调用执行中替换 provider：旧调用跑完，provider 随后关闭，新调用走新 registry', async () => {
-  const log: string[] = []
-  const registryA = new ToolRegistry()
-  const registryB = new ToolRegistry()
-  const gates: Array<() => void> = []
+  const log: string[] = [];
+  const registryA = new ToolRegistry();
+  const registryB = new ToolRegistry();
+  const gates: Array<() => void> = [];
 
   const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: Context) => {
-    ctx.provide('tools', registry)
-    ctx.effect(() => () => { log.push(`provider:${label}:stop`) })
-  }
+    ctx.provide('tools', registry);
+    ctx.effect(() => () => {
+      log.push(`provider:${label}:stop`);
+    });
+  };
 
   const testRunnerPlugin = {
     inject: ['tools'],
     apply(ctx: Context) {
-      const registry = ctx.get('tools') as ToolRegistry
-      const label = registry === registryA ? 'A' : 'B'
-      const inflight = new Set<Promise<string>>()
+      const registry = ctx.get('tools') as ToolRegistry;
+      const label = registry === registryA ? 'A' : 'B';
+      const inflight = new Set<Promise<string>>();
       ctx.effect(function* () {
         const dispose = registry.register({
           ...runTestsTool,
           run: () => {
-            log.push(`run:${label}:start`)
+            log.push(`run:${label}:start`);
             const call = new Promise<void>((resolve) => gates.push(resolve)).then(() => {
-              log.push(`run:${label}:done`)
-              return 'all tests passed'
-            })
-            inflight.add(call)
-            return call.finally(() => inflight.delete(call))
+              log.push(`run:${label}:done`);
+              return 'all tests passed';
+            });
+            inflight.add(call);
+            return call.finally(() => inflight.delete(call));
           },
-        })
+        });
         yield async () => {
-          dispose()
-          log.push(`unregister:${label}`)
-          await Promise.allSettled(inflight)
-        }
-      })
+          dispose();
+          log.push(`unregister:${label}`);
+          await Promise.allSettled(inflight);
+        };
+      });
     },
-  }
+  };
 
-  const app = install()
-  const providerA = app.plugin(provider('A', registryA))
-  app.plugin(testRunnerPlugin)
-  await app.settle()
+  const app = install();
+  const providerA = app.plugin(provider('A', registryA));
+  app.plugin(testRunnerPlugin);
+  await app.settle();
 
-  const oldCall = registryA.get('run_tests')!.run!()
-  const swapping = providerA.dispose()
-  assert.deepEqual(registryA.names(), [])
-  assert.equal(log.includes('provider:A:stop'), false)
+  const oldCall = registryA.get('run_tests')!.run!();
+  const swapping = providerA.dispose();
+  assert.deepEqual(registryA.names(), []);
+  assert.equal(log.includes('provider:A:stop'), false);
 
-  gates.shift()!()
-  assert.equal(await oldCall, 'all tests passed')
-  await swapping
+  gates.shift()!();
+  assert.equal(await oldCall, 'all tests passed');
+  await swapping;
 
-  app.plugin(provider('B', registryB))
-  await app.settle()
-  const newCall = registryB.get('run_tests')!.run!()
-  gates.shift()!()
-  assert.equal(await newCall, 'all tests passed')
+  app.plugin(provider('B', registryB));
+  await app.settle();
+  const newCall = registryB.get('run_tests')!.run!();
+  gates.shift()!();
+  assert.equal(await newCall, 'all tests passed');
 
   assert.deepEqual(log, [
     'run:A:start',
@@ -231,9 +235,9 @@ test('tool 调用执行中替换 provider：旧调用跑完，provider 随后关
     'provider:A:stop',
     'run:B:start',
     'run:B:done',
-  ])
-  await app.dispose()
-})
+  ]);
+  await app.dispose();
+});
 ```
 
 ## 练习

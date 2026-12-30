@@ -10,20 +10,20 @@
 const consumer = {
   inject: ['tools'],
   apply(ctx: Context) {
-    const registry = ctx.get('tools') as ToolRegistry
-    ctx.effect(() => registry.register(runTestsTool))
+    const registry = ctx.get('tools') as ToolRegistry;
+    ctx.effect(() => registry.register(runTestsTool));
   },
-}
+};
 ```
 
 先装 provider A，再装 consumer：
 
 ```ts
-const app = install()
-const a = app.plugin((ctx) => ctx.provide('tools', registryA))
-const consumerCtx = app.plugin(consumer)
-await app.settle()
-registryA.names() // [ 'run_tests' ]
+const app = install();
+const a = app.plugin((ctx) => ctx.provide('tools', registryA));
+const consumerCtx = app.plugin(consumer);
+await app.settle();
+registryA.names(); // [ 'run_tests' ]
 ```
 
 现在调用 `await a.dispose()`。provider A 的 `provide` effect 被撤销，`tools` 从环境里消失，runtime 通知所有依赖 `tools` 的 fiber。consumer 的清理逻辑执行，`run_tests` 从 `registryA` 中注销；fiber 进入 `waiting` 状态，但没有被销毁，也没有向 `registryB` 注册任何东西。
@@ -31,10 +31,10 @@ registryA.names() // [ 'run_tests' ]
 接着安装 provider B：
 
 ```ts
-app.plugin((ctx) => ctx.provide('tools', registryB))
-await app.settle()
-consumerCtx.state // 'active'
-registryB.names() // [ 'run_tests' ]
+app.plugin((ctx) => ctx.provide('tools', registryB));
+await app.settle();
+consumerCtx.state; // 'active'
+registryB.names(); // [ 'run_tests' ]
 ```
 
 consumer 的 `apply` 又被执行了一次，这次 `ctx.get('tools')` 返回 registry B，于是它向 B 注册 `run_tests`。
@@ -45,23 +45,23 @@ Fiber 在开始激活时把依赖对应的 service 记进 `committed`。每次 `
 
 ``` {.ts #fiber/service-change .redefine}
   #committedMatches(): boolean {
-    return this.deps.every((key) => this.committed.get(key) === this.runtime.services.get(key))
+    return this.deps.every((key) => this.committed.get(key) === this.runtime.services.get(key));
   }
 
   onServiceChange(): void | Promise<void> {
-    if (this.state === 'disposed') return
+    if (this.state === 'disposed') return;
     if (this.state === 'active' || this.state === 'loading') {
-      if (this.#depsReady() && this.#committedMatches()) return
-      return andThen(this.deactivate(), () => this.#afterDeactivate())
+      if (this.#depsReady() && this.#committedMatches()) return;
+      return andThen(this.deactivate(), () => this.#afterDeactivate());
     }
-    if (this.state === 'waiting') return this.#afterDeactivate()
+    if (this.state === 'waiting') return this.#afterDeactivate();
   }
 
   #afterDeactivate(): void | Promise<void> {
-    if (this.state !== 'waiting') return
-    if (this.#depsReady()) return this.schedule()
-    this.state = 'waiting'
-    this.committed.clear()
+    if (this.state !== 'waiting') return;
+    if (this.#depsReady()) return this.schedule();
+    this.state = 'waiting';
+    this.committed.clear();
   }
 ```
 
@@ -73,17 +73,17 @@ Fiber 在开始激活时把依赖对应的 service 记进 `committed`。每次 `
 
 ``` {.ts #fiber/exit .append}
   deactivate(): void | Promise<void> {
-    if (this.state === 'disposed' || this.state === 'waiting') return
-    if (this.#closing) return this.#closing
+    if (this.state === 'disposed' || this.state === 'waiting') return;
+    if (this.#closing) return this.#closing;
     return this.#trackClosing(
       andFinally(
         () => this.#teardown(),
         () => {
-          this.committed.clear()
-          if (this.state !== 'disposed') this.state = 'waiting'
+          this.committed.clear();
+          if (this.state !== 'disposed') this.state = 'waiting';
         },
       ),
-    )
+    );
   }
 ```
 
@@ -116,61 +116,65 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 ```
 
 ``` {.ts file=test/07-provider-swap.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install, type Context } from '../src/07-provider-swap.ts'
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
+import { install, type Context } from '../src/07-provider-swap.ts';
+import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
 test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', async () => {
-  const registryA = new ToolRegistry()
-  const registryB = new ToolRegistry()
-  const labelOf = (registry: ToolRegistry) => (registry === registryA ? 'A' : 'B')
-  const log: string[] = []
+  const registryA = new ToolRegistry();
+  const registryB = new ToolRegistry();
+  const labelOf = (registry: ToolRegistry) => (registry === registryA ? 'A' : 'B');
+  const log: string[] = [];
 
   const provider = (label: 'A' | 'B', registry: ToolRegistry) => (ctx: Context) => {
-    log.push(`${label}:up`)
-    ctx.provide('tools', registry)
-    ctx.effect(() => () => { log.push(`${label}:down`) })
-  }
+    log.push(`${label}:up`);
+    ctx.provide('tools', registry);
+    ctx.effect(() => () => {
+      log.push(`${label}:down`);
+    });
+  };
 
   const consumer = {
     inject: ['tools'],
     apply(ctx: Context) {
-      const registry = ctx.get('tools') as ToolRegistry
-      const label = labelOf(registry)
-      log.push(`consumer:${label}:up`)
+      const registry = ctx.get('tools') as ToolRegistry;
+      const label = labelOf(registry);
+      log.push(`consumer:${label}:up`);
       ctx.effect(() => {
-        const dispose = registry.register(runTestsTool)
+        const dispose = registry.register(runTestsTool);
         return () => {
-          log.push(`unregister:${label}`)
-          dispose()
-        }
-      })
-      ctx.effect(() => () => { log.push(`consumer:${label}:down`) })
+          log.push(`unregister:${label}`);
+          dispose();
+        };
+      });
+      ctx.effect(() => () => {
+        log.push(`consumer:${label}:down`);
+      });
     },
-  }
+  };
 
-  const app = install()
-  const a = app.plugin(provider('A', registryA))
-  const consumerCtx = app.plugin(consumer)
-  await app.settle()
+  const app = install();
+  const a = app.plugin(provider('A', registryA));
+  const consumerCtx = app.plugin(consumer);
+  await app.settle();
 
-  assert.equal(consumerCtx.state, 'active')
-  assert.deepEqual(registryA.names(), ['run_tests'])
-  assert.deepEqual(registryB.names(), [])
+  assert.equal(consumerCtx.state, 'active');
+  assert.deepEqual(registryA.names(), ['run_tests']);
+  assert.deepEqual(registryB.names(), []);
 
-  await a.dispose()
-  await app.settle()
-  assert.equal(consumerCtx.state, 'waiting')
-  assert.deepEqual(registryA.names(), [])
-  assert.deepEqual(registryB.names(), [])
+  await a.dispose();
+  await app.settle();
+  assert.equal(consumerCtx.state, 'waiting');
+  assert.deepEqual(registryA.names(), []);
+  assert.deepEqual(registryB.names(), []);
 
-  app.plugin(provider('B', registryB))
-  await app.settle()
-  assert.equal(consumerCtx.state, 'active')
-  assert.deepEqual(registryA.names(), [])
-  assert.deepEqual(registryB.names(), ['run_tests'])
+  app.plugin(provider('B', registryB));
+  await app.settle();
+  assert.equal(consumerCtx.state, 'active');
+  assert.deepEqual(registryA.names(), []);
+  assert.deepEqual(registryB.names(), ['run_tests']);
 
   assert.deepEqual(log, [
     'A:up',
@@ -180,153 +184,155 @@ test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', a
     'unregister:A',
     'B:up',
     'consumer:B:up',
-  ])
-  await app.dispose()
-})
+  ]);
+  await app.dispose();
+});
 
 test('provider 替换期间 consumer 保持 enabled，只是在等待依赖', async () => {
-  const registryA = new ToolRegistry()
-  const registryB = new ToolRegistry()
+  const registryA = new ToolRegistry();
+  const registryB = new ToolRegistry();
   const consumer = {
     inject: ['tools'],
     apply(ctx: Context) {
-      const registry = ctx.get('tools') as ToolRegistry
-      ctx.effect(() => registry.register(runTestsTool))
+      const registry = ctx.get('tools') as ToolRegistry;
+      ctx.effect(() => registry.register(runTestsTool));
     },
-  }
+  };
 
-  const app = install()
-  const a = app.plugin((ctx) => ctx.provide('tools', registryA))
-  const consumerCtx = app.plugin(consumer)
-  await app.settle()
-  await a.dispose()
-  await app.settle()
+  const app = install();
+  const a = app.plugin((ctx) => ctx.provide('tools', registryA));
+  const consumerCtx = app.plugin(consumer);
+  await app.settle();
+  await a.dispose();
+  await app.settle();
 
-  assert.equal(consumerCtx.state, 'waiting')
-  assert.equal(consumerCtx.disposed, false)
-  app.plugin((ctx) => ctx.provide('tools', registryB))
-  await app.settle()
-  assert.equal(consumerCtx.state, 'active')
-  assert.deepEqual(registryB.names(), ['run_tests'])
-  await app.dispose()
-})
+  assert.equal(consumerCtx.state, 'waiting');
+  assert.equal(consumerCtx.disposed, false);
+  app.plugin((ctx) => ctx.provide('tools', registryB));
+  await app.settle();
+  assert.equal(consumerCtx.state, 'active');
+  assert.deepEqual(registryB.names(), ['run_tests']);
+  await app.dispose();
+});
 
 test('替换过 provider 的系统与一开始就只有新 provider 的系统对外一致', async () => {
   const consumer = {
     inject: ['tools'],
     apply(ctx: Context) {
-      const registry = ctx.get('tools') as ToolRegistry
-      ctx.effect(() => registry.register(runTestsTool))
+      const registry = ctx.get('tools') as ToolRegistry;
+      ctx.effect(() => registry.register(runTestsTool));
     },
-  }
+  };
 
-  const oldRegistry = new ToolRegistry()
-  const replacedRegistry = new ToolRegistry()
-  const replacedApp = install()
-  const oldProvider = replacedApp.plugin((ctx) => ctx.provide('tools', oldRegistry))
-  const replacedConsumer = replacedApp.plugin(consumer)
-  await replacedApp.settle()
-  await oldProvider.dispose()
-  replacedApp.plugin((ctx) => ctx.provide('tools', replacedRegistry))
-  await replacedApp.settle()
+  const oldRegistry = new ToolRegistry();
+  const replacedRegistry = new ToolRegistry();
+  const replacedApp = install();
+  const oldProvider = replacedApp.plugin((ctx) => ctx.provide('tools', oldRegistry));
+  const replacedConsumer = replacedApp.plugin(consumer);
+  await replacedApp.settle();
+  await oldProvider.dispose();
+  replacedApp.plugin((ctx) => ctx.provide('tools', replacedRegistry));
+  await replacedApp.settle();
   const replaced = {
     oldRegistry: oldRegistry.names(),
     newRegistry: replacedRegistry.names(),
     consumerState: replacedConsumer.state,
-  }
-  await replacedApp.dispose()
+  };
+  await replacedApp.dispose();
 
-  const freshRegistry = new ToolRegistry()
-  const freshApp = install()
-  freshApp.plugin((ctx) => ctx.provide('tools', freshRegistry))
-  const freshConsumer = freshApp.plugin(consumer)
-  await freshApp.settle()
+  const freshRegistry = new ToolRegistry();
+  const freshApp = install();
+  freshApp.plugin((ctx) => ctx.provide('tools', freshRegistry));
+  const freshConsumer = freshApp.plugin(consumer);
+  await freshApp.settle();
   const fresh = {
     newRegistry: freshRegistry.names(),
     consumerState: freshConsumer.state,
-  }
-  await freshApp.dispose()
+  };
+  await freshApp.dispose();
 
   assert.deepEqual(replaced, {
     oldRegistry: [],
     newRegistry: ['run_tests'],
     consumerState: 'active',
-  })
+  });
   assert.deepEqual(fresh, {
     newRegistry: replaced.newRegistry,
     consumerState: replaced.consumerState,
-  })
-})
+  });
+});
 
 test('consumer 在 provider 替换后重新激活失败时只记录一次错误并移除 child', async () => {
-  const registryA = new ToolRegistry()
-  const registryB = new ToolRegistry()
-  let applies = 0
+  const registryA = new ToolRegistry();
+  const registryB = new ToolRegistry();
+  let applies = 0;
   const consumer = {
     inject: ['tools'],
     apply(ctx: Context) {
-      applies += 1
-      if (applies > 1) throw new Error('reload failed')
-      ctx.effect(() => {})
+      applies += 1;
+      if (applies > 1) throw new Error('reload failed');
+      ctx.effect(() => {});
     },
-  }
+  };
 
-  const app = install()
-  const providerA = app.plugin((ctx) => ctx.provide('tools', registryA))
-  const consumerCtx = app.plugin(consumer)
-  await app.settle()
-  assert.equal(consumerCtx.state, 'active')
+  const app = install();
+  const providerA = app.plugin((ctx) => ctx.provide('tools', registryA));
+  const consumerCtx = app.plugin(consumer);
+  await app.settle();
+  assert.equal(consumerCtx.state, 'active');
 
-  await providerA.dispose()
-  app.plugin((ctx) => ctx.provide('tools', registryB))
-  await app.settle()
+  await providerA.dispose();
+  app.plugin((ctx) => ctx.provide('tools', registryB));
+  await app.settle();
 
-  assert.equal(consumerCtx.state, 'failed')
-  assert.equal(app.fiber.children.includes(consumerCtx.fiber), false)
-  assert.equal(app.runtime.fibers.has(consumerCtx.fiber), false)
+  assert.equal(consumerCtx.state, 'failed');
+  assert.equal(app.fiber.children.includes(consumerCtx.fiber), false);
+  assert.equal(app.runtime.fibers.has(consumerCtx.fiber), false);
   assert.equal(
-    app.runtime.errors.filter((error) => error instanceof Error && error.message === 'reload failed').length,
+    app.runtime.errors.filter(
+      (error) => error instanceof Error && error.message === 'reload failed',
+    ).length,
     1,
-  )
-  await app.dispose()
-})
+  );
+  await app.dispose();
+});
 
 test('consumer 异步清理期间装上新 provider，只重新激活一次', async () => {
-  const registryA = new ToolRegistry()
-  const registryB = new ToolRegistry()
-  let applies = 0
+  const registryA = new ToolRegistry();
+  const registryB = new ToolRegistry();
+  let applies = 0;
   const consumer = {
     inject: ['tools'],
     apply(ctx: Context) {
-      applies += 1
-      const registry = ctx.get('tools') as ToolRegistry
+      applies += 1;
+      const registry = ctx.get('tools') as ToolRegistry;
       ctx.effect(() => {
-        const dispose = registry.register(runTestsTool)
+        const dispose = registry.register(runTestsTool);
         return async () => {
-          await new Promise((resolve) => setTimeout(resolve, 2))
-          dispose()
-        }
-      })
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          dispose();
+        };
+      });
     },
-  }
+  };
 
-  const app = install()
-  const a = app.plugin((ctx) => ctx.provide('tools', registryA))
-  const consumerCtx = app.plugin(consumer)
-  await app.settle()
+  const app = install();
+  const a = app.plugin((ctx) => ctx.provide('tools', registryA));
+  const consumerCtx = app.plugin(consumer);
+  await app.settle();
 
-  const disposing = a.dispose()
-  app.plugin((ctx) => ctx.provide('tools', registryB))
-  await disposing
-  await app.settle()
+  const disposing = a.dispose();
+  app.plugin((ctx) => ctx.provide('tools', registryB));
+  await disposing;
+  await app.settle();
 
-  assert.equal(applies, 2)
-  assert.equal(consumerCtx.state, 'active')
-  assert.deepEqual(registryA.names(), [])
-  assert.deepEqual(registryB.names(), ['run_tests'])
-  assert.deepEqual(app.runtime.errors, [])
-  await app.dispose()
-})
+  assert.equal(applies, 2);
+  assert.equal(consumerCtx.state, 'active');
+  assert.deepEqual(registryA.names(), []);
+  assert.deepEqual(registryB.names(), ['run_tests']);
+  assert.deepEqual(app.runtime.errors, []);
+  await app.dispose();
+});
 ```
 
 ## 练习

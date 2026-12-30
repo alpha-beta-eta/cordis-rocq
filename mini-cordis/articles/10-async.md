@@ -10,42 +10,42 @@
 const slow = {
   inject: ['tools'],
   async apply(ctx: Context) {
-    await delay(10)
-    const registry = ctx.get('tools') as ToolRegistry
-    ctx.effect(() => registry.register(runTestsTool))
+    await delay(10);
+    const registry = ctx.get('tools') as ToolRegistry;
+    ctx.effect(() => registry.register(runTestsTool));
   },
-}
+};
 ```
 
 `app.plugin(slow)` 返回时，插件还没有装完：
 
 ```ts
-const slowCtx = app.plugin(slow)
-slowCtx.state // 'loading'
-await app.settle()
-slowCtx.state // 'active'
+const slowCtx = app.plugin(slow);
+slowCtx.state; // 'loading'
+await app.settle();
+slowCtx.state; // 'active'
 ```
 
 类型上，`PluginResult` 多了 Promise；另外新增一个内部的取消信号 `CANCELLED`，后面会用到：
 
 ``` {.ts #types/plugin .redefine}
-export type PluginResult = EffectResult | Promise<unknown>
+export type PluginResult = EffectResult | Promise<unknown>;
 
 export interface PluginObject {
-  name?: string
-  inject?: readonly string[]
-  apply: (ctx: Context) => PluginResult
+  name?: string;
+  inject?: readonly string[];
+  apply: (ctx: Context) => PluginResult;
 }
 
 export type PluginFunction = ((ctx: Context) => PluginResult) & {
-  inject?: readonly string[]
-}
+  inject?: readonly string[];
+};
 
-export type Plugin = PluginFunction | PluginObject
+export type Plugin = PluginFunction | PluginObject;
 
-export type FiberState = 'waiting' | 'loading' | 'active' | 'failed' | 'disposed'
+export type FiberState = 'waiting' | 'loading' | 'active' | 'failed' | 'disposed';
 
-const CANCELLED = Symbol('cancelled')
+const CANCELLED = Symbol('cancelled');
 ```
 
 ## 加载途中的依赖变化
@@ -63,9 +63,9 @@ const CANCELLED = Symbol('cancelled')
 为此 `Fiber` 增加三个字段：
 
 ``` {.ts #fiber/fields .append}
-  #activation = 0
-  #stale = false
-  #run: Promise<void> | null = null
+  #activation = 0;
+  #stale = false;
+  #run: Promise<void> | null = null;
 ```
 
 `#activation` 是激活编号，每次开始加载或开始停用都加一；一次加载记下开始时的编号，结束时编号变了就说明过期。`#stale` 表示当前这次激活已经作废。`#run` 保存正在进行的异步加载。
@@ -76,53 +76,53 @@ const CANCELLED = Symbol('cancelled')
 
 ``` {.ts #fiber/schedule .redefine}
   schedule(): void | Promise<void> {
-    if (this.state === 'disposed') return
+    if (this.state === 'disposed') return;
     if (!this.#depsReady()) {
-      this.state = 'waiting'
-      return
+      this.state = 'waiting';
+      return;
     }
-    const token = ++this.#activation
-    this.#stale = false
-    this.state = 'loading'
-    this.committed = new Map(this.deps.map((key) => [key, this.runtime.services.get(key)!]))
+    const token = ++this.#activation;
+    this.#stale = false;
+    this.state = 'loading';
+    this.committed = new Map(this.deps.map((key) => [key, this.runtime.services.get(key)!]));
 
-    let value: PluginResult
+    let value: PluginResult;
     try {
-      value = this.apply!(this.ctx)
-      if (!isThenable(value)) this.#adoptResult(value)
+      value = this.apply!(this.ctx);
+      if (!isThenable(value)) this.#adoptResult(value);
     } catch (error) {
-      this.#stale = true
-      return this.#failSync(error)
+      this.#stale = true;
+      return this.#failSync(error);
     }
     if (isThenable(value)) {
-      this.#run = this.#finishAsync(value, token)
-      return this.runtime.track(this.#run)
+      this.#run = this.#finishAsync(value, token);
+      return this.runtime.track(this.#run);
     }
-    this.state = 'active'
+    this.state = 'active';
   }
 
   #depsReady(): boolean {
-    return this.deps.every((key) => this.runtime.services.has(key))
+    return this.deps.every((key) => this.runtime.services.has(key));
   }
 
   async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> {
-    const current = () => token === this.#activation && this.state !== 'disposed'
+    const current = () => token === this.#activation && this.state !== 'disposed';
     try {
-      const value = await promise
-      if (!current()) return
-      this.#adoptResult(value)
-      if (current()) this.state = 'active'
+      const value = await promise;
+      if (!current()) return;
+      this.#adoptResult(value);
+      if (current()) this.state = 'active';
     } catch (error) {
-      if (!current()) return
-      this.#stale = true
+      if (!current()) return;
+      this.#stale = true;
       try {
-        await this.#trackClosing(this.#teardown())
+        await this.#trackClosing(this.#teardown());
       } catch (cleanupError) {
-        this.runtime.errors.push(cleanupError)
+        this.runtime.errors.push(cleanupError);
       }
-      if (this.state !== 'disposed') this.state = 'failed'
-      this.recordError(error)
-      this.#detach()
+      if (this.state !== 'disposed') this.state = 'failed';
+      this.recordError(error);
+      this.#detach();
     }
   }
 ```
@@ -141,11 +141,11 @@ const CANCELLED = Symbol('cancelled')
 
 ``` {.ts #fiber/assert-effect .redefine}
   #assertCanEffect(): void {
-    if (this.state === 'disposed') throw new Error('context is already disposed')
+    if (this.state === 'disposed') throw new Error('context is already disposed');
     if (this.state !== 'loading' && this.state !== 'active') {
-      throw new Error('cannot create effect on inactive context')
+      throw new Error('cannot create effect on inactive context');
     }
-    if (this.#stale) throw CANCELLED
+    if (this.#stale) throw CANCELLED;
   }
 ```
 
@@ -159,15 +159,15 @@ const CANCELLED = Symbol('cancelled')
 
 ``` {.ts #fiber/shutdown .redefine}
   #shutdown(next: 'waiting' | 'disposed'): void | Promise<void> {
-    const pending = this.state === 'loading' ? this.#run : null
-    if (next === 'disposed') this.state = 'disposed'
-    this.#activation += 1
-    this.#stale = true
+    const pending = this.state === 'loading' ? this.#run : null;
+    if (next === 'disposed') this.state = 'disposed';
+    this.#activation += 1;
+    this.#stale = true;
     const release = () => {
-      this.#run = null
-      return this.#release(next)
-    }
-    return andThen(this.#withdrawServices(), () => (pending ? pending.then(release) : release()))
+      this.#run = null;
+      return this.#release(next);
+    };
+    return andThen(this.#withdrawServices(), () => (pending ? pending.then(release) : release()));
   }
 ```
 
@@ -200,309 +200,319 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/1
 ```
 
 ``` {.ts file=test/10-async.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install, type Context, type Plugin } from '../src/10-async.ts'
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
+import { install, type Context, type Plugin } from '../src/10-async.ts';
+import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 test('异步插件加载完成后进入 active', async () => {
-  const tools = new ToolRegistry()
-  const log: string[] = []
+  const tools = new ToolRegistry();
+  const log: string[] = [];
   const slow = {
     inject: ['tools'],
     async apply(ctx: Context) {
-      await delay(10)
-      log.push('after await')
+      await delay(10);
+      log.push('after await');
       ctx.effect(() => {
-        const dispose = (ctx.get('tools') as ToolRegistry).register(runTestsTool)
-        log.push('registered')
+        const dispose = (ctx.get('tools') as ToolRegistry).register(runTestsTool);
+        log.push('registered');
         return () => {
-          log.push('unregistered')
-          dispose()
-        }
-      })
+          log.push('unregistered');
+          dispose();
+        };
+      });
     },
-  }
+  };
 
-  const app = install((ctx) => ctx.provide('tools', tools))
-  const slowCtx = app.plugin(slow)
-  assert.equal(slowCtx.state, 'loading')
-  await app.settle()
-  assert.equal(slowCtx.state, 'active')
-  assert.deepEqual(tools.names(), ['run_tests'])
-  assert.deepEqual(log, ['after await', 'registered'])
-  await app.dispose()
-  assert.deepEqual(log, ['after await', 'registered', 'unregistered'])
-})
+  const app = install((ctx) => ctx.provide('tools', tools));
+  const slowCtx = app.plugin(slow);
+  assert.equal(slowCtx.state, 'loading');
+  await app.settle();
+  assert.equal(slowCtx.state, 'active');
+  assert.deepEqual(tools.names(), ['run_tests']);
+  assert.deepEqual(log, ['after await', 'registered']);
+  await app.dispose();
+  assert.deepEqual(log, ['after await', 'registered', 'unregistered']);
+});
 
 test('加载途中 provider 退出，旧加载不会完成注册，新 provider 就绪后重来', async () => {
-  const registryA = new ToolRegistry()
-  const registryB = new ToolRegistry()
-  const log: string[] = []
-  let releaseGate!: () => void
+  const registryA = new ToolRegistry();
+  const registryB = new ToolRegistry();
+  const log: string[] = [];
+  let releaseGate!: () => void;
   const gate = new Promise<void>((resolve) => {
-    releaseGate = resolve
-  })
+    releaseGate = resolve;
+  });
 
   const slow = {
     inject: ['tools'],
     async apply(ctx: Context) {
-      log.push('start load')
-      await gate
-      const registry = ctx.get('tools') as ToolRegistry
+      log.push('start load');
+      await gate;
+      const registry = ctx.get('tools') as ToolRegistry;
       ctx.effect(() => {
-        const dispose = registry.register(runTestsTool)
-        log.push('registered')
+        const dispose = registry.register(runTestsTool);
+        log.push('registered');
         return () => {
-          log.push('unregistered')
-          dispose()
-        }
-      })
+          log.push('unregistered');
+          dispose();
+        };
+      });
     },
-  }
+  };
 
-  const app = install()
-  const a = app.plugin((ctx) => ctx.provide('tools', registryA))
-  const slowCtx = app.plugin(slow)
-  assert.equal(slowCtx.state, 'loading')
+  const app = install();
+  const a = app.plugin((ctx) => ctx.provide('tools', registryA));
+  const slowCtx = app.plugin(slow);
+  assert.equal(slowCtx.state, 'loading');
 
-  const disposing = a.dispose()
-  assert.equal(slowCtx.state, 'loading')
-  releaseGate()
-  await disposing
-  await app.settle()
-  assert.equal(slowCtx.state, 'waiting')
-  assert.deepEqual(registryA.names(), [])
-  assert.deepEqual(registryB.names(), [])
-  assert.equal(log.includes('registered'), false)
+  const disposing = a.dispose();
+  assert.equal(slowCtx.state, 'loading');
+  releaseGate();
+  await disposing;
+  await app.settle();
+  assert.equal(slowCtx.state, 'waiting');
+  assert.deepEqual(registryA.names(), []);
+  assert.deepEqual(registryB.names(), []);
+  assert.equal(log.includes('registered'), false);
 
-  app.plugin((ctx) => ctx.provide('tools', registryB))
-  await app.settle()
-  assert.equal(slowCtx.state, 'active')
-  assert.deepEqual(registryA.names(), [])
-  assert.deepEqual(registryB.names(), ['run_tests'])
-  assert.equal(log.filter((entry) => entry === 'registered').length, 1)
-  assert.deepEqual(app.runtime.errors, [])
-  await app.dispose()
-})
+  app.plugin((ctx) => ctx.provide('tools', registryB));
+  await app.settle();
+  assert.equal(slowCtx.state, 'active');
+  assert.deepEqual(registryA.names(), []);
+  assert.deepEqual(registryB.names(), ['run_tests']);
+  assert.equal(log.filter((entry) => entry === 'registered').length, 1);
+  assert.deepEqual(app.runtime.errors, []);
+  await app.dispose();
+});
 
 test('同步 apply 抛错且回滚含异步 disposer 时，plugin() 不抛错，清理后停在 failed', async () => {
-  let releaseGate!: () => void
+  let releaseGate!: () => void;
   const gate = new Promise<void>((resolve) => {
-    releaseGate = resolve
-  })
-  const app = install()
+    releaseGate = resolve;
+  });
+  const app = install();
   const failingCtx = app.plugin((ctx) => {
     ctx.effect(() => async () => {
-      await gate
-    })
-    throw new Error('sync cleanup boom')
-  })
-  assert.equal(failingCtx.state, 'loading')
+      await gate;
+    });
+    throw new Error('sync cleanup boom');
+  });
+  assert.equal(failingCtx.state, 'loading');
 
-  releaseGate()
-  await app.settle()
-  assert.equal(failingCtx.state, 'failed')
-  assert.equal(app.fiber.children.length, 0)
-  assert.equal(app.runtime.fibers.size, 0)
+  releaseGate();
+  await app.settle();
+  assert.equal(failingCtx.state, 'failed');
+  assert.equal(app.fiber.children.length, 0);
+  assert.equal(app.runtime.fibers.size, 0);
   assert.equal(
-    app.runtime.errors.filter((error) => error instanceof Error && error.message === 'sync cleanup boom').length,
+    app.runtime.errors.filter(
+      (error) => error instanceof Error && error.message === 'sync cleanup boom',
+    ).length,
     1,
-  )
-  await app.dispose()
-})
+  );
+  await app.dispose();
+});
 
 test('异步插件失败会回滚并停在 failed', async () => {
-  const tools = new ToolRegistry()
+  const tools = new ToolRegistry();
   const failing = async (ctx: Context) => {
-    await delay(5)
-    ctx.effect(() => tools.register(runTestsTool))
-    throw new Error('async boom')
-  }
+    await delay(5);
+    ctx.effect(() => tools.register(runTestsTool));
+    throw new Error('async boom');
+  };
 
-  const app = install()
-  const failingCtx = app.plugin(failing)
-  await app.settle()
-  assert.equal(failingCtx.state, 'failed')
-  assert.deepEqual(tools.names(), [])
-  assert.equal(app.runtime.errors.some((error) => error instanceof Error && error.message === 'async boom'), true)
-  await app.dispose()
-})
+  const app = install();
+  const failingCtx = app.plugin(failing);
+  await app.settle();
+  assert.equal(failingCtx.state, 'failed');
+  assert.deepEqual(tools.names(), []);
+  assert.equal(
+    app.runtime.errors.some((error) => error instanceof Error && error.message === 'async boom'),
+    true,
+  );
+  await app.dispose();
+});
 
 test('加载途中先卸载 A、紧接着装上 B，过期加载结束后只重新加载一次', async () => {
-  const registryA = new ToolRegistry()
-  const registryB = new ToolRegistry()
-  let releaseGate!: () => void
+  const registryA = new ToolRegistry();
+  const registryB = new ToolRegistry();
+  let releaseGate!: () => void;
   const gate = new Promise<void>((resolve) => {
-    releaseGate = resolve
-  })
-  let applies = 0
+    releaseGate = resolve;
+  });
+  let applies = 0;
 
   const slow = {
     inject: ['tools'],
     async apply(ctx: Context) {
-      applies += 1
-      if (applies === 1) await gate
-      const registry = ctx.get('tools') as ToolRegistry
-      ctx.effect(() => registry.register(runTestsTool))
+      applies += 1;
+      if (applies === 1) await gate;
+      const registry = ctx.get('tools') as ToolRegistry;
+      ctx.effect(() => registry.register(runTestsTool));
     },
-  }
+  };
 
-  const app = install()
-  const a = app.plugin((ctx) => ctx.provide('tools', registryA))
-  const slowCtx = app.plugin(slow)
-  const disposing = a.dispose()
-  app.plugin((ctx) => ctx.provide('tools', registryB))
-  releaseGate()
-  await disposing
-  await app.settle()
+  const app = install();
+  const a = app.plugin((ctx) => ctx.provide('tools', registryA));
+  const slowCtx = app.plugin(slow);
+  const disposing = a.dispose();
+  app.plugin((ctx) => ctx.provide('tools', registryB));
+  releaseGate();
+  await disposing;
+  await app.settle();
 
-  assert.equal(applies, 2)
-  assert.equal(slowCtx.state, 'active')
-  assert.deepEqual(registryA.names(), [])
-  assert.deepEqual(registryB.names(), ['run_tests'])
-  assert.deepEqual(app.runtime.errors, [])
-  await app.dispose()
-})
+  assert.equal(applies, 2);
+  assert.equal(slowCtx.state, 'active');
+  assert.deepEqual(registryA.names(), []);
+  assert.deepEqual(registryB.names(), ['run_tests']);
+  assert.deepEqual(app.runtime.errors, []);
+  await app.dispose();
+});
 
 test('异步回滚期间被卸载的 fiber 保持 disposed，错误照样记录', async () => {
   for (const kind of ['sync apply', 'async apply'] as const) {
-    let releaseGate!: () => void
+    let releaseGate!: () => void;
     const gate = new Promise<void>((resolve) => {
-      releaseGate = resolve
-    })
-    const app = install()
+      releaseGate = resolve;
+    });
+    const app = install();
     const failingCtx = app.plugin((ctx) => {
-      const register = () => ctx.effect(() => async () => {
-        await gate
-      })
+      const register = () =>
+        ctx.effect(() => async () => {
+          await gate;
+        });
       if (kind === 'sync apply') {
-        register()
-        throw new Error(kind)
+        register();
+        throw new Error(kind);
       }
       return delay(1).then(() => {
-        register()
-        throw new Error(kind)
-      })
-    })
-    await delay(5)
+        register();
+        throw new Error(kind);
+      });
+    });
+    await delay(5);
 
-    const disposing = failingCtx.dispose()
-    releaseGate()
-    await disposing
-    await app.settle()
+    const disposing = failingCtx.dispose();
+    releaseGate();
+    await disposing;
+    await app.settle();
 
-    assert.equal(failingCtx.state, 'disposed', kind)
-    assert.equal(app.fiber.children.length, 0, kind)
-    assert.equal(app.runtime.errors.some((error) => error instanceof Error && error.message === kind), true, kind)
-    await app.dispose()
+    assert.equal(failingCtx.state, 'disposed', kind);
+    assert.equal(app.fiber.children.length, 0, kind);
+    assert.equal(
+      app.runtime.errors.some((error) => error instanceof Error && error.message === kind),
+      true,
+      kind,
+    );
+    await app.dispose();
   }
-})
+});
 
 test('异步回滚期间依赖发生变化，失败的插件不会重新加载', async () => {
-  let releaseGate!: () => void
+  let releaseGate!: () => void;
   const gate = new Promise<void>((resolve) => {
-    releaseGate = resolve
-  })
-  const app = install()
+    releaseGate = resolve;
+  });
+  const app = install();
   const provider = (ctx: Context) => {
-    ctx.provide('tools', new ToolRegistry())
-  }
-  const oldProvider = app.plugin(provider)
-  let runs = 0
+    ctx.provide('tools', new ToolRegistry());
+  };
+  const oldProvider = app.plugin(provider);
+  let runs = 0;
   const failing = app.plugin({
     inject: ['tools'],
     async apply(ctx: Context) {
-      runs++
+      runs++;
       ctx.effect(() => async () => {
-        await gate
-      })
-      await delay(1)
-      throw new Error('async failure')
+        await gate;
+      });
+      await delay(1);
+      throw new Error('async failure');
     },
-  })
-  await delay(5)
-  assert.equal(failing.state, 'loading')
+  });
+  await delay(5);
+  assert.equal(failing.state, 'loading');
 
-  const swapping = oldProvider.dispose()
-  app.plugin(provider)
-  releaseGate()
-  await swapping
-  await app.settle()
+  const swapping = oldProvider.dispose();
+  app.plugin(provider);
+  releaseGate();
+  await swapping;
+  await app.settle();
 
-  assert.equal(failing.state, 'failed')
-  assert.equal(runs, 1)
-  await app.dispose()
-})
+  assert.equal(failing.state, 'failed');
+  assert.equal(runs, 1);
+  await app.dispose();
+});
 
 function permutations<T>(items: T[]): T[][] {
-  if (items.length <= 1) return [items.slice()]
-  const result: T[][] = []
+  if (items.length <= 1) return [items.slice()];
+  const result: T[][] = [];
   for (let index = 0; index < items.length; index++) {
-    const rest = items.slice(0, index).concat(items.slice(index + 1))
-    for (const suffix of permutations(rest)) result.push([items[index], ...suffix])
+    const rest = items.slice(0, index).concat(items.slice(index + 1));
+    for (const suffix of permutations(rest)) result.push([items[index], ...suffix]);
   }
-  return result
+  return result;
 }
 
 test('异步插件以任意顺序安装、以随机先后完成，稳定后的可观察状态相同', async () => {
-  let seed = 20261228
+  let seed = 20261228;
   const random = () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648
-    return seed / 2147483648
-  }
-  const jitter = () => delay(Math.floor(random() * 5))
-  const observations: unknown[] = []
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const jitter = () => delay(Math.floor(random() * 5));
+  const observations: unknown[] = [];
 
   for (let round = 0; round < 4; round++) {
     for (const order of permutations([0, 1, 2])) {
-      const tools = new ToolRegistry()
+      const tools = new ToolRegistry();
       const plugins: Plugin[] = [
         {
           name: 'tools',
           async apply(ctx) {
-            await jitter()
-            ctx.effect(() => tools.register(runTestsTool))
-            ctx.provide('tools', tools)
+            await jitter();
+            ctx.effect(() => tools.register(runTestsTool));
+            ctx.provide('tools', tools);
           },
         },
         {
           name: 'api',
           inject: ['tools'],
           async apply(ctx) {
-            await jitter()
-            ctx.provide('api', { tools: ctx.get('tools') })
+            await jitter();
+            ctx.provide('api', { tools: ctx.get('tools') });
           },
         },
         {
           name: 'list',
           inject: ['api'],
           async apply(ctx) {
-            await jitter()
-            const api = ctx.get('api') as { tools: ToolRegistry }
-            ctx.effect(() => api.tools.register({ name: 'list_files', description: '列出文件' }))
+            await jitter();
+            const api = ctx.get('api') as { tools: ToolRegistry };
+            ctx.effect(() => api.tools.register({ name: 'list_files', description: '列出文件' }));
           },
         },
-      ]
+      ];
 
-      const app = install()
-      const contexts = order.map((index) => app.plugin(plugins[index]))
+      const app = install();
+      const contexts = order.map((index) => app.plugin(plugins[index]));
       if (round % 2 === 1) {
-        await jitter()
-        await contexts[order.indexOf(0)].dispose()
-        app.plugin(plugins[0])
+        await jitter();
+        await contexts[order.indexOf(0)].dispose();
+        app.plugin(plugins[0]);
       }
-      await app.settle()
+      await app.settle();
 
       observations.push({
         tools: tools.names(),
         states: Object.fromEntries(app.fiber.children.map((fiber) => [fiber.name, fiber.state])),
         errors: app.runtime.errors.length,
-      })
-      await app.dispose()
+      });
+      await app.dispose();
     }
   }
 
@@ -511,9 +521,9 @@ test('异步插件以任意顺序安装、以随机先后完成，稳定后的�
       tools: ['list_files', 'run_tests'],
       states: { tools: 'active', api: 'active', list: 'active' },
       errors: 0,
-    })
+    });
   }
-})
+});
 ```
 
 ## 练习

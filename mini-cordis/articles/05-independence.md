@@ -7,17 +7,17 @@
 假设有一个提示符，初值是 `$ `。插件只拿到一个“设为某个值”的接口，于是它这样写 disposer：
 
 ```ts
-let current = '$ '
+let current = '$ ';
 
 const setPrompt = (value: string) => (ctx: Context) => {
   ctx.effect(() => {
-    const previous = current
-    current = value
+    const previous = current;
+    current = value;
     return () => {
-      current = previous
-    }
-  })
-}
+      current = previous;
+    };
+  });
+};
 ```
 
 插件 A 设成 `λ> `，插件 B 再设成 `# `。现在卸掉 A：A 的 disposer 把 `previous`（也就是 `$ `）写回去，B 设的 `# ` 被冲掉了。此时 B 还处于活跃状态，它以为自己设置的值还在。
@@ -37,28 +37,28 @@ const setPrompt = (value: string) => (ctx: Context) => {
 `scenarios/settings.ts` 把提示符改成第三种：
 
 ``` {.ts file=scenarios/settings.ts}
-import type { Disposer } from '../src/03-failure.ts'
+import type { Disposer } from '../src/03-failure.ts';
 
 export class Setting<T> {
-  #default: T
-  #entries: Array<{ id: number; value: T }> = []
-  #nextId = 1
+  #default: T;
+  #entries: Array<{ id: number; value: T }> = [];
+  #nextId = 1;
 
   constructor(defaultValue: T) {
-    this.#default = defaultValue
+    this.#default = defaultValue;
   }
 
   get(): T {
-    const last = this.#entries[this.#entries.length - 1]
-    return last ? last.value : this.#default
+    const last = this.#entries[this.#entries.length - 1];
+    return last ? last.value : this.#default;
   }
 
   register(value: T): Disposer {
-    const entry = { id: this.#nextId++, value }
-    this.#entries.push(entry)
+    const entry = { id: this.#nextId++, value };
+    this.#entries.push(entry);
     return () => {
-      this.#entries = this.#entries.filter((item) => item !== entry)
-    }
+      this.#entries = this.#entries.filter((item) => item !== entry);
+    };
   }
 }
 ```
@@ -80,85 +80,85 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 ```
 
 ``` {.ts file=test/05-independence.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install, type Context } from '../src/03-failure.ts'
-import { Setting } from '../scenarios/settings.ts'
-import type { Tool } from '../scenarios/tools.ts'
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
+import { install, type Context } from '../src/03-failure.ts';
+import { Setting } from '../scenarios/settings.ts';
+import type { Tool } from '../scenarios/tools.ts';
+import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
 test('两个插件在同一张表里各登记各的 tool，卸载互不影响', async () => {
-  const tools = new ToolRegistry()
-  const listFilesTool: Tool = { name: 'list_files', description: '列出文件' }
-  const app = install()
+  const tools = new ToolRegistry();
+  const listFilesTool: Tool = { name: 'list_files', description: '列出文件' };
+  const app = install();
 
   const a = app.plugin((ctx) => {
-    ctx.effect(() => tools.register(runTestsTool))
-  })
+    ctx.effect(() => tools.register(runTestsTool));
+  });
   const b = app.plugin((ctx) => {
-    ctx.effect(() => tools.register(listFilesTool))
-  })
+    ctx.effect(() => tools.register(listFilesTool));
+  });
 
-  assert.deepEqual(tools.names(), ['list_files', 'run_tests'])
-  await a.dispose()
-  assert.deepEqual(tools.names(), ['list_files'])
-  await b.dispose()
-  assert.deepEqual(tools.names(), [])
-  await app.dispose()
-})
+  assert.deepEqual(tools.names(), ['list_files', 'run_tests']);
+  await a.dispose();
+  assert.deepEqual(tools.names(), ['list_files']);
+  await b.dispose();
+  assert.deepEqual(tools.names(), []);
+  await app.dispose();
+});
 
 test('写回旧值的撤销会覆盖后面的修改；按登记撤销不会', async () => {
-  let current = '$ '
+  let current = '$ ';
   const naive = (value: string) => (ctx: Context) => {
     ctx.effect(() => {
-      const previous = current
-      current = value
+      const previous = current;
+      current = value;
       return () => {
-        current = previous
-      }
-    })
-  }
+        current = previous;
+      };
+    });
+  };
 
-  const setting = new Setting<string>('$ ')
+  const setting = new Setting<string>('$ ');
   const entry = (value: string) => (ctx: Context) => {
-    ctx.effect(() => setting.register(value))
-  }
+    ctx.effect(() => setting.register(value));
+  };
 
-  const naiveApp = install()
-  const naiveA = naiveApp.plugin(naive('λ> '))
-  naiveApp.plugin(naive('# '))
-  assert.equal(current, '# ')
-  await naiveA.dispose()
-  assert.equal(current, '$ ')
-  await naiveApp.dispose()
-  assert.equal(current, 'λ> ')
+  const naiveApp = install();
+  const naiveA = naiveApp.plugin(naive('λ> '));
+  naiveApp.plugin(naive('# '));
+  assert.equal(current, '# ');
+  await naiveA.dispose();
+  assert.equal(current, '$ ');
+  await naiveApp.dispose();
+  assert.equal(current, 'λ> ');
 
-  const entryApp = install()
-  const entryA = entryApp.plugin(entry('λ> '))
-  entryApp.plugin(entry('# '))
-  await entryA.dispose()
-  assert.equal(setting.get(), '# ')
-  await entryApp.dispose()
-  assert.equal(setting.get(), '$ ')
-})
+  const entryApp = install();
+  const entryA = entryApp.plugin(entry('λ> '));
+  entryApp.plugin(entry('# '));
+  await entryA.dispose();
+  assert.equal(setting.get(), '# ');
+  await entryApp.dispose();
+  assert.equal(setting.get(), '$ ');
+});
 
 test('撞名 tool 的插件整体回滚，先登记的插件不受影响', () => {
-  const tools = new ToolRegistry()
+  const tools = new ToolRegistry();
   const app = install((ctx) => {
-    ctx.effect(() => tools.register(runTestsTool))
-  })
+    ctx.effect(() => tools.register(runTestsTool));
+  });
 
   assert.throws(
     () =>
       app.plugin((ctx) => {
-        ctx.effect(() => tools.register({ name: 'list_files', description: '列出文件' }))
-        ctx.effect(() => tools.register(runTestsTool))
+        ctx.effect(() => tools.register({ name: 'list_files', description: '列出文件' }));
+        ctx.effect(() => tools.register(runTestsTool));
       }),
     /already registered/,
-  )
-  assert.deepEqual(tools.names(), ['run_tests'])
-})
+  );
+  assert.deepEqual(tools.names(), ['run_tests']);
+});
 ```
 
 ## 练习

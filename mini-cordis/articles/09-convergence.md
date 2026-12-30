@@ -18,10 +18,8 @@ tools -> api -> list
 observations.push({
   order,
   tools: tools.names(),
-  states: Object.fromEntries(
-    app.fiber.children.map((fiber) => [fiber.name, fiber.state]),
-  ),
-})
+  states: Object.fromEntries(app.fiber.children.map((fiber) => [fiber.name, fiber.state])),
+});
 ```
 
 6 次运行的工具表都是 `['list_files', 'run_tests']`，每个命名插件的状态都是 `active`。去掉排列序号后，6 份观察结果完全相同。
@@ -43,84 +41,82 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 ```
 
 ``` {.ts file=test/09-convergence.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install, type Plugin } from '../src/08-exit-order.ts'
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
+import { install, type Plugin } from '../src/08-exit-order.ts';
+import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
 function permutations<T>(items: T[]): T[][] {
-  if (items.length <= 1) return [items.slice()]
-  const result: T[][] = []
+  if (items.length <= 1) return [items.slice()];
+  const result: T[][] = [];
   for (let index = 0; index < items.length; index++) {
-    const rest = items.slice(0, index).concat(items.slice(index + 1))
-    for (const suffix of permutations(rest)) result.push([items[index], ...suffix])
+    const rest = items.slice(0, index).concat(items.slice(index + 1));
+    for (const suffix of permutations(rest)) result.push([items[index], ...suffix]);
   }
-  return result
+  return result;
 }
 
 test('同一组插件以任意顺序安装，稳定后的可观察状态相同', async () => {
-  const observations: unknown[] = []
+  const observations: unknown[] = [];
 
   for (const order of permutations([0, 1, 2])) {
-    const tools = new ToolRegistry()
-    const api = { tools }
+    const tools = new ToolRegistry();
+    const api = { tools };
     const providers: Plugin[] = [
       {
         name: 'tools',
         apply(ctx) {
-          ctx.effect(() => tools.register(runTestsTool))
-          ctx.provide('tools', tools)
+          ctx.effect(() => tools.register(runTestsTool));
+          ctx.provide('tools', tools);
         },
       },
       {
         name: 'api',
         inject: ['tools'],
         apply(ctx) {
-          const registry = ctx.get('tools') as ToolRegistry
-          ctx.provide('api', { tools: registry })
+          const registry = ctx.get('tools') as ToolRegistry;
+          ctx.provide('api', { tools: registry });
         },
       },
       {
         name: 'list',
         inject: ['api'],
         apply(ctx) {
-          const service = ctx.get('api') as typeof api
-          ctx.effect(() => service.tools.register({ name: 'list_files', description: '列出文件' }))
+          const service = ctx.get('api') as typeof api;
+          ctx.effect(() => service.tools.register({ name: 'list_files', description: '列出文件' }));
         },
       },
-    ]
+    ];
 
-    const app = install()
-    for (const index of order) app.plugin(providers[index])
-    await app.settle()
+    const app = install();
+    for (const index of order) app.plugin(providers[index]);
+    await app.settle();
 
     observations.push({
       order,
       tools: tools.names(),
-      states: Object.fromEntries(
-        app.fiber.children.map((fiber) => [fiber.name, fiber.state]),
-      ),
-    })
-    await app.dispose()
+      states: Object.fromEntries(app.fiber.children.map((fiber) => [fiber.name, fiber.state])),
+    });
+    await app.dispose();
   }
 
   const normalized = observations.map((entry) => {
     const { order: _order, ...rest } = entry as {
-      order: number[]
-      tools: string[]
-      states: Record<string, string>
-    }
-    return rest
-  })
+      order: number[];
+      tools: string[];
+      states: Record<string, string>;
+    };
+    return rest;
+  });
   for (const entry of normalized) {
-    assert.deepEqual(entry, normalized[0])
+    assert.deepEqual(entry, normalized[0]);
   }
   assert.deepEqual(normalized[0], {
     tools: ['list_files', 'run_tests'],
     states: { tools: 'active', api: 'active', list: 'active' },
-  })
-})
+  });
+});
 ```
 
 ## 练习

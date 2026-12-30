@@ -18,14 +18,14 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 ``` {.ts #fiber/withdraw}
   #withdrawServices(): void | Promise<void> {
-    const records = [...this.runtime.services.values()].filter((record) => record.owner === this)
-    for (const record of records) this.runtime.services.delete(record.key)
-    let task: Promise<void> | undefined
+    const records = [...this.runtime.services.values()].filter((record) => record.owner === this);
+    for (const record of records) this.runtime.services.delete(record.key);
+    let task: Promise<void> | undefined;
     for (const record of records) {
-      const result = this.runtime.notify(record.key)
-      if (isThenable(result)) task = task ? task.then(() => result) : result
+      const result = this.runtime.notify(record.key);
+      if (isThenable(result)) task = task ? task.then(() => result) : result;
     }
-    return task
+    return task;
   }
 ```
 
@@ -35,38 +35,38 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 ``` {.ts #fiber/exit .redefine}
   deactivate(): void | Promise<void> {
-    if (this.state === 'disposed' || this.state === 'waiting') return
-    if (this.#closing) return this.#closing
-    return this.#trackClosing(this.#shutdown('waiting'))
+    if (this.state === 'disposed' || this.state === 'waiting') return;
+    if (this.#closing) return this.#closing;
+    return this.#trackClosing(this.#shutdown('waiting'));
   }
 
   dispose(): void | Promise<void> {
-    if (this.state === 'disposed') return this.#closing ?? undefined
-    const closing = this.#closing
+    if (this.state === 'disposed') return this.#closing ?? undefined;
+    const closing = this.#closing;
     if (closing) {
-      this.state = 'disposed'
-      const release = () => this.#release('disposed')
-      return this.#trackClosing(closing.then(release, release))
+      this.state = 'disposed';
+      const release = () => this.#release('disposed');
+      return this.#trackClosing(closing.then(release, release));
     }
-    return this.#trackClosing(this.#shutdown('disposed'))
+    return this.#trackClosing(this.#shutdown('disposed'));
   }
 
   #release(next: 'waiting' | 'disposed'): void | Promise<void> {
     return andFinally(
       () => this.#teardown(),
       () => {
-        this.committed.clear()
-        if (next === 'disposed') this.#detach()
-        else if (this.state !== 'disposed') this.state = 'waiting'
+        this.committed.clear();
+        if (next === 'disposed') this.#detach();
+        else if (this.state !== 'disposed') this.state = 'waiting';
       },
-    )
+    );
   }
 ```
 
 ``` {.ts #fiber/shutdown}
   #shutdown(next: 'waiting' | 'disposed'): void | Promise<void> {
-    if (next === 'disposed') this.state = 'disposed'
-    return andThen(this.#withdrawServices(), () => this.#release(next))
+    if (next === 'disposed') this.state = 'disposed';
+    return andThen(this.#withdrawServices(), () => this.#release(next));
   }
 ```
 
@@ -110,99 +110,103 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 ```
 
 ``` {.ts file=test/08-exit-order.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install } from '../src/08-exit-order.ts'
+import { install } from '../src/08-exit-order.ts';
 
 test('撤销 provider 时先停完 consumer，再执行 provider 的清理', async () => {
-  const log: string[] = []
-  const db = { name: 'db' }
-  const api = { name: 'api' }
-  const app = install()
+  const log: string[] = [];
+  const db = { name: 'db' };
+  const api = { name: 'api' };
+  const app = install();
 
   const provider = app.plugin((ctx) => {
-    log.push('P:up')
-    ctx.provide('db', db)
-    ctx.effect(() => () => { log.push('P:down') })
-  })
+    log.push('P:up');
+    ctx.provide('db', db);
+    ctx.effect(() => () => {
+      log.push('P:down');
+    });
+  });
 
   const c1 = app.plugin({
     inject: ['db'],
     apply(ctx) {
-      log.push('C1:up')
-      ctx.provide('api', api)
+      log.push('C1:up');
+      ctx.provide('api', api);
       ctx.effect(() => () => {
-        log.push('C1:down')
-        assert.equal(ctx.get('db'), db)
-      })
+        log.push('C1:down');
+        assert.equal(ctx.get('db'), db);
+      });
     },
-  })
+  });
 
   const c2 = app.plugin({
     inject: ['db'],
     apply(ctx) {
-      log.push('C2:up')
-      ctx.effect(() => () => { log.push('C2:down') })
+      log.push('C2:up');
+      ctx.effect(() => () => {
+        log.push('C2:down');
+      });
     },
-  })
+  });
 
   const c3 = app.plugin({
     inject: ['api'],
     apply(ctx) {
-      log.push('C3:up')
+      log.push('C3:up');
       ctx.effect(() => () => {
-        log.push('C3:down')
-        assert.equal(ctx.get('api'), api)
-      })
+        log.push('C3:down');
+        assert.equal(ctx.get('api'), api);
+      });
     },
-  })
+  });
 
-  await app.settle()
-  assert.deepEqual(log, ['P:up', 'C1:up', 'C2:up', 'C3:up'])
+  await app.settle();
+  assert.deepEqual(log, ['P:up', 'C1:up', 'C2:up', 'C3:up']);
 
-  await provider.dispose()
-  await app.settle()
+  await provider.dispose();
+  await app.settle();
 
-  const index = (event: string) => log.indexOf(event)
-  assert.equal(index('C3:down') < index('C1:down'), true)
-  assert.equal(index('C1:down') < index('P:down'), true)
-  assert.equal(index('C2:down') < index('P:down'), true)
-  assert.equal(c1.state, 'waiting')
-  assert.equal(c2.state, 'waiting')
-  assert.equal(c3.state, 'waiting')
-  assert.deepEqual(app.runtime.errors, [])
+  const index = (event: string) => log.indexOf(event);
+  assert.equal(index('C3:down') < index('C1:down'), true);
+  assert.equal(index('C1:down') < index('P:down'), true);
+  assert.equal(index('C2:down') < index('P:down'), true);
+  assert.equal(c1.state, 'waiting');
+  assert.equal(c2.state, 'waiting');
+  assert.equal(c3.state, 'waiting');
+  assert.deepEqual(app.runtime.errors, []);
 
-  await app.dispose()
-})
+  await app.dispose();
+});
 
 test('provider 的 disposer 是异步的，也要等 consumer 的异步清理完成后才执行', async () => {
-  const log: string[] = []
-  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1))
-  const app = install()
+  const log: string[] = [];
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
+  const app = install();
 
   const provider = app.plugin((ctx) => {
-    ctx.provide('db', {})
+    ctx.provide('db', {});
     ctx.effect(() => async () => {
-      await tick()
-      log.push('P:closed')
-    })
-  })
+      await tick();
+      log.push('P:closed');
+    });
+  });
   app.plugin({
     inject: ['db'],
     apply(ctx) {
       ctx.effect(() => async () => {
-        await tick()
-        log.push('C:flushed')
-      })
+        await tick();
+        log.push('C:flushed');
+      });
     },
-  })
-  await app.settle()
+  });
+  await app.settle();
 
-  await provider.dispose()
-  assert.deepEqual(log, ['C:flushed', 'P:closed'])
-  await app.dispose()
-})
+  await provider.dispose();
+  assert.deepEqual(log, ['C:flushed', 'P:closed']);
+  await app.dispose();
+});
 ```
 
 ## 练习

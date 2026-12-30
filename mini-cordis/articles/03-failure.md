@@ -7,12 +7,12 @@
 看这个插件：
 
 ```ts
-const tools = new ToolRegistry()
+const tools = new ToolRegistry();
 
 install((ctx) => {
-  ctx.effect(() => tools.register(runTestsTool))
-  throw new Error('missing config')
-})
+  ctx.effect(() => tools.register(runTestsTool));
+  throw new Error('missing config');
+});
 ```
 
 第一行 effect 已经执行，`run_tests` 进了工具表；第二行抛出错误。如果把错误直接抛给调用方，工具表里就会留下一个属于“没装成功”的插件的 tool。以后修好配置再装一次，会撞上重名。
@@ -21,32 +21,32 @@ install((ctx) => {
 
 ``` {.ts #fiber/fail-sync .redefine}
   recordError(error: unknown): void {
-    this.error = error
-    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error)
+    this.error = error;
+    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error);
   }
 
   #failSync(error: unknown): void | Promise<void> {
     const finish = () => {
-      if (this.state !== 'disposed') this.state = 'failed'
-      this.recordError(error)
-      this.#detach()
-    }
-    let cleanup: void | Promise<void> = undefined
+      if (this.state !== 'disposed') this.state = 'failed';
+      this.recordError(error);
+      this.#detach();
+    };
+    let cleanup: void | Promise<void> = undefined;
     try {
-      cleanup = this.#teardown()
+      cleanup = this.#teardown();
     } catch (cleanupError) {
-      this.runtime.errors.push(cleanupError)
+      this.runtime.errors.push(cleanupError);
     }
     if (isThenable(cleanup)) {
       return this.#trackClosing(
         Promise.resolve(cleanup).then(finish, (cleanupError) => {
-          this.runtime.errors.push(cleanupError)
-          finish()
+          this.runtime.errors.push(cleanupError);
+          finish();
         }),
-      )
+      );
     }
-    finish()
-    throw error
+    finish();
+    throw error;
   }
 ```
 
@@ -75,14 +75,14 @@ mini-cordis 这样做是为了让同步路径保持同步：调用方不必为�
 
 ```ts
 ctx.effect(() => {
-  const runner = new TestRunner()
-  const stop = runner.start()
-  const unsubscribe = runner.onTestFinished(handleResult)
+  const runner = new TestRunner();
+  const stop = runner.start();
+  const unsubscribe = runner.onTestFinished(handleResult);
   return () => {
-    unsubscribe()
-    stop()
-  }
-})
+    unsubscribe();
+    stop();
+  };
+});
 ```
 
 问题在于 disposer 要到函数返回时才拿到。第二步抛错时，第一步启动的 runner 还没有交给 runtime，`#failSync()` 也就无从关闭它。
@@ -91,48 +91,48 @@ generator effect 把每一步的 disposer 分开交出来：
 
 ```ts
 ctx.effect(function* () {
-  const runner = new TestRunner()
-  yield runner.start()
-  yield runner.onTestFinished(handleResult)
-})
+  const runner = new TestRunner();
+  yield runner.start();
+  yield runner.onTestFinished(handleResult);
+});
 ```
 
 runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 disposer 就存起来，再继续执行下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 先逆序执行已经收集的 disposer，再把错误抛出去。runner 的关闭函数已经收集到了，所以 runner 仍会被关闭。下面在第 2 章的 `#fillRecord()` 上加上这层保护：
 
 ``` {.ts #fiber/fill-record .redefine}
   #fillRecord(record: EffectRecord, value: EffectResult): void {
-    if (value == null) return
+    if (value == null) return;
     if (typeof value === 'function') {
-      record.dispose = value
-      return
+      record.dispose = value;
+      return;
     }
-    if (!isIterator(value)) return
-    const disposers: Disposer[] = []
+    if (!isIterator(value)) return;
+    const disposers: Disposer[] = [];
     const undo = () =>
       chainTasks(
         disposers
           .slice()
           .reverse()
           .map((disposer) => () => disposer()),
-      )
+      );
     try {
       while (true) {
-        const step = value.next()
-        if (step.done) break
+        const step = value.next();
+        if (step.done) break;
         if (typeof step.value !== 'function') {
-          throw new TypeError('generator effect must yield disposers')
+          throw new TypeError('generator effect must yield disposers');
         }
-        disposers.push(step.value)
+        disposers.push(step.value);
       }
     } catch (error) {
       try {
-        this.runtime.track(undo())
+        this.runtime.track(undo());
       } catch (cleanupError) {
-        this.runtime.errors.push(cleanupError)
+        this.runtime.errors.push(cleanupError);
       }
-      throw error
+      throw error;
     }
-    record.dispose = undo
+    record.dispose = undo;
   }
 ```
 
@@ -160,110 +160,121 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 ```
 
 ``` {.ts file=test/03-failure.test.ts}
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
-import { install } from '../src/03-failure.ts'
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
+import { install } from '../src/03-failure.ts';
+import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
 test('插件初始化抛错时，已经登记的 tool 被撤销', () => {
-  const tools = new ToolRegistry()
+  const tools = new ToolRegistry();
 
   assert.throws(
     () =>
       install((ctx) => {
-        ctx.effect(() => tools.register(runTestsTool))
-        throw new Error('missing config')
+        ctx.effect(() => tools.register(runTestsTool));
+        throw new Error('missing config');
       }),
     /missing config/,
-  )
-  assert.deepEqual(tools.names(), [])
-})
+  );
+  assert.deepEqual(tools.names(), []);
+});
 
 test('generator effect 在中途抛错时撤销已经 yield 的步骤', () => {
-  const events: string[] = []
+  const events: string[] = [];
 
   assert.throws(
     () =>
       install((ctx) => {
         ctx.effect(function* () {
-          events.push('open')
-          yield () => { events.push('close') }
-          events.push('fail')
-          throw new Error('boom')
-        })
+          events.push('open');
+          yield () => {
+            events.push('close');
+          };
+          events.push('fail');
+          throw new Error('boom');
+        });
       }),
     /boom/,
-  )
-  assert.deepEqual(events, ['open', 'fail', 'close'])
-})
+  );
+  assert.deepEqual(events, ['open', 'fail', 'close']);
+});
 
 test('后续 effect 失败时，先前 effect 与失败 effect 的已完成步骤都被撤销', () => {
-  const events: string[] = []
+  const events: string[] = [];
 
   assert.throws(
     () =>
       install((ctx) => {
         ctx.effect(function* () {
-          events.push('open')
-          yield () => { events.push('close') }
-        })
+          events.push('open');
+          yield () => {
+            events.push('close');
+          };
+        });
         ctx.effect(function* () {
-          events.push('subscribe')
-          yield () => { events.push('unsubscribe') }
-          throw new Error('late failure')
-        })
+          events.push('subscribe');
+          yield () => {
+            events.push('unsubscribe');
+          };
+          throw new Error('late failure');
+        });
       }),
     /late failure/,
-  )
-  assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close'])
-})
+  );
+  assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close']);
+});
 
 test('异步回滚期间卸载：await dispose() 返回时回滚已完成，可以立即重装', async () => {
-  const tools = new ToolRegistry()
-  let releaseGate!: () => void
+  const tools = new ToolRegistry();
+  let releaseGate!: () => void;
   const gate = new Promise<void>((resolve) => {
-    releaseGate = resolve
-  })
-  const app = install()
+    releaseGate = resolve;
+  });
+  const app = install();
   const bad = app.plugin((ctx) => {
-    ctx.effect(() => tools.register(runTestsTool))
+    ctx.effect(() => tools.register(runTestsTool));
     ctx.effect(() => async () => {
-      await gate
-    })
-    throw new Error('init failed')
-  })
-  assert.deepEqual(tools.names(), ['run_tests'])
+      await gate;
+    });
+    throw new Error('init failed');
+  });
+  assert.deepEqual(tools.names(), ['run_tests']);
 
-  const disposing = bad.dispose()
-  assert.equal(bad.state, 'disposed')
-  setTimeout(releaseGate, 5)
-  await disposing
+  const disposing = bad.dispose();
+  assert.equal(bad.state, 'disposed');
+  setTimeout(releaseGate, 5);
+  await disposing;
 
-  assert.deepEqual(tools.names(), [])
-  assert.equal(app.runtime.errors.some((error) => error instanceof Error && error.message === 'init failed'), true)
+  assert.deepEqual(tools.names(), []);
+  assert.equal(
+    app.runtime.errors.some((error) => error instanceof Error && error.message === 'init failed'),
+    true,
+  );
   app.plugin((ctx) => {
-    ctx.effect(() => tools.register(runTestsTool))
-  })
-  assert.deepEqual(tools.names(), ['run_tests'])
-  await app.dispose()
-})
+    ctx.effect(() => tools.register(runTestsTool));
+  });
+  assert.deepEqual(tools.names(), ['run_tests']);
+  await app.dispose();
+});
 
 test('generator yield 了非函数时立即回滚', () => {
-  const events: string[] = []
+  const events: string[] = [];
 
   assert.throws(
     () =>
       install((ctx) => {
         ctx.effect(function* () {
-          yield () => { events.push('close') }
-          yield 'oops' as unknown as () => void
-        })
+          yield () => {
+            events.push('close');
+          };
+          yield 'oops' as unknown as () => void;
+        });
       }),
     /must yield disposers/,
-  )
-  assert.deepEqual(events, ['close'])
-})
+  );
+  assert.deepEqual(events, ['close']);
+});
 ```
 
 ## 练习
