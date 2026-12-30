@@ -1,6 +1,6 @@
 # mini-cordis（零）：LLM 之外的 harness
 
-环境不仅决定人，还决定 LLM。在对话界面中的 LLM 可以聊天；在 coding agent 中的 LLM 能做的事多得多，包括但不限于搜索仓库、编辑文件、运行测试，根据失败输出持续调整，近乎独立地完成一个复杂项目。这种差别来自模型所处的环境：由什么执行动作、模型会收到什么信息、哪些操作被允许。
+在对话界面中的 LLM 可以聊天；在 coding agent 中的 LLM 能做的事则多得多，包括但不限于搜索和编辑文件、运行测试，根据失败输出持续调整，近乎独立地完成一个复杂项目。这种差别来自模型所处的环境：由什么执行动作、模型会收到什么信息、哪些操作被允许。
 
 提供这样环境的程序被称为 **harness**。它最常见的职责是维护 session，组织每一轮的上下文，按权限、审批和错误处理等策略执行模型给出的动作，再把结果整理成下一轮输入。
 
@@ -15,41 +15,39 @@
 
 ## harness 设计对模型表现的影响
 
-[SWE-agent](https://arxiv.org/html/2405.15793v3) 在 SWE-bench Lite 上使用同一个 GPT-4 Turbo：只有 shell 的 agent 解决率是 11.0%，配有 agent-computer interface 的 SWE-agent 是 18.0%。文件查看窗口取 100 行时解决率为 18.0%，30 行时为 14.3%，直接展示完整文件时降到 12.7%。
+[SWE-agent](https://arxiv.org/html/2405.15793v3) 在 SWE-bench Lite 上使用 GPT-4 Turbo：只提供 shell harness 的普通 agent 的解决率是 11.0%；配有 agent-computer harness 的 SWE-agent 是 18.0%。另外，文件查看窗口取 100 行时解决率为 18.0%，30 行时为 14.3%，直接展示完整文件时降到 12.7%。
 
-[aider](https://aider.chat/docs/unified-diffs.html) 的代码编辑实验考察了另一种接口。使用 GPT-4 Turbo 修改代码时，SEARCH/REPLACE 格式在 laziness benchmark 上得到 20%，unified diff 格式得到 61%。
+[aider](https://aider.chat/docs/unified-diffs.html) 的代码编辑实验考察了另一种接口。使用 GPT-4 Turbo 修改代码时，`SEARCH/REPLACE` 格式在 laziness benchmark 上得到 20%，unified diff 格式得到 61%。
 
-模型相同，变化来自 tool 描述、结果裁剪、错误反馈和编辑格式。这些都属于 harness 的设计空间，harness 因此值得频繁迭代，最好在运行中也能迭代。
+在这两个例子中，模型都是相同的，不同的就是 harness，包括 tool 描述、结果裁剪、错误反馈和编辑格式，这些都属于 harness 的设计空间。
 
-## 运行中的 tool 更换
+harness 的重要性可见一斑。与很多语言引入宏类似，harness 的重要性与用户可定制性得到了不少重视，它非常需要频繁迭代，适应用户的需要，最好在用户的使用中，运行时也能迭代。
 
-假设 agent 正在修复失败的测试，而测试 tool 自己刚修掉一个影响结果判断的缺陷，当前任务要换用新实现。重启整个 harness 会结束当前任务，丢失尚未持久化的执行状态；直接替换实现则会留下旧引用和旧注册，依赖这个 tool 的插件不知道该向谁重新注册。
+## 运行时间的 tool 更换
 
-这里出现的问题是 **dynamic composition**：找出哪些 component（在 mini-cordis 里就是插件）依赖待卸载的 component，撤销它留下的修改，确定新实现就绪后哪些 component 需要重新加载，并回答多个 component 交错装卸时最终状态由什么决定。
+开发者在开发 Harness 的时候无法预见到所有用户的场景，因此有必要允许用户在运行时更新 Harness。
 
-[DeepSeek Harness（dsh）](https://github.com/deepseek-ai/deepseek-harness) 和它使用的 Cordis 运行时就是为这类问题设计的。dsh 把模型适配器、tool registry、会话日志和 agent loop 都做成可替换的 plugin；Web、Desktop、headless、SDK 和 ACP 从同一套核心组合出不同入口。替换一个 tool provider 时，受影响的 plugin 卸载、清理并重新加载，正在运行的 session 和任务继续。
+当用户希望更新 harness 的一个 tool，传统上来说，重启整个 harness 是最容易做到的，但任务会中断，没保存的执行状态也会丢失。不重启、直接把实现换掉也有问题，一个 tool 不是孤立的功能，很容易出现另一个插件持续引用旧的 tool 而没有正确引用到更新后的 tool 的情况。
 
-## Cordis 的问题域
+重启 harness 对用户来说非常不友好，是破坏体验的一个重要因素，而且很大程度地拒绝了用户自定义 harness 为他们的定制化产品。这为开发者提出了要求：**dynamic composition** 是一种能力，可以找出哪些 component（在 Cordis 里就是插件）依赖被卸载的 component，安全地撤销卸载前留下的修改，确定哪些 component 需要被重新加载，并回答多个 component 交错装卸时最终状态由什么决定。
 
-普通的依赖注入框架解决启动时的装配：对象创建出来，依赖传进去，应用开始运行。运行中要更换一个提供者，还需要回答更多问题：每个 plugin 做过哪些修改、怎样逐项撤销；依赖变化时谁需要停用；使用方手中的旧引用何时切换；清理阶段使用方是否仍能访问原来的资源，提供者何时才能关闭资源。
+[DeepSeek Harness（dsh）](https://github.com/deepseek-ai/deepseek-harness) 和它使用的 [Cordis](https://github.com/cordiverse/cordis) 运行时就是为了解决组合性问题而设计的。dsh 把模型适配器、tool registry、会话日志和 agent loop 都做成可替换的 plugin；Web、Desktop、headless、SDK 和 ACP 从同一套核心组合出不同入口。替换一个 tool provider 时，受影响的 plugin 卸载、清理并重新加载，正在运行的 session 和任务继续。
 
-Cordis 用 **fiber** 追踪每个 component 实例的生命周期，用 **effect** 记录可撤销的修改，用 **service** 和 `inject` 声明彼此依赖。替换因此变成局部操作：只处理依赖链上的 component，其余部分继续运行。
+## Cordis 要解决的问题
 
-形式模型把这些性质写成可撤销的修改（revertible effect）、依赖变化后的重新求值（reactive coeffect），以及 confluence 定理，并给出它们成立所需的条件；完整模型见 [Cordis 论文](https://arxiv.org/pdf/2608.25512v1)。mini-cordis 会把这些条件逐章变成可运行的代码。
+一般的依赖注入框架可以解决启动时的装配：对象创建，依赖传进去，应用开始运行。但 Cordis 面临的问题更复杂，在运行中要更换一个 plugin，还需要回答更多问题：每个 plugin 做过哪些修改、怎样撤销修改；依赖变化时谁需要停用；使用方手中的旧引用何时更新到新引用；清理阶段使用方是否仍能访问原来的资源，被更换的 plugin 何时才能关闭资源。
 
-## 不是所有 harness 都需要这些
+形式上，Cordis 用 _fiber_ 追踪每个 component 实例的生命周期，用 _effect_ 记录可撤销的修改，用 _service_ 和 _inject_ 声明依赖。替换因此只影响依赖链上的 component，其余部分不受影响。形式模型用 revertible effect、reactive coeffect 和 confluence 定理刻画这些性质，并给出它们成立的条件（详细可参考 [Cordis 论文](https://arxiv.org/pdf/2608.25512v1)）。
 
-一次性或短任务可以在每次启动时加载固定 tool，更新在下一个任务生效，结束旧进程就能清理干净。独立进程的 MCP server、CLI 工具或远程服务把扩展与 harness 隔离，注册在启动或任务边界刷新，代价是共享状态的粒度更粗。这类系统不需要声明依赖、保存提交视图、处理等待和退出顺序；临时在进程内补这些机制，反而容易留下旧引用或半截状态。
+## mini-cordis 系列
 
-进程内动态组合适合长期运行的交互式 agent、多个可替换 provider 和插件生态，也带来信任边界、权限检查和接口兼容问题。dsh 当前版本仍是 Developer Preview，[SAFETY.zh.md](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/SAFETY.zh.md) 说明尚未经过安全审计。
+mini-cordis 是一个精简的 Cordis 核心，用 TypeScript 从零实现，只保留理解 dynamic composition 所需的机制，以 Cordis 论文为准而非实现代码。读者阅读后，应当理解 Cordis 解决了什么问题，通过设计了哪些抽象来解决问题。本系列适合希望理解 agent harness 或插件运行时内部机制的开发者，也适合了解 Cordis 论文、想参考一个简化实现的读者。
+
+读者不需要预先了解 Cordis 或插件框架；阅读正文只需要基本的 TypeScript 知识，除此之外的必要知识会在正文中解释。需要注意的是，mini-cordis 不是生产框架，真实 Cordis 的隔离作用域、配置更新、事件系统等扩展不在范围内，与真实实现的对应见[附录](appendix-mapping.md)。
 
 ## 阅读路径
-
-运行时一章一章写出来：
 
 - 第 1 章：插件加载、effect 登记和卸载；
 - 第 2–5 章：逆序清理、子插件、失败回滚、可观察等价、独立撤销；
 - 第 6–9 章：service 与依赖等待、provider 替换、退出顺序、安装顺序无关性；
 - 第 10–13 章：异步加载、子 fiber 的粒度、运行时的边界，最后回到 dsh 的 `tools` 替换场景。
-
-附录给出真实 Cordis / dsh 实现位置与本系列的对应。阅读正文需要基本的 TypeScript 类、`Map`/`Set` 和 `Promise`/`async`/`await` 知识；第 2 章第一次使用 generator 时会说明 `yield` 的暂停与恢复。
