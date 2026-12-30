@@ -62,6 +62,9 @@ sh errors/build.sh
 | `theories/AsyncAcquire.v` | 异步获取是一个原子步：运行时在核心状态旁记下在途的获取，擦掉发起步就是核心执行；在途的获取总能作为 `LStep` 落下；没有能走的步时没有在途的获取（edsl/EDSL.md 13.6） | 完成 |
 | `theories/Settling.v`、`theories/Compensation.v` | 被放弃的加载收尾（fork 核心 `4.0.0-rc.16+fork.8` 的 `Load.settling`）：每一步都是 `AsyncAcquire.v` 运行时的一步，也是资源账本的一步；目标转向之后只落地在途的那一步，之后 fiber 停在原地，直到 divert 或 restart；在途的获取总能落下，停住的 fiber 总能离开；没有 fiber 装着时没有在途、没有停住的，每个入账的获取恰好计一次。对照（`Compensation.v`）：fork.7 适配层的补偿（先交回、提交前被放弃就记作孤儿，等下一次加载释放），一个两组件的实例里依赖者在交回与提交之间被处置，结束时两个 fiber 都已移除、日志为空，获取仍被占着（edsl/FREER.md 34.8、35）。在途的 fiber 总在 Loading，保持在途的一步要么核心不动、要么是别的 fiber 的（`pending_loading`、`pending_waits`），发出与落地是程序的同一步；`Split` 去掉这个等待，`Table.lost_outlives` 是一条执行，依赖者发出获取后被处置，结束时没有 fiber、获取落进 `lost`（edsl/FREER.md 36 调度器找到的缺口） | 完成 |
 | `theories/LiveCell.v` | 子 fiber 把读到的服务写进外层对象：写入存活时子 fiber 装上、视图里的供给都还绑着且撤不走，写入只在同一个视图下存活（edsl/EDSL.md 13.6） | 完成 |
+| `theories/LateRef.v` | 加载与调用期引用无关：获取是可以询问引用的载荷，正在加载的 fiber 自己的引用一律答"没有"、获取只问自己的引用时，每一步都是核心的一步，引用的回答不影响走到的状态，合流照旧；两个前提各有反例（edsl/PARTS.md P-6） | 完成 |
+| `theories/LateQuiet.v` | 静止时调用期引用不过期：外层 Active 时它的 `late-k` 块还在，单元格里是提供 p 当且仅当 `k` 此刻可见的提供是 p；块没有失败，图无环，不要服务的合流前提（edsl/PARTS.md P-5） | 完成 |
+| `theories/BlockLocal.v` | 只有块动：块依赖的键的提供者变了，外层与别的块的记录、目标不变，也没有步可走；是 L1 的推论，一般形式是对 spawn 与提供封闭的组件集 `Sealed`；附两个反例（edsl/PARTS.md P-3） | 完成 |
 | `theories/Reconfigure.v` | 只替换标为变了的组件，与全部替换、与只插入新版本的冷启动在改名下一致（`chg`、`rep` 是任意参数，未变的组件取 `rep c = c`；它们怎样由世界的回答定出是建模约定，`unfold_agree` 说明这个约定合理：回答相同的世界展开成同一个程序，用了函数外延；前提含 `NoFailed`；edsl/EDSL.md 13.6） | 完成 |
 
 ### 可选依赖下的失败视图

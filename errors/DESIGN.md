@@ -481,6 +481,9 @@ difftest 量的是 Cordis 与演算的距离，分歧就是第 7 节建议的证
 | `theories/AsyncAcquire.v` | 5.2：异步获取读作一个原子的 `LStep`（edsl/EDSL.md 13.6） | 完成 |
 | `theories/Settling.v`、`theories/Compensation.v` | 5.2：被放弃的加载收尾，在途的获取落地后由卸载按后进先出撤掉（fork 的 `Load.settling`，edsl/FREER.md 35）；对照：先交回、后提交的补偿会留下日志里没有的获取；把发出与落地拆开、中间不等，获取同样落空（`Split`，edsl/FREER.md 36） | 完成 |
 | `theories/LiveCell.v` | 5.3：子 fiber 交给外层闭包的服务不过期（edsl/EDSL.md 13.6） | 完成 |
+| `theories/LateRef.v` | 5.2、5.3：获取期间询问调用期引用不影响加载的结果（edsl/PARTS.md P-6） | 完成 |
+| `theories/LateQuiet.v` | 5.3：静止时单元格里就是此刻的服务，没有则为空（edsl/PARTS.md P-5） | 完成 |
+| `theories/BlockLocal.v` | 块依赖的键变了，外层与别的块不动（edsl/PARTS.md P-3） | 完成 |
 | `theories/Reconfigure.v` | 5.2：选择性重配置与全部替换一致（edsl/EDSL.md 13.6） | 完成 |
 | `theories/FailExamples.v` | 第 3 节：失败合流的两个具体实例，前提全部成立且确有 fiber 失败（不含 spawn、含 spawn） | 完成 |
 
