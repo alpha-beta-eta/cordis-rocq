@@ -229,6 +229,7 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 - 生成的正例 `s-maker`(读 config 之后 spawn `s-kid` 的回卷插件)在 `rewind.rkt`、`rewind_plugins.ml` 里,在 rt.js 与 fork 线上都跑。
 - **"是根"没有去掉。** 非根的 fiber 等着时组件是 `drop c ks`,而核心的不变式要子 fiber 的组件就是父 fiber 的 spawn 项与程序里
   spawn 的那个(`Progress.SpawnProv`、`Episode.Corr` 的 `co_spawn`)。放开它要改这两条核心不变式,另作决定。
+  (2026-12-30 更正:不必改核心,见第 6 节与 PARTS.md 5.4。)
 
 回卷的终止性(`Ext/RewindTerm.v`)随后也推广到提供者(第 4 节第 11 条)。
 
@@ -292,6 +293,6 @@ OCaml 版的组合子是带类型的宿主 API(`read`、`read_opt`、`await`、`
 
 ## 6. 还没做到的
 
-- **回卷的 fiber 仍是根**(`es_rewind` 的 `parent f = None`):被 spawn 的插件声明了 `#:rewind` 也照常卸载(REFERENCE.md 8.2)。放开要改
-  核心不变式 `SpawnProv` 与 `Corr` 的 `co_spawn`(第 3 节)。
+- **回卷的 fiber 仍是根**(`es_rewind` 的 `parent f = None`):被 spawn 的插件声明了 `#:rewind` 也照常卸载(REFERENCE.md 8.2)。放开不必
+  改核心不变式 `SpawnProv` 与 `Corr` 的 `co_spawn`(2026-12-30 更正第 3 节的说法),缺的是含 spawn 的回卷合流(PARTS.md 5.4)。
 - **`#:live` 不含自己的贡献**(I3):分析只查工具表与插件自己的反应;spawn 出的子插件登记的工具、载荷写进世界的东西不查。

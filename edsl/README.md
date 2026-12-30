@@ -153,6 +153,7 @@ fork 的 `.6`–`.12` 与兼容包 `4.2.1+fork.9`–`.13`,都认得,但适配层
 | `test/cert.mjs` | 契约证书(`cert.mjs`)的反例 |
 | `test/onebot-rw.mjs` | onebot-qq 主条目的三种写法(现有改写、`#:rewind` 写法、原插件)走同一组场景(edsl/FREER.md 31);`#:rewind` 写法是 freer 程序,通用线上只检查拒绝 |
 | `test/fixtures/` | `ops-host.mjs`(dsh-ops 测试共用的桩宿主)、`ops-shape/`(与 dsh-ops 同形的替身)、`upgrade/`(dsh 两个历史版本的 `.ast`) |
+| `test/design/` | 还没有做的设计的实验,不进 `check.sh`:`own.js`(子 fiber 自己选导出名、子 fiber 回卷,PARTS.md 第 5 节)、`p7.js`(等待与依赖块的对应,PARTS.md 第 8 节 P-7) |
 | `tutorial/` | 教程(TUTORIAL.md)的插件 `tutorial.rkt`、载荷 `payload/`、在 rt.js 上逐节断言的 `run.js`、在真实 Cordis 上的 `cordis.mjs`(`check.sh` 在五份 Cordis 上都跑,见下)、被拒的反例 `bad/` |
 | `out/` | 生成结果;`racket/` 下另有 `.js.map` 与 `.report`(OCaml 版的报告由 `explain.rkt` 从 `.analysis` 得出,`check.sh` 比较两者) |
 
