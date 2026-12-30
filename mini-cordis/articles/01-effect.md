@@ -258,7 +258,7 @@ test('卸载插件后，它注册的 tool 应随之消失', async () => {
 });
 ```
 
-手动调用 `effect()` 返回的 disposer 立即撤销修改，之后尝试卸载不会再执行第二次：
+手动调用 `effect()` 返回的 disposer 立即撤销修改，再尝试卸载，也应当只执行一次：
 
 ``` {.ts #test/manual}
 test('显式调用返回的 disposer，不应被卸载动作重复执行', async () => {
@@ -283,7 +283,7 @@ test('显式调用返回的 disposer，不应被卸载动作重复执行', async
 });
 ```
 
-`dispose()` 可以调用多次，清理仍然只发生一次：
+`dispose()` 可以调用多次，清理仍然只发生一次（_Once_）：
 
 ``` {.ts #test/dispose-twice}
 test('卸载可以重复调用', async () => {
@@ -317,7 +317,7 @@ test('已经卸载的 context 不能再注册 effect', async () => {
 });
 ```
 
-一条 disposer 抛错不会阻断后面的记录，所有 disposer 执行完后，`dispose()` 再抛出第一个错误：
+一条 disposer 抛错不会立刻停止，而是继续执行后续的 record，所有 disposer 执行完后，`dispose()` 再抛出第一个错误：
 
 ``` {.ts #test/error}
 test('disposer 抛错后仍会执行剩余记录', async () => {
@@ -345,7 +345,7 @@ test('disposer 抛错后仍会执行剩余记录', async () => {
 
 ## 练习
 
-做练习时可以直接改生成的文件，再只运行 `node --test test/NN-*.test.ts`；不要运行 `npm test`，它会用文章里的代码覆盖你的改动。想保留改动，就改文章里对应的代码块。
+练习可以直接修改本章的代码，再运行对应的测试验证结果。
 
 1. 在 `scenarios/tools.ts` 里再加一个 `list_files` tool，写一个插件用两次 `ctx.effect()` 分别注册这两个 tool。检查 `dispose()` 之后两个都从表里消失。
 2. 修改 `Context.effect()`：手动调用返回的 disposer 时，把对应记录从 `#effects` 中删掉。说明两种情况下会发生什么：同一个手动 disposer 被调用两次；`dispose()` 正在 `await` 某个异步 disposer 时手动调用另一个。再和 `done` 标记的做法对比。
