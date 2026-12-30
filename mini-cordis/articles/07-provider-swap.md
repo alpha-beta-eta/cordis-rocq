@@ -112,7 +112,7 @@ Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖�
 ## 测试
 
 ```sh
-node tools/tangle.ts && node --test test/07-provider-swap.test.ts
+node --test test/07-provider-swap.test.ts
 ```
 
 ``` {.ts file=test/07-provider-swap.test.ts}

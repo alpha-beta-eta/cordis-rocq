@@ -70,7 +70,7 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 本章不改运行时，测试直接导入第 11 章的 `src/11-child-fiber.ts`。
 
 ```sh
-node tools/tangle.ts && node --test test/13-dsh.test.ts
+node --test test/13-dsh.test.ts
 ```
 
 ``` {.ts file=test/13-dsh.test.ts}

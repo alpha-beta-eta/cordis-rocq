@@ -76,7 +76,7 @@ runtime 只负责在正确的时机调用插件交回的 disposer，至于 dispo
 本章不改运行时，测试直接导入第 3 章的 `src/03-failure.ts`。
 
 ```sh
-node tools/tangle.ts && node --test test/05-independence.test.ts
+node --test test/05-independence.test.ts
 ```
 
 ``` {.ts file=test/05-independence.test.ts}

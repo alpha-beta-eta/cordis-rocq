@@ -229,7 +229,7 @@ export class Context {
 `test/01-effect.test.ts` 覆盖卸载、手动撤销、重复 `dispose()`、已卸载 context 和 disposer 抛错这几种情况。运行：
 
 ```sh
-node tools/tangle.ts && node --test test/01-effect.test.ts
+node --test test/01-effect.test.ts
 ```
 
 先看测试文件开头的 import：

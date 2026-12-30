@@ -37,7 +37,7 @@ observations.push({
 ## 测试
 
 ```sh
-node tools/tangle.ts && node --test test/09-convergence.test.ts
+node --test test/09-convergence.test.ts
 ```
 
 ``` {.ts file=test/09-convergence.test.ts}

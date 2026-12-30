@@ -106,7 +106,7 @@ C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了�
 ## 测试
 
 ```sh
-node tools/tangle.ts && node --test test/08-exit-order.test.ts
+node --test test/08-exit-order.test.ts
 ```
 
 ``` {.ts file=test/08-exit-order.test.ts}

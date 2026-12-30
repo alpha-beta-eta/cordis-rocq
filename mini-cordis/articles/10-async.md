@@ -196,7 +196,7 @@ async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> 
 ## 测试
 
 ```sh
-node tools/tangle.ts && node --test test/10-async.test.ts
+node --test test/10-async.test.ts
 ```
 
 ``` {.ts file=test/10-async.test.ts}

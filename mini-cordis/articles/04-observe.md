@@ -44,7 +44,7 @@ const after = { tools: tools.names(), state: second.state }; // 重新安装后
 本章不改运行时，测试直接导入第 3 章的 `src/03-failure.ts`。
 
 ```sh
-node tools/tangle.ts && node --test test/04-observe.test.ts
+node --test test/04-observe.test.ts
 ```
 
 ``` {.ts file=test/04-observe.test.ts}

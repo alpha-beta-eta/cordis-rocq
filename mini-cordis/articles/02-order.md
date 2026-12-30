@@ -527,7 +527,7 @@ export class Context {
 第一个测试检查普通 effect 逆序撤销；第二个检查 runner 卸载时先 `unsubscribe` 再 `close`；第三个检查子插件和父插件的 effect 交错撤销；第四个检查 generator effect 按 yield 的逆序撤销。
 
 ```sh
-node tools/tangle.ts && node --test test/02-order.test.ts
+node --test test/02-order.test.ts
 ```
 
 ``` {.ts file=test/02-order.test.ts}
