@@ -22,7 +22,10 @@ for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = 
 
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
-const { edsl_agent_compare } = require('../out/racket/dsh.js')
+// COMPARE_PARTS=1: 用依赖块写的那一版 (edsl/racket/parts/compare.rkt), 只有子插件的名字不同: 外层/块名
+const PARTS = process.env.COMPARE_PARTS === '1'
+const { edsl_agent_compare } = require(PARTS ? '../out/racket/compare.js' : '../out/racket/dsh.js')
+const real = (n) => (PARTS ? n.replace(/^edsl-agent-compare-/, 'edsl-agent-compare/') : n)
 const ORIG = process.env.COMPARE_ORIG ?? path.join(process.env.PLUGINS_ROOT ?? '/mnt/d/dsh-plugins', 'dsh-agent-compare', '3.3.0', 'package', 'lib', 'host', 'index.js')
 
 const turn = () => new Promise((r) => setImmediate(r))
@@ -65,7 +68,7 @@ function host() {
   const agentList = []
   const agents = { create() { throw new Error('the test starts no candidates') }, list: () => agentList }
   const listeners = (ev) => listenerCount(root, ev)
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === real(n) && !gone(f))
   const state = (n) => stateName(named(n).at(-1), n)
   return { root, fibers, settle, toolTable, commandTable, routeTable, tools, commands, webServer, gate, connection, agents, agentList, listeners, named, state }
 }

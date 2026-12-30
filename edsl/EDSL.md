@@ -880,3 +880,7 @@ configEditor 写的就是宿主启动时读的那个补丁层。
 - 30 freer 程序在 Cordis 上分层运行,31 用回卷与中途等待改写 dsh-onebot-qq,32 回卷留下不碰键的资源与 on 登记:30 已撤下,31 的改写只在 fork 线上跑。
 - 33 fork 线:在 fork 上只用公开接口;34 通用线不支持 freer 程序。
 - 35 被放弃的加载在收尾,36 确定性调度器穷举交错,37 基于 fork 的 dsh(兼容包)。
+
+## 依赖块与调用期读取(2026-12-30)
+
+[PARTS.md](PARTS.md):就地写一段有自己依赖的程序(`part`),与只在调用时才取、变了不重载的键(`#:late`)。`part` 已在 Racket 前端实现(`racket/parts.rkt`,语法糖,展开成 `provide` 加 `spawn`);`#:late` 只有设计,OCaml 前端还没有 `part`。

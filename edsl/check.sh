@@ -9,11 +9,11 @@ export DUNE_BUILD_DIR=${DUNE_BUILD_DIR:-/tmp/edsl-ocaml-build}   # /mnt 上 dune
 
 echo "### Racket"
 ( cd racket && raco make examples.rkt dsh.rkt layers.rkt guards.rkt gen.rkt && racket gen.rkt examples.rkt >/dev/null && racket gen.rkt dsh.rkt >/dev/null && racket gen.rkt dsh.rkt win32 >/dev/null && racket gen.rkt layers.rkt >/dev/null && racket gen.rkt guards.rkt >/dev/null && raco make rewind.rkt && racket gen.rkt rewind.rkt >/dev/null && raco make catch.rkt && racket gen.rkt catch.rkt >/dev/null )
-for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside mount-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker prim-limits prim-crash prim-reconnect prim-tcp prim-dom-attr prim-dom-target prim-dom-watch layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg tmpl-plugin-body tmpl-stmt-top tmpl-plugin-later tmpl-name tmpl-dup-name tmpl-ellipsis tmpl-append data-undeclared data-write-startup data-field data-default data-type config-undeclared config-default config-type config-key freer-undeclared old-read; do
+for f in key escape react port-read port-provide port-shape port-literal scope-outside entry-outside mount-outside scope-unknown scope-shape export-port dup-dep contrib-tag contrib-prio prim-unknown prim-arity prim-delay prim-process prim-args prim-calls prim-listen prim-connect prim-connect-timeout prim-watch prim-watch-recursive prim-worker prim-limits prim-crash prim-reconnect prim-tcp prim-dom-attr prim-dom-target prim-dom-watch layer-value layer-wrap layer-shape layer-optional layer-read layer-combine layer-combine-shape layer-sig layer-sig-value layer-obj-prio layer-obj-member layer-obj-shape layer-outside platform-name tmpl-recursive tmpl-later tmpl-loop tmpl-case tmpl-racket tmpl-arity tmpl-key tmpl-free tmpl-arg tmpl-plugin-body tmpl-stmt-top tmpl-plugin-later tmpl-name tmpl-dup-name tmpl-ellipsis tmpl-append data-undeclared data-write-startup data-field data-default data-type config-undeclared config-default config-type config-key freer-undeclared old-read part-port part-reaction part-loop part-dup part-header part-key; do
   if (cd racket && raco make "bad/$f.rkt" 2>/tmp/err); then echo "bad/$f.rkt 不应通过"; exit 1; fi
   echo "rejected bad/$f.rkt: $(head -1 /tmp/err)"
 done
-for f in partial early opt-put cycle local-root ksub mount-local platform-absent platform-none loop-provide par-try par-await live-self; do
+for f in partial early opt-put cycle local-root ksub mount-local platform-absent platform-none loop-provide par-try par-await live-self part-ksub part-name; do
   if (cd racket && raco make "bad/$f.rkt" && racket gen.rkt "bad/$f.rkt" >/dev/null 2>/tmp/err); then
     echo "bad/$f.rkt 不应通过"; exit 1; fi
   rm -f "out/racket/$f.analysis" "out/racket/$f.ast" "out/racket/$f.report"
@@ -118,10 +118,25 @@ if ! grep -q '(展开自 模板 tool, 第 6 行调用)' /tmp/edsl-tmpl-key.err; 
   echo "bad/tmpl-key.rkt 的报错没有附上展开栈"; exit 1; fi
 echo "模板展开出的语句报错时附上展开栈"
 
+echo "### 依赖块 part (edsl/PARTS.md 第 2 节, 只有 Racket 版): 与手写的展开逐字相同; agent-compare 的块版本与手写子插件的那一版相同"
+( cd racket && raco make parts/with.rkt parts/hand.rkt parts/compare.rkt parts/same.rkt && for f in with hand compare; do racket gen.rkt parts/$f.rkt >/dev/null; done )
+for ext in ast analysis; do cmp out/racket/with.$ext out/racket/hand.$ext; echo "parts/with.$ext identical to parts/hand.$ext"; done
+grep -v '^//# sourceMappingURL=' out/racket/with.js > /tmp/edsl-with.js
+grep -v '^//# sourceMappingURL=' out/racket/hand.js | cmp /tmp/edsl-with.js -
+echo "parts/with.js identical to parts/hand.js (apart from the source map line)"
+( cd racket && raco make parts/roundtrip.rkt && racket parts/roundtrip.rkt examples.rkt dsh.rkt layers.rkt guards.rkt rewind.rkt catch.rkt testwatch.rkt ../tutorial/tutorial.rkt )
+racket racket/parts/same.rkt out/racket/dsh.ast out/racket/compare.ast edsl-agent-compare compare engine e
+node --enable-source-maps test/sourcemap.js out/racket/with.js out/racket/compare.js
+node ../checker/link/cli.mjs check --conflicts warn out/racket/compare.ast >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
+node cert.mjs out/racket/compare.ast > out/racket/compare.cert
+if grep -q '^- [A-Z] ✗' out/racket/compare.cert; then grep -B12 '^- [A-Z] ✗' out/racket/compare.cert; exit 1; fi
+echo "compare: link OK; $(grep -c '^## ' out/racket/compare.cert) certificates"
+rm -f out/racket/with.* out/racket/hand.*
+
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh
 node test/lint.js out/racket/examples.js out/racket/dsh.js
-node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js out/racket/testwatch.js out/racket/rewind.js out/racket/catch.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
+node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js out/racket/testwatch.js out/racket/rewind.js out/racket/catch.js out/racket/compare.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
@@ -378,6 +393,8 @@ fi
 echo "### dsh-agent-compare 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${COMPARE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/compare.mjs )
+  # 同一个插件用依赖块写的那一版 (racket/parts/compare.rkt)
+  ( cd .. && COMPARE_PARTS=1 node --no-warnings --import ./edsl/register.mjs edsl/test/compare.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-agent-compare@3.3.0, 设 PLUGINS_ROOT 或 COMPARE_ORIG)"
 fi
@@ -456,7 +473,7 @@ orig_of() {
     ops|ops-win) echo check.sh ;;
     diet) echo "${DIET_ORIG:-$P/dsh-token-diet/0.1.0/package/lib/index.js}" ;;
     view) echo "${VIEW_ORIG:-$P/deep-view/0.1.2/package/src/host/install.js}" ;;
-    compare) echo "${COMPARE_ORIG:-$P/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ;;
+    compare|compare-parts) echo "${COMPARE_ORIG:-$P/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ;;
     wallpaper) echo "$WE_ORIG" ;;
     skills) echo "${SM_ORIG:-$P/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ;;
     onebot|onebot-rw) echo "$OB_ORIG" ;;
@@ -467,9 +484,10 @@ orig_of() {
   esac
 }
 rewrites_on() { # 入口, dsh 宿主包的根 (空即 register 的默认)
-  for t in whale wmcp pet context ops ops-win diet view compare wallpaper skills onebot onebot-rw qqbot genui imagegen memory; do
+  for t in whale wmcp pet context ops ops-win diet view compare compare-parts wallpaper skills onebot onebot-rw qqbot genui imagegen memory; do
     if [ -f "$(orig_of $t)" ]; then
-      if o=$(cd .. && CORDIS_ENTRY="$1" DSH_ROOT="${2:-$DSH_DIR}" node --no-warnings --import ./edsl/register.mjs edsl/test/$t.mjs 2>&1); then echo "$t: $(echo "$o" | tail -1)"
+      f=$t parts=; [ "$t" = compare-parts ] && f=compare parts=1   # 依赖块写的那一版, 测试同一个
+      if o=$(cd .. && COMPARE_PARTS=$parts CORDIS_ENTRY="$1" DSH_ROOT="${2:-$DSH_DIR}" node --no-warnings --import ./edsl/register.mjs edsl/test/$f.mjs 2>&1); then echo "$t: $(echo "$o" | tail -1)"
       else echo "$o"; echo "$t 失败 ($1)"; exit 1; fi
     else echo "$t: (跳过: 没有原插件)"; fi
   done

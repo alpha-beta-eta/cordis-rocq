@@ -35,7 +35,7 @@
     #:property prop:procedure
     (λ (self stx) (raise-syntax-error 'define-literal "字面量表只能写在 for-literal 里" stx)))
   ;; 语言自己的形式, 不能用作模板或字面量表的名字
-  (define reserved '(read read? ext observe entry world put provide spawn mount on emit data update-data each resource when if fail platform-case try loop par await
+  (define reserved '(read read? ext observe entry world put provide spawn mount on emit data update-data each part resource when if fail platform-case try loop par await
                      for-literal case-literal define-plugin define-template define-literal define-plugin-template
                      literal-append literal-join
                      field record list present? js eq? not else <-))

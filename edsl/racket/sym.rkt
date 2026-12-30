@@ -5,12 +5,12 @@
 ;;; 程序的 repr 只能交给签名中的方法; 操作结果 (read 的续延参数) 也是 repr, 宿主层面检查不了它.
 
 (require racket/string racket/list)
-(provide (struct-out plugin) current-sym current-platform
+(provide (struct-out plugin) sym current-sym current-platform
          done/r fail/r read/r read?/r ext/r put/r provide/r spawn/r on/r emit/r entry/r data/r update-data/r
          resource/r if/r seq/r try/r loop/r par/r await/r
          lit/r field/r record/r list/r present/r js/r eq/r not/r
          render-ast render-js-module analyze link-check sx->string
-         at/r plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data plugin-with-rewind plugin-rewind?)
+         at/r current-at plugin-at plugin-loc render-js-module/map plugin-with-data plugin-data plugin-with-rewind plugin-rewind?)
 
 ;;; ------------------------------------------------------------------
 ;;; 签名
@@ -35,7 +35,8 @@
 
 ;; name: 字符串; host: 宿主名 (字符串) 或 #f; inject/optional/provide: 字符串列表; body: (-> repr)
 ;; provide: 私有与导出的全部名字; exports: 导出名 . 优先级; ports: inject 与 optional 里的宿主端口 (只给链接期检查用)
-(struct plugin (name host inject local optional provide exports ports body))
+;; provide 与 body 可变: 有依赖块的插件由 parts.rkt 就地换成展开以后的 (edsl/PARTS.md)
+(struct plugin (name host inject local optional [provide #:mutable] exports ports [body #:mutable]))
 
 (define-syntax-rule (define-methods [name acc] ...)
   (begin (define (name . args) (apply (acc (current-sym)) args)) ...))
@@ -160,20 +161,25 @@
 (define plugin-locs (make-weak-hasheq))
 (define (plugin-at p loc) (hash-set! plugin-locs p loc) p)
 (define (plugin-loc p) (hash-ref plugin-locs p #f))
+;; 物化 (parts.rkt) 时是一个函数, 把位置留在项里; 平常为 #f
+(define current-at (make-parameter #f))
 ;; JS 生成的程序 repr 是 (gen 缩进 done语句 -> 行的列表), 第一行就是这条语句的; 嵌套的 at/r 里层先记, 外层不覆盖
 (define (at/r loc r)
-  (if (eq? (current-sym) js-sym)
-      (λ (g ind d)
-        (define ls (r g ind d))
-        (when (and (pair? ls) (not (hash-ref line-locs (car ls) #f))) (hash-set! line-locs (car ls) loc))
-        ls)
-      r))
+  (cond
+    [(eq? (current-sym) js-sym)
+     (λ (g ind d)
+       (define ls (r g ind d))
+       (when (and (pair? ls) (not (hash-ref line-locs (car ls) #f))) (hash-set! line-locs (car ls) loc))
+       ls)]
+    [(current-at) => (λ (f) (f loc r))]
+    [else r]))
 
 ;;; ------------------------------------------------------------------
 ;;; 解释 2: JS 生成 (目标是 runtime/rt.js 的指令)
 ;;; 程序 repr = (gen 缩进 done语句 -> 行的列表); 表达式 repr = (gen -> 字符串)
 (define (ln ind s) (string-append (make-string (* 2 ind) #\space) s))
-(define (js-ident s) (string-replace s "-" "_"))
+;; 依赖块生成的插件名里有 / (外层/块名)
+(define (js-ident s) (string-replace (string-replace s "-" "_") "/" "$"))
 (define (js-array ss) (string-append "[" (string-join (map json-str ss) ", ") "]"))
 
 ;; resource 的来源: 字符串是载荷模块的路径, 符号是运行时的原语 (rt.js 的 prims)

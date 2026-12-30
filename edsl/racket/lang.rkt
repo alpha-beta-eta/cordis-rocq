@@ -65,7 +65,7 @@
 ;;; (literal-join 分隔 片段 ...) 是拼成的字符串字面量, 片段是字符串、整数或名字 (取名字的文字).
 
 (require (for-syntax (except-in racket/base raise-syntax-error) racket/list racket/string syntax/parse json racket/runtime-path)
-         racket/stxparam "sym.rkt" "gentime.rkt")
+         racket/stxparam "sym.rkt" "gentime.rkt" "parts.rkt")
 
 ;; (list inject optional provide ports scopes local), inject optional provide local 是符号列表 (provide 是私有
 ;; 与导出的全部名字), ports 与 scopes 是端口表的两部分 (无宿主时为空表); 在 define-plugin 外为 #f
@@ -90,6 +90,19 @@
 (define-syntax-parameter in-scope-mount #f)
 ;; 插件头部声明了 #:freer 或 #:rewind (edsl/PRINCIPLES.md P8): 只有这样的插件能写 try、par、(read k #:wait)
 (define-syntax-parameter freer-decl #f)
+;; 依赖块 (edsl/PARTS.md 第 2 节, 展开在 parts.rkt):
+;; part-names: 当前插件里已有的块名 (可变的表; 块名在一个插件里唯一, 嵌套的也算); no-part: 所在的语句不能写块时是它的名字
+;; port-vars: 当前 fiber 从宿主端口读到的变量 ((变量 . 端口) ...); outer-port-vars: 外面各层的, 块里不能捕获它们
+(define-syntax-parameter part-names #f)
+(define-syntax-parameter no-part #f)
+(define-syntax-parameter port-vars '())
+(define-syntax-parameter outer-port-vars '())
+(define-syntax (with-port stx)
+  (syntax-parse stx
+    [(_ x k body)
+     #:when (port-spec #'k)
+     #'(syntax-parameterize ([port-vars (cons (cons #'x 'k) (syntax-parameter-value #'port-vars))]) body)]
+    [(_ x k body) #'body]))
 (begin-for-syntax
   (define (freer-check! who stx)
     (unless (syntax-parameter-value #'freer-decl)
@@ -435,7 +448,7 @@
 (begin-for-syntax (define plugin-names '()))
 (define-syntax (finish-plugins stx)
   (with-syntax ([(name ...) (map syntax-local-introduce (reverse plugin-names))])
-    #'(begin (define plugins (filter on-platform? (list name ...))) (provide plugins name ...))))
+    #'(begin (define plugins (complete-parts (filter on-platform? (list name ...)))) (provide plugins name ...))))
 
 (define-syntax (define-plugin stx)
   (syntax-parse stx
@@ -516,7 +529,8 @@
                      (syntax-parameterize ([declared (list '(i ...) '(o ...) '(p ... x ...) 'ports 'scopes '(l ...))]
                                            [data-decl 'dnames]
                                            [config-decl 'cfg]
-                                           [freer-decl freer?])
+                                           [freer-decl freer?]
+                                           [part-names (make-hasheq)])
                        (stmts body ...))))
            '(pfs ...))
           'dat)
@@ -591,6 +605,51 @@
     (and (syntax-line s) (path? src) (not (equal? src self))
          (list (path->string src) (syntax-line s) (syntax-column s)))))
 
+;; 依赖块的展开期检查 (edsl/PARTS.md 2.5)
+(begin-for-syntax
+  ;; 块名 (字符串); 位置与重名在这里查
+  (define (part-name! pt nm)
+    (when (syntax-parameter-value #'reacting?)
+      (raise-syntax-error 'part "依赖块不能写在 on、each 的体里: 捕获的变量要 provide 给块, 反应里不能提供键 [I2 反应不改冻结部分]" pt))
+    (define np (syntax-parameter-value #'no-part))
+    (when np (raise-syntax-error 'part (format "依赖块不能写在 ~a 里 (实现范围, edsl/PARTS.md 2.5)" np) pt))
+    (define id (plugin-name-of nm nm))
+    (define s (symbol->string (syntax-e id)))
+    (when (regexp-match? #rx"[/%]" s)
+      (raise-syntax-error 'part (format "块名 ~a 里不能有 / 或 %: 全名写成 外层/块名" s) nm))
+    (define names (syntax-parameter-value #'part-names))
+    (when (hash-ref names (syntax-e id) #f)
+      (raise-syntax-error 'part (format "这个插件里已经有叫 ~a 的块 (嵌套的也算)" s) nm))
+    (hash-set! names (syntax-e id) #t)
+    s)
+  ;; 头部与体: (values inject optional 语句), 三样都是语法的列表
+  (define (part-header more)
+    (define ports (list-ref (syntax-parameter-value #'declared) 3))
+    (let loop ([m more] [inj #f] [opt #f])
+      (define kw (and (pair? m) (syntax-e (car m))))
+      (cond
+        [(not (keyword? kw))
+         (define i (or inj '())) (define o (or opt '()))
+         (define seen (make-hasheq))
+         (for ([k (append i o)])
+           (when (hash-ref seen (syntax-e k) #f)
+             (raise-syntax-error 'part (format "依赖 ~a 写了两次" (syntax-e k)) k))
+           (hash-set! seen (syntax-e k) #t))
+         (for ([k o] #:when (hash-ref (hash-ref ports (syntax-e k) (hasheq)) 'layer #f))
+           (raise-syntax-error 'part (format "层目标 ~a 由所有者持有, 总在场, 只能写进 #:inject" (syntax-e k)) k))
+         (when (null? m) (raise-syntax-error 'part "依赖块里没有语句" (if (pair? more) (last more) #'part)))
+         (values i o m)]
+        [(memq kw '(#:inject #:optional))
+         (define ks (and (pair? (cdr m)) (syntax->list (cadr m))))
+         (unless (and ks (andmap identifier? ks)) (raise-syntax-error 'part (format "~a 后面要写键的列表 (k ...)" kw) (car m)))
+         (when (if (eq? kw '#:inject) inj opt) (raise-syntax-error 'part (format "~a 写了两次" kw) (car m)))
+         (if (eq? kw '#:inject) (loop (cddr m) ks opt) (loop (cddr m) inj ks))]
+        [else
+         (raise-syntax-error 'part (format (string-append "依赖块的头部只有 #:inject 与 #:optional, 没有 ~a: 需要它的写成独立的插件, "
+                                                          "用 spawn 装上 (edsl/PARTS.md 2.5)")
+                                           kw)
+                             (car m))]))))
+
 ;; 语句序列 -> 程序: 第一条语句记下位置, 其余照 stmts1
 (define-syntax (stmts stx)
   (syntax-parse stx
@@ -614,7 +673,7 @@
 (define-syntax (stmts1 stx)
   (syntax-parse stx
     #:datum-literals (<- read read? ext observe entry data world update-data put provide spawn mount on emit resource when if fail platform-case
-                      for-literal case-literal try else loop par await)
+                      for-literal case-literal part try else loop par await)
     [(_) #'(done/r)]
     ;; 生成时的抽象 (edsl/PROTOTYPE.md 10.50): 展开成语句, 接在 rest 前面
     [(_ (for-literal ([m:id src]) s ...) rest ...)
@@ -671,16 +730,16 @@
     [(_ (x:id <- read k:id (~and w (~datum #:wait))) rest ...)
      (freer-check! '#:wait #'w)
      (check-key! 'read #'k '(optional))
-     #'(await/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
+     #'(await/r (symbol->string 'k) (λ (x) (with-port x k (stmts rest ...))))]
     ;; 可选键: 读到它的冻结部分或"缺席", 用 (present? x) 区分
     [(_ (x:id <- read k:id) rest ...)
      #:when (memq (syntax-e #'k) (cadr (syntax-parameter-value #'declared)))
      (port-read! 'read #'k)
-     #'(read?/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
+     #'(read?/r (symbol->string 'k) (λ (x) (with-port x k (stmts rest ...))))]
     [(_ (x:id <- read k:id) rest ...)
      (check-key! 'read #'k '(inject local provide optional))
      (port-read! 'read #'k)
-     #'(read/r (symbol->string 'k) (λ (x) (stmts rest ...)))]
+     #'(read/r (symbol->string 'k) (λ (x) (with-port x k (stmts rest ...))))]
     ;; 旧的读形式 (2026-12-27 以前): 报错, 指出新写法
     [(_ (x:id <- (~and h (~or read? await ext observe)) a) rest ...)
      (raise-syntax-error (syntax-e #'h)
@@ -781,17 +840,39 @@
     ;; 局部 catch (edsl/FREER.md 22): 主体中途失败时撤到 try 之前, 改走 else 的语句
     [(_ (~and t (try (s ...) (else h ...))))
      (freer-check! 'try #'t)
-     #'(try/r (stmts s ...) (stmts h ...))]
+     #'(syntax-parameterize ([no-part 'try]) (try/r (stmts s ...) (stmts h ...)))]
     ;; 有界循环 (edsl/FREER.md 24): 对列表 e 的每一项 x 走 s ..., 上界 n 是正的整数常量
-    [(_ (loop (x:id e) #:max n:exact-positive-integer s ...)) #'(loop/r (expr e) 'n (λ (x) (stmts s ...)))]
+    [(_ (loop (x:id e) #:max n:exact-positive-integer s ...)) #'(loop/r (expr e) 'n (λ (x) (syntax-parameterize ([no-part 'loop]) (stmts s ...))))]
     [(_ (~and t (loop . _)) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
     ;; 原样交回 try 语句 (而不是重新拼一个), 它的源码位置才留得住 (生成的 I.try 行要指回它)
     [(_ (~and t (try (s ...) (else h ...))) rest ...+) #'(seq/r (stmts t) (stmts rest ...))]
     ;; fiber 内的并发 (edsl/FREER.md 25): 至少两个分支, 交错着走, 全走完再往下; 分支里绑定的名字出不了分支
     [(_ (~and pp (par (s ...) (t ...) ...+)))
      (freer-check! 'par #'pp)
-     #'(par/r (list (stmts s ...) (stmts t ...) ...))]
+     #'(syntax-parameterize ([no-part 'par]) (par/r (list (stmts s ...) (stmts t ...) ...)))]
     [(_ (~and p (par . _)) rest ...+) #'(seq/r (stmts p) (stmts rest ...))]
+    ;; 依赖块 (edsl/PARTS.md 第 2 节): 一段有自己依赖的程序, 直接用外面的变量. 名字同 spawn, 可以写成片段 (f ...)
+    [(_ (~and pt (part nm more ...)) rest ...)
+     (define name (part-name! #'pt #'nm))
+     (define-values (inj opt body) (part-header (syntax->list #'(more ...))))
+     (define d (syntax-parameter-value #'declared))
+     (define ports (list-ref d 3))
+     (with-syntax ([name name] [(i ...) inj] [(o ...) opt] [(s ...) body]
+                   [ports ports] [scopes (list-ref d 4)]
+                   [(port ...) (for/list ([k (append inj opt)] #:when (hash-ref ports (syntax-e k) #f)) k)]
+                   [loc (loc-of #'pt)])
+       #'(part/r 'name (list (symbol->string 'i) ...) (list (symbol->string 'o) ...) (list (symbol->string 'port) ...) 'loc
+                 (λ ()
+                   (syntax-parameterize ([declared (list '(i ...) '(o ...) '() 'ports 'scopes '())]
+                                         [data-decl #f]
+                                         [config-decl #f]
+                                         [outer-port-vars (append (syntax-parameter-value #'port-vars)
+                                                                  (syntax-parameter-value #'outer-port-vars))]
+                                         [port-vars '()])
+                     (stmts s ...)))
+                 (stmts rest ...)))]
+    [(_ (~and pt (part . _)) rest ...)
+     (raise-syntax-error 'part "依赖块写成 (part 名字 #:inject (k ...) #:optional (k ...) 语句 ...)" #'pt)]
     ;; 模板调用 (edsl/PROTOTYPE.md 10.50)
     [(_ (~and call (t:id a ...)) rest ...)
      #:when (template-ref #'t)
@@ -809,7 +890,14 @@
     [(_ v:str) #'(lit/r 'v)]
     [(_ v:exact-integer) #'(lit/r 'v)]
     [(_ v:boolean) #'(lit/r 'v)]
-    [(_ x:id) #'x]
+    [(_ x:id)
+     (define port (for/first ([pv (syntax-parameter-value #'outer-port-vars)] #:when (free-identifier=? (car pv) #'x)) (cdr pv)))
+     (when port
+       (raise-syntax-error 'part (format (string-append "~a 是外层从端口 ~a 读到的服务, 块里不能直接用: 在块的头部声明 #:inject (~a) 或 "
+                                                        "#:optional (~a), 在块里再读一次, 依赖才是这一块自己的 (edsl/PARTS.md 2.3)")
+                                         (syntax-e #'x) port port port)
+                           #'x))
+     #'(var/r 'x x)]
     [(_ (field e f:id)) #'(field/r (expr e) (symbol->string 'f))]
     [(_ (record [k:id e] ...)) #'(record/r (list (cons (symbol->string 'k) (expr e)) ...))]
     [(_ (list e ...)) #'(list/r (list (expr e) ...))]

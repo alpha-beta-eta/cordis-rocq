@@ -256,6 +256,7 @@ g ::= #t | "名字"                       ; 公开名出现
 |---|---|
 | `(spawn p)` | 起插件 `p` 的一个子 fiber。子 fiber 随父 fiber 卸载，先于父 fiber 更早的效应撤销 |
 | `(spawn (片段 …))` | 按片段拼成的名字 spawn，给插件模板用（第 3.7 节） |
+| `(part 名字 #:inject (k …) #:optional (k …) 语句 …)` | 依赖块：就地写一个有自己依赖的子插件，体里直接用外面的变量。语法糖，展开成私有键、`provide` 与 `spawn`，子插件叫 `插件/名字`。外层从宿主端口读到的服务不能直接用，要在块里声明再读；不能写在 `on`、`each`、`loop`、`par`、`try` 里。目前只有 Racket 前端有；[PARTS.md](PARTS.md) 第 2 节 |
 | `(mount p)` | 同 `spawn`，但子插件挂在所在作用域实例的上下文里（dsh 的 `agent.ctx.plugin`）：它自己解析依赖（不沿用父插件的选择，看不到祖先的私有提供），经端口登记的东西落在那个实例的服务上。只能写在 `each` 与 `on #:scope` 的体里，作用域要在端口表里标 `"mount": true`（dsh 只有 `agent`）；edsl/PROTOTYPE.md 10.59 |
 
 子插件经 `#:local` 读祖先私有地提供的键。分析器要求子插件的每个私有依赖在每条 spawn 它的路径上都有祖先私有地提供；
