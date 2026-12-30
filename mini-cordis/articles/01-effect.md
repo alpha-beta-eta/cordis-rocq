@@ -45,7 +45,9 @@ console.log(tools.has('run_tests')) // false
 
 ## 工具表
 
-测试里用到的共享状态封装在 `mini-cordis/scenarios/tools.ts`。每个 tool 有名字、描述和可选的执行函数：
+只是用 `Map<string, string>` 来存 tools 不太实用，因此接下来的测试与示例会使用一张封装的工具表，它定义在 `mini-cordis/scenarios/tools.ts` 里，用来保存插件登记的 tool。
+
+工具表里的项是若干 `Tool`，名字是它在表里的标识，`description` 和 `run` 分别是给模型看的描述和实际执行时的函数：
 
 ``` {.ts #tool/interface}
 export interface Tool {
@@ -55,7 +57,7 @@ export interface Tool {
 }
 ```
 
-`ToolRegistry` 保存这些 tool。`register` 把 tool 放进 `Map`，然后返回一个 **disposer**：一个无参数的函数，调用它就会把刚放进去的那一项删掉；`names()` 和 `get()` 用来查看表里的内容：
+`ToolRegistry` 维护工具表，`register` 检查重名，把 tool 放进内部的 `Map`，并返回一个 disposer，调用这个 disposer 会删掉刚放进去的那一项。
 
 ``` {.ts #tool/registry}
 export class ToolRegistry {
@@ -81,7 +83,7 @@ export class ToolRegistry {
 }
 ```
 
-测试用到的 `run_tests`：
+现在有一个 tool `run_tests`，它总是返回 `'all tests passed'`：
 
 ``` {.ts #tool/run-tests}
 export const runTestsTool: Tool = {
@@ -91,7 +93,7 @@ export const runTestsTool: Tool = {
 }
 ```
 
-这三段拼起来是 `scenarios/tools.ts`（代码块开头的 `{.ts #...}` 表示命名片段，拼接规则见 [README](../README.md)）：
+把它们放在一起：
 
 ``` {.ts file=scenarios/tools.ts}
 import type { Disposer } from '../src/01-effect.ts'
@@ -103,7 +105,7 @@ import type { Disposer } from '../src/01-effect.ts'
 <<tool/run-tests>>
 ```
 
-现在插件可以写成：登记 tool 时只交出一个 `ctx.effect`，它的返回值就是 `register` 给出的 disposer。下面的片段省略 import；`install` 和 `Context` 在下文的 `src/01-effect.ts` 中实现，完整用例见后面的测试：
+现在插件可以这样写：
 
 ```ts
 const tools = new ToolRegistry()
@@ -119,7 +121,7 @@ console.log(tools.names()) // []
 
 ## 可运行的起步版本
 
-`Context` 要做的事不多：记住每一条登记过的 effect，在卸载时执行它们的 disposer，并保证每条 disposer 最多执行一次。先从类型开始。`Disposer` 是撤销操作，一个无参数函数，可以同步返回也可以返回 Promise；`EffectRecord` 把 disposer 和一个 `done` 标记放在一起：
+`Context` 要做的事不多：记住每一条登记过的 effect，在卸载时执行它们的 disposer，并保证每条 disposer 最多执行一次。先从类型开始（我们之前就用过这些类型但没有定义）。`Disposer` 表示撤销操作，只是一个无参数函数（_Thunk_），可以同步返回也可以返回 Promise；`EffectRecord` 把 disposer 和一个 `done` flag 放在一起：
 
 ``` {.ts #context/record}
 export type Disposer = () => void | Promise<void>
@@ -141,7 +143,7 @@ interface EffectRecord {
   }
 ```
 
-插件通过 `effect()` 做修改。已经卸载的 context 不能再接受修改，所以它先检查 `#disposed`；否则立即执行回调，把返回的 disposer 存成一条记录；回调没有返回函数时，就存一个什么都不做的函数。返回的函数让调用方可以手动撤销这一次修改：
+`effect()` 是插件做修改的入口。它先检查 `#disposed`：`Context` 一旦开始卸载，`dispose()` 就把 `#disposed` 设为 `true`，并取走当时已有的全部记录；这时如果再允许登记新的 effect，新登记的 disposer 就没有机会被执行，卸载后仍会留下残留。所以已卸载（或正在卸载）的 context 调用 `effect()` 会直接抛错。检查通过后，`effect()` 立即执行回调，把返回的 disposer 存成一条记录；回调没有返回函数时，就存一个什么都不做的函数。返回的函数 disposer 让运行时有能力安全地撤销这一次修改：
 
 ``` {.ts #context/effect}
   effect(execute: () => Disposer | void): Disposer {

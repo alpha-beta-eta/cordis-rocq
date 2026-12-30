@@ -11,20 +11,18 @@ out=${1:-mini-cordis.pdf}
 shopt -s nullglob
 articles=(articles/[0-9][0-9]-*.md articles/appendix-mapping.md)
 
-# 代码块的 #名字 是给 tangler 用的，PDF 里不需要标签；同一个片段被多次改写时
-# 这些名字会重复，去掉以免 LaTeX 报 multiply-defined labels。
-filter=$(mktemp)
-trap 'rm -f "$filter"' EXIT
-cat > "$filter" <<'LUA'
-function CodeBlock(el)
-  el.identifier = ''
-  return el
-end
-LUA
+# 拼成一份 markdown 再交给 pandoc。代码块属性里的 #名字（如 #fiber/teardown）
+# 是给 tangler 用的标识；pandoc 不接受标识里的 /，PDF 也不需要这些标签，先去掉。
+body=$(mktemp)
+trap 'rm -f "$body"' EXIT
+: > "$body"
+for article in "${articles[@]}"; do
+  perl -pe 's/^( {0,3}`{3,}[^`]*\{[^}]*?) #[^ }]+/$1/' "$article" >> "$body"
+  printf '\n' >> "$body"
+done
 
-pandoc "${articles[@]}" \
+pandoc -f markdown "$body" \
   --pdf-engine=xelatex \
-  --lua-filter="$filter" \
   --toc --toc-depth=2 \
   --metadata title="mini-cordis" \
   --metadata lang=zh-CN \
