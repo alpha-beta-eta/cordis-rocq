@@ -25,7 +25,7 @@
 
 假设 agent 正在修复失败的测试，而测试 tool 自己刚修掉一个影响结果判断的缺陷，当前任务要换用新实现。重启整个 harness 会结束当前任务，丢失尚未持久化的执行状态；直接替换实现则会留下旧引用和旧注册，依赖这个 tool 的插件不知道该向谁重新注册。
 
-这里出现的问题是 **dynamic composition**：找出哪些 component 依赖待卸载的 component，撤销它留下的修改，确定新实现就绪后哪些 component 需要重新加载，并回答多个 component 交错装卸时最终状态由什么决定。
+这里出现的问题是 **dynamic composition**：找出哪些 component（在 mini-cordis 里就是插件）依赖待卸载的 component，撤销它留下的修改，确定新实现就绪后哪些 component 需要重新加载，并回答多个 component 交错装卸时最终状态由什么决定。
 
 [DeepSeek Harness（dsh）](https://github.com/deepseek-ai/deepseek-harness) 和它使用的 Cordis 运行时就是为这类问题设计的。dsh 把模型适配器、tool registry、会话日志和 agent loop 都做成可替换的 plugin；Web、Desktop、headless、SDK 和 ACP 从同一套核心组合出不同入口。替换一个 tool provider 时，受影响的 plugin 卸载、清理并重新加载，正在运行的 session 和任务继续。
 
@@ -45,11 +45,11 @@ Cordis 用 **fiber** 追踪每个 component 实例的生命周期，用 **effect
 
 ## 阅读路径
 
-运行时分四个阶段写成，每个阶段是一个能独立运行的文件：
+运行时一章一章写出来：
 
-- 第 1 章 `src/mini.ts`：插件加载、effect 登记和卸载；
-- 第 2–5 章 `src/effects.ts`：逆序清理、子插件、失败回滚、可观察等价、独立撤销；
-- 第 6–9 章 `src/services.ts`：service 与依赖等待、provider 替换、退出顺序、安装顺序无关性；
-- 第 10–13 章 `src/runtime.ts`：异步加载、子 fiber 的粒度、运行时的边界，最后回到 dsh 的 `tools` 替换场景。
+- 第 1 章：插件加载、effect 登记和卸载；
+- 第 2–5 章：逆序清理、子插件、失败回滚、可观察等价、独立撤销；
+- 第 6–9 章：service 与依赖等待、provider 替换、退出顺序、安装顺序无关性；
+- 第 10–13 章：异步加载、子 fiber 的粒度、运行时的边界，最后回到 dsh 的 `tools` 替换场景。
 
 附录给出真实 Cordis / dsh 实现位置与本系列的对应。阅读正文需要基本的 TypeScript 类、`Map`/`Set` 和 `Promise`/`async`/`await` 知识；第 2 章第一次使用 generator 时会说明 `yield` 的暂停与恢复。

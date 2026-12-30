@@ -1,6 +1,6 @@
 # mini-cordis（十）：异步加载
 
-到目前为止，插件在 `apply` 里同步完成所有工作。真实插件经常要等待：连接服务器、读取文件或发起网络请求。本章允许 `apply` 返回 Promise，并写出最后一个阶段的运行时 `src/runtime.ts`。
+到目前为止，插件在 `apply` 里同步完成所有工作。真实插件经常要等待：连接服务器、读取文件或发起网络请求。本章允许 `apply` 返回 Promise。
 
 ## 异步插件
 
@@ -70,24 +70,6 @@ const CANCELLED = Symbol('cancelled')
 
 `#activation` 是激活编号，每次开始加载或开始停用都加一；一次加载记下开始时的编号，结束时编号变了就说明过期。`#stale` 表示当前这次激活已经作废。`#run` 保存正在进行的异步加载。
 
-### 第 2 步：拒绝过期的 effect
-
-`#assertCanEffect()` 多了一行：
-
-``` {.ts #fiber/assert-effect .redefine}
-  #assertCanEffect(): void {
-    if (this.state === 'disposed') throw new Error('context is already disposed')
-    if (this.state !== 'loading' && this.state !== 'active') {
-      throw new Error('cannot create effect on inactive context')
-    }
-    if (this.#stale) throw CANCELLED
-  }
-```
-
-`slow` 在 `delay(10)` 之后调用 `ctx.effect()`，这里抛出 `CANCELLED`，打断 `apply` 的剩余部分，注册不会落到 A 上。`ctx.get('tools')` 不会抛错，它仍然返回 `committed` 里的 A；插件如果拿着 A 直接修改、不经过 `ctx.effect()`，runtime 管不到，这和第 5、12 章说的边界相同。
-
-第 2 章的 `spawn()` 也经过 `effect()`，所以过期加载里的 `ctx.plugin()` 同样会被拒绝。
-
 ### 第 1 步：认出过期的加载
 
 `schedule()` 在第 6 章的版本上增加激活编号，并把异步结果交给 `#finishAsync()`：
@@ -134,7 +116,7 @@ const CANCELLED = Symbol('cancelled')
       if (!current()) return
       this.#stale = true
       try {
-        await this.#teardown()
+        await this.#trackClosing(this.#teardown())
       } catch (cleanupError) {
         this.runtime.errors.push(cleanupError)
       }
@@ -148,8 +130,28 @@ const CANCELLED = Symbol('cancelled')
 `#finishAsync()` 等 `apply` 的 Promise 结束，然后检查编号：
 
 - 编号没变、Promise 成功：登记 `apply` 返回的 disposer（如果有），标成 `active`；
-- 编号没变、Promise 失败：和第 3 章一样逆序回滚，停在 `failed`；回滚期间被卸载的，保持 `disposed`；
+- 编号没变、Promise 失败：和第 3 章一样逆序回滚，停在 `failed`；回滚期间被卸载的，保持 `disposed`。这次回滚也像第 3 章那样登记在 `#closing` 上：回滚期间如果依赖变化，`deactivate()` 直接返回这次回滚，不会再清理一遍，更不会让已经失败的插件重新加载（第七个测试）；
 - 编号变了：这次加载已经过期。不论 Promise 是成功、失败，还是被 `CANCELLED` 打断，都直接返回，不改状态，收尾交给发起停用的一方。
+
+`apply` 失败时（同步抛错或 Promise 拒绝）先把 `#stale` 置为 `true`：回滚可能是异步的，这期间这次加载已经作废，残留代码再调用 `ctx.effect()` 会被拒绝。
+
+### 第 2 步：拒绝过期的 effect
+
+`#assertCanEffect()` 多了一行：
+
+``` {.ts #fiber/assert-effect .redefine}
+  #assertCanEffect(): void {
+    if (this.state === 'disposed') throw new Error('context is already disposed')
+    if (this.state !== 'loading' && this.state !== 'active') {
+      throw new Error('cannot create effect on inactive context')
+    }
+    if (this.#stale) throw CANCELLED
+  }
+```
+
+`slow` 在 `delay(10)` 之后调用 `ctx.effect()`，这里抛出 `CANCELLED`，打断 `apply` 的剩余部分，注册不会落到 A 上。`ctx.get('tools')` 不会抛错，它仍然返回 `committed` 里的 A；插件如果拿着 A 直接修改、不经过 `ctx.effect()`，runtime 管不到，这和第 5、12 章说的边界相同。
+
+第 2 章的 `spawn()` 也经过 `effect()`，所以过期加载里的 `ctx.plugin()` 同样会被拒绝。
 
 ### 第 3 步：等过期的加载结束再清理
 
@@ -169,21 +171,27 @@ const CANCELLED = Symbol('cancelled')
   }
 ```
 
-与第 8 章相比多了三件事：编号加一、标记 `#stale`，使正在进行的加载过期；如果正处在异步加载中，等 `#run` 结束后再清理。等待是必要的：过期的 `apply` 在被打断之前可能已经登记了几个 effect，如果现在就清理，之后才登记的那些不会被清理；等它结束，`#effects` 里就是这次加载留下的全部记录。
+与第 8 章相比多了三件事：编号加一、标记 `#stale`，使正在进行的加载过期；如果正处在异步加载中，等 `#run` 结束后再清理。等待是必要的：如果不等，`#release()` 会立即把 fiber 放回 `waiting`；依赖一旦重新就绪，`schedule()` 就开始新一次加载，并把 `#stale` 重置为 `false`。这时旧的 `apply` 还没结束，它之后调用的 `ctx.effect()` 会通过检查、登记到新一次激活里，等于同一个插件同时跑着两份 `apply`。等旧加载结束再清理，`#effects` 里就是这次加载留下的全部记录，新的加载也只会在旧加载退场之后开始。
 
 回到 `slow` 的例子：A 卸载时，`slow` 的 `deactivate()` 让这次加载过期，然后等它结束；第 10 毫秒 `delay` 返回，`ctx.effect()` 抛出 `CANCELLED`，`#finishAsync()` 发现编号已变，直接返回；`#release()` 清理并把 `slow` 放回 `waiting`。之后 provider B 就绪，runtime 再次通知 `slow`，它重新开始一次 `apply`，这次注册到 B 上。
 
 ### 同步失败也会走到这里
 
-第 3 章的取舍表在这一阶段仍然成立：同步 `apply` 抛错时，回滚全部同步则 `plugin()` 抛出原始错误；回滚含异步 disposer 则 `plugin()` 正常返回，fiber 在清理期间保持 `loading`，之后变为 `failed`，错误只记入 `runtime.errors`。下面第三个测试检查后一种情况。这次回滚登记在 `#closing` 上，回滚期间的 `dispose()` 会等它结束，`#shutdown()` 不会参与。
-
-本章的片段和第 11 章的 `ctx.inject()` 组成最后一个阶段的 `src/runtime.ts`，根块放在第 13 章末尾。
+第 3 章的取舍表在本章仍然成立：同步 `apply` 抛错时，回滚全部同步则 `plugin()` 抛出原始错误；回滚含异步 disposer 则 `plugin()` 正常返回，fiber 在清理期间保持 `loading`，之后变为 `failed`，错误只记入 `runtime.errors`。下面第三个测试检查后一种情况。这种回滚发生在 `apply` 同步返回之前，`#run` 为空；它像第 3 章那样登记在 `#closing` 上。回滚期间调用 `dispose()`，走的是第 8 章“已有退出在进行”的分支：等回滚结束再 `#release('disposed')`，不经过 `#shutdown()`。
 
 ## 回到安装顺序
 
-第 9 章只测了同步插件。有了异步加载，“谁先完成”也成了变量。最后一个测试把第 9 章的三个插件都改成异步的，每个插件先随机等待 0–4 毫秒再工作；6 种安装顺序各跑 4 轮，其中一半的轮次在加载途中卸载 `tools` 插件、再装一个新的。所有运行在 `settle()` 之后都应该得到同样的观察结果。
+第 9 章只测了同步插件。有了异步加载，“谁先完成”也成了变量。最后一个测试把第 9 章的三个插件都改成异步的，每个插件先随机等待 0–4 毫秒再工作；6 种安装顺序各跑 4 轮，其中一半的轮次在随机时刻（多半仍在加载途中）卸载 `tools` 插件，再把同一个插件重新装上。所有运行在 `settle()` 之后都应该得到同样的观察结果。
 
 随机数用固定种子生成，失败时可以重现。和第 9 章一样，这仍然只是一个例子，不是证明。
+
+## 本章的组装
+
+本章的改动都在已有片段内部：改写 `types/plugin`、`fiber/assert-effect`、`fiber/schedule`（连同 `#finishAsync()`）和 `fiber/shutdown`，给 `fiber/fields` 追加字段。骨架不变：
+
+``` {.ts file=src/10-async.ts}
+<<module>>
+```
 
 ## 测试
 
@@ -195,7 +203,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/1
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install, type Context, type Plugin } from '../src/runtime.ts'
+import { install, type Context, type Plugin } from '../src/10-async.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -392,6 +400,42 @@ test('异步回滚期间被卸载的 fiber 保持 disposed，错误照样记录'
     assert.equal(app.runtime.errors.some((error) => error instanceof Error && error.message === kind), true, kind)
     await app.dispose()
   }
+})
+
+test('异步回滚期间依赖发生变化，失败的插件不会重新加载', async () => {
+  let releaseGate!: () => void
+  const gate = new Promise<void>((resolve) => {
+    releaseGate = resolve
+  })
+  const app = install()
+  const provider = (ctx: Context) => {
+    ctx.provide('tools', new ToolRegistry())
+  }
+  const oldProvider = app.plugin(provider)
+  let runs = 0
+  const failing = app.plugin({
+    inject: ['tools'],
+    async apply(ctx: Context) {
+      runs++
+      ctx.effect(() => async () => {
+        await gate
+      })
+      await delay(1)
+      throw new Error('async failure')
+    },
+  })
+  await delay(5)
+  assert.equal(failing.state, 'loading')
+
+  const swapping = oldProvider.dispose()
+  app.plugin(provider)
+  releaseGate()
+  await swapping
+  await app.settle()
+
+  assert.equal(failing.state, 'failed')
+  assert.equal(runs, 1)
+  await app.dispose()
 })
 
 function permutations<T>(items: T[]): T[][] {

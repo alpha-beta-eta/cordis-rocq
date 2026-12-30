@@ -1,13 +1,15 @@
 # mini-cordis（二）：撤销的顺序
 
-清理动作如果按登记顺序执行，会出问题。本章用 runner 的例子说明原因，把撤销顺序改成逆序，并写出第二阶段的运行时 `src/effects.ts`。
+清理动作如果按登记顺序执行，会出问题。本章用 runner 的例子说明原因，把撤销顺序改成逆序，并把运行时拆成 `Runtime`、`Fiber`、`Context` 三个对象。
+
+从本章起，运行时代码以命名片段的形式给出：代码块开头的 `{.ts #fiber/teardown}` 表示这段代码名叫 `fiber/teardown`。片段按讲解顺序出现，本章末尾再把它们拼成 `src/02-order.ts`。
 
 ## runner 的启动与事件订阅
 
 `scenarios/test-runner.ts` 里的 `TestRunner` 可以启动，也可以注册测试结束时的回调。`start()` 和 `onTestFinished()` 都返回 disposer：
 
 ``` {.ts file=scenarios/test-runner.ts}
-import type { Disposer } from '../src/effects.ts'
+import type { Disposer } from '../src/02-order.ts'
 
 export interface TestResult {
   name: string
@@ -150,11 +152,13 @@ interface EffectRecord {
 }
 ```
 
-整个运行时都遵守一个约定：同步的步骤同步完成，只有真的遇到 Promise 时才返回 Promise。`andThen(value, next)` 在 `value` 完成后执行 `next`；`andFinally(run, after)` 无论 `run` 成功还是失败都执行 `after`。两者都在同步时保持同步，后面的清理代码用它们串起步骤。
+`EffectRecord` 比第 1 章多了一个 `label`，只是给每条记录起个名字，方便调试时查看（子插件记作 `'plugin'`，插件直接返回的 disposer 记作 `'plugin result'`）；运行时本身不读它。
+
+整个运行时都遵守一个约定：同步的步骤同步完成，只有真的遇到 Promise 时才返回 Promise。`andThen(value, next)` 在 `value` 完成后执行 `next`；`andFinally(run, after)` 无论 `run` 成功还是失败都执行 `after`。两者都在同步时保持同步。本章的 `dispose()` 用 `andFinally` 保证 fiber 一定被摘下；`andThen` 要到第 7 章的停用才用到。
 
 ## 从一个 context 到一棵 fiber 树
 
-第 1 章的 `Context` 自己保存 effect，一次只能装一个插件。真实的应用会装很多插件，插件里还可能再装插件。第二阶段把职责拆成三个对象：
+第 1 章的 `Context` 自己保存 effect，一次只能装一个插件。真实的应用会装很多插件，插件里还可能再装插件。本章把职责拆成三个对象：
 
 - `Runtime`：整个应用共享的东西，包括存活的 fiber、错误列表、编号计数器，以及等待异步任务的 `track()`/`settle()`；
 - `Fiber`：一个插件实例的生命周期，保存状态、effect 列表和子 fiber；
@@ -188,7 +192,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 `EffectResult` 是 `ctx.effect()` 回调可以返回的形态：空值、disposer，或者一个 generator（本章末尾介绍）。`FiberState` 是插件的生命周期：`loading` 正在执行 `apply`，`active` 已装好，`failed` 初始化失败，`disposed` 已卸载。
 
-`Runtime` 的这一部分在后面的阶段原样保留：
+`Runtime` 的这几行在后面的章节不再改动，第 6 章只在后面追加成员：
 
 ``` {.ts #runtime/members}
   readonly fibers = new Set<Fiber>()
@@ -220,7 +224,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
   }
 ```
 
-`track(task)` 登记一个后台进行的异步任务，失败时把错误记进 `errors`；`settle()` 等到所有登记过的任务都结束。本阶段只有异步 disposer 会产生后台任务，第 4 章会说明为什么比较两个系统前要先 `settle()`。
+`track(task)` 登记一个后台进行的异步任务，失败时把错误记进 `errors`；`settle()` 等到所有登记过的任务都结束。到第 5 章为止，只有异步 disposer 会产生后台任务，第 4 章会说明为什么比较两个系统前要先 `settle()`。
 
 `Fiber` 的字段：
 
@@ -253,7 +257,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 没有 `parent` 的是根 fiber，它不运行插件，只作为其他插件的容器，一创建就是 `active`。
 
-`effect()` 和第 1 章几乎相同：先占一条记录，执行回调，再由 `#fillRecord()` 把返回值填进记录。不同的是，执行失败时把占位记录删掉；返回的手动 disposer 交给 `track()`，异步清理失败也不会丢掉错误：
+`effect()` 和第 1 章有两处不同。第一，它先往列表里放一条占位记录，再执行回调：这样记录的位置对应 effect **开始**的时刻，回调内部再登记的 effect 排在它后面，卸载时先被撤销。回调的返回值由 `#fillRecord()`（本章末尾介绍）填进记录；回调抛错时把占位记录删掉。第二，返回的手动 disposer 交给 `track()`，异步清理失败也不会丢掉错误。第 1 章的 `#run()` 在这里改名为 `#runRecord()`：
 
 ``` {.ts #fiber/effect}
   #runRecord(record: EffectRecord): void | Promise<void> {
@@ -314,7 +318,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 
 `children` 只是一份方便查看的列表；`#detach()` 在 fiber 卸载或失败时把它从列表和 `runtime.fibers` 里移除。子插件被单独卸载后，父 fiber 里那条记录仍在，父 fiber 卸载时再调用一次 `child.dispose()`，它会因为已经是 `disposed` 而直接返回。
 
-`schedule()` 执行插件。插件可以像第 1 章那样直接返回 disposer，由 `#adoptResult()` 登记成一条 effect；`apply` 抛错时交给 `#failSync()` 回滚，那是第 3 章的内容：
+`schedule()` 执行插件。插件可以像第 1 章那样直接返回 disposer，也可以本身就是 generator 函数；`#adoptResult()` 把这两种返回值登记成一条 effect。`apply` 抛错时交给 `#failSync()`：
 
 ``` {.ts #fiber/schedule}
   schedule(): void | Promise<void> {
@@ -336,6 +340,22 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
   }
 ```
 
+本章的 `#failSync()` 还很简单：把 fiber 标成 `failed`，把错误记进 `runtime.errors`（同一个错误对象只记一次），把 fiber 从树上摘下，再把错误抛给调用方。已经登记的 effect 原样留着，第 3 章会看到这留下了什么问题，再改写它：
+
+``` {.ts #fiber/fail-sync}
+  recordError(error: unknown): void {
+    this.error = error
+    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error)
+  }
+
+  #failSync(error: unknown): void | Promise<void> {
+    this.state = 'failed'
+    this.recordError(error)
+    this.#detach()
+    throw error
+  }
+```
+
 卸载先把状态设成 `disposed`，使清理期间新登记的 effect 被拒绝，然后逆序清理，无论成功与否都把 fiber 从树上摘下：
 
 ``` {.ts #fiber/exit}
@@ -348,7 +368,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
   }
 ```
 
-清理含异步 disposer 时，退出要过一段时间才结束。整个运行时对调用方只有一个承诺：**`await ctx.dispose()` 返回时，这个插件的清理已经全部完成**。为此 fiber 用 `#closing` 记住正在进行的异步退出：
+清理含异步 disposer 时，退出要过一段时间才结束。运行时对调用方最重要的承诺是：**`await ctx.dispose()` 返回时，这个插件的清理已经全部完成**。为此 fiber 用 `#closing` 记住正在进行的异步退出：
 
 ``` {.ts #fiber/closing}
   #trackClosing(task: void | Promise<void>): void | Promise<void> {
@@ -362,7 +382,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed'
 ```
 
 - 卸载进行中再次 `dispose()`：返回进行中的那次卸载，而不是立即返回；
-- 有别的退出正在进行时 `dispose()`：状态立即变成 `disposed`，等那次退出结束后再清理剩下的 effect、把 fiber 摘下。本阶段“别的退出”只有第 3 章的失败回滚，第 8 章还会加上依赖变化引起的停用。
+- 有别的退出正在进行时 `dispose()`：状态立即变成 `disposed`，等那次退出结束后再清理剩下的 effect、把 fiber 摘下。本章还没有“别的退出”，这个分支暂时用不到；第 3 章的异步失败回滚和第 7 章依赖变化引起的停用会用上它。
 
 `Context` 只做转发。`install(...plugins)` 创建根 context，再把插件依次挂上去：
 
@@ -422,13 +442,95 @@ ctx.effect(function* () {
 })
 ```
 
-这次 effect 内部的 disposer 同样按 yield 的逆序执行：先取消订阅，再关闭 runner。负责收集的 `#fillRecord()` 在第 3 章给出，因为 generator 真正的用处在初始化失败时才显现。
+这次 effect 内部的 disposer 同样按 yield 的逆序执行：先取消订阅，再关闭 runner。`effect()` 里调用的 `#fillRecord()` 负责把返回值填进记录：返回函数就直接当作 disposer；返回 iterator 就一直执行到结束，收集每个 yield 出来的 disposer，整条记录的 disposer 按逆序执行它们：
 
-本章和第 3 章的片段组成第二阶段的 `src/effects.ts`，把它们拼成文件的根块放在第 5 章末尾。
+``` {.ts #fiber/fill-record}
+  #fillRecord(record: EffectRecord, value: EffectResult): void {
+    if (value == null) return
+    if (typeof value === 'function') {
+      record.dispose = value
+      return
+    }
+    if (!isIterator(value)) return
+    const disposers: Disposer[] = []
+    for (let step = value.next(); !step.done; step = value.next()) disposers.push(step.value)
+    record.dispose = () =>
+      chainTasks(
+        disposers
+          .slice()
+          .reverse()
+          .map((disposer) => () => disposer()),
+      )
+  }
+```
+
+generator 真正的用处在初始化失败时才显现：第 3 章会改写 `#fillRecord()`，让 generator 中途抛错时也撤销已经 yield 的步骤。
+
+## 本章的组装
+
+把本章的片段拼成 `src/02-order.ts`。代码块里单独一行的 `<<名字>>` 表示“在这里展开同名片段”。文件的骨架是 `module`：类型、辅助函数、`Runtime`、`Fiber`、`Context` 三个类，最后是 `install()`。`Fiber` 的成员单独收在 `fiber/members` 里，后面的章节给 `Fiber` 加新方法时，只需往这个片段追加：
+
+``` {.ts #types}
+<<types/effect>>
+
+<<types/plugin>>
+```
+
+``` {.ts #fiber/members}
+<<fiber/fields>>
+
+<<fiber/constructor>>
+
+<<fiber/assert-effect>>
+
+<<fiber/effect>>
+
+<<fiber/teardown>>
+
+<<fiber/spawn>>
+
+<<fiber/adopt>>
+
+<<fiber/fill-record>>
+
+<<fiber/fail-sync>>
+
+<<fiber/schedule>>
+
+<<fiber/exit>>
+
+<<fiber/closing>>
+```
+
+``` {.ts #module}
+<<types>>
+
+<<runtime/helpers>>
+
+export class Runtime {
+<<runtime/members>>
+}
+
+export class Fiber {
+<<fiber/members>>
+}
+
+export class Context {
+<<context/members>>
+}
+
+<<runtime/install>>
+```
+
+带 `file=` 的代码块是**根块**，tangle 时把它展开后写成文件。之后每个改动运行时的章节（第 3、6、7、8、10、11 章）末尾都用同样一行根块写出本章的文件；第 4、5、9、12、13 章不改运行时，测试直接导入最近一章的文件。根块只看得到**它之前**的片段定义：后面章节改写（`.redefine`）或追加（`.append`）片段，只影响后面章节的文件，`src/02-order.ts` 始终是本章写完时的样子。
+
+``` {.ts file=src/02-order.ts}
+<<module>>
+```
 
 ## 测试
 
-第一个测试检查普通 effect 逆序撤销；第二个检查 runner 卸载时先 `unsubscribe` 再 `close`；第三个检查子插件和父插件的 effect 交错撤销。
+第一个测试检查普通 effect 逆序撤销；第二个检查 runner 卸载时先 `unsubscribe` 再 `close`；第三个检查子插件和父插件的 effect 交错撤销；第四个检查 generator effect 按 yield 的逆序撤销。
 
 ```sh
 nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/02-order.test.ts'
@@ -438,7 +540,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install } from '../src/effects.ts'
+import { install } from '../src/02-order.ts'
 import { TestRunner } from '../scenarios/test-runner.ts'
 
 test('同一插件的 disposer 按登记顺序的逆序执行', async () => {
@@ -486,6 +588,21 @@ test('子插件和父插件的 effect 按同一个逆序撤销', async () => {
   assert.deepEqual(log, ['parent: subscription', 'child: register', 'parent: connection'])
   assert.equal(parent.fiber.children.length, 0)
   await app.dispose()
+})
+
+test('generator effect 初始化成功时，按 yield 的逆序撤销', async () => {
+  const events: string[] = []
+  const ctx = install((ctx) => {
+    ctx.effect(function* () {
+      events.push('open')
+      yield () => { events.push('close') }
+      events.push('subscribe')
+      yield () => { events.push('unsubscribe') }
+    })
+  })
+
+  await ctx.dispose()
+  assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close'])
 })
 ```
 

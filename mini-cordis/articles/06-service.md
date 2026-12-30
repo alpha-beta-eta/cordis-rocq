@@ -1,6 +1,6 @@
-# mini-cordis（六）：服务和依赖
+# mini-cordis（六）：service 与依赖
 
-前面的插件都是独立的。一个插件把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给插件的。本章让插件把 registry 或者其他能力提供给别的插件使用，并开始第三阶段的运行时 `src/services.ts`。
+前面的插件都是独立的。一个插件把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给插件的。本章让插件把 registry 或者其他能力提供给别的插件使用。
 
 ## 提供与使用
 
@@ -49,11 +49,9 @@ consumerCtx.state // 'active'
 tools.names() // [ 'run_tests' ]
 ```
 
-反过来先装 provider 再装 consumer，consumer 也会直接激活。
+反过来先装 provider 再装 consumer，consumer 安装时依赖已经齐了，直接激活。
 
-## 第三阶段的变化
-
-从本章起，有些代码块会**改写**前面章节的同名片段（在源码里标为 `.redefine`），有些会在片段后面**追加**成员（标为 `.append`）。改写和追加只影响之后组装的文件（第 9 章末尾的 `src/services.ts`，以及第 13 章末尾的 `src/runtime.ts`），第 5 章末尾已经组装好的 `src/effects.ts` 不受影响。
+## 类型与 service 表
 
 插件类型多了可选的 `inject`，生命周期多了 `waiting`。下面的定义改写第 2 章的插件类型：
 
@@ -75,24 +73,18 @@ export type Plugin = PluginFunction | PluginObject
 export type FiberState = 'waiting' | 'loading' | 'active' | 'failed' | 'disposed'
 ```
 
-`Runtime` 在第 2 章的基础上增加一张 service 表。每个 service 记录 key、值、提供它的 fiber，以及一个唯一编号：
+`Runtime` 在第 2 章的基础上增加一张 service 表。每个 service 记录 key、值和提供它的 fiber：
 
-``` {.ts #runtime/service-record}
+``` {.ts #types/service}
 interface ServiceRecord {
   key: string
   value: unknown
   owner: Fiber
-  id: number
 }
 ```
 
 ``` {.ts #runtime/members .append}
   readonly services = new Map<string, ServiceRecord>()
-  #nextServiceId = 1
-
-  nextServiceId(): number {
-    return this.#nextServiceId++
-  }
 
   notify(key: string): void | Promise<void> {
     let task: Promise<void> | undefined
@@ -122,9 +114,9 @@ interface ServiceRecord {
   }
 ```
 
-`notify(key)` 找出所有声明依赖 `key` 的 fiber，调用它们的 `onServiceChange()`（第 7 章）。某个 fiber 的反应出错只记在它自己身上，不影响通知其他 fiber；返回的 Promise 在所有异步反应结束后完成。第 2 章的 `runtime.fibers` 在这里第一次派上用场。
+`notify(key)` 找出所有声明依赖 `key` 的 fiber，调用它们的 `onServiceChange()`（本章末尾给出最简单的版本，第 7 章补全）。某个 fiber 的反应出错只记在它自己身上，不影响通知其他 fiber；返回的 Promise 在所有异步反应结束后完成。第 2 章的 `runtime.fibers` 在这里第一次派上用场。
 
-`Fiber` 增加两个字段。`deps` 是插件声明的依赖；`committed` 记录本次激活时实际拿到的 service，用来判断 provider 更换后是否需要重新加载，也供清理期间读取：
+`Fiber` 增加两个字段。`deps` 是插件声明的依赖；`committed` 记录本次激活时实际拿到的 service：第 7 章用它判断 provider 是否换过，第 8 章用它让清理函数读到原来的实例：
 
 ``` {.ts #fiber/fields .append}
   readonly deps: string[]
@@ -171,7 +163,7 @@ interface ServiceRecord {
   }
 ```
 
-每次 `ctx.provide()` 都作为一个 effect 执行：登记 service，通知等待它的 fiber，disposer 撤走 service 并再通知一次：
+每次 `ctx.provide()` 都作为一个 effect 执行：登记 service，通知依赖它的 fiber；disposer 撤走 service 并再通知一次。撤走时的这次通知在本章还不会引起任何变化，第 7 章才让已激活的 fiber 对它作出反应：
 
 ``` {.ts #fiber/provide}
   provide(key: string, value: unknown): Disposer {
@@ -179,7 +171,7 @@ interface ServiceRecord {
       if (this.runtime.services.has(key)) {
         throw new Error(`service "${key}" is already provided`)
       }
-      const record: ServiceRecord = { key, value, owner: this, id: this.runtime.nextServiceId() }
+      const record: ServiceRecord = { key, value, owner: this }
       this.runtime.services.set(key, record)
       this.runtime.track(this.runtime.notify(key))
       return () => this.runtime.removeService(record)
@@ -211,7 +203,33 @@ interface ServiceRecord {
   }
 ```
 
-本章和第 7、8 章的片段组成第三阶段的 `src/services.ts`，根块放在第 9 章末尾。
+最后是 `notify()` 调用的 `onServiceChange()`。本章只处理一种情况：在 `waiting` 的 fiber 发现依赖齐了，就重新 `schedule()`。已经激活的 fiber 对 provider 的变化还没有反应，第 7 章再补上：
+
+``` {.ts #fiber/service-change}
+  onServiceChange(): void | Promise<void> {
+    if (this.state === 'waiting' && this.#depsReady()) return this.schedule()
+  }
+```
+
+## 本章的组装
+
+`ServiceRecord` 加进类型部分，新的 `Fiber` 方法追加到 `#fiber/members`，骨架 `#module` 不变：
+
+``` {.ts #types .append}
+<<types/service>>
+```
+
+``` {.ts #fiber/members .append}
+<<fiber/provide>>
+
+<<fiber/get>>
+
+<<fiber/service-change>>
+```
+
+``` {.ts file=src/06-service.ts}
+<<module>>
+```
 
 ## 测试
 
@@ -223,7 +241,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install, type Context } from '../src/services.ts'
+import { install, type Context } from '../src/06-service.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 
 test('依赖缺失时插件等待，provider 就绪后自动加载', async () => {
@@ -292,5 +310,5 @@ test('同名 service 不能同时由两个 provider 提供', async () => {
 
 ## 练习
 
-1. 让 provider 在提供 `tools` 之前先登记一个自己的 effect，然后在提供之后抛错。观察 provider 回滚时 consumer 经历了哪些状态。
+1. 先装 consumer，再装一个在 `provide('tools', …)` 之后抛错的 provider。观察 consumer 经历了哪些状态、回滚结束后停在哪里、工具表里还剩什么；说明为什么本章的 `onServiceChange()` 不会让它回到 `waiting`。学完第 7 章后再用 `src/07-provider-swap.ts` 跑一遍对比。
 2. 给 consumer 增加第二个依赖（例如 `config`），只提供一个 service 时观察 `waiting`，补齐两个后再观察激活。

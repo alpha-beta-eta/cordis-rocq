@@ -1,18 +1,18 @@
 # mini-cordis（九）：安装顺序无关性
 
-用户通常只写一份插件清单，至于插件按什么次序加载，都不应该改变最后的结果。本章用 `src/services.ts` 检查同步插件以不同顺序安装时是否做到了这一点；异步操作谁先完成的情况，留到第 10 章有了异步加载之后再测。
+用户通常只写一份插件清单；插件按什么次序加载，不应该影响最后的结果。本章用第 8 章的 `src/08-exit-order.ts` 检查同步插件以不同顺序安装时是否做到了这一点；异步操作谁先完成的情况，留到第 10 章有了异步加载之后再测。
 
 ## 三个互相依赖的插件
 
-`test/09-convergence.test.ts` 准备三个插件。第一个创建工具表，登记 `run_tests`，然后提供 `tools`；第二个声明 `inject: ['tools']`，读出工具表，再提供 `api`；第三个声明 `inject: ['api']`，从 `api` 里取出工具表，再登记 `list_files`。
+`test/09-convergence.test.ts` 准备三个插件。第一个（`tools`）向测试准备好的工具表登记 `run_tests`，再把工具表作为 `tools` 提供出去；第二个声明 `inject: ['tools']`，读出工具表，再提供 `api`；第三个声明 `inject: ['api']`，从 `api` 里取出工具表，再登记 `list_files`。
 
 它们的依赖关系形成一条线：
 
 ```text
-tools provider -> api provider -> list_files 的登记者
+tools -> api -> list
 ```
 
-把这三个插件以 6 种排列依次安装。有的排列里 consumer 一开始就遇到依赖缺失，停在 `waiting`；有的排列里 provider 先就绪，consumer 直接激活。每次安装后都等 `await app.settle()`，然后记录结果：
+把这三个插件以 6 种排列依次安装。有的排列里 consumer 一开始就遇到依赖缺失，停在 `waiting`；有的排列里 provider 先就绪，consumer 直接激活。每一轮把三个插件都装上之后，等 `await app.settle()`，再记录结果：
 
 ```ts
 observations.push({
@@ -30,71 +30,11 @@ observations.push({
 
 比较发生在 `settle()` 之后。此时没有正在进行的加载或清理，每个 fiber 都停在稳定的 `active`、`waiting` 或 `failed` 等状态。如第 4 章所定义，这种稳定状态是 **quiet**。
 
-这个测试只是一个例子：3 个同步插件、6 种顺序，得到相同的结果。它说明不了所有插件组合都如此。形式模型给出的是一般结论：从相同初始状态和相同编排输入出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence，这就是 **confluence**。定理有前提：依赖声明完整、依赖无环、共享状态只经 context 修改、disposer 正确等。前提不满足时结论可能不成立，循环依赖的反例见第 12 章。
+这个测试只是一个例子：3 个同步插件、6 种顺序，得到相同的结果。它说明不了所有插件组合都如此。形式模型给出的是一般结论：从相同初始状态和相同的插件清单、操作序列出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence，这就是 **confluence**。定理有前提：依赖声明完整、依赖无环、共享状态只经 context 修改、disposer 正确等。前提不满足时结论可能不成立：第 5 章写回旧值的 disposer 让最终提示符取决于卸载顺序；循环依赖则会让插件互相等待、永远停在 `waiting`（第 12 章）。
 
-## 两个机制的配合
+## 哪些机制在起作用
 
-`committed` 视图记录 consumer 激活时实际拿到的 provider，`waiting` 让依赖未满足的插件先等待，provider 就绪时 runtime 自动重新安排。两者共同消除了安装顺序问题：用户只需声明安装哪些插件，各插件声明所需的 service，runtime 会推进到稳定状态。
-
-## 第三阶段的组装
-
-第 6–9 章完成了第三阶段。根块和第 5 章末尾的那个几乎一样，只多了 service 相关的片段；`types/plugin`、`fiber/constructor`、`fiber/schedule`、`fiber/exit` 展开的是第 6、8 章改写后的版本，`runtime/members`、`fiber/fields`、`context/members` 带上了第 6 章追加的部分：
-
-``` {.ts file=src/services.ts}
-<<types/effect>>
-
-<<types/plugin>>
-
-<<runtime/helpers>>
-
-<<runtime/service-record>>
-
-export class Runtime {
-<<runtime/members>>
-}
-
-export class Fiber {
-<<fiber/fields>>
-
-<<fiber/constructor>>
-
-<<fiber/assert-effect>>
-
-<<fiber/effect>>
-
-<<fiber/teardown>>
-
-<<fiber/spawn>>
-
-<<fiber/adopt>>
-
-<<fiber/fill-record>>
-
-<<fiber/fail-sync>>
-
-<<fiber/schedule>>
-
-<<fiber/provide>>
-
-<<fiber/get>>
-
-<<fiber/service-change>>
-
-<<fiber/withdraw>>
-
-<<fiber/exit>>
-
-<<fiber/shutdown>>
-
-<<fiber/closing>>
-}
-
-export class Context {
-<<context/members>>
-}
-
-<<runtime/install>>
-```
+本章的测试只装不卸，用到的只是第 6 章的机制：依赖不齐的插件停在 `waiting`，provider 就绪时 `notify()` 把它重新调度。第 7、8 章的 `committed` 比较和退出顺序要在有卸载、替换的场景里才起作用：它们保证换过 provider 的系统和一开始就装好的系统结果一致（第 7 章第三个测试、本章练习 2）。用户只需声明装哪些插件、每个插件需要哪些 service，runtime 负责推进到 quiet。
 
 ## 测试
 
@@ -106,7 +46,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install, type Plugin } from '../src/services.ts'
+import { install, type Plugin } from '../src/08-exit-order.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 
 function permutations<T>(items: T[]): T[][] {
@@ -185,5 +125,5 @@ test('同一组插件以任意顺序安装，稳定后的可观察状态相同',
 
 ## 练习
 
-1. 让其中一个插件在 `apply` 里抛出错误，比较不同安装顺序下的结果，记录失败发生在依赖重新满足之前还是之后。
+1. 让 `api` 插件在 `apply` 里抛错。比较 6 种顺序：哪些顺序下错误从 `app.plugin()` 直接抛出，哪些顺序下只记进 `app.runtime.errors`？去掉这个差别后，稳定后的观察结果是否仍然相同？（需要给 `app.plugin()` 包一层 `try`。）
 2. 在安装完成之后卸载并重装 `tools` 插件，检查重装后的观察结果是否仍与上面相同。

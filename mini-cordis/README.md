@@ -2,7 +2,7 @@
 
 以 mini-cordis 为主线的科普系列，用 TypeScript 从零写一个能热替换插件的插件运行时；运行时由正文里的命名片段组装，附录给出它与真实 Cordis / dsh 实现位置的对应表。
 
-读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题，以及什么样的 harness 不需要这些机制；第 1–13 章分四个阶段把运行时写出来；附录给出真实实现对应。
+读者不需要预先了解 Cordis 或插件框架。第 0 章说明 harness 为什么影响模型表现、Cordis 要解决什么问题，以及什么样的 harness 不需要这些机制；第 1–13 章一章一章把运行时写出来；附录给出真实实现对应。
 
 ## 结构
 
@@ -11,18 +11,22 @@
 - `tools/tangle.ts`：按位置展开的 tangler，把正文代码块写成源码（规则见下文“文学编程”）；
 - `src/`、`scenarios/`、`test/`：由 `articles/*.md` 生成的产物。
 
-## 四个阶段
+## 每章的文件
 
-运行时分四个阶段长大，每个阶段是一个能独立运行的文件。每章的测试只导入它所在阶段的文件，练习也只需要改这个文件：
+运行时一章一章长大。每个改动运行时的章节写完，都得到一个能独立运行的文件，本章的测试导入它；不改运行时的第 4、5、9、12、13 章，测试导入此前最近一章的文件：
 
-| 文件 | 章节 | 新增能力 | 根块所在 |
+| 文件 | 章 | 本章新增 | 被哪些章的测试使用 |
 |---|---|---|---|
-| `src/mini.ts` | 1 | effect 与卸载 | 第 1 章 |
-| `src/effects.ts` | 2–5 | fiber 树、逆序清理（子插件也是 effect）、generator、失败回滚 | 第 5 章末尾 |
-| `src/services.ts` | 6–9 | service、依赖等待、`committed` 视图、provider 替换、退出顺序 | 第 9 章末尾 |
-| `src/runtime.ts` | 10–13 | 异步加载与取消、`ctx.inject` | 第 13 章末尾 |
+| `src/01-effect.ts` | 1 | effect 与卸载 | 1 |
+| `src/02-order.ts` | 2 | fiber 树、逆序清理（子插件也是 effect）、generator effect | 2 |
+| `src/03-failure.ts` | 3 | 失败回滚 | 3–5 |
+| `src/06-service.ts` | 6 | service、依赖等待、`committed` 记录 | 6 |
+| `src/07-provider-swap.ts` | 7 | 比对 `committed`、provider 替换、停用（`deactivate`） | 7 |
+| `src/08-exit-order.ts` | 8 | 退出顺序 | 8、9 |
+| `src/10-async.ts` | 10 | 异步加载与取消 | 10 |
+| `src/11-child-fiber.ts` | 11 | `ctx.inject`；完整实现 | 11–13 |
 
-后一阶段沿用前一阶段的命名片段，变化的部分在后面的章节用 `.redefine` 改写或用 `.append` 追加：例如 `#fiber/schedule` 在第 2 章定义，第 6、10 章各改写一次；`#runtime/members` 在第 6 章追加 service 相关的成员。`#fiber/teardown`、`#fiber/spawn` 等不变的片段三个阶段共用。
+从第 2 章起，文件由命名片段组装：第 2 章定义骨架 `#module`，此后每个改动运行时的章节末尾用一行 `<<module>>` 根块写出本章的文件。后面章节用 `.redefine` 改写、用 `.append` 追加片段，例如 `#fiber/schedule` 在第 2 章定义，第 6、10 章各改写一次；新的方法追加到 `#fiber/members`、`#fiber/exit`、`#context/members` 等片段。有几处方法先写一个简化版，后面的章节再改写：第 2 章的 `#failSync()` 不回滚（第 3 章补上），第 6 章的 `onServiceChange()` 只处理 `waiting`（第 7 章补上），第 7 章的 `deactivate()` 不先撤 service（第 8 章补上）。
 
 ## 运行方式
 
@@ -45,26 +49,28 @@ Node 运行 `.ts` 时只是去掉类型注解，不做类型检查。类型检�
 nix shell nixpkgs#nodejs_22 nixpkgs#deno -c npm run typecheck
 ```
 
-它覆盖 tangler 和全部生成文件（`tools/`、`src/`、`scenarios/`、`test/`）。
+它会先重新生成一次源码，再检查 tangler 和全部生成文件（`tools/`、`src/`、`scenarios/`、`test/`）。
+
+做练习时可以直接改生成的文件，再只运行 `node --test test/NN-*.test.ts`；不要先运行 tangle（`npm test` 也会先 tangle），它会用文章里的代码覆盖你的改动。
 
 ## 章节目录
 
 | 章 | 文章 | 测试 | 内容 |
 |---|---|---|---|
 | 0 | `articles/00-harness.md` | — | harness 的作用、Cordis 动机、什么样的 harness 不需要这些机制 |
-| 1 | `articles/01-effect.md` | `test/01-effect.test.ts` | 起步版本 `src/mini.ts`：`effect` 交出 disposer，卸载时执行 |
-| 2 | `articles/02-order.md` | `test/02-order.test.ts` | 逆序撤销、fiber 树、子插件作为 effect |
-| 3 | `articles/03-failure.md` | `test/03-failure.test.ts` | 初始化失败回滚、generator 逐步 yield、异步回滚的取舍 |
+| 1 | `articles/01-effect.md` | `test/01-effect.test.ts` | 起步版本 `src/01-effect.ts`：`effect` 交出 disposer，卸载时执行 |
+| 2 | `articles/02-order.md` | `test/02-order.test.ts` | 逆序撤销、fiber 树、子插件作为 effect、generator effect |
+| 3 | `articles/03-failure.md` | `test/03-failure.test.ts` | 初始化失败回滚、generator 中途失败时的回滚、异步回滚的取舍 |
 | 4 | `articles/04-observe.md` | `test/04-observe.test.ts` | 只比较可观察结果、quiet 状态 |
-| 5 | `articles/05-independence.md` | `test/05-independence.test.ts` | 各撤各的：身份、登记、冲突回滚；`src/effects.ts` 根块 |
+| 5 | `articles/05-independence.md` | `test/05-independence.test.ts` | 各撤各的：身份、登记、冲突回滚 |
 | 6 | `articles/06-service.md` | `test/06-service.test.ts` | `provide` / `inject`，等待依赖 |
 | 7 | `articles/07-provider-swap.md` | `test/07-provider-swap.test.ts` | provider A 换成 B，consumer 停用并重载 |
 | 8 | `articles/08-exit-order.md` | `test/08-exit-order.test.ts` | 先撤 service，consumer 清理完 provider 再关闭 |
-| 9 | `articles/09-convergence.md` | `test/09-convergence.test.ts` | 同步插件的安装顺序不影响最终可观察状态；`src/services.ts` 根块 |
+| 9 | `articles/09-convergence.md` | `test/09-convergence.test.ts` | 同步插件的安装顺序不影响最终可观察状态 |
 | 10 | `articles/10-async.md` | `test/10-async.test.ts` | 异步加载、过期取消、随机延迟下的顺序无关性 |
 | 11 | `articles/11-child-fiber.md` | `test/11-child-fiber.test.ts` | `ctx.inject` 与生命周期粒度 |
 | 12 | `articles/12-boundaries.md` | `test/12-boundaries.test.ts` | `ctx.get` 快照、错误 disposer、循环依赖、emission |
-| 13 | `articles/13-dsh.md` | `test/13-dsh.test.ts` | 回到 dsh 场景：替换 `tools` provider，包括 tool 调用执行中的替换；`src/runtime.ts` 根块 |
+| 13 | `articles/13-dsh.md` | `test/13-dsh.test.ts` | 回到 dsh 场景：替换 `tools` provider，包括 tool 调用执行中的替换 |
 
 ## 文学编程
 
@@ -88,7 +94,7 @@ const greet = 'hello'
 | `{.ts file=路径}` | 根块：展开后写入目标文件；同一路径的多个根块按出现顺序拼接 |
 | 单独一行的 `<<名字>>` | 在根块或片段里引用一个片段，保留引用处的缩进 |
 
-关键规则是**按位置展开**：`articles/*.md` 按文件名的数字顺序读取，根块展开时使用的是**它所在位置之前**的片段定义，后面的 `.redefine`/`.append` 不会影响它。这就是三个阶段文件能共用片段名的原因：例如 `#fiber/schedule` 在第 2 章定义、第 6 章和第 10 章各改写一次，第 5、9、13 章末尾的根块分别得到当时的版本。
+关键规则是**按位置展开**：`articles/*.md` 按文件名的数字顺序读取，根块展开时使用的是**它所在位置之前**的片段定义，后面的 `.redefine`/`.append` 不会影响它。这就是每章的文件能共用同一个骨架的原因：例如 `#fiber/schedule` 在第 2 章定义、第 6 章和第 10 章各改写一次，每章末尾的根块得到的都是那一章写完时的版本。
 
 tangler 在写出任何文件之前检查以下错误，有任何一项就不写出：
 
@@ -104,10 +110,10 @@ tangler 在写出任何文件之前检查以下错误，有任何一项就不写
 生成文件不手工维护。tangler 只改写内容有变化的文件，每个文件先写临时文件再改名。全部写完后，按 `.tangle-manifest.json` 里上次生成的文件列表删掉不再生成的旧文件，以及因此变空的子目录。手动生成：
 
 ```sh
-nix shell nixpkgs#nodejs_22 -c node tools/tangle.ts
+nix shell nixpkgs#nodejs_22 -c npm run tangle
 ```
 
-三个阶段文件的根块分别在第 5、9、13 章的末尾，也就是每个阶段的最后一章。第 1 章的 `src/mini.ts` 直接写在章内；第 1、2、5 章的示例小节写出 `scenarios/` 源文件，每章的“测试”小节写出 `test/` 源文件。
+第 1 章的 `src/01-effect.ts` 直接写在“可运行的起步版本”小节里，不经过命名片段；第 2、3、6、7、8、10、11 章的“本章的组装”小节写出本章的 `src/` 文件；`scenarios/` 下的 `tools.ts`、`test-runner.ts`、`settings.ts` 分别由第 1、2、5 章正文里的代码块写出；第 1–13 章的“测试”小节写出 `test/` 源文件。
 
 ## 实现范围
 

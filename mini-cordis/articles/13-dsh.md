@@ -6,7 +6,7 @@
 
 `test/13-dsh.test.ts` 的第一个测试里有三个东西：`session` 插件维持会话并持有长期状态；`provider` 插件创建 `ToolRegistry`，用 `ctx.provide('tools', registry)` 提供它；`testRunnerPlugin` 声明 `inject: ['tools']`，向当前 registry 注册 `run_tests`。
 
-运行时先启动 session，再启动 provider A，然后启动 testRunner，由它向 registry A 注册 `run_tests`。通过 registry A 调用 `run_tests` 返回 `all tests passed` 后，卸载 provider A，旧的 `run_tests` 被注销；接着启动 provider B，testRunner 重新激活并向 registry B 注册 `run_tests`。会话保持 `active`，消息内容没有变化，通过 registry B 再次调用 `run_tests` 得到同样结果。
+测试先启动 session，再启动 provider A，然后启动 testRunner，由它向 registry A 注册 `run_tests`。通过 registry A 调用 `run_tests` 返回 `all tests passed` 后，卸载 provider A，旧的 `run_tests` 被注销；接着启动 provider B，testRunner 重新激活并向 registry B 注册 `run_tests`。会话保持 `active`，消息内容没有变化，通过 registry B 再次调用 `run_tests` 得到同样结果。
 
 日志里可以看到 `session:start` 只出现一次，`session:end` 只在最后整体退出时出现；`test-runner:register` 出现两次，`test-runner:unregister` 在 provider A 退出和最后整体退出时各出现一次。
 
@@ -14,7 +14,7 @@ session 不依赖 `tools`，替换时不受影响是理所当然的。更难的�
 
 ## 执行中的替换
 
-第 0 章的场景里，测试 tool 正在运行时就要换成新实现。mini-cordis 不会中断一个正在执行的函数：JavaScript 没有办法从外部停下一个 Promise，旧调用拿着旧 tool 的引用，会一直运行到结束。runtime 要保证的是另外三件事：
+把第 0 章的场景再往前推一步：如果替换时，测试 tool 恰好有一次调用正在运行呢？mini-cordis 不会中断一个正在执行的函数：JavaScript 没有办法从外部停下一个 Promise，旧调用拿着旧 tool 的引用，会一直运行到结束。runtime 要保证的是另外三件事：
 
 1. 替换开始后，新的调用不再拿到旧 tool；
 2. 旧调用依赖的资源（这里是 provider A 的 registry 和它背后的执行环境）在旧调用结束前不被关闭；
@@ -53,77 +53,21 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 | 机制 | 保证 |
 |---|---|
 | `ctx.effect` 返回 disposer | 插件能撤销自己登记过的修改 |
-| 逆序清理、generator 逐步 yield | 依赖顺序正确，初始化失败能回滚 |
+| 逆序清理、generator 逐步 yield | 后建立的先撤销，初始化失败能回滚 |
 | `provide` / `inject` 与等待 | 插件只声明依赖，由 runtime 安排加载 |
 | `committed` 视图与重新激活 | provider 更换后 consumer 自动跟上 |
 | 先撤 service 再清理 | consumer 在 provider 关闭前完成清理 |
 | 子 fiber | 长期状态与短生命周期注册分开 |
-| 异步 activation | 加载过程中的环境变化不污染结果 |
+| 异步加载与过期取消 | 加载过程中的环境变化不污染结果 |
 | 异步 disposer + 退出顺序 | provider 等 consumer 的在途工作收尾后再关闭 |
 
 形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理。继续深入可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现里的配置、隔离、异步和错误处理。
 
-## 第四阶段的组装
-
-第 10–13 章完成了最后一个阶段。根块和第 9 章末尾的那个逐行相同，变化全在片段内部：`types/plugin`、`fiber/assert-effect`、`fiber/schedule`（连同 `#finishAsync()`）、`fiber/shutdown` 展开的是第 10 章改写后的版本，`fiber/fields` 带上第 10 章追加的字段，`context/members` 带上第 11 章追加的 `inject()`：
-
-``` {.ts file=src/runtime.ts}
-<<types/effect>>
-
-<<types/plugin>>
-
-<<runtime/helpers>>
-
-<<runtime/service-record>>
-
-export class Runtime {
-<<runtime/members>>
-}
-
-export class Fiber {
-<<fiber/fields>>
-
-<<fiber/constructor>>
-
-<<fiber/assert-effect>>
-
-<<fiber/effect>>
-
-<<fiber/teardown>>
-
-<<fiber/spawn>>
-
-<<fiber/adopt>>
-
-<<fiber/fill-record>>
-
-<<fiber/fail-sync>>
-
-<<fiber/schedule>>
-
-<<fiber/provide>>
-
-<<fiber/get>>
-
-<<fiber/service-change>>
-
-<<fiber/withdraw>>
-
-<<fiber/exit>>
-
-<<fiber/shutdown>>
-
-<<fiber/closing>>
-}
-
-export class Context {
-<<context/members>>
-}
-
-<<runtime/install>>
-```
+这些机制全部在第 11 章写出的 `src/11-child-fiber.ts` 里，五百多行；本章和第 12 章的测试直接导入它，没有再改动运行时。
 
 ## 测试
+
+本章不改运行时，测试直接导入第 11 章的 `src/11-child-fiber.ts`。
 
 ```sh
 nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/13-dsh.test.ts'
@@ -133,7 +77,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/1
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install, type Context } from '../src/runtime.ts'
+import { install, type Context } from '../src/11-child-fiber.ts'
 import type { Tool } from '../scenarios/tools.ts'
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts'
 

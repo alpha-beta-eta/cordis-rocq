@@ -1,8 +1,8 @@
 # mini-cordis（八）：consumer 的退出顺序
 
-第 7 章里，provider A 退出时 consumer 先停用，再等待依赖重新满足。本章看清理顺序中更具体的一条约束：**consumer 完成清理后，provider 才能关闭自己的资源**。本章补齐 `src/services.ts` 剩下的部分。
+第 7 章第一个测试的日志里，`A:down` 排在 `consumer:A:down` 和 `unregister:A` 之前：provider A 先执行了自己的清理，consumer 才收到通知开始清理。如果 `A:down` 关闭的是数据库连接，consumer 的清理就会访问一个已经关闭的资源。本章要保证：**依赖某个 service 的 fiber 全部清理完之后，提供它的 fiber 才开始清理自己。**
 
-## 清理阶段的服务使用
+## 清理期间使用 service
 
 假设有四个插件：P 提供 `db`；C1 依赖 `db` 并提供 `api`；C2 依赖 `db`；C3 依赖 `api`。
 
@@ -12,7 +12,7 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 ## 先撤 service，再清理自己
 
-只靠第 2 章的逆序清理做不到这一点。P 的 `provide` effect 也许登记得很早，逆序撤销时排在最后；P 在它之后登记的其他 effect（比如关闭数据库连接）会先执行，那时 C1 还没收到任何通知。
+只靠第 2 章的逆序清理做不到这一点，第 7 章的日志就是例子：P 的 `provide` effect 往往登记得早，逆序撤销时排在后面；P 之后登记的 effect（比如关闭数据库连接）先执行，那时 C1 还没收到任何通知。
 
 所以 fiber 在开始停用或卸载时，先把自己提供的全部 service 从环境里撤走，并通知依赖它们的 fiber：
 
@@ -85,19 +85,23 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 第 10 章会给 `#shutdown()` 加上异步加载被打断时的处理，`#release()` 和这里的两个入口保持不变。
 
-## 清理期间的旧服务视图
+## 清理期间的旧 service 视图
 
-C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了。第 6 章的 `get()` 优先读 `committed`：
+C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了，但 `get()` 优先读 `committed`（第 6 章），而 `committed` 要等 `#release()` 清理完才清空，所以 C1 仍能拿到原来的 `db`，第 7 章练习 1 已经观察过这一点。本章新增的保证是：这时 P 还没执行自己的 disposer，拿到的 `db` 仍然可用。新装的插件只能看到环境当前的值。
 
-```ts
-get(key: string): unknown {
-  const committed = this.committed.get(key)
-  if (committed) return committed.value
-  return this.runtime.services.get(key)?.value
-}
+## 本章的组装
+
+`#fiber/exit` 已经整体改写，新的 `#withdrawServices()` 和 `#shutdown()` 追加到 `#fiber/members`：
+
+``` {.ts #fiber/members .append}
+<<fiber/withdraw>>
+
+<<fiber/shutdown>>
 ```
 
-`committed` 要等 `#release()` 清理完才清空，所以 consumer 在清理时仍能拿到它原来依赖的那份 service；新装的插件只能看到环境当前的值。
+``` {.ts file=src/08-exit-order.ts}
+<<module>>
+```
 
 ## 测试
 
@@ -109,7 +113,7 @@ nix shell nixpkgs#nodejs_22 -c sh -c 'node tools/tangle.ts && node --test test/0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { install } from '../src/services.ts'
+import { install } from '../src/08-exit-order.ts'
 
 test('撤销 provider 时先停完 consumer，再执行 provider 的清理', async () => {
   const log: string[] = []
@@ -203,5 +207,5 @@ test('provider 的 disposer 是异步的，也要等 consumer 的异步清理完
 
 ## 练习
 
-1. 把 C1 改成在清理函数里调用 `ctx.get('api')`，观察拿到的值来自哪里。
-2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service。在 P 里把 `ctx.provide('db', db)` 放在关闭连接的 effect 之前登记，看看退出顺序会怎样变化。
+1. 在 C1 的清理函数里调用 `ctx.get('api')`（C1 提供 `api`，但没有声明依赖它），观察拿到的是什么，并解释为什么和同一处的 `ctx.get('db')` 不同。
+2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service，运行本章第一个测试，看哪几条断言失败。再把 P 里的 `ctx.provide('db', db)` 挪到 `P:down` 那个 effect 之后登记，说明为什么这样 P 这一层又能通过，以及为什么不能要求插件作者都这样写。
