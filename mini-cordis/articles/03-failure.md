@@ -147,7 +147,7 @@ runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 dispose
 
 ## 完整的 `src/03-failure.ts`
 
-把改写后的 `#failSync()` 和 `#fillRecord()` 合进运行时，得到 `src/03-failure.ts`：
+把改写后的 `#failSync()` 和 `#fillRecord()` 合进运行时，得到 `src/03-failure.ts`；完整代码见附录：完整源码。
 
 ``` {.ts file=src/03-failure.ts}
 <<module>>
@@ -159,123 +159,6 @@ runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 dispose
 node --test test/03-failure.test.ts
 ```
 
-``` {.ts file=test/03-failure.test.ts}
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-
-import { install } from '../src/03-failure.ts';
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
-
-test('插件初始化抛错时，已经登记的 tool 被撤销', () => {
-  const tools = new ToolRegistry();
-
-  assert.throws(
-    () =>
-      install((ctx) => {
-        ctx.effect(() => tools.register(runTestsTool));
-        throw new Error('missing config');
-      }),
-    /missing config/,
-  );
-  assert.deepEqual(tools.names(), []);
-});
-
-test('generator effect 在中途抛错时撤销已经 yield 的步骤', () => {
-  const events: string[] = [];
-
-  assert.throws(
-    () =>
-      install((ctx) => {
-        ctx.effect(function* () {
-          events.push('open');
-          yield () => {
-            events.push('close');
-          };
-          events.push('fail');
-          throw new Error('boom');
-        });
-      }),
-    /boom/,
-  );
-  assert.deepEqual(events, ['open', 'fail', 'close']);
-});
-
-test('后续 effect 失败时，先前 effect 与失败 effect 的已完成步骤都被撤销', () => {
-  const events: string[] = [];
-
-  assert.throws(
-    () =>
-      install((ctx) => {
-        ctx.effect(function* () {
-          events.push('open');
-          yield () => {
-            events.push('close');
-          };
-        });
-        ctx.effect(function* () {
-          events.push('subscribe');
-          yield () => {
-            events.push('unsubscribe');
-          };
-          throw new Error('late failure');
-        });
-      }),
-    /late failure/,
-  );
-  assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close']);
-});
-
-test('异步回滚期间卸载：await dispose() 返回时回滚已完成，可以立即重装', async () => {
-  const tools = new ToolRegistry();
-  let releaseGate!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    releaseGate = resolve;
-  });
-  const app = install();
-  const bad = app.plugin((ctx) => {
-    ctx.effect(() => tools.register(runTestsTool));
-    ctx.effect(() => async () => {
-      await gate;
-    });
-    throw new Error('init failed');
-  });
-  assert.deepEqual(tools.names(), ['run_tests']);
-
-  const disposing = bad.dispose();
-  assert.equal(bad.state, 'disposed');
-  setTimeout(releaseGate, 5);
-  await disposing;
-
-  assert.deepEqual(tools.names(), []);
-  assert.equal(
-    app.runtime.errors.some((error) => error instanceof Error && error.message === 'init failed'),
-    true,
-  );
-  app.plugin((ctx) => {
-    ctx.effect(() => tools.register(runTestsTool));
-  });
-  assert.deepEqual(tools.names(), ['run_tests']);
-  await app.dispose();
-});
-
-test('generator yield 了非函数时立即回滚', () => {
-  const events: string[] = [];
-
-  assert.throws(
-    () =>
-      install((ctx) => {
-        ctx.effect(function* () {
-          yield () => {
-            events.push('close');
-          };
-          yield 'oops' as unknown as () => void;
-        });
-      }),
-    /must yield disposers/,
-  );
-  assert.deepEqual(events, ['close']);
-});
-```
 
 ## 练习
 

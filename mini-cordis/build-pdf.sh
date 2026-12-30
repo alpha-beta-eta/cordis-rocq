@@ -8,18 +8,13 @@ cd "$(dirname "$0")"
 
 out=${1:-mini-cordis.pdf}
 
-# 根块是给 tangler 生成文件用的；先确保生成文件是最新的，PDF 里再把根块
-# 展开成生成后的文件内容，读者只看到拼好的代码。
+# 先让 tangler 生成最新的文件；正文里的根块和组装块只是构建用的，PDF 里不展示，
+# 完整源码和测试统一放进附录。
 node tools/tangle.ts
 
 shopt -s nullglob
-articles=(articles/[0-9][0-9]-*.md articles/appendix-mapping.md)
+chapters=(articles/[0-9][0-9]-*.md articles/appendix-mapping.md)
 
-# 拼成一份 markdown 再交给 pandoc：
-# - 代码块属性里的 #名字（如 #fiber/teardown）是 tangler 的标识，pandoc 不接受
-#   名字里的 /，PDF 也不需要这些标签，去掉；
-# - 带 file= 的根块展开成 tangler 生成的文件内容；
-# - 其余含 <<名字>> 的中间组装块是 tangler 内部用的，PDF 里整块去掉。
 filter=$(mktemp)
 body=$(mktemp)
 trap 'rm -f "$filter" "$body"' EXIT
@@ -27,6 +22,7 @@ cat > "$filter" <<'PERL'
 use strict;
 use warnings;
 
+my $mode = shift @ARGV;    # drop | expand
 my @in = <>;
 my @out;
 my $i = 0;
@@ -43,10 +39,10 @@ while ($i < @in) {
       push @body, $in[$j];
       $j++;
     }
-    my $placeholder = grep { /^\s*<<.*>>\s*\r?\n?$/ } @body;
     my $header = $in[$i];
     $header =~ s/^( {0,3}`{3,}[^`]*\{[^}]*?) #[^ }\r\n]+/$1/;
-    if ($attr =~ /\bfile=([^\s}]+)/ && $placeholder) {
+    my $placeholder = grep { /^\s*<<.*>>\s*\r?\n?$/ } @body;
+    if ($attr =~ /\bfile=([^\s}]+)/ && $mode eq 'expand') {
       my $path = $1;
       open my $fh, '<', $path or die "build-pdf: 无法读取 $path: $!\n";
       my @content = <$fh>;
@@ -73,10 +69,25 @@ print @out;
 PERL
 
 : > "$body"
-for article in "${articles[@]}"; do
-  perl "$filter" "$article" >> "$body"
+for article in "${chapters[@]}"; do
+  perl "$filter" drop "$article" >> "$body"
   printf '\n' >> "$body"
 done
+
+# 附录：完整源码与测试
+{
+  printf '# 附录：完整源码\n\n'
+  for file in src/*.ts scenarios/*.ts; do
+    [ -e "$file" ] || continue
+    printf '## `%s`\n\n```ts\n' "$file"
+    cat "$file"
+    printf '```\n\n'
+  done
+} >> "$body"
+if [ -f articles/appendix-tests.md ]; then
+  perl "$filter" expand articles/appendix-tests.md >> "$body"
+  printf '\n' >> "$body"
+fi
 
 pandoc -f markdown "$body" \
   --pdf-engine=xelatex \

@@ -91,7 +91,7 @@ C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了�
 
 ## 完整的 `src/08-exit-order.ts`
 
-把改写后的退出路径和新增的 `#withdrawServices()`、`#shutdown()` 合进运行时，得到 `src/08-exit-order.ts`：
+把改写后的退出路径和新增的 `#withdrawServices()`、`#shutdown()` 合进运行时，得到 `src/08-exit-order.ts`；完整代码见附录：完整源码。
 
 ``` {.ts #fiber/members .append}
 <<fiber/withdraw>>
@@ -109,105 +109,6 @@ C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了�
 node --test test/08-exit-order.test.ts
 ```
 
-``` {.ts file=test/08-exit-order.test.ts}
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-
-import { install } from '../src/08-exit-order.ts';
-
-test('撤销 provider 时先停完 consumer，再执行 provider 的清理', async () => {
-  const log: string[] = [];
-  const db = { name: 'db' };
-  const api = { name: 'api' };
-  const app = install();
-
-  const provider = app.plugin((ctx) => {
-    log.push('P:up');
-    ctx.provide('db', db);
-    ctx.effect(() => () => {
-      log.push('P:down');
-    });
-  });
-
-  const c1 = app.plugin({
-    inject: ['db'],
-    apply(ctx) {
-      log.push('C1:up');
-      ctx.provide('api', api);
-      ctx.effect(() => () => {
-        log.push('C1:down');
-        assert.equal(ctx.get('db'), db);
-      });
-    },
-  });
-
-  const c2 = app.plugin({
-    inject: ['db'],
-    apply(ctx) {
-      log.push('C2:up');
-      ctx.effect(() => () => {
-        log.push('C2:down');
-      });
-    },
-  });
-
-  const c3 = app.plugin({
-    inject: ['api'],
-    apply(ctx) {
-      log.push('C3:up');
-      ctx.effect(() => () => {
-        log.push('C3:down');
-        assert.equal(ctx.get('api'), api);
-      });
-    },
-  });
-
-  await app.settle();
-  assert.deepEqual(log, ['P:up', 'C1:up', 'C2:up', 'C3:up']);
-
-  await provider.dispose();
-  await app.settle();
-
-  const index = (event: string) => log.indexOf(event);
-  assert.equal(index('C3:down') < index('C1:down'), true);
-  assert.equal(index('C1:down') < index('P:down'), true);
-  assert.equal(index('C2:down') < index('P:down'), true);
-  assert.equal(c1.state, 'waiting');
-  assert.equal(c2.state, 'waiting');
-  assert.equal(c3.state, 'waiting');
-  assert.deepEqual(app.runtime.errors, []);
-
-  await app.dispose();
-});
-
-test('provider 的 disposer 是异步的，也要等 consumer 的异步清理完成后才执行', async () => {
-  const log: string[] = [];
-  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
-  const app = install();
-
-  const provider = app.plugin((ctx) => {
-    ctx.provide('db', {});
-    ctx.effect(() => async () => {
-      await tick();
-      log.push('P:closed');
-    });
-  });
-  app.plugin({
-    inject: ['db'],
-    apply(ctx) {
-      ctx.effect(() => async () => {
-        await tick();
-        log.push('C:flushed');
-      });
-    },
-  });
-  await app.settle();
-
-  await provider.dispose();
-  assert.deepEqual(log, ['C:flushed', 'P:closed']);
-  await app.dispose();
-});
-```
 
 ## 练习
 

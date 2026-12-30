@@ -213,7 +213,7 @@ onServiceChange(): void | Promise<void> {
 
 ## 完整的 `src/06-service.ts`
 
-把 `ServiceRecord` 和新的 `Fiber` 方法合进运行时，得到 `src/06-service.ts`：
+把 `ServiceRecord` 和新的 `Fiber` 方法合进运行时，得到 `src/06-service.ts`；完整代码见附录：完整源码。
 
 ``` {.ts #types .append}
 <<types/service>>
@@ -237,74 +237,6 @@ onServiceChange(): void | Promise<void> {
 node --test test/06-service.test.ts
 ```
 
-``` {.ts file=test/06-service.test.ts}
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-
-import { install, type Context } from '../src/06-service.ts';
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
-
-test('依赖缺失时插件等待，provider 就绪后自动加载', async () => {
-  const tools = new ToolRegistry();
-  const log: string[] = [];
-
-  const provider = (ctx: Context) => {
-    log.push('provider up');
-    ctx.provide('tools', tools);
-    ctx.effect(() => () => {
-      log.push('provider down');
-    });
-  };
-  const consumer = {
-    inject: ['tools'],
-    apply(ctx: Context) {
-      log.push('consumer up');
-      const registry = ctx.get('tools') as ToolRegistry;
-      ctx.effect(() => registry.register(runTestsTool));
-      ctx.effect(() => () => {
-        log.push('consumer down');
-      });
-    },
-  };
-
-  const app = install();
-  const consumerCtx = app.plugin(consumer);
-  assert.equal(consumerCtx.state, 'waiting');
-  assert.deepEqual(tools.names(), []);
-
-  app.plugin(provider);
-  await app.settle();
-  assert.equal(consumerCtx.state, 'active');
-  assert.deepEqual(tools.names(), ['run_tests']);
-  assert.deepEqual(log, ['provider up', 'consumer up']);
-  await app.dispose();
-});
-
-test('provider 先加载时 consumer 直接激活', async () => {
-  const tools = new ToolRegistry();
-  const app = install((ctx) => ctx.provide('tools', tools), {
-    inject: ['tools'],
-    apply(ctx) {
-      const registry = ctx.get('tools') as ToolRegistry;
-      ctx.effect(() => registry.register(runTestsTool));
-    },
-  });
-  await app.settle();
-  assert.deepEqual(tools.names(), ['run_tests']);
-  await app.dispose();
-});
-
-test('同名 service 不能同时由两个 provider 提供', async () => {
-  const first = new ToolRegistry();
-  const second = new ToolRegistry();
-  const app = install((ctx) => ctx.provide('tools', first));
-
-  assert.throws(() => app.plugin((ctx) => ctx.provide('tools', second)), /already provided/);
-  assert.equal(app.fiber.children.length, 1);
-  assert.equal(app.runtime.fibers.size, 1);
-  await app.dispose();
-});
-```
 
 ## 练习
 

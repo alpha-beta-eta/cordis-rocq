@@ -464,7 +464,7 @@ generator 真正的用处在初始化失败时才显现：第 3 章会改写 `#f
 
 ## 完整的 `src/02-order.ts`
 
-把上面几节的定义合在一起，就是 `src/02-order.ts`：类型、辅助函数，`Runtime`、`Fiber`、`Context` 三个类，以及末尾的 `install()`。
+把上面几节的定义合在一起，就是 `src/02-order.ts`：类型、辅助函数，`Runtime`、`Fiber`、`Context` 三个类，以及末尾的 `install()`。完整代码见附录：完整源码。
 
 ``` {.ts #types}
 <<types/effect>>
@@ -530,89 +530,6 @@ export class Context {
 node --test test/02-order.test.ts
 ```
 
-``` {.ts file=test/02-order.test.ts}
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-
-import { install } from '../src/02-order.ts';
-import { TestRunner } from '../scenarios/test-runner.ts';
-
-test('同一插件的 disposer 按登记顺序的逆序执行', async () => {
-  const order: string[] = [];
-  const ctx = install((ctx) => {
-    ctx.effect(() => {
-      order.push('first');
-      return () => {
-        order.push('undo-first');
-      };
-    });
-    ctx.effect(() => {
-      order.push('second');
-      return () => {
-        order.push('undo-second');
-      };
-    });
-  });
-
-  await ctx.dispose();
-  assert.deepEqual(order, ['first', 'second', 'undo-second', 'undo-first']);
-});
-
-test('先撤销监听，再关闭 runner', async () => {
-  const runner = new TestRunner();
-  const ctx = install((ctx) => {
-    ctx.effect(() => runner.start());
-    ctx.effect(() => runner.onTestFinished(() => {}));
-  });
-
-  await ctx.dispose();
-  assert.deepEqual(runner.log, ['start', 'subscribe', 'unsubscribe', 'close']);
-  assert.equal(runner.running, false);
-});
-
-test('子插件和父插件的 effect 按同一个逆序撤销', async () => {
-  const log: string[] = [];
-  const app = install();
-  const parent = app.plugin((ctx) => {
-    ctx.effect(() => () => {
-      log.push('parent: connection');
-    });
-    ctx.plugin((child) => {
-      child.effect(() => () => {
-        log.push('child: register');
-      });
-    });
-    ctx.effect(() => () => {
-      log.push('parent: subscription');
-    });
-  });
-  assert.equal(parent.fiber.children.length, 1);
-
-  await parent.dispose();
-  assert.deepEqual(log, ['parent: subscription', 'child: register', 'parent: connection']);
-  assert.equal(parent.fiber.children.length, 0);
-  await app.dispose();
-});
-
-test('generator effect 初始化成功时，按 yield 的逆序撤销', async () => {
-  const events: string[] = [];
-  const ctx = install((ctx) => {
-    ctx.effect(function* () {
-      events.push('open');
-      yield () => {
-        events.push('close');
-      };
-      events.push('subscribe');
-      yield () => {
-        events.push('unsubscribe');
-      };
-    });
-  });
-
-  await ctx.dispose();
-  assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close']);
-});
-```
 
 ## 练习
 

@@ -47,39 +47,6 @@ const after = { tools: tools.names(), state: second.state }; // 重新安装后
 node --test test/04-observe.test.ts
 ```
 
-``` {.ts file=test/04-observe.test.ts}
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-
-import { install, type Context } from '../src/03-failure.ts';
-import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
-
-test('重新安装后内部编号不同，可观察到的工具表一致', async () => {
-  const tools = new ToolRegistry();
-  const plugin = {
-    apply(ctx: Context) {
-      ctx.effect(() => tools.register(runTestsTool));
-    },
-  };
-
-  const app = install();
-  const first = app.plugin(plugin);
-  await app.settle();
-  const before = { tools: tools.names(), state: first.state };
-
-  await first.dispose();
-  const empty = tools.names();
-
-  const second = app.plugin(plugin);
-  await app.settle();
-  const after = { tools: tools.names(), state: second.state };
-
-  assert.notEqual(first.id, second.id);
-  assert.deepEqual(empty, []);
-  assert.deepEqual(after, before);
-  await app.dispose();
-});
-```
 
 ## 练习
 

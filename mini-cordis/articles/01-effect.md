@@ -93,7 +93,7 @@ export const runTestsTool: Tool = {
 };
 ```
 
-把它们放在一起：
+完整的 `scenarios/tools.ts` 见附录：完整源码。
 
 ``` {.ts file=scenarios/tools.ts}
 import type { Disposer } from '../src/01-effect.ts';
@@ -204,7 +204,7 @@ export function install(plugin: Plugin): Context {
 }
 ```
 
-把它们合在一起，得到完整的 `src/01-effect.ts`：
+完整的 `src/01-effect.ts` 见附录：完整源码。
 
 ``` {.ts file=src/01-effect.ts}
 <<context/record>>
@@ -226,13 +226,13 @@ export class Context {
 
 ## 测试
 
-`test/01-effect.test.ts` 覆盖卸载、手动撤销、重复 `dispose()`、已卸载 context 和 disposer 抛错这几种情况。运行：
+创建 `test/01-effect.test.ts`，运行：
 
 ```sh
 node --test test/01-effect.test.ts
 ```
 
-先看测试文件开头的 import：
+首先是一些 imports：
 
 ``` {.ts #test/imports}
 import assert from 'node:assert/strict';
@@ -242,10 +242,10 @@ import { Context, install } from '../src/01-effect.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 ```
 
-最简单的场景是插件注册 tool，卸载后它从表里消失：
+最简单的场景是插件注册 tool 再卸载，它应当从表里消失：
 
 ``` {.ts #test/unload}
-test('卸载插件后，它注册的 tool 随之消失', async () => {
+test('卸载插件后，它注册的 tool 应随之消失', async () => {
   const tools = new ToolRegistry();
   const ctx = install((ctx) => {
     ctx.effect(() => tools.register(runTestsTool));
@@ -258,10 +258,10 @@ test('卸载插件后，它注册的 tool 随之消失', async () => {
 });
 ```
 
-手动调用 `effect()` 返回的 disposer 立即撤销修改；之后卸载不会再执行第二次：
+手动调用 `effect()` 返回的 disposer 立即撤销修改，之后尝试卸载不会再执行第二次：
 
 ``` {.ts #test/manual}
-test('显式调用返回的 disposer，不会再被卸载重复执行', async () => {
+test('显式调用返回的 disposer，不应被卸载动作重复执行', async () => {
   const tools = new ToolRegistry();
   let calls = 0;
 
@@ -340,21 +340,8 @@ test('disposer 抛错后仍会执行剩余记录', async () => {
 });
 ```
 
-这些测试放在 `test/01-effect.test.ts` 里：
+这些测试的完整文件见附录：测试。
 
-``` {.ts file=test/01-effect.test.ts}
-<<test/imports>>
-
-<<test/unload>>
-
-<<test/manual>>
-
-<<test/dispose-twice>>
-
-<<test/disposed>>
-
-<<test/error>>
-```
 
 ## 练习
 
