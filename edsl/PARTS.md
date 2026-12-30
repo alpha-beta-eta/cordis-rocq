@@ -1,6 +1,6 @@
 # 依赖块与调用期读取
 
-2026-12-30。状态：`part`、`#:late` 与原语 `cell` 已在 Racket 前端与两个运行时实现（第 11 节第 1、2 步，实现见 2.6、3.6 节）；第 8 节的 P-3、P-5、P-6 已证；OCaml 前端还没有做。
+2026-12-30。状态：`part`、`#:late` 与原语 `cell` 已在 Racket 前端与两个运行时实现（第 11 节第 1 至 3 步，实现见 2.6、3.6 节）；第 8 节的 P-3、P-5、P-6 已证；OCaml 前端还没有做。
 标"猜想"的没有证明。
 
 本文给 EDSL 加两样东西：
@@ -237,12 +237,13 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
 | `#:late`（顶层、块捕获引用、块自己的）与手写的展开，`.ast`、`.analysis`、`.js` 逐字相同 | `racket/parts/late.rkt`、`late-hand.rkt` |
 | rt.js：加载期间取不到（200 个随机次序）、不重载、视图、`cell-set` 不覆盖 | `test/late.js` |
 | 真实的 Cordis 上同样的行为，各条线都跑 | `test/late.mjs` |
-| 两个真实插件的改写，见第 4 节 | `racket/parts/late-dsh.rkt`，`test/compare.mjs`、`onebot.mjs` |
+| 三个真实插件的改写，见第 4 节 | `racket/parts/late-dsh.rkt`，`test/compare.mjs`、`onebot.mjs`、`skills.mjs` |
 | 七个反例 | `racket/bad/late-*.rkt` |
 
-## 4. 用两个插件检验
+## 4. 用三个插件检验
 
-两个改写在 `racket/parts/late-dsh.rkt`，与原插件对照的测试同现有改写（`test/onebot.mjs` 设 `OB_LATE=1`，`test/compare.mjs` 设 `COMPARE_PARTS=late`）。
+三个改写在 `racket/parts/late-dsh.rkt`，与原插件对照的测试同现有改写（`test/onebot.mjs` 设 `OB_LATE=1`，`test/compare.mjs` 设 `COMPARE_PARTS=late`，
+`test/skills.mjs` 设 `SM_LATE=1`）。
 结果见第 11 节。
 
 ### 4.1 dsh-onebot-qq
@@ -324,15 +325,42 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
 
 `…` 是与现有改写相同的字段。
 
-### 4.3 结果
+### 4.3 dsh-skills-manager
 
-| | onebot-qq 现在 | 改写后 | agent-compare 现在 | 改写后 |
-|---|---|---|---|---|
-| 作者写的插件 | 2 | 1 | 6 | 1（内有 4 个块） |
-| 作者写的私有键 | 1 | 0 | 1 | 0 |
-| 手写的 `live` 子插件 | 1 | 0 | 1 | 0 |
-| 载荷模块 `part.cjs` | 用 | 不用 | 用 | 不用 |
-| 按 3.3 节展开后的 fiber | 2 | 6 | 6 | 11 |
+```racket
+(define-plugin edsl-skills-manager
+  #:host dsh
+  #:inject (events)
+  #:optional (agents)
+  #:late (sessions workspaceRegistry agentPresets sandboxPolicy sessionProjections)
+  (a <- read agents)
+  (ev <- read events)
+  (ss <- read sessions)
+  …
+  (e <- resource "dsh/skills/root.cjs" (record [tools …] [events …] [routes …] [providers 1]) (record [agents a])
+       (record [sessions ss] [workspaceRegistry wr] [agentPresets ap] [sandboxPolicy sb] [sessionProjections sp])
+       ev)
+  (put events …) …
+  (part tool #:inject (tools events) (put tools …) (put events …))
+  (part provider #:inject (skills) (put skills …))
+  (part routes #:inject (connection) (skills-routes e (list "GET" "HEAD") ("/state")) …))
+```
+
+`live` 原来读六样东西，其中 `events` 的发射器不必进 `#:late`：外层自己也往 `events` 登记监听器，本来就依赖它，所以直接 `read`，当普通参数交给 `root`。
+差别是外层卸载以后发射器调用即抛错，不像从前那样什么也不发；原插件每处 `ctx.emit` 都包在 `try` 里，也不在加载时发事件，所以看不出来。
+
+行为变化与 onebot-qq 相同：`live` 必需 `sessions`，它不在就五个都取不到；改写以后各管各的，`sandboxPolicy` 照常可用。48 条路由用一个模板写，展开结果
+与逐条写的相同。
+
+### 4.4 结果
+
+| | onebot-qq 现在 | 改写后 | agent-compare 现在 | 改写后 | skills-manager 现在 | 改写后 |
+|---|---|---|---|---|---|---|
+| 作者写的插件 | 2 | 1 | 6 | 1（内有 4 个块） | 5 | 1（内有 3 个块） |
+| 作者写的私有键 | 1 | 0 | 1 | 0 | 1 | 0 |
+| 手写的 `live` 子插件 | 1 | 0 | 1 | 0 | 1 | 0 |
+| 载荷模块 `part.cjs` | 用 | 不用 | 用 | 不用 | 用 | 不用 |
+| 按 3.3 节展开后的 fiber | 2 | 6 | 6 | 11 | 5 | 9 |
 
 作者一侧的私有键与 `live` 子插件都没有了，说明粒度划对了。代价在最后一行：fiber 变多，诊断要能折叠（第 7 节）。
 
@@ -344,7 +372,7 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
 ## 5. 导出名：kSub 挡住的一半
 
 链接期要求子插件依赖的导出名，父插件也声明（端口除外）。外层一声明就有了这个依赖，它变了外层跟着重载，块便失去意义，`#:late` 同样如此。
-所以第一版里，这两样只对**宿主端口**真正有用。上面两个插件用到的全是端口。
+所以第一版里，这两样只对**宿主端口**真正有用。上面三个插件用到的全是端口。
 
 这条限制有来由。子 fiber 不自己挑提供者，spawn 时继承父 fiber 的选择，以后不再改，于是它的组件始终是父 fiber spawn 的那一个，
 正是核心不变式 `Episode.Corr` 的 `co_spawn` 要的（[keys/DESIGN.md](../keys/DESIGN.md)）。让 `#:rewind` 对子 fiber 生效，卡住的也是 `co_spawn`
@@ -481,7 +509,7 @@ P9 的另外两条照旧适用：`part` 归在贡献（同 `spawn`），`#:late`
 |---|---|---|
 | 1（已做） | Racket 前端加 `part`，改写 agent-compare | 除名字外，展开结果与现有的子插件相同；`test/compare.mjs` 只改名字即通过 |
 | 2（已做） | 原语 `cell`，前端加 `#:late`，改写 onebot-qq 与 agent-compare | 两个改写不用 `part.cjs`；`test/onebot.mjs`、`compare.mjs` 在通用线与 fork 线上都通过 |
-| 3 | P-3、P-5、P-6（已证）；skills-manager 也改写 | 不加公理；三个 `live` 模式都消去 |
+| 3（已做） | 证 P-3、P-5、P-6；skills-manager 也改写 | 不加公理；三个 `live` 模式都消去 |
 | 4 | OCaml 前端跟上，`dsh.rkt` 换成新写法并删去 `part.cjs`，TUTORIAL 更新 | 两版输出逐字相同 |
 | 5 | P-7 与第 5 节的 `co_spawn` | 各自先写设计，再决定做不做 |
 
@@ -492,6 +520,9 @@ P9 的另外两条照旧适用：`part` 归在贡献（同 `spawn`），`#:late`
 在 dsh 的 4.2.1、4.3.0 与 fork 的 4.0.0-rc.16+fork.13 三份核心上都通过；`late.mjs` 另在上游 rc.16 与兼容包上也通过。
 与原设计不同的有三处：捕获的引用另取视图（3.2 节），这是原设计的漏洞；`ref.service` 改成方法 `ref.forward()`，好让引用的内容全是常量；
 `late-*` 块放在读的地方，不放在程序末尾。
+
+第 3 步的结果：三条都证了（第 8 节）；skills-manager 也只剩一个 `define-plugin`，`skills.mjs` 的 8 项在上面三份核心上都通过。
+手写的 `live` 子插件在 `racket/dsh.rkt` 里还留着，等第 4 步。
 
 ## 12. 待定
 

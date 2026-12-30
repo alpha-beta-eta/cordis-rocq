@@ -423,6 +423,7 @@ fi
 echo "### @michengai/dsh-skills-manager 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${SM_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/skills.mjs )
+  ( cd .. && SM_LATE=1 node --no-warnings --import ./edsl/register.mjs edsl/test/skills.mjs )   # #:late 的那一版
 else
   echo "(跳过: 没有找到原插件 @michengai/dsh-skills-manager@1.5.0, 设 PLUGINS_ROOT 或 SM_ORIG)"
 fi
@@ -487,7 +488,7 @@ orig_of() {
     view) echo "${VIEW_ORIG:-$P/deep-view/0.1.2/package/src/host/install.js}" ;;
     compare|compare-parts|compare-late) echo "${COMPARE_ORIG:-$P/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ;;
     wallpaper) echo "$WE_ORIG" ;;
-    skills) echo "${SM_ORIG:-$P/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ;;
+    skills|skills-late) echo "${SM_ORIG:-$P/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ;;
     onebot|onebot-late|onebot-rw) echo "$OB_ORIG" ;;
     qqbot) echo "${QQBOT_ORIG:-$HOME/.cache/cordis-check/qqbot-orig/node_modules/@tencent-connect/dsh-qqbot/lib/index.js}" ;;
     genui) echo "${GENUI_ORIG:-$P/dsh-genui/0.3.4/package/lib/index.js}" ;;
@@ -496,11 +497,11 @@ orig_of() {
   esac
 }
 rewrites_on() { # 入口, dsh 宿主包的根 (空即 register 的默认)
-  for t in whale wmcp pet context ops ops-win diet view compare compare-parts compare-late wallpaper skills onebot onebot-late onebot-rw qqbot genui imagegen memory; do
+  for t in whale wmcp pet context ops ops-win diet view compare compare-parts compare-late wallpaper skills skills-late onebot onebot-late onebot-rw qqbot genui imagegen memory; do
     if [ -f "$(orig_of $t)" ]; then
-      f=$t parts= late=   # 用依赖块、用 #:late 写的那几版, 测试同一个
-      case "$t" in compare-parts) f=compare parts=1 ;; compare-late) f=compare parts=late ;; onebot-late) f=onebot late=1 ;; esac
-      if o=$(cd .. && COMPARE_PARTS=$parts OB_LATE=$late CORDIS_ENTRY="$1" DSH_ROOT="${2:-$DSH_DIR}" node --no-warnings --import ./edsl/register.mjs edsl/test/$f.mjs 2>&1); then echo "$t: $(echo "$o" | tail -1)"
+      f=$t parts= late= sm=   # 用依赖块、用 #:late 写的那几版, 测试同一个
+      case "$t" in compare-parts) f=compare parts=1 ;; compare-late) f=compare parts=late ;; onebot-late) f=onebot late=1 ;; skills-late) f=skills sm=1 ;; esac
+      if o=$(cd .. && COMPARE_PARTS=$parts OB_LATE=$late SM_LATE=$sm CORDIS_ENTRY="$1" DSH_ROOT="${2:-$DSH_DIR}" node --no-warnings --import ./edsl/register.mjs edsl/test/$f.mjs 2>&1); then echo "$t: $(echo "$o" | tail -1)"
       else echo "$o"; echo "$t 失败 ($1)"; exit 1; fi
     else echo "$t: (跳过: 没有原插件)"; fi
   done

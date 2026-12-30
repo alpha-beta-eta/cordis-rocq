@@ -1,6 +1,6 @@
 #lang s-exp "../lang.rkt"
-;; 用 #:late 改写的两个插件 (edsl/PARTS.md 第 4 节): 不再有手写的 live 子插件, 也不用载荷 part.cjs. 来历与其余注释见 ../dsh.rkt.
-;; test/compare.mjs 设 COMPARE_PARTS=late、test/onebot.mjs 设 OB_LATE=1 时跑这一版.
+;; 用 #:late 改写的三个插件 (edsl/PARTS.md 第 4 节): 不再有手写的 live 子插件, 也不用载荷 part.cjs. 来历与其余注释见 ../dsh.rkt.
+;; test/compare.mjs 设 COMPARE_PARTS=late、test/onebot.mjs 设 OB_LATE=1、test/skills.mjs 设 SM_LATE=1 时跑这一版.
 
 ;; dsh-agent-compare 3.3.0 宿主半侧
 (define-plugin edsl-agent-compare
@@ -92,3 +92,107 @@
        (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t]))
   (put events (record [event "session/event"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/event")]))
   (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")])))
+
+;; @michengai/dsh-skills-manager 1.5.0 宿主半侧. events 的发射器由外层直接读 (外层本来就依赖它); 调用期的五个服务各一块,
+;; sessions 不在时另外四个照常可用 (手写的那一版 live 必需 sessions, 它不在就都取不到)
+(define-template (skills-routes e ms (route ...))
+  (put connection (record [path (literal-append "/api/michengai/dsh-skills-manager" route)] [methods ms] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" e (literal-append "/api/michengai/dsh-skills-manager" route))]))
+  ...)
+
+(define-plugin edsl-skills-manager
+  #:host dsh
+  #:inject (events)
+  #:optional (agents)
+  #:late (sessions workspaceRegistry agentPresets sandboxPolicy sessionProjections)
+  (a <- read agents)
+  (ev <- read events)
+  (ss <- read sessions)
+  (wr <- read workspaceRegistry)
+  (ap <- read agentPresets)
+  (sb <- read sandboxPolicy)
+  (sp <- read sessionProjections)
+  (e <- resource "dsh/skills/root.cjs"
+       (record [tools (list "create_skill")]
+               [events (list "agent-preset/selected" "agent/created" "agent/disposed" "tools/pre-execute")]
+               [routes (list "/api/michengai/dsh-skills-manager/state" "/api/michengai/dsh-skills-manager/sidebar-entry"
+                             "/api/michengai/dsh-skills-manager/workspaces" "/api/michengai/dsh-skills-manager/repositories"
+                             "/api/michengai/dsh-skills-manager/clawhub/list"
+                             "/api/michengai/dsh-skills-manager/clawhub/search"
+                             "/api/michengai/dsh-skills-manager/skills-sh/search" "/api/michengai/dsh-skills-manager/browse"
+                             "/api/michengai/dsh-skills-manager/repositories/refresh"
+                             "/api/michengai/dsh-skills-manager/catalog/detail"
+                             "/api/michengai/dsh-skills-manager/catalog/install"
+                             "/api/michengai/dsh-skills-manager/repositories/add"
+                             "/api/michengai/dsh-skills-manager/repositories/remove"
+                             "/api/michengai/dsh-skills-manager/repositories/detail"
+                             "/api/michengai/dsh-skills-manager/repositories/install"
+                             "/api/michengai/dsh-skills-manager/repositories/installMany"
+                             "/api/michengai/dsh-skills-manager/repositories/uninstall"
+                             "/api/michengai/dsh-skills-manager/repositories/uninstallMany"
+                             "/api/michengai/dsh-skills-manager/repositories/preview"
+                             "/api/michengai/dsh-skills-manager/repositories/previewMany"
+                             "/api/michengai/dsh-skills-manager/repositories/update"
+                             "/api/michengai/dsh-skills-manager/repositories/updateMany"
+                             "/api/michengai/dsh-skills-manager/repositories/rollback"
+                             "/api/michengai/dsh-skills-manager/workspace-skills" "/api/michengai/dsh-skills-manager/enable"
+                             "/api/michengai/dsh-skills-manager/disable" "/api/michengai/dsh-skills-manager/source-enable"
+                             "/api/michengai/dsh-skills-manager/source-disable" "/api/michengai/dsh-skills-manager/root-path"
+                             "/api/michengai/dsh-skills-manager/custom-source-add"
+                             "/api/michengai/dsh-skills-manager/custom-source-update"
+                             "/api/michengai/dsh-skills-manager/custom-source-remove"
+                             "/api/michengai/dsh-skills-manager/custom-source-scan"
+                             "/api/michengai/dsh-skills-manager/category-create"
+                             "/api/michengai/dsh-skills-manager/category-rename"
+                             "/api/michengai/dsh-skills-manager/category-delete"
+                             "/api/michengai/dsh-skills-manager/category-assign"
+                             "/api/michengai/dsh-skills-manager/category-move"
+                             "/api/michengai/dsh-skills-manager/category-enable"
+                             "/api/michengai/dsh-skills-manager/category-disable"
+                             "/api/michengai/dsh-skills-manager/skill-note" "/api/michengai/dsh-skills-manager/delete"
+                             "/api/michengai/dsh-skills-manager/trash-restore"
+                             "/api/michengai/dsh-skills-manager/trash-delete" "/api/michengai/dsh-skills-manager/detail"
+                             "/api/michengai/dsh-skills-manager/create" "/api/michengai/dsh-skills-manager/import"
+                             "/api/michengai/dsh-skills-manager/upload")]
+               [providers 1])
+       (record [agents a])
+       (record [sessions ss] [workspaceRegistry wr] [agentPresets ap] [sandboxPolicy sb] [sessionProjections sp])
+       ev)
+  (put events (record [event "agent-preset/selected"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent-preset/selected")]))
+  (put events (record [event "agent/created"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent/created")]))
+  (put events (record [event "agent/disposed"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent/disposed")]))
+  (part tool
+    #:inject (tools events)
+    (put tools (record [name "create_skill"]
+                       [description "Create a new local DSH skill in DSH_HOME/skills. Use only when the user explicitly asks to create or save a reusable skill."]
+                       [parameters (record [type "object"]
+                                           [properties (record [name (record [type "string"]
+                                                                           [description "Skill name; it will be normalized to kebab-case."])]
+                                                              [description (record [type "string"]
+                                                                                  [description "A concise routing description for when to use the skill."])]
+                                                              [body (record [type "string"]
+                                                                           [description "Markdown instructions that form the skill body."])])]
+                                           [required (list "name" "description" "body")]
+                                           [additionalProperties #f])]
+                       [output (record [schema (record [type "object"])]
+                                       [render (js "dsh/skills/payload.cjs" "tool" e "create_skill" "render")])]
+                       [execute (js "dsh/skills/payload.cjs" "tool" e "create_skill" "execute")]
+                       [presentCall (js "dsh/skills/payload.cjs" "tool" e "create_skill" "presentCall")]))
+    (put events (record [event "tools/pre-execute"] [handler (js "dsh/skills/payload.cjs" "listener" e "tools/pre-execute")])))
+  (part provider
+    #:inject (skills)
+    (put skills (record [provider (js "dsh/skills/payload.cjs" "provider" e 0)])))
+  (part routes
+    #:inject (connection)
+    (skills-routes e (list "GET" "HEAD") ("/state"))
+    (skills-routes e (list "GET" "HEAD" "POST") ("/sidebar-entry"))
+    (skills-routes e (list "GET" "HEAD") ("/workspaces" "/repositories"))
+    (skills-routes e (list "GET") ("/clawhub/list" "/clawhub/search" "/skills-sh/search"))
+    (skills-routes e (list "POST") ("/browse" "/repositories/refresh" "/catalog/detail" "/catalog/install" "/repositories/add"
+      "/repositories/remove" "/repositories/detail" "/repositories/install" "/repositories/installMany"
+      "/repositories/uninstall" "/repositories/uninstallMany" "/repositories/preview" "/repositories/previewMany"
+      "/repositories/update" "/repositories/updateMany" "/repositories/rollback" "/workspace-skills" "/enable" "/disable"
+      "/source-enable" "/source-disable" "/root-path" "/custom-source-add" "/custom-source-update" "/custom-source-remove"
+      "/custom-source-scan" "/category-create" "/category-rename" "/category-delete" "/category-assign" "/category-move"
+      "/category-enable" "/category-disable" "/skill-note" "/delete" "/trash-restore" "/trash-delete" "/detail" "/create"
+      "/import" "/upload"))))

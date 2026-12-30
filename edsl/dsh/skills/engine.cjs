@@ -14,6 +14,7 @@
 //          provider 由原插件在 effect 里直接登记到 agent.ctx.skills 上 (那是 agent 的作用域,不是这个插件的服务),
 //          随 root 的释放撤销。agents 是那个 effect 当时读的,所以是 root 的 (可选) 依赖。
 //   part   live 子 fiber 读到的服务放进 root 的假 ctx,供闭包在调用期读;events 端口读到的发射器经它交给 ctx.emit。
+//          用 #:late 写的那一版 (../../racket/parts/late-dsh.rkt) 不用它:root 直接拿到各服务的调用期引用与发射器。
 //
 // ctx.baseUrl (原插件找宿主自带技能目录的退路之一) 在宿主上是 profile 的目录;这里取原插件所在 profile 的目录,
 // 找不到原插件的安装位置 (测试用 SM_ORIG) 时为 undefined。
@@ -67,8 +68,9 @@ function load() {
 }
 
 const root = Object.freeze({
-  // want:程序声明的工具名、监听的事件、路由路径、全局 provider 个数;deps:(可选的) agents
-  async acquire(want, deps) {
+  // want:程序声明的工具名、监听的事件、路由路径、全局 provider 个数;deps:(可选的) agents;late 与 emitter:LIVE 里各服务的
+  // 调用期引用、外层读到的发射器 (用 #:late 写的那一版),没有给时由 part 放进 rec.live
+  async acquire(want, deps, late = null, emitter = null) {
     const mod = await load();
     const rec = { tools: [], routes: [], providers: [], listeners: [], cleanups: [], live: {}, warnings: [] };
     const services = {
@@ -79,7 +81,7 @@ const root = Object.freeze({
     const lookup = (name) => {
       if (name in services) return services[name];
       if (name === "agents") return deps.agents ?? undefined;
-      if (name !== "events" && LIVE.includes(name)) return rec.live[name];
+      if (name !== "events" && LIVE.includes(name)) return late ? late[name].get() : rec.live[name];
       throw new Error(`skills-manager: the original reads ${name}, which the program does not declare`);
     };
     const base = {
@@ -92,8 +94,9 @@ const root = Object.freeze({
         error: (...a) => console.error("[skills-manager]", ...a),
       }),
       on(event, fn) { rec.listeners.push({ event, fn }); return noop; },
-      // 发事件经 live 子 fiber 读到的发射器;它不在时 (live 停下) 什么也不发,与原插件的 try/catch 一样不报错
-      emit(name, ...args) { const e = rec.live.events; return e ? e.emit(name, ...args) : undefined; },
+      // 发事件经 live 子 fiber 读到的发射器;它不在时 (live 停下) 什么也不发,与原插件的 try/catch 一样不报错。
+      // 外层读到的发射器在卸载后调用即抛错,也由那个 try/catch 接住
+      emit(name, ...args) { const e = emitter ?? rec.live.events; return e ? e.emit(name, ...args) : undefined; },
       effect(f) {
         const d = f();
         if (typeof d === "function") rec.cleanups.push(d);

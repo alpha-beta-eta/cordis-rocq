@@ -324,5 +324,218 @@ const edsl_onebot_qq = {
   },
 };
 
-module.exports = { edsl_agent_compare$late_sandbox, edsl_agent_compare$late_commands, edsl_agent_compare$late_sessionController, edsl_agent_compare$late_profileContext, edsl_agent_compare$late_workingDirectory, edsl_agent_compare$late_llm, edsl_agent_compare$start, edsl_agent_compare$status, edsl_agent_compare$ab, edsl_agent_compare$api, edsl_agent_compare, edsl_onebot_qq$late_commands, edsl_onebot_qq$late_agentDefaultModel, edsl_onebot_qq$late_llm, edsl_onebot_qq$late_userQuestions, edsl_onebot_qq$late_sessionTitle, edsl_onebot_qq };
+const edsl_skills_manager$late_sessions = {
+  name: "edsl-skills-manager/late-sessions",
+  host: "dsh",
+  inject: ["sessions"],
+  local: ["edsl-skills-manager/late-sessions%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("edsl-skills-manager/late-sessions%env");
+    const x2 = yield I.read("sessions");
+    const x3 = yield I.resource(prim("cell-set"), [x1["ss"], x2]);
+    return;
+  },
+};
+
+const edsl_skills_manager$late_workspaceRegistry = {
+  name: "edsl-skills-manager/late-workspaceRegistry",
+  host: "dsh",
+  inject: ["workspaceRegistry"],
+  local: ["edsl-skills-manager/late-workspaceRegistry%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("edsl-skills-manager/late-workspaceRegistry%env");
+    const x2 = yield I.read("workspaceRegistry");
+    const x3 = yield I.resource(prim("cell-set"), [x1["wr"], x2]);
+    return;
+  },
+};
+
+const edsl_skills_manager$late_agentPresets = {
+  name: "edsl-skills-manager/late-agentPresets",
+  host: "dsh",
+  inject: ["agentPresets"],
+  local: ["edsl-skills-manager/late-agentPresets%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("edsl-skills-manager/late-agentPresets%env");
+    const x2 = yield I.read("agentPresets");
+    const x3 = yield I.resource(prim("cell-set"), [x1["ap"], x2]);
+    return;
+  },
+};
+
+const edsl_skills_manager$late_sandboxPolicy = {
+  name: "edsl-skills-manager/late-sandboxPolicy",
+  host: "dsh",
+  inject: ["sandboxPolicy"],
+  local: ["edsl-skills-manager/late-sandboxPolicy%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("edsl-skills-manager/late-sandboxPolicy%env");
+    const x2 = yield I.read("sandboxPolicy");
+    const x3 = yield I.resource(prim("cell-set"), [x1["sb"], x2]);
+    return;
+  },
+};
+
+const edsl_skills_manager$late_sessionProjections = {
+  name: "edsl-skills-manager/late-sessionProjections",
+  host: "dsh",
+  inject: ["sessionProjections"],
+  local: ["edsl-skills-manager/late-sessionProjections%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("edsl-skills-manager/late-sessionProjections%env");
+    const x2 = yield I.read("sessionProjections");
+    const x3 = yield I.resource(prim("cell-set"), [x1["sp"], x2]);
+    return;
+  },
+};
+
+const edsl_skills_manager$tool = {
+  name: "edsl-skills-manager/tool",
+  host: "dsh",
+  inject: ["tools", "events"],
+  local: ["edsl-skills-manager/tool%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("edsl-skills-manager/tool%env");
+    yield I.put("tools", {"name": "create_skill", "description": "Create a new local DSH skill in DSH_HOME/skills. Use only when the user explicitly asks to create or save a reusable skill.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name; it will be normalized to kebab-case."}, "description": {"type": "string", "description": "A concise routing description for when to use the skill."}, "body": {"type": "string", "description": "Markdown instructions that form the skill body."}}, "required": ["name", "description", "body"], "additionalProperties": false}, "output": {"schema": {"type": "object"}, "render": I.lazy("dsh/skills/payload.cjs", ["tool", x1["e"], "create_skill", "render"])}, "execute": I.lazy("dsh/skills/payload.cjs", ["tool", x1["e"], "create_skill", "execute"]), "presentCall": I.lazy("dsh/skills/payload.cjs", ["tool", x1["e"], "create_skill", "presentCall"])});
+    yield I.put("events", {"event": "tools/pre-execute", "handler": I.lazy("dsh/skills/payload.cjs", ["listener", x1["e"], "tools/pre-execute"])});
+    return;
+  },
+};
+
+const edsl_skills_manager$provider = {
+  name: "edsl-skills-manager/provider",
+  host: "dsh",
+  inject: ["skills"],
+  local: ["edsl-skills-manager/provider%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("edsl-skills-manager/provider%env");
+    yield I.put("skills", {"provider": I.lazy("dsh/skills/payload.cjs", ["provider", x1["e"], 0])});
+    return;
+  },
+};
+
+const edsl_skills_manager$routes = {
+  name: "edsl-skills-manager/routes",
+  host: "dsh",
+  inject: ["connection"],
+  local: ["edsl-skills-manager/routes%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("edsl-skills-manager/routes%env");
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/state", "methods": ["GET", "HEAD"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/state"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/sidebar-entry", "methods": ["GET", "HEAD", "POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/sidebar-entry"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/workspaces", "methods": ["GET", "HEAD"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/workspaces"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories", "methods": ["GET", "HEAD"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/clawhub/list", "methods": ["GET"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/clawhub/list"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/clawhub/search", "methods": ["GET"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/clawhub/search"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/skills-sh/search", "methods": ["GET"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/skills-sh/search"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/browse", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/browse"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/refresh", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/refresh"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/catalog/detail", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/catalog/detail"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/catalog/install", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/catalog/install"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/add", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/add"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/remove", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/remove"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/detail", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/detail"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/install", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/install"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/installMany", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/installMany"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/uninstall", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/uninstall"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/uninstallMany", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/uninstallMany"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/preview", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/preview"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/previewMany", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/previewMany"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/update", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/update"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/updateMany", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/updateMany"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/repositories/rollback", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/repositories/rollback"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/workspace-skills", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/workspace-skills"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/enable", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/enable"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/disable", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/disable"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/source-enable", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/source-enable"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/source-disable", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/source-disable"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/root-path", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/root-path"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/custom-source-add", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/custom-source-add"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/custom-source-update", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/custom-source-update"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/custom-source-remove", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/custom-source-remove"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/custom-source-scan", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/custom-source-scan"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/category-create", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/category-create"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/category-rename", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/category-rename"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/category-delete", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/category-delete"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/category-assign", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/category-assign"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/category-move", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/category-move"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/category-enable", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/category-enable"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/category-disable", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/category-disable"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/skill-note", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/skill-note"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/delete", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/delete"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/trash-restore", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/trash-restore"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/trash-delete", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/trash-delete"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/detail", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/detail"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/create", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/create"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/import", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/import"])});
+    yield I.put("connection", {"path": "/api/michengai/dsh-skills-manager/upload", "methods": ["POST"], "requestBody": "buffered", "fetch": I.lazy("dsh/skills/payload.cjs", ["route", x1["e"], "/api/michengai/dsh-skills-manager/upload"])});
+    return;
+  },
+};
+
+const edsl_skills_manager = {
+  name: "edsl-skills-manager",
+  host: "dsh",
+  inject: ["events"],
+  local: [],
+  optional: ["agents"],
+  provide: ["edsl-skills-manager/late-sessions%env", "edsl-skills-manager/late-workspaceRegistry%env", "edsl-skills-manager/late-agentPresets%env", "edsl-skills-manager/late-sandboxPolicy%env", "edsl-skills-manager/late-sessionProjections%env", "edsl-skills-manager/tool%env", "edsl-skills-manager/provider%env", "edsl-skills-manager/routes%env"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.readOpt("agents");
+    const x2 = yield I.read("events");
+    const x3 = yield I.resource(prim("cell"), []);
+    yield I.provide("edsl-skills-manager/late-sessions%env", {"ss": x3});
+    yield I.spawn(edsl_skills_manager$late_sessions);
+    const x4 = yield I.resource(prim("cell"), []);
+    yield I.provide("edsl-skills-manager/late-workspaceRegistry%env", {"wr": x4});
+    yield I.spawn(edsl_skills_manager$late_workspaceRegistry);
+    const x5 = yield I.resource(prim("cell"), []);
+    yield I.provide("edsl-skills-manager/late-agentPresets%env", {"ap": x5});
+    yield I.spawn(edsl_skills_manager$late_agentPresets);
+    const x6 = yield I.resource(prim("cell"), []);
+    yield I.provide("edsl-skills-manager/late-sandboxPolicy%env", {"sb": x6});
+    yield I.spawn(edsl_skills_manager$late_sandboxPolicy);
+    const x7 = yield I.resource(prim("cell"), []);
+    yield I.provide("edsl-skills-manager/late-sessionProjections%env", {"sp": x7});
+    yield I.spawn(edsl_skills_manager$late_sessionProjections);
+    const x8 = yield I.resource(payload("dsh/skills/root.cjs"), [{"tools": ["create_skill"], "events": ["agent-preset/selected", "agent/created", "agent/disposed", "tools/pre-execute"], "routes": ["/api/michengai/dsh-skills-manager/state", "/api/michengai/dsh-skills-manager/sidebar-entry", "/api/michengai/dsh-skills-manager/workspaces", "/api/michengai/dsh-skills-manager/repositories", "/api/michengai/dsh-skills-manager/clawhub/list", "/api/michengai/dsh-skills-manager/clawhub/search", "/api/michengai/dsh-skills-manager/skills-sh/search", "/api/michengai/dsh-skills-manager/browse", "/api/michengai/dsh-skills-manager/repositories/refresh", "/api/michengai/dsh-skills-manager/catalog/detail", "/api/michengai/dsh-skills-manager/catalog/install", "/api/michengai/dsh-skills-manager/repositories/add", "/api/michengai/dsh-skills-manager/repositories/remove", "/api/michengai/dsh-skills-manager/repositories/detail", "/api/michengai/dsh-skills-manager/repositories/install", "/api/michengai/dsh-skills-manager/repositories/installMany", "/api/michengai/dsh-skills-manager/repositories/uninstall", "/api/michengai/dsh-skills-manager/repositories/uninstallMany", "/api/michengai/dsh-skills-manager/repositories/preview", "/api/michengai/dsh-skills-manager/repositories/previewMany", "/api/michengai/dsh-skills-manager/repositories/update", "/api/michengai/dsh-skills-manager/repositories/updateMany", "/api/michengai/dsh-skills-manager/repositories/rollback", "/api/michengai/dsh-skills-manager/workspace-skills", "/api/michengai/dsh-skills-manager/enable", "/api/michengai/dsh-skills-manager/disable", "/api/michengai/dsh-skills-manager/source-enable", "/api/michengai/dsh-skills-manager/source-disable", "/api/michengai/dsh-skills-manager/root-path", "/api/michengai/dsh-skills-manager/custom-source-add", "/api/michengai/dsh-skills-manager/custom-source-update", "/api/michengai/dsh-skills-manager/custom-source-remove", "/api/michengai/dsh-skills-manager/custom-source-scan", "/api/michengai/dsh-skills-manager/category-create", "/api/michengai/dsh-skills-manager/category-rename", "/api/michengai/dsh-skills-manager/category-delete", "/api/michengai/dsh-skills-manager/category-assign", "/api/michengai/dsh-skills-manager/category-move", "/api/michengai/dsh-skills-manager/category-enable", "/api/michengai/dsh-skills-manager/category-disable", "/api/michengai/dsh-skills-manager/skill-note", "/api/michengai/dsh-skills-manager/delete", "/api/michengai/dsh-skills-manager/trash-restore", "/api/michengai/dsh-skills-manager/trash-delete", "/api/michengai/dsh-skills-manager/detail", "/api/michengai/dsh-skills-manager/create", "/api/michengai/dsh-skills-manager/import", "/api/michengai/dsh-skills-manager/upload"], "providers": 1}, {"agents": x1}, {"sessions": x3, "workspaceRegistry": x4, "agentPresets": x5, "sandboxPolicy": x6, "sessionProjections": x7}, x2]);
+    yield I.put("events", {"event": "agent-preset/selected", "handler": I.lazy("dsh/skills/payload.cjs", ["listener", x8, "agent-preset/selected"])});
+    yield I.put("events", {"event": "agent/created", "handler": I.lazy("dsh/skills/payload.cjs", ["listener", x8, "agent/created"])});
+    yield I.put("events", {"event": "agent/disposed", "handler": I.lazy("dsh/skills/payload.cjs", ["listener", x8, "agent/disposed"])});
+    yield I.provide("edsl-skills-manager/tool%env", {"e": x8});
+    yield I.spawn(edsl_skills_manager$tool);
+    yield I.provide("edsl-skills-manager/provider%env", {"e": x8});
+    yield I.spawn(edsl_skills_manager$provider);
+    yield I.provide("edsl-skills-manager/routes%env", {"e": x8});
+    yield I.spawn(edsl_skills_manager$routes);
+    return;
+  },
+};
+
+module.exports = { edsl_agent_compare$late_sandbox, edsl_agent_compare$late_commands, edsl_agent_compare$late_sessionController, edsl_agent_compare$late_profileContext, edsl_agent_compare$late_workingDirectory, edsl_agent_compare$late_llm, edsl_agent_compare$start, edsl_agent_compare$status, edsl_agent_compare$ab, edsl_agent_compare$api, edsl_agent_compare, edsl_onebot_qq$late_commands, edsl_onebot_qq$late_agentDefaultModel, edsl_onebot_qq$late_llm, edsl_onebot_qq$late_userQuestions, edsl_onebot_qq$late_sessionTitle, edsl_onebot_qq, edsl_skills_manager$late_sessions, edsl_skills_manager$late_workspaceRegistry, edsl_skills_manager$late_agentPresets, edsl_skills_manager$late_sandboxPolicy, edsl_skills_manager$late_sessionProjections, edsl_skills_manager$tool, edsl_skills_manager$provider, edsl_skills_manager$routes, edsl_skills_manager };
 //# sourceMappingURL=late-dsh.js.map

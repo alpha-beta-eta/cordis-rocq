@@ -887,4 +887,4 @@ configEditor 写的就是宿主启动时读的那个补丁层。
 ## 依赖块与调用期读取(2026-12-30)
 
 [PARTS.md](PARTS.md):就地写一段有自己依赖的程序(`part`),与只在调用时才取、变了不重载的键(`#:late`)。两样都已在 Racket 前端实现:`part` 是语法糖(`racket/parts.rkt`,展开成 `provide` 加 `spawn`);`#:late` 展开成原语 `cell` 加一个块,引用只在所在 fiber 是 Active 时取得到。
-agent-compare 与 onebot-qq 用它们改写以后各只剩一个插件(`racket/parts/late-dsh.rkt`),不再手写 live 子插件。OCaml 前端还没有这两样。
+agent-compare、onebot-qq 与 skills-manager 用它们改写以后各只剩一个插件(`racket/parts/late-dsh.rkt`),不再手写 live 子插件。OCaml 前端还没有这两样。
