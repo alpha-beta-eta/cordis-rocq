@@ -98,7 +98,7 @@ pandoc -f markdown "$body" \
   -V geometry:margin=2.2cm \
   -V fontsize=10pt \
   -V CJKmainfont=FandolSong-Regular.otf \
-  -V CJKmonofont=FandolFang-Regular.otf \
+  -V CJKmonofont=FandolHei-Regular.otf \
   -V monofont=DejaVuSansMono.ttf \
   -o "$out"
 
