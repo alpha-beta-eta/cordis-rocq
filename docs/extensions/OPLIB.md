@@ -127,9 +127,6 @@ view : F × Multiset C → R
 4. **已完成。** `frozen_host_view_respects` 证明对贡献置换不变的宿主视图保持服务状态等价。
    因此等价的服务状态给出相同的宿主观察。
 
-**Racket(`cordis.rkt`):** 把 `register`/`lookup`/`on` 换成 `Read` 与 `Put`,加上几个 view;
-随机调度测试改为比较 view 的值。可以先于 Rocq 做,用来尽早找反例。
-
 ## 8. 待定问题
 
 1. **可选依赖。** 用 view 让贡献有条件地生效,还是交给编排层?前者把逻辑推给了宿主,

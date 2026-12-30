@@ -120,7 +120,7 @@ tagless final 在 Haskell/OCaml 中由类型检查保证对象语言良类型。
 | 报错 | 完全可定制 | 类型层编码的报错难读 |
 | 表层语法 | 自由 | 受限 |
 | 生成 JS | quasiquote 构造 JS AST | 需要另写 |
-| 现有代码 | `programs/cordis*.rkt` 的调度器可直接复用 | 无 |
+| 现有代码 | 当时有 `programs/cordis*.rkt` 的调度器可直接复用 (2026-12-30 已删) | 无 |
 | 验证运行时 | 无 | Rocq 抽取到 OCaml,再经 Melange 或 js_of_ocaml 到 JS |
 
 最后一行是 OCaml 最强的理由:演算的解释器(LIFO 撤销、按令牌撤回、`target` 追赶)可以在 Rocq 中写和证,
