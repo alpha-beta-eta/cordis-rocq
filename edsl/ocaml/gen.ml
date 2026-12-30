@@ -24,10 +24,19 @@ let run (module M : SET) base out =
   if bad then (prerr_endline "分析未通过, 不生成 JS"; exit 1)
   else write ".js" (Js.render_module J.plugins)
 
+(* 整组插件先经 blocks.ml 物化再解释回去, 输出应当不变 (示例集名 via:<集>, 输出文件名不带 via:) *)
+module Via (M : SET) (S0 : Sym.S) = struct
+  module S = Blocks.Make (S0)
+  module P = M (S)
+  let plugins = S.complete P.plugins
+end
+
 let () =
   let set = Sys.argv.(1) and out = Sys.argv.(2) in
   let platform = if Array.length Sys.argv > 3 then Some Sys.argv.(3) else None in
   Option.iter (fun p -> Sym.platform := p) platform;
+  let via, set =
+    match String.split_on_char ':' set with [ "via"; s ] -> (true, s) | _ -> (false, set) in
   let m : (module SET) =
     match set with
     | "examples" -> (module Examples.Make)
@@ -45,11 +54,18 @@ let () =
     | "guards" -> (module Guards.Make)
     | "rewind" -> (module Rewind_plugins.Make)
     | "catch" -> (module Catch_plugins.Make)
+    | "with" -> (module Part_plugins.With)
+    | "late" -> (module Part_plugins.Late)
     | "loop-provide" -> (module Negative.Loop_provide)
     | "par-try" -> (module Negative.Par_try)
     | "par-await" -> (module Negative.Par_await)
     | "live-self" -> (module Negative.Live_self)
     | "freer-undeclared" -> (module Negative.Freer_undeclared)
-    | s -> failwith ("unknown set " ^ s)
+    | "blocks" -> List.iter print_endline Negative.Blocks_bad.cases; exit 0
+    | s ->
+      (match String.split_on_char ':' s with
+       | [ "block"; case ] -> (module Negative.Blocks_bad.Make (struct let case = case end))
+       | _ -> failwith ("unknown set " ^ s))
   in
+  let m : (module SET) = if via then (let module M = (val m) in (module Via (M))) else m in
   run m (match platform with Some p -> set ^ "." ^ p | None -> set) out

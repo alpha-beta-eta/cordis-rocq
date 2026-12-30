@@ -897,100 +897,72 @@
 ;; dsh-agent-compare 3.3.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.40, 业务逻辑原样取自发布包, edsl/dsh/compare). 原插件的 apply
 ;; 是异步的, 一个 fiber 里建比较器 (候选会话与预览进程都归它管)、挂两个中间件式监听器、登记两个工具, 再用 ctx.inject 等
 ;; commands 出现时登记 /ab、等 webServer 与 connection 出现时登记 /agent-compare/api; 闭包在调用期 ctx.get 六个没有声明的服务.
-;; 这里 apply 只在外层跑一次 (它当时读的 agents、subagents 是外层的依赖), 句柄经私有键 compare 交给子 fiber:
-;; live 读那六个服务 (都可选) 放进假 ctx, 每个工具一个子 fiber, /ab 与路由各一个子 fiber, 在自己的视图里重放原插件的
-;; inject 回调. 所以 tools、commands、webServer 或六个服务之一换了, 只重载对应的子 fiber, 比较器与正在跑的候选不动.
+;; 这里 apply 只在外层跑一次 (它当时读的 agents、subagents 是外层的依赖), 六个服务写成调用期引用 (#:late, edsl/PARTS.md 第 3 节)
+;; 交给它. 每个工具、/ab 与路由各一个依赖块 (part), /ab 与路由在自己的视图里重放原插件的 inject 回调. 所以 tools、commands、
+;; webServer 或六个服务之一换了, 只重载对应的块, 比较器与正在跑的候选不动.
 ;; 工具与命令的定义逐字段取自原插件, test/compare.mjs 核对两者相同.
-(define-plugin edsl-agent-compare-live
-  #:host dsh
-  #:local (compare)
-  #:optional (sandbox commands sessionController profileContext workingDirectory llm)
-  (r <- read compare)
-  (sa0 <- read sandbox)
-  (co1 <- read commands)
-  (se2 <- read sessionController)
-  (pr3 <- read profileContext)
-  (wo4 <- read workingDirectory)
-  (ll5 <- read llm)
-  (resource "dsh/compare/part.cjs" (field r engine) (record [sandbox sa0] [commands co1] [sessionController se2] [profileContext pr3] [workingDirectory wo4] [llm ll5])))
-
-(define-plugin edsl-agent-compare-start
-  #:host dsh
-  #:local (compare)
-  #:inject (tools)
-  (r <- read compare)
-  (put tools (record [name "agent_compare_start"]
-                     [description "Build two to four independent versions of one task (a UI, a page, files or an answer) in isolated copies, run and serve each, and run the same bound checks on each. Use it when the user asks to compare versions or styles, or wants to try several approaches before choosing; do not use it for bug fixes or refactors with a single right answer. Returns immediately after admission with a runId; generation, verification and previews continue in the conversation A|B card while the main conversation remains available. The saved number of versions, styles, blind or open comparison, models and time budget are reused unless explicitly overridden. The user then tries every version, picks one, and reviews adoption. Use agent_compare_status for progress; do not start another comparison to poll. In a blind comparison, never claim which style or model produced which version before the user has chosen."]
-                     [parameters (record [type "object"]
-                                         [properties (record [task (record [type "string"]
-                                                                         [description "The complete task, as the user stated it, plus every requirement and constraint. Every version receives exactly this text."])]
-                                                            [time_limit_minutes (record [type "number"]
-                                                                                       [description "Optional per-version generation budget, 5 to 120 minutes; defaults to the saved conversation setting."])]
-                                                            [mode (record [type "string"]
-                                                                         [description "Optional override; defaults to the saved comparison mode. Same-model gives each version a saved style; cross-model uses the saved model for each version."]
-                                                                         [enum (list "same-model" "cross-model")])]
-                                                            [versions (record [type "number"]
-                                                                             [description "Optional number of versions, 2 to 4; defaults to the saved setting. More versions use more model usage."])])]
-                                         [required (list "task")])]
-                     [output (record [schema (record)]
-                                     [render (js "dsh/compare/payload.cjs" "tool" (field r engine) "agent_compare_start" "render")])]
-                     [execute (js "dsh/compare/payload.cjs" "tool" (field r engine) "agent_compare_start" "execute")])))
-
-(define-plugin edsl-agent-compare-status
-  #:host dsh
-  #:local (compare)
-  #:inject (tools)
-  (r <- read compare)
-  (put tools (record [name "agent_compare_status"]
-                     [description "Report the state of an AgentCompare run (or the latest one for this main conversation): candidate stages, checks, adoption eligibility, the user's choice and adoption result. Reconcile interruption and owned previews when a previous host has exited. In a blind comparison, style and model names appear only after the user chose; an open comparison shows them throughout."]
-                     [parameters (record [type "object"]
-                                         [properties (record [run_id (record [type "string"]
-                                                                           [description "Run id; omit for the latest run of this conversation."])])])]
-                     [output (record [schema (record)]
-                                     [render (js "dsh/compare/payload.cjs" "tool" (field r engine) "agent_compare_status" "render")])]
-                     [execute (js "dsh/compare/payload.cjs" "tool" (field r engine) "agent_compare_status" "execute")])))
-
-(define-plugin edsl-agent-compare-ab
-  #:host dsh
-  #:local (compare)
-  #:inject (commands)
-  (r <- read compare)
-  (h <- resource "dsh/compare/sub.cjs" (field r engine) "commands" (record [commands (list "ab")] [routes (list)]) (record))
-  (put commands (record [name "ab"]
-                        [description "A|B 对比：同一需求做 2–4 版，真跑、验收，盲选或公开对比，再采用到项目"]
-                        [input (record [hint "写下需求；模型、时长和示例在输入框上方选择"])]
-                        [handler (js "dsh/compare/payload.cjs" "command" h "ab")])))
-
-(define-plugin edsl-agent-compare-api
-  #:host dsh
-  #:local (compare)
-  #:inject (webServer connection)
-  (r <- read compare)
-  (c <- read connection)
-  (h <- resource "dsh/compare/sub.cjs" (field r engine) "webServer+connection"
-       (record [commands (list)] [routes (list "/agent-compare/api")]) (record [connection c]))
-  (put webServer (record [kind "prefix"] [path "/agent-compare/api"] [handler (js "dsh/compare/payload.cjs" "route" h "/agent-compare/api")])))
-
 (define-plugin edsl-agent-compare
   #:host dsh
   #:inject (agents events)
   #:optional (subagents)
-  #:provide (compare)
+  #:late (sandbox commands sessionController profileContext workingDirectory llm)
   (a <- read agents)
   (s <- read subagents)
+  (sa <- read sandbox)
+  (co <- read commands)
+  (se <- read sessionController)
+  (pr <- read profileContext)
+  (wo <- read workingDirectory)
+  (ll <- read llm)
   (e <- resource "dsh/compare/root.cjs"
        (record [tools (list "agent_compare_start" "agent_compare_status")]
                [events (list "system-prompt/assemble" "agent/pre-step")]
                [injects (list "commands" "webServer+connection")])
-       (record [agents a] [subagents s]))
-  (provide compare (record [engine e]))
+       (record [agents a] [subagents s])
+       (record [sandbox sa] [commands co] [sessionController se] [profileContext pr] [workingDirectory wo] [llm ll]))
   (put events (record [event "system-prompt/assemble"] [handler (js "dsh/compare/payload.cjs" "listener" e "system-prompt/assemble")]))
   (put events (record [event "agent/pre-step"] [handler (js "dsh/compare/payload.cjs" "listener" e "agent/pre-step")]))
-  (spawn edsl-agent-compare-live)
-  (spawn edsl-agent-compare-start)
-  (spawn edsl-agent-compare-status)
-  (spawn edsl-agent-compare-ab)
-  (spawn edsl-agent-compare-api))
+  (part start
+    #:inject (tools)
+    (put tools (record [name "agent_compare_start"]
+                       [description "Build two to four independent versions of one task (a UI, a page, files or an answer) in isolated copies, run and serve each, and run the same bound checks on each. Use it when the user asks to compare versions or styles, or wants to try several approaches before choosing; do not use it for bug fixes or refactors with a single right answer. Returns immediately after admission with a runId; generation, verification and previews continue in the conversation A|B card while the main conversation remains available. The saved number of versions, styles, blind or open comparison, models and time budget are reused unless explicitly overridden. The user then tries every version, picks one, and reviews adoption. Use agent_compare_status for progress; do not start another comparison to poll. In a blind comparison, never claim which style or model produced which version before the user has chosen."]
+                       [parameters (record [type "object"]
+                                           [properties (record [task (record [type "string"]
+                                                                           [description "The complete task, as the user stated it, plus every requirement and constraint. Every version receives exactly this text."])]
+                                                              [time_limit_minutes (record [type "number"]
+                                                                                         [description "Optional per-version generation budget, 5 to 120 minutes; defaults to the saved conversation setting."])]
+                                                              [mode (record [type "string"]
+                                                                           [description "Optional override; defaults to the saved comparison mode. Same-model gives each version a saved style; cross-model uses the saved model for each version."]
+                                                                           [enum (list "same-model" "cross-model")])]
+                                                              [versions (record [type "number"]
+                                                                               [description "Optional number of versions, 2 to 4; defaults to the saved setting. More versions use more model usage."])])]
+                                           [required (list "task")])]
+                       [output (record [schema (record)]
+                                       [render (js "dsh/compare/payload.cjs" "tool" e "agent_compare_start" "render")])]
+                       [execute (js "dsh/compare/payload.cjs" "tool" e "agent_compare_start" "execute")])))
+  (part status
+    #:inject (tools)
+    (put tools (record [name "agent_compare_status"]
+                       [description "Report the state of an AgentCompare run (or the latest one for this main conversation): candidate stages, checks, adoption eligibility, the user's choice and adoption result. Reconcile interruption and owned previews when a previous host has exited. In a blind comparison, style and model names appear only after the user chose; an open comparison shows them throughout."]
+                       [parameters (record [type "object"]
+                                           [properties (record [run_id (record [type "string"]
+                                                                             [description "Run id; omit for the latest run of this conversation."])])])]
+                       [output (record [schema (record)]
+                                       [render (js "dsh/compare/payload.cjs" "tool" e "agent_compare_status" "render")])]
+                       [execute (js "dsh/compare/payload.cjs" "tool" e "agent_compare_status" "execute")])))
+  (part ab
+    #:inject (commands)
+    (h <- resource "dsh/compare/sub.cjs" e "commands" (record [commands (list "ab")] [routes (list)]) (record))
+    (put commands (record [name "ab"]
+                          [description "A|B 对比：同一需求做 2–4 版，真跑、验收，盲选或公开对比，再采用到项目"]
+                          [input (record [hint "写下需求；模型、时长和示例在输入框上方选择"])]
+                          [handler (js "dsh/compare/payload.cjs" "command" h "ab")])))
+  (part api
+    #:inject (webServer connection)
+    (c <- read connection)
+    (h <- resource "dsh/compare/sub.cjs" e "webServer+connection"
+         (record [commands (list)] [routes (list "/agent-compare/api")]) (record [connection c]))
+    (put webServer (record [kind "prefix"] [path "/agent-compare/api"] [handler (js "dsh/compare/payload.cjs" "route" h "/agent-compare/api")]))))
 
 ;; dsh-plugin-wallpaper-engine 1.4.3 主行的改写 (edsl/PROTOTYPE.md 10.41, 业务逻辑原样取自发布包, edsl/dsh/wallpaper). 包在
 ;; profile 里是九行, 只改写主行; 八个子包行照旧是原插件, inject 主行提供的服务 wallpaperEngineHost. 原插件的 apply 在
@@ -1070,173 +1042,34 @@
 ;; @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.42, 业务逻辑原样取自发布包, edsl/dsh/skills). 原插件
 ;; 一个 fiber 里 (inject connection、skills、tools、sessions) 登记全局技能 provider、每个 agent 上的 provider (经监听器)、
 ;; 工具 create_skill 与它的确认守卫、48 条路由; 闭包在调用期读五个服务, 写技能后 ctx.emit 通知聊天侧刷新. 这里 apply
-;; 只在外层跑一次 (它当时读的 agents 是外层的可选依赖), 句柄经私有键 skillman 交给子 fiber: live 读调用期的服务与 events
-;; 的发射器, 工具连同守卫、全局 provider、路由各一个子 fiber. 每个 agent 上的 provider 仍由原插件登记到 agent 的作用域,
+;; 只在外层跑一次 (它当时读的 agents 是外层的可选依赖), 五个服务写成调用期引用, events 的发射器由外层直接读 (外层本来就依赖
+;; 它); 工具连同守卫、全局 provider、路由各一个依赖块. 每个 agent 上的 provider 仍由原插件登记到 agent 的作用域,
 ;; 随外层撤销. 工具定义逐字段取自原插件, test/skills.mjs 核对.
-(define-plugin edsl-skills-manager-live
-  #:host dsh
-  #:local (skillman)
-  #:inject (sessions events)
-  #:optional (workspaceRegistry agentPresets sandboxPolicy sessionProjections)
-  (r <- read skillman)
-  (ss <- read sessions)
-  (ev <- read events)
-  (o0 <- read workspaceRegistry)
-  (o1 <- read agentPresets)
-  (o2 <- read sandboxPolicy)
-  (o3 <- read sessionProjections)
-  (resource "dsh/skills/part.cjs" (field r engine)
-            (record [sessions ss] [workspaceRegistry o0] [agentPresets o1] [sandboxPolicy o2] [sessionProjections o3] [events ev])))
-
-(define-plugin edsl-skills-manager-tool
-  #:host dsh
-  #:local (skillman)
-  #:inject (tools events)
-  (r <- read skillman)
-  (put tools (record [name "create_skill"]
-                     [description "Create a new local DSH skill in DSH_HOME/skills. Use only when the user explicitly asks to create or save a reusable skill."]
-                     [parameters (record [type "object"]
-                                         [properties (record [name (record [type "string"]
-                                                                         [description "Skill name; it will be normalized to kebab-case."])]
-                                                            [description (record [type "string"]
-                                                                                [description "A concise routing description for when to use the skill."])]
-                                                            [body (record [type "string"]
-                                                                         [description "Markdown instructions that form the skill body."])])]
-                                         [required (list "name" "description" "body")]
-                                         [additionalProperties #f])]
-                     [output (record [schema (record [type "object"])]
-                                     [render (js "dsh/skills/payload.cjs" "tool" (field r engine) "create_skill" "render")])]
-                     [execute (js "dsh/skills/payload.cjs" "tool" (field r engine) "create_skill" "execute")]
-                     [presentCall (js "dsh/skills/payload.cjs" "tool" (field r engine) "create_skill" "presentCall")]))
-  (put events (record [event "tools/pre-execute"] [handler (js "dsh/skills/payload.cjs" "listener" (field r engine) "tools/pre-execute")])))
-
-(define-plugin edsl-skills-manager-provider
-  #:host dsh
-  #:local (skillman)
-  #:inject (skills)
-  (r <- read skillman)
-  (put skills (record [provider (js "dsh/skills/payload.cjs" "provider" (field r engine) 0)])))
-
-(define-plugin edsl-skills-manager-routes
-  #:host dsh
-  #:local (skillman)
-  #:inject (connection)
-  (r <- read skillman)
-  (put connection (record [path "/api/michengai/dsh-skills-manager/state"] [methods (list "GET" "HEAD")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/state")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/sidebar-entry"] [methods (list "GET" "HEAD" "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/sidebar-entry")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/workspaces"] [methods (list "GET" "HEAD")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/workspaces")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories"] [methods (list "GET" "HEAD")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/clawhub/list"] [methods (list "GET")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/clawhub/list")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/clawhub/search"] [methods (list "GET")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/clawhub/search")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/skills-sh/search"] [methods (list "GET")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/skills-sh/search")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/browse"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/browse")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/refresh"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/refresh")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/catalog/detail"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/catalog/detail")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/catalog/install"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/catalog/install")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/add"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/add")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/remove"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/remove")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/detail"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/detail")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/install"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/install")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/installMany"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/installMany")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/uninstall"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/uninstall")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/uninstallMany"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/uninstallMany")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/preview"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/preview")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/previewMany"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/previewMany")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/update"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/update")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/updateMany"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/updateMany")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/repositories/rollback"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/repositories/rollback")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/workspace-skills"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/workspace-skills")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/enable"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/enable")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/disable"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/disable")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/source-enable"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/source-enable")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/source-disable"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/source-disable")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/root-path"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/root-path")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/custom-source-add"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/custom-source-add")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/custom-source-update"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/custom-source-update")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/custom-source-remove"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/custom-source-remove")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/custom-source-scan"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/custom-source-scan")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/category-create"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-create")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/category-rename"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-rename")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/category-delete"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-delete")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/category-assign"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-assign")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/category-move"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-move")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/category-enable"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-enable")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/category-disable"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/category-disable")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/skill-note"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/skill-note")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/delete"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/delete")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/trash-restore"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/trash-restore")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/trash-delete"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/trash-delete")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/detail"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/detail")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/create"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/create")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/import"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/import")]))
-  (put connection (record [path "/api/michengai/dsh-skills-manager/upload"] [methods (list "POST")] [requestBody "buffered"]
-                          [fetch (js "dsh/skills/payload.cjs" "route" (field r engine) "/api/michengai/dsh-skills-manager/upload")])))
+(define-template (skills-routes e ms (route ...))
+  (put connection (record [path (literal-append "/api/michengai/dsh-skills-manager" route)] [methods ms] [requestBody "buffered"]
+                          [fetch (js "dsh/skills/payload.cjs" "route" e (literal-append "/api/michengai/dsh-skills-manager" route))]))
+  ...)
 
 (define-plugin edsl-skills-manager
   #:host dsh
   #:inject (events)
   #:optional (agents)
-  #:provide (skillman)
+  #:late (sessions workspaceRegistry agentPresets sandboxPolicy sessionProjections)
   (a <- read agents)
+  (ev <- read events)
+  (ss <- read sessions)
+  (wr <- read workspaceRegistry)
+  (ap <- read agentPresets)
+  (sb <- read sandboxPolicy)
+  (sp <- read sessionProjections)
   (e <- resource "dsh/skills/root.cjs"
        (record [tools (list "create_skill")]
                [events (list "agent-preset/selected" "agent/created" "agent/disposed" "tools/pre-execute")]
-               [routes (list
-                             "/api/michengai/dsh-skills-manager/state"
-                             "/api/michengai/dsh-skills-manager/sidebar-entry"
-                             "/api/michengai/dsh-skills-manager/workspaces"
-                             "/api/michengai/dsh-skills-manager/repositories"
+               [routes (list "/api/michengai/dsh-skills-manager/state" "/api/michengai/dsh-skills-manager/sidebar-entry"
+                             "/api/michengai/dsh-skills-manager/workspaces" "/api/michengai/dsh-skills-manager/repositories"
                              "/api/michengai/dsh-skills-manager/clawhub/list"
                              "/api/michengai/dsh-skills-manager/clawhub/search"
-                             "/api/michengai/dsh-skills-manager/skills-sh/search"
-                             "/api/michengai/dsh-skills-manager/browse"
+                             "/api/michengai/dsh-skills-manager/skills-sh/search" "/api/michengai/dsh-skills-manager/browse"
                              "/api/michengai/dsh-skills-manager/repositories/refresh"
                              "/api/michengai/dsh-skills-manager/catalog/detail"
                              "/api/michengai/dsh-skills-manager/catalog/install"
@@ -1252,12 +1085,9 @@
                              "/api/michengai/dsh-skills-manager/repositories/update"
                              "/api/michengai/dsh-skills-manager/repositories/updateMany"
                              "/api/michengai/dsh-skills-manager/repositories/rollback"
-                             "/api/michengai/dsh-skills-manager/workspace-skills"
-                             "/api/michengai/dsh-skills-manager/enable"
-                             "/api/michengai/dsh-skills-manager/disable"
-                             "/api/michengai/dsh-skills-manager/source-enable"
-                             "/api/michengai/dsh-skills-manager/source-disable"
-                             "/api/michengai/dsh-skills-manager/root-path"
+                             "/api/michengai/dsh-skills-manager/workspace-skills" "/api/michengai/dsh-skills-manager/enable"
+                             "/api/michengai/dsh-skills-manager/disable" "/api/michengai/dsh-skills-manager/source-enable"
+                             "/api/michengai/dsh-skills-manager/source-disable" "/api/michengai/dsh-skills-manager/root-path"
                              "/api/michengai/dsh-skills-manager/custom-source-add"
                              "/api/michengai/dsh-skills-manager/custom-source-update"
                              "/api/michengai/dsh-skills-manager/custom-source-remove"
@@ -1269,50 +1099,65 @@
                              "/api/michengai/dsh-skills-manager/category-move"
                              "/api/michengai/dsh-skills-manager/category-enable"
                              "/api/michengai/dsh-skills-manager/category-disable"
-                             "/api/michengai/dsh-skills-manager/skill-note"
-                             "/api/michengai/dsh-skills-manager/delete"
+                             "/api/michengai/dsh-skills-manager/skill-note" "/api/michengai/dsh-skills-manager/delete"
                              "/api/michengai/dsh-skills-manager/trash-restore"
-                             "/api/michengai/dsh-skills-manager/trash-delete"
-                             "/api/michengai/dsh-skills-manager/detail"
-                             "/api/michengai/dsh-skills-manager/create"
-                             "/api/michengai/dsh-skills-manager/import"
+                             "/api/michengai/dsh-skills-manager/trash-delete" "/api/michengai/dsh-skills-manager/detail"
+                             "/api/michengai/dsh-skills-manager/create" "/api/michengai/dsh-skills-manager/import"
                              "/api/michengai/dsh-skills-manager/upload")]
                [providers 1])
-       (record [agents a]))
-  (provide skillman (record [engine e]))
+       (record [agents a])
+       (record [sessions ss] [workspaceRegistry wr] [agentPresets ap] [sandboxPolicy sb] [sessionProjections sp])
+       ev)
   (put events (record [event "agent-preset/selected"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent-preset/selected")]))
   (put events (record [event "agent/created"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent/created")]))
   (put events (record [event "agent/disposed"] [handler (js "dsh/skills/payload.cjs" "listener" e "agent/disposed")]))
-  (spawn edsl-skills-manager-live)
-  (spawn edsl-skills-manager-tool)
-  (spawn edsl-skills-manager-provider)
-  (spawn edsl-skills-manager-routes))
+  (part tool
+    #:inject (tools events)
+    (put tools (record [name "create_skill"]
+                       [description "Create a new local DSH skill in DSH_HOME/skills. Use only when the user explicitly asks to create or save a reusable skill."]
+                       [parameters (record [type "object"]
+                                           [properties (record [name (record [type "string"]
+                                                                           [description "Skill name; it will be normalized to kebab-case."])]
+                                                              [description (record [type "string"]
+                                                                                  [description "A concise routing description for when to use the skill."])]
+                                                              [body (record [type "string"]
+                                                                           [description "Markdown instructions that form the skill body."])])]
+                                           [required (list "name" "description" "body")]
+                                           [additionalProperties #f])]
+                       [output (record [schema (record [type "object"])]
+                                       [render (js "dsh/skills/payload.cjs" "tool" e "create_skill" "render")])]
+                       [execute (js "dsh/skills/payload.cjs" "tool" e "create_skill" "execute")]
+                       [presentCall (js "dsh/skills/payload.cjs" "tool" e "create_skill" "presentCall")]))
+    (put events (record [event "tools/pre-execute"] [handler (js "dsh/skills/payload.cjs" "listener" e "tools/pre-execute")])))
+  (part provider
+    #:inject (skills)
+    (put skills (record [provider (js "dsh/skills/payload.cjs" "provider" e 0)])))
+  (part routes
+    #:inject (connection)
+    (skills-routes e (list "GET" "HEAD") ("/state"))
+    (skills-routes e (list "GET" "HEAD" "POST") ("/sidebar-entry"))
+    (skills-routes e (list "GET" "HEAD") ("/workspaces" "/repositories"))
+    (skills-routes e (list "GET") ("/clawhub/list" "/clawhub/search" "/skills-sh/search"))
+    (skills-routes e (list "POST") ("/browse" "/repositories/refresh" "/catalog/detail" "/catalog/install" "/repositories/add"
+      "/repositories/remove" "/repositories/detail" "/repositories/install" "/repositories/installMany"
+      "/repositories/uninstall" "/repositories/uninstallMany" "/repositories/preview" "/repositories/previewMany"
+      "/repositories/update" "/repositories/updateMany" "/repositories/rollback" "/workspace-skills" "/enable" "/disable"
+      "/source-enable" "/source-disable" "/root-path" "/custom-source-add" "/custom-source-update" "/custom-source-remove"
+      "/custom-source-scan" "/category-create" "/category-rename" "/category-delete" "/category-assign" "/category-move"
+      "/category-enable" "/category-disable" "/skill-note" "/delete" "/trash-restore" "/trash-delete" "/detail" "/create"
+      "/import" "/upload"))))
 
 ;; dsh-onebot-qq 0.11.0 主条目的改写 (edsl/PROTOTYPE.md 10.43, 业务逻辑原样取自发布包, edsl/dsh/onebot). 原插件一个 fiber 里
 ;; (inject 十个服务) 建 OneBot 连接与聊天桥, 在一个 effect 里启动; 换掉十个服务中的任何一个, QQ 连接断开、各聊天的
 ;; agent 撤销再恢复. 这里 apply 只在外层跑一次: 桥存下的 agent 与会话映射属于 agents、sessions, 启动时的恢复还要用
 ;; agentPresets、sessionPersistence、workspaceRegistry 与 (可选的) loader, 这些是外层的依赖; 配置经 pluginConfig 读.
-;; 桥只在调用期用的 commands、agentDefaultModel、llm 与 ctx.get 读的 userQuestions、sessionTitle 由 live 子 fiber 读,
-;; 它们换实例只重载 live. 原插件 inject 的 tools、systemPrompt 在插件层没有用到, 不声明.
-(define-plugin edsl-onebot-qq-live
-  #:host dsh
-  #:local (onebot)
-  #:inject (commands agentDefaultModel llm)
-  #:optional (userQuestions sessionTitle)
-  (r <- read onebot)
-  (c <- read commands)
-  (m <- read agentDefaultModel)
-  (l <- read llm)
-  (q <- read userQuestions)
-  (t <- read sessionTitle)
-  (resource "dsh/onebot/part.cjs" (field r engine)
-            (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t])))
-
+;; 桥只在调用期用的 commands、agentDefaultModel、llm (构造时就存下, 载荷给它转发对象) 与 ctx.get 读的 userQuestions、
+;; sessionTitle 写成调用期引用, 它们换实例不重载外层. 原插件 inject 的 tools、systemPrompt 在插件层没有用到, 不声明.
 (define-plugin edsl-onebot-qq
   #:host dsh
   #:inject (pluginConfig agents sessions agentPresets sessionPersistence workspaceRegistry events)
   #:optional (loader)
-  #:provide (onebot)
+  #:late (commands agentDefaultModel llm userQuestions sessionTitle)
   (cfg <- read pluginConfig)
   (a <- read agents)
   (s <- read sessions)
@@ -1320,18 +1165,22 @@
   (sp <- read sessionPersistence)
   (w <- read workspaceRegistry)
   (ld <- read loader)
+  (c <- read commands)
+  (m <- read agentDefaultModel)
+  (l <- read llm)
+  (q <- read userQuestions)
+  (t <- read sessionTitle)
   (e <- resource "dsh/onebot/root.cjs"
        (record [events (list "session/event" "session/flush")])
        (record [config cfg] [agents a] [sessions s] [agentPresets p] [sessionPersistence sp] [workspaceRegistry w]
-               [loader ld]))
-  (provide onebot (record [engine e]))
+               [loader ld])
+       (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t]))
   (put events (record [event "session/event"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/event")]))
-  (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
-  (spawn edsl-onebot-qq-live))
+  (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")])))
 
-;; 同一个主条目的另一种写法 (edsl/FREER.md 第 31 节): 不拆外层与 live 子 fiber, 照原插件的 apply 写成一个 #:rewind 的程序.
+;; 同一个主条目的另一种写法 (edsl/FREER.md 第 31 节): 不拆块, 照原插件的 apply 写成一个 #:rewind 的程序, 单元格自己放.
 ;; 调用期的服务 (commands、agentDefaultModel、llm) 改成可选键, 用 await 等: 还没有时引擎 (QQ 连接) 照常起, 停在 await 上;
-;; 换了实例只撤回到读它的地方, 引擎与两个监听器不动. 不要私有键 onebot, 也不要 #:local
+;; 换了实例只撤回到读它的地方, 引擎与两个监听器不动
 (define-plugin edsl-onebot-qq-rw
   #:host dsh
   #:inject (pluginConfig agents sessions agentPresets sessionPersistence workspaceRegistry events)
@@ -1344,19 +1193,28 @@
   (sp <- read sessionPersistence)
   (w <- read workspaceRegistry)
   (ld <- read loader)
+  (c <- resource cell)
+  (m <- resource cell)
+  (l <- resource cell)
+  (q <- resource cell)
+  (t <- resource cell)
   (e <- resource "dsh/onebot/root.cjs"
        (record [events (list "session/event" "session/flush")])
        (record [config cfg] [agents a] [sessions s] [agentPresets p] [sessionPersistence sp] [workspaceRegistry w]
-               [loader ld]))
+               [loader ld])
+       (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t]))
   (put events (record [event "session/event"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/event")]))
   (put events (record [event "session/flush"] [handler (js "dsh/onebot/payload.cjs" "listener" e "session/flush")]))
-  (c <- read commands #:wait)
-  (m <- read agentDefaultModel #:wait)
-  (l <- read llm #:wait)
-  (q <- read userQuestions)
-  (t <- read sessionTitle)
-  (resource "dsh/onebot/part.cjs" e
-            (record [commands c] [agentDefaultModel m] [llm l] [userQuestions q] [sessionTitle t])))
+  (c1 <- read commands #:wait)
+  (m1 <- read agentDefaultModel #:wait)
+  (l1 <- read llm #:wait)
+  (q1 <- read userQuestions)
+  (t1 <- read sessionTitle)
+  (resource cell-set c c1)
+  (resource cell-set m m1)
+  (resource cell-set l l1)
+  (when (present? q1) (resource cell-set q q1))
+  (when (present? t1) (resource cell-set t t1)))
 
 ;; dsh-genui 0.3.4 宿主半侧的改写 (edsl/PROTOTYPE.md 10.45、EDSL.md 20.6, 业务逻辑原样取自发布包, edsl/dsh/genui). 原插件一个 fiber 里
 ;; (inject systemPrompt webServer) 自己持有提示档位: effect 设成 standard、卸载设 off, settings 出现时按它设档位,

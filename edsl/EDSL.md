@@ -384,6 +384,7 @@ EDSL 程序经适配层(`edsl/runtime/cordis.js`,10.5)在真实 Cordis 上运行
   这个方向现在有了刻画(`errors/theories/LiveCell.v`,13.6):把写入读作 live 的一次获取,写入存活期间 live 已装上,
   它视图里的每个供给都还绑着、提供者装着且撤不走;写入只在同一个视图下存活,换提供者必须先撤销写入。
   live 不在时转发对象抛错,后果由原插件自己兜底;闭包拿到服务后做什么仍不归演算管。
+  2026-12-30 起 10.40、10.42、10.43 不再手写这个模式,写成 `#:late`(PARTS.md 第 3 节):载荷 `part.cjs` 换成原语 `cell`,刻画不变。
 - **在假 ctx 上跑原插件的 `apply`,核对清单。** 核对是运行期的断言;`sub.cjs` 重放 `ctx.inject` 回调同样如此(10.40)。
 - **挂在 agent 作用域上的东西。** dsh-ops 的 `agent.ctx.plugin`、skills-manager 每个 agent 上的 provider、onebot 每个聊天的 agent,
   都在载荷里,只由外层资源的释放兜住。`each` 有了 `Each.v`,适配层也已支持(10.44);dsh-ops 的"哪个 agent 归哪个模式"已搬进
@@ -886,5 +887,5 @@ configEditor 写的就是宿主启动时读的那个补丁层。
 
 ## 依赖块与调用期读取(2026-12-30)
 
-[PARTS.md](PARTS.md):就地写一段有自己依赖的程序(`part`),与只在调用时才取、变了不重载的键(`#:late`)。两样都已在 Racket 前端实现:`part` 是语法糖(`racket/parts.rkt`,展开成 `provide` 加 `spawn`);`#:late` 展开成原语 `cell` 加一个块,引用只在所在 fiber 是 Active 时取得到。
-agent-compare、onebot-qq 与 skills-manager 用它们改写以后各只剩一个插件(`racket/parts/late-dsh.rkt`),不再手写 live 子插件。OCaml 前端还没有这两样。
+[PARTS.md](PARTS.md):就地写一段有自己依赖的程序(`part`),与只在调用时才取、变了不重载的键(`#:late`)。两样在两个前端都已实现(OCaml 版 `ocaml/blocks.ml`):`part` 是语法糖(`racket/parts.rkt`,展开成 `provide` 加 `spawn`);`#:late` 展开成原语 `cell` 加一个块,引用只在所在 fiber 是 Active 时取得到。
+agent-compare、onebot-qq 与 skills-manager 用它们改写以后各只剩一个插件(`racket/dsh.rkt`),不再手写 live 子插件。

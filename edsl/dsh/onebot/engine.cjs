@@ -12,8 +12,8 @@
 //   root   在只记录的假 ctx 上运行 apply 一次,当场运行它的 effect (桥与连接启动),清理在释放时运行。桥存下的 agent 与会话
 //          映射属于 agents 与 sessions,启动时的恢复还要用 agentPresets、sessionPersistence、workspaceRegistry 与 loader,
 //          所以这些是 root 的依赖 (loader 可选)。两个监听器只记下,由程序经 events 端口登记。
-//   part   live 子 fiber 读到的调用期服务 (commands、agentDefaultModel、llm,可选的 userQuestions、sessionTitle) 放进
-//          root 的假 ctx。前三个在构造时就交给了桥,所以交的是转发对象:调用时取 live 当时的服务,不在即抛错。
+//          调用期的服务 (commands、agentDefaultModel、llm、userQuestions、sessionTitle) 由程序以调用期引用 (#:late) 交给
+//          root。前三个在构造时就交给了桥,所以交的是转发对象:调用时取当时的服务,不在即抛错。
 //
 // 配置是程序经 pluginConfig 端口读到的条目配置,用原插件的 Config 解析 (默认值与校验同原插件)。记下的监听事件必须与
 // 程序声明的清单逐项相同,否则获取失败。
@@ -33,7 +33,7 @@ function original() {
 }
 
 const noop = () => {};
-// root 的依赖与 live 交来的服务;CAPTURED 是桥在构造时存下的 (交转发对象)
+// root 的依赖与调用期读的服务 (程序交来的是调用期引用);CAPTURED 是桥在构造时存下的 (交转发对象)
 const ROOT = Object.freeze(["agents", "sessions", "agentPresets", "sessionPersistence", "workspaceRegistry", "loader"]);
 const LIVE = Object.freeze(["commands", "agentDefaultModel", "llm", "userQuestions", "sessionTitle"]);
 const CAPTURED = Object.freeze(["commands", "agentDefaultModel", "llm"]);
@@ -52,29 +52,16 @@ function same(what, got, want) {
 async function runCleanups(cleanups) {
   for (const d of cleanups.splice(0).reverse()) { try { await d(); } catch (_) {} }
 }
-// 桥构造时存下的服务:调用时取 live 当时交来的那个
-function forward(rec, name) {
-  return new Proxy(Object.freeze({}), {
-    get(_, p) {
-      if (typeof p === "symbol" || p === "then") return undefined;
-      const s = rec.live[name];
-      if (s == null) throw new Error(`onebot-qq: ${name} is not available (its live part is not running)`);
-      const v = s[p];
-      return typeof v === "function" ? v.bind(s) : v;
-    },
-  });
-}
 
 const root = Object.freeze({
   // want:程序声明的监听事件;deps:条目配置与 ROOT 里的服务 (loader 不在时为 null);late:LIVE 里各服务的调用期引用
-  // (用 #:late 写的那一版,racket/parts/late-dsh.rkt),没有给时由 part 放进 rec.live
-  async acquire(want, deps, late = null) {
+  async acquire(want, deps, late) {
     const mod = await load();
-    const rec = { listeners: [], effects: [], cleanups: [], live: {} };
-    const proxies = Object.fromEntries(CAPTURED.map((n) => [n, late ? late[n].forward() : forward(rec, n)]));
+    const rec = { listeners: [], effects: [], cleanups: [] };
+    const proxies = Object.fromEntries(CAPTURED.map((n) => [n, late[n].forward()]));
     const lookup = (name) => {
       if (name in proxies) return proxies[name];
-      if (LIVE.includes(name)) return late ? late[name].get() : rec.live[name];
+      if (LIVE.includes(name)) return late[name].get();
       if (ROOT.includes(name)) return deps[name] ?? undefined;
       throw new Error(`onebot-qq: the original reads ${name}, which the program does not declare`);
     };
@@ -105,22 +92,7 @@ const root = Object.freeze({
   },
   async release(rec) {
     await runCleanups(rec.cleanups);
-    rec.live = {};
   },
 });
 
-const part = Object.freeze({
-  // services:live 子 fiber 读到的服务 (缺席的可选依赖为 null)
-  acquire(rootRec, services) {
-    const names = Object.keys(services);
-    if (names.some((n) => !LIVE.includes(n))) throw new Error(`onebot-qq: unexpected services ${names.join(" ")}`);
-    if (names.some((n) => n in rootRec.live)) throw new Error(`onebot-qq: ${names.join(" ")} already held by another part`);
-    for (const n of names) rootRec.live[n] = services[n] ?? undefined;
-    return { rootRec, names };
-  },
-  release(rec) {
-    for (const n of rec.names) delete rec.rootRec.live[n];
-  },
-});
-
-module.exports = { root, part, load };
+module.exports = { root, load };

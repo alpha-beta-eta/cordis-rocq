@@ -140,3 +140,29 @@ module Freer_undeclared (S : Sym.S) = struct
       (try_ (put tools (record [ ("name", str "a") ]) done_) (fail "x") : ([ `Tools ], _, _) prog)
   let plugins = [ namer ]
 end
+
+(* part 与 read_late 用错地方 (blocks.ml, edsl/PARTS.md 2.3、2.5、3.1): 展开时 invalid_arg. Racket 版的对应反例是
+   ../racket/bad/{part,late}-*.rkt; 由类型拒绝的在 bad/. gen.exe 的示例集名是 block:<名字> *)
+module Blocks_bad = struct
+  let cases = [ "loop"; "par"; "try"; "dup"; "service"; "env"; "dep"; "twice"; "field"; "provide"; "test" ]
+  module Make (C : sig val case : string end) (S0 : Sym.S) = struct
+    module S = Blocks.Make (S0)
+    open S
+    let use l = resource "x.cjs" [ l ] (fun _ -> done_)
+    let body () : ([ `Config | `Llm ], _, [ `Part | `Api ]) prog =
+      match C.case with
+      | "loop" -> loop ~max:2 (list []) (fun _ -> part ~name:"b" done_ done_)
+      | "par" -> par [ part ~name:"b" done_ done_; done_ ]
+      | "try" -> try_ (part ~name:"b" done_ done_) done_
+      | "dup" -> part ~name:"b" done_ (part ~name:"b" done_ done_)
+      | "service" -> read_port Dsh.llm (fun s -> part ~name:"b" (use s) done_)
+      | "env" -> read config (fun c -> part ~name:"b" ~env:[ ("c", c) ] done_ done_)
+      | "dep" -> read_late ~name:"l" Dsh.llm use
+      | "twice" -> read_late ~name:"l" Dsh.commands_view (fun l -> read_late ~name:"m" Dsh.commands_view (fun m -> use (list [ l; m ])))
+      | "field" -> read_late ~name:"l" Dsh.commands_view (fun l -> use (field l "x"))
+      | "provide" -> read_late ~name:"l" Dsh.commands_view (fun l -> provide api l done_)
+      | "test" -> read_late ~name:"l" Dsh.commands_view (fun l -> if_ (present l) done_ done_)
+      | c -> failwith ("unknown case " ^ c)
+    let plugins = complete [ plugin ~name:"p" ~inject:[ config ] ~ports:[ Sym.Port.decl Dsh.llm ] ~optional:[] ~provide:[ api ] ~freer:true (body ()) ]
+  end
+end

@@ -12,7 +12,7 @@
 //   root   在只记录的假 ctx 上运行 apply:工具、监听器、两个 inject 回调只记下,由程序经端口登记 (每个工具、命令、路由
 //          各在一个子 fiber 里);ctx.effect 当场运行,清理记下来,释放时逆序运行 (其中有 comparer.dispose)。agents 与
 //          subagents 是 apply 当时就读的,所以是 root 的依赖。
-//   part   live 子 fiber 读到的可选服务放进 root 的假 ctx,供闭包在调用期读;release 把它们清掉。
+//          调用期读的六个服务由程序以调用期引用 (#:late) 交给 root,闭包读它们时取当时的服务,不在时是 undefined。
 //   sub    命令或路由子 fiber 在自己的视图里重放原插件交给 ctx.inject 的回调:回调拿到一个假的子 ctx,其中 commands、
 //          webServer 只记录,connection 是子 fiber 读到的真服务;子 ctx 的 effect 当场运行,清理在 release 时运行。
 //
@@ -49,7 +49,7 @@ const TOOL_FIELDS = Object.freeze(["name", "description", "parameters", "output"
 const OUTPUT_FIELDS = Object.freeze(["schema", "render"]);
 const COMMAND_FIELDS = Object.freeze(["name", "description", "input", "handler"]);
 const ROUTE_FIELDS = Object.freeze(["kind", "path", "handler"]);
-// live 子 fiber 放进假 ctx 的服务
+// 闭包在调用期读的服务 (程序交来的是调用期引用)
 const LIVE = Object.freeze(["sandbox", "commands", "sessionController", "profileContext", "workingDirectory", "llm"]);
 // apply 当时就读的服务 (root 的依赖)
 const DEPS = Object.freeze(["agents", "subagents"]);
@@ -89,15 +89,14 @@ function effectInto(cleanups) {
 
 const root = Object.freeze({
   // want:程序声明的工具名、监听的事件、inject 的服务组;deps:agents 与 (可选的) subagents;late:LIVE 里各服务的调用期引用
-  // (用 #:late 写的那一版,racket/parts/late-dsh.rkt),没有给时由 part 放进 rec.live
-  async acquire(want, deps, late = null) {
+  async acquire(want, deps, late) {
     const mod = await load();
-    const rec = { tools: [], listeners: [], injects: [], cleanups: [], live: {}, warnings: [] };
+    const rec = { tools: [], listeners: [], injects: [], cleanups: [], warnings: [] };
     const tools = Object.freeze({ register(def) { rec.tools.push(def); return noop; } });
     const lookup = (name) => {
       if (name === "tools") return tools;
       if (DEPS.includes(name)) return deps[name] ?? undefined;
-      if (LIVE.includes(name)) return late ? late[name].get() : rec.live[name];
+      if (LIVE.includes(name)) return late[name].get();
       throw new Error(`agent-compare: the original reads ${name}, which the program does not declare`);
     };
     const ctx = fakeCtx({
@@ -123,21 +122,6 @@ const root = Object.freeze({
   },
   release(rec) {
     runCleanups(rec.cleanups);
-    rec.live = {};
-  },
-});
-
-const part = Object.freeze({
-  // services:live 子 fiber 读到的服务 (缺席的可选依赖为 null)
-  acquire(rootRec, services) {
-    const names = Object.keys(services);
-    if (names.some((n) => !LIVE.includes(n))) throw new Error(`agent-compare: unexpected services ${names.join(" ")}`);
-    if (names.some((n) => n in rootRec.live)) throw new Error(`agent-compare: ${names.join(" ")} already held by another part`);
-    for (const n of names) rootRec.live[n] = services[n] ?? undefined;
-    return { rootRec, names };
-  },
-  release(rec) {
-    for (const n of rec.names) delete rec.rootRec.live[n];
   },
 });
 
@@ -176,4 +160,4 @@ const sub = Object.freeze({
   },
 });
 
-module.exports = { root, part, sub, load };
+module.exports = { root, sub, load };

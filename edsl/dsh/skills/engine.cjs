@@ -13,8 +13,7 @@
 //          全局 provider、路由各在一个子 fiber 里);ctx.effect 当场运行,清理记下来,释放时逆序运行。每个 agent 上的
 //          provider 由原插件在 effect 里直接登记到 agent.ctx.skills 上 (那是 agent 的作用域,不是这个插件的服务),
 //          随 root 的释放撤销。agents 是那个 effect 当时读的,所以是 root 的 (可选) 依赖。
-//   part   live 子 fiber 读到的服务放进 root 的假 ctx,供闭包在调用期读;events 端口读到的发射器经它交给 ctx.emit。
-//          用 #:late 写的那一版 (../../racket/parts/late-dsh.rkt) 不用它:root 直接拿到各服务的调用期引用与发射器。
+//          调用期读的五个服务由程序以调用期引用 (#:late) 交给 root;ctx.emit 用外层经 events 端口读到的发射器。
 //
 // ctx.baseUrl (原插件找宿主自带技能目录的退路之一) 在宿主上是 profile 的目录;这里取原插件所在 profile 的目录,
 // 找不到原插件的安装位置 (测试用 SM_ORIG) 时为 undefined。
@@ -55,8 +54,8 @@ function onlyFields(what, obj, allowed) {
 const TOOL_FIELDS = Object.freeze(["name", "description", "parameters", "output", "execute", "presentCall"]);
 const OUTPUT_FIELDS = Object.freeze(["schema", "render"]);
 const ROUTE_FIELDS = Object.freeze(["path", "methods", "requestBody", "fetch"]);
-// live 子 fiber 放进假 ctx 的服务 (events 是发射器)
-const LIVE = Object.freeze(["sessions", "workspaceRegistry", "agentPresets", "sandboxPolicy", "sessionProjections", "events"]);
+// 闭包在调用期读的服务 (程序交来的是调用期引用)
+const LIVE = Object.freeze(["sessions", "workspaceRegistry", "agentPresets", "sandboxPolicy", "sessionProjections"]);
 
 let loading = null; // payload-lint-allow module-state: 缓存 import 的 promise, 与进程的 ESM 缓存同寿
 let where = null; // payload-lint-allow module-state: 原插件的位置, 与上面的 promise 同寿
@@ -69,10 +68,10 @@ function load() {
 
 const root = Object.freeze({
   // want:程序声明的工具名、监听的事件、路由路径、全局 provider 个数;deps:(可选的) agents;late 与 emitter:LIVE 里各服务的
-  // 调用期引用、外层读到的发射器 (用 #:late 写的那一版),没有给时由 part 放进 rec.live
-  async acquire(want, deps, late = null, emitter = null) {
+  // 调用期引用、外层读到的发射器
+  async acquire(want, deps, late, emitter) {
     const mod = await load();
-    const rec = { tools: [], routes: [], providers: [], listeners: [], cleanups: [], live: {}, warnings: [] };
+    const rec = { tools: [], routes: [], providers: [], listeners: [], cleanups: [], warnings: [] };
     const services = {
       tools: Object.freeze({ register(def) { rec.tools.push(def); return noop; } }),
       connection: Object.freeze({ fetch: Object.freeze({ register(route) { rec.routes.push(route); return noop; } }) }),
@@ -81,7 +80,7 @@ const root = Object.freeze({
     const lookup = (name) => {
       if (name in services) return services[name];
       if (name === "agents") return deps.agents ?? undefined;
-      if (name !== "events" && LIVE.includes(name)) return late ? late[name].get() : rec.live[name];
+      if (LIVE.includes(name)) return late[name].get();
       throw new Error(`skills-manager: the original reads ${name}, which the program does not declare`);
     };
     const base = {
@@ -94,9 +93,8 @@ const root = Object.freeze({
         error: (...a) => console.error("[skills-manager]", ...a),
       }),
       on(event, fn) { rec.listeners.push({ event, fn }); return noop; },
-      // 发事件经 live 子 fiber 读到的发射器;它不在时 (live 停下) 什么也不发,与原插件的 try/catch 一样不报错。
-      // 外层读到的发射器在卸载后调用即抛错,也由那个 try/catch 接住
-      emit(name, ...args) { const e = emitter ?? rec.live.events; return e ? e.emit(name, ...args) : undefined; },
+      // 发射器在卸载后调用即抛错,由原插件自己的 try/catch 接住
+      emit(name, ...args) { return emitter.emit(name, ...args); },
       effect(f) {
         const d = f();
         if (typeof d === "function") rec.cleanups.push(d);
@@ -129,22 +127,7 @@ const root = Object.freeze({
   },
   release(rec) {
     runCleanups(rec.cleanups);
-    rec.live = {};
   },
 });
 
-const part = Object.freeze({
-  // services:live 子 fiber 读到的服务 (缺席的可选依赖为 null)
-  acquire(rootRec, services) {
-    const names = Object.keys(services);
-    if (names.some((n) => !LIVE.includes(n))) throw new Error(`skills-manager: unexpected services ${names.join(" ")}`);
-    if (names.some((n) => n in rootRec.live)) throw new Error(`skills-manager: ${names.join(" ")} already held by another part`);
-    for (const n of names) rootRec.live[n] = services[n] ?? undefined;
-    return { rootRec, names };
-  },
-  release(rec) {
-    for (const n of rec.names) delete rec.rootRec.live[n];
-  },
-});
-
-module.exports = { root, part, load };
+module.exports = { root, load };

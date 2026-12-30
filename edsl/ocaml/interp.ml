@@ -20,7 +20,7 @@ type decl = { host : string option; inject : string list; local : string list; o
               provide : string list; exports : (string * int) list; ports : string list; data : Data.decl option;
               rewind : bool; freer : bool }
 
-let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?(rewind = false) ?(freer = false) () =
+let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ~env ?data ?(rewind = false) ?(freer = false) () =
   let hosts = List.map Port.decl_host ports @ List.map Port.decl_host optional_ports in
   let host = host_of (match host with Some h -> h :: hosts | None -> hosts) in
   let exports = List.map (fun (k, n) -> (Key.name k, n)) export in
@@ -30,12 +30,12 @@ let decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~e
     go l
   in
   dup "dependency" (names inject @ names local @ names optional);
-  dup "provided name" (names provide @ List.map fst exports);
+  dup "provided name" (names provide @ List.map fst exports @ names env);
   { host;
     inject = names inject @ List.map Port.decl_name ports;
     local = names local;
     optional = names optional @ List.map Port.decl_name optional_ports;
-    provide = names provide @ List.map fst exports;
+    provide = names provide @ List.map fst exports @ names env;
     exports;
     ports = List.map Port.decl_name ports @ List.map Port.decl_name optional_ports;
     data; rewind; freer = freer || rewind }
@@ -94,6 +94,8 @@ module Ast = struct
   let timeout ms f = resource_ (A "timeout") [ ms; f ]
   let process ?opts cmd args = resource_ (A "process") (cmd :: args :: Option.to_list opts)
   let calls kont = resource_ (A "calls") [] kont
+  let cell ?of_ = resource_ (A "cell") (Option.to_list of_)
+  let cell_set c v = resource_ (A "cell-set") [ c; v ]
   let listen ?opts port h = resource_ (A "listen") (port :: h :: Option.to_list opts)
   let tcp ?opts port h = resource_ (A "tcp") (port :: h :: Option.to_list opts)
   let dom_node ?opts parent tag = resource_ (A "dom-node") (parent :: tag :: Option.to_list opts)
@@ -149,8 +151,8 @@ module Ast = struct
   let data kont g = let x, b = bind g kont in L [ A "data"; A x; b ]
   let update_data kvs p g = let e = record kvs g in let p = p g in L [ A "update-data"; e; p ]
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind ?freer body =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind ?freer (); body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?(env = []) ?data ?rewind ?freer body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ~env ?data ?rewind ?freer (); body }
 
   let render p =
     sx_to_string
@@ -170,7 +172,7 @@ end
 (* 解释 2: JS 生成 *)
 
 let ln ind s = String.make (2 * ind) ' ' ^ s
-let js_ident s = String.map (fun c -> if c = '-' then '_' else c) s
+let js_ident s = String.concat "$" (String.split_on_char '/' (String.map (fun c -> if c = '-' then '_' else c) s))
 let js_array ss = "[" ^ String.concat ", " (List.map json_str ss) ^ "]"
 
 (* 声明 rewind 的插件 (edsl/FREER.md 21) 生成 freer 形式: 每条指令是 return { op: 指令, next: (输出) => { 余下 } };,
@@ -250,6 +252,8 @@ module Js = struct
   let timeout ms f = resource_ "prim(\"timeout\")" [ ms; f ]
   let process ?opts cmd args = resource_ "prim(\"process\")" (cmd :: args :: Option.to_list opts)
   let calls kont = resource_ "prim(\"calls\")" [] kont
+  let cell ?of_ = resource_ "prim(\"cell\")" (Option.to_list of_)
+  let cell_set c v = resource_ "prim(\"cell-set\")" [ c; v ]
   let listen ?opts port h = resource_ "prim(\"listen\")" (port :: h :: Option.to_list opts)
   let tcp ?opts port h = resource_ "prim(\"tcp\")" (port :: h :: Option.to_list opts)
   let dom_node ?opts parent tag = resource_ "prim(\"dom-node\")" (parent :: tag :: Option.to_list opts)
@@ -370,8 +374,8 @@ module Js = struct
     let op = Printf.sprintf "I.updateData(%s)" (record kvs g) in
     instr ind op (fun ind -> p g ind d)
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind ?freer body =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind ?freer (); body }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?(env = []) ?data ?rewind ?freer body =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ~env ?data ?rewind ?freer (); body }
 
   let render_plugin p =
     [ Printf.sprintf "const %s = {" (js_ident p.name);
@@ -454,6 +458,8 @@ module Ana = struct
   let timeout _ _ kont = prefix (Resource "timeout") (kont Aother)
   let process ?opts:_ _ _ kont = prefix (Resource "process") (kont Aother)
   let calls kont = prefix (Resource "calls") (kont Aother)
+  let cell ?of_:_ kont = prefix (Resource "cell") (kont Aother)
+  let cell_set _ _ kont = prefix (Resource "cell-set") (kont Aother)
   let listen ?opts:_ _ _ kont = prefix (Resource "listen") (kont Aother)
   let tcp ?opts:_ _ _ kont = prefix (Resource "tcp") (kont Aother)
   let dom_node ?opts:_ _ _ kont = prefix (Resource "dom-node") (kont Aother)
@@ -501,8 +507,8 @@ module Ana = struct
   let data kont = prefix Data (kont Aother)
   let update_data kvs p = prefix (UpdateData (List.map fst kvs)) p
 
-  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?data ?rewind ?freer paths =
-    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ?data ?rewind ?freer (); paths }
+  let plugin ~name ?host ~inject ?(ports = []) ?(local = []) ~optional ?(optional_ports = []) ~provide ?(export = []) ?(env = []) ?data ?rewind ?freer paths =
+    { name; d = decl_names ?host ~inject ~ports ~local ~optional ~optional_ports ~provide ~export ~env ?data ?rewind ?freer (); paths }
 
   let uniq_sorted l = List.sort_uniq compare l
 

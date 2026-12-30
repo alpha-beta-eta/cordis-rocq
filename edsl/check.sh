@@ -118,33 +118,46 @@ if ! grep -q '(展开自 模板 tool, 第 6 行调用)' /tmp/edsl-tmpl-key.err; 
   echo "bad/tmpl-key.rkt 的报错没有附上展开栈"; exit 1; fi
 echo "模板展开出的语句报错时附上展开栈"
 
-echo "### 依赖块 part (edsl/PARTS.md 第 2 节, 只有 Racket 版): 与手写的展开逐字相同; agent-compare 的块版本与手写子插件的那一版相同"
-( cd racket && raco make parts/with.rkt parts/hand.rkt parts/compare.rkt parts/same.rkt parts/late.rkt parts/late-hand.rkt parts/late-dsh.rkt && for f in with hand compare late late-hand late-dsh; do racket gen.rkt parts/$f.rkt >/dev/null; done )
+echo "### 依赖块 part 与调用期读取 #:late (edsl/PARTS.md 第 2、3 节): 与手写的展开逐字相同, 两个前端逐字相同"
+( cd racket && raco make parts/with.rkt parts/hand.rkt parts/late.rkt parts/late-hand.rkt && for f in with hand late late-hand; do racket gen.rkt parts/$f.rkt >/dev/null; done )
 for ext in ast analysis; do cmp out/racket/with.$ext out/racket/hand.$ext; echo "parts/with.$ext identical to parts/hand.$ext"; done
 grep -v '^//# sourceMappingURL=' out/racket/with.js > /tmp/edsl-with.js
 grep -v '^//# sourceMappingURL=' out/racket/hand.js | cmp /tmp/edsl-with.js -
 echo "parts/with.js identical to parts/hand.js (apart from the source map line)"
 ( cd racket && raco make parts/roundtrip.rkt && racket parts/roundtrip.rkt examples.rkt dsh.rkt layers.rkt guards.rkt rewind.rkt catch.rkt testwatch.rkt ../tutorial/tutorial.rkt )
-racket racket/parts/same.rkt out/racket/dsh.ast out/racket/compare.ast edsl-agent-compare compare engine e
-# 调用期读取 #:late (第 3 节): 同样与手写的展开比较, 再在 rt.js 上跑
+# 调用期读取 #:late: 同样与手写的展开比较, 再在 rt.js 上跑
 for ext in ast analysis; do cmp out/racket/late.$ext out/racket/late-hand.$ext; echo "parts/late.$ext identical to parts/late-hand.$ext"; done
 grep -v '^//# sourceMappingURL=' out/racket/late.js > /tmp/edsl-late.js
 grep -v '^//# sourceMappingURL=' out/racket/late-hand.js | cmp /tmp/edsl-late.js -
 echo "parts/late.js identical to parts/late-hand.js (apart from the source map line)"
-node --enable-source-maps test/sourcemap.js out/racket/with.js out/racket/compare.js out/racket/late.js out/racket/late-dsh.js
-for set in compare late late-dsh; do
+node --enable-source-maps test/sourcemap.js out/racket/with.js out/racket/late.js
+for set in late; do
   node ../checker/link/cli.mjs check --conflicts warn out/racket/$set.ast >/tmp/edsl-link.out || { cat /tmp/edsl-link.out; exit 1; }
   node cert.mjs out/racket/$set.ast > out/racket/$set.cert
   if grep -q '^- [A-Z] ✗' out/racket/$set.cert; then grep -B12 '^- [A-Z] ✗' out/racket/$set.cert; exit 1; fi
   echo "$set: link OK; $(grep -c '^## ' out/racket/$set.cert) certificates"
 done
 node test/late.js out/racket/late.js
+# OCaml 版的同样两组 (ocaml/part_plugins.ml), 与已有各组先物化再解释回去 (via:, 输出不变)
+P=$(mktemp -d)
+for set in with late; do
+  "$DUNE_BUILD_DIR/default/gen.exe" $set "$P" >/dev/null
+  for ext in ast analysis; do cmp "out/racket/$set.$ext" "$P/$set.$ext"; echo "ocaml $set.$ext identical"; done
+  grep -v '^//# sourceMappingURL=' "out/racket/$set.js" | cmp - "$P/$set.js"
+  echo "ocaml $set.js identical (apart from the source map line)"
+done
+for set in examples layers guards rewind catch; do
+  "$DUNE_BUILD_DIR/default/gen.exe" "via:$set" "$P" >/dev/null
+  for ext in ast analysis js; do cmp "out/ocaml/$set.$ext" "$P/$set.$ext"; done
+done
+echo "ocaml via blocks.ml: examples layers guards rewind catch identical"
+rm -rf "$P"
 rm -f out/racket/with.* out/racket/hand.* out/racket/late-hand.*
 
 echo "### 载荷 lint (解析用 checker/setup.sh 装的 TypeScript)"
 [ -f ../checker/.tools/typescript/lib/typescript.js ] || sh ../checker/setup.sh
 node test/lint.js out/racket/examples.js out/racket/dsh.js
-node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js out/racket/testwatch.js out/racket/rewind.js out/racket/catch.js out/racket/compare.js out/racket/late.js out/racket/late-dsh.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
+node lint.js out/racket/examples.js out/racket/dsh.js out/racket/dsh.win32.js out/racket/layers.js out/racket/guards.js out/racket/tutorial.js out/racket/testwatch.js out/racket/rewind.js out/racket/catch.js out/racket/late.js >/tmp/edsl-lint.out || { cat /tmp/edsl-lint.out; exit 1; }
 tail -1 /tmp/edsl-lint.out
 
 echo "### 运行时的模块闸门 (runtime/gate.js, 与 lint 同一张表)"
@@ -402,10 +415,6 @@ fi
 echo "### dsh-agent-compare 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${COMPARE_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/compare.mjs )
-  # 同一个插件用依赖块写的那一版 (racket/parts/compare.rkt)
-  ( cd .. && COMPARE_PARTS=1 node --no-warnings --import ./edsl/register.mjs edsl/test/compare.mjs )
-  # 调用期的服务用 #:late 的那一版 (racket/parts/late-dsh.rkt)
-  ( cd .. && COMPARE_PARTS=late node --no-warnings --import ./edsl/register.mjs edsl/test/compare.mjs )
 else
   echo "(跳过: 没有找到原插件 dsh-agent-compare@3.3.0, 设 PLUGINS_ROOT 或 COMPARE_ORIG)"
 fi
@@ -423,7 +432,6 @@ fi
 echo "### @michengai/dsh-skills-manager 的 EDSL 改写 (真实的 Cordis, 宿主服务是桩)"
 if [ -f "${SM_ORIG:-${PLUGINS_ROOT:-/mnt/d/dsh-plugins}/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/skills.mjs )
-  ( cd .. && SM_LATE=1 node --no-warnings --import ./edsl/register.mjs edsl/test/skills.mjs )   # #:late 的那一版
 else
   echo "(跳过: 没有找到原插件 @michengai/dsh-skills-manager@1.5.0, 设 PLUGINS_ROOT 或 SM_ORIG)"
 fi
@@ -436,7 +444,6 @@ echo "### dsh-onebot-qq 主条目的 EDSL 改写 (真实的 Cordis, 宿主服务
 OB_ORIG="${OB_ORIG:-$HOME/.cache/cordis-edsl/onebot-0.11.0/node_modules/dsh-onebot-qq/lib/index.js}"; export OB_ORIG
 if [ -n "$OB_ORIG" ] && [ -f "$OB_ORIG" ]; then
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot.mjs )
-  ( cd .. && OB_LATE=1 node --no-warnings --import ./edsl/register.mjs edsl/test/onebot.mjs )   # #:late 的那一版
   # 用回卷与中途等待的写法 (edsl/FREER.md 31): freer 程序, dsh 是通用线, 只检查拒绝 (第 34 节)
   ( cd .. && node --no-warnings --import ./edsl/register.mjs edsl/test/onebot-rw.mjs )
 else
@@ -486,10 +493,10 @@ orig_of() {
     ops|ops-win) echo check.sh ;;
     diet) echo "${DIET_ORIG:-$P/dsh-token-diet/0.1.0/package/lib/index.js}" ;;
     view) echo "${VIEW_ORIG:-$P/deep-view/0.1.2/package/src/host/install.js}" ;;
-    compare|compare-parts|compare-late) echo "${COMPARE_ORIG:-$P/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ;;
+    compare) echo "${COMPARE_ORIG:-$P/dsh-agent-compare/3.3.0/package/lib/host/index.js}" ;;
     wallpaper) echo "$WE_ORIG" ;;
-    skills|skills-late) echo "${SM_ORIG:-$P/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ;;
-    onebot|onebot-late|onebot-rw) echo "$OB_ORIG" ;;
+    skills) echo "${SM_ORIG:-$P/michengai__dsh-skills-manager/1.5.0/package/lib/index.js}" ;;
+    onebot|onebot-rw) echo "$OB_ORIG" ;;
     qqbot) echo "${QQBOT_ORIG:-$HOME/.cache/cordis-check/qqbot-orig/node_modules/@tencent-connect/dsh-qqbot/lib/index.js}" ;;
     genui) echo "${GENUI_ORIG:-$P/dsh-genui/0.3.4/package/lib/index.js}" ;;
     imagegen) echo "${IMAGEGEN_ORIG:-$P/dsh-image-gen/0.11.4/package/lib/index.js}" ;;
@@ -497,11 +504,9 @@ orig_of() {
   esac
 }
 rewrites_on() { # 入口, dsh 宿主包的根 (空即 register 的默认)
-  for t in whale wmcp pet context ops ops-win diet view compare compare-parts compare-late wallpaper skills skills-late onebot onebot-late onebot-rw qqbot genui imagegen memory; do
+  for t in whale wmcp pet context ops ops-win diet view compare wallpaper skills onebot onebot-rw qqbot genui imagegen memory; do
     if [ -f "$(orig_of $t)" ]; then
-      f=$t parts= late= sm=   # 用依赖块、用 #:late 写的那几版, 测试同一个
-      case "$t" in compare-parts) f=compare parts=1 ;; compare-late) f=compare parts=late ;; onebot-late) f=onebot late=1 ;; skills-late) f=skills sm=1 ;; esac
-      if o=$(cd .. && COMPARE_PARTS=$parts OB_LATE=$late SM_LATE=$sm CORDIS_ENTRY="$1" DSH_ROOT="${2:-$DSH_DIR}" node --no-warnings --import ./edsl/register.mjs edsl/test/$f.mjs 2>&1); then echo "$t: $(echo "$o" | tail -1)"
+      if o=$(cd .. && CORDIS_ENTRY="$1" DSH_ROOT="${2:-$DSH_DIR}" node --no-warnings --import ./edsl/register.mjs edsl/test/$t.mjs 2>&1); then echo "$t: $(echo "$o" | tail -1)"
       else echo "$o"; echo "$t 失败 ($1)"; exit 1; fi
     else echo "$t: (跳过: 没有原插件)"; fi
   done

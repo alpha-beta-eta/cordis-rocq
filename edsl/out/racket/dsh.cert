@@ -259,13 +259,13 @@
 
 ## edsl-agent-compare: 合流
 
-组件 (6): edsl-agent-compare, edsl-agent-compare-ab, edsl-agent-compare-api, edsl-agent-compare-live, edsl-agent-compare-start, edsl-agent-compare-status
+组件 (11): edsl-agent-compare, edsl-agent-compare/ab, edsl-agent-compare/api, edsl-agent-compare/late-commands, edsl-agent-compare/late-llm, edsl-agent-compare/late-profileContext, edsl-agent-compare/late-sandbox, edsl-agent-compare/late-sessionController, edsl-agent-compare/late-workingDirectory, edsl-agent-compare/start, edsl-agent-compare/status
 
 - M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
-- B ✓ Bounded 按构造 (没有递归, 最长启动路径 11 步); 秩经链接期检查 (0–1)
-- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 4 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 31 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 15 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
 - K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agents、commands、connection、events、llm、profileContext、sandbox、sessionController、subagents、tools、webServer、workingDirectory 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
-- T ✓ 分析器: 6 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- T ✓ 分析器: 11 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
 - D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
 - V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
 
@@ -293,13 +293,13 @@
 
 ## edsl-skills-manager: 合流
 
-组件 (5): edsl-skills-manager, edsl-skills-manager-live, edsl-skills-manager-provider, edsl-skills-manager-routes, edsl-skills-manager-tool
+组件 (9): edsl-skills-manager, edsl-skills-manager/late-agentPresets, edsl-skills-manager/late-sandboxPolicy, edsl-skills-manager/late-sessionProjections, edsl-skills-manager/late-sessions, edsl-skills-manager/late-workspaceRegistry, edsl-skills-manager/provider, edsl-skills-manager/routes, edsl-skills-manager/tool
 
 - M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
 - B ✓ Bounded 按构造 (没有递归, 最长启动路径 49 步); 秩经链接期检查 (0–1)
-- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 2 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 11 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
 - K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentPresets、agents、connection、events、sandboxPolicy、sessionProjections、sessions、skills、tools、workspaceRegistry 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
-- T ✓ 分析器: 5 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- T ✓ 分析器: 9 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
 - D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
 - V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
 
@@ -310,13 +310,13 @@
 
 ## edsl-onebot-qq: 合流
 
-组件 (2): edsl-onebot-qq, edsl-onebot-qq-live
+组件 (6): edsl-onebot-qq, edsl-onebot-qq/late-agentDefaultModel, edsl-onebot-qq/late-commands, edsl-onebot-qq/late-llm, edsl-onebot-qq/late-sessionTitle, edsl-onebot-qq/late-userQuestions
 
 - M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
-- B ✓ Bounded 按构造 (没有递归, 最长启动路径 12 步); 秩经链接期检查 (0–1)
-- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 2 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 25 步); 秩经链接期检查 (0–1)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 11 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
 - K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentDefaultModel、agentPresets、agents、commands、events、llm、loader、pluginConfig、sessionPersistence、sessionTitle、sessions、userQuestions、workspaceRegistry 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
-- T ✓ 分析器: 2 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
+- T ✓ 分析器: 6 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
 - D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)
 - V △ 宿主服务的逆与状态无关 (ConfHyps) 是假设
 
@@ -330,8 +330,8 @@
 组件 (1): edsl-onebot-qq-rw
 
 - M △ S1、S2 按构造 (只碰声明的键, provide 的键静态声明); S3 靠载荷纪律 (lint.js、模块闸门)
-- B ✓ Bounded 按构造 (没有递归, 最长启动路径 16 步); 秩经链接期检查 (0–0)
-- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 2 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
+- B ✓ Bounded 按构造 (没有递归, 最长启动路径 25 步); 秩经链接期检查 (0–0)
+- E △ R1、R2 按构造 (效应与逆一起入栈, on 编译成子 fiber); 11 处资源, 原语的逆是真的逆与载荷里的工厂是义务 (R4)
 - K △ EDSL 取 G 为全关系 (贡献键); 宿主服务 agentDefaultModel、agentPresets、agents、commands、events、llm、loader、pluginConfig、sessionPersistence、sessionTitle、sessions、userQuestions、workspaceRegistry 按贡献服务工作是假设, 撞名时宿主可能报错而不是给值
 - T ✓ 分析器: 1 个组件每条到 done 的路径恰好提供每个声明的键一次, 自己的键在 provide 之后才用
 - D ✓ C2 分支只按操作结果 (read、read?、ext、entry); C4、C5 写不出来 (没有 dispose 子 fiber、读分发结果的形式)

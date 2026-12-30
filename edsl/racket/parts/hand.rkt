@@ -51,7 +51,7 @@
 
 (define-plugin p
   #:host dsh
-  #:inject (agents config events)
+  #:inject (config agents events)
   #:optional (sessions)
   #:provide (api p/tool%env p/web%env p/other%env p/mid%env)
   (a <- read agents)

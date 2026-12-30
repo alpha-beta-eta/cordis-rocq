@@ -2,8 +2,8 @@
 // dsh-agent-compare 3.3.0 宿主半侧的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/compare 装) 在真实的 Cordis 上,
 // 宿主服务是桩. 业务逻辑是原插件的发布包, 从 $PLUGINS_ROOT/dsh-agent-compare/3.3.0/package 读 (或 $COMPARE_ORIG 指向
 // lib/host/index.js). 检查: 程序登记的工具与命令定义与原插件的逐字段相同; 工具、命令、路由共享同一个比较器;
-// 路由经子 fiber 读到的 connection 鉴权; 调用期读的服务 (sessionController) 经 live 子 fiber 放进原插件的 ctx, 它出现
-// 只重载 live; tools、commands、webServer 消失各只停下对应的子 fiber, 比较器 (外层) 不动; 工具名被占时只有那个工具的
+// 路由经子 fiber 读到的 connection 鉴权; 调用期读的服务 (sessionController) 是调用期引用, 它出现
+// 只重载放它的块; tools、commands、webServer 消失各只停下对应的子 fiber, 比较器 (外层) 不动; 工具名被占时只有那个工具的
 // 子 fiber 失败, 而原插件整个失败; 卸载无残留.
 
 import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
@@ -22,20 +22,15 @@ for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = 
 
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
-// COMPARE_PARTS=1: 用依赖块写的那一版 (edsl/racket/parts/compare.rkt), 只有子插件的名字不同: 外层/块名
-// COMPARE_PARTS=late: 调用期的服务用 #:late 的那一版 (edsl/racket/parts/late-dsh.rkt): live 换成每个服务一个 late-* 块, 在场的才 ACTIVE
-const LATE = process.env.COMPARE_PARTS === 'late'
-const PARTS = LATE || process.env.COMPARE_PARTS === '1'
-const { edsl_agent_compare } = require(LATE ? '../out/racket/late-dsh.js' : PARTS ? '../out/racket/compare.js' : '../out/racket/dsh.js')
-const real = (n) => (PARTS ? n.replace(/^edsl-agent-compare-/, 'edsl-agent-compare/') : n)
+const { edsl_agent_compare } = require('../out/racket/dsh.js')
 const ORIG = process.env.COMPARE_ORIG ?? path.join(process.env.PLUGINS_ROOT ?? '/mnt/d/dsh-plugins', 'dsh-agent-compare', '3.3.0', 'package', 'lib', 'host', 'index.js')
 
 const turn = () => new Promise((r) => setImmediate(r))
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
-// 放 sessionController 的子 fiber: 手写的 live 一直在, late 块随服务来去 (开头没有这个服务)
-const LIVE = LATE ? 'edsl-agent-compare-late-sessionController' : 'edsl-agent-compare-live'
-const NAMES = ['edsl-agent-compare', ...(LATE ? [] : [LIVE]), 'edsl-agent-compare-start', 'edsl-agent-compare-status',
-  'edsl-agent-compare-ab', 'edsl-agent-compare-api']
+// 放 sessionController 的块 (前端为 #:late 生成), 随服务来去: 开头没有这个服务
+const LATE = 'edsl-agent-compare/late-sessionController'
+const NAMES = ['edsl-agent-compare', 'edsl-agent-compare/start', 'edsl-agent-compare/status',
+  'edsl-agent-compare/ab', 'edsl-agent-compare/api']
 const ROUTE = '/agent-compare/api'
 
 function host() {
@@ -43,7 +38,8 @@ function host() {
   const fibers = new Set()
   root.on(FIBER_EVENT, (f) => fibers.add(f))
   const settle = async () => {
-    for (let round = 0; round < 400; round++) {
+    // 上限约 30 秒, 只用来发现卡死: 原插件的 apply 动态导入宿主的 dsh 包, 在 dsh 0.4 上从 /mnt/d 的源码树解析, 单独跑就要约 8 秒
+    for (let round = 0; round < 1500; round++) {
       for (let i = 0; i < 5; i++) await turn()
       if ([...fibers].every((f) => !f.inertia && STATES[f.state] !== 'LOADING')) return
       await new Promise((r) => setTimeout(r, 20))
@@ -72,7 +68,7 @@ function host() {
   const agentList = []
   const agents = { create() { throw new Error('the test starts no candidates') }, list: () => agentList }
   const listeners = (ev) => listenerCount(root, ev)
-  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === real(n) && !gone(f))
+  const named = (n) => [...fibers].filter((f) => (f.runtime?.name ?? f.name) === n && !gone(f))
   const state = (n) => stateName(named(n).at(-1), n)
   return { root, fibers, settle, toolTable, commandTable, routeTable, tools, commands, webServer, gate, connection, agents, agentList, listeners, named, state }
 }
@@ -166,7 +162,7 @@ await check('工具、命令、路由共享同一个比较器; 路由用子 fibe
   h.gate.reject = false
 })
 
-await check('调用期的服务: 没有 sessionController 时按 agents.list 找会话; 它出现只重载 live 子 fiber, 之后经它找会话', async () => {
+await check('调用期的服务: 没有 sessionController 时按 agents.list 找会话; 它出现只重载放它的块, 之后经它找会话', async () => {
   const before = Object.fromEntries(NAMES.map((n) => [n, fiber(n)]))
   assert.strictEqual((await api('preferences', { sessionId: 's2' })).status, 503)
   h.agentList.push(agentOf('s2'))
@@ -180,15 +176,14 @@ await check('调用期的服务: 没有 sessionController 时按 agents.list 找
   await h.settle()
   for (const n of NAMES) {
     assert.strictEqual(h.state(n), 'ACTIVE', n)
-    if (n === LIVE) assert.notStrictEqual(fiber(n), before[n], 'live 重载了')
-    else assert.strictEqual(fiber(n), before[n], `${n} 没动`)
+    assert.strictEqual(fiber(n), before[n], `${n} 没动`)
   }
   assert.strictEqual((await api('preferences', { sessionId: 's3' })).status, 200)
   assert.deepStrictEqual(asked, ['s3'])
-  if (LATE) assert.strictEqual(h.state(LIVE), 'ACTIVE')
+  assert.strictEqual(h.state(LATE), 'ACTIVE')
   svc.sessionController.dispose()
   await h.settle()
-  if (LATE) assert.strictEqual(h.state(LIVE), 'PENDING')
+  assert.strictEqual(h.state(LATE), 'PENDING')
   assert.strictEqual((await api('preferences', { sessionId: 's4' })).status, 503)
   assert.deepStrictEqual(asked, ['s3'])
 })
@@ -196,8 +191,8 @@ await check('调用期的服务: 没有 sessionController 时按 agents.list 找
 await check('tools、commands、webServer 消失: 各只停下对应的子 fiber, 外层的比较器不动; 回来后恢复', async () => {
   svc.tools.dispose()
   await h.settle()
-  assert.strictEqual(h.state('edsl-agent-compare-start'), 'PENDING')
-  assert.strictEqual(h.state('edsl-agent-compare-status'), 'PENDING')
+  assert.strictEqual(h.state('edsl-agent-compare/start'), 'PENDING')
+  assert.strictEqual(h.state('edsl-agent-compare/status'), 'PENDING')
   assert.strictEqual(h.toolTable.m.size, 0)
   assert.strictEqual(fiber('edsl-agent-compare'), outerFiber)
   assert.strictEqual((await api('version')).status, 200)
@@ -205,12 +200,11 @@ await check('tools、commands、webServer 消失: 各只停下对应的子 fiber
   svc.commands.dispose()
   svc.webServer.dispose()
   await h.settle()
-  assert.strictEqual(h.state('edsl-agent-compare-ab'), 'PENDING')
-  assert.strictEqual(h.state('edsl-agent-compare-api'), 'PENDING')
+  assert.strictEqual(h.state('edsl-agent-compare/ab'), 'PENDING')
+  assert.strictEqual(h.state('edsl-agent-compare/api'), 'PENDING')
   assert.strictEqual(h.commandTable.m.size + h.routeTable.m.size, 0)
   assert.strictEqual(h.toolTable.m.size, 2)
-  if (!LATE) assert.strictEqual(h.state(LIVE), 'ACTIVE')
-  else assert.strictEqual(h.state('edsl-agent-compare-late-commands'), 'PENDING')
+  assert.strictEqual(h.state('edsl-agent-compare/late-commands'), 'PENDING')
   assert.strictEqual(fiber('edsl-agent-compare'), outerFiber)
   svc.commands = h.root.plugin(provider('commands', h.commands()))
   svc.webServer = h.root.plugin(provider('webServer', h.webServer()))
@@ -237,8 +231,8 @@ await check('工具名被占时装上: 只有那个工具的子 fiber FAILED, �
   const release = h.toolTable.take('agent_compare_start', { name: 'agent_compare_start', squatter: true })
   const c2 = h.root.plugin(toCordis(edsl_agent_compare))
   await h.settle()
-  assert.strictEqual(h.state('edsl-agent-compare-start'), 'FAILED')
-  for (const n of NAMES.filter((x) => x !== 'edsl-agent-compare-start')) assert.strictEqual(h.state(n), 'ACTIVE', n)
+  assert.strictEqual(h.state('edsl-agent-compare/start'), 'FAILED')
+  for (const n of NAMES.filter((x) => x !== 'edsl-agent-compare/start')) assert.strictEqual(h.state(n), 'ACTIVE', n)
   assert.ok(h.toolTable.m.has('agent_compare_status'))
   assert.ok(h.commandTable.m.has('ab'))
   assert.strictEqual((await api('version')).status, 200)

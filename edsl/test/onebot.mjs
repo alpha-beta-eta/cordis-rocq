@@ -2,7 +2,7 @@
 // dsh-onebot-qq 0.11.0 主条目的 EDSL 改写 (edsl/racket/dsh.rkt 生成, edsl/dsh/onebot 装) 在真实的 Cordis 上, 宿主服务是桩,
 // NapCat 是一个本地的 WebSocket 服务 (正向模式, 插件连它). 业务逻辑是原插件的发布包, 要连同依赖装好 ($OB_ORIG 指向
 // 装好的 lib/index.js; 原插件的 peer 依赖取宿主的包). 检查: 配置经 pluginConfig 读 (连哪个 NapCat、谁是管理员); 斜杠命令
-// 经原插件的桥回复; 调用期的服务 (llm) 换实例只重载 live, QQ 连接不断, 回复用新服务; 它消失时 live 停下, 连接仍在,
+// 经原插件的桥回复; 调用期的服务 (llm) 换实例只重载放它的块, QQ 连接不断, 回复用新服务; 它消失时那个块停下, 连接仍在,
 // 命令照常回复 (列不出模型); agents 换实例外层重载, 连接重建; 条目配置改了整个重载, 连到新的 NapCat; 卸载无残留;
 // 原插件在 llm 换实例时整个重载, 连接断开重连.
 
@@ -23,9 +23,7 @@ if (!process.env.OB_DEBUG) for (const level of ['log', 'info', 'warn', 'error', 
 
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
-// OB_LATE=1: 调用期的服务用 #:late 的那一版 (edsl/racket/parts/late-dsh.rkt): 没有手写的 live, 每个服务一个块
-const LATE = process.env.OB_LATE === '1'
-const { edsl_onebot_qq } = require(LATE ? '../out/racket/late-dsh.js' : '../out/racket/dsh.js')
+const { edsl_onebot_qq } = require('../out/racket/dsh.js')
 const ORIG = process.env.OB_ORIG
 if (!ORIG) throw new Error('set OB_ORIG to an installed dsh-onebot-qq@0.11.0 lib/index.js')
 const { WebSocketServer } = createRequire(ORIG)('ws')
@@ -33,8 +31,8 @@ const { WebSocketServer } = createRequire(ORIG)('ws')
 const turn = () => new Promise((r) => setImmediate(r))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
-const LIVE = LATE ? 'edsl-onebot-qq/late-llm' : 'edsl-onebot-qq-live' // 放 llm 的子 fiber
-const NAMES = ['edsl-onebot-qq', LIVE]
+const LATE = 'edsl-onebot-qq/late-llm' // 放 llm 的块 (前端为 #:late 生成, 每个服务一个)
+const NAMES = ['edsl-onebot-qq', LATE]
 const EVENTS = ['session/event', 'session/flush']
 const ADMIN = 10001
 
@@ -121,40 +119,40 @@ await until(() => nc.opened === 1, 'the plugin to dial NapCat')
 const inc = incarnations(h.root) // 判断重载用化身, 不用 fiber 对象 (gen.mjs)
 const fiber = (n) => inc(h.named(n).at(-1))
 
-await check('装上: 外层与 live ACTIVE; 按条目配置连上那个 NapCat; session/event、session/flush 各一个监听器', async () => {
+await check('装上: 外层与放 llm 的块 ACTIVE; 按条目配置连上那个 NapCat; session/event、session/flush 各一个监听器', async () => {
   for (const n of NAMES) assert.strictEqual(h.state(n), 'ACTIVE', n)
   assert.strictEqual(nc.opened, 1)
   for (const ev of EVENTS) assert.strictEqual(h.listeners(ev), 1, ev)
 })
 
-await check('斜杠命令: /help 经原插件的桥回复管理员; /model 列出 llm 的模型 (live 交的服务, 桥在构造时存下的是转发对象)', async () => {
+await check('斜杠命令: /help 经原插件的桥回复管理员; /model 列出 llm 的模型 (调用期引用, 桥在构造时存下的是转发对象)', async () => {
   assert.match(await nc.say('/help'), /可用命令/)
   const m = await nc.say('/model')
   assert.match(m, /当前模型：p1\/m1/)
   assert.match(m, /p1: m1/)
 })
 
-await check('llm 换实例: 只重载 live, 外层不动, QQ 连接不断; /model 用新的 llm', async () => {
-  const outer = fiber('edsl-onebot-qq'), live = fiber(LIVE)
+await check('llm 换实例: 只重载放它的块, 外层不动, QQ 连接不断; /model 用新的 llm', async () => {
+  const outer = fiber('edsl-onebot-qq'), late = fiber(LATE)
   svc.llm.dispose()
   await h.settle() // 先等旧的提供者卸载完 (换实例之间要 settle, 见 test/skills.mjs)
   svc.llm = h.root.plugin(provider('llm', llmOf('p2', 'm2')))
   await h.settle()
   for (const n of NAMES) assert.strictEqual(h.state(n), 'ACTIVE', n)
   assert.strictEqual(fiber('edsl-onebot-qq'), outer)
-  assert.notStrictEqual(fiber(LIVE), live)
+  assert.notStrictEqual(fiber(LATE), late)
   await sleep(200)
   assert.deepStrictEqual([nc.opened, nc.closed], [1, 0])
   assert.match(await nc.say('/model'), /p2: m2/)
 })
 
-await check('llm 消失: live 停下, 外层与连接照常; /model 照常回复, 只是列不出模型; llm 回来后恢复', async () => {
+await check('llm 消失: 放它的块停下, 外层与连接照常; /model 照常回复, 只是列不出模型; llm 回来后恢复', async () => {
   const outer = fiber('edsl-onebot-qq')
   svc.llm.dispose()
   await h.settle()
-  assert.strictEqual(h.state(LIVE), 'PENDING')
-  // #:late 各管各的: 别的服务不受 llm 影响
-  if (LATE) for (const k of ['commands', 'agentDefaultModel']) assert.strictEqual(h.state(`edsl-onebot-qq/late-${k}`), 'ACTIVE', k)
+  assert.strictEqual(h.state(LATE), 'PENDING')
+  // 各管各的: 别的服务不受 llm 影响
+  for (const k of ['commands', 'agentDefaultModel']) assert.strictEqual(h.state(`edsl-onebot-qq/late-${k}`), 'ACTIVE', k)
   assert.strictEqual(fiber('edsl-onebot-qq'), outer)
   assert.strictEqual(h.state('edsl-onebot-qq'), 'ACTIVE')
   const m = await nc.say('/model')
@@ -162,7 +160,7 @@ await check('llm 消失: live 停下, 外层与连接照常; /model 照常回复
   assert.deepStrictEqual([nc.opened, nc.closed], [1, 0])
   svc.llm = h.root.plugin(provider('llm', llmOf('p3', 'm3')))
   await h.settle()
-  assert.strictEqual(h.state(LIVE), 'ACTIVE')
+  assert.strictEqual(h.state(LATE), 'ACTIVE')
   assert.match(await nc.say('/model'), /p3: m3/)
 })
 

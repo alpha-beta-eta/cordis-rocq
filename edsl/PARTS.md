@@ -1,6 +1,6 @@
 # 依赖块与调用期读取
 
-2026-12-30。状态：`part`、`#:late` 与原语 `cell` 已在 Racket 前端与两个运行时实现（第 11 节第 1 至 3 步，实现见 2.6、3.6 节）；第 8 节的 P-3、P-5、P-6 已证；OCaml 前端还没有做。
+2026-12-30。状态：`part`、`#:late` 与原语 `cell` 已在两个前端与两个运行时实现，三个真实插件已换成新写法（第 11 节第 1 至 4 步，实现见 2.6、2.7、3.6 节）；第 8 节的 P-3、P-5、P-6 已证。
 标"猜想"的没有证明。
 
 本文给 EDSL 加两样东西：
@@ -17,9 +17,9 @@ fiber 同时是依赖、失败与生命期的单位：读到的键变了，整�
 拆开本身没有错，麻烦在拆开以后怎样传东西。
 
 **父传子。** 外层获取的资源要交给子插件，得先私有地 `provide`，子插件再写 `#:local`、`read`、`field`。
-`edsl-agent-compare` 是六个插件，五个子插件都以 `(r <- read compare)` 开头，只为取同一个句柄。
+`edsl-agent-compare` 原先是六个插件，五个子插件都以 `(r <- read compare)` 开头，只为取同一个句柄。
 
-**子传父。** 外层的闭包在调用期要用 `llm`，又不能因为 `llm` 换了就重载。现在的办法是另起一个 `live` 子插件读它，
+**子传父。** 外层的闭包在调用期要用 `llm`，又不能因为 `llm` 换了就重载。原先的办法是另起一个 `live` 子插件读它，
 用资源模块 `part.cjs` 写进外层资源的可变对象，释放时清掉。agent-compare、skills-manager、onebot-qq 三个改写原先都这样做
 （[LiveCell.v](../errors/theories/LiveCell.v) 刻画的就是它）。这段代码每个插件手写一遍，而且逆是载荷义务
 （[PRINCIPLES.md](PRINCIPLES.md) P3 的第 3 级）。
@@ -125,8 +125,30 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
 |---|---|
 | 块（捕获、不捕获、写在分支里、嵌套、带反应）与手写的展开，`.ast`、`.analysis`、`.js` 逐字相同 | `racket/parts/with.rkt`、`hand.rkt` |
 | 现有全部程序物化再解释回去，三个解释与 source map 的输出不变 | `racket/parts/roundtrip.rkt` |
-| agent-compare 的块版本与手写子插件的那一版相同，见第 11 节 | `racket/parts/compare.rkt`、`same.rkt`，`test/compare.mjs` |
 | 八个反例 | `racket/bad/part-*.rkt` |
+
+### 2.7 OCaml 前端
+
+在 `ocaml/blocks.ml`，同一个展开。`Blocks.Make (S0)` 由一个解释 `S0` 造出多了三样的签名，插件写在它上面，所以 `sym.ml` 的三个解释仍不认识块：
+
+```ocaml
+module S = Blocks.Make (S0)  open S
+let p =
+  plugin ~name:"p" … (resource "engine.cjs" [] (fun e ->
+    part ~name:"tool" ~env:[ ("e", e) ] ~ports:[ Port.decl Dsh.tools ]
+      (put_port Dsh.tools (… js "p.cjs" [ e ] …) done_)
+    (read_late ~name:"l" Dsh.llm (fun l -> …))))
+let plugins = complete [ p ]
+```
+
+- `part` 收块的名字、依赖、块的程序与余下的程序。`read_late` 是 `#:late` 加 `read`，不必另外声明键。`complete` 把块生成的插件排到所属插件前面。
+- OCaml 的变量没有名字可取，而环境里的字段以使用处的变量命名，所以 `~env` 给捕获的变量起名，`read_late` 用 `~name`。不写时叫 `x`、`x_2`，
+  只影响生成的字段名；写了没用到的会报错。
+- 2.5、3.1 节的限制有一部分由类型保证：块写在反应里、块里 `provide`、块里用没声明的键、`read_late` 交不能读的端口（`ocaml/bad/part_*.ml`、
+  `late_port.ml`）。其余在展开时以 `Invalid_argument` 拒绝（`negative.ml` 的 `Blocks_bad`，十一条）。
+
+检查：`ocaml/part_plugins.ml` 与 `racket/parts/with.rkt`、`late.rkt` 是同样的插件，两个前端的 `.ast`、`.analysis`、`.js` 逐字相同；其余各组经
+`blocks.ml` 物化再解释回去，输出不变；`dsh_plugins.ml` 整个写在它上面，与 `dsh.rkt` 逐字相同。
 
 ## 3. 调用期读取 `#:late`
 
@@ -237,14 +259,13 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
 | `#:late`（顶层、块捕获引用、块自己的）与手写的展开，`.ast`、`.analysis`、`.js` 逐字相同 | `racket/parts/late.rkt`、`late-hand.rkt` |
 | rt.js：加载期间取不到（200 个随机次序）、不重载、视图、`cell-set` 不覆盖 | `test/late.js` |
 | 真实的 Cordis 上同样的行为，各条线都跑 | `test/late.mjs` |
-| 三个真实插件的改写，见第 4 节 | `racket/parts/late-dsh.rkt`，`test/compare.mjs`、`onebot.mjs`、`skills.mjs` |
+| 三个真实插件的改写，见第 4 节 | `racket/dsh.rkt`、`ocaml/dsh_plugins.ml`，`test/compare.mjs`、`onebot.mjs`、`skills.mjs` |
 | 七个反例 | `racket/bad/late-*.rkt` |
 
 ## 4. 用三个插件检验
 
-三个改写在 `racket/parts/late-dsh.rkt`，与原插件对照的测试同现有改写（`test/onebot.mjs` 设 `OB_LATE=1`，`test/compare.mjs` 设 `COMPARE_PARTS=late`，
-`test/skills.mjs` 设 `SM_LATE=1`）。
-结果见第 11 节。
+三个改写在 `racket/dsh.rkt`（OCaml 版 `ocaml/dsh_plugins.ml`），取代了手写 `live` 子插件的旧版。本节说的"原来"、"旧版"都指后者，它在 git 历史里（`a1166cc` 及以前）。
+与原插件对照的测试是 `test/onebot.mjs`、`compare.mjs`、`skills.mjs`。结果见第 11 节。
 
 ### 4.1 dsh-onebot-qq
 
@@ -277,8 +298,8 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
 
 这一版不用载荷里的 `part` 与 `forward`，`root` 的 `lookup` 改成：`commands`、`agentDefaultModel`、`llm` 交 `ref.forward()`，另外两个交 `ref.get()`。
 
-**行为有一处变化。** 现在 `live` 必需三个服务，缺一个就五个都取不到；改写以后各管各的，`llm` 不在时 `commands` 照常可用。这更接近
-"缺什么少什么"，但与现有改写不同。
+**行为有一处变化。** 旧版的 `live` 必需三个服务，缺一个就五个都取不到；改写以后各管各的，`llm` 不在时 `commands` 照常可用。这更接近
+"缺什么少什么"，但与旧版不同。
 
 ### 4.2 dsh-agent-compare
 
@@ -323,7 +344,7 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
                            [handler (js "dsh/compare/payload.cjs" "route" h "/agent-compare/api")]))))
 ```
 
-`…` 是与现有改写相同的字段。
+`…` 处的字段与旧版相同。
 
 ### 4.3 dsh-skills-manager
 
@@ -354,7 +375,7 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
 
 ### 4.4 结果
 
-| | onebot-qq 现在 | 改写后 | agent-compare 现在 | 改写后 | skills-manager 现在 | 改写后 |
+| | onebot-qq 旧版 | 现在 | agent-compare 旧版 | 现在 | skills-manager 旧版 | 现在 |
 |---|---|---|---|---|---|---|
 | 作者写的插件 | 2 | 1 | 6 | 1（内有 4 个块） | 5 | 1（内有 3 个块） |
 | 作者写的私有键 | 1 | 0 | 1 | 0 | 1 | 0 |
@@ -367,7 +388,7 @@ I1 要求每条走到末尾的路径恰好提供每个声明的键一次。块�
 **没有消去的。** `sub.cjs` 与 `root.cjs` 都还在。它们的存在是因为业务逻辑原样取自发布包，要在假 ctx 上重放原插件的 `apply` 与
 `inject` 回调，与依赖粒度无关。新写的插件不需要它们。
 
-`part.cjs` 的文件还在：`racket/dsh.rkt` 里的旧版还用它，而旧版两个前端都要能写，等 OCaml 前端有了 `#:late` 再换掉。
+这三个插件的 `part.cjs` 已删。别的改写（deep-view、wmcp、context、dsh-ops 等）也有同名的载荷模块，那些不是 `live` 模式，照旧。
 
 ## 5. 导出名：kSub 挡住的一半
 
@@ -510,7 +531,7 @@ P9 的另外两条照旧适用：`part` 归在贡献（同 `spawn`），`#:late`
 | 1（已做） | Racket 前端加 `part`，改写 agent-compare | 除名字外，展开结果与现有的子插件相同；`test/compare.mjs` 只改名字即通过 |
 | 2（已做） | 原语 `cell`，前端加 `#:late`，改写 onebot-qq 与 agent-compare | 两个改写不用 `part.cjs`；`test/onebot.mjs`、`compare.mjs` 在通用线与 fork 线上都通过 |
 | 3（已做） | 证 P-3、P-5、P-6；skills-manager 也改写 | 不加公理；三个 `live` 模式都消去 |
-| 4 | OCaml 前端跟上，`dsh.rkt` 换成新写法并删去 `part.cjs`，TUTORIAL 更新 | 两版输出逐字相同 |
+| 4（已做） | OCaml 前端跟上，`dsh.rkt` 换成新写法并删去 `part.cjs`，TUTORIAL 更新 | 两版输出逐字相同 |
 | 5 | P-7 与第 5 节的 `co_spawn` | 各自先写设计，再决定做不做 |
 
 第 1 步的结果：五个子插件都写成了块（`live` 也是，它的载荷 `part.cjs` 照旧手写，等第 2 步）。块与手写的子插件除插件名、环境键名、字段名外
@@ -522,11 +543,18 @@ P9 的另外两条照旧适用：`part` 归在贡献（同 `spawn`），`#:late`
 `late-*` 块放在读的地方，不放在程序末尾。
 
 第 3 步的结果：三条都证了（第 8 节）；skills-manager 也只剩一个 `define-plugin`，`skills.mjs` 的 8 项在上面三份核心上都通过。
-手写的 `live` 子插件在 `racket/dsh.rkt` 里还留着，等第 4 步。
+手写的 `live` 子插件到第 4 步才从 `racket/dsh.rkt` 里换掉。
+
+第 4 步的结果：OCaml 前端有了 `part` 与 `read_late`（2.7 节），两版的 `dsh`、`with`、`late` 逐字相同。三个旧版连同它们的 `part.cjs` 换掉以前，
+新版、旧版与原插件在真实宿主上走了同一个场景：dsh 0.3.0-rc.4（Cordis 4.2.1）与 0.4.0-rc.1（Cordis 4.3.0）各九次。新版与旧版每一步的工具、命令、路由、provider、
+监听器与 HTTP 回应都相同，只有 fiber 清单不同。与原插件的差别仍是旧版已有的那些（如工具名被占时只坏那一块），
+另有 4.1 节说的一处：agentDefaultModel 停用时只有它自己的块等待。dsh 0.2.2-rc.5 带的 Cordis 4.1.0 不在适配层的支持范围内，没有比。
+
+onebot-qq 的回卷写法 `edsl-onebot-qq-rw`（[FREER.md](FREER.md) 第 31 节）也用过 `part.cjs`，改成自己写 `(resource cell)` 与 `cell-set`。
 
 ## 12. 待定
 
-1. **名字。** `part` 与现有载荷模块 `part.cjs` 重名，改写后那些模块会消失。备选 `with`、`region`。倾向 `part`。
+1. **名字。** `part` 与几个改写的载荷模块 `part.cjs` 重名（三个 `live` 模式的已经没有了）。备选 `with`、`region`。倾向 `part`。
 2. **`#:late` 是否允许声明"至少要有"。** 有的插件缺 `llm` 就完全没用，照样 ACTIVE 会误导用户。倾向不加：要有就写 `#:inject`，诊断里说明缺什么。
 3. **标记是否改按块名。** 见第 7 节。
 4. **租约。** 见第 6 节，等例子。

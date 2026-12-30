@@ -122,6 +122,10 @@ module type S = sig
   val process : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 调用期作用域: 句柄交给载荷, 载荷在调用期经它获取子进程与计时器; 释放即关闭, 逆序释放其中仍持有的项 *)
   val calls : (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  (* 单元格 (edsl/PARTS.md 第 3 节, 同 Racket 版的 cell 与 cell-set): read_late 展开出它们, 一般不直接写. cell 得到引用,
+     ~of_ 给出时是那个引用归本 fiber 的视图; cell_set c v 往 c 放值, 释放即取回 *)
+  val cell : ?of_:value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
+  val cell_set : value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 监听端口的 HTTP 服务器: 端口 (0 由系统选), 请求处理器, 可省的选项 (record: host); 异步获取, 端口被占即获取被拒 *)
   val listen : ?opts:value -> value -> value -> (value -> ('a, 'o, 'p) prog) -> ('a, 'o, 'p) prog
   (* 出站的 WebSocket 连接: URL, 可省的选项 (record: timeout 获取超时的毫秒数, reconnect 重连策略 (record: delay, tries),
@@ -208,8 +212,9 @@ module type S = sig
   val plugin :
     name:string -> ?host:string -> inject:'a Key.t list -> ?ports:'a Port.decl list -> ?local:'a Key.t list ->
     optional:'o Key.t list -> ?optional_ports:'o Port.decl list -> provide:'p Key.t list ->
-    ?export:('p Key.t * int) list -> ?data:Data.decl -> ?rewind:bool -> ?freer:bool -> ('a, 'o, 'p) prog -> plugin
-  (* ?freer (edsl/PRINCIPLES.md P8): 用了 try_、par、await 的插件要声明, 否则生成时 invalid_arg; ?rewind 也算声明了.
+    ?export:('p Key.t * int) list -> ?env:'p Key.t list -> ?data:Data.decl -> ?rewind:bool -> ?freer:bool -> ('a, 'o, 'p) prog -> plugin
+  (* ?env: 依赖块的环境键, 接在 provide 与 export 之后 (只供 blocks.ml 用).
+     ?freer (edsl/PRINCIPLES.md P8): 用了 try_、par、await 的插件要声明, 否则生成时 invalid_arg; ?rewind 也算声明了.
      ?rewind (edsl/FREER.md 21): 依赖换了提供者时只撤到不再碰它的地方, 再从那里续上. JS 生成 freer 形式的程序;
      可以与 provide、export 同用 (Ext/Rewind.v 2026-12-27 起, rt.js 与 fork 核心 +fork.12 跟上): 回卷不留提供, 依赖者先卸载;
      终止性 (Ext/RewindTerm.v) 对提供者也成立 *)

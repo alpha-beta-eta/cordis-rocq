@@ -2,7 +2,7 @@
 ;; 依赖块 part (edsl/PARTS.md 第 2 节) 的正例. 输出要与 hand.rkt 手写的展开逐字相同 (check.sh 比较两者).
 (define-plugin p
   #:host dsh
-  #:inject (agents config events)
+  #:inject (config agents events)
   #:optional (sessions)
   #:provide (api)
   (a <- read agents)

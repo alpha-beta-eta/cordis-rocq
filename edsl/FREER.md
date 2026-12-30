@@ -543,6 +543,8 @@ fork 另有"视图齐了就重试"(`feat/retry-failure-on-new-view`)。适配层
 
 > 2026-12-25：`edsl-onebot-qq-rw` 是 freer 程序，只在 fork 线上跑(第 34 节)。dsh 带的 Cordis 是通用线，拒绝它，`test/onebot-rw.mjs` 在 dsh 上只检查拒绝；三方对照在 fork 线上用宿主剖面跑(33.8)，五项都过。
 
+> 2026-12-30：10.43 的改写换成了调用期引用 `#:late`（PARTS.md 4.1），本节的 split 现在指它；`rw` 不再用载荷 `part.cjs`，调用期的服务放进它自己写的单元格（`resource cell`、`cell-set`），停在 await 上时照旧取不到。
+
 10.43 把 dsh-onebot-qq 0.11.0 的主条目拆成两个 fiber：外层持有 QQ 连接(引擎)，live 子 fiber 读调用期的服务，经私有键交接。拆开是因为生成器程序的依赖一变就整个重新加载。`edsl-onebot-qq-rw`(`racket/dsh.rkt`、`ocaml/dsh_plugins.ml`)照原插件的 `apply` 写成一个 `#:rewind` 的程序，不必拆：
 
 1. 读构造引擎要用的六个服务，可选读 loader，建引擎，挂两个事件监听；

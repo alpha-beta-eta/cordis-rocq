@@ -1544,6 +1544,8 @@ fiber FAILED 并带宿主的报错;占位撤走后两边都要重启插件才登
 
 ### 10.40 dsh-agent-compare 的改写(2026-12-05)
 
+> 2026-12-30:五个子插件改写成依赖块,`live` 与 `part.cjs` 换成调用期引用 `#:late`(PARTS.md 4.2)。插件只剩一个,子 fiber 改叫 `edsl-agent-compare/start` 等,六个服务各一个 `late-*` 块。下文是当时的结构。
+
 dsh-agent-compare 3.3.0 让同一个需求在隔离的副本里由 2–4 个候选会话各做一版,预览、验收后由用户选一版采用。async 的 `apply`
 (inject `tools`、`agents`)按 `agents`/`subagents` 选候选的运行器,建比较器(候选会话、预览进程都归它),挂 `system-prompt/assemble`
 与 `agent/pre-step` 两个监听器,`await comparer.recover()`,登记两个工具,再用 `ctx.inject` 登记命令 `/ab` 与前缀路由
@@ -1587,6 +1589,8 @@ FAILED,代价是同族别的路由也不在。子包自检仍在 `apply` 里,失
 
 ### 10.42 dsh-skills-manager 的改写(2026-12-05)
 
+> 2026-12-30:同 10.40,改写成依赖块与 `#:late`(PARTS.md 4.3),`events` 的发射器改由外层直接读。`sessions` 不在时另外四个服务照常可用。下文是当时的结构。
+
 @michengai/dsh-skills-manager 1.5.0:在 DSH 里统一加载、管理本机的 Agent Skills。原插件一个 fiber 里登记全局与每个 agent 上的
 技能 provider、工具 `create_skill` 与它的守卫、48 条路由,写完技能 `ctx.emit('commands/change')` 让聊天侧刷新。改写还是 10.38
 的模式:外层 `edsl-skills-manager` 跑 `apply` 一次;`edsl-skills-manager-live` 读 `sessions`、`events` 的发射器与可选服务,经
@@ -1601,6 +1605,8 @@ FAILED,代价是同族别的路由也不在。子包自检仍在 `apply` 里,失
 checker/FINDINGS.md)。没有在真实宿主上看每个 agent 上的 provider。
 
 ### 10.43 dsh-onebot-qq 的改写(2026-12-05)
+
+> 2026-12-30:`live` 与 `part.cjs` 换成 `#:late`(PARTS.md 4.1),插件只剩一个。三个服务各管各的,缺一个不影响另外两个。下文是当时的结构。
 
 dsh-onebot-qq 0.11.0:经 OneBot 11 (NapCat) 给 DSH 加 QQ 机器人通道。主条目 `dsh-onebot` 一个 fiber 里 inject 十个服务,建到
 NapCat 的连接与聊天桥,每个 QQ 聊天一个 agent;任何一个服务换实例,整个插件重挂,QQ 连接断开。

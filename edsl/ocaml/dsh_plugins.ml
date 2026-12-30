@@ -34,18 +34,17 @@ let opsmode : [> `Opsmode ] Key.t = Key.v "opsmode"
 (* 外层 edsl-token-diet 私有地提供给载体子 fiber 的键: 原插件 apply 的资源句柄 *)
 let diet : [> `Diet ] Key.t = Key.v "diet"
 let deepview : [> `Deepview ] Key.t = Key.v "deepview"
-let compare_k : [> `Compare ] Key.t = Key.v "compare"
 let wallpaper_k : [> `Wallpaper ] Key.t = Key.v "wallpaper"
-let skillman_k : [> `Skillman ] Key.t = Key.v "skillman"
-let onebot_k : [> `Onebot ] Key.t = Key.v "onebot"
 (* 外层 edsl-genui 私有地提供给三个子 fiber 的键: 原插件 apply 的资源句柄 *)
 let genui_k : [> `Genui ] Key.t = Key.v "genui"
 let imagegen_k : [> `Imagegen ] Key.t = Key.v "imagegen"
 let qqbot_k : [> `Qqbot ] Key.t = Key.v "qqbot"
 let memory_k : [> `Memory ] Key.t = Key.v "memory"
 
-module Make (S : Sym.S) = struct
+module Make (S0 : Sym.S) = struct
+  module S = Blocks.Make (S0)
   open S
+  open Sym.Sugar (S)
   module D = Dsh.Make (S)
 
   (* 演示插件: 两条路由 (bare 登记) 和一个工具 (owned 登记) *)
@@ -1089,120 +1088,97 @@ module Make (S : Sym.S) = struct
                 (spawn view_tool (spawn view_api done_))))
         : ([ `Events ], _, [ `Deepview ]) prog)
 
-  (* dsh-agent-compare 3.3.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.40): apply 在外层跑一次, 句柄经私有键 compare 交给
-     live (调用期读的六个可选服务)、两个工具、/ab 与 /agent-compare/api 五个子 fiber; 定义逐字段取自原插件 (同 dsh.rkt) *)
+  (* dsh-agent-compare 3.3.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.40): apply 在外层跑一次, 调用期读的六个服务是调用期引用
+     (read_late), 两个工具、/ab 与 /agent-compare/api 各一个依赖块; 定义逐字段取自原插件 (同 dsh.rkt) *)
   let cp = "dsh/compare/payload.cjs"
 
-  let compare_live =
-    plugin ~name:"edsl-agent-compare-live" ~inject:[] ~ports:[] ~local:[ compare_k ] ~optional:[]
-      ~optional_ports:[ Port.decl sandbox; Port.decl commands_view; Port.decl sessionController; Port.decl profileContext; Port.decl workingDirectory; Port.decl llm ] ~provide:[]
-      (read compare_k (fun r ->
-           read_port_opt sandbox (fun sa0 ->
-               read_port_opt commands_view (fun co1 ->
-                   read_port_opt sessionController (fun se2 ->
-                       read_port_opt profileContext (fun pr3 ->
-                           read_port_opt workingDirectory (fun wo4 ->
-                               read_port_opt llm (fun ll5 ->
-                                   resource "dsh/compare/part.cjs" [ field r "engine"; record [ ("sandbox", sa0); ("commands", co1); ("sessionController", se2); ("profileContext", pr3); ("workingDirectory", wo4); ("llm", ll5) ] ] (fun _ -> done_))))))))
-        : ([ `Compare ], [ `Sandbox | `Commands | `SessionController | `ProfileContext | `WorkingDirectory | `Llm ], _) prog)
-
-  let compare_start =
-    plugin ~name:"edsl-agent-compare-start" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ compare_k ] ~optional:[] ~optional_ports:[]
-      ~provide:[]
-      (read compare_k (fun r ->
-           put_port tools
-             (D.tool ~name:(str "agent_compare_start")
-                ~description:(str "Build two to four independent versions of one task (a UI, a page, files or an answer) in isolated copies, run and serve each, and run the same bound checks on each. Use it when the user asks to compare versions or styles, or wants to try several approaches before choosing; do not use it for bug fixes or refactors with a single right answer. Returns immediately after admission with a runId; generation, verification and previews continue in the conversation A|B card while the main conversation remains available. The saved number of versions, styles, blind or open comparison, models and time budget are reused unless explicitly overridden. The user then tries every version, picks one, and reviews adoption. Use agent_compare_status for progress; do not start another comparison to poll. In a blind comparison, never claim which style or model produced which version before the user has chosen.")
-                ~parameters:(record
-                  [ ("type", str "object");
-                    ("properties", record
-                      [ ("task", record
-                          [ ("type", str "string");
-                            ("description", str "The complete task, as the user stated it, plus every requirement and constraint. Every version receives exactly this text.") ]);
-                        ("time_limit_minutes", record
-                          [ ("type", str "number");
-                            ("description", str "Optional per-version generation budget, 5 to 120 minutes; defaults to the saved conversation setting.") ]);
-                        ("mode", record
-                          [ ("type", str "string");
-                            ("description", str "Optional override; defaults to the saved comparison mode. Same-model gives each version a saved style; cross-model uses the saved model for each version.");
-                            ("enum", list [ str "same-model"; str "cross-model" ]) ]);
-                        ("versions", record
-                          [ ("type", str "number");
-                            ("description", str "Optional number of versions, 2 to 4; defaults to the saved setting. More versions use more model usage.") ]) ]);
-                    ("required", list [ str "task" ]) ])
-                ~output:(record [ ("schema", record []);
-                                  ("render", js cp [ str "tool"; field r "engine"; str "agent_compare_start"; str "render" ]) ])
-                ~execute:(js cp [ str "tool"; field r "engine"; str "agent_compare_start"; str "execute" ]) ())
-             done_)
-        : ([ `Compare | `Tools ], _, _) prog)
-
-  let compare_status =
-    plugin ~name:"edsl-agent-compare-status" ~inject:[] ~ports:[ Port.decl tools ] ~local:[ compare_k ] ~optional:[] ~optional_ports:[]
-      ~provide:[]
-      (read compare_k (fun r ->
-           put_port tools
-             (D.tool ~name:(str "agent_compare_status")
-                ~description:(str "Report the state of an AgentCompare run (or the latest one for this main conversation): candidate stages, checks, adoption eligibility, the user's choice and adoption result. Reconcile interruption and owned previews when a previous host has exited. In a blind comparison, style and model names appear only after the user chose; an open comparison shows them throughout.")
-                ~parameters:(record
-                  [ ("type", str "object");
-                    ("properties", record
-                      [ ("run_id", record
-                          [ ("type", str "string");
-                            ("description", str "Run id; omit for the latest run of this conversation.") ]) ]) ])
-                ~output:(record [ ("schema", record []);
-                                  ("render", js cp [ str "tool"; field r "engine"; str "agent_compare_status"; str "render" ]) ])
-                ~execute:(js cp [ str "tool"; field r "engine"; str "agent_compare_status"; str "execute" ]) ())
-             done_)
-        : ([ `Compare | `Tools ], _, _) prog)
-
-  let compare_ab =
-    plugin ~name:"edsl-agent-compare-ab" ~inject:[] ~ports:[ Port.decl commands ] ~local:[ compare_k ] ~optional:[]
-      ~optional_ports:[] ~provide:[]
-      (read compare_k (fun r ->
-           resource "dsh/compare/sub.cjs"
-             [ field r "engine"; str "commands"; record [ ("commands", list [ str "ab" ]); ("routes", list []) ]; record [] ]
+  let agent_compare =
+    plugin ~name:"edsl-agent-compare" ~inject:[] ~ports:[ Port.decl agents; Port.decl events ] ~optional:[]
+      ~optional_ports:[ Port.decl subagents ] ~provide:[]
+      (read_port agents (fun a ->
+       read_port_opt subagents (fun s ->
+       read_late ~name:"sa" sandbox (fun sa ->
+       read_late ~name:"co" commands_view (fun co ->
+       read_late ~name:"se" sessionController (fun se ->
+       read_late ~name:"pr" profileContext (fun pr ->
+       read_late ~name:"wo" workingDirectory (fun wo ->
+       read_late ~name:"ll" llm (fun ll ->
+       resource "dsh/compare/root.cjs"
+         [ record [ ("tools", list [ str "agent_compare_start"; str "agent_compare_status" ]);
+                    ("events", list [ str "system-prompt/assemble"; str "agent/pre-step" ]);
+                    ("injects", list [ str "commands"; str "webServer+connection" ]) ];
+           record [ ("agents", a); ("subagents", s) ];
+           record [ ("sandbox", sa); ("commands", co); ("sessionController", se); ("profileContext", pr);
+                    ("workingDirectory", wo); ("llm", ll) ] ]
+         (fun e ->
+       let env = [ ("e", e) ] in
+       put_port events
+         (D.listener ~event:(str "system-prompt/assemble") ~handler:(js cp [ str "listener"; e; str "system-prompt/assemble" ]))
+       (put_port events
+          (D.listener ~event:(str "agent/pre-step") ~handler:(js cp [ str "listener"; e; str "agent/pre-step" ]))
+       (part ~name:"start" ~env ~ports:[ Port.decl tools ]
+          (put_port tools
+           (D.tool ~name:(str "agent_compare_start")
+              ~description:(str "Build two to four independent versions of one task (a UI, a page, files or an answer) in isolated copies, run and serve each, and run the same bound checks on each. Use it when the user asks to compare versions or styles, or wants to try several approaches before choosing; do not use it for bug fixes or refactors with a single right answer. Returns immediately after admission with a runId; generation, verification and previews continue in the conversation A|B card while the main conversation remains available. The saved number of versions, styles, blind or open comparison, models and time budget are reused unless explicitly overridden. The user then tries every version, picks one, and reviews adoption. Use agent_compare_status for progress; do not start another comparison to poll. In a blind comparison, never claim which style or model produced which version before the user has chosen.")
+              ~parameters:(record
+                [ ("type", str "object");
+                  ("properties", record
+                    [ ("task", record
+                        [ ("type", str "string");
+                          ("description", str "The complete task, as the user stated it, plus every requirement and constraint. Every version receives exactly this text.") ]);
+                      ("time_limit_minutes", record
+                        [ ("type", str "number");
+                          ("description", str "Optional per-version generation budget, 5 to 120 minutes; defaults to the saved conversation setting.") ]);
+                      ("mode", record
+                        [ ("type", str "string");
+                          ("description", str "Optional override; defaults to the saved comparison mode. Same-model gives each version a saved style; cross-model uses the saved model for each version.");
+                          ("enum", list [ str "same-model"; str "cross-model" ]) ]);
+                      ("versions", record
+                        [ ("type", str "number");
+                          ("description", str "Optional number of versions, 2 to 4; defaults to the saved setting. More versions use more model usage.") ]) ]);
+                  ("required", list [ str "task" ]) ])
+              ~output:(record [ ("schema", record []);
+                                ("render", js cp [ str "tool"; e; str "agent_compare_start"; str "render" ]) ])
+              ~execute:(js cp [ str "tool"; e; str "agent_compare_start"; str "execute" ]) ())
+             done_ : ([ `Tools ], _, _) prog)
+       (part ~name:"status" ~env ~ports:[ Port.decl tools ]
+          (put_port tools
+           (D.tool ~name:(str "agent_compare_status")
+              ~description:(str "Report the state of an AgentCompare run (or the latest one for this main conversation): candidate stages, checks, adoption eligibility, the user's choice and adoption result. Reconcile interruption and owned previews when a previous host has exited. In a blind comparison, style and model names appear only after the user chose; an open comparison shows them throughout.")
+              ~parameters:(record
+                [ ("type", str "object");
+                  ("properties", record
+                    [ ("run_id", record
+                        [ ("type", str "string");
+                          ("description", str "Run id; omit for the latest run of this conversation.") ]) ]) ])
+              ~output:(record [ ("schema", record []);
+                                ("render", js cp [ str "tool"; e; str "agent_compare_status"; str "render" ]) ])
+              ~execute:(js cp [ str "tool"; e; str "agent_compare_status"; str "execute" ]) ())
+             done_ : ([ `Tools ], _, _) prog)
+       (part ~name:"ab" ~env ~ports:[ Port.decl commands ]
+          (resource "dsh/compare/sub.cjs"
+             [ e; str "commands"; record [ ("commands", list [ str "ab" ]); ("routes", list []) ]; record [] ]
              (fun h ->
                put_port commands
                  (D.command ~name:(str "ab") ~description:(str "A|B 对比：同一需求做 2–4 版，真跑、验收，盲选或公开对比，再采用到项目")
                     ~input:(record [ ("hint", str "写下需求；模型、时长和示例在输入框上方选择") ])
                     ~handler:(js cp [ str "command"; h; str "ab" ]) ())
-                 done_))
-        : ([ `Compare | `Commands ], _, _) prog)
-
-  let compare_api =
-    plugin ~name:"edsl-agent-compare-api" ~inject:[] ~ports:[ Port.decl webServer; Port.decl connection ] ~local:[ compare_k ]
-      ~optional:[] ~optional_ports:[] ~provide:[]
-      (read compare_k (fun r ->
-           read_port connection_view (fun c ->
-               resource "dsh/compare/sub.cjs"
-                 [ field r "engine"; str "webServer+connection";
-                   record [ ("commands", list []); ("routes", list [ str "/agent-compare/api" ]) ];
-                   record [ ("connection", c) ] ]
-                 (fun h ->
-                   put_port webServer
-                     (D.route ~kind:(str "prefix") ~path:(str "/agent-compare/api")
-                        ~handler:(js cp [ str "route"; h; str "/agent-compare/api" ]) ())
-                     done_)))
-        : ([ `Compare | `WebServer | `Connection ], _, _) prog)
-
-  let agent_compare =
-    plugin ~name:"edsl-agent-compare" ~inject:[] ~ports:[ Port.decl agents; Port.decl events ] ~optional:[]
-      ~optional_ports:[ Port.decl subagents ] ~provide:[ compare_k ]
-      (read_port agents (fun a ->
-           read_port_opt subagents (fun s ->
-               resource "dsh/compare/root.cjs"
-                 [ record [ ("tools", list [ str "agent_compare_start"; str "agent_compare_status" ]);
-                            ("events", list [ str "system-prompt/assemble"; str "agent/pre-step" ]);
-                            ("injects", list [ str "commands"; str "webServer+connection" ]) ];
-                   record [ ("agents", a); ("subagents", s) ] ]
-                 (fun e ->
-                   provide compare_k (record [ ("engine", e) ])
-                     (put_port events
-                        (D.listener ~event:(str "system-prompt/assemble") ~handler:(js cp [ str "listener"; e; str "system-prompt/assemble" ]))
-                        (put_port events
-                           (D.listener ~event:(str "agent/pre-step") ~handler:(js cp [ str "listener"; e; str "agent/pre-step" ]))
-                           (spawn compare_live (spawn compare_start (spawn compare_status (spawn compare_ab (spawn compare_api done_))))))))))
-        : ([ `Agents | `Events ], [ `Subagents ], [ `Compare ]) prog)
+                 done_)
+             : ([ `Commands ], _, _) prog)
+       (part ~name:"api" ~env ~ports:[ Port.decl webServer; Port.decl connection ]
+          (read_port connection_view (fun c ->
+             resource "dsh/compare/sub.cjs"
+               [ e; str "webServer+connection";
+                 record [ ("commands", list []); ("routes", list [ str "/agent-compare/api" ]) ];
+                 record [ ("connection", c) ] ]
+               (fun h ->
+                 put_port webServer
+                   (D.route ~kind:(str "prefix") ~path:(str "/agent-compare/api")
+                      ~handler:(js cp [ str "route"; h; str "/agent-compare/api" ]) ())
+                   done_))
+             : ([ `WebServer | `Connection ], _, _) prog)
+       done_))))))))))))))
+        : ([ `Agents | `Events ], [ `Subagents ], [ `Part ]) prog)
 
   (* dsh-plugin-wallpaper-engine 1.4.3 主行的改写 (edsl/PROTOTYPE.md 10.41): apply 在外层跑一次, 不依赖 webServer,
      服务 wallpaperEngineHost 经 hostServices 提供; 五族路由各一个子 fiber (同 dsh.rkt) *)
@@ -1261,8 +1237,8 @@ module Make (S : Sym.S) = struct
                 (spawn we_diag (spawn we_presets (spawn we_settings (spawn we_cachedir (spawn we_rope done_)))))))
         : ([ `HostServices ], _, [ `Wallpaper ]) prog)
 
-  (* @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.42): apply 在外层跑一次, 句柄经私有键 skillman
-     交给 live (调用期的服务与 events 的发射器)、工具连同守卫、全局 provider、路由四个子 fiber (同 dsh.rkt) *)
+  (* @michengai/dsh-skills-manager 1.5.0 宿主半侧的改写 (edsl/PROTOTYPE.md 10.42): apply 在外层跑一次, 调用期的五个服务是
+     调用期引用 (read_late), events 的发射器由外层直接读; 工具连同守卫、全局 provider、路由各一个依赖块 (同 dsh.rkt) *)
   let smp = "dsh/skills/payload.cjs"
 
   let sm_routes_table =
@@ -1316,141 +1292,107 @@ module Make (S : Sym.S) = struct
         ("/api/michengai/dsh-skills-manager/import", [ "POST" ]);
         ("/api/michengai/dsh-skills-manager/upload", [ "POST" ]) ]
 
-  let sm_live =
-    plugin ~name:"edsl-skills-manager-live" ~inject:[] ~ports:[ Port.decl sessions; Port.decl events_view ] ~local:[ skillman_k ]
-      ~optional:[] ~optional_ports:[ Port.decl workspaceRegistry; Port.decl agentPresets_view; Port.decl sandboxPolicy; Port.decl sessionProjections_view ] ~provide:[]
-      (read skillman_k (fun r ->
-           read_port sessions (fun ss ->
-               read_port events_view (fun ev ->
-                 read_port_opt workspaceRegistry (fun o0 ->
-                     read_port_opt agentPresets_view (fun o1 ->
-                         read_port_opt sandboxPolicy (fun o2 ->
-                             read_port_opt sessionProjections_view (fun o3 ->
-                                 resource "dsh/skills/part.cjs" [ field r "engine"; record [ ("sessions", ss); ("workspaceRegistry", o0); ("agentPresets", o1); ("sandboxPolicy", o2); ("sessionProjections", o3); ("events", ev) ] ] (fun _ -> done_))))))))
-        : ([ `Skillman | `Sessions | `Events ], [ `WorkspaceRegistry | `AgentPresets | `SandboxPolicy | `SessionProjections ], _) prog)
-
-  let sm_tool =
-    plugin ~name:"edsl-skills-manager-tool" ~inject:[] ~ports:[ Port.decl tools; Port.decl events ] ~local:[ skillman_k ] ~optional:[]
-      ~optional_ports:[] ~provide:[]
-      (read skillman_k (fun r ->
-           put_port tools
-             (D.tool ~name:(str "create_skill")
-                ~description:(str "Create a new local DSH skill in DSH_HOME/skills. Use only when the user explicitly asks to create or save a reusable skill.")
-                ~parameters:(record
-                  [ ("type", str "object");
-                    ("properties", record
-                      [ ("name", record
-                          [ ("type", str "string");
-                            ("description", str "Skill name; it will be normalized to kebab-case.") ]);
-                        ("description", record
-                          [ ("type", str "string");
-                            ("description", str "A concise routing description for when to use the skill.") ]);
-                        ("body", record
-                          [ ("type", str "string");
-                            ("description", str "Markdown instructions that form the skill body.") ]) ]);
-                    ("required", list [ str "name"; str "description"; str "body" ]);
-                    ("additionalProperties", bool false) ])
-                ~output:(record [ ("schema", record [ ("type", str "object") ]);
-                                  ("render", js smp [ str "tool"; field r "engine"; str "create_skill"; str "render" ]) ])
-                ~execute:(js smp [ str "tool"; field r "engine"; str "create_skill"; str "execute" ])
-                ~present_call:(js smp [ str "tool"; field r "engine"; str "create_skill"; str "presentCall" ]) ())
-             (put_port events
-                (D.listener ~event:(str "tools/pre-execute") ~handler:(js smp [ str "listener"; field r "engine"; str "tools/pre-execute" ]))
-                done_))
-        : ([ `Skillman | `Tools | `Events ], _, _) prog)
-
-  let sm_provider =
-    plugin ~name:"edsl-skills-manager-provider" ~inject:[] ~ports:[ Port.decl skills ] ~local:[ skillman_k ] ~optional:[]
-      ~optional_ports:[] ~provide:[]
-      (read skillman_k (fun r -> put_port skills (D.skill_provider (js smp [ str "provider"; field r "engine"; int 0 ])) done_)
-        : ([ `Skillman | `Skills ], _, _) prog)
-
-  let sm_routes =
-    plugin ~name:"edsl-skills-manager-routes" ~inject:[] ~ports:[ Port.decl connection ] ~local:[ skillman_k ] ~optional:[]
-      ~optional_ports:[] ~provide:[]
-      (read skillman_k (fun r ->
-           List.fold_right
+  let skills_manager =
+    plugin ~name:"edsl-skills-manager" ~inject:[] ~ports:[ Port.decl events ] ~optional:[] ~optional_ports:[ Port.decl agents ]
+      ~provide:[]
+      (read_port_opt agents (fun a ->
+       read_port events_view (fun ev ->
+       read_late ~name:"ss" sessions (fun ss ->
+       read_late ~name:"wr" workspaceRegistry (fun wr ->
+       read_late ~name:"ap" agentPresets_view (fun ap ->
+       read_late ~name:"sb" sandboxPolicy (fun sb ->
+       read_late ~name:"sp" sessionProjections_view (fun sp ->
+       resource "dsh/skills/root.cjs"
+         [ record
+             [ ("tools", list [ str "create_skill" ]);
+               ("events", list (List.map str [ "agent-preset/selected"; "agent/created"; "agent/disposed"; "tools/pre-execute" ]));
+               ("routes", list (List.map (fun (p, _) -> str p) sm_routes_table));
+               ("providers", int 1) ];
+           record [ ("agents", a) ];
+           record [ ("sessions", ss); ("workspaceRegistry", wr); ("agentPresets", ap); ("sandboxPolicy", sb);
+                    ("sessionProjections", sp) ];
+           ev ]
+         (fun e ->
+       let env = [ ("e", e) ] in
+       let on_event ev = D.listener ~event:(str ev) ~handler:(js smp [ str "listener"; e; str ev ]) in
+       put_port events (on_event "agent-preset/selected")
+       (put_port events (on_event "agent/created")
+       (put_port events (on_event "agent/disposed")
+       (part ~name:"tool" ~env ~ports:[ Port.decl tools; Port.decl events ]
+          (put_port tools
+           (D.tool ~name:(str "create_skill")
+              ~description:(str "Create a new local DSH skill in DSH_HOME/skills. Use only when the user explicitly asks to create or save a reusable skill.")
+              ~parameters:(record
+                [ ("type", str "object");
+                  ("properties", record
+                    [ ("name", record
+                        [ ("type", str "string");
+                          ("description", str "Skill name; it will be normalized to kebab-case.") ]);
+                      ("description", record
+                        [ ("type", str "string");
+                          ("description", str "A concise routing description for when to use the skill.") ]);
+                      ("body", record
+                        [ ("type", str "string");
+                          ("description", str "Markdown instructions that form the skill body.") ]) ]);
+                  ("required", list [ str "name"; str "description"; str "body" ]);
+                  ("additionalProperties", bool false) ])
+              ~output:(record [ ("schema", record [ ("type", str "object") ]);
+                                ("render", js smp [ str "tool"; e; str "create_skill"; str "render" ]) ])
+              ~execute:(js smp [ str "tool"; e; str "create_skill"; str "execute" ])
+              ~present_call:(js smp [ str "tool"; e; str "create_skill"; str "presentCall" ]) ())
+             (put_port events (on_event "tools/pre-execute") done_)
+             : ([ `Tools | `Events ], _, _) prog)
+       (part ~name:"provider" ~env ~ports:[ Port.decl skills ]
+          (put_port skills (D.skill_provider (js smp [ str "provider"; e; int 0 ])) done_ : ([ `Skills ], _, _) prog)
+       (part ~name:"routes" ~env ~ports:[ Port.decl connection ]
+          (List.fold_right
              (fun (p, ms) k ->
                put_port connection
                  (D.fetch_route ~path:(str p) ~methods:(list (List.map str ms)) ~request_body:(str "buffered")
-                    ~fetch:(js smp [ str "route"; field r "engine"; str p ]) ())
+                    ~fetch:(js smp [ str "route"; e; str p ]) ())
                  k)
-             sm_routes_table done_)
-        : ([ `Skillman | `Connection ], _, _) prog)
-
-  let skills_manager =
-    plugin ~name:"edsl-skills-manager" ~inject:[] ~ports:[ Port.decl events ] ~optional:[] ~optional_ports:[ Port.decl agents ]
-      ~provide:[ skillman_k ]
-      (read_port_opt agents (fun a ->
-           resource "dsh/skills/root.cjs"
-             [ record
-                 [ ("tools", list [ str "create_skill" ]);
-                   ("events", list (List.map str [ "agent-preset/selected"; "agent/created"; "agent/disposed"; "tools/pre-execute" ]));
-                   ("routes", list (List.map (fun (p, _) -> str p) sm_routes_table));
-                   ("providers", int 1) ];
-               record [ ("agents", a) ] ]
-             (fun e ->
-               provide skillman_k (record [ ("engine", e) ])
-                 (List.fold_right
-                    (fun ev k -> put_port events (D.listener ~event:(str ev) ~handler:(js smp [ str "listener"; e; str ev ])) k)
-                    [ "agent-preset/selected"; "agent/created"; "agent/disposed" ]
-                    (spawn sm_live (spawn sm_tool (spawn sm_provider (spawn sm_routes done_)))))))
-        : ([ `Events ], [ `Agents ], [ `Skillman ]) prog)
+             sm_routes_table done_
+             : ([ `Connection ], _, _) prog)
+       done_)))))))))))))
+        : ([ `Events ], [ `Agents ], [ `Part ]) prog)
 
   (* dsh-onebot-qq 0.11.0 主条目的改写 (edsl/PROTOTYPE.md 10.43): apply 在外层跑一次 (桥存下的 agent 与会话映射属于外层的
-     依赖), 调用期的服务经 live 子 fiber 交给它, 句柄经私有键 onebot (同 dsh.rkt) *)
+     依赖), 调用期的服务是调用期引用 (read_late) (同 dsh.rkt) *)
   let obp = "dsh/onebot/payload.cjs"
-
-  let ob_live =
-    plugin ~name:"edsl-onebot-qq-live" ~inject:[]
-      ~ports:[ Port.decl commands_view; Port.decl agentDefaultModel; Port.decl llm ] ~local:[ onebot_k ] ~optional:[]
-      ~optional_ports:[ Port.decl userQuestions; Port.decl sessionTitle ] ~provide:[]
-      (read onebot_k (fun r ->
-           read_port commands_view (fun c ->
-               read_port agentDefaultModel (fun m ->
-                   read_port llm (fun l ->
-                       read_port_opt userQuestions (fun q ->
-                           read_port_opt sessionTitle (fun t ->
-                               resource "dsh/onebot/part.cjs"
-                                 [ field r "engine";
-                                   record
-                                     [ ("commands", c); ("agentDefaultModel", m); ("llm", l); ("userQuestions", q);
-                                       ("sessionTitle", t) ] ]
-                                 (fun _ -> done_)))))))
-        : ([ `Onebot | `Commands | `AgentDefaultModel | `Llm ], [ `UserQuestions | `SessionTitle ], _) prog)
 
   let onebot_qq =
     plugin ~name:"edsl-onebot-qq" ~inject:[]
       ~ports:
         [ Port.decl pluginConfig; Port.decl agents; Port.decl sessions; Port.decl agentPresets_view;
           Port.decl sessionPersistence; Port.decl workspaceRegistry; Port.decl events ]
-      ~optional:[] ~optional_ports:[ Port.decl loader ] ~provide:[ onebot_k ]
+      ~optional:[] ~optional_ports:[ Port.decl loader ] ~provide:[]
       (read_port pluginConfig (fun cfg ->
-           read_port agents (fun a ->
-               read_port sessions (fun s ->
-                   read_port agentPresets_view (fun p ->
-                       read_port sessionPersistence (fun sp ->
-                           read_port workspaceRegistry (fun w ->
-                               read_port_opt loader (fun ld ->
-                                   resource "dsh/onebot/root.cjs"
-                                     [ record [ ("events", list [ str "session/event"; str "session/flush" ]) ];
-                                       record
-                                         [ ("config", cfg); ("agents", a); ("sessions", s); ("agentPresets", p);
-                                           ("sessionPersistence", sp); ("workspaceRegistry", w); ("loader", ld) ] ]
-                                     (fun e ->
-                                       provide onebot_k (record [ ("engine", e) ])
-                                         (put_port events
-                                            (D.listener ~event:(str "session/event")
-                                               ~handler:(js obp [ str "listener"; e; str "session/event" ]))
-                                            (put_port events
-                                               (D.listener ~event:(str "session/flush")
-                                                  ~handler:(js obp [ str "listener"; e; str "session/flush" ]))
-                                               (spawn ob_live done_)))))))))))
+       read_port agents (fun a ->
+       read_port sessions (fun s ->
+       read_port agentPresets_view (fun p ->
+       read_port sessionPersistence (fun sp ->
+       read_port workspaceRegistry (fun w ->
+       read_port_opt loader (fun ld ->
+       read_late ~name:"c" commands_view (fun c ->
+       read_late ~name:"m" agentDefaultModel (fun m ->
+       read_late ~name:"l" llm (fun l ->
+       read_late ~name:"q" userQuestions (fun q ->
+       read_late ~name:"t" sessionTitle (fun t ->
+       resource "dsh/onebot/root.cjs"
+         [ record [ ("events", list [ str "session/event"; str "session/flush" ]) ];
+           record
+             [ ("config", cfg); ("agents", a); ("sessions", s); ("agentPresets", p); ("sessionPersistence", sp);
+               ("workspaceRegistry", w); ("loader", ld) ];
+           record [ ("commands", c); ("agentDefaultModel", m); ("llm", l); ("userQuestions", q); ("sessionTitle", t) ] ]
+         (fun e ->
+       put_port events (D.listener ~event:(str "session/event") ~handler:(js obp [ str "listener"; e; str "session/event" ]))
+       (put_port events (D.listener ~event:(str "session/flush") ~handler:(js obp [ str "listener"; e; str "session/flush" ]))
+       done_))))))))))))))
         : ([ `PluginConfig | `Agents | `Sessions | `AgentPresets | `SessionPersistence | `WorkspaceRegistry | `Events ],
-            [ `Loader ], [ `Onebot ]) prog)
+            [ `Loader ], [ `Part ]) prog)
 
   (* 同一个主条目的另一种写法 (edsl/FREER.md 第 31 节, 同 dsh.rkt): 照原插件的 apply 写成一个 rewind 的程序, 调用期的服务是
-     可选端口, 用 await_port 等; 不要私有键 onebot *)
+     可选端口, 用 await_port 等; 单元格自己放 *)
   let onebot_qq_rw =
     plugin ~name:"edsl-onebot-qq-rw" ~inject:[]
       ~ports:
@@ -1462,36 +1404,30 @@ module Make (S : Sym.S) = struct
           Port.decl sessionTitle ]
       ~provide:[] ~rewind:true
       (read_port pluginConfig (fun cfg ->
-           read_port agents (fun a ->
-               read_port sessions (fun s ->
-                   read_port agentPresets_view (fun p ->
-                       read_port sessionPersistence (fun sp ->
-                           read_port workspaceRegistry (fun w ->
-                               read_port_opt loader (fun ld ->
-                                   resource "dsh/onebot/root.cjs"
-                                     [ record [ ("events", list [ str "session/event"; str "session/flush" ]) ];
-                                       record
-                                         [ ("config", cfg); ("agents", a); ("sessions", s); ("agentPresets", p);
-                                           ("sessionPersistence", sp); ("workspaceRegistry", w); ("loader", ld) ] ]
-                                     (fun e ->
-                                       put_port events
-                                         (D.listener ~event:(str "session/event")
-                                            ~handler:(js obp [ str "listener"; e; str "session/event" ]))
-                                         (put_port events
-                                            (D.listener ~event:(str "session/flush")
-                                               ~handler:(js obp [ str "listener"; e; str "session/flush" ]))
-                                            (await_port commands_view (fun c ->
-                                                 await_port agentDefaultModel (fun m ->
-                                                     await_port llm (fun l ->
-                                                         read_port_opt userQuestions (fun q ->
-                                                             read_port_opt sessionTitle (fun t ->
-                                                                 resource "dsh/onebot/part.cjs"
-                                                                   [ e;
-                                                                     record
-                                                                       [ ("commands", c); ("agentDefaultModel", m);
-                                                                         ("llm", l); ("userQuestions", q);
-                                                                         ("sessionTitle", t) ] ]
-                                                                   (fun _ -> done_))))))))))))))))
+       read_port agents (fun a ->
+       read_port sessions (fun s ->
+       read_port agentPresets_view (fun p ->
+       read_port sessionPersistence (fun sp ->
+       read_port workspaceRegistry (fun w ->
+       read_port_opt loader (fun ld ->
+       cell (fun c -> cell (fun m -> cell (fun l -> cell (fun q -> cell (fun t ->
+       resource "dsh/onebot/root.cjs"
+         [ record [ ("events", list [ str "session/event"; str "session/flush" ]) ];
+           record
+             [ ("config", cfg); ("agents", a); ("sessions", s); ("agentPresets", p); ("sessionPersistence", sp);
+               ("workspaceRegistry", w); ("loader", ld) ];
+           record [ ("commands", c); ("agentDefaultModel", m); ("llm", l); ("userQuestions", q); ("sessionTitle", t) ] ]
+         (fun e ->
+       put_port events (D.listener ~event:(str "session/event") ~handler:(js obp [ str "listener"; e; str "session/event" ]))
+       (put_port events (D.listener ~event:(str "session/flush") ~handler:(js obp [ str "listener"; e; str "session/flush" ]))
+       (await_port commands_view (fun c1 ->
+        await_port agentDefaultModel (fun m1 ->
+        await_port llm (fun l1 ->
+        read_port_opt userQuestions (fun q1 ->
+        read_port_opt sessionTitle (fun t1 ->
+        cell_set c c1 (fun _ -> cell_set m m1 (fun _ -> cell_set l l1 (fun _ ->
+          when_ (present q1) (cell_set q q1 (fun _ -> done_))
+          >> when_ (present t1) (cell_set t t1 (fun _ -> done_)))))))))))))))))))))))))
         : ([ `PluginConfig | `Agents | `Sessions | `AgentPresets | `SessionPersistence | `WorkspaceRegistry | `Events ],
             [ `Loader | `Commands | `AgentDefaultModel | `Llm | `UserQuestions | `SessionTitle ], _) prog)
 
@@ -1920,13 +1856,12 @@ module Make (S : Sym.S) = struct
                              (fun e -> provide memory_k (record [ ("engine", e) ]) (spawn memory_settings (spawn memory_llm (spawn memory_agents (spawn memory_default_model (spawn memory_routes (spawn memory_commands (spawn memory_slots_projection (spawn memory_recall_projection (spawn memory_events (spawn memory_tools (spawn memory_live done_))))))))))))))))
         : ([ `PluginConfig | `LiveConfig | `EntryId ], [ `WebStartup ], [ `Memory ]) prog)
 
-  let plugins =
+  let plugins = complete @@
     [ demo; gate; each_gate; each_preset; agent_tool; mount_agent; whale_core; whale; wmcp_tools; wmcp_web; wmcp_plugin; dns6; dns4_ow; dns6_ow; pet ]
     @ context_plugins @ ops_plugins @ [ diet_carrier; token_diet; view_tool; view_api; deep_view;
-        compare_live; compare_start; compare_status; compare_ab; compare_api; agent_compare;
+        agent_compare;
         we_diag; we_presets; we_settings; we_cachedir; we_rope; wallpaper_engine;
-        sm_live; sm_tool; sm_provider; sm_routes; skills_manager;
-        ob_live; onebot_qq; onebot_qq_rw;
+        skills_manager; onebot_qq; onebot_qq_rw;
         genui_prompt; genui_runtime; genui_api; genui;
         imagegen_canvas_state; imagegen_view_canvas; imagegen_generate_image; imagegen_generate_images; imagegen_edit_image;
         imagegen_find_inspiration; imagegen_settings; imagegen_admission; imagegen_routes; imagegen_studio; imagegen_prompt; image_gen;

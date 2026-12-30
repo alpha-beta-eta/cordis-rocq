@@ -3,7 +3,7 @@
 // 宿主服务是桩. 业务逻辑是原插件的发布包, 从 $PLUGINS_ROOT/michengai__dsh-skills-manager/1.5.0/package 读 (或 $SM_ORIG).
 // 检查: 登记工具、48 条路由、全局 provider、每个已有 agent 上的 provider; 工具定义与原插件逐字段相同; 建技能经共享的
 // 管理器写盘, 之后经 events 的发射器发 commands/change; 守卫要确认, sandboxPolicy (调用期读) 给 danger-full-access 时放行,
-// 它出现只重载 live; agent 来去时 provider 跟着登记与撤销; tools、skills、connection 消失各只停下对应的子 fiber; 工具名被占
+// 它出现只重载放它的块; agent 来去时 provider 跟着登记与撤销; tools、skills、connection 消失各只停下对应的子 fiber; 工具名被占
 // 只坏工具子 fiber, 原插件整个失败; 卸载无残留.
 
 import './dsh-profile.mjs' // 第一个 import: fork 线上的 dsh 宿主剖面 (gen.mjs 的 dshRoot)
@@ -23,18 +23,15 @@ for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = 
 
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
-// SM_LATE=1: 调用期的服务用 #:late 的那一版 (edsl/racket/parts/late-dsh.rkt): 没有手写的 live, 每个服务一个 late-* 块, 在场的才 ACTIVE
-const LATE = process.env.SM_LATE === '1'
-const { edsl_skills_manager } = require(LATE ? '../out/racket/late-dsh.js' : '../out/racket/dsh.js')
-const sub = (n) => `edsl-skills-manager${LATE ? '/' : '-'}${n}`
+const { edsl_skills_manager } = require('../out/racket/dsh.js')
+const sub = (n) => `edsl-skills-manager/${n}`
 const ORIG = process.env.SM_ORIG ?? path.join(process.env.PLUGINS_ROOT ?? '/mnt/d/dsh-plugins', 'michengai__dsh-skills-manager', '1.5.0', 'package', 'lib', 'index.js')
 process.env.SM_ORIG = ORIG
 
 const turn = () => new Promise((r) => setImmediate(r))
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
-// 放 sandboxPolicy 的子 fiber: 手写的 live 一直在, late 块随服务来去 (开头没有这个服务)
-const LIVE = sub(LATE ? 'late-sandboxPolicy' : 'live')
-const NAMES = ['edsl-skills-manager', ...(LATE ? [] : [LIVE]), sub('tool'), sub('provider'), sub('routes')]
+const LATE = sub('late-sandboxPolicy') // 放 sandboxPolicy 的块 (前端为 #:late 生成, 每个服务一个)
+const NAMES = ['edsl-skills-manager', sub('tool'), sub('provider'), sub('routes')]
 
 function host() {
   const root = dshRoot()
@@ -100,8 +97,8 @@ const EVENTS = ['agent-preset/selected', 'agent/created', 'agent/disposed', 'too
 
 await check('装上: 外层与各子 fiber ACTIVE; 工具 create_skill、48 条路由、一个全局 provider、已有 agent 上一个 provider、四个监听器', async () => {
   for (const n of NAMES) assert.strictEqual(h.state(n), 'ACTIVE', n)
-  // #:late: 在场的 sessions 已取到, 不在的各自等着, 不影响别的
-  if (LATE) for (const [k, st] of [['sessions', 'ACTIVE'], ['workspaceRegistry', 'PENDING'], ['agentPresets', 'PENDING'], ['sandboxPolicy', 'PENDING'], ['sessionProjections', 'PENDING']]) assert.strictEqual(h.state(sub(`late-${k}`)), st, k)
+  // 调用期的服务: 在场的 sessions 已取到, 不在的各自等着, 不影响别的
+  for (const [k, st] of [['sessions', 'ACTIVE'], ['workspaceRegistry', 'PENDING'], ['agentPresets', 'PENDING'], ['sandboxPolicy', 'PENDING'], ['sessionProjections', 'PENDING']]) assert.strictEqual(h.state(sub(`late-${k}`)), st, k)
   assert.deepStrictEqual([...h.toolTable.m.keys()], ['create_skill'])
   assert.strictEqual(h.fetchTable.m.size, 48)
   assert.ok(h.fetchTable.m.has('/api/michengai/dsh-skills-manager/state'))
@@ -140,7 +137,7 @@ await check('建技能: 经共享的管理器写进 DSH_HOME/skills, 之后经 e
   assert.match(await res.text(), /edsl-probe/)
 })
 
-await check('守卫: 平常要用户确认; sandboxPolicy (调用期读) 出现只重载 live, 给 danger-full-access 时放行; sessions 不在时手写的 live 一起停下, #:late 不受影响; 消失后又要确认', async () => {
+await check('守卫: 平常要用户确认; sandboxPolicy (调用期读) 出现只重载放它的块, 给 danger-full-access 时放行; sessions 不在时不受影响; 消失后又要确认', async () => {
   const guard = hooks(h.root, 'tools/pre-execute').map((x) => x.callback ?? x)[0]
   const exec = { name: 'create_skill', agent: { session: { header: {} } } }
   assert.strictEqual((await guard(exec, () => 'next')).kind, 'ask')
@@ -150,23 +147,21 @@ await check('守卫: 平常要用户确认; sandboxPolicy (调用期读) 出现�
   await h.settle()
   for (const n of NAMES) {
     assert.strictEqual(h.state(n), 'ACTIVE', n)
-    if (n === LIVE) assert.notStrictEqual(fiber(n), before[n])
-    else assert.strictEqual(fiber(n), before[n], `${n} 没动`)
+    assert.strictEqual(fiber(n), before[n], `${n} 没动`)
   }
-  if (LATE) assert.strictEqual(h.state(LIVE), 'ACTIVE')
+  assert.strictEqual(h.state(LATE), 'ACTIVE')
   assert.strictEqual(await guard(exec, () => 'next'), 'next')
-  // sessions 不在: 手写的 live 必需它, 于是 sandboxPolicy 也取不到; #:late 各管各的, 照常放行
+  // sessions 不在: 调用期的服务各管各的, 照常放行
   svc.sessions.dispose()
   await h.settle()
   assert.strictEqual(fiber('edsl-skills-manager'), before['edsl-skills-manager'])
-  if (LATE) assert.strictEqual(await guard(exec, () => 'next'), 'next')
-  else assert.strictEqual((await guard(exec, () => 'next')).kind, 'ask')
+  assert.strictEqual(await guard(exec, () => 'next'), 'next')
   svc.sessions = h.root.plugin(provider('sessions', h.sessions))
   await h.settle()
   assert.strictEqual(await guard(exec, () => 'next'), 'next')
   svc.sandboxPolicy.dispose()
   await h.settle()
-  if (LATE) assert.strictEqual(h.state(LIVE), 'PENDING')
+  assert.strictEqual(h.state(LATE), 'PENDING')
   assert.strictEqual((await guard(exec, () => 'next')).kind, 'ask')
 })
 
