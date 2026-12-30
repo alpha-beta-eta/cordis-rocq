@@ -66,14 +66,15 @@ function forward(rec, name) {
 }
 
 const root = Object.freeze({
-  // want:程序声明的监听事件;deps:条目配置与 ROOT 里的服务 (loader 不在时为 null)
-  async acquire(want, deps) {
+  // want:程序声明的监听事件;deps:条目配置与 ROOT 里的服务 (loader 不在时为 null);late:LIVE 里各服务的调用期引用
+  // (用 #:late 写的那一版,racket/parts/late-dsh.rkt),没有给时由 part 放进 rec.live
+  async acquire(want, deps, late = null) {
     const mod = await load();
     const rec = { listeners: [], effects: [], cleanups: [], live: {} };
-    const proxies = Object.fromEntries(CAPTURED.map((n) => [n, forward(rec, n)]));
+    const proxies = Object.fromEntries(CAPTURED.map((n) => [n, late ? late[n].forward() : forward(rec, n)]));
     const lookup = (name) => {
       if (name in proxies) return proxies[name];
-      if (LIVE.includes(name)) return rec.live[name];
+      if (LIVE.includes(name)) return late ? late[name].get() : rec.live[name];
       if (ROOT.includes(name)) return deps[name] ?? undefined;
       throw new Error(`onebot-qq: the original reads ${name}, which the program does not declare`);
     };

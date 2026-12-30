@@ -97,6 +97,11 @@
 (define-syntax-parameter no-part #f)
 (define-syntax-parameter port-vars '())
 (define-syntax-parameter outer-port-vars '())
+;; 调用期读取 (edsl/PARTS.md 第 3 节): late-keys: 当前头部的 #:late; late-vars: 读它们得到的引用 (变量), 连同外面各层的;
+;; block-name: 所在的块, 在插件体里为 #f
+(define-syntax-parameter late-keys '())
+(define-syntax-parameter late-vars '())
+(define-syntax-parameter block-name #f)
 (define-syntax (with-port stx)
   (syntax-parse stx
     [(_ x k body)
@@ -148,7 +153,8 @@
   ;; 以 on 开头, 字面量值要是字符串; text 字面量要是字符串); dom-listen 要目标 ("window" 或 "document")、事件名与处理器, 选项
   ;; capture、passive 是布尔; dom-watch 要选择器与处理器, 选项 childList、attributes、characterData、subtree 是布尔.
   ;; 选择器与事件名写成字面量时要是非空字符串, 标签要是元素名.
-  (define prims '((interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2) (tcp 2 3)
+  ;; cell 不要参数, 或要一个引用 (取它的视图); cell-set 要单元格与服务. 平常不直接写, 由 #:late 展开得到 (edsl/PARTS.md 第 3 节)
+  (define prims '((cell 0 1) (cell-set 2) (interval 2) (timeout 2) (process 2 3) (calls 0) (listen 2 3) (connect 1 2) (watch 2 3) (worker 1 2) (tcp 2 3)
                   (dom-node 2 3) (dom-listen 3 4) (dom-watch 2 3)))
   (define (check-nonempty! who what v)
     (define d (syntax-e v))
@@ -458,6 +464,7 @@
               (~optional (~seq #:inject (i:id ...)))
               (~optional (~seq #:local (l:id ...)))
               (~optional (~seq #:optional (o:id ...)))
+              (~optional (~seq #:late (lt:id ...)))
               (~optional (~seq #:provide (p:id ...)))
               (~optional (~seq #:export ((~or* x:id [x:id xp:nat]) ...)))
               (~optional (~seq #:data dspec))
@@ -486,7 +493,9 @@
          (when (hash-ref seen (syntax-e k) #f)
            (raise-syntax-error 'define-plugin (format "~a ~a 写了两次" who (syntax-e k)) k))
          (hash-set! seen (syntax-e k) #t)))
-     (dup-check! "依赖" (list (ids 'i) (ids 'l) (ids 'o)))
+     (define ids-late (or (attribute lt) '()))
+     (check-late! 'define-plugin ids-late ports)
+     (dup-check! "依赖" (list (ids 'i) (ids 'l) (ids 'o) ids-late))
      (dup-check! "提供的名字" (list (ids 'p) (ids 'x)))
      (define prios (for/list ([xp (or (attribute xp) '())]) (and xp (syntax-e xp))))
      (for ([f (or (attribute pf) '())]) (check-platform! f))
@@ -501,6 +510,7 @@
                    [dnames (cond [(not dat) #f] [(eq? dat 'inherit) 'inherit] [else (map car dat)])]
                    [(l ...) (ids 'l)]
                    [(o ...) (ids 'o)]
+                   [(lt ...) ids-late]
                    [(p ...) (ids 'p)]
                    [(x ...) (ids 'x)]
                    [(xn ...) (map (λ (n) (or n 0)) prios)]
@@ -530,6 +540,7 @@
                                            [data-decl 'dnames]
                                            [config-decl 'cfg]
                                            [freer-decl freer?]
+                                           [late-keys '(lt ...)]
                                            [part-names (make-hasheq)])
                        (stmts body ...))))
            '(pfs ...))
@@ -622,30 +633,44 @@
       (raise-syntax-error 'part (format "这个插件里已经有叫 ~a 的块 (嵌套的也算)" s) nm))
     (hash-set! names (syntax-e id) #t)
     s)
-  ;; 头部与体: (values inject optional 语句), 三样都是语法的列表
+  ;; #:late 的键: 第一版只能是能读的宿主端口 (edsl/PARTS.md 第 5 节)
+  (define (check-late! who ks ports)
+    (for ([k ks])
+      (define spec (hash-ref ports (syntax-e k) #f))
+      (cond
+        [(not spec)
+         (raise-syntax-error who (format (string-append "#:late 只能写宿主端口, ~a 不是: 导出名要外层也声明成依赖, 它变了外层照样重载 "
+                                                        "(实现范围, edsl/PARTS.md 第 5 节)") (syntax-e k)) k)]
+        [(or (not (hash-ref spec 'read #f)) (hash-ref spec 'layer #f))
+         (raise-syntax-error who (format "端口 ~a 不能 read, 写进 #:late 没有用" (syntax-e k)) k)])))
+  ;; 头部与体: (values inject optional late 语句), 四样都是语法的列表
   (define (part-header more)
     (define ports (list-ref (syntax-parameter-value #'declared) 3))
-    (let loop ([m more] [inj #f] [opt #f])
+    (let loop ([m more] [inj #f] [opt #f] [late #f])
       (define kw (and (pair? m) (syntax-e (car m))))
       (cond
         [(not (keyword? kw))
-         (define i (or inj '())) (define o (or opt '()))
+         (define i (or inj '())) (define o (or opt '())) (define lt (or late '()))
+         (check-late! 'part lt ports)
          (define seen (make-hasheq))
-         (for ([k (append i o)])
+         (for ([k (append i o lt)])
            (when (hash-ref seen (syntax-e k) #f)
              (raise-syntax-error 'part (format "依赖 ~a 写了两次" (syntax-e k)) k))
            (hash-set! seen (syntax-e k) #t))
          (for ([k o] #:when (hash-ref (hash-ref ports (syntax-e k) (hasheq)) 'layer #f))
            (raise-syntax-error 'part (format "层目标 ~a 由所有者持有, 总在场, 只能写进 #:inject" (syntax-e k)) k))
          (when (null? m) (raise-syntax-error 'part "依赖块里没有语句" (if (pair? more) (last more) #'part)))
-         (values i o m)]
-        [(memq kw '(#:inject #:optional))
+         (values i o lt m)]
+        [(memq kw '(#:inject #:optional #:late))
          (define ks (and (pair? (cdr m)) (syntax->list (cadr m))))
          (unless (and ks (andmap identifier? ks)) (raise-syntax-error 'part (format "~a 后面要写键的列表 (k ...)" kw) (car m)))
-         (when (if (eq? kw '#:inject) inj opt) (raise-syntax-error 'part (format "~a 写了两次" kw) (car m)))
-         (if (eq? kw '#:inject) (loop (cddr m) ks opt) (loop (cddr m) inj ks))]
+         (when (case kw [(#:inject) inj] [(#:optional) opt] [else late]) (raise-syntax-error 'part (format "~a 写了两次" kw) (car m)))
+         (case kw
+           [(#:inject) (loop (cddr m) ks opt late)]
+           [(#:optional) (loop (cddr m) inj ks late)]
+           [else (loop (cddr m) inj opt ks)])]
         [else
-         (raise-syntax-error 'part (format (string-append "依赖块的头部只有 #:inject 与 #:optional, 没有 ~a: 需要它的写成独立的插件, "
+         (raise-syntax-error 'part (format (string-append "依赖块的头部只有 #:inject、#:optional 与 #:late, 没有 ~a: 需要它的写成独立的插件, "
                                                           "用 spawn 装上 (edsl/PARTS.md 2.5)")
                                            kw)
                              (car m))]))))
@@ -726,6 +751,27 @@
     ;; 持续的外部读取 (edsl/PROTOTYPE.md 10.58): 世界通知回答变了时重新问
     [(_ (x:id <- read (world e) (~datum #:live)) rest ...)
      #'(ext/r (expr e) (λ (x) (stmts rest ...)) #t)]
+    ;; 调用期读取 (edsl/PARTS.md 第 3 节): 展开成一个单元格与一个往里放服务的块, 块再由 parts.rkt 展开
+    [(_ (~and st (x:id <- read k:id . more)) rest ...)
+     #:when (memq (syntax-e #'k) (syntax-parameter-value #'late-keys))
+     (define kn (syntax-e #'k))
+     (unless (null? (syntax-e #'more))
+       (raise-syntax-error 'read (format "~a 在 #:late 里: 它在不在都不影响加载, 没有别的策略可选" kn) #'st))
+     (when (syntax-parameter-value #'reacting?)
+       (raise-syntax-error 'read (format "调用期的键 ~a 要在启动程序里读, 处理器里直接用得到的引用 [I2 反应不改冻结部分]" kn) #'st))
+     (define np (syntax-parameter-value #'no-part))
+     (when np (raise-syntax-error 'read (format "调用期的键 ~a 不能在 ~a 里读 (实现范围, edsl/PARTS.md 2.5)" kn np) #'st))
+     (define blk (syntax-parameter-value #'block-name))
+     (define nm (string->symbol (if blk (format "~a-late-~a" blk kn) (format "late-~a" kn))))
+     (when (hash-ref (syntax-parameter-value #'part-names) nm #f)
+       (raise-syntax-error 'read (format "调用期的键 ~a 读了两次 (或者已有叫 ~a 的块): 读一次, 各处用同一个引用" kn nm) #'st))
+     (with-syntax ([pt (with-syntax ([nm (datum->syntax #'st nm #'st)]
+                                     [rd (syntax/loc #'st (v <- read k))]
+                                     [wr (syntax/loc #'st (resource cell-set x v))])
+                         (syntax/loc #'st (part nm #:inject (k) rd wr)))])
+       #'(resource/r 'cell '()
+                     (λ (x) (syntax-parameterize ([late-vars (cons #'x (syntax-parameter-value #'late-vars))])
+                              (stmts pt rest ...)))))]
     ;; 加载中途等待 (edsl/FREER.md 26): 读可选键 k, 它不在时停下等它出现
     [(_ (x:id <- read k:id (~and w (~datum #:wait))) rest ...)
      (freer-check! '#:wait #'w)
@@ -824,14 +870,14 @@
      #'(emit/r 'ev (expr e) (stmts rest ...))]
     [(_ (x:id <- resource p:id e ...) rest ...)
      (check-prim! #'p #'(e ...))
-     #'(resource/r 'p (list (expr e) ...) (λ (x) (stmts rest ...)))]
+     #'(resource/r 'p (list (arg e) ...) (λ (x) (stmts rest ...)))]
     [(_ (resource p:id e ...) rest ...)
      (check-prim! #'p #'(e ...))
-     #'(resource/r 'p (list (expr e) ...) (λ (_) (stmts rest ...)))]
+     #'(resource/r 'p (list (arg e) ...) (λ (_) (stmts rest ...)))]
     [(_ (x:id <- resource path:str e ...) rest ...)
-     #'(resource/r 'path (list (expr e) ...) (λ (x) (stmts rest ...)))]
+     #'(resource/r 'path (list (arg e) ...) (λ (x) (stmts rest ...)))]
     [(_ (resource path:str e ...) rest ...)
-     #'(resource/r 'path (list (expr e) ...) (λ (_) (stmts rest ...)))]
+     #'(resource/r 'path (list (arg e) ...) (λ (_) (stmts rest ...)))]
     [(_ (fail m:str)) #'(fail/r 'm)]
     [(_ (when c s ...)) #'(if/r (expr c) (stmts s ...) (done/r))]
     [(_ (when c s ...) rest ...+) #'(seq/r (stmts (when c s ...)) (stmts rest ...))]
@@ -854,10 +900,10 @@
     ;; 依赖块 (edsl/PARTS.md 第 2 节): 一段有自己依赖的程序, 直接用外面的变量. 名字同 spawn, 可以写成片段 (f ...)
     [(_ (~and pt (part nm more ...)) rest ...)
      (define name (part-name! #'pt #'nm))
-     (define-values (inj opt body) (part-header (syntax->list #'(more ...))))
+     (define-values (inj opt late body) (part-header (syntax->list #'(more ...))))
      (define d (syntax-parameter-value #'declared))
      (define ports (list-ref d 3))
-     (with-syntax ([name name] [(i ...) inj] [(o ...) opt] [(s ...) body]
+     (with-syntax ([name name] [(i ...) inj] [(o ...) opt] [(lt ...) late] [(s ...) body]
                    [ports ports] [scopes (list-ref d 4)]
                    [(port ...) (for/list ([k (append inj opt)] #:when (hash-ref ports (syntax-e k) #f)) k)]
                    [loc (loc-of #'pt)])
@@ -866,13 +912,15 @@
                    (syntax-parameterize ([declared (list '(i ...) '(o ...) '() 'ports 'scopes '())]
                                          [data-decl #f]
                                          [config-decl #f]
+                                         [late-keys '(lt ...)]
+                                         [block-name 'name]
                                          [outer-port-vars (append (syntax-parameter-value #'port-vars)
                                                                   (syntax-parameter-value #'outer-port-vars))]
                                          [port-vars '()])
                      (stmts s ...)))
                  (stmts rest ...)))]
     [(_ (~and pt (part . _)) rest ...)
-     (raise-syntax-error 'part "依赖块写成 (part 名字 #:inject (k ...) #:optional (k ...) 语句 ...)" #'pt)]
+     (raise-syntax-error 'part "依赖块写成 (part 名字 #:inject (k ...) #:optional (k ...) #:late (k ...) 语句 ...)" #'pt)]
     ;; 模板调用 (edsl/PROTOTYPE.md 10.50)
     [(_ (~and call (t:id a ...)) rest ...)
      #:when (template-ref #'t)
@@ -881,6 +929,17 @@
      #:when (ptmpl? (syntax-local-value #'t (λ () #f)))
      (raise-syntax-error (syntax-e #'t) "插件模板只能写在模块顶层" #'t)]
     [(_ s rest ...) (raise-syntax-error 'stmts "不是这门语言的语句 (也不是之前定义的模板的调用)" #'s)]))
+
+;; 交给载荷的参数: 同 expr, 另外可以是调用期引用, 或含有它的 record、list
+(define-syntax (arg stx)
+  (syntax-parse stx
+    #:datum-literals (record list)
+    [(_ x:id)
+     #:when (for/or ([v (syntax-parameter-value #'late-vars)]) (free-identifier=? v #'x))
+     #'(var/r 'x x)]
+    [(_ (record [k:id e] ...)) #'(record/r (list (cons (symbol->string 'k) (arg e)) ...))]
+    [(_ (list e ...)) #'(list/r (list (arg e) ...))]
+    [(_ e) #'(expr e)]))
 
 ;; 表达式 -> repr. 变量只能是 <- 或 on 绑定的 repr.
 (define-syntax (expr stx)
@@ -897,12 +956,15 @@
                                                         "#:optional (~a), 在块里再读一次, 依赖才是这一块自己的 (edsl/PARTS.md 2.3)")
                                          (syntax-e #'x) port port port)
                            #'x))
+     (when (for/or ([v (syntax-parameter-value #'late-vars)]) (free-identifier=? v #'x))
+       (raise-syntax-error 'read (format (string-append "~a 是调用期引用, 只能交给载荷 (js 或 resource 的参数, 可以写在其中的 record、list 里): "
+                                                        "程序看不到服务此刻在不在, 加载的结果才与它无关 (edsl/PARTS.md 3.1)") (syntax-e #'x)) #'x))
      #'(var/r 'x x)]
     [(_ (field e f:id)) #'(field/r (expr e) (symbol->string 'f))]
     [(_ (record [k:id e] ...)) #'(record/r (list (cons (symbol->string 'k) (expr e)) ...))]
     [(_ (list e ...)) #'(list/r (list (expr e) ...))]
     [(_ (present? e)) #'(present/r (expr e))]
-    [(_ (js path:str e ...)) #'(js/r 'path (list (expr e) ...))]
+    [(_ (js path:str e ...)) #'(js/r 'path (list (arg e) ...))]
     [(_ (eq? a b)) #'(eq/r (expr a) (expr b))]
     [(_ (not a)) #'(not/r (expr a))]
     ;; 别的写法 (宿主语言的函数、没有绑定的名字以外的形式) 报在用户写的表达式上, 而不是这里

@@ -93,8 +93,10 @@
       [`(eq ,a ,b) `(eq ,(go a) ,(go b))]
       [`(not ,a) `(not ,(go a))]))
   (go e))
-(define (map-op f op)
+;; target 用在 cell-set 的第一个参数上 (往哪个单元格放), 默认同 f
+(define (map-op f op [target f])
   (match op
+    [`(resource cell-set (,c . ,es)) `(resource cell-set (,(map-expr target c) . ,(for/list ([e es]) (map-expr f e))))]
     [(or `(read ,_) `(read? ,_) `(await ,_) '(entry) '(data) `(spawn ,_ ,_)) op]
     [`(ext ,e ,w) `(ext ,(map-expr f e) ,w)]
     [`(resource ,path ,es) `(resource ,path ,(for/list ([e es]) (map-expr f e)))]
@@ -102,12 +104,12 @@
     [`(provide ,k ,e) `(provide ,k ,(map-expr f e))]
     [`(emit ,ev ,e) `(emit ,ev ,(map-expr f e))]
     [`(update-data ,e) `(update-data ,(map-expr f e))]))
-(define (map-term f t)
+(define (map-term f t [target f])
   (define (go t)
     (match t
       [(or '(done) `(fail ,_)) t]
-      [`(bind ,op ,x ,r) `(bind ,(map-op f op) ,x ,(go r))]
-      [`(step ,op ,r) `(step ,(map-op f op) ,(go r))]
+      [`(bind ,op ,x ,r) `(bind ,(map-op f op target) ,x ,(go r))]
+      [`(step ,op ,r) `(step ,(map-op f op target) ,(go r))]
       [`(on ,ev ,x ,sc ,h ,r)
        `(on ,ev ,x ,(and sc (list (car sc) (and (cadr sc) (map-expr f (cadr sc))) (caddr sc))) ,(go h) ,(go r))]
       [`(if ,c ,a ,b) `(if ,(map-expr f c) ,(go a) ,(go b))]
@@ -130,6 +132,15 @@
     [`(loop ,_ ,_ ,x ,r) (cons x (bound r))]
     [`(par ,bs) (append-map bound bs)]
     [`(at ,_ ,r) (bound r)]))
+
+;; 项里 (连同还没展开的块) 是调用期引用的变量号
+(define (cell-vars t)
+  (match t
+    [(or '(done) `(fail ,_)) '()]
+    [`(bind (resource cell ,_) ,x ,r) (cons x (cell-vars r))]
+    [(or `(bind ,_ ,_ ,r) `(step ,_ ,r) `(loop ,_ ,_ ,_ ,r) `(at ,_ ,r)) (cell-vars r)]
+    [(or `(on ,_ ,_ ,_ ,a ,b) `(if ,_ ,a ,b) `(seq ,a ,b) `(try ,a ,b) `(part ,_ ,a ,b)) (append (cell-vars a) (cell-vars b))]
+    [`(par ,bs) (append-map cell-vars bs)]))
 
 ;; 自由变量: ((变量号 . 字段名) ...), 按第一次出现的次序. 字段名取使用处的名字; 两个不同的变量同名时 (模板的卫生造成) 加后缀
 (define (captures t)
@@ -160,6 +171,7 @@
   (define (fill t have want)
     (for/fold ([t t]) ([k (reverse want)] #:unless (assoc (car k) have))
       (at (cdr k) `(step (provide ,(car k) (record ())) ,t))))
+  (define cells (cell-vars t))
   (define (go t)
     (match t
       [(or '(done) `(fail ,_)) (values t '())]
@@ -188,9 +200,18 @@
          (cond
            [key
             (define env (fresh))
+            (define (of-env v) (cond [(assv (cadr v) caps) => (λ (c) `(field (var ,env env) ,(cdr c)))] [else v]))
+            ;; 捕获的调用期引用: 在块里另取一个归这一块的视图, 这一块 Active 了才打开 (PARTS.md 3.2).
+            ;; 只拿它来放服务 (cell-set 的目标, 即 #:late 展开出的块) 的不用
+            (define used '())
+            (map-term (λ (v) (set! used (cons (cadr v) used)) v) body* values)
+            (define views (for/list ([c caps] #:when (and (memv (car c) cells) (memv (car c) used))) (cons (car c) (fresh))))
             (define closed
-              (map-term (λ (v) (cond [(assv (cadr v) caps) => (λ (c) `(field (var ,env env) ,(cdr c)))] [else v])) body*))
-            (at loc `(bind (read ,key) ,env ,closed))]
+              (map-term (λ (v) (cond [(assv (cadr v) views) => (λ (w) `(var ,(cdr w) ,(caddr v)))] [else (of-env v)]))
+                        body* of-env))
+            (at loc `(bind (read ,key) ,env
+                           ,(for/fold ([r closed]) ([w (reverse views)])
+                              (at loc `(bind (resource cell (,(of-env `(var ,(car w) #f)))) ,(cdr w) ,r)))))]
            [else body*]))
        (define q (plugin (full (block-name bl)) (plugin-host outer) (block-inject bl) (if key (list key) '())
                          (block-optional bl) (map car inner) '() (block-ports bl) (λ () (reflect term))))

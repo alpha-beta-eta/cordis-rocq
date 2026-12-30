@@ -840,6 +840,8 @@ function machine(plugin, ctx, config, kx, st, inject) {
     // 还能挂子 fiber:程序已走完,撤销栈没开始跑,Cordis 的 fiber 也还在 LOADING/ACTIVE(进入 UNLOADING 时 internal/status
     // 先于 disposer 发出,那时 ctx.plugin 会抛 INACTIVE_EFFECT)。数值是 Cordis 的 FiberState
     const live = () => st.live();
+    // 本 fiber 是 Active: 程序走完了, 也没有在回卷续跑 (each 的同步、原语 cell 用)
+    const active = () => live() && (!st.shared || (st.shared.done && !st.shared.reloading));
     // 宿主作用域实例 v 上的子 fiber (each 的成员、on 的作用域子 fiber): mk(条目快照) 给出子插件, tag 是它的作用域。宿主报告条目可能
     // 变了 (changed) 或同步时 recheck, 重新取快照, 不同即撤下按新快照重挂。dispose 撤下并不再重挂 (实例结束、本 fiber 卸载)
     const hostChild = (sc, v, mk, tag) => {
@@ -1066,7 +1068,7 @@ function machine(plugin, ctx, config, kx, st, inject) {
             forkEnded ??= e;
             if (held.end) held.end(e); else held.early ??= e;
           };
-          const h = withCrash(crash, () => ins.mod.acquire(...ins.args.map(unwrap)));
+          const h = withCrash(crash, () => ins.mod.acquire(...ins.args.map(unwrap)), active);
           if (h !== null && typeof h === "object" && typeof h.then === "function") return { [PENDING]: h, mod: ins.mod, held };
           return commit(ins.mod, h, held);
         }
@@ -1135,7 +1137,6 @@ function machine(plugin, ctx, config, kx, st, inject) {
             st.push(() => { dec(); return dispose(); });
             return dispose;
           };
-          const active = () => live() && (!st.shared || (st.shared.done && !st.shared.reloading));
           let sync;
           if (!sc) {
             // 键作用域: 实例是有可见提供者的 EDSL 键 `${name}#${i}` (与 rt.js 的 instances 相同)。成员 inject 条目键,

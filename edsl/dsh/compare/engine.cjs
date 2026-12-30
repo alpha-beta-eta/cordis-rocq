@@ -88,15 +88,16 @@ function effectInto(cleanups) {
 }
 
 const root = Object.freeze({
-  // want:程序声明的工具名、监听的事件、inject 的服务组;deps:agents 与 (可选的) subagents
-  async acquire(want, deps) {
+  // want:程序声明的工具名、监听的事件、inject 的服务组;deps:agents 与 (可选的) subagents;late:LIVE 里各服务的调用期引用
+  // (用 #:late 写的那一版,racket/parts/late-dsh.rkt),没有给时由 part 放进 rec.live
+  async acquire(want, deps, late = null) {
     const mod = await load();
     const rec = { tools: [], listeners: [], injects: [], cleanups: [], live: {}, warnings: [] };
     const tools = Object.freeze({ register(def) { rec.tools.push(def); return noop; } });
     const lookup = (name) => {
       if (name === "tools") return tools;
       if (DEPS.includes(name)) return deps[name] ?? undefined;
-      if (LIVE.includes(name)) return rec.live[name];
+      if (LIVE.includes(name)) return late ? late[name].get() : rec.live[name];
       throw new Error(`agent-compare: the original reads ${name}, which the program does not declare`);
     };
     const ctx = fakeCtx({

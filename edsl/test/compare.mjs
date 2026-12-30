@@ -23,14 +23,18 @@ for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = 
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
 // COMPARE_PARTS=1: 用依赖块写的那一版 (edsl/racket/parts/compare.rkt), 只有子插件的名字不同: 外层/块名
-const PARTS = process.env.COMPARE_PARTS === '1'
-const { edsl_agent_compare } = require(PARTS ? '../out/racket/compare.js' : '../out/racket/dsh.js')
+// COMPARE_PARTS=late: 调用期的服务用 #:late 的那一版 (edsl/racket/parts/late-dsh.rkt): live 换成每个服务一个 late-* 块, 在场的才 ACTIVE
+const LATE = process.env.COMPARE_PARTS === 'late'
+const PARTS = LATE || process.env.COMPARE_PARTS === '1'
+const { edsl_agent_compare } = require(LATE ? '../out/racket/late-dsh.js' : PARTS ? '../out/racket/compare.js' : '../out/racket/dsh.js')
 const real = (n) => (PARTS ? n.replace(/^edsl-agent-compare-/, 'edsl-agent-compare/') : n)
 const ORIG = process.env.COMPARE_ORIG ?? path.join(process.env.PLUGINS_ROOT ?? '/mnt/d/dsh-plugins', 'dsh-agent-compare', '3.3.0', 'package', 'lib', 'host', 'index.js')
 
 const turn = () => new Promise((r) => setImmediate(r))
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
-const NAMES = ['edsl-agent-compare', 'edsl-agent-compare-live', 'edsl-agent-compare-start', 'edsl-agent-compare-status',
+// 放 sessionController 的子 fiber: 手写的 live 一直在, late 块随服务来去 (开头没有这个服务)
+const LIVE = LATE ? 'edsl-agent-compare-late-sessionController' : 'edsl-agent-compare-live'
+const NAMES = ['edsl-agent-compare', ...(LATE ? [] : [LIVE]), 'edsl-agent-compare-start', 'edsl-agent-compare-status',
   'edsl-agent-compare-ab', 'edsl-agent-compare-api']
 const ROUTE = '/agent-compare/api'
 
@@ -176,13 +180,15 @@ await check('调用期的服务: 没有 sessionController 时按 agents.list 找
   await h.settle()
   for (const n of NAMES) {
     assert.strictEqual(h.state(n), 'ACTIVE', n)
-    if (n === 'edsl-agent-compare-live') assert.notStrictEqual(fiber(n), before[n], 'live 重载了')
+    if (n === LIVE) assert.notStrictEqual(fiber(n), before[n], 'live 重载了')
     else assert.strictEqual(fiber(n), before[n], `${n} 没动`)
   }
   assert.strictEqual((await api('preferences', { sessionId: 's3' })).status, 200)
   assert.deepStrictEqual(asked, ['s3'])
+  if (LATE) assert.strictEqual(h.state(LIVE), 'ACTIVE')
   svc.sessionController.dispose()
   await h.settle()
+  if (LATE) assert.strictEqual(h.state(LIVE), 'PENDING')
   assert.strictEqual((await api('preferences', { sessionId: 's4' })).status, 503)
   assert.deepStrictEqual(asked, ['s3'])
 })
@@ -203,7 +209,8 @@ await check('tools、commands、webServer 消失: 各只停下对应的子 fiber
   assert.strictEqual(h.state('edsl-agent-compare-api'), 'PENDING')
   assert.strictEqual(h.commandTable.m.size + h.routeTable.m.size, 0)
   assert.strictEqual(h.toolTable.m.size, 2)
-  assert.strictEqual(h.state('edsl-agent-compare-live'), 'ACTIVE')
+  if (!LATE) assert.strictEqual(h.state(LIVE), 'ACTIVE')
+  else assert.strictEqual(h.state('edsl-agent-compare-late-commands'), 'PENDING')
   assert.strictEqual(fiber('edsl-agent-compare'), outerFiber)
   svc.commands = h.root.plugin(provider('commands', h.commands()))
   svc.webServer = h.root.plugin(provider('webServer', h.webServer()))

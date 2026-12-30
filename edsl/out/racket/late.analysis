@@ -1,0 +1,12 @@
+caller/late-llm: paths=1 maxlen=3 read=(caller/late-llm%env llm) read?=() put=() provide=() spawn=() OK
+caller/late-commands: paths=1 maxlen=3 read=(caller/late-commands%env commands) read?=() put=() provide=() spawn=() OK
+caller/tool: paths=1 maxlen=4 read=(caller/tool%env) read?=() put=(tools) provide=() spawn=() OK
+caller/own-late-llm: paths=1 maxlen=3 read=(caller/own-late-llm%env llm) read?=() put=() provide=() spawn=() OK
+caller/own: paths=1 maxlen=4 read=() read?=() put=() provide=(caller/own-late-llm%env) spawn=(caller/own-late-llm) OK
+caller: paths=1 maxlen=11 read=(config) read?=() put=() provide=(caller/late-commands%env caller/late-llm%env caller/tool%env) spawn=(caller/late-commands caller/late-llm caller/own caller/tool) OK
+rank caller = 0
+rank caller/late-commands = 2
+rank caller/late-llm = 2
+rank caller/own = 1
+rank caller/own-late-llm = 2
+rank caller/tool = 2

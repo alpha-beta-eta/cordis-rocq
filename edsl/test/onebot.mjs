@@ -23,7 +23,9 @@ if (!process.env.OB_DEBUG) for (const level of ['log', 'info', 'warn', 'error', 
 
 const require = createRequire(import.meta.url)
 const { toCordis } = require('../runtime/cordis.js')
-const { edsl_onebot_qq } = require('../out/racket/dsh.js')
+// OB_LATE=1: 调用期的服务用 #:late 的那一版 (edsl/racket/parts/late-dsh.rkt): 没有手写的 live, 每个服务一个块
+const LATE = process.env.OB_LATE === '1'
+const { edsl_onebot_qq } = require(LATE ? '../out/racket/late-dsh.js' : '../out/racket/dsh.js')
 const ORIG = process.env.OB_ORIG
 if (!ORIG) throw new Error('set OB_ORIG to an installed dsh-onebot-qq@0.11.0 lib/index.js')
 const { WebSocketServer } = createRequire(ORIG)('ws')
@@ -31,7 +33,8 @@ const { WebSocketServer } = createRequire(ORIG)('ws')
 const turn = () => new Promise((r) => setImmediate(r))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const provider = (name, value) => ({ name: `stub-${name}`, apply: (ctx) => { ctx.provide(name, value) } })
-const NAMES = ['edsl-onebot-qq', 'edsl-onebot-qq-live']
+const LIVE = LATE ? 'edsl-onebot-qq/late-llm' : 'edsl-onebot-qq-live' // 放 llm 的子 fiber
+const NAMES = ['edsl-onebot-qq', LIVE]
 const EVENTS = ['session/event', 'session/flush']
 const ADMIN = 10001
 
@@ -132,14 +135,14 @@ await check('斜杠命令: /help 经原插件的桥回复管理员; /model 列�
 })
 
 await check('llm 换实例: 只重载 live, 外层不动, QQ 连接不断; /model 用新的 llm', async () => {
-  const outer = fiber('edsl-onebot-qq'), live = fiber('edsl-onebot-qq-live')
+  const outer = fiber('edsl-onebot-qq'), live = fiber(LIVE)
   svc.llm.dispose()
   await h.settle() // 先等旧的提供者卸载完 (换实例之间要 settle, 见 test/skills.mjs)
   svc.llm = h.root.plugin(provider('llm', llmOf('p2', 'm2')))
   await h.settle()
   for (const n of NAMES) assert.strictEqual(h.state(n), 'ACTIVE', n)
   assert.strictEqual(fiber('edsl-onebot-qq'), outer)
-  assert.notStrictEqual(fiber('edsl-onebot-qq-live'), live)
+  assert.notStrictEqual(fiber(LIVE), live)
   await sleep(200)
   assert.deepStrictEqual([nc.opened, nc.closed], [1, 0])
   assert.match(await nc.say('/model'), /p2: m2/)
@@ -149,7 +152,9 @@ await check('llm 消失: live 停下, 外层与连接照常; /model 照常回复
   const outer = fiber('edsl-onebot-qq')
   svc.llm.dispose()
   await h.settle()
-  assert.strictEqual(h.state('edsl-onebot-qq-live'), 'PENDING')
+  assert.strictEqual(h.state(LIVE), 'PENDING')
+  // #:late 各管各的: 别的服务不受 llm 影响
+  if (LATE) for (const k of ['commands', 'agentDefaultModel']) assert.strictEqual(h.state(`edsl-onebot-qq/late-${k}`), 'ACTIVE', k)
   assert.strictEqual(fiber('edsl-onebot-qq'), outer)
   assert.strictEqual(h.state('edsl-onebot-qq'), 'ACTIVE')
   const m = await nc.say('/model')
@@ -157,7 +162,7 @@ await check('llm 消失: live 停下, 外层与连接照常; /model 照常回复
   assert.deepStrictEqual([nc.opened, nc.closed], [1, 0])
   svc.llm = h.root.plugin(provider('llm', llmOf('p3', 'm3')))
   await h.settle()
-  assert.strictEqual(h.state('edsl-onebot-qq-live'), 'ACTIVE')
+  assert.strictEqual(h.state(LIVE), 'ACTIVE')
   assert.match(await nc.say('/model'), /p3: m3/)
 })
 

@@ -39,11 +39,13 @@ function decode(map) {
 // 生成行的样子 -> 源码那一行开头要写的 (列之后的文本)
 const KINDS = [
   // 插件模板展开出的插件指向调用处 (edsl/PROTOTYPE.md 10.50), 即 (模板名 实参 ...)
-  [/^const [a-z_0-9$]+ = \{$/, /^\((define-plugin|[a-z][a-z0-9-]*) /],
+  [/^const [A-Za-z_0-9$]+ = \{$/, /^\((define-plugin|[a-z][a-z0-9-]*) /],
   [/^yield I\.put\(/, /^\(put /],
   // 依赖块 (edsl/PARTS.md): 它的 provide (环境键 外层/块名%env)、spawn 与块里读环境的一行都指向 (part ...)
-  [/^(yield I\.provide|const x\d+ = yield I\.read)\("[^"]+%env"/, /^\(part /],
-  [/^yield I\.spawn\([a-z_0-9]+\$/, /^\(part /],
+  [/^(yield I\.provide|const x\d+ = yield I\.read)\("[^"]+%env"/, /^\((part|[a-z0-9-]+ <- read) /],
+  [/^yield I\.spawn\([a-z_0-9]+\$/i, /^\((part|[a-z0-9-]+ <- read) /],
+  // 调用期读取 (PARTS.md 第 3 节): 单元格与放进服务的一行指向 (x <- read k), 块里的视图指向 (part ...); 手写的指向 resource
+  [/^const x\d+ = yield I\.resource\(prim\("cell(-set)?"/, /^\((part|[a-z0-9-]+ <- (read|resource)|resource) /],
   [/^yield I\.provide\(/, /^\(provide /],
   [/^yield I\.spawn\(/, /^\(spawn /],
   [/^yield I\.mount\(/, /^\(mount /],

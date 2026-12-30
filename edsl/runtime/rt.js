@@ -95,7 +95,8 @@ const handles = new WeakMap();
 let handleSeq = 0;
 // mod:获取它的模块;原语给出的资源(pub、调用期作用域)是运行时自己的对象,资源模块给出的是逃生口自己的(见 hardenOwned)
 function handle(value, mod = null) {
-  const h = Object.freeze(Object.create(null));
+  // 调用期引用自己就是句柄:它的内容全是常量函数,程序读它得不到服务的信息;写在 record 里交给载荷时也不必再拆 (见 refs)
+  const h = refs.has(value) ? value : Object.freeze(Object.create(null));
   handles.set(h, { value, mod, id: handleSeq++, live: true, prim: mod !== null && Object.values(prims).includes(mod) });
   return h;
 }
@@ -245,7 +246,12 @@ function timerArgs(name, ms, f) {
 // (errors/ViewFail.v)。获取时运行时用 withCrash 交出"所在 fiber 的失败入口";acquire 当场取走(takeCrash),之后的
 // 回调只在资源还没释放时才报。调用期作用域(c.process 之类)里没有所在 fiber,带 crash 即获取被拒。
 let crashOwner = null;
-function withCrash(cb, fn) { const old = crashOwner; crashOwner = cb; try { return fn(); } finally { crashOwner = old; } }
+let ownerActive = null; // 获取时所在的 fiber 是不是 Active (原语 cell 取走);调用期作用域里没有,为 null
+function withCrash(cb, fn, active = null) {
+  const old = crashOwner, oldActive = ownerActive;
+  crashOwner = cb; ownerActive = active;
+  try { return fn(); } finally { crashOwner = old; ownerActive = oldActive; }
+}
 function takeCrash(name, opts) {
   if (opts.crash === undefined || opts.crash === false) return null;
   if (opts.crash !== true) throw new Error(`${name}: crash must be a boolean`);
@@ -253,6 +259,50 @@ function takeCrash(name, opts) {
   const cb = crashOwner;
   let done = false;
   return (why) => { if (!done) { done = true; cb(`${name} ${why}`); } };
+}
+
+// 调用期引用(edsl/PARTS.md 第 3 节):(l <- resource cell) 得到一个空的单元格,(resource cell-set l v) 把服务放进去。
+// 前端把头部的 #:late (k) 展开成它们:单元格归外层,读 k 的子 fiber 放,服务走了即清空。载荷拿到的引用有两个方法:
+//   get()      此刻的服务;单元格关着或空着时 undefined
+//   forward()  转发对象:每次访问属性时取此刻的服务,不在时抛 unavailable。给构造时就把服务存下的代码用
+// 单元格只在取得它的 fiber 是 Active 时开着:加载期间一律取不到,不管服务此刻在不在,所以加载的结果与服务来得早晚无关;
+// 卸载一开始也就关上。(resource cell l) 是 l 的一个视图,归现在这个 fiber:两边都 Active 才取得到。块捕获了引用时前端插入它,
+// 不然块的 acquire 能经外层(早已 Active)的单元格取到服务。
+// 两个方法都是常量:程序对引用写 field、present?、eq?,结果与服务无关,所以它进不了控制流(前端另外在展开期拦,只为报错清楚)。
+// 逆是贡献式的:cell 释放只关掉自己造的单元格,cell-set 释放只清掉自己放进去的那一个;已经放着时再放即拒绝,不覆盖。
+const refs = new WeakMap(); // 引用 -> { active, closed, slot, src }
+function openCell(src) {
+  if (ownerActive === null) throw new Error("cell: needs an owning fiber (not available in a call scope)");
+  if (src !== undefined && !refs.has(src)) throw new Error("cell: not a call-time reference");
+  const st = { active: ownerActive, closed: false, slot: null, src: src ?? null };
+  const get = () => {
+    if (st.closed || !st.active()) return undefined;
+    return st.src ? st.src.get() : st.slot?.value;
+  };
+  const fwd = new Proxy(Object.freeze(Object.create(null)), {
+    get(_, p) {
+      const s = get();
+      if (s === undefined) {
+        if (typeof p === "symbol" || p === "then") return undefined; // 打印、await 转发对象本身不算用服务
+        throw new Error(`unavailable: the call-time service is not there (reading ${p})`);
+      }
+      const v = s[p];
+      return typeof v === "function" ? v.bind(s) : v;
+    },
+    has(_, p) { const s = get(); return s !== undefined && p in Object(s); },
+  });
+  const ref = Object.freeze({ get, forward: () => fwd });
+  refs.set(ref, st);
+  return ref;
+}
+function fillCell(ref, value) {
+  const st = refs.get(ref);
+  if (!st || st.src) throw new Error("cell-set: not a cell");
+  if (value === null || value === undefined) throw new Error("cell-set: no service");
+  if (st.closed) throw new Error("cell-set: cell released");
+  if (st.slot) throw new Error("cell-set: already set");
+  st.slot = { value };
+  return { st, slot: st.slot };
 }
 
 // 每个原语还声明它在调用期作用域里的样子 (scope, edsl/PRINCIPLES.md P5), 作用域的方法由这张表生成 (openScope):
@@ -292,6 +342,16 @@ const prims = {
     acquire() { return openScope(); },
     release(c) { closeScope(c); },
     scope: false, // 子作用域经 c.within 开
+  },
+  cell: {
+    acquire(src) { return openCell(src); },
+    release(ref) { const st = refs.get(ref); st.closed = true; st.slot = null; },
+    scope: false,
+  },
+  "cell-set": {
+    acquire(ref, value) { return fillCell(ref, value); },
+    release(h) { if (h.st.slot === h.slot) h.st.slot = null; },
+    scope: false,
   },
   // 下面两个是异步获取:acquire 交回 promise,Manager 与适配层等回答再提交(见 Manager._run 的 resource)
   listen: {
@@ -2157,7 +2217,7 @@ class Manager {
       }
       case "resource": {
         let h;
-        try { h = withCrash((why) => this.crash(f.id, why), () => ins.mod.acquire(...ins.args.map(unwrap))); }
+        try { h = withCrash((why) => this.crash(f.id, why), () => ins.mod.acquire(...ins.args.map(unwrap)), () => f.phase === "active"); }
         catch (e) { return this._fail(f, `acquire: ${e.message}`); }
         if (h !== null && typeof h === "object" && typeof h.then === "function") {
           // 异步获取:这一步只发出请求(演算的外部读取),回答到来后的那一步才提交或失败
