@@ -95,6 +95,36 @@ const journal = {
   },
 };
 
+const notebook$tools = {
+  name: "notebook/tools",
+  inject: ["tools"],
+  local: ["notebook/tools%env"],
+  optional: [],
+  provide: [],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.read("notebook/tools%env");
+    yield I.put("tools", {"name": "jot", "public": true, "exec": I.lazy("tutorial/payload/write.js", [x1["st"]])});
+    yield I.put("tools", {"name": "jotted", "public": true, "exec": I.lazy("tutorial/payload/list.js", [x1["st"]])});
+    return;
+  },
+};
+
+const notebook = {
+  name: "notebook",
+  inject: ["tools"],
+  local: [],
+  optional: [],
+  provide: ["notebook/tools%env"],
+  exports: {},
+  body: function* () {
+    const x1 = yield I.resource(payload("tutorial/payload/store.js"), ["notebook"]);
+    yield I.provide("notebook/tools%env", {"st": x1});
+    yield I.spawn(notebook$tools);
+    return;
+  },
+};
+
 const relay = {
   name: "relay",
   inject: [],
@@ -164,5 +194,5 @@ const counter = {
   },
 };
 
-module.exports = { tools_host, hello, settings, greeter, journal_tools, journal, relay, reminder, motd, counter };
+module.exports = { tools_host, hello, settings, greeter, journal_tools, journal, notebook$tools, notebook, relay, reminder, motd, counter };
 //# sourceMappingURL=tutorial.js.map

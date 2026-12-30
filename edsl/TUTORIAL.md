@@ -152,7 +152,7 @@ greet("Ann");                 // "Hello, Ann!"   settings 走了, 再次重新�
 语言的形式，写不出 `(string=? (field s word) "Hi")` 这样的宿主代码（第 7 节会看到报错）。这正是分析器能把所有走法
 列出来的原因：分支都在语言里，分析时两边都走。`greeter` 的分析结果是 `paths=3`：缺席、在场且大声、在场且不大声。
 
-## 3. 资源、私有键与子插件
+## 3. 资源、私有键、子插件与依赖块
 
 下面写一个日记插件：它持有一份存储，登记两个工具，一个写、一个列出，两个工具共用这份存储。
 
@@ -224,6 +224,55 @@ m2.explain(orphan);
 // journal-tools is not running
 //   needs private book: no fiber provides it
 ```
+
+**依赖块。** `journal-tools` 只在这里用一次，`book` 只为把 `st` 交给它。这种情形可以就地写成一个块：
+
+```racket
+(define-plugin notebook
+  #:inject (tools)
+  (st <- resource "tutorial/payload/store.js" "notebook")
+  (part tools
+    #:inject (tools)
+    (put tools (record [name "jot"] [public #t] [exec (js "tutorial/payload/write.js" st)]))
+    (put tools (record [name "jotted"] [public #t] [exec (js "tutorial/payload/list.js" st)]))))
+```
+
+`(part 名字 选项 … 语句 …)` 起一个子 fiber 运行里面的语句，块里直接用外面绑定的 `st`。它是语法糖，展开出来就是上面那种写法：一个
+名叫 `notebook/tools` 的子插件，一个装着 `st` 的私有键，一次 `provide` 与一次 `spawn`。所以前面说的都照旧：
+
+```js
+const n = m.install(P.notebook);
+m.settle();
+jot("buy milk");              // "notebook: 1 notes"
+jotted();                     // "buy milk"
+// fiber 有三个: tools-host、notebook、notebook/tools
+
+m.dispose(n);
+m.settle();
+// tools 上什么也不剩; resources() 是 held 0、released 1、leaked 0
+```
+
+块有自己的依赖：不满足时只有这一块等着，变了也只重载这一块，外层的资源不动。这里看不出差别，因为 `tools` 是别的插件导出的键，
+子插件依赖它，外层也得声明（第 7 节），它变了外层跟着重来。宿主端口（`#:host dsh` 的 `tools`、`webServer`）没有这条要求，
+那时一个插件可以持有一份昂贵的资源，再为每个宿主服务各写一块。块不能写在 `on` 的处理器里，也不能写在 `try`、`loop`、`par` 里。
+
+子插件要在几处 spawn，或者要自己提供键、有配置，就照旧写成独立的插件。
+
+**只在调用时用的服务。** 有的服务加载时用不到，只在工具被调用的那一刻要用，它换了实例也不该重载插件。这样的键写进 `#:late`：
+
+```racket
+(define-plugin asker
+  #:host dsh
+  #:late (llm)
+  (l <- read llm)
+  (e <- resource "engine.cjs" l)
+  …)
+```
+
+`l` 是一个**调用期引用**，只能交给载荷，不能用在 `if`、`field` 里。载荷在被调用时用 `l.get()` 取此刻的 `llm`，它不在就得到
+`undefined`。`llm` 出现、消失、换实例，`asker` 都不重载。加载期间一律取不到，哪怕 `llm` 已经在了，所以加载的结果与它来得早晚无关；
+加载时就要用的服务应当写 `#:inject` 或 `#:optional`。`#:late` 只能用在宿主端口上，能运行的例子是 `racket/parts/late.rkt`
+（`test/late.js` 断言它的行为），规则见 [PARTS.md](PARTS.md) 第 3 节。
 
 除了资源模块，运行时还自带一批原语：计时器、子进程、HTTP 服务器、WebSocket、文件监视器、Worker、调用期作用域，
 写成 `(x <- resource interval 1000 (js …))` 这样。原语的逆由运行时给出，比资源模块更可靠（REFERENCE.md 第 6 节）。资源模块
@@ -470,9 +519,11 @@ node --no-warnings --import ./edsl/register.mjs edsl/tutorial/cordis.mjs edsl/ou
 
 - 写自己的插件：把 `template/` 复制到仓库外，`node <edsl>/pack.mjs .` 打成独立的 npm 包，`node test.mjs` 测它，REFERENCE.md 1.4 与 9.5 节。
 - 碰宿主已有的服务（dsh 的 `tools`、`webServer`、agent 作用域）：`#:host dsh`，端口表 `hosts/dsh.json`，REFERENCE.md 第 5 节；
-  改写真实插件的例子在 `racket/dsh.rkt`，每个改写在 edsl/PROTOTYPE.md(EDSL.md 第 10 节)有一小节。
+  改写真实插件的例子在 `racket/dsh.rkt`（用到 `part` 与 `#:late` 的是 `edsl-agent-compare`、`edsl-onebot-qq`、`edsl-skills-manager`），每个改写在 edsl/PROTOTYPE.md(EDSL.md 第 10 节)有一小节。
 - 多个插件写同一个宿主值（解析序、包装函数）：层目标，docs/extensions/LAYERS.md。
 - 调用期才起子进程、开计时器：原语 `calls`，REFERENCE.md 7.2 节。
+- 用 OCaml 写：同样的语言在 `ocaml/` 里是一个 tagless final 的签名（`sym.ml`），键与形状由类型检查；`part` 与 `read_late` 在
+  `ocaml/blocks.ml`，例子是 `ocaml/part_plugins.ml`。
 - 重复的结构：语句模板与插件模板，REFERENCE.md 3.7 节。
 - 换版本：`upgrade.mjs` 判定一次升级能不能中途换，edsl/PERSIST.md 第 4 节。
 - 这些保证从哪里来、哪些还靠约定：docs/CONTRACT.md、edsl/EDSL.md 第 13、15 节。

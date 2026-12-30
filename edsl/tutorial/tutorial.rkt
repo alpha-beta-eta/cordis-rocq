@@ -32,7 +32,7 @@
            ((put tools (record [name "greet"] [public #t] [exec (js "tutorial/payload/greet.js" (field s word))])))))
       ((put tools (record [name "greet"] [public #t] [exec (js "tutorial/payload/greet.js" "Hello")])))))
 
-;;; 第 3 节: 资源、私有键与子插件 -------------------------------------------
+;;; 第 3 节: 资源、私有键、子插件与依赖块 ---------------------------------
 
 ;; 子插件: 经 #:local 读祖先私有地提供的 book, 登记两个共用同一份资源的工具.
 (define-plugin journal-tools
@@ -49,6 +49,15 @@
   (st <- resource "tutorial/payload/store.js" "diary")
   (provide book (record [title "diary"] [store st]))
   (spawn journal-tools))
+
+;; 同样的东西用依赖块写: 不必另起插件, 也不必起私有键, 块里直接用外面的 st.
+(define-plugin notebook
+  #:inject (tools)
+  (st <- resource "tutorial/payload/store.js" "notebook")
+  (part tools
+    #:inject (tools)
+    (put tools (record [name "jot"] [public #t] [exec (js "tutorial/payload/write.js" st)]))
+    (put tools (record [name "jotted"] [public #t] [exec (js "tutorial/payload/list.js" st)]))))
 
 ;;; 第 4 节: 事件 ----------------------------------------------------------
 

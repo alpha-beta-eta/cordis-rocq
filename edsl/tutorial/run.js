@@ -80,6 +80,27 @@ function names(m) { return (m.contributions("tools") ?? []).map((c) => c.name).s
     assert.match(m2.explain(orphan), /needs private book: no fiber provides it/);
   });
 }
+{
+  const m = new Manager();
+  m.install(P.tools_host);
+  const n = m.install(P.notebook);
+  m.settle();
+  const jot = tool(m, "jot").exec;
+  check("3. notebook 的块里两个工具共用外层的资源", () => {
+    assert.strictEqual(jot("buy milk"), "notebook: 1 notes");
+    assert.strictEqual(tool(m, "jotted").exec(), "buy milk");
+  });
+  check("3. 块是名叫 notebook/tools 的子插件, 在自己的 fiber 里", () =>
+    assert.deepStrictEqual([...m.fibers.values()].filter((f) => !f.disposed).map((f) => f.plugin.name).sort(), ["notebook", "notebook/tools", "tools-host"]));
+  m.dispose(n);
+  m.settle();
+  check("3. 卸载 notebook: 与 journal 一样什么也不剩", () => {
+    assert.deepStrictEqual(names(m), []);
+    const r = m.resources();
+    assert.deepStrictEqual([r.held.length, r.released.length, r.leaked.length], [0, 1, 0]);
+    assert.throws(() => jot("x"), /revoked/);
+  });
+}
 
 // ---- 第 4 节: 事件
 {
@@ -130,7 +151,7 @@ function names(m) { return (m.contributions("tools") ?? []).map((c) => c.name).s
 
 // ---- 第 6 节: 合流 (随机调度到达同一终态)
 check("6. 200 个随机的安装顺序与调度到达同一终态", () => {
-  const all = ["tools_host", "hello", "settings", "greeter", "journal", "relay", "reminder"];
+  const all = ["tools_host", "hello", "settings", "greeter", "journal", "notebook", "relay", "reminder"];
   let first = null;
   for (let seed = 1; seed <= 200; seed++) {
     const order = [...all];
