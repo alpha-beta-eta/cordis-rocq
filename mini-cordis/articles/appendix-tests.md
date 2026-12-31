@@ -27,7 +27,7 @@ import { test } from 'node:test';
 import { install } from '../src/02-order.ts';
 import { TestRunner } from '../scenarios/test-runner.ts';
 
-test('同一插件的 disposer 按登记顺序的逆序执行', async () => {
+test('disposers of one plugin run in reverse registration order', async () => {
   const order: string[] = [];
   const ctx = install((ctx) => {
     ctx.effect(() => {
@@ -48,7 +48,7 @@ test('同一插件的 disposer 按登记顺序的逆序执行', async () => {
   assert.deepEqual(order, ['first', 'second', 'undo-second', 'undo-first']);
 });
 
-test('先撤销监听，再关闭 runner', async () => {
+test('unsubscribe the listener before closing the runner', async () => {
   const runner = new TestRunner();
   const ctx = install((ctx) => {
     ctx.effect(() => runner.start());
@@ -60,7 +60,7 @@ test('先撤销监听，再关闭 runner', async () => {
   assert.equal(runner.running, false);
 });
 
-test('子插件和父插件的 effect 按同一个逆序撤销', async () => {
+test('child and parent effects undo in one reverse order', async () => {
   const log: string[] = [];
   const app = install();
   const parent = app.plugin((ctx) => {
@@ -84,7 +84,7 @@ test('子插件和父插件的 effect 按同一个逆序撤销', async () => {
   await app.dispose();
 });
 
-test('generator effect 初始化成功时，按 yield 的逆序撤销', async () => {
+test('a generator effect undoes its yielded disposers in reverse order', async () => {
   const events: string[] = [];
   const ctx = install((ctx) => {
     ctx.effect(function* () {
@@ -113,7 +113,7 @@ import { test } from 'node:test';
 import { install } from '../src/03-failure.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-test('插件初始化抛错时，已经登记的 tool 被撤销', () => {
+test('already registered tools are undone when plugin initialization throws', () => {
   const tools = new ToolRegistry();
 
   assert.throws(
@@ -127,7 +127,7 @@ test('插件初始化抛错时，已经登记的 tool 被撤销', () => {
   assert.deepEqual(tools.names(), []);
 });
 
-test('generator effect 在中途抛错时撤销已经 yield 的步骤', () => {
+test('a generator effect undoes yielded steps when it throws midway', () => {
   const events: string[] = [];
 
   assert.throws(
@@ -147,7 +147,7 @@ test('generator effect 在中途抛错时撤销已经 yield 的步骤', () => {
   assert.deepEqual(events, ['open', 'fail', 'close']);
 });
 
-test('后续 effect 失败时，先前 effect 与失败 effect 的已完成步骤都被撤销', () => {
+test('when a later effect fails, earlier effects and completed steps of the failing effect are undone', () => {
   const events: string[] = [];
 
   assert.throws(
@@ -172,7 +172,7 @@ test('后续 effect 失败时，先前 effect 与失败 effect 的已完成步�
   assert.deepEqual(events, ['open', 'subscribe', 'unsubscribe', 'close']);
 });
 
-test('异步回滚期间卸载：await dispose() 返回时回滚已完成，可以立即重装', async () => {
+test('disposing during async rollback finishes rollback before dispose() resolves, so reinstall can proceed', async () => {
   const tools = new ToolRegistry();
   let releaseGate!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -205,7 +205,7 @@ test('异步回滚期间卸载：await dispose() 返回时回滚已完成，可�
   await app.dispose();
 });
 
-test('generator yield 了非函数时立即回滚', () => {
+test('a generator yielding a non-function rolls back immediately', () => {
   const events: string[] = [];
 
   assert.throws(
@@ -233,7 +233,7 @@ import { test } from 'node:test';
 import { install, type Context } from '../src/03-failure.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-test('重新安装后内部编号不同，可观察到的工具表一致', async () => {
+test('internal ids differ after reinstall while the observable tool table is identical', async () => {
   const tools = new ToolRegistry();
   const plugin = {
     apply(ctx: Context) {
@@ -271,9 +271,9 @@ import { Setting } from '../scenarios/settings.ts';
 import type { Tool } from '../scenarios/tools.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-test('两个插件在同一张表里各登记各的 tool，卸载互不影响', async () => {
+test('two plugins register tools in one table without affecting each other on uninstall', async () => {
   const tools = new ToolRegistry();
-  const listFilesTool: Tool = { name: 'list_files', description: '列出文件' };
+  const listFilesTool: Tool = { name: 'list_files', description: 'list files' };
   const app = install();
 
   const a = app.plugin((ctx) => {
@@ -291,7 +291,7 @@ test('两个插件在同一张表里各登记各的 tool，卸载互不影响', 
   await app.dispose();
 });
 
-test('写回旧值的撤销会覆盖后面的修改；按登记撤销不会', async () => {
+test('an undo that restores an old value overwrites later changes; an undo by registration does not', async () => {
   let current = '$ ';
   const naive = (value: string) => (ctx: Context) => {
     ctx.effect(() => {
@@ -326,7 +326,7 @@ test('写回旧值的撤销会覆盖后面的修改；按登记撤销不会', as
   assert.equal(setting.get(), '$ ');
 });
 
-test('撞名 tool 的插件整体回滚，先登记的插件不受影响', () => {
+test('a plugin with a duplicate tool rolls back completely without affecting the earlier plugin', () => {
   const tools = new ToolRegistry();
   const app = install((ctx) => {
     ctx.effect(() => tools.register(runTestsTool));
@@ -335,7 +335,7 @@ test('撞名 tool 的插件整体回滚，先登记的插件不受影响', () =>
   assert.throws(
     () =>
       app.plugin((ctx) => {
-        ctx.effect(() => tools.register({ name: 'list_files', description: '列出文件' }));
+        ctx.effect(() => tools.register({ name: 'list_files', description: 'list files' }));
         ctx.effect(() => tools.register(runTestsTool));
       }),
     /already registered/,
@@ -353,7 +353,7 @@ import { test } from 'node:test';
 import { install, type Context } from '../src/06-service.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-test('依赖缺失时插件等待，provider 就绪后自动加载', async () => {
+test('a plugin waits for missing dependencies and loads when the provider is ready', async () => {
   const tools = new ToolRegistry();
   const log: string[] = [];
 
@@ -389,7 +389,7 @@ test('依赖缺失时插件等待，provider 就绪后自动加载', async () =>
   await app.dispose();
 });
 
-test('provider 先加载时 consumer 直接激活', async () => {
+test('the consumer activates immediately when the provider loads first', async () => {
   const tools = new ToolRegistry();
   const app = install((ctx) => ctx.provide('tools', tools), {
     inject: ['tools'],
@@ -403,7 +403,7 @@ test('provider 先加载时 consumer 直接激活', async () => {
   await app.dispose();
 });
 
-test('同名 service 不能同时由两个 provider 提供', async () => {
+test('two providers cannot provide the same service name', async () => {
   const first = new ToolRegistry();
   const second = new ToolRegistry();
   const app = install((ctx) => ctx.provide('tools', first));
@@ -424,7 +424,7 @@ import { test } from 'node:test';
 import { install, type Context } from '../src/07-provider-swap.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', async () => {
+test('when the provider changes from A to B, the consumer deactivates and registers with B', async () => {
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
   const labelOf = (registry: ToolRegistry) => (registry === registryA ? 'A' : 'B');
@@ -490,7 +490,7 @@ test('provider 从 A 换成 B 时 consumer 先停用，再向 B 重新注册', a
   await app.dispose();
 });
 
-test('provider 替换期间 consumer 保持 enabled，只是在等待依赖', async () => {
+test('the consumer stays enabled while waiting during a provider swap', async () => {
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
   const consumer = {
@@ -517,7 +517,7 @@ test('provider 替换期间 consumer 保持 enabled，只是在等待依赖', as
   await app.dispose();
 });
 
-test('替换过 provider 的系统与一开始就只有新 provider 的系统对外一致', async () => {
+test('a system after provider replacement matches one that started with the new provider', async () => {
   const consumer = {
     inject: ['tools'],
     apply(ctx: Context) {
@@ -564,7 +564,7 @@ test('替换过 provider 的系统与一开始就只有新 provider 的系统对
   });
 });
 
-test('consumer 在 provider 替换后重新激活失败时只记录一次错误并移除 child', async () => {
+test('a failed reactivation after provider replacement records one error and removes the child', async () => {
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
   let applies = 0;
@@ -599,7 +599,7 @@ test('consumer 在 provider 替换后重新激活失败时只记录一次错误�
   await app.dispose();
 });
 
-test('consumer 异步清理期间装上新 provider，只重新激活一次', async () => {
+test('installing a new provider during async consumer cleanup reactivates only once', async () => {
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
   let applies = 0;
@@ -645,7 +645,7 @@ import { test } from 'node:test';
 
 import { install } from '../src/08-exit-order.ts';
 
-test('撤销 provider 时先停完 consumer，再执行 provider 的清理', async () => {
+test('removing a provider waits for consumers before running the provider cleanup', async () => {
   const log: string[] = [];
   const db = { name: 'db' };
   const api = { name: 'api' };
@@ -710,7 +710,7 @@ test('撤销 provider 时先停完 consumer，再执行 provider 的清理', asy
   await app.dispose();
 });
 
-test('provider 的 disposer 是异步的，也要等 consumer 的异步清理完成后才执行', async () => {
+test('an async provider disposer waits for async consumer cleanup too', async () => {
   const log: string[] = [];
   const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
   const app = install();
@@ -758,7 +758,7 @@ function permutations<T>(items: T[]): T[][] {
   return result;
 }
 
-test('同一组插件以任意顺序安装，稳定后的可观察状态相同', async () => {
+test('installing the same plugins in any order yields the same observable state', async () => {
   const observations: unknown[] = [];
 
   for (const order of permutations([0, 1, 2])) {
@@ -785,7 +785,7 @@ test('同一组插件以任意顺序安装，稳定后的可观察状态相同',
         inject: ['api'],
         apply(ctx) {
           const service = ctx.get('api') as typeof api;
-          ctx.effect(() => service.tools.register({ name: 'list_files', description: '列出文件' }));
+          ctx.effect(() => service.tools.register({ name: 'list_files', description: 'list files' }));
         },
       },
     ];
@@ -831,7 +831,7 @@ import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-test('异步插件加载完成后进入 active', async () => {
+test('an async plugin becomes active after loading', async () => {
   const tools = new ToolRegistry();
   const log: string[] = [];
   const slow = {
@@ -861,7 +861,7 @@ test('异步插件加载完成后进入 active', async () => {
   assert.deepEqual(log, ['after await', 'registered', 'unregistered']);
 });
 
-test('加载途中 provider 退出，旧加载不会完成注册，新 provider 就绪后重来', async () => {
+test('a provider leaving mid-load cancels old registration and the plugin reloads with the new provider', async () => {
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
   const log: string[] = [];
@@ -912,7 +912,7 @@ test('加载途中 provider 退出，旧加载不会完成注册，新 provider 
   await app.dispose();
 });
 
-test('同步 apply 抛错且回滚含异步 disposer 时，plugin() 不抛错，清理后停在 failed', async () => {
+test('a sync apply error with an async disposer does not throw from plugin() and ends failed after cleanup', async () => {
   let releaseGate!: () => void;
   const gate = new Promise<void>((resolve) => {
     releaseGate = resolve;
@@ -940,7 +940,7 @@ test('同步 apply 抛错且回滚含异步 disposer 时，plugin() 不抛错，
   await app.dispose();
 });
 
-test('异步插件失败会回滚并停在 failed', async () => {
+test('a failing async plugin rolls back and ends failed', async () => {
   const tools = new ToolRegistry();
   const failing = async (ctx: Context) => {
     await delay(5);
@@ -960,7 +960,7 @@ test('异步插件失败会回滚并停在 failed', async () => {
   await app.dispose();
 });
 
-test('加载途中先卸载 A、紧接着装上 B，过期加载结束后只重新加载一次', async () => {
+test('uninstalling A then installing B mid-load reloads only once after the stale load finishes', async () => {
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
   let releaseGate!: () => void;
@@ -996,7 +996,7 @@ test('加载途中先卸载 A、紧接着装上 B，过期加载结束后只重�
   await app.dispose();
 });
 
-test('异步回滚期间被卸载的 fiber 保持 disposed，错误照样记录', async () => {
+test('a fiber disposed during async rollback stays disposed and still records the error', async () => {
   for (const kind of ['sync apply', 'async apply'] as const) {
     let releaseGate!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -1035,7 +1035,7 @@ test('异步回滚期间被卸载的 fiber 保持 disposed，错误照样记录'
   }
 });
 
-test('异步回滚期间依赖发生变化，失败的插件不会重新加载', async () => {
+test('a dependency change during async rollback does not reload the failed plugin', async () => {
   let releaseGate!: () => void;
   const gate = new Promise<void>((resolve) => {
     releaseGate = resolve;
@@ -1081,7 +1081,7 @@ function permutations<T>(items: T[]): T[][] {
   return result;
 }
 
-test('异步插件以任意顺序安装、以随机先后完成，稳定后的可观察状态相同', async () => {
+test('async plugins installed in any order with random completion yield the same observable state', async () => {
   let seed = 20261228;
   const random = () => {
     seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -1116,7 +1116,7 @@ test('异步插件以任意顺序安装、以随机先后完成，稳定后的�
           async apply(ctx) {
             await jitter();
             const api = ctx.get('api') as { tools: ToolRegistry };
-            ctx.effect(() => api.tools.register({ name: 'list_files', description: '列出文件' }));
+            ctx.effect(() => api.tools.register({ name: 'list_files', description: 'list files' }));
           },
         },
       ];
@@ -1158,7 +1158,7 @@ import { test } from 'node:test';
 import { install, type Context } from '../src/11-child-fiber.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-test('子 fiber 随 tools 替换，外层连接保持不动', async () => {
+test('a child fiber follows tools replacement while the outer connection stays intact', async () => {
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
   const log: string[] = [];
@@ -1222,7 +1222,7 @@ test('子 fiber 随 tools 替换，外层连接保持不动', async () => {
   await app.dispose();
 });
 
-test('父插件退出时，子 fiber 与父插件的 effect 按登记的逆序清理', async () => {
+test('when the parent exits, child fibers and parent effects clean up in reverse registration order', async () => {
   const log: string[] = [];
   const app = install();
   const parent = app.plugin((ctx) => {
@@ -1248,7 +1248,7 @@ test('父插件退出时，子 fiber 与父插件的 effect 按登记的逆序�
   await app.dispose();
 });
 
-test('父 fiber 因依赖变化重新激活时，子 fiber 随之重建', async () => {
+test('a parent fiber reactivated by dependency changes rebuilds its child fiber', async () => {
   const log: string[] = [];
   const app = install();
   const config = app.plugin((ctx) => ctx.provide('config', 'v1'));
@@ -1286,7 +1286,7 @@ import { test } from 'node:test';
 import { install, type Context } from '../src/11-child-fiber.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-test('ctx.get 读到的只是当前快照，不会让插件随 provider 变化重载', async () => {
+test('ctx.get reads only the current snapshot and does not reload the plugin on provider changes', async () => {
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
 
@@ -1311,7 +1311,7 @@ test('ctx.get 读到的只是当前快照，不会让插件随 provider 变化�
   await app.dispose();
 });
 
-test('runtime 只调用 disposer，不能判断它是否关闭了正确的对象', async () => {
+test('the runtime only calls disposers and cannot know if they close the right object', async () => {
   const log: string[] = [];
   const actual = {
     closed: false,
@@ -1341,7 +1341,7 @@ test('runtime 只调用 disposer，不能判断它是否关闭了正确的对象
   assert.equal(wrong.closed, true);
 });
 
-test('互相等待的循环依赖停在等待状态', async () => {
+test('mutually waiting cyclic dependencies stay waiting', async () => {
   const app = install(
     {
       inject: ['b'],
@@ -1365,7 +1365,7 @@ test('互相等待的循环依赖停在等待状态', async () => {
   await app.dispose();
 });
 
-test('已经发出的消息是 emission，卸载不能撤回它', async () => {
+test('an emitted message is an emission and uninstall cannot retract it', async () => {
   const sent: string[] = [];
   const ctx = install((ctx) => {
     ctx.effect(() => {
@@ -1378,7 +1378,7 @@ test('已经发出的消息是 emission，卸载不能撤回它', async () => {
   assert.deepEqual(sent, ['hello']);
 });
 
-test('同步 disposer 抛错后，同一次清理中的其他 disposer 仍然执行', async () => {
+test('after a sync disposer throws, other disposers in the same cleanup still run', async () => {
   const log: string[] = [];
   const ctx = install((ctx) => {
     ctx.effect(() => () => {
@@ -1398,7 +1398,7 @@ test('同步 disposer 抛错后，同一次清理中的其他 disposer 仍然执
   assert.equal(ctx.disposed, true);
 });
 
-test('异步 disposer 拒绝后，同一次清理中的其他 disposer 仍然执行', async () => {
+test('after an async disposer rejects, other disposers in the same cleanup still run', async () => {
   const log: string[] = [];
   const ctx = install((ctx) => {
     ctx.effect(() => () => {
@@ -1429,7 +1429,7 @@ import { install, type Context } from '../src/11-child-fiber.ts';
 import type { Tool } from '../scenarios/tools.ts';
 import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 
-test('在运行中替换 tools provider，会话保留，tool 改由新 registry 提供', async () => {
+test('replacing the tools provider at runtime keeps the session and serves tools from the new registry', async () => {
   const log: string[] = [];
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();
@@ -1515,7 +1515,7 @@ test('在运行中替换 tools provider，会话保留，tool 改由新 registry
   assert.deepEqual(sessionMessages, []);
 });
 
-test('tool 调用执行中替换 provider：旧调用跑完，provider 随后关闭，新调用走新 registry', async () => {
+test('replacing the provider during a tool call lets the old call finish, closes the old provider, then uses the new registry', async () => {
   const log: string[] = [];
   const registryA = new ToolRegistry();
   const registryB = new ToolRegistry();

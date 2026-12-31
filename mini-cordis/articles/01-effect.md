@@ -10,7 +10,7 @@
 const tools = new Map<string, string>();
 tools.set('run_tests', 'all tests passed');
 
-// 卸载插件
+// uninstall the plugin
 tools.delete('run_tests');
 ```
 
@@ -88,7 +88,7 @@ export class ToolRegistry {
 ``` {.ts #tool/run-tests}
 export const runTestsTool: Tool = {
   name: 'run_tests',
-  description: '运行测试并返回输出',
+  description: 'run tests and return the output',
   run: () => 'all tests passed',
 };
 ```
@@ -245,7 +245,7 @@ import { ToolRegistry, runTestsTool } from '../scenarios/tools.ts';
 最简单的场景是插件注册 tool 再卸载，它应当从表里消失：
 
 ``` {.ts #test/unload}
-test('卸载插件后，它注册的 tool 应随之消失', async () => {
+test('uninstalling the plugin removes the tool it registered', async () => {
   const tools = new ToolRegistry();
   const ctx = install((ctx) => {
     ctx.effect(() => tools.register(runTestsTool));
@@ -261,7 +261,7 @@ test('卸载插件后，它注册的 tool 应随之消失', async () => {
 手动调用 `effect()` 返回的 disposer 立即撤销修改，再尝试卸载，也应当只执行一次：
 
 ``` {.ts #test/manual}
-test('显式调用返回的 disposer，不应被卸载动作重复执行', async () => {
+test('a disposer called explicitly is not run again on disposal', async () => {
   const tools = new ToolRegistry();
   let calls = 0;
 
@@ -286,7 +286,7 @@ test('显式调用返回的 disposer，不应被卸载动作重复执行', async
 `dispose()` 可以调用多次，清理仍然只发生一次（_Once_）：
 
 ``` {.ts #test/dispose-twice}
-test('卸载可以重复调用', async () => {
+test('dispose can be called repeatedly', async () => {
   const tools = new ToolRegistry();
   let calls = 0;
   const ctx = install((ctx) => {
@@ -309,7 +309,7 @@ test('卸载可以重复调用', async () => {
 已经卸载的 context 不能再注册 effect：
 
 ``` {.ts #test/disposed}
-test('已经卸载的 context 不能再注册 effect', async () => {
+test('a disposed context cannot register effects', async () => {
   const ctx = new Context();
   await ctx.dispose();
 
@@ -320,7 +320,7 @@ test('已经卸载的 context 不能再注册 effect', async () => {
 一条 disposer 抛错不会立刻停止，而是继续执行后续的 record，所有 disposer 执行完后，`dispose()` 再抛出第一个错误：
 
 ``` {.ts #test/error}
-test('disposer 抛错后仍会执行剩余记录', async () => {
+test('remaining records still run after a disposer throws', async () => {
   const log: string[] = [];
   const ctx = install((ctx) => {
     ctx.effect(() => () => {

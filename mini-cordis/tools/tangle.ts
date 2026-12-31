@@ -1,5 +1,5 @@
-// 按位置展开的 tangler：把 articles/*.md 里的代码块写成 src/、scenarios/、test/ 下的源码。
-// 语法与规则见 README 的“文学编程”一节。运行：node tools/tangle.ts
+// Positional tangler: expand code blocks in articles/*.md into files under src/, scenarios/, and test/.
+// See the "Literate Programming" section of README for syntax and rules. Run: node tools/tangle.ts
 
 import {
   existsSync,
@@ -25,7 +25,7 @@ interface Definition {
 
 type Mode = 'define' | 'redefine' | 'append';
 
-// 不用 import.meta.dirname：Deno 把它定为 string | undefined。resolve 去掉末尾的 /。
+// Avoid import.meta.dirname: Deno types it as string | undefined. resolve drops the trailing /.
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const articlesDir = join(root, 'articles');
 const manifestPath = join(root, '.tangle-manifest.json');
@@ -35,15 +35,15 @@ const definitions: Definition[] = [];
 const chunks = new Map<string, Definition[]>();
 const outputs = new Map<string, string[]>();
 
-// 围栏按 CommonMark 的规则匹配：开头是至少三个 ` 或 ~，结尾必须是同一种字符、长度不少于开头。
-// 这样四个反引号包住的语法示例不会被里面的三个反引号提前关闭。
-// 围栏最多缩进三个空格；缩进四个及以上是缩进代码块，不是围栏。
+// Fences follow CommonMark: open with at least three backticks or tildes; close with the same character and at least the same length.
+// This keeps four-backtick syntax examples from being closed early by inner triple backticks.
+// Fences may be indented by up to three spaces; four or more spaces is an indented code block, not a fence.
 const FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
 const FENCE_ONLY = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 const ATTRIBUTES = /^\s*\{([^}]*)\}\s*$/;
 const REFERENCE = /^(\s*)<<\s*([^<>]+?)\s*>>\s*$/;
 
-// 只有生成的源码目录可以写出或清理，其余路径一律拒绝。
+// Only generated source directories may be written or cleaned; reject all other paths.
 const OUTPUT_DIRS = new Set(['src', 'scenarios', 'test']);
 
 function checkOutputPath(path: string): string | null {
@@ -81,12 +81,12 @@ function expand(lines: string[], location: string, stack: string[]): string[] {
     }
     const [, indent, name] = match;
     if (stack.includes(name)) {
-      errors.push(`${location}: 循环引用 <<${[...stack, name].join('>> -> <<')}>>`);
+      errors.push(`${location}: circular reference <<${[...stack, name].join('>> -> <<')}>>`);
       continue;
     }
     const parts = chunks.get(name);
     if (!parts) {
-      errors.push(`${location}: 引用了此处之前尚未定义的片段 <<${name}>>`);
+      errors.push(`${location}: fragment <<${name}>> is not defined before this point`);
       continue;
     }
     parts.forEach((part, index) => {
@@ -104,12 +104,12 @@ function define(name: string, mode: Mode, lines: string[], location: string): vo
   const existing = chunks.get(name);
   if (mode === 'define' && existing) {
     errors.push(
-      `${location}: 片段 #${name} 已在 ${existing[0].location} 定义；改写请加 .redefine，追加请加 .append`,
+      `${location}: fragment #${name} is already defined at ${existing[0].location}; use .redefine to replace or .append to append`,
     );
     return;
   }
   if (mode !== 'define' && !existing) {
-    errors.push(`${location}: .${mode} 的片段 #${name} 此前没有定义`);
+    errors.push(`${location}: .${mode} used on fragment #${name}, which was not defined before`);
     return;
   }
   const definition: Definition = { name, lines, location, used: false };
@@ -120,18 +120,18 @@ function define(name: string, mode: Mode, lines: string[], location: string): vo
 function emit(path: string, lines: string[], location: string): void {
   const inside = checkOutputPath(path);
   if (!inside) {
-    errors.push(`${location}: 输出路径 ${path} 必须位于 src/、scenarios/ 或 test/ 之下`);
+    errors.push(`${location}: output path ${path} must be under src/, scenarios/, or test/`);
     return;
   }
   const previous = outputs.get(inside);
   outputs.set(inside, previous ? [...previous, ...lines] : lines);
 }
 
-// 写入或删除前确认路径经符号链接解析后仍在它自己的输出目录（src/、scenarios/、test/）里，
-// 且目标本身不是符号链接（writeFileSync 会跟随它写到别处）。
+// Before writing or deleting, ensure the path resolves through symlinks to its own output directory (src/, scenarios/, test/)
+// and that the target itself is not a symlink (writeFileSync would follow it elsewhere).
 const realRoot = realpathSync(root);
 
-// 不存在时返回 undefined。上级是普通文件（ENOTDIR）也算不存在，由调用方另行报告冲突。
+// Returns undefined when the path does not exist. A non-directory parent (ENOTDIR) also counts as missing; callers report the conflict.
 function lstatIfExists(path: string) {
   try {
     return lstatSync(path);
@@ -146,7 +146,7 @@ function staysInOutputDir(path: string): boolean {
   const target = join(root, path);
   const top = path.split(sep)[0];
   if (lstatIfExists(target)?.isSymbolicLink()) return false;
-  // 用 lstat 找最近一个存在的路径成分：悬空的符号链接也算存在，realpath 失败即拒绝。
+  // Walk up with lstat to the nearest existing component: a dangling symlink counts as existing, and a failed realpath is rejected.
   let existing = target;
   while (existing !== root && !lstatIfExists(existing)) existing = dirname(existing);
   if (existing === root) return true;
@@ -165,7 +165,7 @@ function processArticle(file: string): void {
     const fence = FENCE.exec(lines[index]);
     if (!fence) continue;
     const [, indent, marker, info] = fence;
-    // CommonMark：反引号围栏的 info 里不能再有反引号，例如单行的 ```code``` 不是围栏。
+    // CommonMark: a backtick fence info string cannot contain backticks, e.g. a single-line ```code``` is not a fence.
     if (marker[0] === '`' && info.includes('`')) continue;
 
     const start = index + 1;
@@ -173,7 +173,7 @@ function processArticle(file: string): void {
     index++;
     while (index < lines.length && !isClosingFence(lines[index], marker)) body.push(lines[index++]);
     if (index >= lines.length) {
-      errors.push(`${file}:${start}: 代码块没有闭合`);
+      errors.push(`${file}:${start}: unterminated code block`);
       return;
     }
 
@@ -183,13 +183,13 @@ function processArticle(file: string): void {
     const { classes, name, file: path } = parseAttributes(attributes[1]);
     if (!name && !path) continue;
     if (indent !== '') {
-      errors.push(`${location}: 带 #名字 或 file= 的代码块必须顶格书写，缩进的围栏不会被展开`);
+      errors.push(`${location}: a #name or file= block must start at column 0; indented fences are not expanded`);
       continue;
     }
     if (!classes.has('ts')) {
-      errors.push(`${location}: 带 #名字 或 file= 的代码块必须标 .ts`);
+      errors.push(`${location}: a #name or file= block must have the .ts class`);
     } else if (path && name) {
-      errors.push(`${location}: 一个代码块不能同时带 file= 和 #名字`);
+      errors.push(`${location}: a code block cannot have both file= and #name`);
     } else if (path) {
       emit(path, expand(body, location, []), location);
     } else if (name) {
@@ -199,7 +199,7 @@ function processArticle(file: string): void {
           ? 'append'
           : 'define';
       if (classes.has('redefine') && classes.has('append')) {
-        errors.push(`${location}: .redefine 和 .append 不能同时使用`);
+        errors.push(`${location}: .redefine and .append cannot be used together`);
       } else {
         define(name, mode, body, location);
       }
@@ -207,8 +207,8 @@ function processArticle(file: string): void {
   }
 }
 
-// 按数字自然序处理：展开依赖文章的先后，9-x.md 必须排在 13-y.md 之前。
-// 跳过点文件（如 Emacs 的 .#x.md 锁文件）和不是普通文件的条目。
+// Process in natural numeric order: expansion depends on article order, so 9-x.md must come before 13-y.md.
+// Skip dotfiles (such as Emacs's .#x.md lock files) and entries that are not regular files.
 const articles = readdirSync(articlesDir, { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.md') && !entry.name.startsWith('.'))
   .map((entry) => entry.name)
@@ -220,7 +220,7 @@ for (const file of articles) {
 for (const definition of definitions) {
   if (!definition.used) {
     errors.push(
-      `${definition.location}: 片段 #${definition.name} 的这份定义没有被任何输出文件用到`,
+      `${definition.location}: fragment #${definition.name} is defined here but never used by any output file`,
     );
   }
 }
@@ -230,31 +230,31 @@ if (errors.length) {
   process.exit(1);
 }
 
-// 写入前把文件系统层面的问题也查完，避免写到一半才失败：
-// 输出路径之间不能一个是另一个的上级目录；已存在的目标必须是普通文件，上级必须是目录。
+// Validate filesystem-level issues before writing, so a failure cannot leave a half-written tree:
+// output paths cannot be ancestors of each other; existing targets must be regular files and parents must be directories.
 for (const path of outputs.keys()) {
   if (!staysInOutputDir(path)) {
-    errors.push(`输出路径 ${path} 是符号链接，或经符号链接指向它所在输出目录之外，已拒绝`);
+    errors.push(`output path  is a symlink or resolves through a symlink outside its output directory; refusing`);
     continue;
   }
   const parts = path.split(sep);
   for (let depth = 1; depth < parts.length; depth++) {
     const ancestor = parts.slice(0, depth).join(sep);
     if (outputs.has(ancestor))
-      errors.push(`输出路径 ${path} 与 ${ancestor} 冲突：后者也是输出文件`);
+      errors.push(`output path  conflicts with : both are output files`);
     const stat = lstatIfExists(join(root, ancestor));
     if (stat && !stat.isDirectory())
-      errors.push(`输出路径 ${path} 的上级 ${ancestor} 已存在且不是目录`);
+      errors.push(`parent  of output path  exists and is not a directory`);
   }
   const stat = lstatIfExists(join(root, path));
-  if (stat && !stat.isFile()) errors.push(`输出路径 ${path} 已存在且不是普通文件`);
+  if (stat && !stat.isFile()) errors.push(`output path  already exists and is not a regular file`);
 }
 if (errors.length) {
   for (const error of errors) console.error(`tangle: ${error}`);
   process.exit(1);
 }
 
-// 先写到同目录的临时文件再改名，单个文件不会出现写了一半的内容。
+// Write to a temporary file in the same directory and rename it, so no file is left half-written.
 function writeAtomically(target: string, content: string): void {
   const temporary = `${target}.tangle-tmp`;
   writeFileSync(temporary, content);
@@ -271,7 +271,7 @@ for (const [path, lines] of outputs) {
   written++;
 }
 
-// 新文件全部写完后才清理旧文件；删掉文件后顺带删除因此变空的目录，但保留 src/ 等输出目录本身。
+// Clean up stale files only after all outputs are written; then remove subdirectories left empty, keeping src/ etc. themselves.
 function removeEmptyParents(path: string): void {
   const parts = path.split(sep);
   for (let depth = parts.length - 1; depth > 1; depth--) {
@@ -285,20 +285,20 @@ let manifest: unknown = [];
 try {
   if (existsSync(manifestPath)) manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 } catch {
-  console.error(`tangle: ${relative(root, manifestPath)} 无法解析，本次不清理旧文件`);
+  console.error(`tangle: cannot parse ${relative(root, manifestPath)}; skipping stale-file cleanup this run`);
 }
 for (const stale of Array.isArray(manifest) ? manifest : []) {
   if (typeof stale !== 'string') continue;
   const inside = checkOutputPath(stale);
   if (inside && outputs.has(inside)) continue;
   if (!inside || !staysInOutputDir(inside)) {
-    console.error(`tangle: 跳过清单中不合法的路径 ${String(stale)}`);
+    console.error(`tangle: skipping invalid path in manifest ${String(stale)}`);
     continue;
   }
   const stat = lstatIfExists(join(root, inside));
   if (!stat) continue;
   if (!stat.isFile()) {
-    console.error(`tangle: 清单中的 ${inside} 不是普通文件，跳过`);
+    console.error(`tangle: manifest entry ${inside} is not a regular file; skipping`);
     continue;
   }
   rmSync(join(root, inside));
@@ -306,4 +306,4 @@ for (const stale of Array.isArray(manifest) ? manifest : []) {
 }
 
 writeAtomically(manifestPath, JSON.stringify([...outputs.keys()].sort(), null, 2) + '\n');
-console.log(`tangle: ${outputs.size} 个文件，更新 ${written} 个`);
+console.log(`tangle: ${outputs.size} files, updated ${written}`);

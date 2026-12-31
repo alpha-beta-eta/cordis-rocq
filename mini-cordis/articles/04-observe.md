@@ -20,9 +20,9 @@ await app.settle();
 这里给环境定义一个观察方式。在这个系列里，主要是工具表的 `names()` 和插件的状态。分别在第一次安装后、重新安装后各观察一次：
 
 ```ts
-const before = { tools: tools.names(), state: first.state }; // 第一次安装后
-// ……卸载 first，再装 second……
-const after = { tools: tools.names(), state: second.state }; // 重新安装后
+const before = { tools: tools.names(), state: first.state }; // after first install
+// ... uninstall first, then install second ...
+const after = { tools: tools.names(), state: second.state }; // after reinstall
 ```
 
 `first.id` 和 `second.id` 不同，但 `before` 和 `after` 相同：工具表里还是同样的 tool，插件状态也还是 `active`。provider 替换前后的同类比较要用到第 6–7 章的 service，放在 `test/07-provider-swap.test.ts`。

@@ -34,8 +34,8 @@ ctx.effect(function* () {
     },
   });
   yield async () => {
-    dispose(); // 1. 不再接受新调用
-    await Promise.allSettled(inflight); // 2. 等旧调用跑完
+    dispose(); // 1. reject new calls
+    await Promise.allSettled(inflight); // 2. wait for old calls to finish
   };
 });
 ```
