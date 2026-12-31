@@ -75,29 +75,29 @@ mini-cordis 这样做是为了让同步路径保持同步：调用方不必为�
 
 ```ts
 ctx.effect(() => {
-  const runner = new TestRunner();
-  const stop = runner.start();
-  const unsubscribe = runner.onTestFinished(handleResult);
+  const connection = new Connection();
+  const close = connection.connect();
+  const unsubscribe = connection.subscribe('');
   return () => {
     unsubscribe();
-    stop();
+    close();
   };
 });
 ```
 
-问题在于 disposer 要到函数返回时才拿到。第二步抛错时，第一步启动的 runner 还没有交给 runtime，`#failSync()` 也就无从关闭它。
+问题在于 disposer 要到函数返回时才拿到。第二步抛错时，第一步建立的连接还没有交给 runtime，`#failSync()` 也就无从关闭它。
 
 generator effect 把每一步的 disposer 分开交出来：
 
 ```ts
 ctx.effect(function* () {
-  const runner = new TestRunner();
-  yield runner.start();
-  yield runner.onTestFinished(handleResult);
+  const connection = new Connection();
+  yield connection.connect();
+  yield connection.subscribe('');
 });
 ```
 
-runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 disposer 就存起来，再继续执行下一段。如果 `runner.onTestFinished` 抛错，`#fillRecord()` 先逆序执行已经收集的 disposer，再把错误抛出去。runner 的关闭函数已经收集到了，所以 runner 仍会被关闭。下面在第 2 章的 `#fillRecord()` 上加上这层保护：
+runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 disposer 就存起来，再继续执行下一段。如果 `connection.subscribe('')` 抛错，`#fillRecord()` 先逆序执行已经收集的 disposer，再把错误抛出去。连接的关闭函数已经收集到了，所以连接仍会被关闭。下面在第 2 章的 `#fillRecord()` 上加上这层保护：
 
 ``` {.ts #fiber/fill-record .redefine}
 #fillRecord(record: EffectRecord, value: EffectResult): void {

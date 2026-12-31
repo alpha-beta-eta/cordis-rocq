@@ -25,7 +25,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { install } from '../src/02-order.ts';
-import { TestRunner } from '../scenarios/test-runner.ts';
+import { Connection } from '../scenarios/connection.ts';
 
 test('disposers of one plugin run in reverse registration order', async () => {
   const order: string[] = [];
@@ -48,16 +48,27 @@ test('disposers of one plugin run in reverse registration order', async () => {
   assert.deepEqual(order, ['first', 'second', 'undo-second', 'undo-first']);
 });
 
-test('unsubscribe the listener before closing the runner', async () => {
-  const runner = new TestRunner();
+test('unsubscribe before closing the connection', async () => {
+  const connection = new Connection();
   const ctx = install((ctx) => {
-    ctx.effect(() => runner.start());
-    ctx.effect(() => runner.onTestFinished(() => {}));
+    ctx.effect(() => connection.connect());
+    ctx.effect(() => connection.subscribe('tests'));
   });
 
   await ctx.dispose();
-  assert.deepEqual(runner.log, ['start', 'subscribe', 'unsubscribe', 'close']);
-  assert.equal(runner.running, false);
+  assert.deepEqual(connection.log, [
+    'connect',
+    'subscribe tests',
+    'unsubscribe tests',
+    'close',
+  ]);
+  assert.equal(connection.connected, false);
+
+  const closedConnection = new Connection();
+  const close = closedConnection.connect();
+  const unsubscribe = closedConnection.subscribe('tests');
+  close();
+  assert.throws(unsubscribe, /connection is closed/);
 });
 
 test('child and parent effects undo in one reverse order', async () => {

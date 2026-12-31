@@ -1,48 +1,41 @@
 # mini-cordis（二）：撤销的顺序
 
-上一章的成果是一套以注册与撤销插件的 Context，但遗留了两个问题需要解决，本章来解决第一个：正确地撤销。撤销过程如果按注册顺序执行，有可能出现出问题。一个插件可能先打开文件，再注册事件监听；卸载时若先关文件，监听器的清理就会用到已经关闭的资源。在此种情况中，正确的顺序应该反过来：后注册的 effect 先清理。下面给出例子来说明这个问题。
+上一章的成果是一套以注册与撤销插件的 Context，但遗留了两个问题需要解决，本章来解决第一个：正确地撤销。撤销过程如果按注册顺序执行，有可能会出现出预料外的问题。下面给出例子来说明这个问题。
 
-## runner 的启动与事件订阅
+## 连接的建立与订阅
 
-创建一个 `TestRunner`，它可以启动测试结束时的回调，也可以注册回调。方法 `start()` 和 `onTestFinished()` 都返回一个 disposer：
+一个连接建立后，插件可以通过向连接发送消息来订阅主题；同时，退订也需要往连接上发送消息，所以退订必须在连接关闭前完成。`Connection` 的 `connect()` 返回关闭连接的 disposer，`subscribe(topic)` 返回退订的 disposer：
 
-``` {.ts file=scenarios/test-runner.ts}
+``` {.ts file=scenarios/connection.ts}
 import type { Disposer } from '../src/02-order.ts';
 
-export interface TestResult {
-  name: string;
-  passed: boolean;
-}
-
-export class TestRunner {
-  #running = false;
-  #listeners = new Set<(result: TestResult) => void>();
+export class Connection {
+  #connected = false;
   log: string[] = [];
 
-  start(): Disposer {
-    this.#running = true;
-    this.log.push('start');
+  connect(): Disposer {
+    if (this.#connected) throw new Error('connection is already open');
+    this.#connected = true;
+    this.log.push('connect');
     return () => {
-      this.#running = false;
+      this.#connected = false;
       this.log.push('close');
     };
   }
 
-  onTestFinished(listener: (result: TestResult) => void): Disposer {
-    this.#listeners.add(listener);
-    this.log.push('subscribe');
-    return () => {
-      this.#listeners.delete(listener);
-      this.log.push('unsubscribe');
-    };
+  subscribe(topic: string): Disposer {
+    if (topic === '') throw new Error('topic is required');
+    this.#send(`subscribe ${topic}`);
+    return () => this.#send(`unsubscribe ${topic}`);
   }
 
-  finish(result: TestResult): void {
-    for (const listener of this.#listeners) listener(result);
+  #send(message: string): void {
+    if (!this.#connected) throw new Error('connection is closed');
+    this.log.push(message);
   }
 
-  get running(): boolean {
-    return this.#running;
+  get connected(): boolean {
+    return this.#connected;
   }
 }
 ```
@@ -51,12 +44,12 @@ export class TestRunner {
 
 ```ts
 install((ctx) => {
-  ctx.effect(() => runner.start());
-  ctx.effect(() => runner.onTestFinished(handleResult));
+  ctx.effect(() => connection.connect());
+  ctx.effect(() => connection.subscribe('tests'));
 });
 ```
 
-按注册顺序清理时，`dispose()` 先关掉 runner，再取消订阅。如果订阅的回调在 runner 关闭后仍可能被触发，或者取消订阅本身需要访问还活着的 runner，这个顺序就错了。
+按注册顺序清理时，`dispose()` 先关闭连接，再执行退订；退订要往已经关闭的连接上发送消息，`#send()` 会抛错，所以错误顺序会直接让 `dispose()` 失败。先退订、再关闭连接，才是正确的。
 
 后面的 effect 往往建立在前面 effect 创建的资源之上。先撤销前面的 effect，会把后面清理需要的东西提前拆掉。
 
@@ -432,13 +425,13 @@ export function install(...plugins: Plugin[]): Context {
 
 ```ts
 ctx.effect(function* () {
-  const runner = new TestRunner();
-  yield runner.start();
-  yield runner.onTestFinished(handleResult);
+  const connection = new Connection();
+  yield connection.connect();
+  yield connection.subscribe('tests');
 });
 ```
 
-这次 effect 内部的 disposer 同样按 yield 的逆序执行：先取消订阅，再关闭 runner。`effect()` 里调用的 `#fillRecord()` 负责把返回值填进记录：返回函数就直接当作 disposer；返回 iterator 就一直执行到结束，收集每个 yield 出来的 disposer，整条记录的 disposer 按逆序执行它们：
+这次 effect 内部的 disposer 同样按 yield 的逆序执行：先发送退订，再关闭连接。`effect()` 里调用的 `#fillRecord()` 负责把返回值填进记录：返回函数就直接当作 disposer；返回 iterator 就一直执行到结束，收集每个 yield 出来的 disposer，整条记录的 disposer 按逆序执行它们：
 
 ``` {.ts #fiber/fill-record}
 #fillRecord(record: EffectRecord, value: EffectResult): void {
@@ -524,7 +517,7 @@ export class Context {
 
 ## 测试
 
-第一个测试检查普通 effect 逆序撤销；第二个检查 runner 卸载时先 `unsubscribe` 再 `close`；第三个检查子插件和父插件的 effect 交错撤销；第四个检查 generator effect 按 yield 的逆序撤销。
+第一个测试检查普通 effect 逆序撤销；第二个检查连接卸载时先发退订消息再关闭；第三个检查子插件和父插件的 effect 交错撤销；第四个检查 generator effect 按 yield 的逆序撤销。
 
 ```sh
 node --test test/02-order.test.ts
@@ -533,5 +526,5 @@ node --test test/02-order.test.ts
 
 ## 练习
 
-1. 给 `TestRunner` 增加一个“关闭后取消订阅会抛错”的限制，确认正序撤销时第二个 disposer 抛错，逆序撤销正常完成。
+1. 让 `Connection.subscribe()` 的 disposer 在连接关闭后静默成功（不发送 `unsubscribe`），再说明为什么这个例子就不再能真正检验清理顺序。
 2. 把 `spawn()` 改成不经过 `effect()`，只放进 `children`，并让 `#teardown()` 先清理全部 children、再清理 effects。构造一个“父插件在子插件之后注册的 effect，清理时需要子插件的资源”的反例。
