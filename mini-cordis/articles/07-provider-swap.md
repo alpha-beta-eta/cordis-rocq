@@ -103,7 +103,7 @@ Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖�
 
 `test/07-provider-swap.test.ts` 覆盖了替换过程和替换前后与全新安装的可观察比较。留意第一个测试的日志：`A:down` 出现在 consumer 清理之前。provider A 卸载时按逆序撤销自己的 effect，`A:down` 注册得比 `provide` 晚，所以先执行，这时 consumer 还没收到通知。第 8 章会把这个顺序倒过来。
 
-第四个测试让 consumer 在重新激活时报错：`#failSync()` 记下错误后抛出，`notify()` 捕获后再调用 `recordError()`，同一个错误对象只记一次，fiber 进入 `failed` 并从树上摘下。
+第四个测试让 consumer 在重新激活时报错：`#failSync()` 记下错误后抛出，`notify()` 捕获后再调用 `recordError()`，同一个错误对象只记一次，fiber 进入 `failed` 并从树上移除。
 
 ## 完整的 `src/07-provider-swap.ts`
 

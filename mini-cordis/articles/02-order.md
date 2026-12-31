@@ -366,7 +366,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-此时 `#failSync()` 还很简单：把 fiber 标成 `failed`，把错误记进 `runtime.errors`（同一个错误对象只记一次），把 fiber 从树上摘下，再把错误报给调用方。已经注册的 effect 原样留着。如果读者足够敏锐，应当会发现这里有一点问题，第 3 章会看到。
+此时 `#failSync()` 还很简单：把 fiber 标成 `failed`，把错误记进 `runtime.errors`（同一个错误对象只记一次），把 fiber 从树上移除，再把错误报给调用方。已经注册的 effect 原样留着。如果读者足够敏锐，应当会发现这里有一点问题，第 3 章会看到。
 
 ``` {.ts #fiber/fail-sync}
 // export class Fiber {
@@ -384,7 +384,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-卸载先把状态设成 `disposed`，使清理期间新注册的 effect 被拒绝，然后 `teardown`，无论成功与否都把 fiber 从树上摘下：
+卸载先把状态设成 `disposed`，使清理期间新注册的 effect 被拒绝，然后 `teardown`，无论成功与否都把 fiber 从树上移除：
 
 ``` {.ts #fiber/exit}
 // export class Fiber {

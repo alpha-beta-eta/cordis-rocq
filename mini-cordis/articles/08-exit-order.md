@@ -79,12 +79,12 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 `#shutdown()` 分两步：
 
 1. `#withdrawServices()` 撤走 service，等所有受影响的 fiber 完成停用；
-2. `#release()` 逆序清理自己的 effect，无论成败都清空 `committed`，再按终点把 fiber 摘下或放回 `waiting`。停用期间如果有人调用了 `dispose()`，状态已经是 `disposed`，就不再改回 `waiting`。
+2. `#release()` 逆序清理自己的 effect，无论成败都清空 `committed`，再按终点把 fiber 从树上移除或放回 `waiting`。停用期间如果有人调用了 `dispose()`，状态已经是 `disposed`，就不再改回 `waiting`。
 
 异步的停用需要过一段时间才完成，这期间 fiber 仍处在 `active` 或 `loading`，可能再次被要求停用或卸载。两个入口都用第 2 章的 `#trackClosing()` 把进行中的退出记在 `#closing` 上：
 
 - 退出进行中再次 `deactivate()`：直接返回同一个 Promise，不会把清理再启动一遍。第 3 章的异步失败回滚也注册在 `#closing` 上，所以回滚期间收到依赖变化的通知，同样不会再清理一遍；
-- 停用期间 `dispose()`：状态立即变成 `disposed`，等这次停用结束后再 `#release('disposed')`，把 fiber 从树上摘下；
+- 停用期间 `dispose()`：状态立即变成 `disposed`，等这次停用结束后再 `#release('disposed')`，把 fiber 从树上移除；
 - 卸载期间再次 `dispose()`：返回进行中的那次卸载，调用方 `await` 它就能等到清理真正结束。
 
 回到开头的例子：卸载 P 时，`db` 先从环境里消失，C1、C2 收到通知并开始停用。C1 停用时同样先撤走 `api`，C3 收到通知并完成清理；随后 C1、C2 完成清理，P 最后才执行自己的 disposer。每一层都等下游清理完再动手，依赖链再长也一样。
