@@ -1,6 +1,6 @@
 # mini-cordis（十一）：子 fiber 与生命周期粒度
 
-一个插件可能既维护长期状态，又需要注册依赖别的服务的 tool。这两类事情的生命周期不同，需要分到不同的层，外层 fiber 负责长期状态，子 fiber 负责随服务一起重载的部分。
+有时候，一个插件既要长期保存自己的状态，又要注册依赖其他 service 的 tool。两件事的生命周期不一样，强行统一会带来很多麻烦，更合适的方式是拆成两层，外层 fiber 负责长期状态，子 fiber 负责随 service 一起重载的部分。
 
 ## 连接与 tool 注册
 
@@ -43,7 +43,7 @@ const outer = (ctx: Context) => {
 // }
 ```
 
-外层插件不声明依赖，负责连接；子 fiber 声明 `tools`，负责注册。`tools` 变化时，第 6 章的 `notify()` 只找到声明了 `tools` 的子 fiber，外层 fiber 不在其中，连接保持不动。子 fiber 停用后停在 `waiting`，新 provider 就绪后重新执行 callback。
+外层插件不声明依赖，只负责连接；子 fiber 声明 `tools`，负责注册工具。`tools` 变化时，runtime 只找到了 `tools` 的子 fiber，而不影响 fiber，因此连接保持不动。子 fiber 停用后停在 `waiting`，新 provider 就绪后重新执行 callback。
 
 ## 生命周期的归属
 
@@ -57,7 +57,7 @@ const outer = (ctx: Context) => {
 
 ## 拆分的依据
 
-把哪些逻辑放在同一个 fiber，取决于它们是否总是一起启动、一起停止。一起启停的 effect 留在同一层；需要随某个 service 独立重载的部分放到子 fiber。拆得太粗，无关的资源会跟着重建；拆得太细，fiber 之间要靠 service 传递本可以直接共享的状态。
+把哪些逻辑放在同一个 fiber，取决于它们是否总是一起启动、一起停止。一起启停的 effect 留在同一层；需要随某个 service 独立重载的部分放到子 fiber。拆得太粗，无关的资源会跟着重建；拆得太细，fiber 之间要靠 service 传递本可以直接共享的状态。这是插件开发者需要仔细斟酌考虑的决策。
 
 ## 完整的 `src/11-child-fiber.ts`
 
