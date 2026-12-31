@@ -663,10 +663,10 @@ test('removing a provider waits for consumers before running the provider cleanu
   const app = install();
 
   const provider = app.plugin((ctx) => {
-    log.push('P:up');
+    log.push('DB:up');
     ctx.provide('db', db);
     ctx.effect(() => () => {
-      log.push('P:down');
+      log.push('DB:down');
     });
   });
 
@@ -704,15 +704,15 @@ test('removing a provider waits for consumers before running the provider cleanu
   });
 
   await app.settle();
-  assert.deepEqual(log, ['P:up', 'C1:up', 'C2:up', 'C3:up']);
+  assert.deepEqual(log, ['DB:up', 'C1:up', 'C2:up', 'C3:up']);
 
   await provider.dispose();
   await app.settle();
 
   const index = (event: string) => log.indexOf(event);
   assert.equal(index('C3:down') < index('C1:down'), true);
-  assert.equal(index('C1:down') < index('P:down'), true);
-  assert.equal(index('C2:down') < index('P:down'), true);
+  assert.equal(index('C1:down') < index('DB:down'), true);
+  assert.equal(index('C2:down') < index('DB:down'), true);
   assert.equal(c1.state, 'waiting');
   assert.equal(c2.state, 'waiting');
   assert.equal(c3.state, 'waiting');
@@ -730,7 +730,7 @@ test('an async provider disposer waits for async consumer cleanup too', async ()
     ctx.provide('db', {});
     ctx.effect(() => async () => {
       await tick();
-      log.push('P:closed');
+      log.push('DB:closed');
     });
   });
   app.plugin({
@@ -745,7 +745,7 @@ test('an async provider disposer waits for async consumer cleanup too', async ()
   await app.settle();
 
   await provider.dispose();
-  assert.deepEqual(log, ['C:flushed', 'P:closed']);
+  assert.deepEqual(log, ['C:flushed', 'DB:closed']);
   await app.dispose();
 });
 ```
