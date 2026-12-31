@@ -20,17 +20,39 @@ const setPrompt = (value: string) => (ctx: Context) => {
 };
 ```
 
-插件 A 设成 `λ> `，插件 B 再设成 `# `。现在卸掉 A，A 的 disposer 把 `previous`（也就是 `$ `）写回去，B 设的 `# ` 被冲掉了。此时 B 还处于活跃状态，它以为自己设置的值还在。
+插件 A 设成 `λ> `，插件 B 再设成 `# `，然后按顺序卸载：
 
-再卸掉 B，B 把它的 `previous`（`λ> `）写回去。A 早就卸掉了，它的值却回来了。
+```text
+initial        current = "$ "
+  |
+  |  install A   (A saves previous = "$ ")
+  v
+              current = "λ> "
+  |
+  |  install B   (B saves previous = "λ> ")
+  v
+              current = "# "
+  |
+  |  uninstall A -> writes back "$ "
+  v
+              current = "$ "        B is still active, but "# " is gone
+  |
+  |  uninstall B -> writes back "λ> "
+  v
+              current = "λ> "       A is gone, but its value is back
+```
 
-每个插件都返回了撤销操作，每个撤销操作单独看也正确。问题在于撤销记录里保存的是修改前的**快照**。撤销 A 时，它把整个格子写回了旧值，连 B 做的修改一起抹掉了。
+每个插件都返回了撤销操作，每个撤销操作单独看也正确。问题在于撤销记录里保存的是修改前的**快照**。撤销 A 时，它把整个值写回了旧值，连 B 做的修改一起抹掉了。
 
 ## 撤销的作用范围
 
-前面几章的 `ToolRegistry` 没有这个问题。A 注册 `run_tests`，B 注册 `list_files`，每个 tool 用名字标识自己。A 的撤销操作删除 `run_tests`，根本碰不到 B 的 `list_files`。
+前几章的 `ToolRegistry` 并没有这个问题。A 注册 `run_tests`，B 注册 `list_files`，每个 tool 用名字标识自己。A 的撤销操作删除 `run_tests`，与 B 的 `list_files` 完全无关。
 
-由此看，共享对象的设计者有三种做法。给每份注册一个身份，撤销时按身份删除；或者规定同一项只能由一个插件注册，撞名时后来的插件失败并回滚；或者不直接改共享值，让插件提交一份注册，当前值从所有仍有效的注册计算出来。
+由此看，共享对象的设计者有三种做法。
+
+1. 给每个注册项一个身份，撤销时按身份删除。
+2. 规定同一项只能由一个插件注册，撞名时后来的插件失败并回滚。
+3. 不直接改共享值，让插件提交一条注册，当前值从所有仍有效的注册计算出来。
 
 `ToolRegistry.register()` 同时用了前两种，tool 名就是身份，撤销时按名字删除；名字已被占用时直接报错。`test/05-independence.test.ts` 第一个测试验证两个插件注册不同 tool 时各撤各的。
 

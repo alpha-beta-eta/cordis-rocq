@@ -77,4 +77,4 @@ node --test test/13-dsh.test.ts
 ## 练习
 
 1. 给 `ToolRegistry` 加一个执行前的 guard 列表，用 `ctx.effect` 注册和撤销 guard，模拟 dsh 的 `tools.guard()`。
-2. 给 session 增加一份订阅日志（例如 `onMessage`），在 effect 中注册和撤销；设计一次 provider 替换，确认订阅仍然存活。
+2. 给 session 增加一个订阅日志（例如 `onMessage`），在 effect 中注册和撤销；设计一次 provider 替换，确认订阅仍然存活。

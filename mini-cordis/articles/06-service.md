@@ -191,7 +191,7 @@ interface ServiceRecord {
 
 如果 key 已经被占用，`provide` 在 effect 里报错；当前插件还在加载阶段，第 3 章的回滚会撤掉它已经做的事。
 
-`ctx.get(key)` 优先读 `committed` 里注册的那份实例；没有声明依赖的 key 读取当前环境。第 8 章会用到第一种情况，第 12 章会看第二种情况的问题：
+`ctx.get(key)` 优先读 `committed` 里注册的实例；没有声明依赖的 key 读取当前环境。第 8 章会用到第一种情况，第 12 章会看第二种情况的问题：
 
 ``` {.ts #fiber/get}
 // export class Fiber {

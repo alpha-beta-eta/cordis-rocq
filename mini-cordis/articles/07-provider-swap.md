@@ -95,7 +95,7 @@ Fiber 在开始激活时把依赖对应的 service 记进 `committed`。每次 `
 
 `#afterDeactivate()` 只在 fiber 处于 `waiting` 时动手。停用可能是异步的，清理期间 fiber 还会收到别的通知，几条通知链最后都会走到这里；第一条把 fiber 重新调度出 `waiting` 之后，其余的就什么也不做，`apply` 不会被并发执行两次。最后一个测试检查这种情况。
 
-真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念，每次重新激活时新建一份依赖映射；target view 不单独保存，而是直接比较当前环境和 `committed`。
+真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念，每次重新激活时新建一个依赖映射；target view 不单独保存，而是直接比较当前环境和 `committed`。
 
 ## 启用与激活
 
