@@ -17,16 +17,18 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 所以 fiber 在开始停用或卸载时，先把自己提供的全部 service 从环境里撤走，并通知依赖它们的 fiber：
 
 ``` {.ts #fiber/withdraw}
-#withdrawServices(): void | Promise<void> {
-  const records = [...this.runtime.services.values()].filter((record) => record.owner === this);
-  for (const record of records) this.runtime.services.delete(record.key);
-  let task: Promise<void> | undefined;
-  for (const record of records) {
-    const result = this.runtime.notify(record.key);
-    if (isThenable(result)) task = task ? task.then(() => result) : result;
+// export class Fiber {
+  #withdrawServices(): void | Promise<void> {
+    const records = [...this.runtime.services.values()].filter((record) => record.owner === this);
+    for (const record of records) this.runtime.services.delete(record.key);
+    let task: Promise<void> | undefined;
+    for (const record of records) {
+      const result = this.runtime.notify(record.key);
+      if (isThenable(result)) task = task ? task.then(() => result) : result;
+    }
+    return task;
   }
-  return task;
-}
+// }
 ```
 
 先删掉全部记录、再逐个通知，是为了让收到通知的 fiber 看到的环境已经完整地反映了这次退出。之后 `provide` effect 的 disposer 再调用 `removeService()` 时，记录已经不在，什么也不做。
@@ -34,40 +36,44 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 停用（`deactivate`，回到 `waiting`）和卸载（`dispose`，进入 `disposed`）走同一条路径 `#shutdown()`，只是终点不同：
 
 ``` {.ts #fiber/exit .redefine}
-deactivate(): void | Promise<void> {
-  if (this.state === 'disposed' || this.state === 'waiting') return;
-  if (this.#closing) return this.#closing;
-  return this.#trackClosing(this.#shutdown('waiting'));
-}
-
-dispose(): void | Promise<void> {
-  if (this.state === 'disposed') return this.#closing ?? undefined;
-  const closing = this.#closing;
-  if (closing) {
-    this.state = 'disposed';
-    const release = () => this.#release('disposed');
-    return this.#trackClosing(closing.then(release, release));
+// export class Fiber {
+  deactivate(): void | Promise<void> {
+    if (this.state === 'disposed' || this.state === 'waiting') return;
+    if (this.#closing) return this.#closing;
+    return this.#trackClosing(this.#shutdown('waiting'));
   }
-  return this.#trackClosing(this.#shutdown('disposed'));
-}
 
-#release(next: 'waiting' | 'disposed'): void | Promise<void> {
-  return andFinally(
-    () => this.#teardown(),
-    () => {
-      this.committed.clear();
-      if (next === 'disposed') this.#detach();
-      else if (this.state !== 'disposed') this.state = 'waiting';
-    },
-  );
-}
+  dispose(): void | Promise<void> {
+    if (this.state === 'disposed') return this.#closing ?? undefined;
+    const closing = this.#closing;
+    if (closing) {
+      this.state = 'disposed';
+      const release = () => this.#release('disposed');
+      return this.#trackClosing(closing.then(release, release));
+    }
+    return this.#trackClosing(this.#shutdown('disposed'));
+  }
+
+  #release(next: 'waiting' | 'disposed'): void | Promise<void> {
+    return andFinally(
+      () => this.#teardown(),
+      () => {
+        this.committed.clear();
+        if (next === 'disposed') this.#detach();
+        else if (this.state !== 'disposed') this.state = 'waiting';
+      },
+    );
+  }
+// }
 ```
 
 ``` {.ts #fiber/shutdown}
-#shutdown(next: 'waiting' | 'disposed'): void | Promise<void> {
-  if (next === 'disposed') this.state = 'disposed';
-  return andThen(this.#withdrawServices(), () => this.#release(next));
-}
+// export class Fiber {
+  #shutdown(next: 'waiting' | 'disposed'): void | Promise<void> {
+    if (next === 'disposed') this.state = 'disposed';
+    return andThen(this.#withdrawServices(), () => this.#release(next));
+  }
+// }
 ```
 
 `#shutdown()` 分两步：

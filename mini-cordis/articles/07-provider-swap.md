@@ -44,25 +44,27 @@ consumer 的 `apply` 又被执行了一次，这次 `ctx.get('tools')` 返回 re
 Fiber 在开始激活时把依赖对应的 service 记进 `committed`。每次 `provide` 都会新建一个 `ServiceRecord`，这个对象本身就代表 provider 的这一次提供；环境里的记录和 `committed` 里的不是同一个对象时，这个 fiber 需要重新评估：
 
 ``` {.ts #fiber/service-change .redefine}
-#committedMatches(): boolean {
-  return this.deps.every((key) => this.committed.get(key) === this.runtime.services.get(key));
-}
-
-onServiceChange(): void | Promise<void> {
-  if (this.state === 'disposed') return;
-  if (this.state === 'active' || this.state === 'loading') {
-    if (this.#depsReady() && this.#committedMatches()) return;
-    return andThen(this.deactivate(), () => this.#afterDeactivate());
+// export class Fiber {
+  #committedMatches(): boolean {
+    return this.deps.every((key) => this.committed.get(key) === this.runtime.services.get(key));
   }
-  if (this.state === 'waiting') return this.#afterDeactivate();
-}
 
-#afterDeactivate(): void | Promise<void> {
-  if (this.state !== 'waiting') return;
-  if (this.#depsReady()) return this.schedule();
-  this.state = 'waiting';
-  this.committed.clear();
-}
+  onServiceChange(): void | Promise<void> {
+    if (this.state === 'disposed') return;
+    if (this.state === 'active' || this.state === 'loading') {
+      if (this.#depsReady() && this.#committedMatches()) return;
+      return andThen(this.deactivate(), () => this.#afterDeactivate());
+    }
+    if (this.state === 'waiting') return this.#afterDeactivate();
+  }
+
+  #afterDeactivate(): void | Promise<void> {
+    if (this.state !== 'waiting') return;
+    if (this.#depsReady()) return this.schedule();
+    this.state = 'waiting';
+    this.committed.clear();
+  }
+// }
 ```
 
 `#committedMatches()` 逐个比较 `committed` 里的记录和环境当前的记录。比较的是 `ServiceRecord` 对象本身，所以即使新 provider 提供的值恰好和旧值相同，也算一次更换。
@@ -72,19 +74,21 @@ onServiceChange(): void | Promise<void> {
 `deactivate()` 和第 2 章的 `dispose()` 相似：逆序清理这次激活登记的 effect，只是终点是 `waiting`，fiber 留在树上。清理结束后清空 `committed`；清理期间如果有人调用了 `dispose()`，状态已经是 `disposed`，就不再改回 `waiting`。已经有退出在进行时，直接返回那次退出：
 
 ``` {.ts #fiber/exit .append}
-deactivate(): void | Promise<void> {
-  if (this.state === 'disposed' || this.state === 'waiting') return;
-  if (this.#closing) return this.#closing;
-  return this.#trackClosing(
-    andFinally(
-      () => this.#teardown(),
-      () => {
-        this.committed.clear();
-        if (this.state !== 'disposed') this.state = 'waiting';
-      },
-    ),
-  );
-}
+// export class Fiber {
+  deactivate(): void | Promise<void> {
+    if (this.state === 'disposed' || this.state === 'waiting') return;
+    if (this.#closing) return this.#closing;
+    return this.#trackClosing(
+      andFinally(
+        () => this.#teardown(),
+        () => {
+          this.committed.clear();
+          if (this.state !== 'disposed') this.state = 'waiting';
+        },
+      ),
+    );
+  }
+// }
 ```
 
 第 8 章会让 `deactivate()` 和 `dispose()` 共用同一条退出路径，并先撤走 fiber 自己提供的 service。

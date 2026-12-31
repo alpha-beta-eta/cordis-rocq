@@ -63,9 +63,11 @@ const CANCELLED = Symbol('cancelled');
 为此 `Fiber` 增加三个字段：
 
 ``` {.ts #fiber/fields .append}
-#activation = 0;
-#stale = false;
-#run: Promise<void> | null = null;
+// export class Fiber {
+  #activation = 0;
+  #stale = false;
+  #run: Promise<void> | null = null;
+// }
 ```
 
 `#activation` 是激活编号，每次开始加载或开始停用都加一；一次加载记下开始时的编号，结束时编号变了就说明过期。`#stale` 表示当前这次激活已经作废。`#run` 保存正在进行的异步加载。
@@ -75,56 +77,58 @@ const CANCELLED = Symbol('cancelled');
 `schedule()` 在第 6 章的版本上增加激活编号，并把异步结果交给 `#finishAsync()`：
 
 ``` {.ts #fiber/schedule .redefine}
-schedule(): void | Promise<void> {
-  if (this.state === 'disposed') return;
-  if (!this.#depsReady()) {
-    this.state = 'waiting';
-    return;
-  }
-  const token = ++this.#activation;
-  this.#stale = false;
-  this.state = 'loading';
-  this.committed = new Map(this.deps.map((key) => [key, this.runtime.services.get(key)!]));
-
-  let value: PluginResult;
-  try {
-    value = this.apply!(this.ctx);
-    if (!isThenable(value)) this.#adoptResult(value);
-  } catch (error) {
-    this.#stale = true;
-    return this.#failSync(error);
-  }
-  if (isThenable(value)) {
-    this.#run = this.#finishAsync(value, token);
-    return this.runtime.track(this.#run);
-  }
-  this.state = 'active';
-}
-
-#depsReady(): boolean {
-  return this.deps.every((key) => this.runtime.services.has(key));
-}
-
-async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> {
-  const current = () => token === this.#activation && this.state !== 'disposed';
-  try {
-    const value = await promise;
-    if (!current()) return;
-    this.#adoptResult(value);
-    if (current()) this.state = 'active';
-  } catch (error) {
-    if (!current()) return;
-    this.#stale = true;
-    try {
-      await this.#trackClosing(this.#teardown());
-    } catch (cleanupError) {
-      this.runtime.errors.push(cleanupError);
+// export class Fiber {
+  schedule(): void | Promise<void> {
+    if (this.state === 'disposed') return;
+    if (!this.#depsReady()) {
+      this.state = 'waiting';
+      return;
     }
-    if (this.state !== 'disposed') this.state = 'failed';
-    this.recordError(error);
-    this.#detach();
+    const token = ++this.#activation;
+    this.#stale = false;
+    this.state = 'loading';
+    this.committed = new Map(this.deps.map((key) => [key, this.runtime.services.get(key)!]));
+
+    let value: PluginResult;
+    try {
+      value = this.apply!(this.ctx);
+      if (!isThenable(value)) this.#adoptResult(value);
+    } catch (error) {
+      this.#stale = true;
+      return this.#failSync(error);
+    }
+    if (isThenable(value)) {
+      this.#run = this.#finishAsync(value, token);
+      return this.runtime.track(this.#run);
+    }
+    this.state = 'active';
   }
-}
+
+  #depsReady(): boolean {
+    return this.deps.every((key) => this.runtime.services.has(key));
+  }
+
+  async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> {
+    const current = () => token === this.#activation && this.state !== 'disposed';
+    try {
+      const value = await promise;
+      if (!current()) return;
+      this.#adoptResult(value);
+      if (current()) this.state = 'active';
+    } catch (error) {
+      if (!current()) return;
+      this.#stale = true;
+      try {
+        await this.#trackClosing(this.#teardown());
+      } catch (cleanupError) {
+        this.runtime.errors.push(cleanupError);
+      }
+      if (this.state !== 'disposed') this.state = 'failed';
+      this.recordError(error);
+      this.#detach();
+    }
+  }
+// }
 ```
 
 `#finishAsync()` 等 `apply` 的 Promise 结束，然后检查编号：
@@ -140,13 +144,15 @@ async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> 
 `#assertCanEffect()` 多了一行：
 
 ``` {.ts #fiber/assert-effect .redefine}
-#assertCanEffect(): void {
-  if (this.state === 'disposed') throw new Error('context is already disposed');
-  if (this.state !== 'loading' && this.state !== 'active') {
-    throw new Error('cannot create effect on inactive context');
+// export class Fiber {
+  #assertCanEffect(): void {
+    if (this.state === 'disposed') throw new Error('context is already disposed');
+    if (this.state !== 'loading' && this.state !== 'active') {
+      throw new Error('cannot create effect on inactive context');
+    }
+    if (this.#stale) throw CANCELLED;
   }
-  if (this.#stale) throw CANCELLED;
-}
+// }
 ```
 
 `slow` 在 `delay(10)` 之后调用 `ctx.effect()`，这里抛出 `CANCELLED`，打断 `apply` 的剩余部分，注册不会落到 A 上。`ctx.get('tools')` 不会抛错，它仍然返回 `committed` 里的 A；插件如果拿着 A 直接修改、不经过 `ctx.effect()`，runtime 管不到，这和第 5、12 章说的边界相同。
@@ -158,17 +164,19 @@ async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> 
 第 8 章的 `#shutdown()` 改成下面这样。`#release()`、`deactivate()` 和 `dispose()` 不变：
 
 ``` {.ts #fiber/shutdown .redefine}
-#shutdown(next: 'waiting' | 'disposed'): void | Promise<void> {
-  const pending = this.state === 'loading' ? this.#run : null;
-  if (next === 'disposed') this.state = 'disposed';
-  this.#activation += 1;
-  this.#stale = true;
-  const release = () => {
-    this.#run = null;
-    return this.#release(next);
-  };
-  return andThen(this.#withdrawServices(), () => (pending ? pending.then(release) : release()));
-}
+// export class Fiber {
+  #shutdown(next: 'waiting' | 'disposed'): void | Promise<void> {
+    const pending = this.state === 'loading' ? this.#run : null;
+    if (next === 'disposed') this.state = 'disposed';
+    this.#activation += 1;
+    this.#stale = true;
+    const release = () => {
+      this.#run = null;
+      return this.#release(next);
+    };
+    return andThen(this.#withdrawServices(), () => (pending ? pending.then(release) : release()));
+  }
+// }
 ```
 
 与第 8 章相比多了三件事：编号加一、标记 `#stale`，使正在进行的加载过期；如果正处在异步加载中，等 `#run` 结束后再清理。等待是必要的：如果不等，`#release()` 会立即把 fiber 放回 `waiting`；依赖一旦重新就绪，`schedule()` 就开始新一次加载，并把 `#stale` 重置为 `false`。这时旧的 `apply` 还没结束，它之后调用的 `ctx.effect()` 会通过检查、登记到新一次激活里，等于同一个插件同时跑着两份 `apply`。等旧加载结束再清理，`#effects` 里就是这次加载留下的全部记录，新的加载也只会在旧加载退场之后开始。

@@ -84,34 +84,36 @@ interface ServiceRecord {
 ```
 
 ``` {.ts #runtime/members .append}
-readonly services = new Map<string, ServiceRecord>();
+// export class Runtime {
+  readonly services = new Map<string, ServiceRecord>();
 
-notify(key: string): void | Promise<void> {
-  let task: Promise<void> | undefined;
-  for (const fiber of [...this.fibers]) {
-    if (fiber.state === 'disposed' || !fiber.deps.includes(key)) continue;
-    let result: void | Promise<void>;
-    try {
-      result = fiber.onServiceChange();
-    } catch (error) {
-      fiber.recordError(error);
-      continue;
-    }
-    if (isThenable(result)) {
-      const safe = Promise.resolve(result).catch((error) => {
+  notify(key: string): void | Promise<void> {
+    let task: Promise<void> | undefined;
+    for (const fiber of [...this.fibers]) {
+      if (fiber.state === 'disposed' || !fiber.deps.includes(key)) continue;
+      let result: void | Promise<void>;
+      try {
+        result = fiber.onServiceChange();
+      } catch (error) {
         fiber.recordError(error);
-      });
-      task = task ? task.then(() => safe) : safe;
+        continue;
+      }
+      if (isThenable(result)) {
+        const safe = Promise.resolve(result).catch((error) => {
+          fiber.recordError(error);
+        });
+        task = task ? task.then(() => safe) : safe;
+      }
     }
+    return task;
   }
-  return task;
-}
 
-removeService(record: ServiceRecord): void | Promise<void> {
-  if (this.services.get(record.key) !== record) return;
-  this.services.delete(record.key);
-  return this.notify(record.key);
-}
+  removeService(record: ServiceRecord): void | Promise<void> {
+    if (this.services.get(record.key) !== record) return;
+    this.services.delete(record.key);
+    return this.notify(record.key);
+  }
+// }
 ```
 
 `notify(key)` 找出所有声明依赖 `key` 的 fiber，调用它们的 `onServiceChange()`（末尾先给出最简单的版本，第 7 章补全）。某个 fiber 的反应出错只记在它自己身上，不影响通知其他 fiber；返回的 Promise 在所有异步反应结束后完成。第 2 章的 `runtime.fibers` 在这里第一次派上用场。
@@ -119,64 +121,72 @@ removeService(record: ServiceRecord): void | Promise<void> {
 `Fiber` 增加两个字段。`deps` 是插件声明的依赖；`committed` 记录本次激活时实际拿到的 service：第 7 章用它判断 provider 是否换过，第 8 章用它让清理函数读到原来的实例：
 
 ``` {.ts #fiber/fields .append}
-readonly deps: string[];
-committed = new Map<string, ServiceRecord>();
+// export class Fiber {
+  readonly deps: string[];
+  committed = new Map<string, ServiceRecord>();
+// }
 ```
 
 构造函数比第 2 章多读一个 `inject`，子 fiber 一开始处于 `waiting`，由 `schedule()` 决定能否加载：
 
 ``` {.ts #fiber/constructor .redefine}
-constructor(runtime: Runtime, parent: Fiber | null, plugin: Plugin | null) {
-  this.runtime = runtime;
-  this.parent = parent;
-  this.apply = plugin && (typeof plugin === 'function' ? plugin : plugin.apply);
-  this.name = plugin ? plugin.name || 'anonymous' : 'root';
-  this.deps = [...(plugin?.inject ?? [])];
-  this.id = runtime.nextContextId();
-  this.ctx = new Context(runtime, this);
-  this.state = parent ? 'waiting' : 'active';
-  if (parent) runtime.fibers.add(this);
-}
+// export class Fiber {
+  constructor(runtime: Runtime, parent: Fiber | null, plugin: Plugin | null) {
+    this.runtime = runtime;
+    this.parent = parent;
+    this.apply = plugin && (typeof plugin === 'function' ? plugin : plugin.apply);
+    this.name = plugin ? plugin.name || 'anonymous' : 'root';
+    this.deps = [...(plugin?.inject ?? [])];
+    this.id = runtime.nextContextId();
+    this.ctx = new Context(runtime, this);
+    this.state = parent ? 'waiting' : 'active';
+    if (parent) runtime.fibers.add(this);
+  }
+// }
 ```
 
 `schedule()` 在依赖不齐时停在 `waiting`；依赖齐了，先把当前的 service 记进 `committed`，再执行插件：
 
 ``` {.ts #fiber/schedule .redefine}
-schedule(): void | Promise<void> {
-  if (this.state === 'disposed') return;
-  if (!this.#depsReady()) {
-    this.state = 'waiting';
-    return;
+// export class Fiber {
+  schedule(): void | Promise<void> {
+    if (this.state === 'disposed') return;
+    if (!this.#depsReady()) {
+      this.state = 'waiting';
+      return;
+    }
+    this.state = 'loading';
+    this.committed = new Map(this.deps.map((key) => [key, this.runtime.services.get(key)!]));
+    try {
+      this.#adoptResult(this.apply!(this.ctx));
+    } catch (error) {
+      return this.#failSync(error);
+    }
+    this.state = 'active';
   }
-  this.state = 'loading';
-  this.committed = new Map(this.deps.map((key) => [key, this.runtime.services.get(key)!]));
-  try {
-    this.#adoptResult(this.apply!(this.ctx));
-  } catch (error) {
-    return this.#failSync(error);
-  }
-  this.state = 'active';
-}
 
-#depsReady(): boolean {
-  return this.deps.every((key) => this.runtime.services.has(key));
-}
+  #depsReady(): boolean {
+    return this.deps.every((key) => this.runtime.services.has(key));
+  }
+// }
 ```
 
 每次 `ctx.provide()` 都作为一个 effect 执行：登记 service，通知依赖它的 fiber；disposer 撤走 service 并再通知一次。撤走时的这个通知暂时不会引起任何变化，第 7 章才让已激活的 fiber 对它作出反应：
 
 ``` {.ts #fiber/provide}
-provide(key: string, value: unknown): Disposer {
-  return this.effect(() => {
-    if (this.runtime.services.has(key)) {
-      throw new Error(`service "${key}" is already provided`);
-    }
-    const record: ServiceRecord = { key, value, owner: this };
-    this.runtime.services.set(key, record);
-    this.runtime.track(this.runtime.notify(key));
-    return () => this.runtime.removeService(record);
-  }, `provide(${key})`);
-}
+// export class Fiber {
+  provide(key: string, value: unknown): Disposer {
+    return this.effect(() => {
+      if (this.runtime.services.has(key)) {
+        throw new Error(`service "${key}" is already provided`);
+      }
+      const record: ServiceRecord = { key, value, owner: this };
+      this.runtime.services.set(key, record);
+      this.runtime.track(this.runtime.notify(key));
+      return () => this.runtime.removeService(record);
+    }, `provide(${key})`);
+  }
+// }
 ```
 
 如果 key 已经被占用，`provide` 在 effect 里抛错；当前插件还在加载阶段，第 3 章的回滚会撤掉它已经做的事。
@@ -184,31 +194,37 @@ provide(key: string, value: unknown): Disposer {
 `ctx.get(key)` 优先读 `committed` 里登记的那份实例；没有声明依赖的 key 读取当前环境。第 8 章会用到第一种情况，第 12 章会看第二种情况的问题：
 
 ``` {.ts #fiber/get}
-get(key: string): unknown {
-  const committed = this.committed.get(key);
-  if (committed) return committed.value;
-  return this.runtime.services.get(key)?.value;
-}
+// export class Fiber {
+  get(key: string): unknown {
+    const committed = this.committed.get(key);
+    if (committed) return committed.value;
+    return this.runtime.services.get(key)?.value;
+  }
+// }
 ```
 
 `Context` 增加两个转发：
 
 ``` {.ts #context/members .append}
-provide(key: string, value: unknown): Disposer {
-  return this.fiber.provide(key, value);
-}
+// export class Context {
+  provide(key: string, value: unknown): Disposer {
+    return this.fiber.provide(key, value);
+  }
 
-get(key: string): unknown {
-  return this.fiber.get(key);
-}
+  get(key: string): unknown {
+    return this.fiber.get(key);
+  }
+// }
 ```
 
 最后是 `notify()` 调用的 `onServiceChange()`。这里先只处理一种情况：在 `waiting` 的 fiber 发现依赖齐了，就重新 `schedule()`。已经激活的 fiber 对 provider 的变化还没有反应，第 7 章再补上：
 
 ``` {.ts #fiber/service-change}
-onServiceChange(): void | Promise<void> {
-  if (this.state === 'waiting' && this.#depsReady()) return this.schedule();
-}
+// export class Fiber {
+  onServiceChange(): void | Promise<void> {
+    if (this.state === 'waiting' && this.#depsReady()) return this.schedule();
+  }
+// }
 ```
 
 ## 完整的 `src/06-service.ts`

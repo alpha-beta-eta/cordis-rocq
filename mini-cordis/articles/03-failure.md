@@ -20,34 +20,36 @@ install((ctx) => {
 所以在把错误抛给调用方之前，要先撤掉这次加载已经登记过的 effect。第 2 章的 `schedule()` 在 `apply` 抛错时调用 `#failSync()`，它标记 `failed`、记录错误、把 fiber 摘下，然后抛错，却没有撤销已经登记的 effect，也就是上面这种情况。下面改写它：
 
 ``` {.ts #fiber/fail-sync .redefine}
-recordError(error: unknown): void {
-  this.error = error;
-  if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error);
-}
+// export class Fiber {
+  recordError(error: unknown): void {
+    this.error = error;
+    if (!this.runtime.errors.includes(error)) this.runtime.errors.push(error);
+  }
 
-#failSync(error: unknown): void | Promise<void> {
-  const finish = () => {
-    if (this.state !== 'disposed') this.state = 'failed';
-    this.recordError(error);
-    this.#detach();
-  };
-  let cleanup: void | Promise<void> = undefined;
-  try {
-    cleanup = this.#teardown();
-  } catch (cleanupError) {
-    this.runtime.errors.push(cleanupError);
+  #failSync(error: unknown): void | Promise<void> {
+    const finish = () => {
+      if (this.state !== 'disposed') this.state = 'failed';
+      this.recordError(error);
+      this.#detach();
+    };
+    let cleanup: void | Promise<void> = undefined;
+    try {
+      cleanup = this.#teardown();
+    } catch (cleanupError) {
+      this.runtime.errors.push(cleanupError);
+    }
+    if (isThenable(cleanup)) {
+      return this.#trackClosing(
+        Promise.resolve(cleanup).then(finish, (cleanupError) => {
+          this.runtime.errors.push(cleanupError);
+          finish();
+        }),
+      );
+    }
+    finish();
+    throw error;
   }
-  if (isThenable(cleanup)) {
-    return this.#trackClosing(
-      Promise.resolve(cleanup).then(finish, (cleanupError) => {
-        this.runtime.errors.push(cleanupError);
-        finish();
-      }),
-    );
-  }
-  finish();
-  throw error;
-}
+// }
 ```
 
 回滚用的就是卸载时的 `#teardown()`，按逆序撤销已经登记的 effect。之后 fiber 标成 `failed`，错误记进 `runtime.errors`（同一个错误对象只记一次），fiber 从树上摘下，最后把原始错误抛给调用方。`install()` 的调用方看到 `missing config`，环境里也不会留下半截状态。清理中某个 disposer 也抛错时，这个错误另外记入 `runtime.errors`，不会盖掉最初的错误。
@@ -66,6 +68,24 @@ recordError(error: unknown): void {
 例外是正在执行、中途抛错的那个 generator effect：它已 yield 的步骤由 `#fillRecord()` 交给 `track()` 在后台撤销，原始错误照常同步抛出（见下文）。要等这部分清理结束，用 `await app.settle()`。
 
 异步回滚本身也是一次退出：fiber 正在撤销自己做过的修改，只是终点是 `failed`。所以它和卸载一样登记在 `#closing` 上（第 2 章）。回滚期间有人调用 `ctx.dispose()`，`dispose()` 会等回滚结束才返回；`await` 之后，插件登记过的修改都已撤销，可以放心地修好配置再装一次。fiber 此时保持 `disposed`，不再改成 `failed`，错误照样记入 `runtime.errors`：`disposed` 是终态，之后不会再变。
+
+`dispose()` 这时要处理一种第 2 章还没出现的情况：已经有别的退出在进行。它不能立刻再清理一遍，而是等那次退出结束后再清理剩下的 effect、把 fiber 摘下：
+
+``` {.ts #fiber/exit .redefine}
+// export class Fiber {
+  dispose(): void | Promise<void> {
+    if (this.state === 'disposed') return this.#closing ?? undefined;
+    const closing = this.#closing;
+    this.state = 'disposed';
+    const release = () =>
+      andFinally(
+        () => this.#teardown(),
+        () => this.#detach(),
+      );
+    return this.#trackClosing(closing ? closing.then(release, release) : release());
+  }
+// }
+```
 
 mini-cordis 这样做是为了让同步路径保持同步：调用方不必为了少数异步清理把每次 `plugin()` 都当成异步调用。代价是调用方不能只靠 `try/catch` 判断插件是否装好，稳妥的写法是 `await app.settle()` 之后检查 `ctx.state` 和 `runtime.errors`。表中第二行（`plugin()` 正常返回、清理后停在 `failed`）由第 10 章的测试检查；后面的最后一个测试检查异步回滚期间被卸载的情况。
 
@@ -100,40 +120,42 @@ ctx.effect(function* () {
 runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 disposer 就存起来，再继续执行下一段。如果 `connection.subscribe('')` 抛错，`#fillRecord()` 先逆序执行已经收集的 disposer，再把错误抛出去。连接的关闭函数已经收集到了，所以连接仍会被关闭。下面在第 2 章的 `#fillRecord()` 上加上这层保护：
 
 ``` {.ts #fiber/fill-record .redefine}
-#fillRecord(record: EffectRecord, value: EffectResult): void {
-  if (value == null) return;
-  if (typeof value === 'function') {
-    record.dispose = value;
-    return;
-  }
-  if (!isIterator(value)) return;
-  const disposers: Disposer[] = [];
-  const undo = () =>
-    chainTasks(
-      disposers
-        .slice()
-        .reverse()
-        .map((disposer) => () => disposer()),
-    );
-  try {
-    while (true) {
-      const step = value.next();
-      if (step.done) break;
-      if (typeof step.value !== 'function') {
-        throw new TypeError('generator effect must yield disposers');
-      }
-      disposers.push(step.value);
+// export class Fiber {
+  #fillRecord(record: EffectRecord, value: EffectResult): void {
+    if (value == null) return;
+    if (typeof value === 'function') {
+      record.dispose = value;
+      return;
     }
-  } catch (error) {
+    if (!isIterator(value)) return;
+    const disposers: Disposer[] = [];
+    const undo = () =>
+      chainTasks(
+        disposers
+          .slice()
+          .reverse()
+          .map((disposer) => () => disposer()),
+      );
     try {
-      this.runtime.track(undo());
-    } catch (cleanupError) {
-      this.runtime.errors.push(cleanupError);
+      while (true) {
+        const step = value.next();
+        if (step.done) break;
+        if (typeof step.value !== 'function') {
+          throw new TypeError('generator effect must yield disposers');
+        }
+        disposers.push(step.value);
+      }
+    } catch (error) {
+      try {
+        this.runtime.track(undo());
+      } catch (cleanupError) {
+        this.runtime.errors.push(cleanupError);
+      }
+      throw error;
     }
-    throw error;
+    record.dispose = undo;
   }
-  record.dispose = undo;
-}
+// }
 ```
 
 几个细节：
