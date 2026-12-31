@@ -1,10 +1,27 @@
 # mini-cordis（十三）：dsh 场景
 
-现在把 mini-cordis 放回最初的问题，dsh 怎样在运行中替换 `tools` provider，而不中断会话和任务。
+走到这一步，现在终于可以将 mini-cordis 放回最初的问题，dsh 怎样在运行中替换 `tools` provider，而不中断会话和任务。
 
 ## 一个小型 harness
 
 `test/13-dsh.test.ts` 的第一个测试里有三个东西，`session` 插件维持会话并持有长期状态；`provider` 插件创建 `ToolRegistry`，用 `ctx.provide('tools', registry)` 提供它；`testRunnerPlugin` 声明 `inject: ['tools']`，向当前 registry 注册 `run_tests`。
+
+```text
++--------------------+
+| session plugin     |   stays active through provider swaps
++--------------------+
+
++--------------------+   provides   +----------------------+
+| provider A / B     | -----------> | service: 'tools'     |
+|                    |              | ToolRegistry A / B   |
++--------------------+              +----------------------+
+                                              ^
+                                              | inject: ['tools']
+                                   +----------------------+
+                                   | testRunnerPlugin     |
+                                   | registers run_tests  |
+                                   +----------------------+
+```
 
 测试先启动 session，再启动 provider A，然后启动 testRunner，由它向 registry A 注册 `run_tests`。通过 registry A 调用 `run_tests` 返回 `all tests passed` 后，卸载 provider A，旧的 `run_tests` 被注销；接着启动 provider B，testRunner 重新激活并向 registry B 注册 `run_tests`。会话保持 `active`，消息内容没有变化，通过 registry B 再次调用 `run_tests` 得到同样结果。
 
@@ -21,6 +38,24 @@ session 不依赖 `tools`，替换时不受影响是理所当然的。更难的�
 3. 新的调用改由 provider B 提供。
 
 第 1 条来自注销，testRunner 停用时先从 registry A 删掉 `run_tests`。第 2 条需要插件配合，testRunner 记下正在执行的调用，disposer 先注销、再返回一个等这些调用结束的 Promise。第 8 章的退出顺序保证 provider A 等 testRunner 的异步清理完成之后，才执行自己的 disposer。第 3 条就是第 7 章的重新激活。
+
+```text
+old call A starts
+  |
+  +-> unload provider A
+        testRunner unregisters run_tests from A
+        testRunner waits for inflight call
+        provider A waits for testRunner cleanup
+  |
+  +-> old call A finishes
+        testRunner cleanup finishes
+        provider A stops
+  |
+  +-> install provider B
+        testRunner activates, registers run_tests in B
+  |
+  +-> new call B starts, finishes
+```
 
 ```ts
 const inflight = new Set<Promise<string>>();
@@ -50,24 +85,24 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 
 ## 系列的机制总结
 
-| 机制 | 保证 |
-|---|---|
-| `ctx.effect` 返回 disposer | 插件能撤销自己注册过的修改 |
-| 逆序清理、generator 逐步 yield | 后建立的先撤销，初始化失败能回滚 |
-| `provide` / `inject` 与等待 | 插件只声明依赖，由 runtime 安排加载 |
-| `committed` 视图与重新激活 | provider 更换后 consumer 自动跟上 |
-| 先撤 service 再清理 | consumer 在 provider 关闭前完成清理 |
-| 子 fiber | 长期状态与短生命周期注册分开 |
-| 异步加载与过期取消 | 加载过程中的环境变化不污染结果 |
-| 异步 disposer + 退出顺序 | provider 等 consumer 的在途工作收尾后再关闭 |
+| 机制                           | 保证                                        |
+|--------------------------------|---------------------------------------------|
+| `ctx.effect` 返回 disposer     | 插件能撤销自己注册过的修改                  |
+| 逆序清理、generator 逐步 yield | 后建立的先撤销，初始化失败能回滚            |
+| `provide` / `inject` 与等待    | 插件只声明依赖，由 runtime 安排加载         |
+| `committed` 视图与重新激活     | provider 更换后 consumer 自动跟上           |
+| 先撤 service 再清理            | consumer 在 provider 关闭前完成清理         |
+| 子 fiber                       | 长期状态与短生命周期注册分开                |
+| 异步加载与过期取消             | 加载过程中的环境变化不污染结果              |
+| 异步 disposer + 退出顺序       | provider 等 consumer 的在途工作收尾后再关闭 |
 
 形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理。继续深入可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现里的配置、隔离、异步和错误处理。
 
-这些机制全部在第 11 章写出的 `src/11-child-fiber.ts` 里，五百多行；第 12、13 章的测试直接导入它，没有再改动运行时。
+这些机制应当都在第 11 章写出的 `src/11-child-fiber.ts` 里。
 
 ## 测试
 
-测试直接导入第 11 章的 `src/11-child-fiber.ts`。
+测试导入第 11 章的 `src/11-child-fiber.ts`。
 
 ```sh
 node --test test/13-dsh.test.ts

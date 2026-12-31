@@ -17,11 +17,27 @@ const consumer = app.plugin({
 
 如果加载时 registry A 存在，这次注册通过 `ctx.effect()` 注册，之后 provider A 卸载、provider B 安装，插件没有声明依赖，保持 `active`，A 里的注册留着，B 里没有 `run_tests`。这是缺少 `inject` 造成的边界。
 
+```text
+load (tools -> A):
+  consumer: active  [deps: none]
+  ctx.get('tools') -> A; registers run_tests in A
+  A: [run_tests]    B: []
+
+unload A:
+  tools -> none
+  consumer not notified (no inject), still active
+  A: [run_tests]    B: []
+
+install B (tools -> B):
+  consumer not notified, still active
+  A: [run_tests]    B: []        <-- stale registration stays in A
+```
+
 另一个独立的问题是绕过 `ctx.effect()` 直接修改对象，这种修改没有恢复记录，卸载后会留下，第 5 章已经讨论过。`test/12-boundaries.test.ts` 的第一个测试展示缺少 `inject` 的结果。
 
 ## disposer 关闭了错误对象
 
-runtime 能做的只有调用插件提交的函数。这个插件：
+Runtime 能做的只有调用插件提交的函数。这个插件：
 
 ```ts
 ctx.effect(() => {
@@ -53,7 +69,7 @@ const app = install(
 );
 ```
 
-第一个插件等 `b`，第二个插件等 `a`，谁都不会先动，两个 fiber 都停在 `waiting`。`test/12-boundaries.test.ts` 检查了这个状态。拆分插件、让依赖无环，由作者决定。
+第一个插件等 `b`，第二个插件等 `a`，谁都不会先动，两个 fiber 都停在 `waiting`。`test/12-boundaries.test.ts` 检查了这个状态。如何拆分插件，如何让依赖无环，只能由作者来决策。
 
 ## emission
 
