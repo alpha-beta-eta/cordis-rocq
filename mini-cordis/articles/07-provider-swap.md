@@ -1,4 +1,4 @@
-# mini-cordis（七）：provider 替换
+# 7. provider 替换
 
 第 6 章的 `onServiceChange()` 只唤醒处在 `waiting` 的 fiber，这种情况下，当 provider 卸掉之后，已经激活的 consumer 不会有有任何反应，仍是 `active`，注册在旧工具表里的 `run_tests` 也留在那里。要让 consumer 跟随 provider 的变化，旧 provider 卸掉时得停用它、让它切换到 `waiting` 状态，待新 provider 装上后再重新激活。
 
@@ -53,7 +53,7 @@ consumer 的 `apply` 又被执行了一次，这次 `ctx.get('tools')` 返回 re
    tools -> registryA        tools -> none            tools -> registryB
 ```
 
-## 视图
+## committed 视图
 
 Fiber 在开始激活时把依赖对应的 service 记进 `committed`。每次 `provide` 都会新建一个 `ServiceRecord`，这个对象自身代表 provider 的这一次提供；环境里的记录和 `committed` 里的不是同一个对象时，这个 fiber 需要重新评估：
 

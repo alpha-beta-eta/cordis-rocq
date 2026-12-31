@@ -1,4 +1,4 @@
-# mini-cordis（九）：安装顺序无关性
+# 9. 安装顺序无关性
 
 用户通常只写一个 plugin 清单，plugin 按什么次序加载，不应当影响最后的结果。用第 8 章的 `src/08-exit-order.ts`，可以检查同步 plugin 以不同顺序安装时是否做到了这一点；异步操作谁先完成的情况，到此时现在还没有，只得等有了异步加载之后再测。
 
@@ -44,7 +44,7 @@ observations.push({
 
 这个测试只是一个例子，在例子的设置中得到相同的结果，还不能仅凭此就说明所有 plugin 组合都如此。Cordis 在论文中的形式模型给出的是一般结论，从相同初始状态和相同的 plugin 清单、操作序列出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence，这就是 confluence。但这个定理是有前提的，如依赖声明完整、依赖无环、共享状态只经 context 修改、disposer 正确等，前提不满足时结论很可能不成立。实际上，在真实的 dsh 使用场景中，不成立的是非常多的，可以参见 vHarness。
 
-## 哪些机制在起作用
+## 起作用的机制
 
 这些测试只装不卸，用到的只是第 6 章的机制，依赖不满足的 plugin 停在 `waiting`，provider 就绪时 `notify()` 把它重新调度。第 7、8 章的 `committed` 比较和退出顺序要在有卸载、替换的场景里才起作用，它们保证换过 provider 的系统和一开始就装好的系统结果一致（第 7 章第三个测试、练习 2）。用户只需声明装哪些 plugin、每个 plugin 需要哪些 service，runtime 担保达到 quiet。
 

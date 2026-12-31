@@ -1,4 +1,4 @@
-# mini-cordis（十二）：边界与保障
+# 12. 边界与保障
 
 前面各章逐步增加保证。这些保证都有边界和例外，有些约定可以被故意违反，有些机制本身也超出模型的保护范围。
 
@@ -35,7 +35,7 @@ install B (tools -> B):
 
 另一个独立的问题是绕过 `ctx.effect()` 直接修改对象，这种修改没有恢复记录，卸载后会留下，第 5 章已经讨论过。`test/12-boundaries.test.ts` 的第一个测试展示缺少 `inject` 的结果。
 
-## disposer 关闭了错误对象
+## disposer 关闭的对象
 
 Runtime 能做的只有调用 plugin 提交的函数。这个 plugin：
 

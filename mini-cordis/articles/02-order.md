@@ -1,4 +1,4 @@
-# mini-cordis（二）：撤销的顺序
+# 2. 撤销的顺序
 
 上一章的成果是一套以注册与撤销 plugin 的 Context，但遗留了两个问题需要解决，本章来解决第一个：正确地撤销。撤销过程如果按注册顺序执行，有可能会出现出预料外的问题。下面给出例子来说明这个问题。
 
@@ -289,7 +289,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-### 子 plugin 也是一条 effect
+### 子 plugin 作为 effect
 
 在当前 fiber 下还可以创建一个子 fiber。装一个子 plugin 依然可以被看作一次可撤销的修改，所以它也可以用 `effect()` 注册，disposer 就是卸载该子 fiber：
 

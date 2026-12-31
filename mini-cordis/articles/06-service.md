@@ -1,4 +1,4 @@
-# mini-cordis（六）：service 与依赖
+# 6. service 与依赖
 
 前几个章节中，讨论的 plugin 都是独立的，一个 plugin 把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给 plugin 的。而代码组织与复用的需求，要求 plugin 能够把自己的能力提供给别的 plugin 使用，从而就需要在 plugin 之间建立依赖。
 

@@ -1,4 +1,4 @@
-# mini-cordis（一）：effect 与撤销
+# 1. effect 与撤销
 
 plugin 被安装时会对 runtime 做各种修改，如注册 tool，订阅某些事件，连接数据库等，当卸载 plugin 时，这些修改应当正确地被撤销，runtime 应当回到没安装该 plugin 时的状态。Cordis 用带撤销的 effect 来优雅地完成这件事。
 
@@ -20,7 +20,7 @@ tools.delete('run_tests');
 
 对了解编程语言中资源管理概念的读者，这种情况应当很熟悉，编程语言设计者们想出了很多方式来解决这类问题，`using`/`with` 语句、Go 的 `defer` 等，都旨在减轻程序员心智负担，自动地释放资源。Cordis 要解决的问题与之不完全相同，因此它另辟蹊径，用 `effect` 把资源管理的思路推广到 plugin 做的修改。与词法作用域不同，Cordis 的清理时机不由代码块边界决定，plugin 可能在 runtime 被停用、重新激活，修改之间还可能有依赖关系。
 
-## 将修改与撤销合而为一
+## 修改与撤销的统一
 
 `ctx.effect` 是 Cordis 为解决此种问题设计的 API，Cordis 要求 plugin 编写者将修改在 `effect` 里做，而撤销过程作为返回值被传递出来。runtime 需要做的就只是将这些返回值记录，卸载时逐个调用。
 

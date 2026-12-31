@@ -1,4 +1,4 @@
-# mini-cordis（十）：异步加载
+# 10. 异步加载
 
 到目前为止，plugin 在 `apply` 里同步完成所有工作，但真实 plugin 经常要等待，需要连接服务器、读取文件或发起网络请求。要让 plugin 能等待，`apply` 就要能返回 Promise；runtime 也要处理加载中途的变化，plugin 可能还没加载完，依赖它的 provider 就走了。本系列前面的章节已经涉及异步清理，只是还没有让 plugin 异步加载。
 
@@ -131,7 +131,7 @@ const CANCELLED = Symbol('cancelled');
 // }
 ```
 
-`#finishAsync()` 等 `apply` 返回的 Promise 结束后才决定这次加载如何结束，它先用 `current()` 确认自己是否还是当前这次激活，编号需要保持不变，fiber 也不能已经 `disposed`。如果已经过期，比如等待期间依赖被撤走或 plugin 被卸载，那么 Promise 无论成功、失败还是被 `CANCELLED` 打断，都应当直接返回，不处理状态，将结束交给发起停用或卸载的一方。
+`#finishAsync()` 等 `apply` 返回的 Promise 结束后才决定这次加载如何结束，它先用 `current()` 确认自己是否还是当前这次激活，编号需要保持不变，fiber 也不能已经 `disposed`。如果已经过期，比如等待期间依赖被撤销或 plugin 被卸载，那么 Promise 无论成功、失败还是被 `CANCELLED` 打断，都应当直接返回，不处理状态，将结束交给发起停用或卸载的一方。
 
 确认有效后，再看 Promise 的结果。成功时，把返回值注册成 effect（如果有），并把 fiber 标成 `active`。失败时回滚，先把 `#stale` 置为 `true`，这样回滚期间残留的旧 `apply` 再调用 `ctx.effect()` 会被拒绝；然后逆序清理已经注册的 effect。这次回滚同样挂在 `#closing` 上，所以回滚期间如果依赖变化，`deactivate()` 会直接等待，而不会重新清理或让失败的 plugin 重新加载。回滚结束后 fiber 停在 `failed`；如果回滚期间已经被卸载，就保持 `disposed`，Fiber 的错误保存下来。
 
@@ -212,7 +212,7 @@ with waiting (this chapter):
 
 同步 `apply` 报错仍然走第 3 章描述的路径，不经过 `#finishAsync()`。此时 `apply` 还没返回，`#run` 为空，`schedule()` 直接把错误交给 `#failSync()`。如果已经注册的 effect 全是同步的，回滚立刻完成，原始错误抛给 `plugin()` / `install()`；如果其中有异步 disposer，回滚会挂到 `#closing` 上，`plugin()` 正常返回，fiber 在清理期间保持 `loading`，结束后变成 `failed`，错误记入 `runtime.errors`。这些处理与前文没有变化。
 
-## 回到安装顺序
+## 异步下的安装顺序
 
 第 9 章只测了同步 plugin。有了异步加载，“谁先完成”也成了变量。最后一个测试把第 9 章的三个 plugin 都改成异步的，每个 plugin 先随机等待 0–4 毫秒再工作；6 种安装顺序各跑 4 轮，其中一半的轮次在随机时刻（多半仍在加载中途）卸载 `tools` plugin，再把同一个 plugin 重新装上。所有运行在 `settle()` 之后都应该得到同样的观察结果。
 

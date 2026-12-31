@@ -1,4 +1,4 @@
-# mini-cordis（十三）：dsh 场景
+# 13. dsh 场景
 
 走到这一步，现在终于可以将 mini-cordis 放回最初的问题，dsh 怎样在运行中替换 `tools` provider，而不中断会话和任务。
 

@@ -25,7 +25,7 @@
 ## 具体差异
 
 - **service 访问**。Cordis 通过 `Service` 类和 `ctx.tools` 属性暴露 service，支持对象形式的配置与隔离作用域；mini-cordis 用字符串 key、`ctx.provide()` 和 `ctx.get(key)`。
-- **service 退出**。Cordis 的提供者 disposer 在删除 binding 后等待 direct dependents 清理；mini-cordis 的 `#withdrawServices()` 在停用或卸载开始时先撤走该 fiber 的全部 service，`committed` 视图在 `#release()` 结束前继续提供原实例。
+- **service 退出**。Cordis 的提供者 disposer 在删除 binding 后等待 direct dependents 清理；mini-cordis 的 `#withdrawServices()` 在停用或卸载开始时先撤销该 fiber 的全部 service，`committed` 视图在 `#release()` 结束前继续提供原实例。
 - **异步 effect**。Cordis 的 effect 支持 Promise 与异步迭代器；mini-cordis 的 `ctx.effect()` 处理同步函数与 generator，异步操作写成 `apply` 的 `await`。
 - **异步生命周期**。Cordis 完整追踪 enabled、active、loading、unloading 等状态以及配置和 epoch；mini-cordis 用 `#activation` 激活编号、`#stale` 标记和 `waiting/loading/active/failed/disposed` 表示对应过程。
 - **同步失败的报告方式**（mini-cordis 自己的取舍，不对应 Cordis 的某处实现）。mini-cordis 在回滚含异步 disposer 时不向 `plugin()` 的调用方报错，只记入 `runtime.errors`（第 3 章的取舍）。

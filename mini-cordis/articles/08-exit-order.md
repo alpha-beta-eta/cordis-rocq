@@ -1,10 +1,10 @@
-# mini-cordis（八）：consumer 的退出顺序
+# 8. consumer 的退出顺序
 
 上一章让 consumer 在 provider 变化时停用并重新激活，却没有规定 provider 和 consumer 谁先清理。如果 provider 先清理，比如 `A:down` 关闭了数据库连接，而 consumer 的清理还要读写这个连接，就会访问一个已经关闭的资源。
 
 清理顺序因此需要保证，**依赖某个 service 的 fiber 全部清理完之后，提供它的 fiber 才开始清理自己。** 第 7 章第一个测试的日志正好暴露了这个问题，`A:down` 排在 `consumer:A:down` 和 `unregister:A` 前面。
 
-## 清理期间使用 service
+## 清理期间的 service
 
 假设有四个 plugin，DB 提供 `db`；C1 依赖 `db` 和 `api`；C2 依赖 `db`；C3 依赖 `api`。
 
@@ -29,7 +29,7 @@ C2 ------------->+------+
 
 C1 和 C2 之间没有规定的先后。
 
-## 先撤 service，再清理自己
+## service 的撤销
 
 只靠讨论过的逆序清理做不到这一点，第 7 章的日志就是例子。DB 的 `provide` effect 往往注册得早，逆序撤销时排在后面；DB 之后注册的 effect（比如关闭数据库连接）先执行，那时 C1 还没收到任何通知。
 
@@ -117,7 +117,7 @@ during closing:
   dispose() again ---------> return the same Promise
 ```
 
-回到开头的例子，卸载 DB 时，`db` 先从环境里消失，C1、C2 收到通知并开始停用。C1 停用时同样先撤走 `api`，C3 收到通知并完成清理；随后 C1、C2 完成清理，DB 最后才执行自己的 disposer。每一层都等下游清理完再动手，依赖链再长也一样。
+回到开头的例子，卸载 DB 时，`db` 先从环境里消失，C1、C2 收到通知并开始停用。C1 停用时同样先撤销 `api`，C3 收到通知并完成清理；随后 C1、C2 完成清理，DB 最后才执行自己的 disposer。每一层都等下游清理完再动手，依赖链再长也一样。
 
 ```text
 DB.dispose()
@@ -135,7 +135,7 @@ DB.dispose()
 DB runs its own disposer
 ```
 
-## 清理期间使用旧的 service
+## 清理期间的旧 service
 
 service 在退出开始时就已经从环境里删掉，但 consumer 的 disposer 仍可能需要用它原来的实例。`ctx.get()` 会优先读 `committed`（第 6 章），而 `committed` 要等 `#release()` 清理完才清空，所以 C1 在清理中调用 `ctx.get('db')` 仍能拿到原来的 `db`。退出顺序还保证 DB 此时尚未执行自己的 disposer，拿到的这个 `db` 仍然可用；至于新装的 plugin，只能看到环境当前的值，也就是说，对于新装的 plugin，`db` 已经不存在了。这样，正在退出的 plugin 可以用旧实例完成收尾，新 plugin 看不到已经退出的 service。
 
@@ -163,4 +163,4 @@ node --test test/08-exit-order.test.ts
 ## 练习
 
 1. 在 C1 的清理函数里调用 `ctx.get('api')`（C1 提供 `api`，但没有声明依赖它），观察拿到的是什么，并解释为什么和同一处的 `ctx.get('db')` 不同。
-2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service，运行第一个测试，看哪几条断言失败。再把 DB 里的 `ctx.provide('db', db)` 挪到 `DB:down` 那个 effect 之后注册，说明为什么这样 DB 这一层又能通过，以及为什么不能要求 plugin 作者都这样写。
+2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤销 service，运行第一个测试，看哪几条断言失败。再把 DB 里的 `ctx.provide('db', db)` 挪到 `DB:down` 那个 effect 之后注册，说明为什么这样 DB 这一层又能通过，以及为什么不能要求 plugin 作者都这样写。
