@@ -1,6 +1,6 @@
 # mini-cordis（十）：异步加载
 
-到目前为止，插件在 `apply` 里同步完成所有工作。真实插件经常要等待，连接服务器、读取文件或发起网络请求。要让插件能等待，`apply` 需要返回 Promise；运行时也要处理加载途中的变化，插件可能还没加载完，依赖它的 provider 就走了。
+到目前为止，插件在 `apply` 里同步完成所有工作，但真实插件经常要等待，需要连接服务器、读取文件或发起网络请求。要让插件能等待，`apply` 就要能返回 Promise；运行时也要处理加载中途的变化，插件可能还没加载完，依赖它的 provider 就走了。好在本系列本章节的之前以来，都并没有完全忽视异步加载的需要。
 
 ## 异步插件
 
@@ -48,19 +48,19 @@ export type FiberState = 'waiting' | 'loading' | 'active' | 'failed' | 'disposed
 const CANCELLED = Symbol('cancelled');
 ```
 
-## 加载途中的依赖变化
+## 加载中途的依赖变化
 
 异步带来了一个新问题，插件在 `await` 期间，它依赖的 provider 可能被卸载。
 
-还是上面的 `slow`。它在 `delay(10)` 里等待，第 5 毫秒时 provider A 被卸载，A 撤走 `tools` 并通知 `slow`，而 `slow` 还在 `loading`。第 5 毫秒之后，`apply` 的剩余部分不应该再把 tool 注册到 A 上，A 已经走了，这次加载的结果作废了。
+还是上面的 `slow`，它在 `delay(10)` 里等待，第 5 毫秒时 provider A 被卸载，A 撤销 `tools` 并通知 `slow`，而 `slow` 还在 `loading`。第 5 毫秒之后，`apply` 的剩余部分不应该再把 tool 注册到 A 上，A 已经不存在了，这次加载的结果作废了。
 
 但 runtime 没法中途停下一个 `async` 函数，`delay(10)` 照样会走完，之后的代码照样会执行。runtime 能做的是：
 
-1. 认出“这次加载已经过期”；
+1. 识别出“这次加载已经过期”；
 2. 拒绝过期加载后续的 `ctx.effect()`；
 3. 等过期的加载真正结束后，再清理它已经注册的 effect。
 
-为此 `Fiber` 增加三个字段：
+`Fiber` 为了完成这些工作，增加了三个字段：
 
 ``` {.ts #fiber/fields .append}
 // export class Fiber {
@@ -70,9 +70,9 @@ const CANCELLED = Symbol('cancelled');
 // }
 ```
 
-`#activation` 是激活编号，每次开始加载或开始停用都加一；一次加载记下开始时的编号，结束时编号变了就说明过期。`#stale` 表示当前这次激活已经作废。`#run` 保存正在进行的异步加载。
+`#activation` 是激活编号，每次开始加载或开始停用都加 1；一次加载会记下开始时的编号，结束时编号变了就说明 Fiber 过期了。`#stale` 表示当前这次激活已经作废。`#run` 保存正在进行的异步加载。
 
-### 第 1 步：认出过期的加载
+### 第 1 步：识别出过期的加载
 
 `schedule()` 在第 6 章的版本上增加激活编号，并把异步结果交给 `#finishAsync()`：
 
@@ -131,17 +131,30 @@ const CANCELLED = Symbol('cancelled');
 // }
 ```
 
-`#finishAsync()` 等 `apply` 的 Promise 结束，然后检查编号：
+`#finishAsync()` 等 `apply` 返回的 Promise 结束后才决定这次加载如何结束，它先用 `current()` 确认自己是否还是当前这次激活，编号需要保持不变，fiber 也不能已经 `disposed`。如果已经过期，比如等待期间依赖被撤走或插件被卸载，那么 Promise 无论成功、失败还是被 `CANCELLED` 打断，都应当直接返回，不处理状态，将结束交给发起停用或卸载的一方。
 
-- 编号没变、Promise 成功，注册 `apply` 返回的 disposer（如果有），标成 `active`；
-- 编号没变、Promise 失败，和第 3 章一样逆序回滚，停在 `failed`；回滚期间被卸载的，保持 `disposed`。这次回滚也像第 3 章那样注册在 `#closing` 上，回滚期间如果依赖变化，`deactivate()` 直接返回这次回滚，不会再清理一遍，更不会让已经失败的插件重新加载（第七个测试）；
-- 编号变了，这次加载已经过期。不论 Promise 是成功、失败，还是被 `CANCELLED` 打断，都直接返回，不改状态，收尾交给发起停用的一方。
+确认有效后，再看 Promise 的结果。成功时，把返回值登记成 effect（如果有），并把 fiber 标成 `active`。失败时回滚，先把 `#stale` 置为 `true`，这样回滚期间残留的旧 `apply` 再调用 `ctx.effect()` 会被拒绝；然后逆序清理已经注册的 effect。这次回滚同样挂在 `#closing` 上，所以回滚期间如果依赖变化，`deactivate()` 会直接等待，而不会重新清理或让失败的插件重新加载。回滚结束后 fiber 停在 `failed`；如果回滚期间已经被卸载，就保持 `disposed`，Fiber 的错误保存下来。
 
-`apply` 失败时（同步报错或 Promise 拒绝）先把 `#stale` 置为 `true`，回滚可能是异步的，这期间这次加载已经作废，残留代码再调用 `ctx.effect()` 会被拒绝。
+```text
+apply() returns a Promise
+        |
+        | await
+        v
+  still current()? ---- no ----> return
+        |                       (cleanup handled by whoever stopped it)
+       yes
+        |
+        +---- resolved ----> adopt result, state = active
+        |
+        +---- rejected ----> #stale = true
+                             rollback effects (registered on #closing)
+                             state = failed (or stays disposed)
+                             recordError, detach
+```
 
 ### 第 2 步：拒绝过期的 effect
 
-`#assertCanEffect()` 多了一行：
+`#assertCanEffect()` 新增一行：
 
 ``` {.ts #fiber/assert-effect .redefine}
 // export class Fiber {
@@ -150,18 +163,16 @@ const CANCELLED = Symbol('cancelled');
     if (this.state !== 'loading' && this.state !== 'active') {
       throw new Error('cannot create effect on inactive context');
     }
-    if (this.#stale) throw CANCELLED;
+    if (this.#stale) throw CANCELLED; // new: reject stale effects
   }
 // }
 ```
 
-`slow` 在 `delay(10)` 之后调用 `ctx.effect()`，这里抛出 `CANCELLED`，打断 `apply` 的剩余部分，注册不会落到 A 上。`ctx.get('tools')` 不会报错，它仍然返回 `committed` 里的 A；插件如果拿着 A 直接修改、不经过 `ctx.effect()`，runtime 管不到，这和第 5、12 章说的边界相同。
-
-第 2 章的 `spawn()` 也经过 `effect()`，所以过期加载里的 `ctx.plugin()` 同样会被拒绝。
+`slow` 在 `delay(10)` 之后调用 `ctx.effect()`，这里抛出 `CANCELLED`，打断 `apply` 的剩余部分，注册就不会落到 A 上。`ctx.get('tools')` 不会报错，它仍然返回 `committed` 里的 A；不过插件如果拿着 A 直接修改、不经过 `ctx.effect()`，runtime 无法管理。
 
 ### 第 3 步：等过期的加载结束再清理
 
-第 8 章的 `#shutdown()` 改成下面这样。`#release()`、`deactivate()` 和 `dispose()` 不变：
+第 8 章介绍的 `#shutdown()` 也需要修改。`#release()`、`deactivate()` 和 `dispose()` 不变：
 
 ``` {.ts #fiber/shutdown .redefine}
 // export class Fiber {
@@ -179,19 +190,31 @@ const CANCELLED = Symbol('cancelled');
 // }
 ```
 
-与第 8 章相比多了三件事，编号加一、标记 `#stale`，使正在进行的加载过期；如果正处在异步加载中，等 `#run` 结束后再清理。等待是必要的，如果不等，`#release()` 会立即把 fiber 放回 `waiting`；依赖一旦重新就绪，`schedule()` 就开始新一次加载，并把 `#stale` 重置为 `false`。这时旧的 `apply` 还没结束，它之后调用的 `ctx.effect()` 会通过检查、注册到新一次激活里，等于同一个插件同时跑着两份 `apply`。等旧加载结束再清理，`#effects` 里就是这次加载留下的全部记录，新的加载也只会在旧加载退场之后开始。
+与之前相比多做了三件事，编号加一；标记 `#stale`，使正在进行的加载过期；如果正处在异步加载中，等 `#run` 结束后再清理。
+
+等待是必要的，如果不这样的话，`#release()` 会立即把 fiber 放回 `waiting`；依赖一旦重新就绪，`schedule()` 就开始新一次加载，并把 `#stale` 重置为 `false`。这时旧的 `apply` 还没结束，它之后调用的 `ctx.effect()` 会通过检查、注册到新一次激活里，等于同一个插件同时跑着两份 `apply`。等旧加载结束再清理，`#effects` 里就是这次加载留下的全部记录，新的加载也只会在旧加载退场之后开始。
 
 回到 `slow` 的例子，A 卸载时，`slow` 的 `deactivate()` 让这次加载过期，然后等它结束；第 10 毫秒 `delay` 返回，`ctx.effect()` 抛出 `CANCELLED`，`#finishAsync()` 发现编号已变，直接返回；`#release()` 清理并把 `slow` 放回 `waiting`。之后 provider B 就绪，runtime 再次通知 `slow`，它重新开始一次 `apply`，这次注册到 B 上。
 
-### 同步失败也会走到这里
+```text
+without waiting:
+  t=5   A unloaded -> fiber waiting -> B ready -> apply #2 starts (stale = false)
+  t=10  apply #1 resumes -> ctx.effect() accepted -> two applies overlap
 
-第 3 章的取舍表在这里仍然成立，同步 `apply` 报错时，回滚全部同步则 `plugin()` 抛出原始错误；回滚含异步 disposer 则 `plugin()` 正常返回，fiber 在清理期间保持 `loading`，之后变为 `failed`，错误只记入 `runtime.errors`。下面第三个测试检查后一种情况。这种回滚发生在 `apply` 同步返回之前，`#run` 为空；它像第 3 章那样注册在 `#closing` 上。回滚期间调用 `dispose()`，走的是第 8 章“已有退出在进行”的分支，等回滚结束再 `#release('disposed')`，不经过 `#shutdown()`。
+with waiting (this chapter):
+  t=5   A unloaded -> activation += 1, stale = true, wait for #run
+  t=10  apply #1 resumes -> ctx.effect() throws CANCELLED -> #finishAsync returns
+        #release() -> cleanup -> waiting
+  then  B ready -> apply #2 starts fresh -> registers into B
+```
+
+### 同步失败
+
+同步 `apply` 报错仍然走第 3 章描述的路径，不经过 `#finishAsync()`。此时 `apply` 还没返回，`#run` 为空，`schedule()` 直接把错误交给 `#failSync()`。如果已经注册的 effect 全是同步的，回滚立刻完成，原始错误抛给 `plugin()` / `install()`；如果其中有异步 disposer，回滚会挂到 `#closing` 上，`plugin()` 正常返回，fiber 在清理期间保持 `loading`，结束后变成 `failed`，错误记入 `runtime.errors`。这些处理与前文没有变化。
 
 ## 回到安装顺序
 
-第 9 章只测了同步插件。有了异步加载，“谁先完成”也成了变量。最后一个测试把第 9 章的三个插件都改成异步的，每个插件先随机等待 0–4 毫秒再工作；6 种安装顺序各跑 4 轮，其中一半的轮次在随机时刻（多半仍在加载途中）卸载 `tools` 插件，再把同一个插件重新装上。所有运行在 `settle()` 之后都应该得到同样的观察结果。
-
-随机数用固定种子生成，失败时可以重现。和第 9 章一样，这仍然只是一个例子，不是证明。
+第 9 章只测了同步插件。有了异步加载，“谁先完成”也成了变量。最后一个测试把第 9 章的三个插件都改成异步的，每个插件先随机等待 0–4 毫秒再工作；6 种安装顺序各跑 4 轮，其中一半的轮次在随机时刻（多半仍在加载中途）卸载 `tools` 插件，再把同一个插件重新装上。所有运行在 `settle()` 之后都应该得到同样的观察结果。
 
 ## 完整的 `src/10-async.ts`
 
