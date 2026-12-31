@@ -4,7 +4,7 @@
 
 ## 一个小型 harness
 
-`test/13-dsh.test.ts` 的第一个测试里有三个东西，`session` 插件维持会话并持有长期状态；`provider` 插件创建 `ToolRegistry`，用 `ctx.provide('tools', registry)` 提供它；`testRunnerPlugin` 声明 `inject: ['tools']`，向当前 registry 注册 `run_tests`。
+`test/13-dsh.test.ts` 的第一个测试里有三个东西，`session` plugin 维持会话并持有长期状态；`provider` plugin 创建 `ToolRegistry`，用 `ctx.provide('tools', registry)` 提供它；`testRunnerPlugin` 声明 `inject: ['tools']`，向当前 registry 注册 `run_tests`。
 
 ```text
 +--------------------+
@@ -37,7 +37,7 @@ session 不依赖 `tools`，替换时不受影响是理所当然的。更难的�
 2. 旧调用依赖的资源（这里是 provider A 的 registry 和它背后的执行环境）在旧调用结束前不被关闭；
 3. 新的调用改由 provider B 提供。
 
-第 1 条来自注销，testRunner 停用时先从 registry A 删掉 `run_tests`。第 2 条需要插件配合，testRunner 记下正在执行的调用，disposer 先注销、再返回一个等这些调用结束的 Promise。第 8 章的退出顺序保证 provider A 等 testRunner 的异步清理完成之后，才执行自己的 disposer。第 3 条就是第 7 章的重新激活。
+第 1 条来自注销，testRunner 停用时先从 registry A 删掉 `run_tests`。第 2 条需要 plugin 配合，testRunner 记下正在执行的调用，disposer 先注销、再返回一个等这些调用结束的 Promise。第 8 章的退出顺序保证 provider A 等 testRunner 的异步清理完成之后，才执行自己的 disposer。第 3 条就是第 7 章的重新激活。
 
 ```text
 old call A starts
@@ -75,11 +75,11 @@ ctx.effect(function* () {
 });
 ```
 
-`test/13-dsh.test.ts` 的第二个测试检查日志顺序，旧调用开始、注销、旧调用结束、provider A 停止，之后新调用由 B 完成。是否要等旧调用、要等多久、超时后是否放弃，属于插件自己的策略；runtime 只提供让 provider 等待的退出顺序。真实 dsh 如何处理正在执行的 tool 调用，不在本系列的对照范围内。
+`test/13-dsh.test.ts` 的第二个测试检查日志顺序，旧调用开始、注销、旧调用结束、provider A 停止，之后新调用由 B 完成。是否要等旧调用、要等多久、超时后是否放弃，属于 plugin 自己的策略；runtime 只提供让 provider 等待的退出顺序。真实 dsh 如何处理正在执行的 tool 调用，不在本系列的对照范围内。
 
 ## dsh 中的对应位置
 
-dsh 的 `tools` 由插件作为 service 提供；provider 更换时，依赖 `tools` 的插件停用并重新加载，长期运行的 session 和 agent loop 继续。`test/13-dsh.test.ts` 的 `testRunnerPlugin` 展示了这一模式。
+dsh 的 `tools` 由 plugin 作为 service 提供；provider 更换时，依赖 `tools` 的 plugin 停用并重新加载，长期运行的 session 和 agent loop 继续。`test/13-dsh.test.ts` 的 `testRunnerPlugin` 展示了这一模式。
 
 dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(function* () { ... })` 注册 tool 并返回 disposer。实现位置的完整对应与基准见[附录：与真实 Cordis / dsh 的对应](appendix-mapping.md)。dsh 当前版本是 Developer Preview，`SAFETY.zh.md` 说明尚未经过安全审计。
 
@@ -87,9 +87,9 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 
 | 机制                           | 保证                                        |
 |--------------------------------|---------------------------------------------|
-| `ctx.effect` 返回 disposer     | 插件能撤销自己注册过的修改                  |
+| `ctx.effect` 返回 disposer     | plugin 能撤销自己注册过的修改               |
 | 逆序清理、generator 逐步 yield | 后建立的先撤销，初始化失败能回滚            |
-| `provide` / `inject` 与等待    | 插件只声明依赖，由 runtime 安排加载         |
+| `provide` / `inject` 与等待    | plugin 只声明依赖，由 runtime 安排加载      |
 | `committed` 视图与重新激活     | provider 更换后 consumer 自动跟上           |
 | 先撤 service 再清理            | consumer 在 provider 关闭前完成清理         |
 | 子 fiber                       | 长期状态与短生命周期注册分开                |

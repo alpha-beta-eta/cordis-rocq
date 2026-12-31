@@ -1,14 +1,14 @@
 # mini-cordis（六）：service 与依赖
 
-前几个章节中，讨论的插件都是独立的，一个插件把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给插件的。而代码组织与复用的需求，要求插件能够把自己的能力提供给别的插件使用，从而就需要在插件之间建立依赖。
+前几个章节中，讨论的 plugin 都是独立的，一个 plugin 把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给 plugin 的。而代码组织与复用的需求，要求 plugin 能够把自己的能力提供给别的 plugin 使用，从而就需要在 plugin 之间建立依赖。
 
-Cordis 把这种由插件提供、其他插件可以依赖的能力叫作 **service**。这里的 service 不是操作系统服务，也不是后台进程，只是共享环境里一个有名字的值，插件提供一个名字和对应的值，其他插件通过名字声明依赖。一个插件提供 service，另一个插件声明自己需要它，并在它就绪时才启动。这么描述倒是和 systemd 确实挺像的，应当可以触类旁通。
+Cordis 把这种由 plugin 提供、其他 plugin 可以依赖的能力叫作 *service*。这里的 service 不是操作系统服务，也不是后台进程，只是共享环境里一个有名字的值，plugin 提供一个名字和对应的值，其他 plugin 通过名字声明依赖。一个 plugin 提供 service，另一个 plugin 声明自己需要它，并在它就绪时才启动。这么描述确实和 systemd 挺像的，应当可以触类旁通。
 
 ## 提供与使用
 
-`ctx.provide(name, value)` 把一个有名字的值放进共享环境，返回撤销它的 disposer。插件用 `inject: ['name']` 声明依赖，当依赖可用时才该插件执行。
+`ctx.provide(name, value)` 把一个有名字的值放进共享环境，返回撤销它的 disposer。plugin 用 `inject: ['name']` 声明依赖，当依赖可用时才该 plugin 执行。
 
-一个提供 `tools` 的插件：
+一个提供 `tools` 的 plugin：
 
 ```ts
 const tools = new ToolRegistry();
@@ -18,7 +18,7 @@ const provider = (ctx: Context) => {
 };
 ```
 
-一个使用它的插件：
+一个使用它的 plugin：
 
 ```ts
 const consumer = {
@@ -30,7 +30,7 @@ const consumer = {
 };
 ```
 
-`tools` 是 service 的 key，`ctx.provide('tools', tools)` 把这个值绑定到 key 上。consumer 的 `inject: ['tools']` 只是声明“需要这个 key 所对应的服务”；provider 会根据 key 提供对应的值。
+`tools` 是 service 的 key，`ctx.provide('tools', tools)` 把这个值绑定到 key 上。consumer 的 `inject: ['tools']` 只是声明“需要这个 key 所对应的 service”；provider 会根据 key 提供对应的值。
 
 ## 依赖等待
 
@@ -55,7 +55,7 @@ tools.names(); // [ 'run_tests' ]
 
 ## 类型与 service 表
 
-为了支持这个能力，需要扩展插件类型，需要可选的 `inject`，还需要一种新的生命周期状态 `waiting`。下面的定义改写第 2 章的插件类型：
+为了支持这个能力，需要扩展 plugin 类型，需要可选的 `inject`，还需要一种新的生命周期状态 `waiting`。下面的定义改写第 2 章的 plugin 类型：
 
 ``` {.ts #types/plugin .redefine}
 export type PluginResult = EffectResult;
@@ -120,7 +120,7 @@ interface ServiceRecord {
 
 `notify(key)` 找出所有声明依赖 `key` 的 fiber，调用它们的 `onServiceChange()`（本章末尾会给出一个最简单的版本）。某个 fiber 的 `onServiceChange()` 如果同步报错或返回的 Promise 失败，那么这个 fiber 出错了，其他 fiber 的通知不会因此被打断；`notify()` 返回的 Promise 在所有异步反应结束后完成。第 2 章的 `runtime.fibers` 在这里第一次派上用场。
 
-`Fiber` 增加两个字段。`deps` 是插件声明的依赖；`committed` 记录本次激活时实际拿到的 service。
+`Fiber` 增加两个字段。`deps` 是 plugin 声明的依赖；`committed` 记录本次激活时实际拿到的 service。
 
 ``` {.ts #fiber/fields .append}
 // export class Fiber {
@@ -147,7 +147,7 @@ interface ServiceRecord {
 // }
 ```
 
-`schedule()` 在依赖不齐时停在 `waiting`；依赖齐全时，会先把当前的 service 记进 `committed`，再执行插件：
+`schedule()` 在依赖不齐时停在 `waiting`；依赖齐全时，会先把当前的 service 记进 `committed`，再执行 plugin：
 
 ``` {.ts #fiber/schedule .redefine}
 // export class Fiber {
@@ -191,7 +191,7 @@ interface ServiceRecord {
 // }
 ```
 
-如果 key 已经被占用，`provide` 在 effect 里报错，那么当前插件还在加载阶段，接着 mini-cordis 回滚机制会撤销它已经做的事。
+如果 key 已经被占用，`provide` 在 effect 里报错，那么当前 plugin 还在加载阶段，接着 mini-cordis 回滚机制会撤销它已经做的事。
 
 另外，`ctx.get(key)` 优先读 `committed` 里注册的实例，没有声明依赖的 key 会读取当前环境。
 
@@ -231,7 +231,7 @@ interface ServiceRecord {
 
 ## 完整的 `src/06-service.ts`
 
-把 `ServiceRecord` 和新的 `Fiber` 方法合进运行时，得到 `src/06-service.ts`；完整代码见附录“完整源码”。
+把 `ServiceRecord` 和新的 `Fiber` 方法合进 runtime，得到 `src/06-service.ts`；完整代码见附录“完整源码”。
 
 ``` {.ts #types .append}
 <<types/service>>

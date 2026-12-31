@@ -1,10 +1,10 @@
 # mini-cordis（二）：撤销的顺序
 
-上一章的成果是一套以注册与撤销插件的 Context，但遗留了两个问题需要解决，本章来解决第一个：正确地撤销。撤销过程如果按注册顺序执行，有可能会出现出预料外的问题。下面给出例子来说明这个问题。
+上一章的成果是一套以注册与撤销 plugin 的 Context，但遗留了两个问题需要解决，本章来解决第一个：正确地撤销。撤销过程如果按注册顺序执行，有可能会出现出预料外的问题。下面给出例子来说明这个问题。
 
 ## 连接的建立与订阅
 
-一个连接建立后，插件可以通过向连接发送消息来订阅主题；同时，退订也需要通过连接发送消息，所以退订必须在连接关闭前完成。`Connection` 的 `connect()` 返回关闭连接的 disposer，`subscribe(topic)` 返回退订的 disposer：
+一个连接建立后，plugin 可以通过向连接发送消息来订阅主题；同时，退订也需要通过连接发送消息，所以退订必须在连接关闭前完成。`Connection` 的 `connect()` 返回关闭连接的 disposer，`subscribe(topic)` 返回退订的 disposer：
 
 ``` {.ts file=scenarios/connection.ts}
 import type { Disposer } from '../src/02-order.ts';
@@ -40,7 +40,7 @@ export class Connection {
 }
 ```
 
-插件按顺序注册：
+plugin 按顺序注册：
 
 ```ts
 install((ctx) => {
@@ -55,7 +55,7 @@ install((ctx) => {
 
 ## 清理顺序的倒置
 
-同一个插件内部的 effect 有明确的注册顺序，所以把撤销顺序反过来即可：
+同一个 plugin 内部的 effect 有明确的注册顺序，所以把撤销顺序反过来即可：
 
 ``` {.ts #fiber/teardown}
 // export class Fiber {
@@ -144,19 +144,19 @@ interface EffectRecord {
 
 这里有很多代码，但大部分都是不言自明的，与前述的行为并无二致。
 
-值得说明的是，`EffectRecord` 比第 1 章多了一个 `label`，只是为每条记录起个名字，方便调试时查看（子插件记作 `'plugin'`，插件直接返回的 disposer 记作 `'plugin result'`）；运行时本身并不关心。
+值得说明的是，`EffectRecord` 比第 1 章多了一个 `label`，只是为每条记录起个名字，方便调试时查看（子 plugin 记作 `'plugin'`，plugin 直接返回的 disposer 记作 `'plugin result'`）；runtime 本身并不关心。
 
-为了 API 方便使用，运行时遵守了一个约定：同步的过程同步完成，只有真的遇到 Promise 时才返回 Promise。`andThen(value, next)` 在 `value` 完成后执行 `next`；`andFinally(run, after)` 无论 `run` 成功还是失败都执行 `after`。两者都在同步时保持同步。
+为了 API 方便使用，runtime 遵守了一个约定：同步的过程同步完成，只有真的遇到 Promise 时才返回 Promise。`andThen(value, next)` 在 `value` 完成后执行 `next`；`andFinally(run, after)` 无论 `run` 成功还是失败都执行 `after`。两者都在同步时保持同步。
 
 ## 从一个 context 到一棵 fiber 树
 
-第 1 章的 `Context` 独立维护 effect，一次只能装一个插件。真实的应用会装很多插件，插件里还可能再装子插件。运行时的职责因此自然地拆成三个对象：
+第 1 章的 `Context` 独立维护 effect，一次只能装一个 plugin。真实的应用会装很多 plugin，plugin 里还可能再装子 plugin。runtime 的职责因此自然地拆成三个对象：
 
 - `Runtime`：整个应用共享的状态，包括存活的 fiber、错误列表、编号计数器，以及等待异步任务的 `track()`/`settle()`；
-- `Fiber`：一个插件实例的生命周期，保存状态、effect 列表和子 fiber；
-- `Context`：插件拿到的 `ctx`，把调用转发给所在的 fiber。
+- `Fiber`：一个 plugin 实例的生命周期，保存状态、effect 列表和子 fiber；
+- `Context`：plugin 拿到的 `ctx`，把调用转发给所在的 fiber。
 
-公共类型如下。此处重新定义了 plugin，可以是函数，也可以是带 `apply` 方法的对象：
+公共类型如下。此处重新定义了 `Plugin`，可以是函数，也可以是带 `apply` 方法的对象：
 
 ``` {.ts #types/effect}
 export type Disposer = () => void | Promise<void>;
@@ -179,7 +179,7 @@ export type Plugin = PluginFunction | PluginObject;
 export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 ```
 
-`EffectResult` 是 `ctx.effect()` 回调返回的类型：空值、disposer，或者一个 generator（后面会介绍）。`FiberState` 是插件的生命周期：`loading` 正在执行 `apply`，`active` 已装好，`failed` 初始化失败，`disposed` 已卸载。
+`EffectResult` 是 `ctx.effect()` 回调返回的类型：空值、disposer，或者一个 generator（后面会介绍）。`FiberState` 是 plugin 的生命周期：`loading` 正在执行 `apply`，`active` 已装好，`failed` 初始化失败，`disposed` 已卸载。
 
 本系列所需的 `Runtime` 基本在此处就完成了，后续只有很小的增强：
 
@@ -250,7 +250,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-没有 `parent` 的是根 fiber，它不运行插件，只作为其他插件的容器，创建时即是 `active`。
+没有 `parent` 的是根 fiber，它不运行 plugin，只作为其他 plugin 的容器，创建时即是 `active`。
 
 `effect()` 和第 1 章有两处不同。第一，它先往列表里放一条占位记录，再执行回调，这样记录的位置对应 effect **开始的时刻**，在回调内部再注册的 effect 排在它后面，因此内部注册的 effect 卸载时先被撤销。回调的返回值由 `#fillRecord()` 写入记录；回调报错时删除占位记录。第二，返回的 disposer 交给 `track()`，这样哪怕异步清理失败也不会抛弃错误。第 1 章的 `#run()` 在这里作为 Fiber 的方法，名为 `#runRecord()`：
 
@@ -289,9 +289,9 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-### 子插件也是一条 effect
+### 子 plugin 也是一条 effect
 
-在当前 fiber 下还可以创建一个子 fiber。装一个子插件依然可以被看作一次可撤销的修改，所以它也可以用 `effect()` 注册，disposer 就是卸载该子 fiber：
+在当前 fiber 下还可以创建一个子 fiber。装一个子 plugin 依然可以被看作一次可撤销的修改，所以它也可以用 `effect()` 注册，disposer 就是卸载该子 fiber：
 
 ``` {.ts #fiber/spawn}
 // export class Fiber {
@@ -315,7 +315,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-`Fiber.spawn(plugin)` 就是这样做的：它用 `this.effect()` 注册子 fiber。子插件和一般的 effect 在同一张表里，按同一个逆序撤销：
+`Fiber.spawn(plugin)` 就是这样做的：它用 `this.effect()` 注册子 fiber。子 plugin 和一般的 effect 在同一张表里，按同一个逆序撤销：
 
 ```text
 +==============================================+   +-----------------------------+
@@ -334,11 +334,11 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 +==============================================+   +-----------------------------+
 ```
 
-子插件有自己的 effect 列表，但它整个由父列表里的 spawn child 触发卸载；所以父插件更早建立的资源可以被它使用，父插件后建立的资源也可以依赖它。
+子 plugin 有自己的 effect 列表，但它整个由父列表里的 spawn child 触发卸载；所以父 plugin 更早建立的资源可以被它使用，父 plugin 后建立的资源也可以依赖它。
 
-`children` 只是父 fiber 查看子 fiber 的列表；fiber 卸载或失败时，`#detach()` 把它从父列表和 `runtime.fibers` 里移除。子插件如果被单独卸载，父列表里的记录还在，所以父 fiber 卸载时会再调用一次 `child.dispose()`，而已经 `disposed` 的 fiber 会直接返回，因此不会重复清理。
+`children` 只是父 fiber 查看子 fiber 的列表；fiber 卸载或失败时，`#detach()` 把它从父列表和 `runtime.fibers` 里移除。子 plugin 如果被单独卸载，父列表里的记录还在，所以父 fiber 卸载时会再调用一次 `child.dispose()`，而已经 `disposed` 的 fiber 会直接返回，因此不会重复清理。
 
-`schedule()` 负责执行插件：把状态设为 `loading`，调用 `apply()`，成功后进入 `active`，报错时交给 `#failSync()`：
+`schedule()` 负责执行 plugin：把状态设为 `loading`，调用 `apply()`，成功后进入 `active`，报错时交给 `#failSync()`：
 
 ``` {.ts #fiber/schedule}
 // export class Fiber {
@@ -354,7 +354,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-插件可以像第 1 章那样直接返回 disposer，也可以返回 generator；两种返回值都由 `#adoptResult()` 注册成一条 effect：
+plugin 可以像第 1 章那样直接返回 disposer，也可以返回 generator；两种返回值都由 `#adoptResult()` 注册成一条 effect：
 
 ``` {.ts #fiber/adopt}
 // export class Fiber {
@@ -403,7 +403,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 
 第一次 `dispose()` 把异步清理记在 `#closing` 上；清理还在进行时再次调用 `dispose()`，会进入开头 `state === 'disposed'` 的分支，返回同一个 Promise，让后来的调用也能等到清理结束。清理完成后 `#closing` 被清空，之后再调用就直接返回。
 
-清理含异步 disposer 时，退出要过一段时间才结束。运行时对调用方最重要的保证是 **`await ctx.dispose()` 返回时，这个插件的清理已经全部完成**。为此 fiber 用 `#closing` 记住正在进行的异步退出：
+清理含异步 disposer 时，退出要过一段时间才结束。runtime 对调用方最重要的保证是 **`await ctx.dispose()` 返回时，这个 plugin 的清理已经全部完成**。为此 fiber 用 `#closing` 记住正在进行的异步退出：
 
 ``` {.ts #fiber/closing}
 // export class Fiber {
@@ -418,7 +418,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-`Context` 只做转发。`install(...plugins)` 创建根 context，再把插件依次装载：
+`Context` 只做转发。`install(...plugins)` 创建根 context，再把 plugin 依次装载：
 
 ``` {.ts #context/members}
 // export class Context {
@@ -589,9 +589,9 @@ export class Context {
 
 测试覆盖四种情况：
 
-1. 同一个插件的两个 effect：安装时先注册的在前面，卸载时反过来，后注册的 `second` 先清理，再清理 `first`。
+1. 同一个 plugin 的两个 effect：安装时先注册的在前面，卸载时反过来，后注册的 `second` 先清理，再清理 `first`。
 2. 连接与订阅：卸载时先发退订消息、再关闭连接；测试还验证了反过来先关闭连接再退订会报错。
-3. 子插件：父插件依次注册连接、子插件、订阅，卸载时按订阅 → 子插件 → 连接清理，子插件的 effect 和父插件排在同一个逆序里。
+3. 子 plugin：父 plugin 依次注册连接、子 plugin、订阅，卸载时按订阅 → 子 plugin → 连接清理，子 plugin 的 effect 和父 plugin 排在同一个逆序里。
 4. generator effect：generator 每次 `yield` 出来的 disposer 也按逆序执行，先退订再关闭。
 
 ```sh
@@ -602,4 +602,4 @@ node --test test/02-order.test.ts
 ## 练习
 
 1. 让 `Connection.subscribe()` 的 disposer 在连接关闭后静默成功（不发送 `unsubscribe`），再说明为什么这个例子就不再能真正检验清理顺序。
-2. 把 `spawn()` 改成不经过 `effect()`，只放进 `children`，并让 `#teardown()` 先清理全部 children、再清理 effects。构造一个“父插件在子插件之后注册的 effect，清理时需要子插件的资源”的反例。
+2. 把 `spawn()` 改成不经过 `effect()`，只放进 `children`，并让 `#teardown()` 先清理全部 children、再清理 effects。构造一个“父 plugin 在子 plugin 之后注册的 effect，清理时需要子 plugin 的资源”的反例。

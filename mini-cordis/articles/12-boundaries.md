@@ -4,7 +4,7 @@
 
 ## `ctx.get` 的读取语义
 
-下面的插件不声明 `inject`，只在加载时读一次 `tools`，读到了就注册：
+下面的 plugin 不声明 `inject`，只在加载时读一次 `tools`，读到了就注册：
 
 ```ts
 const consumer = app.plugin({
@@ -15,7 +15,7 @@ const consumer = app.plugin({
 });
 ```
 
-如果加载时 registry A 存在，这次注册通过 `ctx.effect()` 注册，之后 provider A 卸载、provider B 安装，插件没有声明依赖，保持 `active`，A 里的注册留着，B 里没有 `run_tests`。这是缺少 `inject` 造成的边界。
+如果加载时 registry A 存在，这次注册通过 `ctx.effect()` 注册，之后 provider A 卸载、provider B 安装，plugin 没有声明依赖，保持 `active`，A 里的注册留着，B 里没有 `run_tests`。这是缺少 `inject` 造成的边界。
 
 ```text
 load (tools -> A):
@@ -37,7 +37,7 @@ install B (tools -> B):
 
 ## disposer 关闭了错误对象
 
-Runtime 能做的只有调用插件提交的函数。这个插件：
+Runtime 能做的只有调用 plugin 提交的函数。这个 plugin：
 
 ```ts
 ctx.effect(() => {
@@ -46,11 +46,11 @@ ctx.effect(() => {
 });
 ```
 
-清理时 `wrong` 被关闭，`actual` 仍然开着。对象是否正确由插件作者负责。
+清理时 `wrong` 被关闭，`actual` 仍然开着。对象是否正确由 plugin 作者负责。
 
 ## 循环依赖
 
-两个插件互相声明依赖：
+两个 plugin 互相声明依赖：
 
 ```ts
 const app = install(
@@ -69,7 +69,7 @@ const app = install(
 );
 ```
 
-第一个插件等 `b`，第二个插件等 `a`，谁都不会先动，两个 fiber 都停在 `waiting`。`test/12-boundaries.test.ts` 检查了这个状态。如何拆分插件，如何让依赖无环，只能由作者来决策。
+第一个 plugin 等 `b`，第二个 plugin 等 `a`，谁都不会先动，两个 fiber 都停在 `waiting`。`test/12-boundaries.test.ts` 检查了这个状态。如何拆分 plugin，如何让依赖无环，只能由作者来决策。
 
 ## emission
 
@@ -82,7 +82,7 @@ ctx.effect(() => {
 });
 ```
 
-卸载插件后 `sent` 里仍然有 `'hello'`。这类操作叫 **emission**，HTTP 响应、写进数据库的记录、发给另一个进程的消息。要应对它们的后果，只能靠延迟发送（确认不会撤销后再发出）或业务层面的补偿；runtime 无法收回已经发出的内容。
+卸载 plugin 后 `sent` 里仍然有 `'hello'`。这类操作叫 *emission*，HTTP 响应、写进数据库的记录、发给另一个进程的消息。要应对它们的后果，只能靠延迟发送（确认不会撤销后再发出）或业务层面的补偿；runtime 无法收回已经发出的内容。
 
 ## 清理中的异常
 
@@ -103,5 +103,5 @@ node --test test/12-boundaries.test.ts
 
 ## 练习
 
-1. 写两个插件在 disposer 里读取 `ctx.get('tools')`，一个声明 `inject: ['tools']`，一个不声明。卸载 provider A 再装上 B，比较两者各自读到 A、B 还是 `undefined`，并用第 8 章的 `committed` 视图解释差异。
-2. 把正文中的循环依赖改成三个插件，观察安装顺序是否影响它们最终都停在 `waiting`。
+1. 写两个 plugin 在 disposer 里读取 `ctx.get('tools')`，一个声明 `inject: ['tools']`，一个不声明。卸载 provider A 再装上 B，比较两者各自读到 A、B 还是 `undefined`，并用第 8 章的 `committed` 视图解释差异。
+2. 把正文中的循环依赖改成三个 plugin，观察安装顺序是否影响它们最终都停在 `waiting`。

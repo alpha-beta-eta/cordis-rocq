@@ -6,7 +6,7 @@
 
 ## 清理期间使用 service
 
-假设有四个插件，DB 提供 `db`；C1 依赖 `db` 和 `api`；C2 依赖 `db`；C3 依赖 `api`。
+假设有四个 plugin，DB 提供 `db`；C1 依赖 `db` 和 `api`；C2 依赖 `db`；C3 依赖 `api`。
 
 C1 的清理函数需要调用 `db` 做最后的收尾，C3 的清理函数也需要调用 `api`。现在要卸载 DB。
 
@@ -137,11 +137,11 @@ DB runs its own disposer
 
 ## 清理期间使用旧的 service
 
-service 在退出开始时就已经从环境里 disposed，但 consumer 的 disposer 仍可能需要用它原来的实例。`ctx.get()` 会优先读 `committed`（第 6 章），而 `committed` 要等 `#release()` 清理完才清空，所以 C1 在清理中调用 `ctx.get('db')` 仍能拿到原来的 `db`。退出顺序还保证 DB 此时尚未执行自己的 disposer，拿到的这个 `db` 仍然可用；至于新装的插件，只能看到环境当前的值，也就是说，对于新装的插件，`db` 已经不存在了。这一系列行为共同保证了 dispose 的安全性。
+service 在退出开始时就已经从环境里删掉，但 consumer 的 disposer 仍可能需要用它原来的实例。`ctx.get()` 会优先读 `committed`（第 6 章），而 `committed` 要等 `#release()` 清理完才清空，所以 C1 在清理中调用 `ctx.get('db')` 仍能拿到原来的 `db`。退出顺序还保证 DB 此时尚未执行自己的 disposer，拿到的这个 `db` 仍然可用；至于新装的 plugin，只能看到环境当前的值，也就是说，对于新装的 plugin，`db` 已经不存在了。这样，正在退出的 plugin 可以用旧实例完成收尾，新 plugin 看不到已经退出的 service。
 
 ## 完整的 `src/08-exit-order.ts`
 
-把改写后的退出路径和新增的 `#withdrawServices()`、`#shutdown()` 合进运行时，得到 `src/08-exit-order.ts`；完整代码见附录“完整源码”。
+把改写后的退出路径和新增的 `#withdrawServices()`、`#shutdown()` 合进 runtime，得到 `src/08-exit-order.ts`；完整代码见附录“完整源码”。
 
 ``` {.ts #fiber/members .append}
 <<fiber/withdraw>>
@@ -163,4 +163,4 @@ node --test test/08-exit-order.test.ts
 ## 练习
 
 1. 在 C1 的清理函数里调用 `ctx.get('api')`（C1 提供 `api`，但没有声明依赖它），观察拿到的是什么，并解释为什么和同一处的 `ctx.get('db')` 不同。
-2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service，运行第一个测试，看哪几条断言失败。再把 DB 里的 `ctx.provide('db', db)` 挪到 `DB:down` 那个 effect 之后注册，说明为什么这样 DB 这一层又能通过，以及为什么不能要求插件作者都这样写。
+2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service，运行第一个测试，看哪几条断言失败。再把 DB 里的 `ctx.provide('db', db)` 挪到 `DB:down` 那个 effect 之后注册，说明为什么这样 DB 这一层又能通过，以及为什么不能要求 plugin 作者都这样写。

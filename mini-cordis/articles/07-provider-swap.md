@@ -107,7 +107,7 @@ Fiber 在开始激活时把依赖对应的 service 记进 `committed`。每次 `
 
 `#afterDeactivate()` 实际上只在 fiber 处于 `waiting` 时动手。停用可能是异步的，清理期间 fiber 还会收到别的通知，好几条通知最后都会走到这里，第一条把 fiber 重新调度出 `waiting` 之后，其余的就什么也不能做，`apply` 也不会被并发执行两次。
 
-真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念，每次重新激活时新建一个依赖映射；但是 mini-cordis 不单独保存 target view，而是直接比较当前环境和 `committed`。
+真实 Cordis 用 *committed view* 和 *target view* 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念，每次重新激活时新建一个依赖映射；但是 mini-cordis 不单独保存 target view，而是直接比较当前环境和 `committed`。
 
 ## 启用与激活
 
@@ -117,7 +117,7 @@ Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖�
 
 ## 完整的 `src/07-provider-swap.ts`
 
-把改写后的 `onServiceChange()` 和新增的 `deactivate()` 合进运行时，得到 `src/07-provider-swap.ts`；完整代码见附录“完整源码”。
+把改写后的 `onServiceChange()` 和新增的 `deactivate()` 合进 runtime，得到 `src/07-provider-swap.ts`；完整代码见附录“完整源码”。
 
 ``` {.ts file=src/07-provider-swap.ts}
 <<module>>
