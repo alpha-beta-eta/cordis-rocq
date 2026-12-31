@@ -1,10 +1,10 @@
 # mini-cordis（十三）：dsh 场景
 
-现在把 mini-cordis 放回最初的问题：dsh 怎样在运行中替换 `tools` provider，而不中断会话和任务。
+现在把 mini-cordis 放回最初的问题，dsh 怎样在运行中替换 `tools` provider，而不中断会话和任务。
 
 ## 一个小型 harness
 
-`test/13-dsh.test.ts` 的第一个测试里有三个东西：`session` 插件维持会话并持有长期状态；`provider` 插件创建 `ToolRegistry`，用 `ctx.provide('tools', registry)` 提供它；`testRunnerPlugin` 声明 `inject: ['tools']`，向当前 registry 注册 `run_tests`。
+`test/13-dsh.test.ts` 的第一个测试里有三个东西，`session` 插件维持会话并持有长期状态；`provider` 插件创建 `ToolRegistry`，用 `ctx.provide('tools', registry)` 提供它；`testRunnerPlugin` 声明 `inject: ['tools']`，向当前 registry 注册 `run_tests`。
 
 测试先启动 session，再启动 provider A，然后启动 testRunner，由它向 registry A 注册 `run_tests`。通过 registry A 调用 `run_tests` 返回 `all tests passed` 后，卸载 provider A，旧的 `run_tests` 被注销；接着启动 provider B，testRunner 重新激活并向 registry B 注册 `run_tests`。会话保持 `active`，消息内容没有变化，通过 registry B 再次调用 `run_tests` 得到同样结果。
 
@@ -14,13 +14,13 @@ session 不依赖 `tools`，替换时不受影响是理所当然的。更难的�
 
 ## 执行中的替换
 
-把第 0 章的场景再往前推一步：如果替换时，测试 tool 恰好有一次调用正在运行呢？mini-cordis 不会中断一个正在执行的函数：JavaScript 没有办法从外部停下一个 Promise，旧调用拿着旧 tool 的引用，会一直运行到结束。runtime 要保证的是另外三件事：
+把第 0 章的场景再往前推一步，如果替换时，测试 tool 恰好有一次调用正在运行呢？mini-cordis 不会中断一个正在执行的函数，JavaScript 没有办法从外部停下一个 Promise，旧调用拿着旧 tool 的引用，会一直运行到结束。runtime 要保证的是另外三件事：
 
 1. 替换开始后，新的调用不再拿到旧 tool；
 2. 旧调用依赖的资源（这里是 provider A 的 registry 和它背后的执行环境）在旧调用结束前不被关闭；
 3. 新的调用改由 provider B 提供。
 
-第 1 条来自注销：testRunner 停用时先从 registry A 删掉 `run_tests`。第 2 条需要插件配合：testRunner 记下正在执行的调用，disposer 先注销、再返回一个等这些调用结束的 Promise。第 8 章的退出顺序保证 provider A 等 testRunner 的异步清理完成之后，才执行自己的 disposer。第 3 条就是第 7 章的重新激活。
+第 1 条来自注销，testRunner 停用时先从 registry A 删掉 `run_tests`。第 2 条需要插件配合，testRunner 记下正在执行的调用，disposer 先注销、再返回一个等这些调用结束的 Promise。第 8 章的退出顺序保证 provider A 等 testRunner 的异步清理完成之后，才执行自己的 disposer。第 3 条就是第 7 章的重新激活。
 
 ```ts
 const inflight = new Set<Promise<string>>();
@@ -40,7 +40,7 @@ ctx.effect(function* () {
 });
 ```
 
-`test/13-dsh.test.ts` 的第二个测试检查日志顺序：旧调用开始、注销、旧调用结束、provider A 停止，之后新调用由 B 完成。是否要等旧调用、要等多久、超时后是否放弃，属于插件自己的策略；runtime 只提供让 provider 等待的退出顺序。真实 dsh 如何处理正在执行的 tool 调用，不在本系列的对照范围内。
+`test/13-dsh.test.ts` 的第二个测试检查日志顺序，旧调用开始、注销、旧调用结束、provider A 停止，之后新调用由 B 完成。是否要等旧调用、要等多久、超时后是否放弃，属于插件自己的策略；runtime 只提供让 provider 等待的退出顺序。真实 dsh 如何处理正在执行的 tool 调用，不在本系列的对照范围内。
 
 ## dsh 中的对应位置
 

@@ -1,6 +1,6 @@
 # mini-cordis（十一）：子 fiber 与生命周期粒度
 
-一个插件可能既维护长期状态，又需要注册依赖别的服务的 tool。这两类事情的生命周期不同，需要分到不同的层：外层 fiber 负责长期状态，子 fiber 负责随服务一起重载的部分。
+一个插件可能既维护长期状态，又需要注册依赖别的服务的 tool。这两类事情的生命周期不同，需要分到不同的层，外层 fiber 负责长期状态，子 fiber 负责随服务一起重载的部分。
 
 ## 连接与 tool 注册
 
@@ -47,13 +47,13 @@ const outer = (ctx: Context) => {
 
 ## 生命周期的归属
 
-子 fiber 不需要新的机制，前面几章已经全部覆盖：
+子 fiber 不需要新的机制，前面几章已经全部覆盖。
 
-- 第 2 章：子插件是父 fiber 的一条 effect，父插件卸载时按注册的逆序撤销。上面的例子里，先撤销子 fiber 的注册，再断开连接；
-- 第 6–8 章：子 fiber 和顶层插件一样有自己的 `deps` 和 `committed`，各自等待、停用、重新激活；
-- 第 10 章：子 fiber 的 callback 也可以是异步的，过期时同样被取消。
+- 第 2 章里，子插件是父 fiber 的一条 effect，父插件卸载时按注册的逆序撤销。上面的例子里，先撤销子 fiber 的注册，再断开连接；
+- 第 6–8 章里，子 fiber 和顶层插件一样有自己的 `deps` 和 `committed`，各自等待、停用、重新激活；
+- 第 10 章里，子 fiber 的 callback 也可以是异步的，过期时同样被取消。
 
-区别只在于父节点：顶层插件挂在根 fiber 下，子 fiber 挂在创建它的 fiber 下，随父 fiber 一起卸载。父 fiber 因为自己的依赖变化而停用时，子 fiber 也随之卸载，重新激活时由 `apply` 再创建一个新的。
+区别只在于父节点，顶层插件挂在根 fiber 下，子 fiber 挂在创建它的 fiber 下，随父 fiber 一起卸载。父 fiber 因为自己的依赖变化而停用时，子 fiber 也随之卸载，重新激活时由 `apply` 再创建一个新的。
 
 ## 拆分的依据
 
@@ -61,7 +61,7 @@ const outer = (ctx: Context) => {
 
 ## 完整的 `src/11-child-fiber.ts`
 
-加上 `ctx.inject()` 后，`src/11-child-fiber.ts` 就是 mini-cordis 的完整实现，第 12、13 章的测试都用它；完整代码见附录：完整源码。
+加上 `ctx.inject()` 后，`src/11-child-fiber.ts` 就是 mini-cordis 的完整实现，第 12、13 章的测试都用它；完整代码见附录“完整源码”。
 
 ``` {.ts file=src/11-child-fiber.ts}
 <<module>>
@@ -77,5 +77,5 @@ node --test test/11-child-fiber.test.ts
 ## 练习
 
 1. 在外层插件里再增加一个 `ctx.inject(['missing'], ...)`，确认父插件退出时等待中的子 fiber 也被销毁。
-2. 比较两种写法在外层连接上的日志差异：整个插件声明 `inject: ['tools']` vs 使用子 fiber。
+2. 比较两种写法在外层连接上的日志差异，整个插件声明 `inject: ['tools']` vs 使用子 fiber。
 3. 给 `ctx.inject` 的 callback 返回一个清理函数，确认依赖失效时它会被调用。

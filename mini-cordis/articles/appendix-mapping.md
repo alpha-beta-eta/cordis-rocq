@@ -1,6 +1,6 @@
 # 附录：与真实 Cordis / dsh 的对应
 
-本附录把真实 Cordis 与 dsh 中的实现位置，对应到本系列已经讲过的机制，以及各章写出的文件（完整版本是第 11 章写出的 `src/11-child-fiber.ts`）。它是读完正文后的索引，不是前置知识地图。基准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
+本附录把真实 Cordis 与 dsh 中的实现位置，对应到本系列已经讲过的机制，以及各章写出的文件（完整版本是第 11 章写出的 `src/11-child-fiber.ts`）。它是读完正文后的索引，不是前置知识地图。基准为 dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
 
 ## 实现对应
 
@@ -20,13 +20,13 @@
 | 无环依赖前提（形式模型前提） | 第 9、12 章 | 循环依赖停在 `waiting`、quiet 状态下的顺序无关性比较 |
 | emission 边界 | 第 12 章 | 已发出消息不可撤销、disposer 关闭错误对象 |
 
-核心方法索引：`Fiber.effect()`、`Context`、`install()` 的起步版见第 1 章；拆出 `Runtime`、`Fiber` 后，`Fiber.effect()`/`#runRecord()`、`#assertCanEffect()`、`#teardown()`、`spawn()`、`#trackClosing()`、`Runtime.track()`/`settle()`、辅助函数 `chainTasks()`/`andThen()`/`andFinally()` 以及 `Context` 与 `install()` 见第 2 章；`#fillRecord()`、`#failSync()` 见第 3 章（第 2 章是不回滚的简化版）；`Runtime.notify()`/`removeService()`、`Fiber.provide()`、`get()`、带依赖的 `schedule()` 与 `#depsReady()` 见第 6 章；`onServiceChange()`（第 6 章是只处理 `waiting` 的简化版）、`#committedMatches()`、`#afterDeactivate()`、最初的 `deactivate()` 见第 7 章；`#withdrawServices()`、共用退出路径的 `deactivate()`、`dispose()`、`#release()`、`#shutdown()` 见第 8 章；异步版本的 `#assertCanEffect()`、`schedule()`、`#finishAsync()`、`#shutdown()` 见第 10 章；`Context.inject()` 见第 11 章。
+核心方法索引如下。`Fiber.effect()`、`Context`、`install()` 的起步版见第 1 章；拆出 `Runtime`、`Fiber` 后，`Fiber.effect()`/`#runRecord()`、`#assertCanEffect()`、`#teardown()`、`spawn()`、`#trackClosing()`、`Runtime.track()`/`settle()`、辅助函数 `chainTasks()`/`andThen()`/`andFinally()` 以及 `Context` 与 `install()` 见第 2 章；`#fillRecord()`、`#failSync()` 见第 3 章（第 2 章是不回滚的简化版）；`Runtime.notify()`/`removeService()`、`Fiber.provide()`、`get()`、带依赖的 `schedule()` 与 `#depsReady()` 见第 6 章；`onServiceChange()`（第 6 章是只处理 `waiting` 的简化版）、`#committedMatches()`、`#afterDeactivate()`、最初的 `deactivate()` 见第 7 章；`#withdrawServices()`、共用退出路径的 `deactivate()`、`dispose()`、`#release()`、`#shutdown()` 见第 8 章；异步版本的 `#assertCanEffect()`、`schedule()`、`#finishAsync()`、`#shutdown()` 见第 10 章；`Context.inject()` 见第 11 章。
 
 ## 具体差异
 
-- **服务访问**：Cordis 通过 `Service` 类和 `ctx.tools` 属性暴露服务，支持对象形式的配置与隔离作用域；mini-cordis 用字符串 key、`ctx.provide()` 和 `ctx.get(key)`。
-- **服务退出**：Cordis 的提供者 disposer 在删除 binding 后等待 direct dependents 清理；mini-cordis 的 `#withdrawServices()` 在停用或卸载开始时先撤走该 fiber 的全部 service，`committed` 视图在 `#release()` 结束前继续提供原实例。
-- **异步 effect**：Cordis 的 effect 支持 Promise 与异步迭代器；mini-cordis 的 `ctx.effect()` 处理同步函数与 generator，异步操作写成 `apply` 的 `await`。
-- **异步生命周期**：Cordis 完整追踪 enabled、active、loading、unloading 等状态以及配置和 epoch；mini-cordis 用 `#activation` 激活编号、`#stale` 标记和 `waiting/loading/active/failed/disposed` 表示对应过程。
-- **同步失败的报告方式**（mini-cordis 自己的取舍，不对应 Cordis 的某处实现）：mini-cordis 在回滚含异步 disposer 时不向 `plugin()` 的调用方报错，只记入 `runtime.errors`（第 3 章的取舍）。
-- **形式结论**：mini-cordis 的测试检查具体可观察结果；形式模型给出完整前提和证明。
+- **服务访问**。Cordis 通过 `Service` 类和 `ctx.tools` 属性暴露服务，支持对象形式的配置与隔离作用域；mini-cordis 用字符串 key、`ctx.provide()` 和 `ctx.get(key)`。
+- **服务退出**。Cordis 的提供者 disposer 在删除 binding 后等待 direct dependents 清理；mini-cordis 的 `#withdrawServices()` 在停用或卸载开始时先撤走该 fiber 的全部 service，`committed` 视图在 `#release()` 结束前继续提供原实例。
+- **异步 effect**。Cordis 的 effect 支持 Promise 与异步迭代器；mini-cordis 的 `ctx.effect()` 处理同步函数与 generator，异步操作写成 `apply` 的 `await`。
+- **异步生命周期**。Cordis 完整追踪 enabled、active、loading、unloading 等状态以及配置和 epoch；mini-cordis 用 `#activation` 激活编号、`#stale` 标记和 `waiting/loading/active/failed/disposed` 表示对应过程。
+- **同步失败的报告方式**（mini-cordis 自己的取舍，不对应 Cordis 的某处实现）。mini-cordis 在回滚含异步 disposer 时不向 `plugin()` 的调用方报错，只记入 `runtime.errors`（第 3 章的取舍）。
+- **形式结论**。mini-cordis 的测试检查具体可观察结果；形式模型给出完整前提和证明。

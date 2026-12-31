@@ -1,6 +1,6 @@
 # mini-cordis（七）：provider 替换
 
-第 6 章的 `onServiceChange()` 只唤醒处在 `waiting` 的 fiber。provider 卸掉之后，已经激活的 consumer 没有任何反应：它仍是 `active`，注册在旧工具表里的 `run_tests` 也留在那里。要让 consumer 跟随 provider 的变化，旧 provider 卸掉时得停用它、让它等待，新 provider 装上后再重新激活。
+第 6 章的 `onServiceChange()` 只唤醒处在 `waiting` 的 fiber。provider 卸掉之后，已经激活的 consumer 没有任何反应，它仍是 `active`，注册在旧工具表里的 `run_tests` 也留在那里。要让 consumer 跟随 provider 的变化，旧 provider 卸掉时得停用它、让它等待，新 provider 装上后再重新激活。
 
 ## A 到 B 的替换
 
@@ -69,9 +69,9 @@ Fiber 在开始激活时把依赖对应的 service 记进 `committed`。每次 `
 
 `#committedMatches()` 逐个比较 `committed` 里的记录和环境当前的记录。比较的是 `ServiceRecord` 对象本身，所以即使新 provider 提供的值恰好和旧值相同，也算一次更换。
 
-已激活的 fiber 发现不一致时，先 `deactivate()` 清理掉这次激活的 effect，再由 `#afterDeactivate()` 决定下一步：依赖齐了就重新 `schedule()`，不齐就停在 `waiting` 并清空 `committed`。对 consumer 来说，provider 从 A 变成 B，就是一次“停用、等待、重新激活”。
+已激活的 fiber 发现不一致时，先 `deactivate()` 清理掉这次激活的 effect，再由 `#afterDeactivate()` 决定下一步，依赖齐了就重新 `schedule()`，不齐就停在 `waiting` 并清空 `committed`。对 consumer 来说，provider 从 A 变成 B，就是一次“停用、等待、重新激活”。
 
-`deactivate()` 和第 2 章的 `dispose()` 相似：逆序清理这次激活注册的 effect，只是终点是 `waiting`，fiber 留在树上。清理结束后清空 `committed`；清理期间如果有人调用了 `dispose()`，状态已经是 `disposed`，就不再改回 `waiting`。已经有退出在进行时，直接返回那次退出：
+`deactivate()` 和第 2 章的 `dispose()` 相似，逆序清理这次激活注册的 effect，只是终点是 `waiting`，fiber 留在树上。清理结束后清空 `committed`；清理期间如果有人调用了 `dispose()`，状态已经是 `disposed`，就不再改回 `waiting`。已经有退出在进行时，直接返回那次退出：
 
 ``` {.ts #fiber/exit .append}
 // export class Fiber {
@@ -95,19 +95,19 @@ Fiber 在开始激活时把依赖对应的 service 记进 `committed`。每次 `
 
 `#afterDeactivate()` 只在 fiber 处于 `waiting` 时动手。停用可能是异步的，清理期间 fiber 还会收到别的通知，几条通知链最后都会走到这里；第一条把 fiber 重新调度出 `waiting` 之后，其余的就什么也不做，`apply` 不会被并发执行两次。最后一个测试检查这种情况。
 
-真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念：每次重新激活时新建一份依赖映射；target view 不单独保存，而是直接比较当前环境和 `committed`。
+真实 Cordis 用 **committed view** 和 **target view** 这两个词区分“激活时提交的依赖实例”和“当前配置下应该使用的实例”。mini-cordis 的 `committed` 对应这个概念，每次重新激活时新建一份依赖映射；target view 不单独保存，而是直接比较当前环境和 `committed`。
 
 ## 启用与激活
 
-Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖满足、已经激活。mini-cordis 把这两种信息压进 `Context.state`：只要不是 `disposed` 就算启用，`waiting` 表示启用但在等依赖，`active` 表示已激活。
+Cordis 用 enabled 表示 consumer 仍被配置启用，用 active 表示依赖满足、已经激活。mini-cordis 把这两种信息压进 `Context.state`，只要不是 `disposed` 就算启用，`waiting` 表示启用但在等依赖，`active` 表示已激活。
 
-`test/07-provider-swap.test.ts` 覆盖了替换过程和替换前后与全新安装的可观察比较。留意第一个测试的日志：`A:down` 出现在 consumer 清理之前。provider A 卸载时按逆序撤销自己的 effect，`A:down` 注册得比 `provide` 晚，所以先执行，这时 consumer 还没收到通知。第 8 章会把这个顺序倒过来。
+`test/07-provider-swap.test.ts` 覆盖了替换过程和替换前后与全新安装的可观察比较。留意第一个测试的日志，`A:down` 出现在 consumer 清理之前。provider A 卸载时按逆序撤销自己的 effect，`A:down` 注册得比 `provide` 晚，所以先执行，这时 consumer 还没收到通知。第 8 章会把这个顺序倒过来。
 
-第四个测试让 consumer 在重新激活时报错：`#failSync()` 记下错误后抛出，`notify()` 捕获后再调用 `recordError()`，同一个错误对象只记一次，fiber 进入 `failed` 并从树上移除。
+第四个测试让 consumer 在重新激活时报错，`#failSync()` 记下错误后抛出，`notify()` 捕获后再调用 `recordError()`，同一个错误对象只记一次，fiber 进入 `failed` 并从树上移除。
 
 ## 完整的 `src/07-provider-swap.ts`
 
-把改写后的 `onServiceChange()` 和新增的 `deactivate()` 合进运行时，得到 `src/07-provider-swap.ts`；完整代码见附录：完整源码。
+把改写后的 `onServiceChange()` 和新增的 `deactivate()` 合进运行时，得到 `src/07-provider-swap.ts`；完整代码见附录“完整源码”。
 
 ``` {.ts file=src/07-provider-swap.ts}
 <<module>>
