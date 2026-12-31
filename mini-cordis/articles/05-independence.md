@@ -50,13 +50,13 @@ initial        current = "$ "
 
 由此看，共享对象的设计者有三种做法。
 
-1. 给每个注册项一个身份，撤销时按身份删除。
+1. 给每个注册项一个 identity，撤销时按 identity 删除。
 2. 规定同一项只能由一个插件注册，撞名时后来的插件失败并回滚。
 3. 不直接改共享值，让插件提交一条注册，当前值从所有仍有效的注册计算出来。
 
-`ToolRegistry.register()` 同时用了前两种，tool 名就是身份，撤销时按名字删除；名字已被占用时直接报错。`test/05-independence.test.ts` 第一个测试验证两个插件注册不同 tool 时各撤各的。
+`ToolRegistry.register()` 同时用了前两种，tool 的名字就是 identity，撤销时按名字删除；名字已被占用时直接报错。`test/05-independence.test.ts` 第一个测试验证两个插件注册不同 tool 时各撤各的。
 
-`scenarios/settings.ts` 把提示符改成第三种：
+第三种做法适合这里设想的相继设置场景，最后设置的生效。不是让每个插件携带旧值，而是让共享对象保存每条注册记录，再从仍存在的记录中算出当前值。`scenarios/settings.ts` 里的 `Setting<T>` 就是这样实现的：`register(value)` 追加一条注册并返回只删除这一条的 disposer，`get()` 取最后一条注册，没有注册时返回默认值。
 
 ``` {.ts file=scenarios/settings.ts}
 import type { Disposer } from '../src/03-failure.ts';
@@ -85,17 +85,25 @@ export class Setting<T> {
 }
 ```
 
-插件 A、B 各注册一个值。当前值取最后一条注册，A 卸掉后只剩 B 的 `# `，B 卸掉后回到默认值 `$ `。每个插件的撤销操作只删自己的注册项。
+回到提示符的例子，插件 A、B 各注册一个值，当前值取最后一条注册。A 卸掉时只删掉 A 那条注册，B 的 `# ` 仍然生效；B 卸掉后才回到默认值 `$ `。撤销操作不再写回旧值，A 的清理也就不会抹掉 B 的修改。
 
 ## 冲突与整体回滚
 
-如果插件 B 先注册 `list_files`，再注册 A 已经注册过的 `run_tests`，第二次注册会报错。B 还在加载，第 3 章的失败回滚会撤掉它已经注册的 `list_files`，A 的 `run_tests` 不受影响。
+第二种做法还有一个好处，撞名会直接让后来的插件加载失败，不会出现两个插件同时占着同一项。比如插件 A 已经注册了 `run_tests`，插件 B 加载时先注册 `list_files`，随后尝试注册 `run_tests` 被拒绝，于是 B 这次加载失败。第 3 章的失败回滚会撤销 B 已经完成的修改，把 `list_files` 也撤掉，而 A 的 `run_tests` 不受影响。这样冲突只影响后来者 B，B 以整体失败退场，不会留下半截注册，A 的现有状态也保持完整。
 
-runtime 只负责在正确的时机调用插件交回的 disposer，至于 disposer 撤得对不对，它无从判断。因此接口设计者和插件作者要遵守同一条约定，撤销操作只碰自己 effect 留下的东西；绕过注册接口直接改别人对象的，后果由插件作者自己承担。
+过程如下：
+
+```text
+A:  [ run_tests ] ---------------------------------------> [ run_tests ]  unchanged
+
+B:  [ list_files ] --OK-----------> register run_tests --x rejected
+        ^                                  |
+        +------- rollback -----------------+  list_files removed
+```
+
+Runtime 只负责在正确的时机调用插件提供的 disposer，但无从判断 disposer 的行为是否正确，因此接口设计者和插件作者要遵守同一条约定，撤销操作只对自己 effect 留下的东西做；若绕过注册接口直接改其他对象，运行时设计上即不承担任何后果。
 
 ## 测试
-
-测试直接导入第 3 章的 `src/03-failure.ts`。
 
 ```sh
 node --test test/05-independence.test.ts
