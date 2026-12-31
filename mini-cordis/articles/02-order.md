@@ -1,6 +1,6 @@
 # mini-cordis（二）：撤销的顺序
 
-清理动作如果按登记顺序执行，会出问题。本章用 runner 的例子说明原因，把撤销顺序改成逆序，并把运行时拆成 `Runtime`、`Fiber`、`Context` 三个对象。
+清理动作如果按登记顺序执行，会出问题。一个插件可能先打开文件，再注册事件监听；卸载时若先关文件，监听器的清理就会用到已经关闭的资源。顺序应该反过来：后登记的 effect 先清理。下面用 runner 的例子看顺序问题，再把运行时拆成 `Runtime`、`Fiber`、`Context` 三个对象。
 
 ## runner 的启动与事件订阅
 
@@ -149,11 +149,11 @@ interface EffectRecord {
 
 `EffectRecord` 比第 1 章多了一个 `label`，只是给每条记录起个名字，方便调试时查看（子插件记作 `'plugin'`，插件直接返回的 disposer 记作 `'plugin result'`）；运行时本身不读它。
 
-整个运行时都遵守一个约定：同步的步骤同步完成，只有真的遇到 Promise 时才返回 Promise。`andThen(value, next)` 在 `value` 完成后执行 `next`；`andFinally(run, after)` 无论 `run` 成功还是失败都执行 `after`。两者都在同步时保持同步。本章的 `dispose()` 用 `andFinally` 保证 fiber 一定被摘下；`andThen` 要到第 7 章的停用才用到。
+整个运行时都遵守一个约定：同步的步骤同步完成，只有真的遇到 Promise 时才返回 Promise。`andThen(value, next)` 在 `value` 完成后执行 `next`；`andFinally(run, after)` 无论 `run` 成功还是失败都执行 `after`。两者都在同步时保持同步。`dispose()` 用 `andFinally` 保证 fiber 一定被摘下；`andThen` 要到第 7 章的停用才用到。
 
 ## 从一个 context 到一棵 fiber 树
 
-第 1 章的 `Context` 自己保存 effect，一次只能装一个插件。真实的应用会装很多插件，插件里还可能再装插件。本章把职责拆成三个对象：
+第 1 章的 `Context` 自己保存 effect，一次只能装一个插件。真实的应用会装很多插件，插件里还可能再装插件。运行时的职责因此拆成三个对象：
 
 - `Runtime`：整个应用共享的东西，包括存活的 fiber、错误列表、编号计数器，以及等待异步任务的 `track()`/`settle()`；
 - `Fiber`：一个插件实例的生命周期，保存状态、effect 列表和子 fiber；
@@ -182,7 +182,7 @@ export type Plugin = PluginFunction | PluginObject;
 export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 ```
 
-`EffectResult` 是 `ctx.effect()` 回调可以返回的形态：空值、disposer，或者一个 generator（本章末尾介绍）。`FiberState` 是插件的生命周期：`loading` 正在执行 `apply`，`active` 已装好，`failed` 初始化失败，`disposed` 已卸载。
+`EffectResult` 是 `ctx.effect()` 回调可以返回的形态：空值、disposer，或者一个 generator（后面会介绍）。`FiberState` 是插件的生命周期：`loading` 正在执行 `apply`，`active` 已装好，`failed` 初始化失败，`disposed` 已卸载。
 
 `Runtime` 的这几行在后面的章节不再改动，第 6 章只在后面追加成员：
 
@@ -249,7 +249,7 @@ constructor(runtime: Runtime, parent: Fiber | null, plugin: Plugin | null) {
 
 没有 `parent` 的是根 fiber，它不运行插件，只作为其他插件的容器，一创建就是 `active`。
 
-`effect()` 和第 1 章有两处不同。第一，它先往列表里放一条占位记录，再执行回调：这样记录的位置对应 effect **开始**的时刻，回调内部再登记的 effect 排在它后面，卸载时先被撤销。回调的返回值由 `#fillRecord()`（本章末尾介绍）填进记录；回调抛错时把占位记录删掉。第二，返回的手动 disposer 交给 `track()`，异步清理失败也不会丢掉错误。第 1 章的 `#run()` 在这里改名为 `#runRecord()`：
+`effect()` 和第 1 章有两处不同。第一，它先往列表里放一条占位记录，再执行回调：这样记录的位置对应 effect **开始**的时刻，回调内部再登记的 effect 排在它后面，卸载时先被撤销。回调的返回值由 `#fillRecord()`（后面会介绍）填进记录；回调抛错时把占位记录删掉。第二，返回的手动 disposer 交给 `track()`，异步清理失败也不会丢掉错误。第 1 章的 `#run()` 在这里改名为 `#runRecord()`：
 
 ``` {.ts #fiber/effect}
 #runRecord(record: EffectRecord): void | Promise<void> {
@@ -332,7 +332,7 @@ schedule(): void | Promise<void> {
 }
 ```
 
-本章的 `#failSync()` 还很简单：把 fiber 标成 `failed`，把错误记进 `runtime.errors`（同一个错误对象只记一次），把 fiber 从树上摘下，再把错误抛给调用方。已经登记的 effect 原样留着，第 3 章会看到这留下了什么问题，再改写它：
+此时 `#failSync()` 还很简单：把 fiber 标成 `failed`，把错误记进 `runtime.errors`（同一个错误对象只记一次），把 fiber 从树上摘下，再把错误抛给调用方。已经登记的 effect 原样留着，第 3 章会看到这留下了什么问题，再改写它：
 
 ``` {.ts #fiber/fail-sync}
 recordError(error: unknown): void {
@@ -378,7 +378,7 @@ dispose(): void | Promise<void> {
 ```
 
 - 卸载进行中再次 `dispose()`：返回进行中的那次卸载，而不是立即返回；
-- 有别的退出正在进行时 `dispose()`：状态立即变成 `disposed`，等那次退出结束后再清理剩下的 effect、把 fiber 摘下。本章还没有“别的退出”，这个分支暂时用不到；第 3 章的异步失败回滚和第 7 章依赖变化引起的停用会用上它。
+- 有别的退出正在进行时 `dispose()`：状态立即变成 `disposed`，等那次退出结束后再清理剩下的 effect、把 fiber 摘下。这个版本还没有“别的退出”，这个分支暂时用不到；第 3 章的异步失败回滚和第 7 章依赖变化引起的停用会用上它。
 
 `Context` 只做转发。`install(...plugins)` 创建根 context，再把插件依次挂上去：
 

@@ -1,6 +1,6 @@
 # 附录：与真实 Cordis / dsh 的对应
 
-本附录把真实 Cordis 与 dsh 中的实现位置，对应到本系列已经讲过的机制，以及各章末尾组装出的文件（完整版本是第 11 章写出的 `src/11-child-fiber.ts`）。它是读完正文后的索引，不是前置知识地图。基准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
+本附录把真实 Cordis 与 dsh 中的实现位置，对应到本系列已经讲过的机制，以及各章写出的文件（完整版本是第 11 章写出的 `src/11-child-fiber.ts`）。它是读完正文后的索引，不是前置知识地图。基准：dsh `0.2.3-alpha.4`（commit `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`），内嵌 `@deepseek-ai/cordis` `4.2.0-alpha.3`。
 
 ## 实现对应
 
@@ -20,7 +20,7 @@
 | 无环依赖前提（形式模型前提） | 第 9、12 章 | 循环依赖停在 `waiting`、quiet 状态下的顺序无关性比较 |
 | emission 边界 | 第 12 章 | 已发出消息不可撤销、disposer 关闭错误对象 |
 
-核心方法索引：`Fiber.effect()`、`Context`、`install()` 的起步版见第 1 章（独立文件，不进入片段）；片段版的 `Fiber.effect()`/`#runRecord()`、`#assertCanEffect()`、`#teardown()`、`spawn()`、`#trackClosing()`、`Runtime.track()`/`settle()`、辅助函数 `chainTasks()`/`andThen()`/`andFinally()` 以及 `Context` 与 `install()` 见第 2 章；`#fillRecord()`、`#failSync()` 见第 3 章（第 2 章是不回滚的简化版）；`Runtime.notify()`/`removeService()`、`Fiber.provide()`、`get()`、带依赖的 `schedule()` 与 `#depsReady()` 见第 6 章；`onServiceChange()`（第 6 章是只处理 `waiting` 的简化版）、`#committedMatches()`、`#afterDeactivate()`、最初的 `deactivate()` 见第 7 章；`#withdrawServices()`、共用退出路径的 `deactivate()`、`dispose()`、`#release()`、`#shutdown()` 见第 8 章；异步版本的 `#assertCanEffect()`、`schedule()`、`#finishAsync()`、`#shutdown()` 见第 10 章；`Context.inject()` 见第 11 章。
+核心方法索引：`Fiber.effect()`、`Context`、`install()` 的起步版见第 1 章；拆出 `Runtime`、`Fiber` 后，`Fiber.effect()`/`#runRecord()`、`#assertCanEffect()`、`#teardown()`、`spawn()`、`#trackClosing()`、`Runtime.track()`/`settle()`、辅助函数 `chainTasks()`/`andThen()`/`andFinally()` 以及 `Context` 与 `install()` 见第 2 章；`#fillRecord()`、`#failSync()` 见第 3 章（第 2 章是不回滚的简化版）；`Runtime.notify()`/`removeService()`、`Fiber.provide()`、`get()`、带依赖的 `schedule()` 与 `#depsReady()` 见第 6 章；`onServiceChange()`（第 6 章是只处理 `waiting` 的简化版）、`#committedMatches()`、`#afterDeactivate()`、最初的 `deactivate()` 见第 7 章；`#withdrawServices()`、共用退出路径的 `deactivate()`、`dispose()`、`#release()`、`#shutdown()` 见第 8 章；异步版本的 `#assertCanEffect()`、`schedule()`、`#finishAsync()`、`#shutdown()` 见第 10 章；`Context.inject()` 见第 11 章。
 
 ## 具体差异
 

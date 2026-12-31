@@ -1,6 +1,6 @@
 # mini-cordis（十三）：dsh 场景
 
-本章把 mini-cordis 放回最初的问题：dsh 怎样在运行中替换 `tools` provider，而不中断会话和任务。
+现在把 mini-cordis 放回最初的问题：dsh 怎样在运行中替换 `tools` provider，而不中断会话和任务。
 
 ## 一个小型 harness
 
@@ -63,11 +63,11 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 
 形式模型把这些性质总结成 revertible effect、reactive coeffect 和 confluence 定理。继续深入可以对照 `vendor/cordis/src/fiber.ts`、`reflect.ts` 和 dsh 的 `packages/core/tools/src/index.ts`，看真实实现里的配置、隔离、异步和错误处理。
 
-这些机制全部在第 11 章写出的 `src/11-child-fiber.ts` 里，五百多行；本章和第 12 章的测试直接导入它，没有再改动运行时。
+这些机制全部在第 11 章写出的 `src/11-child-fiber.ts` 里，五百多行；第 12、13 章的测试直接导入它，没有再改动运行时。
 
 ## 测试
 
-本章不改运行时，测试直接导入第 11 章的 `src/11-child-fiber.ts`。
+测试直接导入第 11 章的 `src/11-child-fiber.ts`。
 
 ```sh
 node --test test/13-dsh.test.ts

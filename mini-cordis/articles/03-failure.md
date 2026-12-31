@@ -1,6 +1,6 @@
 # mini-cordis（三）：初始化失败与回滚
 
-前两章讨论的是插件装好后再卸载；本章处理另一种情况：插件还没装完就出错了。
+前两章讨论的是插件装好后再卸载。另一种情况是插件还没装完就出错：比如配置缺失，`apply` 做到一半抛了错。
 
 ## 初始化中途的错误
 
@@ -67,7 +67,7 @@ recordError(error: unknown): void {
 
 异步回滚本身也是一次退出：fiber 正在撤销自己做过的修改，只是终点是 `failed`。所以它和卸载一样登记在 `#closing` 上（第 2 章）。回滚期间有人调用 `ctx.dispose()`，`dispose()` 会等回滚结束才返回；`await` 之后，插件登记过的修改都已撤销，可以放心地修好配置再装一次。fiber 此时保持 `disposed`，不再改成 `failed`，错误照样记入 `runtime.errors`：`disposed` 是终态，之后不会再变。
 
-mini-cordis 这样做是为了让同步路径保持同步：调用方不必为了少数异步清理把每次 `plugin()` 都当成异步调用。代价是调用方不能只靠 `try/catch` 判断插件是否装好，稳妥的写法是 `await app.settle()` 之后检查 `ctx.state` 和 `runtime.errors`。表中第二行（`plugin()` 正常返回、清理后停在 `failed`）由第 10 章的测试检查；本章最后一个测试检查异步回滚期间被卸载的情况。
+mini-cordis 这样做是为了让同步路径保持同步：调用方不必为了少数异步清理把每次 `plugin()` 都当成异步调用。代价是调用方不能只靠 `try/catch` 判断插件是否装好，稳妥的写法是 `await app.settle()` 之后检查 `ctx.state` 和 `runtime.errors`。表中第二行（`plugin()` 正常返回、清理后停在 `failed`）由第 10 章的测试检查；后面的最后一个测试检查异步回滚期间被卸载的情况。
 
 ## effect 内部的半截状态
 

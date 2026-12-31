@@ -1,6 +1,6 @@
 # mini-cordis（七）：provider 替换
 
-第 6 章的 `onServiceChange()` 只唤醒处在 `waiting` 的 fiber。provider 卸掉之后，已经激活的 consumer 没有任何反应：它仍是 `active`，登记在旧工具表里的 `run_tests` 也留在那里。本章让 consumer 跟随 provider 的变化：旧 provider 卸掉时停用并等待，新 provider 装上后重新激活。
+第 6 章的 `onServiceChange()` 只唤醒处在 `waiting` 的 fiber。provider 卸掉之后，已经激活的 consumer 没有任何反应：它仍是 `active`，登记在旧工具表里的 `run_tests` 也留在那里。要让 consumer 跟随 provider 的变化，旧 provider 卸掉时得停用它、让它等待，新 provider 装上后再重新激活。
 
 ## A 到 B 的替换
 

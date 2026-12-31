@@ -1,6 +1,6 @@
 # mini-cordis（八）：consumer 的退出顺序
 
-第 7 章第一个测试的日志里，`A:down` 排在 `consumer:A:down` 和 `unregister:A` 之前：provider A 先执行了自己的清理，consumer 才收到通知开始清理。如果 `A:down` 关闭的是数据库连接，consumer 的清理就会访问一个已经关闭的资源。本章要保证：**依赖某个 service 的 fiber 全部清理完之后，提供它的 fiber 才开始清理自己。**
+第 7 章第一个测试的日志里，`A:down` 排在 `consumer:A:down` 和 `unregister:A` 之前：provider A 先执行了自己的清理，consumer 才收到通知开始清理。如果 `A:down` 关闭的是数据库连接，consumer 的清理就会访问一个已经关闭的资源。清理顺序因此需要保证：**依赖某个 service 的 fiber 全部清理完之后，提供它的 fiber 才开始清理自己。**
 
 ## 清理期间使用 service
 
@@ -87,7 +87,7 @@ dispose(): void | Promise<void> {
 
 ## 清理期间的旧 service 视图
 
-C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了，但 `get()` 优先读 `committed`（第 6 章），而 `committed` 要等 `#release()` 清理完才清空，所以 C1 仍能拿到原来的 `db`，第 7 章练习 1 已经观察过这一点。本章新增的保证是：这时 P 还没执行自己的 disposer，拿到的 `db` 仍然可用。新装的插件只能看到环境当前的值。
+C1 的清理函数调用 `ctx.get('db')` 时，`db` 已经从环境里撤掉了，但 `get()` 优先读 `committed`（第 6 章），而 `committed` 要等 `#release()` 清理完才清空，所以 C1 仍能拿到原来的 `db`，第 7 章练习 1 已经观察过这一点。这里新增的保证是：这时 P 还没执行自己的 disposer，拿到的 `db` 仍然可用。新装的插件只能看到环境当前的值。
 
 ## 完整的 `src/08-exit-order.ts`
 
@@ -113,4 +113,4 @@ node --test test/08-exit-order.test.ts
 ## 练习
 
 1. 在 C1 的清理函数里调用 `ctx.get('api')`（C1 提供 `api`，但没有声明依赖它），观察拿到的是什么，并解释为什么和同一处的 `ctx.get('db')` 不同。
-2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service，运行本章第一个测试，看哪几条断言失败。再把 P 里的 `ctx.provide('db', db)` 挪到 `P:down` 那个 effect 之后登记，说明为什么这样 P 这一层又能通过，以及为什么不能要求插件作者都这样写。
+2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service，运行第一个测试，看哪几条断言失败。再把 P 里的 `ctx.provide('db', db)` 挪到 `P:down` 那个 effect 之后登记，说明为什么这样 P 这一层又能通过，以及为什么不能要求插件作者都这样写。

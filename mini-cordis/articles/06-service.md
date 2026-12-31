@@ -1,6 +1,6 @@
 # mini-cordis（六）：service 与依赖
 
-前面的插件都是独立的。一个插件把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给插件的。本章让插件把 registry 或者其他能力提供给别的插件使用。
+前面的插件都是独立的。一个插件把 tool 注册到 `ToolRegistry`，这个 registry 是测试代码创建好再传给插件的。要让插件把自己的 registry 或其他能力提供给别的插件使用，就需要在插件之间建立依赖：一个插件提供 service，另一个插件声明自己需要它，并在它就绪时才启动。
 
 ## 提供与使用
 
@@ -114,7 +114,7 @@ removeService(record: ServiceRecord): void | Promise<void> {
 }
 ```
 
-`notify(key)` 找出所有声明依赖 `key` 的 fiber，调用它们的 `onServiceChange()`（本章末尾给出最简单的版本，第 7 章补全）。某个 fiber 的反应出错只记在它自己身上，不影响通知其他 fiber；返回的 Promise 在所有异步反应结束后完成。第 2 章的 `runtime.fibers` 在这里第一次派上用场。
+`notify(key)` 找出所有声明依赖 `key` 的 fiber，调用它们的 `onServiceChange()`（末尾先给出最简单的版本，第 7 章补全）。某个 fiber 的反应出错只记在它自己身上，不影响通知其他 fiber；返回的 Promise 在所有异步反应结束后完成。第 2 章的 `runtime.fibers` 在这里第一次派上用场。
 
 `Fiber` 增加两个字段。`deps` 是插件声明的依赖；`committed` 记录本次激活时实际拿到的 service：第 7 章用它判断 provider 是否换过，第 8 章用它让清理函数读到原来的实例：
 
@@ -163,7 +163,7 @@ schedule(): void | Promise<void> {
 }
 ```
 
-每次 `ctx.provide()` 都作为一个 effect 执行：登记 service，通知依赖它的 fiber；disposer 撤走 service 并再通知一次。撤走时的这次通知在本章还不会引起任何变化，第 7 章才让已激活的 fiber 对它作出反应：
+每次 `ctx.provide()` 都作为一个 effect 执行：登记 service，通知依赖它的 fiber；disposer 撤走 service 并再通知一次。撤走时的这个通知暂时不会引起任何变化，第 7 章才让已激活的 fiber 对它作出反应：
 
 ``` {.ts #fiber/provide}
 provide(key: string, value: unknown): Disposer {
@@ -203,7 +203,7 @@ get(key: string): unknown {
 }
 ```
 
-最后是 `notify()` 调用的 `onServiceChange()`。本章只处理一种情况：在 `waiting` 的 fiber 发现依赖齐了，就重新 `schedule()`。已经激活的 fiber 对 provider 的变化还没有反应，第 7 章再补上：
+最后是 `notify()` 调用的 `onServiceChange()`。这里先只处理一种情况：在 `waiting` 的 fiber 发现依赖齐了，就重新 `schedule()`。已经激活的 fiber 对 provider 的变化还没有反应，第 7 章再补上：
 
 ``` {.ts #fiber/service-change}
 onServiceChange(): void | Promise<void> {
@@ -240,5 +240,5 @@ node --test test/06-service.test.ts
 
 ## 练习
 
-1. 先装 consumer，再装一个在 `provide('tools', …)` 之后抛错的 provider。观察 consumer 经历了哪些状态、回滚结束后停在哪里、工具表里还剩什么；说明为什么本章的 `onServiceChange()` 不会让它回到 `waiting`。学完第 7 章后再用 `src/07-provider-swap.ts` 跑一遍对比。
+1. 先装 consumer，再装一个在 `provide('tools', …)` 之后抛错的 provider。观察 consumer 经历了哪些状态、回滚结束后停在哪里、工具表里还剩什么；说明为什么这个版本的 `onServiceChange()` 不会让它回到 `waiting`。学完第 7 章后再用 `src/07-provider-swap.ts` 跑一遍对比。
 2. 给 consumer 增加第二个依赖（例如 `config`），只提供一个 service 时观察 `waiting`，补齐两个后再观察激活。

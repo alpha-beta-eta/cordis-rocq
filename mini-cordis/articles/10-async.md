@@ -1,6 +1,6 @@
 # mini-cordis（十）：异步加载
 
-到目前为止，插件在 `apply` 里同步完成所有工作。真实插件经常要等待：连接服务器、读取文件或发起网络请求。本章允许 `apply` 返回 Promise。
+到目前为止，插件在 `apply` 里同步完成所有工作。真实插件经常要等待：连接服务器、读取文件或发起网络请求。要让插件能等待，`apply` 需要返回 Promise；运行时也要处理加载途中的变化：插件可能还没加载完，依赖它的 provider 就走了。
 
 ## 异步插件
 
@@ -177,7 +177,7 @@ async #finishAsync(promise: PromiseLike<unknown>, token: number): Promise<void> 
 
 ### 同步失败也会走到这里
 
-第 3 章的取舍表在本章仍然成立：同步 `apply` 抛错时，回滚全部同步则 `plugin()` 抛出原始错误；回滚含异步 disposer 则 `plugin()` 正常返回，fiber 在清理期间保持 `loading`，之后变为 `failed`，错误只记入 `runtime.errors`。下面第三个测试检查后一种情况。这种回滚发生在 `apply` 同步返回之前，`#run` 为空；它像第 3 章那样登记在 `#closing` 上。回滚期间调用 `dispose()`，走的是第 8 章“已有退出在进行”的分支：等回滚结束再 `#release('disposed')`，不经过 `#shutdown()`。
+第 3 章的取舍表在这里仍然成立：同步 `apply` 抛错时，回滚全部同步则 `plugin()` 抛出原始错误；回滚含异步 disposer 则 `plugin()` 正常返回，fiber 在清理期间保持 `loading`，之后变为 `failed`，错误只记入 `runtime.errors`。下面第三个测试检查后一种情况。这种回滚发生在 `apply` 同步返回之前，`#run` 为空；它像第 3 章那样登记在 `#closing` 上。回滚期间调用 `dispose()`，走的是第 8 章“已有退出在进行”的分支：等回滚结束再 `#release('disposed')`，不经过 `#shutdown()`。
 
 ## 回到安装顺序
 

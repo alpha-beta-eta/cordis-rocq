@@ -41,7 +41,7 @@ const after = { tools: tools.names(), state: second.state }; // after reinstall
 
 ## 测试
 
-本章不改运行时，测试直接导入第 3 章的 `src/03-failure.ts`。
+测试直接导入第 3 章的 `src/03-failure.ts`。
 
 ```sh
 node --test test/04-observe.test.ts
