@@ -42,7 +42,7 @@ observations.push({
 
 比较发生在 `settle()` 之后。此时没有正在进行的加载或清理，每个 fiber 都停在稳定的 `active`、`waiting` 或 `failed` 等状态。如第 4 章所定义，这种稳定状态是 quiet。
 
-这个测试只是一个例子，在例子的设置中得到相同的结果，还不能仅凭此就说明所有 plugin 组合都如此。Cordis 在论文中的形式模型给出的是一般结论，从相同初始状态和相同的 plugin 清单、操作序列出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence，这就是 confluence。但这个定理是有前提的，如依赖声明完整、依赖无环、共享状态只经 context 修改、disposer 正确等，前提不满足时结论很可能不成立。实际上，在真实的 dsh 使用场景中，不成立的是非常多的，可以参见 vHarness。
+这个测试只是一个例子，在例子的设置中得到相同的结果，还不能仅凭此就说明所有 plugin 组合都如此。Cordis 在论文中的形式模型给出的是一般结论，从相同初始状态和相同的 plugin 清单、操作序列出发，不同生命周期交错到达 quiet 后的最终状态满足 observational equivalence，这就是 confluence。但这个定理是有前提的，如依赖声明完整、依赖无环、共享状态只经 context 修改、disposer 正确等，前提不满足时结论很可能不成立。实际上，在真实的 dsh 使用场景中，不成立的是非常多的，可以参见 [vHarness](https://todo.link)。
 
 ## 起作用的机制
 
