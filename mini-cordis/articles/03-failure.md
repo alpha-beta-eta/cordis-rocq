@@ -166,7 +166,7 @@ runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 dispose
 
 第一个 `yield` 之前发生的错误没有可执行的 disposer：撤销只能从第一个 `yield` 交出的那一步开始。
 
-这样，我们就解决了第 2 章留下的问题，将 generator effect 用于有错误的情况了。
+这样，第 2 章留下的问题就被解决了，generator effect 也能用于中途出错的情况。
 
 ## 完整的 `src/03-failure.ts`
 

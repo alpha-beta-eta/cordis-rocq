@@ -121,7 +121,7 @@ console.log(tools.names()); // []
 
 ## 可运行的起步版本
 
-`Context` 要做的事不多：记住每一条注册过的 effect，在卸载时执行它们的 disposer，并保证每条 disposer 最多执行一次。先从类型开始（我们之前就用过这些类型但没有定义）。`Disposer` 表示撤销操作，只是一个无参数函数（_Thunk_），可以同步返回也可以返回 Promise；`EffectRecord` 把 disposer 和一个 `done` flag 放在一起：
+`Context` 要做的事不多：记住每一条注册过的 effect，在卸载时执行它们的 disposer，并保证每条 disposer 最多执行一次。先从类型开始，这些类型前面已经用过，只是还没有定义。`Disposer` 表示撤销操作，只是一个无参数函数（_Thunk_），可以同步返回也可以返回 Promise；`EffectRecord` 把 disposer 和一个 `done` flag 放在一起：
 
 ``` {.ts #context/record}
 export type Disposer = () => void | Promise<void>;
