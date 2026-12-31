@@ -17,8 +17,21 @@ shopt -s nullglob
 chapters=(articles/[0-9][0-9]-*.md articles/appendix-mapping.md articles/appendix-source.md)
 
 filter=$(mktemp)
+luafilter=$(mktemp)
 body=$(mktemp)
-trap 'rm -f "$filter" "$body"' EXIT
+trap 'rm -f "$filter" "$luafilter" "$body"' EXIT
+cat > "$luafilter" <<'LUA'
+function CodeBlock(el)
+  if el.classes:includes('text') then
+    return {
+      pandoc.RawBlock('latex', '\\begin{minipage}{\\linewidth}'),
+      el,
+      pandoc.RawBlock('latex', '\\end{minipage}')
+    }
+  end
+end
+LUA
+
 cat > "$filter" <<'PERL'
 use strict;
 use warnings;
@@ -91,12 +104,15 @@ fi
 
 pandoc -f markdown "$body" \
   --pdf-engine=xelatex \
+  --lua-filter="$luafilter" \
   --toc --toc-depth=2 \
   --metadata title="mini-cordis" \
   --metadata lang=zh-CN \
   -V documentclass=report \
   -V geometry:margin=2.2cm \
   -V fontsize=10pt \
+  -V mainfont=InriaSerif-Regular.otf \
+  -V mainfontoptions=BoldFont=InriaSerif-Bold.otf,ItalicFont=InriaSerif-Italic.otf,BoldItalicFont=InriaSerif-BoldItalic.otf \
   -V CJKmainfont=FandolSong-Regular.otf \
   -V CJKmonofont=FandolHei-Regular.otf \
   -V monofont=DejaVuSansMono.ttf \
