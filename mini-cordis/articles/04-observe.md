@@ -31,7 +31,7 @@ const after = { tools: tools.names(), state: second.state }; // after reinstall
 
 比较之前要等到系统不再变化，否则可能恰好看到清理做了一半的中间状态。为了让比较有定义，系统必须处在一个稳定状态：没有 fiber 正在加载，也没有正在执行的清理。这种状态称为 **quiet**，只有在 quiet 状态比较两个系统，结果才有意义。
 
-`await app.settle()` 等待所有经 `Runtime.track()` 登记的后台任务（第 2 章）。到第 5 章为止，后台任务只有异步清理；第 6 章起，依赖变化引起的重新加载、第 10 章起的异步加载也会登记进来。直接调用并 `await` 的 `dispose()` 由调用方自己等待，不需要 `settle()`。
+`await app.settle()` 等待所有经 `Runtime.track()` 注册的后台任务（第 2 章）。到第 5 章为止，后台任务只有异步清理；第 6 章起，依赖变化引起的重新加载、第 10 章起的异步加载也会注册进来。直接调用并 `await` 的 `dispose()` 由调用方自己等待，不需要 `settle()`。
 
 ## 与形式模型的关系
 

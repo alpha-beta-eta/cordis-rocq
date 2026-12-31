@@ -4,7 +4,7 @@
 
 ## 三个互相依赖的插件
 
-`test/09-convergence.test.ts` 准备三个插件。第一个（`tools`）向测试准备好的工具表登记 `run_tests`，再把工具表作为 `tools` 提供出去；第二个声明 `inject: ['tools']`，读出工具表，再提供 `api`；第三个声明 `inject: ['api']`，从 `api` 里取出工具表，再登记 `list_files`。
+`test/09-convergence.test.ts` 准备三个插件。第一个（`tools`）向测试准备好的工具表注册 `run_tests`，再把工具表作为 `tools` 提供出去；第二个声明 `inject: ['tools']`，读出工具表，再提供 `api`；第三个声明 `inject: ['api']`，从 `api` 里取出工具表，再注册 `list_files`。
 
 它们的依赖关系形成一条线：
 
@@ -43,5 +43,5 @@ node --test test/09-convergence.test.ts
 
 ## 练习
 
-1. 让 `api` 插件在 `apply` 里抛错。比较 6 种顺序：哪些顺序下错误从 `app.plugin()` 直接抛出，哪些顺序下只记进 `app.runtime.errors`？去掉这个差别后，稳定后的观察结果是否仍然相同？（需要给 `app.plugin()` 包一层 `try`。）
+1. 让 `api` 插件在 `apply` 里报错。比较 6 种顺序：哪些顺序下错误从 `app.plugin()` 直接抛出，哪些顺序下只记进 `app.runtime.errors`？去掉这个差别后，稳定后的观察结果是否仍然相同？（需要给 `app.plugin()` 包一层 `try`。）
 2. 在安装完成之后卸载并重装 `tools` 插件，检查重装后的观察结果是否仍与上面相同。

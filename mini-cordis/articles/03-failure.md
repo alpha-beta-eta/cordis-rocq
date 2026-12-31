@@ -17,7 +17,7 @@ install((ctx) => {
 
 第一行 effect 已经执行，`run_tests` 进了工具表；第二行抛出错误。如果把错误直接抛给调用方，工具表里就会留下一个属于“没装成功”的插件的 tool。以后修好配置再装一次，会撞上重名。
 
-所以在把错误抛给调用方之前，要先撤掉这次加载已经登记过的 effect。第 2 章的 `schedule()` 在 `apply` 抛错时调用 `#failSync()`，它标记 `failed`、记录错误、把 fiber 摘下，然后抛错，却没有撤销已经登记的 effect，也就是上面这种情况。下面改写它：
+所以在把错误抛给调用方之前，要先撤掉这次加载已经注册过的 effect。第 2 章的 `schedule()` 在 `apply` 报错时调用 `#failSync()`，它标记 `failed`、记录错误、把 fiber 摘下，然后报错，却没有撤销已经注册的 effect，也就是上面这种情况。下面改写它：
 
 ``` {.ts #fiber/fail-sync .redefine}
 // export class Fiber {
@@ -52,22 +52,22 @@ install((ctx) => {
 // }
 ```
 
-回滚用的就是卸载时的 `#teardown()`，按逆序撤销已经登记的 effect。之后 fiber 标成 `failed`，错误记进 `runtime.errors`（同一个错误对象只记一次），fiber 从树上摘下，最后把原始错误抛给调用方。`install()` 的调用方看到 `missing config`，环境里也不会留下半截状态。清理中某个 disposer 也抛错时，这个错误另外记入 `runtime.errors`，不会盖掉最初的错误。
+回滚用的就是卸载时的 `#teardown()`，按逆序撤销已经注册的 effect。之后 fiber 标成 `failed`，错误记进 `runtime.errors`（同一个错误对象只记一次），fiber 从树上摘下，最后把原始错误抛给调用方。`install()` 的调用方看到 `missing config`，环境里也不会留下半截状态。清理中某个 disposer 也报错时，这个错误另外记入 `runtime.errors`，不会盖掉最初的错误。
 
-### 一个取舍：异步回滚时不抛错
+### 一个取舍：异步回滚时不报错
 
-如果回滚中有异步 disposer，清理要过一段时间才结束。这时 `#failSync()` 不抛错，而是返回一个 Promise，等清理完成后再标记 `failed` 并记录错误。
+如果回滚中有异步 disposer，清理要过一段时间才结束。这时 `#failSync()` 不报错，而是返回一个 Promise，等清理完成后再标记 `failed` 并记录错误。
 
-这意味着同样是 `apply` 同步抛错，调用方看到的结果取决于插件登记过的 disposer 是不是异步的：
+这意味着同样是 `apply` 同步报错，调用方看到的结果取决于插件注册过的 disposer 是不是异步的：
 
 | 回滚 | `plugin()` / `install()` | fiber 状态 | 错误在哪里 |
 |---|---|---|---|
 | 全部同步 | 抛出原始错误 | 立即 `failed` | 抛出，同时记入 `runtime.errors` |
-| 此前已登记的 effect 含异步 disposer | 正常返回 | 清理期间仍是 `loading`，之后 `failed` | 只记入 `runtime.errors` |
+| 此前已注册的 effect 含异步 disposer | 正常返回 | 清理期间仍是 `loading`，之后 `failed` | 只记入 `runtime.errors` |
 
-例外是正在执行、中途抛错的那个 generator effect：它已 yield 的步骤由 `#fillRecord()` 交给 `track()` 在后台撤销，原始错误照常同步抛出（见下文）。要等这部分清理结束，用 `await app.settle()`。
+例外是正在执行、中途报错的那个 generator effect：它已 yield 的步骤由 `#fillRecord()` 交给 `track()` 在后台撤销，原始错误照常同步抛出（见下文）。要等这部分清理结束，用 `await app.settle()`。
 
-异步回滚本身也是一次退出：fiber 正在撤销自己做过的修改，只是终点是 `failed`。所以它和卸载一样登记在 `#closing` 上（第 2 章）。回滚期间有人调用 `ctx.dispose()`，`dispose()` 会等回滚结束才返回；`await` 之后，插件登记过的修改都已撤销，可以放心地修好配置再装一次。fiber 此时保持 `disposed`，不再改成 `failed`，错误照样记入 `runtime.errors`：`disposed` 是终态，之后不会再变。
+异步回滚本身也是一次退出：fiber 正在撤销自己做过的修改，只是终点是 `failed`。所以它和卸载一样注册在 `#closing` 上（第 2 章）。回滚期间有人调用 `ctx.dispose()`，`dispose()` 会等回滚结束才返回；`await` 之后，插件注册过的修改都已撤销，可以放心地修好配置再装一次。fiber 此时保持 `disposed`，不再改成 `failed`，错误照样记入 `runtime.errors`：`disposed` 是终态，之后不会再变。
 
 `dispose()` 这时要处理一种第 2 章还没出现的情况：已经有别的退出在进行。它不能立刻再清理一遍，而是等那次退出结束后再清理剩下的 effect、把 fiber 摘下：
 
@@ -105,7 +105,7 @@ ctx.effect(() => {
 });
 ```
 
-问题在于 disposer 要到函数返回时才拿到。第二步抛错时，第一步建立的连接还没有交给 runtime，`#failSync()` 也就无从关闭它。
+问题在于 disposer 要到函数返回时才拿到。第二步报错时，第一步建立的连接还没有交给 runtime，`#failSync()` 也就无从关闭它。
 
 generator effect 把每一步的 disposer 分开交出来：
 
@@ -117,7 +117,7 @@ ctx.effect(function* () {
 });
 ```
 
-runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 disposer 就存起来，再继续执行下一段。如果 `connection.subscribe('')` 抛错，`#fillRecord()` 先逆序执行已经收集的 disposer，再把错误抛出去。连接的关闭函数已经收集到了，所以连接仍会被关闭。下面在第 2 章的 `#fillRecord()` 上加上这层保护：
+runtime 逐个调用 `iterator.next()`，每拿到一个 yield 出来的 disposer 就存起来，再继续执行下一段。如果 `connection.subscribe('')` 报错，`#fillRecord()` 先逆序执行已经收集的 disposer，再把错误抛出去。连接的关闭函数已经收集到了，所以连接仍会被关闭。下面在第 2 章的 `#fillRecord()` 上加上这层保护：
 
 ``` {.ts #fiber/fill-record .redefine}
 // export class Fiber {
@@ -184,5 +184,5 @@ node --test test/03-failure.test.ts
 
 ## 练习
 
-1. 写一个 generator effect：先 `const stop = runner.start()`，接着抛错，最后才 `yield stop`。观察 runner 是否被关闭，并说明怎样改写才能让它被关闭。
-2. 用 `const app = install()` 和 `const bad = app.plugin(...)` 装一个先登记返回 Promise 的 disposer、再抛错的插件。观察 `app.plugin()` 是否抛出，以及 `await app.settle()` 前后 `bad.state` 分别是什么。
+1. 写一个 generator effect：先 `const stop = runner.start()`，接着报错，最后才 `yield stop`。观察 runner 是否被关闭，并说明怎样改写才能让它被关闭。
+2. 用 `const app = install()` 和 `const bad = app.plugin(...)` 装一个先注册返回 Promise 的 disposer、再报错的插件。观察 `app.plugin()` 是否抛出，以及 `await app.settle()` 前后 `bad.state` 分别是什么。

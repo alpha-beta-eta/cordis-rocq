@@ -52,7 +52,7 @@ dsh 的 `packages/core/tools/src/index.ts` 里，`register()` 用 `ctx.effect(fu
 
 | 机制 | 保证 |
 |---|---|
-| `ctx.effect` 返回 disposer | 插件能撤销自己登记过的修改 |
+| `ctx.effect` 返回 disposer | 插件能撤销自己注册过的修改 |
 | 逆序清理、generator 逐步 yield | 后建立的先撤销，初始化失败能回滚 |
 | `provide` / `inject` 与等待 | 插件只声明依赖，由 runtime 安排加载 |
 | `committed` 视图与重新激活 | provider 更换后 consumer 自动跟上 |
@@ -76,5 +76,5 @@ node --test test/13-dsh.test.ts
 
 ## 练习
 
-1. 给 `ToolRegistry` 加一个执行前的 guard 列表，用 `ctx.effect` 登记和撤销 guard，模拟 dsh 的 `tools.guard()`。
-2. 给 session 增加一份订阅日志（例如 `onMessage`），在 effect 中登记和撤销；设计一次 provider 替换，确认订阅仍然存活。
+1. 给 `ToolRegistry` 加一个执行前的 guard 列表，用 `ctx.effect` 注册和撤销 guard，模拟 dsh 的 `tools.guard()`。
+2. 给 session 增加一份订阅日志（例如 `onMessage`），在 effect 中注册和撤销；设计一次 provider 替换，确认订阅仍然存活。

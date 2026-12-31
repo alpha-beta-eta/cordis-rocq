@@ -171,7 +171,7 @@ interface ServiceRecord {
 // }
 ```
 
-每次 `ctx.provide()` 都作为一个 effect 执行：登记 service，通知依赖它的 fiber；disposer 撤走 service 并再通知一次。撤走时的这个通知暂时不会引起任何变化，第 7 章才让已激活的 fiber 对它作出反应：
+每次 `ctx.provide()` 都作为一个 effect 执行：注册 service，通知依赖它的 fiber；disposer 撤走 service 并再通知一次。撤走时的这个通知暂时不会引起任何变化，第 7 章才让已激活的 fiber 对它作出反应：
 
 ``` {.ts #fiber/provide}
 // export class Fiber {
@@ -189,9 +189,9 @@ interface ServiceRecord {
 // }
 ```
 
-如果 key 已经被占用，`provide` 在 effect 里抛错；当前插件还在加载阶段，第 3 章的回滚会撤掉它已经做的事。
+如果 key 已经被占用，`provide` 在 effect 里报错；当前插件还在加载阶段，第 3 章的回滚会撤掉它已经做的事。
 
-`ctx.get(key)` 优先读 `committed` 里登记的那份实例；没有声明依赖的 key 读取当前环境。第 8 章会用到第一种情况，第 12 章会看第二种情况的问题：
+`ctx.get(key)` 优先读 `committed` 里注册的那份实例；没有声明依赖的 key 读取当前环境。第 8 章会用到第一种情况，第 12 章会看第二种情况的问题：
 
 ``` {.ts #fiber/get}
 // export class Fiber {
@@ -256,5 +256,5 @@ node --test test/06-service.test.ts
 
 ## 练习
 
-1. 先装 consumer，再装一个在 `provide('tools', …)` 之后抛错的 provider。观察 consumer 经历了哪些状态、回滚结束后停在哪里、工具表里还剩什么；说明为什么这个版本的 `onServiceChange()` 不会让它回到 `waiting`。学完第 7 章后再用 `src/07-provider-swap.ts` 跑一遍对比。
+1. 先装 consumer，再装一个在 `provide('tools', …)` 之后报错的 provider。观察 consumer 经历了哪些状态、回滚结束后停在哪里、工具表里还剩什么；说明为什么这个版本的 `onServiceChange()` 不会让它回到 `waiting`。学完第 7 章后再用 `src/07-provider-swap.ts` 跑一遍对比。
 2. 给 consumer 增加第二个依赖（例如 `config`），只提供一个 service 时观察 `waiting`，补齐两个后再观察激活。

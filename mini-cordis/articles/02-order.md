@@ -315,7 +315,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-`Fiber.spawn(plugin)` 就是这样做的：它用 `this.effect()` 登记子 fiber。子插件和一般的 effect 在同一张表里，按同一个逆序撤销：
+`Fiber.spawn(plugin)` 就是这样做的：它用 `this.effect()` 注册子 fiber。子插件和一般的 effect 在同一张表里，按同一个逆序撤销：
 
 ```text
 +==============================================+   +-----------------------------+
@@ -354,7 +354,7 @@ export type FiberState = 'loading' | 'active' | 'failed' | 'disposed';
 // }
 ```
 
-插件可以像第 1 章那样直接返回 disposer，也可以返回 generator；两种返回值都由 `#adoptResult()` 登记成一条 effect：
+插件可以像第 1 章那样直接返回 disposer，也可以返回 generator；两种返回值都由 `#adoptResult()` 注册成一条 effect：
 
 ``` {.ts #fiber/adopt}
 // export class Fiber {
@@ -589,9 +589,9 @@ export class Context {
 
 测试覆盖四种情况：
 
-1. 同一个插件的两个 effect：安装时先登记的在前面，卸载时反过来，后登记的 `second` 先清理，再清理 `first`。
-2. 连接与订阅：卸载时先发退订消息、再关闭连接；测试还验证了反过来先关闭连接再退订会抛错。
-3. 子插件：父插件依次登记连接、子插件、订阅，卸载时按订阅 → 子插件 → 连接清理，子插件的 effect 和父插件排在同一个逆序里。
+1. 同一个插件的两个 effect：安装时先注册的在前面，卸载时反过来，后注册的 `second` 先清理，再清理 `first`。
+2. 连接与订阅：卸载时先发退订消息、再关闭连接；测试还验证了反过来先关闭连接再退订会报错。
+3. 子插件：父插件依次注册连接、子插件、订阅，卸载时按订阅 → 子插件 → 连接清理，子插件的 effect 和父插件排在同一个逆序里。
 4. generator effect：generator 每次 `yield` 出来的 disposer 也按逆序执行，先退订再关闭。
 
 ```sh

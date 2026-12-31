@@ -28,11 +28,11 @@ const setPrompt = (value: string) => (ctx: Context) => {
 
 ## 撤销的作用范围
 
-前面几章的 `ToolRegistry` 没有这个问题。A 登记 `run_tests`，B 登记 `list_files`，每个 tool 用名字标识自己。A 的撤销操作删除 `run_tests`，根本碰不到 B 的 `list_files`。
+前面几章的 `ToolRegistry` 没有这个问题。A 注册 `run_tests`，B 注册 `list_files`，每个 tool 用名字标识自己。A 的撤销操作删除 `run_tests`，根本碰不到 B 的 `list_files`。
 
-由此看，共享对象的设计者有三种做法：给每份登记一个身份，撤销时按身份删除；或者规定同一项只能由一个插件登记，撞名时后来的插件失败并回滚；或者不直接改共享值，让插件提交一份登记，当前值从所有仍有效的登记计算出来。
+由此看，共享对象的设计者有三种做法：给每份注册一个身份，撤销时按身份删除；或者规定同一项只能由一个插件注册，撞名时后来的插件失败并回滚；或者不直接改共享值，让插件提交一份注册，当前值从所有仍有效的注册计算出来。
 
-`ToolRegistry.register()` 同时用了前两种：tool 名就是身份，撤销时按名字删除；名字已被占用时直接抛错。`test/05-independence.test.ts` 第一个测试验证两个插件登记不同 tool 时各撤各的。
+`ToolRegistry.register()` 同时用了前两种：tool 名就是身份，撤销时按名字删除；名字已被占用时直接报错。`test/05-independence.test.ts` 第一个测试验证两个插件注册不同 tool 时各撤各的。
 
 `scenarios/settings.ts` 把提示符改成第三种：
 
@@ -63,13 +63,13 @@ export class Setting<T> {
 }
 ```
 
-插件 A、B 各登记一个值。当前值取最后一条登记：A 卸掉后只剩 B 的 `# `，B 卸掉后回到默认值 `$ `。每个插件的撤销操作只删自己的登记项。
+插件 A、B 各注册一个值。当前值取最后一条注册：A 卸掉后只剩 B 的 `# `，B 卸掉后回到默认值 `$ `。每个插件的撤销操作只删自己的注册项。
 
 ## 冲突与整体回滚
 
-如果插件 B 先登记 `list_files`，再登记 A 已经登记过的 `run_tests`，第二次登记会抛错。B 还在加载，第 3 章的失败回滚会撤掉它已经登记的 `list_files`，A 的 `run_tests` 不受影响。
+如果插件 B 先注册 `list_files`，再注册 A 已经注册过的 `run_tests`，第二次注册会报错。B 还在加载，第 3 章的失败回滚会撤掉它已经注册的 `list_files`，A 的 `run_tests` 不受影响。
 
-runtime 只负责在正确的时机调用插件交回的 disposer，至于 disposer 撤得对不对，它无从判断。因此接口设计者和插件作者要遵守同一条约定：撤销操作只碰自己 effect 留下的东西；绕过登记接口直接改别人对象的，后果由插件作者自己承担。
+runtime 只负责在正确的时机调用插件交回的 disposer，至于 disposer 撤得对不对，它无从判断。因此接口设计者和插件作者要遵守同一条约定：撤销操作只碰自己 effect 留下的东西；绕过注册接口直接改别人对象的，后果由插件作者自己承担。
 
 ## 测试
 
@@ -82,5 +82,5 @@ node --test test/05-independence.test.ts
 
 ## 练习
 
-1. 给 `Setting` 增加 `replace(value)`：替换调用者自己那条登记的值，而不是新增一条。实现后确认它和 `register()` 返回的撤销操作可以共存，任意卸载顺序下最终值都相同。
+1. 给 `Setting` 增加 `replace(value)`：替换调用者自己那条注册的值，而不是新增一条。实现后确认它和 `register()` 返回的撤销操作可以共存，任意卸载顺序下最终值都相同。
 2. 先给 `ToolRegistry` 增加一个返回内部 `#tools` 的调试方法，再写一个插件绕过 `register()` 直接对它 `set`/`delete`。观察卸载后残留状态，并说明为什么 `register()` 的 disposer 接管不了这种改动。

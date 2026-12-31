@@ -12,7 +12,7 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 ## 先撤 service，再清理自己
 
-只靠第 2 章的逆序清理做不到这一点，第 7 章的日志就是例子：P 的 `provide` effect 往往登记得早，逆序撤销时排在后面；P 之后登记的 effect（比如关闭数据库连接）先执行，那时 C1 还没收到任何通知。
+只靠第 2 章的逆序清理做不到这一点，第 7 章的日志就是例子：P 的 `provide` effect 往往注册得早，逆序撤销时排在后面；P 之后注册的 effect（比如关闭数据库连接）先执行，那时 C1 还没收到任何通知。
 
 所以 fiber 在开始停用或卸载时，先把自己提供的全部 service 从环境里撤走，并通知依赖它们的 fiber：
 
@@ -83,7 +83,7 @@ P 先关闭数据库连接，C1 的清理函数就访问不到 `db`；C1 先收�
 
 异步的停用需要过一段时间才完成，这期间 fiber 仍处在 `active` 或 `loading`，可能再次被要求停用或卸载。两个入口都用第 2 章的 `#trackClosing()` 把进行中的退出记在 `#closing` 上：
 
-- 退出进行中再次 `deactivate()`：直接返回同一个 Promise，不会把清理再启动一遍。第 3 章的异步失败回滚也登记在 `#closing` 上，所以回滚期间收到依赖变化的通知，同样不会再清理一遍；
+- 退出进行中再次 `deactivate()`：直接返回同一个 Promise，不会把清理再启动一遍。第 3 章的异步失败回滚也注册在 `#closing` 上，所以回滚期间收到依赖变化的通知，同样不会再清理一遍；
 - 停用期间 `dispose()`：状态立即变成 `disposed`，等这次停用结束后再 `#release('disposed')`，把 fiber 从树上摘下；
 - 卸载期间再次 `dispose()`：返回进行中的那次卸载，调用方 `await` 它就能等到清理真正结束。
 
@@ -119,4 +119,4 @@ node --test test/08-exit-order.test.ts
 ## 练习
 
 1. 在 C1 的清理函数里调用 `ctx.get('api')`（C1 提供 `api`，但没有声明依赖它），观察拿到的是什么，并解释为什么和同一处的 `ctx.get('db')` 不同。
-2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service，运行第一个测试，看哪几条断言失败。再把 P 里的 `ctx.provide('db', db)` 挪到 `P:down` 那个 effect 之后登记，说明为什么这样 P 这一层又能通过，以及为什么不能要求插件作者都这样写。
+2. 删掉 `#shutdown()` 里的 `#withdrawServices()`，只靠 `provide` effect 的 disposer 撤走 service，运行第一个测试，看哪几条断言失败。再把 P 里的 `ctx.provide('db', db)` 挪到 `P:down` 那个 effect 之后注册，说明为什么这样 P 这一层又能通过，以及为什么不能要求插件作者都这样写。

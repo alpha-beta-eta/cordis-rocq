@@ -4,7 +4,7 @@
 
 ## `ctx.get` 的读取语义
 
-下面的插件不声明 `inject`，只在加载时读一次 `tools`，读到了就登记注册：
+下面的插件不声明 `inject`，只在加载时读一次 `tools`，读到了就注册：
 
 ```ts
 const consumer = app.plugin({
@@ -15,7 +15,7 @@ const consumer = app.plugin({
 });
 ```
 
-如果加载时 registry A 存在，这次注册通过 `ctx.effect()` 登记，之后 provider A 卸载、provider B 安装，插件没有声明依赖，保持 `active`，A 里的注册留着，B 里没有 `run_tests`。这是缺少 `inject` 造成的边界。
+如果加载时 registry A 存在，这次注册通过 `ctx.effect()` 注册，之后 provider A 卸载、provider B 安装，插件没有声明依赖，保持 `active`，A 里的注册留着，B 里没有 `run_tests`。这是缺少 `inject` 造成的边界。
 
 另一个独立的问题是绕过 `ctx.effect()` 直接修改对象：这种修改没有恢复记录，卸载后会留下，第 5 章已经讨论过。`test/12-boundaries.test.ts` 的第一个测试展示缺少 `inject` 的结果。
 
@@ -70,11 +70,11 @@ ctx.effect(() => {
 
 ## 清理中的异常
 
-disposer 抛错时，同一次清理中剩下的 disposer 仍然要执行。如第 2 章所述，`chainTasks()` 会记录第一个错误，等所有任务跑完后再抛给调用方；`dispose()` 和 `deactivate()` 在抛出之前仍会完成自己状态和父子关系的清理。测试分别覆盖同步抛错和异步拒绝。
+disposer 报错时，同一次清理中剩下的 disposer 仍然要执行。如第 2 章所述，`chainTasks()` 会记录第一个错误，等所有任务跑完后再抛给调用方；`dispose()` 和 `deactivate()` 在抛出之前仍会完成自己状态和父子关系的清理。测试分别覆盖同步报错和异步拒绝。
 
 ## 小结
 
-归纳起来：依赖用 `inject` 声明完整、依赖无环、所有修改都经 `ctx.effect()` 登记、disposer 撤销的正是自己打开的东西、不可撤回的输出另行处理。这些正是第 9 章提到的 confluence 前提；满足它们时，dynamic composition 才能按预期工作。
+归纳起来：依赖用 `inject` 声明完整、依赖无环、所有修改都经 `ctx.effect()` 注册、disposer 撤销的正是自己打开的东西、不可撤回的输出另行处理。这些正是第 9 章提到的 confluence 前提；满足它们时，dynamic composition 才能按预期工作。
 
 ## 测试
 

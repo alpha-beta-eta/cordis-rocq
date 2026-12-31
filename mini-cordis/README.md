@@ -69,7 +69,7 @@ npm run typecheck
 | 2 | `articles/02-order.md` | `test/02-order.test.ts` | 逆序撤销、fiber 树、子插件作为 effect、generator effect |
 | 3 | `articles/03-failure.md` | `test/03-failure.test.ts` | 初始化失败回滚、generator 中途失败时的回滚、异步回滚的取舍 |
 | 4 | `articles/04-observe.md` | `test/04-observe.test.ts` | 只比较可观察结果、quiet 状态 |
-| 5 | `articles/05-independence.md` | `test/05-independence.test.ts` | 各撤各的：身份、登记、冲突回滚 |
+| 5 | `articles/05-independence.md` | `test/05-independence.test.ts` | 各撤各的：身份、注册、冲突回滚 |
 | 6 | `articles/06-service.md` | `test/06-service.test.ts` | `provide` / `inject`，等待依赖 |
 | 7 | `articles/07-provider-swap.md` | `test/07-provider-swap.test.ts` | provider A 换成 B，consumer 停用并重载 |
 | 8 | `articles/08-exit-order.md` | `test/08-exit-order.test.ts` | 先撤 service，consumer 清理完 provider 再关闭 |
@@ -125,9 +125,9 @@ npm run tangle
 ## 实现范围
 
 - `ctx.effect()` 支持同步函数与同步 generator；
-- disposer 抛错后继续执行剩余清理，最后把第一个错误抛给调用方；
-- 子插件登记为父 fiber 的一条 effect，与其他 effect 按登记的逆序清理；
-- 同步 `apply` 抛错时，回滚全部同步则 `plugin()` 抛出原始错误，回滚含异步 disposer 则只记入 `runtime.errors`（第 3 章）；
+- disposer 报错后继续执行剩余清理，最后把第一个错误抛给调用方；
+- 子插件注册为父 fiber 的一条 effect，与其他 effect 按注册的逆序清理；
+- 同步 `apply` 报错时，回滚全部同步则 `plugin()` 抛出原始错误，回滚含异步 disposer 则只记入 `runtime.errors`（第 3 章）；
 - 插件通过字符串数组 `inject` 声明依赖，通过 `ctx.get(key)` 访问 service；
 - 提供冲突在执行 `ctx.provide()` 时检查；
 - `committed` 视图按 service key 记录激活时的 `ServiceRecord`。
