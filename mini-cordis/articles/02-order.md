@@ -1,10 +1,10 @@
 # mini-cordis（二）：撤销的顺序
 
-清理动作如果按登记顺序执行，会出问题。一个插件可能先打开文件，再注册事件监听；卸载时若先关文件，监听器的清理就会用到已经关闭的资源。顺序应该反过来：后登记的 effect 先清理。下面用 runner 的例子看顺序问题，再把运行时拆成 `Runtime`、`Fiber`、`Context` 三个对象。
+上一章的成果是一套以注册与撤销插件的 Context，但遗留了两个问题需要解决，本章来解决第一个：正确地撤销。撤销过程如果按注册顺序执行，有可能出现出问题。一个插件可能先打开文件，再注册事件监听；卸载时若先关文件，监听器的清理就会用到已经关闭的资源。在此种情况中，正确的顺序应该反过来：后注册的 effect 先清理。下面给出例子来说明这个问题。
 
 ## runner 的启动与事件订阅
 
-`scenarios/test-runner.ts` 里的 `TestRunner` 可以启动，也可以注册测试结束时的回调。`start()` 和 `onTestFinished()` 都返回 disposer：
+创建一个 `TestRunner`，它可以启动测试结束时的回调，也可以注册回调。方法 `start()` 和 `onTestFinished()` 都返回一个 disposer：
 
 ``` {.ts file=scenarios/test-runner.ts}
 import type { Disposer } from '../src/02-order.ts';
@@ -47,7 +47,7 @@ export class TestRunner {
 }
 ```
 
-插件按这个顺序登记两件事：
+插件按顺序注册：
 
 ```ts
 install((ctx) => {
@@ -56,13 +56,13 @@ install((ctx) => {
 });
 ```
 
-按登记顺序清理时，`dispose()` 先关掉 runner，再取消订阅。如果订阅的回调在 runner 关闭后仍可能被触发，或者取消订阅本身需要访问还活着的 runner，这个顺序就错了。
+按注册顺序清理时，`dispose()` 先关掉 runner，再取消订阅。如果订阅的回调在 runner 关闭后仍可能被触发，或者取消订阅本身需要访问还活着的 runner，这个顺序就错了。
 
 后面的 effect 往往建立在前面 effect 创建的资源之上。先撤销前面的 effect，会把后面清理需要的东西提前拆掉。
 
 ## 清理顺序的倒置
 
-同一个插件内部的 effect 有明确的登记顺序，所以把撤销顺序反过来即可：
+同一个插件内部的 effect 有明确的注册顺序，所以把撤销顺序反过来即可：
 
 ``` {.ts #fiber/teardown}
 #teardown(): void | Promise<void> {
@@ -216,7 +216,7 @@ async settle(): Promise<void> {
 }
 ```
 
-`track(task)` 登记一个后台进行的异步任务，失败时把错误记进 `errors`；`settle()` 等到所有登记过的任务都结束。到第 5 章为止，只有异步 disposer 会产生后台任务，第 4 章会说明为什么比较两个系统前要先 `settle()`。
+`track(task)` 注册一个后台进行的异步任务，失败时把错误记进 `errors`；`settle()` 等到所有注册过的任务都结束。到第 5 章为止，只有异步 disposer 会产生后台任务，第 4 章会说明为什么比较两个系统前要先 `settle()`。
 
 `Fiber` 的字段：
 
@@ -249,7 +249,7 @@ constructor(runtime: Runtime, parent: Fiber | null, plugin: Plugin | null) {
 
 没有 `parent` 的是根 fiber，它不运行插件，只作为其他插件的容器，一创建就是 `active`。
 
-`effect()` 和第 1 章有两处不同。第一，它先往列表里放一条占位记录，再执行回调：这样记录的位置对应 effect **开始**的时刻，回调内部再登记的 effect 排在它后面，卸载时先被撤销。回调的返回值由 `#fillRecord()`（后面会介绍）填进记录；回调抛错时把占位记录删掉。第二，返回的手动 disposer 交给 `track()`，异步清理失败也不会丢掉错误。第 1 章的 `#run()` 在这里改名为 `#runRecord()`：
+`effect()` 和第 1 章有两处不同。第一，它先往列表里放一条占位记录，再执行回调：这样记录的位置对应 effect **开始**的时刻，回调内部再注册的 effect 排在它后面，卸载时先被撤销。回调的返回值由 `#fillRecord()`（后面会介绍）填进记录；回调抛错时把占位记录删掉。第二，返回的手动 disposer 交给 `track()`，异步清理失败也不会丢掉错误。第 1 章的 `#run()` 在这里改名为 `#runRecord()`：
 
 ``` {.ts #fiber/effect}
 #runRecord(record: EffectRecord): void | Promise<void> {
@@ -284,7 +284,7 @@ effect(execute: () => EffectResult, label = 'anonymous'): Disposer {
 
 ### 子插件也是一条 effect
 
-`ctx.plugin(child)` 在当前 fiber 下创建一个子 fiber。装一个子插件本身就是一次可撤销的修改，所以它用 `effect()` 登记，disposer 是卸载这个子 fiber：
+`ctx.plugin(child)` 在当前 fiber 下创建一个子 fiber。装一个子插件本身就是一次可撤销的修改，所以它用 `effect()` 注册，disposer 是卸载这个子 fiber：
 
 ``` {.ts #fiber/spawn}
 spawn(plugin: Plugin): Context {
@@ -310,7 +310,7 @@ spawn(plugin: Plugin): Context {
 
 `children` 只是一份方便查看的列表；`#detach()` 在 fiber 卸载或失败时把它从列表和 `runtime.fibers` 里移除。子插件被单独卸载后，父 fiber 里那条记录仍在，父 fiber 卸载时再调用一次 `child.dispose()`，它会因为已经是 `disposed` 而直接返回。
 
-`schedule()` 执行插件。插件可以像第 1 章那样直接返回 disposer，也可以本身就是 generator 函数；`#adoptResult()` 把这两种返回值登记成一条 effect。`apply` 抛错时交给 `#failSync()`：
+`schedule()` 执行插件。插件可以像第 1 章那样直接返回 disposer，也可以本身就是 generator 函数；`#adoptResult()` 把这两种返回值注册成一条 effect。`apply` 抛错时交给 `#failSync()`：
 
 ``` {.ts #fiber/schedule}
 schedule(): void | Promise<void> {
@@ -332,7 +332,7 @@ schedule(): void | Promise<void> {
 }
 ```
 
-此时 `#failSync()` 还很简单：把 fiber 标成 `failed`，把错误记进 `runtime.errors`（同一个错误对象只记一次），把 fiber 从树上摘下，再把错误抛给调用方。已经登记的 effect 原样留着，第 3 章会看到这留下了什么问题，再改写它：
+此时 `#failSync()` 还很简单：把 fiber 标成 `failed`，把错误记进 `runtime.errors`（同一个错误对象只记一次），把 fiber 从树上摘下，再把错误抛给调用方。已经注册的 effect 原样留着，第 3 章会看到这留下了什么问题，再改写它：
 
 ``` {.ts #fiber/fail-sync}
 recordError(error: unknown): void {
@@ -348,7 +348,7 @@ recordError(error: unknown): void {
 }
 ```
 
-卸载先把状态设成 `disposed`，使清理期间新登记的 effect 被拒绝，然后逆序清理，无论成功与否都把 fiber 从树上摘下：
+卸载先把状态设成 `disposed`，使清理期间新注册的 effect 被拒绝，然后逆序清理，无论成功与否都把 fiber 从树上摘下：
 
 ``` {.ts #fiber/exit}
 dispose(): void | Promise<void> {
@@ -534,4 +534,4 @@ node --test test/02-order.test.ts
 ## 练习
 
 1. 给 `TestRunner` 增加一个“关闭后取消订阅会抛错”的限制，确认正序撤销时第二个 disposer 抛错，逆序撤销正常完成。
-2. 把 `spawn()` 改成不经过 `effect()`，只放进 `children`，并让 `#teardown()` 先清理全部 children、再清理 effects。构造一个“父插件在子插件之后登记的 effect，清理时需要子插件的资源”的反例。
+2. 把 `spawn()` 改成不经过 `effect()`，只放进 `children`，并让 `#teardown()` 先清理全部 children、再清理 effects。构造一个“父插件在子插件之后注册的 effect，清理时需要子插件的资源”的反例。
