@@ -1,9 +1,10 @@
 # 完整性：谁能改一个键，能怎样改
 
-[LOCALITY.md](LOCALITY.md) 问"一次改动的后果传到哪里"，本文问"一个插件自己的步骤能改什么"。结论有两层：
+[LOCALITY.md](LOCALITY.md) 问"一次改动的后果传到哪里"，本文问"一个插件自己的步骤能改什么"。结论有三层：
 
 1. **谁能改。** 插件只能改自己和子 fiber 的记录，以及自己声明的键（`deps` 或 `provs`）。对组件和服务都没有前提。
 2. **能怎样改。** 可以再给每个键规定"别人可用的操作"。组件体都遵守时，只要提供者没有走步，这个键就一直绑定着，状态只沿这些操作和它们的撤销移动。
+3. **不必逐对检查。** 有了这样的规定，操作之间是否独立由服务作者对开放的操作查一次，组件各自守规，就得到恢复与合流。
 
 | 定理 | 一句话 | 文件 |
 |---|---|---|
@@ -15,6 +16,9 @@
 | `outsiders_keep` | 开放的操作及其撤销都保持的事实，别人破坏不了 | `KeyPolicy.v` |
 | `outsiders_keep_item` | 别人放进去的东西，旁人拿不走 | `KeyPolicy.v` |
 | `base_safe`、`entry_safe`；`base_overwritten`、`entry_retracted` | 只许追加的键：两条保证与两个边界 | `Examples/KeyPolicyEx.v` |
+| `policy_covers` | 组件都守规，则可能相遇的操作对都在策略允许的对里 | `PolicyMeet.v` |
+| `policy_recovery`、`policy_confluence`、`policy_static` | 汇总定理的恢复与合流两档，前提换成"服务查一次，组件各查各的" | `PolicyMeet.v` |
+| `policy_open_confluence`、`policy_link` | 只问装着的组件；加新组件时不问任何操作对 | `PolicyMeet.v` |
 
 都不用公理。
 
@@ -101,10 +105,47 @@
 ### 3.5 没有做的
 
 - **运行时的强制。** 策略现在是静态条件。要在运行时拦截，服务得知道调用者是谁，或者提供者交出一个削弱过的句柄；前者要改 `run` 的接口。
-- **用策略减少合流与恢复的义务。** `CoPair` 已经只问组件体里真的出现的操作对，策略可以把它换成一个不看具体组件的上界，这样新插件只要守规就不必重新检查独立性。这一条没有陈述。
 - **读的限制。** 操作的返回值不受策略约束，机密性不在本文范围内（[authority_noninterference.md](../research/close-reading-bcd/authority_noninterference.md) 第三节第 3 条）。
 
-## 4. 文献
+## 4. 用策略代替逐对的检查
+
+### 4.1 问题
+
+恢复精确性与合流都要求：两个组件可能在同一个键上做的操作彼此独立（`Summary.Covers`）。这是对**组件对**的条件，作者一个人查不了，新插件要和已装的每一个插件对一遍。
+
+策略把它拆成互不相干的两半。这里的策略是一对：`A k` 是不提供 k 的组件可用的操作（第 3 节），`B k` 是提供者可用的。
+
+| 谁 | 查什么 | 查几次 |
+|---|---|---|
+| 服务作者 | 策略允许的操作满足 `RevPolicy`（恢复）或 `ConfPolicy`（合流） | 每个服务一次 |
+| 插件作者 | 自己的组件守规（`InPolicy`）：提供的键上只用 `B`，其余的键上只用 `A` | 每个组件一次，不看别的插件 |
+
+服务作者要查的操作对（`Meet`）是 `A k` 与 `A k`、`A k` 与 `B k`。**`B k` 与 `B k` 不必查**：同一个键不会同时有两个提供者，所以提供者专用的操作之间可以不独立。
+
+### 4.2 结论
+
+- `policy_covers`：表里的组件都守规，`Covers Meet` 就成立。汇总定理的各条随之得到：`policy_recovery`、`policy_confluence`、`policy_static`。
+- `policy_open_confluence`：只要求装着的组件守规、有秩、对 spawn 与反应封闭，表里没装的组件可以任意。
+- `policy_link`：已装的 S 与新来的 P 各自合格时，合起来合格的附加条件只有一条，P 中的新组件不在 S 的组件之下。与 `OpenWorld.link_checked` 相比，`Compat` 里关于操作对的那一项没有了。
+
+秩仍然是跨组件的条件，策略管不到它。
+
+服务规格也只问策略允许的操作。服务可以带着不可交换的操作，只要不开放。
+
+### 4.3 例子
+
+`Examples/PolicyMeetEx.v`：
+
+- **只许追加的键。** 提供者什么都能做，别人只能追加。`log_rev_policy` 查一次，得到恢复精确性（`log_recovery`）。`SetBase` 与自己不独立（`setbase_clash`），但它只归提供者用，所以没有妨碍。两个依赖者都用 `SetBase` 的表，则没有任何关系能同时满足 `Covers` 与撤销独立（`bad_uncovered`）。
+- **计数。** 服务有"加 z"和"翻倍"两种操作，两者不可交换（`double_clash`）。策略只开放"加 z"，于是任何守规的表都合流（`tally_confluence`）。
+
+### 4.4 没有做的
+
+- 恢复精确性只有"整张表守规"的版本，没有只问装着的组件的版本。
+- 没有和 `RecoveryDep` 的收窄（依赖者对提供者不需要独立性）叠加。
+- 没有接进 EDSL 或链接期检查 `checker/link/`。
+
+## 5. 文献
 
 - T. Sewell 等，*seL4 Enforces Integrity*，ITP 2011。单步关系加传递性的证法。
 - M. S. Miller，*Robust Composition*，2006。权限与权威的区分。

@@ -185,3 +185,5 @@ theories/Edsl/ProvLinear.v
 theories/Integrity.v
 theories/KeyPolicy.v
 theories/Examples/KeyPolicyEx.v
+theories/PolicyMeet.v
+theories/Examples/PolicyMeetEx.v

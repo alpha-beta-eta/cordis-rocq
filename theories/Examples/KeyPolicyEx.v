@@ -20,10 +20,15 @@ Inductive LOp := Append (v : nat) | SetBase (l : list nat).
 
 Definition LSt : Type := list nat * list (nat * nat).
 
+Definition live (t : nat) (s : LSt) : bool := existsb (fun e => Nat.eqb (fst e) t) (snd s).
+
+Definition drop (t : nat) (s : LSt) : LSt :=
+  (fst s, filter (fun e => negb (Nat.eqb (fst e) t)) (snd s)).
+
+(** [Append] refuses a token already in use, which a run never offers. *)
 Definition lrun (a : LOp) (t : nat) (s : LSt) : option (LSt * (LSt -> LSt) * unit) :=
   match a with
-  | Append v => Some ((fst s, (t, v) :: snd s),
-                      fun x => (fst x, filter (fun e => negb (Nat.eqb (fst e) t)) (snd x)), tt)
+  | Append v => if live t s then None else Some ((fst s, (t, v) :: snd s), drop t, tt)
   | SetBase l => Some ((l, snd s), fun x => (fst s, snd x), tt)
   end.
 
@@ -61,8 +66,10 @@ Proof.
   intros H0 H Hb HN.
   apply (outsiders_keep Nat.eq_dec Log (prog false) open good_policed
            (fun s : LSt => fst s = fst (bst Log b)) γ γ' ls 0 b); auto.
-  - intros a t s s' g o [v ->] [= <- _ _] E; exact E.
-  - intros a t g s [v ->] (x & x' & o & [= _ <- _]) E; exact E.
+  - intros a t s s' g o [v ->] Hr E; cbn in Hr; destruct (live t s); [discriminate|].
+    injection Hr as <- _ _; exact E.
+  - intros a t g s [v ->] (x & x' & o & Hr) E; cbn in Hr; destruct (live t x); [discriminate|].
+    injection Hr as _ <- _; exact E.
   - exact (iinv_reachable _ _ _ γ ls0 H0).
 Qed.
 
@@ -77,8 +84,10 @@ Proof.
   intros H0 H Hb Hm Hin No Nm.
   apply (outsiders_keep_item Nat.eq_dec Log (prog false) open good_policed
            (fun s : LSt => In (t, v) (snd s)) γ γ' ls 0 b m fm 0 p t g); auto.
-  - intros a t' s s' g' o Ne [v' ->] [= <- _ _] E; right; exact E.
-  - intros a t' g' s Ne [v' ->] (x & x' & o & [= _ <- _]) E; cbn.
+  - intros a t' s s' g' o Ne [v' ->] Hr E; cbn in Hr; destruct (live t' s); [discriminate|].
+    injection Hr as <- _ _; right; exact E.
+  - intros a t' g' s Ne [v' ->] (x & x' & o & Hr) E; cbn in Hr; destruct (live t' x); [discriminate|].
+    injection Hr as _ <- _; cbn.
     apply filter_In; split; [exact E|]; cbn.
     destruct (Nat.eqb_spec t t'); [congruence | reflexivity].
   - exact (iinv_reachable _ _ _ γ ls0 H0).

@@ -2,7 +2,7 @@
 
 演算的各条结论在 Rocq 里的名字与文件。演算本身以 [RULES.md](RULES.md) 为准，本表是它的定理索引；博客笔记 `dsh0.rkt` 的附录 D 引用本表，不另外维护。
 
-- 第一列是 `dsh0.rkt` 中定理的标签，笔记按它引用；同一标签占几行时，后面的行是它的反例或延伸。`thm-integrity`、`thm-policy`、`ex-policy` 三个标签笔记里还没有，正文在 [INTEGRITY.md](../properties/INTEGRITY.md)。
+- 第一列是 `dsh0.rkt` 中定理的标签，笔记按它引用；同一标签占几行时，后面的行是它的反例或延伸。`thm-integrity`、`thm-policy`、`ex-policy`、`thm-policy-meet`、`ex-policy-meet` 五个标签笔记里还没有，正文在 [INTEGRITY.md](../properties/INTEGRITY.md)。
 - 文件都相对 `theories/`。一行列出几个文件时，名字分布在这些文件里。
 - 改名、删定理、挪文件时同步本表，再运行 `python docs/calculus/check-theorems.py`：它检查每个名字都在所列文件中有定义（`Theorem`、`Lemma`、`Definition` 等，或是 `Record` 的字段），有缺的就列出来并以非零状态退出。
 - `…` 表示该行还有未列出的条目（见 RULES.md 第 6 节）。
@@ -18,6 +18,8 @@
 | `thm-integrity` | 完整性：插件走的执行只改自己的 fiber 和自己声明的键；任意执行中改动可以归到声明该键的 fiber | `key_step`, `fiber_frame`, `integ_refl`, `integ_trans`, `integ_step`, `integrity`, `integrity_reachable`, `key_blame` | `Integrity.v` |
 | `thm-policy` | 按键限定别人可用的操作：提供者不走步时，状态只沿开放的操作及其撤销移动 | `Policed`, `OpenMove`, `outsider_step`, `outsider_run`, `outsiders_keep`, `outsiders_keep_item` | `KeyPolicy.v` |
 | `ex-policy` | 只许追加的键；没有策略时底表被覆盖，条目随作者卸载而消失（边界） | `base_safe`, `entry_safe`, `base_overwritten`, `entry_retracted` | `Examples/KeyPolicyEx.v` |
+| `thm-policy-meet` | 用策略代替逐对的独立性检查：服务查一次、组件各自守规，得到恢复与合流；加组件不问操作对 | `InPolicy`, `RevPolicy`, `ConfPolicy`, `policy_covers`, `policy_recovery`, `policy_confluence`, `policy_static`, `policy_open_confluence`, `policy_link` | `PolicyMeet.v` |
+| `ex-policy-meet` | 只许追加的键与计数；提供者专用的操作不必与自己独立，开放给依赖者则没有覆盖（边界） | `log_rev_policy`, `log_recovery`, `setbase_clash`, `bad_uncovered`, `tally_conf_policy`, `tally_confluence`, `double_clash` | `Examples/PolicyMeetEx.v` |
 | `thm-glitch` | 无毛刺 | `closure_bound`, `closure_coherent`, `view_coherent`, `glitch_free`, `settled_current`, `activation_current` | `Glitch.v` |
 | `thm-noreuse` | 撤回之后不再使用 | `no_use_after_withdraw`, `disposed_stays` | `NoReuse.v` |
 | `thm-nesting` | 生命期嵌套 | `installed_closed`, `gone_forever`, `popped_child_gone` | `Structured.v` |

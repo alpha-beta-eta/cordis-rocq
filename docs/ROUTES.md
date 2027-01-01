@@ -213,7 +213,7 @@
 - 含反应的合流：定理 A（`ReactConf`）、定理 B（`ReactSurv`、`ReactTwo`），以及只要求上游静止不够的反例（`ReactRace.upstream_race`）。
 - 波及范围（[LOCALITY.md](properties/LOCALITY.md)）：一次改动（L1–L5，L4 按调度条件分情形）、一个坏插件（F、C-loc、Rec-loc、Live-loc）、插件集合上的单调性（M0–M3）都已证，都在核心，不用公理。
 - 大性质 P1–P4（[PROPERTIES.md](properties/PROPERTIES.md)）：可替换性、无毛刺、事件投递、重载保留状态的主要定理都已证；具名推论 `summary_clean`、`RecoveryGroup`、`NoReuse`、`restart_invisible`、`back_to_old`。
-- 完整性（[INTEGRITY.md](properties/INTEGRITY.md)）：插件只能改自己声明的键（`Integrity.v`）；按键限定别人可用的操作（`KeyPolicy.v`，例子 `Examples/KeyPolicyEx.v`）。没做的是运行时强制，以及用策略代替逐对的独立性检查。
+- 完整性（[INTEGRITY.md](properties/INTEGRITY.md)）：插件只能改自己声明的键（`Integrity.v`）；按键限定别人可用的操作（`KeyPolicy.v`）；用这样的策略代替逐对的独立性检查（`PolicyMeet.v`）。没做的是运行时强制、恢复精确性的开放世界版本，以及接进 EDSL 与链接期检查。
 - 课题线五项都有 Rocq 版：按状态的撤销独立（`RecoveryAfter.v`，PROPERTIES.md）；监督者的升级与监督非根 fiber（`Ext/Escalate.v`，EXTENSIONS.md 2.7）；LPU 第 4 步（`RecoveryLPU.v`）；局部回卷（`Ext/Rewind.v`、`Ext/RewindTerm.v`，EXTENSIONS.md 第 7 节；2026-12-24 加了局部 catch `Ext/Catch.v`、fiber 内并发 `Ext/Par.v`、可选依赖上的回卷 `Ext/RewindOpt.v`、rt.js 规则的实例 `Ext/RewindKeyFree.v`，第 9–11 节，以及算出的续点满足 `es_done`、`es_deeper` 的前提 `Ext/RewindResume.v`）；持久表与原子升级（`Ext/Persist.v`，EXTENSIONS.md 第 8 节）。
 - 用户期望三条：不静默失败（`Explain.no_silent_failure`）；原因消失后自动恢复（`Explain.recover_visible`、`recover_auto`、`root_predict`，边界 `failed_stays`）；撞名时赢家离开另一方接手（`keys/Takeover.takeover`、`takeover_sel`、`takeover_tied`）。实例 `Examples/ExplainEx.v`、`TakeoverEx`。
 - 链接期检查原型 `checker/link/`（秩、`Covers`、提供集合两两不相交，按 `OpenWorld.link_checked` 增量）：dsh 宿主加 28 个真实插件，27 个增量通过，查出 `dsh-remote` 与 `ds-harness-remote` 都提供 `dshRemote`。

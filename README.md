@@ -36,7 +36,8 @@ hold the details.
 - [LOCALITY.md](docs/properties/LOCALITY.md): what one change or one bad plugin reaches: a run steps only fibers in the
   input's cone (L1–L5), guarantees per dependency-closed set (C-loc, Live-loc, Rec-loc, F), monotonicity (M0–M3).
 - [INTEGRITY.md](docs/properties/INTEGRITY.md): a plugin changes the state only through the keys it declares
-  (`Integrity.v`), and a per-key policy on the operations open to others (`KeyPolicy.v`).
+  (`Integrity.v`), a per-key policy on the operations open to others (`KeyPolicy.v`),
+  and such policies in place of pairwise independence checks (`PolicyMeet.v`).
 - [REACT-CONFLUENCE.md](docs/properties/REACT-CONFLUENCE.md): confluence with run-time reactions.
 - [EXTENSIONS.md](docs/extensions/EXTENSIONS.md): extensions kept apart from the core in `theories/Ext/`: optional
   dependencies, orchestrators and supervisors, intersection lifetimes, local rewind, a persistent table with
@@ -131,7 +132,7 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | `Calculus.v`, `Examples/Basic.v` | the lifecycle calculus: programs, fibers, bindings, the step function; computed runs |
 | `Preservation.v`, `Ordering.v`, `Recovery.v`, `Progress.v`, `Termination.v` | well-formedness, ordering, recovery, progress, termination |
 | `TermWF.v` | termination without bounded bodies, from a bounded rank along `Above` |
-| `Integrity.v`, `KeyPolicy.v`, `Examples/KeyPolicyEx.v` | docs/properties/INTEGRITY.md: who may change a key, and by which operations; an append-only key |
+| `Integrity.v`, `KeyPolicy.v`, `PolicyMeet.v`, `Examples/KeyPolicyEx.v`, `Examples/PolicyMeetEx.v` | docs/properties/INTEGRITY.md: who may change a key, and by which operations; policies in place of pairwise checks; an append-only key and a tally |
 | `Waits.v` | deadlock freedom as one rule-independent lemma: waiting climbs `Above` |
 | `Runtime.v`, `Derived.v` | runtime effects (a reaction is a child fiber; disposing it is exact); derived forms (isolation, the availability check) |
 | `Structured.v`, `Predict.v`, `ProvCheck.v` | lifetimes nest, failures are local, blame chains; the final Active set predicted from the table; a per-component check on provision |
@@ -202,6 +203,7 @@ theorem names are in the Metatheory map below; each file's header says the rest.
 | Steps keep dependency order; resolution stays coherent; a binding's value moves only by fibers declaring or providing its key | `Ordering.v`: `begin_requires_deps`, `provider_outlives`, `withdraw_waits`, `unload_waits`, `parent_waits_child`, `step_coherent`, `value_moves`, `decl_reachable` |
 | Integrity: a run taken by a plugin changes only its own fibers and the keys it declares; in any run, a changed binding is traced to a fiber declaring its key | `Integrity.v`: `integrity_reachable`, `key_step`, `key_blame` |
 | Under a per-key policy, others move a key only along the open operations and their undos, and never remove what somebody else put there | `KeyPolicy.v`: `outsider_run`, `outsiders_keep`, `outsiders_keep_item`; `Examples/KeyPolicyEx.v` |
+| Recovery and confluence from a policy: the service's open operations are checked once, each component against the policy alone, no pair of components | `PolicyMeet.v`: `policy_covers`, `policy_recovery`, `policy_confluence`, `policy_open_confluence`, `policy_link`; `Examples/PolicyMeetEx.v` |
 | Recovery is exact (unloading undoes a fiber's effects) | `Recovery.v`: `recovery_exact`, `recovery_from_init` |
 | Recovery for a group of fibers unloaded in any order (uninstalling all plugins leaves what the others alone produce) | `RecoveryGroup.v`: `recoveryN_exact`, `summary_recovery_group` |
 | Group recovery from independence after the operation; recovery key by key | `RecoveryAfterGroup.v`: `recoveryN_from_init_after`, `summary_recovery_group_after`, `recoveryN_key_after`, `recovery_key_after`; `RecoveryGroup.v`: `recoveryN_key`, `recoveryN_from_init_key` |
