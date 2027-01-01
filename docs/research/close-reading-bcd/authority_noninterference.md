@@ -272,7 +272,7 @@ Theorem 2（p.14）：满足 RMA，并且 `u ⇝ v ⊃ observe(u) ⊆ observe(v)
 
 orchestrator 的 `OInsert` 另算：只新增一个 fiber。
 
-**等级：需要具名推论。** 零件都在，但没有一个定理以这个形状出现：
+**等级：需要具名推论。**（已证：`Integrity.v` 的 `key_step`、`fiber_frame`、`integrity_reachable`，见 [INTEGRITY.md](../../properties/INTEGRITY.md)。下面是证之前的分析。）零件都在，但没有一个定理以这个形状出现：
 
 - `Ordering.value_moves`（Ordering.v:734）只讲 pid 不变的绑定的**值**，结论是"不变，或者被一个声明 k 的 fiber 的 `LStep`、`LUndo` 改动"。绑定的新建（`PProvide`，要求 k 在 `provs`）与删除（撤销 `UProv`，删的是自己的 provision）要另加两种情形。
 - 别的 fiber 记录不变：`Ordering.fiber_step` 只说留下的 fiber 形状合法（`Same`）；`Ordering.new_fiber` 说新 fiber 取名 `next γ`；`Structured.fail_step_local`、`unload_local`、`retire_local` 是三种规则下的单步局部性。没有一条对所有规则说"作用者以外的记录不变"。
@@ -324,7 +324,7 @@ O 的权威上界就是"所有不含 O 的封闭集合之并"的补集。
 **2.4 防御一致性：需要扩展模型。** Miller §5.6 要求对行为良好的客户，服务不会因别的客户而出错。在本演算里，一个依赖者在 k 上的任何操作都会改变 k 的服务状态，其余依赖者读到的就是改过的状态。所以提供者（准确地说是 k 上的服务）对它的客户至多是 Miller 的"合作正确"。
 
 - 防御性只能来自服务本身：服务的每个操作都保持服务的不变式。这是对服务的要求（与 `WellBehaved` 同一层），演算帮不上忙。
-- 演算能做的是限制谁能做哪些操作：给每个键加"别人可用的操作集合 A_k"（Devriese 的公开转移，A 组 `representation.md`），或者区分只读依赖与可写依赖。这两样都是模型扩展。Calzavara 的 bundling 例子是它的动机。
+- 演算能做的是限制谁能做哪些操作：给每个键加"别人可用的操作集合 A_k"（Devriese 的公开转移，A 组 `representation.md`），或者区分只读依赖与可写依赖。这两样都是模型扩展。（前者已做成组件表上的条件，不改规则：`KeyPolicy.v`，见 [INTEGRITY.md](../../properties/INTEGRITY.md) 第 3 节。）Calzavara 的 bundling 例子是它的动机。
 
 现有的 `recovery_exact`（`Recovery.v`）给的是另一件事：坏客户卸载以后，它的效果被精确撤掉，相当于 caretaker 的撤销，不是防御一致性。
 
@@ -467,12 +467,12 @@ L5（`ReachTight.v`）已经说明波及集中原本 Active 的 fiber 在强制�
 
 | # | 项 | 等级 | 估计 |
 |---|---|---|---|
-| 1 | 单步完整性 `Integ` 与整段 `IntegA`（1.1–1.2 节） | 具名推论 | 小：`value_moves` 加 `PProvide`、`UProv` 两种情形，传递性一行 |
+| 1 | 单步完整性 `Integ` 与整段 `IntegA`（1.1–1.2 节） | 具名推论，**已证**（`Integrity.v`） | 小：`value_moves` 加 `PProvide`、`UProv` 两种情形，传递性一行 |
 | 2 | 跨两张表的 `closure_state`（2.3 节），即对手模型下的权威上界与终态非干扰 | 具名推论 | 小到中（**推测**）：`progU` 只依赖 U 上的行 |
 | 3 | 生命周期中介引理（4.2(b)） | 具名推论 | 小到中 |
 | 4 | 过程中的 nonleakage，计数器公开（3.3(b)） | 新定理 | 中：`sim_step` 已是核心一步 |
 | 5 | purge 形式（3.3(a)） | 新定理，依赖 P1-S0 的 β | 随 S0 |
 | 6 | 完整的 ipurge 形式（4.2(a)） | 模型扩展加新定理 | 大，收益主要是叙事 |
-| 7 | 键上的操作集合 A_k、只读依赖（2.4 节） | 模型扩展 | 设计先行 |
+| 7 | 键上的操作集合 A_k、只读依赖（2.4 节） | 操作集合**已做**，不改规则（`KeyPolicy.v`）；只读依赖没有单独做，可写成只开放读操作的策略 | — |
 
 第 1–3 项都是把已证的东西换成安全文献的说法，适合放进论文里"与安全性质的关系"一节。第 4 项是唯一一条在内容上超出现有定理、又不需要扩模型的新结果。

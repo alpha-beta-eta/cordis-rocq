@@ -62,7 +62,7 @@
 
 - 定理：`ClosureLoc.closure_agree`、`ClosureProj.closure_state`、`RecoveryLoc.summary_recovery_loc`、`LiveLoc.finitely_many_U`、`eventually_settled`。失败等同于不存在（`FailAbsent.fail_absent`、`fail_two`）要求整张表有秩、装着的组件都完整提供；局部版本（`FailLoc.fail_absent_loc`、`fail_two_loc`）只对一个对提供者封闭的组件集要求这些，组外的违规也隔离。
 - 边界：服务状态的部分必须要求组外插件不操作组内的键，否则组外插件一次成功、一次失败，就在组内的键上留下不同的操作；局部活性需要按动作的弱公平，因为组外的 fiber 可以一直占住调度，组内的秩也必须有上界（`LiveLocBound.live_loc_needs_bound`：组内无穷的 spawn 链）；证出的第 3 层要求组内外之间没有依赖边或 spawn 边，组外依赖者挡住组内的情形没有证（[LOCALITY.md](properties/LOCALITY.md) 第 4 节）。
-- 对照：Abadi–Lamport（只有安全性的环境假设才能组合）；seL4 的完整性证明（只对良构主体成立）。
+- 对照：Abadi–Lamport（只有安全性的环境假设才能组合）；seL4 的完整性证明（只对良构主体成立）。同一形状的定理这里也有：插件只能改自己声明的键，以及按键限定别人可用的操作（[INTEGRITY.md](properties/INTEGRITY.md)）。
 
 ### 2.7 无毛刺就是事务版本一致性
 
@@ -124,7 +124,7 @@
 | 四层汇总定理 | `theories/Summary.v` |
 | 每条定理在哪个文件 | [README.md](../README.md) 的"Layout"与"Metatheory map"两张表 |
 | 设计取舍、与论文和 Cordis 的差别 | [DESIGN.md](calculus/DESIGN.md) |
-| 原来四条之外的大性质 | [PROPERTIES.md](properties/PROPERTIES.md)、[LOCALITY.md](properties/LOCALITY.md) |
+| 原来四条之外的大性质 | [PROPERTIES.md](properties/PROPERTIES.md)、[LOCALITY.md](properties/LOCALITY.md)、[INTEGRITY.md](properties/INTEGRITY.md) |
 | 扩展 | [EXTENSIONS.md](extensions/EXTENSIONS.md)、[errors/](../errors/)、[keys/](../keys/) |
 | 前提与反例 | [LEDGER.md](LEDGER.md) |
 | 文献对照 | [docs/research/README.md](research/README.md) |

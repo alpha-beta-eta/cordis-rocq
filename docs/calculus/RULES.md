@@ -248,7 +248,9 @@ fiber 解析,`n` 就既不撤销任何一项,也不请子 fiber 退出。依赖�
    - 值只被声明或提供该键的 fiber 改变(论文定理 70 的第 3 条):一步之后 pid 不变的绑定,
      要么值不变,要么是某个声明或提供该键的 fiber 的 `L-Step` 或 `L-Undo` 改了它
      (`value_moves`)。撤销的情形靠不变式 `Decl`:`UOp` 撤销项只出现在声明或提供其键的
-     fiber 的累加器里(`decl_step`、`decl_reachable`);
+     fiber 的累加器里(`decl_step`、`decl_reachable`)。包括绑定的新建与删除、别的 fiber 的记录
+     以及整段执行的版本是 `Integrity.v` 的 `key_step`、`fiber_frame`、`integrity_reachable`
+     (见 [INTEGRITY.md](../properties/INTEGRITY.md));
    - 撤回 provision 时没有其他已安装 fiber 解析到它(`withdraw_waits`);只要还有,
      撤回就不适用(`withdraw_blocked`);
    - 更强地,只要提供者尚未撤回的某个 provision 还被别的已安装 fiber 解析,它就不撤销

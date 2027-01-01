@@ -310,7 +310,7 @@ Chrome MV3 是 P3 与 P4 同时被破坏的真实例子：service worker 空闲 
 ### 4.2 便宜的具名推论（当前模型，不需要新不变式）
 
 1. **撤回后无使用。** 由 `withdraw_waits`、`withdraw_no_items`、`load_step` 的 pid 检查与 pid 新鲜性推出，顺带补一条 pid 不复用的引理。叙事价值高，有 caretaker、CHERI 时间安全两个参照。
-2. **权威上界的整段版本。** 对执行归纳 `value_moves`：未声明 k 的 fiber 在整段执行中不改变 k 的绑定。对外是"插件只能改它声明的服务"，与 seL4 integrity 同形。
+2. **权威上界的整段版本。** 对执行归纳 `value_moves`：未声明 k 的 fiber 在整段执行中不改变 k 的绑定。对外是"插件只能改它声明的服务"，与 seL4 integrity 同形。**已证**：`Integrity.v`，见 [INTEGRITY.md](../properties/INTEGRITY.md)。
 3. **能卸干净。** PROPERTIES.md 第 5 节的两种读法。
 4. **P2b 落定时一致。** PROPERTIES.md 2.3 节认为可由 `settled` 的定义与 `WF` 推出。
 5. **封闭情形的逐请求完成与及时性。** 输入停止后，每个 Loading 或 Unloading 的 fiber 最终落定，每个 target 改变了的 fiber 最终落到新 target。由 `termination` 与 `quiet_settled` 得到。

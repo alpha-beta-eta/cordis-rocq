@@ -2,7 +2,7 @@
 
 演算的各条结论在 Rocq 里的名字与文件。演算本身以 [RULES.md](RULES.md) 为准，本表是它的定理索引；博客笔记 `dsh0.rkt` 的附录 D 引用本表，不另外维护。
 
-- 第一列是 `dsh0.rkt` 中定理的标签，笔记按它引用；同一标签占几行时，后面的行是它的反例或延伸。
+- 第一列是 `dsh0.rkt` 中定理的标签，笔记按它引用；同一标签占几行时，后面的行是它的反例或延伸。`thm-integrity`、`thm-policy`、`ex-policy` 三个标签笔记里还没有，正文在 [INTEGRITY.md](../properties/INTEGRITY.md)。
 - 文件都相对 `theories/`。一行列出几个文件时，名字分布在这些文件里。
 - 改名、删定理、挪文件时同步本表，再运行 `python docs/calculus/check-theorems.py`：它检查每个名字都在所列文件中有定义（`Theorem`、`Lemma`、`Definition` 等，或是 `Record` 的字段），有缺的就列出来并以非零状态退出。
 - `…` 表示该行还有未列出的条目（见 RULES.md 第 6 节）。
@@ -15,6 +15,9 @@
 | `thm-outlive` | 提供者比依赖者活得久 | `provider_outlives` | `Ordering.v` |
 | `thm-ordering` | 顺序与解析一致 | `begin_requires_deps`, `unload_waits`, … | `Ordering.v` |
 | `thm-moves` | 值只被声明或提供该键的 fiber 改变 | `value_moves`, `decl_reachable` | `Ordering.v` |
+| `thm-integrity` | 完整性：插件走的执行只改自己的 fiber 和自己声明的键；任意执行中改动可以归到声明该键的 fiber | `key_step`, `fiber_frame`, `integ_refl`, `integ_trans`, `integ_step`, `integrity`, `integrity_reachable`, `key_blame` | `Integrity.v` |
+| `thm-policy` | 按键限定别人可用的操作：提供者不走步时，状态只沿开放的操作及其撤销移动 | `Policed`, `OpenMove`, `outsider_step`, `outsider_run`, `outsiders_keep`, `outsiders_keep_item` | `KeyPolicy.v` |
+| `ex-policy` | 只许追加的键；没有策略时底表被覆盖，条目随作者卸载而消失（边界） | `base_safe`, `entry_safe`, `base_overwritten`, `entry_retracted` | `Examples/KeyPolicyEx.v` |
 | `thm-glitch` | 无毛刺 | `closure_bound`, `closure_coherent`, `view_coherent`, `glitch_free`, `settled_current`, `activation_current` | `Glitch.v` |
 | `thm-noreuse` | 撤回之后不再使用 | `no_use_after_withdraw`, `disposed_stays` | `NoReuse.v` |
 | `thm-nesting` | 生命期嵌套 | `installed_closed`, `gone_forever`, `popped_child_gone` | `Structured.v` |

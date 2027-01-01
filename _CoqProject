@@ -182,3 +182,6 @@ theories/Examples/RewindSavedEx.v
 theories/Unified.v
 theories/Examples/UnifiedStore.v
 theories/Edsl/ProvLinear.v
+theories/Integrity.v
+theories/KeyPolicy.v
+theories/Examples/KeyPolicyEx.v

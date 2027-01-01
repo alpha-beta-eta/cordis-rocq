@@ -461,6 +461,7 @@ emit_labels γ e : list Label
   - `back_to_old`：插入一个组件再处置它，终态如同从未插入。多个这样的插入、处置成对出现时，就是"全有或全无批次"的终态版本：有成员失败，就把整批处置掉。
   - `errors/` 下允许失败的版本在 [errors/theories/DynamicF.v](../../errors/theories/DynamicF.v)：`vrestart_invisible`、`vback_to_old`。终态里可以有失败的 fiber，两边连失败在内都在改名下一致；前提与 `vdynamic_agree` 相同，其中包括插入的组件都是可插入的（`RootIns`）。
 - **撤回之后不再使用。** [theories/NoReuse.v](../../theories/NoReuse.v) 的 `no_use_after_withdraw` 说：一个键的绑定一旦不再带 pid p，此后任何绑定都不会再带 p，任何 fiber 的视图里也不会再出现 (k, p)。依据是 pid 取自计数器、永不复用（`binds_step`）。同一文件还有 `disposed_stays`：disposed 标志不复位。
+- **插件只能改它声明的键。** [theories/Integrity.v](../../theories/Integrity.v) 的 `integrity_reachable`，以及任意执行中的归因 `key_blame`。再往细处分，按键规定别人可用的操作，在 [theories/KeyPolicy.v](../../theories/KeyPolicy.v)。两者见 [INTEGRITY.md](INTEGRITY.md)。
 
 ## 6. 还没做的
 
